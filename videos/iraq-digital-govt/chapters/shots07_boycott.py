@@ -24,6 +24,7 @@ from chapters._helpers import (
     rtl_stack,
     timeline_nodes_rtl,
 )
+from components.arabic import ar_date_range
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 
@@ -230,15 +231,14 @@ class S48BoycottersVsAbsent(ThreeDScene):
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s48_boycotters_vs_absent.jpg",
-            focus=(0.62, 0.32),
-            darken=0.44,
-            tint=0.30,
-            flip=True,
+            focus=(0.50, 0.46),
+            darken=0.62,
+            tint=0.16,
+            sat=0.95,
+            blur=0.0,
             scrims=(
-                ("bottom", 0.86, 0.48),
-                ("top", 0.84, 0.46),
-                ("left", 0.58, 0.44),
-                ("right", 0.58, 0.44),
+                ("top", 0.58, 0.32),
+                ("bottom", 0.62, 0.34),
             ),
         )
         grid = rtl_grid()
@@ -246,7 +246,7 @@ class S48BoycottersVsAbsent(ThreeDScene):
             "كم نائب قاطع فعلياً؟",
             kicker="الغائبون مقابل المقاطعين",
             accent=GOLD,
-            title_size=46,
+            title_size=44,
         )
 
         bars = bar_chart_rtl(
@@ -256,8 +256,8 @@ class S48BoycottersVsAbsent(ThreeDScene):
             ],
             max_value=68.0,
             width=10.4,
-            bar_height=0.26,
-            row_buff=0.18,
+            bar_height=0.24,
+            row_buff=0.14,
             label_size=38,
         )
         gap_kpi = kpi_badge(
@@ -265,13 +265,13 @@ class S48BoycottersVsAbsent(ThreeDScene):
             "غائباً بلا موقف معلن",
             accent=GOLD,
             icon_name="question-circle-fill",
-            value_size=58,
+            value_size=48,
             label_size=38,
             width=10.4,
             opacity=0.80,
         )
-        body = rtl_stack(bars, gap_kpi, buff=0.24, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.22)
+        body = rtl_stack(bars, gap_kpi, buff=0.16, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.18)
 
         cine(
             self,
@@ -294,13 +294,17 @@ class S49QuotaFear(ThreeDScene):
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "door_open.jpg",
-            crop=(0.35, 0.06, 1.0, 0.78),
-            focus=(0.55, 0.50),
-            darken=0.46,
-            tint=0.32,
-            sat=0.92,
-            scrims=(("top", 0.84, 0.46), ("bottom", 0.86, 0.48), ("right", 0.72, 0.50)),
-            glow=(0.58, 0.52, (255, 176, 82), 36),
+            crop=(0.12, 0.04, 0.96, 0.90),
+            focus=(0.52, 0.48),
+            darken=0.60,
+            tint=0.16,
+            sat=1.02,
+            blur=0.0,
+            scrims=(
+                ("top", 0.58, 0.32),
+                ("bottom", 0.62, 0.34),
+            ),
+            glow=(0.56, 0.50, (255, 176, 82), 24),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
@@ -327,6 +331,7 @@ class S49QuotaFear(ThreeDScene):
             left_icon="wallet-fill",
             col_width=5.2,
             min_height=2.3,
+            height_budget=3.6,
             buff=0.48,
             opacity=0.80,
         )
@@ -370,13 +375,13 @@ class S50YasiriWarning(ThreeDScene):
             "تحذير هيام الياسري",
             kicker="توسع الهيكل الإداري",
             accent=CORAL,
-            title_size=46,
+            title_size=44,
         )
 
         portrait = framed_portrait_clean(
             "هيام الياسري.png",
-            width=2.55,
-            height=3.15,
+            width=2.35,
+            height=2.95,
             border=CORAL,
             border_width=10,
             focus=(0.5, 0.24),
@@ -386,7 +391,7 @@ class S50YasiriWarning(ThreeDScene):
             "قسماً على الأقل",
             accent=GOLD,
             icon_name="building-fill",
-            value_size=62,
+            value_size=52,
             label_size=38,
             width=7.3,
             opacity=0.80,
@@ -396,13 +401,13 @@ class S50YasiriWarning(ThreeDScene):
             "شعبة على الأقل",
             accent=CORAL,
             icon_name="diagram-3-fill",
-            value_size=62,
+            value_size=52,
             label_size=38,
             width=7.3,
             opacity=0.80,
         )
-        kpis = rtl_stack(dept_kpi, sec_kpi, buff=0.24, aligned_edge=RIGHT)
-        grid.split(portrait, kpis, buff=0.55, header_mob=hdr, gap=0.28)
+        kpis = rtl_stack(dept_kpi, sec_kpi, buff=0.16, aligned_edge=RIGHT)
+        grid.split(portrait, kpis, buff=0.52, header_mob=hdr, gap=0.20)
 
         cine(
             self,
@@ -749,36 +754,34 @@ class S53ETwoBudgetDates(ThreeDScene):
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s53e_budget_2027_dates.jpg",
-            focus=(0.5, 0.45),
-            darken=0.42,
-            tint=0.36,
-            sat=0.72,
-            blur=2.4,
+            focus=(0.50, 0.48),
+            darken=0.80,
+            tint=0.12,
+            sat=1.02,
+            blur=0.0,
             scrims=(
-                ("top", 0.86, 0.48),
-                ("bottom", 0.88, 0.50),
-                ("left", 0.58, 0.45),
-                ("right", 0.58, 0.45),
+                ("top", 0.54, 0.30),
+                ("bottom", 0.58, 0.32),
             ),
-            glow=(0.5, 0.42, (240, 180, 41), 30),
+            glow=(0.50, 0.42, (240, 180, 41), 22),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "مواعيد جلسات الموازنة",
             kicker="مسار مجلس الوزراء",
             accent=GOLD,
-            title_size=46,
+            title_size=44,
         )
 
         tl = timeline_nodes_rtl(
             [
                 ("15/12", "مناقشة المسودة", GOLD),
                 ("19/12", "جلسة إضافية", TEAL),
-                ("26←29/12", "تأجيل بلا تصويت", CORAL),
+                (ar_date_range("26/12", "29/12"), "تأجيل بلا تصويت", CORAL),
             ],
             orientation="horizontal",
             accent=GOLD,
-            width=8.6,
+            width=10.4,
             label_size=38,
             tag_size=38,
         )
@@ -787,11 +790,11 @@ class S53ETwoBudgetDates(ThreeDScene):
             icon_name="calendar-x-fill",
             accent=CORAL,
             title_size=38,
-            max_width=9.6,
-            icon_height=0.44,
+            max_width=10.4,
+            icon_height=0.40,
         )
-        body = rtl_stack(tl, note, buff=0.30, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.26)
+        body = rtl_stack(tl, note, buff=0.20, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.18)
 
         cine(
             self,
@@ -819,25 +822,23 @@ class S53FCelebrityAdFees(ThreeDScene):
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s53f_celebrity_ad_fees.jpg",
-            focus=(0.5, 0.45),
-            darken=0.44,
-            tint=0.34,
-            sat=0.70,
-            blur=2.6,
+            focus=(0.50, 0.48),
+            darken=0.62,
+            tint=0.16,
+            sat=0.98,
+            blur=0.0,
             scrims=(
-                ("top", 0.86, 0.48),
-                ("bottom", 0.88, 0.50),
-                ("left", 0.60, 0.48),
-                ("right", 0.60, 0.48),
+                ("top", 0.56, 0.30),
+                ("bottom", 0.60, 0.32),
             ),
-            glow=(0.5, 0.40, (240, 180, 41), 32),
+            glow=(0.50, 0.40, (240, 180, 41), 22),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "رسوم إعلانات المشاهير",
             kicker="بند مقترح في المسودة",
             accent=GOLD,
-            title_size=46,
+            title_size=44,
         )
 
         norate = kpi_badge(
@@ -845,27 +846,28 @@ class S53FCelebrityAdFees(ThreeDScene):
             "بلا نسبة منشورة",
             accent=CORAL,
             icon_name="megaphone-fill",
-            value_size=68,
+            value_size=58,
             label_size=38,
             width=4.3,
             opacity=0.82,
         )
         card = glass_card(
-            "إعلانات صناع المحتوى",
+            "إعلانات المشاهير",
             bullets=[
-                "رسوم مقترحة على الإعلانات",
-                "لم تُنشر نسبتها الرسمية",
+                "رسوم مقترحة للإعلانات",
+                "بلا نسبة منشورة",
             ],
             accent=GOLD,
             icon_name="file-earmark-text-fill",
-            width=6.0,
-            min_height=2.5,
+            width=6.6,
+            min_height=2.2,
+            height_budget=3.3,
             title_size=38,
             body_size=38,
             opacity=0.80,
             accent_bar="right",
         )
-        grid.split(norate, card, buff=0.48, header_mob=hdr, gap=0.30)
+        grid.split(norate, card, buff=0.44, header_mob=hdr, gap=0.22)
 
         cine(
             self,
@@ -953,18 +955,16 @@ class S53DTax20CancelledVs10(ThreeDScene):
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "documents.jpg",
-            focus=(0.5, 0.45),
-            darken=0.46,
-            tint=0.38,
-            sat=0.70,
-            blur=4.5,
+            focus=(0.50, 0.48),
+            darken=0.58,
+            tint=0.16,
+            sat=0.96,
+            blur=0.5,
             scrims=(
-                ("top", 0.84, 0.46),
-                ("bottom", 0.86, 0.48),
-                ("left", 0.55, 0.45),
-                ("right", 0.55, 0.45),
+                ("top", 0.56, 0.30),
+                ("bottom", 0.60, 0.32),
             ),
-            glow=(0.5, 0.42, (251, 113, 133), 36),
+            glow=(0.50, 0.42, (251, 113, 133), 24),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(

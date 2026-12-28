@@ -8,7 +8,7 @@ verified subject-matched 4K photography.
 """
 from __future__ import annotations
 
-from manim import LEFT, RIGHT, UP, Group, ThreeDScene
+from manim import RIGHT, UP, Group, ThreeDScene
 from manim.utils.rate_functions import ease_out_cubic
 
 from chapters._helpers import (
@@ -20,7 +20,6 @@ from chapters._helpers import (
     kpi_badge,
     kpi_row_rtl,
     lock_2d_hud,
-    portrait_card_rtl,
     rtl_grid,
     rtl_row,
     rtl_stack,
@@ -242,32 +241,35 @@ class S03Pocket(ThreeDScene):
             "بأي ثمن على جيبك؟",
             kicker="رسوم تطبيقات ومناصب جديدة",
             accent=CORAL,
-            title_size=48,
+            title_size=44,
         )
 
         stakes_card = glass_card(
-            "مخاوف مباشرة على المواطن",
+            "مخاوف على المواطن",
             bullets=[
-                "رسوم التطبيقات قد ترفع كلفة التوصيل",
-                "تحذير من باب مناصب ومخصصات جديدة",
+                "رسوم ترفع كلفة التوصيل",
+                "مناصب ومخصصات جديدة",
             ],
             accent=CORAL,
             icon_name="truck",
-            width=7.1,
-            min_height=2.9,
-            title_size=42,
+            width=7.2,
+            min_height=2.2,
+            height_budget=3.4,
+            title_size=38,
             body_size=38,
             accent_bar="both",
         )
-        portrait = portrait_card_rtl(
+        portrait = mobile_portrait_card(
             "هيام الياسري",
             "هيام الياسري",
             "وزيرة سابقة",
-            width=2.55,
-            height=1.95,
+            width=2.05,
+            height=2.25,
             border=CORAL,
+            focus=(0.5, 0.20),
+            caption_width=3.2,
         )
-        split = grid.split(stakes_card, portrait, buff=0.50, header_mob=hdr, gap=0.30)
+        split = grid.split(stakes_card, portrait, buff=0.50, header_mob=hdr, gap=0.20)
         return plate, hdr, (stakes_card, portrait, split)
 
     def construct(self):
@@ -609,7 +611,7 @@ class S08PaperMaze(ThreeDScene):
             "أهداف الوزارة الأربعة",
             kicker="من متاهة الورق إلى اختبار كل هدف",
             accent=GOLD,
-            title_size=48,
+            title_size=44,
         )
 
         g1 = glass_card(
@@ -618,7 +620,8 @@ class S08PaperMaze(ThreeDScene):
             accent=TEAL,
             icon_name="phone-fill",
             width=5.1,
-            min_height=1.40,
+            min_height=1.25,
+            height_budget=1.80,
             title_size=38,
             body_size=38,
             accent_bar="right",
@@ -629,7 +632,8 @@ class S08PaperMaze(ThreeDScene):
             accent=GOLD,
             icon_name="wallet-fill",
             width=5.1,
-            min_height=1.40,
+            min_height=1.25,
+            height_budget=1.80,
             title_size=38,
             body_size=38,
             accent_bar="right",
@@ -640,7 +644,8 @@ class S08PaperMaze(ThreeDScene):
             accent=SKY,
             icon_name="cloud-fill",
             width=5.1,
-            min_height=1.40,
+            min_height=1.25,
+            height_budget=1.80,
             title_size=38,
             body_size=38,
             accent_bar="right",
@@ -651,12 +656,13 @@ class S08PaperMaze(ThreeDScene):
             accent=CORAL,
             icon_name="cash-stack",
             width=5.1,
-            min_height=1.40,
+            min_height=1.25,
+            height_budget=1.80,
             title_size=38,
             body_size=38,
             accent_bar="right",
         )
-        grid.grid_2x2([g1, g2, g3, g4], h_buff=0.36, v_buff=0.20, header_mob=hdr, gap=0.24)
+        grid.grid_2x2([g1, g2, g3, g4], h_buff=0.36, v_buff=0.14, header_mob=hdr, gap=0.18)
         return plate, hdr, (g1, g2, g3, g4)
 
     def construct(self):
@@ -669,7 +675,7 @@ class S08PaperMaze(ThreeDScene):
                 pop_in(hdr, shift=UP * 0.14),
                 pop_in(g1, shift=UP * 0.14),
                 pop_in(g2, shift=UP * 0.14),
-                plate.animate.scale(1.04).shift(LEFT * 0.10),
+                plate.animate.scale(1.04),
                 run_time=scene.dur("s08.citizen", cap=1.0),
             )
             kb_wait(scene, plate, "s08.path")

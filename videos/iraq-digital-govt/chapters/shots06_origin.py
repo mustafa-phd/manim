@@ -234,8 +234,8 @@ class S40TwoStories(ThreeDScene):
 
         darraji_p, tamimi_p = portrait_pair_uniform(
             ["darraji", "tamimi"],
-            width=1.65,
-            height=1.75,
+            width=1.45,
+            height=1.60,
             border=GOLD,
             border_width=10,
         )
@@ -244,8 +244,9 @@ class S40TwoStories(ThreeDScene):
             body="قرار اقتصادي بدأ قبل سنة ونصف.",
             accent=TEAL,
             width=5.25,
-            min_height=1.90,
-            title_size=40,
+            min_height=1.60,
+            height_budget=2.20,
+            title_size=38,
             body_size=38,
             opacity=0.84,
             accent_bar="both",
@@ -256,8 +257,9 @@ class S40TwoStories(ThreeDScene):
             body="راحت لكتلة خدمات (واع).",
             accent=VIOLET,
             width=5.25,
-            min_height=1.90,
-            title_size=40,
+            min_height=1.60,
+            height_budget=2.20,
+            title_size=38,
             body_size=38,
             opacity=0.84,
             accent_bar="both",
@@ -265,11 +267,11 @@ class S40TwoStories(ThreeDScene):
         )
         # Uniform portrait sits cleanly centered above each wide quote card
         # so both portraits share identical dimensions and quotes never cramp.
-        darraji_p.next_to(right_card, UP, buff=0.14)
-        tamimi_p.next_to(left_card, UP, buff=0.14)
+        darraji_p.next_to(right_card, UP, buff=0.10)
+        tamimi_p.next_to(left_card, UP, buff=0.10)
         right_col = Group(darraji_p, right_card)
         left_col = Group(tamimi_p, left_card)
-        grid.columns(right_col, left_col, buff=0.55, header_mob=hdr, gap=0.22, aligned_edge=DOWN)
+        grid.columns(right_col, left_col, buff=0.55, header_mob=hdr, gap=0.20, aligned_edge=DOWN)
 
         cine(
             self,
@@ -374,13 +376,13 @@ class S42VoteFirstMinister(ThreeDScene):
             "محمد الدراجي أول وزير",
             kicker="تصويت البرلمان العراقي",
             accent=GOLD,
-            title_size=48,
+            title_size=44,
         )
 
         portrait = framed_portrait_clean(
             "darraji",
-            width=2.6,
-            height=3.2,
+            width=2.35,
+            height=2.95,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.24),
@@ -388,19 +390,20 @@ class S42VoteFirstMinister(ThreeDScene):
         card = glass_card(
             "جلسة 15 تشرين الأول 2026",
             bullets=[
-                "نال الثقة لقيادة الوزارة الجديدة",
+                "نال الثقة لقيادة الوزارة",
                 "وزير الاقتصاد الرقمي والحوكمة",
             ],
             accent=GOLD,
             icon_name="bank",
-            width=7.4,
-            min_height=2.8,
-            title_size=40,
+            width=7.5,
+            min_height=2.4,
+            height_budget=3.4,
+            title_size=38,
             body_size=38,
             opacity=0.80,
             accent_bar="right",
         )
-        grid.split(portrait, card, buff=0.55, header_mob=hdr, gap=0.32)
+        grid.split(portrait, card, buff=0.52, header_mob=hdr, gap=0.22)
 
         cine(
             self,
@@ -439,13 +442,13 @@ class S43CvMinistries(ThreeDScene):
             "سيرة محمد الدراجي",
             kicker="الخلفية الأكاديمية والوزارية",
             accent=GOLD,
-            title_size=46,
+            title_size=44,
         )
 
         portrait = framed_portrait_clean(
             "darraji",
-            width=2.55,
-            height=3.15,
+            width=2.40,
+            height=2.95,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.24),
@@ -461,9 +464,9 @@ class S43CvMinistries(ThreeDScene):
             max_item_width=7.4,
             label_size=38,
             tag_size=38,
-            buff=0.22,
+            buff=0.16,
         )
-        grid.split(portrait, cv_tl, buff=0.55, header_mob=hdr, gap=0.28)
+        grid.split(portrait, cv_tl, buff=0.52, header_mob=hdr, gap=0.20)
 
         cine(
             self,
@@ -489,17 +492,15 @@ class S44CvVerdict(ThreeDScene):
         plate_mob = CH05_PLATES.plate2(
             "steel.jpg",
             focus=(0.5, 0.42),
-            darken=0.48,
-            tint=0.32,
-            sat=0.68,
-            blur=2.0,
+            darken=0.74,
+            tint=0.14,
+            sat=0.92,
+            blur=0.0,
             scrims=(
-                ("left", 0.68, 0.48),
-                ("right", 0.68, 0.48),
-                ("bottom", 0.86, 0.48),
-                ("top", 0.84, 0.46),
+                ("top", 0.56, 0.30),
+                ("bottom", 0.60, 0.32),
             ),
-            glow=(0.5, 0.30, (240, 180, 41), 26),
+            glow=(0.5, 0.30, (240, 180, 41), 22),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(

@@ -29,14 +29,26 @@ from pipeline.common import CORAL, GOLD, TEAL
 CREAM = C.CREAM
 
 
-def _ch02_plate(rel: str, *, darken: float = 0.40, tint: float = 0.28, focus=(0.5, 0.5)):
+_LIGHT_SCRIMS = (("top", 0.62, 0.34), ("bottom", 0.64, 0.34))
+
+
+def _ch02_plate(
+    rel: str,
+    *,
+    darken: float = 0.40,
+    tint: float = 0.28,
+    focus=(0.5, 0.5),
+    crop=None,
+    scrims=(("top", 0.88, 0.46), ("bottom", 0.90, 0.52)),
+):
     return CH02_PLATES.ext_plate(
         rel,
         darken=darken,
         tint=tint,
         focus=focus,
         sat=1.10,
-        scrims=(("top", 0.88, 0.46), ("bottom", 0.90, 0.52)),
+        crop=crop,
+        scrims=scrims,
     )
 
 
@@ -47,20 +59,27 @@ class S09IraqPass(ThreeDScene):
     """Goal 1: Iraq Pass announcement (Nov 6) vs missing launch date & service list."""
 
     def construct(self):
-        plate_mob = _ch02_plate("fingerprint_macro_crop.jpg", darken=0.42, tint=0.24, focus=(0.42, 0.5))
+        plate_mob = _ch02_plate(
+            "fingerprint_macro_crop.jpg",
+            darken=0.58,
+            tint=0.18,
+            focus=(0.35, 0.55),
+            crop=(0.0, 0.36, 0.54, 0.96),
+            scrims=_LIGHT_SCRIMS,
+        )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الهدف الأول: عراق باس",
             kicker="إعلان الوزير — ٦ تشرين الثاني ٢٠٢٦",
             accent=TEAL,
-            title_size=48,
+            title_size=44,
         )
         cols = comparison_columns(
             "المعلن رسمياً",
             "الغائب لحد الآن",
             right_items=[
-                "استعداد لإطلاق تطبيق موحد",
-                "تسهيل معاملات المواطن",
+                "تطبيق موحد للمعاملات",
+                "تسهيل خدمات المواطن",
             ],
             left_items=[
                 "بلا تاريخ إطلاق معلن",
@@ -70,11 +89,13 @@ class S09IraqPass(ThreeDScene):
             left_accent=CORAL,
             right_icon="phone-fill",
             left_icon="calendar-x-fill",
-            col_width=5.15,
-            min_height=2.9,
-            buff=0.42,
+            col_width=5.30,
+            min_height=2.4,
+            height_budget=3.4,
+            buff=0.36,
+            opacity=0.86,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.32)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.22)
         show(
             self,
             "S09",
@@ -395,13 +416,19 @@ class S15ZeroCash(ThreeDScene):
     """Goal 2: Zero Cash — literal zero cash or major reduction in cash use?"""
 
     def construct(self):
-        plate_mob = _ch02_plate("wallet_coins.jpg", darken=0.40, tint=0.34, focus=(0.6, 0.45))
+        plate_mob = _ch02_plate(
+            "wallet_coins.jpg",
+            darken=0.54,
+            tint=0.18,
+            focus=(0.50, 0.48),
+            scrims=_LIGHT_SCRIMS,
+        )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الهدف الثاني: صفر نقد؟",
             kicker="من الكاش إلى الدفع الرقمي",
             accent=GOLD,
-            title_size=48,
+            title_size=44,
         )
         zero_kpi = kpi_badge(
             "0",
@@ -409,25 +436,26 @@ class S15ZeroCash(ThreeDScene):
             unit="أم تقليل للكاش؟",
             accent=GOLD,
             icon_name="wallet-fill",
-            value_size=92,
+            value_size=76,
             label_size=38,
-            width=4.0,
+            width=4.3,
         )
         roadmap = glass_card(
             "متطلبات الطريق الفعلي",
             bullets=[
-                "خطة لبناء الثقة بالمصارف",
-                "جدول زمني وموعد معلن",
+                "بناء الثقة بالمصارف",
+                "جدول وموعد معلن",
             ],
             accent=TEAL,
             icon_name="bank2",
-            width=6.0,
-            min_height=2.8,
-            title_size=42,
+            width=6.1,
+            min_height=2.4,
+            height_budget=3.4,
+            title_size=38,
             body_size=38,
             accent_bar="both",
         )
-        grid.split(zero_kpi, roadmap, buff=0.42, header_mob=hdr, gap=0.32)
+        grid.split(zero_kpi, roadmap, buff=0.40, header_mob=hdr, gap=0.22)
         show(
             self,
             "S15",
@@ -451,13 +479,19 @@ class S16DigitalDinar(ThreeDScene):
     technical support, with uniform bordered portrait of Mudher Mohammed Salih."""
 
     def construct(self):
-        plate_mob = _ch02_plate("ch11_14/baghdad_night.jpg", darken=0.42, tint=0.28)
+        plate_mob = _ch02_plate(
+            "ch11_14/baghdad_night.jpg",
+            darken=0.62,
+            tint=0.18,
+            focus=(0.50, 0.48),
+            scrims=_LIGHT_SCRIMS,
+        )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "منو يصدر الدينار الرقمي؟",
             kicker="الأداة النقدية مو بيد الوزارة وحدها",
             accent=GOLD,
-            title_size=48,
+            title_size=44,
         )
         info = glass_card(
             "توزيع الصلاحيات",
@@ -467,9 +501,10 @@ class S16DigitalDinar(ThreeDScene):
             ],
             accent=GOLD,
             icon_name="bank2",
-            width=6.6,
-            min_height=2.6,
-            title_size=40,
+            width=6.7,
+            min_height=2.4,
+            height_budget=3.4,
+            title_size=38,
             body_size=38,
             accent_bar="both",
         )
@@ -477,13 +512,13 @@ class S16DigitalDinar(ThreeDScene):
             "مظهر محمد صالح",
             "مظهر محمد صالح",
             "مستشار مالي",
-            width=2.35,
-            height=2.20,
+            width=2.15,
+            height=2.40,
             border=GOLD,
-            focus=(0.5, 0.22),
-            caption_width=3.8,
+            focus=(0.5, 0.20),
+            caption_width=3.6,
         )
-        grid.split(info, portrait, buff=0.50, header_mob=hdr, gap=0.28)
+        grid.split(info, portrait, buff=0.48, header_mob=hdr, gap=0.22)
         show(
             self,
             "S16",
@@ -507,13 +542,19 @@ class S17Cash94(ThreeDScene):
     RTL donut gauge, horizontal share bar, and methodological caveat."""
 
     def construct(self):
-        plate_mob = _ch02_plate("piggy.jpg", darken=0.36, tint=0.34, focus=(0.45, 0.65))
+        plate_mob = _ch02_plate(
+            "piggy.jpg",
+            darken=0.52,
+            tint=0.18,
+            focus=(0.48, 0.56),
+            scrims=_LIGHT_SCRIMS,
+        )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "٩٤٪ من العملة خارج المصارف",
             kicker="بيانات البنك المركزي — أيلول ٢٠٢٦",
             accent=CORAL,
-            title_size=48,
+            title_size=44,
         )
         bars = bar_chart_rtl(
             [
@@ -522,8 +563,8 @@ class S17Cash94(ThreeDScene):
             ],
             max_value=100.0,
             width=6.0,
-            bar_height=0.26,
-            row_buff=0.26,
+            bar_height=0.24,
+            row_buff=0.20,
             label_size=38,
             is_percent=True,
         )
@@ -532,24 +573,25 @@ class S17Cash94(ThreeDScene):
             accent=GOLD,
             icon_name="exclamation-circle-fill",
             width=6.0,
-            min_height=1.05,
+            min_height=0.90,
+            height_budget=1.40,
             title_size=38,
             accent_bar="right",
         )
-        right_col = rtl_stack(bars, caveat, buff=0.24, aligned_edge=RIGHT)
+        right_col = rtl_stack(bars, caveat, buff=0.18, aligned_edge=RIGHT)
         gauge = gauge_rtl(
             CASH_OUTSIDE_BANKS_PERCENT,
             "خارج المصارف",
             max_value=100.0,
             value_text=f"{CASH_OUTSIDE_BANKS_PERCENT}%",
             is_percent=True,
-            radius=1.18,
-            stroke_width=22.0,
+            radius=1.08,
+            stroke_width=20.0,
             color=CORAL,
-            value_size=58,
+            value_size=54,
             label_size=38,
         )
-        grid.split(right_col, gauge, buff=0.60, header_mob=hdr, gap=0.30)
+        grid.split(right_col, gauge, buff=0.55, header_mob=hdr, gap=0.22)
         show(
             self,
             "S17",
