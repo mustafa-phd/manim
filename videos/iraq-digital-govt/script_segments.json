@@ -1262,7 +1262,7 @@
       "chapter": 6,
       "paragraph": 15,
       "ar": "قبل حكومة علي الزيدي. ويننقل عنه استشهاد بدراسة من مية وتلاثة وتلاثين صفحة،",
-      "en": "before Ali Al-Zaidi. He reportedly cited\na long multi-page study,"
+      "en": "before Ali Al-Zaidi. He reportedly cited\na 133-page study,"
     },
     {
       "segment_id": "seg_0151",
@@ -2484,7 +2484,7 @@
       "chapter": 10,
       "paragraph": 33,
       "ar": "ألفاً؛ وعبر محفظة كي ورمز QR داخل SuperQi، الدفع ببطاقة أو محفظة",
-      "en": "via Qi Wallet & SuperQi QR, paying with\na Qi card or wallet is 0%—keeping all"
+      "en": "via Qi Wallet & SuperQi QR, paying with\na Qi card or wallet"
     },
     {
       "segment_id": "seg_0296",
@@ -2492,7 +2492,7 @@
       "chapter": 10,
       "paragraph": 33,
       "ar": "كي عمولته صفر بالمية — يعني يبقى المية ألف كاملة — أما البطاقات المحلية",
-      "en": "100,000 IQD. Other local cards via QR\ncost 0.5%—just 500 IQD, leaving"
+      "en": "is 0%—keeping all 100,000 IQD—\nwhile other local cards"
     },
     {
       "segment_id": "seg_0297",
@@ -2500,7 +2500,7 @@
       "chapter": 10,
       "paragraph": 33,
       "ar": "الأخرى عبر QR فعمولتها نص بالمية، يعني خمسمية دينار بس ويبقى تسعة وتسعين",
-      "en": "99,500 IQD net."
+      "en": "via QR cost 0.5%—just 500 IQD,\nleaving 99,500 IQD net."
     },
     {
       "segment_id": "seg_0298",
@@ -2508,7 +2508,7 @@
       "chapter": 10,
       "paragraph": 33,
       "ar": "ألفاً وخمسمية. ثالثاً، العملية الصغيرة. جوّه خمسة آلاف دينار محلياً",
-      "en": "Third, small orders: under 5,000 IQD\nlocally via Pay By Qi is 0%—free—"
+      "en": "Third, small orders: locally under\n5,000 IQD"
     },
     {
       "segment_id": "seg_0299",
@@ -2516,7 +2516,7 @@
       "chapter": 10,
       "paragraph": 33,
       "ar": "عبر بوابة كي العمولة صفر — مجاناً بالكامل — لكن الربط يتطلب موقعاً",
-      "en": "but onboarding needs an active site or\napp with return, delivery, and privacy"
+      "en": "via Pay By Qi is 0%—completely free—\nbut onboarding needs an active site"
     },
     {
       "segment_id": "seg_0300",
@@ -2524,7 +2524,7 @@
       "chapter": 10,
       "paragraph": 33,
       "ar": "أو تطبيقاً فعّالاً بسياسة إرجاع وتسليم وخصوصية وتفعيل التحقق الثلاثي",
-      "en": "policies and 3D Secure enabled."
+      "en": "or app with return, delivery & privacy\npolicies plus 3D Secure."
     },
     {
       "segment_id": "seg_0301",
