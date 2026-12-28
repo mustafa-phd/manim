@@ -12,7 +12,7 @@ every shot duration (zero text-only slides):
 - `S03Pocket`: Commanding enlarged 2:3 portrait of Hayam Al-Yasiri on RIGHT + refined
   institutional typography hierarchy and animated cost-vs-service balance meter on LEFT
 - `S04Dollar`: Commanding enlarged 2:3 portrait of Mohammed Al-Daraji on RIGHT + refined
-  institutional typography hierarchy and animated oil-to-digital revenue conduit on LEFT
+  institutional typography hierarchy and animated oil-to-digital revenue transition chart on LEFT
 - `S05Gtmi`: Full-frame animated speedometer gauges with igniting ticks, sweeping
   needles, outer telemetry halo, live micro-oscillation, and RTL side labels
 - `S06Title`: Seamless 4K Babylonian cuneiform clay tablet (RIGHT) into CPU processor
@@ -75,7 +75,7 @@ from chapters._helpers import (
     rtl_stack,
 )
 from components import ShotScene
-from components.arabic import _ar_single_line, ar_numeric_markup, pop_in
+from components.arabic import _ar_single_line, pop_in
 from components.badges import build_inline_metric_unit, divider, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.shot_helpers import cine, kb_wait
@@ -110,64 +110,34 @@ def _portrait_ar_line(
     return mob
 
 
-def _portrait_bullets(
+def _portrait_points(
     items: list[str],
     *,
     size: float = 24,
     color: str = C.CREAM,
-    bullet_color: str = CORAL,
+    accent_color: str = GOLD,
     max_width: float = 6.90,
     buff: float = 0.20,
     item_buff: float = 0.22,
     bg: str = C.BG,
 ):
-    """Refined RTL bullet list for portrait speaker layouts (strict single-line)."""
-    marker_col = _ui_color(bullet_color, bg)
-    avail_w = max(2.0, float(max_width) - 0.22 - float(buff))
+    """Clean typographic RTL list for portrait speaker layouts (crisp vertical accent bar,
+    zero circle badges, strict single-line, exact vertical center alignment)."""
+    marker_col = _ui_color(accent_color, bg)
+    avail_w = max(2.0, float(max_width) - 0.14 - float(buff))
     rows = []
     for item in items:
-        dot = Dot(radius=0.062, color=marker_col)
         txt = _portrait_ar_line(item, size=size, color=color, max_width=avail_w, bg=bg)
-        row = VGroup(txt, dot).arrange(RIGHT, buff=buff)
-        row.marker = dot
-        row.text_mob = txt
-        rows.append(row)
-    lst = VGroup(*rows).arrange(DOWN, buff=item_buff, aligned_edge=RIGHT)
-    lst.rows = rows
-    return lst
-
-
-def _portrait_numbered_list(
-    items: list[str],
-    *,
-    size: float = 24,
-    color: str = C.CREAM,
-    num_color: str = GOLD,
-    badge_fill: str = C.SURFACE_CARD,
-    max_width: float = 6.90,
-    buff: float = 0.22,
-    item_buff: float = 0.22,
-    bg: str = C.BG,
-):
-    """Refined RTL numbered list for portrait speaker layouts (compact badges, strict single-line)."""
-    accent_col = _ui_color(num_color, bg)
-    num_fg = _text_color(accent_col, badge_fill)
-    badge_r = 0.22
-    avail_w = max(2.0, float(max_width) - (badge_r * 2.0 + float(buff) + 0.08))
-    rows = []
-    for idx, item in enumerate(items, start=1):
-        ring = Circle(
-            radius=badge_r,
-            fill_color=badge_fill,
-            fill_opacity=0.92,
-            stroke_color=accent_col,
-            stroke_width=2.0,
+        bar = RoundedRectangle(
+            width=0.065,
+            height=max(0.24, float(txt.height) * 0.72),
+            corner_radius=0.03,
+            fill_color=marker_col,
+            fill_opacity=0.95,
+            stroke_width=0,
         )
-        num_mob = ar_numeric_markup(str(idx), size=22, color=num_fg, enforce_min_size=False)
-        badge = VGroup(ring, num_mob)
-        txt = _portrait_ar_line(item, size=size, color=color, max_width=avail_w, bg=bg)
-        row = VGroup(txt, badge).arrange(RIGHT, buff=buff)
-        row.badge = badge
+        row = VGroup(txt, bar).arrange(RIGHT, buff=buff)
+        row.marker = bar
         row.text_mob = txt
         rows.append(row)
     lst = VGroup(*rows).arrange(DOWN, buff=item_buff, aligned_edge=RIGHT)
@@ -441,8 +411,9 @@ def _cost_vs_service_visual(width: float = 6.50):
         width=0.72, height=0.16, corner_radius=0.06,
         fill_color=TEAL, fill_opacity=0.92, stroke_width=0,
     )
-    meter_pivot = Circle(
-        radius=0.11, color=GOLD, fill_color=C.SURFACE_ELEVATED, fill_opacity=1.0, stroke_width=2.4,
+    meter_pivot = RoundedRectangle(
+        width=0.07, height=0.30, corner_radius=0.02,
+        fill_color=GOLD, fill_opacity=1.0, stroke_width=0,
     )
     meter_cost_fill = RoundedRectangle(
         width=1.06, height=0.16, corner_radius=0.06,
@@ -463,55 +434,72 @@ def _cost_vs_service_visual(width: float = 6.50):
     return strip
 
 
-def _oil_to_digital_conduit(width: float = 6.50):
-    """Sleek animated Oil-to-Digital revenue conduit for S04Dollar:
-    golden oil-drop node (RIGHT) -> glowing RTL conduit rail with traveling energy nodes ->
-    digital economy chip node + rising 3-step growth sparkline (LEFT)."""
-    oil_ring = Circle(
-        radius=0.24, color=GOLD, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_width=2.6,
+def _revenue_transition_chart(width: float = 6.50):
+    """Clean, concrete animated revenue-transition chart for S04Dollar (zero forced/circle icons):
+    dominant oil-revenue baseline pillar (RIGHT) -> directional transition rail ->
+    rising 4-step digital economy bar chart with ascending luminous trendline (LEFT)."""
+    # Oil baseline pillar on RIGHT (RTL origin)
+    oil_pillar = RoundedRectangle(
+        width=0.44, height=0.56, corner_radius=0.05,
+        fill_color=GOLD, fill_opacity=0.94, stroke_width=0,
     )
-    oil_drop = Polygon(
-        [0.0, 0.13, 0.0],
-        [0.085, -0.02, 0.0],
-        [0.05, -0.12, 0.0],
-        [-0.05, -0.12, 0.0],
-        [-0.085, -0.02, 0.0],
-        color=GOLD, fill_color=GOLD, fill_opacity=0.94, stroke_width=1.2,
+    oil_base = Line(LEFT * 0.34, RIGHT * 0.34, color=GOLD, stroke_width=2.0, stroke_opacity=0.85)
+    oil_base.next_to(oil_pillar, DOWN, buff=0.04)
+    oil_grp = VGroup(oil_pillar, oil_base)
+
+    # Clean directional transition rail (middle)
+    flow_rail = Line(RIGHT * 0.95, LEFT * 0.95, color=GOLD, stroke_width=2.6, stroke_opacity=0.82)
+    flow_rail.lint_ignore = True
+    chevrons = VGroup()
+    for col in (GOLD, TEAL, GREEN):
+        chev = VGroup(
+            Line([0.09, 0.11, 0.0], [-0.07, 0.0, 0.0], color=col, stroke_width=2.6),
+            Line([-0.07, 0.0, 0.0], [0.09, -0.11, 0.0], color=col, stroke_width=2.6),
+        )
+        chevrons.add(chev)
+    chevrons.arrange(RIGHT, buff=0.28)
+    flow_grp = VGroup(flow_rail, chevrons)
+
+    # Rising 4-step digital revenue bar chart on LEFT (growing RTL->LTR visually left-to-right or right-to-left)
+    bar_specs = ((0.18, SKY), (0.28, TEAL), (0.40, GOLD), (0.54, GREEN))
+    growth_bars = VGroup()
+    for h_val, col in bar_specs:
+        bar = RoundedRectangle(
+            width=0.28, height=h_val, corner_radius=0.04,
+            fill_color=col, fill_opacity=0.94, stroke_width=0,
+        )
+        growth_bars.add(bar)
+    growth_bars.arrange(RIGHT, buff=0.14, aligned_edge=DOWN)
+    chart_base = Line(
+        LEFT * (growth_bars.width * 0.54),
+        RIGHT * (growth_bars.width * 0.54),
+        color=TEAL, stroke_width=2.0, stroke_opacity=0.85,
     )
-    oil_node = VGroup(oil_ring, oil_drop)
+    chart_base.next_to(growth_bars, DOWN, buff=0.04)
 
-    conduit_line = Line(RIGHT * 1.15, LEFT * 1.15, color=GOLD, stroke_width=3.0, stroke_opacity=0.88)
-    pulse_dots = VGroup(
-        Dot(radius=0.055, color=GOLD),
-        Dot(radius=0.055, color=TEAL),
-        Dot(radius=0.055, color=GREEN),
-    ).arrange(RIGHT, buff=0.56)
-    conduit_grp = VGroup(conduit_line, pulse_dots)
-
-    chip_outer = RoundedRectangle(
-        width=0.48, height=0.48, corner_radius=0.07,
-        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_color=TEAL, stroke_width=2.6,
+    # Ascending trendline skimming above the rising bars
+    pts = [b.get_top() + UP * 0.09 for b in growth_bars]
+    trend_segs = VGroup(
+        Line(pts[0], pts[1], color=TEAL, stroke_width=2.8),
+        Line(pts[1], pts[2], color=GOLD, stroke_width=2.8),
+        Line(pts[2], pts[3], color=GREEN, stroke_width=3.2),
     )
-    chip_core = RoundedRectangle(
-        width=0.22, height=0.22, corner_radius=0.04,
-        fill_color=TEAL, fill_opacity=0.92, stroke_width=0,
-    )
-    chip_node = VGroup(chip_outer, chip_core)
+    trend_tip = Dot(point=pts[-1], radius=0.055, color=GREEN)
+    trendline = VGroup(trend_segs, trend_tip)
+    chart_grp = VGroup(growth_bars, chart_base, trendline)
 
-    spark_seg1 = Line([-0.54, -0.16, 0.0], [-0.18, -0.04, 0.0], color=TEAL, stroke_width=3.2)
-    spark_seg2 = Line([-0.18, -0.04, 0.0], [0.18, 0.04, 0.0], color=GOLD, stroke_width=3.2)
-    spark_seg3 = Line([0.18, 0.04, 0.0], [0.54, 0.21, 0.0], color=GREEN, stroke_width=3.6)
-    spark_tip = Dot(point=spark_seg3.get_end(), radius=0.065, color=GREEN)
-    sparkline = VGroup(spark_seg1, spark_seg2, spark_seg3, spark_tip)
-
-    strip = VGroup(sparkline, chip_node, conduit_grp, oil_node).arrange(RIGHT, buff=0.30)
+    flow_grp.next_to(oil_pillar, LEFT, buff=0.40)
+    chart_grp.next_to(flow_grp, LEFT, buff=0.40)
+    chart_grp.align_to(oil_grp, DOWN)
+    strip = VGroup(chart_grp, flow_grp, oil_grp)
     if strip.width > width:
         strip.scale_to_fit_width(width)
-    strip.oil_node = oil_node
-    strip.conduit_line = conduit_line
-    strip.pulse_dots = pulse_dots
-    strip.chip_node = chip_node
-    strip.sparkline = sparkline
+    strip.oil_pillar = oil_pillar
+    strip.flow_rail = flow_rail
+    strip.chevrons = chevrons
+    strip.growth_bars = growth_bars
+    strip.trendline = trendline
+    strip.trend_tip = trend_tip
     return strip
 
 
@@ -985,7 +973,7 @@ class S03Pocket(ShotScene):
         )
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10, aligned_edge=RIGHT)
 
-        points = _portrait_bullets(
+        points = _portrait_points(
             [
                 "تأسيس أقسام ومناصب إدارية جديدة",
                 "أثر الرسوم المقترحة على كلفة التوصيل",
@@ -993,7 +981,7 @@ class S03Pocket(ShotScene):
             ],
             size=24,
             color=C.CREAM,
-            bullet_color=CORAL,
+            accent_color=CORAL,
             max_width=col_w,
             item_buff=0.22,
         )
@@ -1085,8 +1073,8 @@ class S03Pocket(ShotScene):
 class S04Dollar(ShotScene):
     """Minister's 'second after oil' revenue claim framed by 3 coherent institutional tests:
     commanding enlarged 2:3 portrait of Mohammed Al-Daraji on RIGHT spanning the vertical safe
-    height, refined RTL editorial hierarchy with wide title separation, and sleek Oil-to-Digital
-    revenue conduit over the Central Bank of Iraq tower Baghdad plate."""
+    height, refined RTL editorial hierarchy with wide title separation, and concrete animated
+    oil-to-digital revenue transition chart over the Central Bank of Iraq tower Baghdad plate."""
 
     PRIMARY_PLATE = "ch08_10/s81d_local_card_sale.jpg"
 
@@ -1126,7 +1114,7 @@ class S04Dollar(ShotScene):
         )
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10, aligned_edge=RIGHT)
 
-        tests_list = _portrait_numbered_list(
+        tests_list = _portrait_points(
             [
                 "مقارنة العائد المعلن بحجم الموازنة",
                 "التحقق من السند القانوني للوزارة",
@@ -1134,20 +1122,19 @@ class S04Dollar(ShotScene):
             ],
             size=24,
             color=C.CREAM,
-            num_color=GOLD,
-            badge_fill=C.SURFACE_CARD,
+            accent_color=GOLD,
             max_width=col_w,
             item_buff=0.22,
         )
-        conduit_visual = _oil_to_digital_conduit(width=6.70)
+        revenue_chart = _revenue_transition_chart(width=6.70)
 
         # Wide unmistakable vertical separation (~0.62 units) between Main Title and secondary block
         title_rule.next_to(main_title, DOWN, buff=0.24, aligned_edge=RIGHT)
         speaker_block.next_to(title_rule, DOWN, buff=0.38, aligned_edge=RIGHT)
         tests_list.next_to(speaker_block, DOWN, buff=0.36, aligned_edge=RIGHT)
-        conduit_visual.next_to(tests_list, DOWN, buff=0.44, aligned_edge=RIGHT)
+        revenue_chart.next_to(tests_list, DOWN, buff=0.44, aligned_edge=RIGHT)
 
-        left_col = Group(main_title, title_rule, speaker_block, tests_list, conduit_visual)
+        left_col = Group(main_title, title_rule, speaker_block, tests_list, revenue_chart)
         split = grid.speaker_split(
             portrait,
             left_col,
@@ -1157,17 +1144,17 @@ class S04Dollar(ShotScene):
             gap=0.0,
             aligned_edge=None,
         )
-        return plate, main_title, (title_rule, speaker_name, speaker_role, tests_list, conduit_visual, portrait, split)
+        return plate, main_title, (title_rule, speaker_name, speaker_role, tests_list, revenue_chart, portrait, split)
 
     def lint_frame(self, *args, **kwargs):
         kwargs.setdefault("min_font_size", 22.0)
         return super().lint_frame(*args, **kwargs)
 
     def construct(self):
-        plate, main_title, (title_rule, speaker_name, speaker_role, tests_list, conduit_visual, portrait, _split) = (
+        plate, main_title, (title_rule, speaker_name, speaker_role, tests_list, revenue_chart, portrait, _split) = (
             self.build()
         )
-        chunks = [portrait, main_title, title_rule, speaker_name, speaker_role, tests_list, conduit_visual]
+        chunks = [portrait, main_title, title_rule, speaker_name, speaker_role, tests_list, revenue_chart]
 
         def _animate(scene, _placed_head):
             ensure_logo(scene)
@@ -1185,25 +1172,25 @@ class S04Dollar(ShotScene):
             kb_wait(scene, plate, "s04.unit")
             scene.play(
                 LaggedStart(*[pop_in(r, shift=LEFT * 0.22) for r in tests_list.rows], lag_ratio=0.18),
-                GrowFromCenter(conduit_visual.oil_node),
-                Create(conduit_visual.conduit_line),
-                GrowFromCenter(conduit_visual.chip_node),
+                GrowFromEdge(revenue_chart.oil_pillar, DOWN),
+                Create(revenue_chart.flow_rail),
+                LaggedStart(*[GrowFromEdge(b, DOWN) for b in revenue_chart.growth_bars], lag_ratio=0.14),
                 run_time=scene.dur("s04.unit", cap=0.95),
                 rate_func=ease_out_cubic,
             )
-            # Energy pulses travel RTL from Oil node to Digital chip & ignite rising sparkline
+            # Flow chevrons pulse RTL from oil baseline into rising digital revenue trendline
             scene.play(
-                Create(conduit_visual.sparkline),
-                LaggedStart(*[GrowFromCenter(d) for d in reversed(conduit_visual.pulse_dots)], lag_ratio=0.14),
-                ShowPassingFlash(conduit_visual.conduit_line.copy().set_color(C.CREAM), time_width=0.45),
+                Create(revenue_chart.trendline),
+                LaggedStart(*[GrowFromCenter(c) for c in reversed(revenue_chart.chevrons)], lag_ratio=0.14),
+                ShowPassingFlash(revenue_chart.flow_rail.copy().set_color(C.CREAM), time_width=0.45),
                 plate.animate.scale(1.02),
                 run_time=0.65,
                 rate_func=ease_out_cubic,
             )
             scene.play(
-                LaggedStart(*[Indicate(r.badge, scale_factor=1.18, color=GOLD) for r in tests_list.rows], lag_ratio=0.14),
-                Flash(conduit_visual.sparkline[-1].get_center(), color=GREEN, line_length=0.20, num_lines=8),
-                ShowPassingFlash(conduit_visual.conduit_line.copy().set_color(TEAL), time_width=0.45),
+                LaggedStart(*[Indicate(r.marker, scale_factor=1.22, color=GOLD) for r in tests_list.rows], lag_ratio=0.14),
+                Flash(revenue_chart.trend_tip.get_center(), color=GREEN, line_length=0.20, num_lines=8),
+                ShowPassingFlash(revenue_chart.flow_rail.copy().set_color(TEAL), time_width=0.45),
                 run_time=0.60,
             )
             lock_2d_hud(scene, plate, *chunks)
@@ -1694,7 +1681,7 @@ class S08PaperMaze(ShotScene):
             max_width=5.30,
             title_size=44,
             sub_size=38,
-            with_badge=True,
+            with_badge=False,
         )
         g2 = icon_label_block(
             "إيرادات جديدة",
@@ -1704,7 +1691,7 @@ class S08PaperMaze(ShotScene):
             max_width=5.30,
             title_size=44,
             sub_size=38,
-            with_badge=True,
+            with_badge=False,
         )
         g3 = icon_label_block(
             "تقليل الكاش",
@@ -1714,7 +1701,7 @@ class S08PaperMaze(ShotScene):
             max_width=5.30,
             title_size=44,
             sub_size=38,
-            with_badge=True,
+            with_badge=False,
         )
         g4 = icon_label_block(
             "توطين البيانات",
@@ -1724,7 +1711,7 @@ class S08PaperMaze(ShotScene):
             max_width=5.30,
             title_size=44,
             sub_size=38,
-            with_badge=True,
+            with_badge=False,
         )
         grid.grid_2x2(
             [g1, g2, g3, g4],
