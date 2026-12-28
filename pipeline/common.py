@@ -9,24 +9,89 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from pathlib import Path
 
 DEFAULT_FFPROBE_TIMEOUT = 30.0
 DEFAULT_FFMPEG_TIMEOUT = 300.0
+MAX_IMAGE_PIXELS = 64_000_000  # 64 MP decompression-bomb cap (8000x8000)
+
+# Strict FFmpeg protocol prefix detector (e.g. http://, concat:, pipe:, subfile:, crypto:, data:)
+# Ignores single-letter Windows drive prefixes like C:\ or C:/
+_FFMPEG_PROTOCOL_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]{1,31}):")
+
+# Strict headless Chromium flags blocking ALL network including localhost/loopback
+CHROMIUM_SVG_ISOLATION_ARGS: tuple[str, ...] = (
+    "--no-sandbox",
+    "--disable-gpu",
+    "--disable-javascript",
+    "--disable-extensions",
+    "--disable-background-networking",
+    "--disable-default-apps",
+    "--disable-sync",
+    "--metrics-recording-only",
+    "--no-first-run",
+    "--proxy-server=http://0.0.0.0:1",
+    "--proxy-bypass-list=",
+    "--host-resolver-rules=MAP * ~NOTFOUND, MAP localhost ~NOTFOUND, MAP 127.0.0.1 ~NOTFOUND, MAP [::1] ~NOTFOUND",
+)
 
 
-def _safe_ffmpeg_io_path(path: str | Path, label: str = "path") -> str:
-    """Reject ASCII control characters and guard leading-hyphen paths against FFmpeg flag injection."""
+def chromium_svg_isolation_args() -> tuple[str, ...]:
+    """Return headless Chromium CLI flags that strictly block external and localhost/loopback access."""
+    return CHROMIUM_SVG_ISOLATION_ARGS
+
+
+def enforce_pillow_pixel_cap(image_mod=None, *, max_pixels: int = MAX_IMAGE_PIXELS) -> int:
+    """Enforce the canonical 64 MP Pillow ``MAX_IMAGE_PIXELS`` cap consistently."""
+    cap = int(max_pixels)
+    if image_mod is None:
+        from PIL import Image as image_mod  # type: ignore[no-redef]
+    image_mod.MAX_IMAGE_PIXELS = cap
+    return cap
+
+
+def safe_open_image(path: str | Path, *, max_pixels: int = MAX_IMAGE_PIXELS, formats=None):
+    """Open a raster image via Pillow with strict 64 MP ``MAX_IMAGE_PIXELS`` cap enforcement."""
+    from PIL import Image
+
+    enforce_pillow_pixel_cap(Image, max_pixels=max_pixels)
+    kwargs = {"formats": list(formats)} if formats is not None else {}
+    im = Image.open(path, **kwargs)
+    if im.width <= 0 or im.height <= 0 or (im.width * im.height) > int(max_pixels):
+        w, h = im.width, im.height
+        im.close()
+        raise ValueError(
+            f"Image exceeds max pixel cap ({w}x{h} = {w * h:,} px > {int(max_pixels):,} px): {path}"
+        )
+    return im
+
+
+def _safe_ffmpeg_io_path(
+    path: str | Path,
+    label: str = "path",
+    *,
+    allowed_protocols: Collection[str] = ("file",),
+) -> str:
+    """Reject ASCII control characters, disallowed FFmpeg protocols, and leading-hyphen option injection."""
     raw = str(path)
     if not raw or not raw.strip():
         raise ValueError(f"Empty {label}: {path!r}")
     if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw):
         raise ValueError(f"Unsafe {label} {raw!r}: ASCII control characters are forbidden")
+    m_proto = _FFMPEG_PROTOCOL_RE.match(raw.lstrip())
+    if m_proto:
+        proto = m_proto.group(1).lower()
+        allowed = {str(p).strip().lower() for p in allowed_protocols}
+        if proto not in allowed:
+            raise ValueError(
+                f"Unsafe {label} {raw!r}: FFmpeg protocol {proto!r} is not in allowed protocols {sorted(allowed)}"
+            )
     if raw.startswith("-") and raw != "-":
         return f"./{raw}"
     return raw
@@ -132,6 +197,36 @@ def _atomic_write_text(path: str | Path, content: str, encoding: str = "utf-8") 
     return dest
 
 
+def _atomic_write_bytes(path: str | Path, data: bytes) -> int:
+    """Atomically write binary bytes via same-directory temp file + fsync + `os.replace`."""
+    dest = Path(path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb", dir=str(dest.parent),
+            prefix=f".{dest.name}.", suffix=".tmp", delete=False,
+        ) as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+            tmp_path = Path(fh.name)
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, dest)
+        tmp_path = None
+        return len(data)
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+
+
+def atomic_write_logo_cache(cache_path: str | Path, png_bytes: bytes) -> Path:
+    """Atomically write shared logo raster cache bytes via temp file + `os.replace`."""
+    dest = Path(cache_path)
+    _atomic_write_bytes(dest, png_bytes)
+    return dest
+
+
 def _atomic_copy_file(src: str | Path, dst: str | Path) -> Path:
     """Atomically copy `src` to `dst` via same-directory temp file + `os.replace`."""
     src_p, dst_p = Path(src), Path(dst)
@@ -195,14 +290,21 @@ def __getattr__(name: str):
 
 
 __all__ = sorted({
+    "CHROMIUM_SVG_ISOLATION_ARGS",
     "DEFAULT_FFMPEG_TIMEOUT",
     "DEFAULT_FFPROBE_TIMEOUT",
+    "MAX_IMAGE_PIXELS",
     "_atomic_copy_file",
+    "_atomic_write_bytes",
     "_atomic_write_text",
     "_safe_ffmpeg_io_path",
+    "atomic_write_logo_cache",
+    "chromium_svg_isolation_args",
+    "enforce_pillow_pixel_cap",
     "probe",
     "probe_media",
     "run",
     "run_subprocess",
+    "safe_open_image",
     *_LAZY_EXPORTS,
 })

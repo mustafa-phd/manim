@@ -1301,7 +1301,7 @@ def build_dubbing_me_stem_spec() -> dict[str, object]:
             },
             {
                 "stem_id": "dub_en_guide",
-                "role": "English dubbing reference track timed strictly to videos/iraq-digital-govt/captions/captions.en.srt boundaries",
+                "role": f"English dubbing reference track timed strictly to videos/{DEFAULT_EPISODE_SLUG}/captions/captions.en.srt boundaries",
                 "sample_rate_hz": REQUIRED_AUDIO_SAMPLE_RATE,
                 "target_lufs": -14.0,
             },
@@ -1328,7 +1328,7 @@ def build_mla_audio_spec() -> dict[str, object]:
         "loudness_target_lufs": TARGET_LUFS,
         "true_peak_max_dbtp": MAX_TRUE_PEAK_DBTP,
         "two_pass_loudnorm": True,
-        "cli_command": "python3 pipeline/audio_master.py --export-mla --dub-lang en --voice <dub.wav> --out videos/iraq-digital-govt/mla_audio_en.m4a",
+        "cli_command": f"python3 pipeline/audio_master.py --export-mla --dub-lang en --voice <dub.wav> --out videos/{DEFAULT_EPISODE_SLUG}/mla_audio_en.m4a",
     }
 
 
