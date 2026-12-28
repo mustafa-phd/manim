@@ -2373,7 +2373,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 31,
-      "ar": "مثل بوابة كي أو غيرها لربط متجره على WooCommerce أو Shopify.",
+      "ar": "مثل الدفع بواسطة كي أو غيرها لربط متجره على WooCommerce أو Shopify.",
       "en": "Pay By Qi or others to connect a\nWooCommerce or Shopify store."
     },
     {
@@ -2389,7 +2389,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 31,
-      "ar": "هو دفع بواسطة كي ومحفظة كي وسوبر كي بحسب شروطها الموحدة.",
+      "ar": "هو الدفع بواسطة كي ومحفظة كي وسوبر كي بحسب شروطها الموحدة.",
       "en": "Qi Wallet / SuperQi per unified terms."
     },
     {
@@ -2397,7 +2397,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 31,
-      "ar": "عمولة بوابة كي على البطاقات المحلية واحد بالمية بحد أعلى خمسين ألف دينار",
+      "ar": "عمولة الدفع بواسطة كي على البطاقات المحلية واحد بالمية بحد أعلى خمسين ألف دينار",
       "en": "Pay By Qi charges 1% on local cards,\ncapped at 50,000 IQD per transaction,"
     },
     {
@@ -2424,7 +2424,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 32,
-      "ar": "أولاً، الدولي. بيع مية ألف دينار ببطاقة دولية عبر بوابة كي يكلف بين ألفين",
+      "ar": "أولاً، الدولي. بيع مية ألف دينار ببطاقة دولية عبر الدفع بواسطة كي يكلف بين ألفين",
       "en": "First, international: a 100,000 IQD sale\nvia Pay By Qi costs 2,000–2,750 IQD,"
     },
     {
@@ -2464,7 +2464,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 32,
-      "ar": "لكل السوق. ثانياً، المحلي والمحفظة. على بوابة كي، عمولة البطاقة المحلية",
+      "ar": "لكل السوق. ثانياً، المحلي والمحفظة. على الدفع بواسطة كي، عمولة البطاقة المحلية",
       "en": "for the market. Second, local & wallet:\non Pay By Qi, local cards cost 1%—",
       "paragraph_breaks_after_words": [
         2
@@ -2515,7 +2515,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 33,
-      "ar": "عبر بوابة كي العمولة صفر — مجاناً بالكامل — لكن الربط يتطلب موقعاً",
+      "ar": "عبر الدفع بواسطة كي العمولة صفر — مجاناً بالكامل — لكن الربط يتطلب موقعاً",
       "en": "via Pay By Qi is 0%—completely free—\nbut onboarding needs an active site"
     },
     {

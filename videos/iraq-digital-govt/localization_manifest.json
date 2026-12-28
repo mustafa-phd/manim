@@ -48,8 +48,8 @@
     },
     {
       "index": 6,
-      "timestamp": "09:40",
-      "start_seconds": 580,
+      "timestamp": "09:39",
+      "start_seconds": 579,
       "title_ar": "ولادة الوزارة",
       "title_en": "Birth of the Ministry"
     },
@@ -69,15 +69,15 @@
     },
     {
       "index": 9,
-      "timestamp": "18:13",
-      "start_seconds": 1093,
+      "timestamp": "18:12",
+      "start_seconds": 1092,
       "title_ar": "أزمة هيئة البحث العلمي",
       "title_en": "Research Council Crisis"
     },
     {
       "index": 10,
-      "timestamp": "20:11",
-      "start_seconds": 1211,
+      "timestamp": "20:10",
+      "start_seconds": 1210,
       "title_ar": "اختبار المعاملة",
       "title_en": "Transaction Test"
     },
@@ -143,8 +143,8 @@
     },
     {
       "index": 6,
-      "timestamp": "09:40",
-      "start_seconds": 580,
+      "timestamp": "09:39",
+      "start_seconds": 579,
       "title": "Birth of the Ministry"
     },
     {
@@ -161,14 +161,14 @@
     },
     {
       "index": 9,
-      "timestamp": "18:13",
-      "start_seconds": 1093,
+      "timestamp": "18:12",
+      "start_seconds": 1092,
       "title": "Research Council Crisis"
     },
     {
       "index": 10,
-      "timestamp": "20:11",
-      "start_seconds": 1211,
+      "timestamp": "20:10",
+      "start_seconds": 1210,
       "title": "Transaction Test"
     },
     {
@@ -196,7 +196,7 @@
       "title": "Three Practical Tests"
     }
   ],
-  "chapters_en_text": "00:00 Intro\n01:59 The Goals\n03:36 National Cloud\n04:29 The Math\n07:08 2025 Budget\n09:40 Birth of the Ministry\n11:53 Vote & 2027 Budget\n16:41 Ministry Structure\n18:13 Research Council Crisis\n20:11 Transaction Test\n22:55 Power Struggle\n24:10 Ministry Supporters\n25:29 GTMI 2025 Index\n27:12 Three Practical Tests",
+  "chapters_en_text": "00:00 Intro\n01:59 The Goals\n03:36 National Cloud\n04:29 The Math\n07:08 2025 Budget\n09:39 Birth of the Ministry\n11:53 Vote & 2027 Budget\n16:41 Ministry Structure\n18:12 Research Council Crisis\n20:10 Transaction Test\n22:55 Power Struggle\n24:10 Ministry Supporters\n25:29 GTMI 2025 Index\n27:12 Three Practical Tests",
   "captions_sync": {
     "ok": true,
     "ar_cue_count": 403,
