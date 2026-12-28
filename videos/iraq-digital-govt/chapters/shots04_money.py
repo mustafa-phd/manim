@@ -19,10 +19,11 @@ from episode_facts import (
     PROFIT_TAX_HIGH_MILLIONS,
     PROFIT_TAX_LOW_MILLIONS,
 )
-from manim import RIGHT, Group
+from manim import DOWN, RIGHT, Group
 
 from chapters._helpers import (
     CH02_PLATES,
+    ar_title,
     bar_chart_rtl,
     chapter_plate,
     comparison_columns,
@@ -30,6 +31,7 @@ from chapters._helpers import (
     gauge_rtl,
     glass_card,
     icon_label_block,
+    icon_label_list,
     kpi_row_rtl,
     progress_bar_rtl,
     rtl_grid,
@@ -43,8 +45,9 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_numeric_expr
-from components.cards import card_row, framed_labeled_photo
+from components.cards import card_row
 from components.realmedia import card as photo_card
+from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 _ch04_plate = partial(chapter_plate, tint=0.30, sat=1.06)
@@ -111,27 +114,28 @@ class S21bDinarConversion(ShotScene):
         hdr = grid.header_zone(
             "الدينار خطأ وحدة بالنقل",
             accent=CORAL,
-            title_size=42,
+            title_size=48,
         )
         kpis = kpi_row_rtl(
             [
-                {"value": "5.6", "unit": "مليار", "label": "بالدينار", "accent": CORAL, "value_size": 38, "label_size": 38, "width": 3.45},
-                {"value": "1,310", "unit": "د.ع/$", "label": "المركزي", "accent": TEAL, "value_size": 44, "label_size": 38, "width": 3.62},
-                {"value": "4.3", "unit": "مليون $", "label": "الناتج فقط!", "accent": GOLD, "value_size": 38, "label_size": 38, "width": 3.58},
+                {"value": "5.6", "unit": "مليار", "label": "بالدينار", "accent": CORAL, "value_color": CORAL, "unit_color": C.CREAM, "value_size": 42, "label_size": 38, "width": 3.55},
+                {"value": "1,310", "unit": "د.ع", "label": "المركزي", "accent": TEAL, "value_color": TEAL, "unit_color": C.CREAM, "value_size": 46, "label_size": 38, "width": 3.68},
+                {"value": "4.3", "unit": "مليون", "label": "دولار فقط!", "accent": GOLD, "value_color": GOLD, "unit_color": C.CREAM, "value_size": 42, "label_size": 38, "width": 3.65},
             ],
-            buff=0.08,
+            buff=0.14,
             max_width=11.36,
-            card_width=3.55,
+            card_width=3.60,
         )
         verdict = icon_label_block(
             "ثبّتوا العملة قبل حساب الإيرادات",
             icon_name="clipboard-check-fill",
             accent=GOLD,
             title_size=38,
-            max_width=10.0,
+            max_width=10.4,
+            with_badge=False,
         )
-        body = rtl_stack(kpis, verdict, buff=0.06, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.10, align="CENTER", valign="CENTER")
+        body = rtl_stack(kpis, verdict, buff=0.28, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.16, align="CENTER", valign="CENTER")
         show(
             self,
             "S21b",
@@ -167,7 +171,7 @@ class S22OutsideTax(ShotScene):
         hdr = grid.header_zone(
             "تشتغل من خارج البلاد",
             accent=CORAL,
-            title_size=40,
+            title_size=48,
         )
         cols = comparison_columns(
             "التشغيل",
@@ -185,11 +189,11 @@ class S22OutsideTax(ShotScene):
             right_icon="globe-americas-fill",
             left_icon="shield-fill-x",
             col_width=5.40,
-            min_height=1.7,
-            height_budget=2.4,
+            min_height=2.0,
+            height_budget=2.8,
             buff=0.28,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.14)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.18)
         show(
             self,
             "S22",
@@ -292,32 +296,47 @@ class S24SocialAds(ShotScene):
         hdr = grid.header_zone(
             "إعلانات السوشال بلا مكاتب",
             accent=CORAL,
-            title_size=44,
-        )
-        card = glass_card(
-            "يوسف الكلابي",
-            bullets=[
-                "تصريح 7 كانون الأول",
-                "بلا مكاتب محلية",
-                "بلا ضرائب محلية",
-            ],
-            accent=CORAL,
-            icon_name="megaphone-fill",
-            width=7.60,
-            min_height=2.5,
-            height_budget=3.6,
-            title_size=38,
-            body_size=38,
+            title_size=48,
         )
         portrait = framed_portrait_clean(
             "يوسف الكلابي",
-            width=2.64,
-            height=3.96,
+            width=2.56,
+            height=3.84,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.20),
         )
-        grid.split(card, portrait, buff=0.38, header_mob=hdr, gap=0.14)
+        speaker_name = ar_title(
+            "يوسف الكلابي",
+            size=44,
+            color=C.CREAM,
+            max_width=7.9,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+        )
+        points = icon_label_list(
+            [
+                {"icon": "calendar-event-fill", "title": "تصريح 7 كانون الأول", "accent": GOLD},
+                {"icon": "building-fill", "title": "بلا مكاتب محلية", "accent": CORAL},
+                {"icon": "shield-fill-x", "title": "بلا ضرائب محلية", "accent": CORAL},
+            ],
+            accent=CORAL,
+            title_size=38,
+            max_width=7.9,
+            buff=0.22,
+            item_buff=0.22,
+            with_badge=False,
+        )
+        card = rtl_stack(speaker_name, points, buff=0.22, aligned_edge=RIGHT)
+        grid.speaker_split(
+            portrait,
+            card,
+            portrait_side="RIGHT",
+            buff=0.48,
+            header_mob=hdr,
+            gap=0.18,
+        )
         show(
             self,
             "S24",
@@ -407,36 +426,41 @@ class S26MarketReality(ShotScene):
         hdr = grid.header_zone(
             "بيع السوشال بالكاش",
             accent=GOLD,
-            title_size=44,
+            title_size=48,
         )
         card = glass_card(
             "شلون تنجمع؟",
             bullets=[
-                "دفع نقداً عند الاستلام",
-                "بلا آلية جباية للضريبة",
+                "دفع عند الاستلام",
+                "بلا آلية جباية",
             ],
             accent=GOLD,
             icon_name="cash-stack",
-            width=6.40,
-            min_height=2.4,
-            height_budget=3.4,
-            title_size=38,
+            width=6.35,
+            min_height=2.2,
+            height_budget=3.0,
+            title_size=40,
             body_size=38,
+            single_line_bullets=True,
+            accent_bar="right",
         )
-        dinar_photo = framed_labeled_photo(
-            photo_card(
-                "ch02_04/iraqi_dinar_bundles_crop.jpg",
-                width=4.1,
-                ratio=0.70,
-                darken=0.92,
-            ),
+        dinar_img = photo_card(
+            "ch02_04/iraqi_dinar_bundles_crop.jpg",
+            width=4.20,
+            ratio=0.66,
+            darken=0.92,
+        )
+        dinar_lbl = ar_title(
             "الدفع بالكاش",
-            width=4.1,
-            height=2.9,
-            accent=GOLD,
-            caption_size=38,
+            size=38,
+            color=GOLD,
+            max_width=4.35,
+            alignment="CENTER",
+            max_lines=1,
+            strict_single_line=True,
         )
-        grid.split(card, dinar_photo, buff=0.36, header_mob=hdr, gap=0.16)
+        dinar_photo = Group(dinar_img, dinar_lbl).arrange(DOWN, buff=0.16)
+        grid.split(card, dinar_photo, buff=0.45, header_mob=hdr, gap=0.18, equalize_heights=False)
         show(
             self,
             "S26",
@@ -470,32 +494,47 @@ class S27SavingClaim(ShotScene):
         hdr = grid.header_zone(
             "150 مليون: توفير لو إيراد؟",
             accent=GOLD,
-            title_size=42,
-        )
-        card = glass_card(
-            "مصطفى الموسوي",
-            bullets=[
-                "تصريح 10 كانون الأول",
-                "سنوية أم لمرة؟",
-                "التوفير مو إيراد",
-            ],
-            accent=GOLD,
-            icon_name="question-circle-fill",
-            width=7.60,
-            min_height=2.5,
-            height_budget=3.6,
-            title_size=38,
-            body_size=38,
+            title_size=48,
         )
         portrait = framed_portrait_clean(
             "مصطفى الموسوي",
-            width=2.64,
-            height=3.96,
+            width=2.56,
+            height=3.84,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.16),
         )
-        grid.split(card, portrait, buff=0.38, header_mob=hdr, gap=0.14)
+        speaker_name = ar_title(
+            "مصطفى الموسوي",
+            size=44,
+            color=C.CREAM,
+            max_width=7.9,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+        )
+        points = icon_label_list(
+            [
+                {"icon": "calendar-event-fill", "title": "تصريح 10 كانون الأول", "accent": GOLD},
+                {"icon": "question-circle-fill", "title": "سنوية أم لمرة؟", "accent": GOLD},
+                {"icon": "exclamation-triangle-fill", "title": "التوفير مو إيراد", "accent": CORAL},
+            ],
+            accent=GOLD,
+            title_size=38,
+            max_width=7.9,
+            buff=0.22,
+            item_buff=0.22,
+            with_badge=False,
+        )
+        card = rtl_stack(speaker_name, points, buff=0.22, aligned_edge=RIGHT)
+        grid.speaker_split(
+            portrait,
+            card,
+            portrait_side="RIGHT",
+            buff=0.48,
+            header_mob=hdr,
+            gap=0.18,
+        )
         show(
             self,
             "S27",
@@ -650,7 +689,19 @@ class S29bImpossible840(ShotScene):
         hdr = grid.header_zone(
             f"فرض المستحيل: {IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون",
             accent=CORAL,
-            title_size=44,
+            title_size=48,
+        )
+        gauge = gauge_rtl(
+            pct_of_b,
+            "من مليار",
+            max_value=100.0,
+            value_text=f"{pct_of_b}%",
+            is_percent=True,
+            radius=1.52,
+            stroke_width=20.0,
+            color=GOLD,
+            value_size=48,
+            label_size=38,
         )
         pbar = progress_bar_rtl(
             "مقابل مليار دولار",
@@ -658,35 +709,21 @@ class S29bImpossible840(ShotScene):
             value_text=f"{IMPOSSIBLE_TAX_CEILING_MILLIONS}M",
             color=GOLD,
             width=6.0,
-            height=0.24,
+            height=0.26,
             label_size=38,
         )
-        details = glass_card(
+        details = icon_label_block(
             f"نقص {shortfall} مليون",
-            body="سيناريو توضيحي",
+            subtitle="سيناريو توضيحي",
             accent=CORAL,
             icon_name="exclamation-triangle-fill",
-            width=6.0,
-            min_height=1.25,
-            height_budget=1.80,
+            max_width=6.0,
             title_size=38,
-            body_size=38,
+            sub_size=38,
+            with_badge=False,
         )
-        right_col = rtl_stack(pbar, details, buff=0.14, aligned_edge=RIGHT)
-
-        gauge = gauge_rtl(
-            pct_of_b,
-            "من مليار",
-            max_value=100.0,
-            value_text=f"{pct_of_b}%",
-            is_percent=True,
-            radius=1.08,
-            stroke_width=18.0,
-            color=GOLD,
-            value_size=44,
-            label_size=38,
-        )
-        grid.split(right_col, gauge, buff=0.44, header_mob=hdr, gap=0.16)
+        left_col = rtl_stack(pbar, details, buff=0.34, aligned_edge=RIGHT)
+        grid.split(gauge, left_col, buff=0.55, header_mob=hdr, gap=0.18, equalize_heights=False)
         show(
             self,
             "S29b",

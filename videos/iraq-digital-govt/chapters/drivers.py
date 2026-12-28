@@ -317,6 +317,7 @@ class Chapter03(ChapterDriver):
     word_cues = CH03_WORD_CUES
     CAMERA_FOCUS_PUSHES = {
         "S18CloudPromise": focus(18.0, -12.0, 1.07, 0.65),
+        "S19CloudExists": focus(16.0, -10.0, 1.06, 0.65),
         "S19bGoogleCommerce": focus(20.0, 12.0, 1.08, 0.70),
         "S20CloudQuestion": focus(16.0, -10.0, 1.07, 0.65),
     }
@@ -324,10 +325,15 @@ class Chapter03(ChapterDriver):
         _s03.S18CloudPromise, _s03.S19CloudExists, _s03.S19bGoogleCommerce,
         _s03.S20CloudQuestion,
     )
+    RETENTION_BEATS = (
+        ("rehook.ch03_google_reality", "ch03.rehook_google_reality", "rehook_4m00"),
+    )
 
     def cue_chapter_sfx(self):
         self.cue_sound("hero_pop", label="ch03.s18_data_localization", at=self.cue_at("S18:توطين", 0.0))
         self.cue_sound("transition", label="ch03.s19_national_cloud", at=self.cue_at("S19:مذكرة", 10.8))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch03.riser_google_reality", at=self.cue_at("rehook.ch03_google_reality", 13.6))
+        self.cue_sound("stinger", label="ch03.rehook_google_reality", at=self.cue_at("rehook.ch03_google_reality", 13.6))
         self.cue_sound("tension_swell", gain_db=-21.0, label="ch03.tension_nonbinding_mou", at=self.cue_at("S19b:ملزماً", 24.8))
         self.cue_sound("alert", label="ch03.s19b_nonbinding_mou", at=self.cue_at("S19b:ملزماً", 24.8))
         self.cue_sound("riser", gain_db=-21.5, label="ch03.riser_ownership_question", at=self.cue_at("S20:يملك", 32.4))
@@ -470,6 +476,7 @@ class Chapter05(ChapterDriver):
     word_cues = CH05_WORD_CUES
     CAMERA_FOCUS_PUSHES = {
         "S32OilShare": focus(18.0, -12.0, 1.07, 0.65),
+        "S33bHalfOilDay": focus(18.0, 10.0, 1.07, 0.65),
         "S34CustomsAlone": focus(20.0, 12.0, 1.08, 0.70),
         "S26MarketReality": focus(16.0, -10.0, 1.07, 0.65),
         "S35FarFromSecond": focus(22.0, -14.0, 1.09, 0.70),
@@ -482,6 +489,7 @@ class Chapter05(ChapterDriver):
         _s05.S36WhyMinistry,
     )
     RETENTION_BEATS = (
+        ("rehook.ch05_customs_reality", "ch05.rehook_customs_reality", "rehook_7m30"),
         ("cta.midroll_subscribe", "ch05.cta_midroll_subscribe", "earned_cta"),
     )
 
@@ -490,6 +498,8 @@ class Chapter05(ChapterDriver):
         self.cue_sound("counter_tick", label="ch05.s31_exchange_rate", at=self.cue_at("s31.hero", 11.30))
         self.cue_sound("sub_drop", gain_db=-20.5, label="ch05.sub_drop_half_oil_day", at=self.cue_at("s33b.half", 25.00))
         self.cue_sound("alert", label="ch05.s33b_half_oil_day", at=self.cue_at("s33b.half", 25.00))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch05.riser_customs_reality", at=self.cue_at("rehook.ch05_customs_reality", 26.50))
+        self.cue_sound("stinger", label="ch05.rehook_customs_reality", at=self.cue_at("rehook.ch05_customs_reality", 26.50))
         self.cue_sound("tension_swell", gain_db=-21.0, label="ch05.tension_tax_by_law", at=self.cue_at("S23:بقانون", 43.40))
         self.cue_sound("alert", label="ch05.s23_tax_by_law", at=self.cue_at("S23:بقانون", 43.40))
         self.cue_sound("riser", gain_db=-21.5, label="ch05.riser_customs_tower", at=self.cue_at("s35.tower", 68.10))

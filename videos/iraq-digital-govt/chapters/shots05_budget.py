@@ -36,6 +36,7 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar_numeric_expr
 from components.cards import card_row
+from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 
@@ -144,37 +145,38 @@ class S32OilShare(ShotScene):
         hdr = grid.header_zone(
             "النفط يغطي أغلب الإيرادات",
             accent=GOLD,
-            title_size=42,
+            title_size=48,
         )
 
         oil_gauge = gauge_rtl(
             OIL_REVENUE_SHARE_PERCENT,
             "النفط 2025",
-            radius=1.25,
-            stroke_width=18.0,
+            radius=1.42,
+            stroke_width=20.0,
             color=GOLD,
             track_color=TEAL,
-            value_size=42,
+            value_size=48,
             label_size=38,
         )
 
         breakdown = glass_card(
-            "إيرادات 2025",
+            "إيرادات 2025 (د.ع)",
             bullets=[
                 "النفط: 109 تريليون",
                 "غير النفط: 15 تريليون",
             ],
             accent=GOLD,
             icon_name="fuel-pump-fill",
-            width=6.4,
-            min_height=1.9,
-            height_budget=2.7,
-            title_size=38,
+            width=6.80,
+            min_height=2.1,
+            height_budget=2.9,
+            title_size=40,
             body_size=38,
-            opacity=0.80,
+            single_line_bullets=True,
+            opacity=0.90,
             accent_bar="right",
         )
-        grid.split(oil_gauge, breakdown, buff=0.42, header_mob=hdr, gap=0.16)
+        grid.split(oil_gauge, breakdown, buff=0.44, header_mob=hdr, gap=0.18, equalize_heights=False)
 
         cine(
             self,
@@ -213,35 +215,39 @@ class S33NonOilTotal(ShotScene):
         hdr = grid.header_zone(
             "الإيرادات غير النفطية والمقارنة",
             accent=TEAL,
-            title_size=44,
+            title_size=48,
         )
 
         kpis = kpi_row_rtl(
             [
                 {
                     "value": "15",
-                    "unit": "تريليون",
+                    "unit": "تريليون د.ع",
                     "label": "غير نفطي",
                     "accent": TEAL,
+                    "value_color": TEAL,
+                    "unit_color": C.CREAM,
                     "icon_name": "cash-stack",
-                    "value_size": 44,
+                    "value_size": 40,
                     "label_size": 38,
-                    "width": 5.30,
+                    "width": 5.58,
                 },
                 {
                     "value": "11.5",
-                    "unit": "مليار $",
+                    "unit": "مليار",
                     "label": "بالدولار",
                     "accent": GOLD,
+                    "value_color": GOLD,
+                    "unit_color": C.CREAM,
                     "icon_name": "bank2",
-                    "value_size": 44,
+                    "value_size": 40,
                     "label_size": 38,
-                    "width": 5.30,
+                    "width": 5.35,
                 },
             ],
-            buff=0.24,
-            max_width=10.9,
-            opacity=0.80,
+            buff=0.18,
+            max_width=11.30,
+            opacity=0.90,
         )
 
         non_oil_pct = round((IMPOSSIBLE_TAX_CEILING_MILLIONS / 11500.0) * 100.0, 1)
@@ -252,14 +258,14 @@ class S33NonOilTotal(ShotScene):
                 ("فرض المستحيل من إيراد النفط", oil_pct, f"{round(oil_pct)}%", CORAL),
             ],
             max_value=100.0,
-            width=10.2,
-            bar_height=0.16,
-            row_buff=0.08,
+            width=10.6,
+            bar_height=0.18,
+            row_buff=0.16,
             label_size=38,
             is_percent=True,
         )
-        body = rtl_stack(kpis, shares_chart, buff=0.12, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.14)
+        body = rtl_stack(kpis, shares_chart, buff=0.34, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.18)
 
         cine(
             self,
@@ -283,18 +289,18 @@ class S33bHalfOilDay(ShotScene):
         plate_mob = CH05_PLATES.plate2(
             "s33b_half_oil_day_export.jpg",
             focus=(0.5, 0.45),
-            darken=0.46,
-            tint=0.32,
+            darken=0.34,
+            tint=0.38,
             sat=0.85,
             blur=2.8,
-            scrims=(("top", 0.86, 0.48), ("bottom", 0.88, 0.50)),
-            glow=(0.62, 0.40, (240, 180, 41), 34),
+            scrims=(("top", 0.88, 0.50), ("bottom", 0.90, 0.52)),
+            glow=(0.62, 0.40, (240, 180, 41), 24),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "أقل من نصف يوم نفطي واحد",
             accent=GOLD,
-            title_size=42,
+            title_size=48,
         )
 
         chart = bar_chart_rtl(
@@ -305,8 +311,8 @@ class S33bHalfOilDay(ShotScene):
             ],
             max_value=228.0,
             width=10.4,
-            bar_height=0.15,
-            row_buff=0.06,
+            bar_height=0.18,
+            row_buff=0.12,
             label_size=38,
         )
         takeaway = icon_label_block(
@@ -315,9 +321,10 @@ class S33bHalfOilDay(ShotScene):
             accent=CORAL,
             title_size=38,
             max_width=10.4,
+            with_badge=False,
         )
-        body = rtl_stack(chart, takeaway, buff=0.08, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.10)
+        body = rtl_stack(chart, takeaway, buff=0.22, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.14)
 
         cine(
             self,
@@ -329,6 +336,12 @@ class S33bHalfOilDay(ShotScene):
                 (chart.rows[2], "right", "s33b.tax"),
                 (takeaway, "up", "s33b.half"),
             ],
+        )
+        _play_cta_beat(
+            self,
+            "rehook.ch05_customs_reality",
+            "والكمارك وحدها شكد تطلع؟",
+            word_timestamps=None,
         )
 
 
@@ -344,35 +357,37 @@ class S34CustomsAlone(ShotScene):
         hdr = grid.header_zone(
             "الكمارك وحدها العتبة الأولى",
             accent=GOLD,
-            title_size=44,
+            title_size=48,
         )
 
         kpis = kpi_row_rtl(
             [
                 {
                     "value": CUSTOMS_REVENUE_IQD_RANGE_AR.split()[0],
-                    "unit": "تريليون",
+                    "unit": "تريليون د.ع",
                     "label": "كمارك 2025",
                     "accent": GOLD,
-                    "icon_name": "box-seam-fill",
-                    "value_size": 40,
+                    "value_color": GOLD,
+                    "unit_color": C.CREAM,
+                    "value_size": 42,
                     "label_size": 38,
-                    "width": 5.55,
+                    "width": 5.85,
                 },
                 {
                     "value": f"+{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}",
-                    "unit": "مليار $",
+                    "unit": "مليار",
                     "label": "بالدولار",
                     "accent": TEAL,
-                    "icon_name": "bank2",
-                    "value_size": 40,
+                    "value_color": TEAL,
+                    "unit_color": C.CREAM,
+                    "value_size": 42,
                     "label_size": 38,
-                    "width": 5.35,
+                    "width": 5.15,
                 },
             ],
-            buff=0.20,
-            max_width=11.1,
-            opacity=0.80,
+            buff=0.24,
+            max_width=11.30,
+            opacity=0.90,
         )
         threshold_note = icon_label_block(
             "العتبة الأولى بعد النفط",
@@ -380,9 +395,10 @@ class S34CustomsAlone(ShotScene):
             accent=GOLD,
             title_size=38,
             max_width=10.4,
+            with_badge=False,
         )
-        body = rtl_stack(kpis, threshold_note, buff=0.10, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.12)
+        body = rtl_stack(kpis, threshold_note, buff=0.34, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.18)
 
         cine(
             self,
