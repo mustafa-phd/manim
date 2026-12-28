@@ -915,16 +915,21 @@ def ar_paragraph(
     max_lines=6,
     allow_latin=False,
     keep_diacritics=False,
+    strict_single_line=False,
     **kw,
 ):
     """Right-aligned-by-default multi-line Arabic paragraph fitting cleanly within `max_width`."""
     from manim import DOWN, VGroup
-    from components.layout import fit as _fit_mob
+    from components.layout import LayoutOverflowError, fit as _fit_mob
 
     effective_size = max(float(size), float(MIN_FONT_SIZE))
     edge = _resolve_alignment_edge(aligned_edge if aligned_edge is not None else alignment)
     raw = str(text).strip()
     if "\n" in raw:
+        if strict_single_line and int(max_lines) == 1:
+            raise LayoutOverflowError(
+                f"Single-line Arabic text cannot contain explicit newlines: {raw!r}"
+            )
         return ar_lines(
             raw.splitlines(),
             size=effective_size,
@@ -957,7 +962,16 @@ def ar_paragraph(
     # Try balanced line counts from 2..max_lines and pick the first that fits max_width
     words = [w for w in re.split(r"[ \t\r\n]+", prepared) if w]
     if len(words) < 2 or max_lines < 2:
-        return _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
+        fitted = _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
+        if strict_single_line and int(max_lines) == 1 and (
+            getattr(fitted, "_fit_clamped", False)
+            or float(fitted.width) > float(max_width) + 1e-3
+        ):
+            raise LayoutOverflowError(
+                f"Single-line title {raw!r} (width={fitted.width:.2f}) exceeds max_width={float(max_width):.2f} "
+                f"at MIN_FONT_SIZE={MIN_FONT_SIZE}pt."
+            )
+        return fitted
 
     best_grp = None
     limit = min(int(max_lines), len(words))
@@ -998,12 +1012,17 @@ def ar_title(
     max_width=10.4,
     alignment="RIGHT",
     aligned_edge=None,
-    max_lines=2,
+    max_lines=1,
     line_buff=0.18,
     allow_latin=False,
+    strict_single_line=True,
     **kw,
 ):
-    """Mobile-first Arabic chapter/shot headline (right-aligned by default; pass `alignment='CENTER'` for hero titles)."""
+    """Mobile-first single-line Arabic chapter/shot headline (right-aligned by default).
+
+    Defaults to `max_lines=1` and raises `LayoutOverflowError` if the title cannot fit
+    within `max_width` without dropping below `MIN_FONT_SIZE` (38pt).
+    """
     return ar_paragraph(
         text,
         max_width=max_width,
@@ -1014,6 +1033,7 @@ def ar_title(
         aligned_edge=aligned_edge,
         max_lines=max_lines,
         allow_latin=allow_latin,
+        strict_single_line=bool(strict_single_line and int(max_lines) == 1),
         **kw,
     )
 
@@ -1021,12 +1041,12 @@ def ar_title(
 _ROLE_SPECS: dict[str, tuple[int, int, float]] = {
     "hero_kpi": (SIZE.hero_kpi, 1, 0.16),
     "stat": (SIZE.stat, 1, 0.16),
-    "display": (SIZE.display, 2, 0.18),
-    "headline": (SIZE.headline, 2, 0.18),
-    "h1": (SIZE.h1, 2, 0.18),
-    "subhead": (SIZE.subhead, 2, 0.18),
-    "card_title": (SIZE.card_title, 2, 0.16),
-    "h2": (SIZE.h2, 2, 0.18),
+    "display": (SIZE.display, 1, 0.18),
+    "headline": (SIZE.headline, 1, 0.18),
+    "h1": (SIZE.h1, 1, 0.18),
+    "subhead": (SIZE.subhead, 1, 0.18),
+    "card_title": (SIZE.card_title, 1, 0.16),
+    "h2": (SIZE.h2, 1, 0.18),
     "body": (SIZE.body, 4, 0.20),
     "caption": (SIZE.caption, 2, 0.16),
     "footnote": (SIZE.footnote, 2, 0.16),
@@ -1044,12 +1064,14 @@ def ar_role(
     max_lines: int | None = None,
     line_buff: float | None = None,
     allow_latin: bool = False,
+    strict_single_line: bool = True,
     **kw,
 ):
     """Render Arabic text strictly on the mobile-first typography scale (`SIZE` tiers).
 
-    Enforces clear visual hierarchy across `hero_kpi`, `stat`, `display`, `headline`,
-    `subhead`, `card_title`, `body`, and `caption` with RTL right-alignment by default.
+    Prominent heading/title/KPI roles (`display`, `headline`, `h1`, `subhead`, `card_title`,
+    `h2`, `hero_kpi`, `stat`) default to `max_lines=1` and raise `LayoutOverflowError` when
+    single-line text cannot fit `max_width` at `MIN_FONT_SIZE` (38pt).
     """
     key = str(role or "body").strip().lower()
     if key not in _ROLE_SPECS:
@@ -1067,6 +1089,7 @@ def ar_role(
         aligned_edge=aligned_edge,
         max_lines=eff_lines,
         allow_latin=allow_latin,
+        strict_single_line=bool(strict_single_line and eff_lines == 1),
         **kw,
     )
 
@@ -1249,32 +1272,54 @@ def ar_stat(
     buff=0.18,
     bg=C.BG,
 ):
-    """Hero KPI / statistic lockup (BiDi-immune value + Arabic label; centered by default for hero stats or RIGHT when requested)."""
-    from manim import DOWN, VGroup
-    from components.badges import bignum, pct_num
-    from components.layout import fit as _fit_mob
+    """Hero KPI / statistic lockup with single-line RTL value+unit baseline and concise label below.
+
+    Locks `value` (right) and optional `unit` (left) on one horizontal baseline in RTL order
+    (e.g. `2,100 دينار`, `9 سنين`, `150 مليون دولار`), raising `LayoutOverflowError` if the
+    inline metric-unit pair cannot fit `max_width` at `MIN_FONT_SIZE` (38pt).
+    """
+    from manim import DOWN, RIGHT, VGroup
+    from components.badges import big, bignum, pct_num
+    from components.layout import LayoutOverflowError, fit as _fit_mob
 
     edge = _resolve_alignment_edge(aligned_edge if aligned_edge is not None else alignment)
-    val_str = str(value)
+    val_str = str(value).strip()
     use_pct = is_percent or ("%" in val_str) or ("٪" in val_str)
-    val_mob = (
-        pct_num(val_str, size=max(MIN_FONT_SIZE, int(value_size)), color=value_color, bg=bg)
-        if use_pct
-        else bignum(val_str, size=max(MIN_FONT_SIZE, int(value_size)), color=value_color, bg=bg)
-    )
-    _fit_mob(val_mob, max_width=max_width, min_font_size=MIN_FONT_SIZE)
-    parts = [val_mob]
+    has_arabic = any("\u0600" <= ch <= "\u06ff" for ch in val_str)
+    val_pt = max(MIN_FONT_SIZE, int(value_size))
+    if use_pct:
+        val_mob = pct_num(val_str, size=val_pt, color=value_color, bg=bg)
+    elif has_arabic:
+        val_mob = big(val_str, size=val_pt, color=value_color, bg=bg)
+    else:
+        val_mob = bignum(val_str, size=val_pt, color=value_color, bg=bg)
+
+    unit_mob = None
     if unit:
-        u_mob = ar_paragraph(
-            str(unit),
-            max_width=max_width,
-            size=max(MIN_FONT_SIZE, int(label_size * 0.9)),
+        unit_pt = max(MIN_FONT_SIZE, int(round(min(val_pt * 0.68, max(label_size, MIN_FONT_SIZE) * 1.1))))
+        unit_mob = ar_paragraph(
+            str(unit).strip(),
+            max_width=None,
+            size=unit_pt,
             color=label_color,
-            alignment=alignment,
-            aligned_edge=edge,
-            max_lines=2,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=False,
         )
-        parts.append(u_mob)
+        # RTL reading order: numeric value on the RIGHT, unit on the LEFT, on one baseline
+        metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=0.14)
+        unit_mob.set_y(val_mob.get_center()[1])
+    else:
+        metric_line = val_mob
+
+    if max_width is not None and max_width > 0:
+        _fit_mob(metric_line, max_width=max_width, min_font_size=MIN_FONT_SIZE)
+        if getattr(metric_line, "_fit_clamped", False) or float(metric_line.width) > float(max_width) + 1e-3:
+            raise LayoutOverflowError(
+                f"Single-line ar_stat metric ({val_str!r}, unit={unit!r}) width={metric_line.width:.2f} "
+                f"exceeds max_width={float(max_width):.2f} at MIN_FONT_SIZE={MIN_FONT_SIZE}pt."
+            )
+
     lbl_mob = ar_paragraph(
         str(label),
         max_width=max_width,
@@ -1284,9 +1329,10 @@ def ar_stat(
         aligned_edge=edge,
         max_lines=2,
     )
-    parts.append(lbl_mob)
-    grp = VGroup(*parts).arrange(DOWN, buff=buff, aligned_edge=edge)
+    grp = VGroup(metric_line, lbl_mob).arrange(DOWN, buff=buff, aligned_edge=edge)
     grp.value_mob = val_mob
+    grp.unit_mob = unit_mob
+    grp.metric_line = metric_line
     grp.label_mob = lbl_mob
     return grp
 

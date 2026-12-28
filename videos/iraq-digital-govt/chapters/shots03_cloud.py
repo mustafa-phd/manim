@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from functools import partial
 
+from episode_facts import NDC_LAUNCH_AR
 from manim import DOWN, RIGHT, UP, Group, Line, Sphere, VGroup
 
 from chapters._helpers import (
@@ -123,7 +124,7 @@ class S19CloudExists(ShotScene):
             title_size=44,
         )
         cols = comparison_columns(
-            "آب 2023",
+            NDC_LAUNCH_AR,
             "تعاون 2026",
             right_items=[
                 "المركز الوطني",

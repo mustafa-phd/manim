@@ -270,6 +270,7 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
     gc = _helpers.glass_card(
         "الخدمات الرقمية",
         bullets=["إصدار البطاقة الموحدة", "الدفع الإلكتروني"],
+        width=5.8,
         icon_name="shield-fill",
     )
     assert effective_font_size(gc) >= MIN_FONT_SIZE - 0.1
@@ -282,7 +283,7 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
     )
     assert cols.right_col.get_center()[0] > cols.left_col.get_center()[0]
 
-    badge = _helpers.kpi_badge("85%", "نسبة الإنجاز الرقمي", icon_name="check-circle-fill")
+    badge = _helpers.kpi_badge("85%", "الإنجاز الرقمي", width=5.2, icon_name="check-circle-fill")
     assert badge.accent_bar.get_center()[0] > badge.content.get_center()[0]
 
     pbar = _helpers.progress_bar_rtl("جاهزية البنية التحتية", 0.72, value_text="72%")
@@ -589,14 +590,14 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
 
     # Typography hierarchy: ar_role & fit_arabic_text preserve visual hierarchy on wrap
     assert SIZE.hero_kpi > SIZE.headline > SIZE.subhead >= SIZE.card_title > SIZE.body >= 38
-    h_mob = ar_role("التحول الرقمي الشامل في العراق", role="headline", max_width=8.0)
+    h_mob = ar_role("التحول الرقمي في العراق", role="headline", max_width=8.0)
     b_mob = ar_role("وصف مختصر للخدمة الرقمية", role="body", max_width=8.0)
     assert effective_font_size_for_mobject(h_mob) > effective_font_size_for_mobject(b_mob)
     wrapped_title = fit_arabic_text("العمولة المصرفية للدفع الإلكتروني", max_width=6.0, size=48, max_lines=2)
     assert effective_font_size_for_mobject(wrapped_title) >= 46.0
 
-    c_short = glass_card("معدل النمو", "10% - 20%", width=3.8, icon_name="shield-slash-fill")
-    c_tall = glass_card("نسبة التوفير", "خفض الكلفة التشغيلية بنسبة -15% مقارنة بالدفع النقدي التقليدي.", width=3.8, icon_name="bank")
+    c_short = glass_card("معدل النمو", "10% - 20%", width=5.2, icon_name="shield-slash-fill")
+    c_tall = glass_card("نسبة التوفير", "خفض الكلفة التشغيلية بنسبة -15% مقارنة بالدفع النقدي التقليدي.", width=5.2, icon_name="bank")
     row = card_row([c_short, c_tall], buff=0.3)
     assert abs(row[0].height - row[1].height) < 1e-3
     assert row[0].get_top()[1] - row[0].content.get_top()[1] >= 0.24
@@ -658,7 +659,7 @@ def test_wave30h_paired_icon_sizing_and_styled_badges():
     from components.icons import load_icon
     from components.tokens import C
 
-    ic = info_card("الخدمات الرقمية", "تحديث البنية التحتية", icon_name="bank", width=4.4)
+    ic = info_card("الخدمات", "تحديث البنية التحتية", icon_name="bank", width=4.4)
     assert getattr(ic.icon_mob, "_is_styled_icon", False) is True
     ic_ref_h = float(getattr(ic.title_mob, "_line_height", ic.title_mob.height))
     assert abs(ic.icon_mob.height - paired_icon_height(ic.title_mob, min_height=0.46, max_height=min(0.92, 4.4 * 0.24))) < 0.05
@@ -669,7 +670,7 @@ def test_wave30h_paired_icon_sizing_and_styled_badges():
     gc_ref_h = float(getattr(gc.title_mob, "_line_height", gc.title_mob.height))
     assert 1.15 <= (gc.icon_mob.height / gc_ref_h) <= 1.65
 
-    kb = kpi_badge("85%", "نسبة الإنجاز", accent=C.TEAL, icon_name="graph-up-arrow")
+    kb = kpi_badge("85%", "الإنجاز", accent=C.TEAL, icon_name="graph-up-arrow")
     assert getattr(kb.icon_mob, "_is_styled_icon", False) is True
     assert kb.icon_mob.height >= kb.value_mob.height * 1.05
 
@@ -712,6 +713,117 @@ def test_wave30k_ch01_07_portraits_floor_and_commercis_factual_fix():
     cloud_src = (CHAPTERS_DIR / "shots03_cloud.py").read_text(encoding="utf-8")
     assert "WooCommerce" not in cloud_src
     assert "Commercis" in cloud_src
+
+
+def test_wave32b_single_line_cards_inline_metrics_and_episode_facts():
+    """Wave 32B: single-line titles/headers, inline RTL value+unit, aligned sibling dividers, and 14/14 episode_facts."""
+    # 1. All 14/14 chapter shot modules import and bind episode_facts.py
+    shot_files = sorted(CHAPTERS_DIR.glob("shots*.py"))
+    assert len(shot_files) == 14
+    for sf in shot_files:
+        src = sf.read_text(encoding="utf-8")
+        assert "import episode_facts" in src or "from episode_facts import" in src, (
+            f"{sf.name} must import episode_facts.py"
+        )
+
+    # 2. Caveated staff count (~4,000 -> "حوالي 4,000") across ch07, ch08, ch09
+    import episode_facts as ef
+
+    assert ef.RESEARCH_AUTHORITY_STAFF_AR == "حوالي 4,000"
+    assert ef.RESEARCH_AUTHORITY_STAFF_EN == "~4,000"
+    assert ef.CABINET_DECISION_AR == "590"
+    assert ef.CITED_DECISION_AR == "950"
+    for fname in ("shots07_boycott.py", "shots08_structure.py", "shots09_science.py"):
+        src = (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
+        assert "RESEARCH_AUTHORITY_STAFF_AR" in src, f"{fname} must bind RESEARCH_AUTHORITY_STAFF_AR"
+        assert '"4,000"' not in src and "'4,000'" not in src, f"{fname} still has bare '4,000' literal"
+        assert '"4000"' not in src and "'4000'" not in src, f"{fname} still has bare '4000' literal"
+
+    # 3. Preserve Wave 31D Qi-only payment gateway copy in shots10_obstacles.py
+    s10_src = (CHAPTERS_DIR / "shots10_obstacles.py").read_text(encoding="utf-8")
+    for forbidden in ("Areeba", "SwiftPay", "ZainCash", "AsiaPay", "FIB", "غوغل"):
+        assert forbidden not in s10_src, f"shots10_obstacles.py must not contain {forbidden!r}"
+
+    pytest.importorskip("manim")
+    from components.arabic import ar_role, ar_stat, ar_title
+    from components.badges import (
+        headline,
+        icon_label_block,
+        institutional_seal,
+        kpi_badge,
+        status_chip,
+    )
+    from components.cards import card_row, comparison_columns, glass_card, info_card, stat_card
+    from components.charts import kpi_row_rtl
+    from components.layout import LayoutOverflowError, RTLGrid
+    from components.tokens import C
+
+    # 4. Single-line fail-fast LayoutOverflowError on overflowing titles/headers/badges
+    long_ar = "هذا عنوان عربي طويل جداً يتجاوز عرض البطاقة بشكل متعمد لاختبار منع الالتفاف"
+    with pytest.raises(LayoutOverflowError):
+        ar_title(long_ar, max_width=5.0)
+    with pytest.raises(LayoutOverflowError):
+        ar_role(long_ar, role="headline", max_width=5.0)
+    with pytest.raises(LayoutOverflowError):
+        glass_card(long_ar, "محتوى مختصر", width=4.0)
+    with pytest.raises(LayoutOverflowError):
+        info_card(long_ar, "محتوى مختصر", width=4.0)
+    with pytest.raises(LayoutOverflowError):
+        headline(long_ar, max_width=5.0)
+    with pytest.raises(LayoutOverflowError):
+        status_chip(long_ar, C.TEAL, max_width=4.0)
+    with pytest.raises(LayoutOverflowError):
+        institutional_seal(long_ar, max_width=4.0)
+    with pytest.raises(LayoutOverflowError):
+        icon_label_block(long_ar, max_width=4.0)
+    with pytest.raises(LayoutOverflowError):
+        RTLGrid().header_zone(long_ar)
+    with pytest.raises(LayoutOverflowError):
+        kpi_badge("2,000", long_ar, unit="دينار", width=3.2)
+
+    # 5. Inline RTL value + unit lock on one baseline (value on RIGHT, unit on LEFT)
+    kb = kpi_badge("2,000", "رسوم محلية", unit="دينار", sublabel="يبقى 98,000", accent=C.TEAL, width=4.8)
+    assert kb.value_mob.get_center()[0] > kb.unit_mob.get_center()[0]
+    assert abs(kb.value_mob.get_center()[1] - kb.unit_mob.get_center()[1]) < 0.20
+    assert kb.label_mob.get_center()[1] < kb.metric_line.get_bottom()[1]
+    assert kb.sublabel_mob is not None
+    assert kb.sublabel_mob.get_center()[1] < kb.label_mob.get_bottom()[1]
+
+    sc = stat_card("2,750", "عمولة دولية", unit="دينار", width=5.8)
+    assert sc.value_mob.get_center()[0] > sc.unit_mob.get_center()[0]
+    assert abs(sc.value_mob.get_center()[1] - sc.unit_mob.get_center()[1]) < 0.20
+
+    st = ar_stat("9", "مدة الانتظار", unit="سنين", max_width=4.6)
+    assert st.value_mob.get_center()[0] > st.unit_mob.get_center()[0]
+    assert abs(st.value_mob.get_center()[1] - st.unit_mob.get_center()[1]) < 0.20
+
+    # 6. kpi_row_rtl equalizes sibling icon dimensions and card heights
+    krow = kpi_row_rtl(
+        [
+            {"value": "1,000", "unit": "دينار", "label": "شريحة أولى", "icon_name": "cash-coin", "accent": C.GOLD, "value_size": 40},
+            {"value": "500", "unit": "دينار", "label": "شريحة ثانية", "icon_name": "wallet2", "accent": C.TEAL, "value_size": 40},
+        ],
+        card_width=5.5,
+        max_width=11.3,
+    )
+    assert abs(krow[0].height - krow[1].height) < 1e-3
+    assert abs(krow[0].icon_mob.height - krow[1].icon_mob.height) < 1e-3
+
+    # 7. Aligned sibling card dividers in card_row and comparison_columns
+    c1 = glass_card("التمويل", "محتوى قصير", width=4.2, icon_name="bank")
+    c2 = glass_card("الحوكمة", "محتوى أطول يمتد على سطرين لاختبار توحيد الفاصل", width=4.2, icon_name="shield-check")
+    row = card_row([c1, c2], buff=0.3)
+    assert abs(row[0].divider_mob.get_center()[1] - row[1].divider_mob.get_center()[1]) < 1e-3
+    assert abs(row[0].height - row[1].height) < 1e-3
+
+    cols = comparison_columns(
+        "الواقع",
+        "الهدف",
+        right_items=["معاملات ورقية"],
+        left_items=["بوابة موحدة", "خدمة فورية"],
+    )
+    assert abs(cols.right_col.divider_mob.get_center()[1] - cols.left_col.divider_mob.get_center()[1]) < 1e-3
+
 
 
 

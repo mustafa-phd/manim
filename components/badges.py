@@ -16,7 +16,7 @@ from components.arabic import (ar, ar_numeric_markup,
 from components.icons import (ICONS_ROOT, _harmonious_secondary_color,
                               flatten_icon_layers as _flatten,
                               load_icon, paired_icon_height, resolve_icon_path)
-from components.layout import fit as _fit_mob
+from components.layout import LayoutOverflowError, fit as _fit_mob
 from components.tokens import (C, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE,
                                alpha_composite_hex, best_text_color,
                                ensure_contrast,
@@ -317,28 +317,100 @@ def pct_num(text, size=138, color=GOLD, bg=C.BG):
     return VGroup(mark, digits).arrange(RIGHT, buff=buff)
 
 
-def fit_arabic_text(text, max_width, size=MIN_FONT_SIZE, color=CREAM, bg=None,
-                    buff=0.14, max_lines=3, min_font_size=MIN_FONT_SIZE,
-                    aligned_edge=RIGHT):
+def _render_metric_value(value, size, color, *, is_percent=False, bg=C.BG):
+    """Render a KPI/stat numeric or Arabic value with BiDi-immune percentage & Arabic shaping support."""
+    val_str = str(value).strip()
+    use_pct = is_percent or ("%" in val_str) or ("٪" in val_str)
+    has_arabic = any("\u0600" <= ch <= "\u06ff" for ch in val_str)
+    safe_pt = max(MIN_FONT_SIZE, int(size))
+    if use_pct:
+        return pct_num(val_str, size=safe_pt, color=color, bg=bg)
+    if has_arabic:
+        return big(val_str, size=safe_pt, color=color, bg=bg)
+    return bignum(val_str, size=safe_pt, color=color, bg=bg)
+
+
+def build_inline_metric_unit(
+    value,
+    unit=None,
+    *,
+    is_percent=False,
+    value_size=76,
+    unit_size=None,
+    value_color=GOLD,
+    unit_color=CREAM,
+    max_width=None,
+    buff=0.14,
+    bg=C.BG,
+    strict=True,
+):
+    """Build a single-line RTL metric + unit lockup (`value` on RIGHT, `unit` on LEFT).
+
+    Raises `LayoutOverflowError` when `strict=True` and the inline pair cannot fit
+    `max_width` without dropping below `MIN_FONT_SIZE` (38pt).
+    """
+    val_pt = max(MIN_FONT_SIZE, int(value_size))
+    val_mob = _render_metric_value(value, val_pt, value_color, is_percent=is_percent, bg=bg)
+    unit_mob = None
+    if unit is not None and str(unit).strip():
+        u_pt = max(
+            MIN_FONT_SIZE,
+            int(unit_size) if unit_size is not None else int(round(min(val_pt * 0.68, max(MIN_FONT_SIZE, val_pt * 0.68)))),
+        )
+        unit_mob = big(str(unit).strip(), size=u_pt, color=unit_color, bg=bg)
+        metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff)
+        unit_mob.set_y(val_mob.get_center()[1])
+    else:
+        metric_line = val_mob
+
+    if max_width is not None and float(max_width) > 0:
+        _fit_mob(metric_line, max_width=float(max_width), min_font_size=MIN_FONT_SIZE)
+        if strict and (
+            getattr(metric_line, "_fit_clamped", False)
+            or float(metric_line.width) > float(max_width) + 1e-3
+        ):
+            raise LayoutOverflowError(
+                f"Single-line metric ({str(value)!r}, unit={unit!r}) width={metric_line.width:.2f} "
+                f"exceeds max_width={float(max_width):.2f} at MIN_FONT_SIZE={MIN_FONT_SIZE}pt."
+            )
+    return metric_line, val_mob, unit_mob
+
+
+def fit_arabic_text(
+    text,
+    max_width,
+    size=MIN_FONT_SIZE,
+    color=CREAM,
+    bg=None,
+    buff=0.14,
+    max_lines=3,
+    min_font_size=MIN_FONT_SIZE,
+    aligned_edge=RIGHT,
+    strict_single_line=False,
+):
     """Render Arabic text fitting `max_width` without ever crushing below `min_font_size` (38pt).
 
-    Scales down proportionally only within `[min_font_size, size]`; if the single line would
-    drop below `min_font_size`, wraps multi-word Arabic text into balanced right-aligned lines.
+    Scales down proportionally only within `[min_font_size, size]`. When `max_lines == 1` and
+    `strict_single_line=True`, raises `LayoutOverflowError` instead of silently clipping or
+    wrapping if the single line cannot fit at `min_font_size`.
     """
+    raw = str(text).strip()
+    if strict_single_line and int(max_lines) == 1 and "\n" in raw:
+        raise LayoutOverflowError(f"Single-line text cannot contain newlines: {raw!r}")
     safe_size = max(int(min_font_size), int(size))
-    mob = big(str(text), size=safe_size, color=color, bg=bg)
+    mob = big(raw, size=safe_size, color=color, bg=bg)
     if max_width is None or max_width <= 0 or mob.width <= max_width:
         return mob
     min_scale = float(min_font_size) / float(safe_size)
     if mob.width * min_scale <= max_width:
         return _fit_mob(mob, max_width=max_width, min_font_size=min_font_size)
-    words = [w for w in str(text).split() if w]
+    words = [w for w in raw.split() if w]
     if len(words) >= 2 and max_lines >= 2:
         # Preserve typography hierarchy when wrapping (never slam 56pt headlines down to 40pt)
         line_pt = max(int(min_font_size), safe_size)
         best_grp = None
         for n_lines in range(2, min(max_lines, len(words)) + 1):
-            lines = _split_arabic_lines(text, n_lines)
+            lines = _split_arabic_lines(raw, n_lines)
             grp = VGroup(*[big(ln, size=line_pt, color=color, bg=bg) for ln in lines]).arrange(
                 DOWN, buff=buff, aligned_edge=aligned_edge
             )
@@ -354,15 +426,30 @@ def fit_arabic_text(text, max_width, size=MIN_FONT_SIZE, color=CREAM, bg=None,
                 return grp
         if best_grp is not None:
             return best_grp
-    return _fit_mob(mob, max_width=max_width, min_font_size=min_font_size)
+    fitted = _fit_mob(mob, max_width=max_width, min_font_size=min_font_size)
+    if strict_single_line and int(max_lines) == 1 and (
+        getattr(fitted, "_fit_clamped", False)
+        or float(fitted.width) > float(max_width) + 1e-3
+    ):
+        raise LayoutOverflowError(
+            f"Single-line text {raw!r} (width={fitted.width:.2f}) exceeds max_width={float(max_width):.2f} "
+            f"at MIN_FONT_SIZE={int(min_font_size)}pt."
+        )
+    return fitted
 
 
 def headline(text, size=52, color=C.TEXT, max_width=HEADLINE_MAX_WIDTH, aligned_edge=RIGHT):
-    """Arabic headline capped at HEADLINE_MAX_WIDTH (10.4) to clear top-left logo (right-aligned by default)."""
+    """Single-line Arabic headline capped at HEADLINE_MAX_WIDTH (10.4) to clear top-left logo."""
     safe_color = _text_color(color, C.BG)
     return fit_arabic_text(
-        text, max_width=max_width, size=size, color=safe_color, bg=C.BG,
-        max_lines=2, aligned_edge=aligned_edge,
+        text,
+        max_width=max_width,
+        size=size,
+        color=safe_color,
+        bg=C.BG,
+        max_lines=1,
+        aligned_edge=aligned_edge,
+        strict_single_line=True,
     )
 
 
@@ -397,10 +484,18 @@ def pill(text, color, pad_x=0.62, pad_y=0.38, fill=C.BG,
 
 def status_chip(label_text, accent=GOLD, icon_name=None, fill=C.BG,
                 size=40, pad_x=0.45, pad_y=0.24, max_width=5.2):
-    """Parameterized RTL status chip with adapted 1.33x icon badge and auto-contrast."""
+    """Single-line RTL status chip with adapted 1.33x icon badge and WCAG 2.2 AA contrast."""
     fg = _text_color(CREAM, fill)
     safe_accent = _ui_color(accent, fill)
-    txt = fit_arabic_text(label_text, max_width=max_width, size=size, color=fg, bg=fill, max_lines=2)
+    txt = fit_arabic_text(
+        label_text,
+        max_width=max_width,
+        size=size,
+        color=fg,
+        bg=fill,
+        max_lines=1,
+        strict_single_line=True,
+    )
     ic = None
     if icon_name:
         ic_dim = paired_icon_height(txt, min_height=0.48, max_height=0.96)
@@ -424,14 +519,18 @@ def status_chip(label_text, accent=GOLD, icon_name=None, fill=C.BG,
 
 def institutional_seal(label_text, accent=CORAL, fill=C.CRIMSON_DARK, icon_name="shield-slash-fill",
                        size=46, pad_x=0.52, pad_y=0.28, max_width=5.6):
-    """High-contrast double-bordered institutional status seal with adapted 1.33x RTL icon badge.
-
-    Measures its double frame directly from the rendered Arabic text (so initial-baa
-    dot centering and WCAG 2.2 AA contrast are enforced at the root component level).
-    """
+    """Single-line high-contrast double-bordered institutional status seal with 1.33x RTL icon badge."""
     fg = _text_color(CREAM, fill)
     safe_accent = _ui_color(accent, fill)
-    txt = fit_arabic_text(label_text, max_width=max_width, size=size, color=fg, bg=fill, max_lines=2)
+    txt = fit_arabic_text(
+        label_text,
+        max_width=max_width,
+        size=size,
+        color=fg,
+        bg=fill,
+        max_lines=1,
+        strict_single_line=True,
+    )
     ic = None
     if icon_name:
         ic_dim = paired_icon_height(txt, min_height=0.54, max_height=1.10)
@@ -508,7 +607,7 @@ def icon_label_block(
     bg=C.BG,
     with_badge=True,
 ):
-    """RTL icon + label block: styled 1.33x icon on the RIGHT, right-aligned Arabic title & optional subtitle LEFT."""
+    """Single-line RTL icon + label block: 1.33x styled icon on RIGHT, single-line title & optional subtitle LEFT."""
     eff_bg = C.BG if bg is None else bg
     safe_accent = _ui_color(accent, eff_bg)
     fg_title = _text_color(CREAM, eff_bg)
@@ -522,8 +621,9 @@ def icon_label_block(
         size=max(MIN_FONT_SIZE, int(title_size)),
         color=fg_title,
         bg=eff_bg,
-        max_lines=2,
+        max_lines=1,
         aligned_edge=RIGHT,
+        strict_single_line=True,
     )
     ic_dim = paired_icon_height(
         t_mob,
@@ -538,8 +638,9 @@ def icon_label_block(
             size=max(MIN_FONT_SIZE, int(title_size)),
             color=fg_title,
             bg=eff_bg,
-            max_lines=2,
+            max_lines=1,
             aligned_edge=RIGHT,
+            strict_single_line=True,
         )
         ic_dim = paired_icon_height(
             t_mob,
@@ -652,6 +753,7 @@ def kpi_badge(
     label,
     *,
     unit=None,
+    sublabel=None,
     is_percent=False,
     accent=GOLD,
     icon_name=None,
@@ -661,55 +763,76 @@ def kpi_badge(
     fill=C.SURFACE_CARD,
     opacity=0.76,
     radius=0.20,
+    icon_size=None,
 ):
-    """Translucent KPI stat badge with right accent bar, BiDi-immune value, and RTL label-above-unit stack."""
+    """Translucent KPI stat badge with right accent bar, single-line RTL value+unit baseline,
+    concise label row below, and optional secondary qualifier (`sublabel`)."""
     eff_bg = alpha_composite_hex(fill, C.BG, opacity)
     safe_accent = _ui_color(accent, eff_bg)
-    max_inner = max(2.2, float(width) - 0.85)
+    icon_reserve = (float(icon_size) + 0.24) if (icon_name and icon_size) else (0.86 if icon_name else 0.0)
+    max_inner = max(2.2, float(width) - 0.72 - icon_reserve)
 
-    val_str = str(value)
-    use_pct = is_percent or ("%" in val_str) or ("٪" in val_str)
     val_fg = ensure_contrast(accent, eff_bg, large=True)
+    unit_fg = ensure_contrast(CREAM, eff_bg)
     val_pt = max(MIN_FONT_SIZE, int(value_size))
-    val_mob = (
-        pct_num(val_str, size=val_pt, color=val_fg, bg=eff_bg)
-        if use_pct
-        else bignum(val_str, size=val_pt, color=val_fg, bg=eff_bg)
+    lbl_pt = max(MIN_FONT_SIZE, int(label_size))
+
+    metric_line, val_mob, unit_mob = build_inline_metric_unit(
+        value,
+        unit=unit,
+        is_percent=is_percent,
+        value_size=val_pt,
+        unit_size=max(MIN_FONT_SIZE, int(round(min(val_pt * 0.72, lbl_pt * 1.05)))),
+        value_color=val_fg,
+        unit_color=unit_fg,
+        max_width=max_inner,
+        buff=0.14,
+        bg=eff_bg,
+        strict=True,
     )
-    _fit_mob(val_mob, max_width=max_inner, min_font_size=MIN_FONT_SIZE)
 
     lbl_mob = fit_arabic_text(
         str(label),
         max_width=max_inner,
-        size=max(MIN_FONT_SIZE, int(label_size)),
+        size=lbl_pt,
         color=ensure_contrast(CREAM, eff_bg),
         bg=eff_bg,
-        max_lines=2,
+        max_lines=1,
         aligned_edge=RIGHT,
+        strict_single_line=True,
     )
 
-    # Natural Arabic RTL top-to-bottom reading order: value -> primary label -> optional unit/qualifier
-    text_rows = [val_mob, lbl_mob]
-    if unit:
-        unit_mob = fit_arabic_text(
-            str(unit),
+    text_rows = [metric_line, lbl_mob]
+    sub_mob = None
+    if sublabel is not None and str(sublabel).strip():
+        sub_mob = fit_arabic_text(
+            str(sublabel).strip(),
             max_width=max_inner,
             size=MIN_FONT_SIZE,
             color=ensure_contrast(C.TEXT_SOFT, eff_bg),
             bg=eff_bg,
             max_lines=1,
             aligned_edge=RIGHT,
+            strict_single_line=True,
         )
-        text_rows.append(unit_mob)
+        text_rows.append(sub_mob)
 
     stack = VGroup(*text_rows).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
 
     ic = None
     if icon_name:
-        ic_dim = paired_icon_height(val_mob, min_height=0.56, max_height=min(1.45, max_inner * 0.42))
+        ic_dim = (
+            float(icon_size)
+            if icon_size is not None
+            else paired_icon_height(
+                metric_line,
+                min_height=0.56,
+                max_height=min(1.45, max(0.85, float(width) * 0.28)),
+            )
+        )
         ic = icon_badge(icon_name, safe_accent, size=ic_dim, shape="rounded", bg=eff_bg)
-        stack.next_to(ic, LEFT, buff=0.28)
-        ic.set_y(val_mob.get_center()[1])
+        stack.next_to(ic, LEFT, buff=0.26)
+        ic.set_y(metric_line.get_center()[1])
         inner = Group(stack, ic)
     else:
         inner = stack
@@ -746,8 +869,11 @@ def kpi_badge(
     badge.accent_bar = accent_strip
     badge.content = inner
     badge.icon_mob = ic
+    badge.metric_line = metric_line
     badge.value_mob = val_mob
+    badge.unit_mob = unit_mob
     badge.label_mob = lbl_mob
+    badge.sublabel_mob = sub_mob
     badge._kpi_spec = {
         "kind": "kpi",
         "width": w,

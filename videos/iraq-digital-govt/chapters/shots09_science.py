@@ -8,6 +8,10 @@ from __future__ import annotations
 
 from functools import partial
 
+from episode_facts import (
+    RESEARCH_AUTHORITY_STAFF_2015_AR,
+    RESEARCH_AUTHORITY_STAFF_AR,
+)
 from manim import DOWN, RIGHT, UP, Group
 
 from chapters._helpers import (
@@ -133,13 +137,13 @@ class S68Merged2015(ShotScene):
             title_size=48,
         )
         kpi = kpi_badge(
-            "11,000",
+            RESEARCH_AUTHORITY_STAFF_2015_AR,
             "موظف للتعليم العالي",
             accent=GOLD,
             icon_name="people-fill",
             value_size=54,
             label_size=38,
-            width=6.60,
+            width=7.10,
             opacity=0.84,
         )
         note = glass_card(
@@ -147,7 +151,7 @@ class S68Merged2015(ShotScene):
             body="إلغاء الوزارة 2016",
             accent=SKY,
             icon_name="building-fill",
-            width=6.60,
+            width=7.10,
             min_height=1.55,
             title_size=38,
             body_size=38,
@@ -250,13 +254,13 @@ class S71FourThousand(ShotScene):
             title_size=48,
         )
         kpi = kpi_badge(
-            "4,000",
-            "موظف",
+            RESEARCH_AUTHORITY_STAFF_AR,
+            "موظف وباحث",
             accent=GOLD,
             icon_name="people-fill",
-            value_size=50,
+            value_size=42,
             label_size=38,
-            width=4.10,
+            width=5.05,
             opacity=0.82,
         )
         method_card = glass_card(
@@ -264,7 +268,7 @@ class S71FourThousand(ShotScene):
             body="رقما 11 ألف و4 آلاف لسنتين — بلا جدول ملاك",
             accent=SKY,
             icon_name="clipboard-data-fill",
-            width=5.60,
+            width=5.45,
             min_height=2.45,
             title_size=38,
             body_size=38,

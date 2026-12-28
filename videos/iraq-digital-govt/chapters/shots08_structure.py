@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from functools import partial
 
+from episode_facts import RESEARCH_AUTHORITY_STAFF_AR
 from manim import DOWN, RIGHT, UP, Group
 
 from chapters._helpers import (
@@ -452,13 +453,13 @@ class S65NotCosmetic(ShotScene):
             title_size=48,
         )
         kpi = kpi_badge(
-            "4,000",
-            "موظف",
+            RESEARCH_AUTHORITY_STAFF_AR,
+            "موظف وباحث",
             accent=GOLD,
             icon_name="people-fill",
-            value_size=48,
+            value_size=42,
             label_size=38,
-            width=3.95,
+            width=5.05,
             opacity=0.82,
         )
         detail = glass_card(

@@ -9,6 +9,13 @@ from __future__ import annotations
 
 from functools import partial
 
+from episode_facts import (
+    QI_INTL_COMMISSION_HIGH_PCT,
+    QI_INTL_COMMISSION_LOW_PCT,
+    QI_LOCAL_COMMISSION_PCT,
+    QI_SMALL_TICKET_THRESHOLD_AR,
+    QI_TXN_CAP_IQD_AR,
+)
 from manim import DOWN, RIGHT, UP, Group, Wiggle
 
 from chapters._helpers import (
@@ -213,7 +220,7 @@ class S78ThreeObstacles(ShotScene):
                 body="اتصال ضعيف متقطع ومكلف",
                 accent=CORAL,
                 icon_name="router-fill",
-                width=3.55,
+                width=3.60,
                 min_height=2.35,
                 title_size=38,
                 body_size=38,
@@ -224,7 +231,7 @@ class S78ThreeObstacles(ShotScene):
                 body="دوائر منفصلة غير مترابطة",
                 accent=SKY,
                 icon_name="database-fill",
-                width=3.55,
+                width=3.60,
                 min_height=2.35,
                 title_size=38,
                 body_size=38,
@@ -235,7 +242,7 @@ class S78ThreeObstacles(ShotScene):
                 body="موظف غير مدرّب تقنياً",
                 accent=GOLD,
                 icon_name="person-fill-gear",
-                width=3.55,
+                width=3.60,
                 min_height=2.35,
                 title_size=38,
                 body_size=38,
@@ -380,7 +387,7 @@ class S81CommissionCap(ShotScene):
         en_chip = label_plate(en_tag, color=GOLD, pad_x=0.24, pad_y=0.08)
         breakdown = glass_card(
             "جدول كي",
-            body=f"محلي {ar_numeric_expr('1%')} · دولي {ar_numeric_expr('2%')}–{ar_numeric_expr('2.75%')}",
+            body=f"محلي {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)} · دولي {ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)}–{ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}",
             accent=TEAL,
             icon_name="credit-card-fill",
             width=5.55,
@@ -427,29 +434,31 @@ class S81bSaleEffect(ShotScene):
         kpis = card_row(
             [
                 kpi_badge(
-                    "2,000 دينار",
-                    f"دولي · {ar_numeric_expr('2%')}",
-                    unit="يبقى 98,000",
+                    "2,000",
+                    f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)}",
+                    unit="دينار",
+                    sublabel="يبقى 98,000",
                     accent=GOLD,
                     icon_name="cash-coin",
                     value_size=44,
                     label_size=38,
-                    width=5.15,
+                    width=5.35,
                     opacity=0.82,
                 ),
                 kpi_badge(
-                    "2,750 دينار",
-                    f"دولي · {ar_numeric_expr('2.75%')}",
-                    unit="يبقى 97,250",
+                    "2,750",
+                    f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}",
+                    unit="دينار",
+                    sublabel="يبقى 97,250",
                     accent=CORAL,
                     icon_name="cash-stack",
                     value_size=44,
                     label_size=38,
-                    width=5.15,
+                    width=5.35,
                     opacity=0.82,
                 ),
             ],
-            buff=0.28,
+            buff=0.26,
             aligned_edge=UP,
             rtl=True,
         )
@@ -487,7 +496,7 @@ class S81cPlanLimits(ShotScene):
             [
                 glass_card(
                     "سقف كي",
-                    body="حد أعلى 50,000 د.ع",
+                    body=f"حد أعلى {QI_TXN_CAP_IQD_AR}",
                     accent=TEAL,
                     icon_name="calculator-fill",
                     width=5.35,
@@ -543,44 +552,51 @@ class S81dLocal(ShotScene):
         kpis = card_row(
             [
                 kpi_badge(
-                    "1,000 دينار",
+                    "1,000",
                     "بطاقة محلية",
-                    unit="يبقى 99,000",
+                    unit="دينار",
+                    sublabel="يبقى 99,000",
                     accent=TEAL,
                     icon_name="credit-card-fill",
                     value_size=44,
                     label_size=38,
-                    width=5.15,
+                    width=5.35,
                     opacity=0.82,
                 ),
                 kpi_badge(
-                    "500 دينار",
+                    "500",
                     "بطاقة بالرمز",
-                    unit="يبقى 99,500",
+                    unit="دينار",
+                    sublabel="يبقى 99,500",
                     accent=SKY,
                     icon_name="credit-card-fill",
                     value_size=44,
                     label_size=38,
-                    width=5.15,
+                    width=5.35,
                     opacity=0.82,
                 ),
             ],
-            buff=0.28,
+            buff=0.26,
             aligned_edge=UP,
             rtl=True,
         )
         gateway_chip = label_plate(
             ar("Pay By Qi · Qi Wallet", size=38, color=TEAL, allow_latin=True),
             color=TEAL,
-            pad_x=0.22,
+            pad_x=0.14,
             pad_y=0.06,
         )
-        fee_note = big(
-            f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
-            size=38,
-            color=TEAL,
+        fee_note = label_plate(
+            big(
+                f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
+                size=38,
+                color=GOLD,
+            ),
+            color=GOLD,
+            pad_x=0.14,
+            pad_y=0.06,
         )
-        detail = rtl_row(gateway_chip, fee_note, buff=0.20)
+        detail = rtl_row(gateway_chip, fee_note, buff=0.14)
         body = Group(kpis, detail).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
@@ -602,14 +618,15 @@ class S81d2Small(ShotScene):
             title_size=46,
         )
         kpi = kpi_badge(
-            "0 دينار",
-            "جوه 5,000 د.ع",
-            unit="مجاناً محلياً",
+            "0",
+            f"جوه {QI_SMALL_TICKET_THRESHOLD_AR}",
+            unit="دينار",
+            sublabel="مجاناً محلياً",
             accent=GREEN,
             icon_name="patch-check-fill",
             value_size=48,
             label_size=38,
-            width=4.85,
+            width=5.10,
             opacity=0.82,
         )
         detail = glass_card(

@@ -6,6 +6,7 @@ so Chapter 11 delivers genuine non-flat 3D indicators on mobile screens, alongsi
 """
 from __future__ import annotations
 
+from episode_facts import DATA_CENTER_OUTAGE_TARGET_PCT
 from manim import DOWN, RIGHT, Group
 
 from chapters._helpers import (
@@ -98,7 +99,7 @@ class S88FearNotTransfer(ShotScene):
                 inner_radius=0.88,
                 depth=0.34,
                 color=CORAL,
-                center_label="0%",
+                center_label=DATA_CENTER_OUTAGE_TARGET_PCT,
                 subtitle="قانون عام",
                 label_size=50,
                 subtitle_size=42,
@@ -304,7 +305,7 @@ class S92NoDate(ShotScene):
                 inner_radius=0.76,
                 depth=0.32,
                 color=CORAL,
-                center_label="0%",
+                center_label=DATA_CENTER_OUTAGE_TARGET_PCT,
                 subtitle="الإقرار الآن",
                 label_size=46,
                 subtitle_size=42,

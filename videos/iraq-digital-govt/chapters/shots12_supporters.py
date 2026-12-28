@@ -5,6 +5,7 @@ official headshots, removes cramped 3.20 height caps, and equalizes multi-card r
 """
 from __future__ import annotations
 
+from episode_facts import ESIGN_LAW_GAP_YEARS_AR
 from manim import DOWN, RIGHT, UP, Group
 
 from chapters._helpers import (
@@ -320,7 +321,7 @@ class S97SignatureLaw2012(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("قانون نام سنين", accent=GOLD, title_size=50)
         kpi = kpi_badge(
-            "13 سنة",
+            ESIGN_LAW_GAP_YEARS_AR,
             "قانون بلا تعليمات",
             accent=GOLD,
             icon_name="clock-history",

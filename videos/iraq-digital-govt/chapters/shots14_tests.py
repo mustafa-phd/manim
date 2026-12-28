@@ -5,6 +5,12 @@ icon in S124EndBridge with styled `icon_badge`, and preserves YouTube End-Screen
 """
 from __future__ import annotations
 
+from episode_facts import (
+    REPORTED_SAVINGS_AR,
+    RESEARCH_AUTHORITY_STAFF_2015_AR,
+    SCIENCE_MERGER_YEAR_AR,
+    SCIENCE_NO_LAW_YEARS_AR,
+)
 from manim import DOWN, RIGHT, UP, Group, Wiggle
 
 from chapters._helpers import (
@@ -377,7 +383,7 @@ class S117bHundredDayRequirements(ShotScene):
                 body="إعلان تاريخ الانطلاق",
                 accent=TEAL,
                 icon_name="calendar-check-fill",
-                width=3.35,
+                width=3.60,
                 min_height=2.35,
                 title_size=42,
                 body_size=38,
@@ -389,7 +395,7 @@ class S117bHundredDayRequirements(ShotScene):
                 body="موعد ختام محدد",
                 accent=GOLD,
                 icon_name="flag-fill",
-                width=3.35,
+                width=3.60,
                 min_height=2.35,
                 title_size=42,
                 body_size=38,
@@ -401,7 +407,7 @@ class S117bHundredDayRequirements(ShotScene):
                 body="شنو يخلص بالأرقام",
                 accent=VIOLET,
                 icon_name="box-seam-fill",
-                width=3.35,
+                width=3.60,
                 min_height=2.35,
                 title_size=42,
                 body_size=38,
@@ -409,7 +415,7 @@ class S117bHundredDayRequirements(ShotScene):
                 content_align="top",
             ),
         ]
-        row = card_row(req_cards, buff=0.28, aligned_edge=UP, rtl=True)
+        row = card_row(req_cards, buff=0.14, aligned_edge=UP, rtl=True)
         g.place_in_body(row, header_mob=hdr, gap=0.30)
         cine(self, p, hdr, [(c, "pop") for c in req_cards], **_hdr_kw(g, hdr))
 
@@ -431,7 +437,7 @@ class S118TransparentAccount(ShotScene):
         hdr = g.header_zone("اختبار الحساب الشفاف", accent=GOLD, title_size=54)
         cash_card = framed_labeled_photo(
             "s118_savings_150m_dollars.jpg",
-            "150 مليون دولار",
+            REPORTED_SAVINGS_AR,
             width=4.65,
             height=2.95,
             accent=GOLD,
@@ -672,7 +678,7 @@ class S122Verdict(ShotScene):
                 body="بلا قانون خاص منشور",
                 accent=CORAL,
                 icon_name="file-earmark-x-fill",
-                width=3.35,
+                width=3.60,
                 min_height=2.35,
                 title_size=42,
                 body_size=38,
@@ -684,7 +690,7 @@ class S122Verdict(ShotScene):
                 body="ميزانية غير معلنة",
                 accent=GOLD,
                 icon_name="wallet-fill",
-                width=3.35,
+                width=3.60,
                 min_height=2.35,
                 title_size=42,
                 body_size=38,
@@ -696,7 +702,7 @@ class S122Verdict(ShotScene):
                 body="صلاحيات مو محسومة",
                 accent=VIOLET,
                 icon_name="diagram-3-fill",
-                width=3.35,
+                width=3.60,
                 min_height=2.35,
                 title_size=42,
                 body_size=38,
@@ -704,7 +710,7 @@ class S122Verdict(ShotScene):
                 content_align="top",
             ),
         ]
-        row = card_row(verdict_cards, buff=0.28, aligned_edge=UP, rtl=True)
+        row = card_row(verdict_cards, buff=0.14, aligned_edge=UP, rtl=True)
         g.place_in_body(row, header_mob=hdr, gap=0.30)
         cine(self, p, hdr, [(c, "rise") for c in verdict_cards], **_hdr_kw(g, hdr))
 
@@ -725,11 +731,11 @@ class S123Year2015(ShotScene):
         hdr = g.header_zone("سابقة دمج العلوم", accent=CORAL, title_size=54)
         stat_cards = [
             glass_card(
-                "2015",
+                SCIENCE_MERGER_YEAR_AR,
                 body="دمج وزارة العلوم",
                 accent=CORAL,
                 icon_name="building-fill",
-                width=3.55,
+                width=3.60,
                 min_height=2.45,
                 title_size=38,
                 body_size=38,
@@ -737,11 +743,11 @@ class S123Year2015(ShotScene):
                 content_align="top",
             ),
             glass_card(
-                "11,000",
+                RESEARCH_AUTHORITY_STAFF_2015_AR,
                 body="موظف تحوّلوا",
                 accent=GOLD,
                 icon_name="people-fill",
-                width=3.55,
+                width=3.60,
                 min_height=2.45,
                 title_size=38,
                 body_size=38,
@@ -749,11 +755,11 @@ class S123Year2015(ShotScene):
                 content_align="top",
             ),
             glass_card(
-                "9",
-                body="سنين بلا غطاء قانوني",
+                SCIENCE_NO_LAW_YEARS_AR,
+                body="بلا غطاء قانوني",
                 accent=CORAL,
                 icon_name="clock-history",
-                width=3.55,
+                width=3.60,
                 min_height=2.45,
                 title_size=38,
                 body_size=38,
@@ -761,7 +767,7 @@ class S123Year2015(ShotScene):
                 content_align="top",
             ),
         ]
-        row = card_row(stat_cards, buff=0.14, aligned_edge=UP, rtl=True)
+        row = card_row(stat_cards, buff=0.18, aligned_edge=UP, rtl=True)
         g.place_in_body(row, header_mob=hdr, gap=0.28)
         cine(self, p, hdr, [(c, "pop") for c in stat_cards], **_hdr_kw(g, hdr))
 

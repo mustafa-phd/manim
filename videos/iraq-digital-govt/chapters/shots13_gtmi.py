@@ -166,7 +166,7 @@ class S103Services64(ShotScene):
                 body="الأعلى بين المحاور",
                 accent=TEAL,
                 icon_name="list-check",
-                width=3.25,
+                width=3.50,
                 min_height=2.05,
                 title_size=44,
                 body_size=38,
@@ -178,7 +178,7 @@ class S103Services64(ShotScene):
                 body="واجهات تعمل فعلاً",
                 accent=SKY,
                 icon_name="display-fill",
-                width=3.25,
+                width=3.50,
                 min_height=2.05,
                 title_size=42,
                 body_size=38,
@@ -190,7 +190,7 @@ class S103Services64(ShotScene):
                 body="المتوسط العام للعراق",
                 accent=GOLD,
                 icon_name="calculator-fill",
-                width=3.25,
+                width=3.50,
                 min_height=2.05,
                 title_size=44,
                 body_size=38,
@@ -198,7 +198,7 @@ class S103Services64(ShotScene):
                 content_align="top",
             ),
         ]
-        kpis = card_row(cards, buff=0.30, aligned_edge=UP, rtl=True)
+        kpis = card_row(cards, buff=0.22, aligned_edge=UP, rtl=True)
         body = Group(bar, kpis).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.20)
         cine(
@@ -324,12 +324,12 @@ class S106CoreAndTotal(ShotScene):
         total_kpi = kpi_badge(
             GTMI_2DP,
             "المتوسط",
-            unit="من 197 اقتصاداً",
+            sublabel="من 197 اقتصاداً",
             accent=GOLD,
             icon_name="calculator-fill",
             value_size=52,
             label_size=38,
-            width=4.20,
+            width=5.55,
             opacity=0.84,
         )
         chart = bar_chart_rtl(
