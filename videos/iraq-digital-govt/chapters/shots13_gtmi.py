@@ -143,12 +143,12 @@ class S102GtmiRecall(ShotScene):
                 ("المشاركة", 25.04, "25.0", CORAL),
             ],
             max_value=100.0,
-            width=5.40,
+            width=4.90,
             bar_height=0.20,
             row_buff=0.16,
             label_size=38,
         )
-        body = rtl_row(g_mob, divider, pillars, buff=0.28)
+        body = rtl_row(g_mob, divider, pillars, buff=0.52)
         g.place_in_body(body, header_mob=hdr, gap=0.16)
         cine(
             self,
@@ -513,12 +513,12 @@ class S106CoreAndTotal(ShotScene):
                 ("المشاركة", 25.04, "25.0", CORAL),
             ],
             max_value=100.0,
-            width=5.20,
+            width=4.90,
             bar_height=0.20,
             row_buff=0.16,
             label_size=38,
         )
-        body = rtl_row(g_mob, divider, chart, buff=0.28)
+        body = rtl_row(g_mob, divider, chart, buff=0.52)
         g.place_in_body(body, header_mob=hdr, gap=0.16)
         cine(
             self,

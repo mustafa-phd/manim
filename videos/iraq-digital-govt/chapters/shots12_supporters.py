@@ -201,7 +201,7 @@ class S93ScatteredFields(ShotScene):
         p1 = _node_pillar("diagram-3-fill", "التحول", "المنصات", TEAL, max_width=3.20)
         p2 = _node_pillar("cpu-fill", "الذكاء", "البيانات", VIOLET, max_width=3.20)
         p3 = _node_pillar("shield-lock-fill", "الأمن", "الحماية", SKY, max_width=3.20)
-        pillars = rtl_row(p1, p2, p3, buff=0.58, aligned_edge=UP)
+        pillars = rtl_row(p1, p2, p3, buff=1.80, aligned_edge=UP)
 
         # Converging vertical conduits + horizontal bus bar + live glowing packets
         c_lines = VGroup()
@@ -640,8 +640,8 @@ class S98Instructions2025(ShotScene):
         hdr = g.header_zone("منو أصدر التعليمات؟", accent=TEAL, title_size=54)
 
         # RIGHT: Official Gazette Decree Document + Stamp
-        gazette = _build_gazette_doc(width=5.10, height=2.82, accent=TEAL)
-        r_cap = fit_arabic_text("الاتصالات · أيار 2025", max_width=5.10, size=40, color=TEAL, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        gazette = _build_gazette_doc(width=5.00, height=2.82, accent=TEAL)
+        r_cap = fit_arabic_text("الاتصالات · أيار 2025", max_width=5.00, size=38, color=TEAL, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         right_col = rtl_stack(gazette, r_cap, buff=0.14, aligned_edge=RIGHT)
 
         divider = _v_divider(height=3.4, color=TEAL, opacity=0.48)
@@ -650,7 +650,7 @@ class S98Instructions2025(ShotScene):
         ghost_box = _mark_lint_ignore(
             RoundedRectangle(
                 corner_radius=0.14,
-                width=4.85,
+                width=4.45,
                 height=1.18,
                 fill_color=C.SURFACE_DEEP,
                 fill_opacity=0.65,
@@ -664,11 +664,11 @@ class S98Instructions2025(ShotScene):
         ghost_row = rtl_row(ghost_ic, ghost_x, buff=0.34)
         ghost_viz = Group(ghost_box, ghost_row)
 
-        l_ttl = fit_arabic_text("الوزارة الجديدة", max_width=4.85, size=44, color=CORAL, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        l_body = ar_paragraph("ما چانت موجودة أصلا — الإصدار سبق تأسيسها", max_width=4.85, size=38, color=CREAM)
+        l_ttl = fit_arabic_text("الوزارة الجديدة", max_width=4.45, size=42, color=CORAL, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        l_body = ar_paragraph("ما چانت موجودة أصلا — الإصدار سبق تأسيسها", max_width=4.45, size=38, color=CREAM)
         left_col = rtl_stack(ghost_viz, l_ttl, l_body, buff=0.20, aligned_edge=RIGHT)
 
-        cols = rtl_row(right_col, divider, left_col, buff=0.38, aligned_edge=UP)
+        cols = rtl_row(right_col, divider, left_col, buff=0.58, aligned_edge=UP)
         g.place_in_body(cols, header_mob=hdr, gap=0.18)
         cine(
             self,

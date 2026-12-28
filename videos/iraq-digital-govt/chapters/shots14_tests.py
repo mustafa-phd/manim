@@ -459,12 +459,14 @@ class S114HundredDayPlan(ShotScene):
                 aligned_edge=RIGHT,
             )
 
-        s1 = _mile_lbl("18 تشرين الثاني 2026", "إعلان البرلمان", GOLD, 5.58, 38)
-        s2 = _mile_lbl(HUNDRED_DAY_PLAN_AR, "من بدئها", CORAL, 2.34, 44)
-        s3 = _mile_lbl("الشرط", "إعلان النتائج", SKY, 3.00, 44)
-        d1 = _v_divider(height=1.5, color=GOLD, opacity=0.45)
-        d2 = _v_divider(height=1.5, color=SKY, opacity=0.45)
-        labels = rtl_row(s1, d1, s2, d2, s3, buff=0.10, aligned_edge=UP)
+        s1_date = ar_paragraph("18 تشرين الثاني 2026", max_width=3.65, size=38, color=GOLD)
+        s1_sub = fit_arabic_text("إعلان البرلمان", max_width=3.65, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        s1 = rtl_stack(s1_date, s1_sub, buff=0.14, aligned_edge=RIGHT)
+        s2 = _mile_lbl(HUNDRED_DAY_PLAN_AR, "من بدئها", CORAL, 2.35, 38)
+        s3 = _mile_lbl("الشرط", "إعلان النتائج", SKY, 3.05, 40)
+        d1 = _v_divider(height=2.0, color=GOLD, opacity=0.45)
+        d2 = _v_divider(height=2.0, color=SKY, opacity=0.45)
+        labels = rtl_row(s1, d1, s2, d2, s3, buff=0.48, aligned_edge=UP)
 
         body = Group(track_grp, labels).arrange(DOWN, buff=0.38)
         g.place_in_body(body, header_mob=hdr, gap=0.20)
@@ -765,7 +767,8 @@ class S118TransparentAccount(ShotScene):
         cash_ic = icon_badge("cash-coin", GOLD, size=0.68, shape="circle", fill=C.BG_DEEP, stroke_width=2.2)
         num_150 = _counter_num(150, num_decimal_places=0, size=62, color=GOLD)
         hdr_row = rtl_row(cash_ic, num_150, buff=0.20)
-        sav_lbl = fit_arabic_text(REPORTED_SAVINGS_AR, max_width=4.18, size=38, color=CREAM, bg=C.SURFACE_DEEP, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        _, sav_unit = REPORTED_SAVINGS_AR.split(" ", 1)
+        sav_lbl = fit_arabic_text(sav_unit, max_width=4.18, size=38, color=CREAM, bg=C.SURFACE_DEEP, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         b1 = _mini_meter(0.85, GOLD, width=3.75, height=0.16)
         b2 = _mini_meter(0.52, SKY, width=3.75, height=0.16)
         b3 = _mini_meter(0.18, CORAL, width=3.75, height=0.16)
@@ -996,12 +999,12 @@ class S121SubscribeReturn(ShotScene):
                 aligned_edge=RIGHT,
             )
 
-        m1 = _mcol("المسودة", "نص القانون", GOLD, 3.15)
-        m2 = _mcol("الموازنة", "الكلفة الرسمية", SKY, 3.85)
-        m3 = _mcol(HUNDRED_DAY_PLAN_AR, "نتائج بالأرقام", TEAL, 3.35)
+        m1 = _mcol("المسودة", "نص القانون", GOLD, 2.95)
+        m2 = _mcol("الموازنة", "الكلفة الرسمية", SKY, 3.90)
+        m3 = _mcol(HUNDRED_DAY_PLAN_AR, "نتائج بالأرقام", TEAL, 3.25)
         d1 = _v_divider(height=1.5, color=GOLD, opacity=0.45)
         d2 = _v_divider(height=1.5, color=SKY, opacity=0.45)
-        row = rtl_row(m1, d1, m2, d2, m3, buff=0.18, aligned_edge=UP)
+        row = rtl_row(m1, d1, m2, d2, m3, buff=0.35, aligned_edge=UP)
 
         body = Group(tracker, row).arrange(DOWN, buff=0.38)
         g.place_in_body(body, header_mob=hdr, gap=0.22)
@@ -1222,21 +1225,21 @@ class S123Year2015(ShotScene):
         hdr = g.header_zone("سابقة دمج العلوم", accent=CORAL, title_size=54)
 
         def _hist_col(ic_name: str, num_str: str, label: str, col: str, *, max_w: float = 3.4, is_num: bool = True) -> Group:
-            ic = icon_badge(ic_name, col, size=0.58, shape="circle", fill=C.SURFACE_DEEP, stroke_width=2.0)
+            ic = icon_badge(ic_name, col, size=0.52, shape="circle", fill=C.SURFACE_DEEP, stroke_width=2.0)
             pri = (
-                bignum(num_str, size=66, color=col, bg=C.BG)
+                bignum(num_str, size=54, color=col, bg=C.BG)
                 if is_num
-                else fit_arabic_text(num_str, max_width=max_w, size=50, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+                else fit_arabic_text(num_str, max_width=max_w, size=44, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
             )
             lbl = fit_arabic_text(label, max_width=max_w, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-            return rtl_stack(rtl_row(ic, pri, buff=0.14), lbl, buff=0.16, aligned_edge=RIGHT)
+            return rtl_stack(rtl_row(ic, pri, buff=0.12), lbl, buff=0.16, aligned_edge=RIGHT)
 
-        c1 = _hist_col("calendar-event-fill", SCIENCE_MERGER_YEAR_AR, "دمج العلوم", CORAL, max_w=2.95, is_num=True)
-        c2 = _hist_col("people-fill", RESEARCH_AUTHORITY_STAFF_2015_AR, "موظف تحولوا", GOLD, max_w=3.55, is_num=True)
-        c3 = _hist_col("clock-history", SCIENCE_NO_LAW_YEARS_AR, "بلا غطاء قانوني", CORAL, max_w=4.15, is_num=False)
+        c1 = _hist_col("calendar-event-fill", SCIENCE_MERGER_YEAR_AR, "دمج العلوم", CORAL, max_w=2.80, is_num=True)
+        c2 = _hist_col("people-fill", RESEARCH_AUTHORITY_STAFF_2015_AR, "موظف تحولوا", GOLD, max_w=3.50, is_num=True)
+        c3 = _hist_col("clock-history", SCIENCE_NO_LAW_YEARS_AR, "بلا غطاء قانوني", CORAL, max_w=3.95, is_num=False)
         d1 = _v_divider(height=2.0, color=C.BORDER, opacity=0.48)
         d2 = _v_divider(height=2.0, color=C.BORDER, opacity=0.48)
-        row = rtl_row(c1, d1, c2, d2, c3, buff=0.14, aligned_edge=UP)
+        row = rtl_row(c1, d1, c2, d2, c3, buff=0.30, aligned_edge=UP)
 
         gap_bar = progress_bar_rtl(
             "فجوة بلا قانون",
