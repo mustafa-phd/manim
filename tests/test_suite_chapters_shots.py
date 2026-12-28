@@ -551,27 +551,47 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
     with Image.open(yt_path) as yt_img:
         assert yt_img.size == (3840, 2160)
 
-    # 6. Manim component checks (3D gauge WCAG, card_row/compare_card, FrameLinter foreground ImageMobject)
+    # 6. Manim component checks (3D gauge WCAG, card_row/compare_card, adapted icons, typography, FrameLinter)
     pytest.importorskip("manim")
     import numpy as np
-    from manim import Group, ImageMobject
+    from manim import Group, ImageMobject, SVGMobject
 
+    from components.arabic import ar_role
+    from components.badges import fit_arabic_text, icon_badge
     from components.cards import card_row, compare_card, glass_card
-    from components.sync import ShotScene
+    from components.icons import load_icon, resolve_icon_path
+    from components.sync import ShotScene, effective_font_size_for_mobject
     from components.three_d import radial_gauge_3d
-    from components.tokens import C, contrast_ratio
+    from components.tokens import C, SIZE, contrast_ratio, luminance
 
     gauge = radial_gauge_3d(0.72, subtitle="نسبة الإنجاز", color=C.TEAL)
     assert not gauge.core.shade_in_3d
     assert not gauge.readout.shade_in_3d
     assert contrast_ratio(gauge.readout.color.to_hex(), C.BG_DEEP) >= 4.5
 
-    c_short = glass_card("معدل النمو", "10% - 20%", width=3.8)
-    c_tall = glass_card("نسبة التوفير", "خفض الكلفة التشغيلية بنسبة -15% مقارنة بالدفع النقدي التقليدي.", width=3.8)
+    # Adapted icons never render raw black and icon_badge wraps icons cleanly inside dark glass
+    adapted_black = load_icon("shield-slash-fill", color="#000000", height=0.6)
+    assert getattr(adapted_black, "_is_adapted_icon", False) is True
+    assert luminance(adapted_black._icon_color) >= 0.15
+    ib = icon_badge("shield-slash-fill", C.CORAL, size=0.80, shape="rounded")
+    assert getattr(ib, "_is_styled_icon", False) is True
+    assert ib.icon_mob.width <= ib.container.width * 0.75 + 1e-3
+
+    # Typography hierarchy: ar_role & fit_arabic_text preserve visual hierarchy on wrap
+    assert SIZE.hero_kpi > SIZE.headline > SIZE.subhead >= SIZE.card_title > SIZE.body >= 38
+    h_mob = ar_role("التحول الرقمي الشامل في العراق", role="headline", max_width=8.0)
+    b_mob = ar_role("وصف مختصر للخدمة الرقمية", role="body", max_width=8.0)
+    assert effective_font_size_for_mobject(h_mob) > effective_font_size_for_mobject(b_mob)
+    wrapped_title = fit_arabic_text("العمولة المصرفية للدفع الإلكتروني", max_width=6.0, size=48, max_lines=2)
+    assert effective_font_size_for_mobject(wrapped_title) >= 46.0
+
+    c_short = glass_card("معدل النمو", "10% - 20%", width=3.8, icon_name="shield-slash-fill")
+    c_tall = glass_card("نسبة التوفير", "خفض الكلفة التشغيلية بنسبة -15% مقارنة بالدفع النقدي التقليدي.", width=3.8, icon_name="bank")
     row = card_row([c_short, c_tall], buff=0.3)
     assert abs(row[0].height - row[1].height) < 1e-3
     assert row[0].get_top()[1] - row[0].content.get_top()[1] >= 0.24
-    cmp_pair = compare_card(("قبل", "عملية ورقية"), ("بعد", "عملية رقمية سريعة ومتكاملة عبر البوابة"))
+    assert abs(c_short.content.get_top()[1] - c_tall.content.get_top()[1]) < 0.08
+    cmp_pair = compare_card("قبل", "بعد", right_sub="عملية ورقية", left_sub="عملية رقمية سريعة ومتكاملة عبر البوابة")
     assert abs(cmp_pair[0].height - cmp_pair[1].height) < 1e-3
 
     # FrameLinter detects overlapping foreground ImageMobjects across distinct roots
@@ -582,6 +602,19 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
     linter.mobjects = [Group(fg1), Group(fg2)]
     issues = linter.lint_frame(strict=False)
     assert any("overlap" in str(i).lower() for i in issues), f"Expected overlap issue, got {issues}"
+
+    # FrameLinter catches raw unmodified black SVGMobjects while passing styled icon_badge
+    raw_svg = SVGMobject(str(resolve_icon_path("shield-slash-fill", pack="bootstrap")))
+    raw_svg.set_fill("#000000", opacity=1.0).scale_to_fit_height(0.8).move_to([0.0, 0.0, 0.0])
+    icon_linter = ShotScene()
+    icon_linter.mobjects = [raw_svg]
+    raw_issues = icon_linter.lint_frame(strict=False, require_logo=False)
+    assert any(i.get("kind") == "raw_icon_unadapted" for i in raw_issues), f"Expected raw_icon_unadapted, got {raw_issues}"
+
+    clean_linter = ShotScene()
+    clean_linter.mobjects = [ib.move_to([0.0, 0.0, 0.0])]
+    clean_issues = clean_linter.lint_frame(strict=False, require_logo=False)
+    assert not any(i.get("kind") == "raw_icon_unadapted" for i in clean_issues)
 
 
 

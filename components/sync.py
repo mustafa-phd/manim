@@ -736,6 +736,7 @@ class FrameLinter:
         shapes = []
         photo_plates = []
         foreground_images = []
+        foreground_icons = []
         obstacle_records = []
         caption_root_ids: set[int] = set()
         logo = getattr(self, "_logo_mob", None)
@@ -779,6 +780,8 @@ class FrameLinter:
                     texts.append(m)
                     text_records.append((m, root_id, ancestors))
                 else:
+                    if isinstance(m, SVGMobject):
+                        foreground_icons.append(m)
                     try:
                         if m.has_points() and float(getattr(m, "fill_opacity", 0.0) or 0.0) > 0.0:
                             shapes.append(m)
@@ -1147,6 +1150,54 @@ class FrameLinter:
                             bbox_b=[round(bl, 3), round(br, 3), round(bb, 3), round(bt, 3)],
                             element_type="ImageMobject",
                         )
+
+        # 7c. Raw / unadapted dark SVG icon guard (catches raw black SVGMobjects on dark frames)
+        if check_contrast and foreground_icons:
+            for ic_mob in foreground_icons:
+                try:
+                    members = ic_mob.family_members_with_points()
+                except Exception:
+                    members = []
+                if not members:
+                    continue
+                visible_hexes = []
+                for leaf in members:
+                    try:
+                        op = float(leaf.get_fill_opacity() or 0.0)
+                        if op <= 0.1:
+                            continue
+                        col_hex = _to_hex(leaf.get_fill_color())
+                        if col_hex:
+                            visible_hexes.append((col_hex, op))
+                    except Exception:
+                        continue
+                if not visible_hexes:
+                    continue
+                try:
+                    il, ir, ib, it = _bbox(ic_mob)
+                    icx, icy = (il + ir) / 2.0, (ib + it) / 2.0
+                    ic_bg, _ = _effective_bg_from_cache(icx, icy, base_bg, shape_cache, exclude=ic_mob)
+                except Exception:
+                    ic_bg = base_bg
+                max_ratio = max(
+                    contrast_ratio(_blend_hex(ch, ic_bg, op) if op < 1.0 else ch, ic_bg)
+                    for ch, op in visible_hexes
+                )
+                all_raw_dark = all(luminance(ch) < 0.05 for ch, _ in visible_hexes)
+                if all_raw_dark and max_ratio < 3.0:
+                    ic_label = _describe_mobject(ic_mob)
+                    _record(
+                        "raw_icon_unadapted",
+                        ic_mob,
+                        ic_label,
+                        (
+                            f"Raw unadapted dark SVG icon {ic_label!r} contrast {max_ratio:.2f}:1 "
+                            f"on {ic_bg} (< 3.0:1 WCAG SC 1.4.11); use icon_badge()/safe_deep_icon()"
+                        ),
+                        bg=ic_bg,
+                        ratio=round(max_ratio, 2),
+                        required_ratio=3.0,
+                    )
 
         is_strict = self.strict_lint if strict is None else bool(strict)
         if is_strict and violations:

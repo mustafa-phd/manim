@@ -85,6 +85,7 @@ class _SvgSanitizationRegexes:
         "css_image_set_start",
         "css_dangerous",
         "style_fill",
+        "style_stroke",
     )
 
     def __init__(self) -> None:
@@ -127,7 +128,8 @@ class _SvgSanitizationRegexes:
             r"-moz-binding\s*:[^;{}]*(?:;|$)|behavior\s*:[^;{}]*(?:;|$))",
             flags=re.IGNORECASE | re.DOTALL,
         )
-        self.style_fill = re.compile(r"fill\s*:\s*[^;]+;?")
+        self.style_fill = re.compile(r"fill\s*:\s*[^;]+;?", flags=re.IGNORECASE)
+        self.style_stroke = re.compile(r"stroke(?:-[a-z]+)?\s*:\s*[^;]+;?", flags=re.IGNORECASE)
 
 
 @lru_cache(maxsize=1)
@@ -590,15 +592,25 @@ def _load_sanitized_svg_cached(
         raise ValueError(f"Expected <svg> root element in {svg_path_str}, got <{root_el.tag}>")
 
     if primary is not None or secondary is not None:
+        rx = _svg_sanitization_regexes()
         shapes = [el for el in root_el.iter() if _strip_ns(el.tag).lower() in _SVG_SHAPE_TAGS]
         for idx, el in enumerate(shapes):
-            cls = el.attrib.get("class", "")
-            is_sec = ("fa-secondary" in cls) or (secondary is not None and idx == 0 and len(shapes) >= 2)
+            cls_tokens = set(el.attrib.get("class", "").split())
+            is_prim_cls = ("primary" in cls_tokens) or ("fa-primary" in cls_tokens)
+            is_sec_cls = ("secondary" in cls_tokens) or ("fa-secondary" in cls_tokens)
+            is_sec = is_sec_cls or (
+                secondary is not None and not is_prim_cls and idx == 0 and len(shapes) >= 2
+            )
             fill_col = secondary if (is_sec and secondary is not None) else primary
             if fill_col is not None:
                 el.set("fill", fill_col)
+                # Strip raw SVG stroke/currentColor artifacts so icons render cleanly without jagged seams
+                for stroke_attr in ("stroke", "stroke-width", "stroke-opacity"):
+                    if stroke_attr in el.attrib:
+                        del el.attrib[stroke_attr]
                 if "style" in el.attrib:
-                    cleaned = _svg_sanitization_regexes().style_fill.sub("", el.attrib["style"]).strip()
+                    cleaned = rx.style_fill.sub("", el.attrib["style"])
+                    cleaned = rx.style_stroke.sub("", cleaned).strip()
                     if cleaned:
                         el.set("style", cleaned)
                     else:
@@ -665,6 +677,27 @@ def _mobject_color_hex(color_obj) -> str:
     return str(color_obj).upper()
 
 
+def _harmonious_secondary_color(primary_hex: str, bg_hex: str) -> str:
+    """Compute a harmonious same-hue tonal tint of `primary_hex` guaranteed >= 3.0:1 on `bg_hex`.
+
+    Avoids clashing hue pairs (e.g. coral + muddy brown or teal + blinding cream) while
+    giving duotone icons crisp depth on dark glass/badge surfaces.
+    """
+    from components.tokens import (
+        C,
+        WCAG_AA_LARGE,
+        alpha_composite_hex,
+        contrast_ratio,
+        ensure_contrast,
+    )
+
+    for blend_bg, weight in ((bg_hex, 0.72), (bg_hex, 0.82), (C.CREAM, 0.72), (C.TEXT, 0.65)):
+        cand = alpha_composite_hex(primary_hex, blend_bg, weight)
+        if contrast_ratio(cand, bg_hex) >= WCAG_AA_LARGE:
+            return cand
+    return ensure_contrast(primary_hex, bg_hex, large=True, fallbacks=_default_icon_secondary_fallbacks())
+
+
 def load_icon(
     name: str | Path,
     pack: str | None = None,
@@ -674,16 +707,18 @@ def load_icon(
     height: float = 0.8,
     icons_root: Path | str | None = None,
     *,
-    secondary_opacity: float = 0.55,
+    max_width: float | None = None,
+    secondary_opacity: float = 0.68,
     bg: str | None = None,
     duotone: bool = False,
     enforce_wcag: bool = True,
     secondary_fallbacks: tuple[str, ...] | None = None,
 ):
-    """Load a bundled SVG icon from bootstrap/fa_pro/material as a Manim SVGMobject.
+    """Load a bundled SVG icon from bootstrap/fa_pro/material as an adapted Manim SVGMobject.
 
-    Supports optional WCAG 2.2 AA SC 1.4.11 (`>= 3.0:1`) contrast enforcement when
-    `bg` is provided, as well as duotone secondary colouring and opacity tuning.
+    Automatically strips raw SVG stroke artifacts, enforces high-contrast theme-matched
+    fill colors (never rendering raw black `#000` on dark frames), supports harmonious
+    tonal duotone secondary shading, and normalizes the icon bounding box to `(height, max_width)`.
     """
     import tempfile
     from pathlib import Path
@@ -694,6 +729,7 @@ def load_icon(
         alpha_composite_hex,
         contrast_ratio,
         ensure_contrast,
+        luminance,
         safe_ui_opacity,
         ui_color,
     )
@@ -702,16 +738,25 @@ def load_icon(
     eff_fallbacks = _default_icon_secondary_fallbacks() if secondary_fallbacks is None else secondary_fallbacks
     eff_root = _ICONS_ROOT_STR if icons_root is None else icons_root
 
-    safe_primary = ui_color(eff_color, bg) if (bg is not None and enforce_wcag) else eff_color
+    # Guard against raw black / near-black unmodified SVG colors on dark frames
+    if enforce_wcag:
+        if bg is not None:
+            safe_primary = ui_color(eff_color, bg)
+        elif luminance(eff_color) < 0.05:
+            safe_primary = ui_color(eff_color, C.BG)
+        else:
+            safe_primary = eff_color
+    else:
+        safe_primary = eff_color
+
+    eff_bg = C.BG if bg is None else bg
     effective_sec = secondary_color
     if effective_sec is None and duotone:
-        effective_sec = C.GOLD if safe_primary != C.GOLD else C.CORAL
+        effective_sec = _harmonious_secondary_color(safe_primary, eff_bg)
     sec_op = max(0.0, min(1.0, float(secondary_opacity)))
     if effective_sec is not None and bg is not None and enforce_wcag:
         if contrast_ratio(alpha_composite_hex(effective_sec, bg, sec_op), bg) < WCAG_AA_LARGE:
-            effective_sec = ensure_contrast(
-                effective_sec, bg, large=True, fallbacks=eff_fallbacks
-            )
+            effective_sec = _harmonious_secondary_color(safe_primary, bg)
             sec_op = safe_ui_opacity(effective_sec, bg, sec_op)
 
     if isinstance(name, Path):
@@ -749,7 +794,9 @@ def load_icon(
             layer.set_fill(safe_primary, opacity=1.0).set_stroke(width=0)
 
     if bg is not None and enforce_wcag:
-        fallback_sec = ensure_contrast(C.CLAY, bg, large=True, fallbacks=eff_fallbacks)
+        fallback_sec = _harmonious_secondary_color(safe_primary, bg)
+        if contrast_ratio(fallback_sec, bg) < WCAG_AA_LARGE:
+            fallback_sec = ensure_contrast(C.CLAY, bg, large=True, fallbacks=eff_fallbacks)
         for layer in layers:
             op = float(layer.get_fill_opacity() or 0.0)
             if op <= 0.0:
@@ -759,6 +806,11 @@ def load_icon(
                 layer.set_fill(fallback_sec, opacity=1.0).set_stroke(width=0)
 
     mob.scale_to_fit_height(height)
+    eff_max_w = float(max_width) if max_width is not None else float(height) * 1.30
+    if float(mob.width) > eff_max_w and float(mob.width) > 1e-6:
+        mob.scale_to_fit_width(eff_max_w)
+    mob._is_adapted_icon = True
+    mob._icon_color = safe_primary
     return mob
 
 

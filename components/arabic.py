@@ -22,7 +22,7 @@ from functools import lru_cache
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from components.tokens import AR_FONT, C, FONT, MIN_FONT_SIZE
+from components.tokens import AR_FONT, C, FONT, MIN_FONT_SIZE, SIZE
 
 DEFAULT_FONT_MATCH_TIMEOUT = 15
 _VALID_FONT_WEIGHT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")
@@ -978,6 +978,10 @@ def ar_paragraph(
         grp = VGroup(*mobs).arrange(DOWN, buff=line_buff, aligned_edge=edge)
         grp._is_ar_multiline = True
         grp.source_text = "\n".join(wrapped)
+        grp._base_font_size = effective_size
+        grp._effective_font_size = effective_size
+        grp._orig_height = float(grp.height)
+        grp._orig_width = float(grp.width)
         best_grp = grp
         if grp.width <= max_width + 1e-6:
             return grp
@@ -988,14 +992,14 @@ def ar_paragraph(
 
 def ar_title(
     text,
-    size=56,
+    size=SIZE.headline,
     color=C.TEXT,
     *,
     max_width=10.4,
     alignment="RIGHT",
     aligned_edge=None,
     max_lines=2,
-    line_buff=0.16,
+    line_buff=0.18,
     allow_latin=False,
     **kw,
 ):
@@ -1009,6 +1013,59 @@ def ar_title(
         alignment=alignment,
         aligned_edge=aligned_edge,
         max_lines=max_lines,
+        allow_latin=allow_latin,
+        **kw,
+    )
+
+
+_ROLE_SPECS: dict[str, tuple[int, int, float]] = {
+    "hero_kpi": (SIZE.hero_kpi, 1, 0.16),
+    "stat": (SIZE.stat, 1, 0.16),
+    "display": (SIZE.display, 2, 0.18),
+    "headline": (SIZE.headline, 2, 0.18),
+    "h1": (SIZE.h1, 2, 0.18),
+    "subhead": (SIZE.subhead, 2, 0.18),
+    "card_title": (SIZE.card_title, 2, 0.16),
+    "h2": (SIZE.h2, 2, 0.18),
+    "body": (SIZE.body, 4, 0.20),
+    "caption": (SIZE.caption, 2, 0.16),
+    "footnote": (SIZE.footnote, 2, 0.16),
+}
+
+
+def ar_role(
+    text,
+    role: str = "body",
+    *,
+    color=C.TEXT,
+    max_width: float | None = 9.6,
+    alignment: str = "RIGHT",
+    aligned_edge=None,
+    max_lines: int | None = None,
+    line_buff: float | None = None,
+    allow_latin: bool = False,
+    **kw,
+):
+    """Render Arabic text strictly on the mobile-first typography scale (`SIZE` tiers).
+
+    Enforces clear visual hierarchy across `hero_kpi`, `stat`, `display`, `headline`,
+    `subhead`, `card_title`, `body`, and `caption` with RTL right-alignment by default.
+    """
+    key = str(role or "body").strip().lower()
+    if key not in _ROLE_SPECS:
+        raise ValueError(f"Unknown typography role {role!r}; expected one of {sorted(_ROLE_SPECS)}")
+    pt, default_lines, default_buff = _ROLE_SPECS[key]
+    eff_lines = default_lines if max_lines is None else int(max_lines)
+    eff_buff = default_buff if line_buff is None else float(line_buff)
+    return ar_paragraph(
+        text,
+        max_width=max_width,
+        size=pt,
+        color=color,
+        line_buff=eff_buff,
+        alignment=alignment,
+        aligned_edge=aligned_edge,
+        max_lines=eff_lines,
         allow_latin=allow_latin,
         **kw,
     )
@@ -1656,6 +1713,7 @@ __all__ = [
     "ar_numeric_expr",
     "ar_numeric_markup",
     "ar_paragraph",
+    "ar_role",
     "ar_stat",
     "ar_text",
     "ar_title",
