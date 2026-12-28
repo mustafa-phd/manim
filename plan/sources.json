@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "updated_at": "2026-12-26",
+  "updated_at": "2026-12-28",
   "editorial_rules": [
     {
       "id": "rule-domain-reuse-2026-11-10",
@@ -1648,6 +1648,33 @@
       ]
     },
     {
+      "domain": "asiapay.iq",
+      "aliases": [],
+      "institution_name": "آسيا باي (AsiaPay Iraq)",
+      "beat": "tech-fintech",
+      "reliability_tier": "tier_2_wire_or_research",
+      "status": "verified",
+      "primary_url": "https://asiapay.iq/integration",
+      "proof_summary_ar": "وثائق ربط بوابة الدفع الإلكتروني العراقية AsiaPay بالدينار العراقي (IQD) عبر API وWebhook، مع تحديد العمولات التجارية بعقد التاجر المباشر",
+      "updated_at": "2026-12-28",
+      "video_slugs": [
+        "digital-economy-ministry"
+      ],
+      "verification_refs": [
+        "videos/iraq-digital-govt/verification-round36.md#item-65"
+      ],
+      "citations": [
+        {
+          "claim_ar": "آسيا باي بوابة دفع ومحفظة إلكترونية عراقية بالدينار العراقي عبر API وWebhook بعمولات تجارية تُحدَّد بعقد التاجر",
+          "url": "https://asiapay.iq/integration",
+          "status": "verified",
+          "video_slug": "digital-economy-ministry",
+          "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-65",
+          "verified_at": "2026-12-28"
+        }
+      ]
+    },
+    {
       "domain": "atlanticcouncil.org",
       "aliases": [],
       "institution_name": "المجلس الأطلسي (Atlantic Council)",
@@ -2378,6 +2405,41 @@
           "video_slug": "digital-economy-ministry",
           "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-144",
           "verified_at": "2026-12-17"
+        }
+      ]
+    },
+    {
+      "domain": "fib.iq",
+      "aliases": [],
+      "institution_name": "مصرف العراق الأول (First Iraqi Bank — FIB)",
+      "beat": "tech-fintech",
+      "reliability_tier": "tier_2_wire_or_research",
+      "status": "verified",
+      "primary_url": "https://fib.iq/fees-and-charges/",
+      "proof_summary_ar": "جدول الرسوم والعمولات الرسمي لمصرف العراق الأول (FIB): بوابة الدفع للبطاقات 1%، روابط الدفع للبطاقات 1%، روابط QR بنسبة 0.5%، مع إضافات WooCommerce وSDK رسمية",
+      "updated_at": "2026-12-28",
+      "video_slugs": [
+        "digital-economy-ministry"
+      ],
+      "verification_refs": [
+        "videos/iraq-digital-govt/verification-round36.md#item-65"
+      ],
+      "citations": [
+        {
+          "claim_ar": "عمولة بوابة الدفع الإلكتروني للبطاقات في FIB بنسبة 1% وروابط الدفع عبر QR بنسبة 0.5% يتحملها التاجر",
+          "url": "https://fib.iq/fees-and-charges/",
+          "status": "verified",
+          "video_slug": "digital-economy-ministry",
+          "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-65",
+          "verified_at": "2026-12-28"
+        },
+        {
+          "claim_ar": "وثائق وإضافات بوابة الدفع الإلكتروني لمصرف العراق الأول (FIB) لـ WooCommerce وMagento وSDK",
+          "url": "https://fib.iq/fib-payment-gateway/",
+          "status": "verified",
+          "video_slug": "digital-economy-ministry",
+          "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-65",
+          "verified_at": "2026-12-28"
         }
       ]
     },
@@ -4677,13 +4739,13 @@
     {
       "domain": "qi.iq",
       "aliases": [],
-      "institution_name": "كي كارد (QiCard)",
+      "institution_name": "كي كارد (QiCard — Pay By Qi)",
       "beat": "tech-fintech",
       "reliability_tier": "tier_2_wire_or_research",
       "status": "verified",
       "primary_url": "https://www.qi.iq/arabic/terms-conditions",
-      "proof_summary_ar": "رسوم بوابات مرخصة تصل 3% + رسم ثابت، وبعضها تأسيس واشتراك شهري",
-      "updated_at": "2026-12-26",
+      "proof_summary_ar": "قائمة الأسعار والعمولات الموحدة لبوابة Pay By Qi (محلي 1% بحد أعلى 50,000 دينار ومجاناً دون 5,000 دينار، دولي 2%–2.75%، والتنصيب والربط مجاناً)",
+      "updated_at": "2026-12-28",
       "video_slugs": [
         "digital-economy-ministry"
       ],
@@ -4692,12 +4754,12 @@
       ],
       "citations": [
         {
-          "claim_ar": "رسوم بوابات مرخصة تصل 3% + رسم ثابت، وبعضها تأسيس واشتراك شهري",
+          "claim_ar": "شروط كي الموحدة لبوابة Pay By Qi: عمولة محلية 1% بحد أعلى 50,000 دينار ومجاناً دون 5,000 دينار، دولية 2%–2.75%، والتنصيب والربط مجاناً",
           "url": "https://www.qi.iq/arabic/terms-conditions",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-65",
-          "verified_at": "2026-12-17"
+          "verified_at": "2026-12-28"
         }
       ]
     },
@@ -5202,33 +5264,6 @@
       "video_slugs": [],
       "verification_refs": [],
       "citations": []
-    },
-    {
-      "domain": "swiftpayiq.com",
-      "aliases": [],
-      "institution_name": "سويفت باي العراق (SwiftPay Iraq)",
-      "beat": "tech-fintech",
-      "reliability_tier": "tier_2_wire_or_research",
-      "status": "verified",
-      "primary_url": "https://swiftpayiq.com/en/gateways/",
-      "proof_summary_ar": "جدول رسوم بوابات الدفع المرخّصة في العراق (دفع 2.5% + 225 ديناراً، أريبا 3% + 200 دينار للبطاقات الدولية؛ تأسيس أريبا 300,000 دينار + شهري 25,000) — تحقق الجولتين 13 و14",
-      "updated_at": "2026-12-26",
-      "video_slugs": [
-        "digital-economy-ministry"
-      ],
-      "verification_refs": [
-        "videos/iraq-digital-govt/verification-round36.md#item-65"
-      ],
-      "citations": [
-        {
-          "claim_ar": "رسوم بوابات مرخصة تصل 3% + رسم ثابت، وبعضها تأسيس واشتراك شهري",
-          "url": "https://swiftpayiq.com/en/gateways/",
-          "status": "verified",
-          "video_slug": "digital-economy-ministry",
-          "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-65",
-          "verified_at": "2026-12-17"
-        }
-      ]
     },
     {
       "domain": "symplysis.com",
@@ -5872,6 +5907,33 @@
       "video_slugs": [],
       "verification_refs": [],
       "citations": []
+    },
+    {
+      "domain": "zaincash.iq",
+      "aliases": [],
+      "institution_name": "زين كاش (ZainCash Iraq)",
+      "beat": "tech-fintech",
+      "reliability_tier": "tier_2_wire_or_research",
+      "status": "verified",
+      "primary_url": "https://zaincash.iq/en/merchants",
+      "proof_summary_ar": "بوابة ومحفظة الدفع الإلكتروني العراقية المرخّصة من البنك المركزي العراقي (ZainCash)، مع تحديد عمولات التجار بعقد التاجر المباشر",
+      "updated_at": "2026-12-28",
+      "video_slugs": [
+        "digital-economy-ministry"
+      ],
+      "verification_refs": [
+        "videos/iraq-digital-govt/verification-round36.md#item-65"
+      ],
+      "citations": [
+        {
+          "claim_ar": "زين كاش محفظة وبوابة دفع إلكتروني عراقية مرخّصة من البنك المركزي العراقي بعمولات تجارية تُحدَّد بعقد التاجر",
+          "url": "https://zaincash.iq/en/merchants",
+          "status": "verified",
+          "video_slug": "digital-economy-ministry",
+          "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-65",
+          "verified_at": "2026-12-28"
+        }
+      ]
     }
   ],
   "unresolved_claims": [

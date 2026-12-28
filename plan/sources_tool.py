@@ -402,10 +402,28 @@ METADATA_CURATED_SPECS: tuple[tuple[str, str, str, str], ...] = (
         "توثّق عدم إدراج العراق ضمن البلدان المدعومة رسمياً لفتح حسابات تجار على بوابة Stripe.",
     ),
     (
-        "swiftpayiq.com",
-        "https://swiftpayiq.com/en/gateways/",
-        "سويفت باي العراق — مقارنة بوابات الدفع المحلية والعمولات",
-        "توثّق جدول العمولات والرسوم المنشور لبوابات الدفع المحلية (أريبا، دفع، القاصة) ورسوم المنصة الوسيطة.",
+        "qi.iq",
+        "https://www.qi.iq/arabic/terms-conditions",
+        "بوابة كي (Pay By Qi) — الشروط وقائمة الأسعار الموحدة",
+        "توثّق قائمة العمولات الموحدة لبوابة Pay By Qi (محلي 1% بحد أعلى 50,000 دينار ومجاناً دون 5,000 دينار، دولي 2%–2.75%، والتنصيب والربط مجاناً).",
+    ),
+    (
+        "fib.iq",
+        "https://fib.iq/fees-and-charges/",
+        "مصرف العراق الأول (FIB) — جدول الرسوم والعمولات وبوابة الدفع",
+        "توثّق عمولة بوابة الدفع الإلكتروني وروابط البطاقات في FIB بنسبة 1% وروابط QR بنسبة 0.5%، مع إضافات WooCommerce وSDK رسمية.",
+    ),
+    (
+        "asiapay.iq",
+        "https://asiapay.iq/integration",
+        "آسيا باي (AsiaPay) — وثائق ربط بوابة الدفع الإلكتروني",
+        "توثّق بوابة الدفع الإلكتروني العراقية بالدينار (IQD) عبر API وWebhook، مع تحديد العمولات التجارية بعقد التاجر المباشر.",
+    ),
+    (
+        "zaincash.iq",
+        "https://zaincash.iq/en/merchants",
+        "زين كاش (ZainCash) — المحفظة وبوابة الدفع الإلكتروني المرخّصة",
+        "توثّق خدمة المحفظة وبوابة الدفع الإلكتروني العراقية المرخّصة من البنك المركزي العراقي، مع تحديد عمولات التجار بعقد التاجر.",
     ),
     (
         "legal500.com",
@@ -599,7 +617,7 @@ ACADEMIC_RESEARCH_DOMAINS = {
     "arabifactshub.com", "nationsinquiry.com",
 }
 TECH_FINTECH_DOMAINS = {
-    "swiftpayiq.com", "aman.exchange", "qi.iq", "stripe.com", "iraqtech.io",
+    "aman.exchange", "qi.iq", "fib.iq", "asiapay.iq", "zaincash.iq", "stripe.com", "iraqtech.io",
     "sajaalbayati.com", "symplysis.com", "mojod.app", "getproofsnap.com",
     "chrome-stats.com", "mawaidi.app", "arabfun.co", "app.kurdify.app",
     "getpaidatlas.com", "nooraisolutions.com", "twokeyok.iq", "telecomreview.com",
@@ -678,8 +696,10 @@ INSTITUTION_NAMES: dict[str, str] = {
     "iraqld.msla.iq": "قاعدة التشريعات العراقية",
     "constituteproject.org": "مشروع الدساتير المقارنة (Constitute Project)",
     "stripe.com": "سترايب (Stripe)",
-    "qi.iq": "كي كارد (QiCard)",
-    "swiftpayiq.com": "سويفت باي العراق (SwiftPay Iraq)",
+    "qi.iq": "كي كارد (QiCard — Pay By Qi)",
+    "fib.iq": "مصرف العراق الأول (First Iraqi Bank — FIB)",
+    "asiapay.iq": "آسيا باي (AsiaPay Iraq)",
+    "zaincash.iq": "زين كاش (ZainCash Iraq)",
     "aman.exchange": "أمان إكستشينج (Aman Exchange)",
     "alsabaah.iq": "صحيفة الصباح الرسمية",
     "baidarcenter.org": "مركز بيدر للدراسات والتخطيط",
@@ -1084,7 +1104,7 @@ def classify_beat_and_tier(domain: str, raw_type: str = "") -> tuple[str, str]:
         tier = "tier_1_primary" if domain in {"ina.iq", "imn.iq"} else "tier_2_wire_or_research"
         return "news-agency", tier
     if domain in TECH_FINTECH_DOMAINS:
-        tier = "tier_2_wire_or_research" if domain in {"stripe.com", "qi.iq", "swiftpayiq.com", "aman.exchange", "speedtest.net", "radar.cloudflare.com", "iaict.iq"} else "tier_3_secondary_media"
+        tier = "tier_2_wire_or_research" if domain in {"stripe.com", "qi.iq", "fib.iq", "asiapay.iq", "zaincash.iq", "aman.exchange", "speedtest.net", "radar.cloudflare.com", "iaict.iq"} else "tier_3_secondary_media"
         return "tech-fintech", tier
     if domain in REGIONAL_MEDIA_DOMAINS:
         return "regional-media", "tier_3_secondary_media"
