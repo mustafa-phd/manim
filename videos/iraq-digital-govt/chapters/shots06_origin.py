@@ -53,7 +53,6 @@ class S37Timeline(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "مسار تأسيس الوزارة",
-            kicker="التسلسل الزمني المنقول",
             accent=GOLD,
             title_size=46,
         )
@@ -110,7 +109,6 @@ class S38Overlap(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "تداخل المستشارية مع النقاش",
-            kicker="تقاطع المدد الزمنية",
             accent=GOLD,
             title_size=42,
         )
@@ -177,7 +175,6 @@ class S39Study133(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "وثيقتان بلا نص منشور",
-            kicker="ملف الدراسة والجدوى",
             accent=GOLD,
             title_size=44,
         )
@@ -234,7 +231,6 @@ class S40TwoStories(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "روايتان لولادة الوزارة",
-            kicker="التصريحات المتقابلة",
             accent=GOLD,
             title_size=42,
         )
@@ -316,7 +312,6 @@ class S41BothExplain(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الروايتان يمكن أن تجتمعا",
-            kicker="سؤال التخصيص يبقى مفتوحاً",
             accent=GOLD,
             title_size=44,
         )
@@ -380,7 +375,6 @@ class S42VoteFirstMinister(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "محمد الدراجي أول وزير",
-            kicker="تصويت البرلمان العراقي",
             accent=GOLD,
             title_size=44,
         )
@@ -446,7 +440,6 @@ class S43CvMinistries(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "سيرة محمد الدراجي",
-            kicker="الخلفية الأكاديمية والوزارية",
             accent=GOLD,
             title_size=44,
         )
@@ -511,7 +504,6 @@ class S44CvVerdict(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "تكفي السيرة لقيادة التحول؟",
-            kicker="المناصب اللاحقة والفريق الفني",
             accent=GOLD,
             title_size=40,
         )

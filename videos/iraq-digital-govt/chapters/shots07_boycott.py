@@ -54,7 +54,6 @@ class S45BoycottBlocs(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "من قاطع جلسة التصويت؟",
-            kicker="الكتل والنواب المقاطعون",
             accent=GOLD,
             title_size=46,
         )
@@ -125,7 +124,6 @@ class S46WhyBoycott(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "اعتراض على توسيع الكابينة",
-            kicker="أسباب مقاطعة الجلسة",
             accent=CORAL,
             title_size=44,
         )
@@ -181,7 +179,6 @@ class S47Attendance261(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "حضور جلسة التصويت",
-            kicker="أرقام مجلس النواب",
             accent=TEAL,
             title_size=44,
         )
@@ -247,7 +244,6 @@ class S48BoycottersVsAbsent(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "كم نائب قاطع فعلياً؟",
-            kicker="الغائبون مقابل المقاطعين",
             accent=GOLD,
             title_size=44,
         )
@@ -312,7 +308,6 @@ class S49QuotaFear(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "باب محاصصة لو ضبط صرف؟",
-            kicker="تخوف الكتل المقاطعة",
             accent=GOLD,
             title_size=46,
         )
@@ -376,7 +371,6 @@ class S50YasiriWarning(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "تحذير هيام الياسري",
-            kicker="توسع الهيكل الإداري",
             accent=CORAL,
             title_size=44,
         )
@@ -443,7 +437,6 @@ class S51SecondFormula(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "وحدة العد غير محسومة",
-            kicker="صيغتان متداولتان للهيكل",
             accent=GOLD,
             title_size=44,
         )
@@ -499,7 +492,6 @@ class S52Number950vs590(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "خطأ استشهاد لو وثيقة؟",
-            kicker="تضارب رقم الدرجات",
             accent=GOLD,
             title_size=46,
         )
@@ -563,7 +555,6 @@ class S52bStaff300to600(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "حجم كادر الوزارة الجديدة",
-            kicker="مقارنة أعداد الموظفين",
             accent=GOLD,
             title_size=42,
         )
@@ -626,7 +617,6 @@ class S53PostsBeforeBudget(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "مناصب قبل إعلان الميزانية",
-            kicker="كلفة الوزارة غير المعلنة",
             accent=CORAL,
             title_size=46,
         )
@@ -702,7 +692,6 @@ class S53BBudgetTax10(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ضريبة النقال والإنترنت",
-            kicker="نبيل المرسومي — مسودة الموازنة",
             accent=GOLD,
             title_size=46,
         )
@@ -726,13 +715,13 @@ class S53BBudgetTax10(ShotScene):
             opacity=0.80,
         )
         q_note = icon_label_block(
-            "استمرار للقديم لو فرض جديد؟",
+            "نبيل المرسومي: قديم لو فرض جديد؟",
             icon_name="question-circle-fill",
             accent=CORAL,
             title_size=38,
             max_width=6.8,
         )
-        left_stack = rtl_stack(tax_kpi, q_note, buff=0.28, aligned_edge=RIGHT)
+        left_stack = rtl_stack(tax_kpi, q_note, buff=0.22, aligned_edge=RIGHT)
         grid.split(portrait, left_stack, buff=0.48, header_mob=hdr, gap=0.14)
 
         cine(
@@ -770,7 +759,6 @@ class S53ETwoBudgetDates(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "مواعيد جلسات الموازنة",
-            kicker="مسار مجلس الوزراء",
             accent=GOLD,
             title_size=44,
         )
@@ -837,7 +825,6 @@ class S53FCelebrityAdFees(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "رسوم إعلانات المشاهير",
-            kicker="بند مقترح في المسودة",
             accent=GOLD,
             title_size=44,
         )
@@ -907,7 +894,6 @@ class S53CArticle19Retain80(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "صلاحية الرسوم والاحتفاظ",
-            kicker="المادة التاسعة عشرة",
             accent=GOLD,
             title_size=44,
         )
@@ -972,7 +958,6 @@ class S53DTax20CancelledVs10(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "فرق النسبتين وأساس الحساب",
-            kicker="مقارنة ضريبة الاتصالات",
             accent=GOLD,
             title_size=46,
         )
