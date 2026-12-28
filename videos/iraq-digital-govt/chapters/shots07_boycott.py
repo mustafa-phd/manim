@@ -20,11 +20,13 @@ from manim import RIGHT
 
 from chapters._helpers import (
     CH05_PLATES,
+    ar_title,
     bar_chart_rtl,
     framed_portrait_clean,
     gauge_rtl,
     glass_card,
     icon_label_block,
+    icon_label_list,
     kpi_badge,
     kpi_row_rtl,
     rtl_grid,
@@ -37,10 +39,12 @@ from chapters._helpers import (
 from chapters._helpers import (
     play_pill_rehook as _play_rehook_beat,
 )
-from components import ShotScene
+from components import C, ShotScene
 from components.arabic import ar_date_range
 from components.cards import card_row
 from pipeline.common import CORAL, GOLD, SKY, TEAL
+
+CREAM = C.CREAM
 
 # ------------------------------------------------------------------ S45
 
@@ -64,7 +68,7 @@ class S45BoycottBlocs(ShotScene):
         hdr = grid.header_zone(
             "من قاطع جلسة التصويت؟",
             accent=GOLD,
-            title_size=46,
+            title_size=48,
         )
 
         bars = bar_chart_rtl(
@@ -91,8 +95,9 @@ class S45BoycottBlocs(ShotScene):
             min_height=2.65,
             title_size=38,
             body_size=38,
-            opacity=0.84,
+            opacity=0.88,
             content_align="top",
+            single_line_bullets=True,
         )
         grid.split(bars, others_card, buff=0.30, header_mob=hdr, gap=0.30)
 
@@ -189,7 +194,7 @@ class S47Attendance261(ShotScene):
         hdr = grid.header_zone(
             "حضور جلسة التصويت",
             accent=TEAL,
-            title_size=44,
+            title_size=48,
         )
 
         kpis = kpi_row_rtl(
@@ -201,7 +206,7 @@ class S47Attendance261(ShotScene):
             card_width=3.55,
             buff=0.18,
             max_width=11.1,
-            opacity=0.80,
+            opacity=0.90,
         )
         bars = bar_chart_rtl(
             [
@@ -210,13 +215,13 @@ class S47Attendance261(ShotScene):
             ],
             max_value=329.0,
             width=10.4,
-            bar_height=0.20,
-            row_buff=0.12,
+            bar_height=0.22,
+            row_buff=0.18,
             label_size=38,
             is_percent=True,
         )
-        body = rtl_stack(kpis, bars, buff=0.16, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.18)
+        body = rtl_stack(kpis, bars, buff=0.34, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
         cine(
             self,
@@ -396,41 +401,40 @@ class S50YasiriWarning(ShotScene):
         hdr = grid.header_zone(
             "تحذير هيام الياسري",
             accent=CORAL,
-            title_size=44,
+            title_size=48,
         )
 
         portrait = framed_portrait_clean(
             "هيام الياسري.png",
-            width=2.64,
-            height=3.96,
+            width=2.56,
+            height=3.84,
             border=CORAL,
             border_width=10,
-            focus=(0.5, 0.24),
+            focus=(0.5, 0.20),
         )
-        dept_kpi = kpi_badge(
-            "25+",
-            "الحد الأدنى المتوقع",
-            unit="قسماً",
-            accent=GOLD,
-            icon_name="building-fill",
-            value_size=46,
-            label_size=38,
-            width=6.8,
-            opacity=0.80,
+        speaker_name = ar_title(
+            "هيام الياسري",
+            size=44,
+            color=CREAM,
+            max_width=7.9,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
         )
-        sec_kpi = kpi_badge(
-            "75+",
-            "توسع إداري جديد",
-            unit="شعبة",
+        points = icon_label_list(
+            [
+                {"icon": "building-fill", "title": "+25 قسماً بالحد الأدنى", "accent": GOLD},
+                {"icon": "diagram-3-fill", "title": "+75 شعبة إدارية جديدة", "accent": CORAL},
+            ],
             accent=CORAL,
-            icon_name="diagram-3-fill",
-            value_size=46,
-            label_size=38,
-            width=6.8,
-            opacity=0.80,
+            title_size=38,
+            max_width=7.9,
+            buff=0.24,
+            item_buff=0.24,
+            with_badge=False,
         )
-        kpis = rtl_stack(dept_kpi, sec_kpi, buff=0.14, aligned_edge=RIGHT)
-        grid.split(portrait, kpis, buff=0.48, header_mob=hdr, gap=0.14)
+        col = rtl_stack(speaker_name, points, buff=0.26, aligned_edge=RIGHT)
+        grid.speaker_split(portrait, col, portrait_side="RIGHT", buff=0.48, header_mob=hdr, gap=0.18)
 
         cine(
             self,
@@ -438,8 +442,9 @@ class S50YasiriWarning(ShotScene):
             [
                 (hdr, "right", "s50.who"),
                 (portrait, "right", "s50.who"),
-                (dept_kpi, "zoom", "s50.dept"),
-                (sec_kpi, "zoom", "s50.section"),
+                (speaker_name, "right", "s50.who"),
+                (points[0], "zoom", "s50.dept"),
+                (points[1], "zoom", "s50.section"),
             ],
         )
 
@@ -448,61 +453,63 @@ class S50YasiriWarning(ShotScene):
 
 
 class S51SecondFormula(ShotScene):
-    """Comparison columns: 25 departments vs dozens / 75+ sections (counting unit open)."""
+    """Comparison columns: +25 departments vs +75 sections (counting unit open)."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s51_second_formula_sections.jpg",
             focus=(0.5, 0.45),
-            darken=0.40,
-            tint=0.48,
-            sat=0.45,
-            blur=7.0,
-            scrims=(("top", 0.84, 0.46), ("bottom", 0.86, 0.48)),
+            darken=0.44,
+            tint=0.40,
+            sat=0.65,
+            blur=2.4,
+            scrims=(("top", 0.86, 0.48), ("bottom", 0.88, 0.50)),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "وحدة العد غير محسومة",
             accent=GOLD,
-            title_size=44,
+            title_size=48,
         )
 
         r_col = glass_card(
-            "25 قسماً",
+            "+25 قسماً",
             bullets=[
-                "وحدة العد: أقسام",
+                "العد بالأقسام",
                 "الصيغة الأولى",
             ],
             accent=GOLD,
             icon_name="building-fill",
             width=5.45,
-            min_height=2.0,
-            height_budget=2.8,
-            title_size=38,
+            min_height=2.2,
+            height_budget=2.9,
+            title_size=40,
             body_size=38,
-            opacity=0.80,
+            opacity=0.88,
             accent_bar="right",
             content_align="top",
+            single_line_bullets=True,
         )
         l_col = glass_card(
-            "75+ شعبة",
+            "+75 شعبة",
             bullets=[
-                "وحدة العد: شعب",
+                "العد بالشعب",
                 "تقارير ثانية",
             ],
             accent=CORAL,
             icon_name="diagram-3-fill",
             width=5.45,
-            min_height=2.0,
-            height_budget=2.8,
-            title_size=38,
+            min_height=2.2,
+            height_budget=2.9,
+            title_size=40,
             body_size=38,
-            opacity=0.80,
+            opacity=0.88,
             accent_bar="right",
             content_align="top",
+            single_line_bullets=True,
         )
-        cols = card_row([r_col, l_col], buff=0.20)
-        grid.place_in_body(cols, header_mob=hdr, gap=0.18)
+        cols = card_row([r_col, l_col], buff=0.22)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.20)
 
         cine(
             self,
@@ -736,7 +743,7 @@ class S53PostsBeforeBudget(ShotScene):
 
 
 class S53BBudgetTax10(ShotScene):
-    """2027 circulated draft: Marsoumi portrait + 10% mobile & internet tax KPI."""
+    """2027 circulated draft: Marsoumi portrait on RIGHT + borderless 10% tax bullets."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -745,12 +752,12 @@ class S53BBudgetTax10(ShotScene):
             darken=0.50,
             tint=0.34,
             sat=0.80,
-            blur=2.0,
+            blur=1.6,
             scrims=(
-                ("top", 0.84, 0.46),
-                ("bottom", 0.86, 0.48),
-                ("left", 0.58, 0.45),
-                ("right", 0.58, 0.45),
+                ("top", 0.86, 0.48),
+                ("bottom", 0.88, 0.50),
+                ("left", 0.74, 0.50),
+                ("right", 0.74, 0.50),
             ),
             glow=(0.5, 0.42, (240, 180, 41), 34),
         )
@@ -758,36 +765,40 @@ class S53BBudgetTax10(ShotScene):
         hdr = grid.header_zone(
             "ضريبة النقال والإنترنت",
             accent=GOLD,
-            title_size=46,
+            title_size=48,
         )
 
         portrait = framed_portrait_clean(
             "نبيل المرسومي.png",
-            width=2.64,
-            height=3.96,
+            width=2.56,
+            height=3.84,
             border=GOLD,
             border_width=10,
-            focus=(0.5, 0.24),
+            focus=(0.5, 0.20),
         )
-        tax_kpi = kpi_badge(
-            "10%",
-            "ضريبة نقال وإنترنت",
-            accent=TEAL,
-            icon_name="wifi",
-            value_size=64,
-            label_size=38,
-            width=7.50,
-            opacity=0.80,
+        speaker_name = ar_title(
+            "نبيل المرسومي",
+            size=44,
+            color=CREAM,
+            max_width=7.9,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
         )
-        q_note = icon_label_block(
-            "المرسومي: فرض جديد؟",
-            icon_name="question-circle-fill",
-            accent=CORAL,
+        points = icon_label_list(
+            [
+                {"icon": "wifi", "title": "10% ضريبة نقال وإنترنت", "accent": TEAL},
+                {"icon": "question-circle-fill", "title": "المرسومي: فرض جديد؟", "accent": CORAL},
+            ],
+            accent=GOLD,
             title_size=38,
-            max_width=7.50,
+            max_width=7.9,
+            buff=0.24,
+            item_buff=0.24,
+            with_badge=False,
         )
-        left_stack = rtl_stack(tax_kpi, q_note, buff=0.22, aligned_edge=RIGHT)
-        grid.split(portrait, left_stack, buff=0.38, header_mob=hdr, gap=0.14)
+        col = rtl_stack(speaker_name, points, buff=0.26, aligned_edge=RIGHT)
+        grid.speaker_split(portrait, col, portrait_side="RIGHT", buff=0.48, header_mob=hdr, gap=0.18)
 
         cine(
             self,
@@ -795,8 +806,9 @@ class S53BBudgetTax10(ShotScene):
             [
                 (hdr, "right", "s53b.draft"),
                 (portrait, "right", "s53b.draft"),
-                (tax_kpi, "zoom", "s53b.ten"),
-                (q_note, "up", "s53b.description"),
+                (speaker_name, "right", "s53b.draft"),
+                (points[0], "zoom", "s53b.ten"),
+                (points[1], "up", "s53b.description"),
             ],
         )
 
@@ -967,7 +979,7 @@ class S53CArticle19Retain80(ShotScene):
         hdr = grid.header_zone(
             "صلاحية الرسوم والاحتفاظ",
             accent=GOLD,
-            title_size=44,
+            title_size=48,
         )
 
         gauge = gauge_rtl(
@@ -978,23 +990,29 @@ class S53CArticle19Retain80(ShotScene):
             value_size=44,
             label_size=38,
         )
-        card = glass_card(
+        art_title = ar_title(
             "المادة 19 لسنة 2027",
-            bullets=[
-                "فرض وتعديل الرسوم",
-                "للمحافظين والوزراء",
+            size=42,
+            color=GOLD,
+            max_width=7.2,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+        )
+        points = icon_label_list(
+            [
+                {"icon": "bank", "title": "فرض وتعديل الرسوم", "accent": GOLD},
+                {"icon": "people-fill", "title": "للمحافظين والوزراء", "accent": TEAL},
             ],
             accent=GOLD,
-            icon_name="bank",
-            width=7.0,
-            min_height=2.0,
-            height_budget=2.8,
             title_size=38,
-            body_size=38,
-            opacity=0.80,
-            accent_bar="right",
+            max_width=7.2,
+            buff=0.24,
+            item_buff=0.24,
+            with_badge=False,
         )
-        grid.split(gauge, card, buff=0.36, header_mob=hdr, gap=0.16)
+        detail = rtl_stack(art_title, points, buff=0.24, aligned_edge=RIGHT)
+        grid.split(gauge, detail, buff=0.44, header_mob=hdr, gap=0.18, equalize_heights=False)
 
         cine(
             self,
@@ -1002,7 +1020,8 @@ class S53CArticle19Retain80(ShotScene):
             [
                 (hdr, "right", "s53c.article"),
                 (gauge, "grow", "s53c.eighty"),
-                (card, "up", "s53c.who"),
+                (art_title, "right", "s53c.who"),
+                (points, "up", "s53c.who"),
             ],
         )
 

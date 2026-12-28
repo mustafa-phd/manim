@@ -9,7 +9,7 @@ from __future__ import annotations
 from functools import partial
 
 from episode_facts import NDC_LAUNCH_AR
-from manim import DOWN, RIGHT, UP, Group, Line, Sphere, VGroup
+from manim import DOWN, RIGHT, UP, Circle, Group, Line, VGroup
 
 from chapters._helpers import (
     CH02_PLATES,
@@ -18,6 +18,7 @@ from chapters._helpers import (
     comparison_columns,
     glass_card,
     iraq_map_mob,
+    play_pill_rehook as _play_rehook_beat,
     rtl_grid,
     rtl_row,
     rtl_stack,
@@ -49,8 +50,12 @@ class S18CloudPromise(ShotScene):
         hdr = grid.header_zone(
             "الهدف الثالث: توطين البيانات",
             accent=TEAL,
-            title_size=44,
+            title_size=50,
         )
+
+        iraq = iraq_map_mob(height=2.95, fill=TEAL, stroke=GOLD)
+        inside = ar_text("داخل العراق", size=40, color=GOLD, alignment="CENTER")
+        map_col = Group(iraq, inside).arrange(DOWN, buff=0.18)
 
         card = glass_card(
             "السحابة والبيانات",
@@ -60,17 +65,16 @@ class S18CloudPromise(ShotScene):
             ],
             accent=TEAL,
             icon_name="shield-lock-fill",
-            width=6.60,
+            width=6.40,
             min_height=2.2,
             height_budget=3.0,
-            title_size=38,
+            title_size=40,
             body_size=38,
+            single_line_bullets=True,
+            accent_bar="right",
         )
 
-        iraq = iraq_map_mob(height=2.85, fill=TEAL, stroke=GOLD)
-        inside = ar_text("داخل العراق", size=38, color=GOLD, alignment="CENTER")
-        map_col = Group(iraq, inside).arrange(DOWN, buff=0.18)
-        grid.split(card, map_col, buff=0.45, header_mob=hdr, gap=0.16)
+        grid.split(map_col, card, buff=0.55, header_mob=hdr, gap=0.18, equalize_heights=False)
 
         show(
             self,
@@ -109,7 +113,7 @@ class S19CloudExists(ShotScene):
         hdr = grid.header_zone(
             "السحابة موجودة قبل الوزارة",
             accent=TEAL,
-            title_size=44,
+            title_size=50,
         )
         cols = comparison_columns(
             NDC_LAUNCH_AR,
@@ -126,10 +130,10 @@ class S19CloudExists(ShotScene):
             left_accent=GOLD,
             right_icon="hdd-stack-fill",
             left_icon="file-earmark-check-fill",
-            col_width=5.35,
-            min_height=1.6,
-            height_budget=2.4,
-            buff=0.30,
+            col_width=5.45,
+            min_height=2.1,
+            height_budget=2.9,
+            buff=0.26,
         )
         grid.place_in_body(cols, header_mob=hdr, gap=0.18)
 
@@ -144,6 +148,12 @@ class S19CloudExists(ShotScene):
                 ("مذكرة", cols.left_col, "pop"),
                 ("وطنية", None, "none"),
             ],
+        )
+        _play_rehook_beat(
+            self,
+            "rehook.ch03_google_reality",
+            "بس هل كوكل فعلاً وقّعت؟",
+            word_timestamps=None,
         )
 
 
@@ -162,7 +172,7 @@ class S19bGoogleCommerce(ShotScene):
         hdr = grid.header_zone(
             "المذكرة ليست مركزاً مشتغلاً",
             accent=GOLD,
-            title_size=44,
+            title_size=50,
         )
 
         items = [
@@ -170,20 +180,27 @@ class S19bGoogleCommerce(ShotScene):
             ("14 كانون الأول", "مذكرة تعاون مع Commercis فقط", GOLD),
             ("الواقع اليوم", "لا استثمار ملزم من كوكل", CORAL),
         ]
-        text_max_w = 10.6 - 0.85
+        text_max_w = 10.6 - 0.90
         lbl_fg = text_color(C.CREAM, C.BG)
         rows = []
         nodes = []
         for tag, label, raw_col in items:
             col = ui_color(raw_col, C.BG)
-            node = Sphere(
-                radius=0.18,
-                resolution=(10, 18),
+            halo = Circle(
+                radius=0.22,
+                color=col,
                 fill_color=col,
-                fill_opacity=0.98,
-                checkerboard_colors=[col, col],
+                fill_opacity=0.22,
+                stroke_width=3.0,
+            )
+            core = Circle(
+                radius=0.11,
+                color=col,
+                fill_color=col,
+                fill_opacity=1.0,
                 stroke_width=0,
             )
+            node = VGroup(halo, core)
             tag_mob = ar_paragraph(
                 tag,
                 max_width=text_max_w,
@@ -198,28 +215,27 @@ class S19bGoogleCommerce(ShotScene):
                 size=38,
                 color=lbl_fg,
                 alignment="RIGHT",
-                max_lines=2,
+                max_lines=1,
                 allow_latin=True,
             )
-            txt = rtl_stack(tag_mob, lbl_mob, buff=0.10, aligned_edge=RIGHT)
-            row = rtl_row(node, txt, buff=0.32, aligned_edge=UP)
+            txt = rtl_stack(tag_mob, lbl_mob, buff=0.08, aligned_edge=RIGHT)
+            row = rtl_row(node, txt, buff=0.30, aligned_edge=UP)
             rows.append(row)
             nodes.append(node)
 
-        stack = rtl_stack(*rows, buff=0.08, aligned_edge=RIGHT)
+        stack = rtl_stack(*rows, buff=0.16, aligned_edge=RIGHT)
         rail = Line(
             nodes[0].get_center(),
             nodes[-1].get_center(),
             color=ui_color(C.BORDER, C.BG),
-            stroke_width=8,
+            stroke_width=5,
             stroke_opacity=0.88,
         )
         tl = VGroup(rail, stack)
-        tl._is_3d = True
         tl.rail = rail
         tl.rows = rows
 
-        grid.place_in_body(tl, header_mob=hdr, gap=0.16, align="RIGHT", valign="CENTER")
+        grid.place_in_body(tl, header_mob=hdr, gap=0.18, align="RIGHT", valign="CENTER")
 
         show(
             self,
@@ -254,7 +270,7 @@ class S20CloudQuestion(ShotScene):
         hdr = grid.header_zone(
             "تكملون الموجود لو خط ثاني؟",
             accent=GOLD,
-            title_size=40,
+            title_size=48,
         )
         cols = comparison_columns(
             "مركز 2023",

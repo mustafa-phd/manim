@@ -7,22 +7,21 @@ bordered portraits (`framed_portrait_clean` / `portrait_pair_uniform`).
 from __future__ import annotations
 
 from episode_facts import FEASIBILITY_STUDY_PAGES_AR
-from manim import DOWN, RIGHT
+from manim import DOWN, LEFT, RIGHT, UP, Circle, Line, VGroup
 
 from chapters._helpers import (
     CH05_PLATES,
+    ar_title,
     bar_chart_rtl,
     equalize_card_heights,
     framed_portrait_clean,
     glass_card,
-    icon_label_block,
+    icon_label_list,
     kpi_badge,
-    portrait_card_rtl,
     portrait_pair_uniform,
     rtl_grid,
     rtl_row,
     rtl_stack,
-    timeline_nodes_rtl,
 )
 from chapters._helpers import (
     cine_cued_hud as cine,
@@ -30,9 +29,11 @@ from chapters._helpers import (
 from chapters._helpers import (
     play_pill_rehook as _play_rehook_beat,
 )
-from components import ShotScene
+from components import C, ShotScene
 from components.cards import card_row
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
+
+CREAM = C.CREAM
 
 # ------------------------------------------------------------------ S37
 
@@ -56,38 +57,87 @@ class S37Timeline(ShotScene):
         hdr = grid.header_zone(
             "مسار تأسيس الوزارة",
             accent=GOLD,
-            title_size=46,
+            title_size=48,
         )
 
-        tl = timeline_nodes_rtl(
-            [
-                ("أيار 2025", "نقاش الوزارة", GOLD),
-                ("أيلول 2025", "نهاية المستشارية", TEAL),
-                ("حزيران 2026", "دراسة الجدوى", SKY),
-                ("تشرين 2026", "تصويت البرلمان", CORAL),
-            ],
-            orientation="horizontal",
-            accent=GOLD,
-            width=10.6,
-            label_size=38,
-            tag_size=38,
+        milestones = [
+            ("أيار 2025", "نقاش الوزارة", GOLD),
+            ("أيلول 2025", "نهاية المستشارية", TEAL),
+            ("حزيران 2026", "دراسة الجدوى", SKY),
+            ("تشرين 2026", "تصويت البرلمان", CORAL),
+        ]
+        nodes: list[VGroup] = []
+        for _date_str, _desc_str, col in milestones:
+            halo = Circle(
+                radius=0.24,
+                color=col,
+                fill_color=col,
+                fill_opacity=0.22,
+                stroke_width=3.0,
+            )
+            core = Circle(
+                radius=0.11,
+                color=col,
+                fill_color=col,
+                fill_opacity=1.0,
+                stroke_width=0.0,
+            )
+            nodes.append(VGroup(halo, core))
+        VGroup(*nodes).arrange(LEFT, buff=2.12)
+        rail = Line(
+            start=nodes[0].get_center(),
+            end=nodes[-1].get_center(),
+            color=GOLD,
+            stroke_width=4.0,
+            stroke_opacity=0.80,
         )
-        grid.place_in_body(tl, header_mob=hdr, gap=0.30)
+        labels: list[VGroup] = []
+        for idx, (date_str, desc_str, col) in enumerate(milestones):
+            node = nodes[idx]
+            date_mob = ar_title(
+                date_str,
+                size=38,
+                color=col,
+                max_width=4.90,
+                alignment="CENTER",
+                max_lines=1,
+                strict_single_line=True,
+            )
+            desc_mob = ar_title(
+                desc_str,
+                size=38,
+                color=CREAM,
+                max_width=4.90,
+                alignment="CENTER",
+                max_lines=1,
+                strict_single_line=True,
+            )
+            # Stagger above/below rail so 38pt single-line labels never collide
+            if idx % 2 == 0:
+                text_grp = VGroup(date_mob, desc_mob).arrange(DOWN, buff=0.10)
+                text_grp.next_to(node, UP, buff=0.26)
+            else:
+                text_grp = VGroup(date_mob, desc_mob).arrange(DOWN, buff=0.10)
+                text_grp.next_to(node, DOWN, buff=0.26)
+            labels.append(text_grp)
+
+        tl = VGroup(rail, *nodes, *labels)
+        grid.place_in_body(tl, header_mob=hdr, gap=0.20)
 
         cine(
             self,
             plate_mob,
             [
                 (hdr, "right", "s37.road"),
-                (tl.rail, "create", "s37.road"),
-                (tl.nodes[0], "grow", "s37.apr"),
-                (tl.labels[0], "up", "s37.apr"),
-                (tl.nodes[1], "grow", "s37.sep"),
-                (tl.labels[1], "up", "s37.sep"),
-                (tl.nodes[2], "grow", "s37.jun"),
-                (tl.labels[2], "up", "s37.jun"),
-                (tl.nodes[3], "grow", "s37.oct"),
-                (tl.labels[3], "up", "s37.oct"),
+                (rail, "create", "s37.road"),
+                (nodes[0], "grow", "s37.apr"),
+                (labels[0], "up", "s37.apr"),
+                (nodes[1], "grow", "s37.sep"),
+                (labels[1], "up", "s37.sep"),
+                (nodes[2], "grow", "s37.jun"),
+                (labels[2], "up", "s37.jun"),
+                (nodes[3], "grow", "s37.oct"),
+                (labels[3], "up", "s37.oct"),
             ],
         )
 
@@ -249,53 +299,57 @@ class S40TwoStories(ShotScene):
         hdr = grid.header_zone(
             "روايتان لولادة الوزارة",
             accent=GOLD,
-            title_size=42,
+            title_size=48,
         )
 
         darraji_p, tamimi_p = portrait_pair_uniform(
             ["darraji", "tamimi"],
-            width=2.56,
-            height=3.84,
+            width=2.40,
+            height=3.60,
             border=GOLD,
             border_width=10,
         )
-        right_name = icon_label_block(
+        right_name = ar_title(
             "محمد الدراجي",
-            accent=TEAL,
-            icon_name="person-badge-fill",
-            max_width=5.40,
-            title_size=38,
+            size=40,
+            color=TEAL,
+            max_width=5.45,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
         )
-        left_name = icon_label_block(
+        left_name = ar_title(
             "رياض التميمي",
-            accent=VIOLET,
-            icon_name="person-badge-fill",
-            max_width=5.40,
-            title_size=38,
+            size=40,
+            color=VIOLET,
+            max_width=5.45,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
         )
         right_card = glass_card(
             "الأولى",
             body="بدأ قبل سنة ونصف.",
             accent=TEAL,
-            width=2.75,
-            min_height=3.84,
-            height_budget=3.84,
+            width=2.95,
+            min_height=3.60,
+            height_budget=3.60,
             title_size=38,
             body_size=38,
-            opacity=0.84,
+            opacity=0.88,
             accent_bar="right",
             content_align="center",
         )
         left_card = glass_card(
             "الثانية",
-            body="راحت لكتلة خدمات.",
+            body="لتحالف خدمات.",
             accent=VIOLET,
-            width=2.75,
-            min_height=3.84,
-            height_budget=3.84,
+            width=2.95,
+            min_height=3.60,
+            height_budget=3.60,
             title_size=38,
             body_size=38,
-            opacity=0.84,
+            opacity=0.88,
             accent_bar="right",
             content_align="center",
         )
@@ -303,9 +357,9 @@ class S40TwoStories(ShotScene):
         # Commanding identical 2:3 portraits paired with 1-line speaker headings
         right_pair = rtl_row(darraji_p, right_card, buff=0.14)
         left_pair = rtl_row(tamimi_p, left_card, buff=0.14)
-        right_col = rtl_stack(right_name, right_pair, buff=0.12, aligned_edge=RIGHT)
-        left_col = rtl_stack(left_name, left_pair, buff=0.12, aligned_edge=RIGHT)
-        grid.columns(right_col, left_col, buff=0.22, header_mob=hdr, gap=0.10, aligned_edge=DOWN)
+        right_col = rtl_stack(right_name, right_pair, buff=0.16, aligned_edge=RIGHT)
+        left_col = rtl_stack(left_name, left_pair, buff=0.16, aligned_edge=RIGHT)
+        grid.columns(right_col, left_col, buff=0.24, header_mob=hdr, gap=0.14, aligned_edge=DOWN)
 
         cine(
             self,
@@ -425,34 +479,40 @@ class S42VoteFirstMinister(ShotScene):
         hdr = grid.header_zone(
             "محمد الدراجي أول وزير",
             accent=GOLD,
-            title_size=44,
+            title_size=48,
         )
 
         portrait = framed_portrait_clean(
             "darraji",
-            width=2.64,
-            height=3.96,
+            width=2.56,
+            height=3.84,
             border=GOLD,
             border_width=10,
-            focus=(0.5, 0.24),
+            focus=(0.5, 0.20),
         )
-        card = glass_card(
+        date_title = ar_title(
             "15 تشرين الأول 2026",
-            bullets=[
-                "نال الثقة بالبرلمان",
-                "الاقتصاد الرقمي والحوكمة",
+            size=44,
+            color=CREAM,
+            max_width=7.9,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+        )
+        points = icon_label_list(
+            [
+                {"icon": "bank", "title": "نال الثقة بالبرلمان", "accent": GOLD},
+                {"icon": "cpu-fill", "title": "الاقتصاد الرقمي والحوكمة", "accent": TEAL},
             ],
             accent=GOLD,
-            icon_name="bank",
-            width=7.3,
-            min_height=2.0,
-            height_budget=3.0,
             title_size=38,
-            body_size=38,
-            opacity=0.80,
-            accent_bar="right",
+            max_width=7.9,
+            buff=0.24,
+            item_buff=0.24,
+            with_badge=False,
         )
-        grid.split(portrait, card, buff=0.48, header_mob=hdr, gap=0.14)
+        col = rtl_stack(date_title, points, buff=0.26, aligned_edge=RIGHT)
+        grid.speaker_split(portrait, col, portrait_side="RIGHT", buff=0.48, header_mob=hdr, gap=0.18)
 
         cine(
             self,
@@ -460,7 +520,8 @@ class S42VoteFirstMinister(ShotScene):
             [
                 (hdr, "right", "s42.vote"),
                 (portrait, "right", "s42.minister"),
-                (card, "up", "s42.box"),
+                (date_title, "right", "s42.box"),
+                (points, "up", "s42.box"),
             ],
         )
 
@@ -469,7 +530,7 @@ class S42VoteFirstMinister(ShotScene):
 
 
 class S43CvMinistries(ShotScene):
-    """Minister portrait paired with vertical three-station RTL CV timeline."""
+    """Minister portrait on RIGHT paired with borderless 3-station RTL CV list."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -490,31 +551,41 @@ class S43CvMinistries(ShotScene):
         hdr = grid.header_zone(
             "سيرة محمد الدراجي",
             accent=GOLD,
-            title_size=44,
+            title_size=48,
         )
 
         portrait = framed_portrait_clean(
             "darraji",
-            width=2.64,
-            height=3.96,
+            width=2.56,
+            height=3.84,
             border=GOLD,
             border_width=10,
-            focus=(0.5, 0.24),
+            focus=(0.5, 0.20),
         )
-        cv_tl = timeline_nodes_rtl(
+        speaker_name = ar_title(
+            "محمد صاحب الدراجي",
+            size=44,
+            color=CREAM,
+            max_width=7.9,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+        )
+        cv_items = icon_label_list(
             [
-                ("2001", "ماجستير تقنية المعلومات · لندن", TEAL),
-                ("2010–2014", "وزير الإعمار والإسكان", GOLD),
-                ("2015–2016", "وزير الصناعة (استقال)", CORAL),
+                {"icon": "mortarboard-fill", "title": "2001 · ماجستير تقنية لندن", "accent": TEAL},
+                {"icon": "building-fill", "title": "2010–2014 · وزير الإعمار", "accent": GOLD},
+                {"icon": "gear-fill", "title": "2015–2016 · وزير الصناعة", "accent": CORAL},
             ],
-            orientation="vertical",
             accent=GOLD,
-            max_item_width=6.8,
-            label_size=38,
-            tag_size=38,
-            buff=0.16,
+            title_size=38,
+            max_width=7.9,
+            buff=0.22,
+            item_buff=0.22,
+            with_badge=False,
         )
-        grid.split(portrait, cv_tl, buff=0.48, header_mob=hdr, gap=0.14)
+        col = rtl_stack(speaker_name, cv_items, buff=0.22, aligned_edge=RIGHT)
+        grid.speaker_split(portrait, col, portrait_side="RIGHT", buff=0.48, header_mob=hdr, gap=0.18)
 
         cine(
             self,
@@ -522,10 +593,10 @@ class S43CvMinistries(ShotScene):
             [
                 (hdr, "right", "s43.name"),
                 (portrait, "right", "s43.masters"),
-                (cv_tl.rail, "create", "s43.masters"),
-                (cv_tl.rows[0], "right", "s43.masters"),
-                (cv_tl.rows[1], "right", "s43.reconstruction"),
-                (cv_tl.rows[2], "right", "s43.industry"),
+                (speaker_name, "right", "s43.masters"),
+                (cv_items[0], "right", "s43.masters"),
+                (cv_items[1], "right", "s43.reconstruction"),
+                (cv_items[2], "right", "s43.industry"),
             ],
         )
 
@@ -534,20 +605,21 @@ class S43CvMinistries(ShotScene):
 
 
 class S44CvVerdict(ShotScene):
-    """Later institutional posts (Military Industrialization & Adviser) + open question."""
+    """Al-Darraji's later institutional posts (Military Industrialization & Adviser) + open question."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "steel.jpg",
             focus=(0.5, 0.42),
-            darken=0.38,
-            tint=0.30,
+            darken=0.44,
+            tint=0.34,
             sat=0.82,
-            blur=3.2,
+            blur=3.0,
             scrims=(
                 ("top", 0.88, 0.48),
                 ("bottom", 0.90, 0.52),
-                ("right", 0.78, 0.48),
+                ("right", 0.82, 0.50),
+                ("left", 0.82, 0.50),
             ),
             glow=(0.5, 0.30, (240, 180, 41), 18),
         )
@@ -555,54 +627,49 @@ class S44CvVerdict(ShotScene):
         hdr = grid.header_zone(
             "تكفي السيرة لقيادة التحول؟",
             accent=GOLD,
-            title_size=42,
+            title_size=48,
         )
 
-        mil_card = glass_card(
-            "التصنيع الحربي",
-            body="أُلغي بطعن قضائي",
-            accent=CORAL,
-            icon_name="gear-fill",
-            width=6.90,
-            min_height=1.25,
-            height_budget=1.65,
-            title_size=38,
-            body_size=38,
-            opacity=0.84,
-            accent_bar="right",
-        )
-        adv_card = glass_card(
-            "مستشار السوداني",
-            body="حتى أيلول 2025",
-            accent=TEAL,
-            icon_name="person-badge-fill",
-            width=6.90,
-            min_height=1.25,
-            height_budget=1.65,
-            title_size=38,
-            body_size=38,
-            opacity=0.84,
-            accent_bar="right",
-        )
-        sudani_card = portrait_card_rtl(
-            "محمد شياع السوداني",
-            "السوداني",
-            width=2.54,
-            height=3.80,
-            border=TEAL,
+        portrait = framed_portrait_clean(
+            "darraji",
+            width=2.56,
+            height=3.84,
+            border=GOLD,
             border_width=10,
-            focus=(0.5, 0.22),
+            focus=(0.5, 0.20),
         )
-        cards_stack = rtl_stack(mil_card, adv_card, buff=0.16, aligned_edge=RIGHT)
-        grid.split(cards_stack, sudani_card, buff=0.44, header_mob=hdr, gap=0.10)
+        speaker_name = ar_title(
+            "محمد صاحب الدراجي",
+            size=44,
+            color=CREAM,
+            max_width=7.9,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+        )
+        points = icon_label_list(
+            [
+                {"icon": "gear-fill", "title": "التصنيع الحربي (أُلغي)", "accent": CORAL},
+                {"icon": "person-badge-fill", "title": "مستشار السوداني (2025)", "accent": TEAL},
+            ],
+            accent=GOLD,
+            title_size=38,
+            max_width=7.9,
+            buff=0.24,
+            item_buff=0.24,
+            with_badge=False,
+        )
+        col = rtl_stack(speaker_name, points, buff=0.26, aligned_edge=RIGHT)
+        grid.speaker_split(portrait, col, portrait_side="RIGHT", buff=0.48, header_mob=hdr, gap=0.18)
 
         cine(
             self,
             plate_mob,
             [
                 (hdr, "right", "s44.digital"),
-                (mil_card, "right", "s44.military"),
-                (adv_card, "up", "s44.adviser"),
-                (sudani_card, "grow", "s44.adviser"),
+                (portrait, "right", "s44.digital"),
+                (speaker_name, "right", "s44.digital"),
+                (points[0], "right", "s44.military"),
+                (points[1], "up", "s44.adviser"),
             ],
         )

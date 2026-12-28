@@ -11,12 +11,15 @@ from manim import IN, RIGHT, Group
 
 from chapters._helpers import (
     CH02_PLATES,
+    ar_title,
     bar_chart_rtl,
     chapter_plate as _ch02_plate,
     comparison_columns,
     framed_portrait_clean,
     gauge_rtl,
     glass_card,
+    icon_label_block,
+    icon_label_list,
     kpi_badge,
     kpi_row_rtl,
     rtl_grid,
@@ -31,6 +34,7 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar_numeric_expr
 from components.cards import card_row
+from components.tokens import C
 from pipeline.common import CORAL, GOLD, TEAL
 
 
@@ -434,16 +438,17 @@ class S15ZeroCash(ShotScene):
         hdr = grid.header_zone(
             "الهدف الثاني: صفر نقد؟",
             accent=GOLD,
-            title_size=44,
+            title_size=50,
         )
         zero_kpi = kpi_badge(
             "0",
             "صفر نقد؟",
             accent=GOLD,
+            value_color=GOLD,
             icon_name="wallet-fill",
-            value_size=48,
+            value_size=62,
             label_size=38,
-            width=4.35,
+            width=4.65,
         )
         roadmap = glass_card(
             "شروط الطريق",
@@ -453,15 +458,16 @@ class S15ZeroCash(ShotScene):
             ],
             accent=TEAL,
             icon_name="bank2",
-            width=5.95,
-            min_height=1.6,
-            height_budget=2.4,
-            title_size=38,
+            width=6.05,
+            min_height=1.9,
+            height_budget=2.7,
+            title_size=40,
             body_size=38,
+            single_line_bullets=True,
             accent_bar="right",
         )
-        row = card_row([zero_kpi, roadmap], buff=0.22)
-        grid.place_in_body(row, header_mob=hdr, gap=0.18)
+        row = card_row([zero_kpi, roadmap], buff=0.28)
+        grid.place_in_body(row, header_mob=hdr, gap=0.20)
         show(
             self,
             "S15",
@@ -495,32 +501,47 @@ class S16DigitalDinar(ShotScene):
         hdr = grid.header_zone(
             "منو يصدر الدينار الرقمي؟",
             accent=GOLD,
-            title_size=44,
-        )
-        info = glass_card(
-            "مظهر محمد صالح",
-            bullets=[
-                "مستشار اقتصادي",
-                "المركزي يصدر العملة",
-                "الوزارة دعم تقني",
-            ],
-            accent=GOLD,
-            icon_name="bank2",
-            width=7.60,
-            min_height=2.5,
-            height_budget=3.6,
-            title_size=38,
-            body_size=38,
+            title_size=50,
         )
         portrait = framed_portrait_clean(
             "مظهر محمد صالح",
-            width=2.64,
-            height=3.96,
+            width=2.56,
+            height=3.84,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.20),
         )
-        grid.split(info, portrait, buff=0.38, header_mob=hdr, gap=0.14)
+        speaker_name = ar_title(
+            "مظهر محمد صالح",
+            size=44,
+            color=C.CREAM,
+            max_width=7.9,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+        )
+        points = icon_label_list(
+            [
+                {"icon": "person-badge-fill", "title": "مستشار اقتصادي", "accent": GOLD},
+                {"icon": "bank2", "title": "المركزي يصدر العملة", "accent": TEAL},
+                {"icon": "cpu-fill", "title": "الوزارة دعم تقني", "accent": GOLD},
+            ],
+            accent=GOLD,
+            title_size=38,
+            max_width=7.9,
+            buff=0.22,
+            item_buff=0.22,
+            with_badge=False,
+        )
+        info = rtl_stack(speaker_name, points, buff=0.22, aligned_edge=RIGHT)
+        grid.speaker_split(
+            portrait,
+            info,
+            portrait_side="RIGHT",
+            buff=0.48,
+            header_mob=hdr,
+            gap=0.18,
+        )
         show(
             self,
             "S16",
@@ -554,7 +575,19 @@ class S17Cash94(ShotScene):
         hdr = grid.header_zone(
             f"{ar_numeric_expr(f'{CASH_OUTSIDE_BANKS_PERCENT}%')} من العملة خارج المصارف",
             accent=CORAL,
-            title_size=44,
+            title_size=48,
+        )
+        gauge = gauge_rtl(
+            CASH_OUTSIDE_BANKS_PERCENT,
+            "خارج المصارف",
+            max_value=100.0,
+            value_text=f"{CASH_OUTSIDE_BANKS_PERCENT}%",
+            is_percent=True,
+            radius=1.62,
+            stroke_width=20.0,
+            color=CORAL,
+            value_size=50,
+            label_size=38,
         )
         bars = bar_chart_rtl(
             [
@@ -562,36 +595,22 @@ class S17Cash94(ShotScene):
                 ("داخل المصارف", 100 - CASH_OUTSIDE_BANKS_PERCENT, f"{100 - CASH_OUTSIDE_BANKS_PERCENT}%", TEAL),
             ],
             max_value=100.0,
-            width=5.80,
-            bar_height=0.18,
-            row_buff=0.10,
+            width=6.00,
+            bar_height=0.22,
+            row_buff=0.22,
             label_size=38,
             is_percent=True,
         )
-        caveat = glass_card(
+        caveat = icon_label_block(
             "تداول أم اكتناز؟",
             accent=GOLD,
             icon_name="exclamation-circle-fill",
-            width=5.95,
-            min_height=0.75,
-            height_budget=1.10,
+            max_width=6.00,
             title_size=38,
-            accent_bar="right",
+            with_badge=False,
         )
-        right_col = rtl_stack(bars, caveat, buff=0.10, aligned_edge=RIGHT)
-        gauge = gauge_rtl(
-            CASH_OUTSIDE_BANKS_PERCENT,
-            "خارج المصارف",
-            max_value=100.0,
-            value_text=f"{CASH_OUTSIDE_BANKS_PERCENT}%",
-            is_percent=True,
-            radius=1.45,
-            stroke_width=18.0,
-            color=CORAL,
-            value_size=42,
-            label_size=38,
-        )
-        grid.split(right_col, gauge, buff=0.30, header_mob=hdr, gap=0.12)
+        left_col = rtl_stack(bars, caveat, buff=0.32, aligned_edge=RIGHT)
+        grid.split(gauge, left_col, buff=0.55, header_mob=hdr, gap=0.18, equalize_heights=False)
         show(
             self,
             "S17",
