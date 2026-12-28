@@ -5,6 +5,8 @@ official headshots, removes cramped 3.20 height caps, and equalizes multi-card r
 """
 from __future__ import annotations
 
+from functools import partial
+
 from episode_facts import ESIGN_LAW_GAP_YEARS_AR
 from manim import DOWN, RIGHT, UP, Group
 
@@ -18,17 +20,25 @@ from chapters._helpers import (
     kpi_badge,
     progress_bar_rtl,
     rtl_grid,
-    rtl_row,
 )
 from components import ShotScene
 from components.arabic import ar_numeric_expr
 from components.cards import card_row, framed_labeled_photo
-from components.shot_helpers import _hdr_kw
-from components.tokens import C
+from components.shot_helpers import _hdr_kw, play_rehook_beat as _play_rehook_beat
+from components.tokens import C, OPACITY
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET, label_plate
 
 CREAM = C.CREAM
 photo_card = CH11_PLATES.photo_card_framed
+
+play_rehook_beat = partial(
+    _play_rehook_beat,
+    cue_key="s97.thirteen_years",
+    text="13 سنة انتظار بلا تعليمات",
+    accent=GOLD,
+    icon_name="clock-history",
+    bottom_buff=1.55,
+)
 
 
 # ================================================================ chapter 12
@@ -104,7 +114,7 @@ class S93ScatteredFields(ShotScene):
 
 
 class S93bAhmedKazem(ShotScene):
-    """Supporters' voice (Ahmed Kazem, Al-Sabah): restored clean 2:3 portrait beside bulleted RTL quote card."""
+    """Supporters' voice (Ahmed Kazem): upgraded Wave 34C-2 2:3 portrait on RIGHT beside bulleted RTL quote card on LEFT."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -118,6 +128,14 @@ class S93bAhmedKazem(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("صوت المؤيدين", accent=TEAL, title_size=54)
+        portrait = framed_portrait_clean(
+            "أحمد كاظم.png",
+            width=2.76,
+            height=4.14,
+            border=TEAL,
+            border_width=10,
+            focus=(0.5, 0.22),
+        )
         quote_card = glass_card(
             "أحمد كاظم",
             bullets=[
@@ -129,20 +147,12 @@ class S93bAhmedKazem(ShotScene):
             icon_name="patch-check-fill",
             width=7.10,
             min_height=3.10,
-            title_size=38,
+            title_size=44,
             body_size=38,
-            opacity=0.84,
+            opacity=OPACITY.glass,
             content_align="top",
         )
-        portrait = framed_portrait_clean(
-            "أحمد كاظم.png",
-            width=2.76,
-            height=4.14,
-            border=TEAL,
-            border_width=10,
-            focus=(0.5, 0.22),
-        )
-        g.split(quote_card, portrait, buff=0.45, header_mob=hdr, gap=0.20)
+        g.speaker_split(portrait, quote_card, buff=0.45, header_mob=hdr, gap=0.20)
         cine(
             self,
             p,
@@ -178,6 +188,7 @@ class S94NoMinisterNoBudget(ShotScene):
                 accent=SKY,
                 focal=(0.55, 0.55),
                 pad_x=0.18,
+                max_lines=1,
                 photo_factory=photo_card,
             ),
             framed_labeled_photo(
@@ -188,6 +199,7 @@ class S94NoMinisterNoBudget(ShotScene):
                 accent=GOLD,
                 focal=(0.55, 0.50),
                 pad_x=0.18,
+                max_lines=1,
                 photo_factory=photo_card,
             ),
             framed_labeled_photo(
@@ -198,6 +210,7 @@ class S94NoMinisterNoBudget(ShotScene):
                 accent=CORAL,
                 focal=(0.50, 0.40),
                 pad_x=0.18,
+                max_lines=1,
                 photo_factory=photo_card,
             ),
         ]
@@ -213,7 +226,7 @@ class S94NoMinisterNoBudget(ShotScene):
 
 
 class S95MinisterSolved(ShotScene):
-    """Exact 2:3 framed minister portrait paired with solved vs remaining RTL checklist."""
+    """Upgraded 2:3 framed minister portrait on RIGHT paired with solved vs remaining RTL checklist on LEFT."""
 
     def construct(self):
         p = CH11_PLATES.bleed(
@@ -248,7 +261,7 @@ class S95MinisterSolved(ShotScene):
             icon_height=0.52,
             item_buff=0.32,
         )
-        g.place_in_body(rtl_row(status, minister, buff=0.55), header_mob=hdr, gap=0.20)
+        g.speaker_split(minister, status, buff=0.50, header_mob=hdr, gap=0.20)
         cine(
             self,
             p,
@@ -324,15 +337,18 @@ class S97SignatureLaw2012(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("قانون نام سنين", accent=GOLD, title_size=50)
+        gap_num, gap_unit = ESIGN_LAW_GAP_YEARS_AR.split(" ", 1)
         kpi = kpi_badge(
-            ESIGN_LAW_GAP_YEARS_AR,
+            gap_num,
             "قانون بلا تعليمات",
+            unit=gap_unit,
+            unit_color=C.CREAM,
             accent=GOLD,
             icon_name="clock-history",
-            value_size=62,
+            value_size=64,
             label_size=38,
             width=7.3,
-            opacity=0.82,
+            opacity=OPACITY.kpi,
         )
         bar = progress_bar_rtl(
             "فترة الانتظار",
@@ -347,6 +363,7 @@ class S97SignatureLaw2012(ShotScene):
         g.place_in_body(stack, header_mob=hdr, gap=0.22, align="RIGHT")
         stack.align_to(hdr, RIGHT)
         cine(self, p, hdr, [(kpi, "pop"), (bar, "rise")], **_hdr_kw(g, hdr))
+        play_rehook_beat(self, cue_key="s97.thirteen_years")
 
 
 class S98Instructions2025(ShotScene):
@@ -546,6 +563,7 @@ class S101PowersUnsettled(ShotScene):
                 accent=SKY,
                 focal=(0.36, 0.42),
                 pad_x=0.18,
+                max_lines=1,
                 photo_factory=photo_card,
             ),
             framed_labeled_photo(
@@ -556,6 +574,7 @@ class S101PowersUnsettled(ShotScene):
                 accent=TEAL,
                 focal=(0.55, 0.50),
                 pad_x=0.18,
+                max_lines=1,
                 photo_factory=photo_card,
             ),
             framed_labeled_photo(
@@ -566,6 +585,7 @@ class S101PowersUnsettled(ShotScene):
                 accent=CORAL,
                 focal=(0.50, 0.48),
                 pad_x=0.18,
+                max_lines=1,
                 photo_factory=photo_card,
             ),
         ]

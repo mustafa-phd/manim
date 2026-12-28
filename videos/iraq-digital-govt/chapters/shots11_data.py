@@ -6,6 +6,8 @@ so Chapter 11 delivers genuine non-flat 3D indicators on mobile screens, alongsi
 """
 from __future__ import annotations
 
+from functools import partial
+
 from episode_facts import DATA_CENTER_OUTAGE_TARGET_PCT
 from manim import DOWN, RIGHT, Group
 
@@ -17,18 +19,28 @@ from chapters._helpers import (
     glass_card,
     icon_label_list,
     kpi_badge,
+    progress_bar_rtl,
     rtl_grid,
     rtl_row,
 )
 from components import ShotScene
 from components.badges import icon_badge
-from components.shot_helpers import _hdr_kw
-from components.three_d import frame_3d_safe, radial_gauge_3d
-from components.tokens import C
+from components.charts import speedometer_gauge
+from components.shot_helpers import _hdr_kw, play_rehook_beat as _play_rehook_beat
+from components.tokens import C, OPACITY
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 CREAM = C.CREAM
 glow = CH11_PLATES.glow_mob
+
+play_rehook_beat = partial(
+    _play_rehook_beat,
+    cue_key="s91.no_law",
+    text="تطبيق واحد… بلا قانون حماية",
+    accent=CORAL,
+    icon_name="shield-fill-exclamation",
+    bottom_buff=1.55,
+)
 
 
 # ================================================================ chapter 11
@@ -78,7 +90,7 @@ class S87SensitiveTransfer(ShotScene):
 
 
 class S88FearNotTransfer(ShotScene):
-    """True-3D `radial_gauge_3d` (0% general data law) paired with sectoral vs general legal cards."""
+    """Flat high-contrast `speedometer_gauge` (0% general data law) on RIGHT paired with legal-gap cards on LEFT."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -92,19 +104,16 @@ class S88FearNotTransfer(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("مو النقل… الحماية", accent=GOLD, title_size=52)
-        law_gauge = frame_3d_safe(
-            radial_gauge_3d(
-                0.02,
-                outer_radius=1.28,
-                inner_radius=0.88,
-                depth=0.34,
-                color=CORAL,
-                center_label=DATA_CENTER_OUTAGE_TARGET_PCT,
-                subtitle="قانون عام",
-                label_size=50,
-                subtitle_size=42,
-                tilt_deg=(18, -12),
-            )
+        law_gauge = speedometer_gauge(
+            0.0,
+            "قانون عام",
+            value_text=DATA_CENTER_OUTAGE_TARGET_PCT,
+            is_percent=False,
+            radius=1.45,
+            size="hero",
+            color=CORAL,
+            value_size=62,
+            label_size=38,
         )
         sectoral = glass_card(
             "ضوابط قطاعية",
@@ -112,11 +121,10 @@ class S88FearNotTransfer(ShotScene):
             accent=TEAL,
             icon_name="shield-lock-fill",
             width=6.35,
-            min_height=1.65,
-            title_size=38,
+            min_height=2.15,
+            title_size=40,
             body_size=38,
-            opacity=0.82,
-            content_align="top",
+            opacity=OPACITY.glass,
         )
         missing = glass_card(
             "بلا قانون عام",
@@ -124,14 +132,13 @@ class S88FearNotTransfer(ShotScene):
             accent=CORAL,
             icon_name="shield-fill-exclamation",
             width=6.35,
-            min_height=1.65,
-            title_size=38,
+            min_height=2.15,
+            title_size=40,
             body_size=38,
-            opacity=0.82,
-            content_align="top",
+            opacity=OPACITY.glass,
         )
-        right_stack = Group(sectoral, missing).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
-        g.place_in_body(rtl_row(right_stack, law_gauge, buff=0.45), header_mob=hdr, gap=0.24)
+        left_stack = Group(sectoral, missing).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
+        g.split(law_gauge, left_stack, buff=0.42, header_mob=hdr, gap=0.16)
         cine(
             self,
             p,
@@ -271,7 +278,7 @@ class S91DraftOnly(ShotScene):
             icon_height=0.54,
             item_buff=0.40,
         )
-        g.place_in_body(rtl_row(gaps, phone_unit, buff=0.38), header_mob=hdr, gap=0.22)
+        g.split(phone_unit, gaps, buff=0.40, header_mob=hdr, gap=0.22)
 
         cine(
             self,
@@ -280,71 +287,72 @@ class S91DraftOnly(ShotScene):
             [(phone, "grow"), (badge, "pop")] + [(r, "rise") for r in gaps.rows],
             **_hdr_kw(g, hdr),
         )
+        play_rehook_beat(self, cue_key="s91.no_law")
 
 
 class S92NoDate(ShotScene):
-    """True-3D `radial_gauge_3d` 0% empty-track emblem with flat un-tilted Arabic subtitle + unified RTL status stack."""
+    """Flat high-contrast `speedometer_gauge` (0%) on RIGHT paired with single-line KPI & 3D progress bar on LEFT."""
 
     def construct(self):
         p = CH11_PLATES.plate(
             "calendar.jpg",
-            darken=0.44,
-            tint=0.46,
+            darken=0.28,
+            tint=0.28,
             blur=10,
             focus=(0.50, 0.45),
-            scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.50), ("right", 0.78, 0.56)),
+            scrims=(("top", 0.92, 0.48), ("bottom", 0.94, 0.54), ("left", 0.88, 0.65)),
             z_index=-10,
         )
         g = rtl_grid()
         hdr = g.header_zone("شوكت تبدي الحماية؟", accent=CORAL, title_size=54)
 
-        deadline_gauge = frame_3d_safe(
-            radial_gauge_3d(
-                0.0,
-                outer_radius=1.22,
-                inner_radius=0.84,
-                depth=0.34,
-                color=CORAL,
-                center_label=DATA_CENTER_OUTAGE_TARGET_PCT,
-                subtitle="الإقرار الآن",
-                label_size=48,
-                subtitle_size=40,
-                tilt_deg=(18, 0),
-            )
+        deadline_gauge = speedometer_gauge(
+            0.0,
+            "الإقرار الآن",
+            value_text=DATA_CENTER_OUTAGE_TARGET_PCT,
+            is_percent=False,
+            radius=1.55,
+            size="hero",
+            color=CORAL,
+            value_size=62,
+            label_size=38,
         )
         status_badge = kpi_badge(
-            "غير مُعلن",
-            "موعد الإقرار",
+            "0",
+            "بلا جدول ملزم",
+            unit="موعد معلن",
+            unit_color=C.CREAM,
             accent=CORAL,
             icon_name="calendar-x-fill",
-            value_size=46,
+            value_size=56,
             label_size=38,
-            width=5.40,
-            opacity=0.84,
+            width=5.80,
+            opacity=OPACITY.kpi,
         )
-        note_card = glass_card(
-            "بلا جدول ملزم",
-            accent=GOLD,
-            icon_name="file-earmark-x-fill",
-            width=5.40,
-            min_height=1.15,
-            title_size=38,
-            opacity=0.82,
+        law_bar = progress_bar_rtl(
+            "تقدّم التشريع",
+            0.0,
+            value_text="0%",
+            is_percent=True,
+            color=CORAL,
+            width=5.80,
+            height=0.24,
+            label_size=38,
         )
-        right_col = Group(status_badge, note_card).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
-        g.place_in_body(rtl_row(right_col, deadline_gauge, buff=0.48), header_mob=hdr, gap=0.22)
+        left_col = Group(status_badge, law_bar).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
+        g.split(deadline_gauge, left_col, buff=0.48, header_mob=hdr, gap=0.24)
 
         cine(
             self,
             p,
             hdr,
-            [(deadline_gauge, "grow"), (status_badge, "pop"), (note_card, "rise")],
+            [(deadline_gauge, "grow"), (status_badge, "pop"), (law_bar, "rise")],
             **_hdr_kw(g, hdr),
         )
 
 
 class S92bDataGovernance(ShotScene):
-    """Supreme Committee data governance framework (17 Dec 2026) with exact 2:3 bordered portrait."""
+    """Supreme Committee data governance framework (17 Dec 2026) with upgraded 2:3 portrait on RIGHT."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -366,27 +374,26 @@ class S92bDataGovernance(ShotScene):
         hdr = g.header_zone("اللجنة العليا لحوكمة البيانات", accent=GOLD, title_size=50)
         chair_portrait = framed_portrait_clean(
             "علي الزيدي.png",
-            width=2.60,
-            height=3.90,
+            width=2.40,
+            height=3.60,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.22),
         )
         chair_caption = ar("علي الزيدي", size=38, color=GOLD)
-        chair = Group(chair_portrait, chair_caption).arrange(DOWN, buff=0.14)
+        chair = Group(chair_portrait, chair_caption).arrange(DOWN, buff=0.10)
         points = icon_label_list(
             [
                 ("calendar-check-fill", "17 كانون الأول 2026", None, GOLD),
-                ("file-earmark-check-fill", "الإطار الوطني للبيانات", None, TEAL),
-                ("shield-fill-exclamation", "مو قانون عام نافذ", None, CORAL),
+                ("shield-fill-exclamation", "إطار بلا قانون عام", None, CORAL),
                 ("question-circle-fill", "هل قراراتها ملزمة؟", None, SKY),
             ],
             title_size=38,
-            max_width=7.6,
-            icon_height=0.48,
-            item_buff=0.24,
+            max_width=7.5,
+            icon_height=0.46,
+            item_buff=0.34,
         )
-        g.split(points, chair, buff=0.55, header_mob=hdr, gap=0.20)
+        g.speaker_split(chair, points, buff=0.45, header_mob=hdr, gap=0.14)
         cine(
             self,
             p,

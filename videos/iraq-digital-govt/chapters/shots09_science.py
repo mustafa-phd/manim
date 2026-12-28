@@ -32,6 +32,7 @@ from components.shot_helpers import (
     _pulse_seq,
     play_rehook_beat as _play_rehook_beat,
 )
+from components.tokens import OPACITY
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 A = "ch08_10/"
@@ -144,7 +145,7 @@ class S68Merged2015(ShotScene):
             value_size=54,
             label_size=38,
             width=7.10,
-            opacity=0.84,
+            opacity=OPACITY.kpi,
         )
         note = glass_card(
             "حيدر العبادي",
@@ -152,22 +153,21 @@ class S68Merged2015(ShotScene):
             accent=SKY,
             icon_name="building-fill",
             width=7.10,
-            min_height=1.55,
-            title_size=38,
+            min_height=1.95,
+            title_size=40,
             body_size=38,
-            opacity=0.82,
-            content_align="top",
+            opacity=OPACITY.glass,
         )
-        right_col = Group(kpi, note).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        left_col = Group(kpi, note).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
         portrait = framed_portrait_clean(
             "حيدر العبادي.png",
-            width=2.76,
-            height=4.14,
+            width=2.60,
+            height=3.90,
             border=SKY,
             border_width=10,
             focus=(0.5, 0.22),
         )
-        grid.split(right_col, portrait, buff=0.55, header_mob=hdr, gap=0.20)
+        grid.speaker_split(portrait, left_col, buff=0.50, header_mob=hdr, gap=0.20)
 
         def go(scene):
             scene.play(_pulse_seq((kpi, note), scale=1.04))
@@ -356,11 +356,12 @@ class S73PmGuarantee(ShotScene):
             icon_name="shield-fill-x",
             width=6.80,
             min_height=2.80,
-            title_size=38,
+            title_size=44,
             body_size=38,
+            opacity=OPACITY.glass,
             content_align="top",
         )
-        grid.split(portrait, guarantee_card, buff=0.52, header_mob=hdr, gap=0.20)
+        grid.speaker_split(portrait, guarantee_card, buff=0.50, header_mob=hdr, gap=0.20)
 
         def go(scene):
             scene.play(_pulse_seq((portrait, guarantee_card), scale=1.04))
@@ -433,8 +434,9 @@ class S76ResearchFuture(ShotScene):
             icon_name="lightbulb-fill",
             width=5.40,
             min_height=2.55,
-            title_size=38,
+            title_size=42,
             body_size=38,
+            opacity=OPACITY.glass,
             content_align="top",
         )
         left_col = glass_card(
@@ -444,8 +446,9 @@ class S76ResearchFuture(ShotScene):
             icon_name="beaker-fill",
             width=5.40,
             min_height=2.55,
-            title_size=38,
+            title_size=42,
             body_size=38,
+            opacity=OPACITY.glass,
             content_align="top",
         )
         comp = card_row([right_col, left_col], buff=0.32, aligned_edge=UP, rtl=True)

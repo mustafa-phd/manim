@@ -6,32 +6,41 @@ S108 Arabic BiDi ordering on gap cards, and equalizes rows via `card_row`.
 """
 from __future__ import annotations
 
+from functools import partial
+
 from episode_facts import GTMI_IRAQ_SCORE
 from manim import DOWN, RIGHT, UP, Group
 
 from chapters._helpers import (
     CH11_PLATES,
-    ar,
     bar_chart_rtl,
     cine_linear_hud as cine,
-    gauge_rtl,
     glass_card,
     icon_label_list,
     kpi_badge,
     progress_bar_rtl,
     rtl_grid,
-    rtl_row,
 )
 from components import ShotScene
 from components.arabic import ar_numeric_expr
 from components.cards import card_row
-from components.shot_helpers import _hdr_kw
-from components.tokens import C
-from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, label_plate
+from components.charts import speedometer_gauge
+from components.shot_helpers import _hdr_kw, play_rehook_beat as _play_rehook_beat
+from components.tokens import C, OPACITY
+from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
 GTMI_1DP = f"{GTMI_IRAQ_SCORE:.1f}"
 GTMI_2DP = f"{GTMI_IRAQ_SCORE:.2f}"
+
+play_rehook_beat = partial(
+    _play_rehook_beat,
+    cue_key="s107.gap",
+    text="الفجوة بالحوكمة والمشاركة",
+    accent=GOLD,
+    icon_name="exclamation-triangle-fill",
+    bottom_buff=1.55,
+)
 
 
 # ================================================================ chapter 13
@@ -49,45 +58,43 @@ class S102GtmiRecall(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("مؤشر نضج الحكومة الرقمية", accent=GOLD, title_size=50)
-        g_mob = gauge_rtl(
+        g_mob = speedometer_gauge(
             GTMI_IRAQ_SCORE,
-            "197 اقتصاداً",
+            "من 100 · 197 اقتصاداً",
             max_value=100.0,
             value_text=GTMI_1DP,
             is_percent=False,
-            radius=1.42,
-            stroke_width=22.0,
+            radius=1.35,
+            size="hero",
             color=GOLD,
-            value_size=64,
+            value_size=62,
             label_size=38,
         )
-        g_mob.ring.lint_ignore = True
         pillars = bar_chart_rtl(
             [
-                ("تقديم الخدمات", 63.88, "63.9", TEAL),
-                ("الأنظمة الأساسية", 60.48, "60.5", SKY),
+                ("الخدمات", 63.88, "63.9", TEAL),
+                ("الأنظمة", 60.48, "60.5", SKY),
                 ("الممكنات", 36.31, "36.3", VIOLET),
-                ("مشاركة المواطنين", 25.04, "25.0", CORAL),
+                ("المشاركة", 25.04, "25.0", CORAL),
             ],
             max_value=100.0,
-            width=6.4,
-            bar_height=0.22,
-            row_buff=0.22,
+            width=5.65,
+            bar_height=0.18,
+            row_buff=0.12,
             label_size=38,
         )
-        g.place_in_body(rtl_row(pillars, g_mob, buff=0.65), header_mob=hdr, gap=0.28)
+        g.split(g_mob, pillars, buff=0.28, header_mob=hdr, gap=0.16)
         cine(
             self,
             p,
             hdr,
-            [(g_mob.ring, "fade"), (g_mob.value_mob, "pop"), (g_mob.label_mob, "rise")]
-            + [(r, "rise") for r in pillars.rows],
+            [(g_mob, "pop")] + [(r, "rise") for r in pillars.rows],
             **_hdr_kw(g, hdr),
         )
 
 
 class S102bCore60(ShotScene):
-    """Core government systems (~60.5/100) gauge paired with RTL context card."""
+    """Core government systems (~60.5/100) hero speedometer gauge on RIGHT paired with RTL context card on LEFT."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -100,39 +107,35 @@ class S102bCore60(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("الأنظمة الأساسية", accent=SKY, title_size=54)
-        g_mob = gauge_rtl(
+        g_mob = speedometer_gauge(
             60.48,
             "نقطة من 100",
             max_value=100.0,
             value_text="60.5",
             is_percent=False,
-            radius=1.48,
-            stroke_width=22.0,
+            radius=1.55,
+            size="hero",
             color=SKY,
             value_size=64,
             label_size=38,
         )
-        g_mob.ring.lint_ignore = True
         info = glass_card(
             "الأنظمة الأساسية",
-            bullets=[
-                "أعلى من المتوسط العام للعراق",
-                "البنية والواجهات موجودة فعلاً",
-            ],
+            body="أعلى من متوسط العراق، والبنية والواجهات موجودة فعلاً",
             accent=SKY,
             icon_name="hdd-stack-fill",
-            width=6.4,
-            min_height=3.0,
-            title_size=38,
+            width=6.3,
+            min_height=2.65,
+            title_size=42,
             body_size=38,
-            opacity=0.80,
+            opacity=OPACITY.glass,
         )
-        g.place_in_body(rtl_row(info, g_mob, buff=0.70), header_mob=hdr, gap=0.32)
+        g.split(g_mob, info, buff=0.55, header_mob=hdr, gap=0.28)
         cine(
             self,
             p,
             hdr,
-            [(g_mob.ring, "fade"), (g_mob.value_mob, "pop"), (g_mob.label_mob, "rise"), (info, "rise")],
+            [(g_mob, "pop"), (info, "rise")],
             **_hdr_kw(g, hdr),
         )
 
@@ -226,47 +229,41 @@ class S104Enablers36(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("الممكنات: متأخرة", accent=VIOLET, title_size=50)
-        g_mob = gauge_rtl(
+        g_mob = speedometer_gauge(
             36.31,
             "نقطة من 100",
             max_value=100.0,
             value_text="36.3",
             is_percent=False,
-            radius=1.42,
-            stroke_width=24.0,
+            radius=1.55,
+            size="hero",
             color=VIOLET,
-            value_size=62,
+            value_size=64,
             label_size=38,
         )
-        g_mob.ring.lint_ignore = True
         enablers = glass_card(
             "خمسة ممكنات",
-            bullets=[
-                "الاستراتيجية والمؤسسات",
-                "القوانين والمهارات",
-                "الابتكار الرقمي",
-            ],
+            body="الاستراتيجية · المؤسسات · القوانين · المهارات · الابتكار",
             accent=VIOLET,
             icon_name="gear-fill",
-            width=6.50,
-            min_height=3.05,
-            title_size=38,
+            width=6.35,
+            min_height=2.65,
+            title_size=42,
             body_size=38,
-            opacity=0.84,
-            content_align="top",
+            opacity=OPACITY.glass,
         )
-        g.place_in_body(rtl_row(enablers, g_mob, buff=0.58), header_mob=hdr, gap=0.24)
+        g.split(g_mob, enablers, buff=0.55, header_mob=hdr, gap=0.24)
         cine(
             self,
             p,
             hdr,
-            [(g_mob.ring, "fade"), (g_mob.value_mob, "pop"), (g_mob.label_mob, "rise"), (enablers, "rise")],
+            [(g_mob, "pop"), (enablers, "rise")],
             **_hdr_kw(g, hdr),
         )
 
 
 class S105Engagement25(ShotScene):
-    """Citizen Engagement (~25.0/100) — weakest link in GTMI 2025."""
+    """Citizen Engagement (~25.0/100) — weakest link in GTMI 2025 with hero speedometer on RIGHT."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -279,42 +276,42 @@ class S105Engagement25(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("مشاركة المواطنين: الأضعف", accent=CORAL, title_size=52)
-        g_mob = gauge_rtl(
+        g_mob = speedometer_gauge(
             25.04,
-            "من 100",
+            "نقطة من 100",
             max_value=100.0,
             value_text="25.0",
             is_percent=False,
-            radius=1.48,
-            stroke_width=22.0,
+            radius=1.55,
+            size="hero",
             color=CORAL,
             value_size=64,
             label_size=38,
         )
-        g_mob.ring.lint_ignore = True
         parts = glass_card(
             "غياب المواطن",
             body="التغذية الراجعة · البيانات المفتوحة · الحكومة المفتوحة",
             accent=CORAL,
             icon_name="people-fill",
-            width=6.5,
+            width=6.35,
             min_height=2.65,
-            title_size=38,
+            title_size=42,
             body_size=38,
-            opacity=0.80,
+            opacity=OPACITY.glass,
+            content_align="top",
         )
-        g.place_in_body(rtl_row(parts, g_mob, buff=0.60), header_mob=hdr, gap=0.24)
+        g.split(g_mob, parts, buff=0.55, header_mob=hdr, gap=0.24)
         cine(
             self,
             p,
             hdr,
-            [(g_mob.ring, "fade"), (g_mob.value_mob, "pop"), (g_mob.label_mob, "rise"), (parts, "rise")],
+            [(g_mob, "pop"), (parts, "rise")],
             **_hdr_kw(g, hdr),
         )
 
 
 class S106CoreAndTotal(ShotScene):
-    """All 4 GTMI pillars alongside the canonical overall average across 197 economies."""
+    """Hero GTMI average on RIGHT paired with all 4 GTMI pillars on LEFT."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -330,13 +327,15 @@ class S106CoreAndTotal(ShotScene):
         total_kpi = kpi_badge(
             GTMI_2DP,
             "المتوسط",
+            unit="من 100",
+            unit_color=C.CREAM,
             sublabel="من 197 اقتصاداً",
             accent=GOLD,
             icon_name="calculator-fill",
             value_size=52,
             label_size=38,
             width=5.55,
-            opacity=0.84,
+            opacity=OPACITY.kpi,
         )
         chart = bar_chart_rtl(
             [
@@ -347,11 +346,11 @@ class S106CoreAndTotal(ShotScene):
             ],
             max_value=100.0,
             width=5.10,
-            bar_height=0.20,
-            row_buff=0.18,
+            bar_height=0.18,
+            row_buff=0.12,
             label_size=38,
         )
-        g.place_in_body(rtl_row(chart, total_kpi, buff=0.26), header_mob=hdr, gap=0.22)
+        g.split(total_kpi, chart, buff=0.26, header_mob=hdr, gap=0.22)
         cine(
             self,
             p,
@@ -362,7 +361,7 @@ class S106CoreAndTotal(ShotScene):
 
 
 class S107RealProblem(ShotScene):
-    """Shared-baseline 3D RTL bar chart proving the gap is governance & engagement, not interfaces."""
+    """Shared-baseline 3D RTL bar chart on RIGHT proving the gap is governance & engagement + Ch13 rehook."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -384,8 +383,8 @@ class S107RealProblem(ShotScene):
             ],
             max_value=100.0,
             width=5.55,
-            bar_height=0.16,
-            row_buff=0.08,
+            bar_height=0.18,
+            row_buff=0.12,
             label_size=38,
         )
         verdict = glass_card(
@@ -395,11 +394,12 @@ class S107RealProblem(ShotScene):
             icon_name="exclamation-triangle-fill",
             width=5.15,
             min_height=2.40,
-            title_size=38,
+            title_size=42,
             body_size=38,
-            opacity=0.82,
+            opacity=OPACITY.glass,
+            content_align="top",
         )
-        g.place_in_body(rtl_row(verdict, chart, buff=0.32), header_mob=hdr, gap=0.14)
+        g.split(chart, verdict, buff=0.35, header_mob=hdr, gap=0.16)
         cine(
             self,
             p,
@@ -407,10 +407,11 @@ class S107RealProblem(ShotScene):
             [(r, "rise") for r in chart.rows] + [(verdict, "pop")],
             **_hdr_kw(g, hdr),
         )
+        play_rehook_beat(self, cue_key="s107.gap")
 
 
 class S108SaudiJordan(ShotScene):
-    """Regional GTMI 2025 comparison with spacious RTL bars and clean equalized gap `kpi_badge` plaques."""
+    """Regional GTMI 2025 comparison with explicit point units and dual-color gap `kpi_badge` plaques."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -430,29 +431,39 @@ class S108SaudiJordan(ShotScene):
             ],
             max_value=100.0,
             width=10.4,
-            bar_height=0.16,
-            row_buff=0.08,
+            bar_height=0.14,
+            row_buff=0.04,
             label_size=38,
         )
         gap_cards = [
-            label_plate(
-                ar(f"فارق السعودية: {ar_numeric_expr('+53.2')}", size=38, color=GREEN),
-                color=GREEN,
-                pad_x=0.20,
-                pad_y=0.10,
-                opacity=0.86,
+            kpi_badge(
+                ar_numeric_expr("+53.2"),
+                "السعودية",
+                unit="نقطة",
+                unit_color=C.CREAM,
+                accent=GREEN,
+                icon_name="graph-up-arrow",
+                value_size=44,
+                label_size=38,
+                width=5.20,
+                opacity=OPACITY.kpi,
             ),
-            label_plate(
-                ar(f"فارق الأردن: {ar_numeric_expr('+45.0')}", size=38, color=SKY),
-                color=SKY,
-                pad_x=0.20,
-                pad_y=0.10,
-                opacity=0.86,
+            kpi_badge(
+                ar_numeric_expr("+45.0"),
+                "الأردن",
+                unit="نقطة",
+                unit_color=C.CREAM,
+                accent=SKY,
+                icon_name="graph-up-arrow",
+                value_size=44,
+                label_size=38,
+                width=5.20,
+                opacity=OPACITY.kpi,
             ),
         ]
-        gaps = rtl_row(*gap_cards, buff=0.18)
-        body = Group(chart, gaps).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.16)
+        gaps = card_row(gap_cards, buff=0.24, aligned_edge=UP, rtl=True)
+        body = Group(chart, gaps).arrange(DOWN, buff=0.12, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.08)
         cine(
             self,
             p,
@@ -526,36 +537,34 @@ class S110Benchmark(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("خط الأساس قبل الحكم", accent=GOLD, title_size=54)
-        g_mob = gauge_rtl(
+        g_mob = speedometer_gauge(
             GTMI_IRAQ_SCORE,
-            "أساس 2025",
+            "أساس 2025 · من 100",
             max_value=100.0,
             value_text=GTMI_1DP,
             is_percent=False,
-            radius=1.45,
-            stroke_width=22.0,
+            radius=1.18,
+            size="hero",
             color=GOLD,
-            value_size=64,
+            value_size=56,
             label_size=38,
         )
-        g_mob.ring.lint_ignore = True
         tests = icon_label_list(
             [
-                ("calculator-fill", "حساب شفاف ومُدقق", None, GOLD),
-                ("file-earmark-text-fill", "قانون يحسم الصلاحيات", None, TEAL),
-                ("phone-fill", "معاملة تخلص بالموبايل", None, VIOLET),
+                ("calculator-fill", "حساب شفاف", None, GOLD),
+                ("file-earmark-text-fill", "قانون واضح", None, TEAL),
+                ("phone-fill", "معاملة بالموبايل", None, VIOLET),
             ],
             title_size=38,
-            max_width=7.3,
-            icon_height=0.54,
-            item_buff=0.42,
+            max_width=5.8,
+            icon_height=0.52,
+            item_buff=0.36,
         )
-        g.split(tests, g_mob, buff=0.70, header_mob=hdr, gap=0.32)
+        g.split(g_mob, tests, buff=0.20, header_mob=hdr, gap=0.22)
         cine(
             self,
             p,
             hdr,
-            [(g_mob.ring, "fade"), (g_mob.value_mob, "pop"), (g_mob.label_mob, "rise")]
-            + [(r, "rise") for r in tests.rows],
+            [(g_mob, "pop")] + [(r, "rise") for r in tests.rows],
             **_hdr_kw(g, hdr),
         )

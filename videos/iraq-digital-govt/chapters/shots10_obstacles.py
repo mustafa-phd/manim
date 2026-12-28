@@ -17,7 +17,7 @@ from episode_facts import (
     QI_SMALL_TICKET_THRESHOLD_AR,
     QI_TXN_CAP_IQD_AR,
 )
-from manim import DOWN, LEFT, RIGHT, UP, Group, Wiggle
+from manim import DOWN, RIGHT, UP, Group, Wiggle
 
 from chapters._helpers import (
     bar_chart_rtl,
@@ -34,7 +34,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar, ar_numeric_expr
-from components.badges import icon_badge, icon_label_list, label_plate
+from components.badges import icon_badge, label_plate
 from components.cards import card_row
 from components.icons import paired_icon_height
 from components.realmedia import bg, card, enforce_uniform_portrait_dimensions
@@ -44,7 +44,7 @@ from components.shot_helpers import (
     pulse,
     shot_big as big,
 )
-from components.tokens import C
+from components.tokens import C, OPACITY
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
 A = "ch08_10/"
@@ -52,15 +52,15 @@ A = "ch08_10/"
 play_rehook_beat = partial(
     _play_rehook_beat,
     cue_key="rehook.ch10_peak_payoff",
-    text="اختبار الحساب والقانون",
+    text="الاختبار الأهم: معاملتك بالموبايل",
     accent=GOLD,
-    icon_name="check-circle-fill",
+    icon_name="phone-fill",
     bottom_buff=1.55,
 )
 
 
 class S77AppBreaksDayOne(ShotScene):
-    """Phone upload interrupted mid-way with stalled RTL progress bar + Ch10 peak payoff re-hook."""
+    """Phone upload interrupted mid-way with primary photo on RIGHT, stalled RTL progress bar on LEFT + crisp payoff cue."""
 
     def construct(self):
         p = bg(
@@ -73,17 +73,26 @@ class S77AppBreaksDayOne(ShotScene):
         hdr = grid.header_zone(
             "معاملتك تنقطع بنص الطريق",
             accent=CORAL,
-            title_size=46,
+            title_size=48,
+        )
+        photo = card(
+            A + "phone_upload_crop.jpg",
+            width=3.20,
+            ratio=1.00,
+            darken=0.88,
+            tint=0.08,
+            rim=(251, 113, 133),
         )
         info = glass_card(
             "انقطاع مفاجئ",
             body="ترفع مستمسكاتك وينقطع الاتصال",
             accent=CORAL,
             icon_name="wifi-off",
-            width=6.80,
-            min_height=1.55,
-            title_size=38,
+            width=6.70,
+            min_height=1.60,
+            title_size=42,
             body_size=38,
+            opacity=OPACITY.glass,
             content_align="top",
         )
         pbar = progress_bar_rtl(
@@ -92,20 +101,12 @@ class S77AppBreaksDayOne(ShotScene):
             value_text="31%",
             is_percent=True,
             color=CORAL,
-            width=6.80,
-            height=0.22,
+            width=6.70,
+            height=0.24,
             label_size=38,
         )
-        right_col = Group(info, pbar).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
-        photo = card(
-            A + "phone_upload_crop.jpg",
-            width=3.05,
-            ratio=1.00,
-            darken=0.88,
-            tint=0.08,
-            rim=(251, 113, 133),
-        )
-        grid.split(right_col, photo, buff=0.40, header_mob=hdr, gap=0.18)
+        left_col = Group(info, pbar).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
+        grid.split(photo, left_col, buff=0.42, header_mob=hdr, gap=0.20)
 
         def go(scene):
             play_rehook_beat(scene, cue_key="rehook.ch10_peak_payoff")
@@ -114,7 +115,7 @@ class S77AppBreaksDayOne(ShotScene):
                 run_time=0.45,
             )
 
-        cine(self, p, None, [hdr, info, pbar, photo], motion=go)
+        cine(self, p, None, [hdr, photo, info, pbar], motion=go)
 
 
 class S78ThreeObstacles(ShotScene):
@@ -355,48 +356,45 @@ class S81bSaleEffect(ShotScene):
                     "2,000",
                     f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)}",
                     unit="دينار",
+                    unit_color=C.CREAM,
                     sublabel="يبقى 98,000",
                     accent=GOLD,
                     icon_name="cash-coin",
-                    value_size=44,
+                    value_size=52,
                     label_size=38,
-                    width=5.35,
-                    opacity=0.82,
+                    width=5.25,
+                    opacity=OPACITY.kpi,
                 ),
                 kpi_badge(
                     "2,750",
                     f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}",
                     unit="دينار",
+                    unit_color=C.CREAM,
                     sublabel="يبقى 97,250",
                     accent=CORAL,
                     icon_name="cash-stack",
-                    value_size=44,
+                    value_size=52,
                     label_size=38,
-                    width=5.35,
-                    opacity=0.82,
+                    width=5.25,
+                    opacity=OPACITY.kpi,
                 ),
             ],
-            buff=0.26,
+            buff=0.20,
             aligned_edge=UP,
             rtl=True,
         )
-        setup_card = label_plate(
-            big(
-                "التنصيب والربط: مجاناً · بلا اشتراك معلن",
-                size=38,
-                color=C.CREAM,
-            ),
-            color=TEAL,
-            pad_x=0.26,
-            pad_y=0.08,
+        setup_note = big(
+            "التنصيب والربط: مجاناً · بلا اشتراك معلن",
+            size=38,
+            color=C.TEAL_LIGHT,
         )
-        body = Group(kpis, setup_card).arrange(DOWN, buff=0.30, aligned_edge=RIGHT)
+        body = Group(kpis, setup_note).arrange(DOWN, buff=0.30, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.24)
 
         def go(scene):
-            scene.play(_pulse_seq((*kpis.cards, setup_card), scale=1.04))
+            scene.play(_pulse_seq((*kpis.cards, setup_note), scale=1.04))
 
-        cine(self, p, None, [hdr, *kpis.cards, setup_card], motion=go)
+        cine(self, p, None, [hdr, *kpis.cards, setup_note], motion=go)
 
 
 class S81cPlanLimits(ShotScene):
@@ -487,50 +485,42 @@ class S81dLocal(ShotScene):
                     "1,000",
                     "بطاقة محلية",
                     unit="دينار",
+                    unit_color=C.CREAM,
                     sublabel="يبقى 99,000",
                     accent=TEAL,
                     icon_name="credit-card-fill",
-                    value_size=44,
+                    value_size=58,
                     label_size=38,
-                    width=5.35,
-                    opacity=0.82,
+                    width=5.40,
+                    opacity=OPACITY.kpi,
                 ),
                 kpi_badge(
                     "500",
                     "بطاقة بالرمز",
                     unit="دينار",
+                    unit_color=C.CREAM,
                     sublabel="يبقى 99,500",
                     accent=SKY,
                     icon_name="credit-card-fill",
-                    value_size=44,
+                    value_size=58,
                     label_size=38,
-                    width=5.35,
-                    opacity=0.82,
+                    width=5.40,
+                    opacity=OPACITY.kpi,
                 ),
             ],
             buff=0.26,
             aligned_edge=UP,
             rtl=True,
         )
-        gateway_chip = label_plate(
-            ar("الدفع بواسطة كي · محفظة كي", size=38, color=TEAL),
-            color=TEAL,
-            pad_x=0.24,
-            pad_y=0.06,
-        )
-        fee_note = label_plate(
-            big(
-                f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
-                size=38,
-                color=GOLD,
-            ),
+        gateway_note = ar("الدفع بواسطة كي · محفظة كي", size=38, color=TEAL)
+        fee_note = big(
+            f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
+            size=38,
             color=GOLD,
-            pad_x=0.24,
-            pad_y=0.06,
         )
-        detail = Group(gateway_chip, fee_note).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
-        body = Group(kpis, detail).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.18)
+        detail = Group(gateway_note, fee_note).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
+        body = Group(kpis, detail).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.20)
 
         def go(scene):
             scene.play(_pulse_seq((*kpis.cards, detail), scale=1.04))
@@ -553,34 +543,29 @@ class S81d2Small(ShotScene):
             "0",
             f"جوه {QI_SMALL_TICKET_THRESHOLD_AR}",
             unit="د.ع",
+            unit_color=C.CREAM,
             accent=GREEN,
             icon_name="patch-check-fill",
-            value_size=46,
+            value_size=54,
             label_size=38,
-            width=5.35,
-            opacity=0.82,
+            width=5.05,
+            opacity=OPACITY.kpi,
         )
         detail = glass_card(
             "شروط الربط",
-            bullets=["موقع وسياسة إرجاع", "تحقق ثلاثي"],
+            body="موقع وسياسة إرجاع · تحقق ثلاثي",
             accent=SKY,
             icon_name="receipt",
-            width=5.45,
+            width=5.35,
             min_height=2.20,
-            title_size=38,
+            title_size=42,
             body_size=38,
-            opacity=0.82,
-            content_align="top",
+            opacity=OPACITY.glass,
         )
-        row = card_row([kpi, detail], buff=0.26, aligned_edge=UP, rtl=True)
-        qi_tag = label_plate(
-            ar("الدفع بواسطة كي · محفظة كي", size=38, color=TEAL),
-            color=TEAL,
-            pad_x=0.24,
-            pad_y=0.06,
-        )
-        body = Group(row, qi_tag).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.18)
+        row = card_row([kpi, detail], buff=0.16, aligned_edge=UP, rtl=True)
+        qi_tag = ar("الدفع بواسطة كي · محفظة كي", size=38, color=TEAL)
+        body = Group(row, qi_tag).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.20)
 
         def go(scene):
             scene.play(_pulse_seq((kpi, detail, qi_tag), scale=1.04))
@@ -589,7 +574,7 @@ class S81d2Small(ShotScene):
 
 
 class S81eAlternatives(ShotScene):
-    """Three verified Qi merchant channels («الدفع بواسطة كي», «محفظة كي», `SuperQi` Mini App) with BiDi-safe ranges."""
+    """Three verified Qi merchant channels («الدفع بواسطة كي», «محفظة كي», `SuperQi` Mini App) in equalized RTL cards."""
 
     def construct(self):
         p = plate("s81e_merchant_alternatives.jpg", darken=0.36, tint=0.46)
@@ -601,42 +586,47 @@ class S81eAlternatives(ShotScene):
         )
         intl_range = f"{ar_numeric_expr('2%')} إلى {ar_numeric_expr('2.75%')}"
         mini_range = f"{ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')}"
-        channels = icon_label_list(
-            [
-                (
-                    "credit-card-fill",
-                    "الدفع بواسطة كي",
-                    f"محلي {ar_numeric_expr('1%')} · دولي {intl_range}",
-                    TEAL,
-                ),
-                (
-                    "shop-window",
-                    "محفظة كي",
-                    f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
-                    GOLD,
-                ),
-                (
-                    "shield-lock-fill",
-                    "التطبيق المصغّر",
-                    f"بوابة {ar_numeric_expr('1%')} + منصة {mini_range}",
-                    SKY,
-                ),
-            ],
-            title_size=38,
-            sub_size=38,
-            max_width=10.20,
-            item_buff=0.06,
+        top_cards = [
+            glass_card(
+                "الدفع بواسطة كي",
+                body=f"محلي {ar_numeric_expr('1%')} · دولي {intl_range}",
+                accent=TEAL,
+                icon_name="credit-card-fill",
+                width=6.45,
+                min_height=2.15,
+                title_size=38,
+                body_size=38,
+                opacity=OPACITY.glass,
+            ),
+            glass_card(
+                "محفظة كي",
+                body=f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
+                accent=GOLD,
+                icon_name="shop-window",
+                width=4.55,
+                min_height=2.15,
+                title_size=38,
+                body_size=38,
+                opacity=OPACITY.glass,
+            ),
+        ]
+        top_row = card_row(top_cards, buff=0.16, aligned_edge=UP, rtl=True)
+        mini_fees = label_plate(
+            ar(f"بوابة {ar_numeric_expr('1%')} · منصة {mini_range}", size=38, color=SKY),
+            color=SKY,
+            pad_x=0.26,
+            pad_y=0.08,
         )
-        panel = label_plate(channels, color=GOLD, pad_x=0.36, pad_y=0.08, opacity=0.84)
-        grid.place_in_body(panel, header_mob=hdr, gap=0.14)
         superqi_chip = label_plate(
             ar("SuperQi", size=38, color=SKY, allow_latin=True),
             color=SKY,
-            pad_x=0.22,
-            pad_y=0.05,
+            pad_x=0.24,
+            pad_y=0.08,
         )
-        superqi_chip.align_to(panel, LEFT).align_to(hdr, UP)
-        cine(self, p, None, [hdr, superqi_chip, panel], motion=pulse(*channels))
+        mini_strip = rtl_row(mini_fees, superqi_chip, buff=0.20)
+        body = Group(top_row, mini_strip).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.18)
+        cine(self, p, None, [hdr, top_row, mini_strip], motion=pulse(*top_cards, mini_strip))
 
 
 class S82EcommerceSystem(ShotScene):
