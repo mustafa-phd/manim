@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from functools import partial
 
-from manim import DOWN, LEFT, RIGHT, UP, Group, LaggedStart, Succession, ThreeDScene
+from manim import DOWN, RIGHT, UP, Group, LaggedStart, Succession, ThreeDScene, Wiggle
 
 from chapters._helpers import (
     bar_chart_rtl,
@@ -22,6 +22,7 @@ from chapters._helpers import (
     rtl_grid,
     rtl_row,
 )
+from components.arabic import ar_numeric_expr
 from components.realmedia import bg, card
 from components.shot_helpers import (
     play_rehook_beat as _play_rehook_beat,
@@ -77,11 +78,12 @@ class S77AppBreaksDayOne(ThreeDScene):
         )
         info = glass_card(
             "انقطاع مفاجئ",
-            body="ترفع مستمسكاتك فينقطع الاتصال وتعيد",
+            body="ترفع مستمسكاتك وينقطع الاتصال",
             accent=CORAL,
             icon_name="wifi-off",
-            width=6.45,
-            min_height=1.75,
+            width=6.60,
+            min_height=1.55,
+            max_height=2.35,
             title_size=38,
             body_size=38,
             accent_bar="both",
@@ -93,29 +95,25 @@ class S77AppBreaksDayOne(ThreeDScene):
             value_text="31%",
             is_percent=True,
             color=CORAL,
-            width=6.45,
-            height=0.26,
+            width=6.60,
+            height=0.24,
             label_size=38,
         )
-        right_col = Group(info, pbar).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
+        right_col = Group(info, pbar).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
         photo = card(
             A + "phone_upload_crop.jpg",
-            width=3.10,
-            ratio=1.02,
+            width=3.05,
+            ratio=1.00,
             darken=0.88,
             tint=0.08,
             rim=(251, 113, 133),
         )
-        grid.split(right_col, photo, buff=0.50, header_mob=hdr, gap=0.26)
+        grid.split(right_col, photo, buff=0.45, header_mob=hdr, gap=0.22)
 
         def go(scene):
             play_rehook_beat(scene, cue_key="rehook.ch10_peak_payoff")
             scene.play(
-                Succession(
-                    photo.animate.shift(RIGHT * 0.06),
-                    photo.animate.shift(LEFT * 0.12),
-                    photo.animate.shift(RIGHT * 0.06),
-                ),
+                Wiggle(photo, scale_value=1.03, rotation_angle=0.025, n_wiggles=3),
                 run_time=0.45,
             )
 
@@ -178,34 +176,29 @@ class S79ElectronicThenPaper(ThreeDScene):
     """Electronic submission returning to paper review in crisp RTL comparison columns."""
 
     def construct(self):
-        p = plate("phone_paper_fix.jpg", darken=0.46, tint=0.44)
+        p = plate("phone_paper_fix.jpg", darken=0.50, tint=0.38)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "من الموبايل… ترجع للورق",
             kicker="لما الدوائر ما تترابط رقمياً",
             accent=CORAL,
-            title_size=50,
+            title_size=46,
         )
         comp = comparison_columns(
-            "الخطوة الأولى: إلكتروني",
-            "النتيجة الفعلية: ورقي",
-            right_items=[
-                "تقديم المعاملة من الموبايل",
-                "رفع المستمسكات بالواجهة",
-            ],
-            left_items=[
-                "تاليها: تعال راجع بالورق",
-                "ازدواجية وتكرار المعاملة",
-            ],
+            "إلكتروني أولاً",
+            "ورقي بالنهاية",
+            right_body="تقديم المعاملة ورفع المستمسكات بالموبايل",
+            left_body="تاليها راجع بالورق وازدواجية المعاملة",
             right_accent=TEAL,
             left_accent=CORAL,
             right_icon="phone-fill",
             left_icon="file-earmark-text-fill",
-            col_width=5.30,
-            min_height=2.90,
-            buff=0.42,
+            col_width=5.45,
+            min_height=2.45,
+            max_height=3.20,
+            buff=0.36,
         )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.30)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.22)
 
         def go(scene):
             scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
@@ -217,34 +210,29 @@ class S80GatewaysUnavailable(ThreeDScene):
     """Global payment gateways unavailable in Iraq vs local licensed gateway reliance."""
 
     def construct(self):
-        p = plate("s80_global_payment_gateways.jpg", darken=0.44, tint=0.46)
+        p = plate("s80_global_payment_gateways.jpg", darken=0.50, tint=0.38)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "بوابات الدفع العالمية مغلقة",
             kicker="عائق أمام المشاريع الناشئة",
             accent=CORAL,
-            title_size=50,
+            title_size=46,
         )
         comp = comparison_columns(
             "سترايب وباي بال",
-            "البديل للتاجر بالعراق",
-            right_items=[
-                "العراق غير مدعوم بقوائمهم",
-                "حساب البائع ما ينفتح هنا",
-            ],
-            left_items=[
-                "بوابات محلية مرخّصة فقط",
-                "عمولة ورسوم على كل بيع",
-            ],
+            "البديل بالعراق",
+            right_body="العراق غير مدعوم ولا حساب بائع",
+            left_body="بوابات محلية مرخّصة بعمولة على كل بيع",
             right_accent=VIOLET,
             left_accent=TEAL,
             right_icon="globe2",
             left_icon="shop-window",
-            col_width=5.30,
-            min_height=2.90,
-            buff=0.42,
+            col_width=5.45,
+            min_height=2.45,
+            max_height=3.20,
+            buff=0.36,
         )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.30)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.22)
 
         def go(scene):
             scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
@@ -389,7 +377,7 @@ class S81dLocal(ThreeDScene):
     """Local 100,000 IQD card sale deductions + Areeba 1% + 100 IQD fee note."""
 
     def construct(self):
-        p = plate("s81d_local_card_sale.jpg", darken=0.46, tint=0.46)
+        p = plate("s81d_local_card_sale.jpg", darken=0.50, tint=0.38)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ثانياً: البطاقة المحلية",
@@ -418,7 +406,7 @@ class S81dLocal(ThreeDScene):
             opacity=0.82,
         )
         detail = big(
-            "أريبا: ١٪ + ١٠٠ دينار · فوقها المنصة (١٪ أو ١.٥٪)",
+            f"أريبا: {ar_numeric_expr('١٪ + ١٠٠')} دينار · فوقها المنصة ({ar_numeric_expr('١٪')} أو {ar_numeric_expr('١.٥٪')})",
             size=38,
             color=TEAL,
         )
@@ -478,10 +466,10 @@ class S81d2Small(ThreeDScene):
 
 
 class S81eAlternatives(ThreeDScene):
-    """Three local gateway alternatives (دفع / القاصة / أريبا) in balanced RTL glass cards."""
+    """Three local gateway alternatives (دفع / القاصة / أريبا) in equalized RTL glass cards."""
 
     def construct(self):
-        p = plate("s81e_merchant_alternatives.jpg", darken=0.40, tint=0.50)
+        p = plate("s81e_merchant_alternatives.jpg", darken=0.48, tint=0.40)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "البدائل والشروط بالسوق",
@@ -492,13 +480,14 @@ class S81eAlternatives(ThreeDScene):
         c_daf = glass_card(
             "دفع",
             bullets=[
-                "٢.٥٪ + ٢٢٥ دولياً",
-                "شرط: محل أو زيارة",
+                f"{ar_numeric_expr('٢.٥٪ + ٢٢٥')} دينار",
+                "محل أو زيارة",
             ],
             accent=GOLD,
             icon_name="shop-window",
-            width=3.55,
-            min_height=2.90,
+            width=3.62,
+            min_height=2.60,
+            max_height=3.45,
             title_size=40,
             body_size=38,
             accent_bar="both",
@@ -507,13 +496,14 @@ class S81eAlternatives(ThreeDScene):
         c_qas = glass_card(
             "القاصة",
             bullets=[
-                "بلا عمولة جوه ٥,٠٠٠",
-                "شرط: موقع أو تطبيق",
+                "صفر جوه ٥,٠٠٠",
+                "موقع أو تطبيق",
             ],
             accent=TEAL,
             icon_name="file-earmark-text-fill",
-            width=3.55,
-            min_height=2.90,
+            width=3.62,
+            min_height=2.60,
+            max_height=3.45,
             title_size=40,
             body_size=38,
             accent_bar="both",
@@ -522,19 +512,29 @@ class S81eAlternatives(ThreeDScene):
         c_are = glass_card(
             "أريبا",
             bullets=[
-                "عمولتها + رسم المنصة",
-                "شرط: سياسة إرجاع",
+                "عمولة + منصة",
+                "سياسة إرجاع",
             ],
             accent=CORAL,
             icon_name="shield-lock-fill",
-            width=3.55,
-            min_height=2.90,
+            width=3.62,
+            min_height=2.60,
+            max_height=3.45,
             title_size=40,
             body_size=38,
             accent_bar="both",
             content_align="top",
         )
-        cols = grid.columns(c_daf, c_qas, c_are, buff=0.30, header_mob=hdr, gap=0.30, aligned_edge=UP)
+        cols = grid.columns(
+            c_daf,
+            c_qas,
+            c_are,
+            buff=0.24,
+            header_mob=hdr,
+            gap=0.22,
+            aligned_edge=UP,
+            equalize_heights=True,
+        )
         cine(self, p, None, [hdr, cols], motion=pulse(c_daf, c_qas, c_are))
 
 
@@ -697,7 +697,7 @@ class S85WhoIsResponsible(ThreeDScene):
     """Four authorities contesting digital governance in a crisp 2x2 RTL grid."""
 
     def construct(self):
-        p = plate("s85_four_authorities_mandate.jpg", darken=0.48, tint=0.50)
+        p = plate("s85_four_authorities_mandate.jpg", darken=0.52, tint=0.40)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "منو يقود المنظومة الرقمية؟",
@@ -755,7 +755,7 @@ class S86SameSlogan(ThreeDScene):
     """Ground-up rebuild: two strictly identical-dimension bordered minister portraits clear of bottom 15%."""
 
     def construct(self):
-        p = plate("s86_digital_sovereignty_center.jpg", darken=0.40, tint=0.48)
+        p = plate("s86_digital_sovereignty_center.jpg", darken=0.48, tint=0.40)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "السيادة الرقمية… منو يقود؟",
@@ -770,7 +770,7 @@ class S86SameSlogan(ThreeDScene):
                     "name": "مصطفى سند",
                     "role": "الاتصالات · بغداد",
                     "border": SKY,
-                    "focus": (0.5, 0.20),
+                    "focus": (0.5, 0.22),
                 },
                 {
                     "person_key": "محمد صاحب الدراجي.png",
@@ -780,12 +780,12 @@ class S86SameSlogan(ThreeDScene):
                     "focus": (0.5, 0.22),
                 },
             ],
-            width=2.15,
-            height=2.30,
+            width=2.35,
+            height=2.50,
             border_width=10,
             caption_width=4.50,
         )
-        pair = rtl_row(sanad_card, darraji_card, buff=1.25, aligned_edge=UP)
+        pair = rtl_row(sanad_card, darraji_card, buff=1.20, aligned_edge=UP)
         grid.place_in_body(pair, header_mob=hdr, gap=0.24)
 
         def go(scene):

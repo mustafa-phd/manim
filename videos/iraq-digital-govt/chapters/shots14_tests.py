@@ -1,12 +1,11 @@
 """Chapter 14 (S111–S124, three practical tests, verdict & YouTube end-bridge) — studio RTL rebuild."""
 from __future__ import annotations
 
-from manim import DOWN, LEFT, RIGHT, UP, Group, Rectangle, ThreeDScene
+from manim import DOWN, RIGHT, UP, Group, ThreeDScene, Wiggle
 
 from chapters._helpers import (
     CH11_PLATES,
     ar_numbered_list,
-    ar_paragraph,
     cine_linear_hud as cine,
     comparison_columns,
     cue_word_timestamps as _cue_word_timestamps,
@@ -19,6 +18,7 @@ from chapters._helpers import (
     rtl_row,
     timeline_nodes_rtl,
 )
+from components.cards import framed_labeled_photo
 from components.shot_helpers import shot_big as big
 from components.tokens import C, EASE
 from pipeline.common import (
@@ -41,28 +41,6 @@ def _hdr_kw(grid, hdr):
         "head_x": float(hdr.get_center()[0]),
         "head_max_width": float(grid.safe_x - grid.LOGO_CLEAR_LEFT_X),
     }
-
-
-def _framed_labeled_photo(name, w, h, focal, border, text, *, darken=0.95):
-    """Framed photo card with auto-wrapped Arabic caption inside a bottom dark strip."""
-    card = photo_card(name, w, h, focal=focal, border=border, darken=darken)
-    lab = ar_paragraph(
-        text,
-        max_width=w - 0.34,
-        size=38,
-        color=CREAM,
-        line_buff=0.12,
-        alignment="CENTER",
-        max_lines=2,
-        allow_latin=True,
-    )
-    strip_h = max(0.92, float(lab.height) + 0.30)
-    strip = Rectangle(width=w, height=strip_h, fill_color=C.SHADOW, fill_opacity=0.86, stroke_width=0)
-    strip.align_to(card[1], DOWN).align_to(card[1], LEFT)
-    lab.align_to(strip, UP).align_to(strip, LEFT).shift(
-        DOWN * ((strip_h - lab.height) / 2) + RIGHT * ((w - lab.width) / 2)
-    )
-    return Group(card, strip, lab)
 
 
 def _bridge_word_timestamps(scene, text: str, run_time: float):
@@ -88,9 +66,33 @@ class S111ThreeTests(ThreeDScene):
         g = rtl_grid()
         hdr = g.header_zone("ثلاثة اختبارات عملية", accent=GOLD, title_size=54)
         panels = [
-            _framed_labeled_photo("s111_test_transparent_account.jpg", 3.35, 3.25, (0.36, 0.42), GOLD, "1 · حساب شفاف"),
-            _framed_labeled_photo("s111_test_law_transparency.jpg", 3.35, 3.25, (0.50, 0.45), TEAL, "2 · قانون وشفافية"),
-            _framed_labeled_photo("pexels_6282081.jpg", 3.35, 3.25, (0.58, 0.55), VIOLET, "3 · معاملة بالموبايل"),
+            framed_labeled_photo(
+                "s111_test_transparent_account.jpg",
+                "1 · حساب شفاف",
+                width=3.35,
+                height=3.25,
+                accent=GOLD,
+                focal=(0.36, 0.42),
+                photo_factory=photo_card,
+            ),
+            framed_labeled_photo(
+                "s111_test_law_transparency.jpg",
+                "2 · قانون وشفافية",
+                width=3.35,
+                height=3.25,
+                accent=TEAL,
+                focal=(0.50, 0.45),
+                photo_factory=photo_card,
+            ),
+            framed_labeled_photo(
+                "pexels_6282081.jpg",
+                "3 · معاملة بالموبايل",
+                width=3.35,
+                height=3.25,
+                accent=VIOLET,
+                focal=(0.58, 0.55),
+                photo_factory=photo_card,
+            ),
         ]
         row = Group(*reversed(panels)).arrange(RIGHT, buff=0.38)
         g.place_in_body(row, header_mob=hdr, gap=0.34)
@@ -103,20 +105,34 @@ class S112FeasibilityStudy(ThreeDScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "archive.jpg",
-            darken=0.44,
-            tint=0.46,
-            blur=5,
+            darken=0.50,
+            tint=0.40,
+            blur=4,
             focus=(0.5, 0.45),
             scrims=(("top", 0.92, 0.44), ("bottom", 0.94, 0.52)),
             z_index=-10,
         )
         g = rtl_grid()
         hdr = g.header_zone("الدراسة والجدوى: وثيقتان؟", accent=GOLD, title_size=52)
-        doc_r = _framed_labeled_photo(
-            "s112_draft_law_signing.jpg", 4.95, 2.55, (0.55, 0.45), TEAL, "دراسة منقولة · 133 صفحة", darken=0.80,
+        doc_r = framed_labeled_photo(
+            "s112_draft_law_signing.jpg",
+            "دراسة منقولة · 133 صفحة",
+            width=4.95,
+            height=2.55,
+            accent=TEAL,
+            focal=(0.55, 0.45),
+            darken=0.85,
+            photo_factory=photo_card,
         )
-        doc_l = _framed_labeled_photo(
-            "s112_feasibility_133_pages.jpg", 4.95, 2.55, (0.22, 0.50), CORAL, "دراسة جدوى حزيران 2026", darken=0.80,
+        doc_l = framed_labeled_photo(
+            "s112_feasibility_133_pages.jpg",
+            "دراسة جدوى حزيران 2026",
+            width=4.95,
+            height=2.55,
+            accent=CORAL,
+            focal=(0.50, 0.50),
+            darken=0.85,
+            photo_factory=photo_card,
         )
         docs_row = Group(doc_l, doc_r).arrange(RIGHT, buff=0.50)
         demands = glass_card(
@@ -392,8 +408,15 @@ class S118TransparentAccount(ThreeDScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("اختبار الحساب الشفاف", accent=GOLD, title_size=54)
-        cash_card = _framed_labeled_photo(
-            "s118_savings_150m_dollars.jpg", 4.25, 3.20, (0.5, 0.42), GOLD, "150 مليون دولار", darken=0.95,
+        cash_card = framed_labeled_photo(
+            "s118_savings_150m_dollars.jpg",
+            "150 مليون دولار",
+            width=4.25,
+            height=3.20,
+            accent=GOLD,
+            focal=(0.5, 0.45),
+            darken=0.95,
+            photo_factory=photo_card,
         )
         audit_card = glass_card(
             "بلا منهجية منشورة",
@@ -667,10 +690,10 @@ class S123Year2015(ThreeDScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s123_year_2015_warning.jpg",
-            darken=0.46,
-            tint=0.44,
+            darken=0.50,
+            tint=0.38,
             focus=(0.5, 0.45),
-            scrims=(("top", 0.90, 0.46), ("bottom", 0.94, 0.58)),
+            scrims=(("top", 0.90, 0.46), ("bottom", 0.94, 0.54)),
             z_index=-10,
         )
         g = rtl_grid()
@@ -682,7 +705,8 @@ class S123Year2015(ThreeDScene):
                 accent=CORAL,
                 icon_name="building-fill",
                 width=3.55,
-                min_height=2.65,
+                min_height=2.55,
+                max_height=3.05,
                 title_size=40,
                 body_size=38,
                 opacity=0.84,
@@ -695,7 +719,8 @@ class S123Year2015(ThreeDScene):
                 accent=GOLD,
                 icon_name="people-fill",
                 width=3.55,
-                min_height=2.65,
+                min_height=2.55,
+                max_height=3.05,
                 title_size=40,
                 body_size=38,
                 opacity=0.84,
@@ -708,7 +733,8 @@ class S123Year2015(ThreeDScene):
                 accent=CORAL,
                 icon_name="clock-history",
                 width=3.55,
-                min_height=2.65,
+                min_height=2.55,
+                max_height=3.05,
                 title_size=40,
                 body_size=38,
                 opacity=0.84,
@@ -716,8 +742,7 @@ class S123Year2015(ThreeDScene):
                 content_align="top",
             ),
         ]
-        kpis = rtl_row(*stat_cards, buff=0.28, aligned_edge=UP)
-        g.place_in_body(kpis, header_mob=hdr, gap=0.34)
+        g.columns(*stat_cards, buff=0.28, header_mob=hdr, gap=0.30, aligned_edge=UP, equalize_heights=True)
         cine(self, p, hdr, [(c, "pop") for c in stat_cards], **_hdr_kw(g, hdr))
 
 
@@ -833,13 +858,12 @@ class S124EndBridge(ThreeDScene):
         ambient_beats = (
             (1.20, lambda: scene.play(
                 p.animate.scale(1.016),
-                bridge_arrow.animate.shift(DOWN * 0.12),
+                Wiggle(bridge_arrow, scale_value=1.08, rotation_angle=0.04, n_wiggles=2),
                 run_time=1.20,
                 rate_func=EASE.standard,
             )),
             (1.20, lambda: scene.play(
-                p.animate.shift(LEFT * 0.05),
-                bridge_arrow.animate.shift(UP * 0.12),
+                p.animate.scale(1.012),
                 right_plaque.animate.scale(1.022),
                 run_time=1.20,
                 rate_func=EASE.standard,
@@ -848,14 +872,13 @@ class S124EndBridge(ThreeDScene):
                 p.animate.scale(1.014),
                 right_plaque.animate.scale(1 / 1.022),
                 left_plaque.animate.scale(1.022),
-                bridge_arrow.animate.shift(DOWN * 0.10),
+                Wiggle(bridge_arrow, scale_value=1.06, rotation_angle=0.03, n_wiggles=2),
                 run_time=1.20,
                 rate_func=EASE.standard,
             )),
             (1.20, lambda: scene.play(
-                p.animate.shift(RIGHT * 0.05),
+                p.animate.scale(1 / 1.012),
                 left_plaque.animate.scale(1 / 1.022),
-                bridge_arrow.animate.shift(UP * 0.10),
                 run_time=1.20,
                 rate_func=EASE.standard,
             )),
