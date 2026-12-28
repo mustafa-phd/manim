@@ -43,13 +43,7 @@ from components.cues import (
     ALIGNMENT_ENV_VAR as ALIGNMENT_ENV_VAR,
     DEFAULT_CHAPTER_XFADE_SEC as DEFAULT_CHAPTER_XFADE_SEC,
     _load_cue_times,
-    _normalize_ar_token as _normalize_ar_token,
-    _parse_asr_payload as _parse_asr_payload,
-    _validate_cue_time as _validate_cue_time,
-    align_chapters_word_cues as align_chapters_word_cues,
-    align_word_cues_to_words as align_word_cues_to_words,
     compensate_crossfade_duration as compensate_crossfade_duration,
-    compute_chapter_crossfade_schedule as compute_chapter_crossfade_schedule,
     load_chapter_timing_metadata as load_chapter_timing_metadata,
 )
 from components.layout import REPO_ROOT, SAFE_X, SAFE_Y, SAFE_Y_BOTTOM

@@ -22,7 +22,7 @@ from functools import lru_cache
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from components.tokens import AR_FONT, C, FONT, MIN_FONT_SIZE, SIZE
+from components.tokens import AR_FONT, C, MIN_FONT_SIZE, SIZE
 
 DEFAULT_FONT_MATCH_TIMEOUT = 15
 _VALID_FONT_WEIGHT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")
@@ -165,12 +165,14 @@ FSI = "\u2068"  # First Strong Isolate
 PDI = "\u2069"  # Pop Directional Isolate
 _ISOLATE_OPENERS = {"LTR": LRI, "RTL": RLI, "AUTO": FSI}
 _MULTI_PERCENT_RE = re.compile(r"[%٪]{2,}")
-_TRAILING_PERCENT_NUM_RE = re.compile(r"(?<![\w.%])([+-]?)(\d+(?:[.,]\d+)*)\s*%")
-_LEADING_PERCENT_SPACE_RE = re.compile(r"([+-]?)%\s+(\d+(?:[.,]\d+)*)")
+_TRAILING_PERCENT_NUM_RE = re.compile(r"(?<![\w.%])([+-]?)(\d+(?:[.,]\d+)*)\s*%(\+?)")
+_LEADING_PERCENT_SPACE_RE = re.compile(r"([+-]?)%\s+(\d+(?:[.,]\d+)*)(\+?)")
+_TRAILING_PLUS_NUM_RE = re.compile(r"(?<![\w.%+-])(%?)(\d+(?:[.,]\d+)*)\+(?!\s*[+-]?[\d%٪$€£¥A-Za-z])")
 _PREFIX_CMP_SPACE_RE = re.compile(r"(^|[\s(])(>=|<=|[><≥≤])\s*(?=[+-]?[\d%٪$€£¥])")
 _BINARY_OP_SPACE_RE = re.compile(
     r"(?<=[^\s%(•<>≥≤])\s*(>=|<=|!=|==|[+\-–—×÷=←→/≥≤><])\s*(?=[+-]?[\d%٪$€£¥A-Za-z])"
 )
+_PCT_ISOLATED_TOKEN_RE = re.compile(r"^[\u2066-\u2069]*[+-]?%\d+(?:[.,]\d+)*[\u2066-\u2069]*$")
 
 
 def _normalize_percent_tokens(text: str) -> str:
@@ -179,14 +181,25 @@ def _normalize_percent_tokens(text: str) -> str:
     Inside an LTR isolate embedded in Arabic RTL text, `%1.5` renders visually with `%`
     on the left of `1.5` (matching `components.badges.pct_num()`), so Arabic readers
     read `1.5` followed by `%` right-to-left without decimal reversal or mixed `٪`/`%`.
-    Signed percentages keep their sign before `%` (e.g. `-15%` -> `-%15`).
-    Idempotent on already-normalized `%1.5` / `-%15` inputs.
+    Signed percentages keep their sign before `%` (e.g. `-15%` -> `-%15`, `15%+` -> `+%15`).
+    Idempotent on already-normalized `%1.5` / `-%15` / `+%15` inputs.
     """
     out = str(text).replace("٪", "%")
     out = _MULTI_PERCENT_RE.sub("%", out)
-    out = _TRAILING_PERCENT_NUM_RE.sub(r"\1%\2", out)
-    out = _LEADING_PERCENT_SPACE_RE.sub(r"\1%\2", out)
+    out = _TRAILING_PERCENT_NUM_RE.sub(lambda m: f"{m.group(1) or m.group(3)}%{m.group(2)}", out)
+    out = _LEADING_PERCENT_SPACE_RE.sub(lambda m: f"{m.group(1) or m.group(3)}%{m.group(2)}", out)
     return out
+
+
+def _canonicalize_unary_plus(text: str) -> str:
+    """Enforce ONE canonical RTL BiDi rule for unary/quantity `+` signs.
+
+    Normalizes trailing-plus numeric tokens (`75+`, `25+`, `%15+`, `53.2+`) into
+    canonical leading-plus form (`+75`, `+25`, `+%15`, `+53.2`) inside LTR isolates
+    so `+` never flips between left and right across adjacent shots, while leaving
+    binary addition operators (`2.5% + 225`) intact.
+    """
+    return _TRAILING_PLUS_NUM_RE.sub(r"+\1\2", text)
 
 # Ordered BiDi auto-isolation patterns (compound ranges/inequalities/expressions before standalone tokens)
 _CMP_PREFIX = r"(?:(?:>=|<=|[><≥≤])\s*)?"
@@ -312,11 +325,12 @@ def ar_numeric_expr(
         raw = _normalize_percent_tokens(raw)
     else:
         raw = _MULTI_PERCENT_RE.sub(lambda m: m.group(0)[0], raw)
+    raw = _canonicalize_unary_plus(raw)
     if bind_spaces:
         # Bind prefix inequality operators (>= 10%, < 5,000) without splitting >= or <=
         raw = _PREFIX_CMP_SPACE_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}\u00a0", raw)
 
-        # Preserve tight slash dates (e.g. 26/12), unary signs (+75, -15%), and trailing plus (75+)
+        # Preserve tight slash dates (e.g. 26/12) and canonical unary signs (+75, -15%)
         # while binding binary operators and ranges (2%-6%, 2%-2.75%, 10%-20%) with NBSP
         def _bind_op(m: re.Match[str]) -> str:
             op = m.group(1)
@@ -388,6 +402,7 @@ def auto_isolate_bidi(
         atom = m.group("atom")
         if normalize_percent:
             atom = _normalize_percent_tokens(atom)
+        atom = _canonicalize_unary_plus(atom)
         atom = _PREFIX_CMP_SPACE_RE.sub(lambda pm: f"{pm.group(1)}{pm.group(2)}\u00a0", atom)
         atom = re.sub(r"[ \t]+", "\u00a0", atom)
         return bidi_isolate(atom, direction="LTR")
@@ -920,6 +935,23 @@ def split_arabic_lines(text: str, num_lines: int) -> list[str]:
     return [ln for ln in (_clean_line_middots(x) for x in _split_words_balanced(words, int(num_lines))) if ln]
 
 
+def _prevent_stranded_trailing_token(lines: list[str]) -> list[str]:
+    """Prevent a lone percentage token (e.g. `%15`) or tiny single-word orphan from stranding on the last line."""
+    if len(lines) < 2:
+        return lines
+    out = list(lines)
+    last_words = [w for w in re.split(r"[ \t\r\n]+", out[-1].strip()) if w]
+    prev_words = [w for w in re.split(r"[ \t\r\n]+", out[-2].strip()) if w]
+    if len(last_words) == 1 and len(prev_words) >= 3:
+        is_pct = bool(_PCT_ISOLATED_TOKEN_RE.match(last_words[0])) or ("%" in last_words[0])
+        if is_pct:
+            # Pull the preceding word down so the percentage never sits alone on line 2
+            moved = prev_words.pop()
+            out[-2] = " ".join(prev_words)
+            out[-1] = f"{moved} {last_words[0]}"
+    return out
+
+
 def ar_paragraph(
     text,
     max_width=9.6,
@@ -933,10 +965,15 @@ def ar_paragraph(
     allow_latin=False,
     keep_diacritics=False,
     strict_single_line=False,
-    prefer_full_width=False,
+    prefer_full_width=True,
     **kw,
 ):
-    """Right-aligned-by-default multi-line Arabic paragraph fitting cleanly within `max_width`."""
+    """Right-aligned-by-default multi-line Arabic paragraph utilizing full available `max_width`.
+
+    Packs words greedily to full `max_width` by default (preventing narrow 50% column wraps
+    with 35–45% empty left void), prevents lone wrapped percentages from stranding on line 2,
+    and records `_is_ar_multiline` + `_line_height` for paired icon sizing.
+    """
     from manim import DOWN, VGroup
     from components.layout import LayoutOverflowError, fit as _fit_mob
 
@@ -948,7 +985,7 @@ def ar_paragraph(
             raise LayoutOverflowError(
                 f"Single-line Arabic text cannot contain explicit newlines: {raw!r}"
             )
-        return ar_lines(
+        grp = ar_lines(
             raw.splitlines(),
             size=effective_size,
             color=color,
@@ -960,6 +997,10 @@ def ar_paragraph(
             keep_diacritics=keep_diacritics,
             **kw,
         )
+        if getattr(grp, "submobjects", None):
+            grp._line_height = max(float(sub.height) for sub in grp.submobjects)
+        return grp
+
     prepared = prepare_arabic_text(
         raw,
         allow_latin=allow_latin,
@@ -977,15 +1018,16 @@ def ar_paragraph(
     )
     if max_width is None or max_width <= 0 or probe.width <= max_width:
         return probe
-    # Avoid premature 2-word stub wraps when text barely overflows and can fit cleanly above MIN_FONT_SIZE
+
+    # Avoid premature wraps stranding an orphan word when slight font fit >= MIN_FONT_SIZE fits 1 line
     if (
         prefer_full_width
         and effective_size > MIN_FONT_SIZE
-        and probe.width <= float(max_width) * 1.06
+        and probe.width <= float(max_width) * 1.10
         and probe.width * (float(MIN_FONT_SIZE) / effective_size) <= float(max_width)
     ):
         return _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
-    # Try line counts from 2..max_lines and pick the first that fits max_width
+
     words = [w for w in re.split(r"[ \t\r\n]+", prepared) if w]
     if len(words) < 2 or max_lines < 2:
         fitted = _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
@@ -999,48 +1041,7 @@ def ar_paragraph(
             )
         return fitted
 
-    if prefer_full_width and "•" not in prepared and "·" not in prepared:
-        # Greedy full-width packing fills wide RTL cards cleanly instead of leaving 35-45% empty left void
-        packed_lines: list[str] = []
-        cur_words: list[str] = []
-        for word in words:
-            cand = " ".join([*cur_words, word]) if cur_words else word
-            cand_mob = _ar_single_line(cand, effective_size, color, allow_latin, keep_diacritics, kw)
-            if cur_words and cand_mob.width > float(max_width) + 1e-6 and len(packed_lines) < int(max_lines) - 1:
-                packed_lines.append(" ".join(cur_words))
-                cur_words = [word]
-            else:
-                cur_words.append(word)
-        if cur_words:
-            packed_lines.append(" ".join(cur_words))
-        if len(packed_lines) >= 2:
-            mobs = [
-                ar(
-                    ln,
-                    size=effective_size,
-                    color=color,
-                    allow_latin=allow_latin,
-                    keep_diacritics=keep_diacritics,
-                    alignment=alignment,
-                    **kw,
-                )
-                for ln in packed_lines
-            ]
-            grp = VGroup(*mobs).arrange(DOWN, buff=line_buff, aligned_edge=edge)
-            grp._is_ar_multiline = True
-            grp.source_text = "\n".join(packed_lines)
-            grp._base_font_size = effective_size
-            grp._effective_font_size = effective_size
-            grp._orig_height = float(grp.height)
-            grp._orig_width = float(grp.width)
-            if grp.width <= float(max_width) + 1e-6:
-                return grp
-            return _fit_mob(grp, max_width=max_width, min_font_size=MIN_FONT_SIZE)
-
-    best_grp = None
-    limit = min(int(max_lines), len(words))
-    for n_lines in range(2, limit + 1):
-        wrapped = split_arabic_lines(prepared, n_lines)
+    def _assemble_multiline(lines_list: list[str]):
         mobs = [
             ar(
                 ln,
@@ -1051,20 +1052,80 @@ def ar_paragraph(
                 alignment=alignment,
                 **kw,
             )
-            for ln in wrapped
+            for ln in lines_list
         ]
         grp = VGroup(*mobs).arrange(DOWN, buff=line_buff, aligned_edge=edge)
         grp._is_ar_multiline = True
-        grp.source_text = "\n".join(wrapped)
+        grp._is_multiline_text = True
+        grp.source_text = "\n".join(lines_list)
         grp._base_font_size = effective_size
         grp._effective_font_size = effective_size
         grp._orig_height = float(grp.height)
         grp._orig_width = float(grp.width)
+        grp._line_height = max(float(m.height) for m in mobs) if mobs else float(grp.height)
+        return grp
+
+    if prefer_full_width:
+        # Clean greedy full-width packing fills wide RTL cards cleanly without 35-45% empty left void.
+        # Strip edge middots if a break lands on a middot separator.
+        pack_words = [w for w in words if w not in ("•", "·")] if ("•" in prepared or "·" in prepared) else words
+        if "•" in prepared or "·" in prepared:
+            # Keep inline middot clauses intact as greedy tokens when they fit, else pack words
+            clauses = [_clean_line_middots(c) for c in _MIDDOT_SPLIT_RE.split(prepared) if c.strip()]
+            if len(clauses) >= 2:
+                sep = "•" if ("•" in prepared and "·" not in prepared) else "·"
+                packed_clauses: list[str] = []
+                cur_clause = ""
+                for cl in clauses:
+                    cand = f"{cur_clause}\u00a0{sep}\u00a0{cl}" if cur_clause else cl
+                    cand_mob = _ar_single_line(cand, effective_size, color, allow_latin, keep_diacritics, kw)
+                    if cur_clause and cand_mob.width > float(max_width) + 1e-6 and len(packed_clauses) < int(max_lines) - 1:
+                        packed_clauses.append(cur_clause)
+                        cur_clause = cl
+                    else:
+                        cur_clause = cand
+                if cur_clause:
+                    packed_clauses.append(cur_clause)
+                if len(packed_clauses) >= 2:
+                    grp = _assemble_multiline(packed_clauses)
+                    if grp.width <= float(max_width) + 1e-6:
+                        return grp
+
+        packed_lines: list[str] = []
+        cur_words: list[str] = []
+        for word in pack_words:
+            cand = " ".join([*cur_words, word]) if cur_words else word
+            cand_mob = _ar_single_line(cand, effective_size, color, allow_latin, keep_diacritics, kw)
+            if cur_words and cand_mob.width > float(max_width) + 1e-6 and len(packed_lines) < int(max_lines) - 1:
+                packed_lines.append(" ".join(cur_words))
+                cur_words = [word]
+            else:
+                cur_words.append(word)
+        if cur_words:
+            packed_lines.append(" ".join(cur_words))
+        packed_lines = _prevent_stranded_trailing_token(packed_lines)
+        if len(packed_lines) >= 2:
+            grp = _assemble_multiline(packed_lines)
+            if grp.width <= float(max_width) + 1e-6:
+                return grp
+            fitted = _fit_mob(grp, max_width=max_width, min_font_size=MIN_FONT_SIZE)
+            if fitted.submobjects:
+                fitted._line_height = max(float(s.height) for s in fitted.submobjects)
+            return fitted
+
+    best_grp = None
+    limit = min(int(max_lines), len(words))
+    for n_lines in range(2, limit + 1):
+        wrapped = _prevent_stranded_trailing_token(split_arabic_lines(prepared, n_lines))
+        grp = _assemble_multiline(wrapped)
         best_grp = grp
         if grp.width <= max_width + 1e-6:
             return grp
     if best_grp is not None:
-        return _fit_mob(best_grp, max_width=max_width, min_font_size=MIN_FONT_SIZE)
+        fitted = _fit_mob(best_grp, max_width=max_width, min_font_size=MIN_FONT_SIZE)
+        if fitted.submobjects:
+            fitted._line_height = max(float(s.height) for s in fitted.submobjects)
+        return fitted
     return _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
 
 
@@ -1201,8 +1262,16 @@ def ar_bullets(
             from components.badges import icon_badge
             from components.icons import paired_icon_height
 
-            ic_dim = paired_icon_height(txt, min_height=0.52, max_height=0.96)
-            avail_w = max(2.0, float(max_width) - ic_dim - float(buff))
+            glyph_h = paired_icon_height(txt, min_height=0.46, max_height=0.82)
+            marker = icon_badge(
+                icon_name,
+                marker_col,
+                glyph_height=glyph_h,
+                shape="rounded",
+                bg=eff_bg,
+                stroke_width=1.8,
+            )
+            avail_w = max(2.0, float(max_width) - float(marker.width) - float(buff))
             if float(txt.width) > avail_w + 1e-4:
                 txt = ar_paragraph(
                     item,
@@ -1213,16 +1282,17 @@ def ar_bullets(
                     alignment="RIGHT",
                     max_lines=3,
                     allow_latin=allow_latin,
+                    prefer_full_width=True,
                 )
-                ic_dim = paired_icon_height(txt, min_height=0.52, max_height=0.96)
-            marker = icon_badge(
-                icon_name,
-                marker_col,
-                size=ic_dim,
-                shape="rounded",
-                bg=eff_bg,
-                stroke_width=1.8,
-            )
+                glyph_h = paired_icon_height(txt, min_height=0.46, max_height=0.82)
+                marker = icon_badge(
+                    icon_name,
+                    marker_col,
+                    glyph_height=glyph_h,
+                    shape="rounded",
+                    bg=eff_bg,
+                    stroke_width=1.8,
+                )
         else:
             marker = Dot(radius=0.085, color=marker_col)
         # Place Arabic text to the LEFT of the right-side bullet marker

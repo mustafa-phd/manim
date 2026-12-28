@@ -12,6 +12,7 @@ colors resolve through `theme.C` tokens.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import re
 
 import numpy as np
@@ -29,7 +30,6 @@ from manim import (
     Indicate,
     LaggedStart,
     LaggedStartMap,
-    Line,
     Rotate,
     RoundedRectangle,
     Succession,
@@ -51,7 +51,6 @@ from components.badges import (
     pill,
     qmark,
 )
-from components.cards import paper_sheet
 from components.icons import load_icon, paired_icon_height
 from components.layout import (
     HEADLINE_MAX_WIDTH,
@@ -120,20 +119,6 @@ def shot_bignum(text: str, size: int = 180, color: str = GOLD):
     return VGroup(_common_bignum(text, size=size, color=color))
 
 
-def plaque(width: float, height: float, color: str = GOLD, fill: str = C.SURFACE_DEEP, opacity: float = 0.88):
-    safe_w = min(float(width), float(SMPTE_SAFE_WIDTH))
-    safe_h = min(float(height), float(SMPTE_SAFE_HEIGHT))
-    return RoundedRectangle(
-        corner_radius=0.18, width=safe_w, height=safe_h,
-        fill_color=fill, fill_opacity=opacity,
-        stroke_color=color, stroke_width=4, stroke_opacity=0.85,
-    )
-
-
-def paper(width: float = 8.6, height: float = 5.4, tilt: float = 0.0, lines: int = 7, color: str = C.PAPER):
-    return paper_sheet(width=width, height=height, tilt=tilt, lines=lines, color=color)
-
-
 def container(width: float = 2.2, height: float = 0.95, color: str = SKY,
               label: str | None = None, label_color: str = C.CREAM):
     """Shipping container block backed by bundled `assets/icons/bootstrap/box-seam-fill.svg`."""
@@ -157,25 +142,6 @@ def container(width: float = 2.2, height: float = 0.95, color: str = SKY,
         lab.move_to(svg_box.get_center())
         mob.add(lab)
     return mob
-
-
-def seat(width: float = 0.52, color: str = TEAL, empty: bool = False):
-    """Seat icon backed by bundled `assets/icons/fa_pro/regular/chair-office.svg`."""
-    safe_w = min(float(width), float(SMPTE_SAFE_WIDTH))
-    safe_color = ensure_contrast(color, C.BG, large=True)
-    ic = load_icon(
-        "chair-office",
-        pack="fa_pro",
-        style="regular",
-        color=safe_color,
-        height=max(0.18, safe_w * 1.15),
-    )
-    ic.scale_to_fit_width(safe_w)
-    if empty:
-        ic.set_fill(opacity=0.0).set_stroke(safe_color, width=2.5, opacity=0.92)
-    else:
-        ic.set_fill(safe_color, opacity=0.95).set_stroke(width=0)
-    return VGroup(ic)
 
 
 def chair(width: float = 0.8, color: str = TEAL, plate_text: str | None = None, squash: float = 1.0):
@@ -210,10 +176,6 @@ def chair(width: float = 0.8, color: str = TEAL, plate_text: str | None = None, 
         fit(lab, max(0.35, safe_w * 0.72)).move_to(plate_mob.get_center())
         mob.add(plate_mob, lab)
     return mob
-
-
-def link(a, b, color: str = GOLD, opacity: float = 0.55, width: float = 5):
-    return Line(a, b, color=color, stroke_width=width, stroke_opacity=opacity)
 
 
 def pulse(*nodes, scale_factor: float = 1.25, color: str = GOLD, lag_ratio: float = 0.25):
@@ -589,6 +551,21 @@ def _prime_counters(mobs) -> None:
                 child.set_value(0)
 
 
+@contextmanager
+def _keep_plate_drifting(plate_mob, rate: float = 0.006):
+    """Attach a subtle ambient Ken Burns scale drift updater so background plates never freeze
+    during text reveals, step animations, or numeric counters."""
+    if plate_mob is None:
+        yield
+        return
+    updater = lambda m, dt: m.scale(1.0 + rate * dt)  # noqa: E731
+    plate_mob.add_updater(updater)
+    try:
+        yield
+    finally:
+        plate_mob.remove_updater(updater)
+
+
 def _cine_graph(scene, plate_mob, head, chunks: list, motion=None, cues=None, shot_prefix: str | None = None):
     """Internal diagram/network strategy for Chapters 8-10 (dispatched by `cine(mode="graph")`)."""
     scene.camera.background_color = C.BG
@@ -614,7 +591,7 @@ def _cine_graph(scene, plate_mob, head, chunks: list, motion=None, cues=None, sh
             cue_idx += 1
         else:
             head_rt = 0.9
-        reveal_text(scene, head, run_time=max(0.35, head_rt))
+        reveal_text(scene, head, run_time=max(0.35, head_rt), plate_mob=plate_mob)
     for chunk in chunks:
         if cue_idx < len(shot_cues):
             ck, ct = shot_cues[cue_idx]
@@ -632,14 +609,20 @@ def _cine_graph(scene, plate_mob, head, chunks: list, motion=None, cues=None, sh
         )
         for m in chunk.get_family():
             if isinstance(m, DecimalNumber) and hasattr(m, "_final_value") and m.get_value() != m._final_value:
-                scene.play(ChangeDecimalToValue(m, m._final_value), run_time=1.15, rate_func=EASE.standard)
+                scene.play(
+                    ChangeDecimalToValue(m, m._final_value),
+                    plate_mob.animate.scale(1.007),
+                    run_time=1.15,
+                    rate_func=EASE.standard,
+                )
     if motion is not None:
         if cue_idx < len(shot_cues):
             ck, ct = shot_cues[cue_idx]
             _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
             consumed.add(ck)
             cue_idx += 1
-        motion(scene)
+        with _keep_plate_drifting(plate_mob):
+            motion(scene)
     while cue_idx < len(shot_cues):
         ck, ct = shot_cues[cue_idx]
         _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
@@ -697,7 +680,7 @@ def _cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
             cue_idx += 1
         else:
             head_rt = 1.1
-        reveal_text(scene, head, run_time=max(0.35, head_rt))
+        reveal_text(scene, head, run_time=max(0.35, head_rt), plate_mob=plate_mob)
     on_screen = [plate_mob, head]
     for step in steps:
         mob, kind = step[0], step[1]
@@ -715,26 +698,33 @@ def _cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
             cue_idx += 1
 
         mob.set_z_index(10)
-        if kind == "rise":
-            scene.play(pop_in(mob, shift=UP * 0.28), run_time=_cue_run_time(scene, step_cue, 0.6), rate_func=EASE.enter)
-        elif kind == "fade":
-            scene.play(pop_in(mob), run_time=_cue_run_time(scene, step_cue, 0.6), rate_func=EASE.enter)
-        elif kind == "write":
-            reveal_text(scene, mob, run_time=_cue_run_time(scene, step_cue, 0.8))
-        elif kind == "create":
-            scene.play(Create(mob), run_time=_cue_run_time(scene, step_cue, 0.9), rate_func=EASE.enter)
-        elif kind == "grow":
-            scene.play(pop_in(mob, scale=0.82), run_time=_cue_run_time(scene, step_cue, 0.65), rate_func=EASE.expressive_enter)
-        elif kind == "pop":
-            scene.play(pop_in(mob, scale=1.18), run_time=_cue_run_time(scene, step_cue, 0.45), rate_func=EASE.expressive)
-        elif kind == "sweep":
-            scene.add(mob)
-            scene.play(Transform(mob, step[2]), run_time=_cue_run_time(scene, step_cue, 1.15), rate_func=EASE.standard)
-        elif kind == "count":
-            scene.add(mob)
-            scene.play(ChangeDecimalToValue(mob, mob._final_value), run_time=_cue_run_time(scene, step_cue, 1.15), rate_func=EASE.standard)
+        if kind == "write":
+            reveal_text(scene, mob, run_time=_cue_run_time(scene, step_cue, 0.8), plate_mob=plate_mob)
         else:
-            scene.play(pop_in(mob), run_time=_cue_run_time(scene, step_cue, 0.6), rate_func=EASE.enter)
+            step_rt = _cue_run_time(
+                scene,
+                step_cue,
+                1.15 if kind in ("sweep", "count") else (0.9 if kind == "create" else (0.45 if kind == "pop" else 0.6)),
+            )
+            drift_anim = plate_mob.animate.scale(1.0 + 0.006 * max(0.3, step_rt))
+            if kind == "rise":
+                scene.play(pop_in(mob, shift=UP * 0.28), drift_anim, run_time=step_rt, rate_func=EASE.enter)
+            elif kind == "fade":
+                scene.play(pop_in(mob), drift_anim, run_time=step_rt, rate_func=EASE.enter)
+            elif kind == "create":
+                scene.play(Create(mob), drift_anim, run_time=step_rt, rate_func=EASE.enter)
+            elif kind == "grow":
+                scene.play(pop_in(mob, scale=0.82), drift_anim, run_time=step_rt, rate_func=EASE.expressive_enter)
+            elif kind == "pop":
+                scene.play(pop_in(mob, scale=1.18), drift_anim, run_time=step_rt, rate_func=EASE.expressive)
+            elif kind == "sweep":
+                scene.add(mob)
+                scene.play(Transform(mob, step[2]), drift_anim, run_time=step_rt, rate_func=EASE.standard)
+            elif kind == "count":
+                scene.add(mob)
+                scene.play(ChangeDecimalToValue(mob, mob._final_value), drift_anim, run_time=step_rt, rate_func=EASE.standard)
+            else:
+                scene.play(pop_in(mob), drift_anim, run_time=step_rt, rate_func=EASE.enter)
         on_screen.append(mob)
     while cue_idx < len(shot_cues):
         ck, ct = shot_cues[cue_idx]
@@ -789,13 +779,18 @@ def _cine_custom(
         if placed_head.width > 0.1:
             rt = min(0.7, scene.dur(begin_cue, cap=0.7))
             ts = cue_word_timestamps(scene, placed_head, begin_cue, rt)
-            scene.play(write_rtl(placed_head, word_timestamps=ts, total_duration=rt), run_time=rt)
+            scene.play(
+                write_rtl(placed_head, word_timestamps=ts, total_duration=rt),
+                plate_mob.animate.scale(1.0 + 0.006 * max(0.3, rt)),
+                run_time=rt,
+            )
         lock_2d_hud(scene, plate_mob, placed_head)
     else:
         placed_head = _place_opening_headline(head)
 
     if animate_fn is not None:
-        animate_fn(scene, placed_head)
+        with _keep_plate_drifting(plate_mob):
+            animate_fn(scene, placed_head)
 
     if end_cue is not None:
         lock_2d_hud(scene, plate_mob, placed_head, *(hud_mobs or ()))
@@ -975,11 +970,11 @@ def play_rehook_beat(
         rt = min(0.75, float(scene.dur(cue_key, cap=0.75))) if hasattr(scene, "dur") else 0.65
         rt = max(0.35, rt)
         label = fit(shot_big(text, size=38, color=C.CREAM), 7.6)
-        ic_dim = paired_icon_height(label, min_height=0.48, max_height=0.96)
+        glyph_h = paired_icon_height(label, min_height=0.44, max_height=0.84)
         ic = icon_badge(
             resolved_icon,
             accent,
-            size=ic_dim,
+            glyph_height=glyph_h,
             shape="rounded",
             fill=C.SURFACE_DEEP,
             bg=C.BG,
@@ -1002,9 +997,14 @@ def play_rehook_beat(
             if word_timestamps is not None
             else cue_word_timestamps(scene, text, cue_key, rt, relative=False)
         )
-        scene.play(
+        rehook_anims = [
             pop_in(badge, shift=UP * 0.14),
             write_rtl(label[0], word_timestamps=ts, total_duration=rt),
+        ]
+        if plate_mob is not None:
+            rehook_anims.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, rt)))
+        scene.play(
+            *rehook_anims,
             run_time=rt,
             rate_func=EASE.enter,
         )
@@ -1018,11 +1018,11 @@ def play_rehook_beat(
     rt = min(float(scene.dur(cue_key, cap=1.1)), 1.1) if hasattr(scene, "dur") else 0.85
     rt = max(0.35, min(rt, 1.2))
     lbl = fit(shot_big(text, size=42, color=C.CREAM), 5.8)
-    ic_dim = paired_icon_height(lbl, min_height=0.50, max_height=1.00)
+    glyph_h = paired_icon_height(lbl, min_height=0.46, max_height=0.88)
     ic = icon_badge(
         resolved_icon,
         accent,
-        size=ic_dim,
+        glyph_height=glyph_h,
         shape="rounded",
         fill=C.SURFACE_DEEP,
         bg=C.BG,
@@ -1047,10 +1047,15 @@ def play_rehook_beat(
         if word_timestamps is not None
         else cue_word_timestamps(scene, text, cue_key, rt, relative=True)
     )
-    scene.play(
+    rehook_anims = [
         pop_in(badge[0], shift=UP * 0.14),
         pop_in(ic, shift=UP * 0.14),
         write_rtl(lbl, word_timestamps=ts, total_duration=rt),
+    ]
+    if plate_mob is not None:
+        rehook_anims.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, rt)))
+    scene.play(
+        *rehook_anims,
         run_time=rt,
         rate_func=EASE.enter,
     )

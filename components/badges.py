@@ -18,7 +18,7 @@ from components.icons import (ICONS_ROOT, _harmonious_secondary_color,
                               load_icon, paired_icon_height, resolve_icon_path)
 from components.layout import LayoutOverflowError, fit as _fit_mob
 from components.tokens import (C, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE,
-                               alpha_composite_hex, best_text_color,
+                               alpha_composite_hex,
                                ensure_contrast,
                                safe_ui_opacity as _safe_ui_opacity,
                                text_color as _text_color,
@@ -47,11 +47,6 @@ VIOLET, GREEN, SKY, CLAY = C.VIOLET, C.GREEN, C.ACCENT, C.CLAY
 SECONDARY = {
     GOLD: CORAL, CORAL: GOLD, TEAL: SKY, SKY: VIOLET,
     VIOLET: TEAL, GREEN: GOLD, CLAY: GOLD,
-}
-_DEEP_SECOND = {
-    GOLD: C.GOLD_DEEP, TEAL: C.TEAL_DEEP, CORAL: C.DANGER_DEEP,
-    SKY: C.NAVY_DEEP, VIOLET: C.SURFACE, GREEN: C.TEAL_DEEP,
-    CLAY: C.AMBER_DARK, CREAM: GOLD,
 }
 BRAND_MAP = {
     "facebook": "facebook", "youtube": "youtube",
@@ -180,6 +175,9 @@ def safe_deep_icon(name, color, bg, height=0.8, *, max_width=None):
     return deep_icon(name, safe_primary, height=height, bg=bg, max_width=max_width)
 
 
+_CIRCLE_INNER_RATIO_CAP = 0.64  # Inscribed square diagonal 0.64 * sqrt(2) = 0.905 < 1.0 (zero circle clipping)
+
+
 def icon_badge(
     name,
     accent=GOLD,
@@ -196,30 +194,31 @@ def icon_badge(
     bg=C.BG,
     stroke_width=2.0,
 ):
-    """Styled dark-glass icon container housing a prominent, theme-matched adapted icon.
+    """Styled dark-glass icon container housing a prominent, theme-matched adapted SVG glyph.
 
-    Uses a crisp 0.74 inner glyph fill ratio (instead of shrinking icons inside a 0.56 box)
-    so the actual inner icon glyph reads boldly alongside Arabic headings while respecting
-    container padding (`<= 0.75 * container.width`). When `paired_text` is provided, sizes
-    the badge via `paired_icon_height(...)` (`4/3 ~= 1.33x`); when `glyph_height` is
-    provided, sizes the inner glyph directly and wraps it in a proportional container.
+    When `paired_text` is provided, the **inner SVG glyph itself** scales to
+    `paired_icon_height(paired_text)` (`4/3 ~= 1.33x` paired text line height) and the outer
+    container wraps it with safe padding. For `shape="circle"`, enforces an inscribed-square
+    fill ratio (`<= 0.64`) so SVG glyph corners never clip circular badge borders.
     """
     eff_surface = alpha_composite_hex(fill, C.BG if bg is None else bg, opacity)
     safe_accent = _ui_color(accent, eff_surface)
     border_op = _safe_ui_opacity(safe_accent, eff_surface, 0.85)
-    ratio = max(0.55, min(0.75, float(icon_ratio)))
+    is_circle = str(shape).strip().lower() == "circle"
+    base_ratio = max(0.55, min(0.75, float(icon_ratio)))
+    eff_ratio = min(base_ratio, _CIRCLE_INNER_RATIO_CAP) if is_circle else base_ratio
+
     if glyph_height is not None:
         inner_dim = max(0.32, float(glyph_height))
-        dim = max(0.42, inner_dim / ratio)
+        dim = max(0.42, inner_dim / eff_ratio)
+    elif paired_text is not None:
+        inner_dim = paired_icon_height(paired_text, min_height=min_size, max_height=max_size)
+        dim = max(0.42, inner_dim / eff_ratio)
     else:
-        resolved_size = (
-            paired_icon_height(paired_text, min_height=min_size, max_height=max_size)
-            if paired_text is not None
-            else float(size)
-        )
-        dim = max(0.42, float(resolved_size))
-        inner_dim = dim * ratio
-    if str(shape).strip().lower() == "circle":
+        dim = max(0.42, float(size))
+        inner_dim = dim * eff_ratio
+
+    if is_circle:
         box = Circle(
             radius=dim / 2.0,
             fill_color=fill,
@@ -372,16 +371,26 @@ def build_inline_metric_unit(
         metric_line = val_mob
 
     if max_width is not None and float(max_width) > 0:
-        _fit_mob(metric_line, max_width=float(max_width), min_font_size=MIN_FONT_SIZE)
-        if unit_mob is not None:
-            unit_mob.set_y(val_mob.get_center()[1])
+        cap_w = float(max_width)
+        if unit_mob is not None and float(metric_line.width) > cap_w + 1e-4:
+            # Scale the larger numeric value down toward MIN_FONT_SIZE first so unit stays
+            # on the exact same single line without premature clamping at unit's MIN_FONT_SIZE
+            avail_val_w = cap_w - float(unit_mob.width) - float(buff)
+            if avail_val_w > 0.4 and float(val_mob.width) > avail_val_w:
+                _fit_mob(val_mob, max_width=avail_val_w, min_font_size=MIN_FONT_SIZE)
+                metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff)
+                unit_mob.set_y(val_mob.get_center()[1])
+        if float(metric_line.width) > cap_w + 1e-4:
+            _fit_mob(metric_line, max_width=cap_w, min_font_size=MIN_FONT_SIZE)
+            if unit_mob is not None:
+                unit_mob.set_y(val_mob.get_center()[1])
         if strict and (
             getattr(metric_line, "_fit_clamped", False)
-            or float(metric_line.width) > float(max_width) + 1e-3
+            or float(metric_line.width) > cap_w + 1e-3
         ):
             raise LayoutOverflowError(
                 f"Single-line metric ({clean_val!r}, unit={unit!r}) width={metric_line.width:.2f} "
-                f"exceeds max_width={float(max_width):.2f} at MIN_FONT_SIZE={MIN_FONT_SIZE}pt."
+                f"exceeds max_width={cap_w:.2f} at MIN_FONT_SIZE={MIN_FONT_SIZE}pt."
             )
     return metric_line, val_mob, unit_mob
 
@@ -508,11 +517,11 @@ def status_chip(label_text, accent=GOLD, icon_name=None, fill=C.BG,
     )
     ic = None
     if icon_name:
-        ic_dim = paired_icon_height(txt, min_height=0.48, max_height=0.96)
+        glyph_h = paired_icon_height(txt, min_height=0.44, max_height=0.84)
         ic = icon_badge(
             icon_name,
             safe_accent,
-            size=ic_dim,
+            glyph_height=glyph_h,
             shape="rounded",
             fill=C.SURFACE_DEEP,
             bg=fill,
@@ -543,11 +552,11 @@ def institutional_seal(label_text, accent=CORAL, fill=C.CRIMSON_DARK, icon_name=
     )
     ic = None
     if icon_name:
-        ic_dim = paired_icon_height(txt, min_height=0.54, max_height=1.10)
+        glyph_h = paired_icon_height(txt, min_height=0.48, max_height=0.90)
         ic = icon_badge(
             icon_name,
             safe_accent,
-            size=ic_dim,
+            glyph_height=glyph_h,
             shape="circle",
             fill=C.SURFACE_DEEP,
             bg=fill,
@@ -635,12 +644,25 @@ def icon_label_block(
         aligned_edge=RIGHT,
         strict_single_line=True,
     )
-    ic_dim = paired_icon_height(
+    glyph_h = paired_icon_height(
         t_mob,
-        min_height=0.52,
-        max_height=min(1.20, float(max_width) * 0.28),
+        min_height=0.46,
+        max_height=min(0.92, float(max_width) * 0.22),
     )
-    final_text_max_w = max(2.0, float(max_width) - ic_dim - float(buff))
+    if with_badge:
+        icon_mob = icon_badge(
+            icon_name,
+            safe_accent,
+            glyph_height=glyph_h,
+            shape="circle",
+            fill=C.SURFACE_CARD,
+            opacity=0.92,
+            bg=eff_bg,
+            stroke_width=2.2,
+        )
+    else:
+        icon_mob = safe_deep_icon(icon_name, safe_accent, eff_bg, height=glyph_h, max_width=glyph_h * 1.15)
+    final_text_max_w = max(2.0, float(max_width) - float(icon_mob.width) - float(buff))
     if float(t_mob.width) > final_text_max_w + 1e-4:
         t_mob = fit_arabic_text(
             str(title),
@@ -652,25 +674,24 @@ def icon_label_block(
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        ic_dim = paired_icon_height(
+        glyph_h = paired_icon_height(
             t_mob,
-            min_height=0.52,
-            max_height=min(1.20, float(max_width) * 0.28),
+            min_height=0.46,
+            max_height=min(0.92, float(max_width) * 0.22),
         )
-
-    if with_badge:
-        icon_mob = icon_badge(
-            icon_name,
-            safe_accent,
-            size=ic_dim,
-            shape="circle",
-            fill=C.SURFACE_CARD,
-            opacity=0.92,
-            bg=eff_bg,
-            stroke_width=2.2,
-        )
-    else:
-        icon_mob = safe_deep_icon(icon_name, safe_accent, eff_bg, height=ic_dim, max_width=ic_dim * 1.15)
+        if with_badge:
+            icon_mob = icon_badge(
+                icon_name,
+                safe_accent,
+                glyph_height=glyph_h,
+                shape="circle",
+                fill=C.SURFACE_CARD,
+                opacity=0.92,
+                bg=eff_bg,
+                stroke_width=2.2,
+            )
+        else:
+            icon_mob = safe_deep_icon(icon_name, safe_accent, eff_bg, height=glyph_h, max_width=glyph_h * 1.15)
 
     if subtitle:
         s_mob = fit_arabic_text(
@@ -830,16 +851,15 @@ def kpi_badge(
 
     ic = None
     if icon_name:
-        ic_dim = (
-            float(icon_size)
-            if icon_size is not None
-            else paired_icon_height(
+        if icon_size is not None:
+            ic = icon_badge(icon_name, safe_accent, size=float(icon_size), shape="rounded", bg=eff_bg)
+        else:
+            glyph_h = paired_icon_height(
                 metric_line,
-                min_height=0.56,
-                max_height=min(1.45, max(0.85, float(width) * 0.28)),
+                min_height=0.50,
+                max_height=min(1.08, max(0.72, float(width) * 0.22)),
             )
-        )
-        ic = icon_badge(icon_name, safe_accent, size=ic_dim, shape="rounded", bg=eff_bg)
+            ic = icon_badge(icon_name, safe_accent, glyph_height=glyph_h, shape="rounded", bg=eff_bg)
         stack.next_to(ic, LEFT, buff=0.26)
         ic.set_y(metric_line.get_center()[1])
         inner = Group(stack, ic)
@@ -914,33 +934,14 @@ def divider(color=GOLD, width=1.35, stroke_width=5, opacity=0.9, bg=None):
                 color=safe_color, stroke_width=stroke_width, stroke_opacity=safe_op)
 
 
-def emblem_medallion(icon_name, color=GOLD, radius=0.68, fill=C.SURFACE,
-                     icon_scale=0.96, stroke_width=2.6):
-    """Clean circular institutional medallion housing a single bundled SVG icon."""
-    eff_bg = alpha_composite_hex(fill, C.BG, 0.94)
-    safe_color = _ui_color(color, eff_bg)
-    outer = Circle(
-        radius=radius, fill_color=fill, fill_opacity=0.94,
-        stroke_color=safe_color, stroke_width=stroke_width,
-    )
-    inner_op = _safe_ui_opacity(safe_color, eff_bg, 0.25)
-    inner = Circle(
-        radius=radius * 0.88, fill_opacity=0,
-        stroke_color=safe_color, stroke_width=0.9, stroke_opacity=inner_op,
-    )
-    ic = deep_icon(icon_name, safe_color, height=radius * icon_scale, bg=eff_bg)
-    ic.move_to(outer.get_center())
-    return VGroup(outer, inner, ic)
-
-
 __all__ = [
     "REPO_ROOT", "ICONS", "FA", "BRANDS",
     "CREAM", "GOLD", "TEAL", "CORAL", "VIOLET", "GREEN", "SKY", "CLAY",
     "SECONDARY", "BRAND_MAP", "FA_MAP",
-    "ensure_contrast", "best_text_color",
+    "ensure_contrast",
     "icon", "deep_icon", "safe_deep_icon", "icon_badge", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
     "fit_arabic_text",
     "headline", "label_plate", "pill", "status_chip", "institutional_seal",
     "bottom_note", "icon_label_block", "icon_label_list", "kpi_badge",
-    "qmark", "divider", "emblem_medallion",
+    "qmark", "divider",
 ]

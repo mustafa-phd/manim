@@ -229,7 +229,7 @@ def progress_bar_rtl(
     value_text=None,
     is_percent=False,
     color=C.GOLD,
-    track_color=C.TRACK,
+    track_color=C.TRACK_DARK,
     width=6.2,
     height=0.24,
     label_size=38,
@@ -237,10 +237,10 @@ def progress_bar_rtl(
     tilt_deg=18,
     bg=C.BG,
 ):
-    """True-3D RTL progress bar built on unstroked level-tilted Prisms growing right-to-left."""
+    """True-3D RTL progress bar built on crisp dark-mode matte Prisms growing right-to-left."""
     clamped = max(0.01, min(1.0, float(frac)))
     safe_size = max(MIN_FONT_SIZE, int(label_size))
-    safe_track = _ui_color(track_color, bg)
+    safe_track = C.TRACK_DARK if str(track_color).upper() == C.TRACK.upper() else str(track_color)
     safe_fill = _ui_color(color, bg)
     lbl_fg = _text_color(C.CREAM, bg)
     val_fg = _text_color(color, bg)
@@ -274,7 +274,7 @@ def progress_bar_rtl(
     bar_h = max(0.16, float(height))
     bar_d = max(0.12, float(depth))
 
-    track_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_track, 0.78, bg=bg)
+    track_op = 0.96
     fill_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_fill, 0.98, bg=bg)
 
     track = Prism(
@@ -283,6 +283,7 @@ def progress_bar_rtl(
         fill_opacity=track_op,
         stroke_width=0,
     )
+    track.set_shade_in_3d(False)
     fill_w = max(0.06, eff_w * clamped)
     fill = Prism(
         dimensions=[fill_w, bar_h * 0.96, bar_d],
@@ -290,16 +291,10 @@ def progress_bar_rtl(
         fill_opacity=fill_op,
         stroke_width=0,
     )
+    fill.set_shade_in_3d(False)
     fill.align_to(track, RIGHT).set_y(track.get_center()[1])
-    spec_cap = Prism(
-        dimensions=[fill_w * 0.96, max(0.04, bar_h * 0.16), bar_d * 0.88],
-        fill_color=C.CREAM,
-        fill_opacity=_dark_ui_opacity(C.CREAM, 0.50, bg=bg),
-        stroke_width=0,
-    )
-    spec_cap.align_to(fill, RIGHT).align_to(fill, UP)
 
-    bar_grp = VGroup(track, fill, spec_cap)
+    bar_grp = VGroup(track, fill)
     _apply_level_tilt(bar_grp, tilt_deg)
 
     front_z = bar_grp.get_z() + bar_grp.depth / 2.0 + 0.06
@@ -436,7 +431,7 @@ def bar_chart_rtl(
     label_size=38,
     is_percent=False,
     show_scale_axis=False,
-    track_color=C.TRACK,
+    track_color=C.TRACK_DARK,
     depth=0.22,
     tilt_deg=18,
     bg=C.BG,
@@ -523,7 +518,7 @@ def gauge_rtl(
     radius=1.45,
     stroke_width=22.0,
     color=C.GOLD,
-    track_color=C.TRACK,
+    track_color=None,
     value_size=68,
     label_size=38,
     depth=0.34,

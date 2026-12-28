@@ -87,23 +87,20 @@ def frame_3d_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y):
     return mob
 
 
-def _resolve_3d_arc_color(color, bg=C.BG):
-    """Resolve an extruded 3D arc color that preserves WCAG AA contrast under directional lighting.
+_DARK_GAUGE_TRACK = "#3A2468"
 
-    Violet/purple hues (`b > g` and `r > g`) can wash out under bright 3D specular shading;
-    deepens overly pale lavender/violet toward rich institutional violet while guaranteeing
-    `>= 3.0:1` SC 1.4.11 contrast against `bg`.
-    """
+
+def _resolve_3d_arc_color(color, bg=C.BG):
+    """Resolve a crisp dark-mode 3D arc color that resists specular washout and meets WCAG AA."""
     base_hex = _ui_color(color or C.GOLD, bg)
     try:
         r, g, b = hex_to_rgb(base_hex)
     except ValueError:
         return base_hex
-    # Detect violet/purple hue family (blue-dominant with red secondary and low green)
+    # Deepen overly pale lavender/lilac into rich high-contrast institutional violet
     if b >= 160 and b > g * 1.25 and r > g * 1.05:
-        # Deepen pale lavender slightly to resist specular washout while keeping >= 4.5:1 on dark BG
-        cand = rgb_to_hex((r * 0.86, g * 0.72, min(255.0, b * 0.96)))
-        if contrast_ratio(cand, bg) >= WCAG_AA_LARGE:
+        cand = rgb_to_hex((r * 0.78, g * 0.62, min(255.0, b * 0.98)))
+        if contrast_ratio(cand, bg) >= WCAG_AA_LARGE and contrast_ratio(cand, _DARK_GAUGE_TRACK) >= WCAG_AA_LARGE:
             return cand
     return base_hex
 
@@ -155,6 +152,7 @@ def _extruded_arc_3d(
     )
     if hasattr(surf, "set_sheen"):
         surf.set_sheen(0.0)
+    surf.set_shade_in_3d(False)
     return surf
 
 
@@ -173,15 +171,19 @@ def radial_gauge_3d(
     clockwise=True,
     tilt_deg=None,
 ):
-    """True-3D extruded radial / arc gauge with flat, un-tilted 2D Arabic labels,
-    clean 0% empty tracks, and specular-safe WCAG AA progress arcs."""
+    """True-3D extruded radial gauge with crisp dark-mode WCAG AA contrast, zero pale-lilac
+    washout, clean 0% empty tracks, and flat un-tilted camera-facing Arabic subtitles."""
     raw_frac = max(0.0, min(1.0, float(fraction)))
     is_zero = _is_zero_gauge_fraction(raw_frac, center_label=center_label)
     frac = 0.0 if is_zero else raw_frac
 
     arc_color = _resolve_3d_arc_color(color or C.GOLD, C.BG)
-    ring_track_color = _ui_color(track_color or C.TRACK, C.BG)
-    track_op = _dark_ui_opacity(ring_track_color, 0.90)
+    # Use crisp dark-mode recess track instead of washed-out pale lilac C.TRACK
+    if track_color is None or str(track_color).upper() == C.TRACK.upper():
+        ring_track_color = _DARK_GAUGE_TRACK
+    else:
+        ring_track_color = str(track_color)
+    track_op = 0.94
     arc_op = _dark_ui_opacity(arc_color, 0.98)
 
     if is_zero:
@@ -274,14 +276,12 @@ def radial_gauge_3d(
     gauge.core = core
     gauge.readout = readout
     gauge.subtitle = sub_mob
+    gauge.arc_color = arc_color
+    gauge.track_color = ring_track_color
     return gauge
-
-
-arc_gauge_3d = radial_gauge_3d
 
 
 __all__ = [
     "frame_3d_safe",
     "radial_gauge_3d",
-    "arc_gauge_3d",
 ]

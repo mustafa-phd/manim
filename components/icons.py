@@ -826,7 +826,10 @@ def paired_icon_height(
         line_h = getattr(text_mobj, "_line_height", None)
         if line_h is not None and float(line_h) > 0:
             base_h = float(line_h)
-        elif getattr(text_mobj, "_is_multiline_text", False) and getattr(text_mobj, "submobjects", None):
+        elif (
+            getattr(text_mobj, "_is_multiline_text", False)
+            or getattr(text_mobj, "_is_ar_multiline", False)
+        ) and getattr(text_mobj, "submobjects", None):
             base_h = max(float(getattr(sub, "height", 0.0)) for sub in text_mobj.submobjects)
         else:
             base_h = float(getattr(text_mobj, "height", 0.0))
@@ -842,26 +845,6 @@ def paired_icon_height(
     if max_height is not None:
         target = min(float(max_height), target)
     return float(target)
-
-
-def simple_icon(
-    name: str,
-    color: str | None = None,
-    height: float = 0.8,
-    pack: str | None = None,
-    style: str | None = None,
-    icons_root: Path | str | None = None,
-):
-    """Load a clean, uncluttered single-color SVG icon from bundled `assets/icons/` (zero stacked layers)."""
-    return load_icon(
-        name,
-        pack=pack,
-        style=style,
-        color=color,
-        secondary_color=None,
-        height=height,
-        icons_root=icons_root,
-    )
 
 
 def __getattr__(name: str):
@@ -893,5 +876,4 @@ __all__ = [
     "load_sanitized_svg_mobject",
     "load_icon_svg_text",
     "load_icon",
-    "simple_icon",
 ]

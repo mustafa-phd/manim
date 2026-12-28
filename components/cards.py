@@ -3,10 +3,9 @@
 Designed to eliminate repeated card/panel boilerplate across shots01..14
 while enforcing WCAG 2.2 AA contrast and RTL visual hierarchy.
 """
-import math
 from pathlib import Path
 
-from manim import (DOWN, LEFT, ORIGIN, OUT, RIGHT, UP, Group, ImageMobject, Line,
+from manim import (DOWN, LEFT, ORIGIN, OUT, RIGHT, UP, Group, ImageMobject,
                    Prism, Rectangle, RoundedRectangle, VGroup)
 
 from components.arabic import ar_bullets, ar_paragraph
@@ -16,7 +15,6 @@ from components.badges import (CORAL, CREAM, GOLD, TEAL,
                                fit_arabic_text, icon_badge)
 from components.icons import paired_icon_height
 from components.layout import fit as _fit_mob
-from components.plates import atomic_save_image as atomic_save_image
 from components.tokens import (C, MIN_FONT_SIZE, SIZE, WCAG_AA_LARGE,
                                alpha_composite_hex, contrast_ratio,
                                safe_ui_opacity as _safe_ui_opacity,
@@ -116,8 +114,8 @@ def _build_single_line_card_header(
     safe_pt = max(MIN_FONT_SIZE, int(title_size))
     ic = None
     if icon_name and icon_inline:
-        est_ic = min(icon_max_h, max(icon_min_h, 0.58))
-        avail_w = max(1.8, float(max_inner) - est_ic - float(icon_buff))
+        est_badge = min(icon_max_h, max(icon_min_h, 0.72))
+        avail_w = max(1.8, float(max_inner) - est_badge - float(icon_buff))
         t_mob = fit_arabic_text(
             str(title),
             max_width=avail_w,
@@ -128,9 +126,17 @@ def _build_single_line_card_header(
             aligned_edge=aligned_edge,
             strict_single_line=True,
         )
-        ic_dim = paired_icon_height(t_mob, min_height=icon_min_h, max_height=icon_max_h)
-        final_avail_w = max(1.8, float(max_inner) - ic_dim - float(icon_buff))
+        max_glyph_cap = min(icon_max_h * 0.74, float(max_inner) * 0.24)
+        glyph_h = paired_icon_height(t_mob, min_height=max(0.42, icon_min_h * 0.74), max_height=max_glyph_cap)
+        ic = icon_badge(icon_name, safe_accent, glyph_height=glyph_h, shape=icon_shape, bg=eff_bg)
+        final_avail_w = max(1.8, float(max_inner) - float(ic.width) - float(icon_buff))
         if float(t_mob.width) > final_avail_w + 1e-4:
+            # If title at MIN_FONT_SIZE barely overflows due to wider 1.33x badge, tighten badge cap cleanly
+            min_title_w = float(t_mob.width) * (float(MIN_FONT_SIZE) / float(getattr(t_mob, "_effective_font_size", safe_pt)))
+            if min_title_w > final_avail_w and min_title_w < float(max_inner) - 0.56 - float(icon_buff):
+                tight_badge = max(0.56, float(max_inner) - min_title_w - float(icon_buff) - 0.02)
+                ic = icon_badge(icon_name, safe_accent, size=tight_badge, shape=icon_shape, bg=eff_bg)
+                final_avail_w = max(1.8, float(max_inner) - float(ic.width) - float(icon_buff))
             t_mob = fit_arabic_text(
                 str(title),
                 max_width=final_avail_w,
@@ -141,8 +147,6 @@ def _build_single_line_card_header(
                 aligned_edge=aligned_edge,
                 strict_single_line=True,
             )
-            ic_dim = paired_icon_height(t_mob, min_height=icon_min_h, max_height=icon_max_h)
-        ic = icon_badge(icon_name, safe_accent, size=ic_dim, shape=icon_shape, bg=eff_bg)
         t_mob.next_to(ic, LEFT, buff=icon_buff)
         ic.set_y(t_mob.get_center()[1])
         header_mob = Group(t_mob, ic)
@@ -159,8 +163,8 @@ def _build_single_line_card_header(
         strict_single_line=True,
     )
     if icon_name:
-        ic_dim = paired_icon_height(t_mob, min_height=max(0.56, icon_min_h), max_height=icon_max_h)
-        ic = icon_badge(icon_name, safe_accent, size=ic_dim, shape="circle", bg=eff_bg)
+        glyph_h = paired_icon_height(t_mob, min_height=max(0.44, icon_min_h * 0.74), max_height=icon_max_h * 0.74)
+        ic = icon_badge(icon_name, safe_accent, glyph_height=glyph_h, shape="circle", bg=eff_bg)
         header_mob = Group(ic, t_mob).arrange(DOWN, buff=0.18, aligned_edge=aligned_edge)
         return header_mob, t_mob, ic
     return t_mob, t_mob, None
@@ -202,17 +206,19 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
     body_mob = None
     if subtitle:
         div_op = _safe_ui_opacity(safe_accent, eff_bg, 0.90)
-        div_mob = divider(color=safe_accent, width=min(1.8, max_inner * 0.48), stroke_width=3.2, opacity=div_op, bg=eff_bg)
+        div_mob = divider(color=safe_accent, width=max_inner, stroke_width=3.2, opacity=div_op, bg=eff_bg)
         parts.append(div_mob)
         s_fg = ensure_contrast(C.TEXT_LAVENDER, eff_bg)
-        body_mob = fit_arabic_text(
-            subtitle,
+        body_mob = ar_paragraph(
+            str(subtitle),
             max_width=max_inner,
             size=safe_sub_pt,
             color=s_fg,
-            bg=eff_bg,
-            max_lines=3,
+            line_buff=0.12,
             aligned_edge=aligned_edge,
+            max_lines=3,
+            prefer_full_width=True,
+            allow_latin=any(ch.isdigit() or ("A" <= ch <= "Z") or ("a" <= ch <= "z") for ch in str(subtitle)),
         )
         parts.append(body_mob)
 
@@ -329,8 +335,8 @@ def _build_glass_card_body(
     div_mob = None
     body_parts = []
     if body or bullets:
-        rule_op = _safe_ui_opacity(safe_accent, eff_bg, 0.80)
-        div_mob = divider(color=safe_accent, width=min(2.1, max_inner * 0.50), stroke_width=2.6, opacity=rule_op, bg=eff_bg)
+        rule_op = _safe_ui_opacity(safe_accent, eff_bg, 0.82)
+        div_mob = divider(color=safe_accent, width=max_inner, stroke_width=2.6, opacity=rule_op, bg=eff_bg)
     if body:
         b_mob = ar_paragraph(
             str(body),
@@ -556,7 +562,7 @@ def _get_card_spec(card):
     return None
 
 
-def _resize_card_height(card, target_h):
+def _resize_card_height(card, target_h, *, min_pad_y=None):
     """Rebuild a `glass_card`, `info_card`, `stat_card`, or `kpi_badge` shell IN-PLACE to `target_h`."""
     spec = _get_card_spec(card)
     if not spec:
@@ -564,7 +570,9 @@ def _resize_card_height(card, target_h):
     content = getattr(card, "content", None)
     if content is None:
         return card
-    min_safe_h = float(content.height) + (CARD_MIN_PAD_Y if spec.get("content_align") == "top" else 0.56)
+    default_pad = CARD_MIN_PAD_Y if spec.get("content_align") == "top" else 0.56
+    eff_min_pad = float(min_pad_y) if min_pad_y is not None else default_pad
+    min_safe_h = float(content.height) + eff_min_pad
     eff_h = max(float(target_h), min_safe_h)
     if abs(eff_h - float(spec["height"])) <= 1e-3:
         return card
@@ -645,9 +653,47 @@ def _resize_card_height(card, target_h):
 _resize_glass_card_height = _resize_card_height
 
 
+def _unify_framed_photo_scrims(cards):
+    """Unify caption scrim heights across sibling `framed_labeled_photo` cards strictly within frame bounds."""
+    framed_items = [c for c in cards if getattr(c, "_framed_photo_spec", None) is not None]
+    if len(framed_items) < 2:
+        return
+    max_strip_h = max(float(c._framed_photo_spec["strip_h"]) for c in framed_items)
+    for c in framed_items:
+        spec = c._framed_photo_spec
+        photo_ref = spec["photo_ref"]
+        photo_h = float(photo_ref.height)
+        target_h = min(max_strip_h, photo_h)
+        if abs(target_h - float(spec["strip_h"])) <= 1e-3:
+            continue
+        card_w = float(photo_ref.width)
+        new_strip = Rectangle(
+            width=card_w,
+            height=target_h,
+            fill_color=spec["strip_fill"],
+            fill_opacity=spec["strip_opacity"],
+            stroke_width=0,
+        )
+        new_strip.align_to(photo_ref, DOWN).align_to(photo_ref, LEFT)
+        lab = c.caption
+        align_key = spec["align_key"]
+        safe_pad_x = spec["safe_pad_x"]
+        cy = float(new_strip.get_center()[1])
+        if align_key == "RIGHT":
+            cx = float(new_strip.get_right()[0]) - safe_pad_x - float(lab.width) / 2.0
+        elif align_key == "LEFT":
+            cx = float(new_strip.get_left()[0]) + safe_pad_x + float(lab.width) / 2.0
+        else:
+            cx = float(new_strip.get_center()[0])
+        lab.move_to([cx, cy, float(lab.get_center()[2])])
+        c.submobjects = [c.card, new_strip, lab]
+        c.strip = new_strip
+        spec["strip_h"] = target_h
+
+
 def equalize_card_heights(cards, target_height=None):
     """Equalize heights across sibling `glass_card`, `info_card`, `stat_card`, `kpi_badge`,
-    and framed portrait/photo cards in-place."""
+    `framed_labeled_photo`, and framed portrait/photo cards in-place."""
     items = list(cards)
     resizable = [c for c in items if _get_card_spec(c) is not None]
     portraits = [
@@ -680,6 +726,7 @@ def equalize_card_heights(cards, target_height=None):
                 c.caption.next_to(c.portrait, DOWN, buff=0.14)
                 c.caption.align_to(c.portrait, RIGHT)
 
+    _unify_framed_photo_scrims(items)
     return items
 
 
@@ -863,7 +910,7 @@ def _compact_card_padding(mob, min_pad_y=0.56):
     for c in candidates:
         spec = _get_card_spec(c)
         if spec and float(spec["height"]) > target_h + 0.04:
-            _resize_card_height(c, target_h)
+            _resize_card_height(c, target_h, min_pad_y=min_pad_y)
             changed = True
     return changed
 
@@ -939,54 +986,55 @@ def framed_labeled_photo(
     strip_fill=C.SHADOW,
     strip_opacity=0.88,
     pad_x=0.26,
-    pad_y=0.22,
-    max_lines=3,
+    pad_y=0.20,
+    max_lines=2,
     alignment="CENTER",
     allow_latin=True,
     border_width=3.0,
 ):
-    """Canonical pure-relational framed photo card with strictly bounded Arabic caption strip.
+    """Framed photo card with strictly bounded Arabic caption scrim and sibling scrim parity.
 
-    Accepts either:
-    - a pre-built photo card / ImageMobject as ``photo``,
-    - an asset key/name + callable ``photo_factory(name, w, h, focal=..., border=..., darken=...)``, or
-    - a filesystem path to an image file.
-
-    Wraps Arabic captions strictly inside the card border with clean margins and uses
-    ONLY Manim relational positioning (``align_to``, ``next_to``, ``arrange``) with zero
-    raw ``move_to`` or ``shift`` calls.
+    Guarantees:
+    - Caption text never overflows left/right frame boundaries.
+    - Caption scrim never overflows top/bottom frame boundaries (`strip_h <= photo_ref.height`).
+    - Sibling `framed_labeled_photo` cards passed to `card_row` / `equalize_card_heights`
+      automatically unify caption scrim heights.
     """
     safe_pt = max(MIN_FONT_SIZE, int(caption_size))
     safe_pad_x = max(0.18, float(pad_x))
-    safe_pad_y = max(0.18, float(pad_y))
+    safe_pad_y = max(0.16, float(pad_y))
     align_key = str(alignment or "CENTER").strip().upper()
     caption_str = str(caption).strip()
     word_count = max(1, len(caption_str.split()))
 
     def _build_caption(target_w: float):
         inner_w = max(1.6, float(target_w) - 2.0 * safe_pad_x)
-        eff_lines = max(int(max_lines), 3)
+        eff_lines = max(1, int(max_lines))
         mob = ar_paragraph(
             caption_str,
             max_width=inner_w,
             size=safe_pt,
             color=ensure_contrast(caption_color, strip_fill),
-            line_buff=0.12,
+            line_buff=0.10,
             alignment=align_key,
             max_lines=eff_lines,
             allow_latin=allow_latin,
+            prefer_full_width=True,
         )
-        if mob.width > inner_w + 1e-4 and word_count > eff_lines:
+        if float(mob.width) > inner_w + 1e-4 and word_count > eff_lines:
             mob = ar_paragraph(
                 caption_str,
                 max_width=inner_w,
                 size=safe_pt,
                 color=ensure_contrast(caption_color, strip_fill),
-                line_buff=0.12,
+                line_buff=0.10,
                 alignment=align_key,
-                max_lines=max(eff_lines + 1, word_count),
+                max_lines=max(eff_lines + 1, min(4, word_count)),
                 allow_latin=allow_latin,
+                prefer_full_width=True,
             )
+        if float(mob.width) > inner_w + 1e-4:
+            mob.scale_to_fit_width(inner_w)
         return mob
 
     if callable(photo_factory):
@@ -1008,7 +1056,7 @@ def framed_labeled_photo(
             stroke_width=border_width,
         )
         frame.align_to(img, DOWN).align_to(img, LEFT)
-        card = Group(img, img, frame)
+        card = Group(img, frame)
     else:
         card = photo
         ref_w = float(card[1].width) if len(getattr(card, "submobjects", ())) >= 2 else float(card.width)
@@ -1016,7 +1064,14 @@ def framed_labeled_photo(
 
     photo_ref = card[1] if len(getattr(card, "submobjects", ())) >= 2 else card
     card_w = float(photo_ref.width)
-    strip_h = max(0.88, float(lab.height) + 2.0 * safe_pad_y)
+    card_h = float(photo_ref.height)
+    inner_w = max(0.8, card_w - 2.0 * safe_pad_x)
+    if float(lab.width) > inner_w + 1e-4:
+        lab.scale_to_fit_width(inner_w)
+    max_scrim_h = max(0.55, card_h * 0.45)
+    if float(lab.height) + 2.0 * safe_pad_y > max_scrim_h:
+        lab.scale_to_fit_height(max(0.28, max_scrim_h - 2.0 * safe_pad_y))
+    strip_h = min(card_h, max(0.78, float(lab.height) + 2.0 * safe_pad_y))
     strip = Rectangle(
         width=card_w,
         height=strip_h,
@@ -1026,55 +1081,32 @@ def framed_labeled_photo(
     )
     strip.align_to(photo_ref, DOWN).align_to(photo_ref, LEFT)
 
+    cy = float(strip.get_center()[1])
     if align_key == "RIGHT":
-        lab.next_to(strip, LEFT, buff=-(card_w - safe_pad_x))
+        cx = float(strip.get_right()[0]) - safe_pad_x - float(lab.width) / 2.0
     elif align_key == "LEFT":
-        lab.next_to(strip, RIGHT, buff=-(card_w - safe_pad_x))
+        cx = float(strip.get_left()[0]) + safe_pad_x + float(lab.width) / 2.0
     else:
-        lab.next_to(strip, UP, buff=-(strip_h + float(lab.height)) / 2.0)
+        cx = float(strip.get_center()[0])
+    lab.move_to([cx, cy, float(lab.get_center()[2])])
 
     framed = Group(card, strip, lab)
     framed.card = card
     framed.strip = strip
     framed.caption = lab
+    framed._framed_photo_spec = {
+        "photo_ref": photo_ref,
+        "strip_h": strip_h,
+        "strip_fill": strip_fill,
+        "strip_opacity": strip_opacity,
+        "safe_pad_x": safe_pad_x,
+        "align_key": align_key,
+    }
     return framed
-
-
-def paper_sheet(width=8.6, height=5.4, tilt=0.0, lines=7, color=C.PAPER,
-                stroke_color=None, rule_color=None, rule_opacity=0.95):
-    """Blank ruled paper sheet enforcing WCAG 2.2 SC 1.4.11 (>= 3.0:1) border & rule contrast."""
-    resolved_stroke = ensure_contrast(
-        C.GOLD_DEEP if stroke_color is None else stroke_color,
-        color,
-        large=True,
-        fallbacks=(C.GOLD_DEEP, C.AMBER_DARK, C.INK, C.CREAM),
-    )
-    resolved_rule = ensure_contrast(
-        C.BRONZE if rule_color is None else rule_color,
-        color,
-        large=True,
-        fallbacks=(C.BRONZE, C.GOLD_DEEP, C.AMBER_DARK, C.INK, C.CREAM),
-    )
-    sheet = RoundedRectangle(
-        corner_radius=0.08, width=width, height=height,
-        fill_color=color, fill_opacity=1,
-        stroke_color=resolved_stroke, stroke_width=3,
-    )
-    safe_rule_op = _safe_ui_opacity(resolved_rule, color, rule_opacity)
-    ruled = VGroup()
-    for i in range(lines):
-        y = height / 2 - 0.75 - i * (height - 1.5) / max(lines - 1, 1)
-        ln = Line([-width / 2 + 0.55, y, 0], [width / 2 - 0.55, y, 0],
-                  color=resolved_rule, stroke_width=2, stroke_opacity=safe_rule_op)
-        ruled.add(ln)
-    mob = VGroup(sheet, ruled)
-    if tilt:
-        mob.rotate(math.radians(tilt))
-    return mob
 
 
 __all__ = [
     "CARD_DEFAULT_PAD_Y", "CARD_MIN_PAD_Y", "CARD_DEFAULT_TOP_PAD", "CARD_MIN_TOP_PAD",
     "info_card", "glass_card", "stat_card", "comparison_columns",
-    "compare_card", "card_row", "equalize_card_heights", "framed_labeled_photo", "paper_sheet",
+    "compare_card", "card_row", "equalize_card_heights", "framed_labeled_photo",
 ]
