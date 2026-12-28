@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -741,9 +742,12 @@ def test_wave32b_single_line_cards_inline_metrics_and_episode_facts():
 
     # 3. Preserve Wave 31D Qi-only payment gateway copy & Arabic Qi localization in shots10_obstacles.py
     s10_src = (CHAPTERS_DIR / "shots10_obstacles.py").read_text(encoding="utf-8")
-    for forbidden in ("Areeba", "SwiftPay", "ZainCash", "AsiaPay", "FIB", "غوغل", "Pay By Qi", "Qi Gateway", "Qi Wallet"):
+    for forbidden in ("Areeba", "SwiftPay", "ZainCash", "AsiaPay", "FIB", "غوغل", "Pay By Qi", "Qi Gateway", "Qi Wallet", "بوابة كي"):
         assert forbidden not in s10_src, f"shots10_obstacles.py must not contain {forbidden!r}"
-    assert "دفع بواسطة كي" in s10_src, "shots10_obstacles.py must use Arabic 'دفع بواسطة كي'"
+    assert not re.search(r"(?<!ال)دفع بواسطة كي", s10_src), (
+        "shots10_obstacles.py must use 'الدفع بواسطة كي' (with الـ), never bare 'دفع بواسطة كي'"
+    )
+    assert "الدفع بواسطة كي" in s10_src, "shots10_obstacles.py must use Arabic 'الدفع بواسطة كي'"
     assert "محفظة كي" in s10_src, "shots10_obstacles.py must use Arabic 'محفظة كي'"
 
     pytest.importorskip("manim")
