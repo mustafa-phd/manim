@@ -5,6 +5,8 @@ icon in S124EndBridge with styled `icon_badge`, and preserves YouTube End-Screen
 """
 from __future__ import annotations
 
+from functools import partial
+
 from episode_facts import (
     FEASIBILITY_STUDY_PAGES_AR,
     REPORTED_SAVINGS_AR,
@@ -26,6 +28,7 @@ from chapters._helpers import (
     icon_label_list,
     kpi_badge,
     lock_2d_hud as _lock_2d_hud,
+    progress_bar_rtl,
     rtl_grid,
     rtl_row,
     timeline_nodes_rtl,
@@ -33,8 +36,12 @@ from chapters._helpers import (
 from components import ShotScene
 from components.badges import icon_badge
 from components.cards import card_row, framed_labeled_photo
-from components.shot_helpers import _hdr_kw, shot_big as big
-from components.tokens import C, EASE
+from components.shot_helpers import (
+    _hdr_kw,
+    play_rehook_beat as _play_rehook_beat,
+    shot_big as big,
+)
+from components.tokens import C, EASE, OPACITY
 from pipeline.common import (
     CORAL,
     GOLD,
@@ -48,6 +55,15 @@ from pipeline.common import (
 
 CREAM = C.CREAM
 photo_card = CH11_PLATES.photo_card_framed
+
+play_rehook_beat = partial(
+    _play_rehook_beat,
+    cue_key="s117.transparency",
+    text="المعيار: النشر والشفافية",
+    accent=GOLD,
+    icon_name="file-earmark-check-fill",
+    bottom_buff=1.55,
+)
 
 
 def _bridge_word_timestamps(scene, text: str, run_time: float):
@@ -81,6 +97,7 @@ class S111ThreeTests(ShotScene):
                 accent=GOLD,
                 focal=(0.36, 0.42),
                 pad_x=0.18,
+                max_lines=1,
                 photo_factory=photo_card,
             ),
             framed_labeled_photo(
@@ -91,6 +108,7 @@ class S111ThreeTests(ShotScene):
                 accent=TEAL,
                 focal=(0.50, 0.45),
                 pad_x=0.18,
+                max_lines=1,
                 photo_factory=photo_card,
             ),
             framed_labeled_photo(
@@ -101,6 +119,7 @@ class S111ThreeTests(ShotScene):
                 accent=VIOLET,
                 focal=(0.58, 0.55),
                 pad_x=0.18,
+                max_lines=1,
                 photo_factory=photo_card,
             ),
         ]
@@ -110,7 +129,7 @@ class S111ThreeTests(ShotScene):
 
 
 class S112FeasibilityStudy(ShotScene):
-    """Two subject-matched document cards (reported 133-page study vs June 2026 feasibility) above demands strip."""
+    """Two subject-matched document cards with strict single-line titles above demands strip."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -126,24 +145,30 @@ class S112FeasibilityStudy(ShotScene):
         hdr = g.header_zone("الدراسة والجدوى: وثيقتان؟", accent=GOLD, title_size=52)
         doc_r = framed_labeled_photo(
             "s112_feasibility_133_pages.jpg",
-            f"{FEASIBILITY_STUDY_PAGES_AR} (منقولة)",
+            f"دراسة {FEASIBILITY_STUDY_PAGES_AR}",
             width=5.20,
-            height=2.30,
+            height=2.05,
             accent=TEAL,
             focal=(0.50, 0.50),
             darken=0.85,
             pad_x=0.18,
+            pad_y=0.14,
+            caption_size=40,
+            max_lines=1,
             photo_factory=photo_card,
         )
         doc_l = framed_labeled_photo(
             "s112_draft_law_signing.jpg",
             "جدوى حزيران 2026",
             width=5.20,
-            height=2.30,
+            height=2.05,
             accent=CORAL,
             focal=(0.55, 0.45),
             darken=0.85,
             pad_x=0.18,
+            pad_y=0.14,
+            caption_size=40,
+            max_lines=1,
             photo_factory=photo_card,
         )
         docs_row = Group(doc_l, doc_r).arrange(RIGHT, buff=0.36)
@@ -153,14 +178,13 @@ class S112FeasibilityStudy(ShotScene):
             accent=GOLD,
             icon_name="file-earmark-text-fill",
             width=10.76,
-            min_height=1.45,
-            title_size=38,
+            min_height=1.90,
+            title_size=42,
             body_size=38,
-            opacity=0.82,
-            content_align="top",
+            opacity=OPACITY.glass,
         )
-        body = Group(docs_row, demands).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.20)
+        body = Group(docs_row, demands).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.18)
         cine(
             self,
             p,
@@ -171,7 +195,7 @@ class S112FeasibilityStudy(ShotScene):
 
 
 class S113DraftDeadline(ShotScene):
-    """Reported three-month promise — equalized KPI badge & RTL question card via `card_row`."""
+    """Reported three-month promise — dual-color KPI badge on RIGHT, questions on LEFT, and 3D progress bar below."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -186,30 +210,43 @@ class S113DraftDeadline(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("مهلة الثلاثة أشهر", accent=GOLD, title_size=54)
         badge = kpi_badge(
-            "3 أشهر",
-            "غير ملزم",
+            "3",
+            "غير ملزمة",
+            unit="أشهر",
+            unit_color=C.CREAM,
             accent=GOLD,
             icon_name="hourglass-split",
-            value_size=48,
+            value_size=50,
             label_size=38,
-            width=4.05,
-            opacity=0.82,
+            width=4.70,
+            opacity=OPACITY.kpi,
         )
         questions = glass_card(
             "أسئلة بلا جواب",
-            body="ما مصدر الوعد وبدايته؟ وأين نص مسودة القانون؟",
+            body="أين نص المسودة وموعدها؟",
             accent=CORAL,
             icon_name="question-circle-fill",
-            width=5.60,
-            min_height=2.45,
-            title_size=38,
+            width=5.80,
+            min_height=1.55,
+            title_size=40,
             body_size=38,
-            opacity=0.80,
+            opacity=OPACITY.glass,
             content_align="top",
         )
-        row = card_row([questions, badge], buff=0.22, aligned_edge=UP, rtl=True)
-        g.place_in_body(row, header_mob=hdr, gap=0.28)
-        cine(self, p, hdr, [(badge, "pop"), (questions, "rise")], **_hdr_kw(g, hdr))
+        top_row = card_row([badge, questions], buff=0.24, aligned_edge=UP, rtl=True)
+        published_bar = progress_bar_rtl(
+            "المنشور من المسودة",
+            0.0,
+            value_text="0%",
+            is_percent=True,
+            color=CORAL,
+            width=10.74,
+            height=0.20,
+            label_size=38,
+        )
+        body = Group(top_row, published_bar).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.14)
+        cine(self, p, hdr, [(badge, "pop"), (questions, "rise"), (published_bar, "rise")], **_hdr_kw(g, hdr))
 
 
 class S114HundredDayPlan(ShotScene):
@@ -326,33 +363,25 @@ class S117PrepareNotPublish(ShotScene):
         hdr = g.header_zone("المسودة: وين الدليل؟", accent=GOLD, title_size=54)
         right_col = glass_card(
             "بلا إعلان إعداد",
-            bullets=[
-                "غياب مصدر الوعد وبدايته",
-                "فهذا وحده جواب واضح",
-            ],
+            body="غياب مصدر الوعد وبدايته هو وحده جواب واضح",
             accent=TEAL,
             icon_name="megaphone-fill",
             width=5.45,
-            min_height=3.1,
-            title_size=38,
+            min_height=2.85,
+            title_size=42,
             body_size=38,
-            opacity=0.82,
-            content_align="top",
+            opacity=OPACITY.glass,
         )
         left_col = glass_card(
             "انكتبت بلا نشر",
-            bullets=[
-                "خطوة إجرائية صارت",
-                "بس الشفافية ما تحققت",
-            ],
+            body="خطوة إجرائية صارت، بس الشفافية ما تحققت",
             accent=CORAL,
             icon_name="eye-slash-fill",
             width=5.45,
-            min_height=3.1,
-            title_size=38,
+            min_height=2.85,
+            title_size=42,
             body_size=38,
-            opacity=0.82,
-            content_align="top",
+            opacity=OPACITY.glass,
         )
         cols = card_row([right_col, left_col], buff=0.32, aligned_edge=UP, rtl=True)
         g.place_in_body(cols, header_mob=hdr, gap=0.30)
@@ -363,6 +392,7 @@ class S117PrepareNotPublish(ShotScene):
             [(right_col, "rise"), (left_col, "rise")],
             **_hdr_kw(g, hdr),
         )
+        play_rehook_beat(self, cue_key="s117.transparency")
 
 
 class S117bHundredDayRequirements(ShotScene):
@@ -447,25 +477,26 @@ class S118TransparentAccount(ShotScene):
             ],
             accent=CORAL,
             icon_name="calculator-fill",
-            width=6.25,
+            width=6.45,
             min_height=3.20,
-            title_size=38,
+            title_size=42,
             body_size=38,
-            opacity=0.84,
+            opacity=OPACITY.glass,
             content_align="top",
         )
         cash_card = framed_labeled_photo(
             "extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg",
             REPORTED_SAVINGS_AR,
-            width=4.55,
+            width=4.45,
             height=float(audit_card.height),
             accent=GOLD,
             focal=(0.5, 0.45),
             darken=0.92,
             pad_x=0.18,
+            max_lines=1,
             photo_factory=photo_card,
         )
-        g.place_in_body(rtl_row(audit_card, cash_card, buff=0.28), header_mob=hdr, gap=0.22)
+        g.split(cash_card, audit_card, buff=0.22, header_mob=hdr, gap=0.22)
         cine(self, p, hdr, [(cash_card, "grow"), (audit_card, "rise")], **_hdr_kw(g, hdr))
 
 
@@ -765,11 +796,11 @@ class S123Year2015(ShotScene):
                 body="دمج وزارة العلوم",
                 accent=CORAL,
                 icon_name="building-fill",
-                width=3.60,
-                min_height=2.45,
-                title_size=38,
+                width=3.55,
+                min_height=2.20,
+                title_size=44,
                 body_size=38,
-                opacity=0.84,
+                opacity=OPACITY.glass,
                 content_align="top",
             ),
             glass_card(
@@ -777,11 +808,11 @@ class S123Year2015(ShotScene):
                 body="موظف تحوّلوا",
                 accent=GOLD,
                 icon_name="people-fill",
-                width=3.60,
-                min_height=2.45,
-                title_size=38,
+                width=3.55,
+                min_height=2.20,
+                title_size=44,
                 body_size=38,
-                opacity=0.84,
+                opacity=OPACITY.glass,
                 content_align="top",
             ),
             glass_card(
@@ -789,17 +820,27 @@ class S123Year2015(ShotScene):
                 body="بلا غطاء قانوني",
                 accent=CORAL,
                 icon_name="clock-history",
-                width=3.60,
-                min_height=2.45,
-                title_size=38,
+                width=3.55,
+                min_height=2.20,
+                title_size=44,
                 body_size=38,
-                opacity=0.84,
+                opacity=OPACITY.glass,
                 content_align="top",
             ),
         ]
-        row = card_row(stat_cards, buff=0.18, aligned_edge=UP, rtl=True)
-        g.place_in_body(row, header_mob=hdr, gap=0.28)
-        cine(self, p, hdr, [(c, "pop") for c in stat_cards], **_hdr_kw(g, hdr))
+        row = card_row(stat_cards, buff=0.16, aligned_edge=UP, rtl=True)
+        gap_bar = progress_bar_rtl(
+            "فجوة بلا قانون",
+            1.0,
+            value_text="2015 – 2024",
+            color=CORAL,
+            width=10.97,
+            height=0.24,
+            label_size=38,
+        )
+        body = Group(row, gap_bar).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.22)
+        cine(self, p, hdr, [(c, "pop") for c in stat_cards] + [(gap_bar, "rise")], **_hdr_kw(g, hdr))
 
 
 # Explicit reusable YouTube 16:9 End-Screen Overlay Safe Zones.

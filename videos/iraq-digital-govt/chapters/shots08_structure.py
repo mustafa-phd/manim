@@ -16,7 +16,6 @@ from chapters._helpers import (
     comparison_columns,
     decree_chip,
     equalize_card_heights,
-    gauge_rtl,
     glass_card,
     kpi_badge,
     rtl_grid,
@@ -26,6 +25,7 @@ from components import ShotScene
 from components.arabic import ar
 from components.badges import divider, icon_badge
 from components.cards import card_row
+from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.icons import paired_icon_height
 from components.realmedia import bg, card
 from components.shot_helpers import (
@@ -34,7 +34,7 @@ from components.shot_helpers import (
     pulse,
     shot_big as big,
 )
-from components.tokens import C
+from components.tokens import C, OPACITY
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
 
 A = "ch08_10/"
@@ -62,11 +62,11 @@ class S54NotFromZero(ShotScene):
             title_size=50,
         )
         badges = [
-            kpi_badge("5", "جهات", accent=SKY, icon_name="building-fill", value_size=56, width=3.55, opacity=0.82),
-            kpi_badge("7", "مجالات", accent=TEAL, icon_name="diagram-3-fill", value_size=56, width=3.55, opacity=0.82),
-            kpi_badge("؟", "شركة", accent=CORAL, icon_name="question-circle-fill", value_size=56, width=3.55, opacity=0.82),
+            kpi_badge("5", "جهات", accent=SKY, icon_name="building-fill", value_size=60, label_size=38, width=3.45, opacity=OPACITY.kpi),
+            kpi_badge("7", "مجالات", accent=TEAL, icon_name="diagram-3-fill", value_size=60, label_size=38, width=3.45, opacity=OPACITY.kpi),
+            kpi_badge("؟", "شركة", accent=CORAL, icon_name="question-circle-fill", value_size=60, label_size=38, width=3.45, opacity=OPACITY.kpi),
         ]
-        kpis = card_row(badges, buff=0.16, aligned_edge=UP, rtl=True)
+        kpis = card_row(badges, buff=0.14, aligned_edge=UP, rtl=True)
         decree = decree_chip(size=38, num_size=44)
         source_note = big("ضم 5 جهات وتشكيلات قائمة", size=38, color=SKY)
         footer = rtl_row(decree, source_note, buff=0.32)
@@ -96,11 +96,11 @@ class S55SevenDirectorates(ShotScene):
                 bullets=["الاقتصاد", "المدفوعات", "الحوكمة"],
                 accent=TEAL,
                 icon_name="cash-coin",
-                width=3.55,
+                width=3.80,
                 min_height=2.85,
-                title_size=38,
+                title_size=42,
                 body_size=38,
-                opacity=0.82,
+                opacity=OPACITY.glass,
                 content_align="top",
             ),
             glass_card(
@@ -108,11 +108,11 @@ class S55SevenDirectorates(ShotScene):
                 bullets=["الذكاء", "الابتكار"],
                 accent=SKY,
                 icon_name="cpu-fill",
-                width=3.55,
+                width=3.45,
                 min_height=2.85,
-                title_size=38,
+                title_size=42,
                 body_size=38,
-                opacity=0.82,
+                opacity=OPACITY.glass,
                 content_align="top",
             ),
             glass_card(
@@ -120,15 +120,15 @@ class S55SevenDirectorates(ShotScene):
                 bullets=["السيبراني", "البيانات"],
                 accent=CORAL,
                 icon_name="shield-lock-fill",
-                width=3.55,
+                width=3.45,
                 min_height=2.85,
-                title_size=38,
+                title_size=42,
                 body_size=38,
-                opacity=0.82,
+                opacity=OPACITY.glass,
                 content_align="top",
             ),
         ]
-        row = card_row(cards, buff=0.14, aligned_edge=UP, rtl=True)
+        row = card_row(cards, buff=0.12, aligned_edge=UP, rtl=True)
         grid.place_in_body(row, header_mob=hdr, gap=0.22)
 
         def go(scene):
@@ -172,8 +172,9 @@ class S56TheCompany(ShotScene):
             icon_name="question-circle-fill",
             width=6.55,
             min_height=2.60,
-            title_size=40,
+            title_size=44,
             body_size=38,
+            opacity=OPACITY.glass,
             content_align="top",
         )
         grid.split(right_col, left_card, buff=0.35, header_mob=hdr, gap=0.20)
@@ -205,47 +206,48 @@ class S57StaffWithoutAssets(ShotScene):
             body="نقل الملاكات والأصول",
             accent=GOLD,
             icon_name="check-circle-fill",
-            width=4.05,
+            width=3.85,
             min_height=2.30,
-            title_size=38,
+            title_size=42,
             body_size=38,
+            opacity=OPACITY.glass,
             content_align="top",
         )
-        center_gauge = gauge_rtl(
+        center_gauge = speedometer_gauge(
             50,
             "غير معلنة",
             value_text="؟",
             is_percent=False,
-            radius=0.82,
-            stroke_width=16.0,
+            radius=1.18,
+            size="compact",
             color=GOLD,
             value_size=56,
             label_size=38,
         )
-        center_gauge.ring.lint_ignore = True
         left_card = glass_card(
             "جزئي؟",
             body="صلاحيات ومهام مجزّأة",
             accent=CORAL,
             icon_name="question-circle-fill",
-            width=4.05,
+            width=3.85,
             min_height=2.30,
-            title_size=38,
+            title_size=42,
             body_size=38,
+            opacity=OPACITY.glass,
             content_align="top",
         )
         equalize_card_heights([right_card, left_card])
-        grid.columns(right_card, center_gauge, left_card, buff=0.22, header_mob=hdr, gap=0.20, aligned_edge=None)
+        row = rtl_row(right_card, center_gauge, left_card, buff=0.20)
+        grid.place_in_body(row, header_mob=hdr, gap=0.20)
 
         def go(scene):
-            scene.play(center_gauge.ring.animate.scale(1.08), run_time=0.45)
-            scene.play(center_gauge.ring.animate.scale(1 / 1.08), run_time=0.45)
+            scene.play(animate_speedometer_gauge(center_gauge, 50, start_value=15, run_time=0.9))
 
         cine(self, p, None, [hdr, right_card, center_gauge, left_card], motion=go)
 
 
 class S59WhereFrom(ShotScene):
-    """Five transferred bodies grouped by their three institutional origins in equalized bulleted RTL cards."""
+    """Exact 5 transferred entities (3 PMO + 1 National Security + 1 Higher Ed) in equalized 1-line RTL cards."""
 
     def construct(self):
         p = plate("ch11_14/baghdad_skyline.jpg", darken=0.42, tint=0.46)
@@ -255,51 +257,40 @@ class S59WhereFrom(ShotScene):
             accent=GOLD,
             title_size=48,
         )
-        cards = [
-            glass_card(
-                "الوزراء",
-                bullets=["مكتب الوزراء", "التحول والأمن"],
-                accent=TEAL,
-                icon_name="building-fill",
-                width=3.55,
-                min_height=2.70,
-                title_size=38,
-                body_size=38,
-                opacity=0.82,
-                content_align="top",
-            ),
-            glass_card(
-                "الأمن",
-                bullets=["الأمن القومي", "الجغرافية"],
-                accent=SKY,
-                icon_name="geo-alt-fill",
-                width=3.55,
-                min_height=2.70,
-                title_size=38,
-                body_size=38,
-                opacity=0.82,
-                content_align="top",
-            ),
-            glass_card(
-                "التعليم",
-                bullets=["التعليم العالي", "البحث العلمي"],
-                accent=GOLD,
-                icon_name="mortarboard-fill",
-                width=3.55,
-                min_height=2.70,
-                title_size=38,
-                body_size=38,
-                opacity=0.82,
-                content_align="top",
-            ),
-        ]
-        row = card_row(cards, buff=0.14, aligned_edge=UP, rtl=True)
-        grid.place_in_body(row, header_mob=hdr, gap=0.22)
+        pmo_card = glass_card(
+            "رئاسة الوزراء",
+            bullets=["التحول الرقمي", "الذكاء الاصطناعي", "الأمن السيبراني"],
+            accent=TEAL,
+            icon_name="building-fill",
+            width=5.35,
+            min_height=3.40,
+            title_size=40,
+            body_size=38,
+            opacity=OPACITY.glass,
+            content_align="top",
+        )
+        other_card = glass_card(
+            "الأمن والتعليم",
+            bullets=[
+                "البيانات الجغرافية",
+                "البحث العلمي",
+            ],
+            accent=GOLD,
+            icon_name="mortarboard-fill",
+            width=5.55,
+            min_height=3.40,
+            title_size=40,
+            body_size=38,
+            opacity=OPACITY.glass,
+            content_align="top",
+        )
+        row = card_row([pmo_card, other_card], buff=0.20, aligned_edge=UP, rtl=True)
+        grid.place_in_body(row, header_mob=hdr, gap=0.20)
 
         def go(scene):
-            scene.play(_pulse_seq(cards, scale=1.04))
+            scene.play(_pulse_seq((pmo_card, other_card), scale=1.04))
 
-        cine(self, p, None, [hdr, row], motion=go)
+        cine(self, p, None, [hdr, pmo_card, other_card], motion=go)
 
 
 class S60BuiltOnTransferred(ShotScene):
@@ -465,21 +456,21 @@ class S65NotCosmetic(ShotScene):
             icon_name="people-fill",
             value_size=42,
             label_size=38,
-            width=5.05,
-            opacity=0.82,
+            width=5.10,
+            opacity=OPACITY.kpi,
         )
         detail = glass_card(
             "أهمية الاسم",
             body="يربط نحو 4,000 موظف وباحث بالوزارة واختفى بلا تفسير",
             accent=CORAL,
             icon_name="link-45deg",
-            width=5.45,
+            width=5.20,
             min_height=2.40,
             title_size=38,
             body_size=38,
-            content_align="top",
+            opacity=OPACITY.glass,
         )
-        row = card_row([kpi, detail], buff=0.22, aligned_edge=UP, rtl=True)
+        row = card_row([kpi, detail], buff=0.16, aligned_edge=UP, rtl=True)
         grid.place_in_body(row, header_mob=hdr, gap=0.22)
 
         def go(scene):
