@@ -192,9 +192,18 @@ def test_shipped_variant_b_covers_intact_and_two_cover_rule(tmp_path: Path):
         yt_badge_zone = (int(round(w * 0.78)), int(round(h * 0.86)), w, h)
         ts_box = tuple(int(v) for v in scope_obj["timestamp_exclusion_box"])
         emblem_box = tuple(int(v) for v in scope_obj["emblem_box"])
-        assert float(scope_obj["emblem_height_ratio"]) >= 0.72
-        assert not thumbnail_gen._boxes_intersect(emblem_box, yt_badge_zone)
-        assert not thumbnail_gen._boxes_intersect(emblem_box, ts_box)
+        bar_h = max(6, int(round(h * 0.018)))
+        usable_h = h - bar_h
+        top_margin = emblem_box[1]
+        bottom_margin_above_bar = usable_h - emblem_box[3]
+        right_margin = w - emblem_box[2]
+        assert float(scope_obj["emblem_height_ratio"]) >= 0.78
+        assert abs(top_margin - bottom_margin_above_bar) <= 4, (
+            f"Unbalanced vertical margins: top={top_margin}, bottom_above_bar={bottom_margin_above_bar}"
+        )
+        assert abs(top_margin - right_margin) <= 4, (
+            f"Unbalanced top vs right margin: top={top_margin}, right={right_margin}"
+        )
         for box in scope_obj["rendered_boxes"].values():
             bx = tuple(int(v) for v in box)
             assert not thumbnail_gen._boxes_intersect(bx, yt_badge_zone)

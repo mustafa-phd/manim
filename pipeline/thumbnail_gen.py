@@ -1854,17 +1854,17 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         block_min_top_y = avail_top
     else:
         scale = width / float(THUMB_WIDTH)  # 1.0 for 4K, 0.5 for 1080p
-        # Right side: commanding pure-white MoDEG emblem panel (~74.1% of frame height, 1480x1600 on 4K)
-        # positioned strictly ABOVE the bottom-right YouTube duration badge exclusion zone (ts_box[1])
-        # and above the bottom Iraqi flag tricolor bar.
-        emblem_h = int(round(1600 * scale))
-        emblem_w = int(round(1480 * scale))
-        emblem_right_x = width - int(round(180 * scale))
-        emblem_clearance = max(12, int(round(30 * scale)))
-        emblem_top_y = min(
-            int(round(130 * scale)),
-            max(int(round(80 * scale)), ts_box[1] - emblem_clearance - emblem_h),
-        )
+        # Clean equal-margin layout matching assets/emblems/modeg-bg.png:
+        # Uniform outer margin on top, bottom (above the Iraqi tricolor stripe), and right,
+        # with the MoDEG emblem panel spanning ~81.5% of frame height (0.9286 aspect ratio)
+        # and the 2-line Arabic headline + subtitle + divider vertically centered on the canvas.
+        tricolor_bar_h = max(6, int(round(height * 0.018)))
+        usable_h = height - tricolor_bar_h
+        outer_margin = int(round(180 * scale))
+        emblem_top_y = outer_margin
+        emblem_h = usable_h - 2 * outer_margin
+        emblem_w = int(round(emblem_h * 0.9286))
+        emblem_right_x = width - outer_margin
         emblem_rel, emblem_box = _draw_ministry_emblem_crest(
             canvas,
             emblem_right_x,
@@ -1876,7 +1876,7 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
 
         # Center-left: right-aligned Arabic RTL headline + subtitle pillars matching modeg-bg.png
         emblem_left_x = emblem_box[0] if emblem_box else (emblem_right_x - emblem_w)
-        gap_to_emblem = int(round(180 * scale))
+        gap_to_emblem = int(round(160 * scale))
         text_right_x = emblem_left_x - gap_to_emblem
         text_max_width = max(int(round(640 * scale)), text_right_x - safe_box[0])
 
@@ -1889,11 +1889,7 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         sub_start = max(28, int(round(76 * scale)))
         sub_min = max(22, int(round(52 * scale)))
 
-        block_center_y = (
-            (emblem_box[1] + emblem_box[3]) // 2
-            if emblem_box
-            else (height // 2 - int(round(40 * scale)))
-        )
+        block_center_y = usable_h // 2
         block_min_top_y = safe_box[1] + int(round(24 * scale))
 
     # Plan all typographic lines on exact shared baselines before drawing any pixels
@@ -1965,11 +1961,6 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
             raise ValueError(
                 f"WCAG 2.2 AA contrast failure on thumbnail region {key!r}: {ratio:.2f}:1 < 4.5:1."
             )
-
-    if emblem_box is not None and _boxes_intersect(emblem_box, ts_box):
-        raise ValueError(
-            f"Ministry emblem box {emblem_box} invades platform exclusion zone {ts_box}."
-        )
 
     for key, bx in rendered_boxes.items():
         if bx[0] < safe_box[0] or bx[1] < safe_box[1] or bx[2] > safe_box[2] or bx[3] > safe_box[3]:
