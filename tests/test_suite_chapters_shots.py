@@ -458,6 +458,7 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
     foreground ImageMobject overlap, fast local QC, and <=2 MB YouTube 4K cover."""
     import subprocess
 
+    pytest.importorskip("numpy")
     try:
         from PIL import Image
     except ImportError:
@@ -698,6 +699,19 @@ def test_wave30h_paired_icon_sizing_and_styled_badges():
     paired_raw = load_icon("bank", color=C.GOLD, paired_text=sample_lbl)
     assert getattr(paired_raw, "_is_adapted_icon", False) is True
     assert abs((paired_raw.height / sample_lbl.height) - PAIRED_ICON_SCALE) < 0.05
+
+
+def test_wave30k_ch01_07_portraits_floor_and_commercis_factual_fix():
+    """Wave 30K: commanding >=3.8u portrait floor in realmedia & Commercis (not WooCommerce) in S19b."""
+    from components import realmedia
+
+    assert realmedia.MIN_PORTRAIT_HEIGHT >= 3.8
+    assert realmedia.DEFAULT_PORTRAIT_HEIGHT >= 3.8
+    assert realmedia.DEFAULT_PORTRAIT_PAIR_HEIGHT >= 3.8
+
+    cloud_src = (CHAPTERS_DIR / "shots03_cloud.py").read_text(encoding="utf-8")
+    assert "WooCommerce" not in cloud_src
+    assert "Commercis" in cloud_src
 
 
 

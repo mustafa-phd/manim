@@ -26,6 +26,7 @@ from chapters._helpers import (
     bar_chart_rtl,
     chapter_plate,
     comparison_columns,
+    framed_portrait_clean,
     gauge_rtl,
     glass_card,
     icon_label_block,
@@ -42,7 +43,6 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_numeric_expr
-from components.shot_helpers import mobile_portrait_card
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 _ch04_plate = partial(chapter_plate, tint=0.30, sat=1.06)
@@ -272,7 +272,7 @@ class S24SocialAds(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "إعلانات السوشال بلا مكاتب",
-            kicker="تصريح 7 كانون الأول 2026",
+            kicker="تصريح يوسف الكلابي — 7 كانون الأول 2026",
             accent=CORAL,
             title_size=44,
         )
@@ -284,23 +284,21 @@ class S24SocialAds(ShotScene):
             ],
             accent=CORAL,
             icon_name="megaphone-fill",
-            width=6.6,
-            min_height=1.9,
-            height_budget=2.7,
+            width=6.8,
+            min_height=2.4,
+            height_budget=3.4,
             title_size=38,
             body_size=38,
         )
-        portrait = mobile_portrait_card(
+        portrait = framed_portrait_clean(
             "يوسف الكلابي",
-            "يوسف الكلابي",
-            "لجنة الاتصالات",
-            width=1.48,
-            height=2.22,
+            width=2.64,
+            height=3.96,
             border=GOLD,
+            border_width=10,
             focus=(0.5, 0.20),
-            caption_width=3.0,
         )
-        grid.split(card, portrait, buff=0.36, header_mob=hdr, gap=0.14)
+        grid.split(card, portrait, buff=0.45, header_mob=hdr, gap=0.14)
         show(
             self,
             "S24",
@@ -402,21 +400,21 @@ class S26MarketReality(ShotScene):
             ],
             accent=GOLD,
             icon_name="cash-stack",
-            width=6.3,
-            min_height=2.0,
-            height_budget=2.8,
+            width=5.8,
+            min_height=2.4,
+            height_budget=3.4,
             title_size=38,
             body_size=38,
         )
         dinar_photo = CH02_PLATES.photo_obj(
             "iraqi_dinar_bundles_crop.jpg",
-            width=3.6,
+            width=4.4,
             ratio=0.72,
             rim=GOLD,
             focus=(0.45, 0.40),
             darken=0.96,
         )
-        grid.split(card, dinar_photo, buff=0.36, header_mob=hdr, gap=0.18)
+        grid.split(card, dinar_photo, buff=0.40, header_mob=hdr, gap=0.16)
         show(
             self,
             "S26",
@@ -449,9 +447,9 @@ class S27SavingClaim(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "150 مليون: توفير لو إيراد؟",
-            kicker="تصريح 10 كانون الأول 2026",
+            kicker="مصطفى الموسوي — 10 كانون الأول",
             accent=GOLD,
-            title_size=40,
+            title_size=42,
         )
         card = glass_card(
             "أسئلة بلا إجابة",
@@ -461,23 +459,21 @@ class S27SavingClaim(ShotScene):
             ],
             accent=GOLD,
             icon_name="question-circle-fill",
-            width=6.2,
-            min_height=1.9,
-            height_budget=2.7,
+            width=6.8,
+            min_height=2.4,
+            height_budget=3.4,
             title_size=38,
             body_size=38,
         )
-        portrait = mobile_portrait_card(
+        portrait = framed_portrait_clean(
             "مصطفى الموسوي",
-            "مصطفى الموسوي",
-            "متحدث الوزارة",
-            width=1.48,
-            height=2.22,
+            width=2.64,
+            height=3.96,
             border=GOLD,
+            border_width=10,
             focus=(0.5, 0.16),
-            caption_width=3.0,
         )
-        grid.split(card, portrait, buff=0.30, header_mob=hdr, gap=0.14)
+        grid.split(card, portrait, buff=0.45, header_mob=hdr, gap=0.14)
         show(
             self,
             "S27",

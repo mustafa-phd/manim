@@ -20,6 +20,7 @@ from chapters._helpers import (
     comparison_columns,
     cue_word_timestamps,
     equalize_card_heights,
+    framed_portrait_clean,
     gauge_rtl,
     glass_card,
     icon_label_block,
@@ -32,7 +33,7 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import pop_in
 from components.cards import card_row
-from components.shot_helpers import cine, kb_wait, mobile_portrait_card
+from components.shot_helpers import cine, kb_wait
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL, ensure_logo, store_shot
 
@@ -234,7 +235,7 @@ class S03Pocket(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "بأي ثمن على جيبك؟",
-            kicker="رسوم تطبيقات ومناصب جديدة",
+            kicker="هيام الياسري — وزيرة سابقة",
             accent=CORAL,
             title_size=44,
         )
@@ -247,23 +248,21 @@ class S03Pocket(ShotScene):
             ],
             accent=CORAL,
             icon_name="truck",
-            width=7.1,
-            min_height=1.9,
-            height_budget=2.8,
+            width=6.8,
+            min_height=2.4,
+            height_budget=3.4,
             title_size=38,
             body_size=38,
         )
-        portrait = mobile_portrait_card(
+        portrait = framed_portrait_clean(
             "هيام الياسري",
-            "هيام الياسري",
-            "وزيرة سابقة",
-            width=1.64,
-            height=2.46,
+            width=2.64,
+            height=3.96,
             border=CORAL,
+            border_width=10,
             focus=(0.5, 0.20),
-            caption_width=3.2,
         )
-        split = grid.split(stakes_card, portrait, buff=0.38, header_mob=hdr, gap=0.16)
+        split = grid.split(stakes_card, portrait, buff=0.45, header_mob=hdr, gap=0.14)
         return plate, hdr, (stakes_card, portrait, split)
 
     def construct(self):
@@ -310,9 +309,9 @@ class S04Dollar(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الثانية بعد النفط؟",
-            kicker="الوزير گال: هذا مو طموح، واجب",
+            kicker="الوزير محمد الدراجي: هذا مو طموح، واجب",
             accent=GOLD,
-            title_size=48,
+            title_size=46,
         )
 
         tests_list = ar_numbered_list(
@@ -325,19 +324,17 @@ class S04Dollar(ShotScene):
             color=C.CREAM,
             num_color=GOLD,
             max_width=6.8,
-            item_buff=0.26,
+            item_buff=0.30,
         )
-        portrait = mobile_portrait_card(
+        portrait = framed_portrait_clean(
             "محمد صاحب الدراجي",
-            "محمد الدراجي",
-            "وزير الاقتصاد",
-            width=1.72,
-            height=2.58,
+            width=2.64,
+            height=3.96,
             border=GOLD,
+            border_width=10,
             focus=(0.5, 0.22),
-            caption_width=3.4,
         )
-        split = grid.split(tests_list, portrait, buff=0.55, header_mob=hdr, gap=0.28)
+        split = grid.split(tests_list, portrait, buff=0.48, header_mob=hdr, gap=0.14)
         return plate, hdr, (tests_list, portrait, split)
 
     def construct(self):
