@@ -460,9 +460,11 @@ def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate():
     ok_fb = qc_local.evaluate_export_media(_probe(1920, 1080, 42, 11_000_000), profile="facebook")
     assert ok_fb["ok"] is True, ok_fb["violations"]
 
-    # 3. QUALITY_WEIGHTS includes clips_and_covers and sums to 100
+    # 3. QUALITY_WEIGHTS includes clips_and_covers and episode_contract (no template_pytest) and sums to 100
     assert sum(qc_local.QUALITY_WEIGHTS.values()) == 100
     assert "clips_and_covers" in qc_local.QUALITY_WEIGHTS
+    assert "episode_contract" in qc_local.QUALITY_WEIGHTS
+    assert "template_pytest" not in qc_local.QUALITY_WEIGHTS
     cc = qc_local.check_clips_and_covers(repo_root=REPO_ROOT)
     assert cc["ok"] is True, cc["detail"]
     assert "140/140 1280x720" in cc["detail"] and "0/0" not in cc["detail"]
@@ -478,7 +480,6 @@ def test_subprocess_timeouts_and_canonical_pipeline_dedup():
         captions,
         common,
         episode,
-        finalize,
         localization_and_publish,
         qc_core,
         thumbnail_gen,
@@ -486,20 +487,25 @@ def test_subprocess_timeouts_and_canonical_pipeline_dedup():
 
     # 1. Every subprocess.{run,check_output,check_call,call} in pipeline/*.py,
     #    components/plates.py, and components/realmedia.py must pass an explicit timeout=.
-    checked_files = sorted((REPO_ROOT / "pipeline").glob("*.py")) + [
+    pipeline_files = sorted((REPO_ROOT / "pipeline").glob("*.py"))
+    component_files = sorted((REPO_ROOT / "components").glob("*.py"))
+    checked_files = pipeline_files + [
         REPO_ROOT / "components" / "plates.py",
         REPO_ROOT / "components" / "realmedia.py",
     ]
     missing_timeout: list[str] = []
     top_level_defs: dict[str, list[str]] = defaultdict(list)
 
+    for path in pipeline_files + component_files:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef) and node.name not in ("main", "__getattr__", "__dir__"):
+                top_level_defs[node.name].append(rel)
+
     for path in checked_files:
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         rel = path.relative_to(REPO_ROOT).as_posix()
-        if path.parent.name == "pipeline":
-            for node in tree.body:
-                if isinstance(node, ast.FunctionDef) and node.name not in ("main", "__getattr__"):
-                    top_level_defs[node.name].append(rel)
         for node in ast.walk(tree):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
                 if (
@@ -514,18 +520,17 @@ def test_subprocess_timeouts_and_canonical_pipeline_dedup():
 
     assert not missing_timeout, f"Unbounded subprocess calls without timeout=: {missing_timeout}"
 
-    # 2. Zero duplicate top-level helper definitions across pipeline/*.py
+    # 2. Zero duplicate top-level helper definitions across pipeline/ and components/
     dups = {fn: files for fn, files in top_level_defs.items() if len(files) > 1}
-    assert not dups, f"Duplicate top-level functions across pipeline/: {dups}"
+    assert not dups, f"Duplicate top-level functions across pipeline/ & components/: {dups}"
 
-    # 3. Canonical identity of deduplicated helpers
-    assert finalize.run is common.run
+    # 3. Canonical identity of deduplicated helpers (finalize.py retired into audio_master.py)
+    assert not (REPO_ROOT / "pipeline" / "finalize.py").exists()
     assert qc_core.run is common.run
-    assert finalize.probe is common.probe
     assert qc_core.probe is common.probe
-    assert finalize.ffmpeg_supports_soxr is audio_master.ffmpeg_supports_soxr
-    assert finalize._resample_48k_filter is audio_master._resample_48k_filter
-    assert finalize.wrap_gemini_tts_pcm_to_wav is audio_master.wrap_gemini_tts_pcm_to_wav
+    assert callable(audio_master.build_export_profile_cmd)
+    assert callable(audio_master.build_encode_cmd)
+    assert callable(audio_master.build_mix_cmd)
     assert captions.load_words is align.load_words
     assert build_video.resolve_episode_clips_dir is episode.resolve_episode_clips_dir
     assert audio_master.resolve_episode_dist_dir is episode.resolve_episode_dist_dir

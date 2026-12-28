@@ -78,37 +78,37 @@ SKY_RGB = (86, 180, 233)
 CORAL_RGB = (251, 113, 133)
 VIOLET_RGB = (167, 139, 250)
 
-# Valid non-error background source types (deep indigo #12002B is explicitly valid & desired)
+# Valid non-error background source types (photographic / verified AI / cached only; no procedural/flat-indigo)
 VALID_BACKGROUND_SOURCE_TYPES = frozenset({
     "remote",
     "real_photo",
     "ai_4k_plate",
-    "procedural_4k_plate",
-    "procedural-cinematic",
-    "indigo_backdrop",
-    "deep_indigo",
     "cached",
 })
 
 
-# Watermark / corporate-logo rejection list
+# Watermark / corporate-logo / hardware-brand / foreign-banner rejection list
 FORBIDDEN_KEYWORDS = (
     "shutterstock", "gettyimages", "getty", "alamy", "istock", "dreamstime",
     "123rf", "watermark", "stockphoto", "depositphotos", "vecteezy",
     "adobe stock", "adobestock", "abb logo", "corporate logo", "brand logo", "trademark",
     "pond5", "canstockphoto", "bigstock", "megapixl", "colourbox", "panthermedia",
     "agefotostock", "corbis", "wireimage", "associated press", "ap photo", "sputnik",
+    "dell", "cern", "protest banner", "demonstration sign", "strike banner", "picket sign",
 )
 
 OCR_FORBIDDEN_RE = re.compile(
     r"\b("
     r"shutterstock|getty\s*images|gettyimages|getty|alamy\s*stock|alamy|"
     r"istockphoto|istock|dreamstime|123rf|depositphotos|adobe\s*stock|adobestock|"
-    r"watermark|stock\s*photo|stockphoto|vecteezy|abb|u-?haul|"
+    r"watermark|stock\s*photo|stockphoto|vecteezy|abb|u-?haul|dell|cern|"
     r"pond5|canstockphoto|bigstock|megapixl|colourbox|panthermedia|agefotostock|corbis|wireimage|"
     r"reuters|afp|ap\s*photo|associated\s*press|bbc\s*news|cnn|al\s*jazeera|aljazeera|sky\s*news|"
     r"france\s*24|al\s*arabiya|alarabiya|rudaw|alsharqiya|alsumaria|iraqiya|sputnik|"
     r"bank\s*of\s*algeria|banque\s*d'alg[eé]rie|bank\s*of\s*japan|nippon\s*ginko|"
+    r"indian\s*rupee|reserve\s*bank\s*of\s*india|korean\s*won|chinese\s*yuan|renminbi|"
+    r"russian\s*ruble|mexican\s*peso|pound\s*sterling|euro\s*banknote|federal\s*reserve\s*note|"
+    r"protest\s*banner|demonstration\s*sign|strike\s*banner|picket\s*sign|"
     r"deutsche\s*demokratische\s*republik|reisepass|ghalib\s*chamber"
     r")\b",
     re.IGNORECASE,
@@ -206,6 +206,11 @@ EDITORIAL_DENYLIST_SUBSTRINGS = (
     "u.s. department of energy", "hsg-rechenzentrum", "pia24324",
     "cctv cameras in mumbai", "red hook container terminal", "bunch of credit cards",
     "porcelanosa",
+    # Foreign currencies, corporate hardware brands, and foreign protest banners
+    "indian rupee", "reserve bank of india", "korean won", "chinese yuan", "renminbi",
+    "russian ruble", "mexican peso", "euro banknote", "pound sterling", "us dollar bill",
+    "dell", "cern data centre", "cern computer centre",
+    "protest banner", "demonstration sign", "strike banner", "picket sign",
 )
 
 EDITORIAL_DENYLIST_REGEXES = (
@@ -2455,25 +2460,17 @@ _GENERATED_OUTPUT_FILENAMES = frozenset({
 })
 
 
-def _module_asset_bases():
-    """Canonical source directory base for each shot module and realmedia.py."""
-    return {
-        "shots01_opening.py": REAL_DIR,
-        "shots02_promises.py": REAL_DIR / "ch02_04",
-        "shots03_cloud.py": REAL_DIR / "ch02_04",
-        "shots04_money.py": REAL_DIR / "ch02_04",
-        "shots05_budget.py": REAL_DIR / "ch05_07",
-        "shots06_origin.py": REAL_DIR / "ch05_07",
-        "shots07_boycott.py": REAL_DIR / "ch05_07",
-        "shots08_structure.py": REAL_DIR / "ch08_10",
-        "shots09_science.py": REAL_DIR / "ch08_10",
-        "shots10_obstacles.py": REAL_DIR / "ch08_10",
-        "shots11_data.py": REAL_DIR / "ch11_14",
-        "shots12_supporters.py": REAL_DIR / "ch11_14",
-        "shots13_gtmi.py": REAL_DIR / "ch11_14",
-        "shots14_tests.py": REAL_DIR / "ch11_14",
-        "realmedia.py": REAL_DIR,
-    }
+def _module_asset_bases(episode=None, repo_root=REPO_ROOT):
+    """Canonical source directory base for each shot module loaded from ``episode.json``."""
+    from pipeline.episode import load_episode_plugin
+
+    plugin = load_episode_plugin(episode, repo_root=repo_root, required=False)
+    bases: dict[str, Path] = {"realmedia.py": REAL_DIR}
+    if plugin is not None and plugin.media_asset_bases:
+        for mod_name, subdir in plugin.media_asset_bases.items():
+            sub = str(subdir or "").strip()
+            bases[mod_name] = (REAL_DIR / sub) if sub else REAL_DIR
+    return bases
 
 
 def _resolve_discovered_asset_literal(val, base, real_root):
@@ -4148,6 +4145,256 @@ def classify_cached_asset_category(
     return "procedural_4k_plate", 2, True
 
 
+def _resolve_cached_asset(
+    norm_rel: str,
+    dest: Path,
+    *,
+    query: str,
+    ar_desc: str,
+    is_transparent: bool,
+    manifest_index: dict | None,
+    fallback_errors: list[dict[str, str]],
+) -> dict | None:
+    """Validate and return metadata for an existing local asset under ``assets/real/``."""
+    if not (dest.exists() and dest.stat().st_size > 0):
+        return None
+    file_size, content_sha256 = _compute_file_sha256_and_size(dest)
+    idx = manifest_index if manifest_index is not None else _load_manifest_index()
+    cached_rec = idx.get(norm_rel)
+    if _can_reuse_manifest_record(cached_rec, file_size, content_sha256):
+        w, h = int(cached_rec["width"]), int(cached_rec["height"])
+        src_cat = cached_rec["source_category"]
+        tier = cached_rec["aesthetic_tier"]
+        is_ai_fb = bool(cached_rec["ai_fallback"])
+        screening_passed = bool(cached_rec["screening_passed"])
+        screening_score = float(cached_rec["screening_score"])
+        screening_flags = list(cached_rec["screening_flags"])
+    else:
+        work_img, w, h = _prepare_working_rgb_image(dest, 960)
+        verdict = screen_image_for_watermarks_and_logos(work_img)
+        src_cat, tier, is_ai_fb = classify_cached_asset_category(
+            dest, is_transparent=is_transparent, working_image=work_img
+        )
+        screening_passed = verdict["passed"]
+        screening_score = verdict["score"]
+        screening_flags = verdict["flags"]
+
+    if not is_transparent and (w < MIN_REMOTE_WIDTH or h < MIN_REMOTE_HEIGHT):
+        logger.warning(
+            "Cached asset %s is undersized (%dx%d < %dx%d); rejecting and re-resolving.",
+            norm_rel, w, h, MIN_REMOTE_WIDTH, MIN_REMOTE_HEIGHT,
+        )
+        fallback_errors.append({
+            "stage": "cached_resolution_floor",
+            "url": "",
+            "error_type": "ResolutionTooSmall",
+            "reason": f"cached {w}x{h} below {MIN_REMOTE_WIDTH}x{MIN_REMOTE_HEIGHT} floor",
+        })
+        return None
+    return {
+        "path": norm_rel,
+        "query": query,
+        "context_ar": ar_desc,
+        "source_type": "cached",
+        "source_category": src_cat,
+        "source_domain": "local-cache",
+        "source_url": "",
+        "background_color": REAL_PHOTO_SCRIM_HEX if src_cat == "real_photo" else INDIGO_BG_HEX,
+        "scrim_color": REAL_PHOTO_SCRIM_HEX,
+        "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
+        "aesthetic_tier": tier,
+        "aesthetic_harmonious": True,
+        "is_error": False,
+        "license": "Existing verified asset",
+        "attribution": "Cached in assets/real/",
+        "width": w,
+        "height": h,
+        "plate_width": w if is_transparent else DEFAULT_W,
+        "plate_height": h if is_transparent else DEFAULT_H,
+        "resolution": f"{w}x{h}",
+        "is_4k": _is_native_4k(w, h),
+        "semantic_score": PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE,
+        "ai_fallback": is_ai_fb,
+        "screening_passed": screening_passed,
+        "screening_score": screening_score,
+        "screening_flags": screening_flags,
+        "content_sha256": content_sha256,
+        "file_size": file_size,
+        "screening_schema_version": SCREENING_SCHEMA_VERSION,
+        "fallback_used": False,
+        "fallback_reason": "",
+        "fallback_errors": [],
+    }
+
+
+def _reuse_sibling_cache(norm_rel: str, dest: Path, stem: str, cache: dict | None) -> dict | None:
+    """Copy and reuse an already-fetched sibling asset sharing the same logical stem."""
+    if not (cache and stem in cache and Path(cache[stem]["file"]).exists()):
+        return None
+    src_entry = cache[stem]
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(src_entry["file"]) as im:
+        if dest.suffix.lower() == ".png":
+            _atomic_save_pil(im.convert("RGBA"), dest)
+        else:
+            _atomic_save_pil(im.convert("RGB"), dest, quality=92)
+        w, h = im.size
+    meta = dict(src_entry["meta"])
+    meta["path"] = norm_rel
+    meta["width"], meta["height"] = w, h
+    meta["resolution"] = f"{w}x{h}"
+    meta["is_4k"] = _is_native_4k(w, h)
+    return meta
+
+
+def _try_fetch_direct_remote(
+    norm_rel: str,
+    dest: Path,
+    *,
+    stage: str,
+    download_url: str,
+    source_url: str,
+    source_domain: str,
+    attribution: str,
+    license_name: str,
+    crop_box: tuple[float, float, float, float] | None,
+    query: str,
+    ar_desc: str,
+    motif: str,
+    allowed: set[str],
+    check_aesthetic_harmony: bool,
+    min_harmony_score: float,
+    used_urls: set[str] | None,
+    fallback_errors: list[dict[str, str]],
+) -> dict | None:
+    """Download, screen, harmony-check, and score a single curated or manifest remote URL."""
+    try:
+        if not is_metadata_clean(title=attribution, description=query, license_name=license_name, url=source_url):
+            raise ValueError(f"{stage} asset failed editorial metadata gate: {norm_rel}")
+        dl_ctx: dict = {}
+        w, h, verdict = download_verified_image(
+            download_url,
+            dest,
+            allowed,
+            screen=True,
+            return_verdict=True,
+            min_width=MIN_REMOTE_WIDTH,
+            min_height=MIN_REMOTE_HEIGHT,
+            min_aspect=MIN_REMOTE_ASPECT,
+            crop_box=crop_box,
+            out_context=dl_ctx,
+        )
+        harmony_src = dl_ctx.get("working_image", dest)
+        harmony = (
+            evaluate_aesthetic_harmony(harmony_src, motif=motif, min_harmony_score=min_harmony_score)
+            if check_aesthetic_harmony
+            else {"harmonious": True, "score": 1.0, "reasons": []}
+        )
+        if not harmony["harmonious"]:
+            try:
+                dest.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise ValueError(f"{stage} asset disharmonious: {','.join(harmony['reasons'])}")
+        rel_eval = score_candidate_relevance(
+            query,
+            {"title": attribution, "description": query, "license": license_name, "url": source_url, "width": w, "height": h},
+            context_ar=ar_desc,
+            motif=motif,
+            used_urls=used_urls,
+        )
+        if used_urls is not None:
+            used_urls.add(source_url)
+        return {
+            "path": norm_rel,
+            "query": query,
+            "context_ar": ar_desc,
+            "source_type": "remote",
+            "source_category": "real_photo",
+            "source_domain": source_domain,
+            "source_url": source_url,
+            "background_color": INDIGO_BG_HEX,
+            "aesthetic_tier": 1,
+            "aesthetic_harmonious": True,
+            "aesthetic_score": harmony["score"],
+            "is_error": False,
+            "license": license_name,
+            "attribution": attribution,
+            "width": w,
+            "height": h,
+            "source_width": w,
+            "source_height": h,
+            "plate_width": DEFAULT_W,
+            "plate_height": DEFAULT_H,
+            "resolution": f"{w}x{h}",
+            "is_4k": _is_native_4k(w, h),
+            "semantic_score": max(0.75, rel_eval["score"]),
+            "ai_fallback": False,
+            "screening_passed": verdict["passed"],
+            "screening_score": verdict["score"],
+            "screening_flags": verdict["flags"],
+            "fallback_used": False,
+            "fallback_reason": "",
+            "fallback_errors": [],
+        }
+    except Exception as exc:
+        fallback_errors.append({
+            "stage": stage,
+            "url": download_url,
+            "error_type": type(exc).__name__,
+            "reason": str(exc),
+        })
+        logger.warning("%s fetch failed for %s: %s", stage, norm_rel, exc)
+        return None
+
+
+def _try_curated_or_manifest_remote(
+    norm_rel: str,
+    dest: Path,
+    *,
+    query: str,
+    ar_desc: str,
+    motif: str,
+    allowed: set[str],
+    manifest_index: dict | None,
+    check_aesthetic_harmony: bool,
+    min_harmony_score: float,
+    used_urls: set[str] | None,
+    fallback_errors: list[dict[str, str]],
+) -> dict | None:
+    """Try curated remote override first, then verified manifest source URL."""
+    curated = CURATED_REMOTE_ASSETS.get(norm_rel)
+    if curated is not None:
+        meta = _try_fetch_direct_remote(
+            norm_rel, dest, stage="curated_remote",
+            download_url=curated["url"], source_url=curated["source_url"],
+            source_domain=curated["source_domain"], attribution=curated["attribution"],
+            license_name=curated["license"], crop_box=curated.get("crop_box"),
+            query=query, ar_desc=ar_desc, motif=motif, allowed=allowed,
+            check_aesthetic_harmony=check_aesthetic_harmony, min_harmony_score=min_harmony_score,
+            used_urls=used_urls, fallback_errors=fallback_errors,
+        )
+        if meta is not None:
+            return meta
+
+    active_idx = manifest_index if manifest_index is not None else _load_manifest_index()
+    manifest_rec = active_idx.get(norm_rel) if isinstance(active_idx, dict) else None
+    manifest_url = str(manifest_rec.get("source_url") or "").strip() if isinstance(manifest_rec, dict) else ""
+    if manifest_url.startswith("https://") and is_url_allowed(manifest_url, allowed):
+        return _try_fetch_direct_remote(
+            norm_rel, dest, stage="manifest_remote",
+            download_url=manifest_url, source_url=manifest_url,
+            source_domain=str(manifest_rec.get("source_domain") or urlparse(manifest_url).netloc.lower()),
+            attribution=str(manifest_rec.get("attribution") or manifest_rec.get("query") or norm_rel),
+            license_name=str(manifest_rec.get("license") or "CC BY-SA 4.0"),
+            crop_box=None,
+            query=query, ar_desc=ar_desc, motif=motif, allowed=allowed,
+            check_aesthetic_harmony=check_aesthetic_harmony, min_harmony_score=min_harmony_score,
+            used_urls=used_urls, fallback_errors=fallback_errors,
+        )
+    return None
+
+
 def ensure_asset(
     rel_path,
     fetch_remote=False,
@@ -4161,343 +4408,48 @@ def ensure_asset(
     min_harmony_score=0.45,
     manifest_index=None,
 ):
-    """Ensure a single canonical asset under assets/real/ exists and is valid.
-    Returns metadata dict for in-memory tracking and assets/media_manifest.json.
-
-    Aesthetic-first 3-tier policy & zero silent errors (wired through
-    `resolve_aesthetic_background()` and `fetch_multidomain_4k_candidates()`):
-    - Tier 1 (Priority): Real concrete 4K photo fetched across allowlisted domains
-      (`assets/image-source-domains.json`) matched to the shot's literal subject, passing SSRF,
-      editorial safety, watermark screening, semantic ranking, and aesthetic harmony checks.
-    - Tier 2: 4K plate via `generate_ai_4k_plate()` / `generate_cinematic_plate()` when
-      no suitable real photo is found (or offline).
-    - Tier 3: Deep indigo (`#12002B`, `source_type="indigo_backdrop"`) when `prefer_indigo=True`
-      or when photos/plates are not visually harmonious — never treated as an error.
-    - When `strict=True` and `fetch_remote=True` (for non-transparent plates, without
-      `prefer_indigo`), raises RuntimeError with all failure reasons instead of falling back.
-    """
+    """Ensure a single canonical asset under ``assets/real/`` exists and is valid."""
     norm_rel, dest = validate_asset_rel_path(rel_path)
     query, ar_desc, motif, _accent, is_transparent = _theme_for(norm_rel)
     stem = Path(norm_rel).stem
     fallback_errors: list[dict[str, str]] = []
 
     if prefer_indigo and not is_transparent:
-        indigo_meta = resolve_aesthetic_background(
-            norm_rel,
-            dest,
-            fetch_remote=False,
-            prefer_indigo=True,
-        )
+        indigo_meta = resolve_aesthetic_background(norm_rel, dest, fetch_remote=False, prefer_indigo=True)
         if cache is not None:
             cache[stem] = {"file": str(dest), "meta": indigo_meta}
         return indigo_meta
 
-    if dest.exists() and dest.stat().st_size > 0:
-        file_size, content_sha256 = _compute_file_sha256_and_size(dest)
-        idx = manifest_index if manifest_index is not None else _load_manifest_index()
-        cached_rec = idx.get(norm_rel)
-        if _can_reuse_manifest_record(cached_rec, file_size, content_sha256):
-            w = int(cached_rec["width"])
-            h = int(cached_rec["height"])
-            src_cat = cached_rec["source_category"]
-            tier = cached_rec["aesthetic_tier"]
-            is_ai_fb = bool(cached_rec["ai_fallback"])
-            screening_passed = bool(cached_rec["screening_passed"])
-            screening_score = float(cached_rec["screening_score"])
-            screening_flags = list(cached_rec["screening_flags"])
-        else:
-            work_img, w, h = _prepare_working_rgb_image(dest, 960)
-            verdict = screen_image_for_watermarks_and_logos(work_img)
-            src_cat, tier, is_ai_fb = classify_cached_asset_category(
-                dest, is_transparent=is_transparent, working_image=work_img
-            )
-            screening_passed = verdict["passed"]
-            screening_score = verdict["score"]
-            screening_flags = verdict["flags"]
-        if not is_transparent and (w < MIN_REMOTE_WIDTH or h < MIN_REMOTE_HEIGHT):
-            logger.warning(
-                "Cached asset %s is undersized (%dx%d < %dx%d); rejecting and re-resolving.",
-                norm_rel, w, h, MIN_REMOTE_WIDTH, MIN_REMOTE_HEIGHT,
-            )
-            fallback_errors.append({
-                "stage": "cached_resolution_floor",
-                "url": "",
-                "error_type": "ResolutionTooSmall",
-                "reason": f"cached {w}x{h} below {MIN_REMOTE_WIDTH}x{MIN_REMOTE_HEIGHT} floor",
-            })
-        else:
-            return {
-                "path": norm_rel,
-                "query": query,
-                "context_ar": ar_desc,
-                "source_type": "cached",
-                "source_category": src_cat,
-                "source_domain": "local-cache",
-                "source_url": "",
-                "background_color": REAL_PHOTO_SCRIM_HEX if src_cat == "real_photo" else INDIGO_BG_HEX,
-                "scrim_color": REAL_PHOTO_SCRIM_HEX,
-                "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
-                "aesthetic_tier": tier,
-                "aesthetic_harmonious": True,
-                "is_error": False,
-                "license": "Existing verified asset",
-                "attribution": "Cached in assets/real/",
-                "width": w,
-                "height": h,
-                "plate_width": w if is_transparent else DEFAULT_W,
-                "plate_height": h if is_transparent else DEFAULT_H,
-                "resolution": f"{w}x{h}",
-                "is_4k": _is_native_4k(w, h),
-                "semantic_score": PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE,
-                "ai_fallback": is_ai_fb,
-                "screening_passed": screening_passed,
-                "screening_score": screening_score,
-                "screening_flags": screening_flags,
-                "content_sha256": content_sha256,
-                "file_size": file_size,
-                "screening_schema_version": SCREENING_SCHEMA_VERSION,
-                "fallback_used": False,
-                "fallback_reason": "",
-                "fallback_errors": [],
-            }
+    cached_meta = _resolve_cached_asset(
+        norm_rel, dest, query=query, ar_desc=ar_desc, is_transparent=is_transparent,
+        manifest_index=manifest_index, fallback_errors=fallback_errors,
+    )
+    if cached_meta is not None:
+        return cached_meta
 
-    # Reuse already-fetched sibling with the same logical stem (e.g. ch08_10/gavel.jpg & ch11_14/gavel.jpg)
-    if cache and stem in cache and Path(cache[stem]["file"]).exists():
-        src_entry = cache[stem]
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        with Image.open(src_entry["file"]) as im:
-            if dest.suffix.lower() == ".png":
-                _atomic_save_pil(im.convert("RGBA"), dest)
-            else:
-                _atomic_save_pil(im.convert("RGB"), dest, quality=92)
-            w, h = im.size
-        meta = dict(src_entry["meta"])
-        meta["path"] = norm_rel
-        meta["width"], meta["height"] = w, h
-        meta["resolution"] = f"{w}x{h}"
-        meta["is_4k"] = _is_native_4k(w, h)
-        return meta
+    sibling_meta = _reuse_sibling_cache(norm_rel, dest, stem, cache)
+    if sibling_meta is not None:
+        return sibling_meta
 
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
     if fetch_remote and not is_transparent:
-        curated = CURATED_REMOTE_ASSETS.get(norm_rel)
-        if curated is not None:
-            try:
-                if not is_metadata_clean(
-                    title=curated["attribution"],
-                    description=query,
-                    license_name=curated["license"],
-                    url=curated["source_url"],
-                ):
-                    raise ValueError(f"Curated asset failed editorial metadata gate: {norm_rel}")
-                dl_ctx: dict = {}
-                w, h, verdict = download_verified_image(
-                    curated["url"],
-                    dest,
-                    allowed,
-                    screen=True,
-                    return_verdict=True,
-                    min_width=MIN_REMOTE_WIDTH,
-                    min_height=MIN_REMOTE_HEIGHT,
-                    min_aspect=MIN_REMOTE_ASPECT,
-                    crop_box=curated.get("crop_box"),
-                    out_context=dl_ctx,
-                )
-                harmony_src = dl_ctx.get("working_image", dest)
-                harmony = (
-                    evaluate_aesthetic_harmony(harmony_src, motif=motif, min_harmony_score=min_harmony_score)
-                    if check_aesthetic_harmony
-                    else {"harmonious": True, "score": 1.0, "reasons": []}
-                )
-                if not harmony["harmonious"]:
-                    try:
-                        dest.unlink(missing_ok=True)
-                    except OSError:
-                        pass
-                    raise ValueError(f"Curated asset disharmonious: {','.join(harmony['reasons'])}")
-                # Score with actual verified pixel dimensions (never inflated to 4K)
-                rel_eval = score_candidate_relevance(
-                    query,
-                    {
-                        "title": curated["attribution"],
-                        "description": query,
-                        "license": curated["license"],
-                        "url": curated["source_url"],
-                        "width": w,
-                        "height": h,
-                    },
-                    context_ar=ar_desc,
-                    motif=motif,
-                    used_urls=used_urls,
-                )
-                meta = {
-                    "path": norm_rel,
-                    "query": query,
-                    "context_ar": ar_desc,
-                    "source_type": "remote",
-                    "source_category": "real_photo",
-                    "source_domain": curated["source_domain"],
-                    "source_url": curated["source_url"],
-                    "background_color": INDIGO_BG_HEX,
-                    "aesthetic_tier": 1,
-                    "aesthetic_harmonious": True,
-                    "aesthetic_score": harmony["score"],
-                    "is_error": False,
-                    "license": curated["license"],
-                    "attribution": curated["attribution"],
-                    "width": w,
-                    "height": h,
-                    "source_width": w,
-                    "source_height": h,
-                    "plate_width": DEFAULT_W,
-                    "plate_height": DEFAULT_H,
-                    "resolution": f"{w}x{h}",
-                    "is_4k": _is_native_4k(w, h),
-                    "semantic_score": max(0.75, rel_eval["score"]),
-                    "ai_fallback": False,
-                    "screening_passed": verdict["passed"],
-                    "screening_score": verdict["score"],
-                    "screening_flags": verdict["flags"],
-                    "fallback_used": False,
-                    "fallback_reason": "",
-                    "fallback_errors": [],
-                }
-                if used_urls is not None:
-                    used_urls.add(curated["source_url"])
-                if cache is not None:
-                    cache[stem] = {"file": str(dest), "meta": meta}
-                return meta
-            except Exception as exc:
-                err_rec = {
-                    "stage": "curated_remote",
-                    "url": curated.get("url", ""),
-                    "error_type": type(exc).__name__,
-                    "reason": str(exc),
-                }
-                fallback_errors.append(err_rec)
-                logger.warning("Curated remote fetch failed for %s: %s", norm_rel, exc)
+        direct_meta = _try_curated_or_manifest_remote(
+            norm_rel, dest, query=query, ar_desc=ar_desc, motif=motif, allowed=allowed,
+            manifest_index=manifest_index, check_aesthetic_harmony=check_aesthetic_harmony,
+            min_harmony_score=min_harmony_score, used_urls=used_urls, fallback_errors=fallback_errors,
+        )
+        if direct_meta is not None:
+            if cache is not None:
+                cache[stem] = {"file": str(dest), "meta": direct_meta}
+            return direct_meta
 
-        # Deterministic verified manifest URL lookup (prevents ignoring 146/173 manifest entries in fresh sandboxes)
-        active_manifest_index = manifest_index if manifest_index is not None else _load_manifest_index()
-        manifest_rec = active_manifest_index.get(norm_rel) if isinstance(active_manifest_index, dict) else None
-        manifest_url = str(manifest_rec.get("source_url") or "").strip() if isinstance(manifest_rec, dict) else ""
-        if manifest_url.startswith("https://") and is_url_allowed(manifest_url, allowed):
-            manifest_attr = str(manifest_rec.get("attribution") or manifest_rec.get("query") or norm_rel)
-            manifest_license = str(manifest_rec.get("license") or "CC BY-SA 4.0")
-            manifest_domain = str(manifest_rec.get("source_domain") or urlparse(manifest_url).netloc.lower())
-            try:
-                if not is_metadata_clean(
-                    title=manifest_attr,
-                    description=query,
-                    license_name=manifest_license,
-                    url=manifest_url,
-                ):
-                    raise ValueError(f"Manifest asset failed editorial metadata gate: {norm_rel}")
-                dl_ctx_m: dict = {}
-                w, h, verdict = download_verified_image(
-                    manifest_url,
-                    dest,
-                    allowed,
-                    screen=True,
-                    return_verdict=True,
-                    min_width=MIN_REMOTE_WIDTH,
-                    min_height=MIN_REMOTE_HEIGHT,
-                    min_aspect=MIN_REMOTE_ASPECT,
-                    out_context=dl_ctx_m,
-                )
-                harmony_src = dl_ctx_m.get("working_image", dest)
-                harmony = (
-                    evaluate_aesthetic_harmony(harmony_src, motif=motif, min_harmony_score=min_harmony_score)
-                    if check_aesthetic_harmony
-                    else {"harmonious": True, "score": 1.0, "reasons": []}
-                )
-                if not harmony["harmonious"]:
-                    try:
-                        dest.unlink(missing_ok=True)
-                    except OSError:
-                        pass
-                    raise ValueError(f"Manifest asset disharmonious: {','.join(harmony['reasons'])}")
-                rel_eval = score_candidate_relevance(
-                    query,
-                    {
-                        "title": manifest_attr,
-                        "description": query,
-                        "license": manifest_license,
-                        "url": manifest_url,
-                        "width": w,
-                        "height": h,
-                    },
-                    context_ar=ar_desc,
-                    motif=motif,
-                    used_urls=used_urls,
-                )
-                meta = {
-                    "path": norm_rel,
-                    "query": query,
-                    "context_ar": ar_desc,
-                    "source_type": "remote",
-                    "source_category": "real_photo",
-                    "source_domain": manifest_domain,
-                    "source_url": manifest_url,
-                    "background_color": INDIGO_BG_HEX,
-                    "aesthetic_tier": 1,
-                    "aesthetic_harmonious": True,
-                    "aesthetic_score": harmony["score"],
-                    "is_error": False,
-                    "license": manifest_license,
-                    "attribution": manifest_attr,
-                    "width": w,
-                    "height": h,
-                    "source_width": w,
-                    "source_height": h,
-                    "plate_width": DEFAULT_W,
-                    "plate_height": DEFAULT_H,
-                    "resolution": f"{w}x{h}",
-                    "is_4k": _is_native_4k(w, h),
-                    "semantic_score": max(0.75, rel_eval["score"]),
-                    "ai_fallback": False,
-                    "screening_passed": verdict["passed"],
-                    "screening_score": verdict["score"],
-                    "screening_flags": verdict["flags"],
-                    "fallback_used": False,
-                    "fallback_reason": "",
-                    "fallback_errors": [],
-                }
-                if used_urls is not None:
-                    used_urls.add(manifest_url)
-                if cache is not None:
-                    cache[stem] = {"file": str(dest), "meta": meta}
-                return meta
-            except Exception as exc:
-                err_rec = {
-                    "stage": "manifest_remote",
-                    "url": manifest_url,
-                    "error_type": type(exc).__name__,
-                    "reason": str(exc),
-                }
-                fallback_errors.append(err_rec)
-                logger.warning("Manifest remote fetch failed for %s: %s", norm_rel, exc)
-
-    # Delegate full 3-tier resolution (multi-domain fetch -> AI/procedural 4K plate -> #12002B indigo)
-    # directly to resolve_aesthetic_background() so it is actively wired into the manifest pipeline.
     meta = resolve_aesthetic_background(
-        norm_rel,
-        dest,
-        fetch_remote=fetch_remote,
-        allowed_domains=allowed,
-        ai_provider=ai_provider,
-        prefer_indigo=prefer_indigo,
-        min_harmony_score=min_harmony_score,
-        used_urls=used_urls,
-        strict=strict,
-        check_aesthetic_harmony=check_aesthetic_harmony,
-        min_width=MIN_REMOTE_WIDTH,
-        min_height=MIN_REMOTE_HEIGHT,
-        include_unaccepted=True,
-        remote_source_type="remote",
-        procedural_source_type="procedural-cinematic",
-        allow_procedural_fallback=True,
-        fallback_errors=fallback_errors,
+        norm_rel, dest, fetch_remote=fetch_remote, allowed_domains=allowed,
+        ai_provider=ai_provider, prefer_indigo=prefer_indigo, min_harmony_score=min_harmony_score,
+        used_urls=used_urls, strict=strict, check_aesthetic_harmony=check_aesthetic_harmony,
+        min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT, include_unaccepted=True,
+        remote_source_type="remote", procedural_source_type="procedural-cinematic",
+        allow_procedural_fallback=True, fallback_errors=fallback_errors,
     )
     if cache is not None:
         cache[stem] = {"file": str(dest), "meta": meta}
@@ -5066,6 +5018,18 @@ def main():
         discovered = discover_referenced_assets()
         print(f"[media_selector] discovered {len(discovered)} unique canonical asset paths")
 
+
+def register_plates_resolver() -> bool:
+    """Register ``ensure_asset`` with ``components.plates.register_asset_resolver`` when available."""
+    try:
+        from components.plates import register_asset_resolver
+    except Exception:
+        return False
+    register_asset_resolver(ensure_asset)
+    return True
+
+
+register_plates_resolver()
 
 if __name__ == "__main__":
     main()

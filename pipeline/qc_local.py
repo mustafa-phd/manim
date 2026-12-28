@@ -8,9 +8,8 @@ Acts as the single authoritative local quality gate:
 2. Streaming O(1)-memory RGB24 WCAG 2.2 SC 2.3.1 flash screener (both general
    luminance flashes AND saturated red flashes: R/(R+G+B) >= 0.80,
    |Delta((R-G-B)*320)| >= 20.0, > 3 flashes / 1s rolling window fails hard).
-3. Dynamically discovers and runs ALL root `tests/test_*.py` suites together
-   with `template/tests/` in a single unified `sys.executable -m pytest`
-   invocation without custom `pythonpath` overrides.
+3. Dynamically discovers and runs ALL root `tests/test_*.py` suites in a single
+   unified `sys.executable -m pytest` invocation without custom `pythonpath` overrides.
 4. Enforces explicit `timeout=` on 100% of subprocess calls and reuses the
    canonical strict `audio_master.escape_ffmpeg_filter_path` implementation.
 """
@@ -31,10 +30,6 @@ import sys
 from fractions import Fraction
 from pathlib import Path
 
-_SCRIPT_REPO_ROOT = str(Path(__file__).resolve().parent.parent)
-if _SCRIPT_REPO_ROOT not in sys.path:
-    sys.path.insert(0, _SCRIPT_REPO_ROOT)
-
 try:
     from pipeline.audio_master import escape_ffmpeg_filter_path
     from pipeline.episode import (
@@ -42,6 +37,7 @@ try:
         DEFAULT_FFPROBE_TIMEOUT,
         DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
         REPO_ROOT,
+        load_episode_plugin,
         load_episode_portrait_registry,
         resolve_episode_dir,
         resolve_episode_script_path,
@@ -68,6 +64,7 @@ except ImportError:
         DEFAULT_FFPROBE_TIMEOUT,
         DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
         REPO_ROOT,
+        load_episode_plugin,
         load_episode_portrait_registry,
         resolve_episode_dir,
         resolve_episode_script_path,
@@ -116,10 +113,7 @@ def discover_root_test_suites(repo_root=REPO_ROOT):
 
 ALL_ROOT_TEST_SUITES = discover_root_test_suites(REPO_ROOT)
 
-TEMPLATE_TEST_SUITE = "template/tests"
-
 DEFAULT_PYTEST_TIMEOUT = 600
-DEFAULT_TEMPLATE_TIMEOUT = 300
 DEFAULT_SOURCES_TIMEOUT = 60
 
 MAX_YT_TITLE_CHARS = 70
@@ -174,13 +168,18 @@ CLIP_FLAT_BG_MIN_GRADIENT = 0.065
 QUALITY_WEIGHTS = {
     "wcag_contrast": 20,
     "retention_pacing": 15,
-    "root_pytest": 25,
-    "template_pytest": 15,
+    "root_pytest": 30,
+    "episode_contract": 10,
     "core_and_smoke": 10,
     "clips_and_covers": 15,
 }
 MAX_STATIC_HOLD_SECONDS = 4.0
-STRICT_HOLD_SHOT_FILES = ("shots11_data.py", "shots14_tests.py")
+_DEFAULT_EPISODE_PLUGIN = load_episode_plugin(repo_root=REPO_ROOT, required=False)
+STRICT_HOLD_SHOT_FILES = (
+    tuple(_DEFAULT_EPISODE_PLUGIN.strict_hold_shot_files)
+    if _DEFAULT_EPISODE_PLUGIN is not None
+    else ()
+)
 STRICT_STATIC_HOLD_SECONDS = 1.0
 CORE_MODULES = (
     "components.tokens",
@@ -1297,6 +1296,15 @@ def audit_shot_previews_visual_qc(
             "violations": [],
         }
 
+    if importlib.util.find_spec("PIL") is None:
+        return {
+            "ok": True,
+            "status": "SKIPPED_NO_PIL",
+            "checked_count": 0,
+            "images_dir": str(images_dir),
+            "violations": [],
+        }
+
     workers = max(1, min(int(max_workers), len(pngs)))
     results_by_path = {}
     if workers == 1:
@@ -1608,13 +1616,24 @@ def _find_premature_closing_promises(root, episode_dir=None):
                     f"{rel_script}: premature future-dated closing promise {snippet!r}"
                 )
 
-    shots14_path = ep_dir / "chapters" / "shots14_tests.py"
-    if not shots14_path.is_file():
-        shots14_path = root / "chapters" / "shots14_tests.py"
-    if not shots14_path.is_file():
-        shots14_path = root / "shots14_tests.py"
-    if shots14_path.is_file():
-        literals = list(_non_docstring_string_literals(shots14_path))
+    plugin = load_episode_plugin(ep_dir.name, repo_root=root, required=False)
+    closing_shot_name = (
+        plugin.closing_promise_shot_file
+        if (plugin is not None and plugin.closing_promise_shot_file)
+        else ""
+    )
+    closing_shot_path = None
+    if closing_shot_name:
+        for candidate in (
+            ep_dir / "chapters" / closing_shot_name,
+            root / "chapters" / closing_shot_name,
+            root / closing_shot_name,
+        ):
+            if candidate.is_file():
+                closing_shot_path = candidate
+                break
+    if closing_shot_path is not None and closing_shot_path.is_file():
+        literals = list(_non_docstring_string_literals(closing_shot_path))
         seen_hits = set()
         for lineno, literal in literals:
             for pat in _PREMATURE_PROMISE_PATTERNS:
@@ -1624,7 +1643,7 @@ def _find_premature_closing_promises(root, episode_dir=None):
                     if key not in seen_hits:
                         seen_hits.add(key)
                         findings.append(
-                            f"shots14_tests.py:{lineno}: premature future-dated closing promise {snippet!r}"
+                            f"{closing_shot_name}:{lineno}: premature future-dated closing promise {snippet!r}"
                         )
         # Also inspect adjacent string literals within 2 lines to catch split Manim calls
         # such as rtl_row(big("كانون الثاني"), bignum("2027")) or big("شباط"), bignum("2027").
@@ -1640,7 +1659,7 @@ def _find_premature_closing_promises(root, episode_dir=None):
                         if key not in seen_hits:
                             seen_hits.add(key)
                             findings.append(
-                                f"shots14_tests.py:{ln1}-{ln2}: premature split future-dated closing promise {snippet!r}"
+                                f"{closing_shot_name}:{ln1}-{ln2}: premature split future-dated closing promise {snippet!r}"
                             )
     return findings
 
@@ -2864,29 +2883,8 @@ def check_8k60_upload_checklist_parity(deliver_dir):
     return {"ok": not violations, "violations": violations}
 
 
-def check_live_delivery_readiness(
-    root_dir=REPO_ROOT,
-    episode_dir=None,
-    *,
-    require_stems=False,
-    strict_previews=False,
-    require_clips=False,
-):
-    """Offline audit of live episode delivery (`videos/<episode>/`) and `plan/` artifacts on disk.
-
-    Validates:
-      1. `<episode>/metadata_seo.md` (title <= 70 chars, search-intent opening lines,
-         zero literal diacritic-stripped token overlap with Variant A thumbnail questions,
-         and strictly monotonic chapters within the final cue end of `<episode>/captions/captions.ar.srt`).
-      2. `<episode>/thumbnails/manifest.json` (portable repo-relative POSIX paths with zero `/app/`,
-         `#12002B` background, `has_channel_logo: false`, >= 2 A/B variants, and strictly two
-         emotional questions with no forbidden third badge text).
-      3. `plan/sources_tool.py export-youtube` (explicit timeout=, zero QA_LEAK_PATTERNS hits,
-         100% deep HTTPS URLs).
-      4. `pipeline/localization_and_publish.py::validate_kit` + `<episode>/localization_manifest.json`
-         (`dubbing_me_stem_spec` + `captions_sync`).
-      5. Any existing WAV stems in `<episode>/dubbing_stems/` or `<episode>/stems/` (`pcm_s24le`, `48000` Hz, `2` channels).
-    """
+def _load_delivery_modules(root_dir):
+    """Load `plan.sources_tool` and `pipeline.localization_and_publish` without mutating sys.path."""
     try:
         from plan import sources_tool as src_mod
     except ImportError:
@@ -2899,30 +2897,244 @@ def check_live_delivery_readiness(
         from pipeline import localization_and_publish as loc_mod
     except ImportError:
         import localization_and_publish as loc_mod  # type: ignore[no-redef]
+    return src_mod, loc_mod
 
-    root = Path(root_dir)
-    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
-    deliver_dir = ep_dir
-    try:
-        deliver_label = deliver_dir.relative_to(root).as_posix()
-    except ValueError:
-        deliver_label = deliver_dir.name
-    checks = {}
-    all_violations = []
 
-    # --- 0. Enforce removal of legacy root dist/ directory ---
-    root_dist_violations = []
-    if (root / "dist").exists():
-        root_dist_violations.append(
-            "Forbidden root dist/ directory exists; episode deliverables must live under videos/<episode>/"
+def _decode_unique_thumbnail_pngs(root, entries_to_check):
+    """Decode unique thumbnail PNGs concurrently across a bounded 4-worker pool (skips cleanly without Pillow)."""
+    if importlib.util.find_spec("PIL") is None:
+        return {}, {}
+    unique_png_tasks = {}
+    for _scope, _obj in entries_to_check:
+        _out_p = _obj.get("output_path")
+        if isinstance(_out_p, str) and _is_portable_repo_posix_path(_out_p):
+            _png_file = root / _out_p
+            if _png_file.is_file():
+                task = unique_png_tasks.setdefault(
+                    _out_p,
+                    {"path": _png_file, "check_modeg": False, "check_timestamp_zone": False},
+                )
+                if _obj.get("hero_render_mode") == "modeg_indigo_identity":
+                    task["check_modeg"] = True
+                else:
+                    task["check_timestamp_zone"] = True
+
+    png_metrics_cache = {}
+    png_errors_cache = {}
+    if not unique_png_tasks:
+        return png_metrics_cache, png_errors_cache
+
+    workers = max(1, min(THUMBNAIL_PNG_WORKERS, len(unique_png_tasks)))
+    if workers == 1:
+        for _out_p, _spec in unique_png_tasks.items():
+            try:
+                png_metrics_cache[_out_p] = _inspect_thumbnail_png(
+                    _spec["path"],
+                    check_modeg=_spec["check_modeg"],
+                    check_timestamp_zone=_spec["check_timestamp_zone"],
+                )
+            except Exception as exc:
+                png_errors_cache[_out_p] = exc
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as _pool:
+            _futs = {
+                _pool.submit(
+                    _inspect_thumbnail_png,
+                    _spec["path"],
+                    check_modeg=_spec["check_modeg"],
+                    check_timestamp_zone=_spec["check_timestamp_zone"],
+                ): _out_p
+                for _out_p, _spec in unique_png_tasks.items()
+            }
+            for _fut, _out_p in _futs.items():
+                try:
+                    png_metrics_cache[_out_p] = _fut.result()
+                except Exception as exc:
+                    png_errors_cache[_out_p] = exc
+    return png_metrics_cache, png_errors_cache
+
+
+def _validate_thumbnail_pixels(scope, obj, out_p, deliver_label, png_metrics_cache, png_errors_cache, expected_thumb):
+    """Validate decoded thumbnail PNG relief/indigo/emblem/tricolor/timestamp pixel metrics."""
+    violations = []
+    if not isinstance(out_p, str):
+        return violations
+    if out_p in png_errors_cache:
+        violations.append(
+            f"thumbnails/manifest.json [{scope}] failed to inspect rendered PNG {out_p!r}: {png_errors_cache[out_p]}"
         )
-    checks["no_root_dist_dir"] = {
-        "ok": not root_dist_violations,
-        "violations": root_dist_violations,
-    }
-    all_violations.extend(root_dist_violations)
+        return violations
+    if out_p not in png_metrics_cache:
+        return violations
 
-    # --- 1. Thumbnails manifest (parsed first so Variant A questions are available for overlap check) ---
+    _pm = png_metrics_cache[out_p]
+    _w, _h = _pm["width"], _pm["height"]
+    if _h > _w or (_w, _h) == (1080, 1920):
+        violations.append(
+            f"thumbnails/manifest.json [{scope}] forbids vertical 9:16 cover {_w}x{_h} in {deliver_label}/"
+        )
+    _focal_std = _pm["focal_std"]
+    if _focal_std < 12.0:
+        violations.append(
+            f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} lacks relief/focal dynamic range (std={_focal_std:.2f} < 12.0)"
+        )
+    if obj.get("hero_render_mode") == "modeg_indigo_identity":
+        _tl_means = _pm["tl_means"]
+        _tl_dist = _pm["tl_dist"]
+        if _tl_dist >= 32.0 or not (_tl_means[2] > _tl_means[0] > _tl_means[1]):
+            violations.append(
+                f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} top-left canvas is not deep #12002B indigo (rgb={tuple(round(c, 1) for c in _tl_means)})"
+            )
+        _emblem_h_ratio = _pm["emblem_h_ratio"]
+        if _emblem_h_ratio < 0.72:
+            violations.append(
+                f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} pure-white emblem panel too small "
+                f"(height_ratio={_emblem_h_ratio:.3f} < 0.720 — do not shrink the emblem)"
+            )
+        _meta_h_ratio = obj.get("emblem_height_ratio")
+        if isinstance(_meta_h_ratio, (int, float)) and float(_meta_h_ratio) < 0.72:
+            violations.append(
+                f"thumbnails/manifest.json [{scope}] emblem_height_ratio={_meta_h_ratio:.3f} < 0.720"
+            )
+        _bot_left = _pm.get("bottom_left_means")
+        _bot_mid = _pm.get("bottom_mid_means")
+        _bot_right = _pm.get("bottom_right_means")
+        if _bot_left and max(_bot_left) > 40.0:
+            violations.append(
+                f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} missing black left tricolor bar at bottom edge (rgb={tuple(round(c, 1) for c in _bot_left)})"
+            )
+        if _bot_mid and not (_bot_mid[1] >= 90.0 and _bot_mid[1] > _bot_mid[0] + 40.0 and _bot_mid[1] > _bot_mid[2] + 20.0):
+            violations.append(
+                f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} missing green middle tricolor bar at bottom edge (rgb={tuple(round(c, 1) for c in _bot_mid)})"
+            )
+        if _bot_right and not (_bot_right[0] >= 160.0 and _bot_right[0] > _bot_right[1] + 100.0 and _bot_right[0] > _bot_right[2] + 100.0):
+            violations.append(
+                f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} missing red right tricolor bar at bottom edge (rgb={tuple(round(c, 1) for c in _bot_right)})"
+            )
+        if expected_thumb is not None:
+            exp_sub = "  •  ".join(expected_thumb.subtitle_pillars)
+            if (
+                obj.get("question_primary") != expected_thumb.headline_line1
+                or obj.get("question_secondary") != expected_thumb.headline_line2
+                or obj.get("subtitle") != exp_sub
+            ):
+                violations.append(
+                    f"thumbnails/manifest.json [{scope}] institutional identity copy does not match episode.json thumbnail copy"
+                )
+    else:
+        _ts_mean = _pm["ts_mean"]
+        if _ts_mean >= 45.0:
+            violations.append(
+                f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} timestamp zone too bright (mean={_ts_mean:.1f} >= 45.0)"
+            )
+    return violations
+
+
+def _validate_thumbnail_entry(scope, obj, deliver_label, png_metrics_cache, png_errors_cache, expected_thumb):
+    """Validate metadata, copy limits, pixel metrics, and safe-box geometry for one thumbnail manifest entry."""
+    violations = []
+    out_p = obj.get("output_path")
+    if not _is_portable_repo_posix_path(out_p):
+        violations.append(f"thumbnails/manifest.json [{scope}] non-portable output_path: {out_p!r}")
+    bg = str(obj.get("bg_color") or "").strip().upper()
+    if bg != REQUIRED_THUMB_BG:
+        violations.append(
+            f"thumbnails/manifest.json [{scope}] bg_color={obj.get('bg_color')!r} != {REQUIRED_THUMB_BG!r}"
+        )
+    if obj.get("has_channel_logo") is not False:
+        violations.append(
+            f"thumbnails/manifest.json [{scope}] has_channel_logo must be false (got {obj.get('has_channel_logo')!r})"
+        )
+    if ("hero_embedded_text" in obj or obj.get("hero_render_mode") == "manim_3d") and obj.get("hero_embedded_text") is not False:
+        violations.append(
+            f"thumbnails/manifest.json [{scope}] hero_embedded_text must be false (got {obj.get('hero_embedded_text')!r})"
+        )
+    q1 = str(obj.get("question_primary") or "").strip()
+    q2 = str(obj.get("question_secondary") or "").strip()
+    if not q1 or not q2:
+        violations.append(
+            f"thumbnails/manifest.json [{scope}] must define both question_primary and question_secondary"
+        )
+    else:
+        q1_words, q2_words = len(q1.split()), len(q2.split())
+        if q1_words > 4:
+            violations.append(
+                f"thumbnails/manifest.json [{scope}] question_primary exceeds 4 words ({q1_words}): {q1!r}"
+            )
+        if q2_words > 4:
+            violations.append(
+                f"thumbnails/manifest.json [{scope}] question_secondary exceeds 4 words ({q2_words}): {q2!r}"
+            )
+        if (q1_words + q2_words) > 7:
+            violations.append(
+                f"thumbnails/manifest.json [{scope}] total cover words exceed 7 ({q1_words + q2_words})"
+            )
+    allowed_backdrop_modes = {"modeg_indigo_relief", "photographic_scrim"}
+    if "backdrop_mode" in obj and obj.get("backdrop_mode") not in allowed_backdrop_modes:
+        violations.append(
+            f"thumbnails/manifest.json [{scope}] forbids unapproved backdrop_mode={obj.get('backdrop_mode')!r}"
+        )
+    if "backdrop_source" in obj:
+        bsrc = obj.get("backdrop_source")
+        if not bsrc or not _is_portable_repo_posix_path(bsrc):
+            violations.append(
+                f"thumbnails/manifest.json [{scope}] missing or non-portable backdrop_source: {bsrc!r}"
+            )
+    if obj.get("emblem_style") == "white_sticker":
+        violations.append(f"thumbnails/manifest.json [{scope}] forbids harsh white_sticker emblem_style")
+    if obj.get("hero_render_mode") == "modeg_indigo_identity" and obj.get("emblem_style") != "clean_white_square":
+        violations.append(
+            f"thumbnails/manifest.json [{scope}] modeg_indigo_identity requires emblem_style='clean_white_square' "
+            f"(got {obj.get('emblem_style')!r})"
+        )
+    if isinstance(obj.get("divider_lines"), int) and obj["divider_lines"] > 1:
+        violations.append(
+            f"thumbnails/manifest.json [{scope}] forbids arbitrary divider_lines={obj['divider_lines']}"
+        )
+
+    violations.extend(
+        _validate_thumbnail_pixels(
+            scope, obj, out_p, deliver_label, png_metrics_cache, png_errors_cache, expected_thumb
+        )
+    )
+
+    badge_val = obj.get("highlight_badge")
+    if isinstance(badge_val, str) and badge_val.strip():
+        violations.append(
+            f"thumbnails/manifest.json [{scope}] contains forbidden third badge text: highlight_badge={badge_val!r}"
+        )
+    rendered_boxes = obj.get("rendered_boxes")
+    if isinstance(rendered_boxes, dict):
+        if "badge" in rendered_boxes:
+            violations.append(f"thumbnails/manifest.json [{scope}] contains forbidden rendered_boxes['badge']")
+        safe_box = obj.get("safe_box")
+        ts_box = obj.get("timestamp_exclusion_box")
+        frame_h = _safe_int(obj.get("height"))
+        for bname, bbox in rendered_boxes.items():
+            if not isinstance(bbox, (list, tuple)) or len(bbox) != 4:
+                continue
+            bx0, by0, bx1, by1 = (int(v) for v in bbox)
+            if isinstance(safe_box, (list, tuple)) and len(safe_box) == 4:
+                sx0, sy0, sx1, sy1 = (int(v) for v in safe_box)
+                if bx0 < sx0 or by0 < sy0 or bx1 > sx1 or by1 > sy1:
+                    violations.append(
+                        f"thumbnails/manifest.json [{scope}] rendered_boxes[{bname!r}] {list(bbox)} clips outside safe_box {list(safe_box)}"
+                    )
+            if isinstance(ts_box, (list, tuple)) and len(ts_box) == 4:
+                tx0, ty0, tx1, ty1 = (int(v) for v in ts_box)
+                if bx0 < tx1 and bx1 > tx0 and by0 < ty1 and by1 > ty0:
+                    violations.append(
+                        f"thumbnails/manifest.json [{scope}] rendered_boxes[{bname!r}] {list(bbox)} overlaps timestamp_exclusion_box {list(ts_box)}"
+                    )
+            if frame_h and frame_h > 0 and by1 > int(frame_h * 0.85):
+                violations.append(
+                    f"thumbnails/manifest.json [{scope}] rendered_boxes[{bname!r}] y1={by1} intrudes into bottom-15% caption zone (> {int(frame_h * 0.85)})"
+                )
+    return violations
+
+
+def _audit_thumbnails_manifest(root, deliver_dir, deliver_label, plugin):
+    """Audit thumbnails/manifest.json, platform covers, rendered PNGs, and return Variant A questions."""
     thumb_violations = []
     thumb_manifest_path = deliver_dir / "thumbnails" / "manifest.json"
     thumb_data = None
@@ -2936,7 +3148,6 @@ def check_live_delivery_readiness(
         except json.JSONDecodeError as exc:
             thumb_violations.append(f"Invalid JSON in {deliver_label}/thumbnails/manifest.json: {exc}")
 
-    # Enforce NO cover* files at episode root (covers must live ONLY in thumbnails/)
     for stray_cover in sorted(deliver_dir.glob("cover*")):
         if stray_cover.is_file():
             thumb_violations.append(
@@ -2952,7 +3163,6 @@ def check_live_delivery_readiness(
                         f"Legacy cover variant file must be removed from thumbnails/: {stray_var.name!r}"
                     )
 
-        # Validate top-level & platform_covers (YouTube 4K + Facebook 1080p ONLY)
         entries_to_check = [("top-level", thumb_data)]
         variants = thumb_data.get("variants")
         if isinstance(variants, dict) and variants:
@@ -2960,14 +3170,25 @@ def check_live_delivery_readiness(
                 if isinstance(vobj, dict):
                     entries_to_check.append((f"variant:{vid}", vobj))
 
+        forbidden_keys = (
+            tuple(plugin.forbidden_cover_keys)
+            if (plugin is not None and plugin.forbidden_cover_keys)
+            else ("vertical-9x16", "vertical_shorts", "facebook_companion", "shorts_to_long_funnel")
+        )
+        forbidden_set = set(forbidden_keys) | {
+            "vertical-9x16",
+            "vertical_shorts",
+            "facebook_companion",
+            "shorts_to_long_funnel",
+        }
         platform_covers = thumb_data.get("platform_covers")
         if not isinstance(platform_covers, dict):
             thumb_violations.append("thumbnails/manifest.json missing required 'platform_covers' mapping")
         else:
-            for pkey in ("vertical-9x16", "vertical_shorts", "facebook_companion", "shorts_to_long_funnel"):
+            for pkey in sorted(forbidden_set):
                 if pkey in platform_covers:
                     thumb_violations.append(
-                        f"thumbnails/manifest.json platform_covers contains forbidden key {pkey!r} for iraq-digital-govt"
+                        f"thumbnails/manifest.json platform_covers contains forbidden key {pkey!r} for {deliver_dir.name}"
                     )
             for pname, expected_dims in (("youtube-4k", (3840, 2160)), ("facebook-1080p", (1920, 1080))):
                 pobj = platform_covers.get(pname)
@@ -2983,225 +3204,15 @@ def check_live_delivery_readiness(
                         )
                     entries_to_check.append((f"platform:{pname}", pobj))
 
-        # Pre-deduplicate unique thumbnail PNGs and decode concurrently across a bounded 4-worker pool
-        unique_png_tasks = {}
-        for _scope, _obj in entries_to_check:
-            _out_p = _obj.get("output_path")
-            if isinstance(_out_p, str) and _is_portable_repo_posix_path(_out_p):
-                _png_file = root / _out_p
-                if _png_file.is_file():
-                    task = unique_png_tasks.setdefault(
-                        _out_p,
-                        {"path": _png_file, "check_modeg": False, "check_timestamp_zone": False},
-                    )
-                    if _obj.get("hero_render_mode") == "modeg_indigo_identity":
-                        task["check_modeg"] = True
-                    else:
-                        task["check_timestamp_zone"] = True
-
-        png_metrics_cache = {}
-        png_errors_cache = {}
-        if unique_png_tasks:
-            workers = max(1, min(THUMBNAIL_PNG_WORKERS, len(unique_png_tasks)))
-            if workers == 1:
-                for _out_p, _spec in unique_png_tasks.items():
-                    try:
-                        png_metrics_cache[_out_p] = _inspect_thumbnail_png(
-                            _spec["path"],
-                            check_modeg=_spec["check_modeg"],
-                            check_timestamp_zone=_spec["check_timestamp_zone"],
-                        )
-                    except Exception as exc:
-                        png_errors_cache[_out_p] = exc
-            else:
-                with ThreadPoolExecutor(max_workers=workers) as _pool:
-                    _futs = {
-                        _pool.submit(
-                            _inspect_thumbnail_png,
-                            _spec["path"],
-                            check_modeg=_spec["check_modeg"],
-                            check_timestamp_zone=_spec["check_timestamp_zone"],
-                        ): _out_p
-                        for _out_p, _spec in unique_png_tasks.items()
-                    }
-                    for _fut, _out_p in _futs.items():
-                        try:
-                            png_metrics_cache[_out_p] = _fut.result()
-                        except Exception as exc:
-                            png_errors_cache[_out_p] = exc
-
+        png_metrics_cache, png_errors_cache = _decode_unique_thumbnail_pngs(root, entries_to_check)
+        expected_thumb = plugin.thumbnail if plugin is not None else None
         for scope, obj in entries_to_check:
-            out_p = obj.get("output_path")
-            if not _is_portable_repo_posix_path(out_p):
-                thumb_violations.append(
-                    f"thumbnails/manifest.json [{scope}] non-portable output_path: {out_p!r}"
+            thumb_violations.extend(
+                _validate_thumbnail_entry(
+                    scope, obj, deliver_label, png_metrics_cache, png_errors_cache, expected_thumb
                 )
-            bg = str(obj.get("bg_color") or "").strip().upper()
-            if bg != REQUIRED_THUMB_BG:
-                thumb_violations.append(
-                    f"thumbnails/manifest.json [{scope}] bg_color={obj.get('bg_color')!r} != {REQUIRED_THUMB_BG!r}"
-                )
-            if obj.get("has_channel_logo") is not False:
-                thumb_violations.append(
-                    f"thumbnails/manifest.json [{scope}] has_channel_logo must be false (got {obj.get('has_channel_logo')!r})"
-                )
-            if "hero_embedded_text" in obj or obj.get("hero_render_mode") == "manim_3d":
-                if obj.get("hero_embedded_text") is not False:
-                    thumb_violations.append(
-                        f"thumbnails/manifest.json [{scope}] hero_embedded_text must be false "
-                        f"(got {obj.get('hero_embedded_text')!r})"
-                    )
-            q1 = str(obj.get("question_primary") or "").strip()
-            q2 = str(obj.get("question_secondary") or "").strip()
-            if not q1 or not q2:
-                thumb_violations.append(
-                    f"thumbnails/manifest.json [{scope}] must define both question_primary and question_secondary"
-                )
-            else:
-                q1_words = len(q1.split())
-                q2_words = len(q2.split())
-                if q1_words > 4:
-                    thumb_violations.append(
-                        f"thumbnails/manifest.json [{scope}] question_primary exceeds 4 words ({q1_words}): {q1!r}"
-                    )
-                if q2_words > 4:
-                    thumb_violations.append(
-                        f"thumbnails/manifest.json [{scope}] question_secondary exceeds 4 words ({q2_words}): {q2!r}"
-                    )
-                if (q1_words + q2_words) > 7:
-                    thumb_violations.append(
-                        f"thumbnails/manifest.json [{scope}] total cover words exceed 7 ({q1_words + q2_words})"
-                    )
-            # Enforce approved backdrop_mode & forbid cheap/boxy cover regressions
-            allowed_backdrop_modes = {"modeg_indigo_relief", "photographic_scrim"}
-            if "backdrop_mode" in obj and obj.get("backdrop_mode") not in allowed_backdrop_modes:
-                thumb_violations.append(
-                    f"thumbnails/manifest.json [{scope}] forbids unapproved backdrop_mode={obj.get('backdrop_mode')!r}"
-                )
-            if "backdrop_source" in obj:
-                bsrc = obj.get("backdrop_source")
-                if not bsrc or not _is_portable_repo_posix_path(bsrc):
-                    thumb_violations.append(
-                        f"thumbnails/manifest.json [{scope}] missing or non-portable backdrop_source: {bsrc!r}"
-                    )
-            if obj.get("emblem_style") == "white_sticker":
-                thumb_violations.append(
-                    f"thumbnails/manifest.json [{scope}] forbids harsh white_sticker emblem_style"
-                )
-            if (
-                obj.get("hero_render_mode") == "modeg_indigo_identity"
-                and obj.get("emblem_style") != "clean_white_square"
-            ):
-                thumb_violations.append(
-                    f"thumbnails/manifest.json [{scope}] modeg_indigo_identity requires emblem_style='clean_white_square' "
-                    f"(got {obj.get('emblem_style')!r})"
-                )
-            if isinstance(obj.get("divider_lines"), int) and obj["divider_lines"] > 1:
-                thumb_violations.append(
-                    f"thumbnails/manifest.json [{scope}] forbids arbitrary divider_lines={obj['divider_lines']}"
-                )
-            # Pixel-level relief/texture variance & bottom-right timestamp clearance (from deduplicated parallel decode)
-            if isinstance(out_p, str) and out_p in png_errors_cache:
-                thumb_violations.append(
-                    f"thumbnails/manifest.json [{scope}] failed to inspect rendered PNG {out_p!r}: {png_errors_cache[out_p]}"
-                )
-            elif isinstance(out_p, str) and out_p in png_metrics_cache:
-                _pm = png_metrics_cache[out_p]
-                _w, _h = _pm["width"], _pm["height"]
-                if _h > _w or (_w, _h) == (1080, 1920):
-                    thumb_violations.append(
-                        f"thumbnails/manifest.json [{scope}] forbids vertical 9:16 cover {_w}x{_h} in {deliver_label}/"
-                    )
-                _focal_std = _pm["focal_std"]
-                if _focal_std < 12.0:
-                    thumb_violations.append(
-                        f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} lacks relief/focal dynamic range (std={_focal_std:.2f} < 12.0)"
-                    )
-                if obj.get("hero_render_mode") == "modeg_indigo_identity":
-                    _tl_means = _pm["tl_means"]
-                    _tl_dist = _pm["tl_dist"]
-                    if _tl_dist >= 32.0 or not (_tl_means[2] > _tl_means[0] > _tl_means[1]):
-                        thumb_violations.append(
-                            f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} top-left canvas is not deep #12002B indigo (rgb={tuple(round(c, 1) for c in _tl_means)})"
-                        )
-                    _emblem_h_ratio = _pm["emblem_h_ratio"]
-                    if _emblem_h_ratio < 0.72:
-                        thumb_violations.append(
-                            f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} MoDEG pure-white emblem panel too small "
-                            f"(height_ratio={_emblem_h_ratio:.3f} < 0.720 — do not shrink the emblem)"
-                        )
-                    _meta_h_ratio = obj.get("emblem_height_ratio")
-                    if isinstance(_meta_h_ratio, (int, float)) and float(_meta_h_ratio) < 0.72:
-                        thumb_violations.append(
-                            f"thumbnails/manifest.json [{scope}] emblem_height_ratio={_meta_h_ratio:.3f} < 0.720"
-                        )
-                    _bot_left = _pm.get("bottom_left_means")
-                    _bot_mid = _pm.get("bottom_mid_means")
-                    _bot_right = _pm.get("bottom_right_means")
-                    if _bot_left and max(_bot_left) > 40.0:
-                        thumb_violations.append(
-                            f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} missing black left Iraqi tricolor bar at bottom edge (rgb={tuple(round(c, 1) for c in _bot_left)})"
-                        )
-                    if _bot_mid and not (_bot_mid[1] >= 90.0 and _bot_mid[1] > _bot_mid[0] + 40.0 and _bot_mid[1] > _bot_mid[2] + 20.0):
-                        thumb_violations.append(
-                            f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} missing green middle Iraqi tricolor bar at bottom edge (rgb={tuple(round(c, 1) for c in _bot_mid)})"
-                        )
-                    if _bot_right and not (_bot_right[0] >= 160.0 and _bot_right[0] > _bot_right[1] + 100.0 and _bot_right[0] > _bot_right[2] + 100.0):
-                        thumb_violations.append(
-                            f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} missing red right Iraqi tricolor bar at bottom edge (rgb={tuple(round(c, 1) for c in _bot_right)})"
-                        )
-                    if (
-                        obj.get("question_primary") != "نحو اقتصاد رقمي"
-                        or obj.get("question_secondary") != "وحوكمة ذكية"
-                        or obj.get("subtitle") != "التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي"
-                    ):
-                        thumb_violations.append(
-                            f"thumbnails/manifest.json [{scope}] modeg_indigo_identity copy does not match official modeg-bg.png text"
-                        )
-                else:
-                    _ts_mean = _pm["ts_mean"]
-                    if _ts_mean >= 45.0:
-                        thumb_violations.append(
-                            f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} timestamp zone too bright (mean={_ts_mean:.1f} >= 45.0)"
-                        )
-            # Forbidden third badge text (highlight_badge / badge / rendered_boxes.badge)
-            badge_val = obj.get("highlight_badge")
-            if isinstance(badge_val, str) and badge_val.strip():
-                thumb_violations.append(
-                    f"thumbnails/manifest.json [{scope}] contains forbidden third badge text: highlight_badge={badge_val!r}"
-                )
-            rendered_boxes = obj.get("rendered_boxes")
-            if isinstance(rendered_boxes, dict):
-                if "badge" in rendered_boxes:
-                    thumb_violations.append(
-                        f"thumbnails/manifest.json [{scope}] contains forbidden rendered_boxes['badge']"
-                    )
-                # Lightweight metadata visual QC: SMPTE safe_box edge clipping, timestamp overlap, bottom-15% zone
-                safe_box = obj.get("safe_box")
-                ts_box = obj.get("timestamp_exclusion_box")
-                frame_h = _safe_int(obj.get("height"))
-                for bname, bbox in rendered_boxes.items():
-                    if not isinstance(bbox, (list, tuple)) or len(bbox) != 4:
-                        continue
-                    bx0, by0, bx1, by1 = (int(v) for v in bbox)
-                    if isinstance(safe_box, (list, tuple)) and len(safe_box) == 4:
-                        sx0, sy0, sx1, sy1 = (int(v) for v in safe_box)
-                        if bx0 < sx0 or by0 < sy0 or bx1 > sx1 or by1 > sy1:
-                            thumb_violations.append(
-                                f"thumbnails/manifest.json [{scope}] rendered_boxes[{bname!r}] {list(bbox)} clips outside safe_box {list(safe_box)}"
-                            )
-                    if isinstance(ts_box, (list, tuple)) and len(ts_box) == 4:
-                        tx0, ty0, tx1, ty1 = (int(v) for v in ts_box)
-                        if bx0 < tx1 and bx1 > tx0 and by0 < ty1 and by1 > ty0:
-                            thumb_violations.append(
-                                f"thumbnails/manifest.json [{scope}] rendered_boxes[{bname!r}] {list(bbox)} overlaps timestamp_exclusion_box {list(ts_box)}"
-                            )
-                    if frame_h and frame_h > 0 and by1 > int(frame_h * 0.85):
-                        thumb_violations.append(
-                            f"thumbnails/manifest.json [{scope}] rendered_boxes[{bname!r}] y1={by1} intrudes into bottom-15% caption zone (> {int(frame_h * 0.85)})"
-                        )
+            )
 
-        # Extract Variant A questions for title overlap check
         var_a = None
         if isinstance(variants, dict):
             primary_key = thumb_data.get("primary_variant", "variant_a")
@@ -3213,20 +3224,15 @@ def check_live_delivery_readiness(
             if qv:
                 variant_a_questions.append(qv)
 
-    checks["thumbnails_manifest"] = {
-        "ok": not thumb_violations,
-        "violations": thumb_violations,
-    }
-    all_violations.extend(thumb_violations)
+    return {"ok": not thumb_violations, "violations": thumb_violations}, thumb_data, variant_a_questions
 
-    # --- 2. metadata_seo.md + captions/captions.ar.srt chapter sync & title/thumbnail overlap ---
+
+def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
+    """Audit metadata_seo.md title/opening/chapters, upload limits, thumbnail overlap, and SRT chapter sync."""
     meta_violations = []
     meta_path = deliver_dir / "metadata_seo.md"
-    captions_dir = deliver_dir / "captions"
-    ar_srt_path = captions_dir / "captions.ar.srt"
-    en_srt_path = captions_dir / "captions.en.srt"
+    ar_srt_path = deliver_dir / "captions" / "captions.ar.srt"
 
-    # Enforce NO stale captions.*.srt / captions.*.vtt at episode root
     for stale_cap in sorted(list(deliver_dir.glob("captions.*.srt")) + list(deliver_dir.glob("captions.*.vtt"))):
         if stale_cap.is_file():
             meta_violations.append(
@@ -3235,142 +3241,129 @@ def check_live_delivery_readiness(
 
     if not meta_path.is_file():
         meta_violations.append(f"Missing {deliver_label}/metadata_seo.md")
-    else:
-        meta_text = meta_path.read_text(encoding="utf-8")
-        title, opening_lines, chapters = _extract_primary_title_and_opening(meta_text)
-        if not title:
-            meta_violations.append(f"{deliver_label}/metadata_seo.md missing primary title in section 1")
-        elif len(title) > MAX_YT_TITLE_CHARS:
-            meta_violations.append(
-                f"{deliver_label}/metadata_seo.md primary title length {len(title)} > {MAX_YT_TITLE_CHARS} chars"
-            )
+        return {"ok": False, "violations": meta_violations}
 
-        opening_blob = " ".join(opening_lines).strip()
-        if len(opening_blob) < 40:
-            meta_violations.append(
-                f"{deliver_label}/metadata_seo.md missing substantive search-intent opening lines in section 3"
-            )
-        tags_text = _extract_tags_from_metadata(meta_text)
-        m_yt_desc = re.search(r"^##\s*3\..*?(?=^###\s*المصادر|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
-        yt_description = m_yt_desc.group(0).strip() if m_yt_desc else opening_blob
-        upload_limit_errs = validate_youtube_upload_limits(
-            title=title,
-            description=yt_description,
-            tags=tags_text,
-            chapters=chapters,
+    meta_text = meta_path.read_text(encoding="utf-8")
+    title, opening_lines, chapters = _extract_primary_title_and_opening(meta_text)
+    if not title:
+        meta_violations.append(f"{deliver_label}/metadata_seo.md missing primary title in section 1")
+    elif len(title) > MAX_YT_TITLE_CHARS:
+        meta_violations.append(
+            f"{deliver_label}/metadata_seo.md primary title length {len(title)} > {MAX_YT_TITLE_CHARS} chars"
         )
-        for err in upload_limit_errs:
-            if not any(err in existing for existing in meta_violations):
-                meta_violations.append(f"{deliver_label}/metadata_seo.md {err}")
 
-        if title and variant_a_questions:
-            title_tokens = _strip_diacritics_tokens(title)
-            thumb_tokens = set()
-            for q in variant_a_questions:
-                thumb_tokens.update(_strip_diacritics_tokens(q))
-            overlap = sorted(title_tokens & thumb_tokens)
-            if overlap:
+    opening_blob = " ".join(opening_lines).strip()
+    if len(opening_blob) < 40:
+        meta_violations.append(
+            f"{deliver_label}/metadata_seo.md missing substantive search-intent opening lines in section 3"
+        )
+    tags_text = _extract_tags_from_metadata(meta_text)
+    m_yt_desc = re.search(r"^##\s*3\..*?(?=^###\s*المصادر|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
+    yt_description = m_yt_desc.group(0).strip() if m_yt_desc else opening_blob
+    for err in validate_youtube_upload_limits(
+        title=title, description=yt_description, tags=tags_text, chapters=chapters
+    ):
+        if not any(err in existing for existing in meta_violations):
+            meta_violations.append(f"{deliver_label}/metadata_seo.md {err}")
+
+    if title and variant_a_questions:
+        title_tokens = _strip_diacritics_tokens(title)
+        thumb_tokens = set()
+        for q in variant_a_questions:
+            thumb_tokens.update(_strip_diacritics_tokens(q))
+        overlap = sorted(title_tokens & thumb_tokens)
+        if overlap:
+            meta_violations.append(
+                f"{deliver_label}/metadata_seo.md primary title overlaps Variant A thumbnail tokens: {overlap}"
+            )
+
+    if not chapters:
+        meta_violations.append(f"{deliver_label}/metadata_seo.md has no chapter timestamps")
+    else:
+        if chapters[0][1] != 0:
+            meta_violations.append(
+                f"{deliver_label}/metadata_seo.md first chapter must start at 00:00 (got {chapters[0][0]})"
+            )
+        for idx in range(1, len(chapters)):
+            if chapters[idx][1] <= chapters[idx - 1][1]:
                 meta_violations.append(
-                    f"{deliver_label}/metadata_seo.md primary title overlaps Variant A thumbnail tokens: {overlap}"
+                    f"{deliver_label}/metadata_seo.md chapter timestamps not strictly monotonic: "
+                    f"{chapters[idx - 1][0]} -> {chapters[idx][0]}"
                 )
-
-        if not chapters:
-            meta_violations.append(f"{deliver_label}/metadata_seo.md has no chapter timestamps")
+        for idx, (ts_str, _, ch_label) in enumerate(chapters, start=1):
+            clean_label = ch_label.strip()
+            word_count = len(clean_label.split())
+            if word_count > MAX_CHAPTER_TITLE_WORDS or len(clean_label) > MAX_CHAPTER_TITLE_CHARS:
+                meta_violations.append(
+                    f"{deliver_label}/metadata_seo.md chapter {idx} ({ts_str}) title not concise "
+                    f"({word_count} words, {len(clean_label)} chars; max "
+                    f"{MAX_CHAPTER_TITLE_WORDS} words / {MAX_CHAPTER_TITLE_CHARS} chars): {clean_label!r}"
+                )
+        if not ar_srt_path.is_file():
+            meta_violations.append(f"Missing {deliver_label}/captions/captions.ar.srt for chapter-sync verification")
         else:
-            if chapters[0][1] != 0:
-                meta_violations.append(
-                    f"{deliver_label}/metadata_seo.md first chapter must start at 00:00 (got {chapters[0][0]})"
-                )
-            for idx in range(1, len(chapters)):
-                if chapters[idx][1] <= chapters[idx - 1][1]:
-                    meta_violations.append(
-                        f"{deliver_label}/metadata_seo.md chapter timestamps not strictly monotonic: "
-                        f"{chapters[idx - 1][0]} -> {chapters[idx][0]}"
-                    )
-
-            for idx, (ts_str, _, ch_label) in enumerate(chapters, start=1):
-                clean_label = ch_label.strip()
-                word_count = len(clean_label.split())
-                if word_count > MAX_CHAPTER_TITLE_WORDS or len(clean_label) > MAX_CHAPTER_TITLE_CHARS:
-                    meta_violations.append(
-                        f"{deliver_label}/metadata_seo.md chapter {idx} ({ts_str}) title not concise "
-                        f"({word_count} words, {len(clean_label)} chars; max "
-                        f"{MAX_CHAPTER_TITLE_WORDS} words / {MAX_CHAPTER_TITLE_CHARS} chars): {clean_label!r}"
-                    )
-
-            if not ar_srt_path.is_file():
-                meta_violations.append(f"Missing {deliver_label}/captions/captions.ar.srt for chapter-sync verification")
+            ar_cue_count, srt_end_s = _parse_srt_end_seconds(ar_srt_path)
+            if ar_cue_count == 0 or srt_end_s <= 0.0:
+                meta_violations.append(f"{deliver_label}/captions/captions.ar.srt has no valid timestamped cues")
             else:
-                ar_cue_count, srt_end_s = _parse_srt_end_seconds(ar_srt_path)
-                if ar_cue_count == 0 or srt_end_s <= 0.0:
-                    meta_violations.append(f"{deliver_label}/captions/captions.ar.srt has no valid timestamped cues")
-                else:
-                    over_chapters = [
-                        f"{ts} ({sec}s > {srt_end_s:.3f}s)"
-                        for ts, sec, _ in chapters
-                        if sec > srt_end_s
-                    ]
-                    if over_chapters:
-                        meta_violations.append(
-                            f"{deliver_label}/metadata_seo.md chapter(s) exceed captions.ar.srt end ({srt_end_s:.3f}s): "
-                            f"{', '.join(over_chapters[:5])}"
-                        )
+                over_chapters = [
+                    f"{ts} ({sec}s > {srt_end_s:.3f}s)" for ts, sec, _ in chapters if sec > srt_end_s
+                ]
+                if over_chapters:
+                    meta_violations.append(
+                        f"{deliver_label}/metadata_seo.md chapter(s) exceed captions.ar.srt end ({srt_end_s:.3f}s): "
+                        f"{', '.join(over_chapters[:5])}"
+                    )
+    return {"ok": not meta_violations, "violations": meta_violations}
 
-    checks["metadata_seo"] = {
-        "ok": not meta_violations,
-        "violations": meta_violations,
-    }
-    all_violations.extend(meta_violations)
 
-    # --- 3. plan/sources_tool.py export-youtube (QA leaks & 100% deep HTTPS URLs) ---
+def _audit_sources_export(root, src_mod):
+    """Audit `plan/sources_tool.py export-youtube` for QA leaks and 100% deep HTTPS URLs."""
     src_violations = []
     sources_tool_path = root / "plan" / "sources_tool.py"
     if not sources_tool_path.is_file():
         src_violations.append("Missing plan/sources_tool.py")
-    else:
-        try:
-            proc = subprocess.run(
-                [sys.executable, str(sources_tool_path), "export-youtube"],
-                cwd=str(root),
-                capture_output=True,
-                text=True,
-                timeout=DEFAULT_SOURCES_TIMEOUT,
-            )
-            if proc.returncode != 0:
-                src_violations.append(
-                    f"plan/sources_tool.py export-youtube exited {proc.returncode}: {(proc.stderr or '').strip()[:200]}"
-                )
-            else:
-                exported = proc.stdout or ""
-                if not exported.strip():
-                    src_violations.append("plan/sources_tool.py export-youtube produced empty output")
-                else:
-                    leaks = src_mod.find_qa_leaks(exported)
-                    if leaks:
-                        src_violations.append(
-                            f"plan/sources_tool.py export-youtube leaked internal QA note(s): {leaks}"
-                        )
-                    urls = _URL_RE.findall(exported)
-                    if not urls:
-                        src_violations.append("plan/sources_tool.py export-youtube emitted zero URLs")
-                    else:
-                        bad_urls = [u for u in urls if src_mod.is_bare_homepage_url(u)]
-                        if bad_urls:
-                            src_violations.append(
-                                f"plan/sources_tool.py export-youtube emitted non-deep or non-HTTPS URL(s): {bad_urls[:5]}"
-                            )
-        except subprocess.TimeoutExpired:
+        return {"ok": False, "violations": src_violations}
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(sources_tool_path), "export-youtube"],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=DEFAULT_SOURCES_TIMEOUT,
+        )
+        if proc.returncode != 0:
             src_violations.append(
-                f"plan/sources_tool.py export-youtube timed out after {DEFAULT_SOURCES_TIMEOUT}s"
+                f"plan/sources_tool.py export-youtube exited {proc.returncode}: {(proc.stderr or '').strip()[:200]}"
             )
+        else:
+            exported = proc.stdout or ""
+            if not exported.strip():
+                src_violations.append("plan/sources_tool.py export-youtube produced empty output")
+            else:
+                leaks = src_mod.find_qa_leaks(exported)
+                if leaks:
+                    src_violations.append(
+                        f"plan/sources_tool.py export-youtube leaked internal QA note(s): {leaks}"
+                    )
+                urls = _URL_RE.findall(exported)
+                if not urls:
+                    src_violations.append("plan/sources_tool.py export-youtube emitted zero URLs")
+                else:
+                    bad_urls = [u for u in urls if src_mod.is_bare_homepage_url(u)]
+                    if bad_urls:
+                        src_violations.append(
+                            f"plan/sources_tool.py export-youtube emitted non-deep or non-HTTPS URL(s): {bad_urls[:5]}"
+                        )
+    except subprocess.TimeoutExpired:
+        src_violations.append(
+            f"plan/sources_tool.py export-youtube timed out after {DEFAULT_SOURCES_TIMEOUT}s"
+        )
+    return {"ok": not src_violations, "violations": src_violations}
 
-    checks["sources_export"] = {
-        "ok": not src_violations,
-        "violations": src_violations,
-    }
-    all_violations.extend(src_violations)
 
-    # --- 4. validate_kit + localization_manifest.json ---
+def _audit_localization_and_kit(deliver_dir, deliver_label, loc_mod):
+    """Audit engagement/analytics kit and localization_manifest.json caption sync + dubbing M&E stem spec."""
     kit_violations = []
     kit_report = loc_mod.validate_kit(
         cadence_path=deliver_dir / "analytics_cadence.json",
@@ -3379,93 +3372,83 @@ def check_live_delivery_readiness(
     if not kit_report.get("passed"):
         kit_violations.extend(kit_report.get("errors") or ["validate_kit failed"])
 
+    ar_srt_path = deliver_dir / "captions" / "captions.ar.srt"
+    en_srt_path = deliver_dir / "captions" / "captions.en.srt"
     loc_manifest_path = deliver_dir / "localization_manifest.json"
     if not loc_manifest_path.is_file():
         kit_violations.append(f"Missing {deliver_label}/localization_manifest.json")
-    else:
-        try:
-            loc_data = json.loads(loc_manifest_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            kit_violations.append(f"Invalid JSON in {deliver_label}/localization_manifest.json: {exc}")
-            loc_data = None
+        return {"ok": False, "violations": kit_violations}
 
-        if isinstance(loc_data, dict):
-            cap_sync = loc_data.get("captions_sync") or {}
-            if cap_sync.get("ok") is not True or cap_sync.get("exact_timing_match") is not True:
+    try:
+        loc_data = json.loads(loc_manifest_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        kit_violations.append(f"Invalid JSON in {deliver_label}/localization_manifest.json: {exc}")
+        return {"ok": False, "violations": kit_violations}
+
+    if isinstance(loc_data, dict):
+        cap_sync = loc_data.get("captions_sync") or {}
+        if cap_sync.get("ok") is not True or cap_sync.get("exact_timing_match") is not True:
+            kit_violations.append(
+                f"{deliver_label}/localization_manifest.json captions_sync must have ok=true and exact_timing_match=true"
+            )
+        if cap_sync.get("errors"):
+            kit_violations.append(
+                f"{deliver_label}/localization_manifest.json captions_sync has errors: {cap_sync['errors']}"
+            )
+        if ar_srt_path.is_file() and en_srt_path.is_file():
+            ar_n, _ = _parse_srt_end_seconds(ar_srt_path)
+            en_n, _ = _parse_srt_end_seconds(en_srt_path)
+            if ar_n != en_n or ar_n == 0:
                 kit_violations.append(
-                    f"{deliver_label}/localization_manifest.json captions_sync must have ok=true and exact_timing_match=true"
+                    f"Caption cue count mismatch between captions.ar.srt ({ar_n}) and captions.en.srt ({en_n})"
                 )
-            if cap_sync.get("errors"):
+            elif cap_sync.get("ar_cue_count") != ar_n or cap_sync.get("en_cue_count") != en_n:
                 kit_violations.append(
-                    f"{deliver_label}/localization_manifest.json captions_sync has errors: {cap_sync['errors']}"
+                    f"localization_manifest.json cue counts ({cap_sync.get('ar_cue_count')}/{cap_sync.get('en_cue_count')}) "
+                    f"do not match SRT files ({ar_n}/{en_n})"
                 )
-            if ar_srt_path.is_file() and en_srt_path.is_file():
-                ar_n, _ = _parse_srt_end_seconds(ar_srt_path)
-                en_n, _ = _parse_srt_end_seconds(en_srt_path)
-                if ar_n != en_n or ar_n == 0:
-                    kit_violations.append(
-                        f"Caption cue count mismatch between captions.ar.srt ({ar_n}) and captions.en.srt ({en_n})"
-                    )
-                elif cap_sync.get("ar_cue_count") != ar_n or cap_sync.get("en_cue_count") != en_n:
-                    kit_violations.append(
-                        f"localization_manifest.json cue counts ({cap_sync.get('ar_cue_count')}/{cap_sync.get('en_cue_count')}) "
-                        f"do not match SRT files ({ar_n}/{en_n})"
-                    )
 
-            stem_spec = loc_data.get("dubbing_me_stem_spec")
-            if not isinstance(stem_spec, dict):
-                kit_violations.append(f"{deliver_label}/localization_manifest.json missing dubbing_me_stem_spec")
-            else:
-                if stem_spec.get("sample_rate_hz") != 48000:
+        stem_spec = loc_data.get("dubbing_me_stem_spec")
+        if not isinstance(stem_spec, dict):
+            kit_violations.append(f"{deliver_label}/localization_manifest.json missing dubbing_me_stem_spec")
+        else:
+            expected_fields = (
+                ("sample_rate_hz", 48000),
+                ("bit_depth", 24),
+                ("channels", 2),
+                ("loudness_target_lufs", -14.0),
+                ("true_peak_max_dbtp", -1.0),
+            )
+            for fname, exp_val in expected_fields:
+                if stem_spec.get(fname) != exp_val:
                     kit_violations.append(
-                        f"dubbing_me_stem_spec sample_rate_hz={stem_spec.get('sample_rate_hz')!r} != 48000"
+                        f"dubbing_me_stem_spec {fname}={stem_spec.get(fname)!r} != {exp_val!r}"
                     )
-                if stem_spec.get("bit_depth") != 24:
+            stems_by_id = {
+                s.get("stem_id"): s for s in (stem_spec.get("stems") or []) if isinstance(s, dict)
+            }
+            for req_id in ("dialogue_ar_iq", "me_stem_48khz", "sfx_bus_48khz"):
+                if req_id not in stems_by_id:
+                    kit_violations.append(f"dubbing_me_stem_spec missing stem {req_id!r}")
+            me_entry = stems_by_id.get("me_stem_48khz")
+            if me_entry:
+                me_duck = me_entry.get("ducking_headroom_db")
+                if not isinstance(me_duck, (int, float)) or isinstance(me_duck, bool) or float(me_duck) > -20.0:
                     kit_violations.append(
-                        f"dubbing_me_stem_spec bit_depth={stem_spec.get('bit_depth')!r} != 24"
+                        f"me_stem_48khz ducking_headroom_db={me_duck!r} > -20.0 (WCAG 2.2 SC 1.4.7 requires <= -20.0 dB)"
                     )
-                if stem_spec.get("channels") != 2:
+            sfx_entry = stems_by_id.get("sfx_bus_48khz")
+            if sfx_entry:
+                sfx_bounds = list(sfx_entry.get("gain_bounds_db") or [])
+                if sfx_bounds != [-22.0, -20.0]:
                     kit_violations.append(
-                        f"dubbing_me_stem_spec channels={stem_spec.get('channels')!r} != 2"
+                        f"sfx_bus_48khz gain_bounds_db={sfx_entry.get('gain_bounds_db')!r} != [-22.0, -20.0] (WCAG 2.2 SC 1.4.7)"
                     )
-                if stem_spec.get("loudness_target_lufs") != -14.0:
-                    kit_violations.append(
-                        f"dubbing_me_stem_spec loudness_target_lufs={stem_spec.get('loudness_target_lufs')!r} != -14.0"
-                    )
-                if stem_spec.get("true_peak_max_dbtp") != -1.0:
-                    kit_violations.append(
-                        f"dubbing_me_stem_spec true_peak_max_dbtp={stem_spec.get('true_peak_max_dbtp')!r} != -1.0"
-                    )
-                stems_by_id = {
-                    s.get("stem_id"): s
-                    for s in (stem_spec.get("stems") or [])
-                    if isinstance(s, dict)
-                }
-                for req_id in ("dialogue_ar_iq", "me_stem_48khz", "sfx_bus_48khz"):
-                    if req_id not in stems_by_id:
-                        kit_violations.append(f"dubbing_me_stem_spec missing stem {req_id!r}")
-                me_entry = stems_by_id.get("me_stem_48khz")
-                if me_entry:
-                    me_duck = me_entry.get("ducking_headroom_db")
-                    if not isinstance(me_duck, (int, float)) or isinstance(me_duck, bool) or float(me_duck) > -20.0:
-                        kit_violations.append(
-                            f"me_stem_48khz ducking_headroom_db={me_duck!r} > -20.0 (WCAG 2.2 SC 1.4.7 requires <= -20.0 dB)"
-                        )
-                sfx_entry = stems_by_id.get("sfx_bus_48khz")
-                if sfx_entry:
-                    sfx_bounds = list(sfx_entry.get("gain_bounds_db") or [])
-                    if sfx_bounds != [-22.0, -20.0]:
-                        kit_violations.append(
-                            f"sfx_bus_48khz gain_bounds_db={sfx_entry.get('gain_bounds_db')!r} != [-22.0, -20.0] (WCAG 2.2 SC 1.4.7)"
-                        )
+    return {"ok": not kit_violations, "violations": kit_violations}
 
-    checks["localization_and_kit"] = {
-        "ok": not kit_violations,
-        "violations": kit_violations,
-    }
-    all_violations.extend(kit_violations)
 
-    # --- 5. Existing WAV stems in canonical videos/<episode>/dubbing_stems/ ---
+def _audit_stems_wav(deliver_dir, deliver_label, *, require_stems):
+    """Audit existing WAV stems in `dubbing_stems/` or `stems/` (`pcm_s24le`, 48 kHz, stereo)."""
     stem_violations = []
     candidate_stem_dirs = [deliver_dir / "dubbing_stems", deliver_dir / "stems"]
     wav_files = []
@@ -3477,17 +3460,11 @@ def check_live_delivery_readiness(
         try:
             info = _probe_wav_stem_spec(wav_p, timeout=DEFAULT_FFPROBE_TIMEOUT)
             if info["codec_name"] != "pcm_s24le":
-                stem_violations.append(
-                    f"{rel_stem_label} codec={info['codec_name']!r} != 'pcm_s24le'"
-                )
+                stem_violations.append(f"{rel_stem_label} codec={info['codec_name']!r} != 'pcm_s24le'")
             if info["sample_rate"] != 48000:
-                stem_violations.append(
-                    f"{rel_stem_label} sample_rate={info['sample_rate']} != 48000"
-                )
+                stem_violations.append(f"{rel_stem_label} sample_rate={info['sample_rate']} != 48000")
             if info["channels"] != 2:
-                stem_violations.append(
-                    f"{rel_stem_label} channels={info['channels']} != 2"
-                )
+                stem_violations.append(f"{rel_stem_label} channels={info['channels']} != 2")
         except Exception as exc:
             stem_violations.append(f"{rel_stem_label} probe error: {exc}")
 
@@ -3503,21 +3480,17 @@ def check_live_delivery_readiness(
     else:
         stem_status = "PASS" if not stem_violations else "FAIL"
 
-    checks["stems_wav"] = {
+    return {
         "ok": not stem_violations,
         "status": stem_status,
         "checked_count": len(wav_files),
         "audited_dirs": [str(d) for d in candidate_stem_dirs if d.is_dir()],
         "violations": stem_violations,
-    }
-    all_violations.extend(stem_violations)
+    }, len(wav_files)
 
-    # --- 6. Caption readability & WebVTT RTL BiDi compliance (main 16:9 video only) ---
-    captions_res = check_captions_readability(deliver_dir)
-    checks["captions_readability"] = captions_res
-    all_violations.extend(captions_res["violations"])
 
-    # --- 7. Main 16:9 video only policy (zero vertical Shorts artifacts) ---
+def _audit_no_shorts_artifacts(root, ep_dir, deliver_dir, deliver_label):
+    """Enforce main 16:9 video only policy (zero vertical Shorts artifacts)."""
     shorts_violations = []
     for short_cap in sorted(deliver_dir.glob("captions_short*")):
         shorts_violations.append(f"Forbidden vertical Shorts artifact found: {short_cap.name}")
@@ -3533,46 +3506,11 @@ def check_live_delivery_readiness(
                     shorts_violations.append(
                         f"Forbidden vertical/Shorts cover artifact found: {candidate.relative_to(root).as_posix()}"
                     )
-    checks["no_shorts_artifacts"] = {
-        "ok": not shorts_violations,
-        "violations": shorts_violations,
-    }
-    all_violations.extend(shorts_violations)
+    return {"ok": not shorts_violations, "violations": shorts_violations}
 
-    # --- 8. Empirical HD 1280x720 clips/ preview dimension audit ---
-    preview_res = audit_shot_preview_dimensions(episode_dir=ep_dir, repo_root=root)
-    legacy_imgs_violations = [v for v in preview_res["violations"] if "Legacy duplicate directory" in v]
-    if strict_previews or legacy_imgs_violations:
-        checks["shot_previews_hd"] = {
-            **preview_res,
-            "status": "PASS" if preview_res["ok"] else "FAIL",
-        }
-        all_violations.extend(preview_res["violations"])
-    else:
-        checks["shot_previews_hd"] = {
-            **preview_res,
-            "ok": True,
-            "status": "PASS" if preview_res["ok"] else "WARN",
-            "warnings": list(preview_res["violations"]),
-            "violations": [],
-        }
 
-    # --- 8b. Canonical HD 1280x720 clips/ directory & declared Scene coverage audit ---
-    clips_res = audit_clips_directory(
-        episode_dir=ep_dir,
-        repo_root=root,
-        require_exists=bool(require_clips),
-        require_full_coverage=bool(require_clips),
-    )
-    checks["clips_hd"] = clips_res
-    all_violations.extend(clips_res["violations"])
-
-    # --- 9. Native-resolution floor & hardened manifest check for assets/media_manifest.json ---
-    manifest_res = check_media_manifest_native_resolution(repo_root=root, episode=ep_dir.name)
-    checks["media_manifest_native"] = manifest_res
-    all_violations.extend(manifest_res["violations"])
-
-    # --- 10. YouTube 2 MB thumbnail upload size check ---
+def _audit_youtube_thumb_upload_limit(root, deliver_dir, thumb_data):
+    """Audit YouTube Studio 2 MB thumbnail upload limit across registered upload assets."""
     thumb_upload_warnings = []
     thumb_upload_violations = []
     fb_thumb = deliver_dir / "thumbnails" / "facebook_1080p.png"
@@ -3581,7 +3519,6 @@ def check_live_delivery_readiness(
             validate_youtube_upload_limits(thumbnail_size_bytes=fb_thumb.stat().st_size)
         )
 
-    # Recognize registered <= 2.0 MB YouTube upload JPEGs from thumbnails/manifest.json
     has_valid_primary_upload_jpg = False
     seen_upload_paths = set()
     if isinstance(thumb_data, dict):
@@ -3623,9 +3560,7 @@ def check_live_delivery_readiness(
                 continue
             up_errs = validate_youtube_upload_limits(thumbnail_size_bytes=up_file.stat().st_size)
             if up_errs:
-                thumb_upload_violations.extend(
-                    f"{rel_p}: {e}" for e in up_errs
-                )
+                thumb_upload_violations.extend(f"{rel_p}: {e}" for e in up_errs)
             elif scope in ("top-level", "platform:youtube-4k"):
                 has_valid_primary_upload_jpg = True
 
@@ -3637,54 +3572,91 @@ def check_live_delivery_readiness(
                 f"4K archival PNG requires JPEG/WebP export <= 2 MB before YouTube Studio upload ({e})"
                 for e in errs_4k
             )
-    checks["youtube_thumb_upload_limit"] = {
+    return {
         "ok": not thumb_upload_violations,
         "status": "FAIL" if thumb_upload_violations else ("WARN" if thumb_upload_warnings else "PASS"),
         "warnings": thumb_upload_warnings,
         "violations": thumb_upload_violations,
     }
-    all_violations.extend(thumb_upload_violations)
 
-    # --- 11. YouTube 8K60 upload checklist & export profile parity ---
-    checklist_8k60_res = check_8k60_upload_checklist_parity(deliver_dir)
-    checks["upload_8k60_checklist"] = checklist_8k60_res
-    all_violations.extend(checklist_8k60_res["violations"])
 
-    # --- 12. Strict headless visual QC (10% SMPTE margins, bottom-2% clipping & bottom-15% caption band) ---
-    vis_qc_res = audit_shot_previews_visual_qc(episode_dir=ep_dir, repo_root=root)
-    if strict_previews:
-        checks["visual_qc_heuristics"] = {
-            **vis_qc_res,
-            "status": "PASS" if vis_qc_res["ok"] else "FAIL",
-        }
-        all_violations.extend(vis_qc_res["violations"])
-    else:
-        checks["visual_qc_heuristics"] = {
-            **vis_qc_res,
-            "ok": True,
-            "status": "PASS" if vis_qc_res["ok"] else "WARN",
-            "warnings": list(vis_qc_res["violations"]),
-            "violations": [],
-        }
-
-    # --- 13. Static AST checks (zero raw Text/MarkupText, BiDi/numeral consistency, ShotScene coverage) ---
-    static_ast_res = audit_static_scene_and_rtl_ast(episode_dir=ep_dir, repo_root=root)
-    checks["static_ast_scene_rtl"] = {
-        **static_ast_res,
-        "status": "PASS" if static_ast_res["ok"] else "FAIL",
+def _wrap_preview_audit(res, *, strict, force_fail=False):
+    """Wrap preview/visual audit dicts with strict FAIL vs non-strict WARN status."""
+    if strict or force_fail:
+        return {**res, "status": "PASS" if res["ok"] else "FAIL"}
+    return {
+        **res,
+        "ok": True,
+        "status": "PASS" if res["ok"] else "WARN",
+        "warnings": list(res["violations"]),
+        "violations": [],
     }
-    all_violations.extend(static_ast_res["violations"])
 
-    ok = len(all_violations) == 0
-    detail = (
-        f"Live delivery readiness passed ({len(checks)} checks, {len(wav_files)} WAV stem(s) audited)"
-        if ok
-        else f"Live delivery readiness failed with {len(all_violations)} violation(s)"
+
+def check_live_delivery_readiness(
+    root_dir=REPO_ROOT,
+    episode_dir=None,
+    *,
+    require_stems=False,
+    strict_previews=False,
+    require_clips=False,
+):
+    """Offline audit of live episode delivery (`videos/<episode>/`) and `plan/` artifacts on disk."""
+    src_mod, loc_mod = _load_delivery_modules(root_dir)
+    root = Path(root_dir)
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
+    try:
+        deliver_label = ep_dir.relative_to(root).as_posix()
+    except ValueError:
+        deliver_label = ep_dir.name
+    plugin = load_episode_plugin(ep_dir.name, repo_root=root, required=False)
+
+    root_dist_violations = (
+        ["Forbidden root dist/ directory exists; episode deliverables must live under videos/<episode>/"]
+        if (root / "dist").exists()
+        else []
     )
+    thumb_res, thumb_data, variant_a_questions = _audit_thumbnails_manifest(
+        root, ep_dir, deliver_label, plugin
+    )
+    stems_res, wav_count = _audit_stems_wav(ep_dir, deliver_label, require_stems=require_stems)
+    preview_res = audit_shot_preview_dimensions(episode_dir=ep_dir, repo_root=root)
+    has_legacy_imgs = any("Legacy duplicate directory" in v for v in preview_res["violations"])
+    vis_qc_res = audit_shot_previews_visual_qc(episode_dir=ep_dir, repo_root=root)
+    static_ast_res = audit_static_scene_and_rtl_ast(episode_dir=ep_dir, repo_root=root)
+
+    checks = {
+        "no_root_dist_dir": {"ok": not root_dist_violations, "violations": root_dist_violations},
+        "thumbnails_manifest": thumb_res,
+        "metadata_seo": _audit_metadata_seo(ep_dir, deliver_label, variant_a_questions),
+        "sources_export": _audit_sources_export(root, src_mod),
+        "localization_and_kit": _audit_localization_and_kit(ep_dir, deliver_label, loc_mod),
+        "stems_wav": stems_res,
+        "captions_readability": check_captions_readability(ep_dir),
+        "no_shorts_artifacts": _audit_no_shorts_artifacts(root, ep_dir, ep_dir, deliver_label),
+        "shot_previews_hd": _wrap_preview_audit(preview_res, strict=strict_previews, force_fail=has_legacy_imgs),
+        "clips_hd": audit_clips_directory(
+            episode_dir=ep_dir,
+            repo_root=root,
+            require_exists=bool(require_clips),
+            require_full_coverage=bool(require_clips),
+        ),
+        "media_manifest_native": check_media_manifest_native_resolution(repo_root=root, episode=ep_dir.name),
+        "youtube_thumb_upload_limit": _audit_youtube_thumb_upload_limit(root, ep_dir, thumb_data),
+        "upload_8k60_checklist": check_8k60_upload_checklist_parity(ep_dir),
+        "visual_qc_heuristics": _wrap_preview_audit(vis_qc_res, strict=strict_previews),
+        "static_ast_scene_rtl": {**static_ast_res, "status": "PASS" if static_ast_res["ok"] else "FAIL"},
+    }
+    all_violations = [v for rec in checks.values() for v in (rec.get("violations") or [])]
+    ok = len(all_violations) == 0
     return {
         "name": "live_delivery_readiness",
         "ok": ok,
-        "detail": detail,
+        "detail": (
+            f"Live delivery readiness passed ({len(checks)} checks, {wav_count} WAV stem(s) audited)"
+            if ok
+            else f"Live delivery readiness failed with {len(all_violations)} violation(s)"
+        ),
         "checks": checks,
         "violations": all_violations,
     }
@@ -3720,27 +3692,40 @@ def format_live_delivery_report(audit):
     return "\n".join(lines)
 
 
-def check_template_qc(repo_root=REPO_ROOT):
-    """Verify canonical QC script (`pipeline/qc_core.py`) and `template/tests/` suite presence & syntax."""
+def check_episode_contract(*, episode_dir=None, repo_root=REPO_ROOT):
+    """Verify canonical QC core (`pipeline/qc_core.py`) and episode plugin manifest (`episode.json`)."""
     root = Path(repo_root)
-    tpl_tests = root / TEMPLATE_TEST_SUITE
-    tpl_qc = root / "pipeline" / "qc_core.py"
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
+    qc_core_path = root / "pipeline" / "qc_core.py"
     issues = []
-    if not tpl_tests.is_dir() or not list(tpl_tests.glob("test_*.py")):
-        issues.append(f"missing template tests in {tpl_tests}")
-    if not tpl_qc.is_file():
-        issues.append(f"missing canonical QC script {tpl_qc}")
+    if not qc_core_path.is_file():
+        issues.append(f"missing canonical QC script {qc_core_path}")
     else:
         try:
-            ast.parse(tpl_qc.read_text(encoding="utf-8"), filename=str(tpl_qc))
+            ast.parse(qc_core_path.read_text(encoding="utf-8"), filename=str(qc_core_path))
         except SyntaxError as exc:
             issues.append(f"syntax error in pipeline/qc_core.py: {exc}")
+
+    plugin = None
+    try:
+        plugin = load_episode_plugin(ep_dir.name, repo_root=root, required=True)
+    except Exception as exc:
+        issues.append(f"invalid episode.json for {ep_dir.name}: {exc}")
+
+    if plugin is not None:
+        if not plugin.chapters:
+            issues.append(f"episode.json for {ep_dir.name} has empty chapters list")
+        if not plugin.title_ar:
+            issues.append(f"episode.json for {ep_dir.name} missing title_ar")
+        if not plugin.script_filename:
+            issues.append(f"episode.json for {ep_dir.name} missing script_filename")
+
     return {
-        "name": "template_qc",
+        "name": "episode_contract",
         "ok": len(issues) == 0,
         "detail": (
-            f"pipeline/qc_core.py & {len(list(tpl_tests.glob('test_*.py')))} template test suites verified"
-            if not issues
+            f"pipeline/qc_core.py & episode.json ({ep_dir.name}, {len(plugin.chapters)} chapters) verified"
+            if (not issues and plugin is not None)
             else "; ".join(issues)
         ),
     }
@@ -3827,7 +3812,8 @@ def evaluate_quality_gate(
     root = Path(repo_root)
     checks = [
         check_wcag_contrast(),
-        check_retention_pacing(repo_root=root),
+        check_retention_pacing(repo_root=root, episode_dir=episode_dir),
+        check_episode_contract(episode_dir=episode_dir, repo_root=root),
         check_core_and_smoke(
             shots=shots,
             modified_only=modified_only,
@@ -3848,20 +3834,11 @@ def evaluate_quality_gate(
             "ok": False,
             "detail": "pytest interpreter not found in current Python environment or PATH",
         })
-        checks.append({
-            "name": "template_pytest",
-            "ok": False,
-            "detail": "pytest interpreter not found in current Python environment or PATH",
-        })
         return compute_quality_score(checks)
 
-    # Unified pytest invocation running all root `tests/test_*.py` suites AND `template/tests/`
-    # together in a single process without custom `-o pythonpath=...` overrides.
-    tpl_qc_res = check_template_qc(repo_root=root)
     unified_cmd = [
         *pytest_cmd, "-v",
         *[str(root / suite) for suite in root_suites],
-        str(root / TEMPLATE_TEST_SUITE),
         *extra_pytest_args,
     ]
     res_all = run_fn(
@@ -3880,21 +3857,6 @@ def evaluate_quality_gate(
             else (
                 "No root tests/test_*.py suites discovered"
                 if not root_suites
-                else f"Unified pytest exited with code {res_all.returncode}"
-            )
-        ),
-    })
-
-    tpl_ok = bool(tpl_qc_res["ok"] and res_all.returncode == 0)
-    checks.append({
-        "name": "template_pytest",
-        "ok": tpl_ok,
-        "detail": (
-            f"Template pytest + QC verified ({tpl_qc_res['detail']})"
-            if tpl_ok
-            else (
-                tpl_qc_res["detail"]
-                if not tpl_qc_res["ok"]
                 else f"Unified pytest exited with code {res_all.returncode}"
             )
         ),
@@ -4018,7 +3980,7 @@ def main(argv=None):
         sys.exit(1)
 
     n_root = len(discover_root_test_suites(REPO_ROOT))
-    print(f"\n[QC PASSED] 100/100 Quality Gate verified ({n_root} root + template suites).")
+    print(f"\n[QC PASSED] 100/100 Quality Gate verified ({n_root} root suites + episode contract).")
 
 
 if __name__ == "__main__":

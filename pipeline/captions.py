@@ -21,11 +21,6 @@ import re
 import sys
 from pathlib import Path
 
-if __name__ == "__main__" and __package__ in (None, ""):
-    _repo_root = str(Path(__file__).resolve().parent.parent)
-    if _repo_root not in sys.path:
-        sys.path.insert(0, _repo_root)
-
 NON_SPEECH_CUES_AR: tuple[str, ...] = (
     "[موسيقى تمهيدية]",
     "[موسيقى هادئة]",

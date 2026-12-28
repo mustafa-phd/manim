@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Centralized episode configuration, path resolution, shared timeouts, chapter metadata parsing, and scaffolding.
+"""Centralized episode plugin contract, path resolution, metadata parsing, and CLI scaffolding.
 
-Zero ``sys.path`` mutations, zero eager ``manim`` imports, and zero runtime imports from ``template/``.
+Zero ``sys.path`` mutations, zero eager ``manim`` imports, and zero ``template/`` dependencies.
 """
 from __future__ import annotations
 
@@ -9,8 +9,9 @@ import argparse
 import importlib.util
 import json
 import re
-import shutil
 import sys
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -28,6 +29,8 @@ DEFAULT_QC_FFMPEG_TIMEOUT = 120
 
 _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _EPISODE_CONFIG_CACHE: dict[tuple[str, str], ModuleType] = {}
+_EPISODE_FACTS_CACHE: dict[tuple[str, str], ModuleType] = {}
+_EPISODE_PLUGIN_CACHE: dict[tuple[str, str], EpisodePlugin] = {}
 
 _MD_CHAPTER_SECTION_RE = re.compile(
     r"#{2,3}\s+[^\n]*\((?:YouTube\s+)?Chapters\)(.*?)(?=\n### |\n---\n|\n## |\Z)",
@@ -36,20 +39,7 @@ _MD_CHAPTER_SECTION_RE = re.compile(
 _MD_CHAPTER_LINE_RE = re.compile(r"-\s+`(\d{1,2}:\d{2}(?::\d{2})?)`\s+(.+)")
 _TXT_CHAPTER_LINE_RE = re.compile(r"^(\d{1,2}:\d{2}(?::\d{2})?)\s+(.+)$")
 
-_CANONICAL_TEMPLATE_FILES = (
-    "Makefile",
-    "README.md",
-    "arabic_text.py",
-    ".gitignore",
-)
-_CANONICAL_TEMPLATE_DIRS = (
-    "brand",
-    "scripts",
-    "src",
-    "data",
-    "references",
-)
-_EMPTY_WORK_DIRS = (
+_CANONICAL_WORK_DIRS = (
     "chapters",
     "clips",
     "captions",
@@ -57,7 +47,78 @@ _EMPTY_WORK_DIRS = (
     "thumbnails",
     "qc",
 )
-_IGNORED_COPY_NAMES = frozenset({"__pycache__", ".DS_Store", ".pytest_cache"})
+
+
+@dataclass(frozen=True)
+class EpisodeChapterSpec:
+    """Typed chapter declaration loaded from ``videos/<slug>/episode.json``."""
+
+    index: int
+    driver: str
+    scene: str
+    title_ar: str
+    title_en: str = ""
+    shot_deps: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class EpisodeThumbnailSpec:
+    """Typed thumbnail cover copy and emblem configuration from ``episode.json``."""
+
+    headline_line1: str = ""
+    headline_line2: str = ""
+    subtitle_pillars: tuple[str, ...] = ()
+    emblem_path: str = ""
+    banner_path: str = ""
+    hero_render_mode: str = "editorial_indigo"
+
+
+@dataclass(frozen=True)
+class EpisodePlugin:
+    """Strict typed plugin contract for any episode under ``videos/<slug>/``."""
+
+    slug: str
+    episode_id: str
+    title_ar: str
+    title_en: str = ""
+    channel_name: str = "Alfarqadi Aliraqi"
+    channel_handle: str = "@alfarqadiiraq"
+    source_language: str = "ar-IQ"
+    target_language: str = "en"
+    script_filename: str = "script.txt"
+    output_stem: str = ""
+    chapters_dir: str = "chapters"
+    clips_dir: str = "clips"
+    captions_dir: str = "captions"
+    thumbnails_dir: str = "thumbnails"
+    strict_hold_shot_files: tuple[str, ...] = ()
+    closing_promise_shot_file: str = ""
+    forbidden_cover_keys: tuple[str, ...] = ("vertical-9x16", "shorts", "vertical")
+    smoke_targets: tuple[tuple[str, str, str], ...] = ()
+    chapters: tuple[EpisodeChapterSpec, ...] = ()
+    thumbnail: EpisodeThumbnailSpec = field(default_factory=EpisodeThumbnailSpec)
+    media_asset_bases: Mapping[str, str] = field(default_factory=dict)
+    phone_tiles: tuple[str, ...] = ()
+    schema_version: int = 1
+
+    def chapter_tuples(self, episode_rel: str) -> list[tuple[int, str, str, str]]:
+        return [
+            (ch.index, f"{episode_rel}/{ch.driver}", ch.scene, ch.title_ar)
+            for ch in self.chapters
+        ]
+
+    def chapter_shot_deps_map(self, episode_rel: str) -> dict[int, tuple[str, ...]]:
+        return {
+            ch.index: tuple(f"{episode_rel}/{dep}" for dep in ch.shot_deps)
+            for ch in self.chapters
+            if ch.shot_deps
+        }
+
+    def smoke_target_tuples(self, episode_rel: str) -> list[tuple[str, str, str]]:
+        return [
+            (f"{episode_rel}/{rel_src}", scene, png)
+            for rel_src, scene, png in self.smoke_targets
+        ]
 
 
 def _assert_inside_videos(
@@ -193,6 +254,130 @@ def _resolve_contained_episode_file(
     return target
 
 
+def _validate_slug(name: str) -> str:
+    cleaned = str(name or "").strip()
+    if not _EPISODE_SLUG_RE.match(cleaned):
+        raise ValueError(
+            f"Project name {name!r} must match ^[A-Za-z0-9][A-Za-z0-9_-]{{0,63}}$ (letters, digits, _, -)."
+        )
+    return cleaned
+
+
+def _parse_episode_plugin_dict(data: Mapping[str, Any], *, expected_slug: str | None = None) -> EpisodePlugin:
+    if not isinstance(data, Mapping):
+        raise ValueError("episode.json root must be a JSON object")
+    slug = _validate_slug(str(data.get("slug") or expected_slug or ""))
+    if expected_slug and slug != expected_slug:
+        raise ValueError(f"episode.json slug {slug!r} does not match directory {expected_slug!r}")
+    title_ar = str(data.get("title_ar") or "").strip()
+    if not title_ar:
+        raise ValueError(f"episode.json for {slug!r} missing required non-empty 'title_ar'")
+    if "\u063a\u0648\u063a\u0644" in title_ar:
+        raise ValueError("episode.json must use 'كوكل' (never 'غوغل').")
+
+    raw_chapters = data.get("chapters") or ()
+    chapters: list[EpisodeChapterSpec] = []
+    for item in raw_chapters:
+        if not isinstance(item, Mapping):
+            raise ValueError(f"episode.json for {slug!r} has non-object chapter entry")
+        chapters.append(
+            EpisodeChapterSpec(
+                index=int(item["index"]),
+                driver=str(item["driver"]).strip(),
+                scene=str(item["scene"]).strip(),
+                title_ar=str(item.get("title_ar") or "").strip(),
+                title_en=str(item.get("title_en") or "").strip(),
+                shot_deps=tuple(str(d).strip() for d in (item.get("shot_deps") or ()) if str(d).strip()),
+            )
+        )
+
+    raw_smoke = data.get("smoke_targets") or ()
+    smoke_targets = tuple(
+        (str(t[0]).strip(), str(t[1]).strip(), str(t[2]).strip())
+        for t in raw_smoke
+        if isinstance(t, (list, tuple)) and len(t) == 3
+    )
+
+    raw_thumb = data.get("thumbnail") if isinstance(data.get("thumbnail"), Mapping) else {}
+    thumbnail = EpisodeThumbnailSpec(
+        headline_line1=str(raw_thumb.get("headline_line1") or "").strip(),
+        headline_line2=str(raw_thumb.get("headline_line2") or "").strip(),
+        subtitle_pillars=tuple(
+            str(p).strip() for p in (raw_thumb.get("subtitle_pillars") or ()) if str(p).strip()
+        ),
+        emblem_path=str(raw_thumb.get("emblem_path") or "").strip(),
+        banner_path=str(raw_thumb.get("banner_path") or "").strip(),
+        hero_render_mode=str(raw_thumb.get("hero_render_mode") or "editorial_indigo").strip(),
+    )
+
+    raw_bases = data.get("media_asset_bases")
+    media_bases = (
+        {str(k).strip(): str(v).strip() for k, v in raw_bases.items() if str(k).strip()}
+        if isinstance(raw_bases, Mapping)
+        else {}
+    )
+
+    return EpisodePlugin(
+        slug=slug,
+        episode_id=str(data.get("episode_id") or slug).strip(),
+        title_ar=title_ar,
+        title_en=str(data.get("title_en") or title_ar).strip(),
+        channel_name=str(data.get("channel_name") or "Alfarqadi Aliraqi").strip(),
+        channel_handle=str(data.get("channel_handle") or "@alfarqadiiraq").strip(),
+        source_language=str(data.get("source_language") or "ar-IQ").strip(),
+        target_language=str(data.get("target_language") or "en").strip(),
+        script_filename=str(data.get("script_filename") or "script.txt").strip(),
+        output_stem=str(data.get("output_stem") or slug.replace("-", "_")).strip(),
+        chapters_dir=str(data.get("chapters_dir") or "chapters").strip(),
+        clips_dir=str(data.get("clips_dir") or "clips").strip(),
+        captions_dir=str(data.get("captions_dir") or "captions").strip(),
+        thumbnails_dir=str(data.get("thumbnails_dir") or "thumbnails").strip(),
+        strict_hold_shot_files=tuple(
+            str(x).strip() for x in (data.get("strict_hold_shot_files") or ()) if str(x).strip()
+        ),
+        closing_promise_shot_file=str(data.get("closing_promise_shot_file") or "").strip(),
+        forbidden_cover_keys=tuple(
+            str(x).strip()
+            for x in (data.get("forbidden_cover_keys") or ("vertical-9x16", "shorts", "vertical"))
+            if str(x).strip()
+        ),
+        smoke_targets=smoke_targets,
+        chapters=tuple(chapters),
+        thumbnail=thumbnail,
+        media_asset_bases=media_bases,
+        phone_tiles=tuple(str(x).strip() for x in (data.get("phone_tiles") or ()) if str(x).strip()),
+        schema_version=int(data.get("schema_version") or 1),
+    )
+
+
+def load_episode_plugin(
+    episode: str | Path | None = None,
+    *,
+    repo_root: str | Path = REPO_ROOT,
+    required: bool = True,
+) -> EpisodePlugin | None:
+    """Load and validate ``videos/<slug>/episode.json`` into a typed ``EpisodePlugin``."""
+    root = Path(repo_root).resolve()
+    ep_dir = resolve_episode_dir(episode, repo_root=root)
+    slug = ep_dir.name
+    cache_key = (str(root), slug)
+    cached = _EPISODE_PLUGIN_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    manifest_path = _resolve_contained_episode_file(ep_dir, "episode.json", label="episode manifest")
+    if not manifest_path.is_file():
+        if required:
+            raise FileNotFoundError(f"Episode plugin manifest not found for {slug!r}: {manifest_path}")
+        return None
+    raw_text = manifest_path.read_text(encoding="utf-8")
+    if "\u063a\u0648\u063a\u0644" in raw_text:
+        raise ValueError(f"Forbidden spelling in {manifest_path}: use 'كوكل' instead of 'غوغل'.")
+    payload = json.loads(raw_text)
+    plugin = _parse_episode_plugin_dict(payload, expected_slug=slug)
+    _EPISODE_PLUGIN_CACHE[cache_key] = plugin
+    return plugin
+
+
 def load_episode_config(
     slug: str = DEFAULT_EPISODE_SLUG,
     *,
@@ -200,9 +385,7 @@ def load_episode_config(
     required: bool = True,
 ) -> ModuleType | None:
     """Dynamically load ``videos/<slug>/episode_config.py`` with strict symlink and traversal protection."""
-    cleaned = str(slug or "").strip()
-    if not _EPISODE_SLUG_RE.match(cleaned):
-        raise ValueError(f"Invalid episode slug {slug!r}; expected [A-Za-z0-9][A-Za-z0-9_-]*")
+    cleaned = _validate_slug(slug)
     root = Path(repo_root).resolve()
     ep_dir = resolve_episode_dir(cleaned, repo_root=root)
     cfg_path = _resolve_contained_episode_file(ep_dir, "episode_config.py", label="episode config")
@@ -225,9 +408,6 @@ def load_episode_config(
     return mod
 
 
-_EPISODE_FACTS_CACHE: dict[tuple[str, str], ModuleType] = {}
-
-
 def load_episode_facts(
     slug: str = DEFAULT_EPISODE_SLUG,
     *,
@@ -235,9 +415,7 @@ def load_episode_facts(
     required: bool = True,
 ) -> ModuleType | None:
     """Dynamically load ``videos/<slug>/episode_facts.py`` with strict symlink and traversal protection."""
-    cleaned = str(slug or "").strip()
-    if not _EPISODE_SLUG_RE.match(cleaned):
-        raise ValueError(f"Invalid episode slug {slug!r}; expected [A-Za-z0-9][A-Za-z0-9_-]*")
+    cleaned = _validate_slug(slug)
     root = Path(repo_root).resolve()
     ep_dir = resolve_episode_dir(cleaned, repo_root=root)
     facts_path = _resolve_contained_episode_file(ep_dir, "episode_facts.py", label="episode facts")
@@ -267,6 +445,9 @@ def resolve_episode_script_path(
 ) -> Path:
     """Resolve the canonical narration script path for ``slug`` strictly inside its episode directory."""
     ep_dir = resolve_episode_dir(slug, repo_root=repo_root)
+    plugin = load_episode_plugin(slug, repo_root=repo_root, required=False)
+    if plugin is not None and plugin.script_filename:
+        return _resolve_contained_episode_file(ep_dir, plugin.script_filename, label="episode script")
     cfg = load_episode_config(slug, repo_root=repo_root, required=False)
     script_name = (
         str(getattr(cfg, "CANONICAL_SCRIPT_FILENAME", "script.txt"))
@@ -282,6 +463,9 @@ def resolve_episode_output_stem(
     repo_root: str | Path = REPO_ROOT,
 ) -> str:
     """Resolve the canonical output filename stem for ``slug``."""
+    plugin = load_episode_plugin(slug, repo_root=repo_root, required=False)
+    if plugin is not None and plugin.output_stem:
+        return plugin.output_stem
     cfg = load_episode_config(slug, repo_root=repo_root, required=False)
     if cfg is not None and getattr(cfg, "DEFAULT_OUTPUT_STEM", None):
         return str(cfg.DEFAULT_OUTPUT_STEM)
@@ -331,10 +515,7 @@ def parse_timestamp_seconds(ts: str) -> int:
 
 
 def parse_chapters_from_markdown(meta_text: str) -> list[dict[str, Any]]:
-    """Parse chapters from ``### الفصول الزمنية (Chapters)`` stopping at ``###``, ``---``, or ``##``.
-
-    Supports both ``MM:SS`` and ``HH:MM:SS`` timestamps.
-    """
+    """Parse chapters from ``### الفصول الزمنية (Chapters)`` stopping at ``###``, ``---``, or ``##``."""
     m_sec = _MD_CHAPTER_SECTION_RE.search(meta_text)
     if not m_sec:
         return []
@@ -434,11 +615,11 @@ def parse_chapters_file(path: Path | str) -> list[dict[str, object]]:
 
 
 # ---------------------------------------------------------------------------
-# Episode Scaffolder (copies static starter files from template/ safely)
+# Episode Scaffolder (pure embedded templates — zero template/ dependency)
 # ---------------------------------------------------------------------------
 
-def _validate_dest(dest_dir: str | Path, base_dir: str | Path | None, template_root: Path) -> Path:
-    """Validate destination path against NUL bytes, traversal escapes, and template self-overwrite."""
+def _validate_dest(dest_dir: str | Path, base_dir: str | Path | None) -> Path:
+    """Validate destination path against NUL bytes and traversal escapes."""
     raw = str(dest_dir)
     if not raw or not raw.strip():
         raise ValueError("Destination directory must not be empty.")
@@ -455,77 +636,11 @@ def _validate_dest(dest_dir: str | Path, base_dir: str | Path | None, template_r
             raise ValueError(
                 f"Destination {dest_dir!r} escapes allowed base directory {base_resolved}"
             ) from exc
-    else:
-        if ".." in dest_path.parts:
-            raise ValueError(f"Destination path must not contain '..' traversal segments: {dest_dir!r}")
-        candidate = dest_path.resolve()
+        return candidate
 
-    tpl_resolved = template_root.resolve()
-    if candidate == tpl_resolved or tpl_resolved in candidate.parents:
-        raise ValueError(
-            f"Destination {candidate} cannot be inside the template source directory {tpl_resolved}."
-        )
-    return candidate
-
-
-def _validate_slug(name: str) -> str:
-    cleaned = name.strip()
-    if not _EPISODE_SLUG_RE.match(cleaned):
-        raise ValueError(
-            f"Project name {name!r} must match ^[A-Za-z0-9][A-Za-z0-9_-]{{0,63}}$ (letters, digits, _, -)."
-        )
-    return cleaned
-
-
-def _ignore_copy(_src_dir: str, names: list[str]) -> set[str]:
-    return {n for n in names if n in _IGNORED_COPY_NAMES or n.endswith((".pyc", ".pyo"))}
-
-
-def _copy_channel_brand_assets(dest: Path, repo_root: Path) -> list[str]:
-    """Copy channel logos from repo_root/assets/brand/ when present."""
-    src_brand = repo_root / "assets" / "brand"
-    if not src_brand.is_dir():
-        return []
-    dst_brand = dest / "brand"
-    dst_brand.mkdir(parents=True, exist_ok=True)
-    copied: list[str] = []
-
-    logo_png = src_brand / "logo_nobg.png"
-    if logo_png.is_file():
-        shutil.copy2(logo_png, dst_brand / logo_png.name)
-        copied.append(f"brand/{logo_png.name}")
-
-    for svg_file in sorted(src_brand.glob("*.svg")):
-        if svg_file.is_file():
-            shutil.copy2(svg_file, dst_brand / svg_file.name)
-            copied.append(f"brand/{svg_file.name}")
-    return copied
-
-
-def _apply_customizations(dest: Path, title: str | None, name: str | None) -> None:
-    """Apply optional --name and --title customizations to the scaffolded project."""
-    if name:
-        mk_path = dest / "Makefile"
-        if mk_path.is_file():
-            content = mk_path.read_text(encoding="utf-8")
-            updated = re.sub(r"^NAME\s*\?=\s*.*$", f"NAME ?= {name}", content, count=1, flags=re.MULTILINE)
-            mk_path.write_text(updated, encoding="utf-8")
-
-    if title:
-        clean_title = " ".join(title.splitlines()).strip()
-        if "غوغل" in clean_title:
-            raise ValueError("Episode title must use 'كوكل' (never 'غوغل').")
-        if clean_title:
-            script_path = dest / "data" / "script_ar.txt"
-            if script_path.is_file():
-                lines = script_path.read_text(encoding="utf-8").splitlines()
-                if lines:
-                    parts = lines[0].split("\t")
-                    if len(parts) >= 2:
-                        lines[0] = f"{parts[0]}\t{clean_title}"
-                    else:
-                        lines[0] = f"{clean_title}\t{clean_title}"
-                    script_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    if ".." in dest_path.parts:
+        raise ValueError(f"Destination path must not contain '..' traversal segments: {dest_dir!r}")
+    return dest_path.resolve()
 
 
 def resolve_episode_dest(
@@ -545,8 +660,58 @@ def resolve_episode_dest(
     return Path(raw)
 
 
+def _render_episode_json(slug: str, title: str) -> str:
+    payload = {
+        "schema_version": 1,
+        "slug": slug,
+        "episode_id": slug,
+        "title_ar": title,
+        "title_en": title,
+        "channel_name": "Alfarqadi Aliraqi",
+        "channel_handle": "@alfarqadiiraq",
+        "source_language": "ar-IQ",
+        "target_language": "en",
+        "script_filename": "script.txt",
+        "output_stem": slug.replace("-", "_"),
+        "chapters_dir": "chapters",
+        "clips_dir": "clips",
+        "captions_dir": "captions",
+        "thumbnails_dir": "thumbnails",
+        "strict_hold_shot_files": [],
+        "closing_promise_shot_file": "",
+        "forbidden_cover_keys": ["vertical-9x16", "shorts", "vertical"],
+        "smoke_targets": [
+            ["chapters/shots01_intro.py", "S01Intro", "smoke_S01Intro.png"],
+        ],
+        "chapters": [
+            {
+                "index": 1,
+                "driver": "chapters/drivers.py",
+                "scene": "Chapter01",
+                "title_ar": title,
+                "title_en": "Intro",
+                "shot_deps": ["chapters/shots01_intro.py"],
+            }
+        ],
+        "thumbnail": {
+            "headline_line1": title,
+            "headline_line2": "",
+            "subtitle_pillars": [],
+            "emblem_path": "",
+            "banner_path": "",
+            "hero_render_mode": "editorial_indigo",
+        },
+        "media_asset_bases": {
+            "shots01_intro.py": "",
+            "realmedia.py": "",
+        },
+        "phone_tiles": [],
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+
+
 def _render_starter_shot_intro(slug: str, title: str) -> str:
-    """Return a ready-to-render starter ``chapters/shots01_intro.py`` module."""
+    """Return a ready-to-render starter ``chapters/shots01_intro.py`` importing only ``components``."""
     safe_title = json.dumps(title, ensure_ascii=False)
     safe_slug = json.dumps(slug, ensure_ascii=False)
     return f'''"""Chapter 1 starter shot for episode {safe_slug}.
@@ -556,23 +721,18 @@ and audited by ``pipeline/qc_local.py --episode <slug>``.
 """
 from __future__ import annotations
 
-from manim import DOWN, ORIGIN, UP, Scene, VGroup, config
+from manim import DOWN, ORIGIN, UP, VGroup, config
 
-try:
-    from components.arabic import ar, pop_in
-    from components.tokens import C
-    from template.scripts.synced_scene import SyncedScene
-except ImportError:
-    from brand.motion import pop_in
-    from brand.theme import C, ar
-    from scripts.synced_scene import SyncedScene
+from components.arabic import ar, pop_in
+from components.sync import ShotScene
+from components.tokens import C
 
 EPISODE_SLUG = {safe_slug}
 EPISODE_TITLE = {safe_title}
 
 
-class S01Intro(SyncedScene):
-    """Opening title shot built with canonical studio components and SyncedScene."""
+class S01Intro(ShotScene):
+    """Opening title shot built with canonical studio components and ShotScene."""
 
     audio_duration = 4.0
 
@@ -590,7 +750,7 @@ class S01Intro(SyncedScene):
         self.wait(0.8)
 
 
-__all__ = ["EPISODE_SLUG", "EPISODE_TITLE", "S01Intro", "Scene"]
+__all__ = ["EPISODE_SLUG", "EPISODE_TITLE", "S01Intro"]
 '''
 
 
@@ -606,12 +766,8 @@ from __future__ import annotations
 
 from manim import UP
 
-try:
-    from components.arabic import pop_in
-    from template.scripts.synced_scene import SyncedScene
-except ImportError:
-    from brand.motion import pop_in
-    from scripts.synced_scene import SyncedScene
+from components.arabic import pop_in
+from components.sync import SyncedChapterScene
 
 try:
     from .shots01_intro import EPISODE_SLUG, EPISODE_TITLE, S01Intro
@@ -619,7 +775,7 @@ except ImportError:
     from shots01_intro import EPISODE_SLUG, EPISODE_TITLE, S01Intro
 
 
-class Chapter01(SyncedScene):
+class Chapter01(SyncedChapterScene):
     """Starter chapter assembling ``S01Intro``."""
 
     audio_duration = 4.0
@@ -687,27 +843,6 @@ EPISODE_FACTS: EpisodeFacts = EpisodeFacts()
 '''
 
 
-def _write_episode_starter_files(
-    dest: Path,
-    *,
-    slug: str,
-    title: str,
-    force: bool = False,
-) -> None:
-    """Populate ready-to-render chapter drivers, config, facts, and ``clips/`` scaffolding."""
-    chapters_dir = dest / "chapters"
-    chapters_dir.mkdir(parents=True, exist_ok=True)
-    starter_files = {
-        chapters_dir / "shots01_intro.py": _render_starter_shot_intro(slug, title),
-        chapters_dir / "drivers.py": _render_starter_chapter_drivers(slug),
-        dest / "episode_config.py": _render_episode_config(slug, title),
-        dest / "episode_facts.py": _render_episode_facts(slug, title),
-    }
-    for path, content in starter_files.items():
-        if not path.exists() or force:
-            path.write_text(content, encoding="utf-8")
-
-
 def scaffold_project(
     dest_dir: str | Path,
     *,
@@ -716,18 +851,17 @@ def scaffold_project(
     base_dir: str | Path | None = None,
     force: bool = False,
     in_videos: bool = False,
-    template_root: Path | None = None,
     repo_root: Path | None = None,
 ) -> Path:
-    """Create a ready-to-render episode workspace from static studio template files."""
-    root_dir = (repo_root or (template_root.parent if template_root else REPO_ROOT)).resolve()
-    tpl = (template_root or (root_dir / "template")).resolve()
+    """Create a ready-to-render episode workspace under ``videos/<slug>/`` with zero ``template/`` coupling."""
+    root_dir = (repo_root or REPO_ROOT).resolve()
     target_dir = resolve_episode_dest(dest_dir, in_videos=in_videos, repo_root=root_dir)
-    dest = _validate_dest(target_dir, base_dir=base_dir, template_root=tpl)
+    dest = _validate_dest(target_dir, base_dir=base_dir)
     validated_name = _validate_slug(name) if name is not None else (
-        _validate_slug(str(dest_dir)) if in_videos else None
+        _validate_slug(str(dest_dir)) if in_videos else _validate_slug(dest.name)
     )
-    if title and "غوغل" in title:
+    clean_title = " ".join((title or "حلقة جديدة بالقالب المؤسسي").splitlines()).strip()
+    if "\u063a\u0648\u063a\u0644" in clean_title:
         raise ValueError("Episode title must use 'كوكل' (never 'غوغل').")
 
     if dest.exists():
@@ -739,63 +873,51 @@ def scaffold_project(
             )
 
     dest.mkdir(parents=True, exist_ok=True)
-
-    for rel_file in _CANONICAL_TEMPLATE_FILES:
-        src_file = tpl / rel_file
-        if src_file.is_file():
-            shutil.copy2(src_file, dest / rel_file)
-
-    for rel_dir in _CANONICAL_TEMPLATE_DIRS:
-        src_dir = tpl / rel_dir
-        if src_dir.is_dir():
-            shutil.copytree(src_dir, dest / rel_dir, ignore=_ignore_copy, dirs_exist_ok=True)
-
-    _copy_channel_brand_assets(dest, root_dir)
-
-    for work_dir in _EMPTY_WORK_DIRS:
+    for work_dir in _CANONICAL_WORK_DIRS:
         target = dest / work_dir
         target.mkdir(parents=True, exist_ok=True)
         gitkeep = target / ".gitkeep"
         if not gitkeep.exists():
             gitkeep.write_text("", encoding="utf-8")
 
-    _apply_customizations(dest, title=title, name=validated_name)
+    chapters_dir = dest / "chapters"
+    starter_files = {
+        dest / "episode.json": _render_episode_json(validated_name, clean_title),
+        chapters_dir / "shots01_intro.py": _render_starter_shot_intro(validated_name, clean_title),
+        chapters_dir / "drivers.py": _render_starter_chapter_drivers(validated_name),
+        dest / "episode_config.py": _render_episode_config(validated_name, clean_title),
+        dest / "episode_facts.py": _render_episode_facts(validated_name, clean_title),
+        dest / "script.txt": f"S01Intro\t{clean_title}\n",
+    }
+    for path, content in starter_files.items():
+        if not path.exists() or force:
+            path.write_text(content, encoding="utf-8")
 
-    script_ar = dest / "data" / "script_ar.txt"
-    canonical_script = dest / "script.txt"
-    if script_ar.is_file() and (not canonical_script.exists() or force):
-        shutil.copy2(script_ar, canonical_script)
-
-    ep_slug = validated_name or dest.name
-    ep_title = " ".join((title or "حلقة جديدة بالقالب المؤسسي").splitlines()).strip()
-    _write_episode_starter_files(dest, slug=ep_slug, title=ep_title, force=force)
-    ep_toml = dest / "episode.toml"
-    if not ep_toml.exists() or force:
-        ep_toml.write_text(
-            f'slug = {json.dumps(ep_slug, ensure_ascii=False)}\n'
-            f'title = {json.dumps(ep_title, ensure_ascii=False)}\n'
-            f'script = "script.txt"\n'
-            f'chapters_dir = "chapters"\n'
-            f'clips_dir = "clips"\n'
-            f'captions_dir = "captions"\n'
-            f'output_prefix = {json.dumps(ep_slug.replace("-", "_"), ensure_ascii=False)}\n',
-            encoding="utf-8",
-        )
     return dest
 
 
 def new_episode_main(argv: list[str] | None = None) -> int:
-    """CLI entrypoint for scaffolding a new episode workspace (``manim-new-episode``)."""
+    """CLI entrypoint supporting ``python -m pipeline.episode new <slug>`` and ``manim-new-episode <slug>``."""
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    subcommand_new = bool(raw_argv and raw_argv[0] == "new")
+    if subcommand_new:
+        raw_argv = raw_argv[1:]
+
     parser = argparse.ArgumentParser(
         description="Scaffold a ready-to-render Manim studio episode workspace."
     )
-    parser.add_argument("dest_dir", help="Destination directory (or bare slug with --in-videos).")
-    parser.add_argument("--title", default=None, help="Episode title (applied to data/script_ar.txt & episode.toml).")
-    parser.add_argument("--name", default=None, help="Short project slug for Makefile NAME (e.g. ep02_cloud).")
+    parser.add_argument("dest_dir", help="Episode slug (under videos/<slug>/) or destination directory.")
+    parser.add_argument("--title", default=None, help="Episode title (applied to episode.json & script.txt).")
+    parser.add_argument("--name", default=None, help="Explicit episode slug override.")
     parser.add_argument(
         "--base-dir",
         default=None,
         help="Optional base directory containment boundary; rejects any destination escaping it.",
+    )
+    parser.add_argument(
+        "--repo-root",
+        default=None,
+        help="Optional repository root override (default: detected repo root).",
     )
     parser.add_argument(
         "--in-videos",
@@ -803,8 +925,10 @@ def new_episode_main(argv: list[str] | None = None) -> int:
         help="Interpret dest_dir as a video slug and scaffold under videos/<slug>/.",
     )
     parser.add_argument("--force", action="store_true", help="Allow scaffolding into a non-empty directory.")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw_argv)
 
+    in_videos = bool(args.in_videos or (subcommand_new and "/" not in args.dest_dir and "\\" not in args.dest_dir))
+    repo_root = Path(args.repo_root).resolve() if args.repo_root else None
     try:
         dest = scaffold_project(
             args.dest_dir,
@@ -812,17 +936,17 @@ def new_episode_main(argv: list[str] | None = None) -> int:
             name=args.name,
             base_dir=args.base_dir,
             force=args.force,
-            in_videos=args.in_videos,
+            in_videos=in_videos,
+            repo_root=repo_root,
         )
     except (ValueError, FileExistsError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 
-    print(f"Scaffolded Manim studio project at: {dest}")
+    print(f"Scaffolded Manim studio episode at: {dest}")
     print("Next steps:")
-    print(f"  cd {dest}")
-    print("  make preflight")
-    print("  make demo")
+    print(f"  python3 pipeline/build_video.py --episode {dest.name} --chapter 1 --draft")
+    print(f"  python3 pipeline/qc_local.py --episode {dest.name} --audit-dist")
     return 0
 
 

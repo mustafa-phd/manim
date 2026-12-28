@@ -69,13 +69,13 @@ jobs:
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Ruff lint check
-        run: ruff check pipeline/ components/ tests/ template/ videos/ plan/
+        run: ruff check pipeline/ components/ tests/ videos/ plan/
 
       - name: Python bytecode compilation check
-        run: python3 -m compileall -q pipeline/ components/ tests/ template/ videos/ plan/
+        run: python3 -m compileall -q pipeline/ components/ tests/ videos/ plan/
 
       - name: Run pytest unit & audit suites
-        run: python3 -m pytest tests/ template/tests/ -q
+        run: python3 -m pytest tests/ -q
 
       - name: Audit canonical HD clips/ (140/140)
         run: python3 pipeline/qc_local.py --audit-clips

@@ -29,12 +29,6 @@ import json
 from pathlib import Path
 import re
 import subprocess
-import sys
-
-if __name__ == "__main__" and __package__ in (None, ""):
-    _repo_root = str(Path(__file__).resolve().parent.parent)
-    if _repo_root not in sys.path:
-        sys.path.insert(0, _repo_root)
 
 try:
     from pipeline.episode import (
