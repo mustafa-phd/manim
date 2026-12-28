@@ -22,7 +22,6 @@ from manim import (
     Circle,
     CurvedArrow,
     DashedLine,
-    DecimalNumber,
     Dot,
     Group,
     Indicate,
@@ -32,7 +31,6 @@ from manim import (
     Rectangle,
     RoundedRectangle,
     ShowPassingFlash,
-    Text,
     VGroup,
     Wiggle,
 )
@@ -43,7 +41,12 @@ from chapters._helpers import (
     ar,
     ar_paragraph,
     cine_linear_hud as cine,
+    counter_num as _counter_num,
+    direct_icon as _direct_icon,
     framed_portrait_clean,
+    icon_text_inline as _icon_text_inline,
+    mini_meter as _mini_meter,
+    play_live_beats as _play_live_beats,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
@@ -51,8 +54,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_numeric_expr
-from components.badges import bignum, fit_arabic_text, safe_deep_icon
-from components.icons import paired_icon_height
+from components.badges import bignum, fit_arabic_text
 from components.layout import (
     accent_rule as _accent_rule,
     bottom_strip as _bottom_strip,
@@ -74,75 +76,6 @@ play_rehook_beat = partial(
     icon_name="clock-history",
     bottom_buff=1.55,
 )
-
-
-def _direct_icon(
-    name: str,
-    color: str,
-    *,
-    height: float = 0.68,
-    paired_text=None,
-    bg: str = C.BG,
-):
-    h = paired_icon_height(paired_text, min_height=0.42) if paired_text is not None else max(0.32, float(height))
-    return safe_deep_icon(name, color, bg, height=h, max_width=h)
-
-
-def _icon_text_inline(icon_name: str, text_mob, color: str, *, buff: float = 0.20, bg: str = C.BG) -> Group:
-    ic = _direct_icon(icon_name, color, paired_text=text_mob, bg=bg)
-    row = rtl_row(ic, text_mob, buff=buff)
-    row.icon_mob = ic
-    row.text_mob = text_mob
-    return row
-
-
-def _mini_meter(fraction: float, accent: str, *, width: float = 2.6, height: float = 0.14) -> VGroup:
-    frac = max(0.04, min(1.0, float(fraction)))
-    track = RoundedRectangle(
-        corner_radius=height / 2.0,
-        width=width,
-        height=height,
-        fill_color=C.SURFACE_ELEVATED,
-        fill_opacity=0.92,
-        stroke_color=C.BORDER,
-        stroke_width=1.4,
-    )
-    fill = RoundedRectangle(
-        corner_radius=height / 2.0,
-        width=max(height, width * frac),
-        height=height,
-        fill_color=accent,
-        fill_opacity=0.96,
-        stroke_width=0,
-    )
-    fill.align_to(track, RIGHT)
-    dot = Dot(fill.get_left(), radius=height * 0.62, color=CREAM)
-    dot.set_stroke(accent, width=2.5)
-    meter = _mark_lint_ignore(VGroup(track, fill, dot))
-    meter.track = track
-    meter.fill = fill
-    meter.dot = dot
-    meter.target_fraction = frac
-    return meter
-
-
-def _counter_num(value: float, *, num_decimal_places: int = 0, size: int = 62, color: str = GOLD) -> DecimalNumber:
-    dn = DecimalNumber(value, num_decimal_places=num_decimal_places, font_size=size, color=color, mob_class=Text)
-    dn._final_value = value
-    return dn
-
-
-def _play_live_beats(scene, plate_mob, beats):
-    if not getattr(scene, "animate_mode", False):
-        return
-    resolved = beats() if callable(beats) else beats
-    for anims, rt, rf in resolved:
-        valid = [a for a in anims if a is not None]
-        if not valid:
-            continue
-        if plate_mob is not None:
-            valid.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, float(rt))))
-        scene.play(*valid, run_time=float(rt), rate_func=rf)
 
 
 def _node_pillar(
