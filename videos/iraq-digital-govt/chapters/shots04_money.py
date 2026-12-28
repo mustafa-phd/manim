@@ -28,12 +28,12 @@ from manim import (
     ORIGIN,
     RIGHT,
     Arrow,
-    Circle,
     Circumscribe,
     DashedLine,
     Dot,
     Group,
     Indicate,
+    LaggedStartMap,
     Line,
     RoundedRectangle,
     ShowPassingFlash,
@@ -71,6 +71,19 @@ _ch04_plate = partial(chapter_plate, tint=0.30, sat=1.06)
 def _ch04_icon(name: str, color: str, height: float = 0.50):
     """Load a crisp Bootstrap SVG icon tinted to the scene's accent palette."""
     return load_icon(name, color=ui_color(color, C.BG), height=height, pack="bootstrap")
+
+
+def _ch04_brand_icon(name: str, color: str, height: float = 0.40, bg: str = "#161230"):
+    """Load a crisp official brand vector SVG from fa_pro/brands with WCAG-safe brand color."""
+    return load_icon(
+        name,
+        pack="fa_pro",
+        style="brands",
+        color=color,
+        height=height,
+        bg=bg,
+        enforce_wcag=True,
+    )
 
 
 def _ch04_lbl(
@@ -138,18 +151,22 @@ def _ch04_scaled_bullet(text: str, accent: str, max_width: float, size: int = 24
 def _pill_badge(
     text: str,
     *,
-    icon_name: str,
+    icon_name: str | None = None,
     accent: str,
     max_width: float = 11.20,
     height: float = 0.84,
 ) -> VGroup:
-    """High-contrast horizontal alert/takeaway pill with icon + >= 38pt text."""
+    """High-contrast horizontal alert/takeaway pill with optional 1.33x icon aligned on center_y."""
     col = ui_color(accent, C.BG)
-    ico = _ch04_icon(icon_name, accent, height=0.40)
-    lbl = _ch04_lbl(text, max_width=max_width - 1.15, color=accent, size=38, alignment="RIGHT")
-    inner = rtl_row(ico, lbl, buff=0.22)
-    pill_w = min(max_width, float(inner.width) + 0.72)
-    pill_h = max(height, float(inner.height) + 0.28)
+    if icon_name:
+        lbl = _ch04_lbl(text, max_width=max_width - 1.15, color=accent, size=38, alignment="RIGHT")
+        ico = _ch04_icon(icon_name, accent, height=max(0.42, float(lbl.height) * 1.33))
+        inner = rtl_row(ico, lbl, buff=0.22)
+    else:
+        lbl = _ch04_lbl(text, max_width=max_width - 0.56, color=accent, size=38, alignment="CENTER")
+        inner = lbl
+    pill_w = max(float(inner.width) + 0.64, min(max_width, float(inner.width) + 0.72))
+    pill_h = max(height, float(inner.height) + 0.24)
     bg = RoundedRectangle(
         corner_radius=pill_h / 2,
         width=pill_w,
@@ -203,17 +220,8 @@ def _node_card(
 
 
 def _op_badge(symbol: str, accent: str) -> VGroup:
-    """Circular operator badge (÷, =, ≠) connecting concrete pipeline nodes."""
-    col = ui_color(accent, C.BG)
-    ring = Circle(
-        radius=0.38,
-        fill_color="#1A1538",
-        fill_opacity=0.96,
-        stroke_color=col,
-        stroke_width=2.6,
-    )
-    sym = shot_bignum(symbol, size=44, color=text_color(accent, C.BG))
-    return VGroup(ring, sym)
+    """Crisp uncircled operator symbol (÷, =, ≠) connecting concrete pipeline nodes."""
+    return shot_bignum(symbol, size=54, color=text_color(accent, C.BG))
 
 
 # ------------------------------------------------------------------ S21
@@ -349,8 +357,8 @@ class S21bDinarConversion(ShotScene):
         )
         if getattr(self, "animate_mode", False):
             self.play(
-                Indicate(op_div[1], scale_factor=1.22, color=ui_color(TEAL, C.BG)),
-                Indicate(op_eq[1], scale_factor=1.22, color=ui_color(GOLD, C.BG)),
+                Indicate(op_div, scale_factor=1.22, color=ui_color(TEAL, C.BG)),
+                Indicate(op_eq, scale_factor=1.22, color=ui_color(GOLD, C.BG)),
                 Circumscribe(n3, color=ui_color(GOLD, C.BG), fade_out=False),
                 run_time=1.15,
                 rate_func=EASE.expressive,
@@ -392,29 +400,18 @@ class S22OutsideTax(ShotScene):
             stroke_color=sky_c,
             stroke_width=2.6,
         )
-        r_ico_row = rtl_row(
-            _ch04_icon("globe2", SKY, height=0.58),
-            _ch04_icon("cloud-fill", SKY, height=0.58),
-            buff=0.30,
-        )
+        r_bar = Line(ORIGIN, LEFT * 2.10, color=sky_c, stroke_width=4.0, stroke_opacity=0.92)
         r_title = _ch04_lbl("تشغيل خارجي", max_width=4.45, color=SKY, size=42, alignment="CENTER")
         r_b1 = _bullet("بيانات خارج البلد", SKY, 4.45, size=38)
         r_b2 = _bullet("بلا تمثيل محلي", SKY, 4.45, size=38)
-        r_in = VGroup(r_ico_row, r_title, rtl_stack(r_b1, r_b2, buff=0.16, aligned_edge=RIGHT)).arrange(DOWN, buff=0.24)
+        r_in = VGroup(r_bar, r_title, rtl_stack(r_b1, r_b2, buff=0.22, aligned_edge=RIGHT)).arrange(DOWN, buff=0.28)
         r_card = VGroup(r_bg, r_in)
 
-        # CENTER: Bypassed Tax-Gate Connector
-        bypass_ring = Circle(
-            radius=0.48,
-            fill_color="#261024",
-            fill_opacity=0.96,
-            stroke_color=coral_c,
-            stroke_width=2.8,
-        )
-        bypass_node = VGroup(bypass_ring, _ch04_icon("shield-fill-exclamation", CORAL, height=0.46))
+        # CENTER: Uncircled Bypassed Tax-Gate Shield
+        bypass_node = _ch04_icon("shield-fill-exclamation", CORAL, height=0.68)
         a_top = Arrow(ORIGIN, LEFT * 0.96, buff=0.04, color=sky_c, stroke_width=3.6, max_tip_length_to_length_ratio=0.26)
         a_bot = DashedLine(ORIGIN, LEFT * 0.96, color=coral_c, stroke_width=3.2, dash_length=0.12)
-        center_bridge = VGroup(a_top, bypass_node, a_bot).arrange(DOWN, buff=0.24)
+        center_bridge = VGroup(a_top, bypass_node, a_bot).arrange(DOWN, buff=0.26)
 
         # LEFT (Secondary): Tax Collection Reality Card
         l_bg = RoundedRectangle(
@@ -426,15 +423,11 @@ class S22OutsideTax(ShotScene):
             stroke_color=coral_c,
             stroke_width=2.6,
         )
-        l_ico_row = rtl_row(
-            _ch04_icon("receipt", CORAL, height=0.58),
-            _ch04_icon("x-circle-fill", CORAL, height=0.54),
-            buff=0.30,
-        )
+        l_bar = Line(ORIGIN, LEFT * 2.10, color=coral_c, stroke_width=4.0, stroke_opacity=0.92)
         l_title = _ch04_lbl("الضريبة", max_width=4.45, color=CORAL, size=42, alignment="CENTER")
         l_b1 = _bullet("خارج التحصيل", CORAL, 4.45, size=38)
         l_b2 = _bullet("مو معفية قانوناً", CORAL, 4.45, size=38)
-        l_in = VGroup(l_ico_row, l_title, rtl_stack(l_b1, l_b2, buff=0.16, aligned_edge=RIGHT)).arrange(DOWN, buff=0.24)
+        l_in = VGroup(l_bar, l_title, rtl_stack(l_b1, l_b2, buff=0.22, aligned_edge=RIGHT)).arrange(DOWN, buff=0.28)
         l_card = VGroup(l_bg, l_in)
 
         row = rtl_row(r_card, center_bridge, l_card, buff=0.18)
@@ -455,7 +448,7 @@ class S22OutsideTax(ShotScene):
         if getattr(self, "animate_mode", False):
             self.play(
                 ShowPassingFlash(a_top.copy().set_color(ui_color(GOLD, C.BG)), time_width=0.6),
-                Indicate(bypass_node[1], scale_factor=1.18, color=coral_c),
+                Indicate(bypass_node, scale_factor=1.18, color=coral_c),
                 run_time=1.1,
                 rate_func=EASE.expressive,
             )
@@ -483,7 +476,7 @@ class S23AppTaxLaw(ShotScene):
         gold_c = ui_color(GOLD, C.BG)
         coral_c = ui_color(CORAL, C.BG)
 
-        # RIGHT (Primary): App-Tax Phone Mockup Card
+        # RIGHT (Primary): Ministry Proposal Card
         r_bg = RoundedRectangle(
             corner_radius=0.26,
             width=4.78,
@@ -493,23 +486,15 @@ class S23AppTaxLaw(ShotScene):
             stroke_color=gold_c,
             stroke_width=2.6,
         )
-        phone_ico_bar = rtl_row(
-            _ch04_icon("phone-fill", GOLD, height=0.52),
-            _ch04_icon("currency-dollar", CORAL, height=0.52),
-            _ch04_icon("globe2", SKY, height=0.52),
-            buff=0.30,
-        )
+        r_bar = Line(ORIGIN, LEFT * 2.10, color=gold_c, stroke_width=4.0, stroke_opacity=0.92)
         r_head = _ch04_lbl("توجّه الوزارة", max_width=4.45, color=GOLD, size=42, alignment="CENTER")
         r_b1 = _bullet("ضرائب تطبيقات", GOLD, 4.45, size=38)
         r_b2 = _bullet("رسوم عالمية", GOLD, 4.45, size=38)
-        r_in = VGroup(phone_ico_bar, r_head, rtl_stack(r_b1, r_b2, buff=0.16, aligned_edge=RIGHT)).arrange(DOWN, buff=0.24)
+        r_in = VGroup(r_bar, r_head, rtl_stack(r_b1, r_b2, buff=0.22, aligned_edge=RIGHT)).arrange(DOWN, buff=0.28)
         r_card = VGroup(r_bg, r_in)
 
-        # CENTER: Constitutional Stop-Shield
-        stop_badge = VGroup(
-            Circle(radius=0.46, fill_color="#2A1024", fill_opacity=0.96, stroke_color=coral_c, stroke_width=2.8),
-            _ch04_icon("shield-lock-fill", CORAL, height=0.44),
-        )
+        # CENTER: Uncircled Constitutional Stop-Shield
+        stop_badge = _ch04_icon("shield-lock-fill", CORAL, height=0.72)
 
         # LEFT (Secondary): Constitutional Law Folio Card
         l_bg = RoundedRectangle(
@@ -521,18 +506,14 @@ class S23AppTaxLaw(ShotScene):
             stroke_color=coral_c,
             stroke_width=2.6,
         )
-        law_ico_bar = rtl_row(
-            _ch04_icon("building-fill", CORAL, height=0.52),
-            _ch04_icon("file-earmark-check-fill", GOLD, height=0.52),
-            buff=0.30,
-        )
+        l_bar = Line(ORIGIN, LEFT * 2.10, color=coral_c, stroke_width=4.0, stroke_opacity=0.92)
         l_head = _ch04_lbl("نص الدستور", max_width=4.45, color=CORAL, size=42, alignment="CENTER")
         l_b1 = _bullet("بقانون فقط", CORAL, 4.45, size=38)
         l_b2 = _bullet("بلا قيمة مضافة", CORAL, 4.45, size=38)
-        l_in = VGroup(law_ico_bar, l_head, rtl_stack(l_b1, l_b2, buff=0.16, aligned_edge=RIGHT)).arrange(DOWN, buff=0.24)
+        l_in = VGroup(l_bar, l_head, rtl_stack(l_b1, l_b2, buff=0.22, aligned_edge=RIGHT)).arrange(DOWN, buff=0.28)
         l_card = VGroup(l_bg, l_in)
 
-        row = rtl_row(r_card, stop_badge, l_card, buff=0.20)
+        row = rtl_row(r_card, stop_badge, l_card, buff=0.22)
         grid.place_in_body(row, header_mob=hdr, gap=0.20)
         show(
             self,
@@ -548,7 +529,7 @@ class S23AppTaxLaw(ShotScene):
         )
         if getattr(self, "animate_mode", False):
             self.play(
-                Indicate(stop_badge[1], scale_factor=1.22, color=coral_c),
+                Indicate(stop_badge, scale_factor=1.22, color=coral_c),
                 Circumscribe(l_card, color=coral_c, fade_out=False),
                 run_time=1.1,
                 rate_func=EASE.expressive,
@@ -604,56 +585,58 @@ class S24SocialAds(ShotScene):
         )
         speaker_block = rtl_stack(speaker_name, speaker_sub, buff=0.12, aligned_edge=RIGHT)
 
-        # Refined animated ad-outflow diagram: social channels -> outflow arrow -> offshore globe card
-        def _chip(ico_name: str, col_key: str) -> VGroup:
-            c = ui_color(col_key, C.BG)
-            return VGroup(
-                RoundedRectangle(
-                    corner_radius=0.14,
-                    width=0.84,
-                    height=0.84,
-                    fill_color="#161230",
-                    fill_opacity=0.94,
-                    stroke_color=c,
-                    stroke_width=2.2,
-                ),
-                _ch04_icon(ico_name, col_key, height=0.40),
-            )
+        # Clean concrete 2-node ad-outflow diagram with ultra-HD official brand vector SVGs (NO circle wrappers)
+        src_bg = RoundedRectangle(
+            corner_radius=0.16,
+            width=2.94,
+            height=1.60,
+            fill_color="#161230",
+            fill_opacity=0.95,
+            stroke_color=gold_c,
+            stroke_width=2.4,
+        )
+        brand_logos = VGroup(
+            _ch04_brand_icon("facebook-f", "#4A9BFF", height=0.38),
+            _ch04_brand_icon("instagram", "#FF6B9D", height=0.38),
+            _ch04_brand_icon("tiktok", "#25F4EE", height=0.38),
+        ).arrange(LEFT, buff=0.38)
+        src_t1 = _ch04_scaled_lbl("إعلانات المنصات", max_width=2.68, color=GOLD, size=23, alignment="CENTER")
+        src_t2 = _ch04_scaled_lbl("تمويل داخل العراق", max_width=2.68, color=C.CREAM, size=20, alignment="CENTER")
+        src_in = VGroup(brand_logos, src_t1, src_t2).arrange(DOWN, buff=0.12)
+        src_node = VGroup(src_bg, src_in)
 
-        ad_mega = _chip("megaphone-fill", GOLD)
-        ad_play = _chip("play-circle-fill", CORAL)
-        ad_chat = _chip("chat-dots-fill", SKY)
         out_arr = Arrow(
             ORIGIN,
-            LEFT * 1.42,
-            buff=0.05,
+            LEFT * 0.72,
+            buff=0.04,
             color=coral_c,
             stroke_width=4.0,
-            max_tip_length_to_length_ratio=0.22,
+            max_tip_length_to_length_ratio=0.28,
         )
+
         offshore_bg = RoundedRectangle(
             corner_radius=0.16,
-            width=2.12,
-            height=1.24,
+            width=2.86,
+            height=1.60,
             fill_color="#241024",
             fill_opacity=0.95,
             stroke_color=coral_c,
             stroke_width=2.4,
         )
-        offshore_in = VGroup(
-            _ch04_icon("globe2", CORAL, height=0.42),
-            _ch04_scaled_lbl("خارج العراق", max_width=1.88, color=CORAL, size=22, alignment="CENTER"),
-        ).arrange(DOWN, buff=0.10)
+        offshore_bar = Line(ORIGIN, LEFT * 1.25, color=coral_c, stroke_width=3.4, stroke_opacity=0.92)
+        offshore_t1 = _ch04_scaled_lbl("خارج العراق", max_width=2.64, color=CORAL, size=23, alignment="CENTER")
+        offshore_t2 = _ch04_scaled_lbl("بلا مكاتب محلية", max_width=2.64, color=C.CREAM, size=20, alignment="CENTER")
+        offshore_in = VGroup(offshore_bar, offshore_t1, offshore_t2).arrange(DOWN, buff=0.14)
         offshore = VGroup(offshore_bg, offshore_in)
-        ad_strip = rtl_row(ad_mega, ad_play, ad_chat, out_arr, offshore, buff=0.18)
+        ad_strip = rtl_row(src_node, out_arr, offshore, buff=0.16)
 
         rule = Line(ORIGIN, LEFT * info_w, color=coral_c, stroke_width=2.0, stroke_opacity=0.68)
         b1 = _ch04_scaled_bullet("المنصات تعمل بلا مكاتب رسمية محلية", CORAL, info_w, size=24)
         b2 = _ch04_scaled_bullet("أموال الإعلانات تخرج بلا ضرائب محلية", CORAL, info_w, size=24)
-        bullets_block = rtl_stack(b1, b2, buff=0.20, aligned_edge=RIGHT)
+        bullets_block = rtl_stack(b1, b2, buff=0.16, aligned_edge=RIGHT)
 
-        secondary_block = rtl_stack(speaker_block, ad_strip, rule, bullets_block, buff=0.30, aligned_edge=RIGHT)
-        left_col = rtl_stack(title_block, secondary_block, buff=0.64, aligned_edge=RIGHT)
+        secondary_block = rtl_stack(speaker_block, ad_strip, rule, bullets_block, buff=0.24, aligned_edge=RIGHT)
+        left_col = rtl_stack(title_block, secondary_block, buff=0.62, aligned_edge=RIGHT)
         composition = rtl_row(portrait, left_col, buff=0.52)
         grid.place_in_body(composition, header_mob=None, strict=True)
 
@@ -672,9 +655,10 @@ class S24SocialAds(ShotScene):
         )
         if getattr(self, "animate_mode", False):
             self.play(
+                LaggedStartMap(Indicate, brand_logos, scale_factor=1.18, color=gold_c, lag_ratio=0.14),
                 ShowPassingFlash(out_arr.copy().set_color(gold_c), time_width=0.6),
-                Indicate(offshore, scale_factor=1.12, color=coral_c),
-                run_time=1.0,
+                Indicate(offshore, scale_factor=1.10, color=coral_c),
+                run_time=1.05,
                 rate_func=EASE.expressive,
             )
         _play_rehook_beat(
@@ -827,7 +811,7 @@ class S26MarketReality(ShotScene):
         )
         dinar_lbl = _pill_badge(
             "الدفع بالكاش",
-            icon_name="cash-stack",
+            icon_name=None,
             accent=GOLD,
             max_width=4.65,
             height=0.78,
@@ -907,40 +891,44 @@ class S27SavingClaim(ShotScene):
         )
         speaker_block = rtl_stack(speaker_name, speaker_sub, buff=0.12, aligned_edge=RIGHT)
 
-        # Clean animated Savings vs New Revenue visual comparison
+        # Clean animated Savings vs New Revenue architectural comparison (zero forced icons or circle rings)
         save_bg = RoundedRectangle(
             corner_radius=0.16,
-            width=2.68,
-            height=1.24,
+            width=2.84,
+            height=1.48,
             fill_color="#1A1538",
             fill_opacity=0.95,
             stroke_color=gold_c,
             stroke_width=2.4,
         )
+        save_bar = Line(ORIGIN, LEFT * 1.25, color=gold_c, stroke_width=3.4, stroke_opacity=0.92)
         save_in = VGroup(
-            _ch04_icon("piggy-bank-fill", GOLD, height=0.40),
-            _ch04_scaled_lbl("توفير إداري", max_width=2.40, color=GOLD, size=23, alignment="CENTER"),
-        ).arrange(DOWN, buff=0.10)
+            save_bar,
+            _ch04_scaled_lbl("توفير إداري", max_width=2.56, color=GOLD, size=25, alignment="CENTER"),
+            _ch04_scaled_lbl("خفض نفقات", max_width=2.56, color=C.CREAM, size=21, alignment="CENTER"),
+        ).arrange(DOWN, buff=0.14)
         save_chip = VGroup(save_bg, save_in)
 
         neq_badge = _op_badge("≠", CORAL)
 
         rev_bg = RoundedRectangle(
             corner_radius=0.16,
-            width=2.68,
-            height=1.24,
+            width=2.84,
+            height=1.48,
             fill_color="#241024",
             fill_opacity=0.95,
             stroke_color=coral_c,
             stroke_width=2.4,
         )
+        rev_bar = Line(ORIGIN, LEFT * 1.25, color=coral_c, stroke_width=3.4, stroke_opacity=0.92)
         rev_in = VGroup(
-            _ch04_icon("currency-dollar", CORAL, height=0.40),
-            _ch04_scaled_lbl("إيراد جديد", max_width=2.40, color=CORAL, size=23, alignment="CENTER"),
-        ).arrange(DOWN, buff=0.10)
+            rev_bar,
+            _ch04_scaled_lbl("إيراد جديد", max_width=2.56, color=CORAL, size=25, alignment="CENTER"),
+            _ch04_scaled_lbl("دخل للخزينة", max_width=2.56, color=C.CREAM, size=21, alignment="CENTER"),
+        ).arrange(DOWN, buff=0.14)
         rev_chip = VGroup(rev_bg, rev_in)
 
-        eq_strip = rtl_row(save_chip, neq_badge, rev_chip, buff=0.26)
+        eq_strip = rtl_row(save_chip, neq_badge, rev_chip, buff=0.30)
 
         rule = Line(ORIGIN, LEFT * info_w, color=gold_c, stroke_width=2.0, stroke_opacity=0.68)
         b1 = _ch04_scaled_bullet("هل الوفورات سنوية أم لمرة واحدة؟", GOLD, info_w, size=24)
@@ -966,7 +954,7 @@ class S27SavingClaim(ShotScene):
         )
         if getattr(self, "animate_mode", False):
             self.play(
-                Indicate(neq_badge[1], scale_factor=1.24, color=coral_c),
+                Indicate(neq_badge, scale_factor=1.24, color=coral_c),
                 Circumscribe(save_chip, color=gold_c, fade_out=False),
                 run_time=1.05,
                 rate_func=EASE.expressive,
@@ -1013,11 +1001,7 @@ class S28SalesNotProfit(ShotScene):
             stroke_color=gold_c,
             stroke_width=2.6,
         )
-        sales_hero = rtl_row(
-            _ch04_icon("bag-check-fill", GOLD, height=0.54),
-            _ch04_lbl(ECOMMERCE_SALES_AR, max_width=3.70, color=GOLD, size=48),
-            buff=0.20,
-        )
+        sales_hero = _ch04_lbl(ECOMMERCE_SALES_AR, max_width=4.40, color=GOLD, size=48, alignment="CENTER")
         gross_bar = RoundedRectangle(
             corner_radius=0.10,
             width=4.25,
@@ -1044,11 +1028,7 @@ class S28SalesNotProfit(ShotScene):
             stroke_color=teal_c,
             stroke_width=2.6,
         )
-        tax_hero = rtl_row(
-            _ch04_icon("receipt", TEAL, height=0.54),
-            pct_value(CORPORATE_TAX_RATE_PERCENT, size=56, color=TEAL),
-            buff=0.20,
-        )
+        tax_hero = pct_value(CORPORATE_TAX_RATE_PERCENT, size=56, color=TEAL)
         # Visual 20% slice inside 100% track
         slice_track = RoundedRectangle(
             corner_radius=0.10,

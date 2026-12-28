@@ -57,7 +57,6 @@ from chapters._helpers import (
     play_pill_rehook as _play_rehook_beat,
 )
 from chapters.shots05_budget import (
-    _SURFACE_CARD,
     _SURFACE_DARK,
     _accent_rail,
     _attach_float,
@@ -67,9 +66,13 @@ from chapters.shots05_budget import (
     _attach_spin,
     _bullet_line,
     _hairline,
-    _offset,
     _orbital_telemetry_ring,
     _takeaway_strip,
+)
+from chapters.shots06_origin import (
+    _ar_scaled,
+    _bullet_scaled,
+    _layout_portrait_shot,
 )
 from components import C, ShotScene
 from components.arabic import ar_date_range
@@ -497,75 +500,90 @@ class S49QuotaFear(ShotScene):
 
 
 class S50YasiriWarning(ShotScene):
-    """Yasiri portrait on RIGHT + Branching Ministry Org-Chart Pyramid (+25 depts / +75 sections)."""
+    """Commanding 2:3 Yasiri portrait on RIGHT + Branching Ministry Org-Chart Pyramid on LEFT."""
+
+    def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
+        return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s50_yasiri_25_departments.jpg",
             focus=(0.58, 0.45),
-            darken=0.54,
-            tint=0.36,
+            darken=0.56,
+            tint=0.38,
             sat=0.52,
             blur=3.0,
             scrims=(
-                ("left", 0.86, 0.58),
+                ("left", 0.88, 0.58),
                 ("right", 0.80, 0.54),
                 ("top", 0.86, 0.48),
                 ("bottom", 0.88, 0.50),
             ),
-            glow=(0.74, 0.30, (251, 113, 133), 28),
+            glow=(0.74, 0.30, (251, 113, 133), 24),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone(
-            "تحذير هيام الياسري",
-            accent=CORAL,
-            title_size=48,
-        )
 
         portrait = framed_portrait_clean(
             "هيام الياسري.png",
-            width=2.80,
-            height=4.20,
+            width=3.60,
+            height=5.40,
             border=CORAL,
             border_width=10,
             focus=(0.5, 0.20),
         )
-        speaker_name = ar_title("هيام الياسري", size=46, color=CORAL, max_width=7.5, alignment="RIGHT", max_lines=1, strict_single_line=True)
+
+        title_mob = _ar_scaled("تحذير من التوسع الهيكلي", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
+        speaker_lbl = _ar_scaled(
+            "هيام الياسري — نائبة ووزيرة اتصالات سابقة",
+            size=25,
+            color=CORAL,
+            max_width=7.1,
+            alignment="RIGHT",
+        )
 
         # Concrete Visual Object: Branching Ministry Org-Chart Pyramid (1 -> 5 gold -> 15 coral)
-        apex = RoundedRectangle(corner_radius=0.06, width=1.15, height=0.28, fill_color=CREAM, fill_opacity=0.90, stroke_width=0).next_to([0, 0.80, 0], ORIGIN, buff=0)
+        apex = RoundedRectangle(corner_radius=0.05, width=1.05, height=0.24, fill_color=CREAM, fill_opacity=0.90, stroke_width=0).next_to([0, 0.72, 0], ORIGIN, buff=0)
         tier2 = VGroup(*[
-            RoundedRectangle(corner_radius=0.05, width=0.52, height=0.22, fill_color=GOLD, fill_opacity=0.92, stroke_width=0).next_to([(i - 2) * 1.15, 0.14, 0], ORIGIN, buff=0)
+            RoundedRectangle(corner_radius=0.04, width=0.46, height=0.19, fill_color=GOLD, fill_opacity=0.92, stroke_width=0).next_to([(i - 2) * 1.04, 0.14, 0], ORIGIN, buff=0)
             for i in range(5)
         ])
         tier3 = VGroup(*[
-            RoundedRectangle(corner_radius=0.03, width=0.22, height=0.18, fill_color=CORAL, fill_opacity=0.90, stroke_width=0).next_to([(i - 7) * 0.42, -0.46, 0], ORIGIN, buff=0)
+            RoundedRectangle(corner_radius=0.03, width=0.20, height=0.16, fill_color=CORAL, fill_opacity=0.90, stroke_width=0).next_to([(i - 7) * 0.38, -0.40, 0], ORIGIN, buff=0)
             for i in range(15)
         ])
         links = VGroup()
         for n2 in tier2:
-            links.add(Line(apex.get_bottom(), n2.get_top(), color=GOLD, stroke_width=1.8, stroke_opacity=0.65))
+            links.add(Line(apex.get_bottom(), n2.get_top(), color=GOLD, stroke_width=1.6, stroke_opacity=0.65))
         for idx, n3 in enumerate(tier3):
             parent = tier2[min(4, idx // 3)]
-            links.add(Line(parent.get_bottom(), n3.get_top(), color=CORAL, stroke_width=1.4, stroke_opacity=0.55))
+            links.add(Line(parent.get_bottom(), n3.get_top(), color=CORAL, stroke_width=1.3, stroke_opacity=0.55))
         org_tree = VGroup(links, apex, tier2, tier3)
 
         dept_row = rtl_row(
-            _accent_rail(0.58, GOLD, width=0.09),
-            bignum("+25", size=46, color=GOLD),
-            ar_title("قسماً بالحد الأدنى", size=38, color=CREAM, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True),
-            buff=0.20,
+            _accent_rail(0.42, GOLD, width=0.07),
+            bignum("+25", size=30, color=GOLD),
+            _ar_scaled("قسماً بالحد الأدنى", size=24, color=CREAM, max_width=4.8, alignment="RIGHT"),
+            buff=0.16,
         )
         sect_row = rtl_row(
-            _accent_rail(0.58, CORAL, width=0.09),
-            bignum("+75", size=46, color=CORAL),
-            ar_title("شعبة إدارية جديدة", size=38, color=CREAM, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True),
-            buff=0.20,
+            _accent_rail(0.42, CORAL, width=0.07),
+            bignum("+75", size=30, color=CORAL),
+            _ar_scaled("شعبة إدارية جديدة", size=24, color=CREAM, max_width=4.8, alignment="RIGHT"),
+            buff=0.16,
         )
-        col = rtl_stack(speaker_name, _hairline(7.2, CORAL, 0.48), org_tree, dept_row, sect_row, buff=0.22, aligned_edge=RIGHT)
-        grid.speaker_split(portrait, col, portrait_side="RIGHT", buff=0.48, header_mob=hdr, gap=0.16)
 
-        _attach_float(self, org_tree, amp=0.025, freq=1.6)
+        col = rtl_stack(
+            speaker_lbl,
+            _hairline(6.8, CORAL, 0.45),
+            org_tree,
+            dept_row,
+            sect_row,
+            buff=0.24,
+            aligned_edge=RIGHT,
+        )
+        hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=CORAL, title_gap=0.64)
+
+        _attach_float(self, org_tree, amp=0.024, freq=1.6)
 
         cine(
             self,
@@ -573,7 +591,7 @@ class S50YasiriWarning(ShotScene):
             [
                 (hdr, "right", "s50.who"),
                 (portrait, "right", "s50.who"),
-                (speaker_name, "right", "s50.who"),
+                (speaker_lbl, "right", "s50.who"),
                 (org_tree, "grow", "s50.dept"),
                 (dept_row, "zoom", "s50.dept"),
                 (sect_row, "zoom", "s50.section"),
@@ -668,7 +686,7 @@ class S52Number950vs590(ShotScene):
             title_size=48,
         )
 
-        def _decree_doc(num_txt: str, sub1: str, sub2: str, stamp_lbl: str, col: str) -> VGroup:
+        def _decree_doc(num_txt: str, sub1: str, sub2: str, col: str) -> VGroup:
             sheet = RoundedRectangle(corner_radius=0.14, width=5.05, height=3.45, fill_color=_SURFACE_DARK, fill_opacity=0.94, stroke_color=col, stroke_width=2.8)
             header_band = Rectangle(width=5.05, height=0.32, fill_color=col, fill_opacity=0.28, stroke_width=0).align_to(sheet, UP)
             head_row = rtl_row(
@@ -679,24 +697,20 @@ class S52Number950vs590(ShotScene):
             b1 = _bullet_line(sub1, col, max_width=4.85, size=38)
             b2 = _bullet_line(sub2, col, max_width=4.85, size=38)
             content = rtl_stack(head_row, _hairline(4.4, col, 0.45), b1, b2, buff=0.20, aligned_edge=RIGHT).next_to(sheet.get_center() + DOWN * 0.06, ORIGIN, buff=0)
-            seal = _offset(Circle(radius=0.40, fill_color=_SURFACE_CARD, fill_opacity=0.95, stroke_color=col, stroke_width=2.4).align_to(sheet, LEFT).align_to(sheet, UP), RIGHT * 0.22 + DOWN * 0.44)
-            seal_t = bignum(stamp_lbl, size=38, color=col).next_to(seal, ORIGIN, buff=0)
-            return VGroup(sheet, header_band, content, seal, seal_t)
+            return VGroup(sheet, header_band, content)
 
-        doc_950 = _decree_doc(CITED_DECISION_AR, "قول الياسري", "غير منشور", "؟", CORAL)
-        doc_590 = _decree_doc(CABINET_DECISION_AR, "القرار المتداول", "سند الوزارة", "✓", TEAL)
+        doc_950 = _decree_doc(CITED_DECISION_AR, "قول الياسري", "غير منشور", CORAL)
+        doc_590 = _decree_doc(CABINET_DECISION_AR, "القرار المتداول", "سند الوزارة", TEAL)
 
-        # Animated digit-swap indicator in center
-        swap_ring = Circle(radius=0.36, fill_color=_SURFACE_CARD, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.6)
-        swap_txt = bignum("⇄", size=40, color=GOLD).next_to(swap_ring, ORIGIN, buff=0)
-        swap_badge = VGroup(swap_ring, swap_txt)
+        # Clean uncircled digit-swap bridge in center (no circle wrapper)
+        swap_txt = bignum("⇄", size=48, color=GOLD)
 
-        split = rtl_row(doc_950, swap_badge, doc_590, buff=0.16)
+        split = rtl_row(doc_950, swap_txt, doc_590, buff=0.22)
         clash = _takeaway_strip("خطأ استشهاد أم وثيقة أخرى لم تُنشر؟", GOLD, width=11.10)
         body = rtl_stack(split, clash, buff=0.28, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.16)
 
-        _attach_pulse_glow(self, swap_ring, base_op=0.78, amp=0.20, freq=2.8)
+        _attach_pulse_glow(self, swap_txt, base_op=0.84, amp=0.14, freq=2.8)
         _attach_float(self, doc_950, amp=0.025, freq=1.4)
         _attach_float(self, doc_590, amp=0.025, freq=1.4, phase=1.5)
 
@@ -706,7 +720,7 @@ class S52Number950vs590(ShotScene):
             [
                 (hdr, "right", "s52.question"),
                 (doc_950, "right", "s52.cited"),
-                (swap_badge, "pop", "s52.clash"),
+                (swap_txt, "pop", "s52.clash"),
                 (doc_590, "right", "s52.published"),
                 (clash, "up", "s52.clash"),
             ],
@@ -864,43 +878,44 @@ class S53PostsBeforeBudget(ShotScene):
 
 
 class S53BBudgetTax10(ShotScene):
-    """Marsoumi portrait on RIGHT + Realistic 3D Smartphone Hardware Mockup (Iraq Pass style) & 10% tax."""
+    """Commanding 2:3 Marsoumi portrait on RIGHT + Realistic 3D Smartphone Hardware Mockup & 10% tax."""
+
+    def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
+        return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "filecabinets.jpg",
             focus=(0.5, 0.45),
-            darken=0.54,
-            tint=0.34,
-            sat=0.80,
-            blur=2.0,
+            darken=0.56,
+            tint=0.36,
+            sat=0.78,
+            blur=2.2,
             scrims=(
                 ("top", 0.86, 0.48),
                 ("bottom", 0.88, 0.50),
                 ("left", 0.82, 0.56),
-                ("right", 0.76, 0.52),
+                ("right", 0.78, 0.52),
             ),
-            glow=(0.5, 0.42, (240, 180, 41), 28),
+            glow=(0.5, 0.42, (240, 180, 41), 24),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone(
-            "ضريبة النقال والإنترنت",
-            accent=GOLD,
-            title_size=48,
-        )
 
         portrait = framed_portrait_clean(
             "نبيل المرسومي.png",
-            width=2.65,
-            height=3.98,
+            width=3.60,
+            height=5.40,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.20),
         )
 
-        # Concrete Visual Object: Realistic 3D Hardware Smartphone (like Iraq Pass!)
+        title_mob = _ar_scaled("ضريبة النقال والإنترنت", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
+        speaker_name = _ar_scaled("نبيل المرسومي — خبير اقتصادي", size=26, color=GOLD, max_width=7.1, alignment="RIGHT")
+
+        # Concrete Visual Object: Realistic 3D Hardware Smartphone (Iraq Pass style)
         phone = CH05_PLATES.phone_obj(
-            width=2.10,
+            width=2.05,
             top=(20, 90, 92),
             bottom=(16, 10, 62),
             rim=(240, 180, 41),
@@ -909,20 +924,27 @@ class S53BBudgetTax10(ShotScene):
             screen_subtitle="نقال وإنترنت",
         )
 
-        speaker_name = ar_title("نبيل المرسومي", size=44, color=GOLD, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True)
         tax_row = rtl_row(
-            _accent_rail(0.62, TEAL, width=0.09),
-            bignum("10%", size=50, color=TEAL),
-            ar_title("نقال وإنترنت", size=38, color=CREAM, max_width=3.6, alignment="RIGHT", max_lines=1, strict_single_line=True),
-            buff=0.18,
+            _accent_rail(0.46, TEAL, width=0.07),
+            bignum("10%", size=34, color=TEAL),
+            _ar_scaled("نقال وإنترنت", size=24, color=CREAM, max_width=2.6, alignment="RIGHT"),
+            buff=0.14,
         )
-        q_row = _bullet_line("فرض جديد؟", CORAL, max_width=5.4, size=38)
-        col = rtl_stack(speaker_name, _hairline(5.1, GOLD, 0.48), tax_row, q_row, buff=0.30, aligned_edge=RIGHT)
+        b1 = _bullet_scaled("ضمن مسودة موازنة 2027", GOLD, max_width=4.65, size=23)
+        b2 = _bullet_scaled("هل يفرض عبئاً جديداً؟", CORAL, max_width=4.65, size=23)
+        text_col = rtl_stack(tax_row, b1, b2, buff=0.28, aligned_edge=RIGHT)
 
-        split = rtl_row(portrait, col, phone, buff=0.34)
-        grid.place_in_body(split, header_mob=hdr, gap=0.18)
+        lower_split = rtl_row(text_col, phone, buff=0.34)
+        col = rtl_stack(
+            speaker_name,
+            _hairline(6.8, GOLD, 0.45),
+            lower_split,
+            buff=0.24,
+            aligned_edge=RIGHT,
+        )
+        hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.64)
 
-        _attach_float(self, phone, amp=0.045, freq=1.6)
+        _attach_float(self, phone, amp=0.04, freq=1.6)
 
         cine(
             self,
@@ -930,10 +952,10 @@ class S53BBudgetTax10(ShotScene):
             [
                 (hdr, "right", "s53b.draft"),
                 (portrait, "right", "s53b.draft"),
-                (phone, "grow", "s53b.ten"),
                 (speaker_name, "right", "s53b.draft"),
+                (phone, "grow", "s53b.ten"),
                 (tax_row, "zoom", "s53b.ten"),
-                (q_row, "up", "s53b.description"),
+                (VGroup(b1, b2), "up", "s53b.description"),
             ],
         )
 
@@ -1187,8 +1209,8 @@ class S53DTax20CancelledVs10(ShotScene):
             ).next_to(box, ORIGIN, buff=0)
             return VGroup(box, row)
 
-        st_cancel = _status_stamp("✕ 20%", "أُلغيت قضائياً", CORAL)
-        st_draft = _status_stamp("◷ 10%", "مسودة 2027", TEAL)
+        st_cancel = _status_stamp("20%", "أُلغيت قضائياً", CORAL)
+        st_draft = _status_stamp("10%", "مسودة 2027", TEAL)
         stamps_row = rtl_row(st_cancel, st_draft, buff=0.52)
 
         bars = bar_chart_rtl(
