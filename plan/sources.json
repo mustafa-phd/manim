@@ -2652,18 +2652,17 @@
       "reliability_tier": "tier_2_wire_or_research",
       "status": "discovery_domain",
       "primary_url": "https://iaict.iq/en/news/147",
-      "proof_summary_ar": "خبر عراق باس عن العراقية الإخبارية",
+      "proof_summary_ar": "توقيع مذكرة تعاون مع شركة كوميرسيس (Commercis) للسحابة الوطنية ومركز البيانات وتدريب الكوادر (14 كانون الأول 2026)",
       "updated_at": "2026-12-26",
       "video_slugs": [
-        "digital-economy-ministry",
-        "iraq-pass"
+        "digital-economy-ministry"
       ],
       "verification_refs": [
         "videos/iraq-digital-govt/verification-round36.md#item-209"
       ],
       "citations": [
         {
-          "claim_ar": "تغطيات تقنية وإخبارية حول مبادرات التحول الرقمي في العراق.",
+          "claim_ar": "توقيع مذكرة تعاون بين وزارة الاقتصاد الرقمي والحوكمة وشركة كوميرسيس (Commercis) للسحابة الوطنية ومركز البيانات وتدريب الكوادر العراقية (14 كانون الأول 2026).",
           "url": "https://iaict.iq/en/news/147",
           "status": "discovery_domain",
           "video_slug": "digital-economy-ministry",
