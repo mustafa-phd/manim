@@ -229,8 +229,8 @@ alone. In Sept 2026 CBI-cited data,
 
 47
 00:03:17,597 --> 00:03:22,117
-about 94% of issued currency sat outside
-banks.
+about 94% of issued currency
+sat outside banks.
 
 48
 00:03:22,217 --> 00:03:26,676
@@ -533,8 +533,8 @@ different reported figures,
 
 108
 00:07:42,795 --> 00:07:47,010
-was between 2.4 trillion and 2.6 trillion
-dinars.
+was between 2.4 trillion
+and 2.6 trillion dinars.
 
 109
 00:07:47,110 --> 00:07:51,203
@@ -652,14 +652,14 @@ subscribe now to get the comparison
 as figures drop. Math test done:
 
 132
-00:09:28,738 --> 00:09:33,075
+00:09:28,738 --> 00:09:32,725
 possible & useful, yet short of #2
-after oil narrowly. Even if funds
+after oil narrowly.
 
 133
-00:09:33,175 --> 00:09:37,451
-come in, under what law? Who decides?
-That's Test 2, with three files:
+00:09:32,825 --> 00:09:37,451
+Even if funds come in, under what law?
+Who decides? Test 2 has three files:
 
 134
 00:09:37,551 --> 00:09:41,888
@@ -1191,12 +1191,12 @@ merged? Now the biggest turning point:
 
 240
 00:17:31,683 --> 00:17:36,265
-not just papers and org charts—4,000
-staff and researchers protested,
+not just papers—protesting staff
+(~4,000 unverified) marched; your daily
 
 241
 00:17:36,365 --> 00:17:40,702
-and your daily transaction tests truth.
+transaction tests the truth.
 Also State Electronic
 
 242
@@ -1849,13 +1849,12 @@ backed by published documents,
 
 372
 00:27:12,719 --> 00:27:17,064
-math, law, and a service—apart from
-shifting media deadlines and vows
+apart from shifting media deadlines
+or vows left open
 
 373
 00:27:17,164 --> 00:27:21,402
-left open without published dates
-defining their start and end.
+without official published dates.
 
 374
 00:27:21,502 --> 00:27:25,908
@@ -1874,18 +1873,18 @@ report separating gains from user fees
 
 377
 00:27:34,535 --> 00:27:38,396
-Second, law: we need published
-progress in clear steps,
+Second, law: we need published,
+documented progress:
 
 378
 00:27:38,496 --> 00:27:43,144
-including the source and official
-start of the 3-month pledge,
+the full draft ministry law
+or its official release date,
 
 379
 00:27:43,244 --> 00:27:47,468
-draft law or date, ministry cost
-& budget, and feasibility study.
+plus the ministry's budget, cost,
+and published feasibility study.
 
 380
 00:27:47,568 --> 00:27:51,913
@@ -1894,13 +1893,13 @@ settling powers with Telecoms, CMC,
 
 381
 00:27:52,013 --> 00:27:56,662
-CBI, and the Region, protecting data and
-researchers. If no draft prep or vow
+CBI, and the Region, protecting data
+& staff. If no draft prep or release
 
 382
 00:27:56,762 --> 00:28:01,167
-source appears, that's an answer. If
-written but unpublished, a step—
+appears, that's an answer. If written
+but unpublished, a step—
 
 383
 00:28:01,267 --> 00:28:05,673
@@ -1915,17 +1914,17 @@ plan for setup and legal frameworks.
 385
 00:28:10,461 --> 00:28:14,746
 The committee put the Digital Economy
-bill first among needed laws.
+bill first among needed laws;
 
 386
 00:28:14,846 --> 00:28:18,827
-Without an official schedule,
-judgment rests on published records.
+so we need its exact start, end,
+and what finishes inside it
 
 387
 00:28:18,927 --> 00:28:22,788
-Needed: its exact start, end, and
-deliverables. Third,
+with numbers and documents.
+Third,
 
 388
 00:28:22,888 --> 00:28:27,294
@@ -1955,22 +1954,22 @@ legal cover lags years.
 393
 00:28:45,174 --> 00:28:49,702
 Same risk today: units and staff
-with no published legal cover.
+without settled legal cover.
 
 394
 00:28:49,802 --> 00:28:54,329
-No draft budget takes effect until
-voted and published into law.
+In follow-up: the published draft law,
+the official budget text,
 
 395
 00:28:54,479 --> 00:28:58,389
-In follow-up: draft law, official
-budget text, & 100-day results,
+and the 100-day plan results
+with published data and records.
 
 396
 00:28:58,489 --> 00:29:03,071
-with published data. Bottom line:
-you pay if app fees enter your prices,
+Bottom line: you pay if app fees
+enter your prices,
 
 397
 00:29:03,171 --> 00:29:07,936
