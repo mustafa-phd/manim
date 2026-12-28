@@ -33,6 +33,7 @@ from manim import (
     Dot,
     Group,
     Indicate,
+    LaggedStartMap,
     Line,
     RoundedRectangle,
     ShowPassingFlash,
@@ -70,6 +71,19 @@ _ch04_plate = partial(chapter_plate, tint=0.30, sat=1.06)
 def _ch04_icon(name: str, color: str, height: float = 0.50):
     """Load a crisp Bootstrap SVG icon tinted to the scene's accent palette."""
     return load_icon(name, color=ui_color(color, C.BG), height=height, pack="bootstrap")
+
+
+def _ch04_brand_icon(name: str, color: str, height: float = 0.40, bg: str = "#161230"):
+    """Load a crisp official brand vector SVG from fa_pro/brands with WCAG-safe brand color."""
+    return load_icon(
+        name,
+        pack="fa_pro",
+        style="brands",
+        color=color,
+        height=height,
+        bg=bg,
+        enforce_wcag=True,
+    )
 
 
 def _ch04_lbl(
@@ -571,25 +585,29 @@ class S24SocialAds(ShotScene):
         )
         speaker_block = rtl_stack(speaker_name, speaker_sub, buff=0.12, aligned_edge=RIGHT)
 
-        # Clean concrete 2-node ad-outflow diagram (zero forced icon strips)
+        # Clean concrete 2-node ad-outflow diagram with ultra-HD official brand vector SVGs (NO circle wrappers)
         src_bg = RoundedRectangle(
             corner_radius=0.16,
-            width=2.84,
-            height=1.48,
+            width=2.94,
+            height=1.60,
             fill_color="#161230",
             fill_opacity=0.95,
             stroke_color=gold_c,
             stroke_width=2.4,
         )
-        src_bar = Line(ORIGIN, LEFT * 1.25, color=gold_c, stroke_width=3.4, stroke_opacity=0.92)
-        src_t1 = _ch04_scaled_lbl("إعلانات المنصات", max_width=2.62, color=GOLD, size=23, alignment="CENTER")
-        src_t2 = _ch04_scaled_lbl("تمويل داخل العراق", max_width=2.62, color=C.CREAM, size=20, alignment="CENTER")
-        src_in = VGroup(src_bar, src_t1, src_t2).arrange(DOWN, buff=0.14)
+        brand_logos = VGroup(
+            _ch04_brand_icon("facebook-f", "#4A9BFF", height=0.38),
+            _ch04_brand_icon("instagram", "#FF6B9D", height=0.38),
+            _ch04_brand_icon("tiktok", "#25F4EE", height=0.38),
+        ).arrange(LEFT, buff=0.38)
+        src_t1 = _ch04_scaled_lbl("إعلانات المنصات", max_width=2.68, color=GOLD, size=23, alignment="CENTER")
+        src_t2 = _ch04_scaled_lbl("تمويل داخل العراق", max_width=2.68, color=C.CREAM, size=20, alignment="CENTER")
+        src_in = VGroup(brand_logos, src_t1, src_t2).arrange(DOWN, buff=0.12)
         src_node = VGroup(src_bg, src_in)
 
         out_arr = Arrow(
             ORIGIN,
-            LEFT * 0.78,
+            LEFT * 0.72,
             buff=0.04,
             color=coral_c,
             stroke_width=4.0,
@@ -598,27 +616,27 @@ class S24SocialAds(ShotScene):
 
         offshore_bg = RoundedRectangle(
             corner_radius=0.16,
-            width=2.90,
-            height=1.48,
+            width=2.86,
+            height=1.60,
             fill_color="#241024",
             fill_opacity=0.95,
             stroke_color=coral_c,
             stroke_width=2.4,
         )
         offshore_bar = Line(ORIGIN, LEFT * 1.25, color=coral_c, stroke_width=3.4, stroke_opacity=0.92)
-        offshore_t1 = _ch04_scaled_lbl("خارج العراق", max_width=2.68, color=CORAL, size=23, alignment="CENTER")
-        offshore_t2 = _ch04_scaled_lbl("بلا مكاتب محلية", max_width=2.68, color=C.CREAM, size=20, alignment="CENTER")
+        offshore_t1 = _ch04_scaled_lbl("خارج العراق", max_width=2.64, color=CORAL, size=23, alignment="CENTER")
+        offshore_t2 = _ch04_scaled_lbl("بلا مكاتب محلية", max_width=2.64, color=C.CREAM, size=20, alignment="CENTER")
         offshore_in = VGroup(offshore_bar, offshore_t1, offshore_t2).arrange(DOWN, buff=0.14)
         offshore = VGroup(offshore_bg, offshore_in)
-        ad_strip = rtl_row(src_node, out_arr, offshore, buff=0.18)
+        ad_strip = rtl_row(src_node, out_arr, offshore, buff=0.16)
 
         rule = Line(ORIGIN, LEFT * info_w, color=coral_c, stroke_width=2.0, stroke_opacity=0.68)
         b1 = _ch04_scaled_bullet("المنصات تعمل بلا مكاتب رسمية محلية", CORAL, info_w, size=24)
         b2 = _ch04_scaled_bullet("أموال الإعلانات تخرج بلا ضرائب محلية", CORAL, info_w, size=24)
-        bullets_block = rtl_stack(b1, b2, buff=0.20, aligned_edge=RIGHT)
+        bullets_block = rtl_stack(b1, b2, buff=0.16, aligned_edge=RIGHT)
 
-        secondary_block = rtl_stack(speaker_block, ad_strip, rule, bullets_block, buff=0.30, aligned_edge=RIGHT)
-        left_col = rtl_stack(title_block, secondary_block, buff=0.64, aligned_edge=RIGHT)
+        secondary_block = rtl_stack(speaker_block, ad_strip, rule, bullets_block, buff=0.24, aligned_edge=RIGHT)
+        left_col = rtl_stack(title_block, secondary_block, buff=0.62, aligned_edge=RIGHT)
         composition = rtl_row(portrait, left_col, buff=0.52)
         grid.place_in_body(composition, header_mob=None, strict=True)
 
@@ -637,9 +655,10 @@ class S24SocialAds(ShotScene):
         )
         if getattr(self, "animate_mode", False):
             self.play(
+                LaggedStartMap(Indicate, brand_logos, scale_factor=1.18, color=gold_c, lag_ratio=0.14),
                 ShowPassingFlash(out_arr.copy().set_color(gold_c), time_width=0.6),
-                Indicate(offshore, scale_factor=1.12, color=coral_c),
-                run_time=1.0,
+                Indicate(offshore, scale_factor=1.10, color=coral_c),
+                run_time=1.05,
                 rate_func=EASE.expressive,
             )
         _play_rehook_beat(

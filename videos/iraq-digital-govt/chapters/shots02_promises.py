@@ -513,21 +513,31 @@ def _build_ur_portal_diagram() -> VGroup:
     )
     url_bar.align_to(top_bar, RIGHT).next_to(top_bar.get_right(), LEFT, buff=0.16)
 
-    # Inside browser: Ur Portal emblem + 2021 + 3 icon service rows
-    ur_title = _ch02_lbl("بوابة أور", max_width=3.35, color=GOLD, size=40, alignment="CENTER")
+    # Inside browser: unboxed institutional Ur Portal emblem (1.33x inline height) + 2021 + uncircled service icons
+    ur_title = _ch02_lbl("بوابة أور", max_width=2.45, color=GOLD, size=40, alignment="RIGHT")
+    ur_emblem = load_icon(
+        "landmark",
+        pack="fa_pro",
+        style="duotone",
+        color=ui_color(GOLD, C.BG),
+        height=max(0.42, float(ur_title.height) * 1.33),
+        bg="#13102B",
+        duotone=True,
+    )
+    ur_header = rtl_row(ur_emblem, ur_title, buff=0.14)
     ur_yr = shot_bignum("2021", size=54, color=text_color(GOLD, C.BG))
 
     p_icons = VGroup(
-        _ch02_icon("globe2", GOLD, height=0.44),
-        _ch02_icon("hdd-rack-fill", TEAL, height=0.44),
-        _ch02_icon("check-circle-fill", TEAL, height=0.44),
+        _ch02_icon("building-fill", GOLD, height=0.42),
+        _ch02_icon("hdd-rack-fill", TEAL, height=0.42),
+        _ch02_icon("file-earmark-check-fill", TEAL, height=0.42),
     ).arrange(LEFT, buff=0.44)
     p_bars = VGroup(
         RoundedRectangle(corner_radius=0.04, width=3.10, height=0.10, fill_color=teal_c, fill_opacity=0.72, stroke_width=0),
         RoundedRectangle(corner_radius=0.04, width=2.45, height=0.10, fill_color=gold_c, fill_opacity=0.62, stroke_width=0),
     ).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
 
-    win_content = VGroup(ur_title, ur_yr, p_icons, p_bars).arrange(DOWN, buff=0.22)
+    win_content = VGroup(ur_header, ur_yr, p_icons, p_bars).arrange(DOWN, buff=0.20)
     win_content.next_to(top_bar, DOWN, buff=0.24)
     browser = VGroup(win, top_bar, dots, url_bar, win_content)
 
