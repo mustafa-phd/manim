@@ -362,9 +362,10 @@ class RTLGrid:
         title_size: int = 56,
         sub_size: int = 38,
         kicker_size: int = 38,
+        max_title_lines: int = 1,
         bg: str = C.BG,
     ):
-        """Build a right-aligned RTL shot header flush to `safe_x`, clearing the top-left logo."""
+        """Build a right-aligned single-line RTL shot header flush to `safe_x`, clearing the top-left logo."""
         from components.arabic import ar_paragraph, ar_title
         from components.tokens import text_color as _text_color, ui_color as _ui_color
 
@@ -379,6 +380,7 @@ class RTLGrid:
                     color=_ui_color(accent, bg),
                     alignment="RIGHT",
                     max_lines=1,
+                    strict_single_line=True,
                 )
             )
         parts.append(
@@ -388,7 +390,8 @@ class RTLGrid:
                 color=_text_color(C.TEXT, bg),
                 max_width=max_header_w,
                 alignment="RIGHT",
-                max_lines=2,
+                max_lines=int(max_title_lines),
+                strict_single_line=bool(int(max_title_lines) == 1),
             )
         )
         if subtitle:

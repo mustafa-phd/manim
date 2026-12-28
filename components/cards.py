@@ -10,9 +10,10 @@ from manim import (DOWN, LEFT, ORIGIN, OUT, RIGHT, UP, Group, ImageMobject, Line
                    Prism, Rectangle, RoundedRectangle, VGroup)
 
 from components.arabic import ar_bullets, ar_paragraph
-from components.badges import (CORAL, CREAM, GOLD, TEAL, bignum,
+from components.badges import (CORAL, CREAM, GOLD, TEAL,
+                               build_inline_metric_unit,
                                divider, ensure_contrast,
-                               fit_arabic_text, icon_badge, pct_num)
+                               fit_arabic_text, icon_badge)
 from components.icons import paired_icon_height
 from components.layout import fit as _fit_mob
 from components.plates import atomic_save_image as atomic_save_image
@@ -91,11 +92,85 @@ def _build_card_shell(
     return shell
 
 
+def _build_single_line_card_header(
+    title,
+    *,
+    max_inner: float,
+    title_size: int,
+    fg_title: str,
+    eff_bg: str,
+    safe_accent: str,
+    icon_name=None,
+    aligned_edge=RIGHT,
+    icon_shape="rounded",
+    icon_min_h: float = 0.54,
+    icon_max_h: float = 1.20,
+    icon_buff: float = 0.22,
+    icon_inline: bool = True,
+):
+    """Build a strictly single-line card title header with optional 1.33x styled RTL icon badge.
+
+    Raises `LayoutOverflowError` if the single-line title cannot fit its available column width
+    at `MIN_FONT_SIZE` (38pt).
+    """
+    safe_pt = max(MIN_FONT_SIZE, int(title_size))
+    ic = None
+    if icon_name and icon_inline:
+        est_ic = min(icon_max_h, max(icon_min_h, 0.58))
+        avail_w = max(1.8, float(max_inner) - est_ic - float(icon_buff))
+        t_mob = fit_arabic_text(
+            str(title),
+            max_width=avail_w,
+            size=safe_pt,
+            color=fg_title,
+            bg=eff_bg,
+            max_lines=1,
+            aligned_edge=aligned_edge,
+            strict_single_line=True,
+        )
+        ic_dim = paired_icon_height(t_mob, min_height=icon_min_h, max_height=icon_max_h)
+        final_avail_w = max(1.8, float(max_inner) - ic_dim - float(icon_buff))
+        if float(t_mob.width) > final_avail_w + 1e-4:
+            t_mob = fit_arabic_text(
+                str(title),
+                max_width=final_avail_w,
+                size=safe_pt,
+                color=fg_title,
+                bg=eff_bg,
+                max_lines=1,
+                aligned_edge=aligned_edge,
+                strict_single_line=True,
+            )
+            ic_dim = paired_icon_height(t_mob, min_height=icon_min_h, max_height=icon_max_h)
+        ic = icon_badge(icon_name, safe_accent, size=ic_dim, shape=icon_shape, bg=eff_bg)
+        t_mob.next_to(ic, LEFT, buff=icon_buff)
+        ic.set_y(t_mob.get_center()[1])
+        header_mob = Group(t_mob, ic)
+        return header_mob, t_mob, ic
+
+    t_mob = fit_arabic_text(
+        str(title),
+        max_width=float(max_inner),
+        size=safe_pt,
+        color=fg_title,
+        bg=eff_bg,
+        max_lines=1,
+        aligned_edge=aligned_edge,
+        strict_single_line=True,
+    )
+    if icon_name:
+        ic_dim = paired_icon_height(t_mob, min_height=max(0.56, icon_min_h), max_height=icon_max_h)
+        ic = icon_badge(icon_name, safe_accent, size=ic_dim, shape="circle", bg=eff_bg)
+        header_mob = Group(ic, t_mob).arrange(DOWN, buff=0.18, aligned_edge=aligned_edge)
+        return header_mob, t_mob, ic
+    return t_mob, t_mob, None
+
+
 def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
               width=4.4, min_height=2.2, fill=C.SURFACE_CARD, opacity=0.80,
               title_size=SIZE.card_title, sub_size=SIZE.body, radius=0.22, bevel=True, depth_3d=False,
               aligned_edge=RIGHT, accent_bar="right"):
-    """Parameterized institutional Arabic info card with RTL right-alignment, styled icon badge, and crisp accent bar."""
+    """Single-line institutional Arabic info card with RTL right-alignment, 1.33x icon badge, and crisp accent bar."""
     eff_bg = alpha_composite_hex(fill, C.BG, opacity)
     fg_title = ensure_contrast(CREAM, eff_bg)
     safe_accent = _ui_color(accent, eff_bg)
@@ -106,47 +181,43 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
     left_pad = 0.38
     max_inner = max(2.2, float(width) - right_pad - left_pad)
 
-    parts = []
-    ic = None
-    if icon_name and is_right:
-        t_mob = fit_arabic_text(
-            title, max_width=max(1.8, max_inner - 1.00),
-            size=safe_title_pt, color=fg_title, max_lines=2, aligned_edge=aligned_edge,
-        )
-        ic_dim = paired_icon_height(t_mob, min_height=0.54, max_height=min(1.25, max_inner * 0.36))
-        avail_title_w = max(1.8, max_inner - ic_dim - 0.24)
-        if float(t_mob.width) > avail_title_w + 1e-4:
-            t_mob = fit_arabic_text(
-                title, max_width=avail_title_w,
-                size=safe_title_pt, color=fg_title, max_lines=2, aligned_edge=aligned_edge,
-            )
-            ic_dim = paired_icon_height(t_mob, min_height=0.54, max_height=min(1.25, max_inner * 0.36))
-        ic = icon_badge(icon_name, safe_accent, size=ic_dim, shape="rounded", bg=eff_bg)
-        t_mob.next_to(ic, LEFT, buff=0.24)
-        ic.set_y(t_mob.get_center()[1])
-        parts.append(Group(t_mob, ic))
-    else:
-        t_mob = fit_arabic_text(
-            title, max_width=max_inner,
-            size=safe_title_pt, color=fg_title, max_lines=2, aligned_edge=aligned_edge,
-        )
-        if icon_name:
-            ic_dim = paired_icon_height(t_mob, min_height=0.56, max_height=min(1.25, max_inner * 0.36))
-            ic = icon_badge(icon_name, safe_accent, size=ic_dim, shape="circle", bg=eff_bg)
-            parts.append(ic)
-        parts.append(t_mob)
+    header_mob, t_mob, ic = _build_single_line_card_header(
+        title,
+        max_inner=max_inner,
+        title_size=safe_title_pt,
+        fg_title=fg_title,
+        eff_bg=eff_bg,
+        safe_accent=safe_accent,
+        icon_name=icon_name,
+        aligned_edge=aligned_edge,
+        icon_shape="rounded",
+        icon_min_h=0.54,
+        icon_max_h=min(1.25, max_inner * 0.36),
+        icon_buff=0.24,
+        icon_inline=is_right,
+    )
 
+    parts = [header_mob]
+    div_mob = None
+    body_mob = None
     if subtitle:
         div_op = _safe_ui_opacity(safe_accent, eff_bg, 0.90)
-        parts.append(divider(color=safe_accent, width=min(1.8, max_inner * 0.48), stroke_width=3.2, opacity=div_op, bg=eff_bg))
+        div_mob = divider(color=safe_accent, width=min(1.8, max_inner * 0.48), stroke_width=3.2, opacity=div_op, bg=eff_bg)
+        parts.append(div_mob)
         s_fg = ensure_contrast(C.TEXT_LAVENDER, eff_bg)
-        s_mob = fit_arabic_text(
-            subtitle, max_width=max_inner, size=safe_sub_pt, color=s_fg,
-            max_lines=3, aligned_edge=aligned_edge,
+        body_mob = fit_arabic_text(
+            subtitle,
+            max_width=max_inner,
+            size=safe_sub_pt,
+            color=s_fg,
+            bg=eff_bg,
+            max_lines=3,
+            aligned_edge=aligned_edge,
         )
-        parts.append(s_mob)
+        parts.append(body_mob)
 
-    content = Group(*parts).arrange(DOWN, buff=0.24, aligned_edge=aligned_edge)
+    section_buff = 0.24
+    content = Group(*parts).arrange(DOWN, buff=section_buff, aligned_edge=aligned_edge)
     w = max(float(width), content.width + right_pad + left_pad)
     h = max(float(min_height), content.height + max(0.68, CARD_DEFAULT_PAD_Y))
     border_op = _safe_ui_opacity(C.BORDER, eff_bg, 0.60)
@@ -168,6 +239,9 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
     card.content = content
     card.icon_mob = ic
     card.title_mob = t_mob
+    card.header_mob = header_mob
+    card.divider_mob = div_mob
+    card.body_mob = body_mob
     card._info_spec = {
         "kind": "info",
         "width": w,
@@ -183,8 +257,9 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
         "stroke_width": 1.8 if opacity < 0.88 else 2.6,
         "stroke_opacity": border_op if opacity < 0.88 else 1.0,
         "right_pad": right_pad,
-        "left_pad": 0.36,
+        "left_pad": left_pad,
         "top_pad": CARD_DEFAULT_TOP_PAD,
+        "section_buff": section_buff,
         "is_right": is_right,
         "content_align": "center",
     }
@@ -217,8 +292,8 @@ def glass_card(
     aligned_edge=RIGHT,
     content_align="center",
 ):
-    """Bounded translucent glass card with crisp right accent bar, styled icon badge,
-    mobile-first typography hierarchy, optional vertical height budget, and strict border containment."""
+    """Single-line bounded translucent glass card with crisp right accent bar, 1.33x icon badge,
+    fail-fast `LayoutOverflowError` on title overflow, and strict border containment."""
     eff_bg = alpha_composite_hex(fill, C.BG, opacity)
     safe_accent = _ui_color(accent, eff_bg)
     fg_title = ensure_contrast(CREAM, eff_bg)
@@ -227,8 +302,8 @@ def glass_card(
 
     budget = _resolve_height_budget(max_height=max_height, height_budget=height_budget)
     eff_accent_bar = None if accent_bar in (None, "none") else "right"
-    right_pad = 0.48 if eff_accent_bar == "right" else 0.34
-    left_pad = 0.34
+    right_pad = (0.48 if icon_name else 0.18) if eff_accent_bar == "right" else (0.34 if icon_name else 0.14)
+    left_pad = 0.34 if icon_name else 0.14
     section_buff = 0.12 if budget is not None else 0.14
     line_buff = 0.10 if budget is not None else 0.12
     item_buff = 0.12 if budget is not None else 0.14
@@ -236,80 +311,58 @@ def glass_card(
     top_pad = CARD_MIN_TOP_PAD if budget is not None else CARD_DEFAULT_TOP_PAD
     max_inner = max(2.2, float(width) - right_pad - left_pad)
 
-    parts = []
-    ic = None
     max_ic_cap = min(1.20, max_inner * 0.34)
     if budget is not None:
         max_ic_cap = min(max_ic_cap, max(0.56, budget * 0.34))
-    if icon_name:
-        t_mob = fit_arabic_text(
-            str(title),
-            max_width=max(1.8, max_inner - 0.96),
-            size=max(MIN_FONT_SIZE, int(title_size)),
-            color=fg_title,
-            bg=eff_bg,
-            max_lines=2,
-            aligned_edge=aligned_edge,
-        )
-        ic_dim = paired_icon_height(t_mob, min_height=0.54, max_height=max_ic_cap)
-        avail_title_w = max(1.8, max_inner - ic_dim - 0.22)
-        if float(t_mob.width) > avail_title_w + 1e-4:
-            t_mob = fit_arabic_text(
-                str(title),
-                max_width=avail_title_w,
-                size=max(MIN_FONT_SIZE, int(title_size)),
-                color=fg_title,
-                bg=eff_bg,
-                max_lines=2,
-                aligned_edge=aligned_edge,
-            )
-            ic_dim = paired_icon_height(t_mob, min_height=0.54, max_height=max_ic_cap)
-        ic = icon_badge(icon_name, safe_accent, size=ic_dim, shape="rounded", bg=eff_bg)
-        t_mob.next_to(ic, LEFT, buff=0.22)
-        ic.set_y(t_mob.get_center()[1])
-        parts.append(Group(t_mob, ic))
-    else:
-        t_mob = fit_arabic_text(
-            str(title),
-            max_width=max_inner,
-            size=max(MIN_FONT_SIZE, int(title_size)),
-            color=fg_title,
-            bg=eff_bg,
-            max_lines=2,
-            aligned_edge=aligned_edge,
-        )
-        parts.append(t_mob)
 
+    header_mob, t_mob, ic = _build_single_line_card_header(
+        title,
+        max_inner=max_inner,
+        title_size=max(MIN_FONT_SIZE, int(title_size)),
+        fg_title=fg_title,
+        eff_bg=eff_bg,
+        safe_accent=safe_accent,
+        icon_name=icon_name,
+        aligned_edge=aligned_edge,
+        icon_shape="rounded",
+        icon_min_h=0.54,
+        icon_max_h=max_ic_cap,
+        icon_buff=0.22,
+        icon_inline=True,
+    )
+
+    parts = [header_mob]
+    div_mob = None
+    body_parts = []
     if body or bullets:
         rule_op = _safe_ui_opacity(safe_accent, eff_bg, 0.80)
-        parts.append(
-            divider(color=safe_accent, width=min(2.1, max_inner * 0.50), stroke_width=2.6, opacity=rule_op, bg=eff_bg)
-        )
+        div_mob = divider(color=safe_accent, width=min(2.1, max_inner * 0.50), stroke_width=2.6, opacity=rule_op, bg=eff_bg)
+        parts.append(div_mob)
     if body:
-        parts.append(
-            ar_paragraph(
-                str(body),
-                max_width=max_inner,
-                size=max(MIN_FONT_SIZE, int(body_size)),
-                color=fg_body,
-                line_buff=line_buff,
-                aligned_edge=aligned_edge,
-                max_lines=4,
-            )
+        b_mob = ar_paragraph(
+            str(body),
+            max_width=max_inner,
+            size=max(MIN_FONT_SIZE, int(body_size)),
+            color=fg_body,
+            line_buff=line_buff,
+            aligned_edge=aligned_edge,
+            max_lines=4,
         )
+        parts.append(b_mob)
+        body_parts.append(b_mob)
     if bullets:
-        parts.append(
-            ar_bullets(
-                bullets,
-                size=max(MIN_FONT_SIZE, int(body_size)),
-                color=fg_body,
-                bullet_color=safe_accent,
-                max_width=max_inner,
-                buff=0.18,
-                item_buff=item_buff,
-                bg=eff_bg,
-            )
+        bl_mob = ar_bullets(
+            bullets,
+            size=max(MIN_FONT_SIZE, int(body_size)),
+            color=fg_body,
+            bullet_color=safe_accent,
+            max_width=max_inner,
+            buff=0.18,
+            item_buff=item_buff,
+            bg=eff_bg,
         )
+        parts.append(bl_mob)
+        body_parts.append(bl_mob)
 
     content = Group(*parts).arrange(DOWN, buff=section_buff, aligned_edge=aligned_edge)
     if content.width > max_inner and content.width > 0:
@@ -360,6 +413,10 @@ def glass_card(
     card.content = content
     card.icon_mob = ic
     card.title_mob = t_mob
+    card.header_mob = header_mob
+    card.divider_mob = div_mob
+    card.body_mob = body_parts[0] if len(body_parts) == 1 else (Group(*body_parts) if body_parts else None)
+    card._body_parts = body_parts
     card._height_budget_exceeded = budget_exceeded
     card._glass_spec = {
         "kind": "glass",
@@ -379,6 +436,7 @@ def glass_card(
         "right_pad": right_pad,
         "left_pad": left_pad,
         "top_pad": top_pad,
+        "section_buff": section_buff,
         "is_right": is_right,
         "content_align": content_align,
         "max_height": budget,
@@ -390,29 +448,38 @@ def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
               width=4.2, min_height=2.5, fill=C.SURFACE_CARD, opacity=0.80,
               num_size=110, label_size=42, radius=0.24, bevel=True, depth_3d=False,
               aligned_edge=ORIGIN):
-    """Parameterized KPI / statistic card with BiDi-immune percentage option, WCAG contrast, and 3D bevel."""
+    """Single-line RTL KPI / statistic card locking value + unit on one baseline with label below."""
     eff_bg = alpha_composite_hex(fill, C.BG, opacity)
-    val_str = str(value)
-    use_pct = is_percent or ("%" in val_str) or ("٪" in val_str)
     num_color = ensure_contrast(accent, eff_bg, large=True)
-    num_mob = pct_num(val_str, size=num_size, color=num_color) if use_pct else bignum(val_str, size=num_size, color=num_color)
-    max_inner = width - 0.6
-    _fit_mob(num_mob, max_width=max_inner, min_font_size=MIN_FONT_SIZE)
-    parts = [num_mob]
-    if unit:
-        u_mob = fit_arabic_text(
-            unit, max_width=max_inner, size=max(MIN_FONT_SIZE, int(label_size * 0.9)),
-            color=ensure_contrast(CREAM, eff_bg), max_lines=2, aligned_edge=aligned_edge,
-        )
-        parts.append(u_mob)
-    l_mob = fit_arabic_text(
-        label, max_width=max_inner, size=max(MIN_FONT_SIZE, label_size),
-        color=ensure_contrast(CREAM, eff_bg), max_lines=2, aligned_edge=aligned_edge,
+    fg_cream = ensure_contrast(CREAM, eff_bg)
+    max_inner = max(2.2, float(width) - 0.72)
+
+    metric_line, num_mob, unit_mob = build_inline_metric_unit(
+        value,
+        unit=unit,
+        is_percent=is_percent,
+        value_size=max(MIN_FONT_SIZE, int(num_size)),
+        unit_size=max(MIN_FONT_SIZE, int(round(label_size * 0.95))),
+        value_color=num_color,
+        unit_color=fg_cream,
+        max_width=max_inner,
+        buff=0.14,
+        bg=eff_bg,
+        strict=True,
     )
-    parts.append(l_mob)
-    content = VGroup(*parts).arrange(DOWN, buff=0.2, aligned_edge=aligned_edge)
-    w = max(width, content.width + 0.60)
-    h = max(min_height, content.height + CARD_DEFAULT_PAD_Y)
+    l_mob = fit_arabic_text(
+        label,
+        max_width=max_inner,
+        size=max(MIN_FONT_SIZE, int(label_size)),
+        color=fg_cream,
+        bg=eff_bg,
+        max_lines=1,
+        aligned_edge=aligned_edge,
+        strict_single_line=True,
+    )
+    content = VGroup(metric_line, l_mob).arrange(DOWN, buff=0.20, aligned_edge=aligned_edge)
+    w = max(float(width), content.width + 0.72)
+    h = max(float(min_height), content.height + CARD_DEFAULT_PAD_Y)
     bg = _build_card_shell(
         w, h, radius, fill, opacity, accent, bevel=False, depth_3d=depth_3d, accent_bar="right"
     )
@@ -420,6 +487,10 @@ def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
     card = Group(bg, content)
     card.shell = bg
     card.content = content
+    card.metric_line = metric_line
+    card.value_mob = num_mob
+    card.unit_mob = unit_mob
+    card.label_mob = l_mob
     card._stat_spec = {
         "kind": "stat",
         "width": w,
@@ -434,8 +505,8 @@ def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
         "stroke_color": None,
         "stroke_width": 2.4,
         "stroke_opacity": 1.0,
-        "right_pad": 0.30,
-        "left_pad": 0.30,
+        "right_pad": 0.36,
+        "left_pad": 0.36,
         "top_pad": CARD_DEFAULT_TOP_PAD,
         "is_right": False,
         "content_align": "center",
@@ -579,12 +650,47 @@ def equalize_card_heights(cards, target_height=None):
     return items
 
 
+def _align_sibling_card_headers(cards):
+    """Unify sibling header slot heights so horizontal divider rules align across every row."""
+    header_cards = [
+        c for c in cards
+        if (_get_card_spec(c) or {}).get("kind") in ("glass", "info")
+        and getattr(c, "header_mob", None) is not None
+        and getattr(c, "content", None) is not None
+    ]
+    if len(header_cards) < 2:
+        return
+    max_hdr_h = max(float(c.header_mob.height) for c in header_cards)
+    for c in header_cards:
+        spec = _get_card_spec(c)
+        hdr = c.header_mob
+        div = getattr(c, "divider_mob", None)
+        if div is None:
+            continue
+        extra_h = max_hdr_h - float(hdr.height)
+        if extra_h <= 1e-4:
+            continue
+        sec_buff = float(spec.get("section_buff", 0.14))
+        # Keep header centered within the unified top header slot and shift divider + body below slot
+        hdr_top = float(hdr.get_top()[1])
+        slot_bottom = hdr_top - max_hdr_h
+        hdr.set_y(hdr_top - max_hdr_h / 2.0)
+        div_target_y = slot_bottom - sec_buff - float(div.height) / 2.0
+        dy = div_target_y - float(div.get_center()[1])
+        if abs(dy) > 1e-5:
+            div.shift([0.0, dy, 0.0])
+            for sub in getattr(c, "_body_parts", ()):
+                sub.shift([0.0, dy, 0.0])
+            if not getattr(c, "_body_parts", None) and getattr(c, "body_mob", None) is not None:
+                c.body_mob.shift([0.0, dy, 0.0])
+
+
 def card_row(cards, *, buff=0.40, aligned_edge=UP, target_height=None, rtl=True, align_content_top=True):
-    """Equalize heights across sibling cards and arrange them cleanly in a horizontal row.
+    """Equalize heights and align horizontal divider baselines across sibling cards in a row.
 
     In RTL mode (`rtl=True`, default), `cards[0]` sits on the RIGHT and `cards[-1]` on the LEFT.
-    When `align_content_top=True` (default), card contents share a uniform top baseline across
-    the row so titles never float awkwardly at different heights in asymmetric sibling cards.
+    When `align_content_top=True` (default), sibling header slots and divider bars share the
+    exact same horizontal baseline across every card in the row.
     """
     raw_items = list(cards)
     if align_content_top and len(raw_items) >= 2:
@@ -592,21 +698,46 @@ def card_row(cards, *, buff=0.40, aligned_edge=UP, target_height=None, rtl=True,
             spec = _get_card_spec(c)
             if spec is not None and spec.get("kind") in ("glass", "info"):
                 spec["content_align"] = "top"
+        _align_sibling_card_headers(raw_items)
     items = equalize_card_heights(raw_items, target_height=target_height)
     if align_content_top and len(items) >= 2:
-        for c in items:
-            spec = _get_card_spec(c)
-            if spec is not None and spec.get("kind") in ("glass", "info") and hasattr(c, "content"):
-                shell_rect = getattr(c.shell, "bg", c.shell)
-                top_pad = max(
+        row_top_cards = [
+            c for c in items
+            if (_get_card_spec(c) or {}).get("kind") in ("glass", "info") and hasattr(c, "content")
+        ]
+        if row_top_cards:
+            uniform_top_pad = min(
+                max(
                     CARD_DEFAULT_TOP_PAD,
-                    min(float(spec.get("top_pad", CARD_DEFAULT_TOP_PAD)), (float(spec["height"]) - float(c.content.height)) / 2.0),
+                    min(
+                        float(_get_card_spec(c).get("top_pad", CARD_DEFAULT_TOP_PAD)),
+                        (float(_get_card_spec(c)["height"]) - float(c.content.height)) / 2.0,
+                    ),
                 )
+                for c in row_top_cards
+            )
+            for c in row_top_cards:
+                shell_rect = getattr(c.shell, "bg", c.shell)
                 cx = float(c.content.get_center()[0])
-                cy = float(shell_rect.get_top()[1]) - top_pad - float(c.content.height) / 2.0
+                cy = float(shell_rect.get_top()[1]) - uniform_top_pad - float(c.content.height) / 2.0
                 c.content.move_to([cx, cy, float(c.content.get_center()[2])])
     ordered = list(reversed(items)) if rtl else items
     row = Group(*ordered).arrange(RIGHT, buff=buff, aligned_edge=aligned_edge)
+    if align_content_top and len(items) >= 2:
+        div_cards = [
+            c for c in items
+            if getattr(c, "divider_mob", None) is not None and getattr(c, "content", None) is not None
+        ]
+        if len(div_cards) >= 2:
+            target_div_y = min(float(c.divider_mob.get_center()[1]) for c in div_cards)
+            for c in div_cards:
+                dy = target_div_y - float(c.divider_mob.get_center()[1])
+                if abs(dy) > 1e-4:
+                    c.divider_mob.shift([0.0, dy, 0.0])
+                    for sub in getattr(c, "_body_parts", ()):
+                        sub.shift([0.0, dy, 0.0])
+                    if not getattr(c, "_body_parts", None) and getattr(c, "body_mob", None) is not None:
+                        c.body_mob.shift([0.0, dy, 0.0])
     row.cards = items
     return row
 
@@ -725,8 +856,7 @@ def comparison_columns(
         aligned_edge=RIGHT,
         content_align="top",
     )
-    equalize_card_heights([r_col, l_col])
-    pair = Group(l_col, r_col).arrange(RIGHT, buff=buff, aligned_edge=UP)
+    pair = card_row([r_col, l_col], buff=buff, aligned_edge=UP, rtl=True, align_content_top=True)
     pair.right_col = r_col
     pair.left_col = l_col
     return pair

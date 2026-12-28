@@ -106,13 +106,13 @@ class S21bDinarConversion(ShotScene):
         )
         kpis = kpi_row_rtl(
             [
-                {"value": "5.6", "unit": "مليار د.ع", "label": "المنقول", "accent": CORAL, "value_size": 38, "label_size": 38, "width": 3.00},
-                {"value": "1,310", "unit": "د.ع / $", "label": "سعر المركزي", "accent": TEAL, "value_size": 38, "label_size": 38, "width": 4.20},
-                {"value": "4.3", "unit": "مليون $", "label": "الناتج فقط!", "accent": GOLD, "value_size": 38, "label_size": 38, "width": 3.70},
+                {"value": "5.6", "unit": "مليار", "label": "بالدينار", "accent": CORAL, "value_size": 38, "label_size": 38, "width": 3.45},
+                {"value": "1,310", "unit": "د.ع/$", "label": "المركزي", "accent": TEAL, "value_size": 44, "label_size": 38, "width": 3.62},
+                {"value": "4.3", "unit": "مليون $", "label": "الناتج فقط!", "accent": GOLD, "value_size": 38, "label_size": 38, "width": 3.58},
             ],
-            buff=0.16,
-            max_width=11.2,
-            card_width=3.60,
+            buff=0.08,
+            max_width=11.36,
+            card_width=3.55,
         )
         verdict = icon_label_block(
             "ثبّتوا العملة قبل حساب الإيرادات",

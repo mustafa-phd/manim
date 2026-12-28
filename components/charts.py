@@ -13,7 +13,7 @@ from __future__ import annotations
 import numpy as np
 from manim import DOWN, LEFT, RIGHT, UP, Cylinder, Group, Line3D, Prism, Sphere, VGroup
 
-from components.badges import _dark_ui_opacity, bignum, fit_arabic_text, pct_num
+from components.badges import _dark_ui_opacity, big, bignum, fit_arabic_text, pct_num
 from components.layout import fit as _fit_mob, uniform_fit as _uniform_fit
 from components.three_d import _apply_level_tilt, frame_3d_safe, radial_gauge_3d
 from components.tokens import (
@@ -286,13 +286,16 @@ def progress_bar_rtl(
     val_mob = None
     val_reserve = 0.0
     if value_text is not None:
-        use_pct = is_percent or _has_percent(value_text)
-        val_mob = (
-            pct_num(str(value_text), size=safe_size, color=val_fg, bg=bg)
-            if use_pct
-            else bignum(str(value_text), size=safe_size, color=val_fg, bg=bg)
-        )
-        _fit_mob(val_mob, max_width=float(width) * 0.30, min_font_size=MIN_FONT_SIZE)
+        v_str = str(value_text).strip()
+        use_pct = is_percent or _has_percent(v_str)
+        has_arabic = any("\u0600" <= ch <= "\u06ff" for ch in v_str)
+        if use_pct:
+            val_mob = pct_num(v_str, size=safe_size, color=val_fg, bg=bg)
+        elif has_arabic:
+            val_mob = big(v_str, size=safe_size, color=val_fg, bg=bg)
+        else:
+            val_mob = bignum(v_str, size=safe_size, color=val_fg, bg=bg)
+        _fit_mob(val_mob, max_width=float(width) * 0.34, min_font_size=MIN_FONT_SIZE)
         val_reserve = float(val_mob.width) + 0.32
 
     lbl_max_w = max(1.8, float(width) - val_reserve)
@@ -708,35 +711,61 @@ def kpi_row_rtl(
     card_width=3.5,
     opacity=0.76,
 ):
-    """Balanced horizontal RTL row of height-equalized KPI stat badges (index 0 rightmost)."""
+    """Balanced horizontal RTL row of height-equalized KPI stat badges with inline metric-unit
+    lockups and uniform sibling icon badge dimensions (index 0 rightmost)."""
     from components.badges import kpi_badge
     from components.cards import equalize_card_heights
     from components.layout import rtl_row
 
     if not items:
         raise ValueError("kpi_row_rtl requires at least one item")
-    badges = []
+    specs = []
     for idx, it in enumerate(items):
         if isinstance(it, dict):
-            b = kpi_badge(
-                it["value"],
-                it["label"],
-                unit=it.get("unit"),
-                is_percent=bool(it.get("is_percent", False)),
-                accent=it.get("accent", _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)]),
-                icon_name=it.get("icon_name"),
-                width=float(it.get("width", card_width)),
-                opacity=opacity,
-            )
+            specs.append({
+                "value": it["value"],
+                "label": it["label"],
+                "unit": it.get("unit"),
+                "sublabel": it.get("sublabel"),
+                "is_percent": bool(it.get("is_percent", False)),
+                "accent": it.get("accent", _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)]),
+                "icon_name": it.get("icon_name"),
+                "value_size": int(it.get("value_size", 76)),
+                "label_size": int(it.get("label_size", 38)),
+                "width": float(it.get("width", card_width)),
+                "opacity": float(it.get("opacity", opacity)),
+            })
         elif isinstance(it, (tuple, list)):
             val = it[0]
             lbl = it[1] if len(it) > 1 else ""
             acc = it[2] if len(it) > 2 else _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)]
             ic = it[3] if len(it) > 3 else None
-            b = kpi_badge(val, lbl, accent=acc, icon_name=ic, width=card_width, opacity=opacity)
+            unit = it[4] if len(it) > 4 else None
+            specs.append({
+                "value": val,
+                "label": lbl,
+                "unit": unit,
+                "sublabel": None,
+                "is_percent": False,
+                "accent": acc,
+                "icon_name": ic,
+                "value_size": 76,
+                "label_size": 38,
+                "width": float(card_width),
+                "opacity": float(opacity),
+            })
         else:
             raise ValueError(f"Unsupported kpi_row_rtl item: {it!r}")
-        badges.append(b)
+
+    badges = [kpi_badge(**sp) for sp in specs]
+    # Unify icon badge dimensions across sibling badges that carry icons
+    icon_heights = [float(b.icon_mob.height) for b in badges if getattr(b, "icon_mob", None) is not None]
+    if len(icon_heights) >= 2 and (max(icon_heights) - min(icon_heights)) > 0.03:
+        uniform_ic = max(icon_heights)
+        badges = [
+            kpi_badge(**sp, icon_size=uniform_ic) if sp.get("icon_name") else b
+            for sp, b in zip(specs, badges)
+        ]
 
     equalize_card_heights(badges)
     row = rtl_row(*badges, buff=buff, aligned_edge=UP)

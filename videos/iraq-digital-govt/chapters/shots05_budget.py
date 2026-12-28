@@ -87,12 +87,12 @@ class S31Accounts2025(ShotScene):
         rate_kpi = kpi_badge(
             "1,310",
             "دينار للدولار",
-            unit="2025",
+            sublabel="2025",
             accent=GOLD,
             icon_name="bank2",
             value_size=64,
             label_size=38,
-            width=4.80,
+            width=4.95,
             opacity=0.80,
         )
         context_card = glass_card(
@@ -224,7 +224,7 @@ class S33NonOilTotal(ShotScene):
                     "accent": TEAL,
                     "icon_name": "cash-stack",
                     "value_size": 52,
-                    "width": 5.0,
+                    "width": 5.20,
                 },
                 {
                     "value": "11.5",
@@ -232,11 +232,11 @@ class S33NonOilTotal(ShotScene):
                     "accent": GOLD,
                     "icon_name": "bank2",
                     "value_size": 52,
-                    "width": 5.0,
+                    "width": 5.20,
                 },
             ],
-            buff=0.36,
-            max_width=10.6,
+            buff=0.28,
+            max_width=10.8,
             opacity=0.80,
         )
 
@@ -348,11 +348,11 @@ class S34CustomsAlone(ShotScene):
                 {
                     "value": CUSTOMS_REVENUE_IQD_RANGE_AR.split()[0],
                     "label": "تريليون دينار",
-                    "unit": "2025",
+                    "sublabel": "2025",
                     "accent": GOLD,
                     "icon_name": "box-seam-fill",
                     "value_size": 44,
-                    "width": 5.00,
+                    "width": 5.20,
                 },
                 {
                     "value": f"+{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}",
@@ -360,11 +360,11 @@ class S34CustomsAlone(ShotScene):
                     "accent": TEAL,
                     "icon_name": "bank2",
                     "value_size": 44,
-                    "width": 5.00,
+                    "width": 5.20,
                 },
             ],
-            buff=0.32,
-            max_width=10.6,
+            buff=0.28,
+            max_width=10.8,
             opacity=0.80,
         )
         threshold_note = icon_label_block(

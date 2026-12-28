@@ -6,6 +6,18 @@ Ground-up studio RTL rebuild using Wave 25B `RTLGrid`, `glass_card`, `kpi_badge`
 """
 from __future__ import annotations
 
+from episode_facts import (
+    CABINET_DECISION_AR,
+    CABINET_DECISION_NUMBER,
+    CITED_DECISION_AR,
+    CITED_DECISION_NUMBER,
+    MINISTRY_STAFF_GROWTH_AR,
+    MINISTRY_STAFF_GROWTH_TARGET,
+    MINISTRY_STAFF_START_AR,
+    MINISTRY_STAFF_START_TARGET,
+    RESEARCH_AUTHORITY_STAFF_APPROX,
+    RESEARCH_AUTHORITY_STAFF_AR,
+)
 from manim import RIGHT
 
 from chapters._helpers import (
@@ -265,7 +277,7 @@ class S48BoycottersVsAbsent(ShotScene):
             icon_name="question-circle-fill",
             value_size=44,
             label_size=38,
-            width=6.8,
+            width=7.10,
             opacity=0.80,
         )
         body = rtl_stack(bars, gap_kpi, buff=0.14, aligned_edge=RIGHT)
@@ -525,8 +537,8 @@ class S52Number950vs590(ShotScene):
 
         bars = bar_chart_rtl(
             [
-                ("استشهاد الياسري", 950, "950", CORAL),
-                ("القرار المتداول", 590, "590", TEAL),
+                ("استشهاد الياسري", CITED_DECISION_NUMBER, CITED_DECISION_AR, CORAL),
+                ("القرار المتداول", CABINET_DECISION_NUMBER, CABINET_DECISION_AR, TEAL),
             ],
             max_value=1000.0,
             width=10.4,
@@ -588,11 +600,11 @@ class S52bStaff300to600(ShotScene):
 
         bars = bar_chart_rtl(
             [
-                ("البداية المعلنة", 300, "300", SKY),
-                ("الوصول بلا موعد", 600, "600", GOLD),
-                ("كوادر الهيئة", 4000, "4000", TEAL),
+                ("البداية المعلنة", MINISTRY_STAFF_START_TARGET, MINISTRY_STAFF_START_AR, SKY),
+                ("الوصول بلا موعد", MINISTRY_STAFF_GROWTH_TARGET, MINISTRY_STAFF_GROWTH_AR, GOLD),
+                ("كوادر الهيئة", RESEARCH_AUTHORITY_STAFF_APPROX, RESEARCH_AUTHORITY_STAFF_AR, TEAL),
             ],
-            max_value=4000.0,
+            max_value=float(RESEARCH_AUTHORITY_STAFF_APPROX),
             width=10.4,
             bar_height=0.16,
             row_buff=0.06,
@@ -655,7 +667,7 @@ class S53PostsBeforeBudget(ShotScene):
             icon_name="question-circle-fill",
             value_size=72,
             label_size=38,
-            width=4.20,
+            width=4.45,
             opacity=0.82,
         )
         audit_card = glass_card(

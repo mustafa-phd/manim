@@ -6,6 +6,7 @@ bordered portraits (`framed_portrait_clean` / `portrait_pair_uniform`).
 """
 from __future__ import annotations
 
+from episode_facts import FEASIBILITY_STUDY_PAGES_AR
 from manim import DOWN, RIGHT
 
 from chapters._helpers import (
@@ -197,7 +198,7 @@ class S39Study133(ShotScene):
             content_align="top",
         )
         l_col = glass_card(
-            "133 صفحة",
+            FEASIBILITY_STUDY_PAGES_AR,
             bullets=[
                 "دراسة بلا نص منشور",
                 "النشر للتحقق",

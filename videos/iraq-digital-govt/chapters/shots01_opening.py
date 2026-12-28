@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from functools import partial
 
-from episode_facts import GTMI_IRAQ_SCORE
+from episode_facts import CABINET_DECISION_AR, GTMI_IRAQ_SCORE
 from manim import RIGHT, UP, Group
 from manim.utils.rate_functions import ease_out_cubic
 
@@ -171,14 +171,14 @@ class S02NoLaw(ShotScene):
         )
 
         decree_kpi = kpi_badge(
-            "590",
+            CABINET_DECISION_AR,
             "قرار وزاري",
-            unit="وقرار نيابي 76",
+            sublabel="وقرار نيابي 76",
             accent=GOLD,
             icon_name="bank2",
             value_size=60,
             label_size=38,
-            width=4.00,
+            width=5.25,
         )
         gaps_card = glass_card(
             "بلا قانون خاص",

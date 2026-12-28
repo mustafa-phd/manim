@@ -119,12 +119,12 @@ class S10UrExisting(ShotScene):
         year_badge = kpi_badge(
             "2021",
             "بوابة أور",
-            unit="قاعدة قائمة",
+            sublabel="قاعدة قائمة",
             accent=GOLD,
             icon_name="globe2",
             value_size=56,
             label_size=38,
-            width=4.30,
+            width=4.75,
         )
         facts_card = glass_card(
             "البنية القائمة",
@@ -443,7 +443,7 @@ class S15ZeroCash(ShotScene):
             icon_name="wallet-fill",
             value_size=48,
             label_size=38,
-            width=4.15,
+            width=4.35,
         )
         roadmap = glass_card(
             "شروط الطريق",

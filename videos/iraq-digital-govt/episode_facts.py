@@ -47,6 +47,53 @@ class EpisodeFacts:
     customs_revenue_usd_floor_billions: float = 1.8
     customs_revenue_usd_floor_ar: str = "1.8 مليار دولار"
 
+    # Category B caveated figures (Round 36 — never render bare uncaveated staff/savings literals)
+    # Research Authority staff (`round36-item-148`: ~4,000 staff & researchers)
+    research_authority_staff_approx: int = 4000
+    research_authority_staff_ar: str = "حوالي 4,000"
+    research_authority_staff_en: str = "~4,000"
+    research_authority_staff_2015_approx: int = 11000
+    research_authority_staff_2015_ar: str = "11,000"
+
+    # Ministry staffing targets (announced start ~300, undated target ~600)
+    ministry_staff_start_target: int = 300
+    ministry_staff_start_ar: str = "300"
+    ministry_staff_growth_target: int = 600
+    ministry_staff_growth_ar: str = "600"
+
+    # Reported efficiency savings ($150M claim, not direct new treasury revenue)
+    reported_savings_millions: int = 150
+    reported_savings_ar: str = "150 مليون دولار"
+    reported_savings_short_ar: str = "150 مليون"
+
+    # Official decision references (Cabinet Decision 590 vs cited 950)
+    cabinet_decision_number: int = 590
+    cabinet_decision_ar: str = "590"
+    cited_decision_number: int = 950
+    cited_decision_ar: str = "950"
+
+    # Canonical chapter-level figures bound across all 14 shot modules
+    ndc_launch_ar: str = "آب 2023"
+    feasibility_study_pages: int = 133
+    feasibility_study_pages_ar: str = "133 صفحة"
+    merged_entities_count: int = 5
+    merged_entities_count_ar: str = "5"
+    ministry_fields_count: int = 7
+    ministry_fields_count_ar: str = "7"
+    science_merger_year: int = 2015
+    science_merger_year_ar: str = "2015"
+    science_no_law_years: int = 9
+    science_no_law_years_ar: str = "9 سنين"
+    qi_local_commission_pct: str = "1%"
+    qi_intl_commission_low_pct: str = "2%"
+    qi_intl_commission_high_pct: str = "2.75%"
+    qi_txn_cap_iqd_ar: str = "50,000 د.ع"
+    qi_small_ticket_threshold_ar: str = "5,000 د.ع"
+    data_center_outage_target_pct: str = "0%"
+    esign_law_gap_years_ar: str = "13 سنة"
+    esign_law_span_ar: str = "2012 – 2025"
+    hundred_day_plan_ar: str = "100 يوم"
+
 
 EPISODE_FACTS: EpisodeFacts = EpisodeFacts()
 
@@ -78,6 +125,47 @@ CUSTOMS_REVENUE_IQD_RANGE_AR: str = EPISODE_FACTS.customs_revenue_iqd_range_ar
 CUSTOMS_REVENUE_USD_FLOOR_BILLIONS: float = EPISODE_FACTS.customs_revenue_usd_floor_billions
 CUSTOMS_REVENUE_USD_FLOOR_AR: str = EPISODE_FACTS.customs_revenue_usd_floor_ar
 
+RESEARCH_AUTHORITY_STAFF_APPROX: int = EPISODE_FACTS.research_authority_staff_approx
+RESEARCH_AUTHORITY_STAFF_AR: str = EPISODE_FACTS.research_authority_staff_ar
+RESEARCH_AUTHORITY_STAFF_EN: str = EPISODE_FACTS.research_authority_staff_en
+RESEARCH_AUTHORITY_STAFF_2015_APPROX: int = EPISODE_FACTS.research_authority_staff_2015_approx
+RESEARCH_AUTHORITY_STAFF_2015_AR: str = EPISODE_FACTS.research_authority_staff_2015_ar
+
+MINISTRY_STAFF_START_TARGET: int = EPISODE_FACTS.ministry_staff_start_target
+MINISTRY_STAFF_START_AR: str = EPISODE_FACTS.ministry_staff_start_ar
+MINISTRY_STAFF_GROWTH_TARGET: int = EPISODE_FACTS.ministry_staff_growth_target
+MINISTRY_STAFF_GROWTH_AR: str = EPISODE_FACTS.ministry_staff_growth_ar
+
+REPORTED_SAVINGS_MILLIONS: int = EPISODE_FACTS.reported_savings_millions
+REPORTED_SAVINGS_AR: str = EPISODE_FACTS.reported_savings_ar
+REPORTED_SAVINGS_SHORT_AR: str = EPISODE_FACTS.reported_savings_short_ar
+
+CABINET_DECISION_NUMBER: int = EPISODE_FACTS.cabinet_decision_number
+CABINET_DECISION_AR: str = EPISODE_FACTS.cabinet_decision_ar
+CITED_DECISION_NUMBER: int = EPISODE_FACTS.cited_decision_number
+CITED_DECISION_AR: str = EPISODE_FACTS.cited_decision_ar
+
+NDC_LAUNCH_AR: str = EPISODE_FACTS.ndc_launch_ar
+FEASIBILITY_STUDY_PAGES: int = EPISODE_FACTS.feasibility_study_pages
+FEASIBILITY_STUDY_PAGES_AR: str = EPISODE_FACTS.feasibility_study_pages_ar
+MERGED_ENTITIES_COUNT: int = EPISODE_FACTS.merged_entities_count
+MERGED_ENTITIES_COUNT_AR: str = EPISODE_FACTS.merged_entities_count_ar
+MINISTRY_FIELDS_COUNT: int = EPISODE_FACTS.ministry_fields_count
+MINISTRY_FIELDS_COUNT_AR: str = EPISODE_FACTS.ministry_fields_count_ar
+SCIENCE_MERGER_YEAR: int = EPISODE_FACTS.science_merger_year
+SCIENCE_MERGER_YEAR_AR: str = EPISODE_FACTS.science_merger_year_ar
+SCIENCE_NO_LAW_YEARS: int = EPISODE_FACTS.science_no_law_years
+SCIENCE_NO_LAW_YEARS_AR: str = EPISODE_FACTS.science_no_law_years_ar
+QI_LOCAL_COMMISSION_PCT: str = EPISODE_FACTS.qi_local_commission_pct
+QI_INTL_COMMISSION_LOW_PCT: str = EPISODE_FACTS.qi_intl_commission_low_pct
+QI_INTL_COMMISSION_HIGH_PCT: str = EPISODE_FACTS.qi_intl_commission_high_pct
+QI_TXN_CAP_IQD_AR: str = EPISODE_FACTS.qi_txn_cap_iqd_ar
+QI_SMALL_TICKET_THRESHOLD_AR: str = EPISODE_FACTS.qi_small_ticket_threshold_ar
+DATA_CENTER_OUTAGE_TARGET_PCT: str = EPISODE_FACTS.data_center_outage_target_pct
+ESIGN_LAW_GAP_YEARS_AR: str = EPISODE_FACTS.esign_law_gap_years_ar
+ESIGN_LAW_SPAN_AR: str = EPISODE_FACTS.esign_law_span_ar
+HUNDRED_DAY_PLAN_AR: str = EPISODE_FACTS.hundred_day_plan_ar
+
 # Pre-Round-36 stale figures strictly forbidden across chapters, captions, and thumbnails
 STALE_FIGURES_FORBIDDEN: tuple[str, ...] = (
     "5.5 مليار",
@@ -96,30 +184,66 @@ def find_stale_figures(text: str) -> list[str]:
 
 
 __all__ = [
+    "CABINET_DECISION_AR",
+    "CABINET_DECISION_NUMBER",
     "CASH_OUTSIDE_BANKS_AR",
     "CASH_OUTSIDE_BANKS_FRACTION",
     "CASH_OUTSIDE_BANKS_INDIC_AR",
     "CASH_OUTSIDE_BANKS_PERCENT",
+    "CITED_DECISION_AR",
+    "CITED_DECISION_NUMBER",
     "CORPORATE_TAX_RATE_PERCENT",
     "CUSTOMS_REVENUE_IQD_HIGH_TRILLIONS",
     "CUSTOMS_REVENUE_IQD_LOW_TRILLIONS",
     "CUSTOMS_REVENUE_IQD_RANGE_AR",
     "CUSTOMS_REVENUE_USD_FLOOR_AR",
     "CUSTOMS_REVENUE_USD_FLOOR_BILLIONS",
+    "DATA_CENTER_OUTAGE_TARGET_PCT",
     "ECOMMERCE_SALES_AR",
     "ECOMMERCE_SALES_AR_FULL",
     "ECOMMERCE_SALES_BILLIONS",
     "EPISODE_FACTS",
+    "ESIGN_LAW_GAP_YEARS_AR",
+    "ESIGN_LAW_SPAN_AR",
     "EpisodeFacts",
+    "FEASIBILITY_STUDY_PAGES",
+    "FEASIBILITY_STUDY_PAGES_AR",
     "GTMI_IRAQ_SCORE",
+    "HUNDRED_DAY_PLAN_AR",
     "IMPOSSIBLE_TAX_CEILING_AR",
     "IMPOSSIBLE_TAX_CEILING_MILLIONS",
+    "MERGED_ENTITIES_COUNT",
+    "MERGED_ENTITIES_COUNT_AR",
+    "MINISTRY_FIELDS_COUNT",
+    "MINISTRY_FIELDS_COUNT_AR",
+    "MINISTRY_STAFF_GROWTH_AR",
+    "MINISTRY_STAFF_GROWTH_TARGET",
+    "MINISTRY_STAFF_START_AR",
+    "MINISTRY_STAFF_START_TARGET",
+    "NDC_LAUNCH_AR",
     "OIL_REVENUE_SHARE_PERCENT",
     "PROFIT_TAX_HIGH_AR",
     "PROFIT_TAX_HIGH_MILLIONS",
     "PROFIT_TAX_LOW_AR",
     "PROFIT_TAX_LOW_MILLIONS",
     "PROFIT_TAX_RANGE_AR",
+    "QI_INTL_COMMISSION_HIGH_PCT",
+    "QI_INTL_COMMISSION_LOW_PCT",
+    "QI_LOCAL_COMMISSION_PCT",
+    "QI_SMALL_TICKET_THRESHOLD_AR",
+    "QI_TXN_CAP_IQD_AR",
+    "REPORTED_SAVINGS_AR",
+    "REPORTED_SAVINGS_MILLIONS",
+    "REPORTED_SAVINGS_SHORT_AR",
+    "RESEARCH_AUTHORITY_STAFF_2015_APPROX",
+    "RESEARCH_AUTHORITY_STAFF_2015_AR",
+    "RESEARCH_AUTHORITY_STAFF_APPROX",
+    "RESEARCH_AUTHORITY_STAFF_AR",
+    "RESEARCH_AUTHORITY_STAFF_EN",
+    "SCIENCE_MERGER_YEAR",
+    "SCIENCE_MERGER_YEAR_AR",
+    "SCIENCE_NO_LAW_YEARS",
+    "SCIENCE_NO_LAW_YEARS_AR",
     "STALE_FIGURES_FORBIDDEN",
     "find_stale_figures",
 ]
