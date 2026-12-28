@@ -1,0 +1,194 @@
+name: Cache Cleanup
+
+on:
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      purge_stale:
+        description: 'Purge stale closed-PR caches and orphaned pip caches on main (keeps active main .venv cache)'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: cache-cleanup-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  cleanup:
+    name: Clean Actions Caches
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - name: Delete PR or stale Actions caches
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PURGE_STALE: ${{ inputs.purge_stale }}
+        run: |
+          set -euo pipefail
+
+          delete_cache_by_id() {
+            local cache_id="$1"
+            local cache_ref="$2"
+            local cache_key="$3"
+            local err_file rc
+
+            if [[ ! "$cache_id" =~ ^[0-9]+$ ]]; then
+              echo "Skipping non-numeric cache ID '${cache_id}'." >&2
+              return 1
+            fi
+
+            err_file=$(mktemp)
+            rc=0
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${cache_id}" >/dev/null 2>"$err_file" || rc=$?
+            if [ "$rc" -eq 0 ]; then
+              rm -f "$err_file"
+              echo "Deleted cache id=${cache_id} ref=${cache_ref} key=${cache_key}"
+              return 0
+            fi
+
+            if grep -qiE '(HTTP[[:space:]]+404|(^|[^0-9])404([^0-9]|$)|Not Found)' "$err_file"; then
+              rm -f "$err_file"
+              echo "Cache id=${cache_id} ref=${cache_ref} key=${cache_key} already absent (404); treating as clean no-op."
+              return 0
+            fi
+
+            echo "ERROR: Failed to delete cache id=${cache_id} ref=${cache_ref} key=${cache_key} (exit=${rc}): $(cat "$err_file")" >&2
+            rm -f "$err_file"
+            return "$rc"
+          }
+
+          print_cache_usage() {
+            local usage_json
+            if usage_json=$(gh api -X GET "repos/${GITHUB_REPOSITORY}/actions/cache/usage" 2>/dev/null); then
+              local count bytes mib
+              count=$(printf '%s' "$usage_json" | jq -r '.active_caches_count // 0')
+              bytes=$(printf '%s' "$usage_json" | jq -r '.active_caches_size_in_bytes // 0')
+              mib=$(awk -v b="$bytes" 'BEGIN { printf "%.1f", b / 1048576 }')
+              echo "Live repository cache usage: ${count} entries, ${bytes} bytes (${mib} MiB)."
+            fi
+          }
+
+          if [ "${EVENT_NAME}" = "pull_request" ]; then
+            if [[ -z "${PR_NUMBER:-}" || ! "${PR_NUMBER}" =~ ^[0-9]+$ ]]; then
+              echo "::error title=Invalid PR number::PR_NUMBER must be a positive integer (got: '${PR_NUMBER:-}')." >&2
+              exit 1
+            fi
+
+            pr_ref="refs/pull/${PR_NUMBER}/merge"
+            echo "Listing Actions caches for closed PR #${PR_NUMBER} (${pr_ref})..."
+            caches=$(gh api --paginate -X GET "repos/${GITHUB_REPOSITORY}/actions/caches" \
+              -f "ref=${pr_ref}" \
+              -F "per_page=100" \
+              --jq '.actions_caches[]? | [.id, (.ref // ""), (.key // ""), (.size_in_bytes // 0)] | @tsv')
+
+            if [ -z "$caches" ]; then
+              echo "No Actions caches found for '${pr_ref}'; nothing to delete."
+              exit 0
+            fi
+
+            deleted_count=0
+            freed_bytes=0
+            while IFS=$'\t' read -r cache_id cache_ref cache_key cache_size; do
+              [ -z "$cache_id" ] && continue
+              delete_cache_by_id "$cache_id" "$cache_ref" "$cache_key"
+              deleted_count=$(( deleted_count + 1 ))
+              if [[ "$cache_size" =~ ^[0-9]+$ ]]; then
+                freed_bytes=$(( freed_bytes + cache_size ))
+              fi
+            done <<< "$caches"
+
+            freed_mib=$(awk -v b="$freed_bytes" 'BEGIN { printf "%.1f", b / 1048576 }')
+            echo "Cleaned ${deleted_count} cache(s) for '${pr_ref}' (~${freed_mib} MiB freed)."
+            exit 0
+          fi
+
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            if [ "${PURGE_STALE:-false}" != "true" ]; then
+              echo "workflow_dispatch invoked with purge_stale='${PURGE_STALE:-false}'; skipping stale cache purge."
+              print_cache_usage
+              exit 0
+            fi
+
+            echo "Fetching open pull requests to avoid purging active PR caches..."
+            open_prs=$(gh api --paginate -X GET "repos/${GITHUB_REPOSITORY}/pulls" \
+              -f "state=open" \
+              -F "per_page=100" \
+              --jq '.[].number')
+
+            declare -A open_pr_map=()
+            if [ -n "$open_prs" ]; then
+              while IFS= read -r pr_num; do
+                [ -z "$pr_num" ] && continue
+                open_pr_map["$pr_num"]=1
+              done <<< "$open_prs"
+            fi
+            echo "Found ${#open_pr_map[@]} open PR(s)."
+
+            echo "Listing all repository Actions caches..."
+            all_caches=$(gh api --paginate -X GET "repos/${GITHUB_REPOSITORY}/actions/caches" \
+              -F "per_page=100" \
+              --jq '.actions_caches[]? | [.id, (.ref // ""), (.key // ""), (.size_in_bytes // 0)] | @tsv')
+
+            if [ -z "$all_caches" ]; then
+              echo "No Actions caches exist in repository."
+              exit 0
+            fi
+
+            deleted_count=0
+            kept_count=0
+            freed_bytes=0
+
+            while IFS=$'\t' read -r cache_id cache_ref cache_key cache_size; do
+              [ -z "$cache_id" ] && continue
+              should_delete="false"
+              reason=""
+
+              if [[ "$cache_ref" =~ ^refs/pull/([0-9]+)/merge$ ]]; then
+                pr_num="${BASH_REMATCH[1]}"
+                if [ -z "${open_pr_map[$pr_num]:-}" ]; then
+                  should_delete="true"
+                  reason="closed PR #${pr_num} cache"
+                else
+                  reason="open PR #${pr_num} cache"
+                fi
+              elif [ "$cache_ref" = "refs/heads/main" ] && [[ "$cache_key" =~ ^setup-python-.*-pip- ]]; then
+                should_delete="true"
+                reason="orphaned main pip cache"
+              elif [ "$cache_ref" = "refs/heads/main" ] && [[ "$cache_key" == venv-Linux-py3.12-* ]]; then
+                reason="active main .venv cache"
+              else
+                reason="preserved non-stale cache"
+              fi
+
+              if [ "$should_delete" = "true" ]; then
+                echo "Purging (${reason}): id=${cache_id} ref=${cache_ref} key=${cache_key}"
+                delete_cache_by_id "$cache_id" "$cache_ref" "$cache_key"
+                deleted_count=$(( deleted_count + 1 ))
+                if [[ "$cache_size" =~ ^[0-9]+$ ]]; then
+                  freed_bytes=$(( freed_bytes + cache_size ))
+                fi
+              else
+                echo "Keeping (${reason}): id=${cache_id} ref=${cache_ref} key=${cache_key}"
+                kept_count=$(( kept_count + 1 ))
+              fi
+            done <<< "$all_caches"
+
+            freed_mib=$(awk -v b="$freed_bytes" 'BEGIN { printf "%.1f", b / 1048576 }')
+            echo "Stale cache purge complete: deleted=${deleted_count} (~${freed_mib} MiB freed), kept=${kept_count}."
+            print_cache_usage
+            exit 0
+          fi
+
+          echo "Unsupported event '${EVENT_NAME}'; exiting cleanly."

@@ -17,6 +17,7 @@ from episode_facts import RESEARCH_AUTHORITY_STAFF_AR
 from manim import (
     DOWN,
     LEFT,
+    ORIGIN,
     RIGHT,
     UP,
     AnnularSector,
@@ -413,15 +414,12 @@ class S56TheCompany(ShotScene):
         pipe_lines = VGroup()
         packet_dots = VGroup()
         for label_txt, col in (("الملاكات", SKY), ("الأصول", GOLD), ("المقرات", CORAL)):
-            src_node = Circle(radius=0.14, color=col, fill_color=col, fill_opacity=0.92, stroke_width=0)
-            pipe_vis = DashedLine(np.array([0.0, 0.0, 0.0]), LEFT * 1.45, color=col, stroke_width=3.0, dash_length=0.14)
-            pipe_path = Line(np.array([0.0, 0.0, 0.0]), LEFT * 1.45, stroke_opacity=0.0)
+            pipe_vis = DashedLine(np.array([0.0, 0.0, 0.0]), LEFT * 1.55, color=col, stroke_width=3.0, dash_length=0.14)
+            pipe_path = Line(np.array([0.0, 0.0, 0.0]), LEFT * 1.55, stroke_opacity=0.0)
             pipe = VGroup(pipe_vis, pipe_path)
-            q_badge = Circle(radius=0.32, color=CORAL, fill_color=PANEL_BG, fill_opacity=0.96, stroke_width=2.6)
-            q_txt = ar("؟", size=38, color=CORAL).match_x(q_badge).match_y(q_badge)
-            q_node = VGroup(q_badge, q_txt)
+            q_txt = ar("؟", size=48, color=CORAL)
             lbl = ar_title(label_txt, size=38, color=CREAM, max_width=2.6, alignment="RIGHT", strict_single_line=True)
-            row = rtl_row(lbl, src_node, pipe, q_node, buff=0.18)
+            row = rtl_row(lbl, pipe, q_txt, buff=0.20, aligned_edge=ORIGIN)
             rows.add(row)
             pipe_lines.add(pipe_path)
             pdot = Dot(point=pipe_path.point_from_proportion(0.5), radius=0.07, color=GOLD)
@@ -570,21 +568,18 @@ class S59WhereFrom(ShotScene):
         hub_lbl = ar_title("الوزارة الجديدة  ·  5 جهات منقولة", size=38, color=GOLD, max_width=10.4, alignment="CENTER", strict_single_line=True)
         hub = VGroup(hub_lbl, hub_prism).arrange(DOWN, buff=0.12)
 
-        def _branch_col(title: str, items: list[str], accent: str) -> tuple[VGroup, list[Dot]]:
+        def _branch_col(title: str, items: list[str], accent: str) -> tuple[VGroup, list[VGroup]]:
             t_mob = ar_title(title, size=38, color=accent, max_width=4.8, alignment="RIGHT", strict_single_line=True)
-            rows = []
-            node_dots = []
-            for txt in items:
-                nd = Circle(radius=0.13, color=accent, fill_color=accent, fill_opacity=0.95, stroke_width=0)
-                lb = ar_title(txt, size=38, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
-                rows.append(rtl_row(nd, lb, buff=0.22))
-                node_dots.append(nd)
-            col_stack = rtl_stack(t_mob, *rows, buff=0.14, aligned_edge=RIGHT)
+            rows = [
+                ar_title(txt, size=38, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+                for txt in items
+            ]
+            col_stack = rtl_stack(t_mob, *rows, buff=0.16, aligned_edge=RIGHT)
             bar = _accent_bar(col_stack.height + 0.10, accent)
-            return rtl_row(bar, col_stack, buff=0.22, aligned_edge=UP), node_dots
+            return rtl_row(bar, col_stack, buff=0.22, aligned_edge=UP), rows
 
-        pmo_col, pmo_dots = _branch_col("رئاسة الوزراء", ["التحول الرقمي", "الذكاء الاصطناعي", "الأمن السيبراني"], TEAL)
-        other_col, other_dots = _branch_col("الأمن والتعليم", ["البيانات الجغرافية", "البحث العلمي"], GOLD)
+        pmo_col, pmo_rows = _branch_col("رئاسة الوزراء", ["التحول الرقمي", "الذكاء الاصطناعي", "الأمن السيبراني"], TEAL)
+        other_col, other_rows = _branch_col("الأمن والتعليم", ["البيانات الجغرافية", "البحث العلمي"], GOLD)
 
         vdiv = _ch08_hairline(height=max(pmo_col.height, other_col.height) + 0.10)
         branches = rtl_row(pmo_col, vdiv, other_col, buff=0.56, aligned_edge=UP)
@@ -618,7 +613,7 @@ class S59WhereFrom(ShotScene):
                 MoveAlongPath(p_l, conduit_l, run_time=1.05, rate_func=EASE.enter),
                 ShowPassingFlash(conduit_r.copy().set_stroke(CREAM, width=6.0), time_width=0.5, run_time=1.05),
                 ShowPassingFlash(conduit_l.copy().set_stroke(CREAM, width=6.0), time_width=0.5, run_time=1.05),
-                LaggedStart(*[Indicate(d, color=GOLD, scale_factor=1.45) for d in (*pmo_dots, *other_dots)], lag_ratio=0.12, run_time=1.1),
+                LaggedStart(*[Indicate(r, color=GOLD, scale_factor=1.06) for r in (*pmo_rows, *other_rows)], lag_ratio=0.12, run_time=1.1),
             )
             scene.play(Indicate(hub_lbl, color=GOLD, scale_factor=1.06, run_time=0.55))
 
@@ -698,11 +693,12 @@ class S61ToolsExisted(ShotScene):
             ("البحث", GOLD),
         )
         tool_nodes = []
-        for label, col in tool_specs:
-            med = Circle(radius=0.14, color=col, fill_color=col, fill_opacity=0.95, stroke_width=0)
-            lbl = ar_title(label, size=38, color=CREAM, max_width=2.4, alignment="CENTER", strict_single_line=True)
-            tool_nodes.append(rtl_row(med, lbl, buff=0.10))
-        tools_band = rtl_row(*tool_nodes, buff=0.32)
+        for idx, (label, col) in enumerate(tool_specs):
+            if idx > 0:
+                tool_nodes.append(_ch08_hairline(height=0.42, opacity=0.45))
+            lbl = ar_title(label, size=38, color=col, max_width=2.4, alignment="CENTER", strict_single_line=True)
+            tool_nodes.append(lbl)
+        tools_band = rtl_row(*tool_nodes, buff=0.28)
         roof_section = VGroup(truss, tools_band).arrange(DOWN, buff=0.16)
 
         # RIGHT: Converged Unified Circuit (تكامل)
@@ -765,19 +761,15 @@ class S62NameShrunk(ShotScene):
         )
 
         # RIGHT: Official Parliament Decree Column (boxless with gold accent rule)
-        r_seal = Circle(radius=0.20, color=GOLD, fill_color=GOLD, fill_opacity=0.22, stroke_width=2.6)
-        r_head = ar_title("قرار البرلمان", size=38, color=GOLD, max_width=4.4, alignment="RIGHT", strict_single_line=True)
-        r_top = rtl_row(r_seal, r_head, buff=0.18)
+        r_head = ar_title("قرار البرلمان", size=38, color=GOLD, max_width=4.6, alignment="RIGHT", strict_single_line=True)
         r_l1 = ar_title("الاقتصاد الرقمي", size=38, color=CREAM, max_width=5.30, alignment="RIGHT", strict_single_line=True)
         r_l2 = ar_title("والعلوم والتكنولوجيا", size=38, color=TEAL, max_width=5.30, alignment="RIGHT", strict_single_line=True)
-        r_inner = rtl_stack(r_top, divider(color=GOLD, width=4.6, stroke_width=2.2, opacity=0.65), r_l1, r_l2, buff=0.26, aligned_edge=RIGHT)
+        r_inner = rtl_stack(r_head, divider(color=GOLD, width=4.6, stroke_width=2.2, opacity=0.65), r_l1, r_l2, buff=0.26, aligned_edge=RIGHT)
         r_sheet = _accent_bar(r_inner.height + 0.24, GOLD, stroke_width=5.0)
         decree_doc = rtl_row(r_sheet, r_inner, buff=0.18)
 
         # LEFT: Ministry Website Column (boxless with coral accent rule, redacted underline & stamp)
-        l_dots = VGroup(Dot(radius=0.06, color=CORAL), Dot(radius=0.06, color=GOLD), Dot(radius=0.06, color=TEAL)).arrange(RIGHT, buff=0.10)
-        l_head = ar_title("الموقع الرسمي", size=38, color=CORAL, max_width=4.2, alignment="RIGHT", strict_single_line=True)
-        l_top = rtl_row(l_head, l_dots, buff=0.24)
+        l_head = ar_title("الموقع الرسمي", size=38, color=CORAL, max_width=4.6, alignment="RIGHT", strict_single_line=True)
         l_l1 = ar_title("الاقتصاد الرقمي", size=38, color=CREAM, max_width=5.30, alignment="RIGHT", strict_single_line=True)
         l_dropped = ar_title("والعلوم والتكنولوجيا", size=38, color=SOFT, max_width=5.30, alignment="RIGHT", strict_single_line=True)
         redact_bar = Line(
@@ -795,7 +787,7 @@ class S62NameShrunk(ShotScene):
         stamp_lbl.match_x(stamp_box).match_y(stamp_box)
         stamp = VGroup(stamp_box, stamp_lbl)
 
-        l_inner = rtl_stack(l_top, divider(color=CORAL, width=4.6, stroke_width=2.2, opacity=0.65), l_l1, l_dropped_grp, stamp, buff=0.18, aligned_edge=RIGHT)
+        l_inner = rtl_stack(l_head, divider(color=CORAL, width=4.6, stroke_width=2.2, opacity=0.65), l_l1, l_dropped_grp, stamp, buff=0.18, aligned_edge=RIGHT)
         l_sheet = _accent_bar(l_inner.height + 0.24, CORAL, stroke_width=5.0)
         browser_doc = rtl_row(l_sheet, l_inner, buff=0.18)
 
@@ -809,7 +801,7 @@ class S62NameShrunk(ShotScene):
             )
             scene.play(
                 Indicate(stamp, color=CORAL, scale_factor=1.18, run_time=0.75),
-                Rotate(r_seal, angle=math.pi / 2.0, about_point=r_seal.get_center(), run_time=0.75),
+                Indicate(r_head, color=GOLD, scale_factor=1.06, run_time=0.75),
             )
 
         cine(self, p, None, [hdr, decree_doc, browser_doc], motion=go)

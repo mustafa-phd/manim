@@ -303,21 +303,19 @@ class S68Merged2015(ShotScene):
             label_size=38,
         )
 
-        seal = _official_seal(radius=0.34, color=CORAL)
-        name_line = ar_title("حيدر العبادي", size=38, color=SKY, max_width=5.0, alignment="RIGHT", strict_single_line=True)
-        sub_line = ar_title("إلغاء الوزارة 2016", size=38, color=CREAM, max_width=5.0, alignment="RIGHT", strict_single_line=True)
-        seal_txt = rtl_stack(name_line, sub_line, buff=0.08, aligned_edge=RIGHT)
-        seal_row = rtl_row(seal, seal_txt, buff=0.22)
+        name_line = ar_title("حيدر العبادي", size=38, color=SKY, max_width=5.8, alignment="RIGHT", strict_single_line=True)
+        sub_line = ar_title("إلغاء الوزارة 2016", size=38, color=CREAM, max_width=5.8, alignment="RIGHT", strict_single_line=True)
+        speaker_info = rtl_stack(name_line, sub_line, buff=0.08, aligned_edge=RIGHT)
 
-        left_col = Group(top_stat, transfer_bar, seal_row).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
+        left_col = Group(top_stat, transfer_bar, speaker_info).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
         grid.speaker_split(portrait, left_col, buff=0.56, header_mob=hdr, gap=0.60)
 
         def go(scene):
             scene.play(
-                Rotate(seal, angle=-math.pi * 0.45, about_point=seal.get_center(), run_time=0.95, rate_func=EASE.expressive),
                 Indicate(transfer_bar.fill, color=GOLD, scale_factor=1.04, run_time=0.95),
+                Indicate(name_line, color=GOLD, scale_factor=1.06, run_time=0.95),
             )
-            scene.play(_pulse_seq((top_stat, seal_row), scale=1.05, run_time=0.80))
+            scene.play(_pulse_seq((top_stat, speaker_info), scale=1.05, run_time=0.80))
 
         cine(self, p, None, [hdr, portrait, left_col], motion=go)
 
@@ -525,13 +523,8 @@ class S72Protests(ShotScene):
             title_size=60,
         )
 
-        # RIGHT: Petition Scroll Mockup with Red X-Seal
-        x_ring = Circle(radius=0.28, color=CORAL, fill_color=CORAL, fill_opacity=0.18, stroke_width=3.2)
-        x_l1 = Line(np.array([-0.13, 0.13, 0.0]), np.array([0.13, -0.13, 0.0]), color=CORAL, stroke_width=4.0)
-        x_l2 = Line(np.array([0.13, 0.13, 0.0]), np.array([-0.13, -0.13, 0.0]), color=CORAL, stroke_width=4.0)
-        x_seal = VGroup(x_ring, x_l1, x_l2)
-        r_head = ar_title("أسباب الرفض", size=38, color=CORAL, max_width=3.8, alignment="RIGHT", strict_single_line=True)
-        r_top = rtl_row(x_seal, r_head, buff=0.20)
+        # RIGHT: Petition Scroll Mockup (clean coral typography + hairline, no circle-wrapped X)
+        r_head = ar_title("أسباب الرفض", size=38, color=CORAL, max_width=4.4, alignment="RIGHT", strict_single_line=True)
         r_body = ar_paragraph(
             "نقل بلا قانون خاص أو تعديل برلماني",
             max_width=4.50,
@@ -540,7 +533,7 @@ class S72Protests(ShotScene):
             alignment="RIGHT",
             line_buff=0.16,
         )
-        r_inner = rtl_stack(r_top, divider(color=CORAL, width=4.4, stroke_width=2.0, opacity=0.6), r_body, buff=0.20, aligned_edge=RIGHT)
+        r_inner = rtl_stack(r_head, divider(color=CORAL, width=4.4, stroke_width=2.0, opacity=0.6), r_body, buff=0.20, aligned_edge=RIGHT)
         scroll_bg = RoundedRectangle(
             corner_radius=0.16, width=max(5.10, r_inner.width + 0.60), height=max(3.15, r_inner.height + 0.60),
             fill_color=PANEL_BG, fill_opacity=0.90, stroke_color=CORAL, stroke_width=2.8,
@@ -576,7 +569,7 @@ class S72Protests(ShotScene):
         def go(scene):
             scene.play(
                 ShowPassingFlash(scroll_bg.copy().set_stroke(GOLD, width=5.5), time_width=0.5, run_time=0.95),
-                Indicate(x_seal, color=CORAL, scale_factor=1.25, run_time=0.85),
+                Indicate(r_head, color=CORAL, scale_factor=1.08, run_time=0.85),
                 Indicate(rights_meter.fill, color=CORAL, scale_factor=1.08, run_time=0.95),
             )
 
@@ -607,9 +600,8 @@ class S73PmGuarantee(ShotScene):
         right_unit = Group(portrait, caption).arrange(DOWN, buff=0.08)
 
         # LEFT: Official Directive Header + Concise Explanation + Binding Strength Bar
-        seal = _official_seal(radius=0.34, color=CORAL)
-        d_head = ar_title("توجيه 28 تشرين الأول", size=38, color=CORAL, max_width=5.8, alignment="RIGHT", strict_single_line=True)
-        top_row = rtl_row(seal, d_head, buff=0.20)
+        d_head = ar_title("توجيه 28 تشرين الأول", size=38, color=CORAL, max_width=6.2, alignment="RIGHT", strict_single_line=True)
+        d_rule = divider(color=CORAL, width=6.15, stroke_width=2.2, opacity=0.65)
         d_body = ar_paragraph(
             "توجيه إداري يحفظ المخصصات\nلكنه ليس قانوناً ملزماً",
             max_width=6.30,
@@ -628,12 +620,12 @@ class S73PmGuarantee(ShotScene):
             height=0.18,
             label_size=38,
         )
-        left_unit = Group(top_row, d_body, binding_bar).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
+        left_unit = Group(d_head, d_rule, d_body, binding_bar).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
         grid.speaker_split(right_unit, left_unit, buff=0.56, header_mob=hdr, gap=0.60)
 
         def go(scene):
             scene.play(
-                Rotate(seal, angle=math.pi * 0.65, about_point=seal.get_center(), run_time=1.0, rate_func=EASE.expressive),
+                Indicate(d_head, color=CORAL, scale_factor=1.06, run_time=0.95),
                 Indicate(binding_bar.fill, color=GOLD, scale_factor=1.08, run_time=0.95),
             )
 
