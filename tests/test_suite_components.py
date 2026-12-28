@@ -25,6 +25,7 @@ from components.badges import (
     big,
     build_inline_metric_unit,
     icon_badge,
+    icon_label_block,
     kpi_badge,
     label_plate,
     pill,
@@ -40,10 +41,17 @@ from components.cards import (
 )
 from components.charts import animate_speedometer_gauge, progress_bar_rtl, speedometer_gauge
 from components.icons import paired_icon_height
-from components.layout import RTLGrid, reveal_text
-from components.shot_helpers import _cine_custom, _cine_graph, _cine_linear
+from components.layout import RTLGrid, effective_font_size, reveal_text
+from components.shot_helpers import _cine_custom, _cine_graph, _cine_linear, mobile_portrait_card
 from components.three_d import _DARK_GAUGE_TRACK, radial_gauge_3d
-from components.tokens import C, SAFE_CONTENT_WIDTH, SIDE_MARGIN, contrast_ratio, resolve_card_opacity
+from components.tokens import (
+    C,
+    SAFE_CONTENT_WIDTH,
+    SIDE_MARGIN,
+    contrast_ratio,
+    enforce_typography_hierarchy,
+    resolve_card_opacity,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -552,4 +560,66 @@ def test_no_fake_bullets_on_wrapped_prose_inside_cards():
     assert len(gc_list.body_mob.rows) == 3
     for row in gc_list.body_mob.rows:
         assert not getattr(row.text_mob, "_is_ar_multiline", False)
+
+
+def test_primary_greater_than_secondary_visual_and_typography_hierarchy():
+    """Directive 8: strict Primary > Secondary element scale and word/typography hierarchy."""
+    # 1. Visual element scale: default asymmetric split widths, RTLGrid.split, portrait split, hero vs compact gauges
+    grid = RTLGrid()
+    pri_w, sec_w = grid.split_widths()
+    assert pri_w > sec_w
+    assert abs((pri_w + sec_w + 0.50) - grid.width) < 0.05
+
+    hero_box = Rectangle(width=2.8, height=2.2)
+    detail_card = glass_card("تفاصيل إضافية", body="شرح مختصر للدعم الثانوي", width=5.6)
+    split = grid.split(hero_box, detail_card)
+    assert split.primary_mob.get_center()[0] > split.secondary_mob.get_center()[0]
+    assert split.primary_mob.width > split.secondary_mob.width
+
+    small_portrait = Rectangle(width=1.5, height=2.25)
+    bio_card = glass_card("نبذة", body="مسؤول حكومي في قطاع التحول الرقمي", width=5.4)
+    p_split = speaker_portrait_split(small_portrait, bio_card)
+    assert p_split.portrait_mob.get_center()[0] > p_split.content_mob.get_center()[0]
+    assert p_split.portrait_mob.height >= p_split.content_mob.height
+
+    hero_sp = speedometer_gauge(42, "العراق", size="hero")
+    compact_sp = speedometer_gauge(86, "السعودية", size="compact")
+    assert hero_sp.width > compact_sp.width * 1.25
+
+    hero_3d = radial_gauge_3d(0.65, subtitle="المؤشر", size="hero")
+    compact_3d = radial_gauge_3d(0.65, subtitle="مقارنة", size="compact")
+    assert hero_3d.ring.width > compact_3d.ring.width * 1.35
+
+    # 2. Word & typography font-size hierarchy (never primary <= secondary)
+    assert enforce_typography_hierarchy(38, 38) == (42, 38)
+    assert enforce_typography_hierarchy(44, 50) == (44, 40)
+
+    gc = glass_card("العنوان الرئيسي", body="نص ثانوي توضيحي", title_size=38, body_size=38)
+    assert effective_font_size(gc.title_mob) > effective_font_size(gc.body_mob)
+
+    ic = info_card("المؤشر الأساسي", subtitle="وصف فرعي", title_size=38, sub_size=42, width=5.4)
+    assert effective_font_size(ic.title_mob) > effective_font_size(ic.body_mob)
+
+    kb = kpi_badge("590", "القرارات المنفذة", unit="قرار وزاري", sublabel="خلال عام واحد", width=5.8)
+    assert effective_font_size(kb.value_mob) > effective_font_size(kb.unit_mob)
+    assert effective_font_size(kb.value_mob) > effective_font_size(kb.label_mob)
+    assert effective_font_size(kb.label_mob) > effective_font_size(kb.sublabel_mob)
+
+    hdr = grid.header_zone("عنوان اللقطة", subtitle="تفصيل فرعي", kicker="المحور الأول", title_size=38, sub_size=38)
+    assert effective_font_size(hdr.title_mob) > effective_font_size(hdr.subtitle_mob)
+    assert effective_font_size(hdr.title_mob) > effective_font_size(hdr.kicker_mob)
+
+    pbar = progress_bar_rtl("نسبة الإنجاز", 0.72, value_text="72%", is_percent=True)
+    assert effective_font_size(pbar.value_mob) > effective_font_size(pbar.label_mob)
+
+    assert effective_font_size(hero_sp.readout) > effective_font_size(hero_sp.label_mob)
+    assert effective_font_size(hero_3d.readout) > effective_font_size(hero_3d.subtitle)
+
+    ilb = icon_label_block("نقطة رئيسية", subtitle="شرح فرعي مختصر", title_size=38, sub_size=38)
+    assert effective_font_size(ilb.title_mob) > effective_font_size(ilb.subtitle_mob)
+
+    import inspect
+    mp_sig = inspect.signature(mobile_portrait_card)
+    assert mp_sig.parameters["name_size"].default > mp_sig.parameters["role_size"].default
+
 

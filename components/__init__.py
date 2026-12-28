@@ -19,6 +19,8 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     "EASE": ("components.tokens", "EASE"),
     "OPACITY": ("components.tokens", "OPACITY"),
     "resolve_card_opacity": ("components.tokens", "resolve_card_opacity"),
+    "SCALE_HIERARCHY": ("components.tokens", "SCALE_HIERARCHY"),
+    "enforce_typography_hierarchy": ("components.tokens", "enforce_typography_hierarchy"),
     "SAFE_CONTENT_WIDTH": ("components.tokens", "SAFE_CONTENT_WIDTH"),
     "SIDE_MARGIN": ("components.tokens", "SIDE_MARGIN"),
     "hex_to_rgb": ("components.tokens", "hex_to_rgb"),

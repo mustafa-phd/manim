@@ -74,7 +74,7 @@ from components.plates import (
     PLATE_CACHE_VER as VER,
     ChapterPlateEngine as ChapterPlateEngine,
 )
-from components.tokens import C, EASE, ensure_contrast
+from components.tokens import C, EASE, enforce_typography_hierarchy, ensure_contrast
 
 REAL_ROOT = REPO_ROOT / "assets" / "real"
 W, H = DEFAULT_W, DEFAULT_H
@@ -1069,23 +1069,24 @@ def mobile_portrait_card(
     name: str,
     role: str | None = None,
     *,
-    width: float = 1.68,
-    height: float = 2.52,
+    width: float = 2.20,
+    height: float = 3.30,
     border: str = GOLD,
     border_width: int = 10,
     focus: tuple[float, float] = (0.5, 0.22),
     caption_width: float | None = None,
-    name_size: int = 38,
+    name_size: int = 44,
     role_size: int = 38,
 ):
-    """Bordered person portrait with a compact, mobile-safe right-aligned Arabic caption.
+    """Bordered person portrait with prominent 2:3 framing and Primary > Secondary Arabic caption.
 
-    Keeps the name on 1 line and optional role on 1-2 tight lines so portrait cards
-    always clear YouTube's bottom-15% closed-caption zone (`y >= -2.55`).
+    Enforces `name_size > role_size` (primary speaker name visibly larger than secondary role)
+    while keeping the name on 1 line and optional role on 1-2 tight lines inside mobile bounds.
     """
     from components.badges import fit_arabic_text
     from components.realmedia import framed_portrait
 
+    eff_name_pt, eff_role_pt = enforce_typography_hierarchy(name_size, role_size, min_step=6)
     bw = max(8, int(border_width))
     portrait = framed_portrait(
         person_key,
@@ -1095,36 +1096,37 @@ def mobile_portrait_card(
         border_width=bw,
         focus=focus,
     )
-    cap_w = float(caption_width) if caption_width is not None else max(3.2, float(width) + 1.15)
-    cap_parts = [
-        fit_arabic_text(
-            str(name),
+    cap_w = float(caption_width) if caption_width is not None else max(3.4, float(width) + 1.20)
+    name_mob = fit_arabic_text(
+        str(name),
+        max_width=cap_w,
+        size=eff_name_pt,
+        color=C.CREAM,
+        bg=C.BG,
+        max_lines=1,
+        aligned_edge=RIGHT,
+    )
+    cap_parts = [name_mob]
+    role_mob = None
+    if role:
+        role_mob = fit_arabic_text(
+            str(role),
             max_width=cap_w,
-            size=max(38, int(name_size)),
-            color=C.CREAM,
+            size=eff_role_pt,
+            color=C.TEXT_SOFT,
             bg=C.BG,
-            max_lines=1,
+            max_lines=2,
             aligned_edge=RIGHT,
         )
-    ]
-    if role:
-        cap_parts.append(
-            fit_arabic_text(
-                str(role),
-                max_width=cap_w,
-                size=max(38, int(role_size)),
-                color=C.TEXT_SOFT,
-                bg=C.BG,
-                max_lines=2,
-                aligned_edge=RIGHT,
-            )
-        )
+        cap_parts.append(role_mob)
     caption = VGroup(*cap_parts).arrange(DOWN, buff=0.08, aligned_edge=RIGHT)
     caption.next_to(portrait, DOWN, buff=0.14)
     caption.align_to(portrait, RIGHT)
     card = Group(portrait, caption)
     card.portrait = portrait
     card.caption = caption
+    card.name_mob = name_mob
+    card.role_mob = role_mob
     return card
 
 

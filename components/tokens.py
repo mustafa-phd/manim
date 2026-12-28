@@ -123,6 +123,40 @@ OPACITY = SimpleNamespace(
     max_card=0.94,
 )
 
+SCALE_HIERARCHY = SimpleNamespace(
+    primary_ratio=0.58,
+    secondary_ratio=0.42,
+    min_font_step=4,
+    min_heading_step=6,
+    min_metric_step=8,
+    hero_compact_ratio=1.50,
+)
+
+
+def enforce_typography_hierarchy(
+    primary_size: int | float,
+    secondary_size: int | float,
+    *,
+    min_step: int = SCALE_HIERARCHY.min_font_step,
+    floor: int = MIN_FONT_SIZE,
+) -> tuple[int, int]:
+    """Guarantee strict Primary > Secondary typography scale while respecting `floor` (38pt).
+
+    Primary words / headings / hero metrics are ALWAYS strictly larger than secondary words /
+    subtitles / captions / sublabels by at least `min_step` points — never smaller or equal.
+    """
+    step = max(2, int(min_step))
+    fl = max(1, int(floor))
+    raw_pri = int(round(float(primary_size)))
+    raw_sec = int(round(float(secondary_size)))
+    pri_pt = max(fl, raw_pri)
+    sec_pt = max(fl, raw_sec)
+    if pri_pt < sec_pt + step:
+        if raw_sec > raw_pri:
+            sec_pt = max(fl, pri_pt - step)
+        pri_pt = max(pri_pt, sec_pt + step)
+    return pri_pt, sec_pt
+
 
 def resolve_card_opacity(
     opacity: float | None = None,
