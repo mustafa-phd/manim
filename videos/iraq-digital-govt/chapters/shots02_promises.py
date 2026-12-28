@@ -53,27 +53,41 @@ class S09IraqPass(ShotScene):
             accent=TEAL,
             title_size=44,
         )
-        cols = comparison_columns(
+        r_col = glass_card(
             "المعلن رسمياً",
-            "الغائب لحد الآن",
-            right_items=[
+            bullets=[
                 "تطبيق موحد",
                 "تسهيل الخدمات",
             ],
-            left_items=[
+            accent=TEAL,
+            icon_name="phone-fill",
+            width=5.45,
+            min_height=2.0,
+            height_budget=2.8,
+            title_size=38,
+            body_size=38,
+            opacity=0.86,
+            accent_bar="right",
+            content_align="top",
+        )
+        l_col = glass_card(
+            "الغائب حالياً",
+            bullets=[
                 "بلا تاريخ إطلاق",
                 "بلا قائمة خدمات",
             ],
-            right_accent=TEAL,
-            left_accent=CORAL,
-            right_icon="phone-fill",
-            left_icon="calendar-x-fill",
-            col_width=5.35,
+            accent=CORAL,
+            icon_name="calendar-x-fill",
+            width=5.45,
             min_height=2.0,
             height_budget=2.8,
-            buff=0.30,
+            title_size=38,
+            body_size=38,
             opacity=0.86,
+            accent_bar="right",
+            content_align="top",
         )
+        cols = card_row([r_col, l_col], buff=0.20)
         grid.place_in_body(cols, header_mob=hdr, gap=0.16)
         show(
             self,
@@ -82,8 +96,8 @@ class S09IraqPass(ShotScene):
             None,
             [
                 ("الاستعداد", hdr, "rise"),
-                ("لإطلاقه", cols.right_col, "rise"),
-                ("خدمات", cols.left_col, "pop"),
+                ("لإطلاقه", r_col, "rise"),
+                ("خدمات", l_col, "pop"),
             ],
         )
 
@@ -104,30 +118,30 @@ class S10UrExisting(ShotScene):
         )
         year_badge = kpi_badge(
             "2021",
-            "تأسيس بوابة أور",
+            "بوابة أور",
             unit="قاعدة قائمة",
             accent=GOLD,
             icon_name="globe2",
             value_size=56,
             label_size=38,
-            width=3.8,
+            width=4.30,
         )
         facts_card = glass_card(
-            "البنية القائمة ونقل المهام",
+            "البنية القائمة",
             bullets=[
                 "البيانات نُقلت 2025",
                 "أور بلا نقل صريح",
             ],
             accent=TEAL,
             icon_name="database-fill",
-            width=5.8,
+            width=5.55,
             min_height=2.0,
             height_budget=2.8,
             title_size=38,
             body_size=38,
             accent_bar="right",
         )
-        row = card_row([year_badge, facts_card], buff=0.32)
+        row = card_row([year_badge, facts_card], buff=0.22)
         grid.place_in_body(row, header_mob=hdr, gap=0.18)
         show(
             self,
@@ -176,26 +190,26 @@ class S11Counting(ShotScene):
                 ("خدمات ورقية", 457, "457", CORAL),
             ],
             max_value=1048.0,
-            width=5.4,
+            width=5.20,
             bar_height=0.26,
             row_buff=0.26,
             label_size=38,
         )
         note_card = glass_card(
-            "مفارقة الأرقام",
+            "أرقام البوابة",
             bullets=[
                 f"{ar_numeric_expr('43.6%')} ورقية",
                 "إعلان نيسان 2025",
             ],
             accent=CORAL,
             icon_name="file-earmark-text-fill",
-            width=5.1,
+            width=5.45,
             min_height=1.9,
             height_budget=2.8,
             title_size=38,
             body_size=38,
         )
-        grid.split(chart, note_card, buff=0.32, header_mob=hdr, gap=0.16)
+        grid.split(chart, note_card, buff=0.28, header_mob=hdr, gap=0.16)
         show(
             self,
             "S11",
@@ -236,9 +250,9 @@ class S12Total1048(ShotScene):
             "إعلان نيسان 2025 — مو عدد اليوم",
             accent=CORAL,
             icon_name="clock-history",
-            width=9.6,
+            width=10.60,
             min_height=0.80,
-            height_budget=1.05,
+            height_budget=1.10,
             title_size=38,
             accent_bar="right",
         )
@@ -285,26 +299,39 @@ class S13SameName(ShotScene):
             accent=GOLD,
             title_size=44,
         )
-        cols = comparison_columns(
-            "عراق باس 2026",
-            "عراق باس سابقاً",
-            right_items=[
-                "الوزارة الجديدة",
+        r_col = glass_card(
+            "نسخة 2026",
+            bullets=[
+                "الوزارة الجديدة 2026",
                 "بلا موعد إطلاق",
             ],
-            left_items=[
+            accent=TEAL,
+            icon_name="phone-fill",
+            width=5.45,
+            min_height=2.0,
+            height_budget=2.8,
+            title_size=38,
+            body_size=38,
+            accent_bar="right",
+            content_align="top",
+        )
+        l_col = glass_card(
+            "نسخة الصحة",
+            bullets=[
                 "وزارة الصحة",
                 "فحوص كورونا",
             ],
-            right_accent=TEAL,
-            left_accent=GOLD,
-            right_icon="phone-fill",
-            left_icon="shield-fill-exclamation",
-            col_width=5.35,
+            accent=GOLD,
+            icon_name="shield-fill-exclamation",
+            width=5.45,
             min_height=2.0,
             height_budget=2.8,
-            buff=0.30,
+            title_size=38,
+            body_size=38,
+            accent_bar="right",
+            content_align="top",
         )
+        cols = card_row([r_col, l_col], buff=0.20)
         grid.place_in_body(cols, header_mob=hdr, gap=0.16)
         show(
             self,
@@ -313,8 +340,8 @@ class S13SameName(ShotScene):
             None,
             [
                 ("الاسم", hdr, "rise"),
-                ("نفسه", cols.right_col, "rise"),
-                ("انستعمل", cols.left_col, "pop"),
+                ("نفسه", r_col, "rise"),
+                ("انستعمل", l_col, "pop"),
                 ("كورونا", None, "none"),
                 ("شهاداتها", None, "none"),
             ],
@@ -411,29 +438,29 @@ class S15ZeroCash(ShotScene):
         )
         zero_kpi = kpi_badge(
             "0",
-            "صفر نقد أم تقليل؟",
+            "صفر نقد؟",
             accent=GOLD,
             icon_name="wallet-fill",
             value_size=48,
             label_size=38,
-            width=3.6,
+            width=4.15,
         )
         roadmap = glass_card(
-            "متطلبات الطريق",
+            "شروط الطريق",
             bullets=[
                 "الثقة بالمصارف",
                 "موعد معلن",
             ],
             accent=TEAL,
             icon_name="bank2",
-            width=5.4,
+            width=5.95,
             min_height=1.6,
             height_budget=2.4,
             title_size=38,
             body_size=38,
             accent_bar="right",
         )
-        row = card_row([zero_kpi, roadmap], buff=0.28)
+        row = card_row([zero_kpi, roadmap], buff=0.22)
         grid.place_in_body(row, header_mob=hdr, gap=0.18)
         show(
             self,
@@ -471,16 +498,17 @@ class S16DigitalDinar(ShotScene):
             title_size=44,
         )
         info = glass_card(
-            "المستشار مظهر محمد صالح",
+            "مظهر محمد صالح",
             bullets=[
+                "مستشار اقتصادي",
                 "المركزي يصدر العملة",
                 "الوزارة دعم تقني",
             ],
             accent=GOLD,
             icon_name="bank2",
-            width=6.8,
-            min_height=2.4,
-            height_budget=3.4,
+            width=7.60,
+            min_height=2.5,
+            height_budget=3.6,
             title_size=38,
             body_size=38,
         )
@@ -492,7 +520,7 @@ class S16DigitalDinar(ShotScene):
             border_width=10,
             focus=(0.5, 0.20),
         )
-        grid.split(info, portrait, buff=0.45, header_mob=hdr, gap=0.14)
+        grid.split(info, portrait, buff=0.38, header_mob=hdr, gap=0.14)
         show(
             self,
             "S16",
@@ -534,7 +562,7 @@ class S17Cash94(ShotScene):
                 ("داخل المصارف", 100 - CASH_OUTSIDE_BANKS_PERCENT, f"{100 - CASH_OUTSIDE_BANKS_PERCENT}%", TEAL),
             ],
             max_value=100.0,
-            width=5.4,
+            width=5.80,
             bar_height=0.18,
             row_buff=0.10,
             label_size=38,
@@ -544,7 +572,7 @@ class S17Cash94(ShotScene):
             "تداول أم اكتناز؟",
             accent=GOLD,
             icon_name="exclamation-circle-fill",
-            width=5.5,
+            width=5.95,
             min_height=0.75,
             height_budget=1.10,
             title_size=38,
@@ -557,13 +585,13 @@ class S17Cash94(ShotScene):
             max_value=100.0,
             value_text=f"{CASH_OUTSIDE_BANKS_PERCENT}%",
             is_percent=True,
-            radius=1.12,
+            radius=1.45,
             stroke_width=18.0,
             color=CORAL,
             value_size=42,
             label_size=38,
         )
-        grid.split(right_col, gauge, buff=0.36, header_mob=hdr, gap=0.12)
+        grid.split(right_col, gauge, buff=0.30, header_mob=hdr, gap=0.12)
         show(
             self,
             "S17",

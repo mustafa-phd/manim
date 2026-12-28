@@ -17,7 +17,6 @@ from manim.utils.rate_functions import ease_out_cubic
 from chapters._helpers import (
     ar_numbered_list,
     chapter_plate,
-    comparison_columns,
     cue_word_timestamps,
     equalize_card_heights,
     framed_portrait_clean,
@@ -61,9 +60,9 @@ class S01Hook(ShotScene):
             body="تطبيق موحد",
             accent=TEAL,
             icon_name="phone-fill",
-            width=3.45,
-            min_height=1.10,
-            height_budget=1.65,
+            width=5.40,
+            min_height=1.00,
+            height_budget=1.40,
             title_size=38,
             body_size=38,
         )
@@ -72,34 +71,34 @@ class S01Hook(ShotScene):
             body="سحابة وطنية",
             accent=SKY,
             icon_name="cloud-fill",
-            width=3.45,
-            min_height=1.10,
-            height_budget=1.65,
+            width=5.40,
+            min_height=1.00,
+            height_budget=1.40,
             title_size=38,
             body_size=38,
         )
         c_google = glass_card(
             "كوكل كلاود",
-            body="اتفاقيات",
+            body="اتفاقيات سحابية",
             accent=GOLD,
             icon_name="hdd-stack-fill",
-            width=3.55,
-            min_height=1.10,
-            height_budget=1.65,
+            width=11.00,
+            min_height=0.95,
+            height_budget=1.30,
             title_size=38,
             body_size=38,
         )
-        promises = card_row([c_pass, c_cloud, c_google], buff=0.22)
+        top_promises = card_row([c_pass, c_cloud], buff=0.22)
 
         loop_card = icon_label_block(
             "الحكم: منو يدفع… ومنو يستفيد؟",
             accent=GOLD,
             icon_name="bank",
-            max_width=10.6,
+            max_width=10.8,
             title_size=38,
         )
 
-        body = rtl_stack(promises, loop_card, buff=0.12, aligned_edge=RIGHT)
+        body = rtl_stack(top_promises, c_google, loop_card, buff=0.10, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.12, align="CENTER", valign="CENTER")
         return plate, hdr, (c_pass, c_cloud, c_google, loop_card)
 
@@ -179,7 +178,7 @@ class S02NoLaw(ShotScene):
             icon_name="bank2",
             value_size=60,
             label_size=38,
-            width=3.8,
+            width=4.00,
         )
         gaps_card = glass_card(
             "بلا قانون خاص",
@@ -189,14 +188,14 @@ class S02NoLaw(ShotScene):
             ],
             accent=CORAL,
             icon_name="shield-fill-x",
-            width=5.2,
+            width=5.35,
             min_height=2.0,
             height_budget=2.9,
             title_size=38,
             body_size=38,
             accent_bar="right",
         )
-        split = card_row([decree_kpi, gaps_card], buff=0.26)
+        split = card_row([decree_kpi, gaps_card], buff=0.20)
         grid.place_in_body(split, header_mob=hdr, gap=0.16)
         return plate, hdr, (decree_kpi, gaps_card, split)
 
@@ -238,16 +237,17 @@ class S03Pocket(ShotScene):
         )
 
         stakes_card = glass_card(
-            "هيام الياسري — وزيرة سابقة",
+            "هيام الياسري",
             bullets=[
+                "وزيرة اتصالات سابقة",
                 "رسوم ترفع التوصيل",
                 "مناصب ومخصصات جديدة",
             ],
             accent=CORAL,
             icon_name="truck",
-            width=6.8,
-            min_height=2.4,
-            height_budget=3.4,
+            width=7.60,
+            min_height=2.5,
+            height_budget=3.6,
             title_size=38,
             body_size=38,
         )
@@ -259,7 +259,7 @@ class S03Pocket(ShotScene):
             border_width=10,
             focus=(0.5, 0.20),
         )
-        split = grid.split(stakes_card, portrait, buff=0.45, header_mob=hdr, gap=0.14)
+        split = grid.split(stakes_card, portrait, buff=0.38, header_mob=hdr, gap=0.14)
         return plate, hdr, (stakes_card, portrait, split)
 
     def construct(self):
@@ -396,7 +396,7 @@ class S05Gtmi(ShotScene):
             ],
             accent=GOLD,
             icon_name="globe2",
-            width=7.4,
+            width=7.00,
             min_height=2.0,
             height_budget=2.9,
             title_size=38,
@@ -409,13 +409,13 @@ class S05Gtmi(ShotScene):
             max_value=100.0,
             value_text=f"{GTMI_IRAQ_SCORE:.1f}",
             is_percent=False,
-            radius=1.10,
+            radius=1.30,
             stroke_width=18.0,
             color=GOLD,
             value_size=42,
             label_size=38,
         )
-        split = grid.split(info, gauge, buff=0.50, header_mob=hdr, gap=0.16)
+        split = grid.split(info, gauge, buff=0.42, header_mob=hdr, gap=0.16)
         return plate, hdr, (info, gauge, split)
 
     def construct(self):
@@ -464,28 +464,41 @@ class S06Title(ShotScene):
             title_size=44,
         )
 
-        cols = comparison_columns(
+        r_col = glass_card(
             "ألواح الطين",
-            "الدولة الرقمية",
-            right_items=[
+            bullets=[
                 "بداية الكتابة",
                 "عبارة بلا مصدر",
             ],
-            left_items=[
+            accent=GOLD,
+            icon_name="journal-text",
+            width=5.45,
+            min_height=2.0,
+            height_budget=2.8,
+            title_size=38,
+            body_size=38,
+            accent_bar="right",
+            content_align="top",
+        )
+        l_col = glass_card(
+            "الدولة الرقمية",
+            bullets=[
                 "الحكم بالأداء",
                 "المواطن بعده بورق",
             ],
-            right_accent=GOLD,
-            left_accent=TEAL,
-            right_icon="journal-text",
-            left_icon="cpu-fill",
-            col_width=5.35,
+            accent=TEAL,
+            icon_name="cpu-fill",
+            width=5.45,
             min_height=2.0,
             height_budget=2.8,
-            buff=0.32,
+            title_size=38,
+            body_size=38,
+            accent_bar="right",
+            content_align="top",
         )
+        cols = card_row([r_col, l_col], buff=0.20)
         grid.place_in_body(cols, header_mob=hdr, gap=0.14)
-        return plate, hdr, (cols.right_col, cols.left_col, cols)
+        return plate, hdr, (r_col, l_col, cols)
 
     def construct(self):
         plate, hdr, (r_col, l_col, _cols) = self.build()
@@ -533,28 +546,41 @@ class S07NameShrink(ShotScene):
             title_size=44,
         )
 
-        cols = comparison_columns(
-            "تصويت البرلمان",
-            "الموقع الرسمي",
-            right_items=[
+        r_col = glass_card(
+            "اسم البرلمان",
+            bullets=[
                 "اقتصاد وحوكمة",
                 "علوم وتكنولوجيا",
             ],
-            left_items=[
+            accent=TEAL,
+            icon_name="bank2",
+            width=5.45,
+            min_height=2.0,
+            height_budget=2.8,
+            title_size=38,
+            body_size=38,
+            accent_bar="right",
+            content_align="top",
+        )
+        l_col = glass_card(
+            "اسم الموقع",
+            bullets=[
                 "اقتصاد وحوكمة",
                 "حذف «العلوم»",
             ],
-            right_accent=TEAL,
-            left_accent=CORAL,
-            right_icon="bank2",
-            left_icon="exclamation-triangle-fill",
-            col_width=5.35,
+            accent=CORAL,
+            icon_name="exclamation-triangle-fill",
+            width=5.45,
             min_height=2.0,
             height_budget=2.8,
-            buff=0.32,
+            title_size=38,
+            body_size=38,
+            accent_bar="right",
+            content_align="top",
         )
+        cols = card_row([r_col, l_col], buff=0.20)
         grid.place_in_body(cols, header_mob=hdr, gap=0.14)
-        return plate, hdr, (cols.right_col, cols.left_col, cols)
+        return plate, hdr, (r_col, l_col, cols)
 
     def construct(self):
         plate, hdr, (r_col, l_col, _cols) = self.build()

@@ -11,7 +11,6 @@ from manim import DOWN, RIGHT
 from chapters._helpers import (
     CH05_PLATES,
     bar_chart_rtl,
-    comparison_columns,
     equalize_card_heights,
     framed_portrait_clean,
     glass_card,
@@ -30,6 +29,7 @@ from chapters._helpers import (
     play_pill_rehook as _play_rehook_beat,
 )
 from components import ShotScene
+from components.cards import card_row
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
 
 # ------------------------------------------------------------------ S37
@@ -59,7 +59,7 @@ class S37Timeline(ShotScene):
 
         tl = timeline_nodes_rtl(
             [
-                ("أيار 2025", "نقاش الوزارة (تقديراً)", GOLD),
+                ("أيار 2025", "نقاش الوزارة", GOLD),
                 ("أيلول 2025", "نهاية المستشارية", TEAL),
                 ("حزيران 2026", "دراسة الجدوى", SKY),
                 ("تشرين 2026", "تصويت البرلمان", CORAL),
@@ -179,27 +179,41 @@ class S39Study133(ShotScene):
             title_size=44,
         )
 
-        cols = comparison_columns(
-            "دراسة الجدوى · 2026",
-            "دراسة 133 صفحة",
-            right_items=[
-                "حكومة الزيدي",
+        r_col = glass_card(
+            "دراسة 2026",
+            bullets=[
+                "جدوى بحكومة الزيدي",
                 "جهة متخصصة",
             ],
-            left_items=[
-                "بلا نص منشور",
-                "النشر للتحقق",
-            ],
-            right_accent=TEAL,
-            left_accent=GOLD,
-            right_icon="file-earmark-text-fill",
-            left_icon="journal-text",
-            col_width=5.35,
+            accent=TEAL,
+            icon_name="file-earmark-text-fill",
+            width=5.45,
             min_height=2.0,
             height_budget=2.8,
-            buff=0.30,
+            title_size=38,
+            body_size=38,
             opacity=0.80,
+            accent_bar="right",
+            content_align="top",
         )
+        l_col = glass_card(
+            "133 صفحة",
+            bullets=[
+                "دراسة بلا نص منشور",
+                "النشر للتحقق",
+            ],
+            accent=GOLD,
+            icon_name="journal-text",
+            width=5.45,
+            min_height=2.0,
+            height_budget=2.8,
+            title_size=38,
+            body_size=38,
+            opacity=0.80,
+            accent_bar="right",
+            content_align="top",
+        )
+        cols = card_row([r_col, l_col], buff=0.20)
         grid.place_in_body(cols, header_mob=hdr, gap=0.16)
 
         cine(
@@ -207,8 +221,8 @@ class S39Study133(ShotScene):
             plate_mob,
             [
                 (hdr, "right", "s39.feasibility"),
-                (cols.right_col, "right", "s39.feasibility"),
-                (cols.left_col, "zoom", "s39.hero"),
+                (r_col, "right", "s39.feasibility"),
+                (l_col, "zoom", "s39.hero"),
             ],
         )
 
@@ -237,18 +251,32 @@ class S40TwoStories(ShotScene):
 
         darraji_p, tamimi_p = portrait_pair_uniform(
             ["darraji", "tamimi"],
-            width=2.60,
-            height=3.90,
+            width=2.56,
+            height=3.84,
             border=GOLD,
             border_width=10,
         )
-        right_card = glass_card(
+        right_name = icon_label_block(
             "محمد الدراجي",
+            accent=TEAL,
+            icon_name="person-badge-fill",
+            max_width=5.40,
+            title_size=38,
+        )
+        left_name = icon_label_block(
+            "رياض التميمي",
+            accent=VIOLET,
+            icon_name="person-badge-fill",
+            max_width=5.40,
+            title_size=38,
+        )
+        right_card = glass_card(
+            "الأولى",
             body="بدأ قبل سنة ونصف.",
             accent=TEAL,
-            width=2.70,
-            min_height=3.60,
-            height_budget=3.90,
+            width=2.75,
+            min_height=3.84,
+            height_budget=3.84,
             title_size=38,
             body_size=38,
             opacity=0.84,
@@ -256,12 +284,12 @@ class S40TwoStories(ShotScene):
             content_align="center",
         )
         left_card = glass_card(
-            "رياض التميمي",
+            "الثانية",
             body="راحت لكتلة خدمات.",
             accent=VIOLET,
-            width=2.70,
-            min_height=3.60,
-            height_budget=3.90,
+            width=2.75,
+            min_height=3.84,
+            height_budget=3.84,
             title_size=38,
             body_size=38,
             opacity=0.84,
@@ -269,18 +297,22 @@ class S40TwoStories(ShotScene):
             content_align="center",
         )
         equalize_card_heights([right_card, left_card])
-        # Commanding identical 2:3 portraits sit side-by-side beside each quote card
-        right_pair = rtl_row(darraji_p, right_card, buff=0.12)
-        left_pair = rtl_row(tamimi_p, left_card, buff=0.12)
-        grid.columns(right_pair, left_pair, buff=0.22, header_mob=hdr, gap=0.14, aligned_edge=DOWN)
+        # Commanding identical 2:3 portraits paired with 1-line speaker headings
+        right_pair = rtl_row(darraji_p, right_card, buff=0.14)
+        left_pair = rtl_row(tamimi_p, left_card, buff=0.14)
+        right_col = rtl_stack(right_name, right_pair, buff=0.12, aligned_edge=RIGHT)
+        left_col = rtl_stack(left_name, left_pair, buff=0.12, aligned_edge=RIGHT)
+        grid.columns(right_col, left_col, buff=0.22, header_mob=hdr, gap=0.10, aligned_edge=DOWN)
 
         cine(
             self,
             plate_mob,
             [
                 (hdr, "right", "s40.vs"),
+                (right_name, "right", "s40.darraji"),
                 (darraji_p, "right", "s40.darraji"),
                 (right_card, "up", "s40.right_words"),
+                (left_name, "grow", "s40.left_words"),
                 (tamimi_p, "grow", "s40.left_words"),
                 (left_card, "up", "s40.left_words"),
             ],
@@ -316,27 +348,41 @@ class S41BothExplain(ShotScene):
             title_size=44,
         )
 
-        cols = comparison_columns(
-            "التحضير المسبق",
-            "التخصيص السياسي",
-            right_items=[
+        r_col = glass_card(
+            "تحضير مسبق",
+            bullets=[
                 "دراسة مسبقة",
                 "تفرض النشر",
             ],
-            left_items=[
+            accent=TEAL,
+            icon_name="file-earmark-check-fill",
+            width=5.45,
+            min_height=1.6,
+            height_budget=2.4,
+            title_size=38,
+            body_size=38,
+            opacity=0.80,
+            accent_bar="right",
+            content_align="top",
+        )
+        l_col = glass_card(
+            "حصة سياسية",
+            bullets=[
                 "تحالف خدمات",
                 "سؤال مفتوح",
             ],
-            right_accent=TEAL,
-            left_accent=GOLD,
-            right_icon="file-earmark-check-fill",
-            left_icon="people-fill",
-            col_width=5.35,
+            accent=GOLD,
+            icon_name="people-fill",
+            width=5.45,
             min_height=1.6,
             height_budget=2.4,
-            buff=0.30,
+            title_size=38,
+            body_size=38,
             opacity=0.80,
+            accent_bar="right",
+            content_align="top",
         )
+        cols = card_row([r_col, l_col], buff=0.20)
         grid.place_in_body(cols, header_mob=hdr, gap=0.18)
 
         cine(
@@ -344,8 +390,8 @@ class S41BothExplain(ShotScene):
             plate_mob,
             [
                 (hdr, "right", "s41.verdict"),
-                (cols.right_col, "right", "s41.right"),
-                (cols.left_col, "up", "s41.left"),
+                (r_col, "right", "s41.right"),
+                (l_col, "up", "s41.left"),
             ],
         )
         _play_rehook_beat(
