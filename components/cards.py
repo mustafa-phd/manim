@@ -282,8 +282,12 @@ def _resolve_glass_card_layout(
 ):
     """Compute crisp RTL padding, spacing, and inner width metrics for `glass_card`."""
     eff_accent_bar = None if accent_bar in (None, "none") else "right"
-    right_pad = 0.34 if eff_accent_bar == "right" else 0.24
-    left_pad = 0.24
+    if has_icon:
+        right_pad = 0.34 if eff_accent_bar == "right" else 0.24
+        left_pad = 0.24
+    else:
+        right_pad = 0.18 if eff_accent_bar == "right" else 0.14
+        left_pad = 0.14
     section_buff = 0.12 if budget is not None else 0.14
     line_buff = 0.10 if budget is not None else 0.12
     default_item_buff = 0.12 if budget is not None else 0.14
