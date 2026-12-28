@@ -588,6 +588,19 @@ PORTRAIT_REGISTRY: dict[str, str] = {
     "nabil_al_marsoumi": "نبيل المرسومي.png",
     "نبيل المرسومي": "نبيل المرسومي.png",
     "نبيل المرسومي.png": "نبيل المرسومي.png",
+    # Ahmed Kazem / Ahmad Kadhim (Digital Transformation Expert)
+    "kazem": "أحمد كاظم.png",
+    "kazem.png": "أحمد كاظم.png",
+    "kadhim": "أحمد كاظم.png",
+    "kadhim.png": "أحمد كاظم.png",
+    "ahmed_kazem": "أحمد كاظم.png",
+    "ahmad_kazem": "أحمد كاظم.png",
+    "ahmed_kadhim": "أحمد كاظم.png",
+    "ahmad_kadhim": "أحمد كاظم.png",
+    "أحمد كاظم": "أحمد كاظم.png",
+    "أحمد كاظم.png": "أحمد كاظم.png",
+    "احمد كاظم": "أحمد كاظم.png",
+    "احمد كاظم.png": "أحمد كاظم.png",
 }
 
 EPISODE_CONFIG: dict[str, object] = {
