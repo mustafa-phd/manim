@@ -14,7 +14,6 @@ from chapters._helpers import (
     bar_chart_rtl,
     chapter_plate as _ch02_plate,
     comparison_columns,
-    equalize_card_heights,
     gauge_rtl,
     glass_card,
     kpi_badge,
@@ -28,15 +27,11 @@ from chapters._helpers import (
 from chapters._helpers import (
     show_cued as show,
 )
-from components.shot_helpers import mobile_portrait_card
 from components import ShotScene
-from components.tokens import C
+from components.arabic import ar_numeric_expr
+from components.cards import card_row
+from components.shot_helpers import mobile_portrait_card
 from pipeline.common import CORAL, GOLD, TEAL
-
-CREAM = C.CREAM
-
-
-_LIGHT_SCRIMS = (("top", 0.62, 0.34), ("bottom", 0.64, 0.34))
 
 
 # ------------------------------------------------------------------ S09
@@ -63,24 +58,24 @@ class S09IraqPass(ShotScene):
             "المعلن رسمياً",
             "الغائب لحد الآن",
             right_items=[
-                "تطبيق موحد للمعاملات",
-                "تسهيل خدمات المواطن",
+                "تطبيق موحد",
+                "تسهيل الخدمات",
             ],
             left_items=[
-                "بلا تاريخ إطلاق معلن",
-                "بلا قائمة خدمات منشورة",
+                "بلا تاريخ إطلاق",
+                "بلا قائمة خدمات",
             ],
             right_accent=TEAL,
             left_accent=CORAL,
             right_icon="phone-fill",
             left_icon="calendar-x-fill",
-            col_width=5.30,
-            min_height=2.2,
-            height_budget=3.1,
-            buff=0.34,
+            col_width=5.35,
+            min_height=2.0,
+            height_budget=2.8,
+            buff=0.30,
             opacity=0.86,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.20)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.16)
         show(
             self,
             "S09",
@@ -134,8 +129,8 @@ class S10UrExisting(ShotScene):
             body_size=38,
             accent_bar="right",
         )
-        equalize_card_heights([year_badge, facts_card])
-        grid.split(year_badge, facts_card, buff=0.32, header_mob=hdr, gap=0.18)
+        row = card_row([year_badge, facts_card], buff=0.32)
+        grid.place_in_body(row, header_mob=hdr, gap=0.18)
         show(
             self,
             "S10",
@@ -183,7 +178,7 @@ class S11Counting(ShotScene):
                 ("خدمات إلكترونية", 591, "591", TEAL),
                 ("خدمات ورقية", 457, "457", CORAL),
             ],
-            max_value=650.0,
+            max_value=1048.0,
             width=5.4,
             bar_height=0.26,
             row_buff=0.26,
@@ -192,19 +187,18 @@ class S11Counting(ShotScene):
         note_card = glass_card(
             "مفارقة الأرقام",
             bullets=[
-                "43% خدمات ورقية",
-                "إعلان نيسان 2025 فقط",
+                f"{ar_numeric_expr('43.6%')} ورقية",
+                "إعلان نيسان 2025",
             ],
             accent=CORAL,
             icon_name="file-earmark-text-fill",
-            width=4.8,
-            min_height=2.1,
-            height_budget=3.0,
+            width=5.1,
+            min_height=1.9,
+            height_budget=2.8,
             title_size=38,
             body_size=38,
-            accent_bar="both",
         )
-        grid.split(chart, note_card, buff=0.36, header_mob=hdr, gap=0.20)
+        grid.split(chart, note_card, buff=0.32, header_mob=hdr, gap=0.16)
         show(
             self,
             "S11",
@@ -234,13 +228,13 @@ class S12Total1048(ShotScene):
         )
         kpis = kpi_row_rtl(
             [
-                {"value": "1,048", "label": "الإجمالي", "accent": GOLD, "icon_name": "grid-3x3-gap-fill", "value_size": 42, "label_size": 38},
-                {"value": "591", "label": "إلكتروني", "accent": TEAL, "icon_name": "check-circle-fill", "value_size": 42, "label_size": 38},
-                {"value": "457", "label": "ورقي", "accent": CORAL, "icon_name": "file-earmark-text-fill", "value_size": 42, "label_size": 38},
+                {"value": "1,048", "label": "الإجمالي", "accent": GOLD, "value_size": 40, "label_size": 38, "width": 3.10},
+                {"value": "591", "label": "إلكتروني", "accent": TEAL, "value_size": 40, "label_size": 38, "width": 3.10},
+                {"value": "457", "label": "ورقي", "accent": CORAL, "value_size": 40, "label_size": 38, "width": 3.10},
             ],
-            buff=0.08,
-            max_width=10.0,
-            card_width=2.20,
+            buff=0.16,
+            max_width=10.2,
+            card_width=3.10,
         )
         caveat = glass_card(
             "إعلان نيسان 2025 — مو عدد اليوم",
@@ -252,8 +246,8 @@ class S12Total1048(ShotScene):
             title_size=38,
             accent_bar="right",
         )
-        body = rtl_stack(kpis, caveat, buff=0.20, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.20)
+        body = rtl_stack(kpis, caveat, buff=0.16, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.16)
         show(
             self,
             "S12",
@@ -300,23 +294,23 @@ class S13SameName(ShotScene):
             "عراق باس 2026",
             "عراق باس سابقاً",
             right_items=[
-                "تطبيق الوزارة الجديدة",
+                "الوزارة الجديدة",
                 "بلا موعد إطلاق",
             ],
             left_items=[
-                "تطبيق وزارة الصحة",
-                "فحوص كورونا سابقاً",
+                "وزارة الصحة",
+                "فحوص كورونا",
             ],
             right_accent=TEAL,
             left_accent=GOLD,
             right_icon="phone-fill",
             left_icon="shield-fill-exclamation",
-            col_width=5.30,
-            min_height=2.1,
-            height_budget=3.0,
-            buff=0.34,
+            col_width=5.35,
+            min_height=2.0,
+            height_budget=2.8,
+            buff=0.30,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.20)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.16)
         show(
             self,
             "S13",
@@ -364,23 +358,23 @@ class S14UnifyOrRepeat(ShotScene):
             "خيار التوحيد",
             "خيار التكرار",
             right_items=[
-                "دمج أور بسقف واحد",
-                "إنهاء تشتت المنصات",
+                "دمج بوابة أور",
+                "إنهاء التشتت",
             ],
             left_items=[
-                "تطبيق موازٍ بكلفة إضافية",
-                "تشتيت المواطن بين بوابتين",
+                "تطبيق موازٍ",
+                "تشتيت المواطن",
             ],
             right_accent=TEAL,
             left_accent=CORAL,
             right_icon="link-45deg",
             left_icon="copy",
-            col_width=5.30,
-            min_height=2.1,
-            height_budget=3.0,
-            buff=0.34,
+            col_width=5.35,
+            min_height=2.0,
+            height_budget=2.8,
+            buff=0.30,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.20)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.16)
         show(
             self,
             "S14",
@@ -446,8 +440,8 @@ class S15ZeroCash(ShotScene):
             body_size=38,
             accent_bar="right",
         )
-        equalize_card_heights([zero_kpi, roadmap])
-        grid.split(zero_kpi, roadmap, buff=0.28, header_mob=hdr, gap=0.18)
+        row = card_row([zero_kpi, roadmap], buff=0.28)
+        grid.place_in_body(row, header_mob=hdr, gap=0.18)
         show(
             self,
             "S15",
@@ -485,31 +479,30 @@ class S16DigitalDinar(ShotScene):
             title_size=44,
         )
         info = glass_card(
-            "توزيع الصلاحيات",
+            "الصلاحيات",
             bullets=[
                 "المركزي يصدر العملة",
                 "الوزارة دعم تقني",
             ],
             accent=GOLD,
             icon_name="bank2",
-            width=6.4,
-            min_height=2.0,
-            height_budget=2.8,
+            width=6.1,
+            min_height=1.9,
+            height_budget=2.7,
             title_size=38,
             body_size=38,
-            accent_bar="both",
         )
         portrait = mobile_portrait_card(
             "مظهر محمد صالح",
             "مظهر محمد صالح",
             "مستشار مالي",
-            width=1.95,
-            height=2.00,
+            width=1.40,
+            height=2.10,
             border=GOLD,
             focus=(0.5, 0.20),
-            caption_width=3.3,
+            caption_width=3.6,
         )
-        grid.split(info, portrait, buff=0.34, header_mob=hdr, gap=0.18)
+        grid.split(info, portrait, buff=0.28, header_mob=hdr, gap=0.14)
         show(
             self,
             "S16",
@@ -541,7 +534,7 @@ class S17Cash94(ShotScene):
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "94% من العملة خارج المصارف",
+            f"{ar_numeric_expr(f'{CASH_OUTSIDE_BANKS_PERCENT}%')} من العملة خارج المصارف",
             kicker="بيانات البنك المركزي — أيلول 2026",
             accent=CORAL,
             title_size=44,
@@ -553,35 +546,35 @@ class S17Cash94(ShotScene):
             ],
             max_value=100.0,
             width=5.4,
-            bar_height=0.24,
-            row_buff=0.20,
+            bar_height=0.18,
+            row_buff=0.10,
             label_size=38,
             is_percent=True,
         )
         caveat = glass_card(
-            "لا يفرّق بين التداول والاكتناز",
+            "تداول أم اكتناز؟",
             accent=GOLD,
             icon_name="exclamation-circle-fill",
-            width=5.4,
-            min_height=0.80,
-            height_budget=1.20,
+            width=5.5,
+            min_height=0.75,
+            height_budget=1.10,
             title_size=38,
             accent_bar="right",
         )
-        right_col = rtl_stack(bars, caveat, buff=0.18, aligned_edge=RIGHT)
+        right_col = rtl_stack(bars, caveat, buff=0.10, aligned_edge=RIGHT)
         gauge = gauge_rtl(
             CASH_OUTSIDE_BANKS_PERCENT,
             "خارج المصارف",
             max_value=100.0,
             value_text=f"{CASH_OUTSIDE_BANKS_PERCENT}%",
             is_percent=True,
-            radius=1.18,
+            radius=1.12,
             stroke_width=18.0,
             color=CORAL,
             value_size=42,
             label_size=38,
         )
-        grid.split(right_col, gauge, buff=0.36, header_mob=hdr, gap=0.20)
+        grid.split(right_col, gauge, buff=0.36, header_mob=hdr, gap=0.12)
         show(
             self,
             "S17",

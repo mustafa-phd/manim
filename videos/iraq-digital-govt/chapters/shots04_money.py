@@ -13,6 +13,7 @@ from functools import partial
 
 from episode_facts import (
     CORPORATE_TAX_RATE_PERCENT,
+    ECOMMERCE_SALES_AR,
     ECOMMERCE_SALES_BILLIONS,
     IMPOSSIBLE_TAX_CEILING_MILLIONS,
     PROFIT_TAX_HIGH_MILLIONS,
@@ -39,15 +40,11 @@ from chapters._helpers import (
 from chapters._helpers import (
     show_cued as show,
 )
-from components.shot_helpers import mobile_portrait_card
 from components import ShotScene
-from components.tokens import C
+from components.arabic import ar_numeric_expr
+from components.shot_helpers import mobile_portrait_card
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
-CREAM = C.CREAM
-
-
-_LIGHT_SCRIMS = (("top", 0.60, 0.34), ("bottom", 0.62, 0.34))
 _ch04_plate = partial(chapter_plate, tint=0.30, sat=1.06)
 
 
@@ -110,9 +107,9 @@ class S21bDinarConversion(ShotScene):
         )
         kpis = kpi_row_rtl(
             [
-                {"value": "5.6", "unit": "مليار د.ع", "label": "المنقول", "accent": CORAL, "value_size": 42, "label_size": 38},
-                {"value": "1,310", "unit": "د.ع / $", "label": "سعر المركزي", "accent": TEAL, "value_size": 42, "label_size": 38},
-                {"value": "4.3", "unit": "مليون $", "label": "الناتج فقط!", "accent": GOLD, "value_size": 42, "label_size": 38},
+                {"value": "5.6", "unit": "مليار د.ع", "label": "المنقول", "accent": CORAL, "value_size": 38, "label_size": 38},
+                {"value": "1,310", "unit": "د.ع / $", "label": "سعر المركزي", "accent": TEAL, "value_size": 38, "label_size": 38},
+                {"value": "4.3", "unit": "مليون $", "label": "الناتج فقط!", "accent": GOLD, "value_size": 38, "label_size": 38},
             ],
             buff=0.14,
             max_width=10.0,
@@ -124,10 +121,9 @@ class S21bDinarConversion(ShotScene):
             accent=GOLD,
             title_size=38,
             max_width=10.0,
-            icon_height=0.34,
         )
-        body = rtl_stack(kpis, verdict, buff=0.08, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.14, align="CENTER", valign="CENTER")
+        body = rtl_stack(kpis, verdict, buff=0.06, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.10, align="CENTER", valign="CENTER")
         show(
             self,
             "S21b",
@@ -167,23 +163,23 @@ class S22OutsideTax(ShotScene):
             title_size=40,
         )
         cols = comparison_columns(
-            "الواقع التشغيلي",
-            "الأثر الضريبي",
+            "التشغيل",
+            "الضريبة",
             right_items=[
-                "بيانات خارج العراق",
+                "بيانات خارج البلد",
                 "بلا تمثيل محلي",
             ],
             left_items=[
-                "خارج التحصيل عملياً",
-                "ليست معفية قانوناً",
+                "خارج التحصيل",
+                "مو معفية قانوناً",
             ],
             right_accent=SKY,
             left_accent=CORAL,
             right_icon="globe-americas-fill",
             left_icon="shield-fill-x",
-            col_width=5.45,
-            min_height=1.8,
-            height_budget=2.5,
+            col_width=5.40,
+            min_height=1.7,
+            height_budget=2.4,
             buff=0.28,
         )
         grid.place_in_body(cols, header_mob=hdr, gap=0.14)
@@ -227,23 +223,23 @@ class S23AppTaxLaw(ShotScene):
             "توجّه الوزارة",
             "القاعدة الدستورية",
             right_items=[
-                "ضرائب على التطبيقات",
-                "رسوم تطبيقات عالمية",
+                "ضرائب تطبيقات",
+                "رسوم عالمية",
             ],
             left_items=[
                 "لا جباية إلا بقانون",
-                "بلا ضريبة قيمة مضافة",
+                "بلا قيمة مضافة",
             ],
             right_accent=GOLD,
             left_accent=CORAL,
             right_icon="phone-fill",
             left_icon="bank2",
-            col_width=5.30,
-            min_height=2.1,
-            height_budget=3.0,
-            buff=0.34,
+            col_width=5.35,
+            min_height=2.0,
+            height_budget=2.8,
+            buff=0.30,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.20)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.16)
         show(
             self,
             "S23",
@@ -281,31 +277,30 @@ class S24SocialAds(ShotScene):
             title_size=44,
         )
         card = glass_card(
-            "أموال الإعلانات لبرّا",
+            "أموال الإعلانات",
             bullets=[
-                "منصات بلا مكاتب محلية",
+                "بلا مكاتب محلية",
                 "بلا ضرائب محلية",
             ],
             accent=CORAL,
             icon_name="megaphone-fill",
             width=6.6,
-            min_height=2.1,
-            height_budget=3.0,
+            min_height=1.9,
+            height_budget=2.7,
             title_size=38,
             body_size=38,
-            accent_bar="both",
         )
         portrait = mobile_portrait_card(
             "يوسف الكلابي",
             "يوسف الكلابي",
             "لجنة الاتصالات",
-            width=2.10,
-            height=2.15,
+            width=1.48,
+            height=2.22,
             border=GOLD,
             focus=(0.5, 0.20),
-            caption_width=3.3,
+            caption_width=3.0,
         )
-        grid.split(card, portrait, buff=0.38, header_mob=hdr, gap=0.20)
+        grid.split(card, portrait, buff=0.36, header_mob=hdr, gap=0.14)
         show(
             self,
             "S24",
@@ -345,13 +340,13 @@ class S25WhoPays(ShotScene):
         )
         kpis = kpi_row_rtl(
             [
-                {"value": "1", "label": "رسم الطلب", "accent": GOLD, "icon_name": "receipt", "value_size": 44, "label_size": 38},
-                {"value": "2", "label": "توصيل أغلى", "accent": CORAL, "icon_name": "truck", "value_size": 44, "label_size": 38},
-                {"value": "3", "label": "جيب المواطن", "accent": TEAL, "icon_name": "people-fill", "value_size": 44, "label_size": 38},
+                {"value": "1", "label": "رسم طلب", "accent": GOLD, "value_size": 42, "label_size": 38, "width": 3.10},
+                {"value": "2", "label": "توصيل أغلى", "accent": CORAL, "value_size": 42, "label_size": 38, "width": 3.10},
+                {"value": "3", "label": "المواطن", "accent": TEAL, "value_size": 42, "label_size": 38, "width": 3.10},
             ],
             buff=0.16,
-            max_width=10.0,
-            card_width=2.65,
+            max_width=10.2,
+            card_width=3.10,
         )
         note = icon_label_block(
             "بلا ضمان يمنع انتقال الكلفة للمواطن",
@@ -359,7 +354,6 @@ class S25WhoPays(ShotScene):
             accent=CORAL,
             title_size=38,
             max_width=10.2,
-            icon_height=0.36,
         )
         body = rtl_stack(kpis, note, buff=0.16, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.16, align="CENTER", valign="CENTER")
@@ -413,7 +407,6 @@ class S26MarketReality(ShotScene):
             height_budget=2.8,
             title_size=38,
             body_size=38,
-            accent_bar="both",
         )
         dinar_photo = CH02_PLATES.photo_obj(
             "iraqi_dinar_bundles_crop.jpg",
@@ -463,29 +456,28 @@ class S27SavingClaim(ShotScene):
         card = glass_card(
             "أسئلة بلا إجابة",
             bullets=[
-                "سنوية أم لمرة واحدة؟",
+                "سنوية أم لمرة؟",
                 "التوفير مو إيراد",
             ],
             accent=GOLD,
             icon_name="question-circle-fill",
-            width=6.0,
-            min_height=2.0,
-            height_budget=2.8,
+            width=6.2,
+            min_height=1.9,
+            height_budget=2.7,
             title_size=38,
             body_size=38,
-            accent_bar="both",
         )
         portrait = mobile_portrait_card(
             "مصطفى الموسوي",
             "مصطفى الموسوي",
             "متحدث الوزارة",
-            width=1.90,
-            height=2.05,
+            width=1.48,
+            height=2.22,
             border=GOLD,
             focus=(0.5, 0.16),
-            caption_width=3.1,
+            caption_width=3.0,
         )
-        grid.split(card, portrait, buff=0.30, header_mob=hdr, gap=0.18)
+        grid.split(card, portrait, buff=0.30, header_mob=hdr, gap=0.14)
         show(
             self,
             "S27",
@@ -512,36 +504,36 @@ class S28SalesNotProfit(ShotScene):
             darken=0.58,
             tint=0.18,
             focus=(0.50, 0.50),
-            scrims=_LIGHT_SCRIMS,
+            scrims=(("top", 0.60, 0.34), ("bottom", 0.62, 0.34)),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "5.6 مليار مبيعات… مو أرباح",
+            f"{ECOMMERCE_SALES_AR} مبيعات… مو أرباح",
             kicker="الفرق الحاسم في حساب الضريبة",
             accent=CORAL,
             title_size=44,
         )
         cols = comparison_columns(
-            "مبيعات 5.6 مليار",
+            f"مبيعات {ECOMMERCE_SALES_AR}",
             "الربح الصافي",
             right_items=[
                 "أعلى رقم معلن",
-                "تداول لا صافي ربح",
+                "تداول لا ربح",
             ],
             left_items=[
-                "ضريبة شركات 15%",
-                "هامش 10% – 20%",
+                f"ضريبة {ar_numeric_expr(f'{CORPORATE_TAX_RATE_PERCENT}%')}",
+                f"هامش {ar_numeric_expr('10%')}–{ar_numeric_expr('20%')}",
             ],
             right_accent=GOLD,
             left_accent=TEAL,
             right_icon="cart-fill",
             left_icon="calculator-fill",
-            col_width=5.30,
-            min_height=2.1,
-            height_budget=3.0,
-            buff=0.34,
+            col_width=5.35,
+            min_height=2.0,
+            height_budget=2.8,
+            buff=0.30,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.20)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.16)
         show(
             self,
             "S28",
@@ -572,17 +564,18 @@ class S29TheMath(ShotScene):
             blur=0,
         )
         grid = rtl_grid()
+        tax_pct = ar_numeric_expr(f"{CORPORATE_TAX_RATE_PERCENT}%")
         hdr = grid.header_zone(
             "حساب ضريبة الأرباح رقم برقم",
-            kicker="سيناريو توضيحي — ضريبة شركات 15%",
+            kicker=f"سيناريو توضيحي — ضريبة شركات {tax_pct}",
             accent=GOLD,
             title_size=44,
         )
         bars = bar_chart_rtl(
             [
-                (f"هامش 10% (ضريبة {CORPORATE_TAX_RATE_PERCENT}%)", PROFIT_TAX_LOW_MILLIONS, f"{PROFIT_TAX_LOW_MILLIONS}M", TEAL),
-                (f"هامش 20% (ضريبة {CORPORATE_TAX_RATE_PERCENT}%)", PROFIT_TAX_HIGH_MILLIONS, f"{PROFIT_TAX_HIGH_MILLIONS}M", GOLD),
-                ("فرض المستحيل (100% ربح)", IMPOSSIBLE_TAX_CEILING_MILLIONS, f"{IMPOSSIBLE_TAX_CEILING_MILLIONS}M", CORAL),
+                (f"هامش {ar_numeric_expr('10%')} (ضريبة {tax_pct})", PROFIT_TAX_LOW_MILLIONS, f"{PROFIT_TAX_LOW_MILLIONS}M", TEAL),
+                (f"هامش {ar_numeric_expr('20%')} (ضريبة {tax_pct})", PROFIT_TAX_HIGH_MILLIONS, f"{PROFIT_TAX_HIGH_MILLIONS}M", GOLD),
+                (f"فرض المستحيل ({ar_numeric_expr('100%')} ربح)", IMPOSSIBLE_TAX_CEILING_MILLIONS, f"{IMPOSSIBLE_TAX_CEILING_MILLIONS}M", CORAL),
             ],
             max_value=float(IMPOSSIBLE_TAX_CEILING_MILLIONS),
             width=10.4,
@@ -623,8 +616,10 @@ class S29bImpossible840(ShotScene):
             blur=0,
         )
         grid = rtl_grid()
+        pct_of_b = round(IMPOSSIBLE_TAX_CEILING_MILLIONS / 10)
+        shortfall = 1000 - IMPOSSIBLE_TAX_CEILING_MILLIONS
         hdr = grid.header_zone(
-            "فرض المستحيل: 840 مليون",
+            f"فرض المستحيل: {IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون",
             kicker="لو كانت كل المبيعات ربحاً صافياً",
             accent=CORAL,
             title_size=44,
@@ -639,32 +634,31 @@ class S29bImpossible840(ShotScene):
             label_size=38,
         )
         details = glass_card(
-            "أقل من مليار بـ 160 مليون",
-            body="سيناريو توضيحي فقط",
+            f"نقص {shortfall} مليون",
+            body="سيناريو توضيحي",
             accent=CORAL,
             icon_name="exclamation-triangle-fill",
             width=6.0,
-            min_height=1.35,
-            height_budget=1.95,
+            min_height=1.25,
+            height_budget=1.80,
             title_size=38,
             body_size=38,
-            accent_bar="right",
         )
-        right_col = rtl_stack(pbar, details, buff=0.20, aligned_edge=RIGHT)
+        right_col = rtl_stack(pbar, details, buff=0.14, aligned_edge=RIGHT)
 
         gauge = gauge_rtl(
-            84,
+            pct_of_b,
             "من مليار",
             max_value=100.0,
-            value_text="84%",
+            value_text=f"{pct_of_b}%",
             is_percent=True,
-            radius=1.14,
+            radius=1.08,
             stroke_width=18.0,
             color=GOLD,
             value_size=44,
             label_size=38,
         )
-        grid.split(right_col, gauge, buff=0.48, header_mob=hdr, gap=0.22)
+        grid.split(right_col, gauge, buff=0.44, header_mob=hdr, gap=0.16)
         show(
             self,
             "S29b",

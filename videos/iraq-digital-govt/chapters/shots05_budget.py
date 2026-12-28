@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from episode_facts import (
     CUSTOMS_REVENUE_IQD_RANGE_AR,
+    CUSTOMS_REVENUE_USD_FLOOR_BILLIONS,
+    IMPOSSIBLE_TAX_CEILING_MILLIONS,
     OIL_REVENUE_SHARE_PERCENT,
     PROFIT_TAX_LOW_MILLIONS,
 )
@@ -17,7 +19,6 @@ from chapters._helpers import (
     CH05_PLATES,
     bar_chart_rtl,
     comparison_columns,
-    equalize_card_heights,
     gauge_rtl,
     glass_card,
     icon_label_block,
@@ -33,6 +34,8 @@ from chapters._helpers import (
     play_pill_rehook as _play_cta_beat,
 )
 from components import ShotScene
+from components.arabic import ar_numeric_expr
+from components.cards import card_row
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 
@@ -87,25 +90,25 @@ class S31Accounts2025(ShotScene):
             "دينار للدولار · 2025",
             accent=GOLD,
             icon_name="bank2",
-            value_size=84,
+            value_size=64,
             label_size=38,
-            width=4.8,
+            width=4.2,
             opacity=0.80,
         )
         context_card = glass_card(
             "أساس الحساب",
-            body="السعر الرسمي المعتمد لتحويل الإيرادات للدولار.",
+            body="السعر الرسمي لتحويل الإيرادات.",
             accent=TEAL,
             icon_name="calculator-fill",
-            width=5.6,
-            min_height=2.2,
-            title_size=40,
+            width=5.2,
+            min_height=2.0,
+            title_size=38,
             body_size=38,
             opacity=0.78,
             accent_bar="right",
         )
-        equalize_card_heights([rate_kpi, context_card])
-        grid.split(rate_kpi, context_card, buff=0.50, header_mob=hdr, gap=0.38)
+        row = card_row([rate_kpi, context_card], buff=0.32)
+        grid.place_in_body(row, header_mob=hdr, gap=0.18)
 
         cine(
             self,
@@ -148,7 +151,7 @@ class S32OilShare(ShotScene):
         oil_gauge = gauge_rtl(
             OIL_REVENUE_SHARE_PERCENT,
             "النفط 2025",
-            radius=1.18,
+            radius=1.12,
             stroke_width=18.0,
             color=GOLD,
             track_color=TEAL,
@@ -157,22 +160,22 @@ class S32OilShare(ShotScene):
         )
 
         breakdown = glass_card(
-            "توزيع الإيرادات 2025",
+            "إيرادات 2025",
             bullets=[
-                "النفط: 109 تريليون د.ع",
-                "غير النفط: 15 تريليون د.ع",
+                "النفط: 109 تريليون",
+                "غير النفط: 15 تريليون",
             ],
             accent=GOLD,
             icon_name="fuel-pump-fill",
-            width=6.2,
-            min_height=2.0,
-            height_budget=2.8,
+            width=6.4,
+            min_height=1.9,
+            height_budget=2.7,
             title_size=38,
             body_size=38,
             opacity=0.80,
             accent_bar="right",
         )
-        grid.split(oil_gauge, breakdown, buff=0.45, header_mob=hdr, gap=0.18)
+        grid.split(oil_gauge, breakdown, buff=0.42, header_mob=hdr, gap=0.16)
 
         cine(
             self,
@@ -222,35 +225,39 @@ class S33NonOilTotal(ShotScene):
                     "label": "تريليون دينار",
                     "accent": TEAL,
                     "icon_name": "cash-stack",
-                    "width": 5.2,
+                    "value_size": 52,
+                    "width": 5.0,
                 },
                 {
                     "value": "11.5",
                     "label": "مليار دولار",
                     "accent": GOLD,
                     "icon_name": "bank2",
-                    "width": 5.2,
+                    "value_size": 52,
+                    "width": 5.0,
                 },
             ],
-            buff=0.45,
-            max_width=11.0,
+            buff=0.36,
+            max_width=10.6,
             opacity=0.80,
         )
 
+        non_oil_pct = round((IMPOSSIBLE_TAX_CEILING_MILLIONS / 11500.0) * 100.0, 1)
+        oil_pct = round((IMPOSSIBLE_TAX_CEILING_MILLIONS / 83200.0) * 100.0, 1)
         shares_chart = bar_chart_rtl(
             [
-                ("فرض المستحيل من غير النفطية", 7.3, "7%", GOLD),
-                ("فرض المستحيل من إيراد النفط", 1.0, "1%", CORAL),
+                ("فرض المستحيل من غير النفطية", non_oil_pct, f"{round(non_oil_pct)}%", GOLD),
+                ("فرض المستحيل من إيراد النفط", oil_pct, f"{round(oil_pct)}%", CORAL),
             ],
             max_value=100.0,
             width=10.2,
-            bar_height=0.20,
-            row_buff=0.18,
+            bar_height=0.16,
+            row_buff=0.08,
             label_size=38,
             is_percent=True,
         )
-        body = rtl_stack(kpis, shares_chart, buff=0.22, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.22)
+        body = rtl_stack(kpis, shares_chart, buff=0.12, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.14)
 
         cine(
             self,
@@ -293,12 +300,12 @@ class S33bHalfOilDay(ShotScene):
             [
                 ("إيراد يوم نفطي واحد", 228, "228M", GOLD),
                 ("نصف يوم نفطي", 114, "114M", TEAL),
-                ("ضريبة الأرباح (هامش 10%)", PROFIT_TAX_LOW_MILLIONS, f"{PROFIT_TAX_LOW_MILLIONS}M", SKY),
+                (f"ضريبة الأرباح (هامش {ar_numeric_expr('10%')})", PROFIT_TAX_LOW_MILLIONS, f"{PROFIT_TAX_LOW_MILLIONS}M", SKY),
             ],
             max_value=228.0,
             width=10.4,
-            bar_height=0.18,
-            row_buff=0.08,
+            bar_height=0.15,
+            row_buff=0.06,
             label_size=38,
         )
         takeaway = icon_label_block(
@@ -307,10 +314,9 @@ class S33bHalfOilDay(ShotScene):
             accent=CORAL,
             title_size=38,
             max_width=10.4,
-            icon_height=0.34,
         )
-        body = rtl_stack(chart, takeaway, buff=0.10, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.14)
+        body = rtl_stack(chart, takeaway, buff=0.08, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.10)
 
         cine(
             self,
@@ -348,18 +354,20 @@ class S34CustomsAlone(ShotScene):
                     "label": "تريليون دينار · 2025",
                     "accent": GOLD,
                     "icon_name": "box-seam-fill",
-                    "width": 4.8,
+                    "value_size": 44,
+                    "width": 4.4,
                 },
                 {
-                    "value": "أكثر من 1.8",
+                    "value": f"+{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}",
                     "label": "مليار دولار",
                     "accent": TEAL,
                     "icon_name": "bank2",
-                    "width": 4.8,
+                    "value_size": 44,
+                    "width": 4.4,
                 },
             ],
-            buff=0.32,
-            max_width=10.6,
+            buff=0.26,
+            max_width=10.2,
             opacity=0.80,
         )
         threshold_note = icon_label_block(
@@ -368,10 +376,9 @@ class S34CustomsAlone(ShotScene):
             accent=GOLD,
             title_size=38,
             max_width=10.4,
-            icon_height=0.40,
         )
-        body = rtl_stack(kpis, threshold_note, buff=0.24, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.20)
+        body = rtl_stack(kpis, threshold_note, buff=0.10, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.12)
 
         cine(
             self,
@@ -410,13 +417,14 @@ class S35FarFromSecond(ShotScene):
             title_size=46,
         )
 
+        customs_m = int(CUSTOMS_REVENUE_USD_FLOOR_BILLIONS * 1000)
         chart = bar_chart_rtl(
             [
-                ("كمارك 2025 (أكثر من)", 1800, "1.8B", GOLD),
+                ("كمارك 2025 (أكثر من)", customs_m, f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}B", GOLD),
                 ("توفير منقول (ليس إيراداً)", 150, "150M", TEAL),
-                ("ضريبة افتراضية (هامش 10%)", 84, "84M", SKY),
+                (f"ضريبة افتراضية (هامش {ar_numeric_expr('10%')})", PROFIT_TAX_LOW_MILLIONS, f"{PROFIT_TAX_LOW_MILLIONS}M", SKY),
             ],
-            max_value=1800.0,
+            max_value=float(customs_m),
             width=10.4,
             bar_height=0.20,
             row_buff=0.14,
@@ -428,7 +436,6 @@ class S35FarFromSecond(ShotScene):
             accent=CORAL,
             title_size=38,
             max_width=10.4,
-            icon_height=0.40,
         )
         body = rtl_stack(chart, note, buff=0.20, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.20)
@@ -481,30 +488,31 @@ class S36WhyMinistry(ShotScene):
             "عائد مفيد.. لكنه ليس الثاني",
             kicker="خلاصة اختبار الحساب",
             accent=GOLD,
-            title_size=46,
+            title_size=42,
         )
 
         cols = comparison_columns(
-            "العائد الممكن",
-            "المركز الثاني",
+            "العائد",
+            "المستهدف",
             right_items=[
                 "عائد ضريبي مفيد",
-                "يحتاج منهجية منشورة",
+                "يحتاج منهجية",
             ],
             left_items=[
-                "أقل من نصف يوم نفطي",
+                "أقل من نصف يوم",
                 "بعيد عن الكمارك",
             ],
             right_accent=TEAL,
             left_accent=CORAL,
             right_icon="check-circle-fill",
             left_icon="triangle-exclamation",
-            col_width=5.2,
-            min_height=2.4,
-            buff=0.48,
+            col_width=5.35,
+            min_height=1.8,
+            height_budget=2.6,
+            buff=0.30,
             opacity=0.80,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.30)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.12)
 
         cine(
             self,

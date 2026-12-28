@@ -1,14 +1,14 @@
 """Chapter 3 (S18–S20 + S19b Google/Commerce) — Ground-up RTL Studio Rebuild (Wave 25C).
 
 Covers Goal 3 (data localization & national cloud, existing Aug 2023 National
-Data Center, Dec 13–14 2026 meetings with كوكل & British Commerce, and the
+Data Center, Dec 13–14 2026 meetings with كوكل & WooCommerce, and the
 ownership/duplication question) using Wave 25B RTL primitives on `RTLGrid`.
 """
 from __future__ import annotations
 
 from functools import partial
 
-from manim import DOWN, Group
+from manim import DOWN, RIGHT, UP, Group, Line, Sphere, VGroup
 
 from chapters._helpers import (
     CH02_PLATES,
@@ -18,17 +18,19 @@ from chapters._helpers import (
     glass_card,
     iraq_map_mob,
     rtl_grid,
-    timeline_nodes_rtl,
+    rtl_row,
+    rtl_stack,
 )
 from chapters._helpers import (
     show_cued as show,
 )
-from components.badges import emblem_medallion
 from components import ShotScene
-from components.tokens import C
+from components.arabic import ar_paragraph, ar_title, auto_isolate_bidi
+from components.badges import emblem_medallion
+from components.layout import place_rtl
+from components.tokens import C, text_color, ui_color
 from pipeline.common import CORAL, GOLD, TEAL
 
-CREAM = C.CREAM
 _ch03_plate = partial(chapter_plate, sat=1.12)
 
 
@@ -53,36 +55,35 @@ class S18CloudPromise(ShotScene):
         )
 
         card = glass_card(
-            "السحابة وحماية البيانات",
+            "السحابة والبيانات",
             bullets=[
                 "استضافة داخل العراق",
-                "بلا قانون حماية بيانات",
+                "بلا قانون حماية",
             ],
             accent=TEAL,
             icon_name="shield-lock-fill",
-            width=6.6,
-            min_height=2.2,
-            height_budget=3.1,
+            width=6.8,
+            min_height=2.0,
+            height_budget=2.9,
             title_size=38,
             body_size=38,
-            accent_bar="both",
         )
 
         try:
-            iraq = iraq_map_mob(height=2.30)
+            iraq = iraq_map_mob(height=2.15)
         except FileNotFoundError:
             iraq = emblem_medallion(
                 "cloud-check-fill",
                 color=TEAL,
-                radius=1.10,
+                radius=1.05,
                 fill=C.SURFACE_DEEP,
                 icon_scale=1.05,
                 stroke_width=4.0,
             )
 
         inside = ar_text("داخل العراق", size=38, color=GOLD, alignment="CENTER")
-        map_col = Group(iraq, inside).arrange(DOWN, buff=0.20)
-        grid.split(card, map_col, buff=0.50, header_mob=hdr, gap=0.22)
+        map_col = Group(iraq, inside).arrange(DOWN, buff=0.16)
+        grid.split(card, map_col, buff=0.45, header_mob=hdr, gap=0.16)
 
         show(
             self,
@@ -162,7 +163,7 @@ class S19CloudExists(ShotScene):
 
 class S19bGoogleCommerce(ShotScene):
     """RTL timeline of Dec 13–14, 2026: meeting with كوكل regional director &
-    Commerce (UK), signing MOU with Commerce only — MOU != operating data center."""
+    WooCommerce, signing MOU with WooCommerce only — MOU != operating data center."""
 
     def construct(self):
         plate_mob = _ch03_plate(
@@ -172,26 +173,87 @@ class S19bGoogleCommerce(ShotScene):
             focus=(0.5, 0.45),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone(
+        max_header_w = max(4.0, grid.safe_x - grid.LOGO_CLEAR_LEFT_X)
+        kicker_mob = ar_paragraph(
+            auto_isolate_bidi("كوكل و WooCommerce — كانون الأول 2026", allow_latin=True),
+            max_width=max_header_w,
+            size=38,
+            color=ui_color(GOLD, C.BG),
+            alignment="RIGHT",
+            max_lines=1,
+            allow_latin=True,
+        )
+        title_mob = ar_title(
             "المذكرة ليست مركزاً مشتغلاً",
-            kicker="كوكل وكوميرس — كانون الأول 2026",
-            accent=GOLD,
-            title_size=42,
+            size=42,
+            color=text_color(C.TEXT, C.BG),
+            max_width=max_header_w,
+            alignment="RIGHT",
+            max_lines=2,
+        )
+        hdr = rtl_stack(kicker_mob, title_mob, buff=0.10, aligned_edge=RIGHT)
+        place_rtl(
+            hdr,
+            x_right=grid.safe_x,
+            top_y=grid.safe_y_top,
+            bottom_floor=grid.bottom_floor,
+            max_width=max_header_w,
         )
 
-        tl = timeline_nodes_rtl(
-            [
-                ("13 كانون الأول", "اجتماع مع كوكل وكوميرس", TEAL),
-                ("14 كانون الأول", "مذكرة تعاون مع كوميرس فقط", GOLD),
-                ("الواقع اليوم", "لا استثمار ملزم من كوكل", CORAL),
-            ],
-            orientation="vertical",
-            accent=GOLD,
-            max_item_width=10.6,
-            label_size=38,
-            tag_size=38,
-            buff=0.08,
+        items = [
+            ("13 كانون الأول", "اجتماع مع كوكل و WooCommerce", TEAL),
+            ("14 كانون الأول", "مذكرة تعاون مع WooCommerce فقط", GOLD),
+            ("الواقع اليوم", "لا استثمار ملزم من كوكل", CORAL),
+        ]
+        text_max_w = 10.6 - 0.85
+        lbl_fg = text_color(C.CREAM, C.BG)
+        rows = []
+        nodes = []
+        for tag, label, raw_col in items:
+            col = ui_color(raw_col, C.BG)
+            node = Sphere(
+                radius=0.18,
+                resolution=(10, 18),
+                fill_color=col,
+                fill_opacity=0.98,
+                checkerboard_colors=[col, col],
+                stroke_width=0,
+            )
+            tag_mob = ar_paragraph(
+                tag,
+                max_width=text_max_w,
+                size=38,
+                color=text_color(col, C.BG),
+                alignment="RIGHT",
+                max_lines=1,
+            )
+            lbl_mob = ar_paragraph(
+                auto_isolate_bidi(label, allow_latin=True),
+                max_width=text_max_w,
+                size=38,
+                color=lbl_fg,
+                alignment="RIGHT",
+                max_lines=2,
+                allow_latin=True,
+            )
+            txt = rtl_stack(tag_mob, lbl_mob, buff=0.10, aligned_edge=RIGHT)
+            row = rtl_row(node, txt, buff=0.32, aligned_edge=UP)
+            rows.append(row)
+            nodes.append(node)
+
+        stack = rtl_stack(*rows, buff=0.08, aligned_edge=RIGHT)
+        rail = Line(
+            nodes[0].get_center(),
+            nodes[-1].get_center(),
+            color=ui_color(C.BORDER, C.BG),
+            stroke_width=8,
+            stroke_opacity=0.88,
         )
+        tl = VGroup(rail, stack)
+        tl._is_3d = True
+        tl.rail = rail
+        tl.rows = rows
+
         grid.place_in_body(tl, header_mob=hdr, gap=0.16, align="RIGHT", valign="CENTER")
 
         show(
