@@ -29,30 +29,30 @@ from manim import (
 
 from chapters._helpers import (
     CH11_PLATES,
+    animate_bar_chart_growth as _animate_bar_chart_growth,
     ar,
     ar_paragraph,
     bar_chart_rtl,
     cine_linear_hud as cine,
+    direct_icon as _direct_icon,
+    mini_meter as _mini_meter,
+    play_live_beats as _play_live_beats,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
     rtl_stack,
 )
-from chapters.shots11_data import (
-    _accent_rule,
-    _animate_bar_chart_growth,
-    _direct_icon,
-    _editorial_line,
-    _h_divider,
-    _mark_lint_ignore,
-    _mini_meter,
-    _play_live_beats,
-    _v_divider,
-)
 from components import ShotScene
 from components.arabic import ar_numeric_expr
 from components.badges import bignum, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
+from components.layout import (
+    accent_rule as _accent_rule,
+    editorial_line as _editorial_line,
+    h_divider as _h_divider,
+    mark_lint_ignore as _mark_lint_ignore,
+    v_divider as _v_divider,
+)
 from components.shot_helpers import _hdr_kw, play_rehook_beat as _play_rehook_beat
 from components.tokens import C, EASE
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
@@ -255,7 +255,7 @@ class S103Services64(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s103_public_services_64.jpg",
-            darken=0.56,
+            darken=0.42,
             tint=0.46,
             blur=7,
             focus=(0.42, 0.55),
@@ -269,22 +269,22 @@ class S103Services64(ShotScene):
             "تقديم الخدمات الرقمية",
             0.6388,
             value_text="63.9 / 100",
-            color=TEAL,
+            color=C.TEAL_LIGHT,
             width=10.8,
             height=0.36,
             label_size=38,
         )
         tick_line = _mark_lint_ignore(Line(UP * 0.24, DOWN * 0.24, color=GOLD, stroke_width=3.8))
-        tick_lbl = ar(f"متوسط العراق {GTMI_1DP}", size=38, color=GOLD)
+        tick_lbl = ar(f"متوسط العراق {GTMI_1DP}", size=38, color=C.GOLD_LIGHT)
         bench_note = rtl_row(tick_line, tick_lbl, buff=0.14)
 
         sep = _h_divider(width=11.0, color=C.BORDER, opacity=0.42)
-        s1 = _stat_meter_col("63.9", "الأعلى بالمحاور", TEAL, 0.64, max_width=3.85, is_numeric=True, primary_size=54)
-        s2 = _stat_meter_col("منصات", "واجهات تعمل", SKY, 0.60, max_width=3.45, is_numeric=False, primary_size=38)
-        s3 = _stat_meter_col(GTMI_1DP, "متوسط العراق", GOLD, 0.46, max_width=3.75, is_numeric=True, primary_size=54)
+        s1 = _stat_meter_col("63.9", "أعلى محور", TEAL, 0.64, max_width=2.95, is_numeric=True, primary_size=54)
+        s2 = _stat_meter_col("منصات", "واجهات تعمل", "#B8E6FF", 0.60, max_width=3.45, is_numeric=False, primary_size=38)
+        s3 = _stat_meter_col(GTMI_1DP, "متوسط العراق", GOLD, 0.46, max_width=3.72, is_numeric=True, primary_size=54)
         d1 = _v_divider(height=1.7, color=C.BORDER, opacity=0.45)
         d2 = _v_divider(height=1.7, color=C.BORDER, opacity=0.45)
-        strip = rtl_row(s1, d1, s2, d2, s3, buff=0.08, aligned_edge=UP)
+        strip = rtl_row(s1, d1, s2, d2, s3, buff=0.32, aligned_edge=UP)
 
         body = rtl_stack(bar, bench_note, sep, strip, buff=0.26, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.38)

@@ -19,12 +19,10 @@ from manim import (
     LEFT,
     RIGHT,
     UP,
-    AnnularSector,
     Arc,
     Arrow,
     Circle,
     DashedLine,
-    DecimalNumber,
     Dot,
     Group,
     Indicate,
@@ -32,12 +30,9 @@ from manim import (
     Line,
     MoveAlongPath,
     Polygon,
-    Rectangle,
     Rotate,
     RoundedRectangle,
     ShowPassingFlash,
-    Text,
-    UpdateFromAlphaFunc,
     VGroup,
     Wiggle,
 )
@@ -46,17 +41,26 @@ from manim.animation.numbers import ChangeDecimalToValue
 from chapters._helpers import (
     CH11_PLATES,
     ar,
+    build_iraq_pass_phone as _build_iraq_pass_phone,
     cine_linear_hud as cine,
+    counter_num as _counter_num,
+    direct_icon as _direct_icon,
     framed_portrait_clean,
+    mini_meter as _mini_meter,
+    play_live_beats as _play_live_beats,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
     rtl_stack,
 )
 from components import ShotScene
-from components.badges import bignum, fit_arabic_text, safe_deep_icon
+from components.badges import bignum, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
-from components.icons import paired_icon_height
+from components.layout import (
+    editorial_line as _editorial_line,
+    mark_lint_ignore as _mark_lint_ignore,
+    v_divider as _v_divider,
+)
 from components.shot_helpers import _hdr_kw, play_rehook_beat as _play_rehook_beat
 from components.tokens import C, EASE
 from pipeline.common import CORAL, GOLD, SKY, TEAL
@@ -75,157 +79,8 @@ play_rehook_beat = partial(
 
 
 # ---------------------------------------------------------------------------
-# Shared Documentary Visual Helpers & Live Animation Primitives (Ch11–Ch14)
+# Shared Documentary Visual Helpers & Live Animation Primitives (Ch11)
 # ---------------------------------------------------------------------------
-
-def _mark_lint_ignore(mob):
-    """Mark decorative geometric layers so FrameLinter skips intentional visual frames/arcs."""
-    for child in mob.get_family():
-        child.lint_ignore = True
-    return mob
-
-
-def _v_divider(height: float = 3.4, color: str = C.BORDER, opacity: float = 0.50) -> Line:
-    return _mark_lint_ignore(
-        Line(
-            UP * (height / 2.0),
-            DOWN * (height / 2.0),
-            color=color,
-            stroke_width=2.0,
-            stroke_opacity=opacity,
-        )
-    )
-
-
-def _h_divider(width: float = 10.8, color: str = C.BORDER, opacity: float = 0.45) -> Line:
-    return _mark_lint_ignore(
-        Line(
-            LEFT * (width / 2.0),
-            RIGHT * (width / 2.0),
-            color=color,
-            stroke_width=2.0,
-            stroke_opacity=opacity,
-        )
-    )
-
-
-def _accent_rule(width: float = 1.6, color: str = GOLD) -> Rectangle:
-    return _mark_lint_ignore(
-        Rectangle(
-            width=width,
-            height=0.06,
-            fill_color=color,
-            fill_opacity=0.95,
-            stroke_width=0,
-        )
-    )
-
-
-def _bottom_strip(text: str, accent: str, *, width: float = 10.8, size: int = 38) -> Group:
-    rule = _h_divider(width=width, color=accent, opacity=0.45)
-    bar = _mark_lint_ignore(
-        Rectangle(width=0.08, height=0.46, fill_color=accent, fill_opacity=0.95, stroke_width=0)
-    )
-    txt = fit_arabic_text(
-        text,
-        max_width=width - 0.35,
-        size=size,
-        color=accent,
-        bg=C.BG,
-        max_lines=1,
-        aligned_edge=RIGHT,
-        strict_single_line=True,
-    )
-    row = rtl_row(bar, txt, buff=0.20)
-    return rtl_stack(rule, row, buff=0.18, aligned_edge=RIGHT)
-
-
-def _direct_icon(
-    name: str,
-    color: str,
-    *,
-    height: float = 0.68,
-    paired_text=None,
-    bg: str = C.BG,
-):
-    """Render a clean, palette-recolored SVG icon directly with zero circle/box wrapper.
-
-    When `paired_text` is provided, sizes the icon to ~1.33x (4/3) of the paired text height.
-    """
-    h = (
-        paired_icon_height(paired_text, min_height=0.42)
-        if paired_text is not None
-        else max(0.32, float(height))
-    )
-    return safe_deep_icon(name, color, bg, height=h, max_width=h)
-
-
-def _icon_text_inline(
-    icon_name: str,
-    text_mob,
-    color: str,
-    *,
-    buff: float = 0.20,
-    bg: str = C.BG,
-) -> Group:
-    """Atomically pair a direct unboxed icon (1.33x text height) on the exact same horizontal line."""
-    ic = _direct_icon(icon_name, color, paired_text=text_mob, bg=bg)
-    row = rtl_row(ic, text_mob, buff=buff)
-    row.icon_mob = ic
-    row.text_mob = text_mob
-    return row
-
-
-def _editorial_line(
-    text: str,
-    accent: str,
-    *,
-    max_width: float = 6.2,
-    size: int = 38,
-    color: str = CREAM,
-    bar_height: float = 0.48,
-    icon_name: str | None = None,
-) -> Group:
-    """Single-line RTL editorial row with a slim right accent bar (or direct 1.33x icon if needed)."""
-    if icon_name:
-        txt_w = max(2.0, max_width - 0.85)
-        txt = fit_arabic_text(
-            text,
-            max_width=txt_w,
-            size=size,
-            color=color,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
-        row = _icon_text_inline(icon_name, txt, accent, buff=0.20, bg=C.BG)
-        row.bar = row.icon_mob
-        return row
-    marker = _mark_lint_ignore(
-        Rectangle(
-            width=0.075,
-            height=bar_height,
-            fill_color=accent,
-            fill_opacity=0.96,
-            stroke_width=0,
-        )
-    )
-    txt_w = max(2.0, max_width - 0.30)
-    txt = fit_arabic_text(
-        text,
-        max_width=txt_w,
-        size=size,
-        color=color,
-        bg=C.BG,
-        max_lines=1,
-        aligned_edge=RIGHT,
-        strict_single_line=True,
-    )
-    row = rtl_row(marker, txt, buff=0.20)
-    row.bar = marker
-    row.text_mob = txt
-    return row
 
 
 def _editorial_list(
@@ -246,257 +101,6 @@ def _editorial_list(
     col = rtl_stack(*rows, buff=item_buff, aligned_edge=RIGHT)
     col.rows = rows
     return col
-
-
-def _mini_meter(
-    fraction: float,
-    accent: str,
-    *,
-    width: float = 2.6,
-    height: float = 0.14,
-) -> VGroup:
-    """Compact horizontal RTL fill meter with track, glowing fill, and terminal dot."""
-    frac = max(0.04, min(1.0, float(fraction)))
-    track = RoundedRectangle(
-        corner_radius=height / 2.0,
-        width=width,
-        height=height,
-        fill_color=C.SURFACE_ELEVATED,
-        fill_opacity=0.92,
-        stroke_color=C.BORDER,
-        stroke_width=1.4,
-    )
-    fill_w = max(height, width * frac)
-    fill = RoundedRectangle(
-        corner_radius=height / 2.0,
-        width=fill_w,
-        height=height,
-        fill_color=accent,
-        fill_opacity=0.96,
-        stroke_width=0,
-    )
-    fill.align_to(track, RIGHT)
-    dot = Dot(fill.get_left(), radius=height * 0.62, color=CREAM)
-    dot.set_stroke(accent, width=2.5)
-    meter = _mark_lint_ignore(VGroup(track, fill, dot))
-    meter.track = track
-    meter.fill = fill
-    meter.dot = dot
-    meter.target_fraction = frac
-    return meter
-
-
-def _counter_num(
-    value: float,
-    *,
-    num_decimal_places: int = 0,
-    size: int = 62,
-    color: str = GOLD,
-) -> DecimalNumber:
-    """LaTeX-free DecimalNumber backed by Pango `Text` for live animated counters."""
-    dn = DecimalNumber(
-        value,
-        num_decimal_places=num_decimal_places,
-        font_size=size,
-        color=color,
-        mob_class=Text,
-    )
-    dn._final_value = value
-    return dn
-
-
-def _play_live_beats(scene, plate_mob, beats):
-    """Play multi-layered continuous Manim animations when `scene.animate_mode` is True.
-
-    `beats` may be a zero-arg callable returning `list[tuple[list, float, object]]`
-    (so animation factories like `animate_speedometer_gauge` never mutate static-frame
-    mobjects when `animate_mode=False`) or a prebuilt list.
-    """
-    if not getattr(scene, "animate_mode", False):
-        return
-    resolved = beats() if callable(beats) else beats
-    for anims, rt, rf in resolved:
-        valid = [a for a in anims if a is not None]
-        if not valid:
-            continue
-        if plate_mob is not None:
-            valid.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, float(rt))))
-        scene.play(*valid, run_time=float(rt), rate_func=rf)
-
-
-def _animate_bar_chart_growth(chart, *, run_time: float = 1.15) -> LaggedStart:
-    """Return a LaggedStart animation growing every 3D RTL bar fill from right to left."""
-    anims = []
-    for row in getattr(chart, "rows", ()):
-        fill = getattr(row, "fill", None)
-        if fill is None:
-            continue
-        target_w = max(float(fill.width), 0.04)
-        right_edge = fill.get_right().copy()
-
-        def _grow_bar(mob, alpha, _tw=target_w, _re=right_edge):
-            w = max(0.04, _tw * max(0.02, float(alpha)))
-            mob.stretch_to_fit_width(w)
-            mob.align_to(_re, RIGHT)
-
-        anims.append(UpdateFromAlphaFunc(fill, _grow_bar, run_time=run_time, rate_func=EASE.expressive))
-    return LaggedStart(*anims, lag_ratio=0.16)
-
-
-def _build_iraq_pass_phone(
-    *,
-    width: float = 2.98,
-    height: float = 4.10,
-    accent: str = TEAL,
-    status_color: str = TEAL,
-    title_text: str = "عراق باس",
-    sub_text: str = "هوية رقمية",
-    show_qr: bool = True,
-) -> Group:
-    """High-detail Iraq Pass smartphone digital-ID UI mockup with biometric scan ring,
-    gold smart chip, QR matrix, live status bars, and speaker notch."""
-    bezel = RoundedRectangle(
-        corner_radius=0.34,
-        width=width,
-        height=height,
-        fill_color=C.SURFACE_DEEP,
-        fill_opacity=0.98,
-        stroke_color=accent,
-        stroke_width=3.6,
-    )
-    screen = RoundedRectangle(
-        corner_radius=0.24,
-        width=width - 0.24,
-        height=height - 0.28,
-        fill_color=C.BG_DEEP,
-        fill_opacity=0.98,
-        stroke_color=C.BORDER,
-        stroke_width=1.4,
-    )
-    notch = RoundedRectangle(
-        corner_radius=0.06,
-        width=width * 0.34,
-        height=0.11,
-        fill_color=C.SURFACE_DEEP,
-        fill_opacity=1.0,
-        stroke_color=C.BORDER,
-        stroke_width=1.0,
-    )
-    notch.align_to(screen, UP)
-
-    # Top status dots + smart chip
-    chip = RoundedRectangle(
-        corner_radius=0.06,
-        width=0.46,
-        height=0.32,
-        fill_color=GOLD,
-        fill_opacity=0.92,
-        stroke_color=CREAM,
-        stroke_width=1.4,
-    )
-    chip_h = Line(LEFT * 0.18, RIGHT * 0.18, color=C.BG_DEEP, stroke_width=1.6)
-    chip_v = Line(UP * 0.12, DOWN * 0.12, color=C.BG_DEEP, stroke_width=1.6)
-    chip_grp = VGroup(chip, chip_h, chip_v)
-
-    verified = _direct_icon("patch-check-fill", status_color, height=0.34, bg=C.BG_DEEP)
-    compact = (not show_qr) or (height < 3.80)
-    top_bar = rtl_row(chip_grp, verified, buff=0.58)
-    top_bar.next_to(notch, DOWN, buff=0.12 if compact else 0.16)
-
-    # Biometric scan ring + direct fingerprint icon
-    ring_r = 0.40 if compact else 0.52
-    outer_ring = Circle(radius=ring_r, color=accent, stroke_width=2.6, stroke_opacity=0.55)
-    scan_arc = Arc(radius=ring_r, start_angle=0.3, angle=2.2, color=GOLD, stroke_width=4.2)
-    bio_ic = _direct_icon(
-        "fingerprint",
-        accent,
-        height=0.46 if compact else 0.60,
-        bg=C.BG_DEEP,
-    )
-    bio_ring = Group(outer_ring, scan_arc, bio_ic)
-    bio_ring.next_to(top_bar, DOWN, buff=0.10 if compact else 0.16)
-
-    # Title & subtitle inside screen
-    ttl = fit_arabic_text(
-        title_text,
-        max_width=max(2.58, width - 0.34),
-        size=38,
-        color=accent,
-        bg=C.BG_DEEP,
-        max_lines=1,
-        aligned_edge=RIGHT,
-        strict_single_line=True,
-    )
-    ttl.next_to(bio_ring, DOWN, buff=0.10 if compact else 0.14)
-
-    # Mini QR grid + live telemetry bars at bottom
-    qr_cells = VGroup()
-    pattern = (
-        (1, 1, 0, 1),
-        (1, 0, 1, 0),
-        (0, 1, 1, 1),
-        (1, 0, 1, 1),
-    )
-    for row_vals in pattern:
-        for val in row_vals:
-            qr_cells.add(
-                Rectangle(
-                    width=0.12,
-                    height=0.12,
-                    fill_color=CREAM if val else C.SURFACE_ELEVATED,
-                    fill_opacity=0.95 if val else 0.40,
-                    stroke_width=0,
-                )
-            )
-    qr_cells.arrange_in_grid(rows=4, cols=4, buff=0.03)
-    qr_frame = RoundedRectangle(
-        corner_radius=0.06,
-        width=qr_cells.width + 0.14,
-        height=qr_cells.height + 0.14,
-        fill_color=C.SURFACE,
-        fill_opacity=0.90,
-        stroke_color=accent,
-        stroke_width=1.6,
-    )
-    qr_grp = VGroup(qr_frame, qr_cells) if show_qr else VGroup()
-
-    bar1 = _mini_meter(0.86, accent, width=1.18, height=0.10)
-    bar2 = _mini_meter(0.62, GOLD, width=1.18, height=0.10)
-    bar3 = _mini_meter(0.45, SKY, width=1.18, height=0.10)
-    bars = VGroup(bar1, bar2, bar3).arrange(DOWN, buff=0.08 if compact else 0.12, aligned_edge=RIGHT)
-
-    bottom_ui = rtl_row(qr_grp, bars, buff=0.18) if show_qr else bars
-    bottom_ui.next_to(ttl, DOWN, buff=0.12 if compact else 0.18)
-
-    # Home indicator pill at very bottom
-    home_bar = RoundedRectangle(
-        corner_radius=0.03,
-        width=width * 0.36,
-        height=0.06,
-        fill_color=C.BORDER,
-        fill_opacity=0.85,
-        stroke_width=0,
-    )
-    home_bar.next_to(bottom_ui, DOWN, buff=0.12 if compact else 0.18)
-
-    _mark_lint_ignore(bezel)
-    _mark_lint_ignore(screen)
-    _mark_lint_ignore(notch)
-    _mark_lint_ignore(chip_grp)
-    _mark_lint_ignore(outer_ring)
-    _mark_lint_ignore(scan_arc)
-    _mark_lint_ignore(qr_grp)
-    _mark_lint_ignore(home_bar)
-
-    phone = Group(bezel, screen, notch, top_bar, bio_ring, ttl, bottom_ui, home_bar)
-    phone.bezel = bezel
-    phone.screen = screen
-    phone.scan_arc = scan_arc
-    phone.bio_ring = bio_ring
-    phone.qr = qr_grp
-    phone.bars = bars
-    phone.verified = verified
-    return phone
 
 
 def _build_empty_statute_book(
@@ -688,7 +292,7 @@ class S88FearNotTransfer(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("مو النقل… الحماية", accent=GOLD, title_size=62)
 
-        # RIGHT: Large 0% gauge + rotating radar sweep sector + lock indicator badge
+        # RIGHT: Clean 0% general-law protection gauge (no overlapping outer ring or stray wedge)
         law_gauge = speedometer_gauge(
             0.0,
             "قانون عام",
@@ -700,45 +304,28 @@ class S88FearNotTransfer(ShotScene):
             value_size=68,
             label_size=38,
         )
-        radar_ring = _mark_lint_ignore(
-            Circle(radius=1.74, color=GOLD, stroke_width=2.0, stroke_opacity=0.40)
-        )
-        radar_sweep = _mark_lint_ignore(
-            AnnularSector(
-                inner_radius=0.52,
-                outer_radius=1.70,
-                angle=math.radians(48),
-                start_angle=math.radians(65),
-                fill_color=CORAL,
-                fill_opacity=0.22,
-                stroke_width=0,
-            )
-        )
-        radar_ring.align_to(law_gauge.track, UP)
-        radar_sweep.align_to(law_gauge.track, UP)
-        gauge_rig = Group(radar_ring, radar_sweep, law_gauge)
 
         divider = _v_divider(height=3.5, color=GOLD, opacity=0.45)
 
         # LEFT: Concrete security-status meters (sectoral partial vs general law 0%)
-        sec_title = _editorial_line("ضوابط قطاعية", TEAL, max_width=5.75, size=38, color=TEAL)
+        sec_title = _editorial_line("ضوابط قطاعية", TEAL, max_width=5.75, size=38, color=C.TEAL_LIGHT)
         sec_meter = _mini_meter(0.38, TEAL, width=5.40, height=0.16)
         sec_sub = fit_arabic_text("نظام التجارة فقط", max_width=5.75, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         pt1 = rtl_stack(sec_title, sec_meter, sec_sub, buff=0.14, aligned_edge=RIGHT)
 
-        gen_title = _editorial_line("بلا قانون عام", CORAL, max_width=5.75, size=38, color=CORAL)
+        gen_title = _editorial_line("بلا قانون عام", CORAL, max_width=5.75, size=38, color="#FFC8D4")
         gen_meter = _mini_meter(0.04, CORAL, width=5.40, height=0.16)
         gen_sub = fit_arabic_text("ولا جهة رقابة مختصة", max_width=5.75, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         pt2 = rtl_stack(gen_title, gen_meter, gen_sub, buff=0.14, aligned_edge=RIGHT)
 
         left_stack = rtl_stack(pt1, pt2, buff=0.38, aligned_edge=RIGHT)
-        body = rtl_row(gauge_rig, divider, left_stack, buff=0.38)
+        body = rtl_row(law_gauge, divider, left_stack, buff=0.44)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
             p,
             hdr,
-            [(gauge_rig, "pop"), (divider, "fade"), (pt1, "rise"), (pt2, "rise")],
+            [(law_gauge, "pop"), (divider, "fade"), (pt1, "rise"), (pt2, "rise")],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -747,15 +334,15 @@ class S88FearNotTransfer(ShotScene):
             lambda: [
                 (
                     [
-                        Rotate(radar_sweep, angle=-math.pi * 0.9, about_point=law_gauge.hub_outer.get_center()),
+                        Indicate(law_gauge.hub_outer, scale_factor=1.18, color=CORAL),
                         Indicate(sec_title.bar, scale_factor=1.18, color=TEAL),
                     ],
-                    1.20,
+                    1.15,
                     EASE.standard,
                 ),
                 (
                     [
-                        Rotate(radar_sweep, angle=-math.pi * 0.7, about_point=law_gauge.hub_outer.get_center()),
+                        Indicate(law_gauge.needle, scale_factor=1.08, color=GOLD),
                         Indicate(gen_title.bar, scale_factor=1.18, color=CORAL),
                     ],
                     0.95,

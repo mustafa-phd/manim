@@ -51,32 +51,32 @@ from chapters._helpers import (
     CH11_PLATES,
     ar,
     ar_paragraph,
+    build_iraq_pass_phone as _build_iraq_pass_phone,
     cine_linear_hud as cine,
+    counter_num as _counter_num,
     cue_word_timestamps as _cue_word_timestamps,
+    direct_icon as _direct_icon,
     fit_width,
+    icon_text_inline as _icon_text_inline,
     lock_2d_hud as _lock_2d_hud,
+    mini_meter as _mini_meter,
+    play_live_beats as _play_live_beats,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
     rtl_stack,
 )
-from chapters.shots11_data import (
-    _accent_rule,
-    _bottom_strip,
-    _build_iraq_pass_phone,
-    _counter_num,
-    _direct_icon,
-    _editorial_line,
-    _h_divider,
-    _icon_text_inline,
-    _mark_lint_ignore,
-    _mini_meter,
-    _play_live_beats,
-    _v_divider,
-)
 from components import ShotScene
 from components.badges import bignum, fit_arabic_text, paired_icon_height
 from components.charts import animate_speedometer_gauge, speedometer_gauge
+from components.layout import (
+    accent_rule as _accent_rule,
+    bottom_strip as _bottom_strip,
+    editorial_line as _editorial_line,
+    h_divider as _h_divider,
+    mark_lint_ignore as _mark_lint_ignore,
+    v_divider as _v_divider,
+)
 from components.shot_helpers import (
     _hdr_kw,
     play_rehook_beat as _play_rehook_beat,
@@ -480,14 +480,14 @@ class S114HundredDayPlan(ShotScene):
                 aligned_edge=RIGHT,
             )
 
-        s1_date = ar_paragraph("18 تشرين الثاني 2026", max_width=3.65, size=38, color=GOLD)
-        s1_sub = fit_arabic_text("إعلان البرلمان", max_width=3.65, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        s1_date = fit_arabic_text("18 تشرين الثاني", max_width=4.15, size=38, color=C.GOLD_LIGHT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        s1_sub = fit_arabic_text("البرلمان · 2026", max_width=4.15, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         s1 = rtl_stack(s1_date, s1_sub, buff=0.14, aligned_edge=RIGHT)
-        s2 = _mile_lbl(HUNDRED_DAY_PLAN_AR, "من بدئها", CORAL, 2.35, 38)
-        s3 = _mile_lbl("الشرط", "إعلان النتائج", SKY, 3.05, 38)
-        d1 = _v_divider(height=2.0, color=GOLD, opacity=0.45)
-        d2 = _v_divider(height=2.0, color=SKY, opacity=0.45)
-        labels = rtl_row(s1, d1, s2, d2, s3, buff=0.48, aligned_edge=UP)
+        s2 = _mile_lbl(HUNDRED_DAY_PLAN_AR, "من بدئها", "#FFC8D4", 2.35, 38)
+        s3 = _mile_lbl("الشرط", "إعلان النتائج", "#B8E6FF", 3.05, 38)
+        d1 = _v_divider(height=1.7, color=GOLD, opacity=0.45)
+        d2 = _v_divider(height=1.7, color=SKY, opacity=0.45)
+        labels = rtl_row(s1, d1, s2, d2, s3, buff=0.36, aligned_edge=UP)
 
         body = Group(track_grp, labels).arrange(DOWN, buff=0.38)
         g.place_in_body(body, header_mob=hdr, gap=0.48)
@@ -582,13 +582,13 @@ class S115DraftMustSettle(ShotScene):
 
 
 class S116DataAndResearchers(ShotScene):
-    """Animated citizen data-shield & researcher protection diagram feeding 3 legal safeguard rows."""
+    """Direct unboxed citizen data-shield & researcher protection diagram feeding 3 legal safeguard rows."""
 
-    RETIRED_LEGACY_PLATES = ("pexels_17155842.jpg",)
+    RETIRED_LEGACY_PLATES = ("ch08_10/servers_corridor.jpg",)
 
     def construct(self):
         p = CH11_PLATES.plate(
-            "ch08_10/servers_corridor.jpg",
+            "pexels_17155842.jpg",
             darken=0.58,
             tint=0.44,
             blur=3,
@@ -598,21 +598,30 @@ class S116DataAndResearchers(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("حماية بنص قانوني صريح", accent=TEAL, title_size=62)
 
-        # RIGHT: Concentric Citizen Data-Shield & Lock Diagram (direct unboxed glyph)
-        outer_r = _mark_lint_ignore(Circle(radius=1.36, fill_color=C.SURFACE_DEEP, fill_opacity=0.90, stroke_color=TEAL, stroke_width=3.2))
-        sweep_a = _mark_lint_ignore(Arc(radius=1.52, start_angle=0.4, angle=4.2, color=GOLD, stroke_width=3.2))
-        shield_ic = _direct_icon("shield-lock-fill", TEAL, height=1.02, bg=C.SURFACE_DEEP)
-        shield_rig = Group(outer_r, sweep_a, shield_ic)
+        # RIGHT: Clean direct unboxed shield glyph + gold accent rule (zero circle wrapper)
+        shield_ic = _direct_icon("shield-lock-fill", TEAL, height=2.15, bg=C.BG)
+        shield_rule = _accent_rule(1.80, GOLD)
+        shield_lbl = fit_arabic_text(
+            "حماية قانونية",
+            max_width=3.45,
+            size=38,
+            color=C.GOLD_LIGHT,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        shield_rig = Group(shield_ic, shield_rule, shield_lbl).arrange(DOWN, buff=0.22)
 
         divider = _v_divider(height=3.4, color=TEAL, opacity=0.48)
 
         # LEFT: 3 Single-line Legal Safeguard Rows with crisp right-edge accent rules
-        i1 = _editorial_line("حماية بيانات المواطنين", TEAL, max_width=7.10, size=38)
-        i2 = _editorial_line("ضوابط البيانات الحساسة", CORAL, max_width=7.10, size=38)
-        i3 = _editorial_line("ضمان حقوق الباحثين", GOLD, max_width=7.10, size=38)
+        i1 = _editorial_line("حماية بيانات المواطنين", TEAL, max_width=6.60, size=38)
+        i2 = _editorial_line("ضوابط البيانات الحساسة", CORAL, max_width=6.60, size=38)
+        i3 = _editorial_line("ضمان حقوق الباحثين", GOLD, max_width=6.60, size=38)
         items = rtl_stack(i1, i2, i3, buff=0.48, aligned_edge=RIGHT)
 
-        body = rtl_row(shield_rig, divider, items, buff=0.36)
+        body = rtl_row(shield_rig, divider, items, buff=0.40)
         g.place_in_body(body, header_mob=hdr, gap=0.44)
         cine(self, p, hdr, [(shield_rig, "grow"), (divider, "fade"), (i1, "rise"), (i2, "rise"), (i3, "rise")], **_hdr_kw(g, hdr))
         _play_live_beats(
@@ -621,8 +630,8 @@ class S116DataAndResearchers(ShotScene):
             lambda: [
                 (
                     [
-                        Rotate(sweep_a, angle=math.pi * 0.9),
-                        Indicate(shield_ic, scale_factor=1.14, color=GOLD),
+                        Indicate(shield_ic, scale_factor=1.12, color=GOLD),
+                        Indicate(shield_rule, scale_factor=1.14, color=TEAL),
                     ],
                     1.15,
                     EASE.expressive,
@@ -638,8 +647,8 @@ class S117PrepareNotPublish(ShotScene):
 
     def construct(self):
         p = CH11_PLATES.plate(
-            "s91_privacy_law_draft_only.jpg",
-            darken=0.44,
+            "s111_test_transparent_account.jpg",
+            darken=0.34,
             tint=0.46,
             blur=3,
             focus=(0.5, 0.45),
@@ -650,7 +659,7 @@ class S117PrepareNotPublish(ShotScene):
         hdr = g.header_zone("المسودة: وين الدليل؟", accent=GOLD, title_size=62)
 
         # RIGHT: Sealed Envelope Column (direct 1.33x inline icon on exact horizontal line)
-        r_ttl = fit_arabic_text("بلا إعلان إعداد", max_width=4.05, size=38, color=TEAL, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        r_ttl = fit_arabic_text("بلا إعلان إعداد", max_width=4.05, size=38, color=C.TEAL_LIGHT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         r_head = _icon_text_inline("envelope-fill", r_ttl, TEAL, buff=0.18, bg=C.BG)
         r_body = ar_paragraph("غياب مصدر الوعد وبدايته هو وحده جواب واضح", max_width=4.85, size=38, color=CREAM)
         right_col = rtl_stack(_accent_rule(1.5, TEAL), r_head, r_body, buff=0.22, aligned_edge=RIGHT)
@@ -658,7 +667,7 @@ class S117PrepareNotPublish(ShotScene):
         divider = _v_divider(height=3.5, color=GOLD, opacity=0.48)
 
         # LEFT: Locked Unpublished Document Column (direct 1.33x inline icon on exact horizontal line)
-        l_ttl = fit_arabic_text("انكتبت بلا نشر", max_width=4.05, size=38, color=CORAL, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        l_ttl = fit_arabic_text("انكتبت بلا نشر", max_width=4.05, size=38, color="#FFC8D4", bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         l_head = _icon_text_inline("file-earmark-lock2-fill", l_ttl, CORAL, buff=0.18, bg=C.BG)
         l_body = ar_paragraph("خطوة إجرائية صارت، بس الشفافية ما تحققت", max_width=4.85, size=38, color=CREAM)
         left_col = rtl_stack(_accent_rule(1.5, CORAL), l_head, l_body, buff=0.22, aligned_edge=RIGHT)
@@ -692,11 +701,9 @@ class S117PrepareNotPublish(ShotScene):
 class S117bHundredDayRequirements(ShotScene):
     """Animated 3-stage 100-day milestone progress bar (البداية → النهاية → النتائج)."""
 
-    RETIRED_LEGACY_PLATES = ("s117b_hundred_day_requirements.jpg",)
-
     def construct(self):
         p = CH11_PLATES.plate(
-            "baghdad_skyline.jpg",
+            "s117b_hundred_day_requirements.jpg",
             darken=0.44,
             tint=0.44,
             blur=3,
@@ -726,9 +733,9 @@ class S117bHundredDayRequirements(ShotScene):
                 aligned_edge=RIGHT,
             )
 
-        s1 = _stage("البداية", "تاريخ الانطلاق", TEAL, 3.55)
-        s2 = _stage("النهاية", "موعد الختام", GOLD, 3.15)
-        s3 = _stage("النتائج", "أرقام معلنة", VIOLET, 3.15)
+        s1 = _stage("البداية", "تاريخ الانطلاق", C.TEAL_LIGHT, 3.55)
+        s2 = _stage("النهاية", "موعد الختام", C.GOLD_LIGHT, 3.15)
+        s3 = _stage("النتائج", "أرقام معلنة", "#E2D9FF", 3.15)
         lbl_row = rtl_row(s1, s2, s3, buff=0.48, aligned_edge=UP)
 
         body = Group(rail_grp, lbl_row).arrange(DOWN, buff=0.38)
@@ -1234,11 +1241,9 @@ class S122Verdict(ShotScene):
 class S123Year2015(ShotScene):
     """Animated 2015–2024 historical gap bridge with live counters (2015, 11,000, 9 سنين)."""
 
-    RETIRED_LEGACY_PLATES = ("s123_year_2015_warning.jpg",)
-
     def construct(self):
         p = CH11_PLATES.plate(
-            "archive.jpg",
+            "s123_year_2015_warning.jpg",
             darken=0.58,
             tint=0.44,
             blur=3,
@@ -1259,9 +1264,9 @@ class S123Year2015(ShotScene):
             lbl = fit_arabic_text(label, max_width=max_w, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
             return rtl_stack(rule, pri, lbl, buff=0.16, aligned_edge=RIGHT)
 
-        c1 = _hist_col(SCIENCE_MERGER_YEAR_AR, "دمج العلوم", CORAL, max_w=2.80, is_num=True)
-        c2 = _hist_col(RESEARCH_AUTHORITY_STAFF_2015_AR, "موظف تحولوا", GOLD, max_w=3.50, is_num=True)
-        c3 = _hist_col(SCIENCE_NO_LAW_YEARS_AR, "بلا غطاء قانوني", CORAL, max_w=3.95, is_num=False)
+        c1 = _hist_col(SCIENCE_MERGER_YEAR_AR, "دمج العلوم", "#FFC8D4", max_w=2.80, is_num=True)
+        c2 = _hist_col(RESEARCH_AUTHORITY_STAFF_2015_AR, "موظف تحولوا", C.GOLD_LIGHT, max_w=3.50, is_num=True)
+        c3 = _hist_col(SCIENCE_NO_LAW_YEARS_AR, "بلا غطاء قانوني", "#FFC8D4", max_w=3.95, is_num=False)
         d1 = _v_divider(height=2.0, color=C.BORDER, opacity=0.48)
         d2 = _v_divider(height=2.0, color=C.BORDER, opacity=0.48)
         row = rtl_row(c1, d1, c2, d2, c3, buff=0.30, aligned_edge=UP)
@@ -1270,7 +1275,7 @@ class S123Year2015(ShotScene):
             "فجوة بلا قانون",
             1.0,
             value_text="2015 – 2024",
-            color=CORAL,
+            color="#FFC8D4",
             width=10.8,
             height=0.28,
             label_size=38,

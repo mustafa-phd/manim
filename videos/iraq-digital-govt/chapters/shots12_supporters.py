@@ -41,27 +41,27 @@ from chapters._helpers import (
     ar,
     ar_paragraph,
     cine_linear_hud as cine,
+    counter_num as _counter_num,
+    direct_icon as _direct_icon,
     framed_portrait_clean,
+    icon_text_inline as _icon_text_inline,
+    mini_meter as _mini_meter,
+    play_live_beats as _play_live_beats,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
     rtl_stack,
 )
-from chapters.shots11_data import (
-    _accent_rule,
-    _bottom_strip,
-    _counter_num,
-    _direct_icon,
-    _editorial_line,
-    _icon_text_inline,
-    _mark_lint_ignore,
-    _mini_meter,
-    _play_live_beats,
-    _v_divider,
-)
 from components import ShotScene
 from components.arabic import ar_numeric_expr
 from components.badges import bignum, fit_arabic_text
+from components.layout import (
+    accent_rule as _accent_rule,
+    bottom_strip as _bottom_strip,
+    editorial_line as _editorial_line,
+    mark_lint_ignore as _mark_lint_ignore,
+    v_divider as _v_divider,
+)
 from components.shot_helpers import _hdr_kw, play_rehook_beat as _play_rehook_beat
 from components.tokens import C, EASE
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
@@ -211,7 +211,7 @@ class S93ScatteredFields(ShotScene):
 
     def construct(self):
         p = CH11_PLATES.plate(
-            "ch02_04/boardroom.jpg",
+            "pexels_7968067.jpg",
             darken=0.46,
             tint=0.44,
             blur=3,
@@ -222,9 +222,9 @@ class S93ScatteredFields(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("حجة المؤيدين: ملفات مبعثرة", accent=GOLD, title_size=58)
 
-        p1 = _node_pillar("diagram-3-fill", "التحول", "المنصات", TEAL, max_width=3.20, title_size=38)
-        p2 = _node_pillar("cpu-fill", "الذكاء", "البيانات", VIOLET, max_width=3.20, title_size=38)
-        p3 = _node_pillar("shield-lock-fill", "الأمن", "الحماية", SKY, max_width=3.20, title_size=38)
+        p1 = _node_pillar("diagram-3-fill", "التحول", "المنصات", C.TEAL_LIGHT, max_width=3.20, title_size=38)
+        p2 = _node_pillar("cpu-fill", "الذكاء", "البيانات", "#E2D9FF", max_width=3.20, title_size=38)
+        p3 = _node_pillar("shield-lock-fill", "الأمن", "الحماية", "#B8E6FF", max_width=3.20, title_size=38)
         pillars = rtl_row(p1, p2, p3, buff=1.80, aligned_edge=UP)
 
         # Converging vertical conduits + horizontal bus bar + live glowing packets
@@ -240,7 +240,7 @@ class S93ScatteredFields(ShotScene):
 
         bottom = _bottom_strip(
             "تشكيلات مكتب رئيس الوزراء — 2025",
-            GOLD,
+            C.GOLD_LIGHT,
             width=10.8,
             size=38,
         )
@@ -285,7 +285,7 @@ class S93bAhmedKazem(ShotScene):
 
     def construct(self):
         p = CH11_PLATES.plate(
-            "baghdad_clean.jpg",
+            "s111_test_law_transparency.jpg",
             darken=0.58,
             tint=0.44,
             blur=3,
@@ -304,7 +304,7 @@ class S93bAhmedKazem(ShotScene):
             border_width=10,
             focus=(0.5, 0.22),
         )
-        caption = ar("أحمد كاظم", size=38, color=TEAL)
+        caption = ar("أحمد كاظم", size=38, color=C.TEAL_LIGHT)
         speaker = Group(portrait, caption).arrange(DOWN, buff=0.04)
 
         divider = _v_divider(height=3.6, color=TEAL, opacity=0.48)
@@ -314,7 +314,7 @@ class S93bAhmedKazem(ShotScene):
             "خبير تحول رقمي",
             max_width=6.30,
             size=38,
-            color=C.TEXT_SOFT,
+            color=CREAM,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
@@ -434,11 +434,11 @@ class S94NoMinisterNoBudget(ShotScene):
 class S95MinisterSolved(ShotScene):
     """Commanding 2:3 portrait of Mohammed al-Darraji on RIGHT + animated 3-indicator status dashboard on LEFT."""
 
-    RETIRED_LEGACY_PLATES = ("pexels_3778622.jpg",)
+    RETIRED_LEGACY_PLATES = ("s94_cabinet_table_chair.jpg",)
 
     def construct(self):
         p = CH11_PLATES.bleed(
-            "s94_cabinet_table_chair.jpg",
+            "pexels_3778622.jpg",
             side="left",
             frac=0.44,
             darken=0.56,
@@ -457,13 +457,13 @@ class S95MinisterSolved(ShotScene):
             border_width=10,
             focus=(0.5, 0.22),
         )
-        minister_caption = ar("محمد الدراجي", size=38, color=GOLD)
+        minister_caption = ar("محمد الدراجي", size=38, color=C.GOLD_LIGHT)
         minister = Group(minister_portrait, minister_caption).arrange(DOWN, buff=0.04)
 
         divider = _v_divider(height=3.6, color=GOLD, opacity=0.48)
 
         # 3-Indicator Status Dashboard (crisp accent bar + label + live status meter)
-        s1 = _editorial_line("صار إلها وزير يمثلها", TEAL, max_width=6.30, size=38, color=TEAL)
+        s1 = _editorial_line("صار إلها وزير يمثلها", TEAL, max_width=6.30, size=38, color=C.TEAL_LIGHT)
         m1 = _mini_meter(0.95, TEAL, width=5.80, height=0.14)
         b1 = rtl_stack(s1, m1, buff=0.10, aligned_edge=RIGHT)
 
@@ -471,7 +471,7 @@ class S95MinisterSolved(ShotScene):
         m2 = _mini_meter(0.20, GOLD, width=5.80, height=0.14)
         b2 = rtl_stack(s2, m2, buff=0.10, aligned_edge=RIGHT)
 
-        s3 = _editorial_line("بلا ميزانية مستقلة", CORAL, max_width=6.30, size=38, color=CORAL)
+        s3 = _editorial_line("بلا ميزانية مستقلة", CORAL, max_width=6.30, size=38, color="#FFC8D4")
         m3 = _mini_meter(0.05, CORAL, width=5.80, height=0.14)
         b3 = rtl_stack(s3, m3, buff=0.10, aligned_edge=RIGHT)
 
@@ -738,11 +738,9 @@ class S98Instructions2025(ShotScene):
 class S99MarketActivation(ShotScene):
     """Animated market-activation growth curve & supply-demand node diagram."""
 
-    RETIRED_LEGACY_PLATES = ("s99_market_esignature_activation.jpg",)
-
     def construct(self):
         p = CH11_PLATES.plate(
-            "baghdad_skyline.jpg",
+            "s99_market_esignature_activation.jpg",
             darken=0.58,
             tint=0.44,
             blur=3,
@@ -753,7 +751,7 @@ class S99MarketActivation(ShotScene):
         hdr = g.header_zone("التشريع وحده ما يكفي", accent=GOLD, title_size=60)
 
         # RIGHT: Legislation Supply Column (clean hairline rule + meter, no icon badge)
-        r_ttl = fit_arabic_text("التشريع", max_width=4.80, size=38, color=TEAL, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        r_ttl = fit_arabic_text("التشريع", max_width=4.80, size=38, color=C.TEAL_LIGHT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         r_body = ar_paragraph("قانون التوقيع موجود والتعليمات نُشرت 2025", max_width=4.80, size=38, color=CREAM)
         r_meter = _mini_meter(1.0, TEAL, width=4.60, height=0.14)
         right_col = rtl_stack(_accent_rule(1.5, TEAL), r_ttl, r_meter, r_body, buff=0.22, aligned_edge=RIGHT)
@@ -778,7 +776,7 @@ class S99MarketActivation(ShotScene):
         curve_dot.set_stroke(CORAL, width=3.0)
         chart_viz = Group(axis_h, axis_v, flat_curve, curve_dot)
 
-        l_ttl = fit_arabic_text("السوق؟", max_width=4.95, size=38, color=CORAL, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        l_ttl = fit_arabic_text("السوق؟", max_width=4.95, size=38, color="#FFC8D4", bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         l_body = ar_paragraph("الاستخدام غير معلوم والمعيار بالتطبيق", max_width=4.95, size=38, color=CREAM)
         left_col = rtl_stack(chart_viz, l_ttl, l_body, buff=0.18, aligned_edge=RIGHT)
 

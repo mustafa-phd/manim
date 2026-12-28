@@ -106,8 +106,10 @@ def _official_seal(radius: float = 0.42, color: str = GOLD) -> VGroup:
 class S66NoExplanation(ShotScene):
     """Official Gazette Decree Document with animated laser scanline & magnifying '?' lens + flatline silence meter."""
 
+    RETIRED_LEGACY_PLATES = ("empty_office.jpg",)
+
     def construct(self):
-        p = plate("empty_office.jpg", darken=0.36, tint=0.52)
+        p = plate("ch11_14/s112_draft_law_signing.jpg", darken=0.38, tint=0.50)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ليش اختفى اسم العلوم؟",
@@ -116,7 +118,7 @@ class S66NoExplanation(ShotScene):
         )
 
         # RIGHT: Official Gazette Document with Magnifying Glass + Laser Scanline
-        doc_hdr = ar_title("الوقائع الرسمية", size=38, color=GOLD, max_width=4.4, alignment="RIGHT", strict_single_line=True)
+        doc_hdr = ar_title("الوقائع الرسمية", size=38, color=C.GOLD_LIGHT, max_width=4.4, alignment="RIGHT", strict_single_line=True)
         doc_div = divider(color=GOLD, width=4.1, stroke_width=2.0, opacity=0.6)
         doc_top = VGroup(doc_hdr, doc_div).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
         doc_lines = VGroup(*[
@@ -144,7 +146,7 @@ class S66NoExplanation(ShotScene):
         gazette_prop = VGroup(sheet, doc_inner, scanline, magnifier)
 
         # LEFT: Official Silence Flatline Waveform + Concise Statement
-        l_head = ar_title("بلا تفسير رسمي", size=38, color=CORAL, max_width=5.4, alignment="RIGHT", strict_single_line=True)
+        l_head = ar_title("بلا تفسير رسمي", size=38, color="#FFC8D4", max_width=5.4, alignment="RIGHT", strict_single_line=True)
         wave_pts = [
             np.array([2.4, 0.0, 0.0]),
             np.array([1.2, 0.0, 0.0]),
@@ -580,7 +582,7 @@ class S73PmGuarantee(ShotScene):
     """Large 2:3 Ali al-Zaidi portrait + Official Administrative Directive Document, Signature & Binding Gauge."""
 
     def construct(self):
-        p = plate("s86_digital_sovereignty_center.jpg", darken=0.40, tint=0.50)
+        p = plate("ch11_14/pexels_744461.jpg", darken=0.40, tint=0.50)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ضمانة بتوجيه… مو بقانون",
@@ -596,11 +598,11 @@ class S73PmGuarantee(ShotScene):
             border_width=10,
             focus=(0.5, 0.22),
         )
-        caption = ar_title("علي الزيدي", size=38, color=GOLD, max_width=3.20, alignment="CENTER", strict_single_line=True)
+        caption = ar_title("علي الزيدي", size=38, color=C.GOLD_LIGHT, max_width=3.20, alignment="CENTER", strict_single_line=True)
         right_unit = Group(portrait, caption).arrange(DOWN, buff=0.08)
 
         # LEFT: Official Directive Header + Concise Explanation + Binding Strength Bar
-        d_head = ar_title("توجيه 28 تشرين الأول", size=38, color=CORAL, max_width=6.2, alignment="RIGHT", strict_single_line=True)
+        d_head = ar_title("توجيه 28 تشرين الأول", size=38, color="#FFC8D4", max_width=6.2, alignment="RIGHT", strict_single_line=True)
         d_rule = divider(color=CORAL, width=6.15, stroke_width=2.2, opacity=0.65)
         d_body = ar_paragraph(
             "توجيه إداري يحفظ المخصصات\nلكنه ليس قانوناً ملزماً",
@@ -615,7 +617,7 @@ class S73PmGuarantee(ShotScene):
             0.25,
             value_text="إداري",
             is_percent=False,
-            color=CORAL,
+            color="#FFC8D4",
             width=6.15,
             height=0.18,
             label_size=38,
