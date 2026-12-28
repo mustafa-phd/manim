@@ -169,7 +169,7 @@ class S56TheCompany(ShotScene, ThreeDScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الشركة العامة للأنظمة",
-            kicker="تابعة لوزارة الصناعة · ١٥ كانون الأول",
+            kicker="تابعة لوزارة الصناعة · 15 كانون الأول",
             accent=GOLD,
             title_size=50,
         )
@@ -426,7 +426,7 @@ class S62NameShrunk(ShotScene, ThreeDScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الاسم المختفي بالواجهة",
-            kicker="تصويت ١٥ تشرين الأول مقابل الموقع",
+            kicker="تصويت 15 تشرين الأول مقابل الموقع",
             accent=CORAL,
             title_size=50,
         )

@@ -623,7 +623,7 @@ class S08PaperMaze(ShotScene, ThreeDScene):
         )
 
         g1 = glass_card(
-            "١. عراق باس",
+            "1. عراق باس",
             body="تطبيق موحد",
             accent=TEAL,
             icon_name="phone-fill",
@@ -635,7 +635,7 @@ class S08PaperMaze(ShotScene, ThreeDScene):
             accent_bar="right",
         )
         g2 = glass_card(
-            "٢. صفر نقد",
+            "2. صفر نقد",
             body="تقليل الكاش",
             accent=GOLD,
             icon_name="wallet-fill",
@@ -647,7 +647,7 @@ class S08PaperMaze(ShotScene, ThreeDScene):
             accent_bar="right",
         )
         g3 = glass_card(
-            "٣. توطين البيانات",
+            "3. توطين البيانات",
             body="سحابة وطنية",
             accent=SKY,
             icon_name="cloud-fill",
@@ -659,7 +659,7 @@ class S08PaperMaze(ShotScene, ThreeDScene):
             accent_bar="right",
         )
         g4 = glass_card(
-            "٤. الثانية بعد النفط",
+            "4. الثانية بعد النفط",
             body="إيرادات جديدة",
             accent=CORAL,
             icon_name="cash-stack",

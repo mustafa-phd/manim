@@ -478,7 +478,7 @@ class S74CourtCase(ShotScene, ThreeDScene):
             ],
             left_items=[
                 "نقل هيئة قانونية بقرار؟",
-                "متى يتعدّل قانون ١٧؟",
+                "متى يتعدّل قانون 17؟",
             ],
             right_accent=CORAL,
             left_accent=GOLD,
