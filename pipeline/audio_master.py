@@ -2843,6 +2843,30 @@ def build_mix_cmd(
     ]
 
 
+def _build_loudnorm_filter(
+    *,
+    target_lufs: float = -14.0,
+    true_peak_dbtp: float = -1.0,
+    lra: float = 11.0,
+    measured_loudnorm: Mapping[str, object] | None = None,
+    print_format: str | None = None,
+) -> str:
+    """Build the single canonical FFmpeg EBU R128 `loudnorm` filter stage (-14.0 LUFS / -1.0 dBTP)."""
+    ln = f"loudnorm=I={float(target_lufs):.1f}:TP={float(true_peak_dbtp):.1f}:LRA={float(lra):.0f}"
+    if measured_loudnorm is not None:
+        ln += (
+            f":measured_I={measured_loudnorm['input_i']}"
+            f":measured_TP={measured_loudnorm['input_tp']}"
+            f":measured_LRA={measured_loudnorm['input_lra']}"
+            f":measured_thresh={measured_loudnorm['input_thresh']}"
+            f":offset={measured_loudnorm['target_offset']}"
+            ":linear=true"
+        )
+    if print_format:
+        ln += f":print_format={print_format}"
+    return ln
+
+
 def build_normalise_pass2_cmd(
     src: str | Path,
     dst: str | Path,
@@ -2861,9 +2885,12 @@ def build_normalise_pass2_cmd(
     if pad_duration_s is not None and pad_duration_s > 0.0:
         stages.append(f"apad=whole_dur={float(pad_duration_s):.6f}")
     stages.append(
-        f"loudnorm=I={lufs}:TP={tp}:LRA={lra}:measured_I={measured['input_i']}"
-        f":measured_TP={measured['input_tp']}:measured_LRA={measured['input_lra']}"
-        f":measured_thresh={measured['input_thresh']}:offset={measured['target_offset']}:linear=true"
+        _build_loudnorm_filter(
+            target_lufs=lufs,
+            true_peak_dbtp=tp,
+            lra=lra,
+            measured_loudnorm=measured,
+        )
     )
     stages.append(resample)
     if trim_duration_s is not None and trim_duration_s > 0.0:
@@ -2934,26 +2961,20 @@ def _normalise_mix_wav_in_process(
     timeout: float = DEFAULT_FINALIZE_TIMEOUT,
 ) -> None:
     """Execute 2-pass linear loudnorm from ``src`` to 48 kHz ``pcm_f32le`` ``dst``."""
-    base = f"loudnorm=I={lufs}:TP={tp}:LRA=11"
-    proc = _run_cmd(
-        ["ffmpeg", "-hide_banner", "-i", _safe_ffmpeg_io_path(src, label="src"),
-         "-af", f"{base}:print_format=json", "-f", "null", "-"],
-        timeout=timeout,
-    )
-    measured = _parse_loudnorm_json(proc.stderr)
-    if _is_valid_loudnorm_stats(measured):
+    measured = _measure_loudnorm_pass1(src, target_lufs=lufs, true_peak_dbtp=tp, timeout=timeout)
+    if measured is not None:
         _run_cmd(build_normalise_pass2_cmd(src, dst, lufs, tp, measured, use_soxr=use_soxr), timeout=timeout)
         return
     src_dur = _probe_audio_duration_safe(src)
     if src_dur is not None and src_dur < MIN_LOUDNORM_DURATION_S:
-        proc_pad = _run_cmd(
-            ["ffmpeg", "-hide_banner", "-i", _safe_ffmpeg_io_path(src, label="src"),
-             "-af", f"apad=whole_dur={LOUDNORM_SHORT_CLIP_PAD_S:.6f},{base}:print_format=json",
-             "-f", "null", "-"],
+        measured_pad = _measure_loudnorm_pass1(
+            src,
+            target_lufs=lufs,
+            true_peak_dbtp=tp,
+            pad_duration_s=LOUDNORM_SHORT_CLIP_PAD_S,
             timeout=timeout,
         )
-        measured_pad = _parse_loudnorm_json(proc_pad.stderr)
-        if _is_valid_loudnorm_stats(measured_pad):
+        if measured_pad is not None:
             _run_cmd(
                 build_normalise_pass2_cmd(
                     src, dst, lufs, tp, measured_pad,
@@ -3302,19 +3323,15 @@ def build_tts_mastering_filter(
     if include_loudnorm:
         if pad_duration_s is not None and pad_duration_s > 0.0:
             stages.append(f"apad=whole_dur={float(pad_duration_s):.6f}")
-        ln = f"loudnorm=I={float(target_lufs):.1f}:TP={float(true_peak_dbtp):.1f}:LRA={float(lra):.0f}"
-        if measured_loudnorm is not None:
-            ln += (
-                f":measured_I={measured_loudnorm['input_i']}"
-                f":measured_TP={measured_loudnorm['input_tp']}"
-                f":measured_LRA={measured_loudnorm['input_lra']}"
-                f":measured_thresh={measured_loudnorm['input_thresh']}"
-                f":offset={measured_loudnorm['target_offset']}"
-                ":linear=true"
+        stages.append(
+            _build_loudnorm_filter(
+                target_lufs=target_lufs,
+                true_peak_dbtp=true_peak_dbtp,
+                lra=lra,
+                measured_loudnorm=measured_loudnorm,
+                print_format=print_format,
             )
-        if print_format:
-            ln += f":print_format={print_format}"
-        stages.append(ln)
+        )
         need_post_resample = (
             (print_format != "json")
             if include_post_loudnorm_resample is None
@@ -3641,7 +3658,12 @@ def _measure_loudnorm_pass1(
 ) -> dict[str, object] | None:
     """Run pass-1 EBU R128 loudnorm analysis (`-vn`, `-f null -`) without redundant 48 kHz resampling."""
     safe_media = _guard_media_path(media_path, label="media_path")
-    base_ln = f"loudnorm=I={float(target_lufs):.1f}:TP={float(true_peak_dbtp):.1f}:LRA={float(lra):.0f}:print_format=json"
+    base_ln = _build_loudnorm_filter(
+        target_lufs=target_lufs,
+        true_peak_dbtp=true_peak_dbtp,
+        lra=lra,
+        print_format="json",
+    )
     af = f"apad=whole_dur={float(pad_duration_s):.6f},{base_ln}" if (pad_duration_s and pad_duration_s > 0.0) else base_ln
     proc = subprocess.run(
         [
@@ -3835,13 +3857,10 @@ def _build_export_audio_filter(
     resample = _resample_48k_filter(use_soxr=use_soxr)
     if apply_loudnorm:
         if measured_loudnorm is not None:
-            ln = (
-                f"loudnorm=I={lufs:.1f}:TP={tp:.1f}:LRA=11"
-                f":measured_I={measured_loudnorm['input_i']}"
-                f":measured_TP={measured_loudnorm['input_tp']}"
-                f":measured_LRA={measured_loudnorm['input_lra']}"
-                f":measured_thresh={measured_loudnorm['input_thresh']}"
-                f":offset={measured_loudnorm['target_offset']}:linear=true"
+            ln = _build_loudnorm_filter(
+                target_lufs=lufs,
+                true_peak_dbtp=tp,
+                measured_loudnorm=measured_loudnorm,
             )
             af_stages.append(resample)
             if loudnorm_pad_duration_s is not None and loudnorm_pad_duration_s > 0.0:
@@ -4336,7 +4355,11 @@ def measure_loudness(
         raise ValueError(f"Unsupported loudness standard: {standard!r}")
     safe_media = _guard_media_path(media_path, label="media_path")
     target = LOUDNESS_TARGETS[standard]
-    base_ln = f"loudnorm=I={target['lufs']:.1f}:TP={target['tp']:.1f}:LRA=11:print_format=json"
+    base_ln = _build_loudnorm_filter(
+        target_lufs=target["lufs"],
+        true_peak_dbtp=target["tp"],
+        print_format="json",
+    )
     proc = subprocess.run(
         [
             "ffmpeg", "-hide_banner", "-y", "-vn",

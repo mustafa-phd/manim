@@ -2706,7 +2706,7 @@ def export_episode_clips(
 
 
 def render_smoke_stills(
-    out_dir=Path("/tmp"),
+    out_dir: str | Path | None = None,
     shots=None,
     modified_only=True,
     base_ref=None,
@@ -2715,17 +2715,16 @@ def render_smoke_stills(
     media_dir: str | Path | None = None,
     episode: str | Path | None = None,
 ):
-    """Render fast HD (1280x720) smoke-test stills.
+    """Render fast HD (1280x720) smoke-test stills into a unique isolated output directory.
 
-    By default (modified_only=True), renders ONLY shots modified in git diff and skips
-    untouched shots. Pass explicit `shots` to render only specific shot class(es), or
-    `modified_only=False` to render all DEFAULT_SMOKE_TARGETS. Supports bounded parallel
-    execution (`workers > 1`) with isolated per-target `--media_dir` directories.
+    By default (`out_dir=None`), allocates a unique temp directory (`manim_smoke_*`) instead
+    of writing to bare `/tmp`, and renders each target in an isolated `--media_dir` so
+    concurrent runs never clobber each other.
     """
     if workers < 1:
         raise ValueError(f"workers must be >= 1, got {workers}")
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = Path(out_dir) if out_dir is not None else Path(tempfile.mkdtemp(prefix="manim_smoke_"))
+    out_path.mkdir(parents=True, exist_ok=True)
     targets = resolve_smoke_targets(
         shots=shots,
         modified_only=modified_only,
@@ -2750,39 +2749,25 @@ def render_smoke_stills(
             imgs = sorted(m_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
             if not imgs:
                 raise FileNotFoundError(f"Smoke PNG not found for {cls_name}")
-            dest = out_dir / out_name
+            dest = out_path / out_name
             _atomic_copy_file(imgs[0], dest)
             return dest
 
-        if workers > 1:
-            with tempfile.TemporaryDirectory(prefix=f"manim_smoke_{cls_name}_") as tmp_dir:
-                m_dir = Path(tmp_dir)
-                cmd = [
-                    sys.executable, "-m", "manim", "render", "-s",
-                    "-r", PREVIEW_PNG_MANIM_RES, "--format", "png",
-                    "--media_dir", str(m_dir),
-                    str(REPO_ROOT / fname), cls_name,
-                ]
-                subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
-                imgs = sorted(m_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
-                if not imgs:
-                    raise FileNotFoundError(f"Smoke PNG not found for {cls_name}")
-                dest = out_dir / out_name
-                _atomic_copy_file(imgs[0], dest)
-                return dest
-
-        cmd = [
-            sys.executable, "-m", "manim", "render", "-s",
-            "-r", PREVIEW_PNG_MANIM_RES, "--format", "png",
-            str(REPO_ROOT / fname), cls_name,
-        ]
-        subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
-        imgs = sorted(MEDIA_DIR.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
-        if not imgs:
-            raise FileNotFoundError(f"Smoke PNG not found for {cls_name}")
-        dest = out_dir / out_name
-        _atomic_copy_file(imgs[0], dest)
-        return dest
+        with tempfile.TemporaryDirectory(prefix=f"manim_smoke_{cls_name}_") as tmp_dir:
+            m_dir = Path(tmp_dir)
+            cmd = [
+                sys.executable, "-m", "manim", "render", "-s",
+                "-r", PREVIEW_PNG_MANIM_RES, "--format", "png",
+                "--media_dir", str(m_dir),
+                str(REPO_ROOT / fname), cls_name,
+            ]
+            subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
+            imgs = sorted(m_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
+            if not imgs:
+                raise FileNotFoundError(f"Smoke PNG not found for {cls_name}")
+            dest = out_path / out_name
+            _atomic_copy_file(imgs[0], dest)
+            return dest
 
     return _run_batch_parallel(targets, _render_target, workers=workers, key_fn=lambda t: t[1])
 
@@ -3078,7 +3063,7 @@ def _build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--metadata", help="Optional metadata file for --package.")
     parser.add_argument("--sources", help="Optional sources JSON (e.g. plan/sources.json) for --package.")
     parser.add_argument("--qc-json", help="Optional qc.json path to embed in --package manifest.")
-    parser.add_argument("--smoke", action="store_true", help="Render smoke-test PNG stills to /tmp.")
+    parser.add_argument("--smoke", action="store_true", help="Render smoke-test PNG stills to a unique temp directory.")
     parser.add_argument("--export-clips", action="store_true", help="Render every shot Scene at exact HD (1280x720) PNG into clips/.")
     parser.add_argument("--shots", action="append", help="Render ONLY specified shot class(es) (comma-separated or repeated).")
     parser.add_argument("--section", help="Render targeted section or shot group (e.g. S01Hook, ch01).")

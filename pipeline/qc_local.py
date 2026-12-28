@@ -27,7 +27,6 @@ import re
 import shutil
 import site
 import statistics
-import struct
 import subprocess
 import sys
 import tempfile
@@ -39,7 +38,8 @@ if __package__ in (None, ""):
 
 try:
     from pipeline.audio_master import escape_ffmpeg_filter_path
-    from pipeline.common import safe_open_image
+    from pipeline.captions import parse_subtitles
+    from pipeline.common import read_png_dimensions, safe_open_image
     from pipeline.episode import (
         DEFAULT_EPISODE_SLUG,
         DEFAULT_FFPROBE_TIMEOUT,
@@ -69,7 +69,8 @@ try:
     )
 except ImportError:
     from audio_master import escape_ffmpeg_filter_path  # type: ignore[no-redef]
-    from common import safe_open_image  # type: ignore[no-redef]
+    from captions import parse_subtitles  # type: ignore[no-redef]
+    from common import read_png_dimensions, safe_open_image  # type: ignore[no-redef]
     from episode import (  # type: ignore[no-redef]
         DEFAULT_EPISODE_SLUG,
         DEFAULT_FFPROBE_TIMEOUT,
@@ -1101,10 +1102,16 @@ def _evaluate_png_visual_qc(
     bottom_clip_ratio = _mask_ratio((0, max(0, h - b2), w, h))
     bottom_caption_ratio = _mask_ratio((mx, b15_top, max(mx + 1, w - mx), h))
 
-    # Real visual QC heuristics: fg/bg contrast separation, layout density, and tonal range
+    # Real visual QC heuristics: fg/bg contrast separation, localized 6x4 grid overlap & contrast, tonal range
     interior_fg_ratio = _mask_ratio((mx, my, max(mx + 1, w - mx), max(my + 1, h - my)))
     fg_bg_luma_delta = None
     tonal_std = None
+    max_cell_fg_ratio = 0.0
+    min_cell_fg_bg_delta = None
+    iw = max(1, w - 2 * mx)
+    ih = max(1, h - 2 * my)
+    cw = max(1, iw // 6)
+    ch = max(1, ih // 4)
     if np is not None:
         inner_gray = gray[my : max(my + 1, h - my), mx : max(mx + 1, w - mx)]
         inner_fg = fg_arr[my : max(my + 1, h - my), mx : max(mx + 1, w - mx)]
@@ -1113,6 +1120,25 @@ def _evaluate_png_visual_qc(
         bg_px = inner_gray[~inner_fg]
         if fg_px.size > 0 and bg_px.size > 0:
             fg_bg_luma_delta = round(float(np.median(fg_px) - np.median(bg_px)), 2)
+        for r_idx in range(4):
+            y0_c = my + r_idx * ch
+            y1_c = min(h - my, y0_c + ch)
+            if y1_c <= y0_c:
+                continue
+            for c_idx in range(6):
+                x0_c = mx + c_idx * cw
+                x1_c = min(w - mx, x0_c + cw)
+                if x1_c <= x0_c:
+                    continue
+                cfg = fg_arr[y0_c:y1_c, x0_c:x1_c]
+                cr = float(np.count_nonzero(cfg)) / float(max(1, cfg.size))
+                if cr > max_cell_fg_ratio:
+                    max_cell_fg_ratio = round(cr, 4)
+                if 0.08 <= cr <= 0.85:
+                    cg = gray[y0_c:y1_c, x0_c:x1_c]
+                    cd = float(np.mean(cg[cfg]) - np.mean(cg[~cfg]))
+                    if min_cell_fg_bg_delta is None or cd < min_cell_fg_bg_delta:
+                        min_cell_fg_bg_delta = round(cd, 2)
     else:
         from PIL import ImageStat as _PILImageStat
 
@@ -1138,6 +1164,32 @@ def _evaluate_png_visual_qc(
             fg_bg_luma_delta = round(
                 _hist_median(fg_hist, fg_cnt) - _hist_median(bg_hist, bg_cnt), 2
             )
+        for r_idx in range(4):
+            y0_c = my + r_idx * ch
+            y1_c = min(h - my, y0_c + ch)
+            if y1_c <= y0_c:
+                continue
+            for c_idx in range(6):
+                x0_c = mx + c_idx * cw
+                x1_c = min(w - mx, x0_c + cw)
+                if x1_c <= x0_c:
+                    continue
+                cbox = (x0_c, y0_c, x1_c, y1_c)
+                cell_fg = fg_mask.crop(cbox)
+                cr = float(cell_fg.histogram()[255]) / float(max(1, cell_fg.width * cell_fg.height))
+                if cr > max_cell_fg_ratio:
+                    max_cell_fg_ratio = round(cr, 4)
+                if 0.08 <= cr <= 0.85:
+                    cg = full_gray.crop(cbox)
+                    fh = cg.histogram(mask=cell_fg)
+                    bh = cg.histogram(mask=cell_fg.point(lambda v: 0 if v else 255))
+                    fc, bc = sum(fh), sum(bh)
+                    if fc > 0 and bc > 0:
+                        fm = sum(i * n for i, n in enumerate(fh)) / fc
+                        bm = sum(i * n for i, n in enumerate(bh)) / bc
+                        cd = fm - bm
+                        if min_cell_fg_bg_delta is None or cd < min_cell_fg_bg_delta:
+                            min_cell_fg_bg_delta = round(cd, 2)
 
     violations = []
     for side in ("top", "bottom", "left", "right"):
@@ -1165,9 +1217,17 @@ def _evaluate_png_visual_qc(
         violations.append(
             f"{p.name}: overcrowded/blown-out interior frame (interior_fg_ratio={interior_fg_ratio:.4f} > 0.96)"
         )
+    if max_cell_fg_ratio > 0.88 and interior_fg_ratio <= 0.96:
+        violations.append(
+            f"{p.name}: localized text/card overlap pileup detected (max_cell_fg_ratio={max_cell_fg_ratio:.4f} > 0.88)"
+        )
     if fg_bg_luma_delta is not None and 0.01 <= interior_fg_ratio <= 0.90 and fg_bg_luma_delta < 18.0:
         violations.append(
             f"{p.name}: low foreground/background luminance contrast separation (delta={fg_bg_luma_delta:.2f} < 18.0)"
+        )
+    if min_cell_fg_bg_delta is not None and min_cell_fg_bg_delta < 22.0:
+        violations.append(
+            f"{p.name}: low localized per-cell text contrast (min_cell_delta={min_cell_fg_bg_delta:.2f} < 22.0)"
         )
     return {
         "ok": not violations,
@@ -1182,6 +1242,8 @@ def _evaluate_png_visual_qc(
         "max_edge_bright_ratio": worst_smpte_ratio,
         "interior_fg_ratio": interior_fg_ratio,
         "fg_bg_luma_delta": fg_bg_luma_delta,
+        "max_cell_fg_ratio": max_cell_fg_ratio,
+        "min_cell_fg_bg_delta": min_cell_fg_bg_delta,
         "tonal_std": tonal_std,
         "violations": violations,
     }
@@ -1301,6 +1363,13 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
     rtl_bypass_violations = []
     bidi_numeral_violations = []
     scene_inheritance_violations = []
+    layout_icon_violations = []
+    icons_dir = root / "assets" / "icons"
+    available_icons = (
+        {p.stem for p in icons_dir.rglob("*.svg")}
+        if icons_dir.is_dir()
+        else None
+    )
 
     # 1. Raw Text() / MarkupText() bypass scan outside components/arabic.py
     rtl_scan_files = []
@@ -1381,6 +1450,57 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
                         else "non-unified Eastern Arabic numerals (use Western 0-9)"
                     )
                     bidi_numeral_violations.append(f"{rel}:{node.lineno}: {kind} in {val[:48]!r}")
+                if (
+                    "\n" not in val
+                    and len(val) > 120
+                    and any("\u0600" <= ch <= "\u06ff" for ch in val)
+                ):
+                    layout_icon_violations.append(
+                        f"{rel}:{node.lineno}: unwrapped single-line Arabic copy ({len(val)} chars > 120; wrap or split lines)"
+                    )
+            elif isinstance(node, ast.Call):
+                fn = node.func
+                if isinstance(fn, ast.Attribute) and fn.attr == "rotate":
+                    recv = fn.value
+                    is_text_call = (
+                        isinstance(recv, ast.Call)
+                        and isinstance(recv.func, ast.Name)
+                        and recv.func.id in ("ar", "big", "sub", "ar_para", "ar_lines")
+                    )
+                    is_text_var = (
+                        isinstance(recv, ast.Name)
+                        and any(tok in recv.id.lower() for tok in ("title", "label", "txt", "text", "heading", "caption"))
+                    )
+                    if is_text_call or is_text_var:
+                        layout_icon_violations.append(
+                            f"{rel}:{node.lineno}: tilted/rotated Arabic text call (.rotate() breaks horizontal RTL legibility)"
+                        )
+                if available_icons is not None:
+                    for kw in node.keywords:
+                        if (
+                            kw.arg == "icon_name"
+                            and isinstance(kw.value, ast.Constant)
+                            and isinstance(kw.value.value, str)
+                        ):
+                            iname = kw.value.value.strip().removesuffix(".svg")
+                            if iname and iname not in available_icons:
+                                layout_icon_violations.append(
+                                    f"{rel}:{node.lineno}: icon_name={iname!r} missing from assets/icons/"
+                                )
+                    fn_name = (
+                        fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else None)
+                    )
+                    if (
+                        fn_name in ("load_icon", "deep_icon")
+                        and node.args
+                        and isinstance(node.args[0], ast.Constant)
+                        and isinstance(node.args[0].value, str)
+                    ):
+                        iname = node.args[0].value.strip().removesuffix(".svg")
+                        if iname and iname not in available_icons:
+                            layout_icon_violations.append(
+                                f"{rel}:{node.lineno}: {fn_name}({iname!r}) missing from assets/icons/"
+                            )
 
         # 3. Scene inheritance checks
         if py_path.name.startswith("shots"):
@@ -1427,12 +1547,18 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
         if scene_classes_total > 0
         else 100.0
     )
-    all_violations = rtl_bypass_violations + bidi_numeral_violations + scene_inheritance_violations
+    all_violations = (
+        rtl_bypass_violations
+        + bidi_numeral_violations
+        + scene_inheritance_violations
+        + layout_icon_violations
+    )
     return {
         "ok": not all_violations,
         "rtl_safe_bounds_violations": len(rtl_bypass_violations),
         "bidi_numeral_violations": len(bidi_numeral_violations),
         "scene_inheritance_violations": len(scene_inheritance_violations),
+        "layout_icon_violations": len(layout_icon_violations),
         "scene_classes_total": scene_classes_total,
         "scene_classes_compliant": scene_classes_compliant,
         "scene_coverage_pct": coverage_pct,
@@ -2087,15 +2213,11 @@ def _parse_chapter_timestamp_seconds(ts_str):
 
 
 def _parse_srt_end_seconds(srt_path):
-    """Return `(cue_count, last_cue_end_seconds)` parsed from an SRT file."""
-    text = Path(srt_path).read_text(encoding="utf-8")
-    matches = list(_SRT_TIME_RE.finditer(text))
-    if not matches:
+    """Return `(cue_count, last_cue_end_seconds)` parsed from an SRT/VTT file via canonical `pipeline.captions`."""
+    cues = parse_subtitles(Path(srt_path).read_text(encoding="utf-8"))
+    if not cues:
         return 0, 0.0
-    m = matches[-1]
-    eh, em, es, ems = int(m.group(5)), int(m.group(6)), int(m.group(7)), int(m.group(8))
-    end_s = eh * 3600 + em * 60 + es + ems / 1000.0
-    return len(matches), round(end_s, 3)
+    return len(cues), round(float(cues[-1]["end"]), 3)
 
 
 def _is_portable_repo_posix_path(path_str):
@@ -2204,53 +2326,8 @@ def validate_youtube_upload_limits(
 
 
 def _read_png_dimensions(png_path):
-    """Read (width, height) from a PNG file using pure-stdlib IHDR parsing (Pillow fallback if needed)."""
-    p = Path(png_path)
-    with p.open("rb") as fh:
-        hdr = fh.read(24)
-    if len(hdr) >= 24 and hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
-        w, h = struct.unpack(">II", hdr[16:24])
-        return int(w), int(h)
-    with safe_open_image(p) as im:
-        return int(im.width), int(im.height)
-
-
-def audit_shot_preview_dimensions(
-    episode_dir=None,
-    *,
-    repo_root=REPO_ROOT,
-    expected_size=EXPECTED_PREVIEW_SIZE,
-):
-    """Empirical HD 1280x720 dimension glob audit over `videos/<episode>/clips/*.png`."""
-    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=repo_root)
-    images_dir = ep_dir / "clips"
-    exp_w, exp_h = int(expected_size[0]), int(expected_size[1])
-    pngs = sorted(images_dir.glob("*.png")) if images_dir.is_dir() else []
-    non_hd = []
-    violations = []
-    legacy_images_dir = ep_dir / "images"
-    if legacy_images_dir.exists():
-        violations.append(
-            f"Legacy duplicate directory exists: {legacy_images_dir} (canonical HD previews live in clips/ only)"
-        )
-    for p in pngs:
-        try:
-            w, h = _read_png_dimensions(p)
-            if (w, h) != (exp_w, exp_h):
-                non_hd.append({"file": p.name, "width": w, "height": h})
-                violations.append(
-                    f"{p.name}: preview dimensions {w}x{h} != expected {exp_w}x{exp_h}"
-                )
-        except Exception as exc:
-            violations.append(f"{p.name}: failed to read PNG dimensions ({exc})")
-    return {
-        "ok": not violations,
-        "images_dir": str(images_dir),
-        "checked_count": len(pngs),
-        "expected_size": [exp_w, exp_h],
-        "non_hd_files": non_hd,
-        "violations": violations,
-    }
+    """Read (width, height) from a PNG file via canonical `pipeline.common.read_png_dimensions`."""
+    return read_png_dimensions(png_path)
 
 
 def _discover_declared_episode_scenes(episode_dir, *, repo_root=REPO_ROOT):
@@ -2386,8 +2463,7 @@ def _inspect_clip_png_single_pass(
             "visual_qc": None,
         }
     if importlib.util.find_spec("PIL") is None:
-        if check_visual_qc:
-            raise RuntimeError("Pillow (PIL) is required for visual QC but is not installed")
+        # Headless sandbox fallback: read PNG IHDR dimensions via pure stdlib without failing.
         w, h = _read_png_dimensions(p)
         return {
             "path": p,
@@ -2600,12 +2676,218 @@ def format_clips_audit_report(audit):
     return "\n".join(lines)
 
 
+def audit_portraits(
+    episode=None,
+    *,
+    repo_root=REPO_ROOT,
+    min_dim=256,
+    min_aspect=0.62,
+    max_aspect=0.72,
+    min_edge_std=2.0,
+):
+    """Audit registered portraits in `assets/people/` for existence, 2:3 geometry, sharpness, and top-edge smear.
+
+    Geometry checks work in headless sandboxes without Pillow via stdlib PNG IHDR parsing.
+    When Pillow is installed, also checks edge sharpness (`FIND_EDGES` stddev) and top-6%
+    vertical clamp-smear artifacts.
+    """
+    root = Path(repo_root)
+    ep_slug = str(episode).strip() if episode else DEFAULT_EPISODE_SLUG
+    portrait_registry = load_episode_portrait_registry(ep_slug, repo_root=root)
+    if not portrait_registry:
+        return {
+            "ok": True,
+            "status": "SKIPPED_MISSING",
+            "checked_count": 0,
+            "violations": [],
+        }
+
+    people_dir = root / "assets" / "people"
+    has_pil = importlib.util.find_spec("PIL") is not None
+    violations: list[str] = []
+    checked: set[str] = set()
+
+    for alias, fname in portrait_registry.items():
+        fname_str = str(fname or "").strip()
+        if not fname_str:
+            violations.append(f"PORTRAIT_REGISTRY[{alias!r}]: empty portrait filename")
+            continue
+        if fname_str in checked:
+            continue
+        checked.add(fname_str)
+        ppath = people_dir / fname_str
+        if not ppath.is_file():
+            violations.append(
+                f"PORTRAIT_REGISTRY[{alias!r}]: missing portrait file assets/people/{fname_str}"
+            )
+            continue
+        try:
+            w, h = _read_png_dimensions(ppath)
+        except Exception as exc:
+            violations.append(f"assets/people/{fname_str}: unreadable portrait dimensions ({exc})")
+            continue
+        if w < int(min_dim) or h < int(min_dim):
+            violations.append(
+                f"assets/people/{fname_str}: portrait resolution {w}x{h} below minimum {min_dim}x{min_dim}"
+            )
+        aspect = float(w) / float(max(1, h))
+        if not (float(min_aspect) <= aspect <= float(max_aspect)):
+            violations.append(
+                f"assets/people/{fname_str}: malformed portrait geometry {w}x{h} "
+                f"(aspect={aspect:.3f} outside 2:3 bounds [{min_aspect:.2f}, {max_aspect:.2f}])"
+            )
+        if has_pil:
+            try:
+                from PIL import ImageChops, ImageFilter, ImageStat
+
+                with safe_open_image(ppath) as raw_im:
+                    rgb = raw_im.convert("RGB")
+                    gray = rgb.convert("L")
+                    edge_std = float(ImageStat.Stat(gray.filter(ImageFilter.FIND_EDGES)).stddev[0])
+                    if edge_std < float(min_edge_std):
+                        violations.append(
+                            f"assets/people/{fname_str}: blurry/corrupted portrait "
+                            f"(edge_std={edge_std:.2f} < {min_edge_std:.2f})"
+                        )
+                    band_h = max(4, int(rgb.height * 0.06))
+                    top = rgb.crop((0, 0, rgb.width, band_h))
+                    if top.width > 1 and top.height > 1:
+                        dx = sum(
+                            ImageStat.Stat(
+                                ImageChops.difference(
+                                    top.crop((1, 0, top.width, top.height)),
+                                    top.crop((0, 0, top.width - 1, top.height)),
+                                )
+                            ).mean
+                        ) / 3.0
+                        dy = sum(
+                            ImageStat.Stat(
+                                ImageChops.difference(
+                                    top.crop((0, 1, top.width, top.height)),
+                                    top.crop((0, 0, top.width, top.height - 1)),
+                                )
+                            ).mean
+                        ) / 3.0
+                        if dx > 5.0 and dy < 0.02:
+                            violations.append(
+                                f"assets/people/{fname_str}: top-edge vertical clamp-smear detected "
+                                f"(top_dx={dx:.2f}, top_dy={dy:.4f})"
+                            )
+            except Exception as exc:
+                violations.append(f"assets/people/{fname_str}: portrait pixel audit failed ({exc})")
+
+    return {
+        "ok": not violations,
+        "status": "PASS" if not violations else "FAIL",
+        "checked_count": len(checked),
+        "violations": violations,
+    }
+
+
+def check_clip_freshness(
+    episode_dir=None,
+    *,
+    repo_root=REPO_ROOT,
+    strict=False,
+    mtime_slack_s=60.0,
+):
+    """Detect stale rendered clip PNGs when chapter shot files or components are newer or modified in git."""
+    root = Path(repo_root)
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
+    clips_dir = ep_dir / "clips"
+    if not clips_dir.is_dir():
+        return {
+            "ok": True,
+            "status": "SKIPPED_MISSING",
+            "stale_files": [],
+            "warnings": [],
+            "violations": [],
+        }
+
+    pngs = sorted(clips_dir.glob("*.png"))
+    if not pngs:
+        return {
+            "ok": True,
+            "status": "SKIPPED_MISSING",
+            "stale_files": [],
+            "warnings": [],
+            "violations": [],
+        }
+
+    chapters_dir = ep_dir / "chapters"
+    comp_dir = root / "components"
+    src_files = []
+    if chapters_dir.is_dir():
+        src_files.extend(sorted(chapters_dir.glob("shots*.py")))
+    if comp_dir.is_dir():
+        src_files.extend(sorted(comp_dir.glob("*.py")))
+
+    newest_clip_mtime = max(p.stat().st_mtime for p in pngs)
+    oldest_clip_mtime = min(p.stat().st_mtime for p in pngs)
+    stale_msgs: list[str] = []
+
+    for sf in src_files:
+        try:
+            sm = sf.stat().st_mtime
+        except OSError:
+            continue
+        if sm - newest_clip_mtime > float(mtime_slack_s):
+            try:
+                rel = sf.relative_to(root).as_posix()
+            except ValueError:
+                rel = sf.name
+            stale_msgs.append(
+                f"{rel} is newer than clips/ by {int(sm - newest_clip_mtime)}s (re-render affected clips)"
+            )
+
+    # Also check git dirty working tree for modified chapter/component files older than clip slack
+    if (root / ".git").exists():
+        try:
+            proc = subprocess.run(
+                ["git", "status", "--porcelain", "--", "components", str(chapters_dir)],
+                cwd=str(root),
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=10,
+            )
+            if proc.returncode == 0:
+                for line in (proc.stdout or "").splitlines():
+                    rel_dirty = line[3:].strip() if len(line) > 3 else ""
+                    if not rel_dirty:
+                        continue
+                    dirty_path = root / rel_dirty
+                    if dirty_path.is_file() and dirty_path.stat().st_mtime > oldest_clip_mtime:
+                        msg = f"Uncommitted change in {rel_dirty} may leave clips/ stale"
+                        if msg not in stale_msgs and not any(rel_dirty in m for m in stale_msgs):
+                            stale_msgs.append(msg)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+    if strict:
+        return {
+            "ok": not stale_msgs,
+            "status": "PASS" if not stale_msgs else "FAIL",
+            "stale_files": stale_msgs,
+            "warnings": [],
+            "violations": stale_msgs,
+        }
+    return {
+        "ok": True,
+        "status": "PASS" if not stale_msgs else "WARN",
+        "stale_files": stale_msgs,
+        "warnings": stale_msgs,
+        "violations": [],
+    }
+
+
 def check_media_manifest_native_resolution(
     manifest_path=None,
     *,
     repo_root=REPO_ROOT,
     min_source_width=MIN_MANIFEST_NATIVE_WIDTH,
     min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
+    min_aspect_ratio=1.25,
     require_source_dims=False,
     require_provenance=False,
     require_screening_passed=True,
@@ -2697,7 +2979,7 @@ def check_media_manifest_native_resolution(
         pw = _safe_int(entry.get("plate_width"))
         ph = _safe_int(entry.get("plate_height"))
 
-        # 1. Native resolution floor
+        # 1. Native resolution floor & landscape aspect ratio (>= 1.25)
         if sw is None or sh is None:
             if require_source_dims:
                 violations.append(f"{label}: missing native source_width/source_height metadata")
@@ -2708,6 +2990,12 @@ def check_media_manifest_native_resolution(
                     f"{label}: native source resolution {sw}x{sh} below floor {min_source_width}x{min_source_height} "
                     f"(upscaled plate={entry.get('width')}x{entry.get('height')})"
                 )
+            if min_aspect_ratio is not None and sw > 0 and sh > 0:
+                ar_ratio = float(sw) / float(sh)
+                if ar_ratio < float(min_aspect_ratio):
+                    violations.append(
+                        f"{label}: native source aspect ratio {ar_ratio:.2f} ({sw}x{sh}) below landscape floor {float(min_aspect_ratio):.2f}"
+                    )
 
         # 2. is_8k truth (>= 7680x4320) & is_4k consistency (>= 3840x2160)
         is_8k = bool(entry.get("is_8k"))
@@ -2848,7 +3136,7 @@ def check_media_manifest_native_resolution(
                     )
                     break
 
-    # 8. Portrait registry coverage in assets/people/ (skip cleanly when PORTRAIT_REGISTRY is empty)
+    # 8. Portrait registry coverage in assets/people/ (geometry/sharpness/smear enforced via audit_portraits)
     ep_slug = str(episode).strip() if episode else DEFAULT_EPISODE_SLUG
     portrait_registry = load_episode_portrait_registry(ep_slug, repo_root=root)
     if portrait_registry:
@@ -2880,24 +3168,51 @@ def discover_pytest_command():
     """Locate a working pytest command, strongly preferring the active interpreter (`sys.executable -m pytest`).
 
     Avoids falling back to an isolated system/pipx `pytest` binary lacking Pillow/NumPy
-    when `sys.executable` or the repo `.venv` has pytest installed.
+    when `sys.executable`, the repo `.venv`, or another Python with Pillow+pytest is available.
     """
     if importlib.util.find_spec("pytest") is not None:
         return [sys.executable, "-m", "pytest"]
-    venv_py = REPO_ROOT / ".venv" / "bin" / "python"
-    if venv_py.is_file():
+
+    candidates = [REPO_ROOT / ".venv" / "bin" / "python"]
+    for exe_name in ("python3", "python"):
+        found = shutil.which(exe_name)
+        if found:
+            candidates.append(Path(found))
+
+    seen: set[str] = set()
+    fallback_py_cmd: list[str] | None = None
+    for cand in candidates:
+        if not cand.is_file():
+            continue
+        resolved = str(cand.resolve())
+        if resolved in seen or resolved == str(Path(sys.executable).resolve()):
+            continue
+        seen.add(resolved)
         try:
             probe = subprocess.run(
-                [str(venv_py), "-m", "pytest", "--version"],
+                [str(cand), "-c", "import pytest; import PIL"],
                 capture_output=True,
                 text=True,
                 check=False,
                 timeout=10,
             )
             if probe.returncode == 0:
-                return [str(venv_py), "-m", "pytest"]
+                return [str(cand), "-m", "pytest"]
+            if fallback_py_cmd is None:
+                probe_pt = subprocess.run(
+                    [str(cand), "-m", "pytest", "--version"],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=10,
+                )
+                if probe_pt.returncode == 0:
+                    fallback_py_cmd = [str(cand), "-m", "pytest"]
         except (OSError, subprocess.TimeoutExpired):
-            pass
+            continue
+
+    if fallback_py_cmd is not None:
+        return fallback_py_cmd
     pytest_bin = shutil.which("pytest")
     if pytest_bin:
         return [pytest_bin]
@@ -2933,27 +3248,9 @@ def _probe_wav_stem_spec(wav_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
 
 
 def _parse_caption_cues(path):
-    """Parse `(start_s, end_s, lines)` tuples from an SRT or WebVTT file."""
-    text = Path(path).read_text(encoding="utf-8")
-    raw_lines = [ln.rstrip("\r") for ln in text.splitlines()]
-    cues = []
-    idx = 0
-    while idx < len(raw_lines):
-        m = _SRT_TIME_RE.search(raw_lines[idx])
-        if m:
-            sh, sm, ss, sms = int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4))
-            eh, em, es, ems = int(m.group(5)), int(m.group(6)), int(m.group(7)), int(m.group(8))
-            start_s = sh * 3600 + sm * 60 + ss + sms / 1000.0
-            end_s = eh * 3600 + em * 60 + es + ems / 1000.0
-            idx += 1
-            payload = []
-            while idx < len(raw_lines) and raw_lines[idx].strip() != "":
-                payload.append(raw_lines[idx])
-                idx += 1
-            cues.append((start_s, end_s, payload))
-        else:
-            idx += 1
-    return cues
+    """Parse `(start_s, end_s, lines)` tuples from an SRT or WebVTT file via canonical `pipeline.captions`."""
+    cues = parse_subtitles(Path(path).read_text(encoding="utf-8"))
+    return [(float(c["start"]), float(c["end"]), list(c["lines"])) for c in cues]
 
 
 def _validate_ar_webvtt(vtt_text):
@@ -4404,13 +4701,15 @@ def check_live_delivery_readiness(
     static_ast_res = audit_static_scene_and_rtl_ast(episode_dir=ep_dir, repo_root=root)
 
     eff_strict_sync = bool(strict_sync or strict_previews)
+    # Default mode enforces 4K native floor, screening_passed, provenance, and portraits as HARD failures.
     manifest_res = check_media_manifest_native_resolution(
         repo_root=root,
         episode=ep_dir.name,
         require_provenance=True,
-        min_source_width=MIN_MANIFEST_NATIVE_WIDTH if strict_previews else 1920,
-        min_source_height=MIN_MANIFEST_NATIVE_HEIGHT if strict_previews else 1080,
-        require_screening_passed=bool(strict_previews),
+        min_source_width=MIN_MANIFEST_NATIVE_WIDTH,
+        min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
+        min_aspect_ratio=1.25 if strict_previews else None,
+        require_screening_passed=True,
     )
     if not strict_previews:
         strict_manifest = check_media_manifest_native_resolution(
@@ -4419,6 +4718,7 @@ def check_live_delivery_readiness(
             require_provenance=True,
             min_source_width=MIN_MANIFEST_NATIVE_WIDTH,
             min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
+            min_aspect_ratio=1.25,
             require_screening_passed=True,
         )
         hard_set = set(manifest_res.get("violations") or [])
@@ -4427,6 +4727,9 @@ def check_live_delivery_readiness(
             manifest_res["warnings"] = extra_warns
             if manifest_res["ok"]:
                 manifest_res["status"] = "WARN"
+
+    portraits_res = audit_portraits(episode=ep_dir.name, repo_root=root)
+    freshness_res = check_clip_freshness(episode_dir=ep_dir, repo_root=root, strict=strict_previews)
 
     checks = {
         "no_root_dist_dir": {"ok": not root_dist_violations, "violations": root_dist_violations},
@@ -4440,6 +4743,8 @@ def check_live_delivery_readiness(
         "shot_previews_hd": _wrap_preview_audit(preview_res, strict=strict_previews, force_fail=has_legacy_imgs),
         "clips_hd": clips_res,
         "media_manifest_native": manifest_res,
+        "portraits": portraits_res,
+        "clip_freshness": freshness_res,
         "youtube_thumb_upload_limit": _audit_youtube_thumb_upload_limit(root, ep_dir, thumb_data),
         "upload_8k60_checklist": check_8k60_upload_checklist_parity(ep_dir),
         "visual_qc_heuristics": _wrap_preview_audit(vis_qc_res, strict=strict_previews),

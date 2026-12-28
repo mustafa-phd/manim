@@ -1180,3 +1180,100 @@ def test_wave33a_pipeline_security_audio_qc_and_sources(tmp_path):
     assert any("blank/flat frame" in v for v in blank_qc["violations"])
 
 
+def test_wave34a_headless_qc_security_portraits_freshness_and_ci(tmp_path: Path, monkeypatch):
+    """Wave 34A: headless PNG fallback without PIL, portrait/freshness/AST/aspect gates, security, and CI workflows."""
+    import importlib.util
+    import inspect
+    import json
+    import os
+    import struct
+    from pipeline import build_video, common, package_delivery
+
+    def _write_minimal_png(path: Path, w: int, h: int) -> Path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+        path.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + b"\x00\x00\x00\x00")
+        return path
+
+    # 1. Headless PNG IHDR fallback works without Pillow even when check_visual_qc=True
+    clip_png = _write_minimal_png(tmp_path / "clip_hd.png", 1280, 720)
+    assert common.read_png_dimensions(clip_png) == (1280, 720)
+    orig_find_spec = importlib.util.find_spec
+    monkeypatch.setattr(
+        importlib.util,
+        "find_spec",
+        lambda name, *a, **kw: None if name == "PIL" else orig_find_spec(name, *a, **kw),
+    )
+    rec = qc_local._inspect_clip_png_single_pass(clip_png, check_flat_background=True, check_visual_qc=True)
+    assert (rec["width"], rec["height"]) == (1280, 720)
+    assert rec["visual_qc"] is None
+
+    # 2. audit_portraits passes on shipped assets/people and rejects malformed 2:3 geometry headless
+    assert qc_local.audit_portraits(repo_root=REPO_ROOT)["ok"] is True
+    ep_cfg = tmp_path / "videos" / qc_local.DEFAULT_EPISODE_SLUG / "episode_config.py"
+    ep_cfg.parent.mkdir(parents=True, exist_ok=True)
+    ep_cfg.write_text('PORTRAIT_REGISTRY = {"bad": "bad_landscape.png"}\n', encoding="utf-8")
+    _write_minimal_png(tmp_path / "assets" / "people" / "bad_landscape.png", 1280, 720)
+    bad_p = qc_local.audit_portraits(repo_root=tmp_path)
+    assert bad_p["ok"] is False
+    assert any("malformed portrait geometry" in v for v in bad_p["violations"])
+
+    # 3. check_clip_freshness catches shots*.py newer than clips/*.png
+    ep_dir = tmp_path / "ep"
+    old_clip = _write_minimal_png(ep_dir / "clips" / "ch01_S01.png", 1280, 720)
+    new_shot = ep_dir / "chapters" / "shots01_demo.py"
+    new_shot.parent.mkdir(parents=True, exist_ok=True)
+    new_shot.write_text("class S01: pass\n", encoding="utf-8")
+    os.utime(old_clip, (1_000_000, 1_000_000))
+    os.utime(new_shot, (1_000_500, 1_000_500))
+    fresh_warn = qc_local.check_clip_freshness(episode_dir=ep_dir, repo_root=tmp_path, strict=False)
+    assert fresh_warn["ok"] is True and fresh_warn["status"] == "WARN" and fresh_warn["warnings"]
+    fresh_strict = qc_local.check_clip_freshness(episode_dir=ep_dir, repo_root=tmp_path, strict=True)
+    assert fresh_strict["ok"] is False and fresh_strict["violations"]
+
+    # 4. check_media_manifest_native_resolution rejects < 1.25 landscape aspect ratio by default
+    mpath = tmp_path / "manifest_ar.json"
+    mpath.write_text(json.dumps([{
+        "path": "sq.jpg", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Sq.jpg",
+        "source_width": 4000, "source_height": 4000, "width": 4000, "height": 4000,
+        "screening_passed": True, "visual_verified": True, "is_4k": True, "is_8k": False,
+    }]), encoding="utf-8")
+    ar_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path)
+    assert ar_res["ok"] is False and any("aspect ratio" in v for v in ar_res["violations"])
+
+    # 5. AST static audit detects rotated Arabic text, unwrapped >120-char Arabic string, and missing icons
+    bad_ep = tmp_path / "bad_ep"
+    bad_ch = bad_ep / "chapters" / "shots01_bad.py"
+    bad_ch.parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "assets" / "icons").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "assets" / "icons" / "bank2.svg").write_text("<svg/>", encoding="utf-8")
+    long_ar = "العراق الرقمي والهوية الموحدة " * 6
+    bad_ch.write_text(
+        f'class S01Bad(ShotScene):\n'
+        f'    def construct(self):\n'
+        f'        ar("عنوان").rotate(0.2)\n'
+        f'        msg = "{long_ar}"\n'
+        f'        icon_label_block("x", icon_name="nonexistent-icon-xyz")\n',
+        encoding="utf-8",
+    )
+    ast_res = qc_local.audit_static_scene_and_rtl_ast(episode_dir=bad_ep, repo_root=tmp_path)
+    assert ast_res["ok"] is False and ast_res["layout_icon_violations"] >= 3
+
+    # 6. Security hardening: no bare /tmp default in render_smoke_stills, ffprobe path guard, Chromium isolation
+    assert inspect.signature(build_video.render_smoke_stills).parameters["out_dir"].default is None
+    assert not package_delivery._safe_ffprobe_path("-vf").startswith("-")
+    with pytest.raises(ValueError):
+        package_delivery._safe_ffprobe_path("http://127.0.0.1/evil.mp4")
+    assert any(a.startswith("--host-resolver-rules=MAP * ~NOTFOUND") for a in common.CHROMIUM_SVG_ISOLATION_ARGS)
+
+    # 7. CI workflows: no redundant pip cache in ci.yml; instant-merge scoped to main without premature warmup
+    ci_yml = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "cache: pip" not in ci_yml
+    im_yml = (REPO_ROOT / ".github" / "workflows" / "instant-merge.yml").read_text(encoding="utf-8")
+    assert "branches: [main]" in im_yml
+    assert "github.event.pull_request.base.ref == 'main'" in im_yml
+    auto_block = im_yml.split('if try_merge "--auto"; then', 1)[1].split("fi", 1)[0]
+    assert "warm_main_ci_cache" not in auto_block
+
+
+

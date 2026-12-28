@@ -42,6 +42,7 @@ try:
         resolve_episode_script_path,
     )
     from pipeline import captions as _canonical_captions
+    from pipeline.common import _safe_ffmpeg_io_path
 except ImportError:
     from episode import (
         DEFAULT_EPISODE_SLUG,
@@ -54,6 +55,7 @@ except ImportError:
         resolve_episode_script_path,
     )
     import captions as _canonical_captions
+    from common import _safe_ffmpeg_io_path
 
 DIST_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
 _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
@@ -462,35 +464,6 @@ def wrap_en_caption_lines(
                 candidate[-1] = last
             return candidate
     return [trimmed[0][:max_cpl]]
-
-
-def fit_en_text_to_timing(
-    text: str,
-    duration_s: float,
-    max_cpl: int = EN_MAX_CPL,
-    max_cps: float = EN_MAX_CPS,
-    max_lines: int = EN_MAX_LINES,
-) -> str:
-    """Deterministically wrap & fit an English cue to both line-length and CPS reading-speed caps."""
-    # Allow 1-char safety margin below max_cps * duration_s
-    char_budget = max(12, int(duration_s * max_cps) - 1)
-    lines = wrap_en_caption_lines(text, max_cpl=max_cpl, max_lines=max_lines)
-    total_chars = sum(len(ln) for ln in lines) + max(0, len(lines) - 1)
-    if total_chars <= char_budget:
-        return "\n".join(lines)
-
-    # Tighten phrasing and re-wrap within char_budget
-    words = _compress_en_phrases(" ".join(lines)).split()
-    while len(words) > 1:
-        candidate = _best_two_line_wrap(words, max_cpl=max_cpl) if max_lines >= 2 else (
-            [" ".join(words)] if len(" ".join(words)) <= max_cpl else None
-        )
-        if candidate is not None:
-            c_len = sum(len(ln) for ln in candidate) + max(0, len(candidate) - 1)
-            if c_len <= char_budget:
-                return "\n".join(candidate)
-        words.pop()
-    return words[0][: min(max_cpl, char_budget)]
 
 
 _EN_COMPRESSION_RULES: tuple[tuple[str, str], ...] = (
@@ -1759,41 +1732,24 @@ def _measure_audio_loudness_ffmpeg(
     video_path: Path,
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> tuple[float | None, float | None, str | None]:
-    """Run FFmpeg loudnorm measurement pass with explicit timeout."""
-    cmd = [
-        "ffmpeg",
-        "-v",
-        "info",
-        "-vn",
-        "-i",
-        str(video_path),
-        "-af",
-        f"loudnorm=I={TARGET_LUFS}:TP={MAX_TRUE_PEAK_DBTP}:LRA=11:print_format=json",
-        "-f",
-        "null",
-        "-",
-    ]
+    """Delegate loudness measurement to canonical `pipeline.audio_master.measure_loudness`."""
     try:
-        proc = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=timeout,
-        )
+        from pipeline import audio_master as _am
+    except ImportError:
+        import audio_master as _am  # type: ignore[no-redef]
+    try:
+        res = _am.measure_loudness(video_path, standard="youtube", timeout=timeout)
     except subprocess.TimeoutExpired:
         return None, None, f"ffmpeg loudness pass timed out after {timeout}s"
     except FileNotFoundError:
         return None, None, "ffmpeg binary not found in PATH"
-
-    m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", proc.stderr, re.S)
-    if not m:
+    except Exception as exc:
+        return None, None, str(exc)
+    lufs = res.get("integrated_lufs")
+    tp = res.get("true_peak_dbtp")
+    if lufs is None or tp is None:
         return None, None, "Unable to parse ffmpeg loudnorm JSON output"
-    try:
-        data = json.loads(m.group(0))
-        return float(data["input_i"]), float(data["input_tp"]), None
-    except (ValueError, KeyError, TypeError) as exc:
-        return None, None, f"Invalid loudnorm JSON payload: {exc}"
+    return float(lufs), float(tp), None
 
 
 def _resolve_pre_upload_profile(
@@ -1856,7 +1812,12 @@ def verify_master_export(
             "Render or export the 8K60 YouTube / 1080p60 Facebook master before running pre-upload verification.",
         )
 
-    cmd = ["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)]
+    try:
+        safe_path = _safe_ffmpeg_io_path(path, label="video_path")
+    except ValueError as exc:
+        return _fail(str(exc), "Provide a safe local media file path without control characters or FFmpeg protocols.", {"safe_path": False})
+
+    cmd = ["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-i", safe_path]
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=timeout)
     except subprocess.TimeoutExpired:

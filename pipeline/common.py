@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -45,6 +46,54 @@ CHROMIUM_SVG_ISOLATION_ARGS: tuple[str, ...] = (
 def chromium_svg_isolation_args() -> tuple[str, ...]:
     """Return headless Chromium CLI flags that strictly block external and localhost/loopback access."""
     return CHROMIUM_SVG_ISOLATION_ARGS
+
+
+def read_png_dimensions(path: str | Path) -> tuple[int, int]:
+    """Read ``(width, height)`` from a PNG via pure-stdlib IHDR parsing (Pillow fallback for non-PNG)."""
+    p = Path(path)
+    with p.open("rb") as fh:
+        hdr = fh.read(24)
+    if len(hdr) >= 24 and hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
+        w, h = struct.unpack(">II", hdr[16:24])
+        if w > 0 and h > 0:
+            return int(w), int(h)
+    with safe_open_image(p) as im:
+        return int(im.width), int(im.height)
+
+
+def rasterize_svg_chromium(
+    svg_path: str | Path,
+    out_png: str | Path,
+    *,
+    width: int = 1024,
+    height: int = 1024,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+    chromium_bin: str | None = None,
+) -> Path:
+    """Rasterize a local SVG file via isolated headless Chromium (localhost/network blocked) and atomic write."""
+    src = Path(svg_path).resolve()
+    if not src.is_file():
+        raise FileNotFoundError(f"SVG source not found: {src}")
+    chrome = chromium_bin or shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
+    if not chrome:
+        raise RuntimeError("Headless Chromium binary not found on PATH")
+    dest = Path(out_png)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="chromium_svg_") as tmp_dir:
+        tmp_png = Path(tmp_dir) / "render.png"
+        cmd = [
+            chrome,
+            "--headless=new",
+            *CHROMIUM_SVG_ISOLATION_ARGS,
+            f"--window-size={int(width)},{int(height)}",
+            "--default-background-color=00000000",
+            f"--screenshot={tmp_png}",
+            src.as_uri(),
+        ]
+        run_subprocess(cmd, check=True, timeout=timeout)
+        if not tmp_png.is_file() or tmp_png.stat().st_size == 0:
+            raise RuntimeError(f"Headless Chromium produced no PNG output for {src}")
+        return _atomic_copy_file(tmp_png, dest)
 
 
 def enforce_pillow_pixel_cap(image_mod=None, *, max_pixels: int = MAX_IMAGE_PIXELS) -> int:
@@ -303,6 +352,8 @@ __all__ = sorted({
     "enforce_pillow_pixel_cap",
     "probe",
     "probe_media",
+    "rasterize_svg_chromium",
+    "read_png_dimensions",
     "run",
     "run_subprocess",
     "safe_open_image",
