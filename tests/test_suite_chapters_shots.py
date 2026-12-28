@@ -111,7 +111,7 @@ def test_3d_prism_zero_stroke_and_level_base_plinths():
         assert prism_count > 0, f"Expected Prism() calls in {rel_path}"
 
     pytest.importorskip("manim")
-    from components.charts import rtl_timeline_3d
+    from components.charts import progress_bar_rtl, rtl_timeline_3d, timeline_nodes_rtl
     from components.three_d import bar_chart_3d, building_tower_3d, plaque_3d
 
     def _assert_level(mob, label: str):
@@ -130,6 +130,10 @@ def test_3d_prism_zero_stroke_and_level_base_plinths():
     _assert_level(tw.podium, "building_tower_3d.podium")
     tl = rtl_timeline_3d([("2024", "البداية"), ("2026", "التطبيق")], tilt_deg=18)
     _assert_level(tl.rail, "rtl_timeline_3d.rail")
+    pb = progress_bar_rtl("جاهزية", 0.65, value_text="65%", tilt_deg=18)
+    _assert_level(pb.track, "progress_bar_rtl.track")
+    tl_h = timeline_nodes_rtl([("2024", "البداية"), ("2026", "التطبيق")], orientation="horizontal", tilt_deg=18)
+    _assert_level(tl_h.rail, "timeline_nodes_rtl.rail")
 
 
 def test_all_140_canonical_hd_clips_present_and_1280x720():
@@ -254,8 +258,14 @@ def test_rtl_arabic_multiline_alignment_and_list_helpers():
 def test_rich_rtl_infographic_helpers_and_chapter_exports():
     pytest.importorskip("manim")
     from chapters import _helpers
+    from components import shot_helpers
     from components.layout import effective_font_size
     from components.three_d import institutional_plaque_3d
+    from manim import Cylinder, Prism, Sphere, Surface
+
+    # Legacy unused 2D gauge must be deleted from components.shot_helpers
+    assert not hasattr(shot_helpers, "gauge")
+    assert "gauge" not in shot_helpers.__all__
 
     # Verify typography scale tiers & exports on chapters._helpers
     assert _helpers.SIZE.hero_kpi > _helpers.SIZE.headline > _helpers.SIZE.subhead >= _helpers.SIZE.body >= 38
@@ -281,14 +291,22 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
     assert badge.accent_bar.get_center()[0] > badge.content.get_center()[0]
 
     pbar = _helpers.progress_bar_rtl("جاهزية البنية التحتية", 0.72, value_text="72%")
+    assert getattr(pbar, "_is_3d", False) and isinstance(pbar.track, Prism) and isinstance(pbar.fill, Prism)
     assert abs(pbar.fill.get_right()[0] - pbar.track.get_right()[0]) < 1e-2
     assert pbar.label_mob.get_center()[0] > pbar.value_mob.get_center()[0]
 
     tl_v = _helpers.timeline_nodes_rtl([("2023", "إطلاق البوابة"), ("2025", "توسيع الخدمات")], orientation="vertical")
+    assert getattr(tl_v, "_is_3d", False) and isinstance(tl_v.rail, Prism)
+    assert all(isinstance(n, Sphere) for n in tl_v.nodes) and len(tl_v.labels) == 2
     for row in tl_v.rows:
         assert row.node.get_left()[0] >= row.text_mob.get_right()[0] - 1e-2
 
-    tl_h = _helpers.timeline_nodes_rtl([("2023", "البداية"), ("2025", "التوسع")], orientation="horizontal")
+    tl_h = _helpers.timeline_nodes_rtl([("أيار 2025", "البداية"), ("تشرين 2026", "التوسع")], orientation="horizontal")
+    assert getattr(tl_h, "_is_3d", False)
+    assert any(isinstance(m, Prism) for m in tl_h.rail.get_family())
+    assert any(isinstance(m, Sphere) for m in tl_h.nodes.get_family())
+    assert any(isinstance(m, Cylinder) for m in tl_h.nodes.get_family())
+    assert len(tl_h.labels) == 2
     assert tl_h.nodes[0].get_center()[0] > tl_h.nodes[-1].get_center()[0]
 
     plaque = institutional_plaque_3d("عنوان المؤسسة", subtitle="وصف مختصر من اليمين")
@@ -309,12 +327,16 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
         [("بغداد", 82), ("البصرة", 64), ("نينوى", 48)],
         is_percent=True,
     )
-    assert len(bchart.rows) == 3
+    assert getattr(bchart, "_is_3d", False) and len(bchart.rows) == 3
+    assert all(isinstance(r.track, Prism) and isinstance(r.fill, Prism) for r in bchart.rows)
     assert bchart.rows[0].fill.width > bchart.rows[2].fill.width
 
     gauge = _helpers.gauge_rtl(76, "نسبة التغطية الرقمية")
+    assert getattr(gauge, "_is_3d", False) and isinstance(gauge.arc, Surface) and isinstance(gauge.core, Cylinder)
     assert effective_font_size(gauge) >= MIN_FONT_SIZE - 0.1
     assert gauge.label_mob.get_top()[1] < gauge.ring.get_bottom()[1]
+    gauge_non_pct = _helpers.gauge_rtl(50, "نسبة غير معلنة", value_text="؟", is_percent=False)
+    assert isinstance(gauge_non_pct.arc, Surface) and gauge_non_pct.value_mob is not None
 
     kpis = _helpers.kpi_row_rtl([("85%", "الإنجاز"), ("14", "وزارة"), ("24/7", "توفر")])
     assert kpis.badges[0].get_center()[0] > kpis.badges[-1].get_center()[0]

@@ -12,7 +12,6 @@ colors resolve through `theme.C` tokens.
 """
 from __future__ import annotations
 
-import math
 import re
 
 import numpy as np
@@ -22,8 +21,6 @@ from manim import (
     RIGHT,
     UP,
     Animation,
-    Arc,
-    Circle,
     Create,
     DecimalNumber,
     Dot,
@@ -238,62 +235,6 @@ def pulse(*nodes, scale_factor: float = 1.25, color: str = GOLD, lag_ratio: floa
             rate_func=EASE.expressive,
         )
     return go
-
-
-def gauge(value: float, color: str = GOLD, center: tuple[float, float] = (0, 0), r: float = 2.3,
-          label: str | None = None, value_text: str | None = None, value_size: int = 104,
-          ghost: list | None = None, scale_labels: bool = True, needle_len: float | None = None):
-    cx, cy = center
-
-    def ang(v):
-        return math.radians(-30 + 240 * v / 100.0)
-
-    def pt(v, rad):
-        a = ang(v)
-        return [cx + rad * math.cos(a), cy + rad * math.sin(a), 0]
-
-    track_col = ensure_contrast(C.TRACK, C.SURFACE, large=True, fallbacks=(C.TRACK, C.BORDER, C.SLATE_LIGHT))
-    track_col = ensure_contrast(track_col, C.BG, large=True, fallbacks=(C.TRACK, C.BORDER, C.SLATE_LIGHT))
-    minor_col = ensure_contrast(C.SLATE_LIGHT, C.SURFACE, large=True, fallbacks=(C.SLATE_LIGHT, C.CREAM))
-    parts = []
-    track = Arc(radius=r, start_angle=ang(0), angle=math.radians(240),
-                color=track_col, stroke_width=30, stroke_opacity=0.95)
-    track.move_arc_center_to([cx, cy, 0])
-    lit = Arc(radius=r, start_angle=ang(0), angle=math.radians(240 * value / 100.0), color=color, stroke_width=34)
-    lit.move_arc_center_to([cx, cy, 0])
-    lit0 = Arc(radius=r, start_angle=ang(0), angle=math.radians(0.01), color=color, stroke_width=34)
-    lit0.move_arc_center_to([cx, cy, 0])
-    parts.append(track)
-    for v in range(0, 101, 10):
-        major = v % 50 == 0
-        parts.append(Line(pt(v, r - (0.32 if major else 0.2)), pt(v, r + 0.09),
-                          color=C.CREAM if major else minor_col,
-                          stroke_width=6 if major else 3.5,
-                          stroke_opacity=0.95 if major else 0.88))
-    if scale_labels:
-        zero = shot_bignum("0", size=38, color=C.CREAM)
-        zero.move_to(pt(0, r + 0.56))
-        hundred = shot_bignum("100", size=38, color=C.CREAM)
-        hundred.move_to(pt(100, r + 0.6))
-        parts += [zero, hundred]
-    for _name, gv, gcol in (ghost or []):
-        parts.append(Dot(pt(gv, r), radius=0.13, color=gcol))
-        parts.append(Circle(radius=0.2, stroke_color=gcol, stroke_width=4).move_to(pt(gv, r)))
-    hub = Circle(radius=0.3, fill_color=C.SURFACE_DEEP, fill_opacity=1,
-                 stroke_color=color, stroke_width=6).move_to([cx, cy, 0])
-
-    def needle_at(v):
-        nl = needle_len if needle_len is not None else r - 0.62
-        return Line([cx, cy, 0], pt(v, nl), color=color, stroke_width=14)
-
-    needle = Group(needle_at(0), lit0)
-    needle_final = Group(needle_at(value), lit)
-    parts.append(hub)
-    if value_text:
-        vn = shot_bignum(value_text, size=value_size, color=color)
-        vn.move_to([cx, cy - r * 0.57, 0])
-        parts.append(vn)
-    return Group(*parts), needle, needle_final
 
 
 # ---------------------------------------------------------------------------
@@ -937,6 +878,19 @@ def kb_wait(scene, plate_mob, cue_key: str):
     consumed.add(cue_key)
 
 
+_PLATE_BACK_Z_REF = np.array([0.0, 0.0, -1000.0])
+
+
+def _anchor_plate_behind_3d(plate_mob) -> None:
+    """Ensure full-bleed background plate sorts behind shade_in_3d=True 3D primitives in ThreeDCamera
+    without altering its z=0 screen geometry."""
+    if plate_mob is None:
+        return
+    for mob in plate_mob.get_family():
+        mob.shade_in_3d = True
+        mob.get_z_index_reference_point = lambda: _PLATE_BACK_Z_REF
+
+
 def cine(scene, plate_mob, head_or_items, chunks_or_steps=None, *, mode: str = "auto", **kw):
     """Canonical chapter choreography dispatcher locking 2D plate + headline HUD flat in frame.
 
@@ -944,6 +898,7 @@ def cine(scene, plate_mob, head_or_items, chunks_or_steps=None, *, mode: str = "
     `_cine_linear`, or `_cine_custom` based on `mode`
     (`"show"`, `"cued"`, `"graph"`, `"linear"`, `"custom"`, or `"auto"`).
     """
+    _anchor_plate_behind_3d(plate_mob)
     resolved = mode
     if resolved == "auto":
         if "animate_fn" in kw or "begin_cue" in kw or "end_cue" in kw:
@@ -1178,7 +1133,6 @@ __all__ = [
     "plaque",
     "paper", "container", "seat", "chair",
     "link", "pulse",
-    "gauge",
     "mobile_portrait_card", "uniform_portrait_cards",
     "MAX_KINETIC_SEGMENT_SEC", "kinetic_hold", "kb_wait",
     "lock_2d_hud", "cue_word_timestamps", "cine", "play_rehook_beat",

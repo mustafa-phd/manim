@@ -11,8 +11,8 @@ import math
 from functools import partial
 
 import numpy as np
-from manim import (BOLD, DOWN, LEFT, OUT, RIGHT, UP, Arc, Circle, Cylinder, DecimalNumber,
-                   Dot, Group, Line, Line3D, Prism, Rectangle, RoundedRectangle, Sphere, Text, VGroup)
+from manim import (BOLD, DOWN, LEFT, OUT, RIGHT, UP, Cylinder, DecimalNumber,
+                   Group, Line3D, Prism, Rectangle, Sphere, Text, VGroup)
 
 from components.arabic import AR_FONT
 from components.badges import (_dark_ui_opacity, big, bignum, fit_arabic_text,
@@ -537,10 +537,10 @@ def rtl_timeline_3d(
     )
     step_w = usable_w / max(1, n - 1) if n > 1 else usable_w
 
-    same_side_span = (step_w * 2.0 * 0.86) if n >= 3 else (step_w * 0.90)
-    edge_clearance = max(2.2, 2.0 * (5.69 - max(abs(x) for x in xs)))
-    max_lbl_w = max(1.9, min(same_side_span, edge_clearance))
+    same_side_span = (step_w * 2.0 * 0.92) if n >= 3 else (step_w * 0.90)
+    max_lbl_w = max(2.6, min(same_side_span, 5.0))
 
+    compact = float(pillar_height) <= 0.25
     parsed_items = []
     label_mobs = []
     for i, item in enumerate(milestones):
@@ -559,8 +559,21 @@ def rtl_timeline_3d(
 
         text_parts = []
         if tag_txt is not None and str(tag_txt).strip():
+            tag_str = str(tag_txt).strip()
             tag_fg = _text_color(node_col, C.BG)
-            text_parts.append(bignum(str(tag_txt), size=safe_tag_pt, color=tag_fg))
+            if all(ch.isdigit() or ch in ".-/%٪+ " for ch in tag_str):
+                text_parts.append(bignum(tag_str, size=safe_tag_pt, color=tag_fg))
+            else:
+                text_parts.append(
+                    fit_arabic_text(
+                        tag_str,
+                        max_width=max_lbl_w,
+                        size=safe_tag_pt,
+                        color=tag_fg,
+                        max_lines=1,
+                        aligned_edge=RIGHT,
+                    )
+                )
         if lbl_txt:
             text_parts.append(
                 fit_arabic_text(
@@ -571,7 +584,7 @@ def rtl_timeline_3d(
                     max_lines=2,
                 )
             )
-        lbl_grp = VGroup(*text_parts).arrange(DOWN, buff=0.10) if text_parts else None
+        lbl_grp = VGroup(*text_parts).arrange(DOWN, buff=0.05 if compact else 0.10) if text_parts else None
         if lbl_grp is not None:
             label_mobs.append(lbl_grp)
         parsed_items.append((node_col, lbl_grp))
@@ -579,7 +592,9 @@ def rtl_timeline_3d(
     if label_mobs:
         _uniform_fit(label_mobs, max_width=max_lbl_w, min_font_size=MIN_FONT_SIZE)
     max_lbl_h = max((g.height for g in label_mobs), default=0.0)
-    eff_pillar_h = max(0.32, min(float(pillar_height), 3.16 - 0.56 - max_lbl_h))
+    eff_pillar_h = max(0.08, float(pillar_height)) if compact else max(0.32, min(float(pillar_height), 3.16 - 0.56 - max_lbl_h))
+    node_radius = 0.17 if compact else 0.19
+    lbl_buff = 0.14 if compact else 0.22
 
     label_specs = []
     for i, (node_col, lbl_grp) in enumerate(parsed_items):
@@ -588,21 +603,34 @@ def rtl_timeline_3d(
         above = (i % 2 == 0)
         sign = 1.0 if above else -1.0
 
-        pillar = Cylinder(
-            radius=0.075,
-            height=eff_pillar_h,
-            direction=UP,
-            resolution=(1, 14),
-            fill_color=safe_node_col,
-            fill_opacity=_dark_ui_opacity(safe_node_col, 0.92),
-            checkerboard_colors=[safe_node_col, safe_node_col],
-            stroke_width=0,
-        ).move_to([x, sign * (eff_pillar_h / 2.0 + 0.08), 0.0])
+        if compact:
+            pillar = Cylinder(
+                radius=0.11,
+                height=eff_pillar_h,
+                direction=UP,
+                resolution=(1, 14),
+                fill_color=safe_node_col,
+                fill_opacity=_dark_ui_opacity(safe_node_col, 0.92),
+                checkerboard_colors=[safe_node_col, safe_node_col],
+                stroke_width=0,
+            ).move_to([x, 0.0, 0.0])
+            node_pos = np.array([x, 0.0, 0.0])
+        else:
+            pillar = Cylinder(
+                radius=0.075,
+                height=eff_pillar_h,
+                direction=UP,
+                resolution=(1, 14),
+                fill_color=safe_node_col,
+                fill_opacity=_dark_ui_opacity(safe_node_col, 0.92),
+                checkerboard_colors=[safe_node_col, safe_node_col],
+                stroke_width=0,
+            ).move_to([x, sign * (eff_pillar_h / 2.0 + 0.08), 0.0])
+            node_pos = np.array([x, sign * (eff_pillar_h + 0.14), 0.0])
         pillars_grp.add(pillar)
 
-        node_pos = np.array([x, sign * (eff_pillar_h + 0.14), 0.0])
         node = Sphere(
-            radius=0.19,
+            radius=node_radius,
             resolution=(10, 18),
             fill_color=safe_node_col,
             fill_opacity=_dark_ui_opacity(safe_node_col, 0.98),
@@ -611,9 +639,10 @@ def rtl_timeline_3d(
         ).move_to(node_pos)
         nodes_grp.add(node)
 
+        conn_end = np.array([x, sign * node_radius, 0.0]) if compact else node_pos
         conn = Line3D(
             start=np.array([x, 0.0, 0.0]),
-            end=node_pos,
+            end=conn_end,
             thickness=0.026,
             color=safe_border,
         )
@@ -631,9 +660,9 @@ def rtl_timeline_3d(
         front_z = geom_grp.get_z() + geom_grp.depth / 2.0 + 0.08
         for node, above, lbl_grp in label_specs:
             if above:
-                y_pos = node.get_top()[1] + 0.22 + lbl_grp.height / 2.0
+                y_pos = node.get_top()[1] + lbl_buff + lbl_grp.height / 2.0
             else:
-                y_pos = node.get_bottom()[1] - 0.22 - lbl_grp.height / 2.0
+                y_pos = node.get_bottom()[1] - lbl_buff - lbl_grp.height / 2.0
             lbl_grp.move_to([node.get_center()[0], y_pos, front_z])
             if lbl_grp.get_right()[0] > 5.65:
                 lbl_grp.shift(LEFT * (lbl_grp.get_right()[0] - 5.65))
@@ -738,36 +767,17 @@ def progress_bar_rtl(
     width=6.2,
     height=0.24,
     label_size=38,
+    depth=0.22,
+    tilt_deg=18,
     bg=C.BG,
 ):
-    """Sleek lightweight 2D RTL progress bar: Arabic label top-right, value top-left, fill growing right-to-left."""
+    """True-3D RTL progress bar built on unstroked level-tilted Prisms growing right-to-left."""
     clamped = max(0.02, min(1.0, float(frac)))
     safe_size = max(MIN_FONT_SIZE, int(label_size))
     safe_track = _ui_color(track_color, bg)
     safe_fill = _ui_color(color, bg)
     lbl_fg = _text_color(C.CREAM, bg)
     val_fg = _text_color(color, bg)
-
-    radius = min(height / 2.0, 0.12)
-    track = RoundedRectangle(
-        corner_radius=radius,
-        width=float(width),
-        height=float(height),
-        fill_color=safe_track,
-        fill_opacity=_dark_ui_opacity(safe_track, 0.45, bg=bg),
-        stroke_width=0,
-    )
-    fill_w = max(float(height), float(width) * clamped)
-    fill = RoundedRectangle(
-        corner_radius=radius,
-        width=fill_w,
-        height=float(height),
-        fill_color=safe_fill,
-        fill_opacity=1.0,
-        stroke_width=0,
-    )
-    fill.align_to(track, RIGHT).set_y(track.get_center()[1])
-    bar_grp = VGroup(track, fill)
 
     val_mob = None
     val_reserve = 0.0
@@ -792,20 +802,52 @@ def progress_bar_rtl(
         aligned_edge=RIGHT,
     )
     eff_w = max(float(width), float(lbl.width) + val_reserve)
-    if eff_w > float(width) + 1e-3:
-        track.stretch_to_fit_width(eff_w)
-        fill.stretch_to_fit_width(max(float(height), eff_w * clamped))
-        fill.align_to(track, RIGHT).set_y(track.get_center()[1])
+    bar_h = max(0.16, float(height))
+    bar_d = max(0.12, float(depth))
 
-    header_y = track.get_top()[1] + 0.16 + lbl.height / 2.0
-    lbl.move_to([track.get_right()[0] - lbl.width / 2.0, header_y, 0.0])
+    track_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_track, 0.78, bg=bg)
+    fill_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_fill, 0.98, bg=bg)
+
+    track = Prism(
+        dimensions=[eff_w, bar_h, bar_d * 0.72],
+        fill_color=safe_track,
+        fill_opacity=track_op,
+        stroke_width=0,
+    )
+    fill_w = max(bar_h, eff_w * clamped)
+    fill = Prism(
+        dimensions=[fill_w, bar_h * 0.96, bar_d],
+        fill_color=safe_fill,
+        fill_opacity=fill_op,
+        stroke_width=0,
+    )
+    fill.align_to(track, RIGHT).set_y(track.get_center()[1])
+    spec_cap = Prism(
+        dimensions=[fill_w * 0.96, max(0.04, bar_h * 0.16), bar_d * 0.88],
+        fill_color=C.CREAM,
+        fill_opacity=_dark_ui_opacity(C.CREAM, 0.50, bg=bg),
+        stroke_width=0,
+    )
+    spec_cap.align_to(fill, RIGHT).align_to(fill, UP)
+
+    bar_grp = VGroup(track, fill, spec_cap)
+    _apply_level_tilt(bar_grp, tilt_deg)
+
+    front_z = bar_grp.get_z() + bar_grp.depth / 2.0 + 0.06
+    header_y = bar_grp.get_top()[1] + 0.14 + lbl.height / 2.0
+    lbl.move_to([track.get_right()[0] - lbl.width / 2.0, header_y, front_z])
 
     parts = [bar_grp, lbl]
     if val_mob is not None:
-        val_mob.move_to([track.get_left()[0] + val_mob.width / 2.0, track.get_top()[1] + 0.16 + val_mob.height / 2.0, 0.0])
+        val_mob.move_to([
+            track.get_left()[0] + val_mob.width / 2.0,
+            bar_grp.get_top()[1] + 0.14 + val_mob.height / 2.0,
+            front_z,
+        ])
         parts.append(val_mob)
 
     grp = Group(*parts)
+    grp._is_3d = True
     grp.track = track
     grp.fill = fill
     grp.label_mob = lbl
@@ -824,13 +866,16 @@ def timeline_nodes_rtl(
     label_size=38,
     tag_size=40,
     buff=0.38,
+    depth=0.24,
+    tilt_deg=18,
     bg=C.BG,
 ):
-    """Clean, non-cluttered RTL timeline nodes (vertical or horizontal).
+    """True-3D RTL timeline nodes (vertical or horizontal) on unstroked level-tilted primitives.
 
-    - `orientation="vertical"`: vertical rail + circular nodes on the RIGHT, right-aligned
-      tag & label flowing LEFT (`next_to(..., LEFT)` with `aligned_edge=RIGHT`).
-    - `orientation="horizontal"`: horizontal rail with index 0 rightmost and milestone labels.
+    - `orientation="horizontal"`: delegates to `rtl_timeline_3d` (Prism rail, Cylinder pillars,
+      Sphere nodes, Line3D connectors, right-to-left milestones).
+    - `orientation="vertical"`: extruded 3D Prism vertical rail + 3D Sphere nodes on the RIGHT,
+      with right-aligned tag & label flowing LEFT.
     """
     if not items:
         raise ValueError("timeline_nodes_rtl requires at least one item")
@@ -857,43 +902,58 @@ def timeline_nodes_rtl(
         parsed.append((tag, label, _ui_color(col, bg)))
 
     if orientation == "horizontal":
-        n = len(parsed)
-        usable_w = max(3.0, float(width) - 1.2)
-        xs = [0.0] if n == 1 else [usable_w / 2.0 - i * (usable_w / (n - 1)) for i in range(n)]
-        rail = Line([xs[-1], 0.0, 0.0], [xs[0], 0.0, 0.0], color=safe_rail, stroke_width=4.0)
-        nodes = VGroup()
-        labels = Group()
-        col_w = max(1.8, (usable_w / max(1, n - 1)) * 0.88 if n > 1 else usable_w)
-        for i, (tag, label, col) in enumerate(parsed):
-            node = Circle(radius=0.18, fill_color=col, fill_opacity=1.0, stroke_color=C.CREAM, stroke_width=2.2)
-            node.move_to([xs[i], 0.0, 0.0])
-            nodes.add(node)
-            t_parts = []
-            if tag is not None and str(tag).strip():
-                t_parts.append(bignum(str(tag), size=safe_tag_pt, color=_text_color(col, bg), bg=bg))
-            if label:
-                t_parts.append(
-                    fit_arabic_text(str(label), max_width=col_w, size=safe_lbl_pt, color=lbl_fg, bg=bg, max_lines=2, aligned_edge=RIGHT)
+        milestones = [
+            {"tag": tag, "label": label, "color": col}
+            for tag, label, col in parsed
+        ]
+        tl3d = rtl_timeline_3d(
+            milestones,
+            width=float(width),
+            pillar_height=0.20,
+            depth=max(0.18, float(depth)),
+            accent=accent,
+            track_color=rail_color,
+            label_size=safe_lbl_pt,
+            tag_size=safe_tag_pt,
+            tilt_deg=tilt_deg,
+        )
+        # Bundle each milestone's pillar + connector + sphere into nodes[i] so cue-driven
+        # chapter animations `(tl.nodes[i], "grow")` reveal complete 3D milestones cleanly.
+        bundled_nodes = VGroup(
+            *[
+                VGroup(pillar, conn, sphere)
+                for pillar, conn, sphere in zip(
+                    tl3d.pillars.submobjects,
+                    tl3d.connectors.submobjects,
+                    tl3d.nodes.submobjects,
                 )
-            if t_parts:
-                lbl_g = VGroup(*t_parts).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
-                above = (i % 2 == 0)
-                lbl_g.next_to(node, UP if above else DOWN, buff=0.24)
-                labels.add(lbl_g)
-        tl = Group(rail, nodes, labels)
-        tl.rail = rail
-        tl.nodes = nodes
-        tl.labels = labels
+            ]
+        )
+        tl = VGroup(tl3d.rail, bundled_nodes, tl3d.labels)
+        tl._is_3d = True
+        tl.rail = tl3d.rail
+        tl.nodes = bundled_nodes
+        tl.labels = tl3d.labels
+        tl.pillars = tl3d.pillars
+        tl.connectors = tl3d.connectors
         return tl
 
-    # Vertical RTL timeline: nodes & rail on the RIGHT, right-aligned text flowing LEFT
+    # Vertical 3D RTL timeline: unstroked Prism rail + Sphere nodes on the RIGHT, text flowing LEFT
     rows = []
     node_mobs = []
     text_max_w = max(2.4, float(max_item_width) - 0.85)
+    rail_d = max(0.14, float(depth))
+
     for tag, label, col in parsed:
-        outer = Circle(radius=0.18, fill_color=C.SURFACE_CARD, fill_opacity=0.95, stroke_color=col, stroke_width=3.2)
-        inner = Circle(radius=0.075, fill_color=col, fill_opacity=1.0, stroke_width=0).move_to(outer.get_center())
-        node = VGroup(outer, inner)
+        node = Sphere(
+            radius=0.18,
+            resolution=(10, 18),
+            fill_color=col,
+            fill_opacity=_dark_ui_opacity(col, 0.98, bg=bg),
+            checkerboard_colors=[col, col],
+            stroke_width=0,
+        )
+        _apply_level_tilt(node, tilt_deg)
 
         t_parts = []
         if tag is not None and str(tag).strip():
@@ -902,16 +962,34 @@ def timeline_nodes_rtl(
             tag_mob = (
                 bignum(tag_str, size=safe_tag_pt, color=tag_fg, bg=bg)
                 if all(ch.isdigit() or ch in ".-/%٪+" for ch in tag_str)
-                else fit_arabic_text(tag_str, max_width=text_max_w, size=safe_tag_pt, color=tag_fg, bg=bg, max_lines=1, aligned_edge=RIGHT)
+                else fit_arabic_text(
+                    tag_str,
+                    max_width=text_max_w,
+                    size=safe_tag_pt,
+                    color=tag_fg,
+                    bg=bg,
+                    max_lines=1,
+                    aligned_edge=RIGHT,
+                )
             )
             t_parts.append(tag_mob)
         if label:
             t_parts.append(
-                fit_arabic_text(str(label), max_width=text_max_w, size=safe_lbl_pt, color=lbl_fg, bg=bg, max_lines=2, aligned_edge=RIGHT)
+                fit_arabic_text(
+                    str(label),
+                    max_width=text_max_w,
+                    size=safe_lbl_pt,
+                    color=lbl_fg,
+                    bg=bg,
+                    max_lines=2,
+                    aligned_edge=RIGHT,
+                )
             )
         txt = VGroup(*t_parts).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
-        txt.next_to(node, LEFT, buff=0.30)
+        txt.next_to(node, LEFT, buff=0.32)
         node.set_y(t_parts[0].get_center()[1] if t_parts else txt.get_center()[1])
+        txt.set_z(rail_d * 0.65)
+
         row = VGroup(txt, node)
         row.node = node
         row.text_mob = txt
@@ -924,21 +1002,27 @@ def timeline_nodes_rtl(
         dx = rail_x - r.node.get_center()[0]
         if abs(dx) > 1e-6:
             r.shift(RIGHT * dx)
-    rail = (
-        Line(
-            [rail_x, node_mobs[0].get_center()[1], 0.0],
-            [rail_x, node_mobs[-1].get_center()[1], 0.0],
-            color=safe_rail,
-            stroke_width=3.4,
-            stroke_opacity=0.85,
-        )
-        if len(node_mobs) >= 2
-        else VGroup()
-    )
+
+    if len(node_mobs) >= 2:
+        top_y = node_mobs[0].get_center()[1]
+        bot_y = node_mobs[-1].get_center()[1]
+        rail_h = max(0.20, abs(top_y - bot_y))
+        rail = Prism(
+            dimensions=[0.10, rail_h, rail_d * 0.68],
+            fill_color=safe_rail,
+            fill_opacity=_dark_ui_opacity(safe_rail, 0.88, bg=bg),
+            stroke_width=0,
+        ).move_to([rail_x, (top_y + bot_y) / 2.0, -rail_d * 0.25])
+        _apply_level_tilt(rail, tilt_deg)
+    else:
+        rail = VGroup()
+
     tl = VGroup(rail, stack)
+    tl._is_3d = True
     tl.rail = rail
     tl.nodes = VGroup(*node_mobs)
     tl.rows = rows
+    tl.labels = VGroup(*[r.text_mob for r in rows])
     return tl
 
 
@@ -952,9 +1036,11 @@ def bar_chart_rtl(
     label_size=38,
     is_percent=False,
     track_color=C.TRACK,
+    depth=0.22,
+    tilt_deg=18,
     bg=C.BG,
 ):
-    """Uncluttered multi-row horizontal RTL bar chart on a shared scale.
+    """True-3D multi-row horizontal RTL bar chart on a shared scale using unstroked level-tilted Prisms.
 
     Each item may be `(label, value)`, `(label, value, value_text)`,
     `(label, value, value_text, color)`, or a dict with `label`, `value`,
@@ -999,11 +1085,14 @@ def bar_chart_rtl(
             width=width,
             height=bar_height,
             label_size=label_size,
+            depth=depth,
+            tilt_deg=tilt_deg,
             bg=bg,
         )
         for lbl, val, vtxt, col in parsed
     ]
     chart = Group(*rows).arrange(DOWN, buff=row_buff, aligned_edge=RIGHT)
+    chart._is_3d = True
     chart.rows = rows
     return chart
 
@@ -1021,37 +1110,35 @@ def gauge_rtl(
     track_color=C.TRACK,
     value_size=68,
     label_size=38,
+    depth=0.34,
+    tilt_deg=18,
     bg=C.BG,
 ):
-    """Sleek studio-grade 2D RTL donut/arc gauge (clockwise from 12 o'clock) with BiDi-immune center value."""
+    """True-3D RTL radial gauge delegated to `radial_gauge_3d` with unstroked extruded arcs,
+    level-preserving pitch, BiDi-immune center readout, and right-aligned Arabic label."""
     frac = max(0.02, min(1.0, float(value) / max(float(max_value), 1e-6)))
-    safe_track = _ui_color(track_color, bg)
-    safe_fill = _ui_color(color, bg)
     val_fg = _text_color(color, bg, large=True)
     lbl_fg = _text_color(C.CREAM, bg)
 
-    track = Circle(
-        radius=float(radius),
-        stroke_color=safe_track,
-        stroke_width=float(stroke_width),
-        stroke_opacity=_dark_ui_opacity(safe_track, 0.42, bg=bg),
-        fill_opacity=0.0,
+    outer_r = float(radius)
+    ring_thickness = max(0.24, min(outer_r * 0.34, float(stroke_width) / 72.0))
+    inner_r = max(0.45, outer_r - ring_thickness)
+
+    g3d = radial_gauge_3d(
+        frac,
+        outer_radius=outer_r,
+        inner_radius=inner_r,
+        depth=max(0.18, float(depth)),
+        color=color,
+        track_color=track_color,
+        center_label=None,
+        subtitle=None,
+        clockwise=True,
+        tilt_deg=None,
     )
-    sweep = -2.0 * math.pi * frac
-    arc = Arc(
-        radius=float(radius),
-        start_angle=math.pi / 2.0,
-        angle=sweep,
-        stroke_color=safe_fill,
-        stroke_width=float(stroke_width),
-    )
-    end_angle = math.pi / 2.0 + sweep
-    tip = Dot(
-        point=[float(radius) * math.cos(end_angle), float(radius) * math.sin(end_angle), 0.0],
-        radius=max(0.11, float(stroke_width) / 180.0),
-        color=C.CREAM,
-    )
-    ring_grp = VGroup(track, arc, tip)
+    ring_grp = VGroup(g3d.track, g3d.arc, g3d.core)
+    _apply_level_tilt(ring_grp, tilt_deg)
+    front_z = ring_grp.get_z() + ring_grp.depth / 2.0 + 0.08
 
     if value_text is None:
         raw_num = int(round(float(value))) if float(value).is_integer() else round(float(value), 1)
@@ -1064,22 +1151,27 @@ def gauge_rtl(
         if use_pct
         else bignum(val_str, size=max(MIN_FONT_SIZE, int(value_size)), color=val_fg, bg=bg)
     )
-    _fit_mob(val_mob, max_width=float(radius) * 1.48, min_font_size=MIN_FONT_SIZE)
-    val_mob.move_to(track.get_center())
+    _fit_mob(val_mob, max_width=inner_r * 1.65, min_font_size=MIN_FONT_SIZE)
+    val_mob.move_to([ring_grp.get_center()[0], ring_grp.get_center()[1], front_z])
 
     lbl_mob = fit_arabic_text(
         str(label),
-        max_width=max(2.6, float(radius) * 2.4),
+        max_width=max(2.6, outer_r * 2.4),
         size=max(MIN_FONT_SIZE, int(label_size)),
         color=lbl_fg,
         bg=bg,
         max_lines=2,
         aligned_edge=RIGHT,
     )
-    lbl_mob.next_to(ring_grp, DOWN, buff=0.28)
+    lbl_mob.next_to(ring_grp, DOWN, buff=0.26)
+    lbl_mob.set_z(front_z)
+
     gauge = Group(ring_grp, val_mob, lbl_mob)
+    gauge._is_3d = True
     gauge.ring = ring_grp
-    gauge.arc = arc
+    gauge.arc = g3d.arc
+    gauge.track = g3d.track
+    gauge.core = g3d.core
     gauge.value_mob = val_mob
     gauge.label_mob = lbl_mob
     return gauge
