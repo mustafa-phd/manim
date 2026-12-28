@@ -195,7 +195,7 @@ def main(argv=None):
     ap.add_argument("--out", required=True)
     ap.add_argument("--files", nargs="+", required=True)
     ap.add_argument("--chapters", help="Path to chapters source (metadata_seo.md, localization_manifest.json, or chapters.txt)")
-    ap.add_argument("--metadata", help="Path to metadata file (e.g. videos/iraq-digital-govt/metadata_seo.md) to bundle")
+    ap.add_argument("--metadata", help="Path to metadata file (e.g. videos/<episode>/metadata_seo.md) to bundle")
     ap.add_argument("--sources", help="Path to sources catalog/export (e.g. plan/sources.json) to bundle")
     ap.add_argument("--qc")
     ap.add_argument("--meta", action="append", default=[], help="key=value")

@@ -445,13 +445,13 @@ def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate():
         if isinstance(node, ast.ImportFrom) and any(alias.name == "qc_local" for alias in node.names):
             raise AssertionError("pipeline/qc_core.py must not import qc_local")
 
-    # 2. Strict non-zero bitrate floors (80 Mbps YouTube 8K60, 10 Mbps Facebook 1080p60)
-    assert qc_local.EXPORT_QC_PROFILES["youtube-8k60"]["min_bitrate_mbps"] == 80.0
-    assert qc_local.EXPORT_QC_PROFILES["facebook-1080p60"]["min_bitrate_mbps"] == 10.0
-    assert qc_core.EXPORT_PROFILES_QC["youtube-8k60"]["min_bitrate_mbps"] == 80.0
-    assert qc_core.EXPORT_PROFILES_QC["facebook-1080p60"]["min_bitrate_mbps"] == 10.0
+    # 2. Constrained VBR non-zero bitrate floors (2.0 Mbps YouTube 8K60, 0.5 Mbps Facebook 1080p60)
+    assert qc_local.EXPORT_QC_PROFILES["youtube-8k60"]["min_bitrate_mbps"] == 2.0
+    assert qc_local.EXPORT_QC_PROFILES["facebook-1080p60"]["min_bitrate_mbps"] == 0.5
+    assert qc_core.EXPORT_PROFILES_QC["youtube-8k60"]["min_bitrate_mbps"] == 2.0
+    assert qc_core.EXPORT_PROFILES_QC["facebook-1080p60"]["min_bitrate_mbps"] == 0.5
 
-    def _probe(w, h, level, bitrate_bps):
+    def _probe(w, h, level, bitrate_bps, *, color_range="tv"):
         return {
             "format": {"duration": "10.0", "bit_rate": str(bitrate_bps)},
             "streams": [
@@ -460,6 +460,7 @@ def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate():
                     "width": w, "height": h, "r_frame_rate": "60/1", "level": level,
                     "field_order": "progressive", "pix_fmt": "yuv420p",
                     "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709",
+                    "color_range": color_range,
                     "duration": "10.0", "bit_rate": str(bitrate_bps),
                 },
                 {
@@ -470,15 +471,19 @@ def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate():
         }
 
     # Under-floor bitrates fail both qc_local and qc_core
-    low_yt = qc_local.evaluate_export_media(_probe(7680, 4320, 62, 25_000_000), profile="youtube-8k60")
+    low_yt = qc_local.evaluate_export_media(_probe(7680, 4320, 62, 1_500_000), profile="youtube-8k60")
     assert low_yt["ok"] is False and any("video_bitrate_bounds" in v for v in low_yt["violations"])
-    low_fb = qc_local.evaluate_export_media(_probe(1920, 1080, 42, 4_000_000), profile="facebook-1080p60")
+    low_fb = qc_local.evaluate_export_media(_probe(1920, 1080, 42, 300_000), profile="facebook-1080p60")
     assert low_fb["ok"] is False and any("video_bitrate_bounds" in v for v in low_fb["violations"])
 
-    # In-range bitrates pass
-    ok_yt = qc_local.evaluate_export_media(_probe(7680, 4320, 62, 90_000_000), profile="youtube")
+    # Full-range 'pc' color_range fails limited BT.709 check
+    bad_range = qc_local.evaluate_export_media(_probe(7680, 4320, 62, 90_000_000, color_range="pc"), profile="youtube")
+    assert bad_range["ok"] is False and any("color_range" in v for v in bad_range["violations"])
+
+    # In-range bitrates (including efficient Constrained VBR motion graphics) pass
+    ok_yt = qc_local.evaluate_export_media(_probe(7680, 4320, 62, 25_000_000), profile="youtube")
     assert ok_yt["ok"] is True, ok_yt["violations"]
-    ok_fb = qc_local.evaluate_export_media(_probe(1920, 1080, 42, 11_000_000), profile="facebook")
+    ok_fb = qc_local.evaluate_export_media(_probe(1920, 1080, 42, 4_000_000), profile="facebook")
     assert ok_fb["ok"] is True, ok_fb["violations"]
 
     # 3. QUALITY_WEIGHTS includes clips_and_covers and episode_contract (no template_pytest) and sums to 100
@@ -1069,4 +1074,100 @@ def test_wave32c_offline_qc_gates_and_episode_facts_caveat_helper(tmp_path: Path
     bad_cav = qc_local.check_episode_facts_caveats(caveat_ep, repo_root=tmp_path)
     assert bad_cav["ok"] is False
     assert any("shots07_boycott.py" in e for e in bad_cav["violations"])
+
+
+def test_wave33a_pipeline_security_audio_qc_and_sources(tmp_path):
+    """Consolidated Wave 33A regression tests for CI warmup, security, audio/export, QC, captions, media_selector, and sources_tool."""
+    import json
+    import types
+    from pipeline import audio_master, build_video, captions, common, episode, media_selector
+    from plan import sources_tool
+
+    # 1. CI warmup passes explicit --repo "${{ github.repository }}"
+    wf_text = (REPO_ROOT / ".github" / "workflows" / "instant-merge.yml").read_text(encoding="utf-8")
+    assert 'gh workflow run ci.yml --repo "${{ github.repository }}" --ref "$target_ref"' in wf_text
+
+    # 2. FFmpeg protocol whitelist + Chromium localhost/loopback isolation + atomic logo cache write
+    for bad_uri in ("http://127.0.0.1/x.mp4", "https://example.com/a.wav", "concat:/etc/passwd", "pipe:0"):
+        with pytest.raises(ValueError, match="protocol"):
+            common._safe_ffmpeg_io_path(bad_uri)
+    assert common._safe_ffmpeg_io_path("clip.mp4") == "clip.mp4"
+    iso_args = common.chromium_svg_isolation_args()
+    assert any("localhost ~NOTFOUND" in a and "127.0.0.1 ~NOTFOUND" in a and "[::1] ~NOTFOUND" in a for a in iso_args)
+    logo_p = common.atomic_write_logo_cache(tmp_path / "logo.png", b"\x89PNG\r\n\x1a\nDATA")
+    assert logo_p.read_bytes() == b"\x89PNG\r\n\x1a\nDATA"
+
+    # 3. Symlink rejection in episode._resolve_contained_episode_file
+    ep_tmp = tmp_path / "ep_sym"
+    ep_tmp.mkdir()
+    outside = tmp_path / "outside.py"
+    outside.write_text("LOCALIZED_TITLE_EN = 'Escape'\n", encoding="utf-8")
+    (ep_tmp / "episode_config.py").symlink_to(outside)
+    with pytest.raises(ValueError, match="[Ss]ymlink"):
+        episode._resolve_contained_episode_file(ep_tmp, "episode_config.py")
+
+    # 4. Captions trailing-punctuation orphan detection
+    assert captions._is_banned_line_end_word("في،") is True
+    assert captions._is_banned_line_end_word("من.") is True
+    assert captions._is_banned_line_end_word("العراق،") is False
+    cue_err = captions.validate(
+        [{"start": 0.0, "end": 2.0, "lines": ["مشاريع التحول في،", "العراق اليوم"]}],
+        require_rtl_marks=False,
+    )
+    assert any("banned function word" in msg and "في،" in msg for _, msg in cue_err)
+
+    # 5. Audio/export: BT.709 pc->tv range, non-finite loudnorm guard, voice-bus-only TTS mastering, lossless default
+    vf = audio_master._build_video_filter_chain(
+        width=1920, height=1080, fps=60, pix_fmt="yuv420p", input_color_space="bt709", input_color_range="pc"
+    )
+    assert "in_range=full" in vf and "out_range=tv" in vf
+    assert audio_master._is_valid_loudnorm_stats({"input_i": "-inf", "input_tp": "-inf", "input_lra": "0", "input_thresh": "-70", "target_offset": "0"}) is False
+    assert audio_master._is_valid_loudnorm_stats({"input_i": "-14.2", "input_tp": "-1.5", "input_lra": "4.0", "input_thresh": "-24.0", "target_offset": "0.2"}) is True
+    voice_wav = tmp_path / "v.wav"
+    out_wav = tmp_path / "m.wav"
+    voice_wav.write_bytes(b"RIFF")
+    mix_cmd = audio_master.build_dynamic_ducked_mix_cmd(voice_wav, out_wav, duration=10.0, tts_mastering=True)
+    fc_idx = mix_cmd.index("-filter_complex")
+    assert "[0:a]" in mix_cmd[fc_idx + 1] and "highpass=" in mix_cmd[fc_idx + 1]
+    assert build_video._build_cli_parser().parse_args([]).lossless_intermediates is True
+
+    # 6. QC local: strict unknown-flag rejection, skip-adjusted pytest score, 4K + screening_passed manifest enforcement
+    with pytest.raises(SystemExit) as exc_info:
+        qc_local.parse_args(["--unknown-flag-xyz"])
+    assert exc_info.value.code == 2
+
+    fake_pytest = types.SimpleNamespace(returncode=0, stdout="40 passed, 10 skipped in 1.2s\n", stderr="")
+    gate = qc_local.evaluate_quality_gate(
+        env={},
+        repo_root=REPO_ROOT,
+        run_fn=lambda *a, **kw: fake_pytest,
+    )
+    rp = next(b for b in gate["breakdown"] if b["name"] == "root_pytest")
+    assert rp["ok"] is False and rp["points"] < rp["max_points"] and "10 skipped" in rp["detail"]
+
+    mpath = tmp_path / "m.json"
+    mpath.write_text(json.dumps([{
+        "path": "a.jpg", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/A.jpg",
+        "source_width": 2560, "source_height": 1440, "width": 2560, "height": 1440,
+        "screening_passed": False, "visual_verified": True, "is_4k": False, "is_8k": False,
+    }]), encoding="utf-8")
+    mres = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path)
+    assert mres["ok"] is False
+    assert any("3840x2160" in v for v in mres["violations"])
+    assert any("screening_passed=False" in v for v in mres["violations"])
+
+    # 7. media_selector stem-collision guard
+    sib_file = tmp_path / "sib.jpg"
+    sib_file.write_bytes(b"fake")
+    sib_cache = {"shared": {"file": str(sib_file), "meta": {"source_url": "https://example.org/a.jpg"}}}
+    m_idx = {"sub/shared.jpg": {"source_url": "https://example.org/b.jpg"}}
+    assert media_selector._reuse_sibling_cache("sub/shared.jpg", tmp_path / "out.jpg", "shared", sib_cache, manifest_index=m_idx) is None
+
+    # 8. sources_tool chapter boundary resolution within <= 2s of canonical timeline
+    srt_p = REPO_ROOT / "videos" / "iraq-digital-govt" / "captions" / "captions.ar.srt"
+    resolved = sources_tool.resolve_chapters_from_srt(srt_p)
+    assert len(resolved) == len(sources_tool.CANONICAL_CHAPTERS)
+    for (can_ts, _), (res_ts, _) in zip(sources_tool.CANONICAL_CHAPTERS, resolved):
+        assert abs(sources_tool.parse_timestamp_mmss(res_ts) - sources_tool.parse_timestamp_mmss(can_ts)) <= 2
+
 

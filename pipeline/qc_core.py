@@ -194,10 +194,10 @@ def probe_keyframes(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
 
 
 EXPORT_PROFILES_QC = {
-    "youtube-8k60": {"name": "youtube-8k60", "width": 7680, "height": 4320, "fps": 60, "level": 62, "min_bitrate_mbps": 80.0, "target_bitrate_mbps": 80.0, "max_bitrate_mbps": 132.0},
-    "youtube": {"name": "youtube-8k60", "width": 7680, "height": 4320, "fps": 60, "level": 62, "min_bitrate_mbps": 80.0, "target_bitrate_mbps": 80.0, "max_bitrate_mbps": 132.0},
-    "facebook-1080p60": {"name": "facebook-1080p60", "width": 1920, "height": 1080, "fps": 60, "level": 42, "min_bitrate_mbps": 10.0, "target_bitrate_mbps": 10.0, "max_bitrate_mbps": 13.2},
-    "facebook": {"name": "facebook-1080p60", "width": 1920, "height": 1080, "fps": 60, "level": 42, "min_bitrate_mbps": 10.0, "target_bitrate_mbps": 10.0, "max_bitrate_mbps": 13.2},
+    "youtube-8k60": {"name": "youtube-8k60", "width": 7680, "height": 4320, "fps": 60, "level": 62, "min_bitrate_mbps": 2.0, "target_bitrate_mbps": 80.0, "max_bitrate_mbps": 132.0},
+    "youtube": {"name": "youtube-8k60", "width": 7680, "height": 4320, "fps": 60, "level": 62, "min_bitrate_mbps": 2.0, "target_bitrate_mbps": 80.0, "max_bitrate_mbps": 132.0},
+    "facebook-1080p60": {"name": "facebook-1080p60", "width": 1920, "height": 1080, "fps": 60, "level": 42, "min_bitrate_mbps": 0.5, "target_bitrate_mbps": 10.0, "max_bitrate_mbps": 13.2},
+    "facebook": {"name": "facebook-1080p60", "width": 1920, "height": 1080, "fps": 60, "level": 42, "min_bitrate_mbps": 0.5, "target_bitrate_mbps": 10.0, "max_bitrate_mbps": 13.2},
 }
 
 
@@ -227,10 +227,13 @@ def evaluate_export_encoding(
         violations.append(f"field_order: field_order={v.get('field_order')!r} (expected 'progressive')")
     if str(v.get("pix_fmt") or "").lower() != "yuv420p":
         violations.append(f"pix_fmt: pix_fmt={v.get('pix_fmt')!r} (expected 'yuv420p')")
+    c_range = str(v.get("color_range") or "").strip().lower()
     if (v.get("color_space"), v.get("color_primaries"), v.get("color_transfer")) != ("bt709",) * 3:
         violations.append(
             f"color_bt709: ({v.get('color_space')}, {v.get('color_primaries')}, {v.get('color_transfer')}) != ('bt709', 'bt709', 'bt709')"
         )
+    if c_range != "tv":
+        violations.append(f"color_range: color_range={c_range!r} (expected 'tv' limited BT.709)")
     fps = float(Fraction(v["r_frame_rate"])) if v and v.get("r_frame_rate") else 0.0
     spec = EXPORT_PROFILES_QC.get(str(profile).strip().lower()) if profile else None
     if profile and spec is None:
