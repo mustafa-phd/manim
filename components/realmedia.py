@@ -139,6 +139,37 @@ def resolve_portrait_path(
     return p
 
 
+def _compute_aspect_locked_portrait_geometry(
+    width: float,
+    height: float,
+    *,
+    base_px_w: int = 1200,
+    min_pad: int = 72,
+) -> tuple[int, int, int, int, int, int]:
+    """Compute inner photo pixels and proportional outer shadow padding locked to `width / height`.
+
+    Returns `(px_w, px_h, pad_x, pad_y, canvas_w, canvas_h)` such that both the inner
+    photo box and the outer padded RGBA canvas match `width / height` within < 0.1%,
+    eliminating anisotropic stretching when scaled isotropically in Manim.
+    """
+    target_ratio = float(width) / float(height)
+    px_w = max(240, int(base_px_w))
+    px_h = max(240, round(px_w / target_ratio))
+
+    if px_w >= px_h:
+        pad_y = max(int(min_pad), 16)
+        canvas_h = px_h + 2 * pad_y
+        canvas_w = max(px_w + 2 * int(min_pad), round(canvas_h * target_ratio))
+        pad_x = (canvas_w - px_w) // 2
+    else:
+        pad_x = max(int(min_pad), 16)
+        canvas_w = px_w + 2 * pad_x
+        canvas_h = max(px_h + 2 * int(min_pad), round(canvas_w / target_ratio))
+        pad_y = (canvas_h - px_h) // 2
+
+    return px_w, px_h, pad_x, pad_y, canvas_w, canvas_h
+
+
 def render_framed_portrait_plate(
     name_or_key: str,
     width: float = 4.4,
@@ -150,20 +181,23 @@ def render_framed_portrait_plate(
     focus: tuple[float, float] = (0.5, 0.25),
     people_dir: Path | None = None,
 ) -> Path:
-    """Render a high-resolution person portrait with a mandatory clean border and unified soft shadow."""
+    """Render a high-resolution person portrait with a mandatory clean border and aspect-locked soft shadow."""
     if border_width <= 0:
         raise ValueError("Portrait border_width must be > 0 (every person portrait requires a clean border).")
     if width <= 0 or height <= 0:
         raise ValueError(f"Portrait dimensions must be positive (got {width}x{height}).")
+
     src_path = resolve_portrait_path(name_or_key, people_dir=people_dir)
-    px_w = 1200
-    px_h = max(240, round(px_w * float(height) / float(width)))
+    px_w, px_h, pad_x, pad_y, canvas_w, canvas_h = _compute_aspect_locked_portrait_geometry(
+        float(width), float(height)
+    )
     key = _cache_key(
-        "portrait_framed_v1",
+        "portrait_framed_v2",
         (src_path.name, round(float(width), 3), round(float(height), 3), border, int(border_width), int(radius), focus),
         source_path=src_path,
     ) + ".png"
     out = _graded_path(key)
+
     if not _is_valid_cached_file(out):
         src = Image.open(src_path).convert("RGB")
         img = ImageOps.fit(src, (px_w, px_h), Image.Resampling.LANCZOS, centering=focus)
@@ -171,30 +205,32 @@ def render_framed_portrait_plate(
         img = ImageEnhance.Contrast(img).enhance(1.04)
         img = img.filter(ImageFilter.UnsharpMask(radius=1.5, percent=115, threshold=2))
 
-        pad = 72
-        canvas = Image.new("RGBA", (px_w + pad * 2, px_h + pad * 2), (0, 0, 0, 0))
+        canvas = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
         mask = _rounded_mask(px_w, px_h, radius)
         shadow = _shadow_layer(px_w, px_h, radius, blur=26, alpha=190)
-        canvas.alpha_composite(shadow, (pad + 14, pad + 24))
+        shadow_x = min(canvas_w - px_w, max(0, pad_x + 14))
+        shadow_y = min(canvas_h - px_h, max(0, pad_y + 24))
+        canvas.alpha_composite(shadow, (shadow_x, shadow_y))
 
         photo = img.convert("RGBA")
         photo.putalpha(mask)
-        canvas.alpha_composite(photo, (pad, pad))
+        canvas.alpha_composite(photo, (pad_x, pad_y))
 
         border_rgb = hex_to_rgb(border) if isinstance(border, str) else tuple(border)
         draw = ImageDraw.Draw(canvas, "RGBA")
-        # Outer clean institutional frame + subtle inner dark keyline for crisp separation
+        bw = int(border_width)
+        # Subtle inner dark keyline + crisp outer institutional border
         draw.rounded_rectangle(
-            [pad + border_width, pad + border_width, pad + px_w - 1 - border_width, pad + px_h - 1 - border_width],
-            radius=max(8, radius - border_width),
+            [pad_x + bw, pad_y + bw, pad_x + px_w - 1 - bw, pad_y + px_h - 1 - bw],
+            radius=max(8, radius - bw),
             outline=(18, 0, 43, 180),
             width=3,
         )
         draw.rounded_rectangle(
-            [pad, pad, pad + px_w - 1, pad + px_h - 1],
+            [pad_x, pad_y, pad_x + px_w - 1, pad_y + px_h - 1],
             radius=radius,
             outline=border_rgb + (255,),
-            width=int(border_width),
+            width=bw,
         )
         _atomic_save(canvas, out)
     return out
@@ -211,7 +247,7 @@ def framed_portrait(
     focus: tuple[float, float] = (0.5, 0.25),
     people_dir: Path | None = None,
 ):
-    """Build a framed high-resolution person portrait ImageMobject from `assets/people/`."""
+    """Build a framed high-resolution person portrait ImageMobject with zero aspect-ratio distortion."""
     out = render_framed_portrait_plate(
         name_or_key,
         width=width,
@@ -224,10 +260,8 @@ def framed_portrait(
     )
     m = _manim()
     mob = m.ImageMobject(str(out))
+    # Pure isotropic scale: the rendered plate canvas is already aspect-locked to width / height
     mob.scale_to_fit_width(float(width))
-    # Guarantee exact requested target height & width proportions
-    if abs(mob.height - float(height)) > 1e-3 and mob.height > 0:
-        mob.stretch_to_fit_height(float(height))
     mob.portrait_width = float(width)
     mob.portrait_height = float(height)
     mob.portrait_border = border
@@ -244,9 +278,16 @@ def enforce_uniform_portrait_dimensions(portraits, width: float | None = None, h
         return items
     target_w = float(width) if width is not None else min(float(p.width) for p in items)
     target_h = float(height) if height is not None else min(float(p.height) for p in items)
+    target_ratio = target_w / target_h if target_h > 0 else 1.0
     for p in items:
-        p.stretch_to_fit_width(target_w)
-        p.stretch_to_fit_height(target_h)
+        cur_w = float(p.width)
+        cur_h = float(p.height)
+        cur_ratio = (cur_w / cur_h) if cur_h > 0 else target_ratio
+        if abs(cur_ratio - target_ratio) / target_ratio <= 0.005:
+            p.scale_to_fit_width(target_w)
+        else:
+            p.stretch_to_fit_width(target_w)
+            p.stretch_to_fit_height(target_h)
         p.portrait_width = target_w
         p.portrait_height = target_h
     return items

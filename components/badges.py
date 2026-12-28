@@ -570,33 +570,36 @@ def kpi_badge(
     opacity=0.76,
     radius=0.20,
 ):
-    """Sleek translucent KPI stat badge with crisp right accent bar, BiDi-immune value, and right-aligned label."""
+    """Translucent KPI stat badge with right accent bar, BiDi-immune value, and RTL label-above-unit stack."""
     eff_bg = alpha_composite_hex(fill, C.BG, opacity)
     safe_accent = _ui_color(accent, eff_bg)
+    max_inner = max(2.2, float(width) - 0.85)
+
     val_str = str(value)
     use_pct = is_percent or ("%" in val_str) or ("٪" in val_str)
     val_fg = ensure_contrast(accent, eff_bg, large=True)
+    val_pt = max(MIN_FONT_SIZE, int(value_size))
     val_mob = (
-        pct_num(val_str, size=max(MIN_FONT_SIZE, int(value_size)), color=val_fg, bg=eff_bg)
+        pct_num(val_str, size=val_pt, color=val_fg, bg=eff_bg)
         if use_pct
-        else bignum(val_str, size=max(MIN_FONT_SIZE, int(value_size)), color=val_fg, bg=eff_bg)
+        else bignum(val_str, size=val_pt, color=val_fg, bg=eff_bg)
     )
-    max_inner = max(2.2, float(width) - 0.85)
     _fit_mob(val_mob, max_width=max_inner, min_font_size=MIN_FONT_SIZE)
 
-    lbl_fg = ensure_contrast(CREAM, eff_bg)
     lbl_mob = fit_arabic_text(
         str(label),
         max_width=max_inner,
         size=max(MIN_FONT_SIZE, int(label_size)),
-        color=lbl_fg,
+        color=ensure_contrast(CREAM, eff_bg),
         bg=eff_bg,
         max_lines=2,
         aligned_edge=RIGHT,
     )
-    text_parts = [val_mob]
+
+    # Natural Arabic RTL top-to-bottom reading order: value -> primary label -> optional unit/qualifier
+    text_rows = [val_mob, lbl_mob]
     if unit:
-        u_mob = fit_arabic_text(
+        unit_mob = fit_arabic_text(
             str(unit),
             max_width=max_inner,
             size=MIN_FONT_SIZE,
@@ -605,9 +608,9 @@ def kpi_badge(
             max_lines=1,
             aligned_edge=RIGHT,
         )
-        text_parts.append(u_mob)
-    text_parts.append(lbl_mob)
-    stack = VGroup(*text_parts).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
+        text_rows.append(unit_mob)
+
+    stack = VGroup(*text_rows).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
 
     if icon_name:
         ic = safe_deep_icon(icon_name, safe_accent, eff_bg, height=0.58)
