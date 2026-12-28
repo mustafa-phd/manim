@@ -1108,11 +1108,36 @@ def _evaluate_png_visual_qc(
     if np is not None:
         inner_gray = gray[my : max(my + 1, h - my), mx : max(mx + 1, w - mx)]
         inner_fg = fg_arr[my : max(my + 1, h - my), mx : max(mx + 1, w - mx)]
-        tonal_std = round(float(np.std(inner_gray)), 2) if inner_gray.size else 0.0
+        tonal_std = round(float(np.std(gray)), 2) if gray.size else 0.0
         fg_px = inner_gray[inner_fg]
         bg_px = inner_gray[~inner_fg]
         if fg_px.size > 0 and bg_px.size > 0:
             fg_bg_luma_delta = round(float(np.median(fg_px) - np.median(bg_px)), 2)
+    else:
+        from PIL import ImageStat as _PILImageStat
+
+        full_gray = im.convert("L")
+        tonal_std = round(float(_PILImageStat.Stat(full_gray).stddev[0]), 2)
+        inner_box = (mx, my, max(mx + 1, w - mx), max(my + 1, h - my))
+        inner_gray_im = full_gray.crop(inner_box)
+        inner_fg_im = fg_mask.crop(inner_box)
+        fg_hist = inner_gray_im.histogram(mask=inner_fg_im)
+        bg_hist = inner_gray_im.histogram(mask=inner_fg_im.point(lambda v: 0 if v else 255))
+        fg_cnt = sum(fg_hist)
+        bg_cnt = sum(bg_hist)
+        if fg_cnt > 0 and bg_cnt > 0:
+            def _hist_median(hist, total):
+                acc = 0
+                half = total / 2.0
+                for val, count in enumerate(hist):
+                    acc += count
+                    if acc >= half:
+                        return float(val)
+                return 0.0
+
+            fg_bg_luma_delta = round(
+                _hist_median(fg_hist, fg_cnt) - _hist_median(bg_hist, bg_cnt), 2
+            )
 
     violations = []
     for side in ("top", "bottom", "left", "right"):

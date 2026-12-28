@@ -1170,4 +1170,13 @@ def test_wave33a_pipeline_security_audio_qc_and_sources(tmp_path):
     for (can_ts, _), (res_ts, _) in zip(sources_tool.CANONICAL_CHAPTERS, resolved):
         assert abs(sources_tool.parse_timestamp_mmss(res_ts) - sources_tool.parse_timestamp_mmss(can_ts)) <= 2
 
+    # 9. Visual QC tonal_std computed consistently (full-frame) and rejects truly blank solid frames
+    pil_img = pytest.importorskip("PIL.Image")
+    blank_png = tmp_path / "blank_solid.png"
+    pil_img.new("RGB", (640, 360), (18, 0, 43)).save(blank_png)
+    blank_qc = qc_local.check_rendered_png_visual_qc(blank_png)
+    assert blank_qc["ok"] is False
+    assert blank_qc["tonal_std"] == 0.0
+    assert any("blank/flat frame" in v for v in blank_qc["violations"])
+
 
