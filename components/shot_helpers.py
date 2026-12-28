@@ -79,11 +79,11 @@ from components.tokens import C, EASE, enforce_typography_hierarchy, ensure_cont
 REAL_ROOT = REPO_ROOT / "assets" / "real"
 W, H = DEFAULT_W, DEFAULT_H
 
-# SMPTE 10% title-safe margins on 16:9 Manim frame (14.2222 x 8.0)
+# EBU R95 / SMPTE ST 2046-1 10% title-safe margins on 16:9 Manim frame (14.2222 x 8.0 -> 80% safe width 11.38)
 SMPTE_TOP_BUFF = round(4.0 - SAFE_Y, 2)        # 0.80 (10% of 8.0 frame height)
 SMPTE_SIDE_BUFF = round((16.0 * 8.0 / 9.0) / 2.0 - SAFE_X, 2)  # 1.42 (10% of 14.22 width)
-SMPTE_SAFE_WIDTH = round(SAFE_X * 2.0, 2)      # 11.38 (80% SMPTE safe width)
-SMPTE_SAFE_HEIGHT = round(SAFE_Y * 2.0, 2)     # 6.40 (80% SMPTE safe height)
+SMPTE_SAFE_WIDTH = round(SAFE_X * 2.0, 2)      # 11.38 (80% EBU R95 / SMPTE ST 2046-1 safe width)
+SMPTE_SAFE_HEIGHT = round(SAFE_Y * 2.0, 2)     # 6.40 (80% title-safe height)
 CAPTION_SAFE_BOTTOM_BUFF = 1.25                # Clears YouTube's bottom 15% caption zone (y >= -2.8)
 
 

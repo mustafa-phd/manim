@@ -2,7 +2,7 @@
 
 Owns the persistent top-left logo rasterizer (`assets/brand/logo_nobg.svg`),
 direct image-to-image crossfade transitions (never through black), and
-SMPTE title-safe bounds clamping.
+EBU R95 / SMPTE ST 2046-1 title-safe bounds clamping (10% side margins, 80% safe width).
 """
 import re
 import xml.etree.ElementTree as ET
@@ -18,13 +18,17 @@ from components.realmedia import _rasterize_svg_to_png
 from components.tokens import (
     C,
     EASE,
+    EBU_R95_SIDE_MARGIN_RATIO,
+    EBU_R95_TITLE_SAFE_RATIO,
     HEADLINE_MAX_WIDTH,
     MIN_FONT_SIZE,
     MOBILE_CAPTION_FLOOR_Y,
     SAFE_CONTENT_WIDTH,
+    SAFE_ZONES,
     SCALE_HIERARCHY,
     SIDE_MARGIN,
     SMPTE_SAFE_RATIO,
+    SMPTE_ST_2046_1_ACTION_SAFE,
     enforce_typography_hierarchy,
 )
 
@@ -34,13 +38,14 @@ LOGO_BUNDLED_PNG = REPO_ROOT / "assets" / "brand" / "logo_nobg.png"
 LOGO_CACHE_DIR = REPO_ROOT / "assets" / "real" / "graded"
 LOGO = LOGO_CACHE_DIR / "logo_nobg_trimmed.png"
 
-# 80% SMPTE safe bounds on standard 16:9 frame (14.2222 x 8.0 -> ±5.69, top +3.20)
-# plus YouTube bottom-15% closed-caption safe zone (1.20 units from -4.0 -> y >= -2.80)
+# 80% EBU R95 / SMPTE ST 2046-1 title-safe bounds on 16:9 frame (14.2222 x 8.0 -> ±5.69, top +3.20;
+# 10% side margins = 1.42 each side, 80% safe content width = 11.38) plus YouTube bottom-15%
+# closed-caption safe zone (1.20 units from -4.0 -> y >= -2.80)
 _FRAME_HALF_W = (16.0 * 8.0 / 9.0) / 2.0
 _FRAME_HALF_H = 8.0 / 2.0
 CAPTION_SAFE_RATIO = 0.15
-SAFE_X = round(_FRAME_HALF_W * SMPTE_SAFE_RATIO, 2)
-SAFE_Y = round(_FRAME_HALF_H * SMPTE_SAFE_RATIO, 2)
+SAFE_X = round(_FRAME_HALF_W * EBU_R95_TITLE_SAFE_RATIO, 2)
+SAFE_Y = round(_FRAME_HALF_H * EBU_R95_TITLE_SAFE_RATIO, 2)
 SAFE_Y_TOP = SAFE_Y
 SAFE_Y_BOTTOM = round(-(_FRAME_HALF_H - (2.0 * _FRAME_HALF_H * CAPTION_SAFE_RATIO)), 2)
 
@@ -896,7 +901,8 @@ def uniform_fit(mobs, max_width=HEADLINE_MAX_WIDTH, min_font_size=MIN_FONT_SIZE)
 __all__ = [
     "REPO_ROOT", "LOGO_SVG", "LOGO_BUNDLED_PNG", "LOGO_CACHE_DIR", "LOGO",
     "CAPTION_SAFE_RATIO", "MOBILE_CAPTION_FLOOR_Y", "SAFE_X", "SAFE_Y", "SAFE_Y_TOP", "SAFE_Y_BOTTOM",
-    "SAFE_CONTENT_WIDTH", "SIDE_MARGIN",
+    "SAFE_CONTENT_WIDTH", "SIDE_MARGIN", "SAFE_ZONES",
+    "EBU_R95_TITLE_SAFE_RATIO", "EBU_R95_SIDE_MARGIN_RATIO", "SMPTE_ST_2046_1_ACTION_SAFE",
     "HEADLINE_MAX_WIDTH", "MIN_FONT_SIZE", "SMPTE_SAFE_RATIO",
     "DEFAULT_SUBPROCESS_TIMEOUT", "sanitize_svg_markup",
     "_rasterize_svg_to_png", "_strip_svg_gradients", "_load_flat_logo_svg",

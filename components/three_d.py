@@ -2,11 +2,11 @@
 
 Provides active 3D visual primitives (`_apply_tilt`, `_apply_level_tilt`,
 `frame_3d_safe`, `_extruded_arc_3d`, `radial_gauge_3d`) aligned with:
-- `components.tokens` institutional palette & WCAG 2.2 AA contrast (`ensure_contrast`)
+- `components.tokens` institutional palette & WCAG 2.2 AA + APCA contrast (`ensure_contrast`)
 - Strict `Noto Kufi Arabic` typography (`>= 38pt` floor via `MIN_FONT_SIZE`)
 - BiDi-immune percentage readouts (`pct_num()`)
 - Flat, un-tilted 2D Arabic titles/subtitles & clean 0% empty tracks
-- 80% SMPTE safe-area framing (`SAFE_X`, `SAFE_Y`)
+- 80% EBU R95 / SMPTE ST 2046-1 title-safe framing (`SAFE_X`, `SAFE_Y`)
 
 All builders work natively inside `ThreeDScene` (default `tilt_deg=None`) and
 also accept `tilt_deg=(rx_deg, ry_deg)` for perspective rendering in a 2D `Scene`.
@@ -27,6 +27,7 @@ from components.layout import (
 from components.tokens import (
     C,
     WCAG_AA_LARGE,
+    apca_contrast_ok,
     contrast_ratio,
     enforce_typography_hierarchy,
     ensure_contrast,
@@ -92,7 +93,7 @@ _DARK_GAUGE_TRACK = "#3A2468"
 
 
 def _resolve_3d_arc_color(color, bg=C.BG):
-    """Resolve a crisp dark-mode 3D arc color that resists specular washout and meets WCAG AA."""
+    """Resolve a crisp dark-mode 3D arc color that resists specular washout and meets WCAG AA + APCA."""
     base_hex = _ui_color(color or C.GOLD, bg)
     try:
         r, g, b = hex_to_rgb(base_hex)
@@ -101,7 +102,11 @@ def _resolve_3d_arc_color(color, bg=C.BG):
     # Deepen overly pale lavender/lilac into rich high-contrast institutional violet
     if b >= 160 and b > g * 1.25 and r > g * 1.05:
         cand = rgb_to_hex((r * 0.78, g * 0.62, min(255.0, b * 0.98)))
-        if contrast_ratio(cand, bg) >= WCAG_AA_LARGE and contrast_ratio(cand, _DARK_GAUGE_TRACK) >= WCAG_AA_LARGE:
+        if (
+            contrast_ratio(cand, bg) >= WCAG_AA_LARGE
+            and contrast_ratio(cand, _DARK_GAUGE_TRACK) >= WCAG_AA_LARGE
+            and apca_contrast_ok(cand, bg, large=True)
+        ):
             return cand
     return base_hex
 
