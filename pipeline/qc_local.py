@@ -956,6 +956,7 @@ def _evaluate_png_visual_qc(
     im,
     p,
     *,
+    arr=None,
     max_smpte_margin_ratio=VISUAL_QC_MAX_SMPTE_MARGIN_RATIO,
     max_bottom_clip_ratio=VISUAL_QC_MAX_BOTTOM_CLIP_RATIO,
     max_bottom_caption_ratio=VISUAL_QC_MAX_BOTTOM_CAPTION_RATIO,
@@ -967,8 +968,8 @@ def _evaluate_png_visual_qc(
 ):
     """Evaluate 10% SMPTE margins (4 sides), bottom-2% clipping, and bottom-15% caption band.
 
-    Pure-Pillow, Manim-free visual QC calibrated against real 4K/8K photographic plates with
-    dark indigo scrims and the persistent top-left channel logo exclusion zone.
+    Uses a single-pass NumPy vectorized mask when NumPy is available and falls back cleanly
+    to pure-Pillow C-level operations when NumPy is absent.
     """
     smpte_limit = float(
         max_edge_bright_ratio if max_edge_bright_ratio is not None else max_smpte_margin_ratio
@@ -983,13 +984,6 @@ def _evaluate_png_visual_qc(
     )
 
     w, h = im.size
-    fg_mask = _build_visual_qc_foreground_mask(
-        im,
-        luma_threshold=bright_luma_threshold,
-        color_peak_threshold=color_peak_threshold,
-        edge_threshold=edge_threshold,
-    )
-
     mx = max(1, int(w * VISUAL_QC_SMPTE_MARGIN_FRAC))
     my = max(1, int(h * VISUAL_QC_SMPTE_MARGIN_FRAC))
     b2 = max(1, int(h * VISUAL_QC_BOTTOM_CLIP_FRAC))
@@ -997,15 +991,60 @@ def _evaluate_png_visual_qc(
     logo_x = min(w - 1, max(0, int(w * VISUAL_QC_LOGO_EXCLUDE_X_FRAC)))
     logo_y = min(h - 1, max(0, int(h * VISUAL_QC_LOGO_EXCLUDE_Y_FRAC)))
 
-    def _mask_ratio(box):
-        x0, y0, x1, y1 = box
-        x0 = max(0, min(w - 1, int(x0)))
-        y0 = max(0, min(h - 1, int(y0)))
-        x1 = max(x0 + 1, min(w, int(x1)))
-        y1 = max(y0 + 1, min(h, int(y1)))
-        strip = fg_mask.crop((x0, y0, x1, y1))
-        px = max(1, strip.width * strip.height)
-        return round(float(strip.histogram()[255]) / float(px), 4)
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+
+    if np is not None:
+        rgb_arr = arr if arr is not None else np.asarray(im if im.mode == "RGB" else im.convert("RGB"), dtype=np.uint8)
+        gray = (
+            rgb_arr[:, :, 0].astype(np.float32) * 0.299
+            + rgb_arr[:, :, 1].astype(np.float32) * 0.587
+            + rgb_arr[:, :, 2].astype(np.float32) * 0.114
+        )
+        bright_mask = gray >= float(bright_luma_threshold)
+        max_rgb = np.maximum(np.maximum(rgb_arr[:, :, 0], rgb_arr[:, :, 1]), rgb_arr[:, :, 2])
+        peak_mask = max_rgb >= int(color_peak_threshold)
+        # Fast 3x3 Laplacian edge magnitude (matches Pillow FIND_EDGES kernel: 8*center - sum(8 neighbors))
+        if h >= 3 and w >= 3:
+            edge = np.zeros_like(gray)
+            edge[1:-1, 1:-1] = (
+                8.0 * gray[1:-1, 1:-1]
+                - gray[:-2, :-2] - gray[:-2, 1:-1] - gray[:-2, 2:]
+                - gray[1:-1, :-2] - gray[1:-1, 2:]
+                - gray[2:, :-2] - gray[2:, 1:-1] - gray[2:, 2:]
+            )
+            edge_mask = np.clip(edge, 0.0, 255.0) >= float(edge_threshold)
+        else:
+            edge_mask = np.zeros((h, w), dtype=bool)
+        fg_arr = bright_mask | (peak_mask & edge_mask)
+
+        def _mask_ratio(box):
+            x0, y0, x1, y1 = box
+            x0 = max(0, min(w - 1, int(x0)))
+            y0 = max(0, min(h - 1, int(y0)))
+            x1 = max(x0 + 1, min(w, int(x1)))
+            y1 = max(y0 + 1, min(h, int(y1)))
+            region = fg_arr[y0:y1, x0:x1]
+            return round(float(np.count_nonzero(region)) / float(max(1, region.size)), 4)
+    else:
+        fg_mask = _build_visual_qc_foreground_mask(
+            im,
+            luma_threshold=bright_luma_threshold,
+            color_peak_threshold=color_peak_threshold,
+            edge_threshold=edge_threshold,
+        )
+
+        def _mask_ratio(box):
+            x0, y0, x1, y1 = box
+            x0 = max(0, min(w - 1, int(x0)))
+            y0 = max(0, min(h - 1, int(y0)))
+            x1 = max(x0 + 1, min(w, int(x1)))
+            y1 = max(y0 + 1, min(h, int(y1)))
+            strip = fg_mask.crop((x0, y0, x1, y1))
+            px = max(1, strip.width * strip.height)
+            return round(float(strip.histogram()[255]) / float(px), 4)
 
     smpte_boxes = {
         "top": (logo_x, 0, w, my),
@@ -2106,10 +2145,80 @@ def _match_clip_png_to_scene(png_stem, declared_set):
     return None
 
 
+def _measure_clip_outer_margin_gradient_from_image(rgb_im, *, arr=None, band=CLIP_FLAT_BG_MARGIN_PX):
+    """Compute median per-strip L1 spatial gradient across dark outer-margin strips from an open RGB image."""
+    w, h = rgb_im.size
+    b = max(12, min(int(band), h // 10))
+    logo_x = int(w * 0.20)
+    logo_y = int(h * 0.16)
+
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+
+    if np is not None:
+        arr_f = (arr if arr is not None else np.asarray(rgb_im, dtype=np.uint8)).astype(np.float32, copy=False)
+        strips = (
+            arr_f[0:b, logo_x:w],
+            arr_f[h - b : h, 0:w],
+            arr_f[logo_y : h - b, 0:b],
+            arr_f[b : h - b, w - b : w],
+        )
+        grads = []
+        for strip in strips:
+            dark = np.max(strip, axis=2) < 85.0
+            dx_mask = dark[:, 1:] & dark[:, :-1]
+            dy_mask = dark[1:, :] & dark[:-1, :]
+            gx = float(np.mean(np.abs(np.diff(strip, axis=1))[dx_mask])) if np.any(dx_mask) else 0.0
+            gy = float(np.mean(np.abs(np.diff(strip, axis=0))[dy_mask])) if np.any(dy_mask) else 0.0
+            grads.append(gx + gy)
+        return round(float(np.median(grads)), 4)
+
+    # Fast pure-Pillow C-level fallback (exact dark-pixel L1 outer-margin gradient, zero Python pixel loops)
+    from PIL import ImageChops, ImageStat
+
+    boxes = (
+        (logo_x, 0, w, b),
+        (0, h - b, w, h),
+        (0, logo_y, b, h - b),
+        (w - b, b, w, h - b),
+    )
+    grads = []
+    for box in boxes:
+        crop = rgb_im.crop(box)
+        cw, ch = crop.size
+        if cw <= 0 or ch <= 0:
+            grads.append(0.0)
+            continue
+        r_ch, g_ch, b_ch = crop.split()
+        max_c = ImageChops.lighter(ImageChops.lighter(r_ch, g_ch), b_ch)
+        dark = max_c.point(lambda v: 255 if v < 85 else 0)
+
+        gx = 0.0
+        if cw > 1:
+            dx_img = ImageChops.difference(crop.crop((1, 0, cw, ch)), crop.crop((0, 0, cw - 1, ch)))
+            dx_mask = ImageChops.darker(dark.crop((1, 0, cw, ch)), dark.crop((0, 0, cw - 1, ch)))
+            dx_stat = ImageStat.Stat(dx_img, mask=dx_mask)
+            if dx_stat.count and dx_stat.count[0] > 0:
+                gx = sum(dx_stat.mean) / 3.0
+
+        gy = 0.0
+        if ch > 1:
+            dy_img = ImageChops.difference(crop.crop((0, 1, cw, ch)), crop.crop((0, 0, cw, ch - 1)))
+            dy_mask = ImageChops.darker(dark.crop((0, 1, cw, ch)), dark.crop((0, 0, cw, ch - 1)))
+            dy_stat = ImageStat.Stat(dy_img, mask=dy_mask)
+            if dy_stat.count and dy_stat.count[0] > 0:
+                gy = sum(dy_stat.mean) / 3.0
+
+        grads.append(gx + gy)
+    return round(float(statistics.median(grads)), 4)
+
+
 def _measure_clip_outer_margin_gradient(png_path, *, band=CLIP_FLAT_BG_MARGIN_PX):
     """Measure median per-strip L1 spatial gradient across dark outer-margin strips.
 
-    Uses NumPy when available and falls back to a pure-Pillow/stdlib implementation
+    Uses NumPy when available and falls back to fast C-level Pillow statistics
     when NumPy is absent so flat dark ``#12002B`` fallback canvases are always caught.
     Returns ``None`` only when Pillow itself is unavailable.
     """
@@ -2119,91 +2228,48 @@ def _measure_clip_outer_margin_gradient(png_path, *, band=CLIP_FLAT_BG_MARGIN_PX
         return None
 
     with Image.open(png_path) as raw_im:
-        rgb_im = raw_im.convert("RGB")
-        w, h = rgb_im.size
-        b = max(12, min(int(band), h // 10))
-        logo_x = int(w * 0.20)
-        logo_y = int(h * 0.16)
+        rgb_im = raw_im if raw_im.mode == "RGB" else raw_im.convert("RGB")
+        return _measure_clip_outer_margin_gradient_from_image(rgb_im, band=band)
 
-        try:
-            import numpy as np
-        except ImportError:
-            np = None
 
-        if np is not None:
-            arr = np.asarray(rgb_im, dtype=np.float32)
-            strips = (
-                arr[0:b, logo_x:w],
-                arr[h - b : h, 0:w],
-                arr[logo_y : h - b, 0:b],
-                arr[b : h - b, w - b : w],
-            )
-            grads = []
-            for strip in strips:
-                dark = np.max(strip, axis=2) < 85.0
-                dx_mask = dark[:, 1:] & dark[:, :-1]
-                dy_mask = dark[1:, :] & dark[:-1, :]
-                gx = float(np.mean(np.abs(np.diff(strip, axis=1))[dx_mask])) if np.any(dx_mask) else 0.0
-                gy = float(np.mean(np.abs(np.diff(strip, axis=0))[dy_mask])) if np.any(dy_mask) else 0.0
-                grads.append(gx + gy)
-            return round(float(np.median(grads)), 4)
+def _inspect_clip_png_single_pass(
+    png_path,
+    *,
+    expected_size=EXPECTED_PREVIEW_SIZE,
+    check_flat_background=True,
+    check_visual_qc=False,
+):
+    """Decode a clip PNG once to inspect dimensions, flat-background gradient, and optional visual QC."""
+    p = Path(png_path)
+    exp_w, exp_h = int(expected_size[0]), int(expected_size[1])
+    w, h = _read_png_dimensions(p)
+    rec = {
+        "path": p,
+        "width": w,
+        "height": h,
+        "margin_gradient": None,
+        "visual_qc": None,
+    }
+    need_pixels = ((w, h) == (exp_w, exp_h) and check_flat_background) or check_visual_qc
+    if not need_pixels:
+        return rec
+    try:
+        from PIL import Image
+    except ImportError:
+        return rec
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
 
-        # Pure-Pillow/stdlib fallback (exact dark-pixel L1 outer-margin gradient)
-        boxes = (
-            (logo_x, 0, w, b),
-            (0, h - b, w, h),
-            (0, logo_y, b, h - b),
-            (w - b, b, w, h - b),
-        )
-        grads = []
-        for box in boxes:
-            crop = rgb_im.crop(box)
-            cw, ch = crop.size
-            if cw <= 0 or ch <= 0:
-                grads.append(0.0)
-                continue
-            buf = crop.tobytes()
-            r_ch = buf[0::3]
-            g_ch = buf[1::3]
-            b_ch = buf[2::3]
-            dark = [
-                (rv if rv >= gv else gv) < 85 and bv < 85
-                for rv, gv, bv in zip(r_ch, g_ch, b_ch)
-            ]
-
-            dx_sum = 0
-            dx_cnt = 0
-            if cw > 1:
-                for row in range(ch):
-                    base = row * cw
-                    end = base + cw - 1
-                    for idx in range(base, end):
-                        if dark[idx] and dark[idx + 1]:
-                            dx_sum += (
-                                abs(r_ch[idx + 1] - r_ch[idx])
-                                + abs(g_ch[idx + 1] - g_ch[idx])
-                                + abs(b_ch[idx + 1] - b_ch[idx])
-                            )
-                            dx_cnt += 1
-
-            dy_sum = 0
-            dy_cnt = 0
-            if ch > 1:
-                limit = (ch - 1) * cw
-                for idx in range(limit):
-                    below = idx + cw
-                    if dark[idx] and dark[below]:
-                        dy_sum += (
-                            abs(r_ch[below] - r_ch[idx])
-                            + abs(g_ch[below] - g_ch[idx])
-                            + abs(b_ch[below] - b_ch[idx])
-                        )
-                        dy_cnt += 1
-
-            gx = (dx_sum / (3.0 * dx_cnt)) if dx_cnt else 0.0
-            gy = (dy_sum / (3.0 * dy_cnt)) if dy_cnt else 0.0
-            grads.append(gx + gy)
-        return round(float(statistics.median(grads)), 4)
+    with Image.open(p) as raw_im:
+        rgb_im = raw_im if raw_im.mode == "RGB" else raw_im.convert("RGB")
+        arr = np.asarray(rgb_im, dtype=np.uint8) if np is not None else None
+        if (w, h) == (exp_w, exp_h) and check_flat_background:
+            rec["margin_gradient"] = _measure_clip_outer_margin_gradient_from_image(rgb_im, arr=arr)
+        if check_visual_qc:
+            rec["visual_qc"] = _evaluate_png_visual_qc(rgb_im, p, arr=arr)
+    return rec
 
 
 def audit_clips_directory(
@@ -2214,6 +2280,8 @@ def audit_clips_directory(
     require_exists=True,
     require_full_coverage=False,
     check_flat_background=True,
+    include_visual_qc=False,
+    max_workers=None,
 ):
     """Verify `videos/<episode>/clips/` exists, every PNG is exact HD `1280x720`,
     has real photographic background texture (not a flat `#12002B` fallback canvas),
@@ -2231,6 +2299,7 @@ def audit_clips_directory(
     non_hd = []
     flat_bg_files = []
     violations = []
+    visual_qc_violations = []
     covered_scenes = set()
     extra_files = []
 
@@ -2252,30 +2321,67 @@ def audit_clips_directory(
                 f"Canonical HD clips/ directory is empty (0 PNGs): {clips_dir}"
             )
     else:
+        workers = int(max_workers) if max_workers is not None else max(1, min(8, os.cpu_count() or THUMBNAIL_PNG_WORKERS, len(pngs)))
+        scanned = {}
+        if workers == 1:
+            for p in pngs:
+                try:
+                    scanned[p] = (
+                        _inspect_clip_png_single_pass(
+                            p,
+                            expected_size=(exp_w, exp_h),
+                            check_flat_background=check_flat_background,
+                            check_visual_qc=include_visual_qc,
+                        ),
+                        None,
+                    )
+                except Exception as exc:
+                    scanned[p] = (None, exc)
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futs = {
+                    pool.submit(
+                        _inspect_clip_png_single_pass,
+                        p,
+                        expected_size=(exp_w, exp_h),
+                        check_flat_background=check_flat_background,
+                        check_visual_qc=include_visual_qc,
+                    ): p
+                    for p in pngs
+                }
+                for fut, p in futs.items():
+                    try:
+                        scanned[p] = (fut.result(), None)
+                    except Exception as exc:
+                        scanned[p] = (None, exc)
+
         for p in pngs:
             matched = _match_clip_png_to_scene(p.stem, declared_set)
             if matched is not None:
                 covered_scenes.add(matched)
             else:
                 extra_files.append(p.name)
-            try:
-                w, h = _read_png_dimensions(p)
-                if (w, h) != (exp_w, exp_h):
-                    non_hd.append({"file": p.name, "width": w, "height": h})
-                    violations.append(
-                        f"{p.name}: clip dimensions {w}x{h} != expected HD {exp_w}x{exp_h}"
-                    )
-                elif check_flat_background:
-                    grad = _measure_clip_outer_margin_gradient(p)
-                    if grad is not None and grad < CLIP_FLAT_BG_MIN_GRADIENT:
-                        flat_bg_files.append({"file": p.name, "margin_gradient": grad})
-                        violations.append(
-                            f"{p.name}: flat/untextured fallback background detected "
-                            f"(outer-margin gradient={grad:.4f} < {CLIP_FLAT_BG_MIN_GRADIENT:.3f}; "
-                            "populate assets/real/ before exporting clips)"
-                        )
-            except Exception as exc:
+            rec, exc = scanned[p]
+            if exc is not None or rec is None:
                 violations.append(f"{p.name}: failed to read PNG dimensions ({exc})")
+                continue
+            w, h = rec["width"], rec["height"]
+            if (w, h) != (exp_w, exp_h):
+                non_hd.append({"file": p.name, "width": w, "height": h})
+                violations.append(
+                    f"{p.name}: clip dimensions {w}x{h} != expected HD {exp_w}x{exp_h}"
+                )
+            elif check_flat_background:
+                grad = rec["margin_gradient"]
+                if grad is not None and grad < CLIP_FLAT_BG_MIN_GRADIENT:
+                    flat_bg_files.append({"file": p.name, "margin_gradient": grad})
+                    violations.append(
+                        f"{p.name}: flat/untextured fallback background detected "
+                        f"(outer-margin gradient={grad:.4f} < {CLIP_FLAT_BG_MIN_GRADIENT:.3f}; "
+                        "populate assets/real/ before exporting clips)"
+                    )
+            if include_visual_qc and rec["visual_qc"] is not None:
+                visual_qc_violations.extend(rec["visual_qc"]["violations"])
 
     missing_scenes = [s for s in declared_scenes if s not in covered_scenes]
     declared_count = len(declared_scenes)
@@ -2296,7 +2402,7 @@ def audit_clips_directory(
     else:
         status = "PASS" if not violations else "FAIL"
 
-    return {
+    result = {
         "ok": not violations,
         "status": status,
         "clips_dir": str(clips_dir),
@@ -2313,6 +2419,13 @@ def audit_clips_directory(
         "extra_files": extra_files,
         "violations": violations,
     }
+    if include_visual_qc:
+        result["visual_qc"] = {
+            "ok": not visual_qc_violations,
+            "checked": len(pngs),
+            "violations": visual_qc_violations,
+        }
+    return result
 
 
 def format_clips_audit_report(audit):
@@ -2566,9 +2679,27 @@ def check_media_manifest_native_resolution(
 
 
 def discover_pytest_command():
-    """Robustly locate a working pytest invocation (current interpreter `-m pytest` or `pytest` on PATH)."""
+    """Locate a working pytest command, strongly preferring the active interpreter (`sys.executable -m pytest`).
+
+    Avoids falling back to an isolated system/pipx `pytest` binary lacking Pillow/NumPy
+    when `sys.executable` or the repo `.venv` has pytest installed.
+    """
     if importlib.util.find_spec("pytest") is not None:
         return [sys.executable, "-m", "pytest"]
+    venv_py = REPO_ROOT / ".venv" / "bin" / "python"
+    if venv_py.is_file():
+        try:
+            probe = subprocess.run(
+                [str(venv_py), "-m", "pytest", "--version"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=10,
+            )
+            if probe.returncode == 0:
+                return [str(venv_py), "-m", "pytest"]
+        except (OSError, subprocess.TimeoutExpired):
+            pass
     pytest_bin = shutil.which("pytest")
     if pytest_bin:
         return [pytest_bin]
@@ -2714,11 +2845,20 @@ def check_captions_readability(deliver_dir):
                     f"{d_dir.name}/{fname} cue {ci}: {len(lines)} lines > max {MAX_CAPTION_LINES}"
                 )
             visible_lines = [_BIDI_CTRL_RE.sub("", ln).strip() for ln in lines]
+            _orphan_punct = "،.,؟?!؛:…\"'»«)]}"
             for li, vln in enumerate(visible_lines, start=1):
                 if len(vln) > max_chars:
                     violations.append(
                         f"{d_dir.name}/{fname} cue {ci} line {li}: {len(vln)} chars > max {max_chars}"
                     )
+                if lang == "ar" and vln:
+                    toks = vln.split()
+                    if toks:
+                        tail_word = toks[-1].rstrip(_orphan_punct)
+                        if tail_word in cap_mod.NO_LINE_END:
+                            violations.append(
+                                f"{d_dir.name}/{fname} cue {ci} line {li}: line ends on banned orphan word {toks[-1]!r}"
+                            )
             if enforce_dur_cps and dur > 0:
                 if dur < MIN_CAPTION_DUR_S - 1e-3:
                     violations.append(
@@ -3317,9 +3457,10 @@ def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
     return {"ok": not meta_violations, "violations": meta_violations}
 
 
-def _audit_sources_export(root, src_mod):
-    """Audit `plan/sources_tool.py export-youtube` for QA leaks and 100% deep HTTPS URLs."""
+def _audit_sources_export(root, src_mod, *, strict_lint=False):
+    """Audit `plan/sources_tool.py export-youtube` (hard gate) and `plan/sources_tool.py lint`."""
     src_violations = []
+    src_warnings = []
     sources_tool_path = root / "plan" / "sources_tool.py"
     if not sources_tool_path.is_file():
         src_violations.append("Missing plan/sources_tool.py")
@@ -3359,12 +3500,47 @@ def _audit_sources_export(root, src_mod):
         src_violations.append(
             f"plan/sources_tool.py export-youtube timed out after {DEFAULT_SOURCES_TIMEOUT}s"
         )
-    return {"ok": not src_violations, "violations": src_violations}
+
+    # Wire `plan/sources_tool.py lint` so source/metadata drifts are never silent
+    try:
+        lint_proc = subprocess.run(
+            [sys.executable, str(sources_tool_path), "lint"],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=DEFAULT_SOURCES_TIMEOUT,
+        )
+        if lint_proc.returncode != 0:
+            raw_msgs = [
+                ln.strip()
+                for ln in ((lint_proc.stderr or "") + "\n" + (lint_proc.stdout or "")).splitlines()
+                if ln.strip()
+            ]
+            lint_msgs = raw_msgs or [f"plan/sources_tool.py lint exited {lint_proc.returncode}"]
+            if strict_lint:
+                src_violations.extend(lint_msgs)
+            else:
+                src_warnings.extend(lint_msgs)
+    except subprocess.TimeoutExpired:
+        msg = f"plan/sources_tool.py lint timed out after {DEFAULT_SOURCES_TIMEOUT}s"
+        if strict_lint:
+            src_violations.append(msg)
+        else:
+            src_warnings.append(msg)
+
+    status = "FAIL" if src_violations else ("WARN" if src_warnings else "PASS")
+    return {
+        "ok": not src_violations,
+        "status": status,
+        "warnings": src_warnings,
+        "violations": src_violations,
+    }
 
 
-def _audit_localization_and_kit(deliver_dir, deliver_label, loc_mod):
-    """Audit engagement/analytics kit and localization_manifest.json caption sync + dubbing M&E stem spec."""
+def _audit_localization_and_kit(deliver_dir, deliver_label, loc_mod, *, strict_sync=False):
+    """Audit engagement/analytics kit, live `verify_caption_sync`, and dubbing M&E stem spec."""
     kit_violations = []
+    kit_warnings = []
     kit_report = loc_mod.validate_kit(
         cadence_path=deliver_dir / "analytics_cadence.json",
         engagement_path=deliver_dir / "engagement_kit.md",
@@ -3407,6 +3583,21 @@ def _audit_localization_and_kit(deliver_dir, deliver_label, loc_mod):
                     f"localization_manifest.json cue counts ({cap_sync.get('ar_cue_count')}/{cap_sync.get('en_cue_count')}) "
                     f"do not match SRT files ({ar_n}/{en_n})"
                 )
+            # Live verify_caption_sync against on-disk SRT timestamps so silent drift cannot pass unnoticed
+            if hasattr(loc_mod, "parse_srt") and hasattr(loc_mod, "verify_caption_sync"):
+                live_sync = loc_mod.verify_caption_sync(
+                    loc_mod.parse_srt(ar_srt_path.read_text(encoding="utf-8")),
+                    loc_mod.parse_srt(en_srt_path.read_text(encoding="utf-8")),
+                )
+                if not live_sync.get("ok") or not live_sync.get("exact_timing_match"):
+                    sync_errs = [
+                        f"verify_caption_sync: {e}"
+                        for e in (live_sync.get("errors") or ["AR/EN SRT timing drift detected"])
+                    ]
+                    if strict_sync:
+                        kit_violations.extend(sync_errs)
+                    else:
+                        kit_warnings.extend(sync_errs)
 
         stem_spec = loc_data.get("dubbing_me_stem_spec")
         if not isinstance(stem_spec, dict):
@@ -3444,7 +3635,8 @@ def _audit_localization_and_kit(deliver_dir, deliver_label, loc_mod):
                     kit_violations.append(
                         f"sfx_bus_48khz gain_bounds_db={sfx_entry.get('gain_bounds_db')!r} != [-22.0, -20.0] (WCAG 2.2 SC 1.4.7)"
                     )
-    return {"ok": not kit_violations, "violations": kit_violations}
+    status = "FAIL" if kit_violations else ("WARN" if kit_warnings else "PASS")
+    return {"ok": not kit_violations, "status": status, "warnings": kit_warnings, "violations": kit_violations}
 
 
 def _audit_stems_wav(deliver_dir, deliver_label, *, require_stems):
@@ -3568,8 +3760,8 @@ def _audit_youtube_thumb_upload_limit(root, deliver_dir, thumb_data):
     if primary_4k_thumb.is_file() and not has_valid_primary_upload_jpg:
         errs_4k = validate_youtube_upload_limits(thumbnail_size_bytes=primary_4k_thumb.stat().st_size)
         if errs_4k:
-            thumb_upload_warnings.extend(
-                f"4K archival PNG requires JPEG/WebP export <= 2 MB before YouTube Studio upload ({e})"
+            thumb_upload_violations.extend(
+                f"thumbnails/youtube_4k.png exceeds YouTube 2.0 MB cover upload limit ({e})"
                 for e in errs_4k
             )
     return {
@@ -3600,6 +3792,7 @@ def check_live_delivery_readiness(
     require_stems=False,
     strict_previews=False,
     require_clips=False,
+    strict_sync=False,
 ):
     """Offline audit of live episode delivery (`videos/<episode>/`) and `plan/` artifacts on disk."""
     src_mod, loc_mod = _load_delivery_modules(root_dir)
@@ -3620,27 +3813,46 @@ def check_live_delivery_readiness(
         root, ep_dir, deliver_label, plugin
     )
     stems_res, wav_count = _audit_stems_wav(ep_dir, deliver_label, require_stems=require_stems)
-    preview_res = audit_shot_preview_dimensions(episode_dir=ep_dir, repo_root=root)
-    has_legacy_imgs = any("Legacy duplicate directory" in v for v in preview_res["violations"])
-    vis_qc_res = audit_shot_previews_visual_qc(episode_dir=ep_dir, repo_root=root)
+    # Single-pass parallel 140-PNG scan shared across clips_hd, shot_previews_hd, and visual_qc_heuristics
+    clips_res = audit_clips_directory(
+        episode_dir=ep_dir,
+        repo_root=root,
+        require_exists=bool(require_clips),
+        require_full_coverage=bool(require_clips),
+        include_visual_qc=True,
+    )
+    vis_qc_res = clips_res.pop("visual_qc", None) or {
+        "ok": True,
+        "checked_count": clips_res.get("checked_count", 0),
+        "images_dir": clips_res.get("clips_dir", str(ep_dir / "clips")),
+        "violations": [],
+    }
+    legacy_preview_violations = [v for v in clips_res["violations"] if "Legacy duplicate directory" in v]
+    preview_violations = list(legacy_preview_violations) + [
+        f"{f['file']}: preview dimensions {f['width']}x{f['height']} != expected HD {EXPECTED_PREVIEW_SIZE[0]}x{EXPECTED_PREVIEW_SIZE[1]}"
+        for f in clips_res.get("non_hd_files", [])
+    ]
+    preview_res = {
+        "ok": not preview_violations,
+        "checked_count": clips_res.get("checked_count", 0),
+        "images_dir": clips_res.get("clips_dir", str(ep_dir / "clips")),
+        "violations": preview_violations,
+    }
+    has_legacy_imgs = bool(legacy_preview_violations)
     static_ast_res = audit_static_scene_and_rtl_ast(episode_dir=ep_dir, repo_root=root)
 
+    eff_strict_sync = bool(strict_sync or strict_previews)
     checks = {
         "no_root_dist_dir": {"ok": not root_dist_violations, "violations": root_dist_violations},
         "thumbnails_manifest": thumb_res,
         "metadata_seo": _audit_metadata_seo(ep_dir, deliver_label, variant_a_questions),
-        "sources_export": _audit_sources_export(root, src_mod),
-        "localization_and_kit": _audit_localization_and_kit(ep_dir, deliver_label, loc_mod),
+        "sources_export": _audit_sources_export(root, src_mod, strict_lint=eff_strict_sync),
+        "localization_and_kit": _audit_localization_and_kit(ep_dir, deliver_label, loc_mod, strict_sync=eff_strict_sync),
         "stems_wav": stems_res,
         "captions_readability": check_captions_readability(ep_dir),
         "no_shorts_artifacts": _audit_no_shorts_artifacts(root, ep_dir, ep_dir, deliver_label),
         "shot_previews_hd": _wrap_preview_audit(preview_res, strict=strict_previews, force_fail=has_legacy_imgs),
-        "clips_hd": audit_clips_directory(
-            episode_dir=ep_dir,
-            repo_root=root,
-            require_exists=bool(require_clips),
-            require_full_coverage=bool(require_clips),
-        ),
+        "clips_hd": clips_res,
         "media_manifest_native": check_media_manifest_native_resolution(repo_root=root, episode=ep_dir.name),
         "youtube_thumb_upload_limit": _audit_youtube_thumb_upload_limit(root, ep_dir, thumb_data),
         "upload_8k60_checklist": check_8k60_upload_checklist_parity(ep_dir),

@@ -28,7 +28,6 @@ except ImportError:  # pragma: no cover - optional in bare headless environments
 
 from components.arabic import (
     load_kufi_pil_font as _load_kufi_pil_font,
-    resolve_kufi_font_path as _resolve_kufi_font_path,
 )
 from components.icons import sanitize_svg_markup
 from components.plates import (
@@ -37,7 +36,6 @@ from components.plates import (
     DEFAULT_W as DEFAULT_W,
     INDIGO_RGB as INDIGO,
     _is_valid_cached_file,
-    _source_fingerprint as _cached_source_fingerprint,
     assemble_rgba as _assemble,
     atomic_save_image as _atomic_save,
     atomic_save_image as atomic_save_image,
@@ -48,7 +46,6 @@ from components.plates import (
     get_asset_content_hash,
     get_frame_dimensions as _get_frame_dimensions,
     grade_image as _grade,
-    make_clean_indigo_backdrop as make_clean_indigo_backdrop,
     make_radial_glow_image,
     open_asset_rgb,
     resolve_contained_asset_path as _resolve_contained,
@@ -1023,18 +1020,7 @@ __all__ = [
     "INDIGO",
     "PEOPLE_DIR",
     "PORTRAIT_REGISTRY",
-    "load_portrait_registry",
     "REAL",
-    "_cached_source_fingerprint",
-    "_cover",
-    "_ensure_src_path",
-    "_graded_path",
-    "_load_kufi_pil_font",
-    "_manim",
-    "_open",
-    "_plate_mobject",
-    "_rasterize_svg_to_png",
-    "_resolve_kufi_font_path",
     "asset_hash_cache_info",
     "bg",
     "card",
@@ -1044,6 +1030,7 @@ __all__ = [
     "framed_portrait_pair",
     "get_asset_content_hash",
     "glow",
+    "load_portrait_registry",
     "phone",
     "rasterize_svg_to_png",
     "render_bg_plate",

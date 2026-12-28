@@ -36,10 +36,11 @@ INDIGO_RGB = (18, 0, 43)
 DARK_VIGNETTE_RGB = (6, 0, 18)
 SCRIM_RGB = (8, 0, 24)
 SHADOW_HEX = C.BG_DEEP
-DEFAULT_W, DEFAULT_H = 3840, 2160
+UHD_4K_W, UHD_4K_H = 3840, 2160
 MASTER_8K_W, MASTER_8K_H = 7680, 4320
+DEFAULT_W, DEFAULT_H = MASTER_8K_W, MASTER_8K_H
 PREVIEW_HD_W, PREVIEW_HD_H = 1280, 720
-PLATE_CACHE_VER = "mustafa-dec26-4k"
+PLATE_CACHE_VER = "mustafa-dec26-8k"
 
 
 def _rgb_tuple(color: str | tuple[int, int, int]) -> tuple[int, int, int]:
@@ -66,24 +67,6 @@ def _is_procedural_meta(meta) -> bool:
     if src_type in ("remote", "real_photo", "cached"):
         return False
     return bool(meta.get("ai_fallback"))
-
-
-def make_clean_indigo_backdrop(
-    w: int | None = None,
-    h: int | None = None,
-    vignette_strength: float = 0.32,
-):
-    """Clean, minimal, uncluttered dark indigo backdrop (zero yellow/geometric procedural noise).
-
-    When ``w`` or ``h`` is omitted, resolves the active target plate resolution
-    (8K, 4K, or 720p HD preview) instead of hardcoding 4K.
-    """
-    if w is None or h is None:
-        rw, rh = resolve_plate_resolution()
-        w = rw if w is None else int(w)
-        h = rh if h is None else int(h)
-    base = Image.new("RGB", (int(w), int(h)), INDIGO_RGB)
-    return vignette_image(base, strength=vignette_strength) if vignette_strength > 0 else base
 
 
 def register_asset_resolver(fn):
@@ -135,12 +118,12 @@ def _manim_config_pixel_size() -> tuple[int, int] | None:
 
 
 def plate_resolution_for_frame(frame_width=None, frame_height=None):
-    """Return active master plate pixel dimensions (honoring loaded 8K Manim config, else 4K 16:9)."""
-    get_frame_dimensions(frame_width, frame_height)
+    """Return active master plate pixel dimensions (8K 7680x4320 default, honoring loaded Manim config)."""
+    fw, fh = get_frame_dimensions(frame_width, frame_height)
     cfg_size = _manim_config_pixel_size()
-    if cfg_size is not None and max(cfg_size) >= MASTER_8K_W:
+    if cfg_size is not None:
         return cfg_size
-    return DEFAULT_W, DEFAULT_H
+    return (DEFAULT_H, DEFAULT_W) if fw < fh else (DEFAULT_W, DEFAULT_H)
 
 
 _RESOLUTION_PRESETS: dict[str, tuple[int, int]] = {
@@ -155,8 +138,8 @@ _RESOLUTION_PRESETS: dict[str, tuple[int, int]] = {
     "facebook-1080p60": (1920, 1080),
     "facebook_1080p60": (1920, 1080),
     "1440p": (2560, 1440),
-    "2160p": (DEFAULT_W, DEFAULT_H),
-    "4k": (DEFAULT_W, DEFAULT_H),
+    "2160p": (UHD_4K_W, UHD_4K_H),
+    "4k": (UHD_4K_W, UHD_4K_H),
     "4320p": (MASTER_8K_W, MASTER_8K_H),
     "8k": (MASTER_8K_W, MASTER_8K_H),
     "8k60": (MASTER_8K_W, MASTER_8K_H),
@@ -1509,7 +1492,7 @@ class ChapterPlateEngine:
             pw, ph = self.plate_size(target_size)
             w = pw if w is None else int(w)
             h = ph if h is None else int(h)
-        eff_sharpen = (max(w, h) >= DEFAULT_W) if sharpen is None else bool(sharpen)
+        eff_sharpen = (max(w, h) >= UHD_4K_W) if sharpen is None else bool(sharpen)
         key = self.key(
             f"fixb_{Path(name).stem}",
             (PLATE_CACHE_VER, name, crop, focus, darken, tint, scrims, flip, sat, warm, glow, blur, w, h, eff_sharpen),
@@ -1698,9 +1681,9 @@ class ChapterPlateEngine:
 
 __all__ = [
     "INDIGO_RGB", "DARK_VIGNETTE_RGB", "SCRIM_RGB", "SHADOW_HEX",
-    "DEFAULT_W", "DEFAULT_H", "MASTER_8K_W", "MASTER_8K_H", "PREVIEW_HD_W", "PREVIEW_HD_H",
+    "DEFAULT_W", "DEFAULT_H", "UHD_4K_W", "UHD_4K_H", "MASTER_8K_W", "MASTER_8K_H", "PREVIEW_HD_W", "PREVIEW_HD_H",
     "CANONICAL_ASSET_PREFIXES",
-    "register_asset_resolver", "composite_radial_glow", "make_radial_glow_image", "make_clean_indigo_backdrop",
+    "register_asset_resolver", "composite_radial_glow", "make_radial_glow_image",
     "get_frame_dimensions", "plate_resolution_for_frame", "plate_resolution_for_profile", "resolve_plate_resolution",
     "clear_fingerprint_cache",
     "resolve_contained_asset_path", "resolve_canonical_asset_path",

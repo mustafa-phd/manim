@@ -22,7 +22,7 @@ from functools import lru_cache
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from components.tokens import AR_FONT, C, FONT, MIN_FONT_SIZE
+from components.tokens import AR_FONT, C, FONT, MIN_FONT_SIZE, SIZE
 
 DEFAULT_FONT_MATCH_TIMEOUT = 15
 _VALID_FONT_WEIGHT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")
@@ -165,12 +165,30 @@ FSI = "\u2068"  # First Strong Isolate
 PDI = "\u2069"  # Pop Directional Isolate
 _ISOLATE_OPENERS = {"LTR": LRI, "RTL": RLI, "AUTO": FSI}
 _MULTI_PERCENT_RE = re.compile(r"[%٪]{2,}")
-_BINARY_OP_SPACE_RE = re.compile(r"(?<=\S)\s*([+\-–—×÷=←→/])\s*(?=\S)")
+_TRAILING_PERCENT_NUM_RE = re.compile(r"(?<![\w.%])([+-]?)(\d+(?:[.,]\d+)*)\s*%")
+_LEADING_PERCENT_SPACE_RE = re.compile(r"([+-]?)%\s+(\d+(?:[.,]\d+)*)")
+_BINARY_OP_SPACE_RE = re.compile(r"(?<=[^\s%(•])\s*([+\-–—×÷=←→/])\s*(?=\S)")
+
+
+def _normalize_percent_tokens(text: str) -> str:
+    """Standardize percent tokens to ASCII `%` placed left of digits for RTL logical order.
+
+    Inside an LTR isolate embedded in Arabic RTL text, `%1.5` renders visually with `%`
+    on the left of `1.5` (matching `components.badges.pct_num()`), so Arabic readers
+    read `1.5` followed by `%` right-to-left without decimal reversal or mixed `٪`/`%`.
+    Signed percentages keep their sign before `%` (e.g. `-15%` -> `-%15`).
+    Idempotent on already-normalized `%1.5` / `-%15` inputs.
+    """
+    out = str(text).replace("٪", "%")
+    out = _MULTI_PERCENT_RE.sub("%", out)
+    out = _TRAILING_PERCENT_NUM_RE.sub(r"\1%\2", out)
+    out = _LEADING_PERCENT_SPACE_RE.sub(r"\1%\2", out)
+    return out
 
 # Ordered BiDi auto-isolation patterns (compound ranges/expressions before standalone tokens)
-_NUM_ATOM_NO_LATIN = r"(?:[$€£¥][+-]?\d+(?:[.,:/]\d+)*|[+-]?\d+(?:[.,:/]\d+)*(?:[%٪$€£¥])?|[%٪$€£¥][+-]?\d+(?:[.,:/]\d+)*)"
+_NUM_ATOM_NO_LATIN = r"(?:[+-]?[$€£¥%٪]\d+(?:[.,:/]\d+)*|[+-]?\d+(?:[.,:/]\d+)*(?:[%٪$€£¥])?|[%٪$€£¥][+-]?\d+(?:[.,:/]\d+)*)"
 _NUM_ATOM_WITH_LATIN = (
-    r"(?:[$€£¥][+-]?\d+(?:[.,:/]\d+)*[A-Za-z]*"
+    r"(?:[+-]?[$€£¥%٪]\d+(?:[.,:/]\d+)*[A-Za-z]*"
     r"|[+-]?\d+(?:[.,:/]\d+)*(?:[A-Za-z]+|[%٪$€£¥])?"
     r"|[%٪$€£¥][+-]?\d+(?:[.,:/]\d+)*[A-Za-z]*"
     r"|[A-Za-z][A-Za-z0-9._:/+-]*)"
@@ -280,8 +298,7 @@ def ar_numeric_expr(
     if normalize_digits:
         raw = normalize_numerals(raw)
     if normalize_percent:
-        raw = raw.replace("%", "٪")
-        raw = _MULTI_PERCENT_RE.sub("٪", raw)
+        raw = _normalize_percent_tokens(raw)
     else:
         raw = _MULTI_PERCENT_RE.sub(lambda m: m.group(0)[0], raw)
     if bind_spaces:
@@ -355,7 +372,7 @@ def auto_isolate_bidi(
             )
         atom = m.group("atom")
         if normalize_percent:
-            atom = _MULTI_PERCENT_RE.sub("٪", atom.replace("%", "٪"))
+            atom = _normalize_percent_tokens(atom)
         return bidi_isolate(atom, direction="LTR")
 
     out_parts: list[str] = []
@@ -365,7 +382,7 @@ def auto_isolate_bidi(
             continue
         seg = normalize_numerals(chunk) if normalize_digits else chunk
         if normalize_percent:
-            seg = _MULTI_PERCENT_RE.sub("٪", seg.replace("%", "٪"))
+            seg = _normalize_percent_tokens(seg)
         out_parts.append(pattern.sub(_replace_match, seg))
     return "".join(out_parts)
 
@@ -380,8 +397,8 @@ def prepare_arabic_text(
 ) -> str:
     """Canonical headless-safe Arabic text preparation: NFC, punctuation, numerals, and BiDi isolation."""
     normalized = unicodedata.normalize("NFC", str(text))
-    normalized = normalized.replace("...", "…").replace("?", "؟").replace("%", "٪")
-    normalized = _MULTI_PERCENT_RE.sub("٪", normalized)
+    normalized = normalized.replace("...", "…").replace("?", "؟")
+    normalized = _normalize_percent_tokens(normalized)
     if not allow_latin and _LATIN.search(normalized):
         raise ValueError(f"Latin letters/digits in Arabic text {text!r}: use a separate mobject")
     shown = normalized if keep_diacritics else _DIACRITICS.sub("", normalized)
@@ -961,6 +978,10 @@ def ar_paragraph(
         grp = VGroup(*mobs).arrange(DOWN, buff=line_buff, aligned_edge=edge)
         grp._is_ar_multiline = True
         grp.source_text = "\n".join(wrapped)
+        grp._base_font_size = effective_size
+        grp._effective_font_size = effective_size
+        grp._orig_height = float(grp.height)
+        grp._orig_width = float(grp.width)
         best_grp = grp
         if grp.width <= max_width + 1e-6:
             return grp
@@ -971,14 +992,14 @@ def ar_paragraph(
 
 def ar_title(
     text,
-    size=56,
+    size=SIZE.headline,
     color=C.TEXT,
     *,
     max_width=10.4,
     alignment="RIGHT",
     aligned_edge=None,
     max_lines=2,
-    line_buff=0.16,
+    line_buff=0.18,
     allow_latin=False,
     **kw,
 ):
@@ -992,6 +1013,59 @@ def ar_title(
         alignment=alignment,
         aligned_edge=aligned_edge,
         max_lines=max_lines,
+        allow_latin=allow_latin,
+        **kw,
+    )
+
+
+_ROLE_SPECS: dict[str, tuple[int, int, float]] = {
+    "hero_kpi": (SIZE.hero_kpi, 1, 0.16),
+    "stat": (SIZE.stat, 1, 0.16),
+    "display": (SIZE.display, 2, 0.18),
+    "headline": (SIZE.headline, 2, 0.18),
+    "h1": (SIZE.h1, 2, 0.18),
+    "subhead": (SIZE.subhead, 2, 0.18),
+    "card_title": (SIZE.card_title, 2, 0.16),
+    "h2": (SIZE.h2, 2, 0.18),
+    "body": (SIZE.body, 4, 0.20),
+    "caption": (SIZE.caption, 2, 0.16),
+    "footnote": (SIZE.footnote, 2, 0.16),
+}
+
+
+def ar_role(
+    text,
+    role: str = "body",
+    *,
+    color=C.TEXT,
+    max_width: float | None = 9.6,
+    alignment: str = "RIGHT",
+    aligned_edge=None,
+    max_lines: int | None = None,
+    line_buff: float | None = None,
+    allow_latin: bool = False,
+    **kw,
+):
+    """Render Arabic text strictly on the mobile-first typography scale (`SIZE` tiers).
+
+    Enforces clear visual hierarchy across `hero_kpi`, `stat`, `display`, `headline`,
+    `subhead`, `card_title`, `body`, and `caption` with RTL right-alignment by default.
+    """
+    key = str(role or "body").strip().lower()
+    if key not in _ROLE_SPECS:
+        raise ValueError(f"Unknown typography role {role!r}; expected one of {sorted(_ROLE_SPECS)}")
+    pt, default_lines, default_buff = _ROLE_SPECS[key]
+    eff_lines = default_lines if max_lines is None else int(max_lines)
+    eff_buff = default_buff if line_buff is None else float(line_buff)
+    return ar_paragraph(
+        text,
+        max_width=max_width,
+        size=pt,
+        color=color,
+        line_buff=eff_buff,
+        alignment=alignment,
+        aligned_edge=aligned_edge,
+        max_lines=eff_lines,
         allow_latin=allow_latin,
         **kw,
     )
@@ -1639,6 +1713,7 @@ __all__ = [
     "ar_numeric_expr",
     "ar_numeric_markup",
     "ar_paragraph",
+    "ar_role",
     "ar_stat",
     "ar_text",
     "ar_title",

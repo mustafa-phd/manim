@@ -24,6 +24,7 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     "ar_text": ("components.arabic", "ar_text"),
     "ar_lines": ("components.arabic", "ar_lines"),
     "ar_paragraph": ("components.arabic", "ar_paragraph"),
+    "ar_role": ("components.arabic", "ar_role"),
     "ar_title": ("components.arabic", "ar_title"),
     "ar_bullets": ("components.arabic", "ar_bullets"),
     "ar_numbered_list": ("components.arabic", "ar_numbered_list"),
@@ -55,6 +56,7 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     "kpi_badge": ("components.badges", "kpi_badge"),
     "icon": ("components.badges", "icon"),
     "deep_icon": ("components.badges", "deep_icon"),
+    "icon_badge": ("components.badges", "icon_badge"),
     "emblem_medallion": ("components.badges", "emblem_medallion"),
     "divider": ("components.badges", "divider"),
     "pct_mark": ("components.badges", "pct_mark"),
@@ -64,6 +66,9 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     "glass_card": ("components.cards", "glass_card"),
     "stat_card": ("components.cards", "stat_card"),
     "comparison_columns": ("components.cards", "comparison_columns"),
+    "compare_card": ("components.cards", "compare_card"),
+    "card_row": ("components.cards", "card_row"),
+    "equalize_card_heights": ("components.cards", "equalize_card_heights"),
     "paper_sheet": ("components.cards", "paper_sheet"),
     # charts
     "rtl_timeline_3d": ("components.charts", "rtl_timeline_3d"),
@@ -100,7 +105,6 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     # plates
     "ChapterPlateEngine": ("components.plates", "ChapterPlateEngine"),
     "atomic_save_image": ("components.plates", "atomic_save_image"),
-    "make_clean_indigo_backdrop": ("components.plates", "make_clean_indigo_backdrop"),
     "make_radial_glow_image": ("components.plates", "make_radial_glow_image"),
     "assemble_rgba": ("components.plates", "assemble_rgba"),
     "build_plate_mob": ("components.plates", "build_plate_mob"),

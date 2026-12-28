@@ -13,7 +13,8 @@ from manim import (DOWN, LEFT, RIGHT, UP, Circle, Group, Line,
 from components.arabic import (ar, ar_numeric_markup,
                                normalize_numerals,
                                split_arabic_lines as _split_arabic_lines)
-from components.icons import (ICONS_ROOT, flatten_icon_layers as _flatten,
+from components.icons import (ICONS_ROOT, _harmonious_secondary_color,
+                              flatten_icon_layers as _flatten,
                               load_icon, resolve_icon_path)
 from components.layout import fit as _fit_mob
 from components.tokens import (C, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE,
@@ -119,18 +120,19 @@ def _resolve_badge_icon_path(name, *, prefer_fa=True):
     return resolve_icon_path(name, pack="bootstrap", icons_root=ICONS_ROOT), False
 
 
-def icon(name, color, height=0.8, bg=None):
-    """Clean single icon from bundled `assets/icons/` (duotone FA Pro, Brands, or single Bootstrap SVG)."""
+def icon(name, color, height=0.8, bg=None, *, max_width=None):
+    """Clean, adapted theme-matched icon from bundled `assets/icons/` (harmonious tonal duotone, never raw black)."""
     eff_bg = C.BG if bg is None else bg
     safe_color = _ui_color(color, eff_bg)
-    secondary = _ui_color(SECONDARY.get(safe_color, GOLD), eff_bg)
-    sec_op = _dark_ui_opacity(secondary, 0.55, bg=bg)
     svg_path, is_fa = _resolve_badge_icon_path(name, prefer_fa=True)
+    secondary = _harmonious_secondary_color(safe_color, eff_bg) if is_fa else None
+    sec_op = _dark_ui_opacity(secondary, 0.72, bg=bg) if secondary is not None else 1.0
     return load_icon(
         svg_path,
         color=safe_color,
-        secondary_color=secondary if is_fa else None,
+        secondary_color=secondary,
         height=height,
+        max_width=max_width,
         icons_root=ICONS_ROOT,
         secondary_opacity=sec_op,
         bg=eff_bg,
@@ -141,54 +143,94 @@ def icon(name, color, height=0.8, bg=None):
 _ICON_SECONDARY_FALLBACKS = (C.CLAY, C.SLATE_LIGHT, C.BORDER, C.GOLD, C.CREAM)
 
 
-def deep_icon(name, color, height=0.9, bg=None):
-    """Multicolour support icon in saturated deep tones."""
+def deep_icon(name, color, height=0.9, bg=None, *, max_width=None):
+    """Adapted institutional icon with cohesive same-hue tonal depth and normalized bounding box."""
     eff_bg = C.BG if bg is None else bg
     safe_color = _ui_color(color, eff_bg)
     svg_path, is_fa = _resolve_badge_icon_path(name, prefer_fa=True)
     if is_fa:
-        sec = _DEEP_SECOND.get(safe_color, C.AMBER_DARK)
-        mob = load_icon(
+        sec = _harmonious_secondary_color(safe_color, eff_bg)
+        sec_op = _dark_ui_opacity(sec, 0.78, bg=bg)
+        return load_icon(
             svg_path,
             color=safe_color,
             secondary_color=sec,
             height=height,
+            max_width=max_width,
             icons_root=ICONS_ROOT,
-            secondary_opacity=0.95,
+            secondary_opacity=sec_op,
             bg=eff_bg,
             enforce_wcag=True,
             secondary_fallbacks=_ICON_SECONDARY_FALLBACKS,
         )
-        layers = _flatten(mob)
-        if len(layers) >= 2:
-            halo = layers[0]
-            p_w = max(l.get_right()[0] for l in layers[1:]) - min(l.get_left()[0] for l in layers[1:])
-            p_h = max(l.get_top()[1] for l in layers[1:]) - min(l.get_bottom()[1] for l in layers[1:])
-            p_c = [
-                (max(l.get_right()[0] for l in layers[1:]) + min(l.get_left()[0] for l in layers[1:])) / 2,
-                (max(l.get_top()[1] for l in layers[1:]) + min(l.get_bottom()[1] for l in layers[1:])) / 2,
-                0,
-            ]
-            if p_w > 0 and p_h > 0 and (p_w < halo.width < p_w * 1.35 and p_h < halo.height < p_h * 1.35):
-                halo.stretch_to_fit_width(p_w * 1.02)
-                halo.stretch_to_fit_height(p_h * 1.02)
-                halo.move_to(p_c)
-                mob.scale_to_fit_height(height)
-        return mob
     return load_icon(
         svg_path,
         color=safe_color,
         height=height,
+        max_width=max_width,
         icons_root=ICONS_ROOT,
         bg=eff_bg,
         enforce_wcag=True,
     )
 
 
-def safe_deep_icon(name, color, bg, height=0.8):
-    """Build a bundled duotone icon whose every visible layer meets WCAG SC 1.4.11 (>= 3.0:1) on bg."""
+def safe_deep_icon(name, color, bg, height=0.8, *, max_width=None):
+    """Build an adapted icon whose every visible layer meets WCAG SC 1.4.11 (>= 3.0:1) on bg."""
     safe_primary = _ui_color(color, bg)
-    return deep_icon(name, safe_primary, height=height, bg=bg)
+    return deep_icon(name, safe_primary, height=height, bg=bg, max_width=max_width)
+
+
+def icon_badge(
+    name,
+    accent=GOLD,
+    *,
+    size=0.76,
+    icon_ratio=0.56,
+    shape="rounded",
+    fill=C.SURFACE_BADGE,
+    opacity=0.94,
+    bg=C.BG,
+    stroke_width=2.0,
+):
+    """Styled dark-glass icon container housing a normalized, theme-matched adapted icon.
+
+    Ensures icons never appear as raw unstyled SVGs floating directly on frames:
+    the icon is scaled to fit cleanly within `size * icon_ratio` inside a crisp
+    rounded-square (`shape="rounded"`) or circular (`shape="circle"`) dark-glass
+    container with a WCAG-verified accent border.
+    """
+    eff_surface = alpha_composite_hex(fill, C.BG if bg is None else bg, opacity)
+    safe_accent = _ui_color(accent, eff_surface)
+    border_op = _safe_ui_opacity(safe_accent, eff_surface, 0.85)
+    dim = max(0.42, float(size))
+    if str(shape).strip().lower() == "circle":
+        box = Circle(
+            radius=dim / 2.0,
+            fill_color=fill,
+            fill_opacity=opacity,
+            stroke_color=safe_accent,
+            stroke_width=stroke_width,
+            stroke_opacity=border_op,
+        )
+    else:
+        box = RoundedRectangle(
+            corner_radius=dim * 0.24,
+            width=dim,
+            height=dim,
+            fill_color=fill,
+            fill_opacity=opacity,
+            stroke_color=safe_accent,
+            stroke_width=stroke_width,
+            stroke_opacity=border_op,
+        )
+    inner_dim = dim * max(0.40, min(0.72, float(icon_ratio)))
+    ic = safe_deep_icon(name, safe_accent, eff_surface, height=inner_dim, max_width=inner_dim)
+    ic.move_to(box.get_center())
+    badge = Group(box, ic)
+    badge.container = box
+    badge.icon_mob = ic
+    badge._is_styled_icon = True
+    return badge
 
 
 _PCT_TOKEN_RE = re.compile(r"(?:[%٪]\s*[+-]?\d[\d.,]*|[+-]?\d[\d.,]*\s*[%٪]|[%٪])")
@@ -282,13 +324,18 @@ def fit_arabic_text(text, max_width, size=MIN_FONT_SIZE, color=CREAM, bg=None,
         return _fit_mob(mob, max_width=max_width, min_font_size=min_font_size)
     words = [w for w in str(text).split() if w]
     if len(words) >= 2 and max_lines >= 2:
-        line_pt = max(int(min_font_size), min(safe_size, int(min_font_size) + 2))
+        # Preserve typography hierarchy when wrapping (never slam 56pt headlines down to 40pt)
+        line_pt = max(int(min_font_size), safe_size)
         best_grp = None
         for n_lines in range(2, min(max_lines, len(words)) + 1):
             lines = _split_arabic_lines(text, n_lines)
             grp = VGroup(*[big(ln, size=line_pt, color=color, bg=bg) for ln in lines]).arrange(
                 DOWN, buff=buff, aligned_edge=aligned_edge
             )
+            grp._base_font_size = line_pt
+            grp._effective_font_size = line_pt
+            grp._orig_height = float(grp.height)
+            grp._orig_width = float(grp.width)
             _fit_mob(grp, max_width=max_width, min_font_size=min_font_size)
             best_grp = grp
             if grp.width <= max_width + 1e-6:
@@ -337,22 +384,23 @@ def pill(text, color, pad_x=0.62, pad_y=0.38, fill=C.BG,
 
 
 def status_chip(label_text, accent=GOLD, icon_name=None, fill=C.BG,
-                size=40, pad_x=0.45, pad_y=0.22, max_width=5.2):
-    """Parameterized RTL status chip with optional duotone icon and auto-contrast."""
+                size=40, pad_x=0.45, pad_y=0.24, max_width=5.2):
+    """Parameterized RTL status chip with adapted icon badge and auto-contrast."""
     fg = _text_color(CREAM, fill)
     safe_accent = _ui_color(accent, fill)
     txt = fit_arabic_text(label_text, max_width=max_width, size=size, color=fg, bg=fill, max_lines=2)
     if icon_name:
-        ic = deep_icon(icon_name, safe_accent, height=max(0.42, min(0.75, txt.height * 1.1)), bg=fill)
-        content = VGroup(txt, ic).arrange(RIGHT, buff=0.22)
+        ic_h = max(0.40, min(0.58, txt.height * 0.95))
+        ic = safe_deep_icon(icon_name, safe_accent, fill, height=ic_h, max_width=ic_h * 1.15)
+        content = Group(txt, ic).arrange(RIGHT, buff=0.22)
     else:
         content = txt
     return label_plate(content, color=safe_accent, pad_x=pad_x, pad_y=pad_y, fill=fill)
 
 
 def institutional_seal(label_text, accent=CORAL, fill=C.CRIMSON_DARK, icon_name="shield-slash-fill",
-                       size=46, pad_x=0.52, pad_y=0.26, max_width=5.6):
-    """High-contrast double-bordered institutional status seal with RTL duotone icon.
+                       size=46, pad_x=0.52, pad_y=0.28, max_width=5.6):
+    """High-contrast double-bordered institutional status seal with adapted RTL icon.
 
     Measures its double frame directly from the rendered Arabic text (so initial-baa
     dot centering and WCAG 2.2 AA contrast are enforced at the root component level).
@@ -361,8 +409,17 @@ def institutional_seal(label_text, accent=CORAL, fill=C.CRIMSON_DARK, icon_name=
     safe_accent = _ui_color(accent, fill)
     txt = fit_arabic_text(label_text, max_width=max_width, size=size, color=fg, bg=fill, max_lines=2)
     if icon_name:
-        ic = deep_icon(icon_name, safe_accent, height=max(0.46, min(0.80, txt.height * 1.05)), bg=fill)
-        content = VGroup(txt, ic).arrange(RIGHT, buff=0.24)
+        ic_dim = max(0.54, min(0.76, txt.height * 1.25))
+        ic = icon_badge(
+            icon_name,
+            safe_accent,
+            size=ic_dim,
+            shape="circle",
+            fill=C.SURFACE_DEEP,
+            bg=fill,
+            stroke_width=1.8,
+        )
+        content = Group(txt, ic).arrange(RIGHT, buff=0.24)
     else:
         content = txt
     w = content.width + 2 * pad_x
@@ -430,21 +487,20 @@ def icon_label_block(
     fg_sub = _text_color(C.TEXT_SOFT, eff_bg)
 
     if with_badge:
-        badge_r = max(0.36, icon_height * 0.68)
-        badge_fill = C.SURFACE_CARD
-        eff_badge_bg = alpha_composite_hex(badge_fill, eff_bg, 0.88)
-        ring = Circle(
-            radius=badge_r,
-            fill_color=badge_fill,
-            fill_opacity=0.88,
-            stroke_color=safe_accent,
-            stroke_width=2.4,
+        badge_dim = max(0.74, float(icon_height) * 1.38)
+        icon_mob = icon_badge(
+            icon_name,
+            safe_accent,
+            size=badge_dim,
+            icon_ratio=0.56,
+            shape="circle",
+            fill=C.SURFACE_CARD,
+            opacity=0.92,
+            bg=eff_bg,
+            stroke_width=2.2,
         )
-        ic = safe_deep_icon(icon_name, safe_accent, eff_badge_bg, height=icon_height)
-        ic.move_to(ring.get_center())
-        icon_mob = Group(ring, ic)
     else:
-        icon_mob = safe_deep_icon(icon_name, safe_accent, eff_bg, height=icon_height)
+        icon_mob = safe_deep_icon(icon_name, safe_accent, eff_bg, height=icon_height, max_width=icon_height * 1.15)
 
     text_max_w = max(2.0, float(max_width) - icon_mob.width - float(buff))
     t_mob = fit_arabic_text(
@@ -598,15 +654,15 @@ def kpi_badge(
     stack = VGroup(*text_rows).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
 
     if icon_name:
-        ic = safe_deep_icon(icon_name, safe_accent, eff_bg, height=0.58)
+        ic = icon_badge(icon_name, safe_accent, size=0.78, shape="rounded", bg=eff_bg)
         stack.next_to(ic, LEFT, buff=0.28)
         ic.set_y(val_mob.get_center()[1])
         inner = Group(stack, ic)
     else:
         inner = stack
 
-    w = max(float(width), inner.width + 0.86)
-    h = max(1.75, inner.height + 0.56)
+    w = max(float(width), inner.width + 0.92)
+    h = max(1.85, inner.height + 0.60)
     border_op = _safe_ui_opacity(C.BORDER, eff_bg, 0.55)
     shell = RoundedRectangle(
         corner_radius=radius,
@@ -691,7 +747,7 @@ __all__ = [
     "CREAM", "GOLD", "TEAL", "CORAL", "VIOLET", "GREEN", "SKY", "CLAY",
     "SECONDARY", "BRAND_MAP", "FA_MAP",
     "ensure_contrast", "best_text_color",
-    "icon", "deep_icon", "safe_deep_icon", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
+    "icon", "deep_icon", "safe_deep_icon", "icon_badge", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
     "fit_arabic_text",
     "headline", "label_plate", "pill", "status_chip", "institutional_seal",
     "bottom_note", "icon_label_block", "icon_label_list", "kpi_badge",
