@@ -376,7 +376,7 @@ class S79ElectronicThenPaper(ShotScene):
         p_bars = VGroup(*[Line(LEFT * 0.45, RIGHT * 0.45, color=TEAL, stroke_width=2.8) for _ in range(3)]).arrange(DOWN, buff=0.14)
         phone_in = VGroup(chip, p_bars).arrange(DOWN, buff=0.34)
         phone_box = RoundedRectangle(corner_radius=0.18, width=1.65, height=2.35, fill_color=PANEL_BG, fill_opacity=0.95, stroke_color=TEAL, stroke_width=3.2).match_x(phone_in).match_y(phone_in)
-        r_head = ar_title("إلكتروني أولاً", size=38, color=TEAL, max_width=3.6, alignment="CENTER", strict_single_line=True)
+        r_head = ar_title("إلكتروني أولاً", size=38, color=C.TEAL_LIGHT, max_width=3.6, alignment="CENTER", strict_single_line=True)
         r_sub = ar_title("رفع بالموبايل", size=38, color=CREAM, max_width=3.6, alignment="CENTER", strict_single_line=True)
         right_unit = VGroup(VGroup(phone_box, phone_in), r_head, r_sub).arrange(DOWN, buff=0.16)
 
@@ -390,16 +390,16 @@ class S79ElectronicThenPaper(ShotScene):
         doc_pkt = RoundedRectangle(corner_radius=0.04, width=0.42, height=0.52, fill_color=TEAL, fill_opacity=0.92, stroke_color=CREAM, stroke_width=1.8).next_to(belt_top, UP, buff=0.08)
         belt_asm = VGroup(doc_pkt, belt_top, rollers, belt_bot)
         rev_arrow = Arrow(RIGHT * 1.35, LEFT * 1.35, color=CORAL, stroke_width=4.5)
-        rev_lbl = ar_title("تراجع للورق", size=38, color=CORAL, max_width=3.2, alignment="CENTER", strict_single_line=True)
+        rev_lbl = ar_title("تراجع للورق", size=38, color="#FFC8D4", max_width=3.2, alignment="CENTER", strict_single_line=True)
         conveyor = VGroup(belt_asm, rev_arrow, rev_lbl).arrange(DOWN, buff=0.22)
 
-        # LEFT: Physical Paper Stack + Ink Stamp (ورقي بالنهاية)
+        # LEFT: Physical Paper Stack + Ink Stamp (يعود للورق)
         p_lines = VGroup(*[Line(LEFT * 0.52, RIGHT * 0.52, color=HAIRLINE, stroke_width=2.5, stroke_opacity=0.55) for _ in range(4)]).arrange(DOWN, buff=0.20)
         stamp_mark = Circle(radius=0.34, color=CORAL, fill_color=CORAL, fill_opacity=0.24, stroke_width=3.0)
         paper_in = VGroup(p_lines, stamp_mark).arrange(DOWN, buff=0.24)
         paper_front = Rectangle(width=1.65, height=2.20, fill_color=PANEL_BG, fill_opacity=0.96, stroke_color=CORAL, stroke_width=3.2).match_x(paper_in).match_y(paper_in)
         paper_back = Rectangle(width=1.78, height=2.32, fill_color=PANEL_ALT, fill_opacity=0.55, stroke_color=CORAL, stroke_width=1.8).match_x(paper_front).match_y(paper_front)
-        l_head = ar_title("ورقي بالنهاية", size=38, color=CORAL, max_width=3.85, alignment="CENTER", strict_single_line=True)
+        l_head = ar_title("يعود للورق", size=38, color="#FFC8D4", max_width=3.85, alignment="CENTER", strict_single_line=True)
         l_sub = ar_title("ازدواجية العمل", size=38, color=CREAM, max_width=3.85, alignment="CENTER", strict_single_line=True)
         left_unit = VGroup(VGroup(paper_back, paper_front, paper_in), l_head, l_sub).arrange(DOWN, buff=0.16)
 
@@ -522,10 +522,10 @@ class S81CommissionCap(ShotScene):
         )
 
         # RIGHT: Clean Boxless Official Gateway Rate Column with Slim Right Gold Accent Rule
-        r_head_lbl = ar_title("الدفع بواسطة كي", size=38, color=GOLD, max_width=4.75, alignment="RIGHT", strict_single_line=True)
+        r_head_lbl = ar_title("الدفع بواسطة كي", size=38, color=C.GOLD_LIGHT, max_width=4.70, alignment="RIGHT", strict_single_line=True)
         r_head = _brand_lockup(_product_logo("qi.svg"), r_head_lbl, rtl=True, buff=0.14)
-        r_rule = divider(color=GOLD, width=4.85, stroke_width=2.6, opacity=0.75)
-        rate1 = ar_title(f"محلي: {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)}", size=38, color=TEAL, max_width=4.55, alignment="RIGHT", strict_single_line=True)
+        r_rule = divider(color=GOLD, width=4.65, stroke_width=2.6, opacity=0.75)
+        rate1 = ar_title(f"محلي: {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)}", size=38, color=C.TEAL_LIGHT, max_width=4.55, alignment="RIGHT", strict_single_line=True)
 
         intl_range = f"{ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)} – {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}"
         rate2 = ar_title(f"دولي: {intl_range}", size=38, color=CREAM, max_width=4.55, alignment="RIGHT", strict_single_line=True)
@@ -541,19 +541,19 @@ class S81CommissionCap(ShotScene):
         # LEFT: True-3D Horizontal RTL Bar Chart
         chart = bar_chart_rtl(
             [
-                ("محلي · كي", 1.0, "1%", TEAL),
-                ("دولي · أدنى", 2.0, "2%", GOLD),
-                ("دولي · أعلى", 2.75, "2.75%", CORAL),
+                ("محلي · كي", 1.0, "1%", C.TEAL_LIGHT),
+                ("دولي · أدنى", 2.0, "2%", C.GOLD_LIGHT),
+                ("دولي · أعلى", 2.75, "2.75%", "#FFC8D4"),
             ],
             max_value=3.5,
-            width=5.15,
-            bar_height=0.24,
-            row_buff=0.20,
+            width=5.00,
+            bar_height=0.22,
+            row_buff=0.18,
             label_size=38,
             is_percent=True,
             show_scale_axis=True,
         )
-        layout = rtl_row(terminal, chart, buff=0.26)
+        layout = rtl_row(terminal, chart, buff=0.48)
         grid.place_in_body(layout, header_mob=hdr, gap=0.60)
 
         def go(scene):
@@ -878,14 +878,14 @@ class S81eAlternatives(ShotScene):
             ]
             return rtl_stack(logo_mob, h_mob, bar_grp, *items, buff=0.18, aligned_edge=RIGHT), fill
 
-        c1, b1 = _channel_col("الدفع بواسطة كي", [f"محلي: {ar_numeric_expr('1%')}", f"دولي: {intl_range}"], TEAL, 0.48, 4.65, logo_file="qi.svg")
-        c2, b2 = _channel_col("محفظة كي", [f"كي: {ar_numeric_expr('0%')}", f"محلي: {ar_numeric_expr('0.5%')}"], GOLD, 0.14, 2.90, logo_file="qi.svg")
-        c3, b3 = _channel_col("SuperQi", [f"بوابة: {ar_numeric_expr('1%')}", f"+ {mini_range}"], SKY, 0.92, 2.55, logo_file="superqi.png", allow_latin=True)
+        c1, b1 = _channel_col("الدفع بواسطة كي", [f"محلي: {ar_numeric_expr('1%')}", f"دولي: {intl_range}"], C.TEAL_LIGHT, 0.48, 4.62, logo_file="qi.svg")
+        c2, b2 = _channel_col("محفظة كي", [f"كي: {ar_numeric_expr('0%')}", f"محلي: {ar_numeric_expr('0.5%')}"], C.GOLD_LIGHT, 0.14, 2.88, logo_file="qi.svg")
+        c3, b3 = _channel_col("SuperQi", [f"بوابة: {ar_numeric_expr('1%')}", f"زائد {mini_range}"], "#B8E6FF", 0.92, 3.22, logo_file="superqi.png", allow_latin=True)
 
         h_div = max(c1.height, c2.height, c3.height) + 0.14
         d1 = _ch10_hairline(height=h_div)
         d2 = _ch10_hairline(height=h_div)
-        row = rtl_row(c1, d1, c2, d2, c3, buff=0.30, aligned_edge=UP)
+        row = rtl_row(c1, d1, c2, d2, c3, buff=0.15, aligned_edge=UP)
         grid.place_in_body(row, header_mob=hdr, gap=0.65)
 
         def go(scene):

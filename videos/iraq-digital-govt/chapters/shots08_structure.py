@@ -347,9 +347,9 @@ class S56TheCompany(ShotScene):
 
     def construct(self):
         p = bg(
-            A + "baghdad_clean.jpg",
-            darken=0.28,
-            tint=0.58,
+            "ch11_14/baghdad_view_crop.jpg",
+            darken=0.34,
+            tint=0.52,
             scrims=(("top", 0.92, 0.42), ("bottom", 0.92, 0.52)),
         )
         grid = rtl_grid()
@@ -409,7 +409,7 @@ class S56TheCompany(ShotScene):
         portal_window = Group(win_frame, win_content, scan_line)
 
         # LEFT: Animated Asset Transfer Blueprint Schematic
-        bp_head = ar_title("شنو ينتقل فعلياً؟", size=38, color=CORAL, max_width=5.1, alignment="RIGHT", strict_single_line=True)
+        bp_head = ar_title("شنو ينتقل فعلياً؟", size=38, color="#FFC8D4", max_width=5.1, alignment="RIGHT", strict_single_line=True)
         rows = VGroup()
         pipe_lines = VGroup()
         packet_dots = VGroup()
@@ -417,7 +417,7 @@ class S56TheCompany(ShotScene):
             pipe_vis = DashedLine(np.array([0.0, 0.0, 0.0]), LEFT * 1.55, color=col, stroke_width=3.0, dash_length=0.14)
             pipe_path = Line(np.array([0.0, 0.0, 0.0]), LEFT * 1.55, stroke_opacity=0.0)
             pipe = VGroup(pipe_vis, pipe_path)
-            q_txt = ar("؟", size=48, color=CORAL)
+            q_txt = ar("؟", size=48, color="#FFC8D4")
             lbl = ar_title(label_txt, size=38, color=CREAM, max_width=2.6, alignment="RIGHT", strict_single_line=True)
             row = rtl_row(lbl, pipe, q_txt, buff=0.20, aligned_edge=ORIGIN)
             rows.add(row)
@@ -623,8 +623,10 @@ class S59WhereFrom(ShotScene):
 class S60BuiltOnTransferred(ShotScene):
     """Animated Interlocking Toothed Mechanical Gears (جهات قائمة vs مدموجة؟)."""
 
+    RETIRED_LEGACY_PLATES = ("servers_corridor.jpg",)
+
     def construct(self):
-        p = plate("servers_corridor.jpg", darken=0.44, tint=0.46)
+        p = plate("ch11_14/s93_digital_transform_hub.jpg", darken=0.44, tint=0.46)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "دائرة وحدها لو مدموجة؟",
@@ -640,11 +642,11 @@ class S60BuiltOnTransferred(ShotScene):
         gears_assembly = VGroup(gear_r, gear_l)
 
         # RIGHT & LEFT crisp labels anchored beneath their corresponding gears
-        r_head = ar_title("جهات قائمة", size=40, color=VIOLET, max_width=4.9, alignment="RIGHT", strict_single_line=True)
+        r_head = ar_title("جهات قائمة", size=40, color="#E2D9FF", max_width=4.9, alignment="RIGHT", strict_single_line=True)
         r_body = ar_paragraph("الذكاء والأمن بملاكات مستقلة", max_width=4.9, size=38, color=CREAM, alignment="RIGHT", line_buff=0.16)
         r_col = rtl_stack(r_head, r_body, buff=0.14, aligned_edge=RIGHT)
 
-        l_head = ar_title("مدموجة؟", size=40, color=GOLD, max_width=4.9, alignment="RIGHT", strict_single_line=True)
+        l_head = ar_title("مدموجة؟", size=40, color=C.GOLD_LIGHT, max_width=4.9, alignment="RIGHT", strict_single_line=True)
         l_body = ar_paragraph("البيانات والابتكار بهيكل غير منشور", max_width=4.9, size=38, color=CREAM, alignment="RIGHT", line_buff=0.16)
         l_col = rtl_stack(l_head, l_body, buff=0.14, aligned_edge=RIGHT)
 

@@ -19,7 +19,6 @@ from manim import (
     LEFT,
     RIGHT,
     UP,
-    AnnularSector,
     Arc,
     Arrow,
     Circle,
@@ -57,6 +56,11 @@ from components import ShotScene
 from components.badges import bignum, fit_arabic_text, safe_deep_icon
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.icons import paired_icon_height
+from components.layout import (
+    editorial_line as _editorial_line,
+    mark_lint_ignore as _mark_lint_ignore,
+    v_divider as _v_divider,
+)
 from components.shot_helpers import _hdr_kw, play_rehook_beat as _play_rehook_beat
 from components.tokens import C, EASE
 from pipeline.common import CORAL, GOLD, SKY, TEAL
@@ -75,69 +79,8 @@ play_rehook_beat = partial(
 
 
 # ---------------------------------------------------------------------------
-# Shared Documentary Visual Helpers & Live Animation Primitives (Ch11–Ch14)
+# Shared Documentary Visual Helpers & Live Animation Primitives (Ch11)
 # ---------------------------------------------------------------------------
-
-def _mark_lint_ignore(mob):
-    """Mark decorative geometric layers so FrameLinter skips intentional visual frames/arcs."""
-    for child in mob.get_family():
-        child.lint_ignore = True
-    return mob
-
-
-def _v_divider(height: float = 3.4, color: str = C.BORDER, opacity: float = 0.50) -> Line:
-    return _mark_lint_ignore(
-        Line(
-            UP * (height / 2.0),
-            DOWN * (height / 2.0),
-            color=color,
-            stroke_width=2.0,
-            stroke_opacity=opacity,
-        )
-    )
-
-
-def _h_divider(width: float = 10.8, color: str = C.BORDER, opacity: float = 0.45) -> Line:
-    return _mark_lint_ignore(
-        Line(
-            LEFT * (width / 2.0),
-            RIGHT * (width / 2.0),
-            color=color,
-            stroke_width=2.0,
-            stroke_opacity=opacity,
-        )
-    )
-
-
-def _accent_rule(width: float = 1.6, color: str = GOLD) -> Rectangle:
-    return _mark_lint_ignore(
-        Rectangle(
-            width=width,
-            height=0.06,
-            fill_color=color,
-            fill_opacity=0.95,
-            stroke_width=0,
-        )
-    )
-
-
-def _bottom_strip(text: str, accent: str, *, width: float = 10.8, size: int = 38) -> Group:
-    rule = _h_divider(width=width, color=accent, opacity=0.45)
-    bar = _mark_lint_ignore(
-        Rectangle(width=0.08, height=0.46, fill_color=accent, fill_opacity=0.95, stroke_width=0)
-    )
-    txt = fit_arabic_text(
-        text,
-        max_width=width - 0.35,
-        size=size,
-        color=accent,
-        bg=C.BG,
-        max_lines=1,
-        aligned_edge=RIGHT,
-        strict_single_line=True,
-    )
-    row = rtl_row(bar, txt, buff=0.20)
-    return rtl_stack(rule, row, buff=0.18, aligned_edge=RIGHT)
 
 
 def _direct_icon(
@@ -173,58 +116,6 @@ def _icon_text_inline(
     row = rtl_row(ic, text_mob, buff=buff)
     row.icon_mob = ic
     row.text_mob = text_mob
-    return row
-
-
-def _editorial_line(
-    text: str,
-    accent: str,
-    *,
-    max_width: float = 6.2,
-    size: int = 38,
-    color: str = CREAM,
-    bar_height: float = 0.48,
-    icon_name: str | None = None,
-) -> Group:
-    """Single-line RTL editorial row with a slim right accent bar (or direct 1.33x icon if needed)."""
-    if icon_name:
-        txt_w = max(2.0, max_width - 0.85)
-        txt = fit_arabic_text(
-            text,
-            max_width=txt_w,
-            size=size,
-            color=color,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
-        row = _icon_text_inline(icon_name, txt, accent, buff=0.20, bg=C.BG)
-        row.bar = row.icon_mob
-        return row
-    marker = _mark_lint_ignore(
-        Rectangle(
-            width=0.075,
-            height=bar_height,
-            fill_color=accent,
-            fill_opacity=0.96,
-            stroke_width=0,
-        )
-    )
-    txt_w = max(2.0, max_width - 0.30)
-    txt = fit_arabic_text(
-        text,
-        max_width=txt_w,
-        size=size,
-        color=color,
-        bg=C.BG,
-        max_lines=1,
-        aligned_edge=RIGHT,
-        strict_single_line=True,
-    )
-    row = rtl_row(marker, txt, buff=0.20)
-    row.bar = marker
-    row.text_mob = txt
     return row
 
 
@@ -688,7 +579,7 @@ class S88FearNotTransfer(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("مو النقل… الحماية", accent=GOLD, title_size=62)
 
-        # RIGHT: Large 0% gauge + rotating radar sweep sector + lock indicator badge
+        # RIGHT: Clean 0% general-law protection gauge (no overlapping outer ring or stray wedge)
         law_gauge = speedometer_gauge(
             0.0,
             "قانون عام",
@@ -700,45 +591,28 @@ class S88FearNotTransfer(ShotScene):
             value_size=68,
             label_size=38,
         )
-        radar_ring = _mark_lint_ignore(
-            Circle(radius=1.74, color=GOLD, stroke_width=2.0, stroke_opacity=0.40)
-        )
-        radar_sweep = _mark_lint_ignore(
-            AnnularSector(
-                inner_radius=0.52,
-                outer_radius=1.70,
-                angle=math.radians(48),
-                start_angle=math.radians(65),
-                fill_color=CORAL,
-                fill_opacity=0.22,
-                stroke_width=0,
-            )
-        )
-        radar_ring.align_to(law_gauge.track, UP)
-        radar_sweep.align_to(law_gauge.track, UP)
-        gauge_rig = Group(radar_ring, radar_sweep, law_gauge)
 
         divider = _v_divider(height=3.5, color=GOLD, opacity=0.45)
 
         # LEFT: Concrete security-status meters (sectoral partial vs general law 0%)
-        sec_title = _editorial_line("ضوابط قطاعية", TEAL, max_width=5.75, size=38, color=TEAL)
+        sec_title = _editorial_line("ضوابط قطاعية", TEAL, max_width=5.75, size=38, color=C.TEAL_LIGHT)
         sec_meter = _mini_meter(0.38, TEAL, width=5.40, height=0.16)
         sec_sub = fit_arabic_text("نظام التجارة فقط", max_width=5.75, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         pt1 = rtl_stack(sec_title, sec_meter, sec_sub, buff=0.14, aligned_edge=RIGHT)
 
-        gen_title = _editorial_line("بلا قانون عام", CORAL, max_width=5.75, size=38, color=CORAL)
+        gen_title = _editorial_line("بلا قانون عام", CORAL, max_width=5.75, size=38, color="#FFC8D4")
         gen_meter = _mini_meter(0.04, CORAL, width=5.40, height=0.16)
         gen_sub = fit_arabic_text("ولا جهة رقابة مختصة", max_width=5.75, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         pt2 = rtl_stack(gen_title, gen_meter, gen_sub, buff=0.14, aligned_edge=RIGHT)
 
         left_stack = rtl_stack(pt1, pt2, buff=0.38, aligned_edge=RIGHT)
-        body = rtl_row(gauge_rig, divider, left_stack, buff=0.38)
+        body = rtl_row(law_gauge, divider, left_stack, buff=0.44)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
             p,
             hdr,
-            [(gauge_rig, "pop"), (divider, "fade"), (pt1, "rise"), (pt2, "rise")],
+            [(law_gauge, "pop"), (divider, "fade"), (pt1, "rise"), (pt2, "rise")],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -747,15 +621,15 @@ class S88FearNotTransfer(ShotScene):
             lambda: [
                 (
                     [
-                        Rotate(radar_sweep, angle=-math.pi * 0.9, about_point=law_gauge.hub_outer.get_center()),
+                        Indicate(law_gauge.hub_outer, scale_factor=1.18, color=CORAL),
                         Indicate(sec_title.bar, scale_factor=1.18, color=TEAL),
                     ],
-                    1.20,
+                    1.15,
                     EASE.standard,
                 ),
                 (
                     [
-                        Rotate(radar_sweep, angle=-math.pi * 0.7, about_point=law_gauge.hub_outer.get_center()),
+                        Indicate(law_gauge.needle, scale_factor=1.08, color=GOLD),
                         Indicate(gen_title.bar, scale_factor=1.18, color=CORAL),
                     ],
                     0.95,

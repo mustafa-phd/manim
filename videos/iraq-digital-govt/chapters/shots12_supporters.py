@@ -22,6 +22,7 @@ from manim import (
     Circle,
     CurvedArrow,
     DashedLine,
+    DecimalNumber,
     Dot,
     Group,
     Indicate,
@@ -31,6 +32,7 @@ from manim import (
     Rectangle,
     RoundedRectangle,
     ShowPassingFlash,
+    Text,
     VGroup,
     Wiggle,
 )
@@ -47,21 +49,17 @@ from chapters._helpers import (
     rtl_row,
     rtl_stack,
 )
-from chapters.shots11_data import (
-    _accent_rule,
-    _bottom_strip,
-    _counter_num,
-    _direct_icon,
-    _editorial_line,
-    _icon_text_inline,
-    _mark_lint_ignore,
-    _mini_meter,
-    _play_live_beats,
-    _v_divider,
-)
 from components import ShotScene
 from components.arabic import ar_numeric_expr
-from components.badges import bignum, fit_arabic_text
+from components.badges import bignum, fit_arabic_text, safe_deep_icon
+from components.icons import paired_icon_height
+from components.layout import (
+    accent_rule as _accent_rule,
+    bottom_strip as _bottom_strip,
+    editorial_line as _editorial_line,
+    mark_lint_ignore as _mark_lint_ignore,
+    v_divider as _v_divider,
+)
 from components.shot_helpers import _hdr_kw, play_rehook_beat as _play_rehook_beat
 from components.tokens import C, EASE
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
@@ -76,6 +74,75 @@ play_rehook_beat = partial(
     icon_name="clock-history",
     bottom_buff=1.55,
 )
+
+
+def _direct_icon(
+    name: str,
+    color: str,
+    *,
+    height: float = 0.68,
+    paired_text=None,
+    bg: str = C.BG,
+):
+    h = paired_icon_height(paired_text, min_height=0.42) if paired_text is not None else max(0.32, float(height))
+    return safe_deep_icon(name, color, bg, height=h, max_width=h)
+
+
+def _icon_text_inline(icon_name: str, text_mob, color: str, *, buff: float = 0.20, bg: str = C.BG) -> Group:
+    ic = _direct_icon(icon_name, color, paired_text=text_mob, bg=bg)
+    row = rtl_row(ic, text_mob, buff=buff)
+    row.icon_mob = ic
+    row.text_mob = text_mob
+    return row
+
+
+def _mini_meter(fraction: float, accent: str, *, width: float = 2.6, height: float = 0.14) -> VGroup:
+    frac = max(0.04, min(1.0, float(fraction)))
+    track = RoundedRectangle(
+        corner_radius=height / 2.0,
+        width=width,
+        height=height,
+        fill_color=C.SURFACE_ELEVATED,
+        fill_opacity=0.92,
+        stroke_color=C.BORDER,
+        stroke_width=1.4,
+    )
+    fill = RoundedRectangle(
+        corner_radius=height / 2.0,
+        width=max(height, width * frac),
+        height=height,
+        fill_color=accent,
+        fill_opacity=0.96,
+        stroke_width=0,
+    )
+    fill.align_to(track, RIGHT)
+    dot = Dot(fill.get_left(), radius=height * 0.62, color=CREAM)
+    dot.set_stroke(accent, width=2.5)
+    meter = _mark_lint_ignore(VGroup(track, fill, dot))
+    meter.track = track
+    meter.fill = fill
+    meter.dot = dot
+    meter.target_fraction = frac
+    return meter
+
+
+def _counter_num(value: float, *, num_decimal_places: int = 0, size: int = 62, color: str = GOLD) -> DecimalNumber:
+    dn = DecimalNumber(value, num_decimal_places=num_decimal_places, font_size=size, color=color, mob_class=Text)
+    dn._final_value = value
+    return dn
+
+
+def _play_live_beats(scene, plate_mob, beats):
+    if not getattr(scene, "animate_mode", False):
+        return
+    resolved = beats() if callable(beats) else beats
+    for anims, rt, rf in resolved:
+        valid = [a for a in anims if a is not None]
+        if not valid:
+            continue
+        if plate_mob is not None:
+            valid.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, float(rt))))
+        scene.play(*valid, run_time=float(rt), rate_func=rf)
 
 
 def _node_pillar(
@@ -211,7 +278,7 @@ class S93ScatteredFields(ShotScene):
 
     def construct(self):
         p = CH11_PLATES.plate(
-            "ch02_04/boardroom.jpg",
+            "pexels_7968067.jpg",
             darken=0.46,
             tint=0.44,
             blur=3,
@@ -222,9 +289,9 @@ class S93ScatteredFields(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("حجة المؤيدين: ملفات مبعثرة", accent=GOLD, title_size=58)
 
-        p1 = _node_pillar("diagram-3-fill", "التحول", "المنصات", TEAL, max_width=3.20, title_size=38)
-        p2 = _node_pillar("cpu-fill", "الذكاء", "البيانات", VIOLET, max_width=3.20, title_size=38)
-        p3 = _node_pillar("shield-lock-fill", "الأمن", "الحماية", SKY, max_width=3.20, title_size=38)
+        p1 = _node_pillar("diagram-3-fill", "التحول", "المنصات", C.TEAL_LIGHT, max_width=3.20, title_size=38)
+        p2 = _node_pillar("cpu-fill", "الذكاء", "البيانات", "#E2D9FF", max_width=3.20, title_size=38)
+        p3 = _node_pillar("shield-lock-fill", "الأمن", "الحماية", "#B8E6FF", max_width=3.20, title_size=38)
         pillars = rtl_row(p1, p2, p3, buff=1.80, aligned_edge=UP)
 
         # Converging vertical conduits + horizontal bus bar + live glowing packets
@@ -240,7 +307,7 @@ class S93ScatteredFields(ShotScene):
 
         bottom = _bottom_strip(
             "تشكيلات مكتب رئيس الوزراء — 2025",
-            GOLD,
+            C.GOLD_LIGHT,
             width=10.8,
             size=38,
         )
@@ -285,7 +352,7 @@ class S93bAhmedKazem(ShotScene):
 
     def construct(self):
         p = CH11_PLATES.plate(
-            "baghdad_clean.jpg",
+            "s111_test_law_transparency.jpg",
             darken=0.58,
             tint=0.44,
             blur=3,
@@ -304,7 +371,7 @@ class S93bAhmedKazem(ShotScene):
             border_width=10,
             focus=(0.5, 0.22),
         )
-        caption = ar("أحمد كاظم", size=38, color=TEAL)
+        caption = ar("أحمد كاظم", size=38, color=C.TEAL_LIGHT)
         speaker = Group(portrait, caption).arrange(DOWN, buff=0.04)
 
         divider = _v_divider(height=3.6, color=TEAL, opacity=0.48)
@@ -314,7 +381,7 @@ class S93bAhmedKazem(ShotScene):
             "خبير تحول رقمي",
             max_width=6.30,
             size=38,
-            color=C.TEXT_SOFT,
+            color=CREAM,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
@@ -434,11 +501,11 @@ class S94NoMinisterNoBudget(ShotScene):
 class S95MinisterSolved(ShotScene):
     """Commanding 2:3 portrait of Mohammed al-Darraji on RIGHT + animated 3-indicator status dashboard on LEFT."""
 
-    RETIRED_LEGACY_PLATES = ("pexels_3778622.jpg",)
+    RETIRED_LEGACY_PLATES = ("s94_cabinet_table_chair.jpg",)
 
     def construct(self):
         p = CH11_PLATES.bleed(
-            "s94_cabinet_table_chair.jpg",
+            "pexels_3778622.jpg",
             side="left",
             frac=0.44,
             darken=0.56,
@@ -457,13 +524,13 @@ class S95MinisterSolved(ShotScene):
             border_width=10,
             focus=(0.5, 0.22),
         )
-        minister_caption = ar("محمد الدراجي", size=38, color=GOLD)
+        minister_caption = ar("محمد الدراجي", size=38, color=C.GOLD_LIGHT)
         minister = Group(minister_portrait, minister_caption).arrange(DOWN, buff=0.04)
 
         divider = _v_divider(height=3.6, color=GOLD, opacity=0.48)
 
         # 3-Indicator Status Dashboard (crisp accent bar + label + live status meter)
-        s1 = _editorial_line("صار إلها وزير يمثلها", TEAL, max_width=6.30, size=38, color=TEAL)
+        s1 = _editorial_line("صار إلها وزير يمثلها", TEAL, max_width=6.30, size=38, color=C.TEAL_LIGHT)
         m1 = _mini_meter(0.95, TEAL, width=5.80, height=0.14)
         b1 = rtl_stack(s1, m1, buff=0.10, aligned_edge=RIGHT)
 
@@ -471,7 +538,7 @@ class S95MinisterSolved(ShotScene):
         m2 = _mini_meter(0.20, GOLD, width=5.80, height=0.14)
         b2 = rtl_stack(s2, m2, buff=0.10, aligned_edge=RIGHT)
 
-        s3 = _editorial_line("بلا ميزانية مستقلة", CORAL, max_width=6.30, size=38, color=CORAL)
+        s3 = _editorial_line("بلا ميزانية مستقلة", CORAL, max_width=6.30, size=38, color="#FFC8D4")
         m3 = _mini_meter(0.05, CORAL, width=5.80, height=0.14)
         b3 = rtl_stack(s3, m3, buff=0.10, aligned_edge=RIGHT)
 
@@ -738,11 +805,9 @@ class S98Instructions2025(ShotScene):
 class S99MarketActivation(ShotScene):
     """Animated market-activation growth curve & supply-demand node diagram."""
 
-    RETIRED_LEGACY_PLATES = ("s99_market_esignature_activation.jpg",)
-
     def construct(self):
         p = CH11_PLATES.plate(
-            "baghdad_skyline.jpg",
+            "s99_market_esignature_activation.jpg",
             darken=0.58,
             tint=0.44,
             blur=3,
@@ -753,7 +818,7 @@ class S99MarketActivation(ShotScene):
         hdr = g.header_zone("التشريع وحده ما يكفي", accent=GOLD, title_size=60)
 
         # RIGHT: Legislation Supply Column (clean hairline rule + meter, no icon badge)
-        r_ttl = fit_arabic_text("التشريع", max_width=4.80, size=38, color=TEAL, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        r_ttl = fit_arabic_text("التشريع", max_width=4.80, size=38, color=C.TEAL_LIGHT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         r_body = ar_paragraph("قانون التوقيع موجود والتعليمات نُشرت 2025", max_width=4.80, size=38, color=CREAM)
         r_meter = _mini_meter(1.0, TEAL, width=4.60, height=0.14)
         right_col = rtl_stack(_accent_rule(1.5, TEAL), r_ttl, r_meter, r_body, buff=0.22, aligned_edge=RIGHT)
@@ -778,7 +843,7 @@ class S99MarketActivation(ShotScene):
         curve_dot.set_stroke(CORAL, width=3.0)
         chart_viz = Group(axis_h, axis_v, flat_curve, curve_dot)
 
-        l_ttl = fit_arabic_text("السوق؟", max_width=4.95, size=38, color=CORAL, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        l_ttl = fit_arabic_text("السوق؟", max_width=4.95, size=38, color="#FFC8D4", bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         l_body = ar_paragraph("الاستخدام غير معلوم والمعيار بالتطبيق", max_width=4.95, size=38, color=CREAM)
         left_col = rtl_stack(chart_viz, l_ttl, l_body, buff=0.18, aligned_edge=RIGHT)
 
