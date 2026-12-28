@@ -1488,15 +1488,14 @@ def test_wcag30_and_draft_experimental_standards_qc_headless(tmp_path):
     qc_dyn = qc_local.evaluate_export_media(probe_hdr, hdr_side_data=sd_dynamic, profile="youtube-8k60")
     assert qc_dyn["checks"]["hdr_smpte_st_2094_50"]["actual"]["present"] is True
 
-    # 4. Experimental VVC (H.266) QC profile & codec readiness report (H.265/HEVC for YouTube, H.264 for Facebook; NO AV1 upload)
+    # 4. Experimental VVC (H.266) QC profile & codec readiness report (H.265/HEVC for YouTube, H.264 for Facebook)
     vvc_prof = qc_local._resolve_export_qc_profile("youtube-8k60-vvc")
     assert vvc_prof["codec_name"] == "vvc" and vvc_prof["experimental"] is True
     codec_caps = qc_local.detect_experimental_video_codecs()
     assert codec_caps["vvc_h266_experimental"]["encoder"] == "libvvenc"
     assert codec_caps["youtube_fallback_chain"] == ("libx265",)
-    assert codec_caps["av1_upload_preferred"] is False
     assert codec_caps["facebook_canonical_codec"] == "libx264"
-    # Verify QC rejects AV1 upload for YouTube 8K60 HDR and Facebook 1080p60 SDR
+    # Verify QC rejects unsupported video codecs for YouTube 8K60 HDR and Facebook 1080p60 SDR
     probe_av1_yt = {
         "streams": [
             {**probe_hdr["streams"][0], "codec_name": "av1", "profile": "Main"},

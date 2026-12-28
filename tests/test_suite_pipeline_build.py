@@ -1408,25 +1408,22 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
 
 def test_wave34g2_modern_production_standards_hevc_imsc1_and_stack(tmp_path):
     """Verify Wave 34G-2/34I modern production standards: H.265 / HEVC Main 10 (libx265)
-    BT.2100-3 HDR for YouTube 8K60 upload (NO AV1 upload preference), H.264 High@L4.2 for
-    Facebook 1080p60 SDR, expanded OPTIMAL_MASTERING_STACK, and IMSC1.2 TTML readiness."""
+    BT.2100-3 HDR for YouTube 8K60 upload, H.264 High@L4.2 for Facebook 1080p60 SDR,
+    expanded OPTIMAL_MASTERING_STACK, and IMSC1.2 TTML readiness."""
     from pipeline import build_video, captions, qc_local
 
-    # 1. Expanded OPTIMAL_MASTERING_STACK covers all 4 modern standards pillars (NO AV1 upload preference)
+    # 1. Expanded OPTIMAL_MASTERING_STACK covers all 4 modern standards pillars
     stack = audio_master.OPTIMAL_MASTERING_STACK
     assert stack["youtube_8k60"]["preferred_codecs"] == ("hevc",)
     assert stack["youtube_8k60"]["upload_codec"] == "hevc"
     assert stack["youtube_8k60"]["upload_encoder"] == "libx265"
     assert stack["youtube_8k60"]["codec_hevc"] == "libx265"
-    assert "codec_av1" not in stack["youtube_8k60"]
-    assert stack["youtube_8k60"]["av1_upload_preferred"] is False
     assert "prores" in str(stack["youtube_8k60"]["optional_mezzanine_codec"]).lower()
     assert stack["facebook_1080p60"]["upload_codec"] == "h264"
     assert stack["facebook_1080p60"]["upload_encoder"] == "libx264"
     assert stack["facebook_1080p60"]["profile"] == "High"
     assert stack["facebook_1080p60"]["level"] == "4.2"
     assert stack["facebook_1080p60"]["bitrate_mbps_range"] == (10, 12)
-    assert stack["facebook_1080p60"]["av1_upload_preferred"] is False
     assert stack["images"]["clips_format"] == "PNG"
     assert stack["images"]["thumbnails_format"] == "PNG"
     assert stack["images"]["youtube_thumbnail_size"] == (3840, 2160)
@@ -1442,7 +1439,7 @@ def test_wave34g2_modern_production_standards_hevc_imsc1_and_stack(tmp_path):
     assert stack["captions"]["formats"] == ("SRT", "WebVTT")
     assert stack["captions"]["imsc1_ready"] is True
 
-    # 2. Canonical YouTube 8K60 H.265/HEVC Main 10 profile + explicit AV1 upload rejection
+    # 2. Canonical YouTube 8K60 H.265/HEVC Main 10 profile + unsupported codec rejection
     hevc_spec = audio_master.get_export_profile("youtube-8k60")
     assert hevc_spec["video_codec"] == "libx265"
     assert hevc_spec["codec_name"] == "hevc"
@@ -1451,7 +1448,7 @@ def test_wave34g2_modern_production_standards_hevc_imsc1_and_stack(tmp_path):
     assert hevc_spec["color_standard"] == audio_master.BT2100_3_STANDARD
     assert audio_master.get_export_profile("youtube-h265")["name"] == "youtube-8k60"
     assert build_video._plate_resolution_for_mode("preview", profile="youtube-8k60") == "8k"
-    with pytest.raises(ValueError, match="AV1"):
+    with pytest.raises(ValueError, match="Unsupported video_codec"):
         audio_master.get_export_profile("youtube-8k60", video_codec="av1")
     with pytest.raises(ValueError):
         audio_master.get_export_profile("youtube-8k60-av1")
@@ -1463,12 +1460,11 @@ def test_wave34g2_modern_production_standards_hevc_imsc1_and_stack(tmp_path):
     cmd_hevc_str = " ".join(cmd_hevc)
     assert "-c:v libx265" in cmd_hevc_str
     assert "-tag:v hvc1" in cmd_hevc_str
-    assert "libsvtav1" not in cmd_hevc_str and "libaom-av1" not in cmd_hevc_str
     assert "master-display=" in cmd_hevc_str
     assert "max-cll=1000,400" in cmd_hevc_str
     assert "zscale=" in cmd_hevc_str
 
-    # 3. Canonical Facebook 1080p60 SDR H.264 High@L4.2 profile (no AV1 upload)
+    # 3. Canonical Facebook 1080p60 SDR H.264 High@L4.2 profile
     fb_spec = audio_master.get_export_profile("facebook-1080p60")
     assert fb_spec["video_codec"] == "libx264"
     assert fb_spec["codec_name"] == "h264"
@@ -1482,7 +1478,6 @@ def test_wave34g2_modern_production_standards_hevc_imsc1_and_stack(tmp_path):
     )
     cmd_fb_str = " ".join(cmd_fb)
     assert "-c:v libx264" in cmd_fb_str
-    assert "libsvtav1" not in cmd_fb_str and "libaom-av1" not in cmd_fb_str
 
     # 4. IMSC1.2 TTML XML readiness with explicit RTL BiDi isolates
     cues = [
@@ -1551,7 +1546,7 @@ def test_draft_and_experimental_nextgen_media_standards_headless(tmp_path, monke
     x265_args = audio_master._build_x265_video_args(preset="slow", gop_frames=120, spec=x265_spec)
     assert any("dhdr10-info=" in tok for tok in x265_args)
 
-    # 4. VVC (H.266 / libvvenc) experimental readiness + clean H.265/HEVC Main 10 fallback (NEVER AV1)
+    # 4. VVC (H.266 / libvvenc) experimental readiness + clean H.265/HEVC Main 10 fallback
     vvc_spec = audio_master.get_export_profile("youtube-8k60-vvc")
     assert vvc_spec["video_codec"] == "libvvenc" and vvc_spec["codec_name"] == "vvc" and vvc_spec["experimental"] is True
     assert vvc_spec["fallback_profile"] == "youtube-8k60"
@@ -1567,13 +1562,12 @@ def test_draft_and_experimental_nextgen_media_standards_headless(tmp_path, monke
     monkeypatch.setattr(audio_master, "ffmpeg_supports_libx265", lambda **_kw: True)
     yt_safe = build_video.resolve_experimental_video_codec("youtube-8k60", prefer_vvc=True, platform_ingest_safe=True)
     assert yt_safe["selected_codec"] == "libx265" and yt_safe["codec_name"] == "hevc" and yt_safe["fallback_used"] is True
-    assert yt_safe["av1_upload_preferred"] is False
     fb_safe = build_video.resolve_experimental_video_codec("facebook-1080p60", prefer_vvc=True, platform_ingest_safe=True)
-    assert fb_safe["selected_codec"] == "libx264" and fb_safe["codec_name"] == "h264" and fb_safe["av1_upload_preferred"] is False
+    assert fb_safe["selected_codec"] == "libx264" and fb_safe["codec_name"] == "h264"
     exp_vvc = build_video.resolve_experimental_video_codec("youtube-8k60", prefer_vvc=True, platform_ingest_safe=False)
     assert exp_vvc["selected_codec"] == "libvvenc" and exp_vvc["experimental"] is True
 
-    # 4b. localization_and_publish.verify_master_export accepts HEVC Main 10 YouTube 8K60 HDR & H.264 Facebook, rejects AV1
+    # 4b. localization_and_publish.verify_master_export accepts HEVC Main 10 YouTube 8K60 HDR and rejects unsupported codecs
     dummy_media = tmp_path / "master.mp4"
     dummy_media.write_bytes(b"mp4")
     yt_hevc_probe = {

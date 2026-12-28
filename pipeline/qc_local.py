@@ -2368,8 +2368,8 @@ def inspect_color_management_readiness(*, ocio_config=None, aces2_lut_path=None)
 
 
 def detect_experimental_video_codecs(*, timeout=DEFAULT_FFPROBE_TIMEOUT):
-    """Report availability of canonical YouTube 8K60 HDR upload codec (H.265 / HEVC Main 10 `libx265`)
-    and experimental VVC (H.266 / `libvvenc`) with upload fallback policy (never preferring AV1 for upload)."""
+    """Report availability of canonical YouTube 8K60 HDR upload codec (H.265 / HEVC Main 10 `libx265`),
+    optional experimental VVC (H.266 / `libvvenc`), and Facebook 1080p60 SDR codec (H.264 High@L4.2 `libx264`)."""
     try:
         from pipeline import audio_master as am_mod
     except ImportError:
@@ -2380,7 +2380,6 @@ def detect_experimental_video_codecs(*, timeout=DEFAULT_FFPROBE_TIMEOUT):
     return {
         "hevc_main10": {"encoder": "libx265", "available": has_hevc, "canonical_youtube_upload": True},
         "vvc_h266_experimental": {"encoder": "libvvenc", "available": has_vvc, "experimental": True},
-        "av1_upload_preferred": False,
         "youtube_fallback_chain": ("libx265",),
         "youtube_optional_mezzanine": "prores_ks",
         "facebook_canonical_codec": "libx264",

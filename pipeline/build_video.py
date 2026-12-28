@@ -1072,7 +1072,7 @@ def resolve_experimental_video_codec(
 ) -> dict[str, Any]:
     """Resolve video codec with experimental VVC (H.266 / `libvvenc`) readiness and clean
     fallback to H.265 / HEVC Main 10 (`libx265`) for YouTube 8K60 HDR or H.264 High@L4.2
-    (`libx264`) for Facebook 1080p60 SDR. Never selects AV1 for YouTube/Facebook uploads."""
+    (`libx264`) for Facebook 1080p60 SDR."""
     spec = audio_master.get_export_profile(profile_name)
     if not bool(spec.get("hdr")):
         return {
@@ -1081,7 +1081,6 @@ def resolve_experimental_video_codec(
             "codec_name": str(spec["codec_name"]),
             "experimental": False,
             "fallback_used": False,
-            "av1_upload_preferred": False,
             "reason": f"SDR BT.709 profile {spec['name']!r} requires {spec['video_codec']}",
         }
     has_vvenc = audio_master.ffmpeg_supports_libvvenc(timeout=timeout)
@@ -1094,7 +1093,6 @@ def resolve_experimental_video_codec(
             "codec_name": "vvc",
             "experimental": True,
             "fallback_used": False,
-            "av1_upload_preferred": False,
             "capabilities": {"libvvenc": has_vvenc, "libx265": has_hevc},
             "reason": "Experimental VVC (H.266 / libvvenc) enabled for BT.2100-3 10-bit HDR",
         }
@@ -1105,12 +1103,11 @@ def resolve_experimental_video_codec(
         "codec_name": fb_name,
         "experimental": False,
         "fallback_used": wants_vvc,
-        "av1_upload_preferred": False,
         "optional_mezzanine_codec": "prores_ks",
         "capabilities": {"libvvenc": has_vvenc, "libx265": has_hevc},
         "reason": (
             "YouTube ingest fallback to libx265 (H.265 / HEVC Main 10) — VVC (libvvenc) reserved for "
-            "experimental non-ingest targets; AV1 is not preferred for upload"
+            "experimental non-ingest targets"
             if wants_vvc and platform_ingest_safe
             else "Selected libx265 (H.265 / HEVC Main 10) as canonical YouTube 8K60 ITU-R BT.2100-3 HDR upload codec"
         ),
