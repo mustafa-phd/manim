@@ -25,7 +25,15 @@ from pipeline.common import CORAL, GOLD, TEAL
 CREAM = C.CREAM
 
 
-def _ch03_plate(rel: str, *, darken: float = 0.40, tint: float = 0.28, focus=(0.5, 0.5), crop=None):
+def _ch03_plate(
+    rel: str,
+    *,
+    darken: float = 0.40,
+    tint: float = 0.28,
+    focus=(0.5, 0.5),
+    crop=None,
+    scrims=(("top", 0.88, 0.46), ("bottom", 0.90, 0.52)),
+):
     return CH02_PLATES.ext_plate(
         rel,
         darken=darken,
@@ -33,7 +41,7 @@ def _ch03_plate(rel: str, *, darken: float = 0.40, tint: float = 0.28, focus=(0.
         focus=focus,
         sat=1.12,
         crop=crop,
-        scrims=(("top", 0.88, 0.46), ("bottom", 0.90, 0.52)),
+        scrims=scrims,
     )
 
 
@@ -222,37 +230,39 @@ class S20CloudQuestion(ThreeDScene):
     def construct(self):
         plate_mob = _ch03_plate(
             "s20_cloud_parallel_or_continue.jpg",
-            darken=0.42,
-            tint=0.32,
-            focus=(0.38, 0.58),
+            darken=0.72,
+            tint=0.14,
+            focus=(0.50, 0.50),
+            scrims=(("top", 0.56, 0.30), ("bottom", 0.58, 0.32)),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "تكملون الموجود لو خط ثاني؟",
             kicker="بأي كلفة؟ ومنو يملك البيانات؟",
             accent=GOLD,
-            title_size=48,
+            title_size=40,
         )
         cols = comparison_columns(
             "إكمال مركز ٢٠٢٣",
             "فتح خط موازٍ",
             right_items=[
-                "البناء على السحابة القائمة",
-                "تجنب ازدواجية الصرف",
+                "البناء على القائمة",
+                "تجنب ازدواج الصرف",
             ],
             left_items=[
-                "ازدواجية مراكز وكلفة جديدة",
-                "منو يملك قرار البيانات؟",
+                "ازدواج مراكز وكلفة",
+                "منو يملك البيانات؟",
             ],
             right_accent=TEAL,
             left_accent=GOLD,
             right_icon="cloud-check-fill",
             left_icon="diagram-3-fill",
-            col_width=5.15,
-            min_height=2.6,
-            buff=0.42,
+            col_width=5.40,
+            min_height=2.2,
+            height_budget=3.3,
+            buff=0.34,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.32)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.22)
 
         show(
             self,

@@ -38,7 +38,19 @@ from pipeline.common import CORAL, GOLD, SKY, TEAL
 CREAM = C.CREAM
 
 
-def _ch04_plate(rel: str, *, darken: float = 0.40, tint: float = 0.30, focus=(0.5, 0.5), crop=None, blur: float = 0):
+_LIGHT_SCRIMS = (("top", 0.60, 0.34), ("bottom", 0.62, 0.34))
+
+
+def _ch04_plate(
+    rel: str,
+    *,
+    darken: float = 0.40,
+    tint: float = 0.30,
+    focus=(0.5, 0.5),
+    crop=None,
+    blur: float = 0,
+    scrims=(("top", 0.88, 0.46), ("bottom", 0.90, 0.52)),
+):
     return CH02_PLATES.ext_plate(
         rel,
         darken=darken,
@@ -47,7 +59,7 @@ def _ch04_plate(rel: str, *, darken: float = 0.40, tint: float = 0.30, focus=(0.
         sat=1.06,
         blur=blur,
         crop=crop,
-        scrims=(("top", 0.88, 0.46), ("bottom", 0.90, 0.52)),
+        scrims=scrims,
     )
 
 
@@ -269,28 +281,31 @@ class S24SocialAds(ThreeDScene):
     def construct(self):
         plate_mob = _ch04_plate(
             "extra-sources/s24-empty-desk-commons-luca-bravo.jpg",
-            darken=0.42,
-            tint=0.22,
-            focus=(0.42, 0.52),
+            darken=0.56,
+            tint=0.16,
+            focus=(0.45, 0.55),
+            crop=(0.0, 0.42, 0.62, 0.98),
+            scrims=_LIGHT_SCRIMS,
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "إعلانات السوشال بلا مكاتب",
             kicker="تصريح 7 كانون الأول 2026",
             accent=CORAL,
-            title_size=48,
+            title_size=44,
         )
         card = glass_card(
-            "أموال الإعلانات تخرج لبرّا",
+            "أموال الإعلانات لبرّا",
             bullets=[
-                "منصات كبرى بلا مكاتب محلية",
-                "الدولة لا تستحصل منها ضرائب",
+                "منصات بلا مكاتب محلية",
+                "بلا ضرائب محلية",
             ],
             accent=CORAL,
             icon_name="megaphone-fill",
-            width=6.6,
-            min_height=2.6,
-            title_size=40,
+            width=7.0,
+            min_height=2.2,
+            height_budget=3.3,
+            title_size=38,
             body_size=38,
             accent_bar="both",
         )
@@ -298,13 +313,13 @@ class S24SocialAds(ThreeDScene):
             "يوسف الكلابي",
             "يوسف الكلابي",
             "لجنة الاتصالات",
-            width=2.35,
-            height=2.20,
+            width=2.10,
+            height=2.35,
             border=GOLD,
-            focus=(0.5, 0.22),
-            caption_width=3.6,
+            focus=(0.5, 0.20),
+            caption_width=3.5,
         )
-        grid.split(card, portrait, buff=0.50, header_mob=hdr, gap=0.28)
+        grid.split(card, portrait, buff=0.48, header_mob=hdr, gap=0.22)
         show(
             self,
             "S24",
@@ -447,29 +462,31 @@ class S27SavingClaim(ThreeDScene):
     def construct(self):
         plate_mob = _ch04_plate(
             "extra-sources/s27-vault-door-commons-joe-mabel.jpg",
-            darken=0.42,
-            tint=0.26,
-            focus=(0.4, 0.5),
+            darken=0.60,
+            tint=0.16,
+            focus=(0.48, 0.50),
             crop=(0.0, 0.0, 0.88, 1.0),
+            scrims=_LIGHT_SCRIMS,
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "150 مليون: توفير لو إيراد؟",
             kicker="تصريح 10 كانون الأول 2026",
             accent=GOLD,
-            title_size=48,
+            title_size=40,
         )
         card = glass_card(
-            "أسئلة بلا إجابة منشورة",
+            "أسئلة بلا إجابة",
             bullets=[
                 "سنوية أم لمرة واحدة؟",
-                "التوفير لا يساوي إيراداً",
+                "التوفير مو إيراد",
             ],
             accent=GOLD,
             icon_name="question-circle-fill",
-            width=6.6,
-            min_height=2.6,
-            title_size=40,
+            width=7.0,
+            min_height=2.2,
+            height_budget=3.3,
+            title_size=38,
             body_size=38,
             accent_bar="both",
         )
@@ -477,13 +494,13 @@ class S27SavingClaim(ThreeDScene):
             "مصطفى الموسوي",
             "مصطفى الموسوي",
             "متحدث الوزارة",
-            width=2.35,
-            height=2.20,
+            width=1.95,
+            height=2.25,
             border=GOLD,
-            focus=(0.5, 0.22),
-            caption_width=3.6,
+            focus=(0.5, 0.16),
+            caption_width=3.5,
         )
-        grid.split(card, portrait, buff=0.50, header_mob=hdr, gap=0.28)
+        grid.split(card, portrait, buff=0.48, header_mob=hdr, gap=0.22)
         show(
             self,
             "S27",
@@ -505,34 +522,41 @@ class S28SalesNotProfit(ThreeDScene):
     """$5.6B is gross e-commerce sales, NOT net taxable profit."""
 
     def construct(self):
-        plate_mob = _ch04_plate("card_laptop.jpg", darken=0.42, tint=0.32, focus=(0.45, 0.5))
+        plate_mob = _ch04_plate(
+            "card_laptop.jpg",
+            darken=0.58,
+            tint=0.18,
+            focus=(0.50, 0.50),
+            scrims=_LIGHT_SCRIMS,
+        )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "٥.٦ مليار مبيعات… مو أرباح",
             kicker="الفرق الحاسم في حساب الضريبة",
             accent=CORAL,
-            title_size=48,
+            title_size=44,
         )
         cols = comparison_columns(
-            "المبيعات (5.6 مليار)",
+            "مبيعات 5.6 مليار",
             "الربح الصافي",
             right_items=[
-                "أعلى رقم دولاري معلن",
-                "حجم تداول لا صافي ربح",
+                "أعلى رقم معلن",
+                "تداول لا صافي ربح",
             ],
             left_items=[
-                "وعاء ضريبة الشركات ١٥٪",
-                "هامش افتراضي ١٠٪ – ٢٠٪",
+                "ضريبة شركات ١٥٪",
+                "هامش ١٠ إلى ٢٠٪",
             ],
             right_accent=GOLD,
             left_accent=TEAL,
             right_icon="cart-fill",
             left_icon="calculator-fill",
-            col_width=5.15,
-            min_height=2.9,
-            buff=0.42,
+            col_width=5.40,
+            min_height=2.2,
+            height_budget=3.3,
+            buff=0.34,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.32)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.22)
         show(
             self,
             "S28",
@@ -555,7 +579,14 @@ class S29TheMath(ThreeDScene):
     and $168M (20% margin) compared to the $840M impossible ceiling."""
 
     def construct(self):
-        plate_mob = _ch04_plate("kirkuk_bazaar.jpg", darken=0.36, tint=0.42, focus=(0.5, 0.5), blur=4)
+        plate_mob = _ch04_plate(
+            "kirkuk_bazaar.jpg",
+            darken=0.64,
+            tint=0.16,
+            focus=(0.50, 0.50),
+            blur=0,
+            scrims=_LIGHT_SCRIMS,
+        )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "حساب ضريبة الأرباح رقم برقم",
@@ -600,13 +631,20 @@ class S29bImpossible840(ThreeDScene):
     total tax is $840M — still $160M short of $1 billion."""
 
     def construct(self):
-        plate_mob = _ch04_plate("s29b_ecommerce_tax_ceiling.jpg", darken=0.40, tint=0.34, focus=(0.42, 0.55), blur=5)
+        plate_mob = _ch04_plate(
+            "s29b_ecommerce_tax_ceiling.jpg",
+            darken=0.56,
+            tint=0.16,
+            focus=(0.48, 0.52),
+            blur=0,
+            scrims=_LIGHT_SCRIMS,
+        )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "فرض المستحيل: ٨٤٠ مليون",
             kicker="لو كانت كل المبيعات ربحاً صافياً",
             accent=CORAL,
-            title_size=48,
+            title_size=44,
         )
         pbar = progress_bar_rtl(
             "مقابل مليار دولار",
@@ -614,7 +652,7 @@ class S29bImpossible840(ThreeDScene):
             value_text=f"{IMPOSSIBLE_TAX_CEILING_MILLIONS}M",
             color=GOLD,
             width=6.0,
-            height=0.26,
+            height=0.24,
             label_size=38,
         )
         details = glass_card(
@@ -623,12 +661,13 @@ class S29bImpossible840(ThreeDScene):
             accent=CORAL,
             icon_name="exclamation-triangle-fill",
             width=6.0,
-            min_height=1.50,
+            min_height=1.35,
+            height_budget=1.95,
             title_size=38,
             body_size=38,
             accent_bar="right",
         )
-        right_col = rtl_stack(pbar, details, buff=0.28, aligned_edge=RIGHT)
+        right_col = rtl_stack(pbar, details, buff=0.20, aligned_edge=RIGHT)
 
         gauge = gauge_rtl(
             84,
@@ -636,8 +675,8 @@ class S29bImpossible840(ThreeDScene):
             max_value=100.0,
             value_text="84%",
             is_percent=True,
-            radius=1.18,
-            stroke_width=22.0,
+            radius=1.08,
+            stroke_width=20.0,
             color=GOLD,
             value_size=58,
             label_size=38,
