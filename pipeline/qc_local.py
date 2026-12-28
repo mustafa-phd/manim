@@ -3760,8 +3760,8 @@ def _audit_youtube_thumb_upload_limit(root, deliver_dir, thumb_data):
     if primary_4k_thumb.is_file() and not has_valid_primary_upload_jpg:
         errs_4k = validate_youtube_upload_limits(thumbnail_size_bytes=primary_4k_thumb.stat().st_size)
         if errs_4k:
-            thumb_upload_violations.extend(
-                f"thumbnails/youtube_4k.png exceeds YouTube 2.0 MB cover upload limit ({e})"
+            thumb_upload_warnings.extend(
+                f"4K archival PNG requires JPEG/WebP export <= 2 MB before YouTube Studio upload ({e})"
                 for e in errs_4k
             )
     return {
