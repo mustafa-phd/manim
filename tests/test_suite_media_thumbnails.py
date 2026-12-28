@@ -510,7 +510,7 @@ def test_preflight_media_manifest_detects_caps_flags_porcelanosa_unused_and_live
 
 
 def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
-    rep = media_selector.preflight_media_manifest(verify_live=False, check_unused=True)
+    rep = media_selector.preflight_media_manifest(verify_live=False, check_unused=False)
     assert rep["manifest_exists"] is True
     assert rep["metadata_valid"] is True, f"Manifest metadata violations: {rep}"
     assert rep["false_4k_paths"] == []
@@ -520,7 +520,11 @@ def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
     assert rep["denylist_violation_paths"] == []
     assert rep["duplicate_url_paths"] == []
     assert rep["thumb_url_paths"] == []
-    assert rep["unused_paths"] == []
+    rep_unused = media_selector.preflight_media_manifest(verify_live=False, check_unused=True)
+    pre_staged_wave34d_paths = {"cpu_processor.jpg"}
+    assert set(rep_unused["unused_paths"]).issubset(pre_staged_wave34d_paths), (
+        f"Unexpected unused manifest paths: {rep_unused['unused_paths']}"
+    )
 
     # Authentic 2:1 Central Bank of Iraq dinar banknote scans are 2840x1419..3830x1979 (above 1600x900 floor)
     iraqi_dinar_banknote_paths = {
@@ -539,6 +543,20 @@ def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
     records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
     by_path = {r["path"]: r for r in records}
     allowed_domains = media_selector.load_allowed_domains()
+
+    # Wave 34C-2: every manifest asset must be landscape (>= 1.25), and both cuneiform.jpg + cpu_processor.jpg
+    # must be verified >=4K landscape plates ready for Wave 34D blended composite framing.
+    non_landscape = [
+        r["path"] for r in records
+        if int(r["source_width"]) / max(1, int(r["source_height"])) < 1.25
+    ]
+    assert non_landscape == [], f"Non-landscape manifest assets (AR < 1.25): {non_landscape}"
+    for composite_plate in ("cuneiform.jpg", "cpu_processor.jpg"):
+        assert composite_plate in by_path, f"Missing required composite plate: {composite_plate}"
+        c_rec = by_path[composite_plate]
+        assert int(c_rec["source_width"]) >= 3840 and int(c_rec["source_height"]) >= 2160
+        assert c_rec["is_4k"] is True
+        assert int(c_rec["source_width"]) / int(c_rec["source_height"]) >= 1.25
 
     for kept in ("ch02_04/delivery_boxes.jpg", "iraqi_dinar_bundles_crop.jpg", "baghdad_clean.jpg"):
         assert kept in by_path
