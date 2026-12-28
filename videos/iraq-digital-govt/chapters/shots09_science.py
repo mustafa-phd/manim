@@ -27,6 +27,7 @@ from components.shot_helpers import (
     mobile_portrait_card,
     play_rehook_beat as _play_rehook_beat,
 )
+from components.sync import ShotScene
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL, qmark
 
@@ -57,7 +58,7 @@ def _pulse_seq(mobs, scale: float = 1.04, run_time: float = 1.2):
     )
 
 
-class S66NoExplanation(ThreeDScene):
+class S66NoExplanation(ShotScene, ThreeDScene):
     """Dark-indigo institutional official-response emblem with ؟ paired with RTL glass card."""
 
     def construct(self):
@@ -147,8 +148,8 @@ class S66NoExplanation(ThreeDScene):
         cine(self, p, None, [hdr, right_card, answer_card], motion=go)
 
 
-class S67Founded2003(ThreeDScene):
-    """Vertical RTL timeline: 2003 founding -> 2015 merger -> 2026 name disappearance."""
+class S67Founded2003(ShotScene, ThreeDScene):
+    """Vertical 3D RTL timeline: 2003 founding -> 2015 merger -> 2026 name disappearance."""
 
     def construct(self):
         p = plate("datacenter2.jpg", darken=0.48, tint=0.48)
@@ -157,7 +158,7 @@ class S67Founded2003(ThreeDScene):
             "قصة أقدم بهواي من 2026",
             kicker="المسار الزمني لوزارة العلوم",
             accent=GOLD,
-            title_size=50,
+            title_size=48,
         )
         tl = timeline_nodes_rtl(
             [
@@ -167,12 +168,12 @@ class S67Founded2003(ThreeDScene):
             ],
             orientation="vertical",
             accent=GOLD,
-            max_item_width=10.2,
+            max_item_width=9.8,
             label_size=38,
-            tag_size=42,
-            buff=0.30,
+            tag_size=40,
+            buff=0.22,
         )
-        grid.place_in_body(tl, header_mob=hdr, gap=0.32, align="RIGHT", valign="CENTER")
+        grid.place_in_body(tl, header_mob=hdr, gap=0.22, align="RIGHT", valign="CENTER")
 
         def go(scene):
             scene.play(_pulse_seq(tl.rows, scale=1.03))
@@ -180,7 +181,7 @@ class S67Founded2003(ThreeDScene):
         cine(self, p, None, [hdr, tl.rail, *tl.rows], motion=go)
 
 
-class S68Merged2015(ThreeDScene):
+class S68Merged2015(ShotScene, ThreeDScene):
     """2015 merger under Al-Abadi government: ~11,000 staff KPI + uniform bordered portrait."""
 
     def construct(self):
@@ -233,7 +234,7 @@ class S68Merged2015(ThreeDScene):
         cine(self, p, None, [hdr, kpi, note, portrait_card], motion=go)
 
 
-class S69NineYears(ThreeDScene):
+class S69NineYears(ShotScene, ThreeDScene):
     """~9 years without a law between 2015 merger and 2024 Law 17."""
 
     def construct(self):
@@ -241,7 +242,6 @@ class S69NineYears(ThreeDScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "نحو تسع سنين بلا قانون",
-            kicker="الفجوة بين الدمج والتثبيت",
             accent=CORAL,
             title_size=50,
         )
@@ -251,9 +251,9 @@ class S69NineYears(ThreeDScene):
                 {"value": "9", "label": "سنين انتظار", "accent": GOLD, "icon_name": "hourglass-split"},
                 {"value": "2024", "label": "صدور قانون 17", "accent": TEAL, "icon_name": "file-earmark-check-fill"},
             ],
-            buff=0.36,
-            max_width=11.0,
-            card_width=3.35,
+            buff=0.18,
+            max_width=10.0,
+            card_width=3.05,
             opacity=0.82,
         )
         span_bar = progress_bar_rtl(
@@ -261,12 +261,12 @@ class S69NineYears(ThreeDScene):
             1.0,
             value_text="9 سنين",
             color=CORAL,
-            width=10.6,
-            height=0.26,
+            width=8.6,
+            height=0.24,
             label_size=38,
         )
-        body = Group(kpis, span_bar).arrange(DOWN, buff=0.38, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.30)
+        body = Group(kpis, span_bar).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.20)
 
         def go(scene):
             scene.play(_pulse_seq(kpis.badges, scale=1.05))
@@ -274,38 +274,39 @@ class S69NineYears(ThreeDScene):
         cine(self, p, None, [hdr, *kpis.badges, span_bar], motion=go)
 
 
-class S70Law17(ThreeDScene):
+class S70Law17(ShotScene, ThreeDScene):
     """Law 17 of 2024 (passed May, published 22 July) and its two institutional outcomes."""
 
     def construct(self):
         p = plate("signing_directive_fix.jpg", darken=0.44, tint=0.46)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "قانون ١٧… نتيجتان",
-            kicker="أيار ٢٠٢٤ · نُشر ٢٢ تموز",
+            "قانون 17… نتيجتان",
+            kicker="أيار 2024 · نُشر 22 تموز",
             accent=GOLD,
-            title_size=50,
+            title_size=48,
         )
         comp = comparison_columns(
             "تثبيت الدمج",
             "هيئة البحث",
             right_items=[
-                "حسم دمج العلوم بالتعليم",
+                "حسم الدمج بالتعليم",
                 "بنص تشريعي رسمي",
             ],
             left_items=[
-                "تأسيس هيئة البحث العلمي",
-                "مرتبطة بالتعليم العالي",
+                "تأسيس هيئة البحث",
+                "مرتبطة بالتعليم",
             ],
             right_accent=TEAL,
             left_accent=SKY,
             right_icon="mortarboard-fill",
             left_icon="beaker-fill",
-            col_width=5.30,
-            min_height=2.85,
-            buff=0.42,
+            col_width=5.25,
+            min_height=2.20,
+            max_height=3.20,
+            buff=0.28,
         )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.30)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.18)
 
         def go(scene):
             scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
@@ -313,7 +314,7 @@ class S70Law17(ThreeDScene):
         cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
-class S71FourThousand(ThreeDScene):
+class S71FourThousand(ShotScene, ThreeDScene):
     """~4,000 staff & researchers in the new commission + methodological distinction from 2015."""
 
     def construct(self):
@@ -321,37 +322,38 @@ class S71FourThousand(ThreeDScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "هيئة البحث ما لحگت تستقر",
-            kicker="تأسست ٢٠٢٤ ونُقلت ٢٠٢٦",
+            kicker="تأسست 2024 ونُقلت 2026",
             accent=GOLD,
-            title_size=50,
+            title_size=48,
         )
         kpi = kpi_badge(
             "4,000",
             "موظف وباحث بالهيئة",
-            unit="حوالي · ٢٠٢٦",
+            unit="حوالي · 2026",
             accent=GOLD,
             icon_name="people-fill",
-            value_size=76,
+            value_size=68,
             label_size=38,
-            width=4.65,
+            width=4.15,
             opacity=0.82,
         )
         method_card = glass_card(
             "ملاحظة منهجية",
             bullets=[
-                "رقما ١١ ألف و٤ آلاف لسنتين",
+                "رقما 11 ألف و4 آلاف لسنتين",
                 "بلا جدول ملاك منشور",
             ],
             accent=SKY,
             icon_name="clipboard-data-fill",
-            width=6.05,
-            min_height=2.85,
+            width=5.65,
+            min_height=2.40,
+            max_height=3.30,
             title_size=40,
             body_size=38,
             accent_bar="both",
             content_align="top",
         )
-        grid.split(kpi, method_card, buff=0.42, header_mob=hdr, gap=0.28)
+        grid.split(kpi, method_card, buff=0.30, header_mob=hdr, gap=0.20)
 
         def go(scene):
             scene.play(_pulse_seq((kpi, method_card), scale=1.04))
@@ -359,7 +361,7 @@ class S71FourThousand(ThreeDScene):
         cine(self, p, None, [hdr, kpi, method_card], motion=go)
 
 
-class S72Protests(ThreeDScene):
+class S72Protests(ShotScene, ThreeDScene):
     """University of Baghdad Jadriya protests: clear RTL comparison of grievances & open status."""
 
     def construct(self):
@@ -369,28 +371,29 @@ class S72Protests(ThreeDScene):
             "احتجاجات الكوادر بالجادرية",
             kicker="حسب كلام الكوادر المحتجّة",
             accent=CORAL,
-            title_size=50,
+            title_size=48,
         )
         comp = comparison_columns(
             "أسباب الرفض",
             "المخاوف المباشرة",
             right_items=[
-                "نقل مفاجئ بلا قانون خاص",
-                "غياب تعديل لقانون الهيئة",
+                "نقل بلا قانون خاص",
+                "بلا تعديل لقانونها",
             ],
             left_items=[
-                "خشية فقدان المخصصات",
-                "بلا جدول ملاك منشور",
+                "خشية فقد المخصصات",
+                "بلا جدول ملاك",
             ],
             right_accent=CORAL,
             left_accent=GOLD,
             right_icon="megaphone-fill",
             left_icon="shield-exclamation",
-            col_width=5.30,
-            min_height=2.85,
-            buff=0.42,
+            col_width=5.25,
+            min_height=2.20,
+            max_height=3.20,
+            buff=0.28,
         )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.32)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.18)
 
         def go(scene):
             scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
@@ -398,7 +401,7 @@ class S72Protests(ThreeDScene):
         cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
-class S73PmGuarantee(ThreeDScene):
+class S73PmGuarantee(ShotScene, ThreeDScene):
     """Ali Al-Zaidi bordered portrait paired with 28 Oct directive vs law gap (zero PM title on-screen)."""
 
     def construct(self):
@@ -449,7 +452,7 @@ class S73PmGuarantee(ThreeDScene):
         cine(self, p, None, [hdr, portrait_card, guarantee_card], motion=go)
 
 
-class S74CourtCase(ThreeDScene):
+class S74CourtCase(ShotScene, ThreeDScene):
     """Reported court challenge vs constitutional question on moving a statutory commission."""
 
     def construct(self):
@@ -493,7 +496,7 @@ class S74CourtCase(ThreeDScene):
         cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
-class S76ResearchFuture(ThreeDScene):
+class S76ResearchFuture(ShotScene, ThreeDScene):
     """Economic-projects direction vs long-term research marginalization fear + Ch09 re-hook."""
 
     def construct(self):
@@ -514,10 +517,10 @@ class S76ResearchFuture(ThreeDScene):
             left_accent=CORAL,
             right_icon="lightbulb-fill",
             left_icon="beaker-fill",
-            col_width=5.45,
-            min_height=2.45,
-            max_height=3.20,
-            buff=0.36,
+            col_width=5.25,
+            min_height=2.40,
+            max_height=3.15,
+            buff=0.34,
         )
         grid.place_in_body(comp, header_mob=hdr, gap=0.22)
 

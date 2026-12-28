@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from functools import partial
 
-from manim import DOWN, RIGHT, UP, Group, LaggedStart, Succession, ThreeDScene, Wiggle
+from manim import DOWN, RIGHT, UP, Group, LaggedStart, Succession, Wiggle, ThreeDScene
 
 from chapters._helpers import (
     bar_chart_rtl,
@@ -30,6 +30,7 @@ from components.shot_helpers import (
     shot_big as big,
     uniform_portrait_cards,
 )
+from components.sync import ShotScene
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
 A = "ch08_10/"
@@ -59,7 +60,7 @@ def _pulse_seq(mobs, scale: float = 1.04, run_time: float = 1.2):
     )
 
 
-class S77AppBreaksDayOne(ThreeDScene):
+class S77AppBreaksDayOne(ShotScene, ThreeDScene):
     """Phone upload interrupted mid-way with stalled RTL progress bar + Ch10 peak payoff re-hook."""
 
     def construct(self):
@@ -120,8 +121,8 @@ class S77AppBreaksDayOne(ThreeDScene):
         cine(self, p, None, [hdr, info, pbar, photo], motion=go)
 
 
-class S78ThreeObstacles(ThreeDScene):
-    """Three core digital obstacles in balanced RTL glass cards."""
+class S78ThreeObstacles(ShotScene, ThreeDScene):
+    """Three core digital obstacles in equalized RTL glass cards."""
 
     def construct(self):
         p = plate("s78_internet_legacy_training.jpg", darken=0.44, tint=0.46)
@@ -130,15 +131,16 @@ class S78ThreeObstacles(ThreeDScene):
             "ثلاث عقبات على الأرض",
             kicker="قبل ما تكتمل أي معاملة",
             accent=GOLD,
-            title_size=50,
+            title_size=48,
         )
         c1 = glass_card(
             "إنترنت ضعيف",
-            body="اتصال متقطع أو كلفة عالية",
+            body="اتصال متقطع ومكلف",
             accent=CORAL,
             icon_name="router-fill",
-            width=3.55,
-            min_height=2.75,
+            width=3.45,
+            min_height=2.10,
+            max_height=3.00,
             title_size=38,
             body_size=38,
             accent_bar="both",
@@ -146,11 +148,12 @@ class S78ThreeObstacles(ThreeDScene):
         )
         c2 = glass_card(
             "أنظمة منفصلة",
-            body="دوائر حكومية غير مترابطة",
+            body="دوائر غير مترابطة",
             accent=SKY,
             icon_name="database-fill",
-            width=3.55,
-            min_height=2.75,
+            width=3.45,
+            min_height=2.10,
+            max_height=3.00,
             title_size=38,
             body_size=38,
             accent_bar="both",
@@ -158,21 +161,31 @@ class S78ThreeObstacles(ThreeDScene):
         )
         c3 = glass_card(
             "نقص التدريب",
-            body="موظف غير مدرّب على النظام",
+            body="موظف غير مدرّب",
             accent=GOLD,
             icon_name="person-fill-gear",
-            width=3.55,
-            min_height=2.75,
+            width=3.45,
+            min_height=2.10,
+            max_height=3.00,
             title_size=38,
             body_size=38,
             accent_bar="both",
             content_align="top",
         )
-        cols = grid.columns(c1, c2, c3, buff=0.30, header_mob=hdr, gap=0.30, aligned_edge=UP)
+        cols = grid.columns(
+            c1,
+            c2,
+            c3,
+            buff=0.22,
+            header_mob=hdr,
+            gap=0.18,
+            aligned_edge=UP,
+            equalize_heights=True,
+        )
         cine(self, p, None, [hdr, cols], motion=pulse(c1, c2, c3))
 
 
-class S79ElectronicThenPaper(ThreeDScene):
+class S79ElectronicThenPaper(ShotScene, ThreeDScene):
     """Electronic submission returning to paper review in crisp RTL comparison columns."""
 
     def construct(self):
@@ -193,12 +206,12 @@ class S79ElectronicThenPaper(ThreeDScene):
             left_accent=CORAL,
             right_icon="phone-fill",
             left_icon="file-earmark-text-fill",
-            col_width=5.45,
-            min_height=2.45,
-            max_height=3.20,
-            buff=0.36,
+            col_width=5.20,
+            min_height=2.35,
+            max_height=3.15,
+            buff=0.30,
         )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.22)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.20)
 
         def go(scene):
             scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
@@ -206,7 +219,7 @@ class S79ElectronicThenPaper(ThreeDScene):
         cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
-class S80GatewaysUnavailable(ThreeDScene):
+class S80GatewaysUnavailable(ShotScene, ThreeDScene):
     """Global payment gateways unavailable in Iraq vs local licensed gateway reliance."""
 
     def construct(self):
@@ -227,12 +240,12 @@ class S80GatewaysUnavailable(ThreeDScene):
             left_accent=TEAL,
             right_icon="globe2",
             left_icon="shop-window",
-            col_width=5.45,
-            min_height=2.45,
-            max_height=3.20,
-            buff=0.36,
+            col_width=5.20,
+            min_height=2.35,
+            max_height=3.15,
+            buff=0.30,
         )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.22)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.20)
 
         def go(scene):
             scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
@@ -240,28 +253,29 @@ class S80GatewaysUnavailable(ThreeDScene):
         cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
-class S81CommissionCap(ThreeDScene):
-    """Two-layer international fee breakdown (Areeba + SwiftPay IQ) + RTL comparison bar chart."""
+class S81CommissionCap(ShotScene, ThreeDScene):
+    """Two-layer international fee breakdown (Areeba + SwiftPay IQ) + 3D RTL comparison bar chart."""
 
     def construct(self):
         p = plate("s81_gateway_commission_cap.jpg", darken=0.46, tint=0.48)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الدولي · طبقتان من الرسوم",
-            kicker="أريبا + سويفت باي · كانون الأول ٢٠٢٦",
+            kicker="أريبا + سويفت باي · كانون الأول 2026",
             accent=GOLD,
-            title_size=50,
+            title_size=48,
         )
         breakdown = glass_card(
             "الطبقتان",
             bullets=[
-                "أريبا: ٣٪ + ٢٠٠ دينار",
-                "المنصة: ١٪ أو ١.٥٪ فوقها",
+                f"أريبا: {ar_numeric_expr('3%')} و 200 دينار",
+                f"المنصة: {ar_numeric_expr('1%')} أو {ar_numeric_expr('1.5%')} فوقها",
             ],
             accent=CORAL,
             icon_name="credit-card-fill",
-            width=5.65,
-            min_height=2.85,
+            width=5.60,
+            min_height=2.65,
+            max_height=3.40,
             title_size=40,
             body_size=38,
             accent_bar="both",
@@ -274,13 +288,13 @@ class S81CommissionCap(ThreeDScene):
                 ("خطة الربط", 4.5, "4.5%", SKY),
             ],
             max_value=5.0,
-            width=4.80,
+            width=4.70,
             bar_height=0.26,
             row_buff=0.28,
             label_size=38,
             is_percent=True,
         )
-        grid.split(breakdown, chart, buff=0.45, header_mob=hdr, gap=0.30)
+        grid.split(breakdown, chart, buff=0.36, header_mob=hdr, gap=0.24)
 
         def go(scene):
             scene.play(_pulse_seq((breakdown, *chart.rows), scale=1.04))
@@ -288,45 +302,45 @@ class S81CommissionCap(ThreeDScene):
         cine(self, p, None, [hdr, breakdown, chart], motion=go)
 
 
-class S81bSaleEffect(ThreeDScene):
+class S81bSaleEffect(ShotScene, ThreeDScene):
     """Effect of two-layer fees on a 100,000 IQD international sale + fixed merchant costs."""
 
     def construct(self):
         p = plate("s81b_international_sale_fee.jpg", darken=0.48, tint=0.46)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "أثر الرسوم على ١٠٠,٠٠٠ دينار",
+            "أثر الرسوم على 100,000 دينار",
             kicker="بطاقة دولية · قبل الاشتراكات",
             accent=GOLD,
-            title_size=50,
+            title_size=48,
         )
         kpis = kpi_row_rtl(
             [
                 {
                     "value": "4,200",
-                    "label": "الأساسية · يبقى ٩٥,٨٠٠",
+                    "label": "الأساسية · يبقى 95,800",
                     "accent": GOLD,
                     "icon_name": "cash-coin",
                 },
                 {
                     "value": "4,700",
-                    "label": "الربط · يبقى ٩٥,٣٠٠",
+                    "label": "الربط · يبقى 95,300",
                     "accent": SKY,
                     "icon_name": "cash-stack",
                 },
             ],
-            buff=0.42,
-            max_width=11.0,
-            card_width=5.20,
+            buff=0.34,
+            max_width=10.6,
+            card_width=5.00,
             opacity=0.82,
         )
         fixed_card = big(
-            "تأسيس ٣٠٠ ألف · اشتراك دولي ٢٥ ألف/شهر",
+            "تأسيس 300 ألف · اشتراك 25 ألف/شهر",
             size=38,
             color=CORAL,
         )
-        body = Group(kpis, fixed_card).arrange(DOWN, buff=0.36, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.30)
+        body = Group(kpis, fixed_card).arrange(DOWN, buff=0.30, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.24)
 
         def go(scene):
             scene.play(_pulse_seq((*kpis.badges, fixed_card), scale=1.04))
@@ -334,8 +348,8 @@ class S81bSaleEffect(ThreeDScene):
         cine(self, p, None, [hdr, *kpis.badges, fixed_card], motion=go)
 
 
-class S81cPlanLimits(ThreeDScene):
-    """Ground-up rebuild: per-transaction fee caps vs third flat-subscription plan (zero ring overlap)."""
+class S81cPlanLimits(ShotScene, ThreeDScene):
+    """Ground-up rebuild: per-transaction fee caps vs third flat-subscription plan."""
 
     def construct(self):
         p = plate("market_baghdad.jpg", darken=0.42, tint=0.48)
@@ -344,28 +358,23 @@ class S81cPlanLimits(ThreeDScene):
             "حدود الرسم وخطة الاشتراك",
             kicker="سقف العمولة مقابل الاشتراك الثابت",
             accent=GOLD,
-            title_size=50,
+            title_size=48,
         )
         comp = comparison_columns(
             "حدود المنصة",
             "الخطة الثالثة",
-            right_items=[
-                "أدنى ١٠٠ · أعلى ١٠–١٥ ألف",
-                "سقف لكل عملية بيع",
-            ],
-            left_items=[
-                "رسم صفر · ٢٥ ألف شهرياً",
-                "ترخص فوق ١.٧–٢.٥ مليون",
-            ],
+            right_body="أدنى 100 وأعلى 10 إلى 15 ألف لكل عملية",
+            left_body="رسم صفر بـ 25 ألف شهرياً فوق 1.7 إلى 2.5 مليون",
             right_accent=GOLD,
             left_accent=VIOLET,
             right_icon="calculator-fill",
             left_icon="credit-card-fill",
-            col_width=5.30,
-            min_height=2.85,
-            buff=0.42,
+            col_width=5.25,
+            min_height=2.15,
+            max_height=3.10,
+            buff=0.28,
         )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.28)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.18)
 
         def go(scene):
             scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
@@ -373,7 +382,7 @@ class S81cPlanLimits(ThreeDScene):
         cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
-class S81dLocal(ThreeDScene):
+class S81dLocal(ShotScene, ThreeDScene):
     """Local 100,000 IQD card sale deductions + Areeba 1% + 100 IQD fee note."""
 
     def construct(self):
@@ -381,9 +390,9 @@ class S81dLocal(ThreeDScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ثانياً: البطاقة المحلية",
-            kicker="عملية بيع بـ ١٠٠,٠٠٠ دينار",
+            kicker="عملية بيع بـ 100,000 دينار",
             accent=TEAL,
-            title_size=50,
+            title_size=48,
         )
         kpis = kpi_row_rtl(
             [
@@ -400,18 +409,18 @@ class S81dLocal(ThreeDScene):
                     "icon_name": "credit-card-fill",
                 },
             ],
-            buff=0.42,
-            max_width=11.0,
-            card_width=5.20,
+            buff=0.34,
+            max_width=10.6,
+            card_width=5.00,
             opacity=0.82,
         )
         detail = big(
-            f"أريبا: {ar_numeric_expr('١٪ + ١٠٠')} دينار · فوقها المنصة ({ar_numeric_expr('١٪')} أو {ar_numeric_expr('١.٥٪')})",
+            f"أريبا {ar_numeric_expr('1%')} و 100 دينار · المنصة {ar_numeric_expr('1%')} أو {ar_numeric_expr('1.5%')}",
             size=38,
             color=TEAL,
         )
-        body = Group(kpis, detail).arrange(DOWN, buff=0.38, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.30)
+        body = Group(kpis, detail).arrange(DOWN, buff=0.30, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.24)
 
         def go(scene):
             scene.play(_pulse_seq((*kpis.badges, detail), scale=1.04))
@@ -419,7 +428,7 @@ class S81dLocal(ThreeDScene):
         cine(self, p, None, [hdr, *kpis.badges, detail], motion=go)
 
 
-class S81d2Small(ThreeDScene):
+class S81d2Small(ShotScene, ThreeDScene):
     """Small ticket (< 5,000 IQD) fee impact: 200 IQD (>4%) across two layers."""
 
     def construct(self):
@@ -427,37 +436,38 @@ class S81d2Small(ThreeDScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ثالثاً: العمليات الصغيرة",
-            kicker="أقل من ٥,٠٠٠ دينار · طبقتان",
+            kicker="أقل من 5,000 دينار · طبقتان",
             accent=CORAL,
-            title_size=50,
+            title_size=48,
         )
         kpi = kpi_badge(
             "200",
-            "دينار جوه ٥,٠٠٠ دينار",
-            unit="أكثر من ٤٪",
+            "دينار جوه 5,000 دينار",
+            unit=f"أكثر من {ar_numeric_expr('4%')}",
             accent=CORAL,
             icon_name="exclamation-triangle-fill",
-            value_size=78,
+            value_size=72,
             label_size=38,
-            width=4.65,
+            width=4.35,
             opacity=0.82,
         )
         detail = glass_card(
             "طبقتان مو وحدة",
             bullets=[
-                "أريبا الثابتة: ١٠٠ دينار",
-                "حد المنصة الأدنى: ١٠٠ ثانية",
+                "أريبا الثابتة: 100 دينار",
+                "حد المنصة الأدنى: 100 ثانية",
             ],
             accent=VIOLET,
             icon_name="receipt",
-            width=6.05,
-            min_height=2.85,
+            width=5.75,
+            min_height=2.55,
+            max_height=3.35,
             title_size=40,
             body_size=38,
             accent_bar="both",
             content_align="top",
         )
-        grid.split(kpi, detail, buff=0.42, header_mob=hdr, gap=0.28)
+        grid.split(kpi, detail, buff=0.34, header_mob=hdr, gap=0.22)
 
         def go(scene):
             scene.play(_pulse_seq((kpi, detail), scale=1.04))
@@ -465,7 +475,7 @@ class S81d2Small(ThreeDScene):
         cine(self, p, None, [hdr, kpi, detail], motion=go)
 
 
-class S81eAlternatives(ThreeDScene):
+class S81eAlternatives(ShotScene, ThreeDScene):
     """Three local gateway alternatives (دفع / القاصة / أريبا) in equalized RTL glass cards."""
 
     def construct(self):
@@ -475,19 +485,16 @@ class S81eAlternatives(ThreeDScene):
             "البدائل والشروط بالسوق",
             kicker="رسم المنصة يبقى فوگ البوابة",
             accent=GOLD,
-            title_size=50,
+            title_size=48,
         )
         c_daf = glass_card(
             "دفع",
-            bullets=[
-                f"{ar_numeric_expr('٢.٥٪ + ٢٢٥')} دينار",
-                "محل أو زيارة",
-            ],
+            body=f"{ar_numeric_expr('2.5%')} و 225 دينار · محل أو زيارة",
             accent=GOLD,
             icon_name="shop-window",
-            width=3.62,
-            min_height=2.60,
-            max_height=3.45,
+            width=3.35,
+            min_height=2.20,
+            max_height=3.15,
             title_size=40,
             body_size=38,
             accent_bar="both",
@@ -495,15 +502,12 @@ class S81eAlternatives(ThreeDScene):
         )
         c_qas = glass_card(
             "القاصة",
-            bullets=[
-                "صفر جوه ٥,٠٠٠",
-                "موقع أو تطبيق",
-            ],
+            body="صفر جوه 5,000 · موقع أو تطبيق",
             accent=TEAL,
             icon_name="file-earmark-text-fill",
-            width=3.62,
-            min_height=2.60,
-            max_height=3.45,
+            width=3.35,
+            min_height=2.20,
+            max_height=3.15,
             title_size=40,
             body_size=38,
             accent_bar="both",
@@ -511,15 +515,12 @@ class S81eAlternatives(ThreeDScene):
         )
         c_are = glass_card(
             "أريبا",
-            bullets=[
-                "عمولة + منصة",
-                "سياسة إرجاع",
-            ],
+            body="عمولة + منصة · سياسة إرجاع",
             accent=CORAL,
             icon_name="shield-lock-fill",
-            width=3.62,
-            min_height=2.60,
-            max_height=3.45,
+            width=3.35,
+            min_height=2.20,
+            max_height=3.15,
             title_size=40,
             body_size=38,
             accent_bar="both",
@@ -529,16 +530,16 @@ class S81eAlternatives(ThreeDScene):
             c_daf,
             c_qas,
             c_are,
-            buff=0.24,
+            buff=0.20,
             header_mob=hdr,
-            gap=0.22,
+            gap=0.16,
             aligned_edge=UP,
             equalize_heights=True,
         )
         cine(self, p, None, [hdr, cols], motion=pulse(c_daf, c_qas, c_are))
 
 
-class S82EcommerceSystem(ThreeDScene):
+class S82EcommerceSystem(ShotScene, ThreeDScene):
     """E-Commerce Regulation No. 4 of 2025: 2x2 RTL grid of covered areas vs tax gap."""
 
     def construct(self):
@@ -596,7 +597,7 @@ class S82EcommerceSystem(ThreeDScene):
         cine(self, p, None, [hdr, g2x2], motion=pulse(*cards))
 
 
-class S83NoDisputeMechanism(ThreeDScene):
+class S83NoDisputeMechanism(ShotScene, ThreeDScene):
     """Merchant vs buyer protection gaps in payment disputes."""
 
     def construct(self):
@@ -606,28 +607,29 @@ class S83NoDisputeMechanism(ThreeDScene):
             "منو يحسم نزاع الدفع؟",
             kicker="حماية التاجر والمشتري غير منشورة",
             accent=CORAL,
-            title_size=50,
+            title_size=48,
         )
         comp = comparison_columns(
             "التاجر",
             "المشتري",
             right_items=[
-                "حماية من الاحتيال والاعتراض",
+                "حماية من الاحتيال",
                 "بلا مسار تحكيم منشور",
             ],
             left_items=[
                 "ضمان استرجاع المبلغ",
-                "آلية الحسم غير واضحة",
+                "آلية حسم غير واضحة",
             ],
             right_accent=GOLD,
             left_accent=SKY,
             right_icon="shop-window",
             left_icon="person-fill",
-            col_width=5.30,
-            min_height=2.85,
-            buff=0.42,
+            col_width=5.25,
+            min_height=2.20,
+            max_height=3.20,
+            buff=0.28,
         )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.30)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.18)
 
         def go(scene):
             scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
@@ -635,7 +637,7 @@ class S83NoDisputeMechanism(ThreeDScene):
         cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
-class S84AiNeedsGround(ThreeDScene):
+class S84AiNeedsGround(ShotScene, ThreeDScene):
     """2x2 RTL grid of physical infrastructure prerequisites for AI & innovation."""
 
     def construct(self):
@@ -693,7 +695,7 @@ class S84AiNeedsGround(ThreeDScene):
         cine(self, p, None, [hdr, g2x2], motion=pulse(*cards))
 
 
-class S85WhoIsResponsible(ThreeDScene):
+class S85WhoIsResponsible(ShotScene, ThreeDScene):
     """Four authorities contesting digital governance in a crisp 2x2 RTL grid."""
 
     def construct(self):
@@ -751,7 +753,7 @@ class S85WhoIsResponsible(ThreeDScene):
         cine(self, p, None, [hdr, g2x2], motion=pulse(*cards))
 
 
-class S86SameSlogan(ThreeDScene):
+class S86SameSlogan(ShotScene, ThreeDScene):
     """Ground-up rebuild: two strictly identical-dimension bordered minister portraits clear of bottom 15%."""
 
     def construct(self):

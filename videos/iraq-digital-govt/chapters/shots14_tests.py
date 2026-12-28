@@ -1,12 +1,12 @@
 """Chapter 14 (S111–S124, three practical tests, verdict & YouTube end-bridge) — studio RTL rebuild."""
 from __future__ import annotations
 
-from manim import DOWN, RIGHT, UP, Group, ThreeDScene, Wiggle
+from manim import DOWN, RIGHT, UP, Group, Wiggle, ThreeDScene
 
 from chapters._helpers import (
     CH11_PLATES,
     ar_numbered_list,
-    cine_linear_hud as cine,
+    cine_linear_hud as _cine_linear_hud,
     comparison_columns,
     cue_word_timestamps as _cue_word_timestamps,
     fit_width,
@@ -20,6 +20,7 @@ from chapters._helpers import (
 )
 from components.cards import framed_labeled_photo
 from components.shot_helpers import shot_big as big
+from components.sync import ShotScene
 from components.tokens import C, EASE
 from pipeline.common import (
     CORAL,
@@ -33,6 +34,16 @@ from pipeline.common import (
 
 CREAM = C.CREAM
 photo_card = CH11_PLATES.photo_card_framed
+
+
+def cine(scene, *args, **kwargs):
+    """Delegate to `cine_linear_hud` and register the corner logo for ShotScene lint."""
+    _cine_linear_hud(scene, *args, **kwargs)
+    if not getattr(scene, "animate_mode", False) and scene.mobjects:
+        logo = scene.mobjects[-1]
+        if getattr(logo, "z_index", 0) == 60:
+            logo.set_z_index(1000)
+            scene._logo_mob = logo
 
 
 def _hdr_kw(grid, hdr):
@@ -52,7 +63,7 @@ def _bridge_word_timestamps(scene, text: str, run_time: float):
 
 
 # ================================================================ chapter 14
-class S111ThreeTests(ThreeDScene):
+class S111ThreeTests(ShotScene, ThreeDScene):
     """Three practical tests framed as uniform photo cards in RTL order."""
 
     def construct(self):
@@ -99,7 +110,7 @@ class S111ThreeTests(ThreeDScene):
         cine(self, p, hdr, [(pn, "rise") for pn in panels], **_hdr_kw(g, hdr))
 
 
-class S112FeasibilityStudy(ThreeDScene):
+class S112FeasibilityStudy(ShotScene, ThreeDScene):
     """Two document cards (133-page study vs June 2026 feasibility) above demands strip."""
 
     def construct(self):
@@ -156,7 +167,7 @@ class S112FeasibilityStudy(ThreeDScene):
         )
 
 
-class S113DraftDeadline(ThreeDScene):
+class S113DraftDeadline(ShotScene, ThreeDScene):
     """Reported three-month promise — political promise, not binding legal deadline."""
 
     def construct(self):
@@ -176,9 +187,9 @@ class S113DraftDeadline(ThreeDScene):
             "وعد إعلامي غير ملزم",
             accent=GOLD,
             icon_name="hourglass-split",
-            value_size=68,
+            value_size=62,
             label_size=38,
-            width=4.2,
+            width=3.85,
             opacity=0.82,
         )
         questions = glass_card(
@@ -189,18 +200,18 @@ class S113DraftDeadline(ThreeDScene):
             ],
             accent=CORAL,
             icon_name="question-circle-fill",
-            width=6.2,
-            min_height=3.0,
+            width=5.85,
+            min_height=2.65,
             title_size=40,
             body_size=38,
             opacity=0.80,
             accent_bar="both",
         )
-        g.place_in_body(rtl_row(questions, badge, buff=0.50), header_mob=hdr, gap=0.30)
+        g.place_in_body(rtl_row(questions, badge, buff=0.38), header_mob=hdr, gap=0.28)
         cine(self, p, hdr, [(badge, "pop"), (questions, "rise")], **_hdr_kw(g, hdr))
 
 
-class S114HundredDayPlan(ThreeDScene):
+class S114HundredDayPlan(ShotScene, ThreeDScene):
     """Conditional 100-day plan presented as a clean RTL vertical timeline."""
 
     def construct(self):
@@ -223,14 +234,14 @@ class S114HundredDayPlan(ThreeDScene):
             max_item_width=9.6,
             label_size=38,
             tag_size=40,
-            buff=0.38,
+            buff=0.26,
         )
-        g.place_in_body(tl, header_mob=hdr, gap=0.30, align="RIGHT")
+        g.place_in_body(tl, header_mob=hdr, gap=0.24, align="RIGHT")
         tl.align_to(hdr, RIGHT)
         cine(self, p, hdr, [(tl.rail, "fade")] + [(r, "rise") for r in tl.rows], **_hdr_kw(g, hdr))
 
 
-class S115DraftMustSettle(ThreeDScene):
+class S115DraftMustSettle(ShotScene, ThreeDScene):
     """Four authorities whose powers the draft law must settle explicitly."""
 
     def construct(self):
@@ -259,7 +270,7 @@ class S115DraftMustSettle(ThreeDScene):
         cine(self, p, hdr, [(c, "pop") for c in cards], **_hdr_kw(g, hdr))
 
 
-class S116DataAndResearchers(ThreeDScene):
+class S116DataAndResearchers(ShotScene, ThreeDScene):
     """Three legal protection pillars right-aligned left of right-bleed reader photo."""
 
     def construct(self):
@@ -290,7 +301,7 @@ class S116DataAndResearchers(ThreeDScene):
         cine(self, p, hdr, [(r, "rise") for r in items.rows], **_hdr_kw(g, hdr))
 
 
-class S117PrepareNotPublish(ThreeDScene):
+class S117PrepareNotPublish(ShotScene, ThreeDScene):
     """Two parallel RTL verification paths for the draft law."""
 
     def construct(self):
@@ -335,7 +346,7 @@ class S117PrepareNotPublish(ThreeDScene):
         )
 
 
-class S117bHundredDayRequirements(ThreeDScene):
+class S117bHundredDayRequirements(ShotScene, ThreeDScene):
     """Three transparent requirements for the 100-day plan."""
 
     def construct(self):
@@ -362,6 +373,7 @@ class S117bHundredDayRequirements(ThreeDScene):
                 body_size=38,
                 opacity=0.82,
                 accent_bar="right",
+                content_align="top",
             ),
             glass_card(
                 "النهاية",
@@ -374,6 +386,7 @@ class S117bHundredDayRequirements(ThreeDScene):
                 body_size=38,
                 opacity=0.82,
                 accent_bar="right",
+                content_align="top",
             ),
             glass_card(
                 "النتائج",
@@ -386,14 +399,21 @@ class S117bHundredDayRequirements(ThreeDScene):
                 body_size=38,
                 opacity=0.82,
                 accent_bar="right",
+                content_align="top",
             ),
         ]
-        reqs = rtl_row(*req_cards, buff=0.32)
-        g.place_in_body(reqs, header_mob=hdr, gap=0.36)
+        g.columns(
+            *req_cards,
+            buff=0.32,
+            header_mob=hdr,
+            gap=0.34,
+            aligned_edge=UP,
+            equalize_heights=True,
+        )
         cine(self, p, hdr, [(c, "pop") for c in req_cards], **_hdr_kw(g, hdr))
 
 
-class S118TransparentAccount(ThreeDScene):
+class S118TransparentAccount(ShotScene, ThreeDScene):
     """$150M savings audit with clean SMPTE top margin & right-aligned audit criteria."""
 
     def construct(self):
@@ -437,7 +457,7 @@ class S118TransparentAccount(ThreeDScene):
         cine(self, p, hdr, [(cash_card, "grow"), (audit_card, "rise")], **_hdr_kw(g, hdr))
 
 
-class S119RealTransaction(ThreeDScene):
+class S119RealTransaction(ShotScene, ThreeDScene):
     """Three numbered practical transaction test steps stacked right-aligned."""
 
     def construct(self):
@@ -471,7 +491,7 @@ class S119RealTransaction(ThreeDScene):
         cine(self, p, hdr, [(r, "rise") for r in steps], **_hdr_kw(g, hdr))
 
 
-class S120CommentsQuestion(ThreeDScene):
+class S120CommentsQuestion(ShotScene, ThreeDScene):
     """Closing comments question right-aligned in a crisp glass card."""
 
     def construct(self):
@@ -489,56 +509,54 @@ class S120CommentsQuestion(ThreeDScene):
         hdr = g.header_zone("سؤال التعليقات", accent=GOLD, title_size=54)
         card = glass_card(
             "أي معاملة حكومية تعبّتكم؟",
-            bullets=[
-                "گولولنا اسمها بالتعليقات",
-                "نختبرها گدامكم بالموبايل",
-            ],
+            body="گولولنا اسمها بالتعليقات، ونختبرها گدامكم بالموبايل",
             accent=GOLD,
             icon_name="chat-dots-fill",
             width=7.0,
-            min_height=3.0,
+            min_height=2.50,
             title_size=40,
             body_size=38,
             opacity=0.82,
             accent_bar="both",
         )
-        g.place_in_body(card, header_mob=hdr, gap=0.34, align="RIGHT")
+        g.place_in_body(card, header_mob=hdr, gap=0.28, align="RIGHT")
         card.align_to(hdr, RIGHT)
         cine(self, p, hdr, [(card, "rise")], **_hdr_kw(g, hdr))
 
 
-class S121SubscribeReturn(ThreeDScene):
+class S121SubscribeReturn(ShotScene, ThreeDScene):
     """Evergreen RTL follow-up timeline tracking the draft law, budget, and 100-day plan."""
 
     def construct(self):
         p = CH11_PLATES.plate(
             "s121_subscribe_january_return.jpg",
-            darken=0.52,
-            tint=0.40,
+            darken=0.38,
+            tint=0.52,
             focus=(0.5, 0.55),
-            sat=1.12,
-            scrims=(("top", 0.94, 0.50), ("bottom", 0.92, 0.52)),
+            sat=1.08,
+            scrims=(("top", 0.94, 0.50), ("bottom", 0.92, 0.52), ("right", 0.90, 0.72)),
             z_index=-10,
         )
         g = rtl_grid()
         hdr = g.header_zone("موعد المتابعة بالوثائق", accent=GOLD, title_size=52)
         tl = timeline_nodes_rtl(
             [
-                ("المسودة", "نص قانون الاقتصاد الرقمي المنشور", GOLD),
+                ("المسودة", "نص قانون الاقتصاد الرقمي", GOLD),
                 ("الموازنة", "الكلفة والتخصيصات الرسمية", SKY),
-                ("100 يوم", "نتائج الخطة بالأرقام والوثائق", TEAL),
+                ("100 يوم", "نتائج الخطة بالأرقام", TEAL),
             ],
             orientation="vertical",
             max_item_width=9.6,
             label_size=38,
             tag_size=40,
-            buff=0.38,
+            buff=0.18,
         )
-        g.place_in_body(tl, header_mob=hdr, gap=0.30, align="RIGHT")
+        g.place_in_body(tl, header_mob=hdr, gap=0.20, align="RIGHT")
+        tl.align_to(hdr, RIGHT)
         cine(self, p, hdr, [(tl.rail, "fade")] + [(r, "rise") for r in tl.rows], **_hdr_kw(g, hdr))
 
 
-class S121aBudgetVotePostponed(ThreeDScene):
+class S121aBudgetVotePostponed(ShotScene, ThreeDScene):
     """Dated update comparison: Saturday 26 Dec -> Tuesday 29 Dec 2026."""
 
     def construct(self):
@@ -582,7 +600,7 @@ class S121aBudgetVotePostponed(ThreeDScene):
         )
 
 
-class S121bWhoPaysWhoBenefits(ThreeDScene):
+class S121bWhoPaysWhoBenefits(ShotScene, ThreeDScene):
     """Closing verdict: who pays vs who benefits unless the three tests pass."""
 
     def construct(self):
@@ -627,7 +645,7 @@ class S121bWhoPaysWhoBenefits(ThreeDScene):
         )
 
 
-class S122Verdict(ThreeDScene):
+class S122Verdict(ShotScene, ThreeDScene):
     """Verdict by results: three unmet institutional conditions."""
 
     def construct(self):
@@ -653,6 +671,7 @@ class S122Verdict(ThreeDScene):
                 body_size=38,
                 opacity=0.82,
                 accent_bar="right",
+                content_align="top",
             ),
             glass_card(
                 "الكلفة",
@@ -665,6 +684,7 @@ class S122Verdict(ThreeDScene):
                 body_size=38,
                 opacity=0.82,
                 accent_bar="right",
+                content_align="top",
             ),
             glass_card(
                 "القيادة",
@@ -677,14 +697,21 @@ class S122Verdict(ThreeDScene):
                 body_size=38,
                 opacity=0.82,
                 accent_bar="right",
+                content_align="top",
             ),
         ]
-        items = rtl_row(*verdict_cards, buff=0.32)
-        g.place_in_body(items, header_mob=hdr, gap=0.36)
+        g.columns(
+            *verdict_cards,
+            buff=0.32,
+            header_mob=hdr,
+            gap=0.34,
+            aligned_edge=UP,
+            equalize_heights=True,
+        )
         cine(self, p, hdr, [(c, "rise") for c in verdict_cards], **_hdr_kw(g, hdr))
 
 
-class S123Year2015(ThreeDScene):
+class S123Year2015(ShotScene, ThreeDScene):
     """2015 Science & Technology merger precedent as three stat cards."""
 
     def construct(self):
@@ -704,8 +731,8 @@ class S123Year2015(ThreeDScene):
                 body="دمج وزارة العلوم",
                 accent=CORAL,
                 icon_name="building-fill",
-                width=3.55,
-                min_height=2.55,
+                width=3.38,
+                min_height=2.45,
                 max_height=3.05,
                 title_size=40,
                 body_size=38,
@@ -718,8 +745,8 @@ class S123Year2015(ThreeDScene):
                 body="موظف تحوّلوا",
                 accent=GOLD,
                 icon_name="people-fill",
-                width=3.55,
-                min_height=2.55,
+                width=3.38,
+                min_height=2.45,
                 max_height=3.05,
                 title_size=40,
                 body_size=38,
@@ -732,8 +759,8 @@ class S123Year2015(ThreeDScene):
                 body="بلا غطاء قانوني",
                 accent=CORAL,
                 icon_name="clock-history",
-                width=3.55,
-                min_height=2.55,
+                width=3.38,
+                min_height=2.45,
                 max_height=3.05,
                 title_size=40,
                 body_size=38,
@@ -742,7 +769,7 @@ class S123Year2015(ThreeDScene):
                 content_align="top",
             ),
         ]
-        g.columns(*stat_cards, buff=0.28, header_mob=hdr, gap=0.30, aligned_edge=UP, equalize_heights=True)
+        g.columns(*stat_cards, buff=0.26, header_mob=hdr, gap=0.30, aligned_edge=UP, equalize_heights=True)
         cine(self, p, hdr, [(c, "pop") for c in stat_cards], **_hdr_kw(g, hdr))
 
 
@@ -766,7 +793,7 @@ YOUTUBE_ENDSCREEN_SAFE_ZONES = {
 }
 
 
-class S124EndBridge(ThreeDScene):
+class S124EndBridge(ShotScene, ThreeDScene):
     """Unbroken YouTube End-Screen Bridge (>= 6.0s active duration, 100% clear of
     YOUTUBE_ENDSCREEN_SAFE_ZONES and strictly inside SMPTE 80% X bounds)."""
 
@@ -898,6 +925,7 @@ class S124EndBridge(ThreeDScene):
         self.camera.background_color = C.BG
         logo = header()
         logo.set_z_index(1000)
+        self._logo_mob = logo
 
         if not getattr(self, "animate_mode", False):
             for mob in foreground:

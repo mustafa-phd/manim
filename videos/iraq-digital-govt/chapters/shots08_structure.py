@@ -16,12 +16,12 @@ from chapters._helpers import (
     decree_chip,
     gauge_rtl,
     glass_card,
-    icon_label_block,
     kpi_badge,
     kpi_row_rtl,
     rtl_grid,
     rtl_row,
 )
+from components.arabic import ar
 from components.badges import divider
 from components.realmedia import bg, card
 from components.shot_helpers import (
@@ -29,8 +29,9 @@ from components.shot_helpers import (
     pulse,
     shot_big as big,
 )
+from components.sync import ShotScene
 from components.tokens import C
-from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
+from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET, icon
 
 A = "ch08_10/"
 CREAM = C.CREAM
@@ -60,7 +61,7 @@ def _pulse_seq(mobs, scale: float = 1.04, run_time: float = 1.2):
     )
 
 
-class S54NotFromZero(ThreeDScene):
+class S54NotFromZero(ShotScene, ThreeDScene):
     """Three translucent RTL KPI badges (5 bodies, 7 fields, ? company) + decree 590 source strip."""
 
     def construct(self):
@@ -95,8 +96,8 @@ class S54NotFromZero(ThreeDScene):
         cine(self, p, None, [hdr, *kpis.badges, footer], motion=go)
 
 
-class S55SevenDirectorates(ThreeDScene):
-    """Seven work fields organized into three balanced RTL glass cards + mid-video re-hook."""
+class S55SevenDirectorates(ShotScene, ThreeDScene):
+    """Seven work fields organized into three equalized RTL glass cards + mid-video re-hook."""
 
     def construct(self):
         p = plate("s55_seven_directorates_org.jpg", darken=0.40, tint=0.52)
@@ -105,15 +106,16 @@ class S55SevenDirectorates(ThreeDScene):
             "سبع مجالات بثلاث مجموعات",
             kicker="مجالات عمل لا أسماء دوائر",
             accent=GOLD,
-            title_size=50,
+            title_size=48,
         )
         c_money = glass_card(
             "فلوس وخدمات",
-            bullets=["الاقتصاد الرقمي", "المدفوعات", "الحوكمة"],
+            body="الاقتصاد · المدفوعات · الحوكمة",
             accent=TEAL,
             icon_name="cash-coin",
-            width=3.55,
-            min_height=2.95,
+            width=3.35,
+            min_height=2.35,
+            max_height=3.20,
             title_size=38,
             body_size=38,
             accent_bar="both",
@@ -121,11 +123,12 @@ class S55SevenDirectorates(ThreeDScene):
         )
         c_tech = glass_card(
             "تقنية وابتكار",
-            bullets=["الذكاء الاصطناعي", "مجال الابتكار"],
+            body="الذكاء الاصطناعي · الابتكار",
             accent=SKY,
             icon_name="cpu-fill",
-            width=3.55,
-            min_height=2.95,
+            width=3.35,
+            min_height=2.35,
+            max_height=3.20,
             title_size=38,
             body_size=38,
             accent_bar="both",
@@ -133,17 +136,18 @@ class S55SevenDirectorates(ThreeDScene):
         )
         c_sec = glass_card(
             "حماية وبيانات",
-            bullets=["الأمن السيبراني", "البيانات"],
+            body="الأمن السيبراني · البيانات",
             accent=CORAL,
             icon_name="shield-lock-fill",
-            width=3.55,
-            min_height=2.95,
+            width=3.35,
+            min_height=2.35,
+            max_height=3.20,
             title_size=38,
             body_size=38,
             accent_bar="both",
             content_align="top",
         )
-        cols = grid.columns(c_money, c_tech, c_sec, buff=0.30, header_mob=hdr, gap=0.30, aligned_edge=UP)
+        cols = grid.columns(c_money, c_tech, c_sec, buff=0.20, header_mob=hdr, gap=0.18, aligned_edge=UP)
 
         def go(scene):
             pulse(c_money, c_tech, c_sec)(scene)
@@ -152,7 +156,7 @@ class S55SevenDirectorates(ThreeDScene):
         cine(self, p, None, [hdr, cols], motion=go)
 
 
-class S56TheCompany(ThreeDScene):
+class S56TheCompany(ShotScene, ThreeDScene):
     """General Company for Electronic Systems: framed building card on right, transfer questions on left."""
 
     def construct(self):
@@ -203,8 +207,8 @@ class S56TheCompany(ThreeDScene):
         cine(self, p, None, [hdr, photo, status, left_card], motion=go)
 
 
-class S57StaffWithoutAssets(ThreeDScene):
-    """Unknown transfer share gauge flanked by full-transfer vs partial-transfer RTL glass cards."""
+class S57StaffWithoutAssets(ShotScene, ThreeDScene):
+    """Unknown transfer share 3D gauge flanked by full-transfer vs partial-transfer RTL glass cards."""
 
     def construct(self):
         p = bg(
@@ -218,15 +222,16 @@ class S57StaffWithoutAssets(ThreeDScene):
             "شگد ينتقل فعلياً؟",
             kicker="حدود النقل لكل جهة غير معلنة",
             accent=GOLD,
-            title_size=50,
+            title_size=48,
         )
         right_card = glass_card(
             "ينتقل بالكامل؟",
-            bullets=["الملاكات والكوادر", "الأصول والمقرات"],
+            body="الملاكات والأصول والمقرات",
             accent=GOLD,
             icon_name="check-circle-fill",
-            width=3.60,
-            min_height=2.85,
+            width=3.45,
+            min_height=2.15,
+            max_height=3.05,
             title_size=38,
             body_size=38,
             accent_bar="both",
@@ -237,25 +242,27 @@ class S57StaffWithoutAssets(ThreeDScene):
             "نسبة غير معلنة",
             value_text="؟",
             is_percent=False,
-            radius=1.10,
-            stroke_width=18.0,
+            radius=0.82,
+            stroke_width=15.0,
             color=GOLD,
-            value_size=72,
+            value_size=56,
             label_size=38,
         )
+        center_gauge.ring.lint_ignore = True
         left_card = glass_card(
             "لو جزء يبقى؟",
-            bullets=["تبعية معلّقة", "صلاحيات مجزّأة"],
+            body="تبعية معلّقة وصلاحيات مجزّأة",
             accent=CORAL,
             icon_name="question-circle-fill",
-            width=3.60,
-            min_height=2.85,
+            width=3.45,
+            min_height=2.15,
+            max_height=3.05,
             title_size=38,
             body_size=38,
             accent_bar="both",
             content_align="top",
         )
-        grid.columns(right_card, center_gauge, left_card, buff=0.34, header_mob=hdr, gap=0.30, aligned_edge=None)
+        grid.columns(right_card, center_gauge, left_card, buff=0.20, header_mob=hdr, gap=0.18, aligned_edge=None)
 
         def go(scene):
             scene.play(center_gauge.ring.animate.scale(1.08), run_time=0.45)
@@ -264,7 +271,7 @@ class S57StaffWithoutAssets(ThreeDScene):
         cine(self, p, None, [hdr, right_card, center_gauge, left_card], motion=go)
 
 
-class S59WhereFrom(ThreeDScene):
+class S59WhereFrom(ShotScene, ThreeDScene):
     """Five transferred bodies grouped by their three institutional origins in clean RTL cards."""
 
     def construct(self):
@@ -274,18 +281,16 @@ class S59WhereFrom(ThreeDScene):
             "منين إجت الجهات الخمس؟",
             kicker="ثلاثة مصادر مؤسسية للضم",
             accent=GOLD,
-            title_size=50,
+            title_size=48,
         )
         pm_card = glass_card(
             "مكتب الوزراء",
-            bullets=[
-                "التحول والذكاء",
-                "الأمن السيبراني",
-            ],
+            body="التحول والذكاء والأمن",
             accent=TEAL,
             icon_name="building-fill",
-            width=4.35,
-            min_height=2.95,
+            width=3.85,
+            min_height=2.15,
+            max_height=3.05,
             title_size=38,
             body_size=38,
             accent_bar="both",
@@ -293,11 +298,12 @@ class S59WhereFrom(ThreeDScene):
         )
         ns_card = glass_card(
             "الأمن القومي",
-            bullets=["البيانات الجغرافية"],
+            body="البيانات الجغرافية",
             accent=SKY,
             icon_name="geo-alt-fill",
-            width=3.25,
-            min_height=2.95,
+            width=3.40,
+            min_height=2.15,
+            max_height=3.05,
             title_size=38,
             body_size=38,
             accent_bar="both",
@@ -305,17 +311,27 @@ class S59WhereFrom(ThreeDScene):
         )
         he_card = glass_card(
             "التعليم العالي",
-            bullets=["هيئة البحث"],
+            body="هيئة البحث العلمي",
             accent=GOLD,
             icon_name="mortarboard-fill",
-            width=3.25,
-            min_height=2.95,
+            width=3.20,
+            min_height=2.15,
+            max_height=3.05,
             title_size=38,
             body_size=38,
             accent_bar="both",
             content_align="top",
         )
-        cols = grid.columns(pm_card, ns_card, he_card, buff=0.26, header_mob=hdr, gap=0.30, aligned_edge=UP)
+        cols = grid.columns(
+            pm_card,
+            ns_card,
+            he_card,
+            buff=0.22,
+            header_mob=hdr,
+            gap=0.20,
+            aligned_edge=UP,
+            equalize_heights=True,
+        )
 
         def go(scene):
             scene.play(_pulse_seq((pm_card, ns_card, he_card), scale=1.04))
@@ -323,7 +339,7 @@ class S59WhereFrom(ThreeDScene):
         cine(self, p, None, [hdr, cols], motion=go)
 
 
-class S60BuiltOnTransferred(ThreeDScene):
+class S60BuiltOnTransferred(ShotScene, ThreeDScene):
     """Comparison columns: standalone transferred directorates vs merged work fields."""
 
     def construct(self):
@@ -333,29 +349,23 @@ class S60BuiltOnTransferred(ThreeDScene):
             "دائرة وحدها لو مدموجة؟",
             kicker="الكتاب المنقول دمج بعض المجالات",
             accent=GOLD,
-            title_size=50,
+            title_size=48,
         )
         comp = comparison_columns(
             "جهات قائمة",
             "مجالات مدموجة؟",
-            right_items=[
-                "الذكاء والأمن والتحول",
-                "ملاكات موجودة أصلاً",
-            ],
-            left_items=[
-                "الابتكار والبيانات",
-                "الهيكل غير منشور",
-            ],
+            right_body="الذكاء والأمن والتحول بملاكات قائمة",
+            left_body="الابتكار والبيانات بهيكل غير منشور",
             right_accent=VIOLET,
             left_accent=GOLD,
             right_icon="cpu-fill",
             left_icon="diagram-3-fill",
-            col_width=5.45,
-            min_height=2.60,
-            max_height=3.40,
-            buff=0.36,
+            col_width=5.25,
+            min_height=2.10,
+            max_height=3.10,
+            buff=0.28,
         )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.24)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.18)
 
         def go(scene):
             scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
@@ -363,7 +373,7 @@ class S60BuiltOnTransferred(ThreeDScene):
         cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
-class S61ToolsExisted(ThreeDScene):
+class S61ToolsExisted(ShotScene, ThreeDScene):
     """Five existing tools gathered under one roof with clear-mandate vs overlap outcomes."""
 
     def construct(self):
@@ -373,17 +383,17 @@ class S61ToolsExisted(ThreeDScene):
             "أدوات موجودة بسقف واحد",
             kicker="الجديد هو جمعها بوزارة وحدة",
             accent=GOLD,
-            title_size=50,
+            title_size=48,
         )
         tools = [
-            icon_label_block("التحول", icon_name="globe2", accent=TEAL, title_size=38, icon_height=0.40, buff=0.12),
-            icon_label_block("الذكاء", icon_name="cpu-fill", accent=VIOLET, title_size=38, icon_height=0.40, buff=0.12),
-            icon_label_block("الأمن", icon_name="shield-lock-fill", accent=CORAL, title_size=38, icon_height=0.40, buff=0.12),
-            icon_label_block("البيانات", icon_name="database-fill", accent=SKY, title_size=38, icon_height=0.40, buff=0.12),
-            icon_label_block("البحث", icon_name="mortarboard-fill", accent=GOLD, title_size=38, icon_height=0.40, buff=0.12),
+            Group(icon("globe2", TEAL, 0.42), ar("التحول", size=38, color=CREAM)).arrange(DOWN, buff=0.10),
+            Group(icon("cpu-fill", VIOLET, 0.42), ar("الذكاء", size=38, color=CREAM)).arrange(DOWN, buff=0.10),
+            Group(icon("shield-lock-fill", CORAL, 0.42), ar("الأمن", size=38, color=CREAM)).arrange(DOWN, buff=0.10),
+            Group(icon("database-fill", SKY, 0.42), ar("البيانات", size=38, color=CREAM)).arrange(DOWN, buff=0.10),
+            Group(icon("mortarboard-fill", GOLD, 0.42), ar("البحث", size=38, color=CREAM)).arrange(DOWN, buff=0.10),
         ]
-        tools_row = rtl_row(*tools, buff=0.26)
-        roof_rule = divider(color=GOLD, width=10.6, stroke_width=4, opacity=0.90)
+        tools_row = rtl_row(*tools, buff=0.45)
+        roof_rule = divider(color=GOLD, width=10.2, stroke_width=4, opacity=0.90)
 
         outcomes = comparison_columns(
             "قوة وتكامل",
@@ -394,12 +404,13 @@ class S61ToolsExisted(ThreeDScene):
             left_accent=CORAL,
             right_icon="check-circle-fill",
             left_icon="exclamation-triangle-fill",
-            col_width=5.30,
-            min_height=1.65,
-            buff=0.42,
+            col_width=5.15,
+            min_height=1.55,
+            max_height=2.15,
+            buff=0.30,
         )
-        body = Group(tools_row, roof_rule, outcomes).arrange(DOWN, buff=0.22)
-        grid.place_in_body(body, header_mob=hdr, gap=0.24)
+        body = Group(tools_row, roof_rule, outcomes).arrange(DOWN, buff=0.20)
+        grid.place_in_body(body, header_mob=hdr, gap=0.18)
 
         def go(scene):
             scene.play(_pulse_seq(tools, scale=1.06))
@@ -407,7 +418,7 @@ class S61ToolsExisted(ThreeDScene):
         cine(self, p, None, [hdr, tools_row, roof_rule, outcomes], motion=go)
 
 
-class S62NameShrunk(ThreeDScene):
+class S62NameShrunk(ShotScene, ThreeDScene):
     """Parliament-voted full ministry name vs shortened official website name."""
 
     def construct(self):
@@ -446,7 +457,7 @@ class S62NameShrunk(ThreeDScene):
         cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
-class S65NotCosmetic(ThreeDScene):
+class S65NotCosmetic(ShotScene, ThreeDScene):
     """Why the missing Science & Technology name matters to ~4,000 staff & researchers."""
 
     def construct(self):
@@ -456,7 +467,7 @@ class S65NotCosmetic(ThreeDScene):
             "اختفاء الاسم مو شكلي",
             kicker="الاسم رابط مباشر لكوادر الهيئة",
             accent=GOLD,
-            title_size=50,
+            title_size=48,
         )
         kpi = kpi_badge(
             "4,000",
@@ -464,27 +475,25 @@ class S65NotCosmetic(ThreeDScene):
             unit="حوالي",
             accent=GOLD,
             icon_name="people-fill",
-            value_size=76,
+            value_size=68,
             label_size=38,
-            width=4.65,
+            width=4.15,
             opacity=0.82,
         )
         detail = glass_card(
             "ليش يهمّهم الاسم؟",
-            bullets=[
-                "يربطهم بالوزارة الجديدة",
-                "اختفى بلا تفسير رسمي",
-            ],
+            body="يربطهم بالوزارة واختفى بلا تفسير",
             accent=CORAL,
             icon_name="link-45deg",
-            width=6.05,
-            min_height=2.85,
+            width=5.65,
+            min_height=2.20,
+            max_height=3.15,
             title_size=40,
             body_size=38,
             accent_bar="both",
             content_align="top",
         )
-        grid.split(kpi, detail, buff=0.42, header_mob=hdr, gap=0.30)
+        grid.split(kpi, detail, buff=0.30, header_mob=hdr, gap=0.18)
 
         def go(scene):
             scene.play(_pulse_seq((kpi, detail), scale=1.05))
