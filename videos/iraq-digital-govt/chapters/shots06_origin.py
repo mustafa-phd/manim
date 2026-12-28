@@ -18,7 +18,6 @@ from manim import (
     ORIGIN,
     RIGHT,
     UP,
-    Arc,
     Circle,
     DashedLine,
     Dot,
@@ -551,13 +550,11 @@ class S40TwoStories(ShotScene):
         )
         right_half = rtl_row(darraji_p, r_note, buff=0.16)
 
-        # Central VS conflict divider with glowing emblem
-        sep_top = _accent_rail(1.50, GOLD, width=0.035).set_fill(opacity=0.55)
-        vs_circle = Circle(radius=0.27, fill_color=_SURFACE_DARK, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.4)
-        vs_txt = bignum("VS", size=25, color=GOLD).next_to(vs_circle, ORIGIN, buff=0)
-        vs_badge = VGroup(vs_circle, vs_txt)
-        sep_bot = _accent_rail(1.50, GOLD, width=0.035).set_fill(opacity=0.55)
-        sep = VGroup(sep_top, vs_badge, sep_bot).arrange(DOWN, buff=0.10)
+        # Central VS conflict divider (clean uncircled typography between vertical rails)
+        sep_top = _accent_rail(1.55, GOLD, width=0.035).set_fill(opacity=0.55)
+        vs_txt = bignum("VS", size=28, color=GOLD)
+        sep_bot = _accent_rail(1.55, GOLD, width=0.035).set_fill(opacity=0.55)
+        sep = VGroup(sep_top, vs_txt, sep_bot).arrange(DOWN, buff=0.14)
 
         # Left half: Riyad al-Tamimi + smaller refined labels & live broadcast waveform
         l_name = _ar_scaled("رياض التميمي", size=27, color=VIOLET, max_width=2.55, alignment="RIGHT")
@@ -585,7 +582,7 @@ class S40TwoStories(ShotScene):
             split.scale_to_fit_height(avail_h)
         split.next_to([0.0, (y_top_body + grid.bottom_floor) / 2.0, 0.0], ORIGIN, buff=0)
 
-        _attach_pulse_glow(self, vs_circle, base_op=0.80, amp=0.18, freq=2.4)
+        _attach_pulse_glow(self, vs_txt, base_op=0.84, amp=0.14, freq=2.4)
 
         cine(
             self,
@@ -718,24 +715,8 @@ class S42VoteFirstMinister(ShotScene):
             alignment="RIGHT",
         )
 
-        # Concrete Visual Object: Parliament Confidence Hemicycle Meter
-        hemi_arcs = VGroup(
-            Arc(radius=0.76, start_angle=0.08, angle=math.pi - 0.16, stroke_color=TEAL, stroke_width=6.0, stroke_opacity=0.92),
-            Arc(radius=0.56, start_angle=0.10, angle=math.pi - 0.20, stroke_color=GOLD, stroke_width=4.8, stroke_opacity=0.85),
-            Arc(radius=0.36, start_angle=0.14, angle=math.pi - 0.28, stroke_color=TEAL, stroke_width=3.6, stroke_opacity=0.72),
-        )
-        podium = RoundedRectangle(
-            corner_radius=0.04,
-            width=0.40,
-            height=0.17,
-            fill_color=GOLD,
-            fill_opacity=0.92,
-            stroke_width=0,
-        ).next_to([0, 0.08, 0], ORIGIN, buff=0)
-        hemi_widget = VGroup(hemi_arcs, podium)
-
-        date_title = _ar_scaled("15 تشرين الأول 2026", size=25, color=TEAL, max_width=4.6, alignment="RIGHT")
-        date_row = rtl_row(date_title, hemi_widget, buff=0.36)
+        date_title = _ar_scaled("15 تشرين الأول 2026", size=26, color=TEAL, max_width=6.2, alignment="RIGHT")
+        date_row = rtl_row(_accent_rail(0.42, TEAL, width=0.07), date_title, buff=0.16)
 
         p1 = _bullet_scaled("تصويت مجلس النواب على الكابينة الجديدة", GOLD, max_width=7.1, size=24)
         p2 = _bullet_scaled("تأسيس أول حقيبة مستقلة للاقتصاد الرقمي", TEAL, max_width=7.1, size=24)
@@ -754,12 +735,10 @@ class S42VoteFirstMinister(ShotScene):
             p1,
             p2,
             conf_bar,
-            buff=0.28,
+            buff=0.32,
             aligned_edge=RIGHT,
         )
         hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.64)
-
-        _attach_pulse_glow(self, hemi_arcs[0], base_op=0.82, amp=0.16, freq=2.4)
 
         cine(
             self,
@@ -812,9 +791,7 @@ class S43CvMinistries(ShotScene):
         speaker_name = _ar_scaled("محمد صاحب الدراجي", size=28, color=GOLD, max_width=7.1, alignment="RIGHT")
 
         def _cv_station(year_txt: str, role_txt: str, accent: str) -> tuple[VGroup, Dot]:
-            node_halo = Circle(radius=0.13, stroke_color=accent, stroke_width=2.2, stroke_opacity=0.72, fill_color=accent, fill_opacity=0.18)
-            node_dot = Dot(radius=0.065, color=accent).next_to(node_halo, ORIGIN, buff=0)
-            node_grp = VGroup(node_halo, node_dot)
+            node_dot = Dot(radius=0.085, color=accent)
             y_mob = bignum(year_txt, size=25, color=accent)
             y_pill = RoundedRectangle(
                 corner_radius=0.07,
@@ -828,7 +805,7 @@ class S43CvMinistries(ShotScene):
             y_mob.next_to(y_pill, ORIGIN, buff=0)
             y_badge = VGroup(y_pill, y_mob)
             r_mob = _ar_scaled(role_txt, size=24, color=CREAM, max_width=4.95, alignment="RIGHT")
-            row = rtl_row(node_grp, y_badge, r_mob, buff=0.16)
+            row = rtl_row(node_dot, y_badge, r_mob, buff=0.16)
             return row, node_dot
 
         row1, d1 = _cv_station("2001", "ماجستير تقنية — لندن", TEAL)
