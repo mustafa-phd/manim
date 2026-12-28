@@ -36,6 +36,7 @@ from components.plates import (
     DEFAULT_W as DEFAULT_W,
     INDIGO_RGB as INDIGO,
     _is_valid_cached_file,
+    _remote_photo_fetch_enabled,
     assemble_rgba as _assemble,
     atomic_save_image as _atomic_save,
     atomic_save_image as atomic_save_image,
@@ -423,14 +424,27 @@ def _graded_path(filename):
 
 
 def _open(name):
-    return open_asset_rgb(_get_real_dir(), "", name)
+    return open_asset_rgb(
+        _get_real_dir(),
+        "",
+        name,
+        allow_remote=_remote_photo_fetch_enabled(),
+    )
 
 
 def _ensure_src_path(name):
-    """Ensure source file is strictly contained under assets/real/ and return its Path."""
+    """Ensure source file is strictly contained under assets/real/ and return its Path.
+
+    Strictly honors offline environment guards (`MANIM_OFFLINE`, `MANIM_FETCH_REMOTE_PHOTOS`)
+    so local rendering never leaks remote photo fetches offline.
+    """
     real_dir = _get_real_dir()
     p = _resolve_contained(real_dir, name)
     if not p.exists():
+        if not _remote_photo_fetch_enabled():
+            raise FileNotFoundError(
+                f"Photographic asset not found in offline mode: {name!r} (expected at {p})"
+            )
         img = _open(name)
         if hasattr(img, "close"):
             img.close()
@@ -456,191 +470,126 @@ _CHROMIUM_NETWORK_ISOLATION_ARGS = (
 )
 
 
+def _try_cli_svg_rasterizers(tmp_svg_path: Path, out_png: Path, size: int, timeout: int) -> bool:
+    """Attempt native CLI SVG rasterizers (rsvg-convert, resvg, inkscape, ImageMagick)."""
+    candidates: list[list[str]] = []
+    if shutil.which("rsvg-convert"):
+        candidates.append(["rsvg-convert", "-w", str(size), "-h", str(size), "-o", str(out_png), "--", str(tmp_svg_path)])
+    if shutil.which("resvg"):
+        candidates.append(["resvg", "-w", str(size), "-h", str(size), "--", str(tmp_svg_path), str(out_png)])
+    if shutil.which("inkscape"):
+        candidates.append([
+            "inkscape", "--export-type=png", f"--export-filename={out_png}",
+            f"--export-width={size}", f"--export-height={size}",
+            "--export-background-opacity=0", "--", str(tmp_svg_path),
+        ])
+    im_bin = shutil.which("magick") or shutil.which("convert")
+    if im_bin:
+        candidates.append([
+            im_bin, "-background", "none", "-density", "300",
+            str(tmp_svg_path), "-resize", f"{size}x{size}", f"PNG32:{out_png}",
+        ])
+    for cmd in candidates:
+        try:
+            res = subprocess.run(cmd, capture_output=True, check=False, timeout=timeout)
+            if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
+                return True
+        except subprocess.TimeoutExpired:
+            pass
+        out_png.unlink(missing_ok=True)
+    return False
+
+
+def _try_browser_svg_rasterizers(sanitized_markup: str, out_png: Path, size: int, timeout: int) -> bool:
+    """Attempt network-isolated headless Chromium (Playwright or Chrome CLI) SVG rasterization."""
+    html_doc = (
+        "<!doctype html><html><head><meta charset='utf-8'><style>"
+        "html,body{margin:0;padding:0;width:100%;height:100%;background:transparent;overflow:hidden;}"
+        f"svg{{display:block;width:100%;height:100%;}}</style></head><body>{sanitized_markup}</body></html>"
+    )
+    try:
+        from playwright.sync_api import sync_playwright
+        timeout_ms = int(timeout * 1000)
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, args=list(_CHROMIUM_NETWORK_ISOLATION_ARGS))
+            try:
+                context = browser.new_context(
+                    viewport={"width": size, "height": size}, java_script_enabled=False, offline=True,
+                )
+                page = context.new_page()
+                page.route("**/*", lambda route: route.abort())
+                page.set_content(html_doc, wait_until="load", timeout=timeout_ms)
+                page.screenshot(path=str(out_png), omit_background=True, timeout=timeout_ms)
+            finally:
+                browser.close()
+        if out_png.exists() and out_png.stat().st_size > 0:
+            return True
+    except Exception:
+        out_png.unlink(missing_ok=True)
+
+    chrome_bin = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
+    if not chrome_bin:
+        return False
+    tmp_html_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".html", encoding="utf-8", delete=False) as tmp_html:
+            tmp_html.write(html_doc)
+            tmp_html_path = Path(tmp_html.name).resolve()
+        res = subprocess.run(
+            [
+                chrome_bin, "--headless", *_CHROMIUM_NETWORK_ISOLATION_ARGS,
+                "--disable-javascript", "--default-background-color=00000000",
+                f"--window-size={size},{size}", f"--screenshot={out_png}", tmp_html_path.as_uri(),
+            ],
+            capture_output=True, check=False, timeout=timeout,
+        )
+        if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
+            return True
+    except subprocess.TimeoutExpired:
+        pass
+    finally:
+        if tmp_html_path is not None:
+            tmp_html_path.unlink(missing_ok=True)
+    out_png.unlink(missing_ok=True)
+    return False
+
+
 def _rasterize_svg_to_png(
     svg_path: Path | str,
     out_png: Path | str,
     size: int = _DEFAULT_SVG_RASTER_SIZE,
     timeout: int = DEFAULT_SVG_RASTER_TIMEOUT,
 ) -> bool:
-    """Sanitize an SVG file and rasterize it to a transparent RGBA PNG.
-
-    ALL SVG input is strictly sanitized via `sanitize_svg_markup(..., reject_dtd=True)`
-    BEFORE any rasterization backend (CairoSVG, rsvg-convert, resvg, Inkscape,
-    ImageMagick, Playwright/Chromium, or headless Chrome CLI) is invoked. Raw
-    unsanitized SVG file paths are never passed directly to any rasterizer, all
-    subprocess file path arguments are resolved absolute paths (with `--` guards
-    where supported), and headless Chromium runs with strict network isolation.
-    """
+    """Sanitize an SVG file via `sanitize_svg_markup(..., reject_dtd=True)` and rasterize to RGBA PNG."""
     svg_path = Path(svg_path)
     out_png = Path(out_png).resolve()
     if not svg_path.is_file():
         return False
 
-    raw_markup = svg_path.read_text(encoding="utf-8")
-    sanitized_markup = sanitize_svg_markup(raw_markup, reject_dtd=True)
-
+    sanitized_markup = sanitize_svg_markup(svg_path.read_text(encoding="utf-8"), reject_dtd=True)
     out_png.parent.mkdir(parents=True, exist_ok=True)
     out_png.unlink(missing_ok=True)
 
     tmp_svg_path: Path | None = None
     try:
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".svg", encoding="utf-8", delete=False
-        ) as tmp_svg:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".svg", encoding="utf-8", delete=False) as tmp_svg:
             tmp_svg.write(sanitized_markup)
             tmp_svg_path = Path(tmp_svg.name).resolve()
 
-        # 1. cairosvg (sanitized bytes only)
         try:
             import cairosvg
             cairosvg.svg2png(
                 bytestring=sanitized_markup.encode("utf-8"),
-                write_to=str(out_png),
-                output_width=size,
-                output_height=size,
+                write_to=str(out_png), output_width=size, output_height=size,
             )
             if out_png.exists() and out_png.stat().st_size > 0:
                 return True
         except Exception:
             out_png.unlink(missing_ok=True)
 
-        # 2. rsvg-convert (sanitized temp file only, resolved paths + `--` guard)
-        if shutil.which("rsvg-convert"):
-            try:
-                res = subprocess.run(
-                    ["rsvg-convert", "-w", str(size), "-h", str(size), "-o", str(out_png), "--", str(tmp_svg_path)],
-                    capture_output=True, check=False, timeout=timeout,
-                )
-                if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
-                    return True
-            except subprocess.TimeoutExpired:
-                pass
-            out_png.unlink(missing_ok=True)
-
-        # 3. resvg (sanitized temp file only, resolved paths + `--` guard)
-        if shutil.which("resvg"):
-            try:
-                res = subprocess.run(
-                    ["resvg", "-w", str(size), "-h", str(size), "--", str(tmp_svg_path), str(out_png)],
-                    capture_output=True, check=False, timeout=timeout,
-                )
-                if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
-                    return True
-            except subprocess.TimeoutExpired:
-                pass
-            out_png.unlink(missing_ok=True)
-
-        # 4. inkscape (sanitized temp file only, resolved paths + `--` guard)
-        if shutil.which("inkscape"):
-            try:
-                res = subprocess.run(
-                    [
-                        "inkscape",
-                        "--export-type=png",
-                        f"--export-filename={out_png}",
-                        f"--export-width={size}",
-                        f"--export-height={size}",
-                        "--export-background-opacity=0",
-                        "--",
-                        str(tmp_svg_path),
-                    ],
-                    capture_output=True, check=False, timeout=timeout,
-                )
-                if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
-                    return True
-            except subprocess.TimeoutExpired:
-                pass
-            out_png.unlink(missing_ok=True)
-
-        # 5. ImageMagick (magick / convert, sanitized resolved temp file only)
-        im_bin = shutil.which("magick") or shutil.which("convert")
-        if im_bin:
-            try:
-                res = subprocess.run(
-                    [
-                        im_bin,
-                        "-background", "none",
-                        "-density", "300",
-                        str(tmp_svg_path),
-                        "-resize", f"{size}x{size}",
-                        f"PNG32:{out_png}",
-                    ],
-                    capture_output=True, check=False, timeout=timeout,
-                )
-                if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
-                    return True
-            except subprocess.TimeoutExpired:
-                pass
-            out_png.unlink(missing_ok=True)
-
-        html_doc = (
-            "<!doctype html><html><head><meta charset='utf-8'><style>"
-            "html,body{margin:0;padding:0;width:100%;height:100%;"
-            "background:transparent;overflow:hidden;}"
-            "svg{display:block;width:100%;height:100%;}"
-            f"</style></head><body>{sanitized_markup}</body></html>"
-        )
-
-        # 6. Playwright headless Chromium (sanitized SVG, JS disabled, strict network isolation)
-        try:
-            from playwright.sync_api import sync_playwright
-            timeout_ms = int(timeout * 1000)
-            with sync_playwright() as p:
-                browser = p.chromium.launch(headless=True, args=list(_CHROMIUM_NETWORK_ISOLATION_ARGS))
-                try:
-                    context = browser.new_context(
-                        viewport={"width": size, "height": size},
-                        java_script_enabled=False,
-                        offline=True,
-                    )
-                    page = context.new_page()
-                    page.route("**/*", lambda route: route.abort())
-                    page.set_content(html_doc, wait_until="load", timeout=timeout_ms)
-                    page.screenshot(path=str(out_png), omit_background=True, timeout=timeout_ms)
-                finally:
-                    browser.close()
-            if out_png.exists() and out_png.stat().st_size > 0:
-                return True
-        except Exception:
-            out_png.unlink(missing_ok=True)
-
-        # 7. Headless Chromium / Google Chrome CLI (sanitized SVG, JS disabled, strict network isolation)
-        chrome_bin = (
-            shutil.which("google-chrome")
-            or shutil.which("chromium")
-            or shutil.which("chromium-browser")
-        )
-        if chrome_bin:
-            tmp_html_path: Path | None = None
-            try:
-                with tempfile.NamedTemporaryFile(
-                    mode="w", suffix=".html", encoding="utf-8", delete=False
-                ) as tmp_html:
-                    tmp_html.write(html_doc)
-                    tmp_html_path = Path(tmp_html.name).resolve()
-                res = subprocess.run(
-                    [
-                        chrome_bin,
-                        "--headless",
-                        *_CHROMIUM_NETWORK_ISOLATION_ARGS,
-                        "--disable-javascript",
-                        "--default-background-color=00000000",
-                        f"--window-size={size},{size}",
-                        f"--screenshot={out_png}",
-                        tmp_html_path.as_uri(),
-                    ],
-                    capture_output=True, check=False, timeout=timeout,
-                )
-                if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
-                    return True
-            except subprocess.TimeoutExpired:
-                pass
-            finally:
-                if tmp_html_path is not None:
-                    tmp_html_path.unlink(missing_ok=True)
-            out_png.unlink(missing_ok=True)
-
-        return False
+        if _try_cli_svg_rasterizers(tmp_svg_path, out_png, size, timeout):
+            return True
+        return _try_browser_svg_rasterizers(sanitized_markup, out_png, size, timeout)
     finally:
         if tmp_svg_path is not None:
             tmp_svg_path.unlink(missing_ok=True)
@@ -787,61 +736,8 @@ _DEFAULT_PHONE_TILES: tuple[tuple[str, tuple[int, int, int], str], ...] = (
 )
 
 
-def render_phone_plate(
-    tilt=3,
-    *,
-    top=None,
-    bottom=None,
-    rim=None,
-    dots=True,
-    show_cta=True,
-    photo_path=None,
-    screen_title: str | None = "الخدمات الرقمية",
-    screen_subtitle: str | None = "بوابة الخدمات الموحدة",
-    tiles: tuple[tuple[str, tuple[int, int, int], str], ...] | list[tuple[str, tuple[int, int, int], str]] | None = None,
-    cta_text: str | None = "إتمام المعاملة",
-    cache_dir: Path | None = None,
-):
-    """Unified parameterized PIL hardware smartphone renderer; returns cached RGBA PNG Path.
-
-    Serves both `components.realmedia.phone()` and `ChapterPlateEngine.phone_obj()` with
-    zero episode-specific hardcodes. Supports photo cutouts/screen fills, custom gradient
-    palettes, RTL Arabic title/subtitle, configurable 2x2 service tiles, and optional CTA.
-    """
-    eff_top = (18, 10, 48) if top is None else tuple(top)
-    eff_bottom = (12, 24, 56) if bottom is None else tuple(bottom)
-    eff_rim = (136, 152, 188) if rim is None else tuple(rim)
-    eff_tiles = tuple(tiles) if tiles is not None else _DEFAULT_PHONE_TILES
-    src_photo = Path(photo_path) if photo_path else None
-
-    key = _cache_key(
-        "phone_unified_v1",
-        (
-            tilt, eff_top, eff_bottom, eff_rim, bool(dots), bool(show_cta),
-            str(src_photo or ""), screen_title, screen_subtitle, eff_tiles, cta_text,
-        ),
-        source_path=src_photo if (src_photo and src_photo.is_file()) else None,
-    ) + ".png"
-    out = (Path(cache_dir) / key) if cache_dir is not None else _graded_path(key)
-    if _is_valid_cached_file(out):
-        return out
-
-    cw, ch = 640, 1280
-    btn_pad = 14
-    bw, bh = cw + btn_pad * 2, ch
-    ox = btn_pad
-    outer_r = 96
-
-    if src_photo is not None and src_photo.is_file():
-        cut = Image.open(src_photo).convert("RGBA")
-        alpha_min = cut.getchannel("A").getextrema()[0]
-        if alpha_min < 245:
-            cut.thumbnail((cw, ch), Image.Resampling.LANCZOS)
-            tw_c, th_c = cut.size
-            out_img = _assemble(cut, (tw_c + 200, th_c + 200), (100, 88), 28, 36, 36, tilt=tilt)
-            _atomic_save(out_img, out)
-            return out
-
+def _build_phone_chassis(cw: int, ch: int, ox: int, bw: int, bh: int, outer_r: int, eff_rim: tuple):
+    """Build metallic beveled smartphone chassis with side hardware buttons and dark bezel."""
     body = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
     bd = ImageDraw.Draw(body)
     for y0, y1 in ((220, 276), (326, 424), (452, 550)):
@@ -859,23 +755,18 @@ def render_phone_plate(
         metal_r = np.clip(64.0 + 112.0 * spec1 + 74.0 * spec2 + 0.14 * eff_rim[0] - 16.0 * yy, 32, 246).astype(np.uint8)
         metal_g = np.clip(66.0 + 114.0 * spec1 + 72.0 * spec2 + 0.14 * eff_rim[1] - 14.0 * yy, 34, 248).astype(np.uint8)
         metal_b = np.clip(84.0 + 120.0 * spec1 + 84.0 * spec2 + 0.16 * eff_rim[2] - 10.0 * yy, 44, 255).astype(np.uint8)
-        metal_a = np.full((ch, cw), 255, dtype=np.uint8)
-        chassis = Image.fromarray(np.stack([metal_r, metal_g, metal_b, metal_a], axis=-1), mode="RGBA")
+        chassis = Image.fromarray(np.stack([metal_r, metal_g, metal_b, np.full((ch, cw), 255, dtype=np.uint8)], axis=-1), mode="RGBA")
     else:
         chassis = Image.new("RGBA", (cw, ch), (72, 76, 98, 255))
         cd = ImageDraw.Draw(chassis, "RGBA")
         for y in range(ch):
             t = y / max(1, ch - 1)
             spec = int(42 * math.sin(t * math.pi * 2.5) ** 2)
-            cd.line(
-                [0, y, cw, y],
-                fill=(
-                    min(255, 58 + spec + int(eff_rim[0] * 0.14)),
-                    min(255, 62 + spec + int(eff_rim[1] * 0.14)),
-                    min(255, 82 + spec + int(eff_rim[2] * 0.16)),
-                    255,
-                ),
-            )
+            cd.line([0, y, cw, y], fill=(
+                min(255, 58 + spec + int(eff_rim[0] * 0.14)),
+                min(255, 62 + spec + int(eff_rim[1] * 0.14)),
+                min(255, 82 + spec + int(eff_rim[2] * 0.16)), 255,
+            ))
     chassis.putalpha(_rounded_mask(cw, ch, outer_r))
     body.alpha_composite(chassis, (ox, 0))
 
@@ -886,55 +777,41 @@ def render_phone_plate(
     body.alpha_composite(bezel, (ox + bezel_in, bezel_in))
 
     bd = ImageDraw.Draw(body)
-    bd.rounded_rectangle(
-        [ox + 2, 2, ox + cw - 2, ch - 2], outer_r - 2,
-        outline=eff_rim + (195,), width=4,
-    )
-    bd.rounded_rectangle(
-        [ox + bezel_in, bezel_in, ox + cw - bezel_in, ch - bezel_in], outer_r - 10,
-        outline=(102, 108, 138, 150), width=2,
-    )
+    bd.rounded_rectangle([ox + 2, 2, ox + cw - 2, ch - 2], outer_r - 2, outline=eff_rim + (195,), width=4)
+    bd.rounded_rectangle([ox + bezel_in, bezel_in, ox + cw - bezel_in, ch - bezel_in], outer_r - 10, outline=(102, 108, 138, 150), width=2)
+    return body
 
-    scr_pad = 26
-    sw, sh = cw - scr_pad * 2, ch - scr_pad * 2
-    scr_r = outer_r - 22
 
+def _build_phone_screen_bg(sw: int, sh: int, eff_top: tuple, eff_bottom: tuple, src_photo: Path | None):
+    """Build smartphone screen RGBA background from photo or smooth ambient gradient."""
     if src_photo is not None and src_photo.is_file():
-        screen = _cover(Image.open(src_photo).convert("RGB"), sw, sh).convert("RGBA")
-    else:
-        if np is not None:
-            ty = (np.arange(sh, dtype=np.float32) / float(sh))[:, None]
-            tx = (np.arange(sw, dtype=np.float32) / float(sw))[None, :]
-            glow_d = np.hypot((tx - 0.52) * 1.15, (ty - 0.22) * 1.45)
-            amb = np.exp(-(glow_d / 0.58) ** 2) * 28.0
-            sr = np.clip(eff_top[0] + (eff_bottom[0] - eff_top[0]) * ty + amb * 0.9, 0, 255).astype(np.uint8)
-            sg = np.clip(eff_top[1] + (eff_bottom[1] - eff_top[1]) * ty + amb * 0.55, 0, 255).astype(np.uint8)
-            sb = np.clip(eff_top[2] + (eff_bottom[2] - eff_top[2]) * ty + amb * 1.35, 0, 255).astype(np.uint8)
-            sa = np.full((sh, sw), 255, dtype=np.uint8)
-            screen = Image.fromarray(np.stack([sr, sg, sb, sa], axis=-1), mode="RGBA")
-        else:
-            screen_rgb = Image.new("RGB", (sw, sh))
-            sdraw = ImageDraw.Draw(screen_rgb)
-            for y in range(sh):
-                t = y / max(1, sh - 1)
-                sdraw.line(
-                    [0, y, sw, y],
-                    fill=tuple(int(eff_top[i] + (eff_bottom[i] - eff_top[i]) * t) for i in range(3)),
-                )
-            screen = screen_rgb.convert("RGBA")
+        return _cover(Image.open(src_photo).convert("RGB"), sw, sh).convert("RGBA")
+    if np is not None:
+        ty = (np.arange(sh, dtype=np.float32) / float(sh))[:, None]
+        tx = (np.arange(sw, dtype=np.float32) / float(sw))[None, :]
+        amb = np.exp(-(np.hypot((tx - 0.52) * 1.15, (ty - 0.22) * 1.45) / 0.58) ** 2) * 28.0
+        sr = np.clip(eff_top[0] + (eff_bottom[0] - eff_top[0]) * ty + amb * 0.9, 0, 255).astype(np.uint8)
+        sg = np.clip(eff_top[1] + (eff_bottom[1] - eff_top[1]) * ty + amb * 0.55, 0, 255).astype(np.uint8)
+        sb = np.clip(eff_top[2] + (eff_bottom[2] - eff_top[2]) * ty + amb * 1.35, 0, 255).astype(np.uint8)
+        return Image.fromarray(np.stack([sr, sg, sb, np.full((sh, sw), 255, dtype=np.uint8)], axis=-1), mode="RGBA")
+    screen_rgb = Image.new("RGB", (sw, sh))
+    sdraw = ImageDraw.Draw(screen_rgb)
+    for y in range(sh):
+        t = y / max(1, sh - 1)
+        sdraw.line([0, y, sw, y], fill=tuple(int(eff_top[i] + (eff_bottom[i] - eff_top[i]) * t) for i in range(3)))
+    return screen_rgb.convert("RGBA")
 
+
+def _draw_phone_ui_overlay(screen, sw: int, sh: int, eff_rim: tuple, *, dots: bool, show_cta: bool, screen_title, screen_subtitle, eff_tiles, cta_text):
+    """Draw status bar, Arabic title card, 2x2 service tiles, CTA button, and home indicator on screen."""
     sd = ImageDraw.Draw(screen, "RGBA")
-    # Status bar icons (battery + signal)
     bx0, by0 = 36, 32
     sd.rounded_rectangle([bx0, by0, bx0 + 38, by0 + 20], 5, outline=(232, 228, 248, 225), width=2)
     sd.rounded_rectangle([bx0 + 4, by0 + 4, bx0 + 30, by0 + 16], 3, fill=(45, 212, 191, 245))
     sd.rectangle([bx0 + 40, by0 + 6, bx0 + 43, by0 + 14], fill=(232, 228, 248, 220))
     for idx, bh_bar in enumerate((6, 10, 14, 18)):
         sx_bar = bx0 + 54 + idx * 7
-        sd.rounded_rectangle(
-            [sx_bar, by0 + 19 - bh_bar, sx_bar + 4, by0 + 19],
-            1, fill=(232, 228, 248, 230),
-        )
+        sd.rounded_rectangle([sx_bar, by0 + 19 - bh_bar, sx_bar + 4, by0 + 19], 1, fill=(232, 228, 248, 230))
 
     def _safe_font(sz: int, weight: str = "Bold"):
         try:
@@ -942,57 +819,30 @@ def render_phone_plate(
         except Exception:
             return None
 
-    font_title = _safe_font(34, "Bold")
-    font_sub = _safe_font(21, "Medium")
-    font_tile = _safe_font(23, "Bold")
-    font_cta = _safe_font(28, "Bold")
+    font_title, font_sub = _safe_font(34, "Bold"), _safe_font(21, "Medium")
+    font_tile, font_cta = _safe_font(23, "Bold"), _safe_font(28, "Bold")
 
     if dots and (screen_title or screen_subtitle):
-        sd.rounded_rectangle(
-            [32, 118, sw - 32, 276], 30,
-            fill=(36, 16, 71, 228), outline=eff_rim + (185,), width=2,
-        )
+        sd.rounded_rectangle([32, 118, sw - 32, 276], 30, fill=(36, 16, 71, 228), outline=eff_rim + (185,), width=2)
         sd.rounded_rectangle([72, 120, sw - 72, 125], 2, fill=(240, 180, 41, 240))
         if screen_title and font_title is not None:
-            sd.text(
-                (sw // 2, 178), str(screen_title),
-                font=font_title, fill=(255, 247, 230, 255), anchor="mm",
-                direction="rtl", language="ar",
-            )
+            sd.text((sw // 2, 178), str(screen_title), font=font_title, fill=(255, 247, 230, 255), anchor="mm", direction="rtl", language="ar")
         if screen_subtitle and font_sub is not None:
-            sd.text(
-                (sw // 2, 230), str(screen_subtitle),
-                font=font_sub, fill=(207, 198, 230, 245), anchor="mm",
-                direction="rtl", language="ar",
-            )
+            sd.text((sw // 2, 230), str(screen_subtitle), font=font_sub, fill=(207, 198, 230, 245), anchor="mm", direction="rtl", language="ar")
 
     if dots and eff_tiles:
-        tw, th = 250, 246
-        gap_x, gap_y = 24, 24
-        grid_x0 = (sw - (2 * tw + gap_x)) // 2
-        grid_y0 = 312
+        tw, th, gap_x, gap_y = 250, 246, 24, 24
+        grid_x0, grid_y0 = (sw - (2 * tw + gap_x)) // 2, 312
         for idx, (label_ar, acc_rgb, kind) in enumerate(eff_tiles[:4]):
             row, col = divmod(idx, 2)
-            tx0 = grid_x0 + (1 - col) * (tw + gap_x)
-            ty0 = grid_y0 + row * (th + gap_y)
-            sd.rounded_rectangle(
-                [tx0, ty0, tx0 + tw, ty0 + th], 32,
-                fill=(28, 12, 58, 232), outline=tuple(acc_rgb) + (180,), width=2,
-            )
+            tx0, ty0 = grid_x0 + (1 - col) * (tw + gap_x), grid_y0 + row * (th + gap_y)
+            sd.rounded_rectangle([tx0, ty0, tx0 + tw, ty0 + th], 32, fill=(28, 12, 58, 232), outline=tuple(acc_rgb) + (180,), width=2)
             icx, icy = tx0 + tw // 2, ty0 + 92
-            sd.rounded_rectangle(
-                [icx - 44, icy - 44, icx + 44, icy + 44], 24,
-                fill=(16, 6, 38, 235), outline=tuple(acc_rgb) + (215,), width=2,
-            )
+            sd.rounded_rectangle([icx - 44, icy - 44, icx + 44, icy + 44], 24, fill=(16, 6, 38, 235), outline=tuple(acc_rgb) + (215,), width=2)
             if kind == "shield":
-                pts = [
-                    (icx, icy - 26), (icx + 22, icy - 16),
-                    (icx + 19, icy + 8), (icx, icy + 26),
-                    (icx - 19, icy + 8), (icx - 22, icy - 16),
-                ]
+                pts = [(icx, icy - 26), (icx + 22, icy - 16), (icx + 19, icy + 8), (icx, icy + 26), (icx - 19, icy + 8), (icx - 22, icy - 16)]
                 sd.polygon(pts, fill=tuple(acc_rgb) + (235,))
-                sd.line([(icx - 9, icy + 1), (icx - 2, icy + 9), (icx + 12, icy - 8)],
-                        fill=(18, 0, 43, 255), width=4)
+                sd.line([(icx - 9, icy + 1), (icx - 2, icy + 9), (icx + 12, icy - 8)], fill=(18, 0, 43, 255), width=4)
             elif kind == "card":
                 sd.rounded_rectangle([icx - 26, icy - 17, icx + 26, icy + 17], 6, fill=tuple(acc_rgb) + (235,))
                 sd.rectangle([icx - 26, icy - 7, icx + 26, icy + 1], fill=(18, 0, 43, 245))
@@ -1000,69 +850,95 @@ def render_phone_plate(
             elif kind == "doc":
                 sd.rounded_rectangle([icx - 20, icy - 24, icx + 20, icy + 24], 5, fill=tuple(acc_rgb) + (235,))
                 for ly in (-10, 0, 10):
-                    sd.line([(icx - 11, icy + ly), (icx + 11, icy + ly)],
-                            fill=(18, 0, 43, 245), width=3)
+                    sd.line([(icx - 11, icy + ly), (icx + 11, icy + ly)], fill=(18, 0, 43, 245), width=3)
             else:
                 sd.rounded_rectangle([icx - 26, icy - 4, icx + 26, icy + 16], 10, fill=tuple(acc_rgb) + (235,))
                 sd.ellipse([icx - 18, icy - 20, icx + 10, icy + 8], fill=tuple(acc_rgb) + (235,))
                 sd.ellipse([icx - 2, icy - 14, icx + 22, icy + 10], fill=tuple(acc_rgb) + (235,))
-
             if label_ar and font_tile is not None:
-                sd.text(
-                    (tx0 + tw // 2, ty0 + 188), str(label_ar),
-                    font=font_tile, fill=(255, 247, 230, 255), anchor="mm",
-                    direction="rtl", language="ar",
-                )
+                sd.text((tx0 + tw // 2, ty0 + 188), str(label_ar), font=font_tile, fill=(255, 247, 230, 255), anchor="mm", direction="rtl", language="ar")
 
     if show_cta:
         cta_y0, cta_y1 = sh - 238, sh - 134
-        sd.rounded_rectangle(
-            [44, cta_y0, sw - 44, cta_y1], 52,
-            fill=(240, 180, 41, 255), outline=(255, 232, 168, 255), width=2,
-        )
+        sd.rounded_rectangle([44, cta_y0, sw - 44, cta_y1], 52, fill=(240, 180, 41, 255), outline=(255, 232, 168, 255), width=2)
         if cta_text and font_cta is not None:
-            sd.text(
-                (sw // 2, (cta_y0 + cta_y1) // 2), str(cta_text),
-                font=font_cta, fill=(18, 0, 43, 255), anchor="mm",
-                direction="rtl", language="ar",
-            )
+            sd.text((sw // 2, (cta_y0 + cta_y1) // 2), str(cta_text), font=font_cta, fill=(18, 0, 43, 255), anchor="mm", direction="rtl", language="ar")
 
-    sd.rounded_rectangle(
-        [sw // 2 - 108, sh - 46, sw // 2 + 108, sh - 34], 6,
-        fill=(216, 212, 236, 210),
+    sd.rounded_rectangle([sw // 2 - 108, sh - 46, sw // 2 + 108, sh - 34], 6, fill=(216, 212, 236, 210))
+
+
+def render_phone_plate(
+    tilt=3,
+    *,
+    top=None,
+    bottom=None,
+    rim=None,
+    dots=True,
+    show_cta=True,
+    photo_path=None,
+    screen_title: str | None = "الخدمات الرقمية",
+    screen_subtitle: str | None = "بوابة الخدمات الموحدة",
+    tiles: tuple[tuple[str, tuple[int, int, int], str], ...] | list[tuple[str, tuple[int, int, int], str]] | None = None,
+    cta_text: str | None = "إتمام المعاملة",
+    cache_dir: Path | None = None,
+):
+    """Unified parameterized PIL hardware smartphone renderer; returns cached RGBA PNG Path."""
+    eff_top = (18, 10, 48) if top is None else tuple(top)
+    eff_bottom = (12, 24, 56) if bottom is None else tuple(bottom)
+    eff_rim = (136, 152, 188) if rim is None else tuple(rim)
+    eff_tiles = tuple(tiles) if tiles is not None else _DEFAULT_PHONE_TILES
+    src_photo = Path(photo_path) if photo_path else None
+
+    key = _cache_key(
+        "phone_unified_v1",
+        (tilt, eff_top, eff_bottom, eff_rim, bool(dots), bool(show_cta), str(src_photo or ""), screen_title, screen_subtitle, eff_tiles, cta_text),
+        source_path=src_photo if (src_photo and src_photo.is_file()) else None,
+    ) + ".png"
+    out = (Path(cache_dir) / key) if cache_dir is not None else _graded_path(key)
+    if _is_valid_cached_file(out):
+        return out
+
+    cw, ch, btn_pad, outer_r = 640, 1280, 14, 96
+    bw, bh, ox = cw + btn_pad * 2, ch, btn_pad
+
+    if src_photo is not None and src_photo.is_file():
+        cut = Image.open(src_photo).convert("RGBA")
+        if cut.getchannel("A").getextrema()[0] < 245:
+            cut.thumbnail((cw, ch), Image.Resampling.LANCZOS)
+            tw_c, th_c = cut.size
+            _atomic_save(_assemble(cut, (tw_c + 200, th_c + 200), (100, 88), 28, 36, 36, tilt=tilt), out)
+            return out
+
+    body = _build_phone_chassis(cw, ch, ox, bw, bh, outer_r, eff_rim)
+    scr_pad = 26
+    sw, sh, scr_r = cw - scr_pad * 2, ch - scr_pad * 2, outer_r - 22
+
+    screen = _build_phone_screen_bg(sw, sh, eff_top, eff_bottom, src_photo)
+    _draw_phone_ui_overlay(
+        screen, sw, sh, eff_rim,
+        dots=dots, show_cta=show_cta, screen_title=screen_title,
+        screen_subtitle=screen_subtitle, eff_tiles=eff_tiles, cta_text=cta_text,
     )
-
     sheen = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
-    ImageDraw.Draw(sheen).polygon(
-        [(0, 0), (int(sw * 0.62), 0), (int(sw * 0.16), sh), (0, sh)],
-        fill=(255, 255, 255, 26),
-    )
+    ImageDraw.Draw(sheen).polygon([(0, 0), (int(sw * 0.62), 0), (int(sw * 0.16), sh), (0, sh)], fill=(255, 255, 255, 26))
     screen = Image.alpha_composite(screen, sheen)
 
     sd2 = ImageDraw.Draw(screen, "RGBA")
     di_w, di_h = 186, 46
     di_x0, di_y0 = sw // 2 - di_w // 2, 18
-    sd2.rounded_rectangle(
-        [di_x0, di_y0, di_x0 + di_w, di_y0 + di_h], di_h // 2,
-        fill=(6, 6, 12, 255), outline=(42, 44, 62, 190), width=2,
-    )
+    sd2.rounded_rectangle([di_x0, di_y0, di_x0 + di_w, di_y0 + di_h], di_h // 2, fill=(6, 6, 12, 255), outline=(42, 44, 62, 190), width=2)
     cam_cx, cam_cy = di_x0 + di_w - 30, di_y0 + di_h // 2
-    sd2.ellipse([cam_cx - 12, cam_cy - 12, cam_cx + 12, cam_cy + 12],
-                fill=(18, 22, 42, 255), outline=(56, 66, 108, 230), width=2)
+    sd2.ellipse([cam_cx - 12, cam_cy - 12, cam_cx + 12, cam_cy + 12], fill=(18, 22, 42, 255), outline=(56, 66, 108, 230), width=2)
     sd2.ellipse([cam_cx - 6, cam_cy - 6, cam_cx + 6, cam_cy + 6], fill=(32, 54, 118, 255))
     sd2.ellipse([cam_cx - 4, cam_cy - 5, cam_cx - 1, cam_cy - 2], fill=(186, 220, 255, 235))
 
     screen.putalpha(_rounded_mask(sw, sh, scr_r))
     body.alpha_composite(screen, (ox + scr_pad, scr_pad))
-
-    bd2 = ImageDraw.Draw(body, "RGBA")
-    bd2.rounded_rectangle(
+    ImageDraw.Draw(body, "RGBA").rounded_rectangle(
         [ox + cw // 2 - 46, 14, ox + cw // 2 + 46, 21], 3,
         fill=(26, 28, 40, 255), outline=(72, 76, 98, 175), width=1,
     )
-
-    out_img = _assemble(body, (bw + 240, bh + 240), (120, 108), 34, outer_r, 38, alpha=165, tilt=tilt)
-    _atomic_save(out_img, out)
+    _atomic_save(_assemble(body, (bw + 240, bh + 240), (120, 108), 34, outer_r, 38, alpha=165, tilt=tilt), out)
     return out
 
 

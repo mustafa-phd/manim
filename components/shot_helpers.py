@@ -333,6 +333,145 @@ def _resolve_shot_cues(scene, explicit_cues=None, shot_prefix: str | None = None
     return []
 
 
+def _play_cine_step(scene, mob, kind: str) -> None:
+    """Play a single word-cued reveal animation kind for `_cine_show`."""
+    if kind == "draw":
+        def _leaves(m):
+            if not m.submobjects:
+                return [m]
+            out = []
+            for s in m.submobjects:
+                out += _leaves(s)
+            return out
+        leaves = _leaves(mob)
+
+        def _anim(m):
+            if isinstance(m, VMobject) and m.get_fill_opacity() == 0:
+                return Create(m)
+            return pop_in(m)
+
+        scene.play(*[_anim(m) for m in leaves], run_time=1.1, rate_func=EASE.enter)
+        for m in leaves:
+            scene.remove(m)
+        scene.add(mob)
+    elif kind == "growx":
+        right_x, cy = mob.get_right()[0], mob.get_center()[1]
+        state = {"f": 1.0}
+
+        class _GrowX(Animation):
+            def interpolate_mobject(self, alpha):
+                f = 0.02 + 0.98 * alpha
+                mob.stretch(f / state["f"], 0)
+                state["f"] = f
+                mob.shift([right_x - mob.get_right()[0], cy - mob.get_center()[1], 0])
+
+        scene.add(mob)
+        scene.play(pop_in(mob), _GrowX(mob), run_time=0.9, rate_func=EASE.enter)
+    elif kind == "growy":
+        bot_y, cx = mob.get_bottom()[1], mob.get_center()[0]
+        state = {"f": 1.0}
+
+        class _GrowY(Animation):
+            def interpolate_mobject(self, alpha):
+                f = 0.02 + 0.98 * alpha
+                mob.stretch(f / state["f"], 1)
+                state["f"] = f
+                mob.shift([cx - mob.get_center()[0], bot_y - mob.get_bottom()[1], 0])
+
+        scene.add(mob)
+        scene.play(pop_in(mob), _GrowY(mob), run_time=1.0, rate_func=EASE.enter)
+    elif kind == "count":
+        def _find(m):
+            if hasattr(m, "_final"):
+                return m
+            for s in m.submobjects:
+                hit = _find(s)
+                if hit is not None:
+                    return hit
+            return None
+
+        cnt = _find(mob)
+        if cnt is None:
+            scene.play(pop_in(mob), run_time=0.6, rate_func=EASE.enter)
+        else:
+            right_x, cy = cnt.get_right()[0], cnt.get_center()[1]
+            final = cnt._final
+            cnt.set_value(0)
+            cnt.shift([right_x - cnt.get_right()[0], cy - cnt.get_center()[1], 0])
+            scene.add(mob)
+
+            class _CountRTL(Animation):
+                def interpolate_mobject(self, alpha):
+                    cnt.set_value(final * alpha)
+                    cnt.shift([right_x - cnt.get_right()[0], cy - cnt.get_center()[1], 0])
+
+            scene.play(_CountRTL(cnt), run_time=1.1, rate_func=EASE.standard)
+            cnt.set_value(final)
+            cnt.shift([right_x - cnt.get_right()[0], cy - cnt.get_center()[1], 0])
+    elif kind == "pop":
+        scene.play(pop_in(mob, scale=0.55), run_time=0.5, rate_func=EASE.expressive_enter)
+    elif kind == "stamp":
+        scene.play(pop_in(mob, scale=2.6), run_time=0.34, rate_func=EASE.expressive)
+        scene.play(mob.animate.scale(1.04), run_time=0.12, rate_func=EASE.expressive)
+        scene.play(mob.animate.scale(1 / 1.04), run_time=0.12, rate_func=EASE.standard)
+    elif kind == "tug":
+        scene.play(pop_in(mob, scale=0.8), run_time=0.45, rate_func=EASE.enter)
+        x = mob.get_x()
+        scene.play(mob.animate.shift(LEFT * 0.34), run_time=0.3, rate_func=EASE.expressive)
+        scene.play(mob.animate.shift(RIGHT * 0.62), run_time=0.36, rate_func=EASE.expressive)
+        scene.play(mob.animate.set_x(x), run_time=0.3, rate_func=EASE.standard)
+    elif kind == "orbit":
+        angle, point = mob._orbit
+        start = mob.copy().rotate(-angle, about_point=point)
+        scene.add(start)
+        scene.play(Rotate(start, angle=angle, about_point=point), run_time=1.2, rate_func=EASE.expressive)
+        scene.remove(start)
+        scene.add(mob)
+    elif kind == "from":
+        fc = mob.get_center().copy()
+        shift0 = np.array(getattr(mob, "_from_shift", [0, 0, 0]), dtype=float)
+        scale0 = getattr(mob, "_from_scale", 1.0) or 1.0
+        rot0 = getattr(mob, "_from_rot", 0.0) or 0.0
+        state = {"s": 1.0, "r": 0.0}
+
+        class _From(Animation):
+            def interpolate_mobject(self, alpha):
+                s_now = 1.0 + (scale0 - 1.0) * (1 - alpha)
+                r_now = rot0 * (1 - alpha)
+                mob.rotate(r_now - state["r"], about_point=fc)
+                mob.scale(s_now / state["s"], about_point=fc)
+                state["s"], state["r"] = s_now, r_now
+                mob.move_to(fc + shift0 * (1 - alpha))
+
+        scene.add(mob)
+        scene.play(pop_in(mob), _From(mob), run_time=1.0, rate_func=EASE.expressive_enter)
+        mob.move_to(fc)
+    elif kind == "pulse":
+        scene.play(pop_in(mob, scale=0.8), run_time=0.45, rate_func=EASE.enter)
+        scene.play(mob.animate.scale(1.12), run_time=0.28, rate_func=EASE.expressive)
+        scene.play(mob.animate.scale(1 / 1.12), run_time=0.28, rate_func=EASE.standard)
+    elif kind == "zoom":
+        fc = mob.get_center().copy()
+        state = {"s": 1.0}
+
+        class _Zoom(Animation):
+            def interpolate_mobject(self, alpha):
+                s_now = 0.9 + 0.1 * alpha
+                mob.scale(s_now / state["s"], about_point=fc)
+                state["s"] = s_now
+                mob.move_to(fc + DOWN * 0.18 * (1 - alpha))
+
+        scene.add(mob)
+        scene.play(pop_in(mob), _Zoom(mob), run_time=1.0, rate_func=EASE.expressive_enter)
+        mob.move_to(fc)
+    elif kind == "write":
+        scene.play(write_rtl(mob), run_time=0.8, rate_func=EASE.enter)
+    elif kind == "fade":
+        scene.play(pop_in(mob), run_time=0.55, rate_func=EASE.enter)
+    else:
+        scene.play(pop_in(mob, shift=UP * 0.3), run_time=0.6, rate_func=EASE.enter)
+
+
 def _cine_show(scene, shot_id: str, plate_mob, head, steps: list, *, lock_hud: bool = False):
     """Internal word-cued strategy for Chapters 2-4 (dispatched by `cine(mode="show")`)."""
     scene.camera.background_color = C.BG
@@ -360,141 +499,7 @@ def _cine_show(scene, shot_id: str, plate_mob, head, steps: list, *, lock_hud: b
         if mob is None or kind == "none":
             continue
         wait_cue(cue)
-        if kind == "draw":
-            def _leaves(m):
-                if not m.submobjects:
-                    return [m]
-                out = []
-                for s in m.submobjects:
-                    out += _leaves(s)
-                return out
-            leaves = _leaves(mob)
-
-            def _anim(m):
-                if isinstance(m, VMobject) and m.get_fill_opacity() == 0:
-                    return Create(m)
-                return pop_in(m)
-
-            scene.play(*[_anim(m) for m in leaves], run_time=1.1, rate_func=EASE.enter)
-            for m in leaves:
-                scene.remove(m)
-            scene.add(mob)
-        elif kind == "growx":
-            right_x, cy = mob.get_right()[0], mob.get_center()[1]
-            state = {"f": 1.0}
-
-            class _GrowX(Animation):
-                def interpolate_mobject(self, alpha):
-                    f = 0.02 + 0.98 * alpha
-                    mob.stretch(f / state["f"], 0)
-                    state["f"] = f
-                    mob.shift([right_x - mob.get_right()[0], cy - mob.get_center()[1], 0])
-
-            scene.add(mob)
-            scene.play(pop_in(mob), _GrowX(mob), run_time=0.9, rate_func=EASE.enter)
-        elif kind == "growy":
-            bot_y, cx = mob.get_bottom()[1], mob.get_center()[0]
-            state = {"f": 1.0}
-
-            class _GrowY(Animation):
-                def interpolate_mobject(self, alpha):
-                    f = 0.02 + 0.98 * alpha
-                    mob.stretch(f / state["f"], 1)
-                    state["f"] = f
-                    mob.shift([cx - mob.get_center()[0], bot_y - mob.get_bottom()[1], 0])
-
-            scene.add(mob)
-            scene.play(pop_in(mob), _GrowY(mob), run_time=1.0, rate_func=EASE.enter)
-        elif kind == "count":
-            def _find(m):
-                if hasattr(m, "_final"):
-                    return m
-                for s in m.submobjects:
-                    hit = _find(s)
-                    if hit is not None:
-                        return hit
-                return None
-
-            cnt = _find(mob)
-            if cnt is None:
-                scene.play(pop_in(mob), run_time=0.6, rate_func=EASE.enter)
-            else:
-                right_x, cy = cnt.get_right()[0], cnt.get_center()[1]
-                final = cnt._final
-                cnt.set_value(0)
-                cnt.shift([right_x - cnt.get_right()[0], cy - cnt.get_center()[1], 0])
-                scene.add(mob)
-
-                class _CountRTL(Animation):
-                    def interpolate_mobject(self, alpha):
-                        cnt.set_value(final * alpha)
-                        cnt.shift([right_x - cnt.get_right()[0], cy - cnt.get_center()[1], 0])
-
-                scene.play(_CountRTL(cnt), run_time=1.1, rate_func=EASE.standard)
-                cnt.set_value(final)
-                cnt.shift([right_x - cnt.get_right()[0], cy - cnt.get_center()[1], 0])
-        elif kind == "pop":
-            scene.play(pop_in(mob, scale=0.55), run_time=0.5, rate_func=EASE.expressive_enter)
-        elif kind == "stamp":
-            scene.play(pop_in(mob, scale=2.6), run_time=0.34, rate_func=EASE.expressive)
-            scene.play(mob.animate.scale(1.04), run_time=0.12, rate_func=EASE.expressive)
-            scene.play(mob.animate.scale(1 / 1.04), run_time=0.12, rate_func=EASE.standard)
-        elif kind == "tug":
-            scene.play(pop_in(mob, scale=0.8), run_time=0.45, rate_func=EASE.enter)
-            x = mob.get_x()
-            scene.play(mob.animate.shift(LEFT * 0.34), run_time=0.3, rate_func=EASE.expressive)
-            scene.play(mob.animate.shift(RIGHT * 0.62), run_time=0.36, rate_func=EASE.expressive)
-            scene.play(mob.animate.set_x(x), run_time=0.3, rate_func=EASE.standard)
-        elif kind == "orbit":
-            angle, point = mob._orbit
-            start = mob.copy().rotate(-angle, about_point=point)
-            scene.add(start)
-            scene.play(Rotate(start, angle=angle, about_point=point), run_time=1.2, rate_func=EASE.expressive)
-            scene.remove(start)
-            scene.add(mob)
-        elif kind == "from":
-            fc = mob.get_center().copy()
-            shift0 = np.array(getattr(mob, "_from_shift", [0, 0, 0]), dtype=float)
-            scale0 = getattr(mob, "_from_scale", 1.0) or 1.0
-            rot0 = getattr(mob, "_from_rot", 0.0) or 0.0
-            state = {"s": 1.0, "r": 0.0}
-
-            class _From(Animation):
-                def interpolate_mobject(self, alpha):
-                    s_now = 1.0 + (scale0 - 1.0) * (1 - alpha)
-                    r_now = rot0 * (1 - alpha)
-                    mob.rotate(r_now - state["r"], about_point=fc)
-                    mob.scale(s_now / state["s"], about_point=fc)
-                    state["s"], state["r"] = s_now, r_now
-                    mob.move_to(fc + shift0 * (1 - alpha))
-
-            scene.add(mob)
-            scene.play(pop_in(mob), _From(mob), run_time=1.0, rate_func=EASE.expressive_enter)
-            mob.move_to(fc)
-        elif kind == "pulse":
-            scene.play(pop_in(mob, scale=0.8), run_time=0.45, rate_func=EASE.enter)
-            scene.play(mob.animate.scale(1.12), run_time=0.28, rate_func=EASE.expressive)
-            scene.play(mob.animate.scale(1 / 1.12), run_time=0.28, rate_func=EASE.standard)
-        elif kind == "zoom":
-            fc = mob.get_center().copy()
-            state = {"s": 1.0}
-
-            class _Zoom(Animation):
-                def interpolate_mobject(self, alpha):
-                    s_now = 0.9 + 0.1 * alpha
-                    mob.scale(s_now / state["s"], about_point=fc)
-                    state["s"] = s_now
-                    mob.move_to(fc + DOWN * 0.18 * (1 - alpha))
-
-            scene.add(mob)
-            scene.play(pop_in(mob), _Zoom(mob), run_time=1.0, rate_func=EASE.expressive_enter)
-            mob.move_to(fc)
-        elif kind == "write":
-            scene.play(write_rtl(mob), run_time=0.8, rate_func=EASE.enter)
-        elif kind == "fade":
-            scene.play(pop_in(mob), run_time=0.55, rate_func=EASE.enter)
-        else:
-            scene.play(pop_in(mob, shift=UP * 0.3), run_time=0.6, rate_func=EASE.enter)
+        _play_cine_step(scene, mob, kind)
     plate_mob.clear_updaters()
     store_shot(scene, Group(plate_mob, *([head] if head is not None else []), *mobs))
     if lock_hud:
@@ -1117,39 +1122,6 @@ def mobile_portrait_card(
     return card
 
 
-def uniform_portrait_cards(
-    specs: list[dict],
-    *,
-    width: float = 2.35,
-    height: float = 2.60,
-    border_width: int = 10,
-    caption_width: float = 3.9,
-):
-    """Build multiple bordered portrait cards guaranteeing exact identical `(width, height)` frames."""
-    from components.realmedia import enforce_uniform_portrait_dimensions
-
-    cards = []
-    for spec in specs:
-        cards.append(
-            mobile_portrait_card(
-                spec["person_key"],
-                spec["name"],
-                role=spec.get("role"),
-                width=width,
-                height=height,
-                border=spec.get("border", GOLD),
-                border_width=border_width,
-                focus=spec.get("focus", (0.5, 0.22)),
-                caption_width=spec.get("caption_width", caption_width),
-            )
-        )
-    enforce_uniform_portrait_dimensions([c.portrait for c in cards], width=width, height=height)
-    for c in cards:
-        c.caption.next_to(c.portrait, DOWN, buff=0.14)
-        c.caption.align_to(c.portrait, RIGHT)
-    return cards
-
-
 def cine_linear_hud(scene, plate_mob, head, steps: list, **kwargs):
     """Linear kinetic shot runner with guaranteed persistent top-left logo z-index registration."""
     if getattr(scene, "animate_mode", False):
@@ -1194,7 +1166,7 @@ __all__ = [
     "plaque",
     "paper", "container", "seat", "chair",
     "link", "pulse", "_pulse_seq", "_hdr_kw",
-    "mobile_portrait_card", "uniform_portrait_cards",
+    "mobile_portrait_card",
     "MAX_KINETIC_SEGMENT_SEC", "kinetic_hold", "kb_wait",
     "lock_2d_hud", "cue_word_timestamps", "cine", "cine_linear_hud", "play_rehook_beat",
     "show_shot", "cine_cued", "cine_graph", "cine_linear",
