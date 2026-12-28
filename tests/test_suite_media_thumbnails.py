@@ -170,11 +170,15 @@ def test_shipped_variant_b_covers_intact_and_two_cover_rule(tmp_path: Path):
     pil_img = pytest.importorskip("PIL.Image")
     with pil_img.open(yt_4k) as im:
         assert im.size == (3840, 2160)
+    assert yt_4k.stat().st_size <= thumbnail_gen.YOUTUBE_MAX_UPLOAD_BYTES
     with pil_img.open(fb_1080) as im:
         assert im.size == (1920, 1080)
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest.get("has_tricolor_bar") is True
+    assert manifest.get("font_family") == "Kufam"
+    assert "kufam" in str(manifest.get("font_file", "")).lower()
+    assert manifest.get("question_count") == 2
     for scope_obj in (
         manifest,
         manifest["platform_covers"]["youtube-4k"],
