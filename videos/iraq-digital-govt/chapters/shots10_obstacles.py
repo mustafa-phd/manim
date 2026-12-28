@@ -422,10 +422,19 @@ class S81dLocal(ShotScene):
             card_width=5.00,
             opacity=0.82,
         )
-        detail = big(
-            f"أريبا {ar_numeric_expr('1%')} و 100 دينار · المنصة {ar_numeric_expr('1%')} أو {ar_numeric_expr('1.5%')}",
-            size=38,
-            color=TEAL,
+        detail = rtl_row(
+            label_plate(
+                ar("Areeba", size=38, color=TEAL, allow_latin=True),
+                color=TEAL,
+                pad_x=0.18,
+                pad_y=0.06,
+            ),
+            ar(
+                f"بـ {ar_numeric_expr('1%')} + 100 د.ع · المنصة {ar_numeric_expr('1%')}–{ar_numeric_expr('1.5%')}",
+                size=38,
+                color=TEAL,
+            ),
+            buff=0.16,
         )
         body = Group(kpis, detail).arrange(DOWN, buff=0.30, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.24)
@@ -456,27 +465,34 @@ class S81d2Small(ShotScene):
             icon_name="exclamation-triangle-fill",
             value_size=48,
             label_size=38,
-            width=4.35,
+            width=4.85,
             opacity=0.82,
+        )
+        en_chip = label_plate(
+            ar("Areeba + SwiftPay IQ", size=38, color=VIOLET, allow_latin=True),
+            color=VIOLET,
+            pad_x=0.24,
+            pad_y=0.06,
         )
         detail = glass_card(
             "طبقتان مو وحدة",
-            body="أريبا 100 د.ع + حد المنصة 100 د.ع",
+            body="البوابة 100 د.ع + المنصة 100 د.ع",
             accent=VIOLET,
             icon_name="receipt",
-            width=5.55,
-            min_height=2.35,
+            width=4.95,
+            min_height=2.05,
             title_size=38,
             body_size=38,
             content_align="top",
         )
-        row = card_row([kpi, detail], buff=0.26, aligned_edge=UP, rtl=True)
-        grid.place_in_body(row, header_mob=hdr, gap=0.20)
+        row = card_row([kpi, detail], buff=0.22, aligned_edge=UP, rtl=True)
+        body = Group(en_chip, row).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.14)
 
         def go(scene):
-            scene.play(_pulse_seq((kpi, detail), scale=1.04))
+            scene.play(_pulse_seq((en_chip, kpi, detail), scale=1.04))
 
-        cine(self, p, None, [hdr, kpi, detail], motion=go)
+        cine(self, p, None, [hdr, en_chip, kpi, detail], motion=go)
 
 
 class S81eAlternatives(ShotScene):
@@ -515,7 +531,7 @@ class S81eAlternatives(ShotScene):
                 content_align="top",
             ),
             glass_card(
-                "أريبا",
+                "البوابة الدولية",
                 body="عمولة + منصة",
                 accent=CORAL,
                 icon_name="shield-lock-fill",
@@ -527,8 +543,16 @@ class S81eAlternatives(ShotScene):
             ),
         ]
         row = card_row(cards, buff=0.22, aligned_edge=UP, rtl=True)
-        grid.place_in_body(row, header_mob=hdr, gap=0.18)
-        cine(self, p, None, [hdr, row], motion=pulse(*cards))
+        areeba_chip = label_plate(
+            ar("Areeba", size=38, color=CORAL, allow_latin=True),
+            color=CORAL,
+            pad_x=0.24,
+            pad_y=0.08,
+        )
+        areeba_chip.next_to(cards[2], DOWN, buff=0.18)
+        body = Group(row, areeba_chip)
+        grid.place_in_body(body, header_mob=hdr, gap=0.16)
+        cine(self, p, None, [hdr, row, areeba_chip], motion=pulse(*cards, areeba_chip))
 
 
 class S82EcommerceSystem(ShotScene):
