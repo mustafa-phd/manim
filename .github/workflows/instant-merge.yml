@@ -405,7 +405,45 @@ jobs:
 
           warm_main_ci_cache() {
             local target_ref="${BASE_REF:-main}"
-            echo "Dispatching ci.yml on '${target_ref}' to warm main-branch caches after merge..."
+            local target_git_ref="refs/heads/${target_ref}"
+            local warmup_reason=""
+            local venv_cache_count=""
+
+            # 1. Check whether the merged PR modified pyproject.toml (the venv cache key input).
+            if run_gh_with_retry gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/pulls/${PR_NUMBER}/files" -F "per_page=100" --jq '.[].filename'; then
+              if grep -Fxq "pyproject.toml" <<< "$GH_STDOUT"; then
+                warmup_reason="PR #${PR_NUMBER} modified pyproject.toml"
+              fi
+            else
+              echo "WARNING: Failed to list files for PR #${PR_NUMBER} (exit=${GH_RC}): $(flatten_msg "${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"); falling back to dispatching ci.yml warmup." >&2
+              warmup_reason="PR files API query failed (safe fallback)"
+            fi
+
+            # 2. If pyproject.toml did not change, check whether target_ref already holds a venv-Linux-py3.12- cache.
+            if [ -z "$warmup_reason" ]; then
+              if run_gh_with_retry gh api -X GET "repos/$GITHUB_REPOSITORY/actions/caches" \
+                -f "ref=${target_git_ref}" \
+                -f "key=venv-Linux-py3.12-" \
+                -F "per_page=1" \
+                --jq '.total_count // (.actions_caches | length) // 0'; then
+                venv_cache_count=$(printf '%s' "${GH_STDOUT:-0}" | tr -d '[:space:]')
+                if ! [[ "$venv_cache_count" =~ ^[0-9]+$ ]]; then
+                  warmup_reason="unexpected cache count response '${venv_cache_count}' (safe fallback)"
+                elif [ "$venv_cache_count" -eq 0 ]; then
+                  warmup_reason="${target_git_ref} lacks a venv-Linux-py3.12- cache"
+                fi
+              else
+                echo "WARNING: Failed to query Actions caches for ${target_git_ref} (exit=${GH_RC}): $(flatten_msg "${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"); falling back to dispatching ci.yml warmup." >&2
+                warmup_reason="Actions cache API query failed (safe fallback)"
+              fi
+            fi
+
+            if [ -z "$warmup_reason" ]; then
+              echo "Skipping ci.yml warmup on '${target_ref}': PR #${PR_NUMBER} did not modify pyproject.toml and ${target_git_ref} already has an active venv-Linux-py3.12- cache (count=${venv_cache_count})."
+              return 0
+            fi
+
+            echo "Dispatching ci.yml on '${target_ref}' to warm main-branch caches after merge (reason: ${warmup_reason})..."
             if run_gh_with_retry gh workflow run ci.yml --repo "${{ github.repository }}" --ref "$target_ref"; then
               echo "Successfully dispatched ci.yml on '${target_ref}'."
             else
