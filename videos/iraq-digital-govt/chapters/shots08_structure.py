@@ -772,7 +772,7 @@ class S62NameShrunk(ShotScene):
         r_seal = Circle(radius=0.22, color=GOLD, fill_color=GOLD, fill_opacity=0.22, stroke_width=2.6)
         r_head = ar_title("قرار البرلمان", size=42, color=GOLD, max_width=4.2, alignment="RIGHT", strict_single_line=True)
         r_top = rtl_row(r_seal, r_head, buff=0.20)
-        r_l1 = ar_title("الاقتصاد والحوكمة", size=38, color=CREAM, max_width=5.3, alignment="RIGHT", strict_single_line=True)
+        r_l1 = ar_title("الاقتصاد الرقمي", size=38, color=CREAM, max_width=5.3, alignment="RIGHT", strict_single_line=True)
         r_l2 = ar_title("والعلوم والتكنولوجيا", size=38, color=TEAL, max_width=5.3, alignment="RIGHT", strict_single_line=True)
         r_inner = rtl_stack(r_top, divider(color=GOLD, width=4.7, stroke_width=2.0, opacity=0.55), r_l1, r_l2, buff=0.24, aligned_edge=RIGHT)
         r_inner.match_x(r_sheet).match_y(r_sheet)
@@ -782,7 +782,7 @@ class S62NameShrunk(ShotScene):
         l_dots = VGroup(Dot(radius=0.06, color=CORAL), Dot(radius=0.06, color=GOLD), Dot(radius=0.06, color=TEAL)).arrange(RIGHT, buff=0.10)
         l_head = ar_title("الموقع الرسمي", size=42, color=CORAL, max_width=4.2, alignment="RIGHT", strict_single_line=True)
         l_top = rtl_row(l_head, l_dots, buff=0.28)
-        l_l1 = ar_title("الاقتصاد والحوكمة", size=38, color=CREAM, max_width=5.3, alignment="RIGHT", strict_single_line=True)
+        l_l1 = ar_title("الاقتصاد الرقمي", size=38, color=CREAM, max_width=5.3, alignment="RIGHT", strict_single_line=True)
         l_dropped = ar_title("والعلوم والتكنولوجيا", size=38, color=SOFT, max_width=5.3, alignment="RIGHT", strict_single_line=True)
         redact_bar = Line(
             l_dropped.get_left(),
