@@ -79,6 +79,8 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     "kpi_row_rtl": ("components.charts", "kpi_row_rtl"),
     # icons
     "SUPPORTED_PACKS": ("components.icons", "SUPPORTED_PACKS"),
+    "PAIRED_ICON_SCALE": ("components.icons", "PAIRED_ICON_SCALE"),
+    "paired_icon_height": ("components.icons", "paired_icon_height"),
     "load_icon": ("components.icons", "load_icon"),
     "simple_icon": ("components.icons", "simple_icon"),
     "load_icon_svg_text": ("components.icons", "load_icon_svg_text"),

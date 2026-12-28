@@ -153,7 +153,8 @@
     ],
     "emblem_path": "assets/emblems/modeg-icon.jpg",
     "banner_path": "assets/emblems/modeg-bg.png",
-    "hero_render_mode": "modeg_indigo_identity"
+    "hero_render_mode": "modeg_indigo_identity",
+    "font_family": "Kufam"
   },
   "media_asset_bases": {
     "shots01_opening.py": "",

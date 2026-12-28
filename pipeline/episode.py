@@ -49,6 +49,42 @@ _CANONICAL_WORK_DIRS = (
 )
 
 
+def _validate_plugin_relpath(
+    raw: Any,
+    *,
+    label: str,
+    base_dir: Path | None = None,
+    allow_empty: bool = False,
+    allow_slash: bool = True,
+) -> str:
+    """Validate a relative path declared inside ``episode.json`` against traversal and absolute escapes."""
+    text = str(raw or "").strip()
+    if not text:
+        if allow_empty:
+            return ""
+        raise ValueError(f"Empty {label} in episode.json is forbidden.")
+    if "\x00" in text or any(ord(ch) < 32 or ord(ch) == 127 for ch in text):
+        raise ValueError(f"Unsafe {label} {raw!r}: contains NUL byte or control character.")
+    has_drive = len(text) >= 2 and text[1] == ":" and text[0].isascii() and text[0].isalpha()
+    if text.startswith(("/", "\\")) or has_drive or Path(text).is_absolute():
+        raise ValueError(f"Absolute path is forbidden in {label}: {raw!r}")
+    norm = text.replace("\\", "/")
+    if not allow_slash and "/" in norm:
+        raise ValueError(f"Path separator is forbidden in {label}: {raw!r}")
+    parts = [p for p in norm.split("/") if p]
+    if not parts or any(p in (".", "..") for p in parts):
+        raise ValueError(f"Path traversal is forbidden in {label}: {raw!r}")
+    cleaned = "/".join(parts)
+    if base_dir is not None:
+        base_resolved = Path(base_dir).resolve()
+        resolved = (base_resolved / cleaned).resolve()
+        if not resolved.is_relative_to(base_resolved):
+            raise ValueError(
+                f"Unsafe {label} {raw!r}: resolves to {resolved}, outside {base_resolved}."
+            )
+    return cleaned
+
+
 @dataclass(frozen=True)
 class EpisodeChapterSpec:
     """Typed chapter declaration loaded from ``videos/<slug>/episode.json``."""
@@ -60,10 +96,15 @@ class EpisodeChapterSpec:
     title_en: str = ""
     shot_deps: tuple[str, ...] = ()
 
+    def __post_init__(self) -> None:
+        _validate_plugin_relpath(self.driver, label="chapter.driver")
+        for dep in self.shot_deps:
+            _validate_plugin_relpath(dep, label="chapter.shot_deps")
+
 
 @dataclass(frozen=True)
 class EpisodeThumbnailSpec:
-    """Typed thumbnail cover copy and emblem configuration from ``episode.json``."""
+    """Typed thumbnail cover copy, font, and emblem configuration from ``episode.json``."""
 
     headline_line1: str = ""
     headline_line2: str = ""
@@ -71,6 +112,11 @@ class EpisodeThumbnailSpec:
     emblem_path: str = ""
     banner_path: str = ""
     hero_render_mode: str = "editorial_indigo"
+    font_family: str = ""
+
+    def __post_init__(self) -> None:
+        _validate_plugin_relpath(self.emblem_path, label="thumbnail.emblem_path", allow_empty=True)
+        _validate_plugin_relpath(self.banner_path, label="thumbnail.banner_path", allow_empty=True)
 
 
 @dataclass(frozen=True)
@@ -100,6 +146,26 @@ class EpisodePlugin:
     media_asset_bases: Mapping[str, str] = field(default_factory=dict)
     phone_tiles: tuple[str, ...] = ()
     schema_version: int = 1
+
+    def __post_init__(self) -> None:
+        _validate_plugin_relpath(self.script_filename, label="script_filename")
+        if self.output_stem:
+            _validate_plugin_relpath(self.output_stem, label="output_stem", allow_slash=False)
+        _validate_plugin_relpath(self.chapters_dir, label="chapters_dir")
+        _validate_plugin_relpath(self.clips_dir, label="clips_dir")
+        _validate_plugin_relpath(self.captions_dir, label="captions_dir")
+        _validate_plugin_relpath(self.thumbnails_dir, label="thumbnails_dir")
+        for f in self.strict_hold_shot_files:
+            _validate_plugin_relpath(f, label="strict_hold_shot_files")
+        _validate_plugin_relpath(
+            self.closing_promise_shot_file, label="closing_promise_shot_file", allow_empty=True
+        )
+        for rel_src, _scene, png in self.smoke_targets:
+            _validate_plugin_relpath(rel_src, label="smoke_targets.source")
+            _validate_plugin_relpath(png, label="smoke_targets.png", allow_slash=False)
+        for k, v in self.media_asset_bases.items():
+            _validate_plugin_relpath(k, label="media_asset_bases.key", allow_slash=False)
+            _validate_plugin_relpath(v, label="media_asset_bases.value", allow_empty=True)
 
     def chapter_tuples(self, episode_rel: str) -> list[tuple[int, str, str, str]]:
         return [
@@ -263,7 +329,13 @@ def _validate_slug(name: str) -> str:
     return cleaned
 
 
-def _parse_episode_plugin_dict(data: Mapping[str, Any], *, expected_slug: str | None = None) -> EpisodePlugin:
+def _parse_episode_plugin_dict(
+    data: Mapping[str, Any],
+    *,
+    expected_slug: str | None = None,
+    repo_root: Path | None = None,
+    episode_dir: Path | None = None,
+) -> EpisodePlugin:
     if not isinstance(data, Mapping):
         raise ValueError("episode.json root must be a JSON object")
     slug = _validate_slug(str(data.get("slug") or expected_slug or ""))
@@ -275,25 +347,38 @@ def _parse_episode_plugin_dict(data: Mapping[str, Any], *, expected_slug: str | 
     if "\u063a\u0648\u063a\u0644" in title_ar:
         raise ValueError("episode.json must use 'كوكل' (never 'غوغل').")
 
+    ep_base = Path(episode_dir).resolve() if episode_dir is not None else None
+    repo_base = Path(repo_root).resolve() if repo_root is not None else None
+
     raw_chapters = data.get("chapters") or ()
     chapters: list[EpisodeChapterSpec] = []
     for item in raw_chapters:
         if not isinstance(item, Mapping):
             raise ValueError(f"episode.json for {slug!r} has non-object chapter entry")
+        driver = _validate_plugin_relpath(item["driver"], label="chapter.driver", base_dir=ep_base)
+        shot_deps = tuple(
+            _validate_plugin_relpath(d, label="chapter.shot_deps", base_dir=ep_base)
+            for d in (item.get("shot_deps") or ())
+            if str(d).strip()
+        )
         chapters.append(
             EpisodeChapterSpec(
                 index=int(item["index"]),
-                driver=str(item["driver"]).strip(),
+                driver=driver,
                 scene=str(item["scene"]).strip(),
                 title_ar=str(item.get("title_ar") or "").strip(),
                 title_en=str(item.get("title_en") or "").strip(),
-                shot_deps=tuple(str(d).strip() for d in (item.get("shot_deps") or ()) if str(d).strip()),
+                shot_deps=shot_deps,
             )
         )
 
     raw_smoke = data.get("smoke_targets") or ()
     smoke_targets = tuple(
-        (str(t[0]).strip(), str(t[1]).strip(), str(t[2]).strip())
+        (
+            _validate_plugin_relpath(t[0], label="smoke_targets.source", base_dir=ep_base),
+            str(t[1]).strip(),
+            _validate_plugin_relpath(t[2], label="smoke_targets.png", allow_slash=False),
+        )
         for t in raw_smoke
         if isinstance(t, (list, tuple)) and len(t) == 3
     )
@@ -305,17 +390,37 @@ def _parse_episode_plugin_dict(data: Mapping[str, Any], *, expected_slug: str | 
         subtitle_pillars=tuple(
             str(p).strip() for p in (raw_thumb.get("subtitle_pillars") or ()) if str(p).strip()
         ),
-        emblem_path=str(raw_thumb.get("emblem_path") or "").strip(),
-        banner_path=str(raw_thumb.get("banner_path") or "").strip(),
+        emblem_path=_validate_plugin_relpath(
+            raw_thumb.get("emblem_path") or "",
+            label="thumbnail.emblem_path",
+            base_dir=repo_base,
+            allow_empty=True,
+        ),
+        banner_path=_validate_plugin_relpath(
+            raw_thumb.get("banner_path") or "",
+            label="thumbnail.banner_path",
+            base_dir=repo_base,
+            allow_empty=True,
+        ),
         hero_render_mode=str(raw_thumb.get("hero_render_mode") or "editorial_indigo").strip(),
+        font_family=str(raw_thumb.get("font_family") or "").strip(),
     )
 
     raw_bases = data.get("media_asset_bases")
-    media_bases = (
-        {str(k).strip(): str(v).strip() for k, v in raw_bases.items() if str(k).strip()}
-        if isinstance(raw_bases, Mapping)
-        else {}
-    )
+    media_bases: dict[str, str] = {}
+    if isinstance(raw_bases, Mapping):
+        assets_real_base = (repo_base / "assets" / "real") if repo_base is not None else None
+        for k, v in raw_bases.items():
+            if not str(k).strip():
+                continue
+            clean_k = _validate_plugin_relpath(k, label="media_asset_bases.key", allow_slash=False)
+            clean_v = _validate_plugin_relpath(
+                v,
+                label=f"media_asset_bases[{clean_k!r}]",
+                base_dir=assets_real_base,
+                allow_empty=True,
+            )
+            media_bases[clean_k] = clean_v
 
     return EpisodePlugin(
         slug=slug,
@@ -326,16 +431,35 @@ def _parse_episode_plugin_dict(data: Mapping[str, Any], *, expected_slug: str | 
         channel_handle=str(data.get("channel_handle") or "@alfarqadiiraq").strip(),
         source_language=str(data.get("source_language") or "ar-IQ").strip(),
         target_language=str(data.get("target_language") or "en").strip(),
-        script_filename=str(data.get("script_filename") or "script.txt").strip(),
-        output_stem=str(data.get("output_stem") or slug.replace("-", "_")).strip(),
-        chapters_dir=str(data.get("chapters_dir") or "chapters").strip(),
-        clips_dir=str(data.get("clips_dir") or "clips").strip(),
-        captions_dir=str(data.get("captions_dir") or "captions").strip(),
-        thumbnails_dir=str(data.get("thumbnails_dir") or "thumbnails").strip(),
-        strict_hold_shot_files=tuple(
-            str(x).strip() for x in (data.get("strict_hold_shot_files") or ()) if str(x).strip()
+        script_filename=_validate_plugin_relpath(
+            data.get("script_filename") or "script.txt", label="script_filename", base_dir=ep_base
         ),
-        closing_promise_shot_file=str(data.get("closing_promise_shot_file") or "").strip(),
+        output_stem=_validate_plugin_relpath(
+            data.get("output_stem") or slug.replace("-", "_"), label="output_stem", allow_slash=False
+        ),
+        chapters_dir=_validate_plugin_relpath(
+            data.get("chapters_dir") or "chapters", label="chapters_dir", base_dir=ep_base
+        ),
+        clips_dir=_validate_plugin_relpath(
+            data.get("clips_dir") or "clips", label="clips_dir", base_dir=ep_base
+        ),
+        captions_dir=_validate_plugin_relpath(
+            data.get("captions_dir") or "captions", label="captions_dir", base_dir=ep_base
+        ),
+        thumbnails_dir=_validate_plugin_relpath(
+            data.get("thumbnails_dir") or "thumbnails", label="thumbnails_dir", base_dir=ep_base
+        ),
+        strict_hold_shot_files=tuple(
+            _validate_plugin_relpath(x, label="strict_hold_shot_files", base_dir=ep_base)
+            for x in (data.get("strict_hold_shot_files") or ())
+            if str(x).strip()
+        ),
+        closing_promise_shot_file=_validate_plugin_relpath(
+            data.get("closing_promise_shot_file") or "",
+            label="closing_promise_shot_file",
+            base_dir=ep_base,
+            allow_empty=True,
+        ),
         forbidden_cover_keys=tuple(
             str(x).strip()
             for x in (data.get("forbidden_cover_keys") or ("vertical-9x16", "shorts", "vertical"))
@@ -373,7 +497,7 @@ def load_episode_plugin(
     if "\u063a\u0648\u063a\u0644" in raw_text:
         raise ValueError(f"Forbidden spelling in {manifest_path}: use 'كوكل' instead of 'غوغل'.")
     payload = json.loads(raw_text)
-    plugin = _parse_episode_plugin_dict(payload, expected_slug=slug)
+    plugin = _parse_episode_plugin_dict(payload, expected_slug=slug, repo_root=root, episode_dir=ep_dir)
     _EPISODE_PLUGIN_CACHE[cache_key] = plugin
     return plugin
 

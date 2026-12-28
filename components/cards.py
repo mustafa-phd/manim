@@ -13,6 +13,7 @@ from components.arabic import ar_bullets, ar_paragraph
 from components.badges import (CORAL, CREAM, GOLD, TEAL, bignum,
                                divider, ensure_contrast,
                                fit_arabic_text, icon_badge, pct_num)
+from components.icons import paired_icon_height
 from components.layout import fit as _fit_mob
 from components.plates import atomic_save_image as atomic_save_image
 from components.tokens import (C, MIN_FONT_SIZE, SIZE, WCAG_AA_LARGE,
@@ -106,22 +107,33 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
     max_inner = max(2.2, float(width) - right_pad - left_pad)
 
     parts = []
+    ic = None
     if icon_name and is_right:
-        ic = icon_badge(icon_name, safe_accent, size=0.76, shape="rounded", bg=eff_bg)
         t_mob = fit_arabic_text(
-            title, max_width=max(1.8, max_inner - ic.width - 0.24),
+            title, max_width=max(1.8, max_inner - 1.00),
             size=safe_title_pt, color=fg_title, max_lines=2, aligned_edge=aligned_edge,
         )
+        ic_dim = paired_icon_height(t_mob, min_height=0.54, max_height=min(1.25, max_inner * 0.36))
+        avail_title_w = max(1.8, max_inner - ic_dim - 0.24)
+        if float(t_mob.width) > avail_title_w + 1e-4:
+            t_mob = fit_arabic_text(
+                title, max_width=avail_title_w,
+                size=safe_title_pt, color=fg_title, max_lines=2, aligned_edge=aligned_edge,
+            )
+            ic_dim = paired_icon_height(t_mob, min_height=0.54, max_height=min(1.25, max_inner * 0.36))
+        ic = icon_badge(icon_name, safe_accent, size=ic_dim, shape="rounded", bg=eff_bg)
         t_mob.next_to(ic, LEFT, buff=0.24)
         ic.set_y(t_mob.get_center()[1])
         parts.append(Group(t_mob, ic))
     else:
-        if icon_name:
-            parts.append(icon_badge(icon_name, safe_accent, size=0.84, shape="circle", bg=eff_bg))
         t_mob = fit_arabic_text(
             title, max_width=max_inner,
             size=safe_title_pt, color=fg_title, max_lines=2, aligned_edge=aligned_edge,
         )
+        if icon_name:
+            ic_dim = paired_icon_height(t_mob, min_height=0.56, max_height=min(1.25, max_inner * 0.36))
+            ic = icon_badge(icon_name, safe_accent, size=ic_dim, shape="circle", bg=eff_bg)
+            parts.append(ic)
         parts.append(t_mob)
 
     if subtitle:
@@ -154,6 +166,8 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
     card = Group(bg, content)
     card.shell = bg
     card.content = content
+    card.icon_mob = ic
+    card.title_mob = t_mob
     card._info_spec = {
         "kind": "info",
         "width": w,
@@ -223,32 +237,48 @@ def glass_card(
     max_inner = max(2.2, float(width) - right_pad - left_pad)
 
     parts = []
+    ic = None
+    max_ic_cap = min(1.20, max_inner * 0.34)
+    if budget is not None:
+        max_ic_cap = min(max_ic_cap, max(0.56, budget * 0.34))
     if icon_name:
-        ic = icon_badge(icon_name, safe_accent, size=0.72, shape="rounded", bg=eff_bg)
         t_mob = fit_arabic_text(
             str(title),
-            max_width=max(1.8, max_inner - ic.width - 0.22),
+            max_width=max(1.8, max_inner - 0.96),
             size=max(MIN_FONT_SIZE, int(title_size)),
             color=fg_title,
             bg=eff_bg,
             max_lines=2,
             aligned_edge=aligned_edge,
         )
-        t_mob.next_to(ic, LEFT, buff=0.22)
-        ic.set_y(t_mob.get_center()[1])
-        parts.append(Group(t_mob, ic))
-    else:
-        parts.append(
-            fit_arabic_text(
+        ic_dim = paired_icon_height(t_mob, min_height=0.54, max_height=max_ic_cap)
+        avail_title_w = max(1.8, max_inner - ic_dim - 0.22)
+        if float(t_mob.width) > avail_title_w + 1e-4:
+            t_mob = fit_arabic_text(
                 str(title),
-                max_width=max_inner,
+                max_width=avail_title_w,
                 size=max(MIN_FONT_SIZE, int(title_size)),
                 color=fg_title,
                 bg=eff_bg,
                 max_lines=2,
                 aligned_edge=aligned_edge,
             )
+            ic_dim = paired_icon_height(t_mob, min_height=0.54, max_height=max_ic_cap)
+        ic = icon_badge(icon_name, safe_accent, size=ic_dim, shape="rounded", bg=eff_bg)
+        t_mob.next_to(ic, LEFT, buff=0.22)
+        ic.set_y(t_mob.get_center()[1])
+        parts.append(Group(t_mob, ic))
+    else:
+        t_mob = fit_arabic_text(
+            str(title),
+            max_width=max_inner,
+            size=max(MIN_FONT_SIZE, int(title_size)),
+            color=fg_title,
+            bg=eff_bg,
+            max_lines=2,
+            aligned_edge=aligned_edge,
         )
+        parts.append(t_mob)
 
     if body or bullets:
         rule_op = _safe_ui_opacity(safe_accent, eff_bg, 0.80)
@@ -328,6 +358,8 @@ def glass_card(
     card = Group(shell, content)
     card.shell = shell
     card.content = content
+    card.icon_mob = ic
+    card.title_mob = t_mob
     card._height_budget_exceeded = budget_exceeded
     card._glass_spec = {
         "kind": "glass",
@@ -531,11 +563,13 @@ def equalize_card_heights(cards, target_height=None):
                 _resize_card_height(c, eff_h)
 
     if len(portraits) >= 2 or (portraits and target_height is not None):
-        from components.realmedia import enforce_uniform_portrait_dimensions
+        from components.realmedia import PORTRAIT_ASPECT_RATIO, enforce_uniform_portrait_dimensions
 
         portrait_mobs = [getattr(c, "portrait", c) for c in portraits]
         p_h = float(target_height) if target_height is not None else max(float(p.height) for p in portrait_mobs)
-        p_w = max(float(p.width) for p in portrait_mobs)
+        ref = portrait_mobs[0]
+        ref_ratio = (float(ref.width) / float(ref.height)) if float(ref.height) > 1e-6 else PORTRAIT_ASPECT_RATIO
+        p_w = p_h * ref_ratio
         enforce_uniform_portrait_dimensions(portrait_mobs, width=p_w, height=p_h)
         for c in portraits:
             if hasattr(c, "portrait") and hasattr(c, "caption"):

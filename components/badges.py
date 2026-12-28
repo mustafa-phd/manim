@@ -15,7 +15,7 @@ from components.arabic import (ar, ar_numeric_markup,
                                split_arabic_lines as _split_arabic_lines)
 from components.icons import (ICONS_ROOT, _harmonious_secondary_color,
                               flatten_icon_layers as _flatten,
-                              load_icon, resolve_icon_path)
+                              load_icon, paired_icon_height, resolve_icon_path)
 from components.layout import fit as _fit_mob
 from components.tokens import (C, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE,
                                alpha_composite_hex, best_text_color,
@@ -336,7 +336,9 @@ def fit_arabic_text(text, max_width, size=MIN_FONT_SIZE, color=CREAM, bg=None,
             grp._effective_font_size = line_pt
             grp._orig_height = float(grp.height)
             grp._orig_width = float(grp.width)
+            grp._is_multiline_text = True
             _fit_mob(grp, max_width=max_width, min_font_size=min_font_size)
+            grp._line_height = max(float(sub.height) for sub in grp.submobjects) if grp.submobjects else float(grp.height)
             best_grp = grp
             if grp.width <= max_width + 1e-6:
                 return grp
@@ -385,22 +387,34 @@ def pill(text, color, pad_x=0.62, pad_y=0.38, fill=C.BG,
 
 def status_chip(label_text, accent=GOLD, icon_name=None, fill=C.BG,
                 size=40, pad_x=0.45, pad_y=0.24, max_width=5.2):
-    """Parameterized RTL status chip with adapted icon badge and auto-contrast."""
+    """Parameterized RTL status chip with adapted 1.33x icon badge and auto-contrast."""
     fg = _text_color(CREAM, fill)
     safe_accent = _ui_color(accent, fill)
     txt = fit_arabic_text(label_text, max_width=max_width, size=size, color=fg, bg=fill, max_lines=2)
+    ic = None
     if icon_name:
-        ic_h = max(0.40, min(0.58, txt.height * 0.95))
-        ic = safe_deep_icon(icon_name, safe_accent, fill, height=ic_h, max_width=ic_h * 1.15)
+        ic_dim = paired_icon_height(txt, min_height=0.48, max_height=0.96)
+        ic = icon_badge(
+            icon_name,
+            safe_accent,
+            size=ic_dim,
+            shape="rounded",
+            fill=C.SURFACE_DEEP,
+            bg=fill,
+            stroke_width=1.8,
+        )
         content = Group(txt, ic).arrange(RIGHT, buff=0.22)
     else:
         content = txt
-    return label_plate(content, color=safe_accent, pad_x=pad_x, pad_y=pad_y, fill=fill)
+    chip = label_plate(content, color=safe_accent, pad_x=pad_x, pad_y=pad_y, fill=fill)
+    chip.text_mob = txt
+    chip.icon_mob = ic
+    return chip
 
 
 def institutional_seal(label_text, accent=CORAL, fill=C.CRIMSON_DARK, icon_name="shield-slash-fill",
                        size=46, pad_x=0.52, pad_y=0.28, max_width=5.6):
-    """High-contrast double-bordered institutional status seal with adapted RTL icon.
+    """High-contrast double-bordered institutional status seal with adapted 1.33x RTL icon badge.
 
     Measures its double frame directly from the rendered Arabic text (so initial-baa
     dot centering and WCAG 2.2 AA contrast are enforced at the root component level).
@@ -408,8 +422,9 @@ def institutional_seal(label_text, accent=CORAL, fill=C.CRIMSON_DARK, icon_name=
     fg = _text_color(CREAM, fill)
     safe_accent = _ui_color(accent, fill)
     txt = fit_arabic_text(label_text, max_width=max_width, size=size, color=fg, bg=fill, max_lines=2)
+    ic = None
     if icon_name:
-        ic_dim = max(0.54, min(0.76, txt.height * 1.25))
+        ic_dim = paired_icon_height(txt, min_height=0.54, max_height=1.10)
         ic = icon_badge(
             icon_name,
             safe_accent,
@@ -436,7 +451,10 @@ def institutional_seal(label_text, accent=CORAL, fill=C.CRIMSON_DARK, icon_name=
     )
     content.move_to(outer.get_center())
     inner.move_to(outer.get_center())
-    return Group(outer, inner, content)
+    seal = Group(outer, inner, content)
+    seal.text_mob = txt
+    seal.icon_mob = ic
+    return seal
 
 
 def _hero_plaque(mob, color, pad_x=0.42, pad_y=0.30, fill=C.SHADOW, opacity=0.90):
@@ -475,34 +493,19 @@ def icon_label_block(
     title_size=44,
     sub_size=38,
     max_width=6.4,
-    icon_height=0.58,
+    icon_height=None,
     buff=0.28,
     bg=C.BG,
     with_badge=True,
 ):
-    """RTL icon + label block: icon on the RIGHT, right-aligned Arabic title & optional subtitle flowing LEFT."""
+    """RTL icon + label block: styled 1.33x icon on the RIGHT, right-aligned Arabic title & optional subtitle LEFT."""
     eff_bg = C.BG if bg is None else bg
     safe_accent = _ui_color(accent, eff_bg)
     fg_title = _text_color(CREAM, eff_bg)
     fg_sub = _text_color(C.TEXT_SOFT, eff_bg)
 
-    if with_badge:
-        badge_dim = max(0.74, float(icon_height) * 1.38)
-        icon_mob = icon_badge(
-            icon_name,
-            safe_accent,
-            size=badge_dim,
-            icon_ratio=0.56,
-            shape="circle",
-            fill=C.SURFACE_CARD,
-            opacity=0.92,
-            bg=eff_bg,
-            stroke_width=2.2,
-        )
-    else:
-        icon_mob = safe_deep_icon(icon_name, safe_accent, eff_bg, height=icon_height, max_width=icon_height * 1.15)
-
-    text_max_w = max(2.0, float(max_width) - icon_mob.width - float(buff))
+    est_reserve = float(icon_height) * 1.35 if icon_height is not None else 0.84
+    text_max_w = max(2.0, float(max_width) - est_reserve - float(buff))
     t_mob = fit_arabic_text(
         str(title),
         max_width=text_max_w,
@@ -512,10 +515,47 @@ def icon_label_block(
         max_lines=2,
         aligned_edge=RIGHT,
     )
+    ic_dim = paired_icon_height(
+        t_mob,
+        min_height=0.52,
+        max_height=min(1.20, float(max_width) * 0.28),
+    )
+    final_text_max_w = max(2.0, float(max_width) - ic_dim - float(buff))
+    if float(t_mob.width) > final_text_max_w + 1e-4:
+        t_mob = fit_arabic_text(
+            str(title),
+            max_width=final_text_max_w,
+            size=max(MIN_FONT_SIZE, int(title_size)),
+            color=fg_title,
+            bg=eff_bg,
+            max_lines=2,
+            aligned_edge=RIGHT,
+        )
+        ic_dim = paired_icon_height(
+            t_mob,
+            min_height=0.52,
+            max_height=min(1.20, float(max_width) * 0.28),
+        )
+
+    if with_badge:
+        icon_mob = icon_badge(
+            icon_name,
+            safe_accent,
+            size=ic_dim,
+            icon_ratio=0.56,
+            shape="circle",
+            fill=C.SURFACE_CARD,
+            opacity=0.92,
+            bg=eff_bg,
+            stroke_width=2.2,
+        )
+    else:
+        icon_mob = safe_deep_icon(icon_name, safe_accent, eff_bg, height=ic_dim, max_width=ic_dim * 1.15)
+
     if subtitle:
         s_mob = fit_arabic_text(
             str(subtitle),
-            max_width=text_max_w,
+            max_width=final_text_max_w,
             size=max(MIN_FONT_SIZE, int(sub_size)),
             color=fg_sub,
             bg=eff_bg,
@@ -534,6 +574,7 @@ def icon_label_block(
     block = Group(text_grp, icon_mob)
     block.icon_mob = icon_mob
     block.text_mob = text_grp
+    block.title_mob = t_mob
     return block
 
 
@@ -544,7 +585,7 @@ def icon_label_list(
     title_size=42,
     sub_size=38,
     max_width=8.6,
-    icon_height=0.52,
+    icon_height=None,
     buff=0.26,
     item_buff=0.30,
     bg=C.BG,
@@ -653,8 +694,10 @@ def kpi_badge(
 
     stack = VGroup(*text_rows).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
 
+    ic = None
     if icon_name:
-        ic = icon_badge(icon_name, safe_accent, size=0.78, shape="rounded", bg=eff_bg)
+        ic_dim = paired_icon_height(val_mob, min_height=0.56, max_height=min(1.45, max_inner * 0.42))
+        ic = icon_badge(icon_name, safe_accent, size=ic_dim, shape="rounded", bg=eff_bg)
         stack.next_to(ic, LEFT, buff=0.28)
         ic.set_y(val_mob.get_center()[1])
         inner = Group(stack, ic)
@@ -692,6 +735,9 @@ def kpi_badge(
     badge.shell = shell
     badge.accent_bar = accent_strip
     badge.content = inner
+    badge.icon_mob = ic
+    badge.value_mob = val_mob
+    badge.label_mob = lbl_mob
     badge._kpi_spec = {
         "kind": "kpi",
         "width": w,

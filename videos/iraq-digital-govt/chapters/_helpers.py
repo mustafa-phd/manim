@@ -186,14 +186,14 @@ def pct_value(value: str | int | float, size: int = 72, color: str = GOLD, bg: s
 
 def framed_portrait_clean(
     person_key: str,
-    width: float = 3.2,
-    height: float = 3.8,
+    width: float = 2.6,
+    height: float = 3.9,
     *,
     border: str = GOLD,
     border_width: int = 10,
-    focus: tuple[float, float] = (0.5, 0.25),
+    focus: tuple[float, float] = (0.5, 0.22),
 ):
-    """Render an owner-supplied person portrait from `assets/people/` with a mandatory clean border."""
+    """Render an owner-supplied 2:3 person portrait from `assets/people/` with a mandatory clean border."""
     from components.realmedia import framed_portrait
 
     bw = max(8, int(border_width))
@@ -209,13 +209,13 @@ def framed_portrait_clean(
 
 def portrait_pair_uniform(
     person_keys: list[str] | tuple[str, ...],
-    width: float = 3.2,
-    height: float = 3.8,
+    width: float = 2.6,
+    height: float = 3.9,
     *,
     border: str = GOLD,
     border_width: int = 10,
 ):
-    """Render multiple people portraits in the same shot with identical dimensions and clean borders."""
+    """Render multiple 2:3 people portraits in the same shot with identical dimensions and clean borders."""
     from components.realmedia import enforce_uniform_portrait_dimensions, framed_portrait_pair
 
     bw = max(8, int(border_width))
@@ -235,11 +235,11 @@ def portrait_card_rtl(
     name: str,
     role: str | None = None,
     *,
-    width: float = 3.2,
-    height: float = 3.8,
+    width: float = 2.6,
+    height: float = 3.9,
     border: str = GOLD,
     border_width: int = 10,
-    focus: tuple[float, float] = (0.5, 0.25),
+    focus: tuple[float, float] = (0.5, 0.22),
 ):
     """Uniform bordered person portrait paired with a crisp right-aligned Arabic name/role caption block."""
     from manim import DOWN, RIGHT, Group
