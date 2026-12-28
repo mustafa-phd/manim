@@ -3389,6 +3389,7 @@ def _handle_render_stages(args: argparse.Namespace, parser: argparse.ArgumentPar
                         audio_master.export_dubbing_stems(
                             args.voice, stems_target, timeline_path=args.timeline or merged_tl_path,
                             music_path=args.music, reference_media=mezz_out, standard=args.standard,
+                            voice_pcm=bool(args.voice_pcm),
                         )
                     ctx["profile_audio_override"] = _prepare_profile_audio_mix(args, ctx, mezz_out, args.timeline, merged_tl, "profile_mix")
                     print(f"[build_video] routing lossless mezzanine directly to --profile {args.profile} (avoiding double lossy H.264 re-encoding)")
@@ -3482,6 +3483,7 @@ def _handle_finalize_and_stems(args: argparse.Namespace, parser: argparse.Argume
                 audio_master.export_dubbing_stems(
                     args.voice, stems_target, timeline_path=resolved_tl,
                     music_path=args.music, reference_media=src_vid, standard=args.standard,
+                    voice_pcm=bool(args.voice_pcm),
                 )
             ctx["profile_audio_override"] = _prepare_profile_audio_mix(args, ctx, src_vid, resolved_tl, None, "finalize_profile_mix")
             ctx["produced_video"] = src_vid
@@ -3505,6 +3507,7 @@ def _handle_finalize_and_stems(args: argparse.Namespace, parser: argparse.Argume
         stem_res = audio_master.export_dubbing_stems(
             args.voice, stems_target, timeline_path=resolved_tl, music_path=args.music,
             reference_media=args.video, duration=args.audio_duration, standard=args.standard,
+            voice_pcm=bool(args.voice_pcm),
         )
         print(f"[build_video] exported dubbing stems -> {stem_res['out_dir']} ({stem_res['manifest_path'].name})")
 

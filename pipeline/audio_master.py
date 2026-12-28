@@ -1249,6 +1249,25 @@ def probe_video_color_space(media_path: str | Path, timeout: float = DEFAULT_FFP
     return (res.stdout or "").strip().lower()
 
 
+def probe_video_color_range(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> str:
+    """Probe the primary video stream color_range via ffprobe (returns lowercased tag or '')."""
+    safe_media = _guard_media_path(media_path, label="media_path")
+    res = subprocess.run(
+        [
+            "ffprobe", "-v", "error",
+            "-select_streams", "v:0",
+            "-show_entries", "stream=color_range",
+            "-of", "default=noprint_wrappers=1:nokey=1",
+            "--", safe_media,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=timeout,
+    )
+    return (res.stdout or "").strip().lower()
+
+
 def _resolve_input_color_range(input_color_range: str | None) -> str:
     """Normalize input color_range to FFmpeg scale in_range ('full' for pc/full/jpeg, 'tv' for limited)."""
     cr = (input_color_range or "").strip().lower()
@@ -1573,25 +1592,32 @@ def _render_sfx_bus_stem(
         grouped.setdefault(file_key, []).append((delay_ms, gain_db))
 
     mix_fmt = _mix_format_filter(use_soxr=use_soxr)
-    cmd = ["ffmpeg", "-hide_banner", "-v", "error", "-y"]
-    graph: list[str] = []
-    labels: list[str] = []
+    # Anchor the amix timeline with a finite silent stereo bed of exact `duration` so
+    # FFmpeg 6.1.1 never truncates the SFX stem when `asplit` cues end earlier than `duration`.
+    cmd = [
+        "ffmpeg", "-hide_banner", "-v", "error", "-y",
+        "-f", "lavfi", "-t", f"{duration:.6f}",
+        "-i", f"anullsrc=r={DUBBING_STEM_SAMPLE_RATE}:cl=stereo",
+    ]
+    graph: list[str] = [f"[0:a]{mix_fmt},atrim=0:{duration:.6f}[base]"]
+    labels: list[str] = ["[base]"]
     cue_counter = 0
 
     for u_idx, (file_key, instances) in enumerate(grouped.items()):
+        in_idx = u_idx + 1
         cmd.extend(["-i", _safe_ffmpeg_io_path(file_key, label=f"sfx[{u_idx}].file")])
         if len(instances) == 1:
             delay_ms, gain_db = instances[0]
             cue_counter += 1
             graph.append(
-                f"[{u_idx}:a]{mix_fmt},"
+                f"[{in_idx}:a]{mix_fmt},"
                 f"adelay={delay_ms}:all=1,volume={gain_db:.2f}dB[s{cue_counter}]"
             )
             labels.append(f"[s{cue_counter}]")
         else:
             split_labels = [f"[u{u_idx}_{j}]" for j in range(len(instances))]
             graph.append(
-                f"[{u_idx}:a]{mix_fmt},asplit={len(instances)}{''.join(split_labels)}"
+                f"[{in_idx}:a]{mix_fmt},asplit={len(instances)}{''.join(split_labels)}"
             )
             for j, (delay_ms, gain_db) in enumerate(instances):
                 cue_counter += 1
@@ -1600,7 +1626,7 @@ def _render_sfx_bus_stem(
                 )
                 labels.append(f"[s{cue_counter}]")
 
-    post = f"apad=whole_dur={duration:.6f},atrim=0:{duration:.6f},{PEAK_LIMITER_FILTER}"
+    post = f"atrim=0:{duration:.6f},{PEAK_LIMITER_FILTER}"
     _append_hierarchical_amix(graph, labels, "[sfxout]", post_filter=post)
 
     cmd.extend([
@@ -1784,7 +1810,7 @@ def build_dynamic_ducked_mix_cmd(
         per_stem_ceiling_db = None
 
     mix_fmt = _mix_format_filter(use_soxr=use_soxr)
-    is_raw_pcm = bool(voice_pcm) or v_path.suffix.lower() in {".pcm", ".raw"}
+    is_raw_pcm = (bool(voice_pcm) or v_path.suffix.lower() in {".pcm", ".raw"}) and not _is_riff_wav_file(v_path)
     pcm_input_args = (
         [
             "-f", "s16le",
@@ -1802,9 +1828,11 @@ def build_dynamic_ducked_mix_cmd(
     graph: list[str] = []
     bg_labels: list[str] = []
     # Pad voiceover to full video duration before asplit so sidechaincompress never truncates outro music.
-    # Apply TTS voice EQ/de-essing/dynamics ONLY to the dry voice bus [0:a] BEFORE mixing with music/SFX.
+    # Apply TTS voice EQ/de-essing/dynamics ONLY (include_loudnorm=False) to the dry voice bus [0:a]
+    # BEFORE mixing with music/SFX so downstream mastering runs strictly 2-pass linear loudnorm
+    # (never triple loudnorm, and never single-pass dynamic loudnorm on digital silence).
     if tts_mastering:
-        voice_prep = build_tts_mastering_filter(use_soxr=use_soxr)
+        voice_prep = build_tts_mastering_filter(use_soxr=use_soxr, include_loudnorm=False)
         voice_pad = f"{voice_prep},apad=whole_dur={dur:.6f},atrim=0:{dur:.6f}"
     else:
         voice_pad = f"{mix_fmt},apad=whole_dur={dur:.6f},atrim=0:{dur:.6f}"
@@ -2441,7 +2469,7 @@ def export_mla_audio_track(
     tmp_dir: tempfile.TemporaryDirectory[str] | None = None
     effective_dub = Path(dub_voice_path)
     try:
-        if voice_pcm or effective_dub.suffix.lower() in {".pcm", ".raw"}:
+        if (voice_pcm or effective_dub.suffix.lower() in {".pcm", ".raw"}) and not _is_riff_wav_file(effective_dub):
             tmp_dir = tempfile.TemporaryDirectory(prefix="mla_tts_")
             effective_dub = wrap_gemini_tts_pcm_to_wav(
                 effective_dub,
@@ -2536,6 +2564,7 @@ def build_concat_chapters_cmd(
     preset: str = "slow",
     fps: int = 60,
     input_color_space: str | None = None,
+    input_color_range: str | None = None,
 ) -> list[str]:
     """Construct a chapter-concatenation FFmpeg command that avoids double lossy H.264 encoding.
 
@@ -2574,9 +2603,14 @@ def build_concat_chapters_cmd(
             fps=None,
             pix_fmt=target_pix_fmt,
             input_color_space=input_color_space,
+            input_color_range=input_color_range,
         )
     else:
-        post_vf = _bt709_conversion_filter(target_pix_fmt, input_color_space)
+        post_vf = _bt709_conversion_filter(
+            target_pix_fmt,
+            input_color_space,
+            input_color_range=input_color_range,
+        )
 
     cmd = ["ffmpeg", "-y", *inputs]
     if len(safe_inputs) > 1:
@@ -2658,11 +2692,22 @@ def concat_chapters_mezzanine(
     else:
         durations = None
     in_color_space: str | None = None
+    in_color_range: str | None = None
     if video_paths:
         try:
-            in_color_space = probe_video_color_space(video_paths[0], timeout=probe_timeout) or None
+            v_probe = probe_media(video_paths[0], timeout=probe_timeout)
+            v_st = v_probe.get("video") if isinstance(v_probe.get("video"), Mapping) else {}
+            in_color_space = str(v_st.get("color_space") or "").strip().lower() or None
+            in_color_range = str(v_st.get("color_range") or "").strip().lower() or None
         except Exception:
-            in_color_space = None
+            try:
+                in_color_space = probe_video_color_space(video_paths[0], timeout=probe_timeout) or None
+            except Exception:
+                in_color_space = None
+            try:
+                in_color_range = probe_video_color_range(video_paths[0], timeout=probe_timeout) or None
+            except Exception:
+                in_color_range = None
     cmd = build_concat_chapters_cmd(
         video_paths,
         out_file,
@@ -2671,6 +2716,7 @@ def concat_chapters_mezzanine(
         mezzanine_codec=mezzanine_codec,
         delivery=delivery,
         input_color_space=in_color_space,
+        input_color_range=in_color_range,
     )
     subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
     return out_file
@@ -2768,7 +2814,7 @@ def build_mix_cmd(
     labels: list[str] = ["[v]"]
 
     if tts_mastering:
-        voice_prep = build_tts_mastering_filter(use_soxr=use_soxr)
+        voice_prep = build_tts_mastering_filter(use_soxr=use_soxr, include_loudnorm=False)
         voice_pad = f"{voice_prep},apad=whole_dur={dur},atrim=0:{dur}"
     else:
         voice_pad = f"{resample},aformat=channel_layouts=stereo,apad=whole_dur={dur},atrim=0:{dur}"
@@ -4897,7 +4943,7 @@ __all__ = [
     "script_to_word_timings", "write_vtt_ar",
     "generate_captions_for_profile",
     "escape_ffmpeg_filter_path",
-    "probe_media_duration", "probe_video_stream_duration", "probe_audio_stream", "probe_video_field_order", "probe_has_audio_stream", "export_dubbing_stems",
+    "probe_media_duration", "probe_video_stream_duration", "probe_audio_stream", "probe_video_color_space", "probe_video_color_range", "probe_video_field_order", "probe_has_audio_stream", "export_dubbing_stems",
     "ffmpeg_supports_soxr", "build_tts_mastering_filter", "wrap_gemini_tts_pcm_to_wav", "master_gemini_tts_wav",
     "build_concat_chapters_cmd", "concat_chapters_mezzanine",
     "validate_contained_path", "validate_gain_db", "check_true_peak",

@@ -722,15 +722,14 @@ def evaluate_export_media(
         expected={"color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709"},
     )
     color_range = str(v.get("color_range") or "").strip().lower()
-    if color_range:
-        ok_range = color_range == "tv"
-        record(
-            "color_range",
-            ok_range,
-            f"color_range: {color_range!r} != 'tv' (limited BT.709 range required)" if not ok_range else "color_range='tv' (limited BT.709)",
-            actual=color_range,
-            expected="tv",
-        )
+    ok_range = color_range == "tv"
+    record(
+        "color_range",
+        ok_range,
+        f"color_range: {color_range!r} != 'tv' (limited BT.709 range required)" if not ok_range else "color_range='tv' (limited BT.709)",
+        actual=color_range or None,
+        expected="tv",
+    )
 
     # 7. Max keyframe interval / GOP length <= 2.0 * fps
     max_gop_frames = None
