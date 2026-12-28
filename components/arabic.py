@@ -22,7 +22,7 @@ from functools import lru_cache
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from components.tokens import AR_FONT, C, MIN_FONT_SIZE, SIZE
+from components.tokens import AR_FONT, C, MIN_FONT_SIZE, SAFE_CONTENT_WIDTH, SIZE
 
 DEFAULT_FONT_MATCH_TIMEOUT = 15
 _VALID_FONT_WEIGHT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")
@@ -954,7 +954,7 @@ def _prevent_stranded_trailing_token(lines: list[str]) -> list[str]:
 
 def ar_paragraph(
     text,
-    max_width=9.6,
+    max_width=SAFE_CONTENT_WIDTH,
     size=MIN_FONT_SIZE,
     color=C.TEXT,
     *,
@@ -1183,7 +1183,7 @@ def ar_role(
     role: str = "body",
     *,
     color=C.TEXT,
-    max_width: float | None = 9.6,
+    max_width: float | None = SAFE_CONTENT_WIDTH,
     alignment: str = "RIGHT",
     aligned_edge=None,
     max_lines: int | None = None,
@@ -1225,86 +1225,95 @@ def ar_bullets(
     color=C.CREAM,
     *,
     bullet_color=C.GOLD,
-    max_width=9.2,
+    max_width=SAFE_CONTENT_WIDTH,
     buff=0.24,
     item_buff=0.26,
     icon_name=None,
     allow_latin=False,
+    single_line=True,
     bg=C.BG,
 ):
-    """RTL Arabic bullet list: bullet dot or icon on the RIGHT, text flowing LEFT, stack right-aligned."""
-    from manim import DOWN, LEFT, RIGHT, Dot, Group, VGroup
+    """RTL Arabic bullet list: 1.33x icon or bullet dot on the RIGHT, text flowing LEFT.
+
+    By default (`single_line=True`), every bullet item stays on ONE single horizontal line
+    (auto-fitting cleanly within `max_width` so short items never wrap onto two lines), with
+    its marker atomically centered on the exact same horizontal row.
+    """
+    from manim import DOWN, RIGHT, Dot, Group, VGroup
+    from components.badges import atomic_icon_text_row, icon_badge
+    from components.icons import paired_icon_height
+    from components.layout import fit as _fit_mob
     from components.tokens import text_color as _text_color, ui_color as _ui_color
 
-    clean = [str(it).strip() for it in items if str(it).strip()]
+    raw_items = [items] if isinstance(items, str) else list(items)
+    clean = [
+        _EDGE_MIDDOT_RE.sub("", " ".join(str(it).split()) if single_line else str(it).strip()).strip()
+        for it in raw_items
+        if str(it).strip()
+    ]
+    clean = [c for c in clean if c]
     if not clean:
         raise ValueError("ar_bullets requires at least one non-empty item")
     eff_bg = bg if bg is not None else C.BG
     fg = _text_color(color, bg) if bg is not None else color
     marker_col = _ui_color(bullet_color, eff_bg)
-    marker_reserve = 0.86 if icon_name else 0.20
+    marker_reserve = 0.86 if icon_name else 0.24
     text_max_w = max(2.0, float(max_width) - marker_reserve - float(buff))
 
-    rows = []
-    for item in clean:
-        txt = ar_paragraph(
-            item,
-            max_width=text_max_w,
+    def _render_bullet_text(item_text: str, avail_w: float):
+        has_latin = allow_latin or bool(_LATIN.search(item_text))
+        if single_line:
+            mob = ar(item_text, size=size, color=fg, allow_latin=has_latin, alignment="RIGHT")
+            if float(mob.width) > avail_w + 1e-4:
+                _fit_mob(mob, max_width=avail_w, min_font_size=MIN_FONT_SIZE)
+                if float(mob.width) > avail_w + 1e-4:
+                    mob.scale_to_fit_width(avail_w)
+            mob._is_single_line_bullet = True
+            return mob
+        return ar_paragraph(
+            item_text,
+            max_width=avail_w,
             size=size,
             color=fg,
             line_buff=0.14,
             alignment="RIGHT",
             max_lines=3,
-            allow_latin=allow_latin,
+            allow_latin=has_latin,
             prefer_full_width=True,
         )
-        if icon_name:
-            from components.badges import icon_badge
-            from components.icons import paired_icon_height
 
-            glyph_h = paired_icon_height(txt, min_height=0.46, max_height=0.82)
+    rows = []
+    # Pre-render bullet texts to compute one uniform 1.33x icon height across all sibling rows
+    prelim_texts = [_render_bullet_text(item, text_max_w) for item in clean]
+    uniform_glyph_h = None
+    if icon_name and prelim_texts:
+        glyph_heights = [
+            paired_icon_height(t, min_height=0.46, max_height=0.82) for t in prelim_texts
+        ]
+        uniform_glyph_h = min(glyph_heights)
+
+    for item, txt in zip(clean, prelim_texts):
+        if icon_name:
             marker = icon_badge(
                 icon_name,
                 marker_col,
-                glyph_height=glyph_h,
+                glyph_height=uniform_glyph_h,
                 shape="rounded",
                 bg=eff_bg,
                 stroke_width=1.8,
             )
             avail_w = max(2.0, float(max_width) - float(marker.width) - float(buff))
             if float(txt.width) > avail_w + 1e-4:
-                txt = ar_paragraph(
-                    item,
-                    max_width=avail_w,
-                    size=size,
-                    color=fg,
-                    line_buff=0.14,
-                    alignment="RIGHT",
-                    max_lines=3,
-                    allow_latin=allow_latin,
-                    prefer_full_width=True,
-                )
-                glyph_h = paired_icon_height(txt, min_height=0.46, max_height=0.82)
-                marker = icon_badge(
-                    icon_name,
-                    marker_col,
-                    glyph_height=glyph_h,
-                    shape="rounded",
-                    bg=eff_bg,
-                    stroke_width=1.8,
-                )
+                txt = _render_bullet_text(item, avail_w)
         else:
             marker = Dot(radius=0.085, color=marker_col)
-        # Place Arabic text to the LEFT of the right-side bullet marker
-        txt.next_to(marker, LEFT, buff=buff)
-        if getattr(txt, "_is_ar_multiline", False) and txt.submobjects:
-            first_line = txt.submobjects[0]
-            marker.set_y(first_line.get_center()[1])
-        else:
-            marker.set_y(txt.get_center()[1])
-        row = Group(txt, marker) if icon_name else VGroup(txt, marker)
+        # Atomic same-line RTL row: marker on RIGHT, text strictly to the LEFT, centered together
+        row = atomic_icon_text_row(marker, txt, buff=buff)
+        if not icon_name:
+            row = VGroup(txt, marker)
+            row.icon_mob = marker
+            row.text_mob = txt
         row.marker = marker
-        row.text_mob = txt
         rows.append(row)
 
     lst = Group(*rows) if icon_name else VGroup(*rows)
@@ -1316,6 +1325,7 @@ def ar_bullets(
         if abs(dx) > 1e-6:
             r.shift(RIGHT * dx)
     lst.rows = rows
+    lst._single_line_bullets = bool(single_line)
     return lst
 
 
@@ -1326,7 +1336,7 @@ def ar_numbered_list(
     *,
     num_color=C.GOLD,
     badge_fill=C.SURFACE,
-    max_width=9.2,
+    max_width=SAFE_CONTENT_WIDTH,
     buff=0.26,
     item_buff=0.28,
     start=1,
@@ -1400,6 +1410,7 @@ def ar_stat(
     value_size=120,
     label_size=44,
     value_color=C.GOLD,
+    unit_color=None,
     label_color=C.CREAM,
     alignment="CENTER",
     aligned_edge=None,
@@ -1407,53 +1418,26 @@ def ar_stat(
     buff=0.18,
     bg=C.BG,
 ):
-    """Hero KPI / statistic lockup with single-line RTL value+unit baseline and concise label below.
-
-    Locks `value` (right) and optional `unit` (left) on one horizontal baseline in RTL order
-    (e.g. `2,100 دينار`, `9 سنين`, `150 مليون دولار`), raising `LayoutOverflowError` if the
-    inline metric-unit pair cannot fit `max_width` at `MIN_FONT_SIZE` (38pt).
-    """
-    from manim import DOWN, RIGHT, VGroup
-    from components.badges import big, bignum, pct_num
-    from components.layout import LayoutOverflowError, fit as _fit_mob
+    """Hero KPI / statistic lockup with dual-color single-line RTL value+unit baseline and label below."""
+    from manim import DOWN, VGroup
+    from components.badges import build_inline_metric_unit
 
     edge = _resolve_alignment_edge(aligned_edge if aligned_edge is not None else alignment)
-    val_str = str(value).strip()
-    use_pct = is_percent or ("%" in val_str) or ("٪" in val_str)
-    has_arabic = any("\u0600" <= ch <= "\u06ff" for ch in val_str)
     val_pt = max(MIN_FONT_SIZE, int(value_size))
-    if use_pct:
-        val_mob = pct_num(val_str, size=val_pt, color=value_color, bg=bg)
-    elif has_arabic:
-        val_mob = big(val_str, size=val_pt, color=value_color, bg=bg)
-    else:
-        val_mob = bignum(val_str, size=val_pt, color=value_color, bg=bg)
-
-    unit_mob = None
-    if unit:
-        unit_pt = max(MIN_FONT_SIZE, int(round(min(val_pt * 0.68, max(label_size, MIN_FONT_SIZE) * 1.1))))
-        unit_mob = ar_paragraph(
-            str(unit).strip(),
-            max_width=None,
-            size=unit_pt,
-            color=label_color,
-            alignment="RIGHT",
-            max_lines=1,
-            strict_single_line=False,
-        )
-        # RTL reading order: numeric value on the RIGHT, unit on the LEFT, on one baseline
-        metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=0.14)
-        unit_mob.set_y(val_mob.get_center()[1])
-    else:
-        metric_line = val_mob
-
-    if max_width is not None and max_width > 0:
-        _fit_mob(metric_line, max_width=max_width, min_font_size=MIN_FONT_SIZE)
-        if getattr(metric_line, "_fit_clamped", False) or float(metric_line.width) > float(max_width) + 1e-3:
-            raise LayoutOverflowError(
-                f"Single-line ar_stat metric ({val_str!r}, unit={unit!r}) width={metric_line.width:.2f} "
-                f"exceeds max_width={float(max_width):.2f} at MIN_FONT_SIZE={MIN_FONT_SIZE}pt."
-            )
+    unit_pt = max(MIN_FONT_SIZE, int(round(min(val_pt * 0.68, max(label_size, MIN_FONT_SIZE) * 1.1))))
+    metric_line, val_mob, unit_mob = build_inline_metric_unit(
+        value,
+        unit=unit,
+        is_percent=is_percent,
+        value_size=val_pt,
+        unit_size=unit_pt,
+        value_color=value_color,
+        unit_color=unit_color if unit_color is not None else label_color,
+        max_width=max_width,
+        buff=0.14,
+        bg=bg,
+        strict=True,
+    )
 
     lbl_mob = ar_paragraph(
         str(label),
@@ -1469,6 +1453,8 @@ def ar_stat(
     grp.unit_mob = unit_mob
     grp.metric_line = metric_line
     grp.label_mob = lbl_mob
+    grp.value_color = metric_line.value_color
+    grp.unit_color = metric_line.unit_color
     return grp
 
 

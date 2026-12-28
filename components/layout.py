@@ -21,6 +21,8 @@ from components.tokens import (
     HEADLINE_MAX_WIDTH,
     MIN_FONT_SIZE,
     MOBILE_CAPTION_FLOOR_Y,
+    SAFE_CONTENT_WIDTH,
+    SIDE_MARGIN,
     SMPTE_SAFE_RATIO,
 )
 
@@ -632,6 +634,32 @@ class RTLGrid:
         row = rtl_row(right_mob, left_mob, buff=buff, aligned_edge=aligned_edge)
         return self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
 
+    def speaker_split(
+        self,
+        portrait_mob,
+        content_mob,
+        *,
+        portrait_side: str = "RIGHT",
+        buff: float = 0.45,
+        header_mob=None,
+        gap: float = 0.30,
+        aligned_edge=None,
+        strict: bool = True,
+    ):
+        """Single-speaker RTL split placing the person's portrait on the RIGHT by default
+        and the accompanying quote/bio/cards on the LEFT inside the 80% safe body canvas."""
+        from components.cards import speaker_portrait_split
+
+        row = speaker_portrait_split(
+            portrait_mob,
+            content_mob,
+            portrait_side=portrait_side,
+            buff=buff,
+            max_width=self.width,
+            aligned_edge=aligned_edge,
+        )
+        return self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
+
 
 def rtl_grid(
     *,
@@ -798,6 +826,7 @@ def uniform_fit(mobs, max_width=HEADLINE_MAX_WIDTH, min_font_size=MIN_FONT_SIZE)
 __all__ = [
     "REPO_ROOT", "LOGO_SVG", "LOGO_BUNDLED_PNG", "LOGO_CACHE_DIR", "LOGO",
     "CAPTION_SAFE_RATIO", "MOBILE_CAPTION_FLOOR_Y", "SAFE_X", "SAFE_Y", "SAFE_Y_TOP", "SAFE_Y_BOTTOM",
+    "SAFE_CONTENT_WIDTH", "SIDE_MARGIN",
     "HEADLINE_MAX_WIDTH", "MIN_FONT_SIZE", "SMPTE_SAFE_RATIO",
     "DEFAULT_SUBPROCESS_TIMEOUT", "sanitize_svg_markup",
     "_rasterize_svg_to_png", "_strip_svg_gradients", "_load_flat_logo_svg",

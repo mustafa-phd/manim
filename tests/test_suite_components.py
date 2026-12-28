@@ -15,25 +15,35 @@ import math
 from pathlib import Path
 import types
 
-from manim import ImageMobject, Rectangle, VGroup, config
+from manim import ORIGIN, Dot, ImageMobject, Rectangle, VGroup, config
 import numpy as np
 from PIL import Image
 
 import components
-from components.arabic import ar_numeric_expr, ar_paragraph, auto_isolate_bidi
-from components.badges import big, icon_badge, kpi_badge
+from components.arabic import ar_bullets, ar_numeric_expr, ar_paragraph, auto_isolate_bidi
+from components.badges import (
+    big,
+    build_inline_metric_unit,
+    icon_badge,
+    kpi_badge,
+    label_plate,
+    pill,
+    status_chip,
+)
 from components.cards import (
     card_row,
     framed_labeled_photo,
     glass_card,
     info_card,
+    speaker_portrait_split,
+    stat_card,
 )
-from components.charts import progress_bar_rtl
+from components.charts import animate_speedometer_gauge, progress_bar_rtl, speedometer_gauge
 from components.icons import paired_icon_height
 from components.layout import RTLGrid, reveal_text
 from components.shot_helpers import _cine_custom, _cine_graph, _cine_linear
 from components.three_d import _DARK_GAUGE_TRACK, radial_gauge_3d
-from components.tokens import C, contrast_ratio
+from components.tokens import C, SAFE_CONTENT_WIDTH, SIDE_MARGIN, contrast_ratio, resolve_card_opacity
 
 
 # ---------------------------------------------------------------------------
@@ -373,5 +383,173 @@ def test_dead_exports_pruned_and_active_exports_intact():
         "RTLGrid",
         "ar_paragraph",
         "ar",
+        "speedometer_gauge",
+        "animate_speedometer_gauge",
+        "build_inline_metric_unit",
+        "atomic_icon_text_row",
+        "speaker_portrait_split",
+        "SAFE_CONTENT_WIDTH",
+        "OPACITY",
     }
     assert required <= set(components._EXPORT_MAP.keys())
+
+
+# ---------------------------------------------------------------------------
+# 6. Wave 34B-2 — All 7 User Visual Directives
+# ---------------------------------------------------------------------------
+
+
+def test_dual_color_single_line_kpi_badge_and_overrides():
+    """Directive 1: kpi_badge & build_inline_metric_unit keep value+unit on 1 RTL line with distinct colors."""
+    badge = kpi_badge("590", "القرارات المنفذة", unit="قرار وزاري", accent=C.GOLD, width=5.4)
+    assert badge.value_mob is not None and badge.unit_mob is not None
+    assert abs(badge.value_mob.get_center()[1] - badge.unit_mob.get_center()[1]) < 0.08
+    assert badge.value_mob.get_center()[0] > badge.unit_mob.get_center()[0]
+    assert badge.value_color.upper() != badge.unit_color.upper()
+
+    # Overridable value_color / unit_color and anti-monochrome guard when accent=CREAM
+    custom = kpi_badge(
+        "590",
+        "القرارات",
+        unit="قرار وزاري",
+        value_color=C.ACCENT,
+        unit_color=C.TEXT_SOFT,
+        width=5.4,
+    )
+    assert custom.value_color.upper() == C.ACCENT.upper()
+    assert custom.unit_color.upper() == C.TEXT_SOFT.upper()
+
+    line, _v, _u = build_inline_metric_unit("590", "قرار وزاري", value_color=C.CREAM, unit_color=None)
+    assert line.value_color.upper() != line.unit_color.upper()
+
+
+def test_atomic_same_line_icon_and_text_alignment():
+    """Directive 2: paired icons stay atomically on the exact same horizontal row as their text."""
+    gc = glass_card("التحول الرقمي", body="نص موجز", icon_name="shield-fill", width=5.6)
+    assert gc.icon_mob.get_center()[0] > gc.title_mob.get_center()[0]
+    assert abs(gc.icon_mob.get_center()[1] - gc.title_mob.get_center()[1]) < 0.08
+
+    ic_centered = info_card("الحوكمة", subtitle="خدمة إلكترونية", icon_name="globe", aligned_edge=ORIGIN, width=5.4)
+    assert ic_centered.icon_mob.get_center()[0] > ic_centered.title_mob.get_center()[0]
+    assert abs(ic_centered.icon_mob.get_center()[1] - ic_centered.title_mob.get_center()[1]) < 0.08
+
+    kb = kpi_badge("590", "القرارات", unit="قرار", icon_name="check-circle-fill", width=5.6)
+    assert kb.icon_mob.get_center()[0] > kb.metric_line.get_center()[0]
+    assert abs(kb.icon_mob.get_center()[1] - kb.metric_line.get_center()[1]) < 0.08
+
+    chip = status_chip("نظام فعال", icon_name="check-circle-fill")
+    assert chip.icon_mob.get_center()[0] > chip.text_mob.get_center()[0]
+    assert abs(chip.icon_mob.get_center()[1] - chip.text_mob.get_center()[1]) < 0.08
+
+
+def test_card_and_badge_opacity_bump_clamped():
+    """Directive 3: card/badge/pill opacities are gently increased (+0.08..+0.10) and clamped <= 0.94."""
+    assert resolve_card_opacity(0.78) == 0.88
+    assert resolve_card_opacity(0.82) == 0.90
+    assert resolve_card_opacity(0.95) == 0.94
+    assert resolve_card_opacity(0.0) == 0.0
+
+    gc = glass_card("الشفافية", body="نص تجريبي")
+    ic = info_card("الكفاءة", subtitle="نص تجريبي")
+    sc = stat_card("590", "قرارات", unit="قرار")
+    kb = kpi_badge("590", "قرارات", unit="قرار")
+    pl = label_plate(big("بطاقة", size=38))
+    pi = pill(big("شارة", size=38), C.GOLD)
+    for op in (
+        gc.fill_opacity,
+        ic.fill_opacity,
+        sc.fill_opacity,
+        kb.fill_opacity,
+        pl[0].get_fill_opacity(),
+        pi[0].get_fill_opacity(),
+    ):
+        assert 0.84 <= op <= 0.94, f"Expected bumped translucent opacity in [0.84, 0.94], got {op}"
+
+
+def test_single_speaker_portrait_defaults_to_right():
+    """Directive 4: single-speaker portrait split places portrait on RIGHT and content on LEFT by default."""
+    portrait = Rectangle(width=2.4, height=3.6)
+    quote_card = glass_card("تصريح رسمي", body="العمل مستمر لتطوير الخدمات الرقمية", width=7.2)
+    split = speaker_portrait_split(portrait, quote_card)
+    assert split.portrait_side == "RIGHT"
+    assert portrait.get_center()[0] > quote_card.get_center()[0]
+    assert split.width <= SAFE_CONTENT_WIDTH + 0.05
+
+    grid = RTLGrid()
+    p2 = Rectangle(width=2.4, height=3.6)
+    c2 = glass_card("تصريح", body="الخدمات الرقمية في توسع مستمر", width=7.0)
+    placed = grid.speaker_split(p2, c2)
+    assert p2.get_center()[0] > c2.get_center()[0]
+    assert placed.width <= grid.width + 0.05
+
+
+def test_80_percent_safe_width_and_single_line_bullets():
+    """Directive 5: 10% side margins / 80% active width (11.38) and single-line ar_bullets by default."""
+    assert abs(SAFE_CONTENT_WIDTH - 11.38) < 0.02
+    assert abs(SIDE_MARGIN - 1.42) < 0.02
+    assert abs(RTLGrid().width - SAFE_CONTENT_WIDTH) < 0.02
+
+    full = glass_card("نطاق العمل", body="عرض كامل ضمن الهوامش الآمنة", full_width=True)
+    assert SAFE_CONTENT_WIDTH - 0.12 <= full.width <= SAFE_CONTENT_WIDTH + 1e-3
+    placed_full = RTLGrid().place_in_body(full, strict=True)
+    assert placed_full.width <= SAFE_CONTENT_WIDTH + 1e-3
+
+    bl = ar_bullets(
+        [
+            "الحساب: تفعيل الهوية الرقمية الموحدة للمواطن",
+            "الدفع: بوابة إلكترونية مرتبطة بالبنك المركزي",
+        ],
+        icon_name="check-circle-fill",
+    )
+    assert bl.width <= SAFE_CONTENT_WIDTH + 0.05
+    for row in bl.rows:
+        assert not getattr(row.text_mob, "_is_ar_multiline", False)
+        assert row.marker.get_center()[0] > row.text_mob.get_center()[0]
+        assert abs(row.marker.get_center()[1] - row.text_mob.get_center()[1]) < 0.08
+
+
+def test_speedometer_gauge_open_arc_needle_animation_and_sizes():
+    """Directive 6: open 180°-220° speedometer_gauge with ticks, moving needle, and hero/compact sizes."""
+    hero = speedometer_gauge(42, "العراق", size="hero", color=C.GOLD)
+    compact = speedometer_gauge(86, "السعودية", size="compact", color=C.TEAL)
+
+    assert 180.0 <= hero.arc_span_deg <= 220.0
+    assert len(hero.ticks.submobjects) >= 5
+    assert hero.width > compact.width
+    # Readout sits cleanly below hub & arc (zero collision)
+    assert hero.readout.get_top()[1] < hero.hub_outer.get_bottom()[1] - 0.05
+    assert compact.readout.get_top()[1] < compact.hub_outer.get_bottom()[1] - 0.05
+
+    # Moving needle & active arc sweep cleanly from 0 to target
+    anim = animate_speedometer_gauge(hero, target_value=75, start_value=0, run_time=1.0)
+    anim.interpolate_mobject(0.0)
+    angle_0 = hero.needle_angle_rad
+    assert abs(hero.current_fraction - 0.0) < 1e-4
+    anim.interpolate_mobject(1.0)
+    angle_1 = hero.needle_angle_rad
+    assert abs(hero.current_fraction - 0.75) < 1e-4
+    assert angle_1 < angle_0  # Clockwise sweep from left (0%) toward right (100%)
+
+
+def test_no_fake_bullets_on_wrapped_prose_inside_cards():
+    """Directive 7: flowing prose inside glass_card/info_card has ZERO bullet dots; distinct items get 1-line bullets."""
+    prose = "تعمل الحكومة على ربط المؤسسات والوزارات عبر شبكة رقمية موحدة تختصر الوقت وتقلل المعاملات الورقية بشكل ملموس"
+    gc_prose = glass_card("ملخص الخطة", paragraph=prose, width=7.2)
+    prose_dots = [m for m in gc_prose.body_mob.get_family() if isinstance(m, Dot)]
+    assert len(prose_dots) == 0, f"Found fake bullet dots on wrapped prose: {len(prose_dots)}"
+
+    # Passing a bare str to bullets= must also route to prose with zero fake bullets
+    gc_str = glass_card("اقتباس", bullets=prose, width=7.2)
+    str_dots = [m for m in gc_str.body_mob.get_family() if isinstance(m, Dot)]
+    assert len(str_dots) == 0
+
+    # Distinct list items get exactly 1 bullet marker per item, each on 1 line
+    gc_list = glass_card(
+        "المتطلبات",
+        items=["تحديث البنية التحتية", "توحيد قواعد البيانات", "تأمين بوابات الدفع"],
+        width=8.6,
+    )
+    assert len(gc_list.body_mob.rows) == 3
+    for row in gc_list.body_mob.rows:
+        assert not getattr(row.text_mob, "_is_ar_multiline", False)
+

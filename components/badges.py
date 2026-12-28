@@ -17,9 +17,10 @@ from components.icons import (ICONS_ROOT, _harmonious_secondary_color,
                               flatten_icon_layers as _flatten,
                               load_icon, paired_icon_height, resolve_icon_path)
 from components.layout import LayoutOverflowError, fit as _fit_mob
-from components.tokens import (C, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE,
+from components.tokens import (C, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE, OPACITY,
                                alpha_composite_hex,
                                ensure_contrast,
+                               resolve_card_opacity,
                                safe_ui_opacity as _safe_ui_opacity,
                                text_color as _text_color,
                                ui_color as _ui_color)
@@ -334,6 +335,39 @@ def _render_metric_value(value, size, color, *, is_percent=False, bg=C.BG):
     return bignum(val_str, size=safe_pt, color=color, bg=bg)
 
 
+def atomic_icon_text_row(icon_mob, text_mob, *, buff: float = 0.22, align_target=None):
+    """Place paired RTL text strictly to the LEFT of its icon on ONE atomic horizontal row.
+
+    Vertically centers `icon_mob` with `align_target` (or `text_mob` / its first line) so the
+    icon and paired text never wrap under each other or detach onto separate vertical lines.
+    """
+    text_mob.next_to(icon_mob, LEFT, buff=float(buff))
+    target = align_target
+    if target is None:
+        if getattr(text_mob, "_is_ar_multiline", False) and getattr(text_mob, "submobjects", None):
+            target = text_mob.submobjects[0]
+        else:
+            target = text_mob
+    icon_mob.set_y(float(target.get_center()[1]))
+    row = Group(text_mob, icon_mob)
+    row.icon_mob = icon_mob
+    row.text_mob = text_mob
+    return row
+
+
+def _resolve_distinct_unit_color(val_hex: str, unit_color, bg: str) -> str:
+    """Resolve a crisp high-contrast unit colour guaranteed distinct from `val_hex` (never monochrome)."""
+    if unit_color is not None:
+        cand = ensure_contrast(unit_color, bg)
+        if cand.upper() != val_hex.upper():
+            return cand
+    for fallback in (C.CREAM, C.TEXT_SOFT, C.SKY_LIGHT, C.GOLD_LIGHT, C.TEAL_LIGHT, C.TEXT):
+        cand = ensure_contrast(fallback, bg)
+        if cand.upper() != val_hex.upper():
+            return cand
+    return ensure_contrast(C.CREAM, bg)
+
+
 def build_inline_metric_unit(
     value,
     unit=None,
@@ -342,31 +376,38 @@ def build_inline_metric_unit(
     value_size=76,
     unit_size=None,
     value_color=GOLD,
-    unit_color=CREAM,
+    unit_color=None,
     max_width=None,
     buff=0.14,
     bg=C.BG,
     strict=True,
 ):
-    """Build a strictly single-line RTL metric + unit lockup (`value` on RIGHT, `unit` on LEFT).
+    """Build a strictly single-line dual-color RTL metric + unit lockup (`value` on RIGHT, `unit` on LEFT).
 
-    Collapses any embedded newlines in `value` or `unit` so metric + unit never break onto
-    two lines, and raises `LayoutOverflowError` when `strict=True` and the inline pair cannot
-    fit `max_width` without dropping below `MIN_FONT_SIZE` (38pt).
+    Guarantees:
+    - Numeric `value` and Arabic `unit` stay on ONE single horizontal RTL baseline (collapsing
+      any embedded newlines).
+    - Distinct high-contrast colors for value vs. unit (never monochrome; both overridable).
+    - Raises `LayoutOverflowError` when `strict=True` and the inline pair cannot fit `max_width`
+      without dropping below `MIN_FONT_SIZE` (38pt).
     """
+    eff_bg = C.BG if bg is None else bg
     clean_val = " ".join(str(value).split())
     clean_unit = " ".join(str(unit).split()) if unit is not None else ""
     val_pt = max(MIN_FONT_SIZE, int(value_size))
-    val_mob = _render_metric_value(clean_val, val_pt, value_color, is_percent=is_percent, bg=bg)
+    safe_val_color = ensure_contrast(value_color or GOLD, eff_bg, large=True)
+    safe_unit_color = _resolve_distinct_unit_color(safe_val_color, unit_color, eff_bg)
+
+    val_mob = _render_metric_value(clean_val, val_pt, safe_val_color, is_percent=is_percent, bg=eff_bg)
     unit_mob = None
     if clean_unit:
         u_pt = max(
             MIN_FONT_SIZE,
             int(unit_size) if unit_size is not None else int(round(max(MIN_FONT_SIZE, val_pt * 0.68))),
         )
-        unit_mob = big(clean_unit, size=u_pt, color=unit_color, bg=bg)
+        unit_mob = big(clean_unit, size=u_pt, color=safe_unit_color, bg=eff_bg)
         metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff)
-        unit_mob.set_y(val_mob.get_center()[1])
+        unit_mob.set_y(float(val_mob.get_center()[1]))
     else:
         metric_line = val_mob
 
@@ -379,11 +420,11 @@ def build_inline_metric_unit(
             if avail_val_w > 0.4 and float(val_mob.width) > avail_val_w:
                 _fit_mob(val_mob, max_width=avail_val_w, min_font_size=MIN_FONT_SIZE)
                 metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff)
-                unit_mob.set_y(val_mob.get_center()[1])
+                unit_mob.set_y(float(val_mob.get_center()[1]))
         if float(metric_line.width) > cap_w + 1e-4:
             _fit_mob(metric_line, max_width=cap_w, min_font_size=MIN_FONT_SIZE)
             if unit_mob is not None:
-                unit_mob.set_y(val_mob.get_center()[1])
+                unit_mob.set_y(float(val_mob.get_center()[1]))
         if strict and (
             getattr(metric_line, "_fit_clamped", False)
             or float(metric_line.width) > cap_w + 1e-3
@@ -392,6 +433,8 @@ def build_inline_metric_unit(
                 f"Single-line metric ({clean_val!r}, unit={unit!r}) width={metric_line.width:.2f} "
                 f"exceeds max_width={cap_w:.2f} at MIN_FONT_SIZE={MIN_FONT_SIZE}pt."
             )
+    metric_line.value_color = safe_val_color
+    metric_line.unit_color = safe_unit_color if unit_mob is not None else None
     return metric_line, val_mob, unit_mob
 
 
@@ -472,29 +515,31 @@ def headline(text, size=52, color=C.TEXT, max_width=HEADLINE_MAX_WIDTH, aligned_
     )
 
 
-def label_plate(mob, color=GOLD, pad_x=0.38, pad_y=0.22, opacity=0.90,
+def label_plate(mob, color=GOLD, pad_x=0.38, pad_y=0.22, opacity=None,
                 radius=0.28, fill=C.BG, stroke_width=3):
     """Contrast plate sized FROM the measured label + fixed padding."""
-    eff_bg = alpha_composite_hex(fill, C.BG, opacity)
+    eff_op = resolve_card_opacity(opacity, default=OPACITY.plate)
+    eff_bg = alpha_composite_hex(fill, C.BG, eff_op)
     safe_border = _ui_color(color, eff_bg)
     bg = RoundedRectangle(
         corner_radius=radius, width=mob.width + 2 * pad_x,
         height=mob.height + 2 * pad_y, fill_color=fill,
-        fill_opacity=opacity, stroke_color=safe_border, stroke_width=stroke_width,
+        fill_opacity=eff_op, stroke_color=safe_border, stroke_width=stroke_width,
     )
     bg.move_to(mob.get_center())
     return Group(bg, mob)
 
 
 def pill(text, color, pad_x=0.62, pad_y=0.38, fill=C.BG,
-         opacity=0.92, stroke_width=3.5, radius=0.24):
+         opacity=None, stroke_width=3.5, radius=0.24):
     """Dark plaque measured FROM its text with explicit padding on every side."""
-    eff_bg = alpha_composite_hex(fill, C.BG, opacity)
+    eff_op = resolve_card_opacity(opacity, default=OPACITY.pill)
+    eff_bg = alpha_composite_hex(fill, C.BG, eff_op)
     safe_border = _ui_color(color, eff_bg)
     bg = RoundedRectangle(
         corner_radius=radius, width=text.width + pad_x,
         height=text.height + pad_y, fill_color=fill,
-        fill_opacity=opacity, stroke_color=safe_border,
+        fill_opacity=eff_op, stroke_color=safe_border,
         stroke_width=stroke_width,
     )
     bg.move_to(text.get_center())
@@ -503,7 +548,7 @@ def pill(text, color, pad_x=0.62, pad_y=0.38, fill=C.BG,
 
 def status_chip(label_text, accent=GOLD, icon_name=None, fill=C.BG,
                 size=40, pad_x=0.45, pad_y=0.24, max_width=5.2):
-    """Single-line RTL status chip with adapted 1.33x icon badge and WCAG 2.2 AA contrast."""
+    """Single-line RTL status chip with atomic 1.33x icon badge and WCAG 2.2 AA contrast."""
     fg = _text_color(CREAM, fill)
     safe_accent = _ui_color(accent, fill)
     txt = fit_arabic_text(
@@ -527,7 +572,7 @@ def status_chip(label_text, accent=GOLD, icon_name=None, fill=C.BG,
             bg=fill,
             stroke_width=1.8,
         )
-        content = Group(txt, ic).arrange(RIGHT, buff=0.22)
+        content = atomic_icon_text_row(ic, txt, buff=0.22)
     else:
         content = txt
     chip = label_plate(content, color=safe_accent, pad_x=pad_x, pad_y=pad_y, fill=fill)
@@ -538,7 +583,7 @@ def status_chip(label_text, accent=GOLD, icon_name=None, fill=C.BG,
 
 def institutional_seal(label_text, accent=CORAL, fill=C.CRIMSON_DARK, icon_name="shield-slash-fill",
                        size=46, pad_x=0.52, pad_y=0.28, max_width=5.6):
-    """Single-line high-contrast double-bordered institutional status seal with 1.33x RTL icon badge."""
+    """Single-line high-contrast double-bordered institutional status seal with atomic 1.33x RTL icon badge."""
     fg = _text_color(CREAM, fill)
     safe_accent = _ui_color(accent, fill)
     txt = fit_arabic_text(
@@ -562,14 +607,14 @@ def institutional_seal(label_text, accent=CORAL, fill=C.CRIMSON_DARK, icon_name=
             bg=fill,
             stroke_width=1.8,
         )
-        content = Group(txt, ic).arrange(RIGHT, buff=0.24)
+        content = atomic_icon_text_row(ic, txt, buff=0.24)
     else:
         content = txt
     w = content.width + 2 * pad_x
     h = content.height + 2 * pad_y
     outer = RoundedRectangle(
         corner_radius=0.18, width=w, height=h,
-        fill_color=fill, fill_opacity=0.96,
+        fill_color=fill, fill_opacity=OPACITY.max_card,
         stroke_color=safe_accent, stroke_width=4.0,
     )
     inner_op = _safe_ui_opacity(safe_accent, fill, 0.55)
@@ -585,9 +630,10 @@ def institutional_seal(label_text, accent=CORAL, fill=C.CRIMSON_DARK, icon_name=
     return seal
 
 
-def _hero_plaque(mob, color, pad_x=0.42, pad_y=0.30, fill=C.SHADOW, opacity=0.90):
+def _hero_plaque(mob, color, pad_x=0.42, pad_y=0.30, fill=C.SHADOW, opacity=None):
     """Near-opaque plaque measured from hero group so text never sits raw on busy photos."""
-    eff_bg = alpha_composite_hex(fill, C.BG, opacity)
+    eff_op = resolve_card_opacity(opacity, default=OPACITY.plate)
+    eff_bg = alpha_composite_hex(fill, C.BG, eff_op)
     safe_border = _ui_color(color, eff_bg)
     stroke_op = max(
         _safe_ui_opacity(safe_border, eff_bg, 0.85),
@@ -596,7 +642,7 @@ def _hero_plaque(mob, color, pad_x=0.42, pad_y=0.30, fill=C.SHADOW, opacity=0.90
     rect = RoundedRectangle(
         corner_radius=0.22, width=mob.width + 2 * pad_x,
         height=mob.height + 2 * pad_y, fill_color=fill,
-        fill_opacity=opacity, stroke_color=safe_border, stroke_width=3,
+        fill_opacity=eff_op, stroke_color=safe_border, stroke_width=3,
         stroke_opacity=stroke_op,
     )
     rect.move_to(mob.get_center())
@@ -707,14 +753,7 @@ def icon_label_block(
     else:
         text_grp = t_mob
 
-    text_grp.next_to(icon_mob, LEFT, buff=buff)
-    if subtitle:
-        icon_mob.set_y(t_mob.get_center()[1])
-    else:
-        icon_mob.set_y(text_grp.get_center()[1])
-    block = Group(text_grp, icon_mob)
-    block.icon_mob = icon_mob
-    block.text_mob = text_grp
+    block = atomic_icon_text_row(icon_mob, text_grp, buff=buff, align_target=t_mob)
     block.title_mob = t_mob
     return block
 
@@ -786,24 +825,27 @@ def kpi_badge(
     sublabel=None,
     is_percent=False,
     accent=GOLD,
+    value_color=None,
+    unit_color=None,
     icon_name=None,
     value_size=76,
     label_size=38,
     width=4.4,
     fill=C.SURFACE_CARD,
-    opacity=0.76,
+    opacity=None,
     radius=0.20,
     icon_size=None,
 ):
-    """Translucent KPI stat badge with right accent bar, single-line RTL value+unit baseline,
-    concise label row below, and optional secondary qualifier (`sublabel`)."""
-    eff_bg = alpha_composite_hex(fill, C.BG, opacity)
+    """High-contrast translucent KPI stat badge with right accent bar, dual-color single-line
+    RTL value+unit baseline, atomic icon+metric row, concise label below, and optional sublabel."""
+    eff_op = resolve_card_opacity(opacity, default=OPACITY.kpi)
+    eff_bg = alpha_composite_hex(fill, C.BG, eff_op)
     safe_accent = _ui_color(accent, eff_bg)
     icon_reserve = (float(icon_size) + 0.24) if (icon_name and icon_size) else (0.86 if icon_name else 0.0)
     max_inner = max(2.2, float(width) - 0.72 - icon_reserve)
 
-    val_fg = ensure_contrast(accent, eff_bg, large=True)
-    unit_fg = ensure_contrast(CREAM, eff_bg)
+    val_fg = ensure_contrast(value_color if value_color is not None else accent, eff_bg, large=True)
+    unit_fg = _resolve_distinct_unit_color(val_fg, unit_color, eff_bg)
     val_pt = max(MIN_FONT_SIZE, int(value_size))
     lbl_pt = max(MIN_FONT_SIZE, int(label_size))
 
@@ -860,9 +902,7 @@ def kpi_badge(
                 max_height=min(1.08, max(0.72, float(width) * 0.22)),
             )
             ic = icon_badge(icon_name, safe_accent, glyph_height=glyph_h, shape="rounded", bg=eff_bg)
-        stack.next_to(ic, LEFT, buff=0.26)
-        ic.set_y(metric_line.get_center()[1])
-        inner = Group(stack, ic)
+        inner = atomic_icon_text_row(ic, stack, buff=0.26, align_target=metric_line)
     else:
         inner = stack
 
@@ -874,7 +914,7 @@ def kpi_badge(
         width=w,
         height=h,
         fill_color=fill,
-        fill_opacity=opacity,
+        fill_opacity=eff_op,
         stroke_color=C.BORDER,
         stroke_width=1.6,
         stroke_opacity=border_op,
@@ -903,13 +943,16 @@ def kpi_badge(
     badge.unit_mob = unit_mob
     badge.label_mob = lbl_mob
     badge.sublabel_mob = sub_mob
+    badge.value_color = metric_line.value_color
+    badge.unit_color = metric_line.unit_color
+    badge.fill_opacity = eff_op
     badge._kpi_spec = {
         "kind": "kpi",
         "width": w,
         "height": h,
         "radius": radius,
         "fill": fill,
-        "opacity": opacity,
+        "opacity": eff_op,
         "accent": safe_accent,
         "stroke_color": C.BORDER,
         "stroke_width": 1.6,
@@ -940,6 +983,7 @@ __all__ = [
     "SECONDARY", "BRAND_MAP", "FA_MAP",
     "ensure_contrast",
     "icon", "deep_icon", "safe_deep_icon", "icon_badge", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
+    "atomic_icon_text_row", "build_inline_metric_unit",
     "fit_arabic_text",
     "headline", "label_plate", "pill", "status_chip", "institutional_seal",
     "bottom_note", "icon_label_block", "icon_label_list", "kpi_badge",
