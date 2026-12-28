@@ -702,4 +702,32 @@ def test_wave32a_manifest_lock_military_domain_and_ocr_screening(tmp_path: Path,
     assert media_selector.scan_ocr_foreign_text(approved_text) == []
 
 
+def test_wave34h_canonical_arabic_title_permanently_locked():
+    """Wave 34H: permanently lock the canonical Arabic video title across all episode metadata files."""
+    import importlib
+
+    from pipeline import localization_and_publish as loc
+
+    expected_title_ar = "وزارة الحوكمة والاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية"
+    assert len(expected_title_ar) <= 70
+
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    ep_json = json.loads((ep_dir / "episode.json").read_text(encoding="utf-8"))
+    ep_cfg = importlib.import_module("videos.iraq-digital-govt.episode_config")
+    meta_path = ep_dir / "metadata_seo.md"
+    meta_text = meta_path.read_text(encoding="utf-8")
+    loc_manifest = json.loads((ep_dir / "localization_manifest.json").read_text(encoding="utf-8"))
+    engagement_text = (ep_dir / "engagement_kit.md").read_text(encoding="utf-8")
+
+    assert ep_json["title_ar"] == expected_title_ar
+    assert ep_cfg.CANONICAL_PRIMARY_TITLE_AR == expected_title_ar
+    assert ep_cfg.LOCKED_CANONICAL_PRIMARY_TITLE_AR == expected_title_ar
+    assert loc.parse_primary_title_from_metadata_seo(meta_path) == expected_title_ar
+    assert meta_text.splitlines()[0].strip() == f"# حزمة النشر والـ SEO — {expected_title_ar}"
+    assert loc_manifest["primary_title_ar"] == expected_title_ar
+    assert f"- **الحلقة:** {expected_title_ar}" in engagement_text
+    assert f"«{expected_title_ar}»" in engagement_text
+
+
+
 

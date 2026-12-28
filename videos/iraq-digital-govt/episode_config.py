@@ -25,7 +25,15 @@ CANONICAL_SCRIPT_FILENAME: str = str(_EPISODE_META["script_filename"])
 DEFAULT_OUTPUT_STEM: str = str(_EPISODE_META["output_stem"])
 SCRIPT_SEGMENTS_FILENAME: str = "script_segments.json"
 
+LOCKED_CANONICAL_PRIMARY_TITLE_AR: str = (
+    "وزارة الحوكمة والاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية"
+)
 CANONICAL_PRIMARY_TITLE_AR: str = str(_EPISODE_META["title_ar"])
+if CANONICAL_PRIMARY_TITLE_AR != LOCKED_CANONICAL_PRIMARY_TITLE_AR:
+    raise ValueError(
+        f"Canonical Arabic title in episode.json was altered: {CANONICAL_PRIMARY_TITLE_AR!r} "
+        f"(must remain {LOCKED_CANONICAL_PRIMARY_TITLE_AR!r})"
+    )
 LOCALIZED_TITLE_EN: str = str(_EPISODE_META["title_en"])
 LOCALIZED_DESCRIPTION_EN = (
     "Iraq's Digital Economy Ministry: will Iraq Pass end paperwork or add delivery app taxes?\n"
@@ -233,6 +241,7 @@ __all__ = [
     "FIXED_FUTURE_PROMISE_PATTERNS",
     "LOCALIZED_DESCRIPTION_EN",
     "LOCALIZED_TITLE_EN",
+    "LOCKED_CANONICAL_PRIMARY_TITLE_AR",
     "PORTRAIT_REGISTRY",
     "SCRIPT_SEGMENTS_FILENAME",
     "SOURCE_LANGUAGE",
