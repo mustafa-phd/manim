@@ -831,7 +831,9 @@ def test_wave32c_deterministic_caption_compiler_and_metadata_parity(tmp_path: Pa
     raw_segments = segments_path.read_text(encoding="utf-8")
     assert "غوغل" not in raw_segments
     assert "كوكل" in raw_segments
-    assert "بوابة كي أو غيرها" in raw_segments
+    assert "الدفع بواسطة كي أو غيرها" in raw_segments
+    assert "بوابة كي" not in raw_segments
+    assert not re.search(r"(?<!ال)دفع بواسطة كي", raw_segments)
     for pat in qc_local._PREMATURE_PROMISE_PATTERNS:
         assert not re.search(pat, raw_segments), f"Future-date promise matched in script_segments.json: {pat}"
 
