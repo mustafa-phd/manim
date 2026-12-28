@@ -16,6 +16,7 @@ from chapters._helpers import (
     ch08_plate as plate,
     cine_graph_hud as cine,
     comparison_columns,
+    framed_portrait_clean,
     glass_card,
     kpi_badge,
     kpi_row_rtl,
@@ -28,13 +29,12 @@ from components.arabic import ar, ar_numeric_expr
 from components.badges import icon_badge, label_plate
 from components.cards import card_row
 from components.icons import paired_icon_height
-from components.realmedia import bg, card
+from components.realmedia import bg, card, enforce_uniform_portrait_dimensions
 from components.shot_helpers import (
     _pulse_seq,
     play_rehook_beat as _play_rehook_beat,
     pulse,
     shot_big as big,
-    uniform_portrait_cards,
 )
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
@@ -63,7 +63,6 @@ class S77AppBreaksDayOne(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "معاملتك تنقطع بنص الطريق",
-            kicker="الاختبار العملي من الموبايل",
             accent=CORAL,
             title_size=46,
         )
@@ -117,7 +116,6 @@ class S78ThreeObstacles(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ثلاث عقبات على الأرض",
-            kicker="قبل ما تكتمل أي معاملة",
             accent=GOLD,
             title_size=48,
         )
@@ -169,7 +167,6 @@ class S79ElectronicThenPaper(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "من الموبايل… ترجع للورق",
-            kicker="لما الدوائر ما تترابط رقمياً",
             accent=CORAL,
             title_size=46,
         )
@@ -202,7 +199,6 @@ class S80GatewaysUnavailable(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "بوابات الدفع العالمية مغلقة",
-            kicker="عائق أمام المشاريع الناشئة",
             accent=CORAL,
             title_size=46,
         )
@@ -273,7 +269,6 @@ class S81CommissionCap(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الدولي · طبقتان من الرسوم",
-            kicker="مثال منشور · كانون الأول 2026",
             accent=GOLD,
             title_size=48,
         )
@@ -319,7 +314,6 @@ class S81bSaleEffect(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "أثر الرسوم على 100,000 دينار",
-            kicker="بطاقة دولية · قبل الاشتراكات",
             accent=GOLD,
             title_size=48,
         )
@@ -365,7 +359,6 @@ class S81cPlanLimits(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "حدود الرسم وخطة الاشتراك",
-            kicker="سقف العمولة مقابل الاشتراك الثابت",
             accent=GOLD,
             title_size=48,
         )
@@ -398,7 +391,6 @@ class S81dLocal(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ثانياً: البطاقة المحلية",
-            kicker="عملية بيع بـ 100,000 دينار",
             accent=TEAL,
             title_size=48,
         )
@@ -444,7 +436,6 @@ class S81d2Small(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ثالثاً: العمليات الصغيرة",
-            kicker="أقل من 5,000 دينار · طبقتان",
             accent=CORAL,
             title_size=46,
         )
@@ -487,7 +478,6 @@ class S81eAlternatives(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "البدائل والشروط بالسوق",
-            kicker="رسم المنصة يبقى فوگ البوابة",
             accent=GOLD,
             title_size=44,
         )
@@ -596,7 +586,6 @@ class S83NoDisputeMechanism(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "منو يحسم نزاع الدفع؟",
-            kicker="حماية التاجر والمشتري غير منشورة",
             accent=CORAL,
             title_size=48,
         )
@@ -629,7 +618,6 @@ class S84AiNeedsGround(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الذكاء يحتاج أرضية فعلية",
-            kicker="أسئلة البنية التحتية بلا جواب",
             accent=GOLD,
             title_size=50,
         )
@@ -662,7 +650,6 @@ class S85WhoIsResponsible(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "منو يقود المنظومة الرقمية؟",
-            kicker="أربع جهات + العلاقة ويا الإقليم",
             accent=GOLD,
             title_size=50,
         )
@@ -695,36 +682,36 @@ class S86SameSlogan(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "السيادة الرقمية… منو يقود؟",
-            kicker="شعار واحد بمسارين بين وزارتين",
             accent=GOLD,
             title_size=50,
         )
-        sanad_card, darraji_card = uniform_portrait_cards(
-            [
-                {
-                    "person_key": "مصطفى سند.png",
-                    "name": "مصطفى سند",
-                    "role": "الاتصالات · بغداد",
-                    "border": SKY,
-                    "focus": (0.5, 0.22),
-                },
-                {
-                    "person_key": "محمد صاحب الدراجي.png",
-                    "name": "محمد الدراجي",
-                    "role": "الاقتصاد الرقمي",
-                    "border": GOLD,
-                    "focus": (0.5, 0.22),
-                },
-            ],
-            width=1.84,
-            height=2.76,
+        sanad_portrait = framed_portrait_clean(
+            "مصطفى سند.png",
+            width=2.56,
+            height=3.84,
+            border=SKY,
             border_width=10,
-            caption_width=4.20,
+            focus=(0.5, 0.22),
         )
-        pair = rtl_row(sanad_card, darraji_card, buff=1.35, aligned_edge=UP)
-        grid.place_in_body(pair, header_mob=hdr, gap=0.20)
+        darraji_portrait = framed_portrait_clean(
+            "محمد صاحب الدراجي.png",
+            width=2.56,
+            height=3.84,
+            border=GOLD,
+            border_width=10,
+            focus=(0.5, 0.22),
+        )
+        enforce_uniform_portrait_dimensions(
+            [sanad_portrait, darraji_portrait], width=2.56, height=3.84
+        )
+        sanad_label = ar("مصطفى سند", size=38, color=SKY)
+        darraji_label = ar("محمد الدراجي", size=38, color=GOLD)
+        sanad_unit = Group(sanad_portrait, sanad_label).arrange(DOWN, buff=0.14)
+        darraji_unit = Group(darraji_portrait, darraji_label).arrange(DOWN, buff=0.14)
+        pair = rtl_row(sanad_unit, darraji_unit, buff=1.80, aligned_edge=UP)
+        grid.place_in_body(pair, header_mob=hdr, gap=0.18)
 
         def go(scene):
-            scene.play(_pulse_seq((sanad_card, darraji_card), scale=1.05))
+            scene.play(_pulse_seq((sanad_unit, darraji_unit), scale=1.05))
 
         cine(self, p, None, [hdr, pair], motion=go)
