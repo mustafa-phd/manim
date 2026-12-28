@@ -1,15 +1,50 @@
 """Chapter 8 (S54-S65) — ministry structure & institutional transfer choreography.
 
-Ground-up boxless editorial RTL rebuild: crisp hairline vertical/horizontal dividers,
-architectural grids, convergence diagrams, monumental hero typography, strict 10%
-margins / 80% safe canvas, and Primary > Secondary RTL hierarchy.
+Rich documentary motion-graphics build: concrete Manim visual objects in every shot
+(convergence networks, radial org-chart wheels, 3D architectural pillars, government
+portal windows, mechanical balance scales, interlocking toothed gears, roof trusses,
+official decree vs browser redaction mockups, workforce node grids) paired with
+continuous multi-layered Manim animations (MoveAlongPath data packets, Rotate gears,
+ValueTracker beam oscillations, DecimalNumber counters, ShowPassingFlash circuits).
 """
 from __future__ import annotations
 
 from functools import partial
+import math
 
+import numpy as np
 from episode_facts import RESEARCH_AUTHORITY_STAFF_AR
-from manim import DOWN, LEFT, RIGHT, UP, Dot, Group, Line, VGroup
+from manim import (
+    DOWN,
+    LEFT,
+    RIGHT,
+    UP,
+    AnnularSector,
+    Arc,
+    Arrow,
+    Circle,
+    Create,
+    CubicBezier,
+    DashedLine,
+    DecimalNumber,
+    Dot,
+    Flash,
+    Group,
+    Indicate,
+    LaggedStart,
+    Line,
+    MoveAlongPath,
+    Polygon,
+    Prism,
+    Rectangle,
+    Rotate,
+    RoundedRectangle,
+    ShowPassingFlash,
+    Text,
+    UpdateFromAlphaFunc,
+    ValueTracker,
+    VGroup,
+)
 
 from chapters._helpers import (
     ar_paragraph,
@@ -29,16 +64,16 @@ from components.realmedia import bg, card
 from components.shot_helpers import (
     _pulse_seq,
     play_rehook_beat as _play_rehook_beat,
-    pulse,
-    shot_big as big,
 )
-from components.tokens import C
+from components.tokens import C, EASE
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
 
 A = "ch08_10/"
 CREAM = C.CREAM
 SOFT = C.TEXT_SOFT
 HAIRLINE = "#B8A6D9"
+PANEL_BG = "#160C2E"
+PANEL_ALT = "#1E113D"
 
 play_rehook_beat = partial(
     _play_rehook_beat,
@@ -50,65 +85,76 @@ play_rehook_beat = partial(
 )
 
 
-def _ch08_v_hairline(height: float = 3.2, color: str = HAIRLINE, stroke_width: float = 2.4, opacity: float = 0.65) -> Line:
+def _ch08_hairline(height: float = 3.2, color: str = HAIRLINE, stroke_width: float = 2.2, opacity: float = 0.60) -> Line:
     return Line(UP * (height / 2.0), DOWN * (height / 2.0), color=color, stroke_width=stroke_width, stroke_opacity=opacity)
 
 
-def _ch08_accent_bar(height: float, color: str, stroke_width: float = 5.0) -> Line:
+def _accent_bar(height: float, color: str, stroke_width: float = 5.0) -> Line:
     return Line(UP * (height / 2.0), DOWN * (height / 2.0), color=color, stroke_width=stroke_width, stroke_opacity=0.95)
 
 
-def _ch08_editorial_column(
-    heading: str,
-    *,
-    body: str | None = None,
-    items: list[str] | None = None,
-    accent: str = GOLD,
-    col_width: float = 5.0,
-    heading_size: int = 50,
-    body_size: int = 38,
-    body_color: str = CREAM,
-    item_buff: float = 0.24,
+def _make_gear(
+    radius: float = 0.85,
+    teeth: int = 10,
+    color: str = GOLD,
+    inner_radius: float = 0.34,
 ) -> VGroup:
-    """Boxless RTL editorial column anchored by a crisp right-edge accent rule."""
-    h_mob = ar_title(
-        heading,
-        size=heading_size,
-        color=accent,
-        max_width=col_width - 0.35,
-        alignment="RIGHT",
-        strict_single_line=True,
+    """Build a crisp mechanical toothed gear with hub and radial spokes."""
+    pts: list[np.ndarray] = []
+    r_in = radius * 0.84
+    r_out = radius * 1.06
+    step = 2.0 * math.pi / teeth
+    for i in range(teeth):
+        a0 = i * step
+        a1 = a0 + step * 0.22
+        a2 = a0 + step * 0.34
+        a3 = a0 + step * 0.66
+        a4 = a0 + step * 0.78
+        for ang, rad in ((a0, r_in), (a1, r_in), (a2, r_out), (a3, r_out), (a4, r_in)):
+            pts.append(np.array([rad * math.cos(ang), rad * math.sin(ang), 0.0]))
+    body = Polygon(
+        *pts,
+        color=color,
+        fill_color=color,
+        fill_opacity=0.22,
+        stroke_color=color,
+        stroke_width=3.2,
     )
-    parts: list = [h_mob]
-    if items:
-        for txt in items:
-            dot = Dot(radius=0.075, color=accent)
-            lbl = ar_title(
-                txt,
-                size=body_size,
-                color=body_color,
-                max_width=col_width - 0.65,
-                alignment="RIGHT",
-                strict_single_line=True,
+    hub = Circle(
+        radius=inner_radius,
+        color=color,
+        fill_color=PANEL_BG,
+        fill_opacity=0.96,
+        stroke_width=3.0,
+    )
+    center_pin = Circle(radius=inner_radius * 0.36, color=color, fill_color=color, fill_opacity=0.95, stroke_width=0)
+    spokes = VGroup()
+    for k in range(4):
+        ang = k * math.pi / 2.0
+        spokes.add(
+            Line(
+                np.array([inner_radius * math.cos(ang), inner_radius * math.sin(ang), 0.0]),
+                np.array([r_in * 0.92 * math.cos(ang), r_in * 0.92 * math.sin(ang), 0.0]),
+                color=color,
+                stroke_width=2.4,
+                stroke_opacity=0.78,
             )
-            parts.append(rtl_row(dot, lbl, buff=0.18))
-    elif body:
-        p_mob = ar_paragraph(
-            body,
-            max_width=col_width - 0.35,
-            size=body_size,
-            color=body_color,
-            alignment="RIGHT",
-            line_buff=0.22,
         )
-        parts.append(p_mob)
-    content = rtl_stack(*parts, buff=item_buff, aligned_edge=RIGHT)
-    bar = _ch08_accent_bar(max(1.35, content.height + 0.12), accent)
-    return rtl_row(bar, content, buff=0.24, aligned_edge=UP)
+    return VGroup(body, spokes, hub, center_pin)
+
+
+def _packet_stream_anims(paths: list, color: str = GOLD, run_time: float = 1.25) -> list:
+    """Create glowing MoveAlongPath dot animations + ShowPassingFlash along circuit paths."""
+    anims = []
+    for path in paths:
+        dot = Dot(point=path.get_start(), radius=0.075, color=color).set_z_index(25)
+        anims.append(MoveAlongPath(dot, path, run_time=run_time, rate_func=EASE.standard))
+        anims.append(ShowPassingFlash(path.copy().set_stroke(color, width=5.5, opacity=0.95), time_width=0.45, run_time=run_time))
+    return anims
 
 
 class S54NotFromZero(ShotScene):
-    """Boxless 3-column monumental stat layout (5 | 7 | ?) with vertical hairlines and bottom decree anchor."""
+    """Animated institutional convergence network feeding the Ministry Hub + 3 live counter pedestals."""
 
     def construct(self):
         p = plate("baghdad_nasa.jpg", darken=0.40, tint=0.50)
@@ -116,39 +162,98 @@ class S54NotFromZero(ShotScene):
         hdr = grid.header_zone(
             "الوزارة ما انبنت من الصفر",
             accent=GOLD,
-            title_size=52,
+            title_size=50,
         )
 
-        def _stat_col(val: str, lbl: str, accent: str) -> VGroup:
-            num_mob = ar(val, size=104, color=accent)
-            lbl_mob = ar_title(lbl, size=40, color=CREAM, max_width=3.20, alignment="CENTER", strict_single_line=True)
-            rule = divider(color=accent, width=1.60, stroke_width=4.0, opacity=0.90)
-            return VGroup(num_mob, rule, lbl_mob).arrange(DOWN, buff=0.18)
+        # RIGHT: Animated RTL Institutional Convergence Network (5 source nodes -> Ministry Hub)
+        hub_outer = Circle(radius=0.90, color=GOLD, fill_color=PANEL_BG, fill_opacity=0.92, stroke_width=3.5)
+        hub_orbit = Arc(radius=1.02, start_angle=0.2, angle=math.pi * 1.45, color=TEAL, stroke_width=2.6, stroke_opacity=0.80)
+        hub_lbl = ar_title("الوزارة", size=38, color=GOLD, max_width=1.80, alignment="CENTER", strict_single_line=True)
+        hub_lbl.match_x(hub_outer).match_y(hub_outer)
+        hub = VGroup(hub_orbit, hub_outer, hub_lbl)
 
-        c1 = _stat_col("5", "جهات", SKY)
-        c2 = _stat_col("7", "مجالات", TEAL)
-        c3 = _stat_col("؟", "شركة", CORAL)
-        d1 = _ch08_v_hairline(height=2.60)
-        d2 = _ch08_v_hairline(height=2.60)
-        stats_row = rtl_row(c1, d1, c2, d2, c3, buff=0.72)
+        entity_specs = [
+            ("التحول", TEAL),
+            ("الذكاء", VIOLET),
+            ("الأمن", CORAL),
+            ("البيانات", SKY),
+            ("البحث", GOLD),
+        ]
+        sat_rows = VGroup()
+        sat_dots = []
+        for name, col in entity_specs:
+            node_bg = Circle(radius=0.14, color=col, fill_color=PANEL_ALT, fill_opacity=0.95, stroke_width=2.6)
+            node_core = Dot(point=node_bg.get_center(), radius=0.05, color=col)
+            nd = VGroup(node_bg, node_core)
+            n_lbl = ar_title(name, size=38, color=CREAM, max_width=1.90, alignment="RIGHT", strict_single_line=True)
+            sat_rows.add(rtl_row(n_lbl, nd, buff=0.12))
+            sat_dots.append((nd, col))
+        sat_rows.arrange(DOWN, buff=0.16, aligned_edge=LEFT)
+        hub.next_to(sat_rows, LEFT, buff=0.68)
 
-        top_rule = divider(color=GOLD, width=11.0, stroke_width=2.0, opacity=0.45)
-        decree = decree_chip(size=38, num_size=46)
-        source_note = big("ضم 5 جهات وتشكيلات قائمة", size=38, color=SKY)
-        footer = rtl_row(decree, source_note, buff=0.30)
-        footer_block = Group(top_rule, footer).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
+        links = VGroup()
+        pulse_dots = VGroup()
+        for nd, col in sat_dots:
+            p0 = nd.get_left()
+            p1 = hub_outer.get_right() + np.array([0.0, (p0[1] - hub_outer.get_y()) * 0.25, 0.0])
+            c1 = p0 + LEFT * 0.28
+            c2 = p1 + RIGHT * 0.28
+            curve = CubicBezier(p0, c1, c2, p1, color=col, stroke_width=2.8, stroke_opacity=0.82)
+            links.add(curve)
+            pdot = Dot(point=curve.point_from_proportion(0.5), radius=0.07, color=col)
+            pulse_dots.add(pdot)
 
-        body = Group(stats_row, footer_block).arrange(DOWN, buff=0.58)
-        grid.place_in_body(body, header_mob=hdr, gap=0.24, valign="BOTTOM")
+        network_diag = VGroup(links, pulse_dots, hub, sat_rows)
+
+        # LEFT: 3 Concrete Metric Pedestals (5 جهات | 7 مجالات | ؟ شركة) + Decree footer
+        def _pedestal(val_str: str, lbl_str: str, accent: str, numeric_val: int | None = None) -> VGroup:
+            bar_base = Prism(dimensions=[1.12, 0.16, 0.16], fill_color=accent, fill_opacity=0.95, stroke_width=0)
+            bar_base.set_shade_in_3d(False)
+            if numeric_val is not None:
+                num_mob = DecimalNumber(numeric_val, num_decimal_places=0, color=accent, font_size=58, mob_class=Text)
+                num_mob._final_value = numeric_val
+            else:
+                num_mob = ar(val_str, size=58, color=accent)
+            lbl_mob = ar_title(lbl_str, size=38, color=CREAM, max_width=2.00, alignment="CENTER", strict_single_line=True)
+            return VGroup(num_mob, bar_base, lbl_mob).arrange(DOWN, buff=0.12)
+
+        p1 = _pedestal("5", "جهات", SKY, numeric_val=5)
+        p2 = _pedestal("7", "مجالات", TEAL, numeric_val=7)
+        p3 = _pedestal("؟", "شركة", CORAL, numeric_val=None)
+        ped_row = rtl_row(p1, p2, p3, buff=0.16, aligned_edge=DOWN)
+
+        decree = decree_chip(size=38, num_size=42)
+        source_note = ar_title("ضم 5 جهات قائمة", size=38, color=SKY, max_width=4.6, alignment="RIGHT", strict_single_line=True)
+        footer_row = rtl_stack(source_note, decree, buff=0.14, aligned_edge=RIGHT)
+        left_panel = VGroup(ped_row, divider(color=GOLD, width=4.6, stroke_width=2.2, opacity=0.55), footer_row).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
+
+        vdiv = _ch08_hairline(height=3.45)
+        main_layout = rtl_row(network_diag, vdiv, left_panel, buff=0.22)
+        grid.place_in_body(main_layout, header_mob=hdr, gap=0.22)
 
         def go(scene):
-            scene.play(_pulse_seq((c1, c2, c3), scale=1.06))
+            scene.play(
+                Rotate(hub_orbit, angle=math.pi * 1.2, about_point=hub_outer.get_center(), run_time=1.35, rate_func=EASE.standard),
+                *[
+                    MoveAlongPath(d, lnk, run_time=1.25, rate_func=EASE.enter)
+                    for d, lnk in zip(pulse_dots, links)
+                ],
+                LaggedStart(
+                    *[ShowPassingFlash(lnk.copy().set_stroke(GOLD, width=5.0), time_width=0.45) for lnk in links],
+                    lag_ratio=0.12,
+                    run_time=1.30,
+                ),
+            )
+            scene.play(
+                Flash(hub_outer.get_center(), color=GOLD, line_length=0.24, flash_radius=0.95, run_time=0.55),
+                _pulse_seq((p1, p2, p3), scale=1.08, run_time=0.95),
+            )
 
-        cine(self, p, None, [hdr, c1, d1, c2, d2, c3, footer_block], motion=go)
+        cine(self, p, None, [hdr, network_diag, vdiv, left_panel], motion=go)
 
 
 class S55SevenDirectorates(ShotScene):
-    """Boxless 3-column architectural taxonomy (المالية | التقنية | الحماية) with vertical hairlines."""
+    """Radial org-chart wheel (7 directorates in 3 sectors) + 3D architectural pillars."""
 
     def construct(self):
         p = plate("s55_seven_directorates_org.jpg", darken=0.38, tint=0.54)
@@ -159,48 +264,85 @@ class S55SevenDirectorates(ShotScene):
             title_size=50,
         )
 
-        col1 = _ch08_editorial_column(
-            "المالية",
-            items=["الاقتصاد", "المدفوعات", "الحوكمة"],
-            accent=TEAL,
-            col_width=3.45,
-            heading_size=50,
-            body_size=38,
-            item_buff=0.32,
-        )
-        col2 = _ch08_editorial_column(
-            "التقنية",
-            items=["الذكاء", "الابتكار"],
-            accent=SKY,
-            col_width=3.30,
-            heading_size=50,
-            body_size=38,
-            item_buff=0.32,
-        )
-        col3 = _ch08_editorial_column(
-            "الحماية",
-            items=["السيبراني", "البيانات"],
-            accent=CORAL,
-            col_width=3.30,
-            heading_size=50,
-            body_size=38,
-            item_buff=0.32,
-        )
-        h_div = max(col1.height, col2.height, col3.height) + 0.15
-        d1 = _ch08_v_hairline(height=h_div)
-        d2 = _ch08_v_hairline(height=h_div)
-        row = rtl_row(col1, d1, col2, d2, col3, buff=0.46, aligned_edge=UP)
-        grid.place_in_body(row, header_mob=hdr, gap=0.28)
+        # RIGHT: Radial Org-Chart Wheel (3 color-coded sectors: 3/7 TEAL, 2/7 SKY, 2/7 CORAL)
+        sector_specs = [
+            ("المالية", 3, TEAL, ["اقتصاد", "دفع", "حوكمة"]),
+            ("التقنية", 2, SKY, ["الذكاء", "الابتكار"]),
+            ("الحماية", 2, CORAL, ["السيبراني", "البيانات"]),
+        ]
+        wheel_arcs = VGroup()
+        wheel_nodes = VGroup()
+        start_a = math.pi / 2.0
+        for _name, count, col, _items in sector_specs:
+            span = -2.0 * math.pi * (count / 7.0)
+            sec = AnnularSector(
+                inner_radius=0.94,
+                outer_radius=1.46,
+                angle=span * 0.94,
+                start_angle=start_a + span * 0.03,
+                fill_color=col,
+                fill_opacity=0.86,
+                stroke_color=PANEL_BG,
+                stroke_width=3.0,
+            )
+            wheel_arcs.add(sec)
+            for k in range(count):
+                a_dot = start_a + span * ((k + 0.5) / count)
+                pt = np.array([1.68 * math.cos(a_dot), 1.68 * math.sin(a_dot), 0.0])
+                spoke = Line(
+                    np.array([1.46 * math.cos(a_dot), 1.46 * math.sin(a_dot), 0.0]),
+                    pt,
+                    color=col,
+                    stroke_width=2.5,
+                )
+                dot = Circle(arc_center=pt, radius=0.10, color=col, fill_color=col, fill_opacity=0.95, stroke_width=0)
+                wheel_nodes.add(VGroup(spoke, dot))
+            start_a += span
+
+        orbit_ring = Arc(radius=1.84, start_angle=0.0, angle=math.pi * 1.65, color=GOLD, stroke_width=2.4, stroke_opacity=0.72)
+        hub_bg = Circle(radius=0.82, color=GOLD, fill_color=PANEL_BG, fill_opacity=0.98, stroke_width=3.0)
+        hub_core = Circle(arc_center=hub_bg.get_center(), radius=0.26, color=GOLD, fill_color=GOLD, fill_opacity=0.90, stroke_width=0)
+        wheel_ring = VGroup(orbit_ring, wheel_arcs, wheel_nodes, hub_bg, hub_core).scale(0.84)
+        wheel_lbl = ar_title("7 مجالات", size=40, color=GOLD, max_width=3.2, alignment="CENTER", strict_single_line=True)
+        wheel = VGroup(wheel_ring, wheel_lbl).arrange(DOWN, buff=0.18)
+
+        # LEFT: 3 Stepped 3D Architectural Pillars with crisp group labels
+        pillar_rows = VGroup()
+        pillar_prisms = []
+        for name, count, col, items in sector_specs:
+            bar_w = 0.72 * count
+            prism = Prism(dimensions=[bar_w, 0.32, 0.24], fill_color=col, fill_opacity=0.94, stroke_width=0)
+            prism.set_shade_in_3d(False)
+            pillar_prisms.append(prism)
+            h_lbl = ar_title(name, size=42, color=col, max_width=2.2, alignment="RIGHT", strict_single_line=True)
+            item_str = " · ".join(items)
+            i_lbl = ar_title(item_str, size=38, color=CREAM, max_width=5.8, alignment="RIGHT", strict_single_line=True)
+            top_line = rtl_row(h_lbl, prism, buff=0.28)
+            block = rtl_stack(top_line, i_lbl, buff=0.14, aligned_edge=RIGHT)
+            pillar_rows.add(block)
+        pillar_rows.arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
+
+        vdiv = _ch08_hairline(height=3.80)
+        layout = rtl_row(wheel, vdiv, pillar_rows, buff=0.44)
+        grid.place_in_body(layout, header_mob=hdr, gap=0.22)
 
         def go(scene):
-            pulse(col1, col2, col3)(scene)
+            scene.play(
+                Rotate(orbit_ring, angle=-math.pi * 1.1, about_point=hub_bg.get_center(), run_time=1.3, rate_func=EASE.standard),
+                LaggedStart(
+                    *[Indicate(sec, color=GOLD, scale_factor=1.08) for sec in wheel_arcs],
+                    lag_ratio=0.25,
+                    run_time=1.2,
+                ),
+            )
+            scene.play(_pulse_seq(pillar_rows, scale=1.05, run_time=0.9))
             play_rehook_beat(scene, cue_key="rehook.ch08_turning_point")
 
-        cine(self, p, None, [hdr, col1, d1, col2, d2, col3], motion=go)
+        cine(self, p, None, [hdr, wheel, vdiv, pillar_rows], motion=go)
 
 
 class S56TheCompany(ShotScene):
-    """Commanding 2-column editorial split: large institutional photo on RIGHT, boxless question on LEFT."""
+    """Realistic Government System Portal Window + Animated Institutional Blueprint Transfer Schematic."""
 
     def construct(self):
         p = bg(
@@ -216,39 +358,111 @@ class S56TheCompany(ShotScene):
             title_size=48,
         )
 
+        # RIGHT: Realistic Government Portal Window wrapping HQ photo + live status bar
+        win_dots = VGroup(
+            Dot(radius=0.065, color=CORAL),
+            Dot(radius=0.065, color=GOLD),
+            Dot(radius=0.065, color=TEAL),
+        ).arrange(RIGHT, buff=0.12)
+        url_pill = RoundedRectangle(
+            corner_radius=0.08, width=2.85, height=0.22,
+            fill_color=PANEL_BG, fill_opacity=0.95, stroke_color=TEAL, stroke_width=1.6,
+        )
+        top_controls = VGroup(win_dots, url_pill).arrange(RIGHT, buff=0.95)
+        top_bar = Rectangle(
+            width=4.93,
+            height=0.44,
+            fill_color=PANEL_ALT,
+            fill_opacity=0.98,
+            stroke_width=0,
+        )
+        top_controls.match_x(top_bar).match_y(top_bar)
+        top_strip = VGroup(top_bar, top_controls)
+
         photo = card(
             A + "office_night_fix.jpg",
-            width=4.65,
-            ratio=0.68,
+            width=4.45,
+            ratio=0.62,
             darken=0.95,
             tint=0.06,
             rim=(240, 180, 41),
         )
-        status = ar_title("نظام حكومي", size=40, color=TEAL, max_width=4.60, alignment="RIGHT", strict_single_line=True)
-        right_col = Group(photo, status).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+        photo.next_to(top_strip, DOWN, buff=0.18).match_x(top_bar)
+        win_content = Group(top_strip, photo)
+        win_frame = RoundedRectangle(
+            corner_radius=0.18,
+            width=4.95,
+            height=3.85,
+            fill_color=PANEL_BG,
+            fill_opacity=0.92,
+            stroke_color=GOLD,
+            stroke_width=2.8,
+        ).match_x(top_bar).align_to(top_bar, UP)
+        scan_line = Line(
+            photo.get_left() + RIGHT * 0.16,
+            photo.get_right() + LEFT * 0.16,
+            color=TEAL,
+            stroke_width=3.2,
+            stroke_opacity=0.85,
+        ).match_y(photo)
+        portal_window = Group(win_frame, win_content, scan_line)
 
-        vdiv = _ch08_v_hairline(height=3.80, color=GOLD, stroke_width=2.6, opacity=0.70)
+        # LEFT: Animated Asset Transfer Blueprint Schematic
+        bp_head = ar_title("شنو ينتقل فعلياً؟", size=44, color=CORAL, max_width=5.1, alignment="RIGHT", strict_single_line=True)
+        rows = VGroup()
+        pipe_lines = VGroup()
+        packet_dots = VGroup()
+        for label_txt, col in (("الملاكات", SKY), ("الأصول", GOLD), ("المقرات", CORAL)):
+            src_node = Circle(radius=0.14, color=col, fill_color=col, fill_opacity=0.92, stroke_width=0)
+            pipe_vis = DashedLine(np.array([0.0, 0.0, 0.0]), LEFT * 1.45, color=col, stroke_width=3.0, dash_length=0.14)
+            pipe_path = Line(np.array([0.0, 0.0, 0.0]), LEFT * 1.45, stroke_opacity=0.0)
+            pipe = VGroup(pipe_vis, pipe_path)
+            q_badge = Circle(radius=0.32, color=CORAL, fill_color=PANEL_BG, fill_opacity=0.96, stroke_width=2.6)
+            q_txt = ar("؟", size=38, color=CORAL).match_x(q_badge).match_y(q_badge)
+            q_node = VGroup(q_badge, q_txt)
+            lbl = ar_title(label_txt, size=38, color=CREAM, max_width=2.6, alignment="RIGHT", strict_single_line=True)
+            row = rtl_row(lbl, src_node, pipe, q_node, buff=0.18)
+            rows.add(row)
+            pipe_lines.add(pipe_path)
+            pdot = Dot(point=pipe_path.point_from_proportion(0.5), radius=0.07, color=GOLD)
+            packet_dots.add(pdot)
+        rows.arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
+        bp_note = ar_title("بلا جدول نقل", size=38, color=SOFT, max_width=5.1, alignment="RIGHT", strict_single_line=True)
+        blueprint_col = VGroup(bp_head, divider(color=CORAL, width=4.9, stroke_width=2.6, opacity=0.75), rows, bp_note).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
 
-        left_col = _ch08_editorial_column(
-            "شنو ينتقل؟",
-            body="ملاكات وأصول ومقرات — لو ماكو نقل مقرر؟",
-            accent=CORAL,
-            col_width=5.65,
-            heading_size=50,
-            body_size=38,
-            item_buff=0.34,
-        )
-        layout = rtl_row(right_col, vdiv, left_col, buff=0.40)
-        grid.place_in_body(layout, header_mob=hdr, gap=0.22)
+        layout = rtl_row(portal_window, blueprint_col, buff=0.52)
+        grid.place_in_body(layout, header_mob=hdr, gap=0.20)
+        # Re-align scanline & packet dots after grid placement
+        scan_line.match_x(photo).match_y(photo)
+        for d, pipe in zip(packet_dots, pipe_lines):
+            d.match_x(pipe).match_y(pipe)
 
         def go(scene):
-            scene.play(_pulse_seq((right_col, left_col), scale=1.04))
+            x_l = photo.get_left()[0] + 0.16
+            x_r = photo.get_right()[0] - 0.16
+            y_top = photo.get_top()[1] - 0.18
+            y_bot = photo.get_bottom()[1] + 0.18
+            scene.play(
+                UpdateFromAlphaFunc(
+                    scan_line,
+                    lambda m, a: m.put_start_and_end_on(
+                        [x_l, y_top - (y_top - y_bot) * abs(math.sin(a * math.pi)), 0.0],
+                        [x_r, y_top - (y_top - y_bot) * abs(math.sin(a * math.pi)), 0.0],
+                    ),
+                    run_time=1.35,
+                ),
+                *[
+                    MoveAlongPath(d, pipe, run_time=1.25, rate_func=EASE.standard)
+                    for d, pipe in zip(packet_dots, pipe_lines)
+                ],
+            )
+            scene.play(_pulse_seq(rows, scale=1.06, run_time=0.85))
 
-        cine(self, p, None, [hdr, photo, status, vdiv, left_col], motion=go)
+        cine(self, p, None, [hdr, portal_window, blueprint_col, packet_dots], motion=go)
 
 
 class S57StaffWithoutAssets(ShotScene):
-    """Full-width boxless split (كامل؟ RIGHT vs جزئي؟ LEFT) anchored by a large central uncertainty dial."""
+    """Animated Mechanical Balance Scale + Live Swinging Uncertainty Speedometer Gauge."""
 
     def construct(self):
         p = bg(
@@ -264,46 +478,82 @@ class S57StaffWithoutAssets(ShotScene):
             title_size=50,
         )
 
-        right_col = _ch08_editorial_column(
-            "كامل؟",
-            body="نقل الملاكات والأصول",
-            accent=GOLD,
-            col_width=3.60,
-            heading_size=52,
-            body_size=38,
-            item_buff=0.26,
-        )
+        # Center Mechanical Balance Scale Beam + Pedestal integrated with Speedometer Gauge
         center_gauge = speedometer_gauge(
             50,
             "غير معلنة",
             value_text="؟",
             is_percent=False,
-            radius=1.52,
+            radius=1.36,
             size="hero",
             color=GOLD,
-            value_size=68,
+            value_size=64,
             label_size=38,
         )
-        left_col = _ch08_editorial_column(
-            "جزئي؟",
-            body="صلاحيات ومهام مجزّأة",
-            accent=CORAL,
-            col_width=3.60,
-            heading_size=52,
-            body_size=38,
-            item_buff=0.26,
+
+        # RIGHT pan: كامل؟ — نقل الملاكات والأصول
+        r_head = ar_title("كامل؟", size=46, color=GOLD, max_width=3.8, alignment="CENTER", strict_single_line=True)
+        r_sub = ar_title("ملاكات وأصول", size=38, color=CREAM, max_width=3.8, alignment="CENTER", strict_single_line=True)
+        r_plate = Prism(dimensions=[3.10, 0.18, 0.22], fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
+        r_plate.set_shade_in_3d(False)
+        r_pan = VGroup(r_head, r_sub, r_plate).arrange(DOWN, buff=0.14)
+
+        # LEFT pan: جزئي؟ — صلاحيات مجزّأة
+        l_head = ar_title("جزئي؟", size=46, color=CORAL, max_width=3.8, alignment="CENTER", strict_single_line=True)
+        l_sub = ar_title("صلاحيات مجزّأة", size=38, color=CREAM, max_width=3.9, alignment="CENTER", strict_single_line=True)
+        l_plate = Prism(dimensions=[3.10, 0.18, 0.22], fill_color=CORAL, fill_opacity=0.92, stroke_width=0)
+        l_plate.set_shade_in_3d(False)
+        l_pan = VGroup(l_head, l_sub, l_plate).arrange(DOWN, buff=0.14)
+
+        row = rtl_row(r_pan, center_gauge, l_pan, buff=0.40)
+
+        # Mechanical balance beam spanning cleanly across top of the scale
+        beam_y = row.get_top()[1] + 0.26
+        beam = Line(
+            [l_pan.get_center()[0], beam_y, 0.0],
+            [r_pan.get_center()[0], beam_y, 0.0],
+            color=GOLD,
+            stroke_width=5.5,
         )
-        row = rtl_row(right_col, center_gauge, left_col, buff=0.36)
-        grid.place_in_body(row, header_mob=hdr, gap=0.20)
+        pivot = Circle(arc_center=beam.get_center(), radius=0.15, color=GOLD, fill_color=PANEL_BG, fill_opacity=1.0, stroke_width=3.5)
+        chain_r = Line(beam.get_right(), r_pan.get_top() + UP * 0.05, color=GOLD, stroke_width=2.6, stroke_opacity=0.80)
+        chain_l = Line(beam.get_left(), l_pan.get_top() + UP * 0.05, color=CORAL, stroke_width=2.6, stroke_opacity=0.80)
+        scale_rig = VGroup(beam, chain_r, chain_l, pivot)
+
+        assembly = Group(scale_rig, row)
+        grid.place_in_body(assembly, header_mob=hdr, gap=0.16)
 
         def go(scene):
-            scene.play(animate_speedometer_gauge(center_gauge, 50, start_value=15, run_time=0.9))
+            tilt = ValueTracker(0.0)
+            pivot_pt = pivot.get_center().copy()
+            r_drop = beam.get_end()[1] - r_pan.get_top()[1]
+            l_drop = beam.get_start()[1] - l_pan.get_top()[1]
+            half_span = beam.get_length() / 2.0
 
-        cine(self, p, None, [hdr, right_col, center_gauge, left_col], motion=go)
+            def _sync_scale(m, alpha):
+                ang = 0.095 * math.sin(alpha * 2.0 * math.pi)
+                dy = math.sin(ang) * half_span * 0.55
+                beam.put_start_and_end_on(
+                    pivot_pt + np.array([-half_span * math.cos(ang), -dy, 0.0]),
+                    pivot_pt + np.array([half_span * math.cos(ang), dy, 0.0]),
+                )
+                r_pan.next_to(beam.get_end(), DOWN, buff=max(0.10, r_drop))
+                l_pan.next_to(beam.get_start(), DOWN, buff=max(0.10, l_drop))
+                chain_r.put_start_and_end_on(beam.get_end(), r_pan.get_top() + UP * 0.05)
+                chain_l.put_start_and_end_on(beam.get_start(), l_pan.get_top() + UP * 0.05)
+
+            scene.play(
+                animate_speedometer_gauge(center_gauge, 78, start_value=22, run_time=0.75),
+                UpdateFromAlphaFunc(scale_rig, _sync_scale, run_time=1.35, rate_func=EASE.standard),
+            )
+            scene.play(animate_speedometer_gauge(center_gauge, 50, start_value=78, run_time=0.65))
+            _ = tilt
+
+        cine(self, p, None, [hdr, scale_rig, r_pan, center_gauge, l_pan], motion=go)
 
 
 class S59WhereFrom(ShotScene):
-    """Clean Manim convergence architecture diagram showing the 5 transferred entities."""
+    """Animated 5-entity institutional convergence bus with glowing data packets streaming into the Ministry Hub."""
 
     def construct(self):
         p = plate("ch11_14/baghdad_skyline.jpg", darken=0.38, tint=0.50)
@@ -314,75 +564,69 @@ class S59WhereFrom(ShotScene):
             title_size=50,
         )
 
-        # Top target hub bar spanning 80% safe width
-        hub_label = ar_title(
-            "الوزارة الجديدة  ·  5 جهات منقولة",
-            size=40,
-            color=GOLD,
-            max_width=10.6,
-            alignment="CENTER",
-            strict_single_line=True,
-        )
-        hub_beam = divider(color=GOLD, width=10.8, stroke_width=3.5, opacity=0.88)
-        hub = VGroup(hub_label, hub_beam).arrange(DOWN, buff=0.14)
+        # Top 3D Ministry Hub Collector Bar
+        hub_prism = Prism(dimensions=[10.6, 0.24, 0.20], fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
+        hub_prism.set_shade_in_3d(False)
+        hub_lbl = ar_title("الوزارة الجديدة  ·  5 جهات منقولة", size=40, color=GOLD, max_width=10.4, alignment="CENTER", strict_single_line=True)
+        hub = VGroup(hub_lbl, hub_prism).arrange(DOWN, buff=0.14)
 
-        pmo_col = _ch08_editorial_column(
-            "رئاسة الوزراء",
-            items=[
-                "التحول الرقمي",
-                "الذكاء الاصطناعي",
-                "الأمن السيبراني",
-            ],
-            accent=TEAL,
-            col_width=5.10,
-            heading_size=46,
-            body_size=38,
-            item_buff=0.26,
-        )
-        other_col = _ch08_editorial_column(
-            "الأمن والتعليم",
-            items=[
-                "البيانات الجغرافية",
-                "البحث العلمي",
-            ],
-            accent=GOLD,
-            col_width=5.10,
-            heading_size=46,
-            body_size=38,
-            item_buff=0.26,
-        )
-        vdiv = _ch08_v_hairline(height=max(pmo_col.height, other_col.height) + 0.10)
-        branches = rtl_row(pmo_col, vdiv, other_col, buff=0.50, aligned_edge=UP)
+        def _branch_col(title: str, items: list[str], accent: str) -> tuple[VGroup, list[Dot]]:
+            t_mob = ar_title(title, size=42, color=accent, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+            rows = []
+            node_dots = []
+            for txt in items:
+                nd = Circle(radius=0.13, color=accent, fill_color=accent, fill_opacity=0.95, stroke_width=0)
+                lb = ar_title(txt, size=38, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+                rows.append(rtl_row(nd, lb, buff=0.22))
+                node_dots.append(nd)
+            col_stack = rtl_stack(t_mob, *rows, buff=0.18, aligned_edge=RIGHT)
+            bar = _accent_bar(col_stack.height + 0.10, accent)
+            return rtl_row(bar, col_stack, buff=0.22, aligned_edge=UP), node_dots
 
-        body = VGroup(hub, branches).arrange(DOWN, buff=0.38)
-        grid.place_in_body(body, header_mob=hdr, gap=0.20)
+        pmo_col, pmo_dots = _branch_col("رئاسة الوزراء", ["التحول الرقمي", "الذكاء الاصطناعي", "الأمن السيبراني"], TEAL)
+        other_col, other_dots = _branch_col("الأمن والتعليم", ["البيانات الجغرافية", "البحث العلمي"], GOLD)
 
-        # Crisp vertical connector stems from hub beam down to each branch
-        y_beam = hub_beam.get_y()
-        y_top_branch = branches.get_top()[1] + 0.06
-        stem_r = Line(
-            [pmo_col.get_center()[0], y_beam, 0],
-            [pmo_col.get_center()[0], y_top_branch, 0],
+        vdiv = _ch08_hairline(height=max(pmo_col.height, other_col.height) + 0.10)
+        branches = rtl_row(pmo_col, vdiv, other_col, buff=0.56, aligned_edge=UP)
+
+        body = VGroup(hub, branches).arrange(DOWN, buff=0.42)
+        grid.place_in_body(body, header_mob=hdr, gap=0.18)
+
+        # Build animated convergence conduit arrows from each branch up to the Ministry hub
+        y_hub_bot = hub_prism.get_bottom()[1] - 0.04
+        conduit_r = Arrow(
+            [pmo_col.get_center()[0], branches.get_top()[1] + 0.04, 0.0],
+            [pmo_col.get_center()[0], y_hub_bot, 0.0],
             color=TEAL,
-            stroke_width=3.0,
-            stroke_opacity=0.85,
+            stroke_width=4.5,
+            buff=0.02,
         )
-        stem_l = Line(
-            [other_col.get_center()[0], y_beam, 0],
-            [other_col.get_center()[0], y_top_branch, 0],
+        conduit_l = Arrow(
+            [other_col.get_center()[0], branches.get_top()[1] + 0.04, 0.0],
+            [other_col.get_center()[0], y_hub_bot, 0.0],
             color=GOLD,
-            stroke_width=3.0,
-            stroke_opacity=0.85,
+            stroke_width=4.5,
+            buff=0.02,
         )
+        p_r = Dot(point=conduit_r.point_from_proportion(0.5), radius=0.09, color=TEAL)
+        p_l = Dot(point=conduit_l.point_from_proportion(0.5), radius=0.09, color=GOLD)
+        conduits = VGroup(conduit_r, conduit_l, p_r, p_l)
 
         def go(scene):
-            scene.play(_pulse_seq((pmo_col, other_col), scale=1.04))
+            scene.play(
+                MoveAlongPath(p_r, conduit_r, run_time=1.05, rate_func=EASE.enter),
+                MoveAlongPath(p_l, conduit_l, run_time=1.05, rate_func=EASE.enter),
+                ShowPassingFlash(conduit_r.copy().set_stroke(CREAM, width=6.0), time_width=0.5, run_time=1.05),
+                ShowPassingFlash(conduit_l.copy().set_stroke(CREAM, width=6.0), time_width=0.5, run_time=1.05),
+                LaggedStart(*[Indicate(d, color=GOLD, scale_factor=1.45) for d in (*pmo_dots, *other_dots)], lag_ratio=0.12, run_time=1.1),
+            )
+            scene.play(Indicate(hub_lbl, color=GOLD, scale_factor=1.06, run_time=0.55))
 
-        cine(self, p, None, [hdr, hub, stem_r, stem_l, pmo_col, vdiv, other_col], motion=go)
+        cine(self, p, None, [hdr, hub, conduits, pmo_col, vdiv, other_col], motion=go)
 
 
 class S60BuiltOnTransferred(ShotScene):
-    """Boxless 2-column editorial split: جهات قائمة (RIGHT) | مدموجة؟ (LEFT)."""
+    """Animated Interlocking Toothed Mechanical Gears (جهات قائمة vs مدموجة؟)."""
 
     def construct(self):
         p = plate("servers_corridor.jpg", darken=0.44, tint=0.46)
@@ -393,36 +637,41 @@ class S60BuiltOnTransferred(ShotScene):
             title_size=50,
         )
 
-        right_col = _ch08_editorial_column(
-            "جهات قائمة",
-            body="الذكاء والأمن بملاكات قائمة ومستقلة",
-            accent=VIOLET,
-            col_width=5.10,
-            heading_size=54,
-            body_size=38,
-            item_buff=0.34,
-        )
-        left_col = _ch08_editorial_column(
-            "مدموجة؟",
-            body="البيانات والابتكار بهيكل غير منشور",
-            accent=GOLD,
-            col_width=5.10,
-            heading_size=54,
-            body_size=38,
-            item_buff=0.34,
-        )
-        vdiv = _ch08_v_hairline(height=3.40)
-        comp = rtl_row(right_col, vdiv, left_col, buff=0.52, aligned_edge=UP)
-        grid.place_in_body(comp, header_mob=hdr, gap=0.34)
+        # Center-top Interlocking Mechanical Gears Assembly
+        gear_r = _make_gear(radius=0.92, teeth=10, color=VIOLET, inner_radius=0.34)
+        gear_l = _make_gear(radius=0.78, teeth=8, color=GOLD, inner_radius=0.28)
+        gear_l.next_to(gear_r, LEFT, buff=-0.08)
+        gear_l.rotate(math.pi / 8.0)
+        gears_assembly = VGroup(gear_r, gear_l)
+
+        # RIGHT & LEFT crisp labels anchored beneath their corresponding gears
+        r_head = ar_title("جهات قائمة", size=46, color=VIOLET, max_width=4.9, alignment="RIGHT", strict_single_line=True)
+        r_body = ar_paragraph("الذكاء والأمن بملاكات مستقلة", max_width=4.9, size=38, color=CREAM, alignment="RIGHT", line_buff=0.18)
+        r_col = rtl_stack(r_head, r_body, buff=0.16, aligned_edge=RIGHT)
+
+        l_head = ar_title("مدموجة؟", size=46, color=GOLD, max_width=4.9, alignment="RIGHT", strict_single_line=True)
+        l_body = ar_paragraph("البيانات والابتكار بهيكل غير منشور", max_width=4.9, size=38, color=CREAM, alignment="RIGHT", line_buff=0.18)
+        l_col = rtl_stack(l_head, l_body, buff=0.16, aligned_edge=RIGHT)
+
+        vdiv = _ch08_hairline(height=1.75)
+        labels_row = rtl_row(r_col, vdiv, l_col, buff=0.48, aligned_edge=UP)
+
+        body = VGroup(gears_assembly, labels_row).arrange(DOWN, buff=0.42)
+        grid.place_in_body(body, header_mob=hdr, gap=0.18)
 
         def go(scene):
-            scene.play(_pulse_seq((right_col, left_col), scale=1.04))
+            scene.play(
+                Rotate(gear_r, angle=math.pi * 0.8, about_point=gear_r.get_center(), run_time=1.5, rate_func=EASE.standard),
+                Rotate(gear_l, angle=-math.pi * 1.0, about_point=gear_l.get_center(), run_time=1.5, rate_func=EASE.standard),
+                Indicate(gear_l, color=CORAL, scale_factor=1.08, run_time=1.0),
+            )
+            scene.play(_pulse_seq((r_col, l_col), scale=1.05, run_time=0.85))
 
-        cine(self, p, None, [hdr, right_col, vdiv, left_col], motion=go)
+        cine(self, p, None, [hdr, gears_assembly, labels_row], motion=go)
 
 
 class S61ToolsExisted(ShotScene):
-    """Architectural roof beam uniting 5 existing tools on ONE horizontal band -> boxless 2-column split."""
+    """Architectural Roof Truss uniting 5 tool medallions -> Converged Circuit (تكامل) vs Clashing Loops (ازدواجية)."""
 
     def construct(self):
         p = plate("bridge_night.jpg", darken=0.42, tint=0.48)
@@ -433,6 +682,14 @@ class S61ToolsExisted(ShotScene):
             title_size=50,
         )
 
+        # Architectural Roof Truss (pitched gold truss lines over horizontal beam)
+        beam_w = 10.6
+        roof_beam = Line(LEFT * (beam_w / 2.0), RIGHT * (beam_w / 2.0), color=GOLD, stroke_width=4.5)
+        apex = UP * 0.56
+        rafter_l = Line(roof_beam.get_left(), apex, color=GOLD, stroke_width=3.2, stroke_opacity=0.85)
+        rafter_r = Line(roof_beam.get_right(), apex, color=GOLD, stroke_width=3.2, stroke_opacity=0.85)
+        truss = VGroup(rafter_l, rafter_r, roof_beam)
+
         tool_specs = (
             ("التحول", TEAL),
             ("الذكاء", VIOLET),
@@ -442,45 +699,61 @@ class S61ToolsExisted(ShotScene):
         )
         tool_nodes = []
         for label, col in tool_specs:
-            dot = Dot(radius=0.09, color=col)
-            lbl = ar_title(label, size=38, color=CREAM, max_width=2.1, alignment="CENTER", strict_single_line=True)
-            tool_nodes.append(rtl_row(dot, lbl, buff=0.12))
-        tools_band = rtl_row(*tool_nodes, buff=0.38)
-        roof_beam = divider(color=GOLD, width=10.8, stroke_width=4.0, opacity=0.92)
-        roof_section = VGroup(tools_band, roof_beam).arrange(DOWN, buff=0.22)
+            med = Circle(radius=0.14, color=col, fill_color=col, fill_opacity=0.95, stroke_width=0)
+            lbl = ar_title(label, size=38, color=CREAM, max_width=2.4, alignment="CENTER", strict_single_line=True)
+            tool_nodes.append(rtl_row(med, lbl, buff=0.10))
+        tools_band = rtl_row(*tool_nodes, buff=0.32)
+        roof_section = VGroup(truss, tools_band).arrange(DOWN, buff=0.16)
 
-        right_col = _ch08_editorial_column(
-            "تكامل",
-            body="أدوار واضحة تحت سقف واحد",
-            accent=TEAL,
-            col_width=4.95,
-            heading_size=50,
-            body_size=38,
-            item_buff=0.26,
+        # RIGHT: Converged Unified Circuit (تكامل)
+        c_lines = VGroup(
+            Line(RIGHT * 1.4 + UP * 0.24, LEFT * 0.1, color=TEAL, stroke_width=3.2),
+            Line(RIGHT * 1.4, LEFT * 1.4, color=TEAL, stroke_width=4.0),
+            Line(RIGHT * 1.4 + DOWN * 0.24, LEFT * 0.1, color=TEAL, stroke_width=3.2),
         )
-        left_col = _ch08_editorial_column(
-            "ازدواجية",
-            body="عمل معزول وتضارب مهام",
-            accent=CORAL,
-            col_width=4.95,
-            heading_size=50,
-            body_size=38,
-            item_buff=0.26,
-        )
-        vdiv = _ch08_v_hairline(height=2.35)
-        outcomes = rtl_row(right_col, vdiv, left_col, buff=0.40, aligned_edge=UP)
+        r_head = ar_title("تكامل", size=44, color=TEAL, max_width=4.6, alignment="RIGHT", strict_single_line=True)
+        r_body = ar_paragraph("أدوار واضحة تحت سقف واحد", max_width=4.7, size=38, color=CREAM, alignment="RIGHT", line_buff=0.16)
+        right_col = rtl_stack(r_head, c_lines, r_body, buff=0.14, aligned_edge=RIGHT)
 
-        body = VGroup(roof_section, outcomes).arrange(DOWN, buff=0.42)
-        grid.place_in_body(body, header_mob=hdr, gap=0.26)
+        # LEFT: Clashing Opposing Arrows (ازدواجية)
+        clash_r = Arrow(RIGHT * 1.35 + UP * 0.14, LEFT * 0.20 + UP * 0.14, color=CORAL, stroke_width=3.6, buff=0)
+        clash_l = Arrow(LEFT * 1.35 + DOWN * 0.14, RIGHT * 0.20 + DOWN * 0.14, color=GOLD, stroke_width=3.6, buff=0)
+        clash_grp = VGroup(clash_r, clash_l)
+        l_head = ar_title("ازدواجية", size=44, color=CORAL, max_width=4.6, alignment="RIGHT", strict_single_line=True)
+        l_body = ar_paragraph("عمل معزول وتضارب مهام", max_width=4.7, size=38, color=CREAM, alignment="RIGHT", line_buff=0.16)
+        left_col = rtl_stack(l_head, clash_grp, l_body, buff=0.16, aligned_edge=RIGHT)
+
+        vdiv = _ch08_hairline(height=2.25)
+        outcomes = rtl_row(right_col, vdiv, left_col, buff=0.48, aligned_edge=UP)
+
+        body = VGroup(roof_section, outcomes).arrange(DOWN, buff=0.34)
+        grid.place_in_body(body, header_mob=hdr, gap=0.16)
 
         def go(scene):
-            scene.play(_pulse_seq((tools_band, right_col, left_col), scale=1.04))
+            scene.play(
+                ShowPassingFlash(rafter_r.copy().set_stroke(CREAM, width=5.5), time_width=0.5, run_time=0.9),
+                ShowPassingFlash(rafter_l.copy().set_stroke(CREAM, width=5.5), time_width=0.5, run_time=0.9),
+                ShowPassingFlash(roof_beam.copy().set_stroke(TEAL, width=6.0), time_width=0.45, run_time=1.0),
+            )
+            scene.play(
+                *[ShowPassingFlash(ln.copy().set_stroke(CREAM, width=5.5), time_width=0.5) for ln in c_lines],
+                clash_r.animate.shift(LEFT * 0.14),
+                clash_l.animate.shift(RIGHT * 0.14),
+                run_time=0.75,
+                rate_func=EASE.expressive,
+            )
+            scene.play(
+                clash_r.animate.shift(RIGHT * 0.14),
+                clash_l.animate.shift(LEFT * 0.14),
+                run_time=0.45,
+                rate_func=EASE.standard,
+            )
 
-        cine(self, p, None, [hdr, tools_band, roof_beam, right_col, vdiv, left_col], motion=go)
+        cine(self, p, None, [hdr, roof_section, right_col, vdiv, left_col], motion=go)
 
 
 class S62NameShrunk(ShotScene):
-    """Boxless split-page comparison: Parliament full name (RIGHT) vs shortened website name (LEFT)."""
+    """Official Parliament Decree Sheet vs Website Browser Mockup with Animated Redaction & Stamp."""
 
     def construct(self):
         p = plate("s62_ministry_name_shrunk.jpg", darken=0.40, tint=0.50)
@@ -491,42 +764,70 @@ class S62NameShrunk(ShotScene):
             title_size=50,
         )
 
-        # RIGHT: Full parliament-voted name
-        r_head = ar_title("البرلمان", size=50, color=GOLD, max_width=5.35, alignment="RIGHT", strict_single_line=True)
-        r_line1 = ar_title("الاقتصاد والحوكمة", size=38, color=CREAM, max_width=5.35, alignment="RIGHT", strict_single_line=True)
-        r_line2 = ar_title("والعلوم والتكنولوجيا", size=38, color=TEAL, max_width=5.35, alignment="RIGHT", strict_single_line=True)
-        r_content = rtl_stack(r_head, r_line1, r_line2, buff=0.26, aligned_edge=RIGHT)
-        r_bar = _ch08_accent_bar(max(2.3, r_content.height + 0.14), GOLD)
-        right_col = rtl_row(r_bar, r_content, buff=0.20, aligned_edge=UP)
-
-        # LEFT: Website shortened name with dropped words highlighted
-        l_head = ar_title("الموقع", size=50, color=CORAL, max_width=4.80, alignment="RIGHT", strict_single_line=True)
-        l_line1 = ar_title("الاقتصاد والحوكمة", size=38, color=CREAM, max_width=4.80, alignment="RIGHT", strict_single_line=True)
-        l_dropped = ar_title("بدون العلوم", size=38, color=CORAL, max_width=4.80, alignment="RIGHT", strict_single_line=True)
-        strike = Line(
-            l_dropped.get_left() + LEFT * 0.06,
-            l_dropped.get_right() + RIGHT * 0.06,
-            color=CORAL,
-            stroke_width=3.0,
-            stroke_opacity=0.80,
+        # RIGHT: Official Parliament Decree Document Mockup
+        r_sheet = RoundedRectangle(
+            corner_radius=0.16, width=5.48, height=3.45,
+            fill_color=PANEL_BG, fill_opacity=0.90, stroke_color=GOLD, stroke_width=2.8,
         )
-        l_dropped_grp = VGroup(l_dropped, strike)
-        l_content = rtl_stack(l_head, l_line1, l_dropped_grp, buff=0.26, aligned_edge=RIGHT)
-        l_bar = _ch08_accent_bar(max(2.3, l_content.height + 0.14), CORAL)
-        left_col = rtl_row(l_bar, l_content, buff=0.20, aligned_edge=UP)
+        r_seal = Circle(radius=0.22, color=GOLD, fill_color=GOLD, fill_opacity=0.22, stroke_width=2.6)
+        r_head = ar_title("قرار البرلمان", size=42, color=GOLD, max_width=4.2, alignment="RIGHT", strict_single_line=True)
+        r_top = rtl_row(r_seal, r_head, buff=0.20)
+        r_l1 = ar_title("الاقتصاد والحوكمة", size=38, color=CREAM, max_width=5.3, alignment="RIGHT", strict_single_line=True)
+        r_l2 = ar_title("والعلوم والتكنولوجيا", size=38, color=TEAL, max_width=5.3, alignment="RIGHT", strict_single_line=True)
+        r_inner = rtl_stack(r_top, divider(color=GOLD, width=4.7, stroke_width=2.0, opacity=0.55), r_l1, r_l2, buff=0.24, aligned_edge=RIGHT)
+        r_inner.match_x(r_sheet).match_y(r_sheet)
+        decree_doc = VGroup(r_sheet, r_inner)
 
-        vdiv = _ch08_v_hairline(height=3.30)
-        comp = rtl_row(right_col, vdiv, left_col, buff=0.34, aligned_edge=UP)
-        grid.place_in_body(comp, header_mob=hdr, gap=0.34)
+        # LEFT: Ministry Website Browser Mockup with Redacted Underline & Coral Stamp
+        l_dots = VGroup(Dot(radius=0.06, color=CORAL), Dot(radius=0.06, color=GOLD), Dot(radius=0.06, color=TEAL)).arrange(RIGHT, buff=0.10)
+        l_head = ar_title("الموقع الرسمي", size=42, color=CORAL, max_width=4.2, alignment="RIGHT", strict_single_line=True)
+        l_top = rtl_row(l_head, l_dots, buff=0.28)
+        l_l1 = ar_title("الاقتصاد والحوكمة", size=38, color=CREAM, max_width=5.3, alignment="RIGHT", strict_single_line=True)
+        l_dropped = ar_title("والعلوم والتكنولوجيا", size=38, color=SOFT, max_width=5.3, alignment="RIGHT", strict_single_line=True)
+        redact_bar = Line(
+            l_dropped.get_left(),
+            l_dropped.get_right(),
+            color=CORAL,
+            stroke_width=4.5,
+        ).next_to(l_dropped, DOWN, buff=0.08)
+        l_dropped_grp = VGroup(l_dropped, redact_bar)
+        stamp_lbl = ar_title("بدون العلوم", size=38, color=CORAL, max_width=3.6, alignment="CENTER", strict_single_line=True)
+        stamp_box = RoundedRectangle(
+            corner_radius=0.10, width=stamp_lbl.width + 0.44, height=stamp_lbl.height + 0.24,
+            fill_color=PANEL_ALT, fill_opacity=0.95, stroke_color=CORAL, stroke_width=3.0,
+        )
+        stamp_lbl.match_x(stamp_box).match_y(stamp_box)
+        stamp = VGroup(stamp_box, stamp_lbl)
+
+        l_inner = rtl_stack(l_top, divider(color=CORAL, width=4.5, stroke_width=2.0, opacity=0.55), l_l1, l_dropped_grp, stamp, buff=0.18, aligned_edge=RIGHT)
+        sheet_h = max(3.65, l_inner.height + 0.46, r_inner.height + 0.46)
+        r_sheet.stretch_to_fit_height(sheet_h)
+        r_inner.match_x(r_sheet).match_y(r_sheet)
+        l_sheet = RoundedRectangle(
+            corner_radius=0.16, width=5.48, height=sheet_h,
+            fill_color=PANEL_BG, fill_opacity=0.90, stroke_color=CORAL, stroke_width=2.8,
+        )
+        l_inner.match_x(l_sheet).match_y(l_sheet)
+        browser_doc = VGroup(l_sheet, l_inner)
+
+        comp = rtl_row(decree_doc, browser_doc, buff=0.24)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.22)
 
         def go(scene):
-            scene.play(_pulse_seq((right_col, left_col), scale=1.04))
+            scene.play(
+                ShowPassingFlash(r_sheet.copy().set_stroke(TEAL, width=5.5), time_width=0.45, run_time=0.95),
+                Create(redact_bar, run_time=0.85, rate_func=EASE.expressive),
+            )
+            scene.play(
+                Indicate(stamp, color=CORAL, scale_factor=1.18, run_time=0.75),
+                Rotate(r_seal, angle=math.pi / 2.0, about_point=r_seal.get_center(), run_time=0.75),
+            )
 
-        cine(self, p, None, [hdr, right_col, vdiv, left_col], motion=go)
+        cine(self, p, None, [hdr, decree_doc, browser_doc], motion=go)
 
 
 class S65NotCosmetic(ShotScene):
-    """Monumental RESEARCH_AUTHORITY_STAFF_AR hero stat on RIGHT + vertical divider + flowing RTL explanation on LEFT."""
+    """Animated Workforce Node Matrix (40 nodes = ~4,000 staff) + Severed Institutional Link."""
 
     def construct(self):
         p = plate("researcher_fix2.jpg", darken=0.40, tint=0.48)
@@ -537,34 +838,58 @@ class S65NotCosmetic(ShotScene):
             title_size=50,
         )
 
+        # RIGHT: Animated Workforce Dot Matrix (8x4 = 32 glowing workforce nodes) + Hero Counter
         hero_num = ar_title(
             RESEARCH_AUTHORITY_STAFF_AR,
-            size=62,
+            size=56,
             color=GOLD,
-            max_width=4.60,
+            max_width=4.80,
             alignment="RIGHT",
             strict_single_line=True,
         )
-        hero_rule = divider(color=GOLD, width=3.20, stroke_width=4.0, opacity=0.90)
-        hero_lbl = ar_title("موظف وباحث", size=42, color=CREAM, max_width=4.60, alignment="RIGHT", strict_single_line=True)
-        right_col = rtl_stack(hero_num, hero_rule, hero_lbl, buff=0.24, aligned_edge=RIGHT)
+        hero_lbl = ar_title("موظف وباحث", size=40, color=CREAM, max_width=4.80, alignment="RIGHT", strict_single_line=True)
+        wf_nodes = VGroup()
+        for _r in range(4):
+            row_dots = VGroup(*[
+                Circle(radius=0.11, color=GOLD if (_r < 2) else TEAL, fill_color=GOLD if (_r < 2) else TEAL, fill_opacity=0.88, stroke_width=0)
+                for _c in range(8)
+            ]).arrange(LEFT, buff=0.22)
+            wf_nodes.add(row_dots)
+        wf_nodes.arrange(DOWN, buff=0.20)
+        right_unit = rtl_stack(hero_num, hero_lbl, wf_nodes, buff=0.22, aligned_edge=RIGHT)
 
-        vdiv = _ch08_v_hairline(height=3.40)
-
-        left_col = _ch08_editorial_column(
-            "أهمية الاسم",
-            body=f"يربط {RESEARCH_AUTHORITY_STAFF_AR} موظف وباحث بالوزارة واختفى بلا تفسير رسمي",
-            accent=CORAL,
-            col_width=5.40,
-            heading_size=48,
-            body_size=38,
-            item_buff=0.30,
+        # LEFT: Severed Institutional Link Schematic + Explanation
+        l_head = ar_title("أهمية الاسم", size=46, color=CORAL, max_width=5.2, alignment="RIGHT", strict_single_line=True)
+        n_staff = Circle(radius=0.16, color=GOLD, fill_color=GOLD, fill_opacity=0.95, stroke_width=0)
+        seg_r = Line(RIGHT * 1.4, RIGHT * 0.25, color=GOLD, stroke_width=4.0)
+        gap_q = ar("؟", size=42, color=CORAL)
+        seg_l = DashedLine(LEFT * 0.25, LEFT * 1.4, color=CORAL, stroke_width=3.5)
+        n_min = Circle(radius=0.16, color=CORAL, fill_color=PANEL_BG, fill_opacity=0.95, stroke_width=3.2)
+        link_diag = rtl_row(n_staff, seg_r, gap_q, seg_l, n_min, buff=0.14)
+        l_body = ar_paragraph(
+            f"يربط {RESEARCH_AUTHORITY_STAFF_AR} موظف وباحث بالوزارة واختفى بلا تفسير رسمي",
+            max_width=5.20,
+            size=38,
+            color=CREAM,
+            alignment="RIGHT",
+            line_buff=0.20,
         )
+        left_unit = rtl_stack(l_head, link_diag, l_body, buff=0.24, aligned_edge=RIGHT)
 
-        comp = rtl_row(right_col, vdiv, left_col, buff=0.48)
-        grid.place_in_body(comp, header_mob=hdr, gap=0.30)
+        vdiv = _ch08_hairline(height=3.45)
+        comp = rtl_row(right_unit, vdiv, left_unit, buff=0.46)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.22)
 
         def go(scene):
-            scene.play(_pulse_seq((right_col, left_col), scale=1.04))
+            all_dots = [d for row in wf_nodes for d in row]
+            p_dot = Dot(point=seg_r.get_start(), radius=0.08, color=GOLD)
+            scene.play(
+                LaggedStart(*[Indicate(d, color=CREAM, scale_factor=1.45) for d in all_dots], lag_ratio=0.03, run_time=1.3),
+                MoveAlongPath(p_dot, seg_r, run_time=0.95, rate_func=EASE.enter),
+            )
+            scene.play(
+                Indicate(gap_q, color=CORAL, scale_factor=1.35, run_time=0.65),
+                Flash(gap_q.get_center(), color=CORAL, line_length=0.20, flash_radius=0.35, run_time=0.55),
+            )
 
-        cine(self, p, None, [hdr, right_col, vdiv, left_col], motion=go)
+        cine(self, p, None, [hdr, right_unit, vdiv, left_unit], motion=go)
