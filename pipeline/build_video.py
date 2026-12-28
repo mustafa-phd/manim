@@ -48,6 +48,7 @@ if __name__ == "__main__" and __package__ in (None, ""):
         sys.path.insert(0, _repo_root)
 
 try:
+    from pipeline.common import _atomic_copy_file, _atomic_write_text
     from pipeline.episode import (
         DEFAULT_EPISODE_SLUG,
         DEFAULT_FFMPEG_TIMEOUT,
@@ -56,15 +57,16 @@ try:
         episode_slug as _episode_slug,
         is_default_episode as _is_default_episode,
         resolve_episode_build_dir,
+        resolve_episode_clips_dir,
         resolve_episode_dir,
         resolve_episode_dist_dir,
-        resolve_episode_images_dir,
         resolve_episode_script_path,
     )
     from pipeline.shot_discovery import (
         discover_shot_classes,
     )
 except ImportError:
+    from common import _atomic_copy_file, _atomic_write_text  # type: ignore[no-redef]
     from episode import (  # type: ignore[no-redef]
         DEFAULT_EPISODE_SLUG,
         DEFAULT_FFMPEG_TIMEOUT,
@@ -73,9 +75,9 @@ except ImportError:
         episode_slug as _episode_slug,
         is_default_episode as _is_default_episode,
         resolve_episode_build_dir,
+        resolve_episode_clips_dir,
         resolve_episode_dir,
         resolve_episode_dist_dir,
-        resolve_episode_images_dir,
         resolve_episode_script_path,
     )
     from shot_discovery import (  # type: ignore[no-redef]
@@ -508,58 +510,6 @@ def _run_batch_parallel(
 # ---------------------------------------------------------------------------
 # Atomic File & State Persistence Helpers
 # ---------------------------------------------------------------------------
-
-def _atomic_write_text(path: str | Path, content: str, encoding: str = "utf-8") -> Path:
-    dest = Path(path)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding=encoding,
-            dir=str(dest.parent),
-            prefix=f".{dest.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as fh:
-            fh.write(content)
-            fh.flush()
-            os.fsync(fh.fileno())
-            tmp_path = Path(fh.name)
-        os.replace(tmp_path, dest)
-        tmp_path = None
-    finally:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
-    return dest
-
-
-def _atomic_copy_file(src: str | Path, dst: str | Path) -> Path:
-    src_p = Path(src)
-    dst_p = Path(dst)
-    if src_p.resolve() == dst_p.resolve():
-        return dst_p
-    dst_p.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="wb",
-            dir=str(dst_p.parent),
-            prefix=f".{dst_p.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as fh:
-            shutil.copyfileobj(src_p.open("rb"), fh)
-            fh.flush()
-            os.fsync(fh.fileno())
-            tmp_path = Path(fh.name)
-        os.replace(tmp_path, dst_p)
-        tmp_path = None
-    finally:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
-    return dst_p
-
 
 # ---------------------------------------------------------------------------
 # Environment & Asset Preflight Gate
@@ -1495,38 +1445,6 @@ def _state_key(
     return f"{slug}:ch{chapter_num:02d}:{mode}"
 
 
-def build_lossless_intermediate_cmd(
-    video_path: str | Path,
-    out_path: str | Path,
-    *,
-    input_color_space: str | None = None,
-) -> list[str]:
-    """Build an FFmpeg command that writes a lossless H.264 (`-crf 0 -preset ultrafast`)
-    intermediate with explicit BT.709 color tagging to prevent multi-generation loss."""
-    cs = (input_color_space or "").strip().lower()
-    if cs == "bt709":
-        vf = "format=yuv420p"
-    else:
-        vf = (
-            "scale=in_color_matrix=bt601:in_range=tv,"
-            "format=gbrp,"
-            "scale=out_color_matrix=bt709:out_range=tv,"
-            "format=yuv420p"
-        )
-    return [
-        "ffmpeg", "-y",
-        "-i", str(video_path),
-        "-vf", vf,
-        "-c:v", "libx264",
-        "-crf", "0",
-        "-preset", "ultrafast",
-        "-pix_fmt", "yuv420p",
-        *audio_master.BT709_COLOR_FLAGS,
-        "-an",
-        str(out_path),
-    ]
-
-
 def render_chapter(
     chapter_num: int,
     mode: str = "preview",
@@ -2300,18 +2218,6 @@ def save_error_state(
     return _atomic_write_text(state_path, json.dumps(payload, ensure_ascii=False, indent=2))
 
 
-def load_error_state(state_path: str | Path = DEFAULT_ERROR_STATE_PATH) -> dict[str, Any] | None:
-    """Load persisted error state JSON if present, else None."""
-    p = Path(state_path)
-    if not p.is_file():
-        return None
-    try:
-        data = json.loads(p.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else None
-    except (OSError, json.JSONDecodeError):
-        return None
-
-
 def clear_error_state(state_path: str | Path = DEFAULT_ERROR_STATE_PATH) -> bool:
     """Remove a stale error state JSON file on recovery. Returns True if removed."""
     p = Path(state_path)
@@ -2603,61 +2509,6 @@ def inspect_frame(
         report["overlay_path"] = str(overlay_out)
 
     return report
-
-
-def export_shot_preview_png(
-    source_file: str | Path,
-    scene_name: str,
-    *,
-    episode: str | Path | None = None,
-    out_name: str | None = None,
-    out_dir: str | Path | None = None,
-    resolution: str = PREVIEW_PNG_MANIM_RES,
-    timeout: float = DEFAULT_SHOT_RENDER_TIMEOUT,
-    repo_root: str | Path = REPO_ROOT,
-    media_dir: str | Path | None = None,
-) -> Path:
-    """Render a single repo-stored shot preview PNG at HD (`1280x720`) into
-    `videos/<episode>/clips/` (fast, lightweight, sharp mobile inspection
-    without bloating the repo)."""
-    root = Path(repo_root)
-    src_path = Path(source_file)
-    if not src_path.is_absolute():
-        src_path = root / src_path
-    dest_dir = (
-        Path(out_dir)
-        if out_dir is not None
-        else resolve_episode_images_dir(episode, repo_root=root)
-    )
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    dest = dest_dir / (out_name or f"{scene_name}.png")
-
-    def _run_in_media_dir(m_dir: Path) -> Path:
-        cmd = [
-            sys.executable, "-m", "manim", "render", "-s",
-            "-r", str(resolution), "--format", "png",
-            "--media_dir", str(m_dir),
-            str(src_path), scene_name,
-        ]
-        subprocess.run(cmd, cwd=str(root), check=True, timeout=timeout)
-        imgs = sorted(m_dir.rglob(f"{scene_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
-        if not imgs:
-            raise FileNotFoundError(f"Preview PNG not found for {scene_name}")
-        return _atomic_copy_file(imgs[0], dest)
-
-    if media_dir is not None:
-        return _run_in_media_dir(Path(media_dir))
-    with tempfile.TemporaryDirectory(prefix=f"manim_preview_{scene_name}_") as tmp_dir:
-        return _run_in_media_dir(Path(tmp_dir))
-
-
-def resolve_episode_clips_dir(
-    episode: str | Path | None = None,
-    *,
-    repo_root: str | Path = REPO_ROOT,
-) -> Path:
-    """Return the canonical HD (`1280x720`) full-episode shot export directory (`videos/<slug>/clips/`)."""
-    return resolve_episode_dir(episode, repo_root=repo_root) / "clips"
 
 
 def clip_filename_for_shot(source_file: str | Path, scene_name: str) -> str:
@@ -3115,60 +2966,6 @@ def discover_default_package_files(
     return candidates
 
 
-def build_package_delivery_cmd(
-    out_dir: str | Path,
-    files: Sequence[str | Path],
-    *,
-    chapters: str | Path | None = None,
-    metadata: str | Path | None = None,
-    sources: str | Path | None = None,
-    qc_json: str | Path | None = None,
-    meta: dict[str, str] | None = None,
-    allow_missing_masters: bool = False,
-    repo_root: str | Path = REPO_ROOT,
-) -> list[str]:
-    """Construct the full `pipeline/package_delivery.py` command wiring
-    `--chapters`, `--metadata`, `--sources`, `--qc`, and `--meta`."""
-    root = Path(repo_root)
-    script = root / "pipeline" / "package_delivery.py"
-    if not script.is_file():
-        script = REPO_ROOT / "pipeline" / "package_delivery.py"
-    reserved_names = {
-        Path(p).name for p in (metadata, sources) if p is not None
-    }
-    filtered_files: list[str] = []
-    seen_names: set[str] = set()
-    for f in files:
-        fp = Path(f)
-        effective_name = "thumbnails_manifest.json" if (fp.name == "manifest.json" and fp.parent.name == "thumbnails") else fp.name
-        if effective_name in reserved_names or effective_name in seen_names:
-            continue
-        seen_names.add(effective_name)
-        filtered_files.append(str(f))
-
-    cmd = [
-        sys.executable,
-        str(script),
-        "--out",
-        str(out_dir),
-        "--files",
-        *filtered_files,
-    ]
-    if chapters is not None:
-        cmd.extend(["--chapters", str(chapters)])
-    if metadata is not None:
-        cmd.extend(["--metadata", str(metadata)])
-    if sources is not None:
-        cmd.extend(["--sources", str(sources)])
-    if qc_json is not None:
-        cmd.extend(["--qc", str(qc_json)])
-    if allow_missing_masters:
-        cmd.append("--allow-missing-masters")
-    for k, v in (meta or {}).items():
-        cmd.extend(["--meta", f"{k}={v}"])
-    return cmd
-
-
 def run_delivery_packaging(
     out_dir: str | Path,
     files: list[str | Path] | None = None,
@@ -3589,6 +3386,26 @@ def main(argv: list[str] | None = None):
     profile_audio_override: Path | None = None
     temp_intermediates: list[Path] = []
 
+    def _prepare_profile_audio_mix(ref_video: Path, timeline_src: Any, merged_tl: dict | None, suffix: str) -> Path:
+        out_audio = Path(args.voice)
+        profile_sounds = _load_profile_mix_sounds(timeline_src, merged_tl)
+        if args.music or profile_sounds:
+            tmp_mix_wav = ep_build_dir / f".{ref_video.stem}_{suffix}.wav"
+            tmp_mix_wav.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                dur = audio_master.probe_media_duration(ref_video)
+                mix_cmd = audio_master.build_dynamic_ducked_mix_cmd(
+                    args.voice, tmp_mix_wav, duration=dur, music_path=args.music, sounds=profile_sounds,
+                )
+                subprocess.run(mix_cmd, cwd=str(REPO_ROOT), check=True, timeout=DEFAULT_FFMPEG_TIMEOUT)
+            except Exception:
+                tmp_mix_wav.unlink(missing_ok=True)
+                raise
+            out_audio = tmp_mix_wav
+            if not args.keep_intermediates:
+                temp_intermediates.append(tmp_mix_wav)
+        return out_audio
+
     if args.preview or args.master or args.render_8k or args.draft or args.watch:
         if args.render_8k or (args.master and args.master_resolution == "8k"):
             mode = "8k"
@@ -3618,13 +3435,8 @@ def main(argv: list[str] | None = None):
                 print(f"[build_video] rendered shots ({mode}): {', '.join(str(v) for v in vids)}")
             elif override_chapters is not None:
                 vids = render_chapters_parallel(
-                    list(override_chapters),
-                    mode=mode,
-                    workers=args.workers,
-                    resume=args.resume,
-                    alignment_path=args.alignment,
-                    episode=args.episode,
-                    lossless=bool(args.lossless_intermediates),
+                    list(override_chapters), mode=mode, workers=args.workers, resume=args.resume,
+                    alignment_path=args.alignment, episode=args.episode, lossless=bool(args.lossless_intermediates),
                 )
                 print(f"[build_video] rendered changed chapter(s) {list(override_chapters)} ({mode}): {', '.join(str(v) for v in vids)}")
             elif args.modified_only:
@@ -3638,12 +3450,8 @@ def main(argv: list[str] | None = None):
                     print(f"[build_video] rendered modified shots ({mode}): {', '.join(str(v) for v in vids)}")
             elif args.chapter:
                 vp = render_chapter(
-                    args.chapter,
-                    mode=mode,
-                    resume=args.resume,
-                    alignment_path=args.alignment,
-                    episode=args.episode,
-                    lossless=bool(args.lossless_intermediates),
+                    args.chapter, mode=mode, resume=args.resume, alignment_path=args.alignment,
+                    episode=args.episode, lossless=bool(args.lossless_intermediates),
                 )
                 print(f"[build_video] rendered chapter {args.chapter} ({mode}): {vp}")
             else:
@@ -3652,79 +3460,32 @@ def main(argv: list[str] | None = None):
                 if not ep_chapters:
                     raise ValueError(f"No chapter driver files (anim*.py) found for episode {ep_slug!r} in {episode_dir}")
                 vids = render_chapters_parallel(
-                    [num for num, *_ in ep_chapters],
-                    mode=mode,
-                    workers=args.workers,
-                    resume=args.resume,
-                    alignment_path=args.alignment,
-                    episode=args.episode,
-                    lossless=bool(args.lossless_intermediates),
+                    [num for num, *_ in ep_chapters], mode=mode, workers=args.workers, resume=args.resume,
+                    alignment_path=args.alignment, episode=args.episode, lossless=bool(args.lossless_intermediates),
                 )
                 if mode in ("master", "8k"):
                     ext = ".mov" if args.mezzanine_codec == "prores" else ".mkv"
                     mezz_out = ep_build_dir / f"{ep_stem}_master_mezzanine{ext}"
-                    concat_chapters_crossfade(
-                        vids,
-                        mezz_out,
-                        mezzanine=True,
-                        mezzanine_codec=args.mezzanine_codec,
-                    )
+                    concat_chapters_crossfade(vids, mezz_out, mezzanine=True, mezzanine_codec=args.mezzanine_codec)
                     merged_tl, merged_tl_path = build_master_sfx_timeline(chapter_videos=vids, episode=args.episode)
-                    print(
-                        f"[build_video] assembled lossless mezzanine ({args.mezzanine_codec}): "
-                        f"{mezz_out} (sfx={len(merged_tl['sounds'])} cues -> {merged_tl_path.name})"
-                    )
+                    print(f"[build_video] assembled lossless mezzanine ({args.mezzanine_codec}): {mezz_out} (sfx={len(merged_tl['sounds'])} cues -> {merged_tl_path.name})")
                     produced_video = mezz_out
                     if args.voice and args.profile:
-                        # Single-lossy-encode routing: feed the lossless mezzanine directly
-                        # into export_for_profile() instead of writing an intermediate lossy
-                        # H.264 master via finalize_master().
                         if not args.keep_intermediates:
                             temp_intermediates.append(mezz_out)
                         if args.export_stems:
                             stems_target = args.stems_dir or str(ep_dist_dir / "dubbing_stems")
                             audio_master.export_dubbing_stems(
-                                args.voice,
-                                stems_target,
-                                timeline_path=args.timeline or merged_tl_path,
-                                music_path=args.music,
-                                reference_media=mezz_out,
-                                standard=args.standard,
+                                args.voice, stems_target, timeline_path=args.timeline or merged_tl_path,
+                                music_path=args.music, reference_media=mezz_out, standard=args.standard,
                             )
-                        profile_audio_override = Path(args.voice)
-                        profile_sounds = _load_profile_mix_sounds(args.timeline, merged_tl)
-                        if args.music or profile_sounds:
-                            tmp_mix_wav = ep_build_dir / f".{mezz_out.stem}_profile_mix.wav"
-                            try:
-                                dur = audio_master.probe_media_duration(mezz_out)
-                                mix_cmd = audio_master.build_dynamic_ducked_mix_cmd(
-                                    args.voice,
-                                    tmp_mix_wav,
-                                    duration=dur,
-                                    music_path=args.music,
-                                    sounds=profile_sounds,
-                                )
-                                subprocess.run(mix_cmd, cwd=str(REPO_ROOT), check=True, timeout=DEFAULT_FFMPEG_TIMEOUT)
-                            except Exception:
-                                tmp_mix_wav.unlink(missing_ok=True)
-                                raise
-                            profile_audio_override = tmp_mix_wav
-                            if not args.keep_intermediates:
-                                temp_intermediates.append(tmp_mix_wav)
-                        print(
-                            f"[build_video] routing lossless mezzanine directly to --profile {args.profile} "
-                            "(avoiding double lossy H.264 re-encoding)"
-                        )
+                        profile_audio_override = _prepare_profile_audio_mix(mezz_out, args.timeline, merged_tl, "profile_mix")
+                        print(f"[build_video] routing lossless mezzanine directly to --profile {args.profile} (avoiding double lossy H.264 re-encoding)")
                     elif args.voice:
                         final_out = Path(args.out) if args.out else (ep_dist_dir / f"{ep_stem}_master.mp4")
                         audio_master.finalize_master(
-                            mezz_out,
-                            args.voice,
-                            final_out,
-                            timeline_path=args.timeline or merged_tl_path,
-                            music_path=args.music,
-                            standard=args.standard,
-                            codec=args.codec,
+                            mezz_out, args.voice, final_out, timeline_path=args.timeline or merged_tl_path,
+                            music_path=args.music, standard=args.standard, codec=args.codec,
                             export_stems_dir=args.stems_dir if args.export_stems else None,
                         )
                         produced_video = final_out
@@ -3742,26 +3503,16 @@ def main(argv: list[str] | None = None):
                 _execute_render_pass()
             except Exception as exc:
                 save_error_state(exc, stage="watch_initial_render", state_path=watch_err_path)
-                print(
-                    f"[build_video] initial watch render failed ({type(exc).__name__}: {exc}); "
-                    f"entering watch loop..."
-                )
+                print(f"[build_video] initial watch render failed ({type(exc).__name__}: {exc}); entering watch loop...")
             else:
                 clear_error_state(watch_err_path)
             watch_targets = resolve_watch_targets(
-                repo_root=REPO_ROOT,
-                episode=args.episode,
-                chapter=args.chapter,
-                explicit_shots=explicit_shots,
+                repo_root=REPO_ROOT, episode=args.episode, chapter=args.chapter, explicit_shots=explicit_shots,
             )
 
             def _on_watch_change(changed: list[Path]) -> None:
                 inc = resolve_incremental_watch_targets(
-                    changed,
-                    repo_root=REPO_ROOT,
-                    episode=args.episode,
-                    chapter=args.chapter,
-                    explicit_shots=explicit_shots,
+                    changed, repo_root=REPO_ROOT, episode=args.episode, chapter=args.chapter, explicit_shots=explicit_shots,
                 )
                 if inc["scope"] == "shots":
                     _execute_render_pass(override_shots=inc["shots"])
@@ -3776,41 +3527,26 @@ def main(argv: list[str] | None = None):
                     _execute_render_pass()
 
             print(f"[build_video] watch mode active ({len(watch_targets)} targets, interval={args.watch_interval}s)")
-            watch_and_rerender(
-                watch_targets,
-                _on_watch_change,
-                poll_interval=args.watch_interval,
-                error_state_path=watch_err_path,
-            )
+            watch_and_rerender(watch_targets, _on_watch_change, poll_interval=args.watch_interval, error_state_path=watch_err_path)
         else:
             _execute_render_pass()
     if args.frame is not None:
         if not args.video:
             parser.error("--frame requires --video (or image path via --video)")
-        frame_out = (
-            args.out
-            if args.out is not None
-            else (ep_build_dir / f"inspect_{Path(args.video).stem}.png")
-        )
+        frame_out = args.out if args.out is not None else (ep_build_dir / f"inspect_{Path(args.video).stem}.png")
         insp = inspect_frame(
-            args.video,
-            args.frame,
-            out_path=frame_out,
-            layout_overlay=args.layout_overlay,
-            visual_diff_baseline=args.visual_diff,
+            args.video, args.frame, out_path=frame_out,
+            layout_overlay=args.layout_overlay, visual_diff_baseline=args.visual_diff,
         )
         if args.diff_threshold is not None and insp.get("visual_diff") is not None:
-            passed, actual_mae = check_visual_diff_threshold(
-                insp["visual_diff"], threshold=args.diff_threshold, metric="mae"
-            )
+            passed, actual_mae = check_visual_diff_threshold(insp["visual_diff"], threshold=args.diff_threshold, metric="mae")
             insp["visual_diff"]["threshold"] = float(args.diff_threshold)
             insp["visual_diff"]["gate_passed"] = passed
             print(json.dumps(insp, ensure_ascii=False, indent=2))
             if not passed:
                 save_error_state(
                     f"Visual diff gate failed: mae={actual_mae:.4f} > threshold={args.diff_threshold:.4f}",
-                    stage="visual_diff_gate",
-                    state_path=ep_build_dir / "last_error.json",
+                    stage="visual_diff_gate", state_path=ep_build_dir / "last_error.json",
                 )
                 sys.exit(1)
         else:
@@ -3819,60 +3555,23 @@ def main(argv: list[str] | None = None):
     if args.finalize:
         if not args.video or not args.voice or (not args.out and not args.profile):
             parser.error("--finalize requires --video, --voice, and --out (or --profile)")
-        stems_target = (
-            args.stems_dir or str(ep_dist_dir / "dubbing_stems")
-            if args.export_stems
-            else None
-        )
+        stems_target = (args.stems_dir or str(ep_dist_dir / "dubbing_stems")) if args.export_stems else None
         resolved_tl = args.timeline or audio_master.discover_sfx_timeline(ep_build_dir)
         if args.profile:
-            # Single-pass routing: mix audio to a temporary float32 WAV (when music/SFX
-            # are present) and hand source video + audio directly to export_for_profile()
-            # so we never double-encode video via finalize_master() + export_for_profile().
             src_vid = Path(args.video)
             if stems_target:
                 audio_master.export_dubbing_stems(
-                    args.voice,
-                    stems_target,
-                    timeline_path=resolved_tl,
-                    music_path=args.music,
-                    reference_media=src_vid,
-                    standard=args.standard,
+                    args.voice, stems_target, timeline_path=resolved_tl,
+                    music_path=args.music, reference_media=src_vid, standard=args.standard,
                 )
-            profile_audio_override = Path(args.voice)
-            profile_sounds = _load_profile_mix_sounds(resolved_tl, None)
-            if args.music or profile_sounds:
-                tmp_mix_wav = ep_build_dir / f".{src_vid.stem}_finalize_profile_mix.wav"
-                tmp_mix_wav.parent.mkdir(parents=True, exist_ok=True)
-                try:
-                    dur = audio_master.probe_media_duration(src_vid)
-                    mix_cmd = audio_master.build_dynamic_ducked_mix_cmd(
-                        args.voice,
-                        tmp_mix_wav,
-                        duration=dur,
-                        music_path=args.music,
-                        sounds=profile_sounds,
-                    )
-                    subprocess.run(mix_cmd, cwd=str(REPO_ROOT), check=True, timeout=DEFAULT_FFMPEG_TIMEOUT)
-                except Exception:
-                    tmp_mix_wav.unlink(missing_ok=True)
-                    raise
-                profile_audio_override = tmp_mix_wav
-                if not args.keep_intermediates:
-                    temp_intermediates.append(tmp_mix_wav)
+            profile_audio_override = _prepare_profile_audio_mix(src_vid, resolved_tl, None, "finalize_profile_mix")
             produced_video = src_vid
             produced_has_audio = False
-            print(
-                f"[build_video] routing --finalize directly into --profile {args.profile} "
-                "(single video encode pass)"
-            )
+            print(f"[build_video] routing --finalize directly into --profile {args.profile} (single video encode pass)")
         else:
             out = audio_master.finalize_master(
-                args.video, args.voice, args.out,
-                timeline_path=resolved_tl, music_path=args.music,
-                standard=args.standard, codec=args.codec,
-                export_stems_dir=stems_target,
-                tension_ducking=True,
+                args.video, args.voice, args.out, timeline_path=resolved_tl, music_path=args.music,
+                standard=args.standard, codec=args.codec, export_stems_dir=stems_target, tension_ducking=True,
             )
             produced_video = out
             produced_has_audio = True

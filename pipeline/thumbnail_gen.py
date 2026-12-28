@@ -311,9 +311,10 @@ def _atomic_write_bytes(dest: Path, data: bytes) -> int:
                 pass
 
 
-def _atomic_write_text(dest: Path, text: str, encoding: str = "utf-8") -> None:
-    """Atomically write UTF-8 text to `dest` via temp file + `os.replace`."""
-    _atomic_write_bytes(dest, text.encode(encoding))
+try:
+    from pipeline.common import _atomic_write_text
+except ImportError:
+    from common import _atomic_write_text
 
 
 def _atomic_save_pil_image(img: Image.Image, dest: Path, **save_kwargs: object) -> int:
@@ -343,15 +344,6 @@ def _atomic_save_pil_image(img: Image.Image, dest: Path, **save_kwargs: object) 
                 tmp_path.unlink()
             except OSError:
                 pass
-
-
-def _atomic_copy_file(src: Path, dest: Path) -> None:
-    """Atomically copy `src` to `dest` via a same-directory temp file + `os.replace`."""
-    src_path = Path(src)
-    dest_path = Path(dest)
-    if src_path.resolve() == dest_path.resolve():
-        return
-    _atomic_write_bytes(dest_path, src_path.read_bytes())
 
 
 def _default_youtube_upload_path(png_path: Path) -> Path:

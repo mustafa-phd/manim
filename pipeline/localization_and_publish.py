@@ -30,7 +30,6 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from types import ModuleType
 
 if __name__ == "__main__" and __package__ in (None, ""):
     _repo_root = str(Path(__file__).resolve().parent.parent)
@@ -43,10 +42,10 @@ try:
         DEFAULT_FFPROBE_TIMEOUT as _BASE_FFPROBE_TIMEOUT,
         DEFAULT_QC_FFMPEG_TIMEOUT as _BASE_QC_FFMPEG_TIMEOUT,
         REPO_ROOT,
-        load_episode_config as _load_episode_config_base,
+        load_episode_config,
         load_episode_translations as _load_episode_translations_base,
         parse_chapters_from_markdown,
-        resolve_episode_script_path as _resolve_episode_script_path_base,
+        resolve_episode_script_path,
     )
     from pipeline import captions as _canonical_captions
 except ImportError:
@@ -55,29 +54,15 @@ except ImportError:
         DEFAULT_FFPROBE_TIMEOUT as _BASE_FFPROBE_TIMEOUT,
         DEFAULT_QC_FFMPEG_TIMEOUT as _BASE_QC_FFMPEG_TIMEOUT,
         REPO_ROOT,
-        load_episode_config as _load_episode_config_base,
+        load_episode_config,
         load_episode_translations as _load_episode_translations_base,
         parse_chapters_from_markdown,
-        resolve_episode_script_path as _resolve_episode_script_path_base,
+        resolve_episode_script_path,
     )
     import captions as _canonical_captions
 
 DIST_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
 _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
-
-
-def load_episode_config(
-    episode_slug: str = DEFAULT_EPISODE_SLUG,
-    *,
-    required: bool = True,
-) -> ModuleType | None:
-    """Dynamically load `videos/<episode_slug>/episode_config.py` with path-traversal protection."""
-    return _load_episode_config_base(episode_slug, repo_root=REPO_ROOT, required=required)
-
-
-def resolve_episode_script_path(episode_slug: str = DEFAULT_EPISODE_SLUG) -> Path:
-    """Resolve the canonical narration script path for `episode_slug`."""
-    return _resolve_episode_script_path_base(episode_slug, repo_root=REPO_ROOT)
 
 
 DEFAULT_CAPTIONS_DIR = DIST_DIR / "captions"
@@ -512,88 +497,6 @@ def fit_en_text_to_timing(
     return words[0][: min(max_cpl, char_budget)]
 
 
-def split_en_cue_by_duration(
-    cue: SubtitleCue,
-    max_cpl: int = EN_MAX_CPL,
-    max_cps: float = EN_MAX_CPS,
-    min_dur: float = 5 / 6,
-    gap: float = 0.083,
-) -> list[SubtitleCue]:
-    """Deterministically split an over-long English cue across its time window respecting min_dur and gap."""
-    start_s = parse_srt_timestamp_seconds(cue.start_srt)
-    end_s = parse_srt_timestamp_seconds(cue.end_srt)
-    dur_s = max(0.0, end_s - start_s)
-    flat = " ".join(_strip_bidi(cue.text).split())
-    words = flat.split()
-
-    wrapped = _best_two_line_wrap(words, max_cpl=max_cpl)
-    if wrapped is not None:
-        vis_chars = sum(len(ln) for ln in wrapped) + max(0, len(wrapped) - 1)
-        if dur_s > 0 and (vis_chars / dur_s) <= max_cps:
-            return [
-                SubtitleCue(
-                    index=cue.index,
-                    start_srt=cue.start_srt,
-                    end_srt=cue.end_srt,
-                    text="\n".join(wrapped),
-                )
-            ]
-
-    # Determine how many sub-cues fit inside [start_s, end_s]
-    max_parts = max(1, int((dur_s + gap) // (min_dur + gap)))
-    needed_parts = max(2, (len(flat) + (2 * max_cpl) - 1) // (2 * max_cpl))
-    parts = min(max_parts, needed_parts, max(1, len(words)))
-    if parts <= 1:
-        fitted = fit_en_text_to_timing(flat, dur_s or 1.0, max_cpl=max_cpl, max_cps=max_cps)
-        return [
-            SubtitleCue(
-                index=cue.index,
-                start_srt=cue.start_srt,
-                end_srt=cue.end_srt,
-                text=fitted,
-            )
-        ]
-
-    # Partition words evenly into `parts` contiguous slices
-    chunks: list[list[str]] = []
-    total_chars = sum(len(w) + 1 for w in words)
-    target = total_chars / parts
-    cur_chunk: list[str] = []
-    cur_len = 0
-    for idx_w, w in enumerate(words):
-        rem_words = len(words) - idx_w
-        rem_parts = parts - len(chunks)
-        if cur_chunk and rem_parts > 1 and (cur_len + len(w) >= target or rem_words == rem_parts - 1):
-            chunks.append(cur_chunk)
-            cur_chunk = []
-            cur_len = 0
-        cur_chunk.append(w)
-        cur_len += len(w) + 1
-    if cur_chunk:
-        chunks.append(cur_chunk)
-
-    n_chunks = len(chunks)
-    active = dur_s - gap * (n_chunks - 1)
-    weights = [max(1, len(" ".join(ch))) for ch in chunks]
-    w_sum = sum(weights)
-    sub_cues: list[SubtitleCue] = []
-    cursor = start_s
-    for idx_c, (ch, wt) in enumerate(zip(chunks, weights)):
-        sub_dur = (end_s - cursor) if idx_c == n_chunks - 1 else max(min_dur, active * wt / w_sum)
-        sub_end = end_s if idx_c == n_chunks - 1 else min(end_s - gap, cursor + sub_dur)
-        sub_text = fit_en_text_to_timing(" ".join(ch), max(0.1, sub_end - cursor), max_cpl=max_cpl, max_cps=max_cps)
-        sub_cues.append(
-            SubtitleCue(
-                index=cue.index + idx_c,
-                start_srt=format_srt_timestamp(cursor),
-                end_srt=format_srt_timestamp(sub_end),
-                text=sub_text,
-            )
-        )
-        cursor = sub_end + gap
-    return sub_cues
-
-
 _EN_COMPRESSION_RULES: tuple[tuple[str, str], ...] = (
     ("Ministry of Digital Economy, Governance, Science and Technology", "Digital Economy & Tech Ministry"),
     ("Ministry of Digital Economy", "Digital Economy Ministry"),
@@ -810,85 +713,6 @@ WAVE9_REQUIRED_AR_PHRASES: tuple[str, ...] = tuple(
 _FIXED_FUTURE_PROMISE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     getattr(_DEFAULT_EPISODE_CFG, "FIXED_FUTURE_PROMISE_PATTERNS", ())
 )
-
-
-def scan_banned_caption_claims(text: str, source_label: str = "captions") -> list[str]:
-    """Scan subtitle text for retracted Category B claims, typos, or forbidden spelling."""
-    hits: list[str] = []
-    for label, pat in BANNED_CAPTION_CLAIM_PATTERNS:
-        if pat.search(text):
-            hits.append(f"{source_label} contains banned claim/pattern: {label}")
-    return hits
-
-
-def check_wave9_ar_phrases(ar_text: str) -> list[str]:
-    """Verify all locked Wave 9D & 9H phrases appear in Arabic subtitle text (ignoring BiDi & line wraps)."""
-    flat = re.sub(r"\s+", " ", _strip_bidi(ar_text)).strip()
-    missing: list[str] = []
-    for phrase in WAVE9_REQUIRED_AR_PHRASES:
-        if phrase not in flat:
-            missing.append(phrase)
-    return missing
-
-
-def check_bilingual_anchor_drift(
-    ar_cues: Sequence[SubtitleCue],
-    en_cues: Sequence[SubtitleCue],
-    max_drift_s: float = 5.0,
-) -> dict[str, object]:
-    """Measure timing drift across all 13 bilingual entity anchors between AR and EN subtitle tracks."""
-    drifts: list[float] = []
-    anchor_results: list[dict[str, object]] = []
-    errors: list[str] = []
-
-    for name, ar_tok, en_tok in BILINGUAL_ENTITY_ANCHORS:
-        ar_t = next(
-            (
-                parse_srt_timestamp_seconds(c.start_srt)
-                for c in ar_cues
-                if ar_tok in re.sub(r"\s+", " ", _strip_bidi(c.text))
-            ),
-            None,
-        )
-        en_t = next(
-            (
-                parse_srt_timestamp_seconds(c.start_srt)
-                for c in en_cues
-                if en_tok.lower() in re.sub(r"\s+", " ", c.text).lower()
-            ),
-            None,
-        )
-        if ar_t is None or en_t is None:
-            errors.append(f"Anchor {name!r} unmatched (ar={ar_t}, en={en_t})")
-            anchor_results.append(
-                {"anchor": name, "ar_s": ar_t, "en_s": en_t, "drift_s": None, "ok": False}
-            )
-            continue
-        drift = round(abs(ar_t - en_t), 3)
-        drifts.append(drift)
-        ok_anchor = drift <= max_drift_s
-        if not ok_anchor:
-            errors.append(f"Anchor {name!r} drifted {drift:.3f}s > {max_drift_s:.1f}s (ar={ar_t:.3f}s, en={en_t:.3f}s)")
-        anchor_results.append(
-            {"anchor": name, "ar_s": round(ar_t, 3), "en_s": round(en_t, 3), "drift_s": drift, "ok": ok_anchor}
-        )
-
-    sorted_drifts = sorted(drifts)
-    median_drift = (
-        sorted_drifts[len(sorted_drifts) // 2]
-        if sorted_drifts
-        else None
-    )
-    max_observed = max(drifts) if drifts else None
-    return {
-        "ok": len(errors) == 0 and len(drifts) == len(BILINGUAL_ENTITY_ANCHORS),
-        "matched_count": len(drifts),
-        "total_anchors": len(BILINGUAL_ENTITY_ANCHORS),
-        "median_drift_s": median_drift,
-        "max_drift_s": max_observed,
-        "anchors": anchor_results,
-        "errors": errors,
-    }
 
 
 def build_canonical_en_cue_map(ar_srt_path: Path = DEFAULT_AR_SRT) -> dict[str, str]:
@@ -1316,30 +1140,6 @@ def build_mla_audio_spec() -> dict[str, object]:
         "true_peak_max_dbtp": MAX_TRUE_PEAK_DBTP,
         "two_pass_loudnorm": True,
         "cli_command": "python3 pipeline/audio_master.py --export-mla --dub-lang en --voice <dub.wav> --out videos/iraq-digital-govt/mla_audio_en.m4a",
-    }
-
-
-def build_tts_mastering_spec() -> dict[str, object]:
-    """Return Gemini 3.8 Flash TTS mastering spec aligned with `pipeline/audio_master.py`."""
-    return {
-        "source_model": "gemini-3.8-flash-tts",
-        "ingest_sample_rate_hz": 24000,
-        "ingest_format": "pcm_s16le",
-        "target_sample_rate_hz": REQUIRED_AUDIO_SAMPLE_RATE,
-        "resampler": "aresample=48000:resampler=soxr:precision=28:dither_method=triangular",
-        "voice_chain": [
-            "highpass=f=80",
-            "equalizer=f=3200:t=q:w=1.4:g=-1.5",
-            "equalizer=f=5200:t=q:w=1.2:g=1.2",
-            "deesser=i=0.4:m=0.5:f=0.5:s=o",
-            "acompressor=threshold=-18dB:ratio=2.5:attack=10:release=120:makeup=1.5",
-            "alimiter=limit=0.8913:attack=5:release=50:level=disabled",
-        ],
-        "loudness_target_lufs": TARGET_LUFS,
-        "true_peak_max_dbtp": MAX_TRUE_PEAK_DBTP,
-        "two_pass_loudnorm": True,
-        "delivery_codec": "aac",
-        "delivery_profile": "aac_low",
     }
 
 
@@ -1830,93 +1630,39 @@ def verify_master_export(
     errors: list[str] = []
     fixes: list[str] = []
     checks: dict[str, object] = {}
-
     norm_profile = str(profile or "auto").strip().lower()
+
+    def _fail(err: str, fix: str, chk: dict[str, object] | None = None) -> dict[str, object]:
+        return {
+            "passed": False, "profile": norm_profile, "video_path": str(path),
+            "checks": chk or {}, "errors": [err], "actionable_fixes": [fix],
+        }
+
     if norm_profile != "auto" and norm_profile not in PRE_UPLOAD_PROFILES:
         supported = ", ".join(sorted(PRE_UPLOAD_PROFILES))
-        return {
-            "passed": False,
-            "profile": norm_profile,
-            "video_path": str(path),
-            "checks": {},
-            "errors": [f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {supported})."],
-            "actionable_fixes": [f"Pass --profile auto|{ '|'.join(sorted(PRE_UPLOAD_PROFILES)) }."],
-        }
-
-    if not path.is_file():
-        return {
-            "passed": False,
-            "profile": norm_profile,
-            "video_path": str(path),
-            "checks": {},
-            "errors": [f"Video file does not exist: {path}"],
-            "actionable_fixes": [
-                "Render or export the 8K60 YouTube / 1080p60 Facebook master before running pre-upload verification."
-            ],
-        }
-
-    cmd = [
-        "ffprobe",
-        "-v",
-        "error",
-        "-print_format",
-        "json",
-        "-show_format",
-        "-show_streams",
-        str(path),
-    ]
-    try:
-        proc = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=timeout,
+        return _fail(
+            f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {supported}).",
+            f"Pass --profile auto|{'|'.join(sorted(PRE_UPLOAD_PROFILES))}.",
         )
+    if not path.is_file():
+        return _fail(
+            f"Video file does not exist: {path}",
+            "Render or export the 8K60 YouTube / 1080p60 Facebook master before running pre-upload verification.",
+        )
+
+    cmd = ["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=timeout)
     except subprocess.TimeoutExpired:
-        return {
-            "passed": False,
-            "profile": norm_profile,
-            "video_path": str(path),
-            "checks": {"ffprobe_timeout": False},
-            "errors": [f"ffprobe timed out after {timeout}s on {path}."],
-            "actionable_fixes": [
-                "Inspect the container for corruption or increase --timeout for very large files."
-            ],
-        }
+        return _fail(f"ffprobe timed out after {timeout}s on {path}.", "Inspect the container for corruption or increase --timeout for very large files.", {"ffprobe_timeout": False})
     except FileNotFoundError:
-        return {
-            "passed": False,
-            "profile": norm_profile,
-            "video_path": str(path),
-            "checks": {"ffprobe_available": False},
-            "errors": ["ffprobe binary not found in PATH."],
-            "actionable_fixes": ["Install FFmpeg/ffprobe (e.g. `apt-get install ffmpeg`)."],
-        }
-
+        return _fail("ffprobe binary not found in PATH.", "Install FFmpeg/ffprobe (e.g. `apt-get install ffmpeg`).", {"ffprobe_available": False})
     if proc.returncode != 0:
-        return {
-            "passed": False,
-            "profile": norm_profile,
-            "video_path": str(path),
-            "checks": {"ffprobe_exit_code": proc.returncode},
-            "errors": [f"ffprobe exited with code {proc.returncode}: {proc.stderr.strip()}"],
-            "actionable_fixes": [
-                "Verify the input file is a valid readable MP4/WebM/MKV media container."
-            ],
-        }
-
+        return _fail(f"ffprobe exited with code {proc.returncode}: {proc.stderr.strip()}", "Verify the input file is a valid readable MP4/WebM/MKV media container.", {"ffprobe_exit_code": proc.returncode})
     try:
         probe = json.loads(proc.stdout)
     except json.JSONDecodeError as exc:
-        return {
-            "passed": False,
-            "profile": norm_profile,
-            "video_path": str(path),
-            "checks": {"ffprobe_json": False},
-            "errors": [f"ffprobe returned malformed JSON: {exc}"],
-            "actionable_fixes": ["Re-run ffprobe manually to inspect stderr/stdout output."],
-        }
+        return _fail(f"ffprobe returned malformed JSON: {exc}", "Re-run ffprobe manually to inspect stderr/stdout output.", {"ffprobe_json": False})
 
     streams = probe.get("streams") or []
     fmt_tags = (probe.get("format") or {}).get("tags") or {}
@@ -1930,52 +1676,28 @@ def verify_master_export(
     else:
         codec_name = str(video_stream.get("codec_name") or "").lower()
         codec_tag = str(video_stream.get("codec_tag_string") or "").lower()
-        width = int(video_stream.get("width") or 0)
-        height = int(video_stream.get("height") or 0)
-
-        resolved_profile = _resolve_pre_upload_profile(
-            norm_profile, codec_name, codec_tag, width, height
-        )
+        width, height = int(video_stream.get("width") or 0), int(video_stream.get("height") or 0)
+        resolved_profile = _resolve_pre_upload_profile(norm_profile, codec_name, codec_tag, width, height)
         spec = PRE_UPLOAD_PROFILES[resolved_profile]
         allowed_codecs: tuple[str, ...] = spec["codecs"]  # type: ignore[assignment]
-        expected_w = int(spec["width"])  # type: ignore[arg-type]
-        expected_h = int(spec["height"])  # type: ignore[arg-type]
-        codec_label = str(spec["codec_label"])
+        expected_w, expected_h = int(spec["width"]), int(spec["height"])  # type: ignore[arg-type]
 
         codec_ok = codec_name in allowed_codecs or any(codec_tag.startswith(c) for c in allowed_codecs)
-        checks["video_codec"] = {
-            "actual": codec_name or codec_tag,
-            "expected": list(allowed_codecs),
-            "ok": codec_ok,
-        }
+        checks["video_codec"] = {"actual": codec_name or codec_tag, "expected": list(allowed_codecs), "ok": codec_ok}
         if not codec_ok:
-            errors.append(
-                f"Video codec for {resolved_profile} must be {codec_label}, got {codec_name or codec_tag!r}."
-            )
+            errors.append(f"Video codec for {resolved_profile} must be {spec['codec_label']}, got {codec_name or codec_tag!r}.")
             fixes.append(str(spec["fix_codec"]))
 
         res_ok = width == expected_w and height == expected_h
-        checks["resolution"] = {
-            "actual": f"{width}x{height}",
-            "expected": f"{expected_w}x{expected_h}",
-            "ok": res_ok,
-        }
+        checks["resolution"] = {"actual": f"{width}x{height}", "expected": f"{expected_w}x{expected_h}", "ok": res_ok}
         if not res_ok:
-            errors.append(
-                f"Resolution for {resolved_profile} must be {expected_w}x{expected_h}, got {width}x{height}."
-            )
+            errors.append(f"Resolution for {resolved_profile} must be {expected_w}x{expected_h}, got {width}x{height}.")
             fixes.append(str(spec["fix_resolution"]))
 
-        fps = _parse_fps(video_stream.get("avg_frame_rate")) or _parse_fps(
-            video_stream.get("r_frame_rate")
-        )
+        fps = _parse_fps(video_stream.get("avg_frame_rate")) or _parse_fps(video_stream.get("r_frame_rate"))
         min_fps = float(spec["min_fps"])  # type: ignore[arg-type]
         fps_ok = fps is not None and fps >= min_fps
-        checks["frame_rate"] = {
-            "actual": round(fps, 3) if fps is not None else None,
-            "min_expected": min_fps,
-            "ok": fps_ok,
-        }
+        checks["frame_rate"] = {"actual": round(fps, 3) if fps is not None else None, "min_expected": min_fps, "ok": fps_ok}
         if not fps_ok:
             errors.append(f"Frame rate must be >= {min_fps} fps, got {fps}.")
             fixes.append("Render and mux at 60 fps (`--fps 60` / `-r 60`).")
@@ -1985,20 +1707,10 @@ def verify_master_export(
         ct = str(video_stream.get("color_transfer") or "").lower()
         req_color = str(spec["color"])
         color_ok = cs == req_color and cp == req_color and ct == req_color
-        checks["color_bt709"] = {
-            "color_space": cs or None,
-            "color_primaries": cp or None,
-            "color_transfer": ct or None,
-            "ok": color_ok,
-        }
+        checks["color_bt709"] = {"color_space": cs or None, "color_primaries": cp or None, "color_transfer": ct or None, "ok": color_ok}
         if not color_ok:
-            errors.append(
-                f"Color metadata must be {req_color} across space/primaries/transfer, "
-                f"got space={cs!r}, primaries={cp!r}, transfer={ct!r}."
-            )
-            fixes.append(
-                "Pass `-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv`."
-            )
+            errors.append(f"Color metadata must be {req_color} across space/primaries/transfer, got space={cs!r}, primaries={cp!r}, transfer={ct!r}.")
+            fixes.append("Pass `-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv`.")
 
     if audio_stream is None:
         errors.append("No audio stream found in container.")
@@ -2009,30 +1721,14 @@ def verify_master_export(
         except ValueError:
             sr = 0
         sr_ok = sr == REQUIRED_AUDIO_SAMPLE_RATE
-        checks["audio_sample_rate"] = {
-            "actual_hz": sr,
-            "expected_hz": REQUIRED_AUDIO_SAMPLE_RATE,
-            "ok": sr_ok,
-        }
+        checks["audio_sample_rate"] = {"actual_hz": sr, "expected_hz": REQUIRED_AUDIO_SAMPLE_RATE, "ok": sr_ok}
         if not sr_ok:
-            errors.append(
-                f"Audio sample rate must be {REQUIRED_AUDIO_SAMPLE_RATE} Hz, got {sr} Hz."
-            )
+            errors.append(f"Audio sample rate must be {REQUIRED_AUDIO_SAMPLE_RATE} Hz, got {sr} Hz.")
             fixes.append("Resample audio master to 48000 Hz (`-ar 48000`).")
 
-        combined_tags: dict[str, object] = {}
-        combined_tags.update(fmt_tags)
-        combined_tags.update(audio_stream.get("tags") or {})
-
-        lufs = _extract_numeric_tag(
-            combined_tags,
-            ("integrated_lufs", "loudness_lufs", "lufs", "r128_track_gain"),
-        )
-        true_peak = _extract_numeric_tag(
-            combined_tags,
-            ("true_peak_dbtp", "true_peak", "max_true_peak", "peak_dbfs"),
-        )
-
+        combined_tags: dict[str, object] = {**fmt_tags, **(audio_stream.get("tags") or {})}
+        lufs = _extract_numeric_tag(combined_tags, ("integrated_lufs", "loudness_lufs", "lufs", "r128_track_gain"))
+        true_peak = _extract_numeric_tag(combined_tags, ("true_peak_dbtp", "true_peak", "max_true_peak", "peak_dbfs"))
         if measure_loudness and (lufs is None or true_peak is None):
             m_lufs, m_tp, m_err = _measure_audio_loudness_ffmpeg(path, timeout=DEFAULT_FFMPEG_TIMEOUT)
             if m_err:
@@ -2042,41 +1738,21 @@ def verify_master_export(
                 lufs = m_lufs if lufs is None else lufs
                 true_peak = m_tp if true_peak is None else true_peak
 
-        lufs_ok = True
-        if lufs is not None:
-            lufs_ok = abs(lufs - TARGET_LUFS) <= LUFS_TOLERANCE
-            if not lufs_ok:
-                errors.append(
-                    f"Audio integrated loudness {lufs:.2f} LUFS is outside "
-                    f"{TARGET_LUFS:.1f} ± {LUFS_TOLERANCE:.1f} LUFS."
-                )
-                fixes.append("Normalize audio to -14.0 LUFS (`loudnorm=I=-14:TP=-1:LRA=11`).")
-
-        peak_ok = True
-        if true_peak is not None:
-            peak_ok = true_peak <= MAX_TRUE_PEAK_DBTP
-            if not peak_ok:
-                errors.append(
-                    f"Audio true peak {true_peak:.2f} dBTP exceeds ceiling {MAX_TRUE_PEAK_DBTP:.1f} dBTP."
-                )
-                fixes.append("Apply true-peak limiter at -1.0 dBTP ceiling.")
-
+        lufs_ok = lufs is None or abs(lufs - TARGET_LUFS) <= LUFS_TOLERANCE
+        if not lufs_ok and lufs is not None:
+            errors.append(f"Audio integrated loudness {lufs:.2f} LUFS is outside {TARGET_LUFS:.1f} ± {LUFS_TOLERANCE:.1f} LUFS.")
+            fixes.append("Normalize audio to -14.0 LUFS (`loudnorm=I=-14:TP=-1:LRA=11`).")
+        peak_ok = true_peak is None or true_peak <= MAX_TRUE_PEAK_DBTP
+        if not peak_ok and true_peak is not None:
+            errors.append(f"Audio true peak {true_peak:.2f} dBTP exceeds ceiling {MAX_TRUE_PEAK_DBTP:.1f} dBTP.")
+            fixes.append("Apply true-peak limiter at -1.0 dBTP ceiling.")
         checks["audio_loudness_peak"] = {
-            "integrated_lufs": lufs,
-            "target_lufs": TARGET_LUFS,
-            "true_peak_dbtp": true_peak,
-            "max_true_peak_dbtp": MAX_TRUE_PEAK_DBTP,
+            "integrated_lufs": lufs, "target_lufs": TARGET_LUFS,
+            "true_peak_dbtp": true_peak, "max_true_peak_dbtp": MAX_TRUE_PEAK_DBTP,
             "ok": lufs_ok and peak_ok,
         }
 
-    return {
-        "passed": len(errors) == 0,
-        "profile": resolved_profile,
-        "video_path": str(path),
-        "checks": checks,
-        "errors": errors,
-        "actionable_fixes": fixes,
-    }
+    return {"passed": not errors, "profile": resolved_profile, "video_path": str(path), "checks": checks, "errors": errors, "actionable_fixes": fixes}
 
 
 def verify_vp9_4k60(

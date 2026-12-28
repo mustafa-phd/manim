@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import array
-import functools
 import io
 import json
 import math
@@ -22,8 +21,6 @@ import struct
 import subprocess
 import sys
 import tempfile
-import warnings
-import wave
 from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from fractions import Fraction
@@ -74,56 +71,20 @@ TTS_VOICE_PREP_STAGES = (
 )
 
 
-def _safe_ffmpeg_io_path(path: str | Path, label: str = "path") -> str:
-    """Guard FFmpeg/ffprobe paths against control characters or option injection."""
-    raw = str(path)
-    if not raw or not raw.strip():
-        raise ValueError(f"Empty {label}: {path!r}")
-    for ch in raw:
-        code = ord(ch)
-        if code < 32 or code == 127:
-            raise ValueError(f"Control character {ch!r} forbidden in {label}: {raw!r}")
-    if raw.startswith("-"):
-        return f"./{raw}"
-    return raw
-
-
-@functools.lru_cache(maxsize=1)
-def ffmpeg_supports_soxr(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
-    """Return True if the installed FFmpeg build was compiled with `--enable-libsoxr`."""
-    try:
-        proc = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-buildconf"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=timeout,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return False
-    combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
-    return "--enable-libsoxr" in combined
-
-
-def _resample_48k_filter(use_soxr: bool | None = None, *, require_soxr: bool = False) -> str:
-    """Return the high-precision 48 kHz resampler filter (`libsoxr` precision=28 with explicit guard)."""
-    if use_soxr is False:
-        if require_soxr:
-            raise RuntimeError("libsoxr resampling is required (require_soxr=True), cannot disable soxr.")
-        return RESAMPLER_FALLBACK
-    supported = ffmpeg_supports_soxr()
-    if supported:
-        return RESAMPLER_SOXR
-    if use_soxr is True or require_soxr:
-        raise RuntimeError(
-            "FFmpeg build lacks --enable-libsoxr; refusing silent degraded resampling fallback."
-        )
-    warnings.warn(
-        "FFmpeg build lacks --enable-libsoxr; falling back to swr filter_size=256 resampling.",
-        RuntimeWarning,
-        stacklevel=2,
+try:
+    from pipeline.audio_master import (
+        _resample_48k_filter,
+        ffmpeg_supports_soxr as ffmpeg_supports_soxr,
+        wrap_gemini_tts_pcm_to_wav,
     )
-    return RESAMPLER_FALLBACK
+    from pipeline.common import _safe_ffmpeg_io_path, probe as probe, probe_media, run
+except ImportError:
+    from audio_master import (
+        _resample_48k_filter,
+        ffmpeg_supports_soxr as ffmpeg_supports_soxr,
+        wrap_gemini_tts_pcm_to_wav,
+    )
+    from common import _safe_ffmpeg_io_path, probe as probe, probe_media, run
 
 
 def _reject_traversal(path: str | Path, label: str = "path") -> Path:
@@ -164,72 +125,6 @@ def validate_gain_db(
     return val
 
 
-def wrap_gemini_tts_pcm_to_wav(
-    pcm_input: bytes | bytearray | memoryview | str | Path,
-    out_wav: str | Path,
-    *,
-    sample_rate: int = GEMINI_TTS_INGEST_SAMPLE_RATE,
-    channels: int = GEMINI_TTS_INGEST_CHANNELS,
-    sample_width: int = GEMINI_TTS_INGEST_SAMPLE_WIDTH,
-    base_dir: str | Path | None = None,
-) -> Path:
-    """Wrap raw Gemini 3.8 Flash TTS 24 kHz 16-bit signed LE PCM into uncompressed WAV."""
-    if sample_rate <= 0:
-        raise ValueError(f"sample_rate must be positive, got {sample_rate!r}")
-    if channels not in (1, 2):
-        raise ValueError(f"channels must be 1 or 2, got {channels!r}")
-    if sample_width != 2:
-        raise ValueError(f"Gemini TTS PCM requires 16-bit (sample_width=2), got {sample_width!r}")
-
-    dest = (
-        validate_contained_path(out_wav, base_dir, label="out_wav")
-        if base_dir is not None
-        else _reject_traversal(out_wav, label="out_wav")
-    )
-    dest.parent.mkdir(parents=True, exist_ok=True)
-
-    if isinstance(pcm_input, (bytes, bytearray, memoryview)):
-        raw = bytes(pcm_input)
-    else:
-        src = (
-            validate_contained_path(pcm_input, base_dir, label="pcm_input")
-            if base_dir is not None
-            else _reject_traversal(pcm_input, label="pcm_input")
-        )
-        if not src.is_file():
-            raise FileNotFoundError(f"Gemini TTS PCM input not found: {src}")
-        raw = src.read_bytes()
-
-    if not raw:
-        raise ValueError("Gemini TTS PCM input is empty")
-
-    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE":
-        with wave.open(io.BytesIO(raw), "rb") as wf_in:
-            if wf_in.getcomptype() != "NONE":
-                raise ValueError(f"Expected uncompressed PCM WAV, got comptype={wf_in.getcomptype()!r}")
-            if wf_in.getsampwidth() != sample_width:
-                raise ValueError(f"Expected {sample_width * 8}-bit WAV, got {wf_in.getsampwidth() * 8}-bit")
-            if wf_in.getnchannels() != channels:
-                raise ValueError(f"Expected {channels} channel(s), got {wf_in.getnchannels()}")
-            if wf_in.getframerate() != sample_rate:
-                raise ValueError(f"Expected {sample_rate} Hz WAV, got {wf_in.getframerate()} Hz")
-            pcm_frames = wf_in.readframes(wf_in.getnframes())
-    else:
-        frame_bytes = channels * sample_width
-        if len(raw) % frame_bytes != 0:
-            raise ValueError(
-                f"Raw PCM byte length ({len(raw)}) is not aligned to {frame_bytes}-byte frames"
-            )
-        pcm_frames = raw
-
-    with wave.open(str(dest), "wb") as wf_out:
-        wf_out.setnchannels(channels)
-        wf_out.setsampwidth(sample_width)
-        wf_out.setframerate(sample_rate)
-        wf_out.writeframes(pcm_frames)
-    return dest
-
-
 def build_tts_voice_prep_filter(use_soxr: bool | None = None) -> str:
     """Build the Gemini 3.8 Flash TTS voice clarity chain aligned with `pipeline/audio_master.py`."""
     resample = _resample_48k_filter(use_soxr=use_soxr)
@@ -238,53 +133,6 @@ def build_tts_voice_prep_filter(use_soxr: bool | None = None) -> str:
         "aformat=sample_fmts=fltp:channel_layouts=stereo",
         *TTS_VOICE_PREP_STAGES,
     ])
-
-
-def run(cmd: Sequence[object], timeout: float = DEFAULT_FFMPEG_TIMEOUT) -> subprocess.CompletedProcess[str]:
-    p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout)
-    if p.returncode:
-        sys.exit(f"FAILED: {' '.join(map(str, cmd))}\n{p.stderr[-1800:]}")
-    return p
-
-
-def probe_media(path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> dict[str, object]:
-    """Run a SINGLE consolidated `ffprobe` call returning format and video/audio stream metadata."""
-    out = run(
-        [
-            "ffprobe", "-v", "error",
-            "-show_format", "-show_streams",
-            "-of", "json",
-            "-i", _safe_ffmpeg_io_path(path, label="probe path"),
-        ],
-        timeout=timeout,
-    ).stdout
-    payload = json.loads(out or "{}")
-    streams = payload.get("streams") or []
-    fmt = payload.get("format") or {}
-    video_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
-    audio_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
-    dur_raw = fmt.get("duration") or (video_stream or {}).get("duration") or (audio_stream or {}).get("duration")
-    return {
-        "format": fmt,
-        "streams": streams,
-        "video": video_stream,
-        "audio": audio_stream,
-        "duration": float(dur_raw) if dur_raw is not None else 0.0,
-    }
-
-
-def probe(path: str | Path, stream: str, fields: str, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> dict[str, object]:
-    """Compatibility wrapper querying stream metadata via `probe_media`."""
-    info = probe_media(path, timeout=timeout)
-    if stream.startswith("v"):
-        st = info["video"]
-    elif stream.startswith("a"):
-        st = info["audio"]
-    else:
-        st = (info["streams"] or [None])[0]  # type: ignore[index]
-    if not isinstance(st, dict):
-        raise RuntimeError(f"Stream {stream!r} not found in {path}")
-    return st
 
 
 def duration(path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> float:

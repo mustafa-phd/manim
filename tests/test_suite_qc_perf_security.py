@@ -237,3 +237,70 @@ def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate():
     cc = qc_local.check_clips_and_covers(repo_root=REPO_ROOT)
     assert cc["ok"] is True, cc["detail"]
 
+
+def test_subprocess_timeouts_and_canonical_pipeline_dedup():
+    import ast
+    from collections import defaultdict
+    from pipeline import (
+        align,
+        audio_master,
+        build_video,
+        captions,
+        common,
+        episode,
+        finalize,
+        localization_and_publish,
+        qc_core,
+        thumbnail_gen,
+    )
+
+    # 1. Every subprocess.{run,check_output,check_call,call} in pipeline/*.py,
+    #    components/plates.py, and components/realmedia.py must pass an explicit timeout=.
+    checked_files = sorted((REPO_ROOT / "pipeline").glob("*.py")) + [
+        REPO_ROOT / "components" / "plates.py",
+        REPO_ROOT / "components" / "realmedia.py",
+    ]
+    missing_timeout: list[str] = []
+    top_level_defs: dict[str, list[str]] = defaultdict(list)
+
+    for path in checked_files:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        if path.parent.name == "pipeline":
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef) and node.name not in ("main", "__getattr__"):
+                    top_level_defs[node.name].append(rel)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                if (
+                    isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "subprocess"
+                    and node.func.attr in ("run", "check_output", "check_call", "call")
+                ):
+                    kw = {k.arg: k.value for k in node.keywords if k.arg is not None}
+                    t_val = kw.get("timeout")
+                    if t_val is None or (isinstance(t_val, ast.Constant) and t_val.value is None):
+                        missing_timeout.append(f"{rel}:{node.lineno} subprocess.{node.func.attr}")
+
+    assert not missing_timeout, f"Unbounded subprocess calls without timeout=: {missing_timeout}"
+
+    # 2. Zero duplicate top-level helper definitions across pipeline/*.py
+    dups = {fn: files for fn, files in top_level_defs.items() if len(files) > 1}
+    assert not dups, f"Duplicate top-level functions across pipeline/: {dups}"
+
+    # 3. Canonical identity of deduplicated helpers
+    assert finalize.run is common.run
+    assert qc_core.run is common.run
+    assert finalize.probe is common.probe
+    assert qc_core.probe is common.probe
+    assert finalize.ffmpeg_supports_soxr is audio_master.ffmpeg_supports_soxr
+    assert finalize._resample_48k_filter is audio_master._resample_48k_filter
+    assert finalize.wrap_gemini_tts_pcm_to_wav is audio_master.wrap_gemini_tts_pcm_to_wav
+    assert captions.load_words is align.load_words
+    assert build_video.resolve_episode_clips_dir is episode.resolve_episode_clips_dir
+    assert audio_master.resolve_episode_dist_dir is episode.resolve_episode_dist_dir
+    assert localization_and_publish.load_episode_config is episode.load_episode_config
+    assert build_video._atomic_write_text is common._atomic_write_text
+    assert thumbnail_gen._atomic_write_text is common._atomic_write_text
+
+
