@@ -22,7 +22,15 @@ import sys
 from pathlib import Path
 from xml.sax.saxutils import escape as _xml_escape
 
-IMSC1_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1/text"
+IMSC1_2_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1.2/text"
+IMSC1_1_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1.1/text"
+IMSC1_LEGACY_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1/text"
+IMSC1_TEXT_PROFILE_URI = IMSC1_2_TEXT_PROFILE_URI
+SUPPORTED_IMSC_PROFILES: tuple[str, ...] = (
+    IMSC1_2_TEXT_PROFILE_URI,
+    IMSC1_1_TEXT_PROFILE_URI,
+    IMSC1_LEGACY_TEXT_PROFILE_URI,
+)
 
 NON_SPEECH_CUES_AR: tuple[str, ...] = (
     "[موسيقى تمهيدية]",
@@ -589,17 +597,21 @@ def render_imsc1_xml(
     language: str = "ar",
     direction: str | None = None,
     apply_rtl: bool = True,
+    profile_uri: str = IMSC1_2_TEXT_PROFILE_URI,
 ) -> str:
-    """Render cues to W3C IMSC1 Text Profile (TTML) XML with explicit RTL BiDi support."""
+    """Render cues to W3C IMSC1.2 Text Profile (TTML) XML with explicit RTL BiDi isolates."""
     lang = str(language or "ar").strip()
     is_rtl = (direction or ("rtl" if lang.lower().startswith(("ar", "he", "fa", "ur")) else "ltr")).strip().lower()
     text_dir = "rtl" if is_rtl == "rtl" else "ltr"
+    resolved_profile = str(profile_uri or IMSC1_2_TEXT_PROFILE_URI).strip()
+    unicode_bidi = "isolate" if resolved_profile == IMSC1_2_TEXT_PROFILE_URI else "embed"
     lines_out = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<tt xmlns="http://www.w3.org/ns/ttml"',
         '    xmlns:ttp="http://www.w3.org/ns/ttml#parameter"',
         '    xmlns:tts="http://www.w3.org/ns/ttml#styling"',
-        f'    ttp:profile="{IMSC1_TEXT_PROFILE_URI}"',
+        '    xmlns:itts="http://www.w3.org/ns/ttml/profile/imsc1#styling"',
+        f'    ttp:profile="{_xml_escape(resolved_profile)}"',
         f'    xml:lang="{_xml_escape(lang)}"',
         '    ttp:timeBase="media">',
         "  <head>",
@@ -610,7 +622,7 @@ def render_imsc1_xml(
         '             tts:backgroundColor="rgba(10, 14, 24, 0.85)"',
         '             tts:textAlign="center"',
         f'             tts:direction="{text_dir}"',
-        '             tts:unicodeBidi="embed"/>',
+        f'             tts:unicodeBidi="{unicode_bidi}"/>',
         "    </styling>",
         "    <layout>",
         '      <region xml:id="bottomRegion"',
@@ -639,11 +651,18 @@ def write_imsc1(
     language: str = "ar",
     direction: str | None = None,
     apply_rtl: bool = True,
+    profile_uri: str = IMSC1_2_TEXT_PROFILE_URI,
 ) -> Path:
-    """Write W3C IMSC1 Text Profile XML timed-text file (TTML) with RTL BiDi isolates."""
+    """Write W3C IMSC1.2 Text Profile XML timed-text file (TTML) with RTL BiDi isolates."""
     out_p = Path(path)
     out_p.write_text(
-        render_imsc1_xml(cues, language=language, direction=direction, apply_rtl=apply_rtl),
+        render_imsc1_xml(
+            cues,
+            language=language,
+            direction=direction,
+            apply_rtl=apply_rtl,
+            profile_uri=profile_uri,
+        ),
         encoding="utf-8",
     )
     return out_p

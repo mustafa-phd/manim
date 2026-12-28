@@ -1432,5 +1432,138 @@ def test_wave34g2_perceptual_qc_vmaf_ssimulacra2_apca_safe_zones_and_sc147(tmp_p
     assert res_sep_bad["checks"]["audio_speech_sfx_separation"]["ok"] is False
 
 
+def test_wcag30_and_draft_experimental_standards_qc_headless(tmp_path):
+    """Headless-safe QC checks for WCAG 3.0 Working Draft, ACES 2.0, SMPTE ST 2094-50,
+    VVC QC profile, JXL/AVIF image format guard, xHE-AAC readiness, and IMSC1.2 validation."""
+    from pipeline import captions
+
+    # 1. WCAG 3.0 Working Draft compliance gate (fluent body >= 75 Lc, hierarchy, cognitive budget, EBU R95)
+    from components import tokens as tok
+
+    assert tok.APCA_LC_FLUENT_BODY == 75.0
+    assert tok.apca_contrast_ok(tok.C.TEXT, tok.C.BG, fluent=True) is True
+    assert tok.apca_contrast_ok(tok.C.ACCENT, tok.C.BG, fluent=True) is False
+    assert abs(tok.apca_contrast(tok.ensure_contrast(tok.C.ACCENT, tok.C.BG, fluent=True), tok.C.BG)) >= 75.0
+    assert tok.validate_wcag30_hierarchy(tok.SIZE.headline, tok.SIZE.subhead, focal_groups=2)["ok"] is True
+    assert tok.validate_wcag30_hierarchy(40, 42, focal_groups=2)["ok"] is False
+    assert qc_local.APCA_FLUENT_BODY_MIN_LC == 75.0
+    assert qc_local.apca_ok("#FFFFFF", "#12002B", fluent_body=True) is True
+    assert qc_local.apca_ok("#80C7EE", "#12002B", fluent_body=True) is False
+    w30 = qc_local.check_wcag_30_compliance()
+    assert w30["ok"] is True
+    assert w30["standard"] == "W3C WCAG 3.0 Working Draft"
+    assert w30["fluent_body_pairs"] >= 2
+    assert w30["cognitive_budget"]["max_focal_groups"] == 3
+
+    # 2. ACES 2.0 color-management readiness & zscale fallback
+    cm = qc_local.inspect_color_management_readiness()
+    assert cm["ok"] is True
+    assert cm["standard"] == "ACES 2.0 Output Transform"
+    assert "zscale=" in cm["hdr_pq"]["ffmpeg_filter"]
+    assert "tonemap=tonemap=hable" in cm["sdr_bt709"]["ffmpeg_filter"]
+
+    # 3. SMPTE ST 2094-50 dynamic metadata reporting alongside SMPTE ST 2086 in evaluate_export_media
+    probe_hdr = {
+        "streams": [
+            {
+                "codec_type": "video", "codec_name": "hevc", "profile": "Main 10", "level": 186,
+                "width": 7680, "height": 4320, "r_frame_rate": "60/1", "field_order": "progressive",
+                "pix_fmt": "yuv420p10le", "color_space": "bt2020nc", "color_primaries": "bt2020",
+                "color_transfer": "smpte2084", "color_range": "tv", "duration": "2.0", "bit_rate": "80000000",
+            },
+            {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "duration": "2.0"},
+        ],
+        "format": {"duration": "2.0"},
+    }
+    sd_static = [
+        {"side_data_type": "Mastering display metadata"},
+        {"side_data_type": "Content light level metadata"},
+    ]
+    qc_static = qc_local.evaluate_export_media(probe_hdr, hdr_side_data=sd_static, profile="youtube-8k60")
+    assert qc_static["checks"]["hdr_smpte_st_2086"]["ok"] is True
+    assert qc_static["checks"]["hdr_smpte_st_2094_50"]["ok"] is True
+    assert qc_static["checks"]["hdr_smpte_st_2094_50"]["actual"]["present"] is False
+
+    sd_dynamic = [*sd_static, {"side_data_type": "HDR Dynamic Metadata SMPTE2094-50 (HDR10+)"}]
+    qc_dyn = qc_local.evaluate_export_media(probe_hdr, hdr_side_data=sd_dynamic, profile="youtube-8k60")
+    assert qc_dyn["checks"]["hdr_smpte_st_2094_50"]["actual"]["present"] is True
+
+    # 4. Experimental VVC (H.266) QC profile & codec readiness report (H.265/HEVC for YouTube, H.264 for Facebook; NO AV1 upload)
+    vvc_prof = qc_local._resolve_export_qc_profile("youtube-8k60-vvc")
+    assert vvc_prof["codec_name"] == "vvc" and vvc_prof["experimental"] is True
+    codec_caps = qc_local.detect_experimental_video_codecs()
+    assert codec_caps["vvc_h266_experimental"]["encoder"] == "libvvenc"
+    assert codec_caps["youtube_fallback_chain"] == ("libx265",)
+    assert codec_caps["av1_upload_preferred"] is False
+    assert codec_caps["facebook_canonical_codec"] == "libx264"
+    # Verify QC rejects AV1 upload for YouTube 8K60 HDR and Facebook 1080p60 SDR
+    probe_av1_yt = {
+        "streams": [
+            {**probe_hdr["streams"][0], "codec_name": "av1", "profile": "Main"},
+            probe_hdr["streams"][1],
+        ],
+        "format": {"duration": "2.0"},
+    }
+    qc_av1_yt = qc_local.evaluate_export_media(probe_av1_yt, hdr_side_data=sd_static, profile="youtube-8k60")
+    assert qc_av1_yt["ok"] is False and qc_av1_yt["checks"]["video_codec"]["ok"] is False
+    probe_fb_h264 = {
+        "streams": [
+            {
+                "codec_type": "video", "codec_name": "h264", "profile": "High", "level": 42,
+                "pix_fmt": "yuv420p", "width": 1920, "height": 1080,
+                "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "field_order": "progressive",
+                "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709",
+                "color_range": "tv", "bit_rate": "10000000", "duration": "2.0",
+            },
+            probe_hdr["streams"][1],
+        ],
+        "format": {"duration": "2.0"},
+    }
+    qc_fb_ok = qc_local.evaluate_export_media(probe_fb_h264, profile="facebook-1080p60")
+    assert qc_fb_ok["ok"] is True and qc_fb_ok["checks"]["video_codec"]["ok"] is True
+    probe_fb_av1 = {
+        "streams": [{**probe_fb_h264["streams"][0], "codec_name": "av1"}, probe_hdr["streams"][1]],
+        "format": {"duration": "2.0"},
+    }
+    qc_fb_av1 = qc_local.evaluate_export_media(probe_fb_av1, profile="facebook-1080p60")
+    assert qc_fb_av1["ok"] is False and qc_fb_av1["checks"]["video_codec"]["ok"] is False
+
+    # 5. JXL & AVIF image format inspection (preserving PNG for clips/ and thumbnails/)
+    exp_dir = tmp_path / "plates"
+    exp_dir.mkdir()
+    jxl_file = exp_dir / "sample.jxl"
+    jxl_file.write_bytes(b"\xff\x0a" + b"\x00" * 16)
+    avif_file = exp_dir / "sample.avif"
+    avif_file.write_bytes(b"\x00\x00\x00\x1cftypavif\x00\x00\x00\x00avif")
+    assert qc_local.inspect_experimental_image_format(jxl_file)["format"] == "JXL"
+    assert qc_local.inspect_experimental_image_format(jxl_file)["ok"] is True
+    assert qc_local.inspect_experimental_image_format(avif_file)["format"] == "AVIF"
+    assert qc_local.inspect_experimental_image_format(avif_file)["ok"] is True
+
+    clips_dir = tmp_path / "clips"
+    clips_dir.mkdir()
+    bad_clip = clips_dir / "shot.jxl"
+    bad_clip.write_bytes(b"\xff\x0a" + b"\x00" * 16)
+    assert qc_local.inspect_experimental_image_format(bad_clip)["ok"] is False
+    good_clip = clips_dir / "shot.png"
+    good_clip.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
+    assert qc_local.inspect_experimental_image_format(good_clip)["ok"] is True
+
+    # 6. xHE-AAC readiness vs mandatory AAC-LC 48 kHz for YouTube/Facebook
+    probe_xhe = {"streams": [{"codec_type": "audio", "codec_name": "aac", "profile": "USAC", "sample_rate": "48000"}]}
+    assert qc_local.inspect_audio_codec_readiness(probe_xhe, platform="youtube")["ok"] is False
+    assert qc_local.inspect_audio_codec_readiness(probe_xhe, platform="archival")["ok"] is True
+    assert qc_local.inspect_audio_codec_readiness(probe_hdr, platform="youtube")["ok"] is True
+
+    # 7. W3C IMSC1.2 validation rejects legacy IMSC1 by default unless allow_legacy_imsc1=True
+    cues = [{"start": 0.0, "end": 2.0, "lines": ["اختبار المعيار IMSC1.2"]}]
+    xml_12 = captions.render_imsc1_xml(cues, language="ar")
+    assert qc_local.validate_imsc1_xml(xml_12)["imsc_version"] == "IMSC1.2"
+    xml_legacy = captions.render_imsc1_xml(cues, language="ar", profile_uri=captions.IMSC1_1_TEXT_PROFILE_URI)
+    assert qc_local.validate_imsc1_xml(xml_legacy)["ok"] is False
+    assert qc_local.validate_imsc1_xml(xml_legacy, allow_legacy_imsc1=True)["ok"] is True
+
+
+
 
 
