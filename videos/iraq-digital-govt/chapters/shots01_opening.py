@@ -8,16 +8,21 @@ verified subject-matched 4K photography.
 """
 from __future__ import annotations
 
+from functools import partial
+
 from episode_facts import GTMI_IRAQ_SCORE
-from manim import RIGHT, UP, Group, ThreeDScene
+from manim import RIGHT, UP, Group
 from manim.utils.rate_functions import ease_out_cubic
 
 from chapters._helpers import (
     ar_numbered_list,
+    chapter_plate,
     comparison_columns,
     cue_word_timestamps,
+    equalize_card_heights,
     gauge_rtl,
     glass_card,
+    icon_label_block,
     kpi_badge,
     kpi_row_rtl,
     lock_2d_hud,
@@ -25,26 +30,17 @@ from chapters._helpers import (
     rtl_row,
     rtl_stack,
 )
+from components import ShotScene
 from components.arabic import pop_in
-from components.realmedia import bg
 from components.shot_helpers import cine, kb_wait, mobile_portrait_card
-from components.sync import ShotScene
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL, ensure_logo, store_shot
 
 CREAM = C.CREAM
+_plate = partial(chapter_plate, engine=None)
 
 
-def _plate(name: str, *, darken: float = 0.40, tint: float = 0.28):
-    return bg(
-        name,
-        darken=darken,
-        tint=tint,
-        scrims=(("top", 0.88, 0.46), ("bottom", 0.90, 0.52)),
-    )
-
-
-class S01Hook(ShotScene, ThreeDScene):
+class S01Hook(ShotScene):
     """0–20s opening hook: citizen transactions & money at stake, 3 headline
     promises (عراق باس / الحوسبة السحابية / كوكل كلاود), and Zeigarnik open loop."""
 
@@ -67,11 +63,11 @@ class S01Hook(ShotScene, ThreeDScene):
             accent=TEAL,
             icon_name="phone-fill",
             width=3.35,
-            min_height=1.55,
-            height_budget=2.15,
+            min_height=1.35,
+            height_budget=1.90,
             title_size=38,
             body_size=38,
-            accent_bar="top",
+            accent_bar="right",
         )
         c_cloud = glass_card(
             "السحابة الوطنية",
@@ -79,11 +75,11 @@ class S01Hook(ShotScene, ThreeDScene):
             accent=SKY,
             icon_name="cloud-fill",
             width=3.45,
-            min_height=1.55,
-            height_budget=2.15,
+            min_height=1.35,
+            height_budget=1.90,
             title_size=38,
             body_size=38,
-            accent_bar="top",
+            accent_bar="right",
         )
         c_google = glass_card(
             "كوكل كلاود",
@@ -91,28 +87,25 @@ class S01Hook(ShotScene, ThreeDScene):
             accent=GOLD,
             icon_name="hdd-stack-fill",
             width=3.35,
-            min_height=1.55,
-            height_budget=2.15,
+            min_height=1.35,
+            height_budget=1.90,
             title_size=38,
             body_size=38,
-            accent_bar="top",
+            accent_bar="right",
         )
         promises = rtl_row(c_pass, c_cloud, c_google, buff=0.26, aligned_edge=UP)
 
-        loop_card = glass_card(
+        loop_card = icon_label_block(
             "الحكم: منو يدفع… ومنو يستفيد؟",
             accent=GOLD,
             icon_name="bank",
-            width=10.6,
-            min_height=0.85,
-            height_budget=1.10,
+            max_width=10.6,
             title_size=38,
-            accent_bar="right",
-            opacity=0.82,
+            icon_height=0.38,
         )
 
-        body = rtl_stack(promises, loop_card, buff=0.22, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.20, align="CENTER", valign="CENTER")
+        body = rtl_stack(promises, loop_card, buff=0.18, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.18, align="CENTER", valign="CENTER")
         return plate, hdr, (c_pass, c_cloud, c_google, loop_card)
 
     def construct(self):
@@ -167,7 +160,7 @@ class S01Hook(ShotScene, ThreeDScene):
         cine(self, plate, None, chunks, mode="custom", animate_fn=_animate, end_cue="s01.out")
 
 
-class S02NoLaw(ShotScene, ThreeDScene):
+class S02NoLaw(ShotScene):
     """Legal foundation contrast: Cabinet Decision 590 + Parliamentary Decision 76
     vs absence of a published enabling statute and cost disclosure."""
 
@@ -201,14 +194,15 @@ class S02NoLaw(ShotScene, ThreeDScene):
                 "بلا كلفة معلنة",
             ],
             accent=CORAL,
-            icon_name="shield-slash-fill",
+            icon_name="shield-fill-x",
             width=5.6,
             min_height=2.1,
             height_budget=3.0,
             title_size=38,
             body_size=38,
-            accent_bar="both",
+            accent_bar="right",
         )
+        equalize_card_heights([decree_kpi, gaps_card])
         split = grid.split(decree_kpi, gaps_card, buff=0.34, header_mob=hdr, gap=0.20)
         return plate, hdr, (decree_kpi, gaps_card, split)
 
@@ -236,7 +230,7 @@ class S02NoLaw(ShotScene, ThreeDScene):
         cine(self, plate, None, chunks, mode="custom", begin_cue="s02.plate", animate_fn=_animate)
 
 
-class S03Pocket(ShotScene, ThreeDScene):
+class S03Pocket(ShotScene):
     """Pocket impact & administrative expansion warning with uniform bordered
     portrait of MP Hayam Al-Yasiri."""
 
@@ -313,7 +307,7 @@ class S03Pocket(ShotScene, ThreeDScene):
         )
 
 
-class S04Dollar(ShotScene, ThreeDScene):
+class S04Dollar(ShotScene):
     """Minister's 'second after oil' pledge framed by the episode's 3-test
     evaluation framework and uniform bordered portrait of Minister Al-Darraji."""
 
@@ -386,7 +380,7 @@ class S04Dollar(ShotScene, ThreeDScene):
         )
 
 
-class S05Gtmi(ShotScene, ThreeDScene):
+class S05Gtmi(ShotScene):
     """World Bank GTMI 2025 score (46.42/100) with crisp RTL donut gauge paired
     with translucent context card over modern datacenter photo."""
 
@@ -464,7 +458,7 @@ class S05Gtmi(ShotScene, ThreeDScene):
         )
 
 
-class S06Title(ShotScene, ThreeDScene):
+class S06Title(ShotScene):
     """Clay tablet to digital state identity quote comparison over authentic
     cuneiform tablet photography."""
 
@@ -533,7 +527,7 @@ class S06Title(ShotScene, ThreeDScene):
         )
 
 
-class S07NameShrink(ShotScene, ThreeDScene):
+class S07NameShrink(ShotScene):
     """Parliamentary vote name (including Science & Technology) vs shortened
     official website title over Ur Ziggurat plate."""
 
@@ -608,7 +602,7 @@ class S07NameShrink(ShotScene, ThreeDScene):
         )
 
 
-class S08PaperMaze(ShotScene, ThreeDScene):
+class S08PaperMaze(ShotScene):
     """Citizen paper maze transitioning to the 4 scattered ministry goals
     mapped from ministerial statements."""
 

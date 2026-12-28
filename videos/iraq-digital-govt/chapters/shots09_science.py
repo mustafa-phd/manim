@@ -8,12 +8,13 @@ from __future__ import annotations
 
 from functools import partial
 
-from manim import DOWN, RIGHT, UP, Circle, Group, LaggedStart, RoundedRectangle, Succession, ThreeDScene
+from manim import DOWN, RIGHT, Circle, Group, RoundedRectangle
 
 from chapters._helpers import (
     ch08_plate as plate,
     cine_graph_hud as cine,
     comparison_columns,
+    equalize_card_heights,
     glass_card,
     kpi_badge,
     kpi_row_rtl,
@@ -21,13 +22,14 @@ from chapters._helpers import (
     rtl_grid,
     timeline_nodes_rtl,
 )
+from components import ShotScene
 from components.arabic import ar_paragraph
 from components.realmedia import bg
 from components.shot_helpers import (
+    _pulse_seq,
     mobile_portrait_card,
     play_rehook_beat as _play_rehook_beat,
 )
-from components.sync import ShotScene
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL, qmark
 
@@ -43,22 +45,7 @@ play_rehook_beat = partial(
 )
 
 
-def _pulse_seq(mobs, scale: float = 1.04, run_time: float = 1.2):
-    """Native LaggedStart pulse for settled studio cards."""
-    return LaggedStart(
-        *[
-            Succession(
-                m.animate.scale(scale),
-                m.animate.scale(1.0 / scale),
-            )
-            for m in mobs
-        ],
-        lag_ratio=0.25,
-        run_time=run_time,
-    )
-
-
-class S66NoExplanation(ShotScene, ThreeDScene):
+class S66NoExplanation(ShotScene):
     """Dark-indigo institutional official-response emblem with ؟ paired with RTL glass card."""
 
     def construct(self):
@@ -73,7 +60,7 @@ class S66NoExplanation(ShotScene, ThreeDScene):
             "ليش اختفى اسم العلوم؟",
             kicker="أزمة العلوم والتكنولوجيا",
             accent=CORAL,
-            title_size=50,
+            title_size=46,
         )
         right_card = glass_card(
             "بلا تفسير رسمي",
@@ -84,15 +71,16 @@ class S66NoExplanation(ShotScene, ThreeDScene):
             accent=CORAL,
             icon_name="question-circle-fill",
             width=5.85,
-            min_height=2.95,
+            min_height=2.55,
+            height_budget=3.30,
             title_size=40,
             body_size=38,
             opacity=0.84,
-            accent_bar="both",
+            accent_bar="right",
             content_align="top",
         )
         # Cohesive dark-indigo institutional "Official Answer" card (100% pure relational layout)
-        cw, ch = 4.60, 2.95
+        cw, ch = 4.60, 2.75
         panel = RoundedRectangle(
             corner_radius=0.22,
             width=cw,
@@ -104,13 +92,13 @@ class S66NoExplanation(ShotScene, ThreeDScene):
         )
         top_bar = RoundedRectangle(
             corner_radius=0.04,
-            width=cw - 0.56,
-            height=0.06,
+            width=0.07,
+            height=ch - 0.44,
             fill_color=CORAL,
             fill_opacity=0.95,
             stroke_width=0,
         )
-        top_bar.align_to(panel, UP)
+        top_bar.align_to(panel, RIGHT)
         panel_title = ar_paragraph(
             "الجواب الرسمي",
             max_width=cw - 0.56,
@@ -148,7 +136,7 @@ class S66NoExplanation(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, right_card, answer_card], motion=go)
 
 
-class S67Founded2003(ShotScene, ThreeDScene):
+class S67Founded2003(ShotScene):
     """Vertical 3D RTL timeline: 2003 founding -> 2015 merger -> 2026 name disappearance."""
 
     def construct(self):
@@ -181,7 +169,7 @@ class S67Founded2003(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, tl.rail, *tl.rows], motion=go)
 
 
-class S68Merged2015(ShotScene, ThreeDScene):
+class S68Merged2015(ShotScene):
     """2015 merger under Al-Abadi government: ~11,000 staff KPI + uniform bordered portrait."""
 
     def construct(self):
@@ -234,7 +222,7 @@ class S68Merged2015(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, kpi, note, portrait_card], motion=go)
 
 
-class S69NineYears(ShotScene, ThreeDScene):
+class S69NineYears(ShotScene):
     """~9 years without a law between 2015 merger and 2024 Law 17."""
 
     def construct(self):
@@ -274,7 +262,7 @@ class S69NineYears(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, *kpis.badges, span_bar], motion=go)
 
 
-class S70Law17(ShotScene, ThreeDScene):
+class S70Law17(ShotScene):
     """Law 17 of 2024 (passed May, published 22 July) and its two institutional outcomes."""
 
     def construct(self):
@@ -314,7 +302,7 @@ class S70Law17(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
-class S71FourThousand(ShotScene, ThreeDScene):
+class S71FourThousand(ShotScene):
     """~4,000 staff & researchers in the new commission + methodological distinction from 2015."""
 
     def construct(self):
@@ -350,9 +338,10 @@ class S71FourThousand(ShotScene, ThreeDScene):
             max_height=3.30,
             title_size=40,
             body_size=38,
-            accent_bar="both",
+            accent_bar="right",
             content_align="top",
         )
+        equalize_card_heights([kpi, method_card])
         grid.split(kpi, method_card, buff=0.30, header_mob=hdr, gap=0.20)
 
         def go(scene):
@@ -361,7 +350,7 @@ class S71FourThousand(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, kpi, method_card], motion=go)
 
 
-class S72Protests(ShotScene, ThreeDScene):
+class S72Protests(ShotScene):
     """University of Baghdad Jadriya protests: clear RTL comparison of grievances & open status."""
 
     def construct(self):
@@ -401,7 +390,7 @@ class S72Protests(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
-class S73PmGuarantee(ShotScene, ThreeDScene):
+class S73PmGuarantee(ShotScene):
     """Ali Al-Zaidi bordered portrait paired with 28 Oct directive vs law gap (zero PM title on-screen)."""
 
     def construct(self):
@@ -436,12 +425,12 @@ class S73PmGuarantee(ShotScene, ThreeDScene):
                 "التوجيه ليس قانوناً ملزماً",
             ],
             accent=CORAL,
-            icon_name="shield-slash-fill",
+            icon_name="shield-fill-x",
             width=6.90,
             min_height=2.85,
             title_size=40,
             body_size=38,
-            accent_bar="both",
+            accent_bar="right",
             content_align="top",
         )
         grid.split(portrait_card, guarantee_card, buff=0.52, header_mob=hdr, gap=0.26)
@@ -452,7 +441,7 @@ class S73PmGuarantee(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, portrait_card, guarantee_card], motion=go)
 
 
-class S74CourtCase(ShotScene, ThreeDScene):
+class S74CourtCase(ShotScene):
     """Reported court challenge vs constitutional question on moving a statutory commission."""
 
     def construct(self):
@@ -496,7 +485,7 @@ class S74CourtCase(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
-class S76ResearchFuture(ShotScene, ThreeDScene):
+class S76ResearchFuture(ShotScene):
     """Economic-projects direction vs long-term research marginalization fear + Ch09 re-hook."""
 
     def construct(self):

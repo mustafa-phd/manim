@@ -6,11 +6,14 @@ ownership/duplication question) using Wave 25B RTL primitives on `RTLGrid`.
 """
 from __future__ import annotations
 
-from manim import DOWN, IN, Group, ThreeDScene
+from functools import partial
+
+from manim import DOWN, Group
 
 from chapters._helpers import (
     CH02_PLATES,
     ar_text,
+    chapter_plate,
     comparison_columns,
     glass_card,
     iraq_map_mob,
@@ -21,37 +24,15 @@ from chapters._helpers import (
     show_cued as show,
 )
 from components.badges import emblem_medallion
-from components.sync import ShotScene
+from components import ShotScene
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, TEAL
 
 CREAM = C.CREAM
+_ch03_plate = partial(chapter_plate, sat=1.12)
 
 
-def _ch03_plate(
-    rel: str,
-    *,
-    darken: float = 0.40,
-    tint: float = 0.28,
-    focus=(0.5, 0.5),
-    crop=None,
-    scrims=(("top", 0.88, 0.46), ("bottom", 0.90, 0.52)),
-):
-    plate = CH02_PLATES.ext_plate(
-        rel,
-        darken=darken,
-        tint=tint,
-        focus=focus,
-        sat=1.12,
-        crop=crop,
-        scrims=scrims,
-    )
-    plate.shade_in_3d = True
-    plate.get_z_index_reference_point = lambda: IN * 1000
-    return plate
-
-
-class S18CloudPromise(ShotScene, ThreeDScene):
+class S18CloudPromise(ShotScene):
     """Goal 3: Data localization & sovereign national cloud with glowing Iraq
     map (or cloud medallion fallback) and right-aligned data-protection bullets."""
 
@@ -119,7 +100,7 @@ class S18CloudPromise(ShotScene, ThreeDScene):
         )
 
 
-class S19CloudExists(ShotScene, ThreeDScene):
+class S19CloudExists(ShotScene):
     """National Data Center already opened in Aug 2023 and hosts the national
     cloud before the new ministry's 2026 cooperation memos."""
 
@@ -179,7 +160,7 @@ class S19CloudExists(ShotScene, ThreeDScene):
         )
 
 
-class S19bGoogleCommerce(ShotScene, ThreeDScene):
+class S19bGoogleCommerce(ShotScene):
     """RTL timeline of Dec 13–14, 2026: meeting with كوكل regional director &
     Commerce (UK), signing MOU with Commerce only — MOU != operating data center."""
 
@@ -231,7 +212,7 @@ class S19bGoogleCommerce(ShotScene, ThreeDScene):
         )
 
 
-class S20CloudQuestion(ShotScene, ThreeDScene):
+class S20CloudQuestion(ShotScene):
     """Decision fork: build on the 2023 national data center or open a parallel
     line — at what cost and who owns the data?"""
 

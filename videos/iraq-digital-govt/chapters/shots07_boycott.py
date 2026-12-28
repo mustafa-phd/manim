@@ -6,7 +6,7 @@ Ground-up studio RTL rebuild using Wave 25B `RTLGrid`, `glass_card`, `kpi_badge`
 """
 from __future__ import annotations
 
-from manim import RIGHT, ThreeDScene
+from manim import RIGHT
 
 from chapters._helpers import (
     CH05_PLATES,
@@ -29,13 +29,13 @@ from chapters._helpers import (
     play_pill_rehook as _play_rehook_beat,
 )
 from components.arabic import ar_date_range
-from components.sync import ShotScene
+from components import ShotScene
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 # ------------------------------------------------------------------ S45
 
 
-class S45BoycottBlocs(ShotScene, ThreeDScene):
+class S45BoycottBlocs(ShotScene):
     """Right-aligned boycott blocs seat bars paired with Badr & independent note."""
 
     def construct(self):
@@ -104,7 +104,7 @@ class S45BoycottBlocs(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S46
 
 
-class S46WhyBoycott(ShotScene, ThreeDScene):
+class S46WhyBoycott(ShotScene):
     """Cabinet expansion KPIs (25 of 26 ministers, 1 vacant, 3 deputies) + boycott reason."""
 
     def construct(self):
@@ -166,7 +166,7 @@ class S46WhyBoycott(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S47
 
 
-class S47Attendance261(ShotScene, ThreeDScene):
+class S47Attendance261(ShotScene):
     """Parliament attendance KPI row (261 present, 68 absent, 329 total) + honest bars."""
 
     def construct(self):
@@ -228,7 +228,7 @@ class S47Attendance261(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S48
 
 
-class S48BoycottersVsAbsent(ShotScene, ThreeDScene):
+class S48BoycottersVsAbsent(ShotScene):
     """Honest scale comparison: 68 total absent vs 18 declared boycotters."""
 
     def construct(self):
@@ -291,7 +291,7 @@ class S48BoycottersVsAbsent(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S49
 
 
-class S49QuotaFear(ShotScene, ThreeDScene):
+class S49QuotaFear(ShotScene):
     """Two-column contrast: quota & party posts fear vs spending control demand."""
 
     def construct(self):
@@ -354,7 +354,7 @@ class S49QuotaFear(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S50
 
 
-class S50YasiriWarning(ShotScene, ThreeDScene):
+class S50YasiriWarning(ShotScene):
     """Bordered Yasiri portrait on right paired with 25+ departments & 75+ sections KPIs."""
 
     def construct(self):
@@ -427,7 +427,7 @@ class S50YasiriWarning(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S51
 
 
-class S51SecondFormula(ShotScene, ThreeDScene):
+class S51SecondFormula(ShotScene):
     """Comparison columns: 25 departments vs dozens / 75+ sections (counting unit open)."""
 
     def construct(self):
@@ -485,7 +485,7 @@ class S51SecondFormula(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S52
 
 
-class S52Number950vs590(ShotScene, ThreeDScene):
+class S52Number950vs590(ShotScene):
     """Honest RTL bar comparison: 950 cited by Yasiri vs 590 circulated decision."""
 
     def construct(self):
@@ -541,7 +541,7 @@ class S52Number950vs590(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S52b
 
 
-class S52bStaff300to600(ShotScene, ThreeDScene):
+class S52bStaff300to600(ShotScene):
     """Honest scale bars: ~300 start, ~600 target (no date) vs ~4,000 Authority staff."""
 
     def construct(self):
@@ -608,7 +608,7 @@ class S52bStaff300to600(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S53
 
 
-class S53PostsBeforeBudget(ShotScene, ThreeDScene):
+class S53PostsBeforeBudget(ShotScene):
     """Posts announced before budget: clean RTL KPI + missing-cost audit card (no broken crop)."""
 
     def construct(self):
@@ -681,7 +681,7 @@ class S53PostsBeforeBudget(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S53B
 
 
-class S53BBudgetTax10(ShotScene, ThreeDScene):
+class S53BBudgetTax10(ShotScene):
     """2027 circulated draft: Marsoumi portrait + 10% mobile & internet tax KPI."""
 
     def construct(self):
@@ -752,7 +752,7 @@ class S53BBudgetTax10(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S53E
 
 
-class S53ETwoBudgetDates(ShotScene, ThreeDScene):
+class S53ETwoBudgetDates(ShotScene):
     """Horizontal RTL timeline of 2027 budget cabinet dates (15 Dec -> 19 Dec -> 26-29 Dec)."""
 
     def construct(self):
@@ -820,7 +820,7 @@ class S53ETwoBudgetDates(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S53F
 
 
-class S53FCelebrityAdFees(ShotScene, ThreeDScene):
+class S53FCelebrityAdFees(ShotScene):
     """Draft celebrity & creator ad fees: missing-rate badge + structured RTL glass card."""
 
     def construct(self):
@@ -887,7 +887,7 @@ class S53FCelebrityAdFees(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S53C
 
 
-class S53CArticle19Retain80(ShotScene, ThreeDScene):
+class S53CArticle19Retain80(ShotScene):
     """Article 19 draft authority: 3D RTL radial gauge (80%) paired with authority glass card."""
 
     def construct(self):
@@ -954,7 +954,7 @@ class S53CArticle19Retain80(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S53D
 
 
-class S53DTax20CancelledVs10(ShotScene, ThreeDScene):
+class S53DTax20CancelledVs10(ShotScene):
     """True 20:10 RTL bar comparison: judicially cancelled 20% vs draft 10%."""
 
     def construct(self):

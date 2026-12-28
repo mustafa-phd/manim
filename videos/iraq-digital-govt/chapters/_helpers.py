@@ -24,7 +24,13 @@ from components.arabic import (
     ar_title,
 )
 from components.badges import icon_label_block, icon_label_list, kpi_badge
-from components.cards import comparison_columns, glass_card, info_card, stat_card
+from components.cards import (
+    comparison_columns,
+    equalize_card_heights,
+    glass_card,
+    info_card,
+    stat_card,
+)
 from components.charts import (
     bar_chart_rtl,
     gauge_rtl,
@@ -65,6 +71,41 @@ from components.tokens import C, SIZE, SP, TYPOGRAPHY_TIERS
 CH02_PLATES = ChapterPlateEngine("ch02_04", cache_subdir="graded", center_mode=False)
 CH05_PLATES = ChapterPlateEngine("ch05_07", cache_subdir="graded", center_mode=False)
 CH11_PLATES = ChapterPlateEngine("ch11_14", cache_subdir="plates", center_mode=True)
+
+
+def chapter_plate(
+    name: str,
+    *,
+    engine: ChapterPlateEngine | None = CH02_PLATES,
+    darken: float = 0.40,
+    tint: float = 0.28,
+    sat: float = 1.10,
+    focus: tuple[float, float] = (0.5, 0.5),
+    crop=None,
+    blur: float = 0.0,
+    scrims=(("top", 0.88, 0.46), ("bottom", 0.90, 0.52)),
+    anchor_3d: bool = True,
+):
+    """Unified graded 4K background plate helper shared across Chapters 01–04."""
+    if engine is None:
+        return _bg(name, darken=darken, tint=tint, scrims=scrims)
+    from manim import IN
+
+    kwargs = {
+        "darken": darken,
+        "tint": tint,
+        "focus": focus,
+        "sat": sat,
+        "crop": crop,
+        "scrims": scrims,
+    }
+    if blur:
+        kwargs["blur"] = blur
+    plate = engine.ext_plate(name, **kwargs)
+    if anchor_3d:
+        plate.shade_in_3d = True
+        plate.get_z_index_reference_point = lambda: IN * 1000
+    return plate
 
 
 def ch08_plate(name: str, darken: float = 0.5, tint: float = 0.45):
@@ -128,7 +169,17 @@ lock_2d_hud = partial(_lock_2d_hud, replace=True)
 show_cued = partial(_show_shot, lock_hud=True)
 cine_cued_hud = partial(_cine, mode="cued")
 cine_graph_hud = partial(_cine, mode="graph")
-cine_linear_hud = partial(_cine, mode="linear")
+def cine_linear_hud(scene, *args, **kwargs):
+    """Linear HUD runner delegating to `components.shot_helpers.cine_linear_hud` with logo lint registration."""
+    from components.shot_helpers import cine_linear_hud as _shot_cine_linear_hud
+
+    res = _shot_cine_linear_hud(scene, *args, **kwargs)
+    if not getattr(scene, "animate_mode", False) and getattr(scene, "mobjects", None):
+        logo = scene.mobjects[-1]
+        if getattr(logo, "z_index", 0) == 60:
+            logo.set_z_index(1000)
+            scene._logo_mob = logo
+    return res
 cue_word_timestamps = partial(_cue_word_timestamps, relative=True)
 play_pill_rehook = partial(play_rehook_beat, style="pill")
 
@@ -282,6 +333,7 @@ __all__ = [
     "CH02_PLATES",
     "CH05_PLATES",
     "CH11_PLATES",
+    "chapter_plate",
     "ch08_plate",
     "iraq_map_mob",
     "decree_chip",
@@ -310,6 +362,7 @@ __all__ = [
     "info_card",
     "stat_card",
     "comparison_columns",
+    "equalize_card_heights",
     "kpi_badge",
     "kpi_row_rtl",
     "icon_label_block",

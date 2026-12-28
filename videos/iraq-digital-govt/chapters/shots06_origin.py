@@ -6,12 +6,13 @@ bordered portraits (`framed_portrait_clean` / `portrait_pair_uniform`).
 """
 from __future__ import annotations
 
-from manim import DOWN, RIGHT, UP, Group, ThreeDScene
+from manim import DOWN, RIGHT, UP, Group
 
 from chapters._helpers import (
     CH05_PLATES,
     bar_chart_rtl,
     comparison_columns,
+    equalize_card_heights,
     framed_portrait_clean,
     glass_card,
     kpi_badge,
@@ -27,13 +28,13 @@ from chapters._helpers import (
 from chapters._helpers import (
     play_pill_rehook as _play_rehook_beat,
 )
-from components.sync import ShotScene
+from components import ShotScene
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
 
 # ------------------------------------------------------------------ S37
 
 
-class S37Timeline(ShotScene, ThreeDScene):
+class S37Timeline(ShotScene):
     """RTL horizontal 4-milestone origin timeline inside SMPTE & mobile caption bounds."""
 
     def construct(self):
@@ -92,7 +93,7 @@ class S37Timeline(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S38
 
 
-class S38Overlap(ShotScene, ThreeDScene):
+class S38Overlap(ShotScene):
     """Overlap audit: 4-5 months intersection between adviser term and ministry talks."""
 
     def construct(self):
@@ -152,7 +153,7 @@ class S38Overlap(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S39
 
 
-class S39Study133(ShotScene, ThreeDScene):
+class S39Study133(ShotScene):
     """Two reported documents: June 2026 feasibility study vs 133-page study (unpublished)."""
 
     def construct(self):
@@ -217,7 +218,7 @@ class S39Study133(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S40
 
 
-class S40TwoStories(ShotScene, ThreeDScene):
+class S40TwoStories(ShotScene):
     """Visual parity: uniform-dimension portraits + twin translucent account cards."""
 
     def construct(self):
@@ -239,8 +240,8 @@ class S40TwoStories(ShotScene, ThreeDScene):
 
         darraji_p, tamimi_p = portrait_pair_uniform(
             ["darraji", "tamimi"],
-            width=1.45,
-            height=1.60,
+            width=1.35,
+            height=1.45,
             border=GOLD,
             border_width=10,
         )
@@ -249,12 +250,12 @@ class S40TwoStories(ShotScene, ThreeDScene):
             body="قرار اقتصادي بدأ قبل سنة ونصف.",
             accent=TEAL,
             width=5.25,
-            min_height=1.60,
-            height_budget=2.20,
+            min_height=1.45,
+            height_budget=2.00,
             title_size=38,
             body_size=38,
             opacity=0.84,
-            accent_bar="both",
+            accent_bar="right",
             content_align="top",
         )
         left_card = glass_card(
@@ -262,21 +263,22 @@ class S40TwoStories(ShotScene, ThreeDScene):
             body="راحت لكتلة خدمات (واع).",
             accent=VIOLET,
             width=5.25,
-            min_height=1.60,
-            height_budget=2.20,
+            min_height=1.45,
+            height_budget=2.00,
             title_size=38,
             body_size=38,
             opacity=0.84,
-            accent_bar="both",
+            accent_bar="right",
             content_align="top",
         )
+        equalize_card_heights([right_card, left_card])
         # Uniform portrait sits cleanly centered above each wide quote card
         # so both portraits share identical dimensions and quotes never cramp.
         darraji_p.next_to(right_card, UP, buff=0.10)
         tamimi_p.next_to(left_card, UP, buff=0.10)
         right_col = Group(darraji_p, right_card)
         left_col = Group(tamimi_p, left_card)
-        grid.columns(right_col, left_col, buff=0.55, header_mob=hdr, gap=0.20, aligned_edge=DOWN)
+        grid.columns(right_col, left_col, buff=0.55, header_mob=hdr, gap=0.14, aligned_edge=DOWN)
 
         cine(
             self,
@@ -294,7 +296,7 @@ class S40TwoStories(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S41
 
 
-class S41BothExplain(ShotScene, ThreeDScene):
+class S41BothExplain(ShotScene):
     """Both accounts can coexist: preparation + political allocation leave question open."""
 
     def construct(self):
@@ -364,7 +366,7 @@ class S41BothExplain(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S42
 
 
-class S42VoteFirstMinister(ShotScene, ThreeDScene):
+class S42VoteFirstMinister(ShotScene):
     """Parliament vote on 15 Oct 2026 naming Mohammed al-Darraji as first minister."""
 
     def construct(self):
@@ -425,7 +427,7 @@ class S42VoteFirstMinister(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S43
 
 
-class S43CvMinistries(ShotScene, ThreeDScene):
+class S43CvMinistries(ShotScene):
     """Minister portrait paired with vertical three-station RTL CV timeline."""
 
     def construct(self):
@@ -491,7 +493,7 @@ class S43CvMinistries(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S44
 
 
-class S44CvVerdict(ShotScene, ThreeDScene):
+class S44CvVerdict(ShotScene):
     """Later institutional posts (Military Industrialization & Adviser) + open question."""
 
     def construct(self):
@@ -513,7 +515,7 @@ class S44CvVerdict(ShotScene, ThreeDScene):
             "تكفي السيرة لقيادة التحول؟",
             kicker="المناصب اللاحقة والفريق الفني",
             accent=GOLD,
-            title_size=46,
+            title_size=40,
         )
 
         mil_card = glass_card(
@@ -522,34 +524,37 @@ class S44CvVerdict(ShotScene, ThreeDScene):
             accent=CORAL,
             icon_name="gear-fill",
             width=4.4,
-            min_height=2.4,
+            min_height=2.0,
+            height_budget=3.0,
             title_size=38,
             body_size=38,
             opacity=0.80,
             accent_bar="right",
-        )
-        sudani_p = framed_portrait_clean(
-            "محمد شياع السوداني.png",
-            width=1.85,
-            height=2.4,
-            border=TEAL,
-            border_width=10,
-            focus=(0.5, 0.22),
         )
         adv_card = glass_card(
             "مستشار السوداني",
             body="مستشار فني حتى أيلول.",
             accent=TEAL,
-            width=3.8,
-            min_height=2.4,
+            width=4.0,
+            min_height=2.0,
+            height_budget=3.0,
             title_size=38,
             body_size=38,
             opacity=0.80,
             accent_bar="right",
         )
+        equalize_card_heights([mil_card, adv_card])
+        sudani_p = framed_portrait_clean(
+            "محمد شياع السوداني.png",
+            width=1.85,
+            height=float(mil_card.height),
+            border=TEAL,
+            border_width=10,
+            focus=(0.5, 0.22),
+        )
         adv_pair = rtl_row(sudani_p, adv_card, buff=0.18)
-        top_row = rtl_row(mil_card, adv_pair, buff=0.35)
-        grid.place_in_body(top_row, header_mob=hdr, gap=0.32)
+        top_row = rtl_row(mil_card, adv_pair, buff=0.30)
+        grid.place_in_body(top_row, header_mob=hdr, gap=0.16)
 
         cine(
             self,

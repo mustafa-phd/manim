@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from functools import partial
 
-from manim import DOWN, RIGHT, UP, Group, LaggedStart, Succession, Wiggle, ThreeDScene
+from manim import DOWN, RIGHT, UP, Group, Wiggle
 
 from chapters._helpers import (
     bar_chart_rtl,
     ch08_plate as plate,
     cine_graph_hud as cine,
     comparison_columns,
+    equalize_card_heights,
     glass_card,
     kpi_badge,
     kpi_row_rtl,
@@ -22,15 +23,16 @@ from chapters._helpers import (
     rtl_grid,
     rtl_row,
 )
+from components import ShotScene
 from components.arabic import ar_numeric_expr
 from components.realmedia import bg, card
 from components.shot_helpers import (
+    _pulse_seq,
     play_rehook_beat as _play_rehook_beat,
     pulse,
     shot_big as big,
     uniform_portrait_cards,
 )
-from components.sync import ShotScene
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
 A = "ch08_10/"
@@ -45,22 +47,7 @@ play_rehook_beat = partial(
 )
 
 
-def _pulse_seq(mobs, scale: float = 1.04, run_time: float = 1.2):
-    """Native LaggedStart pulse animation for settled studio cards."""
-    return LaggedStart(
-        *[
-            Succession(
-                m.animate.scale(scale),
-                m.animate.scale(1.0 / scale),
-            )
-            for m in mobs
-        ],
-        lag_ratio=0.25,
-        run_time=run_time,
-    )
-
-
-class S77AppBreaksDayOne(ShotScene, ThreeDScene):
+class S77AppBreaksDayOne(ShotScene):
     """Phone upload interrupted mid-way with stalled RTL progress bar + Ch10 peak payoff re-hook."""
 
     def construct(self):
@@ -121,7 +108,7 @@ class S77AppBreaksDayOne(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, info, pbar, photo], motion=go)
 
 
-class S78ThreeObstacles(ShotScene, ThreeDScene):
+class S78ThreeObstacles(ShotScene):
     """Three core digital obstacles in equalized RTL glass cards."""
 
     def construct(self):
@@ -185,7 +172,7 @@ class S78ThreeObstacles(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, cols], motion=pulse(c1, c2, c3))
 
 
-class S79ElectronicThenPaper(ShotScene, ThreeDScene):
+class S79ElectronicThenPaper(ShotScene):
     """Electronic submission returning to paper review in crisp RTL comparison columns."""
 
     def construct(self):
@@ -219,7 +206,7 @@ class S79ElectronicThenPaper(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
-class S80GatewaysUnavailable(ShotScene, ThreeDScene):
+class S80GatewaysUnavailable(ShotScene):
     """Global payment gateways unavailable in Iraq vs local licensed gateway reliance."""
 
     def construct(self):
@@ -253,7 +240,7 @@ class S80GatewaysUnavailable(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
-class S81CommissionCap(ShotScene, ThreeDScene):
+class S81CommissionCap(ShotScene):
     """Two-layer international fee breakdown (Areeba + SwiftPay IQ) + 3D RTL comparison bar chart."""
 
     def construct(self):
@@ -302,7 +289,7 @@ class S81CommissionCap(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, breakdown, chart], motion=go)
 
 
-class S81bSaleEffect(ShotScene, ThreeDScene):
+class S81bSaleEffect(ShotScene):
     """Effect of two-layer fees on a 100,000 IQD international sale + fixed merchant costs."""
 
     def construct(self):
@@ -348,7 +335,7 @@ class S81bSaleEffect(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, *kpis.badges, fixed_card], motion=go)
 
 
-class S81cPlanLimits(ShotScene, ThreeDScene):
+class S81cPlanLimits(ShotScene):
     """Ground-up rebuild: per-transaction fee caps vs third flat-subscription plan."""
 
     def construct(self):
@@ -382,7 +369,7 @@ class S81cPlanLimits(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
-class S81dLocal(ShotScene, ThreeDScene):
+class S81dLocal(ShotScene):
     """Local 100,000 IQD card sale deductions + Areeba 1% + 100 IQD fee note."""
 
     def construct(self):
@@ -428,7 +415,7 @@ class S81dLocal(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, *kpis.badges, detail], motion=go)
 
 
-class S81d2Small(ShotScene, ThreeDScene):
+class S81d2Small(ShotScene):
     """Small ticket (< 5,000 IQD) fee impact: 200 IQD (>4%) across two layers."""
 
     def construct(self):
@@ -438,36 +425,37 @@ class S81d2Small(ShotScene, ThreeDScene):
             "ثالثاً: العمليات الصغيرة",
             kicker="أقل من 5,000 دينار · طبقتان",
             accent=CORAL,
-            title_size=48,
+            title_size=44,
         )
         kpi = kpi_badge(
-            "200",
-            "دينار جوه 5,000 دينار",
+            "200 دينار",
+            "جوه 5,000 دينار",
             unit=f"أكثر من {ar_numeric_expr('4%')}",
             accent=CORAL,
             icon_name="exclamation-triangle-fill",
-            value_size=72,
+            value_size=52,
             label_size=38,
-            width=4.35,
+            width=4.55,
             opacity=0.82,
         )
         detail = glass_card(
             "طبقتان مو وحدة",
             bullets=[
-                "أريبا الثابتة: 100 دينار",
-                "حد المنصة الأدنى: 100 ثانية",
+                "أريبا الثابتة: 100 د.ع",
+                "حد المنصة: 100 د.ع",
             ],
             accent=VIOLET,
             icon_name="receipt",
-            width=5.75,
-            min_height=2.55,
-            max_height=3.35,
-            title_size=40,
+            width=5.85,
+            min_height=2.10,
+            height_budget=3.00,
+            title_size=38,
             body_size=38,
-            accent_bar="both",
+            accent_bar="right",
             content_align="top",
         )
-        grid.split(kpi, detail, buff=0.34, header_mob=hdr, gap=0.22)
+        equalize_card_heights([kpi, detail])
+        grid.split(kpi, detail, buff=0.30, header_mob=hdr, gap=0.14)
 
         def go(scene):
             scene.play(_pulse_seq((kpi, detail), scale=1.04))
@@ -475,7 +463,7 @@ class S81d2Small(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, kpi, detail], motion=go)
 
 
-class S81eAlternatives(ShotScene, ThreeDScene):
+class S81eAlternatives(ShotScene):
     """Three local gateway alternatives (دفع / القاصة / أريبا) in equalized RTL glass cards."""
 
     def construct(self):
@@ -539,7 +527,7 @@ class S81eAlternatives(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, cols], motion=pulse(c_daf, c_qas, c_are))
 
 
-class S82EcommerceSystem(ShotScene, ThreeDScene):
+class S82EcommerceSystem(ShotScene):
     """E-Commerce Regulation No. 4 of 2025: 2x2 RTL grid of covered areas vs tax gap."""
 
     def construct(self):
@@ -597,11 +585,12 @@ class S82EcommerceSystem(ShotScene, ThreeDScene):
                 body_size=38,
             ),
         ]
+        equalize_card_heights(cards)
         g2x2 = grid.grid_2x2(cards, h_buff=0.36, v_buff=0.16, header_mob=hdr, gap=0.18)
         cine(self, p, None, [hdr, g2x2], motion=pulse(*cards))
 
 
-class S83NoDisputeMechanism(ShotScene, ThreeDScene):
+class S83NoDisputeMechanism(ShotScene):
     """Merchant vs buyer protection gaps in payment disputes."""
 
     def construct(self):
@@ -641,7 +630,7 @@ class S83NoDisputeMechanism(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
-class S84AiNeedsGround(ShotScene, ThreeDScene):
+class S84AiNeedsGround(ShotScene):
     """2x2 RTL grid of physical infrastructure prerequisites for AI & innovation."""
 
     def construct(self):
@@ -699,7 +688,7 @@ class S84AiNeedsGround(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, g2x2], motion=pulse(*cards))
 
 
-class S85WhoIsResponsible(ShotScene, ThreeDScene):
+class S85WhoIsResponsible(ShotScene):
     """Four authorities contesting digital governance in a crisp 2x2 RTL grid."""
 
     def construct(self):
@@ -757,7 +746,7 @@ class S85WhoIsResponsible(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, g2x2], motion=pulse(*cards))
 
 
-class S86SameSlogan(ShotScene, ThreeDScene):
+class S86SameSlogan(ShotScene):
     """Ground-up rebuild: two strictly identical-dimension bordered minister portraits clear of bottom 15%."""
 
     def construct(self):

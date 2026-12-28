@@ -7,13 +7,14 @@ from __future__ import annotations
 
 from functools import partial
 
-from manim import DOWN, RIGHT, UP, Group, LaggedStart, Succession, ThreeDScene
+from manim import DOWN, RIGHT, UP, Group
 
 from chapters._helpers import (
     ch08_plate as plate,
     cine_graph_hud as cine,
     comparison_columns,
     decree_chip,
+    equalize_card_heights,
     gauge_rtl,
     glass_card,
     kpi_badge,
@@ -21,15 +22,16 @@ from chapters._helpers import (
     rtl_grid,
     rtl_row,
 )
+from components import ShotScene
 from components.arabic import ar
 from components.badges import divider
 from components.realmedia import bg, card
 from components.shot_helpers import (
+    _pulse_seq,
     play_rehook_beat as _play_rehook_beat,
     pulse,
     shot_big as big,
 )
-from components.sync import ShotScene
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET, icon
 
@@ -46,22 +48,7 @@ play_rehook_beat = partial(
 )
 
 
-def _pulse_seq(mobs, scale: float = 1.04, run_time: float = 1.2):
-    """Native LaggedStart pulse for settled studio cards."""
-    return LaggedStart(
-        *[
-            Succession(
-                m.animate.scale(scale),
-                m.animate.scale(1.0 / scale),
-            )
-            for m in mobs
-        ],
-        lag_ratio=0.25,
-        run_time=run_time,
-    )
-
-
-class S54NotFromZero(ShotScene, ThreeDScene):
+class S54NotFromZero(ShotScene):
     """Three translucent RTL KPI badges (5 bodies, 7 fields, ? company) + decree 590 source strip."""
 
     def construct(self):
@@ -96,7 +83,7 @@ class S54NotFromZero(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, *kpis.badges, footer], motion=go)
 
 
-class S55SevenDirectorates(ShotScene, ThreeDScene):
+class S55SevenDirectorates(ShotScene):
     """Seven work fields organized into three equalized RTL glass cards + mid-video re-hook."""
 
     def construct(self):
@@ -156,7 +143,7 @@ class S55SevenDirectorates(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, cols], motion=go)
 
 
-class S56TheCompany(ShotScene, ThreeDScene):
+class S56TheCompany(ShotScene):
     """General Company for Electronic Systems: framed building card on right, transfer questions on left."""
 
     def construct(self):
@@ -171,7 +158,7 @@ class S56TheCompany(ShotScene, ThreeDScene):
             "الشركة العامة للأنظمة",
             kicker="تابعة لوزارة الصناعة · 15 كانون الأول",
             accent=GOLD,
-            title_size=50,
+            title_size=46,
         )
         photo = card(
             A + "office_night_fix.jpg",
@@ -182,7 +169,7 @@ class S56TheCompany(ShotScene, ThreeDScene):
             rim=(240, 180, 41),
         )
         status = big("عقد نظام حكومي", size=38, color=TEAL)
-        right_col = Group(photo, status).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
+        right_col = Group(photo, status).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
         left_card = glass_card(
             "شنو ينتقل؟",
@@ -193,13 +180,14 @@ class S56TheCompany(ShotScene, ThreeDScene):
             accent=CORAL,
             icon_name="question-circle-fill",
             width=6.05,
-            min_height=3.05,
+            min_height=2.65,
+            height_budget=3.35,
             title_size=40,
             body_size=38,
-            accent_bar="both",
+            accent_bar="right",
             content_align="top",
         )
-        grid.split(right_col, left_card, buff=0.42, header_mob=hdr, gap=0.28)
+        grid.split(right_col, left_card, buff=0.42, header_mob=hdr, gap=0.18)
 
         def go(scene):
             scene.play(_pulse_seq((status, left_card), scale=1.04))
@@ -207,7 +195,7 @@ class S56TheCompany(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, photo, status, left_card], motion=go)
 
 
-class S57StaffWithoutAssets(ShotScene, ThreeDScene):
+class S57StaffWithoutAssets(ShotScene):
     """Unknown transfer share 3D gauge flanked by full-transfer vs partial-transfer RTL glass cards."""
 
     def construct(self):
@@ -271,7 +259,7 @@ class S57StaffWithoutAssets(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, right_card, center_gauge, left_card], motion=go)
 
 
-class S59WhereFrom(ShotScene, ThreeDScene):
+class S59WhereFrom(ShotScene):
     """Five transferred bodies grouped by their three institutional origins in clean RTL cards."""
 
     def construct(self):
@@ -339,7 +327,7 @@ class S59WhereFrom(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, cols], motion=go)
 
 
-class S60BuiltOnTransferred(ShotScene, ThreeDScene):
+class S60BuiltOnTransferred(ShotScene):
     """Comparison columns: standalone transferred directorates vs merged work fields."""
 
     def construct(self):
@@ -373,7 +361,7 @@ class S60BuiltOnTransferred(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
-class S61ToolsExisted(ShotScene, ThreeDScene):
+class S61ToolsExisted(ShotScene):
     """Five existing tools gathered under one roof with clear-mandate vs overlap outcomes."""
 
     def construct(self):
@@ -418,7 +406,7 @@ class S61ToolsExisted(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, tools_row, roof_rule, outcomes], motion=go)
 
 
-class S62NameShrunk(ShotScene, ThreeDScene):
+class S62NameShrunk(ShotScene):
     """Parliament-voted full ministry name vs shortened official website name."""
 
     def construct(self):
@@ -457,7 +445,7 @@ class S62NameShrunk(ShotScene, ThreeDScene):
         cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
-class S65NotCosmetic(ShotScene, ThreeDScene):
+class S65NotCosmetic(ShotScene):
     """Why the missing Science & Technology name matters to ~4,000 staff & researchers."""
 
     def construct(self):
@@ -470,12 +458,11 @@ class S65NotCosmetic(ShotScene, ThreeDScene):
             title_size=48,
         )
         kpi = kpi_badge(
-            "4,000",
+            "حوالي 4,000",
             "موظف وباحث",
-            unit="حوالي",
             accent=GOLD,
             icon_name="people-fill",
-            value_size=68,
+            value_size=56,
             label_size=38,
             width=4.15,
             opacity=0.82,
@@ -490,9 +477,10 @@ class S65NotCosmetic(ShotScene, ThreeDScene):
             max_height=3.15,
             title_size=40,
             body_size=38,
-            accent_bar="both",
+            accent_bar="right",
             content_align="top",
         )
+        equalize_card_heights([kpi, detail])
         grid.split(kpi, detail, buff=0.30, header_mob=hdr, gap=0.18)
 
         def go(scene):

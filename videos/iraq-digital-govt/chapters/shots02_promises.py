@@ -7,12 +7,14 @@ cash outside banks) using Wave 25B RTL primitives on `RTLGrid`.
 from __future__ import annotations
 
 from episode_facts import CASH_OUTSIDE_BANKS_PERCENT
-from manim import IN, RIGHT, Group, ThreeDScene
+from manim import IN, RIGHT, Group
 
 from chapters._helpers import (
     CH02_PLATES,
     bar_chart_rtl,
+    chapter_plate as _ch02_plate,
     comparison_columns,
+    equalize_card_heights,
     gauge_rtl,
     glass_card,
     kpi_badge,
@@ -27,7 +29,7 @@ from chapters._helpers import (
     show_cued as show,
 )
 from components.shot_helpers import mobile_portrait_card
-from components.sync import ShotScene
+from components import ShotScene
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, TEAL
 
@@ -37,33 +39,10 @@ CREAM = C.CREAM
 _LIGHT_SCRIMS = (("top", 0.62, 0.34), ("bottom", 0.64, 0.34))
 
 
-def _ch02_plate(
-    rel: str,
-    *,
-    darken: float = 0.40,
-    tint: float = 0.28,
-    focus=(0.5, 0.5),
-    crop=None,
-    scrims=(("top", 0.88, 0.46), ("bottom", 0.90, 0.52)),
-):
-    plate = CH02_PLATES.ext_plate(
-        rel,
-        darken=darken,
-        tint=tint,
-        focus=focus,
-        sat=1.10,
-        crop=crop,
-        scrims=scrims,
-    )
-    plate.shade_in_3d = True
-    plate.get_z_index_reference_point = lambda: IN * 1000
-    return plate
-
-
 # ------------------------------------------------------------------ S09
 
 
-class S09IraqPass(ShotScene, ThreeDScene):
+class S09IraqPass(ShotScene):
     """Goal 1: Iraq Pass announcement (Nov 6) vs missing launch date & service list."""
 
     def construct(self):
@@ -118,7 +97,7 @@ class S09IraqPass(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S10
 
 
-class S10UrExisting(ShotScene, ThreeDScene):
+class S10UrExisting(ShotScene):
     """Ur Portal existing since 2021 — the ministry is not starting from zero."""
 
     def construct(self):
@@ -153,8 +132,9 @@ class S10UrExisting(ShotScene, ThreeDScene):
             height_budget=2.8,
             title_size=38,
             body_size=38,
-            accent_bar="both",
+            accent_bar="right",
         )
+        equalize_card_heights([year_badge, facts_card])
         grid.split(year_badge, facts_card, buff=0.32, header_mob=hdr, gap=0.18)
         show(
             self,
@@ -171,7 +151,7 @@ class S10UrExisting(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S11
 
 
-class S11Counting(ShotScene, ThreeDScene):
+class S11Counting(ShotScene):
     """591 electronic vs 457 paper services on Ur Portal (April 2025 announcement)."""
 
     def construct(self):
@@ -240,7 +220,7 @@ class S11Counting(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S12
 
 
-class S12Total1048(ShotScene, ThreeDScene):
+class S12Total1048(ShotScene):
     """1,048 total Ur Portal services announced in April 2025 (not today's count)."""
 
     def construct(self):
@@ -291,7 +271,7 @@ class S12Total1048(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S13
 
 
-class S13SameName(ShotScene, ThreeDScene):
+class S13SameName(ShotScene):
     """Name collision: 'Iraq Pass' was previously used for Ministry of Health
     COVID-19 tests and certificates."""
 
@@ -355,7 +335,7 @@ class S13SameName(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S14
 
 
-class S14UnifyOrRepeat(ShotScene, ThreeDScene):
+class S14UnifyOrRepeat(ShotScene):
     """Decision fork: does Iraq Pass unify Ur Portal or duplicate it?
     Followed by the Ch02 retention re-hook beat."""
 
@@ -425,7 +405,7 @@ class S14UnifyOrRepeat(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S15
 
 
-class S15ZeroCash(ShotScene, ThreeDScene):
+class S15ZeroCash(ShotScene):
     """Goal 2: Zero Cash — literal zero cash or major reduction in cash use?"""
 
     def construct(self):
@@ -464,8 +444,9 @@ class S15ZeroCash(ShotScene, ThreeDScene):
             height_budget=2.4,
             title_size=38,
             body_size=38,
-            accent_bar="both",
+            accent_bar="right",
         )
+        equalize_card_heights([zero_kpi, roadmap])
         grid.split(zero_kpi, roadmap, buff=0.28, header_mob=hdr, gap=0.18)
         show(
             self,
@@ -485,7 +466,7 @@ class S15ZeroCash(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S16
 
 
-class S16DigitalDinar(ShotScene, ThreeDScene):
+class S16DigitalDinar(ShotScene):
     """Digital Dinar authority split: Central Bank sole issuer vs Ministry
     technical support, with uniform bordered portrait of Mudher Mohammed Salih."""
 
@@ -547,7 +528,7 @@ class S16DigitalDinar(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S17
 
 
-class S17Cash94(ShotScene, ThreeDScene):
+class S17Cash94(ShotScene):
     """~94% of issued currency outside banks (Central Bank data, Sep 2026) with
     RTL donut gauge, horizontal share bar, and methodological caveat."""
 
