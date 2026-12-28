@@ -3157,13 +3157,16 @@ def _validate_thumbnail_pixels(scope, obj, out_p, deliver_label, png_metrics_cac
             )
         if expected_thumb is not None:
             exp_sub = "  •  ".join(expected_thumb.subtitle_pillars)
+            exp_single_line = " ".join(
+                p for p in (expected_thumb.headline_line1.strip(), expected_thumb.headline_line2.strip()) if p
+            )
             if (
-                obj.get("question_primary") != expected_thumb.headline_line1
-                or obj.get("question_secondary") != expected_thumb.headline_line2
+                obj.get("question_primary") != exp_single_line
+                or str(obj.get("question_secondary") or "").strip() != ""
                 or obj.get("subtitle") != exp_sub
             ):
                 violations.append(
-                    f"thumbnails/manifest.json [{scope}] institutional identity copy does not match episode.json thumbnail copy"
+                    f"thumbnails/manifest.json [{scope}] institutional identity copy does not match episode.json single-line thumbnail copy"
                 )
     else:
         _ts_mean = _pm["ts_mean"]
@@ -3195,23 +3198,48 @@ def _validate_thumbnail_entry(scope, obj, deliver_label, png_metrics_cache, png_
         )
     q1 = str(obj.get("question_primary") or "").strip()
     q2 = str(obj.get("question_secondary") or "").strip()
-    if not q1 or not q2:
+    if not q1:
         violations.append(
-            f"thumbnails/manifest.json [{scope}] must define both question_primary and question_secondary"
+            f"thumbnails/manifest.json [{scope}] must define a non-empty single-line question_primary title"
+        )
+    elif "\n" in q1 or "\r" in q1:
+        violations.append(
+            f"thumbnails/manifest.json [{scope}] question_primary must be a single line (no line breaks): {q1!r}"
         )
     else:
-        q1_words, q2_words = len(q1.split()), len(q2.split())
-        if q1_words > 4:
+        q1_words = len(q1.split())
+        if q1_words > 7:
             violations.append(
-                f"thumbnails/manifest.json [{scope}] question_primary exceeds 4 words ({q1_words}): {q1!r}"
+                f"thumbnails/manifest.json [{scope}] single-line cover title exceeds 7 words ({q1_words}): {q1!r}"
             )
-        if q2_words > 4:
+    if q2:
+        violations.append(
+            f"thumbnails/manifest.json [{scope}] forbids two-line cover title (question_secondary must be empty, got {q2!r})"
+        )
+    if "question_count" in obj and obj.get("question_count") != 1:
+        violations.append(
+            f"thumbnails/manifest.json [{scope}] single-line cover requires question_count=1 (got {obj.get('question_count')!r})"
+        )
+    if "title_lines" in obj and obj.get("title_lines") != 1:
+        violations.append(
+            f"thumbnails/manifest.json [{scope}] single-line cover requires title_lines=1 (got {obj.get('title_lines')!r})"
+        )
+    emblem_box = obj.get("emblem_box")
+    frame_h_for_margins = _safe_int(obj.get("height"))
+    if (
+        isinstance(emblem_box, (list, tuple))
+        and len(emblem_box) == 4
+        and frame_h_for_margins
+        and frame_h_for_margins > 0
+    ):
+        bar_h = max(6, int(round(frame_h_for_margins * 0.018)))
+        usable_h = frame_h_for_margins - bar_h
+        top_ratio = int(emblem_box[1]) / float(frame_h_for_margins)
+        bot_ratio = (usable_h - int(emblem_box[3])) / float(frame_h_for_margins)
+        if abs(top_ratio - bot_ratio) > 0.03:
             violations.append(
-                f"thumbnails/manifest.json [{scope}] question_secondary exceeds 4 words ({q2_words}): {q2!r}"
-            )
-        if (q1_words + q2_words) > 7:
-            violations.append(
-                f"thumbnails/manifest.json [{scope}] total cover words exceed 7 ({q1_words + q2_words})"
+                f"thumbnails/manifest.json [{scope}] unbalanced top/bottom margins above tricolor stripe: "
+                f"top={top_ratio:.4f}, bottom={bot_ratio:.4f}"
             )
     allowed_backdrop_modes = {"modeg_indigo_relief", "photographic_scrim"}
     if "backdrop_mode" in obj and obj.get("backdrop_mode") not in allowed_backdrop_modes:
@@ -3251,6 +3279,10 @@ def _validate_thumbnail_entry(scope, obj, deliver_label, png_metrics_cache, png_
     if isinstance(rendered_boxes, dict):
         if "badge" in rendered_boxes:
             violations.append(f"thumbnails/manifest.json [{scope}] contains forbidden rendered_boxes['badge']")
+        if "question_secondary" in rendered_boxes:
+            violations.append(
+                f"thumbnails/manifest.json [{scope}] forbids two-line rendered_boxes['question_secondary']"
+            )
         safe_box = obj.get("safe_box")
         ts_box = obj.get("timestamp_exclusion_box")
         frame_h = _safe_int(obj.get("height"))
