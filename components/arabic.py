@@ -143,7 +143,8 @@ def load_kufi_pil_font(size: int, weight: str = "Bold"):
     return ImageFont.truetype(resolve_kufi_font_path(weight=weight), size)
 
 
-_LATIN = re.compile(r"[A-Za-z0-9]")
+_LATIN = re.compile(r"[A-Za-z]")
+_MIDDOT_SPLIT_RE = re.compile(r"\s*[•·]\s*")
 _DIACRITICS = re.compile("[ً-ْٰۖ-ۜ۟-۪ۤۧۨ-ۭ]")
 _HAMZA_GAP_EM, _DOT_GAP_EM, _DOT_ANOMALY_EM = 0.025, 0.045, 0.09
 _KAF_HAMZA_DX_EM, _KAF_HAMZA_DY_EM = 0.030, -0.090
@@ -469,11 +470,17 @@ def ar_lines(
     return grp
 
 
-def split_arabic_lines(text: str, num_lines: int) -> list[str]:
-    """Balance Arabic words across `num_lines` lines by character weight (headless-safe)."""
-    words = [w for w in str(text).split() if w]
+def _clean_line_middots(line: str) -> str:
+    """Strip any leading/trailing orphan middots and bind inline middots with NBSP."""
+    cleaned = re.sub(r"^\s*[•·]\s*|\s*[•·]\s*$", "", line).strip()
+    cleaned = re.sub(r"\s*([•·])\s*", "\u00a0\\1\u00a0", cleaned)
+    return cleaned
+
+
+def _split_words_balanced(words: list[str], num_lines: int) -> list[str]:
+    """Balance a list of word tokens across `num_lines` lines by character weight."""
     if len(words) <= 1 or num_lines <= 1:
-        return [" ".join(words)] if words else [str(text)]
+        return [" ".join(words)] if words else []
     num_lines = min(int(num_lines), len(words))
     total_chars = sum(len(w) for w in words) + max(0, len(words) - 1)
     target = total_chars / float(num_lines)
@@ -500,6 +507,53 @@ def split_arabic_lines(text: str, num_lines: int) -> list[str]:
     if cur:
         lines.append(" ".join(cur))
     return lines
+
+
+def split_arabic_lines(text: str, num_lines: int) -> list[str]:
+    """Balance Arabic words across `num_lines` lines by character weight (headless-safe).
+
+    Never leaves an orphan middot (`•` / `·`) at the start or end of a line:
+    when a middot-separated phrase wraps across lines, the line break cleanly
+    replaces the middot separator, and any inline middot is bound with NBSP.
+    """
+    raw = str(text).strip()
+    if not raw:
+        return [str(text)]
+    if num_lines <= 1:
+        return [_clean_line_middots(raw)]
+
+    # If the text contains middot separators (`•` / `·`), split on clause boundaries
+    # first so a middot never orphans at the start or end of a wrapped line.
+    if "•" in raw or "·" in raw:
+        clauses = [c.strip() for c in _MIDDOT_SPLIT_RE.split(raw) if c.strip()]
+        if len(clauses) >= 2:
+            if len(clauses) == int(num_lines):
+                return clauses
+            if len(clauses) > int(num_lines):
+                # Merge adjacent shortest clauses with NBSP-bound middot until count matches
+                merged = list(clauses)
+                while len(merged) > int(num_lines):
+                    best_i = min(
+                        range(len(merged) - 1),
+                        key=lambda i: len(merged[i]) + len(merged[i + 1]),
+                    )
+                    merged[best_i : best_i + 2] = [f"{merged[best_i]}\u00a0·\u00a0{merged[best_i + 1]}"]
+                return merged
+            # Fewer clauses than requested lines: allocate extra lines to longest clauses
+            alloc = [1] * len(clauses)
+            extra = int(num_lines) - len(clauses)
+            for _ in range(extra):
+                idx = max(range(len(clauses)), key=lambda i: len(clauses[i]) / float(alloc[i]))
+                alloc[idx] += 1
+            out: list[str] = []
+            for clause, n_sub in zip(clauses, alloc):
+                out.extend(_split_words_balanced(clause.split(), n_sub))
+            return [ln for ln in (_clean_line_middots(x) for x in out) if ln]
+
+    words = [w for w in raw.split() if w]
+    if len(words) <= 1:
+        return [_clean_line_middots(" ".join(words))] if words else [str(text)]
+    return [_clean_line_middots(ln) for ln in _split_words_balanced(words, int(num_lines))]
 
 
 def ar_paragraph(

@@ -17,7 +17,6 @@ from chapters._helpers import (
     gauge_rtl,
     glass_card,
     icon_label_block,
-    icon_label_list,
     kpi_badge,
     kpi_row_rtl,
     play_pill_rehook as _play_rehook_beat,
@@ -56,39 +55,44 @@ class S45BoycottBlocs(ThreeDScene):
 
         bars = bar_chart_rtl(
             [
-                ("حقوق", 6, "6 نواب", GOLD),
                 ("إشراقة كانون", 8, "8 نواب", TEAL),
+                ("حقوق", 6, "6 نواب", GOLD),
                 ("أبشر يا عراق", 4, "4 نواب", CORAL),
             ],
             max_value=8.0,
-            width=6.0,
-            bar_height=0.24,
-            row_buff=0.18,
+            width=6.2,
+            bar_height=0.26,
+            row_buff=0.24,
             label_size=38,
         )
-        others = icon_label_list(
-            [
-                ("person-fill", "نواب من بدر"),
-                ("people-fill", "ونواب مستقلون"),
+        others_card = glass_card(
+            "مقاطعون آخرون",
+            bullets=[
+                "نواب من بدر",
+                "ونواب مستقلون",
             ],
             accent=SKY,
-            title_size=38,
-            max_width=4.0,
-            buff=0.34,
-            icon_height=0.44,
+            icon_name="people-fill",
+            width=4.5,
+            min_height=2.65,
+            title_size=40,
+            body_size=38,
+            opacity=0.84,
+            accent_bar="both",
+            content_align="top",
         )
-        grid.split(bars, others, buff=0.50, header_mob=hdr, gap=0.26)
+        grid.split(bars, others_card, buff=0.48, header_mob=hdr, gap=0.30)
 
         cine(
             self,
             plate_mob,
             [
                 (hdr, "right", "s45.question"),
-                (bars.rows[0], "right", "s45.huquq"),
-                (bars.rows[1], "right", "s45.ishraqa"),
+                (bars.rows[1], "right", "s45.huquq"),
+                (bars.rows[0], "right", "s45.ishraqa"),
                 (bars.rows[2], "right", "s45.abshir"),
-                (others.rows[0], "up", "s45.badr"),
-                (others.rows[1], "up", "s45.independents"),
+                (others_card, "up", "s45.badr"),
+                (others_card, "fade", "s45.independents"),
             ],
         )
 

@@ -331,10 +331,10 @@ class S106CoreAndTotal(ThreeDScene):
             unit="من 197 اقتصاداً",
             accent=GOLD,
             icon_name="calculator-fill",
-            value_size=62,
+            value_size=60,
             label_size=38,
-            width=3.9,
-            opacity=0.82,
+            width=3.85,
+            opacity=0.84,
         )
         chart = bar_chart_rtl(
             [
@@ -344,9 +344,9 @@ class S106CoreAndTotal(ThreeDScene):
                 ("مشاركة المواطنين", 25.04, "25.0", CORAL),
             ],
             max_value=100.0,
-            width=5.8,
+            width=6.65,
             bar_height=0.22,
-            row_buff=0.20,
+            row_buff=0.24,
             label_size=38,
         )
         g.place_in_body(rtl_row(chart, total_kpi, buff=0.45), header_mob=hdr, gap=0.28)

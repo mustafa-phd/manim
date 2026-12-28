@@ -1071,6 +1071,103 @@ def play_rehook_beat(
     return badge
 
 
+def mobile_portrait_card(
+    person_key: str,
+    name: str,
+    role: str | None = None,
+    *,
+    width: float = 2.25,
+    height: float = 2.50,
+    border: str = GOLD,
+    border_width: int = 10,
+    focus: tuple[float, float] = (0.5, 0.22),
+    caption_width: float | None = None,
+    name_size: int = 38,
+    role_size: int = 38,
+):
+    """Bordered person portrait with a compact, mobile-safe right-aligned Arabic caption.
+
+    Keeps the name on 1 line and optional role on 1-2 tight lines so portrait cards
+    always clear YouTube's bottom-15% closed-caption zone (`y >= -2.55`).
+    """
+    from components.badges import fit_arabic_text
+    from components.realmedia import framed_portrait
+
+    bw = max(8, int(border_width))
+    portrait = framed_portrait(
+        person_key,
+        width=float(width),
+        height=float(height),
+        border=border,
+        border_width=bw,
+        focus=focus,
+    )
+    cap_w = float(caption_width) if caption_width is not None else max(3.2, float(width) + 1.15)
+    cap_parts = [
+        fit_arabic_text(
+            str(name),
+            max_width=cap_w,
+            size=max(38, int(name_size)),
+            color=C.CREAM,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+        )
+    ]
+    if role:
+        cap_parts.append(
+            fit_arabic_text(
+                str(role),
+                max_width=cap_w,
+                size=max(38, int(role_size)),
+                color=C.TEXT_SOFT,
+                bg=C.BG,
+                max_lines=2,
+                aligned_edge=RIGHT,
+            )
+        )
+    caption = VGroup(*cap_parts).arrange(DOWN, buff=0.08, aligned_edge=RIGHT)
+    caption.next_to(portrait, DOWN, buff=0.14)
+    caption.align_to(portrait, RIGHT)
+    card = Group(portrait, caption)
+    card.portrait = portrait
+    card.caption = caption
+    return card
+
+
+def uniform_portrait_cards(
+    specs: list[dict],
+    *,
+    width: float = 2.35,
+    height: float = 2.60,
+    border_width: int = 10,
+    caption_width: float = 3.9,
+):
+    """Build multiple bordered portrait cards guaranteeing exact identical `(width, height)` frames."""
+    from components.realmedia import enforce_uniform_portrait_dimensions
+
+    cards = []
+    for spec in specs:
+        cards.append(
+            mobile_portrait_card(
+                spec["person_key"],
+                spec["name"],
+                role=spec.get("role"),
+                width=width,
+                height=height,
+                border=spec.get("border", GOLD),
+                border_width=border_width,
+                focus=spec.get("focus", (0.5, 0.22)),
+                caption_width=spec.get("caption_width", caption_width),
+            )
+        )
+    enforce_uniform_portrait_dimensions([c.portrait for c in cards], width=width, height=height)
+    for c in cards:
+        c.caption.next_to(c.portrait, DOWN, buff=0.14)
+        c.caption.align_to(c.portrait, RIGHT)
+    return cards
+
+
 __all__ = [
     "REAL_ROOT", "W", "H", "VER",
     "SMPTE_TOP_BUFF", "SMPTE_SIDE_BUFF", "SMPTE_SAFE_WIDTH", "SMPTE_SAFE_HEIGHT",
@@ -1082,6 +1179,7 @@ __all__ = [
     "paper", "container", "seat", "chair",
     "link", "pulse",
     "gauge",
+    "mobile_portrait_card", "uniform_portrait_cards",
     "MAX_KINETIC_SEGMENT_SEC", "kinetic_hold", "kb_wait",
     "lock_2d_hud", "cue_word_timestamps", "cine", "play_rehook_beat",
     "show_shot", "cine_cued", "cine_graph", "cine_linear",

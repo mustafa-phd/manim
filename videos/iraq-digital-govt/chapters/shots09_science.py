@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from functools import partial
 
-from manim import DOWN, RIGHT, UP, Group, LaggedStart, Succession, ThreeDScene
+from manim import DOWN, RIGHT, Circle, Group, LaggedStart, RoundedRectangle, Succession, ThreeDScene
 
 from chapters._helpers import (
     ch08_plate as plate,
@@ -17,22 +17,20 @@ from chapters._helpers import (
     glass_card,
     kpi_badge,
     kpi_row_rtl,
-    portrait_card_rtl,
     progress_bar_rtl,
     rtl_grid,
     timeline_nodes_rtl,
 )
-from components.cards import paper_sheet
+from components.arabic import ar_paragraph
 from components.realmedia import bg
 from components.shot_helpers import (
+    mobile_portrait_card,
     play_rehook_beat as _play_rehook_beat,
-    shot_big as big,
 )
 from components.tokens import C
-from pipeline.common import CORAL, GOLD, SKY, TEAL, fit
+from pipeline.common import CORAL, GOLD, SKY, TEAL, qmark
 
 A = "ch08_10/"
-INK = C.AMBER_DARK
 
 play_rehook_beat = partial(
     _play_rehook_beat,
@@ -60,7 +58,7 @@ def _pulse_seq(mobs, scale: float = 1.04, run_time: float = 1.2):
 
 
 class S66NoExplanation(ThreeDScene):
-    """Blank official answer sheet with ؟ paired with right-aligned RTL glass card."""
+    """Dark-indigo institutional official-response emblem with ؟ paired with RTL glass card."""
 
     def construct(self):
         p = bg(
@@ -84,36 +82,71 @@ class S66NoExplanation(ThreeDScene):
             ],
             accent=CORAL,
             icon_name="question-circle-fill",
-            width=6.10,
-            min_height=2.85,
+            width=5.85,
+            min_height=2.95,
             title_size=40,
             body_size=38,
+            opacity=0.84,
             accent_bar="both",
             content_align="top",
         )
-        cw, ch = 3.95, 3.20
-        sheet = paper_sheet(
+        # Cohesive dark-indigo institutional "Official Answer" card (no bright white paper clipart)
+        cw, ch = 4.60, 2.95
+        panel = RoundedRectangle(
+            corner_radius=0.22,
             width=cw,
             height=ch,
-            lines=3,
-            color=C.CREAM,
+            fill_color=C.SURFACE_CARD,
+            fill_opacity=0.88,
             stroke_color=CORAL,
-            rule_color=C.SAND,
-            rule_opacity=0.9,
+            stroke_width=2.6,
         )
-        page_head = fit(big("الجواب الرسمي", size=38, color=INK), cw - 0.90)
-        page_head.align_to(sheet, UP).shift(DOWN * 0.24)
-        q = big("؟", size=120, color=CORAL)
-        q.align_to(sheet, DOWN).shift(UP * 0.22)
-        answer_page = Group(sheet, page_head, q).rotate(-0.03)
+        top_bar = RoundedRectangle(
+            corner_radius=0.04,
+            width=cw - 0.56,
+            height=0.06,
+            fill_color=CORAL,
+            fill_opacity=0.95,
+            stroke_width=0,
+        )
+        top_bar.move_to([0.0, panel.get_top()[1] - 0.05, 0.0])
+        panel_title = ar_paragraph(
+            "الجواب الرسمي",
+            max_width=cw - 0.56,
+            size=40,
+            color=C.CREAM,
+            alignment="CENTER",
+            max_lines=1,
+        )
+        q_ring = Circle(
+            radius=0.58,
+            fill_color=C.BG,
+            fill_opacity=0.94,
+            stroke_color=CORAL,
+            stroke_width=4.2,
+        )
+        q = qmark(size=70, color=CORAL, bg=C.BG)
+        q.move_to(q_ring.get_center())
+        q_emblem = Group(q_ring, q)
+        panel_sub = ar_paragraph(
+            "بلا بيان منشور",
+            max_width=cw - 0.56,
+            size=38,
+            color=C.TEXT_SOFT,
+            alignment="CENTER",
+            max_lines=1,
+        )
+        inner = Group(panel_title, q_emblem, panel_sub).arrange(DOWN, buff=0.16)
+        inner.move_to(panel.get_center())
+        answer_card = Group(panel, top_bar, inner)
 
-        grid.split(right_card, answer_page, buff=0.52, header_mob=hdr, gap=0.28)
+        grid.split(right_card, answer_card, buff=0.52, header_mob=hdr, gap=0.28)
 
         def go(scene):
-            scene.play(q.animate.scale(1.14), run_time=0.42)
-            scene.play(q.animate.scale(1 / 1.14), run_time=0.42)
+            scene.play(q_emblem.animate.scale(1.12), run_time=0.42)
+            scene.play(q_emblem.animate.scale(1 / 1.12), run_time=0.42)
 
-        cine(self, p, None, [hdr, right_card, answer_page], motion=go)
+        cine(self, p, None, [hdr, right_card, answer_card], motion=go)
 
 
 class S67Founded2003(ThreeDScene):
@@ -123,7 +156,7 @@ class S67Founded2003(ThreeDScene):
         p = plate("datacenter2.jpg", darken=0.48, tint=0.48)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "قصة أقدم بهواي من ٢٠٢٦",
+            "قصة أقدم بهواي من 2026",
             kicker="المسار الزمني لوزارة العلوم",
             accent=GOLD,
             title_size=50,
@@ -156,7 +189,7 @@ class S68Merged2015(ThreeDScene):
         p = plate("ch05_07/antar_square.jpg", darken=0.44, tint=0.44)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "دمج ٢٠١٥ بالتعليم العالي",
+            "دمج 2015 بالتعليم العالي",
             kicker="ترشيق حكومة حيدر العبادي",
             accent=SKY,
             title_size=50,
@@ -164,27 +197,37 @@ class S68Merged2015(ThreeDScene):
         kpi = kpi_badge(
             "11,000",
             "موظف للتعليم العالي",
-            unit="حوالي · المدى ٢٠١٦",
+            unit="حوالي — المدى 2016",
             accent=GOLD,
             icon_name="people-fill",
-            value_size=76,
+            value_size=64,
             label_size=38,
-            width=6.50,
-            opacity=0.82,
+            width=6.35,
+            opacity=0.84,
         )
-        note = big("إلغاء الوزارة وضمها للتعليم العالي", size=38, color=SKY)
-        right_col = Group(kpi, note).arrange(DOWN, buff=0.30, aligned_edge=RIGHT)
-        portrait_card = portrait_card_rtl(
+        note = glass_card(
+            "إلغاء الوزارة وضمها للتعليم العالي",
+            accent=SKY,
+            icon_name="building-fill",
+            width=6.35,
+            min_height=0.92,
+            title_size=38,
+            opacity=0.82,
+            accent_bar="right",
+        )
+        right_col = Group(kpi, note).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+        portrait_card = mobile_portrait_card(
             "حيدر العبادي.png",
             "حيدر العبادي",
             role=None,
-            width=2.25,
-            height=2.55,
+            width=2.20,
+            height=2.35,
             border=SKY,
             border_width=10,
             focus=(0.5, 0.24),
+            caption_width=3.5,
         )
-        grid.split(right_col, portrait_card, buff=0.55, header_mob=hdr, gap=0.28)
+        grid.split(right_col, portrait_card, buff=0.65, header_mob=hdr, gap=0.26)
 
         def go(scene):
             scene.play(_pulse_seq((kpi, note), scale=1.04))
@@ -208,7 +251,7 @@ class S69NineYears(ThreeDScene):
             [
                 {"value": "2015", "label": "دمج بلا قانون", "accent": CORAL, "icon_name": "calendar-x-fill"},
                 {"value": "9", "label": "سنين انتظار", "accent": GOLD, "icon_name": "hourglass-split"},
-                {"value": "2024", "label": "صدور قانون ١٧", "accent": TEAL, "icon_name": "file-earmark-check-fill"},
+                {"value": "2024", "label": "صدور قانون 17", "accent": TEAL, "icon_name": "file-earmark-check-fill"},
             ],
             buff=0.36,
             max_width=11.0,
@@ -370,19 +413,20 @@ class S73PmGuarantee(ThreeDScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ضمانة بتوجيه… مو بقانون",
-            kicker="توجيه ٢٨ تشرين الأول ٢٠٢٦",
+            kicker="توجيه 28 تشرين الأول 2026",
             accent=CORAL,
             title_size=50,
         )
-        portrait_card = portrait_card_rtl(
+        portrait_card = mobile_portrait_card(
             "علي الزيدي.png",
             "علي الزيدي",
             role=None,
-            width=2.25,
+            width=2.35,
             height=2.55,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.22),
+            caption_width=3.4,
         )
         guarantee_card = glass_card(
             "حدود الضمانة",
@@ -392,14 +436,14 @@ class S73PmGuarantee(ThreeDScene):
             ],
             accent=CORAL,
             icon_name="shield-slash-fill",
-            width=7.15,
+            width=6.90,
             min_height=2.85,
             title_size=40,
             body_size=38,
             accent_bar="both",
             content_align="top",
         )
-        grid.split(portrait_card, guarantee_card, buff=0.52, header_mob=hdr, gap=0.28)
+        grid.split(portrait_card, guarantee_card, buff=0.52, header_mob=hdr, gap=0.26)
 
         def go(scene):
             scene.play(_pulse_seq((portrait_card, guarantee_card), scale=1.04))
