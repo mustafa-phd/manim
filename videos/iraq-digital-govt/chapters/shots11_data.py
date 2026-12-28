@@ -10,7 +10,9 @@ from manim import DOWN, RIGHT, Group
 
 from chapters._helpers import (
     CH11_PLATES,
+    ar,
     cine_linear_hud as cine,
+    framed_portrait_clean,
     glass_card,
     icon_label_list,
     kpi_badge,
@@ -19,7 +21,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.badges import icon_badge
-from components.shot_helpers import _hdr_kw, mobile_portrait_card
+from components.shot_helpers import _hdr_kw
 from components.three_d import frame_3d_safe, radial_gauge_3d
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL
@@ -42,7 +44,7 @@ class S87SensitiveTransfer(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("بيانات حساسة تحت تطبيق واحد", accent=CORAL, title_size=48)
+        hdr = g.header_zone("بيانات حساسة بتطبيق واحد", accent=CORAL, title_size=48)
         streams = icon_label_list(
             [
                 ("geo-alt-fill", "جغرافية — خرائط", None, TEAL),
@@ -355,17 +357,16 @@ class S92bDataGovernance(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("اللجنة العليا لحوكمة البيانات", accent=GOLD, title_size=50)
-        chair = mobile_portrait_card(
+        chair_portrait = framed_portrait_clean(
             "علي الزيدي.png",
-            "علي الزيدي",
-            "رئيس اللجنة العليا",
-            width=1.86,
-            height=2.79,
+            width=2.60,
+            height=3.90,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.22),
-            caption_width=3.6,
         )
+        chair_caption = ar("علي الزيدي", size=38, color=GOLD)
+        chair = Group(chair_portrait, chair_caption).arrange(DOWN, buff=0.14)
         points = icon_label_list(
             [
                 ("calendar-check-fill", "17 كانون الأول 2026", None, GOLD),
@@ -378,11 +379,11 @@ class S92bDataGovernance(ShotScene):
             icon_height=0.48,
             item_buff=0.24,
         )
-        g.split(points, chair, buff=0.55, header_mob=hdr, gap=0.24)
+        g.split(points, chair, buff=0.55, header_mob=hdr, gap=0.20)
         cine(
             self,
             p,
             hdr,
-            [(chair.portrait, "grow"), (chair.caption, "rise")] + [(r, "rise") for r in points.rows],
+            [(chair_portrait, "grow"), (chair_caption, "rise")] + [(r, "rise") for r in points.rows],
             **_hdr_kw(g, hdr),
         )

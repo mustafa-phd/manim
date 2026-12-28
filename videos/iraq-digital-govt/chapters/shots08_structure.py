@@ -57,7 +57,6 @@ class S54NotFromZero(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الوزارة ما انبنت من الصفر",
-            kicker="كتاب الأمانة العامة",
             accent=GOLD,
             title_size=50,
         )
@@ -87,7 +86,6 @@ class S55SevenDirectorates(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "سبع مجالات بثلاث مجموعات",
-            kicker="مجالات عمل لا أسماء دوائر",
             accent=GOLD,
             title_size=48,
         )
@@ -149,7 +147,6 @@ class S56TheCompany(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الشركة العامة للأنظمة",
-            kicker="تابعة لوزارة الصناعة · 15 كانون الأول",
             accent=GOLD,
             title_size=46,
         )
@@ -196,7 +193,6 @@ class S57StaffWithoutAssets(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "شگد ينتقل فعلياً؟",
-            kicker="حدود النقل لكل جهة غير معلنة",
             accent=GOLD,
             title_size=48,
         )
@@ -252,7 +248,6 @@ class S59WhereFrom(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "منين إجت الجهات الخمس؟",
-            kicker="ثلاثة مصادر مؤسسية للضم",
             accent=GOLD,
             title_size=48,
         )
@@ -308,7 +303,6 @@ class S60BuiltOnTransferred(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "دائرة وحدها لو مدموجة؟",
-            kicker="الكتاب المنقول دمج بعض المجالات",
             accent=GOLD,
             title_size=48,
         )
@@ -341,7 +335,6 @@ class S61ToolsExisted(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "أدوات موجودة بسقف واحد",
-            kicker="الجديد هو جمعها بوزارة وحدة",
             accent=GOLD,
             title_size=48,
         )
@@ -407,7 +400,6 @@ class S62NameShrunk(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الاسم المختفي بالواجهة",
-            kicker="تصويت 15 تشرين الأول مقابل الموقع",
             accent=CORAL,
             title_size=46,
         )
@@ -440,7 +432,6 @@ class S65NotCosmetic(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "اختفاء الاسم مو شكلي",
-            kicker="الاسم رابط مباشر لكوادر الهيئة",
             accent=GOLD,
             title_size=48,
         )

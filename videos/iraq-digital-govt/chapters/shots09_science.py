@@ -14,6 +14,7 @@ from chapters._helpers import (
     ch08_plate as plate,
     cine_graph_hud as cine,
     comparison_columns,
+    framed_portrait_clean,
     glass_card,
     kpi_badge,
     progress_bar_rtl,
@@ -25,7 +26,6 @@ from components.cards import card_row
 from components.realmedia import bg
 from components.shot_helpers import (
     _pulse_seq,
-    mobile_portrait_card,
     play_rehook_beat as _play_rehook_beat,
 )
 from pipeline.common import CORAL, GOLD, SKY, TEAL
@@ -55,7 +55,6 @@ class S66NoExplanation(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ليش اختفى اسم العلوم؟",
-            kicker="أزمة العلوم والتكنولوجيا",
             accent=CORAL,
             title_size=46,
         )
@@ -98,7 +97,6 @@ class S67Founded2003(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "قصة أقدم بهواي من 2026",
-            kicker="المسار الزمني لوزارة العلوم",
             accent=GOLD,
             title_size=48,
         )
@@ -131,9 +129,8 @@ class S68Merged2015(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "دمج 2015 بالتعليم العالي",
-            kicker="ترشيق حكومة حيدر العبادي",
             accent=SKY,
-            title_size=46,
+            title_size=48,
         )
         kpi = kpi_badge(
             "11,000",
@@ -146,32 +143,29 @@ class S68Merged2015(ShotScene):
             opacity=0.84,
         )
         note = glass_card(
-            "إلغاء الوزارة · المدى 2016",
+            "حيدر العبادي · إلغاء الوزارة 2016",
             accent=SKY,
             icon_name="building-fill",
             width=6.60,
-            min_height=1.05,
+            min_height=1.15,
             title_size=38,
             opacity=0.82,
         )
-        right_col = Group(kpi, note).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
-        portrait_card = mobile_portrait_card(
+        right_col = Group(kpi, note).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        portrait = framed_portrait_clean(
             "حيدر العبادي.png",
-            "حيدر العبادي",
-            role=None,
-            width=1.90,
-            height=2.85,
+            width=2.76,
+            height=4.14,
             border=SKY,
             border_width=10,
             focus=(0.5, 0.22),
-            caption_width=3.2,
         )
-        grid.split(right_col, portrait_card, buff=0.55, header_mob=hdr, gap=0.22)
+        grid.split(right_col, portrait, buff=0.55, header_mob=hdr, gap=0.20)
 
         def go(scene):
             scene.play(_pulse_seq((kpi, note), scale=1.04))
 
-        cine(self, p, None, [hdr, kpi, note, portrait_card], motion=go)
+        cine(self, p, None, [hdr, kpi, note, portrait], motion=go)
 
 
 class S69NineYears(ShotScene):
@@ -217,7 +211,6 @@ class S70Law17(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "قانون 17… نتيجتان",
-            kicker="أيار 2024 · نُشر 22 تموز",
             accent=GOLD,
             title_size=48,
         )
@@ -250,7 +243,6 @@ class S71FourThousand(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "هيئة البحث ما لحگت تستقر",
-            kicker="تأسست 2024 ونُقلت 2026",
             accent=GOLD,
             title_size=48,
         )
@@ -292,7 +284,6 @@ class S72Protests(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "احتجاجات الكوادر بالجادرية",
-            kicker="حسب كلام الكوادر المحتجّة",
             accent=CORAL,
             title_size=48,
         )
@@ -330,38 +321,34 @@ class S73PmGuarantee(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ضمانة بتوجيه… مو بقانون",
-            kicker="توجيه 28 تشرين الأول 2026",
             accent=CORAL,
             title_size=50,
         )
-        portrait_card = mobile_portrait_card(
+        portrait = framed_portrait_clean(
             "علي الزيدي.png",
-            "علي الزيدي",
-            role=None,
-            width=1.96,
-            height=2.94,
+            width=2.76,
+            height=4.14,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.22),
-            caption_width=3.2,
         )
         guarantee_card = glass_card(
-            "حدود الضمانة",
+            "علي الزيدي · توجيه 28 تشرين الأول",
             body="توجيه ببقاء المخصصات — لكنه ليس قانوناً ملزماً",
             accent=CORAL,
             icon_name="shield-fill-x",
             width=6.80,
-            min_height=2.60,
-            title_size=40,
+            min_height=2.80,
+            title_size=38,
             body_size=38,
             content_align="top",
         )
-        grid.split(portrait_card, guarantee_card, buff=0.52, header_mob=hdr, gap=0.24)
+        grid.split(portrait, guarantee_card, buff=0.52, header_mob=hdr, gap=0.20)
 
         def go(scene):
-            scene.play(_pulse_seq((portrait_card, guarantee_card), scale=1.04))
+            scene.play(_pulse_seq((portrait, guarantee_card), scale=1.04))
 
-        cine(self, p, None, [hdr, portrait_card, guarantee_card], motion=go)
+        cine(self, p, None, [hdr, portrait, guarantee_card], motion=go)
 
 
 class S74CourtCase(ShotScene):
@@ -377,7 +364,6 @@ class S74CourtCase(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الاختبار القانوني لنقل الهيئة",
-            kicker="قانون تشريعي مقابل قرار إداري",
             accent=CORAL,
             title_size=46,
         )
@@ -410,7 +396,6 @@ class S76ResearchFuture(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "مصير البحث العلمي مفتوح؟",
-            kicker="ربح سريع لو أثر طويل الأمد",
             accent=GOLD,
             title_size=46,
         )

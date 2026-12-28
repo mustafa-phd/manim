@@ -9,8 +9,10 @@ from manim import DOWN, RIGHT, Group
 
 from chapters._helpers import (
     CH11_PLATES,
+    ar,
     cine_linear_hud as cine,
     comparison_columns,
+    framed_portrait_clean,
     glass_card,
     icon_label_list,
     kpi_badge,
@@ -21,7 +23,7 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar_numeric_expr
 from components.cards import framed_labeled_photo
-from components.shot_helpers import _hdr_kw, mobile_portrait_card
+from components.shot_helpers import _hdr_kw
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
 
@@ -111,34 +113,31 @@ class S93bAhmedKazem(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("صوت المؤيدين", accent=TEAL, title_size=54)
         quote_card = glass_card(
-            "رأي خبير التحول الرقمي",
+            "أحمد كاظم · خبير تحول رقمي",
             body="فرصة لتنظيم التحول بشرط صلاحيات واضحة · الصباح",
             accent=TEAL,
             icon_name="patch-check-fill",
-            width=6.60,
-            min_height=2.35,
+            width=6.80,
+            min_height=2.60,
             title_size=38,
             body_size=38,
             opacity=0.82,
             content_align="top",
         )
-        portrait = mobile_portrait_card(
+        portrait = framed_portrait_clean(
             "أحمد كاظم.png",
-            "أحمد كاظم",
-            "خبير تحول رقمي",
-            width=1.60,
-            height=2.40,
+            width=2.76,
+            height=4.14,
             border=TEAL,
             border_width=10,
             focus=(0.5, 0.22),
-            caption_width=3.8,
         )
-        g.split(quote_card, portrait, buff=0.46, header_mob=hdr, gap=0.18)
+        g.split(quote_card, portrait, buff=0.50, header_mob=hdr, gap=0.20)
         cine(
             self,
             p,
             hdr,
-            [(portrait.portrait, "grow"), (portrait.caption, "rise"), (quote_card, "rise")],
+            [(portrait, "grow"), (quote_card, "rise")],
             **_hdr_kw(g, hdr),
         )
 
@@ -215,17 +214,16 @@ class S95MinisterSolved(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("شنو انحل؟ شنو بقى؟", accent=GOLD, title_size=52)
-        minister = mobile_portrait_card(
+        minister_portrait = framed_portrait_clean(
             "darraji",
-            "محمد الدراجي",
-            "وزير الاقتصاد الرقمي",
-            width=1.74,
-            height=2.61,
+            width=2.64,
+            height=3.96,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.22),
-            caption_width=3.6,
         )
+        minister_caption = ar("محمد الدراجي", size=38, color=GOLD)
+        minister = Group(minister_portrait, minister_caption).arrange(DOWN, buff=0.14)
         status = icon_label_list(
             [
                 ("check-circle-fill", "صار إلها وزير يمثّلها", None, TEAL),
@@ -235,14 +233,14 @@ class S95MinisterSolved(ShotScene):
             title_size=40,
             max_width=6.9,
             icon_height=0.52,
-            item_buff=0.24,
+            item_buff=0.32,
         )
-        g.place_in_body(rtl_row(status, minister, buff=0.55), header_mob=hdr, gap=0.18)
+        g.place_in_body(rtl_row(status, minister, buff=0.55), header_mob=hdr, gap=0.20)
         cine(
             self,
             p,
             hdr,
-            [(minister.portrait, "grow"), (minister.caption, "rise")] + [(r, "rise") for r in status.rows],
+            [(minister_portrait, "grow"), (minister_caption, "rise")] + [(r, "rise") for r in status.rows],
             **_hdr_kw(g, hdr),
         )
 
