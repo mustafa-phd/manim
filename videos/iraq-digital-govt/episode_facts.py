@@ -47,13 +47,34 @@ class EpisodeFacts:
     customs_revenue_usd_floor_billions: float = 1.8
     customs_revenue_usd_floor_ar: str = "1.8 مليار دولار"
 
+    # Non-oil actual revenue (2025: 14.977T IQD / 1,310 IQD/USD = $11.43B)
+    non_oil_revenue_iqd_trillions: float = 14.977
+    non_oil_revenue_iqd_ar: str = "14.977 تريليون دينار"
+    non_oil_revenue_usd_billions: float = 11.43
+    non_oil_revenue_usd_ar: str = "11.43 مليار دولار"
+    non_oil_revenue_usd_en: str = "$11.43B"
+
     # Category B caveated figures (Round 36 — never render bare uncaveated staff/savings literals)
-    # Research Authority staff (`round36-item-148`: ~4,000 staff & researchers)
+    # Research Authority staff (`round36-item-148`: ~4,000 staff & researchers, no published staffing table)
     research_authority_staff_approx: int = 4000
     research_authority_staff_ar: str = "حوالي 4,000"
+    research_authority_staff_caveat_ar: str = "بلا جدول ملاك منشور"
+    research_authority_staff_full_ar: str = "حوالي 4,000 (بلا جدول ملاك منشور)"
     research_authority_staff_en: str = "~4,000"
     research_authority_staff_2015_approx: int = 11000
     research_authority_staff_2015_ar: str = "11,000"
+
+    # Draft law 3-month promise (`round36-item-143`: no published primary source)
+    draft_law_deadline_caveat_ar: str = "بلا مصدر منشور"
+    draft_law_deadline_full_ar: str = "أجل 3 أشهر (غير ملزم — بلا مصدر منشور)"
+
+    # Cabinet Decision 590 / merged entities (`round36-item-146`: unpublished cabinet decision text)
+    merged_entities_caveat_ar: str = "قرار غير منشور"
+    merged_entities_full_ar: str = "5 جهات منقولة (قرار غير منشور)"
+
+    # Feasibility study 133 pages (`round36-item-147`: unverified attributed claim)
+    feasibility_study_caveat_ar: str = "ادعاء منقول بلا وثيقة منشورة"
+    feasibility_study_pages_caveated_ar: str = "133 صفحة (بلا وثيقة منشورة)"
 
     # Ministry staffing targets (announced start ~300, undated target ~600)
     ministry_staff_start_target: int = 300
@@ -125,11 +146,26 @@ CUSTOMS_REVENUE_IQD_RANGE_AR: str = EPISODE_FACTS.customs_revenue_iqd_range_ar
 CUSTOMS_REVENUE_USD_FLOOR_BILLIONS: float = EPISODE_FACTS.customs_revenue_usd_floor_billions
 CUSTOMS_REVENUE_USD_FLOOR_AR: str = EPISODE_FACTS.customs_revenue_usd_floor_ar
 
+NON_OIL_REVENUE_IQD_TRILLIONS: float = EPISODE_FACTS.non_oil_revenue_iqd_trillions
+NON_OIL_REVENUE_IQD_AR: str = EPISODE_FACTS.non_oil_revenue_iqd_ar
+NON_OIL_REVENUE_USD_BILLIONS: float = EPISODE_FACTS.non_oil_revenue_usd_billions
+NON_OIL_REVENUE_USD_AR: str = EPISODE_FACTS.non_oil_revenue_usd_ar
+NON_OIL_REVENUE_USD_EN: str = EPISODE_FACTS.non_oil_revenue_usd_en
+
 RESEARCH_AUTHORITY_STAFF_APPROX: int = EPISODE_FACTS.research_authority_staff_approx
 RESEARCH_AUTHORITY_STAFF_AR: str = EPISODE_FACTS.research_authority_staff_ar
+RESEARCH_AUTHORITY_STAFF_CAVEAT_AR: str = EPISODE_FACTS.research_authority_staff_caveat_ar
+RESEARCH_AUTHORITY_STAFF_FULL_AR: str = EPISODE_FACTS.research_authority_staff_full_ar
 RESEARCH_AUTHORITY_STAFF_EN: str = EPISODE_FACTS.research_authority_staff_en
 RESEARCH_AUTHORITY_STAFF_2015_APPROX: int = EPISODE_FACTS.research_authority_staff_2015_approx
 RESEARCH_AUTHORITY_STAFF_2015_AR: str = EPISODE_FACTS.research_authority_staff_2015_ar
+
+DRAFT_LAW_DEADLINE_CAVEAT_AR: str = EPISODE_FACTS.draft_law_deadline_caveat_ar
+DRAFT_LAW_DEADLINE_FULL_AR: str = EPISODE_FACTS.draft_law_deadline_full_ar
+MERGED_ENTITIES_CAVEAT_AR: str = EPISODE_FACTS.merged_entities_caveat_ar
+MERGED_ENTITIES_FULL_AR: str = EPISODE_FACTS.merged_entities_full_ar
+FEASIBILITY_STUDY_CAVEAT_AR: str = EPISODE_FACTS.feasibility_study_caveat_ar
+FEASIBILITY_STUDY_PAGES_CAVEATED_AR: str = EPISODE_FACTS.feasibility_study_pages_caveated_ar
 
 MINISTRY_STAFF_START_TARGET: int = EPISODE_FACTS.ministry_staff_start_target
 MINISTRY_STAFF_START_AR: str = EPISODE_FACTS.ministry_staff_start_ar
@@ -199,6 +235,8 @@ __all__ = [
     "CUSTOMS_REVENUE_USD_FLOOR_AR",
     "CUSTOMS_REVENUE_USD_FLOOR_BILLIONS",
     "DATA_CENTER_OUTAGE_TARGET_PCT",
+    "DRAFT_LAW_DEADLINE_CAVEAT_AR",
+    "DRAFT_LAW_DEADLINE_FULL_AR",
     "ECOMMERCE_SALES_AR",
     "ECOMMERCE_SALES_AR_FULL",
     "ECOMMERCE_SALES_BILLIONS",
@@ -206,14 +244,18 @@ __all__ = [
     "ESIGN_LAW_GAP_YEARS_AR",
     "ESIGN_LAW_SPAN_AR",
     "EpisodeFacts",
+    "FEASIBILITY_STUDY_CAVEAT_AR",
     "FEASIBILITY_STUDY_PAGES",
     "FEASIBILITY_STUDY_PAGES_AR",
+    "FEASIBILITY_STUDY_PAGES_CAVEATED_AR",
     "GTMI_IRAQ_SCORE",
     "HUNDRED_DAY_PLAN_AR",
     "IMPOSSIBLE_TAX_CEILING_AR",
     "IMPOSSIBLE_TAX_CEILING_MILLIONS",
+    "MERGED_ENTITIES_CAVEAT_AR",
     "MERGED_ENTITIES_COUNT",
     "MERGED_ENTITIES_COUNT_AR",
+    "MERGED_ENTITIES_FULL_AR",
     "MINISTRY_FIELDS_COUNT",
     "MINISTRY_FIELDS_COUNT_AR",
     "MINISTRY_STAFF_GROWTH_AR",
@@ -221,6 +263,11 @@ __all__ = [
     "MINISTRY_STAFF_START_AR",
     "MINISTRY_STAFF_START_TARGET",
     "NDC_LAUNCH_AR",
+    "NON_OIL_REVENUE_IQD_AR",
+    "NON_OIL_REVENUE_IQD_TRILLIONS",
+    "NON_OIL_REVENUE_USD_AR",
+    "NON_OIL_REVENUE_USD_BILLIONS",
+    "NON_OIL_REVENUE_USD_EN",
     "OIL_REVENUE_SHARE_PERCENT",
     "PROFIT_TAX_HIGH_AR",
     "PROFIT_TAX_HIGH_MILLIONS",
@@ -239,7 +286,9 @@ __all__ = [
     "RESEARCH_AUTHORITY_STAFF_2015_AR",
     "RESEARCH_AUTHORITY_STAFF_APPROX",
     "RESEARCH_AUTHORITY_STAFF_AR",
+    "RESEARCH_AUTHORITY_STAFF_CAVEAT_AR",
     "RESEARCH_AUTHORITY_STAFF_EN",
+    "RESEARCH_AUTHORITY_STAFF_FULL_AR",
     "SCIENCE_MERGER_YEAR",
     "SCIENCE_MERGER_YEAR_AR",
     "SCIENCE_NO_LAW_YEARS",
