@@ -17,7 +17,6 @@ Source: Netflix Arabic Timed Text Style Guide (partnerhelp.netflixstudios.com, a
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sys
 from pathlib import Path
@@ -136,15 +135,10 @@ def has_valid_rtl_marks(line: str) -> bool:
     return True
 
 
-def load_words(path):
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    if isinstance(data, dict):
-        data = [w for seg in data.get("segments", []) for w in seg.get("words", [])]
-    return [
-        {"word": w["word"].strip(), "start": float(w["start"]), "end": float(w.get("end", w["start"]))}
-        for w in data
-        if "start" in w and w.get("word", "").strip()
-    ]
+try:
+    from pipeline.align import load_words
+except ImportError:
+    from align import load_words
 
 
 def split_lines(words, max_cpl, strict=False):

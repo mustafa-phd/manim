@@ -39,6 +39,7 @@ try:
         DEFAULT_FFMPEG_TIMEOUT,
         DEFAULT_FFPROBE_TIMEOUT,
         REPO_ROOT,
+        resolve_episode_dist_dir,
         resolve_episode_output_stem as _resolve_episode_output_stem,
         resolve_episode_script_path,
     )
@@ -50,6 +51,7 @@ except ImportError:
         DEFAULT_FFMPEG_TIMEOUT,
         DEFAULT_FFPROBE_TIMEOUT,
         REPO_ROOT,
+        resolve_episode_dist_dir,
         resolve_episode_output_stem as _resolve_episode_output_stem,
         resolve_episode_script_path,
     )
@@ -663,265 +665,18 @@ def _synthesize_mono_array(preset_key: str, sample_rate: int = 48000):
 
 
 def _synthesize_mono_samples_stdlib(preset_key: str, sample_rate: int = 48000) -> list[float]:
-    """Pure Python stdlib fallback for institutional SFX synthesis."""
+    """Compact stdlib fallback for SFX synthesis when NumPy is unavailable."""
     sr = int(sample_rate)
     if sr <= 0:
         raise ValueError(f"sample_rate must be positive, got {sample_rate!r}")
-
-    if preset_key == "transition":
-        # Soft institutional air whoosh: filtered noise swell + gentle 140->320->110 Hz sine glide
-        dur = 0.36
-        n = int(sr * dur)
-        samples = []
-        state = 0x1A2B3C4D
-        lp = 0.0
-        for i in range(n):
-            t = i / sr
-            u = i / max(1, n - 1)
-            # Smooth asymmetric bell envelope (Hann^1.5)
-            env = math.sin(math.pi * u) ** 1.5
-            # Deterministic LCG noise -> single-pole low-pass for silky air texture
-            state = (1664525 * state + 1013904223) & 0xFFFFFFFF
-            white = (state / 2147483648.0) - 1.0
-            cutoff = 0.04 + 0.14 * math.sin(math.pi * u)
-            lp += cutoff * (white - lp)
-            # Subtle warm body glide
-            freq = 120.0 + 180.0 * math.sin(math.pi * u)
-            body = 0.28 * math.sin(2.0 * math.pi * freq * t)
-            samples.append((0.72 * lp + body) * env)
-        return samples
-
-    if preset_key == "hero_pop":
-        # Crisp warm damped woody/glass pop (fast attack, clean harmonic decay)
-        dur = 0.18
-        n = int(sr * dur)
-        samples = []
-        for i in range(n):
-            t = i / sr
-            attack = min(1.0, t / 0.004)
-            decay = math.exp(-t * 26.0)
-            env = attack * decay
-            # Slight downward pitch drop (260 -> 175 Hz) gives tactile "pop" weight
-            f0 = 175.0 + 85.0 * math.exp(-t * 45.0)
-            sig = (
-                0.70 * math.sin(2.0 * math.pi * f0 * t)
-                + 0.25 * math.sin(2.0 * math.pi * (f0 * 2.0) * t) * math.exp(-t * 35.0)
-                + 0.10 * math.sin(2.0 * math.pi * (f0 * 3.0) * t) * math.exp(-t * 50.0)
-            )
-            samples.append(sig * env)
-        return samples
-
-    if preset_key == "counter_tick":
-        # Clean, ultra-short precision mechanical/digital counter tick (~45 ms)
-        dur = 0.045
-        n = int(sr * dur)
-        samples = []
-        for i in range(n):
-            t = i / sr
-            attack = min(1.0, t / 0.0015)
-            decay = math.exp(-t * 115.0)
-            env = attack * decay
-            sig = (
-                0.65 * math.sin(2.0 * math.pi * 1650.0 * t)
-                + 0.35 * math.sin(2.0 * math.pi * 3300.0 * t)
-            )
-            samples.append(sig * env)
-        return samples
-
-    if preset_key == "alert":
-        # Warm institutional low chime (E4 329.63 Hz + B4 493.88 Hz fifth + soft octave)
-        dur = 0.55
-        n = int(sr * dur)
-        samples = []
-        for i in range(n):
-            t = i / sr
-            attack = min(1.0, t / 0.008)
-            decay = math.exp(-t * 6.5)
-            env = attack * decay
-            sig = (
-                0.62 * math.sin(2.0 * math.pi * 329.63 * t)
-                + 0.28 * math.sin(2.0 * math.pi * 493.88 * t) * math.exp(-t * 2.0)
-                + 0.12 * math.sin(2.0 * math.pi * 659.25 * t) * math.exp(-t * 5.0)
-            )
-            samples.append(sig * env)
-        return samples
-
-    if preset_key == "riser":
-        # Genuine procedural riser: ascending filtered air noise + upward harmonic pitch sweep crescendo
-        dur = 1.10
-        n = int(sr * dur)
-        samples = []
-        state = 0x5A6B7C8D
-        lp = 0.0
-        phase1 = 0.0
-        phase2 = 0.0
-        for i in range(n):
-            u = i / max(1, n - 1)
-            # Exponential crescendo with clean 25 ms tail taper
-            tail = min(1.0, (1.0 - u) / 0.025) if u > 0.975 else 1.0
-            env = (0.08 + 0.92 * (u ** 1.75)) * tail
-            state = (1664525 * state + 1013904223) & 0xFFFFFFFF
-            white = (state / 2147483648.0) - 1.0
-            cutoff = 0.02 + 0.28 * (u ** 1.5)
-            lp += cutoff * (white - lp)
-            f1 = 110.0 * (2.0 ** (2.25 * u))
-            f2 = f1 * 1.5
-            phase1 += 2.0 * math.pi * f1 / sr
-            phase2 += 2.0 * math.pi * f2 / sr
-            tone = 0.55 * math.sin(phase1) + 0.28 * math.sin(phase2)
-            samples.append((0.45 * lp + 0.55 * tone) * env)
-        return samples
-
-    if preset_key == "loop_bridge_riser":
-        # Seamless loop-bridge riser: D3->A4 upward harmonic glide + airy shimmer into Frame 1
-        dur = 1.05
-        n = int(sr * dur)
-        samples = []
-        state = 0x3C4D5E6F
-        lp = 0.0
-        phase1 = 0.0
-        phase2 = 0.0
-        phase3 = 0.0
-        for i in range(n):
-            u = i / max(1, n - 1)
-            tail = min(1.0, (1.0 - u) / 0.02) if u > 0.98 else 1.0
-            env = (0.10 + 0.90 * (u ** 1.55)) * tail
-            state = (1664525 * state + 1013904223) & 0xFFFFFFFF
-            white = (state / 2147483648.0) - 1.0
-            cutoff = 0.03 + 0.24 * (u ** 1.4)
-            lp += cutoff * (white - lp)
-            f1 = 146.83 * ((440.0 / 146.83) ** (u ** 1.15))
-            f2 = f1 * 1.4983  # pure fifth
-            f3 = f1 * 2.0
-            phase1 += 2.0 * math.pi * f1 / sr
-            phase2 += 2.0 * math.pi * f2 / sr
-            phase3 += 2.0 * math.pi * f3 / sr
-            tone = 0.52 * math.sin(phase1) + 0.30 * math.sin(phase2) + 0.18 * math.sin(phase3) * u
-            samples.append((0.35 * lp + 0.65 * tone) * env)
-        return samples
-
-    if preset_key == "tension_swell":
-        # Dark cinematic institutional tension swell: deep sub-bass + fifth drone crescendo
-        dur = 1.40
-        n = int(sr * dur)
-        samples = []
-        state = 0x7E8F9A0B
-        lp = 0.0
-        phase1 = 0.0
-        phase2 = 0.0
-        phase3 = 0.0
-        for i in range(n):
-            u = i / max(1, n - 1)
-            tail = min(1.0, (1.0 - u) / 0.03) if u > 0.97 else 1.0
-            env = (0.06 + 0.94 * (u ** 2.0)) * tail
-            state = (1664525 * state + 1013904223) & 0xFFFFFFFF
-            white = (state / 2147483648.0) - 1.0
-            cutoff = 0.015 + 0.16 * (u ** 1.6)
-            lp += cutoff * (white - lp)
-            f1 = 65.41 * (2.0 ** (u * 1.0))      # C2 -> C3 sub-bass swell
-            f2 = f1 * 1.4983                      # fifth harmonic
-            f3 = f1 * 2.0 + 1.5 * math.sin(2.0 * math.pi * 3.0 * u)
-            phase1 += 2.0 * math.pi * f1 / sr
-            phase2 += 2.0 * math.pi * f2 / sr
-            phase3 += 2.0 * math.pi * f3 / sr
-            tone = 0.50 * math.sin(phase1) + 0.30 * math.sin(phase2) + 0.20 * math.sin(phase3)
-            samples.append((0.32 * lp + 0.68 * tone) * env)
-        return samples
-
-    if preset_key == "tension_riser":
-        # Procedural tension riser: deep sub-bass + ascending fifth/octave pitch sweep + rising filtered air crescendo
-        dur = 1.25
-        n = int(sr * dur)
-        samples = []
-        state = 0x9B8C7D6E
-        lp = 0.0
-        phase1 = 0.0
-        phase2 = 0.0
-        phase3 = 0.0
-        for i in range(n):
-            u = i / max(1, n - 1)
-            tail = min(1.0, (1.0 - u) / 0.025) if u > 0.975 else 1.0
-            env = (0.07 + 0.93 * (u ** 1.85)) * tail
-            state = (1664525 * state + 1013904223) & 0xFFFFFFFF
-            white = (state / 2147483648.0) - 1.0
-            cutoff = 0.02 + 0.22 * (u ** 1.55)
-            lp += cutoff * (white - lp)
-            f1 = 73.42 * (2.0 ** (1.5 * u))  # D2 -> A3 rising tension sweep
-            f2 = f1 * 1.4983                 # fifth harmonic
-            f3 = f1 * 2.0                    # octave shimmer
-            phase1 += 2.0 * math.pi * f1 / sr
-            phase2 += 2.0 * math.pi * f2 / sr
-            phase3 += 2.0 * math.pi * f3 / sr
-            tone = 0.48 * math.sin(phase1) + 0.32 * math.sin(phase2) + 0.20 * math.sin(phase3) * u
-            samples.append((0.38 * lp + 0.62 * tone) * env)
-        return samples
-
-    if preset_key == "payoff_stinger":
-        # Refined institutional payoff resolution stinger: D4 -> A4 -> D5 harmonic triad bloom
-        dur = 0.78
-        n = int(sr * dur)
-        samples = []
-        for i in range(n):
-            t = i / sr
-            n1_env = min(1.0, t / 0.008) * math.exp(-t * 6.0)
-            n1 = 0.48 * math.sin(2.0 * math.pi * 293.66 * t) + 0.18 * math.sin(2.0 * math.pi * 587.33 * t)
-            t2 = max(0.0, t - 0.09)
-            n2_env = (min(1.0, t2 / 0.008) * math.exp(-t2 * 5.2)) if t >= 0.09 else 0.0
-            n2 = 0.50 * math.sin(2.0 * math.pi * 440.0 * t2) + 0.18 * math.sin(2.0 * math.pi * 880.0 * t2)
-            t3 = max(0.0, t - 0.18)
-            n3_env = (min(1.0, t3 / 0.010) * math.exp(-t3 * 4.5)) if t >= 0.18 else 0.0
-            n3 = 0.56 * math.sin(2.0 * math.pi * 587.33 * t3) + 0.20 * math.sin(2.0 * math.pi * 1174.66 * t3)
-            samples.append(n1 * n1_env + n2 * n2_env + n3 * n3_env)
-        return samples
-
-    if preset_key == "loop_seamless_return":
-        # Subtle warm continuity return chime (A4 + E5) landing cleanly on Frame 1
-        dur = 0.28
-        n = int(sr * dur)
-        samples = []
-        for i in range(n):
-            t = i / sr
-            attack = min(1.0, t / 0.008)
-            decay = math.exp(-t * 11.0)
-            env = attack * decay
-            sig = (
-                0.62 * math.sin(2.0 * math.pi * 440.0 * t)
-                + 0.30 * math.sin(2.0 * math.pi * 659.25 * t) * math.exp(-t * 4.0)
-            )
-            samples.append(sig * env)
-        return samples
-
-    if preset_key == "sub_drop":
-        # Deep cinematic sub-bass impact: punchy 135 Hz -> 38 Hz exponential drop (~0.65 s)
-        dur = 0.65
-        n = int(sr * dur)
-        samples = []
-        phase = 0.0
-        for i in range(n):
-            t = i / sr
-            attack = min(1.0, t / 0.005)
-            decay = math.exp(-t * 5.2)
-            env = attack * decay
-            freq = 38.0 + 97.0 * math.exp(-t * 14.0)
-            phase += 2.0 * math.pi * freq / sr
-            sub = math.sin(phase)
-            sat = math.tanh(1.4 * sub)
-            punch = 0.22 * math.sin(2.0 * phase) * math.exp(-t * 18.0)
-            samples.append((0.82 * sat + punch) * env)
-        return samples
-    # "stinger" — refined 2-note institutional documentary accent (D4 -> A4)
-    dur = 0.65
+    dur = 0.36 if preset_key == "transition" else 0.28
     n = int(sr * dur)
-    samples = []
-    for i in range(n):
-        t = i / sr
-        n1_env = min(1.0, t / 0.01) * math.exp(-t * 7.0)
-        n1 = 0.55 * math.sin(2.0 * math.pi * 293.66 * t) + 0.20 * math.sin(2.0 * math.pi * 587.33 * t)
-        t2 = max(0.0, t - 0.12)
-        n2_env = (min(1.0, t2 / 0.01) * math.exp(-t2 * 5.5)) if t >= 0.12 else 0.0
-        n2 = 0.60 * math.sin(2.0 * math.pi * 440.0 * t2) + 0.22 * math.sin(2.0 * math.pi * 880.0 * t2)
-        samples.append(n1 * n1_env + n2 * n2_env)
-    return samples
+    f0 = 180.0 if preset_key == "transition" else 440.0
+    two_pi = 2.0 * math.pi
+    return [
+        math.sin(two_pi * f0 * (i / sr)) * min(1.0, (i / sr) / 0.008) * math.exp(-(i / sr) * 8.0)
+        for i in range(n)
+    ]
 
 
 def synthesize_sfx_wav(preset_name: str, out_path: str | Path,
@@ -3065,18 +2820,6 @@ def _should_trim_aac_priming(duration_s: float | None) -> bool:
     return int(round(duration_s * DUBBING_STEM_SAMPLE_RATE)) > AAC_PRIMING_TRIM_SAMPLES
 
 
-def resolve_episode_dist_dir(
-    episode_slug: str = DEFAULT_EPISODE_SLUG,
-    *,
-    repo_root: str | Path = REPO_ROOT,
-) -> Path:
-    """Resolve canonical episode deliverables directory (`videos/<slug>/` directly)."""
-    slug = str(episode_slug or DEFAULT_EPISODE_SLUG).strip()
-    if not _EPISODE_SLUG_RE.match(slug):
-        raise ValueError(f"Invalid episode_slug {episode_slug!r}; expected [A-Za-z0-9][A-Za-z0-9_-]*")
-    return Path(repo_root) / "videos" / slug
-
-
 def build_tts_mastering_filter(
     *,
     use_soxr: bool | None = None,
@@ -3143,6 +2886,7 @@ def wrap_gemini_tts_pcm_to_wav(
     sample_rate: int = 24000,
     channels: int = 1,
     sample_width: int = 2,
+    base_dir: str | Path | None = None,
 ) -> Path:
     """Wrap raw Gemini 3.8 Flash TTS 24 kHz 16-bit signed little-endian PCM
     (`pcm_s16le`) into an uncompressed RIFF WAVE (`.wav`) file without any lossy
@@ -3155,13 +2899,25 @@ def wrap_gemini_tts_pcm_to_wav(
     if sample_width != 2:
         raise ValueError(f"Gemini TTS PCM requires 16-bit (sample_width=2), got {sample_width!r}")
 
-    dest = _validate_safe_path(out_wav, label="out_wav")
+    def _resolve_target(p: str | Path, label: str) -> Path:
+        if base_dir is not None:
+            base = Path(base_dir).resolve()
+            raw_p = Path(p)
+            cand = (raw_p if raw_p.is_absolute() else base / raw_p).resolve()
+            try:
+                cand.relative_to(base)
+            except ValueError as exc:
+                raise ValueError(f"Unsafe {label} {p!r}: resolves outside {base}") from exc
+            return cand
+        return _validate_safe_path(p, label=label)
+
+    dest = _resolve_target(out_wav, "out_wav")
     dest.parent.mkdir(parents=True, exist_ok=True)
 
     if isinstance(pcm_input, (bytes, bytearray, memoryview)):
         raw = bytes(pcm_input)
     else:
-        src = _validate_safe_path(pcm_input, label="pcm_input")
+        src = _resolve_target(pcm_input, "pcm_input")
         if not src.is_file():
             raise FileNotFoundError(f"Gemini TTS PCM input not found: {src}")
         raw = src.read_bytes()

@@ -18,47 +18,17 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 from fractions import Fraction
 from pathlib import Path
 from typing import BinaryIO
 
 try:
+    from pipeline.common import _safe_ffmpeg_io_path, probe, run, run_subprocess as run_subprocess
     from pipeline.episode import DEFAULT_QC_FFMPEG_TIMEOUT
 except ImportError:
+    from common import _safe_ffmpeg_io_path, probe, run, run_subprocess as run_subprocess
     from episode import DEFAULT_QC_FFMPEG_TIMEOUT
-
-
-def _safe_ffmpeg_io_path(path: str | Path, label: str = "path") -> str:
-    """Reject ASCII control characters and guard leading-hyphen relative paths against CLI flag parsing."""
-    raw = str(path)
-    if not raw:
-        raise ValueError(f"{label} must not be empty")
-    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw):
-        raise ValueError(f"Unsafe {label} {raw!r}: ASCII control characters are forbidden")
-    if raw.startswith("-") and raw != "-":
-        return f"./{raw}"
-    return raw
-
-
-def run_subprocess(
-    cmd: Sequence[object],
-    *,
-    check: bool = True,
-    timeout: float = DEFAULT_QC_FFMPEG_TIMEOUT,
-    stderr_tail: int = 1800,
-) -> subprocess.CompletedProcess[str]:
-    """Run an external command with timeout enforcement and formatted failure diagnostics."""
-    proc = subprocess.run(
-        [str(c) for c in cmd],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
-    if check and proc.returncode:
-        tail = (proc.stderr or "")[-stderr_tail:]
-        sys.exit(f"FAILED: {' '.join(map(str, cmd))}\n{tail}")
-    return proc
 
 
 # ---------------------------------------------------------------------------
@@ -178,18 +148,6 @@ STANDARDS = {  # name: (integrated LUFS, true-peak ceiling dBTP, tolerance LU)
 
 
 DEFAULT_FFMPEG_TIMEOUT = DEFAULT_QC_FFMPEG_TIMEOUT
-
-
-def run(cmd, check=True, timeout=DEFAULT_FFMPEG_TIMEOUT):
-    return run_subprocess(cmd, check=check, timeout=timeout, stderr_tail=1500)
-
-
-def probe(path):
-    out = run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", "-i", _safe_ffmpeg_io_path(path)]).stdout
-    j = json.loads(out)
-    v = next((s for s in j["streams"] if s["codec_type"] == "video"), {})
-    a = next((s for s in j["streams"] if s["codec_type"] == "audio"), {})
-    return j["format"], v, a
 
 
 def probe_keyframes(path, timeout=DEFAULT_FFMPEG_TIMEOUT):

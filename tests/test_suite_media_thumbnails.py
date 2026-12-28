@@ -265,19 +265,25 @@ def test_canonical_plate_engine_pillow_fallback_cache_keys_and_offline(tmp_path:
     assert shot_helpers.ChapterPlateEngine is plates.ChapterPlateEngine
 
     # Pillow-only (NumPy-free) fallback for scrim_image, make_radial_glow_image, and render_bleed_to_cache
-    monkeypatch.setattr(plates, "_np", None)
+    monkeypatch.setattr(plates, "np", None)
     sample = pil_img.new("RGB", (320, 180), (60, 80, 120))
     scrimmed = plates.scrim_image(sample, "bottom", 0.7, 0.5)
     assert scrimmed.size == (320, 180) and scrimmed.mode == "RGB"
 
-    glow = plates.make_radial_glow_image(128, (240, 180, 41), 0.7)
+    glow = plates.make_radial_glow_image(color=(240, 180, 41), alpha=180, size=128)
     assert glow.size == (128, 128) and glow.mode == "RGBA"
 
-    # crop_mode + resolution in cache keys
-    eng = plates.ChapterPlateEngine(cache_dir=tmp_path, offline=True)
-    k_cover_4k = eng.key("demo", "a.jpg", "cover", (3840, 2160))
-    k_contain_4k = eng.key("demo", "a.jpg", "contain", (3840, 2160))
-    k_cover_8k = eng.key("demo", "a.jpg", "cover", (7680, 4320))
+    # crop_mode + resolution in cache keys & Pillow-only render_bleed_to_cache
+    eng = plates.ChapterPlateEngine("ch01", real_root=tmp_path, offline=True)
+    bleed_out = eng.render_bleed_to_cache(
+        "nonexistent_wave25h_bleed.jpg", side="right", frac=0.58, target_size=(320, 180),
+    )
+    assert bleed_out.is_file()
+    with pil_img.open(bleed_out) as im_b:
+        assert im_b.size == (320, 180) and im_b.mode == "RGB"
+    k_cover_4k = eng.key("demo", "a.jpg", crop_mode="cover", size=(3840, 2160))
+    k_contain_4k = eng.key("demo", "a.jpg", crop_mode="contain", size=(3840, 2160))
+    k_cover_8k = eng.key("demo", "a.jpg", crop_mode="cover", size=(7680, 4320))
     assert len({k_cover_4k, k_contain_4k, k_cover_8k}) == 3
 
     # offline=True never triggers network fetch even for missing asset
@@ -285,7 +291,7 @@ def test_canonical_plate_engine_pillow_fallback_cache_keys_and_offline(tmp_path:
         raise AssertionError("Network fetch must not be called when offline=True")
 
     monkeypatch.setattr(media_selector, "ensure_asset", _boom)
-    opened = eng.open("nonexistent_wave25h_plate.jpg", fetch_remote=True)
+    opened = eng.open("nonexistent_wave25h_plate.jpg")
     assert opened.size[0] >= 1280 and opened.mode == "RGB"
 
     # Active Manim config.pixel_width/pixel_height is respected lazily
