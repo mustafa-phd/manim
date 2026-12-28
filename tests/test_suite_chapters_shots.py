@@ -636,15 +636,20 @@ def test_wave30h_paired_icon_sizing_and_styled_badges():
     assert abs(paired_icon_height(fake_multi) - 0.60) < 1e-6
     assert abs(paired_icon_height(SimpleNamespace(height=0.10), min_height=0.42) - 0.42) < 1e-6
     assert abs(paired_icon_height(SimpleNamespace(height=1.50), max_height=0.90) - 0.90) < 1e-6
+    assert abs(paired_icon_height(None, font_size=48) - ((48.0 / 72.0) * PAIRED_ICON_SCALE)) < 1e-6
 
     pytest.importorskip("manim")
+    from components.arabic import ar_bullets
     from components.badges import (
+        big,
+        icon_badge,
         icon_label_block,
         institutional_seal,
         kpi_badge,
         status_chip,
     )
     from components.cards import glass_card, info_card
+    from components.icons import load_icon
     from components.tokens import C
 
     ic = info_card("الخدمات الرقمية", "تحديث البنية التحتية", icon_name="bank", width=4.4)
@@ -673,6 +678,21 @@ def test_wave30h_paired_icon_sizing_and_styled_badges():
     chip = status_chip("مفعل", C.TEAL, icon_name="check-circle")
     assert getattr(chip.icon_mob, "_is_styled_icon", False) is True
     assert 1.15 <= (chip.icon_mob.height / chip.text_mob.height) <= 1.65
+
+    bullets = ar_bullets(["تطوير البوابة الوطنية", "توحيد الدفع الإلكتروني"], icon_name="check-circle-fill")
+    r0 = bullets.rows[0]
+    assert getattr(r0.marker, "_is_styled_icon", False) is True
+    r0_ref_h = float(getattr(r0.text_mob, "_line_height", r0.text_mob.height))
+    assert 1.25 <= (r0.marker.height / r0_ref_h) <= 1.45
+
+    sample_lbl = big("اختبار أيقونة", size=44, color=C.CREAM)
+    paired_badge = icon_badge("bank", C.GOLD, paired_text=sample_lbl)
+    assert getattr(paired_badge, "_is_styled_icon", False) is True
+    assert abs((paired_badge.height / sample_lbl.height) - PAIRED_ICON_SCALE) < 0.05
+
+    paired_raw = load_icon("bank", color=C.GOLD, paired_text=sample_lbl)
+    assert getattr(paired_raw, "_is_adapted_icon", False) is True
+    assert abs((paired_raw.height / sample_lbl.height) - PAIRED_ICON_SCALE) < 0.05
 
 
 

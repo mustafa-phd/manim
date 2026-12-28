@@ -1091,19 +1091,14 @@ def ar_bullets(
     clean = [str(it).strip() for it in items if str(it).strip()]
     if not clean:
         raise ValueError("ar_bullets requires at least one non-empty item")
+    eff_bg = bg if bg is not None else C.BG
     fg = _text_color(color, bg) if bg is not None else color
-    marker_col = _ui_color(bullet_color, bg if bg is not None else C.BG)
-    marker_reserve = 0.62 if icon_name else 0.42
+    marker_col = _ui_color(bullet_color, eff_bg)
+    marker_reserve = 0.86 if icon_name else 0.42
     text_max_w = max(2.0, float(max_width) - marker_reserve - float(buff))
 
     rows = []
     for item in clean:
-        if icon_name:
-            from components.badges import safe_deep_icon
-
-            marker = safe_deep_icon(icon_name, marker_col, bg if bg is not None else C.BG, height=0.38)
-        else:
-            marker = Dot(radius=0.085, color=marker_col)
         txt = ar_paragraph(
             item,
             max_width=text_max_w,
@@ -1114,6 +1109,34 @@ def ar_bullets(
             max_lines=3,
             allow_latin=allow_latin,
         )
+        if icon_name:
+            from components.badges import icon_badge
+            from components.icons import paired_icon_height
+
+            ic_dim = paired_icon_height(txt, min_height=0.52, max_height=0.96)
+            avail_w = max(2.0, float(max_width) - ic_dim - float(buff))
+            if float(txt.width) > avail_w + 1e-4:
+                txt = ar_paragraph(
+                    item,
+                    max_width=avail_w,
+                    size=size,
+                    color=fg,
+                    line_buff=0.14,
+                    alignment="RIGHT",
+                    max_lines=3,
+                    allow_latin=allow_latin,
+                )
+                ic_dim = paired_icon_height(txt, min_height=0.52, max_height=0.96)
+            marker = icon_badge(
+                icon_name,
+                marker_col,
+                size=ic_dim,
+                shape="rounded",
+                bg=eff_bg,
+                stroke_width=1.8,
+            )
+        else:
+            marker = Dot(radius=0.085, color=marker_col)
         # Place Arabic text to the LEFT of the right-side bullet marker
         txt.next_to(marker, LEFT, buff=buff)
         if getattr(txt, "_is_ar_multiline", False) and txt.submobjects:
