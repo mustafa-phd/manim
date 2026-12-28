@@ -144,10 +144,19 @@ def load_kufi_pil_font(size: int, weight: str = "Bold"):
 
 
 _LATIN = re.compile(r"[A-Za-z]")
-_MIDDOT_SPLIT_RE = re.compile(r"\s*[•·]\s*")
+_MIDDOT_SPLIT_RE = re.compile(r"[\s\u00a0]*[•·][\s\u00a0]*")
+_EDGE_MIDDOT_RE = re.compile(r"^(?:[\s\u00a0]*[•·])+[\s\u00a0]*|[\s\u00a0]*(?:[•·][\s\u00a0]*)+$")
+_INLINE_MIDDOT_RE = re.compile(r"[\s\u00a0]*([•·])[\s\u00a0]*")
 _DIACRITICS = re.compile("[ً-ْٰۖ-ۜ۟-۪ۤۧۨ-ۭ]")
 _HAMZA_GAP_EM, _DOT_GAP_EM, _DOT_ANOMALY_EM = 0.025, 0.045, 0.09
+_DOT_MAX_W_EM, _DOT_MAX_H_EM = 0.18, 0.18
+_DOT_CLUSTER_DX_EM, _DOT_CLUSTER_DY_EM = 0.35, 0.25
 _KAF_HAMZA_DX_EM, _KAF_HAMZA_DY_EM = 0.030, -0.090
+
+# Unified numeral translation: Eastern Arabic-Indic (٠-٩) and Extended Arabic-Indic (۰-۹) -> Western ASCII (0-9)
+_NUMERAL_TRANS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_AR_DECIMAL_SEP_RE = re.compile(r"(?<=\d)٫(?=\d)")
+_AR_THOUSANDS_SEP_RE = re.compile(r"(?<=\d)٬(?=\d)")
 
 # Unicode UAX #9 directional isolates for BiDi-safe numeric, operator, and date ranges
 LRI = "\u2066"  # Left-to-Right Isolate
@@ -156,7 +165,62 @@ FSI = "\u2068"  # First Strong Isolate
 PDI = "\u2069"  # Pop Directional Isolate
 _ISOLATE_OPENERS = {"LTR": LRI, "RTL": RLI, "AUTO": FSI}
 _MULTI_PERCENT_RE = re.compile(r"[%٪]{2,}")
-_OPERATOR_SPACE_RE = re.compile(r"\s*([+\-–—×÷=←→/])\s*")
+_BINARY_OP_SPACE_RE = re.compile(r"(?<=\S)\s*([+\-–—×÷=←→/])\s*(?=\S)")
+
+# Ordered BiDi auto-isolation patterns (compound ranges/expressions before standalone tokens)
+_NUM_ATOM_NO_LATIN = r"(?:[$€£¥][+-]?\d+(?:[.,:/]\d+)*|[+-]?\d+(?:[.,:/]\d+)*(?:[%٪$€£¥])?|[%٪$€£¥][+-]?\d+(?:[.,:/]\d+)*)"
+_NUM_ATOM_WITH_LATIN = (
+    r"(?:[$€£¥][+-]?\d+(?:[.,:/]\d+)*[A-Za-z]*"
+    r"|[+-]?\d+(?:[.,:/]\d+)*(?:[A-Za-z]+|[%٪$€£¥])?"
+    r"|[%٪$€£¥][+-]?\d+(?:[.,:/]\d+)*[A-Za-z]*"
+    r"|[A-Za-z][A-Za-z0-9._:/+-]*)"
+)
+_BIDI_AUTO_NO_LATIN_RE = re.compile(
+    rf"(?P<date_start>\d+(?:[./-]\d+)*)\s*(?P<arrow>[←→])\s*(?P<date_end>\d+(?:[./-]\d+)*)"
+    rf"|(?P<expr>{_NUM_ATOM_NO_LATIN}(?:\s*[+\-–—×÷=]\s*{_NUM_ATOM_NO_LATIN})+)"
+    rf"|(?P<atom>{_NUM_ATOM_NO_LATIN})"
+)
+_BIDI_AUTO_WITH_LATIN_RE = re.compile(
+    rf"(?P<date_start>\d+(?:[./-]\d+)*)\s*(?P<arrow>[←→])\s*(?P<date_end>\d+(?:[./-]\d+)*)"
+    rf"|(?P<expr>{_NUM_ATOM_WITH_LATIN}(?:\s*(?:[+\-–—×÷=]|(?<=\s)/(?=\s))\s*{_NUM_ATOM_WITH_LATIN})+)"
+    rf"|(?P<atom>{_NUM_ATOM_WITH_LATIN})"
+)
+
+
+def normalize_numerals(text: str) -> str:
+    """Unify Eastern/Extended Arabic-Indic digits (٠-٩, ۰-۹) and separators (٫, ٬) to Western ASCII."""
+    raw = str(text)
+    if not raw:
+        return raw
+    out = raw.translate(_NUMERAL_TRANS)
+    if "٫" in out:
+        out = _AR_DECIMAL_SEP_RE.sub(".", out)
+    if "٬" in out:
+        out = _AR_THOUSANDS_SEP_RE.sub(",", out)
+    return out
+
+
+def _split_isolate_spans(text: str) -> list[tuple[bool, str]]:
+    """Partition ``text`` into alternating ``(is_isolated, chunk)`` spans by UAX #9 isolate depth."""
+    if not any(ch in text for ch in (LRI, RLI, FSI, PDI)):
+        return [(False, text)]
+    spans: list[tuple[bool, str]] = []
+    depth = 0
+    start = 0
+    for idx, ch in enumerate(text):
+        if ch in (LRI, RLI, FSI):
+            if depth == 0 and idx > start:
+                spans.append((False, text[start:idx]))
+                start = idx
+            depth += 1
+        elif ch == PDI and depth > 0:
+            depth -= 1
+            if depth == 0:
+                spans.append((True, text[start : idx + 1]))
+                start = idx + 1
+    if start < len(text):
+        spans.append((depth > 0, text[start:]))
+    return spans
 
 
 def _has_outer_isolate(text: str) -> bool:
@@ -196,28 +260,32 @@ def ar_numeric_expr(
     expr: str,
     *,
     normalize_percent: bool = True,
+    normalize_digits: bool = True,
     isolate: str = "LTR",
     bind_spaces: bool = True,
 ) -> str:
     """Format a numeric/operator expression for BiDi-safe Arabic RTL rendering.
 
-    Prevents Pango UAX #9 reordering on percentage ranges (``10% – 20%``),
-    additive fee formulas (``2.5% + 225``), and slash dates (``26/12``),
-    deduplicates repeated percent signs (``10%%`` -> ``10٪``), and binds
-    internal spaces with NBSP so line wrappers never split an isolate in half.
+    Unifies Eastern/Western numerals, prevents Pango UAX #9 reordering on percentage
+    ranges (``10% – 20%``), additive fee formulas (``2.5% + 225``), and slash dates
+    (``26/12``), deduplicates repeated percent signs (``10%%`` -> ``10٪``), preserves
+    unary leading signs (``-15٪``), and binds internal spaces with NBSP so line
+    wrappers never split an isolate in half.
     """
     raw = unicodedata.normalize("NFC", str(expr)).strip()
     if not raw:
         return raw
     if _has_outer_isolate(raw):
         raw = raw[1:-1].strip()
+    if normalize_digits:
+        raw = normalize_numerals(raw)
     if normalize_percent:
         raw = raw.replace("%", "٪")
         raw = _MULTI_PERCENT_RE.sub("٪", raw)
     else:
         raw = _MULTI_PERCENT_RE.sub(lambda m: m.group(0)[0], raw)
     if bind_spaces:
-        # Preserve tight slash dates (e.g. 26/12) while binding spaced operators with NBSP
+        # Preserve tight slash dates (e.g. 26/12) and unary leading signs while binding binary operators with NBSP
         def _bind_op(m: re.Match[str]) -> str:
             op = m.group(1)
             full = m.group(0)
@@ -225,7 +293,7 @@ def ar_numeric_expr(
                 return "/"
             return f"\u00a0{op}\u00a0"
 
-        raw = _OPERATOR_SPACE_RE.sub(_bind_op, raw)
+        raw = _BINARY_OP_SPACE_RE.sub(_bind_op, raw)
         raw = re.sub(r"[ \t]+", "\u00a0", raw)
     return bidi_isolate(raw, direction=isolate)
 
@@ -243,11 +311,88 @@ def ar_date_range(
     the LEFT with the arrow pointing left (``←``) from ``start`` to ``end``:
     ``\\u2067\\u2066{start}\\u2069\\u00a0←\\u00a0\\u2066{end}\\u2069\\u2069``.
     """
-    s_iso = ar_numeric_expr(str(start), normalize_percent=False, isolate="LTR", bind_spaces=True)
-    e_iso = ar_numeric_expr(str(end), normalize_percent=False, isolate="LTR", bind_spaces=True)
+    s_iso = ar_numeric_expr(str(start), normalize_percent=False, normalize_digits=True, isolate="LTR", bind_spaces=True)
+    e_iso = ar_numeric_expr(str(end), normalize_percent=False, normalize_digits=True, isolate="LTR", bind_spaces=True)
     arrow = str(sep).strip() or ("←" if rtl else "→")
     joined = f"{s_iso}\u00a0{arrow}\u00a0{e_iso}"
     return bidi_isolate(joined, direction="RTL" if rtl else "LTR")
+
+
+def auto_isolate_bidi(
+    text: str,
+    *,
+    allow_latin: bool = False,
+    normalize_digits: bool = True,
+    normalize_percent: bool = True,
+) -> str:
+    """Automatically isolate mixed Arabic + numeric/operator/currency/date/Latin runs (idempotent).
+
+    Preserves any existing UAX #9 directional isolate spans without double-wrapping while
+    unifying numerals across the full string.
+    """
+    raw = str(text)
+    if not raw:
+        return raw
+
+    pattern = _BIDI_AUTO_WITH_LATIN_RE if allow_latin else _BIDI_AUTO_NO_LATIN_RE
+
+    def _replace_match(m: re.Match[str]) -> str:
+        if m.group("arrow") is not None:
+            arrow = m.group("arrow")
+            return ar_date_range(
+                m.group("date_start"),
+                m.group("date_end"),
+                sep=arrow,
+                rtl=(arrow == "←"),
+            )
+        if m.group("expr") is not None:
+            return ar_numeric_expr(
+                m.group("expr"),
+                normalize_percent=normalize_percent,
+                normalize_digits=normalize_digits,
+                isolate="LTR",
+                bind_spaces=True,
+            )
+        atom = m.group("atom")
+        if normalize_percent:
+            atom = _MULTI_PERCENT_RE.sub("٪", atom.replace("%", "٪"))
+        return bidi_isolate(atom, direction="LTR")
+
+    out_parts: list[str] = []
+    for is_isolated, chunk in _split_isolate_spans(raw):
+        if is_isolated:
+            out_parts.append(normalize_numerals(chunk) if normalize_digits else chunk)
+            continue
+        seg = normalize_numerals(chunk) if normalize_digits else chunk
+        if normalize_percent:
+            seg = _MULTI_PERCENT_RE.sub("٪", seg.replace("%", "٪"))
+        out_parts.append(pattern.sub(_replace_match, seg))
+    return "".join(out_parts)
+
+
+def prepare_arabic_text(
+    text: str,
+    *,
+    allow_latin: bool = False,
+    keep_diacritics: bool = False,
+    normalize_digits: bool = True,
+    isolate_bidi: bool = True,
+) -> str:
+    """Canonical headless-safe Arabic text preparation: NFC, punctuation, numerals, and BiDi isolation."""
+    normalized = unicodedata.normalize("NFC", str(text))
+    normalized = normalized.replace("...", "…").replace("?", "؟").replace("%", "٪")
+    normalized = _MULTI_PERCENT_RE.sub("٪", normalized)
+    if not allow_latin and _LATIN.search(normalized):
+        raise ValueError(f"Latin letters/digits in Arabic text {text!r}: use a separate mobject")
+    shown = normalized if keep_diacritics else _DIACRITICS.sub("", normalized)
+    if isolate_bidi:
+        return auto_isolate_bidi(
+            shown,
+            allow_latin=allow_latin,
+            normalize_digits=normalize_digits,
+            normalize_percent=True,
+        )
+    return normalize_numerals(shown) if normalize_digits else shown
 
 
 def _subpath_boxes(glyph):
@@ -255,18 +400,54 @@ def _subpath_boxes(glyph):
             for s in glyph.get_subpaths()]
 
 
+def _boxes_overlap(a, b, pad=0.0):
+    """Return True if 2D bounding boxes ``(x0, x1, y0, y1)`` overlap (with optional padding)."""
+    return (
+        a[0] < b[1] + pad
+        and a[1] > b[0] - pad
+        and a[2] < b[3] + pad
+        and a[3] > b[2] - pad
+    )
+
+
+def _has_nestled_cluster_companion(side, cluster_boxes, nestled_boxes, em):
+    """Return True when an above/below dot cluster sits directly over/under nestled dots.
+
+    Protects 3-dot Arabic letters such as isolated/final ``ث`` (e.g. ``متحدث الوزارة``)
+    and ``ش``/``پ``/``چ``, where the two base dots nestle inside the vertical span of the
+    bowl's upturned walls while the apex dot extends past ``body[3]`` (or ``body[2]``).
+    """
+    max_dx = _DOT_CLUSTER_DX_EM * em
+    max_dy = _DOT_CLUSTER_DY_EM * em
+    for u in cluster_boxes:
+        u_cx = (u[0] + u[1]) / 2.0
+        u_cy = (u[2] + u[3]) / 2.0
+        for d in nestled_boxes:
+            d_cx = (d[0] + d[1]) / 2.0
+            d_cy = (d[2] + d[3]) / 2.0
+            if abs(d_cx - u_cx) > max_dx:
+                continue
+            if side == "above" and d_cy < u_cy and (u[2] - d[3]) <= max_dy:
+                return True
+            if side == "below" and d_cy > u_cy and (d[2] - u[3]) <= max_dy:
+                return True
+    return False
+
+
 def _nest_marks(mob, size):
-    """Nest hamza/madda + anomalous dots toward the letter body."""
+    """Nest hamza/madda + anomalous dots toward the letter body without collapsing multi-dot clusters."""
     em, nested = size / 72.0, {}
     for gi, glyph in enumerate(mob.submobjects):
         boxes = _subpath_boxes(glyph)
         if len(boxes) < 2:
             continue
         areas = [(b[1] - b[0]) * (b[3] - b[2]) for b in boxes]
-        body = boxes[max(range(len(boxes)), key=lambda i: areas[i])]
+        body_idx = max(range(len(boxes)), key=lambda i: areas[i])
+        body = boxes[body_idx]
         moves, dots = {}, {"above": [], "below": []}
+        nestled_dots = []
         for si, b in enumerate(boxes):
-            if b is body:
+            if si == body_idx:
                 continue
             w, h = (b[1] - b[0]) / em, (b[3] - b[2]) / em
             if b[2] >= body[3]:
@@ -274,19 +455,42 @@ def _nest_marks(mob, size):
             elif b[3] <= body[2]:
                 side, gap = "below", (body[2] - b[3]) / em
             else:
+                if w <= _DOT_MAX_W_EM and h <= _DOT_MAX_H_EM:
+                    nestled_dots.append(b)
                 continue
             if 0.19 <= w <= 0.36 and 0.12 <= h <= 0.26:
                 if gap > _HAMZA_GAP_EM:
                     moves[si] = (gap - _HAMZA_GAP_EM) * em
                     if side == "above":
                         moves[si] = -moves[si]
-            elif w <= 0.15 and h <= 0.16:
+            elif w <= _DOT_MAX_W_EM and h <= _DOT_MAX_H_EM:
                 dots[side].append((si, gap))
         for side, cluster in dots.items():
-            if cluster and min(g for _, g in cluster) > _DOT_ANOMALY_EM:
+            if not cluster:
+                continue
+            cluster_boxes = [boxes[si] for si, _ in cluster]
+            if nestled_dots and _has_nestled_cluster_companion(side, cluster_boxes, nestled_dots, em):
+                continue
+            if min(g for _, g in cluster) > _DOT_ANOMALY_EM:
                 dy = (min(g for _, g in cluster) - _DOT_GAP_EM) * em
+                shift_y = -dy if side == "above" else dy
+                # Collision guard: never collapse a shifted dot into the body or another unmoved subpath
+                cluster_ids = {si for si, _ in cluster}
+                safe = True
                 for si, _ in cluster:
-                    moves[si] = -dy if side == "above" else dy
+                    b = boxes[si]
+                    shifted = (b[0], b[1], b[2] + shift_y, b[3] + shift_y)
+                    for oi, ob in enumerate(boxes):
+                        if oi in cluster_ids:
+                            continue
+                        if _boxes_overlap(shifted, ob):
+                            safe = False
+                            break
+                    if not safe:
+                        break
+                if safe:
+                    for si, _ in cluster:
+                        moves[si] = shift_y
         if not moves:
             continue
         pts, start = glyph.points.copy(), 0
@@ -411,22 +615,51 @@ def _resolve_alignment_edge(alignment):
     return alignment
 
 
+def ar_numeric_markup(
+    text,
+    size=MIN_FONT_SIZE,
+    color=C.TEXT,
+    *,
+    enforce_min_size=False,
+    normalize_digits=True,
+    **kw,
+):
+    """Canonical bold Noto Kufi Arabic MarkupText builder for numeric/symbol fragments."""
+    from manim import BOLD, MarkupText
+
+    effective_size = max(float(size), float(MIN_FONT_SIZE)) if enforce_min_size else float(size)
+    raw = unicodedata.normalize("NFC", str(text))
+    shown = normalize_numerals(raw) if normalize_digits else raw
+    mob = MarkupText(escape(shown), font=AR_FONT, weight=BOLD, font_size=effective_size, color=color, **kw)
+    mob.source_text = shown
+    mob._base_font_size = effective_size
+    mob._effective_font_size = effective_size
+    mob._orig_height = float(mob.height)
+    mob._orig_width = float(mob.width)
+    return mob
+
+
 def _ar_single_line(text, effective_size, color, allow_latin, keep_diacritics, kw):
     """Render a single Arabic line via MarkupText with Noto Kufi mark nesting."""
     from manim import BOLD, MarkupText
 
-    if not allow_latin and _LATIN.search(text):
-        raise ValueError(f"Latin letters/digits in Arabic text {text!r}: use a separate mobject")
-    shown = text if keep_diacritics else _DIACRITICS.sub("", text)
+    prepared = prepare_arabic_text(
+        text,
+        allow_latin=allow_latin,
+        keep_diacritics=True,
+        normalize_digits=True,
+        isolate_bidi=True,
+    )
+    shown = prepared if keep_diacritics else _DIACRITICS.sub("", prepared)
     mob = MarkupText(escape(shown), font=AR_FONT, weight=BOLD, font_size=effective_size, color=color, **kw)
     if len(mob) == 0 or mob.width == 0:
         raise ValueError(f"Arabic text rendered empty: {text!r}")
-    if shown != text:
-        mob._legacy_glyph_map = _legacy_glyph_map(text, mob, effective_size, color, kw)
+    if shown != prepared:
+        mob._legacy_glyph_map = _legacy_glyph_map(prepared, mob, effective_size, color, kw)
     _nest_marks(mob, effective_size)
     _nest_ba_dot(mob, effective_size)
     _nest_kaf_hamza(mob, effective_size)
-    mob.source_text = text
+    mob.source_text = prepared
     mob._base_font_size = effective_size
     mob._effective_font_size = effective_size
     mob._orig_height = float(mob.height)
@@ -446,14 +679,14 @@ def ar(
 ):
     """Arabic label, bold Noto Kufi Arabic, via MarkupText (enforces >= 38pt mobile floor).
 
+    Automatically unifies Eastern/Western numerals and isolates mixed BiDi numeric,
+    percentage, currency, date-range, and Latin runs via UAX #9 directional isolates.
     Multi-line Arabic text (containing '\\n') is split per line and stacked with
     `aligned_edge=RIGHT` by default so Arabic lines always start from the RIGHT
     (never Pango's LTR left-aligned default). Pass `alignment="CENTER"` explicitly
     only when centered multi-line hero titles are desired.
     """
     effective_size = max(float(size), float(MIN_FONT_SIZE))
-    text = unicodedata.normalize("NFC", str(text))
-    text = text.replace("...", "…").replace("?", "؟").replace("%", "٪")
     requested_font = kw.pop("font", None)
     if requested_font is not None and requested_font != AR_FONT:
         raise ValueError(
@@ -461,9 +694,9 @@ def ar(
         )
     # Strip any alignment/aligned_edge kwarg so MarkupText never fails with unexpected kwargs
     aligned_edge = kw.pop("aligned_edge", None)
-    raw_lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    raw_lines = [ln.strip() for ln in str(text).splitlines() if ln.strip()]
     if len(raw_lines) <= 1:
-        single = raw_lines[0] if raw_lines else text
+        single = raw_lines[0] if raw_lines else str(text)
         return _ar_single_line(single, effective_size, color, allow_latin, keep_diacritics, kw)
 
     from manim import DOWN, VGroup
@@ -476,7 +709,7 @@ def ar(
     grp = VGroup(*line_mobs).arrange(DOWN, buff=line_buff, aligned_edge=edge)
     grp._is_ar_multiline = True
     grp._ar_alignment = alignment if isinstance(alignment, str) else "CUSTOM"
-    grp.source_text = "\n".join(raw_lines)
+    grp.source_text = "\n".join(m.source_text for m in line_mobs)
     grp._base_font_size = effective_size
     grp._effective_font_size = effective_size
     grp._orig_height = float(grp.height)
@@ -572,8 +805,8 @@ def ar_lines(
 
 def _clean_line_middots(line: str) -> str:
     """Strip any leading/trailing orphan middots and bind inline middots with NBSP."""
-    cleaned = re.sub(r"^\s*[•·]\s*|\s*[•·]\s*$", "", line).strip()
-    cleaned = re.sub(r"\s*([•·])\s*", "\u00a0\\1\u00a0", cleaned)
+    cleaned = _EDGE_MIDDOT_RE.sub("", str(line)).strip()
+    cleaned = _INLINE_MIDDOT_RE.sub("\u00a0\\1\u00a0", cleaned)
     return cleaned
 
 
@@ -614,21 +847,23 @@ def split_arabic_lines(text: str, num_lines: int) -> list[str]:
 
     Never leaves an orphan middot (`•` / `·`) at the start or end of a line:
     when a middot-separated phrase wraps across lines, the line break cleanly
-    replaces the middot separator, and any inline middot is bound with NBSP.
+    replaces the middot separator, inline middots are bound with NBSP, and
+    NBSP-bound BiDi expressions are never split across line boundaries.
     """
-    raw = str(text).strip()
+    raw = _EDGE_MIDDOT_RE.sub("", str(text)).strip()
     if not raw:
-        return [str(text)]
+        return [str(text).strip()] if str(text).strip() else [str(text)]
     if num_lines <= 1:
         return [_clean_line_middots(raw)]
 
     # If the text contains middot separators (`•` / `·`), split on clause boundaries
     # first so a middot never orphans at the start or end of a wrapped line.
     if "•" in raw or "·" in raw:
+        sep_char = "•" if ("•" in raw and "·" not in raw) else "·"
         clauses = [c.strip() for c in _MIDDOT_SPLIT_RE.split(raw) if c.strip()]
         if len(clauses) >= 2:
             if len(clauses) == int(num_lines):
-                return clauses
+                return [_clean_line_middots(c) for c in clauses]
             if len(clauses) > int(num_lines):
                 # Merge adjacent shortest clauses with NBSP-bound middot until count matches
                 merged = list(clauses)
@@ -637,8 +872,8 @@ def split_arabic_lines(text: str, num_lines: int) -> list[str]:
                         range(len(merged) - 1),
                         key=lambda i: len(merged[i]) + len(merged[i + 1]),
                     )
-                    merged[best_i : best_i + 2] = [f"{merged[best_i]}\u00a0·\u00a0{merged[best_i + 1]}"]
-                return merged
+                    merged[best_i : best_i + 2] = [f"{merged[best_i]}\u00a0{sep_char}\u00a0{merged[best_i + 1]}"]
+                return [_clean_line_middots(m) for m in merged]
             # Fewer clauses than requested lines: allocate extra lines to longest clauses
             alloc = [1] * len(clauses)
             extra = int(num_lines) - len(clauses)
@@ -647,13 +882,16 @@ def split_arabic_lines(text: str, num_lines: int) -> list[str]:
                 alloc[idx] += 1
             out: list[str] = []
             for clause, n_sub in zip(clauses, alloc):
-                out.extend(_split_words_balanced(clause.split(), n_sub))
+                # Split on ASCII whitespace only so NBSP-bound BiDi isolates stay indivisible
+                clause_words = [w for w in re.split(r"[ \t\r\n]+", clause) if w]
+                out.extend(_split_words_balanced(clause_words, n_sub))
             return [ln for ln in (_clean_line_middots(x) for x in out) if ln]
 
     words = [w for w in re.split(r"[ \t\r\n]+", raw) if w]
     if len(words) <= 1:
-        return [_clean_line_middots(" ".join(words))] if words else [str(text)]
-    return [_clean_line_middots(ln) for ln in _split_words_balanced(words, int(num_lines))]
+        cleaned = _clean_line_middots(" ".join(words))
+        return [cleaned] if cleaned else [str(text)]
+    return [ln for ln in (_clean_line_middots(x) for x in _split_words_balanced(words, int(num_lines))) if ln]
 
 
 def ar_paragraph(
@@ -690,8 +928,15 @@ def ar_paragraph(
             keep_diacritics=keep_diacritics,
             **kw,
         )
+    prepared = prepare_arabic_text(
+        raw,
+        allow_latin=allow_latin,
+        keep_diacritics=True,
+        normalize_digits=True,
+        isolate_bidi=True,
+    )
     probe = _ar_single_line(
-        unicodedata.normalize("NFC", raw).replace("...", "…").replace("?", "؟").replace("%", "٪"),
+        prepared,
         effective_size,
         color,
         allow_latin,
@@ -701,14 +946,14 @@ def ar_paragraph(
     if max_width is None or max_width <= 0 or probe.width <= max_width:
         return probe
     # Try balanced line counts from 2..max_lines and pick the first that fits max_width
-    words = [w for w in re.split(r"[ \t\r\n]+", raw) if w]
+    words = [w for w in re.split(r"[ \t\r\n]+", prepared) if w]
     if len(words) < 2 or max_lines < 2:
         return _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
 
     best_grp = None
     limit = min(int(max_lines), len(words))
     for n_lines in range(2, limit + 1):
-        wrapped = split_arabic_lines(raw, n_lines)
+        wrapped = split_arabic_lines(prepared, n_lines)
         mobs = [
             ar(
                 ln,
@@ -842,7 +1087,7 @@ def ar_numbered_list(
     bg=C.BG,
 ):
     """RTL Arabic numbered list: circular number badge on the RIGHT, right-aligned text flowing LEFT."""
-    from manim import BOLD, DOWN, LEFT, RIGHT, Circle, MarkupText, VGroup
+    from manim import DOWN, LEFT, RIGHT, Circle, VGroup
     from components.tokens import text_color as _text_color, ui_color as _ui_color
 
     clean = [str(it).strip() for it in items if str(it).strip()]
@@ -863,9 +1108,7 @@ def ar_numbered_list(
             stroke_color=accent_col,
             stroke_width=2.6,
         )
-        num_mob = MarkupText(escape(str(idx)), font=AR_FONT, weight=BOLD, font_size=MIN_FONT_SIZE, color=num_fg)
-        num_mob._base_font_size = float(MIN_FONT_SIZE)
-        num_mob._effective_font_size = float(MIN_FONT_SIZE)
+        num_mob = ar_numeric_markup(str(idx), size=MIN_FONT_SIZE, color=num_fg)
         if num_mob.width > badge_r * 1.45:
             ring.scale_to_fit_width(num_mob.width / 0.72)
         num_mob.move_to(ring.get_center())
@@ -1402,14 +1645,18 @@ __all__ = [
     "ar_lines",
     "ar_numbered_list",
     "ar_numeric_expr",
+    "ar_numeric_markup",
     "ar_paragraph",
     "ar_stat",
     "ar_text",
     "ar_title",
+    "auto_isolate_bidi",
     "bidi_isolate",
     "get_active_word_timestamps",
     "load_kufi_pil_font",
+    "normalize_numerals",
     "pop_in",
+    "prepare_arabic_text",
     "resolve_kufi_font_path",
     "resolve_word_timestamps_for_text",
     "set_active_word_timestamps",

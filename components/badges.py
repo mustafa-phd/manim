@@ -6,12 +6,13 @@ from the rendered Arabic label so text never clips or touches borders.
 """
 import re
 from pathlib import Path
-from xml.sax.saxutils import escape
 
-from manim import (BOLD, DOWN, LEFT, RIGHT, UP, Circle, Group, Line,
-                   MarkupText, RoundedRectangle, VGroup)
+from manim import (DOWN, LEFT, RIGHT, UP, Circle, Group, Line,
+                   RoundedRectangle, VGroup)
 
-from components.arabic import AR_FONT, ar, split_arabic_lines as _split_arabic_lines
+from components.arabic import (ar, ar_numeric_markup,
+                               normalize_numerals,
+                               split_arabic_lines as _split_arabic_lines)
 from components.icons import (ICONS_ROOT, flatten_icon_layers as _flatten,
                               load_icon, resolve_icon_path)
 from components.layout import fit as _fit_mob
@@ -195,19 +196,14 @@ _PURE_PCT_RE = re.compile(r"^\s*(?:[%٪]\s*[+-]?\d[\d.,]*|[+-]?\d[\d.,]*\s*[%٪]
 
 
 def _num_markup(text, size, color):
-    """Render a numeric/symbol fragment strictly via MarkupText in bold Noto Kufi Arabic."""
-    mob = MarkupText(escape(text), font=AR_FONT, weight=BOLD, font_size=size, color=color)
-    mob._base_font_size = float(size)
-    mob._effective_font_size = float(size)
-    mob._orig_height = float(mob.height)
-    mob._orig_width = float(mob.width)
-    return mob
+    """Render a numeric/symbol fragment via canonical components.arabic.ar_numeric_markup()."""
+    return ar_numeric_markup(text, size=size, color=color)
 
 
 def num(text, size=44, color=C.TEXT, bg=C.BG):
-    """Latin digits/symbols in bold Noto Kufi Arabic via MarkupText; any '%' or '٪' routes through BiDi-immune pct_num()."""
+    """Latin digits/symbols in bold Noto Kufi Arabic via components.arabic; any '%' or '٪' routes through BiDi-immune pct_num()."""
     safe_color = _text_color(color, bg) if bg is not None else color
-    s = str(text)
+    s = normalize_numerals(str(text))
     if "%" in s or "٪" in s:
         if _PURE_PCT_RE.match(s):
             return pct_num(s, size=size, color=safe_color, bg=bg)
@@ -238,7 +234,7 @@ def big(text, size=84, color=CREAM, shadow=False, bg=None, alignment="RIGHT"):
 def bignum(text, size=200, color=GOLD, shadow=False, bg=C.BG):
     """Hero numeral with thousands-comma lifted 0.10*height toward baseline (BiDi-safe for %)."""
     safe_color = _text_color(color, bg) if bg is not None else color
-    s = str(text)
+    s = normalize_numerals(str(text))
     if "%" in s or "٪" in s:
         return num(s, size=size, color=safe_color, bg=bg)
     mob = num(s, size=size, color=safe_color, bg=bg)
