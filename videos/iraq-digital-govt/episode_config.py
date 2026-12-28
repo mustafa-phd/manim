@@ -26,7 +26,7 @@ DEFAULT_OUTPUT_STEM: str = str(_EPISODE_META["output_stem"])
 SCRIPT_SEGMENTS_FILENAME: str = "script_segments.json"
 
 LOCKED_CANONICAL_PRIMARY_TITLE_AR: str = (
-    "وزارة الحوكمة والاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية"
+    "وزارة الاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية"
 )
 CANONICAL_PRIMARY_TITLE_AR: str = str(_EPISODE_META["title_ar"])
 if CANONICAL_PRIMARY_TITLE_AR != LOCKED_CANONICAL_PRIMARY_TITLE_AR:
@@ -37,9 +37,9 @@ if CANONICAL_PRIMARY_TITLE_AR != LOCKED_CANONICAL_PRIMARY_TITLE_AR:
 LOCALIZED_TITLE_EN: str = str(_EPISODE_META["title_en"])
 LOCALIZED_DESCRIPTION_EN = (
     "Iraq's Digital Economy Ministry: will Iraq Pass end paperwork or add delivery app taxes?\n"
-    "We test the $5.6B e-commerce math ($84M–$168M tax), 94% cash reality, and legal mandate.\n\n"
-    "Your paperwork and your wallet are both on the line. Iraq's Minister of Digital "
-    "Economy and Governance promised the digital economy could become Iraq's second-largest "
+    "We test the $5.6B e-commerce math ($84M–$168M tax), 94% cash reality, jurisdiction clashes, and legal mandate.\n\n"
+    "Your paperwork and your wallet are today's practical test. Iraq's Minister of Digital "
+    "Economy promised the digital economy could become Iraq's second-largest "
     "revenue source after oil, announcing preparations for an 'Iraq Pass' app, a push toward "
     "'zero cash,' and a national cloud inside Iraq. Yet the ministry still has no published "
     "parliamentary law defining its mandate and no disclosed budget. In this episode, we test "

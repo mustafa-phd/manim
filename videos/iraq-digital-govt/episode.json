@@ -2,7 +2,7 @@
   "schema_version": 1,
   "slug": "iraq-digital-govt",
   "episode_id": "iraq-digital-economy-ministry-2026",
-  "title_ar": "وزارة الحوكمة والاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية",
+  "title_ar": "وزارة الاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية",
   "title_en": "Iraq's Digital Economy Ministry: Iraq Pass or App Fees?",
   "channel_name": "Alfarqadi Aliraqi",
   "channel_handle": "@alfarqadiiraq",
@@ -99,7 +99,7 @@
       "driver": "chapters/drivers.py",
       "scene": "Chapter09",
       "title_ar": "أزمة هيئة البحث العلمي",
-      "title_en": "Research Council Crisis",
+      "title_en": "Research Authority Crisis",
       "shot_deps": ["chapters/shots09_science.py"]
     },
     {

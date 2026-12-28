@@ -11,8 +11,8 @@
       "kind": "narration",
       "chapter": 1,
       "paragraph": 1,
-      "ar": "معاملتك وفلوسك، الاثنين على المحك.",
-      "en": "Your paperwork & wallet are on the line."
+      "ar": "معاملتك وفلوسك، الاثنين محور الاختبار.",
+      "en": "Your paperwork & wallet: today's test."
     },
     {
       "segment_id": "sdh_01",
@@ -75,7 +75,7 @@
       "kind": "narration",
       "chapter": 1,
       "paragraph": 1,
-      "ar": "وينحچى عن هوية منقولة للوزارة: «حيث بدأت الكتابة، تبدأ الدولة الرقمية»،",
+      "ar": "وينحجى عن هوية منقولة للوزارة: «حيث بدأت الكتابة، تبدأ الدولة الرقمية»،",
       "en": "A reported slogan says: 'Where writing\nbegan, the digital state begins'—"
     },
     {
@@ -94,7 +94,7 @@
       "kind": "narration",
       "chapter": 1,
       "paragraph": 2,
-      "ar": "الوزير محمد الدراجي گال بملتقى الثبات بأربعة تشرين الثاني، وكرر بستة تشرين",
+      "ar": "الوزير محمد الدراجي كال بملتقى الثبات بأربعة تشرين الثاني، وكرر بستة تشرين",
       "en": "Minister Mohammed Al-Darraji said at\nAl-Thabat Forum on Nov 4, and repeated"
     },
     {
@@ -102,7 +102,7 @@
       "kind": "narration",
       "chapter": 1,
       "paragraph": 2,
-      "ar": "الثاني: وزارته تصير الثانية بعد النفط بالمدخلات المالية. وگال: هذا مو طموح،",
+      "ar": "الثاني: وزارته تصير الثانية بعد النفط بالمدخلات المالية. وكال: هذا مو طموح،",
       "en": "Nov 6: his ministry will be #2 after oil\nin revenues. He said: not ambition,"
     },
     {
@@ -177,7 +177,7 @@
       "kind": "narration",
       "chapter": 1,
       "paragraph": 3,
-      "ar": "وينحچى عن عبارة ثانية لهويتها: «من الطين إلى النور»، وإطلاق بسبعة",
+      "ar": "وينحجى عن عبارة ثانية لهويتها: «من الطين إلى النور»، وإطلاق بسبعة",
       "en": "A second slogan is cited: 'From Clay\nto Light,' with a Nov 7"
     },
     {
@@ -362,7 +362,7 @@
       "kind": "narration",
       "chapter": 2,
       "paragraph": 6,
-      "ar": "الهدف الثاني: صفر نقد. الوزير نفسه گال إصدار العملة بيد البنك المركزي وحده،",
+      "ar": "الهدف الثاني: صفر نقد. الوزير نفسه كال إصدار العملة بيد البنك المركزي وحده،",
       "en": "Goal 2: zero cash. The minister said\ncurrency issuance is CBI's alone;"
     },
     {
@@ -394,7 +394,7 @@
       "kind": "narration",
       "chapter": 2,
       "paragraph": 6,
-      "ar": "المنقولة عن المركزي، حوالي أربعة وتسعين بالمية من العملة المصدرة چانت خارج",
+      "ar": "المنقولة عن المركزي، حوالي أربعة وتسعين بالمية من العملة المصدرة جانت خارج",
       "en": "about 94% of issued currency\nsat outside banks."
     },
     {
@@ -560,7 +560,7 @@
       "kind": "narration",
       "chapter": 4,
       "paragraph": 8,
-      "ar": "وبأربعة تشرين الثاني گال خمسة مليارات ونص عن ألفين وخمسة وعشرين.",
+      "ar": "وبأربعة تشرين الثاني كال خمسة مليارات ونص عن ألفين وخمسة وعشرين.",
       "en": "On Nov 4, he cited five-and-a-half\nbillion dollars for 2025."
     },
     {
@@ -656,7 +656,7 @@
       "kind": "narration",
       "chapter": 4,
       "paragraph": 8,
-      "ar": "مو معفية بالقانون. وحچى عن إعلانات السوشال ميديا اللي العراق، بكلامه،",
+      "ar": "مو معفية بالقانون. وحجى عن إعلانات السوشال ميديا اللي العراق، بكلامه،",
       "en": "not legally exempt. He cited social-media\nads Iraq, in his words,",
       "paragraph_breaks_after_words": [
         3
@@ -667,7 +667,7 @@
       "kind": "narration",
       "chapter": 4,
       "paragraph": 9,
-      "ar": "ما چان يستفيد منها لحد وقت كلامه. منصات مثل ميتا وتيك توك ويوتيوب،",
+      "ar": "ما جان يستفيد منها لحد وقت كلامه. منصات مثل ميتا وتيك توك ويوتيوب،",
       "en": "hadn't benefited from. Platforms like\nMeta, TikTok, and YouTube,"
     },
     {
@@ -691,7 +691,7 @@
       "kind": "narration",
       "chapter": 4,
       "paragraph": 9,
-      "ar": "الدولة ما چانت تستحصل منها ضرائب، وأموال إعلاناتها تطلع لبرّا البلد.",
+      "ar": "الدولة ما جانت تستحصل منها ضرائب، وأموال إعلاناتها تطلع لبرّا البلد.",
       "en": "the state collected no taxes from them,\nand ad money flowed abroad."
     },
     {
@@ -707,7 +707,7 @@
       "kind": "narration",
       "chapter": 4,
       "paragraph": 9,
-      "ar": "لو نشاط قطاع، لو رسوم وصادرات؟ بلا تعريف وسنة هدف، ما نگدر نحاسب هالهدف.",
+      "ar": "لو نشاط قطاع، لو رسوم وصادرات؟ بلا تعريف وسنة هدف، ما نكدر نحاسب هالهدف.",
       "en": "sector activity, or fees & exports?\nWithout a definition/year, no audit."
     },
     {
@@ -742,7 +742,7 @@
       "kind": "narration",
       "chapter": 4,
       "paragraph": 10,
-      "ar": "توصل لشگد؟ نختبر أضيق معنى: ضريبة أرباح التجارة الإلكترونية وحدها،",
+      "ar": "توصل لشكد؟ نختبر أضيق معنى: ضريبة أرباح التجارة الإلكترونية وحدها،",
       "en": "its profit tax gets? Test narrowly:\ne-commerce profit tax alone,"
     },
     {
@@ -822,7 +822,7 @@
       "kind": "narration",
       "chapter": 4,
       "paragraph": 10,
-      "ar": "على كل طلب، فشگد منها راح ينتقل لجيب المواطن؟",
+      "ar": "على كل طلب، فشكد منها راح ينتقل لجيب المواطن؟",
       "en": "on each order, how much hits\ncitizens' pockets?",
       "paragraph_breaks_after_words": [
         9
@@ -850,14 +850,14 @@
       "chapter": 5,
       "paragraph": 11,
       "ar": "للمصارف بسنة المقارنة، ألف وتلثمية وعشرة دنانير للدولار، غير النفطية حوالي أحدعش",
-      "en": "of 1,310 dinars per dollar, non-oil\nrevenue was about $11.5"
+      "en": "of 1,310 dinars per dollar, non-oil\nrevenue was about $11.43"
     },
     {
       "segment_id": "seg_0101",
       "kind": "narration",
       "chapter": 5,
       "paragraph": 11,
-      "ar": "مليار وخمسمية مليون دولار. يعني حتى فرض المستحيل حوالي سبعة بالمية من غير النفطية،",
+      "ar": "مليار وأربعمية وتلاتين مليون. يعني حتى فرض المستحيل نحو سبعة بالمية من غير النفطية،",
       "en": "billion. So even the impossible ceiling\nis ~7% of non-oil revenue,"
     },
     {
@@ -956,7 +956,7 @@
       "kind": "narration",
       "chapter": 5,
       "paragraph": 12,
-      "ar": "واننقل عنه هم دعم رسوم محددة على التطبيقات العالمية. والدستور يگول الضرائب",
+      "ar": "واننقل عنه هم دعم رسوم محددة على التطبيقات العالمية. والدستور يكول الضرائب",
       "en": "and reportedly backed fees on global\napps. The Constitution says taxes"
     },
     {
@@ -1023,7 +1023,7 @@
       "kind": "narration",
       "chapter": 5,
       "paragraph": 13,
-      "ar": "ألفين وستة وعشرين گال المتحدث مصطفى الموسوي: راح توفر مية وخمسين",
+      "ar": "ألفين وستة وعشرين كال المتحدث مصطفى الموسوي: راح توفر مية وخمسين",
       "en": "2026, spokesman Mustafa Al-Musawi said:\nit will save $150"
     },
     {
@@ -1071,7 +1071,7 @@
       "kind": "narration",
       "chapter": 5,
       "paragraph": 13,
-      "ar": "فوگ مليار وثمانمية مليون دولار، ورسوم التطبيقات بعدها بلا نسبة منشورة تنحسب.",
+      "ar": "فوك مليار وثمانمية مليون دولار، ورسوم التطبيقات بعدها بلا نسبة منشورة تنحسب.",
       "en": "over $1.8B, and app fees still have no\npublished rate to calculate."
     },
     {
@@ -1114,7 +1114,7 @@
       "kind": "narration",
       "chapter": 6,
       "paragraph": 14,
-      "ar": "هذا الاختبار الثاني، وبيه ثلاث ملفات: شلون انولدت الوزارة ومنو يقودها، وشگد تكلف،",
+      "ar": "هذا الاختبار الثاني، وبيه ثلاث ملفات: شلون انولدت الوزارة ومنو يقودها، وشكد تكلف،",
       "en": "Test 2 has 3 files: how it began & who\nleads it, what it costs,"
     },
     {
@@ -1122,7 +1122,7 @@
       "kind": "narration",
       "chapter": 6,
       "paragraph": 14,
-      "ar": "ومنو يملك القرار والبيانات. وكل ملف يمس معاملتك وفلوسك گبل. حسب بيان الوزير،",
+      "ar": "ومنو يملك القرار والبيانات. وكل ملف يمس معاملتك وفلوسك كبل. حسب بيان الوزير،",
       "en": "and who owns powers & data. Each file\nhits paperwork & wallet. Per minister:"
     },
     {
@@ -1154,7 +1154,7 @@
       "kind": "narration",
       "chapter": 6,
       "paragraph": 14,
-      "ar": "ما توافر. والطعن استند، ضمن ما استند، للمادة ستة وثمانين من الدستور، اللي تگول",
+      "ar": "ما توافر. والطعن استند، ضمن ما استند، للمادة ستة وثمانين من الدستور، اللي تكول",
       "en": "The challenge cited Constitution Article\n86, which states"
     },
     {
@@ -1178,7 +1178,7 @@
       "kind": "narration",
       "chapter": 6,
       "paragraph": 14,
-      "ar": "وينحچى عن وعد من الوزير بقانون ينظم عملها خلال ثلاثة أشهر، بلا مصدر منشور",
+      "ar": "وينحجى عن وعد من الوزير بقانون ينظم عملها خلال ثلاثة أشهر، بلا مصدر منشور",
       "en": "A 3-month law vow is cited with no\npublished source"
     },
     {
@@ -1186,7 +1186,7 @@
       "kind": "narration",
       "chapter": 6,
       "paragraph": 14,
-      "ar": "يثبت نصه أو بداية مهلته. فما نحسب شگد مرّ وشگد بقي؛ بلا بداية ثابتة،",
+      "ar": "يثبت نصه أو بداية مهلته. فما نحسب شكد مرّ وشكد بقي؛ بلا بداية ثابتة،",
       "en": "proving its text or start—so we won't\ncount time; with no start date,"
     },
     {
@@ -1205,7 +1205,7 @@
       "kind": "narration",
       "chapter": 6,
       "paragraph": 15,
-      "ar": "أول ملف: قصة الدراسة. الوزير گال بمنتدى الاقتصاد الرقمي بسبعة كانون الأول",
+      "ar": "أول ملف: قصة الدراسة. الوزير كال بمنتدى الاقتصاد الرقمي بسبعة كانون الأول",
       "en": "File 1: the study. The minister said at\nthe Dec 7 Digital Economy Forum"
     },
     {
@@ -1221,7 +1221,7 @@
       "kind": "narration",
       "chapter": 6,
       "paragraph": 15,
-      "ar": "بسبعطعش لثمنطعش شهر. وبواحد وعشرين تشرين الثاني گال الفكرة بدت قبل نحو عام؛",
+      "ar": "بسبعطعش لثمنطعش شهر. وبواحد وعشرين تشرين الثاني كال الفكرة بدت قبل نحو عام؛",
       "en": "17 to 18 months. On Nov 21 he said the\nidea began about a year earlier;"
     },
     {
@@ -1229,7 +1229,7 @@
       "kind": "narration",
       "chapter": 6,
       "paragraph": 15,
-      "ar": "وقبلها بثلاثة أيام گال الدراسة أخذت أكثر من عام. فكرة وتحضير ودراسة:",
+      "ar": "وقبلها بثلاثة أيام كال الدراسة أخذت أكثر من عام. فكرة وتحضير ودراسة:",
       "en": "3 days prior, he said the study took over\na year. Idea, prep, study:"
     },
     {
@@ -1262,14 +1262,14 @@
       "chapter": 6,
       "paragraph": 15,
       "ar": "قبل حكومة علي الزيدي. ويننقل عنه استشهاد بدراسة من مية وتلاثة وتلاثين صفحة،",
-      "en": "before Ali Al-Zaidi. He reportedly cited\na 133-page study,"
+      "en": "before Ali Al-Zaidi. He reportedly cited\nan unverified 133-pg. study,"
     },
     {
       "segment_id": "seg_0151",
       "kind": "narration",
       "chapter": 6,
       "paragraph": 15,
-      "ar": "بلا وثيقة منشورة تثبت سياق الرقم. فينشرون الدراسة ودراسة الجدوى، إذا چانتا وثيقتين؟",
+      "ar": "بلا وثيقة منشورة تثبت سياق الرقم. فينشرون الدراسة ودراسة الجدوى، إذا جانتا وثيقتين؟",
       "en": "with no published document proving its\ncontext. Will they publish both studies?"
     },
     {
@@ -1288,7 +1288,7 @@
       "kind": "narration",
       "chapter": 6,
       "paragraph": 16,
-      "ar": "وثاني سؤال: شلون انولدت الوزارة؟ الدراجي يگول بتصريحات تشرين الثاني:",
+      "ar": "وثاني سؤال: شلون انولدت الوزارة؟ الدراجي يكول بتصريحات تشرين الثاني:",
       "en": "Second question: how was it born?\nAl-Darraji said in November:"
     },
     {
@@ -1360,7 +1360,7 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 16,
-      "ar": "هالتوسّع الإداري شگد يكلّف، وليش ثلاث كتل قاطعت الجلسة بيوم التصويت؟",
+      "ar": "هالتوسّع الإداري شكد يكلّف، وليش ثلاث كتل قاطعت الجلسة بيوم التصويت؟",
       "en": "what does this expansion cost, and\nwhy did 3 blocs boycott the vote?",
       "paragraph_breaks_after_words": [
         11
@@ -1486,7 +1486,7 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 18,
-      "ar": "ووياها نواب من بدر ومستقلين. المقاطعة چانت لجلسة استكمال الكابينة كلها،",
+      "ar": "ووياها نواب من بدر ومستقلين. المقاطعة جانت لجلسة استكمال الكابينة كلها،",
       "en": "plus Badr and independent MPs. They\nboycotted the full cabinet session,"
     },
     {
@@ -1510,7 +1510,7 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 18,
-      "ar": "وفوگاهم تلث نواب لرئيس الوزراء. وكل هذا توسّع إداري. فكل منصب جديد ينحسب:",
+      "ar": "وفوكاهم تلث نواب لرئيس الوزراء. وكل هذا توسّع إداري. فكل منصب جديد ينحسب:",
       "en": "plus 3 deputy PMs—all admin expansion.\nEvery new post counts:"
     },
     {
@@ -1550,7 +1550,7 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 18,
-      "ar": "شگد من الغايبين مقاطع صدگ. وثاني ملف: كلفة تشكيلات هاي الوزارة بالضبط.",
+      "ar": "شكد من الغايبين مقاطع صدك. وثاني ملف: كلفة تشكيلات هاي الوزارة بالضبط.",
       "en": "how many truly boycotted. File 2:\nexact cost of this ministry's units.",
       "paragraph_breaks_after_words": [
         5
@@ -1601,7 +1601,7 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 19,
-      "ar": "عنها تگول أكثر من خمسة وسبعين شعبة. ووحدة العدّ تحتاج نص المؤتمر الكامل",
+      "ar": "عنها تكول أكثر من خمسة وسبعين شعبة. ووحدة العدّ تحتاج نص المؤتمر الكامل",
       "en": "Some reports cite 75+ divisions; exact\ncount needs the full transcript"
     },
     {
@@ -1625,7 +1625,7 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 19,
-      "ar": "وما نگدر نحسمها. وكل قسم وشعبة ممكن يعني مسؤول ومخصصات ومناصب إدارية جديدة.",
+      "ar": "وما نكدر نحسمها. وكل قسم وشعبة ممكن يعني مسؤول ومخصصات ومناصب إدارية جديدة.",
       "en": "we can't settle. Each unit can mean a\nhead, allowances, and new admin posts.",
       "paragraph_breaks_after_words": [
         3
@@ -1636,7 +1636,7 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 20,
-      "ar": "فتنخلق هالمناصب قبل ما نعرف منين راح تندفع؟ الوزير گال بندوة المهندسين بواحد",
+      "ar": "فتنخلق هالمناصب قبل ما نعرف منين راح تندفع؟ الوزير كال بندوة المهندسين بواحد",
       "en": "Create posts before funding is known?\nOn Nov 21 at the Engineers seminar,"
     },
     {
@@ -1660,7 +1660,7 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 20,
-      "ar": "وكوادر الهيئة يگولون عددهم حوالي أربعة آلاف وحدهم، بلا جدول ملاك منشور؛",
+      "ar": "وكوادر الهيئة يكولون عددهم حوالي أربعة آلاف وحدهم، بلا جدول ملاك منشور؛",
       "en": "Research Authority staff say ~4,000\nalone, with no published roster;"
     },
     {
@@ -1711,7 +1711,7 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 21,
-      "ar": "بخمسطعش كانون الأول ألفين وستة وعشرين. بيان المجلس گال: أكو جلسة إضافية",
+      "ar": "بخمسطعش كانون الأول ألفين وستة وعشرين. بيان المجلس كال: أكو جلسة إضافية",
       "en": "on Dec 15, 2026. Cabinet's statement set\nan extra session"
     },
     {
@@ -1719,7 +1719,7 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 21,
-      "ar": "السبت، تسعطعش كانون الأول، للتصويت والإحالة. بس تقارير إعلامية گالت:",
+      "ar": "السبت، تسعطعش كانون الأول، للتصويت والإحالة. بس تقارير إعلامية كالت:",
       "en": "Saturday Dec 19 to vote and refer it.\nYet media reports said"
     },
     {
@@ -1762,7 +1762,7 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 22,
-      "ar": "حسب استعراض الخبير الاقتصادي نبيل المرسومي وتقارير گالت إنها اطلعت عليها،",
+      "ar": "حسب استعراض الخبير الاقتصادي نبيل المرسومي وتقارير كالت إنها اطلعت عليها،",
       "en": "per economist Nabil Al-Marsoumi and\nreports claiming to see it,"
     },
     {
@@ -1936,7 +1936,7 @@
       "kind": "narration",
       "chapter": 8,
       "paragraph": 24,
-      "ar": "بالضبط؟ ملاكاتها وأصولها ومقراتها كلها، لو جزء منها؟ وينحچى عن سبع دوائر جديدة.",
+      "ar": "بالضبط؟ ملاكاتها وأصولها ومقراتها كلها، لو جزء منها؟ وينحجى عن سبع دوائر جديدة.",
       "en": "All staff, assets, and HQs, or part?\nSeven new directorates are cited,",
       "paragraph_breaks_after_words": [
         7
@@ -2078,7 +2078,7 @@
       "kind": "narration",
       "chapter": 9,
       "paragraph": 26,
-      "ar": "ما چان تفصيل شكلي عند كوادر الهيئة. لأن اسم العلوم هو اللي يربطهم",
+      "ar": "ما جان تفصيل شكلي عند كوادر الهيئة. لأن اسم العلوم هو اللي يربطهم",
       "en": "wasn't cosmetic to Authority staff—\n'Science' is what links them"
     },
     {
@@ -2105,7 +2105,7 @@
       "kind": "narration",
       "chapter": 9,
       "paragraph": 27,
-      "ar": "العراق چانت عنده وزارة للعلوم والتكنولوجيا من ألفين وتلاثة. وبعدين",
+      "ar": "العراق جانت عنده وزارة للعلوم والتكنولوجيا من ألفين وتلاثة. وبعدين",
       "en": "Iraq had a Science & Technology Ministry\nsince 2003, later"
     },
     {
@@ -2153,7 +2153,7 @@
       "kind": "narration",
       "chapter": 9,
       "paragraph": 27,
-      "ar": "الهيئة اليوم حوالي أربعة آلاف موظف وباحث ما لحگوا يستقرون، بلا جدول ملاك منشور.",
+      "ar": "الهيئة اليوم حوالي أربعة آلاف موظف وباحث ما لحكوا يستقرون، بلا جدول ملاك منشور.",
       "en": "protesting say it has ~4,000 staff &\nresearchers not yet settled (no roster)."
     },
     {
@@ -2204,7 +2204,7 @@
       "kind": "narration",
       "chapter": 9,
       "paragraph": 28,
-      "ar": "وامتيازات المنقولين تبقى كاملة وما تنمس. والوزير گال راح يطالب بتثبيتها",
+      "ar": "وامتيازات المنقولين تبقى كاملة وما تنمس. والوزير كال راح يطالب بتثبيتها",
       "en": "and perks stay intact and untouched.\nThe minister vowed to anchor them"
     },
     {
@@ -2212,7 +2212,7 @@
       "kind": "narration",
       "chapter": 9,
       "paragraph": 28,
-      "ar": "بالموازنة، بس التوجيه مو قانون. وانحچى عن طعن قضائي على نقل الهيئة،",
+      "ar": "بالموازنة، بس التوجيه مو قانون. وانحجى عن طعن قضائي على نقل الهيئة،",
       "en": "in the budget—a directive isn't law.\nA legal challenge over the move"
     },
     {
@@ -2322,7 +2322,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 30,
-      "ar": "إذا اتصال المواطن ضعيف، أو ما يگدر يدفع كلفته، تنقطع المعاملة من أول خطوة.",
+      "ar": "إذا اتصال المواطن ضعيف، أو ما يكدر يدفع كلفته، تنقطع المعاملة من أول خطوة.",
       "en": "If internet is weak or unaffordable,\nthe transaction breaks at step one."
     },
     {
@@ -2330,7 +2330,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 30,
-      "ar": "وإذا أنظمة الدوائر ما تترابط بيناتها، والموظف ما متدرب عليها صدگ،",
+      "ar": "وإذا أنظمة الدوائر ما تترابط بيناتها، والموظف ما متدرب عليها صدك،",
       "en": "If agency systems don't link and\nstaff aren't trained on them,"
     },
     {
@@ -2338,7 +2338,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 30,
-      "ar": "فحتى لو تقدّمت المعاملة من الموبايل، تاليها يگولون له: تعال راجع بالورق.",
+      "ar": "فحتى لو تقدّمت المعاملة من الموبايل، تاليها يكولون له: تعال راجع بالورق.",
       "en": "even a mobile filing ends with:\n'Come back in person with paper files.'",
       "paragraph_breaks_after_words": [
         12
@@ -2349,7 +2349,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 31,
-      "ar": "وفوگاها أصحاب المشاريع الناشئة يواجهون صعوبة بوابات الدفع وكلفتها.",
+      "ar": "وفوكاها أصحاب المشاريع الناشئة يواجهون صعوبة بوابات الدفع وكلفتها.",
       "en": "Plus, startups face payment gateway\nbarriers and high costs."
     },
     {
@@ -2357,7 +2357,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 31,
-      "ar": "سترايب وباي بال ما يدعمون بائعاً مقيماً بالعراق، حسب قوائم دولهم المنشورة.",
+      "ar": "Stripe وPayPal ما يدعمون بائعاً مقيماً بالعراق، حسب قوائم دولهم المنشورة.",
       "en": "Stripe & PayPal do not support sellers\nin Iraq per published country lists."
     },
     {
@@ -2389,7 +2389,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 31,
-      "ar": "هو الدفع بواسطة كي ومحفظة كي وسوبر كي بحسب شروطها الموحدة.",
+      "ar": "هو الدفع بواسطة كي ومحفظة كي وSuperQi بحسب شروطها الموحدة.",
       "en": "Qi Wallet / SuperQi per unified terms."
     },
     {
@@ -2448,7 +2448,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 32,
-      "ar": "داخل SuperQi، تضاف فوگ الواحد بالمية عمولة منصة بين اثنين وستة بالمية.",
+      "ar": "داخل SuperQi، تضاف فوك الواحد بالمية عمولة منصة بين اثنين وستة بالمية.",
       "en": "platform fee is added on top of the 1%\nacquiring fee."
     },
     {
@@ -2547,7 +2547,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 33,
-      "ar": "فشگد تكلف البائع الصغير من يبدي؟ نظام التجارة الإلكترونية رقم أربعة",
+      "ar": "فشكد تكلف البائع الصغير من يبدي؟ نظام التجارة الإلكترونية رقم أربعة",
       "en": "So what does a small seller pay to start?\nE-Commerce Regulation 4"
     },
     {
@@ -2652,7 +2652,7 @@
       "kind": "narration",
       "chapter": 11,
       "paragraph": 36,
-      "ar": "وشلون تنحسم العلاقة ويا الإقليم؟ الوزير يگول: تكامل مو تداخل. بس الاتصالات،",
+      "ar": "وشلون تنحسم العلاقة ويا الإقليم؟ الوزير يكول: تكامل مو تداخل. بس الاتصالات،",
       "en": "Comms Commission? How is the Kurdistan\nRegion aligned? The minister says"
     },
     {
@@ -2732,7 +2732,7 @@
       "kind": "narration",
       "chapter": 11,
       "paragraph": 36,
-      "ar": "البيانات الشخصية، ولحد التسجيل ما اننشر هيچ قانون. ولا انعلنت جهة رقابة مختصة",
+      "ar": "البيانات الشخصية، ولحد التسجيل ما اننشر هيج قانون. ولا انعلنت جهة رقابة مختصة",
       "en": "framework isn't a binding data\nprivacy law, and none was published by"
     },
     {
@@ -2791,7 +2791,7 @@
       "kind": "narration",
       "chapter": 12,
       "paragraph": 37,
-      "ar": "وقبل النقل چانت ملفات التحول والذكاء والأمن السيبراني تشكيلات بمكتب رئيس",
+      "ar": "وقبل النقل جانت ملفات التحول والذكاء والأمن السيبراني تشكيلات بمكتب رئيس",
       "en": "Before transfer, digital, AI, and cyber\nsat inside the PM's Office"
     },
     {
@@ -2815,7 +2815,7 @@
       "kind": "narration",
       "chapter": 12,
       "paragraph": 37,
-      "ar": "ويگولون وزارة مخصصة تفرض ربط البيانات وتحدّث تشريعات متأخرة. مثالهم قانون",
+      "ar": "ويكولون وزارة مخصصة تفرض ربط البيانات وتحدّث تشريعات متأخرة. مثالهم قانون",
       "en": "Supporters say a dedicated ministry\nforces linking & updates delayed laws:"
     },
     {
@@ -2839,7 +2839,7 @@
       "kind": "narration",
       "chapter": 12,
       "paragraph": 37,
-      "ar": "أيار بالوقائع العراقية. وصدرت عن الاتصالات وحدها، حسب المنشور. وما نعرف شگد ينشغل",
+      "ar": "أيار بالوقائع العراقية. وصدرت عن الاتصالات وحدها، حسب المنشور. وما نعرف شكد ينشغل",
       "en": "in the Official Gazette, issued by\nCommunications alone. Market use isn't"
     },
     {
@@ -2981,7 +2981,7 @@
       "kind": "narration",
       "chapter": 13,
       "paragraph": 39,
-      "ar": "وبنفس مؤشر ألفين وخمسة وعشرين السعودية فوگ تسعة وتسعين ونص نقطة من مية،",
+      "ar": "وبنفس مؤشر ألفين وخمسة وعشرين السعودية فوك تسعة وتسعين ونص نقطة من مية،",
       "en": "In the same 2025 index, Saudi Arabia\nscored over 99.5 out of 100,"
     },
     {
@@ -2989,7 +2989,7 @@
       "kind": "narration",
       "chapter": 13,
       "paragraph": 39,
-      "ar": "والأردن فوگ واحد وتسعين. فالفجوة مو غياب واجهات. أرقام المحاور مقرّبة،",
+      "ar": "والأردن فوك واحد وتسعين. فالفجوة مو غياب واجهات. أرقام المحاور مقرّبة،",
       "en": "and Jordan over 91. So the gap isn't\nmissing portals. Pillar scores are",
       "paragraph_breaks_after_words": [
         8
@@ -3067,7 +3067,7 @@
       "kind": "narration",
       "chapter": 13,
       "paragraph": 41,
-      "ar": "مو هدف الإيرادات وحده. الصورة قبل الحكم هيچ: حساب ما يوصل للهدف الضيق،",
+      "ar": "مو هدف الإيرادات وحده. الصورة قبل الحكم هيج: حساب ما يوصل للهدف الضيق،",
       "en": "not revenue alone. Picture before ruling:\nmath misses the narrow goal,"
     },
     {
@@ -3204,7 +3204,7 @@
       "kind": "narration",
       "chapter": 14,
       "paragraph": 44,
-      "ar": "بس الشفافية ما تحققت. وحچى الوزير بثمانية عشر تشرين الثاني، باستضافة لجنة",
+      "ar": "بس الشفافية ما تحققت. وحجى الوزير بثمانية عشر تشرين الثاني، باستضافة لجنة",
       "en": "not transparency. On Nov 18, before\nParliament's Transport & Governance"
     },
     {
@@ -3354,7 +3354,7 @@
       "kind": "narration",
       "chapter": 14,
       "paragraph": 46,
-      "ar": "گدامكم خطوة بخطوة، حتى نشوف بعيننا شنو اللي يخلص وشنو اللي يرجّعك للورق.",
+      "ar": "كدامكم خطوة بخطوة، حتى نشوف بعيننا شنو اللي يخلص وشنو اللي يرجّعك للورق.",
       "en": "step by step—what works and what sends\nyou back to paper. See you there."
     },
     {
