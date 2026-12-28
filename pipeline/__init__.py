@@ -38,7 +38,6 @@ _SUBMODULES = frozenset({
     "package_delivery",
     "qc_core",
     "qc_local",
-    "realmedia",
     "shot_discovery",
     "thumbnail_gen",
 })
