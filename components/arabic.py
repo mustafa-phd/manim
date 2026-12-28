@@ -149,6 +149,106 @@ _DIACRITICS = re.compile("[ً-ْٰۖ-ۜ۟-۪ۤۧۨ-ۭ]")
 _HAMZA_GAP_EM, _DOT_GAP_EM, _DOT_ANOMALY_EM = 0.025, 0.045, 0.09
 _KAF_HAMZA_DX_EM, _KAF_HAMZA_DY_EM = 0.030, -0.090
 
+# Unicode UAX #9 directional isolates for BiDi-safe numeric, operator, and date ranges
+LRI = "\u2066"  # Left-to-Right Isolate
+RLI = "\u2067"  # Right-to-Left Isolate
+FSI = "\u2068"  # First Strong Isolate
+PDI = "\u2069"  # Pop Directional Isolate
+_ISOLATE_OPENERS = {"LTR": LRI, "RTL": RLI, "AUTO": FSI}
+_MULTI_PERCENT_RE = re.compile(r"[%٪]{2,}")
+_OPERATOR_SPACE_RE = re.compile(r"\s*([+\-–—×÷=←→/])\s*")
+
+
+def _has_outer_isolate(text: str) -> bool:
+    """Return True only when ``text[0]`` opens a single isolate spanning through ``text[-1]``."""
+    if len(text) < 2 or text[0] not in (LRI, RLI, FSI) or text[-1] != PDI:
+        return False
+    depth = 0
+    for idx, ch in enumerate(text):
+        if ch in (LRI, RLI, FSI):
+            depth += 1
+        elif ch == PDI:
+            depth -= 1
+            if depth == 0 and idx < len(text) - 1:
+                return False
+    return depth == 0
+
+
+def bidi_isolate(text: str, *, direction: str = "LTR") -> str:
+    """Wrap ``text`` in a Unicode UAX #9 directional isolate (idempotent).
+
+    Supported ``direction`` values: ``"LTR"`` (``\\u2066...\\u2069``),
+    ``"RTL"`` (``\\u2067...\\u2069``), and ``"AUTO"`` (``\\u2068...\\u2069``).
+    """
+    key = str(direction or "LTR").strip().upper()
+    if key not in _ISOLATE_OPENERS:
+        raise ValueError(f"Unsupported BiDi isolate direction {direction!r}; expected 'LTR', 'RTL', or 'AUTO'")
+    raw = str(text)
+    if not raw:
+        return raw
+    opener = _ISOLATE_OPENERS[key]
+    if _has_outer_isolate(raw):
+        raw = raw[1:-1]
+    return f"{opener}{raw}{PDI}"
+
+
+def ar_numeric_expr(
+    expr: str,
+    *,
+    normalize_percent: bool = True,
+    isolate: str = "LTR",
+    bind_spaces: bool = True,
+) -> str:
+    """Format a numeric/operator expression for BiDi-safe Arabic RTL rendering.
+
+    Prevents Pango UAX #9 reordering on percentage ranges (``10% – 20%``),
+    additive fee formulas (``2.5% + 225``), and slash dates (``26/12``),
+    deduplicates repeated percent signs (``10%%`` -> ``10٪``), and binds
+    internal spaces with NBSP so line wrappers never split an isolate in half.
+    """
+    raw = unicodedata.normalize("NFC", str(expr)).strip()
+    if not raw:
+        return raw
+    if _has_outer_isolate(raw):
+        raw = raw[1:-1].strip()
+    if normalize_percent:
+        raw = raw.replace("%", "٪")
+        raw = _MULTI_PERCENT_RE.sub("٪", raw)
+    else:
+        raw = _MULTI_PERCENT_RE.sub(lambda m: m.group(0)[0], raw)
+    if bind_spaces:
+        # Preserve tight slash dates (e.g. 26/12) while binding spaced operators with NBSP
+        def _bind_op(m: re.Match[str]) -> str:
+            op = m.group(1)
+            full = m.group(0)
+            if op == "/" and not any(ch.isspace() for ch in full):
+                return "/"
+            return f"\u00a0{op}\u00a0"
+
+        raw = _OPERATOR_SPACE_RE.sub(_bind_op, raw)
+        raw = re.sub(r"[ \t]+", "\u00a0", raw)
+    return bidi_isolate(raw, direction=isolate)
+
+
+def ar_date_range(
+    start: str,
+    end: str,
+    *,
+    sep: str = "←",
+    rtl: bool = True,
+) -> str:
+    """Format a chronological Arabic RTL date range without reversed arrows or flipped slashes.
+
+    In RTL reading order (``rtl=True``), ``start`` sits on the RIGHT and ``end`` sits on
+    the LEFT with the arrow pointing left (``←``) from ``start`` to ``end``:
+    ``\\u2067\\u2066{start}\\u2069\\u00a0←\\u00a0\\u2066{end}\\u2069\\u2069``.
+    """
+    s_iso = ar_numeric_expr(str(start), normalize_percent=False, isolate="LTR", bind_spaces=True)
+    e_iso = ar_numeric_expr(str(end), normalize_percent=False, isolate="LTR", bind_spaces=True)
+    arrow = str(sep).strip() or ("←" if rtl else "→")
+    joined = f"{s_iso}\u00a0{arrow}\u00a0{e_iso}"
+    return bidi_isolate(joined, direction="RTL" if rtl else "LTR")
+
 
 def _subpath_boxes(glyph):
     return [(s[:, 0].min(), s[:, 0].max(), s[:, 1].min(), s[:, 1].max())
@@ -550,7 +650,7 @@ def split_arabic_lines(text: str, num_lines: int) -> list[str]:
                 out.extend(_split_words_balanced(clause.split(), n_sub))
             return [ln for ln in (_clean_line_middots(x) for x in out) if ln]
 
-    words = [w for w in raw.split() if w]
+    words = [w for w in re.split(r"[ \t\r\n]+", raw) if w]
     if len(words) <= 1:
         return [_clean_line_middots(" ".join(words))] if words else [str(text)]
     return [_clean_line_middots(ln) for ln in _split_words_balanced(words, int(num_lines))]
@@ -601,7 +701,7 @@ def ar_paragraph(
     if max_width is None or max_width <= 0 or probe.width <= max_width:
         return probe
     # Try balanced line counts from 2..max_lines and pick the first that fits max_width
-    words = [w for w in raw.split() if w]
+    words = [w for w in re.split(r"[ \t\r\n]+", raw) if w]
     if len(words) < 2 or max_lines < 2:
         return _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
 
@@ -1287,19 +1387,26 @@ __all__ = [
     "AR_FONT",
     "DEFAULT_FONT_MATCH_TIMEOUT",
     "FONT",
+    "FSI",
+    "LRI",
     "MIN_FONT_SIZE",
+    "PDI",
     "PopIn",
+    "RLI",
     "WriteRTL",
     "_lines",
     "active_word_timestamps",
     "ar",
     "ar_bullets",
+    "ar_date_range",
     "ar_lines",
     "ar_numbered_list",
+    "ar_numeric_expr",
     "ar_paragraph",
     "ar_stat",
     "ar_text",
     "ar_title",
+    "bidi_isolate",
     "get_active_word_timestamps",
     "load_kufi_pil_font",
     "pop_in",

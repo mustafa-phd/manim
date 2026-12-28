@@ -72,8 +72,20 @@ def _is_procedural_meta(meta) -> bool:
     return bool(meta.get("ai_fallback"))
 
 
-def make_clean_indigo_backdrop(w: int = DEFAULT_W, h: int = DEFAULT_H, vignette_strength: float = 0.32):
-    """Clean, minimal, uncluttered dark indigo backdrop (zero yellow/geometric procedural noise)."""
+def make_clean_indigo_backdrop(
+    w: int | None = None,
+    h: int | None = None,
+    vignette_strength: float = 0.32,
+):
+    """Clean, minimal, uncluttered dark indigo backdrop (zero yellow/geometric procedural noise).
+
+    When ``w`` or ``h`` is omitted, resolves the active target plate resolution
+    (8K, 4K, or 720p HD preview) instead of hardcoding 4K.
+    """
+    if w is None or h is None:
+        rw, rh = resolve_plate_resolution()
+        w = rw if w is None else int(w)
+        h = rh if h is None else int(h)
     base = Image.new("RGB", (int(w), int(h)), INDIGO_RGB)
     return vignette_image(base, strength=vignette_strength) if vignette_strength > 0 else base
 
@@ -113,23 +125,54 @@ def get_frame_dimensions(width=None, height=None):
         return fw, fh
 
 
+def _manim_config_pixel_size() -> tuple[int, int] | None:
+    """Lazily read active Manim ``config.pixel_width x pixel_height`` without importing Manim."""
+    try:
+        manim_mod = sys.modules.get("manim")
+        cfg = getattr(manim_mod, "config", None) if manim_mod is not None else None
+        pw = int(getattr(cfg, "pixel_width", 0) or 0)
+        ph = int(getattr(cfg, "pixel_height", 0) or 0)
+        if pw > 0 and ph > 0:
+            return pw, ph
+    except Exception:
+        pass
+    return None
+
+
 def plate_resolution_for_frame(frame_width=None, frame_height=None):
-    """Return native 4K 16:9 pixel dimensions."""
+    """Return active master plate pixel dimensions (honoring loaded 8K Manim config, else 4K 16:9)."""
     get_frame_dimensions(frame_width, frame_height)
+    cfg_size = _manim_config_pixel_size()
+    if cfg_size is not None and max(cfg_size) >= MASTER_8K_W:
+        return cfg_size
     return DEFAULT_W, DEFAULT_H
 
 
 _RESOLUTION_PRESETS: dict[str, tuple[int, int]] = {
+    "draft": (854, 480),
     "480p": (854, 480),
+    "preview": (PREVIEW_HD_W, PREVIEW_HD_H),
     "hd": (PREVIEW_HD_W, PREVIEW_HD_H),
     "720p": (PREVIEW_HD_W, PREVIEW_HD_H),
+    "clips": (PREVIEW_HD_W, PREVIEW_HD_H),
+    "smoke": (PREVIEW_HD_W, PREVIEW_HD_H),
     "1080p": (1920, 1080),
+    "facebook-1080p60": (1920, 1080),
+    "facebook_1080p60": (1920, 1080),
     "1440p": (2560, 1440),
     "2160p": (DEFAULT_W, DEFAULT_H),
     "4k": (DEFAULT_W, DEFAULT_H),
     "4320p": (MASTER_8K_W, MASTER_8K_H),
     "8k": (MASTER_8K_W, MASTER_8K_H),
     "8k60": (MASTER_8K_W, MASTER_8K_H),
+    "8k-60": (MASTER_8K_W, MASTER_8K_H),
+    "youtube-8k": (MASTER_8K_W, MASTER_8K_H),
+    "youtube_8k": (MASTER_8K_W, MASTER_8K_H),
+    "youtube-8k60": (MASTER_8K_W, MASTER_8K_H),
+    "youtube_8k60": (MASTER_8K_W, MASTER_8K_H),
+    "master-8k": (MASTER_8K_W, MASTER_8K_H),
+    "master_8k": (MASTER_8K_W, MASTER_8K_H),
+    "master": (MASTER_8K_W, MASTER_8K_H),
 }
 
 
@@ -140,28 +183,26 @@ def plate_resolution_for_profile(
     frame_width=None,
     frame_height=None,
 ) -> tuple[int, int]:
-    """Return target `(w, h)` photographic plate resolution for a render profile.
+    """Return target ``(w, h)`` photographic plate resolution for a render profile.
 
-    - `preview=True` or preview/HD profiles -> `(1280, 720)` for fast, low-RAM previews.
-    - `"youtube-8k60"` / `"8k"` / `"8k60"` / `"4320p"` -> `(7680, 4320)` crisp 8K master plates.
-    - `"facebook-1080p60"` / `"1080p"` -> `(1920, 1080)`.
-    - Default / `"4k"` / `"master"` -> `(3840, 2160)` (or `MANIM_PLATE_RESOLUTION` if set).
+    - ``preview=True`` or preview/HD profiles -> ``(1280, 720)`` for fast, low-RAM previews.
+    - ``"youtube-8k60"`` / ``"8k"`` / ``"8k60"`` / ``"4320p"`` / ``"master"`` -> ``(7680, 4320)``.
+    - ``"facebook-1080p60"`` / ``"1080p"`` -> ``(1920, 1080)``.
+    - ``"4k"`` / ``"2160p"`` -> ``(3840, 2160)``.
+    - ``None`` / ``""`` -> delegates to ``resolve_plate_resolution(None)`` (honoring
+      ``MANIM_PLATE_RESOLUTION``, ``PLATE_RESOLUTION``, and active Manim ``config.pixel_width``).
     """
     if preview:
         return PREVIEW_HD_W, PREVIEW_HD_H
     token = str(profile or "").strip().lower()
-    if token in ("youtube-8k60", "youtube_8k60", "8k", "8k60", "4320p", "master-8k"):
-        return MASTER_8K_W, MASTER_8K_H
-    if token in ("facebook-1080p60", "facebook_1080p60", "1080p"):
-        return 1920, 1080
-    if token in ("preview", "hd", "720p", "clips", "smoke"):
-        return PREVIEW_HD_W, PREVIEW_HD_H
-    if token in ("draft", "480p"):
-        return 854, 480
-    if token in ("4k", "2160p", "master", ""):
+    if not token:
         return resolve_plate_resolution(
             None, frame_width=frame_width, frame_height=frame_height
         )
+    if token in _RESOLUTION_PRESETS:
+        pw, ph = _RESOLUTION_PRESETS[token]
+        fw, fh = get_frame_dimensions(frame_width, frame_height)
+        return (ph, pw) if fw < fh else (pw, ph)
     return resolve_plate_resolution(
         token, frame_width=frame_width, frame_height=frame_height
     )
@@ -170,22 +211,33 @@ def plate_resolution_for_profile(
 def resolve_plate_resolution(
     target_size=None,
     *,
+    profile: str | None = None,
+    preview: bool = False,
     frame_width=None,
     frame_height=None,
     respect_manim_config: bool = True,
 ) -> tuple[int, int]:
-    """Resolve plate pixel dimensions (w, h) with optional draft/720p/1080p/8k override.
+    """Resolve plate pixel dimensions (w, h) without silently degrading 8K requests to 4K.
 
     Resolution precedence:
-    1. Explicit `target_size` tuple `(w, h)` or preset string (`"720p"`, `"1080p"`, `"4k"`, `"8k"`, `"1280x720"`).
-    2. `MANIM_PLATE_RESOLUTION` environment variable (same preset / `WxH` formats).
-    3. Active Manim `config.pixel_width x pixel_height` when `respect_manim_config=True`
-       and `manim` is already loaded in `sys.modules` (never triggers a lazy Manim import).
-    4. Native 4K `plate_resolution_for_frame(frame_width, frame_height)`.
+    1. Explicit ``target_size`` tuple ``(w, h)`` or preset/``WxH`` string.
+    2. ``preview=True`` -> fast HD preview ``(1280, 720)``.
+    3. Explicit ``profile`` (e.g. ``"8k"``, ``"youtube-8k60"``, ``"4k"``, ``"720p"``).
+    4. ``MANIM_PLATE_RESOLUTION`` or ``PLATE_RESOLUTION`` environment variable.
+    5. Active Manim ``config.pixel_width x pixel_height`` when ``respect_manim_config=True``
+       and ``manim`` is already loaded in ``sys.modules`` (never triggers a lazy Manim import).
+    6. Fallback ``plate_resolution_for_frame(frame_width, frame_height)``.
     """
     spec = target_size
+    if spec is None and preview:
+        return PREVIEW_HD_W, PREVIEW_HD_H
+    if spec is None and profile is not None and str(profile).strip():
+        spec = str(profile).strip()
     if spec is None:
-        env_spec = os.environ.get("MANIM_PLATE_RESOLUTION", "").strip()
+        env_spec = (
+            os.environ.get("MANIM_PLATE_RESOLUTION", "").strip()
+            or os.environ.get("PLATE_RESOLUTION", "").strip()
+        )
         if env_spec:
             spec = env_spec
 
@@ -210,15 +262,9 @@ def resolve_plate_resolution(
         raise ValueError(f"Unsupported target_size specification: {spec!r}")
 
     if respect_manim_config:
-        try:
-            manim_mod = sys.modules.get("manim")
-            cfg = getattr(manim_mod, "config", None) if manim_mod is not None else None
-            pw = int(getattr(cfg, "pixel_width", 0) or 0)
-            ph = int(getattr(cfg, "pixel_height", 0) or 0)
-            if pw > 0 and ph > 0:
-                return pw, ph
-        except Exception:
-            pass
+        cfg_size = _manim_config_pixel_size()
+        if cfg_size is not None:
+            return cfg_size
 
     return plate_resolution_for_frame(frame_width, frame_height)
 
@@ -922,6 +968,7 @@ class ChapterPlateEngine:
         respect_manim_config: bool = True,
         offline: bool = False,
         crop_mode: str | None = None,
+        profile: str | None = None,
     ):
         self.subdir = subdir
         base_root = (
@@ -943,12 +990,14 @@ class ChapterPlateEngine:
         self.offline = bool(offline)
         self.fetch_remote = False if self.offline else fetch_remote
         self.target_size = target_size
+        self.profile = profile
         self.respect_manim_config = bool(respect_manim_config)
 
     def plate_size(self, target_size: tuple[int, int] | str | None = None) -> tuple[int, int]:
         """Return effective `(w, h)` pixel dimensions for plate rendering."""
         return resolve_plate_resolution(
             target_size if target_size is not None else self.target_size,
+            profile=self.profile,
             respect_manim_config=self.respect_manim_config,
         )
 

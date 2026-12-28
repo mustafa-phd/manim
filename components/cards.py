@@ -4,8 +4,10 @@ Designed to eliminate repeated card/panel boilerplate across shots01..14
 while enforcing WCAG 2.2 AA contrast and RTL visual hierarchy.
 """
 import math
+from pathlib import Path
 
-from manim import DOWN, LEFT, ORIGIN, OUT, RIGHT, UP, Group, Line, Prism, RoundedRectangle, VGroup
+from manim import (DOWN, LEFT, ORIGIN, OUT, RIGHT, UP, Group, ImageMobject, Line,
+                   Prism, Rectangle, RoundedRectangle, VGroup)
 
 from components.arabic import ar_bullets, ar_paragraph
 from components.badges import (CORAL, CREAM, GOLD, SKY, TEAL, big, bignum,
@@ -145,7 +147,33 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
     card = Group(bg, content)
     card.shell = bg
     card.content = content
+    card._info_spec = {
+        "kind": "info",
+        "width": w,
+        "height": h,
+        "radius": radius,
+        "fill": fill,
+        "opacity": opacity,
+        "accent": safe_accent,
+        "bevel": bevel,
+        "depth_3d": depth_3d,
+        "accent_bar": accent_bar,
+        "stroke_color": C.BORDER if opacity < 0.88 else safe_accent,
+        "stroke_width": 1.8 if opacity < 0.88 else 2.6,
+        "stroke_opacity": border_op if opacity < 0.88 else 1.0,
+        "right_pad": right_pad,
+        "left_pad": 0.36,
+        "top_pad": 0.30,
+        "is_right": is_right,
+        "content_align": "center",
+    }
     return card
+
+
+def _resolve_height_budget(max_height=None, height_budget=None) -> float | None:
+    """Resolve optional vertical height budget from `max_height` and/or `height_budget`."""
+    candidates = [float(v) for v in (max_height, height_budget) if v is not None and float(v) > 0]
+    return min(candidates) if candidates else None
 
 
 def glass_card(
@@ -157,6 +185,8 @@ def glass_card(
     icon_name=None,
     width=5.4,
     min_height=2.2,
+    max_height=None,
+    height_budget=None,
     fill=C.SURFACE_CARD,
     opacity=0.72,
     title_size=44,
@@ -166,28 +196,37 @@ def glass_card(
     aligned_edge=RIGHT,
     content_align="center",
 ):
-    """Sleek translucent glass card with crisp right/top accent bar and right-aligned Arabic body/bullets."""
+    """Bounded translucent glass card with crisp right/top accent bar, tight mobile padding,
+    optional vertical height budget (`max_height` / `height_budget`), and strict border containment."""
     eff_bg = alpha_composite_hex(fill, C.BG, opacity)
     safe_accent = _ui_color(accent, eff_bg)
     fg_title = ensure_contrast(CREAM, eff_bg)
     fg_body = ensure_contrast(C.TEXT_SOFT, eff_bg)
     is_right = bool(aligned_edge is RIGHT or (hasattr(aligned_edge, "__len__") and aligned_edge[0] > 0.5))
-    right_pad = 0.46 if accent_bar in ("right", "both") else 0.36
-    max_inner = max(2.4, float(width) - right_pad - 0.38)
+
+    budget = _resolve_height_budget(max_height=max_height, height_budget=height_budget)
+    right_pad = 0.38 if accent_bar in ("right", "both") else 0.28
+    left_pad = 0.28
+    section_buff = 0.12 if budget is not None else 0.14
+    line_buff = 0.10 if budget is not None else 0.12
+    item_buff = 0.12 if budget is not None else 0.14
+    pad_y = 0.28 if budget is not None else 0.36
+    top_pad = 0.16 if budget is not None else 0.20
+    max_inner = max(2.2, float(width) - right_pad - left_pad)
 
     parts = []
     if icon_name:
-        ic = safe_deep_icon(icon_name, safe_accent, eff_bg, height=0.54)
+        ic = safe_deep_icon(icon_name, safe_accent, eff_bg, height=0.50)
         t_mob = fit_arabic_text(
             str(title),
-            max_width=max(1.8, max_inner - ic.width - 0.24),
+            max_width=max(1.8, max_inner - ic.width - 0.20),
             size=max(MIN_FONT_SIZE, int(title_size)),
             color=fg_title,
             bg=eff_bg,
             max_lines=2,
             aligned_edge=aligned_edge,
         )
-        t_mob.next_to(ic, LEFT, buff=0.22)
+        t_mob.next_to(ic, LEFT, buff=0.18)
         ic.set_y(t_mob.get_center()[1])
         parts.append(Group(t_mob, ic))
     else:
@@ -206,7 +245,7 @@ def glass_card(
     if body or bullets:
         rule_op = _safe_ui_opacity(safe_accent, eff_bg, 0.80)
         parts.append(
-            divider(color=safe_accent, width=min(2.2, max_inner * 0.52), stroke_width=2.8, opacity=rule_op, bg=eff_bg)
+            divider(color=safe_accent, width=min(2.1, max_inner * 0.50), stroke_width=2.6, opacity=rule_op, bg=eff_bg)
         )
     if body:
         parts.append(
@@ -215,7 +254,7 @@ def glass_card(
                 max_width=max_inner,
                 size=max(MIN_FONT_SIZE, int(body_size)),
                 color=fg_body,
-                line_buff=0.16,
+                line_buff=line_buff,
                 aligned_edge=aligned_edge,
                 max_lines=4,
             )
@@ -228,15 +267,37 @@ def glass_card(
                 color=fg_body,
                 bullet_color=safe_accent,
                 max_width=max_inner,
-                buff=0.20,
-                item_buff=0.20,
+                buff=0.18,
+                item_buff=item_buff,
                 bg=eff_bg,
             )
         )
 
-    content = Group(*parts).arrange(DOWN, buff=0.16, aligned_edge=aligned_edge)
-    w = max(float(width), content.width + right_pad + 0.36)
-    h = max(float(min_height), content.height + 0.48)
+    content = Group(*parts).arrange(DOWN, buff=section_buff, aligned_edge=aligned_edge)
+    if content.width > max_inner and content.width > 0:
+        _fit_mob(content, max_width=max_inner, min_font_size=MIN_FONT_SIZE)
+
+    budget_exceeded = False
+    if budget is not None:
+        max_content_h = max(0.6, budget - pad_y)
+        if content.height > max_content_h and content.height > 0 and content.width > 0:
+            _fit_mob(
+                content,
+                max_width=content.width * (max_content_h / content.height),
+                min_font_size=MIN_FONT_SIZE,
+            )
+        if content.height + pad_y > budget:
+            pad_y = max(0.20, budget - content.height)
+            top_pad = min(top_pad, pad_y * 0.5)
+        if content.height + 0.20 > budget + 1e-4:
+            budget_exceeded = True
+
+    # Guarantee shell strictly encloses all Arabic text on all 4 sides
+    w = max(float(width), float(content.width) + right_pad + left_pad)
+    eff_min_h = min(float(min_height), budget) if budget is not None else float(min_height)
+    raw_h = max(eff_min_h, float(content.height) + max(0.20, pad_y))
+    h = min(budget, raw_h) if (budget is not None and not budget_exceeded) else raw_h
+
     border_op = _safe_ui_opacity(C.BORDER, eff_bg, 0.55)
     shell = _build_card_shell(
         w, h, radius, fill, opacity, safe_accent,
@@ -250,26 +311,37 @@ def glass_card(
     shell_rect = getattr(shell, "bg", shell)
     cx = (shell_rect.get_right()[0] - right_pad - content.width / 2.0) if is_right else 0.0
     if content_align == "top":
-        top_pad = 0.26
-        cy = shell_rect.get_top()[1] - top_pad - content.height / 2.0
+        eff_top_pad = min(top_pad, max(0.10, (h - float(content.height)) / 2.0))
+        cy = shell_rect.get_top()[1] - eff_top_pad - content.height / 2.0
     else:
         cy = 0.0
     content.move_to([cx, cy, 0.0])
+
     card = Group(shell, content)
     card.shell = shell
     card.content = content
+    card._height_budget_exceeded = budget_exceeded
     card._glass_spec = {
+        "kind": "glass",
         "width": w,
         "height": h,
         "radius": radius,
         "fill": fill,
         "opacity": opacity,
         "accent": safe_accent,
+        "bevel": accent_bar in ("top", "both"),
+        "depth_3d": False,
         "accent_bar": accent_bar,
+        "stroke_color": C.BORDER,
+        "stroke_width": 1.6,
+        "stroke_opacity": border_op,
         "border_op": border_op,
         "right_pad": right_pad,
+        "left_pad": left_pad,
+        "top_pad": top_pad,
         "is_right": is_right,
         "content_align": content_align,
+        "max_height": budget,
     }
     return card
 
@@ -323,38 +395,110 @@ def compare_card(right_title, left_title, right_accent=GOLD, left_accent=CORAL,
     return Group(l_card, r_card).arrange(RIGHT, buff=buff)
 
 
-def _resize_glass_card_height(card, target_h):
-    """Rebuild only the translucent glass shell to `target_h` without re-rendering Arabic text."""
+def _get_card_spec(card):
+    """Return the mutable shell spec dict for a `glass_card` or `info_card`, or None."""
     spec = getattr(card, "_glass_spec", None)
-    if not spec or abs(float(target_h) - float(spec["height"])) <= 0.04:
+    if spec is not None:
+        return spec
+    return getattr(card, "_info_spec", None)
+
+
+def _resize_card_height(card, target_h):
+    """Rebuild a `glass_card` or `info_card` shell IN-PLACE to `target_h` without re-rendering text."""
+    spec = _get_card_spec(card)
+    if not spec:
         return card
+    content = getattr(card, "content", None)
+    if content is None:
+        return card
+    min_safe_h = float(content.height) + 0.20
+    eff_h = max(float(target_h), min_safe_h)
+    if abs(eff_h - float(spec["height"])) <= 0.03:
+        return card
+
+    prev_cx = float(card.get_center()[0])
+    prev_top = float(card.get_top()[1])
+    prev_cy = float(card.get_center()[1])
+
     new_shell = _build_card_shell(
         spec["width"],
-        float(target_h),
+        eff_h,
         spec["radius"],
         spec["fill"],
         spec["opacity"],
         spec["accent"],
-        bevel=(spec["accent_bar"] in ("top", "both")),
-        depth_3d=False,
+        bevel=spec.get("bevel", spec["accent_bar"] in ("top", "both")),
+        depth_3d=spec.get("depth_3d", False),
         accent_bar=spec["accent_bar"],
-        stroke_color=C.BORDER,
-        stroke_width=1.6,
-        stroke_opacity=spec["border_op"],
+        stroke_color=spec.get("stroke_color", C.BORDER),
+        stroke_width=spec.get("stroke_width", 1.6),
+        stroke_opacity=spec.get("stroke_opacity", spec.get("border_op", 0.55)),
     )
     shell_rect = getattr(new_shell, "bg", new_shell)
-    content = card.content
+    z_content = 0.04 if spec.get("depth_3d", False) else 0.0
     cx = (shell_rect.get_right()[0] - spec["right_pad"] - content.width / 2.0) if spec["is_right"] else 0.0
-    if spec["content_align"] == "top":
-        cy = shell_rect.get_top()[1] - 0.26 - content.height / 2.0
+    if spec.get("content_align") == "top":
+        top_pad = min(float(spec.get("top_pad", 0.20)), max(0.10, (eff_h - float(content.height)) / 2.0))
+        cy = shell_rect.get_top()[1] - top_pad - content.height / 2.0
     else:
         cy = 0.0
-    content.move_to([cx, cy, 0.0])
-    updated = Group(new_shell, content)
-    updated.shell = new_shell
-    updated.content = content
-    updated._glass_spec = {**spec, "height": float(target_h)}
-    return updated
+    content.move_to([cx, cy, z_content])
+
+    # Mutate `card` in-place so caller references stay synchronized with equalized shells
+    card.submobjects = [new_shell, content]
+    card.shell = new_shell
+    card.content = content
+    spec["height"] = eff_h
+    if spec.get("content_align") == "top":
+        card.shift([prev_cx - float(card.get_center()[0]), prev_top - float(card.get_top()[1]), 0.0])
+    else:
+        card.shift([prev_cx - float(card.get_center()[0]), prev_cy - float(card.get_center()[1]), 0.0])
+    return card
+
+
+_resize_glass_card_height = _resize_card_height
+
+
+def equalize_card_heights(cards, target_height=None):
+    """Equalize shell heights across sibling `glass_card`/`info_card` instances in-place."""
+    resizable = [c for c in cards if _get_card_spec(c) is not None]
+    if len(resizable) < 2 and target_height is None:
+        return list(cards)
+    if not resizable:
+        return list(cards)
+    min_required = max(float(c.content.height) + 0.20 for c in resizable)
+    natural_h = max(float(_get_card_spec(c)["height"]) for c in resizable)
+    if target_height is not None:
+        eff_h = max(min_required, float(target_height))
+    else:
+        eff_h = max(min_required, natural_h)
+    for c in resizable:
+        _resize_card_height(c, eff_h)
+    return list(cards)
+
+
+def _compact_card_padding(mob, min_pad_y=0.22):
+    """Compact excess vertical shell padding on any `glass_card`/`info_card` in `mob`."""
+    candidates = []
+    if _get_card_spec(mob) is not None:
+        candidates.append(mob)
+    for sub in getattr(mob, "submobjects", ()):
+        if _get_card_spec(sub) is not None:
+            candidates.append(sub)
+        else:
+            for nested in getattr(sub, "submobjects", ()):
+                if _get_card_spec(nested) is not None:
+                    candidates.append(nested)
+    if not candidates:
+        return False
+    changed = False
+    target_h = max(float(c.content.height) + float(min_pad_y) for c in candidates)
+    for c in candidates:
+        spec = _get_card_spec(c)
+        if spec and float(spec["height"]) > target_h + 0.04:
+            _resize_card_height(c, target_h)
+            changed = True
+    return changed
 
 
 def comparison_columns(
@@ -371,10 +515,14 @@ def comparison_columns(
     left_icon=None,
     col_width=5.2,
     min_height=3.4,
+    max_height=None,
+    height_budget=None,
     buff=0.55,
     opacity=0.72,
 ):
-    """Clean RTL two-column comparison with matched translucent glass panels and top-aligned right-to-left content."""
+    """Bounded RTL two-column comparison with matched translucent glass panels and top-aligned content."""
+    budget = _resolve_height_budget(max_height=max_height, height_budget=height_budget)
+    eff_min_h = min(float(min_height), budget) if budget is not None else float(min_height)
     r_col = glass_card(
         right_title,
         body=right_body,
@@ -382,7 +530,8 @@ def comparison_columns(
         accent=right_accent,
         icon_name=right_icon,
         width=col_width,
-        min_height=min_height,
+        min_height=eff_min_h,
+        max_height=budget,
         opacity=opacity,
         accent_bar="both",
         aligned_edge=RIGHT,
@@ -395,19 +544,134 @@ def comparison_columns(
         accent=left_accent,
         icon_name=left_icon,
         width=col_width,
-        min_height=min_height,
+        min_height=eff_min_h,
+        max_height=budget,
         opacity=opacity,
         accent_bar="both",
         aligned_edge=RIGHT,
         content_align="top",
     )
-    target_h = max(r_col._glass_spec["height"], l_col._glass_spec["height"])
-    r_col = _resize_glass_card_height(r_col, target_h)
-    l_col = _resize_glass_card_height(l_col, target_h)
+    equalize_card_heights([r_col, l_col])
     pair = Group(l_col, r_col).arrange(RIGHT, buff=buff, aligned_edge=UP)
     pair.right_col = r_col
     pair.left_col = l_col
     return pair
+
+
+def framed_labeled_photo(
+    photo,
+    caption,
+    *,
+    width=3.35,
+    height=3.25,
+    accent=GOLD,
+    focal=(0.5, 0.5),
+    darken=0.95,
+    photo_factory=None,
+    caption_size=MIN_FONT_SIZE,
+    caption_color=CREAM,
+    strip_fill=C.SHADOW,
+    strip_opacity=0.88,
+    pad_x=0.26,
+    pad_y=0.16,
+    max_lines=3,
+    alignment="CENTER",
+    allow_latin=True,
+    border_width=3.0,
+):
+    """Canonical pure-relational framed photo card with strictly bounded Arabic caption strip.
+
+    Accepts either:
+    - a pre-built photo card / ImageMobject as ``photo``,
+    - an asset key/name + callable ``photo_factory(name, w, h, focal=..., border=..., darken=...)``, or
+    - a filesystem path to an image file.
+
+    Wraps Arabic captions strictly inside the card border with clean margins and uses
+    ONLY Manim relational positioning (``align_to``, ``next_to``, ``arrange``) with zero
+    raw ``move_to`` or ``shift`` calls.
+    """
+    safe_pt = max(MIN_FONT_SIZE, int(caption_size))
+    safe_pad_x = max(0.18, float(pad_x))
+    safe_pad_y = max(0.12, float(pad_y))
+    align_key = str(alignment or "CENTER").strip().upper()
+    caption_str = str(caption).strip()
+    word_count = max(1, len(caption_str.split()))
+
+    def _build_caption(target_w: float):
+        inner_w = max(1.6, float(target_w) - 2.0 * safe_pad_x)
+        eff_lines = max(int(max_lines), 3)
+        mob = ar_paragraph(
+            caption_str,
+            max_width=inner_w,
+            size=safe_pt,
+            color=ensure_contrast(caption_color, strip_fill),
+            line_buff=0.12,
+            alignment=align_key,
+            max_lines=eff_lines,
+            allow_latin=allow_latin,
+        )
+        if mob.width > inner_w + 1e-4 and word_count > eff_lines:
+            mob = ar_paragraph(
+                caption_str,
+                max_width=inner_w,
+                size=safe_pt,
+                color=ensure_contrast(caption_color, strip_fill),
+                line_buff=0.12,
+                alignment=align_key,
+                max_lines=max(eff_lines + 1, word_count),
+                allow_latin=allow_latin,
+            )
+        return mob
+
+    if callable(photo_factory):
+        lab = _build_caption(float(width))
+        eff_w = max(float(width), float(lab.width) + 2.0 * safe_pad_x)
+        card = photo_factory(photo, eff_w, float(height), focal=focal, border=accent, darken=darken)
+    elif isinstance(photo, (str, Path)):
+        lab = _build_caption(float(width))
+        eff_w = max(float(width), float(lab.width) + 2.0 * safe_pad_x)
+        img = ImageMobject(str(photo))
+        img.scale_to_fit_width(eff_w)
+        if img.height > float(height):
+            img.scale_to_fit_height(float(height))
+        frame = Rectangle(
+            width=float(img.width),
+            height=float(img.height),
+            fill_opacity=0.0,
+            stroke_color=_ui_color(accent, C.BG),
+            stroke_width=border_width,
+        )
+        frame.align_to(img, DOWN).align_to(img, LEFT)
+        card = Group(img, img, frame)
+    else:
+        card = photo
+        ref_w = float(card[1].width) if len(getattr(card, "submobjects", ())) >= 2 else float(card.width)
+        lab = _build_caption(ref_w)
+
+    photo_ref = card[1] if len(getattr(card, "submobjects", ())) >= 2 else card
+    card_w = float(photo_ref.width)
+    strip_h = max(0.88, float(lab.height) + 2.0 * safe_pad_y)
+    strip = Rectangle(
+        width=card_w,
+        height=strip_h,
+        fill_color=strip_fill,
+        fill_opacity=strip_opacity,
+        stroke_width=0,
+    )
+    strip.align_to(photo_ref, DOWN).align_to(photo_ref, LEFT)
+
+    if align_key == "RIGHT":
+        lab.next_to(strip, LEFT, buff=-(card_w - safe_pad_x))
+    elif align_key == "LEFT":
+        lab.next_to(strip, RIGHT, buff=-(card_w - safe_pad_x))
+    else:
+        lab.next_to(strip, UP, buff=-(strip_h + float(lab.height)) / 2.0)
+
+    framed = Group(card, strip, lab)
+    framed.card = card
+    framed.strip = strip
+    framed.caption = lab
+    return framed
 
 
 def paper_sheet(width=8.6, height=5.4, tilt=0.0, lines=7, color=C.PAPER,
@@ -578,5 +842,5 @@ def decree_card(kicker, hero_prefix, hero_number,
 
 __all__ = [
     "info_card", "glass_card", "stat_card", "compare_card", "comparison_columns",
-    "paper_sheet", "decree_card",
+    "equalize_card_heights", "framed_labeled_photo", "paper_sheet", "decree_card",
 ]
