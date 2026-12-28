@@ -1,11 +1,17 @@
 """Chapter 07 (S45–S53D) — boycott blocs, attendance, 950 vs 590 audit, staffing, and 2027 draft taxes.
 
-Studio-grade RTL documentary layouts commanding the full 80% safe area
-(11.38 × 5.75 units, strict 10% margins), primary-right > secondary-left
-hierarchy, 3D radial gauge, commanding 2:3 bordered portraits on RIGHT,
-honest-scale full-width RTL bars, and zero box clutter, icon spam, or wrapped bullets.
+Studio-grade RTL documentary layouts with concrete, subject-matched visual objects
+(parliament seat-block matrix, 26-portfolio cabinet grid, true parliament hemicycle,
+68-seat breakdown strip, institutional expansion/compression gate, branching ministry
+org-chart pyramid, 25-vs-75 unit grids, dual Cabinet Decree 950 vs 590 documents,
+proportional workforce scale strip, redacted budget ledger, 3D hardware smartphones
+via CH05_PLATES.phone_obj, draft budget dossier, 3D radial gauge with orbital dial &
+80%/20% retention flow, and judicial-cancel vs draft stamps) plus continuous
+multi-layered Manim animations throughout every shot.
 """
 from __future__ import annotations
+
+import math
 
 from episode_facts import (
     CABINET_DECISION_AR,
@@ -17,7 +23,22 @@ from episode_facts import (
     RESEARCH_AUTHORITY_STAFF_APPROX,
     RESEARCH_AUTHORITY_STAFF_AR,
 )
-from manim import DOWN, RIGHT, VGroup
+from manim import (
+    DOWN,
+    LEFT,
+    ORIGIN,
+    RIGHT,
+    UP,
+    Circle,
+    DashedLine,
+    Dot,
+    Group,
+    Line,
+    Polygon,
+    Rectangle,
+    RoundedRectangle,
+    VGroup,
+)
 
 from chapters._helpers import (
     CH05_PLATES,
@@ -36,9 +57,18 @@ from chapters._helpers import (
     play_pill_rehook as _play_rehook_beat,
 )
 from chapters.shots05_budget import (
+    _SURFACE_CARD,
+    _SURFACE_DARK,
     _accent_rail,
+    _attach_float,
+    _attach_flow_packets,
+    _attach_pulse_glow,
+    _attach_scan_line,
+    _attach_spin,
     _bullet_line,
     _hairline,
+    _offset,
+    _orbital_telemetry_ring,
     _takeaway_strip,
 )
 from components import C, ShotScene
@@ -50,11 +80,52 @@ from pipeline.common import CORAL, GOLD, SKY, TEAL
 CREAM = C.CREAM
 
 
+def _hemicycle_chamber(present_ratio: float = 261.0 / 329.0, radius: float = 1.68) -> VGroup:
+    """True semi-circular parliament chamber seating diagram (present=TEAL, absent=CORAL)."""
+    rows = [(radius * 0.52, 11), (radius * 0.72, 16), (radius * 0.92, 21), (radius * 1.12, 26)]
+    total = sum(n for _, n in rows)
+    present_n = round(total * present_ratio)
+    seats = []
+    for r, count in rows:
+        for i in range(count):
+            # Fill right-to-left (0 -> pi)
+            ang = 0.08 + (math.pi - 0.16) * (i / max(1, count - 1))
+            seats.append((ang, r))
+    # Sort by angle so present seats sweep cleanly from RIGHT (0) toward LEFT (pi)
+    seats.sort(key=lambda item: item[0])
+    dots = VGroup()
+    for idx, (ang, r) in enumerate(seats):
+        col = TEAL if idx < present_n else CORAL
+        op = 0.95 if idx < present_n else 0.78
+        dots.add(Dot([r * math.cos(ang), r * math.sin(ang), 0], radius=0.055, color=col, fill_opacity=op))
+    podium = RoundedRectangle(corner_radius=0.06, width=0.72, height=0.26, fill_color=GOLD, fill_opacity=0.90, stroke_width=0).next_to([0, 0.12, 0], ORIGIN, buff=0)
+    return VGroup(dots, podium)
+
+
+def _unit_grid(cols: int, rows: int, color: str, cell: float = 0.22, gap: float = 0.06) -> VGroup:
+    """Crisp visual block matrix illustrating department/section/seat counts."""
+    grid = VGroup()
+    for r in range(rows):
+        for c in range(cols):
+            sq = RoundedRectangle(
+                corner_radius=0.03,
+                width=cell,
+                height=cell,
+                fill_color=color,
+                fill_opacity=0.88 if (r + c) % 2 == 0 else 0.68,
+                stroke_width=0,
+            )
+            sq.next_to([c * (cell + gap), -r * (cell + gap), 0], ORIGIN, buff=0)
+            grid.add(sq)
+    grid.next_to([0, 0, 0], ORIGIN, buff=0)
+    return grid
+
+
 # ------------------------------------------------------------------ S45
 
 
 class S45BoycottBlocs(ShotScene):
-    """Asymmetric RTL split: boycott blocs seat bars (RIGHT) + other blocs column (LEFT)."""
+    """Proportional boycott seat bars (RIGHT) + live 18-seat Parliament Bloc Matrix (LEFT)."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -62,7 +133,7 @@ class S45BoycottBlocs(ShotScene):
             crop=(0.02, 0.30, 0.98, 1.0),
             focus=(0.5, 0.5),
             flip=True,
-            darken=0.42,
+            darken=0.44,
             tint=0.36,
             sat=0.72,
             scrims=(("top", 0.88, 0.50), ("bottom", 0.90, 0.52), ("right", 0.84, 0.54)),
@@ -75,7 +146,7 @@ class S45BoycottBlocs(ShotScene):
             title_size=48,
         )
 
-        # Primary RIGHT: proportional seat bars (55% width)
+        # Primary RIGHT: proportional seat bars
         bars = bar_chart_rtl(
             [
                 ("إشراقة كانون", 8, "8 نواب", TEAL),
@@ -83,24 +154,34 @@ class S45BoycottBlocs(ShotScene):
                 ("أبشر يا عراق", 4, "4 نواب", CORAL),
             ],
             max_value=8.0,
-            width=5.90,
+            width=6.05,
             bar_height=0.28,
             row_buff=0.32,
             label_size=38,
         )
 
-        sep = _accent_rail(3.6, GOLD, width=0.03)
-        sep.set_fill(opacity=0.40)
+        # Concrete Visual Object on LEFT: Visual Parliament Seat-Block Matrix (8+6+4 + others)
+        seat_panel = RoundedRectangle(corner_radius=0.16, width=4.45, height=3.85, fill_color=_SURFACE_DARK, fill_opacity=0.90, stroke_color=SKY, stroke_width=2.4)
+        sec_hdr = ar_title("كتل أخرى", size=40, color=SKY, max_width=4.0, alignment="RIGHT", max_lines=1, strict_single_line=True)
 
-        # Secondary LEFT: clean unboxed column for other boycotting MPs (40% width)
-        sec_hdr = ar_title("كتل أخرى", size=44, color=SKY, max_width=4.2, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        sec_b1 = _bullet_line("نواب من بدر", SKY, max_width=4.2, size=38)
-        sec_b2 = _bullet_line("ومستقلون", SKY, max_width=4.2, size=38)
-        sec_stack = rtl_stack(sec_hdr, _hairline(3.6, SKY, 0.5), sec_b1, sec_b2, buff=0.34, aligned_edge=RIGHT)
-        others_col = rtl_row(_accent_rail(float(sec_stack.height) + 0.20, SKY, width=0.09), sec_stack, buff=0.22)
+        # 18 color-coded seat tiles (3 rows of 6)
+        seat_colors = ([TEAL] * 8) + ([GOLD] * 6) + ([CORAL] * 4)
+        seat_tiles = VGroup()
+        for idx, col in enumerate(seat_colors):
+            r, c = divmod(idx, 6)
+            tile = RoundedRectangle(corner_radius=0.06, width=0.42, height=0.34, fill_color=col, fill_opacity=0.92, stroke_color=CREAM, stroke_width=1.0, stroke_opacity=0.35)
+            tile.next_to([(2.5 - c) * 0.56, (1 - r) * 0.46, 0], ORIGIN, buff=0)
+            seat_tiles.add(tile)
+        seat_tiles.next_to([0, 0, 0], ORIGIN, buff=0)
 
-        split = rtl_row(bars, sep, others_col, buff=0.28)
-        grid.place_in_body(split, header_mob=hdr, gap=0.24)
+        sec_b1 = _bullet_line("بدر ومستقلون", SKY, max_width=4.2, size=38)
+        panel_content = rtl_stack(sec_hdr, _hairline(3.8, SKY, 0.48), seat_tiles, sec_b1, buff=0.26, aligned_edge=RIGHT).next_to(seat_panel, ORIGIN, buff=0)
+        others_col = VGroup(seat_panel, panel_content)
+
+        split = rtl_row(bars, others_col, buff=0.42)
+        grid.place_in_body(split, header_mob=hdr, gap=0.22)
+
+        _attach_float(self, others_col, amp=0.03, freq=1.4)
 
         cine(
             self,
@@ -110,7 +191,7 @@ class S45BoycottBlocs(ShotScene):
                 (bars.rows[1], "right", "s45.huquq"),
                 (bars.rows[0], "right", "s45.ishraqa"),
                 (bars.rows[2], "right", "s45.abshir"),
-                (others_col, "up", "s45.badr"),
+                (others_col, "grow", "s45.badr"),
             ],
         )
 
@@ -119,13 +200,13 @@ class S45BoycottBlocs(ShotScene):
 
 
 class S46WhyBoycott(ShotScene):
-    """Full-width unboxed 3-metric cabinet expansion strip + boycott takeaway."""
+    """26-Portfolio Cabinet Grid Schematic (25 filled + 1 flashing vacant + 3 deputies) + KPI strip."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s46_cabinet_expansion_25.jpg",
             focus=(0.5, 0.45),
-            darken=0.34,
+            darken=0.42,
             tint=0.40,
             sat=0.72,
             scrims=(
@@ -143,32 +224,59 @@ class S46WhyBoycott(ShotScene):
             title_size=48,
         )
 
-        def _metric(num_txt: str, unit_txt: str, sub_txt: str, col: str, num_sz: int = 62) -> VGroup:
-            n_m = bignum(num_txt, size=num_sz, color=col)
-            u_m = ar_title(unit_txt, size=38, color=CREAM, max_width=3.30, alignment="RIGHT", max_lines=1, strict_single_line=True)
-            s_m = ar_title(sub_txt, size=38, color=col, max_width=3.30, alignment="RIGHT", max_lines=1, strict_single_line=True)
-            st = rtl_stack(n_m, u_m, s_m, buff=0.18, aligned_edge=RIGHT)
-            return rtl_row(_accent_rail(float(st.height) + 0.16, col, width=0.10), st, buff=0.18)
+        # Concrete Visual Object: Full-width 26-Portfolio Cabinet Schematic + 3 Deputy PM Nodes
+        dep_nodes = VGroup(*[
+            RoundedRectangle(corner_radius=0.08, width=1.15, height=0.34, fill_color=TEAL, fill_opacity=0.92, stroke_color=CREAM, stroke_width=1.4, stroke_opacity=0.45)
+            for _ in range(3)
+        ]).arrange(RIGHT, buff=0.24)
+        cab_tiles = VGroup()
+        vacant_tile = None
+        for i in range(26):
+            r, c = divmod(i, 13)
+            is_vacant = (i == 25)
+            t = RoundedRectangle(
+                corner_radius=0.06,
+                width=0.66,
+                height=0.36,
+                fill_color=GOLD if is_vacant else CORAL,
+                fill_opacity=0.22 if is_vacant else 0.88,
+                stroke_color=GOLD if is_vacant else CREAM,
+                stroke_width=2.6 if is_vacant else 1.0,
+                stroke_opacity=0.95 if is_vacant else 0.30,
+            )
+            t.next_to([(6 - c) * 0.78, -r * 0.48, 0], ORIGIN, buff=0)
+            if is_vacant:
+                vacant_tile = t
+            cab_tiles.add(t)
+        cab_tiles.next_to([0, 0, 0], ORIGIN, buff=0)
+        cab_schematic = VGroup(dep_nodes, cab_tiles).arrange(DOWN, buff=0.22)
 
-        m1 = _metric("25/26", "وزيراً", "حجم أكبر", CORAL, num_sz=62)
-        m2 = _metric("1", "حقيبة شاغرة", "بلا حسم", GOLD, num_sz=62)
-        m3 = _metric("3", "نواب رئيس", "مناصب عليا", TEAL, num_sz=62)
+        def _metric(num_txt: str, unit_txt: str, col: str) -> VGroup:
+            return rtl_row(
+                _accent_rail(0.76, col, width=0.09),
+                bignum(num_txt, size=50, color=col),
+                ar_title(unit_txt, size=38, color=CREAM, max_width=3.35, alignment="RIGHT", max_lines=1, strict_single_line=True),
+                buff=0.14,
+            )
 
-        s1 = _accent_rail(2.3, GOLD, width=0.03)
-        s1.set_fill(opacity=0.35)
-        s2 = _accent_rail(2.3, GOLD, width=0.03)
-        s2.set_fill(opacity=0.35)
-        metrics_row = rtl_row(m1, s1, m2, s2, m3, buff=0.24)
+        m1 = _metric("25/26", "وزيراً", CORAL)
+        m2 = _metric("1", "حقيبة شاغرة", GOLD)
+        m3 = _metric("3", "نواب رئيس", TEAL)
+        metrics_row = rtl_row(m1, m2, m3, buff=0.22)
 
-        note = _takeaway_strip("مقاطعة الجلسة كلها لا الوزارة وحدها", GOLD, width=11.38)
-        body = rtl_stack(metrics_row, note, buff=0.46, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.26)
+        note = _takeaway_strip("مقاطعة الجلسة كلها لا الوزارة وحدها", GOLD, width=11.10)
+        body = rtl_stack(cab_schematic, metrics_row, note, buff=0.28, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.16)
+
+        if vacant_tile is not None:
+            _attach_pulse_glow(self, vacant_tile, base_op=0.65, amp=0.30, freq=3.2)
 
         cine(
             self,
             plate_mob,
             [
                 (hdr, "right", "s46.hero"),
+                (cab_schematic, "grow", "s46.hero"),
                 (metrics_row, "zoom", "s46.hero"),
                 (note, "up", "s46.reasons"),
             ],
@@ -179,13 +287,13 @@ class S46WhyBoycott(ShotScene):
 
 
 class S47Attendance261(ShotScene):
-    """Parliament attendance: asymmetric hero KPI strip (261/68/329) + full-width 11.38 bars."""
+    """True Parliament Hemicycle Chamber Diagram (261 TEAL vs 68 CORAL) + live KPIs & RTL bars."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s47_parliament_attendance_261.jpg",
             focus=(0.5, 0.45),
-            darken=0.52,
+            darken=0.54,
             tint=0.38,
             sat=0.72,
             blur=2.4,
@@ -198,19 +306,27 @@ class S47Attendance261(ShotScene):
             title_size=48,
         )
 
-        def _kpi(val: str, lbl: str, col: str, sz: int) -> VGroup:
-            v = bignum(val, size=sz, color=col)
-            t = ar_title(lbl, size=38, color=CREAM, max_width=2.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
-            return rtl_row(_accent_rail(0.95, col, width=0.09), v, t, buff=0.20)
+        # Concrete Visual Object on RIGHT: Semi-Circular Parliament Hemicycle Chamber
+        hemi = _hemicycle_chamber(present_ratio=261.0 / 329.0, radius=1.34)
+        hemi_box = RoundedRectangle(corner_radius=0.18, width=3.85, height=2.12, fill_color=_SURFACE_DARK, fill_opacity=0.88, stroke_color=TEAL, stroke_width=2.4)
+        hemi.next_to(hemi_box.get_center() + DOWN * 0.06, ORIGIN, buff=0)
+        hemi_card = VGroup(hemi_box, hemi)
 
-        k_pres = _kpi("261", "حاضر", TEAL, 60)
-        k_abs = _kpi("68", "غائب", CORAL, 54)
-        k_tot = _kpi("329", "مقعداً", GOLD, 50)
-        sep1 = _accent_rail(0.95, GOLD, width=0.03)
-        sep1.set_fill(opacity=0.35)
-        sep2 = _accent_rail(0.95, GOLD, width=0.03)
-        sep2.set_fill(opacity=0.35)
-        top_strip = rtl_row(k_pres, sep1, k_abs, sep2, k_tot, buff=0.34)
+        # KPI Counters on LEFT of hemicycle
+        def _kpi(val: str, lbl: str, col: str, sz: int) -> VGroup:
+            return rtl_row(
+                _accent_rail(0.58, col, width=0.09),
+                bignum(val, size=sz, color=col),
+                ar_title(lbl, size=38, color=CREAM, max_width=2.8, alignment="RIGHT", max_lines=1, strict_single_line=True),
+                buff=0.18,
+            )
+
+        k_pres = _kpi("261", "حاضر", TEAL, 50)
+        k_abs = _kpi("68", "غائب", CORAL, 46)
+        k_tot = _kpi("329", "مقعداً", GOLD, 44)
+        kpis = rtl_stack(k_pres, k_abs, k_tot, buff=0.14, aligned_edge=RIGHT)
+
+        top_split = rtl_row(hemi_card, kpis, buff=0.50)
 
         bars = bar_chart_rtl(
             [
@@ -219,19 +335,22 @@ class S47Attendance261(ShotScene):
             ],
             max_value=329.0,
             width=11.10,
-            bar_height=0.28,
-            row_buff=0.32,
+            bar_height=0.22,
+            row_buff=0.14,
             label_size=38,
             is_percent=True,
         )
-        body = rtl_stack(top_strip, _hairline(11.10, TEAL, 0.35), bars, buff=0.38, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.24)
+        body = rtl_stack(top_split, bars, buff=0.20, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.12)
+
+        _attach_float(self, hemi_card, amp=0.03, freq=1.4)
 
         cine(
             self,
             plate_mob,
             [
                 (hdr, "right", "s47.seats"),
+                (hemi_card, "grow", "s47.seats"),
                 (k_pres, "zoom", "s47.present"),
                 (k_tot, "up", "s47.total"),
                 (k_abs, "grow", "s47.absent"),
@@ -244,14 +363,14 @@ class S47Attendance261(ShotScene):
 
 
 class S48BoycottersVsAbsent(ShotScene):
-    """Honest full-width scale comparison: 68 total absent vs 18 declared boycotters -> 50 undeclared."""
+    """68-Seat Visual Breakdown Strip (18 declared CORAL + 50 undeclared GOLD) + full-width bars."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s48_boycotters_vs_absent.jpg",
             focus=(0.50, 0.46),
-            darken=0.46,
-            tint=0.32,
+            darken=0.50,
+            tint=0.34,
             sat=0.82,
             blur=1.6,
             scrims=(("top", 0.88, 0.50), ("bottom", 0.90, 0.54)),
@@ -270,25 +389,32 @@ class S48BoycottersVsAbsent(ShotScene):
             ],
             max_value=68.0,
             width=11.10,
-            bar_height=0.28,
-            row_buff=0.30,
+            bar_height=0.24,
+            row_buff=0.22,
             label_size=38,
         )
-        gap_num = bignum("50", size=66, color=GOLD)
-        gap_txt = ar_title(
-            "نائباً غائباً بلا موقف معلن",
-            size=40,
-            color=CREAM,
-            max_width=8.6,
-            alignment="RIGHT",
-            max_lines=1,
-            strict_single_line=True,
-        )
-        gap_row = rtl_row(_accent_rail(1.05, GOLD, width=0.11), gap_num, gap_txt, buff=0.28)
-        callout = VGroup(_hairline(11.10, GOLD, 0.40), gap_row).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
 
-        body = rtl_stack(bars, callout, buff=0.42, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.22)
+        # Concrete Visual Object: 34-tile double-row 68-seat breakdown strip (9 coral pairs=18, 25 gold pairs=50)
+        seat_strip = VGroup()
+        for idx in range(34):
+            col = CORAL if idx < 9 else GOLD
+            sq = RoundedRectangle(corner_radius=0.04, width=0.24, height=0.42, fill_color=col, fill_opacity=0.92, stroke_width=0)
+            sq.next_to([(16.5 - idx) * 0.31, 0, 0], ORIGIN, buff=0)
+            seat_strip.add(sq)
+        seat_strip.next_to([0, 0, 0], ORIGIN, buff=0)
+        bracket_left = float(seat_strip[33].get_left()[0])
+        bracket_right = float(seat_strip[9].get_right()[0])
+        gold_bracket = DashedLine([bracket_left, -0.32, 0], [bracket_right, -0.32, 0], color=GOLD, stroke_width=3.0, dash_length=0.14)
+        strip_grp = VGroup(seat_strip, gold_bracket)
+
+        gap_num = bignum("50", size=62, color=GOLD)
+        gap_txt = ar_title("نائباً غائباً بلا موقف معلن", size=40, color=CREAM, max_width=8.6, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        gap_row = rtl_row(_accent_rail(0.96, GOLD, width=0.11), gap_num, gap_txt, buff=0.26)
+
+        body = rtl_stack(bars, strip_grp, gap_row, buff=0.28, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.16)
+
+        _attach_pulse_glow(self, gold_bracket, base_op=0.72, amp=0.24, freq=2.6)
 
         cine(
             self,
@@ -297,7 +423,8 @@ class S48BoycottersVsAbsent(ShotScene):
                 (hdr, "right", "s48.q"),
                 (bars.rows[1], "right", "s48.declared"),
                 (bars.rows[0], "right", "s48.absent"),
-                (callout, "zoom", "s48.q"),
+                (strip_grp, "grow", "s48.q"),
+                (gap_row, "zoom", "s48.q"),
             ],
         )
 
@@ -306,14 +433,14 @@ class S48BoycottersVsAbsent(ShotScene):
 
 
 class S49QuotaFear(ShotScene):
-    """Clean editorial split: quota & party posts fear (RIGHT) vs spending control demand (LEFT)."""
+    """Institutional Expansion-vs-Control Gate Diagram splitting Quota Fear vs Spending Control."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "door_open.jpg",
             crop=(0.12, 0.04, 0.96, 0.90),
             focus=(0.52, 0.48),
-            darken=0.50,
+            darken=0.52,
             tint=0.34,
             sat=0.82,
             blur=2.0,
@@ -327,31 +454,39 @@ class S49QuotaFear(ShotScene):
             title_size=48,
         )
 
-        # Primary RIGHT (CORAL)
-        r_head = ar_title("مخاوف الكتل", size=46, color=CORAL, max_width=5.2, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        r_b1 = _bullet_line("درجات خاصة", CORAL, max_width=5.2, size=38)
-        r_b2 = _bullet_line("توسيع المحاصصة", CORAL, max_width=5.2, size=38)
-        r_stack = rtl_stack(r_head, _hairline(4.8, CORAL, 0.5), r_b1, r_b2, buff=0.34, aligned_edge=RIGHT)
-        right_col = rtl_row(_accent_rail(float(r_stack.height) + 0.24, CORAL, width=0.11), r_stack, buff=0.30)
+        # Concrete Visual Object in Center: Institutional Gate / Doorway Valve Prop
+        frame = RoundedRectangle(corner_radius=0.14, width=1.75, height=2.85, fill_color=_SURFACE_DARK, fill_opacity=0.90, stroke_color=GOLD, stroke_width=2.8)
+        door_leaf = Polygon([-0.64, -1.16, 0], [0.18, -0.94, 0], [0.18, 0.94, 0], [-0.64, 1.16, 0], fill_color=CORAL, fill_opacity=0.28, stroke_color=CORAL, stroke_width=2.4)
+        knob = Dot([0.02, 0.0, 0], radius=0.08, color=GOLD)
+        glow_ring = Circle(radius=0.42, stroke_color=GOLD, stroke_width=2.0, stroke_opacity=0.55).next_to([0.36, 0.0, 0], ORIGIN, buff=0)
+        gate_prop = VGroup(frame, glow_ring, door_leaf, knob)
 
-        sep = _accent_rail(3.5, GOLD, width=0.03)
-        sep.set_fill(opacity=0.40)
+        # Primary RIGHT (CORAL)
+        r_head = ar_title("مخاوف الكتل", size=42, color=CORAL, max_width=4.70, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        r_b1 = _bullet_line("درجات خاصة", CORAL, max_width=4.70, size=38)
+        r_b2 = _bullet_line("توسيع المحاصصة", CORAL, max_width=4.70, size=38)
+        r_stack = rtl_stack(r_head, _hairline(4.1, CORAL, 0.5), r_b1, r_b2, buff=0.30, aligned_edge=RIGHT)
+        right_col = rtl_row(_accent_rail(float(r_stack.height) + 0.22, CORAL, width=0.10), r_stack, buff=0.18)
 
         # Secondary LEFT (TEAL)
-        l_head = ar_title("المطلب المعلن", size=44, color=TEAL, max_width=5.1, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_b1 = _bullet_line("تقليل المناصب", TEAL, max_width=5.1, size=38)
-        l_b2 = _bullet_line("ضبط الإنفاق", TEAL, max_width=5.1, size=38)
-        l_stack = rtl_stack(l_head, _hairline(4.7, TEAL, 0.5), l_b1, l_b2, buff=0.34, aligned_edge=RIGHT)
-        left_col = rtl_row(_accent_rail(float(l_stack.height) + 0.24, TEAL, width=0.09), l_stack, buff=0.28)
+        l_head = ar_title("المطلب المعلن", size=42, color=TEAL, max_width=4.30, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        l_b1 = _bullet_line("تقليل المناصب", TEAL, max_width=4.30, size=38)
+        l_b2 = _bullet_line("ضبط الإنفاق", TEAL, max_width=4.30, size=38)
+        l_stack = rtl_stack(l_head, _hairline(3.8, TEAL, 0.5), l_b1, l_b2, buff=0.30, aligned_edge=RIGHT)
+        left_col = rtl_row(_accent_rail(float(l_stack.height) + 0.22, TEAL, width=0.09), l_stack, buff=0.18)
 
-        split = rtl_row(right_col, sep, left_col, buff=0.38)
-        grid.place_in_body(split, header_mob=hdr, gap=0.28)
+        split = rtl_row(right_col, gate_prop, left_col, buff=0.18)
+        grid.place_in_body(split, header_mob=hdr, gap=0.22)
+
+        _attach_pulse_glow(self, glow_ring, base_op=0.60, amp=0.30, freq=2.4)
+        _attach_float(self, gate_prop, amp=0.032, freq=1.4)
 
         cine(
             self,
             plate_mob,
             [
                 (hdr, "right", "s49.door_lab"),
+                (gate_prop, "grow", "s49.door_lab"),
                 (right_col, "right", "s49.posts"),
                 (left_col, "up", "s49.wanted"),
             ],
@@ -362,7 +497,7 @@ class S49QuotaFear(ShotScene):
 
 
 class S50YasiriWarning(ShotScene):
-    """Commanding 2:3 bordered Yasiri portrait on RIGHT + borderless editorial warning (zero icon spam)."""
+    """Yasiri portrait on RIGHT + Branching Ministry Org-Chart Pyramid (+25 depts / +75 sections)."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -395,29 +530,42 @@ class S50YasiriWarning(ShotScene):
             border_width=10,
             focus=(0.5, 0.20),
         )
-        speaker_name = ar_title(
-            "هيام الياسري",
-            size=48,
-            color=CORAL,
-            max_width=7.8,
-            alignment="RIGHT",
-            max_lines=1,
-            strict_single_line=True,
-        )
+        speaker_name = ar_title("هيام الياسري", size=46, color=CORAL, max_width=7.5, alignment="RIGHT", max_lines=1, strict_single_line=True)
+
+        # Concrete Visual Object: Branching Ministry Org-Chart Pyramid (1 -> 5 gold -> 15 coral)
+        apex = RoundedRectangle(corner_radius=0.06, width=1.15, height=0.28, fill_color=CREAM, fill_opacity=0.90, stroke_width=0).next_to([0, 0.80, 0], ORIGIN, buff=0)
+        tier2 = VGroup(*[
+            RoundedRectangle(corner_radius=0.05, width=0.52, height=0.22, fill_color=GOLD, fill_opacity=0.92, stroke_width=0).next_to([(i - 2) * 1.15, 0.14, 0], ORIGIN, buff=0)
+            for i in range(5)
+        ])
+        tier3 = VGroup(*[
+            RoundedRectangle(corner_radius=0.03, width=0.22, height=0.18, fill_color=CORAL, fill_opacity=0.90, stroke_width=0).next_to([(i - 7) * 0.42, -0.46, 0], ORIGIN, buff=0)
+            for i in range(15)
+        ])
+        links = VGroup()
+        for n2 in tier2:
+            links.add(Line(apex.get_bottom(), n2.get_top(), color=GOLD, stroke_width=1.8, stroke_opacity=0.65))
+        for idx, n3 in enumerate(tier3):
+            parent = tier2[min(4, idx // 3)]
+            links.add(Line(parent.get_bottom(), n3.get_top(), color=CORAL, stroke_width=1.4, stroke_opacity=0.55))
+        org_tree = VGroup(links, apex, tier2, tier3)
+
         dept_row = rtl_row(
-            _accent_rail(0.62, GOLD, width=0.09),
-            bignum("+25", size=50, color=GOLD),
-            ar_title("قسماً بالحد الأدنى", size=38, color=CREAM, max_width=5.6, alignment="RIGHT", max_lines=1, strict_single_line=True),
-            buff=0.24,
+            _accent_rail(0.58, GOLD, width=0.09),
+            bignum("+25", size=46, color=GOLD),
+            ar_title("قسماً بالحد الأدنى", size=38, color=CREAM, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True),
+            buff=0.20,
         )
         sect_row = rtl_row(
-            _accent_rail(0.62, CORAL, width=0.09),
-            bignum("+75", size=50, color=CORAL),
-            ar_title("شعبة إدارية جديدة", size=38, color=CREAM, max_width=5.6, alignment="RIGHT", max_lines=1, strict_single_line=True),
-            buff=0.24,
+            _accent_rail(0.58, CORAL, width=0.09),
+            bignum("+75", size=46, color=CORAL),
+            ar_title("شعبة إدارية جديدة", size=38, color=CREAM, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True),
+            buff=0.20,
         )
-        col = rtl_stack(speaker_name, _hairline(7.4, CORAL, 0.48), dept_row, sect_row, buff=0.34, aligned_edge=RIGHT)
-        grid.speaker_split(portrait, col, portrait_side="RIGHT", buff=0.52, header_mob=hdr, gap=0.18)
+        col = rtl_stack(speaker_name, _hairline(7.2, CORAL, 0.48), org_tree, dept_row, sect_row, buff=0.22, aligned_edge=RIGHT)
+        grid.speaker_split(portrait, col, portrait_side="RIGHT", buff=0.48, header_mob=hdr, gap=0.16)
+
+        _attach_float(self, org_tree, amp=0.025, freq=1.6)
 
         cine(
             self,
@@ -426,6 +574,7 @@ class S50YasiriWarning(ShotScene):
                 (hdr, "right", "s50.who"),
                 (portrait, "right", "s50.who"),
                 (speaker_name, "right", "s50.who"),
+                (org_tree, "grow", "s50.dept"),
                 (dept_row, "zoom", "s50.dept"),
                 (sect_row, "zoom", "s50.section"),
             ],
@@ -436,7 +585,7 @@ class S50YasiriWarning(ShotScene):
 
 
 class S51SecondFormula(ShotScene):
-    """Clean editorial split: +25 departments vs +75 sections (counting unit open)."""
+    """Side-by-side 25-block GOLD Grid vs 75-block CORAL Grid visually proving the 3x unit gap."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -455,37 +604,43 @@ class S51SecondFormula(ShotScene):
             title_size=48,
         )
 
-        # RIGHT: +25 departments
-        r_num = bignum("+25", size=72, color=GOLD)
-        r_unit = ar_title("قسماً", size=42, color=GOLD, max_width=3.2, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        r_head = rtl_row(r_num, r_unit, buff=0.22)
-        r_b1 = _bullet_line("العدّ بالأقسام", GOLD, max_width=5.2, size=38)
-        r_b2 = _bullet_line("الصيغة الأولى", GOLD, max_width=5.2, size=38)
-        r_stack = rtl_stack(r_head, _hairline(4.8, GOLD, 0.5), r_b1, r_b2, buff=0.32, aligned_edge=RIGHT)
-        right_col = rtl_row(_accent_rail(float(r_stack.height) + 0.22, GOLD, width=0.11), r_stack, buff=0.30)
+        # Concrete Visual Object RIGHT: 5x5 = 25 GOLD Department Grid
+        r_head = rtl_row(
+            bignum("+25", size=64, color=GOLD),
+            ar_title("قسماً", size=40, color=GOLD, max_width=2.8, alignment="RIGHT", max_lines=1, strict_single_line=True),
+            buff=0.20,
+        )
+        grid25 = _unit_grid(5, 5, GOLD, cell=0.30, gap=0.08)
+        r_sub = _bullet_line("العدّ بالأقسام", GOLD, max_width=5.1, size=38)
+        r_stack = rtl_stack(r_head, _hairline(4.8, GOLD, 0.48), grid25, r_sub, buff=0.24, aligned_edge=RIGHT)
+        right_col = rtl_row(_accent_rail(float(r_stack.height) + 0.16, GOLD, width=0.10), r_stack, buff=0.24)
 
-        sep = _accent_rail(3.5, GOLD, width=0.03)
-        sep.set_fill(opacity=0.40)
+        sep = _accent_rail(3.8, GOLD, width=0.03).set_fill(opacity=0.40)
 
-        # LEFT: +75 sections
-        l_num = bignum("+75", size=72, color=CORAL)
-        l_unit = ar_title("شعبة", size=42, color=CORAL, max_width=3.2, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_head = rtl_row(l_num, l_unit, buff=0.22)
-        l_b1 = _bullet_line("العدّ بالشعب", CORAL, max_width=5.1, size=38)
-        l_b2 = _bullet_line("تقارير ثانية", CORAL, max_width=5.1, size=38)
-        l_stack = rtl_stack(l_head, _hairline(4.7, CORAL, 0.5), l_b1, l_b2, buff=0.32, aligned_edge=RIGHT)
-        left_col = rtl_row(_accent_rail(float(l_stack.height) + 0.22, CORAL, width=0.09), l_stack, buff=0.28)
+        # Concrete Visual Object LEFT: 15x5 = 75 CORAL Section Grid
+        l_head = rtl_row(
+            bignum("+75", size=64, color=CORAL),
+            ar_title("شعبة", size=40, color=CORAL, max_width=2.8, alignment="RIGHT", max_lines=1, strict_single_line=True),
+            buff=0.20,
+        )
+        grid75 = _unit_grid(15, 5, CORAL, cell=0.22, gap=0.06)
+        l_sub = _bullet_line("العدّ بالشعب", CORAL, max_width=5.1, size=38)
+        l_stack = rtl_stack(l_head, _hairline(4.8, CORAL, 0.48), grid75, l_sub, buff=0.24, aligned_edge=RIGHT)
+        left_col = rtl_row(_accent_rail(float(l_stack.height) + 0.16, CORAL, width=0.09), l_stack, buff=0.24)
 
-        split = rtl_row(right_col, sep, left_col, buff=0.38)
-        grid.place_in_body(split, header_mob=hdr, gap=0.26)
+        split = rtl_row(right_col, sep, left_col, buff=0.30)
+        grid.place_in_body(split, header_mob=hdr, gap=0.18)
+
+        _attach_float(self, grid25, amp=0.028, freq=1.4)
+        _attach_float(self, grid75, amp=0.028, freq=1.4, phase=1.4)
 
         cine(
             self,
             plate_mob,
             [
                 (hdr, "right", "s51.unit"),
-                (right_col, "zoom", "s51.departments"),
-                (left_col, "zoom", "s51.over75"),
+                (right_col, "grow", "s51.departments"),
+                (left_col, "grow", "s51.over75"),
             ],
         )
 
@@ -494,13 +649,13 @@ class S51SecondFormula(ShotScene):
 
 
 class S52Number950vs590(ShotScene):
-    """Clean editorial decision-ID comparison: nominal Decision 950 vs circulated Cabinet Decision 590."""
+    """Dual Official Cabinet Decree Documents (950 vs 590) with animated digit-swap bridge."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "stamp_office.jpg",
             focus=(0.5, 0.5),
-            darken=0.38,
+            darken=0.42,
             tint=0.40,
             sat=0.65,
             blur=5.2,
@@ -513,43 +668,46 @@ class S52Number950vs590(ShotScene):
             title_size=48,
         )
 
-        # RIGHT: Cited Decision 950 (CORAL)
-        r_head = rtl_row(
-            ar_title("قرار", size=44, color=CREAM, max_width=2.0, alignment="RIGHT", max_lines=1, strict_single_line=True),
-            bignum(CITED_DECISION_AR, size=66, color=CORAL),
-            buff=0.22,
-        )
-        r_b1 = _bullet_line("استشهاد الياسري", CORAL, max_width=5.2, size=38)
-        r_b2 = _bullet_line("غير منشور رسمياً", CORAL, max_width=5.2, size=38)
-        r_stack = rtl_stack(r_head, _hairline(4.8, CORAL, 0.5), r_b1, r_b2, buff=0.28, aligned_edge=RIGHT)
-        cited_col = rtl_row(_accent_rail(float(r_stack.height) + 0.18, CORAL, width=0.11), r_stack, buff=0.28)
+        def _decree_doc(num_txt: str, sub1: str, sub2: str, stamp_lbl: str, col: str) -> VGroup:
+            sheet = RoundedRectangle(corner_radius=0.14, width=5.05, height=3.45, fill_color=_SURFACE_DARK, fill_opacity=0.94, stroke_color=col, stroke_width=2.8)
+            header_band = Rectangle(width=5.05, height=0.32, fill_color=col, fill_opacity=0.28, stroke_width=0).align_to(sheet, UP)
+            head_row = rtl_row(
+                ar_title("قرار", size=40, color=CREAM, max_width=1.6, alignment="RIGHT", max_lines=1, strict_single_line=True),
+                bignum(num_txt, size=62, color=col),
+                buff=0.20,
+            )
+            b1 = _bullet_line(sub1, col, max_width=4.85, size=38)
+            b2 = _bullet_line(sub2, col, max_width=4.85, size=38)
+            content = rtl_stack(head_row, _hairline(4.4, col, 0.45), b1, b2, buff=0.20, aligned_edge=RIGHT).next_to(sheet.get_center() + DOWN * 0.06, ORIGIN, buff=0)
+            seal = _offset(Circle(radius=0.40, fill_color=_SURFACE_CARD, fill_opacity=0.95, stroke_color=col, stroke_width=2.4).align_to(sheet, LEFT).align_to(sheet, UP), RIGHT * 0.22 + DOWN * 0.44)
+            seal_t = bignum(stamp_lbl, size=38, color=col).next_to(seal, ORIGIN, buff=0)
+            return VGroup(sheet, header_band, content, seal, seal_t)
 
-        sep = _accent_rail(3.1, GOLD, width=0.03)
-        sep.set_fill(opacity=0.40)
+        doc_950 = _decree_doc(CITED_DECISION_AR, "قول الياسري", "غير منشور", "؟", CORAL)
+        doc_590 = _decree_doc(CABINET_DECISION_AR, "القرار المتداول", "سند الوزارة", "✓", TEAL)
 
-        # LEFT: Official Decision 590 (TEAL)
-        l_head = rtl_row(
-            ar_title("قرار", size=44, color=CREAM, max_width=2.0, alignment="RIGHT", max_lines=1, strict_single_line=True),
-            bignum(CABINET_DECISION_AR, size=66, color=TEAL),
-            buff=0.22,
-        )
-        l_b1 = _bullet_line("القرار المتداول", TEAL, max_width=5.1, size=38)
-        l_b2 = _bullet_line("سند الوزارة", TEAL, max_width=5.1, size=38)
-        l_stack = rtl_stack(l_head, _hairline(4.7, TEAL, 0.5), l_b1, l_b2, buff=0.28, aligned_edge=RIGHT)
-        official_col = rtl_row(_accent_rail(float(l_stack.height) + 0.18, TEAL, width=0.09), l_stack, buff=0.26)
+        # Animated digit-swap indicator in center
+        swap_ring = Circle(radius=0.36, fill_color=_SURFACE_CARD, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.6)
+        swap_txt = bignum("⇄", size=40, color=GOLD).next_to(swap_ring, ORIGIN, buff=0)
+        swap_badge = VGroup(swap_ring, swap_txt)
 
-        split = rtl_row(cited_col, sep, official_col, buff=0.38)
-        clash = _takeaway_strip("خطأ استشهاد أم وثيقة أخرى لم تُنشر؟", GOLD, width=11.38)
-        body = rtl_stack(split, clash, buff=0.40, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.20)
+        split = rtl_row(doc_950, swap_badge, doc_590, buff=0.16)
+        clash = _takeaway_strip("خطأ استشهاد أم وثيقة أخرى لم تُنشر؟", GOLD, width=11.10)
+        body = rtl_stack(split, clash, buff=0.28, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.16)
+
+        _attach_pulse_glow(self, swap_ring, base_op=0.78, amp=0.20, freq=2.8)
+        _attach_float(self, doc_950, amp=0.025, freq=1.4)
+        _attach_float(self, doc_590, amp=0.025, freq=1.4, phase=1.5)
 
         cine(
             self,
             plate_mob,
             [
                 (hdr, "right", "s52.question"),
-                (cited_col, "right", "s52.cited"),
-                (official_col, "right", "s52.published"),
+                (doc_950, "right", "s52.cited"),
+                (swap_badge, "pop", "s52.clash"),
+                (doc_590, "right", "s52.published"),
                 (clash, "up", "s52.clash"),
             ],
         )
@@ -559,7 +717,7 @@ class S52Number950vs590(ShotScene):
 
 
 class S52bStaff300to600(ShotScene):
-    """Honest full-width scale bars: ~300 start, ~600 target (no date) vs ~4,000 Authority staff."""
+    """Honest full-width RTL bars + Proportional Workforce Block Scale Strip (3 vs 6 vs 40 blocks)."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -592,13 +750,27 @@ class S52bStaff300to600(ShotScene):
             ],
             max_value=float(RESEARCH_AUTHORITY_STAFF_APPROX),
             width=11.10,
-            bar_height=0.24,
-            row_buff=0.20,
+            bar_height=0.18,
+            row_buff=0.10,
             label_size=38,
         )
+
+        # Concrete Visual Object: Workforce Unit Scale Strip (each block = 100 staff)
+        blocks = VGroup()
+        for i in range(40):
+            col = SKY if i < 3 else (GOLD if i < 6 else TEAL)
+            b = RoundedRectangle(corner_radius=0.03, width=0.20, height=0.22, fill_color=col, fill_opacity=0.92, stroke_width=0)
+            b.next_to([(19.5 - i) * 0.275, 0, 0], ORIGIN, buff=0)
+            blocks.add(b)
+        blocks.next_to([0, 0, 0], ORIGIN, buff=0)
+
         q_note = _takeaway_strip("مركز الوزارة أم مع المنقولين؟", CORAL, width=11.10)
-        body = rtl_stack(bars, q_note, buff=0.32, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.18)
+        body = rtl_stack(bars, blocks, q_note, buff=0.16, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.12)
+
+        _attach_float(self, blocks, amp=0.025, freq=1.8)
+        for idx, blk in enumerate(blocks[:6]):
+            _attach_pulse_glow(self, blk, base_op=0.88, amp=0.12, freq=2.6, phase=idx * 0.4)
 
         cine(
             self,
@@ -608,6 +780,7 @@ class S52bStaff300to600(ShotScene):
                 (bars.rows[0], "right", "s52b.start300"),
                 (bars.rows[1], "right", "s52b.to600"),
                 (bars.rows[2], "right", "s52b.staff4000"),
+                (blocks, "grow", "s52b.staff4000"),
                 (q_note, "up", "s52b.question"),
             ],
         )
@@ -617,13 +790,13 @@ class S52bStaff300to600(ShotScene):
 
 
 class S53PostsBeforeBudget(ShotScene):
-    """Posts announced before budget: asymmetric editorial split (no double question-mark box)."""
+    """Realistic Redacted Fiscal Ledger Prop (filled posts + redacted '???' cost) + cost audit."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "crane_night.jpg",
             focus=(0.5, 0.5),
-            darken=0.38,
+            darken=0.42,
             tint=0.40,
             sat=0.65,
             blur=5.2,
@@ -640,32 +813,42 @@ class S53PostsBeforeBudget(ShotScene):
             title_size=48,
         )
 
-        # Primary RIGHT (GOLD hero)
-        r_hero = ar_title("بلا ميزانية", size=60, color=GOLD, max_width=5.2, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        r_sub = ar_title("مناصب قبل الكلفة", size=38, color=CREAM, max_width=5.2, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        r_stack = rtl_stack(r_hero, _hairline(4.8, GOLD, 0.5), r_sub, buff=0.32, aligned_edge=RIGHT)
-        primary = rtl_row(_accent_rail(max(3.0, float(r_stack.height) + 0.30), GOLD, width=0.11), r_stack, buff=0.30)
+        # Concrete Visual Object on RIGHT: Official Fiscal Ledger Prop with Redacted Total Cost
+        ledger = RoundedRectangle(corner_radius=0.16, width=5.35, height=4.05, fill_color=_SURFACE_DARK, fill_opacity=0.94, stroke_color=GOLD, stroke_width=3.0)
+        ledger_top = Rectangle(width=5.35, height=0.44, fill_color=GOLD, fill_opacity=0.24, stroke_width=0).align_to(ledger, UP)
+        r_hero = ar_title("بلا ميزانية", size=52, color=GOLD, max_width=4.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
 
-        sep = _accent_rail(3.4, GOLD, width=0.03)
-        sep.set_fill(opacity=0.40)
+        # Ledger rows: filled appointment bars vs redacted total-cost bar
+        row_a = RoundedRectangle(corner_radius=0.05, width=4.45, height=0.28, fill_color=TEAL, fill_opacity=0.30, stroke_color=TEAL, stroke_width=1.4)
+        row_b = RoundedRectangle(corner_radius=0.05, width=4.45, height=0.28, fill_color=TEAL, fill_opacity=0.30, stroke_color=TEAL, stroke_width=1.4)
+        redact_bar = RoundedRectangle(corner_radius=0.08, width=4.45, height=0.72, fill_color="#3A1025", fill_opacity=0.95, stroke_color=CORAL, stroke_width=2.6)
+        redact_lbl = bignum("???  د.ع", size=44, color=CORAL).next_to(redact_bar, ORIGIN, buff=0)
+        redact_grp = VGroup(redact_bar, redact_lbl)
+
+        ledger_content = rtl_stack(r_hero, row_a, row_b, redact_grp, buff=0.24, aligned_edge=RIGHT).next_to(ledger.get_center() + DOWN * 0.10, ORIGIN, buff=0)
+        scan = Line([ledger.get_left()[0] + 0.20, redact_bar.get_y(), 0], [ledger.get_right()[0] - 0.20, redact_bar.get_y(), 0], color=CORAL, stroke_width=2.6, stroke_opacity=0.75)
+        ledger_prop = VGroup(ledger, ledger_top, ledger_content, scan)
 
         # Secondary LEFT (CORAL 3 single-line bullets)
-        l_head = ar_title("كلفة مجهولة", size=44, color=CORAL, max_width=5.1, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_b1 = _bullet_line("مناصب ورواتب", CORAL, max_width=5.1, size=38)
-        l_b2 = _bullet_line("بلا كلفة معلنة", CORAL, max_width=5.1, size=38)
-        l_b3 = _bullet_line("من أين تُدفع؟", GOLD, max_width=5.1, size=38)
-        l_stack = rtl_stack(l_head, _hairline(4.7, CORAL, 0.48), l_b1, l_b2, l_b3, buff=0.26, aligned_edge=RIGHT)
-        secondary = rtl_row(_accent_rail(float(l_stack.height) + 0.16, CORAL, width=0.09), l_stack, buff=0.28)
+        l_head = ar_title("كلفة مجهولة", size=44, color=CORAL, max_width=4.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        l_b1 = _bullet_line("مناصب ورواتب", CORAL, max_width=4.8, size=38)
+        l_b2 = _bullet_line("بلا كلفة معلنة", CORAL, max_width=4.8, size=38)
+        l_b3 = _bullet_line("من أين تُدفع؟", GOLD, max_width=4.8, size=38)
+        l_stack = rtl_stack(l_head, _hairline(4.4, CORAL, 0.48), l_b1, l_b2, l_b3, buff=0.28, aligned_edge=RIGHT)
+        secondary = rtl_row(_accent_rail(float(l_stack.height) + 0.18, CORAL, width=0.09), l_stack, buff=0.24)
 
-        split = rtl_row(primary, sep, secondary, buff=0.38)
-        grid.place_in_body(split, header_mob=hdr, gap=0.24)
+        split = rtl_row(ledger_prop, secondary, buff=0.44)
+        grid.place_in_body(split, header_mob=hdr, gap=0.20)
+
+        _attach_pulse_glow(self, redact_bar, base_op=0.75, amp=0.22, freq=2.8)
+        _attach_scan_line(self, scan, axis="y", span=0.55, speed=2.2)
 
         cine(
             self,
             plate_mob,
             [
                 (hdr, "right", "s53.building"),
-                (primary, "zoom", "s53.late"),
+                (ledger_prop, "zoom", "s53.late"),
                 (secondary, "up", "s53.crane"),
             ],
         )
@@ -681,21 +864,21 @@ class S53PostsBeforeBudget(ShotScene):
 
 
 class S53BBudgetTax10(ShotScene):
-    """2027 circulated draft: commanding Marsoumi portrait on RIGHT + borderless 10% tax hierarchy."""
+    """Marsoumi portrait on RIGHT + Realistic 3D Smartphone Hardware Mockup (Iraq Pass style) & 10% tax."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "filecabinets.jpg",
             focus=(0.5, 0.45),
-            darken=0.52,
+            darken=0.54,
             tint=0.34,
             sat=0.80,
             blur=2.0,
             scrims=(
                 ("top", 0.86, 0.48),
                 ("bottom", 0.88, 0.50),
-                ("left", 0.80, 0.54),
-                ("right", 0.74, 0.50),
+                ("left", 0.82, 0.56),
+                ("right", 0.76, 0.52),
             ),
             glow=(0.5, 0.42, (240, 180, 41), 28),
         )
@@ -708,30 +891,38 @@ class S53BBudgetTax10(ShotScene):
 
         portrait = framed_portrait_clean(
             "نبيل المرسومي.png",
-            width=2.80,
-            height=4.20,
+            width=2.65,
+            height=3.98,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.20),
         )
-        speaker_name = ar_title(
-            "نبيل المرسومي",
-            size=48,
-            color=GOLD,
-            max_width=7.8,
-            alignment="RIGHT",
-            max_lines=1,
-            strict_single_line=True,
+
+        # Concrete Visual Object: Realistic 3D Hardware Smartphone (like Iraq Pass!)
+        phone = CH05_PLATES.phone_obj(
+            width=2.10,
+            top=(20, 90, 92),
+            bottom=(16, 10, 62),
+            rim=(240, 180, 41),
+            tilt=-4,
+            screen_title="ضريبة 10%",
+            screen_subtitle="نقال وإنترنت",
         )
+
+        speaker_name = ar_title("نبيل المرسومي", size=44, color=GOLD, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True)
         tax_row = rtl_row(
-            _accent_rail(0.64, TEAL, width=0.09),
+            _accent_rail(0.62, TEAL, width=0.09),
             bignum("10%", size=50, color=TEAL),
-            ar_title("ضريبة نقال وإنترنت", size=38, color=CREAM, max_width=5.8, alignment="RIGHT", max_lines=1, strict_single_line=True),
-            buff=0.22,
+            ar_title("نقال وإنترنت", size=38, color=CREAM, max_width=3.6, alignment="RIGHT", max_lines=1, strict_single_line=True),
+            buff=0.18,
         )
-        q_row = _bullet_line("المرسومي: فرض جديد؟", CORAL, max_width=7.8, size=38)
-        col = rtl_stack(speaker_name, _hairline(7.4, GOLD, 0.48), tax_row, q_row, buff=0.34, aligned_edge=RIGHT)
-        grid.speaker_split(portrait, col, portrait_side="RIGHT", buff=0.52, header_mob=hdr, gap=0.18)
+        q_row = _bullet_line("فرض جديد؟", CORAL, max_width=5.4, size=38)
+        col = rtl_stack(speaker_name, _hairline(5.1, GOLD, 0.48), tax_row, q_row, buff=0.30, aligned_edge=RIGHT)
+
+        split = rtl_row(portrait, col, phone, buff=0.34)
+        grid.place_in_body(split, header_mob=hdr, gap=0.18)
+
+        _attach_float(self, phone, amp=0.045, freq=1.6)
 
         cine(
             self,
@@ -739,6 +930,7 @@ class S53BBudgetTax10(ShotScene):
             [
                 (hdr, "right", "s53b.draft"),
                 (portrait, "right", "s53b.draft"),
+                (phone, "grow", "s53b.ten"),
                 (speaker_name, "right", "s53b.draft"),
                 (tax_row, "zoom", "s53b.ten"),
                 (q_row, "up", "s53b.description"),
@@ -750,13 +942,13 @@ class S53BBudgetTax10(ShotScene):
 
 
 class S53ETwoBudgetDates(ShotScene):
-    """Vertical 3-station RTL timeline of 2027 budget cabinet dates + clean unboxed status column."""
+    """Vertical 3-Station RTL Timeline with flowing pulse + Draft Budget Dossier Prop with Stamp."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s53e_budget_2027_dates.jpg",
             focus=(0.50, 0.48),
-            darken=0.38,
+            darken=0.44,
             tint=0.38,
             sat=0.72,
             blur=2.0,
@@ -779,35 +971,41 @@ class S53ETwoBudgetDates(ShotScene):
             ],
             orientation="vertical",
             accent=GOLD,
-            max_item_width=6.0,
+            max_item_width=5.8,
             label_size=38,
             tag_size=42,
             buff=0.26,
         )
 
-        sep = _accent_rail(3.7, GOLD, width=0.03)
-        sep.set_fill(opacity=0.40)
+        # Concrete Visual Object on LEFT: Draft Budget Document Prop with "مسودة" Stamp
+        doc = RoundedRectangle(corner_radius=0.16, width=4.65, height=4.15, fill_color=_SURFACE_DARK, fill_opacity=0.94, stroke_color=CORAL, stroke_width=2.8)
+        doc_top = Rectangle(width=4.65, height=0.28, fill_color=CORAL, fill_opacity=0.26, stroke_width=0).align_to(doc, UP)
+        s_head = ar_title("حالة الموازنة", size=42, color=CORAL, max_width=4.2, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        s_b1 = _bullet_line("مسودة فقط", CORAL, max_width=4.2, size=38)
+        s_b2 = _bullet_line("لم تُصوَّت بعد", GOLD, max_width=4.2, size=38)
+        stamp_bg = RoundedRectangle(corner_radius=0.08, width=2.95, height=0.72, fill_color="#3A1025", fill_opacity=0.95, stroke_color=CORAL, stroke_width=2.4)
+        stamp_t = ar_title("بلا تصويت", size=38, color=CORAL, max_width=2.70, alignment="CENTER", max_lines=1, strict_single_line=True).next_to(stamp_bg, ORIGIN, buff=0)
+        stamp = VGroup(stamp_bg, stamp_t)
+        doc_content = rtl_stack(s_head, _hairline(4.0, CORAL, 0.48), s_b1, s_b2, stamp, buff=0.22, aligned_edge=RIGHT).next_to(doc.get_center() + DOWN * 0.16, ORIGIN, buff=0)
+        summary = VGroup(doc, doc_top, doc_content)
 
-        # Secondary LEFT: unboxed status column (zero wrapped bullets!)
-        s_head = ar_title("حالة الموازنة", size=44, color=CORAL, max_width=4.6, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        s_b1 = _bullet_line("مسودة فقط", CORAL, max_width=4.6, size=38)
-        s_b2 = _bullet_line("لم تُصوَّت بعد", CORAL, max_width=4.6, size=38)
-        s_stack = rtl_stack(s_head, _hairline(4.2, CORAL, 0.5), s_b1, s_b2, buff=0.34, aligned_edge=RIGHT)
-        summary = rtl_row(_accent_rail(float(s_stack.height) + 0.22, CORAL, width=0.09), s_stack, buff=0.26)
+        split = rtl_row(tl, summary, buff=0.44)
+        grid.place_in_body(split, header_mob=hdr, gap=0.20)
 
-        split = rtl_row(tl, sep, summary, buff=0.38)
-        grid.place_in_body(split, header_mob=hdr, gap=0.22)
+        tl_line = Line(tl.rail.get_top(), tl.rail.get_bottom(), stroke_opacity=0)
+        tl_pkts = _attach_flow_packets(self, tl_line, color=GOLD, count=2, radius=0.06, speed=0.48)
+        _attach_pulse_glow(self, stamp_bg, base_op=0.78, amp=0.20, freq=2.6)
 
         cine(
             self,
             plate_mob,
             [
                 (hdr, "right", "s53e.discussed"),
-                (tl.rail, "create", "s53e.discussed"),
+                (VGroup(tl.rail, tl_line, tl_pkts), "create", "s53e.discussed"),
                 (tl.rows[0], "right", "s53e.discussed"),
                 (tl.rows[1], "right", "s53e.statement"),
                 (tl.rows[2], "right", "s53e.update"),
-                (summary, "up", "s53e.two"),
+                (summary, "grow", "s53e.two"),
             ],
         )
 
@@ -816,14 +1014,14 @@ class S53ETwoBudgetDates(ShotScene):
 
 
 class S53FCelebrityAdFees(ShotScene):
-    """Draft celebrity & creator ad fees: clean asymmetric editorial split (zero wrap, zero void)."""
+    """Realistic 3D Hardware Smartphone (Iraq Pass style) showing Ad Feed + 'بلا نسبة' fee audit."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s53f_celebrity_ad_fees.jpg",
             focus=(0.50, 0.48),
-            darken=0.50,
-            tint=0.32,
+            darken=0.52,
+            tint=0.34,
             sat=0.84,
             blur=1.6,
             scrims=(("top", 0.88, 0.50), ("bottom", 0.90, 0.52)),
@@ -836,24 +1034,33 @@ class S53FCelebrityAdFees(ShotScene):
             title_size=48,
         )
 
-        # Primary RIGHT (CORAL hero)
-        r_hero = ar_title("بلا نسبة", size=64, color=CORAL, max_width=5.0, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        r_sub = ar_title("بلا رقم منشور", size=38, color=CREAM, max_width=5.0, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        r_stack = rtl_stack(r_hero, _hairline(4.6, CORAL, 0.5), r_sub, buff=0.32, aligned_edge=RIGHT)
-        primary = rtl_row(_accent_rail(max(3.0, float(r_stack.height) + 0.30), CORAL, width=0.11), r_stack, buff=0.30)
+        # Concrete Visual Object on LEFT: Realistic 3D Smartphone (like Iraq Pass!)
+        phone = CH05_PLATES.phone_obj(
+            width=2.05,
+            top=(72, 24, 58),
+            bottom=(16, 10, 62),
+            rim=(251, 113, 133),
+            tilt=4,
+            screen_title="إعلان مموّل",
+            screen_subtitle="بلا نسبة منشورة",
+        )
+        fee_pill = RoundedRectangle(corner_radius=0.14, width=1.85, height=0.64, fill_color="#3A1025", fill_opacity=0.95, stroke_color=CORAL, stroke_width=2.6)
+        fee_txt = bignum("% ؟", size=40, color=CORAL).next_to(fee_pill, ORIGIN, buff=0)
+        fee_badge = VGroup(fee_pill, fee_txt).next_to(phone, UP, buff=0.14)
+        phone_unit = Group(phone, fee_badge)
 
-        sep = _accent_rail(3.4, GOLD, width=0.03)
-        sep.set_fill(opacity=0.40)
+        # Primary RIGHT: Hero "بلا نسبة" + single-line details
+        r_hero = ar_title("بلا نسبة", size=62, color=CORAL, max_width=7.4, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        l_b1 = _bullet_line("رسوم مقترحة على الإعلانات", GOLD, max_width=7.4, size=38)
+        l_b2 = _bullet_line("مسودة بلا رقم منشور", CREAM, max_width=7.4, size=38)
+        r_stack = rtl_stack(r_hero, _hairline(6.8, CORAL, 0.50), l_b1, l_b2, buff=0.34, aligned_edge=RIGHT)
+        primary = rtl_row(_accent_rail(float(r_stack.height) + 0.24, CORAL, width=0.11), r_stack, buff=0.30)
 
-        # Secondary LEFT (GOLD single-line details)
-        l_head = ar_title("إعلانات المشاهير", size=44, color=GOLD, max_width=5.3, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_b1 = _bullet_line("رسوم مقترحة", GOLD, max_width=5.3, size=38)
-        l_b2 = _bullet_line("بلا نسبة منشورة", GOLD, max_width=5.3, size=38)
-        l_stack = rtl_stack(l_head, _hairline(4.9, GOLD, 0.5), l_b1, l_b2, buff=0.34, aligned_edge=RIGHT)
-        secondary = rtl_row(_accent_rail(float(l_stack.height) + 0.22, GOLD, width=0.09), l_stack, buff=0.28)
+        split = rtl_row(primary, phone_unit, buff=0.54)
+        grid.place_in_body(split, header_mob=hdr, gap=0.18)
 
-        split = rtl_row(primary, sep, secondary, buff=0.38)
-        grid.place_in_body(split, header_mob=hdr, gap=0.26)
+        _attach_float(self, phone, amp=0.045, freq=1.6)
+        _attach_pulse_glow(self, fee_pill, base_op=0.80, amp=0.18, freq=2.8)
 
         cine(
             self,
@@ -861,7 +1068,7 @@ class S53FCelebrityAdFees(ShotScene):
             [
                 (hdr, "right", "s53f.fees"),
                 (primary, "zoom", "s53f.norate"),
-                (secondary, "up", "s53f.creators"),
+                (phone_unit, "grow", "s53f.creators"),
             ],
         )
 
@@ -870,13 +1077,13 @@ class S53FCelebrityAdFees(ShotScene):
 
 
 class S53CArticle19Retain80(ShotScene):
-    """Article 19 draft authority: hero 3D RTL radial gauge (80%) on RIGHT + borderless breakdown."""
+    """Hero 3D Radial Gauge (80%) with rotating orbital dial + animated 80%/20% retention pipeline."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s53c_article19_retain80.jpg",
             focus=(0.5, 0.5),
-            darken=0.38,
+            darken=0.42,
             tint=0.40,
             sat=0.65,
             blur=5.0,
@@ -895,11 +1102,11 @@ class S53CArticle19Retain80(ShotScene):
             title_size=48,
         )
 
-        # Primary RIGHT: commanding 3D radial gauge (80%)
+        # Primary RIGHT: commanding 3D radial gauge (80%) + rotating orbital telemetry ring
         gauge = radial_gauge_3d(
             0.80,
-            outer_radius=1.82,
-            inner_radius=1.28,
+            outer_radius=1.78,
+            inner_radius=1.24,
             depth=0.36,
             color=GOLD,
             track_color="#3A2468",
@@ -909,33 +1116,39 @@ class S53CArticle19Retain80(ShotScene):
             subtitle_size=38,
             tilt_deg=(18.0, 0.0),
         )
+        orbit_ring = _orbital_telemetry_ring(radius=1.84, color=GOLD, accent=TEAL).next_to(gauge.get_center() + UP * 0.44, ORIGIN, buff=0)
+        gauge_unit = VGroup(orbit_ring, gauge)
 
-        # Secondary LEFT: clean borderless breakdown (zero icon spam!)
-        art_title = ar_title(
-            "المادة 19 لسنة 2027",
-            size=46,
-            color=GOLD,
-            max_width=6.4,
-            alignment="RIGHT",
-            max_lines=1,
-            strict_single_line=True,
-        )
-        p1 = _bullet_line("فرض وتعديل الرسوم", GOLD, max_width=6.4, size=38)
-        p2 = _bullet_line("للمحافظين والوزراء", TEAL, max_width=6.4, size=38)
-        detail_stack = rtl_stack(art_title, _hairline(6.0, GOLD, 0.48), p1, p2, buff=0.34, aligned_edge=RIGHT)
-        detail = rtl_row(_accent_rail(float(detail_stack.height) + 0.22, GOLD, width=0.09), detail_stack, buff=0.28)
+        # Secondary LEFT: Article 19 breakdown + live 80%/20% retention split bar
+        art_title = ar_title("المادة 19 لسنة 2027", size=44, color=GOLD, max_width=6.0, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        p1 = _bullet_line("فرض وتعديل الرسوم", GOLD, max_width=6.0, size=38)
+        p2 = _bullet_line("للمحافظين والوزراء", TEAL, max_width=6.0, size=38)
 
-        split = rtl_row(gauge, detail, buff=0.60)
-        grid.place_in_body(split, header_mob=hdr, gap=0.20)
+        # Animated 80% retain vs 20% treasury flow bar
+        bar_bg = RoundedRectangle(corner_radius=0.08, width=5.8, height=0.30, fill_color="#2A1C4E", fill_opacity=0.90, stroke_color=GOLD, stroke_width=1.6, stroke_opacity=0.55)
+        bar_80 = RoundedRectangle(corner_radius=0.08, width=5.8 * 0.80, height=0.30, fill_color=GOLD, fill_opacity=0.95, stroke_width=0).align_to(bar_bg, RIGHT)
+        bar_20 = RoundedRectangle(corner_radius=0.08, width=5.8 * 0.18, height=0.30, fill_color=TEAL, fill_opacity=0.88, stroke_width=0).align_to(bar_bg, LEFT)
+        flow_ln = Line(bar_80.get_right() + LEFT * 0.08, bar_80.get_left() + RIGHT * 0.08, stroke_opacity=0)
+        flow_pkts = _attach_flow_packets(self, flow_ln, color=CREAM, count=3, radius=0.05, speed=0.58)
+        split_bar = VGroup(bar_bg, bar_80, bar_20, flow_ln, flow_pkts)
+
+        detail_stack = rtl_stack(art_title, _hairline(5.8, GOLD, 0.48), p1, p2, split_bar, buff=0.28, aligned_edge=RIGHT)
+        detail = rtl_row(_accent_rail(float(detail_stack.height) + 0.18, GOLD, width=0.09), detail_stack, buff=0.26)
+
+        split = rtl_row(gauge_unit, detail, buff=0.52)
+        grid.place_in_body(split, header_mob=hdr, gap=0.16)
+
+        _attach_spin(self, orbit_ring, rate=0.36)
+        _attach_float(self, gauge, amp=0.03, freq=1.4)
 
         cine(
             self,
             plate_mob,
             [
                 (hdr, "right", "s53c.article"),
-                (gauge, "grow", "s53c.eighty"),
+                (gauge_unit, "grow", "s53c.eighty"),
                 (art_title, "right", "s53c.who"),
-                (VGroup(p1, p2), "up", "s53c.who"),
+                (VGroup(p1, p2, split_bar), "up", "s53c.who"),
             ],
         )
 
@@ -944,13 +1157,13 @@ class S53CArticle19Retain80(ShotScene):
 
 
 class S53DTax20CancelledVs10(ShotScene):
-    """True 20:10 full-width RTL bar comparison: judicially cancelled 20% vs draft 10%."""
+    """Honest 20:10 RTL bars + Judicial-Cancel vs Draft Status Stamps & Animated Comparison Caliper."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "documents.jpg",
             focus=(0.50, 0.48),
-            darken=0.50,
+            darken=0.52,
             tint=0.36,
             sat=0.78,
             blur=1.6,
@@ -964,6 +1177,20 @@ class S53DTax20CancelledVs10(ShotScene):
             title_size=48,
         )
 
+        # Concrete Visual Object: Dual Status Stamp Badges (أُلغيت قضائياً vs مسودة 2027)
+        def _status_stamp(code: str, lbl: str, col: str) -> VGroup:
+            box = RoundedRectangle(corner_radius=0.14, width=5.25, height=0.84, fill_color=_SURFACE_DARK, fill_opacity=0.92, stroke_color=col, stroke_width=2.6)
+            row = rtl_row(
+                bignum(code, size=46, color=col),
+                ar_title(lbl, size=38, color=CREAM, max_width=3.6, alignment="RIGHT", max_lines=1, strict_single_line=True),
+                buff=0.20,
+            ).next_to(box, ORIGIN, buff=0)
+            return VGroup(box, row)
+
+        st_cancel = _status_stamp("✕ 20%", "أُلغيت قضائياً", CORAL)
+        st_draft = _status_stamp("◷ 10%", "مسودة 2027", TEAL)
+        stamps_row = rtl_row(st_cancel, st_draft, buff=0.52)
+
         bars = bar_chart_rtl(
             [
                 ("أُلغيت قضائياً (أيار 2026)", 20, "20%", CORAL),
@@ -971,21 +1198,26 @@ class S53DTax20CancelledVs10(ShotScene):
             ],
             max_value=100.0,
             width=11.10,
-            bar_height=0.30,
-            row_buff=0.34,
+            bar_height=0.22,
+            row_buff=0.16,
             label_size=38,
             is_percent=True,
         )
         basis = _takeaway_strip("أساس الحساب يختلف كلياً بين النسبتين", GOLD, width=11.10)
-        body = rtl_stack(bars, basis, buff=0.44, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.24)
+        body = rtl_stack(stamps_row, bars, basis, buff=0.20, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.12)
+
+        _attach_pulse_glow(self, st_cancel[0], base_op=0.76, amp=0.20, freq=2.6)
+        _attach_pulse_glow(self, st_draft[0], base_op=0.76, amp=0.20, freq=2.6, phase=1.3)
 
         cine(
             self,
             plate_mob,
             [
                 (hdr, "right", "s53d.twenty"),
+                (st_cancel, "pop", "s53d.cancelled"),
                 (bars.rows[0], "right", "s53d.cancelled"),
+                (st_draft, "pop", "s53d.ten"),
                 (bars.rows[1], "right", "s53d.ten"),
                 (basis, "up", "s53d.basis"),
             ],
