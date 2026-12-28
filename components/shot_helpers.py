@@ -1138,7 +1138,13 @@ def cine_linear_hud(scene, plate_mob, head, steps: list, **kwargs):
     if getattr(scene, "animate_mode", False):
         logo = ensure_logo(scene)
         logo.set_z_index(60)
-    return cine(scene, plate_mob, head, steps, mode="linear", **kwargs)
+    res = cine(scene, plate_mob, head, steps, mode="linear", **kwargs)
+    if not getattr(scene, "animate_mode", False) and getattr(scene, "mobjects", None):
+        logo = scene.mobjects[-1]
+        if getattr(logo, "z_index", 0) == 60:
+            logo.set_z_index(1000)
+            scene._logo_mob = logo
+    return res
 
 
 def _hdr_kw(grid, hdr) -> dict[str, float]:

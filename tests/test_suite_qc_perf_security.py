@@ -489,6 +489,7 @@ def test_subprocess_timeouts_and_canonical_pipeline_dedup():
     #    components/plates.py, and components/realmedia.py must pass an explicit timeout=.
     pipeline_files = sorted((REPO_ROOT / "pipeline").glob("*.py"))
     component_files = sorted((REPO_ROOT / "components").glob("*.py"))
+    video_files = sorted((REPO_ROOT / "videos").rglob("*.py"))
     checked_files = pipeline_files + [
         REPO_ROOT / "components" / "plates.py",
         REPO_ROOT / "components" / "realmedia.py",
@@ -496,7 +497,7 @@ def test_subprocess_timeouts_and_canonical_pipeline_dedup():
     missing_timeout: list[str] = []
     top_level_defs: dict[str, list[str]] = defaultdict(list)
 
-    for path in pipeline_files + component_files:
+    for path in pipeline_files + component_files + video_files:
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         rel = path.relative_to(REPO_ROOT).as_posix()
         for node in tree.body:
@@ -520,9 +521,9 @@ def test_subprocess_timeouts_and_canonical_pipeline_dedup():
 
     assert not missing_timeout, f"Unbounded subprocess calls without timeout=: {missing_timeout}"
 
-    # 2. Zero duplicate top-level helper definitions across pipeline/ and components/
+    # 2. Zero duplicate top-level helper definitions across pipeline/, components/, and videos/
     dups = {fn: files for fn, files in top_level_defs.items() if len(files) > 1}
-    assert not dups, f"Duplicate top-level functions across pipeline/ & components/: {dups}"
+    assert not dups, f"Duplicate top-level functions across pipeline/, components/ & videos/: {dups}"
 
     # 3. Canonical identity of deduplicated helpers (finalize.py retired into audio_master.py)
     assert not (REPO_ROOT / "pipeline" / "finalize.py").exists()

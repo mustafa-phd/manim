@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
@@ -73,7 +74,9 @@ def test_all_14_chapters_shots_and_drivers_integrity():
         for node in tree.body:
             if isinstance(node, ast.ClassDef) and node.name.startswith("S"):
                 bases = {b.id for b in node.bases if isinstance(b, ast.Name)}
-                assert "ThreeDScene" in bases, f"{shot_path.name}:{node.name} must inherit ThreeDScene"
+                assert bases == {"ShotScene"}, (
+                    f"{shot_path.name}:{node.name} must inherit exclusively from ShotScene (got {sorted(bases)})"
+                )
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
                 name = node.func.attr if isinstance(node.func, ast.Attribute) else (node.func.id if isinstance(node.func, ast.Name) else "")
@@ -370,23 +373,25 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
 def test_wave29a_fail_fast_plates_frame_linter_and_percent_bar_scale(tmp_path, monkeypatch):
     """Verify Wave 29A contracts: fail-fast plates, FrameLinter/ShotScene, decoupling, and truthful % bar scale."""
     import components
-    from components import plates, realmedia
     from pipeline import common
 
     # 1. Fail-fast photographic plate contract: missing assets raise FileNotFoundError & never write indigo cache
-    with pytest.raises(FileNotFoundError, match="missing_photo.jpg"):
-        plates.open_asset_rgb(tmp_path, "ch01", "missing_photo.jpg", allow_remote=False)
+    if importlib.util.find_spec("PIL") is not None:
+        from components import plates, realmedia
 
-    engine = plates.ChapterPlateEngine("ch01", real_root=tmp_path, offline=True)
-    with pytest.raises(FileNotFoundError, match="nonexistent_plate.jpg"):
-        engine.open("nonexistent_plate.jpg")
+        with pytest.raises(FileNotFoundError, match="missing_photo.jpg"):
+            plates.open_asset_rgb(tmp_path, "ch01", "missing_photo.jpg", allow_remote=False)
 
-    cache_dir = tmp_path / "bg_cache"
-    monkeypatch.setattr(realmedia, "GRADED", cache_dir)
-    monkeypatch.setattr(realmedia, "REAL", tmp_path / "bgs")
-    with pytest.raises(FileNotFoundError, match="nonexistent_bg_plate_xyz"):
-        realmedia.render_bg_plate("nonexistent_bg_plate_xyz")
-    assert not list(cache_dir.glob("*")), "Fail-fast render_bg_plate must never write an indigo fallback to cache"
+        engine = plates.ChapterPlateEngine("ch01", real_root=tmp_path, offline=True)
+        with pytest.raises(FileNotFoundError, match="nonexistent_plate.jpg"):
+            engine.open("nonexistent_plate.jpg")
+
+        cache_dir = tmp_path / "bg_cache"
+        monkeypatch.setattr(realmedia, "GRADED", cache_dir)
+        monkeypatch.setattr(realmedia, "REAL", tmp_path / "bgs")
+        with pytest.raises(FileNotFoundError, match="nonexistent_bg_plate_xyz"):
+            realmedia.render_bg_plate("nonexistent_bg_plate_xyz")
+        assert not list(cache_dir.glob("*")), "Fail-fast render_bg_plate must never write an indigo fallback to cache"
 
     # 2. Architectural decoupling & FrameLinter/ShotScene hierarchy (AST verified headlessly)
     plates_src = (REPO_ROOT / "components" / "plates.py").read_text(encoding="utf-8")

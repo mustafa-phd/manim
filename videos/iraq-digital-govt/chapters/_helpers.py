@@ -57,6 +57,7 @@ from components.shot_helpers import (
     SMPTE_TOP_BUFF as SMPTE_SAFE_EDGE_BUFF,
     ChapterPlateEngine,
     cine as _cine,
+    cine_linear_hud,
     cue_word_timestamps as _cue_word_timestamps,
     lock_2d_hud as _lock_2d_hud,
     play_rehook_beat,
@@ -169,17 +170,6 @@ lock_2d_hud = partial(_lock_2d_hud, replace=True)
 show_cued = partial(_show_shot, lock_hud=True)
 cine_cued_hud = partial(_cine, mode="cued")
 cine_graph_hud = partial(_cine, mode="graph")
-def cine_linear_hud(scene, *args, **kwargs):
-    """Linear HUD runner delegating to `components.shot_helpers.cine_linear_hud` with logo lint registration."""
-    from components.shot_helpers import cine_linear_hud as _shot_cine_linear_hud
-
-    res = _shot_cine_linear_hud(scene, *args, **kwargs)
-    if not getattr(scene, "animate_mode", False) and getattr(scene, "mobjects", None):
-        logo = scene.mobjects[-1]
-        if getattr(logo, "z_index", 0) == 60:
-            logo.set_z_index(1000)
-            scene._logo_mob = logo
-    return res
 cue_word_timestamps = partial(_cue_word_timestamps, relative=True)
 play_pill_rehook = partial(play_rehook_beat, style="pill")
 
