@@ -402,11 +402,11 @@ class S35FarFromSecond(ShotScene):
         plate_mob = CH05_PLATES.plate2(
             "s35_digital_vs_oil_gap.jpg",
             focus=(0.5, 0.45),
-            darken=0.46,
+            darken=0.38,
             tint=0.34,
             sat=0.60,
             blur=3.4,
-            scrims=(("top", 0.84, 0.46), ("bottom", 0.88, 0.50)),
+            scrims=(("top", 0.84, 0.46), ("bottom", 0.88, 0.50), ("left", 0.55, 0.35)),
             glow=(0.72, 0.35, (240, 180, 41), 32),
         )
         grid = rtl_grid()
