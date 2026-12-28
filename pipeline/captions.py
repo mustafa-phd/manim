@@ -20,6 +20,9 @@ import argparse
 import re
 import sys
 from pathlib import Path
+from xml.sax.saxutils import escape as _xml_escape
+
+IMSC1_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1/text"
 
 NON_SPEECH_CUES_AR: tuple[str, ...] = (
     "[موسيقى تمهيدية]",
@@ -580,6 +583,72 @@ def write_vtt(
     Path(path).write_text("\n".join(blocks), encoding="utf-8")
 
 
+def render_imsc1_xml(
+    cues,
+    *,
+    language: str = "ar",
+    direction: str | None = None,
+    apply_rtl: bool = True,
+) -> str:
+    """Render cues to W3C IMSC1 Text Profile (TTML) XML with explicit RTL BiDi support."""
+    lang = str(language or "ar").strip()
+    is_rtl = (direction or ("rtl" if lang.lower().startswith(("ar", "he", "fa", "ur")) else "ltr")).strip().lower()
+    text_dir = "rtl" if is_rtl == "rtl" else "ltr"
+    lines_out = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<tt xmlns="http://www.w3.org/ns/ttml"',
+        '    xmlns:ttp="http://www.w3.org/ns/ttml#parameter"',
+        '    xmlns:tts="http://www.w3.org/ns/ttml#styling"',
+        f'    ttp:profile="{IMSC1_TEXT_PROFILE_URI}"',
+        f'    xml:lang="{_xml_escape(lang)}"',
+        '    ttp:timeBase="media">',
+        "  <head>",
+        "    <styling>",
+        '      <style xml:id="defaultStyle"',
+        '             tts:fontFamily="Noto Kufi Arabic, sans-serif"',
+        '             tts:color="#F4F6FA"',
+        '             tts:backgroundColor="rgba(10, 14, 24, 0.85)"',
+        '             tts:textAlign="center"',
+        f'             tts:direction="{text_dir}"',
+        '             tts:unicodeBidi="embed"/>',
+        "    </styling>",
+        "    <layout>",
+        '      <region xml:id="bottomRegion"',
+        '              tts:origin="10% 80%"',
+        '              tts:extent="80% 15%"',
+        '              tts:displayAlign="after"/>',
+        "    </layout>",
+        "  </head>",
+        '  <body region="bottomRegion" style="defaultStyle">',
+        "    <div>",
+    ]
+    for c in cues:
+        begin = ts(c["start"], ".")
+        end = ts(c["end"], ".")
+        raw_lines = [apply_rtl_marks(ln) if (apply_rtl and text_dir == "rtl") else ln for ln in c["lines"]]
+        escaped = "<br/>".join(_xml_escape(ln) for ln in raw_lines)
+        lines_out.append(f'      <p begin="{begin}" end="{end}">{escaped}</p>')
+    lines_out.extend(["    </div>", "  </body>", "</tt>", ""])
+    return "\n".join(lines_out)
+
+
+def write_imsc1(
+    cues,
+    path,
+    *,
+    language: str = "ar",
+    direction: str | None = None,
+    apply_rtl: bool = True,
+) -> Path:
+    """Write W3C IMSC1 Text Profile XML timed-text file (TTML) with RTL BiDi isolates."""
+    out_p = Path(path)
+    out_p.write_text(
+        render_imsc1_xml(cues, language=language, direction=direction, apply_rtl=apply_rtl),
+        encoding="utf-8",
+    )
+    return out_p
+
+
 def main(argv=None):
     a = argparse.ArgumentParser()
     src = a.add_mutually_exclusive_group(required=True)
@@ -587,6 +656,7 @@ def main(argv=None):
     src.add_argument("--validate", help="Existing SRT or WebVTT file to validate for Netflix Arabic compliance")
     a.add_argument("--srt", help="Output SRT file path")
     a.add_argument("--vtt", help="Output WebVTT file path")
+    a.add_argument("--imsc1", help="Optional output W3C IMSC1 Text Profile (TTML XML) file path")
     a.add_argument("--language", default="ar", help="WebVTT Language header (default: ar)")
     a.add_argument("--max-cpl", type=int, default=42)
     a.add_argument("--max-cps", type=float, default=20.0)
@@ -619,6 +689,8 @@ def main(argv=None):
             write_srt(cues, args.srt)
         if args.vtt:
             write_vtt(cues, args.vtt, language=args.language)
+        if args.imsc1:
+            write_imsc1(cues, args.imsc1, language=args.language, apply_rtl=require_rtl)
 
     print(f"{len(cues)} cues, {len(problems)} rule violations")
     for i, p in problems[:20]:

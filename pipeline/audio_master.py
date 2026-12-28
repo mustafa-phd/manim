@@ -225,9 +225,12 @@ BT2100_3_HLG_COLOR_FLAGS = [
 ]
 # SMPTE ST 2086 Display P3 D65 1000-nit mastering display container & MaxCLL/MaxFALL
 BT2100_3_MASTER_DISPLAY = "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)"
+BT2100_3_SVTAV1_MASTER_DISPLAY = "G(0.265,0.69)B(0.15,0.06)R(0.68,0.32)WP(0.3127,0.329)L(1000,0.0001)"
 BT2100_3_MAX_CLL = "1000,400"
 # ITU-R BT.2408 reference diffuse white nominal peak luminance (cd/m^2) for SDR -> HDR mapping
 BT2100_3_NPL_NITS = 203
+# Preferred 10-bit codecs for YouTube 8K60 ITU-R BT.2100-3 HDR delivery
+BT2100_3_PREFERRED_CODECS: tuple[str, ...] = ("av1", "hevc")
 
 # Explicitly excluded cinema/broadcast standards (unsuitable for direct MP4 social delivery):
 # - SMPTE ST 2067-204 (IMF): cinema/broadcast MXF interchange package
@@ -237,7 +240,7 @@ EXCLUDED_DELIVERY_STANDARDS: dict[str, str] = {
     "ITU-R BS.2076-3": "Excluded (ADM object-based 3D audio metadata; keep 48 kHz 24-bit PCM M&E stems + AAC-LC 48 kHz)",
 }
 
-# Canonical Wave 34G-2 optimal color/HDR & audio mastering stack
+# Canonical Wave 34G-2 optimal color/HDR, perceptual QC, contrast/safe-zone, audio & caption stack
 OPTIMAL_MASTERING_STACK: dict[str, object] = {
     "youtube_8k60": {
         "color_standard": BT2100_3_STANDARD,
@@ -247,9 +250,13 @@ OPTIMAL_MASTERING_STACK: dict[str, object] = {
         "transfer": "smpte2084",
         "static_metadata_standard": "SMPTE ST 2086",
         "dynamic_metadata_optional": "SMPTE ST 2094",
+        "preferred_codecs": BT2100_3_PREFERRED_CODECS,
         "codec": "hevc",
+        "codec_av1": "libsvtav1",
+        "codec_hevc": "libx265",
         "profile": "Main 10",
         "color_managed_transform": "zscale",
+        "perceptual_qc": "VMAF (gracefully optional when libvmaf unavailable)",
     },
     "facebook_1080p60": {
         "color_standard": "ITU-R BT.709",
@@ -263,11 +270,35 @@ OPTIMAL_MASTERING_STACK: dict[str, object] = {
         "bitrate_mbps_range": (10, 12),
         "hdr_to_sdr_tonemap": "zscale+tonemap(hable)",
     },
+    "images": {
+        "clips_format": "PNG",
+        "thumbnails_format": "PNG",
+        "youtube_thumbnail_size": (3840, 2160),
+        "facebook_thumbnail_size": (1920, 1080),
+        "perceptual_qc": "SSIMULACRA2 (with FFmpeg SSIM perceptual fallback)",
+    },
+    "contrast_and_safe_zones": {
+        "wcag_2_2_aa_min_ratio": 4.5,
+        "apca_body_min_lc": 60.0,
+        "apca_large_title_min_lc": 45.0,
+        "safe_margin_standards": ("EBU R95", "SMPTE ST 2046-1"),
+        "safe_margin_side_frac": 0.10,
+        "safe_width_frac": 0.80,
+    },
     "audio": {
+        "loudness_standards": ("ITU-R BS.1770-5", "EBU R128"),
+        "speech_to_sfx_standard": "WCAG 2.2 SC 1.4.7",
+        "min_speech_to_sfx_separation_db": 20.0,
         "dubbing_stems": "48 kHz 24-bit PCM (pcm_s24le)",
         "delivery_codec": "AAC-LC 48 kHz",
         "loudness_lufs": -14.0,
         "true_peak_dbtp": -1.0,
+    },
+    "captions": {
+        "formats": ("SRT", "WebVTT"),
+        "bidi_isolates": ("RLM", "LRI", "PDI"),
+        "imsc1_ready": True,
+        "imsc1_profile": "http://www.w3.org/ns/ttml/profile/imsc1/text",
     },
     "excluded_standards": tuple(EXCLUDED_DELIVERY_STANDARDS.keys()),
 }
@@ -372,6 +403,76 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "loudness_lufs": -14.0,
         "true_peak_dbtp": -1.0,
         "default_filename": f"{_DEFAULT_OUTPUT_STEM}_youtube_8k60.mp4",
+    },
+    "youtube-8k60-av1": {
+        "name": "youtube-8k60-av1",
+        "platform": "youtube",
+        "aspect_ratio": "16:9",
+        "color_standard": BT2100_3_STANDARD,
+        "hdr": True,
+        "width": 7680,
+        "height": 4320,
+        "resolution": "7680x4320",
+        "fps": 60,
+        "scan_type": "progressive",
+        "interlaced": False,
+        "video_codec": "libsvtav1",
+        "codec_name": "av1",
+        "video_tag": "av01",
+        "video_profile": "main",
+        "ffprobe_profile": "Main",
+        "video_level": "6.2",
+        "ffprobe_level": 18,
+        "entropy_coding": "cabac",
+        "coder": 1,
+        "pix_fmt": "yuv420p10le",
+        "rate_control_mode": "constrained_vbr",
+        "supports_two_pass": True,
+        "video_bitrate": "60M",
+        "min_bitrate_floor": "2M",
+        "qc_min_bitrate_mbps": 2.0,
+        "qc_max_bitrate_mbps": 132.0,
+        "maxrate": "100M",
+        "bufsize": "120M",
+        "video_bitrate_mbps": 60,
+        "maxrate_mbps": 100,
+        "bufsize_mbps": 120,
+        "bitrate_rationale": (
+            "YouTube 8K60 ITU-R BT.2100-3 10-bit AV1 (libsvtav1 Main) HDR delivery uses a 60 Mbps "
+            "Constrained VBR target (100 Mbps maxrate, 120 Mbps 2s VBV buffer) with SMPTE ST 2086 "
+            "mastering display and content light level OBU metadata for superior 8K60 perceptual efficiency."
+        ),
+        "gop_seconds": 2,
+        "gop_frames": 120,
+        "closed_gop": True,
+        "sc_threshold": 0,
+        "b_frames": 2,
+        "refs": 3,
+        "tune": "animation",
+        "aq_mode": 2,
+        "deblock": "1,1",
+        "preset": "6",
+        "color_space": "bt2020nc",
+        "color_primaries": "bt2020",
+        "color_trc": "smpte2084",
+        "valid_color_transfers": list(BT2100_3_VALID_TRANSFERS),
+        "color_range": "tv",
+        "hdr_master_display": BT2100_3_MASTER_DISPLAY,
+        "hdr_svtav1_master_display": BT2100_3_SVTAV1_MASTER_DISPLAY,
+        "hdr_max_cll": BT2100_3_MAX_CLL,
+        "hdr_static_metadata_standard": "SMPTE ST 2086",
+        "hdr_dynamic_metadata_optional": "SMPTE ST 2094",
+        "hdr_npl": BT2100_3_NPL_NITS,
+        "faststart": True,
+        "audio_codec": "aac",
+        "audio_profile": "aac_low",
+        "audio_bitrate": "384k",
+        "audio_sample_rate": 48000,
+        "audio_channels": 2,
+        "loudness_standard": "youtube",
+        "loudness_lufs": -14.0,
+        "true_peak_dbtp": -1.0,
+        "default_filename": f"{_DEFAULT_OUTPUT_STEM}_youtube_8k60_av1.mp4",
     },
     "youtube-8k60-sdr": {
         "name": "youtube-8k60-sdr",
@@ -509,6 +610,11 @@ EXPORT_PROFILE_ALIASES: dict[str, str] = {
     "youtube-hdr": "youtube-8k60",
     "youtube-8k60-hdr": "youtube-8k60",
     "8k": "youtube-8k60",
+    "youtube-av1": "youtube-8k60-av1",
+    "youtube-8k-av1": "youtube-8k60-av1",
+    "youtube_8k60_av1": "youtube-8k60-av1",
+    "8k-av1": "youtube-8k60-av1",
+    "av1-hdr": "youtube-8k60-av1",
     "youtube-sdr": "youtube-8k60-sdr",
     "youtube-8k-sdr": "youtube-8k60-sdr",
     "youtube_8k60_sdr": "youtube-8k60-sdr",
@@ -3479,6 +3585,23 @@ def ffmpeg_supports_libx265(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     return bool(re.search(r"\blibx265\b", combined))
 
 
+def ffmpeg_supports_libsvtav1(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
+    """Return True if the installed FFmpeg build includes the `libsvtav1` SVT-AV1 encoder
+    for 10-bit ITU-R BT.2100-3 AV1 HDR encoding."""
+    try:
+        proc = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-encoders"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
+    return bool(re.search(r"\blibsvtav1\b", combined))
+
+
 def ffmpeg_supports_tonemap(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     """Return True if the installed FFmpeg build includes the `tonemap` filter
     required for color-managed HDR BT.2100-3 -> SDR BT.709 tone-mapping."""
@@ -3931,12 +4054,22 @@ def get_export_profile(
     profile_name: str,
     *,
     hdr_transfer: str | None = None,
+    video_codec: str | None = None,
 ) -> dict[str, object]:
     """Return a deep copy of a canonical main 16:9 export profile specification
-    (`youtube-8k60` [ITU-R BT.2100-3 HDR], `youtube-8k60-sdr`, or `facebook-1080p60`)."""
+    (`youtube-8k60` [HEVC Main 10 BT.2100-3 HDR], `youtube-8k60-av1` [10-bit AV1 BT.2100-3 HDR],
+    `youtube-8k60-sdr`, or `facebook-1080p60`)."""
     key = str(profile_name or "").strip().lower()
     canonical = EXPORT_PROFILE_ALIASES.get(key, key)
     if canonical in EXPORT_PROFILES:
+        if video_codec is not None:
+            vc = str(video_codec).strip().lower()
+            if vc in {"av1", "libsvtav1"} and canonical == "youtube-8k60":
+                canonical = "youtube-8k60-av1"
+            elif vc in {"hevc", "h265", "libx265"} and canonical == "youtube-8k60-av1":
+                canonical = "youtube-8k60"
+            elif vc not in {"av1", "libsvtav1", "hevc", "h265", "libx265", "h264", "libx264"}:
+                raise ValueError(f"Unsupported video_codec override {video_codec!r}")
         spec = copy.deepcopy(EXPORT_PROFILES[canonical])
         if hdr_transfer is not None:
             resolved_trc = _resolve_hdr_transfer(hdr_transfer)
@@ -4338,6 +4471,77 @@ def _build_x265_video_args(
     ]
 
 
+def _resolve_svtav1_preset(preset: str) -> str:
+    """Map x264/x265 preset names or numeric strings to SVT-AV1 numeric preset (0..13)."""
+    p = str(preset or "6").strip().lower()
+    if p.isdigit():
+        return str(max(0, min(13, int(p))))
+    mapping = {
+        "veryslow": "2",
+        "slower": "3",
+        "slow": "4",
+        "medium": "6",
+        "fast": "8",
+        "faster": "9",
+        "veryfast": "10",
+        "superfast": "11",
+        "ultrafast": "12",
+    }
+    return mapping.get(p, "6")
+
+
+def _build_svtav1_video_args(
+    *,
+    preset: str,
+    gop_frames: int,
+    spec: Mapping[str, object],
+    crf: int | float | str | None = None,
+    pass_num: int | None = None,
+    passlogfile: str | Path | None = None,
+) -> list[str]:
+    """Build canonical 10-bit `libsvtav1` (AV1 Main) ITU-R BT.2100-3 HDR encoder flags."""
+    trc = _resolve_hdr_transfer(str(spec.get("color_trc") or "smpte2084"))
+    trc_code = 16 if trc == "smpte2084" else 18  # CICP 16=PQ (SMPTE ST 2084), 18=HLG (ARIB STD-B67)
+    svt_preset = _resolve_svtav1_preset(preset)
+    svt_items = [
+        "input-depth=10",
+        "color-primaries=9",
+        f"transfer-characteristics={trc_code}",
+        "matrix-coefficients=9",
+        "color-range=0",
+        "enable-hdr=1",
+    ]
+    if trc == "smpte2084":
+        md = str(spec.get("hdr_svtav1_master_display") or BT2100_3_SVTAV1_MASTER_DISPLAY)
+        cll = str(spec.get("hdr_max_cll") or BT2100_3_MAX_CLL)
+        svt_items.extend([
+            f"mastering-display={md}",
+            f"content-light={cll}",
+        ])
+    if pass_num is not None:
+        safe_stats = _safe_ffmpeg_io_path(passlogfile, label="passlogfile").replace(":", "\\:")
+        svt_items.extend([f"pass={int(pass_num)}", f"stats={safe_stats}.log"])
+
+    rate_args = (
+        ["-crf", str(crf)]
+        if crf is not None
+        else [
+            "-b:v", str(spec["video_bitrate"]),
+            "-maxrate", str(spec["maxrate"]),
+            "-bufsize", str(spec["bufsize"]),
+        ]
+    )
+    return [
+        "-c:v", "libsvtav1",
+        "-preset", svt_preset,
+        "-tag:v", str(spec.get("video_tag") or "av01"),
+        "-r", str(int(spec["fps"])),
+        "-g", str(gop_frames),
+        "-svtav1-params", ":".join(svt_items),
+        *rate_args,
+    ]
+
+
 def _build_video_encoder_args(
     *,
     preset: str,
@@ -4347,8 +4551,18 @@ def _build_video_encoder_args(
     pass_num: int | None = None,
     passlogfile: str | Path | None = None,
 ) -> list[str]:
-    """Dispatch canonical video encoder flags (`libx265` for ITU-R BT.2100-3 HDR, `libx264` for SDR BT.709)."""
-    if spec is not None and str(spec.get("video_codec") or "").strip().lower() == "libx265":
+    """Dispatch canonical video encoder flags (`libsvtav1` / `libx265` for ITU-R BT.2100-3 HDR, `libx264` for SDR BT.709)."""
+    v_codec = str(spec.get("video_codec") or "").strip().lower() if spec is not None else ""
+    if spec is not None and v_codec == "libsvtav1":
+        return _build_svtav1_video_args(
+            preset=preset,
+            gop_frames=gop_frames,
+            spec=spec,
+            crf=crf,
+            pass_num=pass_num,
+            passlogfile=passlogfile,
+        )
+    if spec is not None and v_codec == "libx265":
         return _build_x265_video_args(
             preset=preset,
             gop_frames=gop_frames,
@@ -4828,7 +5042,14 @@ def export_for_profile(
                 f"ITU-R BT.2100-3 HDR profile {spec['name']!r} requires FFmpeg with the `zscale` "
                 "(libzimg) filter for genuine color-managed conversion; refusing fake metadata re-tagging."
             )
-        if not ffmpeg_supports_libx265(timeout=probe_timeout):
+        req_codec = str(spec.get("video_codec") or "libx265").strip().lower()
+        if req_codec == "libsvtav1":
+            if not ffmpeg_supports_libsvtav1(timeout=probe_timeout):
+                raise RuntimeError(
+                    f"ITU-R BT.2100-3 HDR profile {spec['name']!r} requires FFmpeg with `libsvtav1` "
+                    "for 10-bit AV1 HDR encoding."
+                )
+        elif not ffmpeg_supports_libx265(timeout=probe_timeout):
             raise RuntimeError(
                 f"ITU-R BT.2100-3 HDR profile {spec['name']!r} requires FFmpeg with `libx265` "
                 "for 10-bit HEVC Main 10 encoding."
@@ -5626,7 +5847,7 @@ __all__ = [
     "SFX_PRESETS", "TENSION_SFX_PRESETS", "LOUDNESS_TARGETS", "MEZZANINE_CODECS", "BT709_COLOR_FLAGS",
     "BT2100_3_STANDARD", "BT2100_3_VALID_TRANSFERS", "BT2100_3_TRANSFER_ALIASES",
     "BT2100_3_PQ_COLOR_FLAGS", "BT2100_3_HLG_COLOR_FLAGS",
-    "BT2100_3_MASTER_DISPLAY", "BT2100_3_MAX_CLL", "BT2100_3_NPL_NITS",
+    "BT2100_3_MASTER_DISPLAY", "BT2100_3_SVTAV1_MASTER_DISPLAY", "BT2100_3_MAX_CLL", "BT2100_3_NPL_NITS", "BT2100_3_PREFERRED_CODECS",
     "EXCLUDED_DELIVERY_STANDARDS", "OPTIMAL_MASTERING_STACK",
     "EXPORT_PROFILES",
     "EXPORT_PROFILE_ALIASES",
@@ -5651,7 +5872,7 @@ __all__ = [
     "generate_captions_for_profile",
     "escape_ffmpeg_filter_path",
     "probe_media_duration", "probe_video_stream_duration", "probe_audio_stream", "probe_video_color_space", "probe_video_color_range", "probe_video_field_order", "probe_has_audio_stream", "export_dubbing_stems",
-    "ffmpeg_supports_soxr", "ffmpeg_supports_zscale", "ffmpeg_supports_libx265", "ffmpeg_supports_tonemap", "probe_hdr_static_metadata", "build_tts_mastering_filter", "wrap_gemini_tts_pcm_to_wav", "master_gemini_tts_wav",
+    "ffmpeg_supports_soxr", "ffmpeg_supports_zscale", "ffmpeg_supports_libx265", "ffmpeg_supports_libsvtav1", "ffmpeg_supports_tonemap", "probe_hdr_static_metadata", "build_tts_mastering_filter", "wrap_gemini_tts_pcm_to_wav", "master_gemini_tts_wav",
     "build_concat_chapters_cmd", "concat_chapters_mezzanine",
     "validate_contained_path", "validate_gain_db", "check_true_peak",
     "build_mix_cmd", "build_normalise_pass2_cmd", "build_encode_cmd",

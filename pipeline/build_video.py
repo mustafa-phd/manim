@@ -935,11 +935,11 @@ def _plate_resolution_for_mode(mode: str, *, profile: str | None = None) -> str:
     """
     m = str(mode or "preview").strip().lower()
     p = str(profile or "").strip().lower()
-    if m in ("8k", "8k60", "youtube-8k60", "youtube-8k60-hdr", "youtube-8k60-sdr", "youtube-8k", "youtube", "master-8k"):
+    if m in ("8k", "8k60", "youtube-8k60", "youtube-8k60-hdr", "youtube-8k60-av1", "youtube-8k60-sdr", "youtube-8k", "youtube", "master-8k"):
         return "8k"
     if p in ("facebook-1080p60", "facebook-1080p", "facebook", "fb"):
         return "1080p"
-    if p in ("youtube-8k60", "youtube-8k60-hdr", "youtube-8k60-sdr", "youtube-8k", "youtube-8k-sdr", "youtube", "youtube-hdr", "youtube-sdr", "8k", "8k-sdr"):
+    if p in ("youtube-8k60", "youtube-8k60-hdr", "youtube-8k60-av1", "youtube-8k60-sdr", "youtube-8k", "youtube-8k-av1", "youtube-8k-sdr", "youtube", "youtube-hdr", "youtube-av1", "youtube-sdr", "8k", "8k-av1", "8k-sdr", "av1-hdr"):
         return "8k"
     if m in ("master", "4k", "4k60", "2160p", "master-4k"):
         return "4k"
@@ -3039,7 +3039,7 @@ def _build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--music", help="Optional music bed for --finalize or --dubbing-stems/--export-stems (auto-ducked under voice).")
     parser.add_argument("--timeline", help="Optional SFX timeline JSON for --finalize or --dubbing-stems/--export-stems.")
     parser.add_argument("--standard", choices=["youtube", "ebu", "atsc"], default="youtube", help="Loudness target.")
-    parser.add_argument("--codec", choices=["h264", "hevc", "prores"], default="h264", help="Master codec (h264 SDR, hevc BT.2100-3 HDR, or prores archive).")
+    parser.add_argument("--codec", choices=["h264", "hevc", "av1", "prores"], default="h264", help="Master codec (h264 SDR, av1/hevc BT.2100-3 HDR, or prores archive).")
     parser.add_argument(
         "--profile",
         choices=(*audio_master.EXPORT_PROFILES.keys(), *audio_master.EXPORT_PROFILE_ALIASES.keys()),
