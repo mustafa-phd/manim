@@ -11,25 +11,29 @@ from manim import DOWN, RIGHT, UP, Group, ThreeDScene
 from chapters._helpers import (
     CH05_PLATES,
     bar_chart_rtl,
-    cine_cued_hud as cine,
     comparison_columns,
     framed_portrait_clean,
     glass_card,
     kpi_badge,
-    play_pill_rehook as _play_rehook_beat,
     portrait_pair_uniform,
     rtl_grid,
     rtl_row,
     rtl_stack,
     timeline_nodes_rtl,
 )
+from chapters._helpers import (
+    cine_cued_hud as cine,
+)
+from chapters._helpers import (
+    play_pill_rehook as _play_rehook_beat,
+)
+from components.sync import ShotScene
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
-
 
 # ------------------------------------------------------------------ S37
 
 
-class S37Timeline(ThreeDScene):
+class S37Timeline(ShotScene, ThreeDScene):
     """RTL horizontal 4-milestone origin timeline inside SMPTE & mobile caption bounds."""
 
     def construct(self):
@@ -88,7 +92,7 @@ class S37Timeline(ThreeDScene):
 # ------------------------------------------------------------------ S38
 
 
-class S38Overlap(ThreeDScene):
+class S38Overlap(ShotScene, ThreeDScene):
     """Overlap audit: 4-5 months intersection between adviser term and ministry talks."""
 
     def construct(self):
@@ -106,7 +110,7 @@ class S38Overlap(ThreeDScene):
             "تداخل المستشارية مع النقاش",
             kicker="تقاطع المدد الزمنية",
             accent=GOLD,
-            title_size=46,
+            title_size=42,
         )
 
         tracks = bar_chart_rtl(
@@ -116,8 +120,8 @@ class S38Overlap(ThreeDScene):
             ],
             max_value=100.0,
             width=10.4,
-            bar_height=0.26,
-            row_buff=0.18,
+            bar_height=0.18,
+            row_buff=0.10,
             label_size=38,
         )
         overlap_kpi = kpi_badge(
@@ -125,13 +129,13 @@ class S38Overlap(ThreeDScene):
             "أشهر تداخل زمني",
             accent=GOLD,
             icon_name="clock-history",
-            value_size=60,
+            value_size=42,
             label_size=38,
-            width=10.4,
+            width=10.2,
             opacity=0.80,
         )
-        body = rtl_stack(tracks, overlap_kpi, buff=0.22, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.20)
+        body = rtl_stack(tracks, overlap_kpi, buff=0.12, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.14)
 
         cine(
             self,
@@ -148,7 +152,7 @@ class S38Overlap(ThreeDScene):
 # ------------------------------------------------------------------ S39
 
 
-class S39Study133(ThreeDScene):
+class S39Study133(ShotScene, ThreeDScene):
     """Two reported documents: June 2026 feasibility study vs 133-page study (unpublished)."""
 
     def construct(self):
@@ -173,30 +177,31 @@ class S39Study133(ThreeDScene):
             "وثيقتان بلا نص منشور",
             kicker="ملف الدراسة والجدوى",
             accent=GOLD,
-            title_size=46,
+            title_size=44,
         )
 
         cols = comparison_columns(
             "دراسة الجدوى · 2026",
             "دراسة 133 صفحة",
             right_items=[
-                "جاءت بحزيران بحكومة الزيدي",
+                "حزيران بحكومة الزيدي",
                 "أوصت بجهة متخصصة",
             ],
             left_items=[
-                "بلا وثيقة منشورة تثبتها",
-                "النشر هو طريق التحقق",
+                "بلا وثيقة منشورة",
+                "النشر طريق التحقق",
             ],
             right_accent=TEAL,
             left_accent=GOLD,
             right_icon="file-earmark-text-fill",
             left_icon="journal-text",
-            col_width=5.2,
-            min_height=2.5,
-            buff=0.48,
+            col_width=5.30,
+            min_height=2.1,
+            height_budget=3.0,
+            buff=0.34,
             opacity=0.80,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.30)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.20)
 
         cine(
             self,
@@ -212,7 +217,7 @@ class S39Study133(ThreeDScene):
 # ------------------------------------------------------------------ S40
 
 
-class S40TwoStories(ThreeDScene):
+class S40TwoStories(ShotScene, ThreeDScene):
     """Visual parity: uniform-dimension portraits + twin translucent account cards."""
 
     def construct(self):
@@ -289,7 +294,7 @@ class S40TwoStories(ThreeDScene):
 # ------------------------------------------------------------------ S41
 
 
-class S41BothExplain(ThreeDScene):
+class S41BothExplain(ShotScene, ThreeDScene):
     """Both accounts can coexist: preparation + political allocation leave question open."""
 
     def construct(self):
@@ -313,30 +318,31 @@ class S41BothExplain(ThreeDScene):
             "الروايتان يمكن أن تجتمعا",
             kicker="سؤال التخصيص يبقى مفتوحاً",
             accent=GOLD,
-            title_size=46,
+            title_size=44,
         )
 
         cols = comparison_columns(
             "التحضير المسبق",
             "التخصيص السياسي",
             right_items=[
-                "دراسة بدأت قبل الحكومة",
-                "تفرض نشر الوثيقة",
+                "دراسة مسبقة",
+                "تفرض النشر",
             ],
             left_items=[
-                "قيادي بتحالف خدمات",
-                "سؤال التخصيص مفتوح",
+                "تحالف خدمات",
+                "سؤال مفتوح",
             ],
             right_accent=TEAL,
             left_accent=GOLD,
             right_icon="file-earmark-check-fill",
             left_icon="people-fill",
-            col_width=5.2,
-            min_height=2.3,
-            buff=0.48,
+            col_width=5.35,
+            min_height=1.6,
+            height_budget=2.4,
+            buff=0.30,
             opacity=0.80,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.26)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.18)
 
         cine(
             self,
@@ -358,7 +364,7 @@ class S41BothExplain(ThreeDScene):
 # ------------------------------------------------------------------ S42
 
 
-class S42VoteFirstMinister(ThreeDScene):
+class S42VoteFirstMinister(ShotScene, ThreeDScene):
     """Parliament vote on 15 Oct 2026 naming Mohammed al-Darraji as first minister."""
 
     def construct(self):
@@ -419,7 +425,7 @@ class S42VoteFirstMinister(ThreeDScene):
 # ------------------------------------------------------------------ S43
 
 
-class S43CvMinistries(ThreeDScene):
+class S43CvMinistries(ShotScene, ThreeDScene):
     """Minister portrait paired with vertical three-station RTL CV timeline."""
 
     def construct(self):
@@ -485,7 +491,7 @@ class S43CvMinistries(ThreeDScene):
 # ------------------------------------------------------------------ S44
 
 
-class S44CvVerdict(ThreeDScene):
+class S44CvVerdict(ShotScene, ThreeDScene):
     """Later institutional posts (Military Industrialization & Adviser) + open question."""
 
     def construct(self):

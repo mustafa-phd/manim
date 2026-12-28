@@ -9,23 +9,6 @@ impossible ceiling) using Wave 25B RTL primitives on `RTLGrid`.
 """
 from __future__ import annotations
 
-from manim import RIGHT, Group, ThreeDScene
-
-from chapters._helpers import (
-    CH02_PLATES,
-    bar_chart_rtl,
-    comparison_columns,
-    gauge_rtl,
-    glass_card,
-    kpi_row_rtl,
-    play_pill_rehook as _play_rehook_beat,
-    progress_bar_rtl,
-    rtl_grid,
-    rtl_stack,
-    show_cued as show,
-)
-from components.shot_helpers import mobile_portrait_card
-from components.tokens import C
 from episode_facts import (
     CORPORATE_TAX_RATE_PERCENT,
     ECOMMERCE_SALES_BILLIONS,
@@ -33,6 +16,29 @@ from episode_facts import (
     PROFIT_TAX_HIGH_MILLIONS,
     PROFIT_TAX_LOW_MILLIONS,
 )
+from manim import IN, RIGHT, Group, ThreeDScene
+
+from chapters._helpers import (
+    CH02_PLATES,
+    bar_chart_rtl,
+    comparison_columns,
+    gauge_rtl,
+    glass_card,
+    icon_label_block,
+    kpi_row_rtl,
+    progress_bar_rtl,
+    rtl_grid,
+    rtl_stack,
+)
+from chapters._helpers import (
+    play_pill_rehook as _play_rehook_beat,
+)
+from chapters._helpers import (
+    show_cued as show,
+)
+from components.shot_helpers import mobile_portrait_card
+from components.sync import ShotScene
+from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 CREAM = C.CREAM
@@ -51,7 +57,7 @@ def _ch04_plate(
     blur: float = 0,
     scrims=(("top", 0.88, 0.46), ("bottom", 0.90, 0.52)),
 ):
-    return CH02_PLATES.ext_plate(
+    plate = CH02_PLATES.ext_plate(
         rel,
         darken=darken,
         tint=tint,
@@ -61,12 +67,15 @@ def _ch04_plate(
         crop=crop,
         scrims=scrims,
     )
+    plate.shade_in_3d = True
+    plate.get_z_index_reference_point = lambda: IN * 1000
+    return plate
 
 
 # ------------------------------------------------------------------ S21
 
 
-class S21TradeJump(ThreeDScene):
+class S21TradeJump(ShotScene, ThreeDScene):
     """Three shifting e-commerce volume figures ($4B -> $5.5B -> $5.6B)
     without published methodology, plus the Nov 21 IQD unit-error warning."""
 
@@ -81,9 +90,9 @@ class S21TradeJump(ThreeDScene):
         )
         chart = bar_chart_rtl(
             [
-                ("تشرين الأول ٢٠٢٦ — بلا سنة", 4.0, "4.0", SKY),
-                ("٤ تشرين الثاني — عن ٢٠٢٥", 5.5, "5.5", TEAL),
-                ("٢٣ تشرين الثاني — أعلى رقم", ECOMMERCE_SALES_BILLIONS, f"{ECOMMERCE_SALES_BILLIONS:.1f}", GOLD),
+                ("تشرين الأول 2026 — بلا سنة", 4.0, "4.0", SKY),
+                ("4 تشرين الثاني — عن 2025", 5.5, "5.5", TEAL),
+                ("23 تشرين الثاني — أعلى رقم", ECOMMERCE_SALES_BILLIONS, f"{ECOMMERCE_SALES_BILLIONS:.1f}", GOLD),
             ],
             max_value=6.0,
             width=10.2,
@@ -108,7 +117,7 @@ class S21TradeJump(ThreeDScene):
 # ------------------------------------------------------------------ S21b
 
 
-class S21bDinarConversion(ThreeDScene):
+class S21bDinarConversion(ShotScene, ThreeDScene):
     """IQD unit-error proof: 5.6B IQD / 1,310 official CBI rate = ~$4.3M USD."""
 
     def construct(self):
@@ -116,33 +125,30 @@ class S21bDinarConversion(ThreeDScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الدينار خطأ وحدة بالنقل",
-            kicker="بسعر بيع المركزي ٢٠٢٥",
+            kicker="بسعر بيع المركزي 2025",
             accent=CORAL,
-            title_size=48,
+            title_size=42,
         )
         kpis = kpi_row_rtl(
             [
-                {"value": "5.6", "unit": "مليار دينار", "label": "الرقم المنقول", "accent": CORAL},
-                {"value": "1,310", "unit": "دينار / دولار", "label": "سعر المركزي", "accent": TEAL},
-                {"value": "4.3", "unit": "مليون دولار", "label": "الناتج فقط!", "accent": GOLD},
+                {"value": "5.6", "unit": "مليار د.ع", "label": "المنقول", "accent": CORAL, "value_size": 42, "label_size": 38},
+                {"value": "1,310", "unit": "د.ع / $", "label": "سعر المركزي", "accent": TEAL, "value_size": 42, "label_size": 38},
+                {"value": "4.3", "unit": "مليون $", "label": "الناتج فقط!", "accent": GOLD, "value_size": 42, "label_size": 38},
             ],
-            buff=0.26,
-            max_width=10.6,
-            card_width=3.20,
+            buff=0.14,
+            max_width=10.0,
+            card_width=2.50,
         )
-        if kpis.width > 10.6:
-            kpis.scale_to_fit_width(10.6)
-        verdict = glass_card(
+        verdict = icon_label_block(
             "ثبّتوا العملة قبل حساب الإيرادات",
-            accent=GOLD,
             icon_name="clipboard-check-fill",
-            width=10.4,
-            min_height=0.92,
+            accent=GOLD,
             title_size=38,
-            accent_bar="right",
+            max_width=10.0,
+            icon_height=0.34,
         )
-        body = rtl_stack(kpis, verdict, buff=0.28, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.28, align="CENTER", valign="CENTER")
+        body = rtl_stack(kpis, verdict, buff=0.08, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.14, align="CENTER", valign="CENTER")
         show(
             self,
             "S21b",
@@ -161,7 +167,7 @@ class S21bDinarConversion(ThreeDScene):
 # ------------------------------------------------------------------ S22
 
 
-class S22OutsideTax(ThreeDScene):
+class S22OutsideTax(ShotScene, ThreeDScene):
     """Offshore operations: e-commerce runs on foreign data centers/apps,
     making it practically outside tax collection (not legally exempt)."""
 
@@ -179,28 +185,29 @@ class S22OutsideTax(ThreeDScene):
             "تشتغل من خارج البلاد",
             kicker="خارج التحصيل عملياً — مو معفية بالقانون",
             accent=CORAL,
-            title_size=48,
+            title_size=44,
         )
         cols = comparison_columns(
             "الواقع التشغيلي",
             "الأثر الضريبي",
             right_items=[
-                "مراكز بيانات خارج العراق",
-                "منصات بلا تمثيل محلي",
+                "بيانات خارج العراق",
+                "بلا تمثيل محلي",
             ],
             left_items=[
                 "خارج التحصيل عملياً",
-                "ليست معفية بالقانون",
+                "ليست معفية قانوناً",
             ],
             right_accent=SKY,
             left_accent=CORAL,
             right_icon="globe-americas-fill",
             left_icon="shield-slash-fill",
-            col_width=5.15,
-            min_height=2.9,
-            buff=0.42,
+            col_width=5.35,
+            min_height=2.0,
+            height_budget=2.8,
+            buff=0.30,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.32)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.18)
         show(
             self,
             "S22",
@@ -209,9 +216,9 @@ class S22OutsideTax(ThreeDScene):
             [
                 ("عملياتها", hdr, "rise"),
                 ("مراكز", cols.right_col, "rise"),
-                ("خارج", cols.right_col, "pulse"),
+                ("خارج", None, "none"),
                 ("البلاد", cols.left_col, "pop"),
-                ("التحصيل", cols.left_col, "pulse"),
+                ("التحصيل", None, "none"),
             ],
         )
 
@@ -219,7 +226,7 @@ class S22OutsideTax(ThreeDScene):
 # ------------------------------------------------------------------ S23
 
 
-class S23AppTaxLaw(ThreeDScene):
+class S23AppTaxLaw(ShotScene, ThreeDScene):
     """Ministerial support for app taxes & global app fees vs Iraqi
     constitutional rule: no tax or fee without legislation."""
 
@@ -235,28 +242,29 @@ class S23AppTaxLaw(ThreeDScene):
             "لا ضريبة ولا رسم إلا بقانون",
             kicker="مقترح التطبيقات مقابل الدستور",
             accent=CORAL,
-            title_size=48,
+            title_size=44,
         )
         cols = comparison_columns(
             "توجّه الوزارة",
             "القاعدة الدستورية",
             right_items=[
                 "ضرائب على التطبيقات",
-                "رسوم على التطبيقات العالمية",
+                "رسوم تطبيقات عالمية",
             ],
             left_items=[
-                "لا فرض ولا جباية إلا بقانون",
-                "بلا ضريبة قيمة مضافة عامة",
+                "لا جباية إلا بقانون",
+                "بلا ضريبة قيمة مضافة",
             ],
             right_accent=GOLD,
             left_accent=CORAL,
             right_icon="phone-fill",
             left_icon="bank2",
-            col_width=5.15,
-            min_height=2.9,
-            buff=0.42,
+            col_width=5.30,
+            min_height=2.1,
+            height_budget=3.0,
+            buff=0.34,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.32)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.20)
         show(
             self,
             "S23",
@@ -265,7 +273,7 @@ class S23AppTaxLaw(ThreeDScene):
             [
                 ("فرض", hdr, "rise"),
                 ("ضرائب", cols.right_col, "rise"),
-                ("رسوم", cols.right_col, "pulse"),
+                ("رسوم", None, "none"),
                 ("بقانون", cols.left_col, "pop"),
             ],
         )
@@ -274,18 +282,17 @@ class S23AppTaxLaw(ThreeDScene):
 # ------------------------------------------------------------------ S24
 
 
-class S24SocialAds(ThreeDScene):
+class S24SocialAds(ShotScene, ThreeDScene):
     """Social-media ad outflow (Meta, TikTok, YouTube) without local offices,
     with uniform bordered portrait of MP Youssef Al-Kilabi + Ch04 re-hook."""
 
     def construct(self):
         plate_mob = _ch04_plate(
             "extra-sources/s24-empty-desk-commons-luca-bravo.jpg",
-            darken=0.56,
-            tint=0.16,
+            darken=0.34,
+            tint=0.28,
             focus=(0.45, 0.55),
             crop=(0.0, 0.42, 0.62, 0.98),
-            scrims=_LIGHT_SCRIMS,
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
@@ -302,9 +309,9 @@ class S24SocialAds(ThreeDScene):
             ],
             accent=CORAL,
             icon_name="megaphone-fill",
-            width=7.0,
-            min_height=2.2,
-            height_budget=3.3,
+            width=6.6,
+            min_height=2.1,
+            height_budget=3.0,
             title_size=38,
             body_size=38,
             accent_bar="both",
@@ -314,12 +321,12 @@ class S24SocialAds(ThreeDScene):
             "يوسف الكلابي",
             "لجنة الاتصالات",
             width=2.10,
-            height=2.35,
+            height=2.15,
             border=GOLD,
             focus=(0.5, 0.20),
-            caption_width=3.5,
+            caption_width=3.3,
         )
-        grid.split(card, portrait, buff=0.48, header_mob=hdr, gap=0.22)
+        grid.split(card, portrait, buff=0.38, header_mob=hdr, gap=0.20)
         show(
             self,
             "S24",
@@ -329,7 +336,7 @@ class S24SocialAds(ThreeDScene):
                 ("إعلانات", hdr, "rise"),
                 ("ميديا", card, "rise"),
                 ("بلا", portrait, "pop"),
-                ("مكاتب", card, "pulse"),
+                ("مكاتب", None, "none"),
                 ("لبرّا", None, "none"),
             ],
         )
@@ -344,7 +351,7 @@ class S24SocialAds(ThreeDScene):
 # ------------------------------------------------------------------ S25
 
 
-class S25WhoPays(ThreeDScene):
+class S25WhoPays(ShotScene, ThreeDScene):
     """Pass-through chain: per-order fee -> higher delivery prices -> citizen
     & small businesses pay the bill."""
 
@@ -355,29 +362,28 @@ class S25WhoPays(ThreeDScene):
             "رسم على كل طلب: منو يدفع؟",
             kicker="سلسلة انتقال الكلفة",
             accent=CORAL,
-            title_size=48,
+            title_size=42,
         )
         kpis = kpi_row_rtl(
             [
-                {"value": "1", "label": "رسم الطلب", "accent": GOLD, "icon_name": "receipt"},
-                {"value": "2", "label": "توصيل أغلى", "accent": CORAL, "icon_name": "truck"},
-                {"value": "3", "label": "جيب المواطن", "accent": TEAL, "icon_name": "people-fill"},
+                {"value": "1", "label": "رسم الطلب", "accent": GOLD, "icon_name": "receipt", "value_size": 44, "label_size": 38},
+                {"value": "2", "label": "توصيل أغلى", "accent": CORAL, "icon_name": "truck", "value_size": 44, "label_size": 38},
+                {"value": "3", "label": "جيب المواطن", "accent": TEAL, "icon_name": "people-fill", "value_size": 44, "label_size": 38},
             ],
-            buff=0.30,
-            max_width=10.6,
-            card_width=3.20,
+            buff=0.16,
+            max_width=10.0,
+            card_width=2.65,
         )
-        note = glass_card(
+        note = icon_label_block(
             "بلا ضمان يمنع انتقال الكلفة للمواطن",
-            accent=CORAL,
             icon_name="exclamation-triangle-fill",
-            width=10.4,
-            min_height=0.92,
+            accent=CORAL,
             title_size=38,
-            accent_bar="right",
+            max_width=10.2,
+            icon_height=0.36,
         )
-        body = rtl_stack(kpis, note, buff=0.28, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.28, align="CENTER", valign="CENTER")
+        body = rtl_stack(kpis, note, buff=0.16, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.16, align="CENTER", valign="CENTER")
         show(
             self,
             "S25",
@@ -395,7 +401,7 @@ class S25WhoPays(ThreeDScene):
 # ------------------------------------------------------------------ S26
 
 
-class S26MarketReality(ThreeDScene):
+class S26MarketReality(ShotScene, ThreeDScene):
     """Market reality: social-media sellers collecting cash on delivery
     (framed real Iraqi dinar bundles) with no published collection mechanism."""
 
@@ -413,31 +419,32 @@ class S26MarketReality(ThreeDScene):
             "بيع السوشال بالكاش",
             kicker="واقع السوق العراقي اليوم",
             accent=GOLD,
-            title_size=48,
+            title_size=44,
         )
         card = glass_card(
             "شلون تنجمع الضريبة؟",
             bullets=[
-                "الدفع نقداً عند الاستلام",
-                "بلا آلية جباية منشورة",
+                "دفع نقداً عند الاستلام",
+                "بلا آلية جباية",
             ],
             accent=GOLD,
             icon_name="cash-stack",
-            width=6.2,
-            min_height=2.6,
-            title_size=40,
+            width=6.3,
+            min_height=2.0,
+            height_budget=2.8,
+            title_size=38,
             body_size=38,
             accent_bar="both",
         )
         dinar_photo = CH02_PLATES.photo_obj(
             "iraqi_dinar_bundles_crop.jpg",
-            width=3.9,
+            width=3.6,
             ratio=0.72,
             rim=GOLD,
             focus=(0.45, 0.40),
             darken=0.96,
         )
-        grid.split(card, dinar_photo, buff=0.48, header_mob=hdr, gap=0.32)
+        grid.split(card, dinar_photo, buff=0.36, header_mob=hdr, gap=0.18)
         show(
             self,
             "S26",
@@ -447,7 +454,7 @@ class S26MarketReality(ThreeDScene):
                 ("بائع", hdr, "rise"),
                 ("ياخذ", card, "rise"),
                 ("دفع", dinar_photo, "pop"),
-                ("الاستلام", card, "pulse"),
+                ("الاستلام", None, "none"),
             ],
         )
 
@@ -455,18 +462,17 @@ class S26MarketReality(ThreeDScene):
 # ------------------------------------------------------------------ S27
 
 
-class S27SavingClaim(ThreeDScene):
+class S27SavingClaim(ShotScene, ThreeDScene):
     """$150M efficiency-saving claim (Spokesperson Mustafa Al-Mousawi, Dec 10,
     2026) — saving != revenue, no published baseline or timeframe."""
 
     def construct(self):
         plate_mob = _ch04_plate(
             "extra-sources/s27-vault-door-commons-joe-mabel.jpg",
-            darken=0.60,
-            tint=0.16,
+            darken=0.36,
+            tint=0.26,
             focus=(0.48, 0.50),
             crop=(0.0, 0.0, 0.88, 1.0),
-            scrims=_LIGHT_SCRIMS,
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
@@ -483,9 +489,9 @@ class S27SavingClaim(ThreeDScene):
             ],
             accent=GOLD,
             icon_name="question-circle-fill",
-            width=7.0,
-            min_height=2.2,
-            height_budget=3.3,
+            width=6.0,
+            min_height=2.0,
+            height_budget=2.8,
             title_size=38,
             body_size=38,
             accent_bar="both",
@@ -494,13 +500,13 @@ class S27SavingClaim(ThreeDScene):
             "مصطفى الموسوي",
             "مصطفى الموسوي",
             "متحدث الوزارة",
-            width=1.95,
-            height=2.25,
+            width=1.90,
+            height=2.05,
             border=GOLD,
             focus=(0.5, 0.16),
-            caption_width=3.5,
+            caption_width=3.1,
         )
-        grid.split(card, portrait, buff=0.48, header_mob=hdr, gap=0.22)
+        grid.split(card, portrait, buff=0.30, header_mob=hdr, gap=0.18)
         show(
             self,
             "S27",
@@ -510,7 +516,7 @@ class S27SavingClaim(ThreeDScene):
                 ("مية", hdr, "rise"),
                 ("وخمسين", portrait, "pop"),
                 ("مليون", card, "rise"),
-                ("توفير", card, "pulse"),
+                ("توفير", None, "none"),
             ],
         )
 
@@ -518,7 +524,7 @@ class S27SavingClaim(ThreeDScene):
 # ------------------------------------------------------------------ S28
 
 
-class S28SalesNotProfit(ThreeDScene):
+class S28SalesNotProfit(ShotScene, ThreeDScene):
     """$5.6B is gross e-commerce sales, NOT net taxable profit."""
 
     def construct(self):
@@ -531,7 +537,7 @@ class S28SalesNotProfit(ThreeDScene):
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "٥.٦ مليار مبيعات… مو أرباح",
+            "5.6 مليار مبيعات… مو أرباح",
             kicker="الفرق الحاسم في حساب الضريبة",
             accent=CORAL,
             title_size=44,
@@ -544,19 +550,19 @@ class S28SalesNotProfit(ThreeDScene):
                 "تداول لا صافي ربح",
             ],
             left_items=[
-                "ضريبة شركات ١٥٪",
-                "هامش ١٠ إلى ٢٠٪",
+                "ضريبة شركات 15%",
+                "هامش 10% – 20%",
             ],
             right_accent=GOLD,
             left_accent=TEAL,
             right_icon="cart-fill",
             left_icon="calculator-fill",
-            col_width=5.40,
-            min_height=2.2,
-            height_budget=3.3,
+            col_width=5.30,
+            min_height=2.1,
+            height_budget=3.0,
             buff=0.34,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.22)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.20)
         show(
             self,
             "S28",
@@ -566,7 +572,7 @@ class S28SalesNotProfit(ThreeDScene):
                 ("خمسة", hdr, "rise"),
                 ("مو", cols.right_col, "rise"),
                 ("أرباح", cols.left_col, "pop"),
-                ("صافي", cols.left_col, "pulse"),
+                ("صافي", None, "none"),
             ],
         )
 
@@ -574,39 +580,38 @@ class S28SalesNotProfit(ThreeDScene):
 # ------------------------------------------------------------------ S29
 
 
-class S29TheMath(ThreeDScene):
+class S29TheMath(ShotScene, ThreeDScene):
     """Step-by-step profit-tax math at 15% corporate rate: $84M (10% margin)
     and $168M (20% margin) compared to the $840M impossible ceiling."""
 
     def construct(self):
         plate_mob = _ch04_plate(
             "kirkuk_bazaar.jpg",
-            darken=0.64,
-            tint=0.16,
+            darken=0.38,
+            tint=0.26,
             focus=(0.50, 0.50),
             blur=0,
-            scrims=_LIGHT_SCRIMS,
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "حساب ضريبة الأرباح رقم برقم",
-            kicker="سيناريو توضيحي — ضريبة شركات ١٥٪",
+            kicker="سيناريو توضيحي — ضريبة شركات 15%",
             accent=GOLD,
-            title_size=48,
+            title_size=44,
         )
         bars = bar_chart_rtl(
             [
-                (f"هامش ١٠٪ (ضريبة {CORPORATE_TAX_RATE_PERCENT}%)", PROFIT_TAX_LOW_MILLIONS, f"{PROFIT_TAX_LOW_MILLIONS}M", TEAL),
-                (f"هامش ٢٠٪ (ضريبة {CORPORATE_TAX_RATE_PERCENT}%)", PROFIT_TAX_HIGH_MILLIONS, f"{PROFIT_TAX_HIGH_MILLIONS}M", GOLD),
-                ("فرض المستحيل (١٠٠٪ ربح)", IMPOSSIBLE_TAX_CEILING_MILLIONS, f"{IMPOSSIBLE_TAX_CEILING_MILLIONS}M", CORAL),
+                (f"هامش 10% (ضريبة {CORPORATE_TAX_RATE_PERCENT}%)", PROFIT_TAX_LOW_MILLIONS, f"{PROFIT_TAX_LOW_MILLIONS}M", TEAL),
+                (f"هامش 20% (ضريبة {CORPORATE_TAX_RATE_PERCENT}%)", PROFIT_TAX_HIGH_MILLIONS, f"{PROFIT_TAX_HIGH_MILLIONS}M", GOLD),
+                ("فرض المستحيل (100% ربح)", IMPOSSIBLE_TAX_CEILING_MILLIONS, f"{IMPOSSIBLE_TAX_CEILING_MILLIONS}M", CORAL),
             ],
             max_value=float(IMPOSSIBLE_TAX_CEILING_MILLIONS),
             width=10.4,
-            bar_height=0.28,
-            row_buff=0.30,
+            bar_height=0.26,
+            row_buff=0.24,
             label_size=38,
         )
-        grid.place_in_body(bars, header_mob=hdr, gap=0.32)
+        grid.place_in_body(bars, header_mob=hdr, gap=0.24)
         show(
             self,
             "S29",
@@ -615,9 +620,9 @@ class S29TheMath(ThreeDScene):
             [
                 ("خمسة", hdr, "rise"),
                 ("هامش", bars.rows[0], "rise"),
-                ("ضريبة", bars.rows[0], "pulse"),
+                ("ضريبة", None, "none"),
                 ("الناتج", bars.rows[1], "rise"),
-                ("مليون", bars.rows[1], "pulse"),
+                ("مليون", None, "none"),
                 ("عشرين", bars.rows[2], "pop"),
             ],
         )
@@ -626,22 +631,21 @@ class S29TheMath(ThreeDScene):
 # ------------------------------------------------------------------ S29b
 
 
-class S29bImpossible840(ThreeDScene):
+class S29bImpossible840(ShotScene, ThreeDScene):
     """Impossible ceiling: even if 100% of $5.6B were net profit taxed at 15%,
     total tax is $840M — still $160M short of $1 billion."""
 
     def construct(self):
         plate_mob = _ch04_plate(
             "s29b_ecommerce_tax_ceiling.jpg",
-            darken=0.56,
-            tint=0.16,
+            darken=0.34,
+            tint=0.28,
             focus=(0.48, 0.52),
             blur=0,
-            scrims=_LIGHT_SCRIMS,
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "فرض المستحيل: ٨٤٠ مليون",
+            "فرض المستحيل: 840 مليون",
             kicker="لو كانت كل المبيعات ربحاً صافياً",
             accent=CORAL,
             title_size=44,
@@ -656,7 +660,7 @@ class S29bImpossible840(ThreeDScene):
             label_size=38,
         )
         details = glass_card(
-            "أقل من مليار بـ ١٦٠ مليون",
+            "أقل من مليار بـ 160 مليون",
             body="سيناريو توضيحي فقط",
             accent=CORAL,
             icon_name="exclamation-triangle-fill",
@@ -675,13 +679,13 @@ class S29bImpossible840(ThreeDScene):
             max_value=100.0,
             value_text="84%",
             is_percent=True,
-            radius=1.08,
-            stroke_width=20.0,
+            radius=1.14,
+            stroke_width=18.0,
             color=GOLD,
-            value_size=58,
+            value_size=44,
             label_size=38,
         )
-        grid.split(right_col, gauge, buff=0.58, header_mob=hdr, gap=0.30)
+        grid.split(right_col, gauge, buff=0.48, header_mob=hdr, gap=0.22)
         show(
             self,
             "S29b",

@@ -6,27 +6,32 @@ and `icon_label_block` strictly inside SMPTE & mobile caption bounds (`y >= -2.5
 """
 from __future__ import annotations
 
+from episode_facts import (
+    CUSTOMS_REVENUE_IQD_RANGE_AR,
+    OIL_REVENUE_SHARE_PERCENT,
+    PROFIT_TAX_LOW_MILLIONS,
+)
 from manim import RIGHT, ThreeDScene
 
 from chapters._helpers import (
     CH05_PLATES,
     bar_chart_rtl,
-    cine_cued_hud as cine,
     comparison_columns,
     gauge_rtl,
     glass_card,
     icon_label_block,
     kpi_badge,
     kpi_row_rtl,
-    play_pill_rehook as _play_cta_beat,
     rtl_grid,
     rtl_stack,
 )
-from episode_facts import (
-    CUSTOMS_REVENUE_IQD_RANGE_AR,
-    OIL_REVENUE_SHARE_PERCENT,
-    PROFIT_TAX_LOW_MILLIONS,
+from chapters._helpers import (
+    cine_cued_hud as cine,
 )
+from chapters._helpers import (
+    play_pill_rehook as _play_cta_beat,
+)
+from components.sync import ShotScene
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 
@@ -52,7 +57,7 @@ def container_plate(darken=0.38, tint=0.36, sat=0.58, blur=3.6):
 # ------------------------------------------------------------------ S31
 
 
-class S31Accounts2025(ThreeDScene):
+class S31Accounts2025(ShotScene, ThreeDScene):
     """Central Bank 2025 bank-selling rate (1,310 IQD/USD) over dollar bundles plate."""
 
     def construct(self):
@@ -114,8 +119,8 @@ class S31Accounts2025(ThreeDScene):
 # ------------------------------------------------------------------ S32
 
 
-class S32OilShare(ThreeDScene):
-    """Studio RTL donut gauge (88% oil vs 12% non-oil) with stacked 2025 revenue KPIs."""
+class S32OilShare(ShotScene, ThreeDScene):
+    """3D RTL radial gauge (88% oil vs 12% non-oil) with stacked 2025 revenue KPIs."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate(
@@ -135,42 +140,37 @@ class S32OilShare(ThreeDScene):
             "النفط يغطي أغلب الإيرادات",
             kicker="مقارنة إيرادات الدولة",
             accent=GOLD,
-            title_size=46,
+            title_size=42,
         )
 
         oil_gauge = gauge_rtl(
             OIL_REVENUE_SHARE_PERCENT,
             "النفط 2025",
             radius=1.18,
-            stroke_width=22.0,
+            stroke_width=18.0,
             color=GOLD,
             track_color=TEAL,
-            value_size=60,
+            value_size=42,
             label_size=38,
         )
 
-        oil_kpi = kpi_badge(
-            "109",
-            "تريليون · النفط",
+        breakdown = glass_card(
+            "توزيع الإيرادات 2025",
+            bullets=[
+                "النفط: 109 تريليون د.ع",
+                "غير النفط: 15 تريليون د.ع",
+            ],
             accent=GOLD,
             icon_name="fuel-pump-fill",
-            value_size=62,
-            label_size=38,
-            width=5.4,
+            width=6.2,
+            min_height=2.0,
+            height_budget=2.8,
+            title_size=38,
+            body_size=38,
             opacity=0.80,
+            accent_bar="right",
         )
-        nonoil_kpi = kpi_badge(
-            "15",
-            "تريليون · غير النفط",
-            accent=TEAL,
-            icon_name="pie-chart-fill",
-            value_size=62,
-            label_size=38,
-            width=5.4,
-            opacity=0.80,
-        )
-        kpi_col = rtl_stack(oil_kpi, nonoil_kpi, buff=0.18, aligned_edge=RIGHT)
-        grid.split(oil_gauge, kpi_col, buff=0.70, header_mob=hdr, gap=0.24)
+        grid.split(oil_gauge, breakdown, buff=0.45, header_mob=hdr, gap=0.18)
 
         cine(
             self,
@@ -178,8 +178,7 @@ class S32OilShare(ThreeDScene):
             [
                 (hdr, "right", "s32.ring"),
                 (oil_gauge, "grow", "s32.centre"),
-                (oil_kpi, "right", "s32.leader"),
-                (nonoil_kpi, "up", "s32.other"),
+                (breakdown, "up", "s32.leader"),
             ],
         )
 
@@ -187,7 +186,7 @@ class S32OilShare(ThreeDScene):
 # ------------------------------------------------------------------ S33
 
 
-class S33NonOilTotal(ThreeDScene):
+class S33NonOilTotal(ShotScene, ThreeDScene):
     """~15T IQD (~$11.5B) non-oil revenue total vs impossible $840M ceiling share."""
 
     def construct(self):
@@ -266,7 +265,7 @@ class S33NonOilTotal(ThreeDScene):
 # ------------------------------------------------------------------ S33b
 
 
-class S33bHalfOilDay(ThreeDScene):
+class S33bHalfOilDay(ShotScene, ThreeDScene):
     """Honest-scale RTL bars: $228M oil day vs $114M half day vs $84M annual profit tax."""
 
     def construct(self):
@@ -285,7 +284,7 @@ class S33bHalfOilDay(ThreeDScene):
             "أقل من نصف يوم نفطي واحد",
             kicker="مقارنة بالمليون دولار",
             accent=GOLD,
-            title_size=46,
+            title_size=42,
         )
 
         chart = bar_chart_rtl(
@@ -296,8 +295,8 @@ class S33bHalfOilDay(ThreeDScene):
             ],
             max_value=228.0,
             width=10.4,
-            bar_height=0.22,
-            row_buff=0.18,
+            bar_height=0.18,
+            row_buff=0.08,
             label_size=38,
         )
         takeaway = icon_label_block(
@@ -306,10 +305,10 @@ class S33bHalfOilDay(ThreeDScene):
             accent=CORAL,
             title_size=38,
             max_width=10.4,
-            icon_height=0.40,
+            icon_height=0.34,
         )
-        body = rtl_stack(chart, takeaway, buff=0.20, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.20)
+        body = rtl_stack(chart, takeaway, buff=0.10, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.14)
 
         cine(
             self,
@@ -327,7 +326,7 @@ class S33bHalfOilDay(ThreeDScene):
 # ------------------------------------------------------------------ S34
 
 
-class S34CustomsAlone(ThreeDScene):
+class S34CustomsAlone(ShotScene, ThreeDScene):
     """Customs alone 2025: 2.4-2.6T IQD (> $1.8B) — first threshold to surpass."""
 
     def construct(self):
@@ -337,7 +336,7 @@ class S34CustomsAlone(ThreeDScene):
             "الكمارك وحدها العتبة الأولى",
             kicker="إيرادات الكمارك المنقولة",
             accent=GOLD,
-            title_size=46,
+            title_size=44,
         )
 
         kpis = kpi_row_rtl(
@@ -347,18 +346,18 @@ class S34CustomsAlone(ThreeDScene):
                     "label": "تريليون دينار · 2025",
                     "accent": GOLD,
                     "icon_name": "box-seam-fill",
-                    "width": 5.2,
+                    "width": 4.8,
                 },
                 {
                     "value": "> 1.8",
-                    "label": "مليار دولار (ضعف المستحيل)",
+                    "label": "مليار دولار",
                     "accent": TEAL,
                     "icon_name": "bank2",
-                    "width": 5.2,
+                    "width": 4.8,
                 },
             ],
-            buff=0.42,
-            max_width=11.0,
+            buff=0.32,
+            max_width=10.6,
             opacity=0.80,
         )
         threshold_note = icon_label_block(
@@ -366,11 +365,11 @@ class S34CustomsAlone(ThreeDScene):
             icon_name="exclamation-circle-fill",
             accent=GOLD,
             title_size=38,
-            max_width=10.6,
-            icon_height=0.44,
+            max_width=10.4,
+            icon_height=0.40,
         )
-        body = rtl_stack(kpis, threshold_note, buff=0.34, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.30)
+        body = rtl_stack(kpis, threshold_note, buff=0.24, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.20)
 
         cine(
             self,
@@ -387,7 +386,7 @@ class S34CustomsAlone(ThreeDScene):
 # ------------------------------------------------------------------ S35
 
 
-class S35FarFromSecond(ThreeDScene):
+class S35FarFromSecond(ShotScene, ThreeDScene):
     """Honest-scale comparison: customs >$1,800M vs reported saving $150M vs tax $84M."""
 
     def construct(self):
@@ -411,14 +410,14 @@ class S35FarFromSecond(ThreeDScene):
 
         chart = bar_chart_rtl(
             [
-                ("كمارك 2025 (أكثر من)", 1800, "1,800M", GOLD),
+                ("كمارك 2025 (أكثر من)", 1800, "1.8B", GOLD),
                 ("توفير منقول (ليس إيراداً)", 150, "150M", TEAL),
                 ("ضريبة افتراضية (هامش 10%)", 84, "84M", SKY),
             ],
             max_value=1800.0,
             width=10.4,
-            bar_height=0.22,
-            row_buff=0.18,
+            bar_height=0.20,
+            row_buff=0.14,
             label_size=38,
         )
         note = icon_label_block(
@@ -454,7 +453,7 @@ class S35FarFromSecond(ThreeDScene):
 # ------------------------------------------------------------------ S36
 
 
-class S36WhyMinistry(ThreeDScene):
+class S36WhyMinistry(ShotScene, ThreeDScene):
     """Conclusion of Test 1: useful return, but not second after oil under narrow definition."""
 
     def construct(self):

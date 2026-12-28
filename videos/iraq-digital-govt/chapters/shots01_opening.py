@@ -8,6 +8,7 @@ verified subject-matched 4K photography.
 """
 from __future__ import annotations
 
+from episode_facts import GTMI_IRAQ_SCORE
 from manim import RIGHT, UP, Group, ThreeDScene
 from manim.utils.rate_functions import ease_out_cubic
 
@@ -25,10 +26,10 @@ from chapters._helpers import (
     rtl_stack,
 )
 from components.arabic import pop_in
-from components.realmedia import bg, delivery_driver_plate
+from components.realmedia import bg
 from components.shot_helpers import cine, kb_wait, mobile_portrait_card
+from components.sync import ShotScene
 from components.tokens import C
-from episode_facts import GTMI_IRAQ_SCORE
 from pipeline.common import CORAL, GOLD, SKY, TEAL, ensure_logo, store_shot
 
 CREAM = C.CREAM
@@ -43,7 +44,7 @@ def _plate(name: str, *, darken: float = 0.40, tint: float = 0.28):
     )
 
 
-class S01Hook(ThreeDScene):
+class S01Hook(ShotScene, ThreeDScene):
     """0–20s opening hook: citizen transactions & money at stake, 3 headline
     promises (عراق باس / الحوسبة السحابية / كوكل كلاود), and Zeigarnik open loop."""
 
@@ -57,7 +58,7 @@ class S01Hook(ThreeDScene):
             "معاملتك وفلوسك على المحك",
             kicker="وزارة الاقتصاد الرقمي والحوكمة",
             accent=GOLD,
-            title_size=48,
+            title_size=44,
         )
 
         c_pass = glass_card(
@@ -66,8 +67,9 @@ class S01Hook(ThreeDScene):
             accent=TEAL,
             icon_name="phone-fill",
             width=3.35,
-            min_height=1.75,
-            title_size=40,
+            min_height=1.55,
+            height_budget=2.15,
+            title_size=38,
             body_size=38,
             accent_bar="top",
         )
@@ -77,8 +79,9 @@ class S01Hook(ThreeDScene):
             accent=SKY,
             icon_name="cloud-fill",
             width=3.45,
-            min_height=1.75,
-            title_size=40,
+            min_height=1.55,
+            height_budget=2.15,
+            title_size=38,
             body_size=38,
             accent_bar="top",
         )
@@ -88,26 +91,28 @@ class S01Hook(ThreeDScene):
             accent=GOLD,
             icon_name="hdd-stack-fill",
             width=3.35,
-            min_height=1.75,
-            title_size=40,
+            min_height=1.55,
+            height_budget=2.15,
+            title_size=38,
             body_size=38,
             accent_bar="top",
         )
-        promises = rtl_row(c_pass, c_cloud, c_google, buff=0.28, aligned_edge=UP)
+        promises = rtl_row(c_pass, c_cloud, c_google, buff=0.26, aligned_edge=UP)
 
         loop_card = glass_card(
             "الحكم: منو يدفع… ومنو يستفيد؟",
             accent=GOLD,
             icon_name="bank",
             width=10.6,
-            min_height=0.95,
-            title_size=42,
+            min_height=0.85,
+            height_budget=1.10,
+            title_size=38,
             accent_bar="right",
             opacity=0.82,
         )
 
-        body = rtl_stack(promises, loop_card, buff=0.28, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.28, align="CENTER", valign="CENTER")
+        body = rtl_stack(promises, loop_card, buff=0.22, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.20, align="CENTER", valign="CENTER")
         return plate, hdr, (c_pass, c_cloud, c_google, loop_card)
 
     def construct(self):
@@ -162,7 +167,7 @@ class S01Hook(ThreeDScene):
         cine(self, plate, None, chunks, mode="custom", animate_fn=_animate, end_cue="s01.out")
 
 
-class S02NoLaw(ThreeDScene):
+class S02NoLaw(ShotScene, ThreeDScene):
     """Legal foundation contrast: Cabinet Decision 590 + Parliamentary Decision 76
     vs absence of a published enabling statute and cost disclosure."""
 
@@ -176,34 +181,35 @@ class S02NoLaw(ThreeDScene):
             "شنو سند الوزارة القانوني؟",
             kicker="الأساس القانوني",
             accent=GOLD,
-            title_size=48,
+            title_size=44,
         )
 
         decree_kpi = kpi_badge(
             "590",
-            "قرار مجلس الوزراء",
-            unit="مع قرار نيابي 76",
+            "قرار وزاري",
+            unit="وقرار نيابي 76",
             accent=GOLD,
             icon_name="bank2",
-            value_size=82,
+            value_size=64,
             label_size=38,
             width=4.0,
         )
         gaps_card = glass_card(
             "بلا قانون خاص منشور",
             bullets=[
-                "بلا قانون يحدد الصلاحيات",
-                "بلا رقم معلن لكلفتها",
+                "بلا صلاحيات محددة",
+                "بلا كلفة معلنة",
             ],
             accent=CORAL,
             icon_name="shield-slash-fill",
-            width=5.8,
-            min_height=2.8,
-            title_size=42,
+            width=5.6,
+            min_height=2.1,
+            height_budget=3.0,
+            title_size=38,
             body_size=38,
             accent_bar="both",
         )
-        split = grid.split(decree_kpi, gaps_card, buff=0.42, header_mob=hdr, gap=0.30)
+        split = grid.split(decree_kpi, gaps_card, buff=0.34, header_mob=hdr, gap=0.20)
         return plate, hdr, (decree_kpi, gaps_card, split)
 
     def construct(self):
@@ -230,12 +236,12 @@ class S02NoLaw(ThreeDScene):
         cine(self, plate, None, chunks, mode="custom", begin_cue="s02.plate", animate_fn=_animate)
 
 
-class S03Pocket(ThreeDScene):
+class S03Pocket(ShotScene, ThreeDScene):
     """Pocket impact & administrative expansion warning with uniform bordered
     portrait of MP Hayam Al-Yasiri."""
 
     def build(self):
-        plate = delivery_driver_plate()
+        plate = _plate("ch02_04/delivery_boxes.jpg", darken=0.38, tint=0.28)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "بأي ثمن على جيبك؟",
@@ -252,9 +258,9 @@ class S03Pocket(ThreeDScene):
             ],
             accent=CORAL,
             icon_name="truck",
-            width=7.2,
-            min_height=2.2,
-            height_budget=3.4,
+            width=7.1,
+            min_height=2.1,
+            height_budget=3.1,
             title_size=38,
             body_size=38,
             accent_bar="both",
@@ -264,12 +270,12 @@ class S03Pocket(ThreeDScene):
             "هيام الياسري",
             "وزيرة سابقة",
             width=2.05,
-            height=2.25,
+            height=2.15,
             border=CORAL,
             focus=(0.5, 0.20),
             caption_width=3.2,
         )
-        split = grid.split(stakes_card, portrait, buff=0.50, header_mob=hdr, gap=0.20)
+        split = grid.split(stakes_card, portrait, buff=0.40, header_mob=hdr, gap=0.20)
         return plate, hdr, (stakes_card, portrait, split)
 
     def construct(self):
@@ -307,7 +313,7 @@ class S03Pocket(ThreeDScene):
         )
 
 
-class S04Dollar(ThreeDScene):
+class S04Dollar(ShotScene, ThreeDScene):
     """Minister's 'second after oil' pledge framed by the episode's 3-test
     evaluation framework and uniform bordered portrait of Minister Al-Darraji."""
 
@@ -380,7 +386,7 @@ class S04Dollar(ThreeDScene):
         )
 
 
-class S05Gtmi(ThreeDScene):
+class S05Gtmi(ShotScene, ThreeDScene):
     """World Bank GTMI 2025 score (46.42/100) with crisp RTL donut gauge paired
     with translucent context card over modern datacenter photo."""
 
@@ -391,7 +397,7 @@ class S05Gtmi(ThreeDScene):
             "العراق أقل من النصف",
             kicker="مؤشر البنك الدولي للحكومة الرقمية 2025",
             accent=GOLD,
-            title_size=50,
+            title_size=44,
         )
 
         info = glass_card(
@@ -402,9 +408,10 @@ class S05Gtmi(ThreeDScene):
             ],
             accent=GOLD,
             icon_name="globe2",
-            width=6.3,
-            min_height=2.9,
-            title_size=42,
+            width=7.4,
+            min_height=2.2,
+            height_budget=3.2,
+            title_size=38,
             body_size=38,
             accent_bar="both",
         )
@@ -415,13 +422,13 @@ class S05Gtmi(ThreeDScene):
             max_value=100.0,
             value_text="46.4",
             is_percent=False,
-            radius=1.22,
-            stroke_width=22.0,
+            radius=1.12,
+            stroke_width=18.0,
             color=GOLD,
-            value_size=56,
+            value_size=42,
             label_size=38,
         )
-        split = grid.split(info, gauge, buff=0.65, header_mob=hdr, gap=0.32)
+        split = grid.split(info, gauge, buff=0.55, header_mob=hdr, gap=0.22)
         return plate, hdr, (info, gauge, split)
 
     def construct(self):
@@ -457,7 +464,7 @@ class S05Gtmi(ThreeDScene):
         )
 
 
-class S06Title(ThreeDScene):
+class S06Title(ShotScene, ThreeDScene):
     """Clay tablet to digital state identity quote comparison over authentic
     cuneiform tablet photography."""
 
@@ -526,7 +533,7 @@ class S06Title(ThreeDScene):
         )
 
 
-class S07NameShrink(ThreeDScene):
+class S07NameShrink(ShotScene, ThreeDScene):
     """Parliamentary vote name (including Science & Technology) vs shortened
     official website title over Ur Ziggurat plate."""
 
@@ -535,9 +542,9 @@ class S07NameShrink(ThreeDScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ليش اختصروا اسم الوزارة؟",
-            kicker="تصويت البرلمان — ١٥ تشرين الأول ٢٠٢٦",
+            kicker="تصويت البرلمان — 15 تشرين الأول 2026",
             accent=CORAL,
-            title_size=48,
+            title_size=44,
         )
 
         cols = comparison_columns(
@@ -549,17 +556,18 @@ class S07NameShrink(ThreeDScene):
             ],
             left_items=[
                 "الاقتصاد والحوكمة",
-                "حذف «العلوم» بلا تفسير",
+                "حذف «العلوم» بلا سبب",
             ],
             right_accent=TEAL,
             left_accent=CORAL,
             right_icon="bank2",
             left_icon="exclamation-triangle-fill",
-            col_width=5.15,
-            min_height=2.6,
-            buff=0.42,
+            col_width=5.35,
+            min_height=2.2,
+            height_budget=3.1,
+            buff=0.34,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.32)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.20)
         return plate, hdr, (cols.right_col, cols.left_col, cols)
 
     def construct(self):
@@ -600,7 +608,7 @@ class S07NameShrink(ThreeDScene):
         )
 
 
-class S08PaperMaze(ThreeDScene):
+class S08PaperMaze(ShotScene, ThreeDScene):
     """Citizen paper maze transitioning to the 4 scattered ministry goals
     mapped from ministerial statements."""
 

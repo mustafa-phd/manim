@@ -6,7 +6,8 @@ cash outside banks) using Wave 25B RTL primitives on `RTLGrid`.
 """
 from __future__ import annotations
 
-from manim import RIGHT, Group, ThreeDScene
+from episode_facts import CASH_OUTSIDE_BANKS_PERCENT
+from manim import IN, RIGHT, Group, ThreeDScene
 
 from chapters._helpers import (
     CH02_PLATES,
@@ -16,14 +17,18 @@ from chapters._helpers import (
     glass_card,
     kpi_badge,
     kpi_row_rtl,
-    play_pill_rehook as _play_rehook_beat,
     rtl_grid,
     rtl_stack,
+)
+from chapters._helpers import (
+    play_pill_rehook as _play_rehook_beat,
+)
+from chapters._helpers import (
     show_cued as show,
 )
 from components.shot_helpers import mobile_portrait_card
+from components.sync import ShotScene
 from components.tokens import C
-from episode_facts import CASH_OUTSIDE_BANKS_PERCENT
 from pipeline.common import CORAL, GOLD, TEAL
 
 CREAM = C.CREAM
@@ -41,7 +46,7 @@ def _ch02_plate(
     crop=None,
     scrims=(("top", 0.88, 0.46), ("bottom", 0.90, 0.52)),
 ):
-    return CH02_PLATES.ext_plate(
+    plate = CH02_PLATES.ext_plate(
         rel,
         darken=darken,
         tint=tint,
@@ -50,27 +55,28 @@ def _ch02_plate(
         crop=crop,
         scrims=scrims,
     )
+    plate.shade_in_3d = True
+    plate.get_z_index_reference_point = lambda: IN * 1000
+    return plate
 
 
 # ------------------------------------------------------------------ S09
 
 
-class S09IraqPass(ThreeDScene):
+class S09IraqPass(ShotScene, ThreeDScene):
     """Goal 1: Iraq Pass announcement (Nov 6) vs missing launch date & service list."""
 
     def construct(self):
         plate_mob = _ch02_plate(
             "fingerprint_macro_crop.jpg",
-            darken=0.58,
-            tint=0.18,
-            focus=(0.35, 0.55),
-            crop=(0.0, 0.36, 0.54, 0.96),
-            scrims=_LIGHT_SCRIMS,
+            darken=0.40,
+            tint=0.26,
+            focus=(0.35, 0.48),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الهدف الأول: عراق باس",
-            kicker="إعلان الوزير — ٦ تشرين الثاني ٢٠٢٦",
+            kicker="إعلان الوزير — 6 تشرين الثاني 2026",
             accent=TEAL,
             title_size=44,
         )
@@ -90,12 +96,12 @@ class S09IraqPass(ThreeDScene):
             right_icon="phone-fill",
             left_icon="calendar-x-fill",
             col_width=5.30,
-            min_height=2.4,
-            height_budget=3.4,
-            buff=0.36,
+            min_height=2.2,
+            height_budget=3.1,
+            buff=0.34,
             opacity=0.86,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.22)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.20)
         show(
             self,
             "S09",
@@ -112,7 +118,7 @@ class S09IraqPass(ThreeDScene):
 # ------------------------------------------------------------------ S10
 
 
-class S10UrExisting(ThreeDScene):
+class S10UrExisting(ShotScene, ThreeDScene):
     """Ur Portal existing since 2021 — the ministry is not starting from zero."""
 
     def construct(self):
@@ -122,7 +128,7 @@ class S10UrExisting(ThreeDScene):
             "الوزارة ما تبدي من الصفر",
             kicker="بوابة أور قائمة قبل الوزارة",
             accent=GOLD,
-            title_size=48,
+            title_size=44,
         )
         year_badge = kpi_badge(
             "2021",
@@ -130,25 +136,26 @@ class S10UrExisting(ThreeDScene):
             unit="قاعدة قائمة",
             accent=GOLD,
             icon_name="globe2",
-            value_size=80,
+            value_size=56,
             label_size=38,
-            width=4.0,
+            width=3.8,
         )
         facts_card = glass_card(
             "البنية القائمة ونقل المهام",
             bullets=[
-                "نقل مركز البيانات ٢٠٢٥",
-                "هل ملف أور منقول صراحة؟",
+                "البيانات نُقلت 2025",
+                "أور بلا نقل صريح",
             ],
             accent=TEAL,
             icon_name="database-fill",
-            width=6.0,
-            min_height=2.6,
-            title_size=40,
+            width=5.8,
+            min_height=2.0,
+            height_budget=2.8,
+            title_size=38,
             body_size=38,
             accent_bar="both",
         )
-        grid.split(year_badge, facts_card, buff=0.42, header_mob=hdr, gap=0.32)
+        grid.split(year_badge, facts_card, buff=0.32, header_mob=hdr, gap=0.18)
         show(
             self,
             "S10",
@@ -164,7 +171,7 @@ class S10UrExisting(ThreeDScene):
 # ------------------------------------------------------------------ S11
 
 
-class S11Counting(ThreeDScene):
+class S11Counting(ShotScene, ThreeDScene):
     """591 electronic vs 457 paper services on Ur Portal (April 2025 announcement)."""
 
     def construct(self):
@@ -182,12 +189,14 @@ class S11Counting(ThreeDScene):
             rblur=4,
             scrims=(("top", 0.88, 0.46), ("bottom", 0.92, 0.50)),
         )
+        plate_mob.shade_in_3d = True
+        plate_mob.get_z_index_reference_point = lambda: IN * 1000
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ورقية على بوابة إلكترونية؟",
             kicker="تفصيل خدمات أور — نيسان 2025",
             accent=GOLD,
-            title_size=48,
+            title_size=44,
         )
         chart = bar_chart_rtl(
             [
@@ -195,9 +204,9 @@ class S11Counting(ThreeDScene):
                 ("خدمات ورقية", 457, "457", CORAL),
             ],
             max_value=650.0,
-            width=5.6,
-            bar_height=0.30,
-            row_buff=0.36,
+            width=5.4,
+            bar_height=0.26,
+            row_buff=0.26,
             label_size=38,
         )
         note_card = glass_card(
@@ -208,13 +217,14 @@ class S11Counting(ThreeDScene):
             ],
             accent=CORAL,
             icon_name="file-earmark-text-fill",
-            width=4.6,
-            min_height=2.5,
-            title_size=40,
+            width=4.8,
+            min_height=2.1,
+            height_budget=3.0,
+            title_size=38,
             body_size=38,
             accent_bar="both",
         )
-        grid.split(chart, note_card, buff=0.45, header_mob=hdr, gap=0.34)
+        grid.split(chart, note_card, buff=0.36, header_mob=hdr, gap=0.20)
         show(
             self,
             "S11",
@@ -230,7 +240,7 @@ class S11Counting(ThreeDScene):
 # ------------------------------------------------------------------ S12
 
 
-class S12Total1048(ThreeDScene):
+class S12Total1048(ShotScene, ThreeDScene):
     """1,048 total Ur Portal services announced in April 2025 (not today's count)."""
 
     def construct(self):
@@ -238,31 +248,32 @@ class S12Total1048(ThreeDScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "خدمات بوابة أور المعلنة",
-            kicker="إعلان نيسان ٢٠٢٥ — مو عدد اليوم",
+            kicker="إعلان نيسان 2025 — مو عدد اليوم",
             accent=GOLD,
-            title_size=48,
+            title_size=44,
         )
         kpis = kpi_row_rtl(
             [
-                {"value": "1,048", "label": "إجمالي الخدمات", "accent": GOLD, "icon_name": "grid-3x3-gap-fill"},
-                {"value": "591", "label": "إلكترونية", "accent": TEAL, "icon_name": "check-circle-fill"},
-                {"value": "457", "label": "ورقية", "accent": CORAL, "icon_name": "file-earmark-text-fill"},
+                {"value": "1,048", "label": "الإجمالي", "accent": GOLD, "icon_name": "grid-3x3-gap-fill", "value_size": 42, "label_size": 38},
+                {"value": "591", "label": "إلكتروني", "accent": TEAL, "icon_name": "check-circle-fill", "value_size": 42, "label_size": 38},
+                {"value": "457", "label": "ورقي", "accent": CORAL, "icon_name": "file-earmark-text-fill", "value_size": 42, "label_size": 38},
             ],
-            buff=0.32,
-            max_width=10.8,
-            card_width=3.25,
+            buff=0.08,
+            max_width=10.0,
+            card_width=2.20,
         )
         caveat = glass_card(
-            "هذا رقم إعلان نيسان ٢٠٢٥… وليس عدد الخدمات اليوم",
+            "إعلان نيسان 2025 — مو عدد اليوم",
             accent=CORAL,
             icon_name="clock-history",
-            width=10.6,
-            min_height=0.95,
+            width=9.6,
+            min_height=0.80,
+            height_budget=1.05,
             title_size=38,
             accent_bar="right",
         )
-        body = rtl_stack(kpis, caveat, buff=0.30, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.30)
+        body = rtl_stack(kpis, caveat, buff=0.20, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.20)
         show(
             self,
             "S12",
@@ -280,7 +291,7 @@ class S12Total1048(ThreeDScene):
 # ------------------------------------------------------------------ S13
 
 
-class S13SameName(ThreeDScene):
+class S13SameName(ShotScene, ThreeDScene):
     """Name collision: 'Iraq Pass' was previously used for Ministry of Health
     COVID-19 tests and certificates."""
 
@@ -303,28 +314,29 @@ class S13SameName(ThreeDScene):
             "تطبيقان بنفس الاسم",
             kicker="الاسم يحتاج تمييزاً عند المواطن",
             accent=GOLD,
-            title_size=48,
+            title_size=44,
         )
         cols = comparison_columns(
-            "عراق باس ٢٠٢٦",
+            "عراق باس 2026",
             "عراق باس سابقاً",
             right_items=[
                 "تطبيق الوزارة الجديدة",
-                "بلا موعد أو تفاصيل",
+                "بلا موعد إطلاق",
             ],
             left_items=[
                 "تطبيق وزارة الصحة",
-                "فحوص وشهادات كورونا",
+                "فحوص كورونا سابقاً",
             ],
             right_accent=TEAL,
             left_accent=GOLD,
             right_icon="phone-fill",
             left_icon="shield-fill-exclamation",
-            col_width=5.15,
-            min_height=2.6,
-            buff=0.42,
+            col_width=5.30,
+            min_height=2.1,
+            height_budget=3.0,
+            buff=0.34,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.32)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.20)
         show(
             self,
             "S13",
@@ -334,7 +346,7 @@ class S13SameName(ThreeDScene):
                 ("الاسم", hdr, "rise"),
                 ("نفسه", cols.right_col, "rise"),
                 ("انستعمل", cols.left_col, "pop"),
-                ("كورونا", cols.left_col, "pulse"),
+                ("كورونا", None, "none"),
                 ("شهاداتها", None, "none"),
             ],
         )
@@ -343,7 +355,7 @@ class S13SameName(ThreeDScene):
 # ------------------------------------------------------------------ S14
 
 
-class S14UnifyOrRepeat(ThreeDScene):
+class S14UnifyOrRepeat(ShotScene, ThreeDScene):
     """Decision fork: does Iraq Pass unify Ur Portal or duplicate it?
     Followed by the Ch02 retention re-hook beat."""
 
@@ -366,7 +378,7 @@ class S14UnifyOrRepeat(ThreeDScene):
             "يوحّد بوابة أور… لو يكررها؟",
             kicker="اختبار عراق باس أمام البنية القائمة",
             accent=GOLD,
-            title_size=48,
+            title_size=44,
         )
         cols = comparison_columns(
             "خيار التوحيد",
@@ -383,11 +395,12 @@ class S14UnifyOrRepeat(ThreeDScene):
             left_accent=CORAL,
             right_icon="link-45deg",
             left_icon="copy",
-            col_width=5.15,
-            min_height=2.9,
-            buff=0.42,
+            col_width=5.30,
+            min_height=2.1,
+            height_budget=3.0,
+            buff=0.34,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.32)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.20)
         show(
             self,
             "S14",
@@ -396,9 +409,9 @@ class S14UnifyOrRepeat(ThreeDScene):
             [
                 ("فالاختبار", hdr, "rise"),
                 ("عراق", cols.right_col, "rise"),
-                ("يوحّد", cols.right_col, "pulse"),
+                ("يوحّد", None, "none"),
                 ("لو", cols.left_col, "pop"),
-                ("يكررها", cols.left_col, "pulse"),
+                ("يكررها", None, "none"),
             ],
         )
         _play_rehook_beat(
@@ -412,16 +425,15 @@ class S14UnifyOrRepeat(ThreeDScene):
 # ------------------------------------------------------------------ S15
 
 
-class S15ZeroCash(ThreeDScene):
+class S15ZeroCash(ShotScene, ThreeDScene):
     """Goal 2: Zero Cash — literal zero cash or major reduction in cash use?"""
 
     def construct(self):
         plate_mob = _ch02_plate(
             "wallet_coins.jpg",
-            darken=0.54,
-            tint=0.18,
+            darken=0.36,
+            tint=0.26,
             focus=(0.50, 0.48),
-            scrims=_LIGHT_SCRIMS,
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
@@ -432,30 +444,29 @@ class S15ZeroCash(ThreeDScene):
         )
         zero_kpi = kpi_badge(
             "0",
-            "صفر نقد بالحرف؟",
-            unit="أم تقليل للكاش؟",
+            "صفر نقد أم تقليل؟",
             accent=GOLD,
             icon_name="wallet-fill",
-            value_size=76,
+            value_size=48,
             label_size=38,
-            width=4.3,
+            width=3.6,
         )
         roadmap = glass_card(
-            "متطلبات الطريق الفعلي",
+            "متطلبات الطريق",
             bullets=[
-                "بناء الثقة بالمصارف",
-                "جدول وموعد معلن",
+                "الثقة بالمصارف",
+                "موعد معلن",
             ],
             accent=TEAL,
             icon_name="bank2",
-            width=6.1,
-            min_height=2.4,
-            height_budget=3.4,
+            width=5.4,
+            min_height=1.6,
+            height_budget=2.4,
             title_size=38,
             body_size=38,
             accent_bar="both",
         )
-        grid.split(zero_kpi, roadmap, buff=0.40, header_mob=hdr, gap=0.22)
+        grid.split(zero_kpi, roadmap, buff=0.28, header_mob=hdr, gap=0.18)
         show(
             self,
             "S15",
@@ -464,9 +475,9 @@ class S15ZeroCash(ThreeDScene):
             [
                 ("الهدف", hdr, "rise"),
                 ("صفر", zero_kpi, "pop"),
-                ("نقد", zero_kpi, "pulse"),
+                ("نقد", None, "none"),
                 ("بالحرف", roadmap, "rise"),
-                ("تقليل", roadmap, "pulse"),
+                ("تقليل", None, "none"),
             ],
         )
 
@@ -474,17 +485,16 @@ class S15ZeroCash(ThreeDScene):
 # ------------------------------------------------------------------ S16
 
 
-class S16DigitalDinar(ThreeDScene):
+class S16DigitalDinar(ShotScene, ThreeDScene):
     """Digital Dinar authority split: Central Bank sole issuer vs Ministry
     technical support, with uniform bordered portrait of Mudher Mohammed Salih."""
 
     def construct(self):
         plate_mob = _ch02_plate(
             "ch11_14/baghdad_night.jpg",
-            darken=0.62,
-            tint=0.18,
+            darken=0.34,
+            tint=0.28,
             focus=(0.50, 0.48),
-            scrims=_LIGHT_SCRIMS,
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
@@ -496,14 +506,14 @@ class S16DigitalDinar(ThreeDScene):
         info = glass_card(
             "توزيع الصلاحيات",
             bullets=[
-                "المركزي وحده يصدر العملة",
-                "دور الوزارة تقني داعم فقط",
+                "المركزي يصدر العملة",
+                "الوزارة دعم تقني",
             ],
             accent=GOLD,
             icon_name="bank2",
-            width=6.7,
-            min_height=2.4,
-            height_budget=3.4,
+            width=6.4,
+            min_height=2.0,
+            height_budget=2.8,
             title_size=38,
             body_size=38,
             accent_bar="both",
@@ -512,13 +522,13 @@ class S16DigitalDinar(ThreeDScene):
             "مظهر محمد صالح",
             "مظهر محمد صالح",
             "مستشار مالي",
-            width=2.15,
-            height=2.40,
+            width=1.95,
+            height=2.00,
             border=GOLD,
             focus=(0.5, 0.20),
-            caption_width=3.6,
+            caption_width=3.3,
         )
-        grid.split(info, portrait, buff=0.48, header_mob=hdr, gap=0.22)
+        grid.split(info, portrait, buff=0.34, header_mob=hdr, gap=0.18)
         show(
             self,
             "S16",
@@ -528,7 +538,7 @@ class S16DigitalDinar(ThreeDScene):
                 ("تقني", hdr, "rise"),
                 ("الدينار", info, "rise"),
                 ("الإلكتروني", portrait, "pop"),
-                ("البنك", info, "pulse"),
+                ("البنك", None, "none"),
                 ("المركزي", None, "none"),
             ],
         )
@@ -537,22 +547,21 @@ class S16DigitalDinar(ThreeDScene):
 # ------------------------------------------------------------------ S17
 
 
-class S17Cash94(ThreeDScene):
+class S17Cash94(ShotScene, ThreeDScene):
     """~94% of issued currency outside banks (Central Bank data, Sep 2026) with
     RTL donut gauge, horizontal share bar, and methodological caveat."""
 
     def construct(self):
         plate_mob = _ch02_plate(
             "piggy.jpg",
-            darken=0.52,
-            tint=0.18,
+            darken=0.24,
+            tint=0.34,
             focus=(0.48, 0.56),
-            scrims=_LIGHT_SCRIMS,
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "٩٤٪ من العملة خارج المصارف",
-            kicker="بيانات البنك المركزي — أيلول ٢٠٢٦",
+            "94% من العملة خارج المصارف",
+            kicker="بيانات البنك المركزي — أيلول 2026",
             accent=CORAL,
             title_size=44,
         )
@@ -562,19 +571,19 @@ class S17Cash94(ThreeDScene):
                 ("داخل المصارف", 100 - CASH_OUTSIDE_BANKS_PERCENT, f"{100 - CASH_OUTSIDE_BANKS_PERCENT}%", TEAL),
             ],
             max_value=100.0,
-            width=6.0,
+            width=5.4,
             bar_height=0.24,
             row_buff=0.20,
             label_size=38,
             is_percent=True,
         )
         caveat = glass_card(
-            "لا يفرّق بين التداول والاكتناز… ولا يقيس الإلكتروني",
+            "لا يفرّق بين التداول والاكتناز",
             accent=GOLD,
             icon_name="exclamation-circle-fill",
-            width=6.0,
-            min_height=0.90,
-            height_budget=1.40,
+            width=5.4,
+            min_height=0.80,
+            height_budget=1.20,
             title_size=38,
             accent_bar="right",
         )
@@ -585,13 +594,13 @@ class S17Cash94(ThreeDScene):
             max_value=100.0,
             value_text=f"{CASH_OUTSIDE_BANKS_PERCENT}%",
             is_percent=True,
-            radius=1.08,
-            stroke_width=20.0,
+            radius=1.18,
+            stroke_width=18.0,
             color=CORAL,
-            value_size=54,
+            value_size=42,
             label_size=38,
         )
-        grid.split(right_col, gauge, buff=0.55, header_mob=hdr, gap=0.22)
+        grid.split(right_col, gauge, buff=0.36, header_mob=hdr, gap=0.20)
         show(
             self,
             "S17",
@@ -602,7 +611,7 @@ class S17Cash94(ThreeDScene):
                 ("حوالي", gauge, "pop"),
                 ("أربعة", bars.rows[0], "rise"),
                 ("وتسعين", bars.rows[1], "rise"),
-                ("العملة", gauge, "pulse"),
+                ("العملة", None, "none"),
                 ("المصدرة", None, "none"),
                 ("التداول", caveat, "pop"),
             ],
