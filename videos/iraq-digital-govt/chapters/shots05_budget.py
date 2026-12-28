@@ -86,12 +86,13 @@ class S31Accounts2025(ShotScene):
 
         rate_kpi = kpi_badge(
             "1,310",
-            "دينار للدولار · 2025",
+            "دينار للدولار",
+            unit="2025",
             accent=GOLD,
             icon_name="bank2",
             value_size=64,
             label_size=38,
-            width=4.2,
+            width=4.80,
             opacity=0.80,
         )
         context_card = glass_card(
@@ -99,14 +100,14 @@ class S31Accounts2025(ShotScene):
             body="السعر الرسمي لتحويل الإيرادات.",
             accent=TEAL,
             icon_name="calculator-fill",
-            width=5.2,
+            width=5.80,
             min_height=2.0,
             title_size=38,
             body_size=38,
             opacity=0.78,
             accent_bar="right",
         )
-        row = card_row([rate_kpi, context_card], buff=0.32)
+        row = card_row([rate_kpi, context_card], buff=0.30)
         grid.place_in_body(row, header_mob=hdr, gap=0.18)
 
         cine(
@@ -149,7 +150,7 @@ class S32OilShare(ShotScene):
         oil_gauge = gauge_rtl(
             OIL_REVENUE_SHARE_PERCENT,
             "النفط 2025",
-            radius=1.12,
+            radius=1.25,
             stroke_width=18.0,
             color=GOLD,
             track_color=TEAL,
@@ -346,11 +347,12 @@ class S34CustomsAlone(ShotScene):
             [
                 {
                     "value": CUSTOMS_REVENUE_IQD_RANGE_AR.split()[0],
-                    "label": "تريليون دينار · 2025",
+                    "label": "تريليون دينار",
+                    "unit": "2025",
                     "accent": GOLD,
                     "icon_name": "box-seam-fill",
                     "value_size": 44,
-                    "width": 4.4,
+                    "width": 5.00,
                 },
                 {
                     "value": f"+{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}",
@@ -358,15 +360,15 @@ class S34CustomsAlone(ShotScene):
                     "accent": TEAL,
                     "icon_name": "bank2",
                     "value_size": 44,
-                    "width": 4.4,
+                    "width": 5.00,
                 },
             ],
-            buff=0.26,
-            max_width=10.2,
+            buff=0.32,
+            max_width=10.6,
             opacity=0.80,
         )
         threshold_note = icon_label_block(
-            "العتبة الأولى للمركز الثاني بعد النفط",
+            "العتبة الأولى بعد النفط",
             icon_name="exclamation-circle-fill",
             accent=GOLD,
             title_size=38,
