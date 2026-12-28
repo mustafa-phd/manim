@@ -449,7 +449,7 @@ class S71FourThousand(ShotScene):
         p = plate("s71_four_thousand_researchers.jpg", darken=0.44, tint=0.48)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "هيئة البحث ما لحگت تستقر",
+            "هيئة البحث لم تستقر بعد",
             accent=GOLD,
             title_size=60,
         )

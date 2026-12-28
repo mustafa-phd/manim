@@ -473,7 +473,7 @@ class S57StaffWithoutAssets(ShotScene):
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "شگد ينتقل فعلياً؟",
+            "كم ينتقل فعلياً؟",
             accent=GOLD,
             title_size=60,
         )
