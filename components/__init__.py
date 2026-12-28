@@ -31,7 +31,7 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     "APCA_LC_LARGE": ("components.tokens", "APCA_LC_LARGE"),
     "apca_contrast": ("components.tokens", "apca_contrast"),
     "apca_contrast_rgb": ("components.tokens", "apca_contrast_rgb"),
-    "apca_ok": ("components.tokens", "apca_ok"),
+    "apca_contrast_ok": ("components.tokens", "apca_contrast_ok"),
     "contrast_ok": ("components.tokens", "contrast_ok"),
     "validate_all_apca_pairs": ("components.tokens", "validate_all_apca_pairs"),
     "hex_to_rgb": ("components.tokens", "hex_to_rgb"),

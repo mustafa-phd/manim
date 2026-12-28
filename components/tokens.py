@@ -145,7 +145,7 @@ def apca_contrast(fg: str, bg: str) -> float:
     return apca_contrast_rgb(hex_to_rgb(fg), hex_to_rgb(bg))
 
 
-def apca_ok(fg: str, bg: str, large: bool = False) -> bool:
+def apca_contrast_ok(fg: str, bg: str, large: bool = False) -> bool:
     """Return True if (fg, bg) meets APCA WCAG 3.0 contrast (|Lc| >= 60 body, >= 45 large)."""
     return abs(apca_contrast(fg, bg)) >= (APCA_LC_LARGE if large else APCA_LC_BODY)
 
@@ -157,7 +157,7 @@ def wcag_ok(fg: str, bg: str, large: bool = False) -> bool:
 
 def contrast_ok(fg: str, bg: str, large: bool = False) -> bool:
     """Return True if (fg, bg) satisfies BOTH WCAG 2.2 AA and APCA (WCAG 3.0)."""
-    return wcag_ok(fg, bg, large=large) and apca_ok(fg, bg, large=large)
+    return wcag_ok(fg, bg, large=large) and apca_contrast_ok(fg, bg, large=large)
 
 
 INDIGO = "#4B0082"
@@ -281,7 +281,7 @@ def ensure_contrast(
     """Return fg_hex if it satisfies WCAG 2.2 AA (4.5:1 normal, 3.0:1 large) AND APCA
     (WCAG 3.0: |Lc| >= 60 body, |Lc| >= 45 large) on bg_hex, otherwise return the
     highest-contrast compliant fallback colour."""
-    if wcag_ok(fg_hex, bg_hex, large=large) and (not require_apca or apca_ok(fg_hex, bg_hex, large=large)):
+    if wcag_ok(fg_hex, bg_hex, large=large) and (not require_apca or apca_contrast_ok(fg_hex, bg_hex, large=large)):
         return fg_hex
     cands = (fg_hex, *fallbacks)
     if require_apca:

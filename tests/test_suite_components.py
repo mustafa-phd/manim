@@ -59,7 +59,7 @@ from components.tokens import (
     SIDE_MARGIN,
     SMPTE_ST_2046_1_ACTION_SAFE,
     apca_contrast,
-    apca_ok,
+    apca_contrast_ok,
     contrast_ok,
     contrast_ratio,
     enforce_typography_hierarchy,
@@ -670,7 +670,7 @@ def test_apca_and_wcag_contrast_enforcement_and_ebu_r95_smpte_safe_zones():
     # Custom color that passes WCAG 2.2 AA (>= 4.5:1) on BG (#00B383 -> 7.33:1) but fails APCA body (|Lc| ~49.7 < 60)
     lifted = ensure_contrast("#00B383", C.BG, large=False)
     assert lifted != "#00B383"
-    assert apca_ok(lifted, C.BG, large=False)
+    assert apca_contrast_ok(lifted, C.BG, large=False)
     assert contrast_ratio(lifted, C.BG) >= 4.5
 
     # 3. Rendered badge, card, and gauge foregrounds meet APCA + WCAG 2.2 AA
@@ -694,7 +694,7 @@ def test_apca_and_wcag_contrast_enforcement_and_ebu_r95_smpte_safe_zones():
     assert SAFE_ZONES.safe_content_width == SAFE_CONTENT_WIDTH == 11.38
     assert SAFE_ZONES.side_margin == SIDE_MARGIN == 1.42
     assert abs(RTLGrid().width - SAFE_ZONES.safe_content_width) < 1e-6
-    for sym in ("apca_contrast", "apca_ok", "contrast_ok", "validate_all_apca_pairs", "SAFE_ZONES"):
+    for sym in ("apca_contrast", "apca_contrast_ok", "contrast_ok", "validate_all_apca_pairs", "SAFE_ZONES"):
         assert sym in components._EXPORT_MAP
 
 

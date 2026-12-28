@@ -27,7 +27,7 @@ from components.layout import (
 from components.tokens import (
     C,
     WCAG_AA_LARGE,
-    apca_ok,
+    apca_contrast_ok,
     contrast_ratio,
     enforce_typography_hierarchy,
     ensure_contrast,
@@ -105,7 +105,7 @@ def _resolve_3d_arc_color(color, bg=C.BG):
         if (
             contrast_ratio(cand, bg) >= WCAG_AA_LARGE
             and contrast_ratio(cand, _DARK_GAUGE_TRACK) >= WCAG_AA_LARGE
-            and apca_ok(cand, bg, large=True)
+            and apca_contrast_ok(cand, bg, large=True)
         ):
             return cand
     return base_hex
