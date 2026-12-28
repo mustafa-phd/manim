@@ -763,36 +763,41 @@ class S124EndBridge(ShotScene):
         )
 
         promise_main = fit_width(big("نختبر المعاملة من الموبايل، گدامكم", size=54, color=CREAM), 8.8)
-        promise_sub = fit_width(big("ملف بوابة أور وعراق باس خطوة بخطوة", size=42, color=C.TEAL_LIGHT), 8.2)
-        promise_group = Group(promise_main, promise_sub).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        promise_group = Group(promise_main)
         promise_group.to_edge(UP, buff=0.80)
         promise_group.align_to([5.69, 0, 0], RIGHT)
         clamp_safe(promise_group)
 
         right_plaque = glass_card(
             "اختبار المعاملة",
+            body="بوابة أور وعراق باس",
             accent=TEAL,
             icon_name="phone-fill",
-            width=4.35,
-            min_height=1.15,
+            width=4.55,
+            min_height=1.85,
             title_size=42,
+            body_size=38,
             opacity=0.82,
+            content_align="top",
         )
         left_plaque = glass_card(
             "اشتركوا للمتابعة",
+            body="خطوة بخطوة گدامكم",
             accent=GOLD,
             icon_name="bell-fill",
-            width=4.35,
-            min_height=1.15,
+            width=4.55,
+            min_height=1.85,
             title_size=42,
+            body_size=38,
             opacity=0.82,
+            content_align="top",
         )
         equalize_card_heights([right_plaque, left_plaque])
 
         bridge_arrow = icon_badge("arrow-left", GOLD, size=0.78, shape="circle")
-        plaques_row = rtl_row(right_plaque, bridge_arrow, left_plaque, buff=0.42)
+        plaques_row = rtl_row(right_plaque, bridge_arrow, left_plaque, buff=0.40)
         fit_width(plaques_row, HEADLINE_MAX_WIDTH)
-        plaques_row.next_to(promise_group, DOWN, buff=0.42)
+        plaques_row.next_to(promise_group, DOWN, buff=0.44)
         clamp_safe(plaques_row)
 
         foreground = [promise_group, right_plaque, left_plaque, bridge_arrow]
@@ -805,7 +810,7 @@ class S124EndBridge(ShotScene):
         from components.arabic import pop_in, write_rtl
 
         promise_group, right_plaque, left_plaque, bridge_arrow = foreground
-        promise_main, promise_sub = promise_group[0], promise_group[1]
+        promise_main = promise_group[0]
         active_duration = 0.0
 
         word_ts = _bridge_word_timestamps(
@@ -813,7 +818,6 @@ class S124EndBridge(ShotScene):
         )
         scene.play(
             write_rtl(promise_main, word_timestamps=word_ts, total_duration=0.75),
-            pop_in(promise_sub, shift=UP * 0.24),
             p.animate.scale(1 / 1.03),
             run_time=0.75,
             rate_func=EASE.enter,

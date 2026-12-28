@@ -42,7 +42,7 @@ class S87SensitiveTransfer(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("بيانات حساسة تحت تطبيق واحد", accent=CORAL, title_size=48)
+        hdr = g.header_zone("بيانات حساسة بتطبيق واحد", accent=CORAL, title_size=50)
         streams = icon_label_list(
             [
                 ("geo-alt-fill", "جغرافية — خرائط", None, TEAL),

@@ -16,6 +16,7 @@ from chapters._helpers import (
     ch08_plate as plate,
     cine_graph_hud as cine,
     comparison_columns,
+    equalize_card_heights,
     glass_card,
     kpi_badge,
     kpi_row_rtl,
@@ -63,9 +64,8 @@ class S77AppBreaksDayOne(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "معاملتك تنقطع بنص الطريق",
-            kicker="الاختبار العملي من الموبايل",
             accent=CORAL,
-            title_size=46,
+            title_size=50,
         )
         info = glass_card(
             "انقطاع مفاجئ",
@@ -117,9 +117,8 @@ class S78ThreeObstacles(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ثلاث عقبات على الأرض",
-            kicker="قبل ما تكتمل أي معاملة",
             accent=GOLD,
-            title_size=48,
+            title_size=52,
         )
         cards = [
             glass_card(
@@ -156,6 +155,7 @@ class S78ThreeObstacles(ShotScene):
                 content_align="top",
             ),
         ]
+        equalize_card_heights(cards)
         row = card_row(cards, buff=0.24, aligned_edge=UP, rtl=True)
         grid.place_in_body(row, header_mob=hdr, gap=0.22)
         cine(self, p, None, [hdr, row], motion=pulse(*cards))
@@ -169,9 +169,8 @@ class S79ElectronicThenPaper(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "من الموبايل… ترجع للورق",
-            kicker="لما الدوائر ما تترابط رقمياً",
             accent=CORAL,
-            title_size=46,
+            title_size=50,
         )
         comp = comparison_columns(
             "إلكتروني أولاً",
@@ -202,9 +201,8 @@ class S80GatewaysUnavailable(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "بوابات الدفع العالمية مغلقة",
-            kicker="عائق أمام المشاريع الناشئة",
             accent=CORAL,
-            title_size=46,
+            title_size=50,
         )
         stripe_txt = ar("Stripe", size=38, color=VIOLET, allow_latin=True)
         paypal_txt = ar("PayPal", size=38, color=SKY, allow_latin=True)
@@ -273,9 +271,8 @@ class S81CommissionCap(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الدولي · طبقتان من الرسوم",
-            kicker="مثال منشور · كانون الأول 2026",
             accent=GOLD,
-            title_size=48,
+            title_size=50,
         )
         en_tag = ar("Areeba + SwiftPay IQ", size=38, color=GOLD, allow_latin=True)
         en_chip = label_plate(en_tag, color=GOLD, pad_x=0.24, pad_y=0.08)
@@ -319,7 +316,6 @@ class S81bSaleEffect(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "أثر الرسوم على 100,000 دينار",
-            kicker="بطاقة دولية · قبل الاشتراكات",
             accent=GOLD,
             title_size=48,
         )
@@ -365,9 +361,8 @@ class S81cPlanLimits(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "حدود الرسم وخطة الاشتراك",
-            kicker="سقف العمولة مقابل الاشتراك الثابت",
             accent=GOLD,
-            title_size=48,
+            title_size=50,
         )
         cards = [
             glass_card(
@@ -410,9 +405,8 @@ class S81dLocal(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ثانياً: البطاقة المحلية",
-            kicker="عملية بيع بـ 100,000 دينار",
             accent=TEAL,
-            title_size=48,
+            title_size=52,
         )
         kpis = kpi_row_rtl(
             [
@@ -465,9 +459,8 @@ class S81d2Small(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ثالثاً: العمليات الصغيرة",
-            kicker="أقل من 5,000 دينار · طبقتان",
             accent=CORAL,
-            title_size=46,
+            title_size=52,
         )
         kpi = kpi_badge(
             "200 دينار",
@@ -515,9 +508,8 @@ class S81eAlternatives(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "البدائل والشروط بالسوق",
-            kicker="رسم المنصة يبقى فوگ البوابة",
             accent=GOLD,
-            title_size=44,
+            title_size=52,
         )
         cards = [
             glass_card(
@@ -632,9 +624,8 @@ class S83NoDisputeMechanism(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "منو يحسم نزاع الدفع؟",
-            kicker="حماية التاجر والمشتري غير منشورة",
             accent=CORAL,
-            title_size=48,
+            title_size=52,
         )
         comp = comparison_columns(
             "التاجر",
@@ -665,9 +656,8 @@ class S84AiNeedsGround(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الذكاء يحتاج أرضية فعلية",
-            kicker="أسئلة البنية التحتية بلا جواب",
             accent=GOLD,
-            title_size=50,
+            title_size=52,
         )
         r1 = card_row(
             [
@@ -698,7 +688,6 @@ class S85WhoIsResponsible(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "منو يقود المنظومة الرقمية؟",
-            kicker="أربع جهات + العلاقة ويا الإقليم",
             accent=GOLD,
             title_size=50,
         )

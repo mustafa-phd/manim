@@ -57,9 +57,8 @@ class S54NotFromZero(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الوزارة ما انبنت من الصفر",
-            kicker="كتاب الأمانة العامة",
             accent=GOLD,
-            title_size=50,
+            title_size=52,
         )
         badges = [
             kpi_badge("5", "جهات منقولة", accent=SKY, icon_name="building-fill", value_size=60, width=3.25, opacity=0.82),
@@ -87,9 +86,8 @@ class S55SevenDirectorates(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "سبع مجالات بثلاث مجموعات",
-            kicker="مجالات عمل لا أسماء دوائر",
             accent=GOLD,
-            title_size=48,
+            title_size=50,
         )
         cards = [
             glass_card(
@@ -149,9 +147,8 @@ class S56TheCompany(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الشركة العامة للأنظمة",
-            kicker="تابعة لوزارة الصناعة · 15 كانون الأول",
             accent=GOLD,
-            title_size=46,
+            title_size=52,
         )
         photo = card(
             A + "office_night_fix.jpg",
@@ -196,9 +193,8 @@ class S57StaffWithoutAssets(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "شگد ينتقل فعلياً؟",
-            kicker="حدود النقل لكل جهة غير معلنة",
             accent=GOLD,
-            title_size=48,
+            title_size=52,
         )
         right_card = glass_card(
             "ينتقل بالكامل؟",
@@ -252,9 +248,8 @@ class S59WhereFrom(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "منين إجت الجهات الخمس؟",
-            kicker="ثلاثة مصادر مؤسسية للضم",
             accent=GOLD,
-            title_size=48,
+            title_size=52,
         )
         cards = [
             glass_card(
@@ -308,9 +303,8 @@ class S60BuiltOnTransferred(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "دائرة وحدها لو مدموجة؟",
-            kicker="الكتاب المنقول دمج بعض المجالات",
             accent=GOLD,
-            title_size=48,
+            title_size=52,
         )
         comp = comparison_columns(
             "جهات قائمة",
@@ -341,9 +335,8 @@ class S61ToolsExisted(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "أدوات موجودة بسقف واحد",
-            kicker="الجديد هو جمعها بوزارة وحدة",
             accent=GOLD,
-            title_size=48,
+            title_size=52,
         )
         tool_specs = (
             ("globe2", "التحول", TEAL),
@@ -412,9 +405,8 @@ class S62NameShrunk(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الاسم المختفي بالواجهة",
-            kicker="تصويت 15 تشرين الأول مقابل الموقع",
             accent=CORAL,
-            title_size=46,
+            title_size=52,
         )
         comp = comparison_columns(
             "البرلمان",
@@ -445,9 +437,8 @@ class S65NotCosmetic(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "اختفاء الاسم مو شكلي",
-            kicker="الاسم رابط مباشر لكوادر الهيئة",
             accent=GOLD,
-            title_size=48,
+            title_size=52,
         )
         kpi = kpi_badge(
             "حوالي 4,000",

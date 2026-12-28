@@ -55,9 +55,8 @@ class S66NoExplanation(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ليش اختفى اسم العلوم؟",
-            kicker="أزمة العلوم والتكنولوجيا",
             accent=CORAL,
-            title_size=46,
+            title_size=52,
         )
         right_card = glass_card(
             "بلا تفسير رسمي",
@@ -98,9 +97,8 @@ class S67Founded2003(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "قصة أقدم بهواي من 2026",
-            kicker="المسار الزمني لوزارة العلوم",
             accent=GOLD,
-            title_size=48,
+            title_size=52,
         )
         tl = timeline_nodes_rtl(
             [
@@ -216,9 +214,8 @@ class S70Law17(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "قانون 17… نتيجتان",
-            kicker="أيار 2024 · نُشر 22 تموز",
             accent=GOLD,
-            title_size=48,
+            title_size=52,
         )
         comp = comparison_columns(
             "تثبيت الدمج",
@@ -249,9 +246,8 @@ class S71FourThousand(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "هيئة البحث ما لحگت تستقر",
-            kicker="تأسست 2024 ونُقلت 2026",
             accent=GOLD,
-            title_size=48,
+            title_size=50,
         )
         kpi = kpi_badge(
             "4,000",
@@ -291,9 +287,8 @@ class S72Protests(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "احتجاجات الكوادر بالجادرية",
-            kicker="حسب كلام الكوادر المحتجّة",
             accent=CORAL,
-            title_size=48,
+            title_size=50,
         )
         cards = [
             glass_card(
@@ -387,9 +382,8 @@ class S74CourtCase(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الاختبار القانوني لنقل الهيئة",
-            kicker="قانون تشريعي مقابل قرار إداري",
             accent=CORAL,
-            title_size=46,
+            title_size=48,
         )
         comp = comparison_columns(
             "طعن منقول",
@@ -420,9 +414,8 @@ class S76ResearchFuture(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "مصير البحث العلمي مفتوح؟",
-            kicker="ربح سريع لو أثر طويل الأمد",
             accent=GOLD,
-            title_size=46,
+            title_size=50,
         )
         comp = comparison_columns(
             "توجه الوزارة",
