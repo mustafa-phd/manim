@@ -935,11 +935,11 @@ def _plate_resolution_for_mode(mode: str, *, profile: str | None = None) -> str:
     """
     m = str(mode or "preview").strip().lower()
     p = str(profile or "").strip().lower()
-    if m in ("8k", "8k60", "youtube-8k60", "youtube-8k", "youtube", "master-8k"):
+    if m in ("8k", "8k60", "youtube-8k60", "youtube-8k60-hdr", "youtube-8k60-sdr", "youtube-8k", "youtube", "master-8k"):
         return "8k"
     if p in ("facebook-1080p60", "facebook-1080p", "facebook", "fb"):
         return "1080p"
-    if p in ("youtube-8k60", "youtube-8k", "youtube", "8k"):
+    if p in ("youtube-8k60", "youtube-8k60-hdr", "youtube-8k60-sdr", "youtube-8k", "youtube-8k-sdr", "youtube", "youtube-hdr", "youtube-sdr", "8k", "8k-sdr"):
         return "8k"
     if m in ("master", "4k", "4k60", "2160p", "master-4k"):
         return "4k"
@@ -3039,12 +3039,18 @@ def _build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--music", help="Optional music bed for --finalize or --dubbing-stems/--export-stems (auto-ducked under voice).")
     parser.add_argument("--timeline", help="Optional SFX timeline JSON for --finalize or --dubbing-stems/--export-stems.")
     parser.add_argument("--standard", choices=["youtube", "ebu", "atsc"], default="youtube", help="Loudness target.")
-    parser.add_argument("--codec", choices=["h264", "prores"], default="h264", help="Master codec (h264 delivery or prores archive).")
+    parser.add_argument("--codec", choices=["h264", "hevc", "prores"], default="h264", help="Master codec (h264 SDR, hevc BT.2100-3 HDR, or prores archive).")
     parser.add_argument(
         "--profile",
         choices=(*audio_master.EXPORT_PROFILES.keys(), *audio_master.EXPORT_PROFILE_ALIASES.keys()),
         default=None,
-        help="Canonical main 16:9 export profile (youtube-8k60 / youtube or facebook-1080p60 / facebook).",
+        help="Canonical main 16:9 export profile (youtube-8k60 [BT.2100-3 HDR], youtube-8k60-sdr [BT.709 SDR], or facebook-1080p60 [BT.709 SDR]).",
+    )
+    parser.add_argument(
+        "--hdr-transfer",
+        choices=["pq", "hlg", "smpte2084", "arib-std-b67"],
+        default=None,
+        help="ITU-R BT.2100-3 HDR transfer function for HDR profiles (pq/smpte2084 default or hlg/arib-std-b67).",
     )
     parser.add_argument("--two-pass", action="store_true", help="Enable true 2-pass Constrained VBR encoding for --profile exports.")
     parser.add_argument(
@@ -3212,8 +3218,9 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
             plan["render_commands"] = smoke_cmds
 
     if args.profile:
+        hdr_transfer = getattr(args, "hdr_transfer", None)
         try:
-            profile_spec = audio_master.get_export_profile(args.profile)
+            profile_spec = audio_master.get_export_profile(args.profile, hdr_transfer=hdr_transfer)
         except ValueError as exc:
             parser.error(str(exc))
         if (args.master or args.render_8k) and not args.video:
@@ -3231,15 +3238,18 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
         planned_out = Path(args.out) if args.out else (ctx["ep_dist_dir"] / str(profile_spec["default_filename"]))
         plan.update({"export_profile": profile_spec, "export_source": str(planned_src), "export_out": str(planned_out)})
         if args.two_pass:
+            pass_stem = "x265_2pass" if bool(profile_spec.get("hdr")) else "x264_2pass"
             p1, p2 = audio_master.build_export_profile_two_pass_cmds(
                 planned_src, planned_out, args.profile,
-                passlogfile=Path(tempfile.gettempdir()) / f"ffmpeg_2pass_{args.profile}" / "x264_2pass",
+                passlogfile=Path(tempfile.gettempdir()) / f"ffmpeg_2pass_{args.profile}" / pass_stem,
                 audio_path=args.voice,
+                hdr_transfer=hdr_transfer,
             )
             plan["export_cmds"], plan["export_cmd"] = [p1, p2], p2
         else:
             plan["export_cmd"] = audio_master.build_export_profile_cmd(
                 planned_src, planned_out, args.profile, audio_path=args.voice,
+                hdr_transfer=hdr_transfer,
             )
     print(json.dumps(plan, ensure_ascii=False, indent=2))
 
@@ -3515,8 +3525,9 @@ def _handle_finalize_and_stems(args: argparse.Namespace, parser: argparse.Argume
 def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentParser, ctx: dict[str, Any]) -> None:
     if not args.profile:
         return
+    hdr_transfer = getattr(args, "hdr_transfer", None)
     try:
-        profile_spec = audio_master.get_export_profile(args.profile)
+        profile_spec = audio_master.get_export_profile(args.profile, hdr_transfer=hdr_transfer)
     except ValueError as exc:
         parser.error(str(exc))
     default_master = ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_master.mp4"
@@ -3535,6 +3546,8 @@ def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentPa
         else (ctx["profile_audio_override"] if ctx["profile_audio_override"] is not None else args.voice)
     )
     export_kwargs: dict[str, Any] = {"audio_path": resolved_audio}
+    if hdr_transfer is not None:
+        export_kwargs["hdr_transfer"] = hdr_transfer
     is_mixed_wav = bool(ctx.get("profile_audio_is_mixed_wav"))
     if args.two_pass:
         export_kwargs["two_pass"] = True

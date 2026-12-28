@@ -430,15 +430,32 @@ def test_episode_plugin_contract_cli_new_and_import_boundaries(tmp_path: Path):
 # ---------------------------------------------------------------------------
 
 def test_wave30b_export_profile_qc_constrained_vbr_and_delivery_concat():
-    # Clean low-bitrate Manim vector 8K60 encode (12 Mbps) and 1080p60 (3 Mbps) must PASS
-    def _mk_probe(width: int, height: int, level: int, bitrate_mbps: float, *, color_range: str = "tv", a_dur: float = 60.01):
+    # Clean low-bitrate Manim vector 8K60 BT.2100-3 HDR encode (12 Mbps), 8K60 SDR, and 1080p60 (3 Mbps) must PASS
+    def _mk_probe(
+        width: int,
+        height: int,
+        level: int,
+        bitrate_mbps: float,
+        *,
+        hdr: bool = False,
+        color_transfer: str | None = None,
+        color_range: str = "tv",
+        a_dur: float = 60.01,
+    ):
+        trc = color_transfer or ("smpte2084" if hdr else "bt709")
         return {
             "streams": [
                 {
-                    "codec_type": "video", "codec_name": "h264", "profile": "High", "level": level,
+                    "codec_type": "video",
+                    "codec_name": "hevc" if hdr else "h264",
+                    "profile": "Main 10" if hdr else "High",
+                    "level": level,
                     "width": width, "height": height, "avg_frame_rate": "60/1", "r_frame_rate": "60/1",
-                    "pix_fmt": "yuv420p", "field_order": "progressive", "color_range": color_range,
-                    "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709",
+                    "pix_fmt": "yuv420p10le" if hdr else "yuv420p",
+                    "field_order": "progressive", "color_range": color_range,
+                    "color_space": "bt2020nc" if hdr else "bt709",
+                    "color_primaries": "bt2020" if hdr else "bt709",
+                    "color_transfer": trc,
                     "bit_rate": str(int(bitrate_mbps * 1_000_000)), "duration": "60.0",
                 },
                 {
@@ -452,23 +469,35 @@ def test_wave30b_export_profile_qc_constrained_vbr_and_delivery_concat():
     ok_container = {"fast_start": True, "edit_list": False}
     ok_keyframes = {"max_gop_frames": 120, "keyframe_indices": [0, 120, 240]}
     res_8k = audio_master.evaluate_export_profile(
-        _mk_probe(7680, 4320, 62, 12.0), "youtube-8k60",
+        _mk_probe(7680, 4320, 186, 12.0, hdr=True), "youtube-8k60",
         keyframe_info=ok_keyframes, container_info=ok_container,
     )
-    assert res_8k["ok"], f"Expected clean low-bitrate 8K60 vector encode to pass: {res_8k['violations']}"
+    assert res_8k["ok"], f"Expected clean low-bitrate 8K60 BT.2100-3 HDR encode to pass: {res_8k['violations']}"
+
+    res_8k_hlg = audio_master.evaluate_export_profile(
+        _mk_probe(7680, 4320, 186, 12.0, hdr=True, color_transfer="arib-std-b67"), "youtube-8k60",
+        keyframe_info=ok_keyframes, container_info=ok_container,
+    )
+    assert res_8k_hlg["ok"], f"Expected 8K60 BT.2100-3 HLG encode to pass: {res_8k_hlg['violations']}"
+
+    res_8k_sdr = audio_master.evaluate_export_profile(
+        _mk_probe(7680, 4320, 62, 12.0, hdr=False), "youtube-8k60-sdr",
+        keyframe_info=ok_keyframes, container_info=ok_container,
+    )
+    assert res_8k_sdr["ok"], f"Expected optional 8K60 SDR fallback encode to pass: {res_8k_sdr['violations']}"
 
     res_1080 = audio_master.evaluate_export_profile(
-        _mk_probe(1920, 1080, 42, 3.0), "facebook-1080p60",
+        _mk_probe(1920, 1080, 42, 3.0, hdr=False), "facebook-1080p60",
         keyframe_info=ok_keyframes, container_info=ok_container,
     )
-    assert res_1080["ok"], f"Expected clean low-bitrate 1080p60 vector encode to pass: {res_1080['violations']}"
+    assert res_1080["ok"], f"Expected clean low-bitrate 1080p60 SDR encode to pass: {res_1080['violations']}"
 
     # Corrupted/under-floor (<2 Mbps for 8K60), over-ceiling (>132 Mbps), pc color_range, or A/V drift must FAIL
-    assert not audio_master.evaluate_export_profile(_mk_probe(7680, 4320, 62, 0.4), "youtube-8k60")["ok"]
-    assert not audio_master.evaluate_export_profile(_mk_probe(7680, 4320, 62, 160.0), "youtube-8k60")["ok"]
-    res_pc = audio_master.evaluate_export_profile(_mk_probe(7680, 4320, 62, 12.0, color_range="pc"), "youtube-8k60")
+    assert not audio_master.evaluate_export_profile(_mk_probe(7680, 4320, 186, 0.4, hdr=True), "youtube-8k60")["ok"]
+    assert not audio_master.evaluate_export_profile(_mk_probe(7680, 4320, 186, 160.0, hdr=True), "youtube-8k60")["ok"]
+    res_pc = audio_master.evaluate_export_profile(_mk_probe(7680, 4320, 186, 12.0, hdr=True, color_range="pc"), "youtube-8k60")
     assert not res_pc["ok"] and any("color_range" in v for v in res_pc["violations"])
-    res_drift = audio_master.evaluate_export_profile(_mk_probe(7680, 4320, 62, 12.0, a_dur=62.02), "youtube-8k60")
+    res_drift = audio_master.evaluate_export_profile(_mk_probe(7680, 4320, 186, 12.0, hdr=True, a_dur=62.02), "youtube-8k60")
     assert not res_drift["ok"] and any("av_parity" in v or "duration" in v for v in res_drift["violations"])
 
     # Export command ALWAYS includes -shortest when audio is muxed, even with explicit video_duration
@@ -1117,12 +1146,18 @@ def test_wave34g_bt709_color_range_concat_qc_and_publish_enforcement(
     assert any("in_range=full:out_color_matrix=bt709:out_range=tv" in str(a) for a in captured_cmd)
 
     # 2. qc_local.evaluate_export_media fails on missing, unknown, and pc color_range (only 'tv' passes)
-    def _mk_probe(color_range):
+    def _mk_probe(color_range, *, hdr: bool = False):
         v_stream = {
-            "codec_type": "video", "codec_name": "h264", "profile": "High", "level": 62,
+            "codec_type": "video",
+            "codec_name": "hevc" if hdr else "h264",
+            "profile": "Main 10" if hdr else "High",
+            "level": 186 if hdr else 62,
             "width": 7680, "height": 4320, "r_frame_rate": "60/1", "avg_frame_rate": "60/1",
-            "pix_fmt": "yuv420p", "field_order": "progressive",
-            "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709",
+            "pix_fmt": "yuv420p10le" if hdr else "yuv420p",
+            "field_order": "progressive",
+            "color_space": "bt2020nc" if hdr else "bt709",
+            "color_primaries": "bt2020" if hdr else "bt709",
+            "color_transfer": "smpte2084" if hdr else "bt709",
             "bit_rate": "25000000", "duration": "60.0",
         }
         if color_range is not None:
@@ -1136,11 +1171,15 @@ def test_wave34g_bt709_color_range_concat_qc_and_publish_enforcement(
         }
 
     for bad_cr in (None, "", "unknown", "pc"):
-        res = qc_local.evaluate_export_media(_mk_probe(bad_cr), profile="youtube-8k60")
-        assert res["ok"] is False, f"evaluate_export_media must reject color_range={bad_cr!r}"
-        assert res["checks"]["color_range"]["ok"] is False
-    ok_res = qc_local.evaluate_export_media(_mk_probe("tv"), profile="youtube-8k60")
-    assert ok_res["ok"] is True and ok_res["checks"]["color_range"]["ok"] is True
+        res_hdr = qc_local.evaluate_export_media(_mk_probe(bad_cr, hdr=True), profile="youtube-8k60")
+        assert res_hdr["ok"] is False, f"evaluate_export_media must reject HDR color_range={bad_cr!r}"
+        assert res_hdr["checks"]["color_range"]["ok"] is False
+        res_sdr = qc_local.evaluate_export_media(_mk_probe(bad_cr, hdr=False), profile="youtube-8k60-sdr")
+        assert res_sdr["ok"] is False and res_sdr["checks"]["color_range"]["ok"] is False
+    ok_hdr = qc_local.evaluate_export_media(_mk_probe("tv", hdr=True), profile="youtube-8k60")
+    assert ok_hdr["ok"] is True and ok_hdr["checks"]["color_range"]["ok"] is True and ok_hdr["checks"]["color_bt2100_3"]["ok"] is True
+    ok_sdr = qc_local.evaluate_export_media(_mk_probe("tv", hdr=False), profile="youtube-8k60-sdr")
+    assert ok_sdr["ok"] is True and ok_sdr["checks"]["color_range"]["ok"] is True
 
     # 3. localization_and_publish.verify_master_export fails on missing, unknown, and pc color_range
     dummy_mp4 = tmp_path / "master_8k.mp4"
@@ -1160,6 +1199,175 @@ def test_wave34g_bt709_color_range_concat_qc_and_publish_enforcement(
     rep_ok = loc.verify_master_export(dummy_mp4, profile="youtube-8k60")
     assert rep_ok["passed"] is True and rep_ok["checks"]["color_bt709"]["ok"] is True
     assert rep_ok["checks"]["color_bt709"]["color_range"] == "tv"
+
+
+def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Wave 34G-2: ITU-R BT.2100-3 HDR mastering (zscale + 10-bit libx265) vs Facebook BT.709 SDR."""
+    # 1. Profile contract: YouTube 8K60 defaults to ITU-R BT.2100-3 HDR; Facebook 1080p60 stays SDR BT.709
+    yt_pq = audio_master.get_export_profile("youtube-8k60")
+    assert yt_pq["color_standard"] == "ITU-R BT.2100-3"
+    assert yt_pq["hdr"] is True
+    assert yt_pq["video_codec"] == "libx265"
+    assert yt_pq["pix_fmt"] == "yuv420p10le"
+    assert yt_pq["color_primaries"] == "bt2020"
+    assert yt_pq["color_space"] == "bt2020nc"
+    assert yt_pq["color_trc"] == "smpte2084"
+    assert yt_pq["color_range"] == "tv"
+
+    yt_hlg = audio_master.get_export_profile("youtube-8k60", hdr_transfer="hlg")
+    assert yt_hlg["color_trc"] == "arib-std-b67"
+
+    fb = audio_master.get_export_profile("facebook-1080p60")
+    assert fb["hdr"] is False and fb["video_codec"] == "libx264" and fb["pix_fmt"] == "yuv420p"
+    assert fb["color_primaries"] == "bt709" and fb["color_space"] == "bt709" and fb["color_trc"] == "bt709"
+
+    # 2. Genuine zscale color-managed command (PQ & HLG) — never fake metadata re-tagging
+    cmd_pq = audio_master.build_export_profile_cmd(
+        "in.mp4", "out_hdr.mp4", "youtube-8k60",
+        input_color_space="bt709", input_color_range="pc",
+    )
+    vf_pq = cmd_pq[cmd_pq.index("-vf") + 1]
+    assert "zscale=" in vf_pq and "rin=full" in vf_pq and "p=bt2020:t=smpte2084:m=bt2020nc:r=limited:npl=203" in vf_pq
+    assert "format=yuv420p10le" in vf_pq
+    assert cmd_pq[cmd_pq.index("-c:v") + 1] == "libx265"
+    assert cmd_pq[cmd_pq.index("-profile:v") + 1] == "main10"
+    assert cmd_pq[cmd_pq.index("-tag:v") + 1] == "hvc1"
+    x265_pq = cmd_pq[cmd_pq.index("-x265-params") + 1]
+    assert "hdr10=1" in x265_pq and "master-display=" in x265_pq and "max-cll=" in x265_pq
+    assert "colorprim=bt2020" in x265_pq and "transfer=smpte2084" in x265_pq and "colormatrix=bt2020nc" in x265_pq
+
+    cmd_hlg = audio_master.build_export_profile_cmd(
+        "in.mp4", "out_hlg.mp4", "youtube-8k60", hdr_transfer="hlg",
+        input_color_space="bt709", input_color_range="tv",
+    )
+    vf_hlg = cmd_hlg[cmd_hlg.index("-vf") + 1]
+    assert "zscale=" in vf_hlg and "t=arib-std-b67" in vf_hlg
+    x265_hlg = cmd_hlg[cmd_hlg.index("-x265-params") + 1]
+    assert "transfer=arib-std-b67" in x265_hlg and "hdr10=1" not in x265_hlg
+
+    # 3. Refuse fake metadata re-tagging if zscale or libx265 is missing
+    dummy_in = tmp_path / "in.mp4"
+    dummy_in.write_bytes(b"mp4")
+    with monkeypatch.context() as mp:
+        mp.setattr(audio_master, "ffmpeg_supports_zscale", lambda **_kw: False)
+        with pytest.raises(RuntimeError, match="zscale"):
+            audio_master.export_for_profile(dummy_in, tmp_path / "no_zscale.mp4", "youtube-8k60")
+    with monkeypatch.context() as mp:
+        mp.setattr(audio_master, "ffmpeg_supports_zscale", lambda **_kw: True)
+        mp.setattr(audio_master, "ffmpeg_supports_libx265", lambda **_kw: False)
+        with pytest.raises(RuntimeError, match="libx265"):
+            audio_master.export_for_profile(dummy_in, tmp_path / "no_x265.mp4", "youtube-8k60")
+
+    # 4. Empirical 1-second FFmpeg encode + ffprobe verification (BT.2100-3 PQ, BT.2100-3 HLG, Facebook BT.709 SDR)
+    import shutil
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe") and audio_master.ffmpeg_supports_zscale() and audio_master.ffmpeg_supports_libx265()):
+        pytest.skip("FFmpeg with zscale + libx265 required for empirical HDR encode verification")
+
+    src_sdr = tmp_path / "src_bt709.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-y",
+            "-f", "lavfi", "-i", "testsrc2=s=320x180:r=60:d=1",
+            "-f", "lavfi", "-i", "sine=f=440:r=48000:d=1",
+            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+            "-c:a", "aac", "-ar", "48000", "-ac", "2", "-shortest", str(src_sdr),
+        ],
+        check=True, capture_output=True, timeout=30,
+    )
+
+    # Encode 1s BT.2100-3 PQ (scaled to 320x180 for fast test speed while exercising exact zscale + libx265 pipeline)
+    vf_hdr_pq = audio_master._build_video_filter_chain(
+        width=320, height=180, fps=60, pix_fmt="yuv420p10le",
+        input_color_space="bt709", input_color_range="tv", hdr=True, target_color_trc="smpte2084",
+    )
+    out_pq = tmp_path / "out_bt2100_pq.mp4"
+    v_args_pq = audio_master._build_x265_video_args(preset="ultrafast", gop_frames=120, spec=yt_pq, crf=28)
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-y", "-i", str(src_sdr),
+            "-vf", vf_hdr_pq, *v_args_pq, "-pix_fmt", "yuv420p10le", *audio_master.BT2100_3_PQ_COLOR_FLAGS,
+            "-c:a", "aac", "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
+            "-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets", "-shortest", str(out_pq),
+        ],
+        check=True, capture_output=True, timeout=60,
+    )
+    probe_pq = json.loads(
+        subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(out_pq)],
+            text=True, timeout=15,
+        )
+    )
+    v_pq = next(s for s in probe_pq["streams"] if s["codec_type"] == "video")
+    assert v_pq["codec_name"] == "hevc"
+    assert v_pq["profile"] == "Main 10"
+    assert v_pq["pix_fmt"] == "yuv420p10le"
+    assert v_pq["color_primaries"] == "bt2020"
+    assert v_pq["color_space"] == "bt2020nc"
+    assert v_pq["color_transfer"] == "smpte2084"
+    assert v_pq["color_range"] == "tv"
+    assert v_pq["field_order"] == "progressive"
+
+    # Encode 1s BT.2100-3 HLG
+    vf_hdr_hlg = audio_master._build_video_filter_chain(
+        width=320, height=180, fps=60, pix_fmt="yuv420p10le",
+        input_color_space="bt709", input_color_range="tv", hdr=True, target_color_trc="arib-std-b67",
+    )
+    out_hlg = tmp_path / "out_bt2100_hlg.mp4"
+    v_args_hlg = audio_master._build_x265_video_args(preset="ultrafast", gop_frames=120, spec=yt_hlg, crf=28)
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-y", "-i", str(src_sdr),
+            "-vf", vf_hdr_hlg, *v_args_hlg, "-pix_fmt", "yuv420p10le", *audio_master.BT2100_3_HLG_COLOR_FLAGS,
+            "-c:a", "aac", "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
+            "-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets", "-shortest", str(out_hlg),
+        ],
+        check=True, capture_output=True, timeout=60,
+    )
+    probe_hlg = json.loads(
+        subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(out_hlg)],
+            text=True, timeout=15,
+        )
+    )
+    v_hlg = next(s for s in probe_hlg["streams"] if s["codec_type"] == "video")
+    assert v_hlg["codec_name"] == "hevc" and v_hlg["profile"] == "Main 10" and v_hlg["pix_fmt"] == "yuv420p10le"
+    assert v_hlg["color_primaries"] == "bt2020" and v_hlg["color_space"] == "bt2020nc"
+    assert v_hlg["color_transfer"] == "arib-std-b67" and v_hlg["color_range"] == "tv"
+
+    # Encode 1s Facebook BT.709 SDR (veryfast preserves 8x8dct for High Profile)
+    vf_fb = audio_master._build_video_filter_chain(
+        width=320, height=180, fps=60, pix_fmt="yuv420p",
+        input_color_space="bt709", input_color_range="tv", hdr=False,
+    )
+    out_fb = tmp_path / "out_fb_sdr.mp4"
+    v_args_fb = audio_master._build_x264_video_args(preset="veryfast", gop_frames=120, spec=fb, crf=24)
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-y", "-i", str(src_sdr),
+            "-vf", vf_fb, *v_args_fb, "-pix_fmt", "yuv420p", *audio_master.BT709_COLOR_FLAGS,
+            "-c:a", "aac", "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
+            "-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets", "-shortest", str(out_fb),
+        ],
+        check=True, capture_output=True, timeout=60,
+    )
+    probe_fb = json.loads(
+        subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(out_fb)],
+            text=True, timeout=15,
+        )
+    )
+    v_fb = next(s for s in probe_fb["streams"] if s["codec_type"] == "video")
+    assert v_fb["codec_name"] == "h264"
+    assert v_fb["profile"] == "High"
+    assert v_fb["pix_fmt"] == "yuv420p"
+    assert v_fb["color_primaries"] == "bt709"
+    assert v_fb["color_space"] == "bt709"
+    assert v_fb["color_transfer"] == "bt709"
+    assert v_fb["color_range"] == "tv"
+    assert v_fb["field_order"] == "progressive"
 
 
 

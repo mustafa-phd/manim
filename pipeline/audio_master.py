@@ -192,7 +192,7 @@ LOUDNESS_TARGETS = {
     "atsc": {"lufs": -24.0, "tp": -2.0},
 }
 
-# BT.709 explicit color metadata flags for FFmpeg delivery and mezzanine outputs
+# BT.709 explicit color metadata flags for SDR delivery and mezzanine outputs
 BT709_COLOR_FLAGS = [
     "-colorspace", "bt709",
     "-color_primaries", "bt709",
@@ -200,15 +200,140 @@ BT709_COLOR_FLAGS = [
     "-color_range", "tv",
 ]
 
-# Canonical main 16:9 delivery export profiles (YouTube 8K60 & Facebook 1080p60)
-# Constrained VBR (no artificial -minrate CBR clamping), progressive scan, CABAC,
-# closed 2-second GOP, B-frames/refs tuned for Manim motion graphics, BT.709, +faststart,
+# ITU-R BT.2100-3 (latest revision of Rec. BT.2100, superseding BT.2100-2, BT.2020 SDR,
+# DCI-P3, and legacy BT.709) explicit color metadata flags & HDR10 mastering constants.
+BT2100_3_STANDARD = "ITU-R BT.2100-3"
+BT2100_3_VALID_TRANSFERS: tuple[str, ...] = ("smpte2084", "arib-std-b67")
+BT2100_3_TRANSFER_ALIASES: dict[str, str] = {
+    "pq": "smpte2084",
+    "smpte2084": "smpte2084",
+    "hdr10": "smpte2084",
+    "hlg": "arib-std-b67",
+    "arib-std-b67": "arib-std-b67",
+}
+BT2100_3_PQ_COLOR_FLAGS = [
+    "-colorspace", "bt2020nc",
+    "-color_primaries", "bt2020",
+    "-color_trc", "smpte2084",
+    "-color_range", "tv",
+]
+BT2100_3_HLG_COLOR_FLAGS = [
+    "-colorspace", "bt2020nc",
+    "-color_primaries", "bt2020",
+    "-color_trc", "arib-std-b67",
+    "-color_range", "tv",
+]
+# SMPTE ST 2086 Display P3 D65 1000-nit mastering display container & MaxCLL/MaxFALL
+BT2100_3_MASTER_DISPLAY = "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)"
+BT2100_3_MAX_CLL = "1000,400"
+# ITU-R BT.2408 reference diffuse white nominal peak luminance (cd/m^2) for SDR -> HDR mapping
+BT2100_3_NPL_NITS = 203
+
+
+def _resolve_hdr_transfer(hdr_transfer: str | None = None) -> str:
+    """Resolve an ITU-R BT.2100-3 HDR transfer alias ('pq'/'smpte2084' or 'hlg'/'arib-std-b67')."""
+    if hdr_transfer is None:
+        return "smpte2084"
+    key = str(hdr_transfer).strip().lower()
+    resolved = BT2100_3_TRANSFER_ALIASES.get(key)
+    if resolved is None:
+        valid = ", ".join(sorted(BT2100_3_TRANSFER_ALIASES.keys()))
+        raise ValueError(f"Unsupported ITU-R BT.2100-3 HDR transfer {hdr_transfer!r}; expected one of: {valid}")
+    return resolved
+
+
+def _color_flags_for_spec(spec: Mapping[str, object] | None) -> list[str]:
+    """Return explicit FFmpeg output color metadata flags for an export profile spec."""
+    if spec is None or not bool(spec.get("hdr")):
+        return list(BT709_COLOR_FLAGS)
+    trc = str(spec.get("color_trc") or "smpte2084").strip().lower()
+    if trc == "arib-std-b67":
+        return list(BT2100_3_HLG_COLOR_FLAGS)
+    return list(BT2100_3_PQ_COLOR_FLAGS)
+
+
+# Canonical main 16:9 delivery export profiles:
+# - youtube-8k60: ITU-R BT.2100-3 HDR master (10-bit HEVC Main 10 / yuv420p10le / BT.2020 / PQ or HLG)
+# - youtube-8k60-sdr: Optional explicit SDR BT.709 8K60 fallback (8-bit H.264 High / yuv420p / BT.709)
+# - facebook-1080p60: SDR BT.709 feed-compatible master (8-bit H.264 High / yuv420p / BT.709)
+# All profiles use Constrained VBR, progressive scan, closed 2-second GOP, +faststart,
 # and 48 kHz AAC-LC stereo mastered to -14.0 LUFS / <= -1.0 dBTP.
 EXPORT_PROFILES: dict[str, dict[str, object]] = {
     "youtube-8k60": {
         "name": "youtube-8k60",
         "platform": "youtube",
         "aspect_ratio": "16:9",
+        "color_standard": BT2100_3_STANDARD,
+        "hdr": True,
+        "width": 7680,
+        "height": 4320,
+        "resolution": "7680x4320",
+        "fps": 60,
+        "scan_type": "progressive",
+        "interlaced": False,
+        "video_codec": "libx265",
+        "codec_name": "hevc",
+        "video_tag": "hvc1",
+        "video_profile": "main10",
+        "ffprobe_profile": "Main 10",
+        "video_level": "6.2",
+        "ffprobe_level": 186,
+        "entropy_coding": "cabac",
+        "coder": 1,
+        "pix_fmt": "yuv420p10le",
+        "rate_control_mode": "constrained_vbr",
+        "supports_two_pass": True,
+        "video_bitrate": "80M",
+        "min_bitrate_floor": "2M",
+        "qc_min_bitrate_mbps": 2.0,
+        "qc_max_bitrate_mbps": 132.0,
+        "maxrate": "120M",
+        "bufsize": "160M",
+        "video_bitrate_mbps": 80,
+        "maxrate_mbps": 120,
+        "bufsize_mbps": 160,
+        "bitrate_rationale": (
+            "YouTube 8K60 ITU-R BT.2100-3 10-bit HEVC Main 10 HDR delivery uses an 80 Mbps "
+            "Constrained VBR target with 120 Mbps maxrate and 160 Mbps (2s) VBV buffer so crisp "
+            "Manim vector text, wide-gamut BT.2020 colors, and 10-bit PQ/HLG gradients survive "
+            "VP9 Profile 2 / AV1 HDR re-encoding without banding or CBR filler; QC enforces a "
+            "2.0 Mbps corruption floor and 132.0 Mbps ceiling."
+        ),
+        "gop_seconds": 2,
+        "gop_frames": 120,
+        "closed_gop": True,
+        "sc_threshold": 0,
+        "b_frames": 2,
+        "refs": 3,
+        "tune": "animation",
+        "aq_mode": 2,
+        "deblock": "1,1",
+        "preset": "slow",
+        "color_space": "bt2020nc",
+        "color_primaries": "bt2020",
+        "color_trc": "smpte2084",
+        "valid_color_transfers": list(BT2100_3_VALID_TRANSFERS),
+        "color_range": "tv",
+        "hdr_master_display": BT2100_3_MASTER_DISPLAY,
+        "hdr_max_cll": BT2100_3_MAX_CLL,
+        "hdr_npl": BT2100_3_NPL_NITS,
+        "faststart": True,
+        "audio_codec": "aac",
+        "audio_profile": "aac_low",
+        "audio_bitrate": "384k",
+        "audio_sample_rate": 48000,
+        "audio_channels": 2,
+        "loudness_standard": "youtube",
+        "loudness_lufs": -14.0,
+        "true_peak_dbtp": -1.0,
+        "default_filename": f"{_DEFAULT_OUTPUT_STEM}_youtube_8k60.mp4",
+    },
+    "youtube-8k60-sdr": {
+        "name": "youtube-8k60-sdr",
+        "platform": "youtube",
+        "aspect_ratio": "16:9",
+        "color_standard": "ITU-R BT.709",
+        "hdr": False,
         "width": 7680,
         "height": 4320,
         "resolution": "7680x4320",
@@ -216,8 +341,11 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "scan_type": "progressive",
         "interlaced": False,
         "video_codec": "libx264",
+        "codec_name": "h264",
         "video_profile": "high",
+        "ffprobe_profile": "High",
         "video_level": "6.2",
+        "ffprobe_level": 62,
         "entropy_coding": "cabac",
         "coder": 1,
         "pix_fmt": "yuv420p",
@@ -233,10 +361,9 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "maxrate_mbps": 120,
         "bufsize_mbps": 160,
         "bitrate_rationale": (
-            "YouTube official 4K60 SDR upload guidance is 53-68 Mbps; 8K60 (4x 4K pixel area) "
-            "uses an 80 Mbps Constrained VBR target with 120 Mbps maxrate and 160 Mbps (2s) VBV "
-            "buffer so crisp Manim vector text and gradients survive VP9/AV1 re-encoding without "
-            "artificial CBR filler; QC enforces a 2.0 Mbps corruption floor and 132.0 Mbps ceiling."
+            "Optional YouTube 8K60 SDR BT.709 fallback profile using 8-bit H.264 High Profile "
+            "at 80 Mbps Constrained VBR (120 Mbps maxrate, 160 Mbps VBV buffer); QC enforces a "
+            "2.0 Mbps corruption floor and 132.0 Mbps ceiling."
         ),
         "gop_seconds": 2,
         "gop_frames": 120,
@@ -251,6 +378,7 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "color_space": "bt709",
         "color_primaries": "bt709",
         "color_trc": "bt709",
+        "valid_color_transfers": ["bt709"],
         "color_range": "tv",
         "faststart": True,
         "audio_codec": "aac",
@@ -261,12 +389,14 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "loudness_standard": "youtube",
         "loudness_lufs": -14.0,
         "true_peak_dbtp": -1.0,
-        "default_filename": f"{_DEFAULT_OUTPUT_STEM}_youtube_8k60.mp4",
+        "default_filename": f"{_DEFAULT_OUTPUT_STEM}_youtube_8k60_sdr.mp4",
     },
     "facebook-1080p60": {
         "name": "facebook-1080p60",
         "platform": "facebook",
         "aspect_ratio": "16:9",
+        "color_standard": "ITU-R BT.709",
+        "hdr": False,
         "width": 1920,
         "height": 1080,
         "resolution": "1920x1080",
@@ -274,8 +404,11 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "scan_type": "progressive",
         "interlaced": False,
         "video_codec": "libx264",
+        "codec_name": "h264",
         "video_profile": "high",
+        "ffprobe_profile": "High",
         "video_level": "4.2",
+        "ffprobe_level": 42,
         "entropy_coding": "cabac",
         "coder": 1,
         "pix_fmt": "yuv420p",
@@ -291,10 +424,10 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "maxrate_mbps": 12,
         "bufsize_mbps": 20,
         "bitrate_rationale": (
-            "Facebook 1080p60 H.264 High Profile delivery uses 10 Mbps target Constrained VBR "
+            "Facebook 1080p60 SDR BT.709 H.264 High Profile delivery uses 10 Mbps target Constrained VBR "
             "(10-12 Mbps envelope, 20 Mbps 2s VBV buffer) to avoid Facebook re-encode banding "
-            "on flat Manim backgrounds while keeping upload size compact without CBR filler; "
-            "QC enforces a 0.5 Mbps corruption floor and 13.2 Mbps ceiling."
+            "and prevent 10-bit PQ HDR feed clipping/rejection; QC enforces a 0.5 Mbps corruption "
+            "floor and 13.2 Mbps ceiling."
         ),
         "gop_seconds": 2,
         "gop_frames": 120,
@@ -309,6 +442,7 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "color_space": "bt709",
         "color_primaries": "bt709",
         "color_trc": "bt709",
+        "valid_color_transfers": ["bt709"],
         "color_range": "tv",
         "faststart": True,
         "audio_codec": "aac",
@@ -327,7 +461,13 @@ EXPORT_PROFILE_ALIASES: dict[str, str] = {
     "youtube": "youtube-8k60",
     "youtube-8k": "youtube-8k60",
     "youtube_8k60": "youtube-8k60",
+    "youtube-hdr": "youtube-8k60",
+    "youtube-8k60-hdr": "youtube-8k60",
     "8k": "youtube-8k60",
+    "youtube-sdr": "youtube-8k60-sdr",
+    "youtube-8k-sdr": "youtube-8k60-sdr",
+    "youtube_8k60_sdr": "youtube-8k60-sdr",
+    "8k-sdr": "youtube-8k60-sdr",
     "facebook": "facebook-1080p60",
     "facebook-1080p": "facebook-1080p60",
     "facebook_1080p60": "facebook-1080p60",
@@ -3260,6 +3400,40 @@ def ffmpeg_supports_soxr(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     return "--enable-libsoxr" in combined
 
 
+def ffmpeg_supports_zscale(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
+    """Return True if the installed FFmpeg build includes the libzimg `zscale` filter
+    required for genuine color-managed ITU-R BT.2100-3 HDR transforms."""
+    try:
+        proc = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-filters"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
+    return bool(re.search(r"\bzscale\b", combined))
+
+
+def ffmpeg_supports_libx265(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
+    """Return True if the installed FFmpeg build includes the `libx265` HEVC encoder
+    required for 10-bit ITU-R BT.2100-3 Main 10 HDR encoding."""
+    try:
+        proc = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-encoders"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
+    return bool(re.search(r"\blibx265\b", combined))
+
+
 def _resolve_soxr_flag(use_soxr: bool | None = None, *, require_soxr: bool = False) -> bool:
     """Resolve libsoxr availability explicitly, emitting at most one fallback warning per process."""
     global _SOXR_FALLBACK_WARNED
@@ -3651,13 +3825,26 @@ def _is_interlaced_field_order(field_order: str | None) -> bool:
     return (field_order or "").strip().lower() in {"tt", "bb", "tb", "bt"}
 
 
-def get_export_profile(profile_name: str) -> dict[str, object]:
+def get_export_profile(
+    profile_name: str,
+    *,
+    hdr_transfer: str | None = None,
+) -> dict[str, object]:
     """Return a deep copy of a canonical main 16:9 export profile specification
-    (`youtube-8k60` or `facebook-1080p60`, accepting `youtube`/`facebook` aliases)."""
+    (`youtube-8k60` [ITU-R BT.2100-3 HDR], `youtube-8k60-sdr`, or `facebook-1080p60`)."""
     key = str(profile_name or "").strip().lower()
     canonical = EXPORT_PROFILE_ALIASES.get(key, key)
     if canonical in EXPORT_PROFILES:
-        return copy.deepcopy(EXPORT_PROFILES[canonical])
+        spec = copy.deepcopy(EXPORT_PROFILES[canonical])
+        if hdr_transfer is not None:
+            resolved_trc = _resolve_hdr_transfer(hdr_transfer)
+            if not bool(spec.get("hdr")):
+                raise ValueError(
+                    f"hdr_transfer={hdr_transfer!r} is only valid for ITU-R BT.2100-3 HDR profiles, "
+                    f"not SDR profile {canonical!r}"
+                )
+            spec["color_trc"] = resolved_trc
+        return spec
     supported = ", ".join(EXPORT_PROFILES.keys())
     raise ValueError(f"Unsupported export profile {profile_name!r}; expected one of: {supported}")
 
@@ -3727,6 +3914,106 @@ def _measure_loudnorm_pass1(
     return cand if _is_valid_loudnorm_stats(cand) else None
 
 
+def _resolve_zscale_input_color(
+    *,
+    input_color_space: str | None = None,
+    input_color_primaries: str | None = None,
+    input_color_transfer: str | None = None,
+    input_color_range: str | None = None,
+) -> tuple[str, str, str, str]:
+    """Normalize probed input color tags to explicit `zscale` input parameters `(pin, tin, min, rin)`."""
+    cs = (input_color_space or "").strip().lower()
+    cp = (input_color_primaries or "").strip().lower()
+    ct = (input_color_transfer or "").strip().lower()
+    rin = "full" if _resolve_input_color_range(input_color_range) == "full" else "limited"
+
+    if cp == "bt2020":
+        pin = "bt2020"
+    elif cp in ("smpte432", "smpte431"):
+        pin = cp
+    else:
+        pin = "bt709"
+
+    if ct in ("smpte2084", "arib-std-b67", "bt709", "iec61966-2-1", "linear"):
+        tin = ct
+    elif ct == "srgb":
+        tin = "iec61966-2-1"
+    else:
+        tin = "bt709"
+
+    if cs in ("bt2020nc", "bt2020ncl"):
+        min_mat = "bt2020nc"
+    elif cs == "bt709":
+        min_mat = "bt709"
+    elif cs == "gbr":
+        min_mat = "gbr"
+    else:
+        # Untagged Manim/FFmpeg YUV streams default to BT.601 matrix; rgb/gbr handled above
+        min_mat = "smpte170m"
+
+    return pin, tin, min_mat, rin
+
+
+def _build_bt2100_3_zscale_filter(
+    *,
+    width: int | None,
+    height: int | None,
+    fps: int | None,
+    pix_fmt: str = "yuv420p10le",
+    target_trc: str = "smpte2084",
+    npl: int = BT2100_3_NPL_NITS,
+    input_color_space: str | None = None,
+    input_color_primaries: str | None = None,
+    input_color_transfer: str | None = None,
+    input_color_range: str | None = None,
+    input_interlaced: bool = False,
+    custom_vf: str | None = None,
+) -> str:
+    """Build a genuine color-managed ITU-R BT.2100-3 HDR conversion filter chain using `zscale` (libzimg).
+
+    Converts SDR sRGB/BT.709 (or BT.601) input primaries, matrix, transfer, and range into
+    10-bit limited-range BT.2020 (`bt2020` primaries, `bt2020nc` matrix, `smpte2084` PQ or
+    `arib-std-b67` HLG transfer, `tv` range, `yuv420p10le`). Never performs fake metadata re-tagging.
+    """
+    resolved_trc = _resolve_hdr_transfer(target_trc)
+    pin, tin, min_mat, rin = _resolve_zscale_input_color(
+        input_color_space=input_color_space,
+        input_color_primaries=input_color_primaries,
+        input_color_transfer=input_color_transfer,
+        input_color_range=input_color_range,
+    )
+    vf_parts: list[str] = []
+    if custom_vf:
+        vf_parts.append(custom_vf)
+    if input_interlaced:
+        vf_parts.append("yadif=mode=0:parity=auto:deint=1")
+
+    zscale_opts: list[str] = []
+    if width is not None and height is not None:
+        zscale_opts.extend([f"w={int(width)}", f"h={int(height)}", "f=lanczos"])
+    zscale_opts.extend([
+        f"pin={pin}",
+        f"tin={tin}",
+        f"min={min_mat}",
+        f"rin={rin}",
+        "p=bt2020",
+        f"t={resolved_trc}",
+        "m=bt2020nc",
+        "r=limited",
+        f"npl={int(npl)}",
+    ])
+    vf_parts.append("zscale=" + ":".join(zscale_opts))
+    if width is not None and height is not None:
+        vf_parts.append("setsar=1")
+        if fps is not None:
+            vf_parts.append(f"fps={int(fps)}")
+    vf_parts.extend([
+        f"setparams=field_mode=prog:color_primaries=bt2020:color_trc={resolved_trc}:colorspace=bt2020nc:range=tv",
+        f"format={pix_fmt}",
+    ])
+    return ",".join(vf_parts)
+
+
 def _build_video_filter_chain(
     *,
     width: int | None,
@@ -3734,11 +4021,32 @@ def _build_video_filter_chain(
     fps: int | None,
     pix_fmt: str,
     input_color_space: str | None = None,
+    input_color_primaries: str | None = None,
+    input_color_transfer: str | None = None,
     input_color_range: str | None = None,
     input_interlaced: bool = False,
     custom_vf: str | None = None,
+    hdr: bool = False,
+    target_color_trc: str = "bt709",
+    hdr_npl: int = BT2100_3_NPL_NITS,
 ) -> str:
-    """Build canonical progressive BT.709 video filter chain (rescaling full-range inputs to limited tv)."""
+    """Build canonical progressive video filter chain (genuine `zscale` ITU-R BT.2100-3 HDR
+    conversion when `hdr=True`, or limited-range BT.709 SDR conversion when `hdr=False`)."""
+    if hdr:
+        return _build_bt2100_3_zscale_filter(
+            width=width,
+            height=height,
+            fps=fps,
+            pix_fmt=pix_fmt,
+            target_trc=target_color_trc,
+            npl=hdr_npl,
+            input_color_space=input_color_space,
+            input_color_primaries=input_color_primaries,
+            input_color_transfer=input_color_transfer,
+            input_color_range=input_color_range,
+            input_interlaced=input_interlaced,
+            custom_vf=custom_vf,
+        )
     cs = (input_color_space or "").strip().lower()
     in_range = _resolve_input_color_range(input_color_range)
     vf_parts: list[str] = []
@@ -3780,6 +4088,92 @@ def _build_video_filter_chain(
         f"format={pix_fmt}",
     ])
     return ",".join(vf_parts)
+
+
+def _build_x265_video_args(
+    *,
+    preset: str,
+    gop_frames: int,
+    spec: Mapping[str, object],
+    crf: int | float | str | None = None,
+    pass_num: int | None = None,
+    passlogfile: str | Path | None = None,
+) -> list[str]:
+    """Build canonical 10-bit `libx265` (HEVC Main 10) ITU-R BT.2100-3 HDR encoder flags."""
+    refs = int(spec["refs"])
+    trc = _resolve_hdr_transfer(str(spec.get("color_trc") or "smpte2084"))
+    x265_items = [
+        "repeat-headers=1",
+        "colorprim=bt2020",
+        f"transfer={trc}",
+        "colormatrix=bt2020nc",
+        "range=limited",
+        "open-gop=0",
+        "scenecut=0",
+        f"keyint={gop_frames}",
+        f"min-keyint={gop_frames}",
+        f"bframes={int(spec['b_frames'])}",
+        f"ref={refs}",
+        f"aq-mode={int(spec['aq_mode'])}",
+        f"level-idc={spec['video_level']}",
+    ]
+    if trc == "smpte2084":
+        master_display = str(spec.get("hdr_master_display") or BT2100_3_MASTER_DISPLAY)
+        max_cll = str(spec.get("hdr_max_cll") or BT2100_3_MAX_CLL)
+        x265_items.extend([
+            "hdr10=1",
+            "hdr10-opt=1",
+            f"master-display={master_display}",
+            f"max-cll={max_cll}",
+        ])
+    if pass_num is not None:
+        safe_stats = _safe_ffmpeg_io_path(passlogfile, label="passlogfile").replace(":", "\\:")
+        x265_items.extend([f"pass={int(pass_num)}", f"stats={safe_stats}.log"])
+
+    rate_args = ["-crf", str(crf)] if crf is not None else ["-b:v", str(spec["video_bitrate"])]
+    return [
+        "-c:v", "libx265",
+        "-profile:v", str(spec["video_profile"]),
+        "-preset", preset,
+        "-tag:v", str(spec.get("video_tag") or "hvc1"),
+        "-r", str(int(spec["fps"])),
+        "-g", str(gop_frames),
+        "-keyint_min", str(gop_frames),
+        "-sc_threshold", str(int(spec["sc_threshold"])),
+        "-x265-params", ":".join(x265_items),
+        *rate_args,
+        "-maxrate", str(spec["maxrate"]),
+        "-bufsize", str(spec["bufsize"]),
+    ]
+
+
+def _build_video_encoder_args(
+    *,
+    preset: str,
+    gop_frames: int,
+    spec: Mapping[str, object] | None = None,
+    crf: int | float | str | None = None,
+    pass_num: int | None = None,
+    passlogfile: str | Path | None = None,
+) -> list[str]:
+    """Dispatch canonical video encoder flags (`libx265` for ITU-R BT.2100-3 HDR, `libx264` for SDR BT.709)."""
+    if spec is not None and str(spec.get("video_codec") or "").strip().lower() == "libx265":
+        return _build_x265_video_args(
+            preset=preset,
+            gop_frames=gop_frames,
+            spec=spec,
+            crf=crf,
+            pass_num=pass_num,
+            passlogfile=passlogfile,
+        )
+    return _build_x264_video_args(
+        preset=preset,
+        gop_frames=gop_frames,
+        spec=spec,
+        crf=crf,
+        pass_num=pass_num,
+        passlogfile=passlogfile,
+    )
 
 
 def _build_x264_video_args(
@@ -3939,7 +4333,10 @@ def build_export_profile_cmd(
     audio_path: str | Path | None = None,
     preset: str | None = None,
     crf: int | float | None = None,
+    hdr_transfer: str | None = None,
     input_color_space: str | None = None,
+    input_color_primaries: str | None = None,
+    input_color_transfer: str | None = None,
     input_color_range: str | None = None,
     input_interlaced: bool = False,
     apply_loudnorm: bool = True,
@@ -3952,7 +4349,8 @@ def build_export_profile_cmd(
     loudnorm_pad_duration_s: float | None = None,
     audio_duration: float | None = None,
 ) -> list[str]:
-    """Construct the canonical FFmpeg command for a 16:9 export profile (`youtube-8k60` or `facebook-1080p60`)."""
+    """Construct the canonical FFmpeg command for a 16:9 export profile
+    (`youtube-8k60` [ITU-R BT.2100-3 HDR], `youtube-8k60-sdr`, or `facebook-1080p60`)."""
     if pass_num is not None and pass_num not in (1, 2):
         raise ValueError(f"pass_num must be 1, 2, or None, got {pass_num!r}")
     if pass_num is not None and passlogfile is None:
@@ -3965,7 +4363,7 @@ def build_export_profile_cmd(
         if not math.isfinite(float(video_duration)) or float(video_duration) <= 0.0:
             raise ValueError(f"video_duration must be finite and > 0, got {video_duration!r}")
 
-    spec = get_export_profile(profile_name)
+    spec = get_export_profile(profile_name, hdr_transfer=hdr_transfer)
     v_path = _validate_safe_path(video_path, label="video_path")
     o_path = Path(os.devnull) if pass_num == 1 else _validate_safe_path(out_path, label="out_path")
     a_path = (
@@ -3978,16 +4376,22 @@ def build_export_profile_cmd(
     safe_o = os.devnull if pass_num == 1 else _safe_ffmpeg_io_path(o_path, label="out_path")
 
     pix_fmt = str(spec["pix_fmt"])
+    is_hdr = bool(spec.get("hdr"))
     vf = _build_video_filter_chain(
         width=int(spec["width"]),
         height=int(spec["height"]),
         fps=int(spec["fps"]),
         pix_fmt=pix_fmt,
         input_color_space=input_color_space,
+        input_color_primaries=input_color_primaries,
+        input_color_transfer=input_color_transfer,
         input_color_range=input_color_range,
         input_interlaced=input_interlaced,
+        hdr=is_hdr,
+        target_color_trc=str(spec.get("color_trc") or "bt709"),
+        hdr_npl=int(spec.get("hdr_npl") or BT2100_3_NPL_NITS),
     )
-    video_args = _build_x264_video_args(
+    video_args = _build_video_encoder_args(
         preset=str(preset or spec["preset"]),
         gop_frames=int(spec["gop_frames"]),
         spec=spec,
@@ -3995,11 +4399,12 @@ def build_export_profile_cmd(
         pass_num=pass_num,
         passlogfile=passlogfile,
     )
+    color_flags = _color_flags_for_spec(spec)
 
     cmd: list[str] = ["ffmpeg", "-y", "-i", safe_v]
     if a_path is not None:
         cmd.extend(["-i", _safe_ffmpeg_io_path(a_path, label="audio_path"), "-map", "0:v:0", "-map", "1:a:0"])
-    cmd.extend(["-vf", vf, *video_args, "-pix_fmt", pix_fmt, *BT709_COLOR_FLAGS])
+    cmd.extend(["-vf", vf, *video_args, "-pix_fmt", pix_fmt, *color_flags])
 
     if pass_num == 1:
         return cmd + ["-an", "-f", "mp4", safe_o]
@@ -4043,19 +4448,21 @@ def build_encode_cmd(
     fps: int | str | Fraction | None = None,
     vf: str | None = None,
     profile: str | None = None,
+    hdr_transfer: str | None = None,
     pass_num: int | None = None,
     passlogfile: str | Path | None = None,
 ) -> list[str]:
-    """Unified master encode builder (H.264 / ProRes) sharing the canonical BT.709 & x264 helpers."""
+    """Unified master encode builder (HEVC BT.2100-3 HDR / H.264 BT.709 SDR / ProRes)."""
     if pass_num is not None and pass_num not in (1, 2):
         raise ValueError(f"pass_num must be 1, 2, or None, got {pass_num!r}")
     if pass_num is not None and passlogfile is None:
         raise ValueError("passlogfile is required when pass_num is 1 or 2")
     spec: Mapping[str, object] | None = None
     if profile is not None:
-        spec = get_export_profile(profile)
-        if codec != "h264":
-            raise ValueError(f"--profile {profile!r} requires --codec h264, got {codec!r}")
+        spec = get_export_profile(profile, hdr_transfer=hdr_transfer)
+        expected_codec = str(spec.get("codec_name") or "h264")
+        if codec not in (expected_codec, "h264", "hevc"):
+            raise ValueError(f"--profile {profile!r} requires --codec {expected_codec}, got {codec!r}")
 
     v_meta = video_info if video_info is not None else (
         {} if (fps is not None or spec is not None) and vf is not None else (probe_media(video).get("video") or {})
@@ -4067,20 +4474,30 @@ def build_encode_cmd(
     )
     gop_frames = max(1, round(eff_fps * 2))
     cspace = str(v_meta.get("color_space", "unknown")).strip().lower()
+    cprim = str(v_meta.get("color_primaries", "") or "").strip().lower() or None
+    ctrc = str(v_meta.get("color_transfer", "") or "").strip().lower() or None
     crange = str(v_meta.get("color_range", "") or "").strip().lower() or None
 
-    if codec == "h264":
-        pix = "yuv420p"
+    is_hdr = bool(spec.get("hdr")) if spec is not None else False
+    color_flags = _color_flags_for_spec(spec)
+
+    if codec in ("h264", "hevc"):
+        pix = str(spec["pix_fmt"]) if spec is not None else ("yuv420p10le" if codec == "hevc" else "yuv420p")
         eff_vf = _build_video_filter_chain(
             width=int(spec["width"]) if spec is not None else None,
             height=int(spec["height"]) if spec is not None else None,
             fps=int(spec["fps"]) if spec is not None else None,
             pix_fmt=pix,
             input_color_space=cspace,
+            input_color_primaries=cprim,
+            input_color_transfer=ctrc,
             input_color_range=crange,
             custom_vf=vf,
+            hdr=is_hdr,
+            target_color_trc=str(spec.get("color_trc") or "bt709") if spec is not None else "bt709",
+            hdr_npl=int(spec.get("hdr_npl") or BT2100_3_NPL_NITS) if spec is not None else BT2100_3_NPL_NITS,
         )
-        v_args = _build_x264_video_args(
+        v_args = _build_video_encoder_args(
             preset=str(preset), gop_frames=gop_frames, spec=spec,
             crf=None if spec is not None else crf, pass_num=pass_num, passlogfile=passlogfile,
         )
@@ -4088,7 +4505,7 @@ def build_encode_cmd(
             return [
                 "ffmpeg", "-y", "-i", _safe_ffmpeg_io_path(video, label="video"),
                 "-map", "0:v:0", "-vf", eff_vf, *v_args, "-pix_fmt", pix,
-                *BT709_COLOR_FLAGS, "-an", "-f", "mp4", os.devnull,
+                *color_flags, "-an", "-f", "mp4", os.devnull,
             ]
         af = (
             f"atrim=start_sample={AAC_PRIMING_TRIM_SAMPLES},asetpts=PTS-STARTPTS,apad=whole_dur={vdur:.6f},atrim=0:{vdur:.6f}"
@@ -4119,7 +4536,7 @@ def build_encode_cmd(
         "-i", _safe_ffmpeg_io_path(video, label="video"),
         "-i", _safe_ffmpeg_io_path(audio, label="audio"),
         "-map", "0:v:0", "-map", "1:a:0",
-        "-vf", eff_vf, *v_args, "-pix_fmt", pix, *BT709_COLOR_FLAGS,
+        "-vf", eff_vf, *v_args, "-pix_fmt", pix, *color_flags,
         *a_args, "-ar", audio_sr, *mov,
         _safe_ffmpeg_io_path(out, label="out"),
     ]
@@ -4133,7 +4550,10 @@ def build_export_profile_two_pass_cmds(
     passlogfile: str | Path,
     audio_path: str | Path | None = None,
     preset: str | None = None,
+    hdr_transfer: str | None = None,
     input_color_space: str | None = None,
+    input_color_primaries: str | None = None,
+    input_color_transfer: str | None = None,
     input_color_range: str | None = None,
     input_interlaced: bool = False,
     apply_loudnorm: bool = True,
@@ -4150,7 +4570,10 @@ def build_export_profile_two_pass_cmds(
         out_path,
         profile_name,
         preset=preset,
+        hdr_transfer=hdr_transfer,
         input_color_space=input_color_space,
+        input_color_primaries=input_color_primaries,
+        input_color_transfer=input_color_transfer,
         input_color_range=input_color_range,
         input_interlaced=input_interlaced,
         apply_loudnorm=False,
@@ -4164,7 +4587,10 @@ def build_export_profile_two_pass_cmds(
         profile_name,
         audio_path=audio_path,
         preset=preset,
+        hdr_transfer=hdr_transfer,
         input_color_space=input_color_space,
+        input_color_primaries=input_color_primaries,
+        input_color_transfer=input_color_transfer,
         input_color_range=input_color_range,
         input_interlaced=input_interlaced,
         apply_loudnorm=apply_loudnorm,
@@ -4188,6 +4614,7 @@ def export_for_profile(
     audio_path: str | Path | None = None,
     preset: str | None = None,
     crf: int | float | None = None,
+    hdr_transfer: str | None = None,
     apply_loudnorm: bool = True,
     measured_loudnorm: Mapping[str, object] | None = None,
     two_pass: bool = False,
@@ -4198,18 +4625,31 @@ def export_for_profile(
     timeout: float = DEFAULT_FINALIZE_TIMEOUT,
     probe_timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> Path:
-    """Export a video using a canonical main 16:9 profile (`youtube-8k60` or
-    `facebook-1080p60`), with true two-pass linear loudnorm (`-14 LUFS`,
+    """Export a video using a canonical main 16:9 profile (`youtube-8k60` [ITU-R BT.2100-3 HDR],
+    `youtube-8k60-sdr`, or `facebook-1080p60`), with true two-pass linear loudnorm (`-14 LUFS`,
     `-1.0 dBTP`), exact video-stream duration parity (`-shortest` + `apad`/`atrim`),
     clean silent mezzanine handling (`-an`), optional true 2-pass VBR (`two_pass=True`),
     or capped CRF-VBV."""
-    spec = get_export_profile(profile_name)
+    spec = get_export_profile(profile_name, hdr_transfer=hdr_transfer)
+    if bool(spec.get("hdr")):
+        if not ffmpeg_supports_zscale(timeout=probe_timeout):
+            raise RuntimeError(
+                f"ITU-R BT.2100-3 HDR profile {spec['name']!r} requires FFmpeg with the `zscale` "
+                "(libzimg) filter for genuine color-managed conversion; refusing fake metadata re-tagging."
+            )
+        if not ffmpeg_supports_libx265(timeout=probe_timeout):
+            raise RuntimeError(
+                f"ITU-R BT.2100-3 HDR profile {spec['name']!r} requires FFmpeg with `libx265` "
+                "for 10-bit HEVC Main 10 encoding."
+            )
     video_path = _validate_safe_path(video_path, label="video_path").resolve()
     out_file = _validate_safe_path(out_path, label="out_path").resolve()
     if audio_path is not None:
         audio_path = _validate_safe_path(audio_path, label="audio_path").resolve()
     out_file.parent.mkdir(parents=True, exist_ok=True)
     in_color_space: str | None = None
+    in_color_primaries: str | None = None
+    in_color_transfer: str | None = None
     in_color_range: str | None = None
     in_interlaced = False
     has_audio = audio_path is not None
@@ -4217,6 +4657,8 @@ def export_for_profile(
         v_probe = probe_media(video_path, timeout=probe_timeout)
         v_st = v_probe.get("video") if isinstance(v_probe.get("video"), Mapping) else {}
         in_color_space = str(v_st.get("color_space") or "").strip().lower() or None
+        in_color_primaries = str(v_st.get("color_primaries") or "").strip().lower() or None
+        in_color_transfer = str(v_st.get("color_transfer") or "").strip().lower() or None
         in_color_range = str(v_st.get("color_range") or "").strip().lower() or None
         in_interlaced = _is_interlaced_field_order(str(v_st.get("field_order") or ""))
         if audio_path is None:
@@ -4321,7 +4763,7 @@ def export_for_profile(
 
         if two_pass:
             with tempfile.TemporaryDirectory(prefix="ffmpeg_2pass_") as tmp_dir:
-                passlog = Path(tmp_dir) / "x264_2pass"
+                passlog = Path(tmp_dir) / ("x265_2pass" if bool(spec.get("hdr")) else "x264_2pass")
                 pass1_cmd, pass2_cmd = build_export_profile_two_pass_cmds(
                     video_path,
                     out_file,
@@ -4329,7 +4771,10 @@ def export_for_profile(
                     passlogfile=passlog,
                     audio_path=eff_audio_path,
                     preset=preset,
+                    hdr_transfer=hdr_transfer,
                     input_color_space=in_color_space,
+                    input_color_primaries=in_color_primaries,
+                    input_color_transfer=in_color_transfer,
                     input_color_range=in_color_range,
                     input_interlaced=in_interlaced,
                     apply_loudnorm=eff_apply_loudnorm,
@@ -4350,7 +4795,10 @@ def export_for_profile(
                 audio_path=eff_audio_path,
                 preset=preset,
                 crf=crf,
+                hdr_transfer=hdr_transfer,
                 input_color_space=in_color_space,
+                input_color_primaries=in_color_primaries,
+                input_color_transfer=in_color_transfer,
                 input_color_range=in_color_range,
                 input_interlaced=in_interlaced,
                 apply_loudnorm=eff_apply_loudnorm,
@@ -4522,14 +4970,16 @@ def evaluate_export_profile(
         f = _to_float(val)
         return int(round(f)) if f is not None else None
 
-    # 1. Video codec, High profile (CABAC), level, resolution, fps
+    # 1. Video codec, profile, level, resolution, fps
+    exp_codec = str(spec.get("codec_name") or "h264").strip().lower()
     v_codec = str(v.get("codec_name") or "").strip().lower()
-    _record("video_codec", v_codec == "h264", f"video_codec: {v_codec!r} (expected 'h264')", actual=v_codec, expected="h264")
+    _record("video_codec", v_codec == exp_codec, f"video_codec: {v_codec!r} (expected {exp_codec!r})", actual=v_codec, expected=exp_codec)
 
+    exp_profile = str(spec.get("ffprobe_profile") or "High").strip()
     v_profile = str(v.get("profile") or "").strip()
-    _record("video_profile", v_profile == "High", f"video_profile: {v_profile!r} (expected 'High' CABAC)", actual=v_profile, expected="High")
+    _record("video_profile", v_profile == exp_profile, f"video_profile: {v_profile!r} (expected {exp_profile!r})", actual=v_profile, expected=exp_profile)
 
-    exp_level = int(round(float(str(spec["video_level"])) * 10))
+    exp_level = int(spec["ffprobe_level"]) if "ffprobe_level" in spec else int(round(float(str(spec["video_level"])) * 10))
     v_level = _to_int(v.get("level"))
     _record("video_level", v_level == exp_level, f"video_level: {v_level!r} != {exp_level}", actual=v_level, expected=exp_level)
 
@@ -4545,14 +4995,16 @@ def evaluate_export_profile(
     exp_fps = float(spec["fps"])
     _record("video_fps", fps > 0 and abs(fps - exp_fps) <= 0.5, f"video_fps: {fps:.3f} != {exp_fps:g}", actual=round(fps, 3), expected=exp_fps)
 
-    # 2. Progressive scan & yuv420p
+    # 2. Progressive scan & expected pixel format (yuv420p10le for BT.2100-3 HDR, yuv420p for BT.709 SDR)
     field_order = str(v.get("field_order") or "").strip().lower()
     _record("field_order", field_order == "progressive", f"field_order: {field_order!r} (expected 'progressive')", actual=field_order, expected="progressive")
 
+    exp_pix = str(spec.get("pix_fmt") or "yuv420p").strip().lower()
     pix_fmt = str(v.get("pix_fmt") or "").strip().lower()
-    _record("pix_fmt", pix_fmt == "yuv420p", f"pix_fmt: {pix_fmt!r} (expected 'yuv420p')", actual=pix_fmt, expected="yuv420p")
+    _record("pix_fmt", pix_fmt == exp_pix, f"pix_fmt: {pix_fmt!r} (expected {exp_pix!r})", actual=pix_fmt, expected=exp_pix)
 
-    # 3. Limited-range BT.709 color signaling (color_range=tv + bt709 space/primaries/transfer)
+    # 3. Color signaling: ITU-R BT.2100-3 HDR (bt2020nc/bt2020/smpte2084|arib-std-b67/tv)
+    #    or limited-range BT.709 SDR (bt709/bt709/bt709/tv)
     c_space = str(v.get("color_space") or "").strip().lower()
     c_prim = str(v.get("color_primaries") or "").strip().lower()
     c_trc = str(v.get("color_transfer") or "").strip().lower()
@@ -4563,20 +5015,48 @@ def evaluate_export_profile(
         "color_transfer": c_trc,
         "color_range": c_range,
     }
-    color_expected = {
-        "color_space": "bt709",
-        "color_primaries": "bt709",
-        "color_transfer": "bt709",
-        "color_range": "tv",
-    }
-    bad_color = [f"{k}={val!r}" for k, val in color_actual.items() if val != color_expected[k]]
-    _record(
-        "color_bt709_limited",
-        not bad_color,
-        f"color_bt709_limited: {', '.join(bad_color)} (expected limited-range BT.709 color_range='tv')" if bad_color else "limited-range BT.709 (tv/bt709)",
-        actual=color_actual,
-        expected=color_expected,
-    )
+    is_hdr = bool(spec.get("hdr"))
+    exp_space = str(spec.get("color_space") or "bt709").strip().lower()
+    exp_prim = str(spec.get("color_primaries") or "bt709").strip().lower()
+    valid_trcs = tuple(str(t).strip().lower() for t in (spec.get("valid_color_transfers") or [spec.get("color_trc") or "bt709"]))
+    exp_range = str(spec.get("color_range") or "tv").strip().lower()
+    bad_color: list[str] = []
+    if c_space != exp_space:
+        bad_color.append(f"color_space={c_space!r}")
+    if c_prim != exp_prim:
+        bad_color.append(f"color_primaries={c_prim!r}")
+    if c_trc not in valid_trcs:
+        bad_color.append(f"color_transfer={c_trc!r}")
+    if c_range != exp_range:
+        bad_color.append(f"color_range={c_range!r}")
+    if is_hdr:
+        color_expected = {
+            "color_space": exp_space,
+            "color_primaries": exp_prim,
+            "color_transfer": list(valid_trcs),
+            "color_range": exp_range,
+        }
+        _record(
+            "color_bt2100_3_hdr",
+            not bad_color,
+            f"color_bt2100_3_hdr: {', '.join(bad_color)} (expected ITU-R BT.2100-3 bt2020nc/bt2020/smpte2084|arib-std-b67 color_range='tv')" if bad_color else f"ITU-R BT.2100-3 HDR (tv/{c_space}/{c_prim}/{c_trc})",
+            actual=color_actual,
+            expected=color_expected,
+        )
+    else:
+        color_expected = {
+            "color_space": exp_space,
+            "color_primaries": exp_prim,
+            "color_transfer": valid_trcs[0],
+            "color_range": exp_range,
+        }
+        _record(
+            "color_bt709_limited",
+            not bad_color,
+            f"color_bt709_limited: {', '.join(bad_color)} (expected limited-range BT.709 color_range='tv')" if bad_color else "limited-range BT.709 (tv/bt709)",
+            actual=color_actual,
+            expected=color_expected,
+        )
 
     # 4. Constrained VBR bitrate sanity bounds (allows clean low-bitrate Manim vector encodes)
     raw_br = _to_float(v.get("bit_rate"))
@@ -4921,6 +5401,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 __all__ = [
     "AR_FONT", "AUDIO_DIR", "SFX_DIR", "BUILD_DIR", "DELIVER_DIR",
     "SFX_PRESETS", "TENSION_SFX_PRESETS", "LOUDNESS_TARGETS", "MEZZANINE_CODECS", "BT709_COLOR_FLAGS",
+    "BT2100_3_STANDARD", "BT2100_3_VALID_TRANSFERS", "BT2100_3_TRANSFER_ALIASES",
+    "BT2100_3_PQ_COLOR_FLAGS", "BT2100_3_HLG_COLOR_FLAGS",
+    "BT2100_3_MASTER_DISPLAY", "BT2100_3_MAX_CLL", "BT2100_3_NPL_NITS",
     "EXPORT_PROFILES",
     "EXPORT_PROFILE_ALIASES",
     "GEMINI_TTS_AUDIO_SPEC",
@@ -4944,7 +5427,7 @@ __all__ = [
     "generate_captions_for_profile",
     "escape_ffmpeg_filter_path",
     "probe_media_duration", "probe_video_stream_duration", "probe_audio_stream", "probe_video_color_space", "probe_video_color_range", "probe_video_field_order", "probe_has_audio_stream", "export_dubbing_stems",
-    "ffmpeg_supports_soxr", "build_tts_mastering_filter", "wrap_gemini_tts_pcm_to_wav", "master_gemini_tts_wav",
+    "ffmpeg_supports_soxr", "ffmpeg_supports_zscale", "ffmpeg_supports_libx265", "build_tts_mastering_filter", "wrap_gemini_tts_pcm_to_wav", "master_gemini_tts_wav",
     "build_concat_chapters_cmd", "concat_chapters_mezzanine",
     "validate_contained_path", "validate_gain_db", "check_true_peak",
     "build_mix_cmd", "build_normalise_pass2_cmd", "build_encode_cmd",
