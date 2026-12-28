@@ -114,9 +114,9 @@ OCR_FORBIDDEN_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Strict remote photo resolution, streaming size cap & Content-Type gates
-MIN_REMOTE_WIDTH = 1600
-MIN_REMOTE_HEIGHT = 900
+# Strict remote photo resolution, streaming size cap & Content-Type gates (native 4K minimum)
+MIN_REMOTE_WIDTH = 3840
+MIN_REMOTE_HEIGHT = 2160
 MIN_REMOTE_ASPECT = 1.25
 MAX_IMAGE_BYTES = 25 * 1024 * 1024  # 25 MiB streaming cap to prevent OOM
 MAX_REMOTE_IMAGE_BYTES = MAX_IMAGE_BYTES
@@ -1567,6 +1567,88 @@ def _safe_http_get(
     raise ValueError(f"Too many redirects (>{max_redirects}) fetching {url}")
 
 
+def _safe_http_head(
+    url,
+    allowed_domains,
+    *,
+    headers=None,
+    timeout=12,
+    max_redirects=5,
+    resolve_dns=True,
+    max_retries=2,
+):
+    """Perform an HTTPS HEAD with DNS-pinned connections, SSRF validation, and per-hop redirect re-validation."""
+    import requests
+
+    current_url, _ips, pinned_infos = resolve_and_validate_remote_url(
+        url, allowed_domains, resolve_dns=resolve_dns
+    )
+    current_headers = dict(headers) if headers is not None else None
+    requests_head_patched = requests.head is not requests.api.head
+    visited_urls = {current_url}
+
+    for _hop in range(max_redirects + 1):
+        parsed = urlparse(current_url)
+        host = parsed.hostname.rstrip(".").lower()
+        port = parsed.port or 443
+        pinned_addrs = _addrinfo_to_pinned_addrs(pinned_infos, default_port=port)
+        host_sem = _get_host_semaphore(host)
+
+        resp = None
+        for attempt in range(max_retries + 1):
+            with host_sem:
+                if requests_head_patched:
+                    with _pin_dns_resolution(host, port, pinned_infos):
+                        resp = requests.head(
+                            current_url,
+                            headers=current_headers,
+                            timeout=timeout,
+                            allow_redirects=False,
+                        )
+                else:
+                    session = _get_thread_pinned_session(host, port, pinned_addrs)
+                    resp = session.head(
+                        current_url,
+                        headers=current_headers,
+                        timeout=timeout,
+                        allow_redirects=False,
+                    )
+
+            status = getattr(resp, "status_code", 200)
+            if status in (429, 503) and attempt < max_retries:
+                retry_hdr = _get_header_ci(getattr(resp, "headers", None), "Retry-After")
+                close_fn = getattr(resp, "close", None)
+                if callable(close_fn):
+                    close_fn()
+                delay = _parse_retry_after(retry_hdr, min(8.0, 0.5 * (2 ** attempt)))
+                if delay > 0:
+                    time.sleep(delay)
+                continue
+            break
+
+        status = getattr(resp, "status_code", 200)
+        if status in (301, 302, 303, 307, 308):
+            loc = _get_header_ci(getattr(resp, "headers", None), "Location")
+            close_fn = getattr(resp, "close", None)
+            if callable(close_fn):
+                close_fn()
+            if not loc:
+                raise ValueError(f"Redirect response ({status}) missing Location header for {current_url}")
+            prev_origin = _url_origin(current_url)
+            next_url = urljoin(current_url, loc)
+            current_url, _ips, pinned_infos = resolve_and_validate_remote_url(
+                next_url, allowed_domains, resolve_dns=resolve_dns
+            )
+            if current_url in visited_urls:
+                raise ValueError(f"Redirect loop detected checking {url}: {current_url}")
+            visited_urls.add(current_url)
+            if _url_origin(current_url) != prev_origin:
+                current_headers = _strip_sensitive_headers(current_headers)
+            continue
+        return resp
+    raise ValueError(f"Too many redirects (>{max_redirects}) checking {url}")
+
+
 def is_metadata_clean(title="", description="", license_name="", categories="", url=""):
     """Reject candidates mentioning stock watermarks, corporate logos, propaganda,
     extremist/military/war content, film contact sheets, postage stamps, pre-1980
@@ -1859,19 +1941,16 @@ def score_candidate_relevance(
     if not clean:
         rejection_reasons.append("editorial_denylist")
 
-    # 2. Hard resolution & landscape aspect gate (>= 1600x900, aspect >= 1.25)
+    # 2. Hard resolution & landscape aspect gate (>= 3840x2160 native 4K minimum, aspect >= 1.25)
     is_4k = (width >= NATIVE_4K_WIDTH and height >= NATIVE_4K_HEIGHT)
     aspect = width / max(height, 1) if height > 0 else 0.0
     if width < MIN_REMOTE_WIDTH or height < MIN_REMOTE_HEIGHT:
         rejection_reasons.append("below_min_resolution")
         res_score = 0.0
+    elif is_4k:
+        res_score = 1.0
     else:
-        if is_4k:
-            res_score = 1.0
-        elif width >= 2560 and height >= 1440:
-            res_score = 0.78
-        else:
-            res_score = 0.55 + 0.18 * min(1.0, (width - MIN_REMOTE_WIDTH) / max(1, 2560 - MIN_REMOTE_WIDTH))
+        res_score = 0.78
 
     if width <= height or aspect < MIN_REMOTE_ASPECT:
         rejection_reasons.append("non_landscape_aspect")
@@ -1990,12 +2069,13 @@ def score_candidate_relevance(
 _ARABIC_STOP_EMPTY = frozenset()
 
 
-def validate_asset_rel_path(rel_path):
-    """Strictly validate that rel_path stays inside assets/real/ with zero traversal.
+def _resolve_contained_manifest_path(base_dir: Path, rel_path: str | Path) -> tuple[str, Path]:
+    """Strictly validate that `rel_path` stays inside `base_dir` with zero traversal or symlinks.
 
     Rejects empty/non-string values, null bytes, absolute POSIX/Windows paths,
-    any '..' segment, and any resolved path escaping REAL_DIR.
-    Returns (normalized_rel_posix, resolved_dest_path).
+    any '..' segment, any symlink component under `base_dir`, and any resolved
+    path escaping `base_dir.resolve()`.
+    Returns `(normalized_rel_posix, resolved_dest_path)`.
     """
     if not isinstance(rel_path, (str, Path)):
         raise ValueError(f"Invalid asset path type: {type(rel_path).__name__}")
@@ -2005,16 +2085,29 @@ def validate_asset_rel_path(rel_path):
     if raw.startswith(("/", "\\")) or Path(raw).is_absolute() or re.match(r"^[a-zA-Z]:", raw):
         raise ValueError(f"Absolute asset path is forbidden: {rel_path!r}")
     parts = [p for p in re.split(r"[/\\]+", raw) if p]
-    if not parts or any(p == ".." for p in parts):
+    if not parts or any(p in (".", "..") for p in parts):
         raise ValueError(f"Path traversal ('..') is forbidden: {rel_path!r}")
     norm_rel = os.path.normpath("/".join(parts)).replace("\\", "/")
     if norm_rel in (".", "..") or norm_rel.startswith(".."):
-        raise ValueError(f"Asset path escapes assets/real/: {rel_path!r}")
-    real_root = REAL_DIR.resolve()
-    dest = (real_root / norm_rel).resolve()
-    if not dest.is_relative_to(real_root):
-        raise ValueError(f"Asset path escapes assets/real/: {rel_path!r}")
+        raise ValueError(f"Asset path escapes {base_dir}: {rel_path!r}")
+    base_resolved = Path(base_dir).resolve()
+    cursor = base_resolved
+    for seg in norm_rel.split("/"):
+        cursor = cursor / seg
+        if cursor.is_symlink():
+            raise ValueError(f"Symlinked asset path is forbidden under {base_resolved}: {rel_path!r}")
+    dest = cursor.resolve()
+    if dest == base_resolved or not dest.is_relative_to(base_resolved):
+        raise ValueError(f"Asset path escapes {base_resolved}: {rel_path!r}")
     return norm_rel, dest
+
+
+def validate_asset_rel_path(rel_path):
+    """Strictly validate that rel_path stays inside assets/real/ with zero traversal or symlinks.
+
+    Returns (normalized_rel_posix, resolved_dest_path).
+    """
+    return _resolve_contained_manifest_path(REAL_DIR, rel_path)
 
 
 _atomic_save_pil = atomic_save_image
@@ -2027,6 +2120,12 @@ def _prepare_ocr_variants(crop):
     if gray.width < 260:
         scale = max(2, int(math.ceil(260.0 / max(1, gray.width))))
         gray = gray.resize((gray.width * scale, gray.height * scale), Image.Resampling.LANCZOS)
+    if np is None:
+        from PIL import ImageOps
+        norm_img = ImageOps.autocontrast(gray, cutoff=2)
+        raw_bytes = norm_img.tobytes()
+        mean_val = (sum(raw_bytes) / len(raw_bytes)) if raw_bytes else 128.0
+        return [ImageOps.invert(norm_img) if mean_val < 115.0 else norm_img]
     arr = np.asarray(gray, dtype=np.float32)
     lo, hi = float(np.percentile(arr, 2)), float(np.percentile(arr, 98))
     if hi - lo > 8.0:
@@ -2063,9 +2162,27 @@ def _prepare_ocr_variants(crop):
 
 
 def _crop_has_text_energy(crop) -> bool:
-    """Fast NumPy pre-filter returning True only if a crop has sufficient contrast and edge
+    """Fast pre-filter returning True only if a crop has sufficient contrast and edge
     energy to plausibly contain watermark/logo text (avoids spawning tesseract on flat crops)."""
-    arr = np.asarray(crop.convert("L"), dtype=np.float32)
+    gray = crop.convert("L")
+    if gray.width == 0 or gray.height == 0:
+        return False
+    if np is None:
+        lo, hi = gray.getextrema()
+        if (hi - lo) < 18:
+            return False
+        small = gray.resize((min(gray.width, 128), min(gray.height, 64)), Image.Resampling.BILINEAR)
+        sw, sh = small.size
+        buf = small.tobytes()
+        edges = 0
+        total = max(1, (sw - 1) * sh)
+        for y in range(sh):
+            row_off = y * sw
+            for x in range(sw - 1):
+                if abs(buf[row_off + x + 1] - buf[row_off + x]) > 22:
+                    edges += 1
+        return (edges / total) >= 0.004
+    arr = np.asarray(gray, dtype=np.float32)
     if arr.size == 0:
         return False
     p2, p98 = float(np.percentile(arr, 2)), float(np.percentile(arr, 98))
@@ -2139,6 +2256,8 @@ def _ocr_extract_text(crops, timeout=10):
 
 def _detect_corner_and_edge_logos(arr_rgb):
     """Detect localized corner TV bugs, corporate logos, and edge watermark banners."""
+    if np is None or arr_rgb is None:
+        return [], 0.0
     h, w, _ = arr_rgb.shape
     arr_f = arr_rgb.astype(np.float32)
     lum = 0.299 * arr_f[:, :, 0] + 0.587 * arr_f[:, :, 1] + 0.114 * arr_f[:, :, 2]
@@ -2254,6 +2373,8 @@ def _detect_corner_and_edge_logos(arr_rgb):
 def _detect_diagonal_and_tiled_watermarks(arr_rgb):
     """Detect diagonal repeating watermarks and tiled grid overlays via 2D FFT
     off-axis spectral peaks and 45°/135° high-pass diagonal projections."""
+    if np is None or arr_rgb is None:
+        return [], 0.0, {"diag_ratio": 0.0, "fft_peak_z": 0.0}
     h, w, _ = arr_rgb.shape
     arr_f = arr_rgb.astype(np.float32)
     lum = 0.299 * arr_f[:, :, 0] + 0.587 * arr_f[:, :, 1] + 0.114 * arr_f[:, :, 2]
@@ -2403,9 +2524,13 @@ def screen_image_for_watermarks_and_logos(img_or_path, *, short_circuit_ocr: boo
     """
     work, _native_w, _native_h = _prepare_working_rgb_image(img_or_path, 960)
 
-    arr = np.asarray(work, dtype=np.uint8)
-    corner_flags, corner_risk = _detect_corner_and_edge_logos(arr)
-    diag_flags, diag_risk, diag_metrics = _detect_diagonal_and_tiled_watermarks(arr)
+    if np is not None:
+        arr = np.asarray(work, dtype=np.uint8)
+        corner_flags, corner_risk = _detect_corner_and_edge_logos(arr)
+        diag_flags, diag_risk, diag_metrics = _detect_diagonal_and_tiled_watermarks(arr)
+    else:
+        corner_flags, corner_risk = [], 0.0
+        diag_flags, diag_risk, diag_metrics = [], 0.0, {"diag_ratio": 0.0, "fft_peak_z": 0.0, "numpy_available": False}
 
     ocr_used = False
     ocr_flags = []
@@ -3356,13 +3481,25 @@ def generate_cinematic_plate(rel_path, dest_path, width=DEFAULT_W, height=DEFAUL
 
     # Clean, minimal dark institutional indigo (#12002B) studio scrim/backdrop at native 4K.
     # Never draw loud yellow/gold/coral abstract geometric circles, blobs, or dots.
-    t_col = (np.arange(height, dtype=np.float32) / float(max(1, height - 1)))[:, None]
-    # Ultra-subtle vertical dark-indigo depth strictly anchored around #12002B (18, 0, 43)
-    r_col = np.clip(INDIGO_BG[0] + 6.0 * (1.0 - np.abs(2.0 * t_col - 1.0)), 12, 26).astype(np.uint8)
-    g_col = np.clip(INDIGO_BG[1] + 4.0 * (1.0 - np.abs(2.0 * t_col - 1.0)), 0, 8).astype(np.uint8)
-    b_col = np.clip(INDIGO_BG[2] + 12.0 * (1.0 - np.abs(2.0 * t_col - 1.0)), 34, 58).astype(np.uint8)
-    grad_1d = np.stack([r_col, g_col, b_col], axis=-1)
-    out_img = Image.fromarray(grad_1d, mode="RGB").resize((width, height), Image.Resampling.NEAREST)
+    if np is not None:
+        t_col = (np.arange(height, dtype=np.float32) / float(max(1, height - 1)))[:, None]
+        # Ultra-subtle vertical dark-indigo depth strictly anchored around #12002B (18, 0, 43)
+        r_col = np.clip(INDIGO_BG[0] + 6.0 * (1.0 - np.abs(2.0 * t_col - 1.0)), 12, 26).astype(np.uint8)
+        g_col = np.clip(INDIGO_BG[1] + 4.0 * (1.0 - np.abs(2.0 * t_col - 1.0)), 0, 8).astype(np.uint8)
+        b_col = np.clip(INDIGO_BG[2] + 12.0 * (1.0 - np.abs(2.0 * t_col - 1.0)), 34, 58).astype(np.uint8)
+        grad_1d = np.stack([r_col, g_col, b_col], axis=-1)
+        out_img = Image.fromarray(grad_1d, mode="RGB").resize((width, height), Image.Resampling.NEAREST)
+    else:
+        denom = float(max(1, height - 1))
+        col_bytes = bytearray(height * 3)
+        for y in range(height):
+            t = y / denom
+            peak = 1.0 - abs(2.0 * t - 1.0)
+            off = y * 3
+            col_bytes[off] = max(12, min(26, int(INDIGO_BG[0] + 6.0 * peak)))
+            col_bytes[off + 1] = max(0, min(8, int(INDIGO_BG[1] + 4.0 * peak)))
+            col_bytes[off + 2] = max(34, min(58, int(INDIGO_BG[2] + 12.0 * peak)))
+        out_img = Image.frombytes("RGB", (1, height), bytes(col_bytes)).resize((width, height), Image.Resampling.NEAREST)
     if dest_path.suffix.lower() == ".png":
         _atomic_save_pil(out_img, dest_path)
     else:
@@ -3701,20 +3838,60 @@ def evaluate_aesthetic_harmony(img_or_path, *, motif="", min_harmony_score=0.45)
     """
     work, _native_w, _native_h = _prepare_working_rgb_image(img_or_path, 640)
 
-    arr = np.asarray(work, dtype=np.float32)
-    lum = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
-    mean_lum = float(lum.mean())
-    bright_ratio = float((lum > 230.0).mean())
+    if np is not None:
+        arr = np.asarray(work, dtype=np.float32)
+        lum = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
+        mean_lum = float(lum.mean())
+        bright_ratio = float((lum > 230.0).mean())
 
-    gx = np.abs(np.diff(lum, axis=1, prepend=lum[:, :1]))
-    gy = np.abs(np.diff(lum, axis=0, prepend=lum[:1, :]))
-    edge_density = float(((gx + gy) > 45.0).mean())
+        gx = np.abs(np.diff(lum, axis=1, prepend=lum[:, :1]))
+        gy = np.abs(np.diff(lum, axis=0, prepend=lum[:1, :]))
+        edge_density = float(((gx + gy) > 45.0).mean())
 
-    max_c = arr.max(axis=2)
-    min_c = arr.min(axis=2)
-    sat = np.where(max_c > 1.0, (max_c - min_c) / np.maximum(max_c, 1.0), 0.0)
-    mean_sat = float(sat.mean())
-    glare_sat_ratio = float(((lum > 180.0) & (sat > 0.72)).mean())
+        max_c = arr.max(axis=2)
+        min_c = arr.min(axis=2)
+        sat = np.where(max_c > 1.0, (max_c - min_c) / np.maximum(max_c, 1.0), 0.0)
+        mean_sat = float(sat.mean())
+        glare_sat_ratio = float(((lum > 180.0) & (sat > 0.72)).mean())
+    else:
+        small = work.resize((min(work.width, 160), min(work.height, 90)), Image.Resampling.BILINEAR)
+        sw, sh = small.size
+        buf = small.tobytes()
+        n_px = max(1, sw * sh)
+        lums = [0.0] * n_px
+        lum_sum = 0.0
+        bright_cnt = 0
+        sat_sum = 0.0
+        glare_cnt = 0
+        for idx in range(n_px):
+            off = idx * 3
+            r, g, b = buf[off], buf[off + 1], buf[off + 2]
+            lv = 0.299 * r + 0.587 * g + 0.114 * b
+            lums[idx] = lv
+            lum_sum += lv
+            if lv > 230.0:
+                bright_cnt += 1
+            mx = r if r >= g and r >= b else (g if g >= b else b)
+            mn = r if r <= g and r <= b else (g if g <= b else b)
+            sv = ((mx - mn) / mx) if mx > 1 else 0.0
+            sat_sum += sv
+            if lv > 180.0 and sv > 0.72:
+                glare_cnt += 1
+        edge_cnt = 0
+        for y in range(sh):
+            row_off = y * sw
+            prev_row = (y - 1) * sw if y > 0 else row_off
+            for x in range(sw):
+                lv = lums[row_off + x]
+                gx_v = abs(lv - lums[row_off + (x - 1 if x > 0 else x)])
+                gy_v = abs(lv - lums[prev_row + x])
+                if (gx_v + gy_v) > 45.0:
+                    edge_cnt += 1
+        mean_lum = lum_sum / n_px
+        bright_ratio = bright_cnt / n_px
+        edge_density = edge_cnt / n_px
+        mean_sat = sat_sum / n_px
+        glare_sat_ratio = glare_cnt / n_px
 
     reasons = []
     penalty = 0.0
@@ -4135,8 +4312,15 @@ def classify_cached_asset_category(
                     im.draft("RGB", (256, 144))
                 rgb = im.convert("RGB")
                 thumb = rgb.resize((64, 36), Image.Resampling.BILINEAR)
-        arr = np.asarray(thumb, dtype=np.uint8).reshape(-1, 3)
-        unique_colors = int(np.unique(arr, axis=0).shape[0])
+        if np is not None:
+            arr = np.asarray(thumb, dtype=np.uint8).reshape(-1, 3)
+            unique_colors = int(np.unique(arr, axis=0).shape[0])
+        else:
+            raw_rgb = thumb.tobytes()
+            unique_colors = len({
+                (raw_rgb[i], raw_rgb[i + 1], raw_rgb[i + 2])
+                for i in range(0, len(raw_rgb), 3)
+            })
         # Natural real photographs have high color diversity; flat/procedural indigo plates have low diversity
         if unique_colors >= 600:
             return "real_photo", 1, False
@@ -4449,7 +4633,7 @@ def ensure_asset(
         used_urls=used_urls, strict=strict, check_aesthetic_harmony=check_aesthetic_harmony,
         min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT, include_unaccepted=True,
         remote_source_type="remote", procedural_source_type="procedural-cinematic",
-        allow_procedural_fallback=True, fallback_errors=fallback_errors,
+        allow_procedural_fallback=False, fallback_errors=fallback_errors,
     )
     if cache is not None:
         cache[stem] = {"file": str(dest), "meta": meta}
@@ -4617,15 +4801,51 @@ def resolve_all_assets(
     return records
 
 
-def _fetch_live_manifest_metadata(records: list[dict], *, timeout: int = 15) -> dict[str, dict]:
+def _normalize_manifest_records(raw) -> list[dict]:
+    """Normalize list or dict manifests (including chapter-prefixed keys) into a list of record dicts."""
+    records: list[dict] = []
+    if isinstance(raw, list):
+        for item in raw:
+            if isinstance(item, dict):
+                records.append(dict(item))
+        return records
+    if isinstance(raw, dict):
+        for key, val in raw.items():
+            key_str = str(key or "").strip()
+            if isinstance(val, dict):
+                rec = dict(val)
+                if not str(rec.get("path") or "").strip() and key_str:
+                    rec["path"] = key_str
+                records.append(rec)
+            elif isinstance(val, list):
+                for item in val:
+                    if not isinstance(item, dict):
+                        continue
+                    rec = dict(item)
+                    rel = str(rec.get("path") or "").strip()
+                    if rel and key_str and "/" not in rel and re.match(r"^ch\d+", key_str):
+                        rec["path"] = f"{key_str.rstrip('/')}/{rel}"
+                    records.append(rec)
+    return records
+
+
+def _fetch_live_manifest_metadata(
+    records: list[dict],
+    *,
+    timeout: int = 15,
+    allowed_domains=None,
+) -> dict[str, dict]:
     """Query live Wikimedia Commons `imageinfo` API and HTTP HEAD for non-Commons URLs.
 
-    Returns a mapping from manifest `path` to `{"ok": bool, "width": int|None, "height": int|None, "size": int|None, "status": int|None, "error": str}`.
-    """
-    import requests
+    Enforces strict SSRF validation (HTTPS-only, allowlisted hosts, no private/loopback/
+    link-local IPs, and per-hop redirect re-validation via `_safe_http_get`/`_safe_http_head`)
+    before every network request.
 
-    sess = requests.Session()
-    sess.headers["User-Agent"] = PIPELINE_USER_AGENT
+    Returns a mapping from manifest `path` to
+    `{"ok": bool, "width": int|None, "height": int|None, "size": int|None, "status": int|None, "error": str}`.
+    """
+    allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
+    req_headers = {"User-Agent": PIPELINE_USER_AGENT}
     results: dict[str, dict] = {}
     wm_titles: dict[str, list[str]] = {}
     other_items: list[tuple[str, str]] = []
@@ -4637,20 +4857,40 @@ def _fetch_live_manifest_metadata(records: list[dict], *, timeout: int = 15) -> 
         url = str(rec.get("source_url") or "").strip()
         if not rel or not url:
             continue
-        if "upload.wikimedia.org/wikipedia/commons/" in url:
-            tail = url.split("/wikipedia/commons/", 1)[1].split("?")[0]
-            parts = tail.split("/")
-            fname = unquote(parts[3] if parts and parts[0] == "thumb" and len(parts) > 3 else parts[-1])
-            wm_titles.setdefault(f"File:{fname}", []).append(rel)
+        try:
+            validated_url, _ips, _infos = resolve_and_validate_remote_url(
+                url, allowed, resolve_dns=True
+            )
+        except Exception as exc:
+            results[rel] = {
+                "ok": False,
+                "status": None,
+                "width": None,
+                "height": None,
+                "size": None,
+                "error": str(exc),
+            }
+            continue
+        parsed = urlparse(validated_url)
+        host = (parsed.hostname or "").rstrip(".").lower()
+        if host == "upload.wikimedia.org" and parsed.path.startswith("/wikipedia/commons/"):
+            tail = parsed.path[len("/wikipedia/commons/"):]
+            parts = [p for p in tail.split("/") if p]
+            fname = unquote(parts[3] if parts and parts[0] == "thumb" and len(parts) > 3 else (parts[-1] if parts else ""))
+            if fname:
+                wm_titles.setdefault(f"File:{fname}", []).append(rel)
+            else:
+                other_items.append((rel, validated_url))
         else:
-            other_items.append((rel, url))
+            other_items.append((rel, validated_url))
 
     titles_list = list(wm_titles.keys())
     for i in range(0, len(titles_list), 40):
         batch = titles_list[i:i + 40]
         try:
-            resp = sess.get(
+            resp = _safe_http_get(
                 "https://commons.wikimedia.org/w/api.php",
+                allowed,
                 params={
                     "action": "query",
                     "titles": "|".join(batch),
@@ -4658,6 +4898,7 @@ def _fetch_live_manifest_metadata(records: list[dict], *, timeout: int = 15) -> 
                     "iiprop": "size|url|mime",
                     "format": "json",
                 },
+                headers=req_headers,
                 timeout=timeout,
             )
             if resp.status_code != 200:
@@ -4693,10 +4934,15 @@ def _fetch_live_manifest_metadata(records: list[dict], *, timeout: int = 15) -> 
                 for rel in wm_titles[title]:
                     results[rel] = {"ok": False, "status": None, "error": str(exc)}
 
-    for rel, url in other_items:
+    for rel, validated_url in other_items:
         try:
-            hr = sess.head(url, timeout=timeout, allow_redirects=True)
-            cl_raw = hr.headers.get("Content-Length")
+            hr = _safe_http_head(
+                validated_url,
+                allowed,
+                headers=req_headers,
+                timeout=timeout,
+            )
+            cl_raw = _get_header_ci(getattr(hr, "headers", None), "Content-Length")
             size_val = int(cl_raw) if cl_raw and cl_raw.isdigit() else None
             results[rel] = {
                 "ok": hr.status_code == 200,
@@ -4722,10 +4968,11 @@ def preflight_media_manifest(
 ) -> dict:
     """Honest preflight audit of `assets/media_manifest.json` against disk files, caps, denylist, and 4K/8K truthfulness.
 
-    Validates real photographs vs fallbacks, missing disk files, truthful `is_4k` and `is_8k`
-    flags, `MAX_IMAGE_PIXELS` (64 MP) and `MAX_IMAGE_BYTES` (25 MiB) caps, commercial/editorial
-    denylist screening (including Porcelanosa), duplicate or `/thumb/` URLs, unreferenced entries,
-    and optional live Wikimedia Commons `imageinfo` / HTTP HEAD verification.
+    Validates real photographs vs fallbacks, strict directory containment (with symlink rejection),
+    missing disk files, chapter-prefixed manifest keys, HTTPS allowlisted URLs, truthful `is_4k`
+    and `is_8k` flags, `MAX_IMAGE_PIXELS` (64 MP) and `MAX_IMAGE_BYTES` (25 MiB) caps,
+    commercial/editorial denylist screening (including Porcelanosa), duplicate or `/thumb/` URLs,
+    unreferenced entries, and optional live Wikimedia Commons `imageinfo` / SSRF-guarded HTTP HEAD.
     """
     mpath = Path(manifest_path) if manifest_path is not None else MANIFEST_JSON
     rdir = Path(real_dir) if real_dir is not None else REAL_DIR
@@ -4749,6 +4996,8 @@ def preflight_media_manifest(
             "denylist_violation_paths": [],
             "duplicate_url_paths": [],
             "thumb_url_paths": [],
+            "invalid_url_paths": [],
+            "path_containment_violation_paths": [],
             "unused_paths": [],
             "dimension_drift_paths": [],
             "live_error_paths": [],
@@ -4762,7 +5011,8 @@ def preflight_media_manifest(
         }
 
     raw = json.loads(mpath.read_text(encoding="utf-8"))
-    records = raw if isinstance(raw, list) else []
+    records = _normalize_manifest_records(raw)
+    allowed_domains = load_allowed_domains()
 
     live_meta = _fetch_live_manifest_metadata(records, timeout=live_timeout) if verify_live else {}
     referenced_paths: set[str] = set()
@@ -4786,6 +5036,8 @@ def preflight_media_manifest(
     denylist_violation_paths: list[str] = []
     duplicate_url_paths: list[str] = []
     thumb_url_paths: list[str] = []
+    invalid_url_paths: list[str] = []
+    path_containment_violation_paths: list[str] = []
     unused_paths: list[str] = []
     dimension_drift_paths: list[str] = []
     live_error_paths: list[str] = []
@@ -4801,8 +5053,13 @@ def preflight_media_manifest(
         if not rel:
             continue
         _q, _ar, _motif, _acc, is_transparent = _theme_for(rel)
-        disk_path = rdir / rel
-        if not disk_path.is_file() or disk_path.stat().st_size == 0:
+        try:
+            _norm_rel, disk_path = _resolve_contained_manifest_path(rdir, rel)
+        except ValueError:
+            path_containment_violation_paths.append(rel)
+            missing_files.append(rel)
+            disk_path = None
+        if disk_path is not None and (not disk_path.is_file() or disk_path.stat().st_size == 0):
             missing_files.append(rel)
 
         src_type = str(rec.get("source_type") or "").strip().lower()
@@ -4813,6 +5070,8 @@ def preflight_media_manifest(
             source_domains[src_domain] = source_domains.get(src_domain, 0) + 1
 
         if src_url:
+            if not is_url_allowed(src_url, allowed_domains) or is_blacklisted_media_url(src_url):
+                invalid_url_paths.append(rel)
             if src_url in seen_urls:
                 duplicate_url_paths.append(rel)
             else:
@@ -4908,6 +5167,8 @@ def preflight_media_manifest(
         and len(denylist_violation_paths) == 0
         and len(duplicate_url_paths) == 0
         and len(thumb_url_paths) == 0
+        and len(invalid_url_paths) == 0
+        and len(path_containment_violation_paths) == 0
         and len(unused_paths) == 0
         and len(dimension_drift_paths) == 0
         and len(live_error_paths) == 0
@@ -4937,6 +5198,8 @@ def preflight_media_manifest(
         "denylist_violation_paths": denylist_violation_paths,
         "duplicate_url_paths": duplicate_url_paths,
         "thumb_url_paths": thumb_url_paths,
+        "invalid_url_paths": invalid_url_paths,
+        "path_containment_violation_paths": path_containment_violation_paths,
         "unused_paths": unused_paths,
         "dimension_drift_paths": dimension_drift_paths,
         "live_error_paths": live_error_paths,

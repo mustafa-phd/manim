@@ -41,8 +41,15 @@ def test_svg_sanitizer_strips_scripts_event_handlers_and_external_css():
         'xml:base="https://evil.test/" onload="alert(1)">'
         "<script>evil()</script>"
         "<xhtml:script>evilNs()</xhtml:script>"
-        '<style>@import url("https://evil.test/x.css"); rect { fill: red; }</style>'
-        '<a href="https://evil.test/phish"><rect width="10" height="10" onclick="steal()" fill="#fff"/></a>'
+        '<style>'
+        '@import url("https://evil.test/x.css"); '
+        'rect { background-image: image-set("https://evil.test/a.png" 1x, url("https://evil.test/b.png") 2x); '
+        'mask-image: -webkit-image-set("https://evil.test/c.png" 1x); '
+        'list-style-image: \\69 mage-set("https://evil.test/d.png" 1x); fill: red; }'
+        "</style>"
+        '<a href="https://evil.test/phish">'
+        '<rect width="10" height="10" onclick="steal()" '
+        'style="background: image-set(\'https://evil.test/inline.png\' 1x)" fill="#fff"/></a>'
         "</svg>"
     )
     cleaned = icons.sanitize_svg_markup(dirty)
@@ -50,12 +57,19 @@ def test_svg_sanitizer_strips_scripts_event_handlers_and_external_css():
     assert "<script" not in lower and "evilns" not in lower
     assert "xml:base" not in lower and "base=" not in lower
     assert "onload" not in lower and "onclick" not in lower
-    assert "evil.test" not in lower and "@import" not in lower
+    assert "evil.test" not in lower and "@import" not in lower and "image-set" not in lower
     assert "<rect" in lower
 
-    # Verify Chromium fallback disables JS & arabic font resolver validates weight and handles Path.home() failure
+    # Verify Chromium network isolation, JS disable, and `--` CLI path guards
     rm_src = (REPO_ROOT / "components" / "realmedia.py").read_text(encoding="utf-8")
     assert "java_script_enabled=False" in rm_src and "--disable-javascript" in rm_src
+    assert "--proxy-server=http://127.0.0.1:0" in rm_src
+    assert "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost" in rm_src
+    assert "offline=True" in rm_src and "route.abort()" in rm_src
+    assert '"--", str(tmp_svg_path)' in rm_src
+
+    src_tool = (REPO_ROOT / "plan" / "sources_tool.py").read_text(encoding="utf-8")
+    assert '"--schemafile", str(schema_path), "--", str(catalog_path)' in src_tool
 
     from components import arabic
     with pytest.raises(ValueError, match="weight"):
@@ -63,9 +77,10 @@ def test_svg_sanitizer_strips_scripts_event_handlers_and_external_css():
     arabic.resolve_kufi_font_path.cache_clear()
     orig_home = Path.home
     try:
-        Path.home = staticmethod(lambda: (_ for _ in ()).throw(RuntimeError("no home")))  # type: ignore[assignment]
-        dirs = arabic._portable_font_dirs()
-        assert isinstance(dirs, list) and len(dirs) >= 1
+        for exc_cls in (RuntimeError, KeyError):
+            Path.home = staticmethod(lambda _c=exc_cls: (_ for _ in ()).throw(_c("no home")))  # type: ignore[assignment]
+            dirs = arabic._portable_font_dirs()
+            assert isinstance(dirs, list) and len(dirs) >= 1
     finally:
         Path.home = orig_home  # type: ignore[assignment]
         arabic.resolve_kufi_font_path.cache_clear()
@@ -396,12 +411,18 @@ def test_workflows_and_headless_pytest_collection():
     assert "ruff check" in ci_yml and "pytest" in ci_yml and "--audit-clips" in ci_yml
     assert "workflow_dispatch:" in ci_yml and "plan/" in ci_yml
     assert "actions/cache@" in ci_yml and "actions/checkout@v4" not in ci_yml and "actions/setup-python@v5" not in ci_yml
+    # Verify Node 24-compatible pinned action releases (off deprecated Node 20 pins)
+    assert "# v4.2.2" not in ci_yml and "# v5.6.0" not in ci_yml and "# v4.2.3" not in ci_yml
+    assert "# v6." in ci_yml and "# v5." in ci_yml
     import re as _re
     for uses_ref in _re.findall(r"uses:\s*([^\s#]+)", ci_yml):
         assert _re.search(r"@[0-9a-f]{40}$", uses_ref), f"Unpinned GitHub Action in ci.yml: {uses_ref}"
 
     im_yml = (REPO_ROOT / ".github" / "workflows" / "instant-merge.yml").read_text(encoding="utf-8")
     assert "concurrency:" in im_yml
+    assert "checks: read" in im_yml and "actions: write" in im_yml
+    assert "wait_for_ci_checks" in im_yml and "gh workflow run ci.yml" in im_yml
+    assert 'try_merge "--admin"' not in im_yml
 
     code = (
         "import sys, pytest\n"
@@ -607,6 +628,210 @@ def test_smpte_clamp_row_equalization_and_shot_scene_strict_lint():
     bad_shot.add(Rectangle(width=1.0, height=1.0).move_to([6.4, 0.0, 0.0]))
     with pytest.raises(LayoutLintError):
         bad_shot.tear_down()
+
+
+def test_wave30a_media_security_containment_numpy_guard_and_portrait_loader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import json
+    from types import SimpleNamespace
+
+    from components import realmedia
+    from pipeline import media_selector
+
+    # 1. Portrait loader rejects symlinked episode_config.py or symlinked episode dir escaping episode root
+    outside_cfg = tmp_path / "evil_config.py"
+    outside_cfg.write_text('PORTRAIT_REGISTRY = {"pwn": "x.png"}\n', encoding="utf-8")
+    ep_dir = tmp_path / "videos" / "demo-ep"
+    ep_dir.mkdir(parents=True)
+    (ep_dir / "episode_config.py").symlink_to(outside_cfg)
+    with pytest.raises(ValueError, match="(?i)escapes|symlink"):
+        realmedia.load_portrait_registry("demo-ep", repo_root=tmp_path)
+
+    sym_ep = tmp_path / "videos" / "sym-ep"
+    sym_ep.symlink_to(tmp_path)
+    with pytest.raises(ValueError, match="escapes"):
+        realmedia.load_portrait_registry("sym-ep", repo_root=tmp_path)
+
+    # 2. 4K remote admission floor (3840x2160) & ensure_asset never passes allow_procedural_fallback=True
+    assert media_selector.MIN_REMOTE_WIDTH == 3840
+    assert media_selector.MIN_REMOTE_HEIGHT == 2160
+    sub4k_eval = media_selector.score_candidate_relevance(
+        "Baghdad night skyline",
+        {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Baghdad.jpg",
+            "title": "Baghdad night skyline",
+            "width": 1920,
+            "height": 1080,
+        },
+    )
+    assert "below_min_resolution" in sub4k_eval["rejection_reasons"]
+
+    fake_real = tmp_path / "assets" / "real"
+    fake_real.mkdir(parents=True)
+    monkeypatch.setattr(media_selector, "REAL_DIR", fake_real)
+    captured_kwargs: dict = {}
+
+    def _capture_resolve(rel, dest, **kwargs):
+        captured_kwargs.update(kwargs)
+        return {"path": rel, "width": 3840, "height": 2160, "source_type": "indigo_backdrop"}
+
+    monkeypatch.setattr(media_selector, "resolve_aesthetic_background", _capture_resolve)
+    media_selector.ensure_asset("ch01/test_plate.jpg", fetch_remote=False)
+    assert captured_kwargs.get("allow_procedural_fallback") is False
+
+    # 3. SSRF & redirect guards in _fetch_live_manifest_metadata and _safe_http_head
+    def _fake_head(url, **kwargs):
+        assert kwargs.get("allow_redirects") is False
+        return SimpleNamespace(
+            status_code=302,
+            headers={"Location": "http://169.254.169.254/latest/meta-data/"},
+            close=lambda: None,
+        )
+
+    fake_requests = SimpleNamespace(
+        api=SimpleNamespace(head=object(), get=object()),
+        head=_fake_head,
+        get=lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("GET should not be called")),
+    )
+    monkeypatch.setitem(sys.modules, "requests", fake_requests)
+    monkeypatch.setattr(
+        media_selector,
+        "resolve_and_validate_remote_url",
+        lambda url, allowed, resolve_dns=True, use_dns_cache=True: (
+            (url, ["93.184.216.34"], [(2, 1, 6, "", ("93.184.216.34", 443))])
+            if media_selector.is_url_allowed(url, allowed)
+            else (_ for _ in ()).throw(ValueError(f"Blocked unsafe URL: {url}"))
+        ),
+    )
+    live_res = media_selector._fetch_live_manifest_metadata(
+        [
+            {"path": "ssrf_ip.jpg", "source_url": "http://127.0.0.1/secret.jpg"},
+            {"path": "ssrf_host.jpg", "source_url": "https://evil.example.com/a.jpg"},
+            {"path": "ssrf_redir.jpg", "source_url": "https://images-assets.nasa.gov/image/test.jpg"},
+        ],
+        timeout=5,
+    )
+    assert live_res["ssrf_ip.jpg"]["ok"] is False
+    assert live_res["ssrf_host.jpg"]["ok"] is False
+    assert live_res["ssrf_redir.jpg"]["ok"] is False and "Blocked unsafe URL" in live_res["ssrf_redir.jpg"]["error"]
+
+    # 4. Strict directory containment (with symlink rejection) & chapter-prefixed manifest keys
+    rdir = tmp_path / "preflight_real"
+    (rdir / "ch02_04").mkdir(parents=True)
+    (rdir / "ch02_04" / "ok.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+    outside_img = tmp_path / "outside.jpg"
+    outside_img.write_bytes(b"\xff\xd8\xff\xd9")
+    (rdir / "escape_link.jpg").symlink_to(outside_img)
+
+    dict_manifest = tmp_path / "chapter_manifest.json"
+    dict_manifest.write_text(
+        json.dumps(
+            {
+                "ch02_04/ok.jpg": {
+                    "source_type": "remote",
+                    "source_category": "real_photo",
+                    "source_domain": "upload.wikimedia.org",
+                    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Ok.jpg",
+                    "width": 3840,
+                    "height": 2160,
+                    "source_width": 3840,
+                    "source_height": 2160,
+                    "is_4k": True,
+                    "is_8k": False,
+                    "attribution": "Wikimedia Commons (Ok.jpg)",
+                },
+                "../outside.jpg": {
+                    "source_type": "remote",
+                    "source_category": "real_photo",
+                    "source_domain": "upload.wikimedia.org",
+                    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Trav.jpg",
+                    "width": 3840,
+                    "height": 2160,
+                    "is_4k": True,
+                },
+                "escape_link.jpg": {
+                    "source_type": "remote",
+                    "source_category": "real_photo",
+                    "source_domain": "upload.wikimedia.org",
+                    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Sym.jpg",
+                    "width": 3840,
+                    "height": 2160,
+                    "is_4k": True,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        media_selector,
+        "discover_referenced_assets",
+        lambda *_a, **_kw: {"ch02_04/ok.jpg": ["S01"]},
+    )
+    rep = media_selector.preflight_media_manifest(
+        manifest_path=dict_manifest, real_dir=rdir, verify_live=False, check_unused=True
+    )
+    assert rep["total_assets"] == 3
+    assert "ch02_04/ok.jpg" not in rep["missing_files"]
+    assert "ch02_04/ok.jpg" not in rep["unused_paths"]
+    assert "../outside.jpg" in rep["path_containment_violation_paths"]
+    assert "escape_link.jpg" in rep["path_containment_violation_paths"]
+    assert rep["metadata_valid"] is False
+
+    # 5. Headless np=None guards never crash with AttributeError
+    monkeypatch.setattr(media_selector, "np", None)
+    assert media_selector._detect_corner_and_edge_logos(None) == ([], 0.0)
+    assert media_selector._detect_diagonal_and_tiled_watermarks(None)[0] == []
+
+    if media_selector.Image is not None:
+        pil_img = media_selector.Image
+        dark_im = pil_img.new("RGB", (320, 180), (18, 0, 43))
+        bright_im = pil_img.new("RGB", (320, 180), (250, 250, 250))
+
+        verdict = media_selector.screen_image_for_watermarks_and_logos(dark_im)
+        assert verdict["passed"] is True
+        assert media_selector.evaluate_aesthetic_harmony(dark_im)["harmonious"] is True
+        assert media_selector.evaluate_aesthetic_harmony(bright_im)["harmonious"] is False
+        assert isinstance(media_selector._prepare_ocr_variants(dark_im), list)
+        assert media_selector._crop_has_text_energy(dark_im) is False
+
+        plate_dest = tmp_path / "np_none_plate.jpg"
+        pw, ph = media_selector.generate_cinematic_plate("ch01/demo.jpg", plate_dest, width=320, height=180)
+        assert (pw, ph) == (320, 180) and plate_dest.is_file()
+        cat, tier, ai_fb = media_selector.classify_cached_asset_category(plate_dest)
+        assert cat == "procedural_4k_plate" and tier == 2 and ai_fb is True
+    else:
+        class _FakeRGB:
+            def __init__(self, rgb: tuple[int, int, int]):
+                self.width, self.height = 16, 9
+                self.size = (16, 9)
+                self.mode = "RGB"
+                self._rgb = rgb
+
+            def resize(self, sz, *_a, **_kw):
+                return self
+
+            def crop(self, *_a, **_kw):
+                return self
+
+            def convert(self, mode):
+                return self
+
+            def getextrema(self):
+                return (self._rgb[0], self._rgb[0])
+
+            def tobytes(self):
+                return bytes(self._rgb) * (self.width * self.height)
+
+        fake_image_mod = SimpleNamespace(Resampling=SimpleNamespace(BILINEAR=2))
+        monkeypatch.setattr(media_selector, "Image", fake_image_mod)
+        dark_stub, bright_stub = _FakeRGB((18, 0, 43)), _FakeRGB((250, 250, 250))
+        monkeypatch.setattr(media_selector, "_prepare_working_rgb_image", lambda img, _mw: (img, 16, 9))
+        monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops: (False, ""))
+        assert media_selector.screen_image_for_watermarks_and_logos(dark_stub)["passed"] is True
+        assert media_selector.evaluate_aesthetic_harmony(dark_stub)["harmonious"] is True
+        assert media_selector.evaluate_aesthetic_harmony(bright_stub)["harmonious"] is False
+        assert media_selector._crop_has_text_energy(dark_stub) is False
 
 
 
