@@ -495,8 +495,14 @@ def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate():
     assert hdr_on_fb["ok"] is False and hdr_on_fb["checks"]["color_bt709"]["ok"] is False
 
     # In-range bitrates pass for YouTube BT.2100-3 HDR (PQ & HLG), optional YouTube 8K60 SDR, and Facebook BT.709 SDR
-    ok_yt = qc_local.evaluate_export_media(_probe(7680, 4320, 186, 25_000_000, hdr=True), profile="youtube")
-    assert ok_yt["ok"] is True and ok_yt["checks"]["color_bt2100_3"]["ok"] is True, ok_yt["violations"]
+    smpte_2086_sd = [
+        {"side_data_type": "Mastering display metadata"},
+        {"side_data_type": "Content light level metadata"},
+    ]
+    ok_yt = qc_local.evaluate_export_media(_probe(7680, 4320, 186, 25_000_000, hdr=True), hdr_side_data=smpte_2086_sd, profile="youtube")
+    assert ok_yt["ok"] is True and ok_yt["checks"]["color_bt2100_3"]["ok"] is True and ok_yt["checks"]["hdr_smpte_st_2086"]["ok"] is True, ok_yt["violations"]
+    missing_2086 = qc_local.evaluate_export_media(_probe(7680, 4320, 186, 25_000_000, hdr=True), hdr_side_data=[], profile="youtube")
+    assert missing_2086["ok"] is False and missing_2086["checks"]["hdr_smpte_st_2086"]["ok"] is False
     ok_yt_hlg = qc_local.evaluate_export_media(_probe(7680, 4320, 186, 25_000_000, hdr=True, color_transfer="arib-std-b67"), profile="youtube")
     assert ok_yt_hlg["ok"] is True, ok_yt_hlg["violations"]
     ok_yt_sdr = qc_local.evaluate_export_media(_probe(7680, 4320, 62, 25_000_000, hdr=False), profile="youtube-8k60-sdr")

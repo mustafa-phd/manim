@@ -229,6 +229,49 @@ BT2100_3_MAX_CLL = "1000,400"
 # ITU-R BT.2408 reference diffuse white nominal peak luminance (cd/m^2) for SDR -> HDR mapping
 BT2100_3_NPL_NITS = 203
 
+# Explicitly excluded cinema/broadcast standards (unsuitable for direct MP4 social delivery):
+# - SMPTE ST 2067-204 (IMF): cinema/broadcast MXF interchange package
+# - ITU-R BS.2076-3 (ADM): object-based 3D audio metadata
+EXCLUDED_DELIVERY_STANDARDS: dict[str, str] = {
+    "SMPTE ST 2067-204": "Excluded (IMF cinema/broadcast MXF package; unsuitable for direct MP4 social delivery)",
+    "ITU-R BS.2076-3": "Excluded (ADM object-based 3D audio metadata; keep 48 kHz 24-bit PCM M&E stems + AAC-LC 48 kHz)",
+}
+
+# Canonical Wave 34G-2 optimal color/HDR & audio mastering stack
+OPTIMAL_MASTERING_STACK: dict[str, object] = {
+    "youtube_8k60": {
+        "color_standard": BT2100_3_STANDARD,
+        "primaries": "bt2020",
+        "pix_fmt": "yuv420p10le",
+        "bit_depth": 10,
+        "transfer": "smpte2084",
+        "static_metadata_standard": "SMPTE ST 2086",
+        "dynamic_metadata_optional": "SMPTE ST 2094",
+        "codec": "hevc",
+        "profile": "Main 10",
+        "color_managed_transform": "zscale",
+    },
+    "facebook_1080p60": {
+        "color_standard": "ITU-R BT.709",
+        "primaries": "bt709",
+        "pix_fmt": "yuv420p",
+        "bit_depth": 8,
+        "color_range": "tv",
+        "codec": "h264",
+        "profile": "High",
+        "level": "4.2",
+        "bitrate_mbps_range": (10, 12),
+        "hdr_to_sdr_tonemap": "zscale+tonemap(hable)",
+    },
+    "audio": {
+        "dubbing_stems": "48 kHz 24-bit PCM (pcm_s24le)",
+        "delivery_codec": "AAC-LC 48 kHz",
+        "loudness_lufs": -14.0,
+        "true_peak_dbtp": -1.0,
+    },
+    "excluded_standards": tuple(EXCLUDED_DELIVERY_STANDARDS.keys()),
+}
+
 
 def _resolve_hdr_transfer(hdr_transfer: str | None = None) -> str:
     """Resolve an ITU-R BT.2100-3 HDR transfer alias ('pq'/'smpte2084' or 'hlg'/'arib-std-b67')."""
@@ -316,6 +359,8 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "color_range": "tv",
         "hdr_master_display": BT2100_3_MASTER_DISPLAY,
         "hdr_max_cll": BT2100_3_MAX_CLL,
+        "hdr_static_metadata_standard": "SMPTE ST 2086",
+        "hdr_dynamic_metadata_optional": "SMPTE ST 2094",
         "hdr_npl": BT2100_3_NPL_NITS,
         "faststart": True,
         "audio_codec": "aac",
@@ -3434,6 +3479,63 @@ def ffmpeg_supports_libx265(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     return bool(re.search(r"\blibx265\b", combined))
 
 
+def ffmpeg_supports_tonemap(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
+    """Return True if the installed FFmpeg build includes the `tonemap` filter
+    required for color-managed HDR BT.2100-3 -> SDR BT.709 tone-mapping."""
+    try:
+        proc = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-filters"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
+    return bool(re.search(r"\btonemap\b", combined))
+
+
+def probe_hdr_static_metadata(
+    video_path: str | Path,
+    *,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+) -> dict[str, object]:
+    """Probe frame-0 HDR SEI side data (SMPTE ST 2086 Mastering Display & Content Light Level)."""
+    safe_path = _safe_ffmpeg_io_path(video_path, label="video_path")
+    proc = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_frames",
+            "-read_intervals",
+            "%+#1",
+            "-of",
+            "json",
+            "-i",
+            safe_path,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=timeout,
+    )
+    if proc.returncode != 0:
+        return {"has_mastering_display": False, "has_content_light_level": False, "side_data_list": []}
+    payload = json.loads(proc.stdout or "{}")
+    frames = payload.get("frames") or []
+    side_data = list(frames[0].get("side_data_list") or []) if frames else []
+    types = {str(item.get("side_data_type") or "").strip().lower() for item in side_data if isinstance(item, Mapping)}
+    return {
+        "has_mastering_display": "mastering display metadata" in types,
+        "has_content_light_level": "content light level metadata" in types,
+        "side_data_list": side_data,
+    }
+
+
 def _resolve_soxr_flag(use_soxr: bool | None = None, *, require_soxr: bool = False) -> bool:
     """Resolve libsoxr availability explicitly, emitting at most one fallback warning per process."""
     global _SOXR_FALLBACK_WARNED
@@ -4014,6 +4116,77 @@ def _build_bt2100_3_zscale_filter(
     return ",".join(vf_parts)
 
 
+def _is_hdr_input_color(
+    *,
+    input_color_space: str | None = None,
+    input_color_primaries: str | None = None,
+    input_color_transfer: str | None = None,
+) -> bool:
+    """Return True when probed input color tags indicate HDR / BT.2100 / BT.2020 content."""
+    cs = (input_color_space or "").strip().lower()
+    cp = (input_color_primaries or "").strip().lower()
+    ct = (input_color_transfer or "").strip().lower()
+    return (
+        ct in ("smpte2084", "arib-std-b67")
+        or cp == "bt2020"
+        or cs in ("bt2020nc", "bt2020ncl", "bt2020c")
+    )
+
+
+def _build_hdr_to_bt709_tonemap_filter(
+    *,
+    width: int | None,
+    height: int | None,
+    fps: int | None,
+    pix_fmt: str = "yuv420p",
+    input_color_space: str | None = None,
+    input_color_primaries: str | None = None,
+    input_color_transfer: str | None = None,
+    input_color_range: str | None = None,
+    input_interlaced: bool = False,
+    custom_vf: str | None = None,
+) -> str:
+    """Build a color-managed HDR (ITU-R BT.2100-3 PQ/HLG) -> SDR BT.709 8-bit tone-mapping chain.
+
+    Linearizes HDR input via `zscale` to float32 RGB (`gbrpf32le`), maps BT.2020 primaries to BT.709,
+    applies Hable filmic tone-mapping (`tonemap=tonemap=hable:desat=0`), scales cleanly with Lanczos,
+    and outputs limited-range BT.709 (`color_range=tv` [16..235], `yuv420p`) for reliable Facebook delivery.
+    """
+    pin, tin, min_mat, rin = _resolve_zscale_input_color(
+        input_color_space=input_color_space,
+        input_color_primaries=input_color_primaries,
+        input_color_transfer=input_color_transfer,
+        input_color_range=input_color_range,
+    )
+    vf_parts: list[str] = []
+    if custom_vf:
+        vf_parts.append(custom_vf)
+    if input_interlaced:
+        vf_parts.append("yadif=mode=0:parity=auto:deint=1")
+
+    out_zscale_opts: list[str] = []
+    if width is not None and height is not None:
+        out_zscale_opts.extend([f"w={int(width)}", f"h={int(height)}", "f=lanczos"])
+    out_zscale_opts.extend(["t=bt709", "m=bt709", "r=limited"])
+
+    vf_parts.extend([
+        f"zscale=pin={pin}:tin={tin}:min={min_mat}:rin={rin}:t=linear:npl=100",
+        "format=gbrpf32le",
+        "zscale=p=bt709",
+        "tonemap=tonemap=hable:desat=0",
+        "zscale=" + ":".join(out_zscale_opts),
+    ])
+    if width is not None and height is not None:
+        vf_parts.append("setsar=1")
+        if fps is not None:
+            vf_parts.append(f"fps={int(fps)}")
+    vf_parts.extend([
+        "setparams=field_mode=prog:color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
+        f"format={pix_fmt}",
+    ])
+    return ",".join(vf_parts)
+
+
 def _build_video_filter_chain(
     *,
     width: int | None,
@@ -4031,7 +4204,8 @@ def _build_video_filter_chain(
     hdr_npl: int = BT2100_3_NPL_NITS,
 ) -> str:
     """Build canonical progressive video filter chain (genuine `zscale` ITU-R BT.2100-3 HDR
-    conversion when `hdr=True`, or limited-range BT.709 SDR conversion when `hdr=False`)."""
+    conversion when `hdr=True`, color-managed HDR->BT.709 `tonemap` when `hdr=False` with HDR input,
+    or limited-range BT.709 SDR conversion when `hdr=False` with SDR input)."""
     if hdr:
         return _build_bt2100_3_zscale_filter(
             width=width,
@@ -4040,6 +4214,23 @@ def _build_video_filter_chain(
             pix_fmt=pix_fmt,
             target_trc=target_color_trc,
             npl=hdr_npl,
+            input_color_space=input_color_space,
+            input_color_primaries=input_color_primaries,
+            input_color_transfer=input_color_transfer,
+            input_color_range=input_color_range,
+            input_interlaced=input_interlaced,
+            custom_vf=custom_vf,
+        )
+    if _is_hdr_input_color(
+        input_color_space=input_color_space,
+        input_color_primaries=input_color_primaries,
+        input_color_transfer=input_color_transfer,
+    ):
+        return _build_hdr_to_bt709_tonemap_filter(
+            width=width,
+            height=height,
+            fps=fps,
+            pix_fmt=pix_fmt,
             input_color_space=input_color_space,
             input_color_primaries=input_color_primaries,
             input_color_transfer=input_color_transfer,
@@ -4680,6 +4871,17 @@ def export_for_profile(
             except Exception:
                 has_audio = True
 
+    if not bool(spec.get("hdr")) and _is_hdr_input_color(
+        input_color_space=in_color_space,
+        input_color_primaries=in_color_primaries,
+        input_color_transfer=in_color_transfer,
+    ):
+        if not ffmpeg_supports_zscale(timeout=probe_timeout) or not ffmpeg_supports_tonemap(timeout=probe_timeout):
+            raise RuntimeError(
+                f"SDR BT.709 profile {spec['name']!r} received HDR input ({in_color_space}/{in_color_primaries}/{in_color_transfer}) "
+                "and requires FFmpeg with `zscale` and `tonemap` for color-managed HDR-to-SDR tone-mapping."
+            )
+
     tmp_tts_dir: tempfile.TemporaryDirectory[str] | None = None
     eff_audio_path = audio_path
     eff_apply_loudnorm = bool(apply_loudnorm)
@@ -4932,6 +5134,7 @@ def evaluate_export_profile(
     keyframe_info: Mapping[str, object] | None = None,
     container_info: Mapping[str, object] | None = None,
     loudness_info: Mapping[str, object] | None = None,
+    hdr_side_data: Sequence[Mapping[str, object]] | None = None,
     max_av_drift_s: float = 0.05,
     loudness_tolerance_lu: float = 1.0,
 ) -> dict[str, object]:
@@ -5043,6 +5246,26 @@ def evaluate_export_profile(
             actual=color_actual,
             expected=color_expected,
         )
+        if c_trc == "smpte2084" and (hdr_side_data is not None or "side_data_list" in v):
+            sd_list = [*(v.get("side_data_list") or []), *(hdr_side_data or [])]
+            sd_types = {
+                str(item.get("side_data_type") or "").strip().lower()
+                for item in sd_list
+                if isinstance(item, Mapping)
+            }
+            has_md = "mastering display metadata" in sd_types
+            has_cll = "content light level metadata" in sd_types
+            _record(
+                "hdr_smpte_st_2086",
+                has_md and has_cll,
+                (
+                    "SMPTE ST 2086 static mastering display & content light level metadata present"
+                    if (has_md and has_cll)
+                    else f"hdr_smpte_st_2086: missing SMPTE ST 2086 metadata (mastering_display={has_md}, content_light_level={has_cll})"
+                ),
+                actual={"mastering_display": has_md, "content_light_level": has_cll},
+                expected={"mastering_display": True, "content_light_level": True},
+            )
     else:
         color_expected = {
             "color_space": exp_space,
@@ -5404,6 +5627,7 @@ __all__ = [
     "BT2100_3_STANDARD", "BT2100_3_VALID_TRANSFERS", "BT2100_3_TRANSFER_ALIASES",
     "BT2100_3_PQ_COLOR_FLAGS", "BT2100_3_HLG_COLOR_FLAGS",
     "BT2100_3_MASTER_DISPLAY", "BT2100_3_MAX_CLL", "BT2100_3_NPL_NITS",
+    "EXCLUDED_DELIVERY_STANDARDS", "OPTIMAL_MASTERING_STACK",
     "EXPORT_PROFILES",
     "EXPORT_PROFILE_ALIASES",
     "GEMINI_TTS_AUDIO_SPEC",
@@ -5427,7 +5651,7 @@ __all__ = [
     "generate_captions_for_profile",
     "escape_ffmpeg_filter_path",
     "probe_media_duration", "probe_video_stream_duration", "probe_audio_stream", "probe_video_color_space", "probe_video_color_range", "probe_video_field_order", "probe_has_audio_stream", "export_dubbing_stems",
-    "ffmpeg_supports_soxr", "ffmpeg_supports_zscale", "ffmpeg_supports_libx265", "build_tts_mastering_filter", "wrap_gemini_tts_pcm_to_wav", "master_gemini_tts_wav",
+    "ffmpeg_supports_soxr", "ffmpeg_supports_zscale", "ffmpeg_supports_libx265", "ffmpeg_supports_tonemap", "probe_hdr_static_metadata", "build_tts_mastering_filter", "wrap_gemini_tts_pcm_to_wav", "master_gemini_tts_wav",
     "build_concat_chapters_cmd", "concat_chapters_mezzanine",
     "validate_contained_path", "validate_gain_db", "check_true_peak",
     "build_mix_cmd", "build_normalise_pass2_cmd", "build_encode_cmd",

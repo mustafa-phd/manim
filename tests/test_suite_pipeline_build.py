@@ -1313,6 +1313,19 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
     assert v_pq["color_range"] == "tv"
     assert v_pq["field_order"] == "progressive"
 
+    # Verify SMPTE ST 2086 static mastering display & content light level SEI metadata on PQ bitstream
+    hdr_meta = audio_master.probe_hdr_static_metadata(out_pq)
+    assert hdr_meta["has_mastering_display"] is True
+    assert hdr_meta["has_content_light_level"] is True
+
+    # Verify explicit optimal stack & excluded standards (IMF SMPTE ST 2067-204 & ADM ITU-R BS.2076-3 excluded)
+    assert "SMPTE ST 2067-204" in audio_master.EXCLUDED_DELIVERY_STANDARDS
+    assert "ITU-R BS.2076-3" in audio_master.EXCLUDED_DELIVERY_STANDARDS
+    assert audio_master.OPTIMAL_MASTERING_STACK["youtube_8k60"]["static_metadata_standard"] == "SMPTE ST 2086"
+    assert audio_master.OPTIMAL_MASTERING_STACK["audio"]["loudness_lufs"] == -14.0
+    assert audio_master.OPTIMAL_MASTERING_STACK["audio"]["true_peak_dbtp"] == -1.0
+    assert audio_master.DUBBING_STEM_SAMPLE_RATE == 48000 and audio_master.DUBBING_STEM_BIT_DEPTH == 24
+
     # Encode 1s BT.2100-3 HLG
     vf_hdr_hlg = audio_master._build_video_filter_chain(
         width=320, height=180, fps=60, pix_fmt="yuv420p10le",
@@ -1340,17 +1353,19 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
     assert v_hlg["color_primaries"] == "bt2020" and v_hlg["color_space"] == "bt2020nc"
     assert v_hlg["color_transfer"] == "arib-std-b67" and v_hlg["color_range"] == "tv"
 
-    # Encode 1s Facebook BT.709 SDR (veryfast preserves 8x8dct for High Profile)
-    vf_fb = audio_master._build_video_filter_chain(
+    # Derive 1s Facebook BT.709 8-bit SDR directly from the BT.2100-3 PQ HDR master via color-managed tonemap
+    vf_fb_tonemap = audio_master._build_video_filter_chain(
         width=320, height=180, fps=60, pix_fmt="yuv420p",
-        input_color_space="bt709", input_color_range="tv", hdr=False,
+        input_color_space="bt2020nc", input_color_primaries="bt2020",
+        input_color_transfer="smpte2084", input_color_range="tv", hdr=False,
     )
-    out_fb = tmp_path / "out_fb_sdr.mp4"
+    assert "zscale=" in vf_fb_tonemap and "tonemap=tonemap=hable" in vf_fb_tonemap and "t=bt709:m=bt709:r=limited" in vf_fb_tonemap
+    out_fb = tmp_path / "out_fb_sdr_tonemapped.mp4"
     v_args_fb = audio_master._build_x264_video_args(preset="veryfast", gop_frames=120, spec=fb, crf=24)
     subprocess.run(
         [
-            "ffmpeg", "-hide_banner", "-y", "-i", str(src_sdr),
-            "-vf", vf_fb, *v_args_fb, "-pix_fmt", "yuv420p", *audio_master.BT709_COLOR_FLAGS,
+            "ffmpeg", "-hide_banner", "-y", "-i", str(out_pq),
+            "-vf", vf_fb_tonemap, *v_args_fb, "-pix_fmt", "yuv420p", *audio_master.BT709_COLOR_FLAGS,
             "-c:a", "aac", "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
             "-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets", "-shortest", str(out_fb),
         ],
@@ -1365,12 +1380,30 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
     v_fb = next(s for s in probe_fb["streams"] if s["codec_type"] == "video")
     assert v_fb["codec_name"] == "h264"
     assert v_fb["profile"] == "High"
+    assert v_fb["level"] == 42
     assert v_fb["pix_fmt"] == "yuv420p"
     assert v_fb["color_primaries"] == "bt709"
     assert v_fb["color_space"] == "bt709"
     assert v_fb["color_transfer"] == "bt709"
     assert v_fb["color_range"] == "tv"
     assert v_fb["field_order"] == "progressive"
+
+    # End-to-end QC verification on the empirical PQ HDR and tone-mapped Facebook SDR bitstreams
+    from pipeline import qc_local
+    pq_sd = qc_local._probe_export_hdr_side_data(out_pq)
+    qc_pq = qc_local.evaluate_export_media(probe_pq, hdr_side_data=pq_sd, profile="youtube", check_bitrate=False)
+    assert qc_pq["checks"]["pix_fmt"]["ok"] is True
+    assert qc_pq["checks"]["color_bt2100_3"]["ok"] is True
+    assert qc_pq["checks"]["color_range"]["ok"] is True
+    assert qc_pq["checks"]["hdr_smpte_st_2086"]["ok"] is True
+
+    qc_fb = qc_local.evaluate_export_media(probe_fb, profile="facebook", check_bitrate=False)
+    assert qc_fb["checks"]["video_codec"]["ok"] is True
+    assert qc_fb["checks"]["video_profile"]["ok"] is True
+    assert qc_fb["checks"]["video_level"]["ok"] is True
+    assert qc_fb["checks"]["pix_fmt"]["ok"] is True
+    assert qc_fb["checks"]["color_bt709"]["ok"] is True
+    assert qc_fb["checks"]["color_range"]["ok"] is True
 
 
 
