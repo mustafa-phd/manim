@@ -1869,14 +1869,25 @@ def verify_master_export(
             errors.append(f"Frame rate must be >= {min_fps} fps, got {fps}.")
             fixes.append("Render and mux at 60 fps (`--fps 60` / `-r 60`).")
 
-        cs = str(video_stream.get("color_space") or "").lower()
-        cp = str(video_stream.get("color_primaries") or "").lower()
-        ct = str(video_stream.get("color_transfer") or "").lower()
+        cs = str(video_stream.get("color_space") or "").strip().lower()
+        cp = str(video_stream.get("color_primaries") or "").strip().lower()
+        ct = str(video_stream.get("color_transfer") or "").strip().lower()
+        cr = str(video_stream.get("color_range") or "").strip().lower()
         req_color = str(spec["color"])
-        color_ok = cs == req_color and cp == req_color and ct == req_color
-        checks["color_bt709"] = {"color_space": cs or None, "color_primaries": cp or None, "color_transfer": ct or None, "ok": color_ok}
+        req_range = "tv"
+        color_ok = cs == req_color and cp == req_color and ct == req_color and cr == req_range
+        checks["color_bt709"] = {
+            "color_space": cs or None,
+            "color_primaries": cp or None,
+            "color_transfer": ct or None,
+            "color_range": cr or None,
+            "ok": color_ok,
+        }
         if not color_ok:
-            errors.append(f"Color metadata must be {req_color} across space/primaries/transfer, got space={cs!r}, primaries={cp!r}, transfer={ct!r}.")
+            errors.append(
+                f"Color metadata must be {req_color} (space/primaries/transfer) with color_range={req_range!r}, "
+                f"got space={cs!r}, primaries={cp!r}, transfer={ct!r}, range={cr!r}."
+            )
             fixes.append("Pass `-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv`.")
 
     if audio_stream is None:

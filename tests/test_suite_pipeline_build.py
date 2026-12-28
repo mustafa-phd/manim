@@ -897,5 +897,271 @@ def test_wave34a_media_selector_gates_audio_consolidation_and_episode_decoupling
     assert package_delivery.parse_subtitle_end_seconds is captions.parse_subtitle_end_seconds
 
 
+def test_wave34g_tts_mastering_no_triple_loudnorm_stems_pcm_and_stereo_mla(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Wave 34G: eliminate triple loudnorm & silence clipping, fix short SFX stems, CLI raw PCM, and stereo WAV MLA."""
+    import argparse
+    import shutil
+    import wave
+
+    def _write_wav(path: Path, *, channels: int = 2, rate: int = 48000, seconds: float = 1.0, silent: bool = True) -> None:
+        n_frames = int(rate * seconds)
+        with wave.open(str(path), "wb") as wf:
+            wf.setnchannels(channels)
+            wf.setsampwidth(2)
+            wf.setframerate(rate)
+            if silent:
+                wf.writeframes(b"\x00\x00" * (n_frames * channels))
+            else:
+                import math
+                import struct
+                samples = [int(12000 * math.sin(2.0 * math.pi * 440.0 * i / rate)) for i in range(n_frames)]
+                if channels == 2:
+                    data = struct.pack(f"<{n_frames * 2}h", *[s for s in samples for _ in (0, 1)])
+                else:
+                    data = struct.pack(f"<{n_frames}h", *samples)
+                wf.writeframes(data)
+
+    # (a) Both mix builders must omit loudnorm when tts_mastering=True (strictly 2-pass loudnorm total, no triple pass)
+    voice_wav = tmp_path / "voice.wav"
+    music_wav = tmp_path / "music.wav"
+    _write_wav(voice_wav, channels=1, rate=24000, seconds=1.0, silent=True)
+    _write_wav(music_wav, channels=2, rate=48000, seconds=1.0, silent=True)
+
+    mix_cmd = audio_master.build_mix_cmd(
+        voice_wav, [], music_wav, -26.0, 3.0, tmp_path / "mix.wav", tts_mastering=True, use_soxr=True,
+    )
+    mix_fg = mix_cmd[mix_cmd.index("-filter_complex") + 1]
+    assert "highpass=f=80" in mix_fg and "resampler=soxr" in mix_fg
+    assert "loudnorm=" not in mix_fg, f"build_mix_cmd must not run a 3rd loudnorm pass: {mix_fg}"
+
+    duck_cmd = audio_master.build_dynamic_ducked_mix_cmd(
+        voice_wav, tmp_path / "duck.wav", duration=3.0, music_path=music_wav, tts_mastering=True, use_soxr=True,
+    )
+    duck_fg = duck_cmd[duck_cmd.index("-filter_complex") + 1]
+    assert "highpass=f=80" in duck_fg and "resampler=soxr" in duck_fg
+    assert "loudnorm=" not in duck_fg, f"build_dynamic_ducked_mix_cmd must not run a 3rd loudnorm pass: {duck_fg}"
+
+    # Stereo RIFF WAV with voice_pcm=True must NOT prepend raw s16le flags in build_dynamic_ducked_mix_cmd
+    stereo_wav = tmp_path / "stereo_48k.wav"
+    _write_wav(stereo_wav, channels=2, rate=48000, seconds=1.0, silent=False)
+    duck_stereo = audio_master.build_dynamic_ducked_mix_cmd(
+        stereo_wav, tmp_path / "duck_stereo.wav", duration=2.0, voice_pcm=True,
+    )
+    assert "-f" not in duck_stereo and "s16le" not in duck_stereo
+
+    # Verify finalize_master runs strictly 2 loudnorm passes (Pass 1 + Pass 2 linear), never 3
+    fake_ln_json = json.dumps({
+        "input_i": "-17.2", "input_tp": "-1.5", "input_lra": "5.2",
+        "input_thresh": "-27.4", "target_offset": "0.2",
+    })
+    vid = tmp_path / "in.mp4"
+    vid.write_bytes(b"mp4")
+    sfx_wav = tmp_path / "whoosh.wav"
+    audio_master.synthesize_sfx_wav("transition", sfx_wav, sample_rate=48000)
+    tl_json = tmp_path / "sfx.json"
+    tl_json.write_text(json.dumps({"sounds": [{"t": 0.2, "file": str(sfx_wav), "gain_db": -20.0, "preset": "transition"}]}), encoding="utf-8")
+
+    ln_cmds: list[list[str]] = []
+
+    def _fake_run_finalize(argv, **_kw):
+        if any("loudnorm=" in str(a) for a in argv):
+            ln_cmds.append(list(argv))
+        return subprocess.CompletedProcess(argv, 0, stdout="3.0\n", stderr=fake_ln_json)
+
+    monkeypatch.setattr(audio_master.subprocess, "run", _fake_run_finalize)
+    monkeypatch.setattr(audio_master, "_run_cmd", lambda argv, **_kw: _fake_run_finalize(argv))
+    monkeypatch.setattr(
+        audio_master, "probe_media",
+        lambda *_a, **_kw: {
+            "duration": 3.0, "pix_fmt": "yuv420p", "color_space": "bt709",
+            "video": {"width": 1920, "height": 1080, "fps": 60.0, "color_space": "bt709", "color_range": "tv", "pix_fmt": "yuv420p"},
+            "format": {"duration": "3.0"},
+        },
+    )
+    monkeypatch.setattr(audio_master, "_probe_audio_duration_safe", lambda *_a, **_kw: 3.0)
+    monkeypatch.setattr(audio_master, "ffmpeg_supports_soxr", lambda *_a, **_kw: False)
+    audio_master.finalize_master(
+        vid, voice_wav, tmp_path / "final.mp4",
+        timeline_path=tl_json, music_path=music_wav, tts_mastering=True, tension_ducking=True,
+    )
+    assert len(ln_cmds) == 2, f"Expected strictly 2 loudnorm passes, got {len(ln_cmds)}"
+    assert any("print_format=json" in str(a) for a in ln_cmds[0])
+    assert any("linear=true" in str(a) for a in ln_cmds[1])
+
+    # (c) build_video CLI preserves voice_pcm=True across all export_dubbing_stems call sites
+    stems_calls: list[dict] = []
+
+    def _fake_export_stems(*_a, **kwargs):
+        stems_calls.append(dict(kwargs))
+        return {"out_dir": tmp_path / "stems", "manifest_path": tmp_path / "stems" / "stems_manifest.json"}
+
+    monkeypatch.setattr(build_video.audio_master, "export_dubbing_stems", _fake_export_stems)
+    monkeypatch.setattr(build_video, "_prepare_profile_audio_mix", lambda *_a, **_kw: stereo_wav)
+
+    ctx_base = {
+        "ep_dist_dir": tmp_path,
+        "ep_build_dir": tmp_path,
+        "ep_stem": "test_ep",
+        "ep_slug": "iraq-digital-govt",
+        "episode_dir": tmp_path,
+        "produced_video": None,
+        "produced_has_audio": False,
+        "profile_audio_override": None,
+        "profile_audio_is_mixed_wav": False,
+        "temp_intermediates": [],
+    }
+    raw_pcm = tmp_path / "voice.pcm"
+    raw_pcm.write_bytes(b"\x00\x00" * 2400)
+
+    # Path 1: standalone --export-stems --voice-pcm
+    stems_args = argparse.Namespace(
+        finalize=False, profile=None, export_stems=True, master=False, render_8k=False,
+        voice=str(raw_pcm), video=str(vid), out=None, stems_dir=str(tmp_path / "stems1"),
+        timeline=None, music=None, audio_duration=3.0, standard="youtube", codec="h264",
+        voice_pcm=True, tts_mastering=False,
+    )
+    build_video._handle_finalize_and_stems(stems_args, argparse.ArgumentParser(), dict(ctx_base))
+
+    # Path 2: --finalize --profile ... --export-stems --voice-pcm
+    fin_prof_args = argparse.Namespace(
+        finalize=True, profile="facebook-1080p60", export_stems=True, master=False, render_8k=False,
+        voice=str(raw_pcm), video=str(vid), out=None, stems_dir=str(tmp_path / "stems2"),
+        timeline=None, music=None, audio_duration=None, standard="youtube", codec="h264",
+        voice_pcm=True, tts_mastering=True,
+    )
+    build_video._handle_finalize_and_stems(fin_prof_args, argparse.ArgumentParser(), dict(ctx_base))
+    assert len(stems_calls) == 2 and all(c.get("voice_pcm") is True for c in stems_calls)
+
+    # (d) export_mla_audio_track accepts stereo 48 kHz WAV cleanly even when voice_pcm=True
+    mla_cmds: list[list[str]] = []
+
+    def _fake_mla_run(argv, **_kw):
+        mla_cmds.append(list(argv))
+        return subprocess.CompletedProcess(argv, 0, stdout="1.0\n", stderr=fake_ln_json)
+
+    monkeypatch.setattr(audio_master.subprocess, "run", _fake_mla_run)
+    mla_res = audio_master.export_mla_audio_track(
+        stereo_wav, tmp_path / "mla_en.m4a", dub_lang="en", voice_pcm=True, tts_mastering=True,
+    )
+    assert mla_res["two_pass_loudnorm"] is True
+    assert any(str(stereo_wav) in c for c in mla_cmds)
+
+    # Live FFmpeg verification when ffmpeg/ffprobe are available:
+    # (a2) digital silence finalize does not clip > 0 dBTP; (b) short SFX cues with asplit produce exact stem duration
+    if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+        monkeypatch.undo()
+        real_vid = tmp_path / "real_vid.mp4"
+        real_out = tmp_path / "real_silent_out.mp4"
+        subprocess.run(
+            ["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=black:s=320x180:r=30:d=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(real_vid)],
+            check=True, capture_output=True, timeout=30,
+        )
+        audio_master.finalize_master(real_vid, voice_wav, real_out, tts_mastering=True)
+        loud = audio_master.measure_loudness(real_out)
+        assert loud["is_silent"] is True or float(loud["true_peak_dbtp"]) <= -1.0
+
+        tone_voice = tmp_path / "tone_voice.wav"
+        tone_music = tmp_path / "tone_music.wav"
+        _write_wav(tone_voice, channels=2, rate=48000, seconds=4.0, silent=False)
+        _write_wav(tone_music, channels=2, rate=48000, seconds=4.0, silent=False)
+        stem_res = audio_master.export_dubbing_stems(
+            tone_voice,
+            tmp_path / "live_stems",
+            sounds=[
+                {"t": 0.2, "file": str(sfx_wav), "gain_db": -20.0, "preset": "transition"},
+                {"t": 0.9, "file": str(sfx_wav), "gain_db": -20.0, "preset": "transition"},
+            ],
+            music_path=tone_music,
+            duration=4.0,
+        )
+        for stem_id in ("dialogue_ar_iq", "sfx_bus_48khz", "me_stem_48khz"):
+            assert abs(float(stem_res["manifest"]["stems"][stem_id]["duration_s"]) - 4.0) <= 0.05
+
+
+def test_wave34g_bt709_color_range_concat_qc_and_publish_enforcement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Wave 34G: BT.709 color_range conversion in chapter concat and strict tv-only enforcement in QC & publish."""
+    from pipeline import localization_and_publish as loc
+    from pipeline import qc_local
+
+    # 1. build_concat_chapters_cmd explicitly converts full-range (pc) BT.709 -> tv for both delivery and mezzanine
+    cmd_deliv = audio_master.build_concat_chapters_cmd(
+        ["ch1.mp4", "ch2.mp4"], "out.mp4", durations=[5.0, 5.0],
+        delivery=True, input_color_space="bt709", input_color_range="pc",
+    )
+    fg_deliv = cmd_deliv[cmd_deliv.index("-filter_complex") + 1]
+    assert "in_range=full:out_color_matrix=bt709:out_range=tv" in fg_deliv
+    assert "range=tv" in fg_deliv
+
+    cmd_mezz = audio_master.build_concat_chapters_cmd(
+        ["ch1.mp4"], "mezz.mkv", mezzanine_codec="ffv1",
+        delivery=False, input_color_space="bt709", input_color_range="pc",
+    )
+    vf_mezz = cmd_mezz[cmd_mezz.index("-vf") + 1]
+    assert "in_range=full:out_color_matrix=bt709:out_range=tv" in vf_mezz
+
+    # concat_chapters_mezzanine probes both color_space and color_range and passes them to build_concat_chapters_cmd
+    captured_cmd: list[str] = []
+    monkeypatch.setattr(
+        audio_master, "probe_media",
+        lambda *_a, **_kw: {"video": {"color_space": "bt709", "color_range": "pc"}},
+    )
+    monkeypatch.setattr(
+        audio_master.subprocess, "run",
+        lambda argv, **_kw: (captured_cmd.extend(argv) or subprocess.CompletedProcess(argv, 0, stdout="", stderr="")),
+    )
+    audio_master.concat_chapters_mezzanine([tmp_path / "ch1.mp4"], tmp_path / "out_cat.mp4", delivery=True)
+    assert any("in_range=full:out_color_matrix=bt709:out_range=tv" in str(a) for a in captured_cmd)
+
+    # 2. qc_local.evaluate_export_media fails on missing, unknown, and pc color_range (only 'tv' passes)
+    def _mk_probe(color_range):
+        v_stream = {
+            "codec_type": "video", "codec_name": "h264", "profile": "High", "level": 62,
+            "width": 7680, "height": 4320, "r_frame_rate": "60/1", "avg_frame_rate": "60/1",
+            "pix_fmt": "yuv420p", "field_order": "progressive",
+            "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709",
+            "bit_rate": "25000000", "duration": "60.0",
+        }
+        if color_range is not None:
+            v_stream["color_range"] = color_range
+        return {
+            "streams": [
+                v_stream,
+                {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "duration": "60.0"},
+            ],
+            "format": {"duration": "60.0", "bit_rate": "25400000"},
+        }
+
+    for bad_cr in (None, "", "unknown", "pc"):
+        res = qc_local.evaluate_export_media(_mk_probe(bad_cr), profile="youtube-8k60")
+        assert res["ok"] is False, f"evaluate_export_media must reject color_range={bad_cr!r}"
+        assert res["checks"]["color_range"]["ok"] is False
+    ok_res = qc_local.evaluate_export_media(_mk_probe("tv"), profile="youtube-8k60")
+    assert ok_res["ok"] is True and ok_res["checks"]["color_range"]["ok"] is True
+
+    # 3. localization_and_publish.verify_master_export fails on missing, unknown, and pc color_range
+    dummy_mp4 = tmp_path / "master_8k.mp4"
+    dummy_mp4.write_bytes(b"mp4")
+    for bad_cr in (None, "", "unknown", "pc"):
+        monkeypatch.setattr(
+            loc.subprocess, "run",
+            lambda argv, _cr=bad_cr, **_kw: subprocess.CompletedProcess(argv, 0, stdout=json.dumps(_mk_probe(_cr)), stderr=""),
+        )
+        rep = loc.verify_master_export(dummy_mp4, profile="youtube-8k60")
+        assert rep["passed"] is False, f"verify_master_export must reject color_range={bad_cr!r}"
+        assert rep["checks"]["color_bt709"]["ok"] is False
+    monkeypatch.setattr(
+        loc.subprocess, "run",
+        lambda argv, **_kw: subprocess.CompletedProcess(argv, 0, stdout=json.dumps(_mk_probe("tv")), stderr=""),
+    )
+    rep_ok = loc.verify_master_export(dummy_mp4, profile="youtube-8k60")
+    assert rep_ok["passed"] is True and rep_ok["checks"]["color_bt709"]["ok"] is True
+    assert rep_ok["checks"]["color_bt709"]["color_range"] == "tv"
+
+
+
 
 
