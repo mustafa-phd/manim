@@ -23,12 +23,16 @@ import math
 import os
 import re
 import shutil
+import site
 import statistics
 import struct
 import subprocess
 import sys
 from fractions import Fraction
 from pathlib import Path
+
+if __package__ in (None, ""):
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 try:
     from pipeline.audio_master import escape_ffmpeg_filter_path

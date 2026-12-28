@@ -458,7 +458,10 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
     foreground ImageMobject overlap, fast local QC, and <=2 MB YouTube 4K cover."""
     import subprocess
 
-    from PIL import Image
+    try:
+        from PIL import Image
+    except ImportError:
+        Image = None
 
     import components
     from components import arabic, plates, realmedia
@@ -515,14 +518,15 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
     )
     assert sync_proc.returncode == 0, sync_proc.stderr
 
-    # 4. Emblem cache invalidation on content change
-    emblem_path = tmp_path / "emblem.png"
-    Image.new("RGBA", (64, 64), (255, 0, 0, 255)).save(emblem_path)
-    img_a = thumbnail_gen._load_clean_official_emblem(emblem_path, 32, 32)
-    assert img_a.getpixel((16, 16))[:3] == (255, 0, 0)
-    Image.new("RGBA", (64, 64), (0, 255, 0, 255)).save(emblem_path)
-    img_b = thumbnail_gen._load_clean_official_emblem(emblem_path, 32, 32)
-    assert img_b.getpixel((16, 16))[:3] == (0, 255, 0)
+    # 4. Emblem cache invalidation on content change (requires Pillow)
+    if Image is not None:
+        emblem_path = tmp_path / "emblem.png"
+        Image.new("RGBA", (64, 64), (255, 0, 0, 255)).save(emblem_path)
+        img_a = thumbnail_gen._load_clean_official_emblem(emblem_path, 32, 32)
+        assert img_a.getpixel((16, 16))[:3] == (255, 0, 0)
+        Image.new("RGBA", (64, 64), (0, 255, 0, 255)).save(emblem_path)
+        img_b = thumbnail_gen._load_clean_official_emblem(emblem_path, 32, 32)
+        assert img_b.getpixel((16, 16))[:3] == (0, 255, 0)
 
     # 5. Local QC: discover_pytest_command, orphan-word punctuation stripping, 2 MB YouTube cover gate
     cmd = qc_local.discover_pytest_command()
@@ -548,8 +552,9 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
     assert img_files == ["facebook_1080p.png", "youtube_4k.png"]
     yt_path = thumbs_dir / "youtube_4k.png"
     assert yt_path.stat().st_size <= thumbnail_gen.YOUTUBE_MAX_UPLOAD_BYTES
-    with Image.open(yt_path) as yt_img:
-        assert yt_img.size == (3840, 2160)
+    if Image is not None:
+        with Image.open(yt_path) as yt_img:
+            assert yt_img.size == (3840, 2160)
 
     # 6. Manim component checks (3D gauge WCAG, card_row/compare_card, adapted icons, typography, FrameLinter)
     pytest.importorskip("manim")
