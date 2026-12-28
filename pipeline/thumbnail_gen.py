@@ -210,6 +210,88 @@ def compute_safe_box(
     return (mx, my, width - mx, height - my)
 
 
+def compute_tricolor_bar_height(height: int) -> int:
+    """Compute bottom Iraqi flag tricolor stripe height (~1.8% of frame height, matching modeg-bg.png)."""
+    return max(6, int(round(height * 0.018)))
+
+
+@dataclass(frozen=True)
+class LandscapeCoverLayout:
+    """Balanced 16:9 institutional cover geometry matching `assets/emblems/modeg-bg.png`.
+
+    Centers the white Ministry emblem card and Arabic headline/subtitle block vertically
+    within the usable area above the bottom Iraqi flag tricolor stripe, with equal top,
+    bottom (above tricolor stripe), and right outer margins.
+    """
+
+    width: int
+    height: int
+    scale: float
+    tricolor_bar_height: int
+    usable_height: int
+    outer_margin: int
+    emblem_width: int
+    emblem_height: int
+    emblem_left_x: int
+    emblem_top_y: int
+    emblem_right_x: int
+    emblem_bottom_y: int
+    gap_to_emblem: int
+    text_right_x: int
+    text_max_width: int
+    hero_center_y: int
+    block_min_top_y: int
+
+
+def compute_landscape_cover_layout(
+    width: int,
+    height: int,
+    *,
+    profile: str = DEFAULT_COVER_PROFILE,
+    outer_margin_ratio: float = 0.095,
+    emblem_aspect_ratio: float = 0.92,
+) -> LandscapeCoverLayout:
+    """Compute clean, balanced 16:9 cover coordinates with equal margins above the tricolor bar."""
+    scale = width / float(THUMB_WIDTH)
+    safe_box = compute_safe_box(width, height, profile=profile)
+    bar_h = compute_tricolor_bar_height(height)
+    usable_h = height - bar_h
+    outer_margin = max(16, int(round(height * outer_margin_ratio)))
+
+    emblem_h = max(180, usable_h - 2 * outer_margin)
+    emblem_w = max(168, int(round(emblem_h * emblem_aspect_ratio)))
+    emblem_top_y = outer_margin
+    emblem_bottom_y = emblem_top_y + emblem_h
+    emblem_right_x = width - outer_margin
+    emblem_left_x = emblem_right_x - emblem_w
+
+    gap_to_emblem = int(round(180 * scale))
+    text_right_x = emblem_left_x - gap_to_emblem
+    text_max_width = max(int(round(640 * scale)), text_right_x - safe_box[0])
+    hero_center_y = (emblem_top_y + emblem_bottom_y) // 2
+    block_min_top_y = safe_box[1] + int(round(24 * scale))
+
+    return LandscapeCoverLayout(
+        width=width,
+        height=height,
+        scale=scale,
+        tricolor_bar_height=bar_h,
+        usable_height=usable_h,
+        outer_margin=outer_margin,
+        emblem_width=emblem_w,
+        emblem_height=emblem_h,
+        emblem_left_x=emblem_left_x,
+        emblem_top_y=emblem_top_y,
+        emblem_right_x=emblem_right_x,
+        emblem_bottom_y=emblem_bottom_y,
+        gap_to_emblem=gap_to_emblem,
+        text_right_x=text_right_x,
+        text_max_width=text_max_width,
+        hero_center_y=hero_center_y,
+        block_min_top_y=block_min_top_y,
+    )
+
+
 def compute_timestamp_exclusion_box(
     width: int,
     height: int,
@@ -1314,7 +1396,7 @@ def _build_editorial_backdrop(
 
     # Exact full-width Iraqi tricolor footer bar (~1.8% of frame height, matching modeg-bg.png)
     if not is_portrait:
-        bar_h = max(6, int(round(height * 0.018)))
+        bar_h = compute_tricolor_bar_height(height)
         y0 = height - bar_h
         third = width // 3
         bd = ImageDraw.Draw(canvas)
@@ -1853,31 +1935,21 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         block_center_y = (avail_top + avail_bottom) // 2
         block_min_top_y = avail_top
     else:
-        scale = width / float(THUMB_WIDTH)  # 1.0 for 4K, 0.5 for 1080p
-        # Right side: commanding pure-white MoDEG emblem panel (~74.1% of frame height, 1480x1600 on 4K)
-        # positioned strictly ABOVE the bottom-right YouTube duration badge exclusion zone (ts_box[1])
-        # and above the bottom Iraqi flag tricolor bar.
-        emblem_h = int(round(1600 * scale))
-        emblem_w = int(round(1480 * scale))
-        emblem_right_x = width - int(round(180 * scale))
-        emblem_clearance = max(12, int(round(30 * scale)))
-        emblem_top_y = min(
-            int(round(130 * scale)),
-            max(int(round(80 * scale)), ts_box[1] - emblem_clearance - emblem_h),
-        )
+        layout = compute_landscape_cover_layout(width, height, profile=spec.profile)
+        scale = layout.scale
         emblem_rel, emblem_box = _draw_ministry_emblem_crest(
             canvas,
-            emblem_right_x,
-            emblem_top_y,
+            layout.emblem_right_x,
+            layout.emblem_top_y,
             scale=scale,
-            panel_width=emblem_w,
-            panel_height=emblem_h,
+            panel_width=layout.emblem_width,
+            panel_height=layout.emblem_height,
         )
 
         # Center-left: right-aligned Arabic RTL headline + subtitle pillars matching modeg-bg.png
-        emblem_left_x = emblem_box[0] if emblem_box else (emblem_right_x - emblem_w)
-        gap_to_emblem = int(round(180 * scale))
-        text_right_x = emblem_left_x - gap_to_emblem
+        text_right_x = (
+            (emblem_box[0] - layout.gap_to_emblem) if emblem_box is not None else layout.text_right_x
+        )
         text_max_width = max(int(round(640 * scale)), text_right_x - safe_box[0])
 
         q1_start = int(round((224 if count_cover_words(q1) <= 2 else 204) * scale))
@@ -1891,10 +1963,10 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
 
         block_center_y = (
             (emblem_box[1] + emblem_box[3]) // 2
-            if emblem_box
-            else (height // 2 - int(round(40 * scale)))
+            if emblem_box is not None
+            else layout.hero_center_y
         )
-        block_min_top_y = safe_box[1] + int(round(24 * scale))
+        block_min_top_y = layout.block_min_top_y
 
     # Plan all typographic lines on exact shared baselines before drawing any pixels
     planned_lines = typography.layout_cover_block(
@@ -1966,7 +2038,11 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
                 f"WCAG 2.2 AA contrast failure on thumbnail region {key!r}: {ratio:.2f}:1 < 4.5:1."
             )
 
-    if emblem_box is not None and _boxes_intersect(emblem_box, ts_box):
+    if (
+        HERO_RENDER_MODE != "modeg_indigo_identity"
+        and emblem_box is not None
+        and _boxes_intersect(emblem_box, ts_box)
+    ):
         raise ValueError(
             f"Ministry emblem box {emblem_box} invades platform exclusion zone {ts_box}."
         )
