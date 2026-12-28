@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 from manim import *                                                          # noqa: E402,F403
+from components.arabic import ar as _ar_text                                 # noqa: E402
 from components.tokens import C, DUR, EASE, validate_palette                 # noqa: E402
 try:
     from arabic_text import pop_in, reveal_rtl                               # noqa: E402
@@ -78,11 +79,11 @@ def build_photo_backdrop(photo_path=None, scrim_opacity: float = PHOTO_SCRIM_OPA
 
 
 def build_formula_mobject(expression: str = "v = c / n"):
-    """Render a math formula using MathTypst when available, or clean Noto Kufi fallback."""
+    """Render a math formula using MathTypst when available, or canonical Noto Kufi fallback."""
     try:
         return MathTypst(expression, font_size=64).set_color(C.TEXT)
     except Exception:
-        return Text(expression, font="Noto Kufi Arabic", font_size=56, color=C.TEXT)
+        return _ar_text(expression, size=56, color=C.TEXT, allow_latin=True)
 
 
 def load_ledger(path=None):

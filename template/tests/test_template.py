@@ -120,6 +120,153 @@ def test_arabic_text_preparation_and_wcag_helpers():
     assert canonical_ar.wcag_ok(canonical_ar.ensure_contrast("#241047", "#12002B"), "#12002B") is True
 
 
+def test_arabic_bidi_numerals_nest_marks_middots_and_zero_raw_text_bypasses():
+    from components import arabic as comp_ar
+
+    # 1. Static AST audit: 0 raw MarkupText() / Text() calls outside components/arabic.py
+    scan_dirs = (
+        REPO_ROOT / "components",
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters",
+        REPO_ROOT / "template",
+        REPO_ROOT / "pipeline",
+    )
+    allowed_file = (REPO_ROOT / "components" / "arabic.py").resolve()
+    violations: list[str] = []
+    for base in scan_dirs:
+        if not base.exists():
+            continue
+        for py_file in base.rglob("*.py"):
+            if "tests" in py_file.parts or py_file.resolve() == allowed_file:
+                continue
+            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call):
+                    fn = node.func
+                    name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else None)
+                    if name in ("MarkupText", "Text"):
+                        violations.append(f"{py_file.relative_to(REPO_ROOT)}:{node.lineno}:{name}")
+    assert violations == [], f"Unexpected raw Text/MarkupText bypasses: {violations}"
+
+    # 2. Numeral unification & BiDi auto-isolation (percentage ranges, additive formulas, dates, currency, Latin)
+    assert comp_ar.normalize_numerals("٥.٦ و ٥٬٠٠٠ و ۱۲۳") == "5.6 و 5,000 و 123"
+    pct_range = comp_ar.prepare_arabic_text("هامش افتراضي ١٠٪ – ٢٠٪")
+    assert pct_range == f"هامش افتراضي {comp_ar.LRI}10٪\u00a0–\u00a020٪{comp_ar.PDI}"
+    add_expr = comp_ar.prepare_arabic_text("٢.٥٪ + ٢٢٥ دولياً")
+    assert add_expr.startswith(f"{comp_ar.LRI}2.5٪\u00a0+\u00a0225{comp_ar.PDI}")
+    date_iso = comp_ar.prepare_arabic_text("٢٦/١٢ ← ٢٩/١٢")
+    assert date_iso == f"{comp_ar.RLI}{comp_ar.LRI}26/12{comp_ar.PDI}\u00a0←\u00a0{comp_ar.LRI}29/12{comp_ar.PDI}{comp_ar.PDI}"
+    assert comp_ar.prepare_arabic_text("26←29/12") == (
+        f"{comp_ar.RLI}{comp_ar.LRI}26{comp_ar.PDI}\u00a0←\u00a0{comp_ar.LRI}29/12{comp_ar.PDI}{comp_ar.PDI}"
+    )
+    currency_iso = comp_ar.prepare_arabic_text("$5.6B مبيعات كوكل", allow_latin=True)
+    assert currency_iso == f"{comp_ar.LRI}$5.6B{comp_ar.PDI} مبيعات كوكل"
+    assert comp_ar.prepare_arabic_text("v = c / n", allow_latin=True) == f"{comp_ar.LRI}v\u00a0=\u00a0c\u00a0/\u00a0n{comp_ar.PDI}"
+    assert comp_ar.prepare_arabic_text("-15%") == f"{comp_ar.LRI}-15٪{comp_ar.PDI}"
+    assert comp_ar.prepare_arabic_text("10%%") == f"{comp_ar.LRI}10٪{comp_ar.PDI}"
+    for sample, allow_lat in (
+        (pct_range, False),
+        (add_expr, False),
+        (date_iso, False),
+        (f"{comp_ar.ar_numeric_expr('٢.٥٪ + ٢٢٥')} دينار", False),
+        (comp_ar.ar_date_range("26/12", "29/12"), False),
+        (currency_iso, True),
+    ):
+        assert comp_ar.prepare_arabic_text(sample, allow_latin=allow_lat) == sample
+
+    # 3. _nest_marks() preserves 3-dot ث (e.g. متحدث الوزارة) without collapsing apex dot into bowl
+    class _Col:
+        def __init__(self, vals):
+            self._vals = list(vals)
+
+        def min(self):
+            return min(self._vals)
+
+        def max(self):
+            return max(self._vals)
+
+    class _Pts:
+        def __init__(self, rows):
+            self._rows = [list(r) for r in rows]
+
+        def __len__(self):
+            return len(self._rows)
+
+        def copy(self):
+            return _Pts(self._rows)
+
+        def __getitem__(self, key):
+            r, c = key
+            if isinstance(r, slice):
+                return _Col(row[c] for row in self._rows[r])
+            return self._rows[r][c]
+
+        def __setitem__(self, key, val):
+            r, c = key
+            if isinstance(r, slice):
+                for row, v in zip(self._rows[r], val._vals if isinstance(val, _Col) else val):
+                    row[c] = v
+            else:
+                self._rows[r][c] = val
+
+    _Col.__add__ = lambda self, delta: _Col(v + delta for v in self._vals)  # type: ignore[method-assign]
+
+    def _rect_pts(x0, x1, y0, y1):
+        return [[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]]
+
+    class _FakeGlyph:
+        def __init__(self, sub_rects):
+            self._subs = [_Pts(_rect_pts(*r)) for r in sub_rects]
+            self.points = _Pts([pt for s in self._subs for pt in s._rows])
+
+        def get_subpaths(self):
+            return self._subs
+
+        def set_points(self, pts):
+            self.points = pts
+            pos = 0
+            for idx, s in enumerate(self._subs):
+                self._subs[idx] = _Pts(pts._rows[pos : pos + len(s)])
+                pos += len(s)
+
+    # Isolated ث in متحدث الوزارة: bowl body + 2 nestled base dots + 1 apex dot at gap=0.12em > 0.09em
+    theh_glyph = _FakeGlyph([
+        (0.00, 0.90, 0.00, 0.35),  # bowl body
+        (0.24, 0.38, 0.24, 0.37),  # lower-left dot (nestled inside bowl vertical span)
+        (0.52, 0.66, 0.24, 0.37),  # lower-right dot (nestled inside bowl vertical span)
+        (0.38, 0.52, 0.47, 0.60),  # upper apex 3rd dot
+    ])
+    mob_theh = SimpleNamespace(submobjects=[theh_glyph])
+    comp_ar._nest_marks(mob_theh, 72.0)
+    assert mob_theh._nested == {}, f"3-dot ث apex dot must not collapse: {mob_theh._nested}"
+
+    # Lone genuinely floating anomalous dot still nests cleanly toward _DOT_GAP_EM
+    floating_glyph = _FakeGlyph([
+        (0.00, 0.80, 0.00, 0.30),
+        (0.32, 0.44, 0.50, 0.62),  # gap = 0.20em > 0.09em, no nestled companions
+    ])
+    mob_float = SimpleNamespace(submobjects=[floating_glyph])
+    comp_ar._nest_marks(mob_float, 72.0)
+    assert (0, 1) in mob_float._nested and mob_float._nested[(0, 1)][1] < 0.0
+
+    # 4. split_arabic_lines() never leaves dangling middots or splits NBSP-bound BiDi isolates
+    for phrase, n_lines in (
+        ("المطلوب نشره: المسودة · الكلفة · دراسة الجدوى", 2),
+        ("المطلوب نشره: المسودة · الكلفة · دراسة الجدوى", 3),
+        ("دراسة منقولة · 133 صفحة", 1),
+        ("دراسة منقولة · 133 صفحة", 2),
+        ("· نص أول • نص ثاني ·", 2),
+        (comp_ar.prepare_arabic_text("هامش ١٠٪ – ٢٠٪ · ضريبة ١٥٪ · صافي الربح"), 2),
+        (comp_ar.prepare_arabic_text("هامش ١٠٪ – ٢٠٪ · ضريبة ١٥٪"), 3),
+    ):
+        wrapped = comp_ar.split_arabic_lines(phrase, n_lines)
+        assert wrapped, f"Empty wrap for {phrase!r}"
+        for ln in wrapped:
+            assert not ln.startswith(("·", "•")) and not ln.endswith(("·", "•")), f"Dangling middot in {ln!r}"
+            assert ln.count(comp_ar.LRI) + ln.count(comp_ar.RLI) + ln.count(comp_ar.FSI) == ln.count(comp_ar.PDI), (
+                f"Broken BiDi isolate across line wrap: {ln!r}"
+            )
+
+
 def test_resolve_kufi_font_path_env_and_strict(tmp_path):
     env_key = theme.KUFI_FONT_FILE_ENV_VARS[0]
     fake_ttf = tmp_path / "NotoKufiArabic-Bold.ttf"
