@@ -458,6 +458,7 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
     foreground ImageMobject overlap, fast local QC, and <=2 MB YouTube 4K cover."""
     import subprocess
 
+    pytest.importorskip("PIL")
     from PIL import Image
 
     import components
