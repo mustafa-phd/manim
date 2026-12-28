@@ -46,14 +46,13 @@ from components.badges import (
     TEAL,
     big as _common_big,
     bignum as _common_bignum,
-    deep_icon,
-    icon,
+    icon_badge,
     label_plate,
     pill,
     qmark,
 )
 from components.cards import paper_sheet
-from components.icons import load_icon
+from components.icons import load_icon, paired_icon_height
 from components.layout import (
     HEADLINE_MAX_WIDTH,
     REPO_ROOT,
@@ -970,8 +969,17 @@ def play_rehook_beat(
         resolved_icon = icon_name or "arrow-left-circle-fill"
         rt = min(0.75, float(scene.dur(cue_key, cap=0.75))) if hasattr(scene, "dur") else 0.65
         rt = max(0.35, rt)
-        label = fit(shot_big(text, size=38, color=C.CREAM), 8.2)
-        ic = deep_icon(resolved_icon, accent, height=0.44)
+        label = fit(shot_big(text, size=38, color=C.CREAM), 7.6)
+        ic_dim = paired_icon_height(label, min_height=0.48, max_height=0.96)
+        ic = icon_badge(
+            resolved_icon,
+            accent,
+            size=ic_dim,
+            shape="rounded",
+            fill=C.SURFACE_DEEP,
+            bg=C.BG,
+            stroke_width=1.8,
+        )
         badge = pill(
             rtl_row(ic, label, buff=0.22),
             accent,
@@ -1004,8 +1012,17 @@ def play_rehook_beat(
     resolved_icon = icon_name or "lightning-charge-fill"
     rt = min(float(scene.dur(cue_key, cap=1.1)), 1.1) if hasattr(scene, "dur") else 0.85
     rt = max(0.35, min(rt, 1.2))
-    ic = icon(resolved_icon, accent, 0.50)
-    lbl = fit(shot_big(text, size=42, color=C.CREAM), 6.2)
+    lbl = fit(shot_big(text, size=42, color=C.CREAM), 5.8)
+    ic_dim = paired_icon_height(lbl, min_height=0.50, max_height=1.00)
+    ic = icon_badge(
+        resolved_icon,
+        accent,
+        size=ic_dim,
+        shape="rounded",
+        fill=C.SURFACE_DEEP,
+        bg=C.BG,
+        stroke_width=1.8,
+    )
     row = rtl_row(ic, lbl, buff=0.22)
     badge = label_plate(
         row,

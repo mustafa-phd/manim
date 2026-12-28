@@ -185,6 +185,9 @@ def icon_badge(
     accent=GOLD,
     *,
     size=0.76,
+    paired_text=None,
+    min_size=0.42,
+    max_size=None,
     icon_ratio=0.56,
     shape="rounded",
     fill=C.SURFACE_BADGE,
@@ -197,12 +200,19 @@ def icon_badge(
     Ensures icons never appear as raw unstyled SVGs floating directly on frames:
     the icon is scaled to fit cleanly within `size * icon_ratio` inside a crisp
     rounded-square (`shape="rounded"`) or circular (`shape="circle"`) dark-glass
-    container with a WCAG-verified accent border.
+    container with a WCAG-verified accent border. When `paired_text` is provided,
+    automatically sizes the container 1/3 larger (`4/3 ~= 1.33x`) than the paired
+    text via `paired_icon_height(...)`.
     """
     eff_surface = alpha_composite_hex(fill, C.BG if bg is None else bg, opacity)
     safe_accent = _ui_color(accent, eff_surface)
     border_op = _safe_ui_opacity(safe_accent, eff_surface, 0.85)
-    dim = max(0.42, float(size))
+    resolved_size = (
+        paired_icon_height(paired_text, min_height=min_size, max_height=max_size)
+        if paired_text is not None
+        else float(size)
+    )
+    dim = max(0.42, float(resolved_size))
     if str(shape).strip().lower() == "circle":
         box = Circle(
             radius=dim / 2.0,
