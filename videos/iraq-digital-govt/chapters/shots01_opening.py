@@ -509,7 +509,7 @@ def _scope_pillars_visual(*, contracted: bool = False):
 
 class S01Hook(ShotScene):
     """0–20s opening hook: animated institutional digital-governance centerpiece anchored to
-    وزارة الحوكمة والاقتصاد الرقمي over Baghdad's Tigris skyline, with rotating orbital
+    وزارة الاقتصاد الرقمي over Baghdad's Tigris skyline, with rotating orbital
     rings, flowing data conduits, ziggurat plinth, and animated stakes tension bar."""
 
     PRIMARY_PLATE = "baghdad_clean.jpg"
@@ -518,7 +518,7 @@ class S01Hook(ShotScene):
         plate = _plate(S01Hook.PRIMARY_PLATE, darken=0.34, tint=0.30)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "وزارة الحوكمة والاقتصاد الرقمي",
+            "وزارة الاقتصاد الرقمي",
             accent=GOLD,
             title_size=50,
         )
@@ -526,7 +526,7 @@ class S01Hook(ShotScene):
         hub = _ministry_governance_hub(height=2.80)
 
         ministry_name = ar_title(
-            "معاملتك وفلوسك على المحك",
+            "وزارة جديدة للتحول الرقمي",
             size=40,
             color=GOLD,
             max_width=7.45,
