@@ -23,7 +23,7 @@ manim/
 │       ├── engagement_kit.md   # Pinned comments & community engagement kit
 │       ├── analytics_cadence.json # Publishing schedule & 8K60/1080p60 checklists
 │       ├── localization_manifest.json # Bilingual caption sync & dubbing stem spec
-│       └── thumbnails/         # Variant B covers rendered natively: youtube_4k.png, youtube_upload.jpg, facebook_1080p.png & manifest.json
+│       └── thumbnails/         # Strict two-cover Variant B output: youtube_4k.png (3840x2160), facebook_1080p.png (1920x1080) & manifest.json only
 ├── pipeline/                   # Shared production modules & CLIs (build_video.py, qc_local.py,
 │                               #   localization_and_publish.py, theme, arabic_text, common,
 │                               #   realmedia, audio_master, media_selector, thumbnail_gen)
@@ -37,7 +37,7 @@ manim/
 │   ├── icons/                  # Bundled SVG icon packs (bootstrap, fa_pro, material)
 │   ├── image-source-domains.json # Strict HTTPS open-license media allowlist
 │   ├── people/                 # High-resolution people portraits (shared across episodes; framed + uniform sizing)
-│   └── media_manifest.json     # Curated 4K media manifest (assets/real/ gitignored)
+│   └── media_manifest.json     # Curated 8K-plate Iraqi media manifest (assets/real/ gitignored; strict fail-fast photo contract)
 └── plan/                       # Authoritative domain sources registry & upcoming topics
 ```
 
@@ -48,15 +48,15 @@ manim/
 | `components/` | Reusable parameterized visual component package with zero upward imports: `tokens.py`, `plates.py` (PIL cover-crop, indigo grading, vignette, scrims, framed photo cards), `badges.py` (duotone icons, BiDi-immune `pct_num`, `label_plate`, `pill`, `status_chip`, `hero_plaque`, `bottom_note`, `qmark`), `cards.py` (`info_card`, `stat_card`, `compare_card`, `paper_sheet`, `decree_card`), `charts.py` (`rtl_counter`, `rtl_bar`, `rtl_bar_row`, `rtl_column`, `rtl_ring`, `rtl_waffle`), `three_d.py` (native 3D institutional charts/gauges/plaques), `realmedia.py`, and `layout.py` (persistent top-left brand logo, zero-dimming crossfade transitions, SMPTE clamping, RTL rows). |
 | `pipeline/common.py` | Backwards-compatible facade re-exporting all `components/` symbols so chapter imports stay clean and unified. |
 | `assets/brand/logo_nobg.svg` | Approved transparent ziggurat-and-orbit channel logo, rasterized at 4K-crisp resolution and pinned top-left (`width=1.32`, `z_index=1000`, never placed on thumbnails). |
-| `pipeline/media_selector.py` | Smart shot-to-image sourcing pipeline: maps every image reference across `videos/iraq-digital-govt/chapters/shots01..14` and `components/realmedia.py`, enforces the strict HTTPS allowlist in `assets/image-source-domains.json`, filters watermarks/logos, ranks high-res 16:9 open-license candidates, provides a deterministic `#12002B` cinematic plate fallback, and writes `assets/media_manifest.json`. |
+| `pipeline/media_selector.py` | Smart shot-to-image sourcing pipeline: maps every image reference across `videos/iraq-digital-govt/chapters/shots01..14` and `components/realmedia.py`, enforces the strict HTTPS allowlist in `assets/image-source-domains.json`, filters watermarks/logos/foreign currencies/off-subject scenes, ranks high-res 16:9 open-license Iraqi candidates, enforces a strict fail-fast photo contract (no silent indigo fallback plates), and writes `assets/media_manifest.json`. |
 | `pipeline/realmedia.py` | Facade over `components/realmedia.py` for PIL cinematic grading, scrims, rounded photo cards, unified soft drop shadow (`_shadow_layer`), and RTL GTMI gauge factory. |
 | `pipeline/episode_facts.py` | Canonical episode facts registry (`$5.6B`, `$84M–$168M`, `94%`, GTMI `0.4642`, etc.) shared across chapters, captions, thumbnails, and SEO. |
-| `pipeline/thumbnail_gen.py` | 4K 16:9 Arabic A/B thumbnail generator using unified `#12002B` brand tokens and `Noto Kufi Arabic` (zero channel logo on thumbnails). |
+| `pipeline/thumbnail_gen.py` | Strict two-cover Arabic thumbnail generator (`youtube_4k.png` 3840×2160 + `facebook_1080p.png` 1920×1080 only inside `thumbnails/`, zero channel logo, `#12002B` + `modeg-bg.png` relief + Iraqi tricolor bar, `Noto Kufi Arabic`; optional `<2 MB` JPEG export allowed only to an explicit external path outside `thumbnails/`). |
 | `videos/iraq-digital-govt/chapters/shots01_*.py` .. `shots14_*.py` | Modular shot definitions across all 14 chapters. |
 | `videos/iraq-digital-govt/chapters/anim_base.py` & `anim01_*.py` .. `anim14_*.py` | Word-cue synchronized chapter scenes (`Chapter01` .. `Chapter14`). |
 | `pipeline/audio_master.py` | Iraqi voiceover word-cue alignment (`align_voiceover_cues`), procedural institutional SFX timeline builder (`build_sfx_timeline`), 2-pass loudness normalization (`-14 LUFS` YouTube / `-23 LUFS` EBU) + BT.709 color tagging + AAC priming trim (`finalize_master`), 48 kHz 24-bit WAV dubbing stems (`export_dubbing_stems`), and SHA-256 release bundling (`package_release`). |
 | `pipeline/build_video.py` & `Makefile` | Unified CLI for preflight checks, asset resolution, Netflix-Arabic SRT/WebVTT caption generation, voiceover sync, SFX timelines, smoke renders, 720p preview / YouTube 8K60 (`7680x4320` @ 60fps) & Facebook 1080p60 (`1920x1080` @ 60fps) master assembly, loudness-normalized mastering, dubbing stems, and release packaging for the main 16:9 video under `videos/<video-name>/`. |
-| `videos/iraq-digital-govt/` | Self-contained episode directory: canonical script (`script-round36.txt`), claim audit (`verification-round36.md`), chapters, canonical HD shot previews (`clips/`), bilingual captions (`captions/captions.{ar,en}.{srt,vtt}`), Variant B covers (`thumbnails/youtube_4k.png`, `thumbnails/youtube_upload.jpg`, `thumbnails/facebook_1080p.png`, `thumbnails/manifest.json`), and all publishing deliverables (`metadata_seo.md`, `localization_manifest.json`, `analytics_cadence.json`, `engagement_kit.md`). |
+| `videos/iraq-digital-govt/` | Self-contained episode directory: canonical script (`script-round36.txt`), claim audit (`verification-round36.md`), chapters, canonical HD shot previews (`clips/`), bilingual captions (`captions/captions.{ar,en}.{srt,vtt}`), strict two-cover Variant B outputs (`thumbnails/youtube_4k.png`, `thumbnails/facebook_1080p.png`, `thumbnails/manifest.json`), and all publishing deliverables (`metadata_seo.md`, `localization_manifest.json`, `analytics_cadence.json`, `engagement_kit.md`). |
 | `tests/` & `pipeline/qc_local.py` | Authoritative local sandbox test & 100/100 QC gate (dynamic discovery of all root `tests/test_*.py` + isolated `template/tests/`, WCAG 2.2 AA contrast, retention/pacing & closing-promise audit, streaming SC 2.3.1 flash screening, and live episode delivery readiness audit). |
 | `plan/` | Authoritative domain registry (`مصادر.md`), YouTube source exporter (`sources_tool.py`), and upcoming topics register (`فيديوهات-لاحقا.md`). |
 | `template/` | Self-contained multi-episode studio template (`template/scripts/new_project.py`, unified WCAG 2.2 AA `brand/theme.py`, `arabic_text.py`, `brand/components.py`, `brand/three_d.py`, 4K 16:9 `scripts/thumbnails.py`, captions, `-14 LUFS` finalize, layout lint, and QC). |
@@ -89,15 +89,12 @@ python3 pipeline/qc_local.py --audit-deliver
 
 ## Quick Start Workflows
 
-### 1. Resolve & Verify All Media Assets
+### 1. Resolve & Verify All Media Assets (Fail-Fast Photo Contract)
 ```bash
-# Fetch open-license 16:9 photos from allowlisted HTTPS domains + procedural #12002B fallback
+# Fetch open-license 16:9 Iraqi photos from allowlisted HTTPS domains (fail-fast if a local photo is missing)
 make assets
-
-# Offline deterministic mode (procedural deep-indigo cinematic plates only)
-make assets-offline
 ```
-This populates `assets/real/` (excluded from Git via `.gitignore`) and updates `assets/media_manifest.json`.
+This populates `assets/real/` (excluded from Git via `.gitignore`) and validates `assets/media_manifest.json` (8K `7680x4320` plate specs; missing local photos fail fast with a descriptive `FileNotFoundError` instead of falling back silently to flat indigo plates).
 
 ### 2. Generate & Validate Arabic Captions (Netflix Timed-Text Rules)
 ```bash
@@ -105,9 +102,9 @@ make captions           # 16:9 main video (<=42 CPL, <=2 lines, <=20 CPS) -> vid
 make validate-captions  # Validate videos/iraq-digital-govt/captions/captions.{ar,en}.{srt,vtt}
 ```
 
-### 3. 4K 16:9 Thumbnails
+### 3. Strict Two-Cover 4K / 1080p Thumbnails
 ```bash
-# Generate 4K 16:9 Arabic A/B thumbnails (no channel logo, #12002B base)
+# Generate canonical youtube_4k.png (3840x2160) and facebook_1080p.png (1920x1080) only inside thumbnails/
 make thumbnails
 ```
 
