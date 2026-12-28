@@ -4677,12 +4677,12 @@
     {
       "domain": "qi.iq",
       "aliases": [],
-      "institution_name": "كي كارد (QiCard — Pay By Qi / SuperQi)",
+      "institution_name": "كي كارد (QiCard — Pay By Qi & Qi Wallet)",
       "beat": "tech-fintech",
       "reliability_tier": "tier_2_wire_or_research",
       "status": "verified",
       "primary_url": "https://www.qi.iq/arabic/terms-conditions",
-      "proof_summary_ar": "قائمة الأسعار والعمولات الموحدة لبوابة Pay By Qi (محلي 1% بحد أعلى 50,000 دينار ومجاناً دون 5,000 دينار، دولي 2%–2.75%، والتنصيب مجاناً) ومحفظة كي SuperQi عبر QR (0% لبطاقة كي و0.5% للبطاقات المحلية) والتطبيق المصغّر",
+      "proof_summary_ar": "قائمة الأسعار والعمولات الموحدة لبوابة Pay By Qi (محلي 1% بحد أعلى 50,000 دينار ومجاناً دون 5,000 دينار، دولي 2%–2.75%، والتنصيب والربط والدعم مجاناً) ومحفظة Qi Wallet / SuperQi QR (0% لبطاقة ومحفظة كي، 0.5% للبطاقات المحلية الأخرى، وتطبيق SuperQi المصغّر 1% + 2%–6% منصة)",
       "updated_at": "2026-12-28",
       "video_slugs": [
         "digital-economy-ministry"
@@ -4692,8 +4692,24 @@
       ],
       "citations": [
         {
-          "claim_ar": "شروط كي الموحدة (الملحق 6) لبوابة Pay By Qi ومحفظة SuperQi: البوابة 1% محلي (حد أعلى 50,000 دينار، مجاناً دون 5,000 دينار) و2%–2.75% دولي، ورمز QR بمحفظة SuperQi بنسبة 0% لبطاقة كي و0.5% للبطاقات المحلية، والتنصيب مجاناً",
+          "claim_ar": "شروط كي الموحدة (ملحق 2 وملحق 6) لبوابة Pay By Qi ومحفظة Qi Wallet / SuperQi: محلي 1% بسقف 50,000 دينار ومجاناً دون 5,000 دينار، دولي 2%–2.75%، محفظة كي QR بنسبة 0% لكي و0.5% للبطاقات المحلية الأخرى، وSuperQi Mini App بنسبة 1% + 2%–6% منصة، والتنصيب مجاناً",
           "url": "https://www.qi.iq/arabic/terms-conditions",
+          "status": "verified",
+          "video_slug": "digital-economy-ministry",
+          "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-65",
+          "verified_at": "2026-12-28"
+        },
+        {
+          "claim_ar": "الشروط والأحكام الإنجليزية الموحدة لبوابة Pay By Qi ومحفظة Qi Wallet / SuperQi ومتطلبات التاجر (سياسات الإرجاع والتسليم والخصوصية و3D Secure/OTP)",
+          "url": "https://www.qi.iq/english/terms-conditions",
+          "status": "verified",
+          "video_slug": "digital-economy-ministry",
+          "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-65",
+          "verified_at": "2026-12-28"
+        },
+        {
+          "claim_ar": "صفحة بوابة الدفع الإلكتروني للتجار Pay By Qi (الربط المجاني للمتاجر والتطبيقات بالدينار العراقي)",
+          "url": "https://qi.iq/ar/merchants/online-payment-gateway",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-65",

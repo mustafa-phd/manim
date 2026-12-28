@@ -1401,121 +1401,122 @@ in Iraq per published country lists.
 282
 00:20:34,279 --> 00:20:38,555
 No Iraq account opens on either.
-Sellers use licensed local gateways,
+Sellers use local gateways such as
 
 283
 00:20:38,655 --> 00:20:42,809
-like Pay By Qi or others,
-with per-order fees. For the math,
+Pay By Qi & others on WooCommerce
+or Shopify. One numeric example:
 
 284
 00:20:42,909 --> 00:20:47,124
-we use Pay By Qi as an example,
-per unified terms from Dec 2026.
+Pay By Qi & Qi Wallet per official
+terms. Pay By Qi charges 1% on local
 
 285
 00:20:47,224 --> 00:20:51,439
-Pay By Qi charges 1% on local cards,
-capped at 50,000 IQD per order,
+cards, capped at 50,000 IQD,
+and 2%–2.75% on global cards.
 
 286
 00:20:51,539 --> 00:20:55,876
-and 2% to 2.75% on international
-cards per transaction.
+Setup, integration, and technical support
+are completely free, with no
 
 287
 00:20:55,976 --> 00:21:00,435
-Setup and integration are free with
-no published monthly fee;
+published monthly fee, per contract.
+First, international card sales:
 
 288
 00:21:00,535 --> 00:21:04,872
-any custom terms or settlement
-are set per merchant contract.
+a 100,000 IQD international sale via
+Pay By Qi costs 2,000 to 2,750 IQD,
 
 289
 00:21:04,972 --> 00:21:08,882
-A 100,000 IQD foreign card sale
-on Pay By Qi: 2,000–2,750 IQD,
+leaving 97,250 to 98,000 IQD net
+after the gateway commission.
 
 290
 00:21:08,982 --> 00:21:13,441
-leaving 97,250–98,000 IQD net
-after gateway fees.
+If a merchant joins the SuperQi
+Mini App channel inside the app,
 
 291
 00:21:13,541 --> 00:21:17,817
-That shows the real fee impact on
-cross-border card orders.
+a 2% to 6% platform fee is added
+on top of the 1% acquiring fee.
 
 292
 00:21:17,917 --> 00:21:22,193
-On local cards, Pay By Qi charges
-1%—so a 100,000 IQD sale
+Real cost depends on channel, card,
+and contract—not one flat rate.
 
 293
 00:21:22,293 --> 00:21:26,936
-costs just 1,000 IQD, leaving
-99,000 IQD net for the merchant.
+Second, local & wallet: Pay By Qi
+charges 1% on local cards—1,000 IQD
 
 294
 00:21:27,036 --> 00:21:31,373
-Via Qi Wallet, Qi cards cost 0%
-and other local cards 0.5%—
+on a 100,000 IQD sale, leaving
+99,000 IQD net for the merchant.
 
 295
 00:21:31,473 --> 00:21:35,871
-just 0 or 500 IQD on 100,000 IQD.
+Via Qi Wallet / SuperQi QR, paying
+with Qi Card or Qi Wallet is 0%—
 
 296
 00:21:35,971 --> 00:21:40,369
-For small local orders under
-5,000 IQD on Qi gateway & wallet,
+keeping all 100,000 IQD. Other local
+cards via QR cost 0.5% (500 IQD).
 
 297
 00:21:40,469 --> 00:21:44,684
-commission is 0 IQD—completely free
-for small merchants.
+Third, small orders: under 5,000 IQD
+on Pay By Qi is 0 IQD locally.
 
 298
 00:21:44,784 --> 00:21:48,999
-Yet onboarding with Pay By Qi or
-other local gateways still needs
+Transactions under 5,000 IQD are free
+of commission on local cards.
 
 299
 00:21:49,099 --> 00:21:53,192
-a site/app with refund & privacy
-policies, plus 3D Secure.
+Onboarding needs an active site
+with refund & privacy policies,
 
 300
 00:21:53,292 --> 00:21:57,385
-So what matters for a small seller
-is not just fees, but onboarding
+plus 3D Secure/OTP enabled.
+That sums up the three Qi channels:
 
 301
 00:21:57,485 --> 00:22:01,822
-and contract terms, whether using
-Pay By Qi or other local gateways.
+Pay By Qi gateway, Qi Wallet QR,
+and the SuperQi Mini App channel.
 
 302
 00:22:01,922 --> 00:22:06,137
-This Pay By Qi example sums up
-real merchant cost and friction,
+Setup is free, while contract terms
+vary by each merchant business.
 
 303
 00:22:06,237 --> 00:22:10,330
-using Qi for the math without
-implying it is Iraq's only gateway.
+Full comparisons of other local
+gateways go in a short video.
 
 304
 00:22:10,430 --> 00:22:15,012
-Any custom fees or settlement still
-depend on each store's contract,
+Here we focus on what matters: global
+gateways blocked and local setup cost.
 
 305
 00:22:15,112 --> 00:22:19,022
-bringing us to the legal framework
-for Iraqi online merchants.
+Choice fits channel & contract,
+via Pay By Qi or others.
 
 306
 00:22:19,122 --> 00:22:23,215

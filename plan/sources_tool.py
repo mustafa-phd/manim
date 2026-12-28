@@ -404,8 +404,8 @@ METADATA_CURATED_SPECS: tuple[tuple[str, str, str, str], ...] = (
     (
         "qi.iq",
         "https://www.qi.iq/arabic/terms-conditions",
-        "كي كارد (Pay By Qi / SuperQi) — الشروط وقائمة الأسعار الموحدة للبوابة والمحفظة",
-        "توثّق قائمة العمولات الموحدة لبوابة Pay By Qi (محلي 1% بحد أعلى 50,000 دينار ومجاناً دون 5,000 دينار، دولي 2%–2.75%، والتنصيب مجاناً) ومحفظة كي SuperQi عبر QR (0% لبطاقة كي و0.5% للبطاقات المحلية) والتطبيق المصغّر.",
+        "بوابة كي (Pay By Qi) ومحفظة كي (Qi Wallet / SuperQi) — الشروط وقائمة الأسعار الموحدة",
+        "توثّق قائمة العمولات الموحدة لبوابة Pay By Qi (محلي 1% بحد أعلى 50,000 دينار ومجاناً دون 5,000 دينار، دولي 2%–2.75%، والتنصيب والربط مجاناً) ومحفظة Qi Wallet / SuperQi QR (0% لبطاقة ومحفظة كي و0.5% للبطاقات المحلية الأخرى، وSuperQi Mini App بنسبة 1% + 2%–6% منصة).",
     ),
     (
         "legal500.com",
@@ -678,7 +678,7 @@ INSTITUTION_NAMES: dict[str, str] = {
     "iraqld.msla.iq": "قاعدة التشريعات العراقية",
     "constituteproject.org": "مشروع الدساتير المقارنة (Constitute Project)",
     "stripe.com": "سترايب (Stripe)",
-    "qi.iq": "كي كارد (QiCard — Pay By Qi / SuperQi)",
+    "qi.iq": "كي كارد (QiCard — Pay By Qi & Qi Wallet)",
     "aman.exchange": "أمان إكستشينج (Aman Exchange)",
     "alsabaah.iq": "صحيفة الصباح الرسمية",
     "baidarcenter.org": "مركز بيدر للدراسات والتخطيط",
