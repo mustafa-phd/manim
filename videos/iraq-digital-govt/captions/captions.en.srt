@@ -1401,22 +1401,22 @@ in Iraq per published country lists.
 282
 00:20:34,279 --> 00:20:38,555
 No Iraq account opens on either.
-Sellers use licensed Iraqi gateways,
+Sellers use local gateways such as
 
 283
 00:20:38,655 --> 00:20:42,809
-paying per-order fees. One official
-example: Pay By Qi, per unified
+Pay By Qi & others on WooCommerce
+or Shopify. One numeric example:
 
 284
 00:20:42,909 --> 00:20:47,124
-terms updated December 2026.
-Pay By Qi charges 1% on local cards,
+Pay By Qi & Qi Wallet per official
+terms. Pay By Qi charges 1% on local
 
 285
 00:20:47,224 --> 00:20:51,439
-capped at 50,000 IQD per order,
-and 2% to 2.75% on international cards.
+cards, capped at 50,000 IQD,
+and 2%–2.75% on global cards.
 
 286
 00:20:51,539 --> 00:20:55,876
@@ -1425,7 +1425,7 @@ are completely free, with no
 
 287
 00:20:55,976 --> 00:21:00,435
-published monthly subscription fee.
+published monthly fee, per contract.
 First, international card sales:
 
 288
@@ -1455,68 +1455,68 @@ and contract—not one flat rate.
 
 293
 00:21:22,293 --> 00:21:26,936
-Second, local: on both Pay By Qi and
-First Iraqi Bank (FIB), local cards
+Second, local & wallet: Pay By Qi
+charges 1% on local cards—1,000 IQD
 
 294
 00:21:27,036 --> 00:21:31,373
-cost 1%—so a 100,000 IQD sale costs
-just 1,000 IQD, leaving 99,000 IQD.
+on a 100,000 IQD sale, leaving
+99,000 IQD net for the merchant.
 
 295
 00:21:31,473 --> 00:21:35,871
-Via FIB QR payment links, the rate
-drops to 0.5%—just 500 IQD on 100,000.
+Via Qi Wallet / SuperQi QR, paying
+with Qi Card or Qi Wallet is 0%—
 
 296
 00:21:35,971 --> 00:21:40,369
-Third, small orders: under 5,000 IQD
-locally on Pay By Qi, fee is 0 IQD.
+keeping all 100,000 IQD. Other local
+cards via QR cost 0.5% (500 IQD).
 
 297
 00:21:40,469 --> 00:21:44,684
-Transactions under 5,000 IQD are free
-of commission on local cards.
+Third, small orders: under 5,000 IQD
+on Pay By Qi is 0 IQD locally.
 
 298
 00:21:44,784 --> 00:21:48,999
-Onboarding needs a clear site or app
-with refund & privacy terms,
+Transactions under 5,000 IQD are free
+of commission on local cards.
 
 299
 00:21:49,099 --> 00:21:53,192
-plus 3D Secure enabled.
-Fourth, licensed Iraqi market options:
+Onboarding needs an active site
+with refund & privacy policies,
 
 300
 00:21:53,292 --> 00:21:57,385
-FIB charges 1% on cards and 0.5% on
-QR links, with plugins for
+plus 3D Secure/OTP enabled.
+That sums up the three Qi channels:
 
 301
 00:21:57,485 --> 00:22:01,822
-WooCommerce and APIs; alongside
-ZainCash and AsiaPay as licensed IQD
+Pay By Qi gateway, Qi Wallet QR,
+and the SuperQi Mini App channel.
 
 302
 00:22:01,922 --> 00:22:06,137
-wallets and gateways regulated by the
-Central Bank of Iraq (CBI).
+Setup is free, while contract terms
+vary by each merchant business.
 
 303
 00:22:06,237 --> 00:22:10,330
-Merchant fees are set by direct
-contract, not a public tariff.
+Full comparisons of other local
+gateways go in a short video.
 
 304
 00:22:10,430 --> 00:22:15,012
-Real comparison covers fees, onboarding
-rules, and API support per gateway,
+Here we focus on what matters: global
+gateways blocked and local setup cost.
 
 305
 00:22:15,112 --> 00:22:19,022
-from Pay By Qi & FIB to ZainCash
-and AsiaPay by merchant business.
+Choice fits channel & contract,
+via Pay By Qi or others.
 
 306
 00:22:19,122 --> 00:22:23,215

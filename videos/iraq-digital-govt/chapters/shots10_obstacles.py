@@ -1,7 +1,7 @@
 """Chapter 10 (S77-S86) — digital obstacles, payment gateway fees & governance.
 
-Wave 31C ground-up studio RTL rebuild with English tech/brand terms (`Stripe`,
-`PayPal`, `Pay By Qi`, `ZainCash`, `AsiaPay`, `FIB`, `WooCommerce`, `Shopify`),
+Wave 31D ground-up studio RTL rebuild with English tech/brand terms (`Stripe`,
+`PayPal`, `Pay By Qi`, `Qi Wallet`, `SuperQi`, `WooCommerce`, `Shopify`),
 standardized `%` via `ar_numeric_expr`, explicit zoomed bar scale axis on S81,
 `card_row` height equalization, and exact 2:3 side-by-side portraits on S86.
 """
@@ -66,13 +66,13 @@ def _latin_title_glass_card(
     safe_accent = ui_color(accent, eff_bg)
     fg_title = ensure_contrast(C.CREAM, eff_bg)
     fg_body = ensure_contrast(C.TEXT_SOFT, eff_bg)
-    right_pad, left_pad = 0.34, 0.24
+    right_pad, left_pad = 0.26, 0.18
     max_inner = max(2.2, float(width) - right_pad - left_pad)
 
     t_mob = ar(str(title), size=max(MIN_FONT_SIZE, int(title_size)), color=fg_title, allow_latin=True)
-    ic_dim = paired_icon_height(t_mob, min_height=0.48, max_height=min(1.05, max_inner * 0.30))
+    ic_dim = paired_icon_height(t_mob, min_height=0.42, max_height=min(0.62, max_inner * 0.24))
     ic = icon_badge(icon_name, safe_accent, size=ic_dim, shape="rounded", bg=eff_bg)
-    title_row = rtl_row(ic, t_mob, buff=0.14)
+    title_row = rtl_row(ic, t_mob, buff=0.10)
     rule = divider(
         color=safe_accent,
         width=min(2.1, max_inner * 0.50),
@@ -530,15 +530,15 @@ class S81cPlanLimits(ShotScene):
 
 
 class S81dLocal(ShotScene):
-    """Local 100,000 IQD sale on `Pay By Qi` (`1%`) and `FIB` (`1%` cards / `0.5%` QR link)."""
+    """Local 100,000 IQD sale on `Pay By Qi` (`1%`) and `Qi Wallet` / `SuperQi` QR (`0%` Qi / `0.5%` other local)."""
 
     def construct(self):
         p = plate("s81d_local_card_sale.jpg", darken=0.50, tint=0.38)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "ثانياً: البطاقة المحلية",
+            "ثانياً: المحلي والمحفظة",
             accent=TEAL,
-            title_size=48,
+            title_size=46,
         )
         kpis = card_row(
             [
@@ -555,7 +555,7 @@ class S81dLocal(ShotScene):
                 ),
                 kpi_badge(
                     "500 دينار",
-                    "رابط دفع محلي",
+                    "بطاقة بالرمز",
                     unit="يبقى 99,500",
                     accent=SKY,
                     icon_name="credit-card-fill",
@@ -570,13 +570,13 @@ class S81dLocal(ShotScene):
             rtl=True,
         )
         gateway_chip = label_plate(
-            ar("Pay By Qi · FIB", size=38, color=TEAL, allow_latin=True),
+            ar("Pay By Qi · Qi Wallet", size=38, color=TEAL, allow_latin=True),
             color=TEAL,
             pad_x=0.22,
             pad_y=0.06,
         )
         fee_note = big(
-            f"بطاقة {ar_numeric_expr('1%')} · رابط دفع {ar_numeric_expr('0.5%')}",
+            f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
             size=38,
             color=TEAL,
         )
@@ -591,7 +591,7 @@ class S81dLocal(ShotScene):
 
 
 class S81d2Small(ShotScene):
-    """Small ticket (< 5,000 IQD) on `Pay By Qi`: 0 IQD locally + merchant onboarding requirements."""
+    """Small ticket (< 5,000 IQD) on `Pay By Qi` / `Qi Wallet`: 0 IQD locally + merchant onboarding requirements."""
 
     def construct(self):
         p = plate("s81d2_small_ticket_fee.jpg", darken=0.48, tint=0.44)
@@ -625,7 +625,7 @@ class S81d2Small(ShotScene):
         )
         row = card_row([kpi, detail], buff=0.26, aligned_edge=UP, rtl=True)
         qi_tag = label_plate(
-            ar("Pay By Qi · Qi Gateway", size=38, color=TEAL, allow_latin=True),
+            ar("Pay By Qi · Qi Wallet", size=38, color=TEAL, allow_latin=True),
             color=TEAL,
             pad_x=0.24,
             pad_y=0.06,
@@ -640,49 +640,49 @@ class S81d2Small(ShotScene):
 
 
 class S81eAlternatives(ShotScene):
-    """Three licensed Iraqi gateway alternatives (`FIB`, `ZainCash`, `AsiaPay`) in height-equalized RTL glass cards."""
+    """Three verified Qi merchant channels (`Pay By Qi`, `Qi Wallet`, `SuperQi`) in height-equalized RTL glass cards."""
 
     def construct(self):
         p = plate("s81e_merchant_alternatives.jpg", darken=0.48, tint=0.40)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "بوابات عراقية مرخّصة بالسوق",
+            "قنوات كي للتاجر والمحفظة",
             accent=GOLD,
-            title_size=44,
+            title_size=46,
         )
         cards = [
             _latin_title_glass_card(
-                "FIB",
-                body=f"بوابة {ar_numeric_expr('1%')} · رابط {ar_numeric_expr('0.5%')}",
+                "Pay By Qi",
+                body=f"محلي {ar_numeric_expr('1%')} · دولي {ar_numeric_expr('2%')}–{ar_numeric_expr('2.75%')}",
                 accent=TEAL,
-                icon_name="shield-lock-fill",
-                width=3.20,
+                icon_name="credit-card-fill",
+                width=3.15,
                 min_height=2.25,
                 title_size=38,
                 body_size=38,
             ),
             _latin_title_glass_card(
-                "ZainCash",
-                body="محفظة وبوابة · بعقد تاجر",
+                "Qi Wallet",
+                body=f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
                 accent=GOLD,
                 icon_name="shop-window",
-                width=3.20,
+                width=3.15,
                 min_height=2.25,
                 title_size=38,
                 body_size=38,
             ),
             _latin_title_glass_card(
-                "AsiaPay",
-                body="بوابة دينار · بعقد تاجر",
+                "SuperQi",
+                body=f"{ar_numeric_expr('1%')} + منصة {ar_numeric_expr('2%')}–{ar_numeric_expr('6%')}",
                 accent=SKY,
-                icon_name="file-earmark-text-fill",
-                width=3.20,
+                icon_name="shield-lock-fill",
+                width=3.15,
                 min_height=2.25,
                 title_size=38,
                 body_size=38,
             ),
         ]
-        row = card_row(cards, buff=0.14, aligned_edge=UP, rtl=True)
+        row = card_row(cards, buff=0.12, aligned_edge=UP, rtl=True)
         grid.place_in_body(row, header_mob=hdr, gap=0.18)
         cine(self, p, None, [hdr, row], motion=pulse(*cards))
 
