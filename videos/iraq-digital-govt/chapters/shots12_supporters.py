@@ -5,7 +5,7 @@ from manim import DOWN, RIGHT, Group, ThreeDScene
 
 from chapters._helpers import (
     CH11_PLATES,
-    cine_linear_hud as cine,
+    cine_linear_hud as _cine_linear_hud,
     comparison_columns,
     glass_card,
     icon_label_list,
@@ -14,13 +14,26 @@ from chapters._helpers import (
     rtl_grid,
     rtl_row,
 )
+from components.arabic import ar_numeric_expr
 from components.cards import framed_labeled_photo
 from components.shot_helpers import mobile_portrait_card
+from components.sync import ShotScene
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
 photo_card = CH11_PLATES.photo_card_framed
+
+
+def cine(scene, *args, **kwargs):
+    """Linear HUD wrapper that registers the persistent logo for ShotScene lint."""
+    res = _cine_linear_hud(scene, *args, **kwargs)
+    if not getattr(scene, "animate_mode", False) and getattr(scene, "mobjects", None):
+        logo = scene.mobjects[-1]
+        if getattr(logo, "z_index", 0) == 60:
+            logo.set_z_index(1000)
+            scene._logo_mob = logo
+    return res
 
 
 def _hdr_kw(grid, hdr):
@@ -32,7 +45,7 @@ def _hdr_kw(grid, hdr):
 
 
 # ================================================================ chapter 12
-class S93ScatteredFields(ThreeDScene):
+class S93ScatteredFields(ShotScene, ThreeDScene):
     """Three prior-home digital portfolios previously under the Prime Minister's Office."""
 
     def construct(self):
@@ -98,7 +111,7 @@ class S93ScatteredFields(ThreeDScene):
         )
 
 
-class S93bAhmedKazem(ThreeDScene):
+class S93bAhmedKazem(ShotScene, ThreeDScene):
     """Supporters' voice (Ahmed Kazem, Al-Sabah): bordered portrait paired beside RTL quote card."""
 
     def construct(self):
@@ -152,7 +165,7 @@ class S93bAhmedKazem(ThreeDScene):
         )
 
 
-class S94NoMinisterNoBudget(ThreeDScene):
+class S94NoMinisterNoBudget(ShotScene, ThreeDScene):
     """Three institutional bottlenecks cited by supporters before the ministry."""
 
     def construct(self):
@@ -209,7 +222,7 @@ class S94NoMinisterNoBudget(ThreeDScene):
         )
 
 
-class S95MinisterSolved(ThreeDScene):
+class S95MinisterSolved(ShotScene, ThreeDScene):
     """Uniform framed minister portrait paired with solved vs remaining RTL checklist."""
 
     def construct(self):
@@ -256,7 +269,7 @@ class S95MinisterSolved(ThreeDScene):
         )
 
 
-class S96DedicatedMinistry(ThreeDScene):
+class S96DedicatedMinistry(ShotScene, ThreeDScene):
     """Two core promises of a dedicated ministry: data linking & legislation updates."""
 
     def construct(self):
@@ -302,7 +315,7 @@ class S96DedicatedMinistry(ThreeDScene):
         )
 
 
-class S97SignatureLaw2012(ThreeDScene):
+class S97SignatureLaw2012(ShotScene, ThreeDScene):
     """2012 e-signature law + ~13 sleeping years without executive instructions."""
 
     def construct(self):
@@ -316,33 +329,33 @@ class S97SignatureLaw2012(ThreeDScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("قانون نام سنين", accent=GOLD, title_size=54)
+        hdr = g.header_zone("قانون نام سنين", accent=GOLD, title_size=50)
         kpi = kpi_badge(
             "13 سنة",
             "قانون التوقيع الإلكتروني بلا تعليمات",
             accent=GOLD,
             icon_name="clock-history",
-            value_size=68,
+            value_size=62,
             label_size=38,
-            width=6.8,
+            width=6.6,
             opacity=0.82,
         )
         bar = progress_bar_rtl(
             "فترة الانتظار من 2012 إلى 2025",
             1.0,
-            value_text="2012 – 2025",
+            value_text=ar_numeric_expr("2012 – 2025"),
             color=CORAL,
-            width=6.8,
-            height=0.28,
+            width=6.6,
+            height=0.24,
             label_size=38,
         )
-        stack = Group(kpi, bar).arrange(DOWN, buff=0.45, aligned_edge=RIGHT)
-        g.place_in_body(stack, header_mob=hdr, gap=0.34, align="RIGHT")
+        stack = Group(kpi, bar).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
+        g.place_in_body(stack, header_mob=hdr, gap=0.22, align="RIGHT")
         stack.align_to(hdr, RIGHT)
         cine(self, p, hdr, [(kpi, "pop"), (bar, "rise")], **_hdr_kw(g, hdr))
 
 
-class S98Instructions2025(ThreeDScene):
+class S98Instructions2025(ShotScene, ThreeDScene):
     """Instructions No. 1 of 2025 issued by MoC vs absent new ministry (zero ring overlap)."""
 
     def construct(self):
@@ -386,7 +399,7 @@ class S98Instructions2025(ThreeDScene):
         )
 
 
-class S99MarketActivation(ThreeDScene):
+class S99MarketActivation(ShotScene, ThreeDScene):
     """Legislation on paper vs unknown actual market adoption."""
 
     def construct(self):
@@ -432,7 +445,7 @@ class S99MarketActivation(ThreeDScene):
         )
 
 
-class S100CompetitorNotUnifier(ThreeDScene):
+class S100CompetitorNotUnifier(ShotScene, ThreeDScene):
     """Unifier vs competitor across the three existing digital/monetary institutions."""
 
     def construct(self):
@@ -508,7 +521,7 @@ class S100CompetitorNotUnifier(ThreeDScene):
         )
 
 
-class S101PowersUnsettled(ThreeDScene):
+class S101PowersUnsettled(ShotScene, ThreeDScene):
     """Three framed photo cards showing why ministerial powers remain unsettled."""
 
     def construct(self):

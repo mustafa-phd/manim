@@ -6,7 +6,7 @@ from manim import DOWN, RIGHT, Circle, Group, RoundedRectangle, ThreeDScene
 from chapters._helpers import (
     CH11_PLATES,
     ar_paragraph,
-    cine_linear_hud as cine,
+    cine_linear_hud as _cine_linear_hud,
     comparison_columns,
     glass_card,
     icon_label_list,
@@ -15,6 +15,8 @@ from chapters._helpers import (
     rtl_row,
 )
 from components.shot_helpers import mobile_portrait_card
+from components.cards import equalize_card_heights
+from components.sync import ShotScene
 from components.tokens import C, ensure_contrast
 from pipeline.common import (
     CORAL,
@@ -31,6 +33,17 @@ CREAM = C.CREAM
 glow = CH11_PLATES.glow_mob
 
 
+def cine(scene, *args, **kwargs):
+    """Linear HUD wrapper that registers the persistent logo for ShotScene lint."""
+    res = _cine_linear_hud(scene, *args, **kwargs)
+    if not getattr(scene, "animate_mode", False) and getattr(scene, "mobjects", None):
+        logo = scene.mobjects[-1]
+        if getattr(logo, "z_index", 0) == 60:
+            logo.set_z_index(1000)
+            scene._logo_mob = logo
+    return res
+
+
 def _hdr_kw(grid, hdr):
     """Keep `cine()` headline aligned flush to the RTLGrid header position."""
     return {
@@ -40,7 +53,7 @@ def _hdr_kw(grid, hdr):
 
 
 # ================================================================ chapter 11
-class S87SensitiveTransfer(ThreeDScene):
+class S87SensitiveTransfer(ShotScene, ThreeDScene):
     """Three sensitive data streams converging on a unified application."""
 
     def construct(self):
@@ -53,13 +66,14 @@ class S87SensitiveTransfer(ThreeDScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("بيانات حساسة تحت تطبيق واحد", accent=CORAL, title_size=50)
+        hdr = g.header_zone("بيانات حساسة تحت تطبيق واحد", accent=CORAL, title_size=48)
         hub = glass_card(
-            "تطبيق حكومي موحّد يجمع ثلاثة مسارات حساسة",
+            "تطبيق موحّد لثلاثة مسارات حساسة",
             accent=CORAL,
             icon_name="phone-fill",
             width=10.4,
-            min_height=1.05,
+            min_height=0.76,
+            max_height=1.05,
             title_size=38,
             opacity=0.80,
             accent_bar="right",
@@ -70,41 +84,48 @@ class S87SensitiveTransfer(ThreeDScene):
                 body="خرائط ومواقع",
                 accent=TEAL,
                 icon_name="geo-alt-fill",
-                width=3.25,
-                min_height=1.95,
-                title_size=40,
+                width=3.30,
+                min_height=1.40,
+                max_height=2.05,
+                title_size=38,
                 body_size=38,
                 opacity=0.80,
                 accent_bar="right",
+                content_align="top",
             ),
             glass_card(
                 "سيبرانية",
                 body="بنى وأمن رقمي",
                 accent=SKY,
                 icon_name="shield-lock-fill",
-                width=3.25,
-                min_height=1.95,
-                title_size=40,
+                width=3.30,
+                min_height=1.40,
+                max_height=2.05,
+                title_size=38,
                 body_size=38,
                 opacity=0.80,
                 accent_bar="right",
+                content_align="top",
             ),
             glass_card(
                 "مواطنين",
                 body="هويات وسجلات",
                 accent=GOLD,
                 icon_name="people-fill",
-                width=3.25,
-                min_height=1.95,
-                title_size=40,
+                width=3.30,
+                min_height=1.40,
+                max_height=2.05,
+                title_size=38,
                 body_size=38,
                 opacity=0.80,
                 accent_bar="right",
+                content_align="top",
             ),
         ]
-        streams = rtl_row(*stream_cards, buff=0.32)
-        body = Group(hub, streams).arrange(DOWN, buff=0.38, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.32)
+        equalize_card_heights(stream_cards)
+        streams = rtl_row(*stream_cards, buff=0.24)
+        body = Group(hub, streams).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.14)
         cine(
             self,
             p,
@@ -114,7 +135,7 @@ class S87SensitiveTransfer(ThreeDScene):
         )
 
 
-class S88FearNotTransfer(ThreeDScene):
+class S88FearNotTransfer(ShotScene, ThreeDScene):
     """Sectoral controls vs absent general personal-data protection law."""
 
     def construct(self):
@@ -159,7 +180,7 @@ class S88FearNotTransfer(ThreeDScene):
         )
 
 
-class S89WhoSeesData(ThreeDScene):
+class S89WhoSeesData(ShotScene, ThreeDScene):
     """CCTV left bleed; three right-aligned accountability questions."""
 
     def construct(self):
@@ -194,7 +215,7 @@ class S89WhoSeesData(ThreeDScene):
         )
 
 
-class S90OneRoofOneApp(ThreeDScene):
+class S90OneRoofOneApp(ShotScene, ThreeDScene):
     """Iraq Pass (`عراق باس`) standout studio infographic: digital ID pass + 3D phone + RTL capabilities."""
 
     def construct(self):
@@ -252,7 +273,7 @@ class S90OneRoofOneApp(ThreeDScene):
         )
 
 
-class S91DraftOnly(ThreeDScene):
+class S91DraftOnly(ShotScene, ThreeDScene):
     """Realistic 3D hardware smartphone paired with RTL legal-gap list."""
 
     def construct(self):
@@ -312,7 +333,7 @@ class S91DraftOnly(ThreeDScene):
         )
 
 
-class S92NoDate(ThreeDScene):
+class S92NoDate(ShotScene, ThreeDScene):
     """Dark-indigo institutional 12-month schedule panel paired with unannounced-deadline cards."""
 
     def construct(self):
@@ -420,7 +441,7 @@ class S92NoDate(ThreeDScene):
         )
 
 
-class S92bDataGovernance(ThreeDScene):
+class S92bDataGovernance(ShotScene, ThreeDScene):
     """Supreme Committee data governance framework (17 Dec 2026) with mobile-safe portrait card."""
 
     def construct(self):
