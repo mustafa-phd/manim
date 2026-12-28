@@ -1,33 +1,33 @@
-"""Chapter 1 (S01–S08) — Ground-up RTL Studio Rebuild (Wave 34D).
+"""Chapter 1 (S01–S08) — Ground-up RTL Documentary Rebuild.
 
-Every shot is composed from scratch on `RTLGrid` within strict 10% side margins /
-80% safe width (`SAFE_CONTENT_WIDTH = 11.38`, `SIDE_MARGIN = 1.42`) and above the
-bottom-15% mobile caption floor (`y >= -2.55`), enforcing:
-- Strict Primary > Secondary visual & typographic scale hierarchy
-- Strict RTL spatial hierarchy (Primary = RIGHT, Secondary = LEFT)
-- Atomic same-line 1.33x icon+text alignment and zero 2-line wrapping on
-  single-line headings, subtitles, bullets, and dual-color inline metric+unit lockups
-- Open ~210° `speedometer_gauge` + `animate_speedometer_gauge` for GTMI 2025
-- Seamless zero-box blended 16:9 photographic composite for `S06Title`
+Every shot is composed cleanly from scratch on `RTLGrid` within strict 10% margins /
+80% safe content width (`SAFE_CONTENT_WIDTH = 11.38`, `SIDE_MARGIN = 1.42`), enforcing:
+- Unified institutional focus on وزارة الاقتصاد الرقمي والحوكمة (zero unrelated app/cloud spam)
+- Clear Primary > Secondary visual & typographic scale hierarchy in RTL (Primary = RIGHT, Secondary = LEFT)
+- Crisp dual-color single-baseline RTL metric lockups (`590 قرار وزاري` / `76 قرار نيابي`)
+- Commanding enlarged 2:3 speaker portraits filling the 80% safe canvas with zero icon clutter
+- Full-frame GTMI 2025 speedometer gauges with side-placed RTL labels for neighbors
+- Seamless 4K Babylonian cuneiform clay tablet (RIGHT) into CPU processor (LEFT) composite
+- Clean box-free split-page contrast with crisp vertical divider for `S07NameShrink`
 """
 from __future__ import annotations
 
 from functools import partial
+from pathlib import Path
 
 from episode_facts import CABINET_DECISION_AR, GTMI_IRAQ_SCORE
-from manim import DOWN, RIGHT, UP, Group
+from manim import DOWN, RIGHT, UP, Group, ImageMobject, Line, SurroundingRectangle, VGroup
 from manim.utils.rate_functions import ease_out_cubic
 
 from chapters._helpers import (
     ChapterPlateEngine,
+    ar_bullets,
+    ar_numbered_list,
     ar_title,
     chapter_plate,
     cue_word_timestamps,
     framed_portrait_clean,
-    glass_card,
     icon_label_block,
-    icon_label_list,
-    kpi_badge,
     kpi_row_rtl,
     lock_2d_hud,
     rtl_grid,
@@ -35,7 +35,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import pop_in
-from components.cards import card_row
+from components.badges import build_inline_metric_unit, divider, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.shot_helpers import cine, kb_wait
 from components.tokens import C, SAFE_CONTENT_WIDTH
@@ -43,71 +43,88 @@ from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, ensure_logo, store_sh
 
 _plate = partial(chapter_plate, engine=None)
 _ROOT_PLATES = ChapterPlateEngine("", cache_subdir="graded", center_mode=False)
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_MINISTRY_EMBLEM_PATH = _REPO_ROOT / "assets" / "emblems" / "modeg-icon.jpg"
+
+
+def _ministry_emblem_plaque(height: float = 3.95, border: str = GOLD):
+    """Crisp bordered institutional emblem plaque for وزارة الاقتصاد الرقمي والحوكمة."""
+    img = ImageMobject(str(_MINISTRY_EMBLEM_PATH))
+    img.scale_to_fit_height(height)
+    frame = SurroundingRectangle(
+        img,
+        buff=0.03,
+        color=border,
+        stroke_width=8,
+        corner_radius=0.16,
+    )
+    return Group(img, frame)
 
 
 class S01Hook(ShotScene):
-    """0–20s opening hook: citizen transactions & money at stake, 3 headline
-    promises (عراق باس / الحوسبة السحابية / كوكل كلاود), and Zeigarnik open loop."""
+    """0–20s opening hook: authoritative institutional framing of وزارة الاقتصاد الرقمي والحوكمة
+    over Baghdad's Tigris skyline with official Ministry emblem on RIGHT and clear stakes on LEFT."""
 
-    REPLACED_LEGACY_PLATE = "oil.jpg"
-    PRIMARY_PLATE = "ch02_04/scene_s09.jpg"
+    PRIMARY_PLATE = "baghdad_clean.jpg"
 
     def build(self):
-        plate = _plate(S01Hook.PRIMARY_PLATE, darken=0.38, tint=0.26)
+        plate = _plate(S01Hook.PRIMARY_PLATE, darken=0.34, tint=0.30)
         grid = rtl_grid()
         hdr = grid.header_zone(
+            "وزارة الحوكمة والاقتصاد الرقمي",
+            accent=GOLD,
+            title_size=50,
+        )
+
+        emblem = _ministry_emblem_plaque(height=3.35, border=GOLD)
+
+        ministry_name = ar_title(
             "معاملتك وفلوسك على المحك",
-            accent=GOLD,
-            title_size=52,
+            size=42,
+            color=GOLD,
+            max_width=7.45,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
         )
-
-        c_pass = icon_label_block(
-            "عراق باس",
-            subtitle="تطبيق موحد",
-            accent=TEAL,
-            icon_name="phone-fill",
-            max_width=5.30,
-            title_size=44,
-            sub_size=38,
+        rule = divider(color=GOLD, width=7.30, stroke_width=3.5, opacity=0.85)
+        stakes = ar_bullets(
+            [
+                "تختصر الورق والمراجعات؟",
+                "أم تفرض رسوماً ومناصب؟",
+            ],
+            size=38,
+            color=C.CREAM,
+            bullet_color=TEAL,
+            max_width=7.45,
+            item_buff=0.28,
         )
-        c_cloud = icon_label_block(
-            "السحابة",
-            subtitle="سحابة وطنية",
-            accent=SKY,
-            icon_name="cloud-fill",
-            max_width=5.30,
-            title_size=44,
-            sub_size=38,
+        loop_line = fit_arabic_text(
+            "منو يدفع… ومنو يستفيد؟",
+            max_width=7.45,
+            size=40,
+            color=C.GOLD_LIGHT,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
         )
-        c_google = icon_label_block(
-            "كوكل كلاود",
-            subtitle="اتفاقيات سحابية",
-            accent=GOLD,
-            icon_name="hdd-stack-fill",
-            max_width=10.8,
-            title_size=44,
-            sub_size=38,
+        left_col = rtl_stack(ministry_name, rule, stakes, loop_line, buff=0.28, aligned_edge=RIGHT)
+        split = grid.split(
+            emblem,
+            left_col,
+            buff=0.42,
+            header_mob=hdr,
+            gap=0.18,
+            equalize_heights=False,
+            enforce_hierarchy=False,
         )
-        top_promises = Group(c_cloud, c_pass).arrange(RIGHT, buff=0.90, aligned_edge=UP)
-
-        loop_card = glass_card(
-            "الحكم: منو يدفع… ومنو يستفيد؟",
-            accent=GOLD,
-            icon_name="bank",
-            width=11.0,
-            min_height=0.95,
-            height_budget=1.18,
-            title_size=40,
-            accent_bar="right",
-        )
-
-        body = rtl_stack(top_promises, c_google, loop_card, buff=0.20, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.14, align="CENTER", valign="CENTER")
-        return plate, hdr, (c_pass, c_cloud, c_google, loop_card)
+        return plate, hdr, (emblem, ministry_name, rule, stakes, loop_line, split)
 
     def construct(self):
-        plate, hdr, (c_pass, c_cloud, c_google, loop_card) = self.build()
-        chunks = [hdr, c_pass, c_cloud, c_google, loop_card]
+        plate, hdr, (emblem, ministry_name, rule, stakes, loop_line, _split) = self.build()
+        identity_grp = Group(ministry_name, rule)
+        chunks = [hdr, emblem, identity_grp, stakes, loop_line]
 
         def _animate(scene, _placed_head):
             if hasattr(scene, "cue_sound"):
@@ -117,24 +134,24 @@ class S01Hook(ShotScene):
             lock_2d_hud(scene, plate)
 
             cue_times = getattr(scene, "cue_times", {})
-            frame1_rt = scene.dur("s01.plate", cap=0.38) if "s01.plate" in cue_times else 0.38
+            frame1_rt = scene.dur("s01.plate", cap=0.40) if "s01.plate" in cue_times else 0.40
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
-                pop_in(c_pass, shift=UP * 0.14),
-                pop_in(c_cloud, shift=UP * 0.14),
+                pop_in(emblem, shift=UP * 0.16),
+                pop_in(identity_grp, shift=UP * 0.14),
                 plate.animate.scale(1.03),
                 run_time=frame1_rt,
                 rate_func=ease_out_cubic,
             )
-            lock_2d_hud(scene, hdr, c_pass, c_cloud)
+            lock_2d_hud(scene, hdr, emblem, identity_grp)
 
             if "s01.google_cloud" in cue_times:
                 kb_wait(scene, plate, "s01.google_cloud")
-                rt = scene.dur("s01.google_cloud", cap=0.45)
+                rt = scene.dur("s01.google_cloud", cap=0.50)
             else:
-                rt = 0.45
-            scene.play(pop_in(c_google, shift=UP * 0.14), run_time=rt, rate_func=ease_out_cubic)
-            lock_2d_hud(scene, c_google)
+                rt = 0.50
+            scene.play(pop_in(stakes, shift=UP * 0.14), run_time=rt, rate_func=ease_out_cubic)
+            lock_2d_hud(scene, stakes)
 
             if "s01.loop" in cue_times:
                 kb_wait(scene, plate, "s01.loop")
@@ -144,25 +161,24 @@ class S01Hook(ShotScene):
             if hasattr(scene, "cue_sound"):
                 scene.cue_sound("alert", label="S01Hook.zeigarnik_open_loop")
             scene.play(
-                pop_in(loop_card, shift=UP * 0.16),
+                pop_in(loop_line, shift=UP * 0.16),
                 run_time=loop_rt,
                 rate_func=ease_out_cubic,
             )
-            lock_2d_hud(scene, loop_card)
+            lock_2d_hud(scene, loop_line)
             store_shot(scene, Group(plate, *chunks))
 
         cine(self, plate, None, chunks, mode="custom", animate_fn=_animate, end_cue="s01.out")
 
 
 class S02NoLaw(ShotScene):
-    """Legal foundation contrast: dual-color single-line 590 + قرار وزاري KPI
-    on RIGHT vs absence of an enabling statute on LEFT."""
+    """Legal foundation contrast: crisp dual-color single-baseline `590 قرار وزاري` (primary)
+    and `76 قرار نيابي` (secondary, number first on RIGHT) above two clean legal/cost gaps."""
 
-    REPLACED_LEGACY_PLATE = "paper.jpg"
     PRIMARY_PLATE = "ch11_14/s113_draft_three_month_deadline.jpg"
 
     def build(self):
-        plate = _plate(S02NoLaw.PRIMARY_PLATE, darken=0.40, tint=0.28)
+        plate = _plate(S02NoLaw.PRIMARY_PLATE, darken=0.38, tint=0.28)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "شنو سند الوزارة القانوني؟",
@@ -170,53 +186,76 @@ class S02NoLaw(ShotScene):
             title_size=52,
         )
 
-        decree_kpi = kpi_badge(
+        primary_metric, _v1, _u1 = build_inline_metric_unit(
             CABINET_DECISION_AR,
-            "وقرار نيابي 76",
             unit="قرار وزاري",
-            accent=GOLD,
+            value_size=76,
+            unit_size=52,
             value_color=GOLD,
             unit_color=C.CREAM,
-            icon_name="bank2",
-            value_size=64,
-            label_size=38,
-            width=8.80,
+            max_width=SAFE_CONTENT_WIDTH,
+            buff=0.40,
+            strict=True,
         )
-        g_law = icon_label_block(
+        secondary_metric, _v2, _u2 = build_inline_metric_unit(
+            "76",
+            unit="قرار نيابي",
+            value_size=52,
+            unit_size=40,
+            value_color=SKY,
+            unit_color=C.TEXT_SOFT,
+            max_width=SAFE_CONTENT_WIDTH,
+            buff=0.34,
+            strict=True,
+        )
+        metrics_block = rtl_stack(primary_metric, secondary_metric, buff=0.32, aligned_edge=RIGHT)
+
+        rule = divider(color=GOLD, width=SAFE_CONTENT_WIDTH - 0.16, stroke_width=3.5, opacity=0.85)
+
+        gap_right = fit_arabic_text(
             "بلا قانون خاص",
-            accent=CORAL,
-            icon_name="shield-fill-x",
-            max_width=5.30,
-            title_size=38,
+            max_width=5.25,
+            size=42,
+            color=CORAL,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
         )
-        g_cost = icon_label_block(
+        v_sep = Line(UP * 0.42, DOWN * 0.42, color=C.BORDER, stroke_width=2.5, stroke_opacity=0.80)
+        gap_left = fit_arabic_text(
             "بلا كلفة معلنة",
-            accent=CORAL,
-            icon_name="cash-coin",
-            max_width=5.30,
-            title_size=38,
+            max_width=5.25,
+            size=42,
+            color=CORAL,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
         )
-        gaps_card = Group(g_cost, g_law).arrange(RIGHT, buff=0.65)
-        split = rtl_stack(decree_kpi, gaps_card, buff=0.38, aligned_edge=RIGHT)
-        grid.place_in_body(split, header_mob=hdr, gap=0.22, align="CENTER", valign="CENTER")
-        return plate, hdr, (decree_kpi, gaps_card, split)
+        gaps_row = VGroup(gap_left, v_sep, gap_right).arrange(RIGHT, buff=0.48)
+
+        body = rtl_stack(metrics_block, rule, gaps_row, buff=0.44, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.22, align="CENTER", valign="CENTER")
+        return plate, hdr, (metrics_block, rule, gaps_row, body)
 
     def construct(self):
-        plate, hdr, (decree_kpi, gaps_card, _split) = self.build()
-        chunks = [hdr, decree_kpi, gaps_card]
+        plate, hdr, (metrics_block, rule, gaps_row, _body) = self.build()
+        chunks = [hdr, metrics_block, rule, gaps_row]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s02.doc")
             scene.play(pop_in(hdr, shift=UP * 0.14), run_time=scene.dur("s02.doc", cap=0.75))
             kb_wait(scene, plate, "s02.hero")
             scene.play(
-                pop_in(decree_kpi, shift=UP * 0.16),
+                pop_in(metrics_block, shift=UP * 0.16),
                 run_time=scene.dur("s02.hero", cap=1.1),
                 rate_func=ease_out_cubic,
             )
             kb_wait(scene, plate, "s02.out")
             scene.play(
-                pop_in(gaps_card, shift=UP * 0.14),
+                pop_in(rule, shift=UP * 0.08),
+                pop_in(gaps_row, shift=UP * 0.14),
                 run_time=min(0.60, scene.dur("s02.out")),
             )
             lock_2d_hud(scene, plate, *chunks)
@@ -226,9 +265,8 @@ class S02NoLaw(ShotScene):
 
 
 class S03Pocket(ShotScene):
-    """Pocket impact & administrative expansion warning: large 1-line title,
-    MP Hayam Al-Yasiri portrait on RIGHT, speaker name prominent, concise
-    single-line icon+text list items on LEFT."""
+    """Pocket impact & administrative expansion warning: commanding enlarged portrait
+    of MP Hayam Al-Yasiri on RIGHT, structured zero-clutter typography filling 80% safe width."""
 
     def build(self):
         plate = _plate("ch02_04/delivery_boxes.jpg", darken=0.38, tint=0.28)
@@ -241,42 +279,52 @@ class S03Pocket(ShotScene):
 
         portrait = framed_portrait_clean(
             "هيام الياسري",
-            width=2.56,
-            height=3.84,
+            width=3.00,
+            height=4.50,
             border=CORAL,
             border_width=10,
             focus=(0.5, 0.20),
         )
         speaker_name = ar_title(
             "هيام الياسري",
-            size=44,
+            size=50,
             color=C.CREAM,
-            max_width=7.9,
+            max_width=7.65,
             alignment="RIGHT",
             max_lines=1,
             strict_single_line=True,
         )
-        points = icon_label_list(
-            [
-                {"icon": "person-badge-fill", "title": "وزيرة اتصالات سابقة", "accent": GOLD},
-                {"icon": "truck", "title": "رسوم ترفع التوصيل", "accent": CORAL},
-                {"icon": "building-fill", "title": "مناصب ومخصصات جديدة", "accent": CORAL},
-            ],
-            accent=CORAL,
-            title_size=38,
-            max_width=7.9,
-            buff=0.22,
-            item_buff=0.22,
-            with_badge=False,
+        speaker_role = fit_arabic_text(
+            "نائبة ووزيرة اتصالات سابقة",
+            max_width=7.65,
+            size=38,
+            color=GOLD,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
         )
-        left_col = rtl_stack(speaker_name, points, buff=0.20, aligned_edge=RIGHT)
+        rule = divider(color=CORAL, width=7.55, stroke_width=3.5, opacity=0.85)
+        points = ar_bullets(
+            [
+                "رسوم ترفع كلفة التوصيل",
+                "مناصب ومخصصات جديدة",
+                "عبء مباشر على جيبك",
+            ],
+            size=38,
+            color=C.CREAM,
+            bullet_color=CORAL,
+            max_width=7.65,
+            item_buff=0.30,
+        )
+        left_col = rtl_stack(speaker_name, speaker_role, rule, points, buff=0.22, aligned_edge=RIGHT)
         split = grid.speaker_split(
             portrait,
             left_col,
             portrait_side="RIGHT",
-            buff=0.50,
+            buff=0.55,
             header_mob=hdr,
-            gap=0.18,
+            gap=0.14,
         )
         return plate, hdr, (left_col, portrait, split)
 
@@ -316,9 +364,8 @@ class S03Pocket(ShotScene):
 
 
 class S04Dollar(ShotScene):
-    """Minister's 'second after oil' pledge framed by the episode's 3-test
-    framework strictly within 80% safe width, upgraded portrait on RIGHT,
-    and single-line atomic icon+text rows on LEFT."""
+    """Minister's 'second after oil' pledge framed by the episode's 3-test framework:
+    commanding enlarged portrait on RIGHT, clean numbered hierarchy filling 80% safe width."""
 
     def build(self):
         plate = _plate("ch02_04/iraqi_dinar_bundles_crop.jpg", darken=0.34, tint=0.26)
@@ -326,52 +373,64 @@ class S04Dollar(ShotScene):
         hdr = grid.header_zone(
             "الثانية بعد النفط؟",
             accent=GOLD,
-            title_size=54,
+            title_size=56,
         )
 
         portrait = framed_portrait_clean(
             "محمد صاحب الدراجي",
-            width=2.56,
-            height=3.84,
+            width=3.00,
+            height=4.50,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.22),
         )
-        speaker_note = icon_label_block(
-            "الوزير محمد الدراجي",
-            accent=GOLD,
-            icon_name="person-badge-fill",
-            max_width=8.0,
-            title_size=42,
-            with_badge=False,
+        speaker_name = ar_title(
+            "محمد صاحب الدراجي",
+            size=50,
+            color=C.CREAM,
+            max_width=7.75,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
         )
-        tests_list = icon_label_list(
+        speaker_role = fit_arabic_text(
+            "وزير الاقتصاد الرقمي",
+            max_width=7.75,
+            size=38,
+            color=GOLD,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        rule = divider(color=GOLD, width=7.65, stroke_width=3.5, opacity=0.85)
+        tests_list = ar_numbered_list(
             [
-                {"icon": "calculator-fill", "title": "الحساب: هل تكفي الأرقام؟", "accent": GOLD},
-                {"icon": "bank2", "title": "القانون على الأرض", "accent": TEAL},
-                {"icon": "phone-fill", "title": "معاملة تخلص من الموبايل", "accent": SKY},
+                "الحساب: تكفي الأرقام؟",
+                "القانون على الأرض",
+                "معاملة من الموبايل",
             ],
-            accent=GOLD,
-            title_size=38,
-            max_width=8.0,
-            buff=0.22,
+            size=38,
+            color=C.CREAM,
+            num_color=GOLD,
+            badge_fill=C.SURFACE_CARD,
+            max_width=7.75,
             item_buff=0.22,
-            with_badge=False,
         )
-        left_col = rtl_stack(speaker_note, tests_list, buff=0.18, aligned_edge=RIGHT)
+        left_col = rtl_stack(speaker_name, speaker_role, rule, tests_list, buff=0.18, aligned_edge=RIGHT)
         split = grid.speaker_split(
             portrait,
             left_col,
             portrait_side="RIGHT",
-            buff=0.48,
+            buff=0.55,
             header_mob=hdr,
-            gap=0.16,
+            gap=0.14,
         )
         return plate, hdr, (left_col, portrait, split)
 
     def construct(self):
-        plate, hdr, (tests_list, portrait, _split) = self.build()
-        chunks = [hdr, portrait, tests_list]
+        plate, hdr, (left_col, portrait, _split) = self.build()
+        chunks = [hdr, portrait, left_col]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s04.hero")
@@ -384,7 +443,7 @@ class S04Dollar(ShotScene):
             )
             kb_wait(scene, plate, "s04.unit")
             scene.play(
-                pop_in(tests_list, shift=UP * 0.16),
+                pop_in(left_col, shift=UP * 0.16),
                 run_time=scene.dur("s04.unit", cap=0.85),
             )
             lock_2d_hud(scene, plate, *chunks)
@@ -404,9 +463,10 @@ class S04Dollar(ShotScene):
 
 
 class S05Gtmi(ShotScene):
-    """World Bank GTMI 2025 benchmark via open ~210° speedometer gauges:
-    Iraq (46.4) LARGE on RIGHT; Saudi Arabia (+99.5) TOP-LEFT & Jordan (+91)
-    BOTTOM-LEFT as TWO SMALLER stacked speedometer gauges."""
+    """World Bank GTMI 2025 benchmark via full-frame speedometer gauges:
+    enlarged Iraq gauge (46.4, no redundant 'العراق' label) on RIGHT;
+    enlarged Saudi Arabia (+99.5) and Jordan (+91) stacked on LEFT with country names
+    positioned to the RIGHT of each dial in RTL."""
 
     def build(self):
         plate = _plate("ch11_14/datacenter.jpg", darken=0.40, tint=0.28)
@@ -419,16 +479,15 @@ class S05Gtmi(ShotScene):
 
         iraq_gauge = speedometer_gauge(
             GTMI_IRAQ_SCORE,
-            "العراق",
+            label=None,
             max_value=100.0,
             value_text=f"{GTMI_IRAQ_SCORE:.1f}",
             is_percent=False,
             size="hero",
-            radius=1.88,
+            radius=2.45,
             arc_span_deg=210.0,
             color=GOLD,
-            value_size=64,
-            label_size=44,
+            value_size=82,
         )
         saudi_gauge = speedometer_gauge(
             99.64,
@@ -437,11 +496,13 @@ class S05Gtmi(ShotScene):
             value_text="+99.5",
             is_percent=False,
             size="compact",
-            radius=0.80,
+            radius=1.28,
             arc_span_deg=200.0,
             color=GREEN,
-            value_size=38,
-            label_size=38,
+            value_size=48,
+            label_size=42,
+            label_position="right",
+            label_buff=0.30,
         )
         jordan_gauge = speedometer_gauge(
             91.40,
@@ -450,20 +511,23 @@ class S05Gtmi(ShotScene):
             value_text="+91",
             is_percent=False,
             size="compact",
-            radius=0.80,
+            radius=1.28,
             arc_span_deg=200.0,
             color=SKY,
-            value_size=38,
-            label_size=38,
+            value_size=48,
+            label_size=42,
+            label_position="right",
+            label_buff=0.30,
         )
-        left_stack = Group(saudi_gauge, jordan_gauge).arrange(DOWN, buff=0.14)
+        left_stack = Group(saudi_gauge, jordan_gauge).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
         split = grid.split(
             iraq_gauge,
             left_stack,
-            buff=0.85,
+            buff=0.52,
             header_mob=hdr,
             gap=0.14,
             equalize_heights=False,
+            enforce_hierarchy=False,
         )
         return plate, hdr, (iraq_gauge, saudi_gauge, jordan_gauge, split)
 
@@ -507,22 +571,24 @@ class S05Gtmi(ShotScene):
 
 
 class S06Title(ShotScene):
-    """Zero-box seamless 16:9 photographic composite of Mesopotamian clay tablet
-    (RIGHT) blending smoothly into 7nm silicon CPU processor (LEFT), with exact
-    1-line Arabic tagline at bottom center."""
+    """Zero-box seamless 16:9 photographic composite of a Babylonian cuneiform clay tablet
+    (RIGHT) blending smoothly into a real CPU processor chip (LEFT), with exact 1-line
+    canonical Arabic tagline anchored at the bottom 10% safe margin."""
 
     def build(self):
         plate = _ROOT_PLATES.split_rel(
             "cuneiform.jpg",
             "cpu_processor.jpg",
-            darken=0.72,
-            tint=0.12,
+            darken=0.76,
+            tint=0.06,
             seam=0.50,
-            rfocus=(0.50, 0.50),
-            lfocus=(0.50, 0.50),
+            rfocus=(0.45, 0.44),
+            lfocus=(0.50, 0.48),
+            rzoom=1.06,
+            lzoom=1.18,
             rsat=1.08,
-            lsat=1.12,
-            scrims=(("top", 0.34, 0.20), ("bottom", 0.90, 0.40)),
+            lsat=1.14,
+            scrims=(("top", 0.22, 0.14), ("bottom", 0.94, 0.40)),
         )
         grid = rtl_grid()
         tagline = ar_title(
@@ -570,11 +636,12 @@ class S06Title(ShotScene):
 
 
 class S07NameShrink(ShotScene):
-    """Parliamentary vote name (including Science & Technology) vs shortened
-    official website title over Ur Ziggurat plate."""
+    """Box-free split-page contrast with a crisp center vertical divider:
+    Parliamentary vote name (RIGHT) vs shortened official website title (LEFT),
+    with primary headings visibly larger than secondary lines."""
 
     def build(self):
-        plate = _plate("ziggurat_first.jpg", darken=0.38, tint=0.28)
+        plate = _plate("ziggurat_first.jpg", darken=0.36, tint=0.28)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ليش اختصروا اسم الوزارة؟",
@@ -582,58 +649,91 @@ class S07NameShrink(ShotScene):
             title_size=52,
         )
 
-        r_col = glass_card(
-            "اسم البرلمان",
-            bullets=[
-                "اقتصاد وحوكمة",
-                "علوم وتكنولوجيا",
-            ],
-            accent=TEAL,
-            icon_name="bank2",
-            width=5.40,
-            min_height=2.2,
-            height_budget=3.0,
-            title_size=42,
-            body_size=38,
-            single_line_bullets=True,
-            accent_bar="right",
-            content_align="top",
+        r_head = ar_title(
+            "تصويت البرلمان",
+            size=54,
+            color=TEAL,
+            max_width=5.15,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
         )
-        l_col = glass_card(
-            "اسم الموقع",
-            bullets=[
-                "اقتصاد وحوكمة",
-                "حذف «العلوم»",
-            ],
-            accent=CORAL,
-            icon_name="exclamation-triangle-fill",
-            width=5.40,
-            min_height=2.2,
-            height_budget=3.0,
-            title_size=42,
-            body_size=38,
-            single_line_bullets=True,
-            accent_bar="right",
-            content_align="top",
+        r_rule = divider(color=TEAL, width=4.80, stroke_width=3.5, opacity=0.90)
+        r_line1 = fit_arabic_text(
+            "اقتصاد وحوكمة",
+            max_width=5.15,
+            size=38,
+            color=C.CREAM,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
         )
-        cols = card_row([r_col, l_col], buff=0.28)
-        grid.place_in_body(cols, header_mob=hdr, gap=0.20)
-        return plate, hdr, (r_col, l_col, cols)
+        r_line2 = fit_arabic_text(
+            "علوم وتكنولوجيا",
+            max_width=5.15,
+            size=38,
+            color=C.TEAL_LIGHT,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        right_side = rtl_stack(r_head, r_rule, r_line1, r_line2, buff=0.28, aligned_edge=RIGHT)
+
+        v_div = Line(UP * 1.85, DOWN * 1.85, color=GOLD, stroke_width=4.0, stroke_opacity=0.90)
+
+        l_head = ar_title(
+            "الموقع الرسمي",
+            size=54,
+            color=CORAL,
+            max_width=5.15,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+        )
+        l_rule = divider(color=CORAL, width=4.80, stroke_width=3.5, opacity=0.90)
+        l_line1 = fit_arabic_text(
+            "اقتصاد وحوكمة",
+            max_width=5.15,
+            size=38,
+            color=C.CREAM,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        l_line2 = fit_arabic_text(
+            "حذف «العلوم»",
+            max_width=5.15,
+            size=38,
+            color=CORAL,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        left_side = rtl_stack(l_head, l_rule, l_line1, l_line2, buff=0.28, aligned_edge=RIGHT)
+
+        split_page = VGroup(left_side, v_div, right_side).arrange(RIGHT, buff=0.50)
+        grid.place_in_body(split_page, header_mob=hdr, gap=0.22, align="CENTER", valign="CENTER")
+        return plate, hdr, (right_side, v_div, left_side, split_page)
 
     def construct(self):
-        plate, hdr, (r_col, l_col, _cols) = self.build()
-        chunks = [hdr, r_col, l_col]
+        plate, hdr, (right_side, v_div, left_side, _split_page) = self.build()
+        chunks = [hdr, right_side, v_div, left_side]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s07.keep")
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
-                pop_in(r_col, shift=UP * 0.16),
+                pop_in(right_side, shift=UP * 0.16),
+                pop_in(v_div, shift=UP * 0.10),
                 run_time=scene.dur("s07.keep", cap=1.0),
             )
             kb_wait(scene, plate, "s07.drop1")
             scene.play(
-                pop_in(l_col, shift=UP * 0.16),
+                pop_in(left_side, shift=UP * 0.16),
                 run_time=scene.dur("s07.drop1", cap=0.9),
                 rate_func=ease_out_cubic,
             )
