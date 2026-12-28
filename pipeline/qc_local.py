@@ -28,6 +28,7 @@ import statistics
 import struct
 import subprocess
 import sys
+import tempfile
 from fractions import Fraction
 from pathlib import Path
 
@@ -121,7 +122,9 @@ DEFAULT_PYTEST_TIMEOUT = 600
 DEFAULT_SOURCES_TIMEOUT = 60
 
 MAX_YT_TITLE_CHARS = 70
+MAX_MOBILE_TITLE_EN_CHARS = 60
 MAX_YT_DESCRIPTION_CHARS = 5000
+MAX_SDH_GAP_S = 900.0
 MAX_YT_TAGS_CHARS = 500
 MAX_YT_THUMBNAIL_BYTES = 2 * 1024 * 1024  # YouTube Studio 2 MB thumbnail upload limit
 MAX_CHAPTER_TITLE_WORDS = 4
@@ -3863,6 +3866,350 @@ def _audit_youtube_thumb_upload_limit(root, deliver_dir, thumb_data):
     }
 
 
+def _audit_caption_compiler_dry_run(root, ep_dir, deliver_label, loc_mod):
+    """Dry-run deterministic AR/EN caption compilation into a temp dir and verify SDH retention & max-gap bounds."""
+    violations = []
+    segments_path = ep_dir / "script_segments.json"
+    if not segments_path.is_file():
+        return {
+            "ok": True,
+            "status": "SKIPPED_MISSING",
+            "violations": [],
+            "warnings": [],
+        }
+
+    meta_path = ep_dir / "metadata_seo.md"
+    try:
+        manifest = loc_mod.load_script_segments(segments_path)
+        expected_sdh = [
+            s for s in (manifest.get("segments") or [])
+            if isinstance(s, dict) and s.get("kind") == "sdh"
+        ]
+        with tempfile.TemporaryDirectory(prefix="qc_captions_dryrun_") as tmp_dir_str:
+            tmp_dir = Path(tmp_dir_str)
+            tmp_script = tmp_dir / "script.txt"
+            tmp_ar_srt = tmp_dir / "captions.ar.srt"
+            tmp_ar_vtt = tmp_dir / "captions.ar.vtt"
+            tmp_en_srt = tmp_dir / "captions.en.srt"
+            tmp_en_vtt = tmp_dir / "captions.en.vtt"
+            tmp_manifest = tmp_dir / "localization_manifest.json"
+
+            ar_res = loc_mod.compile_ar_captions_from_script(
+                script_path=tmp_script,
+                ar_srt_path=tmp_ar_srt,
+                ar_vtt_path=tmp_ar_vtt,
+                segments_path=segments_path,
+                write_script=True,
+                episode_slug=ep_dir.name,
+            )
+            en_manifest = loc_mod.export_en_captions(
+                ar_srt_path=tmp_ar_srt,
+                en_srt_path=tmp_en_srt,
+                en_vtt_path=tmp_en_vtt,
+                manifest_path=tmp_manifest,
+                metadata_seo_path=meta_path,
+                ar_vtt_path=tmp_ar_vtt,
+                episode_slug=ep_dir.name,
+                segments_path=segments_path,
+            )
+            ar_cues = loc_mod.parse_srt(tmp_ar_srt.read_text(encoding="utf-8"))
+            en_cues = loc_mod.parse_srt(tmp_en_srt.read_text(encoding="utf-8"))
+            sync_rep = loc_mod.verify_caption_sync(ar_cues, en_cues)
+            if not sync_rep.get("ok"):
+                violations.extend(
+                    f"dry-run sync error: {e}" for e in (sync_rep.get("errors") or ["sync failed"])[:5]
+                )
+
+            sdh_times = []
+            for a_cue, e_cue in zip(ar_cues, en_cues):
+                ar_clean = " ".join(_BIDI_CTRL_RE.sub("", a_cue.text).split())
+                if ar_clean.startswith("[") and ar_clean.endswith("]"):
+                    t_start = loc_mod.parse_srt_timestamp_seconds(a_cue.start_srt)
+                    sdh_times.append(t_start)
+                    if not (e_cue.text.strip().startswith("[") and e_cue.text.strip().endswith("]")):
+                        violations.append(
+                            f"dry-run SDH cue {a_cue.index} lost bracketed EN marker: {e_cue.text!r}"
+                        )
+            if len(sdh_times) != len(expected_sdh):
+                violations.append(
+                    f"dry-run SDH cue retention failed: compiled {len(sdh_times)} vs declared {len(expected_sdh)}"
+                )
+            elif sdh_times:
+                for prev_t, cur_t in zip(sdh_times, sdh_times[1:]):
+                    gap = cur_t - prev_t
+                    if gap > MAX_SDH_GAP_S:
+                        violations.append(
+                            f"dry-run SDH gap {gap:.1f}s exceeds max bound {MAX_SDH_GAP_S:.1f}s ({prev_t:.1f}s -> {cur_t:.1f}s)"
+                        )
+            if not ar_res.get("passed") or not en_manifest.get("captions_sync", {}).get("ok"):
+                violations.append("dry-run compiler returned non-passing status")
+    except Exception as exc:
+        violations.append(f"{deliver_label} caption compiler dry-run failed: {exc}")
+
+    return {
+        "ok": not violations,
+        "status": "PASS" if not violations else "FAIL",
+        "violations": violations,
+    }
+
+
+def _audit_script_manifest_parity(ep_dir, deliver_label, loc_mod):
+    """Audit script_segments.json <-> script-round36.txt parity, evergreen rules, and absence of script_ar_iq_v1.md."""
+    violations = []
+    dup_mirror = ep_dir / "script_ar_iq_v1.md"
+    if dup_mirror.exists():
+        violations.append(
+            f"Duplicate Arabic script mirror must be removed: {deliver_label}/script_ar_iq_v1.md"
+        )
+
+    segments_path = ep_dir / "script_segments.json"
+    if not segments_path.is_file():
+        return {
+            "ok": not violations,
+            "status": "FAIL" if violations else "SKIPPED_MISSING",
+            "violations": violations,
+        }
+
+    plugin = load_episode_plugin(ep_dir.name, repo_root=ep_dir.parent.parent, required=False)
+    script_name = plugin.script_filename if plugin is not None else "script-round36.txt"
+    script_path = ep_dir / script_name
+
+    try:
+        manifest = loc_mod.load_script_segments(segments_path)
+        compiled_script = loc_mod.compile_script_from_segments(manifest)
+    except Exception as exc:
+        violations.append(f"{deliver_label}/script_segments.json invalid: {exc}")
+        return {"ok": False, "status": "FAIL", "violations": violations}
+
+    if not script_path.is_file():
+        violations.append(f"Missing canonical script {deliver_label}/{script_name}")
+    else:
+        disk_script = script_path.read_text(encoding="utf-8")
+        if disk_script != compiled_script:
+            violations.append(
+                f"{deliver_label}/{script_name} diverges from compiled {deliver_label}/script_segments.json"
+            )
+
+    # Check evergreen policy & zero uncaveated 4,000 staff strings in manifest + episode_config.py
+    ep_cfg_path = ep_dir / "episode_config.py"
+    future_patterns = tuple(getattr(loc_mod, "_FIXED_FUTURE_PROMISE_PATTERNS", ()))
+    scan_targets = [
+        (f"{deliver_label}/script_segments.json", segments_path.read_text(encoding="utf-8")),
+    ]
+    if script_path.is_file():
+        scan_targets.append((f"{deliver_label}/{script_name}", script_path.read_text(encoding="utf-8")))
+    if ep_cfg_path.is_file():
+        scan_targets.append((f"{deliver_label}/episode_config.py", ep_cfg_path.read_text(encoding="utf-8")))
+
+    for label, text in scan_targets:
+        if _FORBIDDEN_GOOGLE_SPELLING_RE.search(text):
+            violations.append(f"{label} contains forbidden Google Arabic spelling; use 'كوكل'")
+        for pat_label, pat in future_patterns:
+            if label.endswith("episode_config.py") and "FIXED_FUTURE_PROMISE_PATTERNS" in text:
+                # Skip regex definitions in FIXED_FUTURE_PROMISE_PATTERNS itself
+                stripped = re.sub(
+                    r"FIXED_FUTURE_PROMISE_PATTERNS\b.*?\n\)", "", text, flags=re.DOTALL
+                )
+            else:
+                stripped = text
+            if pat.search(stripped):
+                violations.append(f"{label} matches forbidden future-date pattern {pat_label!r}")
+
+    for seg in manifest.get("segments") or []:
+        if not isinstance(seg, dict):
+            continue
+        en_txt = str(seg.get("en") or "")
+        for m in re.finditer(r"4,?000", en_txt):
+            prefix = en_txt[max(0, m.start() - 12) : m.start()]
+            if "~" not in prefix and not re.search(r"\b(?:about|approx|est\.?|nearly)\b", prefix, re.IGNORECASE):
+                violations.append(
+                    f"{deliver_label}/script_segments.json [{seg.get('segment_id')}] uncaveated 4,000 in EN: {en_txt!r}"
+                )
+
+    return {
+        "ok": not violations,
+        "status": "PASS" if not violations else "FAIL",
+        "violations": violations,
+    }
+
+
+def _audit_driver_word_cues(ep_dir, deliver_label):
+    """Verify every CH01_WORD_CUES..CH14_WORD_CUES anchor phrase in chapters/drivers.py exists in canonical script."""
+    violations = []
+    drivers_path = ep_dir / "chapters" / "drivers.py"
+    if not drivers_path.is_file():
+        return {"ok": True, "status": "SKIPPED_MISSING", "checked_anchors": 0, "violations": []}
+
+    plugin = load_episode_plugin(ep_dir.name, repo_root=ep_dir.parent.parent, required=False)
+    script_name = plugin.script_filename if plugin is not None else "script-round36.txt"
+    script_path = ep_dir / script_name
+    if not script_path.is_file():
+        return {
+            "ok": False,
+            "status": "FAIL",
+            "checked_anchors": 0,
+            "violations": [f"Missing {deliver_label}/{script_name} for drivers.py anchor check"],
+        }
+
+    script_text = script_path.read_text(encoding="utf-8")
+    tree = ast.parse(drivers_path.read_text(encoding="utf-8"), filename=str(drivers_path))
+    checked = 0
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        for target in node.targets:
+            if isinstance(target, ast.Name) and re.match(r"^CH\d+_WORD_CUES$", target.id):
+                try:
+                    cues_val = ast.literal_eval(node.value)
+                except Exception as exc:
+                    violations.append(f"{deliver_label}/chapters/drivers.py {target.id} not literal: {exc}")
+                    continue
+                for item in cues_val:
+                    if not isinstance(item, (tuple, list)) or len(item) < 2:
+                        continue
+                    cue_id, phrase = str(item[0]), str(item[1])
+                    checked += 1
+                    if phrase not in script_text:
+                        violations.append(
+                            f"{deliver_label}/chapters/drivers.py {target.id}[{cue_id!r}] phrase {phrase!r} not found in {script_name}"
+                        )
+
+    return {
+        "ok": not violations,
+        "status": "PASS" if not violations else "FAIL",
+        "checked_anchors": checked,
+        "violations": violations,
+    }
+
+
+def _audit_title_en_parity(ep_dir, deliver_label):
+    """Verify exact cross-file title_en parity and <= 60-char mobile cap across episode metadata files."""
+    violations = []
+    titles: dict[str, str] = {}
+
+    ep_json_path = ep_dir / "episode.json"
+    if ep_json_path.is_file():
+        try:
+            ep_data = json.loads(ep_json_path.read_text(encoding="utf-8"))
+            titles["episode.json"] = str(ep_data.get("title_en") or "").strip()
+        except Exception as exc:
+            violations.append(f"{deliver_label}/episode.json parse error: {exc}")
+
+    ep_cfg_path = ep_dir / "episode_config.py"
+    if ep_cfg_path.is_file():
+        try:
+            spec = importlib.util.spec_from_file_location("_qc_ep_cfg_title", ep_cfg_path)
+            if spec and spec.loader:
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                titles["episode_config.py"] = str(getattr(mod, "LOCALIZED_TITLE_EN", "") or "").strip()
+        except Exception as exc:
+            violations.append(f"{deliver_label}/episode_config.py import error: {exc}")
+
+    meta_path = ep_dir / "metadata_seo.md"
+    if meta_path.is_file():
+        meta_text = meta_path.read_text(encoding="utf-8")
+        m_en = re.search(r"العنوان\s+الإنجليزي[^\n]*?:\s*`([^`]+)`", meta_text)
+        if m_en:
+            titles["metadata_seo.md"] = m_en.group(1).strip()
+        else:
+            violations.append(f"{deliver_label}/metadata_seo.md missing English title in section 1")
+
+    loc_path = ep_dir / "localization_manifest.json"
+    if loc_path.is_file():
+        try:
+            loc_data = json.loads(loc_path.read_text(encoding="utf-8"))
+            titles["localization_manifest.json"] = str(loc_data.get("localized_title") or "").strip()
+        except Exception as exc:
+            violations.append(f"{deliver_label}/localization_manifest.json parse error: {exc}")
+
+    for src, val in titles.items():
+        if not val:
+            violations.append(f"{deliver_label}/{src} has empty English title")
+        elif len(val) > MAX_MOBILE_TITLE_EN_CHARS:
+            violations.append(
+                f"{deliver_label}/{src} English title length {len(val)} > {MAX_MOBILE_TITLE_EN_CHARS} chars: {val!r}"
+            )
+
+    unique_non_empty = {v for v in titles.values() if v}
+    if len(unique_non_empty) > 1:
+        summary = ", ".join(f"{k}={v!r}" for k, v in sorted(titles.items()))
+        violations.append(f"{deliver_label} cross-file title_en mismatch: {summary}")
+
+    return {
+        "ok": not violations,
+        "status": "PASS" if not violations else "FAIL",
+        "titles": titles,
+        "violations": violations,
+    }
+
+
+def check_episode_facts_caveats(episode_dir=None, repo_root=REPO_ROOT):
+    """Reusable offline audit helper verifying episode_facts.py adoption and Category B staff caveats in shots*.py."""
+    root = Path(repo_root)
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
+    chapters_dir = ep_dir / "chapters"
+    violations = []
+    if not chapters_dir.is_dir():
+        return {"ok": True, "checked_files": 0, "violations": []}
+
+    shot_files = sorted(chapters_dir.glob("shots*.py"))
+    for sf in shot_files:
+        src = sf.read_text(encoding="utf-8")
+        try:
+            tree = ast.parse(src, filename=str(sf))
+        except SyntaxError as exc:
+            violations.append(f"{sf.name}: syntax error: {exc}")
+            continue
+
+        imports_facts = False
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                if any("episode_facts" in alias.name for alias in node.names):
+                    imports_facts = True
+            elif isinstance(node, ast.ImportFrom):
+                if node.module and "episode_facts" in node.module:
+                    imports_facts = True
+                elif any(alias.name == "episode_facts" for alias in node.names):
+                    imports_facts = True
+        if not imports_facts:
+            violations.append(f"{sf.name}: does not import episode_facts.py")
+
+        # Identify docstring nodes so docstrings are not flagged as rendered shot copy
+        docstring_ids = set()
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                if (
+                    node.body
+                    and isinstance(node.body[0], ast.Expr)
+                    and isinstance(node.body[0].value, ast.Constant)
+                    and isinstance(node.body[0].value.value, str)
+                ):
+                    docstring_ids.add(id(node.body[0].value))
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstring_ids:
+                val = node.value
+                for m in re.finditer(r"\b4,?000\b", val):
+                    prefix = val[max(0, m.start() - 12) : m.start()]
+                    if (
+                        "~" not in prefix
+                        and "حوالي" not in prefix
+                        and "نحو" not in prefix
+                        and "تقريباً" not in prefix
+                        and not re.search(r"\b(?:about|approx|est\.?|nearly)\b", prefix, re.IGNORECASE)
+                    ):
+                        violations.append(
+                            f"{sf.name}:{getattr(node, 'lineno', 0)}: uncaveated Category B '4,000' literal {val!r}"
+                        )
+
+    return {
+        "ok": not violations,
+        "checked_files": len(shot_files),
+        "violations": violations,
+    }
+
+
 def _wrap_preview_audit(res, *, strict, force_fail=False):
     """Wrap preview/visual audit dicts with strict FAIL vs non-strict WARN status."""
     if strict or force_fail:
@@ -3953,6 +4300,10 @@ def check_live_delivery_readiness(
         "upload_8k60_checklist": check_8k60_upload_checklist_parity(ep_dir),
         "visual_qc_heuristics": _wrap_preview_audit(vis_qc_res, strict=strict_previews),
         "static_ast_scene_rtl": {**static_ast_res, "status": "PASS" if static_ast_res["ok"] else "FAIL"},
+        "caption_compiler_dry_run": _audit_caption_compiler_dry_run(root, ep_dir, deliver_label, loc_mod),
+        "script_manifest_parity": _audit_script_manifest_parity(ep_dir, deliver_label, loc_mod),
+        "driver_word_cues": _audit_driver_word_cues(ep_dir, deliver_label),
+        "title_en_parity": _audit_title_en_parity(ep_dir, deliver_label),
     }
     all_violations = [v for rec in checks.values() for v in (rec.get("violations") or [])]
     ok = len(all_violations) == 0
