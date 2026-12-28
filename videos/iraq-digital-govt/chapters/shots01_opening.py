@@ -1,33 +1,75 @@
-"""Chapter 1 (S01–S08) — Ground-up RTL Studio Rebuild (Wave 34D).
+"""Chapter 1 (S01–S08) — Ground-up Animated RTL Documentary Rebuild.
 
-Every shot is composed from scratch on `RTLGrid` within strict 10% side margins /
-80% safe width (`SAFE_CONTENT_WIDTH = 11.38`, `SIDE_MARGIN = 1.42`) and above the
-bottom-15% mobile caption floor (`y >= -2.55`), enforcing:
-- Strict Primary > Secondary visual & typographic scale hierarchy
-- Strict RTL spatial hierarchy (Primary = RIGHT, Secondary = LEFT)
-- Atomic same-line 1.33x icon+text alignment and zero 2-line wrapping on
-  single-line headings, subtitles, bullets, and dual-color inline metric+unit lockups
-- Open ~210° `speedometer_gauge` + `animate_speedometer_gauge` for GTMI 2025
-- Seamless zero-box blended 16:9 photographic composite for `S06Title`
+Every shot is composed cleanly from scratch on `RTLGrid` within strict 10% margins /
+80% safe content width (`SAFE_CONTENT_WIDTH = 11.38`, `SIDE_MARGIN = 1.42`), pairing
+concrete visual objects with continuous, multi-layered Manim animations throughout
+every shot duration (zero text-only slides):
+- `S01Hook`: Animated Ministry digital-governance hub (MODEG emblem + rotating orbital
+  telemetry rings + live data conduits + ziggurat plinth + digital progress momentum bar)
+- `S02NoLaw`: Exact dual-color single-baseline `590 قرار وزاري` / `76 قرار نيابي`
+  paired with animated stacked ministerial decree folios, stamping seal, tilting
+  executive balance beam, proportional bars, and dashed hollow missing-law gap
+- `S03Pocket`: Commanding enlarged 2:3 portrait of Hayam Al-Yasiri on RIGHT + animated
+  rising fee-burden bars and flowing dinar outflow chevrons on LEFT
+- `S04Dollar`: Commanding enlarged 2:3 portrait of Mohammed Al-Daraji on RIGHT +
+  animated oil-to-digital revenue conduit, traveling pulses, and growth sparkline
+- `S05Gtmi`: Full-frame animated speedometer gauges with igniting ticks, sweeping
+  needles, outer telemetry halo, live micro-oscillation, and RTL side labels
+- `S06Title`: Seamless 4K Babylonian cuneiform clay tablet (RIGHT) into CPU processor
+  (LEFT) composite with animated luminous seam, cuneiform wedges, and flowing PCB
+  circuit light pulses above the exact 10% bottom safe margin tagline
+- `S07NameShrink`: Box-free split-page with crisp center gold divider AND animated
+  4-pillar-to-2-pillar scope-contraction geometry with crossing arrow and ghost slashes
 """
 from __future__ import annotations
 
+import math
 from functools import partial
+from pathlib import Path
 
 from episode_facts import CABINET_DECISION_AR, GTMI_IRAQ_SCORE
-from manim import DOWN, RIGHT, UP, Group
-from manim.utils.rate_functions import ease_out_cubic
+from manim import (
+    DOWN,
+    LEFT,
+    PI,
+    RIGHT,
+    UP,
+    Arc,
+    Circle,
+    Circumscribe,
+    Create,
+    DashedLine,
+    DashedVMobject,
+    Dot,
+    Flash,
+    Group,
+    GrowFromCenter,
+    GrowFromEdge,
+    ImageMobject,
+    Indicate,
+    LaggedStart,
+    Line,
+    Polygon,
+    RegularPolygon,
+    Rotate,
+    RoundedRectangle,
+    ShowPassingFlash,
+    SurroundingRectangle,
+    UpdateFromAlphaFunc,
+    VGroup,
+    Wiggle,
+)
+from manim.utils.rate_functions import ease_out_cubic, linear, smooth
 
 from chapters._helpers import (
     ChapterPlateEngine,
+    ar_bullets,
+    ar_numbered_list,
     ar_title,
     chapter_plate,
     cue_word_timestamps,
     framed_portrait_clean,
-    glass_card,
     icon_label_block,
-    icon_label_list,
-    kpi_badge,
     kpi_row_rtl,
     lock_2d_hud,
     rtl_grid,
@@ -35,7 +77,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import pop_in
-from components.cards import card_row
+from components.badges import build_inline_metric_unit, divider, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.shot_helpers import cine, kb_wait
 from components.tokens import C, SAFE_CONTENT_WIDTH
@@ -43,71 +85,497 @@ from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, ensure_logo, store_sh
 
 _plate = partial(chapter_plate, engine=None)
 _ROOT_PLATES = ChapterPlateEngine("", cache_subdir="graded", center_mode=False)
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_MINISTRY_EMBLEM_PATH = _REPO_ROOT / "assets" / "emblems" / "modeg-icon.jpg"
+
+
+def _ministry_governance_hub(height: float = 2.80):
+    """Multi-layered animated digital-governance hub anchored to the official MODEG emblem:
+    beveled emblem medallion, concentric rotating orbital rings, 4 radiating data conduits
+    with terminal nodes, and a 3-tier Mesopotamian institutional plinth."""
+    img = ImageMobject(str(_MINISTRY_EMBLEM_PATH))
+    img.scale_to_fit_height(height * 0.56)
+    inner_frame = SurroundingRectangle(
+        img,
+        buff=0.04,
+        color=GOLD,
+        stroke_width=5.5,
+        corner_radius=0.14,
+    )
+    medallion = Group(img, inner_frame)
+
+    r_inner = max(float(inner_frame.width), float(inner_frame.height)) * 0.58
+    r_outer = r_inner + 0.18
+    inner_ring = Circle(
+        radius=r_inner,
+        color=TEAL,
+        stroke_width=3.0,
+        stroke_opacity=0.88,
+    )
+    outer_ring = DashedVMobject(
+        Circle(radius=r_outer, color=GOLD, stroke_width=2.6, stroke_opacity=0.85),
+        num_dashes=22,
+        dashed_ratio=0.55,
+    )
+    arc_top = Arc(
+        radius=r_outer + 0.09,
+        start_angle=PI * 0.12,
+        angle=PI * 0.76,
+        color=SKY,
+        stroke_width=2.8,
+        stroke_opacity=0.82,
+    )
+    arc_bot = Arc(
+        radius=r_outer + 0.09,
+        start_angle=-PI * 0.88,
+        angle=PI * 0.76,
+        color=GOLD,
+        stroke_width=2.8,
+        stroke_opacity=0.82,
+    )
+    rings = VGroup(inner_ring, outer_ring, arc_top, arc_bot)
+    rings.lint_ignore = True
+
+    conduits = VGroup()
+    nodes = VGroup()
+    for sx, sy, col in (
+        (1.0, 1.0, GOLD),
+        (-1.0, 1.0, TEAL),
+        (1.0, -1.0, TEAL),
+        (-1.0, -1.0, SKY),
+    ):
+        p0 = [sx * r_inner * 0.72, sy * r_inner * 0.72, 0.0]
+        p1 = [sx * (r_outer + 0.15), sy * (r_outer + 0.15), 0.0]
+        p2 = [sx * (r_outer + 0.28), sy * (r_outer + 0.15), 0.0]
+        seg_diag = Line(p0, p1, color=col, stroke_width=2.6, stroke_opacity=0.90)
+        seg_flat = Line(p1, p2, color=col, stroke_width=2.6, stroke_opacity=0.90)
+        node_outer = Circle(
+            radius=0.085,
+            color=col,
+            fill_color=C.SURFACE_ELEVATED,
+            fill_opacity=0.96,
+            stroke_width=2.4,
+        ).next_to(seg_flat, RIGHT if sx > 0 else LEFT, buff=0.0)
+        node_core = Dot(point=node_outer.get_center(), radius=0.04, color=col)
+        conduits.add(VGroup(seg_diag, seg_flat))
+        nodes.add(VGroup(node_outer, node_core))
+
+    conduits.lint_ignore = True
+    nodes.lint_ignore = True
+
+    # 3-tier stepped Mesopotamian architectural plinth anchoring the institutional hub
+    tier1 = RoundedRectangle(
+        width=r_outer * 1.15, height=0.11, corner_radius=0.03,
+        fill_color=TEAL, fill_opacity=0.90, stroke_width=0,
+    )
+    tier2 = RoundedRectangle(
+        width=r_outer * 1.55, height=0.12, corner_radius=0.03,
+        fill_color=GOLD, fill_opacity=0.92, stroke_width=0,
+    )
+    tier3 = RoundedRectangle(
+        width=r_outer * 1.95, height=0.13, corner_radius=0.03,
+        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.95, stroke_color=GOLD, stroke_width=2.0,
+    )
+    plinth = VGroup(tier1, tier2, tier3).arrange(DOWN, buff=0.04)
+    orbit_core = Group(rings, conduits, nodes, medallion)
+    plinth.next_to(orbit_core, DOWN, buff=0.14)
+
+    hub = Group(orbit_core, plinth)
+    hub.medallion = medallion
+    hub.inner_frame = inner_frame
+    hub.inner_ring = inner_ring
+    hub.outer_ring = outer_ring
+    hub.arcs = VGroup(arc_top, arc_bot)
+    hub.conduits = conduits
+    hub.nodes = nodes
+    hub.plinth = plinth
+    return hub
+
+
+def _digital_progress_bar(width: float = 6.90):
+    """Concrete animated visual progress gauge highlighting digital citizen services (TEAL, RIGHT)
+    and national digital economy growth (GREEN, LEFT) around a glowing gold fulcrum."""
+    half_w = (width - 0.56) / 2.0
+    right_track = RoundedRectangle(
+        width=half_w, height=0.20, corner_radius=0.09,
+        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.82, stroke_color=TEAL, stroke_width=1.6,
+    )
+    right_fill = RoundedRectangle(
+        width=half_w * 0.82, height=0.16, corner_radius=0.07,
+        fill_color=TEAL, fill_opacity=0.94, stroke_width=0,
+    ).align_to(right_track, LEFT)
+    right_seg = VGroup(right_track, right_fill)
+
+    fulcrum = VGroup(
+        Circle(radius=0.16, color=GOLD, fill_color=C.SURFACE_ELEVATED, fill_opacity=1.0, stroke_width=3.0),
+        Dot(radius=0.06, color=GOLD),
+    )
+
+    left_track = RoundedRectangle(
+        width=half_w, height=0.20, corner_radius=0.09,
+        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.82, stroke_color=GREEN, stroke_width=1.6,
+    )
+    left_fill = RoundedRectangle(
+        width=half_w * 0.78, height=0.16, corner_radius=0.07,
+        fill_color=GREEN, fill_opacity=0.94, stroke_width=0,
+    ).align_to(left_track, RIGHT)
+    left_seg = VGroup(left_track, left_fill)
+
+    bar = VGroup(left_seg, fulcrum, right_seg).arrange(RIGHT, buff=0.10)
+    bar.right_fill = right_fill
+    bar.left_fill = left_fill
+    bar.fulcrum = fulcrum
+    return bar
+
+
+def _decree_vs_law_diagram():
+    """Concrete animated visual diagram for S02NoLaw:
+    stacked ministerial decree folios with stamping official seal (top),
+    tilting executive-heavy balance beam (middle), and dashed hollow missing-law
+    statutory gap with warning cross (bottom)."""
+    sheets = VGroup()
+    for idx in range(4):
+        shade = GOLD if idx == 0 else C.BORDER
+        sheet = RoundedRectangle(
+            width=2.35,
+            height=0.34,
+            corner_radius=0.06,
+            fill_color=C.SURFACE_ELEVATED if idx == 0 else C.SURFACE,
+            fill_opacity=0.95 - idx * 0.08,
+            stroke_color=shade,
+            stroke_width=2.5 if idx == 0 else 1.8,
+        )
+        stroke_line = Line(
+            LEFT * 0.70,
+            RIGHT * 0.55,
+            color=GOLD if idx == 0 else C.TEXT_SOFT,
+            stroke_width=2.2,
+            stroke_opacity=0.85,
+        )
+        sheets.add(VGroup(sheet, stroke_line))
+    sheets.arrange(DOWN, buff=0.06)
+
+    seal_outer = RegularPolygon(
+        n=8,
+        radius=0.28,
+        color=GOLD,
+        fill_color=C.SURFACE_ELEVATED,
+        fill_opacity=0.98,
+        stroke_width=3.0,
+    )
+    seal_inner = Circle(radius=0.14, color=GOLD, fill_color=GOLD, fill_opacity=0.30, stroke_width=2.0)
+    seal_dot = Dot(radius=0.045, color=GOLD)
+    seal = VGroup(seal_outer, seal_inner, seal_dot).next_to(sheets[0], LEFT, buff=-0.18)
+    seal.lint_ignore = True
+    decree_stack = VGroup(sheets, seal)
+
+    # Tilting scale bar showing executive decree weight vs empty statutory side
+    pivot = Polygon(
+        [0.0, 0.20, 0.0],
+        [-0.20, -0.12, 0.0],
+        [0.20, -0.12, 0.0],
+        color=GOLD,
+        fill_color=GOLD,
+        fill_opacity=0.85,
+        stroke_width=1.5,
+    )
+    beam = Line(LEFT * 1.18, RIGHT * 1.18, color=GOLD, stroke_width=3.8)
+    right_pan = Dot(point=beam.get_right(), radius=0.09, color=GOLD)
+    left_pan = Dot(point=beam.get_left(), radius=0.09, color=CORAL)
+    scale_arm = VGroup(beam, right_pan, left_pan)
+    scale_arm.next_to(pivot, UP, buff=0.02)
+    scale_grp = VGroup(scale_arm, pivot)
+
+    # Dashed hollow statutory law slot with warning X
+    connector = DashedLine(UP * 0.22, DOWN * 0.22, color=CORAL, stroke_width=2.6, dash_length=0.09)
+    law_slot = DashedVMobject(
+        RoundedRectangle(
+            width=2.35,
+            height=1.06,
+            corner_radius=0.12,
+            color=CORAL,
+            stroke_width=3.0,
+            stroke_opacity=0.92,
+        ),
+        num_dashes=24,
+        dashed_ratio=0.58,
+    )
+    slash_a = Line([-0.36, 0.28, 0.0], [0.36, -0.28, 0.0], color=CORAL, stroke_width=4.6)
+    slash_b = Line([-0.36, -0.28, 0.0], [0.36, 0.28, 0.0], color=CORAL, stroke_width=4.6)
+    warning_ring = Circle(radius=0.40, color=CORAL, stroke_width=2.4, stroke_opacity=0.78)
+    missing_law = VGroup(law_slot, warning_ring, slash_a, slash_b)
+
+    diagram = VGroup(decree_stack, scale_grp, connector, missing_law).arrange(DOWN, buff=0.16)
+    diagram.sheets = sheets
+    diagram.seal = seal
+    diagram.scale_arm = scale_arm
+    diagram.connector = connector
+    diagram.law_slot = law_slot
+    diagram.warning_x = VGroup(warning_ring, slash_a, slash_b)
+    return diagram
+
+
+def _pocket_drain_visual(width: float = 7.20):
+    """Concrete animated cost-pressure & pocket-drain visual strip for S03Pocket:
+    stylized wallet node (RIGHT) -> pulsing outflow chevrons -> 3 escalating fee-burden bars (LEFT)."""
+    wallet_body = RoundedRectangle(
+        width=0.78, height=0.54, corner_radius=0.10,
+        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_color=GOLD, stroke_width=3.0,
+    )
+    wallet_clasp = RoundedRectangle(
+        width=0.24, height=0.18, corner_radius=0.05,
+        fill_color=GOLD, fill_opacity=0.95, stroke_width=0,
+    ).align_to(wallet_body, LEFT)
+    wallet = VGroup(wallet_body, wallet_clasp)
+
+    chevrons = VGroup()
+    for col in (CORAL, GOLD, CORAL, GOLD):
+        chev = VGroup(
+            Line([0.13, 0.16, 0.0], [-0.11, 0.0, 0.0], color=col, stroke_width=3.4),
+            Line([-0.11, 0.0, 0.0], [0.13, -0.16, 0.0], color=col, stroke_width=3.4),
+        )
+        chevrons.add(chev)
+    chevrons.arrange(RIGHT, buff=0.22)
+    flow_rail = Line(LEFT * 1.05, RIGHT * 1.05, color=CORAL, stroke_width=2.0, stroke_opacity=0.65)
+    flow_rail.lint_ignore = True
+    flow_grp = VGroup(flow_rail, chevrons)
+
+    bar_specs = ((0.26, GOLD), (0.42, C.GOLD_LIGHT), (0.58, CORAL))
+    bars = VGroup()
+    for h_val, col in bar_specs:
+        b = RoundedRectangle(
+            width=0.40, height=h_val, corner_radius=0.06,
+            fill_color=col, fill_opacity=0.95, stroke_width=0,
+        )
+        bars.add(b)
+    bars.arrange(RIGHT, buff=0.16, aligned_edge=DOWN)
+    baseline = Line(LEFT * 0.92, RIGHT * 0.92, color=CORAL, stroke_width=2.2, stroke_opacity=0.85)
+    baseline.next_to(bars, DOWN, buff=0.04)
+    bars_grp = VGroup(bars, baseline)
+
+    strip = VGroup(bars_grp, flow_grp, wallet).arrange(RIGHT, buff=0.44)
+    if strip.width > width:
+        strip.scale_to_fit_width(width)
+    strip.wallet = wallet
+    strip.chevrons = chevrons
+    strip.flow_rail = flow_rail
+    strip.bars = bars
+    return strip
+
+
+def _oil_to_digital_conduit(width: float = 7.30):
+    """Concrete animated Oil-to-Digital revenue conduit for S04Dollar:
+    golden oil-drop node (RIGHT) -> glowing RTL conduit rail with traveling energy nodes ->
+    digital economy chip node + rising 3-step growth sparkline (LEFT)."""
+    oil_ring = Circle(
+        radius=0.28, color=GOLD, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_width=3.0,
+    )
+    oil_drop = Polygon(
+        [0.0, 0.15, 0.0],
+        [0.10, -0.02, 0.0],
+        [0.06, -0.14, 0.0],
+        [-0.06, -0.14, 0.0],
+        [-0.10, -0.02, 0.0],
+        color=GOLD, fill_color=GOLD, fill_opacity=0.94, stroke_width=1.4,
+    )
+    oil_node = VGroup(oil_ring, oil_drop)
+
+    conduit_line = Line(RIGHT * 1.25, LEFT * 1.25, color=GOLD, stroke_width=3.8, stroke_opacity=0.90)
+    pulse_dots = VGroup(
+        Dot(radius=0.065, color=GOLD),
+        Dot(radius=0.065, color=TEAL),
+        Dot(radius=0.065, color=GREEN),
+    ).arrange(RIGHT, buff=0.62)
+    conduit_grp = VGroup(conduit_line, pulse_dots)
+
+    chip_outer = RoundedRectangle(
+        width=0.56, height=0.56, corner_radius=0.08,
+        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_color=TEAL, stroke_width=3.0,
+    )
+    chip_core = RoundedRectangle(
+        width=0.26, height=0.26, corner_radius=0.04,
+        fill_color=TEAL, fill_opacity=0.92, stroke_width=0,
+    )
+    chip_node = VGroup(chip_outer, chip_core)
+
+    spark_seg1 = Line([-0.60, -0.18, 0.0], [-0.20, -0.05, 0.0], color=TEAL, stroke_width=3.6)
+    spark_seg2 = Line([-0.20, -0.05, 0.0], [0.20, 0.04, 0.0], color=GOLD, stroke_width=3.6)
+    spark_seg3 = Line([0.20, 0.04, 0.0], [0.60, 0.24, 0.0], color=GREEN, stroke_width=4.0)
+    spark_tip = Dot(point=spark_seg3.get_end(), radius=0.075, color=GREEN)
+    sparkline = VGroup(spark_seg1, spark_seg2, spark_seg3, spark_tip)
+
+    strip = VGroup(sparkline, chip_node, conduit_grp, oil_node).arrange(RIGHT, buff=0.32)
+    if strip.width > width:
+        strip.scale_to_fit_width(width)
+    strip.oil_node = oil_node
+    strip.conduit_line = conduit_line
+    strip.pulse_dots = pulse_dots
+    strip.chip_node = chip_node
+    strip.sparkline = sparkline
+    return strip
+
+
+def _cuneiform_to_cpu_energy_layer():
+    """Animated luminous vertical seam, cuneiform wedge strokes (RIGHT), and orthogonal
+    CPU circuit bus traces (LEFT) bridging clay tablet into processor chip on S06Title."""
+    seam_line = Line(UP * 2.55, DOWN * 1.45, color=GOLD, stroke_width=3.4, stroke_opacity=0.82)
+    seam_nodes = VGroup(
+        Dot(point=[0.0, 1.85, 0.0], radius=0.08, color=GOLD),
+        Dot(point=[0.0, 0.65, 0.0], radius=0.09, color=TEAL),
+        Dot(point=[0.0, -0.55, 0.0], radius=0.08, color=SKY),
+    )
+
+    # Cuneiform geometric wedge glyphs on RIGHT flowing toward the seam
+    wedges = VGroup()
+    for y_val, col in ((1.85, GOLD), (0.65, C.GOLD_LIGHT), (-0.55, GOLD)):
+        w_head = Polygon(
+            [1.95, y_val + 0.14, 0.0],
+            [2.32, y_val, 0.0],
+            [1.95, y_val - 0.14, 0.0],
+            color=col, fill_color=col, fill_opacity=0.82, stroke_width=1.5,
+        )
+        w_tail = Line([1.95, y_val, 0.0], [0.12, y_val, 0.0], color=col, stroke_width=2.8, stroke_opacity=0.80)
+        wedges.add(VGroup(w_head, w_tail))
+
+    # Orthogonal PCB/CPU circuit traces fanning leftward from the seam across the processor
+    circuits = VGroup()
+    for y0, y1, x_end, col in (
+        (1.85, 2.25, -4.45, GOLD),
+        (0.65, 0.95, -4.75, TEAL),
+        (-0.55, -0.95, -4.35, SKY),
+    ):
+        seg1 = Line([-0.08, y0, 0.0], [-1.55, y0, 0.0], color=col, stroke_width=3.0, stroke_opacity=0.86)
+        seg2 = Line([-1.55, y0, 0.0], [-2.15, y1, 0.0], color=col, stroke_width=3.0, stroke_opacity=0.86)
+        seg3 = Line([-2.15, y1, 0.0], [x_end, y1, 0.0], color=col, stroke_width=3.0, stroke_opacity=0.86)
+        pad = Circle(
+            radius=0.10, color=col, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.95, stroke_width=2.6,
+        ).next_to(seg3, LEFT, buff=0.0)
+        circuits.add(VGroup(seg1, seg2, seg3, pad))
+
+    layer = VGroup(seam_line, seam_nodes, wedges, circuits)
+    layer.lint_ignore = True
+    layer.seam_line = seam_line
+    layer.seam_nodes = seam_nodes
+    layer.wedges = wedges
+    layer.circuits = circuits
+    return layer
+
+
+def _scope_pillars_visual(*, contracted: bool = False):
+    """Concrete animated scope-contraction visual metaphor for S07NameShrink:
+    4 glowing connected teal domain nodes (Parliamentary full scope) vs
+    2 active coral nodes + 2 dashed hollow ghost nodes with coral X slashes (Website cut)."""
+    nodes = VGroup()
+    ghost_slashes = VGroup()
+    links = VGroup()
+    for idx in range(4):
+        is_dropped = contracted and idx >= 2
+        if is_dropped:
+            ring = DashedVMobject(
+                Circle(radius=0.28, color=CORAL, stroke_width=2.4, stroke_opacity=0.65),
+                num_dashes=10,
+                dashed_ratio=0.55,
+            )
+            s1 = Line([-0.20, 0.20, 0.0], [0.20, -0.20, 0.0], color=CORAL, stroke_width=3.8)
+            s2 = Line([-0.20, -0.20, 0.0], [0.20, 0.20, 0.0], color=CORAL, stroke_width=3.8)
+            slash = VGroup(s1, s2)
+            ghost_slashes.add(slash)
+            nodes.add(VGroup(ring, slash))
+        else:
+            col = CORAL if contracted else TEAL
+            ring = Circle(
+                radius=0.28, color=col, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.95, stroke_width=3.2,
+            )
+            core = Dot(radius=0.11, color=col)
+            nodes.add(VGroup(ring, core))
+    nodes.arrange(LEFT, buff=0.44)
+
+    for idx in range(3):
+        p_start = nodes[idx].get_left()
+        p_end = nodes[idx + 1].get_right()
+        if contracted and idx >= 1:
+            lnk = DashedLine(p_start, p_end, color=CORAL, stroke_width=2.2, stroke_opacity=0.55, dash_length=0.08)
+        else:
+            col = CORAL if contracted else TEAL
+            lnk = Line(p_start, p_end, color=col, stroke_width=3.0, stroke_opacity=0.88)
+        links.add(lnk)
+
+    grp = VGroup(links, nodes)
+    grp.nodes = nodes
+    grp.links = links
+    grp.ghost_slashes = ghost_slashes
+    return grp
 
 
 class S01Hook(ShotScene):
-    """0–20s opening hook: citizen transactions & money at stake, 3 headline
-    promises (عراق باس / الحوسبة السحابية / كوكل كلاود), and Zeigarnik open loop."""
+    """0–20s opening hook: constructive, forward-looking institutional digital-governance
+    centerpiece anchored to وزارة الاقتصاد الرقمي over Baghdad's Tigris skyline, with rotating
+    orbital rings, flowing data conduits, ziggurat plinth, and animated digital progress bar."""
 
-    REPLACED_LEGACY_PLATE = "oil.jpg"
-    PRIMARY_PLATE = "ch02_04/scene_s09.jpg"
+    PRIMARY_PLATE = "baghdad_clean.jpg"
 
     def build(self):
-        plate = _plate(S01Hook.PRIMARY_PLATE, darken=0.38, tint=0.26)
+        plate = _plate(S01Hook.PRIMARY_PLATE, darken=0.34, tint=0.30)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "معاملتك وفلوسك على المحك",
+            "وزارة الاقتصاد الرقمي",
             accent=GOLD,
-            title_size=52,
+            title_size=50,
         )
 
-        c_pass = icon_label_block(
-            "عراق باس",
-            subtitle="تطبيق موحد",
-            accent=TEAL,
-            icon_name="phone-fill",
-            max_width=5.30,
-            title_size=44,
-            sub_size=38,
-        )
-        c_cloud = icon_label_block(
-            "السحابة",
-            subtitle="سحابة وطنية",
-            accent=SKY,
-            icon_name="cloud-fill",
-            max_width=5.30,
-            title_size=44,
-            sub_size=38,
-        )
-        c_google = icon_label_block(
-            "كوكل كلاود",
-            subtitle="اتفاقيات سحابية",
-            accent=GOLD,
-            icon_name="hdd-stack-fill",
-            max_width=10.8,
-            title_size=44,
-            sub_size=38,
-        )
-        top_promises = Group(c_cloud, c_pass).arrange(RIGHT, buff=0.90, aligned_edge=UP)
+        hub = _ministry_governance_hub(height=2.80)
 
-        loop_card = glass_card(
-            "الحكم: منو يدفع… ومنو يستفيد؟",
-            accent=GOLD,
-            icon_name="bank",
-            width=11.0,
-            min_height=0.95,
-            height_budget=1.18,
-            title_size=40,
-            accent_bar="right",
+        ministry_name = ar_title(
+            "خطوة نحو دولة رقمية حديثة",
+            size=40,
+            color=GOLD,
+            max_width=7.45,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
         )
-
-        body = rtl_stack(top_promises, c_google, loop_card, buff=0.20, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.14, align="CENTER", valign="CENTER")
-        return plate, hdr, (c_pass, c_cloud, c_google, loop_card)
+        rule = divider(color=GOLD, width=7.20, stroke_width=3.5, opacity=0.88)
+        pillars = ar_bullets(
+            [
+                "خدمات أسرع للمواطن",
+                "ركائز للاقتصاد الرقمي",
+            ],
+            size=38,
+            color=C.CREAM,
+            bullet_color=TEAL,
+            max_width=7.45,
+            item_buff=0.20,
+        )
+        progress_bar = _digital_progress_bar(width=7.10)
+        vision_line = fit_arabic_text(
+            "فرصة لمستقبل رقمي واعد",
+            max_width=7.45,
+            size=40,
+            color=C.GOLD_LIGHT,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        left_col = rtl_stack(
+            ministry_name, rule, pillars, progress_bar, vision_line,
+            buff=0.22,
+            aligned_edge=RIGHT,
+        )
+        split = grid.split(
+            hub,
+            left_col,
+            buff=0.28,
+            header_mob=hdr,
+            gap=0.14,
+            equalize_heights=False,
+            enforce_hierarchy=False,
+        )
+        return plate, hdr, (hub, ministry_name, rule, pillars, progress_bar, vision_line, split)
 
     def construct(self):
-        plate, hdr, (c_pass, c_cloud, c_google, loop_card) = self.build()
-        chunks = [hdr, c_pass, c_cloud, c_google, loop_card]
+        plate, hdr, (hub, ministry_name, rule, pillars, progress_bar, vision_line, _split) = self.build()
+        chunks = [hdr, hub, ministry_name, rule, pillars, progress_bar, vision_line]
 
         def _animate(scene, _placed_head):
             if hasattr(scene, "cue_sound"):
@@ -117,52 +585,84 @@ class S01Hook(ShotScene):
             lock_2d_hud(scene, plate)
 
             cue_times = getattr(scene, "cue_times", {})
-            frame1_rt = scene.dur("s01.plate", cap=0.38) if "s01.plate" in cue_times else 0.38
+            frame1_rt = scene.dur("s01.plate", cap=0.55) if "s01.plate" in cue_times else 0.55
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
-                pop_in(c_pass, shift=UP * 0.14),
-                pop_in(c_cloud, shift=UP * 0.14),
+                GrowFromCenter(hub.medallion),
+                Create(hub.inner_ring),
+                Create(hub.outer_ring),
+                Create(hub.arcs),
+                LaggedStart(*[GrowFromEdge(t, DOWN) for t in hub.plinth], lag_ratio=0.15),
+                pop_in(ministry_name, shift=UP * 0.14),
+                Create(rule),
                 plate.animate.scale(1.03),
                 run_time=frame1_rt,
                 rate_func=ease_out_cubic,
             )
-            lock_2d_hud(scene, hdr, c_pass, c_cloud)
+
+            # Live data conduits trace outward while orbital rings rotate
+            scene.play(
+                LaggedStart(*[Create(c) for c in hub.conduits], lag_ratio=0.14),
+                LaggedStart(*[GrowFromCenter(n) for n in hub.nodes], lag_ratio=0.14),
+                Rotate(hub.outer_ring, angle=PI / 4, rate_func=linear),
+                Rotate(hub.arcs, angle=-PI / 5, rate_func=linear),
+                run_time=0.65,
+            )
 
             if "s01.google_cloud" in cue_times:
                 kb_wait(scene, plate, "s01.google_cloud")
-                rt = scene.dur("s01.google_cloud", cap=0.45)
+                rt = scene.dur("s01.google_cloud", cap=0.75)
             else:
-                rt = 0.45
-            scene.play(pop_in(c_google, shift=UP * 0.14), run_time=rt, rate_func=ease_out_cubic)
-            lock_2d_hud(scene, c_google)
+                rt = 0.70
+            scene.play(
+                LaggedStart(*[pop_in(r, shift=LEFT * 0.22) for r in pillars.rows], lag_ratio=0.22),
+                GrowFromEdge(progress_bar.right_fill, LEFT),
+                GrowFromEdge(progress_bar.left_fill, RIGHT),
+                GrowFromCenter(progress_bar.fulcrum),
+                LaggedStart(*[ShowPassingFlash(c.copy().set_color(C.CREAM), time_width=0.45) for c in hub.conduits], lag_ratio=0.12),
+                Rotate(hub.outer_ring, angle=PI / 4, rate_func=linear),
+                run_time=rt,
+                rate_func=ease_out_cubic,
+            )
 
             if "s01.loop" in cue_times:
                 kb_wait(scene, plate, "s01.loop")
-                loop_rt = scene.dur("s01.loop", cap=0.80)
+                loop_rt = scene.dur("s01.loop", cap=0.90)
             else:
-                loop_rt = 0.70
+                loop_rt = 0.85
             if hasattr(scene, "cue_sound"):
-                scene.cue_sound("alert", label="S01Hook.zeigarnik_open_loop")
+                scene.cue_sound("hero_pop", label="S01Hook.digital_opportunity")
             scene.play(
-                pop_in(loop_card, shift=UP * 0.16),
+                pop_in(vision_line, shift=UP * 0.16),
+                Flash(progress_bar.fulcrum.get_center(), color=GOLD, line_length=0.22, num_lines=10),
+                ShowPassingFlash(hub.inner_frame.copy().set_color(C.CREAM), time_width=0.45),
+                Rotate(hub.outer_ring, angle=PI / 4, rate_func=linear),
+                Rotate(hub.arcs, angle=-PI / 6, rate_func=linear),
+                plate.animate.scale(1.02),
                 run_time=loop_rt,
                 rate_func=ease_out_cubic,
             )
-            lock_2d_hud(scene, loop_card)
+            scene.play(
+                Indicate(vision_line, scale_factor=1.04, color=GOLD),
+                LaggedStart(*[Indicate(n, scale_factor=1.22, color=C.CREAM) for n in hub.nodes], lag_ratio=0.10),
+                Rotate(hub.outer_ring, angle=PI / 6, rate_func=linear),
+                run_time=0.55,
+            )
+            lock_2d_hud(scene, *chunks)
             store_shot(scene, Group(plate, *chunks))
 
         cine(self, plate, None, chunks, mode="custom", animate_fn=_animate, end_cue="s01.out")
 
 
 class S02NoLaw(ShotScene):
-    """Legal foundation contrast: dual-color single-line 590 + قرار وزاري KPI
-    on RIGHT vs absence of an enabling statute on LEFT."""
+    """Legal foundation contrast: exact dual-color single-baseline `590 قرار وزاري` and
+    `76 قرار نيابي` with proportional animated bars, paired with concrete animated stacked
+    ministerial decrees, stamping official seal, tilting balance beam, and dashed hollow law gap."""
 
-    REPLACED_LEGACY_PLATE = "paper.jpg"
     PRIMARY_PLATE = "ch11_14/s113_draft_three_month_deadline.jpg"
 
     def build(self):
-        plate = _plate(S02NoLaw.PRIMARY_PLATE, darken=0.40, tint=0.28)
+        plate = _plate(S02NoLaw.PRIMARY_PLATE, darken=0.38, tint=0.28)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "شنو سند الوزارة القانوني؟",
@@ -170,54 +670,170 @@ class S02NoLaw(ShotScene):
             title_size=52,
         )
 
-        decree_kpi = kpi_badge(
+        primary_metric, _v1, _u1 = build_inline_metric_unit(
             CABINET_DECISION_AR,
-            "وقرار نيابي 76",
             unit="قرار وزاري",
-            accent=GOLD,
+            value_size=74,
+            unit_size=48,
             value_color=GOLD,
             unit_color=C.CREAM,
-            icon_name="bank2",
-            value_size=64,
-            label_size=38,
-            width=8.80,
+            max_width=7.10,
+            buff=0.38,
+            strict=True,
         )
-        g_law = icon_label_block(
+        bar_590_track = RoundedRectangle(
+            width=6.80, height=0.16, corner_radius=0.07,
+            fill_color=C.SURFACE_ELEVATED, fill_opacity=0.80, stroke_width=0,
+        )
+        bar_590_fill = RoundedRectangle(
+            width=6.35, height=0.16, corner_radius=0.07,
+            fill_color=GOLD, fill_opacity=0.95, stroke_width=0,
+        ).align_to(bar_590_track, RIGHT)
+        bar_590 = VGroup(bar_590_track, bar_590_fill)
+
+        secondary_metric, _v2, _u2 = build_inline_metric_unit(
+            "76",
+            unit="قرار نيابي",
+            value_size=50,
+            unit_size=38,
+            value_color=SKY,
+            unit_color=C.TEXT_SOFT,
+            max_width=7.10,
+            buff=0.34,
+            strict=True,
+        )
+        bar_76_track = RoundedRectangle(
+            width=6.80, height=0.14, corner_radius=0.06,
+            fill_color=C.SURFACE_ELEVATED, fill_opacity=0.80, stroke_width=0,
+        )
+        bar_76_fill = RoundedRectangle(
+            width=1.15, height=0.14, corner_radius=0.06,
+            fill_color=SKY, fill_opacity=0.95, stroke_width=0,
+        ).align_to(bar_76_track, RIGHT)
+        bar_76 = VGroup(bar_76_track, bar_76_fill)
+
+        rule = divider(color=GOLD, width=6.80, stroke_width=3.5, opacity=0.85)
+
+        gap_right = fit_arabic_text(
             "بلا قانون خاص",
-            accent=CORAL,
-            icon_name="shield-fill-x",
-            max_width=5.30,
-            title_size=38,
+            max_width=3.65,
+            size=38,
+            color=CORAL,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
         )
-        g_cost = icon_label_block(
+        v_sep = Line(UP * 0.36, DOWN * 0.36, color=C.BORDER, stroke_width=2.5, stroke_opacity=0.80)
+        gap_left = fit_arabic_text(
             "بلا كلفة معلنة",
-            accent=CORAL,
-            icon_name="cash-coin",
-            max_width=5.30,
-            title_size=38,
+            max_width=3.65,
+            size=38,
+            color=CORAL,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
         )
-        gaps_card = Group(g_cost, g_law).arrange(RIGHT, buff=0.65)
-        split = rtl_stack(decree_kpi, gaps_card, buff=0.38, aligned_edge=RIGHT)
-        grid.place_in_body(split, header_mob=hdr, gap=0.22, align="CENTER", valign="CENTER")
-        return plate, hdr, (decree_kpi, gaps_card, split)
+        gaps_row = VGroup(gap_left, v_sep, gap_right).arrange(RIGHT, buff=0.22)
+
+        right_col = rtl_stack(
+            primary_metric, bar_590, secondary_metric, bar_76, rule, gaps_row,
+            buff=0.20,
+            aligned_edge=RIGHT,
+        )
+        legal_diagram = _decree_vs_law_diagram()
+        split = grid.split(
+            right_col,
+            legal_diagram,
+            buff=0.32,
+            header_mob=hdr,
+            gap=0.16,
+            equalize_heights=False,
+            enforce_hierarchy=False,
+        )
+        return (
+            plate,
+            hdr,
+            (
+                primary_metric,
+                bar_590,
+                bar_590_fill,
+                secondary_metric,
+                bar_76,
+                bar_76_fill,
+                rule,
+                gaps_row,
+                legal_diagram,
+                split,
+            ),
+        )
 
     def construct(self):
-        plate, hdr, (decree_kpi, gaps_card, _split) = self.build()
-        chunks = [hdr, decree_kpi, gaps_card]
+        (
+            plate,
+            hdr,
+            (
+                primary_metric,
+                bar_590,
+                bar_590_fill,
+                secondary_metric,
+                bar_76,
+                bar_76_fill,
+                rule,
+                gaps_row,
+                legal_diagram,
+                _split,
+            ),
+        ) = self.build()
+        chunks = [hdr, primary_metric, bar_590, secondary_metric, bar_76, rule, gaps_row, legal_diagram]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s02.doc")
-            scene.play(pop_in(hdr, shift=UP * 0.14), run_time=scene.dur("s02.doc", cap=0.75))
-            kb_wait(scene, plate, "s02.hero")
             scene.play(
-                pop_in(decree_kpi, shift=UP * 0.16),
-                run_time=scene.dur("s02.hero", cap=1.1),
+                pop_in(hdr, shift=UP * 0.14),
+                LaggedStart(*[GrowFromEdge(s, UP) for s in legal_diagram.sheets], lag_ratio=0.14),
+                plate.animate.scale(1.03),
+                run_time=scene.dur("s02.doc", cap=0.75),
                 rate_func=ease_out_cubic,
             )
+            scene.play(
+                GrowFromCenter(legal_diagram.seal),
+                Flash(legal_diagram.seal.get_center(), color=GOLD, line_length=0.20, num_lines=8),
+                run_time=0.40,
+            )
+
+            kb_wait(scene, plate, "s02.hero")
+            scene.play(
+                pop_in(primary_metric, shift=UP * 0.16),
+                GrowFromEdge(bar_590_fill, RIGHT),
+                Create(legal_diagram.scale_arm),
+                run_time=scene.dur("s02.hero", cap=0.80),
+                rate_func=ease_out_cubic,
+            )
+            scene.play(
+                pop_in(secondary_metric, shift=UP * 0.14),
+                GrowFromEdge(bar_76_fill, RIGHT),
+                Rotate(legal_diagram.scale_arm, angle=-0.22, rate_func=ease_out_cubic),
+                ShowPassingFlash(bar_590_fill.copy().set_color(C.CREAM), time_width=0.40),
+                run_time=0.60,
+            )
+
             kb_wait(scene, plate, "s02.out")
             scene.play(
-                pop_in(gaps_card, shift=UP * 0.14),
-                run_time=min(0.60, scene.dur("s02.out")),
+                Create(rule),
+                Create(legal_diagram.connector),
+                Create(legal_diagram.law_slot),
+                Create(legal_diagram.warning_x),
+                pop_in(gaps_row, shift=UP * 0.14),
+                run_time=min(0.75, max(0.55, scene.dur("s02.out"))),
+                rate_func=ease_out_cubic,
+            )
+            scene.play(
+                Wiggle(legal_diagram.warning_x, scale_value=1.12, rotation_angle=0.08),
+                Indicate(gaps_row, scale_factor=1.04, color=CORAL),
+                plate.animate.scale(1.02),
+                run_time=0.50,
             )
             lock_2d_hud(scene, plate, *chunks)
             store_shot(scene, Group(plate, *chunks))
@@ -226,9 +842,9 @@ class S02NoLaw(ShotScene):
 
 
 class S03Pocket(ShotScene):
-    """Pocket impact & administrative expansion warning: large 1-line title,
-    MP Hayam Al-Yasiri portrait on RIGHT, speaker name prominent, concise
-    single-line icon+text list items on LEFT."""
+    """Pocket impact & administrative expansion warning: commanding enlarged portrait
+    of MP Hayam Al-Yasiri on RIGHT, structured typography + animated rising fee-burden bars
+    and flowing dinar outflow chevrons filling the 80% safe frame on LEFT."""
 
     def build(self):
         plate = _plate("ch02_04/delivery_boxes.jpg", darken=0.38, tint=0.28)
@@ -241,48 +857,63 @@ class S03Pocket(ShotScene):
 
         portrait = framed_portrait_clean(
             "هيام الياسري",
-            width=2.56,
-            height=3.84,
+            width=2.84,
+            height=4.26,
             border=CORAL,
             border_width=10,
             focus=(0.5, 0.20),
         )
         speaker_name = ar_title(
             "هيام الياسري",
-            size=44,
+            size=46,
             color=C.CREAM,
-            max_width=7.9,
+            max_width=7.55,
             alignment="RIGHT",
             max_lines=1,
             strict_single_line=True,
         )
-        points = icon_label_list(
-            [
-                {"icon": "person-badge-fill", "title": "وزيرة اتصالات سابقة", "accent": GOLD},
-                {"icon": "truck", "title": "رسوم ترفع التوصيل", "accent": CORAL},
-                {"icon": "building-fill", "title": "مناصب ومخصصات جديدة", "accent": CORAL},
-            ],
-            accent=CORAL,
-            title_size=38,
-            max_width=7.9,
-            buff=0.22,
-            item_buff=0.22,
-            with_badge=False,
+        speaker_role = fit_arabic_text(
+            "نائبة ووزيرة اتصالات سابقة",
+            max_width=7.55,
+            size=38,
+            color=GOLD,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
         )
-        left_col = rtl_stack(speaker_name, points, buff=0.20, aligned_edge=RIGHT)
+        rule = divider(color=CORAL, width=7.45, stroke_width=3.5, opacity=0.88)
+        points = ar_bullets(
+            [
+                "رسوم ترفع كلفة التوصيل",
+                "مناصب ومخصصات جديدة",
+                "عبء مباشر على جيبك",
+            ],
+            size=38,
+            color=C.CREAM,
+            bullet_color=CORAL,
+            max_width=7.55,
+            item_buff=0.12,
+        )
+        pocket_visual = _pocket_drain_visual(width=7.20)
+        left_col = rtl_stack(
+            speaker_name, speaker_role, rule, points, pocket_visual,
+            buff=0.10,
+            aligned_edge=RIGHT,
+        )
         split = grid.speaker_split(
             portrait,
             left_col,
             portrait_side="RIGHT",
-            buff=0.50,
+            buff=0.52,
             header_mob=hdr,
-            gap=0.18,
+            gap=0.12,
         )
-        return plate, hdr, (left_col, portrait, split)
+        return plate, hdr, (speaker_name, speaker_role, rule, points, pocket_visual, portrait, split)
 
     def construct(self):
-        plate, hdr, (left_col, portrait, _split) = self.build()
-        chunks = [hdr, portrait, left_col]
+        plate, hdr, (speaker_name, speaker_role, rule, points, pocket_visual, portrait, _split) = self.build()
+        chunks = [hdr, portrait, speaker_name, speaker_role, rule, points, pocket_visual]
 
         def _animate(scene, _placed_head):
             ensure_logo(scene)
@@ -290,14 +921,37 @@ class S03Pocket(ShotScene):
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
                 pop_in(portrait, shift=UP * 0.16),
+                pop_in(speaker_name, shift=UP * 0.12),
+                pop_in(speaker_role, shift=UP * 0.10),
+                Create(rule),
                 plate.animate.scale(1.04),
-                run_time=scene.dur("s03.q", cap=1.1),
+                run_time=scene.dur("s03.q", cap=1.0),
                 rate_func=ease_out_cubic,
             )
             kb_wait(scene, plate, "s03.lab")
             scene.play(
-                pop_in(left_col, shift=UP * 0.16),
-                run_time=scene.dur("s03.lab", cap=0.80),
+                LaggedStart(*[pop_in(r, shift=LEFT * 0.22) for r in points.rows], lag_ratio=0.18),
+                GrowFromCenter(pocket_visual.wallet),
+                Create(pocket_visual.flow_rail),
+                LaggedStart(*[GrowFromEdge(b, DOWN) for b in pocket_visual.bars], lag_ratio=0.18),
+                run_time=scene.dur("s03.lab", cap=0.95),
+                rate_func=ease_out_cubic,
+            )
+            # Continuous animated outflow pulses draining from wallet into escalating cost bars
+            scene.play(
+                LaggedStart(*[GrowFromCenter(c) for c in reversed(pocket_visual.chevrons)], lag_ratio=0.12),
+                ShowPassingFlash(pocket_visual.flow_rail.copy().set_color(GOLD), time_width=0.45),
+                Indicate(pocket_visual.bars[-1], scale_factor=1.14, color=CORAL),
+                plate.animate.scale(1.02),
+                run_time=0.65,
+            )
+            scene.play(
+                LaggedStart(
+                    *[Indicate(c, scale_factor=1.25, color=C.CREAM) for c in reversed(pocket_visual.chevrons)],
+                    lag_ratio=0.12,
+                ),
+                Indicate(pocket_visual.wallet, scale_factor=1.08, color=CORAL),
+                run_time=0.55,
             )
             lock_2d_hud(scene, plate, *chunks)
             store_shot(scene, Group(plate, *chunks))
@@ -316,9 +970,9 @@ class S03Pocket(ShotScene):
 
 
 class S04Dollar(ShotScene):
-    """Minister's 'second after oil' pledge framed by the episode's 3-test
-    framework strictly within 80% safe width, upgraded portrait on RIGHT,
-    and single-line atomic icon+text rows on LEFT."""
+    """Minister's 'second after oil' pledge framed by the episode's 3-test framework:
+    commanding enlarged portrait on RIGHT, clean numbered hierarchy + animated Oil-to-Digital
+    revenue conduit & rising growth sparkline filling the 80% safe frame on LEFT."""
 
     def build(self):
         plate = _plate("ch02_04/iraqi_dinar_bundles_crop.jpg", darken=0.34, tint=0.26)
@@ -326,66 +980,105 @@ class S04Dollar(ShotScene):
         hdr = grid.header_zone(
             "الثانية بعد النفط؟",
             accent=GOLD,
-            title_size=54,
+            title_size=56,
         )
 
         portrait = framed_portrait_clean(
             "محمد صاحب الدراجي",
-            width=2.56,
-            height=3.84,
+            width=2.90,
+            height=4.35,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.22),
         )
-        speaker_note = icon_label_block(
-            "الوزير محمد الدراجي",
-            accent=GOLD,
-            icon_name="person-badge-fill",
-            max_width=8.0,
-            title_size=42,
-            with_badge=False,
+        speaker_name = ar_title(
+            "محمد صاحب الدراجي",
+            size=46,
+            color=C.CREAM,
+            max_width=7.65,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
         )
-        tests_list = icon_label_list(
+        speaker_role = fit_arabic_text(
+            "وزير الاقتصاد الرقمي",
+            max_width=7.65,
+            size=38,
+            color=GOLD,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        rule = divider(color=GOLD, width=7.55, stroke_width=3.5, opacity=0.88)
+        tests_list = ar_numbered_list(
             [
-                {"icon": "calculator-fill", "title": "الحساب: هل تكفي الأرقام؟", "accent": GOLD},
-                {"icon": "bank2", "title": "القانون على الأرض", "accent": TEAL},
-                {"icon": "phone-fill", "title": "معاملة تخلص من الموبايل", "accent": SKY},
+                "الحساب: تكفي الأرقام؟",
+                "القانون على الأرض",
+                "معاملة من الموبايل",
             ],
-            accent=GOLD,
-            title_size=38,
-            max_width=8.0,
-            buff=0.22,
-            item_buff=0.22,
-            with_badge=False,
+            size=38,
+            color=C.CREAM,
+            num_color=GOLD,
+            badge_fill=C.SURFACE_CARD,
+            max_width=7.65,
+            item_buff=0.12,
         )
-        left_col = rtl_stack(speaker_note, tests_list, buff=0.18, aligned_edge=RIGHT)
+        conduit_visual = _oil_to_digital_conduit(width=7.30)
+        left_col = rtl_stack(
+            speaker_name, speaker_role, rule, tests_list, conduit_visual,
+            buff=0.12,
+            aligned_edge=RIGHT,
+        )
         split = grid.speaker_split(
             portrait,
             left_col,
             portrait_side="RIGHT",
-            buff=0.48,
+            buff=0.52,
             header_mob=hdr,
-            gap=0.16,
+            gap=0.12,
         )
-        return plate, hdr, (left_col, portrait, split)
+        return plate, hdr, (speaker_name, speaker_role, rule, tests_list, conduit_visual, portrait, split)
 
     def construct(self):
-        plate, hdr, (tests_list, portrait, _split) = self.build()
-        chunks = [hdr, portrait, tests_list]
+        plate, hdr, (speaker_name, speaker_role, rule, tests_list, conduit_visual, portrait, _split) = self.build()
+        chunks = [hdr, portrait, speaker_name, speaker_role, rule, tests_list, conduit_visual]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s04.hero")
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
                 pop_in(portrait, shift=UP * 0.16),
+                pop_in(speaker_name, shift=UP * 0.12),
+                pop_in(speaker_role, shift=UP * 0.10),
+                Create(rule),
                 plate.animate.scale(1.04),
                 run_time=scene.dur("s04.hero", cap=1.0),
                 rate_func=ease_out_cubic,
             )
             kb_wait(scene, plate, "s04.unit")
             scene.play(
-                pop_in(tests_list, shift=UP * 0.16),
-                run_time=scene.dur("s04.unit", cap=0.85),
+                LaggedStart(*[pop_in(r, shift=LEFT * 0.22) for r in tests_list.rows], lag_ratio=0.18),
+                GrowFromCenter(conduit_visual.oil_node),
+                Create(conduit_visual.conduit_line),
+                GrowFromCenter(conduit_visual.chip_node),
+                run_time=scene.dur("s04.unit", cap=0.95),
+                rate_func=ease_out_cubic,
+            )
+            # Energy pulses travel RTL from Oil node to Digital chip & ignite rising sparkline
+            scene.play(
+                Create(conduit_visual.sparkline),
+                LaggedStart(*[GrowFromCenter(d) for d in reversed(conduit_visual.pulse_dots)], lag_ratio=0.14),
+                ShowPassingFlash(conduit_visual.conduit_line.copy().set_color(C.CREAM), time_width=0.45),
+                plate.animate.scale(1.02),
+                run_time=0.65,
+                rate_func=ease_out_cubic,
+            )
+            scene.play(
+                LaggedStart(*[Indicate(r.badge, scale_factor=1.18, color=GOLD) for r in tests_list.rows], lag_ratio=0.14),
+                Flash(conduit_visual.sparkline[-1].get_center(), color=GREEN, line_length=0.20, num_lines=8),
+                ShowPassingFlash(conduit_visual.conduit_line.copy().set_color(TEAL), time_width=0.45),
+                run_time=0.60,
             )
             lock_2d_hud(scene, plate, *chunks)
             store_shot(scene, Group(plate, *chunks))
@@ -404,9 +1097,11 @@ class S04Dollar(ShotScene):
 
 
 class S05Gtmi(ShotScene):
-    """World Bank GTMI 2025 benchmark via open ~210° speedometer gauges:
-    Iraq (46.4) LARGE on RIGHT; Saudi Arabia (+99.5) TOP-LEFT & Jordan (+91)
-    BOTTOM-LEFT as TWO SMALLER stacked speedometer gauges."""
+    """World Bank GTMI 2025 benchmark via full-frame live animated speedometer gauges:
+    enlarged Iraq gauge (46.4, no redundant 'العراق' label) on RIGHT with outer telemetry
+    halo, igniting scale ticks, sweeping needle, and live micro-oscillation;
+    enlarged Saudi Arabia (+99.5) and Jordan (+91) stacked on LEFT with country names
+    positioned to the RIGHT of each dial in RTL."""
 
     def build(self):
         plate = _plate("ch11_14/datacenter.jpg", darken=0.40, tint=0.28)
@@ -419,16 +1114,15 @@ class S05Gtmi(ShotScene):
 
         iraq_gauge = speedometer_gauge(
             GTMI_IRAQ_SCORE,
-            "العراق",
+            label=None,
             max_value=100.0,
             value_text=f"{GTMI_IRAQ_SCORE:.1f}",
             is_percent=False,
             size="hero",
-            radius=1.88,
+            radius=2.45,
             arc_span_deg=210.0,
             color=GOLD,
-            value_size=64,
-            label_size=44,
+            value_size=82,
         )
         saudi_gauge = speedometer_gauge(
             99.64,
@@ -437,11 +1131,13 @@ class S05Gtmi(ShotScene):
             value_text="+99.5",
             is_percent=False,
             size="compact",
-            radius=0.80,
+            radius=1.28,
             arc_span_deg=200.0,
             color=GREEN,
-            value_size=38,
-            label_size=38,
+            value_size=48,
+            label_size=42,
+            label_position="right",
+            label_buff=0.30,
         )
         jordan_gauge = speedometer_gauge(
             91.40,
@@ -450,46 +1146,85 @@ class S05Gtmi(ShotScene):
             value_text="+91",
             is_percent=False,
             size="compact",
-            radius=0.80,
+            radius=1.28,
             arc_span_deg=200.0,
             color=SKY,
-            value_size=38,
-            label_size=38,
+            value_size=48,
+            label_size=42,
+            label_position="right",
+            label_buff=0.30,
         )
-        left_stack = Group(saudi_gauge, jordan_gauge).arrange(DOWN, buff=0.14)
+        left_stack = Group(saudi_gauge, jordan_gauge).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
         split = grid.split(
             iraq_gauge,
             left_stack,
-            buff=0.85,
+            buff=0.52,
             header_mob=hdr,
             gap=0.14,
             equalize_heights=False,
+            enforce_hierarchy=False,
         )
-        return plate, hdr, (iraq_gauge, saudi_gauge, jordan_gauge, split)
+        halo_arc = DashedVMobject(
+            Arc(
+                radius=2.62,
+                start_angle=math.radians(195.0),
+                angle=-math.radians(210.0),
+                arc_center=iraq_gauge.hub_outer.get_center(),
+                color=GOLD,
+                stroke_width=2.6,
+                stroke_opacity=0.68,
+            ),
+            num_dashes=26,
+            dashed_ratio=0.55,
+        )
+        halo_arc.lint_ignore = True
+        return plate, hdr, (iraq_gauge, saudi_gauge, jordan_gauge, halo_arc, split)
 
     def construct(self):
-        plate, hdr, (iraq_gauge, saudi_gauge, jordan_gauge, _split) = self.build()
-        chunks = [hdr, iraq_gauge, saudi_gauge, jordan_gauge]
+        plate, hdr, (iraq_gauge, saudi_gauge, jordan_gauge, halo_arc, _split) = self.build()
+        chunks = [hdr, halo_arc, iraq_gauge, saudi_gauge, jordan_gauge]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s05.iraq.name")
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
                 pop_in(iraq_gauge, shift=UP * 0.14),
-                run_time=min(0.70, scene.dur("s05.iraq.name")),
+                Create(halo_arc),
+                LaggedStart(*[Indicate(t, scale_factor=1.30, color=GOLD) for t in iraq_gauge.ticks], lag_ratio=0.06),
+                plate.animate.scale(1.03),
+                run_time=min(0.85, max(0.65, scene.dur("s05.iraq.name"))),
             )
             kb_wait(scene, plate, "s05.iraq.value")
             scene.play(
                 animate_speedometer_gauge(iraq_gauge, run_time=1.15),
+                ShowPassingFlash(halo_arc.copy().set_color(C.CREAM), time_width=0.45),
                 pop_in(saudi_gauge, shift=UP * 0.14),
                 pop_in(jordan_gauge, shift=UP * 0.14),
                 run_time=scene.dur("s05.iraq.value", cap=1.25),
             )
             scene.play(
-                animate_speedometer_gauge(saudi_gauge, run_time=0.85),
-                animate_speedometer_gauge(jordan_gauge, run_time=0.85),
-                run_time=0.85,
+                animate_speedometer_gauge(saudi_gauge, run_time=0.90),
+                animate_speedometer_gauge(jordan_gauge, run_time=0.90),
+                Indicate(iraq_gauge.readout, scale_factor=1.10, color=C.GOLD_LIGHT),
+                run_time=0.90,
             )
+            # Live telemetry micro-oscillation on Iraq's needle + readout emphasis across all 3 dials
+            base_frac = iraq_gauge.target_fraction
+
+            def _live_tremor(mob, alpha: float):
+                wobble = 0.012 * math.sin(alpha * 2.0 * PI) * (1.0 - alpha)
+                mob.set_fraction(base_frac + wobble)
+
+            scene.play(
+                UpdateFromAlphaFunc(iraq_gauge, _live_tremor),
+                Indicate(saudi_gauge.readout, scale_factor=1.10, color=GREEN),
+                Indicate(jordan_gauge.readout, scale_factor=1.10, color=SKY),
+                ShowPassingFlash(halo_arc.copy().set_color(GOLD), time_width=0.45),
+                plate.animate.scale(1.02),
+                run_time=0.70,
+                rate_func=smooth,
+            )
+            iraq_gauge.set_fraction(base_frac)
             lock_2d_hud(scene, plate, *chunks)
             store_shot(scene, Group(plate, *chunks))
 
@@ -507,24 +1242,28 @@ class S05Gtmi(ShotScene):
 
 
 class S06Title(ShotScene):
-    """Zero-box seamless 16:9 photographic composite of Mesopotamian clay tablet
-    (RIGHT) blending smoothly into 7nm silicon CPU processor (LEFT), with exact
-    1-line Arabic tagline at bottom center."""
+    """Zero-box seamless 16:9 photographic composite of a Babylonian cuneiform clay tablet
+    (RIGHT) morphing into a real CPU processor chip (LEFT) with luminous animated seam,
+    cuneiform wedge strokes, flowing PCB circuit light pulses, depth zoom, and exact 1-line
+    canonical Arabic tagline anchored at the bottom 10% safe margin."""
 
     def build(self):
         plate = _ROOT_PLATES.split_rel(
             "cuneiform.jpg",
             "cpu_processor.jpg",
-            darken=0.72,
-            tint=0.12,
+            darken=0.76,
+            tint=0.06,
             seam=0.50,
-            rfocus=(0.50, 0.50),
-            lfocus=(0.50, 0.50),
+            rfocus=(0.45, 0.44),
+            lfocus=(0.50, 0.48),
+            rzoom=1.06,
+            lzoom=1.18,
             rsat=1.08,
-            lsat=1.12,
-            scrims=(("top", 0.34, 0.20), ("bottom", 0.90, 0.40)),
+            lsat=1.14,
+            scrims=(("top", 0.22, 0.14), ("bottom", 0.94, 0.40)),
         )
         grid = rtl_grid()
+        energy_layer = _cuneiform_to_cpu_energy_layer()
         tagline = ar_title(
             "حيث بدأت الكتابة، تبدأ الدولة الرقمية",
             size=52,
@@ -535,23 +1274,57 @@ class S06Title(ShotScene):
             strict_single_line=True,
         )
         grid.place_in_body(tagline, header_mob=None, align="CENTER", valign="BOTTOM")
-        return plate, tagline
+        tagline_bar = divider(color=GOLD, width=8.60, stroke_width=3.2, opacity=0.88)
+        tagline_bar.next_to(tagline, UP, buff=0.14)
+        tagline_bar.lint_ignore = True
+        return plate, energy_layer, tagline_bar, tagline
 
     def construct(self):
-        plate, tagline = self.build()
-        chunks = [tagline]
+        plate, energy_layer, tagline_bar, tagline = self.build()
+        chunks = [energy_layer, tagline_bar, tagline]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s06.clay")
             scene.play(
                 plate.animate.scale(1.04),
+                Create(energy_layer.seam_line),
+                LaggedStart(*[GrowFromCenter(n) for n in energy_layer.seam_nodes], lag_ratio=0.15),
+                LaggedStart(*[Create(w) for w in energy_layer.wedges], lag_ratio=0.16),
                 run_time=scene.dur("s06.clay", cap=1.0),
+                rate_func=ease_out_cubic,
+            )
+            scene.play(
+                LaggedStart(*[Create(c) for c in energy_layer.circuits], lag_ratio=0.16),
+                LaggedStart(
+                    *[Flash(n.get_center(), color=GOLD, line_length=0.22, num_lines=8) for n in energy_layer.seam_nodes],
+                    lag_ratio=0.14,
+                ),
+                run_time=0.70,
+                rate_func=ease_out_cubic,
             )
             kb_wait(scene, plate, "s06.now")
             scene.play(
+                Create(tagline_bar),
                 pop_in(tagline, shift=UP * 0.16),
-                run_time=scene.dur("s06.now", cap=0.9),
+                LaggedStart(
+                    *[ShowPassingFlash(c.copy().set_color(C.CREAM), time_width=0.45) for c in energy_layer.circuits],
+                    lag_ratio=0.12,
+                ),
+                plate.animate.scale(1.03),
+                run_time=scene.dur("s06.now", cap=0.95),
                 rate_func=ease_out_cubic,
+            )
+            scene.play(
+                LaggedStart(
+                    *[ShowPassingFlash(w.copy().set_color(C.CREAM), time_width=0.45) for w in energy_layer.wedges],
+                    lag_ratio=0.10,
+                ),
+                LaggedStart(
+                    *[ShowPassingFlash(c.copy().set_color(GOLD), time_width=0.45) for c in energy_layer.circuits],
+                    lag_ratio=0.10,
+                ),
+                ShowPassingFlash(tagline_bar.copy().set_color(C.CREAM), time_width=0.40),
+                run_time=0.65,
             )
             lock_2d_hud(scene, plate, *chunks)
             store_shot(scene, Group(plate, *chunks))
@@ -570,11 +1343,12 @@ class S06Title(ShotScene):
 
 
 class S07NameShrink(ShotScene):
-    """Parliamentary vote name (including Science & Technology) vs shortened
-    official website title over Ur Ziggurat plate."""
+    """Box-free split-page contrast with a crisp center vertical gold divider AND concrete
+    animated scope-contraction geometry: 4 glowing connected parliamentary domain nodes (RIGHT)
+    contracting across the divider into 2 active nodes + 2 crossed-out dashed ghost nodes (LEFT)."""
 
     def build(self):
-        plate = _plate("ziggurat_first.jpg", darken=0.38, tint=0.28)
+        plate = _plate("ziggurat_first.jpg", darken=0.36, tint=0.28)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ليش اختصروا اسم الوزارة؟",
@@ -582,65 +1356,179 @@ class S07NameShrink(ShotScene):
             title_size=52,
         )
 
-        r_col = glass_card(
-            "اسم البرلمان",
-            bullets=[
-                "اقتصاد وحوكمة",
-                "علوم وتكنولوجيا",
-            ],
-            accent=TEAL,
-            icon_name="bank2",
-            width=5.40,
-            min_height=2.2,
-            height_budget=3.0,
-            title_size=42,
-            body_size=38,
-            single_line_bullets=True,
-            accent_bar="right",
-            content_align="top",
+        r_head = ar_title(
+            "تصويت البرلمان",
+            size=52,
+            color=TEAL,
+            max_width=5.05,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
         )
-        l_col = glass_card(
-            "اسم الموقع",
-            bullets=[
-                "اقتصاد وحوكمة",
-                "حذف «العلوم»",
-            ],
-            accent=CORAL,
-            icon_name="exclamation-triangle-fill",
-            width=5.40,
-            min_height=2.2,
-            height_budget=3.0,
-            title_size=42,
-            body_size=38,
-            single_line_bullets=True,
-            accent_bar="right",
-            content_align="top",
+        r_rule = divider(color=TEAL, width=4.45, stroke_width=3.5, opacity=0.90)
+        r_line1 = fit_arabic_text(
+            "اقتصاد وحوكمة",
+            max_width=5.05,
+            size=38,
+            color=C.CREAM,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
         )
-        cols = card_row([r_col, l_col], buff=0.28)
-        grid.place_in_body(cols, header_mob=hdr, gap=0.20)
-        return plate, hdr, (r_col, l_col, cols)
+        r_line2 = fit_arabic_text(
+            "علوم وتكنولوجيا",
+            max_width=5.05,
+            size=38,
+            color=C.TEAL_LIGHT,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        r_pillars = _scope_pillars_visual(contracted=False)
+        right_side = rtl_stack(r_head, r_rule, r_line1, r_line2, r_pillars, buff=0.26, aligned_edge=RIGHT)
+
+        v_div = Line(UP * 2.15, DOWN * 2.15, color=GOLD, stroke_width=4.0, stroke_opacity=0.90)
+        arrow_shaft = Line(RIGHT * 0.28, LEFT * 0.28, color=GOLD, stroke_width=3.6)
+        arrow_head = Polygon(
+            [-0.28, 0.0, 0.0],
+            [-0.10, 0.14, 0.0],
+            [-0.10, -0.14, 0.0],
+            color=GOLD, fill_color=GOLD, fill_opacity=0.95, stroke_width=1.0,
+        )
+        center_arrow = VGroup(arrow_shaft, arrow_head)
+        center_arrow.lint_ignore = True
+        center_divider = VGroup(v_div, center_arrow)
+
+        l_head = ar_title(
+            "الموقع الرسمي",
+            size=52,
+            color=CORAL,
+            max_width=5.05,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+        )
+        l_rule = divider(color=CORAL, width=4.45, stroke_width=3.5, opacity=0.90)
+        l_line1 = fit_arabic_text(
+            "اقتصاد وحوكمة",
+            max_width=5.05,
+            size=38,
+            color=C.CREAM,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        l_line2 = fit_arabic_text(
+            "حذف «العلوم»",
+            max_width=5.05,
+            size=38,
+            color=CORAL,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        l_pillars = _scope_pillars_visual(contracted=True)
+        left_side = rtl_stack(l_head, l_rule, l_line1, l_line2, l_pillars, buff=0.26, aligned_edge=RIGHT)
+
+        split_page = VGroup(left_side, center_divider, right_side).arrange(RIGHT, buff=0.28)
+        grid.place_in_body(split_page, header_mob=hdr, gap=0.18, align="CENTER", valign="CENTER")
+        return (
+            plate,
+            hdr,
+            (
+                r_head,
+                r_rule,
+                r_line1,
+                r_line2,
+                r_pillars,
+                v_div,
+                center_arrow,
+                l_head,
+                l_rule,
+                l_line1,
+                l_line2,
+                l_pillars,
+                split_page,
+            ),
+        )
 
     def construct(self):
-        plate, hdr, (r_col, l_col, _cols) = self.build()
-        chunks = [hdr, r_col, l_col]
+        (
+            plate,
+            hdr,
+            (
+                r_head,
+                r_rule,
+                r_line1,
+                r_line2,
+                r_pillars,
+                v_div,
+                center_arrow,
+                l_head,
+                l_rule,
+                l_line1,
+                l_line2,
+                l_pillars,
+                _split_page,
+            ),
+        ) = self.build()
+        chunks = [
+            hdr,
+            r_head,
+            r_rule,
+            r_line1,
+            r_line2,
+            r_pillars,
+            v_div,
+            center_arrow,
+            l_head,
+            l_rule,
+            l_line1,
+            l_line2,
+            l_pillars,
+        ]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s07.keep")
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
-                pop_in(r_col, shift=UP * 0.16),
+                Create(v_div),
+                pop_in(r_head, shift=UP * 0.14),
+                Create(r_rule),
+                pop_in(r_line1, shift=LEFT * 0.16),
+                pop_in(r_line2, shift=LEFT * 0.16),
+                LaggedStart(*[GrowFromCenter(n) for n in r_pillars.nodes], lag_ratio=0.12),
+                LaggedStart(*[Create(lnk) for lnk in r_pillars.links], lag_ratio=0.12),
                 run_time=scene.dur("s07.keep", cap=1.0),
+                rate_func=ease_out_cubic,
             )
             kb_wait(scene, plate, "s07.drop1")
             scene.play(
-                pop_in(l_col, shift=UP * 0.16),
-                run_time=scene.dur("s07.drop1", cap=0.9),
+                GrowFromEdge(center_arrow, RIGHT),
+                ShowPassingFlash(v_div.copy().set_color(C.CREAM), time_width=0.45),
+                pop_in(l_head, shift=UP * 0.14),
+                Create(l_rule),
+                pop_in(l_line1, shift=LEFT * 0.16),
+                pop_in(l_line2, shift=LEFT * 0.16),
+                LaggedStart(*[GrowFromCenter(n) for n in l_pillars.nodes], lag_ratio=0.12),
+                LaggedStart(*[Create(lnk) for lnk in l_pillars.links], lag_ratio=0.12),
+                run_time=scene.dur("s07.drop1", cap=0.95),
                 rate_func=ease_out_cubic,
             )
             kb_wait(scene, plate, "s07.q")
             scene.play(
+                LaggedStart(
+                    *[Wiggle(s, scale_value=1.18, rotation_angle=0.10) for s in l_pillars.ghost_slashes],
+                    lag_ratio=0.16,
+                ),
+                Circumscribe(l_line2, color=CORAL, fade_out=True),
+                Indicate(center_arrow, scale_factor=1.22, color=GOLD),
                 plate.animate.scale(1.04),
-                run_time=scene.dur("s07.q", cap=0.8),
+                run_time=scene.dur("s07.q", cap=0.85),
             )
             lock_2d_hud(scene, plate, *chunks)
             store_shot(scene, Group(plate, *chunks))
