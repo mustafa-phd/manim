@@ -580,7 +580,7 @@ class S42VoteFirstMinister(ShotScene):
         top_widget_row = rtl_row(date_title, hemi_widget, buff=0.26)
 
         p1 = _bullet_line("نال الثقة بالبرلمان", GOLD, max_width=7.6, size=40)
-        p2 = _bullet_line("أول وزير للحوكمة الرقمية", TEAL, max_width=7.6, size=38)
+        p2 = _bullet_line("أول وزير للاقتصاد الرقمي", TEAL, max_width=7.6, size=38)
 
         # Confidence status bar
         conf_track = RoundedRectangle(corner_radius=0.07, width=7.2, height=0.18, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
