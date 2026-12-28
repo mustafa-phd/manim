@@ -19,15 +19,14 @@ from chapters._helpers import (
     framed_portrait_clean,
     glass_card,
     kpi_badge,
-    kpi_row_rtl,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
 )
 from components import ShotScene
-from components.arabic import ar, ar_numeric_expr
-from components.badges import icon_badge, label_plate
-from components.cards import card_row
+from components.arabic import ar, ar_numeric_expr, ar_paragraph
+from components.badges import divider, ensure_contrast, icon_badge, label_plate
+from components.cards import CARD_DEFAULT_PAD_Y, CARD_DEFAULT_TOP_PAD, _build_card_shell, card_row
 from components.icons import paired_icon_height
 from components.realmedia import bg, card, enforce_uniform_portrait_dimensions
 from components.shot_helpers import (
@@ -36,9 +35,95 @@ from components.shot_helpers import (
     pulse,
     shot_big as big,
 )
+from components.tokens import C, MIN_FONT_SIZE, alpha_composite_hex, safe_ui_opacity, ui_color
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
 A = "ch08_10/"
+
+
+def _latin_title_glass_card(
+    title: str,
+    body: str,
+    *,
+    accent: str = CORAL,
+    icon_name: str = "shield-lock-fill",
+    width: float = 3.65,
+    min_height: float = 2.25,
+    title_size: int = 40,
+    body_size: int = 38,
+    opacity: float = 0.72,
+):
+    """Glass card with an English/Latin single-line title (`allow_latin=True`) compatible with `card_row`."""
+    fill = C.SURFACE_CARD
+    radius = 0.22
+    eff_bg = alpha_composite_hex(fill, C.BG, opacity)
+    safe_accent = ui_color(accent, eff_bg)
+    fg_title = ensure_contrast(C.CREAM, eff_bg)
+    fg_body = ensure_contrast(C.TEXT_SOFT, eff_bg)
+    right_pad, left_pad = 0.48, 0.34
+    max_inner = max(2.2, float(width) - right_pad - left_pad)
+
+    t_mob = ar(str(title), size=max(MIN_FONT_SIZE, int(title_size)), color=fg_title, allow_latin=True)
+    ic_dim = paired_icon_height(t_mob, min_height=0.54, max_height=min(1.20, max_inner * 0.34))
+    ic = icon_badge(icon_name, safe_accent, size=ic_dim, shape="rounded", bg=eff_bg)
+    title_row = rtl_row(ic, t_mob, buff=0.22)
+    rule = divider(
+        color=safe_accent,
+        width=min(2.1, max_inner * 0.50),
+        stroke_width=2.6,
+        opacity=safe_ui_opacity(safe_accent, eff_bg, 0.80),
+        bg=eff_bg,
+    )
+    b_mob = ar_paragraph(
+        str(body),
+        max_width=max_inner,
+        size=max(MIN_FONT_SIZE, int(body_size)),
+        color=fg_body,
+        line_buff=0.12,
+        aligned_edge=RIGHT,
+        max_lines=4,
+    )
+    content = Group(title_row, rule, b_mob).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
+    w = max(float(width), float(content.width) + right_pad + left_pad)
+    h = max(float(min_height), float(content.height) + max(0.56, CARD_DEFAULT_PAD_Y))
+    border_op = safe_ui_opacity(C.BORDER, eff_bg, 0.55)
+    shell = _build_card_shell(
+        w, h, radius, fill, opacity, safe_accent,
+        bevel=False, depth_3d=False, accent_bar="right",
+        stroke_color=C.BORDER, stroke_width=1.6, stroke_opacity=border_op,
+    )
+    shell_rect = getattr(shell, "bg", shell)
+    content.align_to(shell_rect, RIGHT)
+    content.align_to(shell_rect, UP)
+
+    c_mob = Group(shell, content)
+    c_mob.shell = shell
+    c_mob.content = content
+    c_mob.icon_mob = ic
+    c_mob.title_mob = t_mob
+    c_mob._glass_spec = {
+        "kind": "glass",
+        "width": w,
+        "height": h,
+        "radius": radius,
+        "fill": fill,
+        "opacity": opacity,
+        "accent": safe_accent,
+        "bevel": False,
+        "depth_3d": False,
+        "accent_bar": "right",
+        "stroke_color": C.BORDER,
+        "stroke_width": 1.6,
+        "stroke_opacity": border_op,
+        "border_op": border_op,
+        "right_pad": right_pad,
+        "left_pad": left_pad,
+        "top_pad": CARD_DEFAULT_TOP_PAD,
+        "is_right": True,
+        "content_align": "top",
+        "max_height": None,
+    }
+    return c_mob
 
 play_rehook_beat = partial(
     _play_rehook_beat,
@@ -121,40 +206,40 @@ class S78ThreeObstacles(ShotScene):
         )
         cards = [
             glass_card(
-                "إنترنت ضعيف",
-                body="اتصال متقطع ومكلف",
+                "الإنترنت",
+                body="اتصال ضعيف متقطع ومكلف",
                 accent=CORAL,
                 icon_name="router-fill",
-                width=3.45,
+                width=3.55,
                 min_height=2.35,
                 title_size=38,
                 body_size=38,
                 content_align="top",
             ),
             glass_card(
-                "أنظمة منفصلة",
-                body="دوائر غير مترابطة",
+                "الأنظمة",
+                body="دوائر منفصلة غير مترابطة",
                 accent=SKY,
                 icon_name="database-fill",
-                width=3.45,
+                width=3.55,
                 min_height=2.35,
                 title_size=38,
                 body_size=38,
                 content_align="top",
             ),
             glass_card(
-                "نقص التدريب",
-                body="موظف غير مدرّب",
+                "التدريب",
+                body="موظف غير مدرّب تقنياً",
                 accent=GOLD,
                 icon_name="person-fill-gear",
-                width=3.45,
+                width=3.55,
                 min_height=2.35,
                 title_size=38,
                 body_size=38,
                 content_align="top",
             ),
         ]
-        row = card_row(cards, buff=0.24, aligned_edge=UP, rtl=True)
+        row = card_row(cards, buff=0.14, aligned_edge=UP, rtl=True)
         grid.place_in_body(row, header_mob=hdr, gap=0.22)
         cine(self, p, None, [hdr, row], motion=pulse(*cards))
 
@@ -170,25 +255,35 @@ class S79ElectronicThenPaper(ShotScene):
             accent=CORAL,
             title_size=46,
         )
-        comp = comparison_columns(
+        right_col = glass_card(
             "إلكتروني أولاً",
-            "ورقي بالنهاية",
-            right_body="رفع المستمسكات بالموبايل",
-            left_body="الرجوع للورق والازدواجية",
-            right_accent=TEAL,
-            left_accent=CORAL,
-            right_icon="phone-fill",
-            left_icon="file-earmark-text-fill",
-            col_width=5.45,
+            body="رفع المستمسكات بالموبايل",
+            accent=TEAL,
+            icon_name="phone-fill",
+            width=5.45,
             min_height=2.30,
-            buff=0.28,
+            title_size=38,
+            body_size=38,
+            content_align="top",
         )
+        left_col = glass_card(
+            "ورقي بالنهاية",
+            body="الرجوع للورق والازدواجية",
+            accent=CORAL,
+            icon_name="file-earmark-text-fill",
+            width=5.45,
+            min_height=2.30,
+            title_size=38,
+            body_size=38,
+            content_align="top",
+        )
+        comp = card_row([right_col, left_col], buff=0.28, aligned_edge=UP, rtl=True)
         grid.place_in_body(comp, header_mob=hdr, gap=0.22)
 
         def go(scene):
-            scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
+            scene.play(_pulse_seq((right_col, left_col), scale=1.04))
 
-        cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
+        cine(self, p, None, [hdr, right_col, left_col], motion=go)
 
 
 class S80GatewaysUnavailable(ShotScene):
@@ -230,25 +325,31 @@ class S80GatewaysUnavailable(ShotScene):
         comp = card_row(
             [
                 glass_card(
-                    "العالمية: غير مدعومة",
+                    "العالمية",
+                    body="غير مدعومة بالعراق",
                     accent=VIOLET,
                     icon_name="globe2",
                     width=5.15,
-                    min_height=1.30,
+                    min_height=1.75,
                     title_size=38,
+                    body_size=38,
                     opacity=0.82,
+                    content_align="top",
                 ),
                 glass_card(
-                    "المحلية: بعمولة بيع",
+                    "المحلية",
+                    body="تعمل بعمولة بيع",
                     accent=TEAL,
                     icon_name="shop-window",
                     width=5.15,
-                    min_height=1.30,
+                    min_height=1.75,
                     title_size=38,
+                    body_size=38,
                     opacity=0.82,
+                    content_align="top",
                 ),
             ],
-            buff=0.22,
+            buff=0.24,
             aligned_edge=UP,
             rtl=True,
         )
@@ -265,7 +366,7 @@ class S81CommissionCap(ShotScene):
     """Two-layer international fee breakdown (`Areeba` + `SwiftPay IQ`) with standardized `%` & zoomed scale axis."""
 
     def construct(self):
-        p = plate("s81_gateway_commission_cap.jpg", darken=0.46, tint=0.48)
+        p = plate("s81_gateway_commission_cap.jpg", darken=0.34, tint=0.48)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الدولي · طبقتان من الرسوم",
@@ -275,13 +376,16 @@ class S81CommissionCap(ShotScene):
         en_tag = ar("Areeba + SwiftPay IQ", size=38, color=GOLD, allow_latin=True)
         en_chip = label_plate(en_tag, color=GOLD, pad_x=0.24, pad_y=0.08)
         breakdown = glass_card(
-            f"البوابة {ar_numeric_expr('3%')} + المنصة {ar_numeric_expr('1%')}–{ar_numeric_expr('1.5%')}",
+            "طبقتا الرسم",
+            body=f"البوابة {ar_numeric_expr('3%')} + المنصة {ar_numeric_expr('1%')}–{ar_numeric_expr('1.5%')}",
             accent=CORAL,
             icon_name="credit-card-fill",
             width=5.55,
-            min_height=1.35,
+            min_height=1.85,
             title_size=38,
+            body_size=38,
             opacity=0.82,
+            content_align="top",
         )
         right_col = Group(en_chip, breakdown).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
         chart = bar_chart_rtl(
@@ -317,38 +421,52 @@ class S81bSaleEffect(ShotScene):
             accent=GOLD,
             title_size=48,
         )
-        kpis = kpi_row_rtl(
+        kpis = card_row(
             [
-                {
-                    "value": "4,200",
-                    "label": "الأساسية · يبقى 95,800",
-                    "accent": GOLD,
-                    "icon_name": "cash-coin",
-                },
-                {
-                    "value": "4,700",
-                    "label": "الربط · يبقى 95,300",
-                    "accent": SKY,
-                    "icon_name": "cash-stack",
-                },
+                kpi_badge(
+                    "4,200 دينار",
+                    "الأساسية",
+                    unit="يبقى 95,800",
+                    accent=GOLD,
+                    icon_name="cash-coin",
+                    value_size=44,
+                    label_size=38,
+                    width=5.15,
+                    opacity=0.82,
+                ),
+                kpi_badge(
+                    "4,700 دينار",
+                    "خطة الربط",
+                    unit="يبقى 95,300",
+                    accent=SKY,
+                    icon_name="cash-stack",
+                    value_size=44,
+                    label_size=38,
+                    width=5.15,
+                    opacity=0.82,
+                ),
             ],
-            buff=0.34,
-            max_width=10.6,
-            card_width=5.00,
-            opacity=0.82,
+            buff=0.28,
+            aligned_edge=UP,
+            rtl=True,
         )
-        fixed_card = big(
-            "تأسيس 300 ألف · اشتراك 25 ألف/شهر",
-            size=38,
+        fixed_card = label_plate(
+            big(
+                "تأسيس 300 ألف · اشتراك 25 ألف/شهر",
+                size=38,
+                color=C.CREAM,
+            ),
             color=CORAL,
+            pad_x=0.26,
+            pad_y=0.08,
         )
         body = Group(kpis, fixed_card).arrange(DOWN, buff=0.30, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.24)
 
         def go(scene):
-            scene.play(_pulse_seq((*kpis.badges, fixed_card), scale=1.04))
+            scene.play(_pulse_seq((*kpis.cards, fixed_card), scale=1.04))
 
-        cine(self, p, None, [hdr, *kpis.badges, fixed_card], motion=go)
+        cine(self, p, None, [hdr, *kpis.cards, fixed_card], motion=go)
 
 
 class S81cPlanLimits(ShotScene):
@@ -394,42 +512,56 @@ class S81dLocal(ShotScene):
             accent=TEAL,
             title_size=48,
         )
-        kpis = kpi_row_rtl(
+        kpis = card_row(
             [
-                {
-                    "value": "2,100",
-                    "label": "خصم الأساسية (دينار)",
-                    "accent": GOLD,
-                    "icon_name": "credit-card-fill",
-                },
-                {
-                    "value": "2,600",
-                    "label": "خصم الربط (دينار)",
-                    "accent": SKY,
-                    "icon_name": "credit-card-fill",
-                },
+                kpi_badge(
+                    "2,100 دينار",
+                    "الأساسية",
+                    accent=GOLD,
+                    icon_name="credit-card-fill",
+                    value_size=44,
+                    label_size=38,
+                    width=5.15,
+                    opacity=0.82,
+                ),
+                kpi_badge(
+                    "2,600 دينار",
+                    "خطة الربط",
+                    accent=SKY,
+                    icon_name="credit-card-fill",
+                    value_size=44,
+                    label_size=38,
+                    width=5.15,
+                    opacity=0.82,
+                ),
             ],
-            buff=0.34,
-            max_width=10.6,
-            card_width=5.00,
-            opacity=0.82,
+            buff=0.28,
+            aligned_edge=UP,
+            rtl=True,
         )
-        detail = big(
-            f"أريبا {ar_numeric_expr('1%')} و 100 دينار · المنصة {ar_numeric_expr('1%')} أو {ar_numeric_expr('1.5%')}",
+        areeba_chip = label_plate(
+            ar("Areeba", size=38, color=TEAL, allow_latin=True),
+            color=TEAL,
+            pad_x=0.22,
+            pad_y=0.06,
+        )
+        fee_note = big(
+            f"{ar_numeric_expr('1%')} + 100 د.ع · المنصة {ar_numeric_expr('1%')}–{ar_numeric_expr('1.5%')}",
             size=38,
             color=TEAL,
         )
-        body = Group(kpis, detail).arrange(DOWN, buff=0.30, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.24)
+        detail = rtl_row(areeba_chip, fee_note, buff=0.20)
+        body = Group(kpis, detail).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
         def go(scene):
-            scene.play(_pulse_seq((*kpis.badges, detail), scale=1.04))
+            scene.play(_pulse_seq((*kpis.cards, detail), scale=1.04))
 
-        cine(self, p, None, [hdr, *kpis.badges, detail], motion=go)
+        cine(self, p, None, [hdr, *kpis.cards, detail], motion=go)
 
 
 class S81d2Small(ShotScene):
-    """Small ticket (< 5,000 IQD) fee impact: 200 IQD (>4%) across two layers."""
+    """Small ticket (< 5,000 IQD) fee impact: 200 IQD (>4%) across two layers (`Areeba` + platform)."""
 
     def construct(self):
         p = plate("s81d2_small_ticket_fee.jpg", darken=0.48, tint=0.44)
@@ -441,37 +573,44 @@ class S81d2Small(ShotScene):
         )
         kpi = kpi_badge(
             "200 دينار",
-            "جوه 5,000 دينار",
+            "جوه 5,000 د.ع",
             unit=f"أكثر من {ar_numeric_expr('4%')}",
             accent=CORAL,
             icon_name="exclamation-triangle-fill",
             value_size=48,
             label_size=38,
-            width=4.35,
+            width=4.85,
             opacity=0.82,
         )
         detail = glass_card(
-            "طبقتان مو وحدة",
-            body="أريبا 100 د.ع + حد المنصة 100 د.ع",
+            "طبقتا الرسم",
+            body="البوابة 100 د.ع + حد المنصة 100 د.ع",
             accent=VIOLET,
             icon_name="receipt",
-            width=5.55,
+            width=5.45,
             min_height=2.35,
             title_size=38,
             body_size=38,
             content_align="top",
         )
         row = card_row([kpi, detail], buff=0.26, aligned_edge=UP, rtl=True)
-        grid.place_in_body(row, header_mob=hdr, gap=0.20)
+        areeba_tag = label_plate(
+            ar("Areeba + SwiftPay IQ", size=38, color=VIOLET, allow_latin=True),
+            color=VIOLET,
+            pad_x=0.24,
+            pad_y=0.06,
+        )
+        body = Group(row, areeba_tag).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.18)
 
         def go(scene):
-            scene.play(_pulse_seq((kpi, detail), scale=1.04))
+            scene.play(_pulse_seq((kpi, detail, areeba_tag), scale=1.04))
 
-        cine(self, p, None, [hdr, kpi, detail], motion=go)
+        cine(self, p, None, [hdr, kpi, detail, areeba_tag], motion=go)
 
 
 class S81eAlternatives(ShotScene):
-    """Three local gateway alternatives in height-equalized RTL glass cards."""
+    """Three local gateway alternatives (`دفع`, `القاصة`, `Areeba`) in height-equalized RTL glass cards."""
 
     def construct(self):
         p = plate("s81e_merchant_alternatives.jpg", darken=0.48, tint=0.40)
@@ -487,7 +626,7 @@ class S81eAlternatives(ShotScene):
                 body=f"{ar_numeric_expr('2.5%')} + 225 د.ع",
                 accent=GOLD,
                 icon_name="shop-window",
-                width=3.55,
+                width=3.50,
                 min_height=2.25,
                 title_size=40,
                 body_size=38,
@@ -498,25 +637,24 @@ class S81eAlternatives(ShotScene):
                 body="صفر جوه 5,000",
                 accent=TEAL,
                 icon_name="file-earmark-text-fill",
-                width=3.55,
+                width=3.50,
                 min_height=2.25,
                 title_size=40,
                 body_size=38,
                 content_align="top",
             ),
-            glass_card(
-                "أريبا",
+            _latin_title_glass_card(
+                "Areeba",
                 body="عمولة + منصة",
                 accent=CORAL,
                 icon_name="shield-lock-fill",
-                width=3.55,
-                min_height=2.25,
+                width=3.50,
+                min_height=2.20,
                 title_size=40,
                 body_size=38,
-                content_align="top",
             ),
         ]
-        row = card_row(cards, buff=0.22, aligned_edge=UP, rtl=True)
+        row = card_row(cards, buff=0.16, aligned_edge=UP, rtl=True)
         grid.place_in_body(row, header_mob=hdr, gap=0.18)
         cine(self, p, None, [hdr, row], motion=pulse(*cards))
 
@@ -543,38 +681,38 @@ class S82EcommerceSystem(ShotScene):
                 ),
                 color=GOLD,
                 pad_x=0.22,
-                pad_y=0.08,
+                pad_y=0.05,
             ),
             label_plate(
                 rtl_row(
-                    icon_badge("bag-check-fill", TEAL, size=paired_icon_height(shop_txt, min_height=0.48, max_height=0.60)),
+                    icon_badge("bag-check-fill", TEAL, size=paired_icon_height(shop_txt, min_height=0.44, max_height=0.54)),
                     shop_txt,
                     buff=0.14,
                 ),
                 color=TEAL,
                 pad_x=0.22,
-                pad_y=0.08,
+                pad_y=0.05,
             ),
             buff=0.28,
         )
         top_row = card_row(
             [
-                glass_card("التراخيص — التاجر", accent=GREEN, icon_name="patch-check-fill", width=5.15, min_height=0.98, title_size=38, opacity=0.82),
-                glass_card("المستهلك — ضوابط", accent=SKY, icon_name="person-check-fill", width=5.15, min_height=0.98, title_size=38, opacity=0.82),
+                glass_card("التراخيص", body="ضوابط التاجر", accent=GREEN, icon_name="patch-check-fill", width=5.15, min_height=1.10, max_height=1.65, title_size=38, body_size=38, opacity=0.82, content_align="top"),
+                glass_card("المستهلك", body="ضوابط الحماية", accent=SKY, icon_name="person-check-fill", width=5.15, min_height=1.10, max_height=1.65, title_size=38, body_size=38, opacity=0.82, content_align="top"),
             ],
             buff=0.24,
             rtl=True,
         )
         bot_row = card_row(
             [
-                glass_card("البيانات — قطاعية", accent=VIOLET, icon_name="shield-lock-fill", width=5.15, min_height=0.98, title_size=38, opacity=0.82),
-                glass_card("الضريبة — غير منشورة", accent=CORAL, icon_name="calculator-fill", width=5.15, min_height=0.98, title_size=38, opacity=0.82),
+                glass_card("البيانات", body="ضوابط قطاعية", accent=VIOLET, icon_name="shield-lock-fill", width=5.15, min_height=1.10, max_height=1.65, title_size=38, body_size=38, opacity=0.82, content_align="top"),
+                glass_card("الضريبة", body="غير منشورة", accent=CORAL, icon_name="calculator-fill", width=5.15, min_height=1.10, max_height=1.65, title_size=38, body_size=38, opacity=0.82, content_align="top"),
             ],
             buff=0.24,
             rtl=True,
         )
-        body = Group(platforms, top_row, bot_row).arrange(DOWN, buff=0.12, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.12)
+        body = Group(platforms, top_row, bot_row).arrange(DOWN, buff=0.08, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.08)
         cine(self, p, None, [hdr, platforms, top_row, bot_row], motion=pulse(*top_row.cards, *bot_row.cards))
 
 
@@ -623,22 +761,22 @@ class S84AiNeedsGround(ShotScene):
         )
         r1 = card_row(
             [
-                glass_card("البيانات — محلية؟", accent=TEAL, icon_name="hdd-stack-fill", width=5.10, min_height=1.25, title_size=38, opacity=0.82),
-                glass_card("السحابة — لمن تنفتح؟", accent=SKY, icon_name="cloud-fill", width=5.10, min_height=1.25, title_size=38, opacity=0.82),
+                glass_card("البيانات", body="محلية؟", accent=TEAL, icon_name="hdd-stack-fill", width=5.15, min_height=1.10, max_height=1.95, title_size=38, body_size=38, opacity=0.82, content_align="top"),
+                glass_card("السحابة", body="مفتوحة؟", accent=SKY, icon_name="cloud-fill", width=5.15, min_height=1.10, max_height=1.95, title_size=38, body_size=38, opacity=0.82, content_align="top"),
             ],
             buff=0.22,
             rtl=True,
         )
         r2 = card_row(
             [
-                glass_card("الكهرباء — مستمرة؟", accent=GOLD, icon_name="lightning-charge-fill", width=5.10, min_height=1.25, title_size=38, opacity=0.82),
-                glass_card("التبريد — صناعي؟", accent=VIOLET, icon_name="snow", width=5.10, min_height=1.25, title_size=38, opacity=0.82),
+                glass_card("الكهرباء", body="مستمرة؟", accent=GOLD, icon_name="lightning-charge-fill", width=5.15, min_height=1.10, max_height=1.95, title_size=38, body_size=38, opacity=0.82, content_align="top"),
+                glass_card("التبريد", body="صناعي؟", accent=VIOLET, icon_name="snow", width=5.15, min_height=1.10, max_height=1.95, title_size=38, body_size=38, opacity=0.82, content_align="top"),
             ],
             buff=0.22,
             rtl=True,
         )
-        g2x2 = Group(r1, r2).arrange(DOWN, buff=0.22)
-        grid.place_in_body(g2x2, header_mob=hdr, gap=0.20)
+        g2x2 = Group(r1, r2).arrange(DOWN, buff=0.12)
+        grid.place_in_body(g2x2, header_mob=hdr, gap=0.12)
         cine(self, p, None, [hdr, g2x2], motion=pulse(*r1.cards, *r2.cards))
 
 
@@ -655,22 +793,22 @@ class S85WhoIsResponsible(ShotScene):
         )
         r1 = card_row(
             [
-                glass_card("الاقتصاد — التحول", accent=GOLD, icon_name="building-fill", width=5.10, min_height=1.25, title_size=38, opacity=0.82),
-                glass_card("الاتصالات — البنية", accent=TEAL, icon_name="broadcast", width=5.10, min_height=1.25, title_size=38, opacity=0.82),
+                glass_card("الاقتصاد", body="التحول الرقمي", accent=GOLD, icon_name="building-fill", width=5.15, min_height=1.15, max_height=2.15, title_size=38, body_size=38, opacity=0.82, content_align="top"),
+                glass_card("الاتصالات", body="البنية التحتية", accent=TEAL, icon_name="broadcast", width=5.15, min_height=1.15, max_height=2.15, title_size=38, body_size=38, opacity=0.82, content_align="top"),
             ],
             buff=0.22,
             rtl=True,
         )
         r2 = card_row(
             [
-                glass_card("المركزي — المدفوعات", accent=SKY, icon_name="bank", width=5.10, min_height=1.25, title_size=38, opacity=0.82),
-                glass_card("الإعلام — التنظيم", accent=CORAL, icon_name="diagram-3-fill", width=5.10, min_height=1.25, title_size=38, opacity=0.82),
+                glass_card("المركزي", body="المدفوعات والعملة", accent=SKY, icon_name="bank", width=5.15, min_height=1.15, max_height=2.15, title_size=38, body_size=38, opacity=0.82, content_align="top"),
+                glass_card("الإعلام", body="التنظيم والرقابة", accent=CORAL, icon_name="diagram-3-fill", width=5.15, min_height=1.15, max_height=2.15, title_size=38, body_size=38, opacity=0.82, content_align="top"),
             ],
             buff=0.22,
             rtl=True,
         )
-        g2x2 = Group(r1, r2).arrange(DOWN, buff=0.22)
-        grid.place_in_body(g2x2, header_mob=hdr, gap=0.20)
+        g2x2 = Group(r1, r2).arrange(DOWN, buff=0.14)
+        grid.place_in_body(g2x2, header_mob=hdr, gap=0.14)
         cine(self, p, None, [hdr, g2x2], motion=pulse(*r1.cards, *r2.cards))
 
 

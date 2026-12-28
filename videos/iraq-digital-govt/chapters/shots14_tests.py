@@ -11,7 +11,6 @@ from chapters._helpers import (
     CH11_PLATES,
     ar_numbered_list,
     cine_linear_hud as cine,
-    comparison_columns,
     cue_word_timestamps as _cue_word_timestamps,
     equalize_card_heights,
     fit_width,
@@ -67,33 +66,36 @@ class S111ThreeTests(ShotScene):
         panels = [
             framed_labeled_photo(
                 "s111_test_transparent_account.jpg",
-                "1 · حساب شفاف",
-                width=3.35,
-                height=3.25,
+                "1 · الحساب",
+                width=3.55,
+                height=3.20,
                 accent=GOLD,
                 focal=(0.36, 0.42),
+                pad_x=0.18,
                 photo_factory=photo_card,
             ),
             framed_labeled_photo(
                 "s111_test_law_transparency.jpg",
-                "2 · قانون وشفافية",
-                width=3.35,
-                height=3.25,
+                "2 · القانون",
+                width=3.55,
+                height=3.20,
                 accent=TEAL,
                 focal=(0.50, 0.45),
+                pad_x=0.18,
                 photo_factory=photo_card,
             ),
             framed_labeled_photo(
                 "pexels_6282081.jpg",
-                "3 · معاملة بالموبايل",
-                width=3.35,
-                height=3.25,
+                "3 · الموبايل",
+                width=3.55,
+                height=3.20,
                 accent=VIOLET,
                 focal=(0.58, 0.55),
+                pad_x=0.18,
                 photo_factory=photo_card,
             ),
         ]
-        row = Group(*reversed(panels)).arrange(RIGHT, buff=0.38)
+        row = Group(*reversed(panels)).arrange(RIGHT, buff=0.14)
         g.place_in_body(row, header_mob=hdr, gap=0.34)
         cine(self, p, hdr, [(pn, "rise") for pn in panels], **_hdr_kw(g, hdr))
 
@@ -115,33 +117,38 @@ class S112FeasibilityStudy(ShotScene):
         hdr = g.header_zone("الدراسة والجدوى: وثيقتان؟", accent=GOLD, title_size=52)
         doc_r = framed_labeled_photo(
             "s112_draft_law_signing.jpg",
-            "دراسة منقولة · 133 صفحة",
-            width=4.95,
-            height=2.38,
+            "دراسة 133 صفحة",
+            width=5.20,
+            height=2.30,
             accent=TEAL,
             focal=(0.55, 0.45),
             darken=0.85,
+            pad_x=0.18,
             photo_factory=photo_card,
         )
         doc_l = framed_labeled_photo(
             "s112_feasibility_133_pages.jpg",
-            "دراسة جدوى حزيران 2026",
-            width=4.95,
-            height=2.38,
+            "جدوى حزيران 2026",
+            width=5.20,
+            height=2.30,
             accent=CORAL,
             focal=(0.50, 0.50),
             darken=0.85,
+            pad_x=0.18,
             photo_factory=photo_card,
         )
-        docs_row = Group(doc_l, doc_r).arrange(RIGHT, buff=0.50)
+        docs_row = Group(doc_l, doc_r).arrange(RIGHT, buff=0.36)
         demands = glass_card(
-            "المطلوب نشره: المسودة · الكلفة · دراسة الجدوى",
+            "المطلوب نشره",
+            body="المسودة · الكلفة · دراسة الجدوى",
             accent=GOLD,
             icon_name="file-earmark-text-fill",
-            width=10.4,
-            min_height=0.92,
+            width=10.76,
+            min_height=1.45,
             title_size=38,
+            body_size=38,
             opacity=0.82,
+            content_align="top",
         )
         body = Group(docs_row, demands).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.20)
@@ -171,12 +178,12 @@ class S113DraftDeadline(ShotScene):
         hdr = g.header_zone("مهلة الثلاثة أشهر", accent=GOLD, title_size=54)
         badge = kpi_badge(
             "3 أشهر",
-            "وعد غير ملزم",
+            "غير ملزم",
             accent=GOLD,
             icon_name="hourglass-split",
-            value_size=54,
+            value_size=48,
             label_size=38,
-            width=3.65,
+            width=4.05,
             opacity=0.82,
         )
         questions = glass_card(
@@ -184,14 +191,14 @@ class S113DraftDeadline(ShotScene):
             body="ما مصدر الوعد وبدايته؟ وأين نص مسودة القانون؟",
             accent=CORAL,
             icon_name="question-circle-fill",
-            width=5.75,
+            width=5.60,
             min_height=2.45,
-            title_size=40,
+            title_size=38,
             body_size=38,
             opacity=0.80,
             content_align="top",
         )
-        row = card_row([questions, badge], buff=0.28, aligned_edge=UP, rtl=True)
+        row = card_row([questions, badge], buff=0.22, aligned_edge=UP, rtl=True)
         g.place_in_body(row, header_mob=hdr, gap=0.28)
         cine(self, p, hdr, [(badge, "pop"), (questions, "rise")], **_hdr_kw(g, hdr))
 
@@ -243,18 +250,18 @@ class S115DraftMustSettle(ShotScene):
         hdr = g.header_zone("القانون يحسم الصلاحيات", accent=GOLD, title_size=50)
         r1 = card_row(
             [
-                glass_card("وزارة الاتصالات", accent=SKY, icon_name="broadcast", width=5.15, min_height=1.04, title_size=38, opacity=0.80),
-                glass_card("البنك المركزي", accent=TEAL, icon_name="bank", width=5.15, min_height=1.04, title_size=38, opacity=0.80),
+                glass_card("الاتصالات", accent=SKY, icon_name="broadcast", width=5.40, min_height=1.08, title_size=38, opacity=0.80),
+                glass_card("البنك المركزي", accent=TEAL, icon_name="bank", width=5.40, min_height=1.08, title_size=38, opacity=0.80),
             ],
-            buff=0.34,
+            buff=0.24,
             rtl=True,
         )
         r2 = card_row(
             [
-                glass_card("هيئة الإعلام والاتصالات", accent=VIOLET, icon_name="diagram-3-fill", width=5.15, min_height=1.04, title_size=38, opacity=0.80),
-                glass_card("العلاقة مع الإقليم", accent=GOLD, icon_name="building-fill", width=5.15, min_height=1.04, title_size=38, opacity=0.80),
+                glass_card("هيئة الإعلام", accent=VIOLET, icon_name="diagram-3-fill", width=5.40, min_height=1.08, title_size=38, opacity=0.80),
+                glass_card("الإقليم", accent=GOLD, icon_name="building-fill", width=5.40, min_height=1.08, title_size=38, opacity=0.80),
             ],
-            buff=0.34,
+            buff=0.24,
             rtl=True,
         )
         grid = Group(r1, r2).arrange(DOWN, buff=0.14)
@@ -283,8 +290,8 @@ class S116DataAndResearchers(ShotScene):
                 ("shield-lock-fill", "ضوابط البيانات الحساسة", None, CORAL),
                 ("mortarboard-fill", "ضمان حقوق الباحثين", None, GOLD),
             ],
-            title_size=42,
-            max_width=6.6,
+            title_size=38,
+            max_width=7.4,
             icon_height=0.54,
             item_buff=0.44,
         )
@@ -308,32 +315,43 @@ class S117PrepareNotPublish(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("المسودة: وين الدليل؟", accent=GOLD, title_size=54)
-        cols = comparison_columns(
-            "لا إعلان عن إعدادها",
-            "انكتبت بلا نشر",
-            right_items=[
+        right_col = glass_card(
+            "بلا إعلان إعداد",
+            bullets=[
                 "غياب مصدر الوعد وبدايته",
                 "فهذا وحده جواب واضح",
             ],
-            left_items=[
+            accent=TEAL,
+            icon_name="megaphone-fill",
+            width=5.45,
+            min_height=3.1,
+            title_size=38,
+            body_size=38,
+            opacity=0.82,
+            content_align="top",
+        )
+        left_col = glass_card(
+            "انكتبت بلا نشر",
+            bullets=[
                 "خطوة إجرائية صارت",
                 "بس الشفافية ما تحققت",
             ],
-            right_accent=TEAL,
-            left_accent=CORAL,
-            right_icon="megaphone-fill",
-            left_icon="eye-slash-fill",
-            col_width=5.35,
+            accent=CORAL,
+            icon_name="eye-slash-fill",
+            width=5.45,
             min_height=3.1,
-            buff=0.44,
+            title_size=38,
+            body_size=38,
             opacity=0.82,
+            content_align="top",
         )
+        cols = card_row([right_col, left_col], buff=0.32, aligned_edge=UP, rtl=True)
         g.place_in_body(cols, header_mob=hdr, gap=0.30)
         cine(
             self,
             p,
             hdr,
-            [(cols.right_col, "rise"), (cols.left_col, "rise")],
+            [(right_col, "rise"), (left_col, "rise")],
             **_hdr_kw(g, hdr),
         )
 
@@ -414,25 +432,26 @@ class S118TransparentAccount(ShotScene):
         cash_card = framed_labeled_photo(
             "s118_savings_150m_dollars.jpg",
             "150 مليون دولار",
-            width=4.25,
+            width=4.65,
             height=2.95,
             accent=GOLD,
             focal=(0.5, 0.45),
             darken=0.95,
+            pad_x=0.18,
             photo_factory=photo_card,
         )
         audit_card = glass_card(
-            "بلا منهجية منشورة",
+            "بلا منهجية",
             body="تعريف الثانية بعد النفط؟ سنوي أم مرة؟ ووين الكشف؟",
             accent=CORAL,
             icon_name="calculator-fill",
-            width=6.2,
+            width=6.05,
             min_height=2.60,
-            title_size=40,
+            title_size=38,
             body_size=38,
             opacity=0.82,
         )
-        g.place_in_body(rtl_row(audit_card, cash_card, buff=0.44), header_mob=hdr, gap=0.22)
+        g.place_in_body(rtl_row(audit_card, cash_card, buff=0.32), header_mob=hdr, gap=0.22)
         cine(self, p, hdr, [(cash_card, "grow"), (audit_card, "rise")], **_hdr_kw(g, hdr))
 
 
@@ -487,13 +506,13 @@ class S120CommentsQuestion(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("سؤال التعليقات", accent=GOLD, title_size=54)
         card = glass_card(
-            "أي معاملة حكومية تعبّتكم؟",
+            "أي معاملة تعبّتكم؟",
             body="گولولنا اسمها بالتعليقات، ونختبرها گدامكم بالموبايل",
             accent=GOLD,
             icon_name="chat-dots-fill",
-            width=7.0,
+            width=7.4,
             min_height=2.50,
-            title_size=40,
+            title_size=38,
             body_size=38,
             opacity=0.82,
         )
@@ -548,26 +567,37 @@ class S121aBudgetVotePostponed(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("تأجّل التصويت إلى الثلاثاء", accent=GOLD, title_size=52)
-        cols = comparison_columns(
-            "السبت 26 كانون الأول",
-            "الثلاثاء 29 كانون الأول",
-            right_body="موعد التصويت السابق ولم يُحسم بعد",
-            left_body="الموعد المؤجل الجديد بانتظار الإقرار",
-            right_accent=CORAL,
-            left_accent=GOLD,
-            right_icon="calendar-x-fill",
-            left_icon="calendar-event-fill",
-            col_width=5.40,
+        right_col = glass_card(
+            "السبت 26",
+            body="كانون الأول — موعد التصويت السابق ولم يُحسم بعد",
+            accent=CORAL,
+            icon_name="calendar-x-fill",
+            width=5.45,
             min_height=2.45,
-            buff=0.32,
+            title_size=38,
+            body_size=38,
             opacity=0.82,
+            content_align="top",
         )
+        left_col = glass_card(
+            "الثلاثاء 29",
+            body="كانون الأول — الموعد المؤجل الجديد بانتظار الإقرار",
+            accent=GOLD,
+            icon_name="calendar-event-fill",
+            width=5.45,
+            min_height=2.45,
+            title_size=38,
+            body_size=38,
+            opacity=0.82,
+            content_align="top",
+        )
+        cols = card_row([right_col, left_col], buff=0.32, aligned_edge=UP, rtl=True)
         g.place_in_body(cols, header_mob=hdr, gap=0.22)
         cine(
             self,
             p,
             hdr,
-            [(cols.right_col, "rise"), (cols.left_col, "pop")],
+            [(right_col, "rise"), (left_col, "pop")],
             **_hdr_kw(g, hdr),
         )
 
@@ -587,26 +617,37 @@ class S121bWhoPaysWhoBenefits(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("منو يدفع ومنو يستفيد؟", accent=GOLD, title_size=52)
-        cols = comparison_columns(
-            "منو يدفع؟ أنت",
-            "منو يستفيد؟",
-            right_body="رسوم الطلبات وكلفة التشكيلات بالموازنة",
-            left_body="تثبيت تشكيلات ومناصب — وأنت إذا نجحت الاختبارات",
-            right_accent=CORAL,
-            left_accent=VIOLET,
-            right_icon="wallet-fill",
-            left_icon="building-fill",
-            col_width=5.40,
+        right_col = glass_card(
+            "منو يدفع؟",
+            body="أنت — رسوم الطلبات وكلفة التشكيلات بالموازنة",
+            accent=CORAL,
+            icon_name="wallet-fill",
+            width=5.45,
             min_height=2.45,
-            buff=0.32,
+            title_size=38,
+            body_size=38,
             opacity=0.82,
+            content_align="top",
         )
+        left_col = glass_card(
+            "منو يستفيد؟",
+            body="تثبيت تشكيلات ومناصب — وأنت إذا نجحت الاختبارات",
+            accent=VIOLET,
+            icon_name="building-fill",
+            width=5.45,
+            min_height=2.45,
+            title_size=38,
+            body_size=38,
+            opacity=0.82,
+            content_align="top",
+        )
+        cols = card_row([right_col, left_col], buff=0.32, aligned_edge=UP, rtl=True)
         g.place_in_body(cols, header_mob=hdr, gap=0.22)
         cine(
             self,
             p,
             hdr,
-            [(cols.right_col, "rise"), (cols.left_col, "pop")],
+            [(right_col, "rise"), (left_col, "pop")],
             **_hdr_kw(g, hdr),
         )
 
@@ -688,39 +729,39 @@ class S123Year2015(ShotScene):
                 body="دمج وزارة العلوم",
                 accent=CORAL,
                 icon_name="building-fill",
-                width=3.40,
+                width=3.55,
                 min_height=2.45,
-                title_size=40,
+                title_size=38,
                 body_size=38,
                 opacity=0.84,
                 content_align="top",
             ),
             glass_card(
-                "11 ألف",
+                "11,000",
                 body="موظف تحوّلوا",
                 accent=GOLD,
                 icon_name="people-fill",
-                width=3.40,
+                width=3.55,
                 min_height=2.45,
-                title_size=40,
+                title_size=38,
                 body_size=38,
                 opacity=0.84,
                 content_align="top",
             ),
             glass_card(
-                "9 سنين",
-                body="بلا غطاء قانوني",
+                "9",
+                body="سنين بلا غطاء قانوني",
                 accent=CORAL,
                 icon_name="clock-history",
-                width=3.40,
+                width=3.55,
                 min_height=2.45,
-                title_size=40,
+                title_size=38,
                 body_size=38,
                 opacity=0.84,
                 content_align="top",
             ),
         ]
-        row = card_row(stat_cards, buff=0.26, aligned_edge=UP, rtl=True)
+        row = card_row(stat_cards, buff=0.14, aligned_edge=UP, rtl=True)
         g.place_in_body(row, header_mob=hdr, gap=0.28)
         cine(self, p, hdr, [(c, "pop") for c in stat_cards], **_hdr_kw(g, hdr))
 
@@ -762,39 +803,43 @@ class S124EndBridge(ShotScene):
             z_index=-10,
         )
 
-        promise_main = fit_width(big("نختبر المعاملة من الموبايل، گدامكم", size=54, color=CREAM), 8.8)
-        promise_sub = fit_width(big("ملف بوابة أور وعراق باس خطوة بخطوة", size=42, color=C.TEAL_LIGHT), 8.2)
-        promise_group = Group(promise_main, promise_sub).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
-        promise_group.to_edge(UP, buff=0.80)
-        promise_group.align_to([5.69, 0, 0], RIGHT)
-        clamp_safe(promise_group)
+        promise_main = fit_width(big("نختبر المعاملة من الموبايل، گدامكم", size=52, color=CREAM), 9.4)
+        promise_main.to_edge(UP, buff=0.76)
+        promise_main.align_to([5.69, 0, 0], RIGHT)
+        clamp_safe(promise_main)
 
         right_plaque = glass_card(
-            "اختبار المعاملة",
+            "اختبار عملي",
             accent=TEAL,
             icon_name="phone-fill",
-            width=4.35,
-            min_height=1.15,
-            title_size=42,
+            width=4.85,
+            min_height=1.12,
+            title_size=38,
             opacity=0.82,
         )
         left_plaque = glass_card(
-            "اشتركوا للمتابعة",
+            "اشتركوا",
             accent=GOLD,
             icon_name="bell-fill",
-            width=4.35,
-            min_height=1.15,
-            title_size=42,
+            width=4.85,
+            min_height=1.12,
+            title_size=38,
             opacity=0.82,
         )
         equalize_card_heights([right_plaque, left_plaque])
 
-        bridge_arrow = icon_badge("arrow-left", GOLD, size=0.78, shape="circle")
-        plaques_row = rtl_row(right_plaque, bridge_arrow, left_plaque, buff=0.42)
+        bridge_arrow = icon_badge("arrow-left", GOLD, size=0.74, shape="circle")
+        plaques_row = rtl_row(right_plaque, bridge_arrow, left_plaque, buff=0.22)
         fit_width(plaques_row, HEADLINE_MAX_WIDTH)
-        plaques_row.next_to(promise_group, DOWN, buff=0.42)
+        plaques_row.next_to(promise_main, DOWN, buff=0.38)
         clamp_safe(plaques_row)
 
+        promise_sub = fit_width(big("ملف بوابة أور وعراق باس خطوة بخطوة", size=38, color=C.TEAL_LIGHT), 9.0)
+        promise_sub.next_to(plaques_row, DOWN, buff=0.32)
+        promise_sub.align_to([5.69, 0, 0], RIGHT)
+        clamp_safe(promise_sub)
+
+        promise_group = Group(promise_main, promise_sub)
         foreground = [promise_group, right_plaque, left_plaque, bridge_arrow]
         return p, foreground
 

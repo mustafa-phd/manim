@@ -59,25 +59,25 @@ class S66NoExplanation(ShotScene):
             title_size=46,
         )
         right_card = glass_card(
-            "بلا تفسير رسمي",
-            body="اختفاء الاسم من الواجهة بلا بيان يوضّح السبب",
+            "بلا تفسير",
+            body="اختفاء الاسم من الواجهة بلا بيان رسمي يوضّح السبب",
             accent=CORAL,
             icon_name="question-circle-fill",
-            width=5.65,
+            width=5.85,
             min_height=2.55,
-            title_size=40,
+            title_size=38,
             body_size=38,
             opacity=0.84,
             content_align="top",
         )
         answer_card = kpi_badge(
             "؟",
-            "الجواب الرسمي",
+            "الجواب",
             accent=CORAL,
             icon_name="megaphone-fill",
             value_size=68,
             label_size=38,
-            width=3.85,
+            width=4.35,
             opacity=0.86,
         )
         row = card_row([right_card, answer_card], buff=0.32, aligned_edge=UP, rtl=True)
@@ -143,13 +143,16 @@ class S68Merged2015(ShotScene):
             opacity=0.84,
         )
         note = glass_card(
-            "حيدر العبادي · إلغاء الوزارة 2016",
+            "حيدر العبادي",
+            body="إلغاء الوزارة 2016",
             accent=SKY,
             icon_name="building-fill",
             width=6.60,
-            min_height=1.15,
+            min_height=1.55,
             title_size=38,
+            body_size=38,
             opacity=0.82,
+            content_align="top",
         )
         right_col = Group(kpi, note).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
         portrait = framed_portrait_clean(
@@ -180,13 +183,13 @@ class S69NineYears(ShotScene):
             title_size=50,
         )
         badges = [
-            kpi_badge("2015", "دمج إداري", accent=CORAL, icon_name="calendar-x-fill", value_size=52, width=3.15, opacity=0.82),
-            kpi_badge("9", "سنين انتظار", accent=GOLD, icon_name="hourglass-split", value_size=52, width=3.15, opacity=0.82),
-            kpi_badge("2024", "قانون 17", accent=TEAL, icon_name="file-earmark-check-fill", value_size=52, width=3.15, opacity=0.82),
+            kpi_badge("2015", "الدمج", accent=CORAL, icon_name="calendar-x-fill", value_size=48, width=3.50, opacity=0.82),
+            kpi_badge("9", "انتظار", accent=GOLD, icon_name="hourglass-split", value_size=48, width=3.50, opacity=0.82),
+            kpi_badge("2024", "القانون", accent=TEAL, icon_name="file-earmark-check-fill", value_size=48, width=3.50, opacity=0.82),
         ]
-        kpis = card_row(badges, buff=0.18, aligned_edge=UP, rtl=True)
+        kpis = card_row(badges, buff=0.16, aligned_edge=UP, rtl=True)
         span_bar = progress_bar_rtl(
-            "الفجوة التشريعية قبل القانون",
+            "الفجوة قبل القانون",
             1.0,
             value_text="9 سنين",
             color=CORAL,
@@ -248,26 +251,26 @@ class S71FourThousand(ShotScene):
         )
         kpi = kpi_badge(
             "4,000",
-            "موظف وباحث",
+            "موظف",
             accent=GOLD,
             icon_name="people-fill",
-            value_size=56,
+            value_size=50,
             label_size=38,
-            width=3.80,
+            width=4.10,
             opacity=0.82,
         )
         method_card = glass_card(
-            "ملاحظة منهجية",
+            "ملاحظة",
             body="رقما 11 ألف و4 آلاف لسنتين — بلا جدول ملاك",
             accent=SKY,
             icon_name="clipboard-data-fill",
-            width=5.80,
+            width=5.60,
             min_height=2.45,
-            title_size=40,
+            title_size=38,
             body_size=38,
             content_align="top",
         )
-        row = card_row([kpi, method_card], buff=0.26, aligned_edge=UP, rtl=True)
+        row = card_row([kpi, method_card], buff=0.22, aligned_edge=UP, rtl=True)
         grid.place_in_body(row, header_mob=hdr, gap=0.22)
 
         def go(scene):
@@ -287,25 +290,35 @@ class S72Protests(ShotScene):
             accent=CORAL,
             title_size=48,
         )
-        comp = comparison_columns(
+        right_col = glass_card(
             "أسباب الرفض",
-            "المخاوف المباشرة",
-            right_body="نقل بلا قانون خاص أو تعديل تشريعي",
-            left_body="خشية فقد المخصصات بلا جدول ملاك",
-            right_accent=CORAL,
-            left_accent=GOLD,
-            right_icon="megaphone-fill",
-            left_icon="shield-exclamation",
-            col_width=5.40,
+            body="نقل بلا قانون خاص أو تعديل تشريعي",
+            accent=CORAL,
+            icon_name="megaphone-fill",
+            width=5.45,
             min_height=2.35,
-            buff=0.30,
+            title_size=38,
+            body_size=38,
+            content_align="top",
         )
+        left_col = glass_card(
+            "المخاوف",
+            body="خشية فقد المخصصات بلا جدول ملاك",
+            accent=GOLD,
+            icon_name="shield-exclamation",
+            width=5.45,
+            min_height=2.35,
+            title_size=38,
+            body_size=38,
+            content_align="top",
+        )
+        comp = card_row([right_col, left_col], buff=0.30, aligned_edge=UP, rtl=True)
         grid.place_in_body(comp, header_mob=hdr, gap=0.22)
 
         def go(scene):
-            scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
+            scene.play(_pulse_seq((right_col, left_col), scale=1.04))
 
-        cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
+        cine(self, p, None, [hdr, right_col, left_col], motion=go)
 
 
 class S73PmGuarantee(ShotScene):
@@ -333,8 +346,8 @@ class S73PmGuarantee(ShotScene):
             focus=(0.5, 0.22),
         )
         guarantee_card = glass_card(
-            "علي الزيدي · توجيه 28 تشرين الأول",
-            body="توجيه ببقاء المخصصات — لكنه ليس قانوناً ملزماً",
+            "علي الزيدي",
+            body="توجيه 28 تشرين الأول ببقاء المخصصات — لكنه ليس قانوناً ملزماً",
             accent=CORAL,
             icon_name="shield-fill-x",
             width=6.80,
@@ -367,25 +380,35 @@ class S74CourtCase(ShotScene):
             accent=CORAL,
             title_size=46,
         )
-        comp = comparison_columns(
+        right_col = glass_card(
             "طعن منقول",
-            "سؤال دستوري",
-            right_body="أنباء عن طعن بلا رقم دعوى",
-            left_body="نقل هيئة قانونية بقرار إداري؟",
-            right_accent=CORAL,
-            left_accent=GOLD,
-            right_icon="shield-exclamation",
-            left_icon="file-earmark-text-fill",
-            col_width=5.45,
+            body="أنباء عن طعن بلا رقم دعوى",
+            accent=CORAL,
+            icon_name="shield-exclamation",
+            width=5.45,
             min_height=2.30,
-            buff=0.28,
+            title_size=38,
+            body_size=38,
+            content_align="top",
         )
+        left_col = glass_card(
+            "دستورياً؟",
+            body="نقل هيئة قانونية بقرار إداري؟",
+            accent=GOLD,
+            icon_name="file-earmark-text-fill",
+            width=5.45,
+            min_height=2.30,
+            title_size=38,
+            body_size=38,
+            content_align="top",
+        )
+        comp = card_row([right_col, left_col], buff=0.28, aligned_edge=UP, rtl=True)
         grid.place_in_body(comp, header_mob=hdr, gap=0.18)
 
         def go(scene):
-            scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
+            scene.play(_pulse_seq((right_col, left_col), scale=1.04))
 
-        cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
+        cine(self, p, None, [hdr, right_col, left_col], motion=go)
 
 
 class S76ResearchFuture(ShotScene):
@@ -399,23 +422,33 @@ class S76ResearchFuture(ShotScene):
             accent=GOLD,
             title_size=46,
         )
-        comp = comparison_columns(
+        right_col = glass_card(
             "توجه الوزارة",
-            "مخاوف التهميش",
-            right_body="توجيه البحث للربح والإيرادات",
-            left_body="حصة العلوم غير معلنة",
-            right_accent=GOLD,
-            left_accent=CORAL,
-            right_icon="lightbulb-fill",
-            left_icon="beaker-fill",
-            col_width=5.25,
+            body="توجيه البحث للربح والإيرادات",
+            accent=GOLD,
+            icon_name="lightbulb-fill",
+            width=5.40,
             min_height=2.55,
-            buff=0.36,
+            title_size=38,
+            body_size=38,
+            content_align="top",
         )
+        left_col = glass_card(
+            "التهميش",
+            body="حصة العلوم غير معلنة",
+            accent=CORAL,
+            icon_name="beaker-fill",
+            width=5.40,
+            min_height=2.55,
+            title_size=38,
+            body_size=38,
+            content_align="top",
+        )
+        comp = card_row([right_col, left_col], buff=0.32, aligned_edge=UP, rtl=True)
         grid.place_in_body(comp, header_mob=hdr, gap=0.24)
 
         def go(scene):
-            scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
+            scene.play(_pulse_seq((right_col, left_col), scale=1.04))
             play_rehook_beat(scene, cue_key="rehook.ch09_practical_wall")
 
-        cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
+        cine(self, p, None, [hdr, right_col, left_col], motion=go)

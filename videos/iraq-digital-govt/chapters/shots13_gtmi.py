@@ -13,7 +13,6 @@ from chapters._helpers import (
     CH11_PLATES,
     bar_chart_rtl,
     cine_linear_hud as cine,
-    comparison_columns,
     gauge_rtl,
     glass_card,
     icon_label_list,
@@ -51,7 +50,7 @@ class S102GtmiRecall(ShotScene):
         hdr = g.header_zone("مؤشر نضج الحكومة الرقمية", accent=GOLD, title_size=50)
         g_mob = gauge_rtl(
             GTMI_IRAQ_SCORE,
-            "العراق · 197 اقتصاداً",
+            "197 اقتصاداً",
             max_value=100.0,
             value_text=GTMI_1DP,
             is_percent=False,
@@ -114,7 +113,7 @@ class S102bCore60(ShotScene):
         )
         g_mob.ring.lint_ignore = True
         info = glass_card(
-            "الأنظمة الأساسية · 60.5",
+            "الأنظمة الأساسية",
             bullets=[
                 "أعلى من المتوسط العام للعراق",
                 "البنية والواجهات موجودة فعلاً",
@@ -123,7 +122,7 @@ class S102bCore60(ShotScene):
             icon_name="hdd-stack-fill",
             width=6.4,
             min_height=3.0,
-            title_size=42,
+            title_size=38,
             body_size=38,
             opacity=0.80,
         )
@@ -240,13 +239,13 @@ class S104Enablers36(ShotScene):
         )
         g_mob.ring.lint_ignore = True
         enablers = glass_card(
-            "خمسة ممكنات ناقصة",
+            "خمسة ممكنات",
             body="الاستراتيجية · المؤسسات · القوانين · المهارات · الابتكار",
             accent=VIOLET,
             icon_name="gear-fill",
-            width=6.2,
+            width=6.5,
             min_height=2.75,
-            title_size=40,
+            title_size=38,
             body_size=38,
             opacity=0.80,
         )
@@ -276,7 +275,7 @@ class S105Engagement25(ShotScene):
         hdr = g.header_zone("مشاركة المواطنين: الأضعف", accent=CORAL, title_size=52)
         g_mob = gauge_rtl(
             25.04,
-            "أضعف حلقة · من 100",
+            "من 100",
             max_value=100.0,
             value_text="25.0",
             is_percent=False,
@@ -288,13 +287,13 @@ class S105Engagement25(ShotScene):
         )
         g_mob.ring.lint_ignore = True
         parts = glass_card(
-            "صوت المواطن غائب",
+            "غياب المواطن",
             body="التغذية الراجعة · البيانات المفتوحة · الحكومة المفتوحة",
             accent=CORAL,
             icon_name="people-fill",
-            width=6.4,
+            width=6.5,
             min_height=2.65,
-            title_size=40,
+            title_size=38,
             body_size=38,
             opacity=0.80,
         )
@@ -324,13 +323,13 @@ class S106CoreAndTotal(ShotScene):
         hdr = g.header_zone("المحصلة: أقل من النصف", accent=GOLD, title_size=50)
         total_kpi = kpi_badge(
             GTMI_2DP,
-            "متوسط 4 محاور",
+            "المتوسط",
             unit="من 197 اقتصاداً",
             accent=GOLD,
             icon_name="calculator-fill",
             value_size=52,
             label_size=38,
-            width=3.55,
+            width=4.20,
             opacity=0.84,
         )
         chart = bar_chart_rtl(
@@ -384,11 +383,11 @@ class S107RealProblem(ShotScene):
             label_size=38,
         )
         verdict = glass_card(
-            "الحوكمة متأخرة",
+            "الحوكمة",
             body="الممكنات والمشاركة هي الفجوة",
             accent=GOLD,
             icon_name="exclamation-triangle-fill",
-            width=4.75,
+            width=5.15,
             min_height=2.40,
             title_size=38,
             body_size=38,
@@ -431,25 +430,23 @@ class S108SaudiJordan(ShotScene):
         )
         gap_cards = [
             glass_card(
-                f"فارق السعودية: {ar_numeric_expr('+53.2')}",
+                f"السعودية {ar_numeric_expr('+53.2')}",
                 accent=GREEN,
-                icon_name="arrow-up-right-circle-fill",
-                width=4.95,
+                width=5.40,
                 min_height=0.88,
                 title_size=38,
                 opacity=0.82,
             ),
             glass_card(
-                f"فارق الأردن: {ar_numeric_expr('+45.0')}",
+                f"الأردن {ar_numeric_expr('+45.0')}",
                 accent=SKY,
-                icon_name="arrow-up-right-circle-fill",
-                width=4.95,
+                width=5.40,
                 min_height=0.88,
                 title_size=38,
                 opacity=0.82,
             ),
         ]
-        gaps = card_row(gap_cards, buff=0.30, aligned_edge=UP, rtl=True)
+        gaps = card_row(gap_cards, buff=0.22, aligned_edge=UP, rtl=True)
         body = Group(chart, gaps).arrange(DOWN, buff=0.12, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.14)
         cine(
@@ -477,26 +474,37 @@ class S109JordanOneEntity(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("الأردن: تحويل لا إضافة", accent=GOLD, title_size=50)
-        cols = comparison_columns(
-            "الاتصالات سابقاً",
-            "الاقتصاد الرقمي 2019",
-            right_body="تحوّلت وزارة الاتصالات بدل استحداث منافس",
-            left_body="جهة واحدة بصلاحيات محسومة وهيئة مستقلة",
-            right_accent=SKY,
-            left_accent=GOLD,
-            right_icon="broadcast",
-            left_icon="bank",
-            col_width=5.25,
+        right_col = glass_card(
+            "سابقاً",
+            body="تحوّلت وزارة الاتصالات بدل استحداث منافس",
+            accent=SKY,
+            icon_name="broadcast",
+            width=5.45,
             min_height=2.85,
-            buff=0.36,
+            title_size=38,
+            body_size=38,
             opacity=0.82,
+            content_align="top",
         )
+        left_col = glass_card(
+            "الآن",
+            body="الاقتصاد الرقمي جهة واحدة منذ 2019 بصلاحيات محسومة",
+            accent=GOLD,
+            icon_name="bank",
+            width=5.45,
+            min_height=2.85,
+            title_size=38,
+            body_size=38,
+            opacity=0.82,
+            content_align="top",
+        )
+        cols = card_row([right_col, left_col], buff=0.32, aligned_edge=UP, rtl=True)
         g.place_in_body(cols, header_mob=hdr, gap=0.24)
         cine(
             self,
             p,
             hdr,
-            [(cols.right_col, "rise"), (cols.left_col, "pop")],
+            [(right_col, "rise"), (left_col, "pop")],
             **_hdr_kw(g, hdr),
         )
 
@@ -516,7 +524,7 @@ class S110Benchmark(ShotScene):
         hdr = g.header_zone("خط الأساس قبل الحكم", accent=GOLD, title_size=54)
         g_mob = gauge_rtl(
             GTMI_IRAQ_SCORE,
-            "خط أساس 2025",
+            "أساس 2025",
             max_value=100.0,
             value_text=GTMI_1DP,
             is_percent=False,
@@ -533,8 +541,8 @@ class S110Benchmark(ShotScene):
                 ("file-earmark-text-fill", "قانون يحسم الصلاحيات", None, TEAL),
                 ("phone-fill", "معاملة تخلص بالموبايل", None, VIOLET),
             ],
-            title_size=42,
-            max_width=6.6,
+            title_size=38,
+            max_width=7.3,
             icon_height=0.54,
             item_buff=0.42,
         )

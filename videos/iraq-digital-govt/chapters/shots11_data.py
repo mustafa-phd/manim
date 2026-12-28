@@ -48,22 +48,22 @@ class S87SensitiveTransfer(ShotScene):
         streams = icon_label_list(
             [
                 ("geo-alt-fill", "جغرافية — خرائط", None, TEAL),
-                ("shield-lock-fill", "سيبرانية — أمن رقمي", None, SKY),
+                ("shield-lock-fill", "سيبرانية — حماية", None, SKY),
                 ("people-fill", "مواطنين — سجلات", None, GOLD),
             ],
             title_size=38,
-            max_width=5.80,
+            max_width=6.60,
             icon_height=0.52,
             item_buff=0.34,
         )
         hub = kpi_badge(
             "3",
-            "مسارات حساسة",
+            "مسارات",
             accent=CORAL,
             icon_name="diagram-3-fill",
             value_size=64,
             label_size=38,
-            width=3.50,
+            width=4.05,
             opacity=0.84,
         )
         g.place_in_body(rtl_row(streams, hub, buff=0.28), header_mob=hdr, gap=0.26)
@@ -106,22 +106,28 @@ class S88FearNotTransfer(ShotScene):
             )
         )
         sectoral = glass_card(
-            "ضوابط قطاعية — نظام التجارة فقط",
+            "ضوابط قطاعية",
+            body="نظام التجارة فقط",
             accent=TEAL,
             icon_name="shield-lock-fill",
             width=6.35,
-            min_height=1.35,
+            min_height=1.65,
             title_size=38,
+            body_size=38,
             opacity=0.82,
+            content_align="top",
         )
         missing = glass_card(
-            "بلا قانون عام أو جهة رقابة مختصة",
+            "بلا قانون عام",
+            body="ولا جهة رقابة مختصة",
             accent=CORAL,
             icon_name="shield-fill-exclamation",
             width=6.35,
-            min_height=1.35,
+            min_height=1.65,
             title_size=38,
+            body_size=38,
             opacity=0.82,
+            content_align="top",
         )
         right_stack = Group(sectoral, missing).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
         g.place_in_body(rtl_row(right_stack, law_gauge, buff=0.45), header_mob=hdr, gap=0.24)
@@ -154,8 +160,8 @@ class S89WhoSeesData(ShotScene):
                 ("question-circle-fill", "ليش يطّلع عليها؟", None, SKY),
                 ("shield-fill-exclamation", "منو يتحاسب إذا تسربت؟", None, CORAL),
             ],
-            title_size=42,
-            max_width=6.2,
+            title_size=38,
+            max_width=7.6,
             icon_height=0.56,
             item_buff=0.44,
         )
@@ -255,12 +261,12 @@ class S91DraftOnly(ShotScene):
 
         gaps = icon_label_list(
             [
-                ("phone-fill", "تطبيق موحد معلن للخدمات", None, TEAL),
-                ("file-earmark-x-fill", "بلا قانون حماية بيانات نافذ", None, CORAL),
+                ("phone-fill", "تطبيق موحد للخدمات", None, TEAL),
+                ("file-earmark-x-fill", "بلا قانون بيانات نافذ", None, CORAL),
                 ("shield-fill-exclamation", "بلا جهة رقابة مختصة", None, GOLD),
             ],
-            title_size=40,
-            max_width=7.1,
+            title_size=38,
+            max_width=7.8,
             icon_height=0.54,
             item_buff=0.40,
         )
@@ -316,10 +322,10 @@ class S92NoDate(ShotScene):
             opacity=0.84,
         )
         note_card = glass_card(
-            "لا جدول زمني ملزم",
+            "بلا جدول ملزم",
             accent=GOLD,
             icon_name="file-earmark-x-fill",
-            width=5.20,
+            width=5.40,
             min_height=0.95,
             title_size=38,
             opacity=0.82,
@@ -370,12 +376,12 @@ class S92bDataGovernance(ShotScene):
         points = icon_label_list(
             [
                 ("calendar-check-fill", "17 كانون الأول 2026", None, GOLD),
-                ("file-earmark-check-fill", "الإطار الوطني لحوكمة البيانات", None, TEAL),
+                ("file-earmark-check-fill", "الإطار الوطني للبيانات", None, TEAL),
                 ("shield-fill-exclamation", "مو قانون عام نافذ", None, CORAL),
-                ("question-circle-fill", "هل قراراتها ملزمة للوزارات؟", None, SKY),
+                ("question-circle-fill", "هل قراراتها ملزمة؟", None, SKY),
             ],
             title_size=38,
-            max_width=6.9,
+            max_width=7.6,
             icon_height=0.48,
             item_buff=0.24,
         )
