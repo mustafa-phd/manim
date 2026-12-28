@@ -1,29 +1,26 @@
 """Chapter 11 (S87–S92b, sensitive data & Iraq Pass) — studio RTL rebuild."""
 from __future__ import annotations
 
-from manim import DOWN, LEFT, RIGHT, UP, Circle, Group, Rectangle, ThreeDScene, VGroup
+from manim import DOWN, LEFT, RIGHT, UP, Circle, Group, RoundedRectangle, ThreeDScene
 
 from chapters._helpers import (
     CH11_PLATES,
+    ar_paragraph,
     cine_linear_hud as cine,
     comparison_columns,
-    fit_width,
     glass_card,
     icon_label_list,
     kpi_badge,
-    portrait_card_rtl,
     rtl_grid,
     rtl_row,
 )
-from components.cards import paper_sheet
-from components.shot_helpers import shot_big as big
+from components.shot_helpers import mobile_portrait_card
 from components.tokens import C, ensure_contrast
 from pipeline.common import (
     CORAL,
     GOLD,
     SKY,
     TEAL,
-    badge_clear,
     clamp_safe,
     icon,
     num,
@@ -320,7 +317,7 @@ class S91DraftOnly(ThreeDScene):
 
 
 class S92NoDate(ThreeDScene):
-    """Calendar page hero paired with RTL unannounced-deadline KPI badge."""
+    """Dark-indigo institutional 12-month schedule panel paired with unannounced-deadline cards."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -334,86 +331,106 @@ class S92NoDate(ThreeDScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("شوكت تبدي الحماية؟", accent=CORAL, title_size=54)
-        cw, ch = 3.75, 3.75
-        page = paper_sheet(
+
+        # Cohesive dark-indigo institutional schedule card (zero bright white/yellow clipart or colliding rings)
+        cw, ch = 4.35, 3.45
+        panel = RoundedRectangle(
+            corner_radius=0.22,
             width=cw,
             height=ch,
-            lines=0,
-            color=C.CREAM,
-            stroke_color=ensure_contrast(C.GOLD_DEEP, C.CREAM, large=True),
+            fill_color=C.SURFACE_CARD,
+            fill_opacity=0.90,
+            stroke_color=CORAL,
+            stroke_width=2.4,
         )
-        band = Rectangle(width=cw - 0.08, height=0.82, fill_color=GOLD, fill_opacity=1, stroke_width=0)
-        band.align_to(page, UP).shift(DOWN * 0.04)
-        band_text = fit_width(
-            big("حماية البيانات", size=40, color=ensure_contrast(C.SURFACE_DEEP, GOLD)),
-            cw - 0.70,
+        top_bar = RoundedRectangle(
+            corner_radius=0.04,
+            width=cw - 0.56,
+            height=0.06,
+            fill_color=CORAL,
+            fill_opacity=0.96,
+            stroke_width=0,
         )
-        band_text.align_to(band, UP).align_to(band, LEFT).shift(
-            DOWN * ((band.height - band_text.height) / 2) + RIGHT * ((band.width - band_text.width) / 2)
-        )
-        ring_stroke = ensure_contrast(GOLD, C.INK, large=True)
-        rings = VGroup(*[
-            Circle(radius=0.13, fill_color=C.INK, fill_opacity=1, stroke_color=ring_stroke, stroke_width=5)
-            for _ in range(3)
-        ]).arrange(RIGHT, buff=0.98)
-        rings.next_to(page, UP, buff=-0.13)
+        top_bar.move_to([0.0, panel.get_top()[1] - 0.05, 0.0])
 
-        day_col = ensure_contrast(C.GOLD_DEEP, C.CREAM)
-        month_cells = []
+        cal_title = ar_paragraph(
+            "حماية البيانات",
+            max_width=cw - 1.35,
+            size=38,
+            color=C.CREAM,
+            alignment="RIGHT",
+            max_lines=1,
+        )
+        q_ring = Circle(
+            radius=0.28,
+            fill_color=C.BG,
+            fill_opacity=0.95,
+            stroke_color=CORAL,
+            stroke_width=3.5,
+        )
+        q_sym = qmark(size=36, color=CORAL, bg=C.BG)
+        q_sym.move_to(q_ring.get_center())
+        q_badge = Group(q_ring, q_sym)
+        cal_header = Group(q_badge, cal_title).arrange(RIGHT, buff=0.30)
+        cal_header.move_to([0.0, panel.get_top()[1] - 0.46, 0.0])
+
+        month_tiles = []
         for row_idx in range(3):
             row_months = range(row_idx * 4 + 1, row_idx * 4 + 5)
-            month_cells.extend(num(str(m), size=38, color=day_col, bg=C.CREAM) for m in reversed(row_months))
-        cal_grid = VGroup(*month_cells).arrange_in_grid(rows=3, cols=4, buff=(0.36, 0.28))
-        fit_width(cal_grid, cw - 0.60)
-        cal_grid.next_to(band, DOWN, buff=0.30)
-        calendar = Group(page, band, band_text, cal_grid, rings)
+            for m in reversed(row_months):
+                tile_bg = RoundedRectangle(
+                    corner_radius=0.10,
+                    width=0.84,
+                    height=0.60,
+                    fill_color=C.BG,
+                    fill_opacity=0.85,
+                    stroke_color=C.BORDER,
+                    stroke_width=1.4,
+                )
+                m_txt = num(str(m), size=38, color=C.TEXT_SOFT, bg=C.BG)
+                m_txt.move_to(tile_bg.get_center())
+                month_tiles.append(Group(tile_bg, m_txt))
+        cal_grid = Group(*month_tiles).arrange_in_grid(rows=3, cols=4, buff=(0.14, 0.12))
+        cal_grid.next_to(cal_header, DOWN, buff=0.20)
+        calendar = Group(panel, top_bar, cal_header, cal_grid)
 
         status_badge = kpi_badge(
             "غير مُعلن",
             "موعد إقرار قانون حماية البيانات",
             accent=CORAL,
             icon_name="calendar-x-fill",
-            value_size=64,
+            value_size=58,
             label_size=38,
-            width=5.4,
-            opacity=0.80,
+            width=5.75,
+            opacity=0.84,
         )
         note_card = glass_card(
             "لا جدول زمني ملزم للإقرار",
             accent=GOLD,
             icon_name="file-earmark-x-fill",
-            width=5.4,
-            min_height=1.10,
+            width=5.75,
+            min_height=1.00,
             title_size=38,
-            opacity=0.76,
+            opacity=0.80,
         )
-        right_col = Group(status_badge, note_card).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
+        right_col = Group(status_badge, note_card).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
 
-        g.place_in_body(rtl_row(right_col, calendar, buff=0.95), header_mob=hdr, gap=0.30)
+        g.place_in_body(rtl_row(right_col, calendar, buff=0.55), header_mob=hdr, gap=0.28)
 
-        cal_glow = glow((251, 113, 133), 5.0, 56)
-        cal_glow.align_to(page, UP).align_to(page, LEFT).shift(
-            DOWN * ((page.height - cal_glow.height) / 2) + RIGHT * ((page.width - cal_glow.width) / 2)
-        )
-        q_ink = ensure_contrast(C.INK, CORAL)
-        q = Group(
-            Circle(radius=0.38, fill_color=CORAL, fill_opacity=1, stroke_color=q_ink, stroke_width=5),
-            qmark(size=48, color=q_ink, bg=CORAL),
-        )
-        badge_clear(q, page, clearance=0.10, y=page.get_top()[1] - 0.08)
-        clamp_safe(q)
+        cal_glow = glow((251, 113, 133), 5.0, 44)
+        cal_glow.move_to(panel.get_center())
 
         cine(
             self,
             p,
             hdr,
-            [(cal_glow, "fade"), (calendar, "grow"), (status_badge, "pop"), (note_card, "rise"), (q, "pop")],
+            [(cal_glow, "fade"), (calendar, "grow"), (status_badge, "pop"), (note_card, "rise")],
             **_hdr_kw(g, hdr),
         )
 
 
 class S92bDataGovernance(ThreeDScene):
-    """Supreme Committee data governance framework (17 Dec 2026) with uniform portrait card."""
+    """Supreme Committee data governance framework (17 Dec 2026) with mobile-safe portrait card."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -433,15 +450,16 @@ class S92bDataGovernance(ThreeDScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("اللجنة العليا لحوكمة البيانات", accent=GOLD, title_size=50)
-        chair = portrait_card_rtl(
+        chair = mobile_portrait_card(
             "علي الزيدي.png",
             "علي الزيدي",
             "رئيس اللجنة العليا",
-            width=2.55,
-            height=2.95,
+            width=2.35,
+            height=2.55,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.22),
+            caption_width=3.6,
         )
         points = icon_label_list(
             [
@@ -451,11 +469,11 @@ class S92bDataGovernance(ThreeDScene):
                 ("question-circle-fill", "هل قراراتها ملزمة للوزارات؟", None, SKY),
             ],
             title_size=38,
-            max_width=7.1,
-            icon_height=0.46,
-            item_buff=0.28,
+            max_width=6.9,
+            icon_height=0.44,
+            item_buff=0.22,
         )
-        g.split(points, chair, buff=0.65, header_mob=hdr, gap=0.28)
+        g.split(points, chair, buff=0.55, header_mob=hdr, gap=0.26)
         cine(
             self,
             p,

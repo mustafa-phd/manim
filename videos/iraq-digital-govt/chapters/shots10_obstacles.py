@@ -18,7 +18,6 @@ from chapters._helpers import (
     glass_card,
     kpi_badge,
     kpi_row_rtl,
-    portrait_card_rtl,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
@@ -28,6 +27,7 @@ from components.shot_helpers import (
     play_rehook_beat as _play_rehook_beat,
     pulse,
     shot_big as big,
+    uniform_portrait_cards,
 )
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
@@ -752,7 +752,7 @@ class S85WhoIsResponsible(ThreeDScene):
 
 
 class S86SameSlogan(ThreeDScene):
-    """Ground-up rebuild: two strictly uniform bordered minister portraits with generous RTL separation."""
+    """Ground-up rebuild: two strictly identical-dimension bordered minister portraits clear of bottom 15%."""
 
     def construct(self):
         p = plate("s86_digital_sovereignty_center.jpg", darken=0.40, tint=0.48)
@@ -763,28 +763,30 @@ class S86SameSlogan(ThreeDScene):
             accent=GOLD,
             title_size=50,
         )
-        sanad_card = portrait_card_rtl(
-            "مصطفى سند.png",
-            "مصطفى سند",
-            role="الاتصالات · مركز بيانات بغداد",
+        sanad_card, darraji_card = uniform_portrait_cards(
+            [
+                {
+                    "person_key": "مصطفى سند.png",
+                    "name": "مصطفى سند",
+                    "role": "الاتصالات · بغداد",
+                    "border": SKY,
+                    "focus": (0.5, 0.20),
+                },
+                {
+                    "person_key": "محمد صاحب الدراجي.png",
+                    "name": "محمد الدراجي",
+                    "role": "الاقتصاد الرقمي",
+                    "border": GOLD,
+                    "focus": (0.5, 0.22),
+                },
+            ],
             width=2.15,
-            height=2.45,
-            border=SKY,
+            height=2.30,
             border_width=10,
-            focus=(0.5, 0.22),
+            caption_width=4.50,
         )
-        darraji_card = portrait_card_rtl(
-            "محمد صاحب الدراجي.png",
-            "محمد الدراجي",
-            role="الاقتصاد الرقمي · تكامل مو تداخل",
-            width=2.15,
-            height=2.45,
-            border=GOLD,
-            border_width=10,
-            focus=(0.5, 0.22),
-        )
-        pair = rtl_row(sanad_card, darraji_card, buff=1.50, aligned_edge=UP)
-        grid.place_in_body(pair, header_mob=hdr, gap=0.28)
+        pair = rtl_row(sanad_card, darraji_card, buff=1.25, aligned_edge=UP)
+        grid.place_in_body(pair, header_mob=hdr, gap=0.24)
 
         def go(scene):
             scene.play(_pulse_seq((sanad_card, darraji_card), scale=1.05))

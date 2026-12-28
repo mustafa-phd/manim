@@ -19,12 +19,12 @@ from chapters._helpers import (
     glass_card,
     kpi_row_rtl,
     play_pill_rehook as _play_rehook_beat,
-    portrait_card_rtl,
     progress_bar_rtl,
     rtl_grid,
     rtl_stack,
     show_cued as show,
 )
+from components.shot_helpers import mobile_portrait_card
 from components.tokens import C
 from episode_facts import (
     CORPORATE_TAX_RATE_PERCENT,
@@ -276,7 +276,7 @@ class S24SocialAds(ThreeDScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "إعلانات السوشال بلا مكاتب",
-            kicker="تصريح ٧ كانون الأول ٢٠٢٦",
+            kicker="تصريح 7 كانون الأول 2026",
             accent=CORAL,
             title_size=48,
         )
@@ -288,21 +288,23 @@ class S24SocialAds(ThreeDScene):
             ],
             accent=CORAL,
             icon_name="megaphone-fill",
-            width=6.9,
+            width=6.6,
             min_height=2.6,
             title_size=40,
             body_size=38,
             accent_bar="both",
         )
-        portrait = portrait_card_rtl(
+        portrait = mobile_portrait_card(
             "يوسف الكلابي",
             "يوسف الكلابي",
             "لجنة الاتصالات",
-            width=2.55,
-            height=1.95,
+            width=2.35,
+            height=2.20,
             border=GOLD,
+            focus=(0.5, 0.22),
+            caption_width=3.6,
         )
-        grid.split(card, portrait, buff=0.50, header_mob=hdr, gap=0.30)
+        grid.split(card, portrait, buff=0.50, header_mob=hdr, gap=0.28)
         show(
             self,
             "S24",
@@ -452,8 +454,8 @@ class S27SavingClaim(ThreeDScene):
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "١٥٠ مليون: توفير لو إيراد؟",
-            kicker="تصريح ١٠ كانون الأول ٢٠٢٦",
+            "150 مليون: توفير لو إيراد؟",
+            kicker="تصريح 10 كانون الأول 2026",
             accent=GOLD,
             title_size=48,
         )
@@ -465,21 +467,23 @@ class S27SavingClaim(ThreeDScene):
             ],
             accent=GOLD,
             icon_name="question-circle-fill",
-            width=6.9,
+            width=6.6,
             min_height=2.6,
             title_size=40,
             body_size=38,
             accent_bar="both",
         )
-        portrait = portrait_card_rtl(
+        portrait = mobile_portrait_card(
             "مصطفى الموسوي",
             "مصطفى الموسوي",
             "متحدث الوزارة",
-            width=2.55,
-            height=1.95,
+            width=2.35,
+            height=2.20,
             border=GOLD,
+            focus=(0.5, 0.22),
+            caption_width=3.6,
         )
-        grid.split(card, portrait, buff=0.50, header_mob=hdr, gap=0.30)
+        grid.split(card, portrait, buff=0.50, header_mob=hdr, gap=0.28)
         show(
             self,
             "S27",

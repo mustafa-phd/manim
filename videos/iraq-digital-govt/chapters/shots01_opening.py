@@ -27,7 +27,7 @@ from chapters._helpers import (
 )
 from components.arabic import pop_in
 from components.realmedia import bg, delivery_driver_plate
-from components.shot_helpers import cine, kb_wait
+from components.shot_helpers import cine, kb_wait, mobile_portrait_card
 from components.tokens import C
 from episode_facts import GTMI_IRAQ_SCORE
 from pipeline.common import CORAL, GOLD, SKY, TEAL, ensure_logo, store_shot
@@ -183,7 +183,7 @@ class S02NoLaw(ThreeDScene):
         decree_kpi = kpi_badge(
             "590",
             "قرار مجلس الوزراء",
-            unit="مع قرار نيابي ٧٦",
+            unit="مع قرار نيابي 76",
             accent=GOLD,
             icon_name="bank2",
             value_size=82,
@@ -328,18 +328,20 @@ class S04Dollar(ThreeDScene):
             size=38,
             color=CREAM,
             num_color=GOLD,
-            max_width=7.1,
-            item_buff=0.28,
+            max_width=6.8,
+            item_buff=0.26,
         )
-        portrait = portrait_card_rtl(
+        portrait = mobile_portrait_card(
             "محمد صاحب الدراجي",
             "محمد الدراجي",
             "وزير الاقتصاد",
-            width=2.55,
-            height=1.95,
+            width=2.35,
+            height=2.25,
             border=GOLD,
+            focus=(0.5, 0.22),
+            caption_width=3.6,
         )
-        split = grid.split(tests_list, portrait, buff=0.55, header_mob=hdr, gap=0.32)
+        split = grid.split(tests_list, portrait, buff=0.55, header_mob=hdr, gap=0.28)
         return plate, hdr, (tests_list, portrait, split)
 
     def construct(self):
@@ -385,7 +387,7 @@ class S05Gtmi(ThreeDScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "العراق أقل من النصف",
-            kicker="مؤشر البنك الدولي للحكومة الرقمية ٢٠٢٥",
+            kicker="مؤشر البنك الدولي للحكومة الرقمية 2025",
             accent=GOLD,
             title_size=50,
         )
@@ -393,7 +395,7 @@ class S05Gtmi(ThreeDScene):
         info = glass_card(
             "المجموعة المتوسطة",
             bullets=[
-                "حوالي ٤٦.٤ درجة من ١٠٠",
+                "حوالي 46.4 درجة من 100",
                 "الواجهات أقوى من الحوكمة وراها",
             ],
             accent=GOLD,

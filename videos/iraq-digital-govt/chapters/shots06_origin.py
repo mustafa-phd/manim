@@ -6,7 +6,7 @@ bordered portraits (`framed_portrait_clean` / `portrait_pair_uniform`).
 """
 from __future__ import annotations
 
-from manim import RIGHT, ThreeDScene
+from manim import DOWN, RIGHT, UP, Group, ThreeDScene
 
 from chapters._helpers import (
     CH05_PLATES,
@@ -234,8 +234,8 @@ class S40TwoStories(ThreeDScene):
 
         darraji_p, tamimi_p = portrait_pair_uniform(
             ["darraji", "tamimi"],
-            width=2.0,
-            height=2.5,
+            width=1.65,
+            height=1.75,
             border=GOLD,
             border_width=10,
         )
@@ -243,27 +243,33 @@ class S40TwoStories(ThreeDScene):
             "محمد الدراجي",
             body="قرار اقتصادي بدأ قبل سنة ونصف.",
             accent=TEAL,
-            width=3.2,
-            min_height=2.5,
-            title_size=38,
+            width=5.25,
+            min_height=1.90,
+            title_size=40,
             body_size=38,
-            opacity=0.80,
-            accent_bar="right",
+            opacity=0.84,
+            accent_bar="both",
+            content_align="top",
         )
         left_card = glass_card(
             "رياض التميمي",
-            body="الحقيبة راحت لكتلة خدمات (واع).",
+            body="راحت لكتلة خدمات (واع).",
             accent=VIOLET,
-            width=3.2,
-            min_height=2.5,
-            title_size=38,
+            width=5.25,
+            min_height=1.90,
+            title_size=40,
             body_size=38,
-            opacity=0.80,
-            accent_bar="right",
+            opacity=0.84,
+            accent_bar="both",
+            content_align="top",
         )
-        right_pair = rtl_row(darraji_p, right_card, buff=0.20)
-        left_pair = rtl_row(tamimi_p, left_card, buff=0.20)
-        grid.columns(right_pair, left_pair, buff=0.42, header_mob=hdr, gap=0.34)
+        # Uniform portrait sits cleanly centered above each wide quote card
+        # so both portraits share identical dimensions and quotes never cramp.
+        darraji_p.next_to(right_card, UP, buff=0.14)
+        tamimi_p.next_to(left_card, UP, buff=0.14)
+        right_col = Group(darraji_p, right_card)
+        left_col = Group(tamimi_p, left_card)
+        grid.columns(right_col, left_col, buff=0.55, header_mob=hdr, gap=0.22, aligned_edge=DOWN)
 
         cine(
             self,

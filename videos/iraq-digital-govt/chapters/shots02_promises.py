@@ -17,11 +17,11 @@ from chapters._helpers import (
     kpi_badge,
     kpi_row_rtl,
     play_pill_rehook as _play_rehook_beat,
-    portrait_card_rtl,
     rtl_grid,
     rtl_stack,
     show_cued as show,
 )
+from components.shot_helpers import mobile_portrait_card
 from components.tokens import C
 from episode_facts import CASH_OUTSIDE_BANKS_PERCENT
 from pipeline.common import CORAL, GOLD, TEAL
@@ -164,7 +164,7 @@ class S11Counting(ThreeDScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ورقية على بوابة إلكترونية؟",
-            kicker="تفصيل خدمات أور — نيسان ٢٠٢٥",
+            kicker="تفصيل خدمات أور — نيسان 2025",
             accent=GOLD,
             title_size=48,
         )
@@ -182,8 +182,8 @@ class S11Counting(ThreeDScene):
         note_card = glass_card(
             "مفارقة الأرقام",
             bullets=[
-                "٤٣٪ خدمات ورقية",
-                "إعلان نيسان ٢٠٢٥ فقط",
+                "43% خدمات ورقية",
+                "إعلان نيسان 2025 فقط",
             ],
             accent=CORAL,
             icon_name="file-earmark-text-fill",
@@ -467,21 +467,23 @@ class S16DigitalDinar(ThreeDScene):
             ],
             accent=GOLD,
             icon_name="bank2",
-            width=6.9,
+            width=6.6,
             min_height=2.6,
             title_size=40,
             body_size=38,
             accent_bar="both",
         )
-        portrait = portrait_card_rtl(
+        portrait = mobile_portrait_card(
             "مظهر محمد صالح",
             "مظهر محمد صالح",
             "مستشار مالي",
-            width=2.55,
-            height=1.95,
+            width=2.35,
+            height=2.20,
             border=GOLD,
+            focus=(0.5, 0.22),
+            caption_width=3.8,
         )
-        grid.split(info, portrait, buff=0.50, header_mob=hdr, gap=0.30)
+        grid.split(info, portrait, buff=0.50, header_mob=hdr, gap=0.28)
         show(
             self,
             "S16",

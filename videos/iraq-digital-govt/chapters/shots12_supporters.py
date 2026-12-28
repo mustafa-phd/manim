@@ -11,11 +11,11 @@ from chapters._helpers import (
     glass_card,
     icon_label_list,
     kpi_badge,
-    portrait_card_rtl,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
 )
+from components.shot_helpers import mobile_portrait_card
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
 
@@ -181,15 +181,16 @@ class S95MinisterSolved(ThreeDScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("شنو انحل؟ شنو بقى؟", accent=GOLD, title_size=52)
-        minister = portrait_card_rtl(
+        minister = mobile_portrait_card(
             "darraji",
-            "محمد صاحب الدراجي",
+            "محمد الدراجي",
             "وزير الاقتصاد الرقمي",
-            width=2.60,
-            height=3.0,
+            width=2.35,
+            height=2.55,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.24),
+            caption_width=3.6,
         )
         status = icon_label_list(
             [
@@ -198,11 +199,11 @@ class S95MinisterSolved(ThreeDScene):
                 ("wallet-fill", "بلا ميزانية مستقلة معلنة", None, CORAL),
             ],
             title_size=40,
-            max_width=7.1,
-            icon_height=0.50,
-            item_buff=0.38,
+            max_width=6.9,
+            icon_height=0.48,
+            item_buff=0.34,
         )
-        g.place_in_body(rtl_row(status, minister, buff=0.65), header_mob=hdr, gap=0.30)
+        g.place_in_body(rtl_row(status, minister, buff=0.60), header_mob=hdr, gap=0.26)
         cine(
             self,
             p,
