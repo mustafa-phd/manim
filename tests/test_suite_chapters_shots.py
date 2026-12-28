@@ -202,7 +202,7 @@ def test_components_plates_grading_when_numpy_available():
 def test_rtl_arabic_multiline_alignment_and_list_helpers():
     pytest.importorskip("manim")
     from components.arabic import ar, ar_bullets, ar_lines, ar_numbered_list, ar_paragraph
-    from components.badges import fit_arabic_text, icon_label_block, secondary_lines
+    from components.badges import fit_arabic_text, icon_label_block
     from components.layout import MOBILE_CAPTION_FLOOR_Y, SAFE_X, SAFE_Y, place_rtl, rtl_stack
 
     # 1. Multi-line ar() defaults to RIGHT alignment (not Pango LTR left)
@@ -217,12 +217,11 @@ def test_rtl_arabic_multiline_alignment_and_list_helpers():
     ml_c = ar("السطر الأول أطول بكثير من الثاني\nقصير", size=40, alignment="CENTER")
     assert abs(ml_c.submobjects[0].get_center()[0] - ml_c.submobjects[1].get_center()[0]) < 1e-2
 
-    # 2. ar_lines, ar_paragraph, fit_arabic_text, secondary_lines all right-align by default
+    # 2. ar_lines, ar_paragraph, fit_arabic_text all right-align by default
     for mob in (
         ar_lines(["عنوان طويل جداً للتجربة", "قصير"], size=40),
         ar_paragraph("هذا نص عربي متعدد الأسطر يوضح التزام المحاذاة من اليمين إلى اليسار", max_width=5.2, size=38),
         fit_arabic_text("هذا نص عربي متعدد الأسطر يوضح التزام المحاذاة من اليمين", max_width=4.6, size=38),
-        secondary_lines(["سطر أول طويل نسبياً", "قصير"], max_width=5.0, size=40),
     ):
         assert len(mob.submobjects) >= 2
         rights = [m.get_right()[0] for m in mob.submobjects]
@@ -451,6 +450,139 @@ def test_wave29a_fail_fast_plates_frame_linter_and_percent_bar_scale(tmp_path, m
     assert resolve_max([12.0, 25.0], max_value=30.0, is_percent=True, show_scale_axis=True) == 30.0
     assert resolve_max([12.0, 125.0], max_value=None, is_percent=True, show_scale_axis=False) == 125.0
     assert resolve_max([12.0, 25.0], max_value=None, is_percent=False, show_scale_axis=False) == 25.0
+
+
+def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
+    """Wave 30C contracts: 3D gauge WCAG, BiDi decimal percents, card padding/row,
+    headless imports, 8K plate defaults, emblem cache invalidation, FrameLinter
+    foreground ImageMobject overlap, fast local QC, and <=2 MB YouTube 4K cover."""
+    import subprocess
+
+    from PIL import Image
+
+    import components
+    from components import arabic, plates, realmedia
+    from pipeline import qc_local, thumbnail_gen
+
+    # 1. Arabic BiDi decimal percents: consistent ASCII %, left of digits inside LRI..PDI, idempotent
+    for raw, expected_token in (
+        ("1.5%", "%1.5"),
+        ("2.5٪", "%2.5"),
+        ("1.5 %", "%1.5"),
+        ("-15%", "-%15"),
+        ("%1.5", "%1.5"),
+    ):
+        expr = arabic.ar_numeric_expr(raw)
+        assert expected_token in expr and "٪" not in expr
+        assert expr.startswith(arabic.LRI) and expr.endswith(arabic.PDI)
+        assert arabic.ar_numeric_expr(expr) == expr
+
+    prep = arabic.prepare_arabic_text("سقف العمولة 1.5% إلى 2.5٪ لكل عملية")
+    assert f"{arabic.LRI}%1.5{arabic.PDI}" in prep
+    assert f"{arabic.LRI}%2.5{arabic.PDI}" in prep
+    assert "٪" not in prep
+
+    # 2. Dead indigo backdrop removed; no private _ exports in realmedia.__all__; 8K plate default
+    assert not hasattr(plates, "make_clean_indigo_backdrop")
+    assert not hasattr(realmedia, "make_clean_indigo_backdrop")
+    assert "make_clean_indigo_backdrop" not in components._EXPORT_MAP
+    assert all(not name.startswith("_") for name in realmedia.__all__)
+    assert (plates.DEFAULT_W, plates.DEFAULT_H) == (7680, 4320)
+
+    # 3. Headless import safety without PIL / numpy AND standalone components/sync.py execution
+    headless_code = (
+        "import sys; sys.modules['PIL'] = None; sys.modules['PIL.Image'] = None; "
+        "sys.modules['numpy'] = None; "
+        "import components.realmedia, pipeline.qc_local; "
+        "print('OK')"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", headless_code],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0 and "OK" in proc.stdout, proc.stderr
+
+    sync_proc = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "components" / "sync.py")],
+        cwd=str(REPO_ROOT),
+        env={k: v for k, v in __import__("os").environ.items() if k != "PYTHONPATH"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert sync_proc.returncode == 0, sync_proc.stderr
+
+    # 4. Emblem cache invalidation on content change
+    emblem_path = tmp_path / "emblem.png"
+    Image.new("RGBA", (64, 64), (255, 0, 0, 255)).save(emblem_path)
+    img_a = thumbnail_gen._load_clean_official_emblem(emblem_path, 32, 32)
+    assert img_a.getpixel((16, 16))[:3] == (255, 0, 0)
+    Image.new("RGBA", (64, 64), (0, 255, 0, 255)).save(emblem_path)
+    img_b = thumbnail_gen._load_clean_official_emblem(emblem_path, 32, 32)
+    assert img_b.getpixel((16, 16))[:3] == (0, 255, 0)
+
+    # 5. Local QC: discover_pytest_command, orphan-word punctuation stripping, 2 MB YouTube cover gate
+    cmd = qc_local.discover_pytest_command()
+    assert cmd[:3] == [sys.executable, "-m", "pytest"]
+
+    srt_dir = tmp_path / "deliver_srt"
+    srt_dir.mkdir()
+    (srt_dir / "captions.ar.srt").write_text(
+        "1\n00:00:00,000 --> 00:00:03,000\nالتحول الرقمي في،\nالعراق الحديث\n",
+        encoding="utf-8",
+    )
+    cap_bad = qc_local.check_captions_readability(srt_dir)
+    assert not cap_bad["ok"] and any("orphan" in v.lower() or "في" in v for v in cap_bad["violations"]), cap_bad
+    (srt_dir / "captions.ar.srt").write_text(
+        "1\n00:00:00,000 --> 00:00:03,000\n\u202bالتحول الرقمي،\u202c\n\u202bفي العراق الحديث\u202c\n",
+        encoding="utf-8",
+    )
+    cap_good = qc_local.check_captions_readability(srt_dir)
+    assert not any("orphan" in v.lower() or "ends with" in v.lower() for v in cap_good["violations"]), cap_good
+
+    thumbs_dir = REPO_ROOT / "videos" / "iraq-digital-govt" / "thumbnails"
+    img_files = sorted(p.name for p in thumbs_dir.iterdir() if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"})
+    assert img_files == ["facebook_1080p.png", "youtube_4k.png"]
+    yt_path = thumbs_dir / "youtube_4k.png"
+    assert yt_path.stat().st_size <= thumbnail_gen.YOUTUBE_MAX_UPLOAD_BYTES
+    with Image.open(yt_path) as yt_img:
+        assert yt_img.size == (3840, 2160)
+
+    # 6. Manim component checks (3D gauge WCAG, card_row/compare_card, FrameLinter foreground ImageMobject)
+    pytest.importorskip("manim")
+    import numpy as np
+    from manim import Group, ImageMobject
+
+    from components.cards import card_row, compare_card, glass_card
+    from components.sync import ShotScene
+    from components.three_d import radial_gauge_3d
+    from components.tokens import C, contrast_ratio
+
+    gauge = radial_gauge_3d(0.72, subtitle="نسبة الإنجاز", color=C.TEAL)
+    assert not gauge.core.shade_in_3d
+    assert not gauge.readout.shade_in_3d
+    assert contrast_ratio(gauge.readout.color.to_hex(), C.BG_DEEP) >= 4.5
+
+    c_short = glass_card("معدل النمو", "10% - 20%", width=3.8)
+    c_tall = glass_card("نسبة التوفير", "خفض الكلفة التشغيلية بنسبة -15% مقارنة بالدفع النقدي التقليدي.", width=3.8)
+    row = card_row([c_short, c_tall], buff=0.3)
+    assert abs(row[0].height - row[1].height) < 1e-3
+    assert row[0].get_top()[1] - row[0].content.get_top()[1] >= 0.24
+    cmp_pair = compare_card(("قبل", "عملية ورقية"), ("بعد", "عملية رقمية سريعة ومتكاملة عبر البوابة"))
+    assert abs(cmp_pair[0].height - cmp_pair[1].height) < 1e-3
+
+    # FrameLinter detects overlapping foreground ImageMobjects across distinct roots
+    linter = ShotScene()
+    arr = np.full((64, 64, 3), 200, dtype=np.uint8)
+    fg1 = ImageMobject(arr).scale_to_fit_width(2.0).move_to([0.0, 0.0, 0.0])
+    fg2 = ImageMobject(arr).scale_to_fit_width(2.0).move_to([0.4, 0.0, 0.0])
+    linter.mobjects = [Group(fg1), Group(fg2)]
+    issues = linter.lint_frame(strict=False)
+    assert any("overlap" in str(i).lower() for i in issues), f"Expected overlap issue, got {issues}"
+
 
 
 

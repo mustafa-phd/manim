@@ -22,6 +22,12 @@ from components.tokens import (C, MIN_FONT_SIZE, WCAG_AA_LARGE,
                                ui_color as _ui_color)
 
 
+CARD_DEFAULT_PAD_Y = 0.60
+CARD_MIN_PAD_Y = 0.48
+CARD_DEFAULT_TOP_PAD = 0.30
+CARD_MIN_TOP_PAD = 0.24
+
+
 def _build_card_shell(
     width,
     height,
@@ -126,7 +132,7 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
 
     content = Group(*parts).arrange(DOWN, buff=0.22, aligned_edge=aligned_edge)
     w = max(float(width), content.width + right_pad + 0.38)
-    h = max(float(min_height), content.height + 0.66)
+    h = max(float(min_height), content.height + max(0.68, CARD_DEFAULT_PAD_Y))
     border_op = _safe_ui_opacity(C.BORDER, eff_bg, 0.60)
     bg = _build_card_shell(
         w, h, radius, fill, opacity, safe_accent,
@@ -160,7 +166,7 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
         "stroke_opacity": border_op if opacity < 0.88 else 1.0,
         "right_pad": right_pad,
         "left_pad": 0.36,
-        "top_pad": 0.30,
+        "top_pad": CARD_DEFAULT_TOP_PAD,
         "is_right": is_right,
         "content_align": "center",
     }
@@ -207,9 +213,9 @@ def glass_card(
     left_pad = 0.28
     section_buff = 0.12 if budget is not None else 0.14
     line_buff = 0.10 if budget is not None else 0.12
-    item_buff = 0.12 if budget is not None else 0.14
-    pad_y = 0.44 if budget is not None else 0.52
-    top_pad = 0.28 if budget is not None else 0.32
+    item_buff = 0.12 if budget is not None else 0.12
+    pad_y = CARD_MIN_PAD_Y if budget is not None else CARD_DEFAULT_PAD_Y
+    top_pad = CARD_MIN_TOP_PAD if budget is not None else CARD_DEFAULT_TOP_PAD
     max_inner = max(2.2, float(width) - right_pad - left_pad)
 
     parts = []
@@ -285,15 +291,15 @@ def glass_card(
                 min_font_size=MIN_FONT_SIZE,
             )
         if content.height + pad_y > budget:
-            pad_y = max(0.36, budget - content.height)
-            top_pad = max(0.24, min(top_pad, pad_y * 0.52))
-        if content.height + 0.36 > budget + 1e-4:
+            pad_y = max(CARD_MIN_PAD_Y, budget - content.height)
+            top_pad = max(CARD_MIN_TOP_PAD, min(top_pad, pad_y * 0.50))
+        if content.height + CARD_MIN_PAD_Y > budget + 1e-4:
             budget_exceeded = True
 
-    # Guarantee shell strictly encloses all Arabic text with mobile-safe top padding
+    # Guarantee shell strictly encloses all Arabic text with generous mobile-safe top/bottom padding
     w = max(float(width), float(content.width) + right_pad + left_pad)
     eff_min_h = min(float(min_height), budget) if budget is not None else float(min_height)
-    raw_h = max(eff_min_h, float(content.height) + max(0.44, pad_y))
+    raw_h = max(eff_min_h, float(content.height) + max(0.56, pad_y))
     h = min(budget, raw_h) if (budget is not None and not budget_exceeded) else raw_h
 
     border_op = _safe_ui_opacity(C.BORDER, eff_bg, 0.55)
@@ -309,7 +315,7 @@ def glass_card(
     shell_rect = getattr(shell, "bg", shell)
     cx = (shell_rect.get_right()[0] - right_pad - content.width / 2.0) if is_right else 0.0
     if content_align == "top":
-        eff_top_pad = max(0.24, min(top_pad, (h - float(content.height)) / 2.0))
+        eff_top_pad = max(0.30, min(top_pad, (h - float(content.height)) / 2.0))
         cy = shell_rect.get_top()[1] - eff_top_pad - content.height / 2.0
     else:
         cy = 0.0
@@ -370,7 +376,7 @@ def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
     parts.append(l_mob)
     content = VGroup(*parts).arrange(DOWN, buff=0.2, aligned_edge=aligned_edge)
     w = max(width, content.width + 0.60)
-    h = max(min_height, content.height + 0.65)
+    h = max(min_height, content.height + CARD_DEFAULT_PAD_Y)
     bg = _build_card_shell(
         w, h, radius, fill, opacity, accent, bevel=False, depth_3d=depth_3d, accent_bar="right"
     )
@@ -394,7 +400,7 @@ def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
         "stroke_opacity": 1.0,
         "right_pad": 0.30,
         "left_pad": 0.30,
-        "top_pad": 0.30,
+        "top_pad": CARD_DEFAULT_TOP_PAD,
         "is_right": False,
         "content_align": "center",
     }
@@ -418,7 +424,7 @@ def _resize_card_height(card, target_h):
     content = getattr(card, "content", None)
     if content is None:
         return card
-    min_safe_h = float(content.height) + (0.44 if spec.get("content_align") == "top" else 0.30)
+    min_safe_h = float(content.height) + (CARD_MIN_PAD_Y if spec.get("content_align") == "top" else 0.56)
     eff_h = max(float(target_h), min_safe_h)
     if abs(eff_h - float(spec["height"])) <= 1e-3:
         return card
@@ -478,7 +484,7 @@ def _resize_card_height(card, target_h):
     z_content = 0.04 if spec.get("depth_3d", False) else 0.0
     cx = (shell_rect.get_right()[0] - spec["right_pad"] - content.width / 2.0) if spec["is_right"] else 0.0
     if spec.get("content_align") == "top":
-        top_pad = max(0.24, min(float(spec.get("top_pad", 0.28)), (eff_h - float(content.height)) / 2.0))
+        top_pad = max(0.30, min(float(spec.get("top_pad", CARD_DEFAULT_TOP_PAD)), (eff_h - float(content.height)) / 2.0))
         cy = shell_rect.get_top()[1] - top_pad - content.height / 2.0
     else:
         cy = 0.0
@@ -512,7 +518,7 @@ def equalize_card_heights(cards, target_height=None):
     if resizable:
         if len(resizable) >= 2 or target_height is not None:
             min_required = max(
-                float(c.content.height) + (0.44 if _get_card_spec(c).get("content_align") == "top" else 0.30)
+                float(c.content.height) + (CARD_MIN_PAD_Y if _get_card_spec(c).get("content_align") == "top" else 0.56)
                 for c in resizable
             )
             natural_h = max(float(_get_card_spec(c)["height"]) for c in resizable)
@@ -535,7 +541,59 @@ def equalize_card_heights(cards, target_height=None):
     return items
 
 
-def _compact_card_padding(mob, min_pad_y=0.22):
+def card_row(cards, *, buff=0.40, aligned_edge=UP, target_height=None, rtl=True):
+    """Equalize heights across sibling cards and arrange them cleanly in a horizontal row.
+
+    In RTL mode (`rtl=True`, default), `cards[0]` sits on the RIGHT and `cards[-1]` on the LEFT.
+    """
+    items = equalize_card_heights(list(cards), target_height=target_height)
+    ordered = list(reversed(items)) if rtl else items
+    row = Group(*ordered).arrange(RIGHT, buff=buff, aligned_edge=aligned_edge)
+    row.cards = items
+    return row
+
+
+def compare_card(
+    right_title,
+    left_title,
+    *,
+    right_sub=None,
+    left_sub=None,
+    right_accent=TEAL,
+    left_accent=CORAL,
+    right_icon=None,
+    left_icon=None,
+    width=5.1,
+    min_height=2.2,
+    buff=0.50,
+    opacity=0.80,
+):
+    """Two-card RTL side-by-side comparison with guaranteed equalized card heights."""
+    r_card = info_card(
+        right_title,
+        subtitle=right_sub,
+        accent=right_accent,
+        icon_name=right_icon,
+        width=width,
+        min_height=min_height,
+        opacity=opacity,
+    )
+    l_card = info_card(
+        left_title,
+        subtitle=left_sub,
+        accent=left_accent,
+        icon_name=left_icon,
+        width=width,
+        min_height=min_height,
+        opacity=opacity,
+    )
+    pair = card_row([r_card, l_card], buff=buff, aligned_edge=UP, rtl=True)
+    pair.right_card = r_card
+    pair.left_card = l_card
+    return pair
+
+
+def _compact_card_padding(mob, min_pad_y=0.56):
     """Compact excess vertical shell padding on any `glass_card`/`info_card` in `mob`."""
     candidates = []
     if _get_card_spec(mob) is not None:
@@ -631,7 +689,7 @@ def framed_labeled_photo(
     strip_fill=C.SHADOW,
     strip_opacity=0.88,
     pad_x=0.26,
-    pad_y=0.16,
+    pad_y=0.22,
     max_lines=3,
     alignment="CENTER",
     allow_latin=True,
@@ -650,7 +708,7 @@ def framed_labeled_photo(
     """
     safe_pt = max(MIN_FONT_SIZE, int(caption_size))
     safe_pad_x = max(0.18, float(pad_x))
-    safe_pad_y = max(0.12, float(pad_y))
+    safe_pad_y = max(0.18, float(pad_y))
     align_key = str(alignment or "CENTER").strip().upper()
     caption_str = str(caption).strip()
     word_count = max(1, len(caption_str.split()))
@@ -766,6 +824,7 @@ def paper_sheet(width=8.6, height=5.4, tilt=0.0, lines=7, color=C.PAPER,
 
 
 __all__ = [
+    "CARD_DEFAULT_PAD_Y", "CARD_MIN_PAD_Y", "CARD_DEFAULT_TOP_PAD", "CARD_MIN_TOP_PAD",
     "info_card", "glass_card", "stat_card", "comparison_columns",
-    "equalize_card_heights", "framed_labeled_photo", "paper_sheet",
+    "compare_card", "card_row", "equalize_card_heights", "framed_labeled_photo", "paper_sheet",
 ]

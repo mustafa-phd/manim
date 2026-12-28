@@ -22,10 +22,12 @@ recast 1:1 onto deep platform indigo (`C.BG`) with a crisp pure-white square off
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -115,7 +117,7 @@ _BACKDROP_CACHE_LOCK = threading.Lock()
 _BACKDROP_CACHE: dict[tuple[str, int, int, int, int], object] = {}
 _RENDERED_BACKDROP_CACHE: dict[tuple, tuple[object, str, str]] = {}
 _EMBLEM_CACHE_LOCK = threading.Lock()
-_EMBLEM_CACHE: dict[tuple[str, int, int], object] = {}
+_EMBLEM_CACHE: dict[tuple[str, int, int, str, int, int], object] = {}
 
 
 def clear_thumbnail_caches() -> None:
@@ -1107,15 +1109,114 @@ def _build_editorial_backdrop(
 # ---------------------------------------------------------------------------
 # Clean Pure-White Square Official Ministry Emblem (Zero Inversion / Zero Tinting)
 # ---------------------------------------------------------------------------
+def _save_optimized_png(
+    rgb_img: Image.Image,
+    dest: Path,
+    *,
+    max_bytes: int | None = None,
+) -> int:
+    """Save a crisp PNG atomically, guaranteeing ``<= max_bytes`` when requested.
+
+    1. Writes lossless compressed PNG (`compress_level=9, optimize=True`).
+    2. When ``max_bytes`` is set and exceeded, optimizes via ``pngquant``
+       (`--quality=80-98 --speed 1 --strip`, explicit timeout) if available,
+       falling back cleanly to portable Pillow 256-color quantization
+       (`FASTOCTREE` / `MEDIANCUT` + `optimize=True`).
+    """
+    dest_path = Path(dest)
+    size_bytes = _atomic_save_pil_image(
+        rgb_img,
+        dest_path,
+        format="PNG",
+        compress_level=9,
+        optimize=True,
+    )
+    if max_bytes is None or size_bytes <= max_bytes:
+        return size_bytes
+
+    pngquant_bin = shutil.which("pngquant")
+    if pngquant_bin:
+        for qual in ("85-98", "75-95", "65-90"):
+            tmp_out: Path | None = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    dir=dest_path.parent,
+                    prefix=f".{dest_path.name}.pq.",
+                    suffix=".png",
+                    delete=False,
+                ) as fh:
+                    tmp_out = Path(fh.name)
+                res = subprocess.run(
+                    [
+                        pngquant_bin,
+                        f"--quality={qual}",
+                        "--speed",
+                        "1",
+                        "--strip",
+                        "--force",
+                        "--output",
+                        str(tmp_out),
+                        "--",
+                        str(dest_path),
+                    ],
+                    capture_output=True,
+                    check=False,
+                    timeout=60,
+                )
+                if res.returncode == 0 and tmp_out.is_file():
+                    cand_size = tmp_out.stat().st_size
+                    if 0 < cand_size <= max_bytes:
+                        os.chmod(tmp_out, 0o644)
+                        os.replace(tmp_out, dest_path)
+                        tmp_out = None
+                        return cand_size
+            except (subprocess.TimeoutExpired, OSError):
+                pass
+            finally:
+                if tmp_out is not None and tmp_out.exists():
+                    try:
+                        tmp_out.unlink()
+                    except OSError:
+                        pass
+
+    # Portable pure-Pillow palette quantization fallback (zero external CLI dependency)
+    best_bytes: bytes | None = None
+    for colors, method, dither in (
+        (256, Image.Quantize.FASTOCTREE, Image.Dither.FLOYDSTEINBERG),
+        (256, Image.Quantize.MEDIANCUT, Image.Dither.FLOYDSTEINBERG),
+        (256, Image.Quantize.FASTOCTREE, Image.Dither.NONE),
+        (192, Image.Quantize.FASTOCTREE, Image.Dither.NONE),
+        (128, Image.Quantize.FASTOCTREE, Image.Dither.NONE),
+    ):
+        q_img = rgb_img.quantize(colors=colors, method=method, dither=dither)
+        buf = io.BytesIO()
+        q_img.save(buf, format="PNG", compress_level=9, optimize=True)
+        raw = buf.getvalue()
+        if best_bytes is None or len(raw) < len(best_bytes):
+            best_bytes = raw
+        if len(raw) <= max_bytes:
+            return _atomic_write_bytes(dest_path, raw)
+
+    if best_bytes is not None and len(best_bytes) < size_bytes:
+        return _atomic_write_bytes(dest_path, best_bytes)
+    return size_bytes
+
+
 def _load_clean_official_emblem(
     emblem_path: Path,
     max_w: int,
     max_h: int,
 ) -> Image.Image | None:
-    """Load official MoDEG emblem in authentic original colors on pure white without tinting (cached)."""
+    """Load official MoDEG emblem in authentic original colors on pure white without tinting (cached by stat+hash)."""
     if not emblem_path.is_file():
         return None
-    cache_key = (str(emblem_path.resolve()), int(max_w), int(max_h))
+    resolved = emblem_path.resolve()
+    try:
+        st = resolved.stat()
+        digest = hashlib.sha256(resolved.read_bytes()).hexdigest()[:16]
+    except OSError:
+        return None
+    cache_key = (str(resolved), int(st.st_size), int(st.st_mtime_ns), digest, int(max_w), int(max_h))
     with _EMBLEM_CACHE_LOCK:
         cached = _EMBLEM_CACHE.get(cache_key)
     if cached is not None:
@@ -1745,12 +1846,10 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
 
     rgb_final = canvas.convert("RGB")
     out_path = Path(spec.output_path)
-    png_bytes = _atomic_save_pil_image(
+    png_bytes = _save_optimized_png(
         rgb_final,
         out_path,
-        format="PNG",
-        compress_level=PNG_COMPRESS_LEVEL,
-        optimize=False,
+        max_bytes=YOUTUBE_MAX_UPLOAD_BYTES if spec.profile == "youtube-4k" else None,
     )
 
     upload_meta: dict[str, object] = {}

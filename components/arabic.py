@@ -165,12 +165,30 @@ FSI = "\u2068"  # First Strong Isolate
 PDI = "\u2069"  # Pop Directional Isolate
 _ISOLATE_OPENERS = {"LTR": LRI, "RTL": RLI, "AUTO": FSI}
 _MULTI_PERCENT_RE = re.compile(r"[%٪]{2,}")
-_BINARY_OP_SPACE_RE = re.compile(r"(?<=\S)\s*([+\-–—×÷=←→/])\s*(?=\S)")
+_TRAILING_PERCENT_NUM_RE = re.compile(r"(?<![\w.%])([+-]?)(\d+(?:[.,]\d+)*)\s*%")
+_LEADING_PERCENT_SPACE_RE = re.compile(r"([+-]?)%\s+(\d+(?:[.,]\d+)*)")
+_BINARY_OP_SPACE_RE = re.compile(r"(?<=[^\s%(•])\s*([+\-–—×÷=←→/])\s*(?=\S)")
+
+
+def _normalize_percent_tokens(text: str) -> str:
+    """Standardize percent tokens to ASCII `%` placed left of digits for RTL logical order.
+
+    Inside an LTR isolate embedded in Arabic RTL text, `%1.5` renders visually with `%`
+    on the left of `1.5` (matching `components.badges.pct_num()`), so Arabic readers
+    read `1.5` followed by `%` right-to-left without decimal reversal or mixed `٪`/`%`.
+    Signed percentages keep their sign before `%` (e.g. `-15%` -> `-%15`).
+    Idempotent on already-normalized `%1.5` / `-%15` inputs.
+    """
+    out = str(text).replace("٪", "%")
+    out = _MULTI_PERCENT_RE.sub("%", out)
+    out = _TRAILING_PERCENT_NUM_RE.sub(r"\1%\2", out)
+    out = _LEADING_PERCENT_SPACE_RE.sub(r"\1%\2", out)
+    return out
 
 # Ordered BiDi auto-isolation patterns (compound ranges/expressions before standalone tokens)
-_NUM_ATOM_NO_LATIN = r"(?:[$€£¥][+-]?\d+(?:[.,:/]\d+)*|[+-]?\d+(?:[.,:/]\d+)*(?:[%٪$€£¥])?|[%٪$€£¥][+-]?\d+(?:[.,:/]\d+)*)"
+_NUM_ATOM_NO_LATIN = r"(?:[+-]?[$€£¥%٪]\d+(?:[.,:/]\d+)*|[+-]?\d+(?:[.,:/]\d+)*(?:[%٪$€£¥])?|[%٪$€£¥][+-]?\d+(?:[.,:/]\d+)*)"
 _NUM_ATOM_WITH_LATIN = (
-    r"(?:[$€£¥][+-]?\d+(?:[.,:/]\d+)*[A-Za-z]*"
+    r"(?:[+-]?[$€£¥%٪]\d+(?:[.,:/]\d+)*[A-Za-z]*"
     r"|[+-]?\d+(?:[.,:/]\d+)*(?:[A-Za-z]+|[%٪$€£¥])?"
     r"|[%٪$€£¥][+-]?\d+(?:[.,:/]\d+)*[A-Za-z]*"
     r"|[A-Za-z][A-Za-z0-9._:/+-]*)"
@@ -280,8 +298,7 @@ def ar_numeric_expr(
     if normalize_digits:
         raw = normalize_numerals(raw)
     if normalize_percent:
-        raw = raw.replace("%", "٪")
-        raw = _MULTI_PERCENT_RE.sub("٪", raw)
+        raw = _normalize_percent_tokens(raw)
     else:
         raw = _MULTI_PERCENT_RE.sub(lambda m: m.group(0)[0], raw)
     if bind_spaces:
@@ -355,7 +372,7 @@ def auto_isolate_bidi(
             )
         atom = m.group("atom")
         if normalize_percent:
-            atom = _MULTI_PERCENT_RE.sub("٪", atom.replace("%", "٪"))
+            atom = _normalize_percent_tokens(atom)
         return bidi_isolate(atom, direction="LTR")
 
     out_parts: list[str] = []
@@ -365,7 +382,7 @@ def auto_isolate_bidi(
             continue
         seg = normalize_numerals(chunk) if normalize_digits else chunk
         if normalize_percent:
-            seg = _MULTI_PERCENT_RE.sub("٪", seg.replace("%", "٪"))
+            seg = _normalize_percent_tokens(seg)
         out_parts.append(pattern.sub(_replace_match, seg))
     return "".join(out_parts)
 
@@ -380,8 +397,8 @@ def prepare_arabic_text(
 ) -> str:
     """Canonical headless-safe Arabic text preparation: NFC, punctuation, numerals, and BiDi isolation."""
     normalized = unicodedata.normalize("NFC", str(text))
-    normalized = normalized.replace("...", "…").replace("?", "؟").replace("%", "٪")
-    normalized = _MULTI_PERCENT_RE.sub("٪", normalized)
+    normalized = normalized.replace("...", "…").replace("?", "؟")
+    normalized = _normalize_percent_tokens(normalized)
     if not allow_latin and _LATIN.search(normalized):
         raise ValueError(f"Latin letters/digits in Arabic text {text!r}: use a separate mobject")
     shown = normalized if keep_diacritics else _DIACRITICS.sub("", normalized)

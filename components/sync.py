@@ -26,7 +26,11 @@ import json
 import logging
 import math
 import re
+import site
 from pathlib import Path
+
+if __package__ in (None, ""):
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 import numpy as np
 from manim import (Cube, Cylinder, DecimalNumber, ImageMobject, Line3D,
@@ -731,9 +735,17 @@ class FrameLinter:
         text_records = []
         shapes = []
         photo_plates = []
+        foreground_images = []
         obstacle_records = []
         caption_root_ids: set[int] = set()
         logo = getattr(self, "_logo_mob", None)
+
+        def _is_full_bleed_plate(img_mob) -> bool:
+            try:
+                return float(img_mob.width) >= 12.5 or float(img_mob.height) >= 7.0
+            except Exception:
+                return True
+
         for top_mob in list(self.mobjects):
             if getattr(top_mob, "lint_ignore", False) or (logo is not None and top_mob is logo):
                 continue
@@ -744,6 +756,9 @@ class FrameLinter:
                 caption_root_ids.add(id(top_mob))
             if isinstance(top_mob, ImageMobject):
                 photo_plates.append(top_mob)
+                if top_z >= 0 and not _is_full_bleed_plate(top_mob):
+                    foreground_images.append((top_mob, id(top_mob), frozenset()))
+                    obstacle_records.append((top_mob, id(top_mob), frozenset(), False))
                 continue
             if top_z < 0:
                 # Still inspect any ImageMobject backdrops nested in negative-z groups
@@ -757,6 +772,9 @@ class FrameLinter:
                     continue
                 if isinstance(m, ImageMobject):
                     photo_plates.append(m)
+                    if not _is_full_bleed_plate(m):
+                        foreground_images.append((m, root_id, ancestors))
+                        obstacle_records.append((m, root_id, ancestors, top_is_group))
                 elif is_text:
                     texts.append(m)
                     text_records.append((m, root_id, ancestors))
@@ -1092,6 +1110,42 @@ class FrameLinter:
                             text_bbox=[round(tl, 3), round(tr, 3), round(tb, 3), round(tt, 3)],
                             element_bbox=[round(sl, 3), round(sr, 3), round(sb, 3), round(st, 3)],
                             element_type=s_name,
+                        )
+
+        # 7b. Foreground ImageMobject-to-ImageMobject overlap detection (distinct root elements)
+        if check_element_collisions and len(foreground_images) > 1:
+            img_boxes = []
+            for img_m, img_root, img_anc in foreground_images:
+                try:
+                    il, ir, ib, it = _bbox(img_m)
+                    i_area = max(0.0, (ir - il) * (it - ib))
+                    if i_area >= 0.04:
+                        img_boxes.append((img_m, img_root, img_anc, il, ir, ib, it, i_area))
+                except Exception:
+                    continue
+            for idx_a in range(len(img_boxes)):
+                ma, ra, anca, al, ar_, ab, at, area_a = img_boxes[idx_a]
+                for idx_b in range(idx_a + 1, len(img_boxes)):
+                    mb, rb, ancb, bl, br, bb, bt, area_b = img_boxes[idx_b]
+                    if ra == rb or id(ma) in ancb or id(mb) in anca:
+                        continue
+                    ix, iy, inter, _gx, _gy = _bbox_gap_and_overlap(al, ar_, ab, at, bl, br, bb, bt)
+                    smaller = min(area_a, area_b)
+                    if ix > 1e-3 and iy > 1e-3 and inter > 1e-5 and (inter / max(smaller, 1e-6)) > 0.02:
+                        la = _describe_mobject(ma)
+                        lb = _describe_mobject(mb)
+                        _record(
+                            "text_element_collision",
+                            ma,
+                            f"{la} <-> {lb}",
+                            (
+                                f"ImageMobject collision ({inter / max(smaller, 1e-6):.0%}): "
+                                f"{la!r} bbox={[round(al, 2), round(ar_, 2), round(ab, 2), round(at, 2)]} "
+                                f"overlaps {lb!r} bbox={[round(bl, 2), round(br, 2), round(bb, 2), round(bt, 2)]}"
+                            ),
+                            bbox_a=[round(al, 3), round(ar_, 3), round(ab, 3), round(at, 3)],
+                            bbox_b=[round(bl, 3), round(br, 3), round(bb, 3), round(bt, 3)],
+                            element_type="ImageMobject",
                         )
 
         is_strict = self.strict_lint if strict is None else bool(strict)

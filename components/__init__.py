@@ -64,6 +64,9 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     "glass_card": ("components.cards", "glass_card"),
     "stat_card": ("components.cards", "stat_card"),
     "comparison_columns": ("components.cards", "comparison_columns"),
+    "compare_card": ("components.cards", "compare_card"),
+    "card_row": ("components.cards", "card_row"),
+    "equalize_card_heights": ("components.cards", "equalize_card_heights"),
     "paper_sheet": ("components.cards", "paper_sheet"),
     # charts
     "rtl_timeline_3d": ("components.charts", "rtl_timeline_3d"),
@@ -100,7 +103,6 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     # plates
     "ChapterPlateEngine": ("components.plates", "ChapterPlateEngine"),
     "atomic_save_image": ("components.plates", "atomic_save_image"),
-    "make_clean_indigo_backdrop": ("components.plates", "make_clean_indigo_backdrop"),
     "make_radial_glow_image": ("components.plates", "make_radial_glow_image"),
     "assemble_rgba": ("components.plates", "assemble_rgba"),
     "build_plate_mob": ("components.plates", "build_plate_mob"),

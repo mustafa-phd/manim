@@ -164,23 +164,26 @@ def radial_gauge_3d(
         opacity=arc_op,
     )
 
+    core_bg = C.BG_DEEP
     core = Cylinder(
         radius=inner_radius * 0.92,
         height=depth * 0.40,
         direction=OUT,
         resolution=(1, 24),
-        fill_color=C.BG,
+        fill_color=core_bg,
         fill_opacity=1.0,
-        checkerboard_colors=[C.BG, C.BG],
+        checkerboard_colors=[core_bg, core_bg],
         stroke_width=0,
     )
+    core.set_shade_in_3d(False)
 
     readout_text = str(center_label) if center_label is not None else str(round(frac * 100))
-    readout_color = ensure_contrast(arc_color, C.BG, large=True)
-    readout = pct_num(readout_text, size=max(MIN_FONT_SIZE, int(label_size)), color=readout_color)
+    readout_color = ensure_contrast(arc_color, core_bg, large=False)
+    readout = pct_num(readout_text, size=max(MIN_FONT_SIZE, int(label_size)), color=readout_color, bg=core_bg)
     max_inner = inner_radius * 1.55
     _fit_mob(readout, max_width=max_inner, min_font_size=MIN_FONT_SIZE)
     readout.move_to([0.0, 0.0, depth * 0.45])
+    readout.set_shade_in_3d(False)
 
     parts = [track, active_arc, core, readout]
     sub_mob = None
