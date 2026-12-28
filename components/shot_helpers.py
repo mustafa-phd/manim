@@ -27,10 +27,12 @@ from manim import (
     Group,
     GrowFromCenter,
     Indicate,
+    LaggedStart,
     LaggedStartMap,
     Line,
     Rotate,
     RoundedRectangle,
+    Succession,
     Transform,
     VGroup,
     VMobject,
@@ -51,7 +53,6 @@ from components.badges import (
     qmark,
 )
 from components.cards import paper_sheet
-from components.charts import prime_counters
 from components.icons import load_icon
 from components.layout import (
     HEADLINE_MAX_WIDTH,
@@ -576,6 +577,14 @@ def _cine_cued(scene, plate_mob, items: list):
     store_shot(scene, Group(plate_mob, *mobs))
 
 
+def _prime_counters(mobs) -> None:
+    """Reset any counter `DecimalNumber` bearing `_final_value` to 0 before reveal."""
+    for mob in mobs:
+        for child in mob.get_family():
+            if isinstance(child, DecimalNumber) and hasattr(child, "_final_value"):
+                child.set_value(0)
+
+
 def _cine_graph(scene, plate_mob, head, chunks: list, motion=None, cues=None, shot_prefix: str | None = None):
     """Internal diagram/network strategy for Chapters 8-10 (dispatched by `cine(mode="graph")`)."""
     scene.camera.background_color = C.BG
@@ -586,7 +595,7 @@ def _cine_graph(scene, plate_mob, head, chunks: list, motion=None, cues=None, sh
     if not getattr(scene, "animate_mode", False):
         scene.add(plate_mob, *chunks, head, logo)
         return
-    prime_counters(chunks)
+    _prime_counters(chunks)
     shot_cues = _resolve_shot_cues(scene, explicit_cues=cues, shot_prefix=shot_prefix)
     consumed = getattr(scene, "_consumed_cues", set())
     cue_idx = 0
@@ -665,7 +674,8 @@ def _cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
             m.set_z_index(10)
         scene.add(plate_mob, *mobs, head, logo)
         return
-    ensure_logo(scene)
+    logo = ensure_logo(scene)
+    logo.set_z_index(60)
     shot_cues = _resolve_shot_cues(scene, explicit_cues=cues, shot_prefix=shot_prefix)
     cue_times = getattr(scene, "cue_times", None) or {}
     consumed = getattr(scene, "_consumed_cues", set())
@@ -1123,6 +1133,34 @@ def uniform_portrait_cards(
     return cards
 
 
+def cine_linear_hud(scene, plate_mob, head, steps: list, **kwargs):
+    """Linear kinetic shot runner with guaranteed persistent top-left logo z-index registration."""
+    if getattr(scene, "animate_mode", False):
+        logo = ensure_logo(scene)
+        logo.set_z_index(60)
+    return cine(scene, plate_mob, head, steps, mode="linear", **kwargs)
+
+
+def _hdr_kw(grid, hdr) -> dict[str, float]:
+    """Return `head_x` and `head_max_width` kwargs aligning a shot headline to `grid`."""
+    return {
+        "head_x": float(hdr.get_center()[0]),
+        "head_max_width": float(grid.safe_x - grid.LOGO_CLEAR_LEFT_X),
+    }
+
+
+def _pulse_seq(mobs, scale: float = 1.04, run_time: float = 1.2):
+    """Return a staggered scale-pulse animation sequence across `mobs`."""
+    return LaggedStart(
+        *[
+            Succession(m.animate.scale(scale), m.animate.scale(1.0 / scale))
+            for m in mobs
+        ],
+        lag_ratio=0.25,
+        run_time=run_time,
+    )
+
+
 __all__ = [
     "REAL_ROOT", "W", "H", "VER",
     "SMPTE_TOP_BUFF", "SMPTE_SIDE_BUFF", "SMPTE_SAFE_WIDTH", "SMPTE_SAFE_HEIGHT",
@@ -1132,9 +1170,9 @@ __all__ = [
     "shot_big", "shot_bignum",
     "plaque",
     "paper", "container", "seat", "chair",
-    "link", "pulse",
+    "link", "pulse", "_pulse_seq", "_hdr_kw",
     "mobile_portrait_card", "uniform_portrait_cards",
     "MAX_KINETIC_SEGMENT_SEC", "kinetic_hold", "kb_wait",
-    "lock_2d_hud", "cue_word_timestamps", "cine", "play_rehook_beat",
+    "lock_2d_hud", "cue_word_timestamps", "cine", "cine_linear_hud", "play_rehook_beat",
     "show_shot", "cine_cued", "cine_graph", "cine_linear",
 ]

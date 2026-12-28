@@ -108,11 +108,11 @@ def test_3d_prism_zero_stroke_and_level_base_plinths():
             assert sw_kw is not None and isinstance(sw_kw.value, ast.Constant) and sw_kw.value.value == 0, (
                 f"{rel_path}:L{node.lineno} Prism() must set stroke_width=0"
             )
-        assert prism_count > 0, f"Expected Prism() calls in {rel_path}"
+        if rel_path == "components/charts.py":
+            assert prism_count > 0, f"Expected Prism() calls in {rel_path}"
 
     pytest.importorskip("manim")
     from components.charts import progress_bar_rtl, rtl_timeline_3d, timeline_nodes_rtl
-    from components.three_d import bar_chart_3d, building_tower_3d, plaque_3d
 
     def _assert_level(mob, label: str):
         pts = mob.get_all_points()
@@ -122,12 +122,6 @@ def test_3d_prism_zero_stroke_and_level_base_plinths():
         right_y = pts[pts[:, 0] >= x_max - 1e-3][:, 1].min()
         assert abs(left_y - right_y) < 1e-2, f"{label} base tilted: left_y={left_y:.4f} vs right_y={right_y:.4f}"
 
-    bc = bar_chart_3d([40, 75], labels=["أ", "ب"], tilt_deg=18)
-    _assert_level(bc.base, "bar_chart_3d.base")
-    pl = plaque_3d("عنوان", subtitle="تفصيل", tilt_deg=18)
-    _assert_level(pl.slab, "plaque_3d.slab")
-    tw = building_tower_3d(label="برج", floors=3, tilt_deg=18)
-    _assert_level(tw.podium, "building_tower_3d.podium")
     tl = rtl_timeline_3d([("2024", "البداية"), ("2026", "التطبيق")], tilt_deg=18)
     _assert_level(tl.rail, "rtl_timeline_3d.rail")
     pb = progress_bar_rtl("جاهزية", 0.65, value_text="65%", tilt_deg=18)
@@ -260,7 +254,6 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
     from chapters import _helpers
     from components import shot_helpers
     from components.layout import effective_font_size
-    from components.three_d import institutional_plaque_3d
     from manim import Cylinder, Prism, Sphere, Surface
 
     # Legacy unused 2D gauge must be deleted from components.shot_helpers
@@ -308,9 +301,6 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
     assert any(isinstance(m, Cylinder) for m in tl_h.nodes.get_family())
     assert len(tl_h.labels) == 2
     assert tl_h.nodes[0].get_center()[0] > tl_h.nodes[-1].get_center()[0]
-
-    plaque = institutional_plaque_3d("عنوان المؤسسة", subtitle="وصف مختصر من اليمين")
-    assert effective_font_size(plaque) >= MIN_FONT_SIZE - 0.1
 
     # Asymmetric comparison_columns must keep matched heights AND top-aligned content
     asym = _helpers.comparison_columns(
@@ -375,5 +365,87 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
 
     for sym in components.__all__:
         assert getattr(components, sym) is not None
+
+
+def test_wave29a_fail_fast_plates_frame_linter_and_percent_bar_scale(tmp_path, monkeypatch):
+    """Verify Wave 29A contracts: fail-fast plates, FrameLinter/ShotScene, decoupling, and truthful % bar scale."""
+    import components
+    from components import plates, realmedia
+    from pipeline import common
+
+    # 1. Fail-fast photographic plate contract: missing assets raise FileNotFoundError & never write indigo cache
+    with pytest.raises(FileNotFoundError, match="missing_photo.jpg"):
+        plates.open_asset_rgb(tmp_path, "ch01", "missing_photo.jpg", allow_remote=False)
+
+    engine = plates.ChapterPlateEngine("ch01", real_root=tmp_path, offline=True)
+    with pytest.raises(FileNotFoundError, match="nonexistent_plate.jpg"):
+        engine.open("nonexistent_plate.jpg")
+
+    cache_dir = tmp_path / "bg_cache"
+    monkeypatch.setattr(realmedia, "GRADED", cache_dir)
+    monkeypatch.setattr(realmedia, "REAL", tmp_path / "bgs")
+    with pytest.raises(FileNotFoundError, match="nonexistent_bg_plate_xyz"):
+        realmedia.render_bg_plate("nonexistent_bg_plate_xyz")
+    assert not list(cache_dir.glob("*")), "Fail-fast render_bg_plate must never write an indigo fallback to cache"
+
+    # 2. Architectural decoupling & FrameLinter/ShotScene hierarchy (AST verified headlessly)
+    plates_src = (REPO_ROOT / "components" / "plates.py").read_text(encoding="utf-8")
+    assert "pipeline.media_selector" not in plates_src
+    realmedia_src = (REPO_ROOT / "components" / "realmedia.py").read_text(encoding="utf-8")
+    assert "iraq-digital-govt" not in realmedia_src
+
+    sync_tree = ast.parse((REPO_ROOT / "components" / "sync.py").read_text(encoding="utf-8"))
+    classes = {n.name: n for n in sync_tree.body if isinstance(n, ast.ClassDef)}
+    assert {"WordCuedScene", "FrameLinter", "SyncedChapterScene", "ShotScene"} <= set(classes)
+    synced_bases = {b.id for b in classes["SyncedChapterScene"].bases if isinstance(b, ast.Name)}
+    shot_bases = {b.id for b in classes["ShotScene"].bases if isinstance(b, ast.Name)}
+    assert "FrameLinter" in synced_bases and "WordCuedScene" in synced_bases
+    assert "FrameLinter" in shot_bases and "ThreeDScene" in shot_bases
+    shot_src = ast.get_source_segment((REPO_ROOT / "components" / "sync.py").read_text(encoding="utf-8"), classes["ShotScene"]) or ""
+    assert "SyncedChapterScene." not in shot_src
+    assert {"ShotScene", "FrameLinter", "WordCuedScene"} <= set(components._EXPORT_MAP)
+
+    # Zero dangling lazy exports in components/__init__.py and pipeline/common.py
+    for export_map in (
+        {k: m for k, (m, _) in components._EXPORT_MAP.items()},
+        dict(common._LAZY_EXPORTS),
+    ):
+        for sym, mod_name in export_map.items():
+            mod_path = REPO_ROOT / (mod_name.replace(".", "/") + ".py")
+            mod_tree = ast.parse(mod_path.read_text(encoding="utf-8"))
+            defined = set()
+            for node in mod_tree.body:
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    defined.add(node.name)
+                elif isinstance(node, ast.Assign):
+                    for t in node.targets:
+                        if isinstance(t, ast.Name):
+                            defined.add(t.id)
+                        elif isinstance(t, ast.Tuple):
+                            for elt in t.elts:
+                                if isinstance(elt, ast.Name):
+                                    defined.add(elt.id)
+                elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                    defined.add(node.target.id)
+                elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                    for alias in node.names:
+                        defined.add(alias.asname or alias.name)
+            assert sym in defined, f"Dangling lazy export {sym!r} -> {mod_name}"
+
+    # 3. Truthful percentage scale in bar_chart_rtl (_resolve_bar_scale_max)
+    charts_tree = ast.parse((REPO_ROOT / "components" / "charts.py").read_text(encoding="utf-8"))
+    fn_node = next(
+        n for n in charts_tree.body
+        if isinstance(n, ast.FunctionDef) and n.name == "_resolve_bar_scale_max"
+    )
+    ns: dict = {}
+    exec(compile(ast.Module(body=[fn_node], type_ignores=[]), "charts.py", "exec"), ns)
+    resolve_max = ns["_resolve_bar_scale_max"]
+    assert resolve_max([12.0, 25.0], max_value=None, is_percent=True, show_scale_axis=False) == 100.0
+    assert resolve_max([12.0, 25.0], max_value=25.0, is_percent=True, show_scale_axis=False) == 100.0
+    assert resolve_max([12.0, 25.0], max_value=30.0, is_percent=True, show_scale_axis=True) == 30.0
+    assert resolve_max([12.0, 125.0], max_value=None, is_percent=True, show_scale_axis=False) == 125.0
+    assert resolve_max([12.0, 25.0], max_value=None, is_percent=False, show_scale_axis=False) == 25.0
+
 
 

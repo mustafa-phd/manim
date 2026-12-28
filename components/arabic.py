@@ -400,16 +400,6 @@ def _subpath_boxes(glyph):
             for s in glyph.get_subpaths()]
 
 
-def _boxes_overlap(a, b, pad=0.0):
-    """Return True if 2D bounding boxes ``(x0, x1, y0, y1)`` overlap (with optional padding)."""
-    return (
-        a[0] < b[1] + pad
-        and a[1] > b[0] - pad
-        and a[2] < b[3] + pad
-        and a[3] > b[2] - pad
-    )
-
-
 def _has_nestled_cluster_companion(side, cluster_boxes, nestled_boxes, em):
     """Return True when an above/below dot cluster sits directly over/under nestled dots.
 
@@ -436,6 +426,8 @@ def _has_nestled_cluster_companion(side, cluster_boxes, nestled_boxes, em):
 
 def _nest_marks(mob, size):
     """Nest hamza/madda + anomalous dots toward the letter body without collapsing multi-dot clusters."""
+    from components.tokens import _boxes_overlap
+
     em, nested = size / 72.0, {}
     for gi, glyph in enumerate(mob.submobjects):
         boxes = _subpath_boxes(glyph)

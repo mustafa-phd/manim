@@ -8,7 +8,6 @@ path containment, and dynamic aspect-aware scaling for 16:9 landscape frames.
 from __future__ import annotations
 
 import hashlib
-import importlib
 import math
 import os
 import re
@@ -19,10 +18,7 @@ from pathlib import Path
 
 from components.tokens import (
     C,
-    HEADLINE_MAX_WIDTH,
-    MIN_FONT_SIZE,
     _manim,
-    ensure_contrast,
     hex_to_rgb,
 )
 
@@ -97,12 +93,11 @@ def register_asset_resolver(fn):
 
 
 def _ensure_asset_via_resolver(rel: str, fetch_remote: bool = True):
-    """Resolve a missing local photo via registered resolver or lazy `media_selector` import."""
+    """Resolve a missing local photo strictly via callback registered with `register_asset_resolver`."""
+    if _ASSET_RESOLVER is None:
+        return None
     try:
-        if _ASSET_RESOLVER is not None:
-            return _ASSET_RESOLVER(rel, fetch_remote=fetch_remote)
-        mod = importlib.import_module("pipeline.media_selector")
-        return mod.ensure_asset(rel, fetch_remote=fetch_remote)
+        return _ASSET_RESOLVER(rel, fetch_remote=fetch_remote)
     except Exception:
         return None
 
@@ -455,12 +450,12 @@ def resolve_canonical_asset_path(real_dir, chapter_subdir, name):
 
 
 def open_asset_rgb(assets_dir, subdir_prefix, name, *, allow_remote: bool = True):
-    """Open a real photographic asset under assets_dir as RGB, strictly contained via is_relative_to().
+    """Open a real photographic asset under `assets_dir` as RGB, strictly contained via `is_relative_to()`.
 
-    Always loads existing local photographic files directly without procedural replacement.
-    When a local photo is missing, attempts real photo resolution via `media_selector`;
-    if unavailable or if only procedural geometric art is produced, falls back to a
-    clean, minimal dark indigo backdrop (`make_clean_indigo_backdrop()`).
+    Fail-fast photographic contract: never silently falls back to a flat indigo plate.
+    When a local photo is missing, invokes any resolver registered via `register_asset_resolver`;
+    if the file is still unavailable or only procedural metadata is returned, raises a
+    descriptive `FileNotFoundError` naming the missing asset key and path.
     """
     base = Path(assets_dir).resolve()
     raw = str(name).strip().replace("\\", "/")
@@ -480,10 +475,14 @@ def open_asset_rgb(assets_dir, subdir_prefix, name, *, allow_remote: bool = True
                     path.unlink()
                 except OSError:
                     pass
-            return make_clean_indigo_backdrop()
+            raise FileNotFoundError(
+                f"Photographic asset {rel!r} resolved only to a procedural fallback (expected real photo at {path})"
+            )
         if path.exists():
             return Image.open(path).convert("RGB")
-        return make_clean_indigo_backdrop()
+        raise FileNotFoundError(
+            f"Photographic asset not found: {rel!r} (expected at {path})"
+        )
 
     path = resolve_contained_asset_path(base, name)
     if path.exists():
@@ -497,10 +496,14 @@ def open_asset_rgb(assets_dir, subdir_prefix, name, *, allow_remote: bool = True
                 path.unlink()
             except OSError:
                 pass
-        return make_clean_indigo_backdrop()
+        raise FileNotFoundError(
+            f"Photographic asset {rel!r} resolved only to a procedural fallback (expected real photo at {path})"
+        )
     if path.exists():
         return Image.open(path).convert("RGB")
-    return make_clean_indigo_backdrop()
+    raise FileNotFoundError(
+        f"Photographic asset not found: {rel!r} (expected at {path})"
+    )
 
 
 def cache_key(prefix, params, length=16, source_path=None):
@@ -1050,8 +1053,9 @@ class ChapterPlateEngine:
             src_path = self.resolve_source_path(name)
             if src_path.exists():
                 return Image.open(src_path).convert("RGB")
-            w, h = self.plate_size()
-            return make_clean_indigo_backdrop(w, h)
+            raise FileNotFoundError(
+                f"Photographic asset not found in offline mode: {name!r} (expected at {src_path})"
+            )
         return open_asset_rgb(
             self.assets_dir,
             self.subdir,
@@ -1566,17 +1570,6 @@ class ChapterPlateEngine:
             mob.set_z_index(z_index)
         return mob
 
-    def glow_ellipse(
-        self,
-        width: float,
-        height: float,
-        color: tuple[int, int, int] = (240, 180, 41),
-        alpha: int = 110,
-    ):
-        mob = self.glow_mob(color, width, alpha)
-        mob.stretch_to_fit_height(height)
-        return mob
-
     def photo_card_framed(
         self,
         name: str,
@@ -1615,56 +1608,6 @@ class ChapterPlateEngine:
             sharpen=False,
             center_mode=True,
         )
-
-    def fg(
-        self,
-        name: str,
-        width: float,
-        height: float,
-        focus: tuple[float, float] = (0.5, 0.45),
-        feather: float = 0.10,
-        darken: float = 1.0,
-        tint: float = 0.05,
-        flip: bool = False,
-        tilt: float = 0,
-        sat: float = 1.12,
-        shadow: bool = True,
-        blur: float = 0,
-    ):
-        px_w, px_h = 1500, max(220, round(1500 * height / width))
-        pad = 130
-        src_path = self.resolve_source_path(name)
-        key = cache_key(
-            "fg",
-            (PLATE_CACHE_VER, self.crop_mode, name, width, height, focus, feather, darken, tint, flip, tilt, sat, shadow, blur),
-            source_path=src_path,
-        ) + ".png"
-        out = self.cache_dir / key
-        if not _is_valid_cached_file(out):
-            img = self.cover(self.open(name), px_w, px_h, focus)
-            if flip:
-                img = img.transpose(Image.FLIP_LEFT_RIGHT)
-            img = self.grade(img, darken, tint, sat=sat, con=1.07, sharpen=True)
-            if blur:
-                img = img.filter(ImageFilter.GaussianBlur(blur))
-            canvas = Image.new("RGBA", (px_w + pad * 2, px_h + pad * 2), (0, 0, 0, 0))
-            mask = Image.new("L", (px_w, px_h), 0)
-            inset = int(min(px_w, px_h) * feather)
-            ImageDraw.Draw(mask).rounded_rectangle([inset, inset, px_w - inset, px_h - inset], inset + 30, fill=255)
-            mask = mask.filter(ImageFilter.GaussianBlur(max(8, inset // 2)))
-            if shadow:
-                sh = Image.new("RGBA", (px_w, px_h), (2, 0, 14, 215))
-                sh.putalpha(mask.filter(ImageFilter.GaussianBlur(34)))
-                canvas.alpha_composite(sh, (pad + 26, pad + 42))
-            photo = img.convert("RGBA")
-            photo.putalpha(mask)
-            canvas.alpha_composite(photo, (pad, pad))
-            if tilt:
-                canvas = canvas.rotate(tilt, resample=Image.Resampling.BICUBIC, expand=True)
-            atomic_save_image(canvas, out)
-        mob = _manim().ImageMobject(str(out))
-        mob.scale_to_fit_width(width * (px_w + pad * 2) / px_w)
-        return mob
 
     def photo_obj(
         self,
@@ -1730,502 +1673,27 @@ class ChapterPlateEngine:
         dots: bool = True,
         tilt: float = 0,
         screen_title: str | None = "الخدمات الرقمية",
-        screen_subtitle: str | None = "بوابة العراق",
+        screen_subtitle: str | None = "بوابة الخدمات",
         photo_path: str | Path | None = None,
     ):
-        """Realistic 3D hardware smartphone with brushed metallic bezel and Noto Kufi Arabic screen."""
-        if photo_path is not None:
-            from components.realmedia import render_phone_plate
+        """Realistic 3D hardware smartphone delegated to the unified PIL renderer in `components.realmedia`."""
+        from components.realmedia import render_phone_plate
 
-            out = render_phone_plate(
-                tilt=tilt, top=top, bottom=bottom, rim=rim,
-                dots=dots, show_cta=False, photo_path=photo_path,
-            )
-            mob = _manim().ImageMobject(str(out))
-            mob.scale_to_fit_width(width)
-            return mob
-
-        cache_name = cache_key(
-            "phone_3d_v3",
-            (top, bottom, rim, dots, tilt, screen_title, screen_subtitle),
-        ) + ".png"
-        if _is_valid_cached_file(self.cache_dir / cache_name):
-            return self.obj_mob(None, cache_name, width)
-
-        w, h = 640, 1300
-        pad_x, pad_y = 140, 130
-        canvas = Image.new("RGBA", (w + pad_x * 2, h + pad_y * 2), (0, 0, 0, 0))
-
-        shadow = Image.new("RGBA", (w, h), (0, 0, 0, 225))
-        sm = Image.new("L", (w, h), 0)
-        ImageDraw.Draw(sm).rounded_rectangle([0, 0, w, h], 96, fill=255)
-        shadow.putalpha(sm.filter(ImageFilter.GaussianBlur(44)))
-        canvas.alpha_composite(shadow, (pad_x + 14, pad_y + 38))
-
-        glow_im = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-        ImageDraw.Draw(glow_im).rounded_rectangle(
-            [pad_x - 32, pad_y - 32, pad_x + w + 32, pad_y + h + 32],
-            124,
-            fill=rim + (82,),
+        out = render_phone_plate(
+            tilt=tilt,
+            top=top,
+            bottom=bottom,
+            rim=rim,
+            dots=dots,
+            show_cta=False,
+            photo_path=photo_path,
+            screen_title=screen_title,
+            screen_subtitle=screen_subtitle,
+            cache_dir=self.cache_dir,
         )
-        canvas.alpha_composite(glow_im.filter(ImageFilter.GaussianBlur(50)), (0, 0))
-
-        cd = ImageDraw.Draw(canvas, "RGBA")
-        cd.rounded_rectangle(
-            [pad_x + 10, pad_y + 12, pad_x + w + 12, pad_y + h + 14],
-            96,
-            fill=(42, 46, 66, 255),
-            outline=(110, 122, 152, 200),
-            width=4,
-        )
-        cd.rounded_rectangle([pad_x - 10, pad_y + 240, pad_x + 4, pad_y + 345], 6, fill=(148, 158, 184, 245))
-        cd.rounded_rectangle([pad_x - 10, pad_y + 375, pad_x + 4, pad_y + 480], 6, fill=(148, 158, 184, 245))
-        cd.rounded_rectangle([pad_x + w + 4, pad_y + 310, pad_x + w + 18, pad_y + 455], 6, fill=(168, 178, 204, 245))
-
-        body = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        bezel_grad = Image.new("RGBA", (w, h), (22, 24, 38, 255))
-        bgd = ImageDraw.Draw(bezel_grad, "RGBA")
-        for y in range(h):
-            t = y / max(1, h - 1)
-            spec = int(42 * math.sin(t * math.pi * 2.5) ** 2)
-            r_c = min(255, 58 + spec + int(rim[0] * 0.14))
-            g_c = min(255, 62 + spec + int(rim[1] * 0.14))
-            b_c = min(255, 82 + spec + int(rim[2] * 0.16))
-            bgd.line([0, y, w, y], fill=(r_c, g_c, b_c, 255))
-        bmask = Image.new("L", (w, h), 0)
-        ImageDraw.Draw(bmask).rounded_rectangle([0, 0, w - 1, h - 1], 96, fill=255)
-        bezel_grad.putalpha(bmask)
-        body.alpha_composite(bezel_grad, (0, 0))
-
-        bd = ImageDraw.Draw(body, "RGBA")
-        bd.rounded_rectangle([12, 12, w - 13, h - 13], 86, fill=(10, 10, 22, 255),
-                             outline=(196, 208, 232, 145), width=3)
-
-        sx0, sy0 = 26, 26
-        sw, sh = w - 52, h - 52
-        screen = Image.new("RGB", (sw, sh))
-        sd = ImageDraw.Draw(screen)
-        for y in range(sh):
-            t = y / max(1, sh - 1)
-            sd.line([0, y, sw, y], fill=tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3)))
-        pool = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
-        ImageDraw.Draw(pool).ellipse([-150, -240, sw + 150, 580], fill=(190, 255, 240, 48))
-        screen = Image.alpha_composite(
-            screen.convert("RGBA"), pool.filter(ImageFilter.GaussianBlur(72))
-        ).convert("RGBA")
-
-        ui_layer = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
-        scr_draw = ImageDraw.Draw(ui_layer, "RGBA")
-        for bi, bh in enumerate((10, 15, 20, 25)):
-            bx = sw - 92 + bi * 9
-            scr_draw.rounded_rectangle([bx, 58 - bh, bx + 5, 58], 2, fill=(235, 242, 255, 215))
-        scr_draw.rounded_rectangle([42, 38, 86, 56], 5, outline=(235, 242, 255, 200), width=2)
-        scr_draw.rounded_rectangle([46, 42, 76, 52], 3, fill=(74, 222, 128, 230))
-
-        from PIL import features as _pil_features
-        _use_raqm = bool(_pil_features.check("raqm"))
-
-        def _shape_ar(txt: str) -> str:
-            if _use_raqm:
-                return txt
-            try:
-                import arabic_reshaper
-                from bidi.algorithm import get_display
-                return get_display(arabic_reshaper.reshape(txt))
-            except Exception:
-                return txt
-
-        _rtl_kw = {"direction": "rtl"} if _use_raqm else {}
-
-        if dots and (screen_title or screen_subtitle):
-            scr_draw.rounded_rectangle(
-                [46, 148, sw - 46, 366], 34,
-                fill=(14, 6, 38, 175),
-                outline=rim + (195,),
-                width=3,
-            )
-            try:
-                from components.arabic import load_kufi_pil_font
-
-                title_font = load_kufi_pil_font(46, weight="Bold")
-                sub_font = load_kufi_pil_font(32, weight="Bold")
-                if screen_title:
-                    t_shaped = _shape_ar(screen_title)
-                    tb = scr_draw.textbbox((0, 0), t_shaped, font=title_font, **_rtl_kw)
-                    tw = tb[2] - tb[0]
-                    scr_draw.text(((sw - tw) // 2, 180), t_shaped, font=title_font, fill=(255, 247, 230, 250), **_rtl_kw)
-                if screen_subtitle:
-                    s_shaped = _shape_ar(screen_subtitle)
-                    sb = scr_draw.textbbox((0, 0), s_shaped, font=sub_font, **_rtl_kw)
-                    sw_txt = sb[2] - sb[0]
-                    scr_draw.text(((sw - sw_txt) // 2, 272), s_shaped, font=sub_font, fill=(124, 247, 227, 250), **_rtl_kw)
-            except Exception:
-                pass
-
-            tile_accents = [
-                (86, 180, 233), (240, 180, 41), (45, 212, 191),
-                (167, 139, 250), (74, 222, 128), (251, 113, 133),
-                (230, 159, 0), (125, 211, 252), (45, 212, 191),
-            ]
-            for row in range(3):
-                for col in range(3):
-                    tx = 54 + col * 168
-                    ty = 420 + row * 184
-                    acc = tile_accents[row * 3 + col]
-                    scr_draw.rounded_rectangle(
-                        [tx, ty, tx + 132, ty + 132], 32,
-                        fill=(255, 255, 255, 32),
-                        outline=(255, 255, 255, 84),
-                        width=3,
-                    )
-                    scr_draw.rounded_rectangle([tx + 34, ty + 34, tx + 98, ty + 98], 20, fill=acc + (215,))
-                    scr_draw.rounded_rectangle([tx + 24, ty + 146, tx + 108, ty + 156], 5, fill=(230, 230, 245, 145))
-            scr_draw.rounded_rectangle(
-                [46, sh - 178, sw - 46, sh - 66], 36,
-                fill=(255, 255, 255, 28),
-                outline=(255, 255, 255, 70),
-                width=2,
-            )
-            for di, acc in enumerate(((86, 180, 233), (45, 212, 191), (240, 180, 41), (167, 139, 250))):
-                dx = 76 + di * 120
-                scr_draw.rounded_rectangle([dx, sh - 154, dx + 72, sh - 88], 20, fill=acc + (210,))
-
-        screen = Image.alpha_composite(screen, ui_layer)
-
-        sheen = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
-        shd = ImageDraw.Draw(sheen, "RGBA")
-        shd.polygon([(0, 0), (int(sw * 0.62), 0), (int(sw * 0.16), sh), (0, sh)], fill=(255, 255, 255, 30))
-        shd.polygon([(int(sw * 0.72), 0), (int(sw * 0.84), 0), (int(sw * 0.38), sh), (int(sw * 0.26), sh)],
-                    fill=(255, 255, 255, 14))
-        screen = Image.alpha_composite(screen, sheen)
-
-        smask = Image.new("L", (sw, sh), 0)
-        ImageDraw.Draw(smask).rounded_rectangle([0, 0, sw - 1, sh - 1], 74, fill=255)
-        screen.putalpha(smask)
-        body.alpha_composite(screen, (sx0, sy0))
-
-        d = ImageDraw.Draw(body, "RGBA")
-        island_l, island_t, island_r, island_b = w // 2 - 96, 46, w // 2 + 96, 94
-        d.rounded_rectangle([island_l, island_t, island_r, island_b], 24,
-                            fill=(5, 5, 12, 255), outline=(48, 52, 72, 220), width=2)
-        d.rounded_rectangle([w // 2 - 42, 66, w // 2 + 12, 74], 4, fill=(28, 30, 44, 240))
-        lx, ly = island_r - 32, (island_t + island_b) // 2
-        d.ellipse([lx - 15, ly - 15, lx + 15, ly + 15], fill=(14, 18, 34, 255), outline=(72, 86, 128, 220), width=2)
-        d.ellipse([lx - 9, ly - 9, lx + 9, ly + 9], fill=(24, 52, 92, 255))
-        d.ellipse([lx - 5, ly - 6, lx + 1, ly], fill=(125, 211, 252, 220))
-
-        d.rounded_rectangle([w // 2 - 118, h - 56, w // 2 + 118, h - 42], 7, fill=(235, 238, 250, 225))
-        d.rounded_rectangle([1, 1, w - 2, h - 2], 96, outline=rim + (235,), width=6)
-        d.rounded_rectangle([7, 7, w - 8, h - 8], 90, outline=(255, 255, 255, 95), width=2)
-
-        body.putalpha(bmask)
-        canvas.alpha_composite(body, (pad_x, pad_y))
-        if tilt:
-            canvas = canvas.rotate(tilt, resample=Image.Resampling.BICUBIC, expand=True)
-        return self.obj_mob(canvas, cache_name, width)
-
-    def phone_black(self, width: float = 3.2, rim: tuple[int, int, int] = (45, 212, 191), tilt: float = 0):
-        return self.phone_obj(
-            width=width, top=(10, 14, 34), bottom=(4, 2, 18), rim=rim,
-            dots=False, tilt=tilt, screen_title=None, screen_subtitle=None,
-        )
-
-    def disc_obj(
-        self,
-        rel: str,
-        diam: float = 2.6,
-        rim: str | tuple[int, int, int] = (240, 180, 41),
-        focus: tuple[float, float] = (0.5, 0.5),
-        zoom: float = 1.0,
-        darken: float = 1.0,
-    ):
-        rim_rgb = _rgb_tuple(rim)
-        src_path = self.resolve_source_path(rel)
-        key = cache_key(
-            "disc2_" + rel.replace("/", "_"),
-            (self.crop_mode, rim_rgb, focus, zoom, darken),
-            source_path=src_path,
-        ) + ".png"
-        if _is_valid_cached_file(self.cache_dir / key):
-            return self.obj_mob(None, key, diam)
-        s = 800
-        img = self.cover(self.open(rel), s, s, focus, zoom)
-        img = ImageEnhance.Color(img).enhance(1.16)
-        img = ImageEnhance.Contrast(img).enhance(1.08)
-        img = ImageEnhance.Brightness(img).enhance(darken)
-        canvas = Image.new("RGBA", (s + 220, s + 220), (0, 0, 0, 0))
-        glow_im = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-        ImageDraw.Draw(glow_im).ellipse([40, 40, s + 180, s + 180], fill=rim_rgb + (86,))
-        canvas.alpha_composite(glow_im.filter(ImageFilter.GaussianBlur(52)), (0, 0))
-        mask = Image.new("L", (s, s), 0)
-        ImageDraw.Draw(mask).ellipse([0, 0, s, s], fill=255)
-        photo = img.convert("RGBA")
-        photo.putalpha(mask.filter(ImageFilter.GaussianBlur(2)))
-        canvas.alpha_composite(photo, (110, 118))
-        d = ImageDraw.Draw(canvas, "RGBA")
-        d.ellipse([110, 118, 110 + s, 118 + s], outline=rim_rgb + (245,), width=10)
-        d.ellipse([126, 134, 94 + s, 102 + s], outline=(255, 255, 255, 70), width=3)
-        sheen = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-        ImageDraw.Draw(sheen).ellipse(
-            [110 + s * 0.16, 118 + s * 0.08, 110 + s * 0.62, 118 + s * 0.36],
-            fill=(255, 255, 255, 36),
-        )
-        canvas = Image.alpha_composite(canvas, sheen.filter(ImageFilter.GaussianBlur(24)))
-        return self.obj_mob(canvas, key, diam)
-
-
-def prepare_photo_background(
-    src_img,
-    *,
-    target_size: tuple[int, int] | str | None = None,
-    profile: str | None = None,
-    preview: bool = False,
-    darken: float = REAL_PHOTO_DEFAULT_DARKEN,
-    tint: float = REAL_PHOTO_DEFAULT_TINT,
-    sat: float = 1.08,
-    con: float = 1.07,
-    scrims: tuple[tuple[str, float, float], ...] = (("bottom", 0.72, 0.44), ("top", 0.48, 0.28)),
-    vignette_strength: float = 0.45,
-    focus: tuple[float, float] = (0.5, 0.5),
-    zoom: float = 1.0,
-    sharpen: bool | None = None,
-) -> Image.Image:
-    """Prepare a photographic background plate at 8K (`7680x4320`), 4K, or fast HD (`1280x720`).
-
-    Accepts a PIL Image or filesystem path. Uses Lanczos cover-crop, neutral dark
-    photo scrim grading (WCAG 2.2 AA), automatic subtle sharpening for 8K master
-    plates when `sharpen is None`, radial vignette, and directional scrims.
-    """
-    if isinstance(src_img, (str, Path)):
-        img = Image.open(src_img).convert("RGB")
-    else:
-        img = src_img.convert("RGB") if src_img.mode != "RGB" else src_img
-
-    if target_size is not None:
-        w, h = resolve_plate_resolution(target_size)
-    elif profile is not None or preview:
-        w, h = plate_resolution_for_profile(profile, preview=preview)
-    else:
-        w, h = resolve_plate_resolution(None)
-
-    cropped = cover_crop(img, w, h, focus=focus, zoom=zoom)
-    eff_sharpen = (max(w, h) >= 5000) if sharpen is None else bool(sharpen)
-    graded = photo_scrim_grade(
-        cropped,
-        darken=darken,
-        tint=tint,
-        sat=sat,
-        con=con,
-        sharpen=eff_sharpen,
-    )
-    return finish_plate_image(graded, scrims=scrims, vignette_strength=vignette_strength)
-
-
-def prepare_8k_photo_background(src_img, **kwargs) -> Image.Image:
-    """Prepare a crisp 8K (`7680x4320`) master photographic background plate."""
-    kwargs.setdefault("target_size", (MASTER_8K_W, MASTER_8K_H))
-    return prepare_photo_background(src_img, **kwargs)
-
-
-def prepare_hd_photo_background(src_img, **kwargs) -> Image.Image:
-    """Prepare a fast HD (`1280x720`) preview photographic background plate."""
-    kwargs.setdefault("target_size", (PREVIEW_HD_W, PREVIEW_HD_H))
-    return prepare_photo_background(src_img, **kwargs)
-
-
-def scrim_for_box_free_text(
-    img: Image.Image,
-    *,
-    region: str = "center",
-    strength: float = 0.68,
-    frac: float = 0.55,
-    vignette_strength: float = 0.45,
-) -> Image.Image:
-    """Apply a subtle dark vignette + soft scrim to support box-free Arabic text over a photo.
-
-    Eliminates the need for cards/boxes/rectangles behind text while preserving
-    WCAG 2.2 AA contrast (`>= 4.5:1`) and photographic depth.
-    """
-    out = vignette_image(img, strength=vignette_strength) if vignette_strength > 0 else img.copy()
-    if strength <= 0 or frac <= 0:
-        return out
-    reg = str(region or "center").strip().lower()
-    if reg in ("top", "bottom", "left", "right"):
-        return scrim_image(out, reg, strength, frac)
-    if reg == "top_bottom":
-        out = scrim_image(out, "top", strength * 0.85, min(0.5, frac))
-        return scrim_image(out, "bottom", strength, min(0.6, frac))
-
-    # Soft centered elliptical dark veil (downsampled mask for fast 4K/8K execution)
-    w, h = out.size
-    max_dim = max(w, h)
-    scale = 8 if max_dim >= 5000 else (4 if max_dim >= 1600 else 1)
-    mw, mh = max(16, w // scale), max(16, h // scale)
-    mask = Image.new("L", (mw, mh), 0)
-    rx = mw * min(0.95, max(0.25, float(frac) * 0.85))
-    ry = mh * min(0.90, max(0.22, float(frac) * 0.72))
-    cx, cy = mw / 2.0, mh / 2.0
-    alpha_val = max(0, min(255, int(round(255.0 * float(strength)))))
-    ImageDraw.Draw(mask).ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=alpha_val)
-    mask = mask.filter(ImageFilter.GaussianBlur(max(2, int(round(mw / 10.0)))))
-    if scale > 1:
-        mask = mask.resize((w, h), Image.Resampling.BILINEAR)
-    fill = SCRIM_RGB + (255,) if out.mode == "RGBA" else SCRIM_RGB
-    return Image.composite(Image.new(out.mode, (w, h), fill), out, mask)
-
-
-def box_free_text(
-    text: str,
-    size: float = 48,
-    color: str = C.TEXT,
-    *,
-    max_width: float = HEADLINE_MAX_WIDTH,
-    shadow_color: str = C.BG_VOID,
-    shadow_opacity: float = 0.82,
-    shadow_offset: tuple[float, float] = (0.045, -0.055),
-    shadow_layers: int = 2,
-    large_text: bool = False,
-    allow_latin: bool = False,
-    keep_diacritics: bool = False,
-    z_index: int | None = None,
-):
-    """Build clean, high-contrast box-free Arabic text with soft glyph drop shadow.
-
-    Places crisp `Noto Kufi Arabic` (`MarkupText` via `components.arabic.ar`) directly
-    over a scrimmed photographic background with ZERO boxes, cards, or rectangles.
-    Enforces WCAG 2.2 AA contrast (`ensure_contrast`), the `>= 38pt` mobile floor,
-    and SMPTE title-safe `max_width` (`10.4` default).
-    """
-    from components.arabic import ar
-
-    m = _manim()
-    eff_size = max(float(size), float(MIN_FONT_SIZE))
-    safe_color = ensure_contrast(color, C.BG_DEEP, large=large_text)
-    fg = ar(
-        text,
-        size=eff_size,
-        color=safe_color,
-        allow_latin=allow_latin,
-        keep_diacritics=keep_diacritics,
-    )
-    if max_width is not None and float(fg.width) > float(max_width):
-        fg.scale_to_fit_width(float(max_width))
-
-    layers = []
-    n_shadows = max(0, int(shadow_layers))
-    if n_shadows > 0 and float(shadow_opacity) > 0.0:
-        dx, dy = float(shadow_offset[0]), float(shadow_offset[1])
-        for idx in range(n_shadows, 0, -1):
-            frac = idx / float(n_shadows)
-            sh = fg.copy()
-            sh.set_color(shadow_color)
-            layer_op = float(shadow_opacity) * (0.42 if idx == n_shadows and n_shadows > 1 else 0.78)
-            sh.set_fill(shadow_color, opacity=min(1.0, max(0.0, layer_op)))
-            sh.set_stroke(shadow_color, width=max(1.5, 3.0 * frac), opacity=min(1.0, max(0.0, layer_op * 0.85)))
-            sh.shift([dx * frac, dy * frac, 0.0])
-            layers.append(sh)
-
-    group = m.VGroup(*layers, fg)
-    if z_index is not None:
-        group.set_z_index(z_index)
-    group.text_mob = fg
-    group.is_box_free = True
-    group.effective_color = safe_color
-    group.effective_font_size = eff_size
-    return group
-
-
-def box_free_headline(
-    text: str,
-    subtitle: str | None = None,
-    *,
-    size: float = 58,
-    subtitle_size: float = 40,
-    color: str = C.TEXT,
-    subtitle_color: str = C.GOLD,
-    max_width: float = HEADLINE_MAX_WIDTH,
-    line_buff: float = 0.28,
-    aligned_edge=None,
-    allow_latin: bool = False,
-    z_index: int | None = None,
-):
-    """Build a box-free Arabic headline (and optional subtitle) for direct photo placement."""
-    m = _manim()
-    title_mob = box_free_text(
-        text,
-        size=size,
-        color=color,
-        max_width=max_width,
-        allow_latin=allow_latin,
-        z_index=z_index,
-    )
-    items = [title_mob]
-    sub_mob = None
-    if subtitle:
-        sub_mob = box_free_text(
-            subtitle,
-            size=subtitle_size,
-            color=subtitle_color,
-            max_width=max_width,
-            allow_latin=allow_latin,
-            z_index=z_index,
-        )
-        items.append(sub_mob)
-    group = m.VGroup(*items)
-    if len(items) > 1:
-        arrange_kw = {"buff": float(line_buff)}
-        if aligned_edge is not None:
-            arrange_kw["aligned_edge"] = aligned_edge
-        group.arrange(m.DOWN, **arrange_kw)
-    if z_index is not None:
-        group.set_z_index(z_index)
-    group.title_mob = title_mob
-    group.subtitle_mob = sub_mob
-    group.is_box_free = True
-    return group
-
-
-def box_free_stack(
-    lines,
-    *,
-    size: float = 44,
-    color: str = C.TEXT,
-    colors=None,
-    max_width: float = HEADLINE_MAX_WIDTH,
-    line_buff: float = 0.30,
-    aligned_edge=None,
-    allow_latin: bool = False,
-    z_index: int | None = None,
-):
-    """Build a box-free vertical stack of Arabic lines directly over a photographic background."""
-    m = _manim()
-    line_list = [str(ln) for ln in lines if str(ln).strip()]
-    if not line_list:
-        raise ValueError("box_free_stack requires at least one non-empty Arabic line.")
-    color_list = list(colors) if colors is not None else [color] * len(line_list)
-    if len(color_list) != len(line_list):
-        raise ValueError("`colors` length must match `lines` length.")
-    items = [
-        box_free_text(
-            ln,
-            size=size,
-            color=col,
-            max_width=max_width,
-            allow_latin=allow_latin,
-            z_index=z_index,
-        )
-        for ln, col in zip(line_list, color_list)
-    ]
-    group = m.VGroup(*items)
-    arrange_kw = {"buff": float(line_buff)}
-    if aligned_edge is not None:
-        arrange_kw["aligned_edge"] = aligned_edge
-    group.arrange(m.DOWN, **arrange_kw)
-    if z_index is not None:
-        group.set_z_index(z_index)
-    group.line_mobs = items
-    group.is_box_free = True
-    return group
+        mob = _manim().ImageMobject(str(out))
+        mob.scale_to_fit_width(width)
+        return mob
 
 
 __all__ = [
@@ -2234,8 +1702,6 @@ __all__ = [
     "CANONICAL_ASSET_PREFIXES",
     "register_asset_resolver", "composite_radial_glow", "make_radial_glow_image", "make_clean_indigo_backdrop",
     "get_frame_dimensions", "plate_resolution_for_frame", "plate_resolution_for_profile", "resolve_plate_resolution",
-    "prepare_photo_background", "prepare_8k_photo_background", "prepare_hd_photo_background",
-    "scrim_for_box_free_text", "box_free_text", "box_free_headline", "box_free_stack",
     "clear_fingerprint_cache",
     "resolve_contained_asset_path", "resolve_canonical_asset_path",
     "atomic_save_image", "fast_gaussian_blur", "open_asset_rgb", "cache_key", "cover_crop", "grade_image",
