@@ -10,7 +10,7 @@
   "emblem_style": "clean_white_square",
   "divider_lines": 1,
   "output_path": "videos/iraq-digital-govt/thumbnails/youtube_4k.png",
-  "output_bytes": 4395830,
+  "output_bytes": 1938574,
   "width": 3840,
   "height": 2160,
   "aspect_ratio": "16:9",
@@ -25,8 +25,8 @@
   ],
   "emblem_height_ratio": 0.7407,
   "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
-  "font_family": "Noto Kufi Arabic",
-  "font_file": "NotoKufiArabic-Bold.ttf",
+  "font_family": "Kufam",
+  "font_file": "Kufam[wght].ttf",
   "question_count": 2,
   "question_primary": "نحو اقتصاد رقمي",
   "question_secondary": "وحوكمة ذكية",
@@ -37,9 +37,9 @@
     "total": 5
   },
   "wcag_contrast": {
-    "question_primary": 14.13,
-    "question_secondary": 8.46,
-    "subtitle": 14.46
+    "question_primary": 14.3,
+    "question_secondary": 7.77,
+    "subtitle": 14.79
   },
   "safe_box": [
     384,
@@ -55,22 +55,22 @@
   ],
   "rendered_boxes": {
     "question_primary": [
-      396,
-      559,
+      431,
+      591,
       2000,
-      799
+      808
     ],
     "question_secondary": [
-      617,
-      867,
+      389,
+      876,
       2000,
-      1102
+      1090
     ],
     "subtitle": [
-      424,
-      1206,
+      434,
+      1194,
       2000,
-      1302
+      1269
     ]
   },
   "design_id": "variant_b",
@@ -89,7 +89,7 @@
       "emblem_style": "clean_white_square",
       "divider_lines": 1,
       "output_path": "videos/iraq-digital-govt/thumbnails/youtube_4k.png",
-      "output_bytes": 4395830,
+      "output_bytes": 1938574,
       "width": 3840,
       "height": 2160,
       "aspect_ratio": "16:9",
@@ -104,8 +104,8 @@
       ],
       "emblem_height_ratio": 0.7407,
       "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
-      "font_family": "Noto Kufi Arabic",
-      "font_file": "NotoKufiArabic-Bold.ttf",
+      "font_family": "Kufam",
+      "font_file": "Kufam[wght].ttf",
       "question_count": 2,
       "question_primary": "نحو اقتصاد رقمي",
       "question_secondary": "وحوكمة ذكية",
@@ -116,9 +116,9 @@
         "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 14.13,
-        "question_secondary": 8.46,
-        "subtitle": 14.46
+        "question_primary": 14.3,
+        "question_secondary": 7.77,
+        "subtitle": 14.79
       },
       "safe_box": [
         384,
@@ -134,22 +134,22 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          396,
-          559,
+          431,
+          591,
           2000,
-          799
+          808
         ],
         "question_secondary": [
-          617,
-          867,
+          389,
+          876,
           2000,
-          1102
+          1090
         ],
         "subtitle": [
-          424,
-          1206,
+          434,
+          1194,
           2000,
-          1302
+          1269
         ]
       }
     },
@@ -165,7 +165,7 @@
       "emblem_style": "clean_white_square",
       "divider_lines": 1,
       "output_path": "videos/iraq-digital-govt/thumbnails/facebook_1080p.png",
-      "output_bytes": 1293857,
+      "output_bytes": 981828,
       "width": 1920,
       "height": 1080,
       "aspect_ratio": "16:9",
@@ -180,8 +180,8 @@
       ],
       "emblem_height_ratio": 0.7407,
       "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
-      "font_family": "Noto Kufi Arabic",
-      "font_file": "NotoKufiArabic-Bold.ttf",
+      "font_family": "Kufam",
+      "font_file": "Kufam[wght].ttf",
       "question_count": 2,
       "question_primary": "نحو اقتصاد رقمي",
       "question_secondary": "وحوكمة ذكية",
@@ -192,9 +192,9 @@
         "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 14.13,
-        "question_secondary": 8.43,
-        "subtitle": 15.26
+        "question_primary": 14.65,
+        "question_secondary": 7.77,
+        "subtitle": 15.33
       },
       "safe_box": [
         192,
@@ -210,22 +210,22 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          198,
-          281,
+          240,
+          298,
           1000,
-          401
+          404
         ],
         "question_secondary": [
-          308,
-          435,
+          195,
+          438,
           1000,
-          552
+          544
         ],
         "subtitle": [
-          251,
-          604,
+          256,
+          596,
           1000,
-          650
+          632
         ]
       }
     }

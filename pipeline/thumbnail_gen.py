@@ -11,9 +11,9 @@ recast 1:1 onto deep platform indigo (`C.BG`) with a crisp pure-white square off
   the right side inside a clean, crisp pure-white square (`clean_white_square`) with authentic official
   colors (no inversion, no obsidian glass darkening, no tinting).
 - Thin vertical divider line between the right-side emblem and center-left Arabic text block.
-- Exact official MoDEG right-aligned Arabic RTL display typography (`Noto Kufi Arabic Bold` via Pillow RAQM /
-  HarfBuzz + FriBidi — zero fallback): `نحو اقتصاد رقمي` / `وحوكمة ذكية` + subtitle pillars row
-  `التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي`.
+- Exact official MoDEG right-aligned Arabic RTL display typography (`Kufam` via Pillow RAQM /
+  HarfBuzz + FriBidi — zero fallback, exclusive to cover typography): `نحو اقتصاد رقمي` /
+  `وحوكمة ذكية` + subtitle pillars row `التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي`.
 - Strictly NO channel logo: forbids `assets/brand/logo_nobg.svg`, `logo_nobg.png`, `logo_final.svg`,
   or any logo compositing.
 - Programmatic WCAG 2.2 AA/AAA contrast verified at pixel level using canonical `theme.py` helpers.
@@ -27,6 +27,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -109,7 +110,7 @@ def _require_render_deps() -> None:
 
 
 _FONT_CACHE_LOCK = threading.Lock()
-_FONT_CACHE: dict[tuple[str, int], object] = {}
+_FONT_CACHE: dict[tuple[str, int, int], object] = {}
 # Keyed by (resolved_path, st_size, st_mtime_ns, width, height) independently of hero_style
 # so A/B/C variants sharing a 4K plate never decode/LANCZOS-resize it more than once.
 _BACKDROP_CACHE_LOCK = threading.Lock()
@@ -372,6 +373,99 @@ def _atomic_save_pil_image(img: Image.Image, dest: Path, **save_kwargs: object) 
                 pass
 
 
+def _save_png_within_budget(
+    rgb_img: Image.Image,
+    dest: Path,
+    *,
+    max_bytes: int | None = None,
+) -> int:
+    """Save a crisp PNG atomically, staying within ``max_bytes`` when requested.
+
+    1. Writes lossless compressed PNG (`compress_level=9, optimize=True`).
+    2. When ``max_bytes`` is set and exceeded, optimizes via ``pngquant``
+       (`--quality=85-98` down to `65-90`, `--speed 1 --strip`) if available,
+       falling back cleanly to portable Pillow 256-color quantization
+       (`FASTOCTREE` / `MEDIANCUT` + `optimize=True`).
+    """
+    dest_path = Path(dest)
+    size_bytes = _atomic_save_pil_image(
+        rgb_img,
+        dest_path,
+        format="PNG",
+        compress_level=9,
+        optimize=True,
+    )
+    if max_bytes is None or size_bytes <= max_bytes:
+        return size_bytes
+
+    pngquant_bin = shutil.which("pngquant")
+    if pngquant_bin:
+        for qual in ("85-98", "75-95", "65-90"):
+            tmp_out: Path | None = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    dir=dest_path.parent,
+                    prefix=f".{dest_path.name}.pq.",
+                    suffix=".png",
+                    delete=False,
+                ) as fh:
+                    tmp_out = Path(fh.name)
+                res = subprocess.run(
+                    [
+                        pngquant_bin,
+                        f"--quality={qual}",
+                        "--speed",
+                        "1",
+                        "--strip",
+                        "--force",
+                        "--output",
+                        str(tmp_out),
+                        "--",
+                        str(dest_path),
+                    ],
+                    capture_output=True,
+                    check=False,
+                    timeout=60,
+                )
+                if res.returncode == 0 and tmp_out.is_file():
+                    cand_size = tmp_out.stat().st_size
+                    if cand_size <= max_bytes:
+                        os.chmod(tmp_out, 0o644)
+                        os.replace(tmp_out, dest_path)
+                        tmp_out = None
+                        return cand_size
+            except Exception:
+                pass
+            finally:
+                if tmp_out is not None and tmp_out.exists():
+                    try:
+                        tmp_out.unlink()
+                    except OSError:
+                        pass
+
+    best_bytes: bytes | None = None
+    attempts = (
+        (256, Image.Quantize.FASTOCTREE, Image.Dither.FLOYDSTEINBERG),
+        (256, Image.Quantize.FASTOCTREE, Image.Dither.NONE),
+        (192, Image.Quantize.FASTOCTREE, Image.Dither.NONE),
+        (256, Image.Quantize.MEDIANCUT, Image.Dither.NONE),
+        (160, Image.Quantize.MEDIANCUT, Image.Dither.NONE),
+    )
+    for colors, method, dither in attempts:
+        q_img = rgb_img.quantize(colors=colors, method=method, dither=dither)
+        buf = io.BytesIO()
+        q_img.save(buf, format="PNG", compress_level=9, optimize=True)
+        raw = buf.getvalue()
+        if best_bytes is None or len(raw) < len(best_bytes):
+            best_bytes = raw
+        if len(raw) <= max_bytes:
+            return _atomic_write_bytes(dest_path, raw)
+
+    if best_bytes is not None and len(best_bytes) < size_bytes:
+        return _atomic_write_bytes(dest_path, best_bytes)
+    return size_bytes
+
+
 def _assert_external_upload_dest(dest: Path) -> Path:
     """Ensure optional YouTube upload JPEG exports target an explicit path outside `thumbnails/`."""
     dest_path = Path(dest)
@@ -552,25 +646,32 @@ def measure_region_contrast(
 
 # ---------------------------------------------------------------------------
 # Font & Arabic Text Preparation (Pillow RAQM / HarfBuzz + FriBidi)
+# Cover typography uses Kufam exclusively to match the official MoDEG cover.
 # ---------------------------------------------------------------------------
-REQUIRED_FONT_FAMILY = AR_FONT
+COVER_FONT_FAMILY = "Kufam"
+REQUIRED_FONT_FAMILY = COVER_FONT_FAMILY
+BUNDLED_KUFAM_FONT = REPO_ROOT / "assets" / "fonts" / "Kufam[wght].ttf"
 DEFAULT_SUBPROCESS_TIMEOUT = 30
 
 
-def _is_valid_noto_kufi_path(path: Path) -> bool:
-    return path.is_file() and "notokufiarabic" in path.name.lower()
+def _is_valid_kufam_path(path: Path) -> bool:
+    return path.is_file() and "kufam" in path.name.lower()
 
 
-def resolve_noto_kufi_bold(
+def resolve_kufam_font(
     search_paths: Sequence[Path] | None = None,
 ) -> Path:
-    """Strictly locate NotoKufiArabic-Bold.ttf on the system (zero fallback allowed)."""
-    if search_paths is None:
-        return Path(resolve_kufi_font_path("Bold"))
-
-    for p in tuple(search_paths):
-        candidate = Path(p)
-        if _is_valid_noto_kufi_path(candidate):
+    """Strictly locate the Kufam TrueType font for cover typography (zero fallback allowed)."""
+    candidates = (
+        tuple(Path(p) for p in search_paths)
+        if search_paths is not None
+        else (
+            BUNDLED_KUFAM_FONT,
+            REPO_ROOT / "assets" / "fonts" / "Kufam-Bold.ttf",
+        )
+    )
+    for candidate in candidates:
+        if _is_valid_kufam_path(candidate):
             return candidate
     try:
         out = subprocess.check_output(
@@ -581,47 +682,59 @@ def resolve_noto_kufi_bold(
         ).strip()
     except Exception as exc:
         raise FileNotFoundError(
-            f"Strict font requirement failed: {REQUIRED_FONT_FAMILY!r} Bold font not found "
-            f"(fc-match unavailable: {exc}). Install `fonts-noto-core`."
+            f"Strict cover font requirement failed: {REQUIRED_FONT_FAMILY!r} font not found "
+            f"(bundled {BUNDLED_KUFAM_FONT} missing and fc-match unavailable: {exc})."
         ) from exc
 
     if "\t" in out:
         raw_family, raw_file = out.split("\t", 1)
         families = [f.strip().lower() for f in raw_family.split(",") if f.strip()]
         matched = Path(raw_file.strip())
-        if REQUIRED_FONT_FAMILY.lower() in families and _is_valid_noto_kufi_path(matched):
+        if REQUIRED_FONT_FAMILY.lower() in families and _is_valid_kufam_path(matched):
             return matched
 
     raise FileNotFoundError(
-        f"Strict font requirement failed: {REQUIRED_FONT_FAMILY!r} Bold font not found "
-        f"(fontconfig resolved {out!r}). Fallback to any non-Kufi or default bitmap font is forbidden."
+        f"Strict cover font requirement failed: {REQUIRED_FONT_FAMILY!r} font not found "
+        f"(fontconfig resolved {out!r}). Fallback to any non-Kufam or default bitmap font is forbidden."
     )
 
 
-def load_noto_kufi_font(font_path: Path, size: int) -> ImageFont.FreeTypeFont:
-    """Strictly load a Noto Kufi Arabic TrueType font via canonical load_kufi_pil_font() with caching."""
+def load_kufam_font(
+    font_path: Path,
+    size: int,
+    *,
+    weight: int = 700,
+) -> ImageFont.FreeTypeFont:
+    """Strictly load the Kufam TrueType font via Pillow RAQM with variable weight caching."""
     _require_pillow()
     path = Path(font_path)
-    cache_key = (str(path), int(size))
+    weight_int = int(weight)
+    cache_key = (str(path), int(size), weight_int)
     with _FONT_CACHE_LOCK:
         cached = _FONT_CACHE.get(cache_key)
     if cached is not None:
         return cached  # type: ignore[return-value]
     if not path.is_file():
         raise FileNotFoundError(
-            f"Strict font requirement failed: font file does not exist: {path}"
+            f"Strict cover font requirement failed: font file does not exist: {path}"
         )
-    if not _is_valid_noto_kufi_path(path):
+    if not _is_valid_kufam_path(path):
         raise ValueError(
-            f"Strict font requirement violated: font file {path.name!r} is not {REQUIRED_FONT_FAMILY!r}."
+            f"Strict cover font requirement violated: font file {path.name!r} is not {REQUIRED_FONT_FAMILY!r}."
         )
-    stem_parts = path.stem.split("-", 1)
-    weight = stem_parts[1] if len(stem_parts) == 2 and stem_parts[1] else "Bold"
-    font = load_kufi_pil_font(size=size, weight=weight)
+    font = ImageFont.truetype(str(path), size=int(size), layout_engine=ImageFont.Layout.RAQM)
+    try:
+        axes = font.get_variation_axes()
+        if axes:
+            axis = axes[0]
+            clamped = max(int(axis.get("minimum", 400)), min(int(axis.get("maximum", 900)), weight_int))
+            font.set_variation_by_axes([clamped])
+    except (AttributeError, OSError, ValueError):
+        pass
     loaded_family = font.getname()[0]
     if loaded_family != REQUIRED_FONT_FAMILY:
         raise ValueError(
-            f"Strict font requirement violated: loaded font family {loaded_family!r} from {path}, "
+            f"Strict cover font requirement violated: loaded font family {loaded_family!r} from {path}, "
             f"expected {REQUIRED_FONT_FAMILY!r}."
         )
     with _FONT_CACHE_LOCK:
@@ -629,6 +742,11 @@ def load_noto_kufi_font(font_path: Path, size: int) -> ImageFont.FreeTypeFont:
             _FONT_CACHE.clear()
         _FONT_CACHE[cache_key] = font
     return font
+
+
+# Backward-compatible aliases (cover typography exclusively uses Kufam)
+resolve_noto_kufi_bold = resolve_kufam_font
+load_noto_kufi_font = load_kufam_font
 
 
 def normalize_arabic_thumbnail_text(text: str) -> str:
@@ -1301,15 +1419,16 @@ class ArabicCoverTypographyEngine:
         step: int = 6,
         dot_radius: int = 0,
         dot_gap: int = 0,
+        weight: int = 700,
     ) -> tuple[ImageFont.FreeTypeFont, list[tuple[int, int, int, int]]]:
-        """Find the largest Noto Kufi Arabic font size fitting all runs + separators within `max_width`."""
+        """Find the largest Kufam font size fitting all runs + separators within `max_width`."""
         if not runs_text:
             raise ValueError("fit_line_runs requires at least one text run.")
 
         sep_total_w = max(0, len(runs_text) - 1) * (2 * dot_gap + 2 * dot_radius)
 
         if start_size <= min_size:
-            font = load_noto_kufi_font(self.font_path, size=min_size)
+            font = load_kufam_font(self.font_path, size=min_size, weight=weight)
             return font, [self.measure_run(probe, t, font) for t in runs_text]
 
         candidates = list(range(start_size, min_size - 1, -max(1, step)))
@@ -1324,7 +1443,7 @@ class ArabicCoverTypographyEngine:
         while lo <= hi:
             mid = (lo + hi) // 2
             size = candidates[mid]
-            font = load_noto_kufi_font(self.font_path, size=size)
+            font = load_kufam_font(self.font_path, size=size, weight=weight)
             rels = [self.measure_run(probe, t, font) for t in runs_text]
             total_w = sum(r[2] - r[0] for r in rels) + sep_total_w
             if total_w <= max_width:
@@ -1337,7 +1456,7 @@ class ArabicCoverTypographyEngine:
         if best_font is not None and best_rels is not None:
             return best_font, best_rels
 
-        fallback_font = load_noto_kufi_font(self.font_path, size=min_size)
+        fallback_font = load_kufam_font(self.font_path, size=min_size, weight=weight)
         return fallback_font, [self.measure_run(probe, t, fallback_font) for t in runs_text]
 
     def layout_line(
@@ -1440,10 +1559,10 @@ class ArabicCoverTypographyEngine:
     ) -> list[TypographicLine]:
         """Measure and lay out the complete 2-or-3-line Arabic cover typography block."""
         font_q1, rels_q1 = self.fit_line_runs(
-            probe, [q1_text], start_size=q1_start, min_size=q1_min, max_width=max_width, step=6
+            probe, [q1_text], start_size=q1_start, min_size=q1_min, max_width=max_width, step=6, weight=700
         )
         font_q2, rels_q2 = self.fit_line_runs(
-            probe, [q2_text], start_size=q2_start, min_size=q2_min, max_width=max_width, step=6
+            probe, [q2_text], start_size=q2_start, min_size=q2_min, max_width=max_width, step=6, weight=700
         )
         h1 = rels_q1[0][3] - rels_q1[0][1]
         h2 = rels_q2[0][3] - rels_q2[0][1]
@@ -1469,6 +1588,7 @@ class ArabicCoverTypographyEngine:
                 step=4,
                 dot_radius=dot_radius,
                 dot_gap=dot_gap,
+                weight=600,
             )
             h_sub = max(r[3] for r in rels_sub) - min(r[1] for r in rels_sub)
 
@@ -1569,7 +1689,7 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     """Generate a deterministic cinematic editorial documentary cover and verify WCAG."""
     _require_render_deps()
     spec.validate()
-    font_path = resolve_noto_kufi_bold()
+    font_path = resolve_kufam_font()
 
     prof = COVER_PROFILES[spec.profile]
     width = int(spec.width or prof["width"])
@@ -1752,12 +1872,11 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
 
     rgb_final = canvas.convert("RGB")
     out_path = Path(spec.output_path)
-    png_bytes = _atomic_save_pil_image(
+    png_budget = YOUTUBE_MAX_UPLOAD_BYTES if spec.profile == "youtube-4k" else None
+    png_bytes = _save_png_within_budget(
         rgb_final,
         out_path,
-        format="PNG",
-        compress_level=PNG_COMPRESS_LEVEL,
-        optimize=False,
+        max_bytes=png_budget,
     )
 
     upload_meta: dict[str, object] = {}
