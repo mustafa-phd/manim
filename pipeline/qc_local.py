@@ -24,6 +24,7 @@ import math
 import os
 import re
 import shutil
+import statistics
 import struct
 import subprocess
 import sys
@@ -41,6 +42,7 @@ try:
         DEFAULT_FFPROBE_TIMEOUT,
         DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
         REPO_ROOT,
+        load_episode_portrait_registry,
         resolve_episode_dir,
         resolve_episode_script_path,
     )
@@ -66,6 +68,7 @@ except ImportError:
         DEFAULT_FFPROBE_TIMEOUT,
         DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
         REPO_ROOT,
+        load_episode_portrait_registry,
         resolve_episode_dir,
         resolve_episode_script_path,
     )
@@ -1798,39 +1801,101 @@ def _match_clip_png_to_scene(png_stem, declared_set):
 def _measure_clip_outer_margin_gradient(png_path, *, band=CLIP_FLAT_BG_MARGIN_PX):
     """Measure median per-strip L1 spatial gradient across dark outer-margin strips.
 
-    Returns ``None`` if Pillow/NumPy are unavailable. Real photographic plates
-    (even behind dark scrims) exhibit measurable pixel-to-pixel texture across
-    the outer frame margins, whereas flat/vignette `#12002B` offline fallback
-    renders fall near zero.
+    Uses NumPy when available and falls back to a pure-Pillow/stdlib implementation
+    when NumPy is absent so flat dark ``#12002B`` fallback canvases are always caught.
+    Returns ``None`` only when Pillow itself is unavailable.
     """
     try:
-        import numpy as np
         from PIL import Image
     except ImportError:
         return None
 
-    with Image.open(png_path) as im:
-        arr = np.asarray(im.convert("RGB"), dtype=np.float32)
+    with Image.open(png_path) as raw_im:
+        rgb_im = raw_im.convert("RGB")
+        w, h = rgb_im.size
+        b = max(12, min(int(band), h // 10))
+        logo_x = int(w * 0.20)
+        logo_y = int(h * 0.16)
 
-    h, w, _ = arr.shape
-    b = max(12, min(int(band), h // 10))
-    logo_x = int(w * 0.20)
-    logo_y = int(h * 0.16)
-    strips = (
-        arr[0:b, logo_x:w],
-        arr[h - b : h, 0:w],
-        arr[logo_y : h - b, 0:b],
-        arr[b : h - b, w - b : w],
-    )
-    grads = []
-    for strip in strips:
-        dark = np.max(strip, axis=2) < 85.0
-        dx_mask = dark[:, 1:] & dark[:, :-1]
-        dy_mask = dark[1:, :] & dark[:-1, :]
-        gx = float(np.mean(np.abs(np.diff(strip, axis=1))[dx_mask])) if np.any(dx_mask) else 0.0
-        gy = float(np.mean(np.abs(np.diff(strip, axis=0))[dy_mask])) if np.any(dy_mask) else 0.0
-        grads.append(gx + gy)
-    return round(float(np.median(grads)), 4)
+        try:
+            import numpy as np
+        except ImportError:
+            np = None
+
+        if np is not None:
+            arr = np.asarray(rgb_im, dtype=np.float32)
+            strips = (
+                arr[0:b, logo_x:w],
+                arr[h - b : h, 0:w],
+                arr[logo_y : h - b, 0:b],
+                arr[b : h - b, w - b : w],
+            )
+            grads = []
+            for strip in strips:
+                dark = np.max(strip, axis=2) < 85.0
+                dx_mask = dark[:, 1:] & dark[:, :-1]
+                dy_mask = dark[1:, :] & dark[:-1, :]
+                gx = float(np.mean(np.abs(np.diff(strip, axis=1))[dx_mask])) if np.any(dx_mask) else 0.0
+                gy = float(np.mean(np.abs(np.diff(strip, axis=0))[dy_mask])) if np.any(dy_mask) else 0.0
+                grads.append(gx + gy)
+            return round(float(np.median(grads)), 4)
+
+        # Pure-Pillow/stdlib fallback (exact dark-pixel L1 outer-margin gradient)
+        boxes = (
+            (logo_x, 0, w, b),
+            (0, h - b, w, h),
+            (0, logo_y, b, h - b),
+            (w - b, b, w, h - b),
+        )
+        grads = []
+        for box in boxes:
+            crop = rgb_im.crop(box)
+            cw, ch = crop.size
+            if cw <= 0 or ch <= 0:
+                grads.append(0.0)
+                continue
+            buf = crop.tobytes()
+            r_ch = buf[0::3]
+            g_ch = buf[1::3]
+            b_ch = buf[2::3]
+            dark = [
+                (rv if rv >= gv else gv) < 85 and bv < 85
+                for rv, gv, bv in zip(r_ch, g_ch, b_ch)
+            ]
+
+            dx_sum = 0
+            dx_cnt = 0
+            if cw > 1:
+                for row in range(ch):
+                    base = row * cw
+                    end = base + cw - 1
+                    for idx in range(base, end):
+                        if dark[idx] and dark[idx + 1]:
+                            dx_sum += (
+                                abs(r_ch[idx + 1] - r_ch[idx])
+                                + abs(g_ch[idx + 1] - g_ch[idx])
+                                + abs(b_ch[idx + 1] - b_ch[idx])
+                            )
+                            dx_cnt += 1
+
+            dy_sum = 0
+            dy_cnt = 0
+            if ch > 1:
+                limit = (ch - 1) * cw
+                for idx in range(limit):
+                    below = idx + cw
+                    if dark[idx] and dark[below]:
+                        dy_sum += (
+                            abs(r_ch[below] - r_ch[idx])
+                            + abs(g_ch[below] - g_ch[idx])
+                            + abs(b_ch[below] - b_ch[idx])
+                        )
+                        dy_cnt += 1
+
+            gx = (dx_sum / (3.0 * dx_cnt)) if dx_cnt else 0.0
+            gy = (dy_sum / (3.0 * dy_cnt)) if dy_cnt else 0.0
+            grads.append(gx + gy)
+        return round(float(statistics.median(grads)), 4)
 
 
 def audit_clips_directory(
@@ -1972,9 +2037,27 @@ def check_media_manifest_native_resolution(
     min_source_width=MIN_MANIFEST_NATIVE_WIDTH,
     min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
     require_source_dims=False,
+    episode=None,
 ):
-    """Verify native `source_width`/`source_height` floors in `assets/media_manifest.json` (not only upscaled plate widths)."""
-    mpath = Path(manifest_path) if manifest_path is not None else (Path(repo_root) / "assets" / "media_manifest.json")
+    """Validate `assets/media_manifest.json` native resolutions, 4K/8K flags, pixel/byte caps,
+    URL hygiene, Arabic spelling, editorial denylist, and `PORTRAIT_REGISTRY` file coverage."""
+    try:
+        from pipeline.media_selector import (
+            EDITORIAL_DENYLIST_REGEXES,
+            EDITORIAL_DENYLIST_SUBSTRINGS,
+            MAX_IMAGE_BYTES,
+            MAX_IMAGE_PIXELS,
+        )
+    except ImportError:
+        from media_selector import (  # type: ignore[no-redef]
+            EDITORIAL_DENYLIST_REGEXES,
+            EDITORIAL_DENYLIST_SUBSTRINGS,
+            MAX_IMAGE_BYTES,
+            MAX_IMAGE_PIXELS,
+        )
+
+    root = Path(repo_root)
+    mpath = Path(manifest_path) if manifest_path is not None else (root / "assets" / "media_manifest.json")
     if not mpath.is_file():
         return {
             "ok": True,
@@ -2002,24 +2085,168 @@ def check_media_manifest_native_resolution(
             "violations": [f"{mpath.name}: expected JSON list of asset entries"],
         }
 
-    violations = []
+    forbidden_google_ar = "\u063a\u0648\u063a\u0644"
+    editorial_fields = (
+        "path",
+        "source_url",
+        "query",
+        "attribution",
+        "context_ar",
+        "title",
+        "source_title",
+        "description",
+        "credit",
+        "license",
+        "source_category",
+        "source_domain",
+        "caption",
+        "notes",
+    )
+    byte_fields = ("file_size", "size_bytes", "source_bytes", "bytes", "content_length")
+
+    violations: list[str] = []
     native_dims_count = 0
+    seen_urls: dict[str, str] = {}
+    root_resolved = root.resolve()
+
     for idx, entry in enumerate(entries):
         if not isinstance(entry, dict):
             continue
         label = str(entry.get("path") or f"entry[{idx}]")
         sw = _safe_int(entry.get("source_width"))
         sh = _safe_int(entry.get("source_height"))
+        w = _safe_int(entry.get("width"))
+        h = _safe_int(entry.get("height"))
+        pw = _safe_int(entry.get("plate_width"))
+        ph = _safe_int(entry.get("plate_height"))
+
+        # 1. Native resolution floor
         if sw is None or sh is None:
             if require_source_dims:
                 violations.append(f"{label}: missing native source_width/source_height metadata")
-            continue
-        native_dims_count += 1
-        if sw < int(min_source_width) or sh < int(min_source_height):
-            violations.append(
-                f"{label}: native source resolution {sw}x{sh} below floor {min_source_width}x{min_source_height} "
-                f"(upscaled plate={entry.get('width')}x{entry.get('height')})"
-            )
+        else:
+            native_dims_count += 1
+            if sw < int(min_source_width) or sh < int(min_source_height):
+                violations.append(
+                    f"{label}: native source resolution {sw}x{sh} below floor {min_source_width}x{min_source_height} "
+                    f"(upscaled plate={entry.get('width')}x{entry.get('height')})"
+                )
+
+        # 2. is_8k truth (>= 7680x4320) & is_4k consistency (>= 3840x2160)
+        is_8k = bool(entry.get("is_8k"))
+        is_4k = bool(entry.get("is_4k"))
+        if is_8k:
+            if sw is None or sh is None or sw < 7680 or sh < 4320:
+                violations.append(
+                    f"{label}: false is_8k=True (requires native source >= 7680x4320, got {sw}x{sh})"
+                )
+            if entry.get("is_4k") is False:
+                violations.append(
+                    f"{label}: contradictory flags is_8k=True with is_4k=False"
+                )
+        if is_4k or is_8k:
+            if sw is None or sh is None or sw < 3840 or sh < 2160:
+                violations.append(
+                    f"{label}: is_4k/is_8k requires native source >= 3840x2160 (got {sw}x{sh})"
+                )
+
+        # 3. Pixel count cap (MAX_IMAGE_PIXELS = 64 MP)
+        for dim_kind, dw, dh in (("source", sw, sh), ("image", w, h), ("plate", pw, ph)):
+            if dw is not None and dh is not None and dw > 0 and dh > 0 and (dw * dh) > MAX_IMAGE_PIXELS:
+                violations.append(
+                    f"{label}: {dim_kind} pixel count {dw}x{dh} ({dw * dh:,} px) exceeds MAX_IMAGE_PIXELS ({MAX_IMAGE_PIXELS:,})"
+                )
+
+        # 4. Byte size cap (MAX_IMAGE_BYTES = 25 MiB) — recorded metadata and on-disk files
+        for bk in byte_fields:
+            bval = _safe_int(entry.get(bk))
+            if bval is not None and bval > MAX_IMAGE_BYTES:
+                violations.append(
+                    f"{label}: recorded {bk}={bval:,} bytes exceeds MAX_IMAGE_BYTES ({MAX_IMAGE_BYTES:,})"
+                )
+        rel_path_raw = str(entry.get("path") or "").strip()
+        if rel_path_raw and not Path(rel_path_raw).is_absolute():
+            for cand in (root / "assets" / "real" / rel_path_raw, root / rel_path_raw):
+                try:
+                    resolved = cand.resolve()
+                    resolved.relative_to(root_resolved)
+                except (OSError, ValueError):
+                    continue
+                if resolved.is_file():
+                    sz = resolved.stat().st_size
+                    if sz > MAX_IMAGE_BYTES:
+                        violations.append(
+                            f"{label}: on-disk size {sz:,} bytes exceeds MAX_IMAGE_BYTES ({MAX_IMAGE_BYTES:,})"
+                        )
+                    break
+
+        # 5. URL hygiene: reject /thumb/ URLs and duplicate source_url values
+        src_url = str(entry.get("source_url") or "").strip()
+        if src_url:
+            if "/thumb/" in src_url.lower():
+                violations.append(f"{label}: /thumb/ URL is forbidden in manifest ({src_url})")
+            if src_url in seen_urls:
+                violations.append(
+                    f"{label}: duplicate source_url (already used by {seen_urls[src_url]}): {src_url}"
+                )
+            else:
+                seen_urls[src_url] = label
+
+        # 6. Forbidden Arabic spelling in metadata fields (must always use كوكل)
+        for k, v in entry.items():
+            if isinstance(v, str) and forbidden_google_ar in v:
+                violations.append(
+                    f"{label}: forbidden Arabic spelling in metadata field {k!r} (use كوكل)"
+                )
+            elif isinstance(v, list):
+                for item in v:
+                    if isinstance(item, str) and forbidden_google_ar in item:
+                        violations.append(
+                            f"{label}: forbidden Arabic spelling in metadata field {k!r} (use كوكل)"
+                        )
+                        break
+
+        # 7. Editorial denylist substrings & regexes (including porcelanosa)
+        editorial_parts = [
+            str(entry[fk]).strip()
+            for fk in editorial_fields
+            if isinstance(entry.get(fk), str) and str(entry[fk]).strip()
+        ]
+        if editorial_parts:
+            editorial_text = " ".join(editorial_parts)
+            editorial_lower = editorial_text.lower()
+            for sub in EDITORIAL_DENYLIST_SUBSTRINGS:
+                if sub in editorial_lower:
+                    violations.append(
+                        f"{label}: editorial denylist term {sub!r} matched in manifest metadata"
+                    )
+                    break
+            for rx in EDITORIAL_DENYLIST_REGEXES:
+                m = rx.search(editorial_text)
+                if m:
+                    violations.append(
+                        f"{label}: editorial denylist pattern matched {m.group(0)!r} in manifest metadata"
+                    )
+                    break
+
+    # 8. Portrait registry coverage in assets/people/ (skip cleanly when PORTRAIT_REGISTRY is empty)
+    ep_slug = str(episode).strip() if episode else DEFAULT_EPISODE_SLUG
+    portrait_registry = load_episode_portrait_registry(ep_slug, repo_root=root)
+    if portrait_registry:
+        people_dir = root / "assets" / "people"
+        checked_portraits: set[str] = set()
+        for alias, fname in portrait_registry.items():
+            fname_str = str(fname or "").strip()
+            if not fname_str:
+                violations.append(f"PORTRAIT_REGISTRY[{alias!r}]: empty portrait filename")
+                continue
+            if fname_str in checked_portraits:
+                continue
+            checked_portraits.add(fname_str)
+            if not (people_dir / fname_str).is_file():
+                violations.append(
+                    f"PORTRAIT_REGISTRY[{alias!r}]: missing portrait file assets/people/{fname_str}"
+                )
 
     return {
         "ok": not violations,
@@ -3051,8 +3278,8 @@ def check_live_delivery_readiness(
     checks["clips_hd"] = clips_res
     all_violations.extend(clips_res["violations"])
 
-    # --- 9. Native-resolution floor check for assets/media_manifest.json ---
-    manifest_res = check_media_manifest_native_resolution(repo_root=root)
+    # --- 9. Native-resolution floor & hardened manifest check for assets/media_manifest.json ---
+    manifest_res = check_media_manifest_native_resolution(repo_root=root, episode=ep_dir.name)
     checks["media_manifest_native"] = manifest_res
     all_violations.extend(manifest_res["violations"])
 
@@ -3267,8 +3494,9 @@ def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT):
     elif (ep_dir / "thumbnails").is_dir():
         violations.append(f"missing thumbnails/manifest.json in {ep_dir.name}")
 
-    hd_n = int(clips_audit.get("hd_count", 0))
-    tot_n = int(clips_audit.get("png_count", 0))
+    tot_n = int(clips_audit.get("checked_count", 0))
+    non_hd = clips_audit.get("non_hd_files") or []
+    hd_n = max(0, tot_n - len(non_hd))
     ok = not violations
     return {
         "name": "clips_and_covers",

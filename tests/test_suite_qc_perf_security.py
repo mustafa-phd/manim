@@ -135,8 +135,10 @@ def test_qc_local_clips_and_live_delivery_audits_pass():
     assert live_res["ok"] is True, f"Live delivery audit failed: {live_res}"
 
 
-def test_audit_clips_directory_rejects_flat_fallback_background(tmp_path: Path):
-    np = pytest.importorskip("numpy")
+def test_audit_clips_directory_rejects_flat_fallback_background(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import builtins
+    import random
+
     pil_img = pytest.importorskip("PIL.Image")
 
     ep_dir = tmp_path / "videos" / "demo"
@@ -150,18 +152,140 @@ def test_audit_clips_directory_rejects_flat_fallback_background(tmp_path: Path):
     assert flat_res["ok"] is False
     assert [f["file"] for f in flat_res["flat_background_files"]] == ["ch01_S01Demo.png"]
 
-    # Textured dark photographic-like background passes cleanly
-    rng = np.random.default_rng(42)
-    base = np.zeros((720, 1280, 3), dtype=np.int16)
-    base[:, :, 0] = 22
-    base[:, :, 1] = 8
-    base[:, :, 2] = 44
-    noise = rng.integers(-6, 7, size=(720, 1280, 3), dtype=np.int16)
-    textured = np.clip(base + noise, 0, 255).astype(np.uint8)
-    pil_img.fromarray(textured, mode="RGB").save(clip_path)
+    # Pure-Pillow fallback when numpy is unavailable must STILL catch flat dark clips
+    real_import = builtins.__import__
+
+    def _no_numpy(name, *args, **kwargs):
+        if name == "numpy" or name.startswith("numpy."):
+            raise ImportError("numpy unavailable")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", _no_numpy)
+    flat_grad_pil = qc_local._measure_clip_outer_margin_gradient(clip_path)
+    assert flat_grad_pil is not None and flat_grad_pil < qc_local.CLIP_FLAT_BG_MIN_GRADIENT
+    flat_res_pil = qc_local.audit_clips_directory(episode_dir=ep_dir, repo_root=tmp_path)
+    assert flat_res_pil["ok"] is False
+    assert [f["file"] for f in flat_res_pil["flat_background_files"]] == ["ch01_S01Demo.png"]
+    monkeypatch.undo()
+
+    # Textured dark photographic-like background passes cleanly (both default and pure-Pillow)
+    rng = random.Random(42)
+    row_bytes = bytearray()
+    for _ in range(1280):
+        row_bytes.extend((
+            max(0, min(255, 22 + rng.randint(-6, 6))),
+            max(0, min(255, 8 + rng.randint(-6, 6))),
+            max(0, min(255, 44 + rng.randint(-6, 6))),
+        ))
+    buf = bytes(row_bytes) * 720
+    pil_img.frombytes("RGB", (1280, 720), buf).save(clip_path)
     ok_res = qc_local.audit_clips_directory(episode_dir=ep_dir, repo_root=tmp_path)
     assert ok_res["ok"] is True
     assert ok_res["flat_background_files"] == []
+
+    monkeypatch.setattr(builtins, "__import__", _no_numpy)
+    tex_grad_pil = qc_local._measure_clip_outer_margin_gradient(clip_path)
+    assert tex_grad_pil is not None and tex_grad_pil >= qc_local.CLIP_FLAT_BG_MIN_GRADIENT
+    ok_res_pil = qc_local.audit_clips_directory(episode_dir=ep_dir, repo_root=tmp_path)
+    assert ok_res_pil["ok"] is True
+    assert ok_res_pil["flat_background_files"] == []
+
+
+def test_media_manifest_hardened_validation_and_portraits(tmp_path: Path):
+    import json
+
+    from pipeline.media_selector import MAX_IMAGE_BYTES
+
+    def _base_entry(**overrides):
+        entry = {
+            "path": "baghdad_clean.jpg",
+            "query": "Baghdad night skyline Tigris bridge",
+            "context_ar": "خدمات كوكل وبغداد ليلاً",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Baghdad_clean.jpg",
+            "attribution": "Wikimedia Commons (CC BY-SA 4.0)",
+            "source_width": 3840,
+            "source_height": 2160,
+            "width": 3840,
+            "height": 2160,
+            "is_4k": True,
+            "is_8k": False,
+        }
+        entry.update(overrides)
+        return entry
+
+    def _run_manifest(entries):
+        mpath = tmp_path / "assets" / "media_manifest.json"
+        mpath.parent.mkdir(parents=True, exist_ok=True)
+        mpath.write_text(json.dumps(entries, ensure_ascii=False), encoding="utf-8")
+        return qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path)
+
+    # 1. Valid manifest (with empty PORTRAIT_REGISTRY skipped cleanly) passes
+    ok_res = _run_manifest([
+        _base_entry(),
+        _base_entry(
+            path="baghdad_8k.jpg",
+            source_url="https://upload.wikimedia.org/wikipedia/commons/c/cd/Baghdad_8k.jpg",
+            source_width=7680,
+            source_height=4320,
+            is_4k=True,
+            is_8k=True,
+        ),
+    ])
+    assert ok_res["ok"] is True, ok_res["violations"]
+
+    # 2. False is_8k and contradictory is_4k flags rejected
+    bad_8k = _run_manifest([_base_entry(source_width=3840, source_height=2160, is_4k=True, is_8k=True)])
+    assert bad_8k["ok"] is False and any("is_8k" in v for v in bad_8k["violations"])
+
+    bad_contra = _run_manifest([_base_entry(source_width=7680, source_height=4320, is_4k=False, is_8k=True)])
+    assert bad_contra["ok"] is False and any("contradictory" in v for v in bad_contra["violations"])
+
+    bad_4k = _run_manifest([_base_entry(source_width=1920, source_height=1080, is_4k=True, is_8k=False)])
+    assert bad_4k["ok"] is False and any("is_4k" in v for v in bad_4k["violations"])
+
+    # 3. Pixel cap (> 64 MP) and byte cap (> 25 MiB recorded + on-disk) rejected
+    bad_px = _run_manifest([_base_entry(source_width=10000, source_height=7000)])
+    assert bad_px["ok"] is False and any("MAX_IMAGE_PIXELS" in v for v in bad_px["violations"])
+
+    bad_bytes = _run_manifest([_base_entry(size_bytes=MAX_IMAGE_BYTES + 1)])
+    assert bad_bytes["ok"] is False and any("MAX_IMAGE_BYTES" in v for v in bad_bytes["violations"])
+
+    big_file = tmp_path / "assets" / "real" / "oversized.jpg"
+    big_file.parent.mkdir(parents=True, exist_ok=True)
+    with big_file.open("wb") as fh:
+        fh.truncate(MAX_IMAGE_BYTES + 1024)
+    bad_disk = _run_manifest([_base_entry(path="oversized.jpg")])
+    assert bad_disk["ok"] is False and any("on-disk size" in v for v in bad_disk["violations"])
+    big_file.unlink()
+
+    # 4. Editorial denylist (Porcelanosa & regex), duplicate URL, /thumb/ URL, and forbidden Arabic spelling rejected
+    bad_porc = _run_manifest([_base_entry(attribution="Porcelanosa showroom interior")])
+    assert bad_porc["ok"] is False and any("porcelanosa" in v.lower() for v in bad_porc["violations"])
+
+    bad_rx = _run_manifest([_base_entry(query="soldier marching in parade")])
+    assert bad_rx["ok"] is False and any("denylist" in v.lower() for v in bad_rx["violations"])
+
+    bad_thumb = _run_manifest([_base_entry(source_url="https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/X.jpg/800px-X.jpg")])
+    assert bad_thumb["ok"] is False and any("/thumb/" in v for v in bad_thumb["violations"])
+
+    bad_dup = _run_manifest([_base_entry(path="a.jpg"), _base_entry(path="b.jpg")])
+    assert bad_dup["ok"] is False and any("duplicate source_url" in v for v in bad_dup["violations"])
+
+    bad_ar = _run_manifest([_base_entry(context_ar="خدمات \u063a\u0648\u063a\u0644 السحابية")])
+    assert bad_ar["ok"] is False and any("forbidden Arabic" in v for v in bad_ar["violations"])
+
+    # 5. PORTRAIT_REGISTRY verifies assets/people/ files when populated
+    ep_cfg = tmp_path / "videos" / qc_local.DEFAULT_EPISODE_SLUG / "episode_config.py"
+    ep_cfg.parent.mkdir(parents=True, exist_ok=True)
+    ep_cfg.write_text('PORTRAIT_REGISTRY = {"demo": "missing_person.png"}\n', encoding="utf-8")
+    bad_portrait = _run_manifest([_base_entry()])
+    assert bad_portrait["ok"] is False and any("missing_person.png" in v for v in bad_portrait["violations"])
+
+    portrait_file = tmp_path / "assets" / "people" / "missing_person.png"
+    portrait_file.parent.mkdir(parents=True, exist_ok=True)
+    portrait_file.write_bytes(b"PNG")
+    ok_portrait = _run_manifest([_base_entry()])
+    assert ok_portrait["ok"] is True, ok_portrait["violations"]
 
 
 def test_headless_visual_qc_catches_edge_clipping_and_caption_intrusion(tmp_path: Path):
@@ -266,6 +390,7 @@ def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate():
     assert "clips_and_covers" in qc_local.QUALITY_WEIGHTS
     cc = qc_local.check_clips_and_covers(repo_root=REPO_ROOT)
     assert cc["ok"] is True, cc["detail"]
+    assert "140/140 1280x720" in cc["detail"] and "0/0" not in cc["detail"]
 
 
 def test_subprocess_timeouts_and_canonical_pipeline_dedup():

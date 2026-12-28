@@ -47,6 +47,23 @@ def test_zero_pipeline_to_template_imports_and_lazy_manim():
     res = subprocess.run([sys.executable, "-c", code], cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=30)
     assert res.returncode == 0, res.stderr
 
+    # Every declared pipeline._SUBMODULES entry imports cleanly and dead realmedia is removed
+    import pipeline as pipeline_pkg
+
+    assert "realmedia" not in pipeline_pkg._SUBMODULES
+    assert "realmedia" not in pipeline_pkg.__all__
+    assert "realmedia" not in dir(pipeline_pkg)
+    for mod_name in sorted(pipeline_pkg._SUBMODULES):
+        mod = getattr(pipeline_pkg, mod_name)
+        assert mod is not None, f"pipeline.{mod_name} failed to import"
+
+    # resolve_watch_targets watches live components/tokens.py & components/arabic.py (not deleted pipeline/* files)
+    watch_targets = build_video.resolve_watch_targets(repo_root=REPO_ROOT)
+    assert (REPO_ROOT / "components" / "tokens.py") in watch_targets
+    assert (REPO_ROOT / "components" / "arabic.py") in watch_targets
+    assert (REPO_ROOT / "pipeline" / "theme.py") not in watch_targets
+    assert (REPO_ROOT / "pipeline" / "arabic_text.py") not in watch_targets
+
 
 def test_episode_resolver_facts_and_shot_discovery(tmp_path: Path):
     ep_dir = episode.resolve_episode_dir(repo_root=REPO_ROOT)

@@ -271,8 +271,8 @@ def resolve_watch_targets(
     is_default = _is_default_episode(episode, repo_root=root)
 
     targets: list[Path] = [
-        root / "pipeline" / "theme.py",
-        root / "pipeline" / "arabic_text.py",
+        root / "components" / "tokens.py",
+        root / "components" / "arabic.py",
         root / "components",
     ]
     ep_config = ep_dir / "episode_config.py"
