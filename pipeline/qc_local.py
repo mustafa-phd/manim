@@ -4322,14 +4322,26 @@ def check_8k60_upload_checklist_parity(deliver_dir):
             violations.append(f"youtube-8k60 export profile resolution={yt8k.get('resolution')!r} != '7680x4320'")
         if yt8k.get("fps") != 60:
             violations.append(f"youtube-8k60 export profile fps={yt8k.get('fps')!r} != 60")
+        if str(yt8k.get("video_codec") or "").lower() != "libx265":
+            violations.append(f"youtube-8k60 export profile video_codec={yt8k.get('video_codec')!r} != 'libx265'")
+        if str(yt8k.get("video_tag") or "").lower() != "hvc1":
+            violations.append(f"youtube-8k60 export profile video_tag={yt8k.get('video_tag')!r} != 'hvc1'")
+        if str(yt8k.get("video_profile") or "").lower() != "main10":
+            violations.append(f"youtube-8k60 export profile video_profile={yt8k.get('video_profile')!r} != 'main10'")
         if str(yt8k.get("video_level") or "") != "6.2":
             violations.append(f"youtube-8k60 export profile video_level={yt8k.get('video_level')!r} != '6.2'")
+        if str(yt8k.get("pix_fmt") or "").lower() != "yuv420p10le":
+            violations.append(f"youtube-8k60 export profile pix_fmt={yt8k.get('pix_fmt')!r} != 'yuv420p10le'")
         if str(yt8k.get("color") or "").upper() != "BT.2100-3":
             violations.append(f"youtube-8k60 export profile color={yt8k.get('color')!r} != 'BT.2100-3'")
         if str(yt8k.get("rate_control") or "").lower() != "constrained_vbr":
             violations.append(
                 f"youtube-8k60 export profile rate_control={yt8k.get('rate_control')!r} != 'constrained_vbr'"
             )
+
+    fb1080 = profiles.get("facebook-1080p60")
+    if isinstance(fb1080, dict) and str(fb1080.get("color") or "").upper() != "BT.709":
+        violations.append(f"facebook-1080p60 export profile color={fb1080.get('color')!r} != 'BT.709'")
 
     return {"ok": not violations, "violations": violations}
 
