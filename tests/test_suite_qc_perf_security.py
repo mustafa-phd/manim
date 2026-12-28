@@ -451,15 +451,21 @@ def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate():
     assert qc_core.EXPORT_PROFILES_QC["youtube-8k60"]["min_bitrate_mbps"] == 2.0
     assert qc_core.EXPORT_PROFILES_QC["facebook-1080p60"]["min_bitrate_mbps"] == 0.5
 
-    def _probe(w, h, level, bitrate_bps, *, color_range="tv"):
+    def _probe(w, h, level, bitrate_bps, *, hdr=False, color_transfer=None, pix_fmt=None, color_range="tv"):
+        trc = color_transfer or ("smpte2084" if hdr else "bt709")
         return {
             "format": {"duration": "10.0", "bit_rate": str(bitrate_bps)},
             "streams": [
                 {
-                    "codec_type": "video", "codec_name": "h264", "profile": "High",
+                    "codec_type": "video",
+                    "codec_name": "hevc" if hdr else "h264",
+                    "profile": "Main 10" if hdr else "High",
                     "width": w, "height": h, "r_frame_rate": "60/1", "level": level,
-                    "field_order": "progressive", "pix_fmt": "yuv420p",
-                    "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709",
+                    "field_order": "progressive",
+                    "pix_fmt": pix_fmt or ("yuv420p10le" if hdr else "yuv420p"),
+                    "color_space": "bt2020nc" if hdr else "bt709",
+                    "color_primaries": "bt2020" if hdr else "bt709",
+                    "color_transfer": trc,
                     "color_range": color_range,
                     "duration": "10.0", "bit_rate": str(bitrate_bps),
                 },
@@ -471,20 +477,32 @@ def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate():
         }
 
     # Under-floor bitrates fail both qc_local and qc_core
-    low_yt = qc_local.evaluate_export_media(_probe(7680, 4320, 62, 1_500_000), profile="youtube-8k60")
+    low_yt = qc_local.evaluate_export_media(_probe(7680, 4320, 186, 1_500_000, hdr=True), profile="youtube-8k60")
     assert low_yt["ok"] is False and any("video_bitrate_bounds" in v for v in low_yt["violations"])
-    low_fb = qc_local.evaluate_export_media(_probe(1920, 1080, 42, 300_000), profile="facebook-1080p60")
+    low_fb = qc_local.evaluate_export_media(_probe(1920, 1080, 42, 300_000, hdr=False), profile="facebook-1080p60")
     assert low_fb["ok"] is False and any("video_bitrate_bounds" in v for v in low_fb["violations"])
 
-    # Full-range 'pc' color_range fails limited BT.709 check
-    bad_range = qc_local.evaluate_export_media(_probe(7680, 4320, 62, 90_000_000, color_range="pc"), profile="youtube")
+    # Full-range 'pc' color_range fails limited BT.2100-3 HDR check
+    bad_range = qc_local.evaluate_export_media(_probe(7680, 4320, 186, 90_000_000, hdr=True, color_range="pc"), profile="youtube")
     assert bad_range["ok"] is False and any("color_range" in v for v in bad_range["violations"])
 
-    # In-range bitrates (including efficient Constrained VBR motion graphics) pass
-    ok_yt = qc_local.evaluate_export_media(_probe(7680, 4320, 62, 25_000_000), profile="youtube")
-    assert ok_yt["ok"] is True, ok_yt["violations"]
-    ok_fb = qc_local.evaluate_export_media(_probe(1920, 1080, 42, 4_000_000), profile="facebook")
-    assert ok_fb["ok"] is True, ok_fb["violations"]
+    # Fake-tagged 8-bit yuv420p on BT.2100-3 HDR and 10-bit BT.2020 HDR on Facebook SDR must FAIL
+    fake_8bit_hdr = qc_local.evaluate_export_media(_probe(7680, 4320, 186, 25_000_000, hdr=True, pix_fmt="yuv420p"), profile="youtube")
+    assert fake_8bit_hdr["ok"] is False and fake_8bit_hdr["checks"]["pix_fmt"]["ok"] is False
+    bt709_on_yt = qc_local.evaluate_export_media(_probe(7680, 4320, 62, 25_000_000, hdr=False), profile="youtube")
+    assert bt709_on_yt["ok"] is False and bt709_on_yt["checks"]["color_bt2100_3"]["ok"] is False
+    hdr_on_fb = qc_local.evaluate_export_media(_probe(1920, 1080, 42, 4_000_000, hdr=True), profile="facebook")
+    assert hdr_on_fb["ok"] is False and hdr_on_fb["checks"]["color_bt709"]["ok"] is False
+
+    # In-range bitrates pass for YouTube BT.2100-3 HDR (PQ & HLG), optional YouTube 8K60 SDR, and Facebook BT.709 SDR
+    ok_yt = qc_local.evaluate_export_media(_probe(7680, 4320, 186, 25_000_000, hdr=True), profile="youtube")
+    assert ok_yt["ok"] is True and ok_yt["checks"]["color_bt2100_3"]["ok"] is True, ok_yt["violations"]
+    ok_yt_hlg = qc_local.evaluate_export_media(_probe(7680, 4320, 186, 25_000_000, hdr=True, color_transfer="arib-std-b67"), profile="youtube")
+    assert ok_yt_hlg["ok"] is True, ok_yt_hlg["violations"]
+    ok_yt_sdr = qc_local.evaluate_export_media(_probe(7680, 4320, 62, 25_000_000, hdr=False), profile="youtube-8k60-sdr")
+    assert ok_yt_sdr["ok"] is True, ok_yt_sdr["violations"]
+    ok_fb = qc_local.evaluate_export_media(_probe(1920, 1080, 42, 4_000_000, hdr=False), profile="facebook")
+    assert ok_fb["ok"] is True and ok_fb["checks"]["color_bt709"]["ok"] is True, ok_fb["violations"]
 
     # 3. QUALITY_WEIGHTS includes clips_and_covers and episode_contract (no template_pytest) and sums to 100
     assert sum(qc_local.QUALITY_WEIGHTS.values()) == 100

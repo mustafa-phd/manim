@@ -349,6 +349,38 @@ MAX_GOP_SECONDS = 2.0
 EXPORT_QC_PROFILES = {
     "youtube-8k60": {
         "name": "youtube-8k60",
+        "color_standard": "ITU-R BT.2100-3",
+        "hdr": True,
+        "codec_name": "hevc",
+        "profile": "Main 10",
+        "pix_fmt": "yuv420p10le",
+        "color_space": "bt2020nc",
+        "color_primaries": "bt2020",
+        "color_transfers": ("smpte2084", "arib-std-b67"),
+        "color_range": "tv",
+        "width": 7680,
+        "height": 4320,
+        "fps": 60,
+        "level": 186,
+        "min_bitrate_mbps": 2.0,
+        "target_bitrate_mbps": 80.0,
+        "max_bitrate_mbps": 132.0,
+        "audio_sample_rate": 48000,
+        "loudness_lufs": -14.0,
+        "loudness_tolerance_lu": 1.0,
+        "true_peak_max_dbtp": -1.0,
+    },
+    "youtube-8k60-sdr": {
+        "name": "youtube-8k60-sdr",
+        "color_standard": "ITU-R BT.709",
+        "hdr": False,
+        "codec_name": "h264",
+        "profile": "High",
+        "pix_fmt": "yuv420p",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_transfers": ("bt709",),
+        "color_range": "tv",
         "width": 7680,
         "height": 4320,
         "fps": 60,
@@ -363,6 +395,15 @@ EXPORT_QC_PROFILES = {
     },
     "facebook-1080p60": {
         "name": "facebook-1080p60",
+        "color_standard": "ITU-R BT.709",
+        "hdr": False,
+        "codec_name": "h264",
+        "profile": "High",
+        "pix_fmt": "yuv420p",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_transfers": ("bt709",),
+        "color_range": "tv",
         "width": 1920,
         "height": 1080,
         "fps": 60,
@@ -381,7 +422,13 @@ EXPORT_QC_PROFILE_ALIASES = {
     "youtube-8k60": "youtube-8k60",
     "youtube": "youtube-8k60",
     "youtube-8k": "youtube-8k60",
+    "youtube-hdr": "youtube-8k60",
+    "youtube-8k60-hdr": "youtube-8k60",
     "8k": "youtube-8k60",
+    "youtube-8k60-sdr": "youtube-8k60-sdr",
+    "youtube-sdr": "youtube-8k60-sdr",
+    "youtube-8k-sdr": "youtube-8k60-sdr",
+    "8k-sdr": "youtube-8k60-sdr",
     "facebook-1080p60": "facebook-1080p60",
     "facebook": "facebook-1080p60",
     "facebook-1080p": "facebook-1080p60",
@@ -401,15 +448,24 @@ def _resolve_export_qc_profile(profile):
     return dict(EXPORT_QC_PROFILES[canonical])
 
 
-def _infer_export_qc_profile(width, height, fps):
-    """Infer a canonical export QC profile when (width, height, fps) exactly matches one."""
+def _infer_export_qc_profile(width, height, fps, codec_name=None):
+    """Infer a canonical export QC profile when (width, height, fps[, codec_name]) matches one."""
     if width is None or height is None or not fps:
         return None
     fps_i = int(round(float(fps)))
-    for spec in EXPORT_QC_PROFILES.values():
-        if int(width) == spec["width"] and int(height) == spec["height"] and fps_i == spec["fps"]:
-            return dict(spec)
-    return None
+    c_norm = str(codec_name or "").strip().lower()
+    matches = [
+        spec
+        for spec in EXPORT_QC_PROFILES.values()
+        if int(width) == spec["width"] and int(height) == spec["height"] and fps_i == spec["fps"]
+    ]
+    if not matches:
+        return None
+    if c_norm:
+        for spec in matches:
+            if str(spec.get("codec_name") or "").lower() == c_norm:
+                return dict(spec)
+    return dict(matches[0])
 
 
 def _parse_frame_rate(raw):
@@ -660,7 +716,8 @@ def evaluate_export_media(
 
     width, height = _safe_int(v.get("width")), _safe_int(v.get("height"))
     fps = _parse_frame_rate(v.get("r_frame_rate") or v.get("avg_frame_rate"))
-    active_spec = explicit_spec or _infer_export_qc_profile(width, height, fps)
+    codec_name = str(v.get("codec_name") or "").strip().lower()
+    active_spec = explicit_spec or _infer_export_qc_profile(width, height, fps, codec_name=codec_name)
 
     checks, violations = {}, []
 
@@ -669,20 +726,32 @@ def evaluate_export_media(
         if not ok:
             violations.append(detail)
 
-    # 1. Video stream presence & codec_name == "h264"
-    codec_name = str(v.get("codec_name") or "").strip().lower()
+    is_hdr = bool(active_spec.get("hdr")) if active_spec is not None else False
+    exp_codec = str(active_spec.get("codec_name") or "h264").strip().lower() if active_spec is not None else "h264"
+    exp_prof = str(active_spec.get("profile") or "High").strip() if active_spec is not None else "High"
+    exp_pix = str(active_spec.get("pix_fmt") or "yuv420p").strip().lower() if active_spec is not None else "yuv420p"
+    exp_cspace = str(active_spec.get("color_space") or "bt709").strip().lower() if active_spec is not None else "bt709"
+    exp_cprim = str(active_spec.get("color_primaries") or "bt709").strip().lower() if active_spec is not None else "bt709"
+    exp_ctrcs = tuple(
+        str(t).strip().lower()
+        for t in (active_spec.get("color_transfers") or ("bt709",))
+    ) if active_spec is not None else ("bt709",)
+    exp_crange = str(active_spec.get("color_range") or "tv").strip().lower() if active_spec is not None else "tv"
+    color_std = str(active_spec.get("color_standard") or ("ITU-R BT.2100-3" if is_hdr else "ITU-R BT.709")) if active_spec is not None else "ITU-R BT.709"
+
+    # 1. Video stream presence & expected codec ('hevc' for BT.2100-3 HDR, 'h264' for BT.709 SDR)
     if not v:
-        record("video_codec", False, "video_codec: missing video stream (expected codec_name='h264')", actual=None, expected="h264")
+        record("video_codec", False, f"video_codec: missing video stream (expected codec_name={exp_codec!r})", actual=None, expected=exp_codec)
     else:
-        ok_codec = codec_name == "h264"
-        record("video_codec", ok_codec, f"video_codec: codec_name={codec_name!r} (expected 'h264')" if not ok_codec else "codec_name='h264'", actual=codec_name, expected="h264")
+        ok_codec = codec_name == exp_codec
+        record("video_codec", ok_codec, f"video_codec: codec_name={codec_name!r} (expected {exp_codec!r})" if not ok_codec else f"codec_name={codec_name!r}", actual=codec_name, expected=exp_codec)
 
-    # 2. H.264 High Profile (CABAC)
+    # 2. Expected profile ('Main 10' for 10-bit BT.2100-3 HDR, 'High' for 8-bit BT.709 SDR)
     v_profile = str(v.get("profile") or "").strip()
-    ok_prof = v_profile == "High"
-    record("video_profile", ok_prof, f"video_profile: profile={v_profile!r} (expected 'High' for CABAC / High Profile)" if not ok_prof else "profile='High'", actual=v_profile, expected="High")
+    ok_prof = v_profile == exp_prof
+    record("video_profile", ok_prof, f"video_profile: profile={v_profile!r} (expected {exp_prof!r})" if not ok_prof else f"profile={v_profile!r}", actual=v_profile, expected=exp_prof)
 
-    # 3. H.264 Level + Resolution + FPS
+    # 3. Codec Level + Resolution + FPS
     v_level = _safe_int(v.get("level"))
     if active_spec is not None:
         pname = active_spec["name"]
@@ -697,38 +766,53 @@ def evaluate_export_media(
         record("video_level", ok_level, f"video_level: level={v_level!r} != expected {exp_level} for profile {pname!r}" if not ok_level else f"level={v_level} ({pname})", actual=v_level, expected=exp_level)
     else:
         ok_level = v_level is not None and v_level > 0
-        record("video_level", ok_level, f"video_level: missing/invalid H.264 level={v_level!r}" if not ok_level else f"level={v_level}", actual=v_level, expected=">0")
+        record("video_level", ok_level, f"video_level: missing/invalid codec level={v_level!r}" if not ok_level else f"level={v_level}", actual=v_level, expected=">0")
 
-    # 4. Progressive scan & 5. Pixel format
+    # 4. Progressive scan & 5. Pixel format (yuv420p10le for BT.2100-3 HDR, yuv420p for BT.709 SDR)
     field_order = str(v.get("field_order") or "").strip().lower()
     ok_field = field_order == "progressive"
     record("field_order", ok_field, f"field_order: field_order={field_order!r} (expected 'progressive', non-interlaced)" if not ok_field else "field_order='progressive'", actual=field_order, expected="progressive")
 
     pix_fmt = str(v.get("pix_fmt") or "").strip().lower()
-    ok_pix = pix_fmt == "yuv420p"
-    record("pix_fmt", ok_pix, f"pix_fmt: pix_fmt={pix_fmt!r} (expected 'yuv420p')" if not ok_pix else "pix_fmt='yuv420p'", actual=pix_fmt, expected="yuv420p")
+    ok_pix = pix_fmt == exp_pix
+    record("pix_fmt", ok_pix, f"pix_fmt: pix_fmt={pix_fmt!r} (expected {exp_pix!r} for {color_std})" if not ok_pix else f"pix_fmt={pix_fmt!r}", actual=pix_fmt, expected=exp_pix)
 
-    # 6. BT.709 color signaling
+    # 6. Color signaling: ITU-R BT.2100-3 HDR vs strict BT.709 SDR (plus limited 'tv' color_range)
     c_space = str(v.get("color_space") or "").strip().lower()
     c_prim = str(v.get("color_primaries") or "").strip().lower()
     c_trc = str(v.get("color_transfer") or "").strip().lower()
     color_actual = {"color_space": c_space, "color_primaries": c_prim, "color_transfer": c_trc}
-    bad_color = [f"{k}={val!r}" for k, val in color_actual.items() if val != "bt709"]
-    record(
-        "color_bt709",
-        not bad_color,
-        f"color_bt709: non-BT.709 signaling ({', '.join(bad_color)}; expected all 'bt709')" if bad_color else "color_space/color_primaries/color_transfer='bt709'",
-        actual=color_actual,
-        expected={"color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709"},
-    )
+    bad_color = []
+    if c_space != exp_cspace:
+        bad_color.append(f"color_space={c_space!r}")
+    if c_prim != exp_cprim:
+        bad_color.append(f"color_primaries={c_prim!r}")
+    if c_trc not in exp_ctrcs:
+        bad_color.append(f"color_transfer={c_trc!r}")
+    if is_hdr:
+        record(
+            "color_bt2100_3",
+            not bad_color,
+            f"color_bt2100_3: non-BT.2100-3 HDR signaling ({', '.join(bad_color)}; expected bt2020nc/bt2020/smpte2084|arib-std-b67)" if bad_color else f"ITU-R BT.2100-3 HDR ({c_space}/{c_prim}/{c_trc})",
+            actual=color_actual,
+            expected={"color_space": exp_cspace, "color_primaries": exp_cprim, "color_transfer": list(exp_ctrcs)},
+        )
+    else:
+        record(
+            "color_bt709",
+            not bad_color,
+            f"color_bt709: non-BT.709 signaling ({', '.join(bad_color)}; expected all 'bt709')" if bad_color else "color_space/color_primaries/color_transfer='bt709'",
+            actual=color_actual,
+            expected={"color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709"},
+        )
     color_range = str(v.get("color_range") or "").strip().lower()
-    ok_range = color_range == "tv"
+    ok_range = color_range == exp_crange
     record(
         "color_range",
         ok_range,
-        f"color_range: {color_range!r} != 'tv' (limited BT.709 range required)" if not ok_range else "color_range='tv' (limited BT.709)",
+        f"color_range: {color_range!r} != {exp_crange!r} (limited {color_std} range required)" if not ok_range else f"color_range={exp_crange!r} (limited {color_std})",
         actual=color_range or None,
-        expected="tv",
+        expected=exp_crange,
     )
 
     # 7. Max keyframe interval / GOP length <= 2.0 * fps
@@ -842,7 +926,8 @@ def evaluate_export_media(
         "metrics": {
             "codec_name": codec_name, "profile": v_profile, "level": v_level,
             "field_order": field_order, "pix_fmt": pix_fmt, "width": width, "height": height,
-            "fps": round(fps, 3), "color_space": c_space, "color_primaries": c_prim, "color_transfer": c_trc,
+            "fps": round(fps, 3), "color_standard": color_std,
+            "color_space": c_space, "color_primaries": c_prim, "color_transfer": c_trc, "color_range": color_range,
             "max_gop_frames": max_gop_frames, "max_gop_limit_frames": max_gop_limit,
             "fast_start": fast_start, "edit_list": edit_list,
             "audio_codec": a_codec, "audio_sample_rate": a_sr,
