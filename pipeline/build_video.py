@@ -42,11 +42,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-if __name__ == "__main__" and __package__ in (None, ""):
-    _repo_root = str(Path(__file__).resolve().parent.parent)
-    if _repo_root not in sys.path:
-        sys.path.insert(0, _repo_root)
-
 try:
     from pipeline.common import _atomic_copy_file, _atomic_write_text
     from pipeline.episode import (
@@ -398,45 +393,25 @@ DEFAULT_PACKAGE_TIMEOUT = 300
 
 LOCALIZATION_SCRIPT = REPO_ROOT / "pipeline" / "localization_and_publish.py"
 
-DEFAULT_SMOKE_TARGETS = [
-    (f"{EPISODE_REL}/chapters/shots01_opening.py", "S01Hook", "smoke_S01Hook.png"),
-    (f"{EPISODE_REL}/chapters/shots01_opening.py", "S02NoLaw", "smoke_S02NoLaw.png"),
-    (f"{EPISODE_REL}/chapters/shots13_gtmi.py", "S105Engagement25", "smoke_S105Engagement25.png"),
-]
+def _load_default_episode_tables() -> tuple[
+    list[tuple[str, str, str]],
+    list[tuple[int, str, str, str]],
+    dict[int, tuple[str, ...]],
+]:
+    """Load default smoke targets, chapter drivers, and shot deps from ``episode.json``."""
+    from pipeline.episode import load_episode_plugin
 
-CHAPTERS = [
-    (1, f"{EPISODE_REL}/chapters/drivers.py", "Chapter01", "الافتتاح: الوعد والقانون والضرائب"),
-    (2, f"{EPISODE_REL}/chapters/drivers.py", "Chapter02", "وعود المواطن: عراق باس، بوابة أور، صفر نقد"),
-    (3, f"{EPISODE_REL}/chapters/drivers.py", "Chapter03", "السحابة العراقية: تطوير أم تكرار؟"),
-    (4, f"{EPISODE_REL}/chapters/drivers.py", "Chapter04", "حسابات التجارة الإلكترونية وضرائب التطبيقات"),
-    (5, f"{EPISODE_REL}/chapters/drivers.py", "Chapter05", "المقارنة بموازنة الدولة الفعلية 2025"),
-    (6, f"{EPISODE_REL}/chapters/drivers.py", "Chapter06", "كيف ومتى وُلدت الوزارة؟ السيرة والروايتان"),
-    (7, f"{EPISODE_REL}/chapters/drivers.py", "Chapter07", "جلسة التصويت والمقاطعة وكلفة التشكيلات"),
-    (8, f"{EPISODE_REL}/chapters/drivers.py", "Chapter08", "هيكل الوزارة وقرار 590 واختفاء العلوم والتكنولوجيا"),
-    (9, f"{EPISODE_REL}/chapters/drivers.py", "Chapter09", "أزمة هيئة البحث العلمي والطعن بالمحكمة الاتحادية"),
-    (10, f"{EPISODE_REL}/chapters/drivers.py", "Chapter10", "عقبات الواقع وصراع الصلاحيات والسيادة الرقمية"),
-    (11, f"{EPISODE_REL}/chapters/drivers.py", "Chapter11", "أمن البيانات الحساسة وغياب قانون حماية البيانات"),
-    (12, f"{EPISODE_REL}/chapters/drivers.py", "Chapter12", "حجة مؤيدي الوزارة وحدودها العملية"),
-    (13, f"{EPISODE_REL}/chapters/drivers.py", "Chapter13", "مؤشر البنك الدولي GTMI 2025 ومقارنة السعودية والأردن"),
-    (14, f"{EPISODE_REL}/chapters/drivers.py", "Chapter14", "الاختبارات الثلاثة العملية والخلاصة"),
-]
+    plugin = load_episode_plugin(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT, required=False)
+    if plugin is None:
+        return [], [], {}
+    return (
+        plugin.smoke_target_tuples(EPISODE_REL),
+        plugin.chapter_tuples(EPISODE_REL),
+        plugin.chapter_shot_deps_map(EPISODE_REL),
+    )
 
-CHAPTER_SHOT_DEPS = {
-    1: (f"{EPISODE_REL}/chapters/shots01_opening.py",),
-    2: (f"{EPISODE_REL}/chapters/shots02_promises.py",),
-    3: (f"{EPISODE_REL}/chapters/shots03_cloud.py",),
-    4: (f"{EPISODE_REL}/chapters/shots04_money.py",),
-    5: (f"{EPISODE_REL}/chapters/shots05_budget.py", f"{EPISODE_REL}/chapters/shots04_money.py"),
-    6: (f"{EPISODE_REL}/chapters/shots06_origin.py",),
-    7: (f"{EPISODE_REL}/chapters/shots07_boycott.py",),
-    8: (f"{EPISODE_REL}/chapters/shots08_structure.py",),
-    9: (f"{EPISODE_REL}/chapters/shots09_science.py",),
-    10: (f"{EPISODE_REL}/chapters/shots10_obstacles.py",),
-    11: (f"{EPISODE_REL}/chapters/shots11_data.py",),
-    12: (f"{EPISODE_REL}/chapters/shots12_supporters.py",),
-    13: (f"{EPISODE_REL}/chapters/shots13_gtmi.py",),
-    14: (f"{EPISODE_REL}/chapters/shots14_tests.py",),
-}
+
+DEFAULT_SMOKE_TARGETS, CHAPTERS, CHAPTER_SHOT_DEPS = _load_default_episode_tables()
 
 from pipeline import audio_master
 
@@ -3059,8 +3034,9 @@ def run_delivery_packaging(
     return audio_master.package_release(**pkg_kwargs)
 
 
-def main(argv: list[str] | None = None):
-    parser = argparse.ArgumentParser(description="Build & assemble the 14-chapter Manim video pipeline.")
+def _build_cli_parser() -> argparse.ArgumentParser:
+    """Construct the CLI argument parser for ``pipeline/build_video.py``."""
+    parser = argparse.ArgumentParser(description="Build & assemble the Manim video pipeline.")
     parser.add_argument("--episode", default=None, help=f"Episode slug under videos/ or explicit path (default: {DEFAULT_EPISODE_SLUG}).")
     parser.add_argument("--preflight", action="store_true", help="Run environment, font, WCAG, script & asset preflight.")
     parser.add_argument("--preflight-json", action="store_true", help="Emit preflight report as JSON.")
@@ -3081,48 +3057,27 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--codec", choices=["h264", "prores"], default="h264", help="Master codec (h264 delivery or prores archive).")
     parser.add_argument(
         "--profile",
-        choices=(
-            *audio_master.EXPORT_PROFILES.keys(),
-            *audio_master.EXPORT_PROFILE_ALIASES.keys(),
-        ),
+        choices=(*audio_master.EXPORT_PROFILES.keys(), *audio_master.EXPORT_PROFILE_ALIASES.keys()),
         default=None,
-        help=(
-            "Canonical main 16:9 export profile (youtube-8k60 / youtube or facebook-1080p60 / facebook)."
-        ),
+        help="Canonical main 16:9 export profile (youtube-8k60 / youtube or facebook-1080p60 / facebook).",
     )
-    parser.add_argument(
-        "--two-pass",
-        action="store_true",
-        help="Enable true 2-pass Constrained VBR encoding for --profile exports (auto-cleans temp passlogs).",
-    )
-    parser.add_argument(
-        "--lossless-intermediates",
-        action="store_true",
-        help="Render chapter intermediates in lossless format to eliminate multi-generation loss.",
-    )
-    parser.add_argument(
-        "--keep-intermediates",
-        action="store_true",
-        help="Keep temporary lossless mezzanine / audio mix intermediates after --master --profile export.",
-    )
-    parser.add_argument("--mezzanine-codec", choices=list(audio_master.MEZZANINE_CODECS), default="ffv1", help="Lossless mezzanine codec for master concat.")
+    parser.add_argument("--two-pass", action="store_true", help="Enable true 2-pass Constrained VBR encoding for --profile exports.")
+    parser.add_argument("--lossless-intermediates", action="store_true", help="Render chapter intermediates in lossless format.")
+    parser.add_argument("--keep-intermediates", action="store_true", help="Keep temporary lossless mezzanine / audio mix intermediates.")
+    parser.add_argument("--mezzanine-codec", choices=list(audio_master.MEZZANINE_CODECS), default="ffv1", help="Lossless mezzanine codec.")
     parser.add_argument("--out", help="Output path for --finalize, --dubbing-stems, --frame, or --package.")
-    parser.add_argument("--localize", action="store_true", help="Run pipeline/localization_and_publish.py (EN captions, kit validation, optional VP9 check).")
-    parser.add_argument("--package", action="store_true", help="Bundle final deliverables with SHA-256 checksums, chapters, metadata & sources via package_delivery.py.")
+    parser.add_argument("--localize", action="store_true", help="Run pipeline/localization_and_publish.py.")
+    parser.add_argument("--package", action="store_true", help="Bundle final deliverables via package_delivery.py.")
     parser.add_argument("--package-files", nargs="+", help="Explicit file list to bundle with --package.")
-    parser.add_argument("--chapters", help="Optional chapters source (metadata_seo.md / localization_manifest.json / chapters.txt) for --package.")
-    parser.add_argument("--metadata", help="Optional metadata file (e.g. videos/iraq-digital-govt/metadata_seo.md) for --package.")
+    parser.add_argument("--chapters", help="Optional chapters source for --package.")
+    parser.add_argument("--metadata", help="Optional metadata file for --package.")
     parser.add_argument("--sources", help="Optional sources JSON (e.g. plan/sources.json) for --package.")
     parser.add_argument("--qc-json", help="Optional qc.json path to embed in --package manifest.")
-    parser.add_argument("--smoke", action="store_true", help="Render smoke-test PNG stills to /tmp (modified shots only by default).")
-    parser.add_argument(
-        "--export-clips",
-        action="store_true",
-        help="Render every Manim shot Scene across all episode chapters at exact HD (1280x720) PNG into videos/<episode>/clips/.",
-    )
+    parser.add_argument("--smoke", action="store_true", help="Render smoke-test PNG stills to /tmp.")
+    parser.add_argument("--export-clips", action="store_true", help="Render every shot Scene at exact HD (1280x720) PNG into clips/.")
     parser.add_argument("--shots", action="append", help="Render ONLY specified shot class(es) (comma-separated or repeated).")
     parser.add_argument("--section", help="Render targeted section or shot group (e.g. S01Hook, ch01).")
-    parser.add_argument("--modified-only", action="store_true", help="Render ONLY shots modified in git diff (default for --smoke; also filters --preview/--draft).")
+    parser.add_argument("--modified-only", action="store_true", help="Render ONLY shots modified in git diff.")
     parser.add_argument("--all-smoke", action="store_true", help="Render all default smoke stills even if unmodified.")
     parser.add_argument("--base-ref", help="Optional git ref (e.g. HEAD, origin/main, HEAD~1) for modified-shot detection.")
     parser.add_argument("--draft", action="store_true", help="Render fast 480p15 draft preview.")
@@ -3130,233 +3085,173 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--watch-interval", type=float, default=0.5, help="Polling interval in seconds for --watch (default: 0.5).")
     parser.add_argument("--frame", help="Extract exact frame index (N) or timestamp (e.g. 2.5s / 00:02.5) from --video.")
     parser.add_argument("--layout-overlay", action="store_true", help="Draw 16:9 SMPTE 80%% safe-zone overlays onto --frame output.")
-    parser.add_argument("--visual-diff", "--diff", dest="visual_diff", metavar="BASELINE_PNG", help="Compute pixel-level visual diff against BASELINE_PNG for --frame.")
-    parser.add_argument("--diff-threshold", "--visual-diff-threshold", dest="diff_threshold", type=float, default=None, help="Fail with exit code 1 if visual diff MAE exceeds this threshold.")
+    parser.add_argument("--visual-diff", "--diff", dest="visual_diff", metavar="BASELINE_PNG", help="Compute visual diff against BASELINE_PNG.")
+    parser.add_argument("--diff-threshold", "--visual-diff-threshold", dest="diff_threshold", type=float, default=None, help="Fail if MAE exceeds threshold.")
     parser.add_argument("--dry-run", action="store_true", help="Print planned pipeline actions as JSON without invoking Manim or FFmpeg.")
-    parser.add_argument("--log-level", default="INFO", choices=("DEBUG", "INFO", "WARNING", "ERROR"), help="Logging verbosity level (default: INFO).")
+    parser.add_argument("--log-level", default="INFO", choices=("DEBUG", "INFO", "WARNING", "ERROR"), help="Logging verbosity level.")
     parser.add_argument("--preview", action="store_true", help="Render 720p30 preview video.")
-    parser.add_argument("--master", action="store_true", help="Render 4K60 (or 8K60 with --master-resolution 8k) master video (lossless mezzanine + merged chapter SFX).")
-    parser.add_argument("--8k", dest="render_8k", action="store_true", help="Render native 8K60 (7680x4320 @ 60fps) master video with 8K plates and lossless mezzanine.")
-    parser.add_argument(
-        "--master-resolution",
-        choices=("4k", "8k"),
-        default="4k",
-        help="Target resolution for --master renders (4k=3840x2160@60fps, 8k=7680x4320@60fps; default: 4k).",
-    )
-    parser.add_argument("--chapter", type=int, help="Render only this chapter number (1..14).")
-    parser.add_argument("--workers", type=int, default=1, help="Parallel worker count for chapters, shots, and smoke stills (default: 1).")
+    parser.add_argument("--master", action="store_true", help="Render 4K60 (or 8K60 with --master-resolution 8k) master video.")
+    parser.add_argument("--8k", dest="render_8k", action="store_true", help="Render native 8K60 (7680x4320 @ 60fps) master video.")
+    parser.add_argument("--master-resolution", choices=("4k", "8k"), default="4k", help="Target resolution for --master renders.")
+    parser.add_argument("--chapter", type=int, help="Render only this chapter number.")
+    parser.add_argument("--workers", type=int, default=1, help="Parallel worker count (default: 1).")
     parser.add_argument("--resume", action="store_true", help="Skip already-rendered chapters whose content hash matches.")
-    args = parser.parse_args(argv)
+    return parser
 
-    logging.basicConfig(level=getattr(logging, args.log_level, logging.INFO), format="[%(levelname)s] %(message)s")
 
-    has_action = any([
-        args.dry_run,
-        args.preflight,
-        args.preflight_json,
-        args.captions,
-        bool(args.align),
-        args.sfx_timeline,
-        args.smoke,
-        args.export_clips,
-        args.preview,
-        args.master,
-        args.render_8k,
-        args.draft,
-        args.watch,
-        args.frame is not None,
-        args.finalize,
-        args.export_stems,
-        bool(args.profile),
-        args.localize,
-        args.package,
-    ])
-    if not has_action:
-        parser.print_help()
-        return
+def _resolve_requested_mode(args: argparse.Namespace) -> str | None:
+    if args.render_8k or (args.master and args.master_resolution == "8k"):
+        return "8k"
+    if args.master:
+        return "master"
+    if args.draft:
+        return "draft"
+    if args.preview or args.watch:
+        return "preview"
+    return None
 
-    episode_dir = resolve_episode_dir(args.episode, repo_root=REPO_ROOT)
-    ep_slug = _episode_slug(args.episode, repo_root=REPO_ROOT)
-    ep_build_dir = _episode_build_dir(args.episode, repo_root=REPO_ROOT)
-    ep_dist_dir = _episode_dist_dir(args.episode, repo_root=REPO_ROOT)
-    ep_stem = _episode_output_stem(args.episode, repo_root=REPO_ROOT)
-    ep_chapters = discover_episode_chapters(episode_dir, repo_root=REPO_ROOT)
 
-    if args.dry_run:
-        if args.render_8k or (args.master and args.master_resolution == "8k"):
-            dry_mode = "8k"
-        elif args.master:
-            dry_mode = "master"
-        elif args.draft:
-            dry_mode = "draft"
-        elif args.preview or args.watch:
-            dry_mode = "preview"
-        else:
-            dry_mode = None
-        planned_shots = parse_shot_list(args.shots)
-        if not planned_shots and args.section:
-            planned_shots = resolve_section_targets(args.section, repo_root=REPO_ROOT, episode=args.episode)
-            if not planned_shots:
-                parser.error(f"--section {args.section!r} matched no shot classes")
-        elif not planned_shots and args.modified_only:
-            mod_shots = detect_modified_shots(base_ref=args.base_ref, repo_root=REPO_ROOT, episode=args.episode)
-            planned_shots = [cls_name for _, cls_name in mod_shots]
+def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, ctx: dict[str, Any]) -> None:
+    dry_mode = _resolve_requested_mode(args)
+    planned_shots = parse_shot_list(args.shots)
+    if not planned_shots and args.section:
+        planned_shots = resolve_section_targets(args.section, repo_root=REPO_ROOT, episode=args.episode)
+        if not planned_shots:
+            parser.error(f"--section {args.section!r} matched no shot classes")
+    elif not planned_shots and args.modified_only:
+        mod_shots = detect_modified_shots(base_ref=args.base_ref, repo_root=REPO_ROOT, episode=args.episode)
+        planned_shots = [cls_name for _, cls_name in mod_shots]
 
-        planned_chapters: list[int] = []
-        render_commands: list[list[str]] = []
-        eff_mode = dry_mode or "preview"
-        if planned_shots:
-            by_name, _ = discover_shot_classes(repo_root=REPO_ROOT, episode=args.episode)
-            for sname in planned_shots:
-                if sname in by_name:
-                    cmd = [sys.executable, "-m", "manim", "render", *_manim_quality_args(eff_mode)]
-                    if args.section:
-                        cmd.append("--save_sections")
-                    cmd.extend([str(REPO_ROOT / by_name[sname][0]), sname])
-                    render_commands.append(cmd)
-        elif args.chapter is not None:
-            planned_chapters = [int(args.chapter)]
-            match = [c for c in ep_chapters if c[0] == args.chapter]
-            if match:
-                _, fname, cls_name, _title = match[0]
+    planned_chapters: list[int] = []
+    render_commands: list[list[str]] = []
+    eff_mode = dry_mode or "preview"
+    if planned_shots:
+        by_name, _ = discover_shot_classes(repo_root=REPO_ROOT, episode=args.episode)
+        for sname in planned_shots:
+            if sname in by_name:
                 cmd = [sys.executable, "-m", "manim", "render", *_manim_quality_args(eff_mode)]
-                if args.lossless_intermediates:
-                    cmd.extend(["--format", "mov"])
-                cmd.extend([str(REPO_ROOT / fname), cls_name])
-                render_commands.append(cmd)
-        elif dry_mode is not None and not args.modified_only:
-            planned_chapters = [num for num, *_ in ep_chapters]
-            for _num, fname, cls_name, _title in ep_chapters:
-                cmd = [sys.executable, "-m", "manim", "render", *_manim_quality_args(eff_mode)]
-                if args.lossless_intermediates:
-                    cmd.extend(["--format", "mov"])
-                cmd.extend([str(REPO_ROOT / fname), cls_name])
-                render_commands.append(cmd)
+                if args.section:
+                    cmd.append("--save_sections")
+                render_commands.append(cmd + [str(REPO_ROOT / by_name[sname][0]), sname])
+    elif args.chapter is not None:
+        planned_chapters = [int(args.chapter)]
+        match = [c for c in ctx["ep_chapters"] if c[0] == args.chapter]
+        if match:
+            _, fname, cls_name, _title = match[0]
+            cmd = [sys.executable, "-m", "manim", "render", *_manim_quality_args(eff_mode)]
+            if args.lossless_intermediates:
+                cmd.extend(["--format", "mov"])
+            render_commands.append(cmd + [str(REPO_ROOT / fname), cls_name])
+    elif dry_mode is not None and not args.modified_only:
+        planned_chapters = [num for num, *_ in ctx["ep_chapters"]]
+        for _num, fname, cls_name, _title in ctx["ep_chapters"]:
+            cmd = [sys.executable, "-m", "manim", "render", *_manim_quality_args(eff_mode)]
+            if args.lossless_intermediates:
+                cmd.extend(["--format", "mov"])
+            render_commands.append(cmd + [str(REPO_ROOT / fname), cls_name])
 
-        plan: dict[str, Any] = {
-            "dry_run": True,
-            "episode": ep_slug,
-            "episode_dir": str(episode_dir),
-            "log_level": args.log_level,
-            "mode": dry_mode,
-            "plate_resolution": _plate_resolution_for_mode(dry_mode or "preview"),
-            "profile": args.profile,
-            "two_pass": bool(args.two_pass),
-            "watch": bool(args.watch),
-            "chapter": args.chapter,
-            "chapters": planned_chapters,
-            "section": args.section,
-            "modified_only": bool(args.modified_only),
-            "shots": planned_shots,
-            "render_commands": render_commands,
-            "workers": args.workers,
-            "stems_dir": args.stems_dir or str(ep_dist_dir / "dubbing_stems"),
-            "package": bool(args.package),
-            "frame": args.frame,
-            "visual_diff": args.visual_diff,
-            "diff_threshold": args.diff_threshold,
-        }
-        if args.export_clips:
-            clip_dir = Path(args.out) if args.out else resolve_episode_clips_dir(args.episode, repo_root=REPO_ROOT)
-            clip_targets = discover_episode_clip_targets(
-                repo_root=REPO_ROOT,
-                episode=args.episode,
-                chapter=args.chapter,
-                shots=args.shots,
-            )
-            clip_cmds = [
-                [
-                    sys.executable, "-m", "manim", "render", "-s",
-                    "-r", PREVIEW_PNG_MANIM_RES, "--format", "png",
-                    str(REPO_ROOT / rel_fname), cls_name,
-                ]
-                for rel_fname, cls_name, _out_name in clip_targets
-            ]
-            plan["export_clips"] = True
-            plan["clips_dir"] = str(clip_dir)
-            plan["clips_resolution"] = PREVIEW_PNG_RESOLUTION
-            plan["clip_count"] = len(clip_targets)
-            plan["clips_targets"] = [
+    plan: dict[str, Any] = {
+        "dry_run": True,
+        "episode": ctx["ep_slug"],
+        "episode_dir": str(ctx["episode_dir"]),
+        "log_level": args.log_level,
+        "mode": dry_mode,
+        "plate_resolution": _plate_resolution_for_mode(dry_mode or "preview"),
+        "profile": args.profile,
+        "two_pass": bool(args.two_pass),
+        "watch": bool(args.watch),
+        "chapter": args.chapter,
+        "chapters": planned_chapters,
+        "section": args.section,
+        "modified_only": bool(args.modified_only),
+        "shots": planned_shots,
+        "render_commands": render_commands,
+        "workers": args.workers,
+        "stems_dir": args.stems_dir or str(ctx["ep_dist_dir"] / "dubbing_stems"),
+        "package": bool(args.package),
+        "frame": args.frame,
+        "visual_diff": args.visual_diff,
+        "diff_threshold": args.diff_threshold,
+    }
+    if args.export_clips:
+        clip_dir = Path(args.out) if args.out else resolve_episode_clips_dir(args.episode, repo_root=REPO_ROOT)
+        clip_targets = discover_episode_clip_targets(
+            repo_root=REPO_ROOT, episode=args.episode, chapter=args.chapter, shots=args.shots,
+        )
+        clip_cmds = [
+            [sys.executable, "-m", "manim", "render", "-s", "-r", PREVIEW_PNG_MANIM_RES, "--format", "png",
+             str(REPO_ROOT / rel_fname), cls_name]
+            for rel_fname, cls_name, _out_name in clip_targets
+        ]
+        plan.update({
+            "export_clips": True,
+            "clips_dir": str(clip_dir),
+            "clips_resolution": PREVIEW_PNG_RESOLUTION,
+            "clip_count": len(clip_targets),
+            "clips_targets": [
                 {"source": rel_fname, "scene": cls_name, "filename": out_name}
                 for rel_fname, cls_name, out_name in clip_targets
-            ]
-            if dry_mode is None or not render_commands:
-                plan["render_commands"] = clip_cmds
-        if args.profile:
-            try:
-                profile_spec = audio_master.get_export_profile(args.profile)
-            except ValueError as exc:
-                parser.error(str(exc))
-            if (args.master or args.render_8k) and not args.video:
-                ext = ".mov" if args.mezzanine_codec == "prores" else ".mkv"
-                planned_src = ep_build_dir / f"{ep_stem}_master_mezzanine{ext}"
-                plan["skip_lossy_finalize"] = True
-                plan["cleanup_intermediates"] = not bool(args.keep_intermediates)
-            else:
-                planned_src = Path(args.video) if args.video else (ep_dist_dir / f"{ep_stem}_master.mp4")
-                if args.finalize:
-                    plan["skip_lossy_finalize"] = True
-                    plan["single_pass_finalize_profile"] = True
-            planned_out = Path(args.out) if args.out else (ep_dist_dir / str(profile_spec["default_filename"]))
-            plan["export_profile"] = profile_spec
-            plan["export_source"] = str(planned_src)
-            plan["export_out"] = str(planned_out)
-            if args.two_pass:
-                pass1_cmd, pass2_cmd = audio_master.build_export_profile_two_pass_cmds(
-                    planned_src,
-                    planned_out,
-                    args.profile,
-                    passlogfile=Path(tempfile.gettempdir()) / f"ffmpeg_2pass_{args.profile}" / "x264_2pass",
-                    audio_path=args.voice,
-                )
-                plan["export_cmds"] = [pass1_cmd, pass2_cmd]
-                plan["export_cmd"] = pass2_cmd
-            else:
-                plan["export_cmd"] = audio_master.build_export_profile_cmd(
-                    planned_src,
-                    planned_out,
-                    args.profile,
-                    audio_path=args.voice,
-                )
-        print(json.dumps(plan, ensure_ascii=False, indent=2))
-        return
+            ],
+        })
+        if dry_mode is None or not render_commands:
+            plan["render_commands"] = clip_cmds
 
+    if args.profile:
+        try:
+            profile_spec = audio_master.get_export_profile(args.profile)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if (args.master or args.render_8k) and not args.video:
+            ext = ".mov" if args.mezzanine_codec == "prores" else ".mkv"
+            planned_src = ctx["ep_build_dir"] / f"{ctx['ep_stem']}_master_mezzanine{ext}"
+            plan["skip_lossy_finalize"] = True
+            plan["cleanup_intermediates"] = not bool(args.keep_intermediates)
+        else:
+            planned_src = Path(args.video) if args.video else (ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_master.mp4")
+            if args.finalize:
+                plan["skip_lossy_finalize"] = True
+                plan["single_pass_finalize_profile"] = True
+        planned_out = Path(args.out) if args.out else (ctx["ep_dist_dir"] / str(profile_spec["default_filename"]))
+        plan.update({"export_profile": profile_spec, "export_source": str(planned_src), "export_out": str(planned_out)})
+        if args.two_pass:
+            p1, p2 = audio_master.build_export_profile_two_pass_cmds(
+                planned_src, planned_out, args.profile,
+                passlogfile=Path(tempfile.gettempdir()) / f"ffmpeg_2pass_{args.profile}" / "x264_2pass",
+                audio_path=args.voice,
+            )
+            plan["export_cmds"], plan["export_cmd"] = [p1, p2], p2
+        else:
+            plan["export_cmd"] = audio_master.build_export_profile_cmd(
+                planned_src, planned_out, args.profile, audio_path=args.voice,
+            )
+    print(json.dumps(plan, ensure_ascii=False, indent=2))
+
+
+def _handle_prep_stages(args: argparse.Namespace, _parser: argparse.ArgumentParser, ctx: dict[str, Any]) -> None:
     if args.preflight or args.preflight_json:
         report = run_preflight(episode=args.episode)
-        if args.preflight_json:
-            print(json.dumps(report, ensure_ascii=False, indent=2))
-        else:
-            print(format_preflight_report(report))
+        print(json.dumps(report, ensure_ascii=False, indent=2) if args.preflight_json else format_preflight_report(report))
         if report["status"] != "PASS":
             sys.exit(1)
-
     if args.captions:
-        ep_script = discover_episode_script(episode_dir, repo_root=REPO_ROOT)
-        srt, vtt, n_cues, problems = generate_captions(script_path=ep_script, out_dir=ep_dist_dir / "captions")
+        ep_script = discover_episode_script(ctx["episode_dir"], repo_root=REPO_ROOT)
+        srt, vtt, n_cues, problems = generate_captions(script_path=ep_script, out_dir=ctx["ep_dist_dir"] / "captions")
         print(f"[build_video] captions: {n_cues} cues -> {srt.name}, {vtt.name} (violations={len(problems)})")
         if problems:
             for idx, msg in problems[:10]:
                 print(f"  cue {idx}: {msg}")
             sys.exit(1)
-
     if args.align:
         manifest, manifest_path, out_ledger = build_chapter_alignment_manifest(
             args.align, audio_duration=args.audio_duration, episode=args.episode,
         )
-        print(
-            f"[build_video] aligned {len(manifest['chapters'])} chapters ({ep_slug}) -> "
-            f"{manifest_path.name}, {out_ledger.name}"
-        )
-
+        print(f"[build_video] aligned {len(manifest['chapters'])} chapters ({ctx['ep_slug']}) -> {manifest_path.name}, {out_ledger.name}")
     if args.sfx_timeline:
         payload, out_tl = build_master_sfx_timeline(episode=args.episode)
         print(f"[build_video] sfx timeline (merged real chapters): {len(payload['sounds'])} cues -> {out_tl}")
-
     if args.smoke:
         smoke_kwargs: dict[str, Any] = {
-            "shots": args.shots,
-            "modified_only": not args.all_smoke,
-            "base_ref": args.base_ref,
+            "shots": args.shots, "modified_only": not args.all_smoke, "base_ref": args.base_ref,
         }
         smoke_sig = inspect.signature(render_smoke_stills).parameters
         if "workers" in smoke_sig:
@@ -3366,197 +3261,183 @@ def main(argv: list[str] | None = None):
         paths = render_smoke_stills(**smoke_kwargs)
         if paths:
             print(f"[build_video] smoke stills: {', '.join(str(p) for p in paths)}")
-
     if args.export_clips:
         clip_summary = export_episode_clips(
-            episode=args.episode,
-            out_dir=args.out,
-            chapter=args.chapter,
-            shots=args.shots,
-            workers=args.workers,
-            resume=args.resume,
+            episode=args.episode, out_dir=args.out, chapter=args.chapter,
+            shots=args.shots, workers=args.workers, resume=args.resume,
         )
         print(
             f"[build_video] exported HD ({clip_summary['resolution']}) clips -> {clip_summary['clips_dir']} "
             f"(exported={len(clip_summary['exported'])}, skipped={len(clip_summary['skipped'])}, total={clip_summary['total']})"
         )
 
-    produced_video: Path | None = None
-    produced_has_audio = False
-    profile_audio_override: Path | None = None
-    temp_intermediates: list[Path] = []
 
-    def _prepare_profile_audio_mix(ref_video: Path, timeline_src: Any, merged_tl: dict | None, suffix: str) -> Path:
-        out_audio = Path(args.voice)
-        profile_sounds = _load_profile_mix_sounds(timeline_src, merged_tl)
-        if args.music or profile_sounds:
-            tmp_mix_wav = ep_build_dir / f".{ref_video.stem}_{suffix}.wav"
-            tmp_mix_wav.parent.mkdir(parents=True, exist_ok=True)
-            try:
-                dur = audio_master.probe_media_duration(ref_video)
-                mix_cmd = audio_master.build_dynamic_ducked_mix_cmd(
-                    args.voice, tmp_mix_wav, duration=dur, music_path=args.music, sounds=profile_sounds,
-                )
-                subprocess.run(mix_cmd, cwd=str(REPO_ROOT), check=True, timeout=DEFAULT_FFMPEG_TIMEOUT)
-            except Exception:
-                tmp_mix_wav.unlink(missing_ok=True)
-                raise
-            out_audio = tmp_mix_wav
-            if not args.keep_intermediates:
-                temp_intermediates.append(tmp_mix_wav)
-        return out_audio
-
-    if args.preview or args.master or args.render_8k or args.draft or args.watch:
-        if args.render_8k or (args.master and args.master_resolution == "8k"):
-            mode = "8k"
-        elif args.master:
-            mode = "master"
-        elif args.draft:
-            mode = "draft"
-        else:
-            mode = "preview"
-        explicit_shots = parse_shot_list(args.shots)
-        if not explicit_shots and args.section:
-            explicit_shots = resolve_section_targets(args.section, repo_root=REPO_ROOT, episode=args.episode)
-            if not explicit_shots:
-                parser.error(f"--section {args.section!r} matched no shot classes")
-
-        def _execute_render_pass(
-            *,
-            override_shots: Sequence[str] | None = None,
-            override_chapters: Sequence[int] | None = None,
-        ) -> None:
-            nonlocal produced_video, produced_has_audio, profile_audio_override
-            target_shots = list(override_shots) if override_shots is not None else explicit_shots
-            if target_shots:
-                vids = render_shots_parallel(
-                    target_shots, mode=mode, section=args.section, workers=args.workers, episode=args.episode,
-                )
-                print(f"[build_video] rendered shots ({mode}): {', '.join(str(v) for v in vids)}")
-            elif override_chapters is not None:
-                vids = render_chapters_parallel(
-                    list(override_chapters), mode=mode, workers=args.workers, resume=args.resume,
-                    alignment_path=args.alignment, episode=args.episode, lossless=bool(args.lossless_intermediates),
-                )
-                print(f"[build_video] rendered changed chapter(s) {list(override_chapters)} ({mode}): {', '.join(str(v) for v in vids)}")
-            elif args.modified_only:
-                mod_shots = detect_modified_shots(base_ref=args.base_ref, episode=args.episode)
-                if not mod_shots:
-                    print(f"[build_video] No modified shots detected; skipping untouched {mode} renders.")
-                else:
-                    vids = render_shots_parallel(
-                        [cls_name for _, cls_name in mod_shots], mode=mode, workers=args.workers, episode=args.episode,
-                    )
-                    print(f"[build_video] rendered modified shots ({mode}): {', '.join(str(v) for v in vids)}")
-            elif args.chapter:
-                vp = render_chapter(
-                    args.chapter, mode=mode, resume=args.resume, alignment_path=args.alignment,
-                    episode=args.episode, lossless=bool(args.lossless_intermediates),
-                )
-                print(f"[build_video] rendered chapter {args.chapter} ({mode}): {vp}")
-            else:
-                if not args.skip_preflight:
-                    ensure_preflight(episode=args.episode)
-                if not ep_chapters:
-                    raise ValueError(f"No chapter driver files (anim*.py) found for episode {ep_slug!r} in {episode_dir}")
-                vids = render_chapters_parallel(
-                    [num for num, *_ in ep_chapters], mode=mode, workers=args.workers, resume=args.resume,
-                    alignment_path=args.alignment, episode=args.episode, lossless=bool(args.lossless_intermediates),
-                )
-                if mode in ("master", "8k"):
-                    ext = ".mov" if args.mezzanine_codec == "prores" else ".mkv"
-                    mezz_out = ep_build_dir / f"{ep_stem}_master_mezzanine{ext}"
-                    concat_chapters_crossfade(vids, mezz_out, mezzanine=True, mezzanine_codec=args.mezzanine_codec)
-                    merged_tl, merged_tl_path = build_master_sfx_timeline(chapter_videos=vids, episode=args.episode)
-                    print(f"[build_video] assembled lossless mezzanine ({args.mezzanine_codec}): {mezz_out} (sfx={len(merged_tl['sounds'])} cues -> {merged_tl_path.name})")
-                    produced_video = mezz_out
-                    if args.voice and args.profile:
-                        if not args.keep_intermediates:
-                            temp_intermediates.append(mezz_out)
-                        if args.export_stems:
-                            stems_target = args.stems_dir or str(ep_dist_dir / "dubbing_stems")
-                            audio_master.export_dubbing_stems(
-                                args.voice, stems_target, timeline_path=args.timeline or merged_tl_path,
-                                music_path=args.music, reference_media=mezz_out, standard=args.standard,
-                            )
-                        profile_audio_override = _prepare_profile_audio_mix(mezz_out, args.timeline, merged_tl, "profile_mix")
-                        print(f"[build_video] routing lossless mezzanine directly to --profile {args.profile} (avoiding double lossy H.264 re-encoding)")
-                    elif args.voice:
-                        final_out = Path(args.out) if args.out else (ep_dist_dir / f"{ep_stem}_master.mp4")
-                        audio_master.finalize_master(
-                            mezz_out, args.voice, final_out, timeline_path=args.timeline or merged_tl_path,
-                            music_path=args.music, standard=args.standard, codec=args.codec,
-                            export_stems_dir=args.stems_dir if args.export_stems else None,
-                        )
-                        produced_video = final_out
-                        produced_has_audio = True
-                        print(f"[build_video] finalized master ({args.standard}/{args.codec}): {final_out}")
-                else:
-                    out = ep_dist_dir / f"{ep_stem}_{mode}.mp4"
-                    concat_chapters_crossfade(vids, out, mezzanine=False)
-                    produced_video = out
-                    print(f"[build_video] assembled {len(ep_chapters)} chapters ({mode}): {out}")
-
-        if args.watch:
-            watch_err_path = ep_build_dir / "last_error.json"
-            try:
-                _execute_render_pass()
-            except Exception as exc:
-                save_error_state(exc, stage="watch_initial_render", state_path=watch_err_path)
-                print(f"[build_video] initial watch render failed ({type(exc).__name__}: {exc}); entering watch loop...")
-            else:
-                clear_error_state(watch_err_path)
-            watch_targets = resolve_watch_targets(
-                repo_root=REPO_ROOT, episode=args.episode, chapter=args.chapter, explicit_shots=explicit_shots,
+def _prepare_profile_audio_mix(
+    args: argparse.Namespace, ctx: dict[str, Any], ref_video: Path, timeline_src: Any, merged_tl: dict | None, suffix: str,
+) -> Path:
+    out_audio = Path(args.voice)
+    profile_sounds = _load_profile_mix_sounds(timeline_src, merged_tl)
+    if args.music or profile_sounds:
+        tmp_mix_wav = ctx["ep_build_dir"] / f".{ref_video.stem}_{suffix}.wav"
+        tmp_mix_wav.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            dur = audio_master.probe_media_duration(ref_video)
+            mix_cmd = audio_master.build_dynamic_ducked_mix_cmd(
+                args.voice, tmp_mix_wav, duration=dur, music_path=args.music, sounds=profile_sounds,
             )
+            subprocess.run(mix_cmd, cwd=str(REPO_ROOT), check=True, timeout=DEFAULT_FFMPEG_TIMEOUT)
+        except Exception:
+            tmp_mix_wav.unlink(missing_ok=True)
+            raise
+        out_audio = tmp_mix_wav
+        if not args.keep_intermediates:
+            ctx["temp_intermediates"].append(tmp_mix_wav)
+    return out_audio
 
-            def _on_watch_change(changed: list[Path]) -> None:
-                inc = resolve_incremental_watch_targets(
-                    changed, repo_root=REPO_ROOT, episode=args.episode, chapter=args.chapter, explicit_shots=explicit_shots,
-                )
-                if inc["scope"] == "shots":
-                    _execute_render_pass(override_shots=inc["shots"])
-                elif inc["scope"] == "chapters":
-                    _execute_render_pass(override_chapters=inc["chapters"])
-                elif inc["scope"] == "mixed":
-                    if inc["shots"]:
-                        _execute_render_pass(override_shots=inc["shots"])
-                    if inc["chapters"]:
-                        _execute_render_pass(override_chapters=inc["chapters"])
-                else:
-                    _execute_render_pass()
 
-            print(f"[build_video] watch mode active ({len(watch_targets)} targets, interval={args.watch_interval}s)")
-            watch_and_rerender(watch_targets, _on_watch_change, poll_interval=args.watch_interval, error_state_path=watch_err_path)
+def _handle_render_stages(args: argparse.Namespace, parser: argparse.ArgumentParser, ctx: dict[str, Any]) -> None:
+    mode = _resolve_requested_mode(args)
+    if mode is None:
+        return
+    explicit_shots = parse_shot_list(args.shots)
+    if not explicit_shots and args.section:
+        explicit_shots = resolve_section_targets(args.section, repo_root=REPO_ROOT, episode=args.episode)
+        if not explicit_shots:
+            parser.error(f"--section {args.section!r} matched no shot classes")
+
+    def _execute_render_pass(*, override_shots: Sequence[str] | None = None, override_chapters: Sequence[int] | None = None) -> None:
+        target_shots = list(override_shots) if override_shots is not None else explicit_shots
+        if target_shots:
+            vids = render_shots_parallel(target_shots, mode=mode, section=args.section, workers=args.workers, episode=args.episode)
+            print(f"[build_video] rendered shots ({mode}): {', '.join(str(v) for v in vids)}")
+        elif override_chapters is not None:
+            vids = render_chapters_parallel(
+                list(override_chapters), mode=mode, workers=args.workers, resume=args.resume,
+                alignment_path=args.alignment, episode=args.episode, lossless=bool(args.lossless_intermediates),
+            )
+            print(f"[build_video] rendered changed chapter(s) {list(override_chapters)} ({mode}): {', '.join(str(v) for v in vids)}")
+        elif args.modified_only:
+            mod_shots = detect_modified_shots(base_ref=args.base_ref, episode=args.episode)
+            if not mod_shots:
+                print(f"[build_video] No modified shots detected; skipping untouched {mode} renders.")
+            else:
+                vids = render_shots_parallel([cls for _, cls in mod_shots], mode=mode, workers=args.workers, episode=args.episode)
+                print(f"[build_video] rendered modified shots ({mode}): {', '.join(str(v) for v in vids)}")
+        elif args.chapter:
+            vp = render_chapter(
+                args.chapter, mode=mode, resume=args.resume, alignment_path=args.alignment,
+                episode=args.episode, lossless=bool(args.lossless_intermediates),
+            )
+            print(f"[build_video] rendered chapter {args.chapter} ({mode}): {vp}")
         else:
+            if not args.skip_preflight:
+                ensure_preflight(episode=args.episode)
+            if not ctx["ep_chapters"]:
+                raise ValueError(f"No chapter driver files found for episode {ctx['ep_slug']!r} in {ctx['episode_dir']}")
+            vids = render_chapters_parallel(
+                [num for num, *_ in ctx["ep_chapters"]], mode=mode, workers=args.workers, resume=args.resume,
+                alignment_path=args.alignment, episode=args.episode, lossless=bool(args.lossless_intermediates),
+            )
+            if mode in ("master", "8k"):
+                ext = ".mov" if args.mezzanine_codec == "prores" else ".mkv"
+                mezz_out = ctx["ep_build_dir"] / f"{ctx['ep_stem']}_master_mezzanine{ext}"
+                concat_chapters_crossfade(vids, mezz_out, mezzanine=True, mezzanine_codec=args.mezzanine_codec)
+                merged_tl, merged_tl_path = build_master_sfx_timeline(chapter_videos=vids, episode=args.episode)
+                print(f"[build_video] assembled lossless mezzanine ({args.mezzanine_codec}): {mezz_out} (sfx={len(merged_tl['sounds'])} cues -> {merged_tl_path.name})")
+                ctx["produced_video"] = mezz_out
+                if args.voice and args.profile:
+                    if not args.keep_intermediates:
+                        ctx["temp_intermediates"].append(mezz_out)
+                    if args.export_stems:
+                        stems_target = args.stems_dir or str(ctx["ep_dist_dir"] / "dubbing_stems")
+                        audio_master.export_dubbing_stems(
+                            args.voice, stems_target, timeline_path=args.timeline or merged_tl_path,
+                            music_path=args.music, reference_media=mezz_out, standard=args.standard,
+                        )
+                    ctx["profile_audio_override"] = _prepare_profile_audio_mix(args, ctx, mezz_out, args.timeline, merged_tl, "profile_mix")
+                    print(f"[build_video] routing lossless mezzanine directly to --profile {args.profile} (avoiding double lossy H.264 re-encoding)")
+                elif args.voice:
+                    final_out = Path(args.out) if args.out else (ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_master.mp4")
+                    audio_master.finalize_master(
+                        mezz_out, args.voice, final_out, timeline_path=args.timeline or merged_tl_path,
+                        music_path=args.music, standard=args.standard, codec=args.codec,
+                        export_stems_dir=args.stems_dir if args.export_stems else None,
+                    )
+                    ctx["produced_video"] = final_out
+                    ctx["produced_has_audio"] = True
+                    print(f"[build_video] finalized master ({args.standard}/{args.codec}): {final_out}")
+            else:
+                out = ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_{mode}.mp4"
+                concat_chapters_crossfade(vids, out, mezzanine=False)
+                ctx["produced_video"] = out
+                print(f"[build_video] assembled {len(ctx['ep_chapters'])} chapters ({mode}): {out}")
+
+    if args.watch:
+        watch_err_path = ctx["ep_build_dir"] / "last_error.json"
+        try:
             _execute_render_pass()
-    if args.frame is not None:
-        if not args.video:
-            parser.error("--frame requires --video (or image path via --video)")
-        frame_out = args.out if args.out is not None else (ep_build_dir / f"inspect_{Path(args.video).stem}.png")
-        insp = inspect_frame(
-            args.video, args.frame, out_path=frame_out,
-            layout_overlay=args.layout_overlay, visual_diff_baseline=args.visual_diff,
-        )
-        if args.diff_threshold is not None and insp.get("visual_diff") is not None:
-            passed, actual_mae = check_visual_diff_threshold(insp["visual_diff"], threshold=args.diff_threshold, metric="mae")
-            insp["visual_diff"]["threshold"] = float(args.diff_threshold)
-            insp["visual_diff"]["gate_passed"] = passed
-            print(json.dumps(insp, ensure_ascii=False, indent=2))
-            if not passed:
-                save_error_state(
-                    f"Visual diff gate failed: mae={actual_mae:.4f} > threshold={args.diff_threshold:.4f}",
-                    stage="visual_diff_gate", state_path=ep_build_dir / "last_error.json",
-                )
-                sys.exit(1)
+        except Exception as exc:
+            save_error_state(exc, stage="watch_initial_render", state_path=watch_err_path)
+            print(f"[build_video] initial watch render failed ({type(exc).__name__}: {exc}); entering watch loop...")
         else:
-            print(json.dumps(insp, ensure_ascii=False, indent=2))
+            clear_error_state(watch_err_path)
+        watch_targets = resolve_watch_targets(
+            repo_root=REPO_ROOT, episode=args.episode, chapter=args.chapter, explicit_shots=explicit_shots,
+        )
 
+        def _on_watch_change(changed: list[Path]) -> None:
+            inc = resolve_incremental_watch_targets(
+                changed, repo_root=REPO_ROOT, episode=args.episode, chapter=args.chapter, explicit_shots=explicit_shots,
+            )
+            if inc["scope"] == "shots":
+                _execute_render_pass(override_shots=inc["shots"])
+            elif inc["scope"] == "chapters":
+                _execute_render_pass(override_chapters=inc["chapters"])
+            elif inc["scope"] == "mixed":
+                if inc["shots"]:
+                    _execute_render_pass(override_shots=inc["shots"])
+                if inc["chapters"]:
+                    _execute_render_pass(override_chapters=inc["chapters"])
+            else:
+                _execute_render_pass()
+
+        print(f"[build_video] watch mode active ({len(watch_targets)} targets, interval={args.watch_interval}s)")
+        watch_and_rerender(watch_targets, _on_watch_change, poll_interval=args.watch_interval, error_state_path=watch_err_path)
+    else:
+        _execute_render_pass()
+
+
+def _handle_frame_stage(args: argparse.Namespace, parser: argparse.ArgumentParser, ctx: dict[str, Any]) -> None:
+    if args.frame is None:
+        return
+    if not args.video:
+        parser.error("--frame requires --video (or image path via --video)")
+    frame_out = args.out if args.out is not None else (ctx["ep_build_dir"] / f"inspect_{Path(args.video).stem}.png")
+    insp = inspect_frame(
+        args.video, args.frame, out_path=frame_out,
+        layout_overlay=args.layout_overlay, visual_diff_baseline=args.visual_diff,
+    )
+    if args.diff_threshold is not None and insp.get("visual_diff") is not None:
+        passed, actual_mae = check_visual_diff_threshold(insp["visual_diff"], threshold=args.diff_threshold, metric="mae")
+        insp["visual_diff"]["threshold"] = float(args.diff_threshold)
+        insp["visual_diff"]["gate_passed"] = passed
+        print(json.dumps(insp, ensure_ascii=False, indent=2))
+        if not passed:
+            save_error_state(
+                f"Visual diff gate failed: mae={actual_mae:.4f} > threshold={args.diff_threshold:.4f}",
+                stage="visual_diff_gate", state_path=ctx["ep_build_dir"] / "last_error.json",
+            )
+            sys.exit(1)
+    else:
+        print(json.dumps(insp, ensure_ascii=False, indent=2))
+
+
+def _handle_finalize_and_stems(args: argparse.Namespace, parser: argparse.ArgumentParser, ctx: dict[str, Any]) -> None:
     if args.finalize:
         if not args.video or not args.voice or (not args.out and not args.profile):
             parser.error("--finalize requires --video, --voice, and --out (or --profile)")
-        stems_target = (args.stems_dir or str(ep_dist_dir / "dubbing_stems")) if args.export_stems else None
-        resolved_tl = args.timeline or audio_master.discover_sfx_timeline(ep_build_dir)
+        stems_target = (args.stems_dir or str(ctx["ep_dist_dir"] / "dubbing_stems")) if args.export_stems else None
+        resolved_tl = args.timeline or audio_master.discover_sfx_timeline(ctx["ep_build_dir"])
         if args.profile:
             src_vid = Path(args.video)
             if stems_target:
@@ -3564,101 +3445,126 @@ def main(argv: list[str] | None = None):
                     args.voice, stems_target, timeline_path=resolved_tl,
                     music_path=args.music, reference_media=src_vid, standard=args.standard,
                 )
-            profile_audio_override = _prepare_profile_audio_mix(src_vid, resolved_tl, None, "finalize_profile_mix")
-            produced_video = src_vid
-            produced_has_audio = False
+            ctx["profile_audio_override"] = _prepare_profile_audio_mix(args, ctx, src_vid, resolved_tl, None, "finalize_profile_mix")
+            ctx["produced_video"] = src_vid
+            ctx["produced_has_audio"] = False
             print(f"[build_video] routing --finalize directly into --profile {args.profile} (single video encode pass)")
         else:
             out = audio_master.finalize_master(
                 args.video, args.voice, args.out, timeline_path=resolved_tl, music_path=args.music,
                 standard=args.standard, codec=args.codec, export_stems_dir=stems_target, tension_ducking=True,
             )
-            produced_video = out
-            produced_has_audio = True
+            ctx["produced_video"] = out
+            ctx["produced_has_audio"] = True
             print(f"[build_video] finalized ({args.standard}/{args.codec}): {out}")
     elif args.export_stems and not ((args.master or args.render_8k) and args.voice):
         if not args.voice:
             parser.error("--dubbing-stems/--export-stems requires --voice")
-        stems_target = args.stems_dir or args.out or str(ep_dist_dir / "dubbing_stems")
-        resolved_tl = args.timeline or audio_master.discover_sfx_timeline(ep_build_dir)
+        stems_target = args.stems_dir or args.out or str(ctx["ep_dist_dir"] / "dubbing_stems")
+        resolved_tl = args.timeline or audio_master.discover_sfx_timeline(ctx["ep_build_dir"])
         stem_res = audio_master.export_dubbing_stems(
-            args.voice,
-            stems_target,
-            timeline_path=resolved_tl,
-            music_path=args.music,
-            reference_media=args.video,
-            duration=args.audio_duration,
-            standard=args.standard,
+            args.voice, stems_target, timeline_path=resolved_tl, music_path=args.music,
+            reference_media=args.video, duration=args.audio_duration, standard=args.standard,
         )
         print(f"[build_video] exported dubbing stems -> {stem_res['out_dir']} ({stem_res['manifest_path'].name})")
 
-    if args.profile:
-        try:
-            profile_spec = audio_master.get_export_profile(args.profile)
-        except ValueError as exc:
-            parser.error(str(exc))
-        default_master = ep_dist_dir / f"{ep_stem}_master.mp4"
-        if produced_video is not None:
-            src_video = produced_video
-        elif args.video:
-            src_video = Path(args.video)
-        elif default_master.is_file():
-            src_video = default_master
-        else:
-            parser.error("--profile requires --video (or --master / an existing master video)")
-        if args.out:
-            export_out = Path(args.out)
-        else:
-            export_out = ep_dist_dir / str(profile_spec["default_filename"])
-        resolved_audio = (
-            None
-            if produced_has_audio
-            else (profile_audio_override if profile_audio_override is not None else args.voice)
-        )
-        export_kwargs: dict[str, Any] = {
-            "audio_path": resolved_audio,
-        }
-        if args.two_pass:
-            export_kwargs["two_pass"] = True
-        try:
-            exported = audio_master.export_for_profile(
-                src_video,
-                export_out,
-                args.profile,
-                **export_kwargs,
-            )
-        finally:
-            for tmp_path in temp_intermediates:
-                try:
-                    if tmp_path.exists():
-                        tmp_path.unlink()
-                except OSError:
-                    pass
-        print(f"[build_video] exported profile ({args.profile}): {exported}")
 
+def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentParser, ctx: dict[str, Any]) -> None:
+    if not args.profile:
+        return
+    try:
+        profile_spec = audio_master.get_export_profile(args.profile)
+    except ValueError as exc:
+        parser.error(str(exc))
+    default_master = ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_master.mp4"
+    if ctx["produced_video"] is not None:
+        src_video = ctx["produced_video"]
+    elif args.video:
+        src_video = Path(args.video)
+    elif default_master.is_file():
+        src_video = default_master
+    else:
+        parser.error("--profile requires --video (or --master / an existing master video)")
+    export_out = Path(args.out) if args.out else (ctx["ep_dist_dir"] / str(profile_spec["default_filename"]))
+    resolved_audio = (
+        None
+        if ctx["produced_has_audio"]
+        else (ctx["profile_audio_override"] if ctx["profile_audio_override"] is not None else args.voice)
+    )
+    export_kwargs: dict[str, Any] = {"audio_path": resolved_audio}
+    if args.two_pass:
+        export_kwargs["two_pass"] = True
+    try:
+        exported = audio_master.export_for_profile(src_video, export_out, args.profile, **export_kwargs)
+    finally:
+        for tmp_path in ctx["temp_intermediates"]:
+            try:
+                if tmp_path.exists():
+                    tmp_path.unlink()
+            except OSError:
+                pass
+    print(f"[build_video] exported profile ({args.profile}): {exported}")
+
+
+def _handle_publish_stages(args: argparse.Namespace, _parser: argparse.ArgumentParser, ctx: dict[str, Any]) -> None:
     if args.localize:
         ran = run_localization_and_publish(
-            episode=args.episode,
-            export_en_captions=True,
-            validate_kit=True,
-            verify_vp9_video=args.video,
+            episode=args.episode, export_en_captions=True, validate_kit=True, verify_vp9_video=args.video,
         )
         print(f"[build_video] localization/publish: {'completed' if ran else 'skipped (script not present)'}")
-
     if args.package:
-        pkg_out = args.out or str(ep_dist_dir / "release_package")
+        pkg_out = args.out or str(ctx["ep_dist_dir"] / "release_package")
         packaged = run_delivery_packaging(
-            pkg_out,
-            files=args.package_files,
-            chapters=args.chapters,
-            metadata=args.metadata,
-            sources=args.sources,
-            qc_json=args.qc_json,
-            run_localization=not args.localize,
-            verify_vp9_video=args.video,
-            episode=args.episode,
+            pkg_out, files=args.package_files, chapters=args.chapters, metadata=args.metadata,
+            sources=args.sources, qc_json=args.qc_json, run_localization=not args.localize,
+            verify_vp9_video=args.video, episode=args.episode,
         )
         print(f"[build_video] packaged deliverables -> {packaged}")
+
+
+_STAGE_DISPATCH: tuple[tuple[str, Any], ...] = (
+    ("prep", _handle_prep_stages),
+    ("render", _handle_render_stages),
+    ("frame", _handle_frame_stage),
+    ("finalize", _handle_finalize_and_stems),
+    ("profile", _handle_profile_export),
+    ("publish", _handle_publish_stages),
+)
+
+
+def main(argv: list[str] | None = None):
+    parser = _build_cli_parser()
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=getattr(logging, args.log_level, logging.INFO), format="[%(levelname)s] %(message)s")
+
+    has_action = any([
+        args.dry_run, args.preflight, args.preflight_json, args.captions, bool(args.align),
+        args.sfx_timeline, args.smoke, args.export_clips, args.preview, args.master,
+        args.render_8k, args.draft, args.watch, args.frame is not None, args.finalize,
+        args.export_stems, bool(args.profile), args.localize, args.package,
+    ])
+    if not has_action:
+        parser.print_help()
+        return
+
+    episode_dir = resolve_episode_dir(args.episode, repo_root=REPO_ROOT)
+    ctx: dict[str, Any] = {
+        "episode_dir": episode_dir,
+        "ep_slug": _episode_slug(args.episode, repo_root=REPO_ROOT),
+        "ep_build_dir": _episode_build_dir(args.episode, repo_root=REPO_ROOT),
+        "ep_dist_dir": _episode_dist_dir(args.episode, repo_root=REPO_ROOT),
+        "ep_stem": _episode_output_stem(args.episode, repo_root=REPO_ROOT),
+        "ep_chapters": discover_episode_chapters(episode_dir, repo_root=REPO_ROOT),
+        "produced_video": None,
+        "produced_has_audio": False,
+        "profile_audio_override": None,
+        "temp_intermediates": [],
+    }
+    if args.dry_run:
+        _handle_dry_run(args, parser, ctx)
+        return
+    for _stage_name, handler in _STAGE_DISPATCH:
+        handler(args, parser, ctx)
 
 
 if __name__ == "__main__":

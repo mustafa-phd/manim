@@ -16,14 +16,8 @@ import json
 import re
 import shutil
 import subprocess
-import sys
 from datetime import UTC, datetime
 from pathlib import Path
-
-if __name__ == "__main__" and __package__ in (None, ""):
-    _repo_root = str(Path(__file__).resolve().parent.parent)
-    if _repo_root not in sys.path:
-        sys.path.insert(0, _repo_root)
 
 try:
     from pipeline.episode import (

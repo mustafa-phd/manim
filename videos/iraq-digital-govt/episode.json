@@ -1,0 +1,181 @@
+{
+  "schema_version": 1,
+  "slug": "iraq-digital-govt",
+  "episode_id": "iraq-digital-economy-ministry-2026",
+  "title_ar": "وزارة الاقتصاد الرقمي بالعراق: عراق باس لو رسوم تطبيقات؟",
+  "title_en": "Iraq's Digital Economy Ministry: Iraq Pass & App Fees Reality",
+  "channel_name": "Alfarqadi Aliraqi",
+  "channel_handle": "@alfarqadiiraq",
+  "source_language": "ar-IQ",
+  "target_language": "en",
+  "script_filename": "script-round36.txt",
+  "output_stem": "ministry_digital_economy",
+  "chapters_dir": "chapters",
+  "clips_dir": "clips",
+  "captions_dir": "captions",
+  "thumbnails_dir": "thumbnails",
+  "strict_hold_shot_files": [
+    "shots11_data.py",
+    "shots14_tests.py"
+  ],
+  "closing_promise_shot_file": "shots14_tests.py",
+  "forbidden_cover_keys": [
+    "vertical-9x16",
+    "shorts",
+    "vertical"
+  ],
+  "smoke_targets": [
+    ["chapters/shots01_opening.py", "S01Hook", "smoke_S01Hook.png"],
+    ["chapters/shots01_opening.py", "S02NoLaw", "smoke_S02NoLaw.png"],
+    ["chapters/shots13_gtmi.py", "S105Engagement25", "smoke_S105Engagement25.png"]
+  ],
+  "chapters": [
+    {
+      "index": 1,
+      "driver": "chapters/drivers.py",
+      "scene": "Chapter01",
+      "title_ar": "الافتتاح: الوعد والقانون والضرائب",
+      "title_en": "Intro",
+      "shot_deps": ["chapters/shots01_opening.py"]
+    },
+    {
+      "index": 2,
+      "driver": "chapters/drivers.py",
+      "scene": "Chapter02",
+      "title_ar": "وعود المواطن: عراق باس، بوابة أور، صفر نقد",
+      "title_en": "The Goals",
+      "shot_deps": ["chapters/shots02_promises.py"]
+    },
+    {
+      "index": 3,
+      "driver": "chapters/drivers.py",
+      "scene": "Chapter03",
+      "title_ar": "السحابة العراقية: تطوير أم تكرار؟",
+      "title_en": "National Cloud",
+      "shot_deps": ["chapters/shots03_cloud.py"]
+    },
+    {
+      "index": 4,
+      "driver": "chapters/drivers.py",
+      "scene": "Chapter04",
+      "title_ar": "حسابات التجارة الإلكترونية وضرائب التطبيقات",
+      "title_en": "The Math",
+      "shot_deps": ["chapters/shots04_money.py"]
+    },
+    {
+      "index": 5,
+      "driver": "chapters/drivers.py",
+      "scene": "Chapter05",
+      "title_ar": "المقارنة بموازنة الدولة الفعلية 2025",
+      "title_en": "2025 Budget",
+      "shot_deps": ["chapters/shots05_budget.py", "chapters/shots04_money.py"]
+    },
+    {
+      "index": 6,
+      "driver": "chapters/drivers.py",
+      "scene": "Chapter06",
+      "title_ar": "كيف ومتى وُلدت الوزارة؟ السيرة والروايتان",
+      "title_en": "Birth of the Ministry",
+      "shot_deps": ["chapters/shots06_origin.py"]
+    },
+    {
+      "index": 7,
+      "driver": "chapters/drivers.py",
+      "scene": "Chapter07",
+      "title_ar": "جلسة التصويت والمقاطعة وكلفة التشكيلات",
+      "title_en": "Vote & 2027 Budget",
+      "shot_deps": ["chapters/shots07_boycott.py"]
+    },
+    {
+      "index": 8,
+      "driver": "chapters/drivers.py",
+      "scene": "Chapter08",
+      "title_ar": "هيكل الوزارة وقرار 590 واختفاء العلوم والتكنولوجيا",
+      "title_en": "Ministry Structure",
+      "shot_deps": ["chapters/shots08_structure.py"]
+    },
+    {
+      "index": 9,
+      "driver": "chapters/drivers.py",
+      "scene": "Chapter09",
+      "title_ar": "أزمة هيئة البحث العلمي والطعن بالمحكمة الاتحادية",
+      "title_en": "Research Council Crisis",
+      "shot_deps": ["chapters/shots09_science.py"]
+    },
+    {
+      "index": 10,
+      "driver": "chapters/drivers.py",
+      "scene": "Chapter10",
+      "title_ar": "عقبات الواقع وصراع الصلاحيات والسيادة الرقمية",
+      "title_en": "Transaction Test",
+      "shot_deps": ["chapters/shots10_obstacles.py"]
+    },
+    {
+      "index": 11,
+      "driver": "chapters/drivers.py",
+      "scene": "Chapter11",
+      "title_ar": "أمن البيانات الحساسة وغياب قانون حماية البيانات",
+      "title_en": "Power Struggle",
+      "shot_deps": ["chapters/shots11_data.py"]
+    },
+    {
+      "index": 12,
+      "driver": "chapters/drivers.py",
+      "scene": "Chapter12",
+      "title_ar": "حجة مؤيدي الوزارة وحدودها العملية",
+      "title_en": "Ministry Supporters",
+      "shot_deps": ["chapters/shots12_supporters.py"]
+    },
+    {
+      "index": 13,
+      "driver": "chapters/drivers.py",
+      "scene": "Chapter13",
+      "title_ar": "مؤشر البنك الدولي GTMI 2025 ومقارنة السعودية والأردن",
+      "title_en": "GTMI 2025 Index",
+      "shot_deps": ["chapters/shots13_gtmi.py"]
+    },
+    {
+      "index": 14,
+      "driver": "chapters/drivers.py",
+      "scene": "Chapter14",
+      "title_ar": "الاختبارات الثلاثة العملية والخلاصة",
+      "title_en": "Outro",
+      "shot_deps": ["chapters/shots14_tests.py"]
+    }
+  ],
+  "thumbnail": {
+    "headline_line1": "نحو اقتصاد رقمي",
+    "headline_line2": "وحوكمة ذكية",
+    "subtitle_pillars": [
+      "التحول الرقمي",
+      "الحوكمة",
+      "الاقتصاد الرقمي"
+    ],
+    "emblem_path": "assets/emblems/modeg-icon.jpg",
+    "banner_path": "assets/emblems/modeg-bg.png",
+    "hero_render_mode": "modeg_indigo_identity"
+  },
+  "media_asset_bases": {
+    "shots01_opening.py": "",
+    "shots02_promises.py": "ch02_04",
+    "shots03_cloud.py": "ch02_04",
+    "shots04_money.py": "ch02_04",
+    "shots05_budget.py": "ch05_07",
+    "shots06_origin.py": "ch05_07",
+    "shots07_boycott.py": "ch05_07",
+    "shots08_structure.py": "ch08_10",
+    "shots09_science.py": "ch08_10",
+    "shots10_obstacles.py": "ch08_10",
+    "shots11_data.py": "ch11_14",
+    "shots12_supporters.py": "ch11_14",
+    "shots13_gtmi.py": "ch11_14",
+    "shots14_tests.py": "ch11_14",
+    "realmedia.py": ""
+  },
+  "phone_tiles": [
+    "بوابة أور",
+    "عراق باس",
+    "السحابة الوطنية",
+    "الهوية الرقمية"
+  ]
+}

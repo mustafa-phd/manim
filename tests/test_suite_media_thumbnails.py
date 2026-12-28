@@ -337,37 +337,6 @@ def test_media_selector_rejects_undersized_400x250_cached_thumbnail(tmp_path: Pa
     assert meta["width"] >= 1600 and meta["height"] >= 900
 
 
-def test_template_svg_sanitizer_fallback_parity():
-    import ast
-    import re
-
-    src_path = REPO_ROOT / "template" / "brand" / "components.py"
-    tree = ast.parse(src_path.read_text(encoding="utf-8"), filename=str(src_path))
-    fn_node = next(
-        n for n in tree.body
-        if isinstance(n, ast.FunctionDef) and n.name == "_sanitize_template_svg_fallback"
-    )
-    mod = ast.Module(body=[fn_node], type_ignores=[])
-    ns: dict = {"re": re}
-    exec(compile(mod, str(src_path), "exec"), ns)
-    _sanitize_template_svg_fallback = ns["_sanitize_template_svg_fallback"]
-
-    with pytest.raises(ValueError, match="DTD"):
-        _sanitize_template_svg_fallback("<!DOCTYPE svg><svg xmlns='http://www.w3.org/2000/svg'/>")
-
-    dirty = (
-        "<svg xmlns='http://www.w3.org/2000/svg'>"
-        "<style>path{fill:expr\\65 ssion(alert(1));background:url(http://evil.example/x</style>"
-        "<path d='M0 0' onclick='alert(1)' style='fill:url(javascript:alert(1))'/>"
-        "</svg>"
-    )
-    cleaned = _sanitize_template_svg_fallback(dirty)
-    assert "onclick" not in cleaned.lower()
-    assert "expression" not in cleaned.lower()
-    assert "javascript:" not in cleaned.lower()
-    assert "evil.example" not in cleaned.lower()
-
-
 # ---------------------------------------------------------------------------
 # 6. Wave 27A: _is_native_8k, Caps, Preflight Validation & Manifest Integrity
 # ---------------------------------------------------------------------------

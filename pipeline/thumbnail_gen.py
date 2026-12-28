@@ -27,7 +27,6 @@ import json
 import os
 import re
 import subprocess
-import sys
 import tempfile
 import threading
 import unicodedata
@@ -35,14 +34,18 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-_SCRIPT_REPO_ROOT = str(Path(__file__).resolve().parent.parent)
-if _SCRIPT_REPO_ROOT not in sys.path:
-    sys.path.insert(0, _SCRIPT_REPO_ROOT)
-
 try:
-    from pipeline.episode import REPO_ROOT, resolve_episode_dir
+    from pipeline.episode import (
+        REPO_ROOT,
+        load_episode_plugin as _load_episode_plugin,
+        resolve_episode_dir,
+    )
 except ImportError:
-    from episode import REPO_ROOT, resolve_episode_dir
+    from episode import (
+        REPO_ROOT,
+        load_episode_plugin as _load_episode_plugin,
+        resolve_episode_dir,
+    )
 
 _MISSING_RENDER_DEPS: list[str] = []
 
@@ -126,8 +129,19 @@ def clear_thumbnail_caches() -> None:
         _EMBLEM_CACHE.clear()
 
 
-OFFICIAL_MODEG_EMBLEM = REPO_ROOT / "assets" / "emblems" / "modeg-icon.jpg"
-OFFICIAL_MODEG_BANNER = REPO_ROOT / "assets" / "emblems" / "modeg-bg.png"
+_EPISODE_PLUGIN = _load_episode_plugin(repo_root=REPO_ROOT, required=False)
+_EPISODE_THUMB = _EPISODE_PLUGIN.thumbnail if _EPISODE_PLUGIN is not None else None
+
+OFFICIAL_MODEG_EMBLEM = (
+    REPO_ROOT / _EPISODE_THUMB.emblem_path
+    if (_EPISODE_THUMB is not None and _EPISODE_THUMB.emblem_path)
+    else REPO_ROOT / "assets" / "emblems" / "emblem.png"
+)
+OFFICIAL_MODEG_BANNER = (
+    REPO_ROOT / _EPISODE_THUMB.banner_path
+    if (_EPISODE_THUMB is not None and _EPISODE_THUMB.banner_path)
+    else REPO_ROOT / "assets" / "emblems" / "banner.png"
+)
 OFFICIAL_MINISTRY_EMBLEM = OFFICIAL_MODEG_EMBLEM
 
 DEFAULT_PLATE_SKYLINE = OFFICIAL_MODEG_BANNER
@@ -223,13 +237,21 @@ SUBTITLE_TEXT = _ROOT_C.TEXT_LAVENDER
 DIVIDER_COLOR = _ROOT_C.BORDER
 DOT_ACCENT = _ROOT_C.ACCENT
 
-# Official MoDEG banner copy matching assets/emblems/modeg-bg.png verbatim
-DEFAULT_HEADLINE_LINE1 = "نحو اقتصاد رقمي"
-DEFAULT_HEADLINE_LINE2 = "وحوكمة ذكية"
+# Episode banner copy loaded from videos/<episode>/episode.json
+DEFAULT_HEADLINE_LINE1 = (
+    _EPISODE_THUMB.headline_line1
+    if (_EPISODE_THUMB is not None and _EPISODE_THUMB.headline_line1)
+    else ""
+)
+DEFAULT_HEADLINE_LINE2 = (
+    _EPISODE_THUMB.headline_line2
+    if (_EPISODE_THUMB is not None and _EPISODE_THUMB.headline_line2)
+    else ""
+)
 DEFAULT_SUBTITLE_PILLARS: tuple[str, ...] = (
-    "التحول الرقمي",
-    "الحوكمة",
-    "الاقتصاد الرقمي",
+    tuple(_EPISODE_THUMB.subtitle_pillars)
+    if (_EPISODE_THUMB is not None and _EPISODE_THUMB.subtitle_pillars)
+    else ()
 )
 DEFAULT_SUBTITLE = "  •  ".join(DEFAULT_SUBTITLE_PILLARS)
 
@@ -257,7 +279,11 @@ _WESTERN_DIGIT_RE = re.compile(r"[0-9]")
 _EASTERN_ARABIC_DIGIT_RE = re.compile(r"[\u0660-\u0669]")
 _FORBIDDEN_LOGO_PATTERNS = ("logo", "brand/", "brand\\")
 
-HERO_RENDER_MODE = "modeg_indigo_identity"
+HERO_RENDER_MODE = (
+    _EPISODE_THUMB.hero_render_mode
+    if (_EPISODE_THUMB is not None and _EPISODE_THUMB.hero_render_mode)
+    else "institutional_indigo_identity"
+)
 EMBLEM_STYLE = "clean_white_square"
 VALID_HERO_STYLES = (
     "editorial_orbital",

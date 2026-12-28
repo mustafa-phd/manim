@@ -16,7 +16,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from components import cues  # noqa: E402
-from pipeline import audio_master, build_video, episode, finalize, qc_local, shot_discovery  # noqa: E402
+from pipeline import audio_master, build_video, episode, qc_local, shot_discovery  # noqa: E402
 from pipeline import localization_and_publish as lap  # noqa: E402
 
 EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
@@ -110,9 +110,9 @@ def test_audio_master_and_finalize_profiles_bt709_and_float32(tmp_path: Path, mo
     assert "bt709" in bt709
 
     for profile in ("youtube-8k60", "facebook-1080p60"):
-        assert profile in finalize.EXPORT_PROFILES
+        assert profile in audio_master.EXPORT_PROFILES
 
-    cmd = finalize.build_mix_cmd("audio/voice.wav", [], None, -26.0, 5.0, "mix.wav")
+    cmd = audio_master.build_mix_cmd("audio/voice.wav", [], None, -26.0, 5.0, "mix.wav")
     assert "pcm_f32le" in cmd
 
     # Guard ffprobe/ffmpeg media paths against leading '-' option injection
@@ -237,8 +237,8 @@ def test_makefile_and_pyproject_standards():
     mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
     for target in ("test:", "lint:", "compile:", "qc:", "package:"):
         assert target in mk
-    assert "ruff check pipeline/ components/ tests/ template/ videos/ plan/" in mk
-    assert "compileall -q pipeline/ components/ tests/ template/ videos/ plan/" in mk
+    assert "ruff check pipeline/ components/ tests/ videos/ plan/" in mk
+    assert "compileall -q pipeline/ components/ tests/ videos/ plan/" in mk
     assert not re.search(r"(?m)^shorts\b", mk)
     assert "EPISODE" in mk and "EPISODE_DIR          ?= videos/$(EPISODE)" in mk
     pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
@@ -325,8 +325,8 @@ def test_unified_episode_scaffolder_generates_drivers_py_and_no_legacy_anim(tmp_
         title="حلقة اختبارية",
         in_videos=True,
         repo_root=tmp_path,
-        template_root=REPO_ROOT / "template",
     )
+    assert (dest / "episode.json").is_file()
     assert (dest / "chapters" / "shots01_intro.py").is_file()
     assert (dest / "chapters" / "drivers.py").is_file()
     assert not (dest / "chapters" / "anim01_intro.py").exists()
@@ -334,6 +334,72 @@ def test_unified_episode_scaffolder_generates_drivers_py_and_no_legacy_anim(tmp_
     assert (dest / "episode_facts.py").is_file()
     assert (dest / "clips" / ".gitkeep").is_file()
 
+    plugin = episode.load_episode_plugin("ep99-test", repo_root=tmp_path, required=True)
+    assert plugin.slug == "ep99-test"
+    assert len(plugin.chapters) == 1
+
     chapters = build_video.discover_episode_chapters(dest, repo_root=tmp_path)
     assert len(chapters) == 1 and chapters[0][2] == "Chapter01"
+
+
+def test_episode_plugin_contract_cli_new_and_import_boundaries(tmp_path: Path):
+    # 1. template/ and pipeline/finalize.py must be completely deleted
+    assert not (REPO_ROOT / "template").exists()
+    assert not (REPO_ROOT / "pipeline" / "finalize.py").exists()
+
+    # 2. `pipeline.episode new <slug>` generates a complete, valid EpisodePlugin workspace
+    rc = episode.new_episode_main(
+        ["new", "demo-ep", "--title", "حلقة تجريبية", "--repo-root", str(tmp_path)]
+    )
+    assert rc == 0
+    demo_dir = tmp_path / "videos" / "demo-ep"
+    for req_file in (
+        demo_dir / "episode.json",
+        demo_dir / "chapters" / "shots01_intro.py",
+        demo_dir / "chapters" / "drivers.py",
+        demo_dir / "script.txt",
+    ):
+        assert req_file.is_file(), f"Missing scaffolded file: {req_file}"
+    for req_dir in ("clips", "captions", "thumbnails", "audio", "qc"):
+        assert (demo_dir / req_dir).is_dir(), f"Missing scaffolded dir: {req_dir}"
+    demo_plugin = episode.load_episode_plugin("demo-ep", repo_root=tmp_path, required=True)
+    assert demo_plugin.slug == "demo-ep"
+    assert demo_plugin.title_ar == "حلقة تجريبية"
+
+    # 3. videos/iraq-digital-govt/episode.json satisfies full EpisodePlugin contract
+    live_plugin = episode.load_episode_plugin("iraq-digital-govt", repo_root=REPO_ROOT, required=True)
+    assert live_plugin.slug == "iraq-digital-govt"
+    assert len(live_plugin.chapters) == 14
+    assert len(live_plugin.smoke_targets) >= 3
+    assert live_plugin.strict_hold_shot_files == ("shots11_data.py", "shots14_tests.py")
+    assert live_plugin.closing_promise_shot_file == "shots14_tests.py"
+    assert live_plugin.thumbnail.headline_line1 and live_plugin.thumbnail.emblem_path
+    assert live_plugin.media_asset_bases and live_plugin.phone_tiles
+
+    # 4. Zero components/ imports of pipeline and zero sys.path mutations in pipeline/ and components/
+    for py_file in sorted((REPO_ROOT / "components").rglob("*.py")):
+        src = py_file.read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=str(py_file))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "pipeline":
+                pytest.fail(f"Upward import of pipeline in {py_file}: {node.module}")
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert alias.name.split(".")[0] != "pipeline", f"Upward import in {py_file}: {alias.name}"
+        assert 'import_module("pipeline' not in src and "import_module('pipeline" not in src
+
+    for pkg in ("pipeline", "components"):
+        for py_file in sorted((REPO_ROOT / pkg).rglob("*.py")):
+            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr in ("insert", "append")
+                    and isinstance(node.func.value, ast.Attribute)
+                    and node.func.value.attr == "path"
+                    and isinstance(node.func.value.value, ast.Name)
+                    and node.func.value.value.id == "sys"
+                ):
+                    pytest.fail(f"Forbidden sys.path.{node.func.attr}() mutation in {py_file}:{node.lineno}")
 

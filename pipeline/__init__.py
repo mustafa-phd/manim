@@ -32,7 +32,6 @@ _SUBMODULES = frozenset({
     "captions",
     "common",
     "episode",
-    "finalize",
     "localization_and_publish",
     "media_selector",
     "package_delivery",

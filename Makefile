@@ -243,16 +243,16 @@ package:
 		$(if $(QC_JSON),--qc-json $(QC_JSON),)
 
 test:
-	$(PYTHON) -m pytest -v tests/ template/tests/
+	$(PYTHON) -m pytest -v tests/
 
 test-audio:
 	$(PYTHON) -m pytest -v tests/test_suite_pipeline_build.py
 
 lint:
-	ruff check pipeline/ components/ tests/ template/ videos/ plan/
+	ruff check pipeline/ components/ tests/ videos/ plan/
 
 compile:
-	$(PYTHON) -m compileall -q pipeline/ components/ tests/ template/ videos/ plan/
+	$(PYTHON) -m compileall -q pipeline/ components/ tests/ videos/ plan/
 
 qc:
 	$(PYTHON) pipeline/qc_local.py $(if $(EPISODE),--episode $(EPISODE),) $(if $(SHOTS),--shots $(SHOTS),)

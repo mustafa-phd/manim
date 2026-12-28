@@ -38,7 +38,7 @@ manim-new-episode = "pipeline.episode:new_episode_main"
 include = ["components*", "pipeline*"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "template/tests"]
+testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-q"
 
