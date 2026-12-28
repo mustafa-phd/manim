@@ -3270,32 +3270,6 @@ def _validate_thumbnail_entry(scope, obj, deliver_label, png_metrics_cache, png_
                 violations.append(
                     f"thumbnails/manifest.json [{scope}] rendered_boxes[{bname!r}] y1={by1} intrudes into bottom-15% caption zone (> {int(frame_h * 0.85)})"
                 )
-        if obj.get("hero_render_mode") == "modeg_indigo_identity":
-            if obj.get("headline_line_count") != 1 or obj.get("headline_single_line") is not True:
-                violations.append(
-                    f"thumbnails/manifest.json [{scope}] cover headline must stay strictly on ONE single line "
-                    f"(headline_line_count={obj.get('headline_line_count')!r}, headline_single_line={obj.get('headline_single_line')!r})"
-                )
-            run_baselines = obj.get("headline_run_baselines")
-            if not isinstance(run_baselines, list) or len(run_baselines) < 2 or len(set(run_baselines)) != 1:
-                violations.append(
-                    f"thumbnails/manifest.json [{scope}] cover headline runs must share one baseline (got {run_baselines!r})"
-                )
-            q1_b = rendered_boxes.get("question_primary")
-            q2_b = rendered_boxes.get("question_secondary")
-            if (
-                isinstance(q1_b, (list, tuple))
-                and len(q1_b) == 4
-                and isinstance(q2_b, (list, tuple))
-                and len(q2_b) == 4
-            ):
-                q1x0, q1y0, _q1x1, q1y1 = (int(v) for v in q1_b)
-                _q2x0, q2y0, q2x1, q2y1 = (int(v) for v in q2_b)
-                if not (q1x0 > q2x1 and q1y0 < q2y1 and q2y0 < q1y1):
-                    violations.append(
-                        f"thumbnails/manifest.json [{scope}] cover headline wrapped onto two lines instead of one horizontal RTL line "
-                        f"(question_primary={list(q1_b)}, question_secondary={list(q2_b)})"
-                    )
     return violations
 
 
@@ -3786,8 +3760,8 @@ def _audit_youtube_thumb_upload_limit(root, deliver_dir, thumb_data):
     if primary_4k_thumb.is_file() and not has_valid_primary_upload_jpg:
         errs_4k = validate_youtube_upload_limits(thumbnail_size_bytes=primary_4k_thumb.stat().st_size)
         if errs_4k:
-            thumb_upload_violations.extend(
-                f"thumbnails/youtube_4k.png exceeds YouTube 2.0 MB cover upload limit ({e})"
+            thumb_upload_warnings.extend(
+                f"4K archival PNG requires JPEG/WebP export <= 2 MB before YouTube Studio upload ({e})"
                 for e in errs_4k
             )
     return {

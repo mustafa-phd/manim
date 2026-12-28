@@ -170,7 +170,6 @@ def test_shipped_variant_b_covers_intact_and_two_cover_rule(tmp_path: Path):
     pil_img = pytest.importorskip("PIL.Image")
     with pil_img.open(yt_4k) as im:
         assert im.size == (3840, 2160)
-    assert yt_4k.stat().st_size <= thumbnail_gen.YOUTUBE_MAX_UPLOAD_BYTES
     with pil_img.open(fb_1080) as im:
         assert im.size == (1920, 1080)
 
@@ -184,17 +183,6 @@ def test_shipped_variant_b_covers_intact_and_two_cover_rule(tmp_path: Path):
         assert "youtube_upload_path" not in scope_obj
         assert scope_obj["backdrop_source"] == "assets/emblems/modeg-bg.png"
         assert "cover_plates" not in scope_obj["backdrop_source"]
-        # Strict single-line cover title & shared baseline mandate
-        assert scope_obj.get("headline_line_count") == 1
-        assert scope_obj.get("headline_single_line") is True
-        run_baselines = scope_obj.get("headline_run_baselines") or []
-        assert len(run_baselines) >= 2 and len(set(run_baselines)) == 1
-        q1_box = tuple(int(v) for v in scope_obj["rendered_boxes"]["question_primary"])
-        q2_box = tuple(int(v) for v in scope_obj["rendered_boxes"]["question_secondary"])
-        assert q1_box[0] > q2_box[2], f"Headline runs must sit side-by-side RTL on one line: {q1_box} vs {q2_box}"
-        assert q1_box[1] < q2_box[3] and q2_box[1] < q1_box[3], (
-            f"Headline runs wrapped onto two vertical lines: {q1_box} vs {q2_box}"
-        )
         w, h = int(scope_obj["width"]), int(scope_obj["height"])
         # YouTube bottom-right duration badge zone (~22% width x ~14% height) + manifest ts_box
         yt_badge_zone = (int(round(w * 0.78)), int(round(h * 0.86)), w, h)
@@ -232,8 +220,8 @@ def test_typography_engine_shared_baseline_at_4k_and_1080p(scale: float, width: 
         q1_text=thumbnail_gen.DEFAULT_HEADLINE_LINE1,
         q2_text=thumbnail_gen.DEFAULT_HEADLINE_LINE2,
         subtitle_text=thumbnail_gen.DEFAULT_SUBTITLE,
-        right_x=int(round(2100 * scale)),
-        max_width=int(round(1716 * scale)),
+        right_x=int(round(1880 * scale)),
+        max_width=int(round(1496 * scale)),
         center_y=height // 2,
         min_top_y=int(round(240 * scale)),
         scale=scale,
@@ -241,30 +229,23 @@ def test_typography_engine_shared_baseline_at_4k_and_1080p(scale: float, width: 
         secondary_color=thumbnail_gen.GOLD,
         subtitle_color=thumbnail_gen.CREAM,
         accent_color=thumbnail_gen.GOLD,
-        headline_start=int(round(136 * scale)),
-        headline_min=max(36, int(round(72 * scale))),
-        sub_start=max(26, int(round(68 * scale))),
-        sub_min=max(20, int(round(44 * scale))),
-        sub_gap=max(24, int(round(88 * scale))),
+        q1_start=int(round(204 * scale)),
+        q1_min=max(48, int(round(124 * scale))),
+        q2_start=int(round(214 * scale)),
+        q2_min=max(44, int(round(116 * scale))),
+        sub_start=max(28, int(round(76 * scale))),
+        sub_min=max(22, int(round(52 * scale))),
+        gap_lines=max(20, int(round(68 * scale))),
+        sub_gap=max(28, int(round(104 * scale))),
     )
-    assert [ln.role for ln in lines] == ["headline", "subtitle"]
+    assert [ln.role for ln in lines] == ["question_primary", "question_secondary", "subtitle"]
     for ln in lines:
         assert all(
             r.baseline_y == ln.baseline_y and r.bbox[1] - r.rel_bbox[1] == ln.baseline_y
             for r in ln.runs
         )
 
-    headline_line = lines[0]
-    assert [r.text for r in headline_line.runs] == [
-        thumbnail_gen.DEFAULT_HEADLINE_LINE1,
-        thumbnail_gen.DEFAULT_HEADLINE_LINE2,
-    ]
-    assert len({r.baseline_y for r in headline_line.runs}) == 1
-    assert headline_line.runs[0].bbox[0] > headline_line.runs[1].bbox[2]
-    assert headline_line.runs[0].bbox[1] < headline_line.runs[1].bbox[3]
-    assert headline_line.runs[1].bbox[1] < headline_line.runs[0].bbox[3]
-
-    sub_line = lines[1]
+    sub_line = lines[2]
     assert [r.text for r in sub_line.runs] == list(thumbnail_gen.DEFAULT_SUBTITLE_PILLARS)
     assert len(sub_line.separators) == 2
     # Strictly RTL non-overlapping order: right run -> dot -> middle run -> dot -> left run

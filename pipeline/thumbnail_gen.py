@@ -12,8 +12,8 @@ recast 1:1 onto deep platform indigo (`C.BG`) with a crisp pure-white square off
   colors (no inversion, no obsidian glass darkening, no tinting).
 - Thin vertical divider line between the right-side emblem and center-left Arabic text block.
 - Exact official MoDEG right-aligned Arabic RTL display typography (`Noto Kufi Arabic Bold` via Pillow RAQM /
-  HarfBuzz + FriBidi — zero fallback): single-line headline `نحو اقتصاد رقمي وحوكمة ذكية` on one exact
-  horizontal baseline + subtitle pillars row `التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي`.
+  HarfBuzz + FriBidi — zero fallback): `نحو اقتصاد رقمي` / `وحوكمة ذكية` + subtitle pillars row
+  `التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي`.
 - Strictly NO channel logo: forbids `assets/brand/logo_nobg.svg`, `logo_nobg.png`, `logo_final.svg`,
   or any logo compositing.
 - Programmatic WCAG 2.2 AA/AAA contrast verified at pixel level using canonical `theme.py` helpers.
@@ -27,7 +27,6 @@ import io
 import json
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 import threading
@@ -1109,99 +1108,6 @@ def _build_editorial_backdrop(
 # ---------------------------------------------------------------------------
 # Clean Pure-White Square Official Ministry Emblem (Zero Inversion / Zero Tinting)
 # ---------------------------------------------------------------------------
-def _save_optimized_png(
-    rgb_img: Image.Image,
-    dest: Path,
-    *,
-    max_bytes: int | None = None,
-) -> int:
-    """Save a crisp PNG atomically, guaranteeing ``<= max_bytes`` when requested.
-
-    1. Writes lossless compressed PNG (`compress_level=9, optimize=True`).
-    2. When ``max_bytes`` is set and exceeded, optimizes via ``pngquant``
-       (`--quality=80-98 --speed 1 --strip`, explicit timeout) if available,
-       falling back cleanly to portable Pillow 256-color quantization
-       (`FASTOCTREE` / `MEDIANCUT` + `optimize=True`).
-    """
-    dest_path = Path(dest)
-    size_bytes = _atomic_save_pil_image(
-        rgb_img,
-        dest_path,
-        format="PNG",
-        compress_level=9,
-        optimize=True,
-    )
-    if max_bytes is None or size_bytes <= max_bytes:
-        return size_bytes
-
-    pngquant_bin = shutil.which("pngquant")
-    if pngquant_bin:
-        for qual in ("85-98", "75-95", "65-90"):
-            tmp_out: Path | None = None
-            try:
-                with tempfile.NamedTemporaryFile(
-                    dir=dest_path.parent,
-                    prefix=f".{dest_path.name}.pq.",
-                    suffix=".png",
-                    delete=False,
-                ) as fh:
-                    tmp_out = Path(fh.name)
-                res = subprocess.run(
-                    [
-                        pngquant_bin,
-                        f"--quality={qual}",
-                        "--speed",
-                        "1",
-                        "--strip",
-                        "--force",
-                        "--output",
-                        str(tmp_out),
-                        "--",
-                        str(dest_path),
-                    ],
-                    capture_output=True,
-                    check=False,
-                    timeout=60,
-                )
-                if res.returncode == 0 and tmp_out.is_file():
-                    cand_size = tmp_out.stat().st_size
-                    if 0 < cand_size <= max_bytes:
-                        os.chmod(tmp_out, 0o644)
-                        os.replace(tmp_out, dest_path)
-                        tmp_out = None
-                        return cand_size
-            except (subprocess.TimeoutExpired, OSError):
-                pass
-            finally:
-                if tmp_out is not None and tmp_out.exists():
-                    try:
-                        tmp_out.unlink()
-                    except OSError:
-                        pass
-
-    # Portable pure-Pillow palette quantization fallback (zero external CLI dependency)
-    best_bytes: bytes | None = None
-    for colors, method, dither in (
-        (256, Image.Quantize.FASTOCTREE, Image.Dither.FLOYDSTEINBERG),
-        (256, Image.Quantize.MEDIANCUT, Image.Dither.FLOYDSTEINBERG),
-        (256, Image.Quantize.FASTOCTREE, Image.Dither.NONE),
-        (192, Image.Quantize.FASTOCTREE, Image.Dither.NONE),
-        (128, Image.Quantize.FASTOCTREE, Image.Dither.NONE),
-    ):
-        q_img = rgb_img.quantize(colors=colors, method=method, dither=dither)
-        buf = io.BytesIO()
-        q_img.save(buf, format="PNG", compress_level=9, optimize=True)
-        raw = buf.getvalue()
-        if best_bytes is None or len(raw) < len(best_bytes):
-            best_bytes = raw
-        if len(raw) <= max_bytes:
-            return _atomic_write_bytes(dest_path, raw)
-
-    if best_bytes is not None and len(best_bytes) < size_bytes:
-        return _atomic_write_bytes(dest_path, best_bytes)
-    return size_bytes
-
-
 def _load_clean_official_emblem(
     emblem_path: Path,
     max_w: int,
@@ -1384,25 +1290,6 @@ class ArabicCoverTypographyEngine:
         rel = probe.textbbox((0, 0), text, font=font, **self._RAQM_KWARGS)
         return (int(rel[0]), int(rel[1]), int(rel[2]), int(rel[3]))
 
-    def measure_word_space(
-        self,
-        probe: ImageDraw.ImageDraw,
-        runs_text: Sequence[str],
-        font: ImageFont.FreeTypeFont,
-        rels: Sequence[tuple[int, int, int, int]],
-    ) -> int:
-        """Compute native Arabic word-space width between adjacent runs for a given font."""
-        if len(runs_text) < 2:
-            return 0
-        joined = " ".join(runs_text)
-        joined_rel = self.measure_run(probe, joined, font)
-        joined_w = joined_rel[2] - joined_rel[0]
-        runs_w = sum(r[2] - r[0] for r in rels)
-        gaps = len(runs_text) - 1
-        measured = int(round((joined_w - runs_w) / float(gaps)))
-        min_space = max(6, int(round(font.size * 0.24)))
-        return max(min_space, measured)
-
     def fit_line_runs(
         self,
         probe: ImageDraw.ImageDraw,
@@ -1411,32 +1298,19 @@ class ArabicCoverTypographyEngine:
         min_size: int,
         max_width: int,
         *,
-        step: int = 4,
+        step: int = 6,
         dot_radius: int = 0,
         dot_gap: int = 0,
-        join_as_phrase: bool = False,
-    ) -> tuple[ImageFont.FreeTypeFont, list[tuple[int, int, int, int]], int]:
-        """Find the largest Noto Kufi Arabic font size fitting all runs on ONE single horizontal line.
-
-        Returns `(font, rel_bboxes, run_gap)` where `run_gap` is the native inter-run word space
-        when `join_as_phrase=True` (no dots), or `0` when dot separators control spacing.
-        """
+    ) -> tuple[ImageFont.FreeTypeFont, list[tuple[int, int, int, int]]]:
+        """Find the largest Noto Kufi Arabic font size fitting all runs + separators within `max_width`."""
         if not runs_text:
             raise ValueError("fit_line_runs requires at least one text run.")
 
-        sep_total_w = 0 if join_as_phrase else max(0, len(runs_text) - 1) * (2 * dot_gap + 2 * dot_radius)
-
-        def _measure_for_size(size: int) -> tuple[ImageFont.FreeTypeFont, list[tuple[int, int, int, int]], int, int]:
-            font = load_noto_kufi_font(self.font_path, size=size)
-            rels = [self.measure_run(probe, t, font) for t in runs_text]
-            gap = self.measure_word_space(probe, runs_text, font, rels) if join_as_phrase else 0
-            inter_w = max(0, len(runs_text) - 1) * gap if join_as_phrase else sep_total_w
-            total_w = sum(r[2] - r[0] for r in rels) + inter_w
-            return font, rels, gap, total_w
+        sep_total_w = max(0, len(runs_text) - 1) * (2 * dot_gap + 2 * dot_radius)
 
         if start_size <= min_size:
-            font, rels, gap, _ = _measure_for_size(min_size)
-            return font, rels, gap
+            font = load_noto_kufi_font(self.font_path, size=min_size)
+            return font, [self.measure_run(probe, t, font) for t in runs_text]
 
         candidates = list(range(start_size, min_size - 1, -max(1, step)))
         if candidates[-1] != min_size:
@@ -1444,22 +1318,27 @@ class ArabicCoverTypographyEngine:
         candidates.reverse()
 
         lo, hi = 0, len(candidates) - 1
-        best: tuple[ImageFont.FreeTypeFont, list[tuple[int, int, int, int]], int] | None = None
+        best_font: ImageFont.FreeTypeFont | None = None
+        best_rels: list[tuple[int, int, int, int]] | None = None
 
         while lo <= hi:
             mid = (lo + hi) // 2
-            font, rels, gap, total_w = _measure_for_size(candidates[mid])
+            size = candidates[mid]
+            font = load_noto_kufi_font(self.font_path, size=size)
+            rels = [self.measure_run(probe, t, font) for t in runs_text]
+            total_w = sum(r[2] - r[0] for r in rels) + sep_total_w
             if total_w <= max_width:
-                best = (font, rels, gap)
+                best_font = font
+                best_rels = rels
                 lo = mid + 1
             else:
                 hi = mid - 1
 
-        if best is not None:
-            return best
+        if best_font is not None and best_rels is not None:
+            return best_font, best_rels
 
-        font, rels, gap, _ = _measure_for_size(min_size)
-        return font, rels, gap
+        fallback_font = load_noto_kufi_font(self.font_path, size=min_size)
+        return fallback_font, [self.measure_run(probe, t, fallback_font) for t in runs_text]
 
     def layout_line(
         self,
@@ -1472,8 +1351,6 @@ class ArabicCoverTypographyEngine:
         top_y: int,
         fill_hex: str,
         shadow_scale: float,
-        run_colors: Sequence[str] | None = None,
-        run_gap: int = 0,
         dot_hex: str | None = None,
         dot_radius: int = 0,
         dot_gap: int = 0,
@@ -1482,15 +1359,12 @@ class ArabicCoverTypographyEngine:
         min_rel_top = min(r[1] for r in rel_bboxes)
         baseline_y = int(top_y - min_rel_top)
         dot_cy = baseline_y - int(round(abs(min_rel_top) * 0.22))
-        colors = list(run_colors) if run_colors is not None else [fill_hex] * len(runs_text)
-        if len(colors) != len(runs_text):
-            raise ValueError("run_colors length must match runs_text length.")
 
         cur_right = int(right_x)
         runs: list[TextRun] = []
         separators: list[DotSeparator] = []
 
-        for idx, (text, rel, color_hex) in enumerate(zip(runs_text, rel_bboxes, colors)):
+        for idx, (text, rel) in enumerate(zip(runs_text, rel_bboxes)):
             anchor_x = int(cur_right - rel[2])
             bbox = (
                 int(anchor_x + rel[0]),
@@ -1502,7 +1376,7 @@ class ArabicCoverTypographyEngine:
                 TextRun(
                     text=text,
                     font=font,
-                    fill_hex=color_hex,
+                    fill_hex=fill_hex,
                     anchor_x=anchor_x,
                     baseline_y=baseline_y,
                     bbox=bbox,
@@ -1511,20 +1385,17 @@ class ArabicCoverTypographyEngine:
                 )
             )
             cur_right = bbox[0]
-            if idx < len(runs_text) - 1:
-                if dot_hex is not None and dot_radius > 0:
-                    dot_cx = cur_right - dot_gap - dot_radius
-                    separators.append(
-                        DotSeparator(
-                            cx=int(dot_cx),
-                            cy=int(dot_cy),
-                            radius=int(dot_radius),
-                            fill_hex=dot_hex,
-                        )
+            if idx < len(runs_text) - 1 and dot_hex is not None and dot_radius > 0:
+                dot_cx = cur_right - dot_gap - dot_radius
+                separators.append(
+                    DotSeparator(
+                        cx=int(dot_cx),
+                        cy=int(dot_cy),
+                        radius=int(dot_radius),
+                        fill_hex=dot_hex,
                     )
-                    cur_right = dot_cx - dot_radius - dot_gap
-                elif run_gap > 0:
-                    cur_right -= int(run_gap)
+                )
+                cur_right = dot_cx - dot_radius - dot_gap
 
         union_bbox = (
             min(r.bbox[0] for r in runs),
@@ -1558,84 +1429,73 @@ class ArabicCoverTypographyEngine:
         secondary_color: str,
         subtitle_color: str,
         accent_color: str,
-        headline_start: int | None = None,
-        headline_min: int | None = None,
-        q1_start: int | None = None,
-        q1_min: int | None = None,
-        q2_start: int | None = None,
-        q2_min: int | None = None,
-        sub_start: int = 68,
-        sub_min: int = 44,
-        gap_lines: int = 0,
-        sub_gap: int = 88,
+        q1_start: int,
+        q1_min: int,
+        q2_start: int,
+        q2_min: int,
+        sub_start: int,
+        sub_min: int,
+        gap_lines: int,
+        sub_gap: int,
     ) -> list[TypographicLine]:
-        """Measure and lay out the cover typography block with a STRICT single-line main title.
-
-        `q1_text` (primary color) and `q2_text` (secondary color) are always placed right-to-left
-        on ONE single horizontal `headline` line sharing an exact mathematical `baseline_y` (never
-        wrapped onto two lines), followed by the optional single-line `subtitle` pillars row.
-        """
-        _ = (q2_start, q2_min, gap_lines)
-        title_start = headline_start if headline_start is not None else (q1_start if q1_start is not None else int(round(136 * scale)))
-        title_min = headline_min if headline_min is not None else (q1_min if q1_min is not None else max(36, int(round(72 * scale))))
-
-        headline_runs: list[str] = [q1_text]
-        headline_colors: list[str] = [primary_color]
-        if q2_text.strip():
-            headline_runs.append(q2_text)
-            headline_colors.append(secondary_color)
-
-        font_headline, rels_headline, headline_gap = self.fit_line_runs(
-            probe,
-            headline_runs,
-            start_size=title_start,
-            min_size=title_min,
-            max_width=max_width,
-            step=2,
-            join_as_phrase=True,
+        """Measure and lay out the complete 2-or-3-line Arabic cover typography block."""
+        font_q1, rels_q1 = self.fit_line_runs(
+            probe, [q1_text], start_size=q1_start, min_size=q1_min, max_width=max_width, step=6
         )
-        h_headline = max(r[3] for r in rels_headline) - min(r[1] for r in rels_headline)
+        font_q2, rels_q2 = self.fit_line_runs(
+            probe, [q2_text], start_size=q2_start, min_size=q2_min, max_width=max_width, step=6
+        )
+        h1 = rels_q1[0][3] - rels_q1[0][1]
+        h2 = rels_q2[0][3] - rels_q2[0][1]
 
         sub_parts = [
             _prepare_pil_kufi_render_text(normalize_arabic_thumbnail_text(part))
             for part in subtitle_text.split("•")
             if part.strip()
         ]
-        dot_radius = max(3, int(round(8 * scale)))
-        dot_gap = max(12, int(round(40 * scale)))
+        dot_radius = max(3, int(round(9 * scale)))
+        dot_gap = max(14, int(round(46 * scale)))
 
         font_sub: ImageFont.FreeTypeFont | None = None
         rels_sub: list[tuple[int, int, int, int]] = []
         h_sub = 0
         if sub_parts:
-            font_sub, rels_sub, _ = self.fit_line_runs(
+            font_sub, rels_sub = self.fit_line_runs(
                 probe,
                 sub_parts,
                 start_size=sub_start,
                 min_size=sub_min,
                 max_width=max_width,
-                step=2,
+                step=4,
                 dot_radius=dot_radius,
                 dot_gap=dot_gap,
             )
             h_sub = max(r[3] for r in rels_sub) - min(r[1] for r in rels_sub)
 
-        total_text_h = h_headline + (sub_gap + h_sub if sub_parts else 0)
-        headline_top = max(int(min_top_y), int(center_y - total_text_h // 2))
+        total_text_h = h1 + gap_lines + h2 + (sub_gap + h_sub if sub_parts else 0)
+        q1_top = max(int(min_top_y), int(center_y - total_text_h // 2))
 
-        line_headline = self.layout_line(
-            role="headline",
-            runs_text=headline_runs,
-            font=font_headline,
-            rel_bboxes=rels_headline,
+        line_q1 = self.layout_line(
+            role="question_primary",
+            runs_text=[q1_text],
+            font=font_q1,
+            rel_bboxes=rels_q1,
             right_x=right_x,
-            top_y=headline_top,
+            top_y=q1_top,
             fill_hex=primary_color,
-            run_colors=headline_colors,
-            run_gap=headline_gap,
             shadow_scale=scale,
         )
-        lines = [line_headline]
+        line_q2 = self.layout_line(
+            role="question_secondary",
+            runs_text=[q2_text],
+            font=font_q2,
+            rel_bboxes=rels_q2,
+            right_x=right_x,
+            top_y=line_q1.bbox[3] + gap_lines,
+            fill_hex=secondary_color,
+            shadow_scale=scale,
+        )
+        lines = [line_q1, line_q2]
 
         if sub_parts and font_sub is not None:
             line_sub = self.layout_line(
@@ -1644,7 +1504,7 @@ class ArabicCoverTypographyEngine:
                 font=font_sub,
                 rel_bboxes=rels_sub,
                 right_x=right_x,
-                top_y=line_headline.bbox[3] + sub_gap,
+                top_y=line_q2.bbox[3] + sub_gap,
                 fill_hex=subtitle_color,
                 shadow_scale=scale * 0.72,
                 dot_hex=accent_color,
@@ -1752,10 +1612,12 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
 
         text_right_x = safe_box[2]
         text_max_width = safe_box[2] - safe_box[0]
-        headline_start = 76
-        headline_min = 40
+        q1_start = 108 if count_cover_words(q1) <= 2 else 94
+        q2_start = 94 if count_cover_words(q2) <= 3 else 84
+        min_q1, min_q2 = 52, 46
+        gap_lines = 32
         sub_gap = 44
-        sub_start, sub_min = 40, 24
+        sub_start, sub_min = 42, 26
 
         avail_top = (emblem_box[3] + 54) if emblem_box else (safe_box[1] + 40)
         avail_bottom = safe_box[3] - 24
@@ -1763,12 +1625,12 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         block_min_top_y = avail_top
     else:
         scale = width / float(THUMB_WIDTH)  # 1.0 for 4K, 0.5 for 1080p
-        # Right side: commanding pure-white MoDEG emblem panel (~74.1% of frame height, 1460x1600 on 4K)
+        # Right side: commanding pure-white MoDEG emblem panel (~74.1% of frame height, 1480x1600 on 4K)
         # positioned strictly ABOVE the bottom-right YouTube duration badge exclusion zone (ts_box[1])
         # and above the bottom Iraqi flag tricolor bar.
         emblem_h = int(round(1600 * scale))
-        emblem_w = int(round(1460 * scale))
-        emblem_right_x = width - int(round(140 * scale))
+        emblem_w = int(round(1480 * scale))
+        emblem_right_x = width - int(round(180 * scale))
         emblem_clearance = max(12, int(round(30 * scale)))
         emblem_top_y = min(
             int(round(130 * scale)),
@@ -1783,17 +1645,20 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
             panel_height=emblem_h,
         )
 
-        # Center-left: right-aligned single-line Arabic RTL headline + subtitle pillars
+        # Center-left: right-aligned Arabic RTL headline + subtitle pillars matching modeg-bg.png
         emblem_left_x = emblem_box[0] if emblem_box else (emblem_right_x - emblem_w)
-        gap_to_emblem = int(round(140 * scale))
+        gap_to_emblem = int(round(180 * scale))
         text_right_x = emblem_left_x - gap_to_emblem
         text_max_width = max(int(round(640 * scale)), text_right_x - safe_box[0])
 
-        headline_start = int(round(136 * scale))
-        headline_min = max(36, int(round(72 * scale)))
-        sub_gap = max(24, int(round(88 * scale)))
-        sub_start = max(26, int(round(68 * scale)))
-        sub_min = max(20, int(round(44 * scale)))
+        q1_start = int(round((224 if count_cover_words(q1) <= 2 else 204) * scale))
+        q2_start = int(round((214 if count_cover_words(q2) <= 3 else 196) * scale))
+        min_q1 = max(48, int(round(124 * scale)))
+        min_q2 = max(44, int(round(116 * scale)))
+        gap_lines = max(20, int(round(68 * scale)))
+        sub_gap = max(28, int(round(104 * scale)))
+        sub_start = max(28, int(round(76 * scale)))
+        sub_min = max(22, int(round(52 * scale)))
 
         block_center_y = (
             (emblem_box[1] + emblem_box[3]) // 2
@@ -1817,45 +1682,29 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         secondary_color=spec.secondary_color,
         subtitle_color=spec.subtitle_color,
         accent_color=spec.accent_color,
-        headline_start=headline_start,
-        headline_min=headline_min,
+        q1_start=q1_start,
+        q1_min=min_q1,
+        q2_start=q2_start,
+        q2_min=min_q2,
         sub_start=sub_start,
         sub_min=sub_min,
+        gap_lines=gap_lines,
         sub_gap=sub_gap,
     )
 
-    headline_line = planned_lines[0]
-    subtitle_line = planned_lines[1] if len(planned_lines) > 1 else None
-    if len(headline_line.runs) < 2:
-        raise ValueError("Single-line cover headline must contain both primary and secondary runs.")
-    if len({r.baseline_y for r in headline_line.runs}) != 1:
-        raise ValueError(
-            f"Single-line cover headline runs must share one baseline, got {[r.baseline_y for r in headline_line.runs]}."
-        )
-
-    # Sample WCAG 2.2 contrast on clean pre-text background crops first (per run for headline)
-    contrast_report["question_primary"] = float(
-        round(measure_region_contrast(canvas, headline_line.runs[0].bbox, headline_line.runs[0].fill_hex), 2)
-    )
-    contrast_report["question_secondary"] = float(
-        round(measure_region_contrast(canvas, headline_line.runs[1].bbox, headline_line.runs[1].fill_hex), 2)
-    )
-    if subtitle_line is not None:
-        contrast_report["subtitle"] = float(
-            round(measure_region_contrast(canvas, subtitle_line.bbox, subtitle_line.fill_hex), 2)
+    # Sample WCAG 2.2 contrast on clean pre-text background crops first
+    for line in planned_lines:
+        contrast_report[line.role] = float(
+            round(measure_region_contrast(canvas, line.bbox, line.fill_hex), 2)
         )
 
     # Render all planned typographic lines deterministically from the immutable plan
     for line in planned_lines:
         typography.render_line(canvas, line)
+        rendered_boxes[line.role] = line.bbox
 
-    rendered_boxes["headline"] = headline_line.bbox
-    rendered_boxes["question_primary"] = headline_line.runs[0].bbox
-    rendered_boxes["question_secondary"] = headline_line.runs[1].bbox
-    if subtitle_line is not None:
-        rendered_boxes["subtitle"] = subtitle_line.bbox
-
-    headline_box = rendered_boxes["headline"]
+    q1_box = rendered_boxes["question_primary"]
+    q2_box = rendered_boxes["question_secondary"]
     sub_box = rendered_boxes.get("subtitle")
 
     # Center-right vertical divider line between pure-white square emblem and Arabic text block
@@ -1864,9 +1713,9 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     if not is_portrait and emblem_box is not None:
         divider_x = (text_right_x + emblem_box[0]) // 2
         divider_w = max(2, int(round(4 * scale)))
-        div_pad = int(round(72 * scale))
-        div_top = max(safe_box[1], headline_box[1] - div_pad)
-        div_bot = min(safe_box[3], (sub_box[3] if sub_box is not None else headline_box[3]) + div_pad)
+        div_pad = int(round(56 * scale))
+        div_top = max(safe_box[1], q1_box[1] - div_pad)
+        div_bot = min(safe_box[3], (sub_box[3] if sub_box is not None else q2_box[3]) + div_pad)
         div_x0 = max(0, divider_x - divider_w // 2)
         div_x1 = min(width - 1, divider_x + (divider_w - divider_w // 2))
         div_y1 = min(height - 1, div_bot)
@@ -1903,10 +1752,12 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
 
     rgb_final = canvas.convert("RGB")
     out_path = Path(spec.output_path)
-    png_bytes = _save_optimized_png(
+    png_bytes = _atomic_save_pil_image(
         rgb_final,
         out_path,
-        max_bytes=YOUTUBE_MAX_UPLOAD_BYTES if spec.profile == "youtube-4k" else None,
+        format="PNG",
+        compress_level=PNG_COMPRESS_LEVEL,
+        optimize=False,
     )
 
     upload_meta: dict[str, object] = {}
@@ -1947,10 +1798,6 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         ),
         "font_family": REQUIRED_FONT_FAMILY,
         "font_file": font_path.name,
-        "headline_line_count": 1,
-        "headline_single_line": True,
-        "headline_baseline_y": int(headline_line.baseline_y),
-        "headline_run_baselines": [int(r.baseline_y) for r in headline_line.runs],
         "question_count": 2,
         "question_primary": q1,
         "question_secondary": q2,
