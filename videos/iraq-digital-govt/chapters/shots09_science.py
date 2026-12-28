@@ -107,12 +107,12 @@ class S66NoExplanation(ShotScene):
     """Official Gazette Decree Document with animated laser scanline & magnifying '?' lens + flatline silence meter."""
 
     def construct(self):
-        p = plate("empty_office.jpg", darken=0.38, tint=0.52)
+        p = plate("empty_office.jpg", darken=0.36, tint=0.52)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ليش اختفى اسم العلوم؟",
             accent=CORAL,
-            title_size=50,
+            title_size=60,
         )
 
         # RIGHT: Official Gazette Document with Magnifying Glass + Laser Scanline
@@ -125,7 +125,7 @@ class S66NoExplanation(ShotScene):
         ]).arrange(DOWN, buff=0.34)
         doc_inner = VGroup(doc_top, doc_lines).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
         sheet = RoundedRectangle(
-            corner_radius=0.16, width=4.85, height=3.85,
+            corner_radius=0.16, width=4.85, height=3.55,
             fill_color=PANEL_BG, fill_opacity=0.92, stroke_color=GOLD, stroke_width=2.8,
         ).match_x(doc_inner).match_y(doc_inner)
 
@@ -144,7 +144,7 @@ class S66NoExplanation(ShotScene):
         gazette_prop = VGroup(sheet, doc_inner, scanline, magnifier)
 
         # LEFT: Official Silence Flatline Waveform + Concise Statement
-        l_head = ar_title("بلا تفسير رسمي", size=46, color=CORAL, max_width=5.4, alignment="RIGHT", strict_single_line=True)
+        l_head = ar_title("بلا تفسير رسمي", size=38, color=CORAL, max_width=5.4, alignment="RIGHT", strict_single_line=True)
         wave_pts = [
             np.array([2.4, 0.0, 0.0]),
             np.array([1.2, 0.0, 0.0]),
@@ -158,17 +158,17 @@ class S66NoExplanation(ShotScene):
             for i in range(len(wave_pts) - 1)
         ])
         l_body = ar_paragraph(
-            "اختفاء الاسم من الواجهة الرسمية بلا بيان يوضّح السبب",
+            "اختفى الاسم رسمياً بلا بيان يوضّح السبب",
             max_width=5.4,
             size=38,
             color=CREAM,
             alignment="RIGHT",
-            line_buff=0.22,
+            line_buff=0.20,
         )
-        left_unit = rtl_stack(l_head, flatline, l_body, buff=0.30, aligned_edge=RIGHT)
+        left_unit = rtl_stack(l_head, flatline, l_body, buff=0.26, aligned_edge=RIGHT)
 
         comp = rtl_row(gazette_prop, left_unit, buff=0.52)
-        grid.place_in_body(comp, header_mob=hdr, gap=0.22)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.60)
 
         def go(scene):
             x_l = sheet.get_left()[0] + 0.16
@@ -195,12 +195,12 @@ class S67Founded2003(ShotScene):
     """Dynamic 3D/2D Tracked Timeline with Animated Progress Beam & Pulsing Radar Milestone Nodes."""
 
     def construct(self):
-        p = plate("datacenter2.jpg", darken=0.42, tint=0.52)
+        p = plate("datacenter2.jpg", darken=0.34, tint=0.54)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "قصة أقدم بهواي من 2026",
             accent=GOLD,
-            title_size=50,
+            title_size=60,
         )
 
         milestones = [
@@ -233,21 +233,21 @@ class S67Founded2003(ShotScene):
         stems = VGroup()
         labels: list[VGroup] = []
         for idx, (yr, desc, col) in enumerate(milestones):
-            yr_mob = ar(yr, size=62, color=col)
+            yr_mob = ar(yr, size=56, color=col)
             desc_mob = ar_title(desc, size=38, color=CREAM, max_width=5.40, alignment="CENTER", strict_single_line=True)
             if idx == 1:
-                stem = Line(nodes[idx].get_bottom(), nodes[idx].get_bottom() + DOWN * 0.36, color=col, stroke_width=3.0)
-                yr_mob.next_to(stem, DOWN, buff=0.12)
-                desc_mob.next_to(yr_mob, DOWN, buff=0.10)
+                stem = Line(nodes[idx].get_bottom(), nodes[idx].get_bottom() + DOWN * 0.28, color=col, stroke_width=3.0)
+                yr_mob.next_to(stem, DOWN, buff=0.10)
+                desc_mob.next_to(yr_mob, DOWN, buff=0.08)
             else:
-                stem = Line(nodes[idx].get_top(), nodes[idx].get_top() + UP * 0.36, color=col, stroke_width=3.0)
-                desc_mob.next_to(stem, UP, buff=0.10)
-                yr_mob.next_to(desc_mob, UP, buff=0.10)
+                stem = Line(nodes[idx].get_top(), nodes[idx].get_top() + UP * 0.28, color=col, stroke_width=3.0)
+                desc_mob.next_to(stem, UP, buff=0.08)
+                yr_mob.next_to(desc_mob, UP, buff=0.08)
             stems.add(stem)
             labels.append(VGroup(yr_mob, desc_mob))
 
         tl = VGroup(rail_bg, progress_beam, stems, *nodes, *labels, comet)
-        grid.place_in_body(tl, header_mob=hdr, gap=0.22)
+        grid.place_in_body(tl, header_mob=hdr, gap=0.60)
 
         def go(scene):
             scene.play(
@@ -273,13 +273,13 @@ class S68Merged2015(ShotScene):
         hdr = grid.header_zone(
             "دمج 2015 بالتعليم العالي",
             accent=SKY,
-            title_size=50,
+            title_size=60,
         )
 
         portrait = framed_portrait_clean(
             "حيدر العبادي.png",
-            width=2.92,
-            height=4.38,
+            width=2.94,
+            height=4.41,
             border=SKY,
             border_width=10,
             focus=(0.5, 0.22),
@@ -289,28 +289,28 @@ class S68Merged2015(ShotScene):
         _ = RESEARCH_AUTHORITY_STAFF_2015_AR
         hero_num = DecimalNumber(11000, num_decimal_places=0, group_with_commas=True, color=GOLD, font_size=64, mob_class=Text)
         hero_num._final_value = 11000
-        hero_lbl = ar_title("موظف للتعليم العالي", size=38, color=CREAM, max_width=6.4, alignment="RIGHT", strict_single_line=True)
-        top_stat = rtl_stack(hero_num, hero_lbl, buff=0.08, aligned_edge=RIGHT)
+        hero_lbl = ar_title("موظف للتعليم العالي", size=38, color=CREAM, max_width=6.2, alignment="RIGHT", strict_single_line=True)
+        top_stat = rtl_stack(hero_num, hero_lbl, buff=0.10, aligned_edge=RIGHT)
 
         transfer_bar = progress_bar_rtl(
-            "نقل الملاكات من العلوم للتعليم",
+            "نقل الملاكات",
             0.92,
             value_text="2015",
             is_percent=False,
             color=SKY,
-            width=6.45,
-            height=0.20,
+            width=6.15,
+            height=0.18,
             label_size=38,
         )
 
-        seal = _official_seal(radius=0.40, color=CORAL)
-        name_line = ar_title("حيدر العبادي", size=42, color=SKY, max_width=5.2, alignment="RIGHT", strict_single_line=True)
-        sub_line = ar_title("إلغاء الوزارة 2016", size=38, color=CREAM, max_width=5.2, alignment="RIGHT", strict_single_line=True)
+        seal = _official_seal(radius=0.34, color=CORAL)
+        name_line = ar_title("حيدر العبادي", size=38, color=SKY, max_width=5.0, alignment="RIGHT", strict_single_line=True)
+        sub_line = ar_title("إلغاء الوزارة 2016", size=38, color=CREAM, max_width=5.0, alignment="RIGHT", strict_single_line=True)
         seal_txt = rtl_stack(name_line, sub_line, buff=0.08, aligned_edge=RIGHT)
-        seal_row = rtl_row(seal, seal_txt, buff=0.24)
+        seal_row = rtl_row(seal, seal_txt, buff=0.22)
 
-        left_col = Group(top_stat, transfer_bar, seal_row).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
-        grid.speaker_split(portrait, left_col, buff=0.52, header_mob=hdr, gap=0.14)
+        left_col = Group(top_stat, transfer_bar, seal_row).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
+        grid.speaker_split(portrait, left_col, buff=0.56, header_mob=hdr, gap=0.60)
 
         def go(scene):
             scene.play(
@@ -331,7 +331,7 @@ class S69NineYears(ShotScene):
         hdr = grid.header_zone(
             "نحو تسع سنين بلا قانون",
             accent=CORAL,
-            title_size=52,
+            title_size=60,
         )
 
         # Right Anchor: 2015 الدمج
@@ -370,7 +370,7 @@ class S69NineYears(ShotScene):
         bridge_grp = VGroup(bridge_rail, bridge_path, year_ticks, r_dot, l_dot, comet)
 
         timeline = VGroup(top_row, bridge_grp)
-        grid.place_in_body(timeline, header_mob=hdr, gap=0.24)
+        grid.place_in_body(timeline, header_mob=hdr, gap=0.60)
 
         def go(scene):
             scene.play(
@@ -395,7 +395,7 @@ class S70Law17(ShotScene):
         hdr = grid.header_zone(
             "قانون 17… نتيجتان",
             accent=GOLD,
-            title_size=50,
+            title_size=60,
         )
 
         # RIGHT: Open Legislative Statute Folio (قانون 17 · 2024) + Official Seal
@@ -417,19 +417,19 @@ class S70Law17(ShotScene):
 
         # LEFT: Two 3D Rising Legislative Pillars
         def _pillar_item(num: str, title: str, desc: str, col: str) -> tuple[VGroup, Prism]:
-            prism = Prism(dimensions=[0.32, 1.28, 0.24], fill_color=col, fill_opacity=0.95, stroke_width=0)
+            prism = Prism(dimensions=[0.30, 1.18, 0.24], fill_color=col, fill_opacity=0.95, stroke_width=0)
             prism.set_shade_in_3d(False)
-            h_mob = ar_title(f"{num} · {title}", size=42, color=col, max_width=5.4, alignment="RIGHT", strict_single_line=True)
-            d_mob = ar_paragraph(desc, max_width=5.4, size=38, color=CREAM, alignment="RIGHT", line_buff=0.16)
-            txt = rtl_stack(h_mob, d_mob, buff=0.14, aligned_edge=RIGHT)
+            h_mob = ar_title(f"{num} · {title}", size=38, color=col, max_width=5.4, alignment="RIGHT", strict_single_line=True)
+            d_mob = ar_paragraph(desc, max_width=5.4, size=38, color=CREAM, alignment="RIGHT", line_buff=0.14)
+            txt = rtl_stack(h_mob, d_mob, buff=0.12, aligned_edge=RIGHT)
             return rtl_row(prism, txt, buff=0.26), prism
 
         item1, p1 = _pillar_item("1", "تثبيت الدمج", "حسم الدمج بالتعليم العالي رسمياً", TEAL)
         item2, p2 = _pillar_item("2", "هيئة البحث", "تأسيس هيئة البحث بالتعليم العالي", SKY)
-        pillars_col = rtl_stack(item1, item2, buff=0.46, aligned_edge=RIGHT)
+        pillars_col = rtl_stack(item1, item2, buff=0.36, aligned_edge=RIGHT)
 
         comp = rtl_row(law_book, pillars_col, buff=0.52)
-        grid.place_in_body(comp, header_mob=hdr, gap=0.22)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.60)
 
         def go(scene):
             scene.play(
@@ -451,7 +451,7 @@ class S71FourThousand(ShotScene):
         hdr = grid.header_zone(
             "هيئة البحث ما لحگت تستقر",
             accent=GOLD,
-            title_size=50,
+            title_size=60,
         )
 
         # RIGHT: Comparative 3D Dual-Column Bar Chart (2015: 11,000 vs 2026: حوالي 4,000)
@@ -473,21 +473,21 @@ class S71FourThousand(ShotScene):
         chart_grp = VGroup(chart_cols, baseline)
 
         # LEFT: Methodological Note + Gap Indicator
-        l_head = ar_title("ملاحظة منهجية", size=44, color=SKY, max_width=4.7, alignment="RIGHT", strict_single_line=True)
-        l_sub = ar_title("موظف وباحث", size=40, color=GOLD, max_width=4.7, alignment="RIGHT", strict_single_line=True)
+        l_head = ar_title("ملاحظة منهجية", size=38, color=SKY, max_width=4.7, alignment="RIGHT", strict_single_line=True)
+        l_sub = ar_title("موظف وباحث", size=38, color=GOLD, max_width=4.7, alignment="RIGHT", strict_single_line=True)
         l_body = ar_paragraph(
-            "رقما 11 ألف و4 آلاف لسنتين — بلا جدول ملاك منشور",
+            "إحصاءان لسنتين مختلفتين بلا جدول ملاك منشور",
             max_width=4.7,
             size=38,
             color=CREAM,
             alignment="RIGHT",
-            line_buff=0.20,
+            line_buff=0.18,
         )
-        left_unit = rtl_stack(l_head, divider(color=SKY, width=4.4, stroke_width=2.4, opacity=0.7), l_sub, l_body, buff=0.22, aligned_edge=RIGHT)
+        left_unit = rtl_stack(l_head, divider(color=SKY, width=4.4, stroke_width=2.4, opacity=0.7), l_sub, l_body, buff=0.20, aligned_edge=RIGHT)
 
-        vdiv = _ch09_hairline(height=3.60)
-        comp = rtl_row(chart_grp, vdiv, left_unit, buff=0.26)
-        grid.place_in_body(comp, header_mob=hdr, gap=0.20)
+        vdiv = _ch09_hairline(height=3.40)
+        comp = rtl_row(chart_grp, vdiv, left_unit, buff=0.38)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.60)
 
         def go(scene):
             bot_15 = bar_2015.get_bottom()[1]
@@ -522,56 +522,56 @@ class S72Protests(ShotScene):
         hdr = grid.header_zone(
             "احتجاجات الكوادر بالجادرية",
             accent=CORAL,
-            title_size=50,
+            title_size=60,
         )
 
         # RIGHT: Petition Scroll Mockup with Red X-Seal
-        x_ring = Circle(radius=0.30, color=CORAL, fill_color=CORAL, fill_opacity=0.18, stroke_width=3.2)
-        x_l1 = Line(np.array([-0.14, 0.14, 0.0]), np.array([0.14, -0.14, 0.0]), color=CORAL, stroke_width=4.0)
-        x_l2 = Line(np.array([0.14, 0.14, 0.0]), np.array([-0.14, -0.14, 0.0]), color=CORAL, stroke_width=4.0)
+        x_ring = Circle(radius=0.28, color=CORAL, fill_color=CORAL, fill_opacity=0.18, stroke_width=3.2)
+        x_l1 = Line(np.array([-0.13, 0.13, 0.0]), np.array([0.13, -0.13, 0.0]), color=CORAL, stroke_width=4.0)
+        x_l2 = Line(np.array([0.13, 0.13, 0.0]), np.array([-0.13, -0.13, 0.0]), color=CORAL, stroke_width=4.0)
         x_seal = VGroup(x_ring, x_l1, x_l2)
-        r_head = ar_title("أسباب الرفض", size=44, color=CORAL, max_width=3.8, alignment="RIGHT", strict_single_line=True)
-        r_top = rtl_row(x_seal, r_head, buff=0.22)
+        r_head = ar_title("أسباب الرفض", size=38, color=CORAL, max_width=3.8, alignment="RIGHT", strict_single_line=True)
+        r_top = rtl_row(x_seal, r_head, buff=0.20)
         r_body = ar_paragraph(
-            "نقل بلا قانون خاص أو تعديل تشريعي من البرلمان",
+            "نقل بلا قانون خاص أو تعديل برلماني",
             max_width=4.50,
             size=38,
             color=CREAM,
             alignment="RIGHT",
-            line_buff=0.18,
+            line_buff=0.16,
         )
         r_inner = rtl_stack(r_top, divider(color=CORAL, width=4.4, stroke_width=2.0, opacity=0.6), r_body, buff=0.20, aligned_edge=RIGHT)
         scroll_bg = RoundedRectangle(
-            corner_radius=0.16, width=max(5.10, r_inner.width + 0.56), height=max(3.35, r_inner.height + 0.58),
+            corner_radius=0.16, width=max(5.10, r_inner.width + 0.60), height=max(3.15, r_inner.height + 0.60),
             fill_color=PANEL_BG, fill_opacity=0.90, stroke_color=CORAL, stroke_width=2.8,
         )
         r_inner.match_x(scroll_bg).match_y(scroll_bg)
         petition_prop = VGroup(scroll_bg, r_inner)
 
         # LEFT: Dipping Rights & Allowances Stability Meter
-        l_head = ar_title("المخاوف", size=44, color=GOLD, max_width=5.0, alignment="RIGHT", strict_single_line=True)
+        l_head = ar_title("المخاوف", size=38, color=GOLD, max_width=5.0, alignment="RIGHT", strict_single_line=True)
         rights_meter = progress_bar_rtl(
-            "المخصصات والدرجات",
+            "المخصصات",
             0.35,
             value_text="؟",
             is_percent=False,
             color=GOLD,
             width=4.85,
-            height=0.20,
+            height=0.18,
             label_size=38,
         )
         l_body = ar_paragraph(
-            "خشية فقد المخصصات والدرجات بلا جدول ملاك",
+            "خشية ضياع الحقوق بلا جدول ملاك",
             max_width=4.95,
             size=38,
             color=CREAM,
             alignment="RIGHT",
-            line_buff=0.14,
+            line_buff=0.16,
         )
-        left_unit = Group(l_head, rights_meter, l_body).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
+        left_unit = Group(l_head, rights_meter, l_body).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
         comp = rtl_row(petition_prop, left_unit, buff=0.52)
-        grid.place_in_body(comp, header_mob=hdr, gap=0.22)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.60)
 
         def go(scene):
             scene.play(
@@ -587,54 +587,49 @@ class S73PmGuarantee(ShotScene):
     """Large 2:3 Ali al-Zaidi portrait + Official Administrative Directive Document, Signature & Binding Gauge."""
 
     def construct(self):
-        p = bg(
-            A + "baghdad_arches_fix2.jpg",
-            darken=0.36,
-            tint=0.48,
-            scrims=(("top", 0.92, 0.42), ("bottom", 0.95, 0.56)),
-        )
+        p = plate("s86_digital_sovereignty_center.jpg", darken=0.40, tint=0.50)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ضمانة بتوجيه… مو بقانون",
             accent=CORAL,
-            title_size=50,
+            title_size=60,
         )
 
         portrait = framed_portrait_clean(
             "علي الزيدي.png",
-            width=2.66,
-            height=3.99,
+            width=2.76,
+            height=4.14,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.22),
         )
         caption = ar_title("علي الزيدي", size=38, color=GOLD, max_width=3.20, alignment="CENTER", strict_single_line=True)
-        right_unit = Group(portrait, caption).arrange(DOWN, buff=0.14)
+        right_unit = Group(portrait, caption).arrange(DOWN, buff=0.08)
 
-        # LEFT: Official Directive Card + Animated Signature Wave + Binding Strength Bar
-        seal = _official_seal(radius=0.36, color=CORAL)
-        d_head = ar_title("توجيه 28 تشرين الأول", size=44, color=CORAL, max_width=5.8, alignment="RIGHT", strict_single_line=True)
-        top_row = rtl_row(seal, d_head, buff=0.22)
+        # LEFT: Official Directive Header + Concise Explanation + Binding Strength Bar
+        seal = _official_seal(radius=0.34, color=CORAL)
+        d_head = ar_title("توجيه 28 تشرين الأول", size=38, color=CORAL, max_width=5.8, alignment="RIGHT", strict_single_line=True)
+        top_row = rtl_row(seal, d_head, buff=0.20)
         d_body = ar_paragraph(
-            "توجيه إداري ببقاء المخصصات والحقوق — ليس قانوناً ملزماً",
-            max_width=6.60,
+            "توجيه إداري يحفظ المخصصات\nلكنه ليس قانوناً ملزماً",
+            max_width=6.30,
             size=38,
             color=CREAM,
             alignment="RIGHT",
             line_buff=0.16,
         )
         binding_bar = progress_bar_rtl(
-            "قوة الإلزام القانوني",
+            "الإلزام القانوني",
             0.25,
             value_text="إداري",
             is_percent=False,
             color=CORAL,
-            width=6.55,
-            height=0.20,
+            width=6.15,
+            height=0.18,
             label_size=38,
         )
-        left_unit = Group(top_row, d_body, binding_bar).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
-        grid.speaker_split(right_unit, left_unit, buff=0.52, header_mob=hdr, gap=0.16)
+        left_unit = Group(top_row, d_body, binding_bar).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
+        grid.speaker_split(right_unit, left_unit, buff=0.56, header_mob=hdr, gap=0.60)
 
         def go(scene):
             scene.play(
@@ -659,11 +654,11 @@ class S74CourtCase(ShotScene):
         hdr = grid.header_zone(
             "الاختبار القانوني لنقل الهيئة",
             accent=CORAL,
-            title_size=48,
+            title_size=58,
         )
 
         # Center-top Animated Courtroom Justice Scale
-        pillar = Prism(dimensions=[0.18, 1.48, 0.18], fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
+        pillar = Prism(dimensions=[0.18, 1.28, 0.18], fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
         pillar.set_shade_in_3d(False)
         base = Prism(dimensions=[1.55, 0.18, 0.24], fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
         base.set_shade_in_3d(False).next_to(pillar, DOWN, buff=0.0)
@@ -695,8 +690,8 @@ class S74CourtCase(ShotScene):
         vdiv = _ch09_hairline(height=1.10)
         notes_row = rtl_row(r_note, vdiv, l_note, buff=0.38)
 
-        body = VGroup(scale_grp, divider(color=GOLD, width=10.6, stroke_width=2.0, opacity=0.45), notes_row).arrange(DOWN, buff=0.20)
-        grid.place_in_body(body, header_mob=hdr, gap=0.18)
+        body = VGroup(scale_grp, divider(color=GOLD, width=10.6, stroke_width=2.0, opacity=0.45), notes_row).arrange(DOWN, buff=0.18)
+        grid.place_in_body(body, header_mob=hdr, gap=0.60)
 
         def go(scene):
             piv_pt = pivot.get_center().copy()
@@ -728,11 +723,11 @@ class S76ResearchFuture(ShotScene):
         hdr = grid.header_zone(
             "مصير البحث العلمي مفتوح؟",
             accent=GOLD,
-            title_size=48,
+            title_size=60,
         )
 
         # RIGHT: Rising Revenue/Projects 3D Bars (توجه الوزارة)
-        r_head = ar_title("توجه الوزارة", size=44, color=GOLD, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        r_head = ar_title("توجه الوزارة", size=38, color=GOLD, max_width=4.8, alignment="RIGHT", strict_single_line=True)
         rev_bars = VGroup()
         for h_val, col in ((0.62, TEAL), (0.98, SKY), (1.38, GOLD)):
             b = Prism(dimensions=[0.52, h_val, 0.24], fill_color=col, fill_opacity=0.94, stroke_width=0)
@@ -745,7 +740,7 @@ class S76ResearchFuture(ShotScene):
         right_unit = rtl_stack(r_head, rev_chart, r_body, buff=0.24, aligned_edge=RIGHT)
 
         # LEFT: Scientific Research Orbital Atom / Lab Network (التهميش)
-        l_head = ar_title("التهميش", size=44, color=CORAL, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        l_head = ar_title("التهميش", size=38, color=CORAL, max_width=4.8, alignment="RIGHT", strict_single_line=True)
         orb1 = Ellipse(width=2.45, height=0.88, color=CORAL, stroke_width=2.8, stroke_opacity=0.78)
         orb2 = Ellipse(width=2.45, height=0.88, color=VIOLET, stroke_width=2.8, stroke_opacity=0.78).rotate(math.pi / 3.0)
         orb3 = Ellipse(width=2.45, height=0.88, color=SKY, stroke_width=2.8, stroke_opacity=0.78).rotate(-math.pi / 3.0)
@@ -756,9 +751,9 @@ class S76ResearchFuture(ShotScene):
         l_body = ar_title("حصة العلوم غامضة", size=38, color=CREAM, max_width=5.2, alignment="RIGHT", strict_single_line=True)
         left_unit = rtl_stack(l_head, atom_grp, l_body, buff=0.22, aligned_edge=RIGHT)
 
-        vdiv = _ch09_hairline(height=3.40)
+        vdiv = _ch09_hairline(height=3.30)
         comp = rtl_row(right_unit, vdiv, left_unit, buff=0.52, aligned_edge=UP)
-        grid.place_in_body(comp, header_mob=hdr, gap=0.24)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.60)
 
         def go(scene):
             scene.play(
