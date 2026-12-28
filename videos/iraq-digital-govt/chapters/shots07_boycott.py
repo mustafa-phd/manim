@@ -57,7 +57,6 @@ from chapters._helpers import (
     play_pill_rehook as _play_rehook_beat,
 )
 from chapters.shots05_budget import (
-    _SURFACE_CARD,
     _SURFACE_DARK,
     _accent_rail,
     _attach_float,
@@ -67,7 +66,6 @@ from chapters.shots05_budget import (
     _attach_spin,
     _bullet_line,
     _hairline,
-    _offset,
     _orbital_telemetry_ring,
     _takeaway_strip,
 )
@@ -688,7 +686,7 @@ class S52Number950vs590(ShotScene):
             title_size=48,
         )
 
-        def _decree_doc(num_txt: str, sub1: str, sub2: str, stamp_lbl: str, col: str) -> VGroup:
+        def _decree_doc(num_txt: str, sub1: str, sub2: str, col: str) -> VGroup:
             sheet = RoundedRectangle(corner_radius=0.14, width=5.05, height=3.45, fill_color=_SURFACE_DARK, fill_opacity=0.94, stroke_color=col, stroke_width=2.8)
             header_band = Rectangle(width=5.05, height=0.32, fill_color=col, fill_opacity=0.28, stroke_width=0).align_to(sheet, UP)
             head_row = rtl_row(
@@ -699,24 +697,20 @@ class S52Number950vs590(ShotScene):
             b1 = _bullet_line(sub1, col, max_width=4.85, size=38)
             b2 = _bullet_line(sub2, col, max_width=4.85, size=38)
             content = rtl_stack(head_row, _hairline(4.4, col, 0.45), b1, b2, buff=0.20, aligned_edge=RIGHT).next_to(sheet.get_center() + DOWN * 0.06, ORIGIN, buff=0)
-            seal = _offset(Circle(radius=0.40, fill_color=_SURFACE_CARD, fill_opacity=0.95, stroke_color=col, stroke_width=2.4).align_to(sheet, LEFT).align_to(sheet, UP), RIGHT * 0.22 + DOWN * 0.44)
-            seal_t = bignum(stamp_lbl, size=38, color=col).next_to(seal, ORIGIN, buff=0)
-            return VGroup(sheet, header_band, content, seal, seal_t)
+            return VGroup(sheet, header_band, content)
 
-        doc_950 = _decree_doc(CITED_DECISION_AR, "قول الياسري", "غير منشور", "؟", CORAL)
-        doc_590 = _decree_doc(CABINET_DECISION_AR, "القرار المتداول", "سند الوزارة", "✓", TEAL)
+        doc_950 = _decree_doc(CITED_DECISION_AR, "قول الياسري", "غير منشور", CORAL)
+        doc_590 = _decree_doc(CABINET_DECISION_AR, "القرار المتداول", "سند الوزارة", TEAL)
 
-        # Animated digit-swap indicator in center
-        swap_ring = Circle(radius=0.36, fill_color=_SURFACE_CARD, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.6)
-        swap_txt = bignum("⇄", size=40, color=GOLD).next_to(swap_ring, ORIGIN, buff=0)
-        swap_badge = VGroup(swap_ring, swap_txt)
+        # Clean uncircled digit-swap bridge in center (no circle wrapper)
+        swap_txt = bignum("⇄", size=48, color=GOLD)
 
-        split = rtl_row(doc_950, swap_badge, doc_590, buff=0.16)
+        split = rtl_row(doc_950, swap_txt, doc_590, buff=0.22)
         clash = _takeaway_strip("خطأ استشهاد أم وثيقة أخرى لم تُنشر؟", GOLD, width=11.10)
         body = rtl_stack(split, clash, buff=0.28, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.16)
 
-        _attach_pulse_glow(self, swap_ring, base_op=0.78, amp=0.20, freq=2.8)
+        _attach_pulse_glow(self, swap_txt, base_op=0.84, amp=0.14, freq=2.8)
         _attach_float(self, doc_950, amp=0.025, freq=1.4)
         _attach_float(self, doc_590, amp=0.025, freq=1.4, phase=1.5)
 
@@ -726,7 +720,7 @@ class S52Number950vs590(ShotScene):
             [
                 (hdr, "right", "s52.question"),
                 (doc_950, "right", "s52.cited"),
-                (swap_badge, "pop", "s52.clash"),
+                (swap_txt, "pop", "s52.clash"),
                 (doc_590, "right", "s52.published"),
                 (clash, "up", "s52.clash"),
             ],
@@ -1215,8 +1209,8 @@ class S53DTax20CancelledVs10(ShotScene):
             ).next_to(box, ORIGIN, buff=0)
             return VGroup(box, row)
 
-        st_cancel = _status_stamp("✕ 20%", "أُلغيت قضائياً", CORAL)
-        st_draft = _status_stamp("◷ 10%", "مسودة 2027", TEAL)
+        st_cancel = _status_stamp("20%", "أُلغيت قضائياً", CORAL)
+        st_draft = _status_stamp("10%", "مسودة 2027", TEAL)
         stamps_row = rtl_row(st_cancel, st_draft, buff=0.52)
 
         bars = bar_chart_rtl(
