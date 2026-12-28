@@ -41,43 +41,43 @@
     },
     {
       "index": 5,
-      "timestamp": "07:03",
-      "start_seconds": 423,
+      "timestamp": "07:08",
+      "start_seconds": 428,
       "title_ar": "موازنة 2025",
       "title_en": "2025 Budget"
     },
     {
       "index": 6,
-      "timestamp": "09:34",
-      "start_seconds": 574,
+      "timestamp": "09:40",
+      "start_seconds": 580,
       "title_ar": "ولادة الوزارة",
       "title_en": "Birth of the Ministry"
     },
     {
       "index": 7,
-      "timestamp": "11:48",
-      "start_seconds": 708,
+      "timestamp": "11:53",
+      "start_seconds": 713,
       "title_ar": "التصويت وموازنة 2027",
       "title_en": "Vote & 2027 Budget"
     },
     {
       "index": 8,
-      "timestamp": "16:40",
-      "start_seconds": 1000,
+      "timestamp": "16:41",
+      "start_seconds": 1001,
       "title_ar": "هيكل الوزارة",
       "title_en": "Ministry Structure"
     },
     {
       "index": 9,
-      "timestamp": "18:03",
-      "start_seconds": 1083,
+      "timestamp": "18:13",
+      "start_seconds": 1093,
       "title_ar": "أزمة هيئة البحث العلمي",
       "title_en": "Research Council Crisis"
     },
     {
       "index": 10,
-      "timestamp": "20:01",
-      "start_seconds": 1201,
+      "timestamp": "20:11",
+      "start_seconds": 1211,
       "title_ar": "اختبار المعاملة",
       "title_en": "Transaction Test"
     },
@@ -90,8 +90,8 @@
     },
     {
       "index": 12,
-      "timestamp": "24:11",
-      "start_seconds": 1451,
+      "timestamp": "24:10",
+      "start_seconds": 1450,
       "title_ar": "مؤيدو الوزارة",
       "title_en": "Ministry Supporters"
     },
@@ -104,10 +104,10 @@
     },
     {
       "index": 14,
-      "timestamp": "27:08",
-      "start_seconds": 1628,
-      "title_ar": "الخاتمة",
-      "title_en": "Outro"
+      "timestamp": "27:12",
+      "start_seconds": 1632,
+      "title_ar": "الاختبارات الثلاثة",
+      "title_en": "Three Practical Tests"
     }
   ],
   "chapters_en": [
@@ -137,38 +137,38 @@
     },
     {
       "index": 5,
-      "timestamp": "07:03",
-      "start_seconds": 423,
+      "timestamp": "07:08",
+      "start_seconds": 428,
       "title": "2025 Budget"
     },
     {
       "index": 6,
-      "timestamp": "09:34",
-      "start_seconds": 574,
+      "timestamp": "09:40",
+      "start_seconds": 580,
       "title": "Birth of the Ministry"
     },
     {
       "index": 7,
-      "timestamp": "11:48",
-      "start_seconds": 708,
+      "timestamp": "11:53",
+      "start_seconds": 713,
       "title": "Vote & 2027 Budget"
     },
     {
       "index": 8,
-      "timestamp": "16:40",
-      "start_seconds": 1000,
+      "timestamp": "16:41",
+      "start_seconds": 1001,
       "title": "Ministry Structure"
     },
     {
       "index": 9,
-      "timestamp": "18:03",
-      "start_seconds": 1083,
+      "timestamp": "18:13",
+      "start_seconds": 1093,
       "title": "Research Council Crisis"
     },
     {
       "index": 10,
-      "timestamp": "20:01",
-      "start_seconds": 1201,
+      "timestamp": "20:11",
+      "start_seconds": 1211,
       "title": "Transaction Test"
     },
     {
@@ -179,8 +179,8 @@
     },
     {
       "index": 12,
-      "timestamp": "24:11",
-      "start_seconds": 1451,
+      "timestamp": "24:10",
+      "start_seconds": 1450,
       "title": "Ministry Supporters"
     },
     {
@@ -191,12 +191,12 @@
     },
     {
       "index": 14,
-      "timestamp": "27:08",
-      "start_seconds": 1628,
-      "title": "Outro"
+      "timestamp": "27:12",
+      "start_seconds": 1632,
+      "title": "Three Practical Tests"
     }
   ],
-  "chapters_en_text": "00:00 Intro\n01:59 The Goals\n03:36 National Cloud\n04:29 The Math\n07:03 2025 Budget\n09:34 Birth of the Ministry\n11:48 Vote & 2027 Budget\n16:40 Ministry Structure\n18:03 Research Council Crisis\n20:01 Transaction Test\n22:55 Power Struggle\n24:11 Ministry Supporters\n25:29 GTMI 2025 Index\n27:08 Outro",
+  "chapters_en_text": "00:00 Intro\n01:59 The Goals\n03:36 National Cloud\n04:29 The Math\n07:08 2025 Budget\n09:40 Birth of the Ministry\n11:53 Vote & 2027 Budget\n16:41 Ministry Structure\n18:13 Research Council Crisis\n20:11 Transaction Test\n22:55 Power Struggle\n24:10 Ministry Supporters\n25:29 GTMI 2025 Index\n27:12 Three Practical Tests",
   "captions_sync": {
     "ok": true,
     "ar_cue_count": 403,
