@@ -551,3 +551,84 @@ def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
             assert "central bank of iraq" in rec["attribution"].lower()
 
 
+def test_wave30h_official_2x3_portraits_and_kufam_cover_font(tmp_path: Path):
+    """Wave 30H: exact 2:3 portrait framing alignment and configurable Kufam cover font."""
+    from components.realmedia import (
+        DEFAULT_PORTRAIT_HEIGHT,
+        DEFAULT_PORTRAIT_WIDTH,
+        PORTRAIT_ASPECT_RATIO,
+        resolve_portrait_dimensions,
+    )
+    from pipeline import thumbnail_gen
+
+    assert abs(PORTRAIT_ASPECT_RATIO - (2.0 / 3.0)) < 1e-9
+    assert abs((DEFAULT_PORTRAIT_WIDTH / DEFAULT_PORTRAIT_HEIGHT) - (2.0 / 3.0)) < 1e-6
+
+    w_def, h_def = resolve_portrait_dimensions()
+    assert abs((w_def / h_def) - (2.0 / 3.0)) < 1e-6
+    w_from_h, h_from_h = resolve_portrait_dimensions(height=4.5)
+    assert abs(w_from_h - 3.0) < 1e-6 and abs(h_from_h - 4.5) < 1e-6
+    w_from_w, h_from_w = resolve_portrait_dimensions(width=2.6)
+    assert abs(w_from_w - 2.6) < 1e-6 and abs(h_from_w - 3.9) < 1e-6
+
+    # Kufam cover font configurability: iraq-digital-govt -> Kufam; other episodes -> Noto Kufi Arabic
+    assert thumbnail_gen.resolve_episode_cover_font_family("iraq-digital-govt") == "Kufam"
+    spec_iq = thumbnail_gen.build_canonical_cover_spec(episode="iraq-digital-govt")
+    assert spec_iq.font_family == "Kufam"
+
+    fake_ep_dir = tmp_path / "videos" / "other-ep"
+    fake_ep_dir.mkdir(parents=True)
+    (fake_ep_dir / "episode.json").write_text(
+        json.dumps(
+            {
+                "slug": "other-ep",
+                "title_ar": "حلقة تجريبية",
+                "output_stem": "other_ep",
+                "script_filename": "script.txt",
+                "chapters": [{"index": 1, "driver": "ch01.py", "scene": "Ch01Scene", "title_ar": "مقدمة"}],
+                "thumbnail": {
+                    "headline": "عنوان تجريبي",
+                    "subtitle": "وصف فرعي",
+                    "kicker": "تحليل",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert (
+        thumbnail_gen.resolve_episode_cover_font_family("other-ep", repo_root=tmp_path)
+        == thumbnail_gen.REQUIRED_FONT_FAMILY
+    )
+
+    pytest.importorskip("manim")
+    from PIL import Image
+
+    from components.cards import equalize_card_heights
+    from components.realmedia import framed_portrait, framed_portrait_pair
+    from components.shot_helpers import mobile_portrait_card
+
+    p_img = tmp_path / "official_portrait_2x3.png"
+    Image.new("RGB", (1024, 1536), (34, 48, 72)).save(p_img)
+
+    card_single = framed_portrait(p_img.name, people_dir=tmp_path)
+    assert abs((card_single.width / card_single.height) - (2.0 / 3.0)) < 0.02
+
+    pair = framed_portrait_pair([p_img.name, p_img.name], people_dir=tmp_path)
+    assert abs(pair[0].width - pair[1].width) < 1e-3
+    assert abs(pair[0].height - pair[1].height) < 1e-3
+    assert abs((pair[0].width / pair[0].height) - (2.0 / 3.0)) < 0.02
+
+    # equalize_card_heights preserves portrait aspect ratio isotropically when target_height is given
+    c_a = framed_portrait(p_img.name, width=2.4, height=None, people_dir=tmp_path)
+    c_b = framed_portrait(p_img.name, width=3.0, height=None, people_dir=tmp_path)
+    equalize_card_heights([c_a, c_b], target_height=4.2)
+    assert abs(c_a.height - c_b.height) < 1e-3
+    assert abs((c_a.width / c_a.height) - (2.0 / 3.0)) < 0.02
+    assert abs((c_b.width / c_b.height) - (2.0 / 3.0)) < 0.02
+
+    import inspect
+    mob_sig = inspect.signature(mobile_portrait_card)
+    assert abs((mob_sig.parameters["width"].default / mob_sig.parameters["height"].default) - (2.0 / 3.0)) < 1e-6
+
+
+

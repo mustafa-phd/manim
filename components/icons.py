@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 _REPO_ROOT_STR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 _ICONS_ROOT_STR = os.path.join(_REPO_ROOT_STR, "assets", "icons")
 SUPPORTED_PACKS = ("bootstrap", "fa_pro", "material")
+PAIRED_ICON_SCALE = 4.0 / 3.0
 
 _PACK_DEFAULT_STYLES = {
     "bootstrap": ("",),
@@ -814,6 +815,39 @@ def load_icon(
     return mob
 
 
+def paired_icon_height(
+    text_mobj,
+    *,
+    scale: float = PAIRED_ICON_SCALE,
+    min_height: float = 0.42,
+    max_height: float | None = None,
+) -> float:
+    """Compute styled icon/badge height sized 1/3 larger (`4/3 ~= 1.33x`) than paired text.
+
+    Accepts a Manim text mobject (single-line or multi-line wrapped VGroup) or a numeric
+    line height, and clamps the result cleanly within `[min_height, max_height]` so icons
+    never collide or overflow card/safe-area bounds. Headless-safe (zero Manim import).
+    """
+    if isinstance(text_mobj, (int, float)) and not isinstance(text_mobj, bool):
+        base_h = float(text_mobj)
+    else:
+        line_h = getattr(text_mobj, "_line_height", None)
+        if line_h is not None and float(line_h) > 0:
+            base_h = float(line_h)
+        elif getattr(text_mobj, "_is_multiline_text", False) and getattr(text_mobj, "submobjects", None):
+            base_h = max(float(getattr(sub, "height", 0.0)) for sub in text_mobj.submobjects)
+        else:
+            base_h = float(getattr(text_mobj, "height", 0.0))
+    if base_h <= 0.0:
+        base_h = 0.45
+    target = base_h * float(scale)
+    if min_height is not None:
+        target = max(float(min_height), target)
+    if max_height is not None:
+        target = min(float(max_height), target)
+    return float(target)
+
+
 def simple_icon(
     name: str,
     color: str | None = None,
@@ -855,6 +889,8 @@ def __getattr__(name: str):
 __all__ = [
     "ICONS_ROOT",
     "SUPPORTED_PACKS",
+    "PAIRED_ICON_SCALE",
+    "paired_icon_height",
     "index_icons",
     "resolve_icon_path",
     "sanitize_svg_markup",

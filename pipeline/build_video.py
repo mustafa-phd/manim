@@ -3217,8 +3217,10 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
         except ValueError as exc:
             parser.error(str(exc))
         if (args.master or args.render_8k) and not args.video:
-            ext = ".mov" if args.mezzanine_codec == "prores" else ".mkv"
-            planned_src = ctx["ep_build_dir"] / f"{ctx['ep_stem']}_master_mezzanine{ext}"
+            planned_mode = "8k" if args.render_8k else "master"
+            planned_src = resolve_mezzanine_path(
+                ctx["ep_build_dir"], ctx["ep_stem"], mode=planned_mode, mezzanine_codec=args.mezzanine_codec,
+            )
             plan["skip_lossy_finalize"] = True
             plan["cleanup_intermediates"] = not bool(args.keep_intermediates)
         else:
@@ -3287,10 +3289,25 @@ def _handle_prep_stages(args: argparse.Namespace, _parser: argparse.ArgumentPars
         )
 
 
+def resolve_mezzanine_path(
+    ep_build_dir: Path | str,
+    ep_stem: str,
+    *,
+    mode: str = "master",
+    mezzanine_codec: str = "ffv1",
+) -> Path:
+    """Return resolution-tagged lossless mezzanine path (`*_4k` vs `*_8k`) so 4K and 8K builds never collide."""
+    mode_norm = str(mode or "master").strip().lower()
+    res_tag = "8k" if mode_norm in ("8k", "8k60", "youtube-8k60", "master-8k") else "4k"
+    ext = ".mov" if mezzanine_codec == "prores" else ".mkv"
+    return Path(ep_build_dir) / f"{ep_stem}_master_mezzanine_{res_tag}{ext}"
+
+
 def _prepare_profile_audio_mix(
     args: argparse.Namespace, ctx: dict[str, Any], ref_video: Path, timeline_src: Any, merged_tl: dict | None, suffix: str,
 ) -> Path:
     out_audio = Path(args.voice)
+    ctx["profile_audio_is_mixed_wav"] = False
     profile_sounds = _load_profile_mix_sounds(timeline_src, merged_tl)
     if args.music or profile_sounds:
         tmp_mix_wav = ctx["ep_build_dir"] / f".{ref_video.stem}_{suffix}.wav"
@@ -3306,6 +3323,7 @@ def _prepare_profile_audio_mix(
             tmp_mix_wav.unlink(missing_ok=True)
             raise
         out_audio = tmp_mix_wav
+        ctx["profile_audio_is_mixed_wav"] = True
         if not args.keep_intermediates:
             ctx["temp_intermediates"].append(tmp_mix_wav)
     return out_audio
@@ -3355,8 +3373,9 @@ def _handle_render_stages(args: argparse.Namespace, parser: argparse.ArgumentPar
                 alignment_path=args.alignment, episode=args.episode, lossless=bool(args.lossless_intermediates),
             )
             if mode in ("master", "8k"):
-                ext = ".mov" if args.mezzanine_codec == "prores" else ".mkv"
-                mezz_out = ctx["ep_build_dir"] / f"{ctx['ep_stem']}_master_mezzanine{ext}"
+                mezz_out = resolve_mezzanine_path(
+                    ctx["ep_build_dir"], ctx["ep_stem"], mode=mode, mezzanine_codec=args.mezzanine_codec,
+                )
                 concat_chapters_crossfade(vids, mezz_out, mezzanine=True, mezzanine_codec=args.mezzanine_codec)
                 merged_tl, merged_tl_path = build_master_sfx_timeline(chapter_videos=vids, episode=args.episode)
                 print(f"[build_video] assembled lossless mezzanine ({args.mezzanine_codec}): {mezz_out} (sfx={len(merged_tl['sounds'])} cues -> {merged_tl_path.name})")
@@ -3516,7 +3535,12 @@ def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentPa
         export_kwargs["two_pass"] = True
     if args.tts_mastering:
         export_kwargs["tts_mastering"] = True
-    if args.voice_pcm:
+    # Already-mixed stereo WAV audio from _prepare_profile_audio_mix (or any .wav RIFF container)
+    # must be passed as a standard WAV input, never treated as mono raw PCM.
+    is_mixed_wav = bool(ctx.get("profile_audio_is_mixed_wav"))
+    if not is_mixed_wav and resolved_audio is not None:
+        is_mixed_wav = audio_master._is_riff_wav_file(Path(resolved_audio))
+    if args.voice_pcm and not is_mixed_wav:
         export_kwargs["voice_pcm"] = True
     try:
         exported = audio_master.export_for_profile(src_video, export_out, args.profile, **export_kwargs)

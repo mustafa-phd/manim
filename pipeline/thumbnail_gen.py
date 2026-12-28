@@ -11,9 +11,10 @@ recast 1:1 onto deep platform indigo (`C.BG`) with a crisp pure-white square off
   the right side inside a clean, crisp pure-white square (`clean_white_square`) with authentic official
   colors (no inversion, no obsidian glass darkening, no tinting).
 - Thin vertical divider line between the right-side emblem and center-left Arabic text block.
-- Exact official MoDEG right-aligned Arabic RTL display typography (`Kufam` via Pillow RAQM /
-  HarfBuzz + FriBidi — zero fallback, exclusive to cover typography): `نحو اقتصاد رقمي` /
-  `وحوكمة ذكية` + subtitle pillars row `التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي`.
+- Configurable per-episode Arabic RTL display typography (loaded from `videos/<slug>/episode.json`
+  `thumbnail.font_family`, e.g. `Kufam` for `iraq-digital-govt` matching the official Ministry cover,
+  defaulting to `Noto Kufi Arabic` for future episodes — Pillow RAQM / HarfBuzz + FriBidi, zero fallback):
+  `نحو اقتصاد رقمي` / `وحوكمة ذكية` + subtitle pillars row `التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي`.
 - Strictly NO channel logo: forbids `assets/brand/logo_nobg.svg`, `logo_nobg.png`, `logo_final.svg`,
   or any logo compositing.
 - Programmatic WCAG 2.2 AA/AAA contrast verified at pixel level using canonical `theme.py` helpers.
@@ -646,32 +647,146 @@ def measure_region_contrast(
 
 # ---------------------------------------------------------------------------
 # Font & Arabic Text Preparation (Pillow RAQM / HarfBuzz + FriBidi)
-# Cover typography uses Kufam exclusively to match the official MoDEG cover.
+# Defaults to Noto Kufi Arabic; episodes may override via thumbnail.font_family
+# (e.g., Kufam specifically for iraq-digital-govt to match the Ministry cover).
 # ---------------------------------------------------------------------------
-COVER_FONT_FAMILY = "Kufam"
-REQUIRED_FONT_FAMILY = COVER_FONT_FAMILY
-BUNDLED_KUFAM_FONT = REPO_ROOT / "assets" / "fonts" / "Kufam[wght].ttf"
+REQUIRED_FONT_FAMILY = AR_FONT
+DEFAULT_COVER_FONT_FAMILY = (
+    _EPISODE_THUMB.font_family
+    if (_EPISODE_THUMB is not None and _EPISODE_THUMB.font_family)
+    else REQUIRED_FONT_FAMILY
+)
 DEFAULT_SUBPROCESS_TIMEOUT = 30
 
 
-def _is_valid_kufam_path(path: Path) -> bool:
-    return path.is_file() and "kufam" in path.name.lower()
+def resolve_episode_cover_font_family(
+    episode: str | Path | None = None,
+    *,
+    repo_root: Path = REPO_ROOT,
+) -> str:
+    """Resolve the configured cover font family from ``videos/<episode>/episode.json``.
+
+    Returns ``thumbnail.font_family`` when configured for an episode (e.g. ``Kufam``
+    for ``iraq-digital-govt``) and defaults cleanly to ``Noto Kufi Arabic`` for
+    episodes without an explicit cover font override.
+    """
+    plugin = _load_episode_plugin(episode, repo_root=repo_root, required=False)
+    if plugin is not None and plugin.thumbnail.font_family:
+        return plugin.thumbnail.font_family
+    return REQUIRED_FONT_FAMILY
 
 
-def resolve_kufam_font(
+def _is_valid_noto_kufi_path(path: Path) -> bool:
+    return path.is_file() and "notokufiarabic" in path.name.lower()
+
+
+def _normalized_font_token(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(name or "").lower())
+
+
+def resolve_cover_font_bold(
+    font_family: str | None = None,
     search_paths: Sequence[Path] | None = None,
 ) -> Path:
-    """Strictly locate the Kufam TrueType font for cover typography (zero fallback allowed)."""
-    candidates = (
-        tuple(Path(p) for p in search_paths)
-        if search_paths is not None
-        else (
-            BUNDLED_KUFAM_FONT,
-            REPO_ROOT / "assets" / "fonts" / "Kufam-Bold.ttf",
-        )
+    """Resolve the Bold TrueType/OpenType font file for a configured cover ``font_family``."""
+    family = str(font_family or REQUIRED_FONT_FAMILY).strip() or REQUIRED_FONT_FAMILY
+    if family.lower() == REQUIRED_FONT_FAMILY.lower():
+        return resolve_noto_kufi_bold(search_paths=search_paths)
+
+    token = _normalized_font_token(family)
+    candidates: list[Path] = []
+    if search_paths is not None:
+        candidates.extend(Path(p) for p in search_paths)
+    fonts_dir = REPO_ROOT / "assets" / "fonts"
+    if fonts_dir.is_dir():
+        candidates.extend(sorted(fonts_dir.glob("*.ttf")))
+        candidates.extend(sorted(fonts_dir.glob("*.otf")))
+
+    matching = [
+        p for p in candidates
+        if p.is_file() and token and token in _normalized_font_token(p.stem)
+    ]
+    if matching:
+        bold_matches = [p for p in matching if "bold" in p.stem.lower()]
+        return bold_matches[0] if bold_matches else matching[0]
+
+    try:
+        out = subprocess.check_output(
+            ["fc-match", "-f", "%{family}\t%{file}\n", f"{family}:style=Bold"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=DEFAULT_SUBPROCESS_TIMEOUT,
+        ).strip()
+    except Exception as exc:
+        raise FileNotFoundError(
+            f"Cover font family {family!r} Bold font not found (fc-match unavailable: {exc})."
+        ) from exc
+
+    if "\t" in out:
+        raw_family, raw_file = out.split("\t", 1)
+        families = [f.strip().lower() for f in raw_family.split(",") if f.strip()]
+        matched = Path(raw_file.strip())
+        if family.lower() in families and matched.is_file():
+            return matched
+
+    raise FileNotFoundError(
+        f"Cover font family {family!r} Bold font not found (fontconfig resolved {out!r})."
     )
-    for candidate in candidates:
-        if _is_valid_kufam_path(candidate):
+
+
+def load_cover_font(
+    font_path: Path,
+    size: int,
+    *,
+    font_family: str | None = None,
+    weight: int = 700,
+) -> ImageFont.FreeTypeFont:
+    """Load a verified TrueType/OpenType Arabic cover font with Pillow RAQM shaping and caching."""
+    family = str(font_family or REQUIRED_FONT_FAMILY).strip() or REQUIRED_FONT_FAMILY
+    path = Path(font_path)
+    if family.lower() == REQUIRED_FONT_FAMILY.lower():
+        return load_noto_kufi_font(path, size)
+
+    _require_pillow()
+    weight_int = int(weight)
+    cache_key = (str(path), int(size), weight_int)
+    with _FONT_CACHE_LOCK:
+        cached = _FONT_CACHE.get(cache_key)
+    if cached is not None:
+        return cached  # type: ignore[return-value]
+    if not path.is_file():
+        raise FileNotFoundError(f"Cover font file does not exist: {path}")
+    font = ImageFont.truetype(str(path), size=int(size), layout_engine=ImageFont.Layout.RAQM)
+    try:
+        axes = font.get_variation_axes()
+        if axes:
+            axis = axes[0]
+            clamped = max(int(axis.get("minimum", 400)), min(int(axis.get("maximum", 900)), weight_int))
+            font.set_variation_by_axes([clamped])
+    except (AttributeError, OSError, ValueError):
+        pass
+    loaded_family = str(font.getname()[0] or "").strip()
+    if loaded_family.lower() != family.lower():
+        raise ValueError(
+            f"Cover font mismatch: loaded {loaded_family!r} from {path}, expected {family!r}."
+        )
+    with _FONT_CACHE_LOCK:
+        if len(_FONT_CACHE) >= 128:
+            _FONT_CACHE.clear()
+        _FONT_CACHE[cache_key] = font
+    return font
+
+
+def resolve_noto_kufi_bold(
+    search_paths: Sequence[Path] | None = None,
+) -> Path:
+    """Strictly locate NotoKufiArabic-Bold.ttf on the system (zero fallback allowed)."""
+    if search_paths is None:
+        return Path(resolve_kufi_font_path("Bold"))
+
+    for p in tuple(search_paths):
+        candidate = Path(p)
+        if _is_valid_noto_kufi_path(candidate):
             return candidate
     try:
         out = subprocess.check_output(
@@ -682,59 +797,47 @@ def resolve_kufam_font(
         ).strip()
     except Exception as exc:
         raise FileNotFoundError(
-            f"Strict cover font requirement failed: {REQUIRED_FONT_FAMILY!r} font not found "
-            f"(bundled {BUNDLED_KUFAM_FONT} missing and fc-match unavailable: {exc})."
+            f"Strict font requirement failed: {REQUIRED_FONT_FAMILY!r} Bold font not found "
+            f"(fc-match unavailable: {exc}). Install `fonts-noto-core`."
         ) from exc
 
     if "\t" in out:
         raw_family, raw_file = out.split("\t", 1)
         families = [f.strip().lower() for f in raw_family.split(",") if f.strip()]
         matched = Path(raw_file.strip())
-        if REQUIRED_FONT_FAMILY.lower() in families and _is_valid_kufam_path(matched):
+        if REQUIRED_FONT_FAMILY.lower() in families and _is_valid_noto_kufi_path(matched):
             return matched
 
     raise FileNotFoundError(
-        f"Strict cover font requirement failed: {REQUIRED_FONT_FAMILY!r} font not found "
-        f"(fontconfig resolved {out!r}). Fallback to any non-Kufam or default bitmap font is forbidden."
+        f"Strict font requirement failed: {REQUIRED_FONT_FAMILY!r} Bold font not found "
+        f"(fontconfig resolved {out!r}). Fallback to any non-Kufi or default bitmap font is forbidden."
     )
 
 
-def load_kufam_font(
-    font_path: Path,
-    size: int,
-    *,
-    weight: int = 700,
-) -> ImageFont.FreeTypeFont:
-    """Strictly load the Kufam TrueType font via Pillow RAQM with variable weight caching."""
+def load_noto_kufi_font(font_path: Path, size: int) -> ImageFont.FreeTypeFont:
+    """Strictly load a Noto Kufi Arabic TrueType font via canonical load_kufi_pil_font() with caching."""
     _require_pillow()
     path = Path(font_path)
-    weight_int = int(weight)
-    cache_key = (str(path), int(size), weight_int)
+    cache_key = (str(path), int(size), 700)
     with _FONT_CACHE_LOCK:
         cached = _FONT_CACHE.get(cache_key)
     if cached is not None:
         return cached  # type: ignore[return-value]
     if not path.is_file():
         raise FileNotFoundError(
-            f"Strict cover font requirement failed: font file does not exist: {path}"
+            f"Strict font requirement failed: font file does not exist: {path}"
         )
-    if not _is_valid_kufam_path(path):
+    if not _is_valid_noto_kufi_path(path):
         raise ValueError(
-            f"Strict cover font requirement violated: font file {path.name!r} is not {REQUIRED_FONT_FAMILY!r}."
+            f"Strict font requirement violated: font file {path.name!r} is not {REQUIRED_FONT_FAMILY!r}."
         )
-    font = ImageFont.truetype(str(path), size=int(size), layout_engine=ImageFont.Layout.RAQM)
-    try:
-        axes = font.get_variation_axes()
-        if axes:
-            axis = axes[0]
-            clamped = max(int(axis.get("minimum", 400)), min(int(axis.get("maximum", 900)), weight_int))
-            font.set_variation_by_axes([clamped])
-    except (AttributeError, OSError, ValueError):
-        pass
+    stem_parts = path.stem.split("-", 1)
+    weight = stem_parts[1] if len(stem_parts) == 2 and stem_parts[1] else "Bold"
+    font = load_kufi_pil_font(size=size, weight=weight)
     loaded_family = font.getname()[0]
     if loaded_family != REQUIRED_FONT_FAMILY:
         raise ValueError(
-            f"Strict cover font requirement violated: loaded font family {loaded_family!r} from {path}, "
+            f"Strict font requirement violated: loaded font family {loaded_family!r} from {path}, "
             f"expected {REQUIRED_FONT_FAMILY!r}."
         )
     with _FONT_CACHE_LOCK:
@@ -742,11 +845,6 @@ def load_kufam_font(
             _FONT_CACHE.clear()
         _FONT_CACHE[cache_key] = font
     return font
-
-
-# Backward-compatible aliases (cover typography exclusively uses Kufam)
-resolve_noto_kufi_bold = resolve_kufam_font
-load_noto_kufi_font = load_kufam_font
 
 
 def normalize_arabic_thumbnail_text(text: str) -> str:
@@ -805,6 +903,7 @@ class ThumbnailSpec:
     icon_path: str | None = None
     secondary_icon_path: str | None = None
     backdrop_image_path: str | None = None
+    font_family: str = REQUIRED_FONT_FAMILY
     include_logo: bool = False  # Strictly forbidden — enforced below
 
     def __post_init__(self) -> None:
@@ -901,6 +1000,8 @@ def build_canonical_cover_spec(
     profile: str = DEFAULT_COVER_PROFILE,
     output_path: Path | None = None,
     upload_output_path: Path | None = None,
+    episode: str | Path | None = None,
+    font_family: str | None = None,
 ) -> ThumbnailSpec:
     """Return the canonical Variant B cover spec (Babylon/Ishtar Gate relief on deep indigo + Iraqi tricolor bottom bar).
 
@@ -913,6 +1014,11 @@ def build_canonical_cover_spec(
     out_dir = Path(output_dir)
     orbital_rel = _to_portable_path(DEFAULT_PLATE_ORBITAL)
     resolved_upload = _assert_external_upload_dest(upload_output_path) if upload_output_path is not None else None
+    resolved_font = (
+        str(font_family).strip()
+        if (font_family is not None and str(font_family).strip())
+        else resolve_episode_cover_font_family(episode)
+    )
     if profile == "facebook-1080p":
         resolved_out = Path(output_path) if output_path is not None else out_dir / "facebook_1080p.png"
         vid = "facebook_1080p"
@@ -934,6 +1040,7 @@ def build_canonical_cover_spec(
         upload_output_path=resolved_upload,
         manifest_path=None,
         profile=profile,
+        font_family=resolved_font,
         include_logo=False,
     )
 
@@ -1395,8 +1502,9 @@ class ArabicCoverTypographyEngine:
         "anchor": "rs",
     }
 
-    def __init__(self, font_path: Path) -> None:
+    def __init__(self, font_path: Path, *, font_family: str | None = None) -> None:
         self.font_path = Path(font_path)
+        self.font_family = str(font_family or REQUIRED_FONT_FAMILY).strip() or REQUIRED_FONT_FAMILY
 
     def measure_run(
         self,
@@ -1421,14 +1529,14 @@ class ArabicCoverTypographyEngine:
         dot_gap: int = 0,
         weight: int = 700,
     ) -> tuple[ImageFont.FreeTypeFont, list[tuple[int, int, int, int]]]:
-        """Find the largest Kufam font size fitting all runs + separators within `max_width`."""
+        """Find the largest configured cover font size fitting all runs + separators within `max_width`."""
         if not runs_text:
             raise ValueError("fit_line_runs requires at least one text run.")
 
         sep_total_w = max(0, len(runs_text) - 1) * (2 * dot_gap + 2 * dot_radius)
 
         if start_size <= min_size:
-            font = load_kufam_font(self.font_path, size=min_size, weight=weight)
+            font = load_cover_font(self.font_path, size=min_size, font_family=self.font_family, weight=weight)
             return font, [self.measure_run(probe, t, font) for t in runs_text]
 
         candidates = list(range(start_size, min_size - 1, -max(1, step)))
@@ -1443,7 +1551,7 @@ class ArabicCoverTypographyEngine:
         while lo <= hi:
             mid = (lo + hi) // 2
             size = candidates[mid]
-            font = load_kufam_font(self.font_path, size=size, weight=weight)
+            font = load_cover_font(self.font_path, size=size, font_family=self.font_family, weight=weight)
             rels = [self.measure_run(probe, t, font) for t in runs_text]
             total_w = sum(r[2] - r[0] for r in rels) + sep_total_w
             if total_w <= max_width:
@@ -1456,7 +1564,7 @@ class ArabicCoverTypographyEngine:
         if best_font is not None and best_rels is not None:
             return best_font, best_rels
 
-        fallback_font = load_kufam_font(self.font_path, size=min_size, weight=weight)
+        fallback_font = load_cover_font(self.font_path, size=min_size, font_family=self.font_family, weight=weight)
         return fallback_font, [self.measure_run(probe, t, fallback_font) for t in runs_text]
 
     def layout_line(
@@ -1689,7 +1797,8 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     """Generate a deterministic cinematic editorial documentary cover and verify WCAG."""
     _require_render_deps()
     spec.validate()
-    font_path = resolve_kufam_font()
+    eff_font_family = str(spec.font_family or REQUIRED_FONT_FAMILY).strip() or REQUIRED_FONT_FAMILY
+    font_path = resolve_cover_font_bold(font_family=eff_font_family)
 
     prof = COVER_PROFILES[spec.profile]
     width = int(spec.width or prof["width"])
@@ -1715,7 +1824,7 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     )
 
     probe_draw = ImageDraw.Draw(canvas)
-    typography = ArabicCoverTypographyEngine(font_path)
+    typography = ArabicCoverTypographyEngine(font_path, font_family=eff_font_family)
 
     rendered_boxes: dict[str, tuple[int, int, int, int]] = {}
     contrast_report: dict[str, float] = {}
@@ -1915,7 +2024,7 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         "ministry_emblem_banner": (
             _to_portable_path(OFFICIAL_MODEG_BANNER) if OFFICIAL_MODEG_BANNER.is_file() else None
         ),
-        "font_family": REQUIRED_FONT_FAMILY,
+        "font_family": eff_font_family,
         "font_file": font_path.name,
         "question_count": 2,
         "question_primary": q1,
@@ -1950,6 +2059,8 @@ def generate_platform_covers(
     youtube_output_path: Path | None = None,
     youtube_upload_path: Path | None = None,
     facebook_output_path: Path | None = None,
+    episode: str | Path | None = None,
+    font_family: str | None = None,
 ) -> dict:
     """Render the single canonical Variant B cover TWICE natively:
     1. YouTube 4K (`3840x2160`) -> `youtube_4k.png`
@@ -1966,11 +2077,15 @@ def generate_platform_covers(
         profile="youtube-4k",
         output_path=youtube_output_path,
         upload_output_path=youtube_upload_path,
+        episode=episode,
+        font_family=font_family,
     )
     fb_spec = build_canonical_cover_spec(
         output_dir=out_dir,
         profile="facebook-1080p",
         output_path=facebook_output_path,
+        episode=episode,
+        font_family=font_family,
     )
     yt_meta = generate_thumbnail(yt_spec)
     fb_meta = generate_thumbnail(fb_spec)
@@ -2055,6 +2170,11 @@ def _build_cli() -> argparse.ArgumentParser:
     parser.add_argument("--secondary", default=None, help="Secondary Arabic headline line 2 (<= 4 words).")
     parser.add_argument("--subtitle", default=DEFAULT_SUBTITLE, help="Subtitle pillars row matching modeg-bg.png.")
     parser.add_argument("--backdrop", default=None, help="Optional explicit backdrop image path.")
+    parser.add_argument(
+        "--font-family",
+        default=None,
+        help="Optional cover font family override (defaults to episode.json thumbnail.font_family or Noto Kufi Arabic).",
+    )
     parser.add_argument("--output", default=None, help="Output PNG path (single mode).")
     parser.add_argument("--output-dir", default=None, help="Output directory (dual-render mode; defaults to videos/<episode>/thumbnails).")
     parser.add_argument("--manifest", default=None, help="Optional JSON manifest path (defaults to <output-dir>/manifest.json).")
@@ -2083,11 +2203,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.hero_style != "editorial_orbital",
         )
     )
+    resolved_font_family = (
+        str(args.font_family).strip()
+        if (args.font_family is not None and str(args.font_family).strip())
+        else resolve_episode_cover_font_family(args.episode)
+    )
     if args.ab_variants or not single_override:
         meta = generate_platform_covers(
             output_dir=resolved_out_dir,
             youtube_output_path=Path(args.output) if args.output else None,
             manifest_path=resolved_manifest,
+            episode=args.episode,
+            font_family=resolved_font_family,
         )
     else:
         spec = ThumbnailSpec(
@@ -2100,6 +2227,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             output_path=Path(args.output) if args.output else default_single_png,
             manifest_path=resolved_manifest,
             profile=args.profile,
+            font_family=resolved_font_family,
             include_logo=False,
         )
         meta = generate_thumbnail(spec)
