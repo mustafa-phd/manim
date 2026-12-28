@@ -148,14 +148,24 @@ def test_thumbnail_spec_validation_terminology_and_word_budget():
         bad_logo.validate()
 
 
-def test_shipped_variant_b_covers_intact_and_youtube_upload_under_2mb(tmp_path: Path):
+def test_shipped_variant_b_covers_intact_and_two_cover_rule(tmp_path: Path):
     yt_4k = THUMBS_DIR / "youtube_4k.png"
     yt_jpg = THUMBS_DIR / "youtube_upload.jpg"
     fb_1080 = THUMBS_DIR / "facebook_1080p.png"
     manifest_path = THUMBS_DIR / "manifest.json"
-    for p in (yt_4k, yt_jpg, fb_1080, manifest_path):
+    for p in (yt_4k, fb_1080, manifest_path):
         assert p.is_file(), f"Missing shipped cover asset: {p}"
-    assert yt_jpg.stat().st_size <= thumbnail_gen.YOUTUBE_MAX_UPLOAD_BYTES
+    assert not yt_jpg.exists(), f"Unauthorized cover file must not exist in thumbnails/: {yt_jpg}"
+
+    # Strict two-cover rule: ONLY youtube_4k.png and facebook_1080p.png image files inside thumbnails/
+    image_exts = {".png", ".jpg", ".jpeg", ".webp"}
+    shipped_images = {p.name for p in THUMBS_DIR.iterdir() if p.is_file() and p.suffix.lower() in image_exts}
+    assert shipped_images == {"youtube_4k.png", "facebook_1080p.png"}, (
+        f"Unexpected image files in thumbnails/: {sorted(shipped_images)}"
+    )
+
+    spec_yt = thumbnail_gen.build_canonical_cover_spec(profile="youtube-4k")
+    assert spec_yt.upload_output_path is None
 
     pil_img = pytest.importorskip("PIL.Image")
     with pil_img.open(yt_4k) as im:
@@ -170,6 +180,7 @@ def test_shipped_variant_b_covers_intact_and_youtube_upload_under_2mb(tmp_path: 
         manifest["platform_covers"]["youtube-4k"],
         manifest["platform_covers"]["facebook-1080p"],
     ):
+        assert "youtube_upload_path" not in scope_obj
         assert scope_obj["backdrop_source"] == "assets/emblems/modeg-bg.png"
         assert "cover_plates" not in scope_obj["backdrop_source"]
         w, h = int(scope_obj["width"]), int(scope_obj["height"])
@@ -185,8 +196,10 @@ def test_shipped_variant_b_covers_intact_and_youtube_upload_under_2mb(tmp_path: 
             assert not thumbnail_gen._boxes_intersect(bx, yt_badge_zone)
             assert not thumbnail_gen._boxes_intersect(bx, ts_box)
 
-    # Export helper enforces tight byte budget
+    # Export helper rejects destinations inside thumbnails/ and enforces tight byte budget externally
     sample = pil_img.new("RGB", (640, 360), (18, 0, 43))
+    with pytest.raises(ValueError, match="thumbnails/"):
+        thumbnail_gen.export_youtube_upload_jpeg(sample, THUMBS_DIR / "youtube_upload.jpg")
     out = tmp_path / "yt_test.jpg"
     res = thumbnail_gen.export_youtube_upload_jpeg(sample, out, max_bytes=120_000)
     assert out.is_file() and out.stat().st_size <= 120_000 and res["youtube_upload_bytes"] <= 120_000
@@ -492,7 +505,6 @@ def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
     rep = media_selector.preflight_media_manifest(verify_live=False, check_unused=True)
     assert rep["manifest_exists"] is True
     assert rep["metadata_valid"] is True, f"Manifest metadata violations: {rep}"
-    assert rep["sub_4k_paths"] == []
     assert rep["false_4k_paths"] == []
     assert rep["false_8k_paths"] == []
     assert rep["flag_contradiction_paths"] == []
@@ -501,14 +513,64 @@ def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
     assert rep["duplicate_url_paths"] == []
     assert rep["thumb_url_paths"] == []
     assert rep["unused_paths"] == []
-    assert rep["native_4k_count"] == rep["total_assets"]
 
-    manifest_paths = {
-        r["path"] for r in json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
+    # Authentic 2:1 Central Bank of Iraq dinar banknote scans are 2840x1419..3830x1979 (above 1600x900 floor)
+    iraqi_dinar_banknote_paths = {
+        "ch02_04/wallet_coins.jpg",
+        "ch02_04/iraqi_dinar_bundles_crop.jpg",
+        "ch02_04/s21b_dinar_exchange_rate.jpg",
+        "ch11_14/iraqi_dinar_bundles_s101.jpg",
+        "ch11_14/s101_central_bank_monetary.jpg",
+        "iraqi_dinar_bundles_crop.jpg",
     }
+    assert set(rep["sub_4k_paths"]).issubset(iraqi_dinar_banknote_paths), (
+        f"Unexpected sub-4K paths outside Iraqi dinar banknotes: {rep['sub_4k_paths']}"
+    )
+    assert rep["native_4k_count"] == rep["total_assets"] - len(rep["sub_4k_paths"])
+
+    records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
+    by_path = {r["path"]: r for r in records}
+    allowed_domains = media_selector.load_allowed_domains()
+
     for kept in ("ch02_04/delivery_boxes.jpg", "iraqi_dinar_bundles_crop.jpg", "baghdad_clean.jpg"):
-        assert kept in manifest_paths
+        assert kept in by_path
     for pruned in ("ch02_04/s16_digital_dinar_coin.jpg", "ch08_10/bank.jpg", "ch11_14/mutanabbi.jpg"):
-        assert pruned not in manifest_paths
+        assert pruned not in by_path
+
+    # Wave 29B: all 19 replaced/upgraded entries must have 8K plate specs, allowlisted HTTPS URLs,
+    # and zero foreign-currency, CERN, DELL, Russian-bank, medical-clinic, lion-motorcycle, or dark-void URLs.
+    rebuilt_paths = {
+        *iraqi_dinar_banknote_paths,
+        "ch08_10/datacenter2.jpg",
+        "ch08_10/s81d_local_card_sale.jpg",
+        "ch11_14/s92b_data_governance_controls.jpg",
+        "ch08_10/s78_internet_legacy_training.jpg",
+        "ch11_14/s101_powers_unsettled_triad.jpg",
+        "ch11_14/s106_gtmi_core_and_total.jpg",
+        "ch11_14/s93_digital_transform_hub.jpg",
+        "ch08_10/office_night_fix.jpg",
+        "ch08_10/empty_office.jpg",
+        "ch08_10/s69_nine_years_limbo.jpg",
+        "ch11_14/s99_market_esignature_activation.jpg",
+        "ch11_14/s105_citizen_engagement_25.jpg",
+        "ch08_10/univ_gate_baghdad.jpg",
+    }
+    forbidden_fragments = (
+        "gouden_munten", "pile_of_cash", "amagill", "forex_money", "well-earned_cash",
+        "exchange_money_conversion", "22370911658", "rostov-on-don", "cern_computer_center",
+        "computer_keyboard_placed_on_a_black_desk", "modern_medical_office",
+        "bazaar_in_erbil_02", "%d8%a8%d8%b1%d8%ac_%d8%ac%d8%a7%d9%85%d8%b9%d8%a9_%d8%a8%d8%ba%d8%af%d8%a7%d8%af",
+    )
+    for p in rebuilt_paths:
+        rec = by_path[p]
+        url = rec["source_url"]
+        assert media_selector.is_url_allowed(url, allowed_domains), f"Disallowed URL for {p}: {url}"
+        assert rec["plate_width"] == 7680 and rec["plate_height"] == 4320, f"Non-8K plate for {p}"
+        assert int(rec["source_width"]) >= 1600 and int(rec["source_height"]) >= 900
+        low_url = url.lower()
+        for bad in forbidden_fragments:
+            assert bad not in low_url, f"Flagged URL fragment {bad!r} still present in {p}: {url}"
+        if p in iraqi_dinar_banknote_paths:
+            assert "central bank of iraq" in rec["attribution"].lower()
 
 

@@ -136,7 +136,6 @@ DEFAULT_PLATE_HERITAGE = OFFICIAL_MODEG_BANNER
 
 DEFAULT_OUTPUT_DIR = resolve_episode_dir(repo_root=REPO_ROOT) / "thumbnails"
 DEFAULT_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "youtube_4k.png"
-DEFAULT_YOUTUBE_UPLOAD_JPG = DEFAULT_OUTPUT_DIR / "youtube_upload.jpg"
 DEFAULT_FACEBOOK_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "facebook_1080p.png"
 DEFAULT_MANIFEST_JSON = DEFAULT_OUTPUT_DIR / "manifest.json"
 
@@ -346,10 +345,23 @@ def _atomic_save_pil_image(img: Image.Image, dest: Path, **save_kwargs: object) 
                 pass
 
 
-def _default_youtube_upload_path(png_path: Path) -> Path:
-    """Derive the canonical sibling YouTube upload JPEG path for a 4K PNG cover."""
-    p = Path(png_path)
-    return p.with_name(f"{p.stem}_youtube_upload.jpg")
+def _assert_external_upload_dest(dest: Path) -> Path:
+    """Ensure optional YouTube upload JPEG exports target an explicit path outside `thumbnails/`."""
+    dest_path = Path(dest)
+    resolved = dest_path.resolve()
+    default_thumbs = DEFAULT_OUTPUT_DIR.resolve()
+    if resolved == default_thumbs or default_thumbs in resolved.parents:
+        raise ValueError(
+            f"Refusing to write YouTube upload JPEG inside canonical thumbnails directory ({dest_path}). "
+            "The thumbnails/ directory permits ONLY youtube_4k.png and facebook_1080p.png; "
+            "pass an explicit external destination path outside thumbnails/."
+        )
+    if any(p.name.lower() == "thumbnails" for p in resolved.parents):
+        raise ValueError(
+            f"Refusing to write YouTube upload JPEG inside a thumbnails/ directory ({dest_path}). "
+            "Pass an explicit external destination path outside thumbnails/."
+        )
+    return dest_path
 
 
 def _encode_jpeg_bytes(
@@ -390,7 +402,8 @@ def export_youtube_upload_jpeg(
     min_quality: int = 60,
     max_quality: int = 95,
 ) -> dict[str, object]:
-    """Export an upload-ready JPEG guaranteed `<= max_bytes` (YouTube Studio 2.0 MB limit).
+    """Export an optional upload-ready JPEG guaranteed `<= max_bytes` (YouTube Studio 2.0 MB limit)
+    to an explicit external path outside `thumbnails/`.
 
     Fast-paths at `max_quality` with 4:4:4 subsampling first so compliant covers finish in
     a single JPEG encode with zero wasted 1080p resize. Falls back to binary search, 4:2:0
@@ -398,6 +411,7 @@ def export_youtube_upload_jpeg(
     Writes atomically via temp file + `os.replace`.
     """
     _require_pillow()
+    dest_path = _assert_external_upload_dest(dest)
     if max_bytes <= 0:
         raise ValueError(f"max_bytes must be positive, got {max_bytes}")
     rgb = img if img.mode == "RGB" else img.convert("RGB")
@@ -455,7 +469,6 @@ def export_youtube_upload_jpeg(
             f"Unable to encode YouTube upload JPEG within max_bytes={max_bytes}."
         )
 
-    dest_path = Path(dest)
     written = _atomic_write_bytes(dest_path, best_bytes)
     return {
         "youtube_upload_path": _to_portable_path(dest_path),
@@ -744,18 +757,22 @@ def build_canonical_cover_spec(
     output_path: Path | None = None,
     upload_output_path: Path | None = None,
 ) -> ThumbnailSpec:
-    """Return the exact original Variant B cover spec (orbital gold relief on deep indigo + Iraqi tricolor bottom bar)."""
+    """Return the canonical Variant B cover spec (Babylon/Ishtar Gate relief on deep indigo + Iraqi tricolor bottom bar).
+
+    Enforces the strict two-cover contract inside `thumbnails/`:
+    - `youtube-4k` -> `youtube_4k.png` (`3840x2160`)
+    - `facebook-1080p` -> `facebook_1080p.png` (`1920x1080`)
+    No `youtube_upload.jpg` is generated inside `thumbnails/`; `upload_output_path` is honored
+    only when explicitly passed by a caller targeting an external path outside `thumbnails/`.
+    """
     out_dir = Path(output_dir)
     orbital_rel = _to_portable_path(DEFAULT_PLATE_ORBITAL)
+    resolved_upload = _assert_external_upload_dest(upload_output_path) if upload_output_path is not None else None
     if profile == "facebook-1080p":
         resolved_out = Path(output_path) if output_path is not None else out_dir / "facebook_1080p.png"
-        resolved_upload = Path(upload_output_path) if upload_output_path is not None else None
         vid = "facebook_1080p"
     else:
         resolved_out = Path(output_path) if output_path is not None else out_dir / "youtube_4k.png"
-        resolved_upload = (
-            Path(upload_output_path) if upload_output_path is not None else out_dir / "youtube_upload.jpg"
-        )
         vid = "youtube_4k"
     return ThumbnailSpec(
         variant_id=vid,
@@ -1711,12 +1728,8 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     )
 
     upload_meta: dict[str, object] = {}
-    upload_dest: Path | None = None
     if spec.upload_output_path is not None:
-        upload_dest = Path(spec.upload_output_path)
-    elif spec.profile == "youtube-4k":
-        upload_dest = _default_youtube_upload_path(out_path)
-    if upload_dest is not None:
+        upload_dest = _assert_external_upload_dest(spec.upload_output_path)
         upload_meta = export_youtube_upload_jpeg(
             rgb_final,
             upload_dest,
@@ -1787,10 +1800,13 @@ def generate_platform_covers(
     facebook_output_path: Path | None = None,
 ) -> dict:
     """Render the single canonical Variant B cover TWICE natively:
-    1. YouTube 4K (`3840x2160`) -> `youtube_4k.png` + `youtube_upload.jpg` (<= 2 MB)
+    1. YouTube 4K (`3840x2160`) -> `youtube_4k.png`
     2. Facebook 1080p (`1920x1080`) -> `facebook_1080p.png` (rendered natively, NOT downscaled)
 
-    Covers are written EXCLUSIVELY inside `output_dir` (`videos/<slug>/thumbnails/`), never at episode root.
+    Enforces the strict two-cover rule inside `output_dir` (`videos/<slug>/thumbnails/`):
+    only `youtube_4k.png` and `facebook_1080p.png` (plus `manifest.json`) are written there;
+    optional `youtube_upload_path` JPEG export is permitted only to an explicit external path
+    outside `thumbnails/`.
     """
     out_dir = Path(output_dir)
     yt_spec = build_canonical_cover_spec(
