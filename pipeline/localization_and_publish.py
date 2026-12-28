@@ -101,7 +101,6 @@ MIN_CAPTION_GAP_S = 0.083
 # - YouTube 8K60 HDR: H.265 / HEVC Main 10 (libx265, BT.2100-3 PQ/HLG; H.264 BT.709 SDR fallback)
 # - Facebook 1080p60 SDR: H.264 High@L4.2 (libx264, BT.709; HEVC also accepted)
 # - Legacy YouTube 4K60 VP9 verification for backward compatibility.
-# Note: AV1 is NEVER a preferred upload codec for YouTube or Facebook (playback transcoding only).
 PRE_UPLOAD_PROFILES: dict[str, dict[str, object]] = {
     "youtube-8k60": {
         "platform": "YouTube",
@@ -109,7 +108,7 @@ PRE_UPLOAD_PROFILES: dict[str, dict[str, object]] = {
         "height": 4320,
         "codecs": ("hevc", "hvc1", "hev1", "h265", "h264", "avc1"),
         "preferred_codec": "hevc",
-        "codec_label": "H.265 / HEVC Main 10 (hevc/hvc1; H.264 SDR fallback; do NOT upload AV1)",
+        "codec_label": "H.265 / HEVC Main 10 (hevc/hvc1; H.264 SDR fallback)",
         "min_fps": MIN_FPS,
         "color": REQUIRED_COLOR,
         "hdr_color_primaries": "bt2020",
@@ -118,7 +117,7 @@ PRE_UPLOAD_PROFILES: dict[str, dict[str, object]] = {
         "audio_sample_rate": REQUIRED_AUDIO_SAMPLE_RATE,
         "fix_codec": (
             "Encode with `-c:v libx265 -tag:v hvc1 -profile:v main10 -pix_fmt yuv420p10le` "
-            "(canonical YouTube 8K60 HDR; do NOT upload AV1)."
+            "(canonical YouTube 8K60 HDR)."
         ),
         "fix_resolution": "Export canonical YouTube master at native 7680x4320 (8K60 16:9).",
     },
@@ -128,13 +127,13 @@ PRE_UPLOAD_PROFILES: dict[str, dict[str, object]] = {
         "height": 1080,
         "codecs": ("h264", "avc1", "hevc", "hvc1", "hev1"),
         "preferred_codec": "h264",
-        "codec_label": "H.264 High@L4.2 (h264/avc1; HEVC also accepted; do NOT upload AV1)",
+        "codec_label": "H.264 High@L4.2 (h264/avc1; HEVC also accepted)",
         "min_fps": MIN_FPS,
         "color": REQUIRED_COLOR,
         "audio_sample_rate": REQUIRED_AUDIO_SAMPLE_RATE,
         "fix_codec": (
             "Encode with `-c:v libx264 -profile:v high -level 4.2 -pix_fmt yuv420p` "
-            "(canonical Facebook 1080p60 SDR; do NOT upload AV1)."
+            "(canonical Facebook 1080p60 SDR)."
         ),
         "fix_resolution": "Export canonical Facebook master at native 1920x1080 (1080p60 16:9).",
     },
