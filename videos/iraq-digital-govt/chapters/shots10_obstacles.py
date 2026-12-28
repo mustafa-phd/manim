@@ -1,7 +1,8 @@
 """Chapter 10 (S77-S86) — digital obstacles, payment gateway fees & governance.
 
-Wave 31D ground-up studio RTL rebuild with English tech/brand terms (`Stripe`,
-`PayPal`, `Pay By Qi`, `Qi Wallet`, `SuperQi`, `WooCommerce`, `Shopify`),
+Wave 31D ground-up studio RTL rebuild with Arabic Qi labels («دفع بواسطة كي»,
+«محفظة كي», «سوبر كي») alongside English tech/brand terms (`Stripe`,
+`PayPal`, `WooCommerce`, `Shopify`),
 standardized `%` via `ar_numeric_expr`, explicit zoomed bar scale axis on S81,
 `card_row` height equalization, and exact 2:3 side-by-side portraits on S86.
 """
@@ -31,15 +32,9 @@ from chapters._helpers import (
     rtl_row,
 )
 from components import ShotScene
-from components.arabic import ar, ar_numeric_expr, ar_paragraph
-from components.badges import divider, ensure_contrast, icon_badge, label_plate
-from components.cards import (
-    CARD_DEFAULT_PAD_Y,
-    CARD_DEFAULT_TOP_PAD,
-    _build_card_shell,
-    _resize_card_height,
-    card_row,
-)
+from components.arabic import ar, ar_numeric_expr
+from components.badges import icon_badge, icon_label_list, label_plate
+from components.cards import card_row
 from components.icons import paired_icon_height
 from components.realmedia import bg, card, enforce_uniform_portrait_dimensions
 from components.shot_helpers import (
@@ -48,92 +43,10 @@ from components.shot_helpers import (
     pulse,
     shot_big as big,
 )
-from components.tokens import C, MIN_FONT_SIZE, alpha_composite_hex, safe_ui_opacity, ui_color
+from components.tokens import C
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
 A = "ch08_10/"
-
-
-def _latin_title_glass_card(
-    title: str,
-    body: str,
-    *,
-    accent: str = CORAL,
-    icon_name: str = "shield-lock-fill",
-    width: float = 3.65,
-    min_height: float = 2.25,
-    title_size: int = 40,
-    body_size: int = 38,
-    opacity: float = 0.72,
-):
-    """Glass card with an English/Latin single-line title (`allow_latin=True`) compatible with `card_row`."""
-    fill = C.SURFACE_CARD
-    radius = 0.22
-    eff_bg = alpha_composite_hex(fill, C.BG, opacity)
-    safe_accent = ui_color(accent, eff_bg)
-    fg_title = ensure_contrast(C.CREAM, eff_bg)
-    fg_body = ensure_contrast(C.TEXT_SOFT, eff_bg)
-    right_pad, left_pad = 0.26, 0.18
-    max_inner = max(2.2, float(width) - right_pad - left_pad)
-
-    t_mob = ar(str(title), size=max(MIN_FONT_SIZE, int(title_size)), color=fg_title, allow_latin=True)
-    ic_dim = paired_icon_height(t_mob, min_height=0.42, max_height=min(0.62, max_inner * 0.24))
-    ic = icon_badge(icon_name, safe_accent, size=ic_dim, shape="rounded", bg=eff_bg)
-    title_row = rtl_row(ic, t_mob, buff=0.10)
-    rule = divider(
-        color=safe_accent,
-        width=min(2.1, max_inner * 0.50),
-        stroke_width=2.6,
-        opacity=safe_ui_opacity(safe_accent, eff_bg, 0.80),
-        bg=eff_bg,
-    )
-    b_mob = ar_paragraph(
-        str(body),
-        max_width=max_inner,
-        size=max(MIN_FONT_SIZE, int(body_size)),
-        color=fg_body,
-        line_buff=0.12,
-        aligned_edge=RIGHT,
-        max_lines=4,
-    )
-    content = Group(title_row, rule, b_mob).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
-    w = max(float(width), float(content.width) + right_pad + left_pad)
-    h = max(float(min_height), float(content.height) + max(0.56, CARD_DEFAULT_PAD_Y))
-    border_op = safe_ui_opacity(C.BORDER, eff_bg, 0.55)
-    shell = _build_card_shell(
-        w, h, radius, fill, opacity, safe_accent,
-        bevel=False, depth_3d=False, accent_bar="right",
-        stroke_color=C.BORDER, stroke_width=1.6, stroke_opacity=border_op,
-    )
-
-    c_mob = Group(shell, content)
-    c_mob.shell = shell
-    c_mob.content = content
-    c_mob.icon_mob = ic
-    c_mob.title_mob = t_mob
-    c_mob._glass_spec = {
-        "kind": "glass",
-        "width": w,
-        "height": h - 0.01,
-        "radius": radius,
-        "fill": fill,
-        "opacity": opacity,
-        "accent": safe_accent,
-        "bevel": False,
-        "depth_3d": False,
-        "accent_bar": "right",
-        "stroke_color": C.BORDER,
-        "stroke_width": 1.6,
-        "stroke_opacity": border_op,
-        "border_op": border_op,
-        "right_pad": right_pad,
-        "left_pad": left_pad,
-        "top_pad": CARD_DEFAULT_TOP_PAD,
-        "is_right": True,
-        "content_align": "top",
-        "max_height": None,
-    }
-    return _resize_card_height(c_mob, h)
 
 play_rehook_beat = partial(
     _play_rehook_beat,
@@ -373,7 +286,7 @@ class S80GatewaysUnavailable(ShotScene):
 
 
 class S81CommissionCap(ShotScene):
-    """Published `Pay By Qi` unified commission schedule (`1%` local, `2%`–`2.75%` international) with zoomed scale axis."""
+    """Published «دفع بواسطة كي» unified commission schedule (`1%` local, `2%`–`2.75%` international) with zoomed scale axis."""
 
     def construct(self):
         p = plate("s81_gateway_commission_cap.jpg", darken=0.34, tint=0.48)
@@ -383,8 +296,8 @@ class S81CommissionCap(ShotScene):
             accent=GOLD,
             title_size=46,
         )
-        en_tag = ar("Pay By Qi", size=38, color=GOLD, allow_latin=True)
-        en_chip = label_plate(en_tag, color=GOLD, pad_x=0.24, pad_y=0.08)
+        gateway_tag = ar("دفع بواسطة كي", size=38, color=GOLD)
+        en_chip = label_plate(gateway_tag, color=GOLD, pad_x=0.24, pad_y=0.08)
         breakdown = glass_card(
             "جدول كي",
             body=f"محلي {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)} · دولي {ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)}–{ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}",
@@ -421,7 +334,7 @@ class S81CommissionCap(ShotScene):
 
 
 class S81bSaleEffect(ShotScene):
-    """Real effect of `Pay By Qi` international rates (`2%`–`2.75%`) on a 100,000 IQD sale + free setup."""
+    """Real effect of «دفع بواسطة كي» international rates (`2%`–`2.75%`) on a 100,000 IQD sale + free setup."""
 
     def construct(self):
         p = plate("s81b_international_sale_fee.jpg", darken=0.48, tint=0.46)
@@ -482,7 +395,7 @@ class S81bSaleEffect(ShotScene):
 
 
 class S81cPlanLimits(ShotScene):
-    """`Pay By Qi` per-transaction 50,000 IQD cap vs `SuperQi` Mini App platform commission."""
+    """«دفع بواسطة كي» per-transaction 50,000 IQD cap vs «سوبر كي» Mini App platform commission."""
 
     def construct(self):
         p = plate("market_baghdad.jpg", darken=0.42, tint=0.48)
@@ -524,7 +437,7 @@ class S81cPlanLimits(ShotScene):
             rtl=True,
         )
         brand_tag = label_plate(
-            ar("Pay By Qi · SuperQi", size=38, color=GOLD, allow_latin=True),
+            ar("دفع بواسطة كي · سوبر كي", size=38, color=GOLD),
             color=GOLD,
             pad_x=0.24,
             pad_y=0.06,
@@ -539,7 +452,7 @@ class S81cPlanLimits(ShotScene):
 
 
 class S81dLocal(ShotScene):
-    """Local 100,000 IQD sale on `Pay By Qi` (`1%`) and `Qi Wallet` / `SuperQi` QR (`0%` Qi / `0.5%` other local)."""
+    """Local 100,000 IQD sale on «دفع بواسطة كي» (`1%`) and «محفظة كي» / «سوبر كي» QR (`0%` Qi / `0.5%` other local)."""
 
     def construct(self):
         p = plate("s81d_local_card_sale.jpg", darken=0.50, tint=0.38)
@@ -581,9 +494,9 @@ class S81dLocal(ShotScene):
             rtl=True,
         )
         gateway_chip = label_plate(
-            ar("Pay By Qi · Qi Wallet", size=38, color=TEAL, allow_latin=True),
+            ar("دفع بواسطة كي · محفظة كي", size=38, color=TEAL),
             color=TEAL,
-            pad_x=0.14,
+            pad_x=0.24,
             pad_y=0.06,
         )
         fee_note = label_plate(
@@ -593,12 +506,12 @@ class S81dLocal(ShotScene):
                 color=GOLD,
             ),
             color=GOLD,
-            pad_x=0.14,
+            pad_x=0.24,
             pad_y=0.06,
         )
-        detail = rtl_row(gateway_chip, fee_note, buff=0.14)
-        body = Group(kpis, detail).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.22)
+        detail = Group(gateway_chip, fee_note).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
+        body = Group(kpis, detail).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.18)
 
         def go(scene):
             scene.play(_pulse_seq((*kpis.cards, detail), scale=1.04))
@@ -607,7 +520,7 @@ class S81dLocal(ShotScene):
 
 
 class S81d2Small(ShotScene):
-    """Small ticket (< 5,000 IQD) on `Pay By Qi` / `Qi Wallet`: 0 IQD locally + merchant onboarding requirements."""
+    """Small ticket (< 5,000 IQD) on «دفع بواسطة كي» / «محفظة كي»: 0 IQD locally + merchant onboarding requirements."""
 
     def construct(self):
         p = plate("s81d2_small_ticket_fee.jpg", darken=0.48, tint=0.44)
@@ -642,7 +555,7 @@ class S81d2Small(ShotScene):
         )
         row = card_row([kpi, detail], buff=0.26, aligned_edge=UP, rtl=True)
         qi_tag = label_plate(
-            ar("Pay By Qi · Qi Wallet", size=38, color=TEAL, allow_latin=True),
+            ar("دفع بواسطة كي · محفظة كي", size=38, color=TEAL),
             color=TEAL,
             pad_x=0.24,
             pad_y=0.06,
@@ -657,51 +570,45 @@ class S81d2Small(ShotScene):
 
 
 class S81eAlternatives(ShotScene):
-    """Three verified Qi merchant channels (`Pay By Qi`, `Qi Wallet`, `SuperQi`) in height-equalized RTL glass cards."""
+    """Three verified Qi merchant channels («دفع بواسطة كي», «محفظة كي», «سوبر كي») in a framed 3-row RTL icon list."""
 
     def construct(self):
-        p = plate("s81e_merchant_alternatives.jpg", darken=0.48, tint=0.40)
+        p = plate("s81e_merchant_alternatives.jpg", darken=0.36, tint=0.46)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "قنوات كي للتاجر والمحفظة",
             accent=GOLD,
             title_size=46,
         )
-        cards = [
-            _latin_title_glass_card(
-                "Pay By Qi",
-                body=f"محلي {ar_numeric_expr('1%')} · دولي {ar_numeric_expr('2%')}–{ar_numeric_expr('2.75%')}",
-                accent=TEAL,
-                icon_name="credit-card-fill",
-                width=3.15,
-                min_height=2.25,
-                title_size=38,
-                body_size=38,
-            ),
-            _latin_title_glass_card(
-                "Qi Wallet",
-                body=f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
-                accent=GOLD,
-                icon_name="shop-window",
-                width=3.15,
-                min_height=2.25,
-                title_size=38,
-                body_size=38,
-            ),
-            _latin_title_glass_card(
-                "SuperQi",
-                body=f"{ar_numeric_expr('1%')} + منصة {ar_numeric_expr('2%')}–{ar_numeric_expr('6%')}",
-                accent=SKY,
-                icon_name="shield-lock-fill",
-                width=3.15,
-                min_height=2.25,
-                title_size=38,
-                body_size=38,
-            ),
-        ]
-        row = card_row(cards, buff=0.12, aligned_edge=UP, rtl=True)
-        grid.place_in_body(row, header_mob=hdr, gap=0.18)
-        cine(self, p, None, [hdr, row], motion=pulse(*cards))
+        channels = icon_label_list(
+            [
+                (
+                    "credit-card-fill",
+                    "دفع بواسطة كي",
+                    f"محلي {ar_numeric_expr('1%')} · دولي {ar_numeric_expr('2%')}–{ar_numeric_expr('2.75%')}",
+                    TEAL,
+                ),
+                (
+                    "shop-window",
+                    "محفظة كي",
+                    f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
+                    GOLD,
+                ),
+                (
+                    "shield-lock-fill",
+                    "سوبر كي",
+                    f"{ar_numeric_expr('1%')} + منصة {ar_numeric_expr('2%')}–{ar_numeric_expr('6%')}",
+                    SKY,
+                ),
+            ],
+            title_size=38,
+            sub_size=38,
+            max_width=10.20,
+            item_buff=0.06,
+        )
+        panel = label_plate(channels, color=GOLD, pad_x=0.36, pad_y=0.09, opacity=0.84)
+        grid.place_in_body(panel, header_mob=hdr, gap=0.14)
+        cine(self, p, None, [hdr, panel], motion=pulse(*channels))
 
 
 class S82EcommerceSystem(ShotScene):
