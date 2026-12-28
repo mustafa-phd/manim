@@ -5,13 +5,12 @@ official headshots, removes cramped 3.20 height caps, and equalizes multi-card r
 """
 from __future__ import annotations
 
-from manim import DOWN, RIGHT, Group
+from manim import DOWN, RIGHT, UP, Group
 
 from chapters._helpers import (
     CH11_PLATES,
     ar,
     cine_linear_hud as cine,
-    comparison_columns,
     framed_portrait_clean,
     glass_card,
     icon_label_list,
@@ -22,7 +21,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_numeric_expr
-from components.cards import framed_labeled_photo
+from components.cards import card_row, framed_labeled_photo
 from components.shot_helpers import _hdr_kw
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
@@ -50,41 +49,47 @@ class S93ScatteredFields(ShotScene):
         panels = [
             framed_labeled_photo(
                 "s93_digital_transform_hub.jpg",
-                "التحول الرقمي",
-                width=3.35,
-                height=2.48,
+                "التحول",
+                width=3.55,
+                height=2.45,
                 accent=TEAL,
                 focal=(0.5, 0.45),
+                pad_x=0.18,
                 photo_factory=photo_card,
             ),
             framed_labeled_photo(
                 "ch08_10/robot_gripper_helium7.jpg",
-                "الذكاء الاصطناعي",
-                width=3.35,
-                height=2.48,
+                "الذكاء",
+                width=3.55,
+                height=2.45,
                 accent=VIOLET,
                 focal=(0.50, 0.42),
+                pad_x=0.18,
                 photo_factory=photo_card,
             ),
             framed_labeled_photo(
                 "ch08_10/ethernet_fix2.jpg",
-                "الأمن السيبراني",
-                width=3.35,
-                height=2.48,
+                "الأمن",
+                width=3.55,
+                height=2.45,
                 accent=SKY,
                 focal=(0.5, 0.5),
+                pad_x=0.18,
                 photo_factory=photo_card,
             ),
         ]
-        panels_row = Group(*reversed(panels)).arrange(RIGHT, buff=0.36)
+        panels_row = Group(*reversed(panels)).arrange(RIGHT, buff=0.14)
         note = glass_card(
-            "تشكيلات بمكتب رئيس الوزراء بتعليمات 2025",
+            "تشكيلات بمكتب رئيس الوزراء",
+            body="بتعليمات 2025",
             accent=GOLD,
             icon_name="building-fill",
-            width=10.6,
-            min_height=0.92,
+            width=10.93,
+            min_height=1.45,
             title_size=38,
+            body_size=38,
             opacity=0.80,
+            content_align="top",
         )
         body = Group(panels_row, note).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.18)
@@ -113,8 +118,8 @@ class S93bAhmedKazem(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("صوت المؤيدين", accent=TEAL, title_size=54)
         quote_card = glass_card(
-            "أحمد كاظم · خبير تحول رقمي",
-            body="فرصة لتنظيم التحول بشرط صلاحيات واضحة · الصباح",
+            "أحمد كاظم",
+            body="خبير تحول رقمي بالصباح: فرصة للتنظيم بشرط صلاحيات واضحة",
             accent=TEAL,
             icon_name="patch-check-fill",
             width=6.80,
@@ -162,33 +167,36 @@ class S94NoMinisterNoBudget(ShotScene):
         cards = [
             framed_labeled_photo(
                 "s94_cabinet_table_chair.jpg",
-                "لا وزير يمثّلها",
-                width=3.35,
-                height=3.25,
+                "بلا وزير",
+                width=3.55,
+                height=3.20,
                 accent=SKY,
                 focal=(0.55, 0.55),
+                pad_x=0.18,
                 photo_factory=photo_card,
             ),
             framed_labeled_photo(
                 "iraqi_dinar_bundles_s101.jpg",
-                "لا ميزانية مستقلة",
-                width=3.35,
-                height=3.25,
+                "بلا ميزانية",
+                width=3.55,
+                height=3.20,
                 accent=GOLD,
                 focal=(0.55, 0.50),
+                pad_x=0.18,
                 photo_factory=photo_card,
             ),
             framed_labeled_photo(
                 "cables.jpg",
                 "يصعّب الربط",
-                width=3.35,
-                height=3.25,
+                width=3.55,
+                height=3.20,
                 accent=CORAL,
                 focal=(0.50, 0.40),
+                pad_x=0.18,
                 photo_factory=photo_card,
             ),
         ]
-        row = Group(*reversed(cards)).arrange(RIGHT, buff=0.38)
+        row = Group(*reversed(cards)).arrange(RIGHT, buff=0.14)
         g.place_in_body(row, header_mob=hdr, gap=0.34)
         cine(
             self,
@@ -228,10 +236,10 @@ class S95MinisterSolved(ShotScene):
             [
                 ("check-circle-fill", "صار إلها وزير يمثّلها", None, TEAL),
                 ("file-earmark-x-fill", "بلا قانون خاص منشور", None, GOLD),
-                ("wallet-fill", "بلا ميزانية مستقلة معلنة", None, CORAL),
+                ("wallet-fill", "بلا ميزانية مستقلة", None, CORAL),
             ],
-            title_size=40,
-            max_width=6.9,
+            title_size=38,
+            max_width=7.5,
             icon_height=0.52,
             item_buff=0.32,
         )
@@ -261,26 +269,37 @@ class S96DedicatedMinistry(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("ليش وزارة متفرغة؟", accent=GOLD, title_size=52)
-        cols = comparison_columns(
+        right_col = glass_card(
             "ربط البيانات",
-            "تحديث التشريعات",
-            right_body="فرض التكامل وتوحيد المنصات بين الوزارات",
-            left_body="تحديث القوانين المتأخرة وحسم الأطر",
-            right_accent=TEAL,
-            left_accent=VIOLET,
-            right_icon="link-45deg",
-            left_icon="file-earmark-check-fill",
-            col_width=5.40,
+            body="فرض التكامل وتوحيد المنصات بين الوزارات",
+            accent=TEAL,
+            icon_name="link-45deg",
+            width=5.45,
             min_height=2.45,
-            buff=0.32,
+            title_size=38,
+            body_size=38,
             opacity=0.80,
+            content_align="top",
         )
+        left_col = glass_card(
+            "التشريعات",
+            body="تحديث القوانين المتأخرة وحسم الأطر",
+            accent=VIOLET,
+            icon_name="file-earmark-check-fill",
+            width=5.45,
+            min_height=2.45,
+            title_size=38,
+            body_size=38,
+            opacity=0.80,
+            content_align="top",
+        )
+        cols = card_row([right_col, left_col], buff=0.32, aligned_edge=UP, rtl=True)
         g.place_in_body(cols, header_mob=hdr, gap=0.22)
         cine(
             self,
             p,
             hdr,
-            [(cols.right_col, "rise"), (cols.left_col, "rise")],
+            [(right_col, "rise"), (left_col, "rise")],
             **_hdr_kw(g, hdr),
         )
 
@@ -302,20 +321,20 @@ class S97SignatureLaw2012(ShotScene):
         hdr = g.header_zone("قانون نام سنين", accent=GOLD, title_size=50)
         kpi = kpi_badge(
             "13 سنة",
-            "قانون التوقيع الإلكتروني بلا تعليمات",
+            "قانون بلا تعليمات",
             accent=GOLD,
             icon_name="clock-history",
             value_size=62,
             label_size=38,
-            width=6.6,
+            width=7.3,
             opacity=0.82,
         )
         bar = progress_bar_rtl(
-            "فترة الانتظار بلا تعليمات",
+            "فترة الانتظار",
             1.0,
             value_text=ar_numeric_expr("2012 – 2025"),
             color=CORAL,
-            width=6.6,
+            width=7.3,
             height=0.24,
             label_size=38,
         )
@@ -338,26 +357,37 @@ class S98Instructions2025(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("منو أصدر التعليمات؟", accent=TEAL, title_size=54)
-        cols = comparison_columns(
-            "تعليمات 1 لسنة 2025",
-            "الوزارة الجديدة",
-            right_body="نُشرت بالوقائع في أيار عن الاتصالات وحدها",
-            left_body="ما چانت موجودة أصلاً — الإصدار سبق تأسيسها",
-            right_accent=TEAL,
-            left_accent=CORAL,
-            right_icon="file-earmark-check-fill",
-            left_icon="building-x",
-            col_width=5.40,
+        right_col = glass_card(
+            "الاتصالات",
+            body="أصدرت تعليمات 1 / 2025 بالوقائع في أيار",
+            accent=TEAL,
+            icon_name="file-earmark-check-fill",
+            width=5.45,
             min_height=2.45,
-            buff=0.32,
+            title_size=38,
+            body_size=38,
             opacity=0.82,
+            content_align="top",
         )
+        left_col = glass_card(
+            "الوزارة",
+            body="ما چانت موجودة أصلاً — الإصدار سبق تأسيسها",
+            accent=CORAL,
+            icon_name="building-x",
+            width=5.45,
+            min_height=2.45,
+            title_size=38,
+            body_size=38,
+            opacity=0.82,
+            content_align="top",
+        )
+        cols = card_row([right_col, left_col], buff=0.32, aligned_edge=UP, rtl=True)
         g.place_in_body(cols, header_mob=hdr, gap=0.22)
         cine(
             self,
             p,
             hdr,
-            [(cols.right_col, "pop"), (cols.left_col, "rise")],
+            [(right_col, "pop"), (left_col, "rise")],
             **_hdr_kw(g, hdr),
         )
 
@@ -377,26 +407,37 @@ class S99MarketActivation(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("التشريع وحده ما يكفي", accent=GOLD, title_size=48)
-        cols = comparison_columns(
-            "قانون وتعليمات",
-            "شگد بالسوق؟",
-            right_body="قانون التوقيع موجود والتعليمات نُشرت 2025",
-            left_body="الاستخدام غير معلوم والمعيار بالتطبيق",
-            right_accent=TEAL,
-            left_accent=CORAL,
-            right_icon="file-earmark-check-fill",
-            left_icon="question-circle-fill",
-            col_width=5.40,
+        right_col = glass_card(
+            "التشريع",
+            body="قانون التوقيع موجود والتعليمات نُشرت 2025",
+            accent=TEAL,
+            icon_name="file-earmark-check-fill",
+            width=5.45,
             min_height=2.45,
-            buff=0.32,
+            title_size=38,
+            body_size=38,
             opacity=0.82,
+            content_align="top",
         )
+        left_col = glass_card(
+            "السوق؟",
+            body="الاستخدام غير معلوم والمعيار بالتطبيق",
+            accent=CORAL,
+            icon_name="question-circle-fill",
+            width=5.45,
+            min_height=2.45,
+            title_size=38,
+            body_size=38,
+            opacity=0.82,
+            content_align="top",
+        )
+        cols = card_row([right_col, left_col], buff=0.32, aligned_edge=UP, rtl=True)
         g.place_in_body(cols, header_mob=hdr, gap=0.22)
         cine(
             self,
             p,
             hdr,
-            [(cols.right_col, "rise"), (cols.left_col, "pop")],
+            [(right_col, "rise"), (left_col, "pop")],
             **_hdr_kw(g, hdr),
         )
 
@@ -418,11 +459,11 @@ class S100CompetitorNotUnifier(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("إذا وحّد… ما نافس", accent=GOLD, title_size=54)
         hub = glass_card(
-            "منافسة لا توحيد",
+            "منافسة؟",
             body="تضعف الحجة إذا نافست الوزارة الجهات القائمة",
             accent=GOLD,
             icon_name="bank",
-            width=4.65,
+            width=5.05,
             min_height=2.60,
             title_size=38,
             body_size=38,
@@ -432,14 +473,14 @@ class S100CompetitorNotUnifier(ShotScene):
             [
                 ("building-fill", "الاتصالات — البنية", None, SKY),
                 ("broadcast", "الإعلام — التنظيم", None, VIOLET),
-                ("bank", "المركزي — المدفوعات", None, TEAL),
+                ("bank", "المركزي — الدفع", None, TEAL),
             ],
             title_size=38,
-            max_width=5.40,
+            max_width=6.10,
             icon_height=0.52,
             item_buff=0.34,
         )
-        g.place_in_body(rtl_row(bodies, hub, buff=0.32), header_mob=hdr, gap=0.26)
+        g.place_in_body(rtl_row(bodies, hub, buff=0.24), header_mob=hdr, gap=0.26)
         cine(
             self,
             p,
@@ -466,33 +507,36 @@ class S101PowersUnsettled(ShotScene):
         cards = [
             framed_labeled_photo(
                 "telecom_mast_sunset.jpg",
-                "الاتصالات موجودة أصلاً",
-                width=3.35,
-                height=3.25,
+                "الاتصالات",
+                width=3.55,
+                height=3.20,
                 accent=SKY,
                 focal=(0.36, 0.42),
+                pad_x=0.18,
                 photo_factory=photo_card,
             ),
             framed_labeled_photo(
                 "s101_central_bank_monetary.jpg",
-                "العملة بيد المركزي",
-                width=3.35,
-                height=3.25,
+                "المركزي",
+                width=3.55,
+                height=3.20,
                 accent=TEAL,
                 focal=(0.55, 0.50),
+                pad_x=0.18,
                 photo_factory=photo_card,
             ),
             framed_labeled_photo(
                 "pexels_7968067.jpg",
-                "مسودة القانون ما منشورة",
-                width=3.35,
-                height=3.25,
+                "المسودة",
+                width=3.55,
+                height=3.20,
                 accent=CORAL,
                 focal=(0.50, 0.48),
+                pad_x=0.18,
                 photo_factory=photo_card,
             ),
         ]
-        row = Group(*reversed(cards)).arrange(RIGHT, buff=0.38)
+        row = Group(*reversed(cards)).arrange(RIGHT, buff=0.14)
         g.place_in_body(row, header_mob=hdr, gap=0.34)
         cine(
             self,

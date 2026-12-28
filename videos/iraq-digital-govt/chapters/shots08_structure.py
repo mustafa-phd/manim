@@ -61,11 +61,11 @@ class S54NotFromZero(ShotScene):
             title_size=50,
         )
         badges = [
-            kpi_badge("5", "جهات منقولة", accent=SKY, icon_name="building-fill", value_size=60, width=3.25, opacity=0.82),
-            kpi_badge("7", "مجالات عمل", accent=TEAL, icon_name="diagram-3-fill", value_size=60, width=3.25, opacity=0.82),
-            kpi_badge("؟", "شركة قائمة", accent=CORAL, icon_name="question-circle-fill", value_size=60, width=3.25, opacity=0.82),
+            kpi_badge("5", "جهات", accent=SKY, icon_name="building-fill", value_size=56, width=3.55, opacity=0.82),
+            kpi_badge("7", "مجالات", accent=TEAL, icon_name="diagram-3-fill", value_size=56, width=3.55, opacity=0.82),
+            kpi_badge("؟", "شركة", accent=CORAL, icon_name="question-circle-fill", value_size=56, width=3.55, opacity=0.82),
         ]
-        kpis = card_row(badges, buff=0.26, aligned_edge=UP, rtl=True)
+        kpis = card_row(badges, buff=0.16, aligned_edge=UP, rtl=True)
         decree = decree_chip(size=38, num_size=44)
         source_note = big("ضم 5 جهات وتشكيلات قائمة", size=38, color=SKY)
         footer = rtl_row(decree, source_note, buff=0.32)
@@ -91,40 +91,40 @@ class S55SevenDirectorates(ShotScene):
         )
         cards = [
             glass_card(
-                "فلوس وخدمات",
+                "المالية",
                 body="الاقتصاد · المدفوعات · الحوكمة",
                 accent=TEAL,
                 icon_name="cash-coin",
-                width=3.45,
+                width=3.55,
                 min_height=2.45,
                 title_size=38,
                 body_size=38,
                 content_align="top",
             ),
             glass_card(
-                "تقنية وابتكار",
+                "التقنية",
                 body="الذكاء الاصطناعي · الابتكار",
                 accent=SKY,
                 icon_name="cpu-fill",
-                width=3.45,
+                width=3.55,
                 min_height=2.45,
                 title_size=38,
                 body_size=38,
                 content_align="top",
             ),
             glass_card(
-                "حماية وبيانات",
+                "الحماية",
                 body="الأمن السيبراني · البيانات",
                 accent=CORAL,
                 icon_name="shield-lock-fill",
-                width=3.45,
+                width=3.55,
                 min_height=2.45,
                 title_size=38,
                 body_size=38,
                 content_align="top",
             ),
         ]
-        row = card_row(cards, buff=0.24, aligned_edge=UP, rtl=True)
+        row = card_row(cards, buff=0.14, aligned_edge=UP, rtl=True)
         grid.place_in_body(row, header_mob=hdr, gap=0.22)
 
         def go(scene):
@@ -197,19 +197,19 @@ class S57StaffWithoutAssets(ShotScene):
             title_size=48,
         )
         right_card = glass_card(
-            "ينتقل بالكامل؟",
-            body="الملاكات والأصول",
+            "كامل؟",
+            body="نقل الملاكات والأصول",
             accent=GOLD,
             icon_name="check-circle-fill",
-            width=3.75,
-            min_height=2.35,
+            width=4.05,
+            min_height=2.30,
             title_size=38,
             body_size=38,
             content_align="top",
         )
         center_gauge = gauge_rtl(
             50,
-            "نسبة غير معلنة",
+            "غير معلنة",
             value_text="؟",
             is_percent=False,
             radius=0.82,
@@ -220,12 +220,12 @@ class S57StaffWithoutAssets(ShotScene):
         )
         center_gauge.ring.lint_ignore = True
         left_card = glass_card(
-            "لو جزء يبقى؟",
-            body="صلاحيات مجزّأة",
+            "جزئي؟",
+            body="صلاحيات ومهام مجزّأة",
             accent=CORAL,
             icon_name="question-circle-fill",
-            width=3.75,
-            min_height=2.35,
+            width=4.05,
+            min_height=2.30,
             title_size=38,
             body_size=38,
             content_align="top",
@@ -253,40 +253,40 @@ class S59WhereFrom(ShotScene):
         )
         cards = [
             glass_card(
-                "مكتب الوزراء",
-                body="التحول والأمن",
+                "الوزراء",
+                body="مكتب الوزراء · التحول والأمن",
                 accent=TEAL,
                 icon_name="building-fill",
-                width=3.50,
-                min_height=2.30,
+                width=3.55,
+                min_height=2.35,
                 title_size=38,
                 body_size=38,
                 content_align="top",
             ),
             glass_card(
-                "الأمن القومي",
-                body="البيانات الجغرافية",
+                "الأمن",
+                body="الأمن القومي · الجغرافية",
                 accent=SKY,
                 icon_name="geo-alt-fill",
-                width=3.50,
-                min_height=2.30,
+                width=3.55,
+                min_height=2.35,
                 title_size=38,
                 body_size=38,
                 content_align="top",
             ),
             glass_card(
-                "التعليم العالي",
-                body="البحث العلمي",
+                "التعليم",
+                body="التعليم العالي · البحث العلمي",
                 accent=GOLD,
                 icon_name="mortarboard-fill",
-                width=3.50,
-                min_height=2.30,
+                width=3.55,
+                min_height=2.35,
                 title_size=38,
                 body_size=38,
                 content_align="top",
             ),
         ]
-        row = card_row(cards, buff=0.18, aligned_edge=UP, rtl=True)
+        row = card_row(cards, buff=0.14, aligned_edge=UP, rtl=True)
         grid.place_in_body(row, header_mob=hdr, gap=0.22)
 
         def go(scene):
@@ -306,25 +306,35 @@ class S60BuiltOnTransferred(ShotScene):
             accent=GOLD,
             title_size=48,
         )
-        comp = comparison_columns(
+        right_col = glass_card(
             "جهات قائمة",
-            "مجالات مدموجة؟",
-            right_body="الذكاء والأمن بملاكات قائمة",
-            left_body="البيانات بهيكل غير منشور",
-            right_accent=VIOLET,
-            left_accent=GOLD,
-            right_icon="cpu-fill",
-            left_icon="diagram-3-fill",
-            col_width=5.45,
+            body="الذكاء والأمن بملاكات قائمة",
+            accent=VIOLET,
+            icon_name="cpu-fill",
+            width=5.45,
             min_height=2.30,
-            buff=0.28,
+            title_size=38,
+            body_size=38,
+            content_align="top",
         )
+        left_col = glass_card(
+            "مدموجة؟",
+            body="البيانات والابتكار بهيكل غير منشور",
+            accent=GOLD,
+            icon_name="diagram-3-fill",
+            width=5.45,
+            min_height=2.30,
+            title_size=38,
+            body_size=38,
+            content_align="top",
+        )
+        comp = card_row([right_col, left_col], buff=0.28, aligned_edge=UP, rtl=True)
         grid.place_in_body(comp, header_mob=hdr, gap=0.22)
 
         def go(scene):
-            scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
+            scene.play(_pulse_seq((right_col, left_col), scale=1.04))
 
-        cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
+        cine(self, p, None, [hdr, right_col, left_col], motion=go)
 
 
 class S61ToolsExisted(ShotScene):
@@ -351,40 +361,46 @@ class S61ToolsExisted(ShotScene):
             badge = icon_badge(
                 ic_name,
                 col,
-                size=paired_icon_height(lbl, min_height=0.62, max_height=0.76),
+                size=paired_icon_height(lbl, min_height=0.52, max_height=0.62),
                 shape="rounded",
             )
-            tools.append(Group(badge, lbl).arrange(DOWN, buff=0.10))
+            tools.append(Group(badge, lbl).arrange(DOWN, buff=0.06))
         tools_row = rtl_row(*tools, buff=0.46)
         roof_rule = divider(color=GOLD, width=10.6, stroke_width=4, opacity=0.90)
 
         outcomes = card_row(
             [
                 glass_card(
-                    "قوة وتكامل — أدوار واضحة",
+                    "تكامل",
+                    body="أدوار واضحة تحت سقف واحد",
                     accent=TEAL,
                     icon_name="check-circle-fill",
                     width=5.25,
-                    min_height=1.18,
+                    min_height=1.25,
                     title_size=38,
+                    body_size=38,
                     opacity=0.82,
+                    content_align="top",
                 ),
                 glass_card(
-                    "تداخل وازدواج — عمل معزول",
+                    "ازدواجية",
+                    body="عمل معزول وتضارب مهام",
                     accent=CORAL,
                     icon_name="exclamation-triangle-fill",
                     width=5.25,
-                    min_height=1.18,
+                    min_height=1.25,
                     title_size=38,
+                    body_size=38,
                     opacity=0.82,
+                    content_align="top",
                 ),
             ],
             buff=0.30,
             aligned_edge=UP,
             rtl=True,
         )
-        body = Group(tools_row, roof_rule, outcomes).arrange(DOWN, buff=0.22)
-        grid.place_in_body(body, header_mob=hdr, gap=0.18)
+        body = Group(tools_row, roof_rule, outcomes).arrange(DOWN, buff=0.14)
+        grid.place_in_body(body, header_mob=hdr, gap=0.14)
 
         def go(scene):
             scene.play(_pulse_seq(tools, scale=1.06))
@@ -436,27 +452,27 @@ class S65NotCosmetic(ShotScene):
             title_size=48,
         )
         kpi = kpi_badge(
-            "حوالي 4,000",
-            "موظف وباحث",
+            "4,000",
+            "موظف",
             accent=GOLD,
             icon_name="people-fill",
-            value_size=52,
+            value_size=48,
             label_size=38,
-            width=3.85,
+            width=3.95,
             opacity=0.82,
         )
         detail = glass_card(
-            "ليش يهمّهم الاسم؟",
-            body="يربطهم بالوزارة واختفى بلا تفسير",
+            "أهمية الاسم",
+            body="يربط نحو 4,000 موظف وباحث بالوزارة واختفى بلا تفسير",
             accent=CORAL,
             icon_name="link-45deg",
-            width=5.55,
+            width=5.45,
             min_height=2.40,
-            title_size=40,
+            title_size=38,
             body_size=38,
             content_align="top",
         )
-        row = card_row([kpi, detail], buff=0.26, aligned_edge=UP, rtl=True)
+        row = card_row([kpi, detail], buff=0.22, aligned_edge=UP, rtl=True)
         grid.place_in_body(row, header_mob=hdr, gap=0.22)
 
         def go(scene):
