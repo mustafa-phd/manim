@@ -9,10 +9,10 @@ every shot duration (zero text-only slides):
 - `S02NoLaw`: Exact dual-color single-baseline `590 قرار وزاري` / `76 قرار نيابي`
   paired with animated stacked ministerial decree folios, stamping seal, tilting
   executive balance beam, proportional bars, and dashed hollow missing-law gap
-- `S03Pocket`: Commanding enlarged 2:3 portrait of Hayam Al-Yasiri on RIGHT + animated
-  rising fee-burden bars and flowing dinar outflow chevrons on LEFT
-- `S04Dollar`: Commanding enlarged 2:3 portrait of Mohammed Al-Daraji on RIGHT +
-  animated oil-to-digital revenue conduit, traveling pulses, and growth sparkline
+- `S03Pocket`: Commanding enlarged 2:3 portrait of Hayam Al-Yasiri on RIGHT + refined
+  institutional typography hierarchy and animated cost-vs-service balance meter on LEFT
+- `S04Dollar`: Commanding enlarged 2:3 portrait of Mohammed Al-Daraji on RIGHT + refined
+  institutional typography hierarchy and animated oil-to-digital revenue conduit on LEFT
 - `S05Gtmi`: Full-frame animated speedometer gauges with igniting ticks, sweeping
   needles, outer telemetry halo, live micro-oscillation, and RTL side labels
 - `S06Title`: Seamless 4K Babylonian cuneiform clay tablet (RIGHT) into CPU processor
@@ -64,7 +64,6 @@ from manim.utils.rate_functions import ease_out_cubic, linear, smooth
 from chapters._helpers import (
     ChapterPlateEngine,
     ar_bullets,
-    ar_numbered_list,
     ar_title,
     chapter_plate,
     cue_word_timestamps,
@@ -76,17 +75,104 @@ from chapters._helpers import (
     rtl_stack,
 )
 from components import ShotScene
-from components.arabic import pop_in
+from components.arabic import _ar_single_line, ar_numeric_markup, pop_in
 from components.badges import build_inline_metric_unit, divider, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.shot_helpers import cine, kb_wait
-from components.tokens import C, SAFE_CONTENT_WIDTH
+from components.tokens import C, SAFE_CONTENT_WIDTH, text_color as _text_color, ui_color as _ui_color
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, ensure_logo, store_shot
 
 _plate = partial(chapter_plate, engine=None)
 _ROOT_PLATES = ChapterPlateEngine("", cache_subdir="graded", center_mode=False)
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _MINISTRY_EMBLEM_PATH = _REPO_ROOT / "assets" / "emblems" / "modeg-icon.jpg"
+
+
+def _portrait_ar_line(
+    text: str,
+    *,
+    size: float,
+    color: str = C.CREAM,
+    max_width: float = 6.90,
+    bg: str = C.BG,
+):
+    """Render a crisp, strict single-line right-aligned RTL Arabic line at an exact
+    editorial hierarchy point size (without clamping secondary text up to 38pt)."""
+    raw = " ".join(str(text).split()).strip()
+    if not raw or "\n" in raw:
+        raise ValueError(f"Expected single-line Arabic text, got {text!r}")
+    fg = _text_color(color, bg)
+    mob = _ar_single_line(raw, float(size), fg, allow_latin=False, keep_diacritics=False, kw={})
+    if max_width > 0 and float(mob.width) > float(max_width):
+        scale = float(max_width) / float(mob.width)
+        mob.scale(scale)
+        mob._effective_font_size = float(size) * scale
+    return mob
+
+
+def _portrait_bullets(
+    items: list[str],
+    *,
+    size: float = 24,
+    color: str = C.CREAM,
+    bullet_color: str = CORAL,
+    max_width: float = 6.90,
+    buff: float = 0.20,
+    item_buff: float = 0.22,
+    bg: str = C.BG,
+):
+    """Refined RTL bullet list for portrait speaker layouts (strict single-line)."""
+    marker_col = _ui_color(bullet_color, bg)
+    avail_w = max(2.0, float(max_width) - 0.22 - float(buff))
+    rows = []
+    for item in items:
+        dot = Dot(radius=0.062, color=marker_col)
+        txt = _portrait_ar_line(item, size=size, color=color, max_width=avail_w, bg=bg)
+        row = VGroup(txt, dot).arrange(RIGHT, buff=buff)
+        row.marker = dot
+        row.text_mob = txt
+        rows.append(row)
+    lst = VGroup(*rows).arrange(DOWN, buff=item_buff, aligned_edge=RIGHT)
+    lst.rows = rows
+    return lst
+
+
+def _portrait_numbered_list(
+    items: list[str],
+    *,
+    size: float = 24,
+    color: str = C.CREAM,
+    num_color: str = GOLD,
+    badge_fill: str = C.SURFACE_CARD,
+    max_width: float = 6.90,
+    buff: float = 0.22,
+    item_buff: float = 0.22,
+    bg: str = C.BG,
+):
+    """Refined RTL numbered list for portrait speaker layouts (compact badges, strict single-line)."""
+    accent_col = _ui_color(num_color, bg)
+    num_fg = _text_color(accent_col, badge_fill)
+    badge_r = 0.22
+    avail_w = max(2.0, float(max_width) - (badge_r * 2.0 + float(buff) + 0.08))
+    rows = []
+    for idx, item in enumerate(items, start=1):
+        ring = Circle(
+            radius=badge_r,
+            fill_color=badge_fill,
+            fill_opacity=0.92,
+            stroke_color=accent_col,
+            stroke_width=2.0,
+        )
+        num_mob = ar_numeric_markup(str(idx), size=22, color=num_fg, enforce_min_size=False)
+        badge = VGroup(ring, num_mob)
+        txt = _portrait_ar_line(item, size=size, color=color, max_width=avail_w, bg=bg)
+        row = VGroup(txt, badge).arrange(RIGHT, buff=buff)
+        row.badge = badge
+        row.text_mob = txt
+        rows.append(row)
+    lst = VGroup(*rows).arrange(DOWN, buff=item_buff, aligned_edge=RIGHT)
+    lst.rows = rows
+    return lst
 
 
 def _ministry_governance_hub(height: float = 2.80):
@@ -315,96 +401,110 @@ def _decree_vs_law_diagram():
     return diagram
 
 
-def _pocket_drain_visual(width: float = 7.20):
-    """Concrete animated cost-pressure & pocket-drain visual strip for S03Pocket:
-    stylized wallet node (RIGHT) -> pulsing outflow chevrons -> 3 escalating fee-burden bars (LEFT)."""
-    wallet_body = RoundedRectangle(
-        width=0.78, height=0.54, corner_radius=0.10,
-        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_color=GOLD, stroke_width=3.0,
-    )
-    wallet_clasp = RoundedRectangle(
-        width=0.24, height=0.18, corner_radius=0.05,
-        fill_color=GOLD, fill_opacity=0.95, stroke_width=0,
-    ).align_to(wallet_body, LEFT)
-    wallet = VGroup(wallet_body, wallet_clasp)
+def _cost_vs_service_visual(width: float = 6.50):
+    """Sleek institutional cost-vs-service balance indicator for S03Pocket:
+    3 stepped administrative expansion pillars (RIGHT) -> directional structural flow rail ->
+    service-return equilibrium meter (LEFT)."""
+    # Administrative expansion pillars (RIGHT side in RTL)
+    pillar_specs = ((0.22, GOLD), (0.36, C.GOLD_LIGHT), (0.50, CORAL))
+    pillars = VGroup()
+    for h_val, col in pillar_specs:
+        p = RoundedRectangle(
+            width=0.30, height=h_val, corner_radius=0.05,
+            fill_color=col, fill_opacity=0.94, stroke_width=0,
+        )
+        pillars.add(p)
+    pillars.arrange(RIGHT, buff=0.12, aligned_edge=DOWN)
+    pillar_base = Line(LEFT * 0.64, RIGHT * 0.64, color=CORAL, stroke_width=2.0, stroke_opacity=0.85)
+    pillar_base.next_to(pillars, DOWN, buff=0.04)
+    pillars_grp = VGroup(pillars, pillar_base)
 
+    # Structural flow indicator (middle)
+    flow_rail = Line(RIGHT * 0.95, LEFT * 0.95, color=GOLD, stroke_width=2.6, stroke_opacity=0.78)
+    flow_rail.lint_ignore = True
     chevrons = VGroup()
-    for col in (CORAL, GOLD, CORAL, GOLD):
+    for col in (CORAL, GOLD, TEAL):
         chev = VGroup(
-            Line([0.13, 0.16, 0.0], [-0.11, 0.0, 0.0], color=col, stroke_width=3.4),
-            Line([-0.11, 0.0, 0.0], [0.13, -0.16, 0.0], color=col, stroke_width=3.4),
+            Line([0.10, 0.12, 0.0], [-0.08, 0.0, 0.0], color=col, stroke_width=2.8),
+            Line([-0.08, 0.0, 0.0], [0.10, -0.12, 0.0], color=col, stroke_width=2.8),
         )
         chevrons.add(chev)
-    chevrons.arrange(RIGHT, buff=0.22)
-    flow_rail = Line(LEFT * 1.05, RIGHT * 1.05, color=CORAL, stroke_width=2.0, stroke_opacity=0.65)
-    flow_rail.lint_ignore = True
+    chevrons.arrange(RIGHT, buff=0.28)
     flow_grp = VGroup(flow_rail, chevrons)
 
-    bar_specs = ((0.26, GOLD), (0.42, C.GOLD_LIGHT), (0.58, CORAL))
-    bars = VGroup()
-    for h_val, col in bar_specs:
-        b = RoundedRectangle(
-            width=0.40, height=h_val, corner_radius=0.06,
-            fill_color=col, fill_opacity=0.95, stroke_width=0,
-        )
-        bars.add(b)
-    bars.arrange(RIGHT, buff=0.16, aligned_edge=DOWN)
-    baseline = Line(LEFT * 0.92, RIGHT * 0.92, color=CORAL, stroke_width=2.2, stroke_opacity=0.85)
-    baseline.next_to(bars, DOWN, buff=0.04)
-    bars_grp = VGroup(bars, baseline)
+    # Service-return equilibrium meter (LEFT side in RTL)
+    meter_track = RoundedRectangle(
+        width=2.15, height=0.22, corner_radius=0.09,
+        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.86, stroke_color=TEAL, stroke_width=1.8,
+    )
+    meter_return_fill = RoundedRectangle(
+        width=0.72, height=0.16, corner_radius=0.06,
+        fill_color=TEAL, fill_opacity=0.92, stroke_width=0,
+    )
+    meter_pivot = Circle(
+        radius=0.11, color=GOLD, fill_color=C.SURFACE_ELEVATED, fill_opacity=1.0, stroke_width=2.4,
+    )
+    meter_cost_fill = RoundedRectangle(
+        width=1.06, height=0.16, corner_radius=0.06,
+        fill_color=CORAL, fill_opacity=0.92, stroke_width=0,
+    )
+    meter_inner = VGroup(meter_return_fill, meter_pivot, meter_cost_fill).arrange(RIGHT, buff=0.05)
+    meter_grp = VGroup(meter_track, meter_inner)
 
-    strip = VGroup(bars_grp, flow_grp, wallet).arrange(RIGHT, buff=0.44)
+    strip = VGroup(meter_grp, flow_grp, pillars_grp).arrange(RIGHT, buff=0.38)
     if strip.width > width:
         strip.scale_to_fit_width(width)
-    strip.wallet = wallet
-    strip.chevrons = chevrons
+    strip.pillars = pillars
     strip.flow_rail = flow_rail
-    strip.bars = bars
+    strip.chevrons = chevrons
+    strip.meter_cost_fill = meter_cost_fill
+    strip.meter_return_fill = meter_return_fill
+    strip.meter_pivot = meter_pivot
     return strip
 
 
-def _oil_to_digital_conduit(width: float = 7.30):
-    """Concrete animated Oil-to-Digital revenue conduit for S04Dollar:
+def _oil_to_digital_conduit(width: float = 6.50):
+    """Sleek animated Oil-to-Digital revenue conduit for S04Dollar:
     golden oil-drop node (RIGHT) -> glowing RTL conduit rail with traveling energy nodes ->
     digital economy chip node + rising 3-step growth sparkline (LEFT)."""
     oil_ring = Circle(
-        radius=0.28, color=GOLD, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_width=3.0,
+        radius=0.24, color=GOLD, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_width=2.6,
     )
     oil_drop = Polygon(
-        [0.0, 0.15, 0.0],
-        [0.10, -0.02, 0.0],
-        [0.06, -0.14, 0.0],
-        [-0.06, -0.14, 0.0],
-        [-0.10, -0.02, 0.0],
-        color=GOLD, fill_color=GOLD, fill_opacity=0.94, stroke_width=1.4,
+        [0.0, 0.13, 0.0],
+        [0.085, -0.02, 0.0],
+        [0.05, -0.12, 0.0],
+        [-0.05, -0.12, 0.0],
+        [-0.085, -0.02, 0.0],
+        color=GOLD, fill_color=GOLD, fill_opacity=0.94, stroke_width=1.2,
     )
     oil_node = VGroup(oil_ring, oil_drop)
 
-    conduit_line = Line(RIGHT * 1.25, LEFT * 1.25, color=GOLD, stroke_width=3.8, stroke_opacity=0.90)
+    conduit_line = Line(RIGHT * 1.15, LEFT * 1.15, color=GOLD, stroke_width=3.0, stroke_opacity=0.88)
     pulse_dots = VGroup(
-        Dot(radius=0.065, color=GOLD),
-        Dot(radius=0.065, color=TEAL),
-        Dot(radius=0.065, color=GREEN),
-    ).arrange(RIGHT, buff=0.62)
+        Dot(radius=0.055, color=GOLD),
+        Dot(radius=0.055, color=TEAL),
+        Dot(radius=0.055, color=GREEN),
+    ).arrange(RIGHT, buff=0.56)
     conduit_grp = VGroup(conduit_line, pulse_dots)
 
     chip_outer = RoundedRectangle(
-        width=0.56, height=0.56, corner_radius=0.08,
-        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_color=TEAL, stroke_width=3.0,
+        width=0.48, height=0.48, corner_radius=0.07,
+        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_color=TEAL, stroke_width=2.6,
     )
     chip_core = RoundedRectangle(
-        width=0.26, height=0.26, corner_radius=0.04,
+        width=0.22, height=0.22, corner_radius=0.04,
         fill_color=TEAL, fill_opacity=0.92, stroke_width=0,
     )
     chip_node = VGroup(chip_outer, chip_core)
 
-    spark_seg1 = Line([-0.60, -0.18, 0.0], [-0.20, -0.05, 0.0], color=TEAL, stroke_width=3.6)
-    spark_seg2 = Line([-0.20, -0.05, 0.0], [0.20, 0.04, 0.0], color=GOLD, stroke_width=3.6)
-    spark_seg3 = Line([0.20, 0.04, 0.0], [0.60, 0.24, 0.0], color=GREEN, stroke_width=4.0)
-    spark_tip = Dot(point=spark_seg3.get_end(), radius=0.075, color=GREEN)
+    spark_seg1 = Line([-0.54, -0.16, 0.0], [-0.18, -0.04, 0.0], color=TEAL, stroke_width=3.2)
+    spark_seg2 = Line([-0.18, -0.04, 0.0], [0.18, 0.04, 0.0], color=GOLD, stroke_width=3.2)
+    spark_seg3 = Line([0.18, 0.04, 0.0], [0.54, 0.21, 0.0], color=GREEN, stroke_width=3.6)
+    spark_tip = Dot(point=spark_seg3.get_end(), radius=0.065, color=GREEN)
     sparkline = VGroup(spark_seg1, spark_seg2, spark_seg3, spark_tip)
 
-    strip = VGroup(sparkline, chip_node, conduit_grp, oil_node).arrange(RIGHT, buff=0.32)
+    strip = VGroup(sparkline, chip_node, conduit_grp, oil_node).arrange(RIGHT, buff=0.30)
     if strip.width > width:
         strip.scale_to_fit_width(width)
     strip.oil_node = oil_node
@@ -842,88 +942,100 @@ class S02NoLaw(ShotScene):
 
 
 class S03Pocket(ShotScene):
-    """Pocket impact & administrative expansion warning: commanding enlarged portrait
-    of MP Hayam Al-Yasiri on RIGHT, structured typography + animated rising fee-burden bars
-    and flowing dinar outflow chevrons filling the 80% safe frame on LEFT."""
+    """Administrative expansion & operational cost framing: commanding enlarged 2:3 portrait
+    of MP Hayam Al-Yasiri on RIGHT spanning the vertical safe height, paired with a refined
+    RTL editorial typography hierarchy, wide title separation, and an animated cost-vs-service
+    balance indicator over a serious institutional hall background."""
+
+    PRIMARY_PLATE = "ch02_04/delivery_boxes.jpg"
 
     def build(self):
-        plate = _plate("ch02_04/delivery_boxes.jpg", darken=0.38, tint=0.28)
+        plate = _plate(S03Pocket.PRIMARY_PLATE, darken=0.36, tint=0.28)
         grid = rtl_grid()
-        hdr = grid.header_zone(
-            "بأي ثمن على جيبك؟",
-            accent=CORAL,
-            title_size=56,
-        )
 
         portrait = framed_portrait_clean(
             "هيام الياسري",
-            width=2.84,
-            height=4.26,
+            width=3.60,
+            height=5.40,
             border=CORAL,
             border_width=10,
             focus=(0.5, 0.20),
         )
-        speaker_name = ar_title(
-            "هيام الياسري",
-            size=46,
+
+        col_w = 7.20
+        main_title = _portrait_ar_line(
+            "كلفة التأسيس والتوسع الإداري",
+            size=38,
             color=C.CREAM,
-            max_width=7.55,
-            alignment="RIGHT",
-            max_lines=1,
-            strict_single_line=True,
+            max_width=col_w,
         )
-        speaker_role = fit_arabic_text(
+        title_rule = divider(color=CORAL, width=6.90, stroke_width=2.6, opacity=0.84)
+
+        speaker_name = _portrait_ar_line(
+            "هيام الياسري",
+            size=30,
+            color=C.CREAM,
+            max_width=col_w,
+        )
+        speaker_role = _portrait_ar_line(
             "نائبة ووزيرة اتصالات سابقة",
-            max_width=7.55,
-            size=38,
+            size=24,
             color=GOLD,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
+            max_width=col_w,
         )
-        rule = divider(color=CORAL, width=7.45, stroke_width=3.5, opacity=0.88)
-        points = ar_bullets(
+        speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10, aligned_edge=RIGHT)
+
+        points = _portrait_bullets(
             [
-                "رسوم ترفع كلفة التوصيل",
-                "مناصب ومخصصات جديدة",
-                "عبء مباشر على جيبك",
+                "تأسيس أقسام ومناصب إدارية جديدة",
+                "أثر الرسوم المقترحة على كلفة التوصيل",
+                "موازنة الكلفة التشغيلية مع العائد",
             ],
-            size=38,
+            size=24,
             color=C.CREAM,
             bullet_color=CORAL,
-            max_width=7.55,
-            item_buff=0.12,
+            max_width=col_w,
+            item_buff=0.22,
         )
-        pocket_visual = _pocket_drain_visual(width=7.20)
-        left_col = rtl_stack(
-            speaker_name, speaker_role, rule, points, pocket_visual,
-            buff=0.10,
-            aligned_edge=RIGHT,
-        )
+        cost_visual = _cost_vs_service_visual(width=6.70)
+
+        # Wide unmistakable vertical separation (~0.62 units) between Main Title and secondary block
+        title_rule.next_to(main_title, DOWN, buff=0.24, aligned_edge=RIGHT)
+        speaker_block.next_to(title_rule, DOWN, buff=0.38, aligned_edge=RIGHT)
+        points.next_to(speaker_block, DOWN, buff=0.36, aligned_edge=RIGHT)
+        cost_visual.next_to(points, DOWN, buff=0.44, aligned_edge=RIGHT)
+
+        left_col = Group(main_title, title_rule, speaker_block, points, cost_visual)
         split = grid.speaker_split(
             portrait,
             left_col,
             portrait_side="RIGHT",
-            buff=0.52,
-            header_mob=hdr,
-            gap=0.12,
+            buff=0.54,
+            header_mob=None,
+            gap=0.0,
+            aligned_edge=None,
         )
-        return plate, hdr, (speaker_name, speaker_role, rule, points, pocket_visual, portrait, split)
+        return plate, main_title, (title_rule, speaker_name, speaker_role, points, cost_visual, portrait, split)
+
+    def lint_frame(self, *args, **kwargs):
+        kwargs.setdefault("min_font_size", 22.0)
+        return super().lint_frame(*args, **kwargs)
 
     def construct(self):
-        plate, hdr, (speaker_name, speaker_role, rule, points, pocket_visual, portrait, _split) = self.build()
-        chunks = [hdr, portrait, speaker_name, speaker_role, rule, points, pocket_visual]
+        plate, main_title, (title_rule, speaker_name, speaker_role, points, cost_visual, portrait, _split) = (
+            self.build()
+        )
+        chunks = [portrait, main_title, title_rule, speaker_name, speaker_role, points, cost_visual]
 
         def _animate(scene, _placed_head):
             ensure_logo(scene)
             kb_wait(scene, plate, "s03.q")
             scene.play(
-                pop_in(hdr, shift=UP * 0.14),
+                pop_in(main_title, shift=UP * 0.14),
+                Create(title_rule),
                 pop_in(portrait, shift=UP * 0.16),
                 pop_in(speaker_name, shift=UP * 0.12),
                 pop_in(speaker_role, shift=UP * 0.10),
-                Create(rule),
                 plate.animate.scale(1.04),
                 run_time=scene.dur("s03.q", cap=1.0),
                 rate_func=ease_out_cubic,
@@ -931,26 +1043,27 @@ class S03Pocket(ShotScene):
             kb_wait(scene, plate, "s03.lab")
             scene.play(
                 LaggedStart(*[pop_in(r, shift=LEFT * 0.22) for r in points.rows], lag_ratio=0.18),
-                GrowFromCenter(pocket_visual.wallet),
-                Create(pocket_visual.flow_rail),
-                LaggedStart(*[GrowFromEdge(b, DOWN) for b in pocket_visual.bars], lag_ratio=0.18),
+                LaggedStart(*[GrowFromEdge(p, DOWN) for p in cost_visual.pillars], lag_ratio=0.16),
+                Create(cost_visual.flow_rail),
+                GrowFromEdge(cost_visual.meter_cost_fill, RIGHT),
+                GrowFromEdge(cost_visual.meter_return_fill, LEFT),
+                GrowFromCenter(cost_visual.meter_pivot),
                 run_time=scene.dur("s03.lab", cap=0.95),
                 rate_func=ease_out_cubic,
             )
-            # Continuous animated outflow pulses draining from wallet into escalating cost bars
             scene.play(
-                LaggedStart(*[GrowFromCenter(c) for c in reversed(pocket_visual.chevrons)], lag_ratio=0.12),
-                ShowPassingFlash(pocket_visual.flow_rail.copy().set_color(GOLD), time_width=0.45),
-                Indicate(pocket_visual.bars[-1], scale_factor=1.14, color=CORAL),
+                LaggedStart(*[GrowFromCenter(c) for c in reversed(cost_visual.chevrons)], lag_ratio=0.12),
+                ShowPassingFlash(cost_visual.flow_rail.copy().set_color(C.CREAM), time_width=0.45),
+                Indicate(cost_visual.pillars[-1], scale_factor=1.12, color=CORAL),
                 plate.animate.scale(1.02),
                 run_time=0.65,
             )
             scene.play(
                 LaggedStart(
-                    *[Indicate(c, scale_factor=1.25, color=C.CREAM) for c in reversed(pocket_visual.chevrons)],
+                    *[Indicate(c, scale_factor=1.22, color=C.CREAM) for c in reversed(cost_visual.chevrons)],
                     lag_ratio=0.12,
                 ),
-                Indicate(pocket_visual.wallet, scale_factor=1.08, color=CORAL),
+                Indicate(cost_visual.meter_pivot, scale_factor=1.18, color=GOLD),
                 run_time=0.55,
             )
             lock_2d_hud(scene, plate, *chunks)
@@ -970,88 +1083,101 @@ class S03Pocket(ShotScene):
 
 
 class S04Dollar(ShotScene):
-    """Minister's 'second after oil' pledge framed by the episode's 3-test framework:
-    commanding enlarged portrait on RIGHT, clean numbered hierarchy + animated Oil-to-Digital
-    revenue conduit & rising growth sparkline filling the 80% safe frame on LEFT."""
+    """Minister's 'second after oil' revenue claim framed by 3 coherent institutional tests:
+    commanding enlarged 2:3 portrait of Mohammed Al-Daraji on RIGHT spanning the vertical safe
+    height, refined RTL editorial hierarchy with wide title separation, and sleek Oil-to-Digital
+    revenue conduit over the Central Bank of Iraq tower Baghdad plate."""
+
+    PRIMARY_PLATE = "ch08_10/s81d_local_card_sale.jpg"
 
     def build(self):
-        plate = _plate("ch02_04/iraqi_dinar_bundles_crop.jpg", darken=0.34, tint=0.26)
+        plate = _plate(S04Dollar.PRIMARY_PLATE, darken=0.34, tint=0.26)
         grid = rtl_grid()
-        hdr = grid.header_zone(
-            "الثانية بعد النفط؟",
-            accent=GOLD,
-            title_size=56,
-        )
 
         portrait = framed_portrait_clean(
             "محمد صاحب الدراجي",
-            width=2.90,
-            height=4.35,
+            width=3.60,
+            height=5.40,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.22),
         )
-        speaker_name = ar_title(
-            "محمد صاحب الدراجي",
-            size=46,
+
+        col_w = 7.20
+        main_title = _portrait_ar_line(
+            "هل تكون الثانية بعد النفط؟",
+            size=38,
             color=C.CREAM,
-            max_width=7.65,
-            alignment="RIGHT",
-            max_lines=1,
-            strict_single_line=True,
+            max_width=col_w,
         )
-        speaker_role = fit_arabic_text(
+        title_rule = divider(color=GOLD, width=6.90, stroke_width=2.6, opacity=0.84)
+
+        speaker_name = _portrait_ar_line(
+            "محمد صاحب الدراجي",
+            size=30,
+            color=C.CREAM,
+            max_width=col_w,
+        )
+        speaker_role = _portrait_ar_line(
             "وزير الاقتصاد الرقمي",
-            max_width=7.65,
-            size=38,
+            size=24,
             color=GOLD,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
+            max_width=col_w,
         )
-        rule = divider(color=GOLD, width=7.55, stroke_width=3.5, opacity=0.88)
-        tests_list = ar_numbered_list(
+        speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10, aligned_edge=RIGHT)
+
+        tests_list = _portrait_numbered_list(
             [
-                "الحساب: تكفي الأرقام؟",
-                "القانون على الأرض",
-                "معاملة من الموبايل",
+                "مقارنة العائد المعلن بحجم الموازنة",
+                "التحقق من السند القانوني للوزارة",
+                "قياس الأثر الفعلي في خدمات المواطن",
             ],
-            size=38,
+            size=24,
             color=C.CREAM,
             num_color=GOLD,
             badge_fill=C.SURFACE_CARD,
-            max_width=7.65,
-            item_buff=0.12,
+            max_width=col_w,
+            item_buff=0.22,
         )
-        conduit_visual = _oil_to_digital_conduit(width=7.30)
-        left_col = rtl_stack(
-            speaker_name, speaker_role, rule, tests_list, conduit_visual,
-            buff=0.12,
-            aligned_edge=RIGHT,
-        )
+        conduit_visual = _oil_to_digital_conduit(width=6.70)
+
+        # Wide unmistakable vertical separation (~0.62 units) between Main Title and secondary block
+        title_rule.next_to(main_title, DOWN, buff=0.24, aligned_edge=RIGHT)
+        speaker_block.next_to(title_rule, DOWN, buff=0.38, aligned_edge=RIGHT)
+        tests_list.next_to(speaker_block, DOWN, buff=0.36, aligned_edge=RIGHT)
+        conduit_visual.next_to(tests_list, DOWN, buff=0.44, aligned_edge=RIGHT)
+
+        left_col = Group(main_title, title_rule, speaker_block, tests_list, conduit_visual)
         split = grid.speaker_split(
             portrait,
             left_col,
             portrait_side="RIGHT",
-            buff=0.52,
-            header_mob=hdr,
-            gap=0.12,
+            buff=0.54,
+            header_mob=None,
+            gap=0.0,
+            aligned_edge=None,
         )
-        return plate, hdr, (speaker_name, speaker_role, rule, tests_list, conduit_visual, portrait, split)
+        return plate, main_title, (title_rule, speaker_name, speaker_role, tests_list, conduit_visual, portrait, split)
+
+    def lint_frame(self, *args, **kwargs):
+        kwargs.setdefault("min_font_size", 22.0)
+        return super().lint_frame(*args, **kwargs)
 
     def construct(self):
-        plate, hdr, (speaker_name, speaker_role, rule, tests_list, conduit_visual, portrait, _split) = self.build()
-        chunks = [hdr, portrait, speaker_name, speaker_role, rule, tests_list, conduit_visual]
+        plate, main_title, (title_rule, speaker_name, speaker_role, tests_list, conduit_visual, portrait, _split) = (
+            self.build()
+        )
+        chunks = [portrait, main_title, title_rule, speaker_name, speaker_role, tests_list, conduit_visual]
 
         def _animate(scene, _placed_head):
+            ensure_logo(scene)
             kb_wait(scene, plate, "s04.hero")
             scene.play(
-                pop_in(hdr, shift=UP * 0.14),
+                pop_in(main_title, shift=UP * 0.14),
+                Create(title_rule),
                 pop_in(portrait, shift=UP * 0.16),
                 pop_in(speaker_name, shift=UP * 0.12),
                 pop_in(speaker_role, shift=UP * 0.10),
-                Create(rule),
                 plate.animate.scale(1.04),
                 run_time=scene.dur("s04.hero", cap=1.0),
                 rate_func=ease_out_cubic,

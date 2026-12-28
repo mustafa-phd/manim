@@ -54,19 +54,45 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_paragraph, auto_isolate_bidi
-from components.icons import load_icon
+from components.icons import (
+    ICONS_ROOT,
+    load_icon,
+    load_sanitized_svg_mobject,
+    paired_icon_height,
+)
 from components.tokens import C, EASE, text_color, ui_color
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 _ch03_plate = partial(chapter_plate, sat=1.12)
+_GOOGLE_COLOR_SVG = ICONS_ROOT / "brands" / "google_color.svg"
 
 
 # ------------------------------------------------------------------ Shared UI & Visual Builders
 
 
-def _ch03_icon(name: str, color: str, height: float = 0.44) -> VGroup:
-    """Load a crisp Bootstrap SVG icon with guaranteed WCAG-safe tint."""
-    return load_icon(name, pack="bootstrap", color=ui_color(color, C.BG), height=height)
+def _ch03_icon(name: str, color: str, height: float = 0.44, *, paired_text=None) -> VGroup:
+    """Load a crisp Bootstrap SVG icon with guaranteed WCAG-safe tint (uncircled)."""
+    return load_icon(
+        name,
+        pack="bootstrap",
+        color=ui_color(color, C.BG),
+        height=height,
+        paired_text=paired_text,
+    )
+
+
+def _ch03_google_logo(*, paired_text=None, height: float = 0.60) -> VGroup:
+    """Load the crisp ultra-HD official 4-color Google vector logo (never circle-wrapped)."""
+    mob = load_sanitized_svg_mobject(_GOOGLE_COLOR_SVG, icons_root=ICONS_ROOT)
+    mob.set_stroke(width=0)
+    eff_h = (
+        paired_icon_height(paired_text, min_height=0.52, max_height=0.72)
+        if paired_text is not None
+        else float(height)
+    )
+    mob.scale_to_fit_height(eff_h)
+    mob._is_adapted_icon = True
+    return mob
 
 
 def _ch03_lbl(text: str, *, max_width: float, color: str = C.CREAM, size: int = 38, alignment: str = "CENTER") -> VGroup:
@@ -131,9 +157,9 @@ def _build_server_rack(title: str, subtitle: str, accent: str, *, width: float =
         stroke_color=col,
         stroke_width=2.8,
     )
-    hdr_ic = _ch03_icon("hdd-rack-fill", accent, height=0.42)
-    hdr_txt = _ch03_lbl(title, max_width=width - 1.10, color=col, size=38, alignment="RIGHT")
-    top_row = rtl_row(hdr_ic, hdr_txt, buff=0.18)
+    hdr_txt = _ch03_lbl(title, max_width=width - 1.25, color=col, size=38, alignment="RIGHT")
+    hdr_ic = _ch03_icon("hdd-rack-fill", accent, paired_text=hdr_txt)
+    top_row = rtl_row(hdr_ic, hdr_txt, buff=0.20)
 
     blades = VGroup(*[_server_rack_blade(width - 0.56, accent) for _ in range(3)]).arrange(DOWN, buff=0.14)
     sub_lbl = _ch03_lbl(subtitle, max_width=width - 0.44, color=C.CREAM, size=38, alignment="CENTER")
@@ -157,25 +183,38 @@ def _build_mou_document(title: str, subtitle: str, accent: str, *, width: float 
         stroke_color=col,
         stroke_width=2.6,
     )
-    doc_ic = _ch03_icon("file-earmark-text-fill", accent, height=0.44)
-    doc_ttl = _ch03_lbl(title, max_width=width - 1.10, color=col, size=38, alignment="RIGHT")
-    top_row = rtl_row(doc_ic, doc_ttl, buff=0.18)
+    doc_ttl = _ch03_lbl(title, max_width=width - 1.25, color=col, size=38, alignment="RIGHT")
+    doc_ic = _ch03_icon("file-earmark-text-fill", accent, paired_text=doc_ttl)
+    top_row = rtl_row(doc_ic, doc_ttl, buff=0.20)
 
-    # Document text skeleton lines + official seal ring
+    # Document text skeleton lines + clean non-binding dashed signature rule (no circle-wrapped icon)
     lines = VGroup(
         RoundedRectangle(corner_radius=0.04, width=width - 0.72, height=0.10, fill_color=C.CREAM, fill_opacity=0.62, stroke_width=0),
         RoundedRectangle(corner_radius=0.04, width=width - 1.15, height=0.10, fill_color=C.CREAM, fill_opacity=0.52, stroke_width=0),
         RoundedRectangle(corner_radius=0.04, width=width - 0.90, height=0.10, fill_color=col, fill_opacity=0.68, stroke_width=0),
-    ).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
+    ).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
 
-    seal_ring = Circle(radius=0.34, color=col, fill_color=col, fill_opacity=0.20, stroke_width=2.6)
-    seal_ic = _ch03_icon("patch-check-fill", accent, height=0.34)
-    seal = VGroup(seal_ring, seal_ic)
+    sig_line = DashedLine(
+        ORIGIN,
+        LEFT * (width - 1.55),
+        color=col,
+        stroke_width=2.8,
+        dash_length=0.14,
+    )
+    sig_accent = RoundedRectangle(
+        corner_radius=0.05,
+        width=0.72,
+        height=0.12,
+        fill_color=col,
+        fill_opacity=0.88,
+        stroke_width=0,
+    )
+    sig_bar = rtl_row(sig_accent, sig_line, buff=0.20)
 
     sub_lbl = _ch03_lbl(subtitle, max_width=width - 0.44, color=C.CREAM, size=38, alignment="CENTER")
-    inner = VGroup(top_row, lines, seal, sub_lbl).arrange(DOWN, buff=0.22)
+    inner = VGroup(top_row, lines, sig_bar, sub_lbl).arrange(DOWN, buff=0.26)
     doc = VGroup(sheet, inner)
-    doc.seal = seal
+    doc.seal = sig_bar
     return doc
 
 
@@ -207,11 +246,10 @@ class S18CloudPromise(ShotScene):
 
         iraq = iraq_map_mob(height=3.45, fill=TEAL, stroke=GOLD)
 
-        # Internal pulsing server nodes inside Iraq + 4 incoming data-packet streams
-        hub_core = Circle(radius=0.20, color=gold_c, fill_color=gold_c, fill_opacity=0.92, stroke_width=2.4)
-        hub_ring = Circle(radius=0.38, color=gold_c, fill_color=gold_c, fill_opacity=0.20, stroke_width=2.2)
-        hub_ic = _ch03_icon("hdd-rack-fill", C.BG, height=0.22)
-        center_node = VGroup(hub_ring, hub_core, hub_ic)
+        # Internal pulsing server hub beacon inside Iraq + 4 incoming data-packet streams
+        hub_core = Circle(radius=0.16, color=gold_c, fill_color=gold_c, fill_opacity=0.98, stroke_width=2.2)
+        hub_ring = Circle(radius=0.34, color=gold_c, fill_color=gold_c, fill_opacity=0.22, stroke_width=2.4)
+        center_node = VGroup(hub_ring, hub_core)
 
         north_node = Dot(radius=0.11, color=gold_c, fill_opacity=0.95).next_to(center_node, UP + LEFT * 0.25, buff=0.62)
         south_node = Dot(radius=0.11, color=gold_c, fill_opacity=0.95).next_to(center_node, DOWN + RIGHT * 0.35, buff=0.62)
@@ -228,13 +266,10 @@ class S18CloudPromise(ShotScene):
         inside = _ch03_lbl("داخل العراق", max_width=4.00, color=GOLD, size=42, alignment="CENTER")
         map_col = VGroup(map_stage, inside).arrange(DOWN, buff=0.18)
 
-        # LEFT: Concrete Sovereign Cloud & Shield Context
-        shield_ring = Circle(radius=0.52, color=teal_c, fill_color="#12263A", fill_opacity=0.95, stroke_width=2.8)
-        shield_ic = _ch03_icon("shield-lock-fill", TEAL, height=0.52)
-        shield_badge = VGroup(shield_ring, shield_ic)
-
+        # LEFT: Concrete Sovereign Cloud & Shield Context (uncircled 1.33x inline icon + vertically centered text)
         col_title = _ch03_lbl("السحابة والبيانات", max_width=4.80, color=TEAL, size=42, alignment="RIGHT")
-        top_hdr = rtl_row(shield_badge, col_title, buff=0.24)
+        shield_ic = _ch03_icon("shield-lock-fill", TEAL, paired_text=col_title)
+        top_hdr = rtl_row(shield_ic, col_title, buff=0.22)
         rule = Line(ORIGIN, LEFT * 5.60, color=teal_c, stroke_width=3.0, stroke_opacity=0.82)
         b1 = _ch03_bullet_line("استضافة داخل البلد", TEAL, 5.60, size=38)
         b2 = _ch03_bullet_line("بلا قانون حماية", CORAL, 5.60, size=38)
@@ -276,7 +311,7 @@ class S18CloudPromise(ShotScene):
                 rate_func=EASE.expressive,
             )
             self.play(
-                Indicate(shield_badge, scale_factor=1.12, color=coral_c),
+                Indicate(shield_ic, scale_factor=1.15, color=coral_c),
                 run_time=0.7,
                 rate_func=EASE.standard,
             )
@@ -379,15 +414,15 @@ class S19bGoogleCommerce(ShotScene):
 
         # RIGHT (Primary): Animated 3-stop RTL Timeline (strict كوكل & Commercis)
         items = [
-            ("13 كانون الأول", "لقاء كوكل و Commercis", TEAL),
-            ("14 كانون الأول", "مذكرة Commercis فقط", GOLD),
-            ("الواقع اليوم", "لا التزام من كوكل", CORAL),
+            ("13 كانون الأول", "لقاء كوكل و Commercis", TEAL, True),
+            ("14 كانون الأول", "مذكرة Commercis فقط", GOLD, False),
+            ("الواقع اليوم", "لا التزام من كوكل", CORAL, True),
         ]
-        row_w = 6.05
+        row_w = 5.95
         lbl_fg = text_color(C.CREAM, C.BG)
-        rows = []
-        nodes = []
-        for tag, label, raw_col in items:
+        built_items = []
+        google_logos = []
+        for tag, label, raw_col, has_google in items:
             col = ui_color(raw_col, C.BG)
             halo = Circle(radius=0.20, color=col, fill_color=col, fill_opacity=0.24, stroke_width=2.8)
             core = Circle(radius=0.10, color=col, fill_color=col, fill_opacity=1.0, stroke_width=0)
@@ -400,18 +435,31 @@ class S19bGoogleCommerce(ShotScene):
                 alignment="RIGHT",
                 max_lines=1,
             )
+            lbl_max_w = row_w - 0.78 if has_google else row_w
             lbl_mob = ar_paragraph(
                 auto_isolate_bidi(label, allow_latin=True),
-                max_width=row_w,
+                max_width=lbl_max_w,
                 size=38,
                 color=lbl_fg,
                 alignment="RIGHT",
                 max_lines=1,
                 allow_latin=True,
             )
-            rule = Line(ORIGIN, LEFT * row_w, color=col, stroke_width=2.0, stroke_opacity=0.52)
-            txt = rtl_stack(tag_mob, lbl_mob, rule, buff=0.08, aligned_edge=RIGHT)
-            row = rtl_row(node, txt, buff=0.26, aligned_edge=UP)
+            if has_google:
+                g_logo = _ch03_google_logo(paired_text=lbl_mob)
+                lbl_line = rtl_row(g_logo, lbl_mob, buff=0.14)
+                google_logos.append(g_logo)
+            else:
+                lbl_line = lbl_mob
+            built_items.append((col, node, tag_mob, lbl_line))
+
+        rule_w = max(row_w, *(float(lbl_line.width) for _, _, _, lbl_line in built_items))
+        rows = []
+        nodes = []
+        for col, node, tag_mob, lbl_line in built_items:
+            rule = Line(ORIGIN, LEFT * rule_w, color=col, stroke_width=2.0, stroke_opacity=0.52)
+            txt = rtl_stack(tag_mob, lbl_line, rule, buff=0.08, aligned_edge=RIGHT)
+            row = rtl_row(node, txt, buff=0.20, aligned_edge=UP)
             rows.append(row)
             nodes.append(node)
 
@@ -427,39 +475,33 @@ class S19bGoogleCommerce(ShotScene):
         tl.rail = rail
         tl.rows = rows
 
-        # LEFT (Secondary): Concrete MOU Document != Operating Server Rack Visual Card
+        # LEFT (Secondary): Concrete MOU Document != Operating Server Rack Visual Card (clean unboxed icons)
         vs_bg = RoundedRectangle(
             corner_radius=0.20,
-            width=3.65,
+            width=3.45,
             height=4.05,
             fill_color="#14102C",
             fill_opacity=0.95,
             stroke_color=gold_c,
             stroke_width=2.6,
         )
-        doc_badge = VGroup(
-            RoundedRectangle(corner_radius=0.14, width=1.15, height=1.15, fill_color=gold_c, fill_opacity=0.18, stroke_color=gold_c, stroke_width=2.2),
-            _ch03_icon("file-earmark-text-fill", GOLD, height=0.56),
-        )
         neq_sym = shot_bignum("≠", size=58, color=text_color(CORAL, C.BG))
-        srv_badge = VGroup(
-            RoundedRectangle(corner_radius=0.14, width=1.15, height=1.15, fill_color=coral_c, fill_opacity=0.18, stroke_color=coral_c, stroke_width=2.2),
-            _ch03_icon("hdd-rack-fill", CORAL, height=0.56),
-        )
-        icon_row = rtl_row(doc_badge, neq_sym, srv_badge, buff=0.18)
-        vs_lbl1 = _ch03_lbl("مذكرة تعاون", max_width=3.30, color=GOLD, size=38, alignment="CENTER")
-        vs_lbl2 = _ch03_lbl("ليس مركزاً", max_width=3.30, color=CORAL, size=38, alignment="CENTER")
-        vs_in = VGroup(icon_row, vs_lbl1, vs_lbl2).arrange(DOWN, buff=0.26)
+        doc_ic = _ch03_icon("file-earmark-text-fill", GOLD, paired_text=neq_sym)
+        srv_ic = _ch03_icon("hdd-rack-fill", CORAL, paired_text=neq_sym)
+        icon_row = rtl_row(doc_ic, neq_sym, srv_ic, buff=0.22)
+        vs_lbl1 = _ch03_lbl("مذكرة تعاون", max_width=3.20, color=GOLD, size=38, alignment="CENTER")
+        vs_lbl2 = _ch03_lbl("ليس مركزاً", max_width=3.20, color=CORAL, size=38, alignment="CENTER")
+        vs_in = VGroup(icon_row, vs_lbl1, vs_lbl2).arrange(DOWN, buff=0.30)
         vs_card = VGroup(vs_bg, vs_in)
 
         grid.split(
             tl,
             vs_card,
-            buff=0.30,
+            buff=0.22,
             header_mob=hdr,
             gap=0.16,
             equalize_heights=False,
-            primary_ratio=0.64,
+            primary_ratio=0.66,
             enforce_hierarchy=False,
         )
 
@@ -483,7 +525,8 @@ class S19bGoogleCommerce(ShotScene):
             self.play(
                 ShowPassingFlash(tl.rail.copy().set_color(teal_c), time_width=0.55),
                 Indicate(neq_sym, scale_factor=1.28, color=coral_c),
-                Circumscribe(srv_badge, color=coral_c, fade_out=False),
+                Circumscribe(srv_ic, color=coral_c, fade_out=False),
+                LaggedStartMap(Indicate, VGroup(*google_logos), scale_factor=1.18, lag_ratio=0.2),
                 run_time=1.15,
                 rate_func=EASE.expressive,
             )
@@ -513,7 +556,7 @@ class S20CloudQuestion(ShotScene):
         coral_c = ui_color(CORAL, C.BG)
         gold_c = ui_color(GOLD, C.BG)
 
-        # RIGHT (Primary): Sovereign Shield + Padlock over 2023 Server Core
+        # RIGHT (Primary): Uncircled Sovereign Shield + Padlock over 2023 Server Core
         r_bg = RoundedRectangle(
             corner_radius=0.22,
             width=5.15,
@@ -523,16 +566,14 @@ class S20CloudQuestion(ShotScene):
             stroke_color=teal_c,
             stroke_width=2.8,
         )
-        shield_halo = Circle(radius=0.72, color=teal_c, fill_color=teal_c, fill_opacity=0.18, stroke_width=3.2)
-        shield_ic = _ch03_icon("shield-lock-fill", TEAL, height=0.72)
-        shield_grp = VGroup(shield_halo, shield_ic)
+        shield_ic = _ch03_icon("shield-lock-fill", TEAL, height=0.92)
         r_ttl = _ch03_lbl("مركز 2023", max_width=4.60, color=TEAL, size=40, alignment="CENTER")
         r_b1 = _ch03_bullet_line("البناء على القائم", TEAL, 4.55, size=38)
         r_b2 = _ch03_bullet_line("تجنب الازدواج", GOLD, 4.55, size=38)
-        r_in = VGroup(shield_grp, r_ttl, rtl_stack(r_b1, r_b2, buff=0.16, aligned_edge=RIGHT)).arrange(DOWN, buff=0.22)
+        r_in = VGroup(shield_ic, r_ttl, rtl_stack(r_b1, r_b2, buff=0.16, aligned_edge=RIGHT)).arrange(DOWN, buff=0.26)
         r_panel = VGroup(r_bg, r_in)
 
-        # LEFT (Secondary): Parallel Duplicate Rack + Cost Multiplier Warning
+        # LEFT (Secondary): Parallel Duplicate Rack + Cost Multiplier Warning (1.33x paired icons)
         l_bg = RoundedRectangle(
             corner_radius=0.22,
             width=5.15,
@@ -542,15 +583,16 @@ class S20CloudQuestion(ShotScene):
             stroke_color=coral_c,
             stroke_width=2.8,
         )
+        x2_mob = shot_bignum("×2", size=44, color=text_color(GOLD, C.BG))
         dup_racks = VGroup(
-            _ch03_icon("hdd-rack-fill", CORAL, height=0.58),
-            shot_bignum("×2", size=44, color=text_color(GOLD, C.BG)),
-            _ch03_icon("hdd-rack-fill", CORAL, height=0.58),
+            _ch03_icon("hdd-rack-fill", CORAL, paired_text=x2_mob),
+            x2_mob,
+            _ch03_icon("hdd-rack-fill", CORAL, paired_text=x2_mob),
         ).arrange(LEFT, buff=0.24)
         l_ttl = _ch03_lbl("خط موازٍ", max_width=4.60, color=CORAL, size=40, alignment="CENTER")
         l_b1 = _ch03_bullet_line("كلفة مضاعفة", CORAL, 4.55, size=38)
         l_b2 = _ch03_bullet_line("ملكية البيانات؟", GOLD, 4.55, size=38)
-        l_in = VGroup(dup_racks, l_ttl, rtl_stack(l_b1, l_b2, buff=0.16, aligned_edge=RIGHT)).arrange(DOWN, buff=0.26)
+        l_in = VGroup(dup_racks, l_ttl, rtl_stack(l_b1, l_b2, buff=0.16, aligned_edge=RIGHT)).arrange(DOWN, buff=0.28)
         l_panel = VGroup(l_bg, l_in)
 
         pair = rtl_row(r_panel, l_panel, buff=0.45)
@@ -570,7 +612,7 @@ class S20CloudQuestion(ShotScene):
         )
         if getattr(self, "animate_mode", False):
             self.play(
-                Indicate(shield_grp, scale_factor=1.15, color=gold_c),
+                Indicate(shield_ic, scale_factor=1.15, color=gold_c),
                 Indicate(dup_racks, scale_factor=1.12, color=coral_c),
                 run_time=1.0,
                 rate_func=EASE.expressive,
