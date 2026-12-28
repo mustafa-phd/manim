@@ -898,7 +898,6 @@ def test_wave32a_manifest_provenance_and_rendered_ocr_qc(tmp_path: Path, monkeyp
     """Wave 32A: manifest provenance/SHA-256/military-domain QC and rendered PNG OCR gate."""
     import hashlib
     import json
-    from PIL import Image
 
     from pipeline import media_selector, qc_local
 
@@ -972,10 +971,11 @@ def test_wave32a_manifest_provenance_and_rendered_ocr_qc(tmp_path: Path, monkeyp
     assert "subject_tag" in joined_reasons
 
     # 2. Rendered PNG OCR QC gate flags unapproved foreign text and passes approved English terms
+    pil_img = pytest.importorskip("PIL.Image")
     clips_dir = tmp_path / "clips"
     clips_dir.mkdir()
     sample_png = clips_dir / "ch01_S01Demo.png"
-    img = Image.new("RGB", (640, 360), (20, 14, 42))
+    img = pil_img.new("RGB", (640, 360), (20, 14, 42))
     img.save(sample_png)
 
     monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops: (True, "FOREIGN RESTAURANT EXIT"))
@@ -986,3 +986,87 @@ def test_wave32a_manifest_provenance_and_rendered_ocr_qc(tmp_path: Path, monkeyp
     monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops: (True, "WooCommerce Shopify Pay By Qi GTMI"))
     ok_ocr = qc_local.audit_shot_previews_visual_qc(tmp_path, check_ocr=True)
     assert not any("ocr_foreign_" in str(e) for e in ok_ocr["violations"])
+
+
+def test_wave32c_offline_qc_gates_and_episode_facts_caveat_helper(tmp_path: Path):
+    """Wave 32C: new offline QC gates pass on live repo and fail deterministically on injected drift."""
+    import json
+    import shutil
+
+    from pipeline import localization_and_publish as loc
+    from pipeline import qc_local
+
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    label = "videos/iraq-digital-govt"
+
+    # 1. All 4 new gates pass cleanly on the live episode directory
+    assert qc_local._audit_caption_compiler_dry_run(REPO_ROOT, ep_dir, label, loc)["ok"] is True
+    assert qc_local._audit_script_manifest_parity(ep_dir, label, loc)["ok"] is True
+    drv_live = qc_local._audit_driver_word_cues(ep_dir, label)
+    assert drv_live["ok"] is True and drv_live["checked_anchors"] == 403
+    assert qc_local._audit_title_en_parity(ep_dir, label)["ok"] is True
+
+    # 2. Inject drift into a synthetic copy and verify deterministic failures
+    syn_ep = tmp_path / "videos" / "iraq-digital-govt"
+    (syn_ep / "chapters").mkdir(parents=True)
+    (syn_ep / "captions").mkdir(parents=True)
+    for fname in (
+        "episode.json",
+        "episode_config.py",
+        "script-round36.txt",
+        "script_segments.json",
+        "localization_manifest.json",
+        "metadata_seo.md",
+    ):
+        shutil.copy2(ep_dir / fname, syn_ep / fname)
+    shutil.copy2(ep_dir / "chapters" / "drivers.py", syn_ep / "chapters" / "drivers.py")
+    for cap in (ep_dir / "captions").glob("captions.*"):
+        shutil.copy2(cap, syn_ep / "captions" / cap.name)
+
+    # 2a. Duplicate script_ar_iq_v1.md triggers _audit_script_manifest_parity
+    (syn_ep / "script_ar_iq_v1.md").write_text("duplicate", encoding="utf-8")
+    res_par = qc_local._audit_script_manifest_parity(syn_ep, label, loc)
+    assert res_par["ok"] is False
+    assert any("script_ar_iq_v1.md" in e for e in res_par["violations"])
+    (syn_ep / "script_ar_iq_v1.md").unlink()
+
+    # 2b. Stale driver cue anchor triggers _audit_driver_word_cues
+    drv_txt = (syn_ep / "chapters" / "drivers.py").read_text(encoding="utf-8")
+    (syn_ep / "chapters" / "drivers.py").write_text(
+        drv_txt.replace("بالوثائق المنشورة", "نص كانون الثاني غير الموجود"),
+        encoding="utf-8",
+    )
+    res_drv = qc_local._audit_driver_word_cues(syn_ep, label)
+    assert res_drv["ok"] is False
+    assert any("نص كانون الثاني غير الموجود" in e for e in res_drv["violations"])
+
+    # 2c. Overlong / mismatched title_en triggers _audit_title_en_parity
+    ep_data = json.loads((syn_ep / "episode.json").read_text(encoding="utf-8"))
+    ep_data["title_en"] = "A" * 75
+    (syn_ep / "episode.json").write_text(json.dumps(ep_data), encoding="utf-8")
+    res_title = qc_local._audit_title_en_parity(syn_ep, label)
+    assert res_title["ok"] is False
+    assert any("title_en" in e for e in res_title["violations"])
+
+    # 3. Reusable check_episode_facts_caveats() helper passes compliant shot & fails uncaveated 4,000
+    caveat_ep = tmp_path / "ep_caveat"
+    (caveat_ep / "chapters").mkdir(parents=True)
+    (caveat_ep / "chapters" / "shots07_boycott.py").write_text(
+        "from episode_facts import MINISTRY_STAFF_LABEL_AR\nLABEL = MINISTRY_STAFF_LABEL_AR\n",
+        encoding="utf-8",
+    )
+    (caveat_ep / "chapters" / "shots09_science.py").write_text(
+        "from episode_facts import MINISTRY_STAFF_LABEL_AR\nLABEL = MINISTRY_STAFF_LABEL_AR\n",
+        encoding="utf-8",
+    )
+    ok_cav = qc_local.check_episode_facts_caveats(caveat_ep, repo_root=tmp_path)
+    assert ok_cav["ok"] is True and ok_cav["violations"] == []
+
+    (caveat_ep / "chapters" / "shots07_boycott.py").write_text(
+        'LABEL = "4,000 موظف"\n',
+        encoding="utf-8",
+    )
+    bad_cav = qc_local.check_episode_facts_caveats(caveat_ep, repo_root=tmp_path)
+    assert bad_cav["ok"] is False
+    assert any("shots07_boycott.py" in e for e in bad_cav["violations"])
+

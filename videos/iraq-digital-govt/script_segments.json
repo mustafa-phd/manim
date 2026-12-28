@@ -1,0 +1,3369 @@
+{
+  "schema_version": 1,
+  "episode_slug": "iraq-digital-govt",
+  "source_language": "ar-IQ",
+  "target_language": "en",
+  "timeline_duration_s": 1771.6,
+  "gap_s": 0.1,
+  "segments": [
+    {
+      "segment_id": "seg_0001",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 1,
+      "ar": "معاملتك وفلوسك، الاثنين على المحك. وزارة الاقتصاد الرقمي والحوكمة الجديدة،",
+      "en": "Your paperwork & wallet are on the line.\nIraq's Digital Economy Ministry:"
+    },
+    {
+      "segment_id": "sdh_01",
+      "kind": "sdh",
+      "chapter": 1,
+      "duration_s": 1.11,
+      "ar": "[موسيقى تمهيدية]",
+      "en": "[SFX: Intro music]"
+    },
+    {
+      "segment_id": "seg_0002",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 1,
+      "ar": "بوعود عراق باس والحوسبة السحابية ولقاءاتها ويا كوكل كلاود، تخلصك من الورق؟",
+      "en": "With Iraq Pass, cloud computing, and\nGoogle Cloud talks—will it end paper?"
+    },
+    {
+      "segment_id": "seg_0003",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 1,
+      "ar": "لو رسوم يدعمها وزيرها على التطبيقات ترفع كلفة التوصيل؟ لو تفتح باب",
+      "en": "Or will his app fees raise delivery\ncosts, or open doors to"
+    },
+    {
+      "segment_id": "seg_0004",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 1,
+      "ar": "مناصب ومخصصات جديدة، مثل ما حذّرت النائبة هيام الياسري؟ ووعدها جبير:",
+      "en": "new posts and allowances, as MP Hayam\nAl-Yasiri warned? Big vow:"
+    },
+    {
+      "segment_id": "seg_0005",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 1,
+      "ar": "تصير الثانية بعد النفط بالمدخلات المالية. وعلى مقياس نضج الحكومة الرقمية،",
+      "en": "Becoming #2 after oil in state revenue.\nOn the GovTech Maturity Index,"
+    },
+    {
+      "segment_id": "seg_0006",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 1,
+      "ar": "العراق بعده أقل من النصف بدرجات من مية. هنا انولدت الكتابة على ألواح الطين.",
+      "en": "Iraq scores below half out of 100.\nWriting was born here on clay tablets."
+    },
+    {
+      "segment_id": "seg_0007",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 1,
+      "ar": "وبعده المواطن يفتر بين ورق ومراجعات. وينحچى عن هوية منقولة للوزارة:",
+      "en": "Yet citizens still chase paper files.\nA reported slogan says:"
+    },
+    {
+      "segment_id": "seg_0008",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 1,
+      "ar": "«حيث بدأت الكتابة، تبدأ الدولة الرقمية»، بلا مصدر رسمي منشور لنسبتها.",
+      "en": "'Where writing began, the digital state\nbegins'—no official source."
+    },
+    {
+      "segment_id": "seg_0009",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 1,
+      "ar": "فالحكم مو بالعبارة. الحكم: منو يدفع، ومنو يستفيد؟ الوزير محمد الدراجي",
+      "en": "Judge not by slogans: who pays, who\nbenefits? Minister Al-Darraji",
+      "paragraph_breaks_after_words": [
+        8
+      ]
+    },
+    {
+      "segment_id": "seg_0010",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 2,
+      "ar": "گال بملتقى الثبات بأربعة تشرين الثاني، وكرر بستة تشرين الثاني:",
+      "en": "said at Al-Thabat Forum on Nov 4,\nand repeated on Nov 6:"
+    },
+    {
+      "segment_id": "seg_0011",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 2,
+      "ar": "وزارته تصير الثانية بعد النفط بالمدخلات المالية. وگال: هذا مو طموح،",
+      "en": "his ministry will be #2 after oil in\nrevenue. He said: not ambition,"
+    },
+    {
+      "segment_id": "seg_0012",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 2,
+      "ar": "واجب. بس شنو تعني الثانية؟ وبأي سنة؟ الوزارة قائمة، حسب بيان وزيرها،",
+      "en": "but duty. What is #2? By what year?\nPer his statement, it operates"
+    },
+    {
+      "segment_id": "seg_0013",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 2,
+      "ar": "بقرار نيابي وقرار مجلس وزراء. بس بلا قانون خاص منشور يحدد صلاحياتها،",
+      "en": "by Parliament & Cabinet decisions,\nwith no published law on powers"
+    },
+    {
+      "segment_id": "seg_0014",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 2,
+      "ar": "وبلا رقم معلن لكلفتها. نختبرها بثلاثة اختبارات: الحساب، القانون على الأرض،",
+      "en": "and no disclosed cost. We run 3 tests:\nthe math, the law on the ground,"
+    },
+    {
+      "segment_id": "seg_0015",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 2,
+      "ar": "ومعاملة تخلص من الموبايل. نبدي بالاختبار الأول: الحساب. ونمر على أهدافها الأربعة،",
+      "en": "and one mobile transaction. Test 1:\nthe math, across its four goals,"
+    },
+    {
+      "segment_id": "seg_0016",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 2,
+      "ar": "هدف هدف، لأن الحساب يطلع منها. وقبل الحكم نسمع المؤيدين بأقوى حجتهم،",
+      "en": "one by one, as math flows from them.\nFirst, supporters' best case,"
+    },
+    {
+      "segment_id": "seg_0017",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 2,
+      "ar": "من الوزير نفسه لخبير التحول الرقمي أحمد كاظم. البرلمان صوّت عليها بخمسطعش",
+      "en": "from the minister to digital expert\nAhmad Kadhim. Parliament voted Oct 15,",
+      "paragraph_breaks_after_words": [
+        8
+      ]
+    },
+    {
+      "segment_id": "seg_0018",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 3,
+      "ar": "تشرين الأول ألفين وستة وعشرين باسم الاقتصاد الرقمي والحوكمة والعلوم",
+      "en": "2026 for Digital Economy, Governance,\nScience and Technology."
+    },
+    {
+      "segment_id": "seg_0019",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 3,
+      "ar": "والتكنولوجيا. بس موقعها الرسمي يسميها وزارة الاقتصاد الرقمي والحوكمة بس.",
+      "en": "Its site calls it only the Ministry\nof Digital Economy & Governance."
+    },
+    {
+      "segment_id": "seg_0020",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 3,
+      "ar": "وينحچى عن عبارة ثانية لهويتها: «من الطين إلى النور»، وإطلاق بسبعة",
+      "en": "A second slogan is cited: 'From Clay\nto Light,' with a Nov 7"
+    },
+    {
+      "segment_id": "seg_0021",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 3,
+      "ar": "تشرين الثاني ألفين وستة وعشرين، بلا مصدر رسمي منشور. عبارتين منقولتين،",
+      "en": "2026 launch, with no published official\nsource. Two cited phrases,"
+    },
+    {
+      "segment_id": "seg_0022",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 3,
+      "ar": "لو صياغتين لهوية وحدة؟ يحتاج إعلان واضح يحسمها. والاسم مو زينة.",
+      "en": "or two wordings for one identity?\nIt needs clarity. Names matter:"
+    },
+    {
+      "segment_id": "seg_0023",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 3,
+      "ar": "هو يحدد منو داخل الوزارة ومنو برّاها، وشنو صلاحياتها وكلفتها. هاي الأهداف",
+      "en": "they define who is inside or outside,\nits powers, and its cost. These goals",
+      "paragraph_breaks_after_words": [
+        10
+      ]
+    },
+    {
+      "segment_id": "seg_0024",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 4,
+      "ar": "ما إجت بقائمة وحدة؛ جمعناها من تصريحات متفرقة للوزير: عراق باس، وصفر نقد،",
+      "en": "weren't one list; we gathered them from\nstatements: Iraq Pass, zero cash,"
+    },
+    {
+      "segment_id": "seg_0025",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 4,
+      "ar": "وتوطين البيانات بسحابة وطنية، والثانية بعد النفط. وبمنتدى الاقتصاد الرقمي",
+      "en": "data localization on a national cloud,\nand #2 after oil. At the Forum"
+    },
+    {
+      "segment_id": "seg_0026",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 4,
+      "ar": "بسبعة كانون الأول، عدّ حماية بيانات المواطن الشخصية من مهامها الرئيسية هم.",
+      "en": "Forum on Dec 7, he also listed personal\ndata protection as a main duty."
+    },
+    {
+      "segment_id": "seg_0027",
+      "kind": "narration",
+      "chapter": 1,
+      "paragraph": 4,
+      "ar": "وحماية البيانات مو هدف رابع بديل؛ هي مهمة تنحسب ويا توطين البيانات",
+      "en": "Data protection isn't a 4th goal;\nit pairs with data localization"
+    },
+    {
+      "segment_id": "seg_0028",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 4,
+      "ar": "والحوكمة. هاي خريطة الأهداف؛ هسه نختبرها هدف هدف. أول هدف: عراق باس.",
+      "en": "and governance. That's the goal map;\nnow test each. Goal 1: Iraq Pass.",
+      "paragraph_breaks_after_words": [
+        12
+      ]
+    },
+    {
+      "segment_id": "seg_0029",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 5,
+      "ar": "أعلن الوزير بستة تشرين الثاني الاستعداد لإطلاقه. بس لحد هسه ما ظهر تاريخ",
+      "en": "Nov 6, the minister noted launch prep—\nyet no launch date or service list"
+    },
+    {
+      "segment_id": "seg_0030",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 5,
+      "ar": "إطلاق ولا قائمة خدمات. وقبله بوابة أور موجودة من ألفين وواحد وعشرين.",
+      "en": "has appeared. Before it, Ur Portal has\nexisted since 2021."
+    },
+    {
+      "segment_id": "seg_0031",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 5,
+      "ar": "وبإعلان لفريق الإعلام الحكومي بنيسان ألفين وخمسة وعشرين وصلت خدماتها لألف",
+      "en": "In an April 2025 gov media release,\nits services reached 1,048:"
+    },
+    {
+      "segment_id": "seg_0032",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 5,
+      "ar": "وثمانية وأربعين: خمسمية وواحد وتسعين إلكترونية، وأربعمية وسبعة وخمسين ورقية.",
+      "en": "591 electronic and 457 paper-based.\nThat was that release's count,"
+    },
+    {
+      "segment_id": "seg_0033",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 5,
+      "ar": "هذا رقم ذاك الإعلان، مو عدد اليوم. وخدمة ورقية تنحسب على بوابة إلكترونية؟",
+      "en": "not today's. A paper service counted on\nan e-portal? Still, a base exists;"
+    },
+    {
+      "segment_id": "seg_0034",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 5,
+      "ar": "يعني أكو قاعدة موجودة، والوزارة ما تبدي من الصفر. والمركز الوطني للتحول",
+      "en": "the ministry isn't starting from zero.\nThe National Center for Digital"
+    },
+    {
+      "segment_id": "seg_0035",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 5,
+      "ar": "الرقمي استلم مهام مركز البيانات الوطني بتشرين الثاني ألفين وخمسة وعشرين،",
+      "en": "Transformation took over National Data\nCenter duties in November 2025,"
+    },
+    {
+      "segment_id": "seg_0036",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 5,
+      "ar": "حسب التعليمات المنشورة. بس ملف بوابة أور نفسه داخل هالنقل صراحة؟",
+      "en": "per published rules. Is Ur Portal\nincluded in that transfer?"
+    },
+    {
+      "segment_id": "seg_0037",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 5,
+      "ar": "يحتاج نص أو إعلان يسميه. فالاختبار: عراق باس يوحّد أور، لو يكررها.",
+      "en": "Published text must name it. Test:\nwill Iraq Pass unify or copy Ur?"
+    },
+    {
+      "segment_id": "seg_0038",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 5,
+      "ar": "ولاحظوا: الاسم نفسه انستعمل قبل بتطبيق الصحة لفحوص كورونا وشهاداتها،",
+      "en": "Note: Health used this name earlier\nfor COVID tests and certificates,"
+    },
+    {
+      "segment_id": "seg_0039",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 5,
+      "ar": "فحتى الاسم يحتاج تمييز واضح عند المواطن. بس السؤال الأهم بعده جاي:",
+      "en": "so the name needs clear distinction.\nThe bigger question is next:"
+    },
+    {
+      "segment_id": "seg_0040",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 5,
+      "ar": "حتى لو توحّد التطبيق، شلون تمشي الدولة نحو صفر نقد وأغلب الفلوس أصلاً",
+      "en": "even with one app, how does Iraq reach\nzero cash when most money sits"
+    },
+    {
+      "segment_id": "seg_0041",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 5,
+      "ar": "برّا المصارف؟ هذا يودينا للهدف الثاني، وقبل لا نوصل لأخطر رقم بالحساب.",
+      "en": "outside banks? That leads to Goal 2,\nbefore the sharpest math figure.",
+      "paragraph_breaks_after_words": [
+        12
+      ]
+    },
+    {
+      "segment_id": "seg_0042",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 6,
+      "ar": "الهدف الثاني: صفر نقد. الوزير نفسه گال إصدار العملة بيد البنك المركزي وحده،",
+      "en": "Goal 2: zero cash. The minister said\ncurrency issuance is CBI's alone;"
+    },
+    {
+      "segment_id": "seg_0043",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 6,
+      "ar": "ودور الوزارة تقني يبني البيئة اللي تدعمه. ومستشار رئيس الوزراء المالي مظهر",
+      "en": "the ministry's role is technical support.\nPM financial advisor Mudher"
+    },
+    {
+      "segment_id": "seg_0044",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 6,
+      "ar": "محمد صالح وضح إن الدينار الإلكتروني امتداد رقمي للعملة، مو إصدار جديد.",
+      "en": "Mohammed Salih said the e-dinar is\na digital extension, not new cash."
+    },
+    {
+      "segment_id": "seg_0045",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 6,
+      "ar": "فحتى الأداة النقدية مو بيد الوزارة وحدها. وببيانات أيلول ألفين وستة وعشرين",
+      "en": "So monetary tools aren't the ministry's\nalone. In Sept 2026 CBI-cited data,"
+    },
+    {
+      "segment_id": "seg_0046",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 6,
+      "ar": "المنقولة عن المركزي، حوالي أربعة وتسعين بالمية من العملة المصدرة چانت خارج",
+      "en": "about 94% of issued currency\nsat outside banks."
+    },
+    {
+      "segment_id": "seg_0047",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 6,
+      "ar": "المصارف. الرقم ما يفرّق بين التداول والاكتناز، ولا يقيس الدفع الإلكتروني.",
+      "en": "That doesn't separate circulation from\nhoarding, nor measure e-payments."
+    },
+    {
+      "segment_id": "seg_0048",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 6,
+      "ar": "فالمقصود صفر نقد بالحرف، لو تقليل جبير للتعامل النقدي؟ وبكل حال،",
+      "en": "Does 'zero cash' mean literal zero\nor cutting cash? Either way,"
+    },
+    {
+      "segment_id": "seg_0049",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 6,
+      "ar": "الطريق يحتاج خطة لبناء الثقة بالمصارف، بموعد معلن. الهدف الثالث:",
+      "en": "it needs a plan to build bank trust\nwith a published date. Goal 3:",
+      "paragraph_breaks_after_words": [
+        8
+      ]
+    },
+    {
+      "segment_id": "seg_0050",
+      "kind": "narration",
+      "chapter": 2,
+      "paragraph": 7,
+      "ar": "توطين البيانات. مركز البيانات الوطني انفتح بآب ألفين وتلاثة وعشرين،",
+      "en": "data localization. The National Data\nCenter opened in August 2023,"
+    },
+    {
+      "segment_id": "seg_0051",
+      "kind": "narration",
+      "chapter": 3,
+      "paragraph": 7,
+      "ar": "وانعرضت بيه مراحل نصب السحابة الوطنية لاستضافة أنظمة الدوائر داخل البلد.",
+      "en": "showing stages of a national cloud\nto host agency systems inside Iraq."
+    },
+    {
+      "segment_id": "seg_0052",
+      "kind": "narration",
+      "chapter": 3,
+      "paragraph": 7,
+      "ar": "وبستة كانون الأول كتبت إرم بزنس إن المركز الوطني للتحول الرقمي هو اللي",
+      "en": "On Dec 6, Erem Business wrote that the\nNational Center for Digital"
+    },
+    {
+      "segment_id": "seg_0053",
+      "kind": "narration",
+      "chapter": 3,
+      "paragraph": 7,
+      "ar": "يوفرها للدوائر. وبثلاثة عشر كانون الأول ألفين وستة وعشرين اجتمع الوزير",
+      "en": "Transformation gives it to agencies.\nOn Dec 13, 2026, the minister met"
+    },
+    {
+      "segment_id": "seg_0054",
+      "kind": "narration",
+      "chapter": 3,
+      "paragraph": 7,
+      "ar": "ويا مدير كوكل الإقليمي، ويا كوميرس البريطانية. وكوميرس، حسب بيان الوزارة،",
+      "en": "Google's regional head and UK Commerz.\nPer the ministry's statement,"
+    },
+    {
+      "segment_id": "seg_0055",
+      "kind": "narration",
+      "chapter": 3,
+      "paragraph": 7,
+      "ar": "من شركاء كوكل المعتمدين بالمنطقة. وانعلن عن تهيئة مذكرة تفاهم لسحابة ومراكز",
+      "en": "Commerz is a certified Google regional\npartner. They announced MoU prep for"
+    },
+    {
+      "segment_id": "seg_0056",
+      "kind": "narration",
+      "chapter": 3,
+      "paragraph": 7,
+      "ar": "بيانات. والوزير طلب من كوكل مكتب إقليمي بالعراق، والطلب وحده مو مكتب مفتوح.",
+      "en": "cloud and data centers. He asked Google\nfor an Iraq office—just a request."
+    },
+    {
+      "segment_id": "seg_0057",
+      "kind": "narration",
+      "chapter": 3,
+      "paragraph": 7,
+      "ar": "وباليوم اللي بعده، حسب إعلان الوزارة، وقّعت الوزارة مذكرة تعاون ويا",
+      "en": "The next day, per the ministry, it signed\na cooperation MoU with"
+    },
+    {
+      "segment_id": "seg_0058",
+      "kind": "narration",
+      "chapter": 3,
+      "paragraph": 7,
+      "ar": "كوميرس نفسها، للعمل على سحابة وطنية ومركز بيانات وتدريب كوادر عراقية.",
+      "en": "Commerz for a national cloud, data\ncenter, and Iraqi staff training."
+    },
+    {
+      "segment_id": "seg_0059",
+      "kind": "narration",
+      "chapter": 3,
+      "paragraph": 7,
+      "ar": "وحسب بيان الوزارة، كوكل أبدت استعدادها للاستثمار والتدريب. بس الاستعداد",
+      "en": "Per the ministry, Google showed\nreadiness to invest—yet readiness"
+    },
+    {
+      "segment_id": "seg_0060",
+      "kind": "narration",
+      "chapter": 3,
+      "paragraph": 7,
+      "ar": "والمذكرة مو مركز مشتغل. وكوكل ما أعلنت لليوم استثماراً ملزماً بمبلغ وتاريخ.",
+      "en": "and an MoU aren't a working center.\nGoogle gave no binding sum or date."
+    },
+    {
+      "segment_id": "seg_0061",
+      "kind": "narration",
+      "chapter": 3,
+      "paragraph": 7,
+      "ar": "تكملون الموجود لو تفتحون خط ثاني بصفّه؟ وبأي كلفة؟ ومنو يملك البيانات؟",
+      "en": "Finish what exists or start a parallel\ntrack? At what cost? Whose data?",
+      "paragraph_breaks_after_words": [
+        12
+      ]
+    },
+    {
+      "segment_id": "seg_0062",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 8,
+      "ar": "هسه الهدف الرابع، وهو الحساب اللي يقرر الثانية بعد النفط. نقلت تقارير",
+      "en": "Now Goal 4: the math deciding '#2 after\noil.' Reports cited"
+    },
+    {
+      "segment_id": "sdh_02",
+      "kind": "sdh",
+      "chapter": 4,
+      "duration_s": 1.06,
+      "ar": "[صوت عداد]",
+      "en": "[SFX: Counter]"
+    },
+    {
+      "segment_id": "seg_0063",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 8,
+      "ar": "حول تصويت وقسم تشرين الأول ألفين وستة وعشرين تقديراً منسوباً للوزير:",
+      "en": "around the Oct 2026 vote and oath,\na quote tied to the minister:"
+    },
+    {
+      "segment_id": "seg_0064",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 8,
+      "ar": "حوالي أربعة مليارات دولار للتجارة الإلكترونية، بلا سنة محددة للرقم.",
+      "en": "about $4 billion for e-commerce, with\nno specific year stated."
+    },
+    {
+      "segment_id": "seg_0065",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 8,
+      "ar": "وبأربعة تشرين الثاني گال خمسة مليارات ونص عن ألفين وخمسة وعشرين.",
+      "en": "On Nov 4, he cited five-and-a-half\nbillion dollars for 2025."
+    },
+    {
+      "segment_id": "seg_0066",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 8,
+      "ar": "وبواحد وعشرين تشرين الثاني انكتب الرقم بوكالة الأنباء العراقية ونينا",
+      "en": "On Nov 21, the figure appeared in INA\nand NINA"
+    },
+    {
+      "segment_id": "seg_0067",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 8,
+      "ar": "بالدينار عن ألفين وخمسة وعشرين: خمسة مليارات وستمية مليون. وبعد يومين",
+      "en": "in dinars for 2025: 5.6 billion.\nTwo days later"
+    },
+    {
+      "segment_id": "seg_0068",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 8,
+      "ar": "انكتب بالمسلة بالدولار. الأرجح إن الدينار خطأ وحدة بالنقل، مو تصريح ثاني.",
+      "en": "Al-Masalah wrote dollars. Dinars was\nlikely a unit error, not a 2nd quote."
+    },
+    {
+      "segment_id": "seg_0069",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 8,
+      "ar": "لأن الرقم بالدينار، بسعر بيع المركزي للمصارف بسنة ألفين وخمسة وعشرين،",
+      "en": "Because in dinars, at CBI's 2025 bank\nselling rate,"
+    },
+    {
+      "segment_id": "seg_0070",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 8,
+      "ar": "ألف وتلثمية وعشرة، يساوي بس حوالي أربعة ملايين وتلثمية ألف دولار.",
+      "en": "1,310 per dollar, it equals only about\n4.3 million dollars."
+    },
+    {
+      "segment_id": "seg_0071",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 8,
+      "ar": "يعني أربعة وتلاثة أعشار المليون. فالمنقول صار: أربعة مليارات دولار،",
+      "en": "That's $4.3M. So reported figures went:\n$4 billion,"
+    },
+    {
+      "segment_id": "seg_0072",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 8,
+      "ar": "بعدين خمسة ونص، بعدين خمسة مليارات وستمية مليون دولار. بيانات جديدة",
+      "en": "then 5.5, then $5.6 billion.\nNew data"
+    },
+    {
+      "segment_id": "seg_0073",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 8,
+      "ar": "لو تقدير مختلف؟ الرقم الأول بلا تاريخ وسنة محسومين بالنقل اللي وصلنا.",
+      "en": "or another estimate? The first lacks\na settled year in reports we saw."
+    },
+    {
+      "segment_id": "seg_0074",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 8,
+      "ar": "والأخير بلا سنة مكررة ولا منهجية منشورة. ثبّتوا العملة والمنهجية والتعريف:",
+      "en": "The last lacks a year or method.\nLock down currency, method, definition:"
+    },
+    {
+      "segment_id": "seg_0075",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 8,
+      "ar": "مبيعات منصات، لو كل بيع يبدي أونلاين؟ وبكلام الوزير نفسه، أغلب عملياتها",
+      "en": "platform sales, or all online sales?\nPer the minister, most activity"
+    },
+    {
+      "segment_id": "seg_0076",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 8,
+      "ar": "تصير عبر مراكز بيانات وتطبيقات خارج البلاد؛ فهي عملياً خارج التحصيل الضريبي،",
+      "en": "runs on foreign servers and apps,\nso it sits mostly outside tax intake,"
+    },
+    {
+      "segment_id": "seg_0077",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 8,
+      "ar": "مو معفية بالقانون. وحچى عن إعلانات السوشال ميديا اللي العراق، بكلامه،",
+      "en": "not legally exempt. He cited social-media\nads Iraq, in his words,",
+      "paragraph_breaks_after_words": [
+        3
+      ]
+    },
+    {
+      "segment_id": "seg_0078",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 9,
+      "ar": "ما چان يستفيد منها لحد وقت كلامه. منصات مثل ميتا وتيك توك ويوتيوب،",
+      "en": "hadn't benefited from. Platforms like\nMeta, TikTok, and YouTube,"
+    },
+    {
+      "segment_id": "seg_0079",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 9,
+      "ar": "حسب نائب رئيس لجنة النقل والاتصالات يوسف الكلابي بسبعة كانون الأول،",
+      "en": "per Transport Committee deputy chair\nYusuf Al-Kilabi on Dec 7,"
+    },
+    {
+      "segment_id": "seg_0080",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 9,
+      "ar": "بعدها بلا مكاتب محلية معلنة بالعراق. وبنفس تصريح الكلابي،",
+      "en": "still had no Iraq offices.\nPer Al-Kilabi's same quote,"
+    },
+    {
+      "segment_id": "seg_0081",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 9,
+      "ar": "الدولة ما چانت تستحصل منها ضرائب، وأموال إعلاناتها تطلع لبرّا البلد.",
+      "en": "the state collected no taxes from them,\nand ad money flowed abroad."
+    },
+    {
+      "segment_id": "seg_0082",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 9,
+      "ar": "ولحد التسجيل ما ظهر تعريف منشور لمعنى الثانية بعد النفط: إيرادات موازنة،",
+      "en": "At recording, no published definition\nof '#2 after oil': budget revenue,"
+    },
+    {
+      "segment_id": "seg_0083",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 9,
+      "ar": "لو نشاط قطاع، لو رسوم وصادرات؟ بلا تعريف وسنة هدف، ما نگدر نحاسب هالهدف.",
+      "en": "sector activity, or fees & exports?\nWithout a definition/year, no audit."
+    },
+    {
+      "segment_id": "seg_0084",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 9,
+      "ar": "وهنا تنفتح المفاجأة اللي تغيّر كل الحساب: لو حسبنا أرباح التجارة الإلكترونية",
+      "en": "Here's the surprise flipping all math:\nif we calculate e-commerce profits"
+    },
+    {
+      "segment_id": "seg_0085",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 9,
+      "ar": "بأعلى رقم معلن، تتوقعون توصل لنص يوم نفطي واحد لو لا؟ خلّونا نحسبها رقم برقم،",
+      "en": "at the highest stated figure, can it hit\nhalf an oil day? Let's do the math,"
+    },
+    {
+      "segment_id": "seg_0086",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 9,
+      "ar": "وبعدها نشوف منو فعلياً يدفع الفاتورة. قبل الحساب، تتوقعون ضريبة أرباحها",
+      "en": "then see who really pays the bill.\nBefore math, how high do you think",
+      "paragraph_breaks_after_words": [
+        6
+      ]
+    },
+    {
+      "segment_id": "seg_0087",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 10,
+      "ar": "توصل لشگد؟ نختبر أضيق معنى: ضريبة أرباح التجارة الإلكترونية وحدها،",
+      "en": "its profit tax gets? Test narrowly:\ne-commerce profit tax alone,"
+    },
+    {
+      "segment_id": "seg_0088",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 10,
+      "ar": "وبأكبر رقم دولار لصالح الوزارة. خمسة مليارات وستمية مليون مبيعات، مو أرباح،",
+      "en": "using the highest dollar figure:\n$5.6 billion is sales, not profit,"
+    },
+    {
+      "segment_id": "seg_0089",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 10,
+      "ar": "ونعاملها كحجم سنة وحدة حتى نقارنها بإيرادات سنة وحدة. نفترض هامش صافي",
+      "en": "treated as 1 year to match annual\nrevenue. Assume a 10% net margin"
+    },
+    {
+      "segment_id": "seg_0090",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 10,
+      "ar": "عشرة بالمية، وضريبة شركات عامة خمسطعش بالمية، وهي مو قاعدة لكل بائع.",
+      "en": "and Iraq's 15% corporate tax\n(not a universal rule for all sellers)."
+    },
+    {
+      "segment_id": "seg_0091",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 10,
+      "ar": "وبفرض إن كل هالربح خاضع للضريبة بالعراق، الناتج أربعة وثمانين مليون دولار.",
+      "en": "Assuming all profit is taxed in Iraq,\nthe result is $84 million."
+    },
+    {
+      "segment_id": "seg_0092",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 10,
+      "ar": "وبهامش عشرين بالمية، مية وثمانية وستين مليون. وحتى لو كل المبيعات ربح صافي",
+      "en": "At a 20% margin, $168M ($84M–$168M).\nEven if 100% of sales were net profit"
+    },
+    {
+      "segment_id": "seg_0093",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 10,
+      "ar": "خاضع هنا، وهذا فرض المستحيل، الضريبة ثمانمية وأربعين مليون: أقل من مليار",
+      "en": "taxed here—an impossible ceiling—the tax\nis $840 million: under $1 billion"
+    },
+    {
+      "segment_id": "seg_0094",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 10,
+      "ar": "بمية وستين مليون. هذا سيناريو توضيحي. مو توقع تحصيل، ولا كل إيرادات القطاع.",
+      "en": "by $160 million. Illustrative scenario—\nnot a forecast or all sector revenue."
+    },
+    {
+      "segment_id": "seg_0095",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 10,
+      "ar": "الإعفاءات تنزّله. وتقدير قانوني لاحق على نسبة من المبيعات ممكن يرفعه.",
+      "en": "Exemptions lower it; a later legal\nturnover levy could raise it."
+    },
+    {
+      "segment_id": "seg_0096",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 10,
+      "ar": "والتحصيل الفعلي أول السنوات ممكن يكون أقل. أما إذا اتجهوا لاستقطاع رسوم مباشرة",
+      "en": "Actual early collection may be lower.\nIf they shift to direct per-order fees,"
+    },
+    {
+      "segment_id": "seg_0097",
+      "kind": "narration",
+      "chapter": 4,
+      "paragraph": 10,
+      "ar": "على كل طلب، فشگد منها راح ينتقل لجيب المواطن؟ قارنوا بألفين وخمسة وعشرين:",
+      "en": "how much passes to citizens' pockets?\nCompare with 2025 actuals:",
+      "paragraph_breaks_after_words": [
+        9
+      ]
+    },
+    {
+      "segment_id": "seg_0098",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 11,
+      "ar": "النفط غطى حوالي ثمانية وثمانين بالمية من الإيرادات، بمية وتسعة تريليونات دينار،",
+      "en": "oil covered ~88% of state revenues\n(109 trillion dinars),"
+    },
+    {
+      "segment_id": "seg_0099",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 11,
+      "ar": "وغير النفطية حوالي خمسطعش تريليون. وبسعر بيع المركزي للمصارف بسنة المقارنة،",
+      "en": "non-oil ~15 trillion. At CBI's 2025 bank\nselling rate for that year,"
+    },
+    {
+      "segment_id": "seg_0100",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 11,
+      "ar": "ألف وتلثمية وعشرة دنانير للدولار، غير النفطية حوالي أحدعش مليار وخمسمية",
+      "en": "1,310 dinars per dollar, non-oil revenue\nwas about $11.5"
+    },
+    {
+      "segment_id": "seg_0101",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 11,
+      "ar": "مليون دولار. يعني حتى فرض المستحيل حوالي سبعة بالمية من غير النفطية،",
+      "en": "billion. So even the impossible ceiling\nis ~7% of non-oil revenue,"
+    },
+    {
+      "segment_id": "seg_0102",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 11,
+      "ar": "وواحد بالمية بس من إيرادات النفط. وإيراد النفط ذاك، إذا قسمناه على أيام السنة،",
+      "en": "and just 1% of oil revenue. Divide that\noil revenue by 365 days:"
+    },
+    {
+      "segment_id": "seg_0103",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 11,
+      "ar": "يعادل تقريباً ميتين وثمانية وعشرين مليون دولار باليوم. فالأربعة وثمانين مليون",
+      "en": "it equals roughly $228 million per day.\nSo $84 million"
+    },
+    {
+      "segment_id": "seg_0104",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 11,
+      "ar": "أقل من نص يوم نفطي واحد. وهامش العشرة أقل من واحد بالمية من غير النفطية،",
+      "en": "is under half an oil day. A 10% margin\nis under 1% of non-oil revenue,"
+    },
+    {
+      "segment_id": "seg_0105",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 11,
+      "ar": "وهامش العشرين حوالي واحد ونص بالمية. والكمارك وحدها، بالأرقام المنقولة",
+      "en": "and 20% is ~1.5%. Customs alone, across\ndifferent reported figures,"
+    },
+    {
+      "segment_id": "seg_0106",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 11,
+      "ar": "المختلفة، بين تريليونين وأربعمية مليار وتريليونين وستمية مليار دينار.",
+      "en": "was between 2.4 trillion\nand 2.6 trillion dinars."
+    },
+    {
+      "segment_id": "seg_0107",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 11,
+      "ar": "يعني أكثر من مليار وثمانمية مليون دولار، وأكثر من ضعف فرض المستحيل.",
+      "en": "That's over $1.8B—more than double\nthe impossible $840M ceiling."
+    },
+    {
+      "segment_id": "seg_0108",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 11,
+      "ar": "فإذا المقصود ثاني مصدر منفرد، وما تنحسب الكمارك نفسها ضمن مدخلات الوزارة،",
+      "en": "If '#2' means second single source\n(excluding customs from the ministry),"
+    },
+    {
+      "segment_id": "seg_0109",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 11,
+      "ar": "فأقل شي لازم يتجاوز الكمارك. وهاي العتبة الأولى بس، مو إثبات يكفي وحده",
+      "en": "it must at least beat customs—a first\nthreshold, not full proof alone"
+    },
+    {
+      "segment_id": "seg_0110",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 11,
+      "ar": "للمركز الثاني. العائد مفيد، بس بعيد عن منافسة النفط بلا تعريف أوسع",
+      "en": "of #2. Useful revenue, yet far from\noil without a wider definition."
+    },
+    {
+      "segment_id": "seg_0111",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 11,
+      "ar": "وأرقام منشورة. بس الحساب وحده ما يحسم: العبء على منو، والقرار بيد منو؟",
+      "en": "and published data. Math alone isn't\nenough: who pays & who decides?",
+      "paragraph_breaks_after_words": [
+        13
+      ]
+    },
+    {
+      "segment_id": "seg_0112",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 12,
+      "ar": "الوزير دعم بستة تشرين الثاني فرض ضرائب على التطبيقات التكنولوجية،",
+      "en": "On Nov 6, the minister backed taxing\ntech applications,"
+    },
+    {
+      "segment_id": "seg_0113",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 12,
+      "ar": "واننقل عنه هم دعم رسوم محددة على التطبيقات العالمية. والدستور يگول الضرائب",
+      "en": "and reportedly backed fees on global\napps. The Constitution says taxes"
+    },
+    {
+      "segment_id": "seg_0114",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 12,
+      "ar": "والرسوم ما تنفرض ولا تنجبى إلا بقانون، وما عدنا ضريبة قيمة مضافة عامة.",
+      "en": "and fees require a law, and Iraq has no\ngeneral VAT."
+    },
+    {
+      "segment_id": "seg_0115",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 12,
+      "ar": "فأي رسم يحتاج قانون وآلية تحصيل تشتغل بالواقع، وخصوصاً من منصات خارج البلد.",
+      "en": "So any fee needs a law and real intake,\nespecially from foreign platforms."
+    },
+    {
+      "segment_id": "seg_0116",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 12,
+      "ar": "وإذا انفرض على كل طلب، ممكن تنتقل كلفته لأسعار التوصيل والخدمات، فيدفعها",
+      "en": "If charged per order, costs pass into\ndelivery & service prices, paid by"
+    },
+    {
+      "segment_id": "seg_0117",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 12,
+      "ar": "المواطن وأصحاب المشاريع الصغيرة. وما أكو ضمان معلن إن الكلفة ما تنتقل للمواطن.",
+      "en": "citizens and small businesses—with no\npublished guarantee costs won't pass on."
+    },
+    {
+      "segment_id": "seg_0118",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 12,
+      "ar": "وطريقة الجمع من بائع سوشال ميديا ياخذ دفع عند الاستلام ما اننشرت محسومة.",
+      "en": "Collection from cash-on-delivery social\nsellers remains unpublished.",
+      "paragraph_breaks_after_words": [
+        13
+      ]
+    },
+    {
+      "segment_id": "seg_0119",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 13,
+      "ar": "وأكو رقم ثاني: مية وخمسين مليون دولار. اننقل عن الوزير إنه توفير سنوي",
+      "en": "Another figure: $150 million, reported as\nannual savings"
+    },
+    {
+      "segment_id": "seg_0120",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 13,
+      "ar": "من الكفاءة وتعظيم الموارد، بلا نص منشور بلسانه. وبعشرة كانون الأول",
+      "en": "from efficiency & resource gains,\nwith no verbatim text. On Dec 10,"
+    },
+    {
+      "segment_id": "seg_0121",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 13,
+      "ar": "ألفين وستة وعشرين گال المتحدث مصطفى الموسوي: راح توفر مية وخمسين",
+      "en": "2026, spokesman Mustafa Al-Musawi said:\nit will save $150"
+    },
+    {
+      "segment_id": "seg_0122",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 13,
+      "ar": "مليون دولار حتى بأسوأ السيناريوهات، وما حدد المدة. سنوية لو مرة وحدة؟",
+      "en": "million even in worst cases, with\nno timeframe. Annual or one-time?"
+    },
+    {
+      "segment_id": "seg_0123",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 13,
+      "ar": "توفير لو إيراد لو الاثنين؟ ومنهجيتها وخط أساسها ما اننشروا. والتوفير مو",
+      "en": "Savings, revenue, or both? No method\nwas published. Savings aren't"
+    },
+    {
+      "segment_id": "seg_0124",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 13,
+      "ar": "إيراد، فما ينجمع ويا الضريبة كمصدر واحد. نقارن كل واحد وحده: التوفير،",
+      "en": "revenue, so don't add them to taxes.\nCompare separately: savings,"
+    },
+    {
+      "segment_id": "seg_0125",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 13,
+      "ar": "حتى لو سنوي، مية وخمسين مليون دولار؛ وضريبة سيناريو الهامش أربعة وثمانين",
+      "en": "even if annual, $150 million; margin tax\nscenario $84"
+    },
+    {
+      "segment_id": "seg_0126",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 13,
+      "ar": "مليون دولار بالسنة. وكل واحد وحده بعيد هواي عن كمارك ألفين وخمسة وعشرين،",
+      "en": "million/year. Each alone sits far below\n2025 customs,"
+    },
+    {
+      "segment_id": "seg_0127",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 13,
+      "ar": "فوگ مليار وثمانمية مليون دولار، ورسوم التطبيقات بعدها بلا نسبة منشورة تنحسب.",
+      "en": "over $1.8B, and app fees still have no\npublished rate to calculate."
+    },
+    {
+      "segment_id": "seg_0128",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 13,
+      "ar": "وبالمتابعة نرجع ونقارن وعد الثانية بعد النفط بالأرقام المنشورة وقتها،",
+      "en": "At follow-up we'll compare the '#2 after\noil' vow with published figures then—"
+    },
+    {
+      "segment_id": "seg_0129",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 13,
+      "ar": "فاشتركوا من هسه حتى توصلكم المقارنة أول ما تنشر الأرقام. خلصنا الحساب:",
+      "en": "subscribe now to get the comparison\nas figures drop. Math test done:",
+      "paragraph_breaks_after_words": [
+        10
+      ]
+    },
+    {
+      "segment_id": "seg_0130",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 14,
+      "ar": "العائد ممكن ومفيد، بس ما يوصل للثانية بعد النفط بالتعريف الضيق.",
+      "en": "possible & useful, yet short of #2\nafter oil narrowly."
+    },
+    {
+      "segment_id": "seg_0131",
+      "kind": "narration",
+      "chapter": 5,
+      "paragraph": 14,
+      "ar": "وحتى لو دخلت فلوس، بأي قانون؟ ومنو يقرر؟ هذا الاختبار الثاني، وبيه ثلاث ملفات:",
+      "en": "Even if funds come in, under what law?\nWho decides? Test 2 has three files:"
+    },
+    {
+      "segment_id": "seg_0132",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 14,
+      "ar": "شلون انولدت الوزارة ومنو يقودها، وشگد تكلف، ومنو يملك القرار والبيانات.",
+      "en": "how it began & who leads it, what it\ncosts, and who owns powers & data."
+    },
+    {
+      "segment_id": "seg_0133",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 14,
+      "ar": "وكل ملف يمس معاملتك وفلوسك گبل. حسب بيان الوزير، الأساس قرار نيابي رقم",
+      "en": "Each file hits paperwork & wallet.\nPer the minister: Parliament Decision"
+    },
+    {
+      "segment_id": "seg_0134",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 14,
+      "ar": "ستة وسبعين، وقرار مجلس وزراء رقم خمسمية وتسعين، بسنة ألفين وستة وعشرين.",
+      "en": "76 and Cabinet Decision 590 (2026)."
+    },
+    {
+      "segment_id": "seg_0135",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 14,
+      "ar": "وبثلاثة عشر كانون الأول ألفين وستة وعشرين ردت المحكمة الاتحادية دعاوى أوسع:",
+      "en": "On Dec 13, 2026, the Federal Court\ndismissed broader suits:"
+    },
+    {
+      "segment_id": "seg_0136",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 14,
+      "ar": "نواب رئيس الوزراء، واستحداث وزارات بلا قانون. الرد لأن شرط المصلحة ما توافر.",
+      "en": "deputy PMs and ministries without law—\ndismissed for lack of standing."
+    },
+    {
+      "segment_id": "seg_0137",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 14,
+      "ar": "والطعن استند، ضمن ما استند، للمادة ستة وثمانين من الدستور، اللي تگول",
+      "en": "The challenge cited Constitution Article\n86, which states"
+    },
+    {
+      "segment_id": "seg_0138",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 14,
+      "ar": "تشكيل الوزارات ووظائفها وصلاحيات الوزير تُنظَّم بقانون. بس الرد إجرائي،",
+      "en": "ministry creation, duties, and powers\nare set by law. Yet the ruling was"
+    },
+    {
+      "segment_id": "seg_0139",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 14,
+      "ar": "وما حسم دستورية الاستحداث نفسه، ولا: منو يقرر، ومنو يجمع الإيراد، ومنو يتحاسب؟",
+      "en": "procedural—not settling legality,\nwho decides, collects, or is accountable."
+    },
+    {
+      "segment_id": "seg_0140",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 14,
+      "ar": "وينحچى عن وعد من الوزير بقانون ينظم عملها خلال ثلاثة أشهر، بلا مصدر منشور",
+      "en": "A 3-month law vow is cited with no\npublished source"
+    },
+    {
+      "segment_id": "seg_0141",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 14,
+      "ar": "يثبت نصه أو بداية مهلته. فما نحسب شگد مرّ وشگد بقي؛ بلا بداية ثابتة،",
+      "en": "proving its text or start—so we won't\ncount time; with no start date,"
+    },
+    {
+      "segment_id": "seg_0142",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 14,
+      "ar": "الحساب اختراع. وإذا ثبت الوعد أصلاً، فهو سياسي، مو موعد قانوني ملزم.",
+      "en": "any countdown is invented. Even if\ntrue, it's a vow, not binding law.",
+      "paragraph_breaks_after_words": [
+        12
+      ]
+    },
+    {
+      "segment_id": "seg_0143",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 15,
+      "ar": "أول ملف: قصة الدراسة. الوزير گال بمنتدى الاقتصاد الرقمي بسبعة كانون الأول",
+      "en": "File 1: the study. The minister said at\nthe Dec 7 Digital Economy Forum"
+    },
+    {
+      "segment_id": "seg_0144",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 15,
+      "ar": "ألفين وستة وعشرين: دراسة معمقة أخذت، بكلامه، أكثر من سنة ونص. وحددها",
+      "en": "2026: an in-depth study taking, he said,\nover 1.5 years—specifying"
+    },
+    {
+      "segment_id": "seg_0145",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 15,
+      "ar": "بسبعطعش لثمنطعش شهر. وبواحد وعشرين تشرين الثاني گال الفكرة بدت قبل نحو عام؛",
+      "en": "17 to 18 months. On Nov 21 he said the\nidea began about a year earlier;"
+    },
+    {
+      "segment_id": "seg_0146",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 15,
+      "ar": "وقبلها بثلاثة أيام گال الدراسة أخذت أكثر من عام. فكرة وتحضير ودراسة:",
+      "en": "3 days prior, he said the study took over\na year. Idea, prep, study:"
+    },
+    {
+      "segment_id": "seg_0147",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 15,
+      "ar": "ثلاث مراحل ممكنة. بس بداياتها ومددها وتاريخ اعتمادها ما انشرحت لليوم.",
+      "en": "three possible stages—starts, lengths,\nand approval remain unexplained."
+    },
+    {
+      "segment_id": "seg_0148",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 15,
+      "ar": "أما دراسة الجدوى بحزيران ألفين وستة وعشرين فإجت بعد تشكيل حكومة علي الزيدي،",
+      "en": "The June 2026 feasibility study came\nafter Ali Al-Zaidi's cabinet formed,"
+    },
+    {
+      "segment_id": "seg_0149",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 15,
+      "ar": "وأوصت بجهة متخصصة. وكل البدايات المنقولة ترجع لزمن الحكومة السابقة،",
+      "en": "advising a specialist body. Cited\nstarts trace to the prior cabinet,"
+    },
+    {
+      "segment_id": "seg_0150",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 15,
+      "ar": "قبل حكومة علي الزيدي. ويننقل عنه استشهاد بدراسة من مية وتلاثة وتلاثين صفحة،",
+      "en": "before Ali Al-Zaidi. He reportedly cited\na long multi-page study,"
+    },
+    {
+      "segment_id": "seg_0151",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 15,
+      "ar": "بلا وثيقة منشورة تثبت سياق الرقم. فينشرون الدراسة ودراسة الجدوى، إذا چانتا وثيقتين؟",
+      "en": "with no published document proving its\ncontext. Will they publish both studies?"
+    },
+    {
+      "segment_id": "seg_0152",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 15,
+      "ar": "نشرهما هو طريق التحقق من حساباتهما. وبعد الدراسة، روايتا الولادة.",
+      "en": "Publishing them verifies their math.\nNext: two origin stories.",
+      "paragraph_breaks_after_words": [
+        10
+      ]
+    },
+    {
+      "segment_id": "seg_0153",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 16,
+      "ar": "وثاني سؤال: شلون انولدت الوزارة؟ الدراجي يگول بتصريحات تشرين الثاني:",
+      "en": "Second question: how was it born?\nAl-Darraji said in November:"
+    },
+    {
+      "segment_id": "seg_0154",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 16,
+      "ar": "قرار اقتصادي بدأ العمل عليه قبل سنة ونص، ومو نتيجة تشكيل هاي الحكومة.",
+      "en": "an economic decision begun 1.5 years\nago, not from this cabinet."
+    },
+    {
+      "segment_id": "seg_0155",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 16,
+      "ar": "وبالمقابل، وكالة الأنباء العراقية نقلت بخمسطعش تشرين الأول عن النائب رياض",
+      "en": "Conversely, INA quoted MP Riyadh\nAl-Tamimi on Oct 15"
+    },
+    {
+      "segment_id": "seg_0156",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 16,
+      "ar": "التميمي إن الحقيبة راحت لكتلة خدمات. تصريح التميمي يوثق قوله، وما يثبت",
+      "en": "saying the portfolio went to Khadamat.\nHis quote proves his claim, not"
+    },
+    {
+      "segment_id": "seg_0157",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 16,
+      "ar": "وحده حقيقة المحاصصة. والروايتان ممكن يجتمعان: تحضير بدأ قبل هاي الحكومة،",
+      "en": "quotas alone. Both stories can coexist:\nprep started before this cabinet,"
+    },
+    {
+      "segment_id": "seg_0158",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 16,
+      "ar": "وتخصيص الحقيبة لهاي الكتلة بالذات. والدراجي أحد مؤسسي تحالف خدمات وعضو",
+      "en": "plus allocation to that bloc.\nAl-Darraji co-founded Khadamat and is"
+    },
+    {
+      "segment_id": "seg_0159",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 16,
+      "ar": "هيئته القيادية؛ هذا وحده ما يثبت المحاصصة، بس يخلي سؤال التخصيص مشروع.",
+      "en": "in its leadership—not quota proof,\nbut it makes the question legitimate."
+    },
+    {
+      "segment_id": "seg_0160",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 16,
+      "ar": "ورواية التخصيص ما تنفي الدراسة؛ تفرض نشرها وجواب سؤال الكلفة.",
+      "en": "Allocation doesn't disprove the study;\npublish it and its cost."
+    },
+    {
+      "segment_id": "seg_0161",
+      "kind": "narration",
+      "chapter": 6,
+      "paragraph": 16,
+      "ar": "بس قبل لا نحكم على ولادة الوزارة، أكو سؤال أخطر يمس الموازنة مباشرة:",
+      "en": "Before judging its birth, a sharper\nquestion hits the budget directly:"
+    },
+    {
+      "segment_id": "seg_0162",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 16,
+      "ar": "هالتوسّع الإداري شگد يكلّف، وليش ثلاث كتل قاطعت الجلسة بيوم التصويت؟",
+      "en": "what does this expansion cost, and\nwhy did 3 blocs boycott the vote?",
+      "paragraph_breaks_after_words": [
+        11
+      ]
+    },
+    {
+      "segment_id": "seg_0163",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 17,
+      "ar": "ومنو يقودها؟ محمد الدراجي وزير سابق للإعمار، من ألفين وعشرة لألفين وأربعطعش،",
+      "en": "Who leads it? Mohammed Al-Darraji was\nConstruction Minister (2010–2014),"
+    },
+    {
+      "segment_id": "seg_0164",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 17,
+      "ar": "وبعدها وزير للصناعة من ألفين وخمسطعش لحد ما استقال بألفين وستطعش. ورأس هيئة",
+      "en": "then Industry Minister (2015–2016), and\nchaired Military Industrialization"
+    },
+    {
+      "segment_id": "seg_0165",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 17,
+      "ar": "التصنيع الحربي من ألفين وواحد وعشرين. وبعدين ألغت المحكمة الاتحادية قرار تعيينه",
+      "en": "from 2021. Then the Federal Court voided\nhis appointment"
+    },
+    {
+      "segment_id": "seg_0166",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 17,
+      "ar": "بتشرين الثاني ألفين واثنين وعشرين، بعد طعن بمخالفة القرار لشروط قانون الهيئة.",
+      "en": "in Nov 2022 after a challenge over\nviolating statutory qualification rules."
+    },
+    {
+      "segment_id": "seg_0167",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 17,
+      "ar": "وعنده ماجستير بإدارة مشاريع هندسية بتقنية المعلومات من جامعة لندن ساوث",
+      "en": "He holds an MSc in IT engineering\nmanagement from London South Bank"
+    },
+    {
+      "segment_id": "seg_0168",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 17,
+      "ar": "بانك سنة ألفين وواحد، حسب ملف الترشيح. والملف نفسه يذكر إنجازات بالأمن",
+      "en": "University (2001), per his nomination\nfile, also citing cybersecurity"
+    },
+    {
+      "segment_id": "seg_0169",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 17,
+      "ar": "السيبراني والبوابات الذكية. واشتغل مستشار فني لرئيس الوزراء محمد شياع",
+      "en": "and smart-portal work. He served as\ntech advisor to PM Mohammed Shia'"
+    },
+    {
+      "segment_id": "seg_0170",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 17,
+      "ar": "السوداني من تشرين الثاني ألفين واثنين وعشرين لأيلول ألفين وخمسة وعشرين.",
+      "en": "Al-Sudani from Nov 2022 to Sept 2025."
+    },
+    {
+      "segment_id": "seg_0171",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 17,
+      "ar": "وإذا انحسبت بداية النقاش من رواية السنة ونص قبل تصريحات تشرين الثاني،",
+      "en": "If the 1.5-year timeline holds before\nhis Nov statements,"
+    },
+    {
+      "segment_id": "seg_0172",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 17,
+      "ar": "فأشهره الأخيرة كمستشار تداخلت ويا بدايتها. بحدود أربعة لخمسة أشهر،",
+      "en": "his final advisor months overlapped\nits start—roughly 4 to 5 months,"
+    },
+    {
+      "segment_id": "seg_0173",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 17,
+      "ar": "لحد أيلول ألفين وخمسة وعشرين، حسب يوم البداية والنهاية. عنده خلفية تقنية",
+      "en": "through Sept 2025 depending on dates.\nHe has technical background"
+    },
+    {
+      "segment_id": "seg_0174",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 17,
+      "ar": "وخبرة حكومية طويلة. السؤال مو التشكيك بشخصه: تكفي هالسيرة لقيادة تحول بهالحجم؟",
+      "en": "and long government experience. Not\ndoubting him: is it enough at this scale?"
+    },
+    {
+      "segment_id": "seg_0175",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 17,
+      "ar": "وشنو الفريق الفني اللي وياه؟ بس كلفة الإنشاء السياسية ما فرّحت الكل.",
+      "en": "Who is his tech team? Politically,\ncreation costs didn't please all.",
+      "paragraph_breaks_after_words": [
+        5
+      ]
+    },
+    {
+      "segment_id": "seg_0176",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 18,
+      "ar": "بيوم التصويت أعلنت تلث كتل المقاطعة: حقوق، وإشراقة كانون، وأبشر يا عراق،",
+      "en": "On vote day, 3 blocs boycotted:\nHuqooq, Ishraqat Kanon, Abshir Ya Iraq,"
+    },
+    {
+      "segment_id": "seg_0177",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 18,
+      "ar": "ووياها نواب من بدر ومستقلين. المقاطعة چانت لجلسة استكمال الكابينة كلها،",
+      "en": "plus Badr and independent MPs. They\nboycotted the full cabinet session,"
+    },
+    {
+      "segment_id": "seg_0178",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 18,
+      "ar": "مو بس هاي الوزارة، اعتراض على توسيع الحكومة. الوزراء اللي نالوا الثقة",
+      "en": "not just this ministry—protesting\ncabinet expansion. Ministers winning"
+    },
+    {
+      "segment_id": "seg_0179",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 18,
+      "ar": "صاروا خمسة وعشرين من ستة وعشرين حقيبة، وحدة شاغرة وبينهم المستحدثة،",
+      "en": "reached 25 of 26 portfolios (1 vacant,\nincluding the new ministry),"
+    },
+    {
+      "segment_id": "seg_0180",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 18,
+      "ar": "وفوگاهم تلث نواب لرئيس الوزراء. وكل هذا توسّع إداري. فكل منصب جديد ينحسب:",
+      "en": "plus 3 deputy PMs—all admin expansion.\nEvery new post counts:"
+    },
+    {
+      "segment_id": "seg_0181",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 18,
+      "ar": "منين يندفع، وشنو يرجع للمواطن مقابله؟ حضر الجلسة ميتين وواحد وستين نايب،",
+      "en": "who pays, and what returns to citizens?\n261 MPs attended the session"
+    },
+    {
+      "segment_id": "seg_0182",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 18,
+      "ar": "من أصل تلثمية وتسعة وعشرين. يعني غاب ثمانية وستين. الكتل الثلاث ثمنطعش نايب",
+      "en": "out of 329—so 68 were absent.\nThe 3 blocs hold 18 MPs"
+    },
+    {
+      "segment_id": "seg_0183",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 18,
+      "ar": "من تلثمية وتسعة وعشرين بالمجلس الحالي. ستة لحقوق. وثمانية لإشراقة كانون.",
+      "en": "of 329 in this Parliament: 6 Huqooq,\n8 Ishraqat Kanon,"
+    },
+    {
+      "segment_id": "seg_0184",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 18,
+      "ar": "وأربعة لأبشر يا عراق. وأسباب غياب الباقين ما انعلنت كلها، فما نعرف",
+      "en": "and 4 Abshir Ya Iraq. Other absences\nwere unexplained—we don't know"
+    },
+    {
+      "segment_id": "seg_0185",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 18,
+      "ar": "شگد من الغايبين مقاطع صدگ. وثاني ملف: كلفة تشكيلات هاي الوزارة بالضبط.",
+      "en": "how many truly boycotted. File 2:\nexact cost of this ministry's units.",
+      "paragraph_breaks_after_words": [
+        5
+      ]
+    },
+    {
+      "segment_id": "seg_0186",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 19,
+      "ar": "تتحول لباب محاصصة جديدة وتوزيع درجات حزبية، لو الدولة تقلل المناصب وتضبط الصرف؟",
+      "en": "Will it become new party quotas, or curb\nposts and control spending?"
+    },
+    {
+      "segment_id": "seg_0187",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 19,
+      "ar": "وحذّرت النائبة هيام الياسري من هالاتجاه، حسب النقل عن مؤتمرها الصحفي بسبعة",
+      "en": "MP Hayam Al-Yasiri warned against this,\nper reports of her press conference"
+    },
+    {
+      "segment_id": "seg_0188",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 19,
+      "ar": "وعشرين تشرين الأول. هي وزيرة اتصالات سابقة، ووزارة الاتصالات طرف معني",
+      "en": "on Oct 27. She is a former Telecoms\nMinister—a party directly affected"
+    },
+    {
+      "segment_id": "seg_0189",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 19,
+      "ar": "مباشرة بالصلاحيات. فهذا ينحسب بوزن تحذيرها، لا يلغيه. حسب النقل عنها،",
+      "en": "by jurisdiction. That weighs her warning,\nnot erases it. Per reports,"
+    },
+    {
+      "segment_id": "seg_0190",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 19,
+      "ar": "الهيكل الجديد يولّد خمسة وعشرين قسم على الأقل، وعشرات الشعب. وبعض النقلات",
+      "en": "the new structure creates at least 25\ndepartments and dozens of divisions."
+    },
+    {
+      "segment_id": "seg_0191",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 19,
+      "ar": "عنها تگول أكثر من خمسة وسبعين شعبة. ووحدة العدّ تحتاج نص المؤتمر الكامل",
+      "en": "Some reports cite 75+ divisions; exact\ncount needs the full transcript"
+    },
+    {
+      "segment_id": "seg_0192",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 19,
+      "ar": "حتى تنحسم. واستشهدت بقرار رقم تسعمية وخمسين، بينما الرقم المتداول لقرار مجلس",
+      "en": "to settle. She cited Decision 950,\nwhile the circulated Cabinet"
+    },
+    {
+      "segment_id": "seg_0193",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 19,
+      "ar": "الوزراء هو خمسمية وتسعين. فإما أكو خطأ بالاستشهاد، أو أكو وثيقة ما انشرت،",
+      "en": "decision number is 590—either a citation\nerror or an unpublished document"
+    },
+    {
+      "segment_id": "seg_0194",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 19,
+      "ar": "وما نگدر نحسمها. وكل قسم وشعبة ممكن يعني مسؤول ومخصصات ومناصب إدارية جديدة.",
+      "en": "we can't settle. Each unit can mean a\nhead, allowances, and new admin posts.",
+      "paragraph_breaks_after_words": [
+        3
+      ]
+    },
+    {
+      "segment_id": "seg_0195",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 20,
+      "ar": "فتنخلق هالمناصب قبل ما نعرف منين راح تندفع؟ الوزير گال بندوة المهندسين بواحد",
+      "en": "Create posts before funding is known?\nOn Nov 21 at the Engineers seminar,"
+    },
+    {
+      "segment_id": "seg_0196",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 20,
+      "ar": "وعشرين تشرين الثاني ألفين وستة وعشرين: تبدي بنحو تلثمية وتوصل لنحو ستمية موظف،",
+      "en": "2026, the minister said it starts at ~300\nand reaches ~600 staff,"
+    },
+    {
+      "segment_id": "seg_0197",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 20,
+      "ar": "بلا موعد للوصول. الستمية تشمل المنقولين كلهم، لو مركز الوزارة بس؟",
+      "en": "with no timeline. Does 600 cover all\nstaff or only ministry HQ?"
+    },
+    {
+      "segment_id": "seg_0198",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 20,
+      "ar": "وكوادر الهيئة يگولون عددهم حوالي أربعة آلاف وحدهم، بلا جدول ملاك منشور؛",
+      "en": "Research Authority staff say ~4,000\nalone, with no published roster;"
+    },
+    {
+      "segment_id": "seg_0199",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 20,
+      "ar": "نرجع لقصتهم. ولليوم ما اننشر جدول بميزانية الوزارة وكلفة تأسيسها وباب صرفها.",
+      "en": "we'll return to them. Still no published\nbudget, setup cost, or line item."
+    },
+    {
+      "segment_id": "seg_0200",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 20,
+      "ar": "والسؤال اللي يهم جيبك أكثر من عدد الأقسام: منين راح تنجمع هالفلوس بموازنة",
+      "en": "More urgent for your wallet than unit\ncounts: where will 2027 budget money"
+    },
+    {
+      "segment_id": "seg_0201",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 20,
+      "ar": "ألفين وسبعة وعشرين، وهل ترجع ضريبة الرصيد والإنترنت بصيغة ثانية؟ وهنا تدخل",
+      "en": "come from, and will phone/internet taxes\nreturn in a new form? Here enters",
+      "paragraph_breaks_after_words": [
+        10
+      ]
+    },
+    {
+      "segment_id": "seg_0202",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 21,
+      "ar": "الموازنة: بيها تظهر كلفة الوزارة، وأي ضريبة تمس جيبك. الرسوم على التطبيقات،",
+      "en": "the budget: showing ministry cost and\npocketbook taxes. Fees on apps,"
+    },
+    {
+      "segment_id": "seg_0203",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 21,
+      "ar": "لو بالنتيجة على الناس؟ مشروع موازنة ألفين وسبعة وعشرين ناقشه مجلس الوزراء",
+      "en": "or ultimately on people? Cabinet debated\nthe draft 2027 budget"
+    },
+    {
+      "segment_id": "seg_0204",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 21,
+      "ar": "بخمسطعش كانون الأول ألفين وستة وعشرين. بيان المجلس گال: أكو جلسة إضافية",
+      "en": "on Dec 15, 2026. Cabinet's statement set\nan extra session"
+    },
+    {
+      "segment_id": "seg_0205",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 21,
+      "ar": "السبت، تسعطعش كانون الأول، للتصويت والإحالة. بس تقارير إعلامية گالت:",
+      "en": "Saturday Dec 19 to vote and refer it.\nYet media reports said"
+    },
+    {
+      "segment_id": "seg_0206",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 21,
+      "ar": "صوّت وأحاله بيوم المناقشة نفسه. روايتان. والفرق بينهما مو تفصيل. وبجلسة ستة",
+      "en": "it voted and referred it that same day.\nTwo accounts—not a minor detail. On"
+    },
+    {
+      "segment_id": "seg_0207",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 21,
+      "ar": "وعشرين كانون الأول تأجل التصويت عليها للثلاثاء، تسعة وعشرين كانون الأول،",
+      "en": "Dec 26, the vote was postponed to\nTuesday Dec 29,"
+    },
+    {
+      "segment_id": "seg_0208",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 21,
+      "ar": "فموازنة ألفين وسبعة وعشرين، لحد التسجيل، لم تُصوَّت بعد. المهم مو منو سبق",
+      "en": "so the 2027 budget, at recording, is\nunvoted. What matters isn't who broke"
+    },
+    {
+      "segment_id": "seg_0209",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 21,
+      "ar": "بالخبر: لحد ما ينقر المشروع ويننشر، بعده مو قانون نافذ. والمسودة المتداولة،",
+      "en": "the news: until enacted & published,\nit isn't binding law. Circulated draft,",
+      "paragraph_breaks_after_words": [
+        10
+      ]
+    },
+    {
+      "segment_id": "seg_0210",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 22,
+      "ar": "حسب استعراض الخبير الاقتصادي نبيل المرسومي وتقارير گالت إنها اطلعت عليها،",
+      "en": "per economist Nabil Al-Marsoumi and\nreports claiming to see it,"
+    },
+    {
+      "segment_id": "seg_0211",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 22,
+      "ar": "تذكر ضريبة مبيعات عشرة بالمية على الهاتف النقال والإنترنت. بعض التقارير",
+      "en": "lists a 10% sales tax on mobile phones\nand internet. Some reports"
+    },
+    {
+      "segment_id": "seg_0212",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 22,
+      "ar": "تسميها «استمرار» فرض، وبعضها فرض جديد بالمسودة، فحتى وصفها يحتاج النص الرسمي.",
+      "en": "call it 'continuation,' others 'new' in\nthe draft; official text is needed."
+    },
+    {
+      "segment_id": "seg_0213",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 22,
+      "ar": "واستعراض المرسومي نفسه يذكر رسوم على إعلانات المشاهير وصناع المحتوى،",
+      "en": "Al-Marsoumi also cites fees on influencer\nand creator ads,"
+    },
+    {
+      "segment_id": "seg_0214",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 22,
+      "ar": "بلا نسبة منشورة نكدر نحسبها. ويذكر هم المادة تسعطعش بالمسودة. حسب استعراضه،",
+      "en": "with no published rate. He also cites\ndraft Article 19: per his review,"
+    },
+    {
+      "segment_id": "seg_0215",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 22,
+      "ar": "تمنح الوزراء والمحافظين صلاحية فرض الرسوم وتعديلها بضوابط إدارية،",
+      "en": "it lets ministers and governors\nset/adjust fees by admin rules,"
+    },
+    {
+      "segment_id": "seg_0216",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 22,
+      "ar": "والاحتفاظ بثمانين بالمية من إيراداتها. فهل تشمل هالصلاحية وزارة الاقتصاد",
+      "en": "and keep 80% of those fee revenues.\nWould that cover Digital Economy"
+    },
+    {
+      "segment_id": "seg_0217",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 22,
+      "ar": "الرقمي إذا انقرت؟ وشلون تنسجم ويا قاعدة إن الرسوم ما تنفرض إلا بقانون؟",
+      "en": "if passed? How does it fit the rule that\nfees require a law?"
+    },
+    {
+      "segment_id": "seg_0218",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 22,
+      "ar": "وانتبهوا: هاي بنود مسودة موازنة عامة، مو إعلان إنها رسوم هالوزارة وحدها،",
+      "en": "Note: these are general draft budget\nitems, not solely this ministry's,"
+    },
+    {
+      "segment_id": "seg_0219",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 22,
+      "ar": "ولا نعرف حصتها منها إذا انقرت. هذا بعد ما ألغى القضاء بأيار ألفين وستة",
+      "en": "nor is its share known if passed.\nThis follows the May 2026 court ruling",
+      "paragraph_breaks_after_words": [
+        6
+      ]
+    },
+    {
+      "segment_id": "seg_0220",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 23,
+      "ar": "وعشرين قرار جباية عشرين بالمية على بطاقات الشحن والتطبيقات الإلكترونية.",
+      "en": "canceling the 20% levy on recharge cards\nand electronic apps,"
+    },
+    {
+      "segment_id": "seg_0221",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 23,
+      "ar": "لأنها بالحقيقة ضريبة، والضريبة ما تنفرض إلا بقانون. نسبة العشرة أقل",
+      "en": "because it was a tax—and taxes require a\nlaw. 10% is lower"
+    },
+    {
+      "segment_id": "seg_0222",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 23,
+      "ar": "من العشرين الملغية، بس أساس الحساب ممكن يختلف: خدمات هاتف وإنترنت،",
+      "en": "than the canceled 20%, yet the base\nmay differ: phone & internet,"
+    },
+    {
+      "segment_id": "seg_0223",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 23,
+      "ar": "مو بس بطاقات شحن وتطبيقات. فالعبء الفعلي يحتاج نص القانون وطريقة الحساب،",
+      "en": "not just cards and apps. Real burden\nneeds enacted text and formula,"
+    },
+    {
+      "segment_id": "seg_0224",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 23,
+      "ar": "ومو بس مقارنة النسبتين. العشرة استمرار لعبء قائم، لو بديل أخف عن العشرين الملغية،",
+      "en": "not just comparing rates: continuation,\nlighter substitute for canceled 20%,"
+    },
+    {
+      "segment_id": "seg_0225",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 23,
+      "ar": "لو صيغة ثانية؟ بس الفلوس وحدها ما تبني وزارة. شنو انتقل إلها بالواقع،",
+      "en": "or new form? Money alone doesn't build\na ministry. What really shifted,",
+      "paragraph_breaks_after_words": [
+        3
+      ]
+    },
+    {
+      "segment_id": "seg_0226",
+      "kind": "narration",
+      "chapter": 7,
+      "paragraph": 24,
+      "ar": "وشنو بقى عند غيرها؟ الوزارة ما انبنت من الصفر: كتاب منقول عن الأمانة العامة",
+      "en": "and what stayed elsewhere? Not built\nfrom scratch: a Cabinet Secretariat"
+    },
+    {
+      "segment_id": "seg_0227",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 24,
+      "ar": "لمجلس الوزراء يذكر قرار ضم خمس جهات إلها. من مكتب رئيس الوزراء ثلاثة:",
+      "en": "letter cites merging five bodies into it.\nThree from the PM's Office:"
+    },
+    {
+      "segment_id": "seg_0228",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 24,
+      "ar": "المركز الوطني للتحول الرقمي، ومديرية الذكاء الاصطناعي، ومديرية الأمن السيبراني.",
+      "en": "National Center for Digital Transform.,\nAI Directorate, and Cybersecurity."
+    },
+    {
+      "segment_id": "seg_0229",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 24,
+      "ar": "ومن مستشارية الأمن القومي قسم البيانات الجغرافية. والخامسة هيئة البحث",
+      "en": "From National Security: Geographic Data.\nFifth: Scientific Research"
+    },
+    {
+      "segment_id": "seg_0230",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 24,
+      "ar": "العلمي. والنقل يذكر الهيئة ويا أصولها، بس شنو ينتقل ويا كل جهة بالضبط؟",
+      "en": "Authority, with its assets—yet what\nexactly transfers with each body?"
+    },
+    {
+      "segment_id": "seg_0231",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 24,
+      "ar": "ملاكاتها وأصولها ومقراتها كلها، لو جزء منها؟ وينحچى عن سبع دوائر جديدة.",
+      "en": "All staff, assets, and HQs, or part?\nSeven new directorates are cited,",
+      "paragraph_breaks_after_words": [
+        7
+      ]
+    },
+    {
+      "segment_id": "seg_0232",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 25,
+      "ar": "بس المنشور لحد هسه مجالات عمل، مو أسماء رسمية للدوائر. الفرق مهم،",
+      "en": "yet only domains are published,\nnot official names. That matters,"
+    },
+    {
+      "segment_id": "seg_0233",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 25,
+      "ar": "لأن الاسم الرسمي يعني مدير وملاك وميزانية. المجالات المنقولة سبعة،",
+      "en": "a formal name means a director,\nroster, and budget. Seven domains,"
+    },
+    {
+      "segment_id": "seg_0234",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 25,
+      "ar": "بثلاث مجموعات. فلوس وخدمات: الاقتصاد الرقمي، والمدفوعات الإلكترونية،",
+      "en": "in 3 groups—money & services: digital\neconomy, e-payments,"
+    },
+    {
+      "segment_id": "seg_0235",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 25,
+      "ar": "والحوكمة وتبسيط الإجراءات. وتقنية: الذكاء الاصطناعي، والابتكار. وحماية:",
+      "en": "governance & simplification; tech: AI\nand innovation; protection:"
+    },
+    {
+      "segment_id": "seg_0236",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 25,
+      "ar": "الأمن السيبراني، والمعلومات والبيانات. والكتاب المنقول نفسه دمج بعضها.",
+      "en": "cybersecurity, information & data.\nThe letter itself merged some."
+    },
+    {
+      "segment_id": "seg_0237",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 25,
+      "ar": "كل مجال دائرة وحدها، لو مدموج ويا غيره؟ وهنا نوصل لأكبر نقطة تحوّل بالقصة كلها:",
+      "en": "Is each domain its own directorate or\nmerged? Now the biggest turning point:"
+    },
+    {
+      "segment_id": "seg_0238",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 25,
+      "ar": "مو بس أوراق وهياكل، كوادر هيئة البحث العلمي المحتجّة — اللي يقدّرون عددهم",
+      "en": "not just papers & org charts—protesting\nResearch Authority staff (who estimate"
+    },
+    {
+      "segment_id": "seg_0239",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 25,
+      "ar": "بحوالي أربعة آلاف موظف وباحث بلا جدول ملاك منشور — تحرّكوا بالشارع،",
+      "en": "~4,000 staff & researchers with no\npublished roster) took to the streets,"
+    },
+    {
+      "segment_id": "seg_0240",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 25,
+      "ar": "ومعاملتك اليومية هي الاختبار اللي يكشف الحقيقة.",
+      "en": "and your daily transaction is the test\nthat reveals the truth.",
+      "paragraph_breaks_after_words": [
+        7
+      ]
+    },
+    {
+      "segment_id": "seg_0241",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 26,
+      "ar": "وياها الشركة العامة للأنظمة الإلكترونية:",
+      "en": "Alongside it, the State Electronic\nSystems Company:"
+    },
+    {
+      "segment_id": "seg_0242",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 26,
+      "ar": "شنو مصيرها بالضبط، تنتقل بملاكاتها وأصولها ومقراتها لو بجزء منها؟",
+      "en": "Systems Co.: its fate—full staff,\nassets, and HQs or partial shift?"
+    },
+    {
+      "segment_id": "seg_0243",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 26,
+      "ar": "لأن منشور رسمي بخمسطعش كانون الأول بعده يصفها تابعة لوزارة الصناعة والمعادن.",
+      "en": "A Dec 15 post still lists it under\nthe Ministry of Industry & Minerals,"
+    },
+    {
+      "segment_id": "seg_0244",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 26,
+      "ar": "ويذكر عقد مبرم وياها لتجهيز فروع شركة حكومية ثانية بنظام إلكتروني.",
+      "en": "citing a contract to equip a state\nfirm's branches with an e-system."
+    },
+    {
+      "segment_id": "seg_0245",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 26,
+      "ar": "فالسؤال يبقى: أكو نقل مقرر أصلاً، وشنو حدوده؟ الجديد هو جمع أدوات",
+      "en": "Is a transfer set, and how far?\nThe new step gathers existing tools"
+    },
+    {
+      "segment_id": "seg_0246",
+      "kind": "narration",
+      "chapter": 8,
+      "paragraph": 26,
+      "ar": "موجودة بسقف واحد: قوة إذا الصلاحيات واضحة، وتداخل إذا بقت كل جهة بمعزل.",
+      "en": "under one roof: strength if powers\nare clear, overlap if split."
+    },
+    {
+      "segment_id": "seg_0247",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 26,
+      "ar": "واختفاء «العلوم والتكنولوجيا» من واجهة الموقع، بلا تفسير رسمي منشور،",
+      "en": "Dropping 'Science & Tech' from the\nsite header with no explanation"
+    },
+    {
+      "segment_id": "sdh_03",
+      "kind": "sdh",
+      "chapter": 9,
+      "duration_s": 1.11,
+      "ar": "[مؤثر انتقالي]",
+      "en": "[SFX: Whoosh]"
+    },
+    {
+      "segment_id": "seg_0248",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 26,
+      "ar": "ما چان تفصيل شكلي عند كوادر الهيئة. لأن اسم العلوم هو اللي يربطهم",
+      "en": "wasn't cosmetic to Authority staff—\n'Science' is what links them"
+    },
+    {
+      "segment_id": "seg_0249",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 26,
+      "ar": "بالوزارة الجديدة. وثالث ملف: منو يملك القرار والبيانات؟ وهنا أزمة العلوم.",
+      "en": "to the new ministry. File 3: who owns\ndecisions & data? The science row.",
+      "paragraph_breaks_after_words": [
+        2
+      ]
+    },
+    {
+      "segment_id": "seg_0250",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 27,
+      "ar": "العراق چانت عنده وزارة للعلوم والتكنولوجيا من ألفين وتلاثة. وبعدين",
+      "en": "Iraq had a Science & Technology Ministry\nsince 2003, later"
+    },
+    {
+      "segment_id": "seg_0251",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 27,
+      "ar": "اندمجت ويا التعليم العالي بألفين وخمسطعش، بترشيق حكومة العبادي. وحدعش ألف",
+      "en": "merged into Higher Education in 2015\nunder Abadi's streamlining. 11,000"
+    },
+    {
+      "segment_id": "seg_0252",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 27,
+      "ar": "موظف تحوّلوا للتعليم العالي وقتها، حسب المدى عن مسؤولين بألفين وستطعش.",
+      "en": "staff shifted to Higher Education,\nper Al-Mada citing 2016 officials."
+    },
+    {
+      "segment_id": "seg_0253",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 27,
+      "ar": "وبقى الدمج بلا تثبيت بقانون نحو تسع سنين، لحد قانون سبعطعش لسنة ألفين",
+      "en": "The merger lacked a law for ~9 years,\nuntil Law 17 of 2024—"
+    },
+    {
+      "segment_id": "seg_0254",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 27,
+      "ar": "وأربعة وعشرين. انصوّت عليه بأيار واننشر باثنين وعشرين تموز من نفس السنة،",
+      "en": "passed in May and published July 22 that\nsame year,"
+    },
+    {
+      "segment_id": "seg_0255",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 27,
+      "ar": "وأسّس هيئة البحث العلمي مرتبطة بالتعليم العالي. وحسب الكوادر المحتجّة،",
+      "en": "founding the Scientific Research\nAuthority under Higher Ed. Staff"
+    },
+    {
+      "segment_id": "seg_0256",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 27,
+      "ar": "الهيئة اليوم حوالي أربعة آلاف موظف وباحث ما لحگوا يستقرون، بلا جدول ملاك منشور.",
+      "en": "protesting say it has ~4,000 staff &\nresearchers not yet settled (no roster)."
+    },
+    {
+      "segment_id": "seg_0257",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 27,
+      "ar": "الرقمان لملاكين وسنتين مختلفين؛ ما نطرحهما ونخترع مصير سبعة آلاف بلا",
+      "en": "Two rosters, two years—don't subtract\nthem to invent 7,000 missing"
+    },
+    {
+      "segment_id": "seg_0258",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 27,
+      "ar": "جدول ملاكات. وبألفين وستة وعشرين اننقل قرار بنقل الهيئة للوزارة الجديدة.",
+      "en": "without a roster. In 2026, a decision\nto shift it to this ministry broke."
+    },
+    {
+      "segment_id": "seg_0259",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 27,
+      "ar": "وهنا بدت أزمة النقل. وحسب كلام الكوادر المحتجّة، طلعوا بمظاهرات بالجادرية.",
+      "en": "That sparked the transfer crisis. Per\nprotesters, they rallied in Jadriya,",
+      "paragraph_breaks_after_words": [
+        4
+      ]
+    },
+    {
+      "segment_id": "seg_0260",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 28,
+      "ar": "رفضوا نقلهم المفاجئ لوزارة ما عدها قانون خاص، وخافوا على مخصصاتهم وامتيازاتهم.",
+      "en": "rejecting a sudden move to a lawless\nministry, fearing lost allowances & perks."
+    },
+    {
+      "segment_id": "seg_0261",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 28,
+      "ar": "بعدها أصدر رئيس الوزراء توجيه بثمانية وعشرين تشرين الأول يضمن إن مخصصات",
+      "en": "The PM then issued an Oct 28 directive\nensuring transferees' allowances"
+    },
+    {
+      "segment_id": "seg_0262",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 28,
+      "ar": "وامتيازات المنقولين تبقى كاملة وما تنمس. والوزير گال راح يطالب بتثبيتها",
+      "en": "and perks stay intact and untouched.\nThe minister vowed to anchor them"
+    },
+    {
+      "segment_id": "seg_0263",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 28,
+      "ar": "بالموازنة، بس التوجيه مو قانون. وانحچى عن طعن قضائي على نقل الهيئة،",
+      "en": "in the budget—a directive isn't law.\nA legal challenge over the move"
+    },
+    {
+      "segment_id": "seg_0264",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 28,
+      "ar": "بلا رقم أو نتيجة مثبتة هنا. والاختبار القانوني واضح: شلون تنقل هيئة أسسها",
+      "en": "was cited, with no verified case ID.\nThe legal test: how do you move"
+    },
+    {
+      "segment_id": "seg_0265",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 28,
+      "ar": "قانون بقرار؟ ومتى يتعدل القانون؟ وبنفس الوقت، الوزير، حسب النقل عنه،",
+      "en": "a statutory body by decree? When will\nthe law change? Per reports,",
+      "paragraph_breaks_after_words": [
+        5
+      ]
+    },
+    {
+      "segment_id": "seg_0266",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 29,
+      "ar": "يريد يحوّل مخرجات البحث العلمي لمشاريع اقتصادية. بس شنو يضمن ما يتهمش البحث",
+      "en": "the minister wants research turned into\nprojects. What protects research"
+    },
+    {
+      "segment_id": "seg_0267",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 29,
+      "ar": "اللي ما يجيب ربح سريع، جوّه وزارة تركيزها على الإيرادات؟ وما معلنة حصة العلوم",
+      "en": "with no quick profit inside a\nrevenue-focused ministry? Science's share"
+    },
+    {
+      "segment_id": "seg_0268",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 29,
+      "ar": "من القرار والميزانية، ولا معيار نجاح البحث: ربح سريع، لو أثر طويل الأمد؟",
+      "en": "of decisions & budget, and its metric\n(quick profit vs long gain), unseen."
+    },
+    {
+      "segment_id": "seg_0269",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 29,
+      "ar": "بس قبل ما تحكمون على القانون والباحثين، أكو مفاجأة أكبر تنتظركم بالتطبيق العملي:",
+      "en": "Before judging law and researchers,\na bigger surprise awaits in practice:"
+    },
+    {
+      "segment_id": "seg_0270",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 29,
+      "ar": "ليش أصلاً البائع والمواطن العراقي يصطدم بجدار الدفع الإلكتروني من أول خطوة؟",
+      "en": "why do Iraqi sellers and citizens hit an\ne-payment wall from step one?",
+      "paragraph_breaks_after_words": [
+        12
+      ]
+    },
+    {
+      "segment_id": "seg_0271",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 30,
+      "ar": "النتيجة الفاصلة باختبار الحساب والقانون سوا واضحة هسه: لا العائد الضريبي",
+      "en": "Verdict on math and law together is clear\nnow: neither does tax revenue"
+    },
+    {
+      "segment_id": "seg_0272",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 30,
+      "ar": "يوصل لنص يوم نفطي، ولا الأدوات المنقولة عدها قانون خاص يحسم غطاءها وكلفتها",
+      "en": "hit half an oil day, nor do shifted\ntools have a law settling cover & cost"
+    },
+    {
+      "segment_id": "seg_0273",
+      "kind": "narration",
+      "chapter": 9,
+      "paragraph": 30,
+      "ar": "وقيادتها. وهنا ننتقل للاختبار الأهم اللي يمسّك كل يوم. المعاملة تخلص",
+      "en": "and leadership. Now the daily test\nthat hits you: does a transaction"
+    },
+    {
+      "segment_id": "seg_0274",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 30,
+      "ar": "من الموبايل لو لا؟ وينفحص هسه، بلا انتظار اكتمال القوانين. تخيل معاملتك:",
+      "en": "finish by phone or not? Testable now,\nwithout waiting for laws. Imagine:"
+    },
+    {
+      "segment_id": "seg_0275",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 30,
+      "ar": "ترفع مستمسكاتك من الموبايل، وينقطع الاتصال بنص الطريق، فتعيد من الصفر.",
+      "en": "you upload IDs by phone, connection\ndrops midway, and you restart."
+    },
+    {
+      "segment_id": "seg_0276",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 30,
+      "ar": "إذا اتصال المواطن ضعيف، أو ما يگدر يدفع كلفته، تنقطع المعاملة من أول خطوة.",
+      "en": "If internet is weak or unaffordable,\nthe transaction breaks at step one."
+    },
+    {
+      "segment_id": "seg_0277",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 30,
+      "ar": "وإذا أنظمة الدوائر ما تترابط بيناتها، والموظف ما متدرب عليها صدگ،",
+      "en": "If agency systems don't link and\nstaff aren't trained on them,"
+    },
+    {
+      "segment_id": "seg_0278",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 30,
+      "ar": "فحتى لو تقدّمت المعاملة من الموبايل، تاليها يگولون له: تعال راجع بالورق.",
+      "en": "even a mobile filing ends with:\n'Come back in person with paper files.'",
+      "paragraph_breaks_after_words": [
+        12
+      ]
+    },
+    {
+      "segment_id": "seg_0279",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 31,
+      "ar": "وفوگاها أصحاب المشاريع الناشئة يواجهون صعوبة بوابات الدفع وكلفتها.",
+      "en": "Plus, startups face payment gateway\nbarriers and high costs."
+    },
+    {
+      "segment_id": "seg_0280",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 31,
+      "ar": "سترايب وباي بال ما يدعمون بائعاً مقيماً بالعراق، حسب قوائم دولهم المنشورة.",
+      "en": "Stripe & PayPal do not support sellers\nin Iraq per published country lists."
+    },
+    {
+      "segment_id": "seg_0281",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 31,
+      "ar": "فحسابه ما ينفتح من العراق بهالمنصتين، ويعتمد على بوابات دفع محلية",
+      "en": "No Iraq account opens on either; sellers\nrely on local payment gateways like"
+    },
+    {
+      "segment_id": "seg_0282",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 31,
+      "ar": "مثل بوابة كي أو غيرها لربط متجره على WooCommerce أو Shopify.",
+      "en": "Pay By Qi or others to connect a\nWooCommerce or Shopify store."
+    },
+    {
+      "segment_id": "seg_0283",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 31,
+      "ar": "وبحساب الأرقام نأخذ مثالاً رسمياً واحداً منشوراً هو بوابة كي Pay By Qi",
+      "en": "For the math, we take one published\nofficial example: Pay By Qi and"
+    },
+    {
+      "segment_id": "seg_0284",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 31,
+      "ar": "ومحفظة كي Qi Wallet / SuperQi بحسب شروطها الموحدة.",
+      "en": "Qi Wallet / SuperQi per unified terms."
+    },
+    {
+      "segment_id": "seg_0285",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 31,
+      "ar": "عمولة بوابة كي على البطاقات المحلية واحد بالمية بحد أعلى خمسين ألف دينار",
+      "en": "Pay By Qi charges 1% on local cards,\ncapped at 50,000 IQD per transaction,"
+    },
+    {
+      "segment_id": "seg_0286",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 31,
+      "ar": "للمعاملة، وعلى البطاقات الدولية اثنين إلى اثنين وخمسة وسبعين بالمية؛",
+      "en": "and 2%–2.75% on international cards;"
+    },
+    {
+      "segment_id": "seg_0287",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 31,
+      "ar": "أما التنصيب والربط والدعم فمجاناً وبلا اشتراك شهري معلن، حسب العقد التجاري الخاص.",
+      "en": "setup, integration & support are free\nwith no monthly fee, per contract.",
+      "paragraph_breaks_after_words": [
+        13
+      ]
+    },
+    {
+      "segment_id": "seg_0288",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 32,
+      "ar": "أولاً، الدولي. بيع مية ألف دينار ببطاقة دولية عبر بوابة كي يكلف بين ألفين",
+      "en": "First, international: a 100,000 IQD sale\nvia Pay By Qi costs 2,000–2,750 IQD,"
+    },
+    {
+      "segment_id": "seg_0289",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 32,
+      "ar": "وألفين وسبعمية وخمسين دينار، فيبقى للتاجر بين سبعة وتسعين ألفاً وميتين",
+      "en": "leaving the merchant 97,250 to 98,000\nIQD net after the gateway fee."
+    },
+    {
+      "segment_id": "seg_0290",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 32,
+      "ar": "وخمسين وثمانية وتسعين ألفاً. وإذا التاجر دخل بمنصة التطبيق المصغّر",
+      "en": "If the merchant joins the Mini App\nplatform inside SuperQi, a 2%–6%"
+    },
+    {
+      "segment_id": "seg_0291",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 32,
+      "ar": "داخل SuperQi، تضاف فوگ الواحد بالمية عمولة منصة بين اثنين وستة بالمية.",
+      "en": "platform fee is added on top of the 1%\nacquiring fee."
+    },
+    {
+      "segment_id": "seg_0292",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 32,
+      "ar": "فالكلفة الحقيقية تعتمد على قناة البيع ونوع البطاقة والعقد، مو رقم واحد ثابت",
+      "en": "Real cost depends on sales channel, card\ntype, and contract—not one flat rate"
+    },
+    {
+      "segment_id": "seg_0293",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 32,
+      "ar": "لكل السوق. ثانياً، المحلي والمحفظة. على بوابة كي، عمولة البطاقة المحلية",
+      "en": "for the market. Second, local & wallet:\non Pay By Qi, local cards cost 1%—",
+      "paragraph_breaks_after_words": [
+        2
+      ]
+    },
+    {
+      "segment_id": "seg_0294",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 33,
+      "ar": "واحد بالمية: يعني بيع مية ألف يكلف ألف دينار بس، ويبقى للتاجر تسعة وتسعين",
+      "en": "a 100,000 IQD sale costs just 1,000 IQD,\nleaving 99,000 IQD net;"
+    },
+    {
+      "segment_id": "seg_0295",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 33,
+      "ar": "ألفاً؛ وعبر محفظة كي ورمز QR داخل SuperQi، الدفع ببطاقة أو محفظة",
+      "en": "via Qi Wallet & SuperQi QR, paying with\na Qi card or wallet is 0%—keeping all"
+    },
+    {
+      "segment_id": "seg_0296",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 33,
+      "ar": "كي عمولته صفر بالمية — يعني يبقى المية ألف كاملة — أما البطاقات المحلية",
+      "en": "100,000 IQD. Other local cards via QR\ncost 0.5%—just 500 IQD, leaving"
+    },
+    {
+      "segment_id": "seg_0297",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 33,
+      "ar": "الأخرى عبر QR فعمولتها نص بالمية، يعني خمسمية دينار بس ويبقى تسعة وتسعين",
+      "en": "99,500 IQD net."
+    },
+    {
+      "segment_id": "seg_0298",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 33,
+      "ar": "ألفاً وخمسمية. ثالثاً، العملية الصغيرة. جوّه خمسة آلاف دينار محلياً",
+      "en": "Third, small orders: under 5,000 IQD\nlocally via Pay By Qi is 0%—free—"
+    },
+    {
+      "segment_id": "seg_0299",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 33,
+      "ar": "عبر بوابة كي العمولة صفر — مجاناً بالكامل — لكن الربط يتطلب موقعاً",
+      "en": "but onboarding needs an active site or\napp with return, delivery, and privacy"
+    },
+    {
+      "segment_id": "seg_0300",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 33,
+      "ar": "أو تطبيقاً فعّالاً بسياسة إرجاع وتسليم وخصوصية وتفعيل التحقق الثلاثي",
+      "en": "policies and 3D Secure enabled."
+    },
+    {
+      "segment_id": "seg_0301",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 33,
+      "ar": "3D Secure. فاختيار التاجر بين قنوات كي كبوابة دفع أو محفظة أو تطبيق مصغّر",
+      "en": "Choosing Qi's gateway, wallet, or\nmini-app depends on business & contract;"
+    },
+    {
+      "segment_id": "seg_0302",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 33,
+      "ar": "يعتمد على نشاطه وعقده، وتفصيل مقارنة بقية البوابات نخصص إله فيديو قصير مستقل.",
+      "en": "we'll compare other local gateways in\na dedicated short follow-up video."
+    },
+    {
+      "segment_id": "seg_0303",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 33,
+      "ar": "فشگد تكلف البائع الصغير من يبدي؟ نظام التجارة الإلكترونية رقم أربعة",
+      "en": "So what does a small seller pay to start?\nE-Commerce Regulation 4"
+    },
+    {
+      "segment_id": "seg_0304",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 33,
+      "ar": "لسنة ألفين وخمسة وعشرين ينظم التراخيص وحقوق المستهلك وبيانات الزبائن،",
+      "en": "of 2025 governs licenses, consumer rights,\nand customer data,"
+    },
+    {
+      "segment_id": "seg_0305",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 33,
+      "ar": "والتجارة جهة ترخيصه. ومنصة التاجر أطلقتها التجارة بنيسان ألفين وستة وعشرين،",
+      "en": "with Trade as licensor. Trade launched\nAl-Tajir in April 2026,"
+    },
+    {
+      "segment_id": "seg_0306",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 33,
+      "ar": "قبل الوزارة الجديدة. بس آليات حساب الضريبة وتحصيلها وحماية التاجر والمشتري",
+      "en": "before the new ministry. Yet tax rules\nand buyer/seller dispute protections"
+    },
+    {
+      "segment_id": "seg_0307",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 33,
+      "ar": "بنزاع الدفع مو منشورة بوضوح. وهذا سؤال الحماية نفسه بالذكاء الاصطناعي",
+      "en": "aren't clearly published. That same\nprotection question hits AI"
+    },
+    {
+      "segment_id": "seg_0308",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 33,
+      "ar": "والسحابة. البيانات والكهرباء والتبريد والقيادة: كلها تحتاج جواباً منشوراً.",
+      "en": "and cloud: data, power, cooling, and\nleadership—all need published answers.",
+      "paragraph_breaks_after_words": [
+        9
+      ]
+    },
+    {
+      "segment_id": "seg_0309",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 34,
+      "ar": "وبلا جواب، تزيد الكلفة والتداخل. فالاختبار ما يوقف عند بوابة دفع.",
+      "en": "Without answers, costs & overlap grow.\nTests go beyond payment."
+    },
+    {
+      "segment_id": "seg_0310",
+      "kind": "narration",
+      "chapter": 10,
+      "paragraph": 34,
+      "ar": "يمتد للبيانات والقرار. وهنا يبدي اختبار القيادة. الذكاء الاصطناعي والابتكار",
+      "en": "It extends to data and decisions. Now the\nleadership test: AI and innovation",
+      "paragraph_breaks_after_words": [
+        7
+      ]
+    },
+    {
+      "segment_id": "seg_0311",
+      "kind": "narration",
+      "chapter": 11,
+      "paragraph": 35,
+      "ar": "مرتبطين بمراكز البيانات والسحابة. يحتاج جواب منشور: يا بيانات تنفتح؟",
+      "en": "tie to data centers & cloud. Answers\nneeded: which data opens?"
+    },
+    {
+      "segment_id": "seg_0312",
+      "kind": "narration",
+      "chapter": 11,
+      "paragraph": 35,
+      "ar": "ووين تنعالج محلياً؟ ووشنو الكهرباء والتبريد اللي يتحملان تشغيل مستمر؟",
+      "en": "Where is it processed locally? What\npower & cooling keep 24/7 uptime?",
+      "paragraph_breaks_after_words": [
+        10
+      ]
+    },
+    {
+      "segment_id": "seg_0313",
+      "kind": "narration",
+      "chapter": 11,
+      "paragraph": 36,
+      "ar": "والمعاملة تحتاج قائد محسوم، وإلا صارت الأدوات عبء جديد. منو يقود المنظومة:",
+      "en": "Transactions need a clear leader, or\ntools become a new burden. Who leads:"
+    },
+    {
+      "segment_id": "seg_0314",
+      "kind": "narration",
+      "chapter": 11,
+      "paragraph": 36,
+      "ar": "الوزارة، لو الاتصالات، لو البنك المركزي، لو هيئة الإعلام والاتصالات؟",
+      "en": "this ministry, Telecoms, CBI,\nor the Media & Comms Commission?"
+    },
+    {
+      "segment_id": "seg_0315",
+      "kind": "narration",
+      "chapter": 11,
+      "paragraph": 36,
+      "ar": "وشلون تنحسم العلاقة ويا الإقليم؟ الوزير يگول: تكامل مو تداخل. بس الاتصالات،",
+      "en": "How is the Kurdistan Region aligned?\nThe minister says synergy, not overlap."
+    },
+    {
+      "segment_id": "seg_0316",
+      "kind": "narration",
+      "chapter": 11,
+      "paragraph": 36,
+      "ar": "ويا وزيرها مصطفى سند، افتتحت بخمسة تشرين الثاني مركز بيانات بغداد",
+      "en": "Yet Telecoms under Mustafa Sanad\nopened Baghdad Data Center Nov 5"
+    },
+    {
+      "segment_id": "seg_0317",
+      "kind": "narration",
+      "chapter": 11,
+      "paragraph": 36,
+      "ar": "الرقمي، بهدف معلن: السيادة الرقمية. والسياسة النقدية بيد المركزي.",
+      "en": "with a stated goal: data sovereignty.\nMonetary policy stays at CBI."
+    },
+    {
+      "segment_id": "seg_0318",
+      "kind": "narration",
+      "chapter": 11,
+      "paragraph": 36,
+      "ar": "وهيئة الإعلام والاتصالات تنظم الاتصالات والإعلام. إذا كل جهة تشتغل وحدها،",
+      "en": "CMC regulates telecoms and media.\nIf each body works alone,"
+    },
+    {
+      "segment_id": "seg_0319",
+      "kind": "narration",
+      "chapter": 11,
+      "paragraph": 36,
+      "ar": "يزيد التداخل. وإذا القيادة والصلاحيات واضحة، يقل. وأكو بيانات حساسة هم:",
+      "en": "overlap grows; with clear powers,\nit shrinks. Sensitive data:"
+    },
+    {
+      "segment_id": "seg_0320",
+      "kind": "narration",
+      "chapter": 11,
+      "paragraph": 36,
+      "ar": "جغرافية، وسيبرانية، وبيانات مواطنين. خصوصاً إذا ارتبطت بتطبيق موحد.",
+      "en": "geographic, cyber, and citizen data—\nespecially in a unified app."
+    },
+    {
+      "segment_id": "seg_0321",
+      "kind": "narration",
+      "chapter": 11,
+      "paragraph": 36,
+      "ar": "أكو ضوابط قطاعية، مثل قواعد بيانات الزبائن بنظام التجارة الإلكترونية.",
+      "en": "Sectoral rules exist, like customer\ndata in E-Commerce Reg. 4/2025."
+    },
+    {
+      "segment_id": "seg_0322",
+      "kind": "narration",
+      "chapter": 11,
+      "paragraph": 36,
+      "ar": "وبسبعطعش كانون الأول ألفين وستة وعشرين اجتمعت اللجنة العليا للتحول الرقمي",
+      "en": "On Dec 17, 2026, the Supreme Committee\nfor Digital Transformation"
+    },
+    {
+      "segment_id": "seg_0323",
+      "kind": "narration",
+      "chapter": 11,
+      "paragraph": 36,
+      "ar": "والذكاء الاصطناعي برئاسة علي الزيدي. وأقرّت وثيقة الإطار الوطني لحوكمة",
+      "en": "and AI met under Ali Al-Zaidi and\napproved the National Data Governance"
+    },
+    {
+      "segment_id": "seg_0324",
+      "kind": "narration",
+      "chapter": 11,
+      "paragraph": 36,
+      "ar": "البيانات، حسب بيان مكتبه. هاي اللجنة ممكن تكون طاولة قيادة، بس هل قراراتها",
+      "en": "Framework, per his office. This committee\ncould lead—yet are its decisions"
+    },
+    {
+      "segment_id": "seg_0325",
+      "kind": "narration",
+      "chapter": 11,
+      "paragraph": 36,
+      "ar": "ملزمة للوزارات؟ والوثيقة مو قانوناً عاماً نافذاً لحماية البيانات الشخصية،",
+      "en": "binding on ministries? That framework\nisn't a binding data privacy law,"
+    },
+    {
+      "segment_id": "seg_0326",
+      "kind": "narration",
+      "chapter": 11,
+      "paragraph": 36,
+      "ar": "ولحد التسجيل ما اننشر هيچ قانون. ولا انعلنت جهة رقابة مختصة بيها، ولا تاريخ",
+      "en": "and none was published by recording—nor\nan oversight body or enactment date."
+    },
+    {
+      "segment_id": "seg_0327",
+      "kind": "narration",
+      "chapter": 11,
+      "paragraph": 36,
+      "ar": "لإقرار قانونها. هسه حجة المؤيدين، قبل الحكم. فمنو يطلع على البيانات وليش،",
+      "en": "Now supporters' case before the verdict:\nwho accesses data and why,"
+    },
+    {
+      "segment_id": "seg_0328",
+      "kind": "narration",
+      "chapter": 12,
+      "paragraph": 36,
+      "ar": "وشلون يتحاسب إذا تسربت؟ هي قوية بثلاث طبقات: رأي خبير وواقع مؤسسي ومثال تشريعي.",
+      "en": "and who answers for leaks? Three strong\nlayers: expert, institutional, legal.",
+      "paragraph_breaks_after_words": [
+        4
+      ]
+    },
+    {
+      "segment_id": "seg_0329",
+      "kind": "narration",
+      "chapter": 12,
+      "paragraph": 37,
+      "ar": "الوزير ببيانه بثمانية كانون الأول ألفين وستة وعشرين يسميها ضرورة وطنية. وتنسيق",
+      "en": "In his Dec 8, 2026 statement, the\nminister called it a national necessity—"
+    },
+    {
+      "segment_id": "seg_0330",
+      "kind": "narration",
+      "chapter": 12,
+      "paragraph": 37,
+      "ar": "ويا المالية والاتصالات والتجارة والتخطيط والمركزي، وسوق رقمية وتسهيل أعمال.",
+      "en": "coordinating Finance, Telecom, Trade,\nPlanning, CBI, and a digital market."
+    },
+    {
+      "segment_id": "seg_0331",
+      "kind": "narration",
+      "chapter": 12,
+      "paragraph": 37,
+      "ar": "وأحمد كاظم، خبير التحول الرقمي، يشوفها بحديثه للصباح فرصة مهمة. بس بشرط جبير:",
+      "en": "Expert Ahmad Kadhim told Al-Sabaah it's\na key opportunity—with one condition:"
+    },
+    {
+      "segment_id": "seg_0332",
+      "kind": "narration",
+      "chapter": 12,
+      "paragraph": 37,
+      "ar": "صلاحيات واضحة. هيج توزيع، بحساب المؤيدين، يصعّب الربط ويشتت المسؤولية.",
+      "en": "clear powers. Scattered files, backers\nsay, hinder linking & blur duty."
+    },
+    {
+      "segment_id": "seg_0333",
+      "kind": "narration",
+      "chapter": 12,
+      "paragraph": 37,
+      "ar": "وقبل النقل چانت ملفات التحول والذكاء والأمن السيبراني تشكيلات بمكتب رئيس",
+      "en": "Before transfer, digital, AI, and cyber\nsat inside the PM's Office"
+    },
+    {
+      "segment_id": "seg_0334",
+      "kind": "narration",
+      "chapter": 12,
+      "paragraph": 37,
+      "ar": "الوزراء بتعليمات ألفين وخمسة وعشرين. مو اختزال التحول بتنظيم المنصات وزيادة",
+      "en": "under 2025 rules—not reducing reform to\nplatforms and revenue,"
+    },
+    {
+      "segment_id": "seg_0335",
+      "kind": "narration",
+      "chapter": 12,
+      "paragraph": 37,
+      "ar": "الإيرادات. وبلا ميزانية مستقلة عن المكتب. بلا وزير يمثّلها بمجلس الوزراء.",
+      "en": "yet lacking an independent budget or a\nminister in Cabinet."
+    },
+    {
+      "segment_id": "seg_0336",
+      "kind": "narration",
+      "chapter": 12,
+      "paragraph": 37,
+      "ar": "ويگولون وزارة مخصصة تفرض ربط البيانات وتحدّث تشريعات متأخرة. مثالهم قانون",
+      "en": "Supporters say a dedicated ministry\nforces linking & updates delayed laws:"
+    },
+    {
+      "segment_id": "seg_0337",
+      "kind": "narration",
+      "chapter": 12,
+      "paragraph": 37,
+      "ar": "التوقيع الإلكتروني لسنة ألفين واثنعش. بقى نحو تلطعش سنة بلا تعليمات تنفيذية،",
+      "en": "like the 2012 E-Signature Law, which sat\n~13 years without implementing rules,"
+    },
+    {
+      "segment_id": "seg_0338",
+      "kind": "narration",
+      "chapter": 12,
+      "paragraph": 37,
+      "ar": "بكلام الاتصالات نفسها. واننشرت تعليمات رقم واحد لسنة ألفين وخمسة وعشرين",
+      "en": "per Communications itself—until Rules\n1/2025 appeared"
+    },
+    {
+      "segment_id": "seg_0339",
+      "kind": "narration",
+      "chapter": 12,
+      "paragraph": 37,
+      "ar": "بتسعطعش أيار بالوقائع العراقية. وصدرت عن الاتصالات وحدها، حسب المنشور.",
+      "en": "on May 19 in the Official Gazette,\nissued by Communications alone."
+    },
+    {
+      "segment_id": "seg_0340",
+      "kind": "narration",
+      "chapter": 12,
+      "paragraph": 37,
+      "ar": "وما نعرف شگد ينشغل بيه بالسوق. فالحجة قوية بشرط الصلاحيات، مو الاسم وحده.",
+      "en": "Market uptake stays unknown. Strong\ncase if powers are clear, not by name."
+    },
+    {
+      "segment_id": "seg_0341",
+      "kind": "narration",
+      "chapter": 12,
+      "paragraph": 37,
+      "ar": "بس ما تكفي وحدها. تضعف إذا نافس الوزير الاتصالات وهيئة الإعلام والمركزي",
+      "en": "It weakens if the minister rivals\nCommunications, CMC, and CBI"
+    },
+    {
+      "segment_id": "seg_0342",
+      "kind": "narration",
+      "chapter": 12,
+      "paragraph": 37,
+      "ar": "بدل ما يوحّدهم. ومسودة مشروع قانون الاقتصاد الرقمي ما منشورة لحد التسجيل،",
+      "en": "instead of uniting them. The draft\nDigital Economy law isn't published,",
+      "paragraph_breaks_after_words": [
+        3
+      ]
+    },
+    {
+      "segment_id": "seg_0343",
+      "kind": "narration",
+      "chapter": 12,
+      "paragraph": 38,
+      "ar": "ولا معلن شلون راح تحسم صلاحيات الوزارة نفسها. وبلا هالحسم بالقانون، فايدة",
+      "en": "nor how it settles ministry powers.\nWithout legal clarity, the value"
+    },
+    {
+      "segment_id": "seg_0344",
+      "kind": "narration",
+      "chapter": 12,
+      "paragraph": 38,
+      "ar": "وزارة جديدة تبقى موضع سؤال. المؤشر متوسط بسيط لأربعة محاور، كل محور من مية:",
+      "en": "of a new ministry stays open. The index\naverages 4 pillars out of 100:"
+    },
+    {
+      "segment_id": "seg_0345",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 38,
+      "ar": "الأنظمة والخدمات والمشاركة والممكنات. العراق بمؤشر البنك الدولي لنضج",
+      "en": "systems, services, participation,\nenablers. In World Bank 2025 GTMI"
+    },
+    {
+      "segment_id": "seg_0346",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 38,
+      "ar": "الحكومة الرقمية ألفين وخمسة وعشرين حوالي ستة وأربعين وأربعة أعشار من مية،",
+      "en": "Maturity Index (GTMI), Iraq scored about\n46.42 out of 100—"
+    },
+    {
+      "segment_id": "seg_0347",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 38,
+      "ar": "مجموعة سي متوسطة الأداء. قبل الحكم، مقياس خارجي يقيس الفجوة: واجهات تشتغل،",
+      "en": "Group C (medium maturity). Before\njudging, an external yardstick shows:",
+      "paragraph_breaks_after_words": [
+        4
+      ]
+    },
+    {
+      "segment_id": "seg_0348",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 39,
+      "ar": "وحوكمة متأخرة. ويعتمد على إجابات الحكومات المشاركة، والعراق منها،",
+      "en": "working portals, lagging governance.\nIt uses gov surveys (Iraq"
+    },
+    {
+      "segment_id": "seg_0349",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 39,
+      "ar": "وبيانات منشورة عن غير المشاركين. ببساطة: الواجهة أقوى من الحوكمة وراها،",
+      "en": "participated) and public data for\nothers. Simply: portals beat rules,"
+    },
+    {
+      "segment_id": "seg_0350",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 39,
+      "ar": "وصوت المواطن أضعف حلقة. بالأنظمة الأساسية حوالي ستين نقطة، وبتقديم الخدمات حوالي",
+      "en": "and citizen voice is weakest. Core\nsystems ~60, service delivery ~64:"
+    },
+    {
+      "segment_id": "seg_0351",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 39,
+      "ar": "أربعة وستين: الواجهات موجودة. بمشاركة المواطنين الرقمية حوالي خمسة وعشرين،",
+      "en": "portals exist. Citizen digital\nparticipation is ~25,"
+    },
+    {
+      "segment_id": "seg_0352",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 39,
+      "ar": "وتشمل التغذية الراجعة والبيانات والحكومة المفتوحة. وبالممكنات حوالي ستة وتلاثين،",
+      "en": "covering feedback, data, and open gov.\nEnablers score ~36,"
+    },
+    {
+      "segment_id": "seg_0353",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 39,
+      "ar": "وتشمل الاستراتيجية والمؤسسات والقوانين والمهارات والابتكار. فهي صورة مؤشر،",
+      "en": "covering strategy, institutions, laws,\nskills, and innovation. Snapshot,"
+    },
+    {
+      "segment_id": "seg_0354",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 39,
+      "ar": "مو فحص ميداني مستقل لكل رقم. الفجوة حوكمة ومشاركة وممكنات. وهنا يجي مثال الأردن.",
+      "en": "not a field audit. The gap is governance,\nparticipation, enablers. Now Jordan."
+    },
+    {
+      "segment_id": "seg_0355",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 39,
+      "ar": "وبنفس مؤشر ألفين وخمسة وعشرين السعودية فوگ تسعة وتسعين ونص نقطة من مية،",
+      "en": "In the same 2025 index, Saudi Arabia\nscored over 99.5 out of 100,"
+    },
+    {
+      "segment_id": "seg_0356",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 39,
+      "ar": "والأردن فوگ واحد وتسعين. فالفجوة مو غياب واجهات. أرقام المحاور مقرّبة،",
+      "en": "and Jordan over 91. So the gap isn't\nmissing portals. Pillar scores are",
+      "paragraph_breaks_after_words": [
+        8
+      ]
+    },
+    {
+      "segment_id": "seg_0357",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 40,
+      "ar": "والكلية محسوبة قبل التقريب. المؤشر شمل مية وسبعة وتسعين اقتصاداً،",
+      "en": "rounded; total precedes rounding.\nGTMI covered 197 economies;"
+    },
+    {
+      "segment_id": "seg_0358",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 40,
+      "ar": "والمجموعة تصنيف أداء، مو مركز بين الدول. مثال هيكل، مو نسخة تننسخ.",
+      "en": "groups rank performance, not states.\nA model case, not a copy.",
+      "paragraph_breaks_after_words": [
+        12
+      ]
+    },
+    {
+      "segment_id": "seg_0359",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 41,
+      "ar": "والأردن غيّر اسم وزارة الاتصالات وتكنولوجيا المعلومات، بألفين وتسعطعش،",
+      "en": "In 2019, Jordan renamed its Ministry of\nICT"
+    },
+    {
+      "segment_id": "seg_0360",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 41,
+      "ar": "لوزارة اقتصاد رقمي وريادة. وبقت سياسات الاتصالات جوّه الوزارة نفسها.",
+      "en": "to Digital Economy & Entrepreneurship,\nkeeping telecom under one roof."
+    },
+    {
+      "segment_id": "seg_0361",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 41,
+      "ar": "ما سوّوا وزارة ثانية بصفّها تتنافس وياها على الصلاحيات ومراكز البيانات.",
+      "en": "They didn't create a second rival\nministry over powers and data centers."
+    },
+    {
+      "segment_id": "seg_0362",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 41,
+      "ar": "ومع هذا، عنده هيئة تنظيم اتصالات مستقلة، فالمقارنة مو نسخة طبق الأصل،",
+      "en": "Still, Jordan has an independent telecom\nregulator—not an exact mirror,"
+    },
+    {
+      "segment_id": "seg_0363",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 41,
+      "ar": "ولا تثبت وحدها إن الهيكل سبب تفوقه. الدرس المقترح: جهة وحدة تقود بصلاحيات محسومة،",
+      "en": "nor sole proof of structure. The lesson:\none body leading with settled powers,"
+    },
+    {
+      "segment_id": "seg_0364",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 41,
+      "ar": "بلا منافس جديد. وهاي الأرقام هي المعيار اللي راح نقيس بيه تقدم الحوكمة الرقمية،",
+      "en": "no new rival. These numbers are the\nyardstick for digital governance,"
+    },
+    {
+      "segment_id": "seg_0365",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 41,
+      "ar": "مو هدف الإيرادات وحده. الصورة قبل الحكم هيچ: حساب ما يوصل للهدف الضيق،",
+      "en": "not revenue alone. Picture before ruling:\nmath misses the narrow goal,"
+    },
+    {
+      "segment_id": "seg_0366",
+      "kind": "narration",
+      "chapter": 13,
+      "paragraph": 41,
+      "ar": "وقانون ما انحسم، ومعاملة ما ثبت بعد إنها تخلص بلا ورق. فشلون نحكم؟",
+      "en": "law stays unsettled, paperless service\nunproven. How do we judge?",
+      "paragraph_breaks_after_words": [
+        11
+      ]
+    },
+    {
+      "segment_id": "seg_0367",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 42,
+      "ar": "بالاختبارات الثلاثة نفسها، وببنود محددة وقابلة للقياس بالوثائق المنشورة،",
+      "en": "By those 3 tests, with clear criteria\nbacked by published documents,"
+    },
+    {
+      "segment_id": "sdh_04",
+      "kind": "sdh",
+      "chapter": 14,
+      "duration_s": 1.06,
+      "ar": "[صوت تنبيه]",
+      "en": "[SFX: Alert chime]"
+    },
+    {
+      "segment_id": "seg_0368",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 42,
+      "ar": "بعيداً عن المهل الإعلامية غير الثابتة أو الوعود المعلّقة",
+      "en": "apart from shifting media deadlines\nor vows left open"
+    },
+    {
+      "segment_id": "seg_0369",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 42,
+      "ar": "بلا تواريخ رسمية منشورة.",
+      "en": "without official published dates.",
+      "paragraph_breaks_after_words": [
+        4
+      ]
+    },
+    {
+      "segment_id": "seg_0370",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 43,
+      "ar": "أولاً، الحساب: نحتاج تعريفاً مكتوباً للثانية بعد النفط، وسنة هدف واضحة،",
+      "en": "First, math: a written definition of\n#2 after oil, and a target year,"
+    },
+    {
+      "segment_id": "seg_0371",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 43,
+      "ar": "وخط أساس ومنهجية منشورة للمية وخمسين مليون دولار. والحكم الكامل",
+      "en": "and a published baseline for $150M.\nFull judgment needs an audited, public"
+    },
+    {
+      "segment_id": "seg_0372",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 43,
+      "ar": "يحتاج كشفاً مالياً مدققاً ومنشوراً يفصل المتحقق الفعلي عن رسوم الناس،",
+      "en": "financial report separating actual gains\nfrom user fees,"
+    },
+    {
+      "segment_id": "seg_0373",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 43,
+      "ar": "ومقارنته على دورة مالية سنوية كاملة.",
+      "en": "compared over a full annual fiscal cycle.",
+      "paragraph_breaks_after_words": [
+        6
+      ]
+    },
+    {
+      "segment_id": "seg_0374",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 44,
+      "ar": "ثانياً، القانون: نحتاج دليل تقدم موثّقاً ومنشوراً: مصدر وعد الثلاثة أشهر",
+      "en": "Second, law: we need published progress:\nsource & start of the 3-month pledge,"
+    },
+    {
+      "segment_id": "seg_0375",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 44,
+      "ar": "وبدايته، ومسودة قانون الوزارة بنصها الكامل أو موعد نشرها الرسمي،",
+      "en": "the full draft ministry law or its\nofficial release date,"
+    },
+    {
+      "segment_id": "seg_0376",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 44,
+      "ar": "وكلفة الوزارة وميزانيتها المعلنة، ودراسة الجدوى المنشورة.",
+      "en": "the ministry's disclosed cost & budget,\nand the published feasibility study."
+    },
+    {
+      "segment_id": "seg_0377",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 44,
+      "ar": "أما الحكم الكامل فعلى قانون خاص منشور يحسم الصلاحيات ويا الاتصالات وهيئة",
+      "en": "Full judgment needs a published law\nsettling powers with Telecoms, CMC,"
+    },
+    {
+      "segment_id": "seg_0378",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 44,
+      "ar": "الإعلام والبنك المركزي والإقليم، ويحمي البيانات والباحثين. إذا ما انعلن إعداد",
+      "en": "CBI, and the Region, protecting data &\nresearchers. If no draft prep or pledge"
+    },
+    {
+      "segment_id": "seg_0379",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 44,
+      "ar": "المسودة ولا مصدر الوعد، فهذا وحده جواب. وإذا انكتبت وما انشرت، خطوة صارت،",
+      "en": "source appears, that's an answer. If\nwritten but unpublished, a step—"
+    },
+    {
+      "segment_id": "seg_0380",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 44,
+      "ar": "بس الشفافية ما تحققت. وحچى الوزير بثمانية عشر تشرين الثاني، باستضافة لجنة",
+      "en": "not transparency. On Nov 18, before\nParliament's Transport & Governance"
+    },
+    {
+      "segment_id": "seg_0381",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 44,
+      "ar": "النقل والاتصالات والحوكمة النيابية، عن خطة مية يوم للتأسيس والأطر التشريعية،",
+      "en": "committee, the minister cited a 100-day\nplan for setup and legal frameworks,"
+    },
+    {
+      "segment_id": "seg_0382",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 44,
+      "ar": "واللجنة نفسها حطت مشروع قانون الاقتصاد الرقمي بمقدمة التشريعات اللازمة؛",
+      "en": "and the committee put the Digital\nEconomy bill first among needed laws;"
+    },
+    {
+      "segment_id": "seg_0383",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 44,
+      "ar": "فالمطلوب إعلان بدايتها ونهايتها، وشنو يخلص بيها بالضبط",
+      "en": "so we need its exact start, end, and\nwhat finishes inside it"
+    },
+    {
+      "segment_id": "seg_0384",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 44,
+      "ar": "بالأرقام والوثائق. وثالثاً،",
+      "en": "with numbers and documents.\nThird,",
+      "paragraph_breaks_after_words": [
+        2
+      ]
+    },
+    {
+      "segment_id": "seg_0385",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 45,
+      "ar": "المعاملة: وحدة من المعاملات اللي تقترحوها بالتعليقات نعلنها قبل الاختبار،",
+      "en": "the transaction: one you suggest in\ncomments, announced before testing,"
+    },
+    {
+      "segment_id": "seg_0386",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 45,
+      "ar": "وتخلص من الموبايل بلا ورق. نعلنها قبلها حتى ما نختار الأسهل بعد نجاحها.",
+      "en": "done by phone with zero paper—named\nfirst so we don't cherry-pick after.",
+      "paragraph_breaks_after_words": [
+        13
+      ]
+    },
+    {
+      "segment_id": "seg_0387",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 46,
+      "ar": "الحكم بالنتائج: مو فكرة غلط، بس بالمنشور لحد التسجيل هدف كبير بلا قانون",
+      "en": "Verdict by results: not a bad idea, yet\nrecords show a big goal with no law,"
+    },
+    {
+      "segment_id": "seg_0388",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 46,
+      "ar": "خاص ولا كلفة معلنة ولا صلاحيات محسومة. والحكم مو على النية، على الاختبارات",
+      "en": "no disclosed cost, and no clear powers.\nJudge by the 3 tests, not intent."
+    },
+    {
+      "segment_id": "seg_0389",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 46,
+      "ar": "الثلاثة. وشفنا بدمج ألفين وخمسطعش: ملاكات تنتقل وغطاء قانوني يتأخر سنين.",
+      "en": "We saw in 2015's merger: staff move and\nlegal cover lags years."
+    },
+    {
+      "segment_id": "seg_0390",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 46,
+      "ar": "الخطر اليوم نفسه بتشكيلات وموظفين بلا غطاء محسوم. وبالمتابعة: المسودة،",
+      "en": "Same risk today: units and staff with no\nclear cover. In follow-up: the draft,"
+    },
+    {
+      "segment_id": "seg_0391",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 46,
+      "ar": "والموازنة بنصها الرسمي المنشور، ونتائج خطة المية يوم بالأرقام والوثائق المنشورة.",
+      "en": "the official published budget text, and\n100-day plan results with published data."
+    },
+    {
+      "segment_id": "seg_0392",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 46,
+      "ar": "الحسم: الدفع عليك إذا انتقلت رسوم الطلبات لأسعارك،",
+      "en": "Bottom line: you pay if app fees\nenter your prices,"
+    },
+    {
+      "segment_id": "seg_0393",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 46,
+      "ar": "وكلفة التشكيلات من الموازنة؛ وفايدتك الثابتة ما ثبتت بعد. ثبتت تشكيلات ومناصب؛",
+      "en": "and structures draw from the budget;\nproven benefit isn't here. Posts exist,"
+    },
+    {
+      "segment_id": "seg_0394",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 46,
+      "ar": "وما ثبتت معاملة بلا ورق ولا عائد للثانية بعد النفط. منو يدفع؟ أنت.",
+      "en": "paperless service and '#2 after oil'\ndon't. Who pays? You."
+    },
+    {
+      "segment_id": "seg_0395",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 46,
+      "ar": "منو يستفيد؟ لليوم التشكيلات، وتصير أنت بس بتحقق الاختبارات. إذا تحققت،",
+      "en": "Who benefits? Structures so far—you\nonly when tests pass. If they pass,"
+    },
+    {
+      "segment_id": "seg_0396",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 46,
+      "ar": "تنقلب المعادلة: معاملتك تخلص من الموبايل وفلوسك تنحسب وتنعرف وجهتها.",
+      "en": "the equation flips: phone services\nfinish and your money is tracked."
+    },
+    {
+      "segment_id": "seg_0397",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 46,
+      "ar": "وبالفيديو الجاي نفتح ملف بوابة أور وعراق باس ونختبر معاملة حقيقية من الموبايل",
+      "en": "Next video: we open Ur Portal & Iraq Pass\nand test a real mobile transaction"
+    },
+    {
+      "segment_id": "seg_0398",
+      "kind": "narration",
+      "chapter": 14,
+      "paragraph": 46,
+      "ar": "گدامكم خطوة بخطوة، حتى نشوف بعيننا شنو اللي يخلص وشنو اللي يرجّعك للورق.",
+      "en": "step by step—what works and what sends\nyou back to paper. See you there."
+    },
+    {
+      "segment_id": "sdh_05",
+      "kind": "sdh",
+      "chapter": 14,
+      "duration_s": 1.5,
+      "ar": "[موسيقى هادئة]",
+      "en": "[SFX: Soft music]"
+    }
+  ]
+}

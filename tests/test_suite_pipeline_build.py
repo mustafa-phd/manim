@@ -771,4 +771,89 @@ def test_wave30h_audio_containment_cli_parity_stereo_wav_and_mezzanine_isolation
     assert "_master_mezzanine_8k" in mk and "_master_mezzanine_4k" in mk
 
 
+def test_wave32c_deterministic_caption_compiler_and_metadata_parity(tmp_path: Path):
+    """Wave 32C: deterministic segment compilation, no fuzzy fallback, evergreen & metadata parity."""
+    import importlib
+    import json
+    import re
+
+    from pipeline import localization_and_publish as loc
+    from pipeline import qc_local
+
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    segments_path = ep_dir / "script_segments.json"
+    script_path = ep_dir / "script-round36.txt"
+    assert segments_path.is_file()
+    assert not (ep_dir / "script_ar_iq_v1.md").exists(), "Duplicate script_ar_iq_v1.md must be removed"
+
+    # 1. Deterministic dry-run into tmp_path
+    manifest = loc.load_script_segments(segments_path)
+    ar_cues, en_cues, cue_rows = loc.compile_bilingual_captions_from_segments(manifest)
+    assert len(ar_cues) == 403 and len(en_cues) == 403 and len(cue_rows) == 403
+    assert sum(1 for seg in manifest["segments"] if seg.get("kind") == "sdh") == 5
+    assert sum(1 for c in ar_cues if "[" in c.text and "]" in c.text) == 5
+    assert all(a.start_srt == e.start_srt and a.end_srt == e.end_srt for a, e in zip(ar_cues, en_cues))
+    assert loc.EN_MAX_CPS == 17.0 and loc.AR_MAX_CPS == 17.0
+
+    out_ar_srt = tmp_path / "captions.ar.srt"
+    out_en_srt = tmp_path / "captions.en.srt"
+    out_ar_vtt = tmp_path / "captions.ar.vtt"
+    out_en_vtt = tmp_path / "captions.en.vtt"
+    out_ar_srt.write_text(loc.format_srt(ar_cues), encoding="utf-8")
+    out_en_srt.write_text(loc.format_srt(en_cues), encoding="utf-8")
+    out_ar_vtt.write_text(loc.format_vtt(ar_cues), encoding="utf-8")
+    out_en_vtt.write_text(loc.format_vtt(en_cues), encoding="utf-8")
+
+    compiled_script = loc.compile_script_from_segments(manifest)
+    assert compiled_script == script_path.read_text(encoding="utf-8")
+    assert out_ar_srt.read_text(encoding="utf-8") == (ep_dir / "captions" / "captions.ar.srt").read_text(encoding="utf-8")
+    assert out_en_srt.read_text(encoding="utf-8") == (ep_dir / "captions" / "captions.en.srt").read_text(encoding="utf-8")
+    assert "\u200f" in out_ar_srt.read_text(encoding="utf-8")
+    assert out_ar_vtt.read_text(encoding="utf-8").startswith("WEBVTT")
+    assert out_en_vtt.read_text(encoding="utf-8").startswith("WEBVTT")
+
+    # 2. Hard-fail on unmatched Arabic cue (zero fuzzy Jaccard fallback)
+    assert not hasattr(loc, "_EVERGREEN_EN_BY_AR_KEY_PAIRS")
+    assert not hasattr(loc, "_CUE_TOKEN_INDEX_CACHE")
+    fake_cue = loc.SubtitleCue(
+        index=1,
+        start_srt="00:00:00,000",
+        end_srt="00:00:02,000",
+        text="\u200fنص عربي غير موجود إطلاقاً في القائمة\u200f",
+    )
+    with pytest.raises(ValueError):
+        loc.translate_cues_to_english([fake_cue], cue_map={})
+
+    # 3. Evergreen & dialect parity across script_segments.json and episode_config.py
+    ep_cfg = importlib.import_module("videos.iraq-digital-govt.episode_config")
+    assert not hasattr(ep_cfg, "CANONICAL_EN_BY_AR_KEY_PAIRS")
+
+    raw_segments = segments_path.read_text(encoding="utf-8")
+    assert "غوغل" not in raw_segments
+    assert "كوكل" in raw_segments
+    assert "بوابة كي أو غيرها" in raw_segments
+    for pat in qc_local._PREMATURE_PROMISE_PATTERNS:
+        assert not re.search(pat, raw_segments), f"Future-date promise matched in script_segments.json: {pat}"
+
+    # 4. Mobile title_en parity (<= 60 chars) across all 4 sources + YouTube tags <= 500 chars
+    ep_json = json.loads((ep_dir / "episode.json").read_text(encoding="utf-8"))
+    loc_manifest = json.loads((ep_dir / "localization_manifest.json").read_text(encoding="utf-8"))
+    meta_md = (ep_dir / "metadata_seo.md").read_text(encoding="utf-8")
+    expected_title_en = "Iraq's Digital Economy Ministry: Iraq Pass or App Fees?"
+    assert len(expected_title_en) <= 60
+    assert ep_json["title_en"] == expected_title_en
+    assert ep_cfg.LOCALIZED_TITLE_EN == expected_title_en
+    assert loc_manifest["localized_title"] == expected_title_en
+    assert expected_title_en in meta_md
+
+    # Verify YouTube tags line in metadata_seo.md (backtick-wrapped comma-separated tags)
+    tags_match = re.search(r"`([^`\n]*Iraq Digital Economy Ministry[^`\n]*)`", meta_md)
+    assert tags_match, "YouTube Tags line not found in metadata_seo.md"
+    tags_line = tags_match.group(1).strip()
+    assert len(tags_line) <= 500
+    for required_tag in ("Stripe", "PayPal", "الذكاء الاصطناعي", "الأمن السيبراني", "مركز البيانات الوطني"):
+        assert required_tag in tags_line, f"Missing SEO tag: {required_tag}"
+    assert "غوغل" not in tags_line
+
+
 

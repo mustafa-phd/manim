@@ -65,6 +65,7 @@ DEFAULT_AR_VTT = DEFAULT_CAPTIONS_DIR / "captions.ar.vtt"
 DEFAULT_EN_SRT = DEFAULT_CAPTIONS_DIR / "captions.en.srt"
 DEFAULT_EN_VTT = DEFAULT_CAPTIONS_DIR / "captions.en.vtt"
 DEFAULT_CANONICAL_SCRIPT = resolve_episode_script_path(DEFAULT_EPISODE_SLUG)
+DEFAULT_SCRIPT_SEGMENTS = DIST_DIR / "script_segments.json"
 DEFAULT_LOCALIZATION_MANIFEST = DIST_DIR / "localization_manifest.json"
 DEFAULT_METADATA_SEO = DIST_DIR / "metadata_seo.md"
 DEFAULT_CADENCE_JSON = DIST_DIR / "analytics_cadence.json"
@@ -88,7 +89,11 @@ WCAG_BG_HEADROOM_DB = -20.0
 DUBBING_SFX_GAIN_BOUNDS_DB = (-22.0, WCAG_BG_HEADROOM_DB)
 EN_MAX_CPL = 42
 EN_MAX_LINES = 2
-EN_MAX_CPS = 20.0
+EN_MAX_CPS = 17.0
+AR_MAX_CPS = 17.0
+MIN_CAPTION_DUR_S = 0.833
+MAX_CAPTION_DUR_S = 7.0
+MIN_CAPTION_GAP_S = 0.083
 
 # Canonical 16:9 pre-upload verification profiles (YouTube 8K60 H.264, Facebook 1080p60 H.264,
 # plus legacy YouTube 4K60 VP9 watch/upload verification for backward compatibility).
@@ -175,9 +180,6 @@ LOCALIZED_DESCRIPTION_EN: str = str(
 )
 CHAPTER_TITLES_EN: tuple[str, ...] = tuple(
     getattr(_DEFAULT_EPISODE_CFG, "CHAPTER_TITLES_EN", ())
-)
-CANONICAL_EN_BY_AR_KEY_PAIRS: tuple[tuple[str, str], ...] = _load_episode_translations_base(
-    DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT
 )
 
 
@@ -609,91 +611,8 @@ def wrap_english_caption_text(
     return "\n".join(lines[:max_lines])
 
 
-_EVERGREEN_EN_BY_AR_KEY_PAIRS: tuple[tuple[str, str], ...] = (
-    (
-        "وبالمتابعة نرجع ونقارن وعد الثانية بعد النفط بالأرقام المنشورة وقتها،",
-        "At follow-up we'll compare the '#2 after\noil' vow with published figures then—",
-    ),
-    (
-        "بالاختبارات الثلاثة نفسها، وببنود محددة وقابلة للقياس بالوثائق المنشورة،",
-        "By those same 3 tests, with measurable\ncriteria backed by published documents,",
-    ),
-    (
-        "حساب وقانون ومعاملة سوا. بعيداً عن المهل الإعلامية غير الثابتة والوعود",
-        "math, law, and a service together—apart\nfrom shifting media deadlines and vows",
-    ),
-    (
-        "حساب وقانون ومعاملة سوا. بعيداً عن المهل الإعلامية غير الثابتة أو الوعود",
-        "math, law, and a service together—apart\nfrom shifting media deadlines or vows",
-    ),
-    (
-        "المعلّقة بلا تواريخ رسمية منشورة تحدد بدايتها ونهايتها بالوثائق.",
-        "left open without official published\ndates defining start and end.",
-    ),
-    (
-        "المعلّقة بلا تواريخ رسمية منشورة.",
-        "left open without official published\ndates.",
-    ),
-    (
-        "أولاً، الحساب: نحتاج تعريفاً مكتوباً للثانية بعد النفط، وسنة هدف واضحة،",
-        "First, math: a written definition of #2\nafter oil, and a clear target year,",
-    ),
-    (
-        "وخط أساس ومنهجية للمية وخمسين مليون دولار. والحكم يحتاج كشفاً",
-        "and a published baseline for $150M.\nFull judgment needs an audited public",
-    ),
-    (
-        "مالياً مدققاً يفصل المتحقق عن رسوم الناس، على دورة مالية سنوية كاملة.",
-        "financial report separating gains from\nuser fees over a full annual cycle.",
-    ),
-    (
-        "ثانياً، القانون: نحتاج دليل تقدم موثّقاً ومنشوراً بخطوات واضحة،",
-        "Second, law: we need documented,\npublished progress in clear steps,",
-    ),
-    (
-        "بما فيها مصدر وعد الثلاثة أشهر وبدايته الرسمية الموثّقة بالوثائق،",
-        "including the source and official start\nof the 3-month pledge in documents,",
-    ),
-    (
-        "ومسودة القانون أو موعد نشرها، وكلفة الوزارة وميزانيتها والجدوى.",
-        "the full draft law or release date,\nministry cost, budget, and feasibility.",
-    ),
-    (
-        "وبدون تحديد رسمي معلن لموعدها، يبقى القياس على الوثائق المنشورة.",
-        "Without an official published schedule,\njudgment rests on published documents.",
-    ),
-    (
-        "الخطر اليوم نفسه بتشكيلات وموظفين بلا غطاء قانوني محسوم ومنشور.",
-        "Same risk today: units and staff with\nno clear, published legal cover.",
-    ),
-    (
-        "الخطر اليوم نفسه بتشكيلات وموظفين بلا غطاء محسوم ومنشور.",
-        "Same risk today: units and staff with\nno clear, published legal cover.",
-    ),
-    (
-        "وأي مشروع موازنة ما يُعدّ نافذاً إلا بعد التصويت الرسمي ونشره بالقانون.",
-        "No draft budget takes effect until\nformally voted and published into law.",
-    ),
-    (
-        "وبالمتابعة: المسودة، والموازنة بنصها الرسمي، ونتائج خطة المية يوم،",
-        "In follow-up: the draft law, official\nbudget text, and 100-day plan results,",
-    ),
-    (
-        "وبالمتابعة: المسودة والموازنة بنصها المنشور، ونتائج المية يوم،",
-        "In follow-up: the draft law, published\nbudget text, and 100-day plan results,",
-    ),
-)
-
-CANONICAL_EN_BY_AR_KEY: dict[str, str] = {
-    normalize_ar_cue_key(ar): en
-    for ar, en in (*CANONICAL_EN_BY_AR_KEY_PAIRS, *_EVERGREEN_EN_BY_AR_KEY_PAIRS)
-}
-
+_ORPHAN_AR_PUNCT = "،.,؟?!؛:…\"'»«)]}"
 _CANONICAL_EN_BY_AR_KEY_CACHE: dict[str, str] | None = None
-_CUE_TOKEN_INDEX_CACHE: dict[
-    tuple[int, int],
-    tuple[dict[str, tuple[int, ...]], tuple[tuple[int, str], ...]],
-] = {}
 
 BILINGUAL_ENTITY_ANCHORS: tuple[tuple[str, str, str], ...] = tuple(
     getattr(_DEFAULT_EPISODE_CFG, "BILINGUAL_ENTITY_ANCHORS", ())
@@ -709,82 +628,177 @@ _FIXED_FUTURE_PROMISE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
 )
 
 
-def build_canonical_en_cue_map(ar_srt_path: Path = DEFAULT_AR_SRT) -> dict[str, str]:
-    """Build an explicit normalized-Arabic-keyed mapping `{normalize_ar_cue_key(ar_text): en_text}`
-    without positional zipping so reordering, inserting, or deleting cues never causes index desync."""
-    del ar_srt_path  # Explicit normalized-Arabic keys are self-contained in CANONICAL_EN_BY_AR_KEY
-    return dict(CANONICAL_EN_BY_AR_KEY)
+def resolve_script_segments_path(
+    episode_slug: str = DEFAULT_EPISODE_SLUG,
+    *,
+    repo_root: Path = REPO_ROOT,
+) -> Path:
+    """Return canonical path to ``videos/<episode>/script_segments.json``."""
+    slug = str(episode_slug or DEFAULT_EPISODE_SLUG).strip()
+    if not _EPISODE_SLUG_RE.match(slug):
+        raise ValueError(f"Invalid episode slug: {episode_slug!r}")
+    return Path(repo_root) / "videos" / slug / "script_segments.json"
+
+
+def load_script_segments(
+    segments_path: Path = DEFAULT_SCRIPT_SEGMENTS,
+) -> dict[str, object]:
+    """Load and validate the canonical bilingual segment manifest (``script_segments.json``)."""
+    path = Path(segments_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing bilingual segment manifest: {path}")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{path} root must be a JSON object.")
+    segments = data.get("segments")
+    if not isinstance(segments, list) or not segments:
+        raise ValueError(f"{path} must contain a non-empty 'segments' list.")
+
+    seen_ids: set[str] = set()
+    for idx, seg in enumerate(segments, start=1):
+        if not isinstance(seg, dict):
+            raise ValueError(f"{path} segment #{idx} must be a JSON object.")
+        seg_id = str(seg.get("segment_id") or "").strip()
+        if not seg_id:
+            raise ValueError(f"{path} segment #{idx} missing 'segment_id'.")
+        if seg_id in seen_ids:
+            raise ValueError(f"{path} duplicate segment_id {seg_id!r}.")
+        seen_ids.add(seg_id)
+        kind = str(seg.get("kind") or "").strip()
+        if kind not in {"narration", "sdh"}:
+            raise ValueError(f"{path} segment {seg_id!r} invalid kind {kind!r}.")
+        ar_text = str(seg.get("ar") or "").strip()
+        en_text = str(seg.get("en") or "").strip()
+        if not ar_text or not en_text:
+            raise ValueError(f"{path} segment {seg_id!r} missing 'ar' or 'en' text.")
+        enforce_approved_arabic_terminology(ar_text)
+        enforce_approved_arabic_terminology(en_text)
+        combined = f"{ar_text}\n{en_text}"
+        for label, pat in _FIXED_FUTURE_PROMISE_PATTERNS:
+            if pat.search(combined):
+                raise ValueError(
+                    f"{path} segment {seg_id!r} contains forbidden future-date promise {label!r}."
+                )
+    return data
+
+
+def compile_script_from_segments(manifest: Mapping[str, object]) -> str:
+    """Deterministically compile canonical Arabic narration script from ``script_segments.json``."""
+    segments = manifest.get("segments")
+    if not isinstance(segments, Sequence) or not segments:
+        raise ValueError("Segment manifest contains zero segments.")
+    paragraphs: list[str] = []
+    buf: list[str] = []
+    for seg in segments:
+        if not isinstance(seg, Mapping) or seg.get("kind") != "narration":
+            continue
+        words = str(seg.get("ar") or "").split()
+        raw_breaks = seg.get("paragraph_breaks_after_words") or ()
+        breaks = {int(b) for b in raw_breaks} if isinstance(raw_breaks, Sequence) else set()
+        for word_pos, word in enumerate(words, start=1):
+            buf.append(word)
+            if word_pos in breaks:
+                paragraphs.append(" ".join(buf))
+                buf = []
+    if buf:
+        paragraphs.append(" ".join(buf))
+    return "\n\n".join(paragraphs) + "\n"
+
+
+def _wrap_ar_segment_lines(
+    text: str,
+    *,
+    max_cpl: int = 42,
+    is_sdh: bool = False,
+) -> list[str]:
+    """Deterministically wrap one Arabic segment into 1-2 lines within `max_cpl` and zero NO_LINE_END."""
+    cleaned = " ".join(_strip_bidi(text).split())
+    if not cleaned:
+        raise ValueError("Arabic segment text is empty.")
+    if is_sdh:
+        if len(cleaned) > max_cpl:
+            raise ValueError(f"SDH Arabic cue exceeds {max_cpl} chars: {cleaned!r}")
+        return [cleaned]
+
+    words = cleaned.split()
+    if len(cleaned) <= max_cpl:
+        tail = words[-1].rstrip(_ORPHAN_AR_PUNCT)
+        if tail not in _canonical_captions.NO_LINE_END:
+            return [cleaned]
+
+    best: list[str] | None = None
+    best_score: float | None = None
+    for k in range(1, len(words)):
+        l1 = " ".join(words[:k])
+        l2 = " ".join(words[k:])
+        if len(l1) > max_cpl or len(l2) > max_cpl:
+            continue
+        t1 = words[k - 1].rstrip(_ORPHAN_AR_PUNCT)
+        t2 = words[-1].rstrip(_ORPHAN_AR_PUNCT)
+        if t1 in _canonical_captions.NO_LINE_END or t2 in _canonical_captions.NO_LINE_END:
+            continue
+        score = abs(len(l2) - len(l1)) * 0.2
+        if len(l1) > len(l2):
+            score += 30.0
+        if len(words) - k == 1 and len(words) > 3:
+            score += 15.0
+        if best_score is None or score < best_score:
+            best, best_score = [l1, l2], score
+    if best is None:
+        raise ValueError(
+            f"Unable to wrap Arabic segment within {max_cpl} CPL without NO_LINE_END violation: {cleaned!r}"
+        )
+    return best
+
+
+def _wrap_en_segment_lines(
+    text: str,
+    *,
+    max_cpl: int = EN_MAX_CPL,
+    max_lines: int = EN_MAX_LINES,
+) -> list[str]:
+    """Preserve vetted multi-line English segment breaks when valid, else wrap cleanly."""
+    raw_lines = [ln.strip() for ln in str(text).splitlines() if ln.strip()]
+    if raw_lines and len(raw_lines) <= max_lines and all(len(ln) <= max_cpl for ln in raw_lines):
+        return raw_lines
+    return wrap_en_caption_lines(str(text), max_cpl=max_cpl, max_lines=max_lines)
+
+
+def build_canonical_en_cue_map(
+    ar_srt_path: Path = DEFAULT_AR_SRT,
+    *,
+    segments_path: Path | None = None,
+    episode_slug: str = DEFAULT_EPISODE_SLUG,
+) -> dict[str, str]:
+    """Build an exact normalized-Arabic-keyed `{norm_ar: en}` map from `script_segments.json`."""
+    del ar_srt_path
+    resolved = segments_path if segments_path is not None else resolve_script_segments_path(episode_slug)
+    cue_map: dict[str, str] = {}
+    if resolved.is_file():
+        manifest = load_script_segments(resolved)
+        for seg in manifest["segments"]:  # type: ignore[index]
+            if isinstance(seg, Mapping):
+                cue_map[normalize_ar_cue_key(str(seg["ar"]))] = str(seg["en"])
+    else:
+        for ar, en in _load_episode_translations_base(episode_slug, repo_root=REPO_ROOT):
+            cue_map[normalize_ar_cue_key(ar)] = en
+    return cue_map
 
 
 def get_canonical_en_cue_map() -> dict[str, str]:
-    """Return cached cue-keyed Arabic->English subtitle translation map."""
+    """Return cached exact normalized-Arabic-keyed translation map from `script_segments.json`."""
     global _CANONICAL_EN_BY_AR_KEY_CACHE
     if _CANONICAL_EN_BY_AR_KEY_CACHE is None:
         _CANONICAL_EN_BY_AR_KEY_CACHE = build_canonical_en_cue_map(DEFAULT_AR_SRT)
     return _CANONICAL_EN_BY_AR_KEY_CACHE
 
 
-def _get_cue_token_index(
-    cue_map: dict[str, str],
-) -> tuple[dict[str, tuple[int, ...]], tuple[tuple[int, str], ...]]:
-    """Return cached `(inverted_token_index, entries)` for fast Jaccard cue lookup."""
-    cache_key = (id(cue_map), len(cue_map))
-    cached = _CUE_TOKEN_INDEX_CACHE.get(cache_key)
-    if cached is not None:
-        return cached
-
-    postings: dict[str, list[int]] = {}
-    entries: list[tuple[int, str]] = []
-    for idx, (k, en) in enumerate(cue_map.items()):
-        tokens = set(k.split())
-        entries.append((len(tokens), en))
-        for tok in tokens:
-            postings.setdefault(tok, []).append(idx)
-
-    built = (
-        {tok: tuple(idxs) for tok, idxs in postings.items()},
-        tuple(entries),
-    )
-    if len(_CUE_TOKEN_INDEX_CACHE) >= 32:
-        _CUE_TOKEN_INDEX_CACHE.clear()
-    _CUE_TOKEN_INDEX_CACHE[cache_key] = built
-    return built
-
-
-def _lookup_en_by_cue_key(ar_text: str, cue_map: dict[str, str]) -> str | None:
-    """Resolve English translation strictly by normalized Arabic cue key (or high token overlap)."""
+def _lookup_en_by_cue_key(ar_text: str, cue_map: Mapping[str, str]) -> str | None:
+    """Resolve English translation strictly by exact normalized Arabic cue key (no fuzzy fallback)."""
     key = normalize_ar_cue_key(ar_text)
-    if key in cue_map:
-        return cue_map[key]
     if not key:
         return None
-    q_tokens = set(key.split())
-    q_len = len(q_tokens)
-    if q_len < 2:
-        return None
-
-    postings, entries = _get_cue_token_index(cue_map)
-    overlap_counts: dict[int, int] = {}
-    for tok in q_tokens:
-        idxs = postings.get(tok)
-        if not idxs:
-            continue
-        for idx in idxs:
-            overlap_counts[idx] = overlap_counts.get(idx, 0) + 1
-    if not overlap_counts:
-        return None
-
-    best_en: str | None = None
-    best_score = 0.0
-    for idx, inter in overlap_counts.items():
-        k_len, en = entries[idx]
-        if k_len == 0:
-            continue
-        score = inter / (q_len + k_len - inter)
-        if score > best_score:
-            best_score = score
-            best_en = en
-    return best_en if best_score >= 0.72 else None
+    return cue_map.get(key)
 
 
 def _translate_non_speech_sfx_cue(text: str) -> str | None:
@@ -849,25 +863,42 @@ def translate_cues_to_english(
     ar_cues: Sequence[SubtitleCue],
     max_cpl: int = EN_MAX_CPL,
     max_cps: float = EN_MAX_CPS,
-    cue_map: dict[str, str] | None = None,
+    cue_map: Mapping[str, str] | None = None,
+    segments: Sequence[Mapping[str, object]] | None = None,
 ) -> list[SubtitleCue]:
-    """Produce English SubtitleCue list strictly synced 1:1 to `ar_cues` using explicit
-    normalized-Arabic-keyed lookup (with non-speech `[SFX]` accessibility cue support).
-    Fails fast with ValueError on any unmatched Arabic cue."""
-    resolved_map = cue_map if cue_map is not None else get_canonical_en_cue_map()
-    missing: list[str] = []
-    raw_matches: list[tuple[SubtitleCue, str]] = []
+    """Produce English SubtitleCue list strictly synced 1:1 to `ar_cues`.
 
-    for cue in ar_cues:
-        enforce_approved_arabic_terminology(cue.text)
-        raw_text = _translate_non_speech_sfx_cue(cue.text)
-        if raw_text is None:
+    When `segments` from `script_segments.json` are provided and match `ar_cues` 1:1,
+    translations are resolved deterministically by `segment_id` with zero lookup fallback.
+    Otherwise resolves strictly by exact normalized Arabic key + non-speech `[SFX]` map
+    (no fuzzy Jaccard fallback) and fails fast with ValueError on any unmatched cue.
+    """
+    raw_matches: list[tuple[SubtitleCue, str]] = []
+    missing: list[str] = []
+
+    if segments is not None and len(segments) == len(ar_cues):
+        for cue, seg in zip(ar_cues, segments):
+            enforce_approved_arabic_terminology(cue.text)
+            seg_ar_key = normalize_ar_cue_key(str(seg.get("ar") or ""))
+            cue_ar_key = normalize_ar_cue_key(cue.text)
+            if seg_ar_key != cue_ar_key:
+                missing.append(
+                    f"Cue {cue.index} ({seg.get('segment_id')}): AR mismatch {cue_ar_key!r} != {seg_ar_key!r}"
+                )
+            else:
+                raw_matches.append((cue, str(seg.get("en") or "")))
+    else:
+        resolved_map = cue_map if cue_map is not None else get_canonical_en_cue_map()
+        for cue in ar_cues:
+            enforce_approved_arabic_terminology(cue.text)
             raw_text = _lookup_en_by_cue_key(cue.text, resolved_map)
-        if raw_text is None:
-            norm_key = normalize_ar_cue_key(cue.text)
-            missing.append(f"Cue {cue.index}: {norm_key!r}")
-        else:
-            raw_matches.append((cue, raw_text))
+            if raw_text is None:
+                raw_text = _translate_non_speech_sfx_cue(cue.text)
+            if raw_text is None:
+                norm_key = normalize_ar_cue_key(cue.text)
+                missing.append(f"Cue {cue.index}: {norm_key!r}")
+            else:
+                raw_matches.append((cue, raw_text))
 
     if missing:
         preview = "; ".join(missing[:10])
@@ -911,103 +942,266 @@ CANONICAL_AR_SCRIPT_REPLACEMENTS: tuple[tuple[str, str], ...] = tuple(
 )
 
 
+def compile_bilingual_captions_from_segments(
+    manifest: Mapping[str, object],
+    *,
+    max_cpl: int = 42,
+    max_cps: float = AR_MAX_CPS,
+    gap_s: float | None = None,
+    total_duration_s: float | None = None,
+) -> tuple[list[SubtitleCue], list[SubtitleCue], list[dict[str, object]]]:
+    """Deterministically compile paired AR and EN SubtitleCue lists from `script_segments.json`.
+
+    Allocates joint durations so BOTH Arabic and English stay within `<= max_cps` (17.0),
+    `MIN_CAPTION_DUR_S <= dur <= MAX_CAPTION_DUR_S`, `<= max_cpl` (42), `<= 2` lines,
+    valid Unicode RTL marks on Arabic, zero `NO_LINE_END` violations, 100% SDH cue
+    preservation, 1:1 cue count, and 0ms timing drift.
+    """
+    cap_mod = _canonical_captions
+    raw_segments = manifest.get("segments")
+    if not isinstance(raw_segments, Sequence) or not raw_segments:
+        raise ValueError("Segment manifest contains zero segments.")
+
+    eff_gap = float(gap_s if gap_s is not None else manifest.get("gap_s", 0.100))
+    eff_total = float(
+        total_duration_s if total_duration_s is not None else manifest.get("timeline_duration_s", 1771.6)
+    )
+    n_total = len(raw_segments)
+
+    ar_lines_list: list[list[str]] = []
+    en_lines_list: list[list[str]] = []
+    is_sdh_list: list[bool] = []
+    fixed_durs: list[float | None] = []
+    eff_chars_list: list[int] = []
+    mins: list[float] = []
+    maxs: list[float] = []
+
+    for seg in raw_segments:
+        if not isinstance(seg, Mapping):
+            raise ValueError("Segment entry must be a mapping.")
+        is_sdh = str(seg.get("kind") or "") == "sdh"
+        ar_lines = _wrap_ar_segment_lines(str(seg["ar"]), max_cpl=max_cpl, is_sdh=is_sdh)
+        en_lines = _wrap_en_segment_lines(str(seg["en"]), max_cpl=max_cpl, max_lines=EN_MAX_LINES)
+        ar_lines_list.append(ar_lines)
+        en_lines_list.append(en_lines)
+        is_sdh_list.append(is_sdh)
+
+        if is_sdh:
+            sdh_dur = float(seg.get("duration_s") or 1.10)
+            sdh_dur = max(MIN_CAPTION_DUR_S, min(MAX_CAPTION_DUR_S - 0.05, sdh_dur))
+            fixed_durs.append(sdh_dur)
+            eff_chars_list.append(0)
+            mins.append(sdh_dur)
+            maxs.append(sdh_dur)
+        else:
+            ar_ch = cap_mod._cue_visible_chars(ar_lines)
+            en_ch = sum(len(ln) for ln in en_lines) + max(0, len(en_lines) - 1)
+            eff_ch = max(ar_ch, en_ch, 1)
+            lo = max(0.90, eff_ch / (max_cps - 0.15))
+            fixed_durs.append(None)
+            eff_chars_list.append(eff_ch)
+            mins.append(lo)
+            maxs.append(6.95)
+
+    total_gap_s = eff_gap * max(0, n_total - 1)
+    sdh_total_s = sum(d for d in fixed_durs if d is not None)
+    narration_budget_s = eff_total - total_gap_s - sdh_total_s
+    narration_indices = [i for i, fixed in enumerate(fixed_durs) if fixed is None]
+    total_eff_chars = sum(eff_chars_list[i] for i in narration_indices)
+    if total_eff_chars <= 0 or narration_budget_s <= 0:
+        raise ValueError("Invalid timeline budget or zero narration characters in segment manifest.")
+
+    durs = [0.0] * n_total
+    for i in range(n_total):
+        if fixed_durs[i] is not None:
+            durs[i] = float(fixed_durs[i])  # type: ignore[arg-type]
+        else:
+            durs[i] = narration_budget_s * eff_chars_list[i] / total_eff_chars
+
+    for _ in range(30):
+        for i in narration_indices:
+            durs[i] = max(mins[i], min(maxs[i], durs[i]))
+        diff = narration_budget_s - sum(durs[i] for i in narration_indices)
+        if abs(diff) < 1e-6:
+            break
+        free = [
+            i
+            for i in narration_indices
+            if (diff > 0 and durs[i] < maxs[i] - 1e-6) or (diff < 0 and durs[i] > mins[i] + 1e-6)
+        ]
+        if not free:
+            break
+        share = diff / len(free)
+        for i in free:
+            durs[i] = max(mins[i], min(maxs[i], durs[i] + share))
+
+    ms_gap = int(round(eff_gap * 1000))
+    ms_durs = [int(round(d * 1000)) for d in durs]
+    ms_target_active = int(round(eff_total * 1000)) - ms_gap * max(0, n_total - 1)
+    ms_diff = ms_target_active - sum(ms_durs)
+    adjustable = [i for i in narration_indices if (ms_diff > 0 and ms_durs[i] < 6950) or (ms_diff < 0 and ms_durs[i] > int(mins[i] * 1000) + 1)]
+    if adjustable and ms_diff != 0:
+        order = sorted(adjustable, key=lambda idx: -ms_durs[idx] if ms_diff < 0 else ms_durs[idx])
+        for k in range(abs(ms_diff)):
+            idx = order[k % len(order)]
+            ms_durs[idx] += 1 if ms_diff > 0 else -1
+
+    ar_sub_cues: list[SubtitleCue] = []
+    en_sub_cues: list[SubtitleCue] = []
+    ar_cap_cues: list[dict[str, object]] = []
+    t_ms = 0
+    for idx in range(n_total):
+        start_s = t_ms / 1000.0
+        end_s = (t_ms + ms_durs[idx]) / 1000.0
+        start_srt = format_srt_timestamp(start_s)
+        end_srt = format_srt_timestamp(end_s)
+        rtl_lines = [cap_mod.apply_rtl_marks(ln) for ln in ar_lines_list[idx]]
+        ar_sub_cues.append(
+            SubtitleCue(index=idx + 1, start_srt=start_srt, end_srt=end_srt, text="\n".join(rtl_lines))
+        )
+        en_sub_cues.append(
+            SubtitleCue(index=idx + 1, start_srt=start_srt, end_srt=end_srt, text="\n".join(en_lines_list[idx]))
+        )
+        ar_cap_cues.append({"start": start_s, "end": end_s, "lines": rtl_lines})
+        t_ms += ms_durs[idx] + ms_gap
+
+    ar_problems = cap_mod.validate(
+        ar_cap_cues,
+        max_cpl=max_cpl,
+        max_cps=max_cps,
+        min_dur=MIN_CAPTION_DUR_S,
+        max_dur=MAX_CAPTION_DUR_S,
+        gap=MIN_CAPTION_GAP_S,
+        require_rtl_marks=True,
+        check_line_end=True,
+    )
+    if ar_problems:
+        raise ValueError(f"Compiled Arabic captions failed validation: {ar_problems[:5]}")
+
+    en_problems = validate_en_captions(en_sub_cues, max_cpl=max_cpl, max_cps=max_cps, max_lines=EN_MAX_LINES)
+    if en_problems:
+        raise ValueError(f"Compiled English captions failed validation: {en_problems[:5]}")
+
+    return ar_sub_cues, en_sub_cues, ar_cap_cues
+
+
 def compile_ar_captions_from_script(
     script_path: Path = DEFAULT_CANONICAL_SCRIPT,
     ar_srt_path: Path = DEFAULT_AR_SRT,
     ar_vtt_path: Path = DEFAULT_AR_VTT,
     target_cues: int = 398,
-    total_duration_s: float = 1770.0,
+    total_duration_s: float = 1771.6,
     max_cpl: int = 42,
-    max_cps: float = 20.0,
+    max_cps: float = AR_MAX_CPS,
     gap_s: float = 0.100,
     apply_replacements: bool = False,
+    *,
+    segments_path: Path | None = None,
+    write_script: bool = False,
+    episode_slug: str = DEFAULT_EPISODE_SLUG,
 ) -> dict[str, object]:
-    """Compile canonical Arabic SRT & WebVTT directly from the active episode's canonical script.
+    """Compile canonical Arabic SRT & WebVTT deterministically from `script_segments.json`.
 
-    Enforces exact cue count (default 398), canonical 29:30 (`1770.0s`) timeline,
-    verbatim parity with the episode script resolved via `resolve_episode_script_path()`
-    (or optional numeric replacements), WebVTT `Kind: captions` + `Language: ar`,
-    BiDi `RLM` + `LRI..PDI` isolation, and zero Netflix Arabic violations
-    (including zero `NO_LINE_END` violations).
+    Preserves 100% of declarative SDH cues alongside narration segments, enforces
+    `<= 42` CPL, `<= 2` lines, `<= 17.0` CPS, valid Unicode RTL marks, zero `NO_LINE_END`
+    violations, and optionally writes `script-round36.txt` deterministically from the
+    same segment manifest.
     """
     cap_mod = _canonical_captions
+    resolved_segments = segments_path
+    if resolved_segments is None:
+        sibling = Path(script_path).parent / "script_segments.json"
+        if sibling.is_file():
+            resolved_segments = sibling
+        else:
+            default_seg = resolve_script_segments_path(episode_slug)
+            if default_seg.is_file() and Path(script_path).resolve() == resolve_episode_script_path(episode_slug).resolve():
+                resolved_segments = default_seg
 
-    text = script_path.read_text(encoding="utf-8")
-    enforce_approved_arabic_terminology(text)
-    if apply_replacements:
-        for old, new in CANONICAL_AR_SCRIPT_REPLACEMENTS:
-            text = text.replace(old, new)
+    if resolved_segments is not None and resolved_segments.is_file():
+        manifest = load_script_segments(resolved_segments)
+        compiled_script = compile_script_from_segments(manifest)
+        if write_script:
+            Path(script_path).parent.mkdir(parents=True, exist_ok=True)
+            Path(script_path).write_text(compiled_script, encoding="utf-8")
 
-    words = text.split()
-    n_words = len(words)
-    if n_words < target_cues:
-        raise ValueError(f"Script has only {n_words} words, fewer than target_cues={target_cues}.")
-
-    _ranges, cue_lines_list = cap_mod._dp_wrap(
-        words,
-        target_cues=target_cues,
-        max_cpl=max_cpl,
-    )
-    char_counts = [cap_mod._cue_visible_chars(lines) for lines in cue_lines_list]
-
-    active_s = total_duration_s - gap_s * (target_cues - 1)
-    mins = [max(0.90, ch / (max_cps - 0.5)) for ch in char_counts]
-    maxs = [6.95 for _ in char_counts]
-    total_chars = sum(char_counts)
-    durs = [active_s * ch / total_chars for ch in char_counts]
-    for _ in range(25):
-        durs = [max(lo, min(hi, d)) for d, lo, hi in zip(durs, mins, maxs)]
-        diff = active_s - sum(durs)
-        if abs(diff) < 1e-6:
-            break
-        free = [
-            idx
-            for idx in range(target_cues)
-            if (diff > 0 and durs[idx] < maxs[idx] - 1e-6)
-            or (diff < 0 and durs[idx] > mins[idx] + 1e-6)
-        ]
-        if not free:
-            break
-        share = diff / len(free)
-        for idx in free:
-            durs[idx] = max(mins[idx], min(maxs[idx], durs[idx] + share))
-
-    ms_gap = int(round(gap_s * 1000))
-    ms_durs = [int(round(d * 1000)) for d in durs]
-    ms_target_active = int(round(total_duration_s * 1000)) - ms_gap * (target_cues - 1)
-    ms_diff = ms_target_active - sum(ms_durs)
-    order = sorted(range(target_cues), key=lambda idx: -ms_durs[idx] if ms_diff < 0 else ms_durs[idx])
-    for k in range(abs(ms_diff)):
-        idx = order[k % target_cues]
-        ms_durs[idx] += 1 if ms_diff > 0 else -1
-
-    sub_cues: list[SubtitleCue] = []
-    cap_cues: list[dict[str, object]] = []
-    t_ms = 0
-    for idx in range(target_cues):
-        start_s = t_ms / 1000.0
-        end_s = (t_ms + ms_durs[idx]) / 1000.0
-        rtl_lines = [cap_mod.apply_rtl_marks(ln) for ln in cue_lines_list[idx]]
-        sub_cues.append(
-            SubtitleCue(
-                index=idx + 1,
-                start_srt=format_srt_timestamp(start_s),
-                end_srt=format_srt_timestamp(end_s),
-                text="\n".join(rtl_lines),
-            )
+        sub_cues, _en_cues, _cap_cues = compile_bilingual_captions_from_segments(
+            manifest,
+            max_cpl=max_cpl,
+            max_cps=max_cps,
+            gap_s=gap_s,
+            total_duration_s=total_duration_s,
         )
-        cap_cues.append({"start": start_s, "end": end_s, "lines": rtl_lines})
-        t_ms += ms_durs[idx] + ms_gap
-
-    problems = cap_mod.validate(
-        cap_cues,
-        max_cpl=max_cpl,
-        max_cps=max_cps,
-        require_rtl_marks=True,
-        check_line_end=True,
-    )
-    if problems:
-        raise ValueError(f"Compiled Arabic captions failed Netflix Arabic validation: {problems[:5]}")
+        sdh_count = sum(
+            1 for seg in manifest["segments"] if isinstance(seg, Mapping) and seg.get("kind") == "sdh"  # type: ignore[index]
+        )
+    else:
+        text = Path(script_path).read_text(encoding="utf-8")
+        enforce_approved_arabic_terminology(text)
+        if apply_replacements:
+            for old, new in CANONICAL_AR_SCRIPT_REPLACEMENTS:
+                text = text.replace(old, new)
+        words = text.split()
+        if len(words) < target_cues:
+            raise ValueError(f"Script has only {len(words)} words, fewer than target_cues={target_cues}.")
+        _ranges, cue_lines_list = cap_mod._dp_wrap(words, target_cues=target_cues, max_cpl=max_cpl)
+        char_counts = [cap_mod._cue_visible_chars(lines) for lines in cue_lines_list]
+        active_s = total_duration_s - gap_s * (target_cues - 1)
+        mins = [max(0.90, ch / (max_cps - 0.15)) for ch in char_counts]
+        maxs = [6.95 for _ in char_counts]
+        total_chars = sum(char_counts)
+        durs = [active_s * ch / total_chars for ch in char_counts]
+        for _ in range(25):
+            durs = [max(lo, min(hi, d)) for d, lo, hi in zip(durs, mins, maxs)]
+            diff = active_s - sum(durs)
+            if abs(diff) < 1e-6:
+                break
+            free = [
+                idx
+                for idx in range(target_cues)
+                if (diff > 0 and durs[idx] < maxs[idx] - 1e-6)
+                or (diff < 0 and durs[idx] > mins[idx] + 1e-6)
+            ]
+            if not free:
+                break
+            share = diff / len(free)
+            for idx in free:
+                durs[idx] = max(mins[idx], min(maxs[idx], durs[idx] + share))
+        ms_gap = int(round(gap_s * 1000))
+        ms_durs = [int(round(d * 1000)) for d in durs]
+        ms_target_active = int(round(total_duration_s * 1000)) - ms_gap * (target_cues - 1)
+        ms_diff = ms_target_active - sum(ms_durs)
+        order = sorted(range(target_cues), key=lambda idx: -ms_durs[idx] if ms_diff < 0 else ms_durs[idx])
+        for k in range(abs(ms_diff)):
+            idx = order[k % target_cues]
+            ms_durs[idx] += 1 if ms_diff > 0 else -1
+        sub_cues = []
+        cap_cues = []
+        t_ms = 0
+        for idx in range(target_cues):
+            start_s = t_ms / 1000.0
+            end_s = (t_ms + ms_durs[idx]) / 1000.0
+            rtl_lines = [cap_mod.apply_rtl_marks(ln) for ln in cue_lines_list[idx]]
+            sub_cues.append(
+                SubtitleCue(
+                    index=idx + 1,
+                    start_srt=format_srt_timestamp(start_s),
+                    end_srt=format_srt_timestamp(end_s),
+                    text="\n".join(rtl_lines),
+                )
+            )
+            cap_cues.append({"start": start_s, "end": end_s, "lines": rtl_lines})
+            t_ms += ms_durs[idx] + ms_gap
+        problems = cap_mod.validate(
+            cap_cues,
+            max_cpl=max_cpl,
+            max_cps=max_cps,
+            require_rtl_marks=True,
+            check_line_end=True,
+        )
+        if problems:
+            raise ValueError(f"Compiled Arabic captions failed Netflix Arabic validation: {problems[:5]}")
+        sdh_count = 0
 
     srt_content = format_srt(sub_cues)
     vtt_content = format_vtt(sub_cues, language="ar", kind="captions")
@@ -1023,6 +1217,7 @@ def compile_ar_captions_from_script(
     return {
         "passed": True,
         "cue_count": len(sub_cues),
+        "sdh_cue_count": sdh_count,
         "first_timestamp": sub_cues[0].start_srt,
         "last_timestamp": sub_cues[-1].end_srt,
         "violations": 0,
@@ -1403,18 +1598,35 @@ def export_en_captions(
     *,
     ar_vtt_path: Path = DEFAULT_AR_VTT,
     episode_slug: str = DEFAULT_EPISODE_SLUG,
+    segments_path: Path | None = None,
 ) -> dict[str, object]:
-    """Generate and validate EN SRT, EN VTT, and localization_manifest.json."""
+    """Generate and validate EN SRT, EN VTT, and localization_manifest.json deterministically."""
     ep_cfg = load_episode_config(episode_slug, required=False)
-    ep_pairs = _load_episode_translations_base(episode_slug, repo_root=REPO_ROOT)
-    if episode_slug == DEFAULT_EPISODE_SLUG:
-        ep_pairs = (*ep_pairs, *_EVERGREEN_EN_BY_AR_KEY_PAIRS)
-    ep_cue_map = {
-        normalize_ar_cue_key(ar): en
-        for ar, en in ep_pairs
-    }
+    resolved_segments = segments_path
+    if resolved_segments is None:
+        candidate = resolve_script_segments_path(episode_slug)
+        if candidate.is_file():
+            resolved_segments = candidate
+
     ar_cues = parse_srt(ar_srt_path.read_text(encoding="utf-8"))
-    en_cues = translate_cues_to_english(ar_cues, cue_map=ep_cue_map)
+    seg_list: list[Mapping[str, object]] | None = None
+    ep_cue_map: dict[str, str]
+    if resolved_segments is not None and resolved_segments.is_file():
+        seg_manifest = load_script_segments(resolved_segments)
+        raw_segs = seg_manifest["segments"]
+        seg_list = [s for s in raw_segs if isinstance(s, Mapping)]  # type: ignore[union-attr]
+        ep_cue_map = {normalize_ar_cue_key(str(s["ar"])): str(s["en"]) for s in seg_list}
+    else:
+        ep_pairs = _load_episode_translations_base(episode_slug, repo_root=REPO_ROOT)
+        ep_cue_map = {normalize_ar_cue_key(ar): en for ar, en in ep_pairs}
+
+    en_cues = translate_cues_to_english(
+        ar_cues,
+        max_cpl=EN_MAX_CPL,
+        max_cps=EN_MAX_CPS,
+        cue_map=ep_cue_map,
+        segments=seg_list if (seg_list is not None and len(seg_list) == len(ar_cues)) else None,
+    )
 
     sync_report = verify_caption_sync(ar_cues, en_cues)
     if not sync_report["ok"]:
@@ -1952,6 +2164,7 @@ def build_cli() -> argparse.ArgumentParser:
         help="Episode slug under videos/<episode>/ (default: iraq-digital-govt).",
     )
     parser.add_argument("--script", type=Path, default=None)
+    parser.add_argument("--segments", type=Path, default=None)
     parser.add_argument("--ar-srt", type=Path, default=DEFAULT_AR_SRT)
     parser.add_argument("--ar-vtt", type=Path, default=DEFAULT_AR_VTT)
     parser.add_argument("--en-srt", type=Path, default=DEFAULT_EN_SRT)
@@ -1991,12 +2204,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     resolved_script = (
         args.script if args.script is not None else resolve_episode_script_path(args.episode)
     )
+    resolved_segments = (
+        args.segments if args.segments is not None else resolve_script_segments_path(args.episode)
+    )
+    segments_arg = resolved_segments if resolved_segments.is_file() else None
 
     if args.compile_ar_captions or args.sync_all:
         results["compile_ar_captions"] = compile_ar_captions_from_script(
             script_path=resolved_script,
             ar_srt_path=args.ar_srt,
             ar_vtt_path=args.ar_vtt,
+            segments_path=segments_arg,
+            write_script=bool(args.sync_all),
+            episode_slug=args.episode,
         )
 
     if args.export_en_captions or args.sync_all:
@@ -2008,6 +2228,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             metadata_seo_path=args.metadata_seo,
             ar_vtt_path=args.ar_vtt,
             episode_slug=args.episode,
+            segments_path=segments_arg,
         )
         results["export_en_captions"] = {
             "passed": True,
