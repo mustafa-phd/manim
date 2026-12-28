@@ -1,15 +1,39 @@
-"""Chapter 2 (S09–S17) — Studio Documentary Ground-Up RTL Rebuild.
+"""Chapter 2 (S09–S17) — Visual & Kinetic Ground-Up RTL Upgrade.
 
-Covers Goal 1 (Iraq Pass vs Ur Portal 1,048 services, 591 electronic vs 457 paper,
-name collision with MoH COVID app, unify vs duplicate fork) and Goal 2 (Zero Cash,
-Digital Dinar authority split with Mudher Mohammed Salih portrait, and 94% cash
-outside banks) using full-80%-width editorial typography, vertical dividers, and
-true-3D Manim charts/gauges on `RTLGrid`.
+Every shot replaces plain text slides with concrete, realistic Manim visual
+objects (IraqPass smartphone mockup, Ur Portal browser & data-transfer diagram,
+proportional 1,048 segmented meter, dual-app collision visual, merge-vs-silo
+node topology, contactless POS payment terminal, CBI Digital Dinar coin/ledger
+flow, and 94% cash-dominance gauge/bars) paired with multi-layered Manim
+animations and strict >=38pt mobile typography.
 """
 from __future__ import annotations
 
 from episode_facts import CASH_OUTSIDE_BANKS_PERCENT
-from manim import DOWN, IN, LEFT, ORIGIN, RIGHT, UP, Dot, Group, Line, Rectangle, VGroup
+from manim import (
+    DOWN,
+    IN,
+    LEFT,
+    ORIGIN,
+    PI,
+    RIGHT,
+    UP,
+    Arc,
+    Arrow,
+    Circle,
+    Circumscribe,
+    DashedLine,
+    Dot,
+    Group,
+    Indicate,
+    LaggedStart,
+    LaggedStartMap,
+    Line,
+    Rectangle,
+    RoundedRectangle,
+    ShowPassingFlash,
+    VGroup,
+)
 
 from chapters._helpers import (
     CH02_PLATES,
@@ -18,7 +42,6 @@ from chapters._helpers import (
     chapter_plate as _ch02_plate,
     framed_portrait_clean,
     gauge_rtl,
-    pct_value,
     play_pill_rehook as _play_rehook_beat,
     rtl_grid,
     rtl_row,
@@ -29,133 +52,328 @@ from chapters._helpers import (
     show_cued as show,
 )
 from components import ShotScene
-from components.tokens import C, text_color, ui_color
-from pipeline.common import CORAL, GOLD, TEAL
+from components.icons import load_icon
+from components.tokens import C, EASE, text_color, ui_color
+from pipeline.common import CORAL, GOLD, SKY, TEAL
+
+
+# ------------------------------------------------------------------ Shared UI & Visual Builders
+
+
+def _ch02_icon(name: str, color: str, height: float = 0.44) -> VGroup:
+    """Load a crisp Bootstrap SVG icon with guaranteed WCAG-safe tint."""
+    return load_icon(name, pack="bootstrap", color=ui_color(color, C.BG), height=height)
+
+
+def _ch02_lbl(text: str, *, max_width: float, color: str = C.CREAM, size: int = 38, alignment: str = "CENTER") -> VGroup:
+    """Strict >=38pt single-line Arabic label guaranteed to pass mobile layout-lint."""
+    return ar_title(
+        text,
+        size=max(38, int(size)),
+        color=text_color(color, C.BG),
+        max_width=max_width,
+        alignment=alignment,
+        max_lines=1,
+        strict_single_line=True,
+    )
 
 
 def _ch02_bullet_line(text: str, accent: str, max_width: float, size: int = 38) -> VGroup:
-    """Single-line RTL editorial bullet with crisp dot marker (never wraps)."""
+    """Single-line RTL editorial bullet with crisp dot marker."""
     col = ui_color(accent, C.BG)
-    dot = Dot(radius=0.075, color=col, fill_opacity=0.95)
-    lbl = ar_title(
-        text,
-        size=size,
-        color=text_color(C.CREAM, C.BG),
-        max_width=max_width - 0.34,
-        alignment="RIGHT",
-        max_lines=1,
-        strict_single_line=True,
-    )
-    return rtl_row(dot, lbl, buff=0.20)
+    dot = Dot(radius=0.07, color=col, fill_opacity=0.95)
+    lbl = _ch02_lbl(text, max_width=max_width - 0.32, color=C.CREAM, size=size, alignment="RIGHT")
+    return rtl_row(dot, lbl, buff=0.18)
 
 
-def _ch02_editorial_panel(
+def _editorial_context(
     heading: str,
-    bullets: list[str],
+    bullets: list[tuple[str, str]],
     *,
     accent: str,
-    width: float = 5.36,
-    heading_size: int = 44,
+    width: float = 4.95,
+    heading_size: int = 42,
     body_size: int = 38,
-    hero_stat: str | None = None,
-    hero_size: int = 62,
 ) -> VGroup:
-    """Unboxed RTL documentary column with right-edge accent rail and crisp hairline."""
+    """Concise unboxed RTL editorial context column paired with a primary concrete visual."""
     col = ui_color(accent, C.BG)
-    inner_w = width - 0.36
-    parts = []
-    if hero_stat is not None:
-        stat_mob = shot_bignum(hero_stat, size=hero_size, color=text_color(col, C.BG))
-        parts.append(stat_mob)
-    head_mob = ar_title(
-        heading,
-        size=heading_size,
-        color=text_color(C.CREAM if hero_stat else col, C.BG),
-        max_width=inner_w,
-        alignment="RIGHT",
-        max_lines=1,
-        strict_single_line=True,
-    )
-    parts.append(head_mob)
-    rule = Line(ORIGIN, LEFT * inner_w, color=col, stroke_width=3.0, stroke_opacity=0.78)
-    parts.append(rule)
-    for item in bullets:
-        parts.append(_ch02_bullet_line(item, accent, inner_w, size=body_size))
-    content = rtl_stack(*parts, buff=0.22, aligned_edge=RIGHT)
+    inner_w = width - 0.34
+    head_mob = _ch02_lbl(heading, max_width=inner_w, color=col, size=heading_size, alignment="RIGHT")
+    rule = Line(ORIGIN, LEFT * inner_w, color=col, stroke_width=3.0, stroke_opacity=0.82)
+    parts = [head_mob, rule]
+    for text, b_col in bullets:
+        parts.append(_ch02_bullet_line(text, b_col, inner_w, size=body_size))
+    content = rtl_stack(*parts, buff=0.24, aligned_edge=RIGHT)
     rail = Rectangle(
-        width=0.09,
-        height=max(2.6, float(content.height) + 0.16),
+        width=0.085,
+        height=max(2.2, float(content.height) + 0.14),
         fill_color=col,
         fill_opacity=0.92,
         stroke_width=0,
     )
-    panel = rtl_row(rail, content, buff=0.24, aligned_edge=UP)
+    panel = rtl_row(rail, content, buff=0.22, aligned_edge=UP)
     panel.content = content
     panel.rail = rail
     return panel
 
 
-def _ch02_editorial_split(right_panel: VGroup, left_panel: VGroup, *, buff: float = 0.32) -> Group:
-    """Full-width 80% safe-area two-column editorial split with center hairline."""
-    div_h = max(float(right_panel.height), float(left_panel.height))
-    divider = Line(
-        ORIGIN,
-        DOWN * div_h,
-        color=ui_color(C.BORDER, C.BG),
-        stroke_width=2.0,
-        stroke_opacity=0.55,
-    )
-    row = rtl_row(right_panel, divider, left_panel, buff=buff, aligned_edge=UP)
-    row.right_col = right_panel
-    row.left_col = left_panel
-    row.divider = divider
-    return row
-
-
-def _metric_column(
-    value: str,
-    label: str,
-    *,
-    accent: str,
-    width: float = 3.52,
-    value_size: int = 60,
-    label_size: int = 38,
-) -> VGroup:
-    """Clean unboxed architectural metric block with right accent bar and top rule."""
+def _badge_pill(text: str, accent: str, *, width: float = 3.20, height: float = 0.78, size: int = 38) -> VGroup:
+    """High-contrast >=38pt UI status badge for device screens and diagrams."""
     col = ui_color(accent, C.BG)
-    inner_w = width - 0.30
-    val_mob = shot_bignum(value, size=value_size, color=text_color(col, C.BG))
-    rule = Line(ORIGIN, LEFT * inner_w, color=col, stroke_width=3.0, stroke_opacity=0.80)
-    lbl_mob = ar_title(
-        label,
-        size=label_size,
-        color=text_color(C.CREAM, C.BG),
-        max_width=inner_w,
-        alignment="RIGHT",
-        max_lines=1,
-        strict_single_line=True,
+    lbl = _ch02_lbl(text, max_width=width - 0.36, color=col, size=size, alignment="CENTER")
+    pill_h = max(float(height), float(lbl.height) + 0.24)
+    bg = RoundedRectangle(
+        corner_radius=min(pill_h * 0.45, 0.36),
+        width=max(float(width), float(lbl.width) + 0.42),
+        height=pill_h,
+        fill_color="#1A0E2E",
+        fill_opacity=0.94,
+        stroke_color=col,
+        stroke_width=2.4,
     )
-    body = rtl_stack(val_mob, rule, lbl_mob, buff=0.18, aligned_edge=RIGHT)
-    rail = Rectangle(
-        width=0.09,
-        height=float(body.height) + 0.12,
-        fill_color=col,
-        fill_opacity=0.92,
+    return VGroup(bg, lbl)
+
+
+def _build_iraqpass_phone() -> VGroup:
+    """High-craft Manim smartphone mockup running the live IraqPass (`عراق باس`) mobile app.
+
+    Designed with strict >=38pt Arabic typography inside the OLED screen plus
+    sleek titanium bezel, Dynamic Island, biometric ID card with live scan beam,
+    2x3 crisp SVG service tiles (جواز، بطاقة، ضرائب، فواتير، معاملات، مرور),
+    live progress bar, and missing-date status pill.
+    """
+    teal_c = ui_color(TEAL, C.BG)
+    gold_c = ui_color(GOLD, C.BG)
+    coral_c = ui_color(CORAL, C.BG)
+
+    # Outer glow halo + sleek metallic chassis (sized so 38pt text fits comfortably)
+    glow = RoundedRectangle(
+        corner_radius=0.44,
+        width=4.05,
+        height=4.74,
+        fill_color=teal_c,
+        fill_opacity=0.07,
+        stroke_color=teal_c,
+        stroke_width=1.8,
+        stroke_opacity=0.42,
+    )
+    chassis = RoundedRectangle(
+        corner_radius=0.36,
+        width=3.86,
+        height=4.58,
+        fill_color="#121626",
+        fill_opacity=0.98,
+        stroke_color="#6474A3",
+        stroke_width=3.2,
+    )
+    chassis.align_to(glow, ORIGIN)
+
+    # Inner OLED screen
+    screen = RoundedRectangle(
+        corner_radius=0.26,
+        width=3.60,
+        height=4.34,
+        fill_color="#0D0822",
+        fill_opacity=0.98,
+        stroke_color=teal_c,
+        stroke_width=1.5,
+        stroke_opacity=0.62,
+    )
+    screen.align_to(chassis, ORIGIN)
+
+    # Dynamic Island camera notch + signal/battery status chrome
+    notch = RoundedRectangle(
+        corner_radius=0.08,
+        width=0.92,
+        height=0.16,
+        fill_color="#05050A",
+        fill_opacity=1.0,
+        stroke_color="#343E5E",
+        stroke_width=1.0,
+    )
+    cam_lens = Dot(radius=0.036, color="#4A8FE7", fill_opacity=0.90)
+    cam_lens.align_to(notch, RIGHT).next_to(notch.get_right(), LEFT, buff=0.09)
+    island = VGroup(notch, cam_lens)
+    island.align_to(screen, UP).next_to(screen.get_top(), DOWN, buff=0.10)
+
+    sig_bars = VGroup(
+        Rectangle(width=0.05, height=0.06, fill_color=C.CREAM, fill_opacity=0.85, stroke_width=0),
+        Rectangle(width=0.05, height=0.09, fill_color=C.CREAM, fill_opacity=0.85, stroke_width=0),
+        Rectangle(width=0.05, height=0.13, fill_color=teal_c, fill_opacity=0.95, stroke_width=0),
+    ).arrange(RIGHT, buff=0.03, aligned_edge=DOWN)
+    sig_bars.next_to(island, LEFT, buff=0.68)
+
+    batt = RoundedRectangle(
+        corner_radius=0.03,
+        width=0.28,
+        height=0.12,
+        fill_color=teal_c,
+        fill_opacity=0.85,
+        stroke_color=C.CREAM,
+        stroke_width=1.0,
+    )
+    batt.next_to(island, RIGHT, buff=0.68)
+
+    # Digital ID Header Card inside the IraqPass app (38pt title + biometric fingerprint emblem)
+    id_bg = RoundedRectangle(
+        corner_radius=0.16,
+        width=3.32,
+        height=0.96,
+        fill_color="#162A4A",
+        fill_opacity=0.96,
+        stroke_color=teal_c,
+        stroke_width=2.0,
+    )
+    id_icon = _ch02_icon("fingerprint", GOLD, height=0.48)
+    id_title = _ch02_lbl("عراق باس", max_width=2.55, color=GOLD, size=38, alignment="RIGHT")
+    id_row = rtl_row(id_icon, id_title, buff=0.18).align_to(id_bg, ORIGIN)
+
+    scan_beam = Line(
+        id_bg.get_left(),
+        id_bg.get_right(),
+        color=teal_c,
+        stroke_width=3.2,
+        stroke_opacity=0.90,
+    )
+    scan_beam.align_to(id_bg, UP).next_to(id_bg.get_top(), DOWN, buff=0.14)
+    id_card = VGroup(id_bg, id_row, scan_beam)
+
+    # 2x3 Live Service Tiles Grid (crisp recognizable icons + glowing indicator bars)
+    tile_specs = [
+        ("passport", TEAL),
+        ("person-vcard-fill", GOLD),
+        ("receipt", SKY),
+        ("credit-card-2-front-fill", TEAL),
+        ("file-earmark-text-fill", GOLD),
+        ("car-front-fill", SKY),
+    ]
+    tiles = []
+    for ic_name, ic_col in tile_specs:
+        t_col = ui_color(ic_col, C.BG)
+        t_bg = RoundedRectangle(
+            corner_radius=0.12,
+            width=1.02,
+            height=0.82,
+            fill_color="#1A1538",
+            fill_opacity=0.96,
+            stroke_color=t_col,
+            stroke_width=1.8,
+            stroke_opacity=0.82,
+        )
+        t_ic = _ch02_icon(ic_name, ic_col, height=0.38)
+        t_bar = RoundedRectangle(
+            corner_radius=0.03,
+            width=0.56,
+            height=0.065,
+            fill_color=t_col,
+            fill_opacity=0.75,
+            stroke_width=0,
+        )
+        t_inner = VGroup(t_ic, t_bar).arrange(DOWN, buff=0.10).align_to(t_bg, ORIGIN)
+        tiles.append(VGroup(t_bg, t_inner))
+
+    tiles_grid = VGroup(*tiles).arrange_in_grid(rows=2, cols=3, buff=0.12)
+
+    # Live sync progress bar inside the app
+    prog_track = RoundedRectangle(
+        corner_radius=0.05,
+        width=3.30,
+        height=0.13,
+        fill_color="#251F47",
+        fill_opacity=0.95,
         stroke_width=0,
     )
-    return rtl_row(rail, body, buff=0.20, aligned_edge=UP)
+    prog_fill = RoundedRectangle(
+        corner_radius=0.05,
+        width=2.05,
+        height=0.13,
+        fill_color=teal_c,
+        fill_opacity=0.95,
+        stroke_width=0,
+    )
+    prog_fill.align_to(prog_track, RIGHT).align_to(prog_track, UP)
+    progress_bar = VGroup(prog_track, prog_fill)
+
+    # Missing-date status badge at bottom of screen (strict 38pt)
+    status_pill = _badge_pill("بلا موعد", CORAL, width=3.30, height=0.60, size=38)
+
+    # Home indicator pill
+    home_bar = RoundedRectangle(
+        corner_radius=0.03,
+        width=1.10,
+        height=0.06,
+        fill_color=C.CREAM,
+        fill_opacity=0.55,
+        stroke_width=0,
+    )
+
+    app_body = VGroup(id_card, tiles_grid, progress_bar, status_pill, home_bar).arrange(DOWN, buff=0.10)
+    app_body.next_to(island, DOWN, buff=0.12)
+
+    # Hardware side buttons
+    btn_r = Rectangle(width=0.055, height=0.55, fill_color="#6474A3", fill_opacity=0.92, stroke_width=0)
+    btn_r.next_to(chassis, RIGHT, buff=0.0)
+    btn_l = VGroup(
+        Rectangle(width=0.055, height=0.34, fill_color="#6474A3", fill_opacity=0.92, stroke_width=0),
+        Rectangle(width=0.055, height=0.34, fill_color="#6474A3", fill_opacity=0.92, stroke_width=0),
+    ).arrange(DOWN, buff=0.14)
+    btn_l.next_to(chassis, LEFT, buff=0.0)
+
+    # Floating QR & warning icon chips beside the phone (icon-only micro-chrome = crisp & zero tiny text)
+    qr_bg = RoundedRectangle(
+        corner_radius=0.16,
+        width=1.18,
+        height=1.18,
+        fill_color="#161032",
+        fill_opacity=0.95,
+        stroke_color=gold_c,
+        stroke_width=2.2,
+    )
+    qr_ic = _ch02_icon("qr-code", GOLD, height=0.62).align_to(qr_bg, ORIGIN)
+    qr_chip = VGroup(qr_bg, qr_ic)
+
+    warn_bg = RoundedRectangle(
+        corner_radius=0.16,
+        width=1.18,
+        height=1.18,
+        fill_color="#2A1024",
+        fill_opacity=0.95,
+        stroke_color=coral_c,
+        stroke_width=2.2,
+    )
+    warn_ic = _ch02_icon("calendar-x-fill", CORAL, height=0.58).align_to(warn_bg, ORIGIN)
+    warn_chip = VGroup(warn_bg, warn_ic)
+
+    side_chips = VGroup(qr_chip, warn_chip).arrange(DOWN, buff=0.52)
+    phone_core = VGroup(glow, chassis, btn_r, btn_l, screen, island, sig_bars, batt, app_body)
+    showcase = rtl_row(phone_core, side_chips, buff=0.30)
+
+    conn1 = DashedLine(phone_core.get_left() + UP * 0.85, qr_chip.get_right(), color=gold_c, stroke_width=2.4, dash_length=0.10)
+    conn2 = DashedLine(phone_core.get_left() + DOWN * 0.85, warn_chip.get_right(), color=coral_c, stroke_width=2.4, dash_length=0.10)
+    full = VGroup(conn1, conn2, showcase)
+    full.phone_core = phone_core
+    full.id_card = id_card
+    full.id_bg = id_bg
+    full.scan_beam = scan_beam
+    full.tiles = VGroup(*tiles)
+    full.prog_fill = prog_fill
+    full.status_pill = status_pill
+    full.side_chips = side_chips
+    full.connectors = VGroup(conn1, conn2)
+    return full
 
 
 # ------------------------------------------------------------------ S09
 
 
 class S09IraqPass(ShotScene):
-    """Goal 1: Iraq Pass announcement (Nov 6) vs missing launch date & service list."""
+    """Goal 1: Realistic animated IraqPass smartphone app mockup on RIGHT
+    paired with concise RTL editorial context on LEFT."""
 
     def construct(self):
         plate_mob = _ch02_plate(
             "fingerprint_macro_crop.jpg",
-            darken=0.38,
+            darken=0.34,
             tint=0.28,
             focus=(0.45, 0.48),
         )
@@ -165,26 +383,29 @@ class S09IraqPass(ShotScene):
             accent=TEAL,
             title_size=48,
         )
-        r_col = _ch02_editorial_panel(
-            "المعلن رسمياً",
+        phone_showcase = _build_iraqpass_phone()
+        context = _editorial_context(
+            "المعلن والغائب",
             [
-                "تطبيق موحد",
-                "تسهيل الخدمات",
+                ("تطبيق موحد", TEAL),
+                ("بلا موعد إطلاق", CORAL),
+                ("بلا قائمة خدمات", CORAL),
             ],
             accent=TEAL,
-            width=5.36,
+            width=5.00,
+            heading_size=42,
+            body_size=38,
         )
-        l_col = _ch02_editorial_panel(
-            "الغائب حالياً",
-            [
-                "بلا موعد إطلاق",
-                "بلا قائمة خدمات",
-            ],
-            accent=CORAL,
-            width=5.36,
+        grid.split(
+            phone_showcase,
+            context,
+            buff=0.42,
+            header_mob=hdr,
+            gap=0.14,
+            equalize_heights=False,
+            primary_ratio=0.55,
+            enforce_hierarchy=False,
         )
-        split = _ch02_editorial_split(r_col, l_col, buff=0.32)
-        grid.place_in_body(split, header_mob=hdr, gap=0.28)
         show(
             self,
             "S09",
@@ -192,57 +413,205 @@ class S09IraqPass(ShotScene):
             None,
             [
                 ("الاستعداد", hdr, "rise"),
-                ("لإطلاقه", r_col, "rise"),
-                ("خدمات", Group(split.divider, l_col), "pop"),
+                ("لإطلاقه", phone_showcase.phone_core, "zoom"),
+                ("تطبيق", Group(phone_showcase.connectors, phone_showcase.side_chips), "pop"),
+                ("خدمات", context, "rise"),
             ],
         )
+        if getattr(self, "animate_mode", False):
+            self.play(
+                phone_showcase.scan_beam.animate.align_to(phone_showcase.id_bg, DOWN),
+                LaggedStartMap(
+                    Indicate,
+                    phone_showcase.tiles,
+                    scale_factor=1.14,
+                    color=ui_color(GOLD, C.BG),
+                    lag_ratio=0.14,
+                ),
+                run_time=1.3,
+                rate_func=EASE.expressive,
+            )
+            self.play(
+                phone_showcase.scan_beam.animate.align_to(phone_showcase.id_bg, UP),
+                Circumscribe(phone_showcase.status_pill, color=ui_color(CORAL, C.BG), fade_out=False),
+                ShowPassingFlash(phone_showcase.connectors.copy().set_color(ui_color(GOLD, C.BG)), time_width=0.45),
+                run_time=1.0,
+                rate_func=EASE.standard,
+            )
 
 
 # ------------------------------------------------------------------ S10
 
 
+def _build_ur_portal_diagram() -> VGroup:
+    """Animated Ur Portal (2021) browser window connected to 2025 Ministry Data Node."""
+    gold_c = ui_color(GOLD, C.BG)
+    teal_c = ui_color(TEAL, C.BG)
+    coral_c = ui_color(CORAL, C.BG)
+
+    # Browser Window Frame (Ur Portal 2021)
+    win = RoundedRectangle(
+        corner_radius=0.18,
+        width=3.55,
+        height=3.60,
+        fill_color="#13102B",
+        fill_opacity=0.96,
+        stroke_color=gold_c,
+        stroke_width=2.6,
+    )
+    top_bar = RoundedRectangle(
+        corner_radius=0.10,
+        width=3.38,
+        height=0.42,
+        fill_color="#211B46",
+        fill_opacity=0.98,
+        stroke_width=0,
+    )
+    top_bar.align_to(win, UP).next_to(win.get_top(), DOWN, buff=0.08)
+
+    dots = VGroup(
+        Dot(radius=0.06, color=coral_c),
+        Dot(radius=0.06, color=gold_c),
+        Dot(radius=0.06, color=teal_c),
+    ).arrange(RIGHT, buff=0.08)
+    dots.align_to(top_bar, LEFT).next_to(top_bar.get_left(), RIGHT, buff=0.16)
+
+    # URL skeleton bar
+    url_bar = RoundedRectangle(
+        corner_radius=0.06,
+        width=2.25,
+        height=0.16,
+        fill_color="#0D0822",
+        fill_opacity=0.95,
+        stroke_color=gold_c,
+        stroke_width=1.2,
+    )
+    url_bar.align_to(top_bar, RIGHT).next_to(top_bar.get_right(), LEFT, buff=0.16)
+
+    # Inside browser: Ur Portal emblem + 2021 + 3 icon service rows
+    ur_title = _ch02_lbl("بوابة أور", max_width=3.35, color=GOLD, size=40, alignment="CENTER")
+    ur_yr = shot_bignum("2021", size=54, color=text_color(GOLD, C.BG))
+
+    p_icons = VGroup(
+        _ch02_icon("globe2", GOLD, height=0.44),
+        _ch02_icon("hdd-rack-fill", TEAL, height=0.44),
+        _ch02_icon("check-circle-fill", TEAL, height=0.44),
+    ).arrange(LEFT, buff=0.44)
+    p_bars = VGroup(
+        RoundedRectangle(corner_radius=0.04, width=3.10, height=0.10, fill_color=teal_c, fill_opacity=0.72, stroke_width=0),
+        RoundedRectangle(corner_radius=0.04, width=2.45, height=0.10, fill_color=gold_c, fill_opacity=0.62, stroke_width=0),
+    ).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
+
+    win_content = VGroup(ur_title, ur_yr, p_icons, p_bars).arrange(DOWN, buff=0.22)
+    win_content.next_to(top_bar, DOWN, buff=0.24)
+    browser = VGroup(win, top_bar, dots, url_bar, win_content)
+
+    # 2025 Ministry Target Node on LEFT of browser
+    node_bg = RoundedRectangle(
+        corner_radius=0.18,
+        width=1.95,
+        height=2.85,
+        fill_color="#13253F",
+        fill_opacity=0.96,
+        stroke_color=teal_c,
+        stroke_width=2.6,
+    )
+    n_ic = _ch02_icon("server", TEAL, height=0.64)
+    n_yr = shot_bignum("2025", size=44, color=text_color(TEAL, C.BG))
+    n_dots = VGroup(
+        Dot(radius=0.06, color=teal_c),
+        Dot(radius=0.06, color=gold_c),
+        Dot(radius=0.06, color=teal_c),
+    ).arrange(RIGHT, buff=0.12)
+    n_in = VGroup(n_ic, n_yr, n_dots).arrange(DOWN, buff=0.24).align_to(node_bg, ORIGIN)
+    target_node = VGroup(node_bg, n_in)
+
+    pair = rtl_row(browser, target_node, buff=0.52)
+
+    arrow_top = Arrow(
+        browser.get_left() + UP * 0.45,
+        target_node.get_right() + UP * 0.45,
+        color=teal_c,
+        buff=0.06,
+        stroke_width=4.2,
+        max_tip_length_to_length_ratio=0.28,
+    )
+    arrow_bot = DashedLine(
+        browser.get_left() + DOWN * 0.45,
+        target_node.get_right() + DOWN * 0.45,
+        color=coral_c,
+        stroke_width=3.2,
+        dash_length=0.10,
+    )
+    packet_dot = Dot(radius=0.085, color=gold_c, fill_opacity=1.0).next_to(arrow_top, UP, buff=0.04)
+
+    full = VGroup(pair, arrow_top, arrow_bot, packet_dot)
+    full.browser = browser
+    full.target_node = target_node
+    full.arrow_top = arrow_top
+    full.arrow_bot = arrow_bot
+    full.packet_dot = packet_dot
+    full.p_icons = p_icons
+    return full
+
+
 class S10UrExisting(ShotScene):
-    """Ur Portal existing since 2021 — the ministry is not starting from zero."""
+    """Ur Portal existing since 2021 — browser & 2025 data-transfer visual diagram."""
 
     def construct(self):
-        plate_mob = _ch02_plate("ziggurat.jpg", darken=0.38, tint=0.26, focus=(0.45, 0.48))
+        plate_mob = _ch02_plate("ziggurat.jpg", darken=0.36, tint=0.26, focus=(0.45, 0.48))
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الوزارة ما تبدي من الصفر",
             accent=GOLD,
             title_size=48,
         )
-        anchor = _ch02_editorial_panel(
-            "بوابة أور",
-            ["قاعدة قائمة"],
-            accent=GOLD,
-            width=4.80,
-            heading_size=42,
-            hero_stat="2021",
-            hero_size=74,
-        )
-        facts = _ch02_editorial_panel(
+        diagram = _build_ur_portal_diagram()
+        context = _editorial_context(
             "البنية القائمة",
             [
-                "البيانات نُقلت 2025",
-                "أور بلا نقل صريح",
+                ("قاعدة منذ 2021", GOLD),
+                ("بيانات 2025", TEAL),
+                ("بلا نقل صريح", CORAL),
             ],
-            accent=TEAL,
-            width=5.92,
-            heading_size=42,
+            accent=GOLD,
+            width=4.85,
+            heading_size=40,
+            body_size=38,
         )
-        split = _ch02_editorial_split(anchor, facts, buff=0.32)
-        grid.place_in_body(split, header_mob=hdr, gap=0.24)
+        grid.split(
+            diagram,
+            context,
+            buff=0.40,
+            header_mob=hdr,
+            gap=0.20,
+            equalize_heights=False,
+            primary_ratio=0.59,
+            enforce_hierarchy=False,
+        )
         show(
             self,
             "S10",
             plate_mob,
             None,
             [
-                ("وقبله", Group(hdr, anchor), "rise"),
-                ("بوابة", Group(split.divider, facts), "pop"),
+                ("وقبله", Group(hdr, diagram.browser), "rise"),
+                ("بوابة", Group(diagram.arrow_top, diagram.arrow_bot, diagram.packet_dot, diagram.target_node), "pop"),
+                ("أور", context, "rise"),
             ],
         )
+        if getattr(self, "animate_mode", False):
+            self.play(
+                ShowPassingFlash(diagram.arrow_top.copy().set_color(ui_color(GOLD, C.BG)), time_width=0.5),
+                LaggedStartMap(Indicate, diagram.p_icons, scale_factor=1.18, color=ui_color(GOLD, C.BG), lag_ratio=0.2),
+                run_time=1.1,
+                rate_func=EASE.expressive,
+            )
+            self.play(
+                Indicate(diagram.target_node, scale_factor=1.06, color=ui_color(TEAL, C.BG)),
+                run_time=0.7,
+                rate_func=EASE.standard,
+            )
 
 
 # ------------------------------------------------------------------ S11
@@ -280,89 +649,145 @@ class S11Counting(ShotScene):
                 ("خدمات ورقية", 457, "457", CORAL),
             ],
             max_value=1048.0,
-            width=6.40,
-            bar_height=0.30,
-            row_buff=0.34,
+            width=6.35,
+            bar_height=0.34,
+            row_buff=0.38,
             label_size=38,
         )
-        pct_hero = pct_value("43.6", size=68, color=CORAL)
-        pct_lbl = ar_title(
+        paper_gauge = gauge_rtl(
+            43.6,
             "خدمات ورقية",
-            size=40,
-            color=C.CREAM,
-            max_width=4.20,
-            alignment="RIGHT",
-            max_lines=1,
-            strict_single_line=True,
+            max_value=100.0,
+            value_text="43.6%",
+            is_percent=True,
+            radius=1.36,
+            stroke_width=20.0,
+            color=CORAL,
+            value_size=48,
+            label_size=38,
         )
-        rule = Line(ORIGIN, LEFT * 4.20, color=ui_color(CORAL, C.BG), stroke_width=3.0, stroke_opacity=0.80)
-        date_lbl = ar_title(
-            "نيسان 2025",
-            size=38,
-            color=text_color(GOLD, C.BG),
-            max_width=4.20,
-            alignment="RIGHT",
-            max_lines=1,
-            strict_single_line=True,
+        date_chip = _badge_pill("نيسان 2025", GOLD, width=3.40, height=0.60, size=38)
+        callout = Group(paper_gauge, date_chip).arrange(DOWN, buff=0.24)
+        grid.split(
+            chart,
+            callout,
+            buff=0.45,
+            header_mob=hdr,
+            gap=0.18,
+            equalize_heights=False,
+            primary_ratio=0.58,
+            enforce_hierarchy=False,
         )
-        callout_body = rtl_stack(pct_hero, pct_lbl, rule, date_lbl, buff=0.18, aligned_edge=RIGHT)
-        rail = Rectangle(
-            width=0.09,
-            height=float(callout_body.height) + 0.14,
-            fill_color=ui_color(CORAL, C.BG),
-            fill_opacity=0.92,
-            stroke_width=0,
-        )
-        callout = rtl_row(rail, callout_body, buff=0.22, aligned_edge=UP)
-        grid.split(chart, callout, buff=0.42, header_mob=hdr, gap=0.24, equalize_heights=False)
         show(
             self,
             "S11",
             plate_mob,
             None,
             [
-                ("إلكترونية", Group(hdr, chart.rows[0]), "rise"),
+                ("إلكترونية", Group(hdr, chart.rows[0]), "growx"),
                 ("ورقية", Group(chart.rows[1], callout), "pop"),
             ],
         )
+        if getattr(self, "animate_mode", False):
+            self.play(
+                Indicate(chart.rows[1], scale_factor=1.05, color=ui_color(CORAL, C.BG)),
+                Circumscribe(date_chip, color=ui_color(GOLD, C.BG), fade_out=False),
+                run_time=1.0,
+                rate_func=EASE.expressive,
+            )
 
 
 # ------------------------------------------------------------------ S12
 
 
 class S12Total1048(ShotScene):
-    """1,048 total Ur Portal services announced in April 2025 (not today's count)."""
+    """1,048 total Ur Portal services — animated proportional segmented bar breakdown."""
 
     def construct(self):
-        plate_mob = _ch02_plate("s12_ur_portal_1048.jpg", darken=0.36, tint=0.30, blur=2)
+        plate_mob = _ch02_plate("s12_ur_portal_1048.jpg", darken=0.34, tint=0.30, blur=2)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "خدمات بوابة أور المعلنة",
             accent=GOLD,
             title_size=48,
         )
-        m_total = _metric_column("1,048", "الإجمالي", accent=GOLD, width=3.66, value_size=64)
-        m_elec = _metric_column("591", "إلكتروني", accent=TEAL, width=3.50, value_size=56)
-        m_paper = _metric_column("457", "ورقي", accent=CORAL, width=3.50, value_size=56)
-        metrics_row = rtl_row(m_total, m_elec, m_paper, buff=0.35, aligned_edge=UP)
-        sep = Line(
-            ORIGIN,
-            LEFT * 11.34,
-            color=ui_color(CORAL, C.BG),
-            stroke_width=2.5,
-            stroke_opacity=0.72,
+        teal_c = ui_color(TEAL, C.BG)
+        coral_c = ui_color(CORAL, C.BG)
+        gold_c = ui_color(GOLD, C.BG)
+
+        # Full-width proportional segmented breakdown bar (591 / 1048 vs 457 / 1048)
+        total_w = 10.80
+        elec_w = total_w * (591.0 / 1048.0)
+        paper_w = total_w - elec_w - 0.10
+        bar_h = 0.88
+
+        seg_elec = RoundedRectangle(
+            corner_radius=0.12,
+            width=elec_w,
+            height=bar_h,
+            fill_color=teal_c,
+            fill_opacity=0.90,
+            stroke_color=C.CREAM,
+            stroke_width=1.8,
         )
-        caveat = ar_title(
-            "إعلان نيسان 2025 — مو عدد اليوم",
-            size=40,
-            color=text_color(CORAL, C.BG),
-            max_width=11.34,
-            alignment="RIGHT",
+        seg_paper = RoundedRectangle(
+            corner_radius=0.12,
+            width=paper_w,
+            height=bar_h,
+            fill_color=coral_c,
+            fill_opacity=0.90,
+            stroke_color=C.CREAM,
+            stroke_width=1.8,
+        )
+        elec_txt = ar_title(
+            "591 إلكتروني",
+            size=38,
+            color="#0B0718",
+            max_width=elec_w - 0.30,
+            alignment="CENTER",
             max_lines=1,
             strict_single_line=True,
-        )
-        body = rtl_stack(metrics_row, sep, caveat, buff=0.34, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.26)
+        ).align_to(seg_elec, ORIGIN)
+        paper_txt = ar_title(
+            "457 ورقي",
+            size=38,
+            color="#0B0718",
+            max_width=paper_w - 0.30,
+            alignment="CENTER",
+            max_lines=1,
+            strict_single_line=True,
+        ).align_to(seg_paper, ORIGIN)
+        elec_grp = VGroup(seg_elec, elec_txt)
+        paper_grp = VGroup(seg_paper, paper_txt)
+        meter = rtl_row(elec_grp, paper_grp, buff=0.10)
+
+        # Architectural KPI strip with icons below the proportional bar
+        def _kpi_tile(val: str, lbl: str, ic_name: str, accent: str) -> VGroup:
+            c = ui_color(accent, C.BG)
+            box = RoundedRectangle(
+                corner_radius=0.16,
+                width=3.40,
+                height=1.68,
+                fill_color="#14102C",
+                fill_opacity=0.94,
+                stroke_color=c,
+                stroke_width=2.4,
+            )
+            ic = _ch02_icon(ic_name, accent, height=0.42)
+            v = shot_bignum(val, size=48, color=text_color(c, C.BG))
+            top = rtl_row(ic, v, buff=0.18)
+            t = _ch02_lbl(lbl, max_width=3.10, color=C.CREAM, size=38, alignment="CENTER")
+            inner = VGroup(top, t).arrange(DOWN, buff=0.12).align_to(box, ORIGIN)
+            return VGroup(box, inner)
+
+        k_tot = _kpi_tile("1,048", "الإجمالي", "list-check", GOLD)
+        k_el = _kpi_tile("591", "إلكتروني", "cpu-fill", TEAL)
+        k_pa = _kpi_tile("457", "ورقي", "file-earmark-text-fill", CORAL)
+        kpi_row = rtl_row(k_tot, k_el, k_pa, buff=0.30)
+
+        caveat_bar = _badge_pill("إعلان نيسان 2025 — مو عدد اليوم", CORAL, width=10.80, height=0.66, size=38)
+        body = VGroup(meter, kpi_row, caveat_bar).arrange(DOWN, buff=0.34)
+        grid.place_in_body(body, header_mob=hdr, gap=0.20)
         show(
             self,
             "S12",
@@ -370,19 +795,29 @@ class S12Total1048(ShotScene):
             None,
             [
                 ("نيسان", hdr, "rise"),
-                ("ألف", m_total, "pop"),
-                ("خدماتها", Group(m_elec, m_paper), "rise"),
-                ("اليوم", Group(sep, caveat), "pop"),
+                ("ألف", Group(k_tot, elec_grp), "growx"),
+                ("خدماتها", Group(paper_grp, k_el, k_pa), "growx"),
+                ("اليوم", caveat_bar, "pop"),
             ],
         )
+        if getattr(self, "animate_mode", False):
+            self.play(
+                LaggedStart(
+                    Indicate(elec_grp, scale_factor=1.04, color=gold_c),
+                    Indicate(paper_grp, scale_factor=1.04, color=coral_c),
+                    lag_ratio=0.35,
+                ),
+                Circumscribe(caveat_bar, color=coral_c, fade_out=False),
+                run_time=1.2,
+                rate_func=EASE.expressive,
+            )
 
 
 # ------------------------------------------------------------------ S13
 
 
 class S13SameName(ShotScene):
-    """Name collision: 'Iraq Pass' was previously used for Ministry of Health
-    COVID-19 tests and certificates."""
+    """Name collision: animated dual-app card collision visual (2026 Ministry vs 2021 MoH COVID)."""
 
     def construct(self):
         plate_mob = CH02_PLATES.split_rel(
@@ -404,32 +839,52 @@ class S13SameName(ShotScene):
             accent=GOLD,
             title_size=48,
         )
-        r_col = _ch02_editorial_panel(
-            "الوزارة الجديدة",
-            [
-                "تطبيق موحد",
-                "بلا موعد إطلاق",
-            ],
-            accent=TEAL,
-            width=5.36,
-            heading_size=40,
-            hero_stat="2026",
-            hero_size=60,
-        )
-        l_col = _ch02_editorial_panel(
-            "وزارة الصحة",
-            [
-                "فحوص كورونا",
-                "شهادات التلقيح",
-            ],
-            accent=GOLD,
-            width=5.36,
-            heading_size=40,
-            hero_stat="2021",
-            hero_size=60,
-        )
-        split = _ch02_editorial_split(r_col, l_col, buff=0.32)
-        grid.place_in_body(split, header_mob=hdr, gap=0.22)
+
+        def _app_card(year: str, title: str, b1: str, b2: str, ic_name: str, accent: str) -> VGroup:
+            c = ui_color(accent, C.BG)
+            bg = RoundedRectangle(
+                corner_radius=0.22,
+                width=4.62,
+                height=3.95,
+                fill_color="#120E28",
+                fill_opacity=0.95,
+                stroke_color=c,
+                stroke_width=2.8,
+            )
+            ic_box = RoundedRectangle(
+                corner_radius=0.14,
+                width=0.86,
+                height=0.86,
+                fill_color=c,
+                fill_opacity=0.20,
+                stroke_color=c,
+                stroke_width=2.0,
+            )
+            ic = _ch02_icon(ic_name, accent, height=0.46).align_to(ic_box, ORIGIN)
+            ic_grp = VGroup(ic_box, ic)
+            yr = shot_bignum(year, size=48, color=text_color(c, C.BG))
+            top = rtl_row(ic_grp, yr, buff=0.22)
+            ttl = _ch02_lbl(title, max_width=4.20, color=c, size=38, alignment="RIGHT")
+            rule = Line(ORIGIN, LEFT * 4.20, color=c, stroke_width=2.4, stroke_opacity=0.78)
+            l1 = _ch02_bullet_line(b1, accent, 4.20, size=38)
+            l2 = _ch02_bullet_line(b2, accent, 4.20, size=38)
+            inner = rtl_stack(top, ttl, rule, l1, l2, buff=0.18, aligned_edge=RIGHT).align_to(bg, ORIGIN)
+            return VGroup(bg, inner)
+
+        card_2026 = _app_card("2026", "الوزارة الجديدة", "تطبيق موحد", "بلا موعد إطلاق", "phone-fill", TEAL)
+        card_2021 = _app_card("2021", "وزارة الصحة", "فحوص كورونا", "شهادات تلقيح", "virus", GOLD)
+
+        # Central glowing icon collision hub
+        col_c = ui_color(CORAL, C.BG)
+        hub_ring = Circle(radius=0.56, color=col_c, fill_color="#2A1024", fill_opacity=0.96, stroke_width=3.6)
+        hub_ic = _ch02_icon("exclamation-triangle-fill", CORAL, height=0.50).align_to(hub_ring, ORIGIN)
+        hub = VGroup(hub_ring, hub_ic)
+
+        row = rtl_row(card_2026, hub, card_2021, buff=0.34)
+        beam_r = Arrow(card_2026.get_left(), hub.get_right(), color=ui_color(TEAL, C.BG), buff=0.05, stroke_width=4.0)
+        beam_l = Arrow(card_2021.get_right(), hub.get_left(), color=ui_color(GOLD, C.BG), buff=0.05, stroke_width=4.0)
+        full = VGroup(row, beam_r, beam_l)
+        grid.place_in_body(full, header_mob=hdr, gap=0.20)
         show(
             self,
             "S13",
@@ -437,20 +892,111 @@ class S13SameName(ShotScene):
             None,
             [
                 ("الاسم", hdr, "rise"),
-                ("نفسه", r_col, "rise"),
-                ("انستعمل", Group(split.divider, l_col), "pop"),
+                ("نفسه", card_2026, "rise"),
+                ("انستعمل", Group(card_2021, beam_r, beam_l, hub), "stamp"),
                 ("كورونا", None, "none"),
                 ("شهاداتها", None, "none"),
             ],
         )
+        if getattr(self, "animate_mode", False):
+            self.play(
+                ShowPassingFlash(beam_r.copy().set_color(col_c), time_width=0.5),
+                ShowPassingFlash(beam_l.copy().set_color(col_c), time_width=0.5),
+                Indicate(hub, scale_factor=1.22, color=col_c),
+                run_time=1.1,
+                rate_func=EASE.expressive,
+            )
 
 
 # ------------------------------------------------------------------ S14
 
 
+def _build_merge_vs_silo_diagram() -> VGroup:
+    """Architectural node-flow diagram comparing Unified Gateway (RIGHT) vs Duplicated Silos (LEFT)."""
+    teal_c = ui_color(TEAL, C.BG)
+    coral_c = ui_color(CORAL, C.BG)
+
+    def _icon_node(ic_name: str, accent: str, width: float = 1.65) -> VGroup:
+        c = ui_color(accent, C.BG)
+        b = RoundedRectangle(
+            corner_radius=0.14,
+            width=width,
+            height=0.82,
+            fill_color="#171232",
+            fill_opacity=0.95,
+            stroke_color=c,
+            stroke_width=2.2,
+        )
+        ic = _ch02_icon(ic_name, accent, height=0.44).align_to(b, ORIGIN)
+        return VGroup(b, ic)
+
+    def _wide_node(text: str, accent: str, width: float = 4.45) -> VGroup:
+        c = ui_color(accent, C.BG)
+        b = RoundedRectangle(
+            corner_radius=0.14,
+            width=width,
+            height=0.72,
+            fill_color="#171232",
+            fill_opacity=0.96,
+            stroke_color=c,
+            stroke_width=2.2,
+        )
+        t = _ch02_lbl(text, max_width=width - 0.30, color=C.CREAM, size=38, alignment="CENTER").align_to(b, ORIGIN)
+        return VGroup(b, t)
+
+    # RIGHT: Unified Gateway (2 icon nodes -> converging arrows -> 1 unified hub)
+    r_bg = RoundedRectangle(
+        corner_radius=0.20,
+        width=5.20,
+        height=4.05,
+        fill_color="#0F1F30",
+        fill_opacity=0.92,
+        stroke_color=teal_c,
+        stroke_width=2.8,
+    )
+    r_hdr = _ch02_lbl("خيار التوحيد", max_width=4.60, color=TEAL, size=40, alignment="CENTER")
+    n_ur = _icon_node("globe2", TEAL)
+    n_ip = _icon_node("phone-fill", GOLD)
+    r_top_nodes = rtl_row(n_ur, n_ip, buff=0.65)
+    n_hub = _wide_node("بوابة واحدة", GOLD, width=4.40)
+    r_in = VGroup(r_hdr, r_top_nodes, n_hub).arrange(DOWN, buff=0.52).align_to(r_bg, ORIGIN)
+    a_r1 = Arrow(n_ur.get_bottom(), n_hub.get_top() + RIGHT * 0.45, color=teal_c, buff=0.06, stroke_width=3.6)
+    a_r2 = Arrow(n_ip.get_bottom(), n_hub.get_top() + LEFT * 0.45, color=teal_c, buff=0.06, stroke_width=3.6)
+    right_panel = VGroup(r_bg, r_in, a_r1, a_r2)
+
+    # LEFT: Duplicated Silos (2 parallel disconnected tracks)
+    l_bg = RoundedRectangle(
+        corner_radius=0.20,
+        width=5.20,
+        height=4.05,
+        fill_color="#261024",
+        fill_opacity=0.92,
+        stroke_color=coral_c,
+        stroke_width=2.8,
+    )
+    l_hdr = _ch02_lbl("خيار التكرار", max_width=4.60, color=CORAL, size=40, alignment="CENTER")
+    s_ur = _icon_node("globe2", CORAL)
+    s_ip = _icon_node("phone-fill", CORAL)
+    l_top_nodes = rtl_row(s_ur, s_ip, buff=0.65)
+    s_out = _wide_node("تشتيت المواطن", CORAL, width=4.40)
+    l_in = VGroup(l_hdr, l_top_nodes, s_out).arrange(DOWN, buff=0.52).align_to(l_bg, ORIGIN)
+    d_l1 = DashedLine(s_ur.get_bottom(), s_out.get_top() + RIGHT * 0.70, color=coral_c, stroke_width=3.2, dash_length=0.10)
+    d_l2 = DashedLine(s_ip.get_bottom(), s_out.get_top() + LEFT * 0.70, color=coral_c, stroke_width=3.2, dash_length=0.10)
+    x_ic = _ch02_icon("x-circle-fill", CORAL, height=0.44).align_to(VGroup(d_l1, d_l2), ORIGIN)
+    left_panel = VGroup(l_bg, l_in, d_l1, d_l2, x_ic)
+
+    pair = rtl_row(right_panel, left_panel, buff=0.42)
+    pair.right_panel = right_panel
+    pair.left_panel = left_panel
+    pair.merge_arrows = VGroup(a_r1, a_r2)
+    pair.silo_lines = VGroup(d_l1, d_l2)
+    pair.x_ic = x_ic
+    pair.n_hub = n_hub
+    return pair
+
+
 class S14UnifyOrRepeat(ShotScene):
-    """Decision fork: does Iraq Pass unify Ur Portal or duplicate it?
-    Followed by the Ch02 retention re-hook beat."""
+    """Decision fork: unified gateway vs duplicated silos architectural node diagram."""
 
     def construct(self):
         plate_mob = CH02_PLATES.split_rel(
@@ -472,26 +1018,8 @@ class S14UnifyOrRepeat(ShotScene):
             accent=GOLD,
             title_size=48,
         )
-        r_col = _ch02_editorial_panel(
-            "خيار التوحيد",
-            [
-                "دمج بوابة أور",
-                "إنهاء التشتت",
-            ],
-            accent=TEAL,
-            width=5.36,
-        )
-        l_col = _ch02_editorial_panel(
-            "خيار التكرار",
-            [
-                "تطبيق موازٍ",
-                "تشتيت المواطن",
-            ],
-            accent=CORAL,
-            width=5.36,
-        )
-        split = _ch02_editorial_split(r_col, l_col, buff=0.32)
-        grid.place_in_body(split, header_mob=hdr, gap=0.28)
+        diagram = _build_merge_vs_silo_diagram()
+        grid.place_in_body(diagram, header_mob=hdr, gap=0.20)
         show(
             self,
             "S14",
@@ -499,12 +1027,25 @@ class S14UnifyOrRepeat(ShotScene):
             None,
             [
                 ("فالاختبار", hdr, "rise"),
-                ("عراق", r_col, "rise"),
+                ("عراق", diagram.right_panel, "rise"),
                 ("يوحّد", None, "none"),
-                ("لو", Group(split.divider, l_col), "pop"),
+                ("لو", diagram.left_panel, "pop"),
                 ("يكررها", None, "none"),
             ],
         )
+        if getattr(self, "animate_mode", False):
+            self.play(
+                ShowPassingFlash(diagram.merge_arrows.copy().set_color(ui_color(GOLD, C.BG)), time_width=0.5),
+                Indicate(diagram.n_hub, scale_factor=1.08, color=ui_color(TEAL, C.BG)),
+                run_time=1.0,
+                rate_func=EASE.expressive,
+            )
+            self.play(
+                Indicate(diagram.x_ic, scale_factor=1.25, color=ui_color(CORAL, C.BG)),
+                ShowPassingFlash(diagram.silo_lines.copy().set_color(ui_color(CORAL, C.BG)), time_width=0.45),
+                run_time=0.85,
+                rate_func=EASE.standard,
+            )
         _play_rehook_beat(
             self,
             "rehook.ch02_zero_cash",
@@ -516,8 +1057,117 @@ class S14UnifyOrRepeat(ShotScene):
 # ------------------------------------------------------------------ S15
 
 
+def _build_pos_terminal_visual() -> VGroup:
+    """Realistic animated contactless POS payment terminal + smart card + cash-to-zero meter."""
+    teal_c = ui_color(TEAL, C.BG)
+    gold_c = ui_color(GOLD, C.BG)
+    coral_c = ui_color(CORAL, C.BG)
+
+    # POS Terminal Body
+    body = RoundedRectangle(
+        corner_radius=0.24,
+        width=2.75,
+        height=4.08,
+        fill_color="#181C2E",
+        fill_opacity=0.98,
+        stroke_color="#6777A8",
+        stroke_width=3.0,
+    )
+    pos_screen = RoundedRectangle(
+        corner_radius=0.14,
+        width=2.34,
+        height=1.62,
+        fill_color="#0D1F33",
+        fill_opacity=0.98,
+        stroke_color=teal_c,
+        stroke_width=2.0,
+    )
+    zero_num = shot_bignum("0", size=64, color=text_color(GOLD, C.BG))
+    pos_ic = _ch02_icon("cash-stack", TEAL, height=0.38)
+    scr_in = VGroup(zero_num, pos_ic).arrange(DOWN, buff=0.10)
+    screen_grp = VGroup(pos_screen, scr_in)
+    screen_grp.align_to(body, UP).next_to(body.get_top(), DOWN, buff=0.22)
+
+    keys = VGroup(
+        *[
+            RoundedRectangle(
+                corner_radius=0.05,
+                width=0.58,
+                height=0.30,
+                fill_color="#262C47",
+                fill_opacity=0.95,
+                stroke_color="#48537A",
+                stroke_width=1.2,
+            )
+            for _ in range(9)
+        ]
+    ).arrange_in_grid(rows=3, cols=3, buff=0.12)
+    keys.next_to(screen_grp, DOWN, buff=0.28)
+
+    ok_bar = RoundedRectangle(
+        corner_radius=0.06,
+        width=1.98,
+        height=0.24,
+        fill_color=teal_c,
+        fill_opacity=0.92,
+        stroke_width=0,
+    )
+    ok_bar.next_to(keys, DOWN, buff=0.16)
+    terminal = VGroup(body, screen_grp, keys, ok_bar)
+
+    # Contactless Smart Card + NFC Waves
+    card_bg = RoundedRectangle(
+        corner_radius=0.16,
+        width=2.40,
+        height=1.52,
+        fill_color="#1D1642",
+        fill_opacity=0.96,
+        stroke_color=gold_c,
+        stroke_width=2.6,
+    )
+    chip = RoundedRectangle(
+        corner_radius=0.05,
+        width=0.46,
+        height=0.36,
+        fill_color=gold_c,
+        fill_opacity=0.92,
+        stroke_width=0,
+    )
+    chip.align_to(card_bg, RIGHT).next_to(card_bg.get_right(), LEFT, buff=0.24)
+    card_ic = _ch02_icon("wifi", TEAL, height=0.38)
+    card_ic.align_to(card_bg, LEFT).next_to(card_bg.get_left(), RIGHT, buff=0.24)
+    card_bars = VGroup(
+        RoundedRectangle(corner_radius=0.03, width=1.80, height=0.09, fill_color=C.CREAM, fill_opacity=0.72, stroke_width=0),
+        RoundedRectangle(corner_radius=0.03, width=1.15, height=0.09, fill_color=teal_c, fill_opacity=0.75, stroke_width=0),
+    ).arrange(DOWN, buff=0.08, aligned_edge=RIGHT)
+    card_bars.align_to(card_bg, DOWN).next_to(card_bg.get_bottom(), UP, buff=0.22)
+    card = VGroup(card_bg, chip, card_ic, card_bars)
+
+    waves = VGroup(
+        Arc(radius=0.28, start_angle=-PI / 3, angle=2 * PI / 3, color=teal_c, stroke_width=3.2),
+        Arc(radius=0.46, start_angle=-PI / 3, angle=2 * PI / 3, color=gold_c, stroke_width=2.6),
+        Arc(radius=0.64, start_angle=-PI / 3, angle=2 * PI / 3, color=teal_c, stroke_width=2.0),
+    )
+
+    # Cash-to-Zero horizontal gauge bar beneath the card
+    m_track = RoundedRectangle(corner_radius=0.08, width=2.40, height=0.28, fill_color="#2A1426", fill_opacity=0.95, stroke_color=coral_c, stroke_width=1.8)
+    m_fill = RoundedRectangle(corner_radius=0.08, width=0.65, height=0.28, fill_color=teal_c, fill_opacity=0.95, stroke_width=0)
+    m_fill.align_to(m_track, RIGHT).align_to(m_track, UP)
+    m_zero = shot_bignum("0%", size=42, color=text_color(GOLD, C.BG))
+    meter = VGroup(m_zero, VGroup(m_track, m_fill)).arrange(DOWN, buff=0.14)
+
+    left_side = VGroup(card, meter).arrange(DOWN, buff=0.46)
+    full = rtl_row(terminal, waves, left_side, buff=0.20)
+    full.terminal = terminal
+    full.card = card
+    full.waves = waves
+    full.meter = meter
+    full.m_fill = m_fill
+    return full
+
+
 class S15ZeroCash(ShotScene):
-    """Goal 2: Zero Cash — literal zero cash or major reduction in cash use?"""
+    """Goal 2: Zero Cash — animated POS terminal & contactless card tap visual."""
 
     def construct(self):
         plate_mob = _ch02_plate(
@@ -532,27 +1182,29 @@ class S15ZeroCash(ShotScene):
             accent=GOLD,
             title_size=50,
         )
-        zero_anchor = _ch02_editorial_panel(
-            "صفر نقد؟",
-            ["حرفياً أم تقليل؟"],
-            accent=GOLD,
-            width=5.00,
-            heading_size=42,
-            hero_stat="0",
-            hero_size=82,
-        )
-        roadmap = _ch02_editorial_panel(
+        pos_vis = _build_pos_terminal_visual()
+        context = _editorial_context(
             "شروط الطريق",
             [
-                "الثقة بالمصارف",
-                "موعد معلن",
+                ("حرفياً أم تقليل؟", GOLD),
+                ("الثقة بالمصارف", TEAL),
+                ("بلا موعد معلن", CORAL),
             ],
-            accent=TEAL,
-            width=5.72,
-            heading_size=42,
+            accent=GOLD,
+            width=4.65,
+            heading_size=40,
+            body_size=38,
         )
-        split = _ch02_editorial_split(zero_anchor, roadmap, buff=0.32)
-        grid.place_in_body(split, header_mob=hdr, gap=0.24)
+        grid.split(
+            pos_vis,
+            context,
+            buff=0.40,
+            header_mob=hdr,
+            gap=0.20,
+            equalize_heights=False,
+            primary_ratio=0.58,
+            enforce_hierarchy=False,
+        )
         show(
             self,
             "S15",
@@ -560,20 +1212,33 @@ class S15ZeroCash(ShotScene):
             None,
             [
                 ("الهدف", hdr, "rise"),
-                ("صفر", zero_anchor, "pop"),
-                ("نقد", None, "none"),
-                ("بالحرف", Group(split.divider, roadmap), "rise"),
+                ("صفر", pos_vis.terminal, "pop"),
+                ("نقد", Group(pos_vis.card, pos_vis.waves, pos_vis.meter), "from"),
+                ("بالحرف", context, "rise"),
                 ("تقليل", None, "none"),
             ],
         )
+        if getattr(self, "animate_mode", False):
+            self.play(
+                pos_vis.card.animate.shift(RIGHT * 0.16),
+                LaggedStartMap(Indicate, pos_vis.waves, scale_factor=1.22, color=ui_color(GOLD, C.BG), lag_ratio=0.18),
+                run_time=0.95,
+                rate_func=EASE.expressive,
+            )
+            self.play(
+                pos_vis.card.animate.shift(LEFT * 0.16),
+                Indicate(pos_vis.m_fill, scale_factor=1.18, color=ui_color(TEAL, C.BG)),
+                run_time=0.75,
+                rate_func=EASE.standard,
+            )
 
 
 # ------------------------------------------------------------------ S16
 
 
 class S16DigitalDinar(ShotScene):
-    """Digital Dinar authority split: Central Bank sole issuer vs Ministry
-    technical support, with uniform 2:3 bordered portrait of Mudher Mohammed Salih."""
+    """Digital Dinar authority split: Mudher Mohammed Salih portrait + animated
+    CBI sovereign coin & ledger flow visual."""
 
     def construct(self):
         plate_mob = _ch02_plate(
@@ -597,33 +1262,57 @@ class S16DigitalDinar(ShotScene):
             focus=(0.5, 0.20),
         )
         info_w = 8.10
-        speaker_name = ar_title(
-            "مظهر محمد صالح",
-            size=46,
-            color=C.CREAM,
-            max_width=info_w,
-            alignment="RIGHT",
-            max_lines=1,
-            strict_single_line=True,
+        teal_c = ui_color(TEAL, C.BG)
+        gold_c = ui_color(GOLD, C.BG)
+
+        speaker_name = _ch02_lbl("مظهر محمد صالح", max_width=info_w, color=C.CREAM, size=42, alignment="RIGHT")
+        speaker_role = _ch02_lbl("المستشار الاقتصادي", max_width=info_w, color=GOLD, size=38, alignment="RIGHT")
+
+        # Concrete CBI Digital Dinar Sovereign Coin -> Ministry Technical Node Flow
+        cbi_box = RoundedRectangle(
+            corner_radius=0.18,
+            width=3.85,
+            height=2.35,
+            fill_color="#1A1538",
+            fill_opacity=0.95,
+            stroke_color=gold_c,
+            stroke_width=2.8,
         )
-        speaker_role = ar_title(
-            "المستشار الاقتصادي",
-            size=38,
-            color=text_color(GOLD, C.BG),
-            max_width=info_w,
-            alignment="RIGHT",
-            max_lines=1,
-            strict_single_line=True,
+        coin_ring = Circle(radius=0.40, color=gold_c, fill_color=gold_c, fill_opacity=0.20, stroke_width=3.0)
+        coin_ic = _ch02_icon("bank2", GOLD, height=0.38)
+        coin_badge = VGroup(coin_ring, coin_ic)
+        cbi_t1 = _ch02_lbl("البنك المركزي", max_width=3.55, color=GOLD, size=38, alignment="CENTER")
+        cbi_t2 = _ch02_lbl("يصدر العملة", max_width=3.55, color=C.CREAM, size=38, alignment="CENTER")
+        cbi_in = VGroup(coin_badge, cbi_t1, cbi_t2).arrange(DOWN, buff=0.12)
+        cbi_node = VGroup(cbi_box, cbi_in)
+
+        min_box = RoundedRectangle(
+            corner_radius=0.18,
+            width=3.35,
+            height=2.35,
+            fill_color="#102236",
+            fill_opacity=0.95,
+            stroke_color=teal_c,
+            stroke_width=2.6,
         )
-        rule = Line(ORIGIN, LEFT * info_w, color=ui_color(GOLD, C.BG), stroke_width=3.0, stroke_opacity=0.80)
-        b1 = _ch02_bullet_line("البنك المركزي يصدر العملة", TEAL, info_w, size=38)
-        b2 = _ch02_bullet_line("الوزارة تقدم الدعم التقني", GOLD, info_w, size=38)
-        info = rtl_stack(speaker_name, speaker_role, rule, b1, b2, buff=0.24, aligned_edge=RIGHT)
+        min_ring = Circle(radius=0.40, color=teal_c, fill_color=teal_c, fill_opacity=0.20, stroke_width=3.0)
+        min_ic = _ch02_icon("cpu-fill", TEAL, height=0.38)
+        min_badge = VGroup(min_ring, min_ic)
+        min_t1 = _ch02_lbl("الوزارة", max_width=3.05, color=TEAL, size=38, alignment="CENTER")
+        min_t2 = _ch02_lbl("دعم تقني", max_width=3.05, color=C.CREAM, size=38, alignment="CENTER")
+        min_in = VGroup(min_badge, min_t1, min_t2).arrange(DOWN, buff=0.12)
+        min_node = VGroup(min_box, min_in)
+
+        flow_row = rtl_row(cbi_node, min_node, buff=0.58)
+        ledger_arrow = Arrow(cbi_node.get_left(), min_node.get_right(), color=gold_c, buff=0.06, stroke_width=4.4)
+        flow_visual = VGroup(flow_row, ledger_arrow)
+
+        info = rtl_stack(speaker_name, speaker_role, flow_visual, buff=0.18, aligned_edge=RIGHT)
         grid.speaker_split(
             portrait,
             info,
             portrait_side="RIGHT",
-            buff=0.52,
+            buff=0.48,
             header_mob=hdr,
             gap=0.18,
         )
@@ -634,20 +1323,27 @@ class S16DigitalDinar(ShotScene):
             None,
             [
                 ("تقني", hdr, "rise"),
-                ("الدينار", info, "rise"),
+                ("الدينار", Group(speaker_name, speaker_role, cbi_node), "rise"),
                 ("الإلكتروني", portrait, "pop"),
-                ("البنك", None, "none"),
+                ("البنك", Group(ledger_arrow, min_node), "pop"),
                 ("المركزي", None, "none"),
             ],
         )
+        if getattr(self, "animate_mode", False):
+            self.play(
+                Indicate(coin_badge, scale_factor=1.18, color=gold_c),
+                ShowPassingFlash(ledger_arrow.copy().set_color(teal_c), time_width=0.5),
+                run_time=1.0,
+                rate_func=EASE.expressive,
+            )
 
 
 # ------------------------------------------------------------------ S17
 
 
 class S17Cash94(ShotScene):
-    """~94% of issued currency outside banks (Central Bank data, Sep 2026) with
-    3D RTL donut gauge, 3D horizontal share bars, and clean methodological note."""
+    """~94% of issued currency outside banks — 3D RTL donut gauge, sweeping share bars,
+    and concrete banknote-vs-bank ratio visual."""
 
     def construct(self):
         plate_mob = _ch02_plate(
@@ -681,23 +1377,18 @@ class S17Cash94(ShotScene):
             ],
             max_value=100.0,
             width=6.80,
-            bar_height=0.28,
+            bar_height=0.30,
             row_buff=0.26,
             label_size=38,
             is_percent=True,
         )
-        rule = Line(ORIGIN, LEFT * 6.80, color=ui_color(GOLD, C.BG), stroke_width=2.5, stroke_opacity=0.75)
-        caveat = ar_title(
-            "تداول يومي أم اكتناز؟",
-            size=38,
-            color=text_color(GOLD, C.BG),
-            max_width=6.80,
-            alignment="RIGHT",
-            max_lines=1,
-            strict_single_line=True,
-        )
-        left_col = rtl_stack(bars, rule, caveat, buff=0.26, aligned_edge=RIGHT)
-        grid.split(gauge, left_col, buff=0.52, header_mob=hdr, gap=0.18, equalize_heights=False)
+        cash_icons = VGroup(
+            *[_ch02_icon("cash-stack", CORAL, height=0.40) for _ in range(9)],
+            _ch02_icon("bank2", TEAL, height=0.40),
+        ).arrange(LEFT, buff=0.20)
+        caveat = _badge_pill("تداول يومي أم اكتناز؟", GOLD, width=6.80, height=0.62, size=38)
+        left_col = rtl_stack(bars, cash_icons, caveat, buff=0.24, aligned_edge=RIGHT)
+        grid.split(gauge, left_col, buff=0.50, header_mob=hdr, gap=0.18, equalize_heights=False)
         show(
             self,
             "S17",
@@ -706,13 +1397,19 @@ class S17Cash94(ShotScene):
             [
                 ("أيلول", hdr, "rise"),
                 ("حوالي", gauge, "pop"),
-                ("أربعة", bars.rows[0], "rise"),
-                ("وتسعين", bars.rows[1], "rise"),
-                ("العملة", None, "none"),
+                ("أربعة", bars.rows[0], "growx"),
+                ("وتسعين", bars.rows[1], "growx"),
+                ("العملة", cash_icons, "pop"),
                 ("المصدرة", None, "none"),
-                ("التداول", Group(rule, caveat), "pop"),
+                ("التداول", caveat, "pop"),
             ],
         )
+        if getattr(self, "animate_mode", False):
+            self.play(
+                LaggedStartMap(Indicate, cash_icons[:-1], scale_factor=1.18, color=ui_color(CORAL, C.BG), lag_ratio=0.07),
+                run_time=1.1,
+                rate_func=EASE.expressive,
+            )
 
 
 __all__ = [
