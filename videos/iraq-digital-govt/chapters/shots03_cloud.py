@@ -17,14 +17,17 @@ from functools import partial
 
 from episode_facts import NDC_LAUNCH_AR
 from manim import (
+    DEGREES,
     DOWN,
     LEFT,
     ORIGIN,
+    PI,
     RIGHT,
     UP,
     Arrow,
     Circle,
     Circumscribe,
+    Cylinder,
     DashedLine,
     Dot,
     Group,
@@ -32,7 +35,9 @@ from manim import (
     LaggedStart,
     LaggedStartMap,
     Line,
+    Prism,
     Rectangle,
+    Rotate,
     RoundedRectangle,
     ShowPassingFlash,
     VGroup,
@@ -263,11 +268,30 @@ class S18CloudPromise(ShotScene):
         streams = VGroup(s_top_l, s_top_r, s_mid_l, s_bot_l)
 
         map_stage = VGroup(iraq, streams, server_nodes)
-        inside = _ch03_lbl("داخل العراق", max_width=4.00, color=GOLD, size=42, alignment="CENTER")
-        map_col = VGroup(map_stage, inside).arrange(DOWN, buff=0.18)
+
+        # Native 3D Sovereign Cloud Server Tower (Prism chassis blades + Cylinder core)
+        blade_bot = Prism(dimensions=[1.38, 0.20, 0.62], fill_color=teal_c, fill_opacity=0.92, stroke_width=0)
+        blade_mid = Prism(dimensions=[1.22, 0.20, 0.56], fill_color=gold_c, fill_opacity=0.94, stroke_width=0)
+        blade_top = Prism(dimensions=[1.06, 0.20, 0.50], fill_color=sky_c, fill_opacity=0.90, stroke_width=0)
+        core_cyl = Cylinder(
+            radius=0.18,
+            height=0.28,
+            direction=UP,
+            fill_color=gold_c,
+            fill_opacity=0.96,
+            stroke_width=0,
+            resolution=(1, 18),
+        )
+        server_tower_3d = VGroup(core_cyl, blade_top, blade_mid, blade_bot).arrange(DOWN, buff=0.05)
+        server_tower_3d.rotate(20 * DEGREES, axis=RIGHT)
+        server_tower_3d.rotate(-18 * DEGREES, axis=UP)
+
+        inside = _ch03_lbl("داخل العراق", max_width=4.00, color=C.GOLD_LIGHT, size=42, alignment="CENTER")
+        tower_row = rtl_row(server_tower_3d, inside, buff=0.24)
+        map_col = VGroup(map_stage, tower_row).arrange(DOWN, buff=0.14)
 
         # LEFT: Concrete Sovereign Cloud & Shield Context (uncircled 1.33x inline icon + vertically centered text)
-        col_title = _ch03_lbl("السحابة والبيانات", max_width=4.80, color=TEAL, size=42, alignment="RIGHT")
+        col_title = _ch03_lbl("السحابة والبيانات", max_width=4.80, color=C.CREAM, size=42, alignment="RIGHT")
         shield_ic = _ch03_icon("shield-lock-fill", TEAL, paired_text=col_title)
         top_hdr = rtl_row(shield_ic, col_title, buff=0.22)
         rule = Line(ORIGIN, LEFT * 5.60, color=teal_c, stroke_width=3.0, stroke_opacity=0.82)
@@ -295,7 +319,7 @@ class S18CloudPromise(ShotScene):
                 ("توطين", hdr, "rise"),
                 ("البيانات", pillars, "rise"),
                 ("داخل", iraq, "draw"),
-                ("البلد", Group(streams, server_nodes, inside), "pop"),
+                ("البلد", Group(streams, server_nodes, tower_row), "pop"),
                 ("سحابة", None, "none"),
                 ("حماية", None, "none"),
             ],
@@ -312,7 +336,8 @@ class S18CloudPromise(ShotScene):
             )
             self.play(
                 Indicate(shield_ic, scale_factor=1.15, color=coral_c),
-                run_time=0.7,
+                Rotate(server_tower_3d, angle=PI / 4, axis=UP),
+                run_time=0.8,
                 rate_func=EASE.standard,
             )
 

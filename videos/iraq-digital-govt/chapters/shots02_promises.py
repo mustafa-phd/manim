@@ -123,7 +123,7 @@ def _editorial_context(
     """Concise unboxed RTL editorial context column paired with a primary concrete visual."""
     col = ui_color(accent, C.BG)
     inner_w = width - 0.34
-    head_mob = _ch02_lbl(heading, max_width=inner_w, color=col, size=heading_size, alignment="RIGHT")
+    head_mob = _ch02_lbl(heading, max_width=inner_w, color=C.GOLD_LIGHT, size=heading_size, alignment="RIGHT")
     rule = Line(ORIGIN, LEFT * inner_w, color=col, stroke_width=3.0, stroke_opacity=0.82)
     parts = [head_mob, rule]
     for text, b_col in bullets:
@@ -145,7 +145,7 @@ def _editorial_context(
 def _badge_pill(text: str, accent: str, *, width: float = 3.20, height: float = 0.78, size: int = 38) -> VGroup:
     """High-contrast >=38pt UI status badge for device screens and diagrams."""
     col = ui_color(accent, C.BG)
-    lbl = _ch02_lbl(text, max_width=width - 0.36, color=col, size=size, alignment="CENTER")
+    lbl = _ch02_lbl(text, max_width=width - 0.36, color=C.CREAM, size=size, alignment="CENTER")
     pill_h = max(float(height), float(lbl.height) + 0.24)
     bg = RoundedRectangle(
         corner_radius=min(pill_h * 0.45, 0.36),
@@ -244,12 +244,12 @@ def _build_iraqpass_phone() -> VGroup:
         corner_radius=0.16,
         width=3.32,
         height=0.96,
-        fill_color="#162A4A",
+        fill_color="#0D192E",
         fill_opacity=0.96,
         stroke_color=teal_c,
         stroke_width=2.0,
     )
-    id_title = _ch02_lbl("عراق باس", max_width=2.55, color=GOLD, size=38, alignment="RIGHT")
+    id_title = _ch02_lbl("عراق باس", max_width=2.55, color=C.GOLD_LIGHT, size=38, alignment="RIGHT")
     id_icon = _ch02_icon("fingerprint", GOLD, height=max(0.42, float(id_title.height) * 1.33))
     id_row = rtl_row(id_icon, id_title, buff=0.14).align_to(id_bg, ORIGIN)
 
@@ -397,10 +397,10 @@ class S09IraqPass(ShotScene):
 
     def construct(self):
         plate_mob = _ch02_plate(
-            "fingerprint_macro_crop.jpg",
+            "ch08_10/s86_digital_sovereignty_center.jpg",
             darken=0.34,
             tint=0.28,
-            focus=(0.45, 0.48),
+            focus=(0.48, 0.48),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
@@ -1261,9 +1261,9 @@ class S16DigitalDinar(ShotScene):
 
     def construct(self):
         plate_mob = _ch02_plate(
-            "extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg",
-            darken=0.34,
-            tint=0.28,
+            "ch11_14/s101_central_bank_monetary.jpg",
+            darken=0.24,
+            tint=0.30,
             focus=(0.50, 0.45),
         )
         grid = rtl_grid()
@@ -1302,7 +1302,7 @@ class S16DigitalDinar(ShotScene):
         speaker_role = _ch02_scaled_lbl(
             "المستشار الاقتصادي لرئيس الوزراء",
             max_width=info_w,
-            color=GOLD,
+            color=C.GOLD_LIGHT,
             size=23,
             alignment="RIGHT",
         )
@@ -1319,7 +1319,7 @@ class S16DigitalDinar(ShotScene):
             stroke_width=2.6,
         )
         cbi_bar = Line(ORIGIN, LEFT * 1.40, color=gold_c, stroke_width=3.6, stroke_opacity=0.92)
-        cbi_t1 = _ch02_scaled_lbl("البنك المركزي", max_width=2.68, color=GOLD, size=25, alignment="CENTER")
+        cbi_t1 = _ch02_scaled_lbl("البنك المركزي", max_width=2.68, color=C.GOLD_LIGHT, size=25, alignment="CENTER")
         cbi_t2 = _ch02_scaled_lbl("إصدار العملة", max_width=2.68, color=C.CREAM, size=22, alignment="CENTER")
         cbi_in = VGroup(cbi_bar, cbi_t1, cbi_t2).arrange(DOWN, buff=0.16)
         cbi_node = VGroup(cbi_box, cbi_in)
@@ -1334,7 +1334,7 @@ class S16DigitalDinar(ShotScene):
             stroke_width=2.6,
         )
         min_bar = Line(ORIGIN, LEFT * 1.60, color=teal_c, stroke_width=3.6, stroke_opacity=0.92)
-        min_t1 = _ch02_scaled_lbl("وزارة الاقتصاد الرقمي", max_width=3.34, color=TEAL, size=22, alignment="CENTER")
+        min_t1 = _ch02_scaled_lbl("وزارة الاقتصاد الرقمي", max_width=3.34, color=C.CREAM, size=22, alignment="CENTER")
         min_t2 = _ch02_scaled_lbl("دعم تقني فقط", max_width=3.34, color=C.CREAM, size=22, alignment="CENTER")
         min_in = VGroup(min_bar, min_t1, min_t2).arrange(DOWN, buff=0.16)
         min_node = VGroup(min_box, min_in)
@@ -1469,7 +1469,10 @@ class S17Cash94(ShotScene):
 
 def _legacy_ch02_manifest_plates() -> tuple[str, ...]:
     """Superseded manifest plates retained for parallel-safe manifest integrity."""
-    return ("ch11_14/baghdad_night.jpg",)
+    return (
+        "ch11_14/baghdad_night.jpg",
+        "ch02_04/fingerprint_macro_crop.jpg",
+    )
 
 
 __all__ = [

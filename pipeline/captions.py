@@ -42,7 +42,6 @@ NON_SPEECH_CUES_AR: tuple[str, ...] = (
     "[تصفيق]",
     "[صمت]",
 )
-_NON_SPEECH_CUE_RE = re.compile(r"^\[[^\[\]]+\]$")
 
 WEBVTT_CUE_SETTINGS = "line:85% align:center"
 WEBVTT_STYLE_BLOCK = (
@@ -110,12 +109,6 @@ def visible_len(text: str) -> int:
 
 def contains_arabic(text: str) -> bool:
     return bool(_ARABIC_RE.search(text))
-
-
-def is_non_speech_cue(text: str) -> bool:
-    """Return True if text is a WCAG 2.2 SC 1.2.2 bracketed non-speech sound cue."""
-    cleaned = " ".join(strip_bidi_controls(text).split())
-    return bool(cleaned and _NON_SPEECH_CUE_RE.match(cleaned))
 
 
 def apply_rtl_marks(line: str) -> str:
@@ -512,6 +505,35 @@ def validate(
 
 def _parse_ts(h, m, s, ms):
     return (int(h) if h else 0) * 3600 + int(m) * 60 + int(s) + int(ms) / 1000.0
+
+
+def parse_srt_timestamp_seconds(ts: str) -> float:
+    """Parse an SRT/VTT timestamp (`HH:MM:SS,mmm` or `HH:MM:SS.mmm`) to float seconds."""
+    m = re.match(r"^(\d{2}):(\d{2}):(\d{2})[,.](\d{3})$", str(ts).strip())
+    if not m:
+        raise ValueError(f"Invalid SRT/VTT timestamp: {ts!r}")
+    return _parse_ts(m.group(1), m.group(2), m.group(3), m.group(4))
+
+
+def validate_vtt_headers(vtt_text: str, expected_language: str = "en") -> list[str]:
+    """Verify WebVTT header block (`WEBVTT`, `Kind: captions`, `Language: <lang>`) & timed cues."""
+    errors: list[str] = []
+    lines = [ln.rstrip("\r") for ln in vtt_text.splitlines()]
+    if not lines or lines[0].strip() != "WEBVTT":
+        errors.append("WebVTT must begin with 'WEBVTT'.")
+    headers: list[str] = []
+    idx = 1
+    while idx < len(lines) and lines[idx].strip() != "":
+        headers.append(lines[idx].strip())
+        idx += 1
+    if "Kind: captions" not in headers:
+        errors.append("WebVTT missing required 'Kind: captions' header.")
+    if f"Language: {expected_language}" not in headers:
+        errors.append(f"WebVTT missing required 'Language: {expected_language}' header.")
+    timing_lines = [ln.strip() for ln in lines[idx:] if _TS_RE.search(ln.strip())]
+    if not timing_lines:
+        errors.append("WebVTT contains zero timed cues.")
+    return errors
 
 
 def parse_subtitles(text: str):

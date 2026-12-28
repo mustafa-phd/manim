@@ -42,7 +42,7 @@ try:
         resolve_episode_script_path,
     )
     from pipeline import captions as _canonical_captions
-    from pipeline.common import _safe_ffmpeg_io_path
+    from pipeline.common import _safe_ffmpeg_io_path, run_subprocess
 except ImportError:
     from episode import (
         DEFAULT_EPISODE_SLUG,
@@ -55,7 +55,7 @@ except ImportError:
         resolve_episode_script_path,
     )
     import captions as _canonical_captions
-    from common import _safe_ffmpeg_io_path
+    from common import _safe_ffmpeg_io_path, run_subprocess
 
 DIST_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
 _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
@@ -273,25 +273,7 @@ def format_vtt(
     return "\n".join(out)
 
 
-def validate_vtt_headers(vtt_text: str, expected_language: str = "en") -> list[str]:
-    """Verify WebVTT header block (`WEBVTT`, `Kind: captions`, `Language: <lang>`) & cues."""
-    errors: list[str] = []
-    lines = [ln.rstrip("\r") for ln in vtt_text.splitlines()]
-    if not lines or lines[0].strip() != "WEBVTT":
-        errors.append("WebVTT must begin with 'WEBVTT'.")
-    headers: list[str] = []
-    idx = 1
-    while idx < len(lines) and lines[idx].strip() != "":
-        headers.append(lines[idx].strip())
-        idx += 1
-    if "Kind: captions" not in headers:
-        errors.append("WebVTT missing required 'Kind: captions' header.")
-    if f"Language: {expected_language}" not in headers:
-        errors.append(f"WebVTT missing required 'Language: {expected_language}' header.")
-    timing_lines = [ln.strip() for ln in lines[idx:] if _VTT_TIMING_RE.match(ln.strip())]
-    if not timing_lines:
-        errors.append("WebVTT contains zero timed cues.")
-    return errors
+validate_vtt_headers = _canonical_captions.validate_vtt_headers
 
 
 def verify_caption_sync(
@@ -329,25 +311,15 @@ def verify_caption_sync(
 
 
 def _strip_bidi(text: str) -> str:
-    return _BIDI_CONTROL_RE.sub("", text).strip()
+    return _canonical_captions.strip_bidi_controls(text).strip()
 
 
-def parse_srt_timestamp_seconds(ts: str) -> float:
-    """Parse an SRT/VTT timestamp (`HH:MM:SS,mmm` or `HH:MM:SS.mmm`) to float seconds."""
-    m = re.match(r"^(\d{2}):(\d{2}):(\d{2})[,.](\d{3})$", ts.strip())
-    if not m:
-        raise ValueError(f"Invalid SRT/VTT timestamp: {ts!r}")
-    hh, mm, ss, ms = int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4))
-    return hh * 3600 + mm * 60 + ss + ms / 1000.0
+parse_srt_timestamp_seconds = _canonical_captions.parse_srt_timestamp_seconds
 
 
 def format_srt_timestamp(seconds: float) -> str:
     """Format non-negative seconds as canonical SRT timestamp `HH:MM:SS,mmm`."""
-    ms = max(0, int(round(seconds * 1000)))
-    hh, ms = divmod(ms, 3_600_000)
-    mm, ms = divmod(ms, 60_000)
-    ss, ms = divmod(ms, 1000)
-    return f"{hh:02d}:{mm:02d}:{ss:02d},{ms:03d}"
+    return _canonical_captions.ts(max(0.0, float(seconds)), ",")
 
 
 def _best_two_line_wrap(words: Sequence[str], max_cpl: int = 42) -> list[str] | None:
@@ -1881,7 +1853,7 @@ def verify_master_export(
 
     cmd = ["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-i", safe_path]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=timeout)
+        proc = run_subprocess(cmd, check=False, timeout=timeout)
     except subprocess.TimeoutExpired:
         return _fail(f"ffprobe timed out after {timeout}s on {path}.", "Inspect the container for corruption or increase --timeout for very large files.", {"ffprobe_timeout": False})
     except FileNotFoundError:

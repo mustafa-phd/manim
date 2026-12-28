@@ -29,6 +29,7 @@ from pathlib import Path
 
 from episode_facts import CABINET_DECISION_AR, GTMI_IRAQ_SCORE
 from manim import (
+    DEGREES,
     DOWN,
     LEFT,
     PI,
@@ -38,6 +39,7 @@ from manim import (
     Circle,
     Circumscribe,
     Create,
+    Cylinder,
     DashedLine,
     DashedVMobject,
     Dot,
@@ -50,6 +52,7 @@ from manim import (
     LaggedStart,
     Line,
     Polygon,
+    Prism,
     RegularPolygon,
     Rotate,
     RoundedRectangle,
@@ -219,22 +222,39 @@ def _ministry_governance_hub(height: float = 2.80):
     conduits.lint_ignore = True
     nodes.lint_ignore = True
 
-    # 3-tier stepped Mesopotamian architectural plinth anchoring the institutional hub
-    tier1 = RoundedRectangle(
-        width=r_outer * 1.15, height=0.11, corner_radius=0.03,
-        fill_color=TEAL, fill_opacity=0.90, stroke_width=0,
+    # Native 3D 3-tier stepped Mesopotamian architectural plinth + sovereign cylinder core
+    tier1 = Prism(
+        dimensions=[r_outer * 1.15, 0.16, 0.44],
+        fill_color=TEAL,
+        fill_opacity=0.92,
+        stroke_width=0,
     )
-    tier2 = RoundedRectangle(
-        width=r_outer * 1.55, height=0.12, corner_radius=0.03,
-        fill_color=GOLD, fill_opacity=0.92, stroke_width=0,
+    tier2 = Prism(
+        dimensions=[r_outer * 1.55, 0.18, 0.56],
+        fill_color=GOLD,
+        fill_opacity=0.94,
+        stroke_width=0,
     )
-    tier3 = RoundedRectangle(
-        width=r_outer * 1.95, height=0.13, corner_radius=0.03,
-        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.95, stroke_color=GOLD, stroke_width=2.0,
+    tier3 = Prism(
+        dimensions=[r_outer * 1.95, 0.20, 0.70],
+        fill_color=C.SURFACE_ELEVATED,
+        fill_opacity=0.96,
+        stroke_width=0,
     )
-    plinth = VGroup(tier1, tier2, tier3).arrange(DOWN, buff=0.04)
+    core_cyl = Cylinder(
+        radius=0.14,
+        height=0.22,
+        direction=UP,
+        fill_color=GOLD,
+        fill_opacity=0.95,
+        stroke_width=0,
+        resolution=(1, 18),
+    )
+    plinth = VGroup(core_cyl, tier1, tier2, tier3).arrange(DOWN, buff=0.03)
+    plinth.rotate(20 * DEGREES, axis=RIGHT)
+    plinth.rotate(-14 * DEGREES, axis=UP)
     orbit_core = Group(rings, conduits, nodes, medallion)
-    plinth.next_to(orbit_core, DOWN, buff=0.14)
+    plinth.next_to(orbit_core, DOWN, buff=0.12)
 
     hub = Group(orbit_core, plinth)
     hub.medallion = medallion
@@ -603,7 +623,7 @@ class S01Hook(ShotScene):
     PRIMARY_PLATE = "baghdad_clean.jpg"
 
     def build(self):
-        plate = _plate(S01Hook.PRIMARY_PLATE, darken=0.34, tint=0.30)
+        plate = _plate(S01Hook.PRIMARY_PLATE, darken=0.34, tint=0.30, anchor_3d=True)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "وزارة الاقتصاد الرقمي",
@@ -616,7 +636,7 @@ class S01Hook(ShotScene):
         ministry_name = ar_title(
             "خطوة نحو دولة رقمية حديثة",
             size=40,
-            color=GOLD,
+            color=C.GOLD_LIGHT,
             max_width=7.45,
             alignment="RIGHT",
             max_lines=1,
@@ -724,6 +744,7 @@ class S01Hook(ShotScene):
                 pop_in(vision_line, shift=UP * 0.16),
                 Flash(progress_bar.fulcrum.get_center(), color=GOLD, line_length=0.22, num_lines=10),
                 ShowPassingFlash(hub.inner_frame.copy().set_color(C.CREAM), time_width=0.45),
+                Rotate(hub.plinth, angle=PI / 6, axis=UP, rate_func=linear),
                 Rotate(hub.outer_ring, angle=PI / 4, rate_func=linear),
                 Rotate(hub.arcs, angle=-PI / 6, rate_func=linear),
                 plate.animate.scale(1.02),

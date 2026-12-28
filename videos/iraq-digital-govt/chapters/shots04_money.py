@@ -159,11 +159,11 @@ def _pill_badge(
     """High-contrast horizontal alert/takeaway pill with optional 1.33x icon aligned on center_y."""
     col = ui_color(accent, C.BG)
     if icon_name:
-        lbl = _ch04_lbl(text, max_width=max_width - 1.15, color=accent, size=38, alignment="RIGHT")
+        lbl = _ch04_lbl(text, max_width=max_width - 1.15, color=C.CREAM, size=38, alignment="RIGHT")
         ico = _ch04_icon(icon_name, accent, height=max(0.42, float(lbl.height) * 1.33))
         inner = rtl_row(ico, lbl, buff=0.22)
     else:
-        lbl = _ch04_lbl(text, max_width=max_width - 0.56, color=accent, size=38, alignment="CENTER")
+        lbl = _ch04_lbl(text, max_width=max_width - 0.56, color=C.CREAM, size=38, alignment="CENTER")
         inner = lbl
     pill_w = max(float(inner.width) + 0.64, min(max_width, float(inner.width) + 0.72))
     pill_h = max(height, float(inner.height) + 0.24)
@@ -544,7 +544,7 @@ class S24SocialAds(ShotScene):
 
     def construct(self):
         plate_mob = _ch04_plate(
-            "ch05_07/s47_parliament_attendance_261.jpg",
+            "ch11_14/baghdad_view_crop.jpg",
             darken=0.36,
             tint=0.28,
             focus=(0.50, 0.45),
@@ -579,7 +579,7 @@ class S24SocialAds(ShotScene):
         speaker_sub = _ch04_scaled_lbl(
             "عضو مجلس النواب — تصريح 7 كانون الأول",
             max_width=info_w,
-            color=GOLD,
+            color=C.GOLD_LIGHT,
             size=22,
             alignment="RIGHT",
         )
@@ -600,7 +600,7 @@ class S24SocialAds(ShotScene):
             _ch04_brand_icon("instagram", "#FF6B9D", height=0.38),
             _ch04_brand_icon("tiktok", "#25F4EE", height=0.38),
         ).arrange(LEFT, buff=0.38)
-        src_t1 = _ch04_scaled_lbl("إعلانات المنصات", max_width=2.68, color=GOLD, size=23, alignment="CENTER")
+        src_t1 = _ch04_scaled_lbl("إعلانات المنصات", max_width=2.68, color=C.GOLD_LIGHT, size=23, alignment="CENTER")
         src_t2 = _ch04_scaled_lbl("تمويل داخل العراق", max_width=2.68, color=C.CREAM, size=20, alignment="CENTER")
         src_in = VGroup(brand_logos, src_t1, src_t2).arrange(DOWN, buff=0.12)
         src_node = VGroup(src_bg, src_in)
@@ -624,7 +624,7 @@ class S24SocialAds(ShotScene):
             stroke_width=2.4,
         )
         offshore_bar = Line(ORIGIN, LEFT * 1.25, color=coral_c, stroke_width=3.4, stroke_opacity=0.92)
-        offshore_t1 = _ch04_scaled_lbl("خارج العراق", max_width=2.64, color=CORAL, size=23, alignment="CENTER")
+        offshore_t1 = _ch04_scaled_lbl("خارج العراق", max_width=2.64, color=C.CREAM, size=23, alignment="CENTER")
         offshore_t2 = _ch04_scaled_lbl("بلا مكاتب محلية", max_width=2.64, color=C.CREAM, size=20, alignment="CENTER")
         offshore_in = VGroup(offshore_bar, offshore_t1, offshore_t2).arrange(DOWN, buff=0.14)
         offshore = VGroup(offshore_bg, offshore_in)
@@ -850,9 +850,9 @@ class S27SavingClaim(ShotScene):
 
     def construct(self):
         plate_mob = _ch04_plate(
-            "ch02_04/boardroom.jpg",
-            darken=0.38,
-            tint=0.28,
+            "extra-sources/s27-vault-door-commons-joe-mabel.jpg",
+            darken=0.26,
+            tint=0.30,
             focus=(0.50, 0.48),
         )
         grid = rtl_grid()
@@ -885,7 +885,7 @@ class S27SavingClaim(ShotScene):
         speaker_sub = _ch04_scaled_lbl(
             "تصريح 10 كانون الأول",
             max_width=info_w,
-            color=GOLD,
+            color=C.GOLD_LIGHT,
             size=23,
             alignment="RIGHT",
         )
@@ -904,7 +904,7 @@ class S27SavingClaim(ShotScene):
         save_bar = Line(ORIGIN, LEFT * 1.25, color=gold_c, stroke_width=3.4, stroke_opacity=0.92)
         save_in = VGroup(
             save_bar,
-            _ch04_scaled_lbl("توفير إداري", max_width=2.56, color=GOLD, size=25, alignment="CENTER"),
+            _ch04_scaled_lbl("توفير إداري", max_width=2.56, color=C.GOLD_LIGHT, size=25, alignment="CENTER"),
             _ch04_scaled_lbl("خفض نفقات", max_width=2.56, color=C.CREAM, size=21, alignment="CENTER"),
         ).arrange(DOWN, buff=0.14)
         save_chip = VGroup(save_bg, save_in)
@@ -923,7 +923,7 @@ class S27SavingClaim(ShotScene):
         rev_bar = Line(ORIGIN, LEFT * 1.25, color=coral_c, stroke_width=3.4, stroke_opacity=0.92)
         rev_in = VGroup(
             rev_bar,
-            _ch04_scaled_lbl("إيراد جديد", max_width=2.56, color=CORAL, size=25, alignment="CENTER"),
+            _ch04_scaled_lbl("إيراد جديد", max_width=2.56, color=C.CREAM, size=25, alignment="CENTER"),
             _ch04_scaled_lbl("دخل للخزينة", max_width=2.56, color=C.CREAM, size=21, alignment="CENTER"),
         ).arrange(DOWN, buff=0.14)
         rev_chip = VGroup(rev_bg, rev_in)
@@ -1118,8 +1118,11 @@ class S29TheMath(ShotScene):
             row_buff=0.16,
             label_size=38,
         )
+        for _row in bars.rows:
+            if getattr(_row, "value_mob", None) is not None:
+                _row.value_mob.set_color(C.CREAM)
         formula_pill = _pill_badge(
-            f"الضريبة الفعلية: {PROFIT_TAX_LOW_MILLIONS} – {PROFIT_TAX_HIGH_MILLIONS} مليون دولار",
+            f"ضريبة الأرباح: {PROFIT_TAX_LOW_MILLIONS} إلى {PROFIT_TAX_HIGH_MILLIONS} مليون دولار",
             icon_name="graph-up-arrow",
             accent=TEAL,
             max_width=11.20,

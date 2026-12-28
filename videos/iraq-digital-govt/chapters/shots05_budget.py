@@ -739,8 +739,8 @@ class S34CustomsAlone(ShotScene):
         # Primary + Secondary fiscal readouts on LEFT of crane visual
         iqd_num = bignum(CUSTOMS_REVENUE_IQD_RANGE_AR.split()[0], size=72, color=GOLD)
         iqd_unit = ar_title("تريليون · كمارك 2025", size=38, color=CREAM, max_width=5.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        usd_num = bignum(f"+${CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}B", size=56, color=TEAL)
-        usd_unit = ar_title("مليار دولار", size=38, color=CREAM, max_width=3.2, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        usd_num = bignum(f"+{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}", size=56, color=TEAL)
+        usd_unit = ar_title("مليار دولار", size=38, color=CREAM, max_width=3.6, alignment="RIGHT", max_lines=1, strict_single_line=True)
         usd_row = rtl_row(usd_num, usd_unit, buff=0.22)
         metrics_stack = rtl_stack(iqd_num, iqd_unit, _hairline(5.4, GOLD, 0.45), usd_row, buff=0.22, aligned_edge=RIGHT)
         metrics_col = rtl_row(_accent_rail(float(metrics_stack.height) + 0.18, GOLD, width=0.10), metrics_stack, buff=0.26)
@@ -887,37 +887,37 @@ class S36WhyMinistry(ShotScene):
         fulcrum = Circle(radius=0.15, fill_color=_SURFACE_DARK, fill_opacity=1.0, stroke_color=GOLD, stroke_width=3.2).next_to(pillar.get_top(), ORIGIN, buff=0)
 
         # Tilted beam (heavier on LEFT = "ليس الثاني")
-        beam_l = fulcrum.get_center() + LEFT * 0.68 + DOWN * 0.18
-        beam_r = fulcrum.get_center() + RIGHT * 0.68 + UP * 0.18
+        beam_l = fulcrum.get_center() + LEFT * 0.56 + DOWN * 0.16
+        beam_r = fulcrum.get_center() + RIGHT * 0.56 + UP * 0.16
         beam = Line(beam_l, beam_r, color=GOLD, stroke_width=4.0)
         pan_l = VGroup(
-            Line(beam_l, beam_l + DOWN * 0.50, color=CORAL, stroke_width=2.0),
-            Arc(radius=0.24, start_angle=math.pi, angle=math.pi, stroke_color=CORAL, stroke_width=3.6).next_to(beam_l + DOWN * 0.56, ORIGIN, buff=0),
-            Dot(beam_l + DOWN * 0.50, radius=0.09, color=CORAL),
+            Line(beam_l, beam_l + DOWN * 0.48, color=CORAL, stroke_width=2.0),
+            Arc(radius=0.22, start_angle=math.pi, angle=math.pi, stroke_color=CORAL, stroke_width=3.6).next_to(beam_l + DOWN * 0.54, ORIGIN, buff=0),
+            Dot(beam_l + DOWN * 0.48, radius=0.085, color=CORAL),
         )
         pan_r = VGroup(
-            Line(beam_r, beam_r + DOWN * 0.50, color=TEAL, stroke_width=2.0),
-            Arc(radius=0.24, start_angle=math.pi, angle=math.pi, stroke_color=TEAL, stroke_width=3.6).next_to(beam_r + DOWN * 0.56, ORIGIN, buff=0),
-            Dot(beam_r + DOWN * 0.50, radius=0.075, color=TEAL),
+            Line(beam_r, beam_r + DOWN * 0.48, color=TEAL, stroke_width=2.0),
+            Arc(radius=0.22, start_angle=math.pi, angle=math.pi, stroke_color=TEAL, stroke_width=3.6).next_to(beam_r + DOWN * 0.54, ORIGIN, buff=0),
+            Dot(beam_r + DOWN * 0.48, radius=0.072, color=TEAL),
         )
         beam_assembly = VGroup(beam, pan_l, pan_r)
         scale_prop = VGroup(base, pillar, beam_assembly, fulcrum)
 
         # Primary RIGHT (TEAL)
-        r_head = ar_title("العائد الضريبي", size=40, color=TEAL, max_width=4.05, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        r_head = ar_title("العائد الضريبي", size=40, color=CREAM, max_width=4.05, alignment="RIGHT", max_lines=1, strict_single_line=True)
         r_b1 = _bullet_line("عائد مفيد", TEAL, max_width=4.05, size=38)
         r_b2 = _bullet_line("يحتاج منهجية", TEAL, max_width=4.05, size=38)
         r_stack = rtl_stack(r_head, _hairline(3.5, TEAL, 0.5), r_b1, r_b2, buff=0.26, aligned_edge=RIGHT)
         right_col = rtl_row(_accent_rail(float(r_stack.height) + 0.16, TEAL, width=0.10), r_stack, buff=0.14)
 
         # Secondary LEFT (CORAL)
-        l_head = ar_title("ليس الثاني", size=40, color=CORAL, max_width=4.74, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        l_head = ar_title("ليس الثاني", size=40, color=CREAM, max_width=4.74, alignment="RIGHT", max_lines=1, strict_single_line=True)
         l_b1 = _bullet_line("أقل من نصف يوم", CORAL, max_width=4.74, size=38)
         l_b2 = _bullet_line("بعيد عن الكمارك", CORAL, max_width=4.74, size=38)
         l_stack = rtl_stack(l_head, _hairline(3.9, CORAL, 0.5), l_b1, l_b2, buff=0.26, aligned_edge=RIGHT)
         left_col = rtl_row(_accent_rail(float(l_stack.height) + 0.16, CORAL, width=0.09), l_stack, buff=0.14)
 
-        split = rtl_row(right_col, scale_prop, left_col, buff=0.12)
+        split = rtl_row(right_col, scale_prop, left_col, buff=0.26)
         verdict = _takeaway_strip("هل تحتاج هذه النتيجة وزارة مستقلة؟", GOLD, width=11.10)
         body = rtl_stack(split, verdict, buff=0.30, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.20)

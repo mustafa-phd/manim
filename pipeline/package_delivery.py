@@ -11,7 +11,6 @@ and structured manifest.json.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import shutil
 import struct
@@ -21,7 +20,7 @@ from pathlib import Path
 
 try:
     from pipeline.captions import parse_subtitle_end_seconds as parse_subtitle_end_seconds
-    from pipeline.common import _safe_ffmpeg_io_path
+    from pipeline.common import _safe_ffmpeg_io_path, run_subprocess, sha256_file
     from pipeline.episode import (
         DEFAULT_FFPROBE_TIMEOUT,
         parse_chapters_file,
@@ -29,7 +28,7 @@ try:
     )
 except ImportError:
     from captions import parse_subtitle_end_seconds as parse_subtitle_end_seconds  # type: ignore[no-redef]
-    from common import _safe_ffmpeg_io_path
+    from common import _safe_ffmpeg_io_path, run_subprocess, sha256_file
     from episode import (
         DEFAULT_FFPROBE_TIMEOUT,
         parse_chapters_file,
@@ -251,7 +250,7 @@ def strip_c2pa_metadata(
         # If ffmpeg is available and this is a video/audio MP4/MOV, verify/remux cleanly if needed
         if stripped and ext in {".mp4", ".mov", ".m4v", ".m4a"} and shutil.which("ffmpeg"):
             tmp_remux = dst.with_name(f".{dst.stem}_c2pa_clean{dst.suffix}")
-            proc = subprocess.run(
+            proc = run_subprocess(
                 [
                     "ffmpeg", "-hide_banner", "-v", "error", "-y",
                     "-i", _safe_ffprobe_path(dst),
@@ -259,8 +258,6 @@ def strip_c2pa_metadata(
                     "-movflags", "+faststart",
                     _safe_ffprobe_path(tmp_remux),
                 ],
-                capture_output=True,
-                text=True,
                 check=False,
                 timeout=timeout,
             )
@@ -285,11 +282,7 @@ def is_media_file(path: str | Path) -> bool:
 
 
 def sha256(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    return sha256_file(path)
 
 
 def ensure_ffprobe():
@@ -311,7 +304,7 @@ def media_facts(path, timeout: float = DEFAULT_FFPROBE_TIMEOUT):
     ffprobe_bin = ensure_ffprobe()
     safe_path = _safe_ffprobe_path(path)
     try:
-        p = subprocess.run(
+        p = run_subprocess(
             [
                 ffprobe_bin,
                 "-v",
@@ -323,8 +316,7 @@ def media_facts(path, timeout: float = DEFAULT_FFPROBE_TIMEOUT):
                 "-i",
                 safe_path,
             ],
-            capture_output=True,
-            text=True,
+            check=False,
             timeout=timeout,
         )
     except FileNotFoundError as exc:
