@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from functools import partial
 import math
+from pathlib import Path
 
 from episode_facts import (
     FEASIBILITY_STUDY_PAGES_AR,
@@ -32,6 +33,7 @@ from manim import (
     Circle,
     Dot,
     Group,
+    ImageMobject,
     Indicate,
     LaggedStart,
     Line,
@@ -73,7 +75,7 @@ from chapters.shots11_data import (
     _v_divider,
 )
 from components import ShotScene
-from components.badges import bignum, fit_arabic_text
+from components.badges import bignum, fit_arabic_text, paired_icon_height
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.shot_helpers import (
     _hdr_kw,
@@ -1362,8 +1364,22 @@ class S124EndBridge(ShotScene):
         sep.next_to(plaques_row, DOWN, buff=0.34)
         sep.align_to([5.69, 0, 0], RIGHT)
 
-        promise_sub = fit_width(big("ملف بوابة أور وعراق باس خطوة بخطوة", size=38, color=C.TEAL_LIGHT), 9.2)
-        promise_sub.next_to(sep, DOWN, buff=0.22)
+        promise_sub_txt = fit_arabic_text(
+            "بوابة أور وعراق باس خطوة بخطوة",
+            max_width=9.40,
+            size=38,
+            color=C.TEAL_LIGHT,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        ur_logo_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "ur_portal.png"
+        ur_logo = ImageMobject(str(ur_logo_path))
+        ur_logo.scale_to_fit_height(paired_icon_height(promise_sub_txt, min_height=0.42))
+        ur_logo.lint_ignore = True
+        promise_sub = Group(promise_sub_txt, ur_logo).arrange(RIGHT, buff=0.22)
+        promise_sub.next_to(sep, DOWN, buff=0.24)
         promise_sub.align_to([5.69, 0, 0], RIGHT)
         clamp_safe(promise_sub)
 
