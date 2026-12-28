@@ -459,3 +459,72 @@ def test_subprocess_timeouts_and_canonical_pipeline_dedup():
     assert thumbnail_gen._atomic_write_text is common._atomic_write_text
 
 
+def test_smpte_clamp_row_equalization_and_shot_scene_strict_lint():
+    from manim import DOWN, RIGHT, Group, Rectangle, ThreeDScene
+    from components.cards import compare_card, glass_card
+    from components.layout import (
+        MOBILE_CAPTION_FLOOR_Y,
+        SAFE_X,
+        SAFE_Y,
+        LayoutOverflowError,
+        RTLGrid,
+        clamp_safe,
+    )
+    from components.sync import LayoutLintError, ShotScene, SyncedChapterScene
+
+    # 1. clamp_safe defaults bottom floor to MOBILE_CAPTION_FLOOR_Y (-2.55)
+    low_box = Rectangle(width=2.0, height=1.0).move_to([0.0, -3.5, 0.0])
+    clamp_safe(low_box)
+    assert low_box.get_bottom()[1] >= MOBILE_CAPTION_FLOOR_Y - 1e-3
+    assert low_box.get_top()[1] <= SAFE_Y + 1e-3
+
+    # 2. Hard SMPTE enforcement raises LayoutOverflowError when MIN_FONT_SIZE prevents shrinking
+    wide_cards = Group(
+        glass_card("عنوان أول طويل نسبياً", body="تفاصيل البطاقة الأولى", width=6.2, min_height=1.6),
+        glass_card("عنوان ثاني طويل نسبياً", body="تفاصيل البطاقة الثانية", width=6.2, min_height=1.6),
+    ).arrange(RIGHT, buff=0.5)
+    with pytest.raises(LayoutOverflowError):
+        clamp_safe(wide_cards)
+
+    grid = RTLGrid()
+    with pytest.raises(LayoutOverflowError):
+        grid.place_in_body(wide_cards.copy())
+
+    tall_stack = Group(
+        glass_card("بطاقة أولى", body="سطر أول من المحتوى", width=4.8, min_height=3.2),
+        glass_card("بطاقة ثانية", body="سطر ثاني من المحتوى", width=4.8, min_height=3.2),
+    ).arrange(DOWN, buff=0.4)
+    with pytest.raises(LayoutOverflowError):
+        clamp_safe(tall_stack)
+
+    # 3. Automatic sibling row height equalization across RTLGrid helpers and compare_card
+    short_c = glass_card("قصير", body="سطر واحد", width=4.6, min_height=1.6)
+    tall_c = glass_card("طويل", body="هذا وصف أطول يمتد على عدة أسطر لإظهار فرق الارتفاع", width=4.6, min_height=1.6)
+    grid.split(short_c, tall_c)
+    assert abs(float(short_c.shell.bg.height) - float(tall_c.shell.bg.height)) < 1e-2
+
+    c_a = glass_card("أ", body="نص قصير", width=5.0, min_height=1.2, title_size=40)
+    c_b = glass_card("ب", body="سطر أول\nسطر ثاني", width=5.0, min_height=1.2, title_size=40)
+    c_c = glass_card("ج", body="نص قصير", width=5.0, min_height=1.2, title_size=40)
+    c_d = glass_card("د", body="سطر أول\nسطر ثاني", width=5.0, min_height=1.2, title_size=40)
+    g2 = grid.grid_2x2([c_a, c_b, c_c, c_d])
+    assert abs(float(c_a.shell.bg.height) - float(c_b.shell.bg.height)) < 1e-2
+    assert abs(float(c_c.shell.bg.height) - float(c_d.shell.bg.height)) < 1e-2
+    assert g2.get_right()[0] <= SAFE_X + 1e-2 and g2.get_left()[0] >= -SAFE_X - 1e-2
+    assert g2.get_bottom()[1] >= MOBILE_CAPTION_FLOOR_Y - 1e-2
+
+    pair = compare_card("اليمين", "اليسار", right_sub="قصير", left_sub="وصف أطول يمتد على أكثر من سطرين للمقارنة")
+    assert abs(float(pair[0].shell.bg.height) - float(pair[1].shell.bg.height)) < 1e-2
+
+    # 4. SyncedChapterScene.strict_lint default & ShotScene construct-time lint on tear_down
+    assert SyncedChapterScene.strict_lint is True
+    assert issubclass(ShotScene, ThreeDScene)
+    assert ShotScene.lint_enabled is True and ShotScene.strict_lint is True
+
+    bad_shot = ShotScene()
+    bad_shot.add(Rectangle(width=1.0, height=1.0).move_to([6.4, 0.0, 0.0]))
+    with pytest.raises(LayoutLintError):
+        bad_shot.tear_down()
+
+
+

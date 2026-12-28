@@ -550,7 +550,7 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
     # Construct-time layout lint & SFX timeline defaults
     lint_bounds = SMPTE_SAFE_BOUNDS
     lint_enabled = True
-    strict_lint = False
+    strict_lint = True
     strict_structural_lint = True
     require_logo_lint = True
     export_sfx_on_teardown = True
@@ -1996,6 +1996,52 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
             self.export_sfx_timeline()
 
 
+class ShotScene(ThreeDScene):
+    """Lean 3D base class for standalone shot scenes with construct-time layout lint.
+
+    Runs strict construct-time layout linting (`lint_frame()`) on teardown after
+    `construct()` finishes so standalone shot renders enforce the same SMPTE,
+    typography, contrast, logo, and overlap gates as `SyncedChapterScene`.
+    """
+
+    lint_bounds = SMPTE_SAFE_BOUNDS
+    lint_enabled = True
+    strict_lint = True
+    strict_structural_lint = True
+    require_logo_lint = True
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._layout_violations: list[dict] = []
+
+    @property
+    def now(self) -> float:
+        return float(getattr(self, "time", 0.0))
+
+    def _ensure_sync_state(self):
+        if not hasattr(self, "_layout_violations"):
+            self._layout_violations = []
+        if not hasattr(self, "_current_shot_name"):
+            self._current_shot_name = type(self).__name__
+
+    def _is_lint_excluded(self, mob) -> bool:
+        return SyncedChapterScene._is_lint_excluded(self, mob)
+
+    def _has_persistent_top_left_logo(self) -> bool:
+        return SyncedChapterScene._has_persistent_top_left_logo(self)
+
+    def lint_frame_bounds(self, bounds=None):
+        return SyncedChapterScene.lint_frame_bounds(self, bounds=bounds)
+
+    def lint_frame(self, **kwargs) -> list[dict]:
+        return SyncedChapterScene.lint_frame(self, **kwargs)
+
+    def tear_down(self):
+        super().tear_down()
+        if self.lint_enabled and self.mobjects:
+            self.lint_frame()
+
+
 __all__ = [
     "ALIGNMENT_ENV_VAR",
     "CAMERA_FOCUS_BOUNDS",
@@ -2024,5 +2070,6 @@ __all__ = [
     "effective_font_size_for_mobject",
     "load_chapter_timing_metadata",
     "load_cue_times",
+    "ShotScene",
     "SyncedChapterScene",
 ]
