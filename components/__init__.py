@@ -34,7 +34,6 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     "WCAG_30_COGNITIVE_BUDGET": ("components.tokens", "WCAG_30_COGNITIVE_BUDGET"),
     "validate_wcag30_hierarchy": ("components.tokens", "validate_wcag30_hierarchy"),
     "apca_contrast": ("components.tokens", "apca_contrast"),
-    "apca_contrast_rgb": ("components.tokens", "apca_contrast_rgb"),
     "apca_contrast_ok": ("components.tokens", "apca_contrast_ok"),
     "contrast_ok": ("components.tokens", "contrast_ok"),
     "validate_all_apca_pairs": ("components.tokens", "validate_all_apca_pairs"),
@@ -64,6 +63,7 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     "kpi_badge": ("components.badges", "kpi_badge"),
     "build_inline_metric_unit": ("components.badges", "build_inline_metric_unit"),
     "atomic_icon_text_row": ("components.badges", "atomic_icon_text_row"),
+    "icon_text_row": ("components.badges", "icon_text_row"),
     "icon_badge": ("components.badges", "icon_badge"),
     "divider": ("components.badges", "divider"),
     # cards
@@ -99,6 +99,12 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     "RTLGrid": ("components.layout", "RTLGrid"),
     "rtl_grid": ("components.layout", "rtl_grid"),
     "clamp_safe": ("components.layout", "clamp_safe"),
+    "mark_lint_ignore": ("components.layout", "mark_lint_ignore"),
+    "v_divider": ("components.layout", "v_divider"),
+    "h_divider": ("components.layout", "h_divider"),
+    "accent_rule": ("components.layout", "accent_rule"),
+    "editorial_line": ("components.layout", "editorial_line"),
+    "bottom_strip": ("components.layout", "bottom_strip"),
     # plates
     "ChapterPlateEngine": ("components.plates", "ChapterPlateEngine"),
     "atomic_save_image": ("components.plates", "atomic_save_image"),

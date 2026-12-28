@@ -4,12 +4,14 @@ Owns the persistent top-left logo rasterizer (`assets/brand/logo_nobg.svg`),
 direct image-to-image crossfade transitions (never through black), and
 EBU R95 / SMPTE ST 2046-1 title-safe bounds clamping (10% side margins, 80% safe width).
 """
+import os
 import re
+import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from manim import (DOWN, LEFT, RIGHT, UP, FadeIn, ImageMobject,
-                   SVGMobject, VGroup)
+from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, FadeIn, Group, ImageMobject,
+                   Line, Rectangle, SVGMobject, VGroup)
 from PIL import Image
 
 from components.arabic import pop_in, write_rtl
@@ -59,8 +61,10 @@ class LayoutOverflowError(ValueError):
 
 
 def _trim_transparent_png(src_png, dst_png, pad=12):
-    """Crop transparent margins around non-transparent pixels with uniform padding."""
-    img = Image.open(src_png).convert("RGBA")
+    """Crop transparent margins around non-transparent pixels and write atomically."""
+    dst = Path(dst_png)
+    with Image.open(src_png) as opened:
+        img = opened.convert("RGBA")
     bbox = img.getbbox()
     if bbox:
         x0 = max(0, bbox[0] - pad)
@@ -68,9 +72,20 @@ def _trim_transparent_png(src_png, dst_png, pad=12):
         x1 = min(img.width, bbox[2] + pad)
         y1 = min(img.height, bbox[3] + pad)
         img = img.crop((x0, y0, x1, y1))
-    Path(dst_png).parent.mkdir(parents=True, exist_ok=True)
-    img.save(dst_png)
-    return Path(dst_png)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=dst.parent, prefix=f".{dst.stem}.", suffix=".tmp.png", delete=False
+        ) as tmp_f:
+            tmp_path = Path(tmp_f.name)
+        img.save(tmp_path)
+        os.replace(tmp_path, dst)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+    return dst
 
 
 def _strip_svg_gradients(svg_text):
@@ -142,7 +157,19 @@ def _load_flat_logo_svg(svg_path=None):
     flat_text = _strip_svg_gradients(svg_text)
     LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     flat_svg = LOGO_CACHE_DIR / "_logo_nobg_flat.svg"
-    flat_svg.write_text(flat_text, encoding="utf-8")
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", dir=LOGO_CACHE_DIR, prefix="._logo_nobg_flat.", suffix=".tmp.svg",
+            encoding="utf-8", delete=False,
+        ) as tmp_f:
+            tmp_f.write(flat_text)
+            tmp_path = Path(tmp_f.name)
+        os.replace(tmp_path, flat_svg)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
     return SVGMobject(str(flat_svg))
 
 
@@ -165,14 +192,20 @@ def _rasterize_logo_png():
         return LOGO_BUNDLED_PNG
 
     LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    raw_png = LOGO_CACHE_DIR / "_logo_nobg_raw.png"
-    rendered = _rasterize_svg_to_png(LOGO_SVG, raw_png, size=_LOGO_RENDER_SIZE)
-    if not rendered:
-        return LOGO_BUNDLED_PNG if bundled_ok else None
-
-    _trim_transparent_png(raw_png, LOGO, pad=12)
-    raw_png.unlink(missing_ok=True)
-    return LOGO
+    raw_png: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=LOGO_CACHE_DIR, prefix="._logo_nobg_raw.", suffix=".tmp.png", delete=False
+        ) as tmp_f:
+            raw_png = Path(tmp_f.name)
+        rendered = _rasterize_svg_to_png(LOGO_SVG, raw_png, size=_LOGO_RENDER_SIZE)
+        if not rendered:
+            return LOGO_BUNDLED_PNG if bundled_ok else None
+        _trim_transparent_png(raw_png, LOGO, pad=12)
+        return LOGO
+    finally:
+        if raw_png is not None:
+            raw_png.unlink(missing_ok=True)
 
 
 def header(chip_text=None):
@@ -223,8 +256,22 @@ def _dissolve_plate(scene, plate, run_time=0.55, sweep_stray=True):
     else:
         parts = list(prev.submobjects)  # parts[0] is the previous plate
         prev_plate = parts[0] if parts else None
+        logo_id = id(getattr(scene, "_logo_mob", None))
+        prev_hud = getattr(scene, "_shot_fixed_hud", ())
+        if prev_hud:
+            stale_hud = [
+                m for m in prev_hud
+                if m is not None and id(m) != logo_id and m is not prev_plate
+            ]
+            if stale_hud and hasattr(scene, "remove_fixed_in_frame_mobjects"):
+                scene.remove_fixed_in_frame_mobjects(*stale_hud)
+            fixed_list = getattr(scene, "_fixed_hud_mobjects", None)
+            if isinstance(fixed_list, list) and stale_hud:
+                stale_ids = {id(m) for m in stale_hud}
+                fixed_list[:] = [m for m in fixed_list if id(m) not in stale_ids]
+            scene._shot_fixed_hud = (prev_plate,) if prev_plate is not None else ()
         if sweep_stray:
-            keep = {id(getattr(scene, "_logo_mob", None))}
+            keep = {logo_id}
             if prev_plate is not None:
                 keep.add(id(prev_plate))
                 for m in prev_plate.get_family():
@@ -242,6 +289,12 @@ def _dissolve_plate(scene, plate, run_time=0.55, sweep_stray=True):
         scene.play(FadeIn(plate), run_time=run_time, rate_func=EASE.standard)
         if prev_plate is not None:
             scene.remove(*prev_plate.get_family())
+            if hasattr(scene, "remove_fixed_in_frame_mobjects"):
+                scene.remove_fixed_in_frame_mobjects(prev_plate)
+            fixed_list = getattr(scene, "_fixed_hud_mobjects", None)
+            if isinstance(fixed_list, list):
+                fixed_list[:] = [m for m in fixed_list if m is not prev_plate]
+        scene._shot_fixed_hud = (plate,) if plate is not None else ()
         scene._prev_shot_group = None
     ensure_logo(scene)
     if plate is not None:
@@ -898,6 +951,157 @@ def uniform_fit(mobs, max_width=HEADLINE_MAX_WIDTH, min_font_size=MIN_FONT_SIZE)
     return mobs
 
 
+def mark_lint_ignore(mob):
+    """Mark decorative geometric rules/hairlines so FrameLinter skips intentional visual dividers."""
+    for child in mob.get_family():
+        child.lint_ignore = True
+    return mob
+
+
+def v_divider(
+    height: float = 3.4,
+    color: str = C.BORDER,
+    opacity: float = 0.50,
+    stroke_width: float = 2.0,
+) -> Line:
+    """Boxless vertical hairline divider for split documentary layouts."""
+    return mark_lint_ignore(
+        Line(
+            UP * (float(height) / 2.0),
+            DOWN * (float(height) / 2.0),
+            color=color,
+            stroke_width=stroke_width,
+            stroke_opacity=opacity,
+        )
+    )
+
+
+def h_divider(
+    width: float = 10.8,
+    color: str = C.BORDER,
+    opacity: float = 0.45,
+    stroke_width: float = 2.0,
+) -> Line:
+    """Boxless horizontal hairline divider for editorial rows and takeaway strips."""
+    return mark_lint_ignore(
+        Line(
+            LEFT * (float(width) / 2.0),
+            RIGHT * (float(width) / 2.0),
+            color=color,
+            stroke_width=stroke_width,
+            stroke_opacity=opacity,
+        )
+    )
+
+
+def accent_rule(
+    width: float = 1.6,
+    color: str = C.GOLD,
+    *,
+    height: float = 0.06,
+    opacity: float = 0.95,
+) -> Rectangle:
+    """Crisp horizontal accent rule for boxless documentary headers and callouts."""
+    return mark_lint_ignore(
+        Rectangle(
+            width=float(width),
+            height=float(height),
+            fill_color=color,
+            fill_opacity=opacity,
+            stroke_width=0,
+        )
+    )
+
+
+def editorial_line(
+    text: str,
+    accent: str = C.GOLD,
+    *,
+    max_width: float = 6.2,
+    size: int = MIN_FONT_SIZE,
+    color: str = C.CREAM,
+    bar_height: float = 0.48,
+    icon_name: str | None = None,
+    bg: str = C.BG,
+) -> Group:
+    """Single-line RTL boxless editorial row with a slim right accent bar or uncircled 1.33x icon."""
+    from components.badges import fit_arabic_text, icon_text_row
+
+    if icon_name:
+        txt_w = max(2.0, float(max_width) - 0.85)
+        txt = fit_arabic_text(
+            str(text),
+            max_width=txt_w,
+            size=size,
+            color=color,
+            bg=bg,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        row = icon_text_row(icon_name, txt, accent, buff=0.20, bg=bg, circle=False, with_badge=False, aligned_edge=ORIGIN)
+        row.bar = row.icon_mob
+        return row
+
+    marker = mark_lint_ignore(
+        Rectangle(
+            width=0.075,
+            height=float(bar_height),
+            fill_color=accent,
+            fill_opacity=0.96,
+            stroke_width=0,
+        )
+    )
+    txt_w = max(2.0, float(max_width) - 0.30)
+    txt = fit_arabic_text(
+        str(text),
+        max_width=txt_w,
+        size=size,
+        color=color,
+        bg=bg,
+        max_lines=1,
+        aligned_edge=RIGHT,
+        strict_single_line=True,
+    )
+    row = rtl_row(marker, txt, buff=0.20, aligned_edge=ORIGIN)
+    row.bar = marker
+    row.text_mob = txt
+    return row
+
+
+def bottom_strip(
+    text: str,
+    accent: str = C.GOLD,
+    *,
+    width: float = 10.8,
+    size: int = MIN_FONT_SIZE,
+    bg: str = C.BG,
+) -> Group:
+    """Boxless editorial bottom takeaway strip: horizontal hairline + right accent bar + single-line copy."""
+    from components.badges import fit_arabic_text
+
+    rule = h_divider(width=width, color=accent, opacity=0.45)
+    bar = mark_lint_ignore(
+        Rectangle(width=0.08, height=0.46, fill_color=accent, fill_opacity=0.95, stroke_width=0)
+    )
+    txt = fit_arabic_text(
+        str(text),
+        max_width=max(2.0, float(width) - 0.35),
+        size=size,
+        color=accent,
+        bg=bg,
+        max_lines=1,
+        aligned_edge=RIGHT,
+        strict_single_line=True,
+    )
+    row = rtl_row(bar, txt, buff=0.20, aligned_edge=ORIGIN)
+    strip = rtl_stack(rule, row, buff=0.18, aligned_edge=RIGHT)
+    strip.rule = rule
+    strip.bar = bar
+    strip.text_mob = txt
+    return strip
+
+
 __all__ = [
     "REPO_ROOT", "LOGO_SVG", "LOGO_BUNDLED_PNG", "LOGO_CACHE_DIR", "LOGO",
     "CAPTION_SAFE_RATIO", "MOBILE_CAPTION_FLOOR_Y", "SAFE_X", "SAFE_Y", "SAFE_Y_TOP", "SAFE_Y_BOTTOM",
@@ -909,6 +1113,7 @@ __all__ = [
     "_rasterize_logo_png", "header", "ensure_logo", "crossfade_plate",
     "transition_plate", "store_shot", "reveal_text", "rtl_row", "rtl_stack", "place_rtl",
     "RTLGrid", "rtl_grid", "LayoutOverflowError",
-    "effective_font_size", "fit", "_boxes_overlap",
+    "effective_font_size", "fit",
     "clamp_safe", "uniform_fit",
+    "mark_lint_ignore", "v_divider", "h_divider", "accent_rule", "editorial_line", "bottom_strip",
 ]
