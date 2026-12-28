@@ -42,6 +42,7 @@ from components.tokens import (
     MIN_FONT_SIZE,
     OPACITY,
     SAFE_CONTENT_WIDTH,
+    enforce_typography_hierarchy,
     ensure_contrast,
     resolve_card_opacity,
     text_color as _text_color,
@@ -146,7 +147,7 @@ def rtl_timeline_3d(
     accent=C.GOLD,
     track_color=C.TRACK,
     label_size=38,
-    tag_size=40,
+    tag_size=44,
     tilt_deg=None,
 ):
     """True-3D RTL horizontal timeline with extruded Prism track rail, Cylinder
@@ -161,8 +162,7 @@ def rtl_timeline_3d(
     n = len(milestones)
     safe_track = _ui_color(track_color, C.BG)
     safe_border = _ui_color(C.BORDER, C.BG)
-    safe_label_pt = max(MIN_FONT_SIZE, int(label_size))
-    safe_tag_pt = max(MIN_FONT_SIZE, int(tag_size))
+    safe_tag_pt, safe_label_pt = enforce_typography_hierarchy(tag_size, label_size, min_step=6)
     label_fg = _text_color(C.CREAM, C.BG)
 
     rail = Prism(dimensions=[width, 0.16, depth], fill_color=safe_track, fill_opacity=1.0, stroke_width=0)
@@ -258,13 +258,19 @@ def progress_bar_rtl(
     width=6.2,
     height=0.24,
     label_size=38,
+    value_size=None,
     depth=0.22,
     tilt_deg=18,
     bg=C.BG,
 ):
-    """True-3D RTL progress bar built on crisp dark-mode matte Prisms growing right-to-left."""
+    """True-3D RTL progress bar built on crisp dark-mode matte Prisms growing right-to-left.
+
+    Enforces `value_size > label_size` so the key metric readout is always visibly larger than
+    the secondary bar label.
+    """
     clamped = max(0.01, min(1.0, float(frac)))
-    safe_size = max(MIN_FONT_SIZE, int(label_size))
+    raw_val_pt = (max(MIN_FONT_SIZE, int(label_size)) + 6) if value_size is None else value_size
+    val_pt, lbl_pt = enforce_typography_hierarchy(raw_val_pt, label_size, min_step=6)
     safe_track = C.TRACK_DARK if str(track_color).upper() == C.TRACK.upper() else str(track_color)
     safe_fill = _ui_color(color, bg)
     lbl_fg = _text_color(C.CREAM, bg)
@@ -277,19 +283,19 @@ def progress_bar_rtl(
         use_pct = is_percent or _has_percent(v_str)
         has_arabic = any("\u0600" <= ch <= "\u06ff" for ch in v_str)
         if use_pct:
-            val_mob = pct_num(v_str, size=safe_size, color=val_fg, bg=bg)
+            val_mob = pct_num(v_str, size=val_pt, color=val_fg, bg=bg)
         elif has_arabic:
-            val_mob = big(v_str, size=safe_size, color=val_fg, bg=bg)
+            val_mob = big(v_str, size=val_pt, color=val_fg, bg=bg)
         else:
-            val_mob = bignum(v_str, size=safe_size, color=val_fg, bg=bg)
-        _fit_mob(val_mob, max_width=float(width) * 0.34, min_font_size=MIN_FONT_SIZE)
+            val_mob = bignum(v_str, size=val_pt, color=val_fg, bg=bg)
+        _fit_mob(val_mob, max_width=float(width) * 0.36, min_font_size=max(MIN_FONT_SIZE, lbl_pt + 2))
         val_reserve = float(val_mob.width) + 0.32
 
     lbl_max_w = max(1.8, float(width) - val_reserve)
     lbl = fit_arabic_text(
         str(label),
         max_width=lbl_max_w,
-        size=safe_size,
+        size=lbl_pt,
         color=lbl_fg,
         bg=bg,
         max_lines=2,
@@ -353,7 +359,7 @@ def timeline_nodes_rtl(
     width=10.2,
     max_item_width=7.8,
     label_size=38,
-    tag_size=40,
+    tag_size=44,
     buff=0.38,
     depth=0.24,
     tilt_deg=18,
@@ -371,8 +377,7 @@ def timeline_nodes_rtl(
         raise ValueError("timeline_nodes_rtl requires at least one item")
 
     safe_rail = _ui_color(rail_color, bg)
-    safe_lbl_pt = max(MIN_FONT_SIZE, int(label_size))
-    safe_tag_pt = max(MIN_FONT_SIZE, int(tag_size))
+    safe_tag_pt, safe_lbl_pt = enforce_typography_hierarchy(tag_size, label_size, min_step=6)
     lbl_fg = _text_color(C.CREAM, bg)
 
     parsed = [(tag, lbl, _ui_color(col, bg)) for tag, lbl, col in _parse_timeline_items(items, default_accent=accent)]
@@ -581,19 +586,20 @@ def gauge_rtl(
         val_str = f"{raw_num}%" if is_percent else str(raw_num)
     else:
         val_str = str(value_text)
+    val_pt, lbl_pt = enforce_typography_hierarchy(value_size, label_size, min_step=10)
     use_pct = is_percent or _has_percent(val_str)
     val_mob = (
-        pct_num(val_str, size=max(MIN_FONT_SIZE, int(value_size)), color=val_fg, bg=bg)
+        pct_num(val_str, size=val_pt, color=val_fg, bg=bg)
         if use_pct
-        else bignum(val_str, size=max(MIN_FONT_SIZE, int(value_size)), color=val_fg, bg=bg)
+        else bignum(val_str, size=val_pt, color=val_fg, bg=bg)
     )
-    _fit_mob(val_mob, max_width=inner_r * 1.65, min_font_size=MIN_FONT_SIZE)
+    _fit_mob(val_mob, max_width=inner_r * 1.65, min_font_size=max(MIN_FONT_SIZE, lbl_pt + 4))
     val_mob.move_to([ring_grp.get_center()[0], ring_grp.get_center()[1], front_z])
 
     lbl_mob = fit_arabic_text(
         str(label),
         max_width=max(2.6, outer_r * 2.4),
-        size=max(MIN_FONT_SIZE, int(label_size)),
+        size=lbl_pt,
         color=lbl_fg,
         bg=bg,
         max_lines=2,
@@ -644,9 +650,9 @@ def speedometer_gauge(
     """
     preset = str(size or "hero").strip().lower()
     if preset == "compact":
-        default_r, default_val_pt, default_lbl_pt = 1.15, 44, 38
+        default_r, default_val_pt, default_lbl_pt = 1.12, 46, 38
     else:
-        default_r, default_val_pt, default_lbl_pt = 1.80, 64, 42
+        default_r, default_val_pt, default_lbl_pt = 1.85, 66, 42
 
     outer_r = float(radius) if radius is not None else float(default_r)
     arc_thickness = max(0.20, min(0.36, outer_r * 0.19))
@@ -774,15 +780,18 @@ def speedometer_gauge(
     else:
         val_str = str(value_text)
     use_pct = is_percent or _has_percent(val_str)
-    val_pt = max(MIN_FONT_SIZE, int(value_size if value_size is not None else default_val_pt))
-    lbl_pt = max(MIN_FONT_SIZE, int(label_size if label_size is not None else default_lbl_pt))
+    val_pt, lbl_pt = enforce_typography_hierarchy(
+        value_size if value_size is not None else default_val_pt,
+        label_size if label_size is not None else default_lbl_pt,
+        min_step=8,
+    )
 
     readout = (
         pct_num(val_str, size=val_pt, color=val_fg, bg=bg)
         if use_pct
         else bignum(val_str, size=val_pt, color=val_fg, bg=bg)
     )
-    _fit_mob(readout, max_width=outer_r * 1.65, min_font_size=MIN_FONT_SIZE)
+    _fit_mob(readout, max_width=outer_r * 1.65, min_font_size=max(MIN_FONT_SIZE, lbl_pt + 4))
 
     overhang_rad = math.radians(max(0.0, (span_deg - 180.0) / 2.0))
     lowest_arc_y = -outer_r * math.sin(overhang_rad)

@@ -28,6 +28,7 @@ from components.tokens import (
     C,
     WCAG_AA_LARGE,
     contrast_ratio,
+    enforce_typography_hierarchy,
     ensure_contrast,
     hex_to_rgb,
     rgb_to_hex,
@@ -158,21 +159,37 @@ def _extruded_arc_3d(
 
 def radial_gauge_3d(
     fraction,
-    outer_radius=1.65,
-    inner_radius=1.18,
+    outer_radius=None,
+    inner_radius=None,
     depth=0.38,
     color=None,
     track_color=None,
     center_label=None,
     subtitle=None,
-    label_size=52,
+    label_size=None,
     subtitle_size=38,
     resolution=(10, 32),
     clockwise=True,
     tilt_deg=None,
+    *,
+    size=None,
 ):
     """True-3D extruded radial gauge with crisp dark-mode WCAG AA contrast, zero pale-lilac
-    washout, clean 0% empty tracks, and flat un-tilted camera-facing Arabic subtitles."""
+    washout, clean 0% empty tracks, strict primary readout > secondary subtitle typography,
+    and optional `size='hero' | 'compact'` presets."""
+    preset = str(size).strip().lower() if size is not None else None
+    if preset == "compact":
+        default_outer, default_inner, default_lbl = 1.15, 0.82, 46
+    elif preset == "hero":
+        default_outer, default_inner, default_lbl = 1.85, 1.32, 64
+    else:
+        default_outer, default_inner, default_lbl = 1.65, 1.18, 52
+
+    outer_radius = float(default_outer if outer_radius is None else outer_radius)
+    inner_radius = float(default_inner if inner_radius is None else inner_radius)
+    raw_label_size = default_lbl if label_size is None else label_size
+    val_pt, sub_pt = enforce_typography_hierarchy(raw_label_size, subtitle_size, min_step=8)
+
     raw_frac = max(0.0, min(1.0, float(fraction)))
     is_zero = _is_zero_gauge_fraction(raw_frac, center_label=center_label)
     frac = 0.0 if is_zero else raw_frac
@@ -247,9 +264,9 @@ def radial_gauge_3d(
 
     readout_text = str(center_label) if center_label is not None else str(round(frac * 100))
     readout_color = ensure_contrast(arc_color, core_bg, large=False)
-    readout = pct_num(readout_text, size=max(MIN_FONT_SIZE, int(label_size)), color=readout_color, bg=core_bg)
+    readout = pct_num(readout_text, size=val_pt, color=readout_color, bg=core_bg)
     max_inner = inner_radius * 1.55
-    _fit_mob(readout, max_width=max_inner, min_font_size=MIN_FONT_SIZE)
+    _fit_mob(readout, max_width=max_inner, min_font_size=max(MIN_FONT_SIZE, sub_pt + 4))
     readout.move_to([rcx, rcy, front_z])
     readout.set_shade_in_3d(False)
 
@@ -258,7 +275,7 @@ def radial_gauge_3d(
     if subtitle:
         sub_mob = big(
             str(subtitle),
-            size=max(MIN_FONT_SIZE, int(subtitle_size)),
+            size=sub_pt,
             color=ensure_contrast(C.CREAM, C.BG),
         )
         sub_mob.next_to(ring_grp, DOWN, buff=0.32)

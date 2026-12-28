@@ -22,7 +22,14 @@ from functools import lru_cache
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from components.tokens import AR_FONT, C, MIN_FONT_SIZE, SAFE_CONTENT_WIDTH, SIZE
+from components.tokens import (
+    AR_FONT,
+    C,
+    MIN_FONT_SIZE,
+    SAFE_CONTENT_WIDTH,
+    SIZE,
+    enforce_typography_hierarchy,
+)
 
 DEFAULT_FONT_MATCH_TIMEOUT = 15
 _VALID_FONT_WEIGHT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")
@@ -1423,8 +1430,8 @@ def ar_stat(
     from components.badges import build_inline_metric_unit
 
     edge = _resolve_alignment_edge(aligned_edge if aligned_edge is not None else alignment)
-    val_pt = max(MIN_FONT_SIZE, int(value_size))
-    unit_pt = max(MIN_FONT_SIZE, int(round(min(val_pt * 0.68, max(label_size, MIN_FONT_SIZE) * 1.1))))
+    val_pt, lbl_pt = enforce_typography_hierarchy(value_size, label_size, min_step=16)
+    unit_pt = max(MIN_FONT_SIZE, int(round(min(val_pt - 8, lbl_pt * 1.1))))
     metric_line, val_mob, unit_mob = build_inline_metric_unit(
         value,
         unit=unit,
@@ -1442,7 +1449,7 @@ def ar_stat(
     lbl_mob = ar_paragraph(
         str(label),
         max_width=max_width,
-        size=max(MIN_FONT_SIZE, int(label_size)),
+        size=lbl_pt,
         color=label_color,
         alignment=alignment,
         aligned_edge=edge,

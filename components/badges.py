@@ -19,6 +19,7 @@ from components.icons import (ICONS_ROOT, _harmonious_secondary_color,
 from components.layout import LayoutOverflowError, fit as _fit_mob
 from components.tokens import (C, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE, OPACITY,
                                alpha_composite_hex,
+                               enforce_typography_hierarchy,
                                ensure_contrast,
                                resolve_card_opacity,
                                safe_ui_opacity as _safe_ui_opacity,
@@ -398,13 +399,14 @@ def build_inline_metric_unit(
     safe_val_color = ensure_contrast(value_color or GOLD, eff_bg, large=True)
     safe_unit_color = _resolve_distinct_unit_color(safe_val_color, unit_color, eff_bg)
 
+    u_pt = None
+    if clean_unit:
+        raw_u_pt = int(unit_size) if unit_size is not None else int(round(max(MIN_FONT_SIZE, val_pt * 0.68)))
+        val_pt, u_pt = enforce_typography_hierarchy(val_pt, raw_u_pt, min_step=6)
+
     val_mob = _render_metric_value(clean_val, val_pt, safe_val_color, is_percent=is_percent, bg=eff_bg)
     unit_mob = None
     if clean_unit:
-        u_pt = max(
-            MIN_FONT_SIZE,
-            int(unit_size) if unit_size is not None else int(round(max(MIN_FONT_SIZE, val_pt * 0.68))),
-        )
         unit_mob = big(clean_unit, size=u_pt, color=safe_unit_color, bg=eff_bg)
         metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff)
         unit_mob.set_y(float(val_mob.get_center()[1]))
@@ -414,11 +416,10 @@ def build_inline_metric_unit(
     if max_width is not None and float(max_width) > 0:
         cap_w = float(max_width)
         if unit_mob is not None and float(metric_line.width) > cap_w + 1e-4:
-            # Scale the larger numeric value down toward MIN_FONT_SIZE first so unit stays
-            # on the exact same single line without premature clamping at unit's MIN_FONT_SIZE
+            # Scale the larger numeric value down while preserving value > unit typography
             avail_val_w = cap_w - float(unit_mob.width) - float(buff)
             if avail_val_w > 0.4 and float(val_mob.width) > avail_val_w:
-                _fit_mob(val_mob, max_width=avail_val_w, min_font_size=MIN_FONT_SIZE)
+                _fit_mob(val_mob, max_width=avail_val_w, min_font_size=max(MIN_FONT_SIZE, u_pt + 4))
                 metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff)
                 unit_mob.set_y(float(val_mob.get_center()[1]))
         if float(metric_line.width) > cap_w + 1e-4:
@@ -677,13 +678,14 @@ def icon_label_block(
     safe_accent = _ui_color(accent, eff_bg)
     fg_title = _text_color(CREAM, eff_bg)
     fg_sub = _text_color(C.TEXT_SOFT, eff_bg)
+    eff_title_pt, eff_sub_pt = enforce_typography_hierarchy(title_size, sub_size, min_step=6)
 
     est_reserve = float(icon_height) * 1.35 if icon_height is not None else 0.84
     text_max_w = max(2.0, float(max_width) - est_reserve - float(buff))
     t_mob = fit_arabic_text(
         str(title),
         max_width=text_max_w,
-        size=max(MIN_FONT_SIZE, int(title_size)),
+        size=eff_title_pt,
         color=fg_title,
         bg=eff_bg,
         max_lines=1,
@@ -713,7 +715,7 @@ def icon_label_block(
         t_mob = fit_arabic_text(
             str(title),
             max_width=final_text_max_w,
-            size=max(MIN_FONT_SIZE, int(title_size)),
+            size=eff_title_pt,
             color=fg_title,
             bg=eff_bg,
             max_lines=1,
@@ -739,11 +741,12 @@ def icon_label_block(
         else:
             icon_mob = safe_deep_icon(icon_name, safe_accent, eff_bg, height=glyph_h, max_width=glyph_h * 1.15)
 
+    s_mob = None
     if subtitle:
         s_mob = fit_arabic_text(
             str(subtitle),
             max_width=final_text_max_w,
-            size=max(MIN_FONT_SIZE, int(sub_size)),
+            size=eff_sub_pt,
             color=fg_sub,
             bg=eff_bg,
             max_lines=3,
@@ -755,6 +758,7 @@ def icon_label_block(
 
     block = atomic_icon_text_row(icon_mob, text_grp, buff=buff, align_target=t_mob)
     block.title_mob = t_mob
+    block.subtitle_mob = s_mob
     return block
 
 
@@ -762,7 +766,7 @@ def icon_label_list(
     items,
     *,
     accent=GOLD,
-    title_size=42,
+    title_size=44,
     sub_size=38,
     max_width=8.6,
     icon_height=None,
@@ -846,15 +850,19 @@ def kpi_badge(
 
     val_fg = ensure_contrast(value_color if value_color is not None else accent, eff_bg, large=True)
     unit_fg = _resolve_distinct_unit_color(val_fg, unit_color, eff_bg)
-    val_pt = max(MIN_FONT_SIZE, int(value_size))
+    has_sublabel = sublabel is not None and bool(str(sublabel).strip())
+    sub_pt = MIN_FONT_SIZE
     lbl_pt = max(MIN_FONT_SIZE, int(label_size))
+    if has_sublabel:
+        lbl_pt, sub_pt = enforce_typography_hierarchy(lbl_pt, sub_pt, min_step=4)
+    val_pt, lbl_pt = enforce_typography_hierarchy(value_size, lbl_pt, min_step=12)
 
     metric_line, val_mob, unit_mob = build_inline_metric_unit(
         value,
         unit=unit,
         is_percent=is_percent,
         value_size=val_pt,
-        unit_size=max(MIN_FONT_SIZE, int(round(min(val_pt * 0.72, lbl_pt * 1.05)))),
+        unit_size=max(MIN_FONT_SIZE, int(round(min(val_pt - 8, lbl_pt * 1.05)))),
         value_color=val_fg,
         unit_color=unit_fg,
         max_width=max_inner,
@@ -876,11 +884,11 @@ def kpi_badge(
 
     text_rows = [metric_line, lbl_mob]
     sub_mob = None
-    if sublabel is not None and str(sublabel).strip():
+    if has_sublabel:
         sub_mob = fit_arabic_text(
             str(sublabel).strip(),
             max_width=max_inner,
-            size=MIN_FONT_SIZE,
+            size=sub_pt,
             color=ensure_contrast(C.TEXT_SOFT, eff_bg),
             bg=eff_bg,
             max_lines=1,

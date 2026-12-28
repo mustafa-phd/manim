@@ -18,6 +18,7 @@ from components.icons import paired_icon_height
 from components.layout import fit as _fit_mob
 from components.tokens import (C, MIN_FONT_SIZE, OPACITY, SAFE_CONTENT_WIDTH, SIZE,
                                WCAG_AA_LARGE, alpha_composite_hex, contrast_ratio,
+                               enforce_typography_hierarchy,
                                resolve_card_opacity,
                                safe_ui_opacity as _safe_ui_opacity,
                                ui_color as _ui_color)
@@ -202,8 +203,7 @@ def info_card(
     eff_bg = alpha_composite_hex(fill, C.BG, eff_op)
     fg_title = ensure_contrast(CREAM, eff_bg)
     safe_accent = _ui_color(accent, eff_bg)
-    safe_title_pt = max(MIN_FONT_SIZE, int(title_size))
-    safe_sub_pt = max(MIN_FONT_SIZE, int(sub_size))
+    safe_title_pt, safe_sub_pt = enforce_typography_hierarchy(title_size, sub_size, min_step=6)
     is_right = bool(aligned_edge is RIGHT or (hasattr(aligned_edge, "__len__") and aligned_edge[0] > 0.5))
     right_pad = 0.50 if accent_bar in ("right", "both") else 0.38
     left_pad = 0.38
@@ -467,11 +467,12 @@ def glass_card(
         bullet_buff=bullet_buff,
     )
     pad_y, top_pad = m["pad_y"], m["top_pad"]
+    safe_title_pt, safe_body_pt = enforce_typography_hierarchy(title_size, body_size, min_step=6)
 
     header_mob, t_mob, ic = _build_single_line_card_header(
         title,
         max_inner=m["max_inner"],
-        title_size=max(MIN_FONT_SIZE, int(title_size)),
+        title_size=safe_title_pt,
         fg_title=fg_title,
         eff_bg=eff_bg,
         safe_accent=safe_accent,
@@ -489,7 +490,7 @@ def glass_card(
         prose_text,
         list_items,
         max_inner=m["max_inner"],
-        body_size=body_size,
+        body_size=safe_body_pt,
         fg_body=fg_body,
         safe_accent=safe_accent,
         eff_bg=eff_bg,
@@ -564,12 +565,14 @@ def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
     fg_cream = ensure_contrast(CREAM, eff_bg)
     max_inner = max(2.2, float(width) - 0.72)
 
+    safe_num_pt, safe_label_pt = enforce_typography_hierarchy(num_size, label_size, min_step=12)
+    safe_unit_pt = max(MIN_FONT_SIZE, min(safe_num_pt - 6, int(round(safe_label_pt * 0.95))))
     metric_line, num_mob, unit_mob = build_inline_metric_unit(
         value,
         unit=unit,
         is_percent=is_percent,
-        value_size=max(MIN_FONT_SIZE, int(num_size)),
-        unit_size=max(MIN_FONT_SIZE, int(round(label_size * 0.95))),
+        value_size=safe_num_pt,
+        unit_size=safe_unit_pt,
         value_color=num_color,
         unit_color=unit_color,
         max_width=max_inner,
@@ -580,7 +583,7 @@ def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
     l_mob = fit_arabic_text(
         label,
         max_width=max_inner,
-        size=max(MIN_FONT_SIZE, int(label_size)),
+        size=safe_label_pt,
         color=fg_cream,
         bg=eff_bg,
         max_lines=1,
@@ -944,12 +947,26 @@ def speaker_portrait_split(
     buff: float = 0.45,
     max_width: float | None = SAFE_CONTENT_WIDTH,
     aligned_edge=None,
+    enforce_hierarchy: bool = True,
 ):
     """Single-speaker RTL split placing the person's portrait on the RIGHT by default
-    and accompanying quote/bio/cards on the LEFT within the 80% active content width."""
+    and accompanying quote/bio/cards on the LEFT within the 80% active content width.
+
+    When `enforce_hierarchy=True` (default), guarantees the speaker portrait is never
+    dwarfed vertically below its supporting text card.
+    """
     side = str(portrait_side or "RIGHT").strip().upper()
     if side not in ("RIGHT", "LEFT"):
         raise ValueError(f"portrait_side must be 'RIGHT' or 'LEFT', got {portrait_side!r}")
+    if enforce_hierarchy and float(portrait_mob.height) > 1e-4 and float(content_mob.height) > 1e-4:
+        target_min_h = min(4.6, max(float(content_mob.height) * 1.05, 3.0))
+        if float(portrait_mob.height) < target_min_h - 1e-4:
+            scale_up = target_min_h / float(portrait_mob.height)
+            cap_w = (float(max_width) if max_width else SAFE_CONTENT_WIDTH) * 0.45
+            if float(portrait_mob.width) * scale_up > cap_w:
+                scale_up = max(1.0, cap_w / max(1e-4, float(portrait_mob.width)))
+            if scale_up > 1.02:
+                portrait_mob.scale(scale_up)
     ordered = [content_mob, portrait_mob] if side == "RIGHT" else [portrait_mob, content_mob]
     kw = {"aligned_edge": aligned_edge} if aligned_edge is not None else {}
     row = Group(*ordered).arrange(RIGHT, buff=float(buff), **kw)
@@ -999,6 +1016,64 @@ def compare_card(
     pair.right_card = r_card
     pair.left_card = l_card
     return pair
+
+
+def _tighten_card_width(card, target_w):
+    """Rebuild a `glass_card` or `info_card` shell IN-PLACE to a narrower `target_w`
+    when its text content already fits, without shrinking any text below `MIN_FONT_SIZE`."""
+    spec = _get_card_spec(card)
+    if not spec or spec.get("kind") not in ("glass", "info"):
+        return False
+    content = getattr(card, "content", None)
+    if content is None:
+        return False
+    right_pad = float(spec.get("right_pad", 0.34))
+    left_pad = float(spec.get("left_pad", 0.24))
+    inner_avail = max(1.6, float(target_w) - right_pad - left_pad)
+    div = getattr(card, "divider_mob", None)
+    if div is not None and float(div.width) > inner_avail + 1e-4:
+        div.stretch_to_fit_width(inner_avail)
+        if spec.get("is_right", True) and getattr(card, "header_mob", None) is not None:
+            div.align_to(card.header_mob, RIGHT)
+    min_safe_w = float(content.width) + right_pad + left_pad
+    eff_w = max(float(target_w), min_safe_w)
+    if eff_w >= float(spec["width"]) - 0.04:
+        return False
+
+    prev_cx = float(card.get_center()[0])
+    prev_cy = float(card.get_center()[1])
+    new_shell = _build_card_shell(
+        eff_w,
+        spec["height"],
+        spec["radius"],
+        spec["fill"],
+        spec["opacity"],
+        spec["accent"],
+        bevel=False,
+        depth_3d=spec.get("depth_3d", False),
+        accent_bar=spec["accent_bar"],
+        stroke_color=spec.get("stroke_color", C.BORDER),
+        stroke_width=spec.get("stroke_width", 1.6),
+        stroke_opacity=spec.get("stroke_opacity", spec.get("border_op", 0.55)),
+    )
+    shell_rect = getattr(new_shell, "bg", new_shell)
+    z_content = 0.04 if spec.get("depth_3d", False) else 0.0
+    cx = (shell_rect.get_right()[0] - right_pad - content.width / 2.0) if spec["is_right"] else 0.0
+    if spec.get("content_align") == "top":
+        top_pad = max(
+            0.30,
+            min(float(spec.get("top_pad", CARD_DEFAULT_TOP_PAD)), (float(spec["height"]) - float(content.height)) / 2.0),
+        )
+        cy = shell_rect.get_top()[1] - top_pad - content.height / 2.0
+    else:
+        cy = 0.0
+    content.move_to([cx, cy, z_content])
+    card.submobjects = [new_shell, content]
+    card.shell = new_shell
+    card.content = content
+    spec["width"] = eff_w
+    card.shift([prev_cx - float(card.get_center()[0]), prev_cy - float(card.get_center()[1]), 0.0])
+    return True
 
 
 def _compact_card_padding(mob, min_pad_y=0.56):

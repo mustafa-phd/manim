@@ -22,8 +22,10 @@ from components.tokens import (
     MIN_FONT_SIZE,
     MOBILE_CAPTION_FLOOR_Y,
     SAFE_CONTENT_WIDTH,
+    SCALE_HIERARCHY,
     SIDE_MARGIN,
     SMPTE_SAFE_RATIO,
+    enforce_typography_hierarchy,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -341,6 +343,7 @@ class RTLGrid:
     """
 
     LOGO_CLEAR_LEFT_X = -3.85
+    DEFAULT_PRIMARY_RATIO = SCALE_HIERARCHY.primary_ratio
 
     def __init__(
         self,
@@ -379,41 +382,42 @@ class RTLGrid:
         from components.tokens import text_color as _text_color, ui_color as _ui_color
 
         max_header_w = max(4.0, self.safe_x - self.LOGO_CLEAR_LEFT_X)
+        title_pt, sub_pt = enforce_typography_hierarchy(title_size, sub_size, min_step=8)
+        title_pt, kicker_pt = enforce_typography_hierarchy(title_pt, kicker_size, min_step=8)
         parts = []
+        kicker_mob = None
         if kicker:
-            parts.append(
-                ar_paragraph(
-                    str(kicker),
-                    max_width=max_header_w,
-                    size=max(MIN_FONT_SIZE, int(kicker_size)),
-                    color=_ui_color(accent, bg),
-                    alignment="RIGHT",
-                    max_lines=1,
-                    strict_single_line=True,
-                )
-            )
-        parts.append(
-            ar_title(
-                str(title),
-                size=max(MIN_FONT_SIZE, int(title_size)),
-                color=_text_color(C.TEXT, bg),
+            kicker_mob = ar_paragraph(
+                str(kicker),
                 max_width=max_header_w,
+                size=kicker_pt,
+                color=_ui_color(accent, bg),
                 alignment="RIGHT",
-                max_lines=int(max_title_lines),
-                strict_single_line=bool(int(max_title_lines) == 1),
+                max_lines=1,
+                strict_single_line=True,
             )
+            parts.append(kicker_mob)
+        title_mob = ar_title(
+            str(title),
+            size=title_pt,
+            color=_text_color(C.TEXT, bg),
+            max_width=max_header_w,
+            alignment="RIGHT",
+            max_lines=int(max_title_lines),
+            strict_single_line=bool(int(max_title_lines) == 1),
         )
+        parts.append(title_mob)
+        sub_mob = None
         if subtitle:
-            parts.append(
-                ar_paragraph(
-                    str(subtitle),
-                    max_width=max_header_w,
-                    size=max(MIN_FONT_SIZE, int(sub_size)),
-                    color=_text_color(C.TEXT_SOFT, bg),
-                    alignment="RIGHT",
-                    max_lines=2,
-                )
+            sub_mob = ar_paragraph(
+                str(subtitle),
+                max_width=max_header_w,
+                size=sub_pt,
+                color=_text_color(C.TEXT_SOFT, bg),
+                alignment="RIGHT",
+                max_lines=2,
             )
+            parts.append(sub_mob)
         hdr = rtl_stack(*parts, buff=0.10, aligned_edge=RIGHT)
         place_rtl(
             hdr,
@@ -422,6 +426,9 @@ class RTLGrid:
             bottom_floor=self.bottom_floor,
             max_width=max_header_w,
         )
+        hdr.title_mob = title_mob
+        hdr.subtitle_mob = sub_mob
+        hdr.kicker_mob = kicker_mob
         return hdr
 
     def body_bounds(self, header_mob=None, gap: float = 0.28) -> tuple[float, float, float, float]:
@@ -603,6 +610,20 @@ class RTLGrid:
         grid = cls(top_row, bot_row).arrange(DOWN, buff=v_buff, aligned_edge=RIGHT)
         return self.place_in_body(grid, header_mob=header_mob, gap=gap, strict=strict)
 
+    def split_widths(
+        self,
+        *,
+        buff: float = 0.50,
+        primary_ratio: float | None = None,
+    ) -> tuple[float, float]:
+        """Return `(primary_right_width, secondary_left_width)` inside `self.width` with Primary > Secondary."""
+        ratio = self.DEFAULT_PRIMARY_RATIO if primary_ratio is None else float(primary_ratio)
+        ratio = max(0.52, min(0.75, ratio))
+        usable_w = max(2.0, self.width - float(buff))
+        pri_w = round(usable_w * ratio, 2)
+        sec_w = round(usable_w - pri_w, 2)
+        return pri_w, sec_w
+
     def split(
         self,
         right_mob,
@@ -613,26 +634,75 @@ class RTLGrid:
         gap: float = 0.34,
         aligned_edge=None,
         equalize_heights: bool = True,
+        primary_ratio: float | None = None,
+        enforce_hierarchy: bool = True,
         strict: bool = True,
     ):
-        """Asymmetric RTL 2-zone split (right_mob on right, left_mob on left) inside the body zone.
+        """Asymmetric RTL 2-zone split (primary `right_mob` on RIGHT, secondary `left_mob` on LEFT).
 
-        Automatically enforces sibling parity (uniform height, icon size, baseline) when both sides are cards.
+        Enforces Visual Scale Hierarchy (`Primary > Secondary`) by default: the right-side primary
+        focal element defaults to `primary_ratio=0.58` of usable width and is never shrunk smaller
+        than its left-side secondary counterpart. Automatically enforces sibling parity when both
+        sides are cards.
         """
-        if equalize_heights:
-            from components.cards import _get_card_spec, card_row, equalize_card_heights
+        from components.cards import _get_card_spec, _tighten_card_width, card_row, equalize_card_heights
 
-            if _get_card_spec(right_mob) is not None and _get_card_spec(left_mob) is not None:
+        x0, x1, y0, y1 = self.body_bounds(header_mob=header_mob, gap=gap)
+        avail_w = max(2.0, x1 - x0)
+        avail_h = max(1.0, y1 - y0)
+        pri_ratio = self.DEFAULT_PRIMARY_RATIO if primary_ratio is None else float(primary_ratio)
+        pri_ratio = max(0.52, min(0.75, pri_ratio))
+        usable_w = max(2.0, avail_w - float(buff))
+        pri_budget = usable_w * pri_ratio
+        sec_budget = usable_w * (1.0 - pri_ratio)
+        both_cards = _get_card_spec(right_mob) is not None and _get_card_spec(left_mob) is not None
+
+        if enforce_hierarchy:
+            r_w, l_w = float(right_mob.width), float(left_mob.width)
+            # 1. Constrain oversized secondary element before primary is ever squeezed
+            if l_w > sec_budget + 1e-4 and (l_w > r_w + 1e-4 or (r_w + l_w) > usable_w + 1e-4):
+                _tighten_card_width(left_mob, sec_budget)
+                if float(left_mob.width) > sec_budget + 1e-4:
+                    fit(left_mob, max_width=sec_budget, min_font_size=MIN_FONT_SIZE)
+                l_w = float(left_mob.width)
+            # 2. If primary focal element is still smaller than secondary, scale primary up safely
+            if not both_cards and r_w > 1e-4 and r_w < l_w - 1e-4:
+                r_h = max(1e-4, float(right_mob.height))
+                target_w = min(pri_budget, max(l_w * 1.10, usable_w - l_w))
+                target_up = min(target_w / r_w, (avail_h * 0.96) / r_h, 2.20)
+                if target_up > 1.02:
+                    text_items = _text_descendants(right_mob)
+                    right_mob.scale(target_up)
+                    for m, fs in text_items:
+                        m._effective_font_size = fs * target_up
+                    r_w = float(right_mob.width)
+            # 3. If secondary is still >= primary after safe primary lift, gently trim secondary
+            if r_w > 1e-4 and l_w > r_w + 1e-4:
+                cap_sec = max(2.0, min(sec_budget, r_w * 0.88))
+                _tighten_card_width(left_mob, cap_sec)
+                if float(left_mob.width) > cap_sec + 1e-4:
+                    fit(left_mob, max_width=cap_sec, min_font_size=MIN_FONT_SIZE)
+
+        if equalize_heights:
+            if both_cards:
                 row = card_row(
                     [right_mob, left_mob],
                     buff=buff,
                     aligned_edge=UP if aligned_edge is None else aligned_edge,
                     rtl=True,
                 )
-                return self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
+                placed = self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
+                placed.primary_mob = right_mob
+                placed.secondary_mob = left_mob
+                placed.primary_ratio = pri_ratio
+                return placed
             equalize_card_heights([right_mob, left_mob])
         row = rtl_row(right_mob, left_mob, buff=buff, aligned_edge=aligned_edge)
-        return self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
+        placed = self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
+        placed.primary_mob = right_mob
+        placed.secondary_mob = left_mob
+        placed.primary_ratio = pri_ratio
+        return placed
 
     def speaker_split(
         self,
