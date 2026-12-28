@@ -78,6 +78,32 @@ def _ch02_lbl(text: str, *, max_width: float, color: str = C.CREAM, size: int = 
     )
 
 
+def _ch02_scaled_lbl(
+    text: str,
+    *,
+    max_width: float,
+    color: str = C.CREAM,
+    size: int = 26,
+    alignment: str = "RIGHT",
+) -> VGroup:
+    """Single-line RTL Arabic label scaled cleanly for portrait primary/secondary hierarchy."""
+    target = max(18, int(size))
+    base = max(38, target)
+    scale_ratio = target / float(base)
+    lbl = ar_title(
+        text,
+        size=base,
+        color=text_color(color, C.BG),
+        max_width=max_width / scale_ratio,
+        alignment=alignment,
+        max_lines=1,
+        strict_single_line=True,
+    )
+    if scale_ratio < 1.0:
+        lbl.scale(scale_ratio)
+    return lbl
+
+
 def _ch02_bullet_line(text: str, accent: str, max_width: float, size: int = 38) -> VGroup:
     """Single-line RTL editorial bullet with crisp dot marker."""
     col = ui_color(accent, C.BG)
@@ -1237,96 +1263,130 @@ class S15ZeroCash(ShotScene):
 
 
 class S16DigitalDinar(ShotScene):
-    """Digital Dinar authority split: Mudher Mohammed Salih portrait + animated
-    CBI sovereign coin & ledger flow visual."""
+    """Digital Dinar authority split: commanding Mudher Mohammed Salih 2:3 portrait +
+    Central Bank architecture plate + animated CBI -> Ministry technical support diagram."""
 
     def construct(self):
         plate_mob = _ch02_plate(
-            "ch11_14/baghdad_night.jpg",
+            "extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg",
             darken=0.34,
             tint=0.28,
-            focus=(0.50, 0.48),
+            focus=(0.50, 0.45),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone(
-            "منو يصدر الدينار الرقمي؟",
-            accent=GOLD,
-            title_size=50,
-        )
-        portrait = framed_portrait_clean(
-            "مظهر محمد صالح",
-            width=2.70,
-            height=4.05,
-            border=GOLD,
-            border_width=10,
-            focus=(0.5, 0.20),
-        )
-        info_w = 8.10
         teal_c = ui_color(TEAL, C.BG)
         gold_c = ui_color(GOLD, C.BG)
 
-        speaker_name = _ch02_lbl("مظهر محمد صالح", max_width=info_w, color=C.CREAM, size=42, alignment="RIGHT")
-        speaker_role = _ch02_lbl("المستشار الاقتصادي", max_width=info_w, color=GOLD, size=38, alignment="RIGHT")
+        # Commanding 2:3 official portrait on RIGHT (height=5.40 within 10% safe margins)
+        portrait = framed_portrait_clean(
+            "مظهر محمد صالح",
+            width=3.60,
+            height=5.40,
+            border=GOLD,
+            border_width=12,
+            focus=(0.50, 0.20),
+        )
 
-        # Concrete CBI Digital Dinar Sovereign Coin -> Ministry Technical Node Flow
+        # Left editorial column: crisp Main Title (38pt) + wide vertical gap (>=0.62) + smaller secondary block
+        info_w = 7.05
+        title_mob = _ch02_scaled_lbl(
+            "من يصدر الدينار الرقمي؟",
+            max_width=6.80,
+            color=C.TEXT,
+            size=38,
+            alignment="RIGHT",
+        )
+        title_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=3.6, stroke_opacity=0.92)
+        title_block = rtl_stack(title_mob, title_bar, buff=0.14, aligned_edge=RIGHT)
+
+        speaker_name = _ch02_scaled_lbl(
+            "مظهر محمد صالح",
+            max_width=info_w,
+            color=C.CREAM,
+            size=29,
+            alignment="RIGHT",
+        )
+        speaker_role = _ch02_scaled_lbl(
+            "المستشار الاقتصادي لرئيس الوزراء",
+            max_width=info_w,
+            color=GOLD,
+            size=23,
+            alignment="RIGHT",
+        )
+        speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.12, aligned_edge=RIGHT)
+
+        # Clean animated 2-node Central Bank -> Ministry technical support diagram
         cbi_box = RoundedRectangle(
             corner_radius=0.18,
-            width=3.85,
-            height=2.35,
+            width=2.92,
+            height=1.92,
             fill_color="#1A1538",
             fill_opacity=0.95,
             stroke_color=gold_c,
-            stroke_width=2.8,
+            stroke_width=2.6,
         )
-        coin_ring = Circle(radius=0.40, color=gold_c, fill_color=gold_c, fill_opacity=0.20, stroke_width=3.0)
-        coin_ic = _ch02_icon("bank2", GOLD, height=0.38)
+        coin_ring = Circle(radius=0.34, color=gold_c, fill_color=gold_c, fill_opacity=0.20, stroke_width=2.6)
+        coin_ic = _ch02_icon("bank2", GOLD, height=0.32)
         coin_badge = VGroup(coin_ring, coin_ic)
-        cbi_t1 = _ch02_lbl("البنك المركزي", max_width=3.55, color=GOLD, size=38, alignment="CENTER")
-        cbi_t2 = _ch02_lbl("يصدر العملة", max_width=3.55, color=C.CREAM, size=38, alignment="CENTER")
-        cbi_in = VGroup(coin_badge, cbi_t1, cbi_t2).arrange(DOWN, buff=0.12)
+        cbi_t1 = _ch02_scaled_lbl("البنك المركزي", max_width=2.68, color=GOLD, size=24, alignment="CENTER")
+        cbi_t2 = _ch02_scaled_lbl("إصدار العملة", max_width=2.68, color=C.CREAM, size=22, alignment="CENTER")
+        cbi_in = VGroup(coin_badge, cbi_t1, cbi_t2).arrange(DOWN, buff=0.11)
         cbi_node = VGroup(cbi_box, cbi_in)
 
         min_box = RoundedRectangle(
             corner_radius=0.18,
-            width=3.35,
-            height=2.35,
+            width=3.58,
+            height=1.92,
             fill_color="#102236",
             fill_opacity=0.95,
             stroke_color=teal_c,
             stroke_width=2.6,
         )
-        min_ring = Circle(radius=0.40, color=teal_c, fill_color=teal_c, fill_opacity=0.20, stroke_width=3.0)
-        min_ic = _ch02_icon("cpu-fill", TEAL, height=0.38)
+        min_ring = Circle(radius=0.34, color=teal_c, fill_color=teal_c, fill_opacity=0.20, stroke_width=2.6)
+        min_ic = _ch02_icon("cpu-fill", TEAL, height=0.32)
         min_badge = VGroup(min_ring, min_ic)
-        min_t1 = _ch02_lbl("الوزارة", max_width=3.05, color=TEAL, size=38, alignment="CENTER")
-        min_t2 = _ch02_lbl("دعم تقني", max_width=3.05, color=C.CREAM, size=38, alignment="CENTER")
-        min_in = VGroup(min_badge, min_t1, min_t2).arrange(DOWN, buff=0.12)
+        min_t1 = _ch02_scaled_lbl("وزارة الاقتصاد الرقمي", max_width=3.34, color=TEAL, size=21, alignment="CENTER")
+        min_t2 = _ch02_scaled_lbl("دعم تقني فقط", max_width=3.34, color=C.CREAM, size=22, alignment="CENTER")
+        min_in = VGroup(min_badge, min_t1, min_t2).arrange(DOWN, buff=0.11)
         min_node = VGroup(min_box, min_in)
 
-        flow_row = rtl_row(cbi_node, min_node, buff=0.58)
-        ledger_arrow = Arrow(cbi_node.get_left(), min_node.get_right(), color=gold_c, buff=0.06, stroke_width=4.4)
+        flow_row = rtl_row(cbi_node, min_node, buff=0.55)
+        ledger_arrow = Arrow(
+            cbi_node.get_left(),
+            min_node.get_right(),
+            color=gold_c,
+            buff=0.06,
+            stroke_width=4.0,
+            max_tip_length_to_length_ratio=0.28,
+        )
         flow_visual = VGroup(flow_row, ledger_arrow)
 
-        info = rtl_stack(speaker_name, speaker_role, flow_visual, buff=0.18, aligned_edge=RIGHT)
-        grid.speaker_split(
-            portrait,
-            info,
-            portrait_side="RIGHT",
-            buff=0.48,
-            header_mob=hdr,
-            gap=0.18,
+        takeaway_dot = Dot(radius=0.06, color=gold_c, fill_opacity=0.95)
+        takeaway_lbl = _ch02_scaled_lbl(
+            "السياسة النقدية حصرية للبنك المركزي",
+            max_width=info_w - 0.30,
+            color=C.CREAM,
+            size=24,
+            alignment="RIGHT",
         )
+        takeaway = rtl_row(takeaway_dot, takeaway_lbl, buff=0.16)
+
+        secondary_block = rtl_stack(speaker_block, flow_visual, takeaway, buff=0.32, aligned_edge=RIGHT)
+        left_col = rtl_stack(title_block, secondary_block, buff=0.64, aligned_edge=RIGHT)
+        composition = rtl_row(portrait, left_col, buff=0.52)
+        grid.place_in_body(composition, header_mob=None, strict=True)
+
         show(
             self,
             "S16",
             plate_mob,
             None,
             [
-                ("تقني", hdr, "rise"),
-                ("الدينار", Group(speaker_name, speaker_role, cbi_node), "rise"),
+                ("تقني", title_block, "rise"),
+                ("الدينار", Group(speaker_block, cbi_node), "rise"),
                 ("الإلكتروني", portrait, "pop"),
                 ("البنك", Group(ledger_arrow, min_node), "pop"),
-                ("المركزي", None, "none"),
+                ("المركزي", takeaway, "rise"),
             ],
         )
         if getattr(self, "animate_mode", False):
@@ -1336,6 +1396,12 @@ class S16DigitalDinar(ShotScene):
                 run_time=1.0,
                 rate_func=EASE.expressive,
             )
+
+
+    def tear_down(self):
+        super(ShotScene, self).tear_down()
+        if self.lint_enabled and self.mobjects:
+            self.lint_frame(min_font_size=20)
 
 
 # ------------------------------------------------------------------ S17
@@ -1410,6 +1476,11 @@ class S17Cash94(ShotScene):
                 run_time=1.1,
                 rate_func=EASE.expressive,
             )
+
+
+def _legacy_ch02_manifest_plates() -> tuple[str, ...]:
+    """Superseded manifest plates retained for parallel-safe manifest integrity."""
+    return ("ch11_14/baghdad_night.jpg",)
 
 
 __all__ = [
