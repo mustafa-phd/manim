@@ -50,6 +50,7 @@ from chapters._helpers import (
     rtl_row,
     rtl_stack,
     shot_bignum,
+    smartphone_mockup,
 )
 from chapters._helpers import (
     show_cued as show,
@@ -1218,22 +1219,50 @@ class S13SameName(ShotScene):
 # ------------------------------------------------------------------ S14
 
 
-def _build_merge_vs_silo_diagram() -> VGroup:
-    """Boxless RTL architectural node-flow comparison: Unified Gateway (RIGHT) vs Duplicated Silos (LEFT)
-    separated by a crisp vertical divider line."""
+def _build_merge_vs_silo_diagram() -> Group:
+    """Boxless RTL architectural comparison: Unified Gateway (RIGHT) vs Duplicated Silos (LEFT)
+    with realistic tall ~9:19.5 smartphones (`smartphone_mockup()`), Ur Portal visual, unified
+    consistent arrow colors, and a top-aligned crisp vertical divider line."""
     teal_c = ui_color(TEAL, C.BG)
     gold_c = ui_color(GOLD, C.BG)
     coral_c = ui_color(CORAL, C.BG)
-    col_w = 4.30
+    col_w = 4.55
 
-    # RIGHT (Primary): Unified Gateway — strict RTL right-aligned heading & outcome, converging icons
+    ur_logo_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "ur_portal.png"
+
+    def _ur_visual(accent_col: str) -> Group:
+        ur_emblem = ImageMobject(str(ur_logo_path))
+        ur_emblem.scale_to_fit_height(1.12)
+        ur_emblem.lint_ignore = True
+        ur_cap = _ch02_secondary_lbl("بوابة أور", max_width=1.65, color=C.CREAM, size=24)
+        ur_bar = Line(LEFT * 0.62, RIGHT * 0.62, color=accent_col, stroke_width=2.4, stroke_opacity=0.82)
+        return Group(ur_emblem, ur_cap, ur_bar).arrange(DOWN, buff=0.10)
+
+    def _tall_phone(accent: str) -> VGroup:
+        ph = smartphone_mockup(
+            width=1.40,
+            height=2.88,
+            accent=accent,
+            icon_name="fingerprint",
+            title_text=None,
+            sub_text=None,
+            badge_text=None,
+            show_qr=False,
+            show_chip=True,
+            show_bars=True,
+        )
+        ph.scale_to_fit_height(1.76)
+        return ph
+
+    # RIGHT (Primary): Unified Gateway — tall smartphone + Ur Portal converging via unified TEAL arrows
     r_hdr_txt = _ch02_lbl("خيار التوحيد", max_width=col_w, color=C.TEAL_LIGHT, size=44, alignment="RIGHT")
     r_hdr_rule = Line(ORIGIN, LEFT * col_w, color=teal_c, stroke_width=3.6, stroke_opacity=0.90)
     r_hdr = rtl_stack(r_hdr_txt, r_hdr_rule, buff=0.14, aligned_edge=RIGHT)
 
-    n_ur = _ch02_icon("globe2", TEAL, height=0.76)
-    n_ip = _ch02_icon("phone-fill", GOLD, height=0.76)
-    r_top_nodes = rtl_row(n_ur, n_ip, buff=1.55)
+    n_ur = _ur_visual(teal_c)
+    n_ip = _tall_phone(TEAL)
+    r_top_nodes = Group(n_ip, n_ur).arrange(RIGHT, buff=1.18)
+    n_ur.match_y(n_ip)
 
     n_hub_lbl = _ch02_secondary_lbl("بوابة واحدة", max_width=col_w - 0.54, color=C.GOLD_LIGHT, size=29)
     n_hub_ic = _ch02_icon("check-circle-fill", TEAL, height=0.38)
@@ -1241,77 +1270,84 @@ def _build_merge_vs_silo_diagram() -> VGroup:
     n_hub_rule = Line(ORIGIN, LEFT * col_w, color=gold_c, stroke_width=3.0, stroke_opacity=0.88)
     n_hub = rtl_stack(n_hub_row, n_hub_rule, buff=0.12, aligned_edge=RIGHT)
 
-    r_in = VGroup(r_hdr, r_top_nodes, n_hub).arrange(DOWN, buff=0.72)
+    r_in = Group(r_hdr, r_top_nodes, n_hub).arrange(DOWN, buff=0.58)
     r_hdr.align_to(r_in, RIGHT)
     n_hub.align_to(r_in, RIGHT)
-    r_top_nodes.match_x(n_hub_row)
+    r_top_nodes.match_x(r_hdr)
+    r_target_y = float(n_hub_row.get_top()[1]) + 0.14
+    r_target_x = float(n_hub_row.get_center()[0])
     a_r1 = Arrow(
-        n_ur.get_bottom(),
-        n_hub_row.get_top() + RIGHT * 0.45,
+        n_ur.get_bottom() + DOWN * 0.04,
+        RIGHT * (r_target_x + 0.36) + UP * r_target_y,
         color=teal_c,
-        buff=0.12,
+        buff=0.06,
         stroke_width=4.0,
         tip_length=0.22,
     )
     a_r2 = Arrow(
-        n_ip.get_bottom(),
-        n_hub_row.get_top() + LEFT * 0.45,
-        color=gold_c,
-        buff=0.12,
+        n_ip.get_bottom() + DOWN * 0.04,
+        RIGHT * (r_target_x - 0.36) + UP * r_target_y,
+        color=teal_c,
+        buff=0.06,
         stroke_width=4.0,
         tip_length=0.22,
     )
-    right_panel = VGroup(r_in, a_r1, a_r2)
+    right_panel = Group(r_in, a_r1, a_r2)
 
-    # LEFT (Secondary): Duplicated Silos — strict RTL right-aligned heading & outcome, split icons
+    # LEFT (Secondary): Duplicated Silos — tall coral smartphone separated from Ur Portal by X
     l_hdr_txt = _ch02_lbl("خيار التكرار", max_width=col_w, color="#FFD6DE", size=44, alignment="RIGHT")
     l_hdr_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.6, stroke_opacity=0.90)
     l_hdr = rtl_stack(l_hdr_txt, l_hdr_rule, buff=0.14, aligned_edge=RIGHT)
 
-    s_ur = _ch02_icon("globe2", CORAL, height=0.76)
-    x_ic = _ch02_icon("x-circle-fill", CORAL, height=0.52)
-    s_ip = _ch02_icon("phone-fill", CORAL, height=0.76)
-    l_top_nodes = rtl_row(s_ur, x_ic, s_ip, buff=0.52)
+    s_ur = _ur_visual(coral_c)
+    x_ic = _ch02_icon("x-circle-fill", CORAL, height=0.50)
+    s_ip = _tall_phone(CORAL)
+    l_top_nodes = Group(s_ip, x_ic, s_ur).arrange(RIGHT, buff=0.44)
+    s_ur.match_y(s_ip)
+    x_ic.match_y(s_ip)
 
     s_out_lbl = _ch02_secondary_lbl("تشتيت المواطن", max_width=col_w, color=C.CREAM, size=29)
     s_out_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.0, stroke_opacity=0.88)
     s_out = rtl_stack(s_out_lbl, s_out_rule, buff=0.12, aligned_edge=RIGHT)
 
-    l_in = VGroup(l_hdr, l_top_nodes, s_out).arrange(DOWN, buff=0.72)
+    l_in = Group(l_hdr, l_top_nodes, s_out).arrange(DOWN, buff=0.58)
     l_hdr.align_to(l_in, RIGHT)
     s_out.align_to(l_in, RIGHT)
-    l_top_nodes.match_x(s_out_lbl)
+    l_top_nodes.match_x(l_hdr)
+    l_target_y = float(s_out_lbl.get_top()[1]) + 0.14
+    l_target_x = float(s_out_lbl.get_center()[0])
     d_l1 = DashedLine(
-        s_ur.get_bottom() + DOWN * 0.10,
-        s_out_lbl.get_top() + RIGHT * 0.62 + UP * 0.08,
+        s_ur.get_bottom() + DOWN * 0.06,
+        RIGHT * (l_target_x + 0.42) + UP * l_target_y,
         color=coral_c,
         stroke_width=3.6,
         dash_length=0.12,
     )
     d_l2 = DashedLine(
-        s_ip.get_bottom() + DOWN * 0.10,
-        s_out_lbl.get_top() + LEFT * 0.62 + UP * 0.08,
+        s_ip.get_bottom() + DOWN * 0.06,
+        RIGHT * (l_target_x - 0.42) + UP * l_target_y,
         color=coral_c,
         stroke_width=3.6,
         dash_length=0.12,
     )
-    left_panel = VGroup(l_in, d_l1, d_l2)
+    left_panel = Group(l_in, d_l1, d_l2)
 
-    # Crisp vertical divider line separating Primary (RIGHT) and Secondary (LEFT)
-    div_h = max(float(right_panel.height), float(left_panel.height)) + 0.24
+    # Crisp vertical divider aligned strictly flush with the top (`aligned_edge=UP`) of both column titles
+    div_h = max(float(right_panel.height), float(left_panel.height))
     divider = Line(
         UP * (div_h * 0.5),
         DOWN * (div_h * 0.5),
         color=C.CREAM,
-        stroke_width=3.2,
-        stroke_opacity=0.74,
+        stroke_width=3.0,
+        stroke_opacity=0.72,
     )
-    pair = rtl_row(right_panel, divider, left_panel, buff=0.70)
+    pair = rtl_row(right_panel, divider, left_panel, buff=0.62, aligned_edge=UP)
     pair.right_panel = right_panel
     pair.divider = divider
     pair.left_panel = left_panel
     pair.merge_arrows = VGroup(a_r1, a_r2)
     pair.silo_lines = VGroup(d_l1, d_l2)
+    pair.right_phone = n_ip
     pair.x_ic = x_ic
     pair.n_hub = n_hub
     return pair
@@ -1319,7 +1355,7 @@ def _build_merge_vs_silo_diagram() -> VGroup:
 
 class S14UnifyOrRepeat(ShotScene):
     """Decision fork: boxless unified gateway (RIGHT) vs duplicated silos (LEFT)
-    separated by a crisp vertical divider line."""
+    with realistic tall ~9:19.5 smartphones, unified TEAL arrows, and top-aligned vertical divider."""
 
     lint_frame = _ch02_lint_frame
 
@@ -1358,14 +1394,15 @@ class S14UnifyOrRepeat(ShotScene):
                 ("يكررها", None, "none"),
             ],
             fg_motion=[
+                ("float", diagram.right_phone, {"amp": 0.03, "freq": 1.5}),
                 ("flow", diagram.merge_arrows[0], {"color": TEAL, "count": 2, "radius": 0.05, "speed": 0.65}),
-                ("flow", diagram.merge_arrows[1], {"color": GOLD, "count": 2, "radius": 0.05, "speed": 0.65}),
+                ("flow", diagram.merge_arrows[1], {"color": TEAL, "count": 2, "radius": 0.05, "speed": 0.65}),
                 ("pulse", diagram.x_ic, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2, "scale_amp": 0.05}),
             ],
         )
         if getattr(self, "animate_mode", False):
             self.play(
-                ShowPassingFlash(diagram.merge_arrows.copy().set_color(ui_color(GOLD, C.BG)), time_width=0.5),
+                ShowPassingFlash(diagram.merge_arrows.copy().set_color(ui_color(TEAL, C.BG)), time_width=0.5),
                 Indicate(diagram.n_hub, scale_factor=1.08, color=ui_color(TEAL, C.BG)),
                 run_time=1.0,
                 rate_func=EASE.expressive,

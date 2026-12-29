@@ -2320,8 +2320,9 @@ def _apply_layout_overlay(image_path: Path, out_path: Path) -> Path:
         draw.line([(0, h // 2), (w, h // 2)], fill=(56, 189, 248, 120), width=1)
 
         composited = Image.alpha_composite(base, overlay).convert("RGB")
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        composited.save(out_path)
+        from components.plates import atomic_save_image
+
+        atomic_save_image(composited, out_path)
     return out_path
 
 
@@ -2348,8 +2349,9 @@ def _compute_visual_diff(current_path: Path, baseline_path: Path, diff_out_path:
 
         # Amplify diff by 4x for clear visual inspection
         amplified_arr = np.clip(diff_arr * 4, 0, 255).astype(np.uint8)
-        diff_out_path.parent.mkdir(parents=True, exist_ok=True)
-        Image.fromarray(amplified_arr, mode="RGB").save(diff_out_path)
+        from components.plates import atomic_save_image
+
+        atomic_save_image(Image.fromarray(amplified_arr, mode="RGB"), diff_out_path)
 
     return {
         "baseline": str(baseline_path),
@@ -3301,11 +3303,12 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
         if args.two_pass:
             is_x265 = str(profile_spec.get("video_codec") or "").lower() == "libx265"
             pass_stem = "x265_2pass" if is_x265 else "x264_2pass"
-            p1, p2 = audio_master.build_export_profile_two_pass_cmds(
-                planned_src, planned_out, args.profile,
-                passlogfile=Path(tempfile.gettempdir()) / f"ffmpeg_2pass_{args.profile}" / pass_stem,
-                audio_path=args.voice,
-            )
+            with tempfile.TemporaryDirectory(prefix=f"ffmpeg_2pass_{args.profile}_") as pass_dir:
+                p1, p2 = audio_master.build_export_profile_two_pass_cmds(
+                    planned_src, planned_out, args.profile,
+                    passlogfile=Path(pass_dir) / pass_stem,
+                    audio_path=args.voice,
+                )
             plan["export_cmds"], plan["export_cmd"] = [p1, p2], p2
         else:
             plan["export_cmd"] = audio_master.build_export_profile_cmd(

@@ -25,6 +25,8 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
+
+_DEFAULT_URLLIB_URLOPEN = urllib.request.urlopen
 import warnings
 import wave
 from collections import OrderedDict
@@ -56,8 +58,10 @@ try:
         EXPORT_PROFILE_ALIASES,
         TTML_1_0_NAMESPACE,
         TTML_1_0_VERSION,
+        _atomic_write_text,
         _safe_ffmpeg_io_path,
         probe_media,
+        require_online,
         resolve_export_profile_name,
         run as _run_cmd,
         run_subprocess,
@@ -82,8 +86,10 @@ except ImportError:
         EXPORT_PROFILE_ALIASES,
         TTML_1_0_NAMESPACE,
         TTML_1_0_VERSION,
+        _atomic_write_text,
         _safe_ffmpeg_io_path,
         probe_media,
+        require_online,
         resolve_export_profile_name,
         run as _run_cmd,
         run_subprocess,
@@ -904,8 +910,7 @@ def align_voiceover_cues(words_path, script_path=SCRIPT_PATH, audio_duration=Non
         "sentences": rows,
     }
     out_ledger = Path(out_ledger)
-    out_ledger.parent.mkdir(parents=True, exist_ok=True)
-    out_ledger.write_text(json.dumps(ledger, ensure_ascii=False, indent=2), encoding="utf-8")
+    _atomic_write_text(out_ledger, json.dumps(ledger, ensure_ascii=False, indent=2), encoding="utf-8")
     return ledger, out_ledger
 
 
@@ -949,8 +954,7 @@ def build_sfx_timeline(cue_events, sfx_dir=SFX_DIR, out_path=BUILD_DIR / "sfx.ti
     sounds.sort(key=lambda s: s["t"])
     payload = {"sounds": sounds}
     out_path = Path(out_path)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    _atomic_write_text(out_path, json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     return payload, out_path
 
 
@@ -1107,7 +1111,7 @@ def merge_chapter_sfx_timelines(
         payload, out_file = build_sfx_timeline([], sfx_dir=sfx_dir, out_path=out_path, ensure_assets=ensure_assets)
         payload["layout_issues"] = []
         payload["late_cues"] = []
-        out_file.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        _atomic_write_text(out_file, json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         return payload, out_file
 
     durations = [float(ch["duration"]) for ch in chapters]
@@ -1200,7 +1204,7 @@ def merge_chapter_sfx_timelines(
     payload["chapters"] = chapter_summary
     payload["layout_issues"] = merged_layout_issues
     payload["late_cues"] = merged_late_cues
-    out_file.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    _atomic_write_text(out_file, json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     return payload, out_file
 
 
@@ -2389,7 +2393,7 @@ def _export_dubbing_stems_impl(
         "stems": stem_records,
     }
     manifest_path = dest_dir / "stems_manifest.json"
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    _atomic_write_text(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return {
         "out_dir": dest_dir,
         "manifest_path": manifest_path,
@@ -3622,6 +3626,23 @@ def _partition_gemini_tts_chunks(
     return chunks
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Reject all HTTP 3xx redirects before any secondary host is contacted."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise RuntimeError(
+            f"Unsafe Gemini TTS HTTP redirect ({code}) blocked before contact: {newurl!r}"
+        )
+
+
+def _build_gemini_tts_opener() -> urllib.request.OpenerDirector:
+    """Build a hardened urllib opener with proxy env overrides disabled and 3xx redirects blocked."""
+    return urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        _NoRedirectHandler(),
+    )
+
+
 def synthesize_gemini_tts(
     out_wav: str | Path,
     *,
@@ -3685,6 +3706,8 @@ def synthesize_gemini_tts(
     if not re.fullmatch(r"[A-Za-z0-9._-]+", model_slug):
         raise ValueError(f"Invalid Gemini TTS model identifier: {model!r}")
 
+    require_online("Gemini TTS synthesis")
+
     eff_key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY")
     if transport is None and not eff_key:
         raise RuntimeError(
@@ -3728,7 +3751,12 @@ def synthesize_gemini_tts(
                 headers=headers,
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            opener_ctx = (
+                urllib.request.urlopen(req, timeout=timeout)
+                if urllib.request.urlopen is not _DEFAULT_URLLIB_URLOPEN
+                else _build_gemini_tts_opener().open(req, timeout=timeout)
+            )
+            with opener_ctx as resp:
                 geturl = getattr(resp, "geturl", None)
                 final_url = str(geturl() if callable(geturl) else url)
                 if not final_url.startswith(_GEMINI_TTS_ALLOWED_PREFIX):

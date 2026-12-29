@@ -47,6 +47,7 @@ from manim import (
     Circle,
     Circumscribe,
     Create,
+    Cylinder,
     DashedLine,
     DashedVMobject,
     Dot,
@@ -59,6 +60,7 @@ from manim import (
     LaggedStart,
     Line,
     Polygon,
+    Prism,
     Rectangle,
     RegularPolygon,
     Rotate,
@@ -87,6 +89,7 @@ from components import ShotScene
 from components.arabic import _ar_single_line, ar_numeric_markup, pop_in
 from components.badges import divider, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
+from components.layout import rel_offset as _rel_offset
 from components.shot_helpers import cine, kb_wait
 from components.tokens import C, SAFE_CONTENT_WIDTH, text_color as _text_color, ui_color as _ui_color
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, ensure_logo, store_shot
@@ -505,60 +508,134 @@ def _revenue_transition_chart(width: float = 6.50):
     return strip
 
 
-def _scope_pillars_visual(*, contracted: bool = False):
-    """Concrete animated scope-contraction visual metaphor for S07NameShrink (zero circles):
-    4 slender teal architectural pillars (~1:2.3 vertical ratio, Parliamentary full scope) vs
-    2 active coral pillars + 2 dashed hollow ghost slots with 45-degree coral X slashes."""
-    pillars = VGroup()
-    ghost_slashes = VGroup()
+def _institutional_charter_3d() -> VGroup:
+    """Concrete 3D institutional charter / parliamentary decree object for S07NameShrink:
+    extruded 3D charter tablet (`Prism`) with golden cornice plinth, 2 intact teal mandate
+    plinths + 2 redacted coral slots (marking the dropped 'العلوم والتكنولوجيا' mandate),
+    and a 3D cylindrical parliamentary seal (`Cylinder`) ready for continuous `fg_motion`."""
+    teal_c = _ui_color(TEAL, C.BG)
+    gold_c = _ui_color(GOLD, C.BG)
+    coral_c = _ui_color(CORAL, C.BG)
+
+    # Extruded 3D charter tablet (natural A-series document portrait ~1:1.41 ratio: 3.10 x 4.35)
+    tablet_depth = Prism(
+        dimensions=[3.10, 4.35, 0.24],
+        fill_color="#10182B",
+        fill_opacity=0.96,
+        stroke_color=gold_c,
+        stroke_width=1.4,
+    )
+    tablet_depth.set_shade_in_3d(False)
+    tablet_depth.rotate(0.14, axis=UP).rotate(-0.08, axis=RIGHT)
+
+    tablet_face = RoundedRectangle(
+        width=3.02,
+        height=4.26,
+        corner_radius=0.14,
+        fill_color="#141C33",
+        fill_opacity=0.96,
+        stroke_color=gold_c,
+        stroke_width=2.6,
+    )
+
+    # Top 3D golden institutional cornice bar
+    cornice = Prism(
+        dimensions=[2.52, 0.22, 0.20],
+        fill_color=gold_c,
+        fill_opacity=0.92,
+        stroke_width=0,
+    )
+    cornice.set_shade_in_3d(False)
+    _rel_offset(cornice.align_to(tablet_face, UP), DOWN * 0.28)
+
+    # Subtle engraved header lines below cornice
+    hdr_lines = VGroup(
+        RoundedRectangle(corner_radius=0.03, width=2.24, height=0.09, fill_color=C.CREAM, fill_opacity=0.78, stroke_width=0),
+        RoundedRectangle(corner_radius=0.03, width=1.56, height=0.07, fill_color=gold_c, fill_opacity=0.62, stroke_width=0),
+    ).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
+    hdr_lines.next_to(cornice, DOWN, buff=0.22).align_to(cornice, RIGHT)
+
+    # 4 Mandate Clauses on the charter: 2 retained (TEAL 3D bars) + 2 redacted (CORAL dashed + strikethrough)
+    clauses = VGroup()
+    redacted_marks = VGroup()
     for idx in range(4):
-        is_dropped = contracted and idx >= 2
-        if is_dropped:
-            slot = DashedVMobject(
-                RoundedRectangle(
-                    width=0.38,
-                    height=0.88,
-                    corner_radius=0.06,
-                    color=CORAL,
-                    stroke_width=2.4,
-                    stroke_opacity=0.72,
-                ),
-                num_dashes=16,
-                dashed_ratio=0.56,
-            )
-            s1 = Line([-0.13, 0.13, 0.0], [0.13, -0.13, 0.0], color=CORAL, stroke_width=3.6)
-            s2 = Line([-0.13, -0.13, 0.0], [0.13, 0.13, 0.0], color=CORAL, stroke_width=3.6)
-            slash = VGroup(s1, s2)
-            ghost_slashes.add(slash)
-            pillars.add(VGroup(slot, slash))
-        else:
-            col = CORAL if contracted else TEAL
-            bar = RoundedRectangle(
-                width=0.38,
-                height=0.88,
-                corner_radius=0.06,
-                fill_color=col,
+        if idx < 2:
+            bar = Prism(
+                dimensions=[2.36, 0.24, 0.16],
+                fill_color=teal_c,
                 fill_opacity=0.92,
                 stroke_width=0,
             )
-            pillars.add(bar)
-    pillars.arrange(LEFT, buff=0.40, aligned_edge=DOWN)
+            bar.set_shade_in_3d(False)
+            clauses.add(bar)
+        else:
+            slot = DashedVMobject(
+                RoundedRectangle(
+                    width=2.36,
+                    height=0.24,
+                    corner_radius=0.04,
+                    color=coral_c,
+                    stroke_width=2.0,
+                    stroke_opacity=0.80,
+                ),
+                num_dashes=18,
+                dashed_ratio=0.58,
+            )
+            strike = Line(
+                slot.get_left() + RIGHT * 0.14,
+                slot.get_right() + LEFT * 0.14,
+                color=coral_c,
+                stroke_width=3.2,
+            )
+            redacted_marks.add(strike)
+            clauses.add(VGroup(slot, strike))
+    clauses.arrange(DOWN, buff=0.22)
+    clauses.next_to(hdr_lines, DOWN, buff=0.34).match_x(tablet_face)
 
-    base_col = CORAL if contracted else TEAL
-    baseline = Line(
-        LEFT * (pillars.width * 0.54),
-        RIGHT * (pillars.width * 0.54),
-        color=base_col,
-        stroke_width=2.4,
+    # Bottom 3D cylindrical parliamentary wax/brass seal (`Cylinder`)
+    seal_cyl = Cylinder(
+        radius=0.40,
+        height=0.18,
+        direction=[0, 0, 1],
+        fill_color=gold_c,
+        fill_opacity=0.92,
+        stroke_width=0,
+        resolution=(1, 24),
+    )
+    seal_cyl.set_shade_in_3d(False)
+    seal_cyl.rotate(0.24, axis=RIGHT).rotate(-0.18, axis=UP)
+    seal_ring = Circle(
+        radius=0.30,
+        color=C.CREAM,
+        stroke_width=2.0,
         stroke_opacity=0.82,
     )
-    baseline.next_to(pillars, DOWN, buff=0.08)
+    seal_core = Dot(radius=0.075, color=teal_c)
+    seal_grp = VGroup(seal_cyl, seal_ring, seal_core)
+    _rel_offset(seal_grp.align_to(tablet_face, DOWN).align_to(cornice, LEFT), UP * 0.28 + RIGHT * 0.12)
 
-    grp = VGroup(pillars, baseline)
-    grp.pillars = pillars
-    grp.baseline = baseline
-    grp.ghost_slashes = ghost_slashes
-    return grp
+    # Lower signature line to the right of the seal
+    sig_line = Line(ORIGIN, LEFT * 1.15, color=C.TEXT_SOFT, stroke_width=2.0, stroke_opacity=0.72)
+    sig_line.next_to(seal_grp, RIGHT, buff=0.28).match_y(seal_grp)
+
+    # 3D base plinth supporting the charter
+    base_plinth = Prism(
+        dimensions=[3.28, 0.14, 0.26],
+        fill_color=gold_c,
+        fill_opacity=0.78,
+        stroke_width=0,
+    )
+    base_plinth.set_shade_in_3d(False)
+    base_plinth.next_to(tablet_face, DOWN, buff=0.08)
+
+    charter = VGroup(tablet_depth, tablet_face, cornice, hdr_lines, clauses, sig_line, seal_grp, base_plinth)
+    charter.tablet = VGroup(tablet_depth, tablet_face)
+    charter.cornice = cornice
+    charter.clauses = clauses
+    charter.redacted_marks = redacted_marks
+    charter.seal = seal_grp
+    charter.base_plinth = base_plinth
+    return charter
 
 
 class S01Hook(ShotScene):
@@ -1401,83 +1478,107 @@ class S07NameShrink(ShotScene):
         hdr = grid.header_zone(
             "ليش اختصروا اسم الوزارة؟",
             accent=CORAL,
-            title_size=54,
+            title_size=50,
         )
 
-        r_head = ar_title(
+        # RIGHT (Primary): Concrete 3D institutional charter / parliamentary decree object
+        charter = _institutional_charter_3d()
+
+        # LEFT (Secondary): Clean boxless RTL typographic comparison (Primary bold vs Secondary <=2/3 Regular)
+        col_w = 6.20
+        parl_head = ar_title(
             "تصويت البرلمان",
-            size=48,
+            size=44,
             color=C.TEAL_LIGHT,
-            max_width=5.05,
+            max_width=col_w,
             alignment="RIGHT",
             max_lines=1,
             strict_single_line=True,
         )
-        r_rule = divider(color=TEAL, width=4.45, stroke_width=3.5, opacity=0.90)
-        r_line1 = _portrait_ar_line(
-            "اقتصاد وحوكمة",
-            size=32,
+        parl_rule = divider(color=TEAL, width=col_w, stroke_width=3.0, opacity=0.88)
+        parl_l1 = _portrait_ar_line(
+            "اقتصاد رقمي وحوكمة إلكترونية",
+            size=28,
             color=C.CREAM,
-            max_width=5.05,
+            max_width=col_w,
             bg=C.BG,
             weight=NORMAL,
         )
-        r_line2 = _portrait_ar_line(
-            "علوم وتكنولوجيا",
-            size=32,
+        parl_l2 = _portrait_ar_line(
+            "علوم وتكنولوجيا ضمن التسمية",
+            size=28,
             color=C.TEAL_LIGHT,
-            max_width=5.05,
+            max_width=col_w,
             bg=C.BG,
             weight=NORMAL,
         )
-        r_pillars = _scope_pillars_visual(contracted=False)
-        right_side = rtl_stack(r_head, r_rule, r_line1, r_line2, r_pillars, buff=0.28, aligned_edge=RIGHT)
+        parl_block = rtl_stack(parl_head, parl_rule, parl_l1, parl_l2, buff=0.20, aligned_edge=RIGHT)
+        parl_rail = Rectangle(
+            width=0.085,
+            height=float(parl_block.height),
+            fill_color=_ui_color(TEAL, C.BG),
+            fill_opacity=0.92,
+            stroke_width=0,
+        )
+        parl_col = rtl_row(parl_rail, parl_block, buff=0.22, aligned_edge=UP)
 
-        l_head = ar_title(
+        site_head = ar_title(
             "الموقع الرسمي",
-            size=48,
+            size=44,
             color=C.CREAM,
-            max_width=5.05,
+            max_width=col_w,
             alignment="RIGHT",
             max_lines=1,
             strict_single_line=True,
         )
-        l_rule = divider(color=CORAL, width=4.45, stroke_width=3.5, opacity=0.90)
-        l_line1 = _portrait_ar_line(
-            "اقتصاد وحوكمة",
-            size=32,
+        site_rule = divider(color=CORAL, width=col_w, stroke_width=3.0, opacity=0.88)
+        site_l1 = _portrait_ar_line(
+            "اقتصاد رقمي وحوكمة فقط",
+            size=28,
             color=C.CREAM,
-            max_width=5.05,
+            max_width=col_w,
             bg=C.BG,
             weight=NORMAL,
         )
-        l_line2 = _portrait_ar_line(
-            "حذف «العلوم»",
-            size=32,
+        site_l2 = _portrait_ar_line(
+            "حذف «العلوم والتكنولوجيا» من الاسم",
+            size=28,
             color=C.GOLD_LIGHT,
-            max_width=5.05,
+            max_width=col_w,
             bg=C.BG,
             weight=NORMAL,
         )
-        l_pillars = _scope_pillars_visual(contracted=True)
-        left_side = rtl_stack(l_head, l_rule, l_line1, l_line2, l_pillars, buff=0.28, aligned_edge=RIGHT)
+        site_block = rtl_stack(site_head, site_rule, site_l1, site_l2, buff=0.20, aligned_edge=RIGHT)
+        site_rail = Rectangle(
+            width=0.085,
+            height=float(site_block.height),
+            fill_color=_ui_color(CORAL, C.BG),
+            fill_opacity=0.92,
+            stroke_width=0,
+        )
+        site_col = rtl_row(site_rail, site_block, buff=0.22, aligned_edge=UP)
 
-        split_page = VGroup(left_side, right_side).arrange(RIGHT, buff=0.95, aligned_edge=UP)
-        grid.place_in_body(split_page, header_mob=hdr, gap=0.18, align="CENTER", valign="CENTER")
+        left_col = rtl_stack(parl_col, site_col, buff=0.46, aligned_edge=RIGHT)
+
+        split_page = grid.split(
+            charter,
+            left_col,
+            buff=0.68,
+            header_mob=hdr,
+            gap=0.22,
+            equalize_heights=False,
+            enforce_hierarchy=False,
+        )
         return (
             plate,
             hdr,
             (
-                r_head,
-                r_rule,
-                r_line1,
-                r_line2,
-                r_pillars,
-                l_head,
-                l_rule,
-                l_line1,
-                l_line2,
-                l_pillars,
+                charter,
+                parl_col,
+                parl_rule,
+                site_col,
+                site_rule,
+                site_l2,
                 split_page,
             ),
         )
@@ -1491,64 +1592,46 @@ class S07NameShrink(ShotScene):
             plate,
             hdr,
             (
-                r_head,
-                r_rule,
-                r_line1,
-                r_line2,
-                r_pillars,
-                l_head,
-                l_rule,
-                l_line1,
-                l_line2,
-                l_pillars,
+                charter,
+                parl_col,
+                parl_rule,
+                site_col,
+                site_rule,
+                site_l2,
                 _split_page,
             ),
         ) = self.build()
-        chunks = [
-            hdr,
-            r_head,
-            r_rule,
-            r_line1,
-            r_line2,
-            r_pillars,
-            l_head,
-            l_rule,
-            l_line1,
-            l_line2,
-            l_pillars,
-        ]
+        chunks = [hdr, charter, parl_col, site_col]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s07.keep")
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
-                pop_in(r_head, shift=UP * 0.14),
-                Create(r_rule),
-                pop_in(r_line1, shift=LEFT * 0.16),
-                pop_in(r_line2, shift=LEFT * 0.16),
-                LaggedStart(*[GrowFromEdge(p, DOWN) for p in r_pillars.pillars], lag_ratio=0.12),
-                Create(r_pillars.baseline),
+                pop_in(charter, shift=UP * 0.16),
+                pop_in(parl_col, shift=LEFT * 0.18),
+                Create(parl_rule),
                 run_time=scene.dur("s07.keep", cap=1.0),
                 rate_func=ease_out_cubic,
             )
             kb_wait(scene, plate, "s07.drop1")
             scene.play(
-                pop_in(l_head, shift=UP * 0.14),
-                Create(l_rule),
-                pop_in(l_line1, shift=LEFT * 0.16),
-                pop_in(l_line2, shift=LEFT * 0.16),
-                LaggedStart(*[GrowFromEdge(p, DOWN) for p in l_pillars.pillars], lag_ratio=0.12),
-                Create(l_pillars.baseline),
+                pop_in(site_col, shift=LEFT * 0.18),
+                Create(site_rule),
+                LaggedStart(
+                    *[Indicate(m, scale_factor=1.12, color=CORAL) for m in charter.redacted_marks],
+                    lag_ratio=0.18,
+                ),
                 run_time=scene.dur("s07.drop1", cap=0.95),
                 rate_func=ease_out_cubic,
             )
             kb_wait(scene, plate, "s07.q")
             scene.play(
                 LaggedStart(
-                    *[Wiggle(s, scale_value=1.18, rotation_angle=0.10) for s in l_pillars.ghost_slashes],
+                    *[Wiggle(m, scale_value=1.14, rotation_angle=0.08) for m in charter.redacted_marks],
                     lag_ratio=0.16,
                 ),
-                Circumscribe(l_line2, color=CORAL, fade_out=True),
+                Circumscribe(site_l2, color=CORAL, fade_out=True),
+                Indicate(charter.seal, scale_factor=1.14, color=GOLD),
                 plate.animate.scale(1.04),
                 run_time=scene.dur("s07.q", cap=0.85),
             )
@@ -1565,6 +1648,10 @@ class S07NameShrink(ShotScene):
             end_cue="s07.out",
             animate_fn=_animate,
             hud_mobs=chunks,
+            fg_motion=[
+                ("float", charter, {"amp": 0.04, "freq": 1.35}),
+                ("pulse", charter.seal, {"base_opacity": 0.88, "amp": 0.12, "freq": 2.0}),
+            ],
         )
 
 

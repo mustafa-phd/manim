@@ -45,6 +45,7 @@ try:
     from pipeline.captions import SubtitleCue, format_srt, parse_srt
     from pipeline.common import (
         CANONICAL_EXPORT_PROFILES,
+        _atomic_write_text,
         _safe_ffmpeg_io_path,
         resolve_export_profile_name,
         run_subprocess,
@@ -65,6 +66,7 @@ except ImportError:
     from captions import SubtitleCue, format_srt, parse_srt  # type: ignore[no-redef]
     from common import (
         CANONICAL_EXPORT_PROFILES,
+        _atomic_write_text,
         _safe_ffmpeg_io_path,
         resolve_export_profile_name,
         run_subprocess,
@@ -1012,8 +1014,7 @@ def compile_ar_captions_from_script(
         manifest = load_script_segments(resolved_segments)
         compiled_script = compile_script_from_segments(manifest)
         if write_script:
-            Path(script_path).parent.mkdir(parents=True, exist_ok=True)
-            Path(script_path).write_text(compiled_script, encoding="utf-8")
+            _atomic_write_text(script_path, compiled_script, encoding="utf-8")
 
         sub_cues, _en_cues, _cap_cues = compile_bilingual_captions_from_segments(
             manifest,
@@ -1099,10 +1100,8 @@ def compile_ar_captions_from_script(
     if vtt_errors:
         raise ValueError("Compiled Arabic WebVTT invalid: " + "; ".join(vtt_errors))
 
-    ar_srt_path.parent.mkdir(parents=True, exist_ok=True)
-    ar_vtt_path.parent.mkdir(parents=True, exist_ok=True)
-    ar_srt_path.write_text(srt_content, encoding="utf-8")
-    ar_vtt_path.write_text(vtt_content, encoding="utf-8")
+    _atomic_write_text(ar_srt_path, srt_content, encoding="utf-8")
+    _atomic_write_text(ar_vtt_path, vtt_content, encoding="utf-8")
 
     return {
         "passed": True,
@@ -1577,12 +1576,8 @@ def export_en_captions(
     if vtt_errors:
         raise ValueError("Generated English WebVTT invalid: " + "; ".join(vtt_errors))
 
-    en_srt_path.parent.mkdir(parents=True, exist_ok=True)
-    en_vtt_path.parent.mkdir(parents=True, exist_ok=True)
-    manifest_path.parent.mkdir(parents=True, exist_ok=True)
-
-    en_srt_path.write_text(srt_content, encoding="utf-8")
-    en_vtt_path.write_text(vtt_content, encoding="utf-8")
+    _atomic_write_text(en_srt_path, srt_content, encoding="utf-8")
+    _atomic_write_text(en_vtt_path, vtt_content, encoding="utf-8")
 
     chapters = (
         parse_chapters_from_metadata_seo(
@@ -1643,7 +1638,8 @@ def export_en_captions(
         "mla_audio_spec": build_mla_audio_spec(),
         "dubbing_me_stem_spec": build_dubbing_me_stem_spec(),
     }
-    manifest_path.write_text(
+    _atomic_write_text(
+        manifest_path,
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )

@@ -237,9 +237,10 @@ class S45BoycottBlocs(ShotScene):
             aligned_edge=RIGHT,
         )
         others_col = rtl_row(
-            _ch07_accent_rail(float(panel_content.height) + 0.16, SKY, width=0.09),
+            _ch07_accent_rail(float(panel_content.height), SKY, width=0.09),
             panel_content,
             buff=0.28,
+            aligned_edge=UP,
         )
 
         split = rtl_row(bars, others_col, buff=0.68)
@@ -570,14 +571,14 @@ class S49QuotaFear(ShotScene):
         r_b1 = _ch07_bullet_line("درجات خاصة", CORAL, max_width=4.70, size=38)
         r_b2 = _ch07_bullet_line("توسيع المحاصصة", CORAL, max_width=4.70, size=38)
         r_stack = rtl_stack(r_head, _ch07_hairline(4.1, CORAL, 0.5), r_b1, r_b2, buff=0.30, aligned_edge=RIGHT)
-        right_col = rtl_row(_ch07_accent_rail(float(r_stack.height) + 0.22, CORAL, width=0.10), r_stack, buff=0.18)
+        right_col = rtl_row(_ch07_accent_rail(float(r_stack.height), CORAL, width=0.10), r_stack, buff=0.18, aligned_edge=UP)
 
         # Secondary LEFT (TEAL)
         l_head = ar_title("المطلب المعلن", size=42, color=TEAL, max_width=4.30, alignment="RIGHT", max_lines=1, strict_single_line=True)
         l_b1 = _ch07_bullet_line("تقليل المناصب", TEAL, max_width=4.30, size=38)
         l_b2 = _ch07_bullet_line("ضبط الإنفاق", TEAL, max_width=4.30, size=38)
         l_stack = rtl_stack(l_head, _ch07_hairline(3.8, TEAL, 0.5), l_b1, l_b2, buff=0.30, aligned_edge=RIGHT)
-        left_col = rtl_row(_ch07_accent_rail(float(l_stack.height) + 0.22, TEAL, width=0.09), l_stack, buff=0.18)
+        left_col = rtl_row(_ch07_accent_rail(float(l_stack.height), TEAL, width=0.09), l_stack, buff=0.18, aligned_edge=UP)
 
         split = rtl_row(right_col, gate_prop, left_col, buff=0.18)
         grid.place_in_body(split, header_mob=hdr, gap=0.22)
@@ -770,12 +771,12 @@ class S51CountingUnits(ShotScene):
         l_sub = _ch07_bullet_line("العدّ بالشعب", CORAL, max_width=4.5, size=38)
         l_stack = rtl_stack(l_head, _ch07_hairline(4.2, CORAL, 0.48), grid75_box, l_sub, buff=0.28, aligned_edge=RIGHT)
 
-        col_h = max(float(r_stack.height), float(l_stack.height)) + 0.16
-        right_col = rtl_row(_ch07_accent_rail(col_h, GOLD, width=0.10), r_stack, buff=0.38)
-        sep = _ch07_accent_rail(col_h - 0.12, GOLD, width=0.03).set_fill(opacity=0.38)
-        left_col = rtl_row(_ch07_accent_rail(col_h, CORAL, width=0.09), l_stack, buff=0.38)
+        col_h = max(float(r_stack.height), float(l_stack.height))
+        right_col = rtl_row(_ch07_accent_rail(col_h, GOLD, width=0.10), r_stack, buff=0.38, aligned_edge=UP)
+        sep = _ch07_accent_rail(col_h, GOLD, width=0.03).set_fill(opacity=0.38)
+        left_col = rtl_row(_ch07_accent_rail(col_h, CORAL, width=0.09), l_stack, buff=0.38, aligned_edge=UP)
 
-        split = rtl_row(right_col, sep, left_col, buff=0.46)
+        split = rtl_row(right_col, sep, left_col, buff=0.46, aligned_edge=UP)
         grid.place_in_body(split, header_mob=hdr, gap=0.22)
 
         _ch07_attach_float(self, grid25, amp=0.028, freq=1.4)
@@ -1051,7 +1052,7 @@ class S53PostsBeforeBudget(ShotScene):
         l_b2 = _ch07_bullet_line("بلا كلفة معلنة", CORAL, max_width=4.8, size=38)
         l_b3 = _ch07_bullet_line("من أين تُدفع؟", GOLD, max_width=4.8, size=38)
         l_stack = rtl_stack(l_head, _ch07_hairline(4.4, CORAL, 0.48), l_b1, l_b2, l_b3, buff=0.28, aligned_edge=RIGHT)
-        secondary = rtl_row(_ch07_accent_rail(float(l_stack.height) + 0.18, CORAL, width=0.09), l_stack, buff=0.24)
+        secondary = rtl_row(_ch07_accent_rail(float(l_stack.height), CORAL, width=0.09), l_stack, buff=0.24, aligned_edge=UP)
 
         split = rtl_row(ledger_prop, secondary, buff=0.44)
         grid.place_in_body(split, header_mob=hdr, gap=0.20)

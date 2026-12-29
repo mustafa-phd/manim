@@ -88,8 +88,10 @@ from components.shot_helpers import (
     shot_big as big,
 )
 from components.three_d import _apply_level_tilt, frame_3d_safe
+from components.icons import validate_and_sanitize_svg_strict
+from components.plates import resolve_contained_asset_path
 from components.tokens import C, EASE, SIZE
-from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
+from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, safe_open_image, sanitize_svg_markup
 
 CREAM = C.CREAM
 SOFT = C.TEXT_SOFT
@@ -113,9 +115,31 @@ def _fa_brand_logo(name: str, color: str, height: float = 0.44, bg_color: str = 
 
 
 def _product_logo(filename: str, height: float = 0.44):
-    """Load an ultra-high-res official product logo (SVG or transparent PNG) from assets/products/."""
-    path = _PRODUCTS_DIR / filename
-    mob = SVGMobject(str(path)) if path.suffix.lower() == ".svg" else ImageMobject(str(path))
+    """Load a contained, sanitized official product logo (SVG or PNG) from assets/products/."""
+    import tempfile
+
+    path = resolve_contained_asset_path(_PRODUCTS_DIR, filename)
+    if not path.is_file():
+        raise FileNotFoundError(f"Product logo not found: {path}")
+    if path.suffix.lower() == ".svg":
+        raw_svg = path.read_text(encoding="utf-8")
+        validated = validate_and_sanitize_svg_strict(raw_svg)
+        sanitized = sanitize_svg_markup(validated, reject_dtd=True)
+        tmp_svg_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", suffix=".svg", encoding="utf-8", delete=False,
+            ) as tmp_f:
+                tmp_f.write(sanitized)
+                tmp_svg_path = Path(tmp_f.name)
+            mob = SVGMobject(str(tmp_svg_path))
+        finally:
+            if tmp_svg_path is not None:
+                tmp_svg_path.unlink(missing_ok=True)
+    else:
+        with safe_open_image(path):
+            pass
+        mob = ImageMobject(str(path))
     mob.scale_to_fit_height(height)
     return mob
 
