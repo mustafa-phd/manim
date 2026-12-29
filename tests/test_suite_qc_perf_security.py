@@ -1004,12 +1004,12 @@ def test_wave32a_manifest_provenance_and_rendered_ocr_qc(tmp_path: Path, monkeyp
     img.save(sample_png)
 
     monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops: (True, "FOREIGN RESTAURANT EXIT"))
-    bad_ocr = qc_local._check_rendered_png_ocr_foreign_text(img, sample_png)
+    bad_ocr = qc_local.check_rendered_png_visual_qc(sample_png, check_ocr=True)
     assert bad_ocr["ok"] is False
     assert any("ocr_foreign_latin:" in str(e) for e in bad_ocr["violations"])
 
     monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops: (True, "WooCommerce Shopify Pay By Qi GTMI"))
-    ok_ocr = qc_local._check_rendered_png_ocr_foreign_text(img, sample_png)
+    ok_ocr = qc_local.check_rendered_png_visual_qc(sample_png, check_ocr=True)
     assert not any("ocr_foreign_" in str(e) for e in ok_ocr["violations"])
 
 
