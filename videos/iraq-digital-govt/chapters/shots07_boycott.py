@@ -1044,7 +1044,7 @@ class S53PostsBeforeBudget(ShotScene):
         redact_grp = VGroup(redact_bar, redact_lbl)
         r_sub = ar_title("جدول الكلفة غير منشور", size=28, color=C.TEXT_SOFT, max_width=3.60, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         r_meta = rtl_stack(r_hero, _ch07_hairline(3.40, GOLD, 0.48), redact_grp, r_sub, buff=0.24, aligned_edge=RIGHT)
-        ledger_prop = rtl_row(ledger_doc, r_meta, buff=0.30, aligned_edge=UP)
+        ledger_prop = rtl_row(ledger_doc, r_meta, buff=0.30, aligned_edge=ORIGIN)
 
         # Secondary LEFT (Boxless CORAL 3 single-line bullets, <= 2/3 lighter secondary text)
         l_head = ar_title("كلفة مجهولة", size=34, color="#FFD6DE", max_width=4.20, alignment="RIGHT", max_lines=1, strict_single_line=True)
@@ -1054,7 +1054,7 @@ class S53PostsBeforeBudget(ShotScene):
         l_stack = rtl_stack(l_head, _ch07_hairline(3.90, CORAL, 0.48), l_b1, l_b2, l_b3, buff=0.26, aligned_edge=RIGHT)
         secondary = rtl_row(_ch07_accent_rail(float(l_stack.height), CORAL, width=0.09), l_stack, buff=0.24, aligned_edge=UP)
 
-        split = rtl_row(ledger_prop, secondary, buff=0.48, aligned_edge=UP)
+        split = rtl_row(ledger_prop, secondary, buff=0.48, aligned_edge=ORIGIN)
         grid.place_in_body(split, header_mob=hdr, gap=0.24)
 
         _ch07_attach_float(self, ledger_doc, amp=0.03, freq=1.4)

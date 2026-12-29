@@ -27,7 +27,6 @@ from episode_facts import (
 from manim import (
     DOWN,
     LEFT,
-    ORIGIN,
     RIGHT,
     UP,
     Arc,
@@ -555,7 +554,7 @@ class S113DraftDeadline(ShotScene):
             strict_single_line=True,
         )
         left_q = rtl_stack(q_title, _accent_rule(1.5, CORAL), q_sub, q_caveat, buff=0.18, aligned_edge=RIGHT)
-        top_row = rtl_row(right_hero, divider, left_q, buff=0.28, aligned_edge=ORIGIN)
+        top_row = rtl_row(right_hero, divider, left_q, buff=0.28)
 
         published_bar = progress_bar_rtl(
             "المنشور من المسودة",
@@ -837,7 +836,7 @@ class S116DataAndResearchers(ShotScene):
         i3 = _editorial_line("ضمان حقوق الباحثين", GOLD, max_width=6.20, size=SIZE.body, color=CREAM)
         items = rtl_stack(sec_hdr, i1, i2, i3, buff=0.34, aligned_edge=RIGHT)
 
-        body = rtl_row(right_col, divider, items, buff=0.46, aligned_edge=ORIGIN)
+        body = rtl_row(right_col, divider, items, buff=0.46)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,
@@ -1201,7 +1200,7 @@ class S119RealTransaction(ShotScene):
         r3 = _step_row("3", "ننجزها بلا ورق", "#B8E6FF")
         steps = rtl_stack(r1, r2, r3, buff=0.50, aligned_edge=RIGHT)
 
-        body = rtl_row(steps, divider, left_col, buff=0.54, aligned_edge=ORIGIN)
+        body = rtl_row(steps, divider, left_col, buff=0.54)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,
@@ -1331,7 +1330,7 @@ class S120CommentsQuestion(ShotScene):
         cta2 = _editorial_line("نختبرها بالموبايل", TEAL, max_width=4.95, size=SIZE.body, color=CREAM)
         left_col = rtl_stack(primary_q, cta1, cta2, buff=0.30, aligned_edge=RIGHT)
 
-        body = rtl_row(thread_mockup, divider, left_col, buff=0.44, aligned_edge=ORIGIN)
+        body = rtl_row(thread_mockup, divider, left_col, buff=0.44)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,

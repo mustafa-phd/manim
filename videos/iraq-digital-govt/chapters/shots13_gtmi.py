@@ -19,7 +19,6 @@ from episode_facts import (
 from manim import (
     DOWN,
     LEFT,
-    ORIGIN,
     RIGHT,
     UP,
     Cylinder,
@@ -693,7 +692,7 @@ class S107RealProblem(ShotScene):
         )
         left_diag = rtl_stack(diag_title, diag_rule, gap_meter, diag_body, buff=0.34, aligned_edge=RIGHT)
 
-        body = rtl_row(chart, divider, left_diag, buff=0.36, aligned_edge=ORIGIN)
+        body = rtl_row(chart, divider, left_diag, buff=0.36)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,

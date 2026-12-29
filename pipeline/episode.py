@@ -46,10 +46,10 @@ _EPISODE_FACTS_CACHE: dict[tuple[str, str], ModuleType] = {}
 _EPISODE_PLUGIN_CACHE: dict[tuple[str, str], EpisodePlugin] = {}
 
 _MD_CHAPTER_SECTION_RE = re.compile(
-    r"#{2,3}\s+[^\n]*\((?:YouTube\s+)?Chapters\)(.*?)(?=\n### |\n---\n|\n## |\Z)",
-    re.S,
+    r"^الفصول الزمنية(?:\s*\((?:YouTube\s+)?Chapters\))?\s*\n(.*?)(?=\nالمصادر الموثّقة|\n---\s*$|\n## |\Z)",
+    re.MULTILINE | re.DOTALL,
 )
-_MD_CHAPTER_LINE_RE = re.compile(r"-\s+`(\d{1,2}:\d{2}(?::\d{2})?)`\s+(.+)")
+_MD_CHAPTER_LINE_RE = re.compile(r"^(\d{1,2}:\d{2}(?::\d{2})?)\s+(.+)$", re.MULTILINE)
 _TXT_CHAPTER_LINE_RE = re.compile(r"^(\d{1,2}:\d{2}(?::\d{2})?)\s+(.+)$")
 
 _CANONICAL_WORK_DIRS = (
@@ -652,7 +652,7 @@ def parse_timestamp_seconds(ts: str) -> int:
 
 
 def parse_chapters_from_markdown(meta_text: str) -> list[dict[str, Any]]:
-    """Parse chapters from ``### الفصول الزمنية (Chapters)`` stopping at ``###``, ``---``, or ``##``."""
+    """Parse plain YouTube ``MM:SS Title`` / ``HH:MM:SS Title`` chapters from ``الفصول الزمنية (Chapters)``."""
     m_sec = _MD_CHAPTER_SECTION_RE.search(meta_text)
     if not m_sec:
         return []

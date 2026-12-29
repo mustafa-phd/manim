@@ -424,7 +424,7 @@ class S18CloudPromise(ShotScene):
         b2 = _ch03_secondary_bullet("بلا قانون حماية", CORAL, 4.95, size=38)
         pillars = rtl_stack(top_hdr, rule, b1, b2, buff=0.26, aligned_edge=RIGHT)
 
-        # Vertically center the shorter text column against the tall Iraq map & divider
+        # Vertically center shorter secondary column against tall Iraq map & divider
         composition = rtl_row(map_col, divider, pillars, buff=0.42, aligned_edge=ORIGIN)
         grid.place_in_body(composition, header_mob=hdr, gap=0.22)
 

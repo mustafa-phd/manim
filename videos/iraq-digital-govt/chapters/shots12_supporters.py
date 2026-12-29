@@ -16,7 +16,6 @@ from episode_facts import ESIGN_LAW_GAP_YEARS_AR, ESIGN_LAW_SPAN_AR
 from manim import (
     DOWN,
     LEFT,
-    ORIGIN,
     RIGHT,
     UP,
     Arc,
@@ -412,7 +411,7 @@ class S93bAhmedKazem(ShotScene):
         m2 = _mini_meter(0.45, GOLD, width=5.80, height=0.14)
 
         text_col = rtl_stack(role_sub, pt1, m1, pt2, m2, buff=0.24, aligned_edge=RIGHT)
-        left_block = rtl_row(divider, text_col, buff=0.34, aligned_edge=ORIGIN)
+        left_block = rtl_row(divider, text_col, buff=0.34)
 
         g.speaker_split(speaker, left_block, buff=0.36, header_mob=hdr, gap=0.14)
         cine(
@@ -697,7 +696,7 @@ class S96DedicatedMinistry(ShotScene):
         )
         left_col = rtl_stack(bp_viz, l_ttl, l_body, buff=0.30, aligned_edge=RIGHT)
 
-        cols = rtl_row(right_col, divider, left_col, buff=0.42, aligned_edge=ORIGIN)
+        cols = rtl_row(right_col, divider, left_col, buff=0.42)
         g.place_in_body(cols, header_mob=hdr, gap=0.40)
         cine(
             self,
@@ -800,7 +799,7 @@ class S97SignatureLaw2012(ShotScene):
         n_sub = _editorial_line("أُقر عام 2012", GOLD, max_width=4.65, size=SIZE.body, color=CREAM)
         n_sub2 = _editorial_line("بلا تعليمات نافذة", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
         note_col = rtl_stack(n_ttl, _accent_rule(1.5, CORAL), n_sub, n_sub2, buff=0.20, aligned_edge=RIGHT)
-        top_split = rtl_row(right_visual, divider, note_col, buff=0.36, aligned_edge=ORIGIN)
+        top_split = rtl_row(right_visual, divider, note_col, buff=0.36)
 
         span_start, span_end = [
             part.strip()
@@ -900,7 +899,7 @@ class S98Instructions2025(ShotScene):
             strict_single_line=True,
         )
         gazette_meta = rtl_stack(gazette_ttl, gazette_num, r_cap, buff=0.22, aligned_edge=RIGHT)
-        right_col = rtl_row(gazette, gazette_meta, buff=0.28, aligned_edge=UP)
+        right_col = rtl_row(gazette, gazette_meta, buff=0.28)
 
         divider = _v_divider(height=3.6, color=TEAL, opacity=0.48)
 
@@ -922,7 +921,7 @@ class S98Instructions2025(ShotScene):
         l_pt2 = _editorial_line("سبقت التأسيس", GOLD, max_width=4.65, size=SIZE.body, color=CREAM)
         left_col = rtl_stack(l_ttl, l_status, l_pt1, l_pt2, buff=0.26, aligned_edge=RIGHT)
 
-        cols = rtl_row(right_col, divider, left_col, buff=0.52, aligned_edge=ORIGIN)
+        cols = rtl_row(right_col, divider, left_col, buff=0.52)
         g.place_in_body(cols, header_mob=hdr, gap=0.40)
         cine(
             self,
@@ -1017,7 +1016,7 @@ class S99MarketActivation(ShotScene):
         l_pt2 = _editorial_line("العبرة بالتطبيق", GOLD, max_width=4.65, size=SIZE.body, color=C.TEXT_SOFT)
         left_col = rtl_stack(chart_viz, l_ttl, l_pt1, l_pt2, buff=0.22, aligned_edge=RIGHT)
 
-        cols = rtl_row(right_col, divider, left_col, buff=0.60, aligned_edge=ORIGIN)
+        cols = rtl_row(right_col, divider, left_col, buff=0.60)
         g.place_in_body(cols, header_mob=hdr, gap=0.40)
         cine(
             self,
@@ -1103,7 +1102,7 @@ class S100CompetitorNotUnifier(ShotScene):
         verdict = _editorial_line("التنافس يضعف الحجة", GOLD, max_width=5.75, size=SIZE.body, color=C.GOLD_LIGHT)
         left_col = rtl_stack(a1, a2, a3, verdict_rule, verdict, buff=0.28, aligned_edge=RIGHT)
 
-        body = rtl_row(right_col, divider, left_col, buff=0.34, aligned_edge=ORIGIN)
+        body = rtl_row(right_col, divider, left_col, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,

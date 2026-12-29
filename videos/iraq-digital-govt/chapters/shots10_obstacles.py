@@ -654,7 +654,7 @@ class S81QiGatewayFees(ShotScene):
         # Keep scale-axis tick labels ('0%', '3.5%') above the 0.280 mobile readability floor
         for tick in chart.submobjects[-1].submobjects:
             tick.scale(1.22)
-        # CENTER: Crisp vertical separator flush with top of both columns
+        # CENTER: Crisp vertical separator with shorter column vertically centered
         vdiv = _ch10_hairline(height=max(terminal.height, chart.height))
         layout = rtl_row(terminal, vdiv, chart, buff=0.30, aligned_edge=ORIGIN)
         grid.place_in_body(layout, header_mob=hdr, gap=0.52)

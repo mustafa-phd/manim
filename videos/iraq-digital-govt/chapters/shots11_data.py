@@ -21,7 +21,6 @@ from episode_facts import (
 from manim import (
     DOWN,
     LEFT,
-    ORIGIN,
     RIGHT,
     UP,
     Arrow,
@@ -470,7 +469,7 @@ class S89WhoSeesData(ShotScene):
             item_buff=0.52,
         )
         divider = _v_divider(height=max(eye_diagram.height, q_list.height), color=GOLD, opacity=0.50)
-        body = rtl_row(eye_diagram, divider, q_list, buff=0.44, aligned_edge=ORIGIN)
+        body = rtl_row(eye_diagram, divider, q_list, buff=0.44)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -751,7 +750,7 @@ class S92NoDate(ShotScene):
         law_bar_grp = Group(law_bar, stall_dot)
         left_col = rtl_stack(readout_top, readout_sub, law_bar_grp, buff=0.28, aligned_edge=RIGHT)
         divider = _v_divider(height=max(deadline_gauge.height, left_col.height), color=CORAL, opacity=0.45)
-        body = rtl_row(deadline_gauge, divider, left_col, buff=0.40, aligned_edge=ORIGIN)
+        body = rtl_row(deadline_gauge, divider, left_col, buff=0.40)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,
@@ -841,6 +840,7 @@ class S92bDataGovernance(ShotScene):
         left_block = rtl_row(divider, left_col, buff=0.34, aligned_edge=UP)
 
         g.speaker_split(chair, left_block, buff=0.34, header_mob=hdr, gap=0.14)
+        left_block.match_y(chair_portrait)
         cine(
             self,
             p,
