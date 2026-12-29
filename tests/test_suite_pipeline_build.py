@@ -5,6 +5,7 @@ import ast
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -1195,19 +1196,27 @@ def test_wave34g_bt709_color_range_concat_qc_and_publish_enforcement(
 
     # 3. localization_and_publish.verify_master_export fails on missing, unknown, and pc color_range
     dummy_mp4 = tmp_path / "master_8k.mp4"
-    dummy_mp4.write_bytes(b"mp4")
+    _faststart_mp4_bytes = (
+        struct.pack(">I4s", 8, b"ftyp")
+        + struct.pack(">I4s", 8, b"moov")
+        + struct.pack(">I4s", 8, b"mdat")
+    )
+    dummy_mp4.write_bytes(_faststart_mp4_bytes)
+    _valid_kf_json = json.dumps({"packets": [{"flags": "K_"}, {"flags": "__"}]})
+
+    def _mock_ffprobe_for(probe_dict):
+        def _runner(argv, **_kw):
+            if any("packet=" in str(a) for a in argv):
+                return subprocess.CompletedProcess(argv, 0, stdout=_valid_kf_json, stderr="")
+            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(probe_dict), stderr="")
+        return _runner
+
     for bad_cr in (None, "", "unknown", "pc"):
-        monkeypatch.setattr(
-            loc.subprocess, "run",
-            lambda argv, _cr=bad_cr, **_kw: subprocess.CompletedProcess(argv, 0, stdout=json.dumps(_mk_probe(_cr)), stderr=""),
-        )
+        monkeypatch.setattr(loc.subprocess, "run", _mock_ffprobe_for(_mk_probe(bad_cr)))
         rep = loc.verify_master_export(dummy_mp4, profile="youtube-8k60")
         assert rep["passed"] is False, f"verify_master_export must reject color_range={bad_cr!r}"
         assert rep["checks"]["color_bt709"]["ok"] is False
-    monkeypatch.setattr(
-        loc.subprocess, "run",
-        lambda argv, **_kw: subprocess.CompletedProcess(argv, 0, stdout=json.dumps(_mk_probe("tv")), stderr=""),
-    )
+    monkeypatch.setattr(loc.subprocess, "run", _mock_ffprobe_for(_mk_probe("tv")))
     rep_ok = loc.verify_master_export(dummy_mp4, profile="youtube-8k60")
     assert rep_ok["passed"] is True and rep_ok["checks"]["color_bt709"]["ok"] is True
     assert rep_ok["checks"]["color_bt709"]["color_range"] == "tv"
@@ -1522,23 +1531,34 @@ def test_draft_and_experimental_nextgen_media_standards_headless(tmp_path, monke
 
     # 4. localization_and_publish.verify_master_export accepts HEVC Main YouTube 8K60 SDR BT.709 and rejects unsupported codecs
     dummy_media = tmp_path / "master.mp4"
-    dummy_media.write_bytes(b"mp4")
+    dummy_media.write_bytes(
+        struct.pack(">I4s", 8, b"ftyp")
+        + struct.pack(">I4s", 8, b"moov")
+        + struct.pack(">I4s", 8, b"mdat")
+    )
+    _kf_ok_json = json.dumps({"packets": [{"flags": "K_"}, {"flags": "__"}]})
     yt_hevc_probe = {
         "streams": [
             {
                 "codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1",
-                "profile": "Main", "width": 7680, "height": 4320,
+                "profile": "Main", "level": 186, "field_order": "progressive",
+                "pix_fmt": "yuv420p", "width": 7680, "height": 4320,
                 "r_frame_rate": "60/1", "avg_frame_rate": "60/1",
                 "color_space": "bt709", "color_primaries": "bt709",
                 "color_transfer": "bt709", "color_range": "tv",
+                "bit_rate": "80000000", "duration": "60.0",
             },
-            {"codec_type": "audio", "codec_name": "aac", "sample_rate": "48000"},
+            {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "duration": "60.0"},
         ],
-        "format": {"tags": {}},
+        "format": {"tags": {}, "duration": "60.0", "bit_rate": "80384000"},
     }
     monkeypatch.setattr(
         lap.subprocess, "run",
-        lambda argv, **_kw: subprocess.CompletedProcess(argv, 0, stdout=json.dumps(yt_hevc_probe), stderr=""),
+        lambda argv, **_kw: subprocess.CompletedProcess(
+            argv, 0,
+            stdout=_kf_ok_json if any("packet=" in str(a) for a in argv) else json.dumps(yt_hevc_probe),
+            stderr="",
+        ),
     )
     rep_yt_hevc = lap.verify_master_export(dummy_media, profile="auto")
     assert rep_yt_hevc["passed"] is True and rep_yt_hevc["profile"] == "youtube-8k60"
@@ -1548,18 +1568,24 @@ def test_draft_and_experimental_nextgen_media_standards_headless(tmp_path, monke
         "streams": [
             {
                 "codec_type": "video", "codec_name": "av1", "codec_tag_string": "av01",
-                "profile": "Main", "width": 7680, "height": 4320,
+                "profile": "Main", "level": 186, "field_order": "progressive",
+                "pix_fmt": "yuv420p", "width": 7680, "height": 4320,
                 "r_frame_rate": "60/1", "avg_frame_rate": "60/1",
                 "color_space": "bt709", "color_primaries": "bt709",
                 "color_transfer": "bt709", "color_range": "tv",
+                "bit_rate": "80000000", "duration": "60.0",
             },
-            {"codec_type": "audio", "codec_name": "aac", "sample_rate": "48000"},
+            {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "duration": "60.0"},
         ],
-        "format": {"tags": {}},
+        "format": {"tags": {}, "duration": "60.0", "bit_rate": "80384000"},
     }
     monkeypatch.setattr(
         lap.subprocess, "run",
-        lambda argv, **_kw: subprocess.CompletedProcess(argv, 0, stdout=json.dumps(yt_av1_probe), stderr=""),
+        lambda argv, **_kw: subprocess.CompletedProcess(
+            argv, 0,
+            stdout=_kf_ok_json if any("packet=" in str(a) for a in argv) else json.dumps(yt_av1_probe),
+            stderr="",
+        ),
     )
     rep_yt_av1 = lap.verify_master_export(dummy_media, profile="youtube-8k60")
     assert rep_yt_av1["passed"] is False and rep_yt_av1["checks"]["video_codec"]["ok"] is False
@@ -2029,6 +2055,293 @@ def test_wave31e_b_cadence_bufsize_editorial_drivers_and_chapter_sync(tmp_path: 
     assert synced_man["chapters_en"][2]["timestamp"] == ch3_ts
     assert f"{ch3_ts} " in synced_man["chapters_en_text"]
     assert "03:20 " not in synced_man["chapters_en_text"]
+
+
+def test_wave31g_tts_chunking_pcm_ingest_mla_duration_and_strict_sdr_verify(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Wave 31G consolidated regression: chapter-aware Gemini TTS chunking on all 398 segments,
+    MLA 4.0s M&E duration preservation, unified raw-PCM ingest across export/master/mix,
+    profile alias resolution, strict codec-to-profile validation, strict SDR BT.709
+    verify_master_export gating, and CANONICAL_EXPORT_PROFILES <-> analytics_cadence.json parity."""
+    import base64
+    import math
+    import shutil
+    import wave
+
+    from pipeline import audio_master, common, localization_and_publish as loc
+
+    # 1. Full-episode synthesize_gemini_tts chunking on script_segments.json
+    ep_segments = REPO_ROOT / "videos" / "iraq-digital-govt" / "script_segments.json"
+    chunk_pcm_unit = struct.pack("<240h", *([1200, -1200] * 120))  # 480 bytes (240 frames @ 24 kHz)
+    seen_chunks: list[str] = []
+
+    def _chunk_transport(url, payload, headers, timeout):
+        assert url.startswith("https://generativelanguage.googleapis.com/")
+        chunk_text = payload["contents"][0]["parts"][0]["text"]
+        assert len(chunk_text) <= audio_master.DEFAULT_GEMINI_TTS_MAX_CHUNK_CHARS
+        seen_chunks.append(chunk_text)
+        return {
+            "candidates": [{
+                "content": {
+                    "parts": [{
+                        "inlineData": {
+                            "mimeType": "audio/pcm;rate=24000",
+                            "data": base64.b64encode(chunk_pcm_unit).decode("ascii"),
+                        }
+                    }]
+                }
+            }]
+        }
+
+    full_tts_wav = tmp_path / "full_episode_24k.wav"
+    tts_report = audio_master.synthesize_gemini_tts(
+        full_tts_wav,
+        script_segments_path=ep_segments,
+        language="ar",
+        voice_name="Kore",
+        master_48k=False,
+        transport=_chunk_transport,
+    )
+    assert tts_report["skipped_sdh_segments"] == 5
+    assert tts_report["narration_segments"] == 398
+    assert tts_report["chunk_count"] == len(seen_chunks) >= 14
+    assert sum(tts_report["chunk_segment_counts"]) == 398
+    assert tts_report["pcm_bytes"] == len(seen_chunks) * len(chunk_pcm_unit)
+    assert not any("[موسيقى" in c for c in seen_chunks)
+    with wave.open(str(full_tts_wav), "rb") as wf:
+        assert wf.getframerate() == 24000
+        assert wf.getnchannels() == 1
+        assert wf.getsampwidth() == 2
+        assert wf.getnframes() == len(seen_chunks) * 240
+
+    # Odd-byte (misaligned) PCM chunk payload must raise ValueError
+    with pytest.raises(ValueError, match="aligned"):
+        audio_master.synthesize_gemini_tts(
+            tmp_path / "bad_align.wav",
+            text="اختبار محاذاة الصوت",
+            transport=lambda *_a: {
+                "candidates": [{"content": {"parts": [{"inlineData": {"data": base64.b64encode(b"\x00\x01\x02").decode()}}]}}]
+            },
+        )
+
+    # 2. build_mix_cmd raw PCM flags (both .pcm suffix and .wav-named raw PCM with voice_pcm=True)
+    pcm_path = tmp_path / "voice_24k.pcm"
+    pcm_path.write_bytes(chunk_pcm_unit * 40)  # 0.4s @ 24 kHz mono s16le
+    wav_named_pcm = tmp_path / "raw_voice_as_wav.wav"
+    wav_named_pcm.write_bytes(chunk_pcm_unit * 60)  # 0.6s raw PCM with .wav suffix
+
+    for v_path, v_flag in ((pcm_path, False), (wav_named_pcm, True)):
+        mix_cmd = audio_master.build_mix_cmd(
+            v_path, [], None, -26.0, 2.0, tmp_path / "mix.wav", voice_pcm=v_flag,
+        )
+        idx_i = mix_cmd.index("-i")
+        assert mix_cmd[idx_i - 6 : idx_i] == ["-f", "s16le", "-ar", "24000", "-ac", "1"]
+        assert mix_cmd[idx_i + 1] == str(v_path)
+
+    # 3. Strict codec-to-profile validation in build_encode_cmd & _build_video_encoder_args
+    with pytest.raises(ValueError, match="h264"):
+        audio_master.build_encode_cmd(
+            tmp_path / "v.mp4", tmp_path / "a.wav", tmp_path / "o.mp4",
+            codec="hevc", crf=16, preset="ultrafast", vdur=1.0,
+            video_info={"r_frame_rate": "60/1"}, profile="facebook-1080p60",
+        )
+    with pytest.raises(ValueError, match="hevc"):
+        audio_master.build_encode_cmd(
+            tmp_path / "v.mp4", tmp_path / "a.wav", tmp_path / "o.mp4",
+            codec="h264", crf=16, preset="ultrafast", vdur=1.0,
+            video_info={"r_frame_rate": "60/1"}, profile="youtube-8k60",
+        )
+    with pytest.raises(ValueError, match="h264"):
+        audio_master._build_video_encoder_args(
+            preset="ultrafast", gop_frames=120,
+            spec=audio_master.get_export_profile("facebook-1080p60"),
+            codec="hevc",
+        )
+
+    # 4. Alias resolution in finalize_master ("fb", "youtube", "facebook")
+    captured_profiles: list[tuple[str | None, str]] = []
+    monkeypatch.setattr(
+        audio_master, "_run_finalize_pipeline",
+        lambda _v, _a, out_p, **kw: (captured_profiles.append((kw.get("profile"), str(kw.get("codec")))), Path(out_p))[1],
+    )
+    dummy_v = tmp_path / "in.mp4"
+    dummy_v.write_bytes(b"mp4")
+    for alias, expected_prof, expected_codec in (
+        ("fb", "facebook-1080p60", "h264"),
+        ("facebook", "facebook-1080p60", "h264"),
+        ("youtube", "youtube-8k60", "hevc"),
+    ):
+        captured_profiles.clear()
+        audio_master.finalize_master(
+            dummy_v, full_tts_wav, tmp_path / f"out_{alias}.mp4",
+            profile=alias, auto_discover_timeline=False, tension_ducking=False,
+        )
+        assert captured_profiles == [(expected_prof, expected_codec)]
+
+    # 5. Strict verify_master_export: MP4 atoms, GOP, pix_fmt, profile, bitrate, BT.709, aliases
+    def _mk_box(tag: bytes, payload: bytes = b"") -> bytes:
+        return struct.pack(">I4s", 8 + len(payload), tag) + payload
+
+    faststart_mp4 = tmp_path / "strict_ok.mp4"
+    faststart_mp4.write_bytes(_mk_box(b"ftyp") + _mk_box(b"moov") + _mk_box(b"mdat"))
+    no_faststart_mp4 = tmp_path / "no_faststart.mp4"
+    no_faststart_mp4.write_bytes(_mk_box(b"ftyp") + _mk_box(b"mdat") + _mk_box(b"moov"))
+    elst_mp4 = tmp_path / "has_elst.mp4"
+    elst_moov = _mk_box(b"moov", _mk_box(b"trak", _mk_box(b"edts", _mk_box(b"elst", b"\x00" * 16))))
+    elst_mp4.write_bytes(_mk_box(b"ftyp") + elst_moov + _mk_box(b"mdat"))
+
+    def _base_sdr_probe(*, is_yt: bool = True, **overrides):
+        v_st = {
+            "codec_type": "video",
+            "codec_name": "hevc" if is_yt else "h264",
+            "codec_tag_string": "hvc1" if is_yt else "avc1",
+            "profile": "Main" if is_yt else "High",
+            "level": 186 if is_yt else 42,
+            "field_order": "progressive",
+            "pix_fmt": "yuv420p",
+            "width": 7680 if is_yt else 1920,
+            "height": 4320 if is_yt else 1080,
+            "r_frame_rate": "60/1",
+            "avg_frame_rate": "60/1",
+            "color_space": "bt709",
+            "color_primaries": "bt709",
+            "color_transfer": "bt709",
+            "color_range": "tv",
+            "bit_rate": "80000000" if is_yt else "10000000",
+            "duration": "60.0",
+        }
+        v_st.update(overrides)
+        return {
+            "streams": [
+                v_st,
+                {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "duration": "60.0"},
+            ],
+            "format": {"duration": "60.0", "bit_rate": v_st["bit_rate"], "tags": {}},
+        }
+
+    ok_kf = json.dumps({"packets": [{"flags": "K_"}, *([{"flags": "__"}] * 119), {"flags": "K_"}]})
+    bad_gop_kf = json.dumps({"packets": [{"flags": "K_"}, *([{"flags": "__"}] * 150), {"flags": "K_"}]})
+
+    def _patch_probe(mp_ctx, probe_dict, kf_json=ok_kf):
+        mp_ctx.setattr(
+            loc.subprocess, "run",
+            lambda argv, **_kw: subprocess.CompletedProcess(
+                argv, 0,
+                stdout=kf_json if any("packet=" in str(a) for a in argv) else json.dumps(probe_dict),
+                stderr="",
+            ),
+        )
+
+    with monkeypatch.context() as mp:
+        _patch_probe(mp, _base_sdr_probe(is_yt=True))
+        rep_yt = loc.verify_master_export(faststart_mp4, profile="youtube")
+        assert rep_yt["passed"] is True and rep_yt["profile"] == "youtube-8k60"
+
+        _patch_probe(mp, _base_sdr_probe(is_yt=False))
+        rep_fb = loc.verify_master_export(faststart_mp4, profile="fb")
+        assert rep_fb["passed"] is True and rep_fb["profile"] == "facebook-1080p60"
+
+        _patch_probe(mp, _base_sdr_probe(is_yt=True))
+        rep_no_fs = loc.verify_master_export(no_faststart_mp4, profile="youtube-8k60")
+        assert rep_no_fs["passed"] is False and rep_no_fs["checks"]["container_fast_start"]["ok"] is False
+
+        rep_elst = loc.verify_master_export(elst_mp4, profile="youtube-8k60")
+        assert rep_elst["passed"] is False and rep_elst["checks"]["container_no_edit_list"]["ok"] is False
+
+        _patch_probe(mp, _base_sdr_probe(is_yt=True), kf_json=bad_gop_kf)
+        rep_gop = loc.verify_master_export(faststart_mp4, profile="youtube-8k60")
+        assert rep_gop["passed"] is False and rep_gop["checks"]["gop_interval"]["ok"] is False
+
+        for bad_kwargs, expected_check in (
+            ({"pix_fmt": "yuv420p10le"}, "pix_fmt"),
+            ({"profile": "Main 10"}, "video_profile"),
+            ({"bit_rate": "500000"}, "video_bitrate_bounds"),
+            ({"color_primaries": "bt2020"}, "color_bt709"),
+        ):
+            _patch_probe(mp, _base_sdr_probe(is_yt=True, **bad_kwargs))
+            rep_bad = loc.verify_master_export(faststart_mp4, profile="youtube-8k60")
+            assert rep_bad["passed"] is False and rep_bad["checks"][expected_check]["ok"] is False
+
+    # 6. Registry parity: CANONICAL_EXPORT_PROFILES["youtube-8k60"] <-> analytics_cadence.json
+    cadence_yt = json.loads(
+        (REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json").read_text(encoding="utf-8")
+    )["publishing_cadence"]["long_form"]["export_profiles"]["youtube-8k60"]
+    canon_yt = common.CANONICAL_EXPORT_PROFILES["youtube-8k60"]
+    assert cadence_yt["min_bitrate"] == canon_yt["min_bitrate_floor"] == "2M"
+    assert cadence_yt["target_bitrate"] == canon_yt["video_bitrate"] == "80M"
+    assert cadence_yt["max_bitrate"] == canon_yt["maxrate"] == "120M"
+    assert cadence_yt["bufsize"] == canon_yt["bufsize"] == "240M"
+    assert cadence_yt["pix_fmt"] == canon_yt["pix_fmt"] == "yuv420p"
+    assert cadence_yt["video_profile"] == canon_yt["video_profile"] == "main"
+    assert cadence_yt["color"] == "BT.709"
+    assert cadence_yt["color_space"] == canon_yt["color_space"] == "bt709"
+    assert cadence_yt["color_primaries"] == canon_yt["color_primaries"] == "bt709"
+    assert cadence_yt["color_transfer"] == canon_yt["color_trc"] == "bt709"
+    assert cadence_yt["color_range"] == canon_yt["color_range"] == "tv"
+
+    # 7. Real FFmpeg checks: MLA 0.25s dub + 4.0s M&E stem, master_gemini_tts_wav + export_for_profile on .wav-named raw PCM
+    if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+        # Generate 0.25s dub WAV and 4.0s M&E stem WAV
+        dub_025 = tmp_path / "dub_025s.wav"
+        me_40 = tmp_path / "me_40s.wav"
+        for dur_s, freq_hz, dest in ((0.25, 440.0, dub_025), (4.0, 220.0, me_40)):
+            n_frames = int(48000 * dur_s)
+            samples = [int(8000 * math.sin(2.0 * math.pi * freq_hz * i / 48000.0)) for i in range(n_frames)]
+            stereo = b"".join(struct.pack("<hh", s, s) for s in samples)
+            with wave.open(str(dest), "wb") as wf:
+                wf.setnchannels(2)
+                wf.setsampwidth(2)
+                wf.setframerate(48000)
+                wf.writeframes(stereo)
+
+        mla_out = tmp_path / "mla_40s.m4a"
+        audio_master.export_mla_audio_track(
+            dub_025,
+            mla_out,
+            dub_lang="en",
+            me_stem_path=me_40,
+            tts_mastering=True,
+        )
+        probed_mla_dur = audio_master._probe_audio_duration_safe(mla_out)
+        assert probed_mla_dur is not None and 3.85 <= probed_mla_dur <= 4.15, (
+            f"Expected ~4.0s MLA output preserving M&E stem, got {probed_mla_dur}"
+        )
+
+        # master_gemini_tts_wav & export_for_profile with .wav-named raw PCM + voice_pcm=True
+        n_pcm = int(24000 * 0.6)
+        pcm_tone = b"".join(
+            struct.pack("<h", int(8000 * math.sin(2.0 * math.pi * 330.0 * i / 24000.0)))
+            for i in range(n_pcm)
+        )
+        wav_named_pcm.write_bytes(pcm_tone)
+
+        mastered_out = tmp_path / "mastered_from_wav_named_pcm.wav"
+        m_rep = audio_master.master_gemini_tts_wav(wav_named_pcm, mastered_out, voice_pcm=True)
+        assert Path(m_rep["out_path"]).is_file()
+
+        tiny_vid = tmp_path / "tiny_1080p.mp4"
+        subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-v", "error", "-y",
+                "-f", "lavfi", "-i", "color=c=0x102030:s=320x180:r=60:d=0.6",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", str(tiny_vid),
+            ],
+            check=True,
+            timeout=60,
+        )
+        exported_fb = tmp_path / "fb_from_wav_named_pcm.mp4"
+        audio_master.export_for_profile(
+            tiny_vid,
+            exported_fb,
+            "facebook-1080p60",
+            audio_path=wav_named_pcm,
+            preset="ultrafast",
+            tts_mastering=True,
+            voice_pcm=True,
+        )
+        assert exported_fb.is_file() and exported_fb.stat().st_size > 0
+
 
 
 

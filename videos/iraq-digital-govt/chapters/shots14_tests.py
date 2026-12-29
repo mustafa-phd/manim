@@ -55,7 +55,6 @@ from chapters._helpers import (
     cine_linear_hud as cine,
     cue_word_timestamps as _cue_word_timestamps,
     fit_width,
-    iraq_pass_phone as _build_iraq_pass_phone,
     lock_2d_hud as _lock_2d_hud,
     progress_bar_rtl,
     rtl_grid,
@@ -358,8 +357,8 @@ class S111ThreeTests(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s111_three_practical_tests.jpg",
-            darken=0.58,
-            tint=0.44,
+            darken=0.36,
+            tint=0.48,
             blur=3,
             scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.54)),
             z_index=-10,
@@ -551,8 +550,8 @@ class S113DraftDeadline(ShotScene):
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        left_q = rtl_stack(_accent_rule(1.5, CORAL), q_title, q_sub, q_caveat, buff=0.14, aligned_edge=RIGHT)
-        top_row = rtl_row(right_hero, divider, left_q, buff=0.24)
+        left_q = rtl_stack(q_title, _accent_rule(1.5, CORAL), q_sub, q_caveat, buff=0.14, aligned_edge=RIGHT)
+        top_row = rtl_row(right_hero, divider, left_q, buff=0.24, aligned_edge=UP)
 
         published_bar = progress_bar_rtl(
             "المنشور من المسودة",
@@ -595,7 +594,7 @@ class S114HundredDayPlan(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s114_hundred_day_plan.jpg",
-            darken=0.72,
+            darken=0.38,
             tint=0.60,
             blur=3,
             scrims=(("top", 0.94, 0.50), ("bottom", 0.94, 0.62)),
@@ -815,7 +814,7 @@ class S116DataAndResearchers(ShotScene):
         i3 = _editorial_line("ضمان حقوق الباحثين", GOLD, max_width=6.20, size=SIZE.body, color=CREAM)
         items = rtl_stack(sec_hdr, i1, i2, i3, buff=0.34, aligned_edge=RIGHT)
 
-        body = rtl_row(right_col, divider, items, buff=0.46)
+        body = rtl_row(right_col, divider, items, buff=0.46, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,
@@ -958,7 +957,7 @@ class S117bHundredDayRequirements(ShotScene):
         st1 = _stage(m1, "البداية", "الانطلاق", C.TEAL_LIGHT, 3.15)
         st2 = _stage(m2, "النهاية", "الختام", C.GOLD_LIGHT, 3.15)
         st3 = _stage(m3, "النتائج", "أرقام معلنة", "#E2D9FF", 3.30)
-        a1 = _mark_lint_ignore(Arrow(RIGHT * 0.42, LEFT * 0.42, buff=0, color=TEAL, stroke_width=4.2))
+        a1 = _mark_lint_ignore(Arrow(RIGHT * 0.42, LEFT * 0.42, buff=0, color=GOLD, stroke_width=4.2))
         a2 = _mark_lint_ignore(Arrow(RIGHT * 0.42, LEFT * 0.42, buff=0, color=GOLD, stroke_width=4.2))
         stations_row = rtl_row(st1, a1, st2, a2, st3, buff=0.22, aligned_edge=DOWN)
 
@@ -1019,52 +1018,86 @@ class S118TransparentAccount(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("اختبار الحساب الشفاف", accent=GOLD, title_size=62)
 
-        # RIGHT: Concrete $150M Financial Ledger Card with live counter & breakdown bars
+        # TOP BAND: Unified $150M Financial Ledger Card (RIGHT: single-line Cairo 150 مليون دولار + subtitle, LEFT: 3 breakdown bars)
+        savings_metric = fit_arabic_text(
+            REPORTED_SAVINGS_AR,
+            max_width=5.40,
+            size=48,
+            color="#FFE082",
+            bg=C.SURFACE_DEEP,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        lead = fit_arabic_text(
+            "بلا منهجية منشورة",
+            max_width=5.40,
+            size=38,
+            color="#FFD6DE",
+            bg=C.SURFACE_DEEP,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        ledger_text = rtl_stack(savings_metric, lead, buff=0.14, aligned_edge=RIGHT)
+        b1 = _mini_meter(0.85, GOLD, width=4.35, height=0.20)
+        b2 = _mini_meter(0.52, SKY, width=4.35, height=0.20)
+        b3 = _mini_meter(0.18, CORAL, width=4.35, height=0.20)
+        ledger_bars = rtl_stack(b1, b2, b3, buff=0.22, aligned_edge=RIGHT)
+        divider = _v_divider(height=1.55, color=GOLD, opacity=0.48)
+        ledger_inner = rtl_row(ledger_text, divider, ledger_bars, buff=0.38)
         ledger_bg = _mark_lint_ignore(
             RoundedRectangle(
-                corner_radius=0.16,
-                width=4.42,
-                height=3.45,
+                corner_radius=0.18,
+                width=11.00,
+                height=max(2.05, float(ledger_inner.height) + 0.52),
                 fill_color=C.SURFACE_DEEP,
                 fill_opacity=0.95,
                 stroke_color=GOLD,
                 stroke_width=2.8,
             )
         )
-        num_150 = _counter_num(150, num_decimal_places=0, size=66, color=GOLD)
-        _, sav_unit = REPORTED_SAVINGS_AR.split(" ", 1)
-        sav_lbl = fit_arabic_text(sav_unit, max_width=4.18, size=38, color=CREAM, bg=C.SURFACE_DEEP, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        b1 = _mini_meter(0.85, GOLD, width=3.75, height=0.16)
-        b2 = _mini_meter(0.52, SKY, width=3.75, height=0.16)
-        b3 = _mini_meter(0.18, CORAL, width=3.75, height=0.16)
-        ledger_inner = rtl_stack(num_150, sav_lbl, b1, b2, b3, buff=0.22, aligned_edge=RIGHT)
+        ledger_inner.match_x(ledger_bg).match_y(ledger_bg)
         ledger = Group(ledger_bg, ledger_inner)
 
-        divider = _v_divider(height=3.5, color=GOLD, opacity=0.48)
+        # BOTTOM BAND: 3 Sharp Single-Line Audit Questions with crisp right-edge accent rules
+        def _compact_q(text: str, accent: str) -> Group:
+            lbl = fit_arabic_text(
+                text,
+                max_width=10.40,
+                size=38,
+                color=CREAM,
+                bg=C.BG,
+                max_lines=1,
+                aligned_edge=RIGHT,
+                strict_single_line=True,
+            )
+            bar = _mark_lint_ignore(
+                RoundedRectangle(
+                    corner_radius=0.04,
+                    width=0.09,
+                    height=max(0.42, float(lbl.height) * 0.92),
+                    fill_color=accent,
+                    fill_opacity=0.95,
+                    stroke_width=0,
+                )
+            )
+            row = rtl_row(bar, lbl, buff=0.18)
+            row.bar = bar
+            return row
 
-        # LEFT: 3 Sharp Audit Questions with crisp right-edge accent rules
-        lead = fit_arabic_text(
-            "بلا منهجية منشورة",
-            max_width=6.20,
-            size=SIZE.card_title,
-            color="#FFD6DE",
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
-        q1 = _editorial_line("ما تعريف الثانية؟", GOLD, max_width=6.20, size=SIZE.body, color=C.TEXT_SOFT)
-        q2 = _editorial_line("سنوي أم مرة واحدة؟", SKY, max_width=6.20, size=SIZE.body, color=C.TEXT_SOFT)
-        q3 = _editorial_line("أين كشف المنهجية؟", CORAL, max_width=6.20, size=SIZE.body, color=C.TEXT_SOFT)
-        questions = rtl_stack(lead, q1, q2, q3, buff=0.32, aligned_edge=RIGHT)
+        q1 = _compact_q("ما تعريف الثانية بعد النفط؟", GOLD)
+        q2 = _compact_q("سنوي أم مرة واحدة؟", SKY)
+        q3 = _compact_q("أين كشف المنهجية؟", CORAL)
+        questions = rtl_stack(q1, q2, q3, buff=0.28, aligned_edge=RIGHT)
 
-        body = rtl_row(ledger, divider, questions, buff=0.24)
-        g.place_in_body(body, header_mob=hdr, gap=0.42)
+        body = rtl_stack(ledger, questions, buff=0.38, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.34)
         cine(
             self,
             p,
             hdr,
-            [(ledger, "grow"), (divider, "fade"), (lead, "rise"), (q1, "rise"), (q2, "rise"), (q3, "pop")],
+            [(ledger, "grow"), (q1, "rise"), (q2, "rise"), (q3, "pop")],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -1073,8 +1106,7 @@ class S118TransparentAccount(ShotScene):
             lambda: [
                 (
                     [
-                        ChangeDecimalToValue(num_150, 150),
-                        Indicate(num_150, scale_factor=1.10, color=GOLD),
+                        Indicate(savings_metric, scale_factor=1.08, color=GOLD),
                         Indicate(q3.bar, scale_factor=1.16, color=CORAL),
                     ],
                     1.15,
@@ -1085,7 +1117,7 @@ class S118TransparentAccount(ShotScene):
 
 
 class S119RealTransaction(ShotScene):
-    """Realistic smartphone UI on 3D plinth (RIGHT) + live 3-step citizen transaction flow with generous divider padding."""
+    """Realistic tall ~9:19.5 smartphone UI on 3D plinth (RIGHT) + live 3-step citizen transaction flow."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -1100,16 +1132,125 @@ class S119RealTransaction(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("اختبار واحد يكفي", accent=TEAL, title_size=62)
 
-        phone = _build_iraq_pass_phone(
-            width=2.04,
-            height=4.04,
-            accent=C.TEAL_LIGHT,
-            status_color=TEAL,
-            show_qr=True,
+        # Realistic tall ~9:19.5 smartphone mockup (h/w = 4.16 / 2.08 = 2.00)
+        phone_w, phone_h = 2.08, 4.16
+        bezel = _mark_lint_ignore(
+            RoundedRectangle(
+                corner_radius=0.28,
+                width=phone_w,
+                height=phone_h,
+                fill_color=C.SURFACE_DEEP,
+                fill_opacity=0.98,
+                stroke_color=C.TEAL_LIGHT,
+                stroke_width=3.2,
+            )
         )
-        phone_plinth = _plinth_3d(2.35, TEAL)
+        screen = _mark_lint_ignore(
+            RoundedRectangle(
+                corner_radius=0.20,
+                width=phone_w - 0.20,
+                height=phone_h - 0.22,
+                fill_color=C.BG_DEEP,
+                fill_opacity=0.98,
+                stroke_color=C.BORDER,
+                stroke_width=1.2,
+            )
+        )
+        notch = _mark_lint_ignore(
+            RoundedRectangle(
+                corner_radius=0.05,
+                width=phone_w * 0.32,
+                height=0.09,
+                fill_color=C.SURFACE_DEEP,
+                fill_opacity=1.0,
+                stroke_color=C.BORDER,
+                stroke_width=0.9,
+            )
+        )
+        notch.next_to(screen.get_top() + DOWN * 0.06, DOWN, buff=0)
+
+        chip = RoundedRectangle(
+            corner_radius=0.05,
+            width=0.38,
+            height=0.26,
+            fill_color=GOLD,
+            fill_opacity=0.92,
+            stroke_color=CREAM,
+            stroke_width=1.2,
+        )
+        chip_grp = _mark_lint_ignore(
+            VGroup(
+                chip,
+                Line(LEFT * 0.14, RIGHT * 0.14, color=C.BG_DEEP, stroke_width=1.4),
+                Line(UP * 0.09, DOWN * 0.09, color=C.BG_DEEP, stroke_width=1.4),
+            )
+        )
+        verified = _direct_icon("patch-check-fill", TEAL, height=0.28, bg=C.BG_DEEP)
+        top_bar = rtl_row(chip_grp, verified, buff=0.44)
+        top_bar.next_to(notch, DOWN, buff=0.18)
+
+        outer_ring = _mark_lint_ignore(Circle(radius=0.48, color=C.TEAL_LIGHT, stroke_width=2.6, stroke_opacity=0.58))
+        scan_arc = _mark_lint_ignore(Arc(radius=0.48, start_angle=0.3, angle=2.2, color=GOLD, stroke_width=4.0))
+        bio_ic = _direct_icon("fingerprint", C.TEAL_LIGHT, height=0.54, bg=C.BG_DEEP)
+        bio_ring = Group(outer_ring, scan_arc, bio_ic)
+        bio_ring.next_to(top_bar, DOWN, buff=0.22)
+
+        ur_logo_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "ur_portal.png"
+        ur_logo_phone = ImageMobject(str(ur_logo_path))
+        ur_logo_phone.scale_to_fit_height(0.42)
+        ur_logo_phone.lint_ignore = True
+        ur_logo_phone.next_to(bio_ring, DOWN, buff=0.22).match_x(screen)
+
+        qr_cells = VGroup()
+        for row_vals in ((1, 1, 0, 1), (1, 0, 1, 0), (0, 1, 1, 1), (1, 0, 1, 1)):
+            for val in row_vals:
+                qr_cells.add(
+                    Rectangle(
+                        width=0.09,
+                        height=0.09,
+                        fill_color=CREAM if val else C.SURFACE_ELEVATED,
+                        fill_opacity=0.95 if val else 0.40,
+                        stroke_width=0,
+                    )
+                )
+        qr_cells.arrange_in_grid(rows=4, cols=4, buff=0.025)
+        qr_frame = RoundedRectangle(
+            corner_radius=0.05,
+            width=qr_cells.width + 0.12,
+            height=qr_cells.height + 0.12,
+            fill_color=C.SURFACE,
+            fill_opacity=0.90,
+            stroke_color=C.TEAL_LIGHT,
+            stroke_width=1.4,
+        )
+        qr_grp = _mark_lint_ignore(VGroup(qr_frame, qr_cells))
+        bars = _mark_lint_ignore(
+            VGroup(
+                _mini_meter(0.86, C.TEAL_LIGHT, width=0.92, height=0.09),
+                _mini_meter(0.62, GOLD, width=0.92, height=0.09),
+                _mini_meter(0.45, C.SKY_LIGHT, width=0.92, height=0.09),
+            ).arrange(DOWN, buff=0.11, aligned_edge=RIGHT)
+        )
+        bottom_ui = rtl_row(qr_grp, bars, buff=0.12)
+        bottom_ui.next_to(ur_logo_phone, DOWN, buff=0.24)
+
+        home_bar = _mark_lint_ignore(
+            RoundedRectangle(
+                corner_radius=0.03,
+                width=phone_w * 0.34,
+                height=0.055,
+                fill_color=C.BORDER,
+                fill_opacity=0.85,
+                stroke_width=0,
+            )
+        )
+        home_bar.next_to(screen.get_bottom() + UP * 0.12, UP, buff=0)
+
+        phone = Group(bezel, screen, notch, top_bar, bio_ring, ur_logo_phone, bottom_ui, home_bar)
+        phone.scan_arc = scan_arc
+        phone_plinth = _plinth_3d(2.02, TEAL)
         right_col = Group(phone, phone_plinth).arrange(DOWN, buff=0.12)
-        divider = _v_divider(height=3.8, color=TEAL, opacity=0.48)
+        divider = _v_divider(height=4.0, color=TEAL, opacity=0.48)
 
         def _step_row(num_str: str, text: str, col: str) -> Group:
             n = bignum(num_str, size=48, color=col, bg=C.BG)
@@ -1131,7 +1272,7 @@ class S119RealTransaction(ShotScene):
         r3 = _step_row("3", "ننجزها بلا ورق", "#B8E6FF")
         steps = rtl_stack(r1, r2, r3, buff=0.50, aligned_edge=RIGHT)
 
-        body = rtl_row(right_col, divider, steps, buff=0.54)
+        body = rtl_row(right_col, divider, steps, buff=0.54, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,
@@ -1259,9 +1400,9 @@ class S120CommentsQuestion(ShotScene):
         )
         cta1 = _editorial_line("اكتبوها بالتعليقات", GOLD, max_width=4.95, size=SIZE.body, color=CREAM)
         cta2 = _editorial_line("نختبرها بالموبايل", TEAL, max_width=4.95, size=SIZE.body, color=CREAM)
-        left_col = rtl_stack(_accent_rule(1.8, GOLD), primary_q, cta1, cta2, buff=0.30, aligned_edge=RIGHT)
+        left_col = rtl_stack(primary_q, cta1, cta2, buff=0.30, aligned_edge=RIGHT)
 
-        body = rtl_row(thread_mockup, divider, left_col, buff=0.44)
+        body = rtl_row(thread_mockup, divider, left_col, buff=0.44, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -1309,7 +1450,7 @@ class S121DocumentedFollowUp(ShotScene):
         def _dossier_col(t: str, s: str, col: str, mw: float) -> Group:
             doc = _dossier_3d(1.60, 1.38, col)
             ttl = fit_arabic_text(t, max_width=mw, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-            sub = fit_arabic_text(s, max_width=mw, size=SIZE.body, color=C.TEXT_SOFT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+            sub = fit_arabic_text(s, max_width=mw, size=SIZE.body, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
             col_grp = Group(doc, ttl, sub).arrange(DOWN, buff=0.18)
             col_grp.doc = doc
             return col_grp
@@ -1424,7 +1565,7 @@ class S121bWhoPaysWhoBenefits(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s121b_who_pays_who_benefits.jpg",
-            darken=0.82,
+            darken=0.68,
             tint=0.66,
             blur=3,
             focus=(0.5, 0.5),
@@ -1493,7 +1634,7 @@ class S122Verdict(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s122_final_verdict_no_law.jpg",
-            darken=0.74,
+            darken=0.40,
             tint=0.62,
             blur=4,
             scrims=(("top", 0.96, 0.56), ("bottom", 0.96, 0.64)),
@@ -1786,7 +1927,7 @@ class S124EndBridge(ShotScene):
         left_plaque.bridge_arrow = bridge_arrow
 
         # Compose tall phone (RIGHT) + divider + open bridge block (LEFT) strictly above y = -0.92
-        main_band = rtl_row(right_plaque, divider, left_plaque, buff=0.42)
+        main_band = rtl_row(right_plaque, divider, left_plaque, buff=0.42, aligned_edge=UP)
         main_band.next_to(promise_main, DOWN, buff=0.22)
         main_band.align_to([5.69, 0, 0], RIGHT)
         if main_band.get_bottom()[1] < -0.92:

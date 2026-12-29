@@ -326,8 +326,6 @@ class S88FearNotTransfer(ShotScene):
             label_size=38,
         )
 
-        divider = _v_divider(height=3.5, color=GOLD, opacity=0.45)
-
         # LEFT: Concrete security-status meters (sectoral partial vs general law 0%)
         sec_title = _editorial_line("ضوابط قطاعية", TEAL, max_width=5.75, size=SIZE.card_title, color=C.TEAL_LIGHT)
         sec_meter = _mini_meter(0.38, TEAL, width=5.40, height=0.16)
@@ -340,7 +338,8 @@ class S88FearNotTransfer(ShotScene):
         pt2 = rtl_stack(gen_title, gen_meter, gen_sub, buff=0.14, aligned_edge=RIGHT)
 
         left_stack = rtl_stack(pt1, pt2, buff=0.38, aligned_edge=RIGHT)
-        body = rtl_row(law_gauge, divider, left_stack, buff=0.44)
+        divider = _v_divider(height=max(law_gauge.height, left_stack.height), color=GOLD, opacity=0.45)
+        body = rtl_row(law_gauge, divider, left_stack, buff=0.44, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -435,8 +434,8 @@ class S89WhoSeesData(ShotScene):
             size=38,
             item_buff=0.52,
         )
-        divider = _v_divider(height=3.9, color=GOLD, opacity=0.50)
-        body = rtl_row(eye_diagram, divider, q_list, buff=0.44)
+        divider = _v_divider(height=max(eye_diagram.height, q_list.height), color=GOLD, opacity=0.50)
+        body = rtl_row(eye_diagram, divider, q_list, buff=0.44, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -489,7 +488,7 @@ class S90OneRoofOneApp(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("عراق باس: التطبيق الموحد", accent=TEAL, title_size=60)
 
-        # RIGHT: Custom high-detail Iraq Pass smartphone UI mockup
+        # RIGHT: Unified tall (~9:19.5) Iraq Pass smartphone UI mockup
         phone = _build_iraq_pass_phone(
             width=2.12,
             height=4.20,
@@ -569,7 +568,7 @@ class S91AppWithoutLaw(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("تطبيق موعود… قانون غائب", accent=CORAL, title_size=60)
 
-        # RIGHT: Concrete Iraq Pass smartphone mockup with generous inner bezel padding + single-line label
+        # RIGHT: Unified tall (~9:19.5) Iraq Pass smartphone mockup + single-line label
         phone = _build_iraq_pass_phone(
             width=1.92,
             height=3.72,
@@ -589,9 +588,6 @@ class S91AppWithoutLaw(ShotScene):
         )
         right_col = rtl_stack(phone, r_ttl, buff=0.22, aligned_edge=RIGHT)
 
-        # CENTER: Clean contrast divider with generous horizontal breathing room
-        vs_div = _v_divider(height=3.8, color=CORAL, opacity=0.55)
-
         # LEFT: Concrete empty/unwritten legal statute book + missing shield + crisp single-line facts
         book = _build_empty_statute_book(width=3.75, height=2.25, accent=CORAL)
         l_ttl = fit_arabic_text(
@@ -608,7 +604,9 @@ class S91AppWithoutLaw(ShotScene):
         l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=5.65, size=38)
         left_col = rtl_stack(book, l_ttl, l1, l2, buff=0.20, aligned_edge=RIGHT)
 
-        body = rtl_row(right_col, vs_div, left_col, buff=0.58)
+        # CENTER: Clean contrast divider flush with top of both columns
+        vs_div = _v_divider(height=max(right_col.height, left_col.height), color=CORAL, opacity=0.55)
+        body = rtl_row(right_col, vs_div, left_col, buff=0.58, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,
@@ -644,8 +642,8 @@ class S92NoDate(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "calendar.jpg",
-            darken=0.52,
-            tint=0.42,
+            darken=0.36,
+            tint=0.52,
             blur=8,
             focus=(0.50, 0.45),
             scrims=(("top", 0.92, 0.46), ("bottom", 0.94, 0.54)),
@@ -665,12 +663,12 @@ class S92NoDate(ShotScene):
             value_size=70,
             label_size=38,
         )
-        divider = _v_divider(height=3.5, color=CORAL, opacity=0.45)
+        deadline_gauge.value_mob.set_color(CREAM)
 
-        zero_num = bignum("0", size=84, color=CORAL, bg=C.BG)
+        zero_num = bignum("0", size=84, color=CREAM, bg=C.BG)
         zero_unit = ar("موعد معلن", size=38, color=CREAM)
         readout_top = rtl_row(zero_num, zero_unit, buff=0.20, aligned_edge=DOWN)
-        readout_sub = ar("بلا جدول ملزم", size=38, color=C.TEXT_SOFT)
+        readout_sub = ar("بلا جدول ملزم", size=38, color=CREAM)
         law_bar = progress_bar_rtl(
             "تقدم التشريع",
             0.0,
@@ -681,10 +679,13 @@ class S92NoDate(ShotScene):
             height=0.26,
             label_size=38,
         )
+        if getattr(law_bar, "value_mob", None) is not None:
+            law_bar.value_mob.set_color(CREAM)
         stall_dot = _mark_lint_ignore(Dot(law_bar.track.get_right(), radius=0.11, color=CORAL))
         stall_dot.set_stroke(CREAM, width=2.4)
         left_col = rtl_stack(readout_top, readout_sub, Group(law_bar, stall_dot), buff=0.28, aligned_edge=RIGHT)
-        body = rtl_row(deadline_gauge, divider, left_col, buff=0.40)
+        divider = _v_divider(height=max(deadline_gauge.height, left_col.height), color=CORAL, opacity=0.45)
+        body = rtl_row(deadline_gauge, divider, left_col, buff=0.40, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,
@@ -746,8 +747,6 @@ class S92bDataGovernance(ShotScene):
         chair_caption = ar("علي الزيدي", size=SIZE.body, color=C.GOLD_LIGHT)
         chair = Group(chair_portrait, chair_caption).arrange(DOWN, buff=0.06)
 
-        divider = _v_divider(height=3.6, color=GOLD, opacity=0.45)
-
         # LEFT: Official Date Header + Clean Geometric 3-Node Governance Flow + Crisp Editorial Lines
         date_seal = _editorial_line("17 كانون الأول 2026", GOLD, max_width=6.35, size=SIZE.card_title, color=C.GOLD_LIGHT)
 
@@ -771,9 +770,11 @@ class S92bDataGovernance(ShotScene):
         pt1 = _editorial_line("إطار بلا قانون عام", CORAL, max_width=6.35, size=38)
         pt2 = _editorial_line("هل قراراتها ملزمة؟", SKY, max_width=6.35, size=38)
         left_col = rtl_stack(date_seal, gov_diagram, pt1, pt2, buff=0.28, aligned_edge=RIGHT)
-        left_block = rtl_row(divider, left_col, buff=0.34)
+        divider = _v_divider(height=left_col.height, color=GOLD, opacity=0.45)
+        left_block = rtl_row(divider, left_col, buff=0.34, aligned_edge=UP)
 
         g.speaker_split(chair, left_block, buff=0.34, header_mob=hdr, gap=0.14)
+        left_block.align_to(chair_portrait, UP)
         cine(
             self,
             p,

@@ -266,7 +266,7 @@ class S77AppBreaksDayOne(ShotScene):
         pbar.value_mob.set_color(CREAM)
         left_col = Group(stat_row, body_txt, pbar).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
-        layout = rtl_row(phone_ui, left_col, buff=0.58)
+        layout = rtl_row(phone_ui, left_col, buff=0.58, aligned_edge=UP)
         grid.place_in_body(layout, header_mob=hdr, gap=0.60)
 
         def pre_go(scene):
@@ -536,14 +536,14 @@ class S81QiGatewayFees(ShotScene):
         # RIGHT (Primary): Boxless Official Gateway Rate Column strictly contained within column width
         r_head_lbl = ar_title(
             "الدفع بواسطة كي",
-            size=SIZE.card_title,
+            size=40,
             color=C.GOLD_LIGHT,
-            max_width=4.80,
+            max_width=4.65,
             alignment="RIGHT",
             strict_single_line=True,
         )
-        r_head = _brand_lockup(_product_logo("qi.svg"), r_head_lbl, rtl=True, buff=0.14)
-        col_w = max(4.85, float(r_head.width))
+        r_head = _brand_lockup(_product_logo("qi.svg"), r_head_lbl, rtl=True, buff=0.10)
+        col_w = max(4.65, float(r_head.width))
         r_rule = divider(color=GOLD, width=col_w, stroke_width=2.6, opacity=0.75)
 
         rate1 = ar_title(
@@ -565,15 +565,12 @@ class S81QiGatewayFees(ShotScene):
         )
         r_inner = rtl_stack(r_head, r_rule, rate1, rate2, buff=0.30, aligned_edge=RIGHT)
         accent_rule = Line(
-            UP * (r_inner.height / 2.0 + 0.16),
-            DOWN * (r_inner.height / 2.0 + 0.16),
+            UP * (r_inner.height / 2.0),
+            DOWN * (r_inner.height / 2.0),
             color=GOLD,
             stroke_width=5.0,
         )
-        terminal = rtl_row(accent_rule, r_inner, buff=0.18)
-
-        # CENTER: Crisp vertical separator guaranteeing zero text bleed into bar chart
-        vdiv = _ch10_hairline(height=3.45)
+        terminal = rtl_row(accent_rule, r_inner, buff=0.14, aligned_edge=UP)
 
         # LEFT (Secondary): True-3D Horizontal RTL Bar Chart
         chart = bar_chart_rtl(
@@ -583,14 +580,16 @@ class S81QiGatewayFees(ShotScene):
                 ("دولي أعلى", 2.75, QI_INTL_COMMISSION_HIGH_PCT, "#FFC8D4"),
             ],
             max_value=3.5,
-            width=4.72,
+            width=4.70,
             bar_height=0.22,
             row_buff=0.22,
             label_size=SIZE.body,
             is_percent=True,
             show_scale_axis=True,
         )
-        layout = rtl_row(terminal, vdiv, chart, buff=0.22)
+        # CENTER: Crisp vertical separator flush with top of both columns
+        vdiv = _ch10_hairline(height=max(terminal.height, chart.height))
+        layout = rtl_row(terminal, vdiv, chart, buff=0.38, aligned_edge=UP)
         grid.place_in_body(layout, header_mob=hdr, gap=0.52)
 
         attach_pulse_glow(self, accent_rule, base_op=0.82, amp=0.16, freq=2.2)
@@ -691,9 +690,11 @@ class S81cGatewayCapMiniApp(ShotScene):
         if getattr(cap_meter, "value_mob", None) is not None:
             cap_meter.value_mob.set_color(CREAM)
         r_rate = ar_title(f"محلي: {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)}", size=38, color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
-        r_inner = Group(r_head, r_brand, cap_meter, r_rate).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+        r_inner = Group(r_head, r_brand, cap_meter, r_rate).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        r_rail = Line(UP * (r_inner.height / 2.0), DOWN * (r_inner.height / 2.0), color=TEAL, stroke_width=5.0)
+        right_unit = rtl_row(r_rail, r_inner, buff=0.18, aligned_edge=UP)
 
-        # LEFT: Mini-App Frame (SuperQi) with Proportional Stacked Fee Layer Bars (1% gateway vs up to 6% platform)
+        # LEFT: Mini-App Column (SuperQi) with Proportional Stacked Fee Layer Bars (1% gateway vs up to 6% platform)
         mini_range = f"{ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')}"
         l_head = ar_title("تطبيق مصغّر", size=SIZE.card_title, color=C.TEXT_LAVENDER, max_width=4.65, alignment="RIGHT", strict_single_line=True)
         l_brand_lbl = ar_title("SuperQi", size=38, color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True, allow_latin=True)
@@ -705,27 +706,18 @@ class S81cGatewayCapMiniApp(ShotScene):
         stack_bar = rtl_row(layer_gw, layer_pl, buff=0.06)
         l_gw = ar_title(f"بوابة: {ar_numeric_expr('1%')}", size=38, color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
         l_plat = ar_title(f"منصة: {mini_range}", size=38, color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
-        l_inner = Group(l_head, l_brand, stack_bar, l_gw, l_plat).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
+        l_inner = Group(l_head, l_brand, stack_bar, l_gw, l_plat).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+        l_rail = Line(UP * (l_inner.height / 2.0), DOWN * (l_inner.height / 2.0), color=VIOLET, stroke_width=5.0)
+        left_unit = rtl_row(l_rail, l_inner, buff=0.18, aligned_edge=UP)
 
-        r_panel_w = float(r_inner.width) + 0.40
-        l_panel_w = max(float(l_inner.width) + 0.40, 4.95)
-        panel_h = max(r_inner.height, l_inner.height) + 0.60
-        r_panel = RoundedRectangle(corner_radius=0.18, width=r_panel_w, height=panel_h, fill_color=PANEL_BG, fill_opacity=0.92, stroke_color=TEAL, stroke_width=2.8)
-        r_inner.match_x(r_panel).match_y(r_panel)
-        right_unit = Group(r_panel, r_inner)
-
-        l_panel = RoundedRectangle(corner_radius=0.18, width=l_panel_w, height=panel_h, fill_color=PANEL_BG, fill_opacity=0.92, stroke_color=VIOLET, stroke_width=2.8)
-        l_inner.match_x(l_panel).match_y(l_panel)
-        left_unit = Group(l_panel, l_inner)
-
-        comp = rtl_row(right_unit, left_unit, buff=0.28)
-        grid.place_in_body(comp, header_mob=hdr, gap=0.60)
+        comp = rtl_row(right_unit, left_unit, buff=0.72, aligned_edge=UP)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.56)
 
         def go(scene):
             scene.play(
                 Indicate(cap_meter.fill, color=GOLD, scale_factor=1.06, run_time=0.90),
                 Indicate(layer_pl, color=GOLD, scale_factor=1.08, run_time=0.90),
-                ShowPassingFlash(l_panel.copy().set_stroke(GOLD, width=5.5), time_width=0.45, run_time=1.0),
+                ShowPassingFlash(l_rail.copy().set_stroke(GOLD, width=6.5), time_width=0.45, run_time=1.0),
             )
 
         cine(self, p, None, [hdr, right_unit, left_unit], motion=go)
@@ -861,8 +853,8 @@ class S81d2Small(ShotScene):
         chk_rows.arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
         left_col = rtl_stack(l_head, chk_rows, buff=0.24, aligned_edge=RIGHT)
 
-        vdiv = _ch10_hairline(height=2.85)
-        top_row = rtl_row(right_col, vdiv, left_col, buff=0.48)
+        vdiv = _ch10_hairline(height=max(right_col.height, left_col.height))
+        top_row = rtl_row(right_col, vdiv, left_col, buff=0.48, aligned_edge=UP)
 
         foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
         qi_tag_txt = ar_title("الدفع بواسطة كي · محفظة كي", size=38, color=C.TEAL_LIGHT, max_width=9.8, alignment="RIGHT", strict_single_line=True)

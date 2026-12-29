@@ -219,7 +219,7 @@ class S31ExchangeRate1310(ShotScene):
         sec_title = ar_title(
             "أساس الحساب",
             size=44,
-            color="#99F6E4",
+            color="#CCFBF1",
             max_width=4.5,
             alignment="RIGHT",
             max_lines=1,

@@ -1544,6 +1544,66 @@ def test_wave31d_kinetic_rtl_header_reveals_and_word_timestamps(monkeypatch):
         assert captured_ts[0][1] is not None and len(captured_ts[0][1]) == 2
 
 
+def test_ziggurat_logo_satellite_orbits_continuously():
+    """The emerald satellite circle in the persistent Ziggurat logo orbits smoothly and continuously
+    along the tilted elliptical ring, occluding behind the Ziggurat on the rear arc, and is never
+    stripped by clear_fg_motion()."""
+    if not _HAS_MANIM:
+        pytest.skip("manim required")
+    import numpy as np
+    from components.layout import ensure_logo, header
+    from components.shot_helpers import clear_fg_motion
+
+    logo = header()
+    assert getattr(logo, "_is_brand_logo", False) is True
+    assert getattr(logo, "z_index", 0) >= 1000
+    assert logo.get_left()[0] < -4.0 and logo.get_top()[1] > 2.0
+
+    # When SVG rasterization is available, the logo is layered with an active orbital updater
+    if hasattr(logo, "satellite") and hasattr(logo, "_orbit_state"):
+        pos0 = logo.satellite.get_center().copy()
+        assert logo._orbit_state["in_front"] is True
+        assert logo.satellite.z_index > logo.ziggurat_front.z_index
+
+        # Advance a quarter orbit (~1.5s): satellite must move cleanly along the ellipse
+        logo.update(1.5)
+        pos1 = logo.satellite.get_center().copy()
+        assert np.linalg.norm(pos1 - pos0) > 0.15
+
+        # Advance to the rear half (~3.0s total): satellite passes behind the Ziggurat
+        logo.update(1.5)
+        assert logo._orbit_state["in_front"] is False
+        assert logo.satellite.z_index < logo.ziggurat_front.z_index
+        assert logo.submobjects == [logo.back_arc, logo.satellite, logo.ziggurat_front]
+
+        # Advance back to front (~6.0s total full revolution): returns cleanly to start position
+        logo.update(3.0)
+        assert logo._orbit_state["in_front"] is True
+        assert logo.satellite.z_index > logo.ziggurat_front.z_index
+        assert np.linalg.norm(logo.satellite.get_center() - pos0) < 1e-3
+
+        # clear_fg_motion must never strip the persistent brand logo's orbital updater
+        class _DummyScene:
+            mobjects = []
+            fixed_in_frame = []
+
+            def add(self, *m):
+                self.mobjects.extend(m)
+
+            def bring_to_front(self, *m):
+                pass
+
+            def add_fixed_in_frame_mobjects(self, *m):
+                self.fixed_in_frame.extend(m)
+
+        sc = _DummyScene()
+        sc._logo_mob = logo
+        ensure_logo(sc)
+        clear_fg_motion(sc, logo)
+        assert len(logo.updaters) >= 1
+
+
+
 
 
 

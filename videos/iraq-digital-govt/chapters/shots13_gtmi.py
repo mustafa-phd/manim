@@ -15,7 +15,6 @@ from manim import (
     LEFT,
     RIGHT,
     UP,
-    Circle,
     Cylinder,
     Group,
     Indicate,
@@ -47,6 +46,7 @@ from components.layout import (
     h_divider as _h_divider,
     mark_lint_ignore as _mark_lint_ignore,
     mini_meter as _mini_meter,
+    orbital_telemetry_ring as _orbital_telemetry_ring,
     play_live_beats as _play_live_beats,
     v_divider as _v_divider,
 )
@@ -142,7 +142,7 @@ def _build_unified_ministry_hub_3d(scene) -> Group:
     _mark_lint_ignore(tower)
 
     orbit = _mark_lint_ignore(
-        Circle(radius=1.52, stroke_color=GOLD, stroke_width=2.6, stroke_opacity=0.72, fill_opacity=0.0)
+        _orbital_telemetry_ring(radius=1.52, color=GOLD, accent=TEAL)
     )
     orbit.match_x(tower).match_y(core)
 
@@ -240,7 +240,7 @@ class S102bCore60(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "calculator.jpg",
-            darken=0.72,
+            darken=0.58,
             tint=0.60,
             blur=4,
             focus=(0.42, 0.48),
@@ -290,7 +290,7 @@ class S102bCore60(ShotScene):
         )
         pt2 = _editorial_line("أعلى من المتوسط العام", GOLD, max_width=6.45, size=SIZE.body, color=C.TEXT_SOFT)
         left_col = rtl_stack(comp_bars, lead, pt2, buff=0.26, aligned_edge=RIGHT)
-        body = rtl_row(right_col, divider, left_col, buff=0.46)
+        body = rtl_row(right_col, divider, left_col, buff=0.46, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -441,7 +441,7 @@ class S104Enablers36(ShotScene):
             aligned_edge=RIGHT,
         )
         left_col = rtl_stack(lead, r1, r2, r3, buff=0.26, aligned_edge=RIGHT)
-        body = rtl_row(right_col, divider, left_col, buff=0.60)
+        body = rtl_row(right_col, divider, left_col, buff=0.60, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -530,7 +530,7 @@ class S105Engagement25(ShotScene):
             aligned_edge=RIGHT,
         )
         left_col = rtl_stack(lead, p1, p2, p3, buff=0.26, aligned_edge=RIGHT)
-        body = rtl_row(right_col, divider, left_col, buff=0.60)
+        body = rtl_row(right_col, divider, left_col, buff=0.60, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -675,9 +675,9 @@ class S107RealProblem(ShotScene):
             max_lines=2,
         )
         gap_meter = _mini_meter(0.31, CORAL, width=3.95, height=0.16)
-        left_diag = rtl_stack(_accent_rule(1.5, GOLD), diag_title, gap_meter, diag_body, buff=0.28, aligned_edge=RIGHT)
+        left_diag = rtl_stack(diag_title, _accent_rule(1.5, GOLD), gap_meter, diag_body, buff=0.28, aligned_edge=RIGHT)
 
-        body = rtl_row(chart, divider, left_diag, buff=0.32)
+        body = rtl_row(chart, divider, left_diag, buff=0.32, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,
@@ -850,7 +850,7 @@ class S109JordanOneEntity(ShotScene):
             aligned_edge=RIGHT,
         )
 
-        row = rtl_row(right_col, divider, left_col, buff=0.34)
+        row = rtl_row(right_col, divider, left_col, buff=0.34, aligned_edge=UP)
         g.place_in_body(row, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -859,7 +859,8 @@ class S109JordanOneEntity(ShotScene):
             [(right_col, "grow"), (divider, "fade"), (old_ttl, "rise"), (old_sub, "rise"), (new_ttl, "pop"), (new_sub, "rise"), (new_sub2, "rise")],
             fg_motion=[
                 ("float", hub_3d.tower, {"amp": 0.035, "freq": 1.5}),
-                ("pulse", hub_3d.orbit, {"base_opacity": 0.50, "amp": 0.30, "freq": 2.1}),
+                ("spin", hub_3d.orbit, {"rate": 0.42}),
+                ("pulse", hub_3d.orbit[0], {"base_opacity": 0.50, "amp": 0.30, "freq": 2.1}),
             ],
             **_hdr_kw(g, hdr),
         )
@@ -885,7 +886,7 @@ class S110Benchmark(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s110_gtmi_benchmark_tigris.jpg",
-            darken=0.58,
+            darken=0.46,
             tint=0.44,
             blur=3,
             scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.54)),
@@ -939,7 +940,7 @@ class S110Benchmark(ShotScene):
             aligned_edge=RIGHT,
         )
         tests_col = rtl_stack(tests_hdr, t1, t2, t3, buff=0.26, aligned_edge=RIGHT)
-        body = rtl_row(right_col, divider, tests_col, buff=0.60)
+        body = rtl_row(right_col, divider, tests_col, buff=0.60, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,

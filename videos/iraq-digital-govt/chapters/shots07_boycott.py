@@ -93,16 +93,6 @@ _SURFACE_DARK = "#170C33"
 _ch07_ar_scaled = partial(_scaled_ar_label, fit_via_scale=True)
 
 
-def _legacy_ch07_manifest_plates() -> tuple[str, ...]:
-    """Retain superseded manifest plates for parallel-safe manifest integrity."""
-    return (
-        "ch05_07/s47_parliament_attendance_261.jpg",
-        "ch05_07/crane_night.jpg",
-        "ch05_07/s53e_budget_2027_dates.jpg",
-        "ch05_07/s53c_article19_retain80.jpg",
-    )
-
-
 def _hemicycle_chamber(present_ratio: float = 261.0 / 329.0, radius: float = 1.68) -> VGroup:
     """True semi-circular parliament chamber seating diagram (present=TEAL, absent=CORAL)."""
     rows = [(radius * 0.52, 11), (radius * 0.72, 16), (radius * 0.92, 21), (radius * 1.12, 26)]
@@ -291,8 +281,8 @@ class S46WhyBoycott(ShotScene):
         plate_mob = CH05_PLATES.plate2(
             "s46_cabinet_expansion_25.jpg",
             focus=(0.5, 0.45),
-            darken=0.42,
-            tint=0.40,
+            darken=0.26,
+            tint=0.44,
             sat=0.72,
             scrims=(
                 ("top", 0.88, 0.52),
@@ -336,17 +326,17 @@ class S46WhyBoycott(ShotScene):
         cab_tiles.next_to([0, 0, 0], ORIGIN, buff=0)
         cab_schematic = VGroup(dep_nodes, cab_tiles).arrange(DOWN, buff=0.22)
 
-        def _metric(num_txt: str, unit_txt: str, col: str) -> VGroup:
+        def _metric(num_txt: str, unit_txt: str, col: str, num_col: str) -> VGroup:
             return rtl_row(
                 _ch07_accent_rail(0.76, col, width=0.09),
-                bignum(num_txt, size=50, color=col),
+                bignum(num_txt, size=50, color=num_col),
                 ar_title(unit_txt, size=38, color=CREAM, max_width=3.35, alignment="RIGHT", max_lines=1, strict_single_line=True),
                 buff=0.14,
             )
 
-        m1 = _metric("25/26", "وزيراً", CORAL)
-        m2 = _metric("1", "حقيبة شاغرة", GOLD)
-        m3 = _metric("3", "نواب رئيس", TEAL)
+        m1 = _metric("25/26", "وزيراً", CORAL, "#FFC8D4")
+        m2 = _metric("1", "حقيبة شاغرة", GOLD, "#FFE082")
+        m3 = _metric("3", "نواب رئيس", TEAL, "#5EEAD4")
         metrics_row = rtl_row(m1, m2, m3, buff=0.22)
 
         note = _ch07_takeaway_strip("مقاطعة الجلسة كلها لا الوزارة وحدها", GOLD, width=11.10)
@@ -914,7 +904,7 @@ class S52bStaff300to600(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "ch08_10/mutanabbi_backs.jpg",
+            "ch05_07/s52b_ministry_staff_office.jpg",
             focus=(0.5, 0.42),
             darken=0.28,
             tint=0.42,

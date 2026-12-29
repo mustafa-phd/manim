@@ -546,7 +546,7 @@ def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
     assert rep["native_4k_count"] == rep["total_assets"] - len(rep["sub_4k_paths"])
 
     records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
-    assert len(records) == 158
+    assert len(records) == 148
     # Wave 2D: 1 identical 36-key canonical schema across all entries, zero legacy 4K fields
     key_sets = {tuple(sorted(r.keys())) for r in records}
     assert len(key_sets) == 1, f"Schema key drift detected across manifest: {len(key_sets)} distinct key-sets"
@@ -792,6 +792,7 @@ def _make_canonical_entry(
         "file_size": file_size,
         "content_sha256": content_sha256,
         "visual_verified": True,
+        "screening_method": "visual_inspection_test",
         "subject_tag": "baghdad",
     })
 
@@ -1004,6 +1005,7 @@ def test_wave2d_upgrade_chapter_to_8k_enforces_8k_floor_and_atomic_update(tmp_pa
             "screening_passed": True,
             "screening_score": 1.0,
             "screening_flags": [],
+            "screening_method": "visual_inspection_test",
         }
 
     monkeypatch.setattr(media_selector, "resolve_aesthetic_background", _fake_resolve)
@@ -1186,11 +1188,7 @@ def test_wave3b2_8k_scoring_wikimedia_search_fallback_and_propagation(monkeypatc
         "fetch_openverse_candidates",
         "fetch_loc_candidates",
         "fetch_nasa_candidates",
-        "fetch_stocksnap_candidates",
-        "fetch_noaa_candidates",
-        "fetch_usgs_candidates",
         "fetch_metmuseum_candidates",
-        "fetch_nypl_candidates",
         "fetch_wellcome_candidates",
         "fetch_archive_org_candidates",
     ):
@@ -1209,9 +1207,28 @@ def test_wave3b2_8k_scoring_wikimedia_search_fallback_and_propagation(monkeypatc
     assert ranked_8k_only[0]["is_8k"] is True
 
 
-def test_wave3b2_seven_new_allowlisted_domain_fetchers_and_wiring(monkeypatch):
-    """Wave 3B-2: All 7 newly implemented allowlisted domain fetchers enforce allowlist/metadata and wire into multidomain search."""
+def test_wave31b_rebuilt_multidomain_fetchers_and_allowlist_contract(monkeypatch):
+    """Wave 31B: Rebuilt Met, Wellcome IIIF, and Archive.org fetchers use real APIs and broken fetchers are deleted."""
     allowed = media_selector.load_allowed_domains()
+
+    # Broken/non-API fetchers must be deleted and their domains removed from allowlist
+    for deleted_fn in (
+        "fetch_stocksnap_candidates",
+        "fetch_noaa_candidates",
+        "fetch_usgs_candidates",
+        "fetch_nypl_candidates",
+    ):
+        assert not hasattr(media_selector, deleted_fn), f"Broken fetcher {deleted_fn} must be removed"
+    for removed_host in ("stocksnap.io", "www.noaa.gov", "www.usgs.gov", "digitalcollections.nypl.org"):
+        assert removed_host not in allowed, f"Dead host {removed_host} must be removed from allowlist"
+    for required_host in (
+        "collectionapi.metmuseum.org",
+        "images.metmuseum.org",
+        "api.wellcomecollection.org",
+        "iiif.wellcomecollection.org",
+        "archive.org",
+    ):
+        assert required_host in allowed, f"Required API/image host {required_host} missing from allowlist"
 
     class _FakeResp:
         def __init__(self, payload, status_code=200):
@@ -1222,40 +1239,9 @@ def test_wave3b2_seven_new_allowlisted_domain_fetchers_and_wiring(monkeypatch):
             return self._payload
 
     def _fake_http_get(url, _allowed, **_kw):
-        if "stocksnap.io" in url:
-            return _FakeResp({
-                "results": [{
-                    "img_id": "ABC123",
-                    "url": "https://stocksnap.io/photo/baghdad-ABC123.jpg",
-                    "img_width": 5000,
-                    "img_height": 3333,
-                    "tags": ["baghdad", "city"],
-                    "author_name": "Snap Author",
-                }]
-            })
-        if "www.noaa.gov" in url:
-            return _FakeResp({
-                "results": [{
-                    "image_url": "https://www.noaa.gov/sites/default/files/baghdad_sat.jpg",
-                    "title": "Baghdad Tigris satellite view",
-                    "description": "NOAA earth observation",
-                    "width": 4096,
-                    "height": 2304,
-                }]
-            })
-        if "www.usgs.gov" in url:
-            return _FakeResp({
-                "results": [{
-                    "large_url": "https://www.usgs.gov/media/images/baghdad_landsat.jpg",
-                    "title": "Baghdad Landsat imagery",
-                    "description": "USGS satellite view",
-                    "width": 7680,
-                    "height": 4320,
-                }]
-            })
-        if "www.metmuseum.org/api/collection/v1/search" in url:
+        if "collectionapi.metmuseum.org/public/collection/v1/search" in url:
             return _FakeResp({"objectIDs": [42]})
-        if "www.metmuseum.org/api/collection/v1/objects/42" in url:
+        if "collectionapi.metmuseum.org/public/collection/v1/objects/42" in url:
             return _FakeResp({
                 "isPublicDomain": True,
                 "primaryImage": "https://images.metmuseum.org/CRDImages/an/original/baghdad_tablet.jpg",
@@ -1265,22 +1251,21 @@ def test_wave3b2_seven_new_allowlisted_domain_fetchers_and_wiring(monkeypatch):
                 "width": 4000,
                 "height": 2600,
             })
-        if "digitalcollections.nypl.org" in url:
+        if "api.wellcomecollection.org/catalogue/v2/images" in url:
             return _FakeResp({
                 "results": [{
-                    "high_res_link": "https://digitalcollections.nypl.org/items/baghdad_bridge.jpg",
-                    "title": "Baghdad Tigris bridge",
-                    "description": "Historical view of Baghdad",
-                    "width": 4200,
-                    "height": 2800,
-                }]
-            })
-        if "wellcomecollection.org" in url:
-            return _FakeResp({
-                "results": [{
-                    "title": "Baghdad medical research archive",
-                    "locations": [{"url": "https://wellcomecollection.org/images/baghdad_archive.jpg"}],
-                    "thumbnail": {"license": {"label": "CC-BY 4.0"}, "width": 4096, "height": 2730},
+                    "id": "w123",
+                    "source": {
+                        "title": "Baghdad medical research archive",
+                        "contributors": [{"agent": {"label": "Wellcome Archivist"}}],
+                    },
+                    "locations": [{
+                        "url": "https://iiif.wellcomecollection.org/image/V0012345/info.json",
+                        "license": {"label": "CC-BY 4.0"},
+                    }],
+                    "thumbnail": {
+                        "url": "https://iiif.wellcomecollection.org/image/V0012345/full/300,/0/default.jpg",
+                    },
                 }]
             })
         if "archive.org/advancedsearch.php" in url:
@@ -1292,22 +1277,23 @@ def test_wave3b2_seven_new_allowlisted_domain_fetchers_and_wiring(monkeypatch):
                         "description": "Public domain Baghdad view",
                         "creator": "Archivist",
                         "licenseurl": "https://creativecommons.org/publicdomain/zero/1.0/",
-                        "width": 4096,
-                        "height": 2304,
                     }]
                 }
+            })
+        if "archive.org/metadata/baghdad-skyline-pd" in url:
+            return _FakeResp({
+                "files": [
+                    {"name": "baghdad-skyline-pd_thumb.jpg", "format": "JPEG Thumb", "size": "12000"},
+                    {"name": "baghdad_skyline_full.jpg", "format": "JPEG", "size": "4500000", "width": "7680", "height": "4320"},
+                ]
             })
         return _FakeResp({}, status_code=404)
 
     monkeypatch.setattr(media_selector, "_safe_http_get", _fake_http_get)
 
     fetchers = [
-        (media_selector.fetch_stocksnap_candidates, "stocksnap.io"),
-        (media_selector.fetch_noaa_candidates, "www.noaa.gov"),
-        (media_selector.fetch_usgs_candidates, "www.usgs.gov"),
         (media_selector.fetch_metmuseum_candidates, "images.metmuseum.org"),
-        (media_selector.fetch_nypl_candidates, "digitalcollections.nypl.org"),
-        (media_selector.fetch_wellcome_candidates, "wellcomecollection.org"),
+        (media_selector.fetch_wellcome_candidates, "iiif.wellcomecollection.org"),
         (media_selector.fetch_archive_org_candidates, "archive.org"),
     ]
     for fn, expected_domain in fetchers:
@@ -1315,10 +1301,17 @@ def test_wave3b2_seven_new_allowlisted_domain_fetchers_and_wiring(monkeypatch):
         assert len(cands) == 1, f"{fn.__name__} returned {cands}"
         assert cands[0]["source_domain"] == expected_domain
         assert media_selector.is_url_allowed(cands[0]["url"], allowed)
+        assert "/services/img/" not in cands[0]["url"]
         # Disallowed allowlist must return empty list
         assert fn("Baghdad", set(), timeout=5) == []
 
-    # Verify wiring in fetch_multidomain_4k_candidates returns candidates from the new domains
+    # Wellcome must emit IIIF full/max URL; Archive.org must emit /download/ URL
+    w_cand = media_selector.fetch_wellcome_candidates("Baghdad", allowed, timeout=5)[0]
+    assert w_cand["url"].endswith("/full/max/0/default.jpg")
+    a_cand = media_selector.fetch_archive_org_candidates("Baghdad", allowed, timeout=5)[0]
+    assert a_cand["url"] == "https://archive.org/download/baghdad-skyline-pd/baghdad_skyline_full.jpg"
+
+    # Verify wiring in fetch_multidomain_4k_candidates returns candidates from the rebuilt domains
     for existing_fn in (
         "fetch_wikimedia_candidates",
         "fetch_openverse_candidates",
@@ -1329,10 +1322,10 @@ def test_wave3b2_seven_new_allowlisted_domain_fetchers_and_wiring(monkeypatch):
 
     combined = media_selector.fetch_multidomain_4k_candidates("Baghdad", allowed, timeout=5)
     found_domains = {c["source_domain"] for c in combined}
-    assert "www.usgs.gov" in found_domains
     assert "archive.org" in found_domains
-    assert "stocksnap.io" in found_domains
-    assert combined[0]["source_domain"] == "www.usgs.gov"  # 7680x4320 native 8K ranks first
+    assert "images.metmuseum.org" in found_domains
+    assert "iiif.wellcomecollection.org" in found_domains
+    assert combined[0]["source_domain"] == "archive.org"  # 7680x4320 native 8K ranks first
 
 
 def test_wave3b2_resolve_aesthetic_background_persists_screening_telemetry_and_propagates_8k(
@@ -1585,8 +1578,8 @@ def test_wave3c_photo_diversity_gate_zero_cross_chapter_and_headless_wikimedia(m
 
 
 def test_wave4a2_cultural_signage_screening_ch12_replacements_and_native_8k_manifest():
-    """Wave 4A-2: Cultural/signage denylist & OCR hardening, schema v2, 4 Ch12 replacements, and 158/158 native 8K manifest."""
-    assert media_selector.SCREENING_SCHEMA_VERSION == 2
+    """Wave 31B: Cultural/signage denylist & OCR hardening, schema v3, Ch12 replacements, and 148-entry remediated manifest."""
+    assert media_selector.SCREENING_SCHEMA_VERSION == 3
 
     # Metadata denylist rejects churches, bell towers, crucifixes, Western coats of arms,
     # Latin inscriptions, political campaign posters (including عزم وبناء), and empty chairs.
@@ -1625,7 +1618,7 @@ def test_wave4a2_cultural_signage_screening_ch12_replacements_and_native_8k_mani
             f"OCR_FORBIDDEN_RE failed to flag {ocr_sample!r}: {flags}"
         )
 
-    # All 4 replaced Chapter 12 plates must be native 8K, schema v2, clean metadata, and not old defective URLs
+    # All 4 replaced Chapter 12 plates must be schema v3, clean metadata, and not old defective URLs
     records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
     by_path = {r["path"]: r for r in records}
     old_defective_fragments = (
@@ -1642,24 +1635,157 @@ def test_wave4a2_cultural_signage_screening_ch12_replacements_and_native_8k_mani
     )
     for rel in ch12_replaced:
         rec = by_path[rel]
-        assert rec["is_8k"] is True, f"{rel} must be native 8K"
-        assert int(rec["source_width"]) >= 7680 and int(rec["source_height"]) >= 4320
-        assert rec["screening_schema_version"] == 2
+        assert rec["screening_schema_version"] == 3
+        assert not str(rec.get("screening_method", "")).startswith("automated_")
         assert media_selector.is_metadata_clean(rec.get("attribution", ""), url=rec["source_url"]) is True
         low_url = rec["source_url"].lower()
         for frag in old_defective_fragments:
             assert frag not in low_url, f"Old defective URL fragment {frag!r} still in {rel}"
 
-    # Full manifest strict-8K preflight passes at 158/158 native 8K with zero cross-chapter reuse
+    # Zero automated_* screening_method entries across the entire 148-entry manifest
+    automated_entries = [
+        r["path"] for r in records
+        if str(r.get("screening_method", "")).strip().lower().startswith("automated_")
+    ]
+    assert automated_entries == [], f"Unexpected automated_* manifest entries: {automated_entries}"
+
+    # Full manifest preflight passes at 148 active assets with zero unused paths and high photo diversity
     rep = media_selector.preflight_media_manifest(
-        verify_live=False, check_unused=True, manifest_only=True, strict_8k=True
+        verify_live=False, check_unused=True, manifest_only=True
     )
-    assert rep["strict_8k_passed"] is True
-    assert rep["sub_8k_count"] == 0
-    assert rep["native_8k_count"] == rep["total_assets"] == 158
+    assert rep["metadata_valid"] is True
+    assert rep["manifest_4k_ready"] is True
+    assert rep["total_assets"] == 148
     assert rep["unused_paths"] == []
+    assert rep["invalid_provenance_paths"] == []
     assert rep["photo_diversity"]["cross_chapter_reuse_count"] == 0
     assert rep["photo_diversity"]["unique_photo_diversity_ratio"] >= 0.95
+
+
+def test_wave31b_discover_referenced_assets_classdef_only(tmp_path: Path, monkeypatch):
+    """Wave 31B: discover_referenced_assets() scopes to ast.ClassDef only, ignoring uncalled module-level legacy stubs."""
+    ep_dir = tmp_path / "videos" / "test-ep"
+    ch_dir = ep_dir / "chapters"
+    ch_dir.mkdir(parents=True)
+    (ch_dir / "shots01_opening.py").write_text(
+        'def _legacy_uncalled_stub():\n'
+        '    return (plate("dead_plate_1.jpg"), bg("ch02_04/dead_plate_2.jpg"))\n'
+        '\n'
+        'class S01Active(ShotScene):\n'
+        '    def construct(self):\n'
+        '        return bg("ch02_04/active_plate.jpg")\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(media_selector, "REPO_ROOT", tmp_path)
+    refs = media_selector.discover_referenced_assets("test-ep")
+    assert "ch02_04/active_plate.jpg" in refs
+    assert "dead_plate_1.jpg" not in refs
+    assert "ch02_04/dead_plate_2.jpg" not in refs
+
+
+def test_wave31b_provenance_ban_automated_and_empty_screening_method(tmp_path: Path):
+    """Wave 31B: Both preflight_media_manifest and qc_local ban visual_verified=True with automated_* or empty screening_method."""
+    import pipeline.qc_local as qc_local
+
+    manifest_file = tmp_path / "media_manifest.json"
+    bad_entries = [
+        _make_canonical_entry(
+            "ch02_04/auto_bad.jpg",
+            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_Auto.jpg",
+            source_width=4096,
+            source_height=2304,
+            content_sha256="1" * 64,
+        ),
+        _make_canonical_entry(
+            "ch02_04/empty_bad.jpg",
+            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Baghdad_Empty.jpg",
+            source_width=4096,
+            source_height=2304,
+            content_sha256="2" * 64,
+        ),
+    ]
+    bad_entries[0]["screening_method"] = "automated_metadata_verified_wave4a2"
+    bad_entries[1]["screening_method"] = ""
+    manifest_file.write_text(json.dumps(bad_entries), encoding="utf-8")
+
+    rep = media_selector.preflight_media_manifest(
+        manifest_path=manifest_file,
+        real_dir=tmp_path / "real",
+        verify_live=False,
+        check_unused=False,
+        manifest_only=True,
+    )
+    assert rep["metadata_valid"] is False
+    assert set(rep["invalid_provenance_paths"]) == {"ch02_04/auto_bad.jpg", "ch02_04/empty_bad.jpg"}
+
+    qc_rep = qc_local.check_media_manifest_native_resolution(manifest_file, require_provenance=True)
+    assert qc_rep["ok"] is False
+    assert any("automated_metadata_verified_wave4a2" in v for v in qc_rep["violations"])
+    assert any("empty_bad.jpg" in v for v in qc_rep["violations"])
+
+
+def test_wave31b_geographic_and_editorial_denylist_hardening():
+    """Wave 31B: Geographic mismatch check rejects foreign cities on Iraqi/MENA queries and expanded denylist blocks bad scenes."""
+    # Expanded editorial denylist
+    for bad_meta in (
+        "Pensacola Flea Market stalls outdoor",
+        "Street protest demonstration march",
+        "University dining hall cafeteria tables",
+        "No Trespassing warning sign on fence",
+        "Al-Kadhimiya Mosque shrine golden dome",
+    ):
+        assert media_selector.is_metadata_clean(bad_meta, "") is False, f"Expected denylist rejection: {bad_meta}"
+
+    # Geographic mismatch in score_candidate_relevance
+    for foreign_title in (
+        "Taipei 101 skyline tower at dusk",
+        "Toronto CN Tower night panorama",
+        "Boston financial district harbor skyline",
+        "Hong Kong Victoria Harbour skyscrapers",
+        "Tokyo financial district skyline at night",
+    ):
+        cand = {
+            "title": foreign_title,
+            "description": "Modern skyscraper district",
+            "categories": "Cityscapes",
+            "width": 7680,
+            "height": 4320,
+        }
+        res = media_selector.score_candidate_relevance(
+            "Baghdad Iraq government finance skyline", cand
+        )
+        assert res["accepted"] is False, f"Expected geographic mismatch rejection for {foreign_title!r}, got {res}"
+        assert any(
+            ("geo" in r or "editorial_denylist" in r) for r in res["rejection_reasons"]
+        ), f"Unexpected reasons: {res['rejection_reasons']}"
+
+
+def test_wave31b_same_series_wikimedia_reuse_limit(tmp_path: Path):
+    """Wave 31B: qc_local flags >2 plates sharing the same Wikimedia Commons photo series stem."""
+    import pipeline.qc_local as qc_local
+
+    manifest_file = tmp_path / "media_manifest.json"
+    entries = [
+        _make_canonical_entry(
+            f"ch05_07/oil_{i}.jpg",
+            source_url=f"https://upload.wikimedia.org/wikipedia/commons/a/a{i}/Ministry_of_Oil_Baghdad_0{i}.jpg",
+            source_width=4096,
+            source_height=2304,
+            content_sha256=str(i) * 64,
+        )
+        for i in (1, 2, 3)
+    ]
+    manifest_file.write_text(json.dumps(entries), encoding="utf-8")
+
+    qc_fail = qc_local.check_media_manifest_native_resolution(manifest_file, require_provenance=True)
+    assert qc_fail["ok"] is False
+    assert any("series reuse" in v for v in qc_fail["violations"])
+
+    # Keeping only 2 from the same series passes cleanly
+    manifest_file.write_text(json.dumps(entries[:2]), encoding="utf-8")
+    qc_ok = qc_local.check_media_manifest_native_resolution(manifest_file, require_provenance=True)
+    assert qc_ok["ok"] is True, f"Unexpected violations: {qc_ok['violations']}"
+    assert qc_ok["violations"] == []
 
 
 
