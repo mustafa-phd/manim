@@ -760,7 +760,7 @@ class S51CountingUnits(ShotScene):
         )
         grid25 = _unit_grid(5, 5, GOLD, cell=0.28, gap=0.08)
         r_sub = _ch07_bullet_line("العدّ بالأقسام", GOLD, max_width=4.5, size=28)
-        r_stack = rtl_stack(r_head, _ch07_hairline(4.2, GOLD, 0.48), grid25, r_sub, buff=0.28, aligned_edge=RIGHT)
+        r_rule = _ch07_hairline(4.2, GOLD, 0.48)
 
         # Concrete Visual Object LEFT: 15x5 = 75 CORAL Section Grid (clear Arabic phrasing: أكثر من 75)
         l_head = rtl_row(
@@ -770,24 +770,42 @@ class S51CountingUnits(ShotScene):
             buff=0.14,
         )
         grid75 = _unit_grid(15, 5, CORAL, cell=0.20, gap=0.07)
-        grid75_slot = Rectangle(
-            width=float(grid75.width),
-            height=float(grid25.height),
-            fill_opacity=0.0,
-            stroke_width=0,
-        )
-        grid75.next_to(grid75_slot, ORIGIN, buff=0)
-        grid75_box = VGroup(grid75_slot, grid75)
         l_sub = _ch07_bullet_line("العدّ بالشعب", CORAL, max_width=4.5, size=28)
-        l_stack = rtl_stack(l_head, _ch07_hairline(4.2, CORAL, 0.48), grid75_box, l_sub, buff=0.28, aligned_edge=RIGHT)
+        l_rule = _ch07_hairline(4.2, CORAL, 0.48)
 
-        col_h = max(float(r_stack.height), float(l_stack.height))
-        right_col = rtl_row(_ch07_accent_rail(col_h, GOLD, width=0.10), r_stack, buff=0.38, aligned_edge=UP)
-        sep = _ch07_accent_rail(col_h, GOLD, width=0.03).set_fill(opacity=0.38)
-        left_col = rtl_row(_ch07_accent_rail(col_h, CORAL, width=0.09), l_stack, buff=0.38, aligned_edge=UP)
+        # Anchor both unit grids directly against the center divider for exact Y and gap symmetry
+        sep = _ch07_accent_rail(3.85, GOLD, width=0.03).set_fill(opacity=0.38)
+        icon_gap = 0.56
+        grid25.next_to(sep, RIGHT, buff=icon_gap)
+        grid75.next_to(sep, LEFT, buff=icon_gap)
+        grid75.match_y(grid25)
+        icon_row = VGroup(grid25, grid75)
+        icon_row.match_y(sep)
 
-        split = rtl_row(right_col, sep, left_col, buff=0.46, aligned_edge=UP)
+        r_top = rtl_stack(r_head, r_rule, buff=0.18, aligned_edge=RIGHT)
+        l_top = rtl_stack(l_head, l_rule, buff=0.18, aligned_edge=RIGHT)
+        y_ref_top = Line(LEFT * 0.01, RIGHT * 0.01, stroke_opacity=0).next_to(icon_row, UP, buff=0.30)
+        r_top.next_to(sep, RIGHT, buff=icon_gap).align_to(y_ref_top, DOWN)
+        l_top.next_to(sep, LEFT, buff=icon_gap).align_to(y_ref_top, DOWN)
+
+        y_ref_bot = Line(LEFT * 0.01, RIGHT * 0.01, stroke_opacity=0).next_to(icon_row, DOWN, buff=0.30)
+        r_sub.next_to(sep, RIGHT, buff=icon_gap).align_to(y_ref_bot, UP)
+        l_sub.next_to(sep, LEFT, buff=icon_gap).align_to(y_ref_bot, UP)
+
+        right_col = VGroup(r_top, grid25, r_sub)
+        left_col = VGroup(l_top, grid75, l_sub)
+        col_h = max(float(right_col.height), float(left_col.height))
+        r_rail = _ch07_accent_rail(col_h, GOLD, width=0.10).next_to(right_col, RIGHT, buff=0.32).match_y(right_col)
+        l_rail = _ch07_accent_rail(col_h, CORAL, width=0.09).next_to(left_col, LEFT, buff=0.32).match_y(left_col)
+        right_col.add(r_rail)
+        left_col.add(l_rail)
+        sep.match_y(right_col)
+
+        split = VGroup(right_col, sep, left_col)
         grid.place_in_body(split, header_mob=hdr, gap=0.22)
+        self.divider = sep
+        self.right_icon = grid25
+        self.left_icon = grid75
 
         def go(scene):
             scene.play(
