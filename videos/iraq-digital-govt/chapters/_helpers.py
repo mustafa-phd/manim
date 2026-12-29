@@ -8,10 +8,7 @@ IraqPass smartphone defaults, and uniform framed people portraits so
 from __future__ import annotations
 
 from functools import partial
-import os
-from pathlib import Path
 import re
-import tempfile
 
 from components.arabic import ar, ar_paragraph, ar_title
 from components.charts import (
@@ -37,7 +34,7 @@ from components.shot_helpers import (
     show_shot as _show_shot,
 )
 from components.tokens import C
-from pipeline.common import GOLD, TEAL, fit, pct_num
+from pipeline.common import GOLD, TEAL, _atomic_write_text, fit, pct_num
 
 # Episode-specific 4K chapter plate engines for iraq-digital-govt
 CH02_PLATES = ChapterPlateEngine("ch02_04", cache_subdir="graded", center_mode=False)
@@ -100,10 +97,12 @@ def iraq_map_mob(height: float = 3.4, fill: str = TEAL, stroke: str = GOLD):
     src = REAL_ROOT / "extra-sources" / "s18-iraq-map-nordnordwest.svg"
     out = CH02_PLATES.cache_dir / "iraq_only.svg"
     if not _is_valid_cached_file(out):
-        svg = sanitize_svg_markup(src.read_text(encoding="utf-8"), reject_dtd=False)
+        svg = sanitize_svg_markup(src.read_text(encoding="utf-8"), reject_dtd=True)
         m = re.search(r'<path[^>]*fill="#FEFEE9"[^>]*d="([^"]+)"', svg, re.S)
         if m is None:
             m = re.search(r'<path[^>]*d="([^"]+)"[^>]*fill="#FEFEE9"', svg, re.S)
+        if m is None:
+            raise ValueError(f"Could not locate Iraq outline path in {src}")
         d = m.group(1)
         isolated = sanitize_svg_markup(
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240.172 1263.234">'
@@ -111,16 +110,7 @@ def iraq_map_mob(height: float = 3.4, fill: str = TEAL, stroke: str = GOLD):
             f'stroke="{GOLD}" stroke-width="7" stroke-linejoin="round"/></svg>',
             reject_dtd=True,
         )
-        out.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp_name = tempfile.mkstemp(dir=str(out.parent), prefix=".iraq_only.", suffix=".tmp.svg")
-        os.close(fd)
-        tmp_path = Path(tmp_name)
-        try:
-            tmp_path.write_text(isolated, encoding="utf-8")
-            os.replace(tmp_path, out)
-        except Exception:
-            tmp_path.unlink(missing_ok=True)
-            raise
+        _atomic_write_text(out, isolated, encoding="utf-8")
     mob = load_sanitized_svg_mobject(out)
     mob.scale_to_fit_height(height)
     mob.set_fill(fill, opacity=0.82)

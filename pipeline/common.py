@@ -25,29 +25,88 @@ from collections.abc import Collection, Iterator, Mapping, Sequence
 from fractions import Fraction
 from pathlib import Path
 
+from components.tokens import (
+    CHROMIUM_SVG_ISOLATION_ARGS,
+    MAX_IMAGE_PIXELS,
+    _atomic_write_text,  # noqa: F401
+    safe_open_image,
+)
+
 DEFAULT_FFPROBE_TIMEOUT = 30.0
 DEFAULT_FFMPEG_TIMEOUT = 300.0
-MAX_IMAGE_PIXELS = 64_000_000  # 64 MP decompression-bomb cap (8000x8000)
 
 # Strict FFmpeg protocol prefix detector (e.g. http://, concat:, pipe:, subfile:, crypto:, data:)
 # Ignores single-letter Windows drive prefixes like C:\ or C:/
 _FFMPEG_PROTOCOL_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]{1,31}):")
 
-# Strict headless Chromium flags blocking ALL network including localhost/loopback
-CHROMIUM_SVG_ISOLATION_ARGS: tuple[str, ...] = (
-    "--no-sandbox",
-    "--disable-gpu",
-    "--disable-javascript",
-    "--disable-extensions",
-    "--disable-background-networking",
-    "--disable-default-apps",
-    "--disable-sync",
-    "--metrics-recording-only",
-    "--no-first-run",
-    "--proxy-server=http://0.0.0.0:1",
-    "--proxy-bypass-list=",
-    "--host-resolver-rules=MAP * ~NOTFOUND, MAP localhost ~NOTFOUND, MAP 127.0.0.1 ~NOTFOUND, MAP [::1] ~NOTFOUND",
-)
+
+def is_offline_mode(env: Mapping[str, str] | None = None) -> bool:
+    """Return True when ``MANIM_OFFLINE`` is enabled (1/true/yes/on)."""
+    src = os.environ if env is None else env
+    return str(src.get("MANIM_OFFLINE", "")).strip().lower() in ("1", "true", "yes", "on")
+
+
+def require_online_mode(operation: str = "network request", *, env: Mapping[str, str] | None = None) -> None:
+    """Raise a clear RuntimeError when ``MANIM_OFFLINE`` is enabled before any outbound socket."""
+    if is_offline_mode(env=env):
+        raise RuntimeError(
+            f"Offline mode (MANIM_OFFLINE=1) blocked outbound {operation}; "
+            "unset MANIM_OFFLINE to permit network access."
+        )
+
+
+def rasterize_svg_chromium(
+    svg_path: str | Path,
+    out_png: str | Path,
+    *,
+    width: int = 1440,
+    height: int = 1440,
+    transparent: bool = True,
+    timeout: float = 60.0,
+    chrome_bin: str | None = None,
+) -> bool:
+    """Sanitize an SVG (rejecting DTD/ENTITY, scripts, external URIs) and rasterize via isolated headless Chromium."""
+    src = Path(svg_path)
+    dst = Path(out_png).resolve()
+    if not src.is_file():
+        raise FileNotFoundError(f"SVG source not found: {src}")
+    sanitized_svg = sanitize_svg_markup(src.read_text(encoding="utf-8"), reject_dtd=True)
+
+    exe = chrome_bin or (
+        shutil.which("google-chrome")
+        or shutil.which("chromium")
+        or shutil.which("chromium-browser")
+    )
+    if not exe:
+        return False
+
+    w = max(1, int(width))
+    h = max(1, int(height))
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=str(dst.parent), prefix=".svg_chromium_") as tmp_dir:
+        tmp_root = Path(tmp_dir)
+        tmp_svg = tmp_root / "input.svg"
+        tmp_png = tmp_root / "output.png"
+        tmp_svg.write_text(sanitized_svg, encoding="utf-8")
+        cmd = [
+            exe,
+            "--headless=new",
+            *CHROMIUM_SVG_ISOLATION_ARGS,
+            f"--window-size={w},{h}",
+            "--hide-scrollbars",
+            f"--screenshot={tmp_png}",
+        ]
+        if transparent:
+            cmd.append("--default-background-color=00000000")
+        cmd.append(tmp_svg.resolve().as_uri())
+        try:
+            res = subprocess.run(cmd, capture_output=True, check=False, timeout=float(timeout))
+        except subprocess.TimeoutExpired:
+            return False
+        if res.returncode == 0 and tmp_png.is_file() and tmp_png.stat().st_size > 0:
+            os.replace(tmp_png, dst)
+            return True
+    return False
 
 
 # Canonical YouTube-compatible TTML 1.0 timed-text constants (shared across captions, mastering & QC)
@@ -333,32 +392,6 @@ def _precheck_png_pixel_cap(path: str | Path, cap: int) -> None:
             raise ValueError(
                 f"Image exceeds max pixel cap ({w}x{h} = {w * h:,} px > {cap:,} px): {path}"
             )
-
-
-def safe_open_image(path: str | Path, *, max_pixels: int = MAX_IMAGE_PIXELS, formats=None):
-    """Open a raster image via Pillow with strict 64 MP ``MAX_IMAGE_PIXELS`` cap enforcement."""
-    cap = int(max_pixels)
-    if cap <= 0:
-        raise ValueError(f"max_pixels must be positive, got {max_pixels!r}")
-    _precheck_png_pixel_cap(path, cap)
-
-    from PIL import Image
-
-    enforce_pillow_pixel_cap(Image, max_pixels=cap)
-    kwargs = {"formats": list(formats)} if formats is not None else {}
-    try:
-        im = Image.open(path, **kwargs)
-    except Image.DecompressionBombError as exc:
-        raise ValueError(
-            f"Image exceeds max pixel cap (> {cap:,} px decompression bomb): {path}"
-        ) from exc
-    if im.width <= 0 or im.height <= 0 or (im.width * im.height) > cap:
-        w, h = im.width, im.height
-        im.close()
-        raise ValueError(
-            f"Image exceeds max pixel cap ({w}x{h} = {w * h:,} px > {cap:,} px): {path}"
-        )
-    return im
 
 
 def _safe_ffmpeg_io_path(
@@ -672,28 +705,6 @@ def probe(
     return st
 
 
-def _atomic_write_text(path: str | Path, content: str, encoding: str = "utf-8") -> Path:
-    """Atomically write text via same-directory temp file + `os.replace`."""
-    dest = Path(path)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding=encoding, dir=str(dest.parent),
-            prefix=f".{dest.name}.", suffix=".tmp", delete=False,
-        ) as fh:
-            fh.write(content)
-            fh.flush()
-            os.fsync(fh.fileno())
-            tmp_path = Path(fh.name)
-        os.replace(tmp_path, dest)
-        tmp_path = None
-    finally:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
-    return dest
-
-
 def _atomic_write_bytes(path: str | Path, data: bytes) -> int:
     """Atomically write binary bytes via same-directory temp file + fsync + `os.replace`."""
     dest = Path(path)
@@ -798,10 +809,13 @@ __all__ = sorted({
     "_atomic_write_text",
     "_safe_ffmpeg_io_path",
     "enforce_pillow_pixel_cap",
+    "is_offline_mode",
     "parse_frame_rate",
     "probe",
     "probe_media",
+    "rasterize_svg_chromium",
     "read_png_dimensions",
+    "require_online_mode",
     "resolve_export_profile_name",
     "run",
     "run_subprocess",

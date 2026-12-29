@@ -114,8 +114,18 @@ def _fa_brand_logo(name: str, color: str, height: float = 0.44, bg_color: str = 
 
 def _product_logo(filename: str, height: float = 0.44):
     """Load an ultra-high-res official product logo (SVG or transparent PNG) from assets/products/."""
-    path = _PRODUCTS_DIR / filename
-    mob = SVGMobject(str(path)) if path.suffix.lower() == ".svg" else ImageMobject(str(path))
+    from components.icons import load_sanitized_svg_mobject
+
+    base = _PRODUCTS_DIR.resolve()
+    path = (base / str(filename)).resolve()
+    if not path.is_relative_to(base):
+        raise ValueError(f"Product logo path escapes assets/products/: {filename!r}")
+    if not path.is_file():
+        raise FileNotFoundError(f"Product logo not found under assets/products/: {filename!r}")
+    if path.suffix.lower() == ".svg":
+        mob = load_sanitized_svg_mobject(path)
+    else:
+        mob = ImageMobject(str(path))
     mob.scale_to_fit_height(height)
     return mob
 

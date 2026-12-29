@@ -25,27 +25,10 @@ try:
 except ImportError:  # pragma: no cover - optional in bare headless environments
     Image = ImageDraw = ImageEnhance = ImageFilter = ImageOps = None  # type: ignore[assignment]
 
-MAX_IMAGE_PIXELS = 64_000_000  # 64MP decompression cap (above 8K UHD 33.2MP, blocks decompression bombs)
-if Image is not None:
-    Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
-
-
-def _open_image_safe(path: Path | str, mode: str = "RGB"):
-    """Open an image with Pillow while strictly enforcing the 64MP decompression cap."""
-    if Image is None:
-        raise RuntimeError("Pillow is required to open raster images.")
-    Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
-    with Image.open(path) as img:
-        w, h = img.size
-        if int(w) * int(h) > MAX_IMAGE_PIXELS:
-            raise Image.DecompressionBombError(
-                f"Image size ({w}x{h} = {w * h:,} pixels) exceeds {MAX_IMAGE_PIXELS:,} pixel (64MP) cap."
-            )
-        return img.convert(mode)
-
 from components.icons import sanitize_svg_markup
 from components.plates import (
     INDIGO_RGB as INDIGO,
+    PLATE_CACHE_VER,
     _is_valid_cached_file,
     _remote_photo_fetch_enabled,
     assemble_rgba as _assemble,
@@ -62,7 +45,25 @@ from components.plates import (
     scrim_image as _scrim,
     shadow_layer as _shadow_layer,
 )
-from components.tokens import C, _manim, hex_to_rgb
+from components.tokens import (
+    CHROMIUM_SVG_ISOLATION_ARGS,
+    MAX_IMAGE_PIXELS,
+    C,
+    _manim,
+    hex_to_rgb,
+    safe_open_image,
+)
+
+if Image is not None:
+    Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+
+
+def _open_image_safe(path: Path | str, mode: str = "RGB"):
+    """Open an image with Pillow while strictly enforcing the pre-decode 64MP decompression cap."""
+    if Image is None:
+        raise RuntimeError("Pillow is required to open raster images.")
+    with safe_open_image(path, max_pixels=MAX_IMAGE_PIXELS) as img:
+        return img.convert(mode)
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 REAL = _REPO_ROOT / "assets" / "real"
@@ -431,22 +432,12 @@ def _graded_path(filename):
 
 
 def _open(name):
-    if Image is not None:
-        Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
-    img = open_asset_rgb(
+    return open_asset_rgb(
         _get_real_dir(),
         "",
         name,
         allow_remote=_remote_photo_fetch_enabled(),
     )
-    if Image is not None and hasattr(img, "size"):
-        w, h = img.size
-        if int(w) * int(h) > MAX_IMAGE_PIXELS:
-            img.close()
-            raise Image.DecompressionBombError(
-                f"Image size ({w}x{h} = {w * h:,} pixels) exceeds {MAX_IMAGE_PIXELS:,} pixel (64MP) cap."
-            )
-    return img
 
 
 def _ensure_src_path(name):
@@ -475,19 +466,6 @@ def _cover(img, w, h):
 
 DEFAULT_SVG_RASTER_TIMEOUT = 60
 _DEFAULT_SVG_RASTER_SIZE = 1440
-# Security (de679a02): replaced legacy "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost"
-# with zero-bypass "--host-resolver-rules=MAP * ~NOTFOUND" + "--proxy-bypass-list=<-loopback>".
-_CHROMIUM_NETWORK_ISOLATION_ARGS = (
-    "--no-sandbox",
-    "--disable-gpu",
-    "--proxy-server=http://127.0.0.1:0",
-    "--proxy-bypass-list=<-loopback>",
-    "--host-resolver-rules=MAP * ~NOTFOUND",
-    "--disable-background-networking",
-    "--disable-default-apps",
-    "--disable-sync",
-    "--disable-extensions",
-)
 
 _SVG_FORBIDDEN_DTD_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", flags=re.IGNORECASE)
 _SVG_FORBIDDEN_SCRIPT_RE = re.compile(r"<\s*script\b", flags=re.IGNORECASE)
@@ -528,7 +506,7 @@ def _try_cli_svg_rasterizers(tmp_svg_path: Path, out_png: Path, size: int, timeo
     if im_bin:
         candidates.append([
             im_bin, "-background", "none", "-density", "300",
-            str(tmp_svg_path), "-resize", f"{size}x{size}", f"PNG32:{out_png}",
+            "--", f"svg:{tmp_svg_path}", "-resize", f"{size}x{size}", f"PNG32:{out_png}",
         ])
     for cmd in candidates:
         try:
@@ -552,7 +530,7 @@ def _try_browser_svg_rasterizers(sanitized_markup: str, out_png: Path, size: int
         from playwright.sync_api import sync_playwright
         timeout_ms = int(timeout * 1000)
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True, args=list(_CHROMIUM_NETWORK_ISOLATION_ARGS))
+            browser = p.chromium.launch(headless=True, args=list(CHROMIUM_SVG_ISOLATION_ARGS))
             try:
                 context = browser.new_context(
                     viewport={"width": size, "height": size}, java_script_enabled=False, offline=True,
@@ -578,8 +556,8 @@ def _try_browser_svg_rasterizers(sanitized_markup: str, out_png: Path, size: int
             tmp_html_path = Path(tmp_html.name).resolve()
         res = subprocess.run(
             [
-                chrome_bin, "--headless", *_CHROMIUM_NETWORK_ISOLATION_ARGS,
-                "--disable-javascript", "--default-background-color=00000000",
+                chrome_bin, "--headless", *CHROMIUM_SVG_ISOLATION_ARGS,
+                "--default-background-color=00000000",
                 f"--window-size={size},{size}", f"--screenshot={out_png}", tmp_html_path.as_uri(),
             ],
             capture_output=True, check=False, timeout=timeout,
@@ -686,7 +664,7 @@ def render_bg_plate(
     norm_name = str(name).strip().replace("\\", "/")
     key = _cache_key(
         f"bg4k_{Path(name).stem}",
-        (w, h, norm_name, darken, tint, tuple(scrims)),
+        (PLATE_CACHE_VER, w, h, norm_name, darken, tint, tuple(scrims)),
         source_path=src_path,
     ) + ".jpg"
     out = _graded_path(key)
@@ -715,7 +693,7 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
     norm_name = str(name).strip().replace("\\", "/")
     key = _cache_key(
         f"card_{Path(name).stem}",
-        (norm_name, 1100, ratio, radius, darken, tint, tuple(rim), tilt),
+        (PLATE_CACHE_VER, norm_name, 1100, ratio, radius, darken, tint, tuple(rim), tilt),
         source_path=src_path,
     ) + ".png"
     out = _graded_path(key)
@@ -733,7 +711,7 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
 
 def render_glow_plate(color=(240, 180, 41), alpha=110, size=900, blur=40):
     """Headless vectorized radial light pool generator; returns cached file Path."""
-    key = _cache_key("glow", (tuple(color), alpha, size, blur)) + ".png"
+    key = _cache_key("glow", (PLATE_CACHE_VER, tuple(color), alpha, size, blur)) + ".png"
     out = _graded_path(key)
     if not _is_valid_cached_file(out):
         img = make_radial_glow_image(color=color, alpha=alpha, size=size, blur=blur)
@@ -762,7 +740,7 @@ def split(
     w, h = _resolve_plate_resolution(target_size)
     key = _cache_key(
         f"split4k_{Path(right_name).stem}_{Path(left_name).stem}",
-        (w, h, str(right_name), str(left_name), darken, tint, seam, blur, half),
+        (PLATE_CACHE_VER, w, h, str(right_name), str(left_name), darken, tint, seam, blur, half),
         source_path=(r_src, l_src),
     ) + ".jpg"
     out = _graded_path(key)

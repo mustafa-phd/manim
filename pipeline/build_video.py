@@ -2319,9 +2319,10 @@ def _apply_layout_overlay(image_path: Path, out_path: Path) -> Path:
         draw.line([(w // 2, 0), (w // 2, h)], fill=(56, 189, 248, 120), width=1)
         draw.line([(0, h // 2), (w, h // 2)], fill=(56, 189, 248, 120), width=1)
 
+        from components.plates import atomic_save_image
+
         composited = Image.alpha_composite(base, overlay).convert("RGB")
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        composited.save(out_path)
+        atomic_save_image(composited, out_path)
     return out_path
 
 
@@ -2346,10 +2347,11 @@ def _compute_visual_diff(current_path: Path, baseline_path: Path, diff_out_path:
         per_pixel_max = diff_arr.max(axis=2) if diff_arr.ndim == 3 else diff_arr
         changed_ratio = float(np.mean(per_pixel_max > 4)) if per_pixel_max.size else 0.0
 
+        from components.plates import atomic_save_image
+
         # Amplify diff by 4x for clear visual inspection
         amplified_arr = np.clip(diff_arr * 4, 0, 255).astype(np.uint8)
-        diff_out_path.parent.mkdir(parents=True, exist_ok=True)
-        Image.fromarray(amplified_arr, mode="RGB").save(diff_out_path)
+        atomic_save_image(Image.fromarray(amplified_arr, mode="RGB"), diff_out_path)
 
     return {
         "baseline": str(baseline_path),
@@ -2803,41 +2805,45 @@ def render_smoke_stills(
         print("[build_video] No modified shots detected; skipping untouched smoke renders.")
         return []
 
-    def _render_target(target: tuple[str, str, str]) -> Path:
-        fname, cls_name, out_name = target
+    # Group targets by chapter module while preserving first-seen chapter order
+    chapter_groups: dict[str, list[tuple[str, str, str]]] = {}
+    for target in targets:
+        chapter_groups.setdefault(target[0], []).append(target)
+    grouped_items = list(chapter_groups.items())
+
+    def _render_chapter_group(group: tuple[str, list[tuple[str, str, str]]]) -> dict[str, Path]:
+        fname, ch_targets = group
+        cls_names = [cls_name for _, cls_name, _ in ch_targets]
+        chapter_tag = Path(fname).stem
+
+        def _invoke_and_collect(m_dir: Path) -> dict[str, Path]:
+            cmd = [
+                sys.executable, "-m", "manim", "render", "-s",
+                "-r", PREVIEW_PNG_MANIM_RES, "--format", "png",
+                "--media_dir", str(m_dir),
+                str(REPO_ROOT / fname), *cls_names,
+            ]
+            run_subprocess(cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
+            collected: dict[str, Path] = {}
+            for _, cls_name, out_name in ch_targets:
+                imgs = sorted(m_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
+                if not imgs:
+                    raise FileNotFoundError(f"Smoke PNG not found for {cls_name}")
+                dest = out_path / out_name
+                _atomic_copy_file(imgs[0], dest)
+                collected[cls_name] = dest
+            return collected
+
         if media_dir is not None:
-            m_dir = Path(media_dir)
-            cmd = [
-                sys.executable, "-m", "manim", "render", "-s",
-                "-r", PREVIEW_PNG_MANIM_RES, "--format", "png",
-                "--media_dir", str(m_dir),
-                str(REPO_ROOT / fname), cls_name,
-            ]
-            run_subprocess(cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
-            imgs = sorted(m_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
-            if not imgs:
-                raise FileNotFoundError(f"Smoke PNG not found for {cls_name}")
-            dest = out_path / out_name
-            _atomic_copy_file(imgs[0], dest)
-            return dest
+            return _invoke_and_collect(Path(media_dir))
+        with tempfile.TemporaryDirectory(prefix=f"manim_smoke_{chapter_tag}_") as tmp_dir:
+            return _invoke_and_collect(Path(tmp_dir))
 
-        with tempfile.TemporaryDirectory(prefix=f"manim_smoke_{cls_name}_") as tmp_dir:
-            m_dir = Path(tmp_dir)
-            cmd = [
-                sys.executable, "-m", "manim", "render", "-s",
-                "-r", PREVIEW_PNG_MANIM_RES, "--format", "png",
-                "--media_dir", str(m_dir),
-                str(REPO_ROOT / fname), cls_name,
-            ]
-            run_subprocess(cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
-            imgs = sorted(m_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
-            if not imgs:
-                raise FileNotFoundError(f"Smoke PNG not found for {cls_name}")
-            dest = out_path / out_name
-            _atomic_copy_file(imgs[0], dest)
-            return dest
-
-    return _run_batch_parallel(targets, _render_target, workers=workers, key_fn=lambda t: t[1])
+    group_results = _run_batch_parallel(grouped_items, _render_chapter_group, workers=workers, key_fn=lambda g: g[0])
+    rendered_by_cls: dict[str, Path] = {}
+    for res_map in group_results:
+        rendered_by_cls.update(res_map)
+    return [rendered_by_cls[cls_name] for _, cls_name, _ in targets]
 
 
 # ---------------------------------------------------------------------------
@@ -3301,11 +3307,12 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
         if args.two_pass:
             is_x265 = str(profile_spec.get("video_codec") or "").lower() == "libx265"
             pass_stem = "x265_2pass" if is_x265 else "x264_2pass"
-            p1, p2 = audio_master.build_export_profile_two_pass_cmds(
-                planned_src, planned_out, args.profile,
-                passlogfile=Path(tempfile.gettempdir()) / f"ffmpeg_2pass_{args.profile}" / pass_stem,
-                audio_path=args.voice,
-            )
+            with tempfile.TemporaryDirectory(prefix=f"ffmpeg_2pass_{args.profile}_") as tmp_2pass_dir:
+                p1, p2 = audio_master.build_export_profile_two_pass_cmds(
+                    planned_src, planned_out, args.profile,
+                    passlogfile=Path(tmp_2pass_dir) / pass_stem,
+                    audio_path=args.voice,
+                )
             plan["export_cmds"], plan["export_cmd"] = [p1, p2], p2
         else:
             plan["export_cmd"] = audio_master.build_export_profile_cmd(

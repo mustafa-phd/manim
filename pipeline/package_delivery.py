@@ -12,15 +12,23 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import struct
 import subprocess
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
 try:
     from pipeline.captions import parse_subtitle_end_seconds as parse_subtitle_end_seconds
-    from pipeline.common import _safe_ffmpeg_io_path, run_subprocess, sha256_file
+    from pipeline.common import (
+        _atomic_write_bytes,
+        _atomic_write_text,
+        _safe_ffmpeg_io_path,
+        run_subprocess,
+        sha256_file,
+    )
     from pipeline.episode import (
         DEFAULT_FFPROBE_TIMEOUT,
         parse_chapters_file,
@@ -28,7 +36,13 @@ try:
     )
 except ImportError:
     from captions import parse_subtitle_end_seconds as parse_subtitle_end_seconds  # type: ignore[no-redef]
-    from common import _safe_ffmpeg_io_path, run_subprocess, sha256_file
+    from common import (
+        _atomic_write_bytes,
+        _atomic_write_text,
+        _safe_ffmpeg_io_path,
+        run_subprocess,
+        sha256_file,
+    )
     from episode import (
         DEFAULT_FFPROBE_TIMEOUT,
         parse_chapters_file,
@@ -185,7 +199,7 @@ def strip_c2pa_metadata(
             else:
                 out.extend(raw[pos:chunk_end])
             pos = chunk_end
-        dst.write_bytes(bytes(out))
+        _atomic_write_bytes(dst, bytes(out))
         return stripped
 
     if ext in {".jpg", ".jpeg"}:
@@ -216,7 +230,7 @@ def strip_c2pa_metadata(
             else:
                 out.extend(raw[idx:seg_end])
             idx = seg_end
-        dst.write_bytes(bytes(out))
+        _atomic_write_bytes(dst, bytes(out))
         return stripped
 
     if ext in {".mp4", ".mov", ".m4v", ".m4a", ".avif"}:
@@ -246,25 +260,27 @@ def strip_c2pa_metadata(
             else:
                 out.extend(raw[pos:box_end])
             pos = box_end
-        dst.write_bytes(bytes(out))
+        _atomic_write_bytes(dst, bytes(out))
         # If ffmpeg is available and this is a video/audio MP4/MOV, verify/remux cleanly if needed
         if stripped and ext in {".mp4", ".mov", ".m4v", ".m4a"} and shutil.which("ffmpeg"):
-            tmp_remux = dst.with_name(f".{dst.stem}_c2pa_clean{dst.suffix}")
-            proc = run_subprocess(
-                [
-                    "ffmpeg", "-hide_banner", "-v", "error", "-y",
-                    "-i", _safe_ffprobe_path(dst),
-                    "-c", "copy", "-map_metadata", "-1",
-                    "-movflags", "+faststart",
-                    _safe_ffprobe_path(tmp_remux),
-                ],
-                check=False,
-                timeout=timeout,
-            )
-            if proc.returncode == 0 and tmp_remux.is_file():
-                tmp_remux.replace(dst)
-            elif tmp_remux.exists():
-                tmp_remux.unlink(missing_ok=True)
+            with tempfile.TemporaryDirectory(
+                dir=str(dst.parent),
+                prefix=f".{dst.stem}_c2pa_",
+            ) as tmp_dir:
+                tmp_remux = Path(tmp_dir) / f"remux{dst.suffix}"
+                proc = run_subprocess(
+                    [
+                        "ffmpeg", "-hide_banner", "-v", "error", "-y",
+                        "-i", _safe_ffprobe_path(dst),
+                        "-c", "copy", "-map_metadata", "-1",
+                        "-movflags", "+faststart",
+                        _safe_ffprobe_path(tmp_remux),
+                    ],
+                    check=False,
+                    timeout=timeout,
+                )
+                if proc.returncode == 0 and tmp_remux.is_file():
+                    os.replace(tmp_remux, dst)
         return stripped
 
     shutil.copy2(src, dst)
@@ -535,7 +551,7 @@ def main(argv=None):
         if chapters:
             chapters_file_name = CHAPTERS_FILENAME
             ch_dst = out / chapters_file_name
-            ch_dst.write_text(format_chapters_txt(chapters), encoding="utf-8")
+            _atomic_write_text(ch_dst, format_chapters_txt(chapters), encoding="utf-8")
             entries.append(
                 {
                     "name": chapters_file_name,
@@ -549,7 +565,11 @@ def main(argv=None):
         shutil.rmtree(out, ignore_errors=True)
         raise SystemExit(str(exc)) from exc
 
-    (out / "checksums.sha256").write_text("".join(f"{e['sha256']}  {e['name']}\n" for e in entries), encoding="utf-8")
+    _atomic_write_text(
+        out / "checksums.sha256",
+        "".join(f"{e['sha256']}  {e['name']}\n" for e in entries),
+        encoding="utf-8",
+    )
     qc = json.loads(Path(a.qc).read_text(encoding="utf-8")) if a.qc and Path(a.qc).exists() else None
     c2pa_audit = {
         "policy": a.c2pa_policy,
@@ -573,7 +593,11 @@ def main(argv=None):
         "c2pa_audit": c2pa_audit,
         "meta": dict(m.split("=", 1) for m in a.meta),
     }
-    (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _atomic_write_text(
+        out / "manifest.json",
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
     print(f"packaged {len(entries)} files -> {out} (chapters: {len(chapters)}, qc: {manifest['qc_status']})")
 
 

@@ -12,6 +12,7 @@ This module is strictly headless-safe: importing it NEVER imports `manim` or `nu
 from __future__ import annotations
 
 import math
+from pathlib import Path
 from types import SimpleNamespace
 
 _DEFAULT_FRAME_WIDTH = 16.0 * 8.0 / 9.0  # Manim 16:9 default (14.2222...)
@@ -718,4 +719,86 @@ def _boxes_overlap(a, b, pad: float = 0.0) -> bool:
         and a[2] < b[3] + pad
         and a[3] > b[2] - pad
     )
+
+
+# Canonical Chromium SSRF/JS/network isolation flags for headless SVG rasterization
+CHROMIUM_SVG_ISOLATION_ARGS: tuple[str, ...] = (
+    "--no-sandbox",
+    "--disable-gpu",
+    "--disable-dev-shm-usage",
+    "--disable-javascript",
+    "--disable-background-networking",
+    "--disable-default-apps",
+    "--disable-extensions",
+    "--disable-sync",
+    "--disable-translate",
+    "--metrics-recording-only",
+    "--no-first-run",
+    "--proxy-server=http://127.0.0.1:0",
+    "--proxy-bypass-list=<-loopback>",
+    "--host-resolver-rules=MAP * ~NOTFOUND, MAP localhost ~NOTFOUND, MAP 127.0.0.1 ~NOTFOUND, MAP [::1] ~NOTFOUND",
+)
+
+MAX_IMAGE_PIXELS = 64_000_000  # 64 MP decompression-bomb guard (8000x8000)
+
+
+def safe_open_image(path, *, max_pixels: int = MAX_IMAGE_PIXELS, formats=None):
+    """Open an image with Pillow after enforcing a strict pre-decode pixel cap (default 64 MP)."""
+    import struct
+    from PIL import Image
+
+    cap = int(max_pixels)
+    if cap <= 0:
+        raise ValueError(f"max_pixels must be positive, got {max_pixels!r}")
+    p = Path(path)
+    # Fast PNG IHDR pre-check before Pillow touches the file
+    if p.is_file():
+        with p.open("rb") as fh:
+            hdr = fh.read(24)
+        if len(hdr) >= 24 and hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
+            pw, ph = struct.unpack(">II", hdr[16:24])
+            if pw <= 0 or ph <= 0 or (pw * ph) > cap:
+                raise ValueError(
+                    f"Image exceeds max pixel cap ({pw}x{ph} = {pw * ph:,} px > {cap:,} px): {p}"
+                )
+
+    prev_max = Image.MAX_IMAGE_PIXELS
+    Image.MAX_IMAGE_PIXELS = cap
+    kwargs = {"formats": list(formats)} if formats is not None else {}
+    try:
+        try:
+            img = Image.open(p, **kwargs)
+        except Image.DecompressionBombError as exc:
+            raise ValueError(f"Image exceeds max pixel cap ({cap:,} px): {p}") from exc
+        w, h = img.size
+        if w <= 0 or h <= 0 or (w * h) > cap:
+            img.close()
+            raise ValueError(
+                f"Image exceeds max pixel cap ({w}x{h} = {w * h:,} px > {cap:,} px): {p}"
+            )
+        return img
+    finally:
+        Image.MAX_IMAGE_PIXELS = prev_max
+
+
+def _atomic_write_text(path, content: str, encoding: str = "utf-8") -> Path:
+    """Atomically write UTF-8 text to path via temp file in the same directory + fsync + os.replace."""
+    import os
+    import tempfile
+
+    dest = Path(path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".tmp", dir=str(dest.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding=encoding) as fh:
+            fh.write(content)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, dest)
+        return dest
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
 

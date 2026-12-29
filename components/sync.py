@@ -1946,8 +1946,9 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
             "layout_issues": list(self._layout_violations),
             "late_cues": list(self._late_cues),
         }
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        from components.tokens import _atomic_write_text
+
+        _atomic_write_text(out_path, json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         return payload, out_path
 
     # ------------------------------------------------------------------
