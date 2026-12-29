@@ -1220,41 +1220,98 @@ def test_wave31d_smartphone_mockup_and_panel_contracts():
 def test_wave31d_zero_dead_exports_in_components_and_chapter_helpers():
     """Wave 31D: deleted dead APIs stay gone; every _EXPORT_MAP and _helpers.__all__ entry is live."""
     import ast
-    import sys
 
     import components
-    from components import arabic, badges, cards, layout, plates, realmedia, shot_helpers
+
+    repo_root = Path(__file__).resolve().parents[1]
+    components_dir = repo_root / "components"
+
+    def _module_defined_names(py_path: Path) -> set[str]:
+        tree = ast.parse(py_path.read_text(encoding="utf-8"), str(py_path))
+        names: set[str] = set()
+
+        def _visit(stmts: list[ast.stmt]) -> None:
+            for node in stmts:
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    names.add(node.name)
+                elif isinstance(node, ast.Assign):
+                    for target in node.targets:
+                        for sub in ast.walk(target):
+                            if isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Store):
+                                names.add(sub.id)
+                elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                    names.add(node.target.id)
+                elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                    for alias in node.names:
+                        names.add(alias.asname or alias.name.split(".")[0])
+                elif isinstance(node, (ast.If, ast.Try, ast.With, ast.For)):
+                    _visit(node.body)
+                    _visit(getattr(node, "orelse", []))
+                    _visit(getattr(node, "finalbody", []))
+                    for handler in getattr(node, "handlers", []):
+                        _visit(handler.body)
+
+        _visit(tree.body)
+        return names
+
+    def _parse_dunder_all(py_path: Path) -> list[str]:
+        tree = ast.parse(py_path.read_text(encoding="utf-8"), str(py_path))
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == "__all__" for t in node.targets
+            ):
+                val = ast.literal_eval(node.value)
+                assert isinstance(val, (list, tuple))
+                return list(val)
+            if (
+                isinstance(node, ast.AnnAssign)
+                and isinstance(node.target, ast.Name)
+                and node.target.id == "__all__"
+                and node.value is not None
+            ):
+                val = ast.literal_eval(node.value)
+                assert isinstance(val, (list, tuple))
+                return list(val)
+        raise AssertionError(f"Missing __all__ in {py_path}")
+
+    target_modules = ("arabic", "badges", "cards", "layout", "plates", "realmedia", "shot_helpers")
+    module_names = {
+        mod_name: _module_defined_names(components_dir / f"{mod_name}.py")
+        for mod_name in target_modules
+    }
 
     # Deleted dead APIs must not exist on their former modules
     deleted = (
-        (cards, ("glass_card", "info_card", "stat_card", "compare_card", "comparison_columns", "framed_labeled_photo")),
-        (badges, ("icon", "status_chip", "institutional_seal", "bottom_note", "icon_label_block", "icon_label_list")),
-        (arabic, ("ar_role", "ar_numbered_list", "ar_stat")),
-        (layout, ("effective_font_size", "iraq_pass_phone")),
-        (plates, ("get_asset_content_hash", "clear_fingerprint_cache", "fingerprint_cache_info")),
-        (realmedia, ("render_phone_plate", "phone")),
-        (shot_helpers, ("pulse", "mobile_portrait_card")),
+        ("cards", ("glass_card", "info_card", "stat_card", "compare_card", "comparison_columns", "framed_labeled_photo")),
+        ("badges", ("icon", "status_chip", "institutional_seal", "bottom_note", "icon_label_block", "icon_label_list")),
+        ("arabic", ("ar_role", "ar_numbered_list", "ar_stat")),
+        ("layout", ("effective_font_size", "iraq_pass_phone")),
+        ("plates", ("get_asset_content_hash", "clear_fingerprint_cache", "fingerprint_cache_info")),
+        ("realmedia", ("render_phone_plate", "phone")),
+        ("shot_helpers", ("pulse", "mobile_portrait_card")),
     )
-    for mod, names in deleted:
+    for mod_name, names in deleted:
+        defined = module_names[mod_name]
         for name in names:
-            assert not hasattr(mod, name), f"Dead API {mod.__name__}.{name} should be deleted"
+            assert name not in defined, f"Dead API components.{mod_name}.{name} should be deleted"
             assert name not in components._EXPORT_MAP, f"Dead API {name!r} still in components._EXPORT_MAP"
 
     # Runtime-live symbols reached via lazy imports / inheritance MUST remain intact
     for sym in ("framed_portrait", "framed_portrait_pair", "enforce_uniform_portrait_dimensions"):
-        assert hasattr(realmedia, sym)
+        assert sym in module_names["realmedia"], f"Runtime-live symbol components.realmedia.{sym} missing"
     for sym in ("rounded_mask", "shadow_layer", "assemble_rgba"):
-        assert hasattr(plates, sym)
-    assert hasattr(layout, "uniform_fit")
+        assert sym in module_names["plates"], f"Runtime-live symbol components.plates.{sym} missing"
+    assert "uniform_fit" in module_names["layout"], "Runtime-live symbol components.layout.uniform_fit missing"
 
     # Every chapters._helpers.__all__ entry must be actively imported by at least one chapter file
-    ep_dir = Path(__file__).resolve().parents[1] / "videos" / "iraq-digital-govt"
-    if str(ep_dir) not in sys.path:
-        sys.path.insert(0, str(ep_dir))
-    from chapters import _helpers
+    ep_dir = repo_root / "videos" / "iraq-digital-govt"
+    helpers_path = ep_dir / "chapters" / "_helpers.py"
+    helpers_defined = _module_defined_names(helpers_path)
+    helpers_all = _parse_dunder_all(helpers_path)
 
     for dead_ch in ("decree_chip", "portrait_card_rtl", "_place_caption_safe"):
-        assert not hasattr(_helpers, dead_ch)
+        assert dead_ch not in helpers_defined, f"Dead API chapters._helpers.{dead_ch} should be deleted"
+        assert dead_ch not in helpers_all, f"Dead API {dead_ch!r} still in chapters._helpers.__all__"
 
     chapter_imports: set[str] = set()
     for ch_file in sorted((ep_dir / "chapters").glob("shots*.py")):
@@ -1263,7 +1320,7 @@ def test_wave31d_zero_dead_exports_in_components_and_chapter_helpers():
             if isinstance(node, ast.ImportFrom) and node.module == "chapters._helpers":
                 for alias in node.names:
                     chapter_imports.add(alias.name)
-    unused_helper_exports = set(_helpers.__all__) - chapter_imports
+    unused_helper_exports = set(helpers_all) - chapter_imports
     assert not unused_helper_exports, f"Unused chapters._helpers.__all__ exports: {sorted(unused_helper_exports)}"
 
 
