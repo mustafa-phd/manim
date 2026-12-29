@@ -533,17 +533,17 @@ def _cuneiform_to_cpu_energy_layer():
         Dot(point=[0.0, -0.55, 0.0], radius=0.08, color=SKY),
     )
 
-    # Cuneiform geometric wedge glyphs on RIGHT flowing toward the seam
+    # Cuneiform geometric wedge glyphs on RIGHT flowing LEFTWARD toward the seam (Arabic RTL order)
     wedges = VGroup()
     for y_val, col in ((1.85, GOLD), (0.65, C.GOLD_LIGHT), (-0.55, GOLD)):
+        w_tail = Line([2.35, y_val, 0.0], [0.50, y_val, 0.0], color=col, stroke_width=2.8, stroke_opacity=0.80)
         w_head = Polygon(
-            [1.95, y_val + 0.14, 0.0],
-            [2.32, y_val, 0.0],
-            [1.95, y_val - 0.14, 0.0],
-            color=col, fill_color=col, fill_opacity=0.82, stroke_width=1.5,
+            [0.50, y_val + 0.14, 0.0],
+            [0.12, y_val, 0.0],
+            [0.50, y_val - 0.14, 0.0],
+            color=col, fill_color=col, fill_opacity=0.86, stroke_width=1.5,
         )
-        w_tail = Line([1.95, y_val, 0.0], [0.12, y_val, 0.0], color=col, stroke_width=2.8, stroke_opacity=0.80)
-        wedges.add(VGroup(w_head, w_tail))
+        wedges.add(VGroup(w_tail, w_head))
 
     # Orthogonal PCB/CPU circuit traces fanning leftward from the seam across the processor
     circuits = VGroup()
@@ -1240,15 +1240,18 @@ class S05Gtmi(ShotScene):
 
         iraq_gauge = speedometer_gauge(
             GTMI_IRAQ_SCORE,
-            label=None,
+            label="العراق · من 100",
             max_value=100.0,
             value_text=f"{GTMI_IRAQ_SCORE:.1f}",
             is_percent=False,
             size="hero",
-            radius=2.45,
+            radius=2.30,
             arc_span_deg=210.0,
             color=GOLD,
-            value_size=82,
+            value_size=78,
+            label_size=40,
+            label_position="below",
+            label_buff=0.22,
         )
         saudi_gauge = speedometer_gauge(
             99.64,
@@ -1292,7 +1295,7 @@ class S05Gtmi(ShotScene):
         )
         halo_arc = DashedVMobject(
             Arc(
-                radius=2.62,
+                radius=2.47,
                 start_angle=math.radians(195.0),
                 angle=-math.radians(210.0),
                 arc_center=iraq_gauge.hub_outer.get_center(),

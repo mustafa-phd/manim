@@ -1112,6 +1112,51 @@ def test_wave3b1_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monk
             )
 
 
+def test_wave4b1_ch02_ch04_motion_3d_and_chart_accuracy():
+    """Wave 4B-1: Ch02 & Ch04 have non-zero continuous fg_motion and true 3D primitives,
+    and Ch04/Ch07/Ch10 rebuilds eliminate %20-%10 inversion, '% ؟', and 0.08 bar clamp."""
+    motion_tokens = {"attach_fg_float", "attach_fg_flow_packets", "attach_fg_orbit", "attach_fg_pulse", "add_updater"}
+    three_d_tokens = {"Prism", "Cylinder", "Surface", "radial_gauge_3d"}
+
+    for fname in ("shots02_promises.py", "shots04_money.py"):
+        src = (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=fname)
+        motion_hits = 0
+        three_d_hits = 0
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                fn = (
+                    node.func.attr
+                    if isinstance(node.func, ast.Attribute)
+                    else (node.func.id if isinstance(node.func, ast.Name) else "")
+                )
+                if fn in motion_tokens:
+                    motion_hits += 1
+                if fn in three_d_tokens:
+                    three_d_hits += 1
+                if any(kw.arg == "fg_motion" and not (isinstance(kw.value, ast.Constant) and kw.value.value is None) for kw in node.keywords):
+                    motion_hits += 1
+        assert motion_hits > 0, f"{fname} must wire non-zero continuous foreground motion (fg_motion / attach_fg_*)"
+        assert three_d_hits > 0, f"{fname} must instantiate non-zero true 3D primitives ({sorted(three_d_tokens)})"
+
+    ch04_src = (CHAPTERS_DIR / "shots04_money.py").read_text(encoding="utf-8")
+    assert "ar_numeric_expr('10% - 20%')" in ch04_src or 'ar_numeric_expr("10% - 20%")' in ch04_src
+
+    ch07_src = (CHAPTERS_DIR / "shots07_boycott.py").read_text(encoding="utf-8")
+    assert "% ؟" not in ch07_src
+
+    ch10_src = (CHAPTERS_DIR / "shots10_obstacles.py").read_text(encoding="utf-8")
+    ch10_tree = ast.parse(ch10_src, filename="shots10_obstacles.py")
+    deduction_fn = next(
+        (n for n in ch10_tree.body if isinstance(n, ast.FunctionDef) and n.name == "_deduction_split_bar"),
+        None,
+    )
+    assert deduction_fn is not None, "_deduction_split_bar helper missing in shots10_obstacles.py"
+    deduction_src = ast.get_source_segment(ch10_src, deduction_fn) or ""
+    assert "max(0.08," not in deduction_src, "_deduction_split_bar must not clamp fee widths with max(0.08, ...)"
+
+
+
 
 
 

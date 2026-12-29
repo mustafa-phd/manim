@@ -214,8 +214,8 @@ class S38Overlap(ShotScene):
         plate_mob = CH05_PLATES.plate2(
             "planning_desk.jpg",
             focus=(0.5, 0.45),
-            darken=0.60,
-            tint=0.40,
+            darken=0.70,
+            tint=0.44,
             sat=0.68,
             blur=3.2,
             scrims=(("top", 0.90, 0.52), ("bottom", 0.92, 0.54)),
@@ -228,29 +228,31 @@ class S38Overlap(ShotScene):
         )
 
         track_w = 11.10
-        # Track 1: Adviser term (up to 9/2025)
-        t1_lbl = ar_title("مستشارية الدراجي", size=38, color=TEAL, max_width=6.0, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        t1_date = bignum("← 9/2025", size=38, color=TEAL)
+        # Track 1: Adviser term (from right up to 9/2025 endpoint)
+        t1_lbl = ar_title("مستشارية الدراجي", size=38, color=CREAM, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        t1_date = ar_title("← حتى 9/2025", size=38, color=C.TEAL_LIGHT, max_width=4.2, alignment="LEFT", max_lines=1, strict_single_line=True)
         t1_bg = RoundedRectangle(corner_radius=0.08, width=track_w, height=0.32, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
         t1_fill = RoundedRectangle(corner_radius=0.08, width=track_w * 0.72, height=0.32, fill_color=TEAL, fill_opacity=0.92, stroke_width=0)
         t1_fill.align_to(t1_bg, RIGHT)
+        t1_end_dot = Dot(radius=0.09, color=TEAL, fill_opacity=1.0).next_to(t1_fill.get_left(), ORIGIN, buff=0)
         t1_head = VGroup(t1_lbl, t1_date)
         t1_lbl.align_to(t1_bg, RIGHT)
         t1_date.align_to(t1_bg, LEFT)
-        t1_head.next_to(t1_bg, UP, buff=0.14)
-        track1 = VGroup(t1_head, t1_bg, t1_fill)
+        t1_head.next_to(t1_bg, UP, buff=0.16)
+        track1 = VGroup(t1_head, t1_bg, t1_fill, t1_end_dot)
 
-        # Track 2: Ministry discussions (from ~5/2025 onward)
-        t2_lbl = ar_title("نقاش الوزارة (تقديراً)", size=38, color=CREAM, max_width=6.0, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        t2_date = bignum("5/2025 →", size=38, color=CREAM)
+        # Track 2: Ministry discussions (starts ~5/2025 at right endpoint and continues leftward)
+        t2_lbl = ar_title("نقاش الوزارة (تقديراً)", size=38, color=CREAM, max_width=5.6, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        t2_date = ar_title("← من 5/2025", size=38, color=CREAM, max_width=4.2, alignment="LEFT", max_lines=1, strict_single_line=True)
         t2_bg = RoundedRectangle(corner_radius=0.08, width=track_w, height=0.32, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
         t2_fill = RoundedRectangle(corner_radius=0.08, width=track_w * 0.68, height=0.32, fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
         t2_fill.align_to(t2_bg, LEFT)
+        t2_start_dot = Dot(radius=0.09, color=GOLD, fill_opacity=1.0).next_to(t2_fill.get_right(), ORIGIN, buff=0)
         t2_head = VGroup(t2_lbl, t2_date)
         t2_lbl.align_to(t2_bg, RIGHT)
-        t2_date.align_to(t2_bg, LEFT)
-        t2_head.next_to(t2_bg, DOWN, buff=0.14)
-        track2 = VGroup(t2_bg, t2_fill, t2_head)
+        t2_date.align_to(t2_fill, LEFT)
+        t2_head.next_to(t2_bg, DOWN, buff=0.16)
+        track2 = VGroup(t2_bg, t2_fill, t2_start_dot, t2_head)
 
         tracks = VGroup(track1, track2).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
 
@@ -289,7 +291,7 @@ class S38Overlap(ShotScene):
             for k in (1, 2, 3)
         ])
 
-        ov_num = bignum("4–5", size=68, color=GOLD)
+        ov_num = bignum("4–5", size=68, color=C.GOLD_LIGHT)
         ov_unit = ar_title("أشهر تداخل زمني مشترك", size=40, color=CREAM, max_width=7.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
         callout = rtl_row(_ch06_accent_rail(1.02, GOLD, width=0.11), ov_num, ov_unit, buff=0.28)
         callout_wrap = VGroup(_ch06_hairline(11.10, GOLD, 0.40), callout).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
