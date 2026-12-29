@@ -13,7 +13,11 @@ from functools import partial
 import math
 
 import numpy as np
-from episode_facts import DATA_CENTER_OUTAGE_TARGET_PCT
+from episode_facts import (
+    DATA_CENTER_OUTAGE_TARGET_PCT,
+    DATA_GOVERNANCE_COMMITTEE_AR,
+    DATA_GOVERNANCE_FRAMEWORK_AR,
+)
 from manim import (
     DOWN,
     LEFT,
@@ -29,7 +33,6 @@ from manim import (
     Line,
     MoveAlongPath,
     Polygon,
-    Rectangle,
     Rotate,
     RoundedRectangle,
     ShowPassingFlash,
@@ -41,6 +44,7 @@ from manim.animation.numbers import ChangeDecimalToValue
 from chapters._helpers import (
     CH11_PLATES,
     ar,
+    ar_title,
     cine_linear_hud as cine,
     framed_portrait_clean,
     iraq_pass_phone as _build_iraq_pass_phone,
@@ -61,7 +65,11 @@ from components.layout import (
     play_live_beats as _play_live_beats,
     v_divider as _v_divider,
 )
-from components.shot_helpers import _hdr_kw, play_rehook_beat as _play_rehook_beat
+from components.shot_helpers import (
+    _hdr_kw,
+    attach_fg_flow_packets,
+    play_rehook_beat as _play_rehook_beat,
+)
 from components.tokens import C, EASE, SIZE
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
@@ -188,26 +196,16 @@ class S87SensitiveTransfer(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("بيانات حساسة بتطبيق واحد", accent=CORAL, title_size=58)
 
-        # RIGHT: Central Data Vault (clean uncircled architectural vault chassis + direct database-fill icon)
-        vault_chassis = _mark_lint_ignore(
-            RoundedRectangle(
-                corner_radius=0.22,
-                width=2.36,
-                height=2.24,
-                fill_color=C.SURFACE_DEEP,
-                fill_opacity=0.94,
-                stroke_color=CORAL,
-                stroke_width=2.8,
-            )
-        )
+        # RIGHT: Central Data Vault (inset rounded rail fixing sharp corner bleed + direct database-fill icon)
         vault_rail = _mark_lint_ignore(
-            Rectangle(
-                width=2.36,
+            RoundedRectangle(
+                corner_radius=0.06,
+                width=2.04,
                 height=0.11,
                 fill_color=GOLD,
                 fill_opacity=0.92,
                 stroke_width=0,
-            ).align_to(vault_chassis, UP)
+            )
         )
         vault_ic = _direct_icon("database-fill", CORAL, height=1.02, bg=C.SURFACE_DEEP)
         vault_leds = _mark_lint_ignore(
@@ -217,23 +215,41 @@ class S87SensitiveTransfer(ShotScene):
                 Dot(radius=0.065, color=GOLD),
             ).arrange(RIGHT, buff=0.18)
         )
-        vault_inner = Group(vault_ic, vault_leds).arrange(DOWN, buff=0.26)
-        vault_inner.next_to(vault_rail, DOWN, buff=0.34)
-        vault_core = Group(vault_chassis, vault_rail, vault_inner)
+        vault_inner = Group(vault_ic, vault_leds).arrange(DOWN, buff=0.24)
+        vault_stack = Group(vault_rail, vault_inner).arrange(DOWN, buff=0.26)
+        vault_chassis = _mark_lint_ignore(
+            RoundedRectangle(
+                corner_radius=0.22,
+                width=2.36,
+                height=max(2.24, float(vault_stack.height) + 0.40),
+                fill_color=C.SURFACE_DEEP,
+                fill_opacity=0.94,
+                stroke_color=CORAL,
+                stroke_width=2.8,
+            ).match_x(vault_stack).match_y(vault_stack)
+        )
+        vault_core = Group(vault_chassis, vault_stack)
 
         count_num = _counter_num(3, num_decimal_places=0, size=62, color=CORAL)
-        count_lbl = ar("مسارات", size=38, color=CREAM)
+        count_lbl = ar_title(
+            "مسارات بوعاء واحد",
+            size=SIZE.body,
+            weight="NORMAL",
+            color=CREAM,
+            max_width=3.20,
+            alignment="RIGHT",
+            strict_single_line=True,
+        )
         vault_readout = rtl_row(count_num, count_lbl, buff=0.16, aligned_edge=DOWN)
-        vault_sub = ar("بمكان واحد", size=38, color=C.TEXT_SOFT)
-        vault_col = rtl_stack(vault_core, vault_readout, vault_sub, buff=0.16, aligned_edge=RIGHT)
+        vault_col = rtl_stack(vault_core, vault_readout, buff=0.22, aligned_edge=RIGHT)
 
-        # CENTER: 3 Animated Pipeline Conduits with live glowing data packets
+        # CENTER: 3 Animated Pipeline Conduits with continuous glowing data packets
         pipe_colors = (TEAL, SKY, GOLD)
         pipes = VGroup()
         packets = VGroup()
         for col in pipe_colors:
             pipe = _mark_lint_ignore(
-                Line(LEFT * 0.52, RIGHT * 0.52, color=col, stroke_width=4.0, stroke_opacity=0.78)
+                Line(LEFT * 0.56, RIGHT * 0.56, color=col, stroke_width=4.0, stroke_opacity=0.78)
             )
             tip = _mark_lint_ignore(
                 Arrow(LEFT * 0.16, RIGHT * 0.22, buff=0, color=col, stroke_width=4.0, max_tip_length_to_length_ratio=0.55)
@@ -245,7 +261,7 @@ class S87SensitiveTransfer(ShotScene):
             packets.add(pkt)
         pipes_stack = VGroup(*[VGroup(pipes[i], packets[i]) for i in range(3)]).arrange(DOWN, buff=0.82)
 
-        # LEFT: 3 Source Data Nodes (crisp right-edge accent rules + single-line labels)
+        # LEFT: 3 Source Data Nodes (crisp right-edge accent rules + single-line SIZE.body labels)
         streams = _editorial_list(
             [
                 ("جغرافية — خرائط", TEAL),
@@ -253,17 +269,30 @@ class S87SensitiveTransfer(ShotScene):
                 ("مواطنين — سجلات", GOLD),
             ],
             max_width=5.58,
-            size=38,
-            item_buff=0.44,
+            size=SIZE.body,
+            item_buff=0.48,
         )
 
-        body = rtl_row(vault_col, pipes_stack, streams, buff=0.22)
+        body = rtl_row(vault_col, pipes_stack, streams, buff=0.24)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
+        fg_pkts = VGroup()
+        for idx, (col, row_m) in enumerate(zip(pipe_colors, streams.rows)):
+            pipes_stack[idx].match_y(row_m)
+            fg_pkts.add(
+                attach_fg_flow_packets(
+                    self,
+                    pipes[idx][0],
+                    color=col,
+                    count=2,
+                    radius=0.06,
+                    speed=0.54,
+                )
+            )
         cine(
             self,
             p,
             hdr,
-            [(vault_col, "pop"), (pipes_stack, "create")] + [(r, "rise") for r in streams.rows],
+            [(vault_col, "pop"), (pipes_stack, "create"), (fg_pkts, "fade")] + [(r, "rise") for r in streams.rows],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -329,13 +358,13 @@ class S88FearNotTransfer(ShotScene):
         # LEFT: Concrete security-status meters (sectoral partial vs general law 0%)
         sec_title = _editorial_line("ضوابط قطاعية", TEAL, max_width=5.75, size=SIZE.card_title, color=C.TEAL_LIGHT)
         sec_meter = _mini_meter(0.38, TEAL, width=5.40, height=0.16)
-        sec_sub = fit_arabic_text("نظام التجارة فقط", max_width=5.75, size=SIZE.body, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        pt1 = rtl_stack(sec_title, sec_meter, sec_sub, buff=0.14, aligned_edge=RIGHT)
+        sec_sub = ar_title("نظام التجارة فقط", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
+        pt1 = rtl_stack(sec_title, sec_meter, sec_sub, buff=0.16, aligned_edge=RIGHT)
 
-        gen_title = _editorial_line("بلا قانون عام", CORAL, max_width=5.75, size=SIZE.card_title, color=CREAM)
+        gen_title = _editorial_line("بلا قانون عام", CORAL, max_width=5.75, size=SIZE.card_title, color="#FFD6DE")
         gen_meter = _mini_meter(0.04, CORAL, width=5.40, height=0.16)
-        gen_sub = fit_arabic_text("ولا جهة رقابة مختصة", max_width=5.75, size=SIZE.body, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        pt2 = rtl_stack(gen_title, gen_meter, gen_sub, buff=0.14, aligned_edge=RIGHT)
+        gen_sub = ar_title("ولا جهة رقابة مختصة", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
+        pt2 = rtl_stack(gen_title, gen_meter, gen_sub, buff=0.16, aligned_edge=RIGHT)
 
         left_stack = rtl_stack(pt1, pt2, buff=0.38, aligned_edge=RIGHT)
         divider = _v_divider(height=max(law_gauge.height, left_stack.height), color=GOLD, opacity=0.45)
@@ -486,7 +515,7 @@ class S90OneRoofOneApp(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("عراق باس: التطبيق الموحد", accent=TEAL, title_size=60)
+        hdr = g.header_zone("التطبيق الموحد للهوية", accent=TEAL, title_size=60)
 
         # RIGHT: Unified tall (~9:19.5) Iraq Pass smartphone UI mockup
         phone = _build_iraq_pass_phone(
@@ -508,7 +537,16 @@ class S90OneRoofOneApp(ShotScene):
             pkts.add(pk)
         feed_stack = VGroup(*[VGroup(conduits[i], pkts[i]) for i in range(3)]).arrange(DOWN, buff=0.92)
 
-        # LEFT: 3 crisp single-line features with styled icons
+        # LEFT: IraqPass brand lockup + 3 crisp single-line features with styled icons
+        ip_lbl = ar_title(
+            "IraqPass",
+            size=SIZE.card_title,
+            color=C.TEAL_LIGHT,
+            max_width=4.20,
+            alignment="RIGHT",
+            strict_single_line=True,
+            allow_latin=True,
+        )
         points = _editorial_list(
             [
                 ("هوية رقمية موحدة", TEAL, "fingerprint"),
@@ -516,16 +554,17 @@ class S90OneRoofOneApp(ShotScene):
                 ("تجميع يسبق القانون", CORAL, "shield-fill-exclamation"),
             ],
             max_width=7.15,
-            size=38,
-            item_buff=0.46,
+            size=SIZE.body,
+            item_buff=0.40,
         )
-        body = rtl_row(phone, feed_stack, points, buff=0.18)
+        left_col = rtl_stack(ip_lbl, points, buff=0.28, aligned_edge=RIGHT)
+        body = rtl_row(phone, feed_stack, left_col, buff=0.20)
         g.place_in_body(body, header_mob=hdr, gap=0.32)
         cine(
             self,
             p,
             hdr,
-            [(phone, "grow"), (feed_stack, "create")] + [(r, "rise") for r in points.rows],
+            [(phone, "grow"), (feed_stack, "create"), (ip_lbl, "pop")] + [(r, "rise") for r in points.rows],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -594,14 +633,14 @@ class S91AppWithoutLaw(ShotScene):
             "قانون غائب",
             max_width=5.10,
             size=SIZE.card_title,
-            color=CREAM,
+            color="#FFD6DE",
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        l1 = _editorial_line("بلا قانون بيانات نافذ", CORAL, max_width=5.65, size=38)
-        l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=5.65, size=38)
+        l1 = _editorial_line("بلا قانون بيانات نافذ", CORAL, max_width=5.65, size=SIZE.body)
+        l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=5.65, size=SIZE.body)
         left_col = rtl_stack(book, l_ttl, l1, l2, buff=0.20, aligned_edge=RIGHT)
 
         # CENTER: Clean contrast divider flush with top of both columns
@@ -665,10 +704,10 @@ class S92NoDate(ShotScene):
         )
         deadline_gauge.value_mob.set_color(CREAM)
 
-        zero_num = bignum("0", size=84, color=CREAM, bg=C.BG)
-        zero_unit = ar("موعد معلن", size=38, color=CREAM)
+        zero_num = bignum("0", size=84, color="#FFD6DE", bg=C.BG)
+        zero_unit = ar_title("موعد معلن", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.2, alignment="RIGHT", strict_single_line=True)
         readout_top = rtl_row(zero_num, zero_unit, buff=0.20, aligned_edge=DOWN)
-        readout_sub = ar("بلا جدول ملزم", size=38, color=CREAM)
+        readout_sub = ar_title("بلا جدول ملزم", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.2, alignment="RIGHT", strict_single_line=True)
         law_bar = progress_bar_rtl(
             "تقدم التشريع",
             0.0,
@@ -677,13 +716,14 @@ class S92NoDate(ShotScene):
             color=CORAL,
             width=5.80,
             height=0.26,
-            label_size=38,
+            label_size=SIZE.body,
         )
         if getattr(law_bar, "value_mob", None) is not None:
-            law_bar.value_mob.set_color(CREAM)
+            law_bar.value_mob.set_color("#FFD6DE")
         stall_dot = _mark_lint_ignore(Dot(law_bar.track.get_right(), radius=0.11, color=CORAL))
         stall_dot.set_stroke(CREAM, width=2.4)
-        left_col = rtl_stack(readout_top, readout_sub, Group(law_bar, stall_dot), buff=0.28, aligned_edge=RIGHT)
+        law_bar_grp = Group(law_bar, stall_dot)
+        left_col = rtl_stack(readout_top, readout_sub, law_bar_grp, buff=0.28, aligned_edge=RIGHT)
         divider = _v_divider(height=max(deadline_gauge.height, left_col.height), color=CORAL, opacity=0.45)
         body = rtl_row(deadline_gauge, divider, left_col, buff=0.40, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
@@ -691,7 +731,7 @@ class S92NoDate(ShotScene):
             self,
             p,
             hdr,
-            [(deadline_gauge, "grow"), (divider, "fade"), (readout_top, "pop"), (readout_sub, "rise"), (law_bar, "rise")],
+            [(deadline_gauge, "grow"), (divider, "fade"), (readout_top, "pop"), (readout_sub, "rise"), (law_bar_grp, "rise")],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -733,7 +773,7 @@ class S92bDataGovernance(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("اللجنة العليا لحوكمة البيانات", accent=GOLD, title_size=SIZE.headline)
+        hdr = g.header_zone(DATA_GOVERNANCE_COMMITTEE_AR, accent=GOLD, title_size=SIZE.headline)
 
         # RIGHT: Large 2:3 portrait of Ali al-Zaidi (height=4.40, width=2.933)
         chair_portrait = framed_portrait_clean(
@@ -767,9 +807,9 @@ class S92bDataGovernance(ShotScene):
         gov_pkt.set_stroke(GOLD, width=2.5)
         gov_diagram = rtl_row(n1, VGroup(l12, gov_pkt), n2, l23, n3, buff=0.12)
 
-        pt1 = _editorial_line("إطار بلا قانون عام", CORAL, max_width=6.35, size=38)
-        pt2 = _editorial_line("هل قراراتها ملزمة؟", SKY, max_width=6.35, size=38)
-        left_col = rtl_stack(date_seal, gov_diagram, pt1, pt2, buff=0.28, aligned_edge=RIGHT)
+        pt1 = _editorial_line(DATA_GOVERNANCE_FRAMEWORK_AR, SKY, max_width=6.35, size=SIZE.body, color=CREAM)
+        pt2 = _editorial_line("إطار إداري… بلا قانون عام", CORAL, max_width=6.35, size=SIZE.body, color="#FFD6DE")
+        left_col = rtl_stack(date_seal, gov_diagram, pt1, pt2, buff=0.30, aligned_edge=RIGHT)
         divider = _v_divider(height=left_col.height, color=GOLD, opacity=0.45)
         left_block = rtl_row(divider, left_col, buff=0.34, aligned_edge=UP)
 

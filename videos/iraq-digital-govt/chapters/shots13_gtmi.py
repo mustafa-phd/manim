@@ -28,6 +28,7 @@ from manim import (
 from chapters._helpers import (
     CH11_PLATES,
     ar,
+    ar_title,
     bar_chart_rtl,
     cine_linear_hud as cine,
     progress_bar_rtl,
@@ -118,13 +119,25 @@ def _signed_delta_mob(sign: str, value: str, color: str, *, size: int = SIZE.h1)
 
 
 def _build_unified_ministry_hub_3d(scene) -> Group:
-    """3D unified single-ministry hub mockup with converging legacy telecom conduits & live packets."""
-    plinth = Prism(dimensions=[2.45, 0.16, 1.35], fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
-    core = Prism(dimensions=[1.32, 1.48, 0.88], fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
-    crown = Cylinder(radius=0.52, height=0.22, fill_color=C.GOLD_LIGHT, fill_opacity=0.96, stroke_width=0)
-    core.next_to(plinth, UP, buff=0.0)
-    crown.next_to(core, UP, buff=0.02)
-    tower = Group(plinth, core, crown)
+    """3D architectural unified ministry hub: stepped podium, pillared central hall, dome crown, merged wings & conduits."""
+    base_plinth = Prism(dimensions=[2.70, 0.16, 1.48], fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
+    mid_step = Prism(dimensions=[2.12, 0.14, 1.16], fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_width=0)
+    core = Prism(dimensions=[1.36, 1.18, 0.88], fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
+    pil_l = Prism(dimensions=[0.12, 1.06, 0.92], fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
+    pil_c = Prism(dimensions=[0.12, 1.06, 0.92], fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
+    pil_r = Prism(dimensions=[0.12, 1.06, 0.92], fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
+    cornice = Prism(dimensions=[1.54, 0.12, 0.98], fill_color=GOLD, fill_opacity=0.96, stroke_width=0)
+    crown = Cylinder(radius=0.46, height=0.26, fill_color=C.GOLD_LIGHT, fill_opacity=0.96, stroke_width=0)
+
+    mid_step.next_to(base_plinth, UP, buff=0.0)
+    core.next_to(mid_step, UP, buff=0.0)
+    pil_c.match_x(core).match_y(core)
+    pil_l.next_to(pil_c, LEFT, buff=0.30).match_y(core)
+    pil_r.next_to(pil_c, RIGHT, buff=0.30).match_y(core)
+    cornice.next_to(core, UP, buff=0.0)
+    crown.next_to(cornice, UP, buff=0.02)
+
+    tower = Group(base_plinth, mid_step, core, pil_l, pil_c, pil_r, cornice, crown)
     for m in tower:
         m.set_shade_in_3d(False)
     _apply_tilt(tower, (16, 0))
@@ -132,25 +145,25 @@ def _build_unified_ministry_hub_3d(scene) -> Group:
     _mark_lint_ignore(tower)
 
     orbit = _mark_lint_ignore(
-        _orbital_telemetry_ring(radius=1.52, color=GOLD, accent=TEAL)
+        _orbital_telemetry_ring(radius=1.56, color=GOLD, accent=TEAL)
     )
     orbit.match_x(tower).match_y(core)
 
-    sat_r = Prism(dimensions=[0.54, 0.64, 0.40], fill_color=SKY, fill_opacity=0.90, stroke_width=0)
-    sat_l = Prism(dimensions=[0.54, 0.64, 0.40], fill_color=TEAL, fill_opacity=0.90, stroke_width=0)
-    for m in (sat_r, sat_l):
+    wing_r = Prism(dimensions=[0.56, 0.72, 0.44], fill_color=SKY, fill_opacity=0.92, stroke_width=0)
+    wing_l = Prism(dimensions=[0.56, 0.72, 0.44], fill_color=TEAL, fill_opacity=0.92, stroke_width=0)
+    for m in (wing_r, wing_l):
         m.set_shade_in_3d(False)
         _apply_tilt(m, (16, 0))
         _mark_lint_ignore(m)
-    sat_r.next_to(tower, RIGHT, buff=0.42).align_to(plinth, DOWN)
-    sat_l.next_to(tower, LEFT, buff=0.42).align_to(plinth, DOWN)
+    wing_r.next_to(tower, RIGHT, buff=0.38).align_to(base_plinth, DOWN)
+    wing_l.next_to(tower, LEFT, buff=0.38).align_to(base_plinth, DOWN)
 
-    link_r = _mark_lint_ignore(Line(sat_r.get_left(), core.get_right(), color=SKY, stroke_width=3.2, stroke_opacity=0.82))
-    link_l = _mark_lint_ignore(Line(sat_l.get_right(), core.get_left(), color=TEAL, stroke_width=3.2, stroke_opacity=0.82))
+    link_r = _mark_lint_ignore(Line(wing_r.get_left(), core.get_right(), color=SKY, stroke_width=3.2, stroke_opacity=0.84))
+    link_l = _mark_lint_ignore(Line(wing_l.get_right(), core.get_left(), color=TEAL, stroke_width=3.2, stroke_opacity=0.84))
     pkts_r = attach_fg_flow_packets(scene, link_r, color=GOLD, count=2, radius=0.065, speed=0.55)
     pkts_l = attach_fg_flow_packets(scene, link_l, color=GOLD, count=2, radius=0.065, speed=0.55)
 
-    hub = Group(orbit, link_r, link_l, sat_r, sat_l, tower, pkts_r, pkts_l)
+    hub = Group(orbit, link_r, link_l, wing_r, wing_l, tower, pkts_r, pkts_l)
     hub.tower = tower
     hub.crown = crown
     hub.orbit = orbit
@@ -650,27 +663,27 @@ class S107RealProblem(ShotScene):
         diag_title = fit_arabic_text(
             "فجوة الحوكمة",
             max_width=5.40,
-            size=SIZE.headline,
+            size=SIZE.h1,
             color=C.GOLD_LIGHT,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        diag_body = fit_arabic_text(
-            "الممكنات والمشاركة",
-            max_width=5.40,
+        diag_rule = _accent_rule(1.8, GOLD)
+        gap_meter = _mini_meter(0.31, CORAL, width=4.35, height=0.16)
+        diag_body = ar_title(
+            "الممكنات والمشاركة هما الفجوة",
             size=SIZE.body,
+            weight="NORMAL",
             color=CREAM,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
+            max_width=5.40,
+            alignment="RIGHT",
             strict_single_line=True,
         )
-        gap_meter = _mini_meter(0.31, CORAL, width=3.95, height=0.16)
-        left_diag = rtl_stack(diag_title, _accent_rule(1.5, GOLD), gap_meter, diag_body, buff=0.28, aligned_edge=RIGHT)
+        left_diag = rtl_stack(diag_title, diag_rule, gap_meter, diag_body, buff=0.34, aligned_edge=RIGHT)
 
-        body = rtl_row(chart, divider, left_diag, buff=0.32, aligned_edge=UP)
+        body = rtl_row(chart, divider, left_diag, buff=0.36, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,
@@ -832,24 +845,25 @@ class S109JordanOneEntity(ShotScene):
         new_sub = _editorial_line("وزارة الاقتصاد الرقمي", GOLD, max_width=5.95, size=SIZE.body, color=CREAM)
         new_sub2 = _editorial_line("بلا وزارة منافسة", TEAL, max_width=5.95, size=SIZE.body, color=CREAM)
 
+        mid_sep = _h_divider(width=5.00, color=C.BORDER, opacity=0.45)
         left_col = rtl_stack(
             old_ttl,
             old_sub,
-            _h_divider(width=5.00, color=C.BORDER, opacity=0.45),
+            mid_sep,
             new_ttl,
             new_sub,
             new_sub2,
-            buff=0.22,
+            buff=0.24,
             aligned_edge=RIGHT,
         )
 
-        row = rtl_row(right_col, divider, left_col, buff=0.34, aligned_edge=UP)
+        row = rtl_row(right_col, divider, left_col, buff=0.36, aligned_edge=UP)
         g.place_in_body(row, header_mob=hdr, gap=0.38)
         cine(
             self,
             p,
             hdr,
-            [(right_col, "grow"), (divider, "fade"), (old_ttl, "rise"), (old_sub, "rise"), (new_ttl, "pop"), (new_sub, "rise"), (new_sub2, "rise")],
+            [(right_col, "grow"), (divider, "fade"), (old_ttl, "rise"), (old_sub, "rise"), (mid_sep, "fade"), (new_ttl, "pop"), (new_sub, "rise"), (new_sub2, "rise")],
             fg_motion=[
                 ("float", hub_3d.tower, {"amp": 0.035, "freq": 1.5}),
                 ("spin", hub_3d.orbit, {"rate": 0.42}),
