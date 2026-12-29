@@ -1317,8 +1317,8 @@ class S29bImpossible840(ShotScene):
         )
         gauge = radial_gauge_3d(
             pct_of_b / 100.0,
-            outer_radius=1.18,
-            inner_radius=0.86,
+            outer_radius=1.22,
+            inner_radius=0.88,
             center_label=f"{pct_of_b}%",
             subtitle="من المليار",
             color=GOLD,
@@ -1335,7 +1335,7 @@ class S29bImpossible840(ShotScene):
             value_text=f"{IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون",
             color=GOLD,
             width=6.55,
-            height=0.32,
+            height=0.34,
             label_size=38,
         )
         if getattr(pbar, "value_mob", None) is not None:
@@ -1353,8 +1353,8 @@ class S29bImpossible840(ShotScene):
             color=C.CREAM,
             size=38,
         )
-        left_col = rtl_stack(pbar, short_pill, sub_lbl, buff=0.26, aligned_edge=RIGHT)
-        grid.split(gauge, left_col, buff=0.22, header_mob=hdr, gap=0.18, equalize_heights=False)
+        left_col = rtl_stack(pbar, short_pill, sub_lbl, buff=0.40, aligned_edge=RIGHT)
+        grid.split(gauge, left_col, buff=0.42, header_mob=hdr, gap=0.32, equalize_heights=False)
         show(
             self,
             "S29b",

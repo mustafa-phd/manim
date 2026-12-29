@@ -255,7 +255,7 @@ def progress_bar_rtl(
     is_percent=False,
     color=C.GOLD,
     track_color=C.TRACK_DARK,
-    width=6.2,
+    width=6.8,
     height=0.24,
     label_size=38,
     value_size=None,
