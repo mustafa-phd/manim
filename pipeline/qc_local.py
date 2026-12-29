@@ -17,6 +17,7 @@ import argparse
 import ast
 import contextlib
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import importlib
 import importlib.util
 import io
@@ -85,7 +86,6 @@ try:
         flash_screen as flash_screen,
         inspect_mp4 as _inspect_mp4,
         measure_loudness as _core_measure_loudness,
-        probe_frame0_hdr_side_data as _core_probe_frame0_hdr_side_data,
         scan_editorial_policy_text,
     )
 except ImportError:
@@ -138,7 +138,6 @@ except ImportError:
         flash_screen as flash_screen,
         inspect_mp4 as _inspect_mp4,
         measure_loudness as _core_measure_loudness,
-        probe_frame0_hdr_side_data as _core_probe_frame0_hdr_side_data,
         scan_editorial_policy_text,
     )
 
@@ -229,8 +228,6 @@ LOSSLESS_IMAGE_FORMAT = "PNG"
 EXPERIMENTAL_IMAGE_FORMATS = ("JXL", "AVIF")
 THUMBNAIL_DIMENSIONS = {"youtube": (3840, 2160), "facebook": (1920, 1080)}
 DEFAULT_VMAF_MIN_SCORE = 93.0
-HDR_VMAF_4K_MODEL = "hdr_vmaf_v1.1.8_hfr_1d5h_2160.json"
-HDR_VMAF_MOBILE_MODEL = "hdr_vmaf_v1.1.8_hfr_5d0h.json"
 SDR_VMAF_4K_MODEL = "vmaf_4k_v0.6.1.json"
 SDR_VMAF_HD_MODEL = "vmaf_v0.6.1.json"
 DEFAULT_XPSNR_MIN_DB = 40.0
@@ -411,12 +408,12 @@ def parse_args(argv=None):
     parser.add_argument(
         "--reference-video",
         default=None,
-        help="Optional reference/mezzanine video path for HDR-VMAF v1 and XPSNR perceptual scoring during --inspect-export.",
+        help="Optional reference/mezzanine video path for SDR VMAF and XPSNR perceptual scoring during --inspect-export.",
     )
     parser.add_argument(
         "--vmaf-model",
         default="auto",
-        help="VMAF model selection for --inspect-export (auto, hdr_dual, hdr_4k, hdr_mobile, sdr_4k, sdr_hd, or explicit .json model path).",
+        help="SDR VMAF model selection for --inspect-export (auto, sdr_4k, sdr_hd, or explicit .json model path).",
     )
     parser.add_argument(
         "--c2pa-policy",
@@ -463,7 +460,6 @@ def _derive_qc_local_profile(canonical):
     prof = {
         "name": canonical["name"],
         "color_standard": canonical["color_standard"],
-        "hdr": canonical["hdr"],
         "codec_name": canonical["codec_name"],
         "profile": canonical["ffprobe_profile"],
         "pix_fmt": canonical["pix_fmt"],
@@ -484,8 +480,6 @@ def _derive_qc_local_profile(canonical):
         "loudness_tolerance_lu": canonical["loudness_tolerance_lu"],
         "true_peak_max_dbtp": canonical["true_peak_dbtp"],
     }
-    if canonical.get("color_management"):
-        prof["color_management"] = canonical["color_management"]
     if canonical.get("video_tag"):
         prof["codec_tag_string"] = canonical["video_tag"]
     if canonical.get("qc_optional_mezzanine_codec"):
@@ -549,11 +543,6 @@ def _probe_export_streams(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     if res.returncode != 0:
         raise RuntimeError(f"ffprobe stream probe failed for {video_path}: {(res.stderr or '').strip()}")
     return json.loads(res.stdout or "{}")
-
-
-def _probe_export_hdr_side_data(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
-    """Delegate frame-0 HDR SEI probing to canonical `pipeline.qc_core.probe_frame0_hdr_side_data`."""
-    return _core_probe_frame0_hdr_side_data(video_path, timeout=timeout)
 
 
 def _probe_export_keyframes(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
@@ -643,48 +632,14 @@ def ffmpeg_supports_libvmaf(timeout=DEFAULT_FFPROBE_TIMEOUT):
     return bool(re.search(r"\blibvmaf\b", combined))
 
 
-def _probe_video_color_transfer(video_path, *, timeout=DEFAULT_FFPROBE_TIMEOUT):
-    """Return lowercase color_transfer from ffprobe video stream, or None if unavailable."""
-    try:
-        payload = _probe_export_streams(video_path, timeout=timeout)
-    except Exception:
-        return None
-    streams = (payload or {}).get("streams") or []
-    v_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
-    if not isinstance(v_stream, dict):
-        return None
-    trc = str(v_stream.get("color_transfer") or "").strip().lower()
-    return trc or None
-
-
-def _resolve_vmaf_models(model, *, is_hdr):
-    """Resolve requested VMAF model preset/path into concrete model list, rejecting SDR models on HDR inputs."""
+def _resolve_vmaf_models(model):
+    """Resolve requested SDR VMAF model preset/path into a concrete model list."""
     req = str(model or "auto").strip()
     req_lower = req.lower()
-    if is_hdr:
-        if req_lower in ("auto", "hdr_dual"):
-            return [HDR_VMAF_4K_MODEL, HDR_VMAF_MOBILE_MODEL]
-        if req_lower == "hdr_4k":
-            return [HDR_VMAF_4K_MODEL]
-        if req_lower == "hdr_mobile":
-            return [HDR_VMAF_MOBILE_MODEL]
-        if req_lower in ("sdr_4k", "sdr_hd", "sdr") or "hdr_vmaf" not in req_lower:
-            raise ValueError(
-                "Refusing to score PQ/BT.2020 HDR video with SDR VMAF model "
-                f"{req!r}; use Netflix VMAF v3.2.1 HDR-VMAF v1 models "
-                f"({HDR_VMAF_4K_MODEL} / {HDR_VMAF_MOBILE_MODEL})"
-            )
-        return [req]
-    if req_lower in ("auto", "sdr_hd"):
+    if req_lower in ("auto", "sdr_hd", "sdr"):
         return [SDR_VMAF_HD_MODEL]
     if req_lower == "sdr_4k":
         return [SDR_VMAF_4K_MODEL]
-    if req_lower == "hdr_4k":
-        return [HDR_VMAF_4K_MODEL]
-    if req_lower == "hdr_mobile":
-        return [HDR_VMAF_MOBILE_MODEL]
-    if req_lower == "hdr_dual":
-        return [HDR_VMAF_4K_MODEL, HDR_VMAF_MOBILE_MODEL]
     return [req]
 
 
@@ -694,15 +649,13 @@ def measure_video_vmaf(
     *,
     min_vmaf=DEFAULT_VMAF_MIN_SCORE,
     model="auto",
-    color_transfer=None,
     timeout=DEFAULT_FFMPEG_TIMEOUT,
 ):
-    """Measure perceptual VMAF score between distorted and reference videos.
+    """Measure perceptual SDR VMAF score between distorted and reference videos.
 
-    Supports Netflix VMAF v3.2.1 HDR-VMAF v1 HFR models (`hdr_vmaf_v1.1.8_hfr_1d5h_2160.json`
-    for 4K 1.5H and `hdr_vmaf_v1.1.8_hfr_5d0h.json` for mobile 5H). Detects PQ (`smpte2084`)
-    transfer signaling via `ffprobe` and refuses silent SDR model scoring on HDR inputs.
-    Gracefully returns ``available=False, skipped=True, ok=True`` when ``libvmaf`` is unavailable.
+    Supports standard SDR VMAF models (`vmaf_v0.6.1.json` for HD and `vmaf_4k_v0.6.1.json`
+    for 4K/8K). Gracefully returns ``available=False, skipped=True, ok=True`` when
+    ``libvmaf`` is unavailable.
     """
     d_path = Path(distorted_path)
     r_path = Path(reference_path)
@@ -711,13 +664,7 @@ def measure_video_vmaf(
     if not r_path.is_file():
         raise FileNotFoundError(f"Reference video not found for VMAF check: {r_path}")
 
-    detected_trc = (
-        str(color_transfer).strip().lower()
-        if color_transfer is not None
-        else _probe_video_color_transfer(d_path, timeout=min(DEFAULT_FFPROBE_TIMEOUT, timeout))
-    )
-    is_hdr = detected_trc == "smpte2084"
-    selected_models = _resolve_vmaf_models(model, is_hdr=is_hdr)
+    selected_models = _resolve_vmaf_models(model)
 
     if not ffmpeg_supports_libvmaf():
         return {
@@ -726,8 +673,6 @@ def measure_video_vmaf(
             "ok": True,
             "score": None,
             "min_vmaf": float(min_vmaf),
-            "is_hdr": is_hdr,
-            "color_transfer": detected_trc,
             "models": selected_models,
             "scores_by_model": {},
             "detail": "libvmaf filter unavailable in headless FFmpeg; VMAF check skipped",
@@ -772,8 +717,6 @@ def measure_video_vmaf(
         "ok": ok,
         "score": round(score, 3),
         "min_vmaf": float(min_vmaf),
-        "is_hdr": is_hdr,
-        "color_transfer": detected_trc,
         "models": selected_models,
         "scores_by_model": scores_by_model,
         "detail": (
@@ -1104,7 +1047,6 @@ def evaluate_export_media(
     container_info=None,
     loudness_info=None,
     flash_info=None,
-    hdr_side_data=None,
     vmaf_info=None,
     xpsnr_info=None,
     c2pa_info=None,
@@ -1124,7 +1066,6 @@ def evaluate_export_media(
         mp4_info=container_info,
         keyframe_info=keyframe_info,
         loudness_info=loudness_info,
-        hdr_side_data=hdr_side_data,
         profile=eff_profile,
         check_bitrate=check_bitrate,
         max_av_drift_s=max_av_drift_s,
@@ -1179,7 +1120,7 @@ def inspect_export_media(
     loudness_timeout=DEFAULT_FFMPEG_TIMEOUT,
 ):
     """Empirically verify a rendered MP4 export via ffprobe, MP4 atom scan, ebur128,
-    WCAG 2.2 SC 2.3.1 flash screening, HDR-VMAF v1, XPSNR, and pure-Python C2PA JUMBF audit."""
+    WCAG 2.2 SC 2.3.1 flash screening, SDR VMAF, XPSNR, and pure-Python C2PA JUMBF audit."""
     p = Path(video_path)
     if not p.is_file():
         raise FileNotFoundError(f"Export media file not found: {p}")
@@ -1196,14 +1137,6 @@ def inspect_export_media(
     keyframe_info = _probe_export_keyframes(p, timeout=timeout) if (check_keyframes and has_video) else None
     container_info = _inspect_mp4(p) if p.suffix.lower() in (".mp4", ".mov", ".m4v") else None
     loudness_info = _measure_export_loudness(p, timeout=loudness_timeout) if (check_loudness and has_audio) else None
-    v_trc = str(v_stream.get("color_transfer") or "").strip().lower() if has_video else ""
-    hdr_side_data = None
-    if (
-        has_video
-        and v_trc == "smpte2084"
-        and _probe_export_streams is _DEFAULT_PROBE_EXPORT_STREAMS
-    ):
-        hdr_side_data = _probe_export_hdr_side_data(p, timeout=timeout)
 
     # Automatically wire WCAG 2.2 SC 2.3.1 flash screening when auditing a real video master
     # (or whenever check_flash=True / flash_screen is monkeypatched).
@@ -1231,7 +1164,6 @@ def inspect_export_media(
             p,
             reference_video,
             model=vmaf_model,
-            color_transfer=v_trc or None,
             timeout=loudness_timeout,
         )
 
@@ -1252,7 +1184,6 @@ def inspect_export_media(
         container_info=container_info,
         loudness_info=loudness_info,
         flash_info=flash_info,
-        hdr_side_data=hdr_side_data,
         vmaf_info=vmaf_info,
         xpsnr_info=xpsnr_info,
         c2pa_info=c2pa_info,
@@ -2508,32 +2439,43 @@ def check_wcag_30_compliance():
     }
 
 
-def inspect_color_management_readiness(*, ocio_config=None, aces2_lut_path=None):
-    """Inspect ACES 2.0 Output Transform (CAM-based DRT) readiness and `zscale` BT.2100-3 PQ /
-    BT.709 SDR tone-mapping fallback status."""
-    try:
-        from pipeline import build_video as bv_mod
-    except ImportError:
-        import build_video as bv_mod  # type: ignore[no-redef]
-
-    hdr_plan = bv_mod.resolve_aces2_color_transform(
-        target="hdr_pq", ocio_config=ocio_config, aces2_lut_path=aces2_lut_path
-    )
-    sdr_plan = bv_mod.resolve_aces2_color_transform(
-        target="sdr_bt709", ocio_config=ocio_config, aces2_lut_path=aces2_lut_path
-    )
+def inspect_color_management_readiness():
+    """Verify standardized 8-bit SDR ITU-R BT.709 color signaling across all canonical export profiles."""
+    profiles_checked = {}
+    violations = []
+    for name in ("youtube-8k60", "facebook-1080p60"):
+        spec = CANONICAL_EXPORT_PROFILES[name]
+        ok_prof = (
+            spec.get("color_standard") == "ITU-R BT.709"
+            and spec.get("color_space") == "bt709"
+            and spec.get("color_primaries") == "bt709"
+            and tuple(spec.get("valid_color_transfers") or ()) == ("bt709",)
+            and spec.get("color_range") == "tv"
+            and spec.get("pix_fmt") == "yuv420p"
+        )
+        profiles_checked[name] = {
+            "ok": ok_prof,
+            "color_standard": spec.get("color_standard"),
+            "color_space": spec.get("color_space"),
+            "color_primaries": spec.get("color_primaries"),
+            "color_transfer": spec.get("color_transfer"),
+            "color_range": spec.get("color_range"),
+            "pix_fmt": spec.get("pix_fmt"),
+        }
+        if not ok_prof:
+            violations.append(f"{name}: expected 8-bit SDR ITU-R BT.709 (bt709/bt709/bt709, tv, yuv420p)")
     return {
-        "ok": True,
-        "standard": hdr_plan["standard"],
-        "drt": hdr_plan["drt"],
-        "hdr_pq": hdr_plan,
-        "sdr_bt709": sdr_plan,
-        "fallback_active": bool(hdr_plan["fallback_used"]),
+        "ok": not violations,
+        "standard": "ITU-R BT.709",
+        "pix_fmt": "yuv420p",
+        "color_range": "tv",
+        "profiles": profiles_checked,
+        "violations": violations,
     }
 
 
 def detect_experimental_video_codecs(*, timeout=DEFAULT_FFPROBE_TIMEOUT):
-    """Report availability of canonical YouTube 8K60 HDR upload codec (H.265 / HEVC Main 10 `libx265`),
+    """Report availability of canonical YouTube 8K60 SDR upload codec (H.265 / HEVC Main `libx265`),
     optional experimental VVC (H.266 / `libvvenc`), and Facebook 1080p60 SDR codec (H.264 High@L4.2 `libx264`)."""
     try:
         from pipeline import audio_master as am_mod
@@ -2549,7 +2491,13 @@ def detect_experimental_video_codecs(*, timeout=DEFAULT_FFPROBE_TIMEOUT):
     except (FileNotFoundError, OSError, subprocess.SubprocessError):
         has_vvc = False
     return {
-        "hevc_main10": {"encoder": "libx265", "available": has_hevc, "canonical_youtube_upload": True},
+        "hevc_main": {
+            "encoder": "libx265",
+            "available": has_hevc,
+            "canonical_youtube_upload": True,
+            "profile": "Main",
+            "pix_fmt": "yuv420p",
+        },
         "vvc_h266_experimental": {"encoder": "libvvenc", "available": has_vvc, "experimental": True},
         "youtube_fallback_chain": ("libx265",),
         "youtube_optional_mezzanine": "prores_ks",
@@ -2692,8 +2640,8 @@ def check_wcag_contrast():
 def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
     """Invoke all 5 broadcast/accessibility standards checks plus C2PA provenance readiness:
     1. ``check_wcag_30_compliance`` (normative WCAG 2.2 AA/AAA + advisory APCA + hierarchy + EBU R95)
-    2. ``inspect_color_management_readiness`` (ACES 2.0 / BT.2100-3 PQ zscale)
-    3. ``detect_experimental_video_codecs`` (HEVC Main 10 libx265 / VVC / H.264)
+    2. ``inspect_color_management_readiness`` (8-bit SDR ITU-R BT.709 color pipeline)
+    3. ``detect_experimental_video_codecs`` (HEVC Main libx265 / VVC / H.264)
     4. ``inspect_experimental_image_format`` (lossless PNG enforcement on clips/ and thumbnails/)
     5. ``inspect_audio_codec_readiness`` (AAC-LC 48 kHz + ITU-R BS.1770-6 + verified YouTube Opus & Eclipsa Audio IAMF readiness)
     Plus C2PA Content Credentials provenance readiness and TTML 1.0 XML validation if present.
@@ -2708,7 +2656,7 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
 
     color_mgmt = inspect_color_management_readiness()
     if not color_mgmt.get("ok"):
-        violations.append("ACES 2.0 / BT.2100-3 color management readiness failed")
+        violations.append("ITU-R BT.709 SDR color management readiness failed")
 
     video_codecs = detect_experimental_video_codecs()
     audio_codecs = inspect_audio_codec_readiness()
@@ -2750,7 +2698,7 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
         "loudness_standards": AUDIO_LOUDNESS_STANDARDS,
         "violations": violations,
         "detail": (
-            f"Standards readiness passed (WCAG 2.2 AA/AAA, ACES 2.0/BT.2100-3, HEVC/AAC-LC, "
+            f"Standards readiness passed (WCAG 2.2 AA/AAA, ITU-R BT.709 SDR, HEVC/AAC-LC, "
             f"{image_checked} canonical PNG(s), C2PA ready)"
             if ok
             else f"Standards readiness failed with {len(violations)} violation(s): {'; '.join(violations[:3])}"
@@ -3776,14 +3724,20 @@ def audit_portraits(
     min_face_roi_edge_std=9.0,
     min_face_roi_lap_var=30.0,
     max_top15_row_step=18.0,
+    max_cutout_halo_score=0.55,
+    max_backdrop_chroma_std=55.0,
+    min_face_height_ratio=0.14,
+    max_face_height_ratio=0.72,
+    require_metadata=False,
 ):
-    """Audit registered portraits in `assets/people/` for existence, 2:3 geometry, face-ROI sharpness, top-15% seams, and lapel smudging.
+    """Audit registered portraits in `assets/people/` for existence, 2:3 geometry, face-ROI sharpness, top-15% seams, lapel smudging, cutout halos, backdrop chroma streaks, framing consistency, and provenance metadata.
 
-    Geometry checks work in headless sandboxes without Pillow via stdlib PNG IHDR parsing.
-    When Pillow is installed, also checks global and upper-center face-ROI sharpness
-    (`FIND_EDGES` stddev + Laplacian variance), top-6% vertical clamp-smear, top-15%
-    horizontal seam / mirrored-padding discontinuities, and localized lower-torso/lapel
-    vertical smudge anomalies.
+    Geometry and provenance metadata checks work in headless sandboxes without Pillow via stdlib
+    PNG IHDR parsing, `json`, and `hashlib`. When Pillow is installed, also checks global and
+    upper-center face-ROI sharpness (`FIND_EDGES` stddev + Laplacian variance), top-6% vertical
+    clamp-smear, top-15% horizontal seam / mirrored-padding discontinuities, localized
+    lower-torso/lapel vertical smudge anomalies, 3-sided silhouette cutout-halo edge-gradient
+    artifacts, upper/side backdrop chroma-streak variance, and face-height framing consistency.
     """
     root = Path(repo_root)
     ep_slug = str(episode).strip() if episode else DEFAULT_EPISODE_SLUG
@@ -3800,6 +3754,27 @@ def audit_portraits(
     has_pil = importlib.util.find_spec("PIL") is not None
     violations: list[str] = []
     checked: set[str] = set()
+    face_height_ratios: dict[str, float] = {}
+
+    metadata_path = people_dir / "portraits_metadata.json"
+    metadata_entries: dict[str, dict] | None = None
+    if metadata_path.is_file():
+        try:
+            raw_meta = json.loads(metadata_path.read_text(encoding="utf-8"))
+            if isinstance(raw_meta, dict) and isinstance(raw_meta.get("portraits"), dict):
+                metadata_entries = raw_meta["portraits"]
+            else:
+                violations.append(
+                    "assets/people/portraits_metadata.json: invalid schema (expected top-level 'portraits' object)"
+                )
+        except Exception as exc:
+            violations.append(
+                f"assets/people/portraits_metadata.json: unreadable JSON metadata ({exc})"
+            )
+    elif require_metadata:
+        violations.append(
+            "assets/people/portraits_metadata.json: missing required portrait provenance manifest"
+        )
 
     for alias, fname in portrait_registry.items():
         fname_str = str(fname or "").strip()
@@ -3815,6 +3790,40 @@ def audit_portraits(
                 f"PORTRAIT_REGISTRY[{alias!r}]: missing portrait file assets/people/{fname_str}"
             )
             continue
+
+        # Provenance metadata validation (when portraits_metadata.json is present)
+        if metadata_entries is not None:
+            meta = metadata_entries.get(fname_str)
+            if not isinstance(meta, dict):
+                violations.append(
+                    f"assets/people/{fname_str}: missing provenance entry in portraits_metadata.json"
+                )
+            else:
+                actual_sha = hashlib.sha256(ppath.read_bytes()).hexdigest()
+                expected_sha = str(meta.get("sha256") or "").strip().lower()
+                if expected_sha != actual_sha:
+                    violations.append(
+                        f"assets/people/{fname_str}: provenance sha256 mismatch "
+                        f"(manifest={expected_sha[:12]!r}, actual={actual_sha[:12]!r})"
+                    )
+                capture_type = str(meta.get("capture_type") or "").strip()
+                if capture_type != "formal_headshot":
+                    violations.append(
+                        f"assets/people/{fname_str}: non-formal portrait capture_type={capture_type!r} "
+                        f"(expected 'formal_headshot')"
+                    )
+                pose = str(meta.get("pose") or "").strip()
+                if pose != "composed_non_speaking":
+                    violations.append(
+                        f"assets/people/{fname_str}: non-composed portrait pose={pose!r} "
+                        f"(expected 'composed_non_speaking')"
+                    )
+                source_url = str(meta.get("source_url") or "").strip()
+                if not source_url:
+                    violations.append(
+                        f"assets/people/{fname_str}: missing source_url in portraits_metadata.json"
+                    )
+
         try:
             w, h = _read_png_dimensions(ppath)
         except Exception as exc:
@@ -3957,8 +3966,163 @@ def audit_portraits(
                                     f"(strip={strip_idx}, dx={sdx:.2f}, dy={sdy:.3f})"
                                 )
                                 break
+
+                    # Scale-invariant 256x384 analysis for cutout-halo, backdrop chroma-streak, and face-height framing
+                    small_w, small_h = 256, 384
+                    small_rgb = rgb.resize((small_w, small_h), Image.Resampling.BILINEAR)
+                    small_gray = small_rgb.convert("L")
+                    sgpx = small_gray.tobytes()
+
+                    # 1. Cutout-halo edge-gradient detection around head-and-shoulders silhouette
+                    tl_std = float(ImageStat.Stat(small_gray.crop((0, 0, 32, 32))).stddev[0])
+                    tr_std = float(ImageStat.Stat(small_gray.crop((small_w - 32, 0, small_w, 32))).stddev[0])
+                    bg_corner_std = (tl_std + tr_std) / 2.0
+                    if bg_corner_std < 22.0:
+                        left_dark_rows = right_dark_rows = 0
+                        left_bright_rows = right_bright_rows = 0
+                        n_scan_rows = 0
+                        for y in range(int(small_h * 0.14), int(small_h * 0.56)):
+                            n_scan_rows += 1
+                            row = sgpx[y * small_w : (y + 1) * small_w]
+                            outer_l = sum(row[2:14]) / 12.0
+                            outer_r = sum(row[small_w - 14 : small_w - 2]) / 12.0
+                            inner_c = sum(row[104:152]) / 48.0
+                            band_l = row[16:100]
+                            band_r = row[156:240]
+                            min_l, max_l = min(band_l), max(band_l)
+                            min_r, max_r = min(band_r), max(band_r)
+                            if outer_l > 140.0 and (outer_l - min_l) >= 75.0 and (inner_c - min_l) >= 35.0:
+                                left_dark_rows += 1
+                            if outer_r > 140.0 and (outer_r - min_r) >= 75.0 and (inner_c - min_r) >= 35.0:
+                                right_dark_rows += 1
+                            if outer_l < 150.0 and (max_l - outer_l) >= 75.0 and (max_l - inner_c) >= 35.0:
+                                left_bright_rows += 1
+                            if outer_r < 150.0 and (max_r - outer_r) >= 75.0 and (max_r - inner_c) >= 35.0:
+                                right_bright_rows += 1
+                        top_dark_cols = top_bright_cols = 0
+                        n_scan_cols = 0
+                        y_in0, y_in1 = int(small_h * 0.25), int(small_h * 0.38)
+                        y_band1 = int(small_h * 0.24)
+                        for x in range(int(small_w * 0.32), int(small_w * 0.68)):
+                            n_scan_cols += 1
+                            col = [sgpx[y * small_w + x] for y in range(0, int(small_h * 0.45))]
+                            outer_t = sum(col[2:12]) / 10.0
+                            inner_t = sum(col[y_in0:y_in1]) / float(max(1, y_in1 - y_in0))
+                            band_t = col[14:y_band1]
+                            min_t, max_t = min(band_t), max(band_t)
+                            if outer_t > 140.0 and (outer_t - min_t) >= 75.0 and (inner_t - min_t) >= 35.0:
+                                top_dark_cols += 1
+                            if outer_t < 150.0 and (max_t - outer_t) >= 75.0 and (max_t - inner_t) >= 35.0:
+                                top_bright_cols += 1
+                        dark_3side = min(
+                            left_dark_rows / float(max(1, n_scan_rows)),
+                            right_dark_rows / float(max(1, n_scan_rows)),
+                            top_dark_cols / float(max(1, n_scan_cols)),
+                        )
+                        bright_3side = min(
+                            left_bright_rows / float(max(1, n_scan_rows)),
+                            right_bright_rows / float(max(1, n_scan_rows)),
+                            top_bright_cols / float(max(1, n_scan_cols)),
+                        )
+                        halo_score = max(dark_3side, bright_3side)
+                        if halo_score >= float(max_cutout_halo_score):
+                            violations.append(
+                                f"assets/people/{fname_str}: cutout-halo silhouette edge artifact detected "
+                                f"(halo_score={halo_score:.2f} >= {max_cutout_halo_score:.2f}, bg_std={bg_corner_std:.1f})"
+                            )
+
+                    # 2. Background chroma-streak variance check in upper & side backdrop bands
+                    backdrop_bands = (
+                        small_rgb.crop((0, 0, small_w, int(small_h * 0.18))),
+                        small_rgb.crop((0, 0, int(small_w * 0.16), int(small_h * 0.55))),
+                        small_rgb.crop((int(small_w * 0.84), 0, small_w, int(small_h * 0.55))),
+                    )
+                    max_rb_std = 0.0
+                    for band in backdrop_bands:
+                        r_bytes = band.getchannel("R").tobytes()
+                        b_bytes = band.getchannel("B").tobytes()
+                        n_bp = len(r_bytes)
+                        if n_bp > 1:
+                            diffs = [rv - bv for rv, bv in zip(r_bytes, b_bytes)]
+                            mean_rb = sum(diffs) / float(n_bp)
+                            var_rb = sum((d - mean_rb) ** 2 for d in diffs) / float(n_bp)
+                            rb_std = math.sqrt(var_rb)
+                            if rb_std > max_rb_std:
+                                max_rb_std = rb_std
+                    if max_rb_std > float(max_backdrop_chroma_std):
+                        violations.append(
+                            f"assets/people/{fname_str}: background chroma-streak variance too high "
+                            f"(backdrop_rb_std={max_rb_std:.1f} > {max_backdrop_chroma_std:.1f})"
+                        )
+
+                    # 3. Face-height framing consistency bounds (background-subtracted central skin span)
+                    bg_samples = (
+                        ImageStat.Stat(small_rgb.crop((0, 0, 24, 24))).mean,
+                        ImageStat.Stat(small_rgb.crop((small_w - 24, 0, small_w, 24))).mean,
+                        ImageStat.Stat(small_rgb.crop((int(small_w * 0.38), 0, int(small_w * 0.62), 16))).mean,
+                    )
+                    ycbcr = small_rgb.convert("YCbCr")
+                    r_b = small_rgb.getchannel("R").tobytes()
+                    g_b = small_rgb.getchannel("G").tobytes()
+                    b_b = small_rgb.getchannel("B").tobytes()
+                    y_b = ycbcr.getchannel("Y").tobytes()
+                    cb_b = ycbcr.getchannel("Cb").tobytes()
+                    cr_b = ycbcr.getchannel("Cr").tobytes()
+                    skin_rows: list[int] = []
+                    x_c0, x_c1 = int(small_w * 0.32), int(small_w * 0.68)
+                    for y in range(int(small_h * 0.04), int(small_h * 0.85)):
+                        cnt = 0
+                        row_off = y * small_w
+                        for x in range(x_c0, x_c1):
+                            idx = row_off + x
+                            rv, gv, bv = r_b[idx], g_b[idx], b_b[idx]
+                            bg_dist = min(
+                                abs(rv - sr) + abs(gv - sg) + abs(bv - sb)
+                                for sr, sg, sb in bg_samples
+                            )
+                            if bg_dist < 58.0:
+                                continue
+                            if y_b[idx] > 45 and 77 <= cb_b[idx] <= 127 and 133 <= cr_b[idx] <= 173:
+                                cnt += 1
+                        if cnt >= 12:
+                            skin_rows.append(y)
+                    best_span = 0
+                    if skin_rows:
+                        start = prev = skin_rows[0]
+                        for r_idx in skin_rows[1:]:
+                            if r_idx - prev <= 16:
+                                prev = r_idx
+                            else:
+                                best_span = max(best_span, prev - start + 1)
+                                start = prev = r_idx
+                        best_span = max(best_span, prev - start + 1)
+                    face_h_ratio = best_span / float(small_h)
+                    face_height_ratios[fname_str] = face_h_ratio
+                    if not (float(min_face_height_ratio) <= face_h_ratio <= float(max_face_height_ratio)):
+                        violations.append(
+                            f"assets/people/{fname_str}: face-height framing out of bounds "
+                            f"(face_h_ratio={face_h_ratio:.3f} outside [{min_face_height_ratio:.2f}, {max_face_height_ratio:.2f}])"
+                        )
             except Exception as exc:
                 violations.append(f"assets/people/{fname_str}: portrait pixel audit failed ({exc})")
+
+    # Registry-wide face-height framing consistency check across multiple portraits
+    if len(face_height_ratios) >= 2:
+        sorted_ratios = sorted(face_height_ratios.values())
+        mid = len(sorted_ratios) // 2
+        median_ratio = (
+            sorted_ratios[mid]
+            if len(sorted_ratios) % 2 == 1
+            else (sorted_ratios[mid - 1] + sorted_ratios[mid]) / 2.0
+        )
+        if median_ratio > 0.0:
+            for fname_str, ratio in sorted(face_height_ratios.items()):
+                rel = ratio / median_ratio
+                if rel < 0.35 or rel > 2.60:
+                    violations.append(
+                        f"assets/people/{fname_str}: face-height framing inconsistent with portrait registry "
+                        f"(face_h_ratio={ratio:.3f} vs median={median_ratio:.3f}, ratio={rel:.2f}x)"
+                    )
 
     return {
         "ok": not violations,
@@ -4881,14 +5045,14 @@ def check_8k60_upload_checklist_parity(deliver_dir):
             violations.append(f"youtube-8k60 export profile video_codec={yt8k.get('video_codec')!r} != 'libx265'")
         if str(yt8k.get("video_tag") or "").lower() != "hvc1":
             violations.append(f"youtube-8k60 export profile video_tag={yt8k.get('video_tag')!r} != 'hvc1'")
-        if str(yt8k.get("video_profile") or "").lower() != "main10":
-            violations.append(f"youtube-8k60 export profile video_profile={yt8k.get('video_profile')!r} != 'main10'")
+        if str(yt8k.get("video_profile") or "").lower() != "main":
+            violations.append(f"youtube-8k60 export profile video_profile={yt8k.get('video_profile')!r} != 'main'")
         if str(yt8k.get("video_level") or "") != "6.2":
             violations.append(f"youtube-8k60 export profile video_level={yt8k.get('video_level')!r} != '6.2'")
-        if str(yt8k.get("pix_fmt") or "").lower() != "yuv420p10le":
-            violations.append(f"youtube-8k60 export profile pix_fmt={yt8k.get('pix_fmt')!r} != 'yuv420p10le'")
-        if str(yt8k.get("color") or "").upper() != "BT.2100-3":
-            violations.append(f"youtube-8k60 export profile color={yt8k.get('color')!r} != 'BT.2100-3'")
+        if str(yt8k.get("pix_fmt") or "").lower() != "yuv420p":
+            violations.append(f"youtube-8k60 export profile pix_fmt={yt8k.get('pix_fmt')!r} != 'yuv420p'")
+        if str(yt8k.get("color") or "").upper() != "BT.709":
+            violations.append(f"youtube-8k60 export profile color={yt8k.get('color')!r} != 'BT.709'")
         if str(yt8k.get("rate_control") or "").lower() != "constrained_vbr":
             violations.append(
                 f"youtube-8k60 export profile rate_control={yt8k.get('rate_control')!r} != 'constrained_vbr'"

@@ -42,7 +42,7 @@ help:
 	@echo "  draft             Render fast 480p15 draft preview (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1)"
 	@echo "  preview           Render 720p30 preview video (CHAPTER=1..14 SHOTS=... MODIFIED_ONLY=1)"
 	@echo "  master            Render 4K60 master video (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1 [LOSSLESS=1] [MEZZANINE_CODEC=ffv1|prores])"
-	@echo "  youtube-8k60      Export YouTube main 16:9 8K60 (7680x4320@60, H.265 Main 10, ITU-R BT.2100-3 PQ HDR, SMPTE ST 2086) from lossless mezzanine or --8k ([VIDEO=...] [MASTER=1] [VOICE=...] [VOICE_PCM=1] [TTS_MASTERING=1] [TWO_PASS=1])"
+	@echo "  youtube-8k60      Export YouTube main 16:9 8K60 (7680x4320@60, H.265 Main, ITU-R BT.709 SDR) from lossless mezzanine or --8k ([VIDEO=...] [MASTER=1] [VOICE=...] [VOICE_PCM=1] [TTS_MASTERING=1] [TWO_PASS=1])"
 	@echo "  facebook-1080p60  Export Facebook main 16:9 1080p60 (1920x1080@60, 10-12M VBR, H.264 High@L4.2, BT.709 SDR) from lossless mezzanine or --master ([VIDEO=...] [MASTER=1] [VOICE=...] [VOICE_PCM=1] [TTS_MASTERING=1] [TWO_PASS=1])"
 	@echo "  finalize          Master audio+video (VIDEO=... VOICE=... OUT=... [TIMELINE=...] [MUSIC=...] [VOICE_PCM=1] [TTS_MASTERING=1] [STANDARD=youtube] [CODEC=hevc|h264|prores])"
 	@echo "  dubbing-stems     Export 48kHz 24-bit WAV dubbing stems (VOICE=... [STEMS_DIR=...] [TIMELINE=...] [MUSIC=...])"

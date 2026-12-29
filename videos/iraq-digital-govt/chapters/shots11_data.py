@@ -19,7 +19,6 @@ from manim import (
     LEFT,
     RIGHT,
     UP,
-    Arc,
     Arrow,
     Circle,
     DashedLine,
@@ -44,6 +43,7 @@ from chapters._helpers import (
     ar,
     cine_linear_hud as cine,
     framed_portrait_clean,
+    iraq_pass_phone as _build_iraq_pass_phone,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
@@ -101,145 +101,6 @@ def _editorial_list(
     col = rtl_stack(*rows, buff=item_buff, aligned_edge=RIGHT)
     col.rows = rows
     return col
-
-
-def _build_tall_iraq_pass_phone(
-    *,
-    width: float = 2.12,
-    height: float = 4.30,
-    accent: str = TEAL,
-    status_color: str = TEAL,
-    title_text: str = "عراق باس",
-    show_qr: bool = True,
-) -> Group:
-    """Realistic tall ~9:19.5 (height/width ≈ 2.0) Iraq Pass smartphone digital-ID UI mockup."""
-    bezel = RoundedRectangle(
-        corner_radius=0.30,
-        width=width,
-        height=height,
-        fill_color=C.SURFACE_DEEP,
-        fill_opacity=0.98,
-        stroke_color=accent,
-        stroke_width=3.4,
-    )
-    screen_w = width - 0.20
-    screen_h = height - 0.24
-    screen = RoundedRectangle(
-        corner_radius=0.22,
-        width=screen_w,
-        height=screen_h,
-        fill_color=C.BG_DEEP,
-        fill_opacity=0.98,
-        stroke_color=C.BORDER,
-        stroke_width=1.4,
-    )
-    notch = RoundedRectangle(
-        corner_radius=0.055,
-        width=width * 0.34,
-        height=0.10,
-        fill_color=C.SURFACE_DEEP,
-        fill_opacity=1.0,
-        stroke_color=C.BORDER,
-        stroke_width=1.0,
-    )
-    notch.align_to(screen, UP)
-
-    chip = RoundedRectangle(
-        corner_radius=0.05,
-        width=0.38,
-        height=0.27,
-        fill_color=C.GOLD,
-        fill_opacity=0.92,
-        stroke_color=C.CREAM,
-        stroke_width=1.3,
-    )
-    chip_h = Line(LEFT * 0.14, RIGHT * 0.14, color=C.BG_DEEP, stroke_width=1.5)
-    chip_v = Line(UP * 0.10, DOWN * 0.10, color=C.BG_DEEP, stroke_width=1.5)
-    chip_grp = VGroup(chip, chip_h, chip_v)
-
-    verified = _direct_icon("patch-check-fill", status_color, height=0.28, bg=C.BG_DEEP)
-    top_bar = rtl_row(chip_grp, verified, buff=0.46)
-    top_bar.next_to(notch, DOWN, buff=0.14)
-
-    ring_r = 0.38 if show_qr else 0.36
-    outer_ring = Circle(radius=ring_r, color=accent, stroke_width=2.5, stroke_opacity=0.55)
-    scan_arc = Arc(radius=ring_r, start_angle=0.3, angle=2.2, color=C.GOLD, stroke_width=3.8)
-    bio_ic = _direct_icon("fingerprint", accent, height=0.44 if show_qr else 0.40, bg=C.BG_DEEP)
-    bio_ring = Group(outer_ring, scan_arc, bio_ic)
-    bio_ring.next_to(top_bar, DOWN, buff=0.14)
-
-    ttl = fit_arabic_text(
-        title_text,
-        max_width=screen_w - 0.24,
-        size=38,
-        color=C.TEAL_LIGHT,
-        bg=C.BG_DEEP,
-        max_lines=2,
-        strict_single_line=False,
-    )
-    ttl.next_to(bio_ring, DOWN, buff=0.12)
-
-    qr_cells = VGroup()
-    pattern = (
-        (1, 1, 0, 1),
-        (1, 0, 1, 0),
-        (0, 1, 1, 1),
-        (1, 0, 1, 1),
-    )
-    for row_vals in pattern:
-        for val in row_vals:
-            qr_cells.add(
-                Rectangle(
-                    width=0.09,
-                    height=0.09,
-                    fill_color=C.CREAM if val else C.SURFACE_ELEVATED,
-                    fill_opacity=0.95 if val else 0.40,
-                    stroke_width=0,
-                )
-            )
-    qr_cells.arrange_in_grid(rows=4, cols=4, buff=0.022)
-    qr_frame = RoundedRectangle(
-        corner_radius=0.05,
-        width=qr_cells.width + 0.11,
-        height=qr_cells.height + 0.11,
-        fill_color=C.SURFACE,
-        fill_opacity=0.90,
-        stroke_color=accent,
-        stroke_width=1.5,
-    )
-    qr_grp = VGroup(qr_frame, qr_cells) if show_qr else VGroup()
-
-    bar_w = 0.88 if show_qr else 1.24
-    bar1 = _mini_meter(0.86, accent, width=bar_w, height=0.085)
-    bar2 = _mini_meter(0.62, C.GOLD, width=bar_w, height=0.085)
-    bar3 = _mini_meter(0.45, C.SKY_LIGHT, width=bar_w, height=0.085)
-    bars = VGroup(bar1, bar2, bar3).arrange(DOWN, buff=0.09, aligned_edge=RIGHT)
-
-    bottom_ui = rtl_row(qr_grp, bars, buff=0.12) if show_qr else bars
-    bottom_ui.next_to(ttl, DOWN, buff=0.16)
-
-    home_bar = RoundedRectangle(
-        corner_radius=0.03,
-        width=width * 0.36,
-        height=0.055,
-        fill_color=C.BORDER,
-        fill_opacity=0.85,
-        stroke_width=0,
-    )
-    home_bar.next_to(bottom_ui, DOWN, buff=0.16 if show_qr else 0.18)
-
-    for m in (bezel, screen, notch, chip_grp, outer_ring, scan_arc, qr_grp, home_bar):
-        _mark_lint_ignore(m)
-
-    phone = Group(bezel, screen, notch, top_bar, bio_ring, ttl, bottom_ui, home_bar)
-    phone.bezel = bezel
-    phone.screen = screen
-    phone.scan_arc = scan_arc
-    phone.bio_ring = bio_ring
-    phone.qr = qr_grp
-    phone.bars = bars
-    phone.verified = verified
-    return phone
 
 
 def _build_empty_statute_book(
@@ -627,13 +488,12 @@ class S90OneRoofOneApp(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("عراق باس: التطبيق الموحد", accent=TEAL, title_size=60)
 
-        # RIGHT: Realistic tall (~9:19.5) Iraq Pass smartphone UI mockup (height/width = 2.04)
-        phone = _build_tall_iraq_pass_phone(
+        # RIGHT: Unified tall (~9:19.5) Iraq Pass smartphone UI mockup
+        phone = _build_iraq_pass_phone(
             width=2.12,
-            height=4.32,
+            height=4.20,
             accent=TEAL,
             status_color=TEAL,
-            title_text="عراق باس",
         )
 
         # CENTER: 3 animated stream feed connectors into the phone
@@ -708,13 +568,12 @@ class S91DraftOnly(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("تطبيق موعود… قانون غائب", accent=CORAL, title_size=60)
 
-        # RIGHT: Realistic tall (~9:19.5) Iraq Pass smartphone mockup (height/width = 2.00) + single-line label
-        phone = _build_tall_iraq_pass_phone(
-            width=1.96,
-            height=3.92,
+        # RIGHT: Unified tall (~9:19.5) Iraq Pass smartphone mockup + single-line label
+        phone = _build_iraq_pass_phone(
+            width=1.92,
+            height=3.72,
             accent=C.TEAL_LIGHT,
             status_color=TEAL,
-            title_text="عراق باس",
             show_qr=False,
         )
         r_ttl = fit_arabic_text(
