@@ -67,6 +67,7 @@ from components.layout import (
     attach_scan_line,
     counter_num as _counter_num,
     layout_portrait_shot,
+    split_columns,
     v_hairline as _ch09_hairline,
 )
 from components.realmedia import bg
@@ -149,7 +150,8 @@ class S66NoExplanation(ShotScene):
             strict_single_line=True,
             weight="NORMAL",
         )
-        doc_assembly = Group(Group(gazette_3d, magnifier), doc_cap).arrange(DOWN, buff=0.20)
+        doc_visual = Group(gazette_3d, magnifier)
+        doc_assembly = Group(doc_visual, doc_cap).arrange(DOWN, buff=0.20)
 
         # LEFT (Secondary): Boxless Silence Flatline Waveform + Clear Hierarchy
         l_head = ar_title(
@@ -185,7 +187,14 @@ class S66NoExplanation(ShotScene):
         left_unit = rtl_stack(l_head, l_rule, flatline, l_body, buff=0.28, aligned_edge=RIGHT)
 
         vdiv = _ch09_hairline(height=max(doc_assembly.height, left_unit.height))
-        comp = rtl_row(doc_assembly, vdiv, left_unit, buff=0.44)
+        comp = split_columns(
+            doc_assembly,
+            left_unit,
+            buff=0.44,
+            aligned_edge=ORIGIN,
+            divider=vdiv,
+            align_y_target=doc_visual,
+        )
         grid.place_in_body(comp, header_mob=hdr, gap=0.48)
 
         attach_pulse_glow(self, lens_ring, base_op=0.80, amp=0.18, freq=2.2)
@@ -497,7 +506,8 @@ class S70Law17(ShotScene):
             strict_single_line=True,
             weight="NORMAL",
         )
-        law_unit = Group(Group(statute_doc, seal), doc_cap).arrange(DOWN, buff=0.22)
+        doc_visual = Group(statute_doc, seal)
+        law_unit = Group(doc_visual, doc_cap).arrange(DOWN, buff=0.22)
 
         # LEFT (Secondary): Two Rising 3D Legislative Pillars with Generous Vertical Spacing & <= 2/3 Lighter Body
         def _pillar_item(num: str, title: str, desc: str, col: str, title_col: str) -> tuple[VGroup, Prism]:
@@ -528,7 +538,14 @@ class S70Law17(ShotScene):
         pillars_col = rtl_stack(item1, item2, buff=0.48, aligned_edge=RIGHT)
 
         vdiv = _ch09_hairline(height=max(law_unit.height, pillars_col.height))
-        comp = rtl_row(law_unit, vdiv, pillars_col, buff=0.44, aligned_edge=ORIGIN)
+        comp = split_columns(
+            law_unit,
+            pillars_col,
+            buff=0.44,
+            aligned_edge=ORIGIN,
+            divider=vdiv,
+            align_y_target=doc_visual,
+        )
         grid.place_in_body(comp, header_mob=hdr, gap=0.48)
 
         attach_pulse_glow(self, seal, base_op=0.80, amp=0.18, freq=2.0)

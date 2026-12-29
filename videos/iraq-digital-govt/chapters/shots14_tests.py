@@ -857,7 +857,7 @@ class S116DataAndResearchers(ShotScene):
         i3 = _editorial_line("ضمان حقوق الباحثين", GOLD, max_width=6.20, size=SIZE.body, color=CREAM)
         items = rtl_stack(sec_hdr, i1, i2, i3, buff=0.34, aligned_edge=RIGHT)
 
-        body = rtl_row(right_col, divider, items, buff=0.46)
+        body = split_columns(right_col, items, buff=0.46, divider=divider, align_y_target=vault_rig)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,
@@ -1242,7 +1242,7 @@ class S119RealTransaction(ShotScene):
         r3 = _step_row("3", "ننجزها بلا ورق", "#B8E6FF")
         steps = rtl_stack(r1, r2, r3, buff=0.50, aligned_edge=RIGHT)
 
-        body = rtl_row(steps, divider, left_col, buff=0.54)
+        body = split_columns(steps, left_col, buff=0.54, divider=divider, align_y_target=phone)
         g.place_in_body(body, header_mob=hdr, gap=0.30)
         cine(
             self,

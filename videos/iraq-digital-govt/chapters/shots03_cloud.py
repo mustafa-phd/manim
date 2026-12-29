@@ -60,6 +60,7 @@ from components.icons import load_brand_icon, load_icon
 from components.layout import (
     ar_single_label as _ar_single_label,
     bullet_line as _bullet_line,
+    split_columns,
 )
 from components.shot_helpers import attach_fg_float, attach_fg_flow_packets, attach_fg_pulse
 from components.three_d import dossier_3d
@@ -425,8 +426,15 @@ class S18CloudPromise(ShotScene):
         b2 = _ch03_secondary_bullet("بلا قانون حماية", CORAL, 4.95, size=38)
         pillars = rtl_stack(top_hdr, rule, b1, b2, buff=0.26, aligned_edge=RIGHT)
 
-        # Vertically center shorter secondary column against tall Iraq map & divider
-        composition = rtl_row(map_col, divider, pillars, buff=0.42, aligned_edge=ORIGIN)
+        # Vertically center shorter secondary column against the Iraq map itself (not map + bottom caption)
+        composition = split_columns(
+            map_col,
+            pillars,
+            buff=0.42,
+            aligned_edge=ORIGIN,
+            divider=divider,
+            align_y_target=map_stage,
+        )
         grid.place_in_body(composition, header_mob=hdr, gap=0.22)
 
         def _s18_motion(scene):
