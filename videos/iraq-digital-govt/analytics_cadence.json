@@ -31,7 +31,7 @@
           "min_bitrate": "150M",
           "target_bitrate": "150M",
           "max_bitrate": "300M",
-          "bufsize": "300M",
+          "bufsize": "600M",
           "closed_gop": true,
           "gop_seconds": 2,
           "gop_frames": 120,
@@ -108,7 +108,7 @@
       },
       {
         "step_id": "verify_captions_and_chapters",
-        "description": "Verify Arabic (ar) and English (en) caption tracks sync cleanly on screen, all 14 chapter timestamps resolve in the scrub bar, and every source link in the description opens cleanly."
+        "description": "Verify Arabic (ar) and English (en) caption tracks sync cleanly on screen, all 14 chapter timestamps resolve in the scrub bar, and every primary institutional source link in the description (plus the full 24-source index reference in plan/مصادر.md and the pinned comment) opens cleanly without truncation."
       },
       {
         "step_id": "verify_thumbnail_and_pinned_comment",

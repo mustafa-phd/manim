@@ -21,6 +21,8 @@ from typing import BinaryIO
 
 try:
     from pipeline.common import (
+        CANONICAL_EXPORT_PROFILES,
+        EXPORT_PROFILE_ALIASES,
         _safe_ffmpeg_io_path,
         parse_frame_rate,
         probe,
@@ -33,6 +35,8 @@ try:
     from pipeline.episode import DEFAULT_QC_FFMPEG_TIMEOUT
 except ImportError:
     from common import (
+        CANONICAL_EXPORT_PROFILES,
+        EXPORT_PROFILE_ALIASES,
         _safe_ffmpeg_io_path,
         parse_frame_rate,
         probe,
@@ -43,6 +47,76 @@ except ImportError:
         stream_subprocess_chunks,
     )
     from episode import DEFAULT_QC_FFMPEG_TIMEOUT
+
+
+# ---------------------------------------------------------------------------
+# Unified Editorial & Brand Terminology Policy (single source of truth)
+# ---------------------------------------------------------------------------
+_EDITORIAL_URL_STRIP_RE = re.compile(r"https?://\S+")
+_EDITORIAL_BIDI_STRIP_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
+PERSIAN_ARABIC_LETTERS_RE = re.compile(r"[\u067E\u0686\u06AF\u0698\u06A4]")
+LEGACY_MINISTRY_NAME_RE = re.compile(r"وزارة\s+الحوكمة\s+والاقتصاد\s+الرقمي")
+FORBIDDEN_GOOGLE_SPELLING_RE = re.compile(r"\u063a\u0648\u063a\u0644")
+ARABIC_WOOCOMMERCE_RE = re.compile(r"ووكوميرس|ووكومرس")
+DOOM_CLICKBAIT_RE = re.compile(
+    r"على\s+(?:ال)?محك|على\s+هلاك|\bon\s+the\s+line\b",
+    re.IGNORECASE,
+)
+FORBIDDEN_BRAND_TRANSLITERATIONS_RE = re.compile(
+    r"Pay\s+By\s+Qi|سوبر\s*كي|باي\s*بال|بايبال|سترايب|شوبيفاي",
+    re.IGNORECASE,
+)
+JOINED_ARABIC_LATIN_BRAND_RE = re.compile(
+    r"(?:^|(?<=[\s(\[«\"'،؛]))و(?:PayPal|SuperQi|Stripe|Shopify|WooCommerce)\b"
+    r"|\b(?:PayPal|SuperQi|Stripe|Shopify|WooCommerce)[،؛؟]"
+)
+
+
+def scan_editorial_policy_text(text: str, *, location: str = "") -> list[str]:
+    """Scan a text snippet against the single authoritative editorial & brand policy.
+
+    Enforces:
+      - Standard Arabic letters only (no پ/چ/گ/ژ/ڤ).
+      - Canonical ministry name (no legacy 'وزارة الحوكمة والاقتصاد الرقمي').
+      - Constructive framing (no Arabic/English doom phrases).
+      - Approved Google spelling ('كوكل', never 'غوغل' outside URLs).
+      - English WooCommerce spelling (no 'ووكوميرس'/'ووكومرس'; preserves UK Commercis 'كوميرس البريطانية').
+      - Approved brand spellings (no 'Pay By Qi', 'سوبر كي', 'باي بال', 'بايبال', 'سترايب', 'شوبيفاي').
+      - Clean word boundaries around Latin brand tokens (no 'وPayPal', 'وSuperQi', 'SuperQi،', 'PayPal،').
+    """
+    prefix = f"{location}: " if location else ""
+    hits: list[str] = []
+    no_urls = _EDITORIAL_URL_STRIP_RE.sub("", text)
+    no_urls_no_bidi = _EDITORIAL_BIDI_STRIP_RE.sub("", no_urls)
+
+    m_char = PERSIAN_ARABIC_LETTERS_RE.search(text)
+    if m_char:
+        hits.append(f"{prefix}non-standard Persian Arabic letter {m_char.group(0)!r} (پ/چ/گ/ژ/ڤ)")
+    if LEGACY_MINISTRY_NAME_RE.search(text):
+        hits.append(f"{prefix}legacy ministry name 'وزارة الحوكمة والاقتصاد الرقمي' (use 'وزارة الاقتصاد الرقمي')")
+    m_doom = DOOM_CLICKBAIT_RE.search(text)
+    if m_doom:
+        hits.append(
+            f"{prefix}doom/clickbait phrasing {m_doom.group(0)!r} ('على محك'/'على المحك'/'على هلاك'/'on the line') forbidden"
+        )
+    if FORBIDDEN_GOOGLE_SPELLING_RE.search(no_urls):
+        hits.append(f"{prefix}forbidden 'غوغل' spelling (use 'كوكل' instead)")
+    if ARABIC_WOOCOMMERCE_RE.search(no_urls):
+        hits.append(f"{prefix}Arabic WooCommerce transliteration forbidden (use Latin 'WooCommerce')")
+    m_brand = FORBIDDEN_BRAND_TRANSLITERATIONS_RE.search(no_urls)
+    if m_brand:
+        hits.append(
+            f"{prefix}forbidden brand transliteration {m_brand.group(0)!r} "
+            "(use canonical 'الدفع بواسطة كي'/'محفظة كي' or English Stripe/PayPal/SuperQi/Shopify)"
+        )
+    m_joined = JOINED_ARABIC_LATIN_BRAND_RE.search(no_urls_no_bidi)
+    if m_joined:
+        hits.append(
+            f"{prefix}joined Arabic-Latin brand token {m_joined.group(0)!r} "
+            "(separate Arabic conjunction/punctuation from Latin brand token with a space)"
+        )
+    return hits
 
 
 # ---------------------------------------------------------------------------
@@ -192,39 +266,6 @@ def compute_gop_stats_from_packets(packets):
     }
 
 
-def compute_gop_stats_from_csv(csv_text):
-    """Compute total frame count, keyframe indices, and max GOP length from compact ffprobe CSV (`packet=pts_time,flags`)."""
-    total_frames = 0
-    keyframe_indices = []
-    for raw_line in (csv_text or "").splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        parts = line.split(",")
-        flags = parts[1].strip() if len(parts) >= 2 else parts[0].strip()
-        if "K" in flags:
-            keyframe_indices.append(total_frames)
-        total_frames += 1
-    if total_frames == 0 or not keyframe_indices:
-        return {
-            "total_frames": total_frames,
-            "keyframe_indices": keyframe_indices,
-            "max_gop_frames": total_frames,
-        }
-    intervals = [
-        keyframe_indices[i] - keyframe_indices[i - 1]
-        for i in range(1, len(keyframe_indices))
-    ]
-    tail = total_frames - keyframe_indices[-1]
-    if tail > 0:
-        intervals.append(tail)
-    return {
-        "total_frames": total_frames,
-        "keyframe_indices": keyframe_indices,
-        "max_gop_frames": int(max(intervals) if intervals else total_frames),
-    }
-
-
 def probe_keyframes(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
     """Run packet-level ffprobe to compute video keyframe indices and max GOP length (frames)."""
     out = run(
@@ -283,101 +324,38 @@ def probe_frame0_hdr_side_data(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
 _probe_frame0_hdr_side_data = probe_frame0_hdr_side_data
 
 
+def _derive_qc_core_profile(canonical: Mapping[str, object]) -> dict[str, object]:
+    return {
+        "name": canonical["name"],
+        "width": canonical["width"],
+        "height": canonical["height"],
+        "fps": canonical["fps"],
+        "codec_name": canonical["codec_name"],
+        "profile": canonical["ffprobe_profile"],
+        "level": canonical["ffprobe_level"],
+        "pix_fmt": canonical["pix_fmt"],
+        "video_tag": canonical["video_tag"],
+        "hdr": canonical["hdr"],
+        "color_space": canonical["color_space"],
+        "color_primaries": canonical["color_primaries"],
+        "valid_color_transfers": tuple(canonical["valid_color_transfers"]),
+        "color_range": canonical["color_range"],
+        "min_bitrate_mbps": canonical["qc_min_bitrate_mbps"],
+        "target_bitrate_mbps": canonical["target_bitrate_mbps"],
+        "max_bitrate_mbps": canonical["qc_max_bitrate_mbps"],
+    }
+
+
+_CANONICAL_QC_CORE_PROFILES = {
+    name: _derive_qc_core_profile(spec)
+    for name, spec in CANONICAL_EXPORT_PROFILES.items()
+}
 EXPORT_PROFILES_QC = {
-    "youtube-8k60": {
-        "name": "youtube-8k60",
-        "width": 7680,
-        "height": 4320,
-        "fps": 60,
-        "codec_name": "hevc",
-        "profile": "Main 10",
-        "level": 186,
-        "pix_fmt": "yuv420p10le",
-        "video_tag": "hvc1",
-        "hdr": True,
-        "color_space": "bt2020nc",
-        "color_primaries": "bt2020",
-        "valid_color_transfers": ("smpte2084", "arib-std-b67"),
-        "color_range": "tv",
-        "min_bitrate_mbps": 2.0,
-        "target_bitrate_mbps": 150.0,
-        "max_bitrate_mbps": 330.0,
-    },
-    "youtube": {
-        "name": "youtube-8k60",
-        "width": 7680,
-        "height": 4320,
-        "fps": 60,
-        "codec_name": "hevc",
-        "profile": "Main 10",
-        "level": 186,
-        "pix_fmt": "yuv420p10le",
-        "video_tag": "hvc1",
-        "hdr": True,
-        "color_space": "bt2020nc",
-        "color_primaries": "bt2020",
-        "valid_color_transfers": ("smpte2084", "arib-std-b67"),
-        "color_range": "tv",
-        "min_bitrate_mbps": 2.0,
-        "target_bitrate_mbps": 150.0,
-        "max_bitrate_mbps": 330.0,
-    },
-    "youtube-8k60-sdr": {
-        "name": "youtube-8k60-sdr",
-        "width": 7680,
-        "height": 4320,
-        "fps": 60,
-        "codec_name": "h264",
-        "profile": "High",
-        "level": 62,
-        "pix_fmt": "yuv420p",
-        "video_tag": None,
-        "hdr": False,
-        "color_space": "bt709",
-        "color_primaries": "bt709",
-        "valid_color_transfers": ("bt709",),
-        "color_range": "tv",
-        "min_bitrate_mbps": 2.0,
-        "target_bitrate_mbps": 120.0,
-        "max_bitrate_mbps": 264.0,
-    },
-    "facebook-1080p60": {
-        "name": "facebook-1080p60",
-        "width": 1920,
-        "height": 1080,
-        "fps": 60,
-        "codec_name": "h264",
-        "profile": "High",
-        "level": 42,
-        "pix_fmt": "yuv420p",
-        "video_tag": None,
-        "hdr": False,
-        "color_space": "bt709",
-        "color_primaries": "bt709",
-        "valid_color_transfers": ("bt709",),
-        "color_range": "tv",
-        "min_bitrate_mbps": 0.5,
-        "target_bitrate_mbps": 10.0,
-        "max_bitrate_mbps": 13.2,
-    },
-    "facebook": {
-        "name": "facebook-1080p60",
-        "width": 1920,
-        "height": 1080,
-        "fps": 60,
-        "codec_name": "h264",
-        "profile": "High",
-        "level": 42,
-        "pix_fmt": "yuv420p",
-        "video_tag": None,
-        "hdr": False,
-        "color_space": "bt709",
-        "color_primaries": "bt709",
-        "valid_color_transfers": ("bt709",),
-        "color_range": "tv",
-        "min_bitrate_mbps": 0.5,
-        "target_bitrate_mbps": 10.0,
-        "max_bitrate_mbps": 13.2,
+    **_CANONICAL_QC_CORE_PROFILES,
+    **{
+        alias: _CANONICAL_QC_CORE_PROFILES[target]
+        for alias, target in EXPORT_PROFILE_ALIASES.items()
+        if target in _CANONICAL_QC_CORE_PROFILES
     },
 }
 
@@ -438,9 +416,14 @@ def _check_export_video(
         record("video_codec", ok_codec, f"video_codec: codec_name={v.get('codec_name')!r} (expected {exp_codec!r})" if not ok_codec else f"codec_name={v_codec!r}", actual=v_codec, expected=exp_codec)
         if exp_tag is not None:
             v_tag = str(v.get("codec_tag_string") or "").strip().lower()
-            if v_tag:
-                ok_tag = v_tag == exp_tag
-                record("video_codec_tag", ok_tag, f"video_tag: codec_tag_string={v.get('codec_tag_string')!r} (expected {exp_tag!r})" if not ok_tag else f"codec_tag_string={v_tag!r}", actual=v_tag, expected=exp_tag)
+            ok_tag = bool(v_tag) and v_tag == exp_tag
+            record(
+                "video_codec_tag",
+                ok_tag,
+                f"video_tag: codec_tag_string={v.get('codec_tag_string')!r} (expected {exp_tag!r})" if not ok_tag else f"codec_tag_string={v_tag!r}",
+                actual=v_tag or None,
+                expected=exp_tag,
+            )
 
     v_profile = str(v.get("profile") or "").strip()
     if require_video_profile:
@@ -486,9 +469,7 @@ def _check_export_video(
             has_md, has_cll = "mastering display metadata" in sd_types, "content light level metadata" in sd_types
             record("hdr_smpte_st_2086", has_md and has_cll, "SMPTE ST 2086 Mastering Display & Content Light Level metadata present" if (has_md and has_cll) else f"hdr_smpte_st_2086: missing SMPTE ST 2086 metadata (mastering_display={has_md}, content_light_level={has_cll})", actual={"mastering_display": has_md, "content_light_level": has_cll}, expected={"mastering_display": True, "content_light_level": True})
             has_40 = any(tok in t for t in sd_types for tok in ("2094-40", "hdr10+", "dynamic hdr plus"))
-            has_50 = has_40 or any(tok in t for t in sd_types for tok in ("2094-50", "smpte st 2094"))
             record("hdr_smpte_st_2094_40", True, "SMPTE ST 2094-40 dynamic HDR metadata present" if has_40 else "SMPTE ST 2094-40 absent; SMPTE ST 2086 active", actual={"present": has_40, "standard": "SMPTE ST 2094-40"}, expected="optional (SMPTE ST 2086 static fallback)")
-            record("hdr_smpte_st_2094_50", True, "SMPTE ST 2094-50 dynamic HDR metadata present" if has_50 else "SMPTE ST 2094-50 absent; SMPTE ST 2086 active", actual={"present": has_50, "standard": "SMPTE ST 2094-50"}, expected="optional (SMPTE ST 2086 static fallback)")
     else:
         ok_col = (c_space, c_prim, c_trc) == (exp_space, exp_prim, valid_trcs[0])
         record("color_bt709", ok_col, f"color_bt709: ({v.get('color_space')}, {v.get('color_primaries')}, {v.get('color_transfer')}) != ('bt709', 'bt709', 'bt709')" if not ok_col else "color_space/color_primaries/color_transfer='bt709'", actual=color_actual, expected={"color_space": exp_space, "color_primaries": exp_prim, "color_transfer": valid_trcs[0]})
@@ -1563,17 +1544,6 @@ def mp4_facts(path):
     """Inspect MP4/MOV container atoms via streaming seeks (O(1) memory, safe for multi-GB 4K60 files)."""
     atoms = inspect_mp4(path)
     return {"edit_list": atoms["edit_list"], "fast_start": atoms["fast_start"]}
-
-
-def evaluate_loudness(ld, standard):
-    """Evaluate integrated loudness and strict true-peak ceiling against STANDARDS[standard]."""
-    lufs_t, tp_t, tol = STANDARDS[standard]
-    issues = []
-    if abs(ld["lufs"] - lufs_t) > tol:
-        issues.append(("FAIL", f"integrated loudness {ld['lufs']} LUFS, target {lufs_t} +-{tol} ({standard})"))
-    if ld["true_peak"] > tp_t:
-        issues.append(("FAIL", f"true peak {ld['true_peak']} dBTP exceeds ceiling {tp_t} dBTP"))
-    return issues
 
 
 def evaluate_timeline(tl):
