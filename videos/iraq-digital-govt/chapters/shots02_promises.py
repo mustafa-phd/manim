@@ -360,7 +360,7 @@ class S09IraqPass(ShotScene):
 
     def construct(self):
         plate_mob = _ch02_plate(
-            "ch08_10/s86_digital_sovereignty_center.jpg",
+            "s09_iraq_pass_microchip.jpg",
             darken=0.34,
             tint=0.28,
             focus=(0.48, 0.48),
@@ -1224,7 +1224,7 @@ class S16DigitalDinar(ShotScene):
 
     def construct(self):
         plate_mob = _ch02_plate(
-            "ch11_14/s101_central_bank_monetary.jpg",
+            "s16_digital_dinar_bank.jpg",
             darken=0.24,
             tint=0.30,
             focus=(0.50, 0.45),

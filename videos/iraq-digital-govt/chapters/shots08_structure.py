@@ -613,8 +613,6 @@ class S59WhereFrom(ShotScene):
 class S60BuiltOnTransferred(ShotScene):
     """Animated Interlocking Toothed Mechanical Gears (جهات قائمة vs مدموجة؟) over Baghdad institutional plate."""
 
-    RETIRED_LEGACY_PLATES = ("servers_corridor.jpg",)
-
     def construct(self):
         p = plate("ch11_14/s93_digital_transform_hub.jpg", darken=0.46, tint=0.44)
         grid = rtl_grid()

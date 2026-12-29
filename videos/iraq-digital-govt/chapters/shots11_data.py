@@ -278,8 +278,6 @@ class S87SensitiveTransfer(ShotScene):
 class S88FearNotTransfer(ShotScene):
     """Large animated circular 0% security gauge with rotating radar sweep & lock indicator."""
 
-    RETIRED_LEGACY_PLATES = ("padlock.jpg",)
-
     def construct(self):
         p = CH11_PLATES.plate(
             "datacenter.jpg",

@@ -124,7 +124,7 @@ class S37Timeline(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "ch11_14/s114_hundred_day_plan.jpg",
+            "s37_timeline_iraq_flag.jpg",
             focus=(0.5, 0.45),
             darken=0.20,
             tint=0.38,
@@ -502,8 +502,8 @@ class S40TwoStories(ShotScene):
         plate_mob = CH05_PLATES.plate2(
             "greenzone.jpg",
             focus=(0.5, 0.5),
-            darken=0.56,
-            tint=0.36,
+            darken=0.34,
+            tint=0.40,
             sat=0.84,
             blur=2.6,
             scrims=(("bottom", 0.90, 0.52), ("top", 0.88, 0.48)),
@@ -538,8 +538,8 @@ class S40TwoStories(ShotScene):
         )
 
         # Right half: Mohammed al-Darraji + smaller refined labels & live broadcast waveform
-        r_name = _ar_scaled("محمد الدراجي", size=27, color=TEAL, max_width=2.55, alignment="RIGHT")
-        r_tag = _ar_scaled("الرواية الأولى", size=22, color=TEAL, max_width=2.55, alignment="RIGHT")
+        r_name = _ar_scaled("محمد الدراجي", size=27, color=C.TEAL_LIGHT, max_width=2.55, alignment="RIGHT")
+        r_tag = _ar_scaled("الرواية الأولى", size=22, color=C.TEAL_LIGHT, max_width=2.55, alignment="RIGHT")
         r_text = _ar_scaled("تحضير سنة ونصف", size=22, color=CREAM, max_width=2.55, alignment="RIGHT")
         r_wave = _audio_waveform(self, TEAL, width=2.25, bars=9, phase_offset=0.0)
         r_note = rtl_stack(
@@ -555,13 +555,13 @@ class S40TwoStories(ShotScene):
 
         # Central VS conflict divider (clean uncircled typography between vertical rails)
         sep_top = _ch06_accent_rail(1.55, GOLD, width=0.035).set_fill(opacity=0.55)
-        vs_txt = bignum("VS", size=28, color=GOLD)
+        vs_txt = bignum("VS", size=28, color=C.GOLD_LIGHT)
         sep_bot = _ch06_accent_rail(1.55, GOLD, width=0.035).set_fill(opacity=0.55)
         sep = VGroup(sep_top, vs_txt, sep_bot).arrange(DOWN, buff=0.14)
 
         # Left half: Riyad al-Tamimi + smaller refined labels & live broadcast waveform
-        l_name = _ar_scaled("رياض التميمي", size=27, color=VIOLET, max_width=2.55, alignment="RIGHT")
-        l_tag = _ar_scaled("الرواية الثانية", size=22, color=VIOLET, max_width=2.55, alignment="RIGHT")
+        l_name = _ar_scaled("رياض التميمي", size=27, color=C.TEXT_LAVENDER, max_width=2.55, alignment="RIGHT")
+        l_tag = _ar_scaled("الرواية الثانية", size=22, color=C.TEXT_LAVENDER, max_width=2.55, alignment="RIGHT")
         l_text = _ar_scaled("حصة خدمات", size=22, color=CREAM, max_width=2.55, alignment="RIGHT")
         l_wave = _audio_waveform(self, VIOLET, width=2.25, bars=9, phase_offset=1.7)
         l_note = rtl_stack(
@@ -708,7 +708,7 @@ class S42VoteFirstMinister(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "ch11_14/s94_no_minister_no_budget.jpg",
+            "s42_vote_parliament_hall.jpg",
             focus=(0.5, 0.42),
             darken=0.22,
             tint=0.38,
@@ -894,10 +894,10 @@ class S44CvVerdict(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "ch08_10/s55_seven_directorates_org.jpg",
+            "s44_cv_verdict_modern_plaza.jpg",
             focus=(0.48, 0.48),
-            darken=0.56,
-            tint=0.38,
+            darken=0.34,
+            tint=0.42,
             sat=0.76,
             blur=2.4,
             scrims=(
@@ -920,7 +920,7 @@ class S44CvVerdict(ShotScene):
         )
 
         title_mob = _ar_scaled("هل تكفي الخبرة لقيادة التحول؟", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
-        speaker_name = _ar_scaled("محمد صاحب الدراجي — مناصب تنفيذية سابقة", size=26, color=GOLD, max_width=7.1, alignment="RIGHT")
+        speaker_name = _ar_scaled("محمد صاحب الدراجي — مناصب تنفيذية سابقة", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT")
         p1 = _bullet_scaled("رئيس هيئة التصنيع الحربي (أُلغيت لاحقاً)", CORAL, max_width=7.1, size=24)
         p2 = _bullet_scaled("مستشار رئيس الوزراء السوداني (2025)", TEAL, max_width=7.1, size=24)
 
@@ -945,7 +945,7 @@ class S44CvVerdict(ShotScene):
                 fill_opacity=0.95,
                 stroke_width=0,
             ).align_to(tr, RIGHT)
-            tg = _ar_scaled(tag, size=24, color=col, max_width=1.1, alignment="CENTER")
+            tg = _ar_scaled(tag, size=24, color=C.GOLD_LIGHT if col == GOLD else CREAM, max_width=1.1, alignment="CENTER")
             return rtl_row(lbl, VGroup(tr, fl), tg, buff=0.18), tg
 
         m_exp, _ = _meter_row("خبرة وزارية", 0.85, GOLD, "عالية")

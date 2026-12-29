@@ -887,6 +887,7 @@ def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass():
 def test_wave3b1_cues_script_parity_and_retention_beats():
     """Wave 3B-1: every RETENTION_BEATS key exists in CHxx_WORD_CUES and all phrases match script-round36.txt."""
     import importlib
+    pytest.importorskip("numpy")
     from components.cues import _normalize_ar_token
 
     ep_dir = CHAPTERS_DIR.parent
@@ -938,6 +939,7 @@ def test_wave3b1_cues_script_parity_and_retention_beats():
 
 def test_wave3b1_opening_timing_ch10_pre_motion_and_cued_motion_helper():
     """Wave 3B-1: S01Hook caps frame1_rt <= 0.50, S77 uses pre_motion, and _cine_cued runs motion only in animate_mode."""
+    pytest.importorskip("numpy")
     from components import shot_helpers
 
     # 1. S01Hook caps frame1_rt <= 0.50
@@ -1082,6 +1084,7 @@ def test_wave3b1_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monk
     assert "ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')" in ch10_src
 
     # 4. S124EndBridge clears all YOUTUBE_ENDSCREEN_SAFE_ZONES and preserves MIN_ACTIVE_DURATION >= 6.0
+    pytest.importorskip("manim")
     ep_dir = CHAPTERS_DIR.parent
     if str(ep_dir) not in sys.path:
         sys.path.insert(0, str(ep_dir))

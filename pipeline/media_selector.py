@@ -2797,7 +2797,7 @@ def audit_shot_photo_diversity(
         "unique_photos": unique_photos,
         "unique_photo_diversity_ratio": diversity_ratio,
         "min_diversity_ratio": float(min_diversity_ratio),
-        "passed": bool(diversity_ratio >= float(min_diversity_ratio)),
+        "passed": bool(diversity_ratio >= float(min_diversity_ratio) and len(cross_chapter_reused) == 0),
         "reused_photos": reused_photos,
         "cross_chapter_reused_photos": cross_chapter_reused,
         "cross_chapter_reuse_count": len(cross_chapter_reused),
@@ -2899,13 +2899,6 @@ def fetch_wikimedia_candidates(
     issues an 8K-filtered search (`filew:>7679`, higher `gsrlimit`) first and
     cleanly falls back to a standard high-res search if 8K search yields zero hits.
     """
-    try:
-        import requests  # noqa: F401
-    except ImportError as exc:
-        if raise_on_error:
-            raise RuntimeError(f"requests library unavailable: {exc}") from exc
-        logger.warning("Skipping Wikimedia search (requests unavailable): %s", exc)
-        return []
     api = "https://commons.wikimedia.org/w/api.php"
     if not is_url_allowed(api, allowed_domains):
         msg = f"Wikimedia API domain not in allowlist: {api}"
@@ -5918,6 +5911,8 @@ def preflight_media_manifest(
     strict_8k: bool = False,
     chapter: str | None = None,
     manifest_only: bool = False,
+    check_diversity: bool | None = None,
+    min_diversity_ratio: float = 0.90,
 ) -> dict:
     """Honest preflight audit of `assets/media_manifest.json` against schema, disk files, caps, denylist, and 4K/8K truthfulness.
 
@@ -5986,6 +5981,14 @@ def preflight_media_manifest(
                 manifest_only=manifest_only,
             )
 
+    eff_check_diversity = bool(check_unused and manifest_path is None and not chapter) if check_diversity is None else bool(check_diversity)
+    diversity_audit = (
+        audit_shot_photo_diversity(min_diversity_ratio=min_diversity_ratio)
+        if eff_check_diversity
+        else None
+    )
+    diversity_passed = True if diversity_audit is None else bool(diversity_audit.get("passed"))
+
     metadata_valid = (
         len(records) > 0
         and schema_audit["schema_uniform"]
@@ -6001,6 +6004,7 @@ def preflight_media_manifest(
         and not state["unused_paths"]
         and not state["dimension_drift_paths"]
         and not state["live_error_paths"]
+        and diversity_passed
     )
     manifest_4k_ready = (
         metadata_valid
@@ -6025,6 +6029,8 @@ def preflight_media_manifest(
         "schema_uniform": schema_audit["schema_uniform"],
         "legacy_field_paths": schema_audit["legacy_field_paths"],
         "schema_drift_paths": schema_audit["schema_drift_paths"],
+        "photo_diversity": diversity_audit,
+        "diversity_passed": diversity_passed,
         "verify_live": bool(verify_live),
         "strict_8k": bool(strict_8k),
         "strict_8k_passed": strict_8k_passed,

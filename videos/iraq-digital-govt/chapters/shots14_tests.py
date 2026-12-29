@@ -240,12 +240,6 @@ def _build_balance_scale(tilt_rad: float = -0.10) -> Group:
 class S111ThreeTests(ShotScene):
     """Animated 3-instrument test rig: calculator/ledger (1), legal gavel/statute (2), smartphone UI (3)."""
 
-    RETIRED_LEGACY_PLATES = (
-        "s111_test_transparent_account.jpg",
-        "s111_test_law_transparency.jpg",
-        "pexels_6282081.jpg",
-    )
-
     def construct(self):
         p = CH11_PLATES.plate(
             "s111_three_practical_tests.jpg",
@@ -294,11 +288,6 @@ class S111ThreeTests(ShotScene):
 
 class S112FeasibilityStudy(ShotScene):
     """Animated 133-page feasibility report stack & June 2026 dossier with live publication checklist."""
-
-    RETIRED_LEGACY_PLATES = (
-        "s112_feasibility_133_pages.jpg",
-        "s112_draft_law_signing.jpg",
-    )
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -584,8 +573,6 @@ class S115DraftMustSettle(ShotScene):
 class S116DataAndResearchers(ShotScene):
     """Direct unboxed citizen data-shield & researcher protection diagram feeding 3 legal safeguard rows."""
 
-    RETIRED_LEGACY_PLATES = ("ch08_10/servers_corridor.jpg",)
-
     def construct(self):
         p = CH11_PLATES.plate(
             "pexels_17155842.jpg",
@@ -642,8 +629,6 @@ class S116DataAndResearchers(ShotScene):
 
 class S117PrepareNotPublish(ShotScene):
     """Animated sealed-envelope vs unpublished-locked-document contrast."""
-
-    RETIRED_LEGACY_PLATES = ("s117_prepare_not_publish.jpg",)
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -1334,7 +1319,6 @@ class S124EndBridge(ShotScene):
 
     ENDSCREEN_ZONES = YOUTUBE_ENDSCREEN_SAFE_ZONES
     MIN_ACTIVE_DURATION = 6.0
-    RETIRED_OVERLAY_PHOTO = "pexels_744461.jpg"
 
     def build(self):
         p = CH11_PLATES.plate(
