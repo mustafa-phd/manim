@@ -1638,7 +1638,7 @@ class S07NameShrink(ShotScene):
             weight=NORMAL,
         )
         parl_l2 = _portrait_ar_line(
-            "علوم وتكنولوجيا ضمن التسمية",
+            "علوم وتكنولوجيا",
             size=28,
             color=C.TEAL_LIGHT,
             max_width=col_w,

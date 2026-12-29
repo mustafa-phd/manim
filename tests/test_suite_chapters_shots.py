@@ -1309,3 +1309,34 @@ def test_wave34f3_all_14_chapters_ast_facts_hygiene_and_pct_value():
     assert ed_res["ok"] is True, ed_res["violations"]
 
 
+def test_ch01_s07_no_onscreen_within_naming_phrase_and_narration_intact():
+    """Guard against 'ضمن التسمية' appearing on screen in S07NameShrink or any chapter shot."""
+    forbidden_onscreen = "ضمن التسمية"
+    for shot_path in SHOT_FILES:
+        tree = ast.parse(shot_path.read_text(encoding="utf-8"), filename=str(shot_path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                assert forbidden_onscreen not in node.value, (
+                    f"{shot_path.name}:L{node.lineno} must not display {forbidden_onscreen!r} on screen"
+                )
+
+    ch01_tree = ast.parse((CHAPTERS_DIR / "shots01_opening.py").read_text(encoding="utf-8"))
+    s07_cls = next(
+        n for n in ch01_tree.body if isinstance(n, ast.ClassDef) and n.name == "S07NameShrink"
+    )
+    s07_strings = [
+        node.value
+        for node in ast.walk(s07_cls)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    ]
+    assert "علوم وتكنولوجيا" in s07_strings, "S07NameShrink must keep 'علوم وتكنولوجيا' on screen"
+
+    # Spoken narration and cues must remain untouched
+    script = (EPISODE_DIR / "script-round36.txt").read_text(encoding="utf-8")
+    assert "الاقتصاد الرقمي والحوكمة والعلوم والتكنولوجيا" in script
+    drivers_src = DRIVERS_FILE.read_text(encoding="utf-8")
+    assert "('s07.keep', 'الاقتصاد الرقمي والحوكمة'" in drivers_src
+    assert "('s07.drop1', 'والعلوم'" in drivers_src
+
+
+
