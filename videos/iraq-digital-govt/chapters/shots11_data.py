@@ -43,6 +43,7 @@ from chapters._helpers import (
     ar,
     cine_linear_hud as cine,
     framed_portrait_clean,
+    iraq_pass_phone as _build_iraq_pass_phone,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
@@ -55,7 +56,6 @@ from components.layout import (
     counter_num as _counter_num,
     direct_icon as _direct_icon,
     editorial_line as _editorial_line,
-    iraq_pass_phone as _build_iraq_pass_phone,
     mark_lint_ignore as _mark_lint_ignore,
     mini_meter as _mini_meter,
     play_live_beats as _play_live_beats,
@@ -491,11 +491,10 @@ class S90OneRoofOneApp(ShotScene):
 
         # RIGHT: Custom high-detail Iraq Pass smartphone UI mockup
         phone = _build_iraq_pass_phone(
-            width=3.05,
-            height=4.18,
+            width=2.12,
+            height=4.20,
             accent=TEAL,
             status_color=TEAL,
-            title_text="عراق باس",
         )
 
         # CENTER: 3 animated stream feed connectors into the phone
@@ -572,11 +571,10 @@ class S91DraftOnly(ShotScene):
 
         # RIGHT: Concrete Iraq Pass smartphone mockup with generous inner bezel padding + single-line label
         phone = _build_iraq_pass_phone(
-            width=3.28,
-            height=3.65,
+            width=1.92,
+            height=3.72,
             accent=C.TEAL_LIGHT,
             status_color=TEAL,
-            title_text="عراق باس",
             show_qr=False,
         )
         r_ttl = fit_arabic_text(
