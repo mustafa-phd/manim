@@ -575,9 +575,9 @@ class S81CommissionCap(ShotScene):
         # LEFT (Secondary): True-3D Horizontal RTL Bar Chart
         chart = bar_chart_rtl(
             [
-                ("محلي · كي", 1.0, "1%", C.TEAL_LIGHT),
-                ("دولي · أدنى", 2.0, "2%", C.GOLD_LIGHT),
-                ("دولي أعلى", 2.75, "2.75%", "#FFC8D4"),
+                ("محلي · كي", 1.0, QI_LOCAL_COMMISSION_PCT, C.TEAL_LIGHT),
+                ("دولي · أدنى", 2.0, QI_INTL_COMMISSION_LOW_PCT, C.GOLD_LIGHT),
+                ("دولي أعلى", 2.75, QI_INTL_COMMISSION_HIGH_PCT, "#FFC8D4"),
             ],
             max_value=3.5,
             width=4.70,
@@ -894,7 +894,7 @@ class S81eAlternatives(ShotScene):
             title_size=62,
         )
 
-        intl_range = f"{ar_numeric_expr('2%')}–{ar_numeric_expr('2.75%')}"
+        intl_range = f"{ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)}–{ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}"
         mini_range = f"{ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')}"
 
         def _channel_row(
