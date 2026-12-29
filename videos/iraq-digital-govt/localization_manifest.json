@@ -27,8 +27,8 @@
     },
     {
       "index": 3,
-      "timestamp": "03:36",
-      "start_seconds": 216,
+      "timestamp": "03:35",
+      "start_seconds": 215,
       "title_ar": "السحابة الوطنية",
       "title_en": "National Cloud"
     },
@@ -41,15 +41,15 @@
     },
     {
       "index": 5,
-      "timestamp": "07:06",
-      "start_seconds": 426,
+      "timestamp": "07:07",
+      "start_seconds": 427,
       "title_ar": "موازنة 2025",
       "title_en": "2025 Budget"
     },
     {
       "index": 6,
-      "timestamp": "09:37",
-      "start_seconds": 577,
+      "timestamp": "09:38",
+      "start_seconds": 578,
       "title_ar": "ولادة الوزارة",
       "title_en": "Birth of the Ministry"
     },
@@ -83,8 +83,8 @@
     },
     {
       "index": 11,
-      "timestamp": "22:53",
-      "start_seconds": 1373,
+      "timestamp": "22:54",
+      "start_seconds": 1374,
       "title_ar": "صراع الصلاحيات",
       "title_en": "Power Struggle"
     },
@@ -125,8 +125,8 @@
     },
     {
       "index": 3,
-      "timestamp": "03:36",
-      "start_seconds": 216,
+      "timestamp": "03:35",
+      "start_seconds": 215,
       "title": "National Cloud"
     },
     {
@@ -137,14 +137,14 @@
     },
     {
       "index": 5,
-      "timestamp": "07:06",
-      "start_seconds": 426,
+      "timestamp": "07:07",
+      "start_seconds": 427,
       "title": "2025 Budget"
     },
     {
       "index": 6,
-      "timestamp": "09:37",
-      "start_seconds": 577,
+      "timestamp": "09:38",
+      "start_seconds": 578,
       "title": "Birth of the Ministry"
     },
     {
@@ -173,8 +173,8 @@
     },
     {
       "index": 11,
-      "timestamp": "22:53",
-      "start_seconds": 1373,
+      "timestamp": "22:54",
+      "start_seconds": 1374,
       "title": "Power Struggle"
     },
     {
@@ -196,7 +196,7 @@
       "title": "Three Practical Tests"
     }
   ],
-  "chapters_en_text": "00:00 Intro\n02:00 The Goals\n03:36 National Cloud\n04:30 The Math\n07:06 2025 Budget\n09:37 Birth of the Ministry\n12:56 Vote & 2027 Budget\n16:40 Ministry Structure\n18:25 Research Authority Crisis\n20:10 Transaction Test\n22:53 Power Struggle\n24:11 Ministry Supporters\n25:27 GTMI 2025 Index\n27:11 Three Practical Tests",
+  "chapters_en_text": "00:00 Intro\n02:00 The Goals\n03:35 National Cloud\n04:30 The Math\n07:07 2025 Budget\n09:38 Birth of the Ministry\n12:56 Vote & 2027 Budget\n16:40 Ministry Structure\n18:25 Research Authority Crisis\n20:10 Transaction Test\n22:54 Power Struggle\n24:11 Ministry Supporters\n25:27 GTMI 2025 Index\n27:11 Three Practical Tests",
   "captions_sync": {
     "ok": true,
     "ar_cue_count": 403,

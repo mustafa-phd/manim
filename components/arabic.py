@@ -566,10 +566,11 @@ def _nest_marks(mob, size):
 
 def _legacy_glyph_map(original, stripped, size, color, kw):
     """Glyph indices of the diacritic-bearing render -> stripped render."""
-    from manim import BOLD, MarkupText
+    from manim import MarkupText
 
     kw_copy = dict(kw)
-    weight = kw_copy.pop("weight", BOLD)
+    raw_weight = kw_copy.pop("weight", None)
+    weight = _manim_weight_for_kufi(_kufi_weight_name(raw_weight, size=size))
     ref = MarkupText(escape(original), font=AR_FONT, weight=weight,
                      font_size=size, color=color, **kw_copy)
 
@@ -762,8 +763,8 @@ def ar_decimal_number(
 
 
 def _ar_single_line(text, effective_size, color, allow_latin, keep_diacritics, kw):
-    """Render a single Arabic line via MarkupText with Noto Kufi mark nesting."""
-    from manim import BOLD, MarkupText
+    """Render a single Arabic line via MarkupText with Noto Kufi mark nesting and tier-aware weight."""
+    from manim import MarkupText
 
     if color is not None:
         color = _BODY_ACCENT_APCA_LIFT.get(str(color).strip().upper(), color)
@@ -776,7 +777,9 @@ def _ar_single_line(text, effective_size, color, allow_latin, keep_diacritics, k
     )
     shown = prepared if keep_diacritics else _DIACRITICS.sub("", prepared)
     kw_copy = dict(kw)
-    weight = kw_copy.pop("weight", BOLD)
+    raw_weight = kw_copy.pop("weight", None)
+    kufi_weight = _kufi_weight_name(raw_weight, size=effective_size)
+    weight = _manim_weight_for_kufi(kufi_weight)
     mob = MarkupText(escape(shown), font=AR_FONT, weight=weight, font_size=effective_size, color=color, **kw_copy)
     if len(mob) == 0 or mob.width == 0:
         raise ValueError(f"Arabic text rendered empty: {text!r}")
@@ -788,6 +791,7 @@ def _ar_single_line(text, effective_size, color, allow_latin, keep_diacritics, k
     mob.source_text = prepared
     mob._base_font_size = effective_size
     mob._effective_font_size = effective_size
+    mob._kufi_weight = kufi_weight
     mob._orig_height = float(mob.height)
     mob._orig_width = float(mob.width)
     return mob
@@ -1010,11 +1014,45 @@ _MANIM_WEIGHT_TO_KUFI = {
 }
 
 
-def _kufi_weight_name(weight) -> str:
-    raw = str(weight or "Bold").strip()
+_KUFI_TO_MANIM_WEIGHT = {
+    "Thin": "THIN",
+    "ExtraLight": "ULTRALIGHT",
+    "Light": "LIGHT",
+    "Regular": "NORMAL",
+    "Medium": "MEDIUM",
+    "SemiBold": "SEMIBOLD",
+    "Bold": "BOLD",
+    "ExtraBold": "ULTRABOLD",
+    "Black": "HEAVY",
+}
+
+
+def _default_kufi_weight(size: float | int | None) -> str:
+    """Resolve canonical Noto Kufi Arabic weight from font size so body/secondary text uses
+    lighter Regular/Medium weights rather than Bold parity with headings."""
+    if size is None:
+        return "Bold"
+    pt = float(size)
+    if pt <= float(SIZE.body):
+        return "Regular"
+    if pt < float(SIZE.h2):
+        return "Medium"
+    return "Bold"
+
+
+def _manim_weight_for_kufi(weight_name: str) -> str:
+    """Map a canonical Noto Kufi Arabic weight name to a Pango/Manim weight constant string."""
+    return _KUFI_TO_MANIM_WEIGHT.get(str(weight_name), "BOLD")
+
+
+def _kufi_weight_name(weight=None, *, size: float | int | None = None) -> str:
+    """Resolve a Noto Kufi Arabic weight name, defaulting secondary/body sizes to Regular/Medium."""
+    if weight is None or not str(weight).strip():
+        return _default_kufi_weight(size)
+    raw = str(weight).strip()
     if raw in _KUFI_WEIGHT_FILES:
         return raw
-    return _MANIM_WEIGHT_TO_KUFI.get(raw.upper(), "Bold")
+    return _MANIM_WEIGHT_TO_KUFI.get(raw.upper(), _default_kufi_weight(size))
 
 
 @lru_cache(maxsize=4096)
@@ -1107,7 +1145,7 @@ def ar_paragraph(
         normalize_digits=True,
         isolate_bidi=True,
     )
-    weight_name = _kufi_weight_name(kw.get("weight", "Bold"))
+    weight_name = _kufi_weight_name(kw.get("weight"), size=effective_size)
     words = [w for w in re.split(r"[ \t\r\n]+", prepared) if w]
 
     def _est_w(candidate: str) -> float:

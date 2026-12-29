@@ -288,11 +288,11 @@ def _bidi_range_group(start: str, sep: str, end: str, *, size: float, color: str
 
 
 def _bidi_signed_group(sign: str, value: str, *, size: float, color: str) -> VGroup:
-    """BiDi-immune RTL signed numeral: sign strictly on RIGHT of digits, away from Arabic units on LEFT."""
+    """BiDi-immune signed numeral: sign placed visually LEFT of digits (`+1.8`, never `1.8+`)."""
     val_mob = _lift_thousands_comma(_num_markup(value, size=size, color=color), value)
     sign_mob = _num_markup(sign, size=size, color=color)
     buff = max(0.04, min(0.12, float(val_mob.height) * 0.10))
-    grp = VGroup(val_mob, sign_mob).arrange(RIGHT, buff=buff)
+    grp = VGroup(sign_mob, val_mob).arrange(RIGHT, buff=buff)
     sign_mob.match_y(val_mob)
     grp.sign_mob = sign_mob
     grp.value_mob = val_mob
@@ -374,7 +374,7 @@ def pct_mark(height, color=GOLD, bg=C.BG):
 
 
 def pct_num(text, size=138, color=GOLD, bg=C.BG):
-    """BiDi-immune percentage: % explicitly placed visually LEFT of its digits."""
+    """BiDi-immune percentage in natural reading order: digits LEFT, `%` RIGHT (`0%`, never `%0`)."""
     safe_color = _text_color(color, bg) if bg is not None else color
     clean = str(text).replace("%", "").replace("٪", "").strip()
     if not clean:
@@ -382,7 +382,14 @@ def pct_num(text, size=138, color=GOLD, bg=C.BG):
     digits = bignum(clean, size=size, color=safe_color, bg=bg)
     mark = pct_mark(digits.height * 0.92, safe_color, bg=bg)
     buff = max(0.06, min(0.18, digits.height * 0.14))
-    return VGroup(mark, digits).arrange(RIGHT, buff=buff)
+    grp = VGroup(digits, mark).arrange(RIGHT, buff=buff)
+    mark.match_y(digits)
+    grp.digits_mob = digits
+    grp.mark_mob = mark
+    grp.source_text = f"{clean}%"
+    grp._base_font_size = float(getattr(digits, "_base_font_size", size))
+    grp._effective_font_size = float(getattr(digits, "_effective_font_size", size))
+    return grp
 
 
 def _render_metric_value(value, size, color, *, is_percent=False, bg=C.BG):

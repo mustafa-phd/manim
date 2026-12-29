@@ -2355,7 +2355,7 @@ def test_apca_thresholds_alignment_and_ast_typography_rules(tmp_path: Path):
         "class S01Bad(ShotScene):\n    def construct(self):\n"
         "        a = DecimalNumber(5, mob_class=Text)\n"
         "        b = ar_title('عنوان', max_width=11.2)\n"
-        "        c = bignum('10%', size=30)\n",
+        "        c = bignum('10%', size=18)\n",
         encoding="utf-8",
     )
     bad_ast = qc_local.audit_static_scene_and_rtl_ast(episode_dir=bad_ep, repo_root=tmp_path)
@@ -2363,7 +2363,7 @@ def test_apca_thresholds_alignment_and_ast_typography_rules(tmp_path: Path):
     joined_bad = "\n".join(bad_ast["violations"])
     assert "DecimalNumber(..., mob_class=Text)" in joined_bad
     assert "max_width=11.2 exceeds 10.4" in joined_bad
-    assert "bignum() size=30 < 38pt" in joined_bad
+    assert f"bignum() size=18 < {tok.MIN_FONT_SIZE}pt" in joined_bad
 
     ok_ep = tmp_path / "videos" / "ok_ep"
     (ok_ep / "chapters").mkdir(parents=True)

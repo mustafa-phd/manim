@@ -535,9 +535,11 @@ def test_primary_greater_than_secondary_visual_and_typography_hierarchy():
     compact_3d = radial_gauge_3d(0.65, subtitle="مقارنة", size="compact")
     assert hero_3d.ring.width > compact_3d.ring.width * 1.35
 
-    # 2. Word & typography font-size hierarchy (never primary <= secondary)
-    assert enforce_typography_hierarchy(38, 38) == (42, 38)
-    assert enforce_typography_hierarchy(44, 50) == (44, 40)
+    # 2. Word & typography font-size hierarchy (never primary <= secondary, secondary <= 2/3 primary)
+    p1, s1 = enforce_typography_hierarchy(38, 38)
+    assert p1 > s1 and s1 <= p1 * (2.0 / 3.0) + 1e-6
+    p2, s2 = enforce_typography_hierarchy(44, 50)
+    assert p2 > s2 and s2 <= p2 * (2.0 / 3.0) + 1e-6
 
     _ml, val_mob, unit_mob = build_inline_metric_unit("590", "قرار وزاري", value_size=56, unit_size=38)
     assert eff_pt(val_mob) > eff_pt(unit_mob)
@@ -1700,9 +1702,106 @@ def test_bidi_numeric_ranges_signs_floor_and_decimal_font():
 
     assert ar_numeric_markup("25", size=24)._effective_font_size >= MIN_FONT_SIZE
     assert bignum("25", size=24)._effective_font_size >= MIN_FONT_SIZE
-
     for dn in (ar_decimal_number(42, size=48), counter_num(100, size=48)):
         assert len(dn.submobjects) > 0
         assert all(getattr(m, "font", None) == AR_FONT for m in dn.submobjects)
         dn.set_value(88)
         assert all(getattr(m, "font", None) == AR_FONT for m in dn.submobjects)
+
+
+def test_wave34f1_typography_bidi_3d_episode_facts_and_brand_copy():
+    """Headless-safe Wave 34F-1 verification: <=2/3 typography scale, lighter body weights,
+    WCAG 3.0/2.2 contrast, BiDi order, zero-fill bar, boxless smartphone_mockup, 3D exports,
+    canonical episode facts, and Commercis copy alignment."""
+    import ast
+    import math
+    import re
+    import sys
+
+    from components import arabic as ar_mod
+    from components import tokens as tok
+
+    # 1. Global typography scale: secondary tokens strictly <= 2/3 of paired primary headings
+    for sec_name in ("body", "caption", "footnote"):
+        sec_pt = getattr(tok.SIZE, sec_name)
+        assert sec_pt >= tok.MIN_FONT_SIZE
+        for pri_name in ("card_title", "h1", "headline", "subhead"):
+            pri_pt = getattr(tok.SIZE, pri_name)
+            assert sec_pt / pri_pt <= (2.0 / 3.0) + 1e-6, f"{sec_name}({sec_pt}) / {pri_name}({pri_pt}) > 2/3"
+            hier = tok.validate_wcag30_hierarchy(pri_pt, sec_pt, focal_groups=2)
+            assert hier["ok"] is True, hier["violations"]
+
+    # Flat 38pt next to 46pt/52pt is rejected by validate_wcag30_hierarchy
+    assert tok.validate_wcag30_hierarchy(46, 38)["ok"] is False
+    assert tok.validate_wcag30_hierarchy(52, 38)["ok"] is False
+
+    # enforce_typography_hierarchy enforces <= 2/3 ratio
+    pri_e, sec_e = tok.enforce_typography_hierarchy(46, 38)
+    assert sec_e / pri_e <= (2.0 / 3.0) + 1e-6 and pri_e >= sec_e + tok.SCALE_HIERARCHY.min_font_step
+
+    # Lighter body weights via _kufi_weight_name
+    assert ar_mod._kufi_weight_name(None, size=tok.SIZE.body) == "Regular"
+    assert ar_mod._kufi_weight_name(None, size=tok.SIZE.caption) == "Regular"
+    assert ar_mod._kufi_weight_name(None, size=tok.SIZE.footnote) == "Regular"
+    assert ar_mod._kufi_weight_name(None, size=34) == "Medium"
+    assert ar_mod._kufi_weight_name(None, size=tok.SIZE.card_title) == "Bold"
+    assert ar_mod._kufi_weight_name(None, size=tok.SIZE.headline) == "Bold"
+
+    # WCAG 3.0 APCA (|Lc| >= 75 body, >= 60 large) + WCAG 2.2 AA/AAA on all token tiers
+    token_checks = tok.validate_typography_token_contrast()
+    assert len(token_checks) >= 80
+
+    # 2. BiDi numeric order (0% not %0, +1.8 not 1.8+) and zero-fill progress_bar_rtl
+    repo_root = Path(__file__).resolve().parents[1]
+    badges_src = (repo_root / "components" / "badges.py").read_text(encoding="utf-8")
+    assert "VGroup(sign_mob, val_mob).arrange(RIGHT" in badges_src
+    assert "VGroup(digits, mark).arrange(RIGHT" in badges_src
+
+    charts_src = (repo_root / "components" / "charts.py").read_text(encoding="utf-8")
+    assert "clamped = max(0.0, min(1.0, float(frac)))" in charts_src
+    assert "if clamped <= 1e-4:" in charts_src
+
+    # 3. smartphone_mockup has no outer_ring Circle wrapping icon_mob
+    layout_src = (repo_root / "components" / "layout.py").read_text(encoding="utf-8")
+    layout_tree = ast.parse(layout_src)
+    sm_fn = next(n for n in layout_tree.body if isinstance(n, ast.FunctionDef) and n.name == "smartphone_mockup")
+    sm_src = ast.get_source_segment(layout_src, sm_fn) or ""
+    assert "outer_ring" not in sm_src
+
+    # 4. Shared true-3D dossier_3d (1:1.414) & bank_card_3d (1.586:1) exports
+    td_src = (repo_root / "components" / "three_d.py").read_text(encoding="utf-8")
+    td_tree = ast.parse(td_src)
+    td_defs = {n.name for n in td_tree.body if isinstance(n, ast.FunctionDef)}
+    assert {"dossier_3d", "bank_card_3d"}.issubset(td_defs)
+    assert "A4_PORTRAIT_ASPECT = math.sqrt(2.0)" in td_src
+    assert "ID1_CARD_ASPECT = 85.60 / 53.98" in td_src
+    assert abs(math.sqrt(2.0) - 1.41421356) < 1e-5
+    assert abs((85.60 / 53.98) - 1.5857725) < 1e-5
+
+    # 5. Canonical episode facts exports
+    ep_dir = str(repo_root / "videos" / "iraq-digital-govt")
+    if ep_dir not in sys.path:
+        sys.path.insert(0, ep_dir)
+    import episode_facts as ef
+
+    assert ef.GTMI_SAUDI_SCORE == 99.64 and ef.GTMI_SAUDI_SCORE_AR == "99.64"
+    assert ef.GTMI_JORDAN_SCORE == 91.40 and ef.GTMI_JORDAN_SCORE_AR == "91.40"
+    assert ef.DATA_GOVERNANCE_COMMITTEE_AR == "اللجنة العليا للتحول الرقمي والذكاء الاصطناعي"
+    assert ef.DATA_GOVERNANCE_FRAMEWORK_AR == "الإطار الوطني لحوكمة البيانات"
+    assert ef.ALDARRAJI_ADVISOR_TENURE_AR == "2022–2025"
+
+    # 6. Brand terminology alignment (Commercis, zero non-standard Arabic letters, zero غوغل)
+    copy_files = (
+        repo_root / "videos" / "iraq-digital-govt" / "script-round36.txt",
+        repo_root / "videos" / "iraq-digital-govt" / "verification-round36.md",
+        repo_root / "videos" / "iraq-digital-govt" / "script_segments.json",
+        repo_root / "videos" / "iraq-digital-govt" / "captions" / "captions.ar.srt",
+        repo_root / "videos" / "iraq-digital-govt" / "captions" / "captions.ar.vtt",
+        repo_root / "videos" / "iraq-digital-govt" / "captions" / "captions.ar.ttml",
+    )
+    for cf in copy_files:
+        txt = cf.read_text(encoding="utf-8")
+        assert "Commercis" in txt, f"{cf.name} missing canonical English 'Commercis'"
+        assert not re.search(r"(?<!وو)كوميرسيس|(?<!وو)كومرسيس|(?<!وو)كوميرس\b", txt), f"{cf.name} still has Arabic Commercis transliteration"
+        assert not re.search(r"[پچگژڤ]", txt), f"{cf.name} contains non-standard Arabic letter"
+        assert "غوغل" not in txt, f"{cf.name} contains forbidden 'غوغل'"
