@@ -206,6 +206,7 @@ class S87SensitiveTransfer(ShotScene):
         )
 
         body = rtl_row(vault_col, pipes_stack, streams, buff=0.24)
+        streams.match_y(vault_3d)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         fg_pkts = VGroup()
         for idx, (col, row_m) in enumerate(zip(pipe_colors, streams.rows)):
@@ -309,7 +310,14 @@ class S88FearNotTransfer(ShotScene):
 
         left_stack = rtl_stack(pt1, pt2, buff=0.38, aligned_edge=RIGHT)
         divider = _v_divider(height=max(right_rig.height, left_stack.height), color=GOLD, opacity=0.45)
-        body = split_columns(right_rig, left_stack, buff=0.48, aligned_edge=ORIGIN, divider=divider)
+        body = split_columns(
+            right_rig,
+            left_stack,
+            buff=0.48,
+            aligned_edge=ORIGIN,
+            divider=divider,
+            align_y_target=law_gauge.ring,
+        )
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -542,6 +550,8 @@ class S90OneRoofOneApp(ShotScene):
         )
         right_col = rtl_stack(ip_lbl, points, buff=0.28, aligned_edge=RIGHT)
         body = rtl_row(right_col, feed_stack, phone_rig, buff=0.22)
+        right_col.match_y(phone)
+        feed_stack.match_y(phone)
         g.place_in_body(body, header_mob=hdr, gap=0.28)
         cine(
             self,
