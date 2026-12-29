@@ -448,6 +448,7 @@ def test_wave30b_export_profile_qc_constrained_vbr_and_delivery_concat():
                 {
                     "codec_type": "video",
                     "codec_name": "hevc" if hdr else "h264",
+                    "codec_tag_string": "hvc1" if hdr else "avc1",
                     "profile": "Main 10" if hdr else "High",
                     "level": level,
                     "width": width, "height": height, "avg_frame_rate": "60/1", "r_frame_rate": "60/1",
@@ -502,6 +503,14 @@ def test_wave30b_export_profile_qc_constrained_vbr_and_delivery_concat():
     assert res_160["ok"], f"Expected 160 Mbps 8K60 HDR encode to pass 2026 330 Mbps ceiling: {res_160['violations']}"
     assert not qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 0.4, hdr=True), profile="youtube-8k60")[1]["ok"]
     assert not qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 350.0, hdr=True), profile="youtube-8k60")[1]["ok"]
+    # Missing codec_tag_string must FAIL strict hvc1 enforcement on youtube-8k60
+    no_tag_probe = _mk_probe(7680, 4320, 186, 12.0, hdr=True)
+    no_tag_probe["streams"][0].pop("codec_tag_string", None)
+    _, res_no_tag = qc_core.evaluate_export_encoding(
+        no_tag_probe, profile="youtube-8k60", keyframe_info=ok_keyframes, container_info=ok_container,
+    )
+    assert not res_no_tag["ok"] and any("video_tag" in v for v in res_no_tag["violations"])
+
     _, res_pc = qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 12.0, hdr=True, color_range="pc"), profile="youtube-8k60")
     assert not res_pc["ok"] and any("color_range" in v for v in res_pc["violations"])
     _, res_drift = qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 12.0, hdr=True, a_dur=62.02), profile="youtube-8k60")
@@ -703,25 +712,26 @@ def test_wave30h_audio_containment_cli_parity_stereo_wav_and_mezzanine_isolation
             music_path=in_music, timeline_path=tl_escape, voice_pcm=True, base_dir=sandbox,
         )
 
-    # 2. build_finalize_cmd <-> build_arg_parser() parity (zero SystemExit(2) mismatches)
-    fin_cmd = audio_master.build_finalize_cmd(
-        video_path=vid,
-        voice_path=raw_pcm,
-        out_path=out_ok,
-        music_path=in_music,
-        timeline_path=tl_escape,
-        profile="facebook-1080p60",
-        codec="h264",
-        crf=18,
-        preset="slow",
-        tolerance_frames=3,
-        base_dir=sandbox,
-        tts_mastering=True,
-        voice_pcm=True,
-        export_stems_dir=sandbox / "stems",
-    )
+    # 2. build_arg_parser() finalize CLI parity (build_finalize_cmd pruned in Wave 31A)
+    assert not hasattr(audio_master, "build_finalize_cmd")
     parser = audio_master.build_arg_parser()
-    parsed = parser.parse_args(fin_cmd[3:])
+    parsed = parser.parse_args([
+        "finalize",
+        "--video", str(vid),
+        "--voice", str(raw_pcm),
+        "--out", str(out_ok),
+        "--music", str(in_music),
+        "--timeline", str(tl_escape),
+        "--profile", "facebook-1080p60",
+        "--codec", "h264",
+        "--crf", "18",
+        "--preset", "slow",
+        "--tolerance-frames", "3",
+        "--base-dir", str(sandbox.resolve()),
+        "--tts-mastering",
+        "--voice-pcm",
+        "--export-stems-dir", str(sandbox / "stems"),
+    ])
     assert parsed.command == "finalize"
     assert parsed.codec == "h264"
     assert parsed.crf == 18
@@ -1160,6 +1170,7 @@ def test_wave34g_bt709_color_range_concat_qc_and_publish_enforcement(
         v_stream = {
             "codec_type": "video",
             "codec_name": "hevc" if hdr else "h264",
+            "codec_tag_string": "hvc1" if hdr else "avc1",
             "profile": "Main 10" if hdr else "High",
             "level": 186 if hdr else 62,
             "width": 7680, "height": 4320, "r_frame_rate": "60/1", "avg_frame_rate": "60/1",
@@ -1239,13 +1250,14 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
         input_color_space="bt709", input_color_range="pc",
     )
     vf_pq = cmd_pq[cmd_pq.index("-vf") + 1]
-    assert "zscale=" in vf_pq and "rin=full" in vf_pq and "p=bt2020:t=smpte2084:m=bt2020nc:r=limited:npl=203" in vf_pq
+    assert "zscale=" in vf_pq and "rin=full" in vf_pq and "p=bt2020:t=smpte2084:m=bt2020nc:r=limited:c=topleft:npl=203" in vf_pq
     assert "format=yuv420p10le" in vf_pq
     assert cmd_pq[cmd_pq.index("-c:v") + 1] == "libx265"
     assert cmd_pq[cmd_pq.index("-profile:v") + 1] == "main10"
     assert cmd_pq[cmd_pq.index("-tag:v") + 1] == "hvc1"
     x265_pq = cmd_pq[cmd_pq.index("-x265-params") + 1]
     assert "hdr10=1" in x265_pq and "master-display=" in x265_pq and "max-cll=" in x265_pq
+    assert "chromaloc=2" in x265_pq and "aud=1" in x265_pq
     assert "colorprim=bt2020" in x265_pq and "transfer=smpte2084" in x265_pq and "colormatrix=bt2020nc" in x265_pq
 
     cmd_hlg = audio_master.build_export_profile_cmd(
@@ -1275,8 +1287,12 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
     if not (shutil.which("ffmpeg") and shutil.which("ffprobe") and audio_master.ffmpeg_supports_zscale() and audio_master.ffmpeg_supports_libx265()):
         pytest.skip("FFmpeg with zscale + libx265 required for empirical HDR encode verification")
 
+    def _run_ffmpeg(cmd: list[str], *, timeout: int = 60) -> None:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        assert proc.returncode == 0, f"ffmpeg failed (rc={proc.returncode}):\n{proc.stderr}"
+
     src_sdr = tmp_path / "src_bt709.mp4"
-    subprocess.run(
+    _run_ffmpeg(
         [
             "ffmpeg", "-hide_banner", "-y",
             "-f", "lavfi", "-i", "testsrc2=s=320x180:r=60:d=1",
@@ -1285,7 +1301,7 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
             "-c:a", "aac", "-ar", "48000", "-ac", "2", "-shortest", str(src_sdr),
         ],
-        check=True, capture_output=True, timeout=30,
+        timeout=30,
     )
 
     # Encode 1s BT.2100-3 PQ (scaled to 320x180 for fast test speed while exercising exact zscale + libx265 pipeline)
@@ -1295,14 +1311,14 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
     )
     out_pq = tmp_path / "out_bt2100_pq.mp4"
     v_args_pq = audio_master._build_x265_video_args(preset="ultrafast", gop_frames=120, spec=yt_pq, crf=28)
-    subprocess.run(
+    _run_ffmpeg(
         [
             "ffmpeg", "-hide_banner", "-y", "-i", str(src_sdr),
             "-vf", vf_hdr_pq, *v_args_pq, "-pix_fmt", "yuv420p10le", *audio_master.BT2100_3_PQ_COLOR_FLAGS,
             "-c:a", "aac", "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
             "-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets", "-shortest", str(out_pq),
         ],
-        check=True, capture_output=True, timeout=60,
+        timeout=60,
     )
     probe_pq = json.loads(
         subprocess.check_output(
@@ -1321,9 +1337,11 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
     assert v_pq["field_order"] == "progressive"
 
     # Verify SMPTE ST 2086 static mastering display & content light level SEI metadata on PQ bitstream
-    hdr_meta = audio_master.probe_hdr_static_metadata(out_pq)
-    assert hdr_meta["has_mastering_display"] is True
-    assert hdr_meta["has_content_light_level"] is True
+    from pipeline import qc_core
+    hdr_side_data = qc_core.probe_frame0_hdr_side_data(out_pq)
+    sd_types = [str(s.get("side_data_type") or "").lower() for s in hdr_side_data]
+    assert any("mastering display" in t for t in sd_types)
+    assert any("content light level" in t for t in sd_types)
 
     # Verify explicit optimal stack & excluded standards (IMF SMPTE ST 2067-204 & ADM ITU-R BS.2076-3 excluded)
     assert "SMPTE ST 2067-204" in audio_master.EXCLUDED_DELIVERY_STANDARDS
@@ -1340,14 +1358,14 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
     )
     out_hlg = tmp_path / "out_bt2100_hlg.mp4"
     v_args_hlg = audio_master._build_x265_video_args(preset="ultrafast", gop_frames=120, spec=yt_hlg, crf=28)
-    subprocess.run(
+    _run_ffmpeg(
         [
             "ffmpeg", "-hide_banner", "-y", "-i", str(src_sdr),
             "-vf", vf_hdr_hlg, *v_args_hlg, "-pix_fmt", "yuv420p10le", *audio_master.BT2100_3_HLG_COLOR_FLAGS,
             "-c:a", "aac", "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
             "-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets", "-shortest", str(out_hlg),
         ],
-        check=True, capture_output=True, timeout=60,
+        timeout=60,
     )
     probe_hlg = json.loads(
         subprocess.check_output(
@@ -1369,14 +1387,14 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
     assert "zscale=" in vf_fb_tonemap and "tonemap=tonemap=hable" in vf_fb_tonemap and "t=bt709:m=bt709:r=limited" in vf_fb_tonemap
     out_fb = tmp_path / "out_fb_sdr_tonemapped.mp4"
     v_args_fb = audio_master._build_x264_video_args(preset="veryfast", gop_frames=120, spec=fb, crf=24)
-    subprocess.run(
+    _run_ffmpeg(
         [
             "ffmpeg", "-hide_banner", "-y", "-i", str(out_pq),
             "-vf", vf_fb_tonemap, *v_args_fb, "-pix_fmt", "yuv420p", *audio_master.BT709_COLOR_FLAGS,
             "-c:a", "aac", "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
             "-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets", "-shortest", str(out_fb),
         ],
-        check=True, capture_output=True, timeout=60,
+        timeout=60,
     )
     probe_fb = json.loads(
         subprocess.check_output(
@@ -1413,10 +1431,10 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
     assert qc_fb["checks"]["color_range"]["ok"] is True
 
 
-def test_wave34g2_modern_production_standards_hevc_imsc1_and_stack(tmp_path):
-    """Verify Wave 34G-2/34I modern production standards: H.265 / HEVC Main 10 (libx265)
+def test_wave34g2_modern_production_standards_hevc_ttml_and_stack(tmp_path):
+    """Verify Wave 34G-2/34I/31A modern production standards: H.265 / HEVC Main 10 (libx265)
     BT.2100-3 HDR for YouTube 8K60 upload, H.264 High@L4.2 for Facebook 1080p60 SDR,
-    expanded OPTIMAL_MASTERING_STACK, and IMSC1.2 TTML readiness."""
+    expanded OPTIMAL_MASTERING_STACK, and YouTube-compatible TTML 1.0 readiness."""
     from pipeline import build_video, captions, qc_local
 
     # 1. Expanded OPTIMAL_MASTERING_STACK covers all 4 modern standards pillars
@@ -1443,8 +1461,9 @@ def test_wave34g2_modern_production_standards_hevc_imsc1_and_stack(tmp_path):
     assert stack["audio"]["loudness_standards"] == ("ITU-R BS.1770-6", "EBU R128")
     assert stack["audio"]["speech_to_sfx_standard"] == "WCAG 2.2 SC 1.4.7"
     assert stack["audio"]["min_speech_to_sfx_separation_db"] == 20.0
-    assert stack["captions"]["formats"] == ("SRT", "WebVTT")
-    assert stack["captions"]["imsc1_ready"] is True
+    assert stack["captions"]["formats"] == ("SRT", "WebVTT", "TTML 1.0")
+    assert stack["captions"]["ttml_ready"] is True
+    assert stack["captions"]["ttml_version"] == "TTML 1.0"
 
     # 2. Canonical YouTube 8K60 H.265/HEVC Main 10 profile + unsupported codec rejection
     hevc_spec = audio_master.get_export_profile("youtube-8k60")
@@ -1486,29 +1505,36 @@ def test_wave34g2_modern_production_standards_hevc_imsc1_and_stack(tmp_path):
     cmd_fb_str = " ".join(cmd_fb)
     assert "-c:v libx264" in cmd_fb_str
 
-    # 4. IMSC1.2 TTML XML readiness with explicit RTL BiDi isolates
+    # 4. YouTube-compatible TTML 1.0 XML readiness with explicit RTL BiDi isolates & language-aware fonts
     cues = [
         {"start": 0.0, "end": 2.5, "lines": ["التحول الرقمي 2026 في العراق"]},
         {"start": 2.7, "end": 5.0, "lines": ["نظام الدفع الإلكتروني ISO 20022"]},
     ]
-    imsc1_path = captions.write_imsc1(cues, tmp_path / "captions.ar.ttml", language="ar")
-    xml_text = imsc1_path.read_text(encoding="utf-8")
-    assert captions.IMSC1_TEXT_PROFILE_URI in xml_text
+    ttml_path = captions.write_ttml(cues, tmp_path / "captions.ar.ttml", language="ar")
+    xml_text = ttml_path.read_text(encoding="utf-8")
+    assert captions.TTML_1_0_NAMESPACE in xml_text
     assert 'tts:direction="rtl"' in xml_text
+    assert 'tts:fontFamily="Noto Kufi Arabic, sans-serif"' in xml_text
     assert captions.RLM in xml_text and captions.LRI in xml_text and captions.PDI in xml_text
-    imsc1_qc = qc_local.validate_imsc1_xml(xml_text, require_rtl_marks=True)
-    assert imsc1_qc["ok"] is True and imsc1_qc["cue_count"] == 2
-    bad_xml = captions.render_imsc1_xml(cues, language="ar", apply_rtl=False)
-    assert qc_local.validate_imsc1_xml(bad_xml, require_rtl_marks=True)["ok"] is False
+    ttml_qc = qc_local.validate_ttml_xml(xml_text, require_rtl_marks=True)
+    assert ttml_qc["ok"] is True and ttml_qc["cue_count"] == 2 and ttml_qc["ttml_version"] == "TTML 1.0"
+    bad_xml = captions.render_ttml_xml(cues, language="ar", apply_rtl=False)
+    assert qc_local.validate_ttml_xml(bad_xml, require_rtl_marks=True)["ok"] is False
+
+    en_xml = captions.render_ttml_xml([{"start": 0.0, "end": 2.0, "lines": ["Digital Iraq 2026"]}], language="en")
+    assert 'tts:direction="ltr"' in en_xml
+    assert 'Noto Kufi Arabic' not in en_xml
+    assert 'Inter' in en_xml
+    assert qc_local.validate_ttml_xml(en_xml, require_rtl_marks=False)["ok"] is True
 
 
 def test_draft_and_experimental_nextgen_media_standards_headless(tmp_path, monkeypatch):
     """Headless-safe regression tests for ACES 2.0 / BT.2100-3 zscale labeling, SMPTE ST 2094-40,
     VVC (H.266 / libvvenc), JXL/AVIF experimental still formats (keeping PNG for clips/thumbnails),
-    YouTube Opus / Eclipsa Audio readiness (keeping AAC-LC 48 kHz baseline), and W3C IMSC1.2 TTML."""
+    YouTube Opus / Eclipsa Audio readiness (keeping AAC-LC 48 kHz baseline), and W3C TTML 1.0."""
     from pipeline import build_video, captions, qc_local
 
-    # 1. Upgraded OPTIMAL_MASTERING_STACK covers WCAG 3.0 + verified 2026 standards
+    # 1. Upgraded OPTIMAL_MASTERING_STACK covers verified 2026 standards
     stack = audio_master.OPTIMAL_MASTERING_STACK
     assert "ACES 2.0" in stack["youtube_8k60"]["color_management_target"]
     assert stack["youtube_8k60"]["dynamic_metadata_standard"] == "SMPTE ST 2094-40"
@@ -1521,8 +1547,8 @@ def test_draft_and_experimental_nextgen_media_standards_headless(tmp_path, monke
     assert stack["audio"]["delivery_codec"] == "AAC-LC 48 kHz"
     assert "Opus" in stack["audio"]["youtube_verified_codecs"]
     assert any("Eclipsa Audio" in c for c in stack["audio"]["youtube_verified_codecs"])
-    assert stack["captions"]["imsc_version"] == "IMSC1.2"
-    assert stack["captions"]["imsc12_profile"] == "http://www.w3.org/ns/ttml/profile/imsc1.2/text"
+    assert stack["captions"]["ttml_version"] == "TTML 1.0"
+    assert stack["captions"]["ttml_namespace"] == "http://www.w3.org/ns/ttml"
 
     # 2. ACES 2.0 Output Transform hook + honestly labeled zscale BT.2100-3 PQ / BT.709 SDR fallback
     aces_hdr_fb = build_video.resolve_aces2_color_transform(target="hdr_pq")
@@ -1611,21 +1637,17 @@ def test_draft_and_experimental_nextgen_media_standards_headless(tmp_path, monke
     assert aud_none["canonical_delivery_bitrate"] == "384k"
     assert aud_none["multichannel_stems_required"] is False
     assert aud_none["mandatory_platform_fallback"] == "AAC-LC 48 kHz"
-    yt_aud_fb = audio_master.resolve_delivery_audio_codec(
-        platform="youtube", prefer_opus=True, which_fn=lambda _b: None,
-    )
-    assert yt_aud_fb["codec"] == "aac" and yt_aud_fb["profile"] == "aac_low" and yt_aud_fb["fallback_used"] is True
-    fb_aud = audio_master.resolve_delivery_audio_codec(platform="facebook", prefer_opus=True)
-    assert fb_aud["codec"] == "aac" and fb_aud["profile"] == "aac_low"
+    assert not hasattr(audio_master, "resolve_delivery_audio_codec")
+    assert not hasattr(audio_master, "detect_" + "xhe_" + "aac_support")
 
-    # 7. W3C IMSC1.2 TTML XML emission with explicit RTL BiDi isolates
-    assert captions.IMSC1_TEXT_PROFILE_URI == "http://www.w3.org/ns/ttml/profile/imsc1.2/text"
-    cues = [{"start": 0.0, "end": 2.4, "lines": ["المعيار W3C IMSC1.2 في 2026"]}]
-    xml_12 = captions.render_imsc1_xml(cues, language="ar")
-    assert "http://www.w3.org/ns/ttml/profile/imsc1.2/text" in xml_12
-    assert 'tts:unicodeBidi="isolate"' in xml_12
-    qc_12 = qc_local.validate_imsc1_xml(xml_12, require_rtl_marks=True)
-    assert qc_12["ok"] is True and qc_12["imsc_version"] == "IMSC1.2"
+    # 7. W3C TTML 1.0 XML emission with explicit RTL BiDi isolates & language-aware fonts
+    assert captions.TTML_1_0_NAMESPACE == "http://www.w3.org/ns/ttml"
+    cues = [{"start": 0.0, "end": 2.4, "lines": ["المعيار W3C TTML 1.0 في 2026"]}]
+    xml_ttml = captions.render_ttml_xml(cues, language="ar")
+    assert "http://www.w3.org/ns/ttml" in xml_ttml
+    assert 'tts:unicodeBidi="isolate"' in xml_ttml
+    qc_ttml = qc_local.validate_ttml_xml(xml_ttml, require_rtl_marks=True)
+    assert qc_ttml["ok"] is True and qc_ttml["ttml_version"] == "TTML 1.0"
 
 
 def test_wave_a1_hevc_8k60_hdr_c2pa_and_tts_audio_mastering(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -1639,12 +1661,7 @@ def test_wave_a1_hevc_8k60_hdr_c2pa_and_tts_audio_mastering(tmp_path: Path, monk
 
     from pipeline import build_video, package_delivery, qc_core
 
-    # 1. HEVC Main 10 BT.2100-3 routing across build_finalize_cmd, build_encode_cmd, _build_x265_video_args, CLI
-    fin_cmd = audio_master.build_finalize_cmd(
-        tmp_path / "in.mp4", tmp_path / "audio.wav", tmp_path / "out_hevc.mp4", codec="hevc",
-    )
-    assert "--codec" in fin_cmd and fin_cmd[fin_cmd.index("--codec") + 1] == "hevc"
-
+    # 1. HEVC Main 10 BT.2100-3 routing across build_encode_cmd, _build_x265_video_args, CLI
     monkeypatch.setattr(audio_master, "probe_media", lambda *_a, **_kw: {"video": {"fps": 60.0}})
     enc_cmd = audio_master.build_encode_cmd(
         tmp_path / "in.mp4", tmp_path / "audio.wav", tmp_path / "enc_hevc.mp4",
@@ -1655,6 +1672,7 @@ def test_wave_a1_hevc_8k60_hdr_c2pa_and_tts_audio_mastering(tmp_path: Path, monk
     assert "-pix_fmt yuv420p10le" in enc_str and "-color_primaries bt2020" in enc_str
     assert "-color_trc smpte2084" in enc_str and "-tune animation" in enc_str
     assert "deblock=1,1" in enc_str and "hdr10=1" in enc_str and "master-display=" in enc_str and "max-cll=" in enc_str
+    assert "chromaloc=2" in enc_str and "aud=1" in enc_str
 
     parser = audio_master.build_arg_parser()
     fin_args = parser.parse_args(["finalize", "--video", "in.mp4", "--voice", "a.wav", "--out", "out.mp4", "--codec", "hevc"])
@@ -1674,7 +1692,19 @@ def test_wave_a1_hevc_8k60_hdr_c2pa_and_tts_audio_mastering(tmp_path: Path, monk
         tmp_path / "in.mp4", tmp_path / "out_lut.mp4", "youtube-8k60",
         has_audio=False, aces2_lut_path=cube_lut,
     )
-    assert any("lut3d=" in tok and "interp=tetrahedral" in tok for tok in lut_cmd)
+    vf_lut = lut_cmd[lut_cmd.index("-vf") + 1]
+    assert "lut3d=" in vf_lut and "interp=tetrahedral" in vf_lut
+    assert "format=gbrpf32le" in vf_lut
+    assert vf_lut.index("format=gbrpf32le") < vf_lut.index("lut3d=") < vf_lut.index("t=smpte2084")
+
+    # 2b. build_video exposes --aces2-lut CLI flag and forwards it to export_for_profile
+    bv_parser = build_video.build_cli() if hasattr(build_video, "build_cli") else None
+    if bv_parser is not None:
+        bv_args = bv_parser.parse_args(["--aces2-lut", str(cube_lut)])
+        assert bv_args.aces2_lut == str(cube_lut)
+    else:
+        bv_src = (REPO_ROOT / "pipeline" / "build_video.py").read_text(encoding="utf-8")
+        assert '"--aces2-lut"' in bv_src and '"aces2_lut_path"' in bv_src
 
     # 3. qc_core.evaluate_export_encoding: HEVC Main 10 L6.2 hvc1 + ST 2086 passes; hev1/H.264/BT.709/no ST 2086 fail; Facebook SDR passes
     ok_hevc_probe = {
@@ -1723,22 +1753,20 @@ def test_wave_a1_hevc_8k60_hdr_c2pa_and_tts_audio_mastering(tmp_path: Path, monk
     _, rep_fb = qc_core.evaluate_export_encoding("facebook-1080p60", ok_fb_vid, ok_au)
     assert rep_fb["ok"] is True, f"Unexpected errors for Facebook 1080p60 SDR: {rep_fb['violations']}"
 
-    # 4. verify_export_profile probes & reports hdr_smpte_st_2086, closed_gop_2s, container_faststart, container_no_editlist
-    mp4_stub = tmp_path / "sample_faststart.mp4"
-    mp4_stub.write_bytes(b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isommp41\x00\x00\x00\x08moov\x00\x00\x00\x08mdat")
-    with monkeypatch.context() as mp:
-        mp.setattr(
-            audio_master.subprocess, "run",
-            lambda argv, **_kw: subprocess.CompletedProcess(argv, 0, stdout=json.dumps(ok_hevc_probe), stderr=""),
-        )
-        mp.setattr(audio_master, "probe_hdr_static_metadata", lambda *_a, **_kw: {"side_data_list": st2086_sd})
-        mp.setattr(audio_master, "_probe_master_keyframes", lambda *_a, **_kw: {"keyframe_indices": [0, 120, 240], "max_gop_frames": 120, "keyframe_count": 3})
-        ver_res = audio_master.verify_export_profile(mp4_stub, "youtube-8k60")
-    assert ver_res["ok"] is True, f"verify_export_profile violations: {ver_res['violations']}"
-    for key in ("hdr_smpte_st_2086", "closed_gop_2s", "container_faststart", "container_no_editlist"):
+    # 4. qc_core.evaluate_export_encoding reports hdr_smpte_st_2086, closed_gop_2s, container_faststart, container_no_editlist
+    assert not hasattr(audio_master, "verify_export_profile")
+    _, ver_res = qc_core.evaluate_export_encoding(
+        ok_hevc_probe,
+        profile="youtube-8k60",
+        hdr_side_data=st2086_sd,
+        keyframe_info={"keyframe_indices": [0, 120, 240], "max_gop_frames": 120, "keyframe_count": 3},
+        container_info={"fast_start": True, "edit_list": False},
+    )
+    assert ver_res["ok"] is True, f"evaluate_export_encoding violations: {ver_res['violations']}"
+    for key in ("hdr_smpte_st_2086", "gop_interval", "container_fast_start", "container_no_edit_list"):
         assert ver_res["checks"][key]["ok"] is True
 
-    # 5. build_video uses --verify-master (legacy verify_vp9_4k60 / --verify-vp9 purged) & canonical 8K60 checklist key
+    # 5. build_video uses --verify-master (legacy verify_vp9_4k60 / --verify-vp9 purged) & canonical 8K60 checklist key + 600M bufsize
     from pipeline import localization_and_publish as _loc_pub
 
     loc_cmd = build_video.build_localization_cmd(
@@ -1750,6 +1778,7 @@ def test_wave_a1_hevc_8k60_hdr_c2pa_and_tts_audio_mastering(tmp_path: Path, monk
     cadence_data = json.loads((REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json").read_text(encoding="utf-8"))
     assert "private_upload_8k60_checklist" in cadence_data
     assert "private_upload_vp9_8k60_checklist" not in cadence_data
+    assert cadence_data["publishing_cadence"]["long_form"]["export_profiles"]["youtube-8k60"]["bufsize"] == "600M"
 
     # 6. package_delivery C2PA JUMBF inspection, stripping (default) vs preserve, and manifest c2pa_audit
     png_c2pa = tmp_path / "frame_c2pa.png"
@@ -1986,6 +2015,109 @@ def test_iraq_digital_govt_en_srt_vtt_caption_parity():
     srt_cue_count = sum(1 for ln in srt_text.splitlines() if " --> " in ln)
     vtt_cue_count = sum(1 for ln in vtt_text.splitlines() if " --> " in ln)
     assert srt_cue_count == vtt_cue_count == 403
+
+
+def test_wave31e_b_cadence_bufsize_editorial_drivers_and_chapter_sync(tmp_path: Path):
+    """Wave 31E-B: bufsize parity, engagement grammar, unified editorial policy, drivers extraction, and chapter sync."""
+    import json
+    import shutil
+
+    from pipeline import audio_master, build_video, localization_and_publish as loc
+    from plan import sources_tool
+
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+
+    # 1. Cadence bufsize matches audio_master.EXPORT_PROFILES and drift fails both validate_kit and verify_mla_packaging
+    cadence_src = ep_dir / "analytics_cadence.json"
+    cadence_data = json.loads(cadence_src.read_text(encoding="utf-8"))
+    expected_bufsize = audio_master.EXPORT_PROFILES["youtube-8k60"]["bufsize"]
+    assert (
+        cadence_data["publishing_cadence"]["long_form"]["export_profiles"]["youtube-8k60"]["bufsize"]
+        == expected_bufsize
+        == "600M"
+    )
+
+    drifted_cadence = json.loads(json.dumps(cadence_data))
+    drifted_cadence["publishing_cadence"]["long_form"]["export_profiles"]["youtube-8k60"]["bufsize"] = "300M"
+    drifted_path = tmp_path / "analytics_cadence_drifted.json"
+    drifted_path.write_text(json.dumps(drifted_cadence, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    kit_drift = loc.validate_kit(
+        cadence_path=drifted_path,
+        engagement_path=ep_dir / "engagement_kit.md",
+    )
+    assert kit_drift["passed"] is False
+    assert any("bufsize" in v for v in kit_drift["errors"]), kit_drift["errors"]
+
+    mla_drift = loc.verify_mla_packaging(
+        manifest_path=ep_dir / "localization_manifest.json",
+        cadence_path=drifted_path,
+    )
+    assert mla_drift["passed"] is False
+    assert any("bufsize" in v for v in mla_drift["errors"]), mla_drift["errors"]
+
+    # 2. Engagement kit Arabic grammar fix ('حلقة مستقلة مخصصة')
+    eng_txt = (ep_dir / "engagement_kit.md").read_text(encoding="utf-8")
+    assert "حلقة مستقلة مخصصة" in eng_txt
+    assert "حلقة مستقلة مخصص " not in eng_txt
+
+    # 3. Unified editorial policy via enforce_approved_arabic_terminology & _scan_forbidden_strings
+    clean_sample = "شركة كوميرس البريطانية وخدمات كوكل و Stripe و PayPal"
+    assert loc.enforce_approved_arabic_terminology(clean_sample) == clean_sample
+    assert loc._scan_forbidden_strings(clean_sample, "test") == []
+    bad_sample = "دفع عبر سترايب وباي بال مع سوبر كي ومنصة ووكوميرس وPayPal — Iraq's future is on the line"
+    with pytest.raises(ValueError):
+        loc.enforce_approved_arabic_terminology(bad_sample)
+    bad_hits = loc._scan_forbidden_strings(bad_sample, "test")
+    joined_bad = "\n".join(bad_hits)
+    assert "سترايب" in joined_bad or "brand transliteration" in joined_bad.lower()
+    assert "WooCommerce" in joined_bad
+    assert "وPayPal" in joined_bad or "joined" in joined_bad.lower()
+    assert "on the line" in joined_bad or "doom" in joined_bad.lower()
+
+    # 4. Headless _extract_chapter_word_cues resolves all 14 chapters (405 cues total) from consolidated drivers.py
+    drivers_path = ep_dir / "chapters" / "drivers.py"
+    total_extracted = 0
+    for ch_num in range(1, 15):
+        cues = build_video._extract_chapter_word_cues(drivers_path, ch_num=ch_num)
+        assert len(cues) > 0, f"CH{ch_num:02d}_WORD_CUES extracted empty"
+        total_extracted += len(cues)
+    assert total_extracted == 405
+
+    # 5. sync_chapters_to_files updates sources_config.json, metadata_seo.md, and all 3 fields in localization_manifest.json
+    tmp_ep = tmp_path / "iraq-digital-govt"
+    tmp_ep.mkdir()
+    for fname in ("sources_config.json", "metadata_seo.md", "localization_manifest.json"):
+        shutil.copy2(ep_dir / fname, tmp_ep / fname)
+    canonical_chapters = tuple(
+        (str(item[0]), str(item[1]))
+        for item in json.loads((ep_dir / "sources_config.json").read_text(encoding="utf-8"))["canonical_chapters"]
+    )
+    ch3_ts = canonical_chapters[2][0]
+    # Introduce a deliberate timestamp drift in metadata_seo.md and localization_manifest.json
+    meta_copy = (tmp_ep / "metadata_seo.md").read_text(encoding="utf-8").replace(f"`{ch3_ts}`", "`03:20`", 1)
+    (tmp_ep / "metadata_seo.md").write_text(meta_copy, encoding="utf-8")
+    man_copy = json.loads((tmp_ep / "localization_manifest.json").read_text(encoding="utf-8"))
+    man_copy["chapters_en"][2]["timestamp"] = "03:20"
+    man_copy["chapters_en_text"] = man_copy["chapters_en_text"].replace(f"{ch3_ts} ", "03:20 ", 1)
+    (tmp_ep / "localization_manifest.json").write_text(
+        json.dumps(man_copy, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+    sources_tool.sync_chapters_to_files(
+        tmp_ep / "metadata_seo.md",
+        manifest_path=tmp_ep / "localization_manifest.json",
+        chapters=canonical_chapters,
+        sources_config_path=tmp_ep / "sources_config.json",
+    )
+    synced_meta = (tmp_ep / "metadata_seo.md").read_text(encoding="utf-8")
+    assert f"`{ch3_ts}`" in synced_meta and "`03:20`" not in synced_meta
+    synced_man = json.loads((tmp_ep / "localization_manifest.json").read_text(encoding="utf-8"))
+    assert synced_man["chapters"][2]["timestamp"] == ch3_ts
+    assert synced_man["chapters_en"][2]["timestamp"] == ch3_ts
+    assert f"{ch3_ts} " in synced_man["chapters_en_text"]
+    assert "03:20 " not in synced_man["chapters_en_text"]
+
 
 
 

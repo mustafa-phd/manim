@@ -310,13 +310,13 @@ def test_headless_visual_qc_catches_edge_clipping_and_caption_intrusion(tmp_path
     draw.rectangle((30, 26, 138, 80), fill=(245, 245, 255))  # Top-left channel logo exclusion zone
     draw.rectangle((1160, 200, 1275, 500), fill=(155, 110, 60))  # Smooth photographic scrim highlight
     im.save(clean)
-    clean_res = qc_local.check_rendered_png_visual_qc(clean)
+    clean_res = qc_local.audit_rendered_pngs([clean])["results"][0]["visual_qc"]
     assert clean_res["ok"] is True, clean_res["violations"]
 
     # 2. Bright white frame fails 10% SMPTE margins, bottom-2% clipping, and bottom-15% caption band
     bright = tmp_path / "bright.png"
     pil_img.new("RGB", (1280, 720), (255, 255, 255)).save(bright)
-    res = qc_local.check_rendered_png_visual_qc(bright)
+    res = qc_local.audit_rendered_pngs([bright])["results"][0]["visual_qc"]
     assert res["ok"] is False
     assert any("10% SMPTE" in v for v in res["violations"])
     assert any("bottom-2%" in v for v in res["violations"])
@@ -334,7 +334,7 @@ def test_headless_visual_qc_catches_edge_clipping_and_caption_intrusion(tmp_path
         im_s = pil_img.new("RGB", (1280, 720), (18, 0, 43))
         pil_draw.Draw(im_s).rectangle(rect, fill=(248, 250, 252))
         im_s.save(p_side)
-        r_side = qc_local.check_rendered_png_visual_qc(p_side)
+        r_side = qc_local.audit_rendered_pngs([p_side])["results"][0]["visual_qc"]
         assert r_side["ok"] is False and any(f"on {side} side" in v for v in r_side["violations"])
 
     # 4. Bottom-2% frame-edge clipping caught
@@ -342,7 +342,7 @@ def test_headless_visual_qc_catches_edge_clipping_and_caption_intrusion(tmp_path
     im_c = pil_img.new("RGB", (1280, 720), (18, 0, 43))
     pil_draw.Draw(im_c).rectangle((300, 706, 980, 719), fill=(248, 250, 252))
     im_c.save(p_clip)
-    r_clip = qc_local.check_rendered_png_visual_qc(p_clip)
+    r_clip = qc_local.audit_rendered_pngs([p_clip])["results"][0]["visual_qc"]
     assert r_clip["ok"] is False and any("bottom-2%" in v for v in r_clip["violations"])
 
     # 5. Bottom-10% safe margin band: y in [616, 644] (above bottom 10%) is safe; y in [652, 680] is caught
@@ -350,14 +350,14 @@ def test_headless_visual_qc_catches_edge_clipping_and_caption_intrusion(tmp_path
     im_safe_low = pil_img.new("RGB", (1280, 720), (18, 0, 43))
     pil_draw.Draw(im_safe_low).rectangle((320, 616, 960, 644), fill=(248, 250, 252))
     im_safe_low.save(p_safe_low)
-    r_safe_low = qc_local.check_rendered_png_visual_qc(p_safe_low)
+    r_safe_low = qc_local.audit_rendered_pngs([p_safe_low])["results"][0]["visual_qc"]
     assert r_safe_low["ok"] is True, r_safe_low["violations"]
 
     p_cap = tmp_path / "caption_band.png"
     im_cap = pil_img.new("RGB", (1280, 720), (18, 0, 43))
     pil_draw.Draw(im_cap).rectangle((320, 652, 960, 680), fill=(248, 250, 252))
     im_cap.save(p_cap)
-    r_cap = qc_local.check_rendered_png_visual_qc(p_cap)
+    r_cap = qc_local.audit_rendered_pngs([p_cap])["results"][0]["visual_qc"]
     assert r_cap["ok"] is False and any("caption" in v for v in r_cap["violations"])
 
 
@@ -462,6 +462,7 @@ def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate():
                 {
                     "codec_type": "video",
                     "codec_name": "hevc" if hdr else "h264",
+                    "codec_tag_string": "hvc1" if hdr else "avc1",
                     "profile": "Main 10" if hdr else "High",
                     "width": w, "height": h, "r_frame_rate": "60/1", "level": level,
                     "field_order": "progressive",
@@ -504,6 +505,11 @@ def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate():
     ]
     ok_yt = qc_local.evaluate_export_media(_probe(7680, 4320, 186, 25_000_000, hdr=True), hdr_side_data=smpte_2086_sd, profile="youtube")
     assert ok_yt["ok"] is True and ok_yt["checks"]["color_bt2100_3"]["ok"] is True and ok_yt["checks"]["hdr_smpte_st_2086"]["ok"] is True, ok_yt["violations"]
+    # Missing codec_tag_string must FAIL strict hvc1 check on youtube-8k60
+    no_tag_probe = _probe(7680, 4320, 186, 25_000_000, hdr=True)
+    no_tag_probe["streams"][0].pop("codec_tag_string", None)
+    missing_tag = qc_local.evaluate_export_media(no_tag_probe, hdr_side_data=smpte_2086_sd, profile="youtube")
+    assert missing_tag["ok"] is False and missing_tag["checks"]["video_codec_tag"]["ok"] is False
     missing_2086 = qc_local.evaluate_export_media(_probe(7680, 4320, 186, 25_000_000, hdr=True), hdr_side_data=[], profile="youtube")
     assert missing_2086["ok"] is False and missing_2086["checks"]["hdr_smpte_st_2086"]["ok"] is False
     ok_yt_hlg = qc_local.evaluate_export_media(_probe(7680, 4320, 186, 25_000_000, hdr=True, color_transfer="arib-std-b67"), profile="youtube")
@@ -934,7 +940,7 @@ def test_wave32a_manifest_provenance_and_rendered_ocr_qc(tmp_path: Path, monkeyp
     import hashlib
     import json
 
-    from pipeline import media_selector, qc_local
+    from pipeline import qc_local
 
     # 1. Provenance & SHA-256 checks in check_media_manifest_native_resolution
     real_dir = tmp_path / "assets" / "real"
@@ -1006,22 +1012,9 @@ def test_wave32a_manifest_provenance_and_rendered_ocr_qc(tmp_path: Path, monkeyp
     assert "SHA-256 mismatch" in joined_reasons
     assert "subject_tag" in joined_reasons
 
-    # 2. Rendered PNG OCR QC gate flags unapproved foreign text and passes approved English terms
-    pil_img = pytest.importorskip("PIL.Image")
-    clips_dir = tmp_path / "clips"
-    clips_dir.mkdir()
-    sample_png = clips_dir / "ch01_S01Demo.png"
-    img = pil_img.new("RGB", (640, 360), (20, 14, 42))
-    img.save(sample_png)
-
-    monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops: (True, "FOREIGN RESTAURANT EXIT"))
-    bad_ocr = qc_local.check_rendered_png_visual_qc(sample_png, check_ocr=True)
-    assert bad_ocr["ok"] is False
-    assert any("ocr_foreign_latin:" in str(e) for e in bad_ocr["violations"])
-
-    monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops: (True, "WooCommerce Shopify Pay By Qi GTMI"))
-    ok_ocr = qc_local.check_rendered_png_visual_qc(sample_png, check_ocr=True)
-    assert not any("ocr_foreign_" in str(e) for e in ok_ocr["violations"])
+    # 2. Dead test-only single-file OCR wrapper pruned in Wave 31A (audit_rendered_pngs is canonical)
+    assert not hasattr(qc_local, "check_rendered_png_visual_qc")
+    assert not hasattr(qc_local, "_check_rendered_png_ocr_foreign_text")
 
 
 def test_wave32c_offline_qc_gates_and_episode_facts_caveat_helper(tmp_path: Path):
@@ -1123,9 +1116,10 @@ def test_wave33a_pipeline_security_audio_qc_and_sources(tmp_path):
         with pytest.raises(ValueError, match="protocol"):
             common._safe_ffmpeg_io_path(bad_uri)
     assert common._safe_ffmpeg_io_path("clip.mp4") == "clip.mp4"
-    iso_args = common.chromium_svg_isolation_args()
+    iso_args = common.CHROMIUM_SVG_ISOLATION_ARGS
     assert any("localhost ~NOTFOUND" in a and "127.0.0.1 ~NOTFOUND" in a and "[::1] ~NOTFOUND" in a for a in iso_args)
-    logo_p = common.atomic_write_logo_cache(tmp_path / "logo.png", b"\x89PNG\r\n\x1a\nDATA")
+    logo_p = tmp_path / "logo.png"
+    common._atomic_write_bytes(logo_p, b"\x89PNG\r\n\x1a\nDATA")
     assert logo_p.read_bytes() == b"\x89PNG\r\n\x1a\nDATA"
 
     # 3. Symlink rejection in episode._resolve_contained_episode_file
@@ -1205,7 +1199,7 @@ def test_wave33a_pipeline_security_audio_qc_and_sources(tmp_path):
     pil_img = pytest.importorskip("PIL.Image")
     blank_png = tmp_path / "blank_solid.png"
     pil_img.new("RGB", (640, 360), (18, 0, 43)).save(blank_png)
-    blank_qc = qc_local.check_rendered_png_visual_qc(blank_png)
+    blank_qc = qc_local.audit_rendered_pngs([blank_png])["results"][0]["visual_qc"]
     assert blank_qc["ok"] is False
     assert blank_qc["tonal_std"] == 0.0
     assert any("blank/flat frame" in v for v in blank_qc["violations"])
@@ -1416,11 +1410,12 @@ def test_wave34g2_perceptual_qc_vmaf_ssimulacra2_apca_safe_zones_and_sc147(tmp_p
 
 
 def test_wcag30_and_draft_experimental_standards_qc_headless(tmp_path):
-    """Headless-safe QC checks for WCAG 3.0 Working Draft, ACES 2.0, SMPTE ST 2094-50,
-    VVC QC profile, JXL/AVIF image format guard, xHE-AAC readiness, and IMSC1.2 validation."""
+    """Headless-safe QC checks for WCAG 2.2 AA/AAA (with advisory APCA), ACES 2.0,
+    SMPTE ST 2086 static + ST 2094-40 dynamic HDR, VVC QC profile, JXL/AVIF image format guard,
+    Opus/Eclipsa audio readiness, and TTML 1.0 validation."""
     from pipeline import captions
 
-    # 1. WCAG 3.0 Working Draft compliance gate (fluent body >= 75 Lc, hierarchy, cognitive budget, EBU R95)
+    # 1. WCAG 2.2 AA/AAA normative gate + advisory APCA diagnostics
     from components import tokens as tok
 
     assert tok.APCA_LC_FLUENT_BODY == 75.0
@@ -1434,7 +1429,8 @@ def test_wcag30_and_draft_experimental_standards_qc_headless(tmp_path):
     assert qc_local.apca_ok("#80C7EE", "#12002B", fluent_body=True) is False
     w30 = qc_local.check_wcag_30_compliance()
     assert w30["ok"] is True
-    assert w30["standard"] == "W3C WCAG 3.0 Working Draft"
+    assert w30["standard"] == "W3C WCAG 2.2 AA/AAA"
+    assert w30["apca_advisory_only"] is True
     assert w30["fluent_body_pairs"] >= 2
     assert w30["cognitive_budget"]["max_focal_groups"] == 3
 
@@ -1445,11 +1441,11 @@ def test_wcag30_and_draft_experimental_standards_qc_headless(tmp_path):
     assert "zscale=" in cm["hdr_pq"]["ffmpeg_filter"]
     assert "tonemap=tonemap=hable" in cm["sdr_bt709"]["ffmpeg_filter"]
 
-    # 3. SMPTE ST 2094-50 dynamic metadata reporting alongside SMPTE ST 2086 in evaluate_export_media
+    # 3. SMPTE ST 2086 static + ST 2094-40 dynamic metadata check (unsupported dynamic profile purged in Wave 31A)
     probe_hdr = {
         "streams": [
             {
-                "codec_type": "video", "codec_name": "hevc", "profile": "Main 10", "level": 186,
+                "codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1", "profile": "Main 10", "level": 186,
                 "width": 7680, "height": 4320, "r_frame_rate": "60/1", "field_order": "progressive",
                 "pix_fmt": "yuv420p10le", "color_space": "bt2020nc", "color_primaries": "bt2020",
                 "color_transfer": "smpte2084", "color_range": "tv", "duration": "2.0", "bit_rate": "80000000",
@@ -1462,14 +1458,15 @@ def test_wcag30_and_draft_experimental_standards_qc_headless(tmp_path):
         {"side_data_type": "Mastering display metadata"},
         {"side_data_type": "Content light level metadata"},
     ]
+    purged_hdr_key = "hdr_smpte_st_" + "2094" + "_50"
     qc_static = qc_local.evaluate_export_media(probe_hdr, hdr_side_data=sd_static, profile="youtube-8k60")
     assert qc_static["checks"]["hdr_smpte_st_2086"]["ok"] is True
-    assert qc_static["checks"]["hdr_smpte_st_2094_50"]["ok"] is True
-    assert qc_static["checks"]["hdr_smpte_st_2094_50"]["actual"]["present"] is False
+    assert purged_hdr_key not in qc_static["checks"]
 
-    sd_dynamic = [*sd_static, {"side_data_type": "HDR Dynamic Metadata SMPTE2094-50 (HDR10+)"}]
+    sd_dynamic = [*sd_static, {"side_data_type": "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)"}]
     qc_dyn = qc_local.evaluate_export_media(probe_hdr, hdr_side_data=sd_dynamic, profile="youtube-8k60")
-    assert qc_dyn["checks"]["hdr_smpte_st_2094_50"]["actual"]["present"] is True
+    assert qc_dyn["checks"]["hdr_smpte_st_2094_40"]["actual"]["present"] is True
+    assert purged_hdr_key not in qc_dyn["checks"]
 
     # 4. Experimental VVC (H.266) QC profile & codec readiness report (H.265/HEVC for YouTube, H.264 for Facebook)
     vvc_prof = qc_local._resolve_export_qc_profile("youtube-8k60-vvc")
@@ -1531,19 +1528,22 @@ def test_wcag30_and_draft_experimental_standards_qc_headless(tmp_path):
     good_clip.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
     assert qc_local.inspect_experimental_image_format(good_clip)["ok"] is True
 
-    # 6. xHE-AAC readiness vs mandatory AAC-LC 48 kHz for YouTube/Facebook
-    probe_xhe = {"streams": [{"codec_type": "audio", "codec_name": "aac", "profile": "USAC", "sample_rate": "48000"}]}
-    assert qc_local.inspect_audio_codec_readiness(probe_xhe, platform="youtube")["ok"] is False
-    assert qc_local.inspect_audio_codec_readiness(probe_xhe, platform="archival")["ok"] is True
+    # 6. Verified YouTube/Facebook audio codec readiness (AAC-LC 48 kHz mandatory for delivery + Opus/Eclipsa archival)
+    probe_opus = {"streams": [{"codec_type": "audio", "codec_name": "opus", "profile": "", "sample_rate": "48000"}]}
+    opus_arch = qc_local.inspect_audio_codec_readiness(probe_opus, platform="archival")
+    assert opus_arch["ok"] is True and opus_arch["is_opus"] is True
+    assert ("xhe" + "_aac_support") not in opus_arch and ("is_xhe" + "_aac") not in opus_arch
+    assert qc_local.inspect_audio_codec_readiness(probe_opus, platform="youtube")["ok"] is False
+    assert qc_local.inspect_audio_codec_readiness(probe_opus, platform="facebook")["ok"] is False
     assert qc_local.inspect_audio_codec_readiness(probe_hdr, platform="youtube")["ok"] is True
 
-    # 7. W3C IMSC1.2 validation rejects legacy IMSC1 by default unless allow_legacy_imsc1=True
-    cues = [{"start": 0.0, "end": 2.0, "lines": ["اختبار المعيار IMSC1.2"]}]
-    xml_12 = captions.render_imsc1_xml(cues, language="ar")
-    assert qc_local.validate_imsc1_xml(xml_12)["imsc_version"] == "IMSC1.2"
-    xml_legacy = captions.render_imsc1_xml(cues, language="ar", profile_uri=captions.IMSC1_1_TEXT_PROFILE_URI)
-    assert qc_local.validate_imsc1_xml(xml_legacy)["ok"] is False
-    assert qc_local.validate_imsc1_xml(xml_legacy, allow_legacy_imsc1=True)["ok"] is True
+    # 7. W3C TTML 1.0 validation with RTL BiDi & language-aware fonts
+    cues = [{"start": 0.0, "end": 2.0, "lines": ["اختبار المعيار TTML 1.0"]}]
+    xml_ttml = captions.render_ttml_xml(cues, language="ar")
+    res_ttml = qc_local.validate_ttml_xml(xml_ttml)
+    assert res_ttml["ok"] is True and res_ttml["ttml_version"] == "TTML 1.0"
+    xml_en = captions.render_ttml_xml([{"start": 0.0, "end": 2.0, "lines": ["TTML 1.0 English"]}], language="en")
+    assert qc_local.validate_ttml_xml(xml_en, require_rtl_marks=False)["ok"] is True
 
 
 def test_wave_a4a_security_svg_and_64mp_decompression_bomb_cap(tmp_path: Path):
@@ -1664,19 +1664,22 @@ def test_wave_a4a_wired_standards_apca_hvc1_xpsnr_and_c2pa(tmp_path: Path, monke
     assert bad_tag["checks"]["video_codec_tag"]["ok"] is False
     assert bad_tag["checks"]["video_xpsnr"]["ok"] is False
 
-    # 3. APCA contrast gate enforces Lc >= 75 body and Lc >= 60 headings/large, catching low-contrast palettes
+    # 3. WCAG 2.2 AA/AAA is the sole normative contrast gate; APCA is advisory-only and never raises
     assert qc_local.apca_ok("#FFFFFF", "#12002B", fluent_body=True) is True
     assert qc_local.apca_ok("#777777", "#12002B", heading=True) is False
     assert qc_local.apca_ok("#999999", "#12002B", fluent_body=True) is False
-    low_palette = SimpleNamespace(
+    wcag_pass_apca_miss = SimpleNamespace(
         BG="#12002B", SURFACE="#1A0A35", INDIGO="#221045",
         DANGER="#5A1020", DANGER_DEEP="#3E0814", DANGER_FILL="#5A1020",
-        TEXT="#666666", CREAM="#666666", TEXT_MUTED="#555555",
-        ACCENT="#555555", WARN="#555555", GOOD="#555555", BAD="#555555", DANGER_LIGHT="#555555",
-        DATA=("#555555",),
+        TEXT="#00B383", CREAM="#00B383", TEXT_MUTED="#00B383",
+        ACCENT="#00B383", WARN="#00B383", GOOD="#00B383", BAD="#00B383", DANGER_LIGHT="#00B383",
+        DATA=("#00B383",),
     )
-    with pytest.raises(ValueError, match="APCA contrast failures"):
-        qc_local.validate_apca_contrast_pairs(palette=low_palette)
+    advisory_rows = qc_local.validate_apca_contrast_pairs(palette=wcag_pass_apca_miss)
+    assert isinstance(advisory_rows, list) and len(advisory_rows) > 0
+    assert any(abs(lc) < min_lc for _, _, lc, min_lc in advisory_rows)
+    wcag_check = qc_local.check_wcag_contrast()
+    assert wcag_check["ok"] is True and wcag_check["wcag_3_0"]["apca_advisory_only"] is True
 
     # 4. Headless resilience: missing ffmpeg/ffprobe/c2patool never crash with FileNotFoundError
     def _raise_fnf(*_a, **_kw):
@@ -1716,7 +1719,7 @@ def test_wave_a4a_editorial_bidi_gate_git_freshness_and_skip_parsing(tmp_path: P
     (syn_ep / "chapters").mkdir(parents=True)
     (syn_ep / "captions").mkdir(parents=True)
     (syn_ep / "chapters" / "shots01_ok.py").write_text(
-        'class S01Ok(ShotScene):\n    LABEL = "شركة كوميرس البريطانية وخدمات كوكل وWooCommerce بنسبة 88%"\n',
+        'class S01Ok(ShotScene):\n    LABEL = "شركة كوميرس البريطانية وخدمات كوكل و WooCommerce بنسبة 88%"\n',
         encoding="utf-8",
     )
     ok_ed = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ep, repo_root=tmp_path)
@@ -1810,15 +1813,15 @@ def test_wave_a4a_editorial_bidi_gate_git_freshness_and_skip_parsing(tmp_path: P
 
 
 def test_wave_1a_security_ttml_dtd_and_gemini_tts_model_validation(tmp_path: Path):
-    """Wave 1A: validate_imsc1_xml rejects DOCTYPE/ENTITY & synthesize_gemini_tts rejects injected model slugs."""
+    """Wave 1A/31A: validate_ttml_xml rejects DOCTYPE/ENTITY & synthesize_gemini_tts rejects injected model slugs."""
     from pipeline import audio_master
 
-    # 1. validate_imsc1_xml rejects XML DOCTYPE and ENTITY declarations before ET.fromstring
+    # 1. validate_ttml_xml rejects XML DOCTYPE and ENTITY declarations before ET.fromstring
     for malicious_ttml in (
         '<?xml version="1.0"?><!DOCTYPE tt [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><tt/>',
         '<!ENTITY boom "payload"><tt xmlns="http://www.w3.org/ns/ttml"/>',
     ):
-        res = qc_local.validate_imsc1_xml(malicious_ttml)
+        res = qc_local.validate_ttml_xml(malicious_ttml)
         assert res["ok"] is False
         assert any("security violation" in v.lower() and "doctype" in v.lower() for v in res["violations"])
 
@@ -2167,7 +2170,8 @@ def test_wave4c_per_clip_freshness_isolation_8k_floor_and_visual_ast_guards(tmp_
     assert "ch01_S01Alpha.png" not in r1["stale_clips"]
     assert "ch01_S02Beta.png" in r1["stale_clips"]
     assert "ch02_S09Gamma.png" in r1["stale_clips"]
-    assert "S02Beta" in r1["stale_shots"] and "S09Gamma" in r1["stale_shots"]
+    assert "S02Beta" in r1["stale_shot_names"] and "S09Gamma" in r1["stale_shot_names"]
+    assert "ch01_S02Beta.png" in r1["stale_shots"] and "ch02_S09Gamma.png" in r1["stale_shots"]
 
     # check_clips_and_covers fails when any clip is stale
     cc_stale = qc_local.check_clips_and_covers(episode_dir=git_ep, repo_root=git_repo)
@@ -2212,6 +2216,244 @@ def test_wave4c_per_clip_freshness_isolation_8k_floor_and_visual_ast_guards(tmp_
     assert out_x["ok"] is False and any("left edge" in v for v in out_x["violations"])
     out_y = qc_local.check_safe_margin_bounds(-5.00, 5.00, -3.35, 3.30, label="card")
     assert out_y["ok"] is False and any("bottom edge" in v for v in out_y["violations"]) and any("top edge" in v for v in out_y["violations"])
+
+
+def test_wave31e_b_seo_limits_editorial_freshness_and_chapter_cues(tmp_path: Path):
+    """Wave 31E-B: Section 3 >5000 overflow, EN ellipsis, editorial brands, per-clip freshness, and chapter-scoped cues."""
+    import json
+    import os
+    import shutil
+
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+
+    # 1. _audit_metadata_seo rejects Section 3 > 5,000 chars, EN ellipsis truncation, non-canonical ministry, and SRT drift
+    syn_meta_ep = tmp_path / "videos" / "iraq-digital-govt"
+    (syn_meta_ep / "captions").mkdir(parents=True)
+    shutil.copy2(ep_dir / "metadata_seo.md", syn_meta_ep / "metadata_seo.md")
+    shutil.copy2(ep_dir / "sources_config.json", syn_meta_ep / "sources_config.json")
+    shutil.copy2(ep_dir / "captions" / "captions.ar.srt", syn_meta_ep / "captions" / "captions.ar.srt")
+    shutil.copy2(ep_dir / "captions" / "captions.en.srt", syn_meta_ep / "captions" / "captions.en.srt")
+
+    ok_meta = qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])
+    assert ok_meta["ok"] is True, ok_meta["violations"]
+
+    # Inject Section 3 overflow (>5000 chars) + non-canonical ministry name + chapter drift
+    orig_meta = (syn_meta_ep / "metadata_seo.md").read_text(encoding="utf-8")
+    ch3_ts = json.loads((ep_dir / "sources_config.json").read_text(encoding="utf-8"))["canonical_chapters"][2][0]
+    bloated_meta = orig_meta.replace(
+        "### المصادر",
+        ("\n- https://example.org/extra-source-padding-line\n" * 120) + "\n### المصادر",
+        1,
+    ).replace(f"`{ch3_ts}`", "`03:20`", 1)
+    bloated_meta = "وزارة الاقتصاد الرقمي والحوكمة\n" + bloated_meta
+    (syn_meta_ep / "metadata_seo.md").write_text(bloated_meta, encoding="utf-8")
+    # Inject mid-clause ellipsis in EN SRT
+    orig_en_srt = (syn_meta_ep / "captions" / "captions.en.srt").read_text(encoding="utf-8")
+    (syn_meta_ep / "captions" / "captions.en.srt").write_text(
+        orig_en_srt.replace("today's test.", "today's test…", 1),
+        encoding="utf-8",
+    )
+    bad_meta = qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])
+    assert bad_meta["ok"] is False
+    bad_meta_str = "\n".join(bad_meta["violations"])
+    assert "5000" in bad_meta_str
+    assert "وزارة الاقتصاد الرقمي والحوكمة" in bad_meta_str
+    assert "ellipsis" in bad_meta_str
+    assert "drifts from captions.ar.srt" in bad_meta_str
+
+    # 2. Unified editorial policy catches brand transliterations, joined tokens, WooCommerce, and 'on the line'
+    ed_ep = tmp_path / "videos" / "ed_demo"
+    (ed_ep / "chapters").mkdir(parents=True)
+    (ed_ep / "engagement_kit.md").write_text(
+        "سترايب وباي بال وسوبر كي ووكوميرس وPayPal و SuperQi، — future is on the line\n",
+        encoding="utf-8",
+    )
+    bad_ed = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=ed_ep, repo_root=tmp_path)
+    assert bad_ed["ok"] is False
+    bad_ed_str = "\n".join(bad_ed["violations"])
+    assert "brand transliteration" in bad_ed_str.lower() or "سترايب" in bad_ed_str
+    assert "WooCommerce" in bad_ed_str
+    assert "joined" in bad_ed_str.lower()
+    assert "doom" in bad_ed_str.lower() or "on the line" in bad_ed_str.lower()
+
+    # 3. Per-clip freshness: one fresh clip does NOT mask an older stale clip under strict=True
+    fresh_root = tmp_path / "fresh_repo"
+    fresh_ep = fresh_root / "videos" / "demo"
+    (fresh_ep / "chapters").mkdir(parents=True)
+    (fresh_ep / "clips").mkdir(parents=True)
+    (fresh_root / "components").mkdir(parents=True)
+    ch1_py = fresh_ep / "chapters" / "shots01_a.py"
+    ch2_py = fresh_ep / "chapters" / "shots02_b.py"
+    ch1_py.write_text("class S01Fresh(Scene):\n    pass\n", encoding="utf-8")
+    ch2_py.write_text("class S02Stale(Scene):\n    pass\n", encoding="utf-8")
+    clip1 = fresh_ep / "clips" / "ch01_S01Fresh.png"
+    clip2 = fresh_ep / "clips" / "ch02_S02Stale.png"
+    clip1.write_bytes(b"PNG1")
+    clip2.write_bytes(b"PNG2")
+
+    # Set timestamps: ch1_py=1000, clip1=2000 (FRESH); ch2_py=1500, clip2=1000 (STALE)
+    os.utime(ch1_py, (1000, 1000))
+    os.utime(clip1, (2000, 2000))
+    os.utime(ch2_py, (1500, 1500))
+    os.utime(clip2, (1000, 1000))
+    fr_res = qc_local.check_clip_freshness(episode_dir=fresh_ep, repo_root=fresh_root, strict=True, mtime_slack_s=60.0)
+    assert fr_res["ok"] is False
+    assert fr_res["stale_shots"] == ["ch02_S02Stale.png"]
+
+    # 4. Chapter-scoped _audit_driver_word_cues: live episode passes (405 cues); wrong-chapter & backward order fail
+    live_cues = qc_local._audit_driver_word_cues(ep_dir, "videos/iraq-digital-govt")
+    assert live_cues["ok"] is True, live_cues["violations"]
+    assert live_cues["checked_anchors"] == 405
+
+    cue_ep = tmp_path / "videos" / "cue_demo"
+    (cue_ep / "chapters").mkdir(parents=True)
+    (cue_ep / "script-round36.txt").write_text(
+        "الجملة الأولى تبدأ هنا ثم الثانية بعدها.\nالفصل الثاني يتحدث عن موضوع مختلف تماماً.\n",
+        encoding="utf-8",
+    )
+    (cue_ep / "script_segments.json").write_text(
+        json.dumps(
+            {
+                "segments": [
+                    {"segment_id": "seg_0001", "chapter": 1, "ar": "الجملة الأولى تبدأ هنا ثم الثانية بعدها."},
+                    {"segment_id": "seg_0002", "chapter": 2, "ar": "الفصل الثاني يتحدث عن موضوع مختلف تماماً."},
+                ]
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    # Forward-order in-chapter cues pass
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("c1", "الجملة الأولى", 0.0),\n'
+        '    ("c2", "ثم الثانية", 4.0),\n'
+        ']\n',
+        encoding="utf-8",
+    )
+    good_cues = qc_local._audit_driver_word_cues(cue_ep, "videos/cue_demo")
+    assert good_cues["ok"] is True, good_cues["violations"]
+
+    # Wrong-chapter phrase (from ch2 placed in CH01) + backward spoken-order inversion in CH01 fail
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("c1", "ثم الثانية", 4.0),\n'
+        '    ("c2", "الجملة الأولى", 5.0),\n'
+        '    ("c3", "موضوع مختلف", 6.0),\n'
+        ']\n',
+        encoding="utf-8",
+    )
+    bad_cues = qc_local._audit_driver_word_cues(cue_ep, "videos/cue_demo")
+    assert bad_cues["ok"] is False
+    bad_cues_str = "\n".join(bad_cues["violations"])
+    assert ("c1" in bad_cues_str or "c2" in bad_cues_str) and "c3" in bad_cues_str
+
+
+def test_wave31a_perceptual_qc_c2pa_and_unified_export_profiles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Wave 31A: HDR-VMAF v1 PQ guardrail, active XPSNR & SSIMULACRA2 runners, pure-Python C2PA JUMBF policies,
+    inspect_export_media / evaluate_quality_gate wiring, and unified export profile registry."""
+    import json
+    import struct
+    import types
+    from pipeline import audio_master, common, localization_and_publish as lap, qc_core
+
+    # 1. Unified export profile registry: single source of truth in pipeline/common.py
+    for name in ("youtube-8k60", "youtube-8k60-sdr", "youtube-8k60-vvc", "facebook-1080p60"):
+        canon = common.CANONICAL_EXPORT_PROFILES[name]
+        assert audio_master.EXPORT_PROFILES[name]["qc_max_bitrate_mbps"] == canon["qc_max_bitrate_mbps"]
+        assert qc_core.EXPORT_PROFILES_QC[name]["max_bitrate_mbps"] == canon["qc_max_bitrate_mbps"]
+        assert qc_local.EXPORT_QC_PROFILES[name]["max_bitrate_mbps"] == canon["qc_max_bitrate_mbps"]
+    for name in ("youtube-8k60", "facebook-1080p60"):
+        canon = common.CANONICAL_EXPORT_PROFILES[name]
+        assert lap.PRE_UPLOAD_PROFILES[name]["width"] == canon["width"]
+        assert lap.PRE_UPLOAD_PROFILES[name]["height"] == canon["height"]
+    assert qc_local.EXPORT_QC_PROFILES["youtube-8k60"]["max_bitrate_mbps"] == 330.0
+    assert qc_local.EXPORT_QC_PROFILES["youtube-8k60-sdr"]["max_bitrate_mbps"] == 264.0
+    assert common.resolve_export_profile_name("youtube") == "youtube-8k60"
+    assert common.resolve_export_profile_name("facebook") == "facebook-1080p60"
+
+    # 2. HDR-VMAF v1 model selection & PQ refusal of silent SDR fallback
+    dist_hdr = tmp_path / "dist_hdr.mp4"
+    ref_hdr = tmp_path / "ref_hdr.mp4"
+    dist_hdr.write_bytes(b"hdr")
+    ref_hdr.write_bytes(b"ref")
+
+    monkeypatch.setattr(qc_local, "ffmpeg_supports_libvmaf", lambda **_kw: True)
+    monkeypatch.setattr(qc_local, "_probe_video_color_transfer", lambda *_a, **_kw: "smpte2084")
+
+    # Explicitly passing an SDR model for PQ input MUST be refused (no silent SDR fallback)
+    with pytest.raises(ValueError, match="Refusing to score PQ/BT.2020 HDR video with SDR VMAF model"):
+        qc_local.measure_video_vmaf(dist_hdr, ref_hdr, model="vmaf_4k_v0.6.1.json")
+    with pytest.raises(ValueError, match="Refusing to score PQ/BT.2020 HDR video with SDR VMAF model"):
+        qc_local.measure_video_vmaf(dist_hdr, ref_hdr, model="sdr_4k")
+
+    # Auto mode on PQ HDR selects dual HDR-VMAF v1 models and parses JSON pooled_metrics
+    captured_vmaf_cmds: list[list[str]] = []
+
+    def _fake_vmaf_run(argv, **_kw):
+        captured_vmaf_cmds.append(list(argv))
+        lavfi = argv[argv.index("-lavfi") + 1]
+        log_tok = [p for p in lavfi.split(":") if p.startswith("log_path=")][0]
+        log_file = Path(log_tok.split("=", 1)[1].replace("\\:", ":"))
+        log_file.write_text(json.dumps({"pooled_metrics": {"vmaf": {"mean": 96.42}}}), encoding="utf-8")
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(qc_local, "_common_run_subprocess", _fake_vmaf_run)
+    hdr_ok = qc_local.measure_video_vmaf(dist_hdr, ref_hdr)
+    assert hdr_ok["skipped"] is False and hdr_ok["ok"] is True and hdr_ok["is_hdr"] is True
+    assert hdr_ok["score"] == 96.42
+    assert hdr_ok["models"] == [qc_local.HDR_VMAF_4K_MODEL, qc_local.HDR_VMAF_MOBILE_MODEL]
+    assert len(captured_vmaf_cmds) == 2
+
+    # 3. Active XPSNR runner (parses score & skips gracefully when unavailable)
+    monkeypatch.setattr(qc_local, "ffmpeg_supports_xpsnr", lambda **_kw: True)
+    monkeypatch.setattr(
+        qc_local, "_common_run_subprocess",
+        lambda argv, **_kw: types.SimpleNamespace(returncode=0, stdout="", stderr="XPSNR  y: 44.12  u: 46.50  v: 47.00  (minimum: 44.12)\n"),
+    )
+    xpsnr_ok = qc_local.measure_video_xpsnr(dist_hdr, ref_hdr)
+    assert xpsnr_ok["available"] is True and xpsnr_ok["skipped"] is False and xpsnr_ok["ok"] is True
+    assert xpsnr_ok["score"] == 44.12
+
+    monkeypatch.setattr(qc_local, "ffmpeg_supports_xpsnr", lambda **_kw: False)
+    xpsnr_skip = qc_local.measure_video_xpsnr(dist_hdr, ref_hdr)
+    assert xpsnr_skip["available"] is False and xpsnr_skip["skipped"] is True
+
+    # 4. Active SSIMULACRA2 runner (parses score & skips gracefully when unavailable)
+    img_a = tmp_path / "ref.png"
+    img_b = tmp_path / "dist.png"
+    img_a.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
+    img_b.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
+    monkeypatch.setattr(qc_local, "ssimulacra2_available", lambda **_kw: "/usr/bin/ssimulacra2")
+    monkeypatch.setattr(
+        qc_local, "_common_run_subprocess",
+        lambda argv, **_kw: types.SimpleNamespace(returncode=0, stdout="87.65\n", stderr=""),
+    )
+    s2_ok = qc_local.measure_image_ssimulacra2(img_b, img_a)
+    assert s2_ok["available"] is True and s2_ok["skipped"] is False and s2_ok["ok"] is True
+    assert s2_ok["score"] == 87.65
+
+    monkeypatch.setattr(qc_local, "ssimulacra2_available", lambda **_kw: None)
+    s2_skip = qc_local.measure_image_ssimulacra2(img_b, img_a)
+    assert s2_skip["available"] is False and s2_skip["skipped"] is True
+
+    # 5. Pure-Python C2PA JUMBF scanning under forbid / audit / require policies (even without c2patool)
+    monkeypatch.setattr(qc_local.shutil, "which", lambda *_a, **_kw: None)
+    clean_png = tmp_path / "clean_no_c2pa.png"
+    clean_png.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 0) + b"IEND" + struct.pack(">I", 0))
+    c2pa_png = tmp_path / "signed_c2pa.png"
+    cabx = b"c2pa.claim"
+    c2pa_png.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + struct.pack(">I", len(cabx)) + b"caBX" + cabx + struct.pack(">I", 0)
+        + struct.pack(">I", 0) + b"IEND" + struct.pack(">I", 0)
+    )
+    assert qc_local.inspect_c2pa_provenance_readiness(clean_png, policy="forbid")["ok"] is True
+    assert qc_local.inspect_c2pa_provenance_readiness(c2pa_png, policy="forbid")["ok"] is False
+    assert qc_local.inspect_c2pa_provenance_readiness(c2pa_png, policy="audit")["ok"] is True
+    assert qc_local.inspect_c2pa_provenance_readiness(c2pa_png, policy="audit")["manifest_present"] is True
+    assert qc_local.inspect_c2pa_provenance_readiness(c2pa_png, policy="require")["ok"] is True
+    assert qc_local.inspect_c2pa_provenance_readiness(clean_png, policy="require")["ok"] is False
 
 
 

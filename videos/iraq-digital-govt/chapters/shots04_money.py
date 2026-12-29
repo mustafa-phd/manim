@@ -290,11 +290,11 @@ class S21bDinarConversion(ShotScene):
             *,
             accent: str,
             num_color: str,
-            plinth_w: float = 2.85,
+            icon_height: float = 0.56,
         ) -> VGroup:
             """Boxless currency column: unboxed icon + bold hero number + lighter unit + 3D plinth."""
             col = ui_color(accent, C.BG)
-            ico = _ch04_icon(icon_name, accent, height=0.58)
+            ico = _ch04_icon(icon_name, accent, height=icon_height)
             hero = shot_bignum(hero_str, size=76, color=num_color)
             unit = ar_title(
                 unit_str,
@@ -306,14 +306,16 @@ class S21bDinarConversion(ShotScene):
                 strict_single_line=True,
                 weight="NORMAL",
             )
+            content_w = max(float(hero.width), float(unit.width))
+            plinth_w = max(1.75, min(2.75, content_w * 0.90))
             plinth = Prism(
-                dimensions=[plinth_w, 0.10, 0.18],
+                dimensions=[plinth_w, 0.075, 0.14],
                 fill_color=col,
-                fill_opacity=0.84,
+                fill_opacity=0.86,
                 stroke_width=0,
             )
             plinth.set_shade_in_3d(False)
-            col_grp = VGroup(ico, hero, unit, plinth).arrange(DOWN, buff=0.22)
+            col_grp = VGroup(ico, hero, unit, plinth).arrange(DOWN, buff=0.24)
             col_grp.ico = ico
             col_grp.hero = hero
             col_grp.unit = unit
@@ -327,6 +329,7 @@ class S21bDinarConversion(ShotScene):
             "مليار دينار",
             accent=CORAL,
             num_color="#FFD6DE",
+            icon_height=0.52,
         )
         op_div = shot_bignum("÷", size=58, color=C.CREAM)
         c_rate = _open_currency_col(
@@ -335,6 +338,7 @@ class S21bDinarConversion(ShotScene):
             "سعر المركزي",
             accent=TEAL,
             num_color=C.TEAL_LIGHT,
+            icon_height=0.56,
         )
         op_eq = shot_bignum("=", size=58, color=C.CREAM)
         c_usd = _open_currency_col(
@@ -343,13 +347,14 @@ class S21bDinarConversion(ShotScene):
             "مليون دولار",
             accent=GOLD,
             num_color=C.GOLD_LIGHT,
+            icon_height=0.62,
         )
 
         # Align all 3 columns on razor-sharp horizontal baselines (pure-relational)
-        pipe = rtl_row(c_iqd, op_div, c_rate, op_eq, c_usd, buff=0.30)
+        pipe = rtl_row(c_iqd, op_div, c_rate, op_eq, c_usd, buff=0.44)
         ico_y = float(c_rate.ico.get_center()[1])
         hero_y = float(c_rate.hero.get_center()[1])
-        unit_y = float(c_rate.unit.get_center()[1])
+        unit_top_y = float(c_rate.unit.get_top()[1])
         plinth_y = min(
             float(c_iqd.plinth.get_center()[1]),
             float(c_rate.plinth.get_center()[1]),
@@ -358,23 +363,23 @@ class S21bDinarConversion(ShotScene):
         for col_grp in (c_iqd, c_rate, c_usd):
             _rel_offset(col_grp.ico, UP * (ico_y - float(col_grp.ico.get_center()[1])))
             _rel_offset(col_grp.hero, UP * (hero_y - float(col_grp.hero.get_center()[1])))
-            _rel_offset(col_grp.unit, UP * (unit_y - float(col_grp.unit.get_center()[1])))
+            _rel_offset(col_grp.unit, UP * (unit_top_y - float(col_grp.unit.get_top()[1])))
             _rel_offset(col_grp.plinth, UP * (plinth_y - float(col_grp.plinth.get_center()[1])))
         _rel_offset(op_div, UP * (hero_y - float(op_div.get_center()[1])))
         _rel_offset(op_eq, UP * (hero_y - float(op_eq.get_center()[1])))
 
         # Single crisp boxless animated RTL currency flow rail spanning beneath the 3 plinths
         flow_rail = Line(
-            c_iqd.plinth.get_right(),
-            c_usd.plinth.get_left(),
+            [float(c_iqd.get_right()[0]), 0.0, 0.0],
+            [float(c_usd.get_left()[0]), 0.0, 0.0],
             color=gold_c,
-            stroke_width=2.2,
-            stroke_opacity=0.45,
+            stroke_width=1.8,
+            stroke_opacity=0.46,
         )
-        flow_rail.next_to(pipe, DOWN, buff=0.28)
+        flow_rail.next_to(pipe, DOWN, buff=0.34)
 
         # Boxless editorial verdict strip (no rounded pill box, no duplicate hairline)
-        v_icon = _ch04_icon("exclamation-triangle-fill", GOLD, height=0.46)
+        v_icon = _ch04_icon("exclamation-triangle-fill", GOLD, height=0.44)
         v_lbl = ar_title(
             "ثبّتوا العملة قبل حساب الإيرادات",
             size=38,
@@ -385,11 +390,11 @@ class S21bDinarConversion(ShotScene):
             strict_single_line=True,
             weight="NORMAL",
         )
-        v_bar = _accent_rail(max(0.56, float(v_lbl.height) + 0.12), gold_c, width=0.09)
+        v_bar = _accent_rail(max(0.52, float(v_lbl.height) + 0.08), gold_c, width=0.07)
         verdict = rtl_row(v_bar, v_icon, v_lbl, buff=0.22)
 
-        body = rtl_stack(VGroup(pipe, flow_rail), verdict, buff=0.30, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.28)
+        body = rtl_stack(VGroup(pipe, flow_rail), verdict, buff=0.34, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.34)
 
         def _s21b_motion(scene):
             attach_fg_float(scene, c_iqd.plinth, amp=0.02, freq=1.6, phase=0.0)
