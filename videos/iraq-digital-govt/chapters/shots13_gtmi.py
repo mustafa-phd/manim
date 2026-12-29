@@ -9,7 +9,13 @@ from __future__ import annotations
 
 from functools import partial
 
-from episode_facts import GTMI_IRAQ_SCORE
+from episode_facts import (
+    GTMI_IRAQ_SCORE,
+    GTMI_JORDAN_SCORE,
+    GTMI_JORDAN_SCORE_AR,
+    GTMI_SAUDI_SCORE,
+    GTMI_SAUDI_SCORE_AR,
+)
 from manim import (
     DOWN,
     LEFT,
@@ -733,8 +739,8 @@ class S108SaudiJordan(ShotScene):
 
         chart = bar_chart_rtl(
             [
-                ("السعودية · الفئة الأولى", 99.64, "99.64", "#86EFAC"),
-                ("الأردن · الفئة الأولى", 91.40, "91.40", "#BAE6FD"),
+                ("السعودية · الفئة الأولى", GTMI_SAUDI_SCORE, GTMI_SAUDI_SCORE_AR, "#86EFAC"),
+                ("الأردن · الفئة الأولى", GTMI_JORDAN_SCORE, GTMI_JORDAN_SCORE_AR, "#BAE6FD"),
                 ("العراق · الفئة المتوسطة", GTMI_IRAQ_SCORE, GTMI_2DP, "#FDE68A"),
             ],
             max_value=100.0,

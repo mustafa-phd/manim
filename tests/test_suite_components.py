@@ -2109,9 +2109,55 @@ def test_badges_bidi_numeric_parser_ranges_inequalities_signs_and_percents(monke
             assert sgn.value_mob.source_text == exp_val
             assert sgn.sign_mob.get_center()[0] < sgn.value_mob.get_center()[0]
 
-    # 6. Standard percentage: 0% (digits LEFT, % RIGHT)
-    for fn in (badges.num, badges.bignum, badges.pct_num):
-        zero_pct = fn("0%", size=48)
-        assert hasattr(zero_pct, "digits_mob") and hasattr(zero_pct, "mark_mob")
-        assert zero_pct.source_text == "0%"
-        assert zero_pct.digits_mob.get_center()[0] < zero_pct.mark_mob.get_center()[0]
+    # 6. Standard percentages: 0% and 10% (digits LEFT, % RIGHT — matching pct_value("10%"))
+    for pct_lit in ("0%", "10%"):
+        for fn in (badges.num, badges.bignum, badges.pct_num):
+            pct_mob = fn(pct_lit, size=48)
+            assert hasattr(pct_mob, "digits_mob") and hasattr(pct_mob, "mark_mob")
+            assert pct_mob.source_text == pct_lit
+            assert pct_mob.digits_mob.get_center()[0] < pct_mob.mark_mob.get_center()[0]
+
+
+def test_wave34f3_tokens_dual_wcag_and_three_d_natural_proportions():
+    """Verify tokens.py dual WCAG 2.2 AA/AAA + WCAG 3.0 APCA & <= 2/3 scale, plus three_d.py natural proportions."""
+    import ast
+    import math
+
+    from components import tokens as tok
+
+    # 1. Rebuilt SIZE tokens (MIN_FONT_SIZE=24, SIZE.body=28, <= 2/3 secondary-to-primary scale)
+    assert tok.MIN_FONT_SIZE == 24
+    assert tok.SIZE.body == 28
+    assert tok.SIZE.caption == 26
+    assert tok.SIZE.footnote == 24
+    assert abs(tok.SCALE_HIERARCHY.max_secondary_ratio - (2.0 / 3.0)) < 1e-9
+    for pri in (tok.SIZE.headline, tok.SIZE.h1, tok.SIZE.card_title, tok.SIZE.subhead):
+        for sec in (tok.SIZE.body, tok.SIZE.caption, tok.SIZE.footnote):
+            assert sec / pri <= (2.0 / 3.0) + 1e-6
+            assert tok.validate_wcag30_hierarchy(pri, sec, focal_groups=2)["ok"] is True
+
+    # 2. Dual WCAG 2.2 AA/AAA + WCAG 3.0 APCA validation on tokens
+    aa_pairs = tok.validate_all_wcag_pairs()
+    apca_pairs = tok.validate_all_apca_pairs()
+    aaa_tier_pairs = tok.validate_typography_token_contrast()
+    assert len(aa_pairs) >= 40 and len(apca_pairs) >= 40 and len(aaa_tier_pairs) >= 80
+    for _tier, _fg, _bg, pt, weight, wcag_ratio, apca_lc in aaa_tier_pairs:
+        is_body = pt <= int(tok.SIZE.body) or weight in ("Regular", "Medium")
+        assert abs(apca_lc) >= (tok.APCA_LC_FLUENT_BODY if is_body else tok.APCA_LC_BODY)
+        assert wcag_ratio >= (tok.WCAG_AAA_NORMAL if is_body else tok.WCAG_AAA_LARGE)
+
+    # 3. components/three_d.py natural proportions (dossier_3d 1:1.414 portrait, bank_card_3d 1.586:1 ID-1)
+    repo_root = Path(__file__).resolve().parents[1]
+    td_src = (repo_root / "components" / "three_d.py").read_text(encoding="utf-8")
+    td_tree = ast.parse(td_src)
+    fns = {n.name: n for n in td_tree.body if isinstance(n, ast.FunctionDef)}
+    assert "dossier_3d" in fns and "bank_card_3d" in fns
+    dossier_src = ast.get_source_segment(td_src, fns["dossier_3d"]) or ""
+    card_src = ast.get_source_segment(td_src, fns["bank_card_3d"]) or ""
+    assert "A4_PORTRAIT_ASPECT" in dossier_src
+    assert "_apply_tilt" in dossier_src
+    assert "ID1_CARD_ASPECT" in card_src
+    assert "_apply_tilt" in card_src
+    assert abs(math.sqrt(2.0) - 1.41421356) < 1e-5
+    assert abs((85.60 / 53.98) - 1.5857725) < 1e-5
+

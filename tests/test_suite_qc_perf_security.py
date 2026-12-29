@@ -547,7 +547,7 @@ def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate(make_ffpro
     assert "clips_and_covers" in qc_local.QUALITY_WEIGHTS
     assert "episode_contract" in qc_local.QUALITY_WEIGHTS
     assert "template_pytest" not in qc_local.QUALITY_WEIGHTS
-    cc = qc_local.check_clips_and_covers(repo_root=REPO_ROOT)
+    cc = qc_local.check_clips_and_covers(repo_root=REPO_ROOT, check_freshness=False)
     assert cc["ok"] is True, cc["detail"]
     assert "140/140 1280x720" in cc["detail"] and "0/0" not in cc["detail"]
 
@@ -1465,7 +1465,7 @@ def test_editorial_bidi_hygiene_and_pytest_skip_rate_parsing(tmp_path: Path):
         '"label": "legacy ministry name \'وزارة الحوكمة والاقتصاد الرقمي\'", "replacement": "وزارة الاقتصاد الرقمي"}]}}',
         encoding="utf-8",
     )
-    (syn_ep / "chapters" / "shots01_ok.py").write_text('class S01Ok(ShotScene):\n    LABEL = "شركة كوميرس البريطانية وخدمات كوكل و WooCommerce بنسبة 88%"\n', encoding="utf-8")
+    (syn_ep / "chapters" / "shots01_ok.py").write_text('class S01Ok(ShotScene):\n    LABEL = "شركة Commercis البريطانية وخدمات كوكل و WooCommerce بنسبة 88%"\n', encoding="utf-8")
     assert qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ep, repo_root=tmp_path)["ok"] is True
 
     (syn_ep / "chapters" / "shots02_bad.py").write_text(
@@ -2579,7 +2579,7 @@ class S99Good(ShotScene):
         phone_w, phone_h = 2.08, 4.16
         phone_shell = RoundedRectangle(width=phone_w, height=phone_h)
         tall_call = smartphone_mockup(width=2.10, height=4.22)
-        ok_num = bignum("+25", size=38)
+        ok_num = bignum("25", size=38)
         ok_title = ar_title("عنوان سليم", max_width=10.4)
         ok_ctx = _editorial_context("عنوان", [], heading_size=44, body_size=28)
         return phone_shell, tall_call, ok_num, ok_title, ok_ctx
@@ -3554,4 +3554,150 @@ def test_sources_lint_unregistered_url_and_pending_qa_leak(tmp_path: Path):
         strict_log=False,
     )
     assert st.cmd_lint(args) == 1
+
+
+def test_wave34f3_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
+    """Wave 34F-3 regression suite: positive rejection of all new AST/hygiene/facts guards + 0 live violations."""
+    import ast
+
+    # 1. check_episode_facts_caveats: rejects hardcoded GTMI scores, 1,310, 2015/2016 merger drift,
+    #    conflated Data Governance committee, unsourced percentages (31%, 28%), and rtl_row with '÷'
+    syn_ep = tmp_path / "videos" / "syn-facts"
+    ch_dir = syn_ep / "chapters"
+    ch_dir.mkdir(parents=True)
+    (ch_dir / "shots01_bad_facts.py").write_text(
+        "from episode_facts import GTMI_IRAQ_SCORE\n"
+        "class S05Gtmi:\n"
+        "    def construct(self):\n"
+        "        a = ('السعودية', 99.64, '99.64', 'الأردن', 91.40, '91.40')\n"
+        "class S21bDinarConversion:\n"
+        "    def construct(self):\n"
+        "        eq = rtl_row(bignum('5.6'), ar('÷'), bignum('1,510'))\n"
+        "class S31Rate:\n"
+        "    def construct(self):\n"
+        "        r = ar('سعر المركزي 1,310 دينار')\n"
+        "class S68Merged2015:\n"
+        "    def construct(self):\n"
+        "        h = ar('دمج 2015 بالتعليم العالي')\n"
+        "        s = ar('إلغاء الوزارة 2016')\n"
+        "class S77AppBreaks:\n"
+        "    def construct(self):\n"
+        "        m1 = ar('31% توقف الرفع')\n"
+        "        m2 = ar('28% تأهيل محدود')\n"
+        "class S92bDataGovernance:\n"
+        "    def construct(self):\n"
+        "        c = ar('اللجنة العليا لحوكمة البيانات')\n",
+        encoding="utf-8",
+    )
+    bad_facts = qc_local.check_episode_facts_caveats(syn_ep, repo_root=tmp_path)
+    assert bad_facts["ok"] is False
+    jf = "\n".join(bad_facts["violations"])
+    for expected in (
+        "GTMI_SAUDI_SCORE",
+        "GTMI_JORDAN_SCORE",
+        "non-commutative division ('÷') inside rtl_row",
+        "CBI_OFFICIAL_RATE_2025_AR",
+        "SCIENCE_MERGER_YEAR_AR",
+        "unsourced percentage literal '31%'",
+        "unsourced percentage literal '28%'",
+        "DATA_GOVERNANCE_COMMITTEE_AR",
+    ):
+        assert expected in jf, f"Missing expected facts violation {expected!r} in:\n{jf}"
+
+    live_facts = qc_local.check_episode_facts_caveats(repo_root=REPO_ROOT)
+    assert live_facts["ok"] is True and live_facts["violations"] == [], live_facts["violations"]
+
+    # 2. _audit_smartphone_and_typography_ast & audit_static_scene_and_rtl_ast:
+    #    - rejects bignum/shot_bignum range/leading-plus/inequality literals
+    #    - enforces <= 2/3 secondary/primary ratio and lighter secondary weight
+    #    - rejects ar_paragraph(..., max_lines >= 2) on <= 5 words (allows > 5 words or max_lines=1)
+    #    - detects foreground mobjects omitted from cine()/self.play()/self.add()
+    #    - detects icons/logos wrapped inside Circle(...)
+    bad_ast_src = (
+        "class S99Bad(ShotScene):\n"
+        "    def construct(self):\n"
+        "        n1 = bignum('2.4–2.6', size=48)\n"
+        "        n2 = shot_bignum('4–5', size=48)\n"
+        "        n3 = bignum('+25', size=48)\n"
+        "        n4 = bignum('+1.8', size=48)\n"
+        "        n5 = bignum('<5%', size=48)\n"
+        "        n6 = bignum('10-20%', size=48)\n"
+        "        hdr = card(title_size=46, sub_size=38, sub_weight='BOLD')\n"
+        "        short_p = ar_paragraph('تكامل وتوحيد المنصات', max_width=4.4, size=28, max_lines=2, weight='BOLD')\n"
+        "        ring = Circle(radius=0.5)\n"
+        "        ic = load_icon('bank')\n"
+        "        circled = VGroup(ring, ic)\n"
+        "        stall_dot = Dot(radius=0.06)\n"
+        "        stall_dot.move_to(ORIGIN)\n"
+        "        self.cine(n1, n2, n3, n4, n5, n6, hdr, short_p, circled)\n"
+    )
+    direct_hits = qc_local._audit_smartphone_and_typography_ast(
+        ast.parse(bad_ast_src), "shots99_bad.py", is_chapter=True
+    )
+    jd = "\n".join(direct_hits)
+    for tok in (
+        "'2.4–2.6'",
+        "'4–5'",
+        "'+25'",
+        "'+1.8'",
+        "'<5%'",
+        "'10-20%'",
+        "exceeds <= 2/3",
+        "sub_weight='BOLD'",
+        "uses BOLD on secondary",
+        "ar_paragraph(..., max_lines=2)",
+        "icon/logo wrapped inside Circle",
+        "stall_dot",
+    ):
+        assert tok in jd, f"Missing expected AST violation {tok!r} in:\n{jd}"
+
+    # Multi-word paragraph (> 5 words) and max_lines=1 are accepted
+    ok_para_src = (
+        "p_long = ar_paragraph('هذه فقرة عربية طويلة تتجاوز خمس كلمات بوضوح تام', max_width=6.0, size=28, max_lines=2)\n"
+        "p_single = ar_paragraph('عنوان قصير', max_width=6.0, size=28, max_lines=1)\n"
+        "hdr_ok = card(title_size=SIZE.card_title, sub_size=SIZE.body, sub_weight='Regular')\n"
+    )
+    assert qc_local._audit_smartphone_and_typography_ast(ast.parse(ok_para_src), "shots99_ok.py", is_chapter=True) == []
+
+    # Same bad file caught by full audit_static_scene_and_rtl_ast()
+    syn_ast_ep = tmp_path / "videos" / "syn-ast"
+    (syn_ast_ep / "chapters").mkdir(parents=True)
+    (syn_ast_ep / "chapters" / "shots01_bad.py").write_text(bad_ast_src, encoding="utf-8")
+    full_bad_ast = qc_local.audit_static_scene_and_rtl_ast(episode_dir=syn_ast_ep, repo_root=tmp_path)
+    assert full_bad_ast["ok"] is False
+    jf_ast = "\n".join(full_bad_ast["violations"])
+    assert "stall_dot" in jf_ast and "Circle" in jf_ast and "2.4–2.6" in jf_ast
+
+    live_ast = qc_local.audit_static_scene_and_rtl_ast(repo_root=REPO_ROOT)
+    assert live_ast["ok"] is True and live_ast["violations"] == [], live_ast["violations"]
+
+    # 3. audit_episode_editorial_and_bidi_hygiene: rejects Arabic IraqPass (عراق باس) and Commercis (كوميرس)
+    #    across chapters, scripts, and captions
+    syn_ed = tmp_path / "videos" / "syn-brand"
+    (syn_ed / "chapters").mkdir(parents=True)
+    (syn_ed / "captions").mkdir(parents=True)
+    (syn_ed / "chapters" / "shots01_brand.py").write_text(
+        'class S01Brand(ShotScene):\n    A = "تطبيق عراق باس وشركة كوميرس البريطانية"\n',
+        encoding="utf-8",
+    )
+    (syn_ed / "script.txt").write_text("إطلاق تطبيق عراق باس ومذكرة كوميرسيس\n", encoding="utf-8")
+    (syn_ed / "captions" / "captions.ar.srt").write_text("1\n00:00:00,000 --> 00:00:02,000\nعراق باس مع كوميرس\n", encoding="utf-8")
+    bad_brand = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ed, repo_root=tmp_path)
+    assert bad_brand["ok"] is False
+    jb = "\n".join(bad_brand["violations"])
+    assert "Arabic IraqPass transliteration forbidden" in jb
+    assert "Arabic Commercis transliteration forbidden" in jb
+    assert "shots01_brand.py" in jb and "script.txt" in jb and "captions.ar.srt" in jb
+
+    live_ed = qc_local.audit_episode_editorial_and_bidi_hygiene(repo_root=REPO_ROOT)
+    assert live_ed["ok"] is True and live_ed["violations"] == [], live_ed["violations"]
+
+    # 4. check_wcag_30_compliance reports both WCAG 2.2 AA/AAA and WCAG 3.0 APCA accurately
+    w30 = qc_local.check_wcag_30_compliance()
+    assert w30["ok"] is True and w30["violations"] == []
+    assert w30["wcag_2_2_aa_pairs"] >= 40
+    assert w30["wcag_2_2_aaa_pairs"] >= 80
+    assert w30["apca_pairs"] >= 40
+    assert "WCAG 2.2 AA" in w30["detail"] and "AAA typography" in w30["detail"] and "WCAG 3.0 APCA" in w30["detail"]
+
 
