@@ -1720,6 +1720,7 @@ def smartphone_mockup(
     sub_text: str | None = None,
     badge_text: str | None = None,
     icon_name: str = "fingerprint",
+    emblem_text: str | None = None,
     extra_content=None,
     show_qr: bool = True,
     show_chip: bool = True,
@@ -1730,6 +1731,7 @@ def smartphone_mockup(
     dock_icons: tuple[tuple[str, str], ...] | None = None,
     show_status_chrome: bool = False,
     show_bio_header: bool = True,
+    show_scan_arc: bool = True,
     bar_values: tuple[tuple[float, str], ...] | None = None,
     custom_bars=None,
     title_size: int = 28,
@@ -1744,7 +1746,7 @@ def smartphone_mockup(
     `.app_tiles`, `.dock`, and `.status_chrome` attributes.
     """
     from manim import Arc, Circle, Dot, RoundedRectangle
-    from components.badges import bignum
+    from components.badges import bignum, qmark
     from components.tokens import ui_color
 
     eff_h = max(2.8, float(height))
@@ -1832,7 +1834,6 @@ def smartphone_mockup(
     inner_max_w = max(1.1, scr_w - 0.24)
     inner_top_y = float(island.get_bottom()[1]) - 0.12
     inner_bot_y = float(home_bar.get_top()[1]) + 0.12
-    inner_avail_h = max(1.4, inner_top_y - inner_bot_y)
 
     ui_sections: list = []
 
@@ -1857,8 +1858,28 @@ def smartphone_mockup(
 
     ring_r = min(0.32 if show_app_grid else 0.42, inner_max_w * (0.18 if show_app_grid else 0.24))
     scan_arc = Arc(radius=ring_r, start_angle=0.3, angle=2.2, color=C.GOLD, stroke_width=3.6 if show_app_grid else 3.8)
-    icon_mob = direct_icon(icon_name, accent, height=ring_r * 1.18, bg=C.BG_DEEP)
-    bio_ring = Group(scan_arc, icon_mob)
+    if emblem_text is not None:
+        if emblem_text in ("؟", "arabic-question"):
+            icon_mob = qmark(size=120, color=accent, bg=C.BG_DEEP)
+            icon_mob.scale_to_fit_height(ring_r * 1.62)
+        else:
+            icon_mob = scaled_ar_label(
+                str(emblem_text),
+                size=44,
+                color=accent,
+                max_width=inner_max_w * 0.65,
+                alignment="CENTER",
+                bg=C.BG_DEEP,
+                fit_via_scale=True,
+            )
+        mark_lint_ignore(icon_mob)
+    else:
+        icon_mob = direct_icon(icon_name, accent, height=ring_r * 1.18, bg=C.BG_DEEP)
+    if show_scan_arc:
+        bio_ring = Group(scan_arc, icon_mob)
+    else:
+        scan_arc.set_stroke(opacity=0.0)
+        bio_ring = Group(icon_mob)
     if show_bio_header:
         ui_sections.append(bio_ring)
 
@@ -1995,6 +2016,7 @@ def smartphone_mockup(
         ui_sections.append(bars)
 
     dock_grp = Group()
+    content_bot_y = inner_bot_y
     if show_dock:
         default_dock: tuple[tuple[str, str], ...] = (
             ("house-door-fill", accent),
@@ -2003,7 +2025,7 @@ def smartphone_mockup(
             ("shield-check", C.TEAL_LIGHT),
         )
         d_specs = dock_icons if dock_icons is not None else default_dock
-        dock_h = min(0.50, inner_max_w * 0.26)
+        dock_h = min(0.48, inner_max_w * 0.25)
         dock_bg = RoundedRectangle(
             corner_radius=dock_h * 0.34,
             width=inner_max_w,
@@ -2019,14 +2041,18 @@ def smartphone_mockup(
         if float(d_row.width) > inner_max_w - 0.24:
             d_row.scale_to_fit_width(inner_max_w - 0.24)
         dock_grp = Group(dock_bg, d_row)
-        ui_sections.append(dock_grp)
+        # Anchor bottom navigation dock cleanly right above the home indicator bar
+        dock_grp.move_to([0.0, float(home_bar.get_top()[1]) + 0.08 + float(dock_grp.height) / 2.0, 0.0])
+        content_bot_y = float(dock_grp.get_top()[1]) + 0.14
 
-    inner_stack = Group(*ui_sections).arrange(DOWN, buff=0.14 if show_app_grid else 0.15)
-    if float(inner_stack.width) > inner_max_w:
-        inner_stack.scale_to_fit_width(inner_max_w)
-    if float(inner_stack.height) > inner_avail_h:
-        inner_stack.scale_to_fit_height(inner_avail_h)
-    inner_stack.move_to([0.0, (inner_top_y + inner_bot_y) / 2.0, 0.0])
+    content_avail_h = max(1.2, inner_top_y - content_bot_y)
+    inner_stack = Group(*ui_sections).arrange(DOWN, buff=0.14 if show_app_grid else 0.15) if ui_sections else Group()
+    if len(inner_stack) > 0:
+        if float(inner_stack.width) > inner_max_w:
+            inner_stack.scale_to_fit_width(inner_max_w)
+        if float(inner_stack.height) > content_avail_h:
+            inner_stack.scale_to_fit_height(content_avail_h)
+        inner_stack.move_to([0.0, (inner_top_y + content_bot_y) / 2.0, 0.0])
 
     for m in (bezel, screen, status_pill, scan_arc, qr_grp, home_bar, app_tiles_grp, dock_grp, status_chrome):
         mark_lint_ignore(m)
@@ -2037,7 +2063,7 @@ def smartphone_mockup(
             if tm is not None:
                 mark_lint_ignore(tm)
 
-    phone = Group(bezel, screen, status_pill, inner_stack, home_bar)
+    phone = Group(bezel, screen, status_pill, inner_stack, dock_grp, home_bar) if show_dock else Group(bezel, screen, status_pill, inner_stack, home_bar)
     phone.bezel = bezel
     phone.screen = screen
     phone.scan_arc = scan_arc

@@ -1040,6 +1040,15 @@ def test_smartphone_mockup_and_panel_contracts():
     assert phone.title_mob is None and phone.sub_mob is None and phone.badge_mob is None
     assert phone.bezel is not None and phone.screen is not None and phone.scan_arc is not None
 
+    # Bottom-anchored navigation dock & crisp uncircled Arabic ؟ emblem (show_scan_arc=False)
+    q_phone = smartphone_mockup(
+        width=2.30, height=4.88, emblem_text="؟", show_scan_arc=False, show_qr=False,
+        show_chip=False, show_bars=False, show_app_grid=True, show_dock=True,
+    )
+    assert q_phone.dock is not None and len(q_phone.dock) > 0
+    assert float(q_phone.dock.get_bottom()[1] - q_phone.screen.get_bottom()[1]) < 0.35
+    assert q_phone.scan_arc is not None and q_phone.icon_mob is not None
+
     # Even if squat dimensions are passed, smartphone_mockup enforces tall phone aspect ratio (>= 1.8x)
     squat = smartphone_mockup(width=3.2, height=3.8, title_text="تطبيق رسمي", badge_text="10%", show_qr=True)
     assert squat.height >= squat.width * 1.80 - 1e-2
