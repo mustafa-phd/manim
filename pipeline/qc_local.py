@@ -270,8 +270,8 @@ LOSSLESS_IMAGE_FORMAT = "PNG"
 EXPERIMENTAL_IMAGE_FORMATS = ("JXL", "AVIF")
 THUMBNAIL_DIMENSIONS = {"youtube": (3840, 2160), "facebook": (1920, 1080)}
 DEFAULT_VMAF_MIN_SCORE = 93.0
-SDR_VMAF_4K_MODEL = "vmaf_4k_v0.6.1.json"
-SDR_VMAF_HD_MODEL = "vmaf_v0.6.1.json"
+SDR_VMAF_4K_MODEL = "vmaf_4k_v0.6.1neg"
+SDR_VMAF_HD_MODEL = "vmaf_v0.6.1neg"
 DEFAULT_XPSNR_MIN_DB = 40.0
 DEFAULT_SSIMULACRA2_MIN_SCORE = 80.0
 APCA_FLUENT_BODY_MIN_LC = _TOKENS_APCA_LC_FLUENT_BODY
@@ -334,12 +334,13 @@ CLIP_FLAT_BG_MIN_GRADIENT = 0.065
 
 # Deterministic 100/100 Quality Gate weights (sum == 100)
 QUALITY_WEIGHTS = {
-    "wcag_contrast": 20,
+    "wcag_contrast": 15,
     "retention_pacing": 15,
     "root_pytest": 30,
     "episode_contract": 10,
     "core_and_smoke": 10,
     "clips_and_covers": 15,
+    "c2pa_provenance": 5,
 }
 MAX_STATIC_HOLD_SECONDS = 4.0
 _DEFAULT_EPISODE_PLUGIN = load_episode_plugin(repo_root=REPO_ROOT, required=False)
@@ -454,7 +455,12 @@ def parse_args(argv=None):
     parser.add_argument(
         "--vmaf-model",
         default="auto",
-        help="SDR VMAF model selection for --inspect-export (auto, sdr_4k, sdr_hd, or explicit .json model path).",
+        help="SDR VMAF model selection for --inspect-export (auto, sdr_4k, sdr_hd, built-in model version ID, or explicit filesystem model path).",
+    )
+    parser.add_argument(
+        "--vmaf-phone-model",
+        action="store_true",
+        help="Enable VMAF phone viewing transform (enable_transform=true) during --inspect-export.",
     )
     parser.add_argument(
         "--c2pa-policy",
@@ -639,7 +645,7 @@ def ffmpeg_supports_libvmaf(timeout=DEFAULT_FFPROBE_TIMEOUT):
 
 
 def _resolve_vmaf_models(model):
-    """Resolve requested SDR VMAF model preset/path into a concrete model list."""
+    """Resolve requested SDR VMAF model preset/identifier/path into a concrete model list."""
     req = str(model or "auto").strip()
     req_lower = req.lower()
     if req_lower in ("auto", "sdr_hd", "sdr"):
@@ -649,19 +655,31 @@ def _resolve_vmaf_models(model):
     return [req]
 
 
+def _is_builtin_vmaf_model(model_name):
+    """Return True when `model_name` is a built-in libvmaf version identifier rather than a filesystem path."""
+    s = str(model_name or "").strip()
+    if not s:
+        return False
+    if "/" in s or "\\" in s:
+        return False
+    lower = s.lower()
+    return not lower.endswith((".json", ".pkl"))
+
+
 def measure_video_vmaf(
     distorted_path,
     reference_path,
     *,
     min_vmaf=DEFAULT_VMAF_MIN_SCORE,
     model="auto",
+    phone_model=False,
     timeout=DEFAULT_QC_FFMPEG_TIMEOUT,
 ):
     """Measure perceptual SDR VMAF score between distorted and reference videos.
 
-    Supports standard SDR VMAF models (`vmaf_v0.6.1.json` for HD and `vmaf_4k_v0.6.1.json`
-    for 4K/8K). Gracefully returns ``available=False, skipped=True, ok=True`` when
-    ``libvmaf`` is unavailable.
+    Defaults to Netflix built-in NEG models (`vmaf_v0.6.1neg` for HD and `vmaf_4k_v0.6.1neg`
+    for 4K/8K) with optional phone viewing transform (`phone_model=True` -> `enable_transform=true`).
+    Gracefully returns ``available=False, skipped=True, ok=True`` when ``libvmaf`` is unavailable.
     """
     d_path = Path(distorted_path)
     r_path = Path(reference_path)
@@ -680,6 +698,7 @@ def measure_video_vmaf(
             "score": None,
             "min_vmaf": float(min_vmaf),
             "models": selected_models,
+            "phone_model": bool(phone_model),
             "scores_by_model": {},
             "detail": "libvmaf filter unavailable in headless FFmpeg; VMAF check skipped",
         }
@@ -689,8 +708,13 @@ def measure_video_vmaf(
         for idx, model_name in enumerate(selected_models):
             log_path = Path(tmpdir) / f"vmaf_{idx}.json"
             escaped_log = escape_ffmpeg_filter_path(log_path)
-            escaped_model = escape_ffmpeg_filter_path(model_name)
-            lavfi = f"libvmaf=model=path={escaped_model}:log_fmt=json:log_path={escaped_log}"
+            if _is_builtin_vmaf_model(model_name):
+                model_opt = f"version={model_name}"
+            else:
+                model_opt = f"path={escape_ffmpeg_filter_path(model_name)}"
+            if phone_model:
+                model_opt = f"{model_opt}:enable_transform=true"
+            lavfi = f"libvmaf=model={model_opt}:log_fmt=json:log_path={escaped_log}"
             cmd = [
                 "ffmpeg",
                 "-hide_banner",
@@ -724,6 +748,7 @@ def measure_video_vmaf(
         "score": round(score, 3),
         "min_vmaf": float(min_vmaf),
         "models": selected_models,
+        "phone_model": bool(phone_model),
         "scores_by_model": scores_by_model,
         "detail": (
             f"VMAF={score:.2f} >= {float(min_vmaf):.1f} ({model_summary})"
@@ -802,9 +827,9 @@ def measure_video_xpsnr(
         "-hide_banner",
         "-nostats",
         "-i",
-        _safe_ffmpeg_io_path(d_path),
-        "-i",
         _safe_ffmpeg_io_path(r_path),
+        "-i",
+        _safe_ffmpeg_io_path(d_path),
         "-lavfi",
         "xpsnr",
         "-f",
@@ -1114,6 +1139,7 @@ def inspect_export_media(
     profile=None,
     reference_video=None,
     vmaf_model="auto",
+    phone_model=False,
     c2pa_policy="forbid",
     check_loudness=True,
     check_keyframes=True,
@@ -1170,6 +1196,7 @@ def inspect_export_media(
             p,
             reference_video,
             model=vmaf_model,
+            phone_model=phone_model,
             timeout=loudness_timeout,
         )
 
@@ -3424,8 +3451,8 @@ def inspect_color_management_readiness():
 
 
 def detect_experimental_video_codecs(*, timeout=DEFAULT_FFPROBE_TIMEOUT):
-    """Report availability of canonical YouTube 8K60 SDR upload codec (H.265 / HEVC Main `libx265`),
-    optional experimental VVC (H.266 / `libvvenc`), and Facebook 1080p60 SDR codec (H.264 High@L4.2 `libx264`)."""
+    """Report availability of canonical YouTube 8K60 SDR upload codec (H.265 / HEVC Main `libx265`)
+    and Facebook 1080p60 SDR codec (H.264 High@L4.2 `libx264`)."""
     try:
         from pipeline import audio_master as am_mod
     except ImportError:
@@ -3435,10 +3462,6 @@ def detect_experimental_video_codecs(*, timeout=DEFAULT_FFPROBE_TIMEOUT):
         has_hevc = bool(am_mod.ffmpeg_supports_libx265(timeout=timeout))
     except (FileNotFoundError, OSError, subprocess.SubprocessError):
         has_hevc = False
-    try:
-        has_vvc = bool(am_mod.ffmpeg_supports_libvvenc(timeout=timeout))
-    except (FileNotFoundError, OSError, subprocess.SubprocessError):
-        has_vvc = False
     return {
         "hevc_main": {
             "encoder": "libx265",
@@ -3447,7 +3470,6 @@ def detect_experimental_video_codecs(*, timeout=DEFAULT_FFPROBE_TIMEOUT):
             "profile": "Main",
             "pix_fmt": "yuv420p",
         },
-        "vvc_h266_experimental": {"encoder": "libvvenc", "available": has_vvc, "experimental": True},
         "youtube_fallback_chain": ("libx265",),
         "youtube_optional_mezzanine": "prores_ks",
         "facebook_canonical_codec": "libx264",
@@ -3590,7 +3612,7 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
     """Invoke all 5 broadcast/accessibility standards checks plus C2PA provenance readiness:
     1. ``check_wcag_30_compliance`` (WCAG 2.2 AA/AAA + WCAG 3.0 APCA + hierarchy + EBU R95)
     2. ``inspect_color_management_readiness`` (8-bit SDR ITU-R BT.709 color pipeline)
-    3. ``detect_experimental_video_codecs`` (HEVC Main libx265 / VVC / H.264)
+    3. ``detect_experimental_video_codecs`` (HEVC Main libx265 / H.264)
     4. ``inspect_experimental_image_format`` (lossless PNG enforcement on clips/ and thumbnails/)
     5. ``inspect_audio_codec_readiness`` (AAC-LC 48 kHz + ITU-R BS.1770-6 + verified YouTube Opus & Eclipsa Audio IAMF readiness)
     Plus C2PA Content Credentials provenance readiness and TTML 1.0 XML validation if present.
@@ -8651,6 +8673,44 @@ def check_channel_branding(*, repo_root=REPO_ROOT):
     }
 
 
+def _apply_c2pa_and_ssimulacra2_gates(clips_and_covers_res, c2pa_audit_summary, ssimulacra2_summary, *, c2pa_policy):
+    """Fold non-skipped failing SSIMULACRA2 results into clips_and_covers and build the c2pa_provenance gate check."""
+    if not ssimulacra2_summary.get("skipped", True) and not ssimulacra2_summary.get("ok", True):
+        failing_pairs = [
+            f"{r.get('clip', '?')}={r.get('score')}"
+            for r in (ssimulacra2_summary.get("results") or [])
+            if not r.get("skipped") and not r.get("ok")
+        ]
+        ssim_msg = (
+            f"SSIMULACRA2 perceptual regression ({len(failing_pairs)} clip(s) below {DEFAULT_SSIMULACRA2_MIN_SCORE:g}: "
+            f"{', '.join(failing_pairs[:3])})"
+            if failing_pairs
+            else f"SSIMULACRA2 perceptual check failed (threshold {DEFAULT_SSIMULACRA2_MIN_SCORE:g})"
+        )
+        clips_and_covers_res = {
+            **clips_and_covers_res,
+            "ok": False,
+            "detail": (
+                f"{clips_and_covers_res['detail']}; {ssim_msg}"
+                if not clips_and_covers_res.get("ok")
+                else ssim_msg
+            ),
+        }
+
+    c2pa_flagged = list(c2pa_audit_summary.get("flagged") or [])
+    c2pa_check = {
+        "name": "c2pa_provenance",
+        "ok": bool(c2pa_audit_summary.get("ok", True)),
+        "detail": (
+            f"C2PA provenance policy={c2pa_audit_summary.get('policy', c2pa_policy)} passed "
+            f"({int(c2pa_audit_summary.get('files_checked', 0))} asset(s) scanned)"
+            if c2pa_audit_summary.get("ok", True)
+            else f"C2PA provenance policy={c2pa_audit_summary.get('policy', c2pa_policy)} violation(s): {'; '.join(c2pa_flagged[:3])}"
+        ),
+    }
+    return clips_and_covers_res, c2pa_check
+
+
 def evaluate_quality_gate(
     *,
     env,
@@ -8691,6 +8751,13 @@ def evaluate_quality_gate(
             "ok": False,
             "detail": "; ".join([contract_res["detail"], *extra_errs[:3]] if not contract_res["ok"] else extra_errs[:3]),
         }
+    clips_and_covers_res, c2pa_check = _apply_c2pa_and_ssimulacra2_gates(
+        clips_and_covers_res,
+        c2pa_audit_summary,
+        ssimulacra2_summary,
+        c2pa_policy=c2pa_policy,
+    )
+
     checks = [
         check_wcag_contrast(),
         check_retention_pacing(repo_root=root, episode_dir=ep_dir),
@@ -8704,6 +8771,7 @@ def evaluate_quality_gate(
             repo_root=root,
         ),
         clips_and_covers_res,
+        c2pa_check,
     ]
 
     root_suites = discover_root_test_suites(root)
@@ -8786,6 +8854,7 @@ def _run_qc_subcommands(args, ep_dir):
                 profile=args.export_profile,
                 reference_video=args.reference_video,
                 vmaf_model=args.vmaf_model,
+                phone_model=bool(getattr(args, "vmaf_phone_model", False)),
                 c2pa_policy=args.c2pa_policy,
             )
             for vp in args.inspect_export

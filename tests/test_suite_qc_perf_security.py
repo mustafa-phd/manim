@@ -1272,13 +1272,12 @@ def test_wcag30_dual_contrast_and_sdr_bt709_color_readiness():
 
 
 def test_experimental_codecs_jxl_avif_audio_readiness_and_ttml10_qc(tmp_path):
-    """Experimental VVC codec profile, JXL/AVIF image format guards, audio codec readiness, and TTML 1.0 QC."""
-    from pipeline import captions, common
+    """Canonical codec readiness, JXL/AVIF image format guards, audio codec readiness, and TTML 1.0 QC."""
+    from pipeline import captions
 
-    vvc_prof = common.resolve_export_profile("youtube-8k60-vvc", view="qc_local", allow_auto=False)
-    assert vvc_prof["codec_name"] == "vvc" and vvc_prof["experimental"] is True
     codec_caps = qc_local.detect_experimental_video_codecs()
-    assert codec_caps["vvc_h266_experimental"]["encoder"] == "libvvenc"
+    assert codec_caps["hevc_main"]["encoder"] == "libx265"
+    assert set(codec_caps.keys()) == {"hevc_main", "youtube_fallback_chain", "youtube_optional_mezzanine", "facebook_canonical_codec"}
     assert codec_caps["youtube_fallback_chain"] == ("libx265",) and codec_caps["facebook_canonical_codec"] == "libx264"
 
     audio_st = {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "duration": "2.0"}
@@ -2034,7 +2033,7 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monk
     import types
     from pipeline import audio_master, common, localization_and_publish as lap, qc_core
 
-    for name in ("youtube-8k60", "youtube-8k60-vvc", "facebook-1080p60"):
+    for name in ("youtube-8k60", "facebook-1080p60"):
         canon = common.CANONICAL_EXPORT_PROFILES[name]
         assert canon["color_standard"] == "ITU-R BT.709" and canon["pix_fmt"] == "yuv420p"
         assert audio_master.EXPORT_PROFILES[name]["qc_max_bitrate_mbps"] == canon["qc_max_bitrate_mbps"]
@@ -2048,6 +2047,8 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monk
     assert common.resolve_export_profile_name("youtube") == "youtube-8k60" and common.resolve_export_profile_name("facebook") == "facebook-1080p60"
 
     assert not hasattr(qc_local, "HDR_VMAF_4K_MODEL") and not hasattr(qc_local, "HDR_VMAF_MOBILE_MODEL")
+    assert qc_local.SDR_VMAF_HD_MODEL == "vmaf_v0.6.1neg"
+    assert qc_local.SDR_VMAF_4K_MODEL == "vmaf_4k_v0.6.1neg"
     dist_sdr, ref_sdr = tmp_path / "dist_sdr.mp4", tmp_path / "ref_sdr.mp4"
     dist_sdr.write_bytes(b"sdr")
     ref_sdr.write_bytes(b"ref")
@@ -2064,15 +2065,143 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monk
 
     monkeypatch.setattr(qc_local, "_common_run_subprocess", _fake_vmaf_run)
     sdr_ok = qc_local.measure_video_vmaf(dist_sdr, ref_sdr)
-    assert sdr_ok["skipped"] is False and sdr_ok["ok"] is True and sdr_ok["score"] == 96.42 and sdr_ok["models"] == [qc_local.SDR_VMAF_HD_MODEL] and len(captured_vmaf_cmds) == 1
-    assert qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model="sdr_4k")["models"] == [qc_local.SDR_VMAF_4K_MODEL]
+    assert sdr_ok["skipped"] is False and sdr_ok["ok"] is True and sdr_ok["score"] == 96.42 and sdr_ok["models"] == ["vmaf_v0.6.1neg"] and len(captured_vmaf_cmds) == 1
+    assert "libvmaf=model=version=vmaf_v0.6.1neg:log_fmt=json:" in captured_vmaf_cmds[0][captured_vmaf_cmds[0].index("-lavfi") + 1]
+
+    sdr_4k = qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model="sdr_4k", phone_model=True)
+    assert sdr_4k["models"] == ["vmaf_4k_v0.6.1neg"] and sdr_4k["phone_model"] is True
+    assert "libvmaf=model=version=vmaf_4k_v0.6.1neg:enable_transform=true:log_fmt=json:" in captured_vmaf_cmds[1][captured_vmaf_cmds[1].index("-lavfi") + 1]
+
+    custom_model_path = str(tmp_path / "custom_vmaf.json")
+    qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model=custom_model_path)
+    assert "libvmaf=model=path=" in captured_vmaf_cmds[2][captured_vmaf_cmds[2].index("-lavfi") + 1]
+    assert qc_local.parse_args(["--vmaf-phone-model"]).vmaf_phone_model is True
 
     monkeypatch.setattr(qc_local, "ffmpeg_supports_xpsnr", lambda **_kw: True)
-    monkeypatch.setattr(qc_local, "_common_run_subprocess", lambda argv, **_kw: types.SimpleNamespace(returncode=0, stdout="", stderr="XPSNR  y: 44.12  u: 46.50  v: 47.00  (minimum: 44.12)\n"))
+    captured_xpsnr_cmds: list[list[str]] = []
+
+    def _fake_xpsnr_run(argv, **_kw):
+        captured_xpsnr_cmds.append(list(argv))
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="XPSNR  y: 44.12  u: 46.50  v: 47.00  (minimum: 44.12)\n")
+
+    monkeypatch.setattr(qc_local, "_common_run_subprocess", _fake_xpsnr_run)
     xpsnr_ok = qc_local.measure_video_xpsnr(dist_sdr, ref_sdr)
     assert xpsnr_ok["available"] is True and xpsnr_ok["skipped"] is False and xpsnr_ok["ok"] is True and xpsnr_ok["score"] == 44.12
+    xpsnr_inputs = [captured_xpsnr_cmds[0][i + 1] for i, tok in enumerate(captured_xpsnr_cmds[0]) if tok == "-i"]
+    assert xpsnr_inputs == [str(ref_sdr), str(dist_sdr)]
     monkeypatch.setattr(qc_local, "ffmpeg_supports_xpsnr", lambda **_kw: False)
     assert qc_local.measure_video_xpsnr(dist_sdr, ref_sdr)["skipped"] is True
+
+
+def test_mp4_colr_nclx_ebu_lra_and_c2pa_ssimulacra2_quality_gates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_ffprobe_payload):
+    """Verify MP4 colr/nclx inspection, EBU Tech 3342 LRA bound, and C2PA + SSIMULACRA2 quality gate scoring."""
+    import io
+    import struct
+    import types
+    from pipeline import qc_core
+
+    def _mk_box(tag: bytes, payload: bytes = b"") -> bytes:
+        return struct.pack(">I4s", 8 + len(payload), tag) + payload
+
+    def _mk_mp4_with_colr(colr_payload: bytes | None) -> bytes:
+        v_children = _mk_box(b"colr", colr_payload) if colr_payload is not None else b""
+        stsd = _mk_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + _mk_box(b"hvc1", b"\x00" * 78 + v_children))
+        mdia = _mk_box(b"mdia", _mk_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + _mk_box(b"minf", _mk_box(b"stbl", stsd)))
+        return _mk_box(b"ftyp") + _mk_box(b"moov", _mk_box(b"trak", mdia)) + _mk_box(b"mdat", b"\x00" * 32)
+
+    ok_mp4_info = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4_with_colr(b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))))
+    assert ok_mp4_info["fast_start"] is True and ok_mp4_info["colr_bt709_limited"] is True
+    assert ok_mp4_info["colr"] == {"colour_type": "nclx", "colour_primaries": 1, "transfer_characteristics": 1, "matrix_coefficients": 1, "full_range_flag": 0}
+
+    no_colr_info = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4_with_colr(None)))
+    assert no_colr_info["colr"] is None and no_colr_info["colr_bt709_limited"] is False
+
+    full_range_info = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4_with_colr(b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0x80))))
+    assert full_range_info["colr"]["full_range_flag"] == 1 and full_range_info["colr_bt709_limited"] is False
+
+    bt2020_info = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4_with_colr(b"nclx" + struct.pack(">HHHB", 9, 16, 9, 0))))
+    assert bt2020_info["colr_bt709_limited"] is False
+
+    nclc_info = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4_with_colr(b"nclc" + struct.pack(">HHH", 1, 1, 1))))
+    assert nclc_info["colr"]["colour_type"] == "nclc" and nclc_info["colr_bt709_limited"] is False
+
+    probe_ok = make_ffprobe_payload(7680, 4320, 186, 80_000_000, hevc=True)
+    assert qc_core.evaluate_export_encoding(probe_ok, profile="youtube-8k60", mp4_info=ok_mp4_info)[1]["checks"]["container_colr_bt709"]["ok"] is True
+    bad_colr_rep = qc_core.evaluate_export_encoding(probe_ok, profile="youtube-8k60", mp4_info=no_colr_info)[1]
+    assert bad_colr_rep["ok"] is False and bad_colr_rep["checks"]["container_colr_bt709"]["ok"] is False
+
+    # EBU Tech 3342 speech LRA bound (<= 11.0 LU) in measure_loudness and _check_export_delivery
+    sample_wav = tmp_path / "speech.wav"
+    sample_wav.write_bytes(b"RIFF")
+    ebur_ok = "Summary:\n  Integrated loudness:\n    I:         -14.0 LUFS\n  Loudness range:\n    LRA:         8.5 LU\n  True peak:\n    Peak:       -1.5 dBFS\n"
+    ebur_hi = "Summary:\n  Integrated loudness:\n    I:         -14.0 LUFS\n  Loudness range:\n    LRA:        14.2 LU\n  True peak:\n    Peak:       -1.5 dBFS\n"
+    monkeypatch.setattr(qc_core, "run_subprocess", lambda *_a, **_kw: types.SimpleNamespace(returncode=0, stdout="", stderr=ebur_ok))
+    loud_ok = qc_core.measure_loudness(sample_wav)
+    assert loud_ok["within_lra"] is True and loud_ok["within_target"] is True
+    monkeypatch.setattr(qc_core, "run_subprocess", lambda *_a, **_kw: types.SimpleNamespace(returncode=0, stdout="", stderr=ebur_hi))
+    loud_hi = qc_core.measure_loudness(sample_wav)
+    assert loud_hi["within_lra"] is False and loud_hi["within_target"] is False
+
+    assert qc_core.evaluate_export_encoding(probe_ok, profile="youtube-8k60", loudness_info={"lufs": -14.0, "true_peak": -1.5, "lra": 8.5})[1]["checks"]["audio_loudness"]["ok"] is True
+    lra_fail_rep = qc_core.evaluate_export_encoding(probe_ok, profile="youtube-8k60", loudness_info={"lufs": -14.0, "true_peak": -1.5, "lra": 14.2})[1]
+    assert lra_fail_rep["ok"] is False and lra_fail_rep["checks"]["audio_loudness"]["ok"] is False
+
+    # QUALITY_WEIGHTS includes c2pa_provenance and sums to 100
+    assert "c2pa_provenance" in qc_local.QUALITY_WEIGHTS and sum(qc_local.QUALITY_WEIGHTS.values()) == 100
+
+    # Wire evaluate_quality_gate with mocked passing checks to test C2PA & SSIMULACRA2 failure paths
+    monkeypatch.setattr(qc_local, "check_wcag_contrast", lambda: {"name": "wcag_contrast", "ok": True, "detail": "ok"})
+    monkeypatch.setattr(qc_local, "check_retention_pacing", lambda **_kw: {"name": "retention_pacing", "ok": True, "detail": "ok"})
+    monkeypatch.setattr(qc_local, "check_episode_contract", lambda **_kw: {"name": "episode_contract", "ok": True, "detail": "ok"})
+    monkeypatch.setattr(qc_local, "check_core_and_smoke", lambda **_kw: {"name": "core_and_smoke", "ok": True, "detail": "ok"})
+    monkeypatch.setattr(qc_local, "check_clips_and_covers", lambda **_kw: {"name": "clips_and_covers", "ok": True, "detail": "ok"})
+    monkeypatch.setattr(qc_local, "check_standards_readiness", lambda **_kw: {"ok": True, "violations": []})
+    monkeypatch.setattr(qc_local, "audit_episode_editorial_and_bidi_hygiene", lambda **_kw: {"ok": True, "violations": []})
+    monkeypatch.setattr(qc_local, "check_channel_branding", lambda **_kw: {"ok": True, "violations": []})
+    monkeypatch.setattr(qc_local, "discover_root_test_suites", lambda _r: ["tests/test_dummy.py"])
+    monkeypatch.setattr(qc_local, "discover_pytest_command", lambda: ["pytest"])
+    ok_run = lambda *_a, **_kw: types.SimpleNamespace(returncode=0, stdout="1 passed in 0.1s\n", stderr="")
+
+    # 1. Clean C2PA + skipped SSIMULACRA2 -> 100/100 PASS
+    monkeypatch.setattr(
+        qc_local,
+        "_audit_c2pa_and_ssimulacra2_gates",
+        lambda *_a, **_kw: (
+            {"ok": True, "policy": "forbid", "files_checked": 4, "flagged": [], "pure_python_scan": True},
+            {"available": False, "skipped": True, "ok": True, "pairs_checked": 0, "results": []},
+        ),
+    )
+    rep_clean = qc_local.evaluate_quality_gate(env={}, episode_dir=tmp_path, repo_root=tmp_path, run_fn=ok_run)
+    assert rep_clean["passed"] is True and rep_clean["score"] == 100
+
+    # 2. Failing C2PA -> c2pa_provenance fails, score < 100, passed=False
+    monkeypatch.setattr(
+        qc_local,
+        "_audit_c2pa_and_ssimulacra2_gates",
+        lambda *_a, **_kw: (
+            {"ok": False, "policy": "forbid", "files_checked": 4, "flagged": ["youtube_4k.png has C2PA"], "pure_python_scan": True},
+            {"available": False, "skipped": True, "ok": True, "pairs_checked": 0, "results": []},
+        ),
+    )
+    rep_c2pa_fail = qc_local.evaluate_quality_gate(env={}, episode_dir=tmp_path, repo_root=tmp_path, run_fn=ok_run)
+    assert rep_c2pa_fail["passed"] is False and rep_c2pa_fail["score"] < 100
+    c2pa_entry = next(b for b in rep_c2pa_fail["breakdown"] if b["name"] == "c2pa_provenance")
+    assert c2pa_entry["ok"] is False and c2pa_entry["points"] == 0
+
+    # 3. Non-skipped failing SSIMULACRA2 -> clips_and_covers fails, score < 100, passed=False
+    monkeypatch.setattr(
+        qc_local,
+        "_audit_c2pa_and_ssimulacra2_gates",
+        lambda *_a, **_kw: (
+            {"ok": True, "policy": "forbid", "files_checked": 4, "flagged": [], "pure_python_scan": True},
+            {"available": True, "skipped": False, "ok": False, "pairs_checked": 1, "results": [{"clip": "ch01_S01.png", "skipped": False, "ok": False, "score": 62.5}]},
+        ),
+    )
+    rep_ssim_fail = qc_local.evaluate_quality_gate(env={}, episode_dir=tmp_path, repo_root=tmp_path, run_fn=ok_run)
+    assert rep_ssim_fail["passed"] is False and rep_ssim_fail["score"] < 100
+    cc_entry = next(b for b in rep_ssim_fail["breakdown"] if b["name"] == "clips_and_covers")
+    assert cc_entry["ok"] is False and "SSIMULACRA2" in cc_entry["detail"]
+    assert rep_ssim_fail["ssimulacra2_audit"]["ok"] is False
 
 
 def test_ssimulacra2_runner_and_pure_python_c2pa_jumbf_policies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

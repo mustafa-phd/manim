@@ -1009,11 +1009,11 @@ def _plate_resolution_for_mode(mode: str, *, profile: str | None = None) -> str:
     """
     m = str(mode or "preview").strip().lower()
     p = str(profile or "").strip().lower()
-    if m in ("8k", "8k60", "youtube-8k60", "youtube-8k60-vvc", "youtube-8k", "youtube", "master-8k"):
+    if m in ("8k", "8k60", "youtube-8k60", "youtube-8k", "youtube", "master-8k"):
         return "8k"
     if p in ("facebook-1080p60", "facebook-1080p", "facebook", "fb"):
         return "1080p"
-    if p in ("youtube-8k60", "youtube-8k60-vvc", "youtube-8k", "youtube-8k-vvc", "youtube", "youtube-hevc", "youtube-h265", "youtube-vvc", "8k", "8k-vvc", "h266"):
+    if p in ("youtube-8k60", "youtube-8k", "youtube", "youtube-hevc", "youtube-h265", "8k"):
         return "8k"
     if m in ("master", "4k", "4k60", "2160p", "master-4k"):
         return "4k"
@@ -3135,14 +3135,14 @@ def _build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--finalize", action="store_true", help="Loudness-normalize & mux voiceover + SFX onto rendered video.")
     parser.add_argument("--dubbing-stems", "--export-stems", dest="export_stems", action="store_true", help="Export 48 kHz 24-bit stereo WAV dubbing stems (dialogue, SFX, M&E).")
     parser.add_argument("--stems-dir", help="Output directory for --dubbing-stems/--export-stems (defaults to --out or videos/<episode>/dubbing_stems).")
-    parser.add_argument("--video", help="Input video for --finalize, --dubbing-stems reference, --localize/--package VP9 check, or --frame.")
+    parser.add_argument("--video", help="Input video for --finalize, --dubbing-stems reference, --localize/--package master verification, or --frame.")
     parser.add_argument("--voice", help="Input Iraqi voiceover WAV/M4A/PCM for --finalize or --dubbing-stems/--export-stems.")
     parser.add_argument("--voice-pcm", action="store_true", help="Treat --voice input as raw Gemini 3.8 Flash TTS 24 kHz 16-bit mono PCM (.pcm/.raw).")
     parser.add_argument("--tts-mastering", action="store_true", help="Apply Gemini 3.8 Flash TTS broadcast voice mastering chain (48 kHz soxr, EQ, deesser, dynamics, 2-pass -14 LUFS).")
     parser.add_argument("--music", help="Optional music bed for --finalize or --dubbing-stems/--export-stems (auto-ducked under voice).")
     parser.add_argument("--timeline", help="Optional SFX timeline JSON for --finalize or --dubbing-stems/--export-stems.")
     parser.add_argument("--standard", choices=["youtube", "ebu", "atsc"], default="youtube", help="Loudness target.")
-    parser.add_argument("--codec", choices=["h264", "hevc", "prores"], default="h264", help="Master codec (h264 BT.709 SDR, hevc H.265 Main BT.709 SDR, or prores 422 HQ mezzanine).")
+    parser.add_argument("--codec", choices=["h264", "hevc", "prores"], default="hevc", help="Master codec (hevc H.265 Main BT.709 SDR, h264 BT.709 SDR, or prores 422 HQ mezzanine).")
     parser.add_argument(
         "--profile",
         choices=(*audio_master.EXPORT_PROFILES.keys(), *audio_master.EXPORT_PROFILE_ALIASES.keys()),
