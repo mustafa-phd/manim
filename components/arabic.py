@@ -569,8 +569,10 @@ def _legacy_glyph_map(original, stripped, size, color, kw):
     """Glyph indices of the diacritic-bearing render -> stripped render."""
     from manim import BOLD, MarkupText
 
-    ref = MarkupText(escape(original), font=AR_FONT, weight=BOLD,
-                     font_size=size, color=color, **kw)
+    kw_copy = dict(kw)
+    weight = kw_copy.pop("weight", BOLD)
+    ref = MarkupText(escape(original), font=AR_FONT, weight=weight,
+                     font_size=size, color=color, **kw_copy)
 
     def key(glyph):
         boxes = _subpath_boxes(glyph)
@@ -712,7 +714,9 @@ def _ar_single_line(text, effective_size, color, allow_latin, keep_diacritics, k
         isolate_bidi=True,
     )
     shown = prepared if keep_diacritics else _DIACRITICS.sub("", prepared)
-    mob = MarkupText(escape(shown), font=AR_FONT, weight=BOLD, font_size=effective_size, color=color, **kw)
+    kw_copy = dict(kw)
+    weight = kw_copy.pop("weight", BOLD)
+    mob = MarkupText(escape(shown), font=AR_FONT, weight=weight, font_size=effective_size, color=color, **kw_copy)
     if len(mob) == 0 or mob.width == 0:
         raise ValueError(f"Arabic text rendered empty: {text!r}")
     if shown != prepared:
