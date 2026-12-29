@@ -762,8 +762,8 @@ def test_cues_script_parity_and_retention_beats():
             cmap[key] = phrase
         ch_cue_maps[ch_idx] = cmap
 
-    # 1. s04.unit fixed from 'المحك' -> 'محور الاختبار'
-    assert ch_cue_maps[1].get("s04.unit") == "محور الاختبار"
+    # 1. s04.unit aligned inside S04SecondAfterOil on 'بالمدخلات المالية'
+    assert ch_cue_maps[1].get("s04.unit") == "بالمدخلات المالية"
     assert ch_cue_maps[1].get("s04.unit") != "المحك"
 
     # 2. ch03 & ch05 re-hook keys present
@@ -1523,6 +1523,155 @@ def test_wave37d_drivers_beat_clusters_monotonic_and_tail_holds_bounded():
 
     audit = qc_local._audit_driver_word_cues(EPISODE_DIR, "iraq-digital-govt")
     assert audit["ok"] is True and not audit.get("violations"), f"_audit_driver_word_cues failed: {audit}"
+
+
+def test_rebuilt_chapter_drivers_semantic_order_and_keys():
+    """Verify rebuilt CH01, CH06, CH10, CH11, and CH14 shot order, cue placement, and absence of filler cramming."""
+    tree = ast.parse(DRIVERS_FILE.read_text(encoding="utf-8"), filename=str(DRIVERS_FILE))
+    cues: dict[int, list[tuple[str, str, float]]] = {}
+    shots: dict[int, list[str]] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for t in node.targets:
+                m = re.match(r"^CH(\d+)_WORD_CUES$", t.id) if isinstance(t, ast.Name) else None
+                if m:
+                    cues[int(m.group(1))] = list(ast.literal_eval(node.value))
+        elif isinstance(node, ast.ClassDef):
+            m = re.match(r"^Chapter(\d+)$", node.name)
+            if m:
+                for stmt in node.body:
+                    if isinstance(stmt, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "SHOTS" for t in stmt.targets):
+                        shots[int(m.group(1))] = [
+                            e.attr if isinstance(e, ast.Attribute) else e.id for e in stmt.value.elts
+                        ]
+
+    # Chapter 01: spoken order, s04.unit inside s04.*, no s06.beat* stretch
+    assert shots[1] == [
+        "S01Hook", "S03ExpansionCost", "S05Gtmi", "S06Title",
+        "S04SecondAfterOil", "S02NoLaw", "S07NameShrink", "S08FourGoals",
+    ]
+    ch01_keys = [k for k, _, _ in cues[1]]
+    assert ch01_keys.index("s04.plate") < ch01_keys.index("s04.unit") < ch01_keys.index("s04.out")
+    assert not any(k.startswith("s06.beat") for k in ch01_keys)
+
+    # Chapter 06: no s37.lead*/beat* or s44.beat*, s43 on 'ومنو يقودها', s44.digital first in s44.*
+    ch06_map = {k: p for k, p, _ in cues[6]}
+    ch06_keys = [k for k, _, _ in cues[6]]
+    assert not any(k.startswith(("s37.lead", "s37.beat", "s44.beat")) for k in ch06_keys)
+    assert ch06_map["s43.name"] == "ومنو يقودها"
+    assert ch06_keys.index("s44.digital") < ch06_keys.index("s44.military") < ch06_keys.index("s44.adviser")
+
+    # Chapters 10 & 11: S84..S86 moved to start of Chapter 11; Chapter 10 ends after S83; no s87.lead*
+    assert shots[10][-1] == "S83NoDisputeMechanism"
+    assert not any(s in shots[10] for s in ("S84AiNeedsGround", "S85WhoIsResponsible", "S86SameSlogan"))
+    assert shots[11][:3] == ["S84AiNeedsGround", "S85WhoIsResponsible", "S86SameSlogan"]
+    assert not any(k.startswith("s87.lead") for k, _, _ in cues[11])
+
+    # Chapter 14: S113/S114 in Test 2, S120 on 'بالتعليقات', S121aBudgetVotePostponed removed
+    assert "S121aBudgetVotePostponed" not in shots[14]
+    assert not any(k.startswith("s121a.") for k, _, _ in cues[14])
+    assert shots[14].index("S118TransparentAccount") < shots[14].index("S113DraftDeadline")
+    assert shots[14].index("S117PrepareNotPublish") < shots[14].index("S114HundredDayPlan")
+    assert dict((k, p) for k, p, _ in cues[14])["s120.comments"] == "بالتعليقات"
+
+
+@pytest.mark.requires_manim
+def test_split_divider_icon_row_and_gap_symmetry(monkeypatch, tmp_path):
+    """Verify all 18 split-divider and 3-column divider shots share exact icon Y and divider gaps."""
+    import manim
+    from PIL import Image
+
+    from chapters.shots03_cloud import S19CloudExists, S20CloudQuestion
+    from chapters.shots07_boycott import S51CountingUnits
+    from chapters.shots08_structure import S62NameShrunk, S65NotCosmetic
+    from chapters.shots09_science import S76ResearchFuture
+    from chapters.shots10_obstacles import (
+        S78ThreeObstacles,
+        S80GatewaysUnavailable,
+        S81dLocal,
+        S83NoDisputeMechanism,
+    )
+    from chapters.shots11_data import S91AppWithoutLaw
+    from chapters.shots12_supporters import (
+        S94NoMinisterNoBudget,
+        S96DedicatedMinistry,
+        S99MarketActivation,
+    )
+    from chapters.shots14_tests import (
+        S112FeasibilityStudy,
+        S117PrepareNotPublish,
+        S121DocumentedFollowUp,
+        S122Verdict,
+    )
+    from components import plates as _plates, realmedia as _realmedia
+
+    dummy_png = tmp_path / "dummy_plate.png"
+    Image.new("RGB", (640, 360), (14, 18, 38)).save(dummy_png)
+    real_open = _plates.open_asset_rgb
+    real_bg = _realmedia.render_bg_plate
+
+    def _safe_open(rel_path, *args, **kwargs):
+        try:
+            return real_open(rel_path, *args, **kwargs)
+        except FileNotFoundError:
+            return Image.new("RGB", (640, 360), (14, 18, 38))
+
+    def _safe_bg(name, *args, **kwargs):
+        try:
+            return real_bg(name, *args, **kwargs)
+        except FileNotFoundError:
+            return str(dummy_png)
+
+    monkeypatch.setattr(_plates, "open_asset_rgb", _safe_open)
+    monkeypatch.setattr(_realmedia, "render_bg_plate", _safe_bg)
+
+    two_col_shots = (
+        S19CloudExists,
+        S20CloudQuestion,
+        S51CountingUnits,
+        S62NameShrunk,
+        S65NotCosmetic,
+        S76ResearchFuture,
+        S80GatewaysUnavailable,
+        S81dLocal,
+        S83NoDisputeMechanism,
+        S91AppWithoutLaw,
+        S96DedicatedMinistry,
+        S99MarketActivation,
+        S112FeasibilityStudy,
+        S117PrepareNotPublish,
+    )
+    three_col_shots = (
+        S78ThreeObstacles,
+        S94NoMinisterNoBudget,
+        S121DocumentedFollowUp,
+        S122Verdict,
+    )
+    cfg = {
+        "dry_run": True,
+        "write_to_movie": False,
+        "save_last_frame": False,
+        "disable_caching": True,
+        "verbosity": "ERROR",
+    }
+    with manim.tempconfig(cfg):
+        for cls in two_col_shots:
+            sc = cls()
+            sc.construct()
+            div, r_ic, l_ic = sc.divider, sc.right_icon, sc.left_icon
+            assert abs(r_ic.get_y() - l_ic.get_y()) < 1e-3, f"{cls.__name__} icon Y mismatch"
+            gap_r = r_ic.get_left()[0] - div.get_right()[0]
+            gap_l = div.get_left()[0] - l_ic.get_right()[0]
+            assert abs(gap_r - gap_l) < 1e-3, f"{cls.__name__} gap mismatch: {gap_r:.4f} vs {gap_l:.4f}"
+        for cls in three_col_shots:
+            sc = cls()
+            sc.construct()
+            d1, d2 = sc.dividers
+            i1, i2, i3 = sc.row_icons
+            assert abs(i1.get_y() - i2.get_y()) < 1e-3 and abs(i2.get_y() - i3.get_y()) < 1e-3, f"{cls.__name__} Y"
+            g1r, g1l = i1.get_left()[0] - d1.get_right()[0], d1.get_left()[0] - i2.get_right()[0]
+            g2r, g2l = i2.get_left()[0] - d2.get_right()[0], d2.get_left()[0] - i3.get_right()[0]
+            assert max(abs(g1r - g1l), abs(g2r - g2l), abs(g1r - g2r)) < 1e-3, f"{cls.__name__} gaps"
 
 
 

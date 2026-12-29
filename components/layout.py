@@ -1932,6 +1932,7 @@ def smartphone_mockup(
     badge_text: str | None = None,
     icon_name: str = "fingerprint",
     emblem_text: str | None = None,
+    emblem_mob=None,
     extra_content=None,
     show_qr: bool = True,
     show_chip: bool = True,
@@ -2074,7 +2075,12 @@ def smartphone_mockup(
 
     ring_r = min(0.32 if show_app_grid else 0.42, inner_max_w * (0.18 if show_app_grid else 0.24))
     scan_arc = Arc(radius=ring_r, start_angle=0.3, angle=2.2, color=C.GOLD, stroke_width=3.6 if show_app_grid else 3.8)
-    if emblem_text is not None:
+    if emblem_mob is not None:
+        icon_mob = emblem_mob
+        if float(icon_mob.width) > inner_max_w * 0.88 and float(icon_mob.width) > 1e-6:
+            icon_mob.scale_to_fit_width(inner_max_w * 0.88)
+        mark_lint_ignore(icon_mob)
+    elif emblem_text is not None:
         if emblem_text in ("؟", "arabic-question"):
             icon_mob = qmark(size=120, color=accent, bg=C.BG_DEEP)
             icon_mob.scale_to_fit_height(ring_r * 1.62)

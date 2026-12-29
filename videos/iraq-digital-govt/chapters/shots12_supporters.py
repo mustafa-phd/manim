@@ -61,7 +61,6 @@ from components.layout import (
     mark_lint_ignore as _mark_lint_ignore,
     mini_meter as _mini_meter,
     play_live_beats as _play_live_beats,
-    split_columns,
     v_divider as _v_divider,
 )
 from components.shot_helpers import (
@@ -481,7 +480,7 @@ class S94NoMinisterNoBudget(ShotScene):
             "بلا تمثيل", max_width=3.20, size=SIZE.body, weight="Regular", color=C.TEXT_SOFT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
-        c1 = centered_stack(chair_3d, c1_ttl, c1_sub, buff=0.22)
+        c1_txt = centered_stack(c1_ttl, c1_sub, buff=0.18)
 
         # CENTER: True-3D zero-filled budget dial (`radial_gauge_3d`) + flat 2D labels
         budget_dial = radial_gauge_3d(
@@ -502,7 +501,7 @@ class S94NoMinisterNoBudget(ShotScene):
             "بلا تمويل", max_width=3.20, size=SIZE.body, weight="Regular", color=C.TEXT_SOFT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
-        c2 = centered_stack(budget_dial, c2_ttl, c2_sub, buff=0.20)
+        c2_txt = centered_stack(c2_ttl, c2_sub, buff=0.18)
 
         # LEFT: Extruded 3D disconnected server/agency blocks + live sparking cable break
         link_rig = _build_broken_link_3d(CORAL)
@@ -514,11 +513,30 @@ class S94NoMinisterNoBudget(ShotScene):
             "بلا تكامل", max_width=3.20, size=SIZE.body, weight="Regular", color=C.TEXT_SOFT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
-        c3 = centered_stack(link_rig, c3_ttl, c3_sub, buff=0.22)
+        c3_txt = centered_stack(c3_ttl, c3_sub, buff=0.18)
 
         d1 = _v_divider(height=3.6, color=C.BORDER, opacity=0.48)
         d2 = _v_divider(height=3.6, color=C.BORDER, opacity=0.48)
-        row = rtl_row(c1, d1, c2, d2, c3, buff=0.34, aligned_edge=DOWN)
+        icon_gap = 0.44
+        # Anchor all 3 icons on exact same Y with exact equal horizontal gaps across d1 and d2
+        d1.next_to(budget_dial, RIGHT, buff=icon_gap)
+        chair_3d.next_to(d1, RIGHT, buff=icon_gap)
+        d2.next_to(budget_dial, LEFT, buff=icon_gap)
+        link_rig.next_to(d2, LEFT, buff=icon_gap)
+        chair_3d.match_y(budget_dial)
+        link_rig.match_y(budget_dial)
+        icon_row = Group(chair_3d, budget_dial, link_rig)
+        icon_row.align_to(d1, UP)
+        d2.match_y(d1)
+
+        c1_txt.next_to(icon_row, DOWN, buff=0.28).match_x(chair_3d)
+        c2_txt.next_to(icon_row, DOWN, buff=0.28).match_x(budget_dial).align_to(c1_txt, UP)
+        c3_txt.next_to(icon_row, DOWN, buff=0.28).match_x(link_rig).align_to(c1_txt, UP)
+
+        c1 = Group(chair_3d, c1_txt)
+        c2 = Group(budget_dial, c2_txt)
+        c3 = Group(link_rig, c3_txt)
+        row = Group(c1, d1, c2, d2, c3)
         bottom = _bottom_strip(
             "تشتيت الصلاحية يعطّل التحول الرقمي",
             "#FFD6DE",
@@ -528,6 +546,8 @@ class S94NoMinisterNoBudget(ShotScene):
         )
         body = Group(row, bottom).arrange(DOWN, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.32)
+        self.dividers = (d1, d2)
+        self.row_icons = (chair_3d, budget_dial, link_rig)
         cine(
             self,
             p,
@@ -685,8 +705,7 @@ class S96DedicatedMinistry(ShotScene):
             alignment="RIGHT",
             strict_single_line=True,
         )
-        right_col = rtl_stack(bridge_viz, r_ttl, r_body, buff=0.34, aligned_edge=RIGHT)
-
+        r_text = rtl_stack(r_ttl, r_body, buff=0.24, aligned_edge=RIGHT)
         divider = _v_divider(height=3.8, color=GOLD, opacity=0.48)
 
         # LEFT: Shared 1:1.414 Portrait 3D Legislative Dossier + Clear Hierarchy
@@ -714,10 +733,27 @@ class S96DedicatedMinistry(ShotScene):
             alignment="RIGHT",
             strict_single_line=True,
         )
-        left_col = rtl_stack(bp_viz, l_ttl, l_body, buff=0.30, aligned_edge=RIGHT)
+        l_text = rtl_stack(l_ttl, l_body, buff=0.24, aligned_edge=RIGHT)
 
-        cols = rtl_row(right_col, divider, left_col, buff=0.42)
+        icon_gap = 0.64
+        col_gap = 0.44
+        bridge_viz.next_to(divider, RIGHT, buff=icon_gap)
+        bp_viz.next_to(divider, LEFT, buff=icon_gap)
+        icon_row = Group(bridge_viz, bp_viz)
+        icon_row.align_to(divider, UP)
+
+        r_text.next_to(divider, RIGHT, buff=col_gap)
+        l_text.next_to(divider, LEFT, buff=col_gap)
+        r_text.next_to(icon_row, DOWN, buff=0.30, coor_mask=[0, 1, 0])
+        l_text.next_to(icon_row, DOWN, buff=0.30, coor_mask=[0, 1, 0])
+
+        right_col = Group(bridge_viz, r_text)
+        left_col = Group(bp_viz, l_text)
+        cols = Group(right_col, divider, left_col)
         g.place_in_body(cols, header_mob=hdr, gap=0.40)
+        self.divider = divider
+        self.right_icon = bridge_viz
+        self.left_icon = bp_viz
         cine(
             self,
             p,
@@ -1009,9 +1045,9 @@ class S99MarketActivation(ShotScene):
         r_meter = _mini_meter(1.0, TEAL, width=4.35, height=0.14)
         r_pt1 = _editorial_line("القانون موجود", TEAL, max_width=4.65, size=SIZE.body, color=C.TEXT_SOFT)
         r_pt2 = _editorial_line("تعليمات 2025", SKY, max_width=4.65, size=SIZE.body, color=C.TEXT_SOFT)
-        right_col = rtl_stack(leg_3d, r_ttl, r_meter, r_pt1, r_pt2, buff=0.20, aligned_edge=RIGHT)
+        r_text = rtl_stack(r_ttl, r_meter, r_pt1, r_pt2, buff=0.20, aligned_edge=RIGHT)
 
-        divider = _v_divider(height=3.8, color=GOLD, opacity=0.48)
+        divider = _v_divider(height=4.15, color=GOLD, opacity=0.48)
 
         # LEFT (Secondary): Market Adoption Curve Diagram on 3D axis plinth + live flow packets
         axis_h = _mark_lint_ignore(Line(LEFT * 2.05, RIGHT * 2.05, color=C.BORDER, stroke_width=2.6))
@@ -1044,10 +1080,27 @@ class S99MarketActivation(ShotScene):
         )
         l_pt1 = _editorial_line("أثره غير معلوم", CORAL, max_width=4.65, size=SIZE.body, color=C.TEXT_SOFT)
         l_pt2 = _editorial_line("العبرة بالتطبيق", GOLD, max_width=4.65, size=SIZE.body, color=C.TEXT_SOFT)
-        left_col = rtl_stack(chart_viz, l_ttl, l_pt1, l_pt2, buff=0.22, aligned_edge=RIGHT)
+        l_text = rtl_stack(l_ttl, l_pt1, l_pt2, buff=0.22, aligned_edge=RIGHT)
 
-        cols = split_columns(right_col, left_col, divider=divider, buff=0.56)
-        g.place_in_body(cols, header_mob=hdr, gap=0.40)
+        icon_gap = 0.56
+        col_gap = 0.56
+        leg_3d.next_to(divider, RIGHT, buff=icon_gap)
+        chart_viz.next_to(divider, LEFT, buff=icon_gap)
+        icon_row = Group(leg_3d, chart_viz)
+        icon_row.align_to(divider, UP)
+
+        r_text.next_to(divider, RIGHT, buff=col_gap)
+        l_text.next_to(divider, LEFT, buff=col_gap)
+        r_text.next_to(icon_row, DOWN, buff=0.22, coor_mask=[0, 1, 0])
+        l_text.next_to(icon_row, DOWN, buff=0.22, coor_mask=[0, 1, 0])
+
+        right_col = Group(leg_3d, r_text)
+        left_col = Group(chart_viz, l_text)
+        cols = Group(right_col, divider, left_col)
+        g.place_in_body(cols, header_mob=hdr, gap=0.34)
+        self.divider = divider
+        self.right_icon = leg_3d
+        self.left_icon = chart_viz
         cine(
             self,
             p,
