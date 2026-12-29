@@ -1328,7 +1328,7 @@ class S05Gtmi(ShotScene):
             color=C.CREAM,
             max_width=2.60,
             bg=C.BG,
-            weight=NORMAL,
+            weight=BOLD,
         )
         jordan_lbl = _portrait_ar_line(
             "الأردن",
@@ -1336,7 +1336,7 @@ class S05Gtmi(ShotScene):
             color=C.CREAM,
             max_width=2.60,
             bg=C.BG,
-            weight=NORMAL,
+            weight=BOLD,
         )
         saudi_lbl.next_to(saudi_gauge, RIGHT, buff=0.42)
         jordan_lbl.next_to(jordan_gauge, RIGHT, buff=0.42)

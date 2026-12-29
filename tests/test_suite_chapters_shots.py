@@ -1329,15 +1329,22 @@ def test_s05_gtmi_no_iraq_sublabel_and_math_layout():
     assert "من 100" not in str_literals, "Regression: 'من 100' must never appear under the Iraq gauge in S05Gtmi"
     assert "السعودية" in str_literals and "الأردن" in str_literals
 
-    # 2. Verify enlarged >= 36pt font size for Saudi & Jordan labels in S05Gtmi.build()
+    # 2. Verify enlarged >= 36pt font size and BOLD weight for Saudi & Jordan country headers in S05Gtmi.build()
+    seen_peer_headers: set[str] = set()
     for node in ast.walk(s05_cls):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "_portrait_ar_line":
             first_arg = node.args[0] if node.args else None
             if isinstance(first_arg, ast.Constant) and first_arg.value in ("السعودية", "الأردن"):
+                seen_peer_headers.add(first_arg.value)
                 size_kw = next((kw.value for kw in node.keywords if kw.arg == "size"), None)
                 assert isinstance(size_kw, ast.Constant) and float(size_kw.value) >= 36.0, (
                     f"{first_arg.value} label size must be >= 36pt, got {size_kw!r}"
                 )
+                weight_kw = next((kw.value for kw in node.keywords if kw.arg == "weight"), None)
+                assert isinstance(weight_kw, ast.Name) and weight_kw.id in ("BOLD", "SEMIBOLD"), (
+                    f"{first_arg.value} country header must use BOLD/SEMIBOLD weight, got {weight_kw!r}"
+                )
+    assert seen_peer_headers == {"السعودية", "الأردن"}
 
 
 
