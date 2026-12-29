@@ -33,6 +33,7 @@ from manim import (
     VMobject,
 )
 
+from components.arabic import ar as _ar_core
 from components.badges import _dark_ui_opacity, big, bignum, fit_arabic_text, pct_num
 from components.layout import LayoutOverflowError, fit as _fit_mob, uniform_fit as _uniform_fit
 from components.three_d import _DARK_GAUGE_TRACK, _apply_level_tilt, frame_3d_safe, radial_gauge_3d
@@ -40,11 +41,8 @@ from components.tokens import (
     C,
     EASE,
     MIN_FONT_SIZE,
-    OPACITY,
-    SAFE_CONTENT_WIDTH,
     enforce_typography_hierarchy,
     ensure_contrast,
-    resolve_card_opacity,
     text_color as _text_color,
     ui_color as _ui_color,
 )
@@ -247,6 +245,44 @@ def rtl_timeline_3d(
     return timeline
 
 
+def _render_chart_label(
+    text: str,
+    *,
+    max_width: float,
+    size: float,
+    color: str,
+    weight=None,
+    bg=C.BG,
+    max_lines: int = 1,
+    strict_single_line: bool = True,
+):
+    """Render a chart/gauge Arabic label with optional explicit secondary weight and size."""
+    lbl_fg = _text_color(color, bg)
+    if weight is None and float(size) >= float(MIN_FONT_SIZE):
+        return fit_arabic_text(
+            str(text),
+            max_width=max_width,
+            size=int(size),
+            color=lbl_fg,
+            bg=bg,
+            max_lines=max_lines,
+            aligned_edge=RIGHT,
+            strict_single_line=strict_single_line,
+        )
+    base_pt = float(MIN_FONT_SIZE)
+    target_pt = max(20.0, float(size))
+    kw = {"weight": weight} if weight is not None else {}
+    mob = _ar_core(str(text).strip(), size=max(base_pt, target_pt), color=lbl_fg, **kw)
+    if target_pt < base_pt:
+        mob.scale(target_pt / base_pt)
+        mob._effective_font_size = target_pt
+    if max_width and float(max_width) > 0 and float(mob.width) > float(max_width):
+        fit_scale = float(max_width) / float(mob.width)
+        mob.scale(fit_scale)
+        mob._effective_font_size = float(getattr(mob, "_effective_font_size", target_pt)) * fit_scale
+    return mob
+
+
 def progress_bar_rtl(
     label,
     frac,
@@ -258,6 +294,9 @@ def progress_bar_rtl(
     width=6.8,
     height=0.24,
     label_size=38,
+    label_weight=None,
+    label_color=None,
+    label_max_width=None,
     value_size=None,
     depth=0.22,
     tilt_deg=18,
@@ -266,14 +305,20 @@ def progress_bar_rtl(
     """True-3D RTL progress bar built on crisp dark-mode matte Prisms growing right-to-left.
 
     Enforces `value_size > label_size` so the key metric readout is always visibly larger than
-    the secondary bar label.
+    the secondary bar label. Supports explicit `label_weight`, `label_size`, `label_color`,
+    and `label_max_width` for secondary Regular-weight labels.
     """
     clamped = max(0.01, min(1.0, float(frac)))
-    raw_val_pt = (max(MIN_FONT_SIZE, int(label_size)) + 6) if value_size is None else value_size
-    val_pt, lbl_pt = enforce_typography_hierarchy(raw_val_pt, label_size, min_step=6)
+    use_secondary_lbl = label_weight is not None or float(label_size) < float(MIN_FONT_SIZE)
+    if use_secondary_lbl:
+        lbl_pt = max(20, int(label_size))
+        val_pt = max(MIN_FONT_SIZE, int(value_size)) if value_size is not None else max(MIN_FONT_SIZE + 6, lbl_pt + 6)
+    else:
+        raw_val_pt = (max(MIN_FONT_SIZE, int(label_size)) + 6) if value_size is None else value_size
+        val_pt, lbl_pt = enforce_typography_hierarchy(raw_val_pt, label_size, min_step=6)
     safe_track = C.TRACK_DARK if str(track_color).upper() == C.TRACK.upper() else str(track_color)
     safe_fill = _ui_color(color, bg)
-    lbl_fg = _text_color(C.CREAM, bg)
+    eff_lbl_color = C.CREAM if label_color is None else label_color
     val_fg = _text_color(color, bg)
 
     val_mob = None
@@ -291,20 +336,21 @@ def progress_bar_rtl(
         _fit_mob(val_mob, max_width=float(width) * 0.36, min_font_size=max(MIN_FONT_SIZE, lbl_pt + 2))
         val_reserve = float(val_mob.width) + 0.32
 
-    lbl_max_w = float(width) - val_reserve
+    auto_lbl_max_w = float(width) - val_reserve
+    lbl_max_w = min(auto_lbl_max_w, float(label_max_width)) if label_max_width is not None else auto_lbl_max_w
     if lbl_max_w <= 0:
         raise LayoutOverflowError(
             f"progress_bar_rtl label {str(label)!r} has no horizontal room "
             f"(width={float(width):.2f}, val_reserve={val_reserve:.2f})."
         )
-    lbl = fit_arabic_text(
+    lbl = _render_chart_label(
         str(label),
         max_width=lbl_max_w,
         size=lbl_pt,
-        color=lbl_fg,
+        color=eff_lbl_color,
+        weight=label_weight,
         bg=bg,
         max_lines=1,
-        aligned_edge=RIGHT,
         strict_single_line=True,
     )
     eff_w = max(float(width), float(lbl.width) + val_reserve)
@@ -465,6 +511,9 @@ def bar_chart_rtl(
     bar_height=0.26,
     row_buff=0.34,
     label_size=38,
+    label_weight=None,
+    label_color=None,
+    label_max_width=None,
     is_percent=False,
     show_scale_axis=False,
     track_color=C.TRACK_DARK,
@@ -516,6 +565,9 @@ def bar_chart_rtl(
             width=width,
             height=bar_height,
             label_size=label_size,
+            label_weight=label_weight,
+            label_color=label_color,
+            label_max_width=label_max_width,
             depth=depth,
             tilt_deg=tilt_deg,
             bg=bg,
@@ -557,6 +609,9 @@ def gauge_rtl(
     track_color=None,
     value_size=68,
     label_size=38,
+    label_weight=None,
+    label_color=None,
+    label_max_width=None,
     depth=0.34,
     tilt_deg=18,
     bg=C.BG,
@@ -565,7 +620,7 @@ def gauge_rtl(
     level-preserving pitch, BiDi-immune center readout, and right-aligned Arabic label."""
     frac = max(0.0, min(1.0, float(value) / max(float(max_value), 1e-6)))
     val_fg = _text_color(color, bg, large=True)
-    lbl_fg = _text_color(C.CREAM, bg)
+    eff_lbl_color = C.CREAM if label_color is None else label_color
 
     outer_r = float(radius)
     ring_thickness = max(0.24, min(outer_r * 0.34, float(stroke_width) / 72.0))
@@ -592,7 +647,12 @@ def gauge_rtl(
         val_str = f"{raw_num}%" if is_percent else str(raw_num)
     else:
         val_str = str(value_text)
-    val_pt, lbl_pt = enforce_typography_hierarchy(value_size, label_size, min_step=10)
+    use_secondary_lbl = label_weight is not None or float(label_size) < float(MIN_FONT_SIZE)
+    if use_secondary_lbl:
+        val_pt = max(MIN_FONT_SIZE, int(value_size))
+        lbl_pt = max(20, int(label_size))
+    else:
+        val_pt, lbl_pt = enforce_typography_hierarchy(value_size, label_size, min_step=10)
     use_pct = is_percent or _has_percent(val_str)
     val_mob = (
         pct_num(val_str, size=val_pt, color=val_fg, bg=bg)
@@ -602,14 +662,16 @@ def gauge_rtl(
     _fit_mob(val_mob, max_width=inner_r * 1.65, min_font_size=max(MIN_FONT_SIZE, lbl_pt + 4))
     val_mob.move_to([ring_grp.get_center()[0], ring_grp.get_center()[1], front_z])
 
-    lbl_mob = fit_arabic_text(
+    eff_lbl_max_w = float(label_max_width) if label_max_width is not None else max(2.6, outer_r * 2.4)
+    lbl_mob = _render_chart_label(
         str(label),
-        max_width=max(2.6, outer_r * 2.4),
+        max_width=eff_lbl_max_w,
         size=lbl_pt,
-        color=lbl_fg,
+        color=eff_lbl_color,
+        weight=label_weight,
         bg=bg,
         max_lines=2,
-        aligned_edge=RIGHT,
+        strict_single_line=False,
     )
     lbl_mob.next_to(ring_grp, DOWN, buff=0.26)
     lbl_mob.set_z(front_z)
@@ -924,81 +986,6 @@ def animate_speedometer_gauge(
     return UpdateFromAlphaFunc(gauge, _sweep, run_time=float(run_time), rate_func=rate_func)
 
 
-def kpi_row_rtl(
-    items,
-    *,
-    buff=0.40,
-    max_width=SAFE_CONTENT_WIDTH,
-    card_width=3.5,
-    opacity=None,
-):
-    """Balanced horizontal RTL row of height-equalized KPI stat badges with dual-color inline
-    metric-unit lockups and uniform sibling icon badge dimensions (index 0 rightmost)."""
-    from components.badges import kpi_badge
-    from components.cards import equalize_card_heights
-    from components.layout import rtl_row
-
-    if not items:
-        raise ValueError("kpi_row_rtl requires at least one item")
-    eff_default_op = resolve_card_opacity(opacity, default=OPACITY.kpi)
-    specs = []
-    for idx, it in enumerate(items):
-        if isinstance(it, dict):
-            specs.append({
-                "value": it["value"],
-                "label": it["label"],
-                "unit": it.get("unit"),
-                "sublabel": it.get("sublabel"),
-                "is_percent": bool(it.get("is_percent", False)),
-                "accent": it.get("accent", _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)]),
-                "value_color": it.get("value_color"),
-                "unit_color": it.get("unit_color"),
-                "icon_name": it.get("icon_name"),
-                "value_size": int(it.get("value_size", 76)),
-                "label_size": int(it.get("label_size", 38)),
-                "width": float(it.get("width", card_width)),
-                "opacity": it.get("opacity", eff_default_op),
-            })
-        elif isinstance(it, (tuple, list)):
-            val = it[0]
-            lbl = it[1] if len(it) > 1 else ""
-            acc = it[2] if len(it) > 2 else _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)]
-            ic = it[3] if len(it) > 3 else None
-            unit = it[4] if len(it) > 4 else None
-            specs.append({
-                "value": val,
-                "label": lbl,
-                "unit": unit,
-                "sublabel": None,
-                "is_percent": False,
-                "accent": acc,
-                "icon_name": ic,
-                "value_size": 76,
-                "label_size": 38,
-                "width": float(card_width),
-                "opacity": eff_default_op,
-            })
-        else:
-            raise ValueError(f"Unsupported kpi_row_rtl item: {it!r}")
-
-    badges = [kpi_badge(**sp) for sp in specs]
-    # Unify icon badge dimensions across sibling badges that carry icons
-    icon_heights = [float(b.icon_mob.height) for b in badges if getattr(b, "icon_mob", None) is not None]
-    if len(icon_heights) >= 2 and (max(icon_heights) - min(icon_heights)) > 0.03:
-        uniform_ic = max(icon_heights)
-        badges = [
-            kpi_badge(**sp, icon_size=uniform_ic) if sp.get("icon_name") else b
-            for sp, b in zip(specs, badges)
-        ]
-
-    equalize_card_heights(badges)
-    row = rtl_row(*badges, buff=buff, aligned_edge=UP)
-    if max_width is not None and row.width > float(max_width):
-        _fit_mob(row, max_width=float(max_width), min_font_size=MIN_FONT_SIZE)
-    row.badges = badges
-    return row
-
-
 __all__ = [
     "rtl_timeline_3d",
     "radial_gauge_3d",
@@ -1008,5 +995,4 @@ __all__ = [
     "gauge_rtl",
     "speedometer_gauge",
     "animate_speedometer_gauge",
-    "kpi_row_rtl",
 ]

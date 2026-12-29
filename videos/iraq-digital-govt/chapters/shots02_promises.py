@@ -78,11 +78,6 @@ def _ch02_lint_frame(scene, *args, min_font_size: float | None = None, **kwargs)
     )
 
 
-def _ch02_icon(name: str, color: str, height: float = 0.44) -> VGroup:
-    """Load a crisp Bootstrap SVG icon with guaranteed WCAG-safe tint."""
-    return load_icon(name, pack="bootstrap", color=ui_color(color, C.BG), height=height)
-
-
 def _ch02_secondary_lbl(
     text: str,
     *,
@@ -113,50 +108,6 @@ def _ch02_bullet_line(text: str, accent: str, max_width: float, *, size: int = 2
     dot = Dot(radius=0.065, color=col, fill_opacity=0.95)
     lbl = _ch02_secondary_lbl(text, max_width=max_width - 0.32, color=C.CREAM, size=size)
     return rtl_row(dot, lbl, buff=0.18)
-
-
-def _ch02_bar_chart_rtl(
-    items,
-    *,
-    secondary_label_size: int = 28,
-    **kwargs,
-) -> Group:
-    """3D RTL bar chart with Bold numeric readouts and <=2/3 Regular-weight secondary row labels."""
-    chart = bar_chart_rtl(items, **kwargs)
-    for row, item in zip(chart.rows, items, strict=True):
-        raw_lbl = str(item[0]) if isinstance(item, (tuple, list)) else str(item.get("label", ""))
-        old_lbl = getattr(row, "label_mob", None)
-        if old_lbl is None:
-            continue
-        val_mob = getattr(row, "value_mob", None)
-        max_w = float(row.track.width) - ((float(val_mob.width) + 0.36) if val_mob is not None else 0.20)
-        new_lbl = _ch02_secondary_lbl(raw_lbl, max_width=max(1.8, max_w), color=C.CREAM, size=secondary_label_size)
-        new_lbl.align_to(row.track, RIGHT).align_to(old_lbl, DOWN).set_z(float(old_lbl.get_z()))
-        row.remove(old_lbl)
-        row.add(new_lbl)
-        row.label_mob = new_lbl
-    return chart
-
-
-def _ch02_gauge_rtl(
-    value,
-    label,
-    *,
-    secondary_label_size: int = 28,
-    **kwargs,
-) -> Group:
-    """3D RTL radial gauge with Bold primary readout and <=2/3 Regular-weight secondary caption."""
-    gauge = gauge_rtl(value, label, **kwargs)
-    old_lbl = getattr(gauge, "label_mob", None)
-    if old_lbl is not None:
-        max_w = max(2.6, float(gauge.ring.width) * 1.20)
-        new_lbl = _ch02_secondary_lbl(str(label), max_width=max_w, color=C.CREAM, size=secondary_label_size)
-        new_lbl.next_to(gauge.ring, DOWN, buff=0.26)
-        new_lbl.set_z(float(old_lbl.get_z()))
-        gauge.remove(old_lbl)
-        gauge.add(new_lbl)
-        gauge.label_mob = new_lbl
-    return gauge
 
 
 def _editorial_context(
@@ -216,7 +167,7 @@ def _boxless_callout(
         lbl = _ch02_lbl(text, max_width=lbl_max_w, color=t_col, size=size, alignment="RIGHT")
     if icon_name:
         ic_h = max(0.32, min(0.42, float(lbl.height) * 1.12))
-        ic = _ch02_icon(icon_name, accent, height=ic_h)
+        ic = load_icon(icon_name, pack="bootstrap", color=ui_color(accent, C.BG), height=ic_h)
         row = rtl_row(ic, lbl, buff=0.18)
     else:
         row = VGroup(lbl)
@@ -460,9 +411,9 @@ def _build_ur_portal_diagram() -> Group:
     ur_yr = shot_bignum("2021", size=50, color=C.GOLD_LIGHT)
 
     p_icons = VGroup(
-        _ch02_icon("building-fill", GOLD, height=0.40),
-        _ch02_icon("hdd-rack-fill", TEAL, height=0.40),
-        _ch02_icon("file-earmark-check-fill", TEAL, height=0.40),
+        load_icon("building-fill", pack="bootstrap", color=ui_color(GOLD, C.BG), height=0.40),
+        load_icon("hdd-rack-fill", pack="bootstrap", color=ui_color(TEAL, C.BG), height=0.40),
+        load_icon("file-earmark-check-fill", pack="bootstrap", color=ui_color(TEAL, C.BG), height=0.40),
     ).arrange(LEFT, buff=0.62)
     p_bars = VGroup(
         RoundedRectangle(corner_radius=0.04, width=4.30, height=0.095, fill_color=teal_c, fill_opacity=0.72, stroke_width=0),
@@ -483,7 +434,7 @@ def _build_ur_portal_diagram() -> Group:
         stroke_color=teal_c,
         stroke_width=2.4,
     )
-    n_ic = _ch02_icon("server", TEAL, height=0.48)
+    n_ic = load_icon("server", pack="bootstrap", color=ui_color(TEAL, C.BG), height=0.48)
     n_yr = shot_bignum("2025", size=42, color=C.TEAL_LIGHT)
     n_vents = VGroup(
         *[
@@ -629,7 +580,7 @@ class S11Counting(ShotScene):
             accent=GOLD,
             title_size=48,
         )
-        chart = _ch02_bar_chart_rtl(
+        chart = bar_chart_rtl(
             [
                 ("خدمات إلكترونية", 591, "591", C.TEAL_LIGHT),
                 ("خدمات ورقية", 457, "457", "#FFD6DE"),
@@ -638,10 +589,11 @@ class S11Counting(ShotScene):
             width=6.35,
             bar_height=0.34,
             row_buff=0.38,
-            label_size=38,
-            secondary_label_size=28,
+            label_size=28,
+            label_weight=NORMAL,
+            label_color=C.CREAM,
         )
-        paper_gauge = _ch02_gauge_rtl(
+        paper_gauge = gauge_rtl(
             43.6,
             "خدمات ورقية",
             max_value=100.0,
@@ -651,8 +603,9 @@ class S11Counting(ShotScene):
             stroke_width=20.0,
             color="#FFD6DE",
             value_size=50,
-            label_size=38,
-            secondary_label_size=28,
+            label_size=28,
+            label_weight=NORMAL,
+            label_color=C.CREAM,
         )
         date_chip = _boxless_callout(
             "نيسان 2025",
@@ -867,7 +820,7 @@ class S13SameName(ShotScene):
         )
 
         col_c = ui_color(CORAL, C.BG)
-        hub = _ch02_icon("exclamation-triangle-fill", CORAL, height=0.60)
+        hub = load_icon("exclamation-triangle-fill", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.60)
         phones_row = rtl_row(phone_2026, hub, phone_2021, buff=0.38)
         beam_r = Arrow(phone_2026.get_left(), hub.get_right(), color=ui_color(TEAL, C.BG), buff=0.06, stroke_width=4.0)
         beam_l = Arrow(phone_2021.get_right(), hub.get_left(), color=ui_color(GOLD, C.BG), buff=0.06, stroke_width=4.0)
@@ -956,34 +909,27 @@ def _build_merge_vs_silo_diagram() -> Group:
         ur_bar = Line(LEFT * 0.62, RIGHT * 0.62, color=accent_col, stroke_width=2.4, stroke_opacity=0.82)
         return Group(ur_emblem, ur_cap, ur_bar).arrange(DOWN, buff=0.10)
 
-    def _tall_phone(accent: str) -> VGroup:
-        ph = smartphone_mockup(
-            width=1.40,
-            height=2.88,
-            accent=accent,
-            icon_name="fingerprint",
-            title_text=None,
-            sub_text=None,
-            badge_text=None,
-            show_qr=False,
-            show_chip=True,
-            show_bars=True,
-        )
-        ph.scale_to_fit_height(1.76)
-        return ph
-
     # RIGHT (Primary): Unified Gateway — tall smartphone + Ur Portal converging via unified TEAL arrows
     r_hdr_txt = _ch02_lbl("خيار التوحيد", max_width=col_w, color=C.TEAL_LIGHT, size=44, alignment="RIGHT")
     r_hdr_rule = Line(ORIGIN, LEFT * col_w, color=teal_c, stroke_width=3.6, stroke_opacity=0.90)
     r_hdr = rtl_stack(r_hdr_txt, r_hdr_rule, buff=0.14, aligned_edge=RIGHT)
 
     n_ur = _ur_visual(teal_c)
-    n_ip = _tall_phone(TEAL)
+    n_ip = smartphone_mockup(
+        width=1.40,
+        height=2.88,
+        target_height=1.76,
+        accent=TEAL,
+        icon_name="fingerprint",
+        show_qr=False,
+        show_chip=True,
+        show_bars=True,
+    )
     r_top_nodes = Group(n_ip, n_ur).arrange(RIGHT, buff=1.18)
     n_ur.match_y(n_ip)
 
     n_hub_lbl = _ch02_secondary_lbl("بوابة واحدة", max_width=col_w - 0.54, color=C.GOLD_LIGHT, size=29)
-    n_hub_ic = _ch02_icon("check-circle-fill", TEAL, height=0.38)
+    n_hub_ic = load_icon("check-circle-fill", pack="bootstrap", color=ui_color(TEAL, C.BG), height=0.38)
     n_hub_row = rtl_row(n_hub_ic, n_hub_lbl, buff=0.16)
     n_hub_rule = Line(ORIGIN, LEFT * col_w, color=gold_c, stroke_width=3.0, stroke_opacity=0.88)
     n_hub = rtl_stack(n_hub_row, n_hub_rule, buff=0.12, aligned_edge=RIGHT)
@@ -1018,8 +964,17 @@ def _build_merge_vs_silo_diagram() -> Group:
     l_hdr = rtl_stack(l_hdr_txt, l_hdr_rule, buff=0.14, aligned_edge=RIGHT)
 
     s_ur = _ur_visual(coral_c)
-    x_ic = _ch02_icon("x-circle-fill", CORAL, height=0.50)
-    s_ip = _tall_phone(CORAL)
+    x_ic = load_icon("x-circle-fill", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.50)
+    s_ip = smartphone_mockup(
+        width=1.40,
+        height=2.88,
+        target_height=1.76,
+        accent=CORAL,
+        icon_name="fingerprint",
+        show_qr=False,
+        show_chip=True,
+        show_bars=True,
+    )
     l_top_nodes = Group(s_ip, x_ic, s_ur).arrange(RIGHT, buff=0.44)
     s_ur.match_y(s_ip)
     x_ic.match_y(s_ip)
@@ -1181,7 +1136,7 @@ def _build_pos_terminal_visual() -> VGroup:
         stroke_width=2.0,
     )
     zero_num = shot_bignum("0", size=54, color=C.GOLD_LIGHT)
-    pos_ic = _ch02_icon("cash-stack", TEAL, height=0.34)
+    pos_ic = load_icon("cash-stack", pack="bootstrap", color=ui_color(TEAL, C.BG), height=0.34)
     scr_in = VGroup(zero_num, pos_ic).arrange(DOWN, buff=0.08).align_to(pos_screen, ORIGIN)
     screen_grp = VGroup(pos_screen, scr_in)
     screen_grp.next_to(receipt_slot, DOWN, buff=0.20).match_x(body)
@@ -1245,7 +1200,7 @@ def _build_pos_terminal_visual() -> VGroup:
     )
     chip.set_shade_in_3d(False)
     # Sideways NFC contactless symbol (rotated 90deg clockwise like real bank cards)
-    card_ic = _ch02_icon("wifi", TEAL, height=0.34).rotate(-PI / 2)
+    card_ic = load_icon("wifi", pack="bootstrap", color=ui_color(TEAL, C.BG), height=0.34).rotate(-PI / 2)
     card_top = rtl_row(chip, card_ic, buff=1.24)
     card_bars = VGroup(
         RoundedRectangle(corner_radius=0.03, width=1.94, height=0.09, fill_color=C.CREAM, fill_opacity=0.72, stroke_width=0),
@@ -1493,7 +1448,7 @@ class S17Cash94(ShotScene):
             accent=CORAL,
             title_size=48,
         )
-        gauge = _ch02_gauge_rtl(
+        gauge = gauge_rtl(
             CASH_OUTSIDE_BANKS_PERCENT,
             "خارج المصارف",
             max_value=100.0,
@@ -1503,10 +1458,11 @@ class S17Cash94(ShotScene):
             stroke_width=22.0,
             color="#FFD6DE",
             value_size=56,
-            label_size=38,
-            secondary_label_size=28,
+            label_size=28,
+            label_weight=NORMAL,
+            label_color=C.CREAM,
         )
-        bars = _ch02_bar_chart_rtl(
+        bars = bar_chart_rtl(
             [
                 ("خارج المصارف", CASH_OUTSIDE_BANKS_PERCENT, f"{CASH_OUTSIDE_BANKS_PERCENT}%", "#FFD6DE"),
                 ("داخل المصارف", 100 - CASH_OUTSIDE_BANKS_PERCENT, f"{100 - CASH_OUTSIDE_BANKS_PERCENT}%", C.TEAL_LIGHT),
@@ -1515,13 +1471,14 @@ class S17Cash94(ShotScene):
             width=6.00,
             bar_height=0.30,
             row_buff=0.26,
-            label_size=38,
-            secondary_label_size=27,
+            label_size=27,
+            label_weight=NORMAL,
+            label_color=C.CREAM,
             is_percent=True,
         )
         cash_icons = VGroup(
-            *[_ch02_icon("cash-stack", CORAL, height=0.38) for _ in range(9)],
-            _ch02_icon("bank2", TEAL, height=0.38),
+            *[load_icon("cash-stack", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.38) for _ in range(9)],
+            load_icon("bank2", pack="bootstrap", color=ui_color(TEAL, C.BG), height=0.38),
         ).arrange(LEFT, buff=0.14)
         caveat = _boxless_callout(
             "تداول يومي أم اكتناز؟",

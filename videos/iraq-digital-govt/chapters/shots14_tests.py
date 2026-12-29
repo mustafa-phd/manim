@@ -60,11 +60,13 @@ from chapters._helpers import (
     rtl_grid,
     rtl_row,
     rtl_stack,
+    smartphone_mockup,
 )
 from components import ShotScene
 from components.arabic import ar_date_range
 from components.badges import bignum, fit_arabic_text, paired_icon_height
 from components.charts import animate_speedometer_gauge, speedometer_gauge
+from components.icons import load_product_logo
 from components.layout import (
     accent_rule as _accent_rule,
     bottom_strip as _bottom_strip,
@@ -84,7 +86,7 @@ from components.shot_helpers import (
     play_rehook_beat as _play_rehook_beat,
     shot_big as big,
 )
-from components.three_d import _apply_tilt, frame_3d_safe
+from components.three_d import _apply_tilt, frame_3d_safe, plinth_3d
 from components.tokens import C, EASE, SIZE
 from pipeline.common import (
     CORAL,
@@ -113,15 +115,6 @@ def _bridge_word_timestamps(scene, text: str, run_time: float):
     if not any(k.startswith("s124.") for k in cue_times):
         return None
     return _cue_word_timestamps(scene, text, None, run_time)
-
-
-def _plinth_3d(width: float, color: str, *, height: float = 0.14, depth: float = 0.40) -> Prism:
-    """Extruded flat-shaded 3D pedestal plinth (zero wireframe stroke)."""
-    plinth = Prism(dimensions=[width, height, depth], fill_color=color, fill_opacity=0.90, stroke_width=0)
-    plinth.set_shade_in_3d(False)
-    _apply_tilt(plinth, (18, 0))
-    _mark_lint_ignore(plinth)
-    return plinth
 
 
 def _dossier_3d(width: float, height: float, accent: str) -> Group:
@@ -369,9 +362,9 @@ class S111ThreeTests(ShotScene):
         c1_core = _instrument_col("1", "calculator-fill", "الحساب", "كشف الكلفة", GOLD, max_width=3.50)
         c2_core = _instrument_col("2", "book-fill", "القانون", "نشر المسودة", TEAL, max_width=3.50)
         c3_core = _instrument_col("3", "phone-fill", "الموبايل", "بلا ورق", VIOLET, max_width=3.10)
-        p1 = _plinth_3d(2.85, GOLD)
-        p2 = _plinth_3d(2.85, TEAL)
-        p3 = _plinth_3d(2.70, VIOLET)
+        p1 = plinth_3d(2.85, GOLD)
+        p2 = plinth_3d(2.85, TEAL)
+        p3 = plinth_3d(2.70, VIOLET)
         c1 = rtl_stack(c1_core, p1, buff=0.28, aligned_edge=RIGHT)
         c2 = rtl_stack(c2_core, p2, buff=0.28, aligned_edge=RIGHT)
         c3 = rtl_stack(c3_core, p3, buff=0.28, aligned_edge=RIGHT)
@@ -962,7 +955,7 @@ class S117bHundredDayRequirements(ShotScene):
         stations_row = rtl_row(st1, a1, st2, a2, st3, buff=0.22, aligned_edge=DOWN)
 
         # Operational dashboard 3D base rail with continuous live progress packets
-        dash_rail = _plinth_3d(10.6, SKY, height=0.16, depth=0.40)
+        dash_rail = plinth_3d(10.6, SKY, height=0.16, depth=0.40)
         flow_ln = _mark_lint_ignore(Line(RIGHT * 5.0, LEFT * 5.0, stroke_opacity=0))
         flow_ln.match_x(dash_rail).match_y(dash_rail)
         pkts = attach_fg_flow_packets(self, flow_ln, color=GOLD, count=4, radius=0.07, speed=0.46)
@@ -1133,122 +1126,21 @@ class S119RealTransaction(ShotScene):
         hdr = g.header_zone("اختبار واحد يكفي", accent=TEAL, title_size=62)
 
         # Realistic tall ~9:19.5 smartphone mockup (h/w = 4.16 / 2.08 = 2.00)
-        phone_w, phone_h = 2.08, 4.16
-        bezel = _mark_lint_ignore(
-            RoundedRectangle(
-                corner_radius=0.28,
-                width=phone_w,
-                height=phone_h,
-                fill_color=C.SURFACE_DEEP,
-                fill_opacity=0.98,
-                stroke_color=C.TEAL_LIGHT,
-                stroke_width=3.2,
-            )
-        )
-        screen = _mark_lint_ignore(
-            RoundedRectangle(
-                corner_radius=0.20,
-                width=phone_w - 0.20,
-                height=phone_h - 0.22,
-                fill_color=C.BG_DEEP,
-                fill_opacity=0.98,
-                stroke_color=C.BORDER,
-                stroke_width=1.2,
-            )
-        )
-        notch = _mark_lint_ignore(
-            RoundedRectangle(
-                corner_radius=0.05,
-                width=phone_w * 0.32,
-                height=0.09,
-                fill_color=C.SURFACE_DEEP,
-                fill_opacity=1.0,
-                stroke_color=C.BORDER,
-                stroke_width=0.9,
-            )
-        )
-        notch.next_to(screen.get_top() + DOWN * 0.06, DOWN, buff=0)
-
-        chip = RoundedRectangle(
-            corner_radius=0.05,
-            width=0.38,
-            height=0.26,
-            fill_color=GOLD,
-            fill_opacity=0.92,
-            stroke_color=CREAM,
-            stroke_width=1.2,
-        )
-        chip_grp = _mark_lint_ignore(
-            VGroup(
-                chip,
-                Line(LEFT * 0.14, RIGHT * 0.14, color=C.BG_DEEP, stroke_width=1.4),
-                Line(UP * 0.09, DOWN * 0.09, color=C.BG_DEEP, stroke_width=1.4),
-            )
-        )
-        verified = _direct_icon("patch-check-fill", TEAL, height=0.28, bg=C.BG_DEEP)
-        top_bar = rtl_row(chip_grp, verified, buff=0.44)
-        top_bar.next_to(notch, DOWN, buff=0.18)
-
-        outer_ring = _mark_lint_ignore(Circle(radius=0.48, color=C.TEAL_LIGHT, stroke_width=2.6, stroke_opacity=0.58))
-        scan_arc = _mark_lint_ignore(Arc(radius=0.48, start_angle=0.3, angle=2.2, color=GOLD, stroke_width=4.0))
-        bio_ic = _direct_icon("fingerprint", C.TEAL_LIGHT, height=0.54, bg=C.BG_DEEP)
-        bio_ring = Group(outer_ring, scan_arc, bio_ic)
-        bio_ring.next_to(top_bar, DOWN, buff=0.22)
-
-        ur_logo_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "ur_portal.png"
-        ur_logo_phone = ImageMobject(str(ur_logo_path))
-        ur_logo_phone.scale_to_fit_height(0.42)
+        ur_logo_phone = load_product_logo("ur_portal.png", height=0.42)
         ur_logo_phone.lint_ignore = True
-        ur_logo_phone.next_to(bio_ring, DOWN, buff=0.22).match_x(screen)
-
-        qr_cells = VGroup()
-        for row_vals in ((1, 1, 0, 1), (1, 0, 1, 0), (0, 1, 1, 1), (1, 0, 1, 1)):
-            for val in row_vals:
-                qr_cells.add(
-                    Rectangle(
-                        width=0.09,
-                        height=0.09,
-                        fill_color=CREAM if val else C.SURFACE_ELEVATED,
-                        fill_opacity=0.95 if val else 0.40,
-                        stroke_width=0,
-                    )
-                )
-        qr_cells.arrange_in_grid(rows=4, cols=4, buff=0.025)
-        qr_frame = RoundedRectangle(
-            corner_radius=0.05,
-            width=qr_cells.width + 0.12,
-            height=qr_cells.height + 0.12,
-            fill_color=C.SURFACE,
-            fill_opacity=0.90,
-            stroke_color=C.TEAL_LIGHT,
-            stroke_width=1.4,
+        phone = smartphone_mockup(
+            width=2.08,
+            height=4.16,
+            accent=C.TEAL_LIGHT,
+            status_color=TEAL,
+            icon_name="fingerprint",
+            extra_content=ur_logo_phone,
+            show_qr=True,
+            show_chip=True,
+            show_bars=True,
+            bar_values=((0.86, C.TEAL_LIGHT), (0.62, GOLD), (0.45, C.SKY_LIGHT)),
         )
-        qr_grp = _mark_lint_ignore(VGroup(qr_frame, qr_cells))
-        bars = _mark_lint_ignore(
-            VGroup(
-                _mini_meter(0.86, C.TEAL_LIGHT, width=0.92, height=0.09),
-                _mini_meter(0.62, GOLD, width=0.92, height=0.09),
-                _mini_meter(0.45, C.SKY_LIGHT, width=0.92, height=0.09),
-            ).arrange(DOWN, buff=0.11, aligned_edge=RIGHT)
-        )
-        bottom_ui = rtl_row(qr_grp, bars, buff=0.12)
-        bottom_ui.next_to(ur_logo_phone, DOWN, buff=0.24)
-
-        home_bar = _mark_lint_ignore(
-            RoundedRectangle(
-                corner_radius=0.03,
-                width=phone_w * 0.34,
-                height=0.055,
-                fill_color=C.BORDER,
-                fill_opacity=0.85,
-                stroke_width=0,
-            )
-        )
-        home_bar.next_to(screen.get_bottom() + UP * 0.12, UP, buff=0)
-
-        phone = Group(bezel, screen, notch, top_bar, bio_ring, ur_logo_phone, bottom_ui, home_bar)
-        phone.scan_arc = scan_arc
-        phone_plinth = _plinth_3d(2.02, TEAL)
+        phone_plinth = plinth_3d(2.02, TEAL)
         right_col = Group(phone, phone_plinth).arrange(DOWN, buff=0.12)
         divider = _v_divider(height=4.0, color=TEAL, opacity=0.48)
 
@@ -1576,7 +1468,7 @@ class S121bWhoPaysWhoBenefits(ShotScene):
         hdr = g.header_zone("منو يدفع ومنو يستفيد؟", accent=GOLD, title_size=62)
 
         scale_mob = _build_balance_scale(tilt_rad=-0.08)
-        scale_plinth = _plinth_3d(2.20, GOLD)
+        scale_plinth = plinth_3d(2.20, GOLD)
         scale_rig = Group(scale_mob, scale_plinth).arrange(DOWN, buff=0.06)
 
         r_ttl = fit_arabic_text("منو يدفع؟", max_width=4.65, size=SIZE.card_title, color="#FFC8D4", bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
@@ -1658,7 +1550,7 @@ class S122Verdict(ShotScene):
                 label_buff=0.34,
                 start_at_zero=True,
             )
-            plinth = _plinth_3d(2.15, col)
+            plinth = plinth_3d(2.15, col)
             col_grp = Group(gauge, plinth).arrange(DOWN, buff=0.16)
             col_grp.gauge = gauge
             col_grp.plinth = plinth
@@ -1734,7 +1626,7 @@ class S123Year2015(ShotScene):
         hdr = g.header_zone("سابقة دمج العلوم", accent=CORAL, title_size=62)
 
         def _hist_col(num_str: str, label: str, col: str, *, max_w: float = 3.1, is_num: bool = True) -> Group:
-            plinth = _plinth_3d(min(2.2, max_w - 0.35), col)
+            plinth = plinth_3d(min(2.2, max_w - 0.35), col)
             pri = (
                 bignum(num_str, size=54, color=col, bg=C.BG)
                 if is_num

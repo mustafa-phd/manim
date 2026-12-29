@@ -843,50 +843,6 @@ def ar(
     return grp
 
 
-def ar_text(
-    text,
-    size=MIN_FONT_SIZE,
-    color=C.TEXT,
-    *,
-    alignment="RIGHT",
-    max_width=None,
-    max_lines=4,
-    line_buff=0.18,
-    allow_latin=False,
-    keep_diacritics=False,
-    **kw,
-):
-    """Right-aligned-by-default Arabic text helper with optional width-aware wrapping."""
-    if max_width is not None and "\n" not in str(text):
-        return ar_paragraph(
-            str(text),
-            max_width=max_width,
-            size=size,
-            color=color,
-            line_buff=line_buff,
-            alignment=alignment,
-            max_lines=max_lines,
-            allow_latin=allow_latin,
-            keep_diacritics=keep_diacritics,
-            **kw,
-        )
-    mob = ar(
-        text,
-        size=size,
-        color=color,
-        allow_latin=allow_latin,
-        keep_diacritics=keep_diacritics,
-        alignment=alignment,
-        line_buff=line_buff,
-        **kw,
-    )
-    if max_width is not None and mob.width > max_width:
-        from components.layout import fit as _fit_mob
-
-        _fit_mob(mob, max_width=max_width, min_font_size=MIN_FONT_SIZE)
-    return mob
-
-
 def ar_lines(
     lines,
     size=MIN_FONT_SIZE,
@@ -1357,116 +1313,6 @@ _ROLE_SPECS: dict[str, tuple[int, int, float]] = {
 }
 
 
-def ar_bullets(
-    items,
-    size=MIN_FONT_SIZE,
-    color=C.CREAM,
-    *,
-    bullet_color=C.GOLD,
-    max_width=SAFE_CONTENT_WIDTH,
-    buff=0.24,
-    item_buff=0.26,
-    icon_name=None,
-    allow_latin=False,
-    single_line=True,
-    bg=C.BG,
-):
-    """RTL Arabic bullet list: 1.33x icon or bullet dot on the RIGHT, text flowing LEFT.
-
-    By default (`single_line=True`), every bullet item stays on ONE single horizontal line
-    (auto-fitting cleanly within `max_width` so short items never wrap onto two lines), with
-    its marker atomically centered on the exact same horizontal row.
-    """
-    from manim import DOWN, RIGHT, Dot, Group, VGroup
-    from components.badges import atomic_icon_text_row, icon_badge
-    from components.icons import paired_icon_height
-    from components.layout import fit as _fit_mob
-    from components.tokens import text_color as _text_color, ui_color as _ui_color
-
-    raw_items = [items] if isinstance(items, str) else list(items)
-    clean = [
-        _EDGE_MIDDOT_RE.sub("", " ".join(str(it).split()) if single_line else str(it).strip()).strip()
-        for it in raw_items
-        if str(it).strip()
-    ]
-    clean = [c for c in clean if c]
-    if not clean:
-        raise ValueError("ar_bullets requires at least one non-empty item")
-    eff_bg = bg if bg is not None else C.BG
-    fg = _text_color(color, bg) if bg is not None else color
-    marker_col = _ui_color(bullet_color, eff_bg)
-    marker_reserve = 0.86 if icon_name else 0.24
-    text_max_w = max(2.0, float(max_width) - marker_reserve - float(buff))
-
-    def _render_bullet_text(item_text: str, avail_w: float):
-        has_latin = allow_latin or bool(_LATIN.search(item_text))
-        if single_line:
-            mob = ar(item_text, size=size, color=fg, allow_latin=has_latin, alignment="RIGHT")
-            if float(mob.width) > avail_w + 1e-4:
-                _fit_mob(mob, max_width=avail_w, min_font_size=MIN_FONT_SIZE)
-                if float(mob.width) > avail_w + 1e-4:
-                    mob.scale_to_fit_width(avail_w)
-            mob._is_single_line_bullet = True
-            return mob
-        return ar_paragraph(
-            item_text,
-            max_width=avail_w,
-            size=size,
-            color=fg,
-            line_buff=0.14,
-            alignment="RIGHT",
-            max_lines=3,
-            allow_latin=has_latin,
-            prefer_full_width=True,
-        )
-
-    rows = []
-    # Pre-render bullet texts to compute one uniform 1.33x icon height across all sibling rows
-    prelim_texts = [_render_bullet_text(item, text_max_w) for item in clean]
-    uniform_glyph_h = None
-    if icon_name and prelim_texts:
-        glyph_heights = [
-            paired_icon_height(t, min_height=0.46, max_height=0.82) for t in prelim_texts
-        ]
-        uniform_glyph_h = min(glyph_heights)
-
-    for item, txt in zip(clean, prelim_texts):
-        if icon_name:
-            marker = icon_badge(
-                icon_name,
-                marker_col,
-                glyph_height=uniform_glyph_h,
-                shape="rounded",
-                bg=eff_bg,
-                stroke_width=1.8,
-            )
-            avail_w = max(2.0, float(max_width) - float(marker.width) - float(buff))
-            if float(txt.width) > avail_w + 1e-4:
-                txt = _render_bullet_text(item, avail_w)
-        else:
-            marker = Dot(radius=0.085, color=marker_col)
-        # Atomic same-line RTL row: marker on RIGHT, text strictly to the LEFT, centered together
-        row = atomic_icon_text_row(marker, txt, buff=buff)
-        if not icon_name:
-            row = VGroup(txt, marker)
-            row.icon_mob = marker
-            row.text_mob = txt
-        row.marker = marker
-        rows.append(row)
-
-    lst = Group(*rows) if icon_name else VGroup(*rows)
-    lst.arrange(DOWN, buff=item_buff, aligned_edge=RIGHT)
-    # Re-align markers to a crisp common right column
-    right_x = max(r.marker.get_right()[0] for r in rows)
-    for r in rows:
-        dx = right_x - r.marker.get_right()[0]
-        if abs(dx) > 1e-6:
-            r.shift(RIGHT * dx)
-    lst.rows = rows
-    lst._single_line_bullets = bool(single_line)
-    return lst
-
-
 def _lines(mob):
     """Glyphs grouped by line, top to bottom, each line left-to-right."""
     if getattr(mob, "_is_ar_multiline", False) and mob.submobjects:
@@ -1888,14 +1734,12 @@ __all__ = [
     "_lines",
     "active_word_timestamps",
     "ar",
-    "ar_bullets",
     "ar_date_range",
     "ar_decimal_number",
     "ar_lines",
     "ar_numeric_expr",
     "ar_numeric_markup",
     "ar_paragraph",
-    "ar_text",
     "ar_title",
     "auto_isolate_bidi",
     "bidi_isolate",

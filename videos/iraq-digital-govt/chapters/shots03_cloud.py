@@ -56,12 +56,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import auto_isolate_bidi
-from components.icons import (
-    ICONS_ROOT,
-    load_icon,
-    load_sanitized_svg_mobject,
-    paired_icon_height,
-)
+from components.icons import load_brand_icon, load_icon
 from components.layout import (
     ar_single_label as _ar_single_label,
     bullet_line as _bullet_line,
@@ -70,7 +65,6 @@ from components.tokens import C, EASE, text_color, ui_color
 from pipeline.common import CORAL, GOLD, TEAL
 
 _ch03_plate = partial(chapter_plate, sat=1.12)
-_GOOGLE_COLOR_SVG = ICONS_ROOT / "brands" / "google_color.svg"
 
 # Rich accessible indigo (نيلي) for the Iraq map:
 # WCAG >= 6.8:1 & APCA |Lc| >= 70 with C.GOLD_LIGHT / C.CREAM overlays,
@@ -144,31 +138,6 @@ def _ch03_secondary_bullet(
     )
 
 
-def _ch03_icon(name: str, color: str, height: float = 0.44, *, paired_text=None) -> VGroup:
-    """Load a crisp Bootstrap SVG icon with guaranteed WCAG-safe tint (uncircled)."""
-    return load_icon(
-        name,
-        pack="bootstrap",
-        color=ui_color(color, C.BG),
-        height=height,
-        paired_text=paired_text,
-    )
-
-
-def _ch03_google_logo(*, paired_text=None, height: float = 0.50) -> VGroup:
-    """Load the crisp ultra-HD official 4-color Google vector logo (never circle-wrapped)."""
-    mob = load_sanitized_svg_mobject(_GOOGLE_COLOR_SVG, icons_root=ICONS_ROOT)
-    mob.set_stroke(width=0)
-    eff_h = (
-        paired_icon_height(paired_text, min_height=0.44, max_height=0.58)
-        if paired_text is not None
-        else float(height)
-    )
-    mob.scale_to_fit_height(eff_h)
-    mob._is_adapted_icon = True
-    return mob
-
-
 def _vertical_divider(height: float, color: str = C.BORDER, opacity: float = 0.42) -> Line:
     """Clean vertical divider separating boxless RTL Primary (RIGHT) and Secondary (LEFT) columns."""
     return Line(
@@ -236,7 +205,7 @@ def _build_server_rack_column(
     col = ui_color(accent, C.BG)
     # Primary title: 60pt BOLD
     hdr_txt = _ch03_primary_lbl(title, max_width=width - 0.85, color=title_color, size=60, alignment="RIGHT")
-    hdr_ic = _ch03_icon("hdd-rack-fill", accent, height=0.60)
+    hdr_ic = load_icon("hdd-rack-fill", pack="bootstrap", color=ui_color(accent, C.BG), height=0.60)
     top_row = rtl_row(hdr_ic, hdr_txt, buff=0.22)
     rule = Line(ORIGIN, LEFT * width, color=col, stroke_width=2.8, stroke_opacity=0.82)
 
@@ -268,7 +237,7 @@ def _build_mou_column(
     col = ui_color(accent, C.BG)
     # Secondary heading: 38pt NORMAL (38/60 = 0.633 <= 2/3 of RIGHT primary)
     doc_ttl = _ch03_secondary_lbl(title, max_width=width - 0.65, color=title_color, size=38, alignment="RIGHT")
-    doc_ic = _ch03_icon("file-earmark-text-fill", accent, height=0.42)
+    doc_ic = load_icon("file-earmark-text-fill", pack="bootstrap", color=ui_color(accent, C.BG), height=0.42)
     top_row = rtl_row(doc_ic, doc_ttl, buff=0.18)
     rule = Line(ORIGIN, LEFT * width, color=col, stroke_width=1.8, stroke_opacity=0.55)
 
@@ -443,7 +412,7 @@ class S18CloudPromise(ShotScene):
 
         # LEFT (Secondary): 38pt NORMAL thinner-weight context (38/60 = 0.633 <= 2/3 of primary)
         col_title = _ch03_secondary_lbl("السحابة والبيانات", max_width=4.35, color=C.CREAM, size=38, alignment="RIGHT")
-        shield_ic = _ch03_icon("shield-lock-fill", C.SKY_LIGHT, height=0.42)
+        shield_ic = load_icon("shield-lock-fill", pack="bootstrap", color=ui_color(C.SKY_LIGHT, C.BG), height=0.42)
         top_hdr = rtl_row(shield_ic, col_title, buff=0.18, aligned_edge=UP)
         rule = Line(ORIGIN, LEFT * 4.75, color=violet_c, stroke_width=2.0, stroke_opacity=0.55)
         b1 = _ch03_secondary_bullet("استضافة داخل البلد", TEAL, 4.95, size=38)
@@ -627,7 +596,7 @@ class S19bGoogleCommerce(ShotScene):
                 allow_latin=True,
             )
             if has_google:
-                g_logo = _ch03_google_logo(paired_text=lbl_mob)
+                g_logo = load_brand_icon("brands/google_color", paired_text=lbl_mob)
                 lbl_line = rtl_row(g_logo, lbl_mob, buff=0.14)
                 google_logos.append(g_logo)
             else:
@@ -657,8 +626,8 @@ class S19bGoogleCommerce(ShotScene):
         # LEFT (Secondary): Compact, completely boxless MOU ≠ Operating Server Rack visual
         # All secondary text is 38pt NORMAL (38/58 = 0.655 <= 2/3 of RIGHT primary)
         neq_sym = shot_bignum("≠", size=40, color="#FFD6DE")
-        doc_ic = _ch03_icon("file-earmark-text-fill", GOLD, height=0.52)
-        srv_ic = _ch03_icon("hdd-rack-fill", CORAL, height=0.44)
+        doc_ic = load_icon("file-earmark-text-fill", pack="bootstrap", color=ui_color(GOLD, C.BG), height=0.52)
+        srv_ic = load_icon("hdd-rack-fill", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.44)
         icon_row = rtl_row(doc_ic, neq_sym, srv_ic, buff=0.16)
         vs_lbl1 = _ch03_secondary_lbl("مذكرة فقط", max_width=2.90, color=C.GOLD_LIGHT, size=38, alignment="CENTER")
         vs_lbl2 = _ch03_secondary_lbl("ليس مركزاً", max_width=2.90, color="#FFD6DE", size=38, alignment="CENTER")
@@ -724,7 +693,7 @@ class S20CloudQuestion(ShotScene):
         gold_c = ui_color(GOLD, C.BG)
 
         # RIGHT (Primary): Prominent Sovereign Shield + 60pt BOLD title + 38pt NORMAL supporting bullets
-        shield_ic = _ch03_icon("shield-lock-fill", TEAL, height=0.94)
+        shield_ic = load_icon("shield-lock-fill", pack="bootstrap", color=ui_color(TEAL, C.BG), height=0.94)
         r_ttl = _ch03_primary_lbl("مركز 2023", max_width=4.90, color="#7CF5E2", size=60, alignment="CENTER")
         r_rule = Line(ORIGIN, LEFT * 4.70, color=teal_c, stroke_width=2.8, stroke_opacity=0.82)
         # 38pt NORMAL (38/60 = 0.633 <= 2/3 of 60pt BOLD primary)
@@ -738,9 +707,9 @@ class S20CloudQuestion(ShotScene):
         # LEFT (Secondary): Compact Duplicate Rack warning — 38pt NORMAL (38/60 = 0.633 <= 2/3)
         x2_mob = shot_bignum("×2", size=38, color=text_color(C.GOLD_LIGHT, C.BG))
         dup_racks = VGroup(
-            _ch03_icon("hdd-rack-fill", CORAL, height=0.42),
+            load_icon("hdd-rack-fill", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.42),
             x2_mob,
-            _ch03_icon("hdd-rack-fill", CORAL, height=0.42),
+            load_icon("hdd-rack-fill", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.42),
         ).arrange(LEFT, buff=0.16)
         l_ttl = _ch03_secondary_lbl("خط موازٍ", max_width=3.80, color="#FFD6DE", size=38, alignment="CENTER")
         l_rule = Line(ORIGIN, LEFT * 3.65, color=coral_c, stroke_width=1.8, stroke_opacity=0.55)

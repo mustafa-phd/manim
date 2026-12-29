@@ -22,21 +22,6 @@ _DEFAULT_FRAME_WIDTH = 16.0 * 8.0 / 9.0  # Manim 16:9 default (14.2222...)
 _DEFAULT_FRAME_HEIGHT = 8.0
 
 
-def _get_frame_dimensions(frame_width=None, frame_height=None):
-    """Return (frame_width, frame_height) from Manim config when available, else 16:9 defaults."""
-    if frame_width is not None and frame_height is not None:
-        return float(frame_width), float(frame_height)
-    try:
-        from manim import config as _manim_config
-        w = _manim_config.frame_width if frame_width is None else frame_width
-        h = _manim_config.frame_height if frame_height is None else frame_height
-        return float(w), float(h)
-    except Exception:
-        w = _DEFAULT_FRAME_WIDTH if frame_width is None else frame_width
-        h = _DEFAULT_FRAME_HEIGHT if frame_height is None else frame_height
-        return float(w), float(h)
-
-
 def _lin(c: float) -> float:
     """Exact WCAG 2.2 sRGB channel linearization (0.04045 threshold)."""
     c = c / 255.0
@@ -660,12 +645,6 @@ DUR = SimpleNamespace(
     exit=0.24,
     emphasis=0.70,
 )
-
-
-def size(frame_width=None, frame_height=None):
-    """Type scale for the 16:9 landscape frame."""
-    _get_frame_dimensions(frame_width, frame_height)
-    return SIZE
 
 
 def cubic_bezier(x1: float, y1: float, x2: float, y2: float):

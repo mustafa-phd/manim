@@ -483,10 +483,15 @@ def build_inline_metric_unit(
     unit_size=None,
     value_color=GOLD,
     unit_color=None,
+    value_weight=None,
+    unit_weight=None,
+    aligned_edge=None,
     max_width=None,
+    unit_max_width=None,
     buff=0.22,
     bg=C.BG,
     strict=True,
+    enforce_min_size=True,
 ):
     """Build a strictly single-line dual-color RTL metric + unit lockup (`value` on RIGHT, `unit` on LEFT).
 
@@ -494,27 +499,64 @@ def build_inline_metric_unit(
     - Numeric `value` and Arabic `unit` stay on ONE single horizontal RTL baseline (collapsing
       any embedded newlines).
     - Distinct high-contrast colors for value vs. unit (never monochrome; both overridable).
+    - Supports explicit `value_weight`, `unit_weight`, and `aligned_edge` (e.g. `DOWN` for
+      baseline alignment, or `None` for horizontal centerline alignment).
     - Raises `LayoutOverflowError` when `strict=True` and the inline pair cannot fit `max_width`
       without dropping below `MIN_FONT_SIZE` (38pt).
     """
+    from components.arabic import _ar_single_line, ar_numeric_markup
+
     eff_bg = C.BG if bg is None else bg
     clean_val = " ".join(str(value).split())
     clean_unit = " ".join(str(unit).split()) if unit is not None else ""
-    val_pt = max(MIN_FONT_SIZE, int(value_size))
+    val_pt = max(MIN_FONT_SIZE, int(value_size)) if enforce_min_size else float(value_size)
     safe_val_color = ensure_contrast(value_color or GOLD, eff_bg, large=True)
     safe_unit_color = _resolve_distinct_unit_color(safe_val_color, unit_color, eff_bg)
 
     u_pt = None
     if clean_unit:
-        raw_u_pt = int(unit_size) if unit_size is not None else int(round(max(MIN_FONT_SIZE, val_pt * 0.68)))
-        val_pt, u_pt = enforce_typography_hierarchy(val_pt, raw_u_pt, min_step=6)
+        if enforce_min_size:
+            raw_u_pt = int(unit_size) if unit_size is not None else int(round(max(MIN_FONT_SIZE, val_pt * 0.68)))
+            val_pt, u_pt = enforce_typography_hierarchy(val_pt, raw_u_pt, min_step=6)
+        else:
+            u_pt = float(unit_size) if unit_size is not None else float(val_pt) * 0.62
 
-    val_mob = _render_metric_value(clean_val, val_pt, safe_val_color, is_percent=is_percent, bg=eff_bg)
+    use_pct = is_percent or ("%" in clean_val) or ("٪" in clean_val)
+    has_arabic_val = any("\u0600" <= ch <= "\u06ff" for ch in clean_val)
+    if value_weight is not None and not use_pct and not has_arabic_val:
+        val_mob = ar_numeric_markup(
+            clean_val,
+            size=float(val_pt),
+            color=safe_val_color,
+            enforce_min_size=enforce_min_size,
+            weight=value_weight,
+        )
+    else:
+        val_mob = _render_metric_value(clean_val, val_pt, safe_val_color, is_percent=is_percent, bg=eff_bg)
+
     unit_mob = None
     if clean_unit:
-        unit_mob = big(clean_unit, size=u_pt, color=safe_unit_color, bg=eff_bg)
-        metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff)
-        unit_mob.set_y(float(val_mob.get_center()[1]))
+        if unit_weight is not None or not enforce_min_size:
+            kw = {"weight": unit_weight} if unit_weight is not None else {}
+            unit_mob = _ar_single_line(
+                clean_unit,
+                float(u_pt),
+                safe_unit_color,
+                allow_latin=False,
+                keep_diacritics=False,
+                kw=kw,
+            )
+        else:
+            unit_mob = big(clean_unit, size=u_pt, color=safe_unit_color, bg=eff_bg)
+        if unit_max_width is not None and float(unit_max_width) > 0 and float(unit_mob.width) > float(unit_max_width):
+            sc = float(unit_max_width) / float(unit_mob.width)
+            unit_mob.scale(sc)
+            unit_mob._effective_font_size = float(u_pt) * sc
+        if aligned_edge is not None:
+            metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff, aligned_edge=aligned_edge)
+        else:
+            metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff)
+            unit_mob.set_y(float(val_mob.get_center()[1]))
     else:
         metric_line = val_mob
 
@@ -524,12 +566,15 @@ def build_inline_metric_unit(
             # Scale the larger numeric value down while preserving value > unit typography
             avail_val_w = cap_w - float(unit_mob.width) - float(buff)
             if avail_val_w > 0.4 and float(val_mob.width) > avail_val_w:
-                _fit_mob(val_mob, max_width=avail_val_w, min_font_size=max(MIN_FONT_SIZE, u_pt + 4))
-                metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff)
-                unit_mob.set_y(float(val_mob.get_center()[1]))
+                _fit_mob(val_mob, max_width=avail_val_w, min_font_size=max(MIN_FONT_SIZE, int(u_pt) + 4))
+                if aligned_edge is not None:
+                    metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff, aligned_edge=aligned_edge)
+                else:
+                    metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff)
+                    unit_mob.set_y(float(val_mob.get_center()[1]))
         if float(metric_line.width) > cap_w + 1e-4:
             _fit_mob(metric_line, max_width=cap_w, min_font_size=MIN_FONT_SIZE)
-            if unit_mob is not None:
+            if unit_mob is not None and aligned_edge is None:
                 unit_mob.set_y(float(val_mob.get_center()[1]))
         if strict and (
             getattr(metric_line, "_fit_clamped", False)
@@ -652,154 +697,6 @@ def pill(text, color, pad_x=0.62, pad_y=0.38, fill=C.BG,
     return Group(bg, text)
 
 
-def kpi_badge(
-    value,
-    label,
-    *,
-    unit=None,
-    sublabel=None,
-    is_percent=False,
-    accent=GOLD,
-    value_color=None,
-    unit_color=None,
-    icon_name=None,
-    value_size=76,
-    label_size=38,
-    width=4.4,
-    fill=C.SURFACE_CARD,
-    opacity=None,
-    radius=0.20,
-    icon_size=None,
-):
-    """High-contrast translucent KPI stat badge with right accent bar, dual-color single-line
-    RTL value+unit baseline, atomic icon+metric row, concise label below, and optional sublabel."""
-    eff_op = resolve_card_opacity(opacity, default=OPACITY.kpi)
-    eff_bg = alpha_composite_hex(fill, C.BG, eff_op)
-    safe_accent = _ui_color(accent, eff_bg)
-    icon_reserve = (float(icon_size) + 0.24) if (icon_name and icon_size) else (0.86 if icon_name else 0.0)
-    max_inner = max(2.2, float(width) - 0.72 - icon_reserve)
-
-    val_fg = ensure_contrast(value_color if value_color is not None else accent, eff_bg, large=True)
-    unit_fg = _resolve_distinct_unit_color(val_fg, unit_color, eff_bg)
-    has_sublabel = sublabel is not None and bool(str(sublabel).strip())
-    sub_pt = MIN_FONT_SIZE
-    lbl_pt = max(MIN_FONT_SIZE, int(label_size))
-    if has_sublabel:
-        lbl_pt, sub_pt = enforce_typography_hierarchy(lbl_pt, sub_pt, min_step=4)
-    val_pt, lbl_pt = enforce_typography_hierarchy(value_size, lbl_pt, min_step=12)
-
-    metric_line, val_mob, unit_mob = build_inline_metric_unit(
-        value,
-        unit=unit,
-        is_percent=is_percent,
-        value_size=val_pt,
-        unit_size=max(MIN_FONT_SIZE, int(round(min(val_pt - 8, lbl_pt * 1.05)))),
-        value_color=val_fg,
-        unit_color=unit_fg,
-        max_width=max_inner,
-        buff=0.14,
-        bg=eff_bg,
-        strict=True,
-    )
-
-    lbl_mob = fit_arabic_text(
-        str(label),
-        max_width=max_inner,
-        size=lbl_pt,
-        color=ensure_contrast(CREAM, eff_bg),
-        bg=eff_bg,
-        max_lines=1,
-        aligned_edge=RIGHT,
-        strict_single_line=True,
-    )
-
-    text_rows = [metric_line, lbl_mob]
-    sub_mob = None
-    if has_sublabel:
-        sub_mob = fit_arabic_text(
-            str(sublabel).strip(),
-            max_width=max_inner,
-            size=sub_pt,
-            color=ensure_contrast(C.TEXT_SOFT, eff_bg),
-            bg=eff_bg,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
-        text_rows.append(sub_mob)
-
-    stack = VGroup(*text_rows).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
-
-    ic = None
-    if icon_name:
-        if icon_size is not None:
-            ic = icon_badge(icon_name, safe_accent, size=float(icon_size), shape="rounded", bg=eff_bg)
-        else:
-            glyph_h = paired_icon_height(
-                metric_line,
-                min_height=0.50,
-                max_height=min(1.08, max(0.72, float(width) * 0.22)),
-            )
-            ic = icon_badge(icon_name, safe_accent, glyph_height=glyph_h, shape="rounded", bg=eff_bg)
-        inner = atomic_icon_text_row(ic, stack, buff=0.26, align_target=metric_line)
-    else:
-        inner = stack
-
-    w = max(float(width), inner.width + 0.92)
-    h = max(1.85, inner.height + 0.60)
-    border_op = _safe_ui_opacity(C.BORDER, eff_bg, 0.55)
-    shell = RoundedRectangle(
-        corner_radius=radius,
-        width=w,
-        height=h,
-        fill_color=fill,
-        fill_opacity=eff_op,
-        stroke_color=C.BORDER,
-        stroke_width=1.6,
-        stroke_opacity=border_op,
-    )
-    accent_strip = RoundedRectangle(
-        corner_radius=0.04,
-        width=0.085,
-        height=max(0.5, h - radius * 1.4),
-        fill_color=safe_accent,
-        fill_opacity=1.0,
-        stroke_width=0,
-    )
-    accent_strip.move_to([shell.get_right()[0] - 0.10, shell.get_center()[1], 0])
-    inner.move_to([
-        accent_strip.get_left()[0] - 0.28 - inner.width / 2.0,
-        shell.get_center()[1],
-        0,
-    ])
-    badge = Group(shell, accent_strip, inner)
-    badge.shell = shell
-    badge.accent_bar = accent_strip
-    badge.content = inner
-    badge.icon_mob = ic
-    badge.metric_line = metric_line
-    badge.value_mob = val_mob
-    badge.unit_mob = unit_mob
-    badge.label_mob = lbl_mob
-    badge.sublabel_mob = sub_mob
-    badge.value_color = metric_line.value_color
-    badge.unit_color = metric_line.unit_color
-    badge.fill_opacity = eff_op
-    badge._kpi_spec = {
-        "kind": "kpi",
-        "width": w,
-        "height": h,
-        "radius": radius,
-        "fill": fill,
-        "opacity": eff_op,
-        "accent": safe_accent,
-        "stroke_color": C.BORDER,
-        "stroke_width": 1.6,
-        "stroke_opacity": border_op,
-    }
-    return badge
-
-
 def qmark(size=120, color=GOLD, bg=C.BG):
     """Mirrored Arabic ؟ rendered strictly in Noto Kufi Arabic via Arabic shaping context."""
     safe_color = _text_color(color, bg) if bg is not None else color
@@ -824,6 +721,6 @@ __all__ = [
     "deep_icon", "safe_deep_icon", "icon_badge", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
     "atomic_icon_text_row", "icon_text_row", "build_inline_metric_unit",
     "fit_arabic_text",
-    "headline", "label_plate", "pill", "kpi_badge",
+    "headline", "label_plate", "pill",
     "qmark", "divider",
 ]

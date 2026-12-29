@@ -39,7 +39,6 @@ from manim import (
     Dot,
     Flash,
     Group,
-    ImageMobject,
     Indicate,
     LaggedStart,
     Line,
@@ -50,7 +49,6 @@ from manim import (
     Rotate,
     RoundedRectangle,
     ShowPassingFlash,
-    SVGMobject,
     UpdateFromAlphaFunc,
     VGroup,
 )
@@ -72,9 +70,9 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar, ar_numeric_expr
-from components.badges import divider
+from components.badges import build_inline_metric_unit, divider
 from components.charts import animate_speedometer_gauge, speedometer_gauge
-from components.icons import load_icon
+from components.icons import brand_lockup, load_brand_icon, load_product_logo
 from components.layout import (
     attach_float,
     attach_flow_packets,
@@ -89,70 +87,20 @@ from components.shot_helpers import (
     shot_big as big,
 )
 from components.three_d import _apply_level_tilt, frame_3d_safe
-from components.icons import validate_and_sanitize_svg_strict
-from components.plates import resolve_contained_asset_path
 from components.tokens import C, EASE, SIZE
-from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, safe_open_image, sanitize_svg_markup
+from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
+
+_PRODUCTS_DIR = Path(__file__).resolve().parents[3] / "assets" / "products"
+
+
+def _product_logo(filename: str, height: float = 0.44):
+    return load_product_logo(filename, height=height, products_dir=_PRODUCTS_DIR)
 
 CREAM = C.CREAM
 SOFT = C.TEXT_SOFT
 HAIRLINE = "#B8A6D9"
 PANEL_BG = "#160C2E"
 PANEL_ALT = "#1E113D"
-_PRODUCTS_DIR = Path(__file__).resolve().parents[3] / "assets" / "products"
-
-
-def _fa_brand_logo(name: str, color: str, height: float = 0.44, bg_color: str = PANEL_ALT):
-    """Load a crisp official brand vector SVG from assets/icons/fa_pro/brands."""
-    return load_icon(
-        name,
-        pack="fa_pro",
-        style="brands",
-        color=color,
-        height=height,
-        bg=bg_color,
-        enforce_wcag=True,
-    )
-
-
-def _product_logo(filename: str, height: float = 0.44):
-    """Load a contained, sanitized official product logo (SVG or PNG) from assets/products/."""
-    import tempfile
-
-    path = resolve_contained_asset_path(_PRODUCTS_DIR, filename)
-    if not path.is_file():
-        raise FileNotFoundError(f"Product logo not found: {path}")
-    if path.suffix.lower() == ".svg":
-        raw_svg = path.read_text(encoding="utf-8")
-        validated = validate_and_sanitize_svg_strict(raw_svg)
-        sanitized = sanitize_svg_markup(validated, reject_dtd=True)
-        tmp_svg_path: Path | None = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                mode="w", suffix=".svg", encoding="utf-8", delete=False,
-            ) as tmp_f:
-                tmp_f.write(sanitized)
-                tmp_svg_path = Path(tmp_f.name)
-            mob = SVGMobject(str(tmp_svg_path))
-        finally:
-            if tmp_svg_path is not None:
-                tmp_svg_path.unlink(missing_ok=True)
-    else:
-        with safe_open_image(path):
-            pass
-        mob = ImageMobject(str(path))
-    mob.scale_to_fit_height(height)
-    return mob
-
-
-def _brand_lockup(logo, label, *, rtl: bool = True, buff: float = 0.18, scale_ratio: float = 1.33):
-    """Align an un-circled product logo at ~1.33x text height on exact horizontal center line."""
-    target_h = max(0.42, float(label.height) * scale_ratio)
-    logo.scale_to_fit_height(target_h)
-    if rtl:
-        return rtl_row(logo, label, buff=buff, aligned_edge=ORIGIN)
-    cls = VGroup if isinstance(logo, SVGMobject) else Group
-    return cls(logo, label).arrange(RIGHT, buff=buff, aligned_edge=ORIGIN)
 
 play_rehook_beat = partial(
     _play_rehook_beat,
@@ -162,13 +110,6 @@ play_rehook_beat = partial(
     icon_name="phone-fill",
     bottom_buff=1.55,
 )
-
-
-def _metric_unit_line(num_text: str, unit_text: str, accent: str, *, num_size: int = 72, unit_size: int = 40) -> VGroup:
-    """Strict single-line Arabic RTL hero metric + unit lockup (digits RIGHT, unit LEFT)."""
-    num_mob = ar(num_text, size=num_size, color=accent)
-    unit_mob = ar(unit_text, size=unit_size, color=CREAM)
-    return rtl_row(num_mob, unit_mob, buff=0.18, aligned_edge=DOWN)
 
 
 def _deduction_split_bar(fee_frac: float, fee_color: str, width: float = 4.45, height: float = 0.24) -> VGroup:
@@ -463,7 +404,7 @@ class S80GatewaysUnavailable(ShotScene):
         def _blocked_row(brand: str, icon_name: str, brand_color: str) -> VGroup:
             b_lbl = ar_title(brand, size=38, color=CREAM, max_width=2.1, alignment="LEFT", strict_single_line=True, allow_latin=True)
             icon_h = max(0.42, float(b_lbl.height) * 1.33)
-            b_logo = _fa_brand_logo(icon_name, brand_color, height=icon_h, bg_color=PANEL_ALT)
+            b_logo = load_brand_icon(icon_name, brand_color, height=icon_h, bg=PANEL_ALT)
             brand_grp = VGroup(b_logo, b_lbl).arrange(RIGHT, buff=0.18, aligned_edge=ORIGIN)
             half = icon_h / 2.0
             xl1 = Line(np.array([-half, half, 0.0]), np.array([half, -half, 0.0]), color=CORAL, stroke_width=4.2)
@@ -555,7 +496,7 @@ class S81QiGatewayFees(ShotScene):
             alignment="RIGHT",
             strict_single_line=True,
         )
-        r_head = _brand_lockup(_product_logo("qi.svg"), r_head_lbl, rtl=True, buff=0.10)
+        r_head = brand_lockup(load_product_logo("qi.svg"), r_head_lbl, rtl=True, buff=0.10)
         col_w = max(4.65, float(r_head.width))
         r_rule = divider(color=GOLD, width=col_w, stroke_width=2.6, opacity=0.75)
 
@@ -640,14 +581,18 @@ class S81bSaleEffect(ShotScene):
         )
 
         # RIGHT: 2,000 دينار calculator panel with strictly proportional 2% deduction split bar
-        r_hero = _metric_unit_line("2,000", "دينار", GOLD, num_size=70, unit_size=38)
+        r_hero, _, _ = build_inline_metric_unit(
+            "2,000", "دينار", value_size=70, unit_size=38, value_color=GOLD, unit_color=CREAM, aligned_edge=DOWN, buff=0.18
+        )
         r_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)}", size=38, color=C.GOLD_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
         r_bar = _deduction_split_bar(0.02, GOLD, width=4.65, height=0.24)
         r_rem = ar_title("يبقى 98,000 دينار", size=38, color=C.TEAL_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
         right_col = rtl_stack(r_hero, r_rate, r_bar, r_rem, buff=0.18, aligned_edge=RIGHT)
 
         # LEFT: 2,750 دينار calculator panel with strictly proportional 2.75% deduction split bar
-        l_hero = _metric_unit_line("2,750", "دينار", CORAL, num_size=70, unit_size=38)
+        l_hero, _, _ = build_inline_metric_unit(
+            "2,750", "دينار", value_size=70, unit_size=38, value_color=CORAL, unit_color=CREAM, aligned_edge=DOWN, buff=0.18
+        )
         l_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}", size=38, color="#FFC8D4", max_width=4.6, alignment="RIGHT", strict_single_line=True)
         l_bar = _deduction_split_bar(0.0275, CORAL, width=4.65, height=0.24)
         l_rem = ar_title("يبقى 97,250 دينار", size=38, color=C.TEAL_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
@@ -658,7 +603,7 @@ class S81bSaleEffect(ShotScene):
 
         foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
         setup_lbl = big("التنصيب والربط: مجاناً · بلا اشتراك معلن", size=38, color=C.TEAL_LIGHT)
-        setup_note = _brand_lockup(_product_logo("qi.svg"), setup_lbl, rtl=True, buff=0.18)
+        setup_note = brand_lockup(load_product_logo("qi.svg"), setup_lbl, rtl=True, buff=0.18)
         footer = Group(foot_rule, setup_note).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
 
         body = Group(cols, footer).arrange(DOWN, buff=0.34)
@@ -689,7 +634,7 @@ class S81cGatewayCapMiniApp(ShotScene):
         # RIGHT: Gateway Cap Meter Panel («الدفع بواسطة كي»)
         r_head = ar_title("سقف البوابة", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=4.65, alignment="RIGHT", strict_single_line=True)
         r_brand_lbl = ar_title("الدفع بواسطة كي", size=38, color=C.GOLD_LIGHT, max_width=4.75, alignment="RIGHT", strict_single_line=True)
-        r_brand = _brand_lockup(_product_logo("qi.svg"), r_brand_lbl, rtl=True, buff=0.16)
+        r_brand = brand_lockup(load_product_logo("qi.svg"), r_brand_lbl, rtl=True, buff=0.16)
         cap_meter = progress_bar_rtl(
             QI_TXN_CAP_IQD_AR,
             0.01,
@@ -711,7 +656,7 @@ class S81cGatewayCapMiniApp(ShotScene):
         mini_range = f"{ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')}"
         l_head = ar_title("تطبيق مصغّر", size=SIZE.card_title, color=C.TEXT_LAVENDER, max_width=4.65, alignment="RIGHT", strict_single_line=True)
         l_brand_lbl = ar_title("SuperQi", size=38, color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True, allow_latin=True)
-        l_brand = _brand_lockup(_product_logo("superqi.png"), l_brand_lbl, rtl=False, buff=0.16)
+        l_brand = brand_lockup(load_product_logo("superqi.png"), l_brand_lbl, rtl=False, buff=0.16)
         layer_gw = Prism(dimensions=[0.62, 0.22, 0.16], fill_color=TEAL, fill_opacity=0.94, stroke_width=0)
         layer_gw.set_shade_in_3d(False)
         layer_pl = Prism(dimensions=[3.72, 0.22, 0.16], fill_color=VIOLET, fill_opacity=0.94, stroke_width=0)
@@ -752,7 +697,9 @@ class S81dLocal(ShotScene):
         card_icon = RoundedRectangle(corner_radius=0.08, width=1.22, height=0.78, fill_color=PANEL_ALT, fill_opacity=0.96, stroke_color=TEAL, stroke_width=2.6)
         chip = RoundedRectangle(corner_radius=0.03, width=0.28, height=0.22, fill_color=GOLD, fill_opacity=0.92, stroke_width=0).match_x(card_icon).match_y(card_icon)
         card_grp = VGroup(card_icon, chip)
-        r_hero = _metric_unit_line("1,000", "دينار", C.TEAL_LIGHT, num_size=68, unit_size=SIZE.body)
+        r_hero, _, _ = build_inline_metric_unit(
+            "1,000", "دينار", value_size=68, unit_size=SIZE.body, value_color=C.TEAL_LIGHT, unit_color=CREAM, aligned_edge=DOWN, buff=0.18
+        )
         r_top = rtl_row(card_grp, r_hero, buff=0.22)
         r_lbl = ar_title("بطاقة محلية", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
         r_rem = ar_title("يبقى 99,000 دينار", size=SIZE.body, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
@@ -769,7 +716,9 @@ class S81dLocal(ShotScene):
         ).arrange_in_grid(rows=2, cols=2, buff=0.14).match_x(qr_frame).match_y(qr_frame)
         qr_scan = Line(qr_frame.get_left() + RIGHT * 0.08, qr_frame.get_right() + LEFT * 0.08, color=GOLD, stroke_width=2.8).match_x(qr_frame).match_y(qr_frame)
         qr_grp = VGroup(qr_frame, qr_sq, qr_scan)
-        l_hero = _metric_unit_line("500", "دينار", "#B8E6FF", num_size=68, unit_size=SIZE.body)
+        l_hero, _, _ = build_inline_metric_unit(
+            "500", "دينار", value_size=68, unit_size=SIZE.body, value_color="#B8E6FF", unit_color=CREAM, aligned_edge=DOWN, buff=0.18
+        )
         l_top = rtl_row(qr_grp, l_hero, buff=0.22)
         l_lbl = ar_title("بطاقة بالرمز", size=SIZE.card_title, color="#B8E6FF", max_width=4.8, alignment="RIGHT", strict_single_line=True)
         l_rem = ar_title("يبقى 99,500 دينار", size=SIZE.body, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
@@ -781,7 +730,7 @@ class S81dLocal(ShotScene):
 
         foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
         foot_l1_txt = ar_title("الدفع بواسطة كي · محفظة كي", size=SIZE.body, color=C.TEAL_LIGHT, max_width=10.0, alignment="RIGHT", strict_single_line=True)
-        foot_l1 = _brand_lockup(_product_logo("qi.svg"), foot_l1_txt, rtl=True, buff=0.18)
+        foot_l1 = brand_lockup(load_product_logo("qi.svg"), foot_l1_txt, rtl=True, buff=0.18)
         foot_l2 = ar_title(
             f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
             size=SIZE.body,
@@ -846,7 +795,9 @@ class S81d2Small(ShotScene):
         )
         shield_0 = ar("0", size=62, color=GREEN).match_x(shield).match_y(shield)
         shield_grp = VGroup(shield, shield_0)
-        r_hero = _metric_unit_line("0", "د.ع", GREEN, num_size=76, unit_size=40)
+        r_hero, _, _ = build_inline_metric_unit(
+            "0", "د.ع", value_size=76, unit_size=40, value_color=GREEN, unit_color=CREAM, aligned_edge=DOWN, buff=0.18
+        )
         r_top = rtl_row(shield_grp, r_hero, buff=0.28)
         r_sub = ar_title(f"جوه {QI_SMALL_TICKET_THRESHOLD_AR}", size=38, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
         slider_track = Line(RIGHT * 2.2, LEFT * 2.2, color=HAIRLINE, stroke_width=4.0)
@@ -871,7 +822,7 @@ class S81d2Small(ShotScene):
 
         foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
         qi_tag_txt = ar_title("الدفع بواسطة كي · محفظة كي", size=38, color=C.TEAL_LIGHT, max_width=9.8, alignment="RIGHT", strict_single_line=True)
-        qi_tag = _brand_lockup(_product_logo("qi.svg"), qi_tag_txt, rtl=True, buff=0.18)
+        qi_tag = brand_lockup(load_product_logo("qi.svg"), qi_tag_txt, rtl=True, buff=0.18)
         footer = Group(foot_rule, qi_tag).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
 
         body = Group(top_row, footer).arrange(DOWN, buff=0.32)
@@ -912,7 +863,7 @@ class S81eQiMerchantChannels(ShotScene):
             logo_file: str,
             allow_latin: bool = False,
         ) -> tuple[Group, Prism]:
-            logo_mob = _product_logo(logo_file, height=0.58)
+            logo_mob = load_product_logo(logo_file, height=0.58)
             h_mob = ar_title(heading, size=SIZE.card_title, color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True, allow_latin=allow_latin)
             brand_grp = rtl_row(logo_mob, h_mob, buff=0.22)
 
@@ -1000,10 +951,10 @@ class S82EcommerceSystem(ShotScene):
         chrome_in = VGroup(dots, url_pill).arrange(RIGHT, buff=0.72).match_x(chrome_bar).match_y(chrome_bar)
 
         woo_lbl = ar_title("WooCommerce", size=SIZE.body, color=CREAM, max_width=4.15, alignment="LEFT", strict_single_line=True, allow_latin=True)
-        woo_lockup = _brand_lockup(_product_logo("woocommerce.svg"), woo_lbl, rtl=False, buff=0.14)
+        woo_lockup = brand_lockup(load_product_logo("woocommerce.svg"), woo_lbl, rtl=False, buff=0.14)
         shop_lbl = ar_title("Shopify", size=SIZE.body, color=CREAM, max_width=2.80, alignment="LEFT", strict_single_line=True, allow_latin=True)
-        shop_logo = _fa_brand_logo("shopify", "#95BF47", height=max(0.42, float(shop_lbl.height) * 1.33), bg_color=PANEL_BG)
-        shop_lockup = _brand_lockup(shop_logo, shop_lbl, rtl=False, buff=0.14)
+        shop_logo = load_brand_icon("shopify", "#95BF47", height=max(0.42, float(shop_lbl.height) * 1.33), bg=PANEL_BG)
+        shop_lockup = brand_lockup(shop_logo, shop_lbl, rtl=False, buff=0.14)
 
         # Mini interactive storefront product tiles & checkout bar
         tile_specs = (TEAL, SKY, GOLD)

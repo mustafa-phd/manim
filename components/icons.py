@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 
 _REPO_ROOT_STR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 _ICONS_ROOT_STR = os.path.join(_REPO_ROOT_STR, "assets", "icons")
+_PRODUCTS_ROOT_STR = os.path.join(_REPO_ROOT_STR, "assets", "products")
 SUPPORTED_PACKS = ("bootstrap", "fa_pro", "material")
 PAIRED_ICON_SCALE = 4.0 / 3.0
 
@@ -869,6 +870,124 @@ def paired_icon_height(
     return float(target)
 
 
+def load_brand_icon(
+    name: str,
+    color: str | None = None,
+    *,
+    height: float = 0.44,
+    bg: str = "#161230",
+    pack: str = "fa_pro",
+    style: str | None = "brands",
+    enforce_wcag: bool = True,
+    paired_text=None,
+    icons_root: Path | str | None = None,
+):
+    """Load an official brand vector SVG (either tinted `fa_pro/brands` or multi-color `assets/icons/brands/`).
+
+    Multi-color brand marks (e.g. `name="brands/google_color"` or `pack="brands"`) preserve their
+    original palette after strict XML sanitization, strip strokes, and scale cleanly to `1.33x`
+    of `paired_text` (never circle-wrapped).
+    """
+    eff_root = _ICONS_ROOT_STR if icons_root is None else os.path.realpath(os.fspath(icons_root))
+    norm = _validate_token(name, label="brand icon name")
+    if norm.lower().endswith(".svg"):
+        norm = norm[:-4]
+
+    if pack == "brands" or norm.startswith("brands/"):
+        rel_parts = norm.split("/") if norm.startswith("brands/") else ["brands", *norm.split("/")]
+        candidate = os.path.join(eff_root, *rel_parts) + ".svg"
+        contained = _assert_contained_str(candidate, eff_root)
+        if not os.path.isfile(contained):
+            raise FileNotFoundError(f"Brand icon not found: {norm}.svg under {eff_root}")
+        mob = load_sanitized_svg_mobject(contained, icons_root=eff_root)
+        mob.set_stroke(width=0)
+        eff_h = (
+            paired_icon_height(paired_text, min_height=0.44, max_height=0.58)
+            if paired_text is not None
+            else float(height)
+        )
+        mob.scale_to_fit_height(eff_h)
+        mob._is_adapted_icon = True
+        return mob
+
+    return load_icon(
+        norm,
+        pack=pack,
+        style=style,
+        color=color,
+        height=height,
+        icons_root=eff_root,
+        bg=bg,
+        enforce_wcag=enforce_wcag,
+        paired_text=paired_text,
+    )
+
+
+def load_product_logo(
+    filename: str,
+    *,
+    height: float = 0.44,
+    products_dir: Path | str | None = None,
+):
+    """Load a contained, sanitized official product logo (SVG or raster) from `assets/products/`."""
+    import tempfile
+    from pathlib import Path
+    from manim import ImageMobject, SVGMobject
+    from components.tokens import safe_open_image
+
+    root = _PRODUCTS_ROOT_STR if products_dir is None else os.path.realpath(os.fspath(products_dir))
+    norm = _validate_token(filename, label="product logo filename")
+    candidate = os.path.join(root, *norm.split("/"))
+    contained = _assert_contained_str(candidate, root)
+    path = Path(contained)
+    if not path.is_file():
+        raise FileNotFoundError(f"Product logo not found: {path}")
+
+    if path.suffix.lower() == ".svg":
+        raw_svg = path.read_text(encoding="utf-8")
+        validated = validate_and_sanitize_svg_strict(raw_svg)
+        sanitized = sanitize_svg_markup(validated, reject_dtd=True)
+        tmp_svg_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", suffix=".svg", encoding="utf-8", delete=False,
+            ) as tmp_f:
+                tmp_f.write(sanitized)
+                tmp_svg_path = Path(tmp_f.name)
+            mob = SVGMobject(str(tmp_svg_path))
+        finally:
+            if tmp_svg_path is not None:
+                tmp_svg_path.unlink(missing_ok=True)
+    else:
+        with safe_open_image(path):
+            pass
+        mob = ImageMobject(str(path))
+    mob.scale_to_fit_height(float(height))
+    mob._is_adapted_icon = True
+    return mob
+
+
+def brand_lockup(
+    logo,
+    label,
+    *,
+    rtl: bool = True,
+    buff: float = 0.18,
+    scale_ratio: float = PAIRED_ICON_SCALE,
+    min_height: float = 0.42,
+):
+    """Align an uncircled product/brand logo at `~1.33x` label height on the exact horizontal centerline."""
+    from manim import ORIGIN, RIGHT, Group, SVGMobject, VGroup
+    from components.layout import rtl_row
+
+    target_h = max(float(min_height), float(label.height) * float(scale_ratio))
+    logo.scale_to_fit_height(target_h)
+    if rtl:
+        return rtl_row(logo, label, buff=buff, aligned_edge=ORIGIN)
+    cls = VGroup if isinstance(logo, SVGMobject) else Group
+    return cls(logo, label).arrange(RIGHT, buff=buff, aligned_edge=ORIGIN)
+
+
 def __getattr__(name: str):
     if name == "REPO_ROOT":
         from pathlib import Path
@@ -899,4 +1018,7 @@ __all__ = [
     "load_sanitized_svg_mobject",
     "load_icon_svg_text",
     "load_icon",
+    "load_brand_icon",
+    "load_product_logo",
+    "brand_lockup",
 ]
