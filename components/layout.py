@@ -61,16 +61,16 @@ _MTIME_TOLERANCE_SEC = 2.0
 DEFAULT_SUBPROCESS_TIMEOUT = 30
 
 # Exact orbital geometry of the emerald satellite core in assets/brand/logo_nobg.svg
-# (viewBox 0 0 1080 1080, ascending ellipse centered at (540, 532), rx=408, ry=130, tilted -22°).
+# (viewBox 0 0 1080 1080, ascending ellipse centered at (540, 564), rx=406, ry=130, tilted -22°).
 _LOGO_SVG_VIEWBOX = 1080.0
 _LOGO_SAT_VIEWBOX = 200.0
 _LOGO_SAT_RENDER_SIZE = 256
 _LOGO_ORBIT_CX = 540.0
-_LOGO_ORBIT_CY = 532.0
-_LOGO_ORBIT_RX = 408.0
+_LOGO_ORBIT_CY = 564.0
+_LOGO_ORBIT_RX = 406.0
 _LOGO_ORBIT_RY = 130.0
 _LOGO_ORBIT_ROT_RAD = math.radians(-22.0)
-_LOGO_ORBIT_START_THETA_RAD = math.radians(46.0)
+_LOGO_ORBIT_START_THETA_RAD = math.radians(42.0)
 _COS_ROT = math.cos(_LOGO_ORBIT_ROT_RAD)
 _SIN_ROT = math.sin(_LOGO_ORBIT_ROT_RAD)
 _LOGO_ORBIT_START_X = round(
@@ -280,7 +280,11 @@ def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str] | None:
                 sat_elem = child
                 continue
             serialized = ET.tostring(child, encoding="unicode")
-            if not back_elems and ("orbitBackGrad" in serialized or "117.04 398.72 A" in serialized):
+            if not back_elems and (
+                child.attrib.get("id") == "orbitBack"
+                or "orbitBackGrad" in serialized
+                or "117.04 398.72 A" in serialized
+            ):
                 back_elems.append(child)
                 continue
         ziggurat_front_elems.append(child)
