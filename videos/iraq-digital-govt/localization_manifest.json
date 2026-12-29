@@ -209,6 +209,7 @@
   "caption_tracks": {
     "ar_srt": "videos/iraq-digital-govt/captions/captions.ar.srt",
     "ar_vtt": "videos/iraq-digital-govt/captions/captions.ar.vtt",
+    "ar_ttml": "videos/iraq-digital-govt/captions/captions.ar.ttml",
     "ar_vtt_headers": [
       "WEBVTT",
       "Kind: captions",
@@ -216,6 +217,7 @@
     ],
     "en_srt": "videos/iraq-digital-govt/captions/captions.en.srt",
     "en_vtt": "videos/iraq-digital-govt/captions/captions.en.vtt",
+    "en_ttml": "videos/iraq-digital-govt/captions/captions.en.ttml",
     "en_vtt_headers": [
       "WEBVTT",
       "Kind: captions",
