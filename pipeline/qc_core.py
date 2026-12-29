@@ -7,27 +7,41 @@ Zero ``sys.path`` mutations, zero ``template/`` imports, and zero eager ``manim`
 from __future__ import annotations
 
 import argparse
-import io
 import json
 import math
 import os
 import re
-import select
 import struct
 import subprocess
 import sys
-import threading
-import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from fractions import Fraction
 from pathlib import Path
 from typing import BinaryIO
 
 try:
-    from pipeline.common import _safe_ffmpeg_io_path, probe, run, run_subprocess as run_subprocess
+    from pipeline.common import (
+        _safe_ffmpeg_io_path,
+        parse_frame_rate,
+        probe,
+        run,
+        run_subprocess as run_subprocess,
+        safe_float,
+        safe_int,
+        stream_subprocess_chunks,
+    )
     from pipeline.episode import DEFAULT_QC_FFMPEG_TIMEOUT
 except ImportError:
-    from common import _safe_ffmpeg_io_path, probe, run, run_subprocess as run_subprocess
+    from common import (
+        _safe_ffmpeg_io_path,
+        parse_frame_rate,
+        probe,
+        run,
+        run_subprocess as run_subprocess,
+        safe_float,
+        safe_int,
+        stream_subprocess_chunks,
+    )
     from episode import DEFAULT_QC_FFMPEG_TIMEOUT
 
 
@@ -142,6 +156,8 @@ def inspect_mp4(path: str | Path) -> dict:
 # ---------------------------------------------------------------------------
 STANDARDS = {  # name: (integrated LUFS, true-peak ceiling dBTP, tolerance LU)
     "youtube": (-14.0, -1.0, 1.0),   # web / YouTube playback normalisation (~ -14 LUFS)
+    "spotify": (-14.0, -1.0, 1.0),   # Spotify / streaming parity
+    "podcast": (-16.0, -1.0, 1.0),   # Apple Podcasts / stereo speech
     "ebu": (-23.0, -1.0, 0.5),       # EBU R 128 programmes
     "atsc": (-24.0, -2.0, 2.0),      # ATSC A/85 (US broadcast)
 }
@@ -366,31 +382,36 @@ EXPORT_PROFILES_QC = {
 }
 
 
-def evaluate_export_encoding(
-    fmt,
+def _resolve_export_spec(profile, v):
+    """Resolve explicit or auto-inferred export profile spec from `EXPORT_PROFILES_QC`."""
+    norm = str(profile).strip().lower() if profile is not None else ""
+    if norm and norm != "auto":
+        spec = EXPORT_PROFILES_QC.get(norm)
+        if spec is None:
+            return None, f"export_profile: unsupported profile {profile!r}"
+        return spec, None
+    width = safe_int(v.get("width"))
+    height = safe_int(v.get("height"))
+    codec = str(v.get("codec_name") or "").strip().lower()
+    if (width, height) == (7680, 4320):
+        return EXPORT_PROFILES_QC["youtube-8k60-sdr" if codec == "h264" else "youtube-8k60"], None
+    if (width, height) == (1920, 1080):
+        return EXPORT_PROFILES_QC["facebook-1080p60"], None
+    return None, None
+
+
+def _check_export_video(
     v,
-    au,
+    spec,
     *,
-    mp4_info=None,
-    keyframe_info=None,
-    loudness_info=None,
-    hdr_side_data=None,
-    profile=None,
-    standard="youtube",
-    check_bitrate=True,
+    hdr_side_data,
+    require_level,
+    require_field_order,
+    require_pix_fmt,
+    require_video_profile,
+    record,
 ):
-    """Evaluate export encoding, HDR/SDR color signaling, hvc1/SMPTE ST 2086 metadata,
-    GOP, container, A/V parity, bitrate floor/ceiling, and loudness invariants.
-
-    Standalone, zero-circular-import implementation shared by `pipeline/qc_core.py`.
-    Returns ``(issues, report_dict)`` where ``issues`` is a list of ``("FAIL", msg)`` tuples.
-    """
-    violations = []
-    v = v or {}
-    spec = EXPORT_PROFILES_QC.get(str(profile).strip().lower()) if profile else None
-    if profile and spec is None:
-        violations.append(f"export_profile: unsupported profile {profile!r}")
-
+    """Validate video codec, tag, profile, level, geometry, fps, scan, pix_fmt, and HDR/SDR color."""
     v_codec = str(v.get("codec_name") or "").strip().lower()
     if spec is not None:
         exp_codec = str(spec["codec_name"])
@@ -403,136 +424,279 @@ def evaluate_export_encoding(
         valid_trcs = tuple(spec["valid_color_transfers"])
         exp_range = str(spec["color_range"])
     elif v_codec == "hevc":
-        exp_codec = "hevc"
-        exp_profile = "Main 10"
-        exp_pix = "yuv420p10le"
-        exp_tag = "hvc1"
-        is_hdr = True
-        exp_space = "bt2020nc"
-        exp_prim = "bt2020"
-        valid_trcs = ("smpte2084", "arib-std-b67")
-        exp_range = "tv"
+        exp_codec, exp_profile, exp_pix, exp_tag, is_hdr = "hevc", "Main 10", "yuv420p10le", "hvc1", True
+        exp_space, exp_prim, valid_trcs, exp_range = "bt2020nc", "bt2020", ("smpte2084", "arib-std-b67"), "tv"
     else:
-        exp_codec = "h264"
-        exp_profile = "High"
-        exp_pix = "yuv420p"
-        exp_tag = None
-        is_hdr = False
-        exp_space = "bt709"
-        exp_prim = "bt709"
-        valid_trcs = ("bt709",)
-        exp_range = "tv"
+        exp_codec, exp_profile, exp_pix, exp_tag, is_hdr = "h264", "High", "yuv420p", None, False
+        exp_space, exp_prim, valid_trcs, exp_range = "bt709", "bt709", ("bt709",), "tv"
 
-    if v_codec != exp_codec:
-        violations.append(f"video_codec: codec_name={v.get('codec_name')!r} (expected {exp_codec!r})")
-    if str(v.get("profile") or "").strip() != exp_profile:
-        violations.append(f"video_profile: profile={v.get('profile')!r} (expected {exp_profile!r})")
-    if exp_tag is not None:
-        v_tag = str(v.get("codec_tag_string") or "").strip().lower()
-        if v_tag != exp_tag:
-            violations.append(
-                f"video_tag: codec_tag_string={v.get('codec_tag_string')!r} (expected {exp_tag!r})"
-            )
-    if str(v.get("field_order") or "").strip().lower() != "progressive":
-        violations.append(f"field_order: field_order={v.get('field_order')!r} (expected 'progressive')")
-    if str(v.get("pix_fmt") or "").strip().lower() != exp_pix:
-        violations.append(f"pix_fmt: pix_fmt={v.get('pix_fmt')!r} (expected {exp_pix!r})")
+    color_std = "ITU-R BT.2100-3" if is_hdr else "ITU-R BT.709"
+    if not v:
+        record("video_codec", False, f"video_codec: missing video stream (expected codec_name={exp_codec!r})", actual=None, expected=exp_codec)
+    else:
+        ok_codec = v_codec == exp_codec
+        record("video_codec", ok_codec, f"video_codec: codec_name={v.get('codec_name')!r} (expected {exp_codec!r})" if not ok_codec else f"codec_name={v_codec!r}", actual=v_codec, expected=exp_codec)
+        if exp_tag is not None:
+            v_tag = str(v.get("codec_tag_string") or "").strip().lower()
+            if v_tag:
+                ok_tag = v_tag == exp_tag
+                record("video_codec_tag", ok_tag, f"video_tag: codec_tag_string={v.get('codec_tag_string')!r} (expected {exp_tag!r})" if not ok_tag else f"codec_tag_string={v_tag!r}", actual=v_tag, expected=exp_tag)
+
+    v_profile = str(v.get("profile") or "").strip()
+    if require_video_profile:
+        ok_prof = v_profile == exp_profile
+        record("video_profile", ok_prof, f"video_profile: profile={v.get('profile')!r} (expected {exp_profile!r})" if not ok_prof else f"profile={v_profile!r}", actual=v_profile, expected=exp_profile)
+
+    width, height = safe_int(v.get("width")), safe_int(v.get("height"))
+    fps = parse_frame_rate(v.get("r_frame_rate") or v.get("avg_frame_rate"))
+    v_level = safe_int(v.get("level"))
+    if spec is not None:
+        pname = spec["name"]
+        ok_res = (width, height) == (int(spec["width"]), int(spec["height"]))
+        record("video_resolution", ok_res, f"video_resolution: {width}x{height} != expected {spec['width']}x{spec['height']} for profile {pname!r}" if not ok_res else f"{width}x{height} ({pname})", actual=f"{width}x{height}", expected=f"{spec['width']}x{spec['height']}")
+        ok_fps = fps > 0 and abs(fps - float(spec["fps"])) <= 0.5
+        record("video_fps", ok_fps, f"video_fps: fps={fps:.3f} != expected {spec['fps']} for profile {pname!r}" if not ok_fps else f"{fps:g} fps ({pname})", actual=round(fps, 3), expected=float(spec["fps"]))
+        if require_level:
+            ok_lvl = v_level == int(spec["level"])
+            record("video_level", ok_lvl, f"video_level: level={v_level!r} != expected {spec['level']} for profile {pname!r}" if not ok_lvl else f"level={v_level} ({pname})", actual=v_level, expected=int(spec["level"]))
+    elif require_level:
+        ok_lvl = v_level is not None and v_level > 0
+        record("video_level", ok_lvl, f"video_level: missing/invalid codec level={v_level!r}" if not ok_lvl else f"level={v_level}", actual=v_level, expected=">0")
+
+    field_order = str(v.get("field_order") or "").strip().lower()
+    if require_field_order:
+        ok_field = field_order == "progressive"
+        record("field_order", ok_field, f"field_order: field_order={v.get('field_order')!r} (expected 'progressive')" if not ok_field else "field_order='progressive'", actual=field_order, expected="progressive")
+
+    pix_fmt = str(v.get("pix_fmt") or "").strip().lower()
+    if require_pix_fmt:
+        ok_pix = pix_fmt == exp_pix
+        record("pix_fmt", ok_pix, f"pix_fmt: pix_fmt={v.get('pix_fmt')!r} (expected {exp_pix!r})" if not ok_pix else f"pix_fmt={pix_fmt!r}", actual=pix_fmt, expected=exp_pix)
 
     c_space = str(v.get("color_space") or "").strip().lower()
     c_prim = str(v.get("color_primaries") or "").strip().lower()
     c_trc = str(v.get("color_transfer") or "").strip().lower()
     c_range = str(v.get("color_range") or "").strip().lower()
+    color_actual = {"color_space": c_space, "color_primaries": c_prim, "color_transfer": c_trc}
     if is_hdr:
-        if c_space != exp_space or c_prim != exp_prim or c_trc not in valid_trcs:
-            violations.append(
-                f"color_bt2100_3: ({v.get('color_space')}, {v.get('color_primaries')}, {v.get('color_transfer')}) "
-                f"!= ({exp_space!r}, {exp_prim!r}, {valid_trcs!r})"
-            )
-        if c_range != exp_range:
-            violations.append(f"color_range: color_range={c_range!r} (expected 'tv' limited BT.2100-3)")
+        ok_col = c_space == exp_space and c_prim == exp_prim and c_trc in valid_trcs
+        record("color_bt2100_3", ok_col, f"color_bt2100_3: ({v.get('color_space')}, {v.get('color_primaries')}, {v.get('color_transfer')}) != ({exp_space!r}, {exp_prim!r}, {valid_trcs!r})" if not ok_col else f"ITU-R BT.2100-3 HDR ({c_space}/{c_prim}/{c_trc})", actual=color_actual, expected={"color_space": exp_space, "color_primaries": exp_prim, "color_transfer": list(valid_trcs)})
         if c_trc == "smpte2084" and (hdr_side_data is not None or "side_data_list" in v):
-            sd_list = [*(v.get("side_data_list") or []), *(hdr_side_data or [])]
-            sd_types = {
-                str(item.get("side_data_type") or "").strip().lower()
-                for item in sd_list
-                if isinstance(item, dict)
-            }
-            has_md = "mastering display metadata" in sd_types
-            has_cll = "content light level metadata" in sd_types
-            if not (has_md and has_cll):
-                violations.append(
-                    f"hdr_smpte_st_2086: missing SMPTE ST 2086 metadata "
-                    f"(mastering_display={has_md}, content_light_level={has_cll})"
-                )
+            sd_types = {str(item.get("side_data_type") or "").strip().lower() for item in [*(v.get("side_data_list") or []), *(hdr_side_data or [])] if isinstance(item, Mapping)}
+            has_md, has_cll = "mastering display metadata" in sd_types, "content light level metadata" in sd_types
+            record("hdr_smpte_st_2086", has_md and has_cll, "SMPTE ST 2086 Mastering Display & Content Light Level metadata present" if (has_md and has_cll) else f"hdr_smpte_st_2086: missing SMPTE ST 2086 metadata (mastering_display={has_md}, content_light_level={has_cll})", actual={"mastering_display": has_md, "content_light_level": has_cll}, expected={"mastering_display": True, "content_light_level": True})
+            has_40 = any(tok in t for t in sd_types for tok in ("2094-40", "hdr10+", "dynamic hdr plus"))
+            has_50 = has_40 or any(tok in t for t in sd_types for tok in ("2094-50", "smpte st 2094"))
+            record("hdr_smpte_st_2094_40", True, "SMPTE ST 2094-40 dynamic HDR metadata present" if has_40 else "SMPTE ST 2094-40 absent; SMPTE ST 2086 active", actual={"present": has_40, "standard": "SMPTE ST 2094-40"}, expected="optional (SMPTE ST 2086 static fallback)")
+            record("hdr_smpte_st_2094_50", True, "SMPTE ST 2094-50 dynamic HDR metadata present" if has_50 else "SMPTE ST 2094-50 absent; SMPTE ST 2086 active", actual={"present": has_50, "standard": "SMPTE ST 2094-50"}, expected="optional (SMPTE ST 2086 static fallback)")
     else:
-        if (c_space, c_prim, c_trc) != (exp_space, exp_prim, valid_trcs[0]):
-            violations.append(
-                f"color_bt709: ({v.get('color_space')}, {v.get('color_primaries')}, {v.get('color_transfer')}) "
-                "!= ('bt709', 'bt709', 'bt709')"
-            )
-        if c_range != exp_range:
-            violations.append(f"color_range: color_range={c_range!r} (expected 'tv' limited BT.709)")
+        ok_col = (c_space, c_prim, c_trc) == (exp_space, exp_prim, valid_trcs[0])
+        record("color_bt709", ok_col, f"color_bt709: ({v.get('color_space')}, {v.get('color_primaries')}, {v.get('color_transfer')}) != ('bt709', 'bt709', 'bt709')" if not ok_col else "color_space/color_primaries/color_transfer='bt709'", actual=color_actual, expected={"color_space": exp_space, "color_primaries": exp_prim, "color_transfer": valid_trcs[0]})
 
-    fps = float(Fraction(v["r_frame_rate"])) if v and v.get("r_frame_rate") else 0.0
-    if spec is not None:
-        v_w = int(v["width"]) if v.get("width") not in (None, "", "N/A") else None
-        v_h = int(v["height"]) if v.get("height") not in (None, "", "N/A") else None
-        if (v_w, v_h) != (spec["width"], spec["height"]):
-            violations.append(
-                f"video_resolution: {v_w}x{v_h} != expected {spec['width']}x{spec['height']} for profile {spec['name']!r}"
-            )
-        if abs(fps - float(spec["fps"])) > 0.5:
-            violations.append(
-                f"video_fps: fps={fps:.3f} != expected {spec['fps']} for profile {spec['name']!r}"
-            )
-        v_level = int(v["level"]) if v.get("level") not in (None, "", "N/A") else None
-        if v_level != spec["level"]:
-            violations.append(f"video_level: level={v_level!r} != expected {spec['level']} for profile {spec['name']!r}")
-        if check_bitrate:
-            raw_br = v.get("bit_rate") or (fmt or {}).get("bit_rate")
-            min_mbps = float(spec["min_bitrate_mbps"])
-            max_mbps = float(spec["max_bitrate_mbps"])
-            if raw_br in (None, "", "N/A"):
-                violations.append(
-                    f"video_bitrate_bounds: missing video bit_rate for profile {spec['name']!r} "
-                    f"(expected [{min_mbps:g}, {max_mbps:g}] Mbps)"
-                )
-            else:
-                br_mbps = float(raw_br) / 1_000_000.0
-                if not (min_mbps <= br_mbps <= max_mbps):
-                    violations.append(
-                        f"video_bitrate_bounds: {br_mbps:.2f} Mbps outside [{min_mbps:g}, {max_mbps:g}] Mbps "
-                        f"for profile {spec['name']!r}"
-                    )
-    if keyframe_info is not None and fps > 0:
-        max_gop = int(keyframe_info.get("max_gop_frames") or 0)
-        kf_indices = list(keyframe_info.get("keyframe_indices") or [])
-        limit_gop = int(round(2.0 * fps))
-        if not kf_indices or kf_indices[0] != 0 or max_gop > limit_gop:
-            violations.append(f"gop_interval: max keyframe interval {max_gop} frames > {limit_gop} frames (2.0s @ {fps:g} fps)")
+    ok_range = c_range == exp_range
+    record("color_range", ok_range, f"color_range: color_range={c_range!r} (expected {exp_range!r} limited {color_std})" if not ok_range else f"color_range={exp_range!r} (limited {color_std})", actual=c_range or None, expected=exp_range)
+    return {
+        "codec_name": v_codec, "profile": v_profile, "level": v_level, "field_order": field_order,
+        "pix_fmt": pix_fmt, "width": width, "height": height, "fps": round(fps, 3),
+        "color_standard": color_std, "color_space": c_space, "color_primaries": c_prim,
+        "color_transfer": c_trc, "color_range": c_range,
+    }, fps
+
+
+def _check_export_delivery(
+    fmt,
+    v,
+    au,
+    spec,
+    *,
+    fps,
+    keyframe_info,
+    mp4_info,
+    loudness_info,
+    standard,
+    check_bitrate,
+    require_av_parity,
+    max_av_drift_s,
+    loudness_target_lufs,
+    loudness_tolerance_lu,
+    true_peak_max_dbtp,
+    record,
+):
+    """Validate bitrate bounds, GOP, MP4 container atoms, audio stream, A/V parity, and loudness."""
+    raw_br = safe_float(v.get("bit_rate"))
+    if raw_br is None and isinstance(fmt, Mapping):
+        raw_br = safe_float(fmt.get("bit_rate"))
+    v_br_mbps = round(raw_br / 1_000_000.0, 3) if raw_br is not None else None
+    if check_bitrate and spec is not None:
+        min_mbps, max_mbps = float(spec["min_bitrate_mbps"]), float(spec["max_bitrate_mbps"])
+        br_range = f"[{min_mbps:g}, {max_mbps:g}] Mbps"
+        if v_br_mbps is None:
+            record("video_bitrate_bounds", False, f"video_bitrate_bounds: missing video bit_rate for profile {spec['name']!r} (expected {br_range})", actual=None, expected=br_range)
+        else:
+            ok_br = min_mbps <= v_br_mbps <= max_mbps
+            record("video_bitrate_bounds", ok_br, f"video_bitrate_bounds: {v_br_mbps:.2f} Mbps outside {br_range} for profile {spec['name']!r}" if not ok_br else f"{v_br_mbps:.2f} Mbps within {br_range}", actual=v_br_mbps, expected=br_range)
+
+    max_gop_frames = None
+    max_gop_limit = int(round(2.0 * fps)) if fps > 0 else None
+    if keyframe_info is not None:
+        max_gop_frames = safe_int(keyframe_info.get("max_gop_frames"))
+        kf_idx = list(keyframe_info.get("keyframe_indices") or [])
+        total_frames = safe_int(keyframe_info.get("total_frames"))
+        if (total_frames is not None and total_frames == 0) or not kf_idx:
+            record("gop_interval", False, f"gop_interval: no keyframes detected in video stream (total_frames={total_frames})", actual=max_gop_frames, expected=f"<= {max_gop_limit} frames")
+        elif kf_idx[0] != 0:
+            record("gop_interval", False, f"gop_interval: stream does not start with a keyframe (first keyframe at frame {kf_idx[0]})", actual=kf_idx[0], expected=0)
+        elif max_gop_limit is None or max_gop_limit <= 0:
+            record("gop_interval", False, f"gop_interval: invalid fps ({fps}) prevents GOP verification", actual=max_gop_frames, expected="<= 2.0 * fps")
+        else:
+            ok_gop = max_gop_frames is not None and max_gop_frames <= max_gop_limit
+            record("gop_interval", ok_gop, f"gop_interval: max keyframe interval {max_gop_frames} frames > {max_gop_limit} frames (2.0s @ {fps:g} fps)" if not ok_gop else f"max_gop_frames={max_gop_frames} <= {max_gop_limit} (2.0s @ {fps:g} fps)", actual=max_gop_frames, expected=max_gop_limit)
+
+    fast_start = edit_list = None
     if mp4_info is not None:
-        if not mp4_info.get("fast_start"):
-            violations.append("container_fast_start: moov atom is not before mdat (fast_start=False)")
-        if mp4_info.get("edit_list"):
-            violations.append("container_no_edit_list: MP4 elst edit list present (edit_list=True)")
+        fast_start = bool(mp4_info.get("fast_start"))
+        edit_list = bool(mp4_info.get("edit_list"))
+        record("container_fast_start", fast_start, "container_fast_start: moov atom is not before mdat (fast_start=False)" if not fast_start else "moov before mdat (fast_start=True)", actual=fast_start, expected=True)
+        record("container_no_edit_list", not edit_list, "container_no_edit_list: MP4 elst edit list present (edit_list=True)" if edit_list else "no MP4 elst edit list (edit_list=False)", actual=edit_list, expected=False)
+
+    a_codec = str(au.get("codec_name") or "").strip().lower() if au else ""
+    a_profile = str(au.get("profile") or "").strip() if au else ""
+    a_sr = safe_int(au.get("sample_rate")) if au else None
     if not au:
-        violations.append("audio_stream: missing audio stream (expected aac @ 48000 Hz)")
+        record("audio_stream", False, "audio_stream: missing audio stream (expected aac LC @ 48000 Hz)", actual=None, expected={"codec_name": "aac", "profile": "LC", "sample_rate": 48000})
     else:
-        a_profile = str(au.get("profile") or "").strip().upper()
-        bad_aac_lc = bool(a_profile) and a_profile != "LC"
-        if str(au.get("codec_name") or "").lower() != "aac" or str(au.get("sample_rate") or "") != "48000" or bad_aac_lc:
-            violations.append(
-                f"audio_stream: codec={au.get('codec_name')!r}, profile={au.get('profile')!r}, "
-                f"sample_rate={au.get('sample_rate')!r} (expected aac LC @ 48000)"
-            )
-        vdur = float(v.get("duration") or (fmt or {}).get("duration") or 0.0)
-        adur = float(au.get("duration") or (fmt or {}).get("duration") or 0.0)
-        if abs(vdur - adur) > 0.05:
-            violations.append(f"av_duration_parity: |video({vdur:.3f}s) - audio({adur:.3f}s)| = {abs(vdur - adur):.3f}s > 0.05s")
-    if loudness_info:
-        for _lvl, msg in evaluate_loudness(loudness_info, standard):
-            violations.append(f"audio_loudness: {msg}")
-    return [("FAIL", msg) for msg in violations], {"ok": not violations, "violations": violations}
+        bad_aac_lc = bool(a_profile) and a_profile.upper() != "LC"
+        ok_au = a_codec == "aac" and a_sr == 48000 and not bad_aac_lc
+        record("audio_stream", ok_au, f"audio_stream: codec={au.get('codec_name')!r}, profile={au.get('profile')!r}, sample_rate={au.get('sample_rate')!r} (expected aac LC @ 48000)" if not ok_au else "aac LC @ 48000 Hz", actual={"codec_name": a_codec, "profile": a_profile or "LC", "sample_rate": a_sr}, expected={"codec_name": "aac", "profile": "LC", "sample_rate": 48000})
+
+    vdur = safe_float(v.get("duration"))
+    if vdur is None and isinstance(fmt, Mapping):
+        vdur = safe_float(fmt.get("duration"))
+    adur = safe_float(au.get("duration")) if au else None
+    if adur is None and au and isinstance(fmt, Mapping):
+        adur = safe_float(fmt.get("duration"))
+    av_diff = None
+    if require_av_parity and au:
+        if vdur is not None and adur is not None:
+            av_diff = round(abs(vdur - adur), 6)
+            ok_av = av_diff <= float(max_av_drift_s) + 1e-9
+            record("av_duration_parity", ok_av, f"av_duration_parity: |video({vdur:.3f}s) - audio({adur:.3f}s)| = {av_diff:.3f}s > {max_av_drift_s:.2f}s" if not ok_av else f"|video({vdur:.3f}s) - audio({adur:.3f}s)| = {av_diff:.3f}s <= {max_av_drift_s:.2f}s", actual=av_diff, expected=f"<= {max_av_drift_s}s")
+        else:
+            record("av_duration_parity", False, f"av_duration_parity: missing stream duration (video={vdur!r}, audio={adur!r})", actual=None, expected=f"<= {max_av_drift_s}s")
+
+    lufs = true_peak = None
+    if loudness_info is not None:
+        lufs = safe_float(loudness_info.get("integrated_lufs", loudness_info.get("lufs")))
+        true_peak = safe_float(loudness_info.get("true_peak_dbtp", loudness_info.get("true_peak")))
+        std_lufs, std_tp, std_tol = STANDARDS.get(standard, STANDARDS["youtube"])
+        tgt_lufs = float(std_lufs if loudness_target_lufs is None else loudness_target_lufs)
+        tol_lu = float(std_tol if loudness_tolerance_lu is None else loudness_tolerance_lu)
+        max_tp = float(std_tp if true_peak_max_dbtp is None else true_peak_max_dbtp)
+        bad_loud = []
+        if lufs is None or abs(lufs - tgt_lufs) > tol_lu:
+            bad_loud.append(f"integrated loudness {lufs} LUFS outside {tgt_lufs} +/- {tol_lu} LUFS")
+        if true_peak is None or true_peak > max_tp:
+            bad_loud.append(f"true peak {true_peak} dBTP > ceiling {max_tp} dBTP")
+        record("audio_loudness", not bad_loud, f"audio_loudness: {'; '.join(bad_loud)}" if bad_loud else f"{lufs:.2f} LUFS / {true_peak:.2f} dBTP", actual={"lufs": lufs, "true_peak": true_peak}, expected={"lufs": f"{tgt_lufs} +/- {tol_lu}", "true_peak": f"<= {max_tp}"})
+
+    return {
+        "max_gop_frames": max_gop_frames, "max_gop_limit_frames": max_gop_limit,
+        "fast_start": fast_start, "edit_list": edit_list,
+        "audio_codec": a_codec, "audio_sample_rate": a_sr,
+        "lufs": lufs, "true_peak": true_peak,
+        "video_duration": vdur, "audio_duration": adur, "av_duration_diff_s": av_diff,
+        "video_bitrate_mbps": v_br_mbps,
+    }
+
+
+def evaluate_export_encoding(
+    fmt,
+    v=None,
+    au=None,
+    *,
+    mp4_info=None,
+    container_info=None,
+    keyframe_info=None,
+    loudness_info=None,
+    hdr_side_data=None,
+    profile=None,
+    standard="youtube",
+    check_bitrate=True,
+    max_av_drift_s=0.05,
+    loudness_target_lufs=None,
+    loudness_tolerance_lu=None,
+    true_peak_max_dbtp=None,
+    require_level=True,
+    require_field_order=True,
+    require_pix_fmt=True,
+    require_video_profile=True,
+    require_av_parity=True,
+):
+    """Canonical export encoding evaluator shared across QC, audio mastering, and publish stages.
+
+    Accepts either ``(fmt, v, au, ..., profile=...)``, ``(profile_name, v, au, ...)``,
+    or a full ffprobe payload dict ``(probe_payload, ..., profile=...)``.
+    Returns ``(issues, report_dict)`` where ``issues`` is ``[("FAIL", msg), ...]`` and
+    ``report_dict`` contains ``ok``, ``profile``, ``checks``, ``violations``, and ``metrics``.
+    """
+    if isinstance(fmt, str) and profile is None:
+        profile, fmt = fmt, {}
+    elif isinstance(fmt, Mapping) and v is None and au is None and "streams" in fmt:
+        streams = fmt.get("streams") or []
+        v = next((s for s in streams if isinstance(s, Mapping) and s.get("codec_type") == "video"), {})
+        au = next((s for s in streams if isinstance(s, Mapping) and s.get("codec_type") == "audio"), {})
+        fmt = fmt.get("format") or {}
+
+    v = v or {}
+    au = au or {}
+    checks: dict[str, dict[str, object]] = {}
+    violations: list[str] = []
+
+    def record(name, ok, detail, *, actual=None, expected=None):
+        checks[name] = {"ok": bool(ok), "detail": detail, "actual": actual, "expected": expected}
+        if not ok:
+            violations.append(detail)
+
+    spec, spec_err = _resolve_export_spec(profile, v)
+    if spec_err is not None:
+        record("export_profile", False, spec_err, actual=profile, expected=sorted(EXPORT_PROFILES_QC))
+
+    video_metrics, fps = _check_export_video(
+        v,
+        spec,
+        hdr_side_data=hdr_side_data,
+        require_level=require_level,
+        require_field_order=require_field_order,
+        require_pix_fmt=require_pix_fmt,
+        require_video_profile=require_video_profile,
+        record=record,
+    )
+    delivery_metrics = _check_export_delivery(
+        fmt,
+        v,
+        au,
+        spec,
+        fps=fps,
+        keyframe_info=keyframe_info,
+        mp4_info=mp4_info if mp4_info is not None else container_info,
+        loudness_info=loudness_info,
+        standard=standard,
+        check_bitrate=check_bitrate,
+        require_av_parity=require_av_parity,
+        max_av_drift_s=max_av_drift_s,
+        loudness_target_lufs=loudness_target_lufs,
+        loudness_tolerance_lu=loudness_tolerance_lu,
+        true_peak_max_dbtp=true_peak_max_dbtp,
+        record=record,
+    )
+    report = {
+        "ok": not violations,
+        "profile": spec["name"] if spec else None,
+        "checks": checks,
+        "violations": violations,
+        "metrics": {**video_metrics, **delivery_metrics},
+    }
+    return [("FAIL", msg) for msg in violations], report
 
 
 def _parse_ebur128_stderr(err):
@@ -552,13 +716,162 @@ def _parse_ebur128_stderr(err):
     }
 
 
-def loudness(path):
-    err = run(["ffmpeg", "-hide_banner", "-nostats", "-vn", "-i", _safe_ffmpeg_io_path(path), "-map", "0:a:0", "-af", "ebur128=peak=true",
-               "-f", "null", "-"]).stderr
+def _parse_loudnorm_json_stderr(err: str) -> dict[str, object] | None:
+    """Parse FFmpeg loudnorm `print_format=json` block from stderr if present."""
+    matches = re.findall(r"\{[^{}]*\"input_i\"[^{}]*\}", err or "", flags=re.DOTALL)
+    if not matches:
+        return None
+    try:
+        data = json.loads(matches[-1])
+        return data if isinstance(data, dict) else None
+    except json.JSONDecodeError:
+        return None
+
+
+def _parse_raw_loudness_float(raw: object) -> float | None:
+    """Parse finite or non-finite (`-inf`, `nan`) float from loudnorm/ebur128 fields."""
+    if raw is None:
+        return None
+    text = str(raw).strip().lower()
+    if not text or text == "n/a":
+        return None
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def measure_loudness(
+    media_path: str | Path,
+    *,
+    standard: str = "youtube",
+    tolerance_lu: float | None = None,
+    tp_tolerance_db: float = 0.0,
+    timeout: float = DEFAULT_FFMPEG_TIMEOUT,
+    include_silence: bool = False,
+    silence_d: float = 2.0,
+) -> dict[str, object]:
+    """Canonical single-pass FFmpeg loudness measurement engine (silence-safe).
+
+    Runs ``ebur128=peak=true`` (plus optional ``silencedetect``) in a single ``-vn`` pass
+    via ``pipeline.common.run_subprocess``. Handles digital silence (``-inf``, ``nan``,
+    ``N/A``, or absent summary) deterministically without crashing.
+    """
+    if standard not in STANDARDS:
+        raise ValueError(f"Unsupported loudness standard: {standard!r}")
+    raw_media = str(media_path)
+    if raw_media.startswith("-"):
+        raise ValueError(f"Unsafe media_path (leading '-' rejected for option injection safety): {raw_media!r}")
+    safe_media = _safe_ffmpeg_io_path(media_path, label="media_path")
+    target_lufs, target_tp, default_tol = STANDARDS[standard]
+    tol_lu = float(default_tol if tolerance_lu is None else tolerance_lu)
+
+    af_chain = (
+        f"ebur128=peak=true,silencedetect=n=-50dB:d={float(silence_d):g}"
+        if include_silence
+        else "ebur128=peak=true"
+    )
+    proc = run_subprocess(
+        [
+            "ffmpeg", "-hide_banner", "-nostats", "-vn",
+            "-i", safe_media,
+            "-map", "0:a:0",
+            "-af", af_chain,
+            "-f", "null", "-",
+        ],
+        check=True,
+        on_error="raise",
+        timeout=timeout,
+    )
+    err = proc.stderr or ""
     parsed = _parse_ebur128_stderr(err)
-    if parsed is None:
+    thresh = None
+    offset = None
+    if parsed is not None:
+        integrated: float | None = parsed["lufs"]
+        true_peak: float | None = parsed["true_peak"]
+        lra: float | None = parsed["lra"]
+    else:
+        ln_data = _parse_loudnorm_json_stderr(err)
+        if ln_data is None:
+            result: dict[str, object] = {
+                "standard": standard,
+                "integrated_lufs": float("-inf"),
+                "true_peak_dbtp": float("-inf"),
+                "lra_lu": 0.0,
+                "lufs": float("-inf"),
+                "true_peak": float("-inf"),
+                "lra": 0.0,
+                "threshold_lufs": float("-inf"),
+                "target_offset": None,
+                "target_lufs": target_lufs,
+                "target_tp": target_tp,
+                "is_silent": True,
+                "finite": False,
+                "within_lufs": False,
+                "within_tp": False,
+                "within_target": False,
+                "parsed": False,
+            }
+            if include_silence:
+                _, _, silence = _parse_detector_stderr(err, 0.0)
+                result["silence"] = silence
+            return result
+        integrated = _parse_raw_loudness_float(ln_data.get("input_i"))
+        true_peak = _parse_raw_loudness_float(ln_data.get("input_tp"))
+        lra = _parse_raw_loudness_float(ln_data.get("input_lra"))
+        thresh = _parse_raw_loudness_float(ln_data.get("input_thresh"))
+        offset = _parse_raw_loudness_float(ln_data.get("target_offset"))
+
+    finite = (
+        integrated is not None and math.isfinite(integrated)
+        and true_peak is not None and math.isfinite(true_peak)
+        and lra is not None and math.isfinite(lra)
+    )
+    is_silent = integrated is None or not math.isfinite(integrated) or integrated <= -70.0
+    within_lufs = finite and abs(integrated - target_lufs) <= tol_lu
+    within_tp = finite and true_peak <= (target_tp + float(tp_tolerance_db))
+
+    def _fmt(val: float | None) -> float | None:
+        if val is None:
+            return None
+        return round(val, 3) if math.isfinite(val) else val
+
+    res: dict[str, object] = {
+        "standard": standard,
+        "integrated_lufs": _fmt(integrated),
+        "true_peak_dbtp": _fmt(true_peak),
+        "lra_lu": _fmt(lra),
+        "lufs": _fmt(integrated),
+        "true_peak": _fmt(true_peak),
+        "lra": _fmt(lra),
+        "threshold_lufs": _fmt(thresh),
+        "target_offset": _fmt(offset),
+        "target_lufs": target_lufs,
+        "target_tp": target_tp,
+        "is_silent": is_silent,
+        "finite": finite,
+        "within_lufs": within_lufs,
+        "within_tp": within_tp,
+        "within_target": within_lufs and within_tp,
+        "parsed": True,
+    }
+    if include_silence:
+        _, _, silence = _parse_detector_stderr(err, 0.0)
+        res["silence"] = silence
+    return res
+
+
+def loudness(path, timeout: float = DEFAULT_FFMPEG_TIMEOUT):
+    """Return ``{"lufs", "lra", "true_peak"}`` from canonical `measure_loudness`."""
+    res = measure_loudness(path, timeout=timeout)
+    if not res.get("parsed"):
         raise RuntimeError(f"Unable to parse ebur128 Summary from ffmpeg output for {path}")
-    return parsed
+    return {
+        "lufs": res["lufs"],
+        "lra": res["lra"],
+        "true_peak": res["true_peak"],
+    }
 
 
 def _parse_detector_stderr(err, total):
@@ -1042,40 +1355,6 @@ def analyze_rgb_frames(
     return result
 
 
-def _read_exact_with_deadline(stream, n_bytes, deadline, cmd, timeout):
-    """Read up to ``n_bytes`` from ``stream`` enforcing a strict wall-clock ``deadline``."""
-    fd = None
-    try:
-        fd = stream.fileno()
-    except (AttributeError, OSError, io.UnsupportedOperation, ValueError):
-        fd = None
-
-    if fd is not None and os.name != "nt":
-        buf = bytearray()
-        while len(buf) < n_bytes:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise subprocess.TimeoutExpired(cmd, timeout)
-            try:
-                ready, _, _ = select.select([fd], [], [], remaining)
-            except (OSError, ValueError):
-                break
-            if not ready:
-                raise subprocess.TimeoutExpired(cmd, timeout)
-            chunk = os.read(fd, n_bytes - len(buf))
-            if not chunk:
-                break
-            buf.extend(chunk)
-        return bytes(buf)
-
-    if time.monotonic() > deadline:
-        raise subprocess.TimeoutExpired(cmd, timeout)
-    data = stream.read(n_bytes)
-    if time.monotonic() > deadline:
-        raise subprocess.TimeoutExpired(cmd, timeout)
-    return data
-
-
 def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, height=90, timeout=DEFAULT_FFMPEG_TIMEOUT):
     """Yield raw RGB24 frames from ffmpeg in O(1) memory with an enforced wall-clock deadline."""
     frame_bytes = width * height * 3
@@ -1093,58 +1372,13 @@ def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, h
         "rgb24",
         "-",
     ]
-    deadline = time.monotonic() + float(timeout)
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    stderr_chunks: list[bytes] = []
-
-    stderr = getattr(p, "stderr", None)
-
-    def _drain_stderr():
-        if stderr is None:
-            return
-        while True:
-            chunk = stderr.read(65536)
-            if not chunk:
-                break
-            stderr_chunks.append(chunk)
-
-    stderr_thread = threading.Thread(target=_drain_stderr, daemon=True)
-    stderr_thread.start()
-    timed_out = False
-    try:
-        assert p.stdout is not None
-        while True:
-            try:
-                buf = _read_exact_with_deadline(p.stdout, frame_bytes, deadline, cmd, timeout)
-            except subprocess.TimeoutExpired:
-                timed_out = True
-                p.kill()
-                try:
-                    p.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    pass
-                raise
-            if len(buf) < frame_bytes:
-                break
-            yield buf
-    finally:
-        if p.stdout is not None:
-            p.stdout.close()
-        if not timed_out:
-            remaining = max(0.05, deadline - time.monotonic())
-            try:
-                p.wait(timeout=remaining)
-            except subprocess.TimeoutExpired:
-                p.kill()
-                p.wait(timeout=5)
-                raise
-        stderr_thread.join(timeout=5)
-        if stderr is not None:
-            stderr.close()
-    returncode = getattr(p, "returncode", None)
-    if not timed_out and returncode not in (0, None):
-        err_tail = b"".join(stderr_chunks).decode("utf-8", errors="replace").strip()[-1000:]
-        raise RuntimeError(f"ffmpeg flash decode failed (exit {returncode}) for {path}: {err_tail}")
+    yield from stream_subprocess_chunks(
+        cmd,
+        frame_bytes,
+        timeout=timeout,
+        check=True,
+        error_label=f"ffmpeg flash decode for {path}",
+    )
 
 
 def flash_screen(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, max_transitions_per_s=6, width=160, height=90, timeout=DEFAULT_FFMPEG_TIMEOUT):
@@ -1265,69 +1499,33 @@ def run_video_inspection_single_pass(
         frames_dir=frames_dir,
     )
     frame_bytes = width * height * 3
-    deadline = time.monotonic() + float(timeout)
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     stderr_chunks: list[bytes] = []
-
-    def _drain_stderr():
-        assert p.stderr is not None
-        while True:
-            chunk = p.stderr.read(65536)
-            if not chunk:
-                break
-            stderr_chunks.append(chunk)
-
-    stderr_thread = threading.Thread(target=_drain_stderr, daemon=True)
-    stderr_thread.start()
-
+    rc_out: list[int | None] = []
     frame0_raw: list[bytes] = []
-    timed_out = False
 
     def _frame_gen():
-        nonlocal timed_out
-        assert p.stdout is not None
-        while True:
-            try:
-                buf = _read_exact_with_deadline(p.stdout, frame_bytes, deadline, cmd, timeout)
-            except subprocess.TimeoutExpired:
-                timed_out = True
-                p.kill()
-                try:
-                    p.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    pass
-                raise
-            if len(buf) < frame_bytes:
-                break
+        for buf in stream_subprocess_chunks(
+            cmd,
+            frame_bytes,
+            timeout=timeout,
+            stderr_chunks=stderr_chunks,
+            returncode_out=rc_out,
+            check=False,
+        ):
             if not frame0_raw:
                 frame0_raw.append(buf)
             yield buf
 
-    try:
-        fl = analyze_rgb_frames(
-            _frame_gen(),
-            sample_fps=eff_fps,
-            max_transitions_per_s=max_transitions_per_s,
-            width=width,
-            height=height,
-        )
-    finally:
-        if p.stdout is not None:
-            p.stdout.close()
-        if not timed_out:
-            remaining = max(0.05, deadline - time.monotonic())
-            try:
-                p.wait(timeout=remaining)
-            except subprocess.TimeoutExpired:
-                p.kill()
-                p.wait(timeout=5)
-                raise
-        stderr_thread.join(timeout=5)
-        if p.stderr is not None:
-            p.stderr.close()
+    fl = analyze_rgb_frames(
+        _frame_gen(),
+        sample_fps=eff_fps,
+        max_transitions_per_s=max_transitions_per_s,
+        width=width,
+        height=height,
+    )
 
     err_text = b"".join(stderr_chunks).decode("utf-8", errors="replace")
-    if p.returncode:
+    if rc_out and rc_out[-1]:
         sys.exit(f"FAILED: {' '.join(map(str, cmd))}\n{err_text[-1500:]}")
 
     black, freeze, silence = _parse_detector_stderr(err_text, total)

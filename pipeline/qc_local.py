@@ -37,7 +37,11 @@ if __package__ in (None, ""):
 
 try:
     from pipeline.audio_master import escape_ffmpeg_filter_path
-    from pipeline.captions import parse_subtitles, validate_vtt_headers as _validate_vtt_headers
+    from pipeline.captions import (
+        parse_caption_cues as _parse_caption_cues_canonical,
+        parse_srt_end_seconds_with_count as _parse_srt_end_seconds_canonical,
+        validate_vtt_headers as _validate_vtt_headers,
+    )
     from pipeline.common import (
         parse_frame_rate as _common_parse_frame_rate,
         read_png_dimensions,
@@ -65,8 +69,6 @@ try:
         _analyze_rgb_frames_numpy as _analyze_rgb_frames_numpy,
         _analyze_rgb_frames_pure as _analyze_rgb_frames_pure,
         _grid_block_slices as _grid_block_slices,
-        _parse_detector_stderr as _core_parse_detector_stderr,
-        _parse_ebur128_stderr as _core_parse_ebur128_stderr,
         _resolve_flash_sample_fps as _resolve_flash_sample_fps,
         _safe_ffmpeg_io_path,
         _stream_rgb24_frames as _stream_rgb24_frames,
@@ -74,13 +76,19 @@ try:
         analyze_rgb_frames as analyze_rgb_frames,
         compute_gop_stats_from_csv as _core_compute_gop_stats_from_csv,
         compute_gop_stats_from_packets as _core_compute_gop_stats_from_packets,
+        evaluate_export_encoding as _core_evaluate_export_encoding,
         flash_screen as flash_screen,
         inspect_mp4 as _inspect_mp4,
+        measure_loudness as _core_measure_loudness,
         probe_frame0_hdr_side_data as _core_probe_frame0_hdr_side_data,
     )
 except ImportError:
     from audio_master import escape_ffmpeg_filter_path  # type: ignore[no-redef]
-    from captions import parse_subtitles, validate_vtt_headers as _validate_vtt_headers  # type: ignore[no-redef]
+    from captions import (  # type: ignore[no-redef]
+        parse_caption_cues as _parse_caption_cues_canonical,
+        parse_srt_end_seconds_with_count as _parse_srt_end_seconds_canonical,
+        validate_vtt_headers as _validate_vtt_headers,
+    )
     from common import (  # type: ignore[no-redef]
         parse_frame_rate as _common_parse_frame_rate,
         read_png_dimensions,
@@ -108,8 +116,6 @@ except ImportError:
         _analyze_rgb_frames_numpy as _analyze_rgb_frames_numpy,
         _analyze_rgb_frames_pure as _analyze_rgb_frames_pure,
         _grid_block_slices as _grid_block_slices,
-        _parse_detector_stderr as _core_parse_detector_stderr,
-        _parse_ebur128_stderr as _core_parse_ebur128_stderr,
         _resolve_flash_sample_fps as _resolve_flash_sample_fps,
         _safe_ffmpeg_io_path,
         _stream_rgb24_frames as _stream_rgb24_frames,
@@ -117,8 +123,10 @@ except ImportError:
         analyze_rgb_frames as analyze_rgb_frames,
         compute_gop_stats_from_csv as _core_compute_gop_stats_from_csv,
         compute_gop_stats_from_packets as _core_compute_gop_stats_from_packets,
+        evaluate_export_encoding as _core_evaluate_export_encoding,
         flash_screen as flash_screen,
         inspect_mp4 as _inspect_mp4,
+        measure_loudness as _core_measure_loudness,
         probe_frame0_hdr_side_data as _core_probe_frame0_hdr_side_data,
     )
 
@@ -673,32 +681,30 @@ def build_single_pass_audio_qc_cmd(video_path, *, silence_d=2.0):
 
 
 def measure_audio_loudness_and_silence(video_path, *, silence_d=2.0, timeout=DEFAULT_FFMPEG_TIMEOUT):
-    """Run ebur128=peak=true and silencedetect in ONE audio-only (-vn) FFmpeg pass."""
+    """Delegate single-pass loudness + silence measurement to canonical `pipeline.qc_core.measure_loudness`."""
     try:
-        res = _common_run_subprocess(
-            build_single_pass_audio_qc_cmd(video_path, silence_d=silence_d),
-            check=False,
+        res = _core_measure_loudness(
+            video_path,
             timeout=timeout,
+            include_silence=True,
+            silence_d=silence_d,
         )
     except FileNotFoundError as exc:
         raise RuntimeError(f"ffmpeg binary not found on PATH while measuring audio QC for {video_path}") from exc
-    if res.returncode != 0:
-        raise RuntimeError(f"ffmpeg audio QC failed for {video_path}: {(res.stderr or '').strip()[-500:]}")
-    err = res.stderr or ""
-    parsed = _core_parse_ebur128_stderr(err)
-    if parsed is None:
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError(f"ffmpeg audio QC failed for {video_path}: {(exc.stderr or '').strip()[-500:]}") from exc
+    if not res.get("parsed"):
         raise RuntimeError(f"Unable to parse ebur128 Summary from ffmpeg output for {video_path}")
-    _black, _freeze, silence = _core_parse_detector_stderr(err, 0.0)
     return {
-        "lufs": parsed["lufs"],
-        "lra": parsed["lra"],
-        "true_peak": parsed["true_peak"],
-        "silence": silence,
+        "lufs": res["lufs"],
+        "lra": res["lra"],
+        "true_peak": res["true_peak"],
+        "silence": list(res.get("silence") or []),
     }
 
 
 def _measure_export_loudness(video_path, timeout=DEFAULT_FFMPEG_TIMEOUT):
-    """Measure integrated LUFS, LRA, and True Peak (dBTP) via single-pass FFmpeg audio QC."""
+    """Measure integrated LUFS, LRA, and True Peak (dBTP) via canonical `pipeline.qc_core.measure_loudness`."""
     res = measure_audio_loudness_and_silence(video_path, timeout=timeout)
     return {
         "lufs": res["lufs"],
@@ -710,10 +716,8 @@ def _measure_export_loudness(video_path, timeout=DEFAULT_FFMPEG_TIMEOUT):
 def ffmpeg_supports_libvmaf(timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Return True if the installed FFmpeg build includes the `libvmaf` perceptual quality filter."""
     try:
-        res = subprocess.run(
+        res = _common_run_subprocess(
             ["ffmpeg", "-hide_banner", "-filters"],
-            capture_output=True,
-            text=True,
             check=False,
             timeout=timeout,
         )
@@ -767,7 +771,7 @@ def measure_video_vmaf(
             "null",
             "-",
         ]
-        res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=timeout)
+        res = _common_run_subprocess(cmd, check=False, timeout=timeout)
         if res.returncode != 0 or not log_path.is_file():
             raise RuntimeError(f"FFmpeg libvmaf failed: {(res.stderr or '').strip()[-400:]}")
         payload = json.loads(log_path.read_text(encoding="utf-8"))
@@ -792,10 +796,8 @@ def measure_video_vmaf(
 def ffmpeg_supports_xpsnr(timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Return True if the installed FFmpeg build includes the `xpsnr` perceptual quality filter."""
     try:
-        res = subprocess.run(
+        res = _common_run_subprocess(
             ["ffmpeg", "-hide_banner", "-filters"],
-            capture_output=True,
-            text=True,
             check=False,
             timeout=timeout,
         )
@@ -803,80 +805,6 @@ def ffmpeg_supports_xpsnr(timeout=DEFAULT_FFPROBE_TIMEOUT):
         return False
     combined = f"{res.stdout or ''}\n{res.stderr or ''}"
     return bool(re.search(r"\bxpsnr\b", combined))
-
-
-def measure_video_xpsnr(
-    distorted_path,
-    reference_path,
-    *,
-    min_xpsnr=DEFAULT_XPSNR_MIN_DB,
-    timeout=DEFAULT_FFMPEG_TIMEOUT,
-):
-    """Measure perceptual XPSNR (dB) between distorted and reference videos (headless-safe)."""
-    d_path = Path(distorted_path)
-    r_path = Path(reference_path)
-    if not d_path.is_file():
-        raise FileNotFoundError(f"Distorted video not found for XPSNR check: {d_path}")
-    if not r_path.is_file():
-        raise FileNotFoundError(f"Reference video not found for XPSNR check: {r_path}")
-    if not ffmpeg_supports_xpsnr():
-        return {
-            "available": False,
-            "skipped": True,
-            "ok": True,
-            "score": None,
-            "min_xpsnr": float(min_xpsnr),
-            "detail": "xpsnr filter unavailable in headless FFmpeg; XPSNR check skipped",
-        }
-    try:
-        res = subprocess.run(
-            [
-                "ffmpeg",
-                "-hide_banner",
-                "-nostats",
-                "-i",
-                _safe_ffmpeg_io_path(d_path),
-                "-i",
-                _safe_ffmpeg_io_path(r_path),
-                "-lavfi",
-                "xpsnr",
-                "-f",
-                "null",
-                "-",
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=timeout,
-        )
-    except (FileNotFoundError, OSError, subprocess.SubprocessError):
-        return {
-            "available": False,
-            "skipped": True,
-            "ok": True,
-            "score": None,
-            "min_xpsnr": float(min_xpsnr),
-            "detail": "ffmpeg unavailable; XPSNR check skipped",
-        }
-    err = res.stderr or ""
-    m_x = re.search(r"XPSNR\s+y:\s*([0-9]+(?:\.[0-9]+)?|inf)", err, re.IGNORECASE)
-    if res.returncode != 0 or not m_x:
-        raise RuntimeError(f"FFmpeg xpsnr failed: {err.strip()[-400:]}")
-    raw_val = m_x.group(1).lower()
-    score = 100.0 if raw_val == "inf" else float(raw_val)
-    ok = score >= float(min_xpsnr)
-    return {
-        "available": True,
-        "skipped": False,
-        "ok": ok,
-        "score": round(score, 3),
-        "min_xpsnr": float(min_xpsnr),
-        "detail": (
-            f"XPSNR={score:.2f} dB >= {float(min_xpsnr):.1f} dB"
-            if ok
-            else f"XPSNR={score:.2f} dB < {float(min_xpsnr):.1f} dB"
-        ),
-    }
 
 
 def inspect_c2pa_provenance_readiness(video_path=None, *, timeout=DEFAULT_FFPROBE_TIMEOUT):
@@ -908,10 +836,8 @@ def inspect_c2pa_provenance_readiness(video_path=None, *, timeout=DEFAULT_FFPROB
             "detail": f"C2PA target file not found: {p}",
         }
     try:
-        res = subprocess.run(
+        res = _common_run_subprocess(
             [c2pa_bin, str(p)],
-            capture_output=True,
-            text=True,
             check=False,
             timeout=timeout,
         )
@@ -936,106 +862,60 @@ def ssimulacra2_available():
     return shutil.which("ssimulacra2") or shutil.which("ssimulacra2_rs")
 
 
-def measure_image_perceptual_quality(
-    distorted_path,
-    reference_path,
+def _evaluate_export_optional_checks(
     *,
-    min_ssimulacra2=DEFAULT_SSIMULACRA2_MIN_SCORE,
-    min_ssim=DEFAULT_PERCEPTUAL_SSIM_MIN_SCORE,
-    timeout=DEFAULT_FFMPEG_TIMEOUT,
+    flash_info,
+    vmaf_info,
+    xpsnr_info,
+    c2pa_info,
+    speech_sfx_separation_db,
+    record,
 ):
-    """Measure perceptual image fidelity for upscaled 8K plates / PNG covers.
+    """Evaluate optional local QC hooks (flash, VMAF, XPSNR, C2PA, WCAG 1.4.7 speech/SFX)."""
+    if flash_info is not None:
+        frames_analyzed, decode_err = flash_info.get("frames_analyzed"), flash_info.get("decode_error")
+        zero_frames = frames_analyzed is not None and int(frames_analyzed) <= 0
+        ok_flash = bool(flash_info.get("pass")) and not zero_frames and not decode_err
+        max_tr, lim_tr, at_s = flash_info.get("max_transitions_in_1s", 0), flash_info.get("limit", 6), flash_info.get("at", 0.0)
+        if zero_frames or decode_err:
+            detail = f"flash_screen: decode failure ({decode_err or '0 frames analyzed'})"
+        elif not ok_flash:
+            detail = f"flash_screen: WCAG 2.2 SC 2.3.1 violation ({max_tr} opposing transitions in 1s near {at_s}s; limit {lim_tr})"
+        else:
+            detail = f"WCAG 2.2 SC 2.3.1 passed ({max_tr}/{lim_tr} transitions @ {flash_info.get('sample_fps', DEFAULT_FLASH_SAMPLE_FPS)} fps)"
+        record("flash_screen", ok_flash, detail, actual=0 if zero_frames else max_tr, expected=f"<= {lim_tr} (>0 frames)")
 
-    Uses ``SSIMULACRA2`` when an executable is installed, and gracefully falls back
-    to FFmpeg ``ssim`` perceptual diffing (Lanczos-matching dimensions if needed).
-    """
-    d_path = Path(distorted_path)
-    r_path = Path(reference_path)
-    if not d_path.is_file():
-        raise FileNotFoundError(f"Distorted image not found: {d_path}")
-    if not r_path.is_file():
-        raise FileNotFoundError(f"Reference image not found: {r_path}")
+    vmaf_score = None
+    if vmaf_info is not None:
+        vmaf_avail = bool(vmaf_info.get("available")) and not bool(vmaf_info.get("skipped"))
+        vmaf_min = float(vmaf_info.get("min_vmaf", DEFAULT_VMAF_MIN_SCORE))
+        if not vmaf_avail:
+            record("video_vmaf", True, str(vmaf_info.get("detail") or "libvmaf unavailable; VMAF check skipped"), actual=None, expected=f">= {vmaf_min:.1f} (optional)")
+        else:
+            vmaf_score = _safe_float(vmaf_info.get("score"))
+            ok_vmaf = vmaf_score is not None and math.isfinite(vmaf_score) and vmaf_score >= vmaf_min
+            record("video_vmaf", ok_vmaf, f"VMAF perceptual score {vmaf_score:.2f} >= {vmaf_min:.1f}" if ok_vmaf else f"video_vmaf: VMAF perceptual score {vmaf_score} < {vmaf_min:.1f}", actual=vmaf_score, expected=f">= {vmaf_min:.1f}")
 
-    ssim2_bin = ssimulacra2_available()
-    if ssim2_bin:
-        try:
-            res = subprocess.run(
-                [ssim2_bin, str(r_path), str(d_path)],
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=timeout,
-            )
-        except (FileNotFoundError, OSError, subprocess.SubprocessError):
-            res = None
-        if res is not None and res.returncode == 0:
-            m = re.search(r"(-?\d+(?:\.\d+)?)", (res.stdout or "").strip())
-            if m:
-                score = float(m.group(1))
-                ok = score >= float(min_ssimulacra2)
-                return {
-                    "available": True,
-                    "ssimulacra2_available": True,
-                    "backend": "ssimulacra2",
-                    "score": round(score, 3),
-                    "min_score": float(min_ssimulacra2),
-                    "ok": ok,
-                    "detail": f"SSIMULACRA2={score:.2f} ({'pass' if ok else 'fail'} vs {float(min_ssimulacra2):.1f})",
-                }
+    xpsnr_score = None
+    if xpsnr_info is not None:
+        xpsnr_avail = bool(xpsnr_info.get("available")) and not bool(xpsnr_info.get("skipped"))
+        xpsnr_min = float(xpsnr_info.get("min_xpsnr", DEFAULT_XPSNR_MIN_DB))
+        if not xpsnr_avail:
+            record("video_xpsnr", True, str(xpsnr_info.get("detail") or "xpsnr unavailable; XPSNR check skipped"), actual=None, expected=f">= {xpsnr_min:.1f} dB (optional)")
+        else:
+            xpsnr_score = _safe_float(xpsnr_info.get("score"))
+            ok_xpsnr = xpsnr_score is not None and math.isfinite(xpsnr_score) and xpsnr_score >= xpsnr_min
+            record("video_xpsnr", ok_xpsnr, f"XPSNR perceptual score {xpsnr_score:.2f} dB >= {xpsnr_min:.1f} dB" if ok_xpsnr else f"video_xpsnr: XPSNR perceptual score {xpsnr_score} dB < {xpsnr_min:.1f} dB", actual=xpsnr_score, expected=f">= {xpsnr_min:.1f} dB")
 
-    # Graceful headless fallback: FFmpeg SSIM perceptual diffing (scaling reference to plate size)
-    filter_expr = "[1:v][0:v]scale2ref=flags=lanczos[ref][dist];[dist][ref]ssim"
-    try:
-        res = subprocess.run(
-            [
-                "ffmpeg",
-                "-hide_banner",
-                "-nostats",
-                "-i",
-                _safe_ffmpeg_io_path(d_path),
-                "-i",
-                _safe_ffmpeg_io_path(r_path),
-                "-lavfi",
-                filter_expr,
-                "-f",
-                "null",
-                "-",
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=timeout,
-        )
-    except (FileNotFoundError, OSError, subprocess.SubprocessError):
-        res = None
-    err = (res.stderr or "") if res is not None else ""
-    m_ssim = re.search(r"All:([0-9]+(?:\.[0-9]+)?)", err)
-    if res is not None and res.returncode == 0 and m_ssim:
-        score = float(m_ssim.group(1))
-        ok = score >= float(min_ssim)
-        return {
-            "available": True,
-            "ssimulacra2_available": False,
-            "backend": "ffmpeg_ssim",
-            "score": round(score, 4),
-            "min_score": float(min_ssim),
-            "ok": ok,
-            "detail": (
-                f"SSIM={score:.4f} >= {float(min_ssim):.2f} (SSIMULACRA2 unavailable; FFmpeg SSIM fallback)"
-                if ok
-                else f"SSIM={score:.4f} < {float(min_ssim):.2f} (SSIMULACRA2 unavailable; FFmpeg SSIM fallback)"
-            ),
-        }
-    return {
-        "available": False,
-        "ssimulacra2_available": False,
-        "backend": "none",
-        "score": None,
-        "min_score": float(min_ssim),
-        "ok": True,
-        "skipped": True,
-        "detail": "Neither ssimulacra2 nor FFmpeg ssim available; perceptual image check skipped",
-    }
+    if c2pa_info is not None:
+        record("c2pa_provenance", bool(c2pa_info.get("ok", True)), str(c2pa_info.get("detail") or "C2PA provenance readiness inspected"), actual=bool(c2pa_info.get("manifest_present")), expected="C2PA 2.x provenance ready")
+
+    sep_db = _safe_float(speech_sfx_separation_db) if speech_sfx_separation_db is not None else None
+    if speech_sfx_separation_db is not None:
+        ok_sep = sep_db is not None and math.isfinite(sep_db) and sep_db >= WCAG_SPEECH_TO_SFX_MIN_DB
+        record("audio_speech_sfx_separation", ok_sep, f"WCAG 2.2 SC 1.4.7 speech-to-SFX separation {sep_db:.1f} dB >= {WCAG_SPEECH_TO_SFX_MIN_DB:.1f} dB" if ok_sep else f"audio_speech_sfx_separation: {sep_db} dB < {WCAG_SPEECH_TO_SFX_MIN_DB:.1f} dB (WCAG 2.2 SC 1.4.7)", actual=sep_db, expected=f">= {WCAG_SPEECH_TO_SFX_MIN_DB:.1f} dB")
+
+    return {"speech_sfx_separation_db": sep_db, "vmaf_score": vmaf_score, "xpsnr_score": xpsnr_score}
 
 
 def evaluate_export_media(
@@ -1057,380 +937,44 @@ def evaluate_export_media(
     true_peak_max_dbtp=-1.0,
     max_av_drift_s=MAX_AV_DURATION_DRIFT_S,
 ):
-    """Evaluate empirical ffprobe, keyframe GOP, MP4 atom, and ebur128 measurements."""
+    """Evaluate empirical ffprobe, GOP, MP4 atom, loudness, and local media QC checks via canonical `qc_core`."""
     explicit_spec = _resolve_export_qc_profile(profile)
-    streams = (probe_payload or {}).get("streams") or []
-    fmt = (probe_payload or {}).get("format") or {}
-    v = next((s for s in streams if s.get("codec_type") == "video"), {})
-    au = next((s for s in streams if s.get("codec_type") == "audio"), {})
-
-    width, height = _safe_int(v.get("width")), _safe_int(v.get("height"))
-    fps = _common_parse_frame_rate(v.get("r_frame_rate") or v.get("avg_frame_rate"))
-    codec_name = str(v.get("codec_name") or "").strip().lower()
-    active_spec = explicit_spec or _infer_export_qc_profile(width, height, fps, codec_name=codec_name)
-
-    checks, violations = {}, []
+    eff_profile = explicit_spec["name"] if explicit_spec is not None else profile
+    _, core_report = _core_evaluate_export_encoding(
+        probe_payload or {},
+        mp4_info=container_info,
+        keyframe_info=keyframe_info,
+        loudness_info=loudness_info,
+        hdr_side_data=hdr_side_data,
+        profile=eff_profile,
+        check_bitrate=check_bitrate,
+        max_av_drift_s=max_av_drift_s,
+        loudness_target_lufs=loudness_target_lufs,
+        loudness_tolerance_lu=loudness_tolerance_lu,
+        true_peak_max_dbtp=true_peak_max_dbtp,
+    )
+    checks = dict(core_report["checks"])
+    violations = list(core_report["violations"])
 
     def record(name, ok, detail, *, actual=None, expected=None):
         checks[name] = {"ok": bool(ok), "detail": detail, "actual": actual, "expected": expected}
         if not ok:
             violations.append(detail)
 
-    is_hdr = bool(active_spec.get("hdr")) if active_spec is not None else False
-    exp_codec = str(active_spec.get("codec_name") or "h264").strip().lower() if active_spec is not None else "h264"
-    exp_prof = str(active_spec.get("profile") or "High").strip() if active_spec is not None else "High"
-    exp_pix = str(active_spec.get("pix_fmt") or "yuv420p").strip().lower() if active_spec is not None else "yuv420p"
-    exp_cspace = str(active_spec.get("color_space") or "bt709").strip().lower() if active_spec is not None else "bt709"
-    exp_cprim = str(active_spec.get("color_primaries") or "bt709").strip().lower() if active_spec is not None else "bt709"
-    exp_ctrcs = tuple(
-        str(t).strip().lower()
-        for t in (active_spec.get("color_transfers") or ("bt709",))
-    ) if active_spec is not None else ("bt709",)
-    exp_crange = str(active_spec.get("color_range") or "tv").strip().lower() if active_spec is not None else "tv"
-    color_std = str(active_spec.get("color_standard") or ("ITU-R BT.2100-3" if is_hdr else "ITU-R BT.709")) if active_spec is not None else "ITU-R BT.709"
-
-    # 1. Video stream presence & expected codec ('hevc' for BT.2100-3 HDR, 'h264' for BT.709 SDR)
-    if not v:
-        record("video_codec", False, f"video_codec: missing video stream (expected codec_name={exp_codec!r})", actual=None, expected=exp_codec)
-    else:
-        ok_codec = codec_name == exp_codec
-        record("video_codec", ok_codec, f"video_codec: codec_name={codec_name!r} (expected {exp_codec!r})" if not ok_codec else f"codec_name={codec_name!r}", actual=codec_name, expected=exp_codec)
-        exp_tag = str(active_spec.get("codec_tag_string") or "").strip().lower() if active_spec is not None else ""
-        actual_tag = str(v.get("codec_tag_string") or "").strip().lower()
-        if exp_tag and actual_tag:
-            ok_tag = actual_tag == exp_tag
-            record(
-                "video_codec_tag",
-                ok_tag,
-                f"video_codec_tag: codec_tag_string={actual_tag!r} (expected {exp_tag!r} for QuickTime/YouTube HEVC compatibility)" if not ok_tag else f"codec_tag_string={actual_tag!r}",
-                actual=actual_tag,
-                expected=exp_tag,
-            )
-
-    # 2. Expected profile ('Main 10' for 10-bit BT.2100-3 HDR, 'High' for 8-bit BT.709 SDR)
-    v_profile = str(v.get("profile") or "").strip()
-    ok_prof = v_profile == exp_prof
-    record("video_profile", ok_prof, f"video_profile: profile={v_profile!r} (expected {exp_prof!r})" if not ok_prof else f"profile={v_profile!r}", actual=v_profile, expected=exp_prof)
-
-    # 3. Codec Level + Resolution + FPS
-    v_level = _safe_int(v.get("level"))
-    if active_spec is not None:
-        pname = active_spec["name"]
-        exp_w, exp_h = int(active_spec["width"]), int(active_spec["height"])
-        ok_res = (width, height) == (exp_w, exp_h)
-        record("video_resolution", ok_res, f"video_resolution: {width}x{height} != expected {exp_w}x{exp_h} for profile {pname!r}" if not ok_res else f"{width}x{height} ({pname})", actual=f"{width}x{height}", expected=f"{exp_w}x{exp_h}")
-        exp_fps = float(active_spec["fps"])
-        ok_fps = fps > 0 and abs(fps - exp_fps) <= 0.5
-        record("video_fps", ok_fps, f"video_fps: fps={fps:.3f} != expected {exp_fps:g} for profile {pname!r}" if not ok_fps else f"{fps:g} fps ({pname})", actual=round(fps, 3), expected=exp_fps)
-        exp_level = int(active_spec["level"])
-        ok_level = v_level == exp_level
-        record("video_level", ok_level, f"video_level: level={v_level!r} != expected {exp_level} for profile {pname!r}" if not ok_level else f"level={v_level} ({pname})", actual=v_level, expected=exp_level)
-    else:
-        ok_level = v_level is not None and v_level > 0
-        record("video_level", ok_level, f"video_level: missing/invalid codec level={v_level!r}" if not ok_level else f"level={v_level}", actual=v_level, expected=">0")
-
-    # 4. Progressive scan & 5. Pixel format (yuv420p10le for BT.2100-3 HDR, yuv420p for BT.709 SDR)
-    field_order = str(v.get("field_order") or "").strip().lower()
-    ok_field = field_order == "progressive"
-    record("field_order", ok_field, f"field_order: field_order={field_order!r} (expected 'progressive', non-interlaced)" if not ok_field else "field_order='progressive'", actual=field_order, expected="progressive")
-
-    pix_fmt = str(v.get("pix_fmt") or "").strip().lower()
-    ok_pix = pix_fmt == exp_pix
-    record("pix_fmt", ok_pix, f"pix_fmt: pix_fmt={pix_fmt!r} (expected {exp_pix!r} for {color_std})" if not ok_pix else f"pix_fmt={pix_fmt!r}", actual=pix_fmt, expected=exp_pix)
-
-    # 6. Color signaling: ITU-R BT.2100-3 HDR vs strict BT.709 SDR (plus limited 'tv' color_range)
-    c_space = str(v.get("color_space") or "").strip().lower()
-    c_prim = str(v.get("color_primaries") or "").strip().lower()
-    c_trc = str(v.get("color_transfer") or "").strip().lower()
-    color_actual = {"color_space": c_space, "color_primaries": c_prim, "color_transfer": c_trc}
-    bad_color = []
-    if c_space != exp_cspace:
-        bad_color.append(f"color_space={c_space!r}")
-    if c_prim != exp_cprim:
-        bad_color.append(f"color_primaries={c_prim!r}")
-    if c_trc not in exp_ctrcs:
-        bad_color.append(f"color_transfer={c_trc!r}")
-    if is_hdr:
-        record(
-            "color_bt2100_3",
-            not bad_color,
-            f"color_bt2100_3: non-BT.2100-3 HDR signaling ({', '.join(bad_color)}; expected bt2020nc/bt2020/smpte2084|arib-std-b67)" if bad_color else f"ITU-R BT.2100-3 HDR ({c_space}/{c_prim}/{c_trc})",
-            actual=color_actual,
-            expected={"color_space": exp_cspace, "color_primaries": exp_cprim, "color_transfer": list(exp_ctrcs)},
-        )
-        if c_trc == "smpte2084" and (hdr_side_data is not None or "side_data_list" in v):
-            sd_list = [*(v.get("side_data_list") or []), *(hdr_side_data or [])]
-            sd_types = {
-                str(item.get("side_data_type") or "").strip().lower()
-                for item in sd_list
-                if isinstance(item, dict)
-            }
-            has_md = "mastering display metadata" in sd_types
-            has_cll = "content light level metadata" in sd_types
-            has_st2094 = any(
-                tok in t
-                for t in sd_types
-                for tok in ("2094-50", "2094-40", "smpte st 2094", "hdr10+", "dynamic hdr plus")
-            )
-            record(
-                "hdr_smpte_st_2086",
-                has_md and has_cll,
-                (
-                    "SMPTE ST 2086 Mastering Display & Content Light Level metadata present"
-                    if (has_md and has_cll)
-                    else f"hdr_smpte_st_2086: missing SMPTE ST 2086 metadata on PQ master (mastering_display={has_md}, content_light_level={has_cll})"
-                ),
-                actual={"mastering_display": has_md, "content_light_level": has_cll},
-                expected={"mastering_display": True, "content_light_level": True},
-            )
-            has_st2094_40 = any(
-                tok in t
-                for t in sd_types
-                for tok in ("2094-40", "hdr10+", "dynamic hdr plus")
-            )
-            record(
-                "hdr_smpte_st_2094_40",
-                True,
-                (
-                    "SMPTE ST 2094-40 (HDR10+) dynamic HDR metadata present alongside SMPTE ST 2086"
-                    if has_st2094_40
-                    else "SMPTE ST 2094-40 (HDR10+) dynamic metadata absent; SMPTE ST 2086 static metadata active"
-                ),
-                actual={"present": has_st2094_40, "standard": "SMPTE ST 2094-40"},
-                expected="optional (SMPTE ST 2086 static fallback)",
-            )
-            record(
-                "hdr_smpte_st_2094_50",
-                True,
-                (
-                    "SMPTE ST 2094-50 dynamic HDR metadata present alongside SMPTE ST 2086"
-                    if has_st2094
-                    else "SMPTE ST 2094-50 dynamic HDR metadata absent; clean SMPTE ST 2086 static metadata fallback active"
-                ),
-                actual={"present": has_st2094, "standard": "SMPTE ST 2094-50"},
-                expected="optional (SMPTE ST 2086 static fallback)",
-            )
-    else:
-        record(
-            "color_bt709",
-            not bad_color,
-            f"color_bt709: non-BT.709 signaling ({', '.join(bad_color)}; expected all 'bt709')" if bad_color else "color_space/color_primaries/color_transfer='bt709'",
-            actual=color_actual,
-            expected={"color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709"},
-        )
-    color_range = str(v.get("color_range") or "").strip().lower()
-    ok_range = color_range == exp_crange
-    record(
-        "color_range",
-        ok_range,
-        f"color_range: {color_range!r} != {exp_crange!r} (limited {color_std} range required)" if not ok_range else f"color_range={exp_crange!r} (limited {color_std})",
-        actual=color_range or None,
-        expected=exp_crange,
+    extra_metrics = _evaluate_export_optional_checks(
+        flash_info=flash_info,
+        vmaf_info=vmaf_info,
+        xpsnr_info=xpsnr_info,
+        c2pa_info=c2pa_info,
+        speech_sfx_separation_db=speech_sfx_separation_db,
+        record=record,
     )
-
-    # 7. Max keyframe interval / GOP length <= 2.0 * fps
-    max_gop_frames = None
-    max_gop_limit = int(round(MAX_GOP_SECONDS * fps)) if fps > 0 else None
-    if keyframe_info is not None:
-        max_gop_frames = _safe_int(keyframe_info.get("max_gop_frames"))
-        kf_indices = list(keyframe_info.get("keyframe_indices") or [])
-        total_frames = _safe_int(keyframe_info.get("total_frames")) or 0
-        if total_frames == 0 or not kf_indices:
-            record("gop_interval", False, f"gop_interval: no keyframes detected in video stream (total_frames={total_frames})", actual=max_gop_frames, expected=f"<= {max_gop_limit} frames")
-        elif kf_indices[0] != 0:
-            record("gop_interval", False, f"gop_interval: stream does not start with a keyframe (first keyframe at frame {kf_indices[0]})", actual=kf_indices[0], expected=0)
-        elif max_gop_limit is None or max_gop_limit <= 0:
-            record("gop_interval", False, f"gop_interval: invalid fps ({fps}) prevents GOP verification", actual=max_gop_frames, expected="<= 2.0 * fps")
-        else:
-            ok_gop = max_gop_frames is not None and max_gop_frames <= max_gop_limit
-            record(
-                "gop_interval",
-                ok_gop,
-                f"gop_interval: max keyframe interval {max_gop_frames} frames > {max_gop_limit} frames (2.0s @ {fps:g} fps)" if not ok_gop else f"max_gop_frames={max_gop_frames} <= {max_gop_limit} (2.0s @ {fps:g} fps)",
-                actual=max_gop_frames,
-                expected=max_gop_limit,
-            )
-
-    # 8. Container hygiene: moov before mdat & no elst edit lists
-    fast_start = edit_list = None
-    if container_info is not None:
-        fast_start = bool(container_info.get("fast_start"))
-        edit_list = bool(container_info.get("edit_list"))
-        record("container_fast_start", fast_start, "container_fast_start: moov atom is not before mdat (fast_start=False; run -movflags +faststart)" if not fast_start else "moov before mdat (fast_start=True)", actual=fast_start, expected=True)
-        record("container_no_edit_list", not edit_list, "container_no_edit_list: MP4 elst edit list present (edit_list=True; breaks sync/processing)" if edit_list else "no MP4 elst edit list (edit_list=False)", actual=edit_list, expected=False)
-
-    # 9. Audio stream: aac (LC), 48000 Hz
-    a_codec = str(au.get("codec_name") or "").strip().lower()
-    a_profile = str(au.get("profile") or "").strip()
-    a_sr = _safe_int(au.get("sample_rate"))
-    exp_audio = {"codec_name": "aac", "profile": "LC", "sample_rate": 48000}
-    if not au:
-        record("audio_stream", False, "audio_stream: missing audio stream (expected aac LC @ 48000 Hz)", actual=None, expected=exp_audio)
-    else:
-        bad_audio = []
-        if a_codec != "aac":
-            bad_audio.append(f"codec_name={a_codec!r} != 'aac'")
-        if a_profile and a_profile.upper() != "LC":
-            bad_audio.append(f"profile={a_profile!r} != 'LC' (AAC-LC required)")
-        if a_sr != 48000:
-            bad_audio.append(f"sample_rate={a_sr!r} != 48000")
-        record("audio_stream", not bad_audio, f"audio_stream: {', '.join(bad_audio)}" if bad_audio else "aac LC @ 48000 Hz", actual={"codec_name": a_codec, "profile": a_profile or "LC", "sample_rate": a_sr}, expected=exp_audio)
-
-    # 10. Loudness (-14.0 +/- 1.0 LUFS) and True Peak (<= -1.0 dBTP)
-    lufs = true_peak = None
-    if loudness_info is not None:
-        lufs, true_peak = _safe_float(loudness_info.get("lufs")), _safe_float(loudness_info.get("true_peak"))
-        tgt_lufs = float(active_spec["loudness_lufs"]) if active_spec else float(loudness_target_lufs)
-        tol_lu = float(active_spec["loudness_tolerance_lu"]) if active_spec else float(loudness_tolerance_lu)
-        max_tp = float(active_spec["true_peak_max_dbtp"]) if active_spec else float(true_peak_max_dbtp)
-        bad_loud = []
-        if lufs is None or not math.isfinite(lufs) or abs(lufs - tgt_lufs) > tol_lu:
-            bad_loud.append(f"integrated loudness {lufs} LUFS outside {tgt_lufs} +/- {tol_lu} LUFS")
-        if true_peak is None or not math.isfinite(true_peak) or true_peak > max_tp:
-            bad_loud.append(f"true peak {true_peak} dBTP > ceiling {max_tp} dBTP")
-        record("audio_loudness", not bad_loud, f"audio_loudness: {'; '.join(bad_loud)}" if bad_loud else f"{lufs:.2f} LUFS / {true_peak:.2f} dBTP", actual={"lufs": lufs, "true_peak": true_peak}, expected={"lufs": f"{tgt_lufs} +/- {tol_lu}", "true_peak": f"<= {max_tp}"})
-
-    # 11. A/V duration parity
-    vdur = _safe_float(v.get("duration"))
-    if vdur is None:
-        vdur = _safe_float(fmt.get("duration"))
-    adur = _safe_float(au.get("duration")) if au else None
-    av_diff = None
-    if vdur is not None and adur is not None:
-        av_diff = round(abs(vdur - adur), 6)
-        ok_av = av_diff <= float(max_av_drift_s) + 1e-9
-        record("av_duration_parity", ok_av, f"av_duration_parity: |video({vdur:.3f}s) - audio({adur:.3f}s)| = {av_diff:.3f}s > {max_av_drift_s:.2f}s" if not ok_av else f"|video({vdur:.3f}s) - audio({adur:.3f}s)| = {av_diff:.3f}s <= {max_av_drift_s:.2f}s", actual=av_diff, expected=f"<= {max_av_drift_s}s")
-    elif au:
-        record("av_duration_parity", False, f"av_duration_parity: missing stream duration (video={vdur!r}, audio={adur!r})", actual=None, expected=f"<= {max_av_drift_s}s")
-
-    # 12. Strict Constrained VBR bitrate floor and ceiling enforcement
-    raw_v_br = _safe_float(v.get("bit_rate"))
-    if raw_v_br is None:
-        raw_v_br = _safe_float(fmt.get("bit_rate"))
-    v_br_mbps = round(raw_v_br / 1_000_000.0, 3) if raw_v_br is not None else None
-    if check_bitrate and active_spec is not None:
-        min_mbps, max_mbps = float(active_spec["min_bitrate_mbps"]), float(active_spec["max_bitrate_mbps"])
-        br_range = f"[{min_mbps:g}, {max_mbps:g}] Mbps"
-        if v_br_mbps is None:
-            record("video_bitrate_bounds", False, f"video_bitrate_bounds: missing video bit_rate for profile {active_spec['name']!r} (expected {br_range})", actual=None, expected=br_range)
-        else:
-            ok_br = min_mbps <= v_br_mbps <= max_mbps
-            record("video_bitrate_bounds", ok_br, f"video_bitrate_bounds: video bitrate {v_br_mbps:.2f} Mbps outside {br_range} for profile {active_spec['name']!r}" if not ok_br else f"{v_br_mbps:.2f} Mbps within {br_range} ({active_spec['name']})", actual=v_br_mbps, expected=br_range)
-
-    # 13. WCAG 2.2 SC 2.3.1 Photosensitive Flash Screening
-    if flash_info is not None:
-        frames_analyzed, decode_err = flash_info.get("frames_analyzed"), flash_info.get("decode_error")
-        zero_frames = frames_analyzed is not None and int(frames_analyzed) <= 0
-        ok_flash = bool(flash_info.get("pass")) and not zero_frames and not decode_err
-        max_tr, lim_tr, at_s = flash_info.get("max_transitions_in_1s", 0), flash_info.get("limit", 6), flash_info.get("at", 0.0)
-        if zero_frames or decode_err:
-            flash_detail = f"flash_screen: decode failure ({decode_err or '0 frames analyzed'})"
-        elif not ok_flash:
-            flash_detail = f"flash_screen: WCAG 2.2 SC 2.3.1 violation ({max_tr} opposing transitions in 1s near {at_s}s; limit {lim_tr})"
-        else:
-            flash_detail = f"WCAG 2.2 SC 2.3.1 passed ({max_tr}/{lim_tr} transitions @ {flash_info.get('sample_fps', DEFAULT_FLASH_SAMPLE_FPS)} fps)"
-        record("flash_screen", ok_flash, flash_detail, actual=0 if zero_frames else max_tr, expected=f"<= {lim_tr} (>0 frames)")
-
-    # 14. Optional VMAF perceptual quality check hook (gracefully optional when libvmaf unavailable)
-    vmaf_score = None
-    if vmaf_info is not None:
-        vmaf_avail = bool(vmaf_info.get("available")) and not bool(vmaf_info.get("skipped"))
-        vmaf_min = float(vmaf_info.get("min_vmaf", DEFAULT_VMAF_MIN_SCORE))
-        if not vmaf_avail:
-            record(
-                "video_vmaf",
-                True,
-                str(vmaf_info.get("detail") or "libvmaf unavailable; VMAF check skipped"),
-                actual=None,
-                expected=f">= {vmaf_min:.1f} (optional)",
-            )
-        else:
-            vmaf_score = _safe_float(vmaf_info.get("score"))
-            ok_vmaf = vmaf_score is not None and math.isfinite(vmaf_score) and vmaf_score >= vmaf_min
-            record(
-                "video_vmaf",
-                ok_vmaf,
-                (
-                    f"VMAF perceptual score {vmaf_score:.2f} >= {vmaf_min:.1f}"
-                    if ok_vmaf
-                    else f"video_vmaf: VMAF perceptual score {vmaf_score} < {vmaf_min:.1f}"
-                ),
-                actual=vmaf_score,
-                expected=f">= {vmaf_min:.1f}",
-            )
-
-    # 14b. Optional XPSNR perceptual quality check hook (headless fallback alongside VMAF v1)
-    xpsnr_score = None
-    if xpsnr_info is not None:
-        xpsnr_avail = bool(xpsnr_info.get("available")) and not bool(xpsnr_info.get("skipped"))
-        xpsnr_min = float(xpsnr_info.get("min_xpsnr", DEFAULT_XPSNR_MIN_DB))
-        if not xpsnr_avail:
-            record(
-                "video_xpsnr",
-                True,
-                str(xpsnr_info.get("detail") or "xpsnr unavailable; XPSNR check skipped"),
-                actual=None,
-                expected=f">= {xpsnr_min:.1f} dB (optional)",
-            )
-        else:
-            xpsnr_score = _safe_float(xpsnr_info.get("score"))
-            ok_xpsnr = xpsnr_score is not None and math.isfinite(xpsnr_score) and xpsnr_score >= xpsnr_min
-            record(
-                "video_xpsnr",
-                ok_xpsnr,
-                (
-                    f"XPSNR perceptual score {xpsnr_score:.2f} dB >= {xpsnr_min:.1f} dB"
-                    if ok_xpsnr
-                    else f"video_xpsnr: XPSNR perceptual score {xpsnr_score} dB < {xpsnr_min:.1f} dB"
-                ),
-                actual=xpsnr_score,
-                expected=f">= {xpsnr_min:.1f} dB",
-            )
-
-    # 14c. Optional C2PA Content Credentials provenance readiness
-    if c2pa_info is not None:
-        ok_c2pa = bool(c2pa_info.get("ok", True))
-        record(
-            "c2pa_provenance",
-            ok_c2pa,
-            str(c2pa_info.get("detail") or "C2PA provenance readiness inspected"),
-            actual=bool(c2pa_info.get("manifest_present")),
-            expected="C2PA 2.x provenance ready",
-        )
-
-    # 15. Optional WCAG 2.2 SC 1.4.7 speech-to-SFX separation (>= 20.0 dB)
-    sep_db = _safe_float(speech_sfx_separation_db) if speech_sfx_separation_db is not None else None
-    if speech_sfx_separation_db is not None:
-        ok_sep = sep_db is not None and math.isfinite(sep_db) and sep_db >= WCAG_SPEECH_TO_SFX_MIN_DB
-        record(
-            "audio_speech_sfx_separation",
-            ok_sep,
-            (
-                f"WCAG 2.2 SC 1.4.7 speech-to-SFX separation {sep_db:.1f} dB >= {WCAG_SPEECH_TO_SFX_MIN_DB:.1f} dB"
-                if ok_sep
-                else f"audio_speech_sfx_separation: {sep_db} dB < {WCAG_SPEECH_TO_SFX_MIN_DB:.1f} dB (WCAG 2.2 SC 1.4.7)"
-            ),
-            actual=sep_db,
-            expected=f">= {WCAG_SPEECH_TO_SFX_MIN_DB:.1f} dB",
-        )
-
     return {
         "ok": len(violations) == 0,
-        "profile": active_spec["name"] if active_spec else None,
+        "profile": core_report["profile"],
         "checks": checks,
         "violations": violations,
-        "metrics": {
-            "codec_name": codec_name, "profile": v_profile, "level": v_level,
-            "field_order": field_order, "pix_fmt": pix_fmt, "width": width, "height": height,
-            "fps": round(fps, 3), "color_standard": color_std,
-            "color_space": c_space, "color_primaries": c_prim, "color_transfer": c_trc, "color_range": color_range,
-            "max_gop_frames": max_gop_frames, "max_gop_limit_frames": max_gop_limit,
-            "fast_start": fast_start, "edit_list": edit_list,
-            "audio_codec": a_codec, "audio_sample_rate": a_sr,
-            "lufs": lufs, "true_peak": true_peak, "speech_sfx_separation_db": sep_db,
-            "video_duration": vdur, "audio_duration": adur, "av_duration_diff_s": av_diff,
-            "video_bitrate_mbps": v_br_mbps, "vmaf_score": vmaf_score, "xpsnr_score": xpsnr_score,
-        },
+        "metrics": {**core_report["metrics"], **extra_metrics},
     }
 
 
@@ -1593,6 +1137,229 @@ def _build_visual_qc_foreground_mask(
     return ImageChops.lighter(bright_mask, crisp_color_mask)
 
 
+def _compute_visual_qc_metrics_numpy(
+    np,
+    im,
+    *,
+    arr,
+    w,
+    h,
+    mx,
+    my,
+    cw,
+    ch,
+    bright_luma_threshold,
+    color_peak_threshold,
+    edge_threshold,
+):
+    """Compute foreground mask ratio function and interior/grid contrast metrics via NumPy."""
+    rgb_arr = arr if arr is not None else np.asarray(im if im.mode == "RGB" else im.convert("RGB"), dtype=np.uint8)
+    gray = (
+        rgb_arr[:, :, 0].astype(np.float32) * 0.299
+        + rgb_arr[:, :, 1].astype(np.float32) * 0.587
+        + rgb_arr[:, :, 2].astype(np.float32) * 0.114
+    )
+    bright_mask = gray >= float(bright_luma_threshold)
+    max_rgb = np.maximum(np.maximum(rgb_arr[:, :, 0], rgb_arr[:, :, 1]), rgb_arr[:, :, 2])
+    peak_mask = max_rgb >= int(color_peak_threshold)
+    if h >= 3 and w >= 3:
+        edge = np.zeros_like(gray)
+        edge[1:-1, 1:-1] = (
+            8.0 * gray[1:-1, 1:-1]
+            - gray[:-2, :-2] - gray[:-2, 1:-1] - gray[:-2, 2:]
+            - gray[1:-1, :-2] - gray[1:-1, 2:]
+            - gray[2:, :-2] - gray[2:, 1:-1] - gray[2:, 2:]
+        )
+        edge_mask = np.clip(edge, 0.0, 255.0) >= float(edge_threshold)
+    else:
+        edge_mask = np.zeros((h, w), dtype=bool)
+    fg_arr = bright_mask | (peak_mask & edge_mask)
+
+    def _mask_ratio(box):
+        x0, y0, x1, y1 = box
+        x0 = max(0, min(w - 1, int(x0)))
+        y0 = max(0, min(h - 1, int(y0)))
+        x1 = max(x0 + 1, min(w, int(x1)))
+        y1 = max(y0 + 1, min(h, int(y1)))
+        region = fg_arr[y0:y1, x0:x1]
+        return round(float(np.count_nonzero(region)) / float(max(1, region.size)), 4)
+
+    fg_bg_luma_delta = None
+    max_cell_fg_ratio = 0.0
+    min_cell_fg_bg_delta = None
+    inner_gray = gray[my : max(my + 1, h - my), mx : max(mx + 1, w - mx)]
+    inner_fg = fg_arr[my : max(my + 1, h - my), mx : max(mx + 1, w - mx)]
+    tonal_std = round(float(np.std(gray)), 2) if gray.size else 0.0
+    fg_px = inner_gray[inner_fg]
+    bg_px = inner_gray[~inner_fg]
+    if fg_px.size > 0 and bg_px.size > 0:
+        fg_bg_luma_delta = round(float(np.median(fg_px) - np.median(bg_px)), 2)
+    for r_idx in range(4):
+        y0_c = my + r_idx * ch
+        y1_c = min(h - my, y0_c + ch)
+        if y1_c <= y0_c:
+            continue
+        for c_idx in range(6):
+            x0_c = mx + c_idx * cw
+            x1_c = min(w - mx, x0_c + cw)
+            if x1_c <= x0_c:
+                continue
+            cfg = fg_arr[y0_c:y1_c, x0_c:x1_c]
+            cr = float(np.count_nonzero(cfg)) / float(max(1, cfg.size))
+            if cr > max_cell_fg_ratio:
+                max_cell_fg_ratio = round(cr, 4)
+            if 0.08 <= cr <= 0.85:
+                cg = gray[y0_c:y1_c, x0_c:x1_c]
+                cd = float(np.mean(cg[cfg]) - np.mean(cg[~cfg]))
+                if min_cell_fg_bg_delta is None or cd < min_cell_fg_bg_delta:
+                    min_cell_fg_bg_delta = round(cd, 2)
+    return _mask_ratio, tonal_std, fg_bg_luma_delta, max_cell_fg_ratio, min_cell_fg_bg_delta
+
+
+def _compute_visual_qc_metrics_pil(
+    im,
+    *,
+    w,
+    h,
+    mx,
+    my,
+    cw,
+    ch,
+    bright_luma_threshold,
+    color_peak_threshold,
+    edge_threshold,
+):
+    """Compute foreground mask ratio function and interior/grid contrast metrics via Pillow."""
+    from PIL import ImageStat as _PILImageStat
+
+    fg_mask = _build_visual_qc_foreground_mask(
+        im,
+        luma_threshold=bright_luma_threshold,
+        color_peak_threshold=color_peak_threshold,
+        edge_threshold=edge_threshold,
+    )
+
+    def _mask_ratio(box):
+        x0, y0, x1, y1 = box
+        x0 = max(0, min(w - 1, int(x0)))
+        y0 = max(0, min(h - 1, int(y0)))
+        x1 = max(x0 + 1, min(w, int(x1)))
+        y1 = max(y0 + 1, min(h, int(y1)))
+        strip = fg_mask.crop((x0, y0, x1, y1))
+        px = max(1, strip.width * strip.height)
+        return round(float(strip.histogram()[255]) / float(px), 4)
+
+    fg_bg_luma_delta = None
+    max_cell_fg_ratio = 0.0
+    min_cell_fg_bg_delta = None
+    full_gray = im.convert("L")
+    tonal_std = round(float(_PILImageStat.Stat(full_gray).stddev[0]), 2)
+    inner_box = (mx, my, max(mx + 1, w - mx), max(my + 1, h - my))
+    inner_gray_im = full_gray.crop(inner_box)
+    inner_fg_im = fg_mask.crop(inner_box)
+    fg_hist = inner_gray_im.histogram(mask=inner_fg_im)
+    bg_hist = inner_gray_im.histogram(mask=inner_fg_im.point(lambda v: 0 if v else 255))
+    fg_cnt = sum(fg_hist)
+    bg_cnt = sum(bg_hist)
+    if fg_cnt > 0 and bg_cnt > 0:
+        def _hist_median(hist, total):
+            acc = 0
+            half = total / 2.0
+            for val, count in enumerate(hist):
+                acc += count
+                if acc >= half:
+                    return float(val)
+            return 0.0
+
+        fg_bg_luma_delta = round(
+            _hist_median(fg_hist, fg_cnt) - _hist_median(bg_hist, bg_cnt), 2
+        )
+    for r_idx in range(4):
+        y0_c = my + r_idx * ch
+        y1_c = min(h - my, y0_c + ch)
+        if y1_c <= y0_c:
+            continue
+        for c_idx in range(6):
+            x0_c = mx + c_idx * cw
+            x1_c = min(w - mx, x0_c + cw)
+            if x1_c <= x0_c:
+                continue
+            cbox = (x0_c, y0_c, x1_c, y1_c)
+            cell_fg = fg_mask.crop(cbox)
+            cr = float(cell_fg.histogram()[255]) / float(max(1, cell_fg.width * cell_fg.height))
+            if cr > max_cell_fg_ratio:
+                max_cell_fg_ratio = round(cr, 4)
+            if 0.08 <= cr <= 0.85:
+                cg = full_gray.crop(cbox)
+                fh = cg.histogram(mask=cell_fg)
+                bh = cg.histogram(mask=cell_fg.point(lambda v: 0 if v else 255))
+                fc, bc = sum(fh), sum(bh)
+                if fc > 0 and bc > 0:
+                    fm = sum(i * n for i, n in enumerate(fh)) / fc
+                    bm = sum(i * n for i, n in enumerate(bh)) / bc
+                    cd = fm - bm
+                    if min_cell_fg_bg_delta is None or cd < min_cell_fg_bg_delta:
+                        min_cell_fg_bg_delta = round(cd, 2)
+    return _mask_ratio, tonal_std, fg_bg_luma_delta, max_cell_fg_ratio, min_cell_fg_bg_delta
+
+
+def _collect_visual_qc_violations(
+    name,
+    *,
+    smpte_ratios,
+    smpte_limit,
+    bottom_clip_ratio,
+    bottom_clip_limit,
+    bottom_caption_ratio,
+    bottom_caption_limit,
+    interior_fg_ratio,
+    tonal_std,
+    max_cell_fg_ratio,
+    fg_bg_luma_delta,
+    min_cell_fg_bg_delta,
+):
+    """Evaluate all PNG visual QC thresholds and return violation messages."""
+    violations = []
+    for side in ("top", "bottom", "left", "right"):
+        ratio = smpte_ratios[side]
+        if ratio > smpte_limit:
+            violations.append(
+                f"{name}: 10% SMPTE title-safe margin breach (EBU R95 / SMPTE ST 2046-1) on {side} side "
+                f"(fg_ratio={ratio:.4f} > {smpte_limit:.4f})"
+            )
+    if bottom_clip_ratio > bottom_clip_limit:
+        violations.append(
+            f"{name}: bottom-2% frame-edge clipping detected "
+            f"(fg_ratio={bottom_clip_ratio:.4f} > {bottom_clip_limit:.4f})"
+        )
+    if bottom_caption_ratio > bottom_caption_limit:
+        violations.append(
+            f"{name}: bottom-15% mobile caption-band intrusion "
+            f"(fg_ratio={bottom_caption_ratio:.4f} > {bottom_caption_limit:.4f})"
+        )
+    if tonal_std is not None and interior_fg_ratio < 0.002 and tonal_std < 4.0:
+        violations.append(
+            f"{name}: blank/flat frame detected (interior_fg_ratio={interior_fg_ratio:.4f}, tonal_std={tonal_std:.2f})"
+        )
+    if interior_fg_ratio > 0.96:
+        violations.append(
+            f"{name}: overcrowded/blown-out interior frame (interior_fg_ratio={interior_fg_ratio:.4f} > 0.96)"
+        )
+    if max_cell_fg_ratio > 0.88 and interior_fg_ratio <= 0.96:
+        violations.append(
+            f"{name}: localized text/card overlap pileup detected (max_cell_fg_ratio={max_cell_fg_ratio:.4f} > 0.88)"
+        )
+    if fg_bg_luma_delta is not None and 0.01 <= interior_fg_ratio <= 0.90 and fg_bg_luma_delta < 18.0:
+        violations.append(
+            f"{name}: low foreground/background luminance contrast separation (delta={fg_bg_luma_delta:.2f} < 18.0)"
+        )
+    if min_cell_fg_bg_delta is not None and min_cell_fg_bg_delta < 22.0:
+        violations.append(
+            f"{name}: low localized per-cell text contrast (min_cell_delta={min_cell_fg_bg_delta:.2f} < 22.0)"
+        )
+    return violations
+
+
 def _evaluate_png_visual_qc(
     im,
     p,
@@ -1607,11 +1374,7 @@ def _evaluate_png_visual_qc(
     color_peak_threshold=VISUAL_QC_COLOR_PEAK_THRESHOLD,
     edge_threshold=VISUAL_QC_EDGE_THRESHOLD,
 ):
-    """Evaluate 10% SMPTE margins (4 sides), bottom-2% clipping, and bottom-15% caption band.
-
-    Uses a single-pass NumPy vectorized mask when NumPy is available and falls back cleanly
-    to pure-Pillow C-level operations when NumPy is absent.
-    """
+    """Evaluate 10% SMPTE margins (4 sides), bottom-2% clipping, and bottom-15% caption band."""
     smpte_limit = float(
         max_edge_bright_ratio if max_edge_bright_ratio is not None else max_smpte_margin_ratio
     )
@@ -1631,6 +1394,8 @@ def _evaluate_png_visual_qc(
     b15_top = max(0, min(h - 1, int(h * (1.0 - VISUAL_QC_BOTTOM_CAPTION_FRAC))))
     logo_x = min(w - 1, max(0, int(w * VISUAL_QC_LOGO_EXCLUDE_X_FRAC)))
     logo_y = min(h - 1, max(0, int(h * VISUAL_QC_LOGO_EXCLUDE_Y_FRAC)))
+    cw = max(1, max(1, w - 2 * mx) // 6)
+    ch = max(1, max(1, h - 2 * my) // 4)
 
     try:
         import numpy as np
@@ -1638,54 +1403,37 @@ def _evaluate_png_visual_qc(
         np = None
 
     if np is not None:
-        rgb_arr = arr if arr is not None else np.asarray(im if im.mode == "RGB" else im.convert("RGB"), dtype=np.uint8)
-        gray = (
-            rgb_arr[:, :, 0].astype(np.float32) * 0.299
-            + rgb_arr[:, :, 1].astype(np.float32) * 0.587
-            + rgb_arr[:, :, 2].astype(np.float32) * 0.114
-        )
-        bright_mask = gray >= float(bright_luma_threshold)
-        max_rgb = np.maximum(np.maximum(rgb_arr[:, :, 0], rgb_arr[:, :, 1]), rgb_arr[:, :, 2])
-        peak_mask = max_rgb >= int(color_peak_threshold)
-        # Fast 3x3 Laplacian edge magnitude (matches Pillow FIND_EDGES kernel: 8*center - sum(8 neighbors))
-        if h >= 3 and w >= 3:
-            edge = np.zeros_like(gray)
-            edge[1:-1, 1:-1] = (
-                8.0 * gray[1:-1, 1:-1]
-                - gray[:-2, :-2] - gray[:-2, 1:-1] - gray[:-2, 2:]
-                - gray[1:-1, :-2] - gray[1:-1, 2:]
-                - gray[2:, :-2] - gray[2:, 1:-1] - gray[2:, 2:]
+        _mask_ratio, tonal_std, fg_bg_luma_delta, max_cell_fg_ratio, min_cell_fg_bg_delta = (
+            _compute_visual_qc_metrics_numpy(
+                np,
+                im,
+                arr=arr,
+                w=w,
+                h=h,
+                mx=mx,
+                my=my,
+                cw=cw,
+                ch=ch,
+                bright_luma_threshold=bright_luma_threshold,
+                color_peak_threshold=color_peak_threshold,
+                edge_threshold=edge_threshold,
             )
-            edge_mask = np.clip(edge, 0.0, 255.0) >= float(edge_threshold)
-        else:
-            edge_mask = np.zeros((h, w), dtype=bool)
-        fg_arr = bright_mask | (peak_mask & edge_mask)
-
-        def _mask_ratio(box):
-            x0, y0, x1, y1 = box
-            x0 = max(0, min(w - 1, int(x0)))
-            y0 = max(0, min(h - 1, int(y0)))
-            x1 = max(x0 + 1, min(w, int(x1)))
-            y1 = max(y0 + 1, min(h, int(y1)))
-            region = fg_arr[y0:y1, x0:x1]
-            return round(float(np.count_nonzero(region)) / float(max(1, region.size)), 4)
-    else:
-        fg_mask = _build_visual_qc_foreground_mask(
-            im,
-            luma_threshold=bright_luma_threshold,
-            color_peak_threshold=color_peak_threshold,
-            edge_threshold=edge_threshold,
         )
-
-        def _mask_ratio(box):
-            x0, y0, x1, y1 = box
-            x0 = max(0, min(w - 1, int(x0)))
-            y0 = max(0, min(h - 1, int(y0)))
-            x1 = max(x0 + 1, min(w, int(x1)))
-            y1 = max(y0 + 1, min(h, int(y1)))
-            strip = fg_mask.crop((x0, y0, x1, y1))
-            px = max(1, strip.width * strip.height)
-            return round(float(strip.histogram()[255]) / float(px), 4)
+    else:
+        _mask_ratio, tonal_std, fg_bg_luma_delta, max_cell_fg_ratio, min_cell_fg_bg_delta = (
+            _compute_visual_qc_metrics_pil(
+                im,
+                w=w,
+                h=h,
+                mx=mx,
+                my=my,
+                cw=cw,
+                ch=ch,
+                bright_luma_threshold=bright_luma_threshold,
+                color_peak_threshold=color_peak_threshold,
+                edge_threshold=edge_threshold,
+            )
+        )
 
     smpte_boxes = {
         "top": (logo_x, 0, w, my),
@@ -1696,137 +1444,24 @@ def _evaluate_png_visual_qc(
     smpte_ratios = {side: _mask_ratio(box) for side, box in smpte_boxes.items()}
     worst_smpte_side = max(smpte_ratios, key=smpte_ratios.get)
     worst_smpte_ratio = smpte_ratios[worst_smpte_side]
-
     bottom_clip_ratio = _mask_ratio((0, max(0, h - b2), w, h))
     bottom_caption_ratio = _mask_ratio((mx, b15_top, max(mx + 1, w - mx), h))
-
-    # Real visual QC heuristics: fg/bg contrast separation, localized 6x4 grid overlap & contrast, tonal range
     interior_fg_ratio = _mask_ratio((mx, my, max(mx + 1, w - mx), max(my + 1, h - my)))
-    fg_bg_luma_delta = None
-    tonal_std = None
-    max_cell_fg_ratio = 0.0
-    min_cell_fg_bg_delta = None
-    iw = max(1, w - 2 * mx)
-    ih = max(1, h - 2 * my)
-    cw = max(1, iw // 6)
-    ch = max(1, ih // 4)
-    if np is not None:
-        inner_gray = gray[my : max(my + 1, h - my), mx : max(mx + 1, w - mx)]
-        inner_fg = fg_arr[my : max(my + 1, h - my), mx : max(mx + 1, w - mx)]
-        tonal_std = round(float(np.std(gray)), 2) if gray.size else 0.0
-        fg_px = inner_gray[inner_fg]
-        bg_px = inner_gray[~inner_fg]
-        if fg_px.size > 0 and bg_px.size > 0:
-            fg_bg_luma_delta = round(float(np.median(fg_px) - np.median(bg_px)), 2)
-        for r_idx in range(4):
-            y0_c = my + r_idx * ch
-            y1_c = min(h - my, y0_c + ch)
-            if y1_c <= y0_c:
-                continue
-            for c_idx in range(6):
-                x0_c = mx + c_idx * cw
-                x1_c = min(w - mx, x0_c + cw)
-                if x1_c <= x0_c:
-                    continue
-                cfg = fg_arr[y0_c:y1_c, x0_c:x1_c]
-                cr = float(np.count_nonzero(cfg)) / float(max(1, cfg.size))
-                if cr > max_cell_fg_ratio:
-                    max_cell_fg_ratio = round(cr, 4)
-                if 0.08 <= cr <= 0.85:
-                    cg = gray[y0_c:y1_c, x0_c:x1_c]
-                    cd = float(np.mean(cg[cfg]) - np.mean(cg[~cfg]))
-                    if min_cell_fg_bg_delta is None or cd < min_cell_fg_bg_delta:
-                        min_cell_fg_bg_delta = round(cd, 2)
-    else:
-        from PIL import ImageStat as _PILImageStat
 
-        full_gray = im.convert("L")
-        tonal_std = round(float(_PILImageStat.Stat(full_gray).stddev[0]), 2)
-        inner_box = (mx, my, max(mx + 1, w - mx), max(my + 1, h - my))
-        inner_gray_im = full_gray.crop(inner_box)
-        inner_fg_im = fg_mask.crop(inner_box)
-        fg_hist = inner_gray_im.histogram(mask=inner_fg_im)
-        bg_hist = inner_gray_im.histogram(mask=inner_fg_im.point(lambda v: 0 if v else 255))
-        fg_cnt = sum(fg_hist)
-        bg_cnt = sum(bg_hist)
-        if fg_cnt > 0 and bg_cnt > 0:
-            def _hist_median(hist, total):
-                acc = 0
-                half = total / 2.0
-                for val, count in enumerate(hist):
-                    acc += count
-                    if acc >= half:
-                        return float(val)
-                return 0.0
-
-            fg_bg_luma_delta = round(
-                _hist_median(fg_hist, fg_cnt) - _hist_median(bg_hist, bg_cnt), 2
-            )
-        for r_idx in range(4):
-            y0_c = my + r_idx * ch
-            y1_c = min(h - my, y0_c + ch)
-            if y1_c <= y0_c:
-                continue
-            for c_idx in range(6):
-                x0_c = mx + c_idx * cw
-                x1_c = min(w - mx, x0_c + cw)
-                if x1_c <= x0_c:
-                    continue
-                cbox = (x0_c, y0_c, x1_c, y1_c)
-                cell_fg = fg_mask.crop(cbox)
-                cr = float(cell_fg.histogram()[255]) / float(max(1, cell_fg.width * cell_fg.height))
-                if cr > max_cell_fg_ratio:
-                    max_cell_fg_ratio = round(cr, 4)
-                if 0.08 <= cr <= 0.85:
-                    cg = full_gray.crop(cbox)
-                    fh = cg.histogram(mask=cell_fg)
-                    bh = cg.histogram(mask=cell_fg.point(lambda v: 0 if v else 255))
-                    fc, bc = sum(fh), sum(bh)
-                    if fc > 0 and bc > 0:
-                        fm = sum(i * n for i, n in enumerate(fh)) / fc
-                        bm = sum(i * n for i, n in enumerate(bh)) / bc
-                        cd = fm - bm
-                        if min_cell_fg_bg_delta is None or cd < min_cell_fg_bg_delta:
-                            min_cell_fg_bg_delta = round(cd, 2)
-
-    violations = []
-    for side in ("top", "bottom", "left", "right"):
-        ratio = smpte_ratios[side]
-        if ratio > smpte_limit:
-            violations.append(
-                f"{p.name}: 10% SMPTE title-safe margin breach (EBU R95 / SMPTE ST 2046-1) on {side} side "
-                f"(fg_ratio={ratio:.4f} > {smpte_limit:.4f})"
-            )
-    if bottom_clip_ratio > bottom_clip_limit:
-        violations.append(
-            f"{p.name}: bottom-2% frame-edge clipping detected "
-            f"(fg_ratio={bottom_clip_ratio:.4f} > {bottom_clip_limit:.4f})"
-        )
-    if bottom_caption_ratio > bottom_caption_limit:
-        violations.append(
-            f"{p.name}: bottom-15% mobile caption-band intrusion "
-            f"(fg_ratio={bottom_caption_ratio:.4f} > {bottom_caption_limit:.4f})"
-        )
-    if tonal_std is not None and interior_fg_ratio < 0.002 and tonal_std < 4.0:
-        violations.append(
-            f"{p.name}: blank/flat frame detected (interior_fg_ratio={interior_fg_ratio:.4f}, tonal_std={tonal_std:.2f})"
-        )
-    if interior_fg_ratio > 0.96:
-        violations.append(
-            f"{p.name}: overcrowded/blown-out interior frame (interior_fg_ratio={interior_fg_ratio:.4f} > 0.96)"
-        )
-    if max_cell_fg_ratio > 0.88 and interior_fg_ratio <= 0.96:
-        violations.append(
-            f"{p.name}: localized text/card overlap pileup detected (max_cell_fg_ratio={max_cell_fg_ratio:.4f} > 0.88)"
-        )
-    if fg_bg_luma_delta is not None and 0.01 <= interior_fg_ratio <= 0.90 and fg_bg_luma_delta < 18.0:
-        violations.append(
-            f"{p.name}: low foreground/background luminance contrast separation (delta={fg_bg_luma_delta:.2f} < 18.0)"
-        )
-    if min_cell_fg_bg_delta is not None and min_cell_fg_bg_delta < 22.0:
-        violations.append(
-            f"{p.name}: low localized per-cell text contrast (min_cell_delta={min_cell_fg_bg_delta:.2f} < 22.0)"
-        )
+    violations = _collect_visual_qc_violations(
+        p.name,
+        smpte_ratios=smpte_ratios,
+        smpte_limit=smpte_limit,
+        bottom_clip_ratio=bottom_clip_ratio,
+        bottom_clip_limit=bottom_clip_limit,
+        bottom_caption_ratio=bottom_caption_ratio,
+        bottom_caption_limit=bottom_caption_limit,
+        interior_fg_ratio=interior_fg_ratio,
+        tonal_std=tonal_std,
+        max_cell_fg_ratio=max_cell_fg_ratio,
+        fg_bg_luma_delta=fg_bg_luma_delta,
+        min_cell_fg_bg_delta=min_cell_fg_bg_delta,
+    )
     return {
         "ok": not violations,
         "path": str(p),
@@ -2302,67 +1937,6 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
         "ok": not violations,
         "status": "PASS" if not violations else "FAIL",
         "checked_files": len(checked_files),
-        "violations": violations,
-    }
-
-
-def audit_shot_previews_visual_qc(
-    episode_dir=None,
-    *,
-    repo_root=REPO_ROOT,
-    max_workers=THUMBNAIL_PNG_WORKERS,
-    check_ocr=False,
-    approved_terms=None,
-):
-    """Run headless edge-clipping, bottom-15% caption-zone, and optional OCR foreign-text visual QC across `videos/<episode>/clips/*.png`."""
-    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=repo_root)
-    images_dir = ep_dir / "clips"
-    pngs = sorted(images_dir.glob("*.png")) if images_dir.is_dir() else []
-    if not pngs:
-        return {
-            "ok": True,
-            "checked_count": 0,
-            "images_dir": str(images_dir),
-            "violations": [],
-        }
-
-    if importlib.util.find_spec("PIL") is None:
-        return {
-            "ok": False,
-            "status": "FAIL_NO_PIL",
-            "checked_count": 0,
-            "images_dir": str(images_dir),
-            "violations": ["Pillow (PIL) is required for visual QC but is not installed"],
-        }
-
-    workers = max(1, min(int(max_workers), len(pngs)))
-    results_by_path = {}
-    if workers == 1:
-        for p in pngs:
-            results_by_path[p] = check_rendered_png_visual_qc(
-                p, check_ocr=check_ocr, approved_terms=approved_terms
-            )
-    else:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futs = {
-                pool.submit(
-                    check_rendered_png_visual_qc,
-                    p,
-                    check_ocr=check_ocr,
-                    approved_terms=approved_terms,
-                ): p
-                for p in pngs
-            }
-            for fut, p in futs.items():
-                results_by_path[p] = fut.result()
-
-    violations = []
-    for p in pngs:
-        violations.extend(results_by_path[p]["violations"])
-    return {
-        "ok": not violations,
-        "checked_count": len(pngs),
-        "images_dir": str(images_dir),
         "violations": violations,
     }
 
@@ -3203,10 +2777,8 @@ def check_media_mastering_readiness(timeout=DEFAULT_FFPROBE_TIMEOUT):
     versions = {}
     for binary in ("ffmpeg", "ffprobe"):
         try:
-            res = subprocess.run(
+            res = _common_run_subprocess(
                 [binary, "-version"],
-                capture_output=True,
-                text=True,
                 check=False,
                 timeout=timeout,
             )
@@ -3385,14 +2957,6 @@ def _parse_chapter_timestamp_seconds(ts_str):
     if len(parts) == 3:
         return parts[0] * 3600 + parts[1] * 60 + parts[2]
     raise ValueError(f"Invalid chapter timestamp: {ts_str!r}")
-
-
-def _parse_srt_end_seconds(srt_path):
-    """Return `(cue_count, last_cue_end_seconds)` parsed from an SRT/VTT file via canonical `pipeline.captions`."""
-    cues = parse_subtitles(Path(srt_path).read_text(encoding="utf-8"))
-    if not cues:
-        return 0, 0.0
-    return len(cues), round(float(cues[-1]["end"]), 3)
 
 
 def _is_portable_repo_posix_path(path_str):
@@ -3604,18 +3168,6 @@ def _measure_clip_outer_margin_gradient_from_image(rgb_im, *, arr=None, band=CLI
 
         grads.append(gx + gy)
     return round(float(statistics.median(grads)), 4)
-
-
-def _measure_clip_outer_margin_gradient(png_path, *, band=CLIP_FLAT_BG_MARGIN_PX):
-    """Measure median per-strip L1 spatial gradient across dark outer-margin strips.
-
-    Uses NumPy when available and falls back to fast C-level Pillow statistics
-    when NumPy is absent so flat dark ``#12002B`` fallback canvases are always caught.
-    Returns ``None`` only when Pillow itself is unavailable.
-    """
-    with safe_open_image(png_path) as raw_im:
-        rgb_im = raw_im if raw_im.mode == "RGB" else raw_im.convert("RGB")
-        return _measure_clip_outer_margin_gradient_from_image(rgb_im, band=band)
 
 
 def _inspect_clip_png_single_pass(
@@ -3970,11 +3522,9 @@ def _git_last_commit_timestamp(path, repo_root, *, timeout=5.0):
     except ValueError:
         rel = str(p)
     try:
-        proc = subprocess.run(
+        proc = _common_run_subprocess(
             ["git", "log", "-1", "--format=%ct", "--", rel],
             cwd=str(root),
-            capture_output=True,
-            text=True,
             check=False,
             timeout=timeout,
         )
@@ -4064,11 +3614,9 @@ def check_clip_freshness(
     # Also check git dirty working tree for modified chapter/component files
     if (root / ".git").exists():
         try:
-            proc = subprocess.run(
+            proc = _common_run_subprocess(
                 ["git", "status", "--porcelain", "--", "components", str(chapters_dir)],
                 cwd=str(root),
-                capture_output=True,
-                text=True,
                 check=False,
                 timeout=10,
             )
@@ -4105,6 +3653,222 @@ def check_clip_freshness(
     }
 
 
+def _validate_manifest_entry_resolution_and_caps(
+    entry,
+    label,
+    *,
+    root,
+    root_resolved,
+    min_source_width,
+    min_source_height,
+    min_aspect_ratio,
+    require_source_dims,
+    max_image_pixels,
+    max_image_bytes,
+    byte_fields,
+    violations,
+):
+    """Validate native dimensions, 4K/8K flags, and pixel/byte caps for a single manifest entry."""
+    sw = _safe_int(entry.get("source_width"))
+    sh = _safe_int(entry.get("source_height"))
+    w = _safe_int(entry.get("width"))
+    h = _safe_int(entry.get("height"))
+    pw = _safe_int(entry.get("plate_width"))
+    ph = _safe_int(entry.get("plate_height"))
+    has_native_dims = False
+
+    if sw is None or sh is None:
+        if require_source_dims:
+            violations.append(f"{label}: missing native source_width/source_height metadata")
+    else:
+        has_native_dims = True
+        if sw < int(min_source_width) or sh < int(min_source_height):
+            violations.append(
+                f"{label}: native source resolution {sw}x{sh} below floor {min_source_width}x{min_source_height} "
+                f"(upscaled plate={entry.get('width')}x{entry.get('height')})"
+            )
+        if min_aspect_ratio is not None and sw > 0 and sh > 0:
+            ar_ratio = float(sw) / float(sh)
+            if ar_ratio < float(min_aspect_ratio):
+                violations.append(
+                    f"{label}: native source aspect ratio {ar_ratio:.2f} ({sw}x{sh}) below landscape floor {float(min_aspect_ratio):.2f}"
+                )
+
+    is_8k = bool(entry.get("is_8k"))
+    is_4k = bool(entry.get("is_4k"))
+    if is_8k:
+        if sw is None or sh is None or sw < 7680 or sh < 4320:
+            violations.append(
+                f"{label}: false is_8k=True (requires native source >= 7680x4320, got {sw}x{sh})"
+            )
+        if entry.get("is_4k") is False:
+            violations.append(f"{label}: contradictory flags is_8k=True with is_4k=False")
+    if is_4k or is_8k:
+        if sw is None or sh is None or sw < 3840 or sh < 2160:
+            violations.append(
+                f"{label}: is_4k/is_8k requires native source >= 3840x2160 (got {sw}x{sh})"
+            )
+
+    for dim_kind, dw, dh in (("source", sw, sh), ("image", w, h), ("plate", pw, ph)):
+        if dw is not None and dh is not None and dw > 0 and dh > 0 and (dw * dh) > max_image_pixels:
+            violations.append(
+                f"{label}: {dim_kind} pixel count {dw}x{dh} ({dw * dh:,} px) exceeds MAX_IMAGE_PIXELS ({max_image_pixels:,})"
+            )
+
+    for bk in byte_fields:
+        bval = _safe_int(entry.get(bk))
+        if bval is not None and bval > max_image_bytes:
+            violations.append(
+                f"{label}: recorded {bk}={bval:,} bytes exceeds MAX_IMAGE_BYTES ({max_image_bytes:,})"
+            )
+    rel_path_raw = str(entry.get("path") or "").strip()
+    if rel_path_raw and not Path(rel_path_raw).is_absolute():
+        for cand in (root / "assets" / "real" / rel_path_raw, root / rel_path_raw):
+            try:
+                resolved = cand.resolve()
+                resolved.relative_to(root_resolved)
+            except (OSError, ValueError):
+                continue
+            if resolved.is_file():
+                sz = resolved.stat().st_size
+                if sz > max_image_bytes:
+                    violations.append(
+                        f"{label}: on-disk size {sz:,} bytes exceeds MAX_IMAGE_BYTES ({max_image_bytes:,})"
+                    )
+                break
+    return has_native_dims
+
+
+def _validate_manifest_entry_provenance_and_editorial(
+    entry,
+    label,
+    *,
+    root,
+    root_resolved,
+    seen_urls,
+    require_provenance,
+    require_screening_passed,
+    blocked_military_domains,
+    editorial_fields,
+    editorial_denylist_substrings,
+    editorial_denylist_regexes,
+    violations,
+):
+    """Validate URL hygiene, provenance/SHA-256, Arabic spelling, and editorial denylist for a manifest entry."""
+    import hashlib
+
+    rel_path_raw = str(entry.get("path") or "").strip()
+    src_url = str(entry.get("source_url") or "").strip()
+    src_domain = str(entry.get("source_domain") or "").strip().lower()
+    if src_domain in blocked_military_domains or any(d in src_url.lower() for d in blocked_military_domains):
+        violations.append(f"{label}: blocked military domain in manifest ({src_domain or src_url})")
+    if src_url:
+        if "/thumb/" in src_url.lower():
+            violations.append(f"{label}: /thumb/ URL is forbidden in manifest ({src_url})")
+        if src_url in seen_urls:
+            violations.append(
+                f"{label}: duplicate source_url (already used by {seen_urls[src_url]}): {src_url}"
+            )
+        else:
+            seen_urls[src_url] = label
+
+    sp_val = entry.get("screening_passed")
+    if sp_val is False and require_screening_passed:
+        violations.append(f"{label}: screening_passed=False (rejected asset in manifest)")
+    vv_val = entry.get("visual_verified")
+    if vv_val is False or (vv_val is not None and not isinstance(vv_val, bool)):
+        violations.append(f"{label}: visual_verified must be true (got {vv_val!r})")
+    elif require_provenance and vv_val is not True:
+        violations.append(f"{label}: missing required visual_verified=true provenance flag")
+
+    sha_raw = entry.get("content_sha256")
+    sha_str = str(sha_raw).strip().lower() if sha_raw is not None else ""
+    if sha_raw is not None and not re.fullmatch(r"[0-9a-f]{64}", sha_str):
+        violations.append(f"{label}: invalid content_sha256 digest ({sha_raw!r})")
+    elif require_provenance and not sha_str:
+        violations.append(f"{label}: missing required content_sha256 provenance digest")
+    elif sha_str and rel_path_raw and not Path(rel_path_raw).is_absolute():
+        for cand in (root / "assets" / "real" / rel_path_raw, root / rel_path_raw):
+            try:
+                resolved = cand.resolve()
+                resolved.relative_to(root_resolved)
+            except (OSError, ValueError):
+                continue
+            if resolved.is_file():
+                h_sha = hashlib.sha256()
+                with resolved.open("rb") as fh:
+                    for chunk in iter(lambda: fh.read(65536), b""):
+                        h_sha.update(chunk)
+                actual_sha = h_sha.hexdigest()
+                if actual_sha != sha_str:
+                    violations.append(
+                        f"{label}: on-disk SHA-256 mismatch (manifest={sha_str[:12]}..., disk={actual_sha[:12]}...)"
+                    )
+                break
+
+    subj_raw = entry.get("subject_tag")
+    if require_provenance and (not isinstance(subj_raw, str) or not subj_raw.strip()):
+        violations.append(f"{label}: missing required non-empty subject_tag metadata")
+
+    forbidden_google_ar = "\u063a\u0648\u063a\u0644"
+    for k, v in entry.items():
+        if isinstance(v, str) and forbidden_google_ar in v:
+            violations.append(
+                f"{label}: forbidden Arabic spelling in metadata field {k!r} (use كوكل)"
+            )
+        elif isinstance(v, list):
+            for item in v:
+                if isinstance(item, str) and forbidden_google_ar in item:
+                    violations.append(
+                        f"{label}: forbidden Arabic spelling in metadata field {k!r} (use كوكل)"
+                    )
+                    break
+
+    editorial_parts = [
+        str(entry[fk]).strip()
+        for fk in editorial_fields
+        if isinstance(entry.get(fk), str) and str(entry[fk]).strip()
+    ]
+    if editorial_parts:
+        editorial_text = " ".join(editorial_parts)
+        editorial_lower = editorial_text.lower()
+        for sub in editorial_denylist_substrings:
+            if sub in editorial_lower:
+                violations.append(
+                    f"{label}: editorial denylist term {sub!r} matched in manifest metadata"
+                )
+                break
+        for rx in editorial_denylist_regexes:
+            m = rx.search(editorial_text)
+            if m:
+                violations.append(
+                    f"{label}: editorial denylist pattern matched {m.group(0)!r} in manifest metadata"
+                )
+                break
+
+
+def _check_portrait_registry_files(root, episode, violations):
+    """Verify every portrait in the episode's PORTRAIT_REGISTRY exists in assets/people/."""
+    ep_slug = str(episode).strip() if episode else DEFAULT_EPISODE_SLUG
+    portrait_registry = load_episode_portrait_registry(ep_slug, repo_root=root)
+    if not portrait_registry:
+        return
+    people_dir = root / "assets" / "people"
+    checked_portraits: set[str] = set()
+    for alias, fname in portrait_registry.items():
+        fname_str = str(fname or "").strip()
+        if not fname_str:
+            violations.append(f"PORTRAIT_REGISTRY[{alias!r}]: empty portrait filename")
+            continue
+        if fname_str in checked_portraits:
+            continue
+        checked_portraits.add(fname_str)
+        if not (people_dir / fname_str).is_file():
+            violations.append(
+                f"PORTRAIT_REGISTRY[{alias!r}]: missing portrait file assets/people/{fname_str}"
+            )
+
+
 def check_media_manifest_native_resolution(
     manifest_path=None,
     *,
@@ -4120,8 +3884,6 @@ def check_media_manifest_native_resolution(
     """Validate `assets/media_manifest.json` native resolutions, 4K/8K flags, pixel/byte caps,
     URL hygiene, provenance (`visual_verified`, `content_sha256`, `subject_tag`),
     Arabic spelling, editorial denylist, and `PORTRAIT_REGISTRY` file coverage."""
-    import hashlib
-
     try:
         from pipeline.media_selector import (
             BLOCKED_MILITARY_DOMAINS,
@@ -4168,22 +3930,10 @@ def check_media_manifest_native_resolution(
             "violations": [f"{mpath.name}: expected JSON list of asset entries"],
         }
 
-    forbidden_google_ar = "\u063a\u0648\u063a\u0644"
     editorial_fields = (
-        "path",
-        "source_url",
-        "query",
-        "attribution",
-        "context_ar",
-        "title",
-        "source_title",
-        "description",
-        "credit",
-        "license",
-        "source_category",
-        "source_domain",
-        "caption",
-        "notes",
+        "path", "source_url", "query", "attribution", "context_ar", "title",
+        "source_title", "description", "credit", "license", "source_category",
+        "source_domain", "caption", "notes",
     )
     byte_fields = ("file_size", "size_bytes", "source_bytes", "bytes", "content_length")
 
@@ -4196,189 +3946,37 @@ def check_media_manifest_native_resolution(
         if not isinstance(entry, dict):
             continue
         label = str(entry.get("path") or f"entry[{idx}]")
-        sw = _safe_int(entry.get("source_width"))
-        sh = _safe_int(entry.get("source_height"))
-        w = _safe_int(entry.get("width"))
-        h = _safe_int(entry.get("height"))
-        pw = _safe_int(entry.get("plate_width"))
-        ph = _safe_int(entry.get("plate_height"))
-
-        # 1. Native resolution floor & landscape aspect ratio (>= 1.25)
-        if sw is None or sh is None:
-            if require_source_dims:
-                violations.append(f"{label}: missing native source_width/source_height metadata")
-        else:
+        if _validate_manifest_entry_resolution_and_caps(
+            entry,
+            label,
+            root=root,
+            root_resolved=root_resolved,
+            min_source_width=min_source_width,
+            min_source_height=min_source_height,
+            min_aspect_ratio=min_aspect_ratio,
+            require_source_dims=require_source_dims,
+            max_image_pixels=MAX_IMAGE_PIXELS,
+            max_image_bytes=MAX_IMAGE_BYTES,
+            byte_fields=byte_fields,
+            violations=violations,
+        ):
             native_dims_count += 1
-            if sw < int(min_source_width) or sh < int(min_source_height):
-                violations.append(
-                    f"{label}: native source resolution {sw}x{sh} below floor {min_source_width}x{min_source_height} "
-                    f"(upscaled plate={entry.get('width')}x{entry.get('height')})"
-                )
-            if min_aspect_ratio is not None and sw > 0 and sh > 0:
-                ar_ratio = float(sw) / float(sh)
-                if ar_ratio < float(min_aspect_ratio):
-                    violations.append(
-                        f"{label}: native source aspect ratio {ar_ratio:.2f} ({sw}x{sh}) below landscape floor {float(min_aspect_ratio):.2f}"
-                    )
+        _validate_manifest_entry_provenance_and_editorial(
+            entry,
+            label,
+            root=root,
+            root_resolved=root_resolved,
+            seen_urls=seen_urls,
+            require_provenance=require_provenance,
+            require_screening_passed=require_screening_passed,
+            blocked_military_domains=BLOCKED_MILITARY_DOMAINS,
+            editorial_fields=editorial_fields,
+            editorial_denylist_substrings=EDITORIAL_DENYLIST_SUBSTRINGS,
+            editorial_denylist_regexes=EDITORIAL_DENYLIST_REGEXES,
+            violations=violations,
+        )
 
-        # 2. is_8k truth (>= 7680x4320) & is_4k consistency (>= 3840x2160)
-        is_8k = bool(entry.get("is_8k"))
-        is_4k = bool(entry.get("is_4k"))
-        if is_8k:
-            if sw is None or sh is None or sw < 7680 or sh < 4320:
-                violations.append(
-                    f"{label}: false is_8k=True (requires native source >= 7680x4320, got {sw}x{sh})"
-                )
-            if entry.get("is_4k") is False:
-                violations.append(
-                    f"{label}: contradictory flags is_8k=True with is_4k=False"
-                )
-        if is_4k or is_8k:
-            if sw is None or sh is None or sw < 3840 or sh < 2160:
-                violations.append(
-                    f"{label}: is_4k/is_8k requires native source >= 3840x2160 (got {sw}x{sh})"
-                )
-
-        # 3. Pixel count cap (MAX_IMAGE_PIXELS = 64 MP)
-        for dim_kind, dw, dh in (("source", sw, sh), ("image", w, h), ("plate", pw, ph)):
-            if dw is not None and dh is not None and dw > 0 and dh > 0 and (dw * dh) > MAX_IMAGE_PIXELS:
-                violations.append(
-                    f"{label}: {dim_kind} pixel count {dw}x{dh} ({dw * dh:,} px) exceeds MAX_IMAGE_PIXELS ({MAX_IMAGE_PIXELS:,})"
-                )
-
-        # 4. Byte size cap (MAX_IMAGE_BYTES = 25 MiB) — recorded metadata and on-disk files
-        for bk in byte_fields:
-            bval = _safe_int(entry.get(bk))
-            if bval is not None and bval > MAX_IMAGE_BYTES:
-                violations.append(
-                    f"{label}: recorded {bk}={bval:,} bytes exceeds MAX_IMAGE_BYTES ({MAX_IMAGE_BYTES:,})"
-                )
-        rel_path_raw = str(entry.get("path") or "").strip()
-        if rel_path_raw and not Path(rel_path_raw).is_absolute():
-            for cand in (root / "assets" / "real" / rel_path_raw, root / rel_path_raw):
-                try:
-                    resolved = cand.resolve()
-                    resolved.relative_to(root_resolved)
-                except (OSError, ValueError):
-                    continue
-                if resolved.is_file():
-                    sz = resolved.stat().st_size
-                    if sz > MAX_IMAGE_BYTES:
-                        violations.append(
-                            f"{label}: on-disk size {sz:,} bytes exceeds MAX_IMAGE_BYTES ({MAX_IMAGE_BYTES:,})"
-                        )
-                    break
-
-        # 5. URL hygiene: reject /thumb/ URLs, military domains, and duplicate source_url values
-        src_url = str(entry.get("source_url") or "").strip()
-        src_domain = str(entry.get("source_domain") or "").strip().lower()
-        if src_domain in BLOCKED_MILITARY_DOMAINS or any(d in src_url.lower() for d in BLOCKED_MILITARY_DOMAINS):
-            violations.append(f"{label}: blocked military domain in manifest ({src_domain or src_url})")
-        if src_url:
-            if "/thumb/" in src_url.lower():
-                violations.append(f"{label}: /thumb/ URL is forbidden in manifest ({src_url})")
-            if src_url in seen_urls:
-                violations.append(
-                    f"{label}: duplicate source_url (already used by {seen_urls[src_url]}): {src_url}"
-                )
-            else:
-                seen_urls[src_url] = label
-
-        # 5b. Provenance & visual verification (`visual_verified`, `screening_passed`, `content_sha256`, `subject_tag`)
-        sp_val = entry.get("screening_passed")
-        if sp_val is False and require_screening_passed:
-            violations.append(f"{label}: screening_passed=False (rejected asset in manifest)")
-        vv_val = entry.get("visual_verified")
-        if vv_val is False or (vv_val is not None and not isinstance(vv_val, bool)):
-            violations.append(f"{label}: visual_verified must be true (got {vv_val!r})")
-        elif require_provenance and vv_val is not True:
-            violations.append(f"{label}: missing required visual_verified=true provenance flag")
-
-        sha_raw = entry.get("content_sha256")
-        sha_str = str(sha_raw).strip().lower() if sha_raw is not None else ""
-        if sha_raw is not None and not re.fullmatch(r"[0-9a-f]{64}", sha_str):
-            violations.append(f"{label}: invalid content_sha256 digest ({sha_raw!r})")
-        elif require_provenance and not sha_str:
-            violations.append(f"{label}: missing required content_sha256 provenance digest")
-        elif sha_str and rel_path_raw and not Path(rel_path_raw).is_absolute():
-            for cand in (root / "assets" / "real" / rel_path_raw, root / rel_path_raw):
-                try:
-                    resolved = cand.resolve()
-                    resolved.relative_to(root_resolved)
-                except (OSError, ValueError):
-                    continue
-                if resolved.is_file():
-                    h_sha = hashlib.sha256()
-                    with resolved.open("rb") as fh:
-                        for chunk in iter(lambda: fh.read(65536), b""):
-                            h_sha.update(chunk)
-                    actual_sha = h_sha.hexdigest()
-                    if actual_sha != sha_str:
-                        violations.append(
-                            f"{label}: on-disk SHA-256 mismatch (manifest={sha_str[:12]}..., disk={actual_sha[:12]}...)"
-                        )
-                    break
-
-        subj_raw = entry.get("subject_tag")
-        if require_provenance and (not isinstance(subj_raw, str) or not subj_raw.strip()):
-            violations.append(f"{label}: missing required non-empty subject_tag metadata")
-
-        # 6. Forbidden Arabic spelling in metadata fields (must always use كوكل)
-        for k, v in entry.items():
-            if isinstance(v, str) and forbidden_google_ar in v:
-                violations.append(
-                    f"{label}: forbidden Arabic spelling in metadata field {k!r} (use كوكل)"
-                )
-            elif isinstance(v, list):
-                for item in v:
-                    if isinstance(item, str) and forbidden_google_ar in item:
-                        violations.append(
-                            f"{label}: forbidden Arabic spelling in metadata field {k!r} (use كوكل)"
-                        )
-                        break
-
-        # 7. Editorial denylist substrings & regexes (including porcelanosa)
-        editorial_parts = [
-            str(entry[fk]).strip()
-            for fk in editorial_fields
-            if isinstance(entry.get(fk), str) and str(entry[fk]).strip()
-        ]
-        if editorial_parts:
-            editorial_text = " ".join(editorial_parts)
-            editorial_lower = editorial_text.lower()
-            for sub in EDITORIAL_DENYLIST_SUBSTRINGS:
-                if sub in editorial_lower:
-                    violations.append(
-                        f"{label}: editorial denylist term {sub!r} matched in manifest metadata"
-                    )
-                    break
-            for rx in EDITORIAL_DENYLIST_REGEXES:
-                m = rx.search(editorial_text)
-                if m:
-                    violations.append(
-                        f"{label}: editorial denylist pattern matched {m.group(0)!r} in manifest metadata"
-                    )
-                    break
-
-    # 8. Portrait registry coverage in assets/people/ (geometry/sharpness/smear enforced via audit_portraits)
-    ep_slug = str(episode).strip() if episode else DEFAULT_EPISODE_SLUG
-    portrait_registry = load_episode_portrait_registry(ep_slug, repo_root=root)
-    if portrait_registry:
-        people_dir = root / "assets" / "people"
-        checked_portraits: set[str] = set()
-        for alias, fname in portrait_registry.items():
-            fname_str = str(fname or "").strip()
-            if not fname_str:
-                violations.append(f"PORTRAIT_REGISTRY[{alias!r}]: empty portrait filename")
-                continue
-            if fname_str in checked_portraits:
-                continue
-            checked_portraits.add(fname_str)
-            if not (people_dir / fname_str).is_file():
-                violations.append(
-                    f"PORTRAIT_REGISTRY[{alias!r}]: missing portrait file assets/people/{fname_str}"
-                )
-
+    _check_portrait_registry_files(root, episode, violations)
     return {
         "ok": not violations,
         "status": "PASS" if not violations else "FAIL",
@@ -4413,20 +4011,16 @@ def discover_pytest_command():
             continue
         seen.add(resolved)
         try:
-            probe = subprocess.run(
+            probe = _common_run_subprocess(
                 [str(cand), "-c", "import pytest; import PIL"],
-                capture_output=True,
-                text=True,
                 check=False,
                 timeout=10,
             )
             if probe.returncode == 0:
                 return [str(cand), "-m", "pytest"]
             if fallback_py_cmd is None:
-                probe_pt = subprocess.run(
+                probe_pt = _common_run_subprocess(
                     [str(cand), "-m", "pytest", "--version"],
-                    capture_output=True,
-                    text=True,
                     check=False,
                     timeout=10,
                 )
@@ -4471,12 +4065,6 @@ def _probe_wav_stem_spec(wav_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
         "sample_rate": int(st.get("sample_rate") or 0),
         "channels": int(st.get("channels") or 0),
     }
-
-
-def _parse_caption_cues(path):
-    """Parse `(start_s, end_s, lines)` tuples from an SRT or WebVTT file via canonical `pipeline.captions`."""
-    cues = parse_subtitles(Path(path).read_text(encoding="utf-8"))
-    return [(float(c["start"]), float(c["end"]), list(c["lines"])) for c in cues]
 
 
 def _validate_ar_webvtt(vtt_text):
@@ -4526,7 +4114,7 @@ def check_captions_readability(deliver_dir):
                 if f"Language: {lang}" not in head_lines:
                     violations.append(f"{d_dir.name}/{fname}: missing 'Language: {lang}' header")
 
-        cues = _parse_caption_cues(fpath)
+        cues = _parse_caption_cues_canonical(fpath)
         if not cues:
             violations.append(f"{d_dir.name}/{fname}: contains zero timed cues")
             continue
@@ -5168,7 +4756,7 @@ def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
         if not ar_srt_path.is_file():
             meta_violations.append(f"Missing {deliver_label}/captions/captions.ar.srt for chapter-sync verification")
         else:
-            ar_cue_count, srt_end_s = _parse_srt_end_seconds(ar_srt_path)
+            ar_cue_count, srt_end_s = _parse_srt_end_seconds_canonical(ar_srt_path)
             if ar_cue_count == 0 or srt_end_s <= 0.0:
                 meta_violations.append(f"{deliver_label}/captions/captions.ar.srt has no valid timestamped cues")
             else:
@@ -5207,11 +4795,10 @@ def _audit_sources_export(root, src_mod, *, strict_lint=False):
                 except SystemExit as exc:
                     rc = int(exc.code) if isinstance(exc.code, int) else 1
             return rc, out_buf.getvalue(), err_buf.getvalue()
-        proc = subprocess.run(
+        proc = _common_run_subprocess(
             [sys.executable, str(sources_tool_path), *sub_args],
             cwd=str(root),
-            capture_output=True,
-            text=True,
+            check=False,
             timeout=DEFAULT_SOURCES_TIMEOUT,
         )
         return proc.returncode, proc.stdout or "", proc.stderr or ""
@@ -5318,8 +4905,8 @@ def _audit_localization_and_kit(deliver_dir, deliver_label, loc_mod, *, strict_s
                 f"{deliver_label}/localization_manifest.json captions_sync has errors: {cap_sync['errors']}"
             )
         if ar_srt_path.is_file() and en_srt_path.is_file():
-            ar_n, _ = _parse_srt_end_seconds(ar_srt_path)
-            en_n, _ = _parse_srt_end_seconds(en_srt_path)
+            ar_n, _ = _parse_srt_end_seconds_canonical(ar_srt_path)
+            en_n, _ = _parse_srt_end_seconds_canonical(en_srt_path)
             if ar_n != en_n or ar_n == 0:
                 kit_violations.append(
                     f"Caption cue count mismatch between captions.ar.srt ({ar_n}) and captions.en.srt ({en_n})"

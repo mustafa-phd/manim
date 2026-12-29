@@ -8,16 +8,20 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import io
 import json
 import math
 import os
 import re
+import select
 import shutil
 import struct
 import subprocess
 import sys
 import tempfile
-from collections.abc import Collection, Mapping, Sequence
+import threading
+import time
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from fractions import Fraction
 from pathlib import Path
 
@@ -279,26 +283,166 @@ def run_subprocess(
     cwd: str | Path | None = None,
     env: Mapping[str, str] | None = None,
     text: bool = True,
+    input: str | bytes | None = None,
+    capture_output: bool = True,
+    on_error: str = "exit",
 ) -> subprocess.CompletedProcess:
-    """Run an external command with mandatory timeout enforcement and formatted failure diagnostics."""
+    """Run an external command with mandatory timeout enforcement and formatted failure diagnostics.
+
+    Parameters
+    ----------
+    on_error:
+        When ``check=True`` and the process exits non-zero, ``"exit"`` (default) calls
+        ``sys.exit(...)`` with a formatted stderr tail while ``"raise"`` raises
+        ``subprocess.CalledProcessError``.
+    """
     extra_kwargs: dict[str, object] = {}
     if cwd is not None:
         extra_kwargs["cwd"] = cwd
     if env is not None:
         extra_kwargs["env"] = env
+    if input is not None:
+        extra_kwargs["input"] = input
+    if capture_output:
+        extra_kwargs["capture_output"] = True
+        extra_kwargs["text"] = text
+    elif input is not None:
+        extra_kwargs["text"] = text
+    if check and on_error == "raise" and not capture_output:
+        extra_kwargs["check"] = True
+    str_cmd = [str(c) for c in cmd]
     proc = subprocess.run(
-        [str(c) for c in cmd],
-        capture_output=True,
-        text=text,
+        str_cmd,
         timeout=timeout,
         **extra_kwargs,
     )
+    if proc is None:
+        return subprocess.CompletedProcess(str_cmd, 0, stdout="", stderr="")
     if check and proc.returncode:
+        if on_error == "raise":
+            raise subprocess.CalledProcessError(
+                proc.returncode,
+                str_cmd,
+                output=proc.stdout,
+                stderr=proc.stderr,
+            )
         raw_err = proc.stderr or ("" if text else b"")
         err_text = raw_err if isinstance(raw_err, str) else raw_err.decode("utf-8", errors="replace")
         tail = err_text[-stderr_tail:]
-        sys.exit(f"FAILED: {' '.join(map(str, cmd))}\n{tail}")
+        sys.exit(f"FAILED: {' '.join(str_cmd)}\n{tail}")
     return proc
+
+
+def _read_exact_with_deadline(
+    stream: io.BufferedIOBase | object,
+    n_bytes: int,
+    deadline: float,
+    cmd: Sequence[str],
+    timeout: float,
+) -> bytes:
+    """Read up to ``n_bytes`` from ``stream`` enforcing a strict wall-clock ``deadline``."""
+    fd = None
+    try:
+        fd = stream.fileno()  # type: ignore[attr-defined]
+    except (AttributeError, OSError, io.UnsupportedOperation, ValueError):
+        fd = None
+
+    if fd is not None and os.name != "nt":
+        buf = bytearray()
+        while len(buf) < n_bytes:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            try:
+                ready, _, _ = select.select([fd], [], [], remaining)
+            except (OSError, ValueError):
+                break
+            if not ready:
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            chunk = os.read(fd, n_bytes - len(buf))
+            if not chunk:
+                break
+            buf.extend(chunk)
+        return bytes(buf)
+
+    if time.monotonic() > deadline:
+        raise subprocess.TimeoutExpired(cmd, timeout)
+    data = stream.read(n_bytes)  # type: ignore[attr-defined]
+    if time.monotonic() > deadline:
+        raise subprocess.TimeoutExpired(cmd, timeout)
+    return data
+
+
+def stream_subprocess_chunks(
+    cmd: Sequence[object],
+    chunk_size: int,
+    *,
+    timeout: float = DEFAULT_FFMPEG_TIMEOUT,
+    stderr_chunks: list[bytes] | None = None,
+    returncode_out: list[int | None] | None = None,
+    check: bool = True,
+    error_label: str = "subprocess",
+) -> Iterator[bytes]:
+    """Yield fixed-size binary chunks from a subprocess stdout stream under a strict wall-clock deadline.
+
+    Drains stderr on a daemon thread to prevent pipe deadlocks and guarantees process
+    termination and pipe cleanup on completion, generator close, or timeout.
+    """
+    str_cmd = [str(c) for c in cmd]
+    deadline = time.monotonic() + float(timeout)
+    proc = subprocess.Popen(str_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    err_buf: list[bytes] = stderr_chunks if stderr_chunks is not None else []
+    stderr = getattr(proc, "stderr", None)
+
+    def _drain_stderr() -> None:
+        if stderr is None:
+            return
+        while True:
+            chunk = stderr.read(65536)
+            if not chunk:
+                break
+            err_buf.append(chunk)
+
+    stderr_thread = threading.Thread(target=_drain_stderr, daemon=True)
+    stderr_thread.start()
+    timed_out = False
+    try:
+        assert proc.stdout is not None
+        while True:
+            try:
+                buf = _read_exact_with_deadline(proc.stdout, chunk_size, deadline, str_cmd, timeout)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                proc.kill()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
+                raise
+            if len(buf) < chunk_size:
+                break
+            yield buf
+    finally:
+        if proc.stdout is not None:
+            proc.stdout.close()
+        if not timed_out:
+            remaining = max(0.05, deadline - time.monotonic())
+            try:
+                proc.wait(timeout=remaining)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
+                raise
+        stderr_thread.join(timeout=5)
+        if stderr is not None:
+            stderr.close()
+        rc = getattr(proc, "returncode", None)
+        if returncode_out is not None:
+            returncode_out.append(rc)
+    rc = getattr(proc, "returncode", None)
+    if check and not timed_out and rc not in (0, None):
+        err_tail = b"".join(err_buf).decode("utf-8", errors="replace").strip()[-1000:]
+        raise RuntimeError(f"{error_label} failed (exit {rc}): {err_tail}")
 
 
 def run(

@@ -1563,16 +1563,15 @@ def escape_ffmpeg_filter_path(path: str | Path) -> str:
 def probe_media_duration(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> float:
     """Probe media duration in seconds via ffprobe with an explicit timeout."""
     safe_media = _guard_media_path(media_path, label="media_path")
-    res = subprocess.run(
+    res = run_subprocess(
         [
             "ffprobe", "-v", "error",
             "-show_entries", "format=duration",
             "-of", "default=noprint_wrappers=1:nokey=1",
             "--", safe_media,
         ],
-        capture_output=True,
-        text=True,
         check=True,
+        on_error="raise",
         timeout=timeout,
     )
     return float(res.stdout.strip())
@@ -1688,7 +1687,7 @@ def probe_audio_stream(
     """Probe primary audio stream metadata (`codec_name`, `sample_rate`, `channels`,
     `bit_depth`, `duration`) via ffprobe with an explicit timeout."""
     safe_media = _guard_media_path(media_path, label="media_path")
-    res = subprocess.run(
+    res = run_subprocess(
         [
             "ffprobe", "-v", "error",
             "-select_streams", "a:0",
@@ -1697,9 +1696,8 @@ def probe_audio_stream(
             "-of", "json",
             "--", safe_media,
         ],
-        capture_output=True,
-        text=True,
         check=True,
+        on_error="raise",
         timeout=timeout,
     )
     payload = json.loads(res.stdout or "{}")
@@ -1814,7 +1812,7 @@ def _render_dialogue_stem(
     pad_target_s = max(duration, LOUDNORM_SHORT_STEM_PAD_S) if needs_pad else None
     pad_stage = f",apad=whole_dur={pad_target_s:.6f}" if pad_target_s is not None else ""
 
-    pass1 = subprocess.run(
+    pass1 = run_subprocess(
         [
             "ffmpeg", "-hide_banner", "-y", "-vn",
             *pcm_in_args,
@@ -1822,9 +1820,8 @@ def _render_dialogue_stem(
             "-af", f"{pre_chain},{trim_stage}{pad_stage},{base_ln}:print_format=json",
             "-f", "null", "-",
         ],
-        capture_output=True,
-        text=True,
         check=True,
+        on_error="raise",
         timeout=timeout,
     )
     cand = _parse_loudnorm_json(pass1.stderr or "")
@@ -1866,7 +1863,7 @@ def _render_dialogue_stem(
             f"{PEAK_LIMITER_FILTER},"
             f"apad=whole_dur={duration:.6f},atrim=0:{duration:.6f},asetpts=PTS-STARTPTS"
         )
-    subprocess.run(
+    run_subprocess(
         [
             "ffmpeg", "-hide_banner", "-v", "error", "-y",
             *pcm_in_args,
@@ -1878,9 +1875,8 @@ def _render_dialogue_stem(
             "-ac", str(DUBBING_STEM_CHANNELS),
             safe_out,
         ],
-        capture_output=True,
-        text=True,
         check=True,
+        on_error="raise",
         timeout=timeout,
     )
 
@@ -1934,11 +1930,10 @@ def _render_sfx_bus_stem(
     using `asplit`, eliminating the 142-input explosion on full-episode timelines.
     """
     if not cue_items:
-        subprocess.run(
+        run_subprocess(
             _build_silent_wav_cmd(out_wav, duration),
-            capture_output=True,
-            text=True,
             check=True,
+            on_error="raise",
             timeout=timeout,
         )
         return
@@ -1996,7 +1991,7 @@ def _render_sfx_bus_stem(
         "-ac", str(DUBBING_STEM_CHANNELS),
         _safe_ffmpeg_io_path(out_wav, label="out_wav"),
     ])
-    subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=timeout)
+    run_subprocess(cmd, check=True, on_error="raise", timeout=timeout)
 
 
 def build_tension_ducking_filter(
@@ -2327,7 +2322,7 @@ def _render_me_stem(
             "-ac", str(DUBBING_STEM_CHANNELS),
             safe_out,
         ]
-    subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=timeout)
+    run_subprocess(cmd, check=True, on_error="raise", timeout=timeout)
 
 
 def _prepare_voice_input(
@@ -2891,7 +2886,7 @@ def export_mla_audio_track(
             pass1_only=True,
             pad_duration_s=short_pad_s,
         )
-        p1 = subprocess.run(pass1_cmd, capture_output=True, text=True, check=True, timeout=timeout)
+        p1 = run_subprocess(pass1_cmd, check=True, on_error="raise", timeout=timeout)
         measured: dict[str, object] | None = None
         cand = _parse_loudnorm_json(p1.stderr or "")
         if isinstance(cand, dict):
@@ -2923,7 +2918,7 @@ def export_mla_audio_track(
             pad_duration_s=short_pad_s if measured is not None else None,
             trim_duration_s=clip_dur if (is_short_clip and measured is not None) else None,
         )
-        subprocess.run(pass2_cmd, capture_output=True, text=True, check=True, timeout=timeout)
+        run_subprocess(pass2_cmd, check=True, on_error="raise", timeout=timeout)
     finally:
         if tmp_dir is not None:
             tmp_dir.cleanup()
@@ -3111,7 +3106,7 @@ def concat_chapters_mezzanine(
         input_color_space=in_color_space,
         input_color_range=in_color_range,
     )
-    subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
+    run_subprocess(cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
     return out_file
 
 
@@ -3616,7 +3611,7 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
                 voice_pcm=voice_pcm_flag,
                 tts_mastering=tts_mastering_flag,
             )
-            subprocess.run(mix_cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
+            run_subprocess(mix_cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
             eff_voice, eff_sounds, eff_music = tmp_ducked_wav, [], None
             eff_voice_base_dir = base_dir
             tts_mastering_flag = False
@@ -3732,20 +3727,16 @@ def detect_youtube_audio_codec_readiness(
     has_iamf = False
     if callable(which_fn) and which_fn("ffmpeg"):
         try:
-            proc_enc = subprocess.run(
+            proc_enc = run_subprocess(
                 ["ffmpeg", "-hide_banner", "-encoders"],
-                capture_output=True,
-                text=True,
                 check=False,
                 timeout=timeout,
             )
             enc_out = f"{proc_enc.stdout or ''}\n{proc_enc.stderr or ''}"
             has_aac = bool(re.search(r"\baac\b", enc_out))
             has_opus = bool(re.search(r"\blibopus\b", enc_out))
-            proc_mux = subprocess.run(
+            proc_mux = run_subprocess(
                 ["ffmpeg", "-hide_banner", "-muxers"],
-                capture_output=True,
-                text=True,
                 check=False,
                 timeout=timeout,
             )
@@ -3808,10 +3799,8 @@ def ffmpeg_supports_tonemap(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     """Return True if the installed FFmpeg build includes the `tonemap` filter
     required for color-managed HDR BT.2100-3 -> SDR BT.709 tone-mapping."""
     try:
-        proc = subprocess.run(
+        proc = run_subprocess(
             ["ffmpeg", "-hide_banner", "-filters"],
-            capture_output=True,
-            text=True,
             check=False,
             timeout=timeout,
         )
@@ -4269,16 +4258,15 @@ def master_gemini_tts_wav(
         )
         safe_ffmpeg_src = _safe_ffmpeg_io_path(ffmpeg_src, label="input_wav")
         safe_dest = _safe_ffmpeg_io_path(dest, label="out_path")
-        pass1 = subprocess.run(
+        pass1 = run_subprocess(
             [
                 "ffmpeg", "-hide_banner", "-y", "-vn",
                 "-i", safe_ffmpeg_src,
                 "-af", pass1_af,
                 "-f", "null", "-",
             ],
-            capture_output=True,
-            text=True,
             check=True,
+            on_error="raise",
             timeout=timeout,
         )
         cand = _parse_loudnorm_json(pass1.stderr or "")
@@ -4340,7 +4328,7 @@ def master_gemini_tts_wav(
                 ])
             cmd.append(safe_dest)
 
-        subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=timeout)
+        run_subprocess(cmd, check=True, on_error="raise", timeout=timeout)
     finally:
         if tmp_pcm_dir is not None:
             tmp_pcm_dir.cleanup()
@@ -4368,7 +4356,7 @@ def probe_video_field_order(
 ) -> str:
     """Return the ffprobe `field_order` of stream `v:0` (e.g. `'progressive'`, `'tt'`, `'bb'`, or `''`)."""
     safe_video = _guard_media_path(video_path, label="video_path")
-    res = subprocess.run(
+    res = run_subprocess(
         [
             "ffprobe", "-v", "error",
             "-select_streams", "v:0",
@@ -4376,9 +4364,8 @@ def probe_video_field_order(
             "-of", "default=noprint_wrappers=1:nokey=1",
             safe_video,
         ],
-        capture_output=True,
-        text=True,
         check=True,
+        on_error="raise",
         timeout=timeout,
     )
     return (res.stdout or "").strip().lower()
@@ -4428,7 +4415,7 @@ def probe_has_audio_stream(
 ) -> bool:
     """Return True if `media_path` contains at least one audio stream via ffprobe."""
     safe_media = _guard_media_path(media_path, label="media_path")
-    res = subprocess.run(
+    res = run_subprocess(
         [
             "ffprobe", "-v", "error",
             "-select_streams", "a",
@@ -4436,8 +4423,6 @@ def probe_has_audio_stream(
             "-of", "json",
             safe_media,
         ],
-        capture_output=True,
-        text=True,
         check=False,
         timeout=timeout,
     )
@@ -4471,16 +4456,15 @@ def _measure_loudnorm_pass1(
         print_format="json",
     )
     af = f"apad=whole_dur={float(pad_duration_s):.6f},{base_ln}" if (pad_duration_s and pad_duration_s > 0.0) else base_ln
-    proc = subprocess.run(
+    proc = run_subprocess(
         [
             "ffmpeg", "-hide_banner", "-y", "-vn",
             "-i", safe_media,
             "-af", af,
             "-f", "null", "-",
         ],
-        capture_output=True,
-        text=True,
         check=True,
+        on_error="raise",
         timeout=timeout,
     )
     cand = _parse_loudnorm_json(proc.stderr or "")
@@ -5014,7 +4998,7 @@ def probe_video_stream_duration(
 ) -> float | None:
     """Probe the exact video stream (`v:0`) duration in seconds via ffprobe, falling back to format duration."""
     safe_video = _guard_media_path(video_path, label="video_path")
-    res = subprocess.run(
+    res = run_subprocess(
         [
             "ffprobe", "-v", "error",
             "-select_streams", "v:0",
@@ -5023,8 +5007,6 @@ def probe_video_stream_duration(
             "--",
             safe_video,
         ],
-        capture_output=True,
-        text=True,
         check=False,
         timeout=timeout,
     )
@@ -5594,8 +5576,8 @@ def export_for_profile(
                     audio_duration=eff_audio_dur,
                     aces2_lut_path=aces2_lut_path,
                 )
-                subprocess.run(pass1_cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
-                subprocess.run(pass2_cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
+                run_subprocess(pass1_cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
+                run_subprocess(pass2_cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
         else:
             cmd = build_export_profile_cmd(
                 video_path,
@@ -5619,7 +5601,7 @@ def export_for_profile(
                 audio_duration=eff_audio_dur,
                 aces2_lut_path=aces2_lut_path,
             )
-            subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
+            run_subprocess(cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
     finally:
         if tmp_tts_dir is not None:
             tmp_tts_dir.cleanup()
@@ -5641,340 +5623,8 @@ def _parse_loudnorm_float(value: object) -> float | None:
         return None
 
 
-def measure_loudness(
-    media_path: str | Path,
-    *,
-    standard: str = "youtube",
-    tolerance_lu: float = 1.0,
-    tp_tolerance_db: float = 0.0,
-    timeout: float = DEFAULT_FFMPEG_TIMEOUT,
-) -> dict[str, object]:
-    """Measure integrated loudness (LUFS) and true peak (dBTP) via FFmpeg loudnorm analysis.
-
-    Handles digital silence (`-inf`, `nan`, `N/A`, or absent loudnorm JSON fields) cleanly
-    by returning a deterministic structured result (`is_silent=True`, `within_target=False`)
-    instead of crashing.
-    """
-    if standard not in LOUDNESS_TARGETS:
-        raise ValueError(f"Unsupported loudness standard: {standard!r}")
-    safe_media = _guard_media_path(media_path, label="media_path")
-    target = LOUDNESS_TARGETS[standard]
-    base_ln = _build_loudnorm_filter(
-        target_lufs=target["lufs"],
-        true_peak_dbtp=target["tp"],
-        print_format="json",
-    )
-    proc = subprocess.run(
-        [
-            "ffmpeg", "-hide_banner", "-y", "-vn",
-            "-i", safe_media,
-            "-af", base_ln,
-            "-f", "null", "-",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=timeout,
-    )
-    data = _parse_loudnorm_json(proc.stderr or "")
-    if not isinstance(data, dict):
-        return {
-            "standard": standard,
-            "integrated_lufs": float("-inf"),
-            "true_peak_dbtp": float("-inf"),
-            "lra_lu": 0.0,
-            "threshold_lufs": float("-inf"),
-            "target_offset": None,
-            "target_lufs": target["lufs"],
-            "target_tp": target["tp"],
-            "is_silent": True,
-            "finite": False,
-            "within_lufs": False,
-            "within_tp": False,
-            "within_target": False,
-        }
-
-    integrated = _parse_loudnorm_float(data.get("input_i"))
-    true_peak = _parse_loudnorm_float(data.get("input_tp"))
-    lra = _parse_loudnorm_float(data.get("input_lra"))
-    thresh = _parse_loudnorm_float(data.get("input_thresh"))
-    offset = _parse_loudnorm_float(data.get("target_offset"))
-
-    finite = (
-        integrated is not None and math.isfinite(integrated)
-        and true_peak is not None and math.isfinite(true_peak)
-        and lra is not None and math.isfinite(lra)
-    )
-    is_silent = (
-        integrated is None
-        or not math.isfinite(integrated)
-        or integrated <= -70.0
-    )
-    within_lufs = finite and abs(integrated - target["lufs"]) <= float(tolerance_lu)
-    within_tp = finite and true_peak <= (target["tp"] + float(tp_tolerance_db))
-
-    def _fmt(val: float | None) -> float | None:
-        if val is None:
-            return None
-        return round(val, 3) if math.isfinite(val) else val
-
-    return {
-        "standard": standard,
-        "integrated_lufs": _fmt(integrated),
-        "true_peak_dbtp": _fmt(true_peak),
-        "lra_lu": _fmt(lra),
-        "threshold_lufs": _fmt(thresh),
-        "target_offset": _fmt(offset),
-        "target_lufs": target["lufs"],
-        "target_tp": target["tp"],
-        "is_silent": is_silent,
-        "finite": finite,
-        "within_lufs": within_lufs,
-        "within_tp": within_tp,
-        "within_target": within_lufs and within_tp,
-    }
-
-
-def evaluate_export_profile(
-    probe_payload: Mapping[str, object],
-    profile_name: str,
-    *,
-    keyframe_info: Mapping[str, object] | None = None,
-    container_info: Mapping[str, object] | None = None,
-    loudness_info: Mapping[str, object] | None = None,
-    hdr_side_data: Sequence[Mapping[str, object]] | None = None,
-    max_av_drift_s: float = 0.05,
-    loudness_tolerance_lu: float = 1.0,
-) -> dict[str, object]:
-    """Evaluate rendered export metadata against canonical Constrained VBR profile rules.
-
-    Allows clean Manim vector encodes (which naturally saturate below CBR-like target
-    bitrates without NAL filler) while rejecting corrupted/under-spec encodes below the
-    profile sanity floor, over-ceiling bitrates, non-limited-range BT.709 color tags,
-    open/long GOPs, non-CABAC/interlaced streams, missing `+faststart`, edit lists,
-    or A/V duration drift.
-    """
-    spec = get_export_profile(profile_name)
-    streams = list((probe_payload or {}).get("streams") or ())
-    fmt = (probe_payload or {}).get("format") or {}
-    v = next((s for s in streams if isinstance(s, Mapping) and s.get("codec_type") == "video"), {})
-    au = next((s for s in streams if isinstance(s, Mapping) and s.get("codec_type") == "audio"), {})
-
-    checks: dict[str, dict[str, object]] = {}
-    violations: list[str] = []
-
-    def _record(name: str, ok: bool, detail: str, *, actual: object = None, expected: object = None) -> None:
-        checks[name] = {"ok": bool(ok), "detail": detail, "actual": actual, "expected": expected}
-        if not ok:
-            violations.append(detail)
-
-    def _to_float(val: object) -> float | None:
-        if val in (None, "", "N/A"):
-            return None
-        try:
-            f = float(val)
-            return f if math.isfinite(f) else None
-        except (TypeError, ValueError):
-            return None
-
-    def _to_int(val: object) -> int | None:
-        f = _to_float(val)
-        return int(round(f)) if f is not None else None
-
-    # 1. Video codec, profile, level, resolution, fps
-    exp_codec = str(spec.get("codec_name") or "h264").strip().lower()
-    v_codec = str(v.get("codec_name") or "").strip().lower()
-    _record("video_codec", v_codec == exp_codec, f"video_codec: {v_codec!r} (expected {exp_codec!r})", actual=v_codec, expected=exp_codec)
-
-    exp_profile = str(spec.get("ffprobe_profile") or "High").strip()
-    v_profile = str(v.get("profile") or "").strip()
-    _record("video_profile", v_profile == exp_profile, f"video_profile: {v_profile!r} (expected {exp_profile!r})", actual=v_profile, expected=exp_profile)
-
-    exp_level = int(spec["ffprobe_level"]) if "ffprobe_level" in spec else int(round(float(str(spec["video_level"])) * 10))
-    v_level = _to_int(v.get("level"))
-    _record("video_level", v_level == exp_level, f"video_level: {v_level!r} != {exp_level}", actual=v_level, expected=exp_level)
-
-    w, h = _to_int(v.get("width")), _to_int(v.get("height"))
-    exp_w, exp_h = int(spec["width"]), int(spec["height"])
-    _record("video_resolution", (w, h) == (exp_w, exp_h), f"video_resolution: {w}x{h} != {exp_w}x{exp_h}", actual=f"{w}x{h}", expected=f"{exp_w}x{exp_h}")
-
-    fps_raw = str(v.get("r_frame_rate") or v.get("avg_frame_rate") or "0").strip()
-    try:
-        fps = float(Fraction(fps_raw)) if fps_raw and fps_raw not in ("0/0", "N/A") else 0.0
-    except (ValueError, ZeroDivisionError):
-        fps = _to_float(fps_raw) or 0.0
-    exp_fps = float(spec["fps"])
-    _record("video_fps", fps > 0 and abs(fps - exp_fps) <= 0.5, f"video_fps: {fps:.3f} != {exp_fps:g}", actual=round(fps, 3), expected=exp_fps)
-
-    # 2. Progressive scan & expected pixel format (yuv420p10le for BT.2100-3 HDR, yuv420p for BT.709 SDR)
-    field_order = str(v.get("field_order") or "").strip().lower()
-    _record("field_order", field_order == "progressive", f"field_order: {field_order!r} (expected 'progressive')", actual=field_order, expected="progressive")
-
-    exp_pix = str(spec.get("pix_fmt") or "yuv420p").strip().lower()
-    pix_fmt = str(v.get("pix_fmt") or "").strip().lower()
-    _record("pix_fmt", pix_fmt == exp_pix, f"pix_fmt: {pix_fmt!r} (expected {exp_pix!r})", actual=pix_fmt, expected=exp_pix)
-
-    # 3. Color signaling: ITU-R BT.2100-3 HDR (bt2020nc/bt2020/smpte2084|arib-std-b67/tv)
-    #    or limited-range BT.709 SDR (bt709/bt709/bt709/tv)
-    c_space = str(v.get("color_space") or "").strip().lower()
-    c_prim = str(v.get("color_primaries") or "").strip().lower()
-    c_trc = str(v.get("color_transfer") or "").strip().lower()
-    c_range = str(v.get("color_range") or "").strip().lower()
-    color_actual = {
-        "color_space": c_space,
-        "color_primaries": c_prim,
-        "color_transfer": c_trc,
-        "color_range": c_range,
-    }
-    is_hdr = bool(spec.get("hdr"))
-    exp_space = str(spec.get("color_space") or "bt709").strip().lower()
-    exp_prim = str(spec.get("color_primaries") or "bt709").strip().lower()
-    valid_trcs = tuple(str(t).strip().lower() for t in (spec.get("valid_color_transfers") or [spec.get("color_trc") or "bt709"]))
-    exp_range = str(spec.get("color_range") or "tv").strip().lower()
-    bad_color: list[str] = []
-    if c_space != exp_space:
-        bad_color.append(f"color_space={c_space!r}")
-    if c_prim != exp_prim:
-        bad_color.append(f"color_primaries={c_prim!r}")
-    if c_trc not in valid_trcs:
-        bad_color.append(f"color_transfer={c_trc!r}")
-    if c_range != exp_range:
-        bad_color.append(f"color_range={c_range!r}")
-    if is_hdr:
-        color_expected = {
-            "color_space": exp_space,
-            "color_primaries": exp_prim,
-            "color_transfer": list(valid_trcs),
-            "color_range": exp_range,
-        }
-        _record(
-            "color_bt2100_3_hdr",
-            not bad_color,
-            f"color_bt2100_3_hdr: {', '.join(bad_color)} (expected ITU-R BT.2100-3 bt2020nc/bt2020/smpte2084|arib-std-b67 color_range='tv')" if bad_color else f"ITU-R BT.2100-3 HDR (tv/{c_space}/{c_prim}/{c_trc})",
-            actual=color_actual,
-            expected=color_expected,
-        )
-        if c_trc == "smpte2084" and (hdr_side_data is not None or "side_data_list" in v):
-            sd_list = [*(v.get("side_data_list") or []), *(hdr_side_data or [])]
-            sd_types = {
-                str(item.get("side_data_type") or "").strip().lower()
-                for item in sd_list
-                if isinstance(item, Mapping)
-            }
-            has_md = "mastering display metadata" in sd_types
-            has_cll = "content light level metadata" in sd_types
-            _record(
-                "hdr_smpte_st_2086",
-                has_md and has_cll,
-                (
-                    "SMPTE ST 2086 static mastering display & content light level metadata present"
-                    if (has_md and has_cll)
-                    else f"hdr_smpte_st_2086: missing SMPTE ST 2086 metadata (mastering_display={has_md}, content_light_level={has_cll})"
-                ),
-                actual={"mastering_display": has_md, "content_light_level": has_cll},
-                expected={"mastering_display": True, "content_light_level": True},
-            )
-    else:
-        color_expected = {
-            "color_space": exp_space,
-            "color_primaries": exp_prim,
-            "color_transfer": valid_trcs[0],
-            "color_range": exp_range,
-        }
-        _record(
-            "color_bt709_limited",
-            not bad_color,
-            f"color_bt709_limited: {', '.join(bad_color)} (expected limited-range BT.709 color_range='tv')" if bad_color else "limited-range BT.709 (tv/bt709)",
-            actual=color_actual,
-            expected=color_expected,
-        )
-
-    # 4. Constrained VBR bitrate sanity bounds (allows clean low-bitrate Manim vector encodes)
-    raw_br = _to_float(v.get("bit_rate"))
-    if raw_br is None and isinstance(fmt, Mapping):
-        raw_br = _to_float(fmt.get("bit_rate"))
-    br_mbps = round(raw_br / 1_000_000.0, 3) if raw_br is not None else None
-    min_mbps = float(spec["qc_min_bitrate_mbps"])
-    max_mbps = float(spec["qc_max_bitrate_mbps"])
-    ok_br = br_mbps is not None and min_mbps <= br_mbps <= max_mbps
-    _record(
-        "constrained_vbr_bitrate",
-        ok_br,
-        f"constrained_vbr_bitrate: {br_mbps} Mbps outside [{min_mbps:g}, {max_mbps:g}] Mbps for {spec['name']!r}" if not ok_br else f"{br_mbps:.2f} Mbps within Constrained VBR [{min_mbps:g}, {max_mbps:g}] Mbps",
-        actual=br_mbps,
-        expected=f"[{min_mbps:g}, {max_mbps:g}] Mbps",
-    )
-
-    # 5. Closed 2-second GOP
-    if keyframe_info is not None:
-        max_gop = _to_int(keyframe_info.get("max_gop_frames"))
-        kf_idx = list(keyframe_info.get("keyframe_indices") or ())
-        limit_gop = int(spec["gop_frames"])
-        ok_gop = bool(kf_idx) and kf_idx[0] == 0 and max_gop is not None and max_gop <= limit_gop
-        _record(
-            "closed_gop_2s",
-            ok_gop,
-            f"closed_gop_2s: max_gop={max_gop}, first_kf={kf_idx[0] if kf_idx else None} (expected <= {limit_gop}, start=0)",
-            actual=max_gop,
-            expected=limit_gop,
-        )
-
-    # 6. Container hygiene (+faststart, no edit list)
-    if container_info is not None:
-        fast_start = bool(container_info.get("fast_start"))
-        edit_list = bool(container_info.get("edit_list"))
-        _record("container_faststart", fast_start, "container_faststart: moov not before mdat", actual=fast_start, expected=True)
-        _record("container_no_editlist", not edit_list, "container_no_editlist: elst edit list present", actual=edit_list, expected=False)
-
-    # 7. Audio stream (AAC-LC 48 kHz) & A/V duration parity
-    a_codec = str(au.get("codec_name") or "").strip().lower()
-    a_profile = str(au.get("profile") or "").strip().upper()
-    a_sr = _to_int(au.get("sample_rate"))
-    ok_audio = bool(au) and a_codec == "aac" and (not a_profile or a_profile == "LC") and a_sr == 48000
-    _record(
-        "audio_aac_lc_48k",
-        ok_audio,
-        f"audio_aac_lc_48k: codec={a_codec!r}, profile={a_profile!r}, sr={a_sr!r} (expected aac LC @ 48000 Hz)",
-        actual={"codec": a_codec, "profile": a_profile or "LC", "sample_rate": a_sr},
-        expected={"codec": "aac", "profile": "LC", "sample_rate": 48000},
-    )
-
-    vdur = _to_float(v.get("duration")) or (_to_float(fmt.get("duration")) if isinstance(fmt, Mapping) else None)
-    adur = _to_float(au.get("duration")) if au else None
-    if vdur is not None and adur is not None:
-        av_diff = round(abs(vdur - adur), 6)
-        _record(
-            "av_duration_parity",
-            av_diff <= float(max_av_drift_s) + 1e-9,
-            f"av_duration_parity: |video({vdur:.3f}s) - audio({adur:.3f}s)| = {av_diff:.3f}s > {max_av_drift_s:.2f}s",
-            actual=av_diff,
-            expected=f"<= {max_av_drift_s}s",
-        )
-
-    # 8. Optional loudness verification
-    if loudness_info is not None:
-        lufs_val = _to_float(loudness_info.get("integrated_lufs", loudness_info.get("lufs")))
-        tp_val = _to_float(loudness_info.get("true_peak_dbtp", loudness_info.get("true_peak")))
-        tgt_lufs = float(spec["loudness_lufs"])
-        tgt_tp = float(spec["true_peak_dbtp"])
-        ok_loud = (
-            lufs_val is not None and abs(lufs_val - tgt_lufs) <= float(loudness_tolerance_lu)
-            and tp_val is not None and tp_val <= tgt_tp
-        )
-        _record(
-            "audio_loudness",
-            ok_loud,
-            f"audio_loudness: {lufs_val} LUFS / {tp_val} dBTP (expected {tgt_lufs} +/- {loudness_tolerance_lu} LUFS, <= {tgt_tp} dBTP)",
-            actual={"lufs": lufs_val, "true_peak": tp_val},
-            expected={"lufs": tgt_lufs, "true_peak": tgt_tp},
-        )
-
-    return {
-        "ok": len(violations) == 0,
-        "profile": str(spec["name"]),
-        "checks": checks,
-        "violations": violations,
-    }
+# Re-export canonical loudness measurement from pipeline.qc_core (no duplicate top-level def)
+measure_loudness = _qc_core.measure_loudness
 
 
 def _probe_master_keyframes(
@@ -6025,16 +5675,15 @@ def verify_export_profile(
     and `container_no_editlist`."""
     spec = get_export_profile(profile_name)
     safe_media = _guard_media_path(media_path, label="media_path")
-    res = subprocess.run(
+    res = run_subprocess(
         [
             "ffprobe", "-v", "error",
             "-show_streams", "-show_format",
             "-of", "json",
             "-i", safe_media,
         ],
-        capture_output=True,
-        text=True,
         check=True,
+        on_error="raise",
         timeout=timeout,
     )
     payload = json.loads(res.stdout or "{}")
@@ -6045,14 +5694,27 @@ def verify_export_profile(
     keyframe_info = _probe_master_keyframes(safe_media, timeout=timeout)
     container_info = _inspect_mp4_container(media_path)
     loudness_info = measure_loudness(safe_media, timeout=loudness_timeout) if check_loudness else None
-    return evaluate_export_profile(
+    _, report = _qc_core.evaluate_export_encoding(
         payload,
-        profile_name,
+        profile=profile_name,
         keyframe_info=keyframe_info,
-        container_info=container_info,
+        mp4_info=container_info,
         loudness_info=loudness_info,
         hdr_side_data=hdr_side_data,
     )
+    checks = dict(report["checks"])
+    if "gop_interval" in checks:
+        checks["closed_gop_2s"] = checks["gop_interval"]
+    if "container_fast_start" in checks:
+        checks["container_faststart"] = checks["container_fast_start"]
+    if "container_no_edit_list" in checks:
+        checks["container_no_editlist"] = checks["container_no_edit_list"]
+    return {
+        "ok": report["ok"],
+        "profile": report["profile"] or str(spec["name"]),
+        "checks": checks,
+        "violations": report["violations"],
+    }
 
 
 def package_release(out_dir, files, qc_json=None, meta=None,
@@ -6074,7 +5736,7 @@ def package_release(out_dir, files, qc_json=None, meta=None,
         cmd.extend(["--qc", str(qc_json)])
     for k, v in (meta or {}).items():
         cmd.extend(["--meta", f"{k}={v}"])
-    subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
+    run_subprocess(cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
     return Path(out_dir)
 
 
@@ -6345,7 +6007,7 @@ __all__ = [
     "build_mix_cmd", "build_normalise_pass2_cmd", "build_encode_cmd",
     "build_finalize_cmd", "finalize_master",
     "get_export_profile", "build_export_profile_cmd", "build_export_profile_two_pass_cmds", "export_for_profile",
-    "evaluate_export_profile", "verify_export_profile",
+    "verify_export_profile",
     "measure_loudness", "package_release",
     "build_arg_parser", "main",
 ]

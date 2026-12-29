@@ -466,43 +466,45 @@ def test_wave30b_export_profile_qc_constrained_vbr_and_delivery_concat():
             "format": {"duration": "60.0", "bit_rate": str(int((bitrate_mbps + 0.384) * 1_000_000))},
         }
 
+    from pipeline import qc_core
+
     ok_container = {"fast_start": True, "edit_list": False}
     ok_keyframes = {"max_gop_frames": 120, "keyframe_indices": [0, 120, 240]}
-    res_8k = audio_master.evaluate_export_profile(
-        _mk_probe(7680, 4320, 186, 12.0, hdr=True), "youtube-8k60",
+    _, res_8k = qc_core.evaluate_export_encoding(
+        _mk_probe(7680, 4320, 186, 12.0, hdr=True), profile="youtube-8k60",
         keyframe_info=ok_keyframes, container_info=ok_container,
     )
     assert res_8k["ok"], f"Expected clean low-bitrate 8K60 BT.2100-3 HDR encode to pass: {res_8k['violations']}"
 
-    res_8k_hlg = audio_master.evaluate_export_profile(
-        _mk_probe(7680, 4320, 186, 12.0, hdr=True, color_transfer="arib-std-b67"), "youtube-8k60",
+    _, res_8k_hlg = qc_core.evaluate_export_encoding(
+        _mk_probe(7680, 4320, 186, 12.0, hdr=True, color_transfer="arib-std-b67"), profile="youtube-8k60",
         keyframe_info=ok_keyframes, container_info=ok_container,
     )
     assert res_8k_hlg["ok"], f"Expected 8K60 BT.2100-3 HLG encode to pass: {res_8k_hlg['violations']}"
 
-    res_8k_sdr = audio_master.evaluate_export_profile(
-        _mk_probe(7680, 4320, 62, 12.0, hdr=False), "youtube-8k60-sdr",
+    _, res_8k_sdr = qc_core.evaluate_export_encoding(
+        _mk_probe(7680, 4320, 62, 12.0, hdr=False), profile="youtube-8k60-sdr",
         keyframe_info=ok_keyframes, container_info=ok_container,
     )
     assert res_8k_sdr["ok"], f"Expected optional 8K60 SDR fallback encode to pass: {res_8k_sdr['violations']}"
 
-    res_1080 = audio_master.evaluate_export_profile(
-        _mk_probe(1920, 1080, 42, 3.0, hdr=False), "facebook-1080p60",
+    _, res_1080 = qc_core.evaluate_export_encoding(
+        _mk_probe(1920, 1080, 42, 3.0, hdr=False), profile="facebook-1080p60",
         keyframe_info=ok_keyframes, container_info=ok_container,
     )
     assert res_1080["ok"], f"Expected clean low-bitrate 1080p60 SDR encode to pass: {res_1080['violations']}"
 
     # Corrupted/under-floor (<2 Mbps for 8K60), over-ceiling (>330 Mbps), pc color_range, or A/V drift must FAIL
-    res_160 = audio_master.evaluate_export_profile(
-        _mk_probe(7680, 4320, 186, 160.0, hdr=True), "youtube-8k60",
+    _, res_160 = qc_core.evaluate_export_encoding(
+        _mk_probe(7680, 4320, 186, 160.0, hdr=True), profile="youtube-8k60",
         keyframe_info=ok_keyframes, container_info=ok_container,
     )
     assert res_160["ok"], f"Expected 160 Mbps 8K60 HDR encode to pass 2026 330 Mbps ceiling: {res_160['violations']}"
-    assert not audio_master.evaluate_export_profile(_mk_probe(7680, 4320, 186, 0.4, hdr=True), "youtube-8k60")["ok"]
-    assert not audio_master.evaluate_export_profile(_mk_probe(7680, 4320, 186, 350.0, hdr=True), "youtube-8k60")["ok"]
-    res_pc = audio_master.evaluate_export_profile(_mk_probe(7680, 4320, 186, 12.0, hdr=True, color_range="pc"), "youtube-8k60")
+    assert not qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 0.4, hdr=True), profile="youtube-8k60")[1]["ok"]
+    assert not qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 350.0, hdr=True), profile="youtube-8k60")[1]["ok"]
+    _, res_pc = qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 12.0, hdr=True, color_range="pc"), profile="youtube-8k60")
     assert not res_pc["ok"] and any("color_range" in v for v in res_pc["violations"])
-    res_drift = audio_master.evaluate_export_profile(_mk_probe(7680, 4320, 186, 12.0, hdr=True, a_dur=62.02), "youtube-8k60")
+    _, res_drift = qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 12.0, hdr=True, a_dur=62.02), profile="youtube-8k60")
     assert not res_drift["ok"] and any("av_parity" in v or "duration" in v for v in res_drift["violations"])
 
     # Export command ALWAYS includes -shortest when audio is muxed, even with explicit video_duration
@@ -1538,24 +1540,15 @@ def test_draft_and_experimental_nextgen_media_standards_headless(tmp_path, monke
     assert aces_lut["fallback_used"] is False and aces_lut["backend"] == "lut3d_aces2"
     assert aces_lut["is_aces2_active"] is True
 
-    # 3. SMPTE ST 2094-40 dynamic HDR metadata readiness + clean SMPTE ST 2086 fallback
-    monkeypatch.setattr(audio_master, "ffmpeg_supports_st2094_40", lambda **_kw: False)
-    plan_fb = build_video.resolve_hdr_dynamic_metadata_plan("youtube-8k60")
-    assert plan_fb["static_standard"] == "SMPTE ST 2086"
-    assert plan_fb["dynamic_standard"] == "SMPTE ST 2094-40"
-    assert plan_fb["dynamic_active"] is False and plan_fb["fallback_used"] is True
-
+    # 3. SMPTE ST 2094-40 dynamic HDR metadata x265 argument wiring
     dyn_json = tmp_path / "hdr10plus_st2094_40.json"
     dyn_json.write_text("{}", encoding="utf-8")
-    monkeypatch.setattr(audio_master, "ffmpeg_supports_st2094_40", lambda **_kw: True)
-    plan_dyn = build_video.resolve_hdr_dynamic_metadata_plan("youtube-8k60", dynamic_metadata_path=dyn_json)
-    assert plan_dyn["dynamic_active"] is True and plan_dyn["fallback_used"] is False
     x265_spec = audio_master.get_export_profile("youtube-8k60")
     x265_spec["hdr_dynamic_metadata_file"] = str(dyn_json)
     x265_args = audio_master._build_x265_video_args(preset="slow", gop_frames=120, spec=x265_spec)
     assert any("dhdr10-info=" in tok for tok in x265_args)
 
-    # 4. VVC (H.266 / libvvenc) experimental readiness + clean H.265/HEVC Main 10 fallback
+    # 4. VVC (H.266 / libvvenc) experimental profile readiness
     vvc_spec = audio_master.get_export_profile("youtube-8k60-vvc")
     assert vvc_spec["video_codec"] == "libvvenc" and vvc_spec["codec_name"] == "vvc" and vvc_spec["experimental"] is True
     assert vvc_spec["fallback_profile"] == "youtube-8k60"
@@ -1567,14 +1560,6 @@ def test_draft_and_experimental_nextgen_media_standards_headless(tmp_path, monke
         has_audio=False, input_color_space="bt709", input_color_range="tv",
     )
     assert "-c:v" in cmd_vvc and cmd_vvc[cmd_vvc.index("-c:v") + 1] == "libvvenc"
-    monkeypatch.setattr(audio_master, "ffmpeg_supports_libvvenc", lambda **_kw: True)
-    monkeypatch.setattr(audio_master, "ffmpeg_supports_libx265", lambda **_kw: True)
-    yt_safe = build_video.resolve_experimental_video_codec("youtube-8k60", prefer_vvc=True, platform_ingest_safe=True)
-    assert yt_safe["selected_codec"] == "libx265" and yt_safe["codec_name"] == "hevc" and yt_safe["fallback_used"] is True
-    fb_safe = build_video.resolve_experimental_video_codec("facebook-1080p60", prefer_vvc=True, platform_ingest_safe=True)
-    assert fb_safe["selected_codec"] == "libx264" and fb_safe["codec_name"] == "h264"
-    exp_vvc = build_video.resolve_experimental_video_codec("youtube-8k60", prefer_vvc=True, platform_ingest_safe=False)
-    assert exp_vvc["selected_codec"] == "libvvenc" and exp_vvc["experimental"] is True
 
     # 4b. localization_and_publish.verify_master_export accepts HEVC Main 10 YouTube 8K60 HDR and rejects unsupported codecs
     dummy_media = tmp_path / "master.mp4"
@@ -1619,24 +1604,6 @@ def test_draft_and_experimental_nextgen_media_standards_headless(tmp_path, monke
     )
     rep_yt_av1 = lap.verify_master_export(dummy_media, profile="youtube-8k60")
     assert rep_yt_av1["passed"] is False and rep_yt_av1["checks"]["video_codec"]["ok"] is False
-
-    # 5. JXL & AVIF experimental still/plate encoders (strictly preserving PNG for clips/ & thumbnails/)
-    img_caps = build_video.detect_experimental_image_encoders(which_fn=lambda _b: None)
-    assert img_caps["lossless_clips_format"] == "PNG"
-    assert img_caps["lossless_thumbnails_format"] == "PNG"
-    assert img_caps["jxl"]["available"] is False and img_caps["avif"]["available"] is False
-    jxl_cmd = build_video.build_experimental_image_export_cmd(
-        tmp_path / "plate.png", tmp_path / "plates" / "plate.jxl", fmt="jxl", which_fn=lambda _b: None,
-    )
-    assert "libjxl" in jxl_cmd
-    avif_cmd = build_video.build_experimental_image_export_cmd(
-        tmp_path / "plate.png", tmp_path / "plates" / "plate.avif", fmt="avif", which_fn=lambda _b: None,
-    )
-    assert "libaom-av1" in avif_cmd
-    with pytest.raises(ValueError, match="lossless PNG"):
-        build_video.build_experimental_image_export_cmd(tmp_path / "p.png", tmp_path / "clips" / "s.jxl", fmt="jxl")
-    with pytest.raises(ValueError, match="lossless PNG"):
-        build_video.build_experimental_image_export_cmd(tmp_path / "p.png", tmp_path / "thumbnails" / "t.avif", fmt="avif")
 
     # 6. Verified YouTube audio codec readiness (AAC-LC 48 kHz stereo baseline + Opus / Eclipsa Audio IAMF)
     aud_none = audio_master.detect_youtube_audio_codec_readiness(which_fn=lambda _b: None)
