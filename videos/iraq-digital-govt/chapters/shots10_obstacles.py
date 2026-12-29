@@ -111,16 +111,16 @@ play_rehook_beat = partial(
 )
 
 
-def _deduction_split_bar(fee_frac: float, fee_color: str, width: float = 4.45, height: float = 0.24) -> VGroup:
+def _deduction_split_bar(fee_frac: float, fee_color: str, width: float = 4.45, height: float = 0.14) -> VGroup:
     """Strictly proportional split bar: TEAL retained-share portion + distinct accent fee slice (zero floor clamp)."""
     ratio = max(0.0, min(1.0, float(fee_frac)))
     gap = 0.04 if 0.0 < ratio < 1.0 else 0.0
     usable = max(0.2, float(width) - gap)
     fee_w = max(0.025, usable * ratio) if ratio > 0.0 else 0.0
     keep_w = max(0.05, usable - fee_w)
-    keep_bar = Prism(dimensions=[keep_w, height, 0.16], fill_color=TEAL, fill_opacity=0.90, stroke_width=0)
+    keep_bar = Prism(dimensions=[keep_w, height, 0.12], fill_color=TEAL, fill_opacity=0.90, stroke_width=0)
     keep_bar.set_shade_in_3d(False)
-    fee_bar = Prism(dimensions=[max(0.025, fee_w), height, 0.20], fill_color=fee_color, fill_opacity=0.98, stroke_width=0)
+    fee_bar = Prism(dimensions=[max(0.025, fee_w), height, 0.15], fill_color=fee_color, fill_opacity=0.98, stroke_width=0)
     fee_bar.set_shade_in_3d(False)
     grp = rtl_row(keep_bar, fee_bar, buff=gap)
     grp.keep_bar = keep_bar
@@ -220,7 +220,8 @@ class S77AppBreaksDayOne(ShotScene):
             is_percent=False,
             color=CORAL,
             width=6.60,
-            height=0.18,
+            height=0.14,
+            depth=0.12,
             label_size=SIZE.body,
         )
         pbar.value_mob.set_color("#FFD6DE")
@@ -650,7 +651,8 @@ class S81QiGatewayFees(ShotScene):
             ],
             max_value=3.5,
             width=4.35,
-            bar_height=0.22,
+            bar_height=0.14,
+            depth=0.12,
             row_buff=0.22,
             label_size=SIZE.body,
             label_weight="Regular",
@@ -712,7 +714,7 @@ class S81bSaleEffect(ShotScene):
             "2,000", "دينار", value_size=70, unit_size=SIZE.body, value_color=GOLD, unit_color=CREAM, aligned_edge=DOWN, buff=0.18
         )
         r_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)}", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
-        r_bar = _deduction_split_bar(0.02, GOLD, width=4.65, height=0.24)
+        r_bar = _deduction_split_bar(0.02, GOLD, width=4.65, height=0.14)
         r_rem = ar_title("يبقى 98,000 دينار", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
         right_col = rtl_stack(r_hero, r_rate, r_bar, r_rem, buff=0.20, aligned_edge=RIGHT)
 
@@ -721,7 +723,7 @@ class S81bSaleEffect(ShotScene):
             "2,750", "دينار", value_size=70, unit_size=SIZE.body, value_color=CORAL, unit_color=CREAM, aligned_edge=DOWN, buff=0.18
         )
         l_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}", size=SIZE.body, weight="NORMAL", color="#FFC8D4", max_width=4.6, alignment="RIGHT", strict_single_line=True)
-        l_bar = _deduction_split_bar(0.0275, CORAL, width=4.65, height=0.24)
+        l_bar = _deduction_split_bar(0.0275, CORAL, width=4.65, height=0.14)
         l_rem = ar_title("يبقى 97,250 دينار", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
         left_col = rtl_stack(l_hero, l_rate, l_bar, l_rem, buff=0.20, aligned_edge=RIGHT)
 
@@ -780,7 +782,8 @@ class S81cGatewayCapMiniApp(ShotScene):
             is_percent=True,
             color=GOLD,
             width=4.50,
-            height=0.22,
+            height=0.14,
+            depth=0.12,
             label_size=SIZE.body,
             label_weight="Regular",
         )
@@ -796,9 +799,9 @@ class S81cGatewayCapMiniApp(ShotScene):
         l_head = ar_title("تطبيق مصغّر", size=SIZE.card_title, color=C.TEXT_LAVENDER, max_width=4.65, alignment="RIGHT", strict_single_line=True)
         l_brand_lbl = ar_title("SuperQi", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.20, alignment="RIGHT", strict_single_line=True, allow_latin=True)
         l_brand = brand_lockup(load_product_logo("superqi.png", height=0.48), l_brand_lbl, rtl=False, buff=0.20)
-        layer_gw = Prism(dimensions=[0.62, 0.22, 0.16], fill_color=TEAL, fill_opacity=0.94, stroke_width=0)
+        layer_gw = Prism(dimensions=[0.62, 0.14, 0.12], fill_color=TEAL, fill_opacity=0.94, stroke_width=0)
         layer_gw.set_shade_in_3d(False)
-        layer_pl = Prism(dimensions=[3.72, 0.22, 0.16], fill_color=VIOLET, fill_opacity=0.94, stroke_width=0)
+        layer_pl = Prism(dimensions=[3.72, 0.14, 0.12], fill_color=VIOLET, fill_opacity=0.94, stroke_width=0)
         layer_pl.set_shade_in_3d(False)
         stack_bar = rtl_row(layer_gw, layer_pl, buff=0.06)
         l_gw = ar_title(f"بوابة: {ar_numeric_expr('1%')}", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
@@ -1073,9 +1076,9 @@ class S81eQiMerchantChannels(ShotScene):
             brand_grp = rtl_row(logo_mob, h_mob, buff=0.24)
 
             bar_w = 4.65
-            track = Prism(dimensions=[bar_w, 0.18, 0.12], fill_color=PANEL_ALT, fill_opacity=0.95, stroke_width=0)
+            track = Prism(dimensions=[bar_w, 0.14, 0.10], fill_color=PANEL_ALT, fill_opacity=0.95, stroke_width=0)
             track.set_shade_in_3d(False)
-            fill = Prism(dimensions=[max(0.26, bar_w * bar_frac), 0.18, 0.18], fill_color=accent, fill_opacity=0.96, stroke_width=0)
+            fill = Prism(dimensions=[max(0.26, bar_w * bar_frac), 0.14, 0.14], fill_color=accent, fill_opacity=0.96, stroke_width=0)
             fill.set_shade_in_3d(False).align_to(track, RIGHT).match_y(track)
             bar_grp = VGroup(track, fill)
 

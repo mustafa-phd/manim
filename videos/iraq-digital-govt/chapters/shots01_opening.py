@@ -491,19 +491,19 @@ def _cost_vs_service_visual(width: float = 6.50):
 
     # Service-return equilibrium meter (LEFT side in RTL)
     meter_track = RoundedRectangle(
-        width=2.15, height=0.22, corner_radius=0.09,
-        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.86, stroke_color=TEAL, stroke_width=1.8,
+        width=2.15, height=0.15, corner_radius=0.06,
+        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.86, stroke_color=TEAL, stroke_width=1.4,
     )
     meter_return_fill = RoundedRectangle(
-        width=0.72, height=0.16, corner_radius=0.06,
+        width=0.72, height=0.11, corner_radius=0.04,
         fill_color=TEAL, fill_opacity=0.92, stroke_width=0,
     )
     meter_pivot = RoundedRectangle(
-        width=0.07, height=0.30, corner_radius=0.02,
+        width=0.05, height=0.22, corner_radius=0.02,
         fill_color=GOLD, fill_opacity=1.0, stroke_width=0,
     )
     meter_cost_fill = RoundedRectangle(
-        width=1.06, height=0.16, corner_radius=0.06,
+        width=1.06, height=0.11, corner_radius=0.04,
         fill_color=CORAL, fill_opacity=0.92, stroke_width=0,
     )
     meter_inner = VGroup(meter_return_fill, meter_pivot, meter_cost_fill).arrange(RIGHT, buff=0.05)
@@ -891,18 +891,18 @@ class S02NoLaw(ShotScene):
             unit_size=46,
             value_color=GOLD,
             unit_color=C.CREAM,
-            value_weight=BOLD,
+            value_weight=NORMAL,
             unit_weight=NORMAL,
             unit_max_width=5.40,
             buff=0.38,
             enforce_min_size=False,
         )
         bar_590_track = RoundedRectangle(
-            width=6.80, height=0.16, corner_radius=0.07,
+            width=6.80, height=0.13, corner_radius=0.055,
             fill_color=C.SURFACE_ELEVATED, fill_opacity=0.80, stroke_width=0,
         )
         bar_590_fill = RoundedRectangle(
-            width=6.35, height=0.16, corner_radius=0.07,
+            width=6.35, height=0.13, corner_radius=0.055,
             fill_color=GOLD, fill_opacity=0.95, stroke_width=0,
         ).align_to(bar_590_track, RIGHT)
         bar_590 = VGroup(bar_590_track, bar_590_fill)
@@ -921,11 +921,11 @@ class S02NoLaw(ShotScene):
             enforce_min_size=False,
         )
         bar_76_track = RoundedRectangle(
-            width=6.80, height=0.14, corner_radius=0.06,
+            width=6.80, height=0.11, corner_radius=0.045,
             fill_color=C.SURFACE_ELEVATED, fill_opacity=0.80, stroke_width=0,
         )
         bar_76_fill = RoundedRectangle(
-            width=1.15, height=0.14, corner_radius=0.06,
+            width=1.15, height=0.11, corner_radius=0.045,
             fill_color=SKY, fill_opacity=0.95, stroke_width=0,
         ).align_to(bar_76_track, RIGHT)
         bar_76 = VGroup(bar_76_track, bar_76_fill)

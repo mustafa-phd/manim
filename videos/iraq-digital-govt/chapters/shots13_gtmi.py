@@ -217,8 +217,9 @@ class S102GtmiRecall(ShotScene):
             ],
             max_value=100.0,
             width=4.90,
-            bar_height=0.20,
-            row_buff=0.16,
+            bar_height=0.14,
+            depth=0.12,
+            row_buff=0.18,
             label_size=38,
             label_weight="Regular",
         )
@@ -290,7 +291,8 @@ class S102bCore60(ShotScene):
             ],
             max_value=100.0,
             width=6.45,
-            bar_height=0.22,
+            bar_height=0.14,
+            depth=0.12,
             row_buff=0.24,
             label_size=38,
             label_weight="Regular",
@@ -358,7 +360,8 @@ class S103Services64(ShotScene):
             value_text="63.9 / 100",
             color=C.TEAL_LIGHT,
             width=10.8,
-            height=0.36,
+            height=0.14,
+            depth=0.12,
             label_size=38,
             label_weight="Regular",
         )
@@ -622,8 +625,9 @@ class S106CoreAndTotal(ShotScene):
             ],
             max_value=100.0,
             width=4.90,
-            bar_height=0.20,
-            row_buff=0.16,
+            bar_height=0.14,
+            depth=0.12,
+            row_buff=0.18,
             label_size=38,
             label_weight="Regular",
         )
@@ -678,8 +682,9 @@ class S107RealProblem(ShotScene):
             ],
             max_value=100.0,
             width=4.75,
-            bar_height=0.20,
-            row_buff=0.16,
+            bar_height=0.14,
+            depth=0.12,
+            row_buff=0.18,
             label_size=38,
             label_weight="Regular",
         )
@@ -698,7 +703,7 @@ class S107RealProblem(ShotScene):
             strict_single_line=True,
         )
         diag_rule = _accent_rule(1.8, GOLD)
-        gap_meter = _mini_meter(0.31, CORAL, width=4.35, height=0.16)
+        gap_meter = _mini_meter(0.31, CORAL, width=4.35, height=0.12)
         diag_body = ar_title(
             "الممكنات والمشاركة هما الفجوة",
             size=SIZE.body,
@@ -764,8 +769,9 @@ class S108SaudiJordan(ShotScene):
             ],
             max_value=100.0,
             width=10.8,
-            bar_height=0.20,
-            row_buff=0.10,
+            bar_height=0.14,
+            depth=0.12,
+            row_buff=0.14,
             label_size=38,
             label_weight="Regular",
         )

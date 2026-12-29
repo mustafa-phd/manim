@@ -1799,8 +1799,9 @@ def counter_num(
     group_with_commas: bool = False,
     size: int = 62,
     color: str = C.GOLD,
+    weight: str | None = "NORMAL",
 ):
-    """LaTeX-free DecimalNumber backed by bold Noto Kufi Arabic `Text` for live animated counters."""
+    """LaTeX-free DecimalNumber backed by Noto Kufi Arabic `Text` for live animated counters."""
     from components.arabic import ar_decimal_number
 
     return ar_decimal_number(
@@ -1809,6 +1810,7 @@ def counter_num(
         group_with_commas=group_with_commas,
         size=size,
         color=color,
+        weight=weight,
     )
 
 

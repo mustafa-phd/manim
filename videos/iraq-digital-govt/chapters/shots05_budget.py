@@ -520,8 +520,8 @@ class S33bHalfOilDay(ShotScene):
 
         # Concrete Visual Object on RIGHT: 24-Hour Oil Export Clock Dial
         dial_bg = Circle(radius=1.08, fill_color=_SURFACE_DARK, fill_opacity=0.92, stroke_color=GOLD, stroke_width=2.0)
-        half_arc = Arc(radius=0.88, start_angle=math.pi / 2.0, angle=-math.pi, stroke_color=TEAL, stroke_width=4.8, stroke_opacity=0.88)
-        tax_arc = Arc(radius=0.88, start_angle=math.pi / 2.0, angle=-math.pi * (84.0 / 114.0), stroke_color=SKY, stroke_width=4.8, stroke_opacity=0.95)
+        half_arc = Arc(radius=0.88, start_angle=math.pi / 2.0, angle=-math.pi, stroke_color=TEAL, stroke_width=3.6, stroke_opacity=0.88)
+        tax_arc = Arc(radius=0.88, start_angle=math.pi / 2.0, angle=-math.pi * (84.0 / 114.0), stroke_color=SKY, stroke_width=3.6, stroke_opacity=0.95)
         ticks = VGroup()
         for h in range(12):
             ang = math.pi / 2.0 - h * (2.0 * math.pi / 12.0)

@@ -335,7 +335,8 @@ class S68Merged2015(ShotScene):
             is_percent=False,
             color=C.TEAL_LIGHT,
             width=6.40,
-            height=0.20,
+            height=0.14,
+            depth=0.12,
             label_size=SIZE.body,
             label_weight="Regular",
         )
@@ -693,7 +694,8 @@ class S72Protests(ShotScene):
             is_percent=False,
             color=C.GOLD_LIGHT,
             width=5.20,
-            height=0.18,
+            height=0.14,
+            depth=0.12,
             label_size=36,
         )
         l_body = ar_title("ضياع المخصصات", size=SIZE.body, color=SOFT, max_width=5.4, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
@@ -790,7 +792,8 @@ class S73PmGuarantee(ShotScene):
             is_percent=False,
             color="#FFC8D4",
             width=6.30,
-            height=0.20,
+            height=0.14,
+            depth=0.12,
             label_size=SIZE.body,
             label_weight="Regular",
         )

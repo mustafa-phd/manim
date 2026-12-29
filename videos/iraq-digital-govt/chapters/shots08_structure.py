@@ -306,14 +306,14 @@ class S55SevenDirectorates(ShotScene):
         for _name, count, col, _items in sector_specs:
             span = -2.0 * math.pi * (count / 7.0)
             sec = AnnularSector(
-                inner_radius=0.94,
+                inner_radius=1.12,
                 outer_radius=1.46,
                 angle=span * 0.94,
                 start_angle=start_a + span * 0.03,
                 fill_color=col,
                 fill_opacity=0.86,
                 stroke_color=PANEL_BG,
-                stroke_width=3.0,
+                stroke_width=2.0,
             )
             wheel_arcs.add(sec)
             for k in range(count):
@@ -342,7 +342,7 @@ class S55SevenDirectorates(ShotScene):
         _label_colors = {TEAL: C.TEAL_LIGHT, SKY: "#B8E6FF", CORAL: "#FFD6DE"}
         for name, count, col, items in sector_specs:
             bar_w = 0.72 * count
-            prism = Prism(dimensions=[bar_w, 0.30, 0.24], fill_color=col, fill_opacity=0.94, stroke_width=0)
+            prism = Prism(dimensions=[bar_w, 0.16, 0.14], fill_color=col, fill_opacity=0.94, stroke_width=0)
             prism.set_shade_in_3d(False)
             pillar_prisms.append(prism)
             h_lbl = ar_title(name, size=SIZE.card_title, color=_label_colors[col], max_width=2.6, alignment="RIGHT", strict_single_line=True)
@@ -569,7 +569,7 @@ class S57TransferScope(ShotScene):
             [l_pan.get_center()[0], beam_y, 0.0],
             [r_pan.get_center()[0], beam_y, 0.0],
             color=GOLD,
-            stroke_width=5.5,
+            stroke_width=3.6,
         )
         pivot = Circle(arc_center=beam.get_center(), radius=0.15, color=GOLD, fill_color=PANEL_BG, fill_opacity=1.0, stroke_width=3.5)
         chain_r = Line(beam.get_right(), r_anchor.get_top(), color=GOLD, stroke_width=3.0, stroke_opacity=0.88)

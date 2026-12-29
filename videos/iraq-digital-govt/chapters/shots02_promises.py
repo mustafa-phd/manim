@@ -557,11 +557,13 @@ class S11Counting(ShotScene):
             ],
             max_value=1048.0,
             width=6.05,
-            bar_height=0.34,
-            row_buff=0.40,
+            bar_height=0.14,
+            depth=0.12,
+            row_buff=0.34,
             label_size=28,
             label_weight=NORMAL,
             label_color=C.CREAM,
+            value_weight=NORMAL,
         )
         paper_gauge = gauge_rtl(
             43.6,
@@ -570,9 +572,10 @@ class S11Counting(ShotScene):
             value_text="43.6%",
             is_percent=True,
             radius=1.54,
-            stroke_width=22.0,
+            stroke_width=14.0,
             color="#FFD6DE",
-            value_size=56,
+            value_size=54,
+            value_weight=NORMAL,
             label_size=28,
             label_weight=NORMAL,
             label_color=C.CREAM,
@@ -805,17 +808,17 @@ class S12Total1048(ShotScene):
         paper_w = usable_w * (457.0 / 1048.0)
         elec_w = usable_w - paper_w
         seg_paper = RoundedRectangle(
-            corner_radius=0.09,
+            corner_radius=0.06,
             width=paper_w,
-            height=0.22,
+            height=0.14,
             fill_color="#FFD6DE",
             fill_opacity=0.95,
             stroke_width=0,
         )
         seg_elec = RoundedRectangle(
-            corner_radius=0.09,
+            corner_radius=0.06,
             width=elec_w,
-            height=0.22,
+            height=0.14,
             fill_color=C.TEAL_LIGHT,
             fill_opacity=0.95,
             stroke_width=0,
@@ -1409,15 +1412,15 @@ def _build_pos_terminal_visual() -> VGroup:
 
     # Cash-to-Zero horizontal gauge bar beneath the card: accurate 0% empty track + zero origin marker
     m_track = RoundedRectangle(
-        corner_radius=0.08,
+        corner_radius=0.06,
         width=2.54,
-        height=0.28,
+        height=0.16,
         fill_color="#2A1426",
         fill_opacity=0.95,
         stroke_color=coral_c,
-        stroke_width=1.8,
+        stroke_width=1.4,
     )
-    m_zero_mark = Rectangle(width=0.07, height=0.38, fill_color=gold_c, fill_opacity=1.0, stroke_width=0)
+    m_zero_mark = Rectangle(width=0.05, height=0.26, fill_color=gold_c, fill_opacity=1.0, stroke_width=0)
     m_zero_mark.align_to(m_track, RIGHT).match_y(m_track)
     m_zero = shot_bignum("0%", size=42, color=C.CREAM)
     meter = VGroup(m_zero, VGroup(m_track, m_zero_mark)).arrange(DOWN, buff=0.14)
@@ -1653,9 +1656,10 @@ class S17Cash94(ShotScene):
             value_text=f"{CASH_OUTSIDE_BANKS_PERCENT}%",
             is_percent=True,
             radius=1.74,
-            stroke_width=22.0,
+            stroke_width=14.0,
             color="#FFD6DE",
-            value_size=56,
+            value_size=54,
+            value_weight=NORMAL,
             label_size=28,
             label_weight=NORMAL,
             label_color=C.CREAM,
@@ -1667,11 +1671,13 @@ class S17Cash94(ShotScene):
             ],
             max_value=100.0,
             width=6.00,
-            bar_height=0.30,
+            bar_height=0.14,
+            depth=0.12,
             row_buff=0.26,
             label_size=27,
             label_weight=NORMAL,
             label_color=C.CREAM,
+            value_weight=NORMAL,
             is_percent=True,
         )
         cash_icons = VGroup(

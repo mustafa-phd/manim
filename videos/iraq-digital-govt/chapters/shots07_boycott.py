@@ -188,8 +188,9 @@ class S45BoycottBlocs(ShotScene):
             ],
             max_value=8.0,
             width=5.85,
-            bar_height=0.26,
-            row_buff=0.34,
+            bar_height=0.14,
+            depth=0.12,
+            row_buff=0.30,
             label_size=38,
         )
         for _row in bars.rows:
@@ -417,8 +418,9 @@ class S47Attendance261(ShotScene):
             ],
             max_value=329.0,
             width=11.10,
-            bar_height=0.22,
-            row_buff=0.14,
+            bar_height=0.14,
+            depth=0.12,
+            row_buff=0.16,
             label_size=38,
             is_percent=True,
         )
@@ -487,7 +489,8 @@ class S48BoycottersVsAbsent(ShotScene):
             ],
             max_value=68.0,
             width=11.10,
-            bar_height=0.24,
+            bar_height=0.14,
+            depth=0.12,
             row_buff=0.22,
             label_size=38,
         )
@@ -952,7 +955,8 @@ class S52bStaff300to600(ShotScene):
             ],
             max_value=float(RESEARCH_AUTHORITY_STAFF_APPROX),
             width=11.10,
-            bar_height=0.20,
+            bar_height=0.14,
+            depth=0.12,
             row_buff=0.22,
             label_size=28,
         )
@@ -1419,13 +1423,13 @@ class S53CArticle19Retain80(ShotScene):
         gauge = radial_gauge_3d(
             0.80,
             outer_radius=1.78,
-            inner_radius=1.24,
-            depth=0.36,
+            inner_radius=1.48,
+            depth=0.22,
             color=GOLD,
             track_color="#3A2468",
             center_label="80%",
             subtitle="يحتفظون بها",
-            label_size=64,
+            label_size=62,
             subtitle_size=28,
             tilt_deg=(18.0, 0.0),
         )
@@ -1439,9 +1443,9 @@ class S53CArticle19Retain80(ShotScene):
         p2 = _ch07_bullet_line("للمحافظين والوزراء", TEAL, max_width=6.0, size=28)
 
         # Animated 80% retain vs 20% treasury flow bar
-        bar_bg = RoundedRectangle(corner_radius=0.08, width=5.8, height=0.30, fill_color="#2A1C4E", fill_opacity=0.90, stroke_color=GOLD, stroke_width=1.6, stroke_opacity=0.55)
-        bar_80 = RoundedRectangle(corner_radius=0.08, width=5.8 * 0.80, height=0.30, fill_color=GOLD, fill_opacity=0.95, stroke_width=0).align_to(bar_bg, RIGHT)
-        bar_20 = RoundedRectangle(corner_radius=0.08, width=5.8 * 0.18, height=0.30, fill_color=TEAL, fill_opacity=0.88, stroke_width=0).align_to(bar_bg, LEFT)
+        bar_bg = RoundedRectangle(corner_radius=0.06, width=5.8, height=0.16, fill_color="#2A1C4E", fill_opacity=0.90, stroke_color=GOLD, stroke_width=1.4, stroke_opacity=0.55)
+        bar_80 = RoundedRectangle(corner_radius=0.06, width=5.8 * 0.80, height=0.16, fill_color=GOLD, fill_opacity=0.95, stroke_width=0).align_to(bar_bg, RIGHT)
+        bar_20 = RoundedRectangle(corner_radius=0.06, width=5.8 * 0.18, height=0.16, fill_color=TEAL, fill_opacity=0.88, stroke_width=0).align_to(bar_bg, LEFT)
         flow_ln = Line(bar_80.get_right() + LEFT * 0.08, bar_80.get_left() + RIGHT * 0.08, stroke_opacity=0)
         flow_pkts = _ch07_attach_flow_packets(self, flow_ln, color=CREAM, count=3, radius=0.05, speed=0.58)
         split_bar = VGroup(bar_bg, bar_80, bar_20, flow_ln, flow_pkts)
@@ -1518,7 +1522,8 @@ class S53DTax20CancelledVs10(ShotScene):
             ],
             max_value=100.0,
             width=11.10,
-            bar_height=0.22,
+            bar_height=0.14,
+            depth=0.12,
             row_buff=0.22,
             label_size=28,
             is_percent=True,

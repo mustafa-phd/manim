@@ -345,7 +345,7 @@ def _compose_bidi_numeric(s, size, safe_color, *, bg=None, weight=None):
     return _num_markup(s, size=eff_size, color=safe_color, weight=weight)
 
 
-def num(text, size=44, color=C.TEXT, bg=C.BG, *, weight=None):
+def num(text, size=44, color=C.TEXT, bg=C.BG, *, weight="NORMAL"):
     """Latin digits/symbols in Noto Kufi Arabic via components.arabic; '%', ranges, inequalities, and signs use BiDi-immune VGroups."""
     safe_color = _text_color(color, bg) if bg is not None else color
     eff_size = max(float(size), float(MIN_FONT_SIZE))
@@ -380,7 +380,7 @@ def big(text, size=84, color=CREAM, shadow=False, bg=None, alignment="RIGHT", we
     return ar(text, size=size, color=safe_color, allow_latin=allow, alignment=alignment, **kw)
 
 
-def bignum(text, size=200, color=GOLD, shadow=False, bg=C.BG, *, weight=None):
+def bignum(text, size=200, color=GOLD, shadow=False, bg=C.BG, *, weight="NORMAL"):
     """Hero numeral with thousands-comma lift, >=24pt floor, and BiDi-immune %, ranges, inequalities, and signs."""
     safe_color = _text_color(color, bg) if bg is not None else color
     eff_size = max(float(size), float(MIN_FONT_SIZE))
@@ -407,7 +407,7 @@ def _pct_stroke_scale(weight) -> float:
     return 1.0
 
 
-def pct_mark(height, color=GOLD, bg=C.BG, *, weight=None):
+def pct_mark(height, color=GOLD, bg=C.BG, *, weight="NORMAL"):
     """Drawn geometric % sign immune to BiDi glyph reordering."""
     safe_color = _text_color(color, bg) if bg is not None else color
     scale = _pct_stroke_scale(weight)
@@ -418,7 +418,7 @@ def pct_mark(height, color=GOLD, bg=C.BG, *, weight=None):
     return VGroup(slash, top, bot)
 
 
-def pct_num(text, size=138, color=GOLD, bg=C.BG, *, weight=None):
+def pct_num(text, size=138, color=GOLD, bg=C.BG, *, weight="NORMAL"):
     """BiDi-immune percentage in natural reading order: digits LEFT, `%` RIGHT (`0%`, never `%0`)."""
     safe_color = _text_color(color, bg) if bg is not None else color
     s = normalize_numerals(str(text)).strip()
@@ -450,17 +450,17 @@ def pct_num(text, size=138, color=GOLD, bg=C.BG, *, weight=None):
     return grp
 
 
-def _render_metric_value(value, size, color, *, is_percent=False, bg=C.BG):
+def _render_metric_value(value, size, color, *, is_percent=False, bg=C.BG, weight="NORMAL"):
     """Render a KPI/stat numeric or Arabic value with BiDi-immune percentage & Arabic shaping support."""
     val_str = str(value).strip()
     use_pct = is_percent or ("%" in val_str) or ("٪" in val_str)
     has_arabic = any("\u0600" <= ch <= "\u06ff" for ch in val_str)
     safe_pt = max(MIN_FONT_SIZE, int(size))
     if use_pct:
-        return pct_num(val_str, size=safe_pt, color=color, bg=bg)
+        return pct_num(val_str, size=safe_pt, color=color, bg=bg, weight=weight)
     if has_arabic:
-        return big(val_str, size=safe_pt, color=color, bg=bg)
-    return bignum(val_str, size=safe_pt, color=color, bg=bg)
+        return big(val_str, size=safe_pt, color=color, bg=bg, weight=weight)
+    return bignum(val_str, size=safe_pt, color=color, bg=bg, weight=weight)
 
 
 def atomic_icon_text_row(
@@ -580,7 +580,7 @@ def build_inline_metric_unit(
     unit_size=None,
     value_color=GOLD,
     unit_color=None,
-    value_weight=None,
+    value_weight="NORMAL",
     unit_weight=None,
     aligned_edge=None,
     max_width=None,
@@ -629,7 +629,9 @@ def build_inline_metric_unit(
             weight=value_weight,
         )
     else:
-        val_mob = _render_metric_value(clean_val, val_pt, safe_val_color, is_percent=is_percent, bg=eff_bg)
+        val_mob = _render_metric_value(
+            clean_val, val_pt, safe_val_color, is_percent=is_percent, bg=eff_bg, weight=value_weight
+        )
 
     unit_mob = None
     if clean_unit:
