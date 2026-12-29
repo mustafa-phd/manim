@@ -13,6 +13,7 @@ import array
 import base64
 import binascii
 import concurrent.futures
+import contextlib
 import copy
 import functools
 import hashlib
@@ -37,7 +38,7 @@ _DEFAULT_URLLIB_URLOPEN = urllib.request.urlopen
 import warnings
 import wave
 from collections import OrderedDict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from fractions import Fraction
 from pathlib import Path
 
@@ -207,6 +208,14 @@ MIX_FORMAT_FILTER = (
     "aformat=sample_fmts=fltp:channel_layouts=stereo"
 )
 PEAK_LIMITER_FILTER = "alimiter=limit=0.8913:attack=5:release=50:level=disabled"
+# Pre-mix safety limiter (-3.0 dBFS, 10^(-3/20) ~= 0.7079) keeping voice peaks below -2.8 dBTP before loudnorm
+PREMIX_SAFETY_LIMITER_FILTER = "alimiter=limit=0.7079:attack=5:release=50:level=disabled"
+# Lossy AAC-LC delivery true-peak headroom (-1.5 dBTP, 10^(-1.5/20) ~= 0.8414) to prevent inter-sample overshoot
+AAC_TRUE_PEAK_HEADROOM_DB = -1.5
+AAC_PEAK_LIMITER_FILTER = "alimiter=limit=0.8414:attack=5:release=50:level=disabled"
+DEFAULT_TENSION_SWELL_DB = 2.5
+DEFAULT_TENSION_SEGMENTS_PER_STAGE = 20
+MAX_INLINE_FILTER_COMPLEX_CHARS = 16384
 # Minimum duration (s) for EBU R128 400 ms momentary loudness window & 3.0 s short-term stem window
 MIN_LOUDNORM_DURATION_S = 0.4
 LOUDNORM_SHORT_CLIP_PAD_S = 0.45
@@ -245,6 +254,20 @@ TENSION_SFX_PRESETS = frozenset({
     "alert",
     "stinger",
     "payoff_stinger",
+    "sub_drop",
+})
+_TENSION_RISER_PRESETS = frozenset({
+    "riser",
+    "loop_bridge_riser",
+    "tension_swell",
+    "tension_riser",
+})
+_TENSION_IMPACT_PRESETS = frozenset({
+    "alert",
+    "stinger",
+    "payoff_stinger",
+    "hero_pop",
+    "sub_drop",
 })
 
 _PRESET_SYNTH_ALIASES = {
@@ -1752,14 +1775,92 @@ def _render_sfx_bus_stem(
         "-ac", str(DUBBING_STEM_CHANNELS),
         _safe_ffmpeg_io_path(out_wav, label="out_wav"),
     ])
-    run_subprocess(cmd, check=True, on_error="raise", timeout=timeout)
+    with ffmpeg_filter_script_cmd(cmd) as exec_cmd:
+        run_subprocess(exec_cmd, check=True, on_error="raise", timeout=timeout)
+
+
+@contextlib.contextmanager
+def ffmpeg_filter_script_cmd(
+    cmd: Sequence[str],
+    *,
+    max_inline_chars: int = MAX_INLINE_FILTER_COMPLEX_CHARS,
+) -> Iterator[list[str]]:
+    """Replace an oversized inline `-filter_complex` argument with a temporary
+    `-filter_complex_script` file and guarantee cleanup in `finally`."""
+    cmd_list = list(cmd)
+    tmp_script: Path | None = None
+    try:
+        if "-filter_complex" in cmd_list:
+            idx = cmd_list.index("-filter_complex")
+            if idx + 1 < len(cmd_list) and len(cmd_list[idx + 1]) > max_inline_chars:
+                fd, tmp_name = tempfile.mkstemp(prefix="ffmpeg_fc_", suffix=".txt")
+                tmp_script = Path(tmp_name)
+                try:
+                    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                        fh.write(cmd_list[idx + 1])
+                except Exception:
+                    tmp_script.unlink(missing_ok=True)
+                    raise
+                cmd_list[idx] = "-filter_complex_script"
+                cmd_list[idx + 1] = str(tmp_script)
+        yield cmd_list
+    finally:
+        if tmp_script is not None:
+            tmp_script.unlink(missing_ok=True)
+
+
+def _has_tension_cues(tension_events: Sequence[Mapping] | None) -> bool:
+    """Return True if any event in `tension_events` matches a registered tension riser or impact preset."""
+    if not tension_events:
+        return False
+    for ev in tension_events:
+        preset_key = _normalize_preset_key(
+            str(ev.get("preset") or ev.get("type") or ""),
+            file_hint=str(ev.get("file") or ""),
+        )
+        if preset_key in TENSION_SFX_PRESETS or preset_key in _TENSION_IMPACT_PRESETS:
+            return True
+    return False
+
+
+def resolve_music_headroom_db(
+    *,
+    requested_music_db: float | None = None,
+    has_sfx: bool = False,
+    tension_events: Sequence[Mapping] | None = None,
+    wcag_headroom_db: float | None = WCAG_BG_HEADROOM_DB,
+    swell_db: float = DEFAULT_TENSION_SWELL_DB,
+) -> tuple[float, float | None, float | None]:
+    """Unified music bed headroom resolver shared across main, profile, and M&E exports.
+
+    Returns ``(eff_music_db, per_stem_ceiling_db, ceiling_db)``. Whenever tension cues are
+    present, explicitly reserves ``swell_db`` below ``per_stem_ceiling_db`` (e.g. ``-26.0 dB``
+    when combined with SFX under WCAG 2.2 SC 1.4.7 ``-20.0 dB`` ceiling and ``+2.5 dB`` swells)
+    so tension swells preserve ``max_mod > 1.0`` without exceeding combined ``-20.0 dB``."""
+    if wcag_headroom_db is None:
+        base_req = WCAG_BG_HEADROOM_DB if requested_music_db is None else requested_music_db
+        return _validate_gain_db(base_req, label="music_db"), None, None
+
+    ceiling_db = _validate_gain_db(wcag_headroom_db, label="wcag_headroom_db")
+    per_stem_ceiling_db = (
+        max(MIN_GAIN_DB, ceiling_db + WCAG_COMBINED_STEM_OFFSET_DB)
+        if has_sfx
+        else ceiling_db
+    )
+    swell_reserve = max(0.0, float(swell_db)) if _has_tension_cues(tension_events) else 0.0
+    swell_safe_base_db = max(MIN_GAIN_DB, per_stem_ceiling_db - swell_reserve)
+    if requested_music_db is None:
+        eff_music_db = swell_safe_base_db
+    else:
+        eff_music_db = min(_validate_gain_db(requested_music_db, label="music_db"), swell_safe_base_db)
+    return eff_music_db, per_stem_ceiling_db, ceiling_db
 
 
 def build_tension_ducking_filter(
     tension_events: Sequence[Mapping] | None,
     *,
     base_db: float = WCAG_BG_HEADROOM_DB,
-    swell_db: float = 2.5,
+    swell_db: float = DEFAULT_TENSION_SWELL_DB,
     dip_db: float = -5.5,
     swell_window_s: float = 1.0,
     dip_window_s: float = 0.45,
@@ -1767,11 +1868,11 @@ def build_tension_ducking_filter(
     release_s: float = 0.08,
     wcag_ceiling_db: float | None = None,
     coalesce_gap_s: float = 0.35,
-    max_segments: int = 32,
+    segments_per_stage: int = DEFAULT_TENSION_SEGMENTS_PER_STAGE,
 ) -> str:
-    """Build a click-free dynamic FFmpeg `volume` filter expression that smoothly ramps
-    the music bed around SFX tension peaks using coalesced segment-level linear envelopes
-    (zero instantaneous volume steps and bounded expression size even for 142+ cues)."""
+    """Build a click-free, multi-stage FFmpeg `volume` filter chain that smoothly ramps
+    the music bed around SFX tension peaks using fixed local coalescing (zero global cap or
+    gap-doubling) partitioned into chained `volume` stages (16–24 segments/stage)."""
     base_val = _validate_gain_db(base_db, label="base_db")
     if wcag_ceiling_db is not None:
         base_val = min(base_val, _validate_gain_db(wcag_ceiling_db, label="wcag_ceiling_db"))
@@ -1784,17 +1885,13 @@ def build_tension_ducking_filter(
     swell_delta = swell_gain - 1.0
     dip_delta = dip_gain - 1.0
 
-    riser_presets = {"riser", "loop_bridge_riser", "tension_swell", "tension_riser"}
-    impact_presets = {"alert", "stinger", "payoff_stinger", "hero_pop"}
-
     sw_win = max(0.1, float(swell_window_s))
     dp_win = max(0.1, float(dip_window_s))
     atk_req = max(0.005, float(attack_s))
     rel_req = max(0.005, float(release_s))
     gap_merge = max(0.0, float(coalesce_gap_s))
-    seg_limit = max(1, int(max_segments))
+    stage_size = max(1, int(segments_per_stage))
 
-    # Extract and sort valid tension windows into coalesced swell & dip segments
     raw_swells: list[tuple[float, float]] = []
     raw_dips: list[tuple[float, float]] = []
     for idx, ev in enumerate(tension_events):
@@ -1802,10 +1899,10 @@ def build_tension_ducking_filter(
             str(ev.get("preset") or ev.get("type") or ""),
             file_hint=str(ev.get("file") or ""),
         )
-        if preset_key not in TENSION_SFX_PRESETS and preset_key not in impact_presets:
+        if preset_key not in TENSION_SFX_PRESETS and preset_key not in _TENSION_IMPACT_PRESETS:
             continue
         t0 = _validate_timestamp(ev.get("t", ev.get("time_s", 0.0)), label=f"tension_events[{idx}].t")
-        if preset_key in riser_presets:
+        if preset_key in _TENSION_RISER_PRESETS:
             t_peak = round(t0 + sw_win, 3)
             t_dip_end = round(t_peak + dp_win, 3)
             raw_swells.append((round(t0, 3), t_peak))
@@ -1833,23 +1930,6 @@ def build_tension_ducking_filter(
     swells = _coalesce_windows(raw_swells, gap_merge)
     dips = _coalesce_windows(raw_dips, gap_merge)
 
-    # Bound total segment count cleanly if an episode has dense cues across many chapters
-    while (len(swells) + len(dips)) > seg_limit:
-        gap_merge = max(0.5, gap_merge * 2.0)
-        swells = _coalesce_windows(swells, gap_merge)
-        dips = _coalesce_windows(dips, gap_merge)
-        if gap_merge > 30.0:
-            # Uniformly stride remaining windows if still above cap
-            budget_sw = max(1, min(len(swells), seg_limit // 2)) if swells else 0
-            budget_dp = max(0, seg_limit - budget_sw)
-            if len(swells) > budget_sw and budget_sw > 0:
-                step = len(swells) / budget_sw
-                swells = [swells[int(i * step)] for i in range(budget_sw)]
-            if len(dips) > budget_dp and budget_dp > 0:
-                step = len(dips) / budget_dp
-                dips = [dips[int(i * step)] for i in range(budget_dp)]
-            break
-
     def _ramped_trapezoid(t_start: float, t_end: float, delta: float, atk: float, rel: float) -> str:
         dur = max(0.02, t_end - t_start)
         eff_atk = max(0.005, min(atk, dur * 0.45))
@@ -1859,29 +1939,38 @@ def build_tension_ducking_filter(
             f"{delta:.4f}*min(1,min((t-{t_start:.3f})/{eff_atk:.3f},({t_end:.3f}-t)/{eff_rel:.3f})),0)"
         )
 
-    terms: list[str] = ["1.0"]
+    timed_terms: list[tuple[float, float, str]] = []
     for t_s, t_e in swells:
         dur = max(0.02, t_e - t_s)
         sw_rel = max(0.01, min(atk_req, dur * 0.2))
         sw_rise = max(0.02, dur - sw_rel)
-        terms.append(
+        timed_terms.append((
+            t_s,
+            t_e,
             f"if(between(t,{t_s:.3f},{t_e:.3f}),"
-            f"{swell_delta:.4f}*min(1,min((t-{t_s:.3f})/{sw_rise:.3f},({t_e:.3f}-t)/{sw_rel:.3f})),0)"
-        )
+            f"{swell_delta:.4f}*min(1,min((t-{t_s:.3f})/{sw_rise:.3f},({t_e:.3f}-t)/{sw_rel:.3f})),0)",
+        ))
     for t_s, t_e in dips:
-        terms.append(_ramped_trapezoid(t_s, t_e, dip_delta, atk_req, rel_req))
+        timed_terms.append((t_s, t_e, _ramped_trapezoid(t_s, t_e, dip_delta, atk_req, rel_req)))
 
-    if len(terms) == 1:
+    if not timed_terms:
         return f"volume={base_val:.2f}dB"
+
+    timed_terms.sort(key=lambda item: (item[0], item[1]))
 
     max_mod = 2.0
     if wcag_ceiling_db is not None:
         max_mod = min(max_mod, 10.0 ** ((float(wcag_ceiling_db) - base_val) / 20.0))
         max_mod = max(0.15, max_mod)
 
-    mod_expr = "+".join(terms)
-    expr = f"{base_lin:.6f}*max(0.15,min({max_mod:.4f},{mod_expr}))"
-    return f"volume='{expr}':eval=frame"
+    stages: list[str] = []
+    for start_idx in range(0, len(timed_terms), stage_size):
+        chunk_terms = ["1.0", *(term for _, _, term in timed_terms[start_idx:start_idx + stage_size])]
+        mod_expr = "+".join(chunk_terms)
+        clamped_mod = f"max(0.15,min({max_mod:.4f},{mod_expr}))"
+        expr = f"{base_lin:.6f}*{clamped_mod}" if start_idx == 0 else clamped_mod
+        stages.append(f"volume='{expr}':eval=frame")
+    return ",".join(stages)
 
 
 def build_dynamic_ducked_mix_cmd(
@@ -1891,7 +1980,8 @@ def build_dynamic_ducked_mix_cmd(
     duration: float,
     music_path: str | Path | None = None,
     sounds: Sequence[Mapping] | None = None,
-    music_db: float = -22.0,
+    music_db: float | None = None,
+    voice_align_db: float = 0.0,
     base_dir: str | Path | None = None,
     voice_base_dir: str | Path | None | object = _UNSET_BASE_DIR,
     wcag_headroom_db: float | None = WCAG_BG_HEADROOM_DB,
@@ -1899,10 +1989,10 @@ def build_dynamic_ducked_mix_cmd(
     voice_pcm: bool = False,
     tts_mastering: bool = False,
 ) -> list[str]:
-    """Build a float32 FFmpeg mix command combining voiceover sidechain compression,
-    click-free tension-synced music bed modulation, WCAG 2.2 SC 1.4.7 (-20 dB) combined
-    background headroom enforcement (preventing music + SFX summation from exceeding -20 dB),
-    deduplicated SFX inputs via `asplit`, raw PCM ingest flags when needed, and -1.0 dBFS peak limiting."""
+    """Build a float32 FFmpeg mix command combining pre-mix voice alignment, voiceover
+    sidechain compression, click-free staged tension-synced music bed modulation, unified
+    WCAG 2.2 SC 1.4.7 (-20 dB) swell-aware background headroom enforcement, deduplicated
+    SFX inputs via `asplit`, raw PCM ingest flags when needed, and -1.0 dBFS peak limiting."""
     eff_voice_base = base_dir if voice_base_dir is _UNSET_BASE_DIR else voice_base_dir
     v_path = _validate_safe_path(voice_path, label="voice_path", base_dir=eff_voice_base)
     o_path = _validate_safe_path(out_wav, label="out_wav", base_dir=base_dir)
@@ -1911,18 +2001,12 @@ def build_dynamic_ducked_mix_cmd(
     if not math.isfinite(dur) or dur <= 0.0:
         raise ValueError(f"duration must be finite and > 0, got {duration!r}")
     cue_list = list(sounds or ())
-    eff_music_db = _validate_gain_db(music_db, label="music_db")
-    if wcag_headroom_db is not None:
-        ceiling_db = _validate_gain_db(wcag_headroom_db, label="wcag_headroom_db")
-        per_stem_ceiling_db = (
-            max(MIN_GAIN_DB, ceiling_db + WCAG_COMBINED_STEM_OFFSET_DB)
-            if (m_path is not None and cue_list)
-            else ceiling_db
-        )
-        eff_music_db = min(eff_music_db, per_stem_ceiling_db)
-    else:
-        ceiling_db = None
-        per_stem_ceiling_db = None
+    eff_music_db, per_stem_ceiling_db, ceiling_db = resolve_music_headroom_db(
+        requested_music_db=music_db,
+        has_sfx=(m_path is not None and bool(cue_list)),
+        tension_events=cue_list if m_path is not None else None,
+        wcag_headroom_db=wcag_headroom_db,
+    )
 
     mix_fmt = _mix_format_filter(use_soxr=use_soxr)
     pcm_input_args = _raw_pcm_ffmpeg_input_args() if _is_raw_pcm_input(v_path, voice_pcm=voice_pcm) else []
@@ -1933,15 +2017,14 @@ def build_dynamic_ducked_mix_cmd(
     ]
     graph: list[str] = []
     bg_labels: list[str] = []
-    # Pad voiceover to full video duration before asplit so sidechaincompress never truncates outro music.
-    # Apply TTS voice EQ/de-essing/dynamics ONLY (include_loudnorm=False) to the dry voice bus [0:a]
-    # BEFORE mixing with music/SFX so downstream mastering runs strictly 2-pass linear loudnorm
-    # (never triple loudnorm, and never single-pass dynamic loudnorm on digital silence).
-    if tts_mastering:
-        voice_prep = build_tts_mastering_filter(use_soxr=use_soxr, include_loudnorm=False)
-        voice_pad = f"{voice_prep},apad=whole_dur={dur:.6f},atrim=0:{dur:.6f}"
-    else:
-        voice_pad = f"{mix_fmt},apad=whole_dur={dur:.6f},atrim=0:{dur:.6f}"
+    # Align dry voice loudness inline BEFORE sidechaincompress and pad to full duration so
+    # quiet speech triggers sidechain ducking cleanly and never truncates outro music.
+    voice_prep = _build_voice_prep_chain(
+        use_soxr=use_soxr,
+        tts_mastering=tts_mastering,
+        voice_align_db=voice_align_db,
+    )
+    voice_pad = f"{voice_prep},apad=whole_dur={dur:.6f},atrim=0:{dur:.6f}"
     if m_path is not None:
         graph.append(f"[0:a]{voice_pad},asplit=2[v][vkey]")
     else:
@@ -2021,21 +2104,26 @@ def _render_me_stem(
     out_wav: Path,
     *,
     music_path: Path | None,
-    music_db: float,
+    music_db: float | None,
     duration: float,
     timeout: float,
     tension_events: Sequence[Mapping] | None = None,
     use_soxr: bool | None = None,
 ) -> None:
-    """Render 48 kHz 24-bit stereo M&E stem mixed in float32 with combined WCAG <= -20 dB
-    ceiling & peak limiting so music + SFX never sum above -20 dB below speech."""
+    """Render 48 kHz 24-bit stereo M&E stem mixed in float32 with unified swell-aware
+    WCAG <= -20 dB ceiling & peak limiting so music + SFX preserve +2.5 dB swells while
+    never summing above -20 dB below speech."""
     mix_fmt = _mix_format_filter(use_soxr=use_soxr)
     safe_sfx = _safe_ffmpeg_io_path(sfx_wav, label="sfx_wav")
     safe_out = _safe_ffmpeg_io_path(out_wav, label="out_wav")
     if music_path is not None:
         safe_music = _safe_ffmpeg_io_path(music_path, label="music_path")
-        combined_ceiling_db = max(MIN_GAIN_DB, WCAG_BG_HEADROOM_DB + WCAG_COMBINED_STEM_OFFSET_DB)
-        eff_music_db = min(float(music_db), combined_ceiling_db)
+        eff_music_db, combined_ceiling_db, _ = resolve_music_headroom_db(
+            requested_music_db=music_db,
+            has_sfx=True,
+            tension_events=tension_events,
+            wcag_headroom_db=WCAG_BG_HEADROOM_DB,
+        )
         bed_vol = build_tension_ducking_filter(
             tension_events,
             base_db=eff_music_db,
@@ -2074,7 +2162,8 @@ def _render_me_stem(
             "-ac", str(DUBBING_STEM_CHANNELS),
             safe_out,
         ]
-    run_subprocess(cmd, check=True, on_error="raise", timeout=timeout)
+    with ffmpeg_filter_script_cmd(cmd) as exec_cmd:
+        run_subprocess(exec_cmd, check=True, on_error="raise", timeout=timeout)
 
 
 def _prepare_voice_input(
@@ -2350,6 +2439,16 @@ def _export_dubbing_stems_impl(
         sfx_min_db=sfx_min_db, sfx_max_db=sfx_max_db,
         base_dir=base_dir, ensure_assets=ensure_assets,
     )
+    eff_me_music_db = (
+        resolve_music_headroom_db(
+            requested_music_db=validated_music_db,
+            has_sfx=True,
+            tension_events=validated_cues,
+            wcag_headroom_db=WCAG_BG_HEADROOM_DB,
+        )[0]
+        if m_path is not None
+        else validated_music_db
+    )
 
     dest_dir.mkdir(parents=True, exist_ok=True)
     dialogue_wav = dest_dir / DUBBING_STEM_FILENAMES["dialogue_ar_iq"]
@@ -2368,7 +2467,7 @@ def _export_dubbing_stems_impl(
     def _render_sfx_and_me() -> None:
         _render_sfx_bus_stem(validated_cues, sfx_wav, duration=target_dur, timeout=timeout)
         _render_me_stem(
-            sfx_wav, me_wav, music_path=m_path, music_db=validated_music_db,
+            sfx_wav, me_wav, music_path=m_path, music_db=eff_me_music_db,
             duration=target_dur, timeout=timeout,
             tension_events=validated_cues if m_path is not None else None,
         )
@@ -2416,7 +2515,7 @@ def _export_dubbing_stems_impl(
             "channel_layout": "stereo",
             "loudness_target_lufs": target_spec["lufs"],
             "true_peak_max_dbtp": target_spec["tp"],
-            "ducking_headroom_db": validated_music_db,
+            "ducking_headroom_db": eff_me_music_db,
             "sfx_gain_bounds_db": [sfx_min_db, sfx_max_db],
         },
         "target_duration_s": round(target_dur, 4),
@@ -2473,33 +2572,42 @@ def _parse_ebur128_integrated_lufs(stderr_text: str) -> float | None:
     return val
 
 
-def _probe_mla_dub_alignment_gain_db(
-    dub_voice_path: str | Path,
+def probe_voice_alignment_gain_db(
+    voice_path: str | Path,
     *,
-    target_lufs: float,
+    target_lufs: float = -14.0,
     use_soxr: bool | None = None,
     tts_mastering: bool = False,
+    voice_pcm: bool = False,
+    base_dir: str | Path | None = None,
     pad_duration_s: float | None = None,
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> float:
-    """Probe prepared dub voice integrated loudness via ``ebur128`` (no dynamic processing)
-    and return a bounded linear gain in ``[-30.0, +36.0] dB`` (or ``0.0 dB`` for silent/unmeasurable
-    inputs) to bring speech to ``target_lufs`` before sidechain ducking."""
-    dub_p = _validate_safe_path(dub_voice_path, label="dub_voice_path")
+    """Probe pre-dynamics voice integrated loudness via ``ebur128`` (resample/EQ/deesser only,
+    strictly before compression/limiting) and return a bounded linear gain in
+    ``[-30.0, +36.0] dB`` (or ``0.0 dB`` for silent/unmeasurable inputs) so voice is aligned
+    to ``target_lufs`` before dynamics and sidechain ducking."""
+    voice_p = (
+        validate_contained_path(voice_path, base_dir, label="voice_path")
+        if base_dir is not None
+        else _validate_safe_path(voice_path, label="voice_path")
+    )
     resample = _resample_48k_filter(use_soxr=use_soxr)
     mix_fmt = f"{resample},aformat=sample_fmts=fltp:channel_layouts=stereo"
-    dub_prep = (
-        build_tts_mastering_filter(use_soxr=use_soxr, include_loudnorm=False)
+    pre_dyn = (
+        ",".join(_build_tts_predynamics_stages(use_soxr=use_soxr))
         if tts_mastering
         else mix_fmt
     )
-    af_parts = [dub_prep]
+    af_parts = [pre_dyn]
     if pad_duration_s is not None and pad_duration_s > 0.0:
         af_parts.append(f"apad=whole_dur={float(pad_duration_s):.6f}")
     af_parts.append("ebur128=framelog=quiet")
+    pcm_in_args = _raw_pcm_ffmpeg_input_args() if _is_raw_pcm_input(voice_p, voice_pcm=voice_pcm) else []
     cmd = [
         "ffmpeg", "-hide_banner", "-y",
-        "-i", _safe_ffmpeg_io_path(dub_p, label="dub_voice_path"),
+        *pcm_in_args,
+        "-i", _safe_ffmpeg_io_path(voice_p, label="voice_path"),
         "-vn", "-af", ",".join(af_parts),
         "-f", "null", "-",
     ]
@@ -2531,9 +2639,9 @@ def build_mla_standalone_export_cmd(
     trim_duration_s: float | None = None,
 ) -> list[str]:
     """Build an FFmpeg command for standalone YouTube Studio Multi-Language Audio (MLA)
-    track export with pre-mix linear voice alignment before sidechain ducking and a single
-    two-pass linear `-14.0 LUFS` / `-1.0 dBTP` loudness normalization on the post-ducking
-    mixed bus (`AAC-LC 48 kHz` stereo, zero MP4 edit lists)."""
+    track export with pre-dynamics linear voice alignment before compression, pre-mix safety
+    limiting, and sidechain ducking, followed by two-pass linear loudnorm with explicit
+    `-1.5 dBTP` AAC-LC delivery headroom (`AAC_PEAK_LIMITER_FILTER`, zero MP4 edit lists)."""
     if standard not in LOUDNESS_TARGETS:
         raise ValueError(f"Unsupported loudness standard {standard!r}")
     bcp47, iso2 = _normalize_mla_lang(dub_lang)
@@ -2547,23 +2655,23 @@ def build_mla_standalone_export_cmd(
     out_p = Path(os.devnull) if pass1_only else _validate_safe_path(out_path, label="out_path")
 
     lufs = float(target["lufs"])
-    tp = float(target["tp"])
+    eff_tp = min(float(target["tp"]), AAC_TRUE_PEAK_HEADROOM_DB)
     lra = float(MLA_AUDIO_SPEC["loudness_lra"])
     resample = _resample_48k_filter(use_soxr=use_soxr)
     mix_fmt = f"{resample},aformat=sample_fmts=fltp:channel_layouts=stereo"
-    dub_prep = (
-        build_tts_mastering_filter(use_soxr=use_soxr, include_loudnorm=False)
-        if tts_mastering
-        else mix_fmt
+    dub_chain = _build_voice_prep_chain(
+        use_soxr=use_soxr,
+        tts_mastering=tts_mastering,
+        voice_align_db=align_db,
     )
 
     ln: str | None = None
     if pass1_only:
-        ln = f"loudnorm=I={lufs:.1f}:TP={tp:.1f}:LRA={lra:.0f}:print_format=json"
+        ln = f"loudnorm=I={lufs:.1f}:TP={eff_tp:.1f}:LRA={lra:.0f}:print_format=json"
     elif apply_loudnorm:
         if measured_loudnorm is not None:
             ln = (
-                f"loudnorm=I={lufs:.1f}:TP={tp:.1f}:LRA={lra:.0f}"
+                f"loudnorm=I={lufs:.1f}:TP={eff_tp:.1f}:LRA={lra:.0f}"
                 f":measured_I={measured_loudnorm['input_i']}"
                 f":measured_TP={measured_loudnorm['input_tp']}"
                 f":measured_LRA={measured_loudnorm['input_lra']}"
@@ -2572,7 +2680,7 @@ def build_mla_standalone_export_cmd(
                 ":linear=true"
             )
         else:
-            ln = f"loudnorm=I={lufs:.1f}:TP={tp:.1f}:LRA={lra:.0f}"
+            ln = f"loudnorm=I={lufs:.1f}:TP={eff_tp:.1f}:LRA={lra:.0f}"
 
     pad_stages = [f"apad=whole_dur={float(pad_duration_s):.6f}"] if (pad_duration_s and pad_duration_s > 0.0) else []
     trim_back_stages = (
@@ -2580,11 +2688,6 @@ def build_mla_standalone_export_cmd(
         if (not pass1_only and trim_duration_s and trim_duration_s > 0.0)
         else []
     )
-
-    dub_stages = [dub_prep]
-    if abs(align_db) >= 0.005:
-        dub_stages.append(f"volume={align_db:.2f}dB")
-    dub_chain = ",".join(dub_stages)
 
     cmd: list[str] = ["ffmpeg", "-hide_banner", "-y", "-i", _safe_ffmpeg_io_path(dub_p, label="dub_voice_path")]
     if me_p is not None:
@@ -2595,9 +2698,9 @@ def build_mla_standalone_export_cmd(
                 post_parts.append(ln)
         else:
             if ln is not None:
-                post_parts.extend([ln, mix_fmt, PEAK_LIMITER_FILTER])
+                post_parts.extend([ln, mix_fmt, AAC_PEAK_LIMITER_FILTER])
             else:
-                post_parts.extend([PEAK_LIMITER_FILTER, mix_fmt])
+                post_parts.extend([AAC_PEAK_LIMITER_FILTER, mix_fmt])
             post_parts.extend(trim_back_stages)
         post_mix = ",".join(post_parts)
         filt = (
@@ -2620,9 +2723,9 @@ def build_mla_standalone_export_cmd(
             cmd.extend(["-vn", "-af", ",".join(af_parts), "-f", "null", "-"])
             return cmd
         if ln is not None:
-            af_parts.extend([ln, mix_fmt, PEAK_LIMITER_FILTER])
+            af_parts.extend([ln, mix_fmt, AAC_PEAK_LIMITER_FILTER])
         else:
-            af_parts.extend([PEAK_LIMITER_FILTER, mix_fmt])
+            af_parts.extend([AAC_PEAK_LIMITER_FILTER, mix_fmt])
         af_parts.extend(trim_back_stages)
         cmd.extend(["-vn", "-af", ",".join(af_parts)])
 
@@ -2695,15 +2798,14 @@ def export_mla_audio_track(
         dub_pad_s = LOUDNORM_SHORT_CLIP_PAD_S if dub_is_short else None
         mix_pad_s = LOUDNORM_SHORT_CLIP_PAD_S if out_is_short else None
 
-        if me_stem_path is not None:
-            voice_align_db = _probe_mla_dub_alignment_gain_db(
-                effective_dub,
-                target_lufs=float(target["lufs"]),
-                use_soxr=soxr_enabled,
-                tts_mastering=bool(tts_mastering),
-                pad_duration_s=dub_pad_s,
-                timeout=timeout,
-            )
+        voice_align_db = probe_voice_alignment_gain_db(
+            effective_dub,
+            target_lufs=float(target["lufs"]),
+            use_soxr=soxr_enabled,
+            tts_mastering=bool(tts_mastering),
+            pad_duration_s=dub_pad_s,
+            timeout=timeout,
+        )
 
         # Pass 1: EBU R128 loudness measurement on the post-ducking mixed bus (or solo dub)
         pass1_cmd = build_mla_standalone_export_cmd(
@@ -3017,7 +3119,7 @@ def build_mix_cmd(
     voice: str | Path,
     sounds: Sequence[Mapping[str, object]],
     music: str | Path | None,
-    music_db: float,
+    music_db: float | None,
     dur: float,
     wav: str | Path,
     base_dir: str | Path | None = None,
@@ -3026,11 +3128,12 @@ def build_mix_cmd(
     use_soxr: bool | None = None,
     tts_mastering: bool = False,
     voice_pcm: bool = False,
+    voice_align_db: float = 0.0,
     wcag_headroom_db: float | None = WCAG_BG_HEADROOM_DB,
 ) -> list[str]:
     """Build the canonical FFmpeg amix command writing 32-bit float WAV (``pcm_f32le``)
-    with deduplicated SFX, WCAG 2.2 SC 1.4.7 (-20 dB) background headroom enforcement,
-    and true-peak limiting."""
+    with pre-mix voice alignment, deduplicated SFX, WCAG 2.2 SC 1.4.7 (-20 dB) background
+    headroom enforcement, and true-peak limiting."""
     eff_voice_base = base_dir if voice_base_dir is _UNSET_BASE_DIR else voice_base_dir
     voice_s = str(
         validate_contained_path(voice, eff_voice_base, label="voice")
@@ -3043,25 +3146,24 @@ def build_mix_cmd(
     graph: list[str] = []
     bg_labels: list[str] = []
 
-    if tts_mastering:
-        voice_prep = build_tts_mastering_filter(use_soxr=use_soxr, include_loudnorm=False)
-        voice_pad = f"{voice_prep},apad=whole_dur={dur},atrim=0:{dur}"
-    else:
-        voice_pad = f"{resample},aformat=channel_layouts=stereo,apad=whole_dur={dur},atrim=0:{dur}"
+    voice_prep = _build_voice_prep_chain(
+        use_soxr=use_soxr,
+        tts_mastering=tts_mastering,
+        voice_align_db=voice_align_db,
+    )
+    voice_pad = f"{voice_prep},apad=whole_dur={dur},atrim=0:{dur}"
 
-    ceiling_db = validate_gain_db(wcag_headroom_db, label="wcag_headroom_db") if wcag_headroom_db is not None else None
-    per_stem_ceiling_db = (
-        max(MIN_GAIN_DB, ceiling_db + WCAG_COMBINED_STEM_OFFSET_DB)
-        if (ceiling_db is not None and music and sounds)
-        else ceiling_db
+    eff_music_db, per_stem_ceiling_db, ceiling_db = resolve_music_headroom_db(
+        requested_music_db=music_db,
+        has_sfx=bool(music and sounds),
+        tension_events=None,
+        wcag_headroom_db=wcag_headroom_db,
     )
 
     music_s: str | None = None
     music_gain = 0.0
     if music:
-        music_gain = validate_gain_db(music_db, label="music_db")
-        if per_stem_ceiling_db is not None:
-            music_gain = min(music_gain, per_stem_ceiling_db)
+        music_gain = eff_music_db
         music_s = str(
             validate_contained_path(music, base_dir, label="music")
             if base_dir is not None
@@ -3174,21 +3276,28 @@ def build_normalise_pass2_cmd(
     use_soxr: bool | None = None,
     pad_duration_s: float | None = None,
     trim_duration_s: float | None = None,
+    aac_headroom: bool = False,
 ) -> list[str]:
-    """Build pass-2 linear loudnorm command outputting 32-bit float WAV (``pcm_f32le``) at 48 kHz."""
+    """Build pass-2 linear loudnorm command outputting 32-bit float WAV (``pcm_f32le``) at 48 kHz.
+
+    When ``aac_headroom=True`` (lossy AAC-LC delivery), targets ``min(tp, -1.5 dBTP)`` and
+    appends ``AAC_PEAK_LIMITER_FILTER`` (``0.8414``) so post-AAC decoded peaks stay ``<= -1.0 dBTP``."""
     resample = _resample_48k_filter(use_soxr=use_soxr)
+    eff_tp = min(float(tp), AAC_TRUE_PEAK_HEADROOM_DB) if aac_headroom else float(tp)
     stages: list[str] = []
     if pad_duration_s is not None and pad_duration_s > 0.0:
         stages.append(f"apad=whole_dur={float(pad_duration_s):.6f}")
     stages.append(
         _build_loudnorm_filter(
             target_lufs=lufs,
-            true_peak_dbtp=tp,
+            true_peak_dbtp=eff_tp,
             lra=lra,
             measured_loudnorm=measured,
         )
     )
     stages.append(resample)
+    if aac_headroom:
+        stages.append(AAC_PEAK_LIMITER_FILTER)
     if trim_duration_s is not None and trim_duration_s > 0.0:
         stages.extend([f"atrim=0:{float(trim_duration_s):.6f}", "asetpts=PTS-STARTPTS"])
     return [
@@ -3209,36 +3318,45 @@ def _normalise_mix_wav_in_process(
     *,
     use_soxr: bool | None = None,
     timeout: float = DEFAULT_FINALIZE_TIMEOUT,
+    aac_headroom: bool = False,
 ) -> None:
     """Execute 2-pass linear loudnorm from ``src`` to 48 kHz ``pcm_f32le`` ``dst``."""
-    measured = _measure_loudnorm_pass1(src, target_lufs=lufs, true_peak_dbtp=tp, timeout=timeout)
+    eff_tp = min(float(tp), AAC_TRUE_PEAK_HEADROOM_DB) if aac_headroom else float(tp)
+    measured = _measure_loudnorm_pass1(src, target_lufs=lufs, true_peak_dbtp=eff_tp, timeout=timeout)
     if measured is not None:
-        _run_cmd(build_normalise_pass2_cmd(src, dst, lufs, tp, measured, use_soxr=use_soxr), timeout=timeout)
+        _run_cmd(
+            build_normalise_pass2_cmd(
+                src, dst, lufs, eff_tp, measured, use_soxr=use_soxr, aac_headroom=aac_headroom,
+            ),
+            timeout=timeout,
+        )
         return
     src_dur = _probe_audio_duration_safe(src)
     if src_dur is not None and src_dur < MIN_LOUDNORM_DURATION_S:
         measured_pad = _measure_loudnorm_pass1(
             src,
             target_lufs=lufs,
-            true_peak_dbtp=tp,
+            true_peak_dbtp=eff_tp,
             pad_duration_s=LOUDNORM_SHORT_CLIP_PAD_S,
             timeout=timeout,
         )
         if measured_pad is not None:
             _run_cmd(
                 build_normalise_pass2_cmd(
-                    src, dst, lufs, tp, measured_pad,
+                    src, dst, lufs, eff_tp, measured_pad,
                     use_soxr=use_soxr,
                     pad_duration_s=LOUDNORM_SHORT_CLIP_PAD_S,
                     trim_duration_s=src_dur,
+                    aac_headroom=aac_headroom,
                 ),
                 timeout=timeout,
             )
             return
     resample = _resample_48k_filter(use_soxr=use_soxr)
+    fallback_limiter = AAC_PEAK_LIMITER_FILTER if aac_headroom else PEAK_LIMITER_FILTER
     _run_cmd(
         ["ffmpeg", "-y", "-i", _safe_ffmpeg_io_path(src, label="src"),
-         "-af", f"{PEAK_LIMITER_FILTER},{resample}", "-c:a", "pcm_f32le", "-ar", "48000",
+         "-af", f"{fallback_limiter},{resample}", "-c:a", "pcm_f32le", "-ar", "48000",
          _safe_ffmpeg_io_path(dst, label="dst")],
         timeout=timeout,
     )
@@ -3378,15 +3496,30 @@ def _run_finalize_pipeline(
         if already_mixed:
             mix_source = eff_voice
         else:
-            _run_cmd(
-                build_mix_cmd(
-                    eff_voice, sounds, music_path, music_db, vdur, mixed,
-                    base_dir=base_dir, voice_base_dir=mix_voice_base, tts_mastering=tts_mastering,
-                ),
-                timeout=timeout,
+            voice_align_db = (
+                probe_voice_alignment_gain_db(
+                    eff_voice,
+                    target_lufs=lufs,
+                    tts_mastering=tts_mastering,
+                    voice_pcm=False,
+                    base_dir=mix_voice_base,
+                    timeout=timeout,
+                )
+                if (music_path is not None or bool(sounds))
+                else 0.0
             )
+            mix_cmd = build_mix_cmd(
+                eff_voice, sounds, music_path, music_db, vdur, mixed,
+                base_dir=base_dir, voice_base_dir=mix_voice_base,
+                tts_mastering=tts_mastering, voice_align_db=voice_align_db,
+            )
+            with ffmpeg_filter_script_cmd(mix_cmd) as exec_cmd:
+                _run_cmd(exec_cmd, timeout=timeout)
             mix_source = mixed
-        _normalise_mix_wav_in_process(mix_source, final_wav, lufs, tp, timeout=timeout)
+        aac_delivery = codec in ("h264", "hevc")
+        _normalise_mix_wav_in_process(
+            mix_source, final_wav, lufs, tp, timeout=timeout, aac_headroom=aac_delivery,
+        )
         if two_pass:
             passlog = Path(tmp, "ffmpeg2pass")
             _run_cmd(
@@ -3503,8 +3636,14 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
         timeline_path = discover_sfx_timeline()
 
     music_path = kwargs.get("music_path")
-    music_db = validate_gain_db(float(kwargs.get("music_db", -26.0)), label="music_db")
     sounds = _load_timeline_sounds(timeline_path)
+    requested_music_db = kwargs.get("music_db")
+    music_db, _, _ = resolve_music_headroom_db(
+        requested_music_db=float(requested_music_db) if requested_music_db is not None else None,
+        has_sfx=(music_path is not None and bool(sounds)),
+        tension_events=sounds if music_path is not None else None,
+        wcag_headroom_db=WCAG_BG_HEADROOM_DB,
+    )
     _validate_finalize_paths(
         base_dir,
         video_path=video_path, voice_path=voice_path, out_path=out_path,
@@ -3548,13 +3687,23 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
             tmp_dir = Path(out_path).parent
             tmp_dir.mkdir(parents=True, exist_ok=True)
             tmp_ducked_wav = tmp_dir / f".{Path(out_path).stem}_tension_ducked_mix.wav"
+            voice_align_db = probe_voice_alignment_gain_db(
+                eff_voice,
+                target_lufs=float(LOUDNESS_TARGETS[standard]["lufs"]),
+                tts_mastering=tts_mastering_flag,
+                voice_pcm=voice_pcm_flag,
+                base_dir=eff_voice_base_dir,
+                timeout=timeout,
+            )
             mix_cmd = build_dynamic_ducked_mix_cmd(
                 eff_voice, tmp_ducked_wav, duration=max(probed_durs),
                 music_path=music_path, sounds=sounds, music_db=music_db,
+                voice_align_db=voice_align_db,
                 base_dir=base_dir, voice_base_dir=eff_voice_base_dir,
                 voice_pcm=voice_pcm_flag, tts_mastering=tts_mastering_flag,
             )
-            run_subprocess(mix_cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
+            with ffmpeg_filter_script_cmd(mix_cmd) as exec_cmd:
+                run_subprocess(exec_cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
             eff_voice, eff_sounds, eff_music = tmp_ducked_wav, [], None
             eff_voice_base_dir, tts_mastering_flag, already_mixed = base_dir, False, True
 
@@ -3573,7 +3722,7 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
                 fut_stems = pool.submit(
                     export_dubbing_stems, eff_voice_for_stems, export_stems_dir,
                     timeline_path=timeline_path, music_path=music_path,
-                    music_db=DUBBING_ME_DUCKING_HEADROOM_DB, reference_media=video_path,
+                    music_db=music_db, reference_media=video_path,
                     standard=standard, base_dir=base_dir, voice_base_dir=stems_voice_base_dir,
                     timeout=timeout, tts_mastering=stems_tts_mastering,
                 )
@@ -4586,9 +4735,48 @@ def synthesize_gemini_tts(
     }
 
 
+def _build_tts_predynamics_stages(*, use_soxr: bool | None = None) -> list[str]:
+    """Return pre-dynamics TTS voice stages (48 kHz resample, stereo float, HPF, EQ, deesser)."""
+    resample = _resample_48k_filter(use_soxr=use_soxr)
+    return [
+        resample,
+        "aformat=sample_fmts=fltp:channel_layouts=stereo",
+        str(GEMINI_TTS_AUDIO_SPEC["highpass_filter"]),
+        str(GEMINI_TTS_AUDIO_SPEC["eq_deharsh_filter"]),
+        str(GEMINI_TTS_AUDIO_SPEC["eq_presence_filter"]),
+        str(GEMINI_TTS_AUDIO_SPEC["deesser_filter"]),
+    ]
+
+
+def _build_voice_prep_chain(
+    *,
+    use_soxr: bool | None = None,
+    tts_mastering: bool = False,
+    voice_align_db: float = 0.0,
+) -> str:
+    """Build the unified pre-mix voice preparation chain with linear alignment gain applied
+    strictly before dynamics (`acompressor` + `-3.0 dBFS` safety limiter)."""
+    if isinstance(voice_align_db, bool) or not isinstance(voice_align_db, (int, float)) or not math.isfinite(float(voice_align_db)):
+        raise ValueError(f"voice_align_db must be a finite number, got {voice_align_db!r}")
+    align_db = max(MLA_PREMIX_GAIN_MIN_DB, min(MLA_PREMIX_GAIN_MAX_DB, float(voice_align_db)))
+    if tts_mastering:
+        return build_tts_mastering_filter(
+            use_soxr=use_soxr,
+            voice_align_db=align_db,
+            include_loudnorm=False,
+        )
+    mix_fmt = _mix_format_filter(use_soxr=use_soxr)
+    stages = [mix_fmt]
+    if abs(align_db) >= 0.005:
+        stages.append(f"volume={align_db:.2f}dB")
+        stages.append(PREMIX_SAFETY_LIMITER_FILTER)
+    return ",".join(stages)
+
+
 def build_tts_mastering_filter(
     *,
     use_soxr: bool | None = None,
+    voice_align_db: float = 0.0,
     measured_loudnorm: Mapping[str, object] | None = None,
     target_lufs: float = -14.0,
     true_peak_dbtp: float = -1.0,
@@ -4597,33 +4785,35 @@ def build_tts_mastering_filter(
     print_format: str | None = None,
     include_post_loudnorm_resample: bool | None = None,
     pad_duration_s: float | None = None,
+    aac_headroom: bool = False,
 ) -> str:
-    """Build the broadcast voice mastering filter chain for Gemini 3.8 Flash TTS PCM WAV:
-    high-precision 48 kHz resampling (`soxr` when available, else `filter_size=256`),
-    stereo float normalization, 80 Hz rumble high-pass, gentle de-harsh/presence EQ,
-    deesser, transparent compression + -1.0 dBFS peak limiter, and EBU R128 `loudnorm`.
+    """Build the broadcast voice mastering filter chain for Gemini 3.8 Flash TTS PCM WAV
+    in clean pre-dynamics and dynamics stages:
 
-    During pass-1 loudness measurement (`print_format='json'` to `-f null`), skips the
-    redundant post-loudnorm 48 kHz `soxr` resample to avoid wasted CPU.
+    1. Pre-dynamics: 48 kHz resample (`soxr` when available), stereo float, 80 Hz HPF, EQ, deesser.
+    2. Optional linear alignment gain (`volume={align_db}dB`), strictly BEFORE dynamics.
+    3. Dynamics: transparent `acompressor` + `-3.0 dBFS` pre-mix safety limiter (`0.7079`).
+    4. Optional EBU R128 `loudnorm` + 48 kHz resample (+ `AAC_PEAK_LIMITER_FILTER` when `aac_headroom=True`).
     """
+    if isinstance(voice_align_db, bool) or not isinstance(voice_align_db, (int, float)) or not math.isfinite(float(voice_align_db)):
+        raise ValueError(f"voice_align_db must be a finite number, got {voice_align_db!r}")
+    align_db = max(MLA_PREMIX_GAIN_MIN_DB, min(MLA_PREMIX_GAIN_MAX_DB, float(voice_align_db)))
     resample = _resample_48k_filter(use_soxr=use_soxr)
-    stages = [
-        resample,
-        "aformat=sample_fmts=fltp:channel_layouts=stereo",
-        str(GEMINI_TTS_AUDIO_SPEC["highpass_filter"]),
-        str(GEMINI_TTS_AUDIO_SPEC["eq_deharsh_filter"]),
-        str(GEMINI_TTS_AUDIO_SPEC["eq_presence_filter"]),
-        str(GEMINI_TTS_AUDIO_SPEC["deesser_filter"]),
+    stages = _build_tts_predynamics_stages(use_soxr=use_soxr)
+    if abs(align_db) >= 0.005:
+        stages.append(f"volume={align_db:.2f}dB")
+    stages.extend([
         str(GEMINI_TTS_AUDIO_SPEC["compressor_filter"]),
-        str(GEMINI_TTS_AUDIO_SPEC["limiter_filter"]),
-    ]
+        PREMIX_SAFETY_LIMITER_FILTER,
+    ])
     if include_loudnorm:
+        eff_tp = min(float(true_peak_dbtp), AAC_TRUE_PEAK_HEADROOM_DB) if aac_headroom else float(true_peak_dbtp)
         if pad_duration_s is not None and pad_duration_s > 0.0:
             stages.append(f"apad=whole_dur={float(pad_duration_s):.6f}")
         stages.append(
             _build_loudnorm_filter(
                 target_lufs=target_lufs,
-                true_peak_dbtp=true_peak_dbtp,
+                true_peak_dbtp=eff_tp,
                 lra=lra,
                 measured_loudnorm=measured_loudnorm,
                 print_format=print_format,
@@ -4638,6 +4828,8 @@ def build_tts_mastering_filter(
             # loudnorm internally upsamples to 192 kHz; resample back cleanly to 48 kHz
             stages.append(resample)
             stages.append("aformat=sample_fmts=fltp:channel_layouts=stereo")
+            if aac_headroom:
+                stages.append(AAC_PEAK_LIMITER_FILTER)
     return ",".join(stages)
 
 
@@ -4752,6 +4944,8 @@ def master_gemini_tts_wav(
     target = LOUDNESS_TARGETS[standard]
     target_lufs = float(target["lufs"])
     target_tp = float(target["tp"])
+    is_aac = fmt == "aac"
+    eff_tp = min(target_tp, AAC_TRUE_PEAK_HEADROOM_DB) if is_aac else target_tp
     soxr_enabled = _resolve_soxr_flag(use_soxr)
 
     tmp_pcm_dir: tempfile.TemporaryDirectory[str] | None = None
@@ -4771,13 +4965,23 @@ def master_gemini_tts_wav(
         is_short_clip = clip_duration_s is not None and clip_duration_s < MIN_LOUDNORM_DURATION_S
         short_pad_s = LOUDNORM_SHORT_CLIP_PAD_S if is_short_clip else None
 
+        voice_align_db = probe_voice_alignment_gain_db(
+            ffmpeg_src,
+            target_lufs=target_lufs,
+            use_soxr=soxr_enabled,
+            tts_mastering=True,
+            pad_duration_s=short_pad_s,
+            timeout=timeout,
+        )
         pass1_af = build_tts_mastering_filter(
             use_soxr=soxr_enabled,
+            voice_align_db=voice_align_db,
             target_lufs=target_lufs,
-            true_peak_dbtp=target_tp,
+            true_peak_dbtp=eff_tp,
             include_loudnorm=True,
             print_format="json",
             pad_duration_s=short_pad_s,
+            aac_headroom=is_aac,
         )
         safe_ffmpeg_src = _safe_ffmpeg_io_path(ffmpeg_src, label="input_wav")
         safe_dest = _safe_ffmpeg_io_path(dest, label="out_path")
@@ -4796,16 +5000,18 @@ def master_gemini_tts_wav(
         measured: dict[str, object] | None = cand if _is_valid_loudnorm_stats(cand) else None
 
         # Guard against FFmpeg 6.1.1 single-pass loudnorm hangs: if Pass 1 loudness is
-        # non-finite (measured is None), fall back cleanly to voice-prep + peak limiter
+        # non-finite (measured is None), fall back cleanly to voice-prep + safety limiter
         # instead of running single-pass dynamic loudnorm.
         use_linear_loudnorm = measured is not None
         pass2_af = build_tts_mastering_filter(
             use_soxr=soxr_enabled,
+            voice_align_db=voice_align_db,
             measured_loudnorm=measured,
             target_lufs=target_lufs,
-            true_peak_dbtp=target_tp,
+            true_peak_dbtp=eff_tp,
             include_loudnorm=use_linear_loudnorm,
             pad_duration_s=short_pad_s if use_linear_loudnorm else None,
+            aac_headroom=is_aac,
         )
         if is_short_clip and use_linear_loudnorm and clip_duration_s is not None:
             pass2_af = f"{pass2_af},atrim=0:{clip_duration_s:.6f},asetpts=PTS-STARTPTS"
@@ -6018,7 +6224,10 @@ __all__ = [
     "DUBBING_STEM_SAMPLE_RATE", "DUBBING_STEM_BIT_DEPTH", "DUBBING_STEM_CHANNELS",
     "DUBBING_STEM_CODEC", "DUBBING_ME_DUCKING_HEADROOM_DB",
     "DUBBING_SFX_GAIN_BOUNDS_DB", "WCAG_BG_HEADROOM_DB", "WCAG_COMBINED_STEM_OFFSET_DB", "WCAG_BG_LIMITER_FILTER", "CANONICAL_AR_MAX_CPS",
-    "MIX_FORMAT_FILTER", "PEAK_LIMITER_FILTER", "DUBBING_STEM_FILENAMES",
+    "MIX_FORMAT_FILTER", "PEAK_LIMITER_FILTER", "PREMIX_SAFETY_LIMITER_FILTER",
+    "AAC_TRUE_PEAK_HEADROOM_DB", "AAC_PEAK_LIMITER_FILTER",
+    "DEFAULT_TENSION_SWELL_DB", "DEFAULT_TENSION_SEGMENTS_PER_STAGE", "MAX_INLINE_FILTER_COMPLEX_CHARS",
+    "DUBBING_STEM_FILENAMES",
     "MIN_LOUDNORM_DURATION_S", "LOUDNORM_SHORT_CLIP_PAD_S",
     "MIN_LOUDNORM_STEM_DURATION_S", "LOUDNORM_SHORT_STEM_PAD_S",
     "DEFAULT_DUBBING_STEMS_DIR", "DEFAULT_EPISODE_SLUG", "MLA_AUDIO_SPEC",
@@ -6027,6 +6236,7 @@ __all__ = [
     "synthesize_sfx_wav", "ensure_sfx_asset", "ensure_all_sfx_assets",
     "align_voiceover_cues", "build_sfx_timeline",
     "compute_chapter_offsets", "merge_chapter_sfx_timelines",
+    "ffmpeg_filter_script_cmd", "resolve_music_headroom_db", "probe_voice_alignment_gain_db",
     "build_tension_ducking_filter", "build_dynamic_ducked_mix_cmd",
     "script_to_word_timings", "write_vtt_ar",
     "generate_captions_for_profile",
