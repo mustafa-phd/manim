@@ -24,6 +24,7 @@ from episode_facts import (
 from manim import (
     DOWN,
     LEFT,
+    ORIGIN,
     RIGHT,
     UP,
     Arrow,
@@ -182,7 +183,7 @@ class S66NoExplanation(ShotScene):
         left_unit = rtl_stack(l_head, l_rule, flatline, l_body, buff=0.28, aligned_edge=RIGHT)
 
         vdiv = _ch09_hairline(height=max(doc_assembly.height, left_unit.height))
-        comp = rtl_row(doc_assembly, vdiv, left_unit, buff=0.44, aligned_edge=UP)
+        comp = rtl_row(doc_assembly, vdiv, left_unit, buff=0.44, aligned_edge=ORIGIN)
         grid.place_in_body(comp, header_mob=hdr, gap=0.48)
 
         attach_pulse_glow(self, lens_ring, base_op=0.80, amp=0.18, freq=2.2)
@@ -586,7 +587,7 @@ class S71FourThousand(ShotScene):
         left_unit = rtl_stack(l_head, divider(color=SKY, width=4.9, stroke_width=2.4, opacity=0.7), l_body, buff=0.24, aligned_edge=RIGHT)
 
         vdiv = _ch09_hairline(height=max(chart_grp.height, left_unit.height))
-        comp = rtl_row(chart_grp, vdiv, left_unit, buff=0.24, aligned_edge=UP)
+        comp = rtl_row(chart_grp, vdiv, left_unit, buff=0.24, aligned_edge=ORIGIN)
         grid.place_in_body(comp, header_mob=hdr, gap=0.52)
 
         def go(scene):

@@ -242,7 +242,7 @@ class S54NotFromZero(ShotScene):
         left_panel = VGroup(ped_row, divider(color=GOLD, width=4.6, stroke_width=2.2, opacity=0.55), footer_row).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
 
         vdiv = _ch08_hairline(height=max(network_diag.height, left_panel.height))
-        main_layout = rtl_row(network_diag, vdiv, left_panel, buff=0.26, aligned_edge=UP)
+        main_layout = rtl_row(network_diag, vdiv, left_panel, buff=0.26, aligned_edge=ORIGIN)
         grid.place_in_body(main_layout, header_mob=hdr, gap=0.56)
 
         attach_float(self, hub, amp=0.04, freq=1.5)
@@ -349,7 +349,7 @@ class S55SevenDirectorates(ShotScene):
         pillar_rows.arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
 
         vdiv = _ch08_hairline(height=max(wheel.height, pillar_rows.height))
-        layout = rtl_row(wheel, vdiv, pillar_rows, buff=0.44, aligned_edge=UP)
+        layout = rtl_row(wheel, vdiv, pillar_rows, buff=0.44, aligned_edge=ORIGIN)
         grid.place_in_body(layout, header_mob=hdr, gap=0.60)
 
         def go(scene):
@@ -1133,7 +1133,7 @@ class S65NotCosmetic(ShotScene):
         left_unit = rtl_stack(l_head, link_diag, l_body, buff=0.22, aligned_edge=RIGHT)
 
         vdiv = _ch08_hairline(height=max(right_unit.height, left_unit.height))
-        comp = rtl_row(right_unit, vdiv, left_unit, buff=0.30, aligned_edge=UP)
+        comp = rtl_row(right_unit, vdiv, left_unit, buff=0.30, aligned_edge=ORIGIN)
         grid.place_in_body(comp, header_mob=hdr, gap=0.60)
 
         def go(scene):

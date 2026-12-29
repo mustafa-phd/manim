@@ -225,7 +225,7 @@ class S77AppBreaksDayOne(ShotScene):
         pbar.value_mob.set_color("#FFD6DE")
         left_col = Group(stall_lbl, body_txt, pbar).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
 
-        layout = rtl_row(phone_ui, left_col, buff=0.58, aligned_edge=UP)
+        layout = rtl_row(phone_ui, left_col, buff=0.58, aligned_edge=ORIGIN)
         grid.place_in_body(layout, header_mob=hdr, gap=0.56)
 
         attach_pulse_glow(self, phone_ui.bio_ring, base_op=0.55, amp=0.25, freq=2.4)
@@ -421,7 +421,7 @@ class S79ElectronicThenPaper(ShotScene):
         l_sub = ar_title("ازدواجية العمل", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.85, alignment="CENTER", strict_single_line=True)
         left_unit = VGroup(VGroup(paper_back, paper_front, paper_in), l_head, l_sub).arrange(DOWN, buff=0.16)
 
-        diagram = rtl_row(right_unit, conveyor, left_unit, buff=0.28, aligned_edge=UP)
+        diagram = rtl_row(right_unit, conveyor, left_unit, buff=0.28, aligned_edge=ORIGIN)
         grid.place_in_body(diagram, header_mob=hdr, gap=0.60)
 
         def go(scene):
@@ -558,7 +558,7 @@ class S80GatewaysUnavailable(ShotScene):
         local_ui = rtl_row(l_rail, l_inner, buff=0.20, aligned_edge=UP)
 
         vdiv = _ch10_hairline(height=max(global_ui.height, local_ui.height))
-        comp = rtl_row(global_ui, vdiv, local_ui, buff=0.46, aligned_edge=UP)
+        comp = rtl_row(global_ui, vdiv, local_ui, buff=0.46, aligned_edge=ORIGIN)
         grid.place_in_body(comp, header_mob=hdr, gap=0.52)
 
         attach_pulse_glow(self, l_rail, base_op=0.82, amp=0.16, freq=2.2)
@@ -656,7 +656,7 @@ class S81QiGatewayFees(ShotScene):
             tick.scale(1.22)
         # CENTER: Crisp vertical separator flush with top of both columns
         vdiv = _ch10_hairline(height=max(terminal.height, chart.height))
-        layout = rtl_row(terminal, vdiv, chart, buff=0.30, aligned_edge=UP)
+        layout = rtl_row(terminal, vdiv, chart, buff=0.30, aligned_edge=ORIGIN)
         grid.place_in_body(layout, header_mob=hdr, gap=0.52)
 
         attach_pulse_glow(self, accent_rule, base_op=0.82, amp=0.16, freq=2.2)
@@ -995,7 +995,7 @@ class S81d2Small(ShotScene):
         left_col = rtl_stack(l_head, chk_rows, buff=0.36, aligned_edge=RIGHT)
 
         vdiv = _ch10_hairline(height=max(right_col.height, left_col.height))
-        top_row = rtl_row(right_col, vdiv, left_col, buff=0.52, aligned_edge=UP)
+        top_row = rtl_row(right_col, vdiv, left_col, buff=0.52, aligned_edge=ORIGIN)
 
         foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
         qi_tag_txt = ar_title(

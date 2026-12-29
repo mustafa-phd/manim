@@ -424,8 +424,8 @@ class S18CloudPromise(ShotScene):
         b2 = _ch03_secondary_bullet("بلا قانون حماية", CORAL, 4.95, size=38)
         pillars = rtl_stack(top_hdr, rule, b1, b2, buff=0.26, aligned_edge=RIGHT)
 
-        # Flush top-alignment: top of «السحابة والبيانات» aligns cleanly with top of vertical divider
-        composition = rtl_row(map_col, divider, pillars, buff=0.42, aligned_edge=UP)
+        # Vertically center the shorter text column against the tall Iraq map & divider
+        composition = rtl_row(map_col, divider, pillars, buff=0.42, aligned_edge=ORIGIN)
         grid.place_in_body(composition, header_mob=hdr, gap=0.22)
 
         show(
@@ -497,8 +497,8 @@ class S19CloudExists(ShotScene):
         mou_2026 = _build_mou_column("تعاون 2026", "مذكرات غير ملزمة", GOLD, width=4.20)
         divider = _vertical_divider(min(max(rack_2023.height, mou_2026.height), 4.00), color=GOLD, opacity=0.42)
 
-        # Flush top-alignment: column headings align cleanly with top of vertical divider
-        full = rtl_row(rack_2023, divider, mou_2026, buff=0.48, aligned_edge=UP)
+        # Vertically center the shorter MOU column against the taller 2023 rack column & divider
+        full = rtl_row(rack_2023, divider, mou_2026, buff=0.48, aligned_edge=ORIGIN)
         grid.place_in_body(full, header_mob=hdr, gap=0.22)
 
         show(
@@ -759,7 +759,7 @@ class S20CloudQuestion(ShotScene):
         l_b2 = _ch03_secondary_bullet("ملكية البيانات؟", GOLD, 3.70, size=26, dot_radius=0.052)
         l_col = Group(dup_racks, l_ttl, l_rule, rtl_stack(l_b1, l_b2, buff=0.18, aligned_edge=RIGHT)).arrange(DOWN, buff=0.22)
 
-        pair = rtl_row(r_col, divider, l_col, buff=0.38, aligned_edge=UP)
+        pair = rtl_row(r_col, divider, l_col, buff=0.38, aligned_edge=ORIGIN)
         grid.place_in_body(pair, header_mob=hdr, gap=0.20)
 
         show(
