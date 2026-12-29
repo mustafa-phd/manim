@@ -926,15 +926,32 @@ def labeled_visual(visual, label, *, buff: float = 0.22, position: str = "below"
     return grp
 
 
-def split_columns(*items, buff: float = 0.50, aligned_edge=ORIGIN, divider=None):
+def _align_opposite_y(right_mob, left_mob, align_y_target) -> None:
+    """Vertically center the opposite column to `align_y_target.get_y()`."""
+    if align_y_target is None:
+        return
+    left_ids = {id(m) for m in left_mob.get_family()}
+    mover = right_mob if id(align_y_target) in left_ids else left_mob
+    dy = float(align_y_target.get_y()) - float(mover.get_y())
+    if abs(dy) > 1e-6:
+        mover.shift(UP * dy)
+
+
+def split_columns(*items, buff: float = 0.50, aligned_edge=ORIGIN, divider=None, align_y_target=None):
     """Side-by-side RTL columns (index 0 rightmost) automatically vertically centered (`ORIGIN`).
 
     Optionally inserts `divider` between consecutive columns when provided.
+    When `align_y_target` is supplied for a 2-column split (e.g., `gauge.ring`),
+    the opposite column is centered vertically against `align_y_target.get_y()`
+    rather than the combined visual+caption block center.
     """
     seq = list(items)
     if divider is not None and len(seq) == 2:
         seq = [seq[0], divider, seq[1]]
-    return rtl_row(*seq, buff=float(buff), aligned_edge=aligned_edge)
+    row = rtl_row(*seq, buff=float(buff), aligned_edge=aligned_edge)
+    if align_y_target is not None and len(items) == 2:
+        _align_opposite_y(items[0], items[1], align_y_target)
+    return row
 
 
 def place_rtl(
@@ -1291,6 +1308,7 @@ class RTLGrid:
         primary_ratio: float | None = None,
         enforce_hierarchy: bool = True,
         strict: bool = True,
+        align_y_target=None,
     ):
         """Asymmetric RTL 2-zone split (primary `right_mob` on RIGHT, secondary `left_mob` on LEFT).
 
@@ -1352,6 +1370,8 @@ class RTLGrid:
                 return placed
             equalize_card_heights([right_mob, left_mob])
         row = rtl_row(right_mob, left_mob, buff=buff, aligned_edge=aligned_edge)
+        if align_y_target is not None:
+            _align_opposite_y(right_mob, left_mob, align_y_target)
         placed = self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
         placed.primary_mob = right_mob
         placed.secondary_mob = left_mob

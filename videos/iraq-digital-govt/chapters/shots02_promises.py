@@ -589,6 +589,8 @@ class S11Counting(ShotScene):
         )
         callout = Group(paper_gauge, date_chip).arrange(DOWN, buff=0.30)
         # RTL primary-on-right: large hero 43.6% donut gauge on RIGHT, breakdown bar chart on LEFT
+        # Center the two left indicators vertically against the circular dial itself (`paper_gauge.ring`),
+        # NOT the combined gauge+caption+date block.
         grid.split(
             callout,
             chart,
@@ -597,6 +599,7 @@ class S11Counting(ShotScene):
             gap=0.18,
             equalize_heights=False,
             enforce_hierarchy=False,
+            align_y_target=paper_gauge.ring,
         )
         def _s11_motion(scene):
             attach_fg_pulse(scene, chart.rows[0], base_opacity=0.88, amp=0.10, freq=1.8)
