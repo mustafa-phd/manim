@@ -498,11 +498,44 @@ class S19CloudExists(ShotScene):
         )
         rack_2023 = _build_server_rack_column(NDC_LAUNCH_AR, "المركز الوطني", TEAL, width=4.85)
         mou_2026 = _build_mou_column("تعاون 2026", "مذكرات غير ملزمة", GOLD, width=4.20)
-        divider = _vertical_divider(min(max(rack_2023.height, mou_2026.height), 4.00), color=GOLD, opacity=0.42)
+        r_top_row, r_rule, r_icon, r_sub_lbl = rack_2023[0], rack_2023[1], rack_2023[2], rack_2023[3]
+        l_top_row, l_rule, l_icon, l_sub_lbl = mou_2026[0], mou_2026[1], mou_2026[2], mou_2026[3]
+        divider = _vertical_divider(4.05, color=GOLD, opacity=0.42)
 
-        # Vertically center the shorter MOU column against the taller 2023 rack column & divider
-        full = rtl_row(rack_2023, divider, mou_2026, buff=0.48, aligned_edge=ORIGIN)
+        # Anchor both opposing emblems on the exact same horizontal row (Y) and exact equal gap to divider
+        icon_gap = 0.56
+        col_gap = 0.48
+        r_icon.next_to(divider, RIGHT, buff=icon_gap)
+        l_icon.next_to(divider, LEFT, buff=icon_gap)
+        icon_row = Group(r_icon, l_icon)
+
+        # Align column headers + rules on matching horizontal rows above the emblems
+        r_hdr_grp = VGroup(r_top_row, r_rule).arrange(DOWN, buff=0.16)
+        l_hdr_grp = VGroup(l_top_row, l_rule).arrange(DOWN, buff=0.16)
+        r_hdr_grp.next_to(divider, RIGHT, buff=col_gap)
+        l_hdr_grp.next_to(divider, LEFT, buff=col_gap)
+        r_hdr_grp.align_to(icon_row, DOWN)
+        l_hdr_grp.align_to(icon_row, DOWN)
+        r_hdr_grp.next_to(icon_row, UP, buff=0.24, coor_mask=[0, 1, 0])
+        l_hdr_grp.next_to(icon_row, UP, buff=0.24, coor_mask=[0, 1, 0])
+        # Match horizontal rule baselines cleanly
+        r_rule.align_to(l_rule, DOWN)
+        r_top_row.next_to(r_rule, UP, buff=0.16, coor_mask=[0, 1, 0])
+        l_top_row.next_to(l_rule, UP, buff=0.16, coor_mask=[0, 1, 0])
+
+        # Align bottom subtitles on the exact same horizontal row below the emblems
+        r_sub_lbl.next_to(divider, RIGHT, buff=col_gap)
+        l_sub_lbl.next_to(divider, LEFT, buff=col_gap)
+        r_sub_lbl.next_to(icon_row, DOWN, buff=0.26, coor_mask=[0, 1, 0])
+        l_sub_lbl.next_to(icon_row, DOWN, buff=0.26, coor_mask=[0, 1, 0])
+
+        r_col_grp = Group(r_hdr_grp, r_icon, r_sub_lbl)
+        l_col_grp = Group(l_hdr_grp, l_icon, l_sub_lbl)
+        full = Group(r_col_grp, divider, l_col_grp)
         grid.place_in_body(full, header_mob=hdr, gap=0.22)
+        self.divider = divider
+        self.right_icon = r_icon
+        self.left_icon = l_icon
 
         def _s19_motion(scene):
             attach_fg_pulse(scene, rack_2023.leds, base_opacity=0.82, amp=0.16, freq=2.6)
@@ -525,8 +558,8 @@ class S19CloudExists(ShotScene):
             plate_mob,
             hdr,
             [
-                ("وعشرين", rack_2023, "pop"),
-                ("مذكرة", Group(divider, mou_2026), "pop"),
+                ("وعشرين", r_col_grp, "pop"),
+                ("مذكرة", Group(divider, l_col_grp), "pop"),
                 ("وطنية", None, "none"),
             ],
             place_head=False,
@@ -717,55 +750,79 @@ class S20CloudQuestion(ShotScene):
         coral_c = ui_color(CORAL, C.BG)
         gold_c = ui_color(GOLD, C.BG)
 
-        # RIGHT (Primary): Concrete Sovereign 2023 Cloud Server Rack Model + BOLD title + <=2/3 bullets
-        r_blades = VGroup(*[_server_rack_blade(2.85, TEAL) for _ in range(3)]).arrange(DOWN, buff=0.10)
+        # RIGHT (Primary): Concrete Sovereign 2023 Cloud Server Rack (exact height matched to LEFT)
+        r_blades = VGroup(*[_server_rack_blade(2.96, TEAL) for _ in range(3)]).arrange(DOWN, buff=0.09)
         r_chassis = RoundedRectangle(
             corner_radius=0.12,
-            width=3.15,
-            height=r_blades.height + 0.28,
+            width=3.26,
+            height=r_blades.height + 0.24,
             fill_color=C.SURFACE_DEEP,
             fill_opacity=0.94,
             stroke_color=teal_c,
             stroke_width=2.6,
         )
         r_blades.next_to(r_chassis, ORIGIN, buff=0)
-        shield_ic = load_icon("shield-lock-fill", pack="bootstrap", color=gold_c, height=0.58)
-        shield_ic.next_to(r_chassis, UP, buff=0.12)
-        sovereign_rack = Group(r_chassis, r_blades, shield_ic)
+        sovereign_rack = VGroup(r_chassis, r_blades)
 
-        r_ttl = _ch03_primary_lbl("مركز 2023", max_width=4.00, color="#7CF5E2", size=46, alignment="CENTER")
-        r_rule = Line(ORIGIN, LEFT * 3.80, color=teal_c, stroke_width=2.6, stroke_opacity=0.82)
-        r_b1 = _ch03_secondary_bullet("البناء على القائم", TEAL, 3.90, size=28, dot_radius=0.055)
-        r_b2 = _ch03_secondary_bullet("تجنب الازدواج", GOLD, 3.90, size=28, dot_radius=0.055)
-        r_col = Group(sovereign_rack, r_ttl, r_rule, rtl_stack(r_b1, r_b2, buff=0.18, aligned_edge=RIGHT)).arrange(DOWN, buff=0.22)
-
-        divider = _vertical_divider(min(r_col.height, 4.10), color=GOLD, opacity=0.42)
-
-        # LEFT (Secondary): Concrete Duplicate Parallel Server Racks (2 racks × 2) + <=2/3 copy
+        # LEFT (Secondary): Concrete Duplicate Parallel Server Racks (2 racks × 2, exact same height)
         def _mini_rack(accent: str) -> VGroup:
-            b = VGroup(*[_server_rack_blade(1.18, accent) for _ in range(3)]).arrange(DOWN, buff=0.08)
+            b = VGroup(*[_server_rack_blade(1.16, accent) for _ in range(3)]).arrange(DOWN, buff=0.09)
             c = RoundedRectangle(
                 corner_radius=0.09,
-                width=1.34,
-                height=b.height + 0.22,
+                width=1.32,
+                height=b.height + 0.24,
                 fill_color=C.SURFACE_DEEP,
                 fill_opacity=0.92,
                 stroke_color=ui_color(accent, C.BG),
-                stroke_width=2.0,
+                stroke_width=2.2,
             )
             b.next_to(c, ORIGIN, buff=0)
             return VGroup(c, b)
 
         x2_mob = shot_bignum("×2", size=38, color=text_color(C.GOLD_LIGHT, C.BG))
         dup_racks = VGroup(_mini_rack(CORAL), x2_mob, _mini_rack(CORAL)).arrange(LEFT, buff=0.14)
-        l_ttl = _ch03_primary_lbl("خط موازٍ", max_width=3.80, color="#FFD6DE", size=38, alignment="CENTER")
-        l_rule = Line(ORIGIN, LEFT * 3.50, color=coral_c, stroke_width=2.0, stroke_opacity=0.60)
-        l_b1 = _ch03_secondary_bullet("كلفة مضاعفة", CORAL, 3.70, size=26, dot_radius=0.052)
-        l_b2 = _ch03_secondary_bullet("ملكية البيانات؟", GOLD, 3.70, size=26, dot_radius=0.052)
-        l_col = Group(dup_racks, l_ttl, l_rule, rtl_stack(l_b1, l_b2, buff=0.18, aligned_edge=RIGHT)).arrange(DOWN, buff=0.22)
 
-        pair = rtl_row(r_col, divider, l_col, buff=0.38, aligned_edge=ORIGIN)
+        # Paired text blocks: BOLD headings (inline shield emblem on RIGHT) + 38pt NORMAL bullets
+        shield_ic = load_icon("shield-lock-fill", pack="bootstrap", color=gold_c, height=0.46)
+        r_ttl_txt = _ch03_primary_lbl("مركز 2023", max_width=3.70, color="#7CF5E2", size=50, alignment="RIGHT")
+        r_ttl = rtl_row(shield_ic, r_ttl_txt, buff=0.16)
+        r_rule = Line(ORIGIN, LEFT * 3.90, color=teal_c, stroke_width=2.6, stroke_opacity=0.82)
+        r_b1 = _ch03_secondary_bullet("البناء على القائم", TEAL, 4.10, size=38, dot_radius=0.056)
+        r_b2 = _ch03_secondary_bullet("تجنب الازدواج", GOLD, 4.10, size=38, dot_radius=0.056)
+        r_text = VGroup(r_ttl, r_rule, rtl_stack(r_b1, r_b2, buff=0.16, aligned_edge=RIGHT)).arrange(DOWN, buff=0.18)
+
+        l_ttl = _ch03_primary_lbl("خط موازٍ", max_width=3.90, color="#FFD6DE", size=46, alignment="CENTER")
+        l_rule = Line(ORIGIN, LEFT * 3.90, color=coral_c, stroke_width=2.0, stroke_opacity=0.65)
+        l_b1 = _ch03_secondary_bullet("كلفة مضاعفة", CORAL, 4.10, size=38, dot_radius=0.056)
+        l_b2 = _ch03_secondary_bullet("ملكية البيانات؟", GOLD, 4.10, size=38, dot_radius=0.056)
+        l_text = VGroup(l_ttl, l_rule, rtl_stack(l_b1, l_b2, buff=0.16, aligned_edge=RIGHT)).arrange(DOWN, buff=0.18)
+
+        # Center vertical divider spanning full symmetric body height
+        divider = _vertical_divider(4.35, color=GOLD, opacity=0.45)
+
+        # 1. Place BOTH opposing icons on the EXACT same horizontal row (Y) and EXACT equal gap to divider
+        icon_gap = 0.64
+        sovereign_rack.next_to(divider, RIGHT, buff=icon_gap)
+        dup_racks.next_to(divider, LEFT, buff=icon_gap)
+        icon_row = Group(sovereign_rack, dup_racks)
+        icon_row.align_to(divider, UP)
+
+        # 2. Place paired text blocks symmetrically below each icon on the exact same top Y baseline
+        text_gap = 0.42
+        r_text.next_to(divider, RIGHT, buff=text_gap)
+        l_text.next_to(divider, LEFT, buff=text_gap)
+        r_text.next_to(icon_row, DOWN, buff=0.28, coor_mask=[0, 1, 0])
+        l_text.next_to(icon_row, DOWN, buff=0.28, coor_mask=[0, 1, 0])
+        # Align horizontal accent rules across both columns
+        l_rule.align_to(r_rule, DOWN)
+
+        r_col = Group(sovereign_rack, r_text)
+        l_col = Group(dup_racks, l_text)
+        pair = Group(r_col, divider, l_col)
         grid.place_in_body(pair, header_mob=hdr, gap=0.20)
+        self.divider = divider
+        self.right_icon = sovereign_rack
+        self.left_icon = dup_racks
 
         def _s20_motion(scene):
             attach_fg_float(scene, sovereign_rack, amp=0.04, freq=1.5, phase=0.0)

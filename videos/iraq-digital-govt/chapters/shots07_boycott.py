@@ -80,6 +80,7 @@ from components.layout import (
     orbital_telemetry_ring as _ch07_orbital_telemetry_ring,
     scaled_ar_label as _scaled_ar_label,
     scaled_bullet_line as _ch07_bullet_scaled,
+    split_columns,
     takeaway_strip as _ch07_takeaway_strip,
 )
 from components.three_d import dossier_3d, radial_gauge_3d
@@ -1449,7 +1450,7 @@ class S53CArticle19Retain80(ShotScene):
         detail_rail = _ch07_accent_rail(float(detail_stack.height) + 0.18, GOLD, width=0.09)
         detail = rtl_row(detail_rail, detail_stack, buff=0.26)
 
-        split = rtl_row(gauge_unit, detail, buff=0.52)
+        split = split_columns(gauge_unit, detail, buff=0.52, align_y_target=gauge.ring)
         grid.place_in_body(split, header_mob=hdr, gap=0.16)
 
         def go(scene):

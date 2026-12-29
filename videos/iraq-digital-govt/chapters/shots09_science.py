@@ -946,7 +946,6 @@ class S76ResearchFuture(ShotScene):
         trend_track = Line(arrow_start, arrow_end, stroke_opacity=0.0)
         rev_chart = VGroup(rev_bars, rev_arrow, trend_track)
         r_body = ar_title("مشاريع وإيرادات", size=SIZE.body, color=CREAM, max_width=4.8, alignment="CENTER", strict_single_line=True, weight="NORMAL")
-        right_unit = centered_stack(r_head, rev_chart, r_body, buff=0.26)
 
         # LEFT (Secondary): Scientific Research Orbital Atom / Lab Network (التهميش)
         l_head = ar_title("التهميش", size=SIZE.card_title, color="#FFD6DE", max_width=4.8, alignment="CENTER", strict_single_line=True)
@@ -958,11 +957,31 @@ class S76ResearchFuture(ShotScene):
         e_dot = Dot(point=orb1.point_from_proportion(0.25), radius=0.08, color=GOLD)
         atom_grp = VGroup(orb1, orb2, orb3, nuc, nuc_core, e_dot).scale(0.84)
         l_body = ar_title("حصة العلوم غامضة", size=SIZE.body, color=CREAM, max_width=5.2, alignment="CENTER", strict_single_line=True, weight="NORMAL")
-        left_unit = centered_stack(l_head, atom_grp, l_body, buff=0.26)
 
-        vdiv = _ch09_hairline(height=3.40)
-        comp = rtl_row(right_unit, vdiv, left_unit, buff=0.52, aligned_edge=ORIGIN)
+        vdiv = _ch09_hairline(height=3.60)
+        icon_gap = 0.72
+        col_gap = 0.52
+        rev_chart.next_to(vdiv, RIGHT, buff=icon_gap)
+        atom_grp.next_to(vdiv, LEFT, buff=icon_gap)
+        icon_row = Group(rev_chart, atom_grp)
+
+        r_head.next_to(vdiv, RIGHT, buff=col_gap)
+        l_head.next_to(vdiv, LEFT, buff=col_gap)
+        r_head.next_to(icon_row, UP, buff=0.26, coor_mask=[0, 1, 0])
+        l_head.next_to(icon_row, UP, buff=0.26, coor_mask=[0, 1, 0])
+
+        r_body.next_to(vdiv, RIGHT, buff=col_gap)
+        l_body.next_to(vdiv, LEFT, buff=col_gap)
+        r_body.next_to(icon_row, DOWN, buff=0.26, coor_mask=[0, 1, 0])
+        l_body.next_to(icon_row, DOWN, buff=0.26, coor_mask=[0, 1, 0])
+
+        right_unit = Group(r_head, rev_chart, r_body)
+        left_unit = Group(l_head, atom_grp, l_body)
+        comp = Group(right_unit, vdiv, left_unit)
         grid.place_in_body(comp, header_mob=hdr, gap=0.46)
+        self.divider = vdiv
+        self.right_icon = rev_chart
+        self.left_icon = atom_grp
 
         trend_pkts = attach_flow_packets(self, trend_track, color=GOLD, count=2, radius=0.055, speed=0.55)
         attach_float(self, atom_grp, amp=0.04, freq=1.6)

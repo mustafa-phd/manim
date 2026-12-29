@@ -478,7 +478,7 @@ class S90OneRoofOneApp(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("التطبيق الموحد للهوية", accent=TEAL, title_size=60)
 
-        # LEFT: Unified tall (~9:19.5) IraqPass smartphone UI mockup atop 3D pedestal plinth
+        # LEFT: Unified tall (~9:19.5) عراق باس smartphone UI mockup atop 3D pedestal plinth
         phone = _build_iraq_pass_phone(
             width=2.24,
             height=4.56,
@@ -521,15 +521,14 @@ class S90OneRoofOneApp(ShotScene):
             pkts.add(pk)
         feed_stack = VGroup(*[VGroup(conduits[i], pkts[i]) for i in range(3)]).arrange(DOWN, buff=0.92)
 
-        # RIGHT (Primary / Beginning in RTL): English IraqPass brand lockup + 3 crisp single-line features
+        # RIGHT (Primary / Beginning in RTL): Arabic عراق باس brand lockup + 3 crisp single-line features
         ip_lbl = ar_title(
-            "IraqPass",
+            "عراق باس",
             size=SIZE.card_title,
             color=C.TEAL_LIGHT,
             max_width=4.20,
             alignment="RIGHT",
             strict_single_line=True,
-            allow_latin=True,
         )
         points = _editorial_list(
             [
@@ -626,13 +625,12 @@ class S91AppWithoutLaw(ShotScene):
         )
         phone_plinth = plinth_3d(2.38, TEAL, height=0.14, depth=0.42, tilt_deg=(16, 0))
         r_ttl = ar_title(
-            "IraqPass",
+            "عراق باس",
             size=SIZE.card_title,
             color=C.TEAL_LIGHT,
             max_width=3.80,
             alignment="CENTER",
             strict_single_line=True,
-            allow_latin=True,
         )
         right_col = _centered_stack(phone, phone_plinth, r_ttl, buff=0.14)
 
@@ -753,7 +751,14 @@ class S92NoDate(ShotScene):
         law_bar_grp = Group(law_bar, stall_dot)
         left_col = rtl_stack(readout_top, readout_sub, law_bar_grp, buff=0.28, aligned_edge=RIGHT)
         divider = _v_divider(height=max(right_rig.height, left_col.height), color=CORAL, opacity=0.45)
-        body = split_columns(right_rig, left_col, buff=0.44, aligned_edge=ORIGIN, divider=divider)
+        body = split_columns(
+            right_rig,
+            left_col,
+            buff=0.44,
+            aligned_edge=ORIGIN,
+            divider=divider,
+            align_y_target=deadline_gauge.ring,
+        )
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,
