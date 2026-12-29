@@ -632,7 +632,7 @@
       ],
       "related_urls": [
         "https://altaakhi.net/2026/11/304364/",
-        "https://www.legal500.com/intelligence/iraq/corporate-commercial-law/iraq's-new-e-commerce-regulation",
+        "https://www.legal500.com/intelligence/iraq/corporate-commercial-law/iraq%27s-new-e-commerce-regulation",
         "https://almaghza.com/law/iraq/"
       ],
       "updated_at": "2026-12-17"
@@ -716,21 +716,6 @@
     }
   ],
   "urlless_domain_notes": {
-    "constituteproject.org": [
-      "discovery_domain",
-      "نص الدستور العراقي المؤيِّد لمادة عدم فرض الضرائب إلا بقانون.",
-      [
-        "videos/iraq-digital-govt/verification-round36.md#item-179",
-        "videos/iraq-digital-govt/verification-round36.md#item-280"
-      ]
-    ],
-    "mof.gov.iq": [
-      "discovery_domain",
-      "تقارير وزارة المالية العراقية (In-Year 2025) وحسابات الدولة والإيرادات غير النفطية.",
-      [
-        "videos/iraq-digital-govt/verification-round36.md#item-280"
-      ]
-    ],
     "cabinet.iq": [
       "negative_search",
       "بحث site: عن قرار مجلس الوزراء 590 والسحابة الوطنية وأرقام خدمات بوابة أور — بلا نتيجة منشورة.",
@@ -748,48 +733,6 @@
     "ur.gov.iq": [
       "negative_search",
       "بوابة أور للخدمات الإلكترونية — بحث أرشيف آذار 2025 عن رقمي 552/455 بلا نتيجة مقروءة.",
-      [
-        "videos/iraq-digital-govt/verification-round36.md#item-142"
-      ]
-    ],
-    "marsad.app": [
-      "discovery_domain",
-      "مرجع رصد التغطيات الإخبارية لجلسات موازنة 2027.",
-      [
-        "videos/iraq-digital-govt/verification-round36.md#item-159"
-      ]
-    ],
-    "finaloop.com": [
-      "discovery_domain",
-      "مرجع مقارن لهوامش ربح التجارة الإلكترونية للمقارنة القطاعية.",
-      [
-        "videos/iraq-digital-govt/verification-round36.md#item-169"
-      ]
-    ],
-    "eightx.co": [
-      "discovery_domain",
-      "مرجع مقارن لهوامش التجارة الإلكترونية للمقارنة القطاعية.",
-      [
-        "videos/iraq-digital-govt/verification-round36.md#item-169"
-      ]
-    ],
-    "sandoog.net": [
-      "discovery_domain",
-      "مرجع اقتصادي للتحليل المالي والتجارة الإلكترونية.",
-      [
-        "videos/iraq-digital-govt/verification-round36.md#item-170"
-      ]
-    ],
-    "investpromo.gov.iq": [
-      "discovery_domain",
-      "الهيئة الوطنية للاستثمار — مرجع قانوني واستثماري لتدرّج القوانين والقرارات.",
-      [
-        "videos/iraq-digital-govt/verification-round36.md#item-179"
-      ]
-    ],
-    "files.cdn-files-a.com": [
-      "unresolved_category_b",
-      "مضيف ملفات PDF خارجي غير رسمي ورد في سياق البحث عن خدمات بوابة أور.",
       [
         "videos/iraq-digital-govt/verification-round36.md#item-142"
       ]

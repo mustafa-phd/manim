@@ -4504,23 +4504,39 @@ def test_sources_registry_audit_leaks_stale_notes_and_multi_url_parity(tmp_path:
             rc = st.cmd_lint(args)
         return rc, buf.getvalue()
 
-    # 2. Audit-run log phrasing rejected in proof_summary_ar AND unresolved_category_b citations
+    # 2. Export audit leaks & Category B contradictions rejected in verified proof_summary_ar, citations, and مصادر.md
     cat_audit = json.loads(json.dumps(live_cat))
     next(s for s in cat_audit["sources"] if s["domain"] == "britannica.com")["proof_summary_ar"] = (
         "ادعاء لم يكن له مصدر مسجل بالسجل قبل هذا التشغيل"
+    )
+    next(s for s in cat_audit["sources"] if s["domain"] == "etihad-law.com")["proof_summary_ar"] = (
+        "«سقفها التنظيمي تلاثة بالمية» بلا سند تنظيمي ظاهر"
+    )
+    next(s for s in cat_audit["sources"] if s["domain"] == "ultrasawt.com")["citations"][0]["claim_ar"] = (
+        "دراسة الجدوى 133 صفحة وقضية 261/اتحادية/2026"
     )
     cat_b_cit = next(c for s in cat_audit["sources"] for c in s.get("citations", []) if c.get("status") == "unresolved_category_b")
     cat_b_cit["claim_ar"] = "ادعاء قيد التدقيق بعد جولة ثالثة"
     rc_audit, out_audit = _run_lint("audit", cat_audit, st.render_markdown(cat_audit))
     assert rc_audit == 1 and "audit-run log phrase" in out_audit and "unresolved_category_b" in out_audit
+    assert "raw audit status verdict" in out_audit and "item-147 (133-page feasibility study)" in out_audit
+    assert "category-b case 261 phrasing" in out_audit and "مصادر.md:" in out_audit
 
-    # 3. Stale urlless_domain_notes entry for already-verified domain is rejected
+    # 3. Stale urlless_domain_notes rejected for both verified (cbi.iq) and non-verified URL-bearing (mof.gov.iq) domains
     cfg_stale = json.loads(json.dumps(live_cfg))
     cfg_stale["urlless_domain_notes"]["cbi.iq"] = ["discovery_domain", "ملاحظة قديمة", []]
+    cfg_stale["urlless_domain_notes"]["mof.gov.iq"] = ["discovery_domain", "ملاحظة قديمة", []]
     rc_stale, out_stale = _run_lint("stale", live_cat, rendered, cfg_obj=cfg_stale)
     assert rc_stale == 1 and "stale urlless_domain_notes entry for already-verified domain: cbi.iq" in out_stale
+    assert "stale urlless_domain_notes entry for URL-bearing domain: mof.gov.iq" in out_stale
 
-    # 4. Curated URL missing from مصادر.md is rejected
+    # 4. Unencoded apostrophe in sources_config.json URL is rejected
+    cfg_apos = json.loads(json.dumps(live_cfg))
+    cfg_apos["unresolved_claims_data"][0]["related_urls"] = ["https://www.legal500.com/iraq's-regulation"]
+    rc_apos, out_apos = _run_lint("apos", live_cat, rendered, cfg_obj=cfg_apos)
+    assert rc_apos == 1 and "URL contains unencoded apostrophe" in out_apos
+
+    # 5. Curated URL missing from مصادر.md is rejected
     missing_url = live_cfg["metadata_curated_specs"][0][1]
     rc_miss, out_miss = _run_lint("missing", live_cat, rendered.replace(missing_url, "https://example.invalid/removed"))
     assert rc_miss == 1 and f"curated source URL missing from مصادر.md: {missing_url}" in out_miss
