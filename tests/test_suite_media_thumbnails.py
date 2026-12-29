@@ -2054,6 +2054,119 @@ def test_wave39_off_subject_plates_replaced_and_8k_coverage_upgraded():
     assert native_8k_count >= 120, f"Expected >=120/148 native 8K plates after Wave 39 upgrade, got {native_8k_count}/{len(records)}"
 
 
+def test_wave39_full_140_shot_audit_off_subject_plates_eliminated():
+    """Full 140-shot audit: all 69 additional off-subject plates are permanently banned and replaced with native 8K plates."""
+    manifest_text = media_selector.MANIFEST_JSON.read_text(encoding="utf-8")
+    records = json.loads(manifest_text)
+    by_path = {r["path"]: r for r in records}
+
+    banned_full_audit_fragments = (
+        "SERVER-MED3CY9K1433",
+        "Fibre_Optic_Jack",
+        "Optical_Splice_Enclosure",
+        "Intel_Gigabit_CT_Desktop_Adapter",
+        "AMD_Am486",
+        "Jonny_Kim",
+        "Zhivopisny_Bridge",
+        "Karamyshevsky",
+        "Chibayish",
+        "Al-Nabi_Yunus",
+        "Sulaymaniyah_Cigarette_Factory",
+        "Cigarette_Factory",
+        "Alhasun_Museum_in_Basra_02.jpg",
+        "Old_Parliament_House,_Adelaide",
+        "Washington_College_of_Law",
+        "Maura_Healey",
+        "Container_Store",
+        "Ukhaidir",
+    )
+    for banned in banned_full_audit_fragments:
+        assert banned not in manifest_text, f"Off-subject plate {banned!r} still present in media_manifest.json"
+
+    audited_69_paths = (
+        "s05_gtmi_datacenter_racks.jpg",
+        "ch02_04/s12_ur_portal_1048.jpg",
+        "ch02_04/s19_datacenter_transfer_2025.jpg",
+        "ch02_04/s19_national_cloud_2023.jpg",
+        "ch02_04/s19b_cloud_timeline_infrastructure.jpg",
+        "ch02_04/s20_cloud_parallel_or_continue.jpg",
+        "ch02_04/servers_cables.jpg",
+        "ch02_04/servers_cern.jpg",
+        "ch02_04/servers_noir.jpg",
+        "ch08_10/datacenter2.jpg",
+        "ch08_10/s84_ai_power_cooling_compute.jpg",
+        "ch08_10/s90_unified_hall_servers.jpg",
+        "ch11_14/datacenter.jpg",
+        "ch11_14/s106_gtmi_core_and_total.jpg",
+        "s03_pocket_baghdad_tigris.jpg",
+        "ch02_04/s16_digital_dinar_bank.jpg",
+        "ch05_07/s36_why_ministry_born.jpg",
+        "ch05_07/s44_cv_verdict_modern_plaza.jpg",
+        "ch05_07/s53e_budget_dates_baghdad_view.jpg",
+        "ch08_10/dawn_baghdad.jpg",
+        "ch11_14/baghdad_skyline.jpg",
+        "ch11_14/baghdad_view_crop.jpg",
+        "ch11_14/s102_gtmi_index_recall.jpg",
+        "ch11_14/s110_gtmi_benchmark_tigris.jpg",
+        "ch11_14/s111_three_practical_tests.jpg",
+        "ch11_14/s114_hundred_day_plan.jpg",
+        "ch11_14/s117b_hundred_day_requirements.jpg",
+        "ch11_14/s121a_budget_vote_postponed.jpg",
+        "ch11_14/s121b_who_pays_who_benefits.jpg",
+        "ch11_14/s96_dedicated_ministry_case.jpg",
+        "ch05_07/door_open.jpg",
+        "ch05_07/planning_desk.jpg",
+        "ch05_07/s45_boycott_blocs_chamber.jpg",
+        "ch05_07/s50_yasiri_25_departments.jpg",
+        "ch05_07/s51_second_formula_sections.jpg",
+        "ch05_07/s53_budget_modern_office.jpg",
+        "ch05_07/stamp_office.jpg",
+        "ch08_10/gavel.jpg",
+        "ch08_10/office_night_fix.jpg",
+        "ch08_10/s55_seven_directorates_org.jpg",
+        "ch08_10/s85_four_authorities_mandate.jpg",
+        "ch11_14/pexels_744461.jpg",
+        "ch11_14/pexels_7968067.jpg",
+        "ch11_14/s101_central_bank_monetary.jpg",
+        "ch11_14/s121_subscribe_january_return.jpg",
+        "ch02_04/inbox.jpg",
+        "ch08_10/archive_shelves.jpg",
+        "ch08_10/signing_directive_fix.jpg",
+        "ch11_14/archive.jpg",
+        "ch11_14/s111_test_law_transparency.jpg",
+        "ch11_14/s115_draft_must_settle_powers.jpg",
+        "ch11_14/s118_transparent_savings_audit.jpg",
+        "ch11_14/s123_year_2015_warning.jpg",
+        "ch11_14/signing.jpg",
+        "ch02_04/card_laptop.jpg",
+        "ch02_04/kirkuk_bazaar.jpg",
+        "ch08_10/s81_gateway_commission_cap.jpg",
+        "ch08_10/s81b_international_sale_fee.jpg",
+        "ch08_10/s83_payment_dispute_gap.jpg",
+        "ch11_14/calculator.jpg",
+        "ch11_14/s118_savings_150m_dollars.jpg",
+        "ch02_04/covid_antigen_test.jpg",
+        "ch05_07/container_lift.jpg",
+        "ch05_07/oilfield.jpg",
+        "ch08_10/phone_blank.jpg",
+        "ch08_10/s68_merged2015_science_lab.jpg",
+        "ch08_10/s78_internet_legacy_training.jpg",
+        "ch11_14/calendar.jpg",
+        "ch11_14/cctv.jpg",
+    )
+    assert len(audited_69_paths) == 69
+    for rel in audited_69_paths:
+        rec = by_path[rel]
+        assert rec["is_8k"] is True, f"{rel} must be native 8K"
+        assert int(rec["source_width"]) >= 7680 and int(rec["source_height"]) >= 4320
+        assert rec["visual_verified"] is True and rec["screening_passed"] is True
+        assert rec.get("content_sha256") and not str(rec.get("screening_method", "")).startswith("automated_")
+
+    native_8k_count = sum(1 for r in records if r.get("is_8k") is True)
+    assert native_8k_count >= 121, f"Expected >=121/148 native 8K plates after full audit, got {native_8k_count}/{len(records)}"
+
+
+
 
 
 
