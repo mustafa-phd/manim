@@ -195,7 +195,15 @@ class S66NoExplanation(ShotScene):
                 *[ShowPassingFlash(seg.copy().set_stroke(GOLD, width=5.5), time_width=0.55, run_time=1.2) for seg in flatline],
             )
 
-        cine(self, p, None, [hdr, gazette_prop, left_unit], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [gazette_prop, left_unit],
+            motion=go,
+            place_head=False,
+            fg_motion=[("float", gazette_prop, {"amp": 0.03, "freq": 1.4})],
+        )
 
 
 class S67Founded2003(ShotScene):
@@ -268,7 +276,18 @@ class S67Founded2003(ShotScene):
             )
             scene.play(_pulse_seq(labels, scale=1.06, run_time=0.85))
 
-        cine(self, p, None, [hdr, rail_bg, progress_beam, stems, *nodes, *labels, comet], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [rail_bg, progress_beam, stems, *nodes, *labels, comet],
+            motion=go,
+            place_head=False,
+            fg_motion=[
+                ("pulse", progress_beam, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
+                ("pulse", comet, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.4}),
+            ],
+        )
 
 
 class S68Merged2015(ShotScene):
@@ -322,7 +341,15 @@ class S68Merged2015(ShotScene):
             )
             scene.play(_pulse_seq((top_stat, speaker_info), scale=1.05, run_time=0.80))
 
-        cine(self, p, None, [hdr, portrait, left_col], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [portrait, left_col],
+            motion=go,
+            place_head=False,
+            fg_motion=[("float", portrait, {"amp": 0.025, "freq": 1.35})],
+        )
 
 
 class S69NineYears(ShotScene):
@@ -385,7 +412,15 @@ class S69NineYears(ShotScene):
             )
             scene.play(Flash(l_dot.get_center(), color=TEAL, line_length=0.22, flash_radius=0.36, run_time=0.55))
 
-        cine(self, p, None, [hdr, bridge_grp, right_anchor, center_gap, left_anchor], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [bridge_grp, right_anchor, center_gap, left_anchor],
+            motion=go,
+            place_head=False,
+            fg_motion=[("pulse", bridge_grp, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0})],
+        )
 
 
 class S70Law17(ShotScene):
@@ -441,7 +476,15 @@ class S70Law17(ShotScene):
                 Indicate(p2, color=GOLD, scale_factor=1.12, run_time=0.85),
             )
 
-        cine(self, p, None, [hdr, law_book, pillars_col], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [law_book, pillars_col],
+            motion=go,
+            place_head=False,
+            fg_motion=[("float", law_book, {"amp": 0.03, "freq": 1.4})],
+        )
 
 
 class S71FourThousand(ShotScene):
@@ -516,7 +559,15 @@ class S71FourThousand(ShotScene):
             )
             scene.play(_pulse_seq((val_2015, val_2026), scale=1.10, run_time=0.80))
 
-        cine(self, p, None, [hdr, chart_grp, vdiv, left_unit], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [chart_grp, vdiv, left_unit],
+            motion=go,
+            place_head=False,
+            fg_motion=[("pulse", chart_grp, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9})],
+        )
 
 
 class S72Protests(ShotScene):
@@ -601,7 +652,15 @@ class S72Protests(ShotScene):
             )
             scene.play(Indicate(slab_top, color=GOLD, scale_factor=1.06, run_time=0.65))
 
-        cine(self, p, None, [hdr, right_rig, vdiv, left_unit], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [right_rig, vdiv, left_unit],
+            motion=go,
+            place_head=False,
+            fg_motion=[("float", right_rig, {"amp": 0.03, "freq": 1.4})],
+        )
 
 
 class S73PmGuarantee(ShotScene):
@@ -658,7 +717,15 @@ class S73PmGuarantee(ShotScene):
                 Indicate(binding_bar.fill, color=GOLD, scale_factor=1.08, run_time=0.95),
             )
 
-        cine(self, p, None, [hdr, right_unit, left_unit], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [right_unit, left_unit],
+            motion=go,
+            place_head=False,
+            fg_motion=[("float", right_unit, {"amp": 0.03, "freq": 1.4})],
+        )
 
 
 class S74CourtCase(ShotScene):
@@ -751,7 +818,15 @@ class S74CourtCase(ShotScene):
             scene.play(UpdateFromAlphaFunc(scale_grp, _swing, run_time=1.45, rate_func=EASE.standard))
             scene.play(_pulse_seq((r_note, l_note), scale=1.05, run_time=0.75))
 
-        cine(self, p, None, [hdr, scale_grp, notes_row], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [scale_grp, notes_row],
+            motion=go,
+            place_head=False,
+            fg_motion=[("float", scale_grp, {"amp": 0.03, "freq": 1.4})],
+        )
 
 
 class S76ResearchFuture(ShotScene):
@@ -813,4 +888,15 @@ class S76ResearchFuture(ShotScene):
             )
             play_rehook_beat(scene, cue_key="rehook.ch09_practical_wall")
 
-        cine(self, p, None, [hdr, right_unit, trend_pkts, vdiv, left_unit], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [right_unit, trend_pkts, vdiv, left_unit],
+            motion=go,
+            place_head=False,
+            fg_motion=[
+                ("float", right_unit, {"amp": 0.03, "freq": 1.4}),
+                ("pulse", trend_pkts, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.2}),
+            ],
+        )

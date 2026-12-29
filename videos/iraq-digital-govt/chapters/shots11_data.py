@@ -264,6 +264,10 @@ class S87SensitiveTransfer(ShotScene):
             p,
             hdr,
             [(vault_col, "pop"), (pipes_stack, "create")] + [(r, "rise") for r in streams.rows],
+            fg_motion=[
+                ("float", vault_col, {"amp": 0.03, "freq": 1.4}),
+                ("pulse", pipes_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
+            ],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -346,6 +350,7 @@ class S88FearNotTransfer(ShotScene):
             p,
             hdr,
             [(law_gauge, "pop"), (divider, "fade"), (pt1, "rise"), (pt2, "rise")],
+            fg_motion=[("float", law_gauge, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -442,6 +447,7 @@ class S89WhoSeesData(ShotScene):
             p,
             hdr,
             [(eye_diagram, "grow"), (divider, "fade")] + [(r, "rise") for r in q_list.rows],
+            fg_motion=[("float", eye_diagram, {"amp": 0.03, "freq": 1.45})],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -526,6 +532,10 @@ class S90OneRoofOneApp(ShotScene):
             p,
             hdr,
             [(phone, "grow"), (feed_stack, "create")] + [(r, "rise") for r in points.rows],
+            fg_motion=[
+                ("float", phone, {"amp": 0.03, "freq": 1.5}),
+                ("pulse", feed_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
+            ],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -692,6 +702,7 @@ class S92NoDate(ShotScene):
             p,
             hdr,
             [(deadline_gauge, "grow"), (divider, "fade"), (readout_top, "pop"), (readout_sub, "rise"), (law_bar, "rise")],
+            fg_motion=[("float", deadline_gauge, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -782,7 +793,7 @@ class S92bDataGovernance(ShotScene):
             [(chair_portrait, "grow"), (chair_caption, "rise"), (divider, "fade"), (date_seal, "pop"), (gov_diagram, "create"), (pt1, "rise"), (pt2, "rise")],
             fg_motion=[
                 ("float", gov_diagram, {"amp": 0.03, "freq": 1.6}),
-                ("pulse", n3[0], {"base_op": 0.78, "amp": 0.20, "freq": 2.2}),
+                ("pulse", n3[0], {"base_opacity": 0.78, "amp": 0.20, "freq": 2.2}),
             ],
             **_hdr_kw(g, hdr),
         )

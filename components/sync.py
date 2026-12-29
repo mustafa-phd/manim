@@ -1615,11 +1615,34 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
     # Word-cue & shot-cue dictionary protocol
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _normalize_word_records(records) -> list[dict]:
+        """Normalize raw ASR word timestamp objects into `[{"word", "start", "end"}, ...]`."""
+        out: list[dict] = []
+        if not isinstance(records, list):
+            return out
+        for entry in records:
+            if not isinstance(entry, dict) or "start" not in entry:
+                continue
+            try:
+                s = float(entry["start"])
+                e = max(s, float(entry.get("end", s + 0.25)))
+            except (TypeError, ValueError):
+                continue
+            out.append({
+                "word": str(entry.get("word") or entry.get("text") or ""),
+                "start": round(s, 4),
+                "end": round(e, 4),
+            })
+        return out
+
     def _load_active_word_timestamps(self, asr_filename=None, build_dir=None, alignment_path=None):
         """Load word-level ASR/forced-alignment timestamps for `WriteRTL` auto-sync."""
         import os
 
-        bdir = Path(build_dir) if build_dir is not None else BUILD_DIR
+        bdir = Path(build_dir) if build_dir is not None else (
+            Path(self.build_dir) if getattr(self, "build_dir", None) is not None else BUILD_DIR
+        )
         candidates: list[Path] = []
         if alignment_path:
             candidates.append(Path(alignment_path))
@@ -1632,24 +1655,67 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
         if self.chapter_id:
             candidates.append(bdir / f"cues-{self.chapter_id}-asr.json")
             candidates.append(bdir / f"words-{self.chapter_id}.json")
+        candidates.append(bdir / "alignment-manifest.json")
         candidates.append(bdir / "words.json")
 
+        seen: set[str] = set()
         for cand in candidates:
-            if not cand.is_file():
+            key = str(cand)
+            if key in seen or not cand.is_file():
                 continue
+            seen.add(key)
             try:
                 raw = json.loads(cand.read_text(encoding="utf-8"))
             except Exception:
                 continue
-            if isinstance(raw, list) and raw and isinstance(raw[0], dict) and "start" in raw[0]:
-                return raw
-            if isinstance(raw, dict):
-                if isinstance(raw.get("words"), list) and raw["words"]:
-                    return raw["words"]
-                if self.chapter_id and isinstance(raw.get("chapters"), dict):
-                    ch_entry = raw["chapters"].get(self.chapter_id)
-                    if isinstance(ch_entry, dict) and isinstance(ch_entry.get("words"), list) and ch_entry["words"]:
-                        return ch_entry["words"]
+            if isinstance(raw, list):
+                norm = self._normalize_word_records(raw)
+                if norm:
+                    return norm
+                continue
+            if not isinstance(raw, dict):
+                continue
+            if self.chapter_id and isinstance(raw.get("chapters"), dict):
+                ch_entry = raw["chapters"].get(self.chapter_id)
+                if isinstance(ch_entry, dict) and isinstance(ch_entry.get("words"), list):
+                    norm = self._normalize_word_records(ch_entry["words"])
+                    if norm:
+                        return norm
+            if isinstance(raw.get("words"), list):
+                norm = self._normalize_word_records(raw["words"])
+                if norm:
+                    return norm
+            src_words_raw = raw.get("source_words")
+            if isinstance(src_words_raw, str) and src_words_raw.strip():
+                src_path = Path(src_words_raw)
+                if not src_path.is_absolute():
+                    src_path = cand.parent / src_path
+                if src_path.is_file():
+                    try:
+                        src_payload = json.loads(src_path.read_text(encoding="utf-8"))
+                    except Exception:
+                        src_payload = None
+                    if isinstance(src_payload, dict) and isinstance(src_payload.get("words"), list):
+                        src_list = src_payload["words"]
+                    elif isinstance(src_payload, list):
+                        src_list = src_payload
+                    else:
+                        src_list = []
+                    norm = self._normalize_word_records(src_list)
+                    if norm:
+                        timings = raw.get("chapter_timings")
+                        if self.chapter_id and isinstance(timings, dict) and isinstance(timings.get(self.chapter_id), dict):
+                            ch_meta = timings[self.chapter_id]
+                            t0 = float(ch_meta.get("t0", 0.0) or 0.0)
+                            dur = float(ch_meta.get("audio_duration", 0.0) or 0.0)
+                            if dur > 0.0:
+                                sliced = [
+                                    w for w in norm
+                                    if (t0 - 1e-6) <= w["start"] <= (t0 + dur + 1e-6)
+                                ]
+                                if sliced:
+                                    return sliced
+                        return norm
         return []
 
     def init_cues(self, asr_filename=None, word_cues=None, build_dir=None, alignment_path=None, strict=None):
@@ -1930,7 +1996,8 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                 out_path = Path(self.sfx_timeline_path)
             else:
                 tag = self.chapter_id or type(self).__name__.lower()
-                out_path = BUILD_DIR / f"sfx-{tag}.timeline.json"
+                target_dir = Path(self.build_dir) if getattr(self, "build_dir", None) is not None else BUILD_DIR
+                out_path = target_dir / f"sfx-{tag}.timeline.json"
         else:
             out_path = Path(out_path)
 

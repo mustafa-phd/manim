@@ -1117,3 +1117,163 @@ def test_rebuilt_hd_clips_structural_and_logo_clearance(pil_image):
             assert qc["ok"], f"{clip_name} failed visual QC: {qc['violations']}"
             assert qc["logo_clearance_ratio"] <= VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO
 
+
+def test_wave34e_per_shot_continuous_motion_and_rtl_headers_ast():
+    """Enforce zero head=None bypasses across all 58 Ch02-04/Ch08-10 shots and explicit continuous motion across shots."""
+    import ast
+    import re
+
+    chapters_dir = REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters"
+
+    # 1. Zero head=None bypasses across all 58 shots in Chapters 02-04 and 08-10
+    header_files = (
+        ("shots02_promises.py", 9),
+        ("shots03_cloud.py", 4),
+        ("shots04_money.py", 11),
+        ("shots08_structure.py", 9),
+        ("shots09_science.py", 10),
+        ("shots10_obstacles.py", 15),
+    )
+    checked_header_shots = 0
+    for fname, expected_count in header_files:
+        src = (chapters_dir / fname).read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=fname)
+        bypasses: list[str] = []
+        wired = 0
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef) and re.match(r"^S\d+", node.name):
+                for n in ast.walk(node):
+                    if isinstance(n, ast.Call):
+                        fn = n.func.id if isinstance(n.func, ast.Name) else ""
+                        if fn in ("show_cued", "show") and len(n.args) >= 4:
+                            if isinstance(n.args[3], ast.Constant) and n.args[3].value is None:
+                                bypasses.append(node.name)
+                            else:
+                                wired += 1
+                        elif fn in ("cine_graph_hud", "cine") and len(n.args) >= 3:
+                            if isinstance(n.args[2], ast.Constant) and n.args[2].value is None:
+                                bypasses.append(node.name)
+                            else:
+                                wired += 1
+        assert not bypasses, f"Header bypasses found in {fname}: {bypasses}"
+        assert wired == expected_count, f"{fname}: expected {expected_count} wired headers, got {wired}"
+        checked_header_shots += wired
+    assert checked_header_shots == 58
+
+    # 2. Portrait-split shots preserve place_head=False
+    for fname, cls_name in (
+        ("shots02_promises.py", "S16DigitalDinar"),
+        ("shots04_money.py", "S24SocialAds"),
+        ("shots04_money.py", "S27SavingClaim"),
+    ):
+        src = (chapters_dir / fname).read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=fname)
+        cls_node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == cls_name)
+        cls_src = ast.get_source_segment(src, cls_node) or ""
+        assert "place_head=False" in cls_src, f"{cls_name} must preserve place_head=False"
+
+    # 3. Every shot in Chapters 01-04 & 08-14 declares explicit fg_motion or attach_fg_*
+    motion_files = (
+        "shots01_opening.py",
+        "shots02_promises.py",
+        "shots03_cloud.py",
+        "shots04_money.py",
+        "shots08_structure.py",
+        "shots09_science.py",
+        "shots10_obstacles.py",
+        "shots11_data.py",
+        "shots12_supporters.py",
+        "shots13_gtmi.py",
+        "shots14_tests.py",
+    )
+    missing_motion: list[str] = []
+    for fname in motion_files:
+        src = (chapters_dir / fname).read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=fname)
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef) and re.match(r"^S\d+", node.name):
+                cls_src = ast.get_source_segment(src, node) or ""
+                if not re.search(r"\bfg_motion\s*=|\battach_fg_(float|orbit|pulse|flow_packets)\s*\(", cls_src):
+                    missing_motion.append(f"{fname}:{node.name}")
+    assert not missing_motion, f"Shots missing explicit continuous hold motion: {missing_motion}"
+
+
+def test_wave34e_real_timeline_pacing_zero_deserts():
+    """Real-timeline alignment against script_segments.json has 100% match, 0 inversions, and 0 gaps/tails > 8.0s."""
+    import json
+    import sys
+
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    if str(ep_dir) not in sys.path:
+        sys.path.insert(0, str(ep_dir))
+    from components.cues import align_chapters_word_cues, summarize_alignment_matches
+    import chapters.drivers as drv
+
+    data = json.loads((ep_dir / "script_segments.json").read_text(encoding="utf-8"))
+    total_dur = float(data["timeline_duration_s"])
+    gap_s = float(data.get("gap_s", 0.1))
+    segs = data["segments"]
+    sdh_total = sum(float(s.get("duration_s", 1.0)) for s in segs if s.get("kind") == "sdh")
+    gaps_total = gap_s * max(0, len(segs) - 1)
+    nar_budget = max(1.0, total_dur - sdh_total - gaps_total)
+    punct = "،.؛:؟!«»()[]—-\"'"
+    nar_weights = [
+        max(1, len([t for t in str(s.get("ar", "")).split() if t.strip(punct)]))
+        if s.get("kind") == "narration"
+        else 0
+        for s in segs
+    ]
+    tot_w = float(sum(nar_weights))
+    words: list[dict] = []
+    chapter_spans: dict[str, list[float]] = {}
+    cursor = 0.0
+    for idx, (s, w) in enumerate(zip(segs, nar_weights)):
+        ch_id = f"ch{int(s['chapter']):02d}"
+        if s.get("kind") == "sdh":
+            dur = float(s.get("duration_s", 1.0))
+            seg_start, seg_end = cursor, cursor + dur
+        else:
+            dur = nar_budget * (w / tot_w)
+            seg_start, seg_end = cursor, cursor + dur
+            toks = [t for t in str(s.get("ar", "")).split() if t]
+            if toks:
+                step = dur / len(toks)
+                for ti, tok in enumerate(toks):
+                    words.append({"word": tok, "start": round(seg_start + ti * step, 4), "end": round(seg_start + (ti + 1) * step, 4)})
+        if ch_id not in chapter_spans:
+            chapter_spans[ch_id] = [seg_start, seg_end]
+        else:
+            chapter_spans[ch_id][0] = min(chapter_spans[ch_id][0], seg_start)
+            chapter_spans[ch_id][1] = max(chapter_spans[ch_id][1], seg_end)
+        cursor = seg_end + (gap_s if idx + 1 < len(segs) else 0.0)
+
+    span_tuples = {k: (v[0], v[1]) for k, v in chapter_spans.items()}
+    ch_cues = {f"ch{i:02d}": list(getattr(drv, f"CH{i:02d}_WORD_CUES")) for i in range(1, 15)}
+    aligned = align_chapters_word_cues(ch_cues, words, chapter_spans=span_tuples)
+    summary = summarize_alignment_matches(aligned)
+    assert summary["match_rate"] == 1.0 and summary["unmatched_cues"] == 0, summary
+
+    forbidden_ar = set("پچگژڤ")
+    gaps_gt_8: list[tuple] = []
+    tails_gt_8: list[tuple] = []
+    inversions: list[tuple] = []
+    for i in range(1, 15):
+        ch_id = f"ch{i:02d}"
+        cues = ch_cues[ch_id]
+        for k, phrase, _t in cues:
+            assert not any(c in forbidden_ar for c in phrase) and "غوغل" not in phrase, f"Non-standard Arabic in {ch_id}:{k}: {phrase}"
+        ts = [(k, float(aligned[ch_id][k]["start"])) for k, _, _ in cues]
+        for (k1, t1), (k2, t2) in zip(ts, ts[1:]):
+            if t2 < t1 - 1e-6:
+                inversions.append((ch_id, k1, t1, k2, t2))
+            if (t2 - t1) > 8.0:
+                gaps_gt_8.append((ch_id, round(t2 - t1, 2), k1, k2))
+        tail = span_tuples[ch_id][1] - ts[-1][1]
+        if tail > 8.0:
+            tails_gt_8.append((ch_id, round(tail, 2), ts[-1][0]))
+
+    assert not inversions, f"Spoken-order inversions: {inversions}"
+    assert not gaps_gt_8, f"Aligned inter-cue gaps > 8.0s: {gaps_gt_8}"
+    assert not tails_gt_8, f"Aligned chapter-tail gaps > 8.0s: {tails_gt_8}"
+
+
