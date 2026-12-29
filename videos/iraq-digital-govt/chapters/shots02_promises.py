@@ -45,6 +45,7 @@ from chapters._helpers import (
     ar_title,
     bar_chart_rtl,
     chapter_plate as _ch02_plate,
+    framed_portrait_clean,
     gauge_rtl,
     iraq_pass_phone,
     play_pill_rehook as _play_rehook_beat,
@@ -593,9 +594,9 @@ class S11Counting(ShotScene):
                 ("خدمات ورقية", 457, "457", "#FFD6DE"),
             ],
             max_value=1048.0,
-            width=6.35,
+            width=6.05,
             bar_height=0.34,
-            row_buff=0.38,
+            row_buff=0.40,
             label_size=28,
             label_weight=NORMAL,
             label_color=C.CREAM,
@@ -606,10 +607,10 @@ class S11Counting(ShotScene):
             max_value=100.0,
             value_text="43.6%",
             is_percent=True,
-            radius=1.36,
-            stroke_width=20.0,
+            radius=1.54,
+            stroke_width=22.0,
             color="#FFD6DE",
-            value_size=50,
+            value_size=56,
             label_size=28,
             label_weight=NORMAL,
             label_color=C.CREAM,
@@ -619,20 +620,20 @@ class S11Counting(ShotScene):
             GOLD,
             icon_name="calendar-event-fill",
             max_width=3.60,
-            size=28,
+            size=26,
             text_col=C.GOLD_LIGHT,
             underline=True,
             secondary=True,
         )
-        callout = Group(paper_gauge, date_chip).arrange(DOWN, buff=0.34)
+        callout = Group(paper_gauge, date_chip).arrange(DOWN, buff=0.30)
+        # RTL primary-on-right: large hero 43.6% donut gauge on RIGHT, breakdown bar chart on LEFT
         grid.split(
-            chart,
             callout,
-            buff=0.45,
+            chart,
+            buff=0.48,
             header_mob=hdr,
             gap=0.18,
             equalize_heights=False,
-            primary_ratio=0.58,
             enforce_hierarchy=False,
         )
         show(
@@ -1350,11 +1351,13 @@ class S16DigitalDinar(ShotScene):
         teal_c = ui_color(TEAL, C.BG)
         gold_c = ui_color(GOLD, C.BG)
 
-        # Commanding boxless 2:3 official portrait on RIGHT (height=5.40 within 10% safe margins)
-        portrait = _boxless_portrait(
+        # Commanding 2:3 official portrait on RIGHT with clean formal border (height=5.40 within 10% safe margins)
+        portrait = framed_portrait_clean(
             "مظهر محمد صالح",
             width=3.60,
             height=5.40,
+            border=GOLD,
+            border_width=10,
             focus=(0.50, 0.20),
         )
 

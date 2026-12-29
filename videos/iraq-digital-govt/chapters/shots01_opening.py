@@ -33,7 +33,14 @@ from functools import partial
 from pathlib import Path
 
 import numpy as np
-from episode_facts import CABINET_DECISION_AR, GTMI_IRAQ_SCORE
+from episode_facts import (
+    CABINET_DECISION_AR,
+    GTMI_IRAQ_SCORE,
+    GTMI_JORDAN_SCORE,
+    GTMI_JORDAN_SCORE_AR,
+    GTMI_SAUDI_SCORE,
+    GTMI_SAUDI_SCORE_AR,
+)
 from manim import (
     BOLD,
     DOWN,
@@ -89,7 +96,13 @@ from components.arabic import _ar_single_line, pop_in
 from components.badges import build_inline_metric_unit, divider, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.layout import rel_offset as _rel_offset
-from components.shot_helpers import cine, kb_wait
+from components.shot_helpers import (
+    attach_fg_float,
+    attach_fg_flow_packets,
+    attach_fg_pulse,
+    cine,
+    kb_wait,
+)
 from components.tokens import C, SAFE_CONTENT_WIDTH, text_color as _text_color, ui_color as _ui_color
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, ensure_logo, store_shot
 
@@ -307,7 +320,7 @@ def _decree_vs_law_diagram():
     scale_arm.next_to(pivot, UP, buff=0.02)
     scale_grp = VGroup(scale_arm, pivot)
 
-    # Dashed hollow statutory law slot (~1.62:1 golden-ratio plaque) with strictly 45-degree X inside circle
+    # Dashed hollow statutory law slot (~1.62:1 golden-ratio plaque) with clean uncircled 45-degree X
     connector = DashedLine(UP * 0.20, DOWN * 0.20, color=CORAL, stroke_width=2.4, dash_length=0.08)
     law_slot = DashedVMobject(
         RoundedRectangle(
@@ -321,10 +334,10 @@ def _decree_vs_law_diagram():
         num_dashes=24,
         dashed_ratio=0.58,
     )
-    slash_a = Line([-0.24, 0.24, 0.0], [0.24, -0.24, 0.0], color=CORAL, stroke_width=4.2)
-    slash_b = Line([-0.24, -0.24, 0.0], [0.24, 0.24, 0.0], color=CORAL, stroke_width=4.2)
-    warning_ring = Circle(radius=0.38, color=CORAL, stroke_width=2.4, stroke_opacity=0.80)
-    missing_law = VGroup(law_slot, warning_ring, slash_a, slash_b)
+    slash_a = Line([-0.26, 0.26, 0.0], [0.26, -0.26, 0.0], color=CORAL, stroke_width=4.6)
+    slash_b = Line([-0.26, -0.26, 0.0], [0.26, 0.26, 0.0], color=CORAL, stroke_width=4.6)
+    warning_x = VGroup(slash_a, slash_b)
+    missing_law = VGroup(law_slot, warning_x)
 
     diagram = VGroup(decree_stack, scale_grp, connector, missing_law).arrange(DOWN, buff=0.16)
     diagram.sheets = sheets
@@ -332,7 +345,7 @@ def _decree_vs_law_diagram():
     diagram.scale_arm = scale_arm
     diagram.connector = connector
     diagram.law_slot = law_slot
-    diagram.warning_x = VGroup(warning_ring, slash_a, slash_b)
+    diagram.warning_x = warning_x
     return diagram
 
 
@@ -1116,17 +1129,17 @@ class S04SecondAfterOil(ShotScene):
             focus=(0.5, 0.22),
         )
 
-        col_w = 7.20
-        col_right = grid.safe_x - float(portrait.width) - 0.54
-        logo_safe_title_w = max(3.5, col_right - grid.LOGO_CLEAR_LEFT_X)
+        col_w = 6.95
+        col_right = grid.safe_x - float(portrait.width) - 0.56
+        logo_safe_title_w = max(3.5, col_right - (grid.LOGO_CLEAR_LEFT_X + 0.55))
         main_title = _portrait_ar_line(
             "هل تكون الثانية بعد النفط؟",
-            size=40,
+            size=38,
             color=C.CREAM,
             max_width=logo_safe_title_w,
             weight=BOLD,
         )
-        title_rule = divider(color=GOLD, width=min(6.90, logo_safe_title_w), stroke_width=2.6, opacity=0.84)
+        title_rule = divider(color=GOLD, width=min(6.40, logo_safe_title_w), stroke_width=2.6, opacity=0.84)
 
         speaker_name = _portrait_ar_line(
             "محمد صاحب الدراجي",
@@ -1244,10 +1257,8 @@ class S04SecondAfterOil(ShotScene):
 
 class S05Gtmi(ShotScene):
     """World Bank GTMI 2025 benchmark via full-frame live animated speedometer gauges:
-    commanding Iraq hero gauge (46.4 only, no redundant label or dashed halo) on RIGHT
-    with igniting scale ticks, sweeping needle, and live micro-oscillation;
-    identical-geometry Saudi Arabia (99.5) and Jordan (91) gauges stacked in the exact
-    same vertical column on LEFT with horizontally centered RTL country labels."""
+    commanding Iraq hero gauge (46.4) with bold single-line 'العراق' label on RIGHT,
+    paired with canonical Saudi Arabia (99.64) and Jordan (91.40) gauges stacked on LEFT."""
 
     def build(self):
         plate = _plate("s05_gtmi_datacenter_racks.jpg", darken=0.28, tint=0.32)
@@ -1265,11 +1276,20 @@ class S05Gtmi(ShotScene):
             value_text=f"{GTMI_IRAQ_SCORE:.1f}",
             is_percent=False,
             size="hero",
-            radius=2.30,
+            radius=2.12,
             arc_span_deg=210.0,
             color=GOLD,
-            value_size=78,
+            value_size=74,
         )
+        iraq_lbl = _portrait_ar_line(
+            "العراق",
+            size=44,
+            color=C.GOLD_LIGHT,
+            max_width=3.60,
+            bg=C.BG,
+            weight=BOLD,
+        )
+        iraq_block = Group(iraq_gauge, iraq_lbl).arrange(DOWN, buff=0.16)
 
         # Identical neighbor gauge geometry stacked in the exact same vertical column
         neighbor_cfg = {
@@ -1277,28 +1297,28 @@ class S05Gtmi(ShotScene):
             "max_value": 100.0,
             "is_percent": False,
             "size": "compact",
-            "radius": 1.26,
+            "radius": 1.24,
             "arc_span_deg": 200.0,
-            "value_size": 48,
+            "value_size": 46,
             "value_weight": NORMAL,
         }
         saudi_gauge = speedometer_gauge(
-            99.64,
-            value_text="99.5",
+            GTMI_SAUDI_SCORE,
+            value_text=GTMI_SAUDI_SCORE_AR,
             color=C.TEAL_LIGHT,
             **neighbor_cfg,
         )
         jordan_gauge = speedometer_gauge(
-            91.40,
-            value_text="91",
+            GTMI_JORDAN_SCORE,
+            value_text=GTMI_JORDAN_SCORE_AR,
             color=C.TEXT_LAVENDER,
             **neighbor_cfg,
         )
-        gauges_col = Group(saudi_gauge, jordan_gauge).arrange(DOWN, buff=0.34)
+        gauges_col = Group(saudi_gauge, jordan_gauge).arrange(DOWN, buff=0.32)
 
         saudi_lbl = _portrait_ar_line(
             "السعودية",
-            size=32,
+            size=28,
             color=C.CREAM,
             max_width=2.40,
             bg=C.BG,
@@ -1306,7 +1326,7 @@ class S05Gtmi(ShotScene):
         )
         jordan_lbl = _portrait_ar_line(
             "الأردن",
-            size=32,
+            size=28,
             color=C.CREAM,
             max_width=2.40,
             bg=C.BG,
@@ -1318,7 +1338,7 @@ class S05Gtmi(ShotScene):
 
         left_col = Group(gauges_col, saudi_lbl, jordan_lbl)
         split = grid.split(
-            iraq_gauge,
+            iraq_block,
             left_col,
             buff=0.52,
             header_mob=hdr,
@@ -1326,21 +1346,22 @@ class S05Gtmi(ShotScene):
             equalize_heights=False,
             enforce_hierarchy=False,
         )
-        return plate, hdr, (iraq_gauge, saudi_gauge, jordan_gauge, saudi_lbl, jordan_lbl, split)
+        return plate, hdr, (iraq_gauge, iraq_lbl, saudi_gauge, jordan_gauge, saudi_lbl, jordan_lbl, split)
 
     def lint_frame(self, *args, **kwargs):
         kwargs.setdefault("min_font_size", 22.0)
         return super().lint_frame(*args, **kwargs)
 
     def construct(self):
-        plate, hdr, (iraq_gauge, saudi_gauge, jordan_gauge, saudi_lbl, jordan_lbl, _split) = self.build()
-        chunks = [hdr, iraq_gauge, saudi_gauge, jordan_gauge, saudi_lbl, jordan_lbl]
+        plate, hdr, (iraq_gauge, iraq_lbl, saudi_gauge, jordan_gauge, saudi_lbl, jordan_lbl, _split) = self.build()
+        chunks = [hdr, iraq_gauge, iraq_lbl, saudi_gauge, jordan_gauge, saudi_lbl, jordan_lbl]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s05.iraq.name")
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
                 pop_in(iraq_gauge, shift=UP * 0.14),
+                pop_in(iraq_lbl, shift=UP * 0.10),
                 LaggedStart(*[Indicate(t, scale_factor=1.30, color=GOLD) for t in iraq_gauge.ticks], lag_ratio=0.06),
                 plate.animate.scale(1.03),
                 run_time=min(0.85, max(0.65, scene.dur("s05.iraq.name"))),
@@ -1399,31 +1420,122 @@ class S05Gtmi(ShotScene):
 
 
 class S06Title(ShotScene):
-    """Pure, unobstructed zero-box seamless 8K documentary composite of an authentic Louvre
-    cuneiform clay brick (RIGHT) dissolving into a modern 8K silicon AI processor microchip
-    on emerald circuitry (LEFT) — strictly zero center vertical divider line, zero bottom
-    horizontal divider line, zero arrows, and zero circles — paired with continuous Ken Burns
-    depth motion and the single-line canonical Arabic tagline at the bottom 10% safe margin."""
+    """Editorial Mesopotamia-to-Digital Bridge: clean cuneiform clay tablet (RIGHT) dissolving into
+    dark cloud-infrastructure server aisle (LEFT) — zero English PCB silkscreen and zero CPU stand —
+    paired with a concrete extruded Clay-to-Digital editorial centerpiece, continuous hold-window
+    telemetry motion, and the canonical single-line tagline at the bottom 10% safe margin."""
 
     def build(self):
         plate = _ROOT_PLATES.split_rel(
             "cuneiform.jpg",
             "cpu_processor.jpg",
-            darken=0.58,
-            tint=0.14,
+            darken=0.42,
+            tint=0.24,
             seam=0.50,
-            rfocus=(0.50, 0.56),
-            lfocus=(0.66, 0.44),
-            rzoom=1.28,
-            lzoom=1.32,
-            rsat=1.10,
-            lsat=1.16,
-            scrims=(("top", 0.30, 0.16), ("bottom", 0.94, 0.38)),
+            rfocus=(0.50, 0.54),
+            lfocus=(0.50, 0.48),
+            rzoom=1.22,
+            lzoom=1.16,
+            rsat=1.06,
+            lsat=1.08,
+            scrims=(("top", 0.40, 0.22), ("bottom", 0.94, 0.44)),
         )
         grid = rtl_grid()
+
+        # Concrete foreground editorial visual: Cuneiform Clay Tablet (RIGHT) -> Fiber Pulse Conduit -> Digital Core (LEFT)
+        tablet_base = RoundedRectangle(
+            corner_radius=0.14,
+            width=2.25,
+            height=2.65,
+            fill_color="#3D2618",
+            fill_opacity=0.92,
+            stroke_color=GOLD,
+            stroke_width=2.8,
+        )
+        tablet_rim = RoundedRectangle(
+            corner_radius=0.10,
+            width=1.96,
+            height=2.36,
+            fill_opacity=0.0,
+            stroke_color=C.GOLD_LIGHT,
+            stroke_width=1.3,
+            stroke_opacity=0.55,
+        )
+        wedges = VGroup()
+        for r_idx in range(4):
+            y_pos = 0.68 - r_idx * 0.44
+            for c_idx in range(3):
+                x_pos = 0.52 - c_idx * 0.52
+                w_head = Polygon(
+                    [x_pos + 0.14, y_pos + 0.06, 0.0],
+                    [x_pos + 0.14, y_pos - 0.06, 0.0],
+                    [x_pos - 0.16, y_pos, 0.0],
+                    fill_color=GOLD if (r_idx + c_idx) % 2 == 0 else C.SAND,
+                    fill_opacity=0.88,
+                    stroke_width=0,
+                )
+                wedges.add(w_head)
+        clay_tablet = VGroup(tablet_base, tablet_rim, wedges)
+
+        # Digital State Core on LEFT: stacked server monoliths + glowing telemetry crown
+        core_frame = RoundedRectangle(
+            corner_radius=0.14,
+            width=2.25,
+            height=2.65,
+            fill_color=C.SURFACE_DEEP,
+            fill_opacity=0.92,
+            stroke_color=TEAL,
+            stroke_width=2.8,
+        )
+        blades = VGroup()
+        for b_idx in range(4):
+            blade = RoundedRectangle(
+                corner_radius=0.05,
+                width=1.82,
+                height=0.38,
+                fill_color=C.SURFACE_ELEVATED,
+                fill_opacity=0.95,
+                stroke_color=C.TEAL_LIGHT if b_idx == 0 else C.BORDER,
+                stroke_width=1.5,
+            )
+            led_a = Dot(radius=0.045, color=TEAL if b_idx % 2 == 0 else GOLD)
+            led_b = Dot(radius=0.045, color=C.SKY_LIGHT)
+            leds = VGroup(led_a, led_b).arrange(LEFT, buff=0.10)
+            bar = Line(
+                ORIGIN,
+                RIGHT * 0.90,
+                color=C.TEAL_LIGHT,
+                stroke_width=2.2,
+                stroke_opacity=0.75,
+            )
+            blade_inner = VGroup(bar, leds).arrange(RIGHT, buff=0.26).next_to(blade, ORIGIN, buff=0)
+            blades.add(VGroup(blade, blade_inner))
+        blades.arrange(DOWN, buff=0.16)
+        digital_core = VGroup(core_frame, blades)
+
+        # Central fiber bridge connecting Clay Tablet (RIGHT) -> Digital Core (LEFT)
+        bridge_span = 3.20
+        rail_main = Line(RIGHT * (bridge_span / 2.0), LEFT * (bridge_span / 2.0), color=GOLD, stroke_width=3.8)
+        rail_top = Line(
+            RIGHT * (bridge_span / 2.0) + UP * 0.28,
+            LEFT * (bridge_span / 2.0) + UP * 0.28,
+            color=TEAL,
+            stroke_width=1.8,
+            stroke_opacity=0.62,
+        )
+        rail_bot = Line(
+            RIGHT * (bridge_span / 2.0) + DOWN * 0.28,
+            LEFT * (bridge_span / 2.0) + DOWN * 0.28,
+            color=TEAL,
+            stroke_width=1.8,
+            stroke_opacity=0.62,
+        )
+        bridge = VGroup(rail_top, rail_main, rail_bot)
+        centerpiece = rtl_row(clay_tablet, bridge, digital_core, buff=0.22)
+
         tagline = ar_title(
             "حيث بدأت الكتابة، تبدأ الدولة الرقمية",
-            size=52,
+            size=50,
             color=C.CREAM,
             max_width=SAFE_CONTENT_WIDTH,
             alignment="CENTER",
@@ -1431,27 +1543,32 @@ class S06Title(ShotScene):
             strict_single_line=True,
         )
         grid.place_in_body(tagline, header_mob=None, align="CENTER", valign="BOTTOM")
-        return plate, tagline
+        centerpiece.next_to(tagline, UP, buff=0.88)
+        return plate, tagline, (clay_tablet, bridge, rail_main, digital_core, blades)
 
     def construct(self):
-        plate, tagline = self.build()
-        chunks = [tagline]
+        plate, tagline, (clay_tablet, bridge, rail_main, digital_core, blades) = self.build()
+        chunks = [clay_tablet, bridge, digital_core, tagline]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s06.clay")
             scene.play(
-                plate.animate.scale(1.04),
-                run_time=scene.dur("s06.clay", cap=1.0),
+                pop_in(clay_tablet, shift=LEFT * 0.20),
+                plate.animate.scale(1.03),
+                run_time=scene.dur("s06.clay", cap=0.90),
                 rate_func=ease_out_cubic,
             )
             kb_wait(scene, plate, "s06.now")
             scene.play(
+                Create(bridge),
+                pop_in(digital_core, shift=RIGHT * 0.20),
                 pop_in(tagline, shift=UP * 0.16),
-                plate.animate.scale(1.03),
+                plate.animate.scale(1.02),
                 run_time=scene.dur("s06.now", cap=0.95),
                 rate_func=ease_out_cubic,
             )
             scene.play(
+                ShowPassingFlash(rail_main.copy().set_color(C.TEAL_LIGHT), time_width=0.50),
                 Indicate(tagline, scale_factor=1.03, color=C.GOLD_LIGHT),
                 plate.animate.scale(1.02),
                 run_time=0.65,
@@ -1461,12 +1578,12 @@ class S06Title(ShotScene):
             store_shot(scene, Group(plate, *chunks))
 
         def _s06_motion(scene):
-            from components.shot_helpers import attach_fg_flow_packets
-
-            seam_path = Line(UP * 2.4, DOWN * 1.4, stroke_opacity=0.0)
-            pkts = attach_fg_flow_packets(scene, seam_path, color=C.GOLD_LIGHT, count=3, radius=0.045, speed=0.28)
-            scene.add(pkts)
-            return pkts
+            attach_fg_float(scene, clay_tablet, amp=0.04, freq=1.4, phase=0.0)
+            attach_fg_float(scene, digital_core, amp=0.04, freq=1.4, phase=1.6)
+            attach_fg_pulse(scene, blades[0], base_opacity=0.85, amp=0.14, freq=2.4)
+            flow_pkts = attach_fg_flow_packets(scene, rail_main, color=GOLD, count=3, radius=0.06, speed=0.55)
+            scene.add(flow_pkts)
+            return flow_pkts
 
         cine(
             self,

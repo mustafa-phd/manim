@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 from functools import partial
 
-from episode_facts import FEASIBILITY_STUDY_PAGES_AR
+from episode_facts import ALDARRAJI_ADVISOR_TENURE_AR, FEASIBILITY_STUDY_PAGES_AR
 from manim import (
     DOWN,
     LEFT,
@@ -67,6 +67,7 @@ from components.layout import (
     scaled_bullet_line as _bullet_scaled,
     takeaway_strip as _ch06_takeaway_strip,
 )
+from components.three_d import dossier_3d
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
@@ -220,8 +221,8 @@ class S38Overlap(ShotScene):
 
         track_w = 11.10
         # Track 1: Adviser term (from right up to 9/2025 endpoint)
-        t1_lbl = ar_title("مستشارية الدراجي", size=38, color=CREAM, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        t1_date = ar_title("← حتى 9/2025", size=38, color=C.TEAL_LIGHT, max_width=4.2, alignment="LEFT", max_lines=1, strict_single_line=True)
+        t1_lbl = ar_title("مستشارية الدراجي", size=28, color=C.TEXT_SOFT, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        t1_date = ar_title("← حتى 9/2025", size=28, color=C.TEAL_LIGHT, max_width=4.2, alignment="LEFT", max_lines=1, strict_single_line=True, weight="NORMAL")
         t1_bg = RoundedRectangle(corner_radius=0.08, width=track_w, height=0.32, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
         t1_fill = RoundedRectangle(corner_radius=0.08, width=track_w * 0.72, height=0.32, fill_color=TEAL, fill_opacity=0.92, stroke_width=0)
         t1_fill.align_to(t1_bg, RIGHT)
@@ -233,8 +234,8 @@ class S38Overlap(ShotScene):
         track1 = VGroup(t1_head, t1_bg, t1_fill, t1_end_dot)
 
         # Track 2: Ministry discussions (starts ~5/2025 at right endpoint and continues leftward)
-        t2_lbl = ar_title("نقاش الوزارة (تقديراً)", size=38, color=CREAM, max_width=5.6, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        t2_date = ar_title("← من 5/2025", size=38, color=CREAM, max_width=4.2, alignment="LEFT", max_lines=1, strict_single_line=True)
+        t2_lbl = ar_title("نقاش الوزارة (تقديراً)", size=28, color=C.TEXT_SOFT, max_width=5.6, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        t2_date = ar_title("← من 5/2025", size=28, color=C.GOLD_LIGHT, max_width=4.2, alignment="LEFT", max_lines=1, strict_single_line=True, weight="NORMAL")
         t2_bg = RoundedRectangle(corner_radius=0.08, width=track_w, height=0.32, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
         t2_fill = RoundedRectangle(corner_radius=0.08, width=track_w * 0.68, height=0.32, fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
         t2_fill.align_to(t2_bg, LEFT)
@@ -282,9 +283,13 @@ class S38Overlap(ShotScene):
             for k in (1, 2, 3)
         ])
 
-        ov_num = bignum("4–5", size=68, color=C.GOLD_LIGHT)
-        ov_unit = ar_title("أشهر تداخل زمني مشترك", size=40, color=CREAM, max_width=7.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        callout = rtl_row(_ch06_accent_rail(1.02, GOLD, width=0.11), ov_num, ov_unit, buff=0.28)
+        # Clear Arabic phrasing ("من 4 إلى 5") — zero hyphenated bignum() BiDi reversal
+        ov_pre = ar_title("من", size=28, color=C.TEXT_SOFT, max_width=1.0, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        ov_n1 = bignum("4", size=62, color=C.GOLD_LIGHT)
+        ov_mid = ar_title("إلى", size=28, color=C.TEXT_SOFT, max_width=1.0, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        ov_n2 = bignum("5", size=62, color=C.GOLD_LIGHT)
+        ov_unit = ar_title("أشهر تداخل زمني مشترك", size=28, color=CREAM, max_width=6.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        callout = rtl_row(_ch06_accent_rail(0.92, GOLD, width=0.10), ov_pre, ov_n1, ov_mid, ov_n2, ov_unit, buff=0.20)
         callout_wrap = VGroup(_ch06_hairline(11.10, GOLD, 0.40), callout).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
         body = VGroup(VGroup(ov_band, ov_ticks, tracks, scan_beam), callout_wrap).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
@@ -316,13 +321,13 @@ class S38Overlap(ShotScene):
 
 
 class S39Study133(ShotScene):
-    """Layered 133-Page Dossier Binder with 'غير منشور' Stamp & Audit Laser vs June 2026 Folder."""
+    """True-3D ISO A4 (1:1.414) 133-Page Dossier vs Portrait June 2026 Folder with flush-top alignment."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "ch08_10/paper_stack.jpg",
             focus=(0.45, 0.5),
-            darken=0.54,
+            darken=0.56,
             tint=0.36,
             flip=True,
             sat=0.78,
@@ -339,135 +344,118 @@ class S39Study133(ShotScene):
         hdr = grid.header_zone(
             "وثيقتان بلا نص منشور",
             accent=GOLD,
-            title_size=50,
+            title_size=48,
         )
 
-        # Concrete Visual Object on RIGHT: 3D Stacked 133-Page Official Dossier Binder
-        page_back2 = _ch06_offset(
-            RoundedRectangle(
-                corner_radius=0.14,
-                width=5.40,
-                height=4.25,
-                fill_color="#3A2A60",
-                fill_opacity=0.78,
-                stroke_color=GOLD,
-                stroke_width=1.4,
-                stroke_opacity=0.45,
-            ),
-            LEFT * 0.16 + DOWN * 0.14,
+        # RIGHT (Primary): True-3D ISO A4 portrait dossier (1:1.414) + boxless editorial metadata
+        dossier_obj = dossier_3d(
+            width=2.15,
+            depth=0.28,
+            cover_color="#23124A",
+            accent=GOLD,
+            clause_lines=4,
+            tilt_deg=(14, -20),
         )
-        page_back1 = _ch06_offset(
-            RoundedRectangle(
-                corner_radius=0.14,
-                width=5.40,
-                height=4.25,
-                fill_color="#2B1C50",
-                fill_opacity=0.88,
-                stroke_color=GOLD,
-                stroke_width=1.6,
-                stroke_opacity=0.60,
-            ),
-            LEFT * 0.08 + DOWN * 0.07,
-        )
-        cover = RoundedRectangle(
-            corner_radius=0.16,
-            width=5.40,
-            height=4.25,
-            fill_color=_SURFACE_DARK,
-            fill_opacity=0.95,
-            stroke_color=GOLD,
-            stroke_width=3.2,
-        )
-        spine = Rectangle(width=0.22, height=4.25, fill_color=GOLD, fill_opacity=0.92, stroke_width=0).align_to(cover, RIGHT)
-        rings = VGroup(*[
-            RoundedRectangle(corner_radius=0.04, width=0.28, height=0.10, fill_color=CREAM, fill_opacity=0.85, stroke_width=0)
-            .next_to([cover.get_right()[0] - 0.11, cover.get_center()[1] + y, 0], ORIGIN, buff=0)
-            for y in (-1.2, -0.4, 0.4, 1.2)
-        ])
-
-        # Dedicated top header scanner rail track (cleanly above cover_content; never crosses Arabic text)
-        scan_y = cover.get_top()[1] - 0.18
-        scan_track = Line(
-            [cover.get_left()[0] + 0.24, scan_y, 0],
-            [cover.get_right()[0] - 0.36, scan_y, 0],
-            color=TEAL,
-            stroke_width=1.4,
-            stroke_opacity=0.35,
-        )
-        dossier_scan = Line(
-            [cover.get_center()[0] - 1.15, scan_y, 0],
-            [cover.get_center()[0] + 1.05, scan_y, 0],
-            color=TEAL,
-            stroke_width=3.4,
-            stroke_opacity=0.92,
-        )
-
         r_hero = ar_title(
             FEASIBILITY_STUDY_PAGES_AR,
-            size=56,
-            color=GOLD,
-            max_width=4.5,
+            size=44,
+            color=C.GOLD_LIGHT,
+            max_width=3.20,
             alignment="RIGHT",
             max_lines=1,
             strict_single_line=True,
         )
-        r_b1 = _ch06_bullet_line("بلا نص منشور", CORAL, max_width=4.5, size=38)
-        r_b2 = _ch06_bullet_line("النشر للتحقق", GOLD, max_width=4.5, size=38)
-        cover_content = rtl_stack(r_hero, _ch06_hairline(4.2, GOLD, 0.5), r_b1, r_b2, buff=0.20, aligned_edge=RIGHT)
-        cover_content.next_to(cover.get_center() + LEFT * 0.18 + UP * 0.32, ORIGIN, buff=0)
-
-        # Crisp red/coral stamp badge at bottom-left of dossier cover (full 38pt, generous gap)
+        r_b1 = _ch06_bullet_line("بلا نص منشور", CORAL, max_width=3.20, size=28)
+        r_b2 = _ch06_bullet_line("النشر للتحقق", GOLD, max_width=3.20, size=28)
         stamp_box = RoundedRectangle(
             corner_radius=0.08,
-            width=3.15,
-            height=0.72,
+            width=2.35,
+            height=0.58,
             fill_color="#3A1025",
             fill_opacity=0.92,
             stroke_color=CORAL,
-            stroke_width=2.6,
+            stroke_width=2.2,
         )
         stamp_txt = ar_title(
             "غير منشور",
-            size=38,
+            size=28,
             color=CREAM,
-            max_width=2.85,
+            max_width=2.15,
             alignment="CENTER",
             max_lines=1,
             strict_single_line=True,
+            weight="NORMAL",
         ).next_to(stamp_box, ORIGIN, buff=0)
-        stamp = _ch06_offset(VGroup(stamp_box, stamp_txt).align_to(cover, LEFT).align_to(cover, DOWN), RIGHT * 0.28 + UP * 0.22)
+        stamp = VGroup(stamp_box, stamp_txt)
+        r_text = rtl_stack(r_hero, _ch06_hairline(2.90, GOLD, 0.50), r_b1, r_b2, stamp, buff=0.22, aligned_edge=RIGHT)
+        dossier_prop = rtl_row(dossier_obj, r_text, buff=0.30, aligned_edge=UP)
 
-        dossier_prop = VGroup(page_back2, page_back1, cover, spine, rings, scan_track, dossier_scan, cover_content, stamp)
-
-        # Concrete Visual Object on LEFT: Secondary Official Folder Tab Prop ("دراسة 2026")
-        folder_tab = RoundedRectangle(corner_radius=0.10, width=2.10, height=0.46, fill_color=TEAL, fill_opacity=0.88, stroke_width=0)
+        # LEFT (Secondary): Portrait-ratio (1:1.414) Folder with right-aligned top tab + boxless RTL metadata
+        folder_w = 2.00
+        folder_h = round(folder_w * 1.414, 3)
         folder_body = RoundedRectangle(
-            corner_radius=0.16,
-            width=4.80,
-            height=3.65,
+            corner_radius=0.12,
+            width=folder_w,
+            height=folder_h,
             fill_color=_SURFACE_CARD,
-            fill_opacity=0.92,
+            fill_opacity=0.94,
             stroke_color=TEAL,
             stroke_width=2.6,
         )
-        folder_tab.align_to(folder_body, RIGHT).next_to(folder_body, UP, buff=-0.10)
-        l_hero = ar_title("دراسة 2026", size=46, color=C.TEAL_LIGHT, max_width=4.2, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_b1 = _ch06_bullet_line("دراسة حكومية", TEAL, max_width=4.2, size=38)
-        l_b2 = _ch06_bullet_line("جهة متخصصة", GOLD, max_width=4.2, size=38)
-        f_content = rtl_stack(l_hero, _ch06_hairline(3.9, TEAL, 0.5), l_b1, l_b2, buff=0.30, aligned_edge=RIGHT).next_to(folder_body, ORIGIN, buff=0)
-        folder_prop = VGroup(folder_tab, folder_body, f_content)
+        folder_tab = RoundedRectangle(
+            corner_radius=0.08,
+            width=0.92,
+            height=0.28,
+            fill_color=TEAL,
+            fill_opacity=0.90,
+            stroke_width=0,
+        )
+        folder_tab.next_to(folder_body, UP, buff=-0.06).align_to(folder_body, RIGHT)
+        folder_lines = VGroup(*[
+            Line(
+                [folder_body.get_right()[0] - 0.24, folder_body.get_center()[1] + y, 0],
+                [folder_body.get_left()[0] + 0.24 + (0.28 if idx == 3 else 0.0), folder_body.get_center()[1] + y, 0],
+                color=TEAL,
+                stroke_width=2.0,
+                stroke_opacity=0.55,
+            )
+            for idx, y in enumerate((0.55, 0.15, -0.25, -0.65))
+        ])
+        folder_icon = VGroup(folder_tab, folder_body, folder_lines)
 
-        split = rtl_row(dossier_prop, folder_prop, buff=0.44, aligned_edge=DOWN)
-        grid.place_in_body(split, header_mob=hdr, gap=0.20)
+        l_hero = ar_title("دراسة 2026", size=38, color=C.TEAL_LIGHT, max_width=3.00, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        l_b1 = _ch06_bullet_line("دراسة حكومية", TEAL, max_width=3.00, size=28)
+        l_b2 = _ch06_bullet_line("جهة متخصصة", GOLD, max_width=3.00, size=28)
+        f_content = rtl_stack(l_hero, _ch06_hairline(2.75, TEAL, 0.50), l_b1, l_b2, buff=0.24, aligned_edge=RIGHT)
+        folder_prop = rtl_row(folder_icon, f_content, buff=0.28, aligned_edge=UP)
 
-        _ch06_attach_scan_line(self, dossier_scan, axis="x", span=1.85, speed=1.35)
+        split = rtl_row(dossier_prop, folder_prop, buff=0.52, aligned_edge=UP)
+        grid.place_in_body(split, header_mob=hdr, gap=0.26)
+
+        scan_track = Line(
+            [dossier_obj.get_right()[0] - 0.25, dossier_obj.get_top()[1] - 0.35, 0],
+            [dossier_obj.get_right()[0] - 0.25, dossier_obj.get_bottom()[1] + 0.35, 0],
+            stroke_width=0,
+            stroke_opacity=0.0,
+        )
+        dossier_scan = Line(
+            [dossier_obj.get_left()[0] + 0.20, dossier_obj.get_center()[1], 0],
+            [dossier_obj.get_right()[0] - 0.20, dossier_obj.get_center()[1], 0],
+            color=GOLD,
+            stroke_width=2.0,
+            stroke_opacity=0.65,
+        )
+        dossier_prop.add(scan_track, dossier_scan)
+
+        _ch06_attach_float(self, dossier_obj, amp=0.03, freq=1.4, phase=0.0)
         _ch06_attach_pulse_glow(self, stamp_box, base_op=0.75, amp=0.22, freq=2.6)
-        _ch06_attach_float(self, folder_prop, amp=0.032, freq=1.4, phase=1.2)
+        _ch06_attach_float(self, folder_icon, amp=0.03, freq=1.4, phase=1.2)
+        _ch06_attach_pulse_glow(self, dossier_scan, base_op=0.55, amp=0.30, freq=2.2)
 
         def go(scene):
             scene.play(
                 Indicate(stamp_box, color=CORAL, scale_factor=1.08, run_time=0.85),
-                Flash(dossier_prop.get_center(), color=GOLD, line_length=0.20, flash_radius=1.10, run_time=0.60),
+                Flash(dossier_obj.get_center(), color=GOLD, line_length=0.20, flash_radius=1.00, run_time=0.60),
             )
 
         cine(
@@ -548,9 +536,9 @@ class S40TwoStories(ShotScene):
 
         # Central Arabic conflict divider (clean uncircled typography between vertical rails)
         sep_top = _ch06_accent_rail(1.40, GOLD, width=0.035).set_fill(opacity=0.55)
-        vs_txt = ar_title("مقابل", size=38, color=C.GOLD_LIGHT, max_width=1.65, alignment="CENTER", max_lines=1, strict_single_line=True)
+        vs_txt = ar_title("مقابل", size=28, color=C.GOLD_LIGHT, max_width=1.45, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
         sep_bot = _ch06_accent_rail(1.40, GOLD, width=0.035).set_fill(opacity=0.55)
-        sep = VGroup(sep_top, vs_txt, sep_bot).arrange(DOWN, buff=0.14)
+        sep = VGroup(sep_top, vs_txt, sep_bot).arrange(DOWN, buff=0.18)
 
         # Left half: Riyad al-Tamimi + smaller refined labels & live broadcast waveform
         l_name = _ar_scaled("رياض التميمي", size=28, color=C.TEXT_LAVENDER, max_width=2.55, alignment="RIGHT")
@@ -916,8 +904,8 @@ class S44CvVerdict(ShotScene):
 
         title_mob = _ar_scaled("هل تكفي الخبرة لقيادة التحول؟", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
         speaker_name = _ar_scaled("محمد صاحب الدراجي — مناصب تنفيذية سابقة", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT")
-        p1 = _bullet_scaled("رئيس هيئة التصنيع الحربي (أُلغيت لاحقاً)", CORAL, max_width=7.1, size=24)
-        p2 = _bullet_scaled("مستشار رئيس الوزراء السوداني (2025)", TEAL, max_width=7.1, size=24)
+        p1 = _bullet_scaled("هيئة التصنيع الحربي — أُلغي قرار تعيينه (2022)", CORAL, max_width=7.1, size=24)
+        p2 = _bullet_scaled(f"مستشار فني لرئيس الوزراء ({ALDARRAJI_ADVISOR_TENURE_AR})", TEAL, max_width=7.1, size=24)
 
         # Concrete Visual Object: Dual Readiness Meter (Ministerial Experience vs Digital Transformation)
         def _meter_row(label: str, frac: float, col: str, tag: str) -> tuple[VGroup, VGroup]:
@@ -947,12 +935,14 @@ class S44CvVerdict(ShotScene):
         m_dig, dig_tag = _meter_row("ملف التحول الرقمي", 0.22, CORAL, "؟")
         meters = rtl_stack(m_exp, m_dig, buff=0.24, aligned_edge=RIGHT)
 
+        hl_top = _ch06_hairline(6.8, GOLD, 0.45)
+        hl_mid = _ch06_hairline(6.8, CORAL, 0.40)
         col = rtl_stack(
             speaker_name,
-            _ch06_hairline(6.8, GOLD, 0.45),
+            hl_top,
             p1,
             p2,
-            _ch06_hairline(6.8, CORAL, 0.40),
+            hl_mid,
             meters,
             buff=0.26,
             aligned_edge=RIGHT,
@@ -973,9 +963,9 @@ class S44CvVerdict(ShotScene):
             [
                 (hdr, "right", "s44.digital"),
                 (portrait, "right", "s44.digital"),
-                (speaker_name, "right", "s44.digital"),
+                (VGroup(speaker_name, hl_top), "right", "s44.digital"),
                 (p1, "right", "s44.military"),
-                (p2, "up", "s44.adviser"),
+                (VGroup(p2, hl_mid), "up", "s44.adviser"),
                 (meters, "grow", "s44.adviser"),
             ],
             motion=go,
