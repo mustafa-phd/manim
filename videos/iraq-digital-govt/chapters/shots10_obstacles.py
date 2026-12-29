@@ -167,7 +167,7 @@ class S77AppBreaksDayOne(ShotScene):
             title_size=60,
         )
 
-        # RIGHT: Unified tall ~9:19.5 Smartphone Mockup with Real Upload Photo + Qualitative Interrupted Badge
+        # LEFT: Unified tall ~9:19.5 Smartphone Mockup with Real Upload Photo + Qualitative Interrupted Badge
         phone_photo = card(
             "ch08_10/phone_upload_crop.jpg",
             width=1.74,
@@ -195,7 +195,7 @@ class S77AppBreaksDayOne(ShotScene):
             badge_size=36,
         )
 
-        # LEFT: Qualitative Stalled Upload Telemetry + Narrative + Full-width 3D Progress Bar
+        # RIGHT (Primary / Beginning in RTL): Qualitative Stalled Upload Telemetry + Narrative + Progress Bar
         stall_lbl = ar_title(
             "توقّف الرفع",
             size=SIZE.h1,
@@ -224,9 +224,9 @@ class S77AppBreaksDayOne(ShotScene):
             label_size=SIZE.body,
         )
         pbar.value_mob.set_color("#FFD6DE")
-        left_col = Group(stall_lbl, body_txt, pbar).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
+        right_col = Group(stall_lbl, body_txt, pbar).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
 
-        layout = rtl_row(phone_ui, left_col, buff=0.58, aligned_edge=UP)
+        layout = rtl_row(right_col, phone_ui, buff=0.58, aligned_edge=ORIGIN)
         grid.place_in_body(layout, header_mob=hdr, gap=0.56)
 
         attach_pulse_glow(self, phone_ui.bio_ring, base_op=0.55, amp=0.25, freq=2.4)
@@ -245,7 +245,7 @@ class S77AppBreaksDayOne(ShotScene):
             self,
             p,
             hdr,
-            [phone_ui, left_col],
+            [right_col, phone_ui],
             pre_motion=pre_go,
             motion=go,
             place_head=False,
@@ -424,7 +424,7 @@ class S79ElectronicThenPaper(ShotScene):
         l_sub = ar_title("ازدواجية العمل", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.85, alignment="CENTER", strict_single_line=True)
         left_unit = VGroup(VGroup(paper_back, paper_front, paper_in), l_head, l_sub).arrange(DOWN, buff=0.16)
 
-        diagram = rtl_row(right_unit, conveyor, left_unit, buff=0.28, aligned_edge=UP)
+        diagram = rtl_row(right_unit, conveyor, left_unit, buff=0.28, aligned_edge=ORIGIN)
         grid.place_in_body(diagram, header_mob=hdr, gap=0.60)
 
         def go(scene):
@@ -620,6 +620,7 @@ class S81QiGatewayFees(ShotScene):
             max_width=col_w,
             alignment="RIGHT",
             strict_single_line=True,
+            weight="NORMAL",
         )
         intl_range = f"{ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)} – {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}"
         rate2 = ar_title(
@@ -629,6 +630,7 @@ class S81QiGatewayFees(ShotScene):
             max_width=col_w,
             alignment="RIGHT",
             strict_single_line=True,
+            weight="NORMAL",
         )
         r_inner = rtl_stack(r_head, r_rule, rate1, rate2, buff=0.30, aligned_edge=RIGHT)
         accent_rule = Line(
@@ -657,9 +659,9 @@ class S81QiGatewayFees(ShotScene):
         # Keep scale-axis tick labels ('0%', '3.5%') above the 0.280 mobile readability floor
         for tick in chart.submobjects[-1].submobjects:
             tick.scale(1.22)
-        # CENTER: Crisp vertical separator flush with top of both columns
+        # CENTER: Crisp vertical separator with shorter column vertically centered
         vdiv = _ch10_hairline(height=max(terminal.height, chart.height))
-        layout = rtl_row(terminal, vdiv, chart, buff=0.30, aligned_edge=UP)
+        layout = rtl_row(terminal, vdiv, chart, buff=0.30, aligned_edge=ORIGIN)
         grid.place_in_body(layout, header_mob=hdr, gap=0.52)
 
         attach_pulse_glow(self, accent_rule, base_op=0.82, amp=0.16, freq=2.2)
@@ -848,7 +850,7 @@ class S81dLocal(ShotScene):
         )
         r_top = rtl_row(card_grp, r_hero, buff=0.22)
         r_lbl = ar_title("بطاقة محلية", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
-        r_rem = ar_title("يبقى 99,000 دينار", size=SIZE.body, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        r_rem = ar_title("يبقى 99,000 دينار", size=SIZE.body, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         r_bar = _deduction_split_bar(0.01, GOLD, width=4.80, height=0.20)
         right_col = rtl_stack(r_top, r_lbl, r_rem, r_bar, buff=0.14, aligned_edge=RIGHT)
 
@@ -867,7 +869,7 @@ class S81dLocal(ShotScene):
         )
         l_top = rtl_row(qr_grp, l_hero, buff=0.22)
         l_lbl = ar_title("بطاقة بالرمز", size=SIZE.card_title, color="#B8E6FF", max_width=4.8, alignment="RIGHT", strict_single_line=True)
-        l_rem = ar_title("يبقى 99,500 دينار", size=SIZE.body, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        l_rem = ar_title("يبقى 99,500 دينار", size=SIZE.body, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         l_bar = _deduction_split_bar(0.005, CORAL, width=4.80, height=0.20)
         left_col = rtl_stack(l_top, l_lbl, l_rem, l_bar, buff=0.14, aligned_edge=RIGHT)
 
@@ -875,7 +877,7 @@ class S81dLocal(ShotScene):
         cols = rtl_row(right_col, vdiv, left_col, buff=0.44)
 
         foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
-        foot_l1_txt = ar_title("الدفع بواسطة كي · محفظة كي", size=SIZE.body, color=C.TEAL_LIGHT, max_width=10.0, alignment="RIGHT", strict_single_line=True)
+        foot_l1_txt = ar_title("الدفع بواسطة كي · محفظة كي", size=SIZE.body, color=C.TEAL_LIGHT, max_width=10.0, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         foot_l1 = brand_lockup(load_product_logo("qi.svg"), foot_l1_txt, rtl=True, buff=0.18)
         foot_l2 = ar_title(
             f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
@@ -884,6 +886,7 @@ class S81dLocal(ShotScene):
             max_width=10.0,
             alignment="RIGHT",
             strict_single_line=True,
+            weight="NORMAL",
         )
         footer = Group(foot_rule, foot_l1, foot_l2).arrange(DOWN, buff=0.12, aligned_edge=RIGHT)
 

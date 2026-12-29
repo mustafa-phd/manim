@@ -1179,7 +1179,7 @@ class S119RealTransaction(ShotScene):
             bar_values=((0.86, C.TEAL_LIGHT), (0.62, GOLD), (0.45, C.SKY_LIGHT)),
         )
         phone_plinth = plinth_3d(2.16, TEAL)
-        right_col = Group(phone, phone_plinth).arrange(DOWN, buff=0.12)
+        left_col = Group(phone, phone_plinth).arrange(DOWN, buff=0.12)
         divider = _v_divider(height=4.3, color=TEAL, opacity=0.48)
 
         def _step_row(num_str: str, text: str, col: str) -> Group:
@@ -1202,13 +1202,13 @@ class S119RealTransaction(ShotScene):
         r3 = _step_row("3", "ننجزها بلا ورق", "#B8E6FF")
         steps = rtl_stack(r1, r2, r3, buff=0.50, aligned_edge=RIGHT)
 
-        body = rtl_row(right_col, divider, steps, buff=0.54, aligned_edge=UP)
+        body = rtl_row(steps, divider, left_col, buff=0.54)
         g.place_in_body(body, header_mob=hdr, gap=0.30)
         cine(
             self,
             p,
             hdr,
-            [(right_col, "grow"), (divider, "fade"), (r1, "rise"), (r2, "rise"), (r3, "pop")],
+            [(r1, "rise"), (r2, "rise"), (r3, "pop"), (divider, "fade"), (left_col, "grow")],
             fg_motion=[
                 ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
                 ("pulse", phone_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
@@ -1332,7 +1332,7 @@ class S120CommentsQuestion(ShotScene):
         cta2 = _editorial_line("نختبرها بالموبايل", TEAL, max_width=4.95, size=SIZE.body, color=CREAM)
         left_col = rtl_stack(primary_q, cta1, cta2, buff=0.30, aligned_edge=RIGHT)
 
-        body = rtl_row(thread_mockup, divider, left_col, buff=0.44, aligned_edge=UP)
+        body = rtl_row(thread_mockup, divider, left_col, buff=0.44)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,

@@ -1032,22 +1032,36 @@ def test_smartphone_mockup_and_panel_contracts():
 
     from components.arabic import ar_title
     from components.cards import card_row, panel
-    from components.layout import smartphone_mockup
+    from components.layout import centered_stack, rtl_grid, smartphone_mockup
 
     # 1. Default tall smartphone proportions (height / width in [1.9, 2.2]) and episode-agnostic defaults
     phone = smartphone_mockup()
     assert phone.height / phone.width >= 1.90
     assert phone.title_mob is None and phone.sub_mob is None and phone.badge_mob is None
+    assert phone.caption_mob is None
     assert phone.bezel is not None and phone.screen is not None and phone.scan_arc is not None
 
-    # Bottom-anchored navigation dock & crisp uncircled Arabic ؟ emblem (show_scan_arc=False)
+    # Bottom-anchored navigation dock, crisp uncircled Arabic ؟ emblem, & auto-centered wide caption
     q_phone = smartphone_mockup(
         width=2.30, height=4.88, emblem_text="؟", show_scan_arc=False, show_qr=False,
         show_chip=False, show_bars=False, show_app_grid=True, show_dock=True,
+        caption_text="تطبيق حكومي موعود",
     )
     assert q_phone.dock is not None and len(q_phone.dock) > 0
     assert float(q_phone.dock.get_bottom()[1] - q_phone.screen.get_bottom()[1]) < 0.35
     assert q_phone.scan_arc is not None and q_phone.icon_mob is not None
+    assert q_phone.caption_mob is not None
+    assert abs(float(q_phone.bezel.get_center()[0]) - float(q_phone.caption_mob.get_center()[0])) < 1e-4
+
+    # centered_stack strictly centers a narrow visual over a wider caption; columns() vertically centers by default
+    wide_lbl = ar_title("عنوان طويل أسفل الهاتف", size=42, max_width=5.2)
+    stacked = centered_stack(phone, wide_lbl, buff=0.22)
+    assert abs(float(stacked[0].get_center()[0]) - float(stacked[1].get_center()[0])) < 1e-4
+    g = rtl_grid()
+    c_tall = panel(ar_title("عمود طويل", size=40, max_width=3.2), width=3.8, min_height=3.2, accent=C.TEAL)
+    c_short = panel(ar_title("عمود قصير", size=40, max_width=3.2), width=3.8, min_height=1.6, accent=C.GOLD)
+    cols = g.columns(c_tall, c_short, equalize_heights=False)
+    assert abs(float(cols[0].get_center()[1]) - float(cols[1].get_center()[1])) < 1e-4
 
     # Even if squat dimensions are passed, smartphone_mockup enforces tall phone aspect ratio (>= 1.8x)
     squat = smartphone_mockup(width=3.2, height=3.8, title_text="تطبيق رسمي", badge_text="10%", show_qr=True)
@@ -2169,4 +2183,26 @@ def test_wave34f3_tokens_dual_wcag_and_three_d_natural_proportions():
     assert "_apply_tilt" in card_src
     assert abs(math.sqrt(2.0) - 1.41421356) < 1e-5
     assert abs((85.60 / 53.98) - 1.5857725) < 1e-5
+
+
+@pytest.mark.requires_manim
+def test_bold_titles_subheadings_and_lighter_body_weights():
+    """Main titles & section headings default to Bold even at 34–38pt, while body/bullets stay lighter."""
+    from components.arabic import ar_title
+    from components.badges import headline
+    from components.layout import bullet_line, scaled_ar_label, scaled_bullet_line
+
+    def _weights(mob) -> list[str]:
+        return [str(getattr(m, "weight")).upper() for m in mob.get_family() if getattr(m, "weight", None)]
+
+    assert _weights(ar_title("عنوان قسم", size=34, max_width=5.0)) == ["BOLD"]
+    assert _weights(ar_title("عنوان فرعي", size=38, max_width=5.0)) == ["BOLD"]
+    assert _weights(ar_title("ملاحظة فرعية", size=28, max_width=5.0, weight="NORMAL")) == ["NORMAL"]
+    assert _weights(headline("عنوان رئيسي", size=38)) == ["BOLD"]
+    assert _weights(bullet_line("نقطة وصفية", C.TEAL, max_width=5.0)) == ["NORMAL"]
+    assert _weights(scaled_bullet_line("نقطة مصغرة", C.GOLD, max_width=5.0, size=24)) == ["NORMAL"]
+    assert _weights(scaled_ar_label("عنوان فرعي", max_width=4.0, size=32, weight="Bold")) == ["BOLD"]
+    assert _weights(scaled_ar_label("نص ثانوي", max_width=4.0, size=24)) == ["NORMAL"]
+
+
 

@@ -21,6 +21,7 @@ from episode_facts import (
 from manim import (
     DOWN,
     LEFT,
+    ORIGIN,
     RIGHT,
     UP,
     Arrow,
@@ -57,6 +58,7 @@ from components import ShotScene
 from components.badges import bignum, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.layout import (
+    centered_stack as _centered_stack,
     counter_num as _counter_num,
     direct_icon as _direct_icon,
     editorial_line as _editorial_line,
@@ -469,7 +471,7 @@ class S89WhoSeesData(ShotScene):
             item_buff=0.52,
         )
         divider = _v_divider(height=max(eye_diagram.height, q_list.height), color=GOLD, opacity=0.50)
-        body = rtl_row(eye_diagram, divider, q_list, buff=0.44, aligned_edge=UP)
+        body = rtl_row(eye_diagram, divider, q_list, buff=0.44)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -523,7 +525,7 @@ class S90OneRoofOneApp(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("التطبيق الموحد للهوية", accent=TEAL, title_size=60)
 
-        # RIGHT: Unified tall (~9:19.5) Iraq Pass smartphone UI mockup
+        # LEFT: Unified tall (~9:19.5) Iraq Pass smartphone UI mockup
         phone = _build_iraq_pass_phone(
             width=2.30,
             height=4.76,
@@ -544,14 +546,14 @@ class S90OneRoofOneApp(ShotScene):
         conduits = VGroup()
         pkts = VGroup()
         for col in stream_colors:
-            ln = _mark_lint_ignore(Line(LEFT * 0.36, RIGHT * 0.36, color=col, stroke_width=3.6, stroke_opacity=0.80))
+            ln = _mark_lint_ignore(Line(RIGHT * 0.36, LEFT * 0.36, color=col, stroke_width=3.6, stroke_opacity=0.80))
             pk = _mark_lint_ignore(Dot(ln.get_center(), radius=0.085, color=CREAM))
             pk.set_stroke(col, width=3.0)
             conduits.add(ln)
             pkts.add(pk)
         feed_stack = VGroup(*[VGroup(conduits[i], pkts[i]) for i in range(3)]).arrange(DOWN, buff=0.92)
 
-        # LEFT: IraqPass brand lockup + 3 crisp single-line features with styled icons
+        # RIGHT (Primary / Beginning in RTL): IraqPass brand lockup + 3 crisp single-line features
         ip_lbl = ar_title(
             "IraqPass",
             size=SIZE.card_title,
@@ -571,14 +573,14 @@ class S90OneRoofOneApp(ShotScene):
             size=SIZE.body,
             item_buff=0.40,
         )
-        left_col = rtl_stack(ip_lbl, points, buff=0.28, aligned_edge=RIGHT)
-        body = rtl_row(phone, feed_stack, left_col, buff=0.20)
+        right_col = rtl_stack(ip_lbl, points, buff=0.28, aligned_edge=RIGHT)
+        body = rtl_row(right_col, feed_stack, phone, buff=0.20)
         g.place_in_body(body, header_mob=hdr, gap=0.32)
         cine(
             self,
             p,
             hdr,
-            [(phone, "grow"), (feed_stack, "create"), (ip_lbl, "pop")] + [(r, "rise") for r in points.rows],
+            [(ip_lbl, "pop")] + [(r, "rise") for r in points.rows] + [(feed_stack, "create"), (phone, "grow")],
             fg_motion=[
                 ("float", phone, {"amp": 0.03, "freq": 1.5}),
                 ("pulse", feed_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
@@ -660,10 +662,10 @@ class S91AppWithoutLaw(ShotScene):
             color=C.TEAL_LIGHT,
             bg=C.BG,
             max_lines=1,
-            aligned_edge=RIGHT,
+            aligned_edge=ORIGIN,
             strict_single_line=True,
         )
-        right_col = rtl_stack(phone, r_ttl, buff=0.22, aligned_edge=RIGHT)
+        right_col = _centered_stack(phone, r_ttl, buff=0.22)
 
         # LEFT: Concrete empty/unwritten legal statute book + missing shield + crisp single-line facts
         book = _build_empty_statute_book(width=3.75, height=2.25, accent=CORAL)
@@ -681,9 +683,9 @@ class S91AppWithoutLaw(ShotScene):
         l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=5.65, size=SIZE.body)
         left_col = rtl_stack(book, l_ttl, l1, l2, buff=0.20, aligned_edge=RIGHT)
 
-        # CENTER: Clean contrast divider flush with top of both columns
+        # CENTER: Clean contrast divider vertically centered with both columns
         vs_div = _v_divider(height=max(right_col.height, left_col.height), color=CORAL, opacity=0.55)
-        body = rtl_row(right_col, vs_div, left_col, buff=0.58, aligned_edge=UP)
+        body = rtl_row(right_col, vs_div, left_col, buff=0.58, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,
@@ -763,7 +765,7 @@ class S92NoDate(ShotScene):
         law_bar_grp = Group(law_bar, stall_dot)
         left_col = rtl_stack(readout_top, readout_sub, law_bar_grp, buff=0.28, aligned_edge=RIGHT)
         divider = _v_divider(height=max(deadline_gauge.height, left_col.height), color=CORAL, opacity=0.45)
-        body = rtl_row(deadline_gauge, divider, left_col, buff=0.40, aligned_edge=UP)
+        body = rtl_row(deadline_gauge, divider, left_col, buff=0.40)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,
@@ -853,7 +855,7 @@ class S92bDataGovernance(ShotScene):
         left_block = rtl_row(divider, left_col, buff=0.34, aligned_edge=UP)
 
         g.speaker_split(chair, left_block, buff=0.34, header_mob=hdr, gap=0.14)
-        left_block.align_to(chair_portrait, UP)
+        left_block.match_y(chair_portrait)
         cine(
             self,
             p,

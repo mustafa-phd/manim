@@ -819,6 +819,18 @@ def rtl_stack(*items, buff=0.24, aligned_edge=RIGHT):
     return cls(*items).arrange(DOWN, buff=buff, aligned_edge=aligned_edge)
 
 
+def centered_stack(*items, buff=0.22):
+    """Vertical stack horizontally centered (`aligned_edge=ORIGIN`) by default.
+
+    Ideal for stacking a visual (e.g., `smartphone_mockup`, badge, or emblem) directly
+    above a wider caption so the visual is always centered over the caption.
+    """
+    from manim import Group, VMobject
+
+    cls = VGroup if all(isinstance(it, VMobject) for it in items) else Group
+    return cls(*items).arrange(DOWN, buff=buff, aligned_edge=ORIGIN)
+
+
 def place_rtl(
     mob,
     *,
@@ -1079,7 +1091,7 @@ class RTLGrid:
         buff: float = 0.45,
         header_mob=None,
         gap: float = 0.28,
-        aligned_edge=UP,
+        aligned_edge=ORIGIN,
         equalize_heights: bool = True,
         max_height: float | None = None,
         strict: bool = True,
@@ -1737,6 +1749,11 @@ def smartphone_mockup(
     title_size: int = 28,
     sub_size: int = 22,
     badge_size: int = 34,
+    caption_text: str | None = None,
+    caption_color: str | None = None,
+    caption_size: int = 42,
+    caption_max_width: float = 3.80,
+    caption_buff: float = 0.22,
     lint_ignore_text: bool = True,
 ):
     """Episode-agnostic tall modern smartphone vector mockup (`~9:19.5`, strictly `height >= 1.8 * width`).
@@ -1900,6 +1917,7 @@ def smartphone_mockup(
             alignment="CENTER",
             bg=C.BG_DEEP,
             fit_via_scale=True,
+            weight="Bold",
         )
         ui_sections.append(title_mob)
 
@@ -1913,6 +1931,7 @@ def smartphone_mockup(
             alignment="CENTER",
             bg=C.BG_DEEP,
             fit_via_scale=True,
+            weight="NORMAL",
         )
         ui_sections.append(sub_mob)
 
@@ -2063,7 +2082,28 @@ def smartphone_mockup(
             if tm is not None:
                 mark_lint_ignore(tm)
 
-    phone = Group(bezel, screen, status_pill, inner_stack, dock_grp, home_bar) if show_dock else Group(bezel, screen, status_pill, inner_stack, home_bar)
+    phone_body = Group(bezel, screen, status_pill, inner_stack, dock_grp, home_bar) if show_dock else Group(bezel, screen, status_pill, inner_stack, home_bar)
+    if target_height is not None:
+        phone_body.scale_to_fit_height(float(target_height))
+
+    caption_mob = None
+    if caption_text:
+        from components.badges import fit_arabic_text
+
+        caption_mob = fit_arabic_text(
+            str(caption_text),
+            max_width=float(caption_max_width),
+            size=int(caption_size),
+            color=accent if caption_color is None else caption_color,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=ORIGIN,
+            strict_single_line=True,
+        )
+        phone = centered_stack(phone_body, caption_mob, buff=float(caption_buff))
+    else:
+        phone = phone_body
+
     phone.bezel = bezel
     phone.screen = screen
     phone.scan_arc = scan_arc
@@ -2075,12 +2115,11 @@ def smartphone_mockup(
     phone.title_mob = title_mob
     phone.sub_mob = sub_mob
     phone.badge_mob = badge_mob
+    phone.caption_mob = caption_mob
     phone.extra_content = extra_content
     phone.app_tiles = app_tiles_grp
     phone.dock = dock_grp
     phone.status_chrome = status_chrome
-    if target_height is not None:
-        phone.scale_to_fit_height(float(target_height))
     return phone
 
 
@@ -2140,15 +2179,15 @@ def scaled_ar_label(
     allow_latin: bool = False,
 ) -> VGroup:
     """Single-line RTL Arabic label scaled cleanly for primary/secondary hierarchy."""
-    from components.arabic import ar, ar_title
+    from components.arabic import _default_kufi_weight, ar, ar_title
     from components.tokens import text_color as _text_color
 
-    kw = {"weight": weight} if weight is not None else {}
+    eff_weight = weight if weight is not None else _default_kufi_weight(size)
     if fit_via_scale:
         base_pt = max(MIN_FONT_SIZE, int(size))
         mob = ar(
             text, size=base_pt, color=_text_color(color, bg),
-            allow_latin=allow_latin, **kw,
+            allow_latin=allow_latin, weight=eff_weight,
         )
         if float(size) < float(base_pt):
             mob.scale(float(size) / float(base_pt))
@@ -2162,7 +2201,7 @@ def scaled_ar_label(
     lbl = ar_title(
         text, size=base, color=_text_color(color, bg), max_width=max_width / scale_ratio,
         alignment=alignment, max_lines=1, strict_single_line=True,
-        allow_latin=allow_latin, **kw,
+        allow_latin=allow_latin, weight=eff_weight,
     )
     if scale_ratio < 1.0:
         lbl.scale(scale_ratio)
@@ -2181,14 +2220,14 @@ def bullet_line(
     bg: str = C.BG,
     weight: str | None = None,
 ) -> VGroup:
-    """Strictly single-line RTL editorial bullet with crisp color dot (zero wrap)."""
+    """Strictly single-line RTL editorial bullet with crisp color dot (lighter Regular weight by default)."""
     from manim import Dot
     from components.arabic import ar_title
     from components.tokens import text_color as _text_color, ui_color as _ui_color
 
     col = _ui_color(accent, bg) if use_ui_color else accent
     dot = Dot(radius=dot_radius, color=col, fill_opacity=0.95)
-    kw = {"weight": weight} if weight is not None else {}
+    eff_weight = weight if weight is not None else "NORMAL"
     lbl = ar_title(
         text,
         size=max(MIN_FONT_SIZE, int(size)) if use_ui_color else size,
@@ -2197,7 +2236,7 @@ def bullet_line(
         alignment="RIGHT",
         max_lines=1,
         strict_single_line=True,
-        **kw,
+        weight=eff_weight,
     )
     return rtl_row(dot, lbl, buff=0.18)
 
@@ -2217,14 +2256,15 @@ def scaled_bullet_line(
     color: str = C.CREAM,
     weight: str | None = None,
 ) -> VGroup:
-    """Refined single-line RTL editorial bullet with proportional dot marker and optional weight."""
+    """Refined single-line RTL editorial bullet with proportional dot marker (lighter Regular weight by default)."""
     from manim import Dot
     from components.tokens import ui_color as _ui_color
 
     dot = Dot(radius=dot_radius, color=_ui_color(accent, bg) if use_ui_color else accent, fill_opacity=0.95)
+    eff_weight = weight if weight is not None else "NORMAL"
     lbl = scaled_ar_label(
         text, size=size, color=color, max_width=max_width - text_pad,
-        alignment="RIGHT", bg=bg, fit_via_scale=fit_via_scale, weight=weight,
+        alignment="RIGHT", bg=bg, fit_via_scale=fit_via_scale, weight=eff_weight,
     )
     return rtl_row(dot, lbl, buff=buff)
 
@@ -2409,7 +2449,7 @@ __all__ = [
     "DEFAULT_SUBPROCESS_TIMEOUT", "sanitize_svg_markup",
     "_rasterize_svg_to_png", "_strip_svg_gradients", "_load_flat_logo_svg",
     "_rasterize_logo_png", "header", "ensure_logo", "crossfade_plate",
-    "transition_plate", "store_shot", "reveal_text", "rtl_row", "rtl_stack", "place_rtl",
+    "transition_plate", "store_shot", "reveal_text", "rtl_row", "rtl_stack", "centered_stack", "place_rtl",
     "RTLGrid", "rtl_grid", "LayoutOverflowError",
     "fit",
     "clamp_safe", "uniform_fit",

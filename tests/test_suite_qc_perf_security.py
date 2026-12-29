@@ -1964,7 +1964,7 @@ def test_metadata_seo_limits_editorial_policy_and_per_clip_freshness(tmp_path: P
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     syn_meta_ep = tmp_path / "videos" / "iraq-digital-govt"
     (syn_meta_ep / "captions").mkdir(parents=True)
-    for f in ("metadata_seo.md", "sources_config.json"):
+    for f in ("metadata_seo.md", "sources_config.json", "engagement_kit.md"):
         shutil.copy2(ep_dir / f, syn_meta_ep / f)
     for f in ("captions.ar.srt", "captions.en.srt"):
         shutil.copy2(ep_dir / "captions" / f, syn_meta_ep / "captions" / f)
@@ -1972,12 +1972,47 @@ def test_metadata_seo_limits_editorial_policy_and_per_clip_freshness(tmp_path: P
 
     orig_meta = (syn_meta_ep / "metadata_seo.md").read_text(encoding="utf-8")
     ch3_ts = json.loads((ep_dir / "sources_config.json").read_text(encoding="utf-8"))["canonical_chapters"][2][0]
-    bloated_meta = "وزارة الاقتصاد الرقمي والحوكمة\n" + orig_meta.replace("### المصادر", ("\n- https://example.org/extra-source-padding-line\n" * 120) + "\n### المصادر", 1).replace(f"`{ch3_ts}`", "`03:20`", 1)
+    bloated_meta = (
+        "وزارة الاقتصاد الرقمي والحوكمة\n"
+        + orig_meta.replace(
+            "المصادر الموثّقة",
+            ("\n- https://example.org/extra-source-padding-line\n" * 120) + "\nالمصادر الموثّقة",
+            1,
+        ).replace(f"\n{ch3_ts} ", "\n03:20 ", 1)
+    )
     (syn_meta_ep / "metadata_seo.md").write_text(bloated_meta, encoding="utf-8")
     (syn_meta_ep / "captions" / "captions.en.srt").write_text((syn_meta_ep / "captions" / "captions.en.srt").read_text(encoding="utf-8").replace("today's test.", "today's test…", 1), encoding="utf-8")
     bad_meta = qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])
     bad_meta_str = "\n".join(bad_meta["violations"])
     assert bad_meta["ok"] is False and all(t in bad_meta_str for t in ("5000", "وزارة الاقتصاد الرقمي والحوكمة", "ellipsis", "drifts from captions.ar.srt"))
+
+    # Negative YouTube paste-readiness regression checks: backticked timestamps/URLs, ###, **bold**, > blockquote, missing hashtags
+    reg_meta = (
+        orig_meta
+        .replace("\n00:00 المقدمة", "\n- `00:00` المقدمة", 1)
+        .replace("https://stripe.com/global", "`https://stripe.com/global`", 1)
+        .replace("\nالفصول الزمنية (Chapters)", "\n### الفصول الزمنية (Chapters)", 1)
+        .replace("*أبرز الجهات", "**أبرز الجهات", 1)
+        .replace("في الحلقة:*", "في الحلقة:**", 1)
+        .replace("معاملتك وفلوسك", "> معاملتك وفلوسك", 1)
+        .replace("#الفرقدي_العراقي", "", 1)
+    )
+    (syn_meta_ep / "metadata_seo.md").write_text(reg_meta, encoding="utf-8")
+    reg_res = qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])
+    reg_str = "\n".join(reg_res["violations"])
+    assert reg_res["ok"] is False
+    for expected_tok in ("backticked timestamp", "legacy bulleted chapter", "backticked URL", "raw Markdown heading", "**bold**", "blockquote", "missing required YouTube hashtag"):
+        assert expected_tok in reg_str, f"Expected {expected_tok!r} in {reg_str}"
+    # Restore clean metadata_seo.md and verify pinned comment drift is caught
+    (syn_meta_ep / "metadata_seo.md").write_text(orig_meta, encoding="utf-8")
+    (syn_meta_ep / "captions" / "captions.en.srt").write_text((ep_dir / "captions" / "captions.en.srt").read_text(encoding="utf-8"), encoding="utf-8")
+    (syn_meta_ep / "engagement_kit.md").write_text(
+        (ep_dir / "engagement_kit.md").read_text(encoding="utf-8").replace("https://almasalah.com/archives/145291", "`https://almasalah.com/archives/145291`", 1),
+        encoding="utf-8",
+    )
+    pin_res = qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])
+    pin_str = "\n".join(pin_res["violations"])
+    assert pin_res["ok"] is False and "backticked URL" in pin_str and "does not match metadata_seo.md Section 4" in pin_str
 
     ed_ep = tmp_path / "videos" / "ed_demo"
     (ed_ep / "chapters").mkdir(parents=True)
@@ -2533,6 +2568,51 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
     assert any("360px mobile glyph height" in v for v in yt_safe["violations"])
 
 
+def test_channel_branding_banner_safe_zone_horizontal_inset_and_symmetry(tmp_path: Path):
+    """Verify both banners pass safe-zone horizontal inset & symmetry checks and edge-crowding fails QC."""
+    import re
+    from pipeline import brand_assets
+
+    # 1. Positive checks on canonical YouTube and Facebook banner SVGs
+    yt_safe = brand_assets.brand_audit_banner_safe_zones(
+        REPO_ROOT / "assets" / "brand" / "banner_youtube.svg", "youtube",
+    )
+    fb_safe = brand_assets.brand_audit_banner_safe_zones(
+        REPO_ROOT / "assets" / "brand" / "banner_facebook.svg", "facebook",
+    )
+    assert yt_safe["ok"] is True, yt_safe["violations"]
+    assert fb_safe["ok"] is True, fb_safe["violations"]
+
+    for plat, res in (("youtube", yt_safe), ("facebook", fb_safe)):
+        bal = res["horizontal_balance"]
+        assert bal["left_inset_pct"] >= brand_assets.BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT, (plat, bal)
+        assert bal["right_inset_pct"] >= brand_assets.BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT, (plat, bal)
+        assert bal["asymmetry_pct"] <= brand_assets.BANNER_SAFE_MAX_HORIZONTAL_ASYMMETRY_PCT, (plat, bal)
+
+    fb_bal = fb_safe["horizontal_balance"]
+    assert fb_bal["left_inset_px"] >= 32.0, fb_bal
+    assert fb_bal["right_inset_px"] >= 32.0, fb_bal
+    assert fb_bal["asymmetry_px"] < 10.0, fb_bal
+
+    # 2. Negative-injection test: shift #bannerEmblem within 6px of FB_SAFE[2] (1460.0 -> x1=1454.00)
+    fb_src = (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
+    crowded_svg_text, count = re.subn(
+        r'(<g\s+id="bannerEmblem"\s+data-bbox=")[^"]+(")',
+        r"\g<1>1162.00,352.50,1454.00,571.50\2",
+        fb_src,
+        count=1,
+    )
+    assert count == 1
+    crowded_fb = tmp_path / "banner_facebook.svg"
+    crowded_fb.write_text(crowded_svg_text, encoding="utf-8")
+
+    crowded_res = brand_assets.brand_audit_banner_safe_zones(crowded_fb, "facebook")
+    assert crowded_res["ok"] is False
+    assert crowded_res["horizontal_balance"]["right_inset_px"] == 6.0
+    assert any("right horizontal inset" in v for v in crowded_res["violations"])
+    assert any("horizontal asymmetry" in v for v in crowded_res["violations"])
+
+
 def test_final_sweep_smartphone_decimal_bignum_width_and_hierarchy_ast_guards(tmp_path):
     """Automated AST QC guards catch squat smartphones, raw DecimalNumber, sub-38pt bignum,
     max_width > 10.4, and inverted primary/secondary typography hierarchy."""
@@ -2556,7 +2636,10 @@ class S99Bad(ShotScene):
         wide_title = ar_title("عنوان طويل", max_width=10.8)
         wide_pill = _pill_badge("شريط واسع", max_width=11.2)
         inverted = _editorial_context("عنوان", [], heading_size=36, body_size=40)
-        return phone_chassis, squat_call, raw_dn, tiny_num, wide_title, wide_pill, inverted
+        thin_hdr = _editorial_context("عنوان", [], heading_size=44, title_weight="NORMAL")
+        thin_hl = headline("عنوان رئيسي", weight="NORMAL")
+        thin_sub = ar_title("عنوان فرعي", size=38, weight="NORMAL")
+        return phone_chassis, squat_call, raw_dn, tiny_num, wide_title, wide_pill, inverted, thin_hdr, thin_hl, thin_sub
 """
     tree = ast.parse(bad_src, filename="shots99_bad.py")
     hits = qc_local._audit_smartphone_and_typography_ast(tree, "shots99_bad.py", is_chapter=True)
@@ -2566,6 +2649,9 @@ class S99Bad(ShotScene):
     assert any("ar_title(max_width=10.8)" in h for h in hits), hits
     assert any("_pill_badge(max_width=11.2)" in h for h in hits), hits
     assert any("secondary typography (body_size=40)" in h for h in hits), hits
+    assert any("title weight title_weight='NORMAL'" in h for h in hits), hits
+    assert any("headline(weight='NORMAL')" in h for h in hits), hits
+    assert any("ar_title(size=38, weight='NORMAL')" in h for h in hits), hits
 
     # Verify raw DecimalNumber bypass is caught by audit_static_scene_and_rtl_ast()
     ep_dir = tmp_path / "videos" / "demo"
@@ -3559,6 +3645,13 @@ def test_sources_lint_unregistered_url_and_pending_qa_leak(tmp_path: Path):
         manifest=str(ep_dir / "localization_manifest.json"),
         log=None,
         strict_log=False,
+    )
+    assert st.cmd_lint(args) == 1
+
+    # Also verify sources_tool.cmd_lint rejects backticked URLs / legacy backticked chapters in metadata_seo.md
+    meta_copy.write_text(
+        meta_text.replace("https://stripe.com/global", "`https://stripe.com/global`", 1),
+        encoding="utf-8",
     )
     assert st.cmd_lint(args) == 1
 

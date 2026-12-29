@@ -91,12 +91,13 @@ def _ch02_secondary_lbl(
     color: str = C.CREAM,
     size: int = 28,
     bg: str = C.BG,
+    weight: str = NORMAL,
 ) -> VGroup:
-    """Render secondary Arabic copy in lighter Regular weight at <=2/3 of primary font size."""
+    """Render secondary Arabic copy in lighter Regular weight by default (or Bold for node headings)."""
     t_col = text_color(color, bg)
     base_pt = 38.0
     target_pt = max(20.0, float(size))
-    mob = _ar_core(str(text).strip(), size=base_pt, color=t_col, weight=NORMAL)
+    mob = _ar_core(str(text).strip(), size=base_pt, color=t_col, weight=weight)
     scale_ratio = target_pt / base_pt
     if scale_ratio < 1.0:
         mob.scale(scale_ratio)
@@ -813,8 +814,9 @@ class S12Total1048(ShotScene):
 
 
 class S13SameName(ShotScene):
-    """Name collision: twin realistic tall ~9:19.5 smartphones (2026 IraqPass on RIGHT vs
-    2021 MoH health app on LEFT) with external boxless labels and animated collision beams."""
+    """Name collision: boxless RTL editorial texts leading on RIGHT (beginning in RTL)
+    paired with twin realistic tall ~9:19.5 smartphones (2026 IraqPass vs 2021 MoH app)
+    and animated collision beams following on LEFT."""
 
     lint_frame = _ch02_lint_frame
 
@@ -839,6 +841,26 @@ class S13SameName(ShotScene):
             title_size=48,
         )
 
+        # RIGHT (Primary / Beginning in RTL): Boxless editorial text blocks for both apps
+        notes_2026 = _editorial_context(
+            "عراق باس 2026",
+            [("تطبيق موحد", TEAL), ("بلا موعد", CORAL)],
+            accent=TEAL,
+            width=4.85,
+            heading_size=40,
+            body_size=26,
+        )
+        notes_2021 = _editorial_context(
+            "الصحة 2021",
+            [("فحوص كورونا", GOLD), ("شهادات تلقيح", TEAL)],
+            accent=GOLD,
+            width=4.85,
+            heading_size=40,
+            body_size=26,
+        )
+        right_notes = rtl_stack(notes_2026, notes_2021, buff=0.34, aligned_edge=RIGHT)
+
+        # LEFT (Secondary / Following in RTL): Twin realistic tall ~9:19.5 smartphones + collision hub
         phone_2026 = smartphone_mockup(
             width=2.14,
             height=4.52,
@@ -867,33 +889,15 @@ class S13SameName(ShotScene):
         )
 
         col_c = ui_color(CORAL, C.BG)
-        hub = load_icon("exclamation-triangle-fill", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.60)
+        hub = load_icon("exclamation-triangle-fill", pack="bootstrap", color=col_c, height=0.60)
         phones_row = rtl_row(phone_2026, hub, phone_2021, buff=0.38)
         beam_r = Arrow(phone_2026.get_left(), hub.get_right(), color=ui_color(TEAL, C.BG), buff=0.06, stroke_width=4.0)
         beam_l = Arrow(phone_2021.get_right(), hub.get_left(), color=ui_color(GOLD, C.BG), buff=0.06, stroke_width=4.0)
         phones_visual = Group(phones_row, beam_r, beam_l)
 
-        notes_2026 = _editorial_context(
-            "عراق باس 2026",
-            [("تطبيق موحد", TEAL), ("بلا موعد", CORAL)],
-            accent=TEAL,
-            width=4.85,
-            heading_size=40,
-            body_size=26,
-        )
-        notes_2021 = _editorial_context(
-            "الصحة 2021",
-            [("فحوص كورونا", GOLD), ("شهادات تلقيح", TEAL)],
-            accent=GOLD,
-            width=4.85,
-            heading_size=40,
-            body_size=26,
-        )
-        left_notes = rtl_stack(notes_2026, notes_2021, buff=0.30, aligned_edge=RIGHT)
-
         grid.split(
+            right_notes,
             phones_visual,
-            left_notes,
             buff=0.48,
             header_mob=hdr,
             gap=0.18,
@@ -916,7 +920,7 @@ class S13SameName(ShotScene):
             plate_mob,
             hdr,
             [
-                ("نفسه", Group(phone_2026, notes_2026), "rise"),
+                ("نفسه", Group(notes_2026, phone_2026), "rise"),
                 ("انستعمل", Group(phone_2021, beam_r, beam_l, hub), "stamp"),
                 ("كورونا", notes_2021, "rise"),
                 ("شهاداتها", None, "none"),
@@ -1460,12 +1464,12 @@ class S16DigitalDinar(ShotScene):
 
         # Clean boxless 2-node Central Bank -> Ministry technical support flow on one horizontal axis
         cbi_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=3.8, stroke_opacity=0.94)
-        cbi_t1 = _ch02_secondary_lbl("البنك المركزي", max_width=2.75, color=C.GOLD_LIGHT, size=26)
+        cbi_t1 = _ch02_secondary_lbl("البنك المركزي", max_width=2.75, color=C.GOLD_LIGHT, size=26, weight=BOLD)
         cbi_t2 = _ch02_secondary_lbl("إصدار العملة", max_width=2.75, color=C.CREAM, size=22)
         cbi_node = VGroup(cbi_bar, cbi_t1, cbi_t2).arrange(DOWN, buff=0.14)
 
         min_bar = Line(ORIGIN, LEFT * 2.60, color=teal_c, stroke_width=3.8, stroke_opacity=0.94)
-        min_t1 = _ch02_secondary_lbl("وزارة الاقتصاد الرقمي", max_width=3.50, color=C.CREAM, size=24)
+        min_t1 = _ch02_secondary_lbl("وزارة الاقتصاد الرقمي", max_width=3.50, color=C.CREAM, size=24, weight=BOLD)
         min_t2 = _ch02_secondary_lbl("دعم تقني فقط", max_width=3.50, color=C.TEAL_LIGHT, size=22)
         min_node = VGroup(min_bar, min_t1, min_t2).arrange(DOWN, buff=0.14)
 
