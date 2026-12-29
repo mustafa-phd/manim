@@ -872,7 +872,7 @@ class S13SameName(ShotScene):
 
         # RIGHT (Primary / Beginning in RTL): Boxless editorial text blocks for both apps
         notes_2026 = _editorial_context(
-            "IraqPass 2026",
+            "عراق باس 2026",
             [("تطبيق موحد", TEAL), ("بلا موعد", CORAL)],
             accent=TEAL,
             width=4.85,
@@ -890,13 +890,22 @@ class S13SameName(ShotScene):
         right_notes = rtl_stack(notes_2026, notes_2021, buff=0.34, aligned_edge=RIGHT)
 
         # LEFT (Secondary / Following in RTL): Twin realistic tall ~9:19.5 smartphones + collision hub
+        from components.icons import load_sanitized_svg_mobject
+
+        health_logo_path = Path(__file__).resolve().parents[3] / "assets" / "icons" / "iraqpass_health_2021.svg"
+        health_logo = load_sanitized_svg_mobject(health_logo_path)
+        health_logo.set_fill(text_color(C.CREAM, C.BG_DEEP), opacity=1.0).set_stroke(width=0)
+        health_logo.scale_to_fit_width(1.50)
+        mark_lint_ignore(health_logo)
+
         phone_2026 = smartphone_mockup(
             width=2.14,
             height=4.52,
             accent=TEAL,
             status_color=TEAL,
             badge_text="2026",
-            icon_name="fingerprint",
+            emblem_text="؟",
+            show_scan_arc=False,
             show_qr=False,
             show_chip=False,
             show_bars=True,
@@ -909,7 +918,8 @@ class S13SameName(ShotScene):
             accent=GOLD,
             status_color=GOLD,
             badge_text="2021",
-            icon_name="file-medical-fill",
+            emblem_mob=health_logo,
+            show_scan_arc=False,
             show_qr=False,
             show_chip=False,
             show_bars=True,
