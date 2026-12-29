@@ -59,17 +59,17 @@ SAFE_Y_BOTTOM = -SAFE_Y
 _LOGO_RENDER_SIZE = 1440
 DEFAULT_SUBPROCESS_TIMEOUT = 30
 
-# Exact orbital geometry of the blue satellite core in assets/brand/logo_nobg.svg
-# (viewBox 0 0 1080 1080, ascending ellipse centered at (540, 564), rx=406, ry=130, tilted -22°).
+# Exact orbital geometry of the Champagne Gold companion Farqad beacon in assets/brand/logo_nobg.svg
+# (viewBox 0 0 1080 1080, ascending ellipse centered at (540, 540), rx=412, ry=118, tilted -26°).
 _LOGO_SVG_VIEWBOX = 1080.0
 _LOGO_SAT_VIEWBOX = 200.0
 _LOGO_SAT_RENDER_SIZE = 256
 _LOGO_ORBIT_CX = 540.0
-_LOGO_ORBIT_CY = 564.0
-_LOGO_ORBIT_RX = 406.0
-_LOGO_ORBIT_RY = 130.0
-_LOGO_ORBIT_ROT_RAD = math.radians(-22.0)
-_LOGO_ORBIT_START_THETA_RAD = math.radians(42.0)
+_LOGO_ORBIT_CY = 540.0
+_LOGO_ORBIT_RX = 412.0
+_LOGO_ORBIT_RY = 118.0
+_LOGO_ORBIT_ROT_RAD = math.radians(-26.0)
+_LOGO_ORBIT_START_THETA_RAD = math.radians(30.0)
 _COS_ROT = math.cos(_LOGO_ORBIT_ROT_RAD)
 _SIN_ROT = math.sin(_LOGO_ORBIT_ROT_RAD)
 _LOGO_ORBIT_START_X = round(
@@ -242,10 +242,10 @@ def _rasterize_logo_png():
 
 
 def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str] | None:
-    """Split assets/brand/logo_nobg.svg into 3 standalone SVGs preserving all gradients:
-    1) back_arc_svg (rear orbit arc behind the Ziggurat summit)
-    2) ziggurat_front_svg (3-tier Mesopotamian Ziggurat + shadow + front orbit arc)
-    3) satellite_svg (blue satellite circle centered in a 200x200 viewBox).
+    """Split assets/brand/logo_nobg.svg into 3 standalone SVGs preserving all masks:
+    1) back_arc_svg (rear orbit arc behind the upper compass-diamond frame)
+    2) emblem_front_svg (2D flat compass-diamond emblem + primary Farqad star + front orbit arc)
+    3) satellite_svg (blue companion Farqad beacon centered in a 200x200 viewBox).
     """
     svg_text = sanitize_svg_markup(svg_text, reject_dtd=True)
     ET.register_namespace("", "http://www.w3.org/2000/svg")
@@ -259,7 +259,7 @@ def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str] | None:
 
     defs_elems = []
     back_elems = []
-    ziggurat_front_elems = []
+    emblem_front_elems = []
     sat_elem = None
 
     for child in list(root):
@@ -270,20 +270,15 @@ def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str] | None:
         if tag == "g":
             tr = child.attrib.get("transform", "")
             has_circle = any(_local_tag(sub) == "circle" for sub in child)
-            if "translate(" in tr and has_circle and sat_elem is None:
+            if (child.attrib.get("id") == "satelliteNode" or ("translate(" in tr and has_circle)) and sat_elem is None:
                 sat_elem = child
                 continue
-            serialized = ET.tostring(child, encoding="unicode")
-            if not back_elems and (
-                child.attrib.get("id") == "orbitBack"
-                or "orbitBackGrad" in serialized
-                or "117.04 398.72 A" in serialized
-            ):
+            if not back_elems and child.attrib.get("id") == "orbitBack":
                 back_elems.append(child)
                 continue
-        ziggurat_front_elems.append(child)
+        emblem_front_elems.append(child)
 
-    if not back_elems or not ziggurat_front_elems or sat_elem is None:
+    if not back_elems or not emblem_front_elems or sat_elem is None:
         return None
 
     def _clone_svg(children, *, viewbox: str | None = None, size: int | None = None) -> str:
@@ -305,7 +300,7 @@ def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str] | None:
 
     return (
         _clone_svg(back_elems),
-        _clone_svg(ziggurat_front_elems),
+        _clone_svg(emblem_front_elems),
         _clone_svg(
             [sat_copy],
             viewbox=f"0 0 {int(_LOGO_SAT_VIEWBOX)} {int(_LOGO_SAT_VIEWBOX)}",
@@ -338,6 +333,10 @@ def _rasterize_logo_layers() -> dict | None:
     Deterministically keys all 3 layer PNGs and metadata JSON on SHA-256 of the source SVG bytes
     plus render/viewBox parameters (zero ``st_mtime`` checks), validating ``st_size > 0`` and
     exact ``render_size`` / ``sat_render_size`` metadata before returning a cache hit.
+
+    Returns a dict with paths (`back_arc`, `emblem_front`, `satellite`) and exact
+    crop/viewBox metadata so the blue companion Farqad beacon aligns pixel-for-pixel with
+    the orbital ring, or None if SVG layer rasterization is unavailable.
     """
     if not LOGO_SVG.exists():
         return None
@@ -349,15 +348,15 @@ def _rasterize_logo_layers() -> dict | None:
     cache_digest = hashlib.sha256(svg_bytes + cache_key).hexdigest()[:16]
 
     back_arc_png = LOGO_CACHE_DIR / f"logo_nobg_back_arc_{cache_digest}.png"
-    zig_front_png = LOGO_CACHE_DIR / f"logo_nobg_ziggurat_front_{cache_digest}.png"
+    emb_front_png = LOGO_CACHE_DIR / f"logo_nobg_emblem_front_{cache_digest}.png"
     sat_png = LOGO_CACHE_DIR / f"logo_nobg_satellite_{cache_digest}.png"
     layers_meta = LOGO_CACHE_DIR / f"logo_nobg_layers_meta_{cache_digest}.json"
 
     if (
         back_arc_png.is_file()
         and back_arc_png.stat().st_size > 0
-        and zig_front_png.is_file()
-        and zig_front_png.stat().st_size > 0
+        and emb_front_png.is_file()
+        and emb_front_png.stat().st_size > 0
         and sat_png.is_file()
         and sat_png.stat().st_size > 0
         and layers_meta.is_file()
@@ -376,7 +375,7 @@ def _rasterize_logo_layers() -> dict | None:
             ):
                 return {
                     "back_arc": back_arc_png,
-                    "ziggurat_front": zig_front_png,
+                    "emblem_front": emb_front_png,
                     "satellite": sat_png,
                     **meta,
                 }
@@ -386,7 +385,7 @@ def _rasterize_logo_layers() -> dict | None:
     layers_svg = _split_logo_svg_layers(svg_bytes.decode("utf-8"))
     if layers_svg is None:
         return None
-    back_svg, zig_svg, sat_svg = layers_svg
+    back_svg, emb_svg, sat_svg = layers_svg
 
     LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     tmp_files: list[Path] = []
@@ -401,21 +400,21 @@ def _rasterize_logo_layers() -> dict | None:
 
         full_raw = _tmp_file("._logo_full_raw.", ".png")
         back_svg_p = _tmp_file("._logo_back.", ".svg")
-        zig_svg_p = _tmp_file("._logo_zig.", ".svg")
+        emb_svg_p = _tmp_file("._logo_emb.", ".svg")
         sat_svg_p = _tmp_file("._logo_sat.", ".svg")
         back_raw = _tmp_file("._logo_back_raw.", ".png")
-        zig_raw = _tmp_file("._logo_zig_raw.", ".png")
+        emb_raw = _tmp_file("._logo_emb_raw.", ".png")
         sat_raw = _tmp_file("._logo_sat_raw.", ".png")
 
         back_svg_p.write_text(back_svg, encoding="utf-8")
-        zig_svg_p.write_text(zig_svg, encoding="utf-8")
+        emb_svg_p.write_text(emb_svg, encoding="utf-8")
         sat_svg_p.write_text(sat_svg, encoding="utf-8")
 
         if not _rasterize_svg_to_png(LOGO_SVG, full_raw, size=_LOGO_RENDER_SIZE):
             return None
         if not _rasterize_svg_to_png(back_svg_p, back_raw, size=_LOGO_RENDER_SIZE):
             return None
-        if not _rasterize_svg_to_png(zig_svg_p, zig_raw, size=_LOGO_RENDER_SIZE):
+        if not _rasterize_svg_to_png(emb_svg_p, emb_raw, size=_LOGO_RENDER_SIZE):
             return None
         if not _rasterize_svg_to_png(sat_svg_p, sat_raw, size=_LOGO_SAT_RENDER_SIZE):
             return None
@@ -434,8 +433,8 @@ def _rasterize_logo_layers() -> dict | None:
 
         with safe_open_image(back_raw) as im_b:
             _atomic_write_png(im_b.convert("RGBA").crop((x0, y0, x1, y1)), back_arc_png)
-        with safe_open_image(zig_raw) as im_z:
-            _atomic_write_png(im_z.convert("RGBA").crop((x0, y0, x1, y1)), zig_front_png)
+        with safe_open_image(emb_raw) as im_e:
+            _atomic_write_png(im_e.convert("RGBA").crop((x0, y0, x1, y1)), emb_front_png)
         with safe_open_image(sat_raw) as im_s:
             _atomic_write_png(im_s.convert("RGBA"), sat_png)
 
@@ -453,7 +452,7 @@ def _rasterize_logo_layers() -> dict | None:
 
         return {
             "back_arc": back_arc_png,
-            "ziggurat_front": zig_front_png,
+            "emblem_front": emb_front_png,
             "satellite": sat_png,
             **meta,
         }
@@ -480,13 +479,13 @@ def _logo_svg_to_local_norm(sx: float, sy: float, crop_box: list[int], render_si
 def _attach_logo_satellite_orbit(
     logo: Group,
     back_arc: ImageMobject,
-    ziggurat_front: ImageMobject,
+    emblem_front: ImageMobject,
     sat: ImageMobject,
     meta: dict,
     *,
     period: float = _LOGO_ORBIT_PERIOD_SEC,
 ):
-    """Attach a continuous 3D-occluded elliptical orbital updater to the Ziggurat logo's blue circle."""
+    """Attach a continuous occluded elliptical orbital updater to the channel logo's blue Farqad beacon."""
     crop_box = meta["crop_box"]
     render_size = float(meta["render_size"])
     svg_viewbox = float(meta.get("svg_viewbox", _LOGO_SVG_VIEWBOX))
@@ -500,9 +499,9 @@ def _attach_logo_satellite_orbit(
         sx = _LOGO_ORBIT_CX + u * _COS_ROT - v * _SIN_ROT
         sy = _LOGO_ORBIT_CY + u * _SIN_ROT + v * _COS_ROT
         nx, ny = _logo_svg_to_local_norm(sx, sy, crop_box, render_size, svg_viewbox)
-        base_c = ziggurat_front.get_center()
-        base_w = float(ziggurat_front.width)
-        base_h = float(ziggurat_front.height)
+        base_c = emblem_front.get_center()
+        base_w = float(emblem_front.width)
+        base_h = float(emblem_front.height)
         target = base_c + RIGHT * (nx * base_w) + UP * (ny * base_h)
         sat.move_to(target)
 
@@ -515,7 +514,7 @@ def _attach_logo_satellite_orbit(
             state["prev_scale"] = target_scale
 
         sat.set_z_index(1003 if in_front else 1001)
-        desired_order = [back_arc, ziggurat_front, sat] if in_front else [back_arc, sat, ziggurat_front]
+        desired_order = [back_arc, emblem_front, sat] if in_front else [back_arc, sat, emblem_front]
         if logo.submobjects != desired_order:
             logo.submobjects = desired_order
         state["in_front"] = in_front
@@ -537,20 +536,20 @@ def _attach_logo_satellite_orbit(
 def header(chip_text=None, *, animated: bool = True):
     """Persistent top-left channel logo (width 1.32, z_index 1000) from assets/brand/logo_nobg.svg.
 
-    Renders the Mesopotamian Ziggurat emblem with a continuously orbiting blue satellite
-    circle along its tilted blue elliptical ring (passing in front on the front arc and
-    behind the Ziggurat summit on the back arc). Never placed on thumbnails; `chip_text`
+    Renders the 2D flat Compass-Diamond emblem with a continuously orbiting blue companion
+    Farqad beacon along its tilted elliptical ring (passing in front on the front arc and
+    behind the upper compass frame on the back arc). Never placed on thumbnails; `chip_text`
     is accepted and ignored for compatibility.
     """
     layers = _rasterize_logo_layers() if animated else None
     if layers is not None:
         back_arc = ImageMobject(str(layers["back_arc"]))
-        ziggurat_front = ImageMobject(str(layers["ziggurat_front"]))
+        emblem_front = ImageMobject(str(layers["emblem_front"]))
         sat = ImageMobject(str(layers["satellite"]))
 
         back_arc.scale_to_fit_width(1.32)
-        ziggurat_front.scale_to_fit_width(1.32)
-        ziggurat_front.move_to(back_arc.get_center())
+        emblem_front.scale_to_fit_width(1.32)
+        emblem_front.move_to(back_arc.get_center())
 
         x0, _y0, x1, _y1 = layers["crop_box"]
         crop_w = max(1.0, float(x1 - x0))
@@ -558,25 +557,25 @@ def header(chip_text=None, *, animated: bool = True):
         sat.scale_to_fit_width(1.32 * (sat_w_in_base / crop_w))
 
         back_arc.set_z_index(1000)
-        ziggurat_front.set_z_index(1002)
+        emblem_front.set_z_index(1002)
         sat.set_z_index(1003)
 
-        logo = Group(back_arc, ziggurat_front, sat)
+        logo = Group(back_arc, emblem_front, sat)
         logo.to_corner(UP + LEFT, buff=0.28)
-        # Re-anchor back_arc & ziggurat_front alignment and attach orbital motion
-        ziggurat_front.move_to(back_arc.get_center())
-        _attach_logo_satellite_orbit(logo, back_arc, ziggurat_front, sat, layers)
+        # Re-anchor back_arc & emblem_front alignment and attach orbital motion
+        emblem_front.move_to(back_arc.get_center())
+        _attach_logo_satellite_orbit(logo, back_arc, emblem_front, sat, layers)
 
         logo.set_z_index(1000)
         back_arc.set_z_index(1000)
-        ziggurat_front.set_z_index(1002)
+        emblem_front.set_z_index(1002)
         sat.set_z_index(1003)
         logo.back_arc = back_arc
-        logo.ziggurat_front = ziggurat_front
+        logo.emblem_front = emblem_front
         logo.satellite = sat
         logo._is_brand_logo = True
         logo.lint_ignore = True
-        for child in (back_arc, ziggurat_front, sat):
+        for child in (back_arc, emblem_front, sat):
             child._is_brand_logo = True
             child.lint_ignore = True
         return logo

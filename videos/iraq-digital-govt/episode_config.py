@@ -114,7 +114,7 @@ CANONICAL_AR_SCRIPT_REPLACEMENTS: tuple[tuple[str, str], ...] = (
 )
 
 PORTRAIT_REGISTRY: dict[str, str] = {
-    # Mohammed Sahib al-Darraji (Minister of Digital Economy & Governance)
+    # Mohammed Sahib al-Darraji (Minister of Digital Economy)
     "darraji": "محمد صاحب الدراجي.png",
     "darraji.png": "محمد صاحب الدراجي.png",
     "mohammed_al_darraji": "محمد صاحب الدراجي.png",
@@ -168,7 +168,7 @@ PORTRAIT_REGISTRY: dict[str, str] = {
     "yousef_al_kilabi": "يوسف الكلابي.png",
     "يوسف الكلابي": "يوسف الكلابي.png",
     "يوسف الكلابي.png": "يوسف الكلابي.png",
-    # Mustafa al-Moussawi (Official Spokesperson, Ministry of Digital Economy & Governance)
+    # Mustafa al-Moussawi (Official Spokesperson, Ministry of Digital Economy)
     "moussawi": "مصطفى الموسوي.png",
     "moussawi.png": "مصطفى الموسوي.png",
     "mustafa_al_moussawi": "مصطفى الموسوي.png",

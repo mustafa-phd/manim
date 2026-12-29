@@ -454,6 +454,72 @@ def build_cues(words, max_cpl=42, max_cps=20.0, min_dur=5 / 6, max_dur=7.0, gap=
     return final_cues
 
 
+_HYGIENE_QI_ONLINE_RE = re.compile(r"\bqi\s+online\b", re.IGNORECASE)
+_HYGIENE_DOUBLE_WAW_RE = re.compile(r"\bووشنو\b")
+_HYGIENE_WORD_RE = re.compile(r"[A-Za-z0-9\u0600-\u06FF]+")
+
+
+def check_caption_hygiene(cues) -> list[tuple[int, str]]:
+    """Check cues for cross-cue duplicate phrases/stutters, brand drift, cross-cue syntax errors, and Arabic typos."""
+    issues: list[tuple[int, str]] = []
+    prev_text = ""
+    prev_tokens: list[str] = []
+    for i, c in enumerate(cues, 1):
+        lines = c.get("lines", []) if isinstance(c, dict) else []
+        text = " ".join(strip_bidi_controls(str(ln)).strip() for ln in lines if str(ln).strip()).strip()
+        if not text:
+            prev_text = ""
+            prev_tokens = []
+            continue
+        if _HYGIENE_QI_ONLINE_RE.search(text):
+            issues.append((i, "non-canonical brand 'Qi Online' (use 'Pay with Qi')"))
+        if _HYGIENE_DOUBLE_WAW_RE.search(text):
+            issues.append((i, "Arabic double-waw typo 'ووشنو' (use 'وشنو')"))
+
+        tokens = [t.lower() for t in _HYGIENE_WORD_RE.findall(text)]
+        if prev_text:
+            if prev_text.endswith(",") and re.match(r"^It\b", text):
+                issues.append((i, "cross-cue syntax error: previous cue ends with ',' followed by capitalized 'It'"))
+            if prev_text.endswith(".") and re.match(r"^and\b", text):
+                issues.append((i, "cross-cue syntax error: previous cue ends with '.' followed by lowercase 'and'"))
+
+            # Cross-cue duplicate phrase / stutter detection
+            dup_found = False
+            max_n = min(4, len(prev_tokens), len(tokens))
+            for n in range(max_n, 1, -1):
+                if prev_tokens[-n:] == tokens[:n]:
+                    phrase = " ".join(tokens[:n])
+                    issues.append((i, f"cross-cue duplicate phrase {phrase!r}"))
+                    dup_found = True
+                    break
+            if not dup_found and prev_tokens and tokens:
+                if (
+                    "per" in prev_tokens[-3:]
+                    and "order" in prev_tokens[-2:]
+                    and tokens[:3] == ["on", "each", "order"]
+                ):
+                    issues.append((i, "cross-cue stutter 'per-order ... on each order'"))
+                elif (
+                    len(prev_tokens) >= 2
+                    and len(tokens) >= 2
+                    and prev_tokens[-2] == tokens[0]
+                    and (
+                        (prev_tokens[-1].startswith("compan") and tokens[1] in ("co", "company"))
+                        or (prev_tokens[-1] == tokens[1])
+                    )
+                ):
+                    issues.append((i, f"cross-cue duplicate entity phrase {prev_tokens[-2]!r}"))
+                elif (
+                    "dispute" in prev_tokens[-3:]
+                    and any(tok in ("dispute", "disputes") for tok in tokens[:3])
+                ):
+                    issues.append((i, "cross-cue duplicate 'dispute ... disputes' stutter"))
+
+        prev_text = text
+        prev_tokens = tokens
+    return issues
+
+
 def validate(
     cues,
     max_cpl=42,
@@ -463,6 +529,7 @@ def validate(
     gap=0.083,
     require_rtl_marks=True,
     check_line_end=True,
+    check_hygiene=True,
 ):
     """Validate cues against Netflix Arabic timed-text compliance rules."""
     problems = []
@@ -502,6 +569,8 @@ def validate(
                 problems.append((i, f"overlap with cue {i + 1} ({delta:.3f}s)"))
             elif delta < gap - 1e-3:
                 problems.append((i, f"gap to next cue {delta:.3f}s < {gap:.3f}s (2 frames)"))
+    if check_hygiene:
+        problems.extend(check_caption_hygiene(cues))
     return problems
 
 
@@ -870,7 +939,7 @@ def render_ttml_xml(
     lang = str(language or "ar").strip()
     is_rtl = (direction or ("rtl" if lang.lower().startswith(TTML_RTL_LANGUAGES) else "ltr")).strip().lower()
     text_dir = "rtl" if is_rtl == "rtl" else "ltr"
-    unicode_bidi = "isolate" if text_dir == "rtl" else "normal"
+    unicode_bidi = "embed" if text_dir == "rtl" else "normal"
     font_family = _xml_escape(ttml_font_family_for_language(lang), {'"': "&quot;"})
     lines_out = [
         '<?xml version="1.0" encoding="UTF-8"?>',
@@ -891,7 +960,7 @@ def render_ttml_xml(
         "    </styling>",
         "    <layout>",
         '      <region xml:id="bottomRegion"',
-        '              tts:origin="10% 80%"',
+        '              tts:origin="10% 75%"',
         '              tts:extent="80% 15%"',
         '              tts:displayAlign="after"/>',
         "    </layout>",

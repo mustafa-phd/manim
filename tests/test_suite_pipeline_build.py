@@ -1241,7 +1241,8 @@ def test_verify_master_export_codecs_audio_readiness_and_ttml10(tmp_path, monkey
 
     assert captions.TTML_1_0_NAMESPACE == "http://www.w3.org/ns/ttml"
     xml_ttml = captions.render_ttml_xml([{"start": 0.0, "end": 2.4, "lines": ["المعيار W3C TTML 1.0 في 2026"]}], language="ar")
-    assert "http://www.w3.org/ns/ttml" in xml_ttml and 'tts:unicodeBidi="isolate"' in xml_ttml
+    assert "http://www.w3.org/ns/ttml" in xml_ttml and 'tts:unicodeBidi="embed"' in xml_ttml
+    assert 'tts:origin="10% 75%"' in xml_ttml and 'tts:extent="80% 15%"' in xml_ttml
     qc_ttml = qc_local.validate_ttml_xml(xml_ttml, require_rtl_marks=True)
     assert qc_ttml["ok"] is True and qc_ttml["ttml_version"] == "TTML 1.0"
 
@@ -1502,7 +1503,9 @@ def test_iraq_digital_govt_en_srt_vtt_caption_parity():
 
     assert "Pay By Qi" not in srt_text
     assert "Pay By Qi" not in vtt_text
-    assert vtt_text.count("Qi Online") == srt_text.count("Qi Online") >= 6
+    assert "Qi Online" not in srt_text
+    assert "Qi Online" not in vtt_text
+    assert vtt_text.count("Pay with Qi") == srt_text.count("Pay with Qi") >= 6
 
     srt_cue_count = sum(1 for ln in srt_text.splitlines() if " --> " in ln)
     vtt_cue_count = sum(1 for ln in vtt_text.splitlines() if " --> " in ln)
@@ -2096,5 +2099,40 @@ def test_publishing_editorial_rules_ttml_sync_and_caption_validator(tmp_path: Pa
     bad_ttml = cap_dir / "bad.ttml"
     bad_ttml.write_text('<!DOCTYPE tt [<!ENTITY x "y">]><tt xmlns="http://www.w3.org/ns/ttml"/>', encoding="utf-8")
     assert captions.validate_file(bad_ttml)[1] != []
+
+
+def test_caption_hygiene_and_ttml10_safe_margin_guards():
+    """Verify caption hygiene catches duplicates, Qi Online, broken cross-cue punctuation, ووشنو; TTML 1.0 rejects isolate & >90% bottom."""
+    from pipeline import captions
+
+    bad_en = [
+        {"start": 0.0, "end": 2.5, "lines": ["Either way,"]},
+        {"start": 2.6, "end": 5.0, "lines": ["It needs Qi Online."]},
+        {"start": 5.1, "end": 7.5, "lines": ["and Systems Company:"]},
+        {"start": 7.6, "end": 10.0, "lines": ["Systems Co.: next"]},
+    ]
+    issues_en = captions.validate(bad_en, require_rtl_marks=False, check_line_end=False)
+    msgs_en = " | ".join(m for _, m in issues_en)
+    assert "Qi Online" in msgs_en
+    assert "followed by capitalized 'It'" in msgs_en
+    assert "followed by lowercase 'and'" in msgs_en
+    assert "cross-cue duplicate" in msgs_en
+
+    bad_ar = [{"start": 0.0, "end": 2.5, "lines": [captions.apply_rtl_marks("ووشنو الكهرباء")]}]
+    issues_ar = captions.validate(bad_ar, require_rtl_marks=True, check_line_end=True)
+    assert any("ووشنو" in m for _, m in issues_ar)
+
+    clean_en = [
+        {"start": 0.0, "end": 2.5, "lines": ["Either way,"]},
+        {"start": 2.6, "end": 5.0, "lines": ["it uses Pay with Qi."]},
+    ]
+    assert captions.validate(clean_en, require_rtl_marks=False, check_line_end=False) == []
+
+    good_ttml = captions.render_ttml_xml([{"start": 0.0, "end": 2.0, "lines": ["تجربة نص"]}], language="ar")
+    assert qc_local.validate_ttml_xml(good_ttml, require_rtl_marks=True)["ok"] is True
+    bad_isolate = good_ttml.replace('tts:unicodeBidi="embed"', 'tts:unicodeBidi="isolate"')
+    assert qc_local.validate_ttml_xml(bad_isolate, require_rtl_marks=True)["ok"] is False
+    bad_margin = good_ttml.replace('tts:origin="10% 75%"', 'tts:origin="10% 80%"')
+    assert qc_local.validate_ttml_xml(bad_margin, require_rtl_marks=True)["ok"] is False
 
 

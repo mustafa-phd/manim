@@ -1088,6 +1088,23 @@ def compile_ar_captions_from_script(
 
     _atomic_write_text(ar_srt_path, srt_content, encoding="utf-8")
     _atomic_write_text(ar_vtt_path, vtt_content, encoding="utf-8")
+    ar_ttml_path = ar_srt_path.with_suffix(".ttml")
+    if ar_ttml_path.is_file():
+        ar_ttml_cues = [
+            {
+                "start": _srt_ts_to_seconds(c.start_srt),
+                "end": _srt_ts_to_seconds(c.end_srt),
+                "lines": c.text.splitlines(),
+            }
+            for c in sub_cues
+        ]
+        cap_mod.write_ttml(
+            ar_ttml_cues,
+            ar_ttml_path,
+            language="ar",
+            direction="rtl",
+            apply_rtl=True,
+        )
 
     resolved_ar_ttml = ar_ttml_path if ar_ttml_path is not None else Path(ar_srt_path).with_suffix(".ttml")
     ar_ttml_cues = [
@@ -2155,7 +2172,6 @@ def validate_kit(
             _scan_forbidden_strings(
                 raw_cadence,
                 cadence_path.name,
-                allow_internal_paths=True,
                 editorial_rules=editorial_rules,
             )
         )
