@@ -2353,4 +2353,243 @@ def test_wave36_png_cicp_helpers_and_build_video_clip_save(tmp_path: Path, monke
     assert [f["file"] for f in res_headless["missing_cicp_files"]] == ["ch01_S01Untagged.png"]
 
 
+def test_hevc_pass1_null_vui_hrd_sar_x264_8x8dct_and_mp4_metadata_qc(tmp_path: Path):
+    """Verify HEVC pass-1 null muxer, H.265 VUI/HRD/SAR, H.264 8x8dct=1, metadata hygiene, and MP4 mdhd/udta QC."""
+    import io
+    import os
+    from pipeline import qc_core
+
+    p1_cmd, p2_cmd = audio_master.build_export_profile_two_pass_cmds(
+        tmp_path / "in.mp4", tmp_path / "out.mp4", "youtube-8k60",
+        passlogfile=tmp_path / "x265_pass", input_color_space="bt709", input_color_range="tv",
+    )
+    assert p1_cmd[-4:] == ["-an", "-f", "null", "-"] and os.devnull not in p1_cmd
+    enc_p1 = audio_master.build_encode_cmd(
+        tmp_path / "in.mp4", tmp_path / "a.wav", tmp_path / "out.mp4", "hevc", 16, "slow", 10.0,
+        video_info={"r_frame_rate": "60/1", "color_space": "bt709", "color_range": "tv"},
+        pass_num=1, passlogfile=tmp_path / "enc_pass",
+    )
+    assert enc_p1[-4:] == ["-an", "-f", "null", "-"] and os.devnull not in enc_p1
+
+    x265_params = p2_cmd[p2_cmd.index("-x265-params") + 1]
+    for tok in ("hrd=1", "repeat-headers=1", "overscan=show", "sar=1"):
+        assert tok in x265_params
+    assert "-sc_threshold" not in p2_cmd
+
+    fb_args = audio_master._build_x264_video_args(preset="ultrafast", gop_frames=120, spec=audio_master.get_export_profile("facebook-1080p60"))
+    def_x264_args = audio_master._build_x264_video_args(preset="ultrafast", gop_frames=120, spec=None)
+    assert "8x8dct=1" in fb_args[fb_args.index("-x264-params") + 1]
+    assert "8x8dct=1" in def_x264_args[def_x264_args.index("-x264-params") + 1]
+
+    vf_unscaled = audio_master._build_video_filter_chain(width=None, height=None, fps=None, pix_fmt="yuv420p")
+    assert "setsar=1" in vf_unscaled and vf_unscaled.index("setsar=1") < vf_unscaled.index("setparams=")
+
+    enc_final = audio_master.build_encode_cmd(
+        tmp_path / "in.mp4", tmp_path / "a.wav", tmp_path / "out.mp4", "hevc", 16, "slow", 10.0,
+        video_info={"r_frame_rate": "60/1", "color_space": "bt709", "color_range": "tv"},
+    )
+    for cmd in (p2_cmd, enc_final):
+        s = " ".join(cmd)
+        assert "-map_metadata -1" in s and "-metadata:s:v:0 language=ara" in s and "-metadata:s:a:0 language=ara" in s
+
+    def _box(tag: bytes, payload: bytes = b"") -> bytes:
+        return struct.pack(">I4s", 8 + len(payload), tag) + payload
+
+    def _pack_lang(code: str) -> bytes:
+        v = ((ord(code[0]) - 0x60) << 10) | ((ord(code[1]) - 0x60) << 5) | (ord(code[2]) - 0x60)
+        return struct.pack(">H", v)
+
+    def _mk_mp4(v_lang: str, a_lang: str, *, extra_moov: bytes = b"") -> bytes:
+        colr = _box(b"colr", b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))
+        stsd = _box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + _box(b"hvc1", b"\x00" * 78 + colr))
+        v_mdhd = _box(b"mdhd", b"\x00" * 20 + _pack_lang(v_lang) + b"\x00\x00")
+        a_mdhd = _box(b"mdhd", b"\x01" + b"\x00" * 31 + _pack_lang(a_lang) + b"\x00\x00")
+        v_trak = _box(b"trak", _box(b"mdia", v_mdhd + _box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + _box(b"minf", _box(b"stbl", stsd))))
+        a_trak = _box(b"trak", _box(b"mdia", a_mdhd + _box(b"hdlr", b"\x00" * 8 + b"soun" + b"\x00" * 12)))
+        return _box(b"ftyp") + _box(b"moov", v_trak + a_trak + extra_moov) + _box(b"mdat", b"\x00" * 16)
+
+    clean = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4("ara", "ara")))
+    assert clean["track_languages"] == {"vide": "ara", "soun": "ara"} and clean["has_leaked_metadata"] is False
+    dirty = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4("und", "eng", extra_moov=_box(b"udta", b"\x00" * 8))))
+    assert dirty["track_languages"] == {"vide": "und", "soun": "eng"} and dirty["has_leaked_metadata"] is True
+
+    probe = {
+        "streams": [
+            {"codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1", "profile": "Main", "level": 186, "field_order": "progressive", "pix_fmt": "yuv420p", "width": 7680, "height": 4320, "r_frame_rate": "60/1", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "bit_rate": "80000000", "duration": "10.0"},
+            {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "duration": "10.0"},
+        ],
+        "format": {"duration": "10.0", "bit_rate": "80384000"},
+    }
+    ok_rep = qc_core.evaluate_export_encoding(probe, profile="youtube-8k60", mp4_info=clean)[1]
+    assert ok_rep["checks"]["container_track_languages"]["ok"] is True and ok_rep["checks"]["container_clean_metadata"]["ok"] is True
+    bad_rep = qc_core.evaluate_export_encoding(probe, profile="youtube-8k60", mp4_info=dirty)[1]
+    assert bad_rep["checks"]["container_track_languages"]["ok"] is False and bad_rep["checks"]["container_clean_metadata"]["ok"] is False
+
+
+def test_aac_priming_rebuild_mla_path_security_and_cli_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Verify AAC pre-encode trimming removal, MP4 elst priming compensation, MLA path guard, and CLI parity."""
+    for removed in ("AAC_PRIMING_TRIM_SAMPLES", "MIN_AAC_TRIM_DURATION_S", "_should_trim_aac_priming"):
+        assert not hasattr(audio_master, removed)
+
+    assert audio_master.ECLIPSA_AUDIO_STANDARD == "AOMedia IAMF v1.0.0 / v1.1.0"
+    assert "RLI" in audio_master.OPTIMAL_MASTERING_STACK["captions"]["bidi_isolates"]
+
+    mla_cmd = audio_master.build_mla_standalone_export_cmd(tmp_path / "dub.wav", tmp_path / "dub.m4a", dub_lang="en")
+    prof_cmd = audio_master.build_export_profile_cmd(tmp_path / "v.mp4", tmp_path / "o.mp4", "youtube-8k60", audio_path=tmp_path / "a.wav")
+    enc_cmd = audio_master.build_encode_cmd(
+        tmp_path / "v.mp4", tmp_path / "a.wav", tmp_path / "o.mp4", "hevc", 16, "slow", 10.0,
+        video_info={"r_frame_rate": "60/1", "color_space": "bt709", "color_range": "tv"},
+    )
+    for cmd in (mla_cmd, prof_cmd, enc_cmd):
+        joined = " ".join(cmd)
+        assert "atrim=start_sample=1024" not in joined
+        assert "-use_editlist" not in cmd
+        assert "+faststart+negative_cts_offsets" in joined
+
+    vo_cmd = audio_master.build_export_profile_cmd(tmp_path / "v.mp4", tmp_path / "vo.mp4", "youtube-8k60", has_audio=False)
+    prores_cmd = audio_master.build_encode_cmd(
+        tmp_path / "v.mp4", tmp_path / "a.wav", tmp_path / "o.mov", "prores", 16, "slow", 10.0,
+        video_info={"r_frame_rate": "60/1", "color_space": "bt709", "color_range": "tv"},
+    )
+    assert "-use_editlist" in vo_cmd and "-use_editlist" in prores_cmd
+
+    monkeypatch.chdir(tmp_path)
+    bad_dir = tmp_path / "-bad-dash-dir"
+    with pytest.raises(ValueError):
+        audio_master.export_mla_audio_track(tmp_path / "dub.wav", out_path="-bad-dash-dir/out.m4a")
+    assert not bad_dir.exists()
+
+    parser = audio_master.build_arg_parser()
+    mla_ns = parser.parse_args(["export-mla", "--voice", "v.wav", "--episode", "custom-ep"])
+    assert mla_ns.episode == "custom-ep"
+    loud_ns = parser.parse_args(["measure-loudness", "--media", "clip.wav", "--max-lra", "14.0"])
+    assert loud_ns.max_lra == 14.0
+
+    captured: dict[str, object] = {}
+    monkeypatch.setattr(audio_master, "measure_loudness", lambda m, **kw: captured.update(kw) or {"within_target": True})
+    assert audio_master.main(["measure-loudness", "--media", "clip.wav", "--max-lra", "14.5"]) == 0
+    assert captured["max_lra_lu"] == 14.5
+
+
+def test_probe_keyframes_runtime_error_short_term_smax_duration_lra_and_publish_lra(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Verify probe_keyframes RuntimeError boundary, S_max + duration-aware LRA gating, and publish LRA/colr parity."""
+    from types import SimpleNamespace
+    from pipeline import localization_and_publish as lp, qc_core
+
+    assert qc_core.DEFAULT_MAX_SHORT_TERM_LUFS == -8.5
+    bad_mp4 = tmp_path / "corrupt.mp4"
+    bad_mp4.write_bytes(b"bad")
+
+    monkeypatch.setattr(qc_core, "run_subprocess", lambda *_a, **_kw: SimpleNamespace(returncode=1, stdout="", stderr="Invalid data"))
+    with pytest.raises(RuntimeError, match="ffprobe exited with code 1"):
+        qc_core.probe_keyframes(bad_mp4)
+
+    wav = tmp_path / "clip.wav"
+    wav.write_bytes(b"RIFF")
+    summary_only = "Summary:\n  I: -14.0 LUFS\n  LRA: 8.5 LU\n  Peak: -1.5 dBFS\n"
+    short_3s = (
+        "[Parsed_ebur128_0] t: 2.9 M: -14.0 S: -120.7 I: -14.0 LUFS LRA: 0.0 LU\n"
+        "[Parsed_ebur128_0] t: 3.0 M: -14.0 S: -13.9 I: -14.0 LUFS LRA: 20.0 LU\n"
+        "Summary:\n  I: -14.0 LUFS\n  LRA: 20.0 LU\n  Peak: -4.1 dBFS\n"
+    )
+    long_5s_hi_lra = (
+        "[Parsed_ebur128_0] t: 3.1 M: -14.0 S: -12.0 I: -14.0 LUFS LRA: 14.5 LU\n"
+        "[Parsed_ebur128_0] t: 5.0 M: -14.0 S: -11.2 I: -14.0 LUFS LRA: 14.5 LU\n"
+        "Summary:\n  I: -14.0 LUFS\n  LRA: 14.5 LU\n  Peak: -1.5 dBFS\n"
+    )
+    long_5s_hi_st = (
+        "[Parsed_ebur128_0] t: 3.1 M: -10.0 S: -7.2 I: -14.0 LUFS LRA: 5.0 LU\n"
+        "[Parsed_ebur128_0] t: 5.0 M: -14.0 S: -12.0 I: -14.0 LUFS LRA: 5.0 LU\n"
+        "Summary:\n  I: -14.0 LUFS\n  LRA: 5.0 LU\n  Peak: -1.5 dBFS\n"
+    )
+
+    monkeypatch.setattr(qc_core, "run_subprocess", lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout="", stderr=summary_only))
+    r_sum = qc_core.measure_loudness(wav)
+    assert r_sum["short_term_max_lufs"] is None and r_sum["lra_applicable"] is True and r_sum["within_target"] is True
+
+    monkeypatch.setattr(qc_core, "run_subprocess", lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout="", stderr=short_3s))
+    r_3s = qc_core.measure_loudness(wav)
+    assert r_3s["lra_applicable"] is False and r_3s["within_lra"] is True and r_3s["within_target"] is True and r_3s["short_term_max_lufs"] == -13.9
+
+    monkeypatch.setattr(qc_core, "run_subprocess", lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout="", stderr=long_5s_hi_lra))
+    r_5s = qc_core.measure_loudness(wav)
+    assert r_5s["lra_applicable"] is True and r_5s["within_lra"] is False and r_5s["within_target"] is False
+
+    monkeypatch.setattr(qc_core, "run_subprocess", lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout="", stderr=long_5s_hi_st))
+    r_st = qc_core.measure_loudness(wav)
+    assert r_st["short_term_max_lufs"] == -7.2 and r_st["within_short_term"] is False and r_st["within_target"] is False
+
+    probe_json = json.dumps({
+        "streams": [
+            {"codec_type": "video", "codec_name": "h264", "codec_tag_string": "avc1", "profile": "High", "level": 42, "field_order": "progressive", "pix_fmt": "yuv420p", "width": 1920, "height": 1080, "r_frame_rate": "60/1", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "bit_rate": "10000000", "duration": "10.0"},
+            {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "duration": "10.0"},
+        ],
+        "format": {"duration": "10.0", "bit_rate": "10256000", "tags": {}},
+    })
+    monkeypatch.setattr(lp, "run_subprocess", lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout=probe_json, stderr=""))
+    monkeypatch.setattr(lp._qc_core, "probe_keyframes", lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("bad mp4")))
+    monkeypatch.setattr(lp._qc_core, "measure_loudness", lambda *_a, **_kw: {"integrated_lufs": -14.0, "true_peak_dbtp": -1.5, "lra_lu": 18.0, "parsed": True})
+    rep = lp.verify_master_export(bad_mp4, profile="facebook-1080p60", measure_loudness=True)
+    assert rep["passed"] is False and rep["checks"]["audio_loudness_peak"]["lra_lu"] == 18.0
+    assert any("18.0 LU" in e for e in rep["errors"])
+    assert any("colr/nclx" in f for f in rep["actionable_fixes"])
+
+
+def test_ttml10_integer_alpha_canonical_validator_and_release_packaging_parity(tmp_path: Path):
+    """Verify TTML 1.0 integer alpha, canonical color/bidi validation, shipped tracks, and release packaging parity."""
+    from pipeline import captions, localization_and_publish as lp
+
+    xml_ar = captions.render_ttml_xml([{"start": 0.0, "end": 2.0, "lines": ["اختبار 2026"]}], language="ar")
+    assert 'tts:backgroundColor="rgba(10, 14, 24, 217)"' in xml_ar and "0.85" not in xml_ar
+    assert "rgba(10, 14, 24, 0.85)" in captions.webvtt_style_block("ar")
+
+    for ok_col in ("#F4F6FA", "#0A0E18D9", "white", "rgb(10, 14, 24)", "rgba(10, 14, 24, 217)"):
+        assert captions.is_valid_ttml_color(ok_col) is True
+    for bad_col in ("rgba(10, 14, 24, 0.85)", "rgba(10, 14, 24, 256)", "rgb(-1, 0, 0)", "notacolor"):
+        assert captions.is_valid_ttml_color(bad_col) is False
+
+    for bad_xml, tag in (
+        (xml_ar.replace("rgba(10, 14, 24, 217)", "rgba(10, 14, 24, 0.85)"), "float_alpha"),
+        (xml_ar.replace("rgba(10, 14, 24, 217)", "rgba(10, 14, 24, 256)"), "oob_alpha"),
+        (xml_ar.replace('tts:unicodeBidi="embed"', 'tts:unicodeBidi="isolate"'), "isolate_bidi"),
+    ):
+        p = tmp_path / f"{tag}.ttml"
+        p.write_text(bad_xml, encoding="utf-8")
+        assert captions.validate_file(p, require_rtl_marks=False)[1]
+        assert lp.validate_ttml_track(p, expected_language="ar", expected_direction="rtl")
+
+    for lang, direction in (("ar", "rtl"), ("en", "ltr")):
+        shipped = REPO_ROOT / "videos" / "iraq-digital-govt" / "captions" / f"captions.{lang}.ttml"
+        assert 'rgba(10, 14, 24, 217)' in shipped.read_text(encoding="utf-8")
+        cues_p, probs = captions.validate_file(shipped, require_rtl_marks=(lang == "ar"))
+        assert len(cues_p) == 403 and not probs
+        assert not lp.validate_ttml_track(shipped, expected_language=lang, expected_direction=direction)
+
+    pkg_names = {p.name for p in build_video.discover_default_package_files()}
+    assert {"captions.ar.ttml", "captions.en.ttml"}.issubset(pkg_names)
+    cmd_default = build_video.build_localization_cmd()
+    assert "--validate-mla" in cmd_default
+    assert "--validate-mla" not in build_video.build_localization_cmd(validate_mla=False)
+    cmd_ep = build_video.build_localization_cmd(episode="other-episode")
+    assert "--ar-ttml" in cmd_ep and "--en-ttml" in cmd_ep
+
+    script_p = tmp_path / "script.txt"
+    script_p.write_text("وزارة الاقتصاد الرقمي تطلق منصة عراق باس للمعاملات الرقمية في العراق عام 2026.", encoding="utf-8")
+    srt_p, _vtt_p, n_cues, _ = audio_master.generate_captions_for_profile(script_path=script_p, out_dir=tmp_path / "cap_out")
+    assert n_cues >= 1 and srt_p.with_suffix(".ttml").is_file()
+
+    custom_ttml = tmp_path / "custom_dir" / "custom.ar.ttml"
+    ar_res = lp.compile_ar_captions_from_script(
+        script_path=REPO_ROOT / "videos" / "iraq-digital-govt" / "script.txt",
+        ar_srt_path=tmp_path / "out.ar.srt", ar_vtt_path=tmp_path / "out.ar.vtt",
+        ar_ttml_path=custom_ttml,
+        segments_path=REPO_ROOT / "videos" / "iraq-digital-govt" / "script_segments.json",
+    )
+    assert custom_ttml.is_file() and ar_res["ar_ttml"] == str(custom_ttml)
+    assert not (tmp_path / "out.ar.ttml").exists()
+    cli_ns = lp.build_cli().parse_args([])
+    assert cli_ns.ar_ttml is None and cli_ns.en_ttml is None
+
+
+
 
