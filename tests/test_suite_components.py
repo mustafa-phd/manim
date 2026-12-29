@@ -1001,11 +1001,10 @@ def test_wave_a4b_uncircled_icon_discipline_and_centerline_alignment():
 
 @_requires_manim
 def test_wave_a4b_safe_margins_and_plate_hud_teardown():
-    """Wave A4b: strict 10% safe margins (5.69/3.20/-2.55/11.38) and zero HUD leak across shot transitions."""
-    from components.layout import crossfade_plate, store_shot
+    """Wave A4b / 4A-1: exact 10% safe margins (5.69/3.20/-3.20/11.38) and zero HUD leak across shot transitions."""
+    from components.layout import SAFE_Y_BOTTOM, crossfade_plate, store_shot
     from components.shot_helpers import (
         CAPTION_SAFE_BOTTOM_BUFF,
-        MOBILE_CAPTION_FLOOR_Y,
         SAFE_X,
         SAFE_Y,
         SMPTE_SAFE_WIDTH,
@@ -1014,10 +1013,10 @@ def test_wave_a4b_safe_margins_and_plate_hud_teardown():
 
     assert SAFE_X == 5.69
     assert SAFE_Y == 3.20
-    assert MOBILE_CAPTION_FLOOR_Y == -2.55
+    assert SAFE_Y_BOTTOM == -3.20
     assert SMPTE_SAFE_WIDTH == 11.38
-    assert CAPTION_SAFE_BOTTOM_BUFF == 1.45
-    assert round(-4.0 + CAPTION_SAFE_BOTTOM_BUFF, 2) >= -2.55
+    assert CAPTION_SAFE_BOTTOM_BUFF == 0.80
+    assert round(-4.0 + CAPTION_SAFE_BOTTOM_BUFF, 2) == -3.20
 
     class _HudTeardownScene(_DummyPlateScene):
         def __init__(self, plate_mob):
@@ -1055,7 +1054,7 @@ def test_wave_a4b_safe_margins_and_plate_hud_teardown():
 
     badge = play_rehook_beat(sc, "rehook", "نقطة تحول مهمة", accent=C.GOLD, style="plate", plate_mob=plate_a)
     assert badge is not None
-    assert badge.get_bottom()[1] >= -2.55 - 1e-3
+    assert badge.get_bottom()[1] >= -3.20 - 1e-3
     assert badge in sc._prev_shot_group.submobjects
     assert badge in sc._shot_fixed_hud
     assert badge in sc.fixed_in_frame
@@ -1191,6 +1190,103 @@ def test_wave1b_consolidated_ch02_ch10_layout_helpers():
     assert portrait.get_right()[0] <= grid.safe_x + 0.05
     assert tg.get_left()[0] >= grid.LOGO_CLEAR_LEFT_X - 0.05
     assert sb.get_bottom()[1] >= grid.bottom_floor - 0.05
+
+
+@_requires_manim
+def test_wave4a1_fg_motion_lifecycle_compound_pct_ranges_and_speedometer_zero():
+    """Wave 4A-1: foreground motion updater cleanup, compound % ranges, and speedometer 0% alignment."""
+    from types import SimpleNamespace
+    from manim import LEFT, RIGHT, Circle, Line, Rectangle
+    from components.arabic import _normalize_percent_tokens, ar
+    from components.charts import speedometer_gauge
+    from components.shot_helpers import (
+        attach_fg_flow_packets,
+        attach_fg_float,
+        attach_fg_orbit,
+        attach_fg_pulse,
+        cine,
+        clear_fg_motion,
+    )
+
+    # 1. Compound percentage ranges in ar_numeric_expr (logical Arabic RTL order, idempotent)
+    assert _normalize_percent_tokens("10%") == "%10"
+    assert _normalize_percent_tokens("-15%") == "-%15"
+    r1 = ar_numeric_expr("10% - 20%")
+    assert r1 == "\u2067\u2066%10\u2069\u00a0-\u00a0\u2066%20\u2069\u2069"
+    assert ar_numeric_expr(r1) == r1
+    r2 = ar_numeric_expr("2% – 2.75%")
+    assert r2 == "\u2067\u2066%2\u2069\u00a0–\u00a0\u2066%2.75\u2069\u2069"
+    assert ar_numeric_expr(r2) == r2
+    r3 = ar_numeric_expr("10٪ - 20٪")
+    assert r3 == r1
+    auto_rng = auto_isolate_bidi("هامش 10% - 20% ربح")
+    assert r1 in auto_rng
+    assert auto_isolate_bidi(auto_rng) == auto_rng
+
+    # 2. Foreground motion primitives: static skip, Arabic text guard, and cine() cleanup before store_shot
+    static_scene = SimpleNamespace(animate_mode=False)
+    anim_scene = SimpleNamespace(animate_mode=True)
+    c_mob = Circle(radius=0.4)
+    txt_mob = ar("نص عربي ثابت", size=40)
+    ln_mob = Line(LEFT * 1.5, RIGHT * 1.5)
+
+    assert attach_fg_float(static_scene, c_mob) is None
+    assert attach_fg_orbit(static_scene, c_mob) is None
+    assert attach_fg_pulse(static_scene, c_mob) is None
+    static_pkts = attach_fg_flow_packets(static_scene, ln_mob, count=2)
+    assert len(static_pkts) == 2 and all(len(p.updaters) == 0 for p in static_pkts)
+
+    # Arabic text must NEVER receive float/orbit/pulse updaters even in animate_mode=True
+    assert attach_fg_float(anim_scene, txt_mob) is None
+    assert attach_fg_orbit(anim_scene, txt_mob) is None
+    assert attach_fg_pulse(anim_scene, txt_mob) is None
+    assert len(txt_mob.updaters) == 0
+
+    # Non-text graphics receive updaters in animate_mode=True and clear cleanly via clear_fg_motion
+    assert attach_fg_float(anim_scene, c_mob) is not None
+    assert attach_fg_orbit(anim_scene, c_mob, oscillate_amp=0.12) is not None
+    assert attach_fg_pulse(anim_scene, c_mob, scale_amp=0.02) is not None
+    live_pkts = attach_fg_flow_packets(anim_scene, ln_mob, count=2)
+    assert len(c_mob.updaters) == 3 and all(len(p.updaters) == 1 for p in live_pkts)
+    clear_fg_motion(anim_scene, c_mob, live_pkts)
+    assert len(c_mob.updaters) == 0 and all(len(p.updaters) == 0 for p in live_pkts)
+
+    # Verify cine(mode="linear", fg_motion=...) and cine(mode="show", fg_motion=...) clear updaters before store_shot
+    plate1 = Rectangle(width=14.2, height=8.0)
+    sc_lin = _DummyPlateScene(plate1)
+    orb1 = Circle(radius=0.35)
+    cine(sc_lin, plate1, None, [(orb1, "pop")], mode="linear", hold=0.25, fg_motion=[("float", orb1), ("pulse", orb1)])
+    assert len(orb1.updaters) == 0
+    assert not getattr(sc_lin, "_fg_motion_entries", [])
+
+    plate2 = Rectangle(width=14.2, height=8.0)
+    sc_show = _DummyPlateScene(plate2)
+    orb2 = Circle(radius=0.35)
+    cine(sc_show, plate2, None, [("c1", orb2, "pop")], mode="show", shot_id="S1", fg_motion=[("orbit", orb2)])
+    assert len(orb2.updaters) == 0
+    assert not getattr(sc_show, "_fg_motion_entries", [])
+
+    # 3. speedometer_gauge zero-resting alignment & divider-safe label padding
+    zero_g = speedometer_gauge(
+        0.0,
+        "بلا نص منشور",
+        max_value=100.0,
+        value_text="القانون",
+        is_percent=False,
+        radius=1.08,
+        size="compact",
+        color=C.CORAL,
+        value_size=38,
+        label_size=38,
+    )
+    assert abs(zero_g.current_fraction) < 1e-6
+    assert abs(zero_g.needle_angle_rad - zero_g.start_angle_rad) < 1e-6
+    assert abs(zero_g.needle_angle_rad - zero_g.zero_angle_rad) < 1e-6
+    assert len(zero_g.arc.points) == 0
+    assert zero_g.readout.get_top()[1] < zero_g.hub_outer.get_bottom()[1] - 0.10
+    assert zero_g.label_mob.get_top()[1] < zero_g.readout.get_bottom()[1] - 0.14
+    assert zero_g.width >= zero_g.label_mob.width + 0.30
+
 
 
 

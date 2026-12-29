@@ -14,7 +14,6 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     "AR_FONT": ("components.tokens", "AR_FONT"),
     "SIZE": ("components.tokens", "SIZE"),
     "TYPOGRAPHY_TIERS": ("components.tokens", "TYPOGRAPHY_TIERS"),
-    "MOBILE_CAPTION_FLOOR_Y": ("components.tokens", "MOBILE_CAPTION_FLOOR_Y"),
     "SP": ("components.tokens", "SP"),
     "EASE": ("components.tokens", "EASE"),
     "SAFE_CONTENT_WIDTH": ("components.tokens", "SAFE_CONTENT_WIDTH"),

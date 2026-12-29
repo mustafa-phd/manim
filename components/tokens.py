@@ -642,7 +642,6 @@ SP = SimpleNamespace(
     card_pad_x=0.42,
     card_pad_y=0.32,
 )
-MOBILE_CAPTION_FLOOR_Y = -2.55
 SMPTE_SAFE_MAX_X = SAFE_X_DEFAULT
 SMPTE_SAFE_MAX_Y = SAFE_Y_DEFAULT
 DUR = SimpleNamespace(
