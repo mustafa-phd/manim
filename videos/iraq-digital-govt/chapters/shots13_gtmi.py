@@ -737,7 +737,7 @@ class S109JordanOneEntity(ShotScene):
         old_n1 = _direct_icon("broadcast", SKY, height=0.54, bg=C.BG)
         old_n2 = _direct_icon("building-fill", SKY, height=0.54, bg=C.BG)
         old_cluster = rtl_row(old_n1, old_n2, buff=0.26)
-        r_ttl = fit_arabic_text("سابقا", max_width=4.40, size=38, color=SKY, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        r_ttl = fit_arabic_text("سابقا", max_width=4.40, size=38, color="#B8E6FE", bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         r_body = ar_paragraph("تحوّلت وزارة الاتصالات بدل استحداث منافس", max_width=4.40, size=38, color=CREAM)
         right_col = rtl_stack(old_cluster, r_ttl, r_body, buff=0.12, aligned_edge=RIGHT)
 

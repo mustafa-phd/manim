@@ -2563,19 +2563,48 @@ def _is_exact_hd_png(path: Path, expected_size: tuple[int, int] = (PREVIEW_PNG_W
         return False
 
 
+def _clip_source_digest(chapter_path: Path, repo_root: Path) -> str:
+    """Return a deterministic SHA-256 hex digest of `chapter_path` and shared `components/*.py`."""
+    h = hashlib.sha256()
+    if chapter_path.is_file():
+        h.update(chapter_path.name.encode("utf-8"))
+        h.update(b"\x00")
+        h.update(chapter_path.read_bytes())
+        h.update(b"\x00")
+    comp_dir = Path(repo_root) / "components"
+    if comp_dir.is_dir():
+        for cf in sorted(comp_dir.glob("*.py")):
+            h.update(cf.name.encode("utf-8"))
+            h.update(b"\x00")
+            h.update(cf.read_bytes())
+            h.update(b"\x00")
+    return h.hexdigest()
+
+
 def _atomic_save_exact_hd_png(
     src: Path,
     dest: Path,
     target_size: tuple[int, int] = (PREVIEW_PNG_WIDTH, PREVIEW_PNG_HEIGHT),
+    *,
+    metadata: dict[str, str] | None = None,
 ) -> Path:
     """Atomically save `src` to `dest` guaranteed to be exact `(1280, 720)` PNG."""
-    from PIL import Image, ImageOps
+    from PIL import Image, ImageOps, PngImagePlugin
 
     tw, th = int(target_size[0]), int(target_size[1])
     with safe_open_image(src) as im:
-        if im.size == (tw, th) and src.suffix.lower() == ".png":
+        if im.size == (tw, th) and src.suffix.lower() == ".png" and not metadata:
             return _atomic_copy_file(src, dest)
-        fitted = ImageOps.fit(im.convert("RGBA"), (tw, th), Image.Resampling.LANCZOS)
+        fitted = (
+            im.copy()
+            if im.size == (tw, th)
+            else ImageOps.fit(im.convert("RGBA"), (tw, th), Image.Resampling.LANCZOS)
+        )
+        pnginfo = None
+        if metadata:
+            pnginfo = PngImagePlugin.PngInfo()
+            for k, v in sorted(metadata.items()):
+                pnginfo.add_text(str(k), str(v))
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp_path: Path | None = None
         try:
@@ -2586,7 +2615,10 @@ def _atomic_save_exact_hd_png(
                 suffix=".tmp",
                 delete=False,
             ) as fh:
-                fitted.save(fh, format="PNG", optimize=True)
+                save_kw: dict[str, Any] = {"format": "PNG", "optimize": True}
+                if pnginfo is not None:
+                    save_kw["pnginfo"] = pnginfo
+                fitted.save(fh, **save_kw)
                 fh.flush()
                 os.fsync(fh.fileno())
                 tmp_path = Path(fh.name)
@@ -2678,12 +2710,22 @@ def export_episode_clips(
                 str(src_path), *scene_names,
             ]
             run_subprocess(cmd, cwd=str(root), env=base_env, check=True, capture_output=False, on_error="raise", timeout=timeout)
+            src_digest = _clip_source_digest(src_path, root)
             saved_items: list[tuple[str, Path]] = []
             for cls_name, dest in shot_items:
                 imgs = sorted(m_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
                 if not imgs:
                     raise FileNotFoundError(f"Clip PNG not found for {cls_name} in {m_dir}")
-                saved_items.append((cls_name, _atomic_save_exact_hd_png(imgs[0], dest)))
+                saved_items.append(
+                    (
+                        cls_name,
+                        _atomic_save_exact_hd_png(
+                            imgs[0],
+                            dest,
+                            metadata={"source_digest": src_digest},
+                        ),
+                    )
+                )
             return saved_items
 
         if media_dir is not None and workers == 1:

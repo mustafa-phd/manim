@@ -1228,7 +1228,7 @@ class S121aBudgetVotePostponed(ShotScene):
         dates_row = rtl_row(cal_26, shift_arrow, cal_29, buff=0.46)
         status_note = _bottom_strip(
             "تأجيل التصويت بانتظار الحسم البرلماني",
-            SKY,
+            "#B8E6FE",
             width=10.8,
             size=38,
         )

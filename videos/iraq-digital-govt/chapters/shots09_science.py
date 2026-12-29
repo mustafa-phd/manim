@@ -452,7 +452,7 @@ class S71FourThousand(ShotScene):
         # RIGHT: Comparative 3D Dual-Column Bar Chart (2015: 11,000 vs 2026: حوالي 4,000)
         bar_2015 = Prism(dimensions=[1.25, 2.55, 0.34], fill_color=SKY, fill_opacity=0.92, stroke_width=0)
         bar_2015.set_shade_in_3d(False)
-        val_2015 = ar("11,000", size=42, color=SKY)
+        val_2015 = ar("11,000", size=42, color="#B8E6FE")
         yr_2015 = ar("2015", size=38, color=CREAM)
         col_2015 = VGroup(val_2015, bar_2015, yr_2015).arrange(DOWN, buff=0.14)
 
