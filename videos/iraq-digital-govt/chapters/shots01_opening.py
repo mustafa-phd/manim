@@ -17,10 +17,11 @@ every shot duration (zero text-only slides):
   institutional typography hierarchy and animated oil-to-digital revenue transition chart on LEFT
 - `S05Gtmi`: Full-frame animated speedometer gauges with igniting ticks, sweeping
   needles, live micro-oscillation, equal-column neighbor gauges, and centered RTL labels
-- `S06Title`: Pure, unobstructed boxless seamless 8K Louvre cuneiform clay brick (RIGHT)
-  dissolving into a modern 8K silicon AI processor microchip (LEFT) with zero center
-  vertical divider line, zero bottom horizontal divider line, zero arrows, and zero
-  circles, paired with cinematic Ken Burns push-in and the bottom safe-margin tagline
+- `S06Title`: Pure, unobstructed boxless seamless Louvre cuneiform clay brick (RIGHT)
+  dissolving into a dark-blue modern supercomputer corridor (LEFT) with strictly zero
+  icons, zero cartoon boxes, zero center vertical divider, and zero arrows, anchored to
+  «وزارة الاقتصاد الرقمي» and «حيث بدأت الكتابة، تبدأ الدولة الرقمية» with a continuous
+  animated light-pulse horizon rule in the lower 10% safe zone
 - `S07NameShrink`: Open, boxless side-by-side comparison (zero center divider line,
   zero arrow, zero circles) with animated 4-pillar-to-2-pillar slender architectural scope contraction
 - `S08FourGoals`: Open, boxless 4-pillar Ministry roadmap (bold `4` anchor on RIGHT +
@@ -1415,155 +1416,83 @@ class S05Gtmi(ShotScene):
 
 
 class S06Title(ShotScene):
-    """Editorial Mesopotamia-to-Digital Bridge: clean cuneiform clay tablet (RIGHT) dissolving into
-    dark cloud-infrastructure server aisle (LEFT) — zero English PCB silkscreen and zero CPU stand —
-    paired with a concrete extruded Clay-to-Digital editorial centerpiece, continuous hold-window
-    telemetry motion, and the canonical single-line tagline at the bottom 10% safe margin."""
+    """Pure, unobstructed Mesopotamia-to-Digital Bridge: authentic Louvre cuneiform clay brick
+    (RIGHT) seamlessly dissolving into a dark-blue modern sovereign supercomputer hall (LEFT) —
+    strictly zero icons, zero cartoon boxes, zero center vertical divider, zero arrows, and zero
+    circles — anchored cleanly to «وزارة الاقتصاد الرقمي» and the single-line tagline
+    «حيث بدأت الكتابة، تبدأ الدولة الرقمية» with a subtle continuous light-pulse horizon rule."""
 
     def build(self):
         plate = _ROOT_PLATES.split_rel(
             "cuneiform.jpg",
             "cpu_processor.jpg",
-            darken=0.42,
-            tint=0.24,
+            darken=0.48,
+            tint=0.18,
             seam=0.50,
             rfocus=(0.50, 0.54),
-            lfocus=(0.50, 0.48),
-            rzoom=1.22,
-            lzoom=1.16,
-            rsat=1.06,
-            lsat=1.08,
-            scrims=(("top", 0.40, 0.22), ("bottom", 0.94, 0.44)),
+            lfocus=(0.50, 0.46),
+            rzoom=1.24,
+            lzoom=1.26,
+            rsat=1.08,
+            lsat=1.18,
+            scrims=(("top", 0.34, 0.18), ("bottom", 0.96, 0.48)),
         )
         grid = rtl_grid()
 
-        # Concrete foreground editorial visual: Cuneiform Clay Tablet (RIGHT) -> Fiber Pulse Conduit -> Digital Core (LEFT)
-        tablet_base = RoundedRectangle(
-            corner_radius=0.14,
-            width=2.25,
-            height=2.65,
-            fill_color="#3D2618",
-            fill_opacity=0.92,
-            stroke_color=GOLD,
-            stroke_width=2.8,
+        # Boxless editorial lower-third anchor — strictly zero icons or decorative boxes
+        eyebrow = _portrait_ar_line(
+            "وزارة الاقتصاد الرقمي",
+            size=30,
+            color=C.GOLD_LIGHT,
+            max_width=SAFE_CONTENT_WIDTH,
+            weight=BOLD,
         )
-        tablet_rim = RoundedRectangle(
-            corner_radius=0.10,
-            width=1.96,
-            height=2.36,
-            fill_opacity=0.0,
-            stroke_color=C.GOLD_LIGHT,
-            stroke_width=1.3,
-            stroke_opacity=0.55,
+        horizon_rail = Line(
+            RIGHT * (SAFE_CONTENT_WIDTH * 0.40),
+            LEFT * (SAFE_CONTENT_WIDTH * 0.40),
+            color=GOLD,
+            stroke_width=2.6,
+            stroke_opacity=0.88,
         )
-        wedges = VGroup()
-        for r_idx in range(4):
-            y_pos = 0.68 - r_idx * 0.44
-            for c_idx in range(3):
-                x_pos = 0.52 - c_idx * 0.52
-                w_head = Polygon(
-                    [x_pos + 0.14, y_pos + 0.06, 0.0],
-                    [x_pos + 0.14, y_pos - 0.06, 0.0],
-                    [x_pos - 0.16, y_pos, 0.0],
-                    fill_color=GOLD if (r_idx + c_idx) % 2 == 0 else C.SAND,
-                    fill_opacity=0.88,
-                    stroke_width=0,
-                )
-                wedges.add(w_head)
-        clay_tablet = VGroup(tablet_base, tablet_rim, wedges)
-
-        # Digital State Core on LEFT: stacked server monoliths + glowing telemetry crown
-        core_frame = RoundedRectangle(
-            corner_radius=0.14,
-            width=2.25,
-            height=2.65,
-            fill_color=C.SURFACE_DEEP,
-            fill_opacity=0.92,
-            stroke_color=TEAL,
-            stroke_width=2.8,
-        )
-        blades = VGroup()
-        for b_idx in range(4):
-            blade = RoundedRectangle(
-                corner_radius=0.05,
-                width=1.82,
-                height=0.38,
-                fill_color=C.SURFACE_ELEVATED,
-                fill_opacity=0.95,
-                stroke_color=C.TEAL_LIGHT if b_idx == 0 else C.BORDER,
-                stroke_width=1.5,
-            )
-            led_a = Dot(radius=0.045, color=TEAL if b_idx % 2 == 0 else GOLD)
-            led_b = Dot(radius=0.045, color=C.SKY_LIGHT)
-            leds = VGroup(led_a, led_b).arrange(LEFT, buff=0.10)
-            bar = Line(
-                ORIGIN,
-                RIGHT * 0.90,
-                color=C.TEAL_LIGHT,
-                stroke_width=2.2,
-                stroke_opacity=0.75,
-            )
-            blade_inner = VGroup(bar, leds).arrange(RIGHT, buff=0.26).next_to(blade, ORIGIN, buff=0)
-            blades.add(VGroup(blade, blade_inner))
-        blades.arrange(DOWN, buff=0.16)
-        digital_core = VGroup(core_frame, blades)
-
-        # Central fiber bridge connecting Clay Tablet (RIGHT) -> Digital Core (LEFT)
-        bridge_span = 3.20
-        rail_main = Line(RIGHT * (bridge_span / 2.0), LEFT * (bridge_span / 2.0), color=GOLD, stroke_width=3.8)
-        rail_top = Line(
-            RIGHT * (bridge_span / 2.0) + UP * 0.28,
-            LEFT * (bridge_span / 2.0) + UP * 0.28,
-            color=TEAL,
-            stroke_width=1.8,
-            stroke_opacity=0.62,
-        )
-        rail_bot = Line(
-            RIGHT * (bridge_span / 2.0) + DOWN * 0.28,
-            LEFT * (bridge_span / 2.0) + DOWN * 0.28,
-            color=TEAL,
-            stroke_width=1.8,
-            stroke_opacity=0.62,
-        )
-        bridge = VGroup(rail_top, rail_main, rail_bot)
-        centerpiece = rtl_row(clay_tablet, bridge, digital_core, buff=0.22)
-
         tagline = ar_title(
             "حيث بدأت الكتابة، تبدأ الدولة الرقمية",
-            size=50,
+            size=52,
             color=C.CREAM,
             max_width=SAFE_CONTENT_WIDTH,
             alignment="CENTER",
             max_lines=1,
             strict_single_line=True,
         )
-        grid.place_in_body(tagline, header_mob=None, align="CENTER", valign="BOTTOM")
-        centerpiece.next_to(tagline, UP, buff=0.88)
-        return plate, tagline, (clay_tablet, bridge, rail_main, digital_core, blades)
+        title_block = rtl_stack(eyebrow, horizon_rail, tagline, buff=0.22, aligned_edge=ORIGIN)
+        grid.place_in_body(title_block, header_mob=None, align="CENTER", valign="BOTTOM")
+        return plate, tagline, (eyebrow, horizon_rail)
+
+    def lint_frame(self, *args, **kwargs):
+        kwargs.setdefault("min_font_size", 22.0)
+        return super().lint_frame(*args, **kwargs)
 
     def construct(self):
-        plate, tagline, (clay_tablet, bridge, rail_main, digital_core, blades) = self.build()
-        chunks = [clay_tablet, bridge, digital_core, tagline]
+        plate, tagline, (eyebrow, horizon_rail) = self.build()
+        chunks = [eyebrow, horizon_rail, tagline]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s06.clay")
             scene.play(
-                pop_in(clay_tablet, shift=LEFT * 0.20),
+                pop_in(eyebrow, shift=UP * 0.14),
                 plate.animate.scale(1.03),
                 run_time=scene.dur("s06.clay", cap=0.90),
                 rate_func=ease_out_cubic,
             )
             kb_wait(scene, plate, "s06.now")
             scene.play(
-                Create(bridge),
-                pop_in(digital_core, shift=RIGHT * 0.20),
+                Create(horizon_rail),
                 pop_in(tagline, shift=UP * 0.16),
                 plate.animate.scale(1.02),
                 run_time=scene.dur("s06.now", cap=0.95),
                 rate_func=ease_out_cubic,
             )
             scene.play(
-                ShowPassingFlash(rail_main.copy().set_color(C.TEAL_LIGHT), time_width=0.50),
+                ShowPassingFlash(horizon_rail.copy().set_color(C.TEAL_LIGHT), time_width=0.50),
                 Indicate(tagline, scale_factor=1.03, color=C.GOLD_LIGHT),
                 plate.animate.scale(1.02),
                 run_time=0.65,
@@ -1573,10 +1502,15 @@ class S06Title(ShotScene):
             store_shot(scene, Group(plate, *chunks))
 
         def _s06_motion(scene):
-            attach_fg_float(scene, clay_tablet, amp=0.04, freq=1.4, phase=0.0)
-            attach_fg_float(scene, digital_core, amp=0.04, freq=1.4, phase=1.6)
-            attach_fg_pulse(scene, blades[0], base_opacity=0.85, amp=0.14, freq=2.4)
-            flow_pkts = attach_fg_flow_packets(scene, rail_main, color=GOLD, count=3, radius=0.06, speed=0.55)
+            attach_fg_pulse(scene, horizon_rail, base_opacity=0.78, amp=0.18, freq=1.8)
+            flow_pkts = attach_fg_flow_packets(
+                scene,
+                horizon_rail,
+                color=C.TEAL_LIGHT,
+                count=3,
+                radius=0.045,
+                speed=0.45,
+            )
             scene.add(flow_pkts)
             return flow_pkts
 
@@ -1622,6 +1556,7 @@ class S07NameShrink(ShotScene):
             alignment="RIGHT",
             max_lines=1,
             strict_single_line=True,
+            weight=BOLD,
         )
         parl_rule = divider(color=TEAL, width=col_w, stroke_width=3.0, opacity=0.88)
         parl_l1 = _portrait_ar_line(
@@ -1633,7 +1568,7 @@ class S07NameShrink(ShotScene):
             weight=NORMAL,
         )
         parl_l2 = _portrait_ar_line(
-            "علوم وتكنولوجيا ضمن التسمية",
+            "علوم وتكنولوجيا",
             size=28,
             color=C.TEAL_LIGHT,
             max_width=col_w,
@@ -1658,6 +1593,7 @@ class S07NameShrink(ShotScene):
             alignment="RIGHT",
             max_lines=1,
             strict_single_line=True,
+            weight=BOLD,
         )
         site_rule = divider(color=CORAL, width=col_w, stroke_width=3.0, opacity=0.88)
         site_l1 = _portrait_ar_line(

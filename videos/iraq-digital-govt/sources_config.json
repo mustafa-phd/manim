@@ -716,21 +716,6 @@
     }
   ],
   "urlless_domain_notes": {
-    "stripe.com": [
-      "verified",
-      "قائمة البلدان المدعومة في Stripe تؤكد أن العراق غير مدرج كبلد تاجر مدعوم.",
-      [
-        "videos/iraq-digital-govt/verification-round36.md#item-64",
-        "videos/iraq-digital-govt/verification-round36.md#item-280"
-      ]
-    ],
-    "cbi.iq": [
-      "discovery_domain",
-      "سعر الصرف الرسمي لبيع الدولار للمصارف 1,510 دينار/دولار (شراء 1,500 / بيع 2 بـ 1,520) نافذ منذ 7 تشرين الأول 2026 عبر الموقع الرسمي للبنك المركزي (https://cbi.iq/) وجدول نشرات 2026 اليومية (مقابل 1,310 لسنة 2025 المالية)، إضافة إلى الاستراتيجية الوطنية للشمول المالي 2025–2029 (ملحق التشخيص الوطني 2024: 95% من العراقيين يستخدمون النقد).",
-      [
-        "videos/iraq-digital-govt/verification-round36.md#item-213"
-      ]
-    ],
     "constituteproject.org": [
       "discovery_domain",
       "نص الدستور العراقي المؤيِّد لمادة عدم فرض الضرائب إلا بقانون.",

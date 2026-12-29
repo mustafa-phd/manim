@@ -9,7 +9,7 @@
       <style xml:id="defaultStyle"
              tts:fontFamily="Noto Kufi Arabic, sans-serif"
              tts:color="#F4F6FA"
-             tts:backgroundColor="rgba(10, 14, 24, 0.85)"
+             tts:backgroundColor="rgba(10, 14, 24, 217)"
              tts:textAlign="center"
              tts:direction="rtl"
              tts:unicodeBidi="embed"/>

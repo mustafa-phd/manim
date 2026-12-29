@@ -1,8 +1,8 @@
 """Chapter 2 (S09–S17) — Visual & Kinetic Ground-Up RTL Upgrade.
 
 Every shot replaces plain text slides with concrete, realistic Manim visual
-objects (IraqPass smartphone mockup, Ur Portal browser & data-transfer diagram,
-proportional 1,048 segmented meter, dual-app collision visual, merge-vs-silo
+objects (IraqPass smartphone mockup, Ur Portal smartphone with official logo &
+e-service apps, proportional 1,048 segmented meter, dual-app collision visual, merge-vs-silo
 node topology, contactless POS payment terminal, CBI Digital Dinar coin/ledger
 flow, and 94% cash-dominance gauge/bars) paired with multi-layered Manim
 animations and strict >=38pt mobile typography.
@@ -13,6 +13,7 @@ from pathlib import Path
 
 from episode_facts import CASH_OUTSIDE_BANKS_PERCENT
 from manim import (
+    BOLD,
     DOWN,
     IN,
     LEFT,
@@ -61,7 +62,11 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar as _ar_core
 from components.icons import load_icon
-from components.layout import ar_single_label as _ch02_lbl
+from components.layout import (
+    ar_single_label as _ch02_lbl,
+    mark_lint_ignore,
+    scaled_ar_label,
+)
 from components.shot_helpers import attach_fg_float, attach_fg_flow_packets, attach_fg_pulse
 from components.tokens import C, EASE, text_color, ui_color
 from pipeline.common import CORAL, GOLD, TEAL
@@ -290,11 +295,14 @@ class S09IraqPass(ShotScene):
             height=4.85,
             accent=TEAL,
             status_color=TEAL,
-            title_text="عراق باس",
-            sub_text="هوية رقمية",
-            show_qr=True,
-            show_chip=True,
-            show_bars=True,
+            title_text=None,
+            sub_text=None,
+            show_qr=False,
+            show_chip=False,
+            show_bars=False,
+            show_app_grid=True,
+            show_dock=True,
+            show_status_chrome=True,
         )
         context = _editorial_context(
             "المعلن والغائب",
@@ -304,7 +312,7 @@ class S09IraqPass(ShotScene):
                 ("بلا قائمة خدمات", CORAL),
             ],
             accent=TEAL,
-            width=6.20,
+            width=5.35,
             heading_size=44,
             body_size=28,
         )
@@ -314,7 +322,7 @@ class S09IraqPass(ShotScene):
         grid.split(
             phone,
             left_col,
-            buff=1.10,
+            buff=0.52,
             header_mob=hdr,
             gap=0.18,
             equalize_heights=False,
@@ -346,7 +354,7 @@ class S09IraqPass(ShotScene):
             )
             self.play(
                 Circumscribe(no_date_pill, color=ui_color(CORAL, C.BG), fade_out=False),
-                Indicate(phone.qr, scale_factor=1.08, color=ui_color(TEAL, C.BG)),
+                LaggedStartMap(Indicate, phone.app_tiles, scale_factor=1.10, color=ui_color(TEAL, C.BG), lag_ratio=0.06),
                 run_time=1.0,
                 rate_func=EASE.standard,
             )
@@ -355,143 +363,140 @@ class S09IraqPass(ShotScene):
 # ------------------------------------------------------------------ S10
 
 
-def _build_ur_portal_diagram() -> Group:
-    """Animated Ur Portal (2021) widescreen ~16:10 browser window connected to 2025 rackmount Server Unit."""
+def _ch02_build_ur_portal_phone() -> Group:
+    """Tall realistic ~9:19.5 Ur Portal smartphone (`width=2.36`, `height=4.85`, ratio 2.055)
+    displaying the crisp official Ur Portal logo (uncircled), bold «بوابة أور» directly underneath,
+    and a 3x3 grid of animated digital e-service app tiles."""
     gold_c = ui_color(GOLD, C.BG)
-    teal_c = ui_color(TEAL, C.BG)
-    coral_c = ui_color(CORAL, C.BG)
 
-    # True 16:10 widescreen browser window (5.44 x 3.40, ratio 1.600:1)
-    win = RoundedRectangle(
-        corner_radius=0.18,
-        width=5.44,
-        height=3.40,
-        fill_color="#13102B",
-        fill_opacity=0.96,
-        stroke_color=gold_c,
-        stroke_width=2.6,
-    )
-    top_bar = RoundedRectangle(
-        corner_radius=0.10,
-        width=5.26,
-        height=0.38,
-        fill_color="#211B46",
+    eff_w = 2.36
+    eff_h = 4.85
+    bezel_r = min(0.30, eff_w * 0.145)
+    bezel = RoundedRectangle(
+        corner_radius=bezel_r,
+        width=eff_w,
+        height=eff_h,
+        fill_color=C.SURFACE_DEEP,
         fill_opacity=0.98,
+        stroke_color=gold_c,
+        stroke_width=3.4,
+    )
+    scr_w = eff_w - 0.18
+    scr_h = eff_h - 0.22
+    screen = RoundedRectangle(
+        corner_radius=max(0.14, bezel_r - 0.08),
+        width=scr_w,
+        height=scr_h,
+        fill_color=C.BG_DEEP,
+        fill_opacity=0.98,
+        stroke_color=C.BORDER,
+        stroke_width=1.4,
+    )
+
+    # Dynamic island pill + camera indicator dot
+    island = RoundedRectangle(
+        corner_radius=0.055,
+        width=eff_w * 0.34,
+        height=0.10,
+        fill_color=C.SURFACE_DEEP,
+        fill_opacity=1.0,
+        stroke_color=C.BORDER,
+        stroke_width=1.0,
+    )
+    island.next_to(screen.get_top() + DOWN * 0.08, DOWN, buff=0).match_x(screen)
+    cam_dot = Dot(radius=0.024, color=C.SKY_LIGHT, fill_opacity=0.75)
+    cam_dot.next_to(island.get_right() + LEFT * 0.06, LEFT, buff=0).match_y(island)
+    status_pill = VGroup(island, cam_dot)
+
+    home_bar = RoundedRectangle(
+        corner_radius=0.025,
+        width=eff_w * 0.38,
+        height=0.05,
+        fill_color=C.BORDER,
+        fill_opacity=0.85,
         stroke_width=0,
     )
-    top_bar.align_to(win, UP).next_to(win.get_top(), DOWN, buff=0.08)
+    home_bar.next_to(screen.get_bottom() + UP * 0.08, UP, buff=0).match_x(screen)
 
-    dots = VGroup(
-        Dot(radius=0.055, color=coral_c),
-        Dot(radius=0.055, color=gold_c),
-        Dot(radius=0.055, color=teal_c),
-    ).arrange(RIGHT, buff=0.08)
-    dots.align_to(top_bar, LEFT).next_to(top_bar.get_left(), RIGHT, buff=0.18)
-
-    # Realistic widescreen URL address bar
-    url_bar = RoundedRectangle(
-        corner_radius=0.07,
-        width=3.35,
-        height=0.18,
-        fill_color="#0D0822",
-        fill_opacity=0.95,
-        stroke_color=gold_c,
-        stroke_width=1.2,
-    )
-    url_bar.align_to(top_bar, RIGHT).next_to(top_bar.get_right(), LEFT, buff=0.18)
-
-    # Inside browser: official Ur Portal logo (1.33x paired text height, vertically centered, uncircled) + 2021
-    from components.icons import paired_icon_height
-
-    ur_title = _ch02_lbl("بوابة أور", max_width=2.60, color=C.GOLD_LIGHT, size=38, alignment="RIGHT")
+    # Official Ur Portal logo (high-res transparent PNG, uncircled) + «بوابة أور» directly underneath
     ur_logo_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "ur_portal.png"
-    ur_emblem = ImageMobject(str(ur_logo_path))
-    ur_emblem.scale_to_fit_height(paired_icon_height(ur_title, min_height=0.44, max_height=0.56))
-    ur_emblem.lint_ignore = True
-    ur_header = Group(ur_title, ur_emblem).arrange(RIGHT, buff=0.16)
-    ur_emblem.match_y(ur_title)
-    ur_yr = shot_bignum("2021", size=50, color=C.GOLD_LIGHT)
+    ur_logo = ImageMobject(str(ur_logo_path))
+    ur_logo.scale_to_fit_width(1.48)
+    ur_logo.lint_ignore = True
 
-    p_icons = VGroup(
-        load_icon("building-fill", pack="bootstrap", color=ui_color(GOLD, C.BG), height=0.40),
-        load_icon("hdd-rack-fill", pack="bootstrap", color=ui_color(TEAL, C.BG), height=0.40),
-        load_icon("file-earmark-check-fill", pack="bootstrap", color=ui_color(TEAL, C.BG), height=0.40),
-    ).arrange(LEFT, buff=0.62)
-    p_bars = VGroup(
-        RoundedRectangle(corner_radius=0.04, width=4.30, height=0.095, fill_color=teal_c, fill_opacity=0.72, stroke_width=0),
-        RoundedRectangle(corner_radius=0.04, width=3.35, height=0.095, fill_color=gold_c, fill_opacity=0.62, stroke_width=0),
-    ).arrange(DOWN, buff=0.09, aligned_edge=RIGHT)
-
-    win_content = Group(ur_header, ur_yr, p_icons, p_bars).arrange(DOWN, buff=0.18)
-    win_content.next_to(top_bar, DOWN, buff=0.22).match_x(win)
-    browser = Group(win, top_bar, dots, url_bar, win_content)
-
-    # Realistic 19-inch 2U rackmount server unit below the browser (5.44 x 0.98)
-    node_bg = RoundedRectangle(
-        corner_radius=0.14,
-        width=5.44,
-        height=0.98,
-        fill_color="#13253F",
-        fill_opacity=0.96,
-        stroke_color=teal_c,
-        stroke_width=2.4,
+    ur_name = scaled_ar_label(
+        "بوابة أور",
+        size=28,
+        color=C.GOLD_LIGHT,
+        max_width=1.72,
+        alignment="CENTER",
+        bg=C.BG_DEEP,
+        fit_via_scale=True,
+        weight=BOLD,
     )
-    n_ic = load_icon("server", pack="bootstrap", color=ui_color(TEAL, C.BG), height=0.48)
-    n_yr = shot_bignum("2025", size=42, color=C.TEAL_LIGHT)
-    n_vents = VGroup(
-        *[
-            RoundedRectangle(
-                corner_radius=0.025,
-                width=1.40,
-                height=0.075,
-                fill_color="#0A1526",
-                fill_opacity=0.92,
-                stroke_color=teal_c,
-                stroke_width=0.9,
-                stroke_opacity=0.50,
-            )
-            for _ in range(3)
-        ]
-    ).arrange(DOWN, buff=0.09)
-    n_dots = VGroup(
-        Dot(radius=0.055, color=teal_c),
-        Dot(radius=0.055, color=gold_c),
-        Dot(radius=0.055, color=teal_c),
+    brand_rule = Line(
+        LEFT * 0.78,
+        RIGHT * 0.78,
+        color=gold_c,
+        stroke_width=2.2,
+        stroke_opacity=0.72,
+    )
+    brand_stack = Group(ur_logo, ur_name, brand_rule).arrange(DOWN, buff=0.11)
+    brand_stack.next_to(status_pill, DOWN, buff=0.22).match_x(screen)
+
+    # 3x3 grid of crisp squircle e-service app tiles (no circle wrappers, no text clutter)
+    app_specs = (
+        ("passport-fill", C.TEAL_LIGHT, "#132B3A"),
+        ("person-vcard-fill", C.GOLD_LIGHT, "#2C2314"),
+        ("file-earmark-check-fill", C.SKY_LIGHT, "#13243C"),
+        ("heart-pulse-fill", "#FF8FA3", "#311626"),
+        ("mortarboard-fill", C.GOLD_LIGHT, "#281F3D"),
+        ("building-fill", C.TEAL_LIGHT, "#142936"),
+        ("lightning-charge-fill", C.GOLD_LIGHT, "#2E2514"),
+        ("car-front-fill", C.SKY_LIGHT, "#14253B"),
+        ("shield-fill-check", C.TEAL_LIGHT, "#122B34"),
+    )
+    tiles = VGroup()
+    for ic_name, ic_col, fill_c in app_specs:
+        tile_bg = RoundedRectangle(
+            corner_radius=0.13,
+            width=0.54,
+            height=0.54,
+            fill_color=fill_c,
+            fill_opacity=0.96,
+            stroke_color=ui_color(ic_col, C.BG_DEEP),
+            stroke_width=1.8,
+        )
+        ic = load_icon(ic_name, pack="bootstrap", color=text_color(ic_col, fill_c), height=0.28)
+        ic.align_to(tile_bg, ORIGIN)
+        tiles.add(VGroup(tile_bg, ic))
+
+    apps_grid = tiles.arrange_in_grid(rows=3, cols=3, buff=0.13)
+    page_dots = VGroup(
+        Dot(radius=0.042, color=gold_c, fill_opacity=0.95),
+        Dot(radius=0.032, color=C.BORDER, fill_opacity=0.75),
+        Dot(radius=0.032, color=C.BORDER, fill_opacity=0.75),
     ).arrange(RIGHT, buff=0.12)
-    n_in = rtl_row(n_ic, n_yr, n_vents, n_dots, buff=0.38).align_to(node_bg, ORIGIN)
-    target_node = VGroup(node_bg, n_in)
+    apps_group = VGroup(apps_grid, page_dots).arrange(DOWN, buff=0.18)
+    apps_group.next_to(brand_stack, DOWN, buff=0.18).match_x(screen)
 
-    pair = Group(browser, target_node).arrange(DOWN, buff=0.48)
+    for decorative in (bezel, screen, status_pill, home_bar, ur_name, brand_rule, apps_group):
+        mark_lint_ignore(decorative)
 
-    arrow_top = Arrow(
-        browser.get_bottom() + RIGHT * 0.72,
-        target_node.get_top() + RIGHT * 0.72,
-        color=teal_c,
-        buff=0.06,
-        stroke_width=4.2,
-        max_tip_length_to_length_ratio=0.32,
-    )
-    arrow_bot = DashedLine(
-        browser.get_bottom() + LEFT * 0.72 + DOWN * 0.04,
-        target_node.get_top() + LEFT * 0.72 + UP * 0.04,
-        color=coral_c,
-        stroke_width=3.2,
-        dash_length=0.09,
-    )
-    packet_dot = Dot(radius=0.08, color=gold_c, fill_opacity=1.0).next_to(arrow_top, RIGHT, buff=0.10)
-
-    full = Group(pair, arrow_top, arrow_bot, packet_dot)
-    full.browser = browser
-    full.target_node = target_node
-    full.arrow_top = arrow_top
-    full.arrow_bot = arrow_bot
-    full.packet_dot = packet_dot
-    full.p_icons = p_icons
-    return full
+    shell_group = Group(bezel, screen, status_pill, brand_stack, home_bar)
+    phone = Group(shell_group, apps_group)
+    phone.shell_group = shell_group
+    phone.apps_group = apps_group
+    phone.app_tiles = tiles
+    phone.ur_logo = ur_logo
+    phone.ur_name = ur_name
+    phone.page_dots = page_dots
+    return phone
 
 
 class S10UrExisting(ShotScene):
-    """Ur Portal existing since 2021 — browser & 2025 data-transfer visual diagram."""
+    """Ur Portal existing since 2021 — tall realistic smartphone on RIGHT with official Ur Portal logo,
+    «بوابة أور» name underneath, and animated e-service app tiles paired with concise RTL copy on LEFT."""
 
     lint_frame = _ch02_lint_frame
 
@@ -503,7 +508,7 @@ class S10UrExisting(ShotScene):
             accent=GOLD,
             title_size=48,
         )
-        diagram = _build_ur_portal_diagram()
+        phone = _ch02_build_ur_portal_phone()
         context = _editorial_context(
             "البنية القائمة",
             [
@@ -512,18 +517,17 @@ class S10UrExisting(ShotScene):
                 ("بلا نقل صريح", CORAL),
             ],
             accent=GOLD,
-            width=4.68,
-            heading_size=42,
-            body_size=27,
+            width=5.80,
+            heading_size=44,
+            body_size=28,
         )
         grid.split(
-            diagram,
+            phone,
             context,
-            buff=0.32,
+            buff=0.95,
             header_mob=hdr,
-            gap=0.20,
+            gap=0.18,
             equalize_heights=False,
-            primary_ratio=0.59,
             enforce_hierarchy=False,
         )
         show(
@@ -532,26 +536,32 @@ class S10UrExisting(ShotScene):
             plate_mob,
             hdr,
             [
-                ("وقبله", diagram.browser, "rise"),
-                ("بوابة", Group(diagram.arrow_top, diagram.arrow_bot, diagram.packet_dot, diagram.target_node), "pop"),
+                ("وقبله", phone.shell_group, "zoom"),
+                ("بوابة", phone.apps_group, "pop"),
                 ("أور", context, "rise"),
             ],
             place_head=False,
             head_cue="وقبله",
             fg_motion=[
-                ("flow", diagram.arrow_top, {"color": TEAL, "count": 2, "radius": 0.05, "speed": 0.55}),
-                ("pulse", diagram.packet_dot, {"base_opacity": 0.85, "amp": 0.14, "freq": 2.2}),
+                ("float", phone, {"amp": 0.04, "freq": 1.4}),
+                ("pulse", phone.app_tiles[0], {"base_opacity": 0.88, "amp": 0.12, "freq": 2.0}),
+                ("pulse", phone.app_tiles[4], {"base_opacity": 0.88, "amp": 0.12, "freq": 2.0, "phase": 1.4}),
             ],
         )
         if getattr(self, "animate_mode", False):
             self.play(
-                ShowPassingFlash(diagram.arrow_top.copy().set_color(ui_color(GOLD, C.BG)), time_width=0.5),
-                LaggedStartMap(Indicate, diagram.p_icons, scale_factor=1.18, color=ui_color(GOLD, C.BG), lag_ratio=0.2),
-                run_time=1.1,
+                LaggedStartMap(
+                    Indicate,
+                    phone.app_tiles,
+                    scale_factor=1.14,
+                    color=ui_color(GOLD, C.BG),
+                    lag_ratio=0.14,
+                ),
+                run_time=1.2,
                 rate_func=EASE.expressive,
             )
             self.play(
-                Indicate(diagram.target_node, scale_factor=1.06, color=ui_color(TEAL, C.BG)),
+                Indicate(phone.ur_name, scale_factor=1.08, color=ui_color(TEAL, C.BG)),
                 run_time=0.7,
                 rate_func=EASE.standard,
             )
@@ -665,7 +675,7 @@ class S11Counting(ShotScene):
 
 
 class S12Total1048(ShotScene):
-    """1,048 total Ur Portal services — animated proportional segmented bar breakdown."""
+    """1,048 total Ur Portal services — RTL breakdown (Paper + Electronic = Total)."""
 
     lint_frame = _ch02_lint_frame
 
@@ -678,23 +688,19 @@ class S12Total1048(ShotScene):
             title_size=48,
         )
         coral_c = ui_color(CORAL, C.BG)
+        teal_c = ui_color(TEAL, C.BG)
         gold_c = ui_color(GOLD, C.BG)
 
-        # Full-width proportional segmented breakdown bar (591 / 1048 vs 457 / 1048)
+        # Full-width proportional segmented breakdown bar in RTL order:
+        # Paper (457 / 1,048) on RIGHT -> Electronic (591 / 1,048) on LEFT,
+        # visually aligned with the RTL KPI equation below (Paper + Electronic = Total).
         total_w = 10.80
-        elec_w = total_w * (591.0 / 1048.0)
-        paper_w = total_w - elec_w - 0.10
+        bar_gap = 0.12
+        usable_w = total_w - bar_gap
+        paper_w = usable_w * (457.0 / 1048.0)
+        elec_w = usable_w - paper_w
         bar_h = 0.88
 
-        seg_elec = RoundedRectangle(
-            corner_radius=0.12,
-            width=elec_w,
-            height=bar_h,
-            fill_color=C.TEAL_LIGHT,
-            fill_opacity=1.0,
-            stroke_color=C.CREAM,
-            stroke_width=1.6,
-        )
         seg_paper = RoundedRectangle(
             corner_radius=0.12,
             width=paper_w,
@@ -704,15 +710,15 @@ class S12Total1048(ShotScene):
             stroke_color=C.CREAM,
             stroke_width=1.6,
         )
-        elec_txt = ar_title(
-            "591 إلكتروني",
-            size=38,
-            color="#06030D",
-            max_width=elec_w - 0.30,
-            alignment="CENTER",
-            max_lines=1,
-            strict_single_line=True,
-        ).align_to(seg_elec, ORIGIN)
+        seg_elec = RoundedRectangle(
+            corner_radius=0.12,
+            width=elec_w,
+            height=bar_h,
+            fill_color=C.TEAL_LIGHT,
+            fill_opacity=1.0,
+            stroke_color=C.CREAM,
+            stroke_width=1.6,
+        )
         paper_txt = ar_title(
             "457 ورقي",
             size=38,
@@ -722,22 +728,44 @@ class S12Total1048(ShotScene):
             max_lines=1,
             strict_single_line=True,
         ).align_to(seg_paper, ORIGIN)
-        elec_grp = VGroup(seg_elec, elec_txt)
+        elec_txt = ar_title(
+            "591 إلكتروني",
+            size=38,
+            color="#06030D",
+            max_width=elec_w - 0.30,
+            alignment="CENTER",
+            max_lines=1,
+            strict_single_line=True,
+        ).align_to(seg_elec, ORIGIN)
         paper_grp = VGroup(seg_paper, paper_txt)
-        meter = rtl_row(elec_grp, paper_grp, buff=0.10)
+        elec_grp = VGroup(seg_elec, elec_txt)
+        meter = rtl_row(paper_grp, elec_grp, buff=bar_gap)
 
-        # Clean boxless typographic KPI strip below the proportional bar (Bold numbers + <=2/3 Regular labels)
+        # Clean boxless typographic KPI equation strip in RTL order:
+        # RIGHT: 457 ورقي  +  CENTER: 591 إلكتروني  =  LEFT: 1,048 الإجمالي
         def _kpi_stat(val: str, lbl: str, accent: str, num_col: str) -> VGroup:
             c = ui_color(accent, C.BG)
-            rule = Line(ORIGIN, LEFT * 2.10, color=c, stroke_width=4.0, stroke_opacity=0.90)
+            rule = Line(ORIGIN, LEFT * 2.15, color=c, stroke_width=4.0, stroke_opacity=0.90)
             v = shot_bignum(val, size=58, color=num_col)
-            t = _ch02_secondary_lbl(lbl, max_width=3.00, color=C.CREAM, size=28)
+            # Column/section headers stay BOLD per typography rule (only descriptive body text is Regular)
+            t = _ar_core(lbl, size=38.0, color=text_color(C.CREAM, C.BG), weight="BOLD")
+            t.scale(30.0 / 38.0)
+            t._effective_font_size = 30.0
+            if t.width > 2.90:
+                fit = 2.90 / float(t.width)
+                t.scale(fit)
+                t._effective_font_size *= fit
             return VGroup(rule, v, t).arrange(DOWN, buff=0.14)
 
-        k_tot = _kpi_stat("1,048", "الإجمالي", GOLD, C.GOLD_LIGHT)
-        k_el = _kpi_stat("591", "إلكتروني", TEAL, C.TEAL_LIGHT)
         k_pa = _kpi_stat("457", "ورقي", CORAL, "#FFD6DE")
-        kpi_row = rtl_row(k_tot, k_el, k_pa, buff=1.15)
+        k_el = _kpi_stat("591", "إلكتروني", TEAL, C.TEAL_LIGHT)
+        k_tot = _kpi_stat("1,048", "الإجمالي", GOLD, C.GOLD_LIGHT)
+        plus_op = shot_bignum("+", size=44, color=C.CREAM)
+        eq_op = shot_bignum("=", size=44, color=C.GOLD_LIGHT)
+
+        kpi_row = rtl_row(k_pa, plus_op, k_el, eq_op, k_tot, buff=0.54, aligned_edge=UP)
+        plus_op.match_y(k_el[1])
+        eq_op.match_y(k_el[1])
 
         caveat_bar = _boxless_callout(
             "إعلان نيسان 2025 — مو عدد اليوم",
@@ -749,7 +777,7 @@ class S12Total1048(ShotScene):
             underline=False,
             secondary=True,
         )
-        body = VGroup(meter, kpi_row, caveat_bar).arrange(DOWN, buff=0.42)
+        body = VGroup(meter, kpi_row, caveat_bar).arrange(DOWN, buff=0.44)
         grid.place_in_body(body, header_mob=hdr, gap=0.20)
         show(
             self,
@@ -757,8 +785,8 @@ class S12Total1048(ShotScene):
             plate_mob,
             hdr,
             [
-                ("ألف", Group(k_tot, elec_grp), "growx"),
-                ("خدماتها", Group(paper_grp, k_el, k_pa), "growx"),
+                ("ألف", Group(meter, k_tot), "growx"),
+                ("خدماتها", Group(k_pa, plus_op, k_el, eq_op), "growx"),
                 ("اليوم", caveat_bar, "pop"),
             ],
             place_head=False,
@@ -770,9 +798,10 @@ class S12Total1048(ShotScene):
         if getattr(self, "animate_mode", False):
             self.play(
                 LaggedStart(
-                    Indicate(elec_grp, scale_factor=1.04, color=gold_c),
                     Indicate(paper_grp, scale_factor=1.04, color=coral_c),
-                    lag_ratio=0.35,
+                    Indicate(elec_grp, scale_factor=1.04, color=teal_c),
+                    Indicate(k_tot, scale_factor=1.05, color=gold_c),
+                    lag_ratio=0.30,
                 ),
                 Circumscribe(caveat_bar, color=coral_c, fade_out=False),
                 run_time=1.2,
@@ -910,66 +939,96 @@ class S13SameName(ShotScene):
 
 
 def _build_merge_vs_silo_diagram() -> Group:
-    """Boxless RTL architectural comparison: Unified Gateway (RIGHT) vs Duplicated Silos (LEFT)
-    with realistic tall ~9:19.5 smartphones (`smartphone_mockup()`), Ur Portal visual, unified
-    consistent arrow colors, and a top-aligned crisp vertical divider line."""
+    """Boxless RTL architectural comparison: Unified Gateway (RIGHT) vs Duplicated Silos (LEFT).
+
+    Pairs a crisply proportioned official Ur Portal logo («بوابة أور») with a boxless, uncircled
+    vector question-mark emblem + name («عراق باس», which has no official logo), symmetric
+    converging TEAL arrows on the right, parallel separated CORAL dashed silos on the left, and
+    a top-aligned crisp vertical divider line.
+    """
+    from components.icons import paired_icon_height
+
     teal_c = ui_color(TEAL, C.BG)
     gold_c = ui_color(GOLD, C.BG)
     coral_c = ui_color(CORAL, C.BG)
-    col_w = 4.55
-
+    col_w = 4.65
     ur_logo_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "ur_portal.png"
 
-    def _ur_visual(accent_col: str) -> Group:
+    def _ur_entity(accent_col: str) -> Group:
         ur_emblem = ImageMobject(str(ur_logo_path))
-        ur_emblem.scale_to_fit_height(1.12)
+        ur_emblem.scale_to_fit_height(0.50)
         ur_emblem.lint_ignore = True
-        ur_cap = _ch02_secondary_lbl("بوابة أور", max_width=1.65, color=C.CREAM, size=24)
-        ur_bar = Line(LEFT * 0.62, RIGHT * 0.62, color=accent_col, stroke_width=2.4, stroke_opacity=0.82)
-        return Group(ur_emblem, ur_cap, ur_bar).arrange(DOWN, buff=0.10)
+        ur_cap = _ch02_secondary_lbl("بوابة أور", max_width=1.65, color=C.CREAM, size=26)
+        ur_bar = Line(LEFT * 0.64, RIGHT * 0.64, color=accent_col, stroke_width=2.6, stroke_opacity=0.85)
+        grp = Group(ur_emblem, ur_cap, ur_bar).arrange(DOWN, buff=0.14)
+        grp.emblem = ur_emblem
+        grp.cap = ur_cap
+        grp.bar = ur_bar
+        return grp
 
-    # RIGHT (Primary): Unified Gateway — tall smartphone + Ur Portal converging via unified TEAL arrows
+    def _qmark_entity(accent_col: str) -> Group:
+        # Boxless, uncircled crisp Arabic vector question-mark emblem for an entity with no official logo
+        q_fg = load_icon("question-lg", pack="bootstrap", color=accent_col, height=0.74)
+        q_fg.flip(UP)
+        q_fg.set_stroke(color="#060312", width=1.6, background=True)
+        q_fg.lint_ignore = True
+        ip_cap = _ch02_secondary_lbl("عراق باس", max_width=1.65, color=C.CREAM, size=26)
+        ip_bar = Line(LEFT * 0.64, RIGHT * 0.64, color=accent_col, stroke_width=2.6, stroke_opacity=0.85)
+        grp = Group(q_fg, ip_cap, ip_bar).arrange(DOWN, buff=0.14)
+        grp.emblem = q_fg
+        grp.cap = ip_cap
+        grp.bar = ip_bar
+        return grp
+
+    def _align_entity_pair(left_ent: Group, right_ent: Group, mid_glyph=None, *, buff: float = 0.92) -> Group:
+        # Align entity baselines (labels + hairlines) and vertically center the two emblems on a shared axis
+        items = [left_ent, right_ent] if mid_glyph is None else [left_ent, mid_glyph, right_ent]
+        row = Group(*items).arrange(RIGHT, buff=buff, aligned_edge=DOWN)
+        # Keep label baselines flush while aligning emblem centers horizontally
+        right_ent.emblem.match_y(left_ent.emblem)
+        if mid_glyph is not None:
+            mid_glyph.match_y(left_ent.emblem)
+        return row
+
+    # RIGHT (Primary): Unified Gateway — Ur Portal + Iraq Pass (?) converging via symmetric TEAL arrows
     r_hdr_txt = _ch02_lbl("خيار التوحيد", max_width=col_w, color=C.TEAL_LIGHT, size=44, alignment="RIGHT")
     r_hdr_rule = Line(ORIGIN, LEFT * col_w, color=teal_c, stroke_width=3.6, stroke_opacity=0.90)
     r_hdr = rtl_stack(r_hdr_txt, r_hdr_rule, buff=0.14, aligned_edge=RIGHT)
 
-    n_ur = _ur_visual(teal_c)
-    n_ip = smartphone_mockup(
-        width=1.40,
-        height=2.88,
-        target_height=1.76,
-        accent=TEAL,
-        icon_name="fingerprint",
-        show_qr=False,
-        show_chip=True,
-        show_bars=True,
+    n_ur = _ur_entity(teal_c)
+    n_ip = _qmark_entity(teal_c)
+    r_top_nodes = _align_entity_pair(n_ip, n_ur, buff=0.98)
+
+    n_hub_lbl = _ch02_secondary_lbl("بوابة واحدة", max_width=col_w - 0.65, color=C.GOLD_LIGHT, size=29)
+    n_hub_ic = load_icon(
+        "check-circle-fill",
+        pack="bootstrap",
+        color=teal_c,
+        height=paired_icon_height(n_hub_lbl, min_height=0.38, max_height=0.46),
     )
-    r_top_nodes = Group(n_ip, n_ur).arrange(RIGHT, buff=1.18)
-    n_ur.match_y(n_ip)
-
-    n_hub_lbl = _ch02_secondary_lbl("بوابة واحدة", max_width=col_w - 0.54, color=C.GOLD_LIGHT, size=29)
-    n_hub_ic = load_icon("check-circle-fill", pack="bootstrap", color=ui_color(TEAL, C.BG), height=0.38)
     n_hub_row = rtl_row(n_hub_ic, n_hub_lbl, buff=0.16)
+    n_hub_ic.match_y(n_hub_lbl)
     n_hub_rule = Line(ORIGIN, LEFT * col_w, color=gold_c, stroke_width=3.0, stroke_opacity=0.88)
-    n_hub = rtl_stack(n_hub_row, n_hub_rule, buff=0.12, aligned_edge=RIGHT)
+    n_hub = VGroup(n_hub_row, n_hub_rule).arrange(DOWN, buff=0.14)
+    n_hub_row.match_x(n_hub_rule)
 
-    r_in = Group(r_hdr, r_top_nodes, n_hub).arrange(DOWN, buff=0.58)
+    r_in = Group(r_hdr, r_top_nodes, n_hub).arrange(DOWN, buff=0.82)
     r_hdr.align_to(r_in, RIGHT)
     n_hub.align_to(r_in, RIGHT)
     r_top_nodes.match_x(r_hdr)
     r_target_y = float(n_hub_row.get_top()[1]) + 0.14
     r_target_x = float(n_hub_row.get_center()[0])
     a_r1 = Arrow(
-        n_ur.get_bottom() + DOWN * 0.04,
-        RIGHT * (r_target_x + 0.36) + UP * r_target_y,
+        n_ur.get_bottom() + DOWN * 0.06,
+        RIGHT * (r_target_x + 0.34) + UP * r_target_y,
         color=teal_c,
         buff=0.06,
         stroke_width=4.0,
         tip_length=0.22,
     )
     a_r2 = Arrow(
-        n_ip.get_bottom() + DOWN * 0.04,
-        RIGHT * (r_target_x - 0.36) + UP * r_target_y,
+        n_ip.get_bottom() + DOWN * 0.06,
+        RIGHT * (r_target_x - 0.34) + UP * r_target_y,
         color=teal_c,
         buff=0.06,
         stroke_width=4.0,
@@ -977,50 +1036,44 @@ def _build_merge_vs_silo_diagram() -> Group:
     )
     right_panel = Group(r_in, a_r1, a_r2)
 
-    # LEFT (Secondary): Duplicated Silos — tall coral smartphone separated from Ur Portal by X
+    # LEFT (Secondary): Duplicated Silos — Ur Portal separated from Iraq Pass (?) by uncircled X + parallel dashed silos
     l_hdr_txt = _ch02_lbl("خيار التكرار", max_width=col_w, color="#FFD6DE", size=44, alignment="RIGHT")
     l_hdr_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.6, stroke_opacity=0.90)
     l_hdr = rtl_stack(l_hdr_txt, l_hdr_rule, buff=0.14, aligned_edge=RIGHT)
 
-    s_ur = _ur_visual(coral_c)
-    x_ic = load_icon("x-circle-fill", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.50)
-    s_ip = smartphone_mockup(
-        width=1.40,
-        height=2.88,
-        target_height=1.76,
-        accent=CORAL,
-        icon_name="fingerprint",
-        show_qr=False,
-        show_chip=True,
-        show_bars=True,
-    )
-    l_top_nodes = Group(s_ip, x_ic, s_ur).arrange(RIGHT, buff=0.44)
-    s_ur.match_y(s_ip)
-    x_ic.match_y(s_ip)
+    s_ur = _ur_entity(coral_c)
+    s_ip = _qmark_entity(coral_c)
+    x_ic = load_icon("x-lg", pack="bootstrap", color=coral_c, height=0.40)
+    x_ic.lint_ignore = True
+    l_top_nodes = _align_entity_pair(s_ip, s_ur, mid_glyph=x_ic, buff=0.38)
 
     s_out_lbl = _ch02_secondary_lbl("تشتيت المواطن", max_width=col_w, color=C.CREAM, size=29)
     s_out_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.0, stroke_opacity=0.88)
-    s_out = rtl_stack(s_out_lbl, s_out_rule, buff=0.12, aligned_edge=RIGHT)
+    s_out = VGroup(s_out_lbl, s_out_rule).arrange(DOWN, buff=0.14)
+    s_out_lbl.match_x(s_out_rule)
 
-    l_in = Group(l_hdr, l_top_nodes, s_out).arrange(DOWN, buff=0.58)
+    l_in = Group(l_hdr, l_top_nodes, s_out).arrange(DOWN, buff=0.82)
     l_hdr.align_to(l_in, RIGHT)
     s_out.align_to(l_in, RIGHT)
     l_top_nodes.match_x(l_hdr)
+    # Match vertical position of outcome rows across both columns for crisp horizontal symmetry
+    s_out.match_y(n_hub)
     l_target_y = float(s_out_lbl.get_top()[1]) + 0.14
-    l_target_x = float(s_out_lbl.get_center()[0])
+    s_ur_x = float(s_ur.get_center()[0])
+    s_ip_x = float(s_ip.get_center()[0])
     d_l1 = DashedLine(
-        s_ur.get_bottom() + DOWN * 0.06,
-        RIGHT * (l_target_x + 0.42) + UP * l_target_y,
+        RIGHT * s_ur_x + UP * (float(s_ur.get_bottom()[1]) - 0.08),
+        RIGHT * s_ur_x + UP * l_target_y,
         color=coral_c,
         stroke_width=3.6,
-        dash_length=0.12,
+        dash_length=0.11,
     )
     d_l2 = DashedLine(
-        s_ip.get_bottom() + DOWN * 0.06,
-        RIGHT * (l_target_x - 0.42) + UP * l_target_y,
+        RIGHT * s_ip_x + UP * (float(s_ip.get_bottom()[1]) - 0.08),
+        RIGHT * s_ip_x + UP * l_target_y,
         color=coral_c,
         stroke_width=3.6,
-        dash_length=0.12,
+        dash_length=0.11,
     )
     left_panel = Group(l_in, d_l1, d_l2)
 
@@ -1033,13 +1086,14 @@ def _build_merge_vs_silo_diagram() -> Group:
         stroke_width=3.0,
         stroke_opacity=0.72,
     )
-    pair = rtl_row(right_panel, divider, left_panel, buff=0.62, aligned_edge=UP)
+    pair = rtl_row(right_panel, divider, left_panel, buff=0.58, aligned_edge=UP)
     pair.right_panel = right_panel
     pair.divider = divider
     pair.left_panel = left_panel
     pair.merge_arrows = VGroup(a_r1, a_r2)
     pair.silo_lines = VGroup(d_l1, d_l2)
-    pair.right_phone = n_ip
+    pair.right_qmark = n_ip.emblem
+    pair.left_qmark = s_ip.emblem
     pair.x_ic = x_ic
     pair.n_hub = n_hub
     return pair
@@ -1047,7 +1101,7 @@ def _build_merge_vs_silo_diagram() -> Group:
 
 class S14UnifyOrRepeat(ShotScene):
     """Decision fork: boxless unified gateway (RIGHT) vs duplicated silos (LEFT)
-    with realistic tall ~9:19.5 smartphones, unified TEAL arrows, and top-aligned vertical divider."""
+    comparing a crisply scaled Ur Portal logo against Iraq Pass's boxless question-mark emblem."""
 
     lint_frame = _ch02_lint_frame
 
@@ -1072,7 +1126,7 @@ class S14UnifyOrRepeat(ShotScene):
             title_size=48,
         )
         diagram = _build_merge_vs_silo_diagram()
-        grid.place_in_body(diagram, header_mob=hdr, gap=0.20)
+        grid.place_in_body(diagram, header_mob=hdr, gap=0.24)
         show(
             self,
             "S14",
@@ -1087,10 +1141,11 @@ class S14UnifyOrRepeat(ShotScene):
             place_head=False,
             head_cue="فالاختبار",
             fg_motion=[
-                ("float", diagram.right_phone, {"amp": 0.03, "freq": 1.5}),
+                ("float", diagram.right_qmark, {"amp": 0.035, "freq": 1.5}),
+                ("float", diagram.left_qmark, {"amp": 0.03, "freq": 1.5, "phase": 1.2}),
                 ("flow", diagram.merge_arrows[0], {"color": TEAL, "count": 2, "radius": 0.05, "speed": 0.65}),
                 ("flow", diagram.merge_arrows[1], {"color": TEAL, "count": 2, "radius": 0.05, "speed": 0.65}),
-                ("pulse", diagram.x_ic, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2, "scale_amp": 0.05}),
+                ("pulse", diagram.x_ic, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2, "scale_amp": 0.06}),
             ],
         )
         if getattr(self, "animate_mode", False):

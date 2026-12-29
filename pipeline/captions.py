@@ -765,6 +765,107 @@ def _extract_ttml_p_lines(p_el) -> list[str]:
     return [ln.strip() for ln in joined.splitlines() if ln.strip()]
 
 
+_TTML_1_0_NAMED_COLORS = frozenset({
+    "transparent", "black", "silver", "gray", "white", "maroon", "red",
+    "purple", "fuchsia", "magenta", "green", "lime", "olive", "yellow",
+    "navy", "blue", "teal", "aqua", "cyan",
+})
+_TTML_HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
+_TTML_RGB_COLOR_RE = re.compile(r"^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$")
+_TTML_RGBA_COLOR_RE = re.compile(r"^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$")
+_TTML_1_0_UNICODE_BIDI_VALUES = frozenset({"normal", "embed", "bidiOverride"})
+
+
+def is_valid_ttml_color(value: str) -> bool:
+    """Validate a W3C TTML 1.0 Section 8.3.2 ``<color>`` value.
+
+    Accepts ``#RRGGBB``, ``#RRGGBBAA``, TTML 1.0 named colors, ``rgb(0..255, ...)``,
+    and ``rgba(0..255, ...)`` with 8-bit integer channels only (rejecting CSS float alpha).
+    """
+    text = str(value or "").strip()
+    if not text:
+        return False
+    if text.lower() in _TTML_1_0_NAMED_COLORS:
+        return True
+    if _TTML_HEX_COLOR_RE.match(text):
+        return True
+    m_rgb = _TTML_RGB_COLOR_RE.match(text)
+    if m_rgb:
+        return all(0 <= int(ch) <= 255 for ch in m_rgb.groups())
+    m_rgba = _TTML_RGBA_COLOR_RE.match(text)
+    if m_rgba:
+        return all(0 <= int(ch) <= 255 for ch in m_rgba.groups())
+    return False
+
+
+def validate_ttml_styles(
+    root,
+    *,
+    lang: str = "",
+    expected_direction: str | None = None,
+) -> list[str]:
+    """Canonical W3C TTML 1.0 style validator for ``tts:direction``, ``tts:color``,
+    ``tts:backgroundColor``, and ``tts:unicodeBidi`` across all elements."""
+    errors: list[str] = []
+    dir_attr = f"{{{_TTML_1_0_TTS_NS}}}direction"
+    bidi_attr = f"{{{_TTML_1_0_TTS_NS}}}unicodeBidi"
+    color_attrs = (
+        ("tts:color", f"{{{_TTML_1_0_TTS_NS}}}color"),
+        ("tts:backgroundColor", f"{{{_TTML_1_0_TTS_NS}}}backgroundColor"),
+    )
+
+    styles = root.findall(f".//{{{_TTML_1_0_NS}}}style")
+    directions = [
+        str(st.attrib.get(dir_attr) or "").strip().lower()
+        for st in styles
+        if dir_attr in st.attrib
+    ]
+    exp_dir = str(expected_direction or "").strip().lower()
+    is_rtl = (
+        exp_dir == "rtl"
+        or (not exp_dir and str(lang or "").strip().lower().startswith(TTML_RTL_LANGUAGES))
+    )
+    if exp_dir:
+        if exp_dir not in directions:
+            errors.append(
+                f"TTML_DIRECTION: missing <style tts:direction={exp_dir!r}> (found {directions!r})"
+            )
+    elif not directions:
+        errors.append("TTML_DIRECTION: missing tts:direction style attribute")
+    elif is_rtl and "rtl" not in directions:
+        errors.append(f"TTML_DIRECTION: RTL language {lang!r} requires tts:direction='rtl'")
+
+    bidi_values: list[str] = []
+    for elem in root.iter():
+        for attr_label, attr_key in color_attrs:
+            if attr_key in elem.attrib:
+                raw_col = str(elem.attrib.get(attr_key) or "")
+                if not is_valid_ttml_color(raw_col):
+                    errors.append(
+                        f"TTML_COLOR: invalid W3C TTML 1.0 {attr_label}={raw_col!r} "
+                        "(expected #RRGGBB, #RRGGBBAA, named color, or 0..255 integer rgb/rgba)"
+                    )
+        if bidi_attr in elem.attrib:
+            raw_bidi = str(elem.attrib.get(bidi_attr) or "").strip()
+            bidi_values.append(raw_bidi)
+            if raw_bidi.lower() == "isolate":
+                errors.append(
+                    "TTML_UNICODE_BIDI: tts:unicodeBidi='isolate' is forbidden in W3C TTML 1.0 "
+                    "(use 'embed' or 'bidiOverride')"
+                )
+            elif raw_bidi not in _TTML_1_0_UNICODE_BIDI_VALUES:
+                errors.append(
+                    f"TTML_UNICODE_BIDI: invalid tts:unicodeBidi={raw_bidi!r} "
+                    "(expected 'normal', 'embed', or 'bidiOverride')"
+                )
+
+    if is_rtl and bidi_values and not any(v in ("embed", "bidiOverride") for v in bidi_values):
+        errors.append(
+            f"TTML_UNICODE_BIDI: RTL track requires tts:unicodeBidi='embed' or 'bidiOverride' (got {bidi_values!r})"
+        )
+    return errors
+
+
 def _validate_ttml_file(
     path: Path,
     *,
@@ -805,16 +906,8 @@ def _validate_ttml_file(
     if not lang:
         problems.append((0, "TTML_LANG: missing xml:lang attribute on <tt>"))
 
-    styles = root.findall(f".//{{{_TTML_1_0_NS}}}style")
-    directions = [
-        str(st.attrib.get(f"{{{_TTML_1_0_TTS_NS}}}direction") or "").strip().lower()
-        for st in styles
-        if f"{{{_TTML_1_0_TTS_NS}}}direction" in st.attrib
-    ]
-    if not directions:
-        problems.append((0, "TTML_DIRECTION: missing tts:direction style attribute"))
-    elif lang.lower().startswith(("ar", "he", "fa", "ur")) and "rtl" not in directions:
-        problems.append((0, f"TTML_DIRECTION: RTL language {lang!r} requires tts:direction='rtl'"))
+    for style_err in validate_ttml_styles(root, lang=lang):
+        problems.append((0, style_err))
 
     cues: list[dict] = []
     for idx, p_el in enumerate(root.findall(f".//{{{_TTML_1_0_NS}}}p"), 1):
@@ -953,7 +1046,7 @@ def render_ttml_xml(
         '      <style xml:id="defaultStyle"',
         f'             tts:fontFamily="{font_family}"',
         '             tts:color="#F4F6FA"',
-        '             tts:backgroundColor="rgba(10, 14, 24, 0.85)"',
+        '             tts:backgroundColor="rgba(10, 14, 24, 217)"',
         '             tts:textAlign="center"',
         f'             tts:direction="{text_dir}"',
         f'             tts:unicodeBidi="{unicode_bidi}"/>',
