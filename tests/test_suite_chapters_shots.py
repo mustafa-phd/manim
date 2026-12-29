@@ -762,8 +762,8 @@ def test_cues_script_parity_and_retention_beats():
             cmap[key] = phrase
         ch_cue_maps[ch_idx] = cmap
 
-    # 1. s04.unit fixed from 'المحك' -> 'محور الاختبار'
-    assert ch_cue_maps[1].get("s04.unit") == "محور الاختبار"
+    # 1. s04.unit aligned inside S04SecondAfterOil on 'بالمدخلات المالية'
+    assert ch_cue_maps[1].get("s04.unit") == "بالمدخلات المالية"
     assert ch_cue_maps[1].get("s04.unit") != "المحك"
 
     # 2. ch03 & ch05 re-hook keys present
@@ -1525,17 +1525,85 @@ def test_wave37d_drivers_beat_clusters_monotonic_and_tail_holds_bounded():
     assert audit["ok"] is True and not audit.get("violations"), f"_audit_driver_word_cues failed: {audit}"
 
 
+def test_rebuilt_chapter_drivers_semantic_order_and_keys():
+    """Verify rebuilt CH01, CH06, CH10, CH11, and CH14 shot order, cue placement, and absence of filler cramming."""
+    tree = ast.parse(DRIVERS_FILE.read_text(encoding="utf-8"), filename=str(DRIVERS_FILE))
+    cues: dict[int, list[tuple[str, str, float]]] = {}
+    shots: dict[int, list[str]] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for t in node.targets:
+                m = re.match(r"^CH(\d+)_WORD_CUES$", t.id) if isinstance(t, ast.Name) else None
+                if m:
+                    cues[int(m.group(1))] = list(ast.literal_eval(node.value))
+        elif isinstance(node, ast.ClassDef):
+            m = re.match(r"^Chapter(\d+)$", node.name)
+            if m:
+                for stmt in node.body:
+                    if isinstance(stmt, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "SHOTS" for t in stmt.targets):
+                        shots[int(m.group(1))] = [
+                            e.attr if isinstance(e, ast.Attribute) else e.id for e in stmt.value.elts
+                        ]
+
+    # Chapter 01: spoken order, s04.unit inside s04.*, no s06.beat* stretch
+    assert shots[1] == [
+        "S01Hook", "S03ExpansionCost", "S05Gtmi", "S06Title",
+        "S04SecondAfterOil", "S02NoLaw", "S07NameShrink", "S08FourGoals",
+    ]
+    ch01_keys = [k for k, _, _ in cues[1]]
+    assert ch01_keys.index("s04.plate") < ch01_keys.index("s04.unit") < ch01_keys.index("s04.out")
+    assert not any(k.startswith("s06.beat") for k in ch01_keys)
+
+    # Chapter 06: no s37.lead*/beat* or s44.beat*, s43 on 'ومنو يقودها', s44.digital first in s44.*
+    ch06_map = {k: p for k, p, _ in cues[6]}
+    ch06_keys = [k for k, _, _ in cues[6]]
+    assert not any(k.startswith(("s37.lead", "s37.beat", "s44.beat")) for k in ch06_keys)
+    assert ch06_map["s43.name"] == "ومنو يقودها"
+    assert ch06_keys.index("s44.digital") < ch06_keys.index("s44.military") < ch06_keys.index("s44.adviser")
+
+    # Chapters 10 & 11: S84..S86 moved to start of Chapter 11; Chapter 10 ends after S83; no s87.lead*
+    assert shots[10][-1] == "S83NoDisputeMechanism"
+    assert not any(s in shots[10] for s in ("S84AiNeedsGround", "S85WhoIsResponsible", "S86SameSlogan"))
+    assert shots[11][:3] == ["S84AiNeedsGround", "S85WhoIsResponsible", "S86SameSlogan"]
+    assert not any(k.startswith("s87.lead") for k, _, _ in cues[11])
+
+    # Chapter 14: S113/S114 in Test 2, S120 on 'بالتعليقات', S121aBudgetVotePostponed removed
+    assert "S121aBudgetVotePostponed" not in shots[14]
+    assert not any(k.startswith("s121a.") for k, _, _ in cues[14])
+    assert shots[14].index("S118TransparentAccount") < shots[14].index("S113DraftDeadline")
+    assert shots[14].index("S117PrepareNotPublish") < shots[14].index("S114HundredDayPlan")
+    assert dict((k, p) for k, p, _ in cues[14])["s120.comments"] == "بالتعليقات"
+
+
 @pytest.mark.requires_manim
 def test_split_divider_icon_row_and_gap_symmetry(monkeypatch, tmp_path):
-    """Verify ch03_S20CloudQuestion and swept split-divider shots share exact icon Y and divider gaps."""
+    """Verify all 19 split-divider and 3-column divider shots share exact icon Y and divider gaps."""
     import manim
     from PIL import Image
 
+    from chapters.shots02_promises import S14UnifyOrRepeat
     from chapters.shots03_cloud import S19CloudExists, S20CloudQuestion
-    from chapters.shots08_structure import S62NameShrunk
+    from chapters.shots07_boycott import S51CountingUnits
+    from chapters.shots08_structure import S62NameShrunk, S65NotCosmetic
     from chapters.shots09_science import S76ResearchFuture
-    from chapters.shots12_supporters import S96DedicatedMinistry, S99MarketActivation
-    from chapters.shots14_tests import S112FeasibilityStudy, S117PrepareNotPublish
+    from chapters.shots10_obstacles import (
+        S78ThreeObstacles,
+        S80GatewaysUnavailable,
+        S81dLocal,
+        S83NoDisputeMechanism,
+    )
+    from chapters.shots11_data import S91AppWithoutLaw
+    from chapters.shots12_supporters import (
+        S94NoMinisterNoBudget,
+        S96DedicatedMinistry,
+        S99MarketActivation,
+    )
+    from chapters.shots14_tests import (
+        S112FeasibilityStudy,
+        S117PrepareNotPublish,
+        S121DocumentedFollowUp,
+        S122Verdict,
+    )
     from components import plates as _plates, realmedia as _realmedia
 
     dummy_png = tmp_path / "dummy_plate.png"
@@ -1558,15 +1626,28 @@ def test_split_divider_icon_row_and_gap_symmetry(monkeypatch, tmp_path):
     monkeypatch.setattr(_plates, "open_asset_rgb", _safe_open)
     monkeypatch.setattr(_realmedia, "render_bg_plate", _safe_bg)
 
-    shots = (
+    two_col_shots = (
+        S14UnifyOrRepeat,
         S19CloudExists,
         S20CloudQuestion,
+        S51CountingUnits,
         S62NameShrunk,
+        S65NotCosmetic,
         S76ResearchFuture,
+        S80GatewaysUnavailable,
+        S81dLocal,
+        S83NoDisputeMechanism,
+        S91AppWithoutLaw,
         S96DedicatedMinistry,
         S99MarketActivation,
         S112FeasibilityStudy,
         S117PrepareNotPublish,
+    )
+    three_col_shots = (
+        S78ThreeObstacles,
+        S94NoMinisterNoBudget,
+        S121DocumentedFollowUp,
+        S122Verdict,
     )
     cfg = {
         "dry_run": True,
@@ -1576,16 +1657,130 @@ def test_split_divider_icon_row_and_gap_symmetry(monkeypatch, tmp_path):
         "verbosity": "ERROR",
     }
     with manim.tempconfig(cfg):
-        for cls in shots:
+        for cls in two_col_shots:
             sc = cls()
             sc.construct()
             div, r_ic, l_ic = sc.divider, sc.right_icon, sc.left_icon
-            y_diff = abs(r_ic.get_y() - l_ic.get_y())
-            gap_right = r_ic.get_left()[0] - div.get_x()
-            gap_left = div.get_x() - l_ic.get_right()[0]
-            assert y_diff < 1e-3, f"{cls.__name__} icon Y mismatch: {y_diff:.6f}"
-            assert abs(gap_right - gap_left) < 1e-3, (
-                f"{cls.__name__} divider gap mismatch: right={gap_right:.4f} vs left={gap_left:.4f}"
+            assert abs(r_ic.get_y() - l_ic.get_y()) < 1e-3, f"{cls.__name__} icon Y mismatch"
+            gap_r = r_ic.get_left()[0] - div.get_right()[0]
+            gap_l = div.get_left()[0] - l_ic.get_right()[0]
+            assert abs(gap_r - gap_l) < 1e-3, f"{cls.__name__} gap mismatch: {gap_r:.4f} vs {gap_l:.4f}"
+        for cls in three_col_shots:
+            sc = cls()
+            sc.construct()
+            d1, d2 = sc.dividers
+            i1, i2, i3 = sc.row_icons
+            assert abs(i1.get_y() - i2.get_y()) < 1e-3 and abs(i2.get_y() - i3.get_y()) < 1e-3, f"{cls.__name__} Y"
+            g1r, g1l = i1.get_left()[0] - d1.get_right()[0], d1.get_left()[0] - i2.get_right()[0]
+            g2r, g2l = i2.get_left()[0] - d2.get_right()[0], d2.get_left()[0] - i3.get_right()[0]
+            assert max(abs(g1r - g1l), abs(g2r - g2l), abs(g1r - g2r)) < 1e-3, f"{cls.__name__} gaps"
+
+
+def test_wave43a_drivers_outro_focus_kwargs_and_14_chapter_push_budget_simulation():
+    """Wave 43A: verify simplified outro_focus_kwargs tail clamping and zero cue-budget theft
+    across all 14 chapter drivers and all 63 CAMERA_FOCUS_PUSHES entries."""
+    import math
+
+    src = DRIVERS_FILE.read_text(encoding="utf-8")
+    tree = ast.parse(src, filename=str(DRIVERS_FILE))
+
+    # 1. Verify outro_focus_kwargs binds chapter tail via next_shot_end (no budget-disable fallback on tight tails)
+    base_cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "ChapterDriver")
+    outro_fn = next(n for n in base_cls.body if isinstance(n, ast.FunctionDef) and n.name == "outro_focus_kwargs")
+    outro_src = ast.get_source_segment(src, outro_fn) or ""
+    assert 'cfg["next_shot_end"]' in outro_src
+    assert 'cfg["max_budget"]' not in outro_src
+
+    # 2. Extract all 14 chapters' SHOTS, CAMERA_FOCUS_PUSHES, and WORD_CUES
+    word_cues: dict[int, list[tuple[str, str, float]]] = {}
+    chapters: dict[int, dict] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for t in node.targets:
+                m = re.match(r"^CH(\d+)_WORD_CUES$", t.id) if isinstance(t, ast.Name) else None
+                if m:
+                    word_cues[int(m.group(1))] = list(ast.literal_eval(node.value))
+        elif isinstance(node, ast.ClassDef):
+            m = re.match(r"^Chapter(\d+)$", node.name)
+            if not m:
+                continue
+            ch_num = int(m.group(1))
+            ch_info: dict = {"shots": [], "pushes": {}}
+            for stmt in node.body:
+                if not isinstance(stmt, ast.Assign):
+                    continue
+                for t in stmt.targets:
+                    if isinstance(t, ast.Name) and t.id == "SHOTS":
+                        ch_info["shots"] = [
+                            e.attr if isinstance(e, ast.Attribute) else e.id for e in stmt.value.elts
+                        ]
+                    elif isinstance(t, ast.Name) and t.id == "CAMERA_FOCUS_PUSHES":
+                        for k_node, v_node in zip(stmt.value.keys, stmt.value.values):
+                            sname = k_node.value
+                            rt = 0.65
+                            restore = True
+                            if isinstance(v_node, ast.Call):
+                                if len(v_node.args) >= 4 and isinstance(v_node.args[3], ast.Constant):
+                                    rt = float(v_node.args[3].value)
+                                for kw in v_node.keywords:
+                                    if kw.arg == "run_time" and isinstance(kw.value, ast.Constant):
+                                        rt = float(kw.value.value)
+                                    elif kw.arg == "restore" and isinstance(kw.value, ast.Constant):
+                                        restore = bool(kw.value.value)
+                            ch_info["pushes"][sname] = {"run_time": rt, "restore": restore}
+            chapters[ch_num] = ch_info
+
+    assert len(chapters) == 14
+    total_pushes = sum(len(info["pushes"]) for info in chapters.values())
+    assert total_pushes == 63
+
+    # 3. Verify every configured push shot routes through cine() and stays strictly within shot boundaries
+    shot_sources: dict[str, str] = {}
+    for p in sorted(CHAPTERS_DIR.glob("shots*.py")):
+        s_text = p.read_text(encoding="utf-8")
+        for n in ast.parse(s_text, filename=p.name).body:
+            if isinstance(n, ast.ClassDef):
+                shot_sources[n.name] = ast.get_source_segment(s_text, n) or ""
+
+    dt = 1.0 / 30.0
+    cine_tokens = ("cine(", "show_cued(", "show(", "cine_graph_hud(", "cine_linear(", "show_shot(", "cine_cued(", "cine_graph(")
+    for ch_num, info in sorted(chapters.items()):
+        cues = sorted(((k, float(t)) for k, _p, t in word_cues[ch_num]), key=lambda kv: kv[1])
+        for sname, spec in info["pushes"].items():
+            assert sname in info["shots"], f"Ch{ch_num:02d}: push shot {sname} missing from SHOTS"
+            assert any(tok in shot_sources.get(sname, "") for tok in cine_tokens), (
+                f"Ch{ch_num:02d}: push shot {sname} does not route through cine()"
+            )
+            # Simulate shot-local budget resolution against the next shot's cue boundary
+            m_pref = re.match(r"^([sS]\d+[a-z]?)", sname)
+            assert m_pref is not None
+            pref = m_pref.group(1).lower()
+            shot_cue_times = [t for k, t in cues if k.lower().startswith((f"{pref}.", f"{pref}:"))]
+            if not shot_cue_times:
+                continue
+            shot_last_t = max(shot_cue_times)
+            next_shot_cues = [t for k, t in cues if t > shot_last_t + 1e-6 and not k.lower().startswith((f"{pref}.", f"{pref}:"))]
+            if not next_shot_cues:
+                continue
+            next_shot_end = min(next_shot_cues)
+            avail = max(0.0, next_shot_end - shot_last_t)
+            budget_frames = int(math.floor((avail + 1e-9) / dt))
+            req_rt = max(dt, float(spec["run_time"]))
+            req_rest = max(dt, req_rt * 0.75) if spec["restore"] else 0.0
+            req_total = req_rt + req_rest
+            if budget_frames < (2 if spec["restore"] else 1):
+                elapsed = 0.0
+            elif req_total > budget_frames * dt + 1e-9:
+                if spec["restore"]:
+                    pf = max(1, min(budget_frames - 1, int(math.floor(budget_frames * (req_rt / req_total)))))
+                    rf = budget_frames - pf
+                    elapsed = (pf + rf) * dt
+                else:
+                    elapsed = budget_frames * dt
+            else:
+                elapsed = req_total
+            assert shot_last_t + elapsed <= next_shot_end + 1e-6, (
+                f"Ch{ch_num:02d} {sname}: push overran next_shot_end ({shot_last_t + elapsed:.4f} > {next_shot_end:.4f})"
             )
 
 

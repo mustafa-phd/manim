@@ -10,7 +10,6 @@ node framework) with continuous multi-layered Manim animations (`MoveAlongPath`,
 from __future__ import annotations
 
 from functools import partial
-import math
 
 import numpy as np
 from episode_facts import (
@@ -35,7 +34,6 @@ from manim import (
     MoveAlongPath,
     Polygon,
     Prism,
-    Rotate,
     ShowPassingFlash,
     Sphere,
     VGroup,
@@ -138,7 +136,7 @@ class S87SensitiveTransfer(ShotScene):
         hdr = g.header_zone("بيانات حساسة بتطبيق واحد", accent=CORAL, title_size=58)
 
         # RIGHT: True-3D Extruded Data Vault (Prism chassis + gold cap + Cylinder core dial + plinth)
-        vault_plinth = plinth_3d(2.60, CORAL, height=0.16, depth=1.10, tilt_deg=(16, 0))
+        vault_plinth = plinth_3d(2.60, CORAL, height=0.08, depth=0.42, tilt_deg=(16, 0))
         vault_chassis = Prism(dimensions=[2.12, 1.86, 0.80], fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
         vault_rail = Prism(dimensions=[2.20, 0.14, 0.86], fill_color=GOLD, fill_opacity=0.95, stroke_width=0)
         vault_dial = Cylinder(radius=0.50, height=0.20, fill_color=CORAL, fill_opacity=0.92, stroke_width=0)
@@ -183,10 +181,10 @@ class S87SensitiveTransfer(ShotScene):
         packets = VGroup()
         for col in pipe_colors:
             pipe = _mark_lint_ignore(
-                Line(LEFT * 0.56, RIGHT * 0.56, color=col, stroke_width=4.0, stroke_opacity=0.78)
+                Line(LEFT * 0.92, RIGHT * 0.92, color=col, stroke_width=2.4, stroke_opacity=0.82)
             )
             tip = _mark_lint_ignore(
-                Arrow(LEFT * 0.16, RIGHT * 0.22, buff=0, color=col, stroke_width=4.0, max_tip_length_to_length_ratio=0.55)
+                Arrow(LEFT * 0.16, RIGHT * 0.22, buff=0, color=col, stroke_width=2.4, max_tip_length_to_length_ratio=0.55)
             )
             tip.align_to(pipe, RIGHT)
             pkt = _mark_lint_ignore(Dot(pipe.get_center(), radius=0.09, color=CREAM))
@@ -202,13 +200,14 @@ class S87SensitiveTransfer(ShotScene):
                 ("سيبرانية — حماية", SKY),
                 ("مواطنين — سجلات", GOLD),
             ],
-            max_width=5.58,
-            size=SIZE.body,
+            max_width=6.10,
+            size=40,
             item_buff=0.48,
         )
 
-        body = rtl_row(vault_col, pipes_stack, streams, buff=0.24)
-        g.place_in_body(body, header_mob=hdr, gap=0.38)
+        body = rtl_row(vault_col, pipes_stack, streams, buff=0.46)
+        streams.match_y(vault_3d)
+        g.place_in_body(body, header_mob=hdr, gap=0.34)
         fg_pkts = VGroup()
         for idx, (col, row_m) in enumerate(zip(pipe_colors, streams.rows)):
             pipes_stack[idx].match_y(row_m)
@@ -274,6 +273,7 @@ class S88FearNotTransfer(ShotScene):
             "datacenter.jpg",
             darken=0.40,
             tint=0.54,
+            zoom=2.0,
             blur=3,
             scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.54)),
             z_index=-10,
@@ -285,8 +285,8 @@ class S88FearNotTransfer(ShotScene):
         law_gauge = radial_gauge_3d(
             0.0,
             outer_radius=1.50,
-            inner_radius=1.06,
-            depth=0.38,
+            inner_radius=1.36,
+            depth=0.14,
             color=CORAL,
             center_label=DATA_CENTER_OUTAGE_TARGET_PCT,
             subtitle="قانون عام",
@@ -295,23 +295,30 @@ class S88FearNotTransfer(ShotScene):
             subtitle_weight="Regular",
             tilt_deg=(16, 0),
         )
-        gauge_plinth = plinth_3d(2.65, CORAL, height=0.14, depth=0.44, tilt_deg=(16, 0))
+        gauge_plinth = plinth_3d(2.65, CORAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
         right_rig = _centered_stack(law_gauge, gauge_plinth, buff=0.14)
 
         # LEFT: Concrete security-status meters (sectoral partial vs general law 0%)
         sec_title = _editorial_line("ضوابط قطاعية", TEAL, max_width=5.75, size=SIZE.card_title, color=C.TEAL_LIGHT)
-        sec_meter = _mini_meter(0.38, TEAL, width=5.40, height=0.16)
+        sec_meter = _mini_meter(0.38, TEAL, width=5.40, height=0.09)
         sec_sub = ar_title("نظام التجارة فقط", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
         pt1 = rtl_stack(sec_title, sec_meter, sec_sub, buff=0.16, aligned_edge=RIGHT)
 
         gen_title = _editorial_line("بلا قانون عام", CORAL, max_width=5.75, size=SIZE.card_title, color="#FFD6DE")
-        gen_meter = _mini_meter(0.04, CORAL, width=5.40, height=0.16)
+        gen_meter = _mini_meter(0.04, CORAL, width=5.40, height=0.09)
         gen_sub = ar_title("ولا جهة رقابة مختصة", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
         pt2 = rtl_stack(gen_title, gen_meter, gen_sub, buff=0.16, aligned_edge=RIGHT)
 
         left_stack = rtl_stack(pt1, pt2, buff=0.38, aligned_edge=RIGHT)
         divider = _v_divider(height=max(right_rig.height, left_stack.height), color=GOLD, opacity=0.45)
-        body = split_columns(right_rig, left_stack, buff=0.48, aligned_edge=ORIGIN, divider=divider)
+        body = split_columns(
+            right_rig,
+            left_stack,
+            buff=0.48,
+            aligned_edge=ORIGIN,
+            divider=divider,
+            align_y_target=law_gauge.ring,
+        )
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -380,9 +387,9 @@ class S89WhoSeesData(ShotScene):
 
         beam_cone = _mark_lint_ignore(
             Polygon(
-                [0.0, 0.72, 0.0],
-                [-1.12, -0.72, 0.0],
-                [1.12, -0.72, 0.0],
+                [0.0, 0.78, 0.0],
+                [-1.34, -0.78, 0.0],
+                [1.34, -0.78, 0.0],
                 fill_color=CORAL,
                 fill_opacity=0.22,
                 stroke_color=CORAL,
@@ -390,28 +397,28 @@ class S89WhoSeesData(ShotScene):
                 stroke_opacity=0.72,
             )
         )
-        scan_line = _mark_lint_ignore(Line(UP * 0.68, DOWN * 0.68, color=GOLD, stroke_width=3.0))
+        scan_line = _mark_lint_ignore(Line(UP * 0.74, DOWN * 0.74, color=GOLD, stroke_width=3.0))
         probe_dot = _mark_lint_ignore(Dot(np.array([0.0, 0.0, 0.0]), radius=0.10, color=CREAM))
         probe_dot.set_stroke(CORAL, width=3.0)
         beam_mid = VGroup(beam_cone, scan_line, probe_dot)
 
         # 3-tier stacked 3D database cylinder tower atop plinth
-        db_plinth = plinth_3d(2.35, GOLD, height=0.14, depth=0.65, tilt_deg=(16, 0))
+        db_plinth = plinth_3d(2.85, GOLD, height=0.07, depth=0.30, tilt_deg=(16, 0))
         db_drums = Group()
         for col in (GOLD, SKY, TEAL):
-            drum = Cylinder(radius=0.72, height=0.24, fill_color=col, fill_opacity=0.92, stroke_width=0)
+            drum = Cylinder(radius=0.86, height=0.28, fill_color=col, fill_opacity=0.92, stroke_width=0)
             drum.set_shade_in_3d(False)
             _apply_tilt(drum, (22, 0))
             db_drums.add(drum)
-        db_drums.arrange(UP, buff=0.06)
+        db_drums.arrange(UP, buff=0.07)
         db_drums.next_to(db_plinth, UP, buff=0.02).match_x(db_plinth)
         db_tower = Group(db_plinth, db_drums)
         frame_3d_safe(db_tower)
         _mark_lint_ignore(db_tower)
 
-        eye_diagram = _centered_stack(lens_grp, beam_mid, db_tower, buff=0.10)
-        if eye_diagram.height > 3.95:
-            eye_diagram.scale_to_fit_height(3.95)
+        eye_diagram = _centered_stack(lens_grp, beam_mid, db_tower, buff=0.12)
+        if eye_diagram.height > 4.65:
+            eye_diagram.scale_to_fit_height(4.65)
 
         # LEFT (Secondary): 3 sharp oversight questions with crisp right-edge accent rules
         q_list = _editorial_list(
@@ -420,13 +427,13 @@ class S89WhoSeesData(ShotScene):
                 ("ليش يطّلع عليها؟", SKY),
                 ("منو يتحاسب إذا تسربت؟", CORAL),
             ],
-            max_width=6.60,
-            size=SIZE.body,
-            item_buff=0.52,
+            max_width=6.80,
+            size=42,
+            item_buff=0.58,
         )
         divider = _v_divider(height=max(eye_diagram.height, q_list.height), color=GOLD, opacity=0.50)
-        body = rtl_row(eye_diagram, divider, q_list, buff=0.48)
-        g.place_in_body(body, header_mob=hdr, gap=0.36)
+        body = rtl_row(eye_diagram, divider, q_list, buff=1.42)
+        g.place_in_body(body, header_mob=hdr, gap=0.32)
         cine(
             self,
             p,
@@ -480,66 +487,82 @@ class S90OneRoofOneApp(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("التطبيق الموحد للهوية", accent=TEAL, title_size=60)
 
-        # LEFT: Unified tall (~9:19.5) IraqPass smartphone UI mockup atop 3D pedestal plinth
+        # RIGHT (Primary / Hero in RTL): Commanding tall (~9:19.5) عراق باس smartphone mockup atop 3D pedestal plinth
         phone = _build_iraq_pass_phone(
-            width=2.24,
-            height=4.56,
+            width=2.40,
+            height=4.88,
             accent=TEAL,
             status_color=TEAL,
-            title_text=None,
+            title_text="عراق باس",
+            title_size=34,
             sub_text=None,
+            emblem_text="؟",
+            show_scan_arc=False,
             show_qr=False,
             show_chip=False,
             show_bars=False,
             show_app_grid=True,
+            app_icons=(
+                ("grid-fill", C.TEAL),
+                ("passport-fill", C.SKY_LIGHT),
+                ("wallet2", C.GOLD),
+                ("heart-pulse-fill", C.CORAL),
+                ("person-vcard-fill", C.TEAL_LIGHT),
+                ("file-earmark-text-fill", C.GOLD_LIGHT),
+                ("building-fill", C.SKY_LIGHT),
+                ("qr-code-scan", C.TEAL),
+                ("gear-fill", C.CREAM),
+            ),
             show_dock=True,
             show_status_chrome=True,
         )
-        phone_plinth = plinth_3d(2.55, TEAL, height=0.14, depth=0.44, tilt_deg=(16, 0))
-        phone_rig = _centered_stack(phone, phone_plinth, buff=0.10)
+        phone_plinth = plinth_3d(2.60, TEAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
+        phone_rig = _centered_stack(phone, phone_plinth, buff=0.06)
 
-        # CENTER: 3 animated stream feed connectors into the phone
+        # CENTER: 3 animated stream feed conduits flowing from LEFT sources into the RIGHT عراق باس phone
         stream_colors = (TEAL, SKY, CORAL)
         conduits = VGroup()
         pkts = VGroup()
         for col in stream_colors:
-            ln = _mark_lint_ignore(Line(RIGHT * 0.36, LEFT * 0.36, color=col, stroke_width=3.6, stroke_opacity=0.80))
+            ln = _mark_lint_ignore(Line(LEFT * 0.68, RIGHT * 0.68, color=col, stroke_width=2.4, stroke_opacity=0.84))
             pk = _mark_lint_ignore(Dot(ln.get_center(), radius=0.085, color=CREAM))
             pk.set_stroke(col, width=3.0)
             conduits.add(ln)
             pkts.add(pk)
         feed_stack = VGroup(*[VGroup(conduits[i], pkts[i]) for i in range(3)]).arrange(DOWN, buff=0.92)
 
-        # RIGHT (Primary / Beginning in RTL): English IraqPass brand lockup + 3 crisp single-line features
+        # LEFT (Secondary): Bold Arabic عراق باس lockup + 3 crisp single-line features
         ip_lbl = ar_title(
-            "IraqPass",
+            "عراق باس",
             size=SIZE.card_title,
             color=C.TEAL_LIGHT,
-            max_width=4.20,
+            max_width=5.80,
             alignment="RIGHT",
             strict_single_line=True,
-            allow_latin=True,
         )
         points = _editorial_list(
             [
-                ("هوية رقمية موحدة", TEAL, "fingerprint"),
+                ("هوية رقمية موحدة", TEAL, "person-vcard-fill"),
                 ("بيانات جغرافية وسيبرانية", SKY, "database-fill"),
                 ("تجميع يسبق القانون", CORAL, "shield-fill-exclamation"),
             ],
-            max_width=7.15,
-            size=SIZE.body,
-            item_buff=0.40,
+            max_width=6.20,
+            size=40,
+            item_buff=0.46,
         )
-        right_col = rtl_stack(ip_lbl, points, buff=0.28, aligned_edge=RIGHT)
-        body = rtl_row(right_col, feed_stack, phone_rig, buff=0.22)
-        g.place_in_body(body, header_mob=hdr, gap=0.28)
+        left_col = rtl_stack(ip_lbl, points, buff=0.32, aligned_edge=RIGHT)
+        body = rtl_row(phone_rig, feed_stack, left_col, buff=0.46)
+        left_col.match_y(phone)
+        feed_stack.match_y(phone)
+        g.place_in_body(body, header_mob=hdr, gap=0.22)
         cine(
             self,
             p,
             hdr,
-            [(ip_lbl, "pop")] + [(r, "rise") for r in points.rows] + [(feed_stack, "create"), (phone_rig, "grow")],
+            [(phone_rig, "grow"), (feed_stack, "create"), (ip_lbl, "pop")] + [(r, "rise") for r in points.rows],
             fg_motion=[
                 ("float", phone, {"amp": 0.03, "freq": 1.5}),
+                ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
                 ("pulse", feed_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
             ],
             **_hdr_kw(g, hdr),
@@ -551,7 +574,7 @@ class S90OneRoofOneApp(ShotScene):
             lambda: [
                 (
                     [
-                        Rotate(phone.scan_arc, angle=math.pi * 1.25),
+                        Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD),
                         LaggedStart(*[MoveAlongPath(pkts[i], conduits[i]) for i in range(3)], lag_ratio=0.18),
                     ],
                     1.20,
@@ -559,8 +582,7 @@ class S90OneRoofOneApp(ShotScene):
                 ),
                 (
                     [
-                        Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD),
-                        Rotate(phone.scan_arc, angle=math.pi * 0.75),
+                        Indicate(phone.bio_ring, scale_factor=1.10, color=TEAL),
                     ],
                     0.90,
                     EASE.standard,
@@ -585,13 +607,14 @@ class S91AppWithoutLaw(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("تطبيق موعود… قانون غائب", accent=CORAL, title_size=60)
 
-        # RIGHT: Unified tall (~9:19.5) IraqPass smartphone mockup atop 3D pedestal plinth
+        # RIGHT (Primary / Hero in RTL): Large commanding (~9:19.5) عراق باس smartphone mockup atop slim 3D plinth
         phone = _build_iraq_pass_phone(
-            width=2.04,
-            height=4.16,
+            width=2.48,
+            height=5.06,
             accent=C.TEAL_LIGHT,
             status_color=TEAL,
-            title_text=None,
+            title_text="عراق باس",
+            title_size=34,
             sub_text=None,
             emblem_text="؟",
             show_scan_arc=False,
@@ -613,21 +636,12 @@ class S91AppWithoutLaw(ShotScene):
             show_dock=True,
             show_status_chrome=True,
         )
-        phone_plinth = plinth_3d(2.38, TEAL, height=0.14, depth=0.42, tilt_deg=(16, 0))
-        r_ttl = ar_title(
-            "IraqPass",
-            size=SIZE.card_title,
-            color=C.TEAL_LIGHT,
-            max_width=3.80,
-            alignment="CENTER",
-            strict_single_line=True,
-            allow_latin=True,
-        )
-        right_col = _centered_stack(phone, phone_plinth, r_ttl, buff=0.14)
+        phone_plinth = plinth_3d(2.68, TEAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
+        right_col = _centered_stack(phone, phone_plinth, buff=0.08)
 
-        # LEFT: Concrete true-3D unwritten legal statute dossier + missing shield + crisp single-line facts
+        # LEFT (Secondary): Concrete true-3D unwritten legal statute dossier + missing shield + crisp single-line facts
         statute_doc = dossier_3d(
-            width=1.46,
+            width=1.78,
             cover_color=C.SURFACE_DEEP,
             page_color=C.CREAM,
             accent=CORAL,
@@ -636,14 +650,14 @@ class S91AppWithoutLaw(ShotScene):
             bg=C.BG,
         )
         _mark_lint_ignore(statute_doc)
-        missing_shield = _direct_icon("shield-slash-fill", CORAL, height=0.88, bg=C.BG)
-        book_plinth = plinth_3d(3.10, CORAL, height=0.14, depth=0.44, tilt_deg=(16, 0))
-        book_top = rtl_row(statute_doc, missing_shield, buff=0.42)
-        book = _centered_stack(book_top, book_plinth, buff=0.12)
+        missing_shield = _direct_icon("shield-slash-fill", CORAL, height=1.10, bg=C.BG)
+        book_plinth = plinth_3d(5.10, CORAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
+        book_top = rtl_row(statute_doc, missing_shield, buff=0.86)
+        book = _centered_stack(book_top, book_plinth, buff=0.14)
 
         l_ttl = fit_arabic_text(
             "قانون غائب",
-            max_width=5.10,
+            max_width=6.80,
             size=SIZE.card_title,
             color="#FFD6DE",
             bg=C.BG,
@@ -651,14 +665,17 @@ class S91AppWithoutLaw(ShotScene):
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        l1 = _editorial_line("بلا قانون بيانات نافذ", CORAL, max_width=5.65, size=SIZE.body)
-        l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=5.65, size=SIZE.body)
-        left_col = rtl_stack(book, l_ttl, l1, l2, buff=0.20, aligned_edge=RIGHT)
+        l1 = _editorial_line("بلا قانون بيانات نافذ", CORAL, max_width=6.80, size=42)
+        l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=6.80, size=42)
+        left_col = rtl_stack(book, l_ttl, l1, l2, buff=0.24, aligned_edge=RIGHT)
 
-        # CENTER: Clean contrast divider vertically centered with both columns
+        # CENTER: Clean contrast divider spanning the full 80% safe canvas with exact symmetric gaps
         vs_div = _v_divider(height=max(right_col.height, left_col.height), color=CORAL, opacity=0.55)
-        body = split_columns(right_col, left_col, buff=0.56, aligned_edge=ORIGIN, divider=vs_div)
-        g.place_in_body(body, header_mob=hdr, gap=0.32)
+        body = split_columns(right_col, left_col, buff=1.35, aligned_edge=ORIGIN, divider=vs_div)
+        g.place_in_body(body, header_mob=hdr, gap=0.22)
+        self.divider = vs_div
+        self.right_icon = right_col
+        self.left_icon = left_col
         cine(
             self,
             p,
@@ -707,8 +724,8 @@ class S92NoDate(ShotScene):
         deadline_gauge = radial_gauge_3d(
             0.0,
             outer_radius=1.52,
-            inner_radius=1.08,
-            depth=0.38,
+            inner_radius=1.38,
+            depth=0.14,
             color=CORAL,
             center_label=DATA_CENTER_OUTAGE_TARGET_PCT,
             subtitle="الإقرار الآن",
@@ -717,7 +734,7 @@ class S92NoDate(ShotScene):
             subtitle_weight="Regular",
             tilt_deg=(16, 0),
         )
-        gauge_plinth = plinth_3d(2.70, CORAL, height=0.14, depth=0.44, tilt_deg=(16, 0))
+        gauge_plinth = plinth_3d(2.70, CORAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
         right_rig = _centered_stack(deadline_gauge, gauge_plinth, buff=0.14)
 
         zero_num = bignum("0", size=84, color="#FFD6DE", bg=C.BG)
@@ -731,7 +748,8 @@ class S92NoDate(ShotScene):
             is_percent=True,
             color=CORAL,
             width=5.80,
-            height=0.26,
+            height=0.10,
+            depth=0.08,
             label_size=SIZE.body,
             label_weight="Regular",
         )
@@ -841,7 +859,7 @@ class S92bDataGovernance(ShotScene):
         gov_pkt = _mark_lint_ignore(Dot(l12.get_center(), radius=0.08, color=CREAM))
         gov_pkt.set_stroke(GOLD, width=2.5)
         gov_row = rtl_row(n1, VGroup(l12, gov_pkt), n2, l23, n3, buff=0.14)
-        gov_plinth = plinth_3d(5.20, GOLD, height=0.10, depth=0.32, fill_opacity=0.72, tilt_deg=(16, 0))
+        gov_plinth = plinth_3d(5.20, GOLD, height=0.07, depth=0.22, fill_opacity=0.72, tilt_deg=(16, 0))
         gov_diagram = _centered_stack(gov_row, gov_plinth, buff=0.10)
 
         pt1 = _editorial_line(DATA_GOVERNANCE_FRAMEWORK_AR, SKY, max_width=6.35, size=SIZE.body, color=CREAM)

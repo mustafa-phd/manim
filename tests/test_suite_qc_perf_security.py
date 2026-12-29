@@ -1289,7 +1289,16 @@ def test_experimental_codecs_jxl_avif_audio_readiness_and_ttml10_qc(tmp_path):
 
     codec_caps = qc_local.detect_experimental_video_codecs()
     assert codec_caps["hevc_main"]["encoder"] == "libx265"
-    assert set(codec_caps.keys()) == {"hevc_main", "youtube_fallback_chain", "youtube_optional_mezzanine", "facebook_canonical_codec"}
+    assert set(codec_caps.keys()) == {
+        "ok",
+        "status",
+        "ffmpeg_available",
+        "violations",
+        "hevc_main",
+        "youtube_fallback_chain",
+        "youtube_optional_mezzanine",
+        "facebook_canonical_codec",
+    }
     assert codec_caps["youtube_fallback_chain"] == ("libx265",) and codec_caps["facebook_canonical_codec"] == "libx264"
 
     audio_st = {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "duration": "2.0"}
@@ -1385,10 +1394,12 @@ def test_security_svg_and_64mp_decompression_bomb_cap(tmp_path: Path, pil_image)
 
 def test_wired_standards_readiness_and_export_hvc1_xpsnr_c2pa():
     """Wired check_standards_readiness and evaluate_export_media hvc1/SDR/XPSNR/C2PA enforcement."""
-    assert "ITU-R BS.1770-6" in qc_local.AUDIO_LOUDNESS_STANDARDS
+    assert qc_local.AUDIO_LOUDNESS_STANDARDS == ("ITU-R BS.1770-6", "EBU R128")
+    assert "ITU-R BS.1770-5" not in qc_local.AUDIO_LOUDNESS_STANDARDS
     assert qc_local.EXPORT_QC_PROFILES["youtube-8k60"]["codec_tag_string"] == "hvc1"
     std_rep = qc_local.check_standards_readiness(repo_root=REPO_ROOT)
     assert std_rep["ok"] is True and std_rep["wcag_3_0"]["ok"] is True and std_rep["color_management"]["ok"] is True
+    assert std_rep["iso_9241_ergonomics"]["ok"] is True
     assert std_rep["video_codecs"]["hevc_main"]["encoder"] == "libx265"
     assert std_rep["video_codecs"]["hevc_main"]["profile"] == "Main" and std_rep["video_codecs"]["hevc_main"]["pix_fmt"] == "yuv420p"
     assert std_rep["audio_codecs"]["mandatory_delivery_codec"] == "AAC-LC 48 kHz"
@@ -1904,7 +1915,7 @@ def test_progress_bar_rtl_enforces_single_line_labels():
     with pytest.raises(LayoutOverflowError):
         progress_bar_rtl("الأنظمة الأساسية", 0.605, value_text="60.5", width=3.80, label_size=38)
     with pytest.raises(LayoutOverflowError):
-        progress_bar_rtl("مقابل المليار", 0.84, value_text="840 مليون", width=4.40, label_size=38)
+        progress_bar_rtl("مقابل المليار", 0.84, value_text="840 مليون", width=3.60, label_size=38)
     assert progress_bar_rtl("الأنظمة الأساسية", 0.605, value_text="60.5", width=6.40, label_size=38) is not None
     assert progress_bar_rtl("مقابل المليار", 0.84, value_text="840 مليون", width=6.55, label_size=38) is not None
 
@@ -2076,6 +2087,94 @@ def test_chapter_scoped_driver_word_cues_order_and_drift(tmp_path: Path):
     assert bad_cues["ok"] is False and ("c1" in bad_cues_str or "c2" in bad_cues_str) and "c3" in bad_cues_str
 
 
+def test_driver_word_cues_semantic_contiguity_order_and_filler_caps(tmp_path: Path):
+    """_audit_driver_word_cues enforces shot-prefix contiguity, SHOTS order parity, filler caps, and token spans."""
+    import json
+
+    cue_ep = tmp_path / "videos" / "sem_demo"
+    (cue_ep / "chapters").mkdir(parents=True)
+    words = [f"كلمة{i}" for i in range(160)]
+    text = " ".join(words)
+    (cue_ep / "script.txt").write_text(text + "\n", encoding="utf-8")
+    (cue_ep / "script_segments.json").write_text(
+        json.dumps({"segments": [{"segment_id": "seg_0001", "chapter": 1, "ar": text}]}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    # Positive: contiguous prefixes matching Chapter01.SHOTS, <= 4 consecutive fillers, bounded span
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s01.plate", "كلمة0", 0.0),\n'
+        '    ("s01.out", "كلمة10", 2.0),\n'
+        '    ("s02.plate", "كلمة20", 4.0),\n'
+        '    ("s02.out", "كلمة30", 6.0),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook, _s01.S02NoLaw)\n',
+        encoding="utf-8",
+    )
+    ok_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert ok_res["ok"] is True and not ok_res["violations"]
+
+    # Negative 1: interleaved shot key (s04.unit inside s01.*)
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s01.plate", "كلمة0", 0.0),\n'
+        '    ("s04.unit", "كلمة5", 1.0),\n'
+        '    ("s01.out", "كلمة10", 2.0),\n'
+        '    ("s04.out", "كلمة20", 4.0),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook, _s01.S04SecondAfterOil)\n',
+        encoding="utf-8",
+    )
+    inter_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert inter_res["ok"] is False and any("interleaved" in v for v in inter_res["violations"])
+
+    # Negative 2: misordered Chapter01.SHOTS vs cue prefixes
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s02.plate", "كلمة0", 0.0),\n'
+        '    ("s01.plate", "كلمة10", 2.0),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook, _s01.S02NoLaw)\n',
+        encoding="utf-8",
+    )
+    order_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert order_res["ok"] is False and any("does not match" in v for v in order_res["violations"])
+
+    # Negative 3: oversized consecutive filler lead/beat cues (> 4)
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s01.lead1", "كلمة0", 0.0),\n'
+        '    ("s01.lead2", "كلمة2", 0.5),\n'
+        '    ("s01.lead3", "كلمة4", 1.0),\n'
+        '    ("s01.lead4", "كلمة6", 1.5),\n'
+        '    ("s01.lead5", "كلمة8", 2.0),\n'
+        '    ("s01.out", "كلمة10", 2.5),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook,)\n',
+        encoding="utf-8",
+    )
+    filler_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert filler_res["ok"] is False and any("filler" in v for v in filler_res["violations"])
+
+    # Negative 4: oversized single-shot token span (> 125 tokens)
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s01.plate", "كلمة0", 0.0),\n'
+        '    ("s01.out", "كلمة140", 30.0),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook,)\n',
+        encoding="utf-8",
+    )
+    span_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert span_res["ok"] is False and any("token cap" in v for v in span_res["violations"])
+
+
 def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Unified export profile registry in common.py and active SDR VMAF & XPSNR runners."""
     import json
@@ -2097,7 +2196,7 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monk
 
     assert not hasattr(qc_local, "HDR_VMAF_4K_MODEL") and not hasattr(qc_local, "HDR_VMAF_MOBILE_MODEL")
     assert qc_local.SDR_VMAF_HD_MODEL == "vmaf_v0.6.1neg"
-    assert qc_local.SDR_VMAF_4K_MODEL == "vmaf_4k_v0.6.1neg"
+    assert qc_local.SDR_VMAF_4K_MODEL == "vmaf_4k_v0.6.1"
     dist_sdr, ref_sdr = tmp_path / "dist_sdr.mp4", tmp_path / "ref_sdr.mp4"
     dist_sdr.write_bytes(b"sdr")
     ref_sdr.write_bytes(b"ref")
@@ -2118,8 +2217,8 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monk
     assert "libvmaf=model=version=vmaf_v0.6.1neg:log_fmt=json:" in captured_vmaf_cmds[0][captured_vmaf_cmds[0].index("-lavfi") + 1]
 
     sdr_4k = qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model="sdr_4k", phone_model=True)
-    assert sdr_4k["models"] == ["vmaf_4k_v0.6.1neg"] and sdr_4k["phone_model"] is True
-    assert "libvmaf=model=version=vmaf_4k_v0.6.1neg:enable_transform=true:log_fmt=json:" in captured_vmaf_cmds[1][captured_vmaf_cmds[1].index("-lavfi") + 1]
+    assert sdr_4k["models"] == ["vmaf_4k_v0.6.1"] and sdr_4k["phone_model"] is True
+    assert "libvmaf=model=version=vmaf_4k_v0.6.1:enable_transform=true:log_fmt=json:" in captured_vmaf_cmds[1][captured_vmaf_cmds[1].index("-lavfi") + 1]
 
     custom_model_path = str(tmp_path / "custom_vmaf.json")
     qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model=custom_model_path)
@@ -2723,9 +2822,14 @@ def test_channel_branding_hero_title_font_weight_guard(tmp_path: Path, monkeypat
     assert any("Hero title weight regression" in v for v in thin_res["violations"])
 
     # 2b. Negative-injection test: Regular-weight #editorialPillarsText Alif path (stem/height=0.1435) fails QC
+    def _thin_alif_repl(m: re.Match[str]) -> str:
+        y0, x1, y1 = float(m.group(2)), float(m.group(3)), float(m.group(4))
+        thin_x0 = round(x1 - abs(y1 - y0) * 0.1435, 2)
+        return f"{m.group(1)}M{thin_x0:.2f} {y0:.2f}H{x1:.2f}V{y1:.2f}H{thin_x0:.2f}Z{m.group(5)}"
+
     thin_pillars_text, p_count = re.subn(
-        r'(<path\s+d=")M1079\.\d{2} 499\.54H1086\.00V531\.46H1079\.\d{2}Z(")',
-        r"\g<1>M1081.42 499.54H1086.00V531.46H1081.42Z\2",
+        r'(<path\s+d=")M1079\.\d{2} (\d+\.\d{2})H(1086\.00)V(\d+\.\d{2})H1079\.\d{2}Z(")',
+        _thin_alif_repl,
         fb_src,
         count=1,
     )
@@ -2844,6 +2948,83 @@ def test_channel_branding_hero_title_font_weight_guard(tmp_path: Path, monkeypat
         assert calls.get("hb_variations") == {"wght": 900.0}
         assert calls.get("instancer_limits") == {"wght": 900.0}
     arabic_mod.resolve_kufi_font_path.cache_clear()
+
+
+def test_channel_branding_banner_pillar_baseline_and_dot_alignment(tmp_path: Path):
+    """Verify channel-aligned banner pillars share one baseline and centered .pillarDot circles, and drift fails QC."""
+    import importlib.util
+    import re
+    from pipeline import brand_assets
+
+    # 1. Verify channel-aligned pillar labels (no legacy off-topic or forbidden non-tech terms)
+    assert len(brand_assets.BRAND_PILLARS_AR) == 3
+    for old_off_topic in ("الذكاء الاصطناعي", "البرمجة", "الأمن السيبراني"):
+        assert old_off_topic not in brand_assets.BRAND_PILLARS_AR
+    for forbidden in brand_assets.BRAND_FORBIDDEN_BANNER_TOPICS_AR:
+        assert forbidden not in brand_assets.BRAND_PILLARS_LABEL_AR
+
+    # 2. Positive checks on canonical YouTube and Facebook banner SVGs
+    for plat, fname in (("youtube", "banner_youtube.svg"), ("facebook", "banner_facebook.svg")):
+        res = brand_assets.brand_audit_banner_safe_zones(REPO_ROOT / "assets" / "brand" / fname, plat)
+        assert res["ok"] is True, (plat, res["violations"])
+        align = res["pillars_alignment"]
+        assert len(align["pillar_baselines"]) == 3
+        assert align["baseline_drift_px"] is not None
+        assert align["baseline_drift_px"] <= brand_assets.BANNER_PILLARS_MAX_BASELINE_DRIFT_PX, (plat, align)
+        assert align["max_dot_offset_px"] is not None
+        assert align["max_dot_offset_px"] <= brand_assets.BANNER_PILLARS_MAX_DOT_OFFSET_PX, (plat, align)
+
+    fb_src = (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
+
+    # 3. Negative-injection test: shift all Alif paths in the last pillar down by +3.5px -> baseline drift fails QC
+    parts = fb_src.split('class="pillarDot"')
+    assert len(parts) == 3
+
+    def _shift_alif_down(m: re.Match[str]) -> str:
+        x0, y0, x1, y1, x2 = (float(m.group(i)) for i in range(2, 7))
+        return f"{m.group(1)}M{x0:.2f} {y0 + 3.5:.2f}H{x1:.2f}V{y1 + 3.5:.2f}H{x2:.2f}Z{m.group(7)}"
+
+    alif_pat = r'(<path\s+d=")M(\d+\.\d{2}) (\d+\.\d{2})H(\d+\.\d{2})V(\d+\.\d{2})H(\d+\.\d{2})Z(")'
+    drifted_last, d_count = re.subn(alif_pat, _shift_alif_down, parts[2])
+    assert d_count >= 1
+    drifted_fb = tmp_path / "banner_facebook_drifted.svg"
+    drifted_fb.write_text('class="pillarDot"'.join([parts[0], parts[1], drifted_last]), encoding="utf-8")
+    drifted_res = brand_assets.brand_audit_banner_safe_zones(drifted_fb, "facebook")
+    assert drifted_res["ok"] is False
+    assert drifted_res["pillars_alignment"]["baseline_drift_px"] >= 3.0
+    assert any("Pillar baseline drift" in v for v in drifted_res["violations"])
+
+    # 4. Negative-injection test: shift .pillarDot circles downward by +6.5px -> dot misalignment fails QC
+    low_dot_svg, dot_count = re.subn(
+        r'(<circle\s+class="pillarDot"\s+cx="[^"]+"\s+cy=")([^"]+)(")',
+        lambda m: f"{m.group(1)}{float(m.group(2)) + 6.5:.2f}{m.group(3)}",
+        fb_src,
+    )
+    assert dot_count == 2
+    low_dot_fb = tmp_path / "banner_facebook_low_dot.svg"
+    low_dot_fb.write_text(low_dot_svg, encoding="utf-8")
+    low_dot_res = brand_assets.brand_audit_banner_safe_zones(low_dot_fb, "facebook")
+    assert low_dot_res["ok"] is False
+    assert low_dot_res["pillars_alignment"]["max_dot_offset_px"] >= 6.0
+    assert any("Pillar dot misalignment" in v for v in low_dot_res["violations"])
+
+    # 5. Negative-injection test: missing vertical Alif in a pillar group fails loudly instead of silently skipping
+    no_alif_last, rm_count = re.subn(alif_pat, "", parts[2])
+    assert rm_count >= 1
+    no_alif_fb = tmp_path / "banner_facebook_no_alif.svg"
+    no_alif_fb.write_text('class="pillarDot"'.join([parts[0], parts[1], no_alif_last]), encoding="utf-8")
+    no_alif_res = brand_assets.brand_audit_banner_safe_zones(no_alif_fb, "facebook")
+    assert no_alif_res["ok"] is False
+    assert any("Pillar baseline audit failed" in v for v in no_alif_res["violations"])
+
+    # 6. Direct baseline_y unit check on brand_shape_arabic_to_svg_paths (when shaping deps are installed)
+    if importlib.util.find_spec("uharfbuzz") and importlib.util.find_spec("fontTools"):
+        p_a, _ = brand_assets.brand_shape_arabic_to_svg_paths("الدفع الإلكتروني", font_weight="Bold", font_size=42.0, baseline_y=500.0)
+        p_b, _ = brand_assets.brand_shape_arabic_to_svg_paths("المنصات", font_weight="Bold", font_size=42.0, baseline_y=500.0)
+        y_bots_a = [r[3] for d in p_a if (r := brand_assets._brand_parse_alif_rect(d)) is not None]
+        y_bots_b = [r[3] for d in p_b if (r := brand_assets._brand_parse_alif_rect(d)) is not None]
+        assert y_bots_a and y_bots_b
+        assert abs(y_bots_a[0] - y_bots_b[0]) <= 0.05
 
 
 def test_final_sweep_smartphone_decimal_bignum_width_and_hierarchy_ast_guards(tmp_path):
@@ -4009,23 +4190,32 @@ def test_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
     live_ast = qc_local.audit_static_scene_and_rtl_ast(repo_root=REPO_ROOT)
     assert live_ast["ok"] is True and live_ast["violations"] == [], live_ast["violations"]
 
-    # 3. audit_episode_editorial_and_bidi_hygiene: rejects Arabic IraqPass (عراق باس) and Commercis (كوميرس)
-    #    across chapters, scripts, and captions
+    # 3. audit_episode_editorial_and_bidi_hygiene: rejects English IraqPass on screen/AR captions and Commercis (كوميرس),
+    #    while accepting canonical Arabic 'عراق باس'
     syn_ed = tmp_path / "videos" / "syn-brand"
     (syn_ed / "chapters").mkdir(parents=True)
     (syn_ed / "captions").mkdir(parents=True)
     (syn_ed / "chapters" / "shots01_brand.py").write_text(
-        'class S01Brand(ShotScene):\n    A = "تطبيق عراق باس وشركة كوميرس البريطانية"\n',
+        'class S01Brand(ShotScene):\n    A = "تطبيق IraqPass وشركة كوميرس البريطانية"\n',
         encoding="utf-8",
     )
-    (syn_ed / "script.txt").write_text("إطلاق تطبيق عراق باس ومذكرة كوميرسيس\n", encoding="utf-8")
-    (syn_ed / "captions" / "captions.ar.srt").write_text("1\n00:00:00,000 --> 00:00:02,000\nعراق باس مع كوميرس\n", encoding="utf-8")
+    (syn_ed / "script.txt").write_text("إطلاق تطبيق IraqPass ومذكرة كوميرسيس\n", encoding="utf-8")
+    (syn_ed / "captions" / "captions.ar.srt").write_text("1\n00:00:00,000 --> 00:00:02,000\nIraqPass مع كوميرس\n", encoding="utf-8")
     bad_brand = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ed, repo_root=tmp_path)
     assert bad_brand["ok"] is False
     jb = "\n".join(bad_brand["violations"])
-    assert "Arabic IraqPass transliteration forbidden" in jb
+    assert "English 'IraqPass' forbidden on screen" in jb
     assert "Arabic Commercis transliteration forbidden" in jb
     assert "shots01_brand.py" in jb and "script.txt" in jb and "captions.ar.srt" in jb
+
+    syn_ok = tmp_path / "videos" / "syn-brand-ok"
+    (syn_ok / "chapters").mkdir(parents=True)
+    (syn_ok / "chapters" / "shots01_ok.py").write_text(
+        'class S01Ok(ShotScene):\n    A = "تطبيق عراق باس"\n',
+        encoding="utf-8",
+    )
+    ok_brand = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ok, repo_root=tmp_path)
+    assert ok_brand["ok"] is True and ok_brand["violations"] == [], ok_brand["violations"]
 
     live_ed = qc_local.audit_episode_editorial_and_bidi_hygiene(repo_root=REPO_ROOT)
     assert live_ed["ok"] is True and live_ed["violations"] == [], live_ed["violations"]
@@ -4504,23 +4694,39 @@ def test_sources_registry_audit_leaks_stale_notes_and_multi_url_parity(tmp_path:
             rc = st.cmd_lint(args)
         return rc, buf.getvalue()
 
-    # 2. Audit-run log phrasing rejected in proof_summary_ar AND unresolved_category_b citations
+    # 2. Export audit leaks & Category B contradictions rejected in verified proof_summary_ar, citations, and مصادر.md
     cat_audit = json.loads(json.dumps(live_cat))
     next(s for s in cat_audit["sources"] if s["domain"] == "britannica.com")["proof_summary_ar"] = (
         "ادعاء لم يكن له مصدر مسجل بالسجل قبل هذا التشغيل"
+    )
+    next(s for s in cat_audit["sources"] if s["domain"] == "etihad-law.com")["proof_summary_ar"] = (
+        "«سقفها التنظيمي تلاثة بالمية» بلا سند تنظيمي ظاهر"
+    )
+    next(s for s in cat_audit["sources"] if s["domain"] == "ultrasawt.com")["citations"][0]["claim_ar"] = (
+        "دراسة الجدوى 133 صفحة وقضية 261/اتحادية/2026"
     )
     cat_b_cit = next(c for s in cat_audit["sources"] for c in s.get("citations", []) if c.get("status") == "unresolved_category_b")
     cat_b_cit["claim_ar"] = "ادعاء قيد التدقيق بعد جولة ثالثة"
     rc_audit, out_audit = _run_lint("audit", cat_audit, st.render_markdown(cat_audit))
     assert rc_audit == 1 and "audit-run log phrase" in out_audit and "unresolved_category_b" in out_audit
+    assert "raw audit status verdict" in out_audit and "item-147 (133-page feasibility study)" in out_audit
+    assert "category-b case 261 phrasing" in out_audit and "مصادر.md:" in out_audit
 
-    # 3. Stale urlless_domain_notes entry for already-verified domain is rejected
+    # 3. Stale urlless_domain_notes rejected for both verified (cbi.iq) and non-verified URL-bearing (mof.gov.iq) domains
     cfg_stale = json.loads(json.dumps(live_cfg))
     cfg_stale["urlless_domain_notes"]["cbi.iq"] = ["discovery_domain", "ملاحظة قديمة", []]
+    cfg_stale["urlless_domain_notes"]["mof.gov.iq"] = ["discovery_domain", "ملاحظة قديمة", []]
     rc_stale, out_stale = _run_lint("stale", live_cat, rendered, cfg_obj=cfg_stale)
     assert rc_stale == 1 and "stale urlless_domain_notes entry for already-verified domain: cbi.iq" in out_stale
+    assert "stale urlless_domain_notes entry for URL-bearing domain: mof.gov.iq" in out_stale
 
-    # 4. Curated URL missing from مصادر.md is rejected
+    # 4. Unencoded apostrophe in sources_config.json URL is rejected
+    cfg_apos = json.loads(json.dumps(live_cfg))
+    cfg_apos["unresolved_claims_data"][0]["related_urls"] = ["https://www.legal500.com/iraq's-regulation"]
+    rc_apos, out_apos = _run_lint("apos", live_cat, rendered, cfg_obj=cfg_apos)
+    assert rc_apos == 1 and "URL contains unencoded apostrophe" in out_apos
+
+    # 5. Curated URL missing from مصادر.md is rejected
     missing_url = live_cfg["metadata_curated_specs"][0][1]
     rc_miss, out_miss = _run_lint("missing", live_cat, rendered.replace(missing_url, "https://example.invalid/removed"))
     assert rc_miss == 1 and f"curated source URL missing from مصادر.md: {missing_url}" in out_miss
@@ -4824,4 +5030,114 @@ def test_qc_bidi_dynamic_percent_range_and_secondary_weight_gates(tmp_path: Path
     assert "ar_title" not in j_hits
     for tok in ("ar_paragraph(size=30)", "editorial_line", "bottom_strip", "progress_bar_rtl", "speedometer_gauge"):
         assert tok in j_hits, f"Expected weight violation for {tok!r} in:\n{j_hits}"
+
+
+def test_perceptual_vmaf_auto_4k_ssimulacra2_rs_and_loudness_propagation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Verify resolution-aware auto VMAF 4K/8K selection, ssimulacra2_rs image subcommand, and loudness short-term/LRA propagation."""
+    import types
+
+    assert qc_local._resolve_vmaf_models("auto") == ["vmaf_v0.6.1neg"]
+    assert qc_local._resolve_vmaf_models("auto", width=1920, height=1080) == ["vmaf_v0.6.1neg"]
+    assert qc_local._resolve_vmaf_models("auto", width=3840, height=2160) == ["vmaf_4k_v0.6.1"]
+    assert qc_local._resolve_vmaf_models("auto", width=7680, height=4320) == ["vmaf_4k_v0.6.1"]
+    assert qc_local._resolve_vmaf_models("sdr_hd", width=7680, height=4320) == ["vmaf_v0.6.1neg"]
+
+    dist_v, ref_v = tmp_path / "dist.mp4", tmp_path / "ref.mp4"
+    dist_v.write_bytes(b"mp4")
+    ref_v.write_bytes(b"ref")
+    captured_dims: dict[str, object] = {}
+
+    def _spy_vmaf(_d, _r, **kw):
+        captured_dims.update(kw)
+        return {"available": False, "skipped": True, "ok": True, "score": None, "models": qc_local._resolve_vmaf_models(kw.get("model"), width=kw.get("width"), height=kw.get("height"))}
+
+    monkeypatch.setattr(qc_local, "_probe_export_streams", lambda *_a, **_kw: {
+        "streams": [{"codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1", "profile": "Main", "level": 186, "width": 7680, "height": 4320, "r_frame_rate": "60/1", "field_order": "progressive", "pix_fmt": "yuv420p", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "duration": "2.0", "bit_rate": "80000000"}],
+        "format": {"duration": "2.0"},
+    })
+    monkeypatch.setattr(qc_local, "measure_video_vmaf", _spy_vmaf)
+    monkeypatch.setattr(qc_local, "measure_video_xpsnr", lambda *_a, **_kw: {"available": False, "skipped": True, "ok": True})
+    monkeypatch.setattr(qc_local, "_inspect_mp4", lambda *_a, **_kw: None)
+    rep_8k = qc_local.inspect_export_media(dist_v, profile="youtube-8k60", reference_video=ref_v, check_keyframes=False, check_loudness=False, check_flash=False, check_c2pa=False)
+    assert (captured_dims["width"], captured_dims["height"]) == (7680, 4320)
+    assert rep_8k["vmaf"]["models"] == ["vmaf_4k_v0.6.1"]
+
+    img_a, img_b = tmp_path / "ref.png", tmp_path / "dist.png"
+    img_a.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
+    img_b.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
+    s2_cmds: list[list[str]] = []
+    monkeypatch.setattr(qc_local, "_common_run_subprocess", lambda argv, **_kw: s2_cmds.append(list(argv)) or types.SimpleNamespace(returncode=0, stdout="88.5\n", stderr=""))
+    for bin_name, expect_subcmd in (("/usr/local/bin/ssimulacra2_rs", True), ("C:/tools/SSIMULACRA2_RS.EXE", True), ("/usr/bin/ssimulacra2", False)):
+        monkeypatch.setattr(qc_local, "ssimulacra2_available", lambda _b=bin_name: _b)
+        res_s2 = qc_local.measure_image_ssimulacra2(img_b, img_a)
+        assert res_s2["ok"] is True and res_s2["score"] == 88.5
+        if expect_subcmd:
+            assert s2_cmds[-1] == [bin_name, "image", str(img_a), str(img_b)]
+        else:
+            assert s2_cmds[-1] == [bin_name, str(img_a), str(img_b)]
+
+    monkeypatch.setattr(qc_local, "_core_measure_loudness", lambda *_a, **_kw: {"parsed": True, "lufs": -14.0, "lra": 14.5, "true_peak": -1.5, "short_term_max_lufs": -7.8, "lra_applicable": False, "silence": []})
+    meas_full = qc_local.measure_audio_loudness_and_silence(dist_v)
+    assert meas_full["short_term_max_lufs"] == -7.8 and meas_full["lra_applicable"] is False
+    meas_exp = qc_local._measure_export_loudness(dist_v)
+    assert meas_exp["short_term_max_lufs"] == -7.8 and meas_exp["lra_applicable"] is False
+
+
+def test_standards_readiness_gate_propagates_codec_c2pa_and_iso9241_failures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """check_standards_readiness propagates codec, C2PA, and ISO 9241 failures and distinguishes missing ffmpeg vs missing encoders."""
+    from types import SimpleNamespace
+    from pipeline import audio_master, captions
+
+    ep = tmp_path / "videos" / "std_ep"
+    (ep / "captions").mkdir(parents=True)
+    captions.write_ttml([{"start": 0.0, "end": 2.0, "lines": ["اختبار عربي 2026"]}], ep / "captions" / "captions.ar.ttml", language="ar", apply_rtl=True)
+    captions.write_ttml([{"start": 0.0, "end": 2.0, "lines": ["English test 2026"]}], ep / "captions" / "captions.en.ttml", language="en", apply_rtl=False)
+
+    iso_ok = qc_local.check_iso_9241_ergonomics()
+    assert iso_ok["ok"] is True and iso_ok["standards"] == ("ISO 9241-11", "ISO 9241-210")
+    assert iso_ok["dimensions"] == {"effectiveness": True, "efficiency": True, "satisfaction": True}
+
+    # 1. Missing ffmpeg: passes with warning when require_runtime_encoders=False, fails when True
+    monkeypatch.setattr(qc_local.shutil, "which", lambda *_a, **_kw: None)
+    v_skip = qc_local.detect_experimental_video_codecs()
+    a_skip = qc_local.inspect_audio_codec_readiness()
+    assert v_skip["ok"] is True and v_skip["status"] == "SKIPPED_MISSING_TOOL" and v_skip["ffmpeg_available"] is False
+    assert a_skip["ok"] is True and a_skip["status"] == "SKIPPED_MISSING_TOOL" and a_skip["ffmpeg_available"] is False
+    std_headless = qc_local.check_standards_readiness(episode_dir=ep, repo_root=tmp_path, require_runtime_encoders=False)
+    assert std_headless["ok"] is True and std_headless["warnings"] and "runtime encoders unverified" in std_headless["detail"]
+    std_strict = qc_local.check_standards_readiness(episode_dir=ep, repo_root=tmp_path, require_runtime_encoders=True)
+    assert std_strict["ok"] is False and any("libx265" in v for v in std_strict["violations"]) and any("aac" in v.lower() for v in std_strict["violations"])
+
+    # 2. Present ffmpeg missing libx265 or aac always fails even with require_runtime_encoders=False
+    monkeypatch.setattr(qc_local.shutil, "which", lambda name: "/usr/bin/ffmpeg" if name == "ffmpeg" else None)
+    monkeypatch.setattr(audio_master, "ffmpeg_supports_libx265", lambda **_kw: False)
+    monkeypatch.setattr(audio_master, "detect_youtube_audio_codec_readiness", lambda **_kw: {"aac_lc_available": False, "opus_available": False, "eclipsa_iamf_muxer_available": False, "eclipsa_audio_standard": audio_master.ECLIPSA_AUDIO_STANDARD})
+    std_broken_enc = qc_local.check_standards_readiness(episode_dir=ep, repo_root=tmp_path, require_runtime_encoders=False)
+    assert std_broken_enc["ok"] is False and std_broken_enc["video_codecs"]["ok"] is False and std_broken_enc["audio_codecs"]["ok"] is False
+    assert any("libx265" in v for v in std_broken_enc["violations"]) and any("aac" in v.lower() for v in std_broken_enc["violations"])
+
+    # 3. Present ffmpeg with both encoders passes with dynamic verified detail; C2PA & ISO 9241 failures propagate
+    monkeypatch.setattr(audio_master, "ffmpeg_supports_libx265", lambda **_kw: True)
+    monkeypatch.setattr(audio_master, "detect_youtube_audio_codec_readiness", lambda **_kw: {"aac_lc_available": True, "opus_available": True, "eclipsa_iamf_muxer_available": False, "eclipsa_audio_standard": audio_master.ECLIPSA_AUDIO_STANDARD})
+    std_verified = qc_local.check_standards_readiness(episode_dir=ep, repo_root=tmp_path)
+    assert std_verified["ok"] is True and not std_verified["warnings"] and "HEVC/AAC-LC encoders verified" in std_verified["detail"]
+
+    with monkeypatch.context() as mp:
+        mp.setattr(qc_local, "inspect_c2pa_provenance_readiness", lambda *_a, **_kw: {"ok": False, "tool_available": False, "detail": "C2PA failed"})
+        std_c2pa = qc_local.check_standards_readiness(episode_dir=ep, repo_root=tmp_path)
+        assert std_c2pa["ok"] is False and any("C2PA failed" in v for v in std_c2pa["violations"])
+
+    with monkeypatch.context() as mp:
+        mp.setattr(qc_local, "check_iso_9241_ergonomics", lambda: {"ok": False, "violations": ["ISO 9241-11 violation"]})
+        std_iso = qc_local.check_standards_readiness(episode_dir=ep, repo_root=tmp_path)
+        assert std_iso["ok"] is False and any("ISO 9241-11 violation" in v for v in std_iso["violations"])
+
+    # Also verify broken token fails check_iso_9241_ergonomics directly
+    from components import tokens as tok
+    with monkeypatch.context() as mp:
+        mp.setattr(tok, "MIN_FONT_SIZE", 12)
+        mp.setattr(tok, "OPACITY", SimpleNamespace(min_card=0.5, max_card=0.99, glass=0.4, info=0.9, stat=0.9, kpi=0.9, plate=0.9, pill=0.9, scrim=0.9))
+        bad_iso = qc_local.check_iso_9241_ergonomics()
+        assert bad_iso["ok"] is False and bad_iso["dimensions"]["effectiveness"] is False and bad_iso["dimensions"]["satisfaction"] is False
+
 

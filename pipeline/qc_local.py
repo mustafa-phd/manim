@@ -277,7 +277,7 @@ LOSSLESS_IMAGE_FORMAT = "PNG"
 EXPERIMENTAL_IMAGE_FORMATS = ("JXL", "AVIF")
 THUMBNAIL_DIMENSIONS = {"youtube": (3840, 2160), "facebook": (1920, 1080)}
 DEFAULT_VMAF_MIN_SCORE = 93.0
-SDR_VMAF_4K_MODEL = "vmaf_4k_v0.6.1neg"
+SDR_VMAF_4K_MODEL = "vmaf_4k_v0.6.1"
 SDR_VMAF_HD_MODEL = "vmaf_v0.6.1neg"
 DEFAULT_XPSNR_MIN_DB = 40.0
 DEFAULT_SSIMULACRA2_MIN_SCORE = 80.0
@@ -307,7 +307,7 @@ WCAG_30_COGNITIVE_BUDGET = {
     "safe_margin_side_frac": SAFE_MARGIN_SIDE_FRAC,
     "safe_width_frac": SAFE_WIDTH_FRAC,
 }
-AUDIO_LOUDNESS_STANDARDS = ("ITU-R BS.1770-6", "ITU-R BS.1770-5", "EBU R128")
+AUDIO_LOUDNESS_STANDARDS = ("ITU-R BS.1770-6", "EBU R128")
 WCAG_SPEECH_TO_SFX_MIN_DB = 20.0
 VISUAL_QC_BOTTOM_CLIP_FRAC = 0.02
 VISUAL_QC_BOTTOM_CAPTION_FRAC = 0.10
@@ -617,17 +617,21 @@ def measure_audio_loudness_and_silence(video_path, *, silence_d=2.0, timeout=DEF
         "lufs": res["lufs"],
         "lra": res["lra"],
         "true_peak": res["true_peak"],
+        "short_term_max_lufs": res.get("short_term_max_lufs"),
+        "lra_applicable": bool(res.get("lra_applicable", True)),
         "silence": list(res.get("silence") or []),
     }
 
 
 def _measure_export_loudness(video_path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
-    """Measure integrated LUFS, LRA, and True Peak (dBTP) via canonical `pipeline.qc_core.measure_loudness`."""
+    """Measure integrated LUFS, LRA, True Peak (dBTP), and 3s short-term max via canonical `pipeline.qc_core.measure_loudness`."""
     res = measure_audio_loudness_and_silence(video_path, timeout=timeout)
     return {
         "lufs": res["lufs"],
         "lra": res["lra"],
         "true_peak": res["true_peak"],
+        "short_term_max_lufs": res.get("short_term_max_lufs"),
+        "lra_applicable": bool(res.get("lra_applicable", True)),
     }
 
 
@@ -645,11 +649,17 @@ def ffmpeg_supports_libvmaf(timeout=DEFAULT_FFPROBE_TIMEOUT):
     return bool(re.search(r"\blibvmaf\b", combined))
 
 
-def _resolve_vmaf_models(model):
+def _resolve_vmaf_models(model, *, width=None, height=None):
     """Resolve requested SDR VMAF model preset/identifier/path into a concrete model list."""
     req = str(model or "auto").strip()
     req_lower = req.lower()
-    if req_lower in ("auto", "sdr_hd", "sdr"):
+    if req_lower == "auto":
+        w = _safe_int(width)
+        h = _safe_int(height)
+        if (w is not None and w >= 3840) or (h is not None and h >= 2160):
+            return [SDR_VMAF_4K_MODEL]
+        return [SDR_VMAF_HD_MODEL]
+    if req_lower in ("sdr_hd", "sdr"):
         return [SDR_VMAF_HD_MODEL]
     if req_lower == "sdr_4k":
         return [SDR_VMAF_4K_MODEL]
@@ -674,11 +684,13 @@ def measure_video_vmaf(
     min_vmaf=DEFAULT_VMAF_MIN_SCORE,
     model="auto",
     phone_model=False,
+    width=None,
+    height=None,
     timeout=DEFAULT_QC_FFMPEG_TIMEOUT,
 ):
     """Measure perceptual SDR VMAF score between distorted and reference videos.
 
-    Defaults to Netflix built-in NEG models (`vmaf_v0.6.1neg` for HD and `vmaf_4k_v0.6.1neg`
+    Defaults to Netflix built-in models (`vmaf_v0.6.1neg` for HD and `vmaf_4k_v0.6.1`
     for 4K/8K) with optional phone viewing transform (`phone_model=True` -> `enable_transform=true`).
     Gracefully returns ``available=False, skipped=True, ok=True`` when ``libvmaf`` is unavailable.
     """
@@ -689,7 +701,7 @@ def measure_video_vmaf(
     if not r_path.is_file():
         raise FileNotFoundError(f"Reference video not found for VMAF check: {r_path}")
 
-    selected_models = _resolve_vmaf_models(model)
+    selected_models = _resolve_vmaf_models(model, width=width, height=height)
 
     if not ffmpeg_supports_libvmaf():
         return {
@@ -993,7 +1005,13 @@ def measure_image_ssimulacra2(
             "min_score": float(min_score),
             "detail": "ssimulacra2 binary unavailable in headless sandbox; SSIMULACRA2 check skipped",
         }
-    res = _common_run_subprocess([bin_path, str(r_path), str(d_path)], check=False, timeout=timeout)
+    bin_name = Path(bin_path).name.lower()
+    cmd = (
+        [bin_path, "image", str(r_path), str(d_path)]
+        if bin_name.startswith("ssimulacra2_rs")
+        else [bin_path, str(r_path), str(d_path)]
+    )
+    res = _common_run_subprocess(cmd, check=False, timeout=timeout)
     if res.returncode != 0:
         raise RuntimeError(f"ssimulacra2 failed: {(res.stderr or res.stdout or '').strip()[-400:]}")
     raw_out = f"{res.stdout or ''}\n{res.stderr or ''}".strip()
@@ -1198,6 +1216,8 @@ def inspect_export_media(
             reference_video,
             model=vmaf_model,
             phone_model=phone_model,
+            width=v_stream.get("width"),
+            height=v_stream.get("height"),
             timeout=loudness_timeout,
         )
 
@@ -3309,7 +3329,7 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
 
 
 _FORBIDDEN_ARABIC_COMMERCIS_RE = re.compile(r"(?<!وو)كوميرسيس|(?<!وو)كومرسيس|(?<!وو)كوميرس\b")
-_FORBIDDEN_ARABIC_IRAQPASS_RE = re.compile(r"عراق\s*باس|إيراك\s*باس|ايراك\s*باس")
+_FORBIDDEN_ENGLISH_IRAQPASS_RE = re.compile(r"\bIraq\s*Pass\b", re.IGNORECASE)
 _FORBIDDEN_ARABIC_IRAQPASS_TYPO_RE = re.compile(r"إيراك\s*باس|ايراك\s*باس|عراقباس")
 
 
@@ -3319,7 +3339,7 @@ def _scan_editorial_and_bidi_text(
     *,
     line_no=None,
     editorial_rules=None,
-    forbid_arabic_iraqpass=True,
+    forbid_english_iraqpass=False,
 ):
     """Scan a single text snippet via unified qc_core editorial policy plus BiDi, date, brand, and numeric-unit rules."""
     loc = f"{rel_label}:{line_no}" if line_no is not None else rel_label
@@ -3327,11 +3347,10 @@ def _scan_editorial_and_bidi_text(
     no_urls = _URL_STRIP_RE.sub("", text)
     if _FORBIDDEN_ARABIC_COMMERCIS_RE.search(no_urls):
         hits.append(f"{loc}: Arabic Commercis transliteration forbidden (must remain English 'Commercis')")
-    if forbid_arabic_iraqpass:
-        if _FORBIDDEN_ARABIC_IRAQPASS_RE.search(no_urls):
-            hits.append(f"{loc}: Arabic IraqPass transliteration forbidden (must remain English 'IraqPass')")
-    elif _FORBIDDEN_ARABIC_IRAQPASS_TYPO_RE.search(no_urls):
-        hits.append(f"{loc}: Arabic IraqPass transliteration forbidden (must remain English 'IraqPass')")
+    if forbid_english_iraqpass and _FORBIDDEN_ENGLISH_IRAQPASS_RE.search(no_urls):
+        hits.append(f"{loc}: English 'IraqPass' forbidden on screen (must be Arabic 'عراق باس')")
+    if _FORBIDDEN_ARABIC_IRAQPASS_TYPO_RE.search(no_urls):
+        hits.append(f"{loc}: misspelled Arabic IraqPass form forbidden (must be 'عراق باس')")
     if _has_unbalanced_bidi(text):
         hits.append(f"{loc}: unbalanced BiDi isolate/override control characters")
     if _INVERTED_PCT_RANGE_RE.search(text):
@@ -3446,15 +3465,14 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
 
     Enforces:
       - Unified qc_core editorial policy (no Persian letters, no legacy ministry name, no doom/clickbait
-        including English 'on the line', no غوغل, no Arabic WooCommerce, Commercis, or IraqPass transliterations,
-        and no joined Arabic-Latin brand tokens).
+        including English 'on the line', no غوغل, no Arabic WooCommerce/Commercis transliterations,
+        Arabic 'عراق باس' on screen instead of English 'IraqPass', and no joined Arabic-Latin brand tokens).
       - Zero unbalanced BiDi marks, reversed un-isolated Arabic dates, or broken numeric units.
     """
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
     plugin = load_episode_plugin(ep_dir.name, repo_root=root, required=False)
     editorial_rules = plugin.editorial_rules if plugin is not None else None
-    has_locked_spoken_iraqpass = _episode_locks_spoken_iraqpass_ar(ep_dir)
     violations = []
     checked_files = []
 
@@ -3510,8 +3528,8 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                     for sub in ast.walk(stmt.value):
                         if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
                             indic_exempt_ids.add(id(sub))
-        forbid_iraqpass_py = not (
-            has_locked_spoken_iraqpass and py_path.name in _LEGACY_SPOKEN_IRAQPASS_CHAPTER_FILES
+        forbid_en_iraqpass_py = py_path.parent.name == "chapters" and (
+            py_path.name.startswith("shots") or py_path.name == "_helpers.py"
         )
         for node in ast.walk(tree):
             if (
@@ -3525,7 +3543,7 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                     node.value,
                     line_no=node.lineno,
                     editorial_rules=editorial_rules,
-                    forbid_arabic_iraqpass=forbid_iraqpass_py,
+                    forbid_english_iraqpass=forbid_en_iraqpass_py,
                 )
                 if id(node) in indic_exempt_ids:
                     node_hits = [h for h in node_hits if "Eastern Arabic-Indic digits" not in h]
@@ -3559,6 +3577,7 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
         checked_files.append(rel)
         raw = path.read_text(encoding="utf-8")
         path_rules = None if path.name == "episode.json" else editorial_rules
+        forbid_en_iraqpass_txt = path.name.startswith("captions.ar.") or path.name.startswith("script") and path.suffix == ".txt"
         for idx, line in enumerate(raw.splitlines(), 1):
             violations.extend(
                 _scan_editorial_and_bidi_text(
@@ -3566,7 +3585,7 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                     line,
                     line_no=idx,
                     editorial_rules=path_rules,
-                    forbid_arabic_iraqpass=not has_locked_spoken_iraqpass,
+                    forbid_english_iraqpass=forbid_en_iraqpass_txt,
                 )
             )
 
@@ -3750,6 +3769,104 @@ def check_wcag_30_compliance():
     }
 
 
+def check_iso_9241_ergonomics():
+    """Verify measurable ISO 9241-11 (effectiveness, efficiency, satisfaction) and
+    ISO 9241-210 human-centred design invariants grounded in ``components/tokens.py``."""
+    from components import tokens as theme
+
+    effectiveness_violations = []
+    efficiency_violations = []
+    satisfaction_violations = []
+
+    min_font = int(getattr(theme, "MIN_FONT_SIZE", 0))
+    if min_font < 24:
+        effectiveness_violations.append(f"ISO 9241-11 effectiveness: MIN_FONT_SIZE={min_font} < 24")
+
+    for tier_name, tier_val in vars(theme.SIZE).items():
+        if int(tier_val) < min_font:
+            effectiveness_violations.append(
+                f"ISO 9241-11 effectiveness: SIZE.{tier_name}={tier_val} < MIN_FONT_SIZE({min_font})"
+            )
+
+    side_margin = float(getattr(theme.SAFE_ZONES, "side_margin_ratio", 0.0))
+    title_safe = float(getattr(theme.SAFE_ZONES, "title_safe_ratio", 0.0))
+    if abs(side_margin - 0.10) > 1e-6 or abs(title_safe - 0.80) > 1e-6:
+        effectiveness_violations.append(
+            f"ISO 9241-11 effectiveness: SAFE_ZONES margin/safe mismatch "
+            f"(side_margin_ratio={side_margin}, title_safe_ratio={title_safe})"
+        )
+
+    budget = theme.WCAG_30_COGNITIVE_BUDGET
+    if int(getattr(budget, "max_focal_groups", 99)) > 3:
+        efficiency_violations.append(f"ISO 9241-11 efficiency: max_focal_groups={budget.max_focal_groups} > 3")
+    if int(getattr(budget, "max_cards_per_row", 99)) > 3:
+        efficiency_violations.append(f"ISO 9241-11 efficiency: max_cards_per_row={budget.max_cards_per_row} > 3")
+    if int(getattr(budget, "max_lines_per_caption", 99)) > 2:
+        efficiency_violations.append(f"ISO 9241-11 efficiency: max_lines_per_caption={budget.max_lines_per_caption} > 2")
+    if float(getattr(budget, "max_caption_cps", 99.0)) > 17.0:
+        efficiency_violations.append(f"ISO 9241-11 efficiency: max_caption_cps={budget.max_caption_cps} > 17.0")
+
+    hier = theme.SCALE_HIERARCHY
+    max_sec_ratio = float(getattr(hier, "max_secondary_ratio", 1.0))
+    if max_sec_ratio > (2.0 / 3.0) + 1e-9:
+        efficiency_violations.append(
+            f"ISO 9241-210 efficiency: SCALE_HIERARCHY.max_secondary_ratio={max_sec_ratio:.4f} > 2/3"
+        )
+    if str(getattr(hier, "primary_weight", "")) != "Bold":
+        efficiency_violations.append(
+            f"ISO 9241-210 efficiency: SCALE_HIERARCHY.primary_weight={hier.primary_weight!r} != 'Bold'"
+        )
+    heading_tiers = ("hero_kpi", "stat", "display", "headline", "h1", "card_title", "subhead", "h2")
+    for h_tier in heading_tiers:
+        w = str(getattr(theme.TYPOGRAPHY_WEIGHTS, h_tier, ""))
+        if w != "Bold":
+            efficiency_violations.append(f"ISO 9241-210 efficiency: TYPOGRAPHY_WEIGHTS.{h_tier}={w!r} != 'Bold'")
+
+    min_card = float(getattr(theme.OPACITY, "min_card", 0.0))
+    max_card = float(getattr(theme.OPACITY, "max_card", 0.0))
+    if not (0.80 <= min_card < max_card <= 0.96):
+        satisfaction_violations.append(
+            f"ISO 9241-11 satisfaction: OPACITY card bounds out of range (min_card={min_card}, max_card={max_card})"
+        )
+    for op_name in ("glass", "info", "stat", "kpi", "plate", "pill", "scrim"):
+        op_val = float(getattr(theme.OPACITY, op_name, -1.0))
+        if not (min_card <= op_val <= max_card):
+            satisfaction_violations.append(
+                f"ISO 9241-11 satisfaction: OPACITY.{op_name}={op_val} outside [{min_card}, {max_card}]"
+            )
+
+    dur_seq = [
+        float(getattr(theme.DUR, k, 0.0))
+        for k in ("fast_01", "fast_02", "moderate_01", "moderate_02", "slow_01", "slow_02")
+    ]
+    if any(d <= 0.0 for d in dur_seq) or dur_seq[-1] > 1.0 or any(dur_seq[i] >= dur_seq[i + 1] for i in range(len(dur_seq) - 1)):
+        satisfaction_violations.append(f"ISO 9241-11 satisfaction: DUR pacing bounds invalid ({dur_seq})")
+
+    sp_seq = [float(getattr(theme.SP, k, 0.0)) for k in ("xs", "sm", "md", "lg", "xl")]
+    if any(s <= 0.0 for s in sp_seq) or any(sp_seq[i] >= sp_seq[i + 1] for i in range(len(sp_seq) - 1)):
+        satisfaction_violations.append(f"ISO 9241-11 satisfaction: SP spacing progression invalid ({sp_seq})")
+
+    violations = effectiveness_violations + efficiency_violations + satisfaction_violations
+    ok = not violations
+    return {
+        "name": "iso_9241_ergonomics",
+        "ok": ok,
+        "status": "PASS" if ok else "FAIL",
+        "standards": ("ISO 9241-11", "ISO 9241-210"),
+        "dimensions": {
+            "effectiveness": not effectiveness_violations,
+            "efficiency": not efficiency_violations,
+            "satisfaction": not satisfaction_violations,
+        },
+        "violations": violations,
+        "detail": (
+            "ISO 9241-11 / ISO 9241-210 ergonomics passed (effectiveness, efficiency, satisfaction)"
+            if ok
+            else "ISO 9241-11 / ISO 9241-210 ergonomics failed: " + "; ".join(violations)
+        ),
+    }
+
+
 def inspect_color_management_readiness():
     """Verify standardized 8-bit SDR ITU-R BT.709 color signaling across all canonical export profiles."""
     profiles_checked = {}
@@ -3788,7 +3905,7 @@ def inspect_color_management_readiness():
     }
 
 
-def detect_experimental_video_codecs(*, timeout=DEFAULT_FFPROBE_TIMEOUT):
+def detect_experimental_video_codecs(*, require_encoders=False, timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Report availability of canonical YouTube 8K60 SDR upload codec (H.265 / HEVC Main `libx265`)
     and Facebook 1080p60 SDR codec (H.264 High@L4.2 `libx264`)."""
     try:
@@ -3796,11 +3913,36 @@ def detect_experimental_video_codecs(*, timeout=DEFAULT_FFPROBE_TIMEOUT):
     except ImportError:
         import audio_master as am_mod  # type: ignore[no-redef]
 
-    try:
-        has_hevc = bool(am_mod.ffmpeg_supports_libx265(timeout=timeout))
-    except (FileNotFoundError, OSError, subprocess.SubprocessError):
-        has_hevc = False
+    ffmpeg_available = bool(shutil.which("ffmpeg"))
+    has_hevc = False
+    if ffmpeg_available:
+        try:
+            has_hevc = bool(am_mod.ffmpeg_supports_libx265(timeout=timeout))
+        except (FileNotFoundError, OSError, subprocess.SubprocessError):
+            has_hevc = False
+
+    violations = []
+    if not ffmpeg_available:
+        if require_encoders:
+            ok = False
+            status = "FAIL"
+            violations.append("ffmpeg binary not found on PATH; cannot verify required HEVC encoder 'libx265'")
+        else:
+            ok = True
+            status = "SKIPPED_MISSING_TOOL"
+    elif has_hevc:
+        ok = True
+        status = "PASS"
+    else:
+        ok = False
+        status = "FAIL"
+        violations.append("ffmpeg is installed without required HEVC encoder 'libx265'")
+
     return {
+        "ok": ok,
+        "status": status,
+        "ffmpeg_available": ffmpeg_available,
+        "violations": violations,
         "hevc_main": {
             "encoder": "libx265",
             "available": has_hevc,
@@ -3848,7 +3990,13 @@ def inspect_experimental_image_format(image_path):
     }
 
 
-def inspect_audio_codec_readiness(probe_payload=None, *, platform="youtube", timeout=DEFAULT_FFPROBE_TIMEOUT):
+def inspect_audio_codec_readiness(
+    probe_payload=None,
+    *,
+    platform="youtube",
+    require_encoders=False,
+    timeout=DEFAULT_FFPROBE_TIMEOUT,
+):
     """Verify mandatory `AAC-LC 48 kHz` for YouTube/Facebook delivery while reporting verified
     YouTube `Opus` and `Eclipsa Audio` (`AOMedia IAMF v1.0.0 / v1.1.0`) readiness."""
     try:
@@ -3857,23 +4005,50 @@ def inspect_audio_codec_readiness(probe_payload=None, *, platform="youtube", tim
         import audio_master as am_mod  # type: ignore[no-redef]
 
     eclipsa_std = am_mod.ECLIPSA_AUDIO_STANDARD
-    try:
-        yt_readiness = am_mod.detect_youtube_audio_codec_readiness(timeout=timeout)
-    except (FileNotFoundError, OSError, subprocess.SubprocessError):
-        yt_readiness = {
-            "canonical_delivery_codec": "AAC-LC 48 kHz",
-            "aac_lc_available": False,
-            "opus_available": False,
-            "eclipsa_audio_standard": eclipsa_std,
-            "eclipsa_iamf_muxer_available": False,
-            "youtube_verified_codecs": ("AAC-LC", "Opus", "Eclipsa Audio"),
-        }
+    ffmpeg_available = bool(shutil.which("ffmpeg"))
+    default_yt_readiness = {
+        "canonical_delivery_codec": "AAC-LC 48 kHz",
+        "aac_lc_available": False,
+        "opus_available": False,
+        "eclipsa_audio_standard": eclipsa_std,
+        "eclipsa_iamf_muxer_available": False,
+        "youtube_verified_codecs": ("AAC-LC", "Opus", "Eclipsa Audio"),
+    }
+    if ffmpeg_available:
+        try:
+            yt_readiness = am_mod.detect_youtube_audio_codec_readiness(timeout=timeout)
+        except (FileNotFoundError, OSError, subprocess.SubprocessError):
+            yt_readiness = default_yt_readiness
+    else:
+        yt_readiness = default_yt_readiness
+
     plat = str(platform or "youtube").strip().lower()
     if probe_payload is None:
+        has_aac = bool(yt_readiness.get("aac_lc_available"))
+        violations = []
+        if not ffmpeg_available:
+            if require_encoders:
+                ok = False
+                status = "FAIL"
+                violations.append("ffmpeg binary not found on PATH; cannot verify required AAC-LC encoder 'aac'")
+            else:
+                ok = True
+                status = "SKIPPED_MISSING_TOOL"
+        elif has_aac:
+            ok = True
+            status = "PASS"
+        else:
+            ok = False
+            status = "FAIL"
+            violations.append("ffmpeg is installed without required AAC-LC encoder 'aac'")
         return {
-            "ok": True,
+            "ok": ok,
+            "status": status,
+            "ffmpeg_available": ffmpeg_available,
+            "violations": violations,
             "platform": plat,
             "mandatory_delivery_codec": "AAC-LC 48 kHz",
+            "aac_lc_available": has_aac,
             "opus_available": bool(yt_readiness.get("opus_available")),
             "eclipsa_audio_standard": yt_readiness.get("eclipsa_audio_standard", eclipsa_std),
             "eclipsa_iamf_muxer_available": bool(yt_readiness.get("eclipsa_iamf_muxer_available")),
@@ -3899,8 +4074,11 @@ def inspect_audio_codec_readiness(probe_payload=None, *, platform="youtube", tim
             violations.append(
                 f"expected AAC-LC, Opus, or Eclipsa Audio @ 48000 Hz (got codec={codec!r}, profile={profile!r}, sr={sr!r})"
             )
+    ok = len(violations) == 0
     return {
-        "ok": len(violations) == 0,
+        "ok": ok,
+        "status": "PASS" if ok else "FAIL",
+        "ffmpeg_available": ffmpeg_available,
         "platform": plat,
         "codec": codec,
         "profile": profile,
@@ -3947,30 +4125,49 @@ def check_wcag_contrast():
         }
 
 
-def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
-    """Invoke all 5 broadcast/accessibility standards checks plus C2PA provenance readiness:
+def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT, require_runtime_encoders=False):
+    """Invoke all broadcast, accessibility, ergonomics, and provenance standards checks:
     1. ``check_wcag_30_compliance`` (WCAG 2.2 AA/AAA + WCAG 3.0 APCA + hierarchy + EBU R95)
-    2. ``inspect_color_management_readiness`` (8-bit SDR ITU-R BT.709 color pipeline)
-    3. ``detect_experimental_video_codecs`` (HEVC Main libx265 / H.264)
-    4. ``inspect_experimental_image_format`` (lossless PNG enforcement on clips/ and thumbnails/)
-    5. ``inspect_audio_codec_readiness`` (AAC-LC 48 kHz + ITU-R BS.1770-6 + verified YouTube Opus & Eclipsa Audio IAMF readiness)
-    Plus C2PA Content Credentials provenance readiness and TTML 1.0 XML validation if present.
+    2. ``check_iso_9241_ergonomics`` (ISO 9241-11 / ISO 9241-210 usability ergonomics)
+    3. ``inspect_color_management_readiness`` (8-bit SDR ITU-R BT.709 color pipeline)
+    4. ``detect_experimental_video_codecs`` (HEVC Main libx265 / H.264)
+    5. ``inspect_experimental_image_format`` (lossless PNG enforcement on clips/ and thumbnails/)
+    6. ``inspect_audio_codec_readiness`` (AAC-LC 48 kHz + ITU-R BS.1770-6 + verified YouTube Opus & Eclipsa Audio IAMF readiness)
+    Plus C2PA Content Credentials provenance readiness and TTML 1.0 XML validation.
     """
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
     violations = []
+    warnings = []
 
     wcag_res = check_wcag_30_compliance()
-    if not wcag_res.get("ok"):
-        violations.extend(wcag_res.get("violations") or [wcag_res.get("detail", "WCAG 2.2 + WCAG 3.0 failed")])
-
+    iso_res = check_iso_9241_ergonomics()
     color_mgmt = inspect_color_management_readiness()
-    if not color_mgmt.get("ok"):
-        violations.append("ITU-R BT.709 SDR color management readiness failed")
-
-    video_codecs = detect_experimental_video_codecs()
-    audio_codecs = inspect_audio_codec_readiness()
+    video_codecs = detect_experimental_video_codecs(require_encoders=require_runtime_encoders)
+    audio_codecs = inspect_audio_codec_readiness(require_encoders=require_runtime_encoders)
     c2pa = inspect_c2pa_provenance_readiness()
+
+    for label, sub in (
+        ("WCAG 2.2 + WCAG 3.0", wcag_res),
+        ("ISO 9241-11 / ISO 9241-210 ergonomics", iso_res),
+        ("ITU-R BT.709 SDR color management", color_mgmt),
+        ("video codec readiness", video_codecs),
+        ("audio codec readiness", audio_codecs),
+        ("C2PA provenance readiness", c2pa),
+    ):
+        sub_violations = list(sub.get("violations") or [])
+        if sub_violations:
+            violations.extend(sub_violations)
+        elif not sub.get("ok"):
+            violations.append(str(sub.get("detail") or f"{label} failed"))
+
+    if not require_runtime_encoders and (
+        video_codecs.get("status") == "SKIPPED_MISSING_TOOL"
+        or audio_codecs.get("status") == "SKIPPED_MISSING_TOOL"
+    ):
+        warnings.append(
+            "ffmpeg binary not found on PATH; runtime HEVC (libx265) and AAC-LC (aac) encoders unverified"
+        )
 
     image_checked = 0
     for sub in ("clips", "thumbnails"):
@@ -4024,11 +4221,40 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
         violations.append("no valid TTML 1.0 caption files checked (ttml_files_checked == 0)")
 
     ok = not violations
+    if video_codecs.get("status") == "PASS" and audio_codecs.get("status") == "PASS":
+        codec_summary = "HEVC/AAC-LC encoders verified"
+    elif (
+        video_codecs.get("status") == "SKIPPED_MISSING_TOOL"
+        or audio_codecs.get("status") == "SKIPPED_MISSING_TOOL"
+    ):
+        codec_summary = "runtime encoders unverified (ffmpeg unavailable)"
+    else:
+        codec_summary = "runtime encoder check failed"
+
+    if c2pa.get("ok"):
+        c2pa_summary = (
+            "C2PA active (JUMBF+c2patool)"
+            if c2pa.get("tool_available")
+            else "C2PA active (pure-Python JUMBF)"
+        )
+    else:
+        c2pa_summary = "C2PA failed"
+
+    detail = (
+        f"Standards readiness passed (WCAG 2.2 AA/AAA + 3.0 APCA, ISO 9241-11/210, "
+        f"ITU-R BT.709 SDR, {codec_summary}, {image_checked} canonical PNG(s), "
+        f"{ttml_checked} TTML 1.0 track(s), {c2pa_summary})"
+        if ok
+        else f"Standards readiness failed with {len(violations)} violation(s): {'; '.join(violations[:3])}"
+    )
+
     return {
         "name": "standards_readiness",
         "ok": ok,
         "status": "PASS" if ok else "FAIL",
+        "require_runtime_encoders": bool(require_runtime_encoders),
         "wcag_3_0": wcag_res,
+        "iso_9241_ergonomics": iso_res,
         "color_management": color_mgmt,
         "video_codecs": video_codecs,
         "audio_codecs": audio_codecs,
@@ -4036,13 +4262,9 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
         "lossless_images_checked": image_checked,
         "ttml_files_checked": ttml_checked,
         "loudness_standards": AUDIO_LOUDNESS_STANDARDS,
+        "warnings": warnings,
         "violations": violations,
-        "detail": (
-            f"Standards readiness passed (WCAG 2.2 AA/AAA, ITU-R BT.709 SDR, HEVC/AAC-LC, "
-            f"{image_checked} canonical PNG(s), C2PA ready)"
-            if ok
-            else f"Standards readiness failed with {len(violations)} violation(s): {'; '.join(violations[:3])}"
-        ),
+        "detail": detail,
     }
 
 
@@ -6177,23 +6399,44 @@ def _git_dirty_rel_paths(target_dirs, repo_root, *, timeout=10.0) -> set[str]:
 
 
 _NON_RENDER_COMPONENT_FILES = frozenset({"__init__.py", "sync.py", "cues.py"})
-_ADVISORY_COMPONENT_FILES = frozenset({"arabic.py", "layout.py", "plates.py", "realmedia.py"})
+_ADVISORY_COMPONENT_FILES = frozenset({
+    "arabic.py",
+    "badges.py",
+    "charts.py",
+    "layout.py",
+    "plates.py",
+    "realmedia.py",
+    "three_d.py",
+})
 
 
 def _freshness_index_chapter_tree(tree: ast.AST) -> dict:
-    """Index a chapter AST into `{ClassName: ast.ClassDef}` and module-level statements with lazy dump caches."""
+    """Index a chapter AST into `{ClassName: ast.ClassDef}`, module-level functions, and other statements."""
     class_nodes: dict[str, ast.ClassDef] = {}
+    func_nodes: dict[str, ast.AST] = {}
+    func_refs: dict[str, set[str]] = {}
     mod_nodes: list[ast.stmt] = []
     for stmt in getattr(tree, "body", ()):
         if isinstance(stmt, ast.ClassDef):
             class_nodes[stmt.name] = stmt
+        elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            func_nodes[stmt.name] = stmt
+            func_refs[stmt.name] = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
         elif not isinstance(stmt, (ast.Import, ast.ImportFrom)):
             mod_nodes.append(stmt)
-    return {"class_nodes": class_nodes, "mod_nodes": mod_nodes, "class_dumps": {}, "mod_dump": None}
+    return {
+        "class_nodes": class_nodes,
+        "func_nodes": func_nodes,
+        "func_refs": func_refs,
+        "mod_nodes": mod_nodes,
+        "class_dumps": {},
+        "func_dumps": {},
+        "mod_dump": None,
+    }
 
 
 def _freshness_lazy_class_and_mod_dump(entry: dict, shot_name: str) -> tuple[str, str] | None:
-    """Lazily compute and cache `ast.dump` for `shot_name` and module-level statements only when queried."""
+    """Lazily compute and cache `ast.dump` for `shot_name`, its referenced helper functions, and module-level statements."""
     cls_node = entry["class_nodes"].get(shot_name)
     if cls_node is None:
         return None
@@ -6202,7 +6445,25 @@ def _freshness_lazy_class_and_mod_dump(entry: dict, shot_name: str) -> tuple[str
         cls_dumps[shot_name] = ast.dump(cls_node, include_attributes=False)
     if entry["mod_dump"] is None:
         entry["mod_dump"] = "\n".join(ast.dump(n, include_attributes=False) for n in entry["mod_nodes"])
-    return cls_dumps[shot_name], entry["mod_dump"]
+    # Include only module-level helper functions transitively referenced by `shot_name`
+    func_nodes = entry["func_nodes"]
+    func_refs = entry["func_refs"]
+    func_dumps = entry["func_dumps"]
+    used_funcs: set[str] = set()
+    frontier = {n.id for n in ast.walk(cls_node) if isinstance(n, ast.Name)} & set(func_nodes)
+    while frontier:
+        fn = frontier.pop()
+        if fn in used_funcs:
+            continue
+        used_funcs.add(fn)
+        frontier.update((func_refs.get(fn, set()) & set(func_nodes)) - used_funcs)
+    used_func_parts: list[str] = []
+    for fn in sorted(used_funcs):
+        if fn not in func_dumps:
+            func_dumps[fn] = ast.dump(func_nodes[fn], include_attributes=False)
+        used_func_parts.append(f"{fn}={func_dumps[fn]}")
+    combined_mod = entry["mod_dump"] + ("\n" + "\n".join(used_func_parts) if used_func_parts else "")
+    return cls_dumps[shot_name], combined_mod
 
 
 def _freshness_split_chapter_ast(src_text: str) -> dict | None:
@@ -6272,6 +6533,154 @@ def _freshness_shot_class_unchanged(
     cur_pair = _freshness_lazy_class_and_mod_dump(cur_parsed, shot_name)
     hist_pair = _freshness_lazy_class_and_mod_dump(hist_parsed, shot_name)
     return cur_pair is not None and hist_pair is not None and cur_pair == hist_pair
+
+
+def _freshness_index_helper_module(tree: ast.AST) -> dict:
+    """Index a helper module AST into `{func_name: ast.dump}` and non-function module-level dump."""
+    func_dumps: dict[str, str] = {}
+    other_nodes: list[ast.stmt] = []
+    for stmt in getattr(tree, "body", ()):
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            func_dumps[stmt.name] = ast.dump(stmt, include_attributes=False)
+        else:
+            other_nodes.append(stmt)
+    return {
+        "func_dumps": func_dumps,
+        "other_dump": "\n".join(ast.dump(n, include_attributes=False) for n in other_nodes),
+    }
+
+
+def _freshness_helper_dep_unused_by_shot(
+    dep_rel: str,
+    own_rel: str | None,
+    own_path: Path | None,
+    clip_rel: str,
+    shot_name: str,
+    *,
+    root: Path,
+    use_git: bool,
+    dirty_paths: set[str],
+    clip_sha_cache: dict[str, str | None],
+    cur_ast_cache: dict[str, dict | None],
+    hist_ast_cache: dict[tuple[str, str], dict | None],
+) -> bool:
+    """Return True if `dep_rel` (`chapters/_helpers.py`) only changed functions unused by `shot_name`."""
+    if not use_git or clip_rel in dirty_paths or own_rel is None or own_path is None:
+        return False
+    if not dep_rel.endswith("/chapters/_helpers.py"):
+        return False
+    if clip_rel not in clip_sha_cache:
+        try:
+            proc = _common_run_subprocess(
+                ["git", "log", "-n", "1", "--format=%H", "--", clip_rel],
+                cwd=str(root),
+                check=False,
+                timeout=10.0,
+            )
+            clip_sha_cache[clip_rel] = (
+                proc.stdout.strip() if proc.returncode == 0 and proc.stdout.strip() else None
+            )
+        except Exception:
+            clip_sha_cache[clip_rel] = None
+    clip_sha = clip_sha_cache[clip_rel]
+    if not clip_sha:
+        return False
+
+    cur_key = f"helper::{dep_rel}"
+    if cur_key not in cur_ast_cache:
+        try:
+            cur_ast_cache[cur_key] = _freshness_index_helper_module(
+                _parse_ast_cached(root / dep_rel, filename=dep_rel)
+            )
+        except (OSError, SyntaxError):
+            cur_ast_cache[cur_key] = None
+    cur_helper = cur_ast_cache[cur_key]
+    if cur_helper is None:
+        return False
+
+    hkey = (clip_sha, cur_key)
+    if hkey not in hist_ast_cache:
+        try:
+            proc = _common_run_subprocess(
+                ["git", "show", f"{clip_sha}:{dep_rel}"],
+                cwd=str(root),
+                check=False,
+                timeout=10.0,
+            )
+            hist_ast_cache[hkey] = (
+                _freshness_index_helper_module(ast.parse(proc.stdout))
+                if proc.returncode == 0
+                else None
+            )
+        except Exception:
+            hist_ast_cache[hkey] = None
+    hist_helper = hist_ast_cache[hkey]
+    if hist_helper is None:
+        return False
+    if cur_helper["other_dump"] != hist_helper["other_dump"]:
+        return False
+
+    all_fn_names = set(cur_helper["func_dumps"]) | set(hist_helper["func_dumps"])
+    changed_fns = {
+        fn for fn in all_fn_names if cur_helper["func_dumps"].get(fn) != hist_helper["func_dumps"].get(fn)
+    }
+    if not changed_fns:
+        return True
+
+    ch_refs_key = f"ch_refs::{own_rel}"
+    if ch_refs_key not in cur_ast_cache:
+        try:
+            ch_tree = _parse_ast_cached(own_path, filename=own_rel)
+            alias_map: dict[str, set[str]] = {}
+            class_names: dict[str, set[str]] = {}
+            mod_helper_names: dict[str, set[str]] = {}
+            for stmt in getattr(ch_tree, "body", ()):
+                if isinstance(stmt, ast.ImportFrom) and stmt.module and stmt.module.endswith("_helpers"):
+                    for alias in stmt.names:
+                        if alias.name == "*":
+                            alias_map["*"] = {"*"}
+                        else:
+                            local = alias.asname or alias.name
+                            alias_map.setdefault(alias.name, set()).add(local)
+                elif isinstance(stmt, ast.ClassDef):
+                    class_names[stmt.name] = {
+                        n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)
+                    }
+                elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    mod_helper_names[stmt.name] = {
+                        n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)
+                    }
+            cur_ast_cache[ch_refs_key] = {
+                "alias_map": alias_map,
+                "class_names": class_names,
+                "mod_helper_names": mod_helper_names,
+            }
+        except (OSError, SyntaxError):
+            cur_ast_cache[ch_refs_key] = None
+    ch_refs = cur_ast_cache[ch_refs_key]
+    if ch_refs is None:
+        return False
+    alias_map = ch_refs["alias_map"]
+    if "*" in alias_map:
+        return False
+    local_changed: set[str] = set()
+    for fn in changed_fns:
+        local_changed.update(alias_map.get(fn, ()))
+    if not local_changed:
+        return True
+    # Expand to any chapter-level helper function that calls a changed _helpers function
+    tainted = set(local_changed)
+    changed_flag = True
+    while changed_flag:
+        changed_flag = False
+        for hname, hrefs in ch_refs["mod_helper_names"].items():
+            if hname not in tainted and (hrefs & tainted):
+                tainted.add(hname)
+                changed_flag = True
+    shot_refs = ch_refs["class_names"].get(shot_name)
+    if shot_refs is None:
+        return False
+    return not bool(shot_refs & tainted)
 
 
 def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: list[Path], rel_posix):
@@ -6466,6 +6875,22 @@ def _freshness_evaluate_single_clip(
     for dep_rel, dep_ts, dep_git in strict_deps_ts:
         delta = dep_ts - clip_ts
         if delta > slack:
+            own_rel_for_dep = owning[0] if owning is not None else None
+            own_path_for_dep = deps["chapter_map"].get(ch_key) if ch_key is not None else None
+            if _freshness_helper_dep_unused_by_shot(
+                dep_rel,
+                own_rel_for_dep,
+                own_path_for_dep,
+                rel_posix(png),
+                shot_name,
+                root=root,
+                use_git=deps["use_git"],
+                dirty_paths=deps["dirty_paths"],
+                clip_sha_cache=clip_sha_cache,
+                cur_ast_cache=cur_ast_cache,
+                hist_ast_cache=hist_ast_cache,
+            ):
+                continue
             kind = "git commit" if dep_git else "mtime"
             reasons.append(f"{dep_rel} {kind} is newer than {png.name} by {int(delta)}s")
 
@@ -8871,9 +9296,106 @@ def _audit_script_manifest_parity(ep_dir, deliver_label, loc_mod):
     }
 
 
+def _norm_driver_shot_prefix(cls_name: str) -> str | None:
+    """Normalize a shot class name (e.g. S01Hook, S53EBudget, S81d2Small) to its cue prefix ('1', '53e', '81d2')."""
+    m = re.match(r"^S(\d+)(?:([a-z]\d*)(?=[A-Z]|$)|([A-Z])(?=[A-Z]))?", cls_name)
+    if not m:
+        return None
+    return f"{int(m.group(1))}{(m.group(2) or m.group(3) or '').lower()}"
+
+
+def _norm_driver_cue_prefix(cue_id: str) -> str | None:
+    """Normalize a cue key (e.g. s01.plate, S53e.vote) to its shot prefix ('1', '53e'), or None for non-shot keys."""
+    m = re.match(r"^[sS](\d+)([a-z0-9]*)[.:]", cue_id)
+    if not m:
+        return None
+    return f"{int(m.group(1))}{m.group(2).lower()}"
+
+
+def _extract_chapter_shot_prefixes(tree: ast.Module) -> dict[int, list[str]]:
+    """Extract normalized ChapterXX.SHOTS shot-prefix lists from a drivers.py AST."""
+    chapter_shot_prefixes: dict[int, list[str]] = {}
+    for node in tree.body:
+        if not isinstance(node, ast.ClassDef):
+            continue
+        m_cls = re.match(r"^Chapter(\d+)$", node.name)
+        if not m_cls:
+            continue
+        ch_num = int(m_cls.group(1))
+        for stmt in node.body:
+            if not isinstance(stmt, ast.Assign):
+                continue
+            for tgt in stmt.targets:
+                if isinstance(tgt, ast.Name) and tgt.id == "SHOTS" and isinstance(stmt.value, (ast.Tuple, ast.List)):
+                    prefs = []
+                    for elt in stmt.value.elts:
+                        name = elt.attr if isinstance(elt, ast.Attribute) else (elt.id if isinstance(elt, ast.Name) else "")
+                        pref = _norm_driver_shot_prefix(name)
+                        if pref is not None:
+                            prefs.append(pref)
+                    if prefs:
+                        chapter_shot_prefixes[ch_num] = prefs
+    return chapter_shot_prefixes
+
+
+def _audit_chapter_cue_structure(
+    valid_cues: list[tuple[str, str, float]],
+    target_id: str,
+    ch_num: int,
+    chapter_shot_prefixes: dict[int, list[str]],
+    deliver_label: str,
+    max_consecutive_filler: int = 4,
+) -> list[str]:
+    """Verify shot-prefix contiguity, SHOTS order parity, and consecutive filler lead/beat cue cap for one chapter."""
+    violations: list[str] = []
+    seen_prefixes: set[str] = set()
+    cue_prefix_runs: list[str] = []
+    prev_prefix: str | None = None
+    consec_filler = 0
+    filler_run_start = ""
+    filler_flagged = False
+    for cue_id, _phrase, _prov_t in valid_cues:
+        pref = _norm_driver_cue_prefix(cue_id)
+        if pref is not None and pref != prev_prefix:
+            if pref in seen_prefixes:
+                violations.append(
+                    f"{deliver_label}/chapters/drivers.py {target_id}[{cue_id!r}] interleaved shot prefix "
+                    f"'s{pref}' reappears after 's{prev_prefix}'"
+                )
+            seen_prefixes.add(pref)
+            cue_prefix_runs.append(pref)
+            prev_prefix = pref
+
+        if re.search(r"[.:](?:lead|beat)\d+$", cue_id, re.IGNORECASE):
+            if consec_filler == 0:
+                filler_run_start = cue_id
+                filler_flagged = False
+            consec_filler += 1
+            if consec_filler > max_consecutive_filler and not filler_flagged:
+                violations.append(
+                    f"{deliver_label}/chapters/drivers.py {target_id}[{filler_run_start!r}..{cue_id!r}] "
+                    f"exceeds consecutive filler lead/beat cue cap ({consec_filler} > {max_consecutive_filler})"
+                )
+                filler_flagged = True
+        else:
+            consec_filler = 0
+            filler_run_start = ""
+            filler_flagged = False
+
+    if ch_num in chapter_shot_prefixes and cue_prefix_runs:
+        expected_runs = chapter_shot_prefixes[ch_num]
+        if cue_prefix_runs != expected_runs:
+            violations.append(
+                f"{deliver_label}/chapters/drivers.py {target_id} shot-prefix order {cue_prefix_runs} "
+                f"does not match Chapter{ch_num:02d}.SHOTS order {expected_runs}"
+            )
+    return violations
+
+
 def _audit_driver_word_cues(ep_dir, deliver_label):
-    """Verify every CH01_WORD_CUES..CH14_WORD_CUES anchor phrase in chapters/drivers.py exists in canonical script
-    AND aligns cleanly in spoken order within its chapter's narration in script_segments.json."""
+    """Verify every CH01_WORD_CUES..CH14_WORD_CUES anchor phrase in chapters/drivers.py exists in canonical script,
+    aligns cleanly in spoken order within its chapter's narration in script_segments.json, maintains shot-prefix
+    contiguity matching ChapterXX.SHOTS order, and caps consecutive filler cues and single-shot token spans."""
     violations = []
     drivers_path = ep_dir / "chapters" / "drivers.py"
     if not drivers_path.is_file():
@@ -8911,7 +9433,10 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
         except ImportError:
             align_fn = None
 
+    max_single_shot_token_span = 125
     tree = _parse_ast_cached(drivers_path, filename=str(drivers_path))
+    chapter_shot_prefixes = _extract_chapter_shot_prefixes(tree)
+
     checked = 0
     for node in tree.body:
         if not isinstance(node, ast.Assign):
@@ -8939,7 +9464,11 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
                         f"{deliver_label}/chapters/drivers.py {target.id}[{cue_id!r}] phrase {phrase!r} not found in {script_name}"
                     )
 
-            # Chapter-scoped alignment & spoken-order verification against script_segments.json
+            violations.extend(
+                _audit_chapter_cue_structure(valid_cues, target.id, ch_num, chapter_shot_prefixes, deliver_label)
+            )
+
+            # Chapter-scoped alignment, spoken-order, and single-shot token span verification against script_segments.json
             if align_fn is not None and ch_num in segments_by_ch and valid_cues:
                 ch_text = " ".join(str(s.get("ar") or "") for s in segments_by_ch[ch_num])
                 tokens = ch_text.split()
@@ -8947,6 +9476,7 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
                 aligned = align_fn(valid_cues, words, chapter_span=(0.0, float(len(tokens))))
                 prev_start = -1.0
                 prev_cid = ""
+                shot_token_bounds: dict[str, list[float]] = {}
                 for cue_id, phrase, _prov_t in valid_cues:
                     entry = aligned.get(cue_id) or {}
                     if not entry.get("matched"):
@@ -8963,6 +9493,18 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
                         )
                     prev_start = cur_start
                     prev_cid = cue_id
+                    pref = _norm_driver_cue_prefix(cue_id)
+                    if pref is not None:
+                        shot_token_bounds.setdefault(pref, []).append(cur_start)
+
+                for pref, starts in shot_token_bounds.items():
+                    if len(starts) >= 2:
+                        span_toks = max(starts) - min(starts)
+                        if span_toks > max_single_shot_token_span:
+                            violations.append(
+                                f"{deliver_label}/chapters/drivers.py {target.id} shot 's{pref}' spans "
+                                f"{span_toks:.0f} tokens (> {max_single_shot_token_span} token cap)"
+                            )
 
     return {
         "ok": not violations,

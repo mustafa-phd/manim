@@ -66,7 +66,7 @@ BRAND_ASSETS_DIR = BRAND_REPO_ROOT / "assets" / "brand"
 # Canonical channel copy (strictly standard Arabic letters only; pure-tech sections, NO banner description)
 BRAND_CHANNEL_TITLE_AR = "الفرقدي العراقي"
 BRAND_LEGACY_TAGLINE_AR = "تحليل بصري معمّق للتحول الرقمي في العراق"
-BRAND_PILLARS_AR: tuple[str, ...] = ("الذكاء الاصطناعي", "البرمجة", "الأمن السيبراني")
+BRAND_PILLARS_AR: tuple[str, ...] = ("الخدمات الرقمية", "الدفع الإلكتروني", "المنصات")
 BRAND_PILLARS_LABEL_AR = " • ".join(BRAND_PILLARS_AR)
 BRAND_LEGACY_SCHEDULE_TEXT_AR = "فيديو جديد: الثلاثاء والسبت"
 BRAND_FORBIDDEN_BANNER_TOPICS_AR: tuple[str, ...] = ("تحليل", "اقتصاد")
@@ -132,9 +132,12 @@ BANNER_SAFE_MAX_HORIZONTAL_ASYMMETRY_PCT = 1.5
 # Hero title «الفرقدي العراقي» minimum width/height ratio guard against Regular-weight degradation
 # (Regular=5.94, Bold=6.44, ExtraBold=6.61, Black=6.77 — scale-invariant across 98px FB & 114px YT)
 BANNER_HERO_TITLE_MIN_WIDTH_HEIGHT_RATIO = 6.35
-# Editorial pillars «الذكاء الاصطناعي • البرمجة • الأمن السيبراني» minimum Alif stem/height ratio guard
+# Editorial pillars «الخدمات الرقمية • الدفع الإلكتروني • المنصات» minimum Alif stem/height ratio guard
 # against Regular-weight degradation (Regular=0.1435, Bold=0.1961 — scale-invariant across 42px FB & 44px YT)
 BANNER_PILLARS_MIN_STEM_HEIGHT_RATIO = 0.175
+# Editorial pillars cross-pillar Alif baseline drift & .pillarDot optical centering guards
+BANNER_PILLARS_MAX_BASELINE_DRIFT_PX = 0.5
+BANNER_PILLARS_MAX_DOT_OFFSET_PX = 2.0
 
 AVATAR_CANVAS = (1080, 1080)
 AVATAR_RADIUS = 540.0
@@ -220,10 +223,12 @@ def brand_shape_arabic_to_svg_paths(
     font_size: float = 100.0,
     center_x: float = 0.0,
     center_y: float = 0.0,
+    baseline_y: float | None = None,
 ) -> tuple[list[str], tuple[float, float, float, float]]:
     """Shape Arabic RTL text via HarfBuzz + fontTools into connected SVG ``<path>`` d strings.
 
-    Returns ``(path_d_list, (x0, y0, x1, y1))`` centered optically on ``(center_x, center_y)``.
+    Returns ``(path_d_list, (x0, y0, x1, y1))`` centered optically on ``(center_x, center_y)``,
+    or aligned to typographic baseline ``baseline_y`` when ``baseline_y`` is provided.
     """
     import uharfbuzz as hb
     from fontTools.pens.boundsPen import BoundsPen
@@ -324,12 +329,13 @@ def brand_shape_arabic_to_svg_paths(
         cursor_y += pos.y_advance
 
     if not raw_items or not math.isfinite(min_x):
-        return [], (center_x, center_y, center_x, center_y)
+        empty_y = float(baseline_y) if baseline_y is not None else center_y
+        return [], (center_x, empty_y, center_x, empty_y)
 
     raw_cx = (min_x + max_x) / 2.0
     raw_cy = (min_y + max_y) / 2.0
     dx = center_x - raw_cx
-    dy = center_y - raw_cy
+    dy = float(baseline_y) if baseline_y is not None else (center_y - raw_cy)
 
     paths: list[str] = []
     for gname, gx, gy, dot_s in raw_items:
@@ -844,7 +850,7 @@ def _brand_banner_platform_spec(platform: str) -> dict[str, Any]:
             "text_right_edge": 1086.0,
             "hero_font_size": 98.0, "hero_cy": 414.0,
             "pillars_font_size": 42.0, "pillars_cy": 524.0,
-            "pillar_sep_gap": 34.0,
+            "pillar_sep_gap": 30.0,
             "star_main_cfg": (254.0, 224.0, 30.0, 12.5),
             "star_comp_cfg": (322.0, 196.0, 17.0, 7.2),
         }
@@ -881,32 +887,50 @@ def _brand_render_right_aligned_text_group(
 
 
 def _brand_render_editorial_pillars_group(cfg: dict[str, Any]) -> str:
-    """Render right-aligned boxless pure-tech Arabic pillars separated by crisp solid circular dots (•)."""
+    """Render right-aligned boxless pure-tech Arabic pillars on one shared baseline with centered dots (•)."""
     font_size = float(cfg["pillars_font_size"])
     cy = float(cfg["pillars_cy"])
     sep_gap = float(cfg["pillar_sep_gap"])
     cursor_right = float(cfg["text_right_edge"])
     dot_r = round(max(6.0, font_size * 0.145), 2)
 
+    # Pass 1: measure all pillar phrases at baseline_y=0.0 to share one typographic baseline and Alif midline
+    raw_metrics: list[tuple[str, float, tuple[float, float, float, float]]] = []
+    alif_mid_ys_at_zero: list[float] = []
+    for pillar in BRAND_PILLARS_AR:
+        raw_paths, raw_bb = brand_shape_arabic_to_svg_paths(
+            pillar, font_weight="Bold", font_size=font_size, center_x=0.0, baseline_y=0.0,
+        )
+        raw_metrics.append((pillar, raw_bb[2] - raw_bb[0], raw_bb))
+        for d in raw_paths:
+            rect = _brand_parse_alif_rect(d)
+            if rect is not None:
+                alif_mid_ys_at_zero.append((rect[1] + rect[3]) / 2.0)
+
+    combined_min_y = min(bb[1] for _, _, bb in raw_metrics)
+    combined_max_y = max(bb[3] for _, _, bb in raw_metrics)
+    shared_baseline_y = cy - (combined_min_y + combined_max_y) / 2.0
+    if alif_mid_ys_at_zero:
+        dot_cy = round(shared_baseline_y + sum(alif_mid_ys_at_zero) / len(alif_mid_ys_at_zero), 2)
+    else:
+        dot_cy = round(cy, 2)
+
+    # Pass 2: render all pillars onto shared_baseline_y with .pillarDot centered on the Alif midpoint
     pillar_nodes: list[str] = []
     min_x, min_y, max_x, max_y = float("inf"), float("inf"), float("-inf"), float("-inf")
-    for idx, pillar in enumerate(BRAND_PILLARS_AR):
-        paths, raw_bb = brand_shape_arabic_to_svg_paths(
-            pillar, font_weight="Bold", font_size=font_size, center_x=0.0, center_y=0.0,
-        )
-        pw = raw_bb[2] - raw_bb[0]
+    for idx, (pillar, pw, _) in enumerate(raw_metrics):
         cx = cursor_right - pw / 2.0
         paths, bb = brand_shape_arabic_to_svg_paths(
-            pillar, font_weight="Bold", font_size=font_size, center_x=cx, center_y=cy,
+            pillar, font_weight="Bold", font_size=font_size, center_x=cx, baseline_y=shared_baseline_y,
         )
         min_x, min_y = min(min_x, bb[0]), min(min_y, bb[1])
         max_x, max_y = max(max_x, bb[2]), max(max_y, bb[3])
         for d in paths:
             pillar_nodes.append(f'      <path d="{d}" />')
-        if idx < len(BRAND_PILLARS_AR) - 1:
+        if idx < len(raw_metrics) - 1:
             sep_x = bb[0] - sep_gap / 2.0
             pillar_nodes.append(
-                f'      <circle class="pillarDot" cx="{sep_x:.2f}" cy="{cy:.2f}" '
+                f'      <circle class="pillarDot" cx="{sep_x:.2f}" cy="{dot_cy:.2f}" '
                 f'r="{dot_r:.2f}" fill="{BRAND_COLOR_PILLAR_DOT}" />'
             )
             cursor_right = bb[0] - sep_gap
@@ -1390,6 +1414,21 @@ _PILLAR_ALIF_RECT_RE = re.compile(
 )
 
 
+def _brand_parse_alif_rect(d: str) -> tuple[float, float, float, float] | None:
+    """Parse a standalone vertical Alif rectangle ``<path d=...>`` into ``(x_left, y_top, x_right, y_bot)``."""
+    m = _PILLAR_ALIF_RECT_RE.match(d)
+    if not m:
+        return None
+    x0, y0, x1, y1, x2 = (float(g) for g in m.groups())
+    if abs(x2 - x0) > 0.05:
+        return None
+    w = abs(x1 - x0)
+    h = abs(y1 - y0)
+    if w <= 0.0 or h <= 0.0 or w >= h * 0.5:
+        return None
+    return min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)
+
+
 def _brand_measure_pillars_alif_stem_ratio(pillars_grp: ET.Element | None) -> float | None:
     """Measure the rightmost vertical Alif glyph stem-to-height ratio inside ``#editorialPillarsText``."""
     if pillars_grp is None:
@@ -1399,21 +1438,91 @@ def _brand_measure_pillars_alif_stem_ratio(pillars_grp: ET.Element | None) -> fl
     for elem in pillars_grp.iter():
         if _brand_local_tag(elem.tag) != "path":
             continue
-        m = _PILLAR_ALIF_RECT_RE.match(elem.attrib.get("d", ""))
-        if not m:
+        rect = _brand_parse_alif_rect(elem.attrib.get("d", ""))
+        if rect is None:
             continue
-        x0, y0, x1, y1, x2 = (float(g) for g in m.groups())
-        if abs(x2 - x0) > 0.05:
-            continue
-        w = abs(x1 - x0)
-        h = abs(y1 - y0)
-        if w <= 0.0 or h <= 0.0 or w >= h * 0.5:
-            continue
-        right_x = max(x0, x1)
-        if right_x > best_x1:
-            best_x1 = right_x
-            best_ratio = round(w / h, 4)
+        x_left, y_top, x_right, y_bot = rect
+        if x_right > best_x1:
+            best_x1 = x_right
+            best_ratio = round((x_right - x_left) / (y_bot - y_top), 4)
     return best_ratio
+
+
+def _brand_audit_pillars_baseline_and_dots(
+    pillars_grp: ET.Element | None,
+    violations: list[str],
+) -> dict[str, Any]:
+    """Verify all pillar phrases share one Alif baseline (<= 0.5px drift) and centered .pillarDot circles (<= 2.0px)."""
+    if pillars_grp is None:
+        return {}
+    pillar_groups: list[list[tuple[float, float, float, float]]] = [[]]
+    dot_cys: list[float] = []
+    for child in list(pillars_grp):
+        tag = _brand_local_tag(child.tag)
+        if tag == "circle" and "pillarDot" in child.attrib.get("class", "").split():
+            try:
+                dot_cys.append(float(child.attrib["cy"]))
+            except (KeyError, ValueError):
+                violations.append("Pillar dot alignment failed: .pillarDot missing numeric cy attribute")
+            pillar_groups.append([])
+        elif tag == "path":
+            rect = _brand_parse_alif_rect(child.attrib.get("d", ""))
+            if rect is not None:
+                pillar_groups[-1].append(rect)
+
+    pillar_baselines: list[float] = []
+    pillar_midpoints: list[float] = []
+    missing_groups: list[int] = []
+    for idx, rects in enumerate(pillar_groups):
+        if not rects:
+            missing_groups.append(idx + 1)
+            continue
+        pillar_baselines.append(round(sum(r[3] for r in rects) / len(rects), 2))
+        pillar_midpoints.append(round(sum((r[1] + r[3]) / 2.0 for r in rects) / len(rects), 2))
+
+    if len(pillar_groups) < 2 or missing_groups:
+        violations.append(
+            f"Pillar baseline audit failed: #editorialPillarsText missing standalone vertical Alif glyph path "
+            f"in pillar group(s) {missing_groups or ['all']}"
+        )
+        return {
+            "pillar_baselines": pillar_baselines,
+            "pillar_midpoints": pillar_midpoints,
+            "dot_cys": dot_cys,
+            "baseline_drift_px": None,
+            "alif_midpoint_y": None,
+            "max_dot_offset_px": None,
+        }
+
+    baseline_drift_px = round(max(pillar_baselines) - min(pillar_baselines), 2)
+    alif_midpoint_y = round(sum(pillar_midpoints) / len(pillar_midpoints), 2)
+    if baseline_drift_px > BANNER_PILLARS_MAX_BASELINE_DRIFT_PX:
+        violations.append(
+            f"Pillar baseline drift: #editorialPillarsText cross-pillar Alif baseline spread "
+            f"{baseline_drift_px:.2f}px > {BANNER_PILLARS_MAX_BASELINE_DRIFT_PX:.2f}px "
+            f"(baselines={pillar_baselines})"
+        )
+
+    max_dot_offset_px: float | None = None
+    if not dot_cys:
+        violations.append("Pillar dot alignment failed: #editorialPillarsText missing .pillarDot circles")
+    else:
+        max_dot_offset_px = round(max(abs(dcy - alif_midpoint_y) for dcy in dot_cys), 2)
+        if max_dot_offset_px > BANNER_PILLARS_MAX_DOT_OFFSET_PX:
+            violations.append(
+                f"Pillar dot misalignment: #editorialPillarsText .pillarDot vertical offset "
+                f"{max_dot_offset_px:.2f}px > {BANNER_PILLARS_MAX_DOT_OFFSET_PX:.2f}px "
+                f"from Alif midpoint {alif_midpoint_y:.2f} (dot_cys={dot_cys})"
+            )
+
+    return {
+        "pillar_baselines": pillar_baselines,
+        "pillar_midpoints": pillar_midpoints,
+        "dot_cys": dot_cys,
+        "baseline_drift_px": baseline_drift_px,
+        "alif_midpoint_y": alif_midpoint_y,
+        "max_dot_offset_px": max_dot_offset_px,
+    }
 
 
 def _brand_audit_banner_horizontal_balance(
@@ -1555,6 +1664,7 @@ def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, An
                 f"Pillar weight regression: #editorialPillarsText Alif stem/height ratio {pillars_stem_ratio:.4f} "
                 f"< {BANNER_PILLARS_MIN_STEM_HEIGHT_RATIO:.3f} (indicates Regular weight degradation)"
             )
+    pillars_alignment = _brand_audit_pillars_baseline_and_dots(pillars_grp, violations)
 
     # 4. Guiding 4-point Polar Stars inside TV 10% (YouTube) or universal safe zone (Facebook)
     for star_id in ("starMain", "starCompanion"):
@@ -1583,6 +1693,7 @@ def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, An
         "mobile_legibility_360px": mobile_legibility,
         "hero_title_width_height_ratio": hero_title_wh_ratio,
         "pillars_stem_height_ratio": pillars_stem_ratio,
+        "pillars_alignment": pillars_alignment,
         "horizontal_balance": horizontal_balance,
         "violations": violations,
     }

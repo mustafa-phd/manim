@@ -35,7 +35,6 @@ from manim import (
     Line,
     Prism,
     Rectangle,
-    Rotate,
     RoundedRectangle,
     ShowPassingFlash,
     VGroup,
@@ -71,7 +70,6 @@ from components.layout import (
 from components.shot_helpers import (
     attach_fg_float,
     attach_fg_flow_packets,
-    attach_fg_orbit,
     attach_fg_pulse,
 )
 from components.tokens import C, EASE, text_color, ui_color
@@ -232,27 +230,36 @@ class S09IraqPass(ShotScene):
             focus=(0.50, 0.50),
         ).scale(1.65)
         grid = rtl_grid()
-        title_mob = shot_bignum("IraqPass", size=50, color=text_color(C.TEXT, C.BG))
-        rule_mob = Line(
-            ORIGIN,
-            LEFT * min(float(title_mob.width), 3.60),
-            color=ui_color(TEAL, C.BG),
-            stroke_width=4.0,
-            stroke_opacity=0.92,
+        hdr = grid.header_zone(
+            "عراق باس",
+            accent=TEAL,
+            title_size=54,
         )
-        hdr = rtl_stack(title_mob, rule_mob, buff=0.14, aligned_edge=RIGHT)
-        hdr.next_to([grid.safe_x - float(hdr.width) / 2.0, grid.safe_y_top - float(hdr.height) / 2.0, 0.0], ORIGIN, buff=0)
         phone = iraq_pass_phone(
-            width=2.36,
-            height=4.85,
+            width=2.48,
+            height=5.06,
             accent=TEAL,
             status_color=TEAL,
-            title_text=None,
+            title_text="عراق باس",
+            title_size=34,
             sub_text=None,
+            emblem_text="؟",
+            show_scan_arc=False,
             show_qr=False,
             show_chip=False,
             show_bars=False,
             show_app_grid=True,
+            app_icons=(
+                ("grid-fill", C.TEAL),
+                ("passport-fill", C.SKY_LIGHT),
+                ("wallet2", C.GOLD),
+                ("heart-pulse-fill", C.CORAL),
+                ("person-vcard-fill", C.TEAL_LIGHT),
+                ("file-earmark-text-fill", C.GOLD_LIGHT),
+                ("building-fill", C.SKY_LIGHT),
+                ("qr-code-scan", C.TEAL),
+                ("gear-fill", C.CREAM),
+            ),
             show_dock=True,
             show_status_chrome=True,
         )
@@ -264,9 +271,9 @@ class S09IraqPass(ShotScene):
                 ("بلا قائمة خدمات", CORAL),
             ],
             accent=TEAL,
-            width=5.35,
-            heading_size=44,
-            body_size=28,
+            width=7.10,
+            heading_size=48,
+            body_size=30,
         )
         no_date_pill = _build_no_date_callout()
         left_col = rtl_stack(context, no_date_pill, buff=0.42, aligned_edge=RIGHT)
@@ -274,7 +281,7 @@ class S09IraqPass(ShotScene):
         grid.split(
             phone,
             left_col,
-            buff=0.52,
+            buff=0.88,
             header_mob=hdr,
             gap=0.18,
             equalize_heights=False,
@@ -282,10 +289,9 @@ class S09IraqPass(ShotScene):
         )
         def _s09_motion(scene):
             attach_fg_float(scene, phone, amp=0.04, freq=1.4)
-            attach_fg_orbit(scene, phone.scan_arc, rate=0.65)
+            attach_fg_pulse(scene, phone.bio_ring, base_opacity=0.90, amp=0.10, freq=2.0, scale_amp=0.05)
             scene.play(
-                Rotate(phone.scan_arc, angle=PI),
-                Indicate(phone.bio_ring, scale_factor=1.08, color=ui_color(GOLD, C.BG)),
+                Indicate(phone.bio_ring, scale_factor=1.12, color=ui_color(GOLD, C.BG)),
                 run_time=1.3,
                 rate_func=EASE.expressive,
             )
@@ -469,9 +475,9 @@ class S10UrExisting(ShotScene):
                 ("بلا نقل صريح", CORAL),
             ],
             accent=GOLD,
-            width=5.80,
-            heading_size=44,
-            body_size=28,
+            width=7.10,
+            heading_size=48,
+            body_size=30,
         )
         grid.split(
             phone,
@@ -557,11 +563,13 @@ class S11Counting(ShotScene):
             ],
             max_value=1048.0,
             width=6.05,
-            bar_height=0.34,
-            row_buff=0.40,
+            bar_height=0.10,
+            depth=0.08,
+            row_buff=0.34,
             label_size=28,
             label_weight=NORMAL,
             label_color=C.CREAM,
+            value_weight=NORMAL,
         )
         paper_gauge = gauge_rtl(
             43.6,
@@ -570,9 +578,10 @@ class S11Counting(ShotScene):
             value_text="43.6%",
             is_percent=True,
             radius=1.54,
-            stroke_width=22.0,
+            stroke_width=10.0,
             color="#FFD6DE",
-            value_size=56,
+            value_size=54,
+            value_weight=NORMAL,
             label_size=28,
             label_weight=NORMAL,
             label_color=C.CREAM,
@@ -805,17 +814,17 @@ class S12Total1048(ShotScene):
         paper_w = usable_w * (457.0 / 1048.0)
         elec_w = usable_w - paper_w
         seg_paper = RoundedRectangle(
-            corner_radius=0.09,
+            corner_radius=0.06,
             width=paper_w,
-            height=0.22,
+            height=0.14,
             fill_color="#FFD6DE",
             fill_opacity=0.95,
             stroke_width=0,
         )
         seg_elec = RoundedRectangle(
-            corner_radius=0.09,
+            corner_radius=0.06,
             width=elec_w,
-            height=0.22,
+            height=0.14,
             fill_color=C.TEAL_LIGHT,
             fill_opacity=0.95,
             stroke_width=0,
@@ -826,7 +835,7 @@ class S12Total1048(ShotScene):
         # RIGHT: 457 ورقي  +  CENTER: 591 إلكتروني  =  LEFT: 1,048 الإجمالي
         def _kpi_stat(val: str, lbl: str, accent: str, num_col: str, visual) -> VGroup:
             c = ui_color(accent, C.BG)
-            rule = Line(ORIGIN, LEFT * 2.15, color=c, stroke_width=3.8, stroke_opacity=0.90)
+            rule = Line(ORIGIN, LEFT * 2.15, color=c, stroke_width=2.4, stroke_opacity=0.90)
             v = shot_bignum(val, size=56, color=num_col)
             t = _ar_core(lbl, size=38.0, color=text_color(C.CREAM, C.BG), weight="BOLD")
             t.scale(30.0 / 38.0)
@@ -960,6 +969,8 @@ class S13SameName(ShotScene):
             height=4.52,
             accent=TEAL,
             status_color=TEAL,
+            title_text="عراق باس",
+            title_size=28,
             badge_text="2026",
             emblem_text="؟",
             show_scan_arc=False,
@@ -1087,7 +1098,7 @@ def _build_merge_vs_silo_diagram() -> Group:
         q_fg.flip(UP)
         q_fg.set_stroke(color="#060312", width=1.6, background=True)
         q_fg.lint_ignore = True
-        ip_cap = _entity_title("IraqPass", max_width=1.75, size=27)
+        ip_cap = _entity_title("عراق باس", max_width=1.75, size=27)
         ip_bar = Line(LEFT * 0.64, RIGHT * 0.64, color=accent_col, stroke_width=2.6, stroke_opacity=0.85)
         grp = Group(q_fg, ip_cap, ip_bar).arrange(DOWN, buff=0.14)
         grp.emblem = q_fg
@@ -1107,12 +1118,22 @@ def _build_merge_vs_silo_diagram() -> Group:
 
     # RIGHT (Primary): Unified Gateway — Ur Portal + Iraq Pass (?) converging via symmetric TEAL arrows
     r_hdr_txt = _ch02_lbl("خيار التوحيد", max_width=col_w, color=C.TEAL_LIGHT, size=44, alignment="RIGHT", weight="BOLD")
-    r_hdr_rule = Line(ORIGIN, LEFT * col_w, color=teal_c, stroke_width=3.6, stroke_opacity=0.90)
-    r_hdr = rtl_stack(r_hdr_txt, r_hdr_rule, buff=0.14, aligned_edge=RIGHT)
+    r_hdr_rule = Line(ORIGIN, LEFT * col_w, color=teal_c, stroke_width=2.2, stroke_opacity=0.90)
+
+    # LEFT (Secondary): Duplicated Silos — Ur Portal separated from Iraq Pass (?) by uncircled X + parallel dashed silos
+    l_hdr_txt = _ch02_lbl("خيار التكرار", max_width=col_w, color="#FFD6DE", size=44, alignment="RIGHT", weight="BOLD")
+    l_hdr_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=2.2, stroke_opacity=0.90)
+
+    s_ur = _ur_entity(coral_c)
+    s_ip = _qmark_entity(coral_c)
+    x_ic = load_icon("x-lg", pack="bootstrap", color=coral_c, height=0.40)
+    x_ic.lint_ignore = True
+    l_top_nodes = _align_entity_pair(s_ip, s_ur, mid_glyph=x_ic, buff=0.38)
 
     n_ur = _ur_entity(teal_c)
     n_ip = _qmark_entity(teal_c)
-    r_top_nodes = _align_entity_pair(n_ip, n_ur, buff=0.98)
+    pair_span = float(s_ur.get_left()[0] - s_ip.get_right()[0])
+    r_top_nodes = _align_entity_pair(n_ip, n_ur, buff=pair_span)
 
     n_hub_lbl = _ch02_secondary_lbl("بوابة واحدة", max_width=col_w - 0.65, color=C.GOLD_LIGHT, size=28)
     n_hub_ic = load_icon(
@@ -1127,10 +1148,47 @@ def _build_merge_vs_silo_diagram() -> Group:
     n_hub = VGroup(n_hub_row, n_hub_rule).arrange(DOWN, buff=0.14)
     n_hub_row.match_x(n_hub_rule)
 
-    r_in = Group(r_hdr, r_top_nodes, n_hub).arrange(DOWN, buff=0.82)
-    r_hdr.align_to(r_in, RIGHT)
-    n_hub.align_to(r_in, RIGHT)
-    r_top_nodes.match_x(r_hdr)
+    s_out_lbl = _ch02_secondary_lbl("تشتيت المواطن", max_width=col_w, color=C.CREAM, size=28)
+    s_out_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.0, stroke_opacity=0.88)
+
+    # Anchor opposing entity rows, paired headings, and outcome rows directly against the center divider
+    col_gap = 0.58
+    icon_gap = col_gap + max(0.0, (col_w - float(r_top_nodes.width)) * 0.5)
+    divider = Line(
+        UP * 2.2,
+        DOWN * 2.2,
+        color=C.CREAM,
+        stroke_width=3.0,
+        stroke_opacity=0.72,
+    )
+
+    r_top_nodes.next_to(divider, RIGHT, buff=icon_gap)
+    l_top_nodes.next_to(divider, LEFT, buff=icon_gap)
+    l_top_nodes.match_y(r_top_nodes)
+    icon_row = Group(r_top_nodes, l_top_nodes)
+    icon_row.match_y(divider)
+
+    # Shared header rule baseline above the icon row with flush title tops
+    y_ref_hdr_rule = Line(LEFT * 0.01, RIGHT * 0.01, stroke_opacity=0).next_to(icon_row, UP, buff=0.82)
+    r_hdr_rule.next_to(divider, RIGHT, buff=col_gap).match_y(y_ref_hdr_rule)
+    l_hdr_rule.next_to(divider, LEFT, buff=col_gap).match_y(y_ref_hdr_rule)
+    taller_hdr = r_hdr_txt if float(r_hdr_txt.height) >= float(l_hdr_txt.height) else l_hdr_txt
+    shorter_hdr = l_hdr_txt if taller_hdr is r_hdr_txt else r_hdr_txt
+    taller_rule = r_hdr_rule if taller_hdr is r_hdr_txt else l_hdr_rule
+    shorter_rule = l_hdr_rule if taller_hdr is r_hdr_txt else r_hdr_rule
+    taller_hdr.next_to(taller_rule, UP, buff=0.14).align_to(taller_rule, RIGHT)
+    shorter_hdr.align_to(taller_hdr, UP).align_to(shorter_rule, RIGHT)
+    r_hdr = VGroup(r_hdr_txt, r_hdr_rule)
+    l_hdr = VGroup(l_hdr_txt, l_hdr_rule)
+
+    # Shared bottom outcome baseline below the icon row
+    y_ref_bot = Line(LEFT * 0.01, RIGHT * 0.01, stroke_opacity=0).next_to(icon_row, DOWN, buff=0.82)
+    n_hub.next_to(divider, RIGHT, buff=col_gap).align_to(y_ref_bot, UP)
+    s_out_rule.next_to(divider, LEFT, buff=col_gap).match_y(n_hub_rule)
+    s_out_lbl.match_x(s_out_rule).match_y(n_hub_lbl)
+    s_out = VGroup(s_out_lbl, s_out_rule)
+
+    # Converging TEAL arrows (RIGHT) and parallel dashed CORAL silos (LEFT)
     r_target_y = float(n_hub_row.get_top()[1]) + 0.14
     r_target_x = float(n_hub_row.get_center()[0])
     a_r1 = Arrow(
@@ -1138,7 +1196,7 @@ def _build_merge_vs_silo_diagram() -> Group:
         RIGHT * (r_target_x + 0.34) + UP * r_target_y,
         color=teal_c,
         buff=0.06,
-        stroke_width=4.0,
+        stroke_width=2.6,
         tip_length=0.22,
     )
     a_r2 = Arrow(
@@ -1146,33 +1204,10 @@ def _build_merge_vs_silo_diagram() -> Group:
         RIGHT * (r_target_x - 0.34) + UP * r_target_y,
         color=teal_c,
         buff=0.06,
-        stroke_width=4.0,
+        stroke_width=2.6,
         tip_length=0.22,
     )
-    right_panel = Group(r_in, a_r1, a_r2)
 
-    # LEFT (Secondary): Duplicated Silos — Ur Portal separated from Iraq Pass (?) by uncircled X + parallel dashed silos
-    l_hdr_txt = _ch02_lbl("خيار التكرار", max_width=col_w, color="#FFD6DE", size=44, alignment="RIGHT", weight="BOLD")
-    l_hdr_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.6, stroke_opacity=0.90)
-    l_hdr = rtl_stack(l_hdr_txt, l_hdr_rule, buff=0.14, aligned_edge=RIGHT)
-
-    s_ur = _ur_entity(coral_c)
-    s_ip = _qmark_entity(coral_c)
-    x_ic = load_icon("x-lg", pack="bootstrap", color=coral_c, height=0.40)
-    x_ic.lint_ignore = True
-    l_top_nodes = _align_entity_pair(s_ip, s_ur, mid_glyph=x_ic, buff=0.38)
-
-    s_out_lbl = _ch02_secondary_lbl("تشتيت المواطن", max_width=col_w, color=C.CREAM, size=28)
-    s_out_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.0, stroke_opacity=0.88)
-    s_out = VGroup(s_out_lbl, s_out_rule).arrange(DOWN, buff=0.14)
-    s_out_lbl.match_x(s_out_rule)
-
-    l_in = Group(l_hdr, l_top_nodes, s_out).arrange(DOWN, buff=0.82)
-    l_hdr.align_to(l_in, RIGHT)
-    s_out.align_to(l_in, RIGHT)
-    l_top_nodes.match_x(l_hdr)
-    # Match vertical position of outcome rows across both columns for crisp horizontal symmetry
-    s_out.match_y(n_hub)
     l_target_y = float(s_out_lbl.get_top()[1]) + 0.14
     s_ur_x = float(s_ur.get_center()[0])
     s_ip_x = float(s_ip.get_center()[0])
@@ -1180,31 +1215,32 @@ def _build_merge_vs_silo_diagram() -> Group:
         RIGHT * s_ur_x + UP * (float(s_ur.get_bottom()[1]) - 0.08),
         RIGHT * s_ur_x + UP * l_target_y,
         color=coral_c,
-        stroke_width=3.6,
+        stroke_width=2.4,
         dash_length=0.11,
     )
     d_l2 = DashedLine(
         RIGHT * s_ip_x + UP * (float(s_ip.get_bottom()[1]) - 0.08),
         RIGHT * s_ip_x + UP * l_target_y,
         color=coral_c,
-        stroke_width=3.6,
+        stroke_width=2.4,
         dash_length=0.11,
     )
-    left_panel = Group(l_in, d_l1, d_l2)
 
-    # Crisp vertical divider aligned strictly flush with the top (`aligned_edge=UP`) of both column titles
-    div_h = max(float(right_panel.height), float(left_panel.height))
-    divider = Line(
-        UP * (div_h * 0.5),
-        DOWN * (div_h * 0.5),
-        color=C.CREAM,
-        stroke_width=3.0,
-        stroke_opacity=0.72,
+    right_panel = Group(r_hdr, r_top_nodes, n_hub, a_r1, a_r2)
+    left_panel = Group(l_hdr, l_top_nodes, s_out, d_l1, d_l2)
+    div_top = max(float(right_panel.get_top()[1]), float(left_panel.get_top()[1]))
+    div_bot = min(float(right_panel.get_bottom()[1]), float(left_panel.get_bottom()[1]))
+    divider.put_start_and_end_on(
+        RIGHT * float(divider.get_x()) + UP * div_top,
+        RIGHT * float(divider.get_x()) + UP * div_bot,
     )
-    pair = rtl_row(right_panel, divider, left_panel, buff=0.58, aligned_edge=UP)
+
+    pair = Group(right_panel, divider, left_panel)
     pair.right_panel = right_panel
     pair.divider = divider
     pair.left_panel = left_panel
+    pair.right_icon = r_top_nodes
+    pair.left_icon = l_top_nodes
     pair.merge_arrows = VGroup(a_r1, a_r2)
     pair.silo_lines = VGroup(d_l1, d_l2)
     pair.right_qmark = n_ip.emblem
@@ -1242,6 +1278,9 @@ class S14UnifyOrRepeat(ShotScene):
         )
         diagram = _build_merge_vs_silo_diagram()
         grid.place_in_body(diagram, header_mob=hdr, gap=0.24)
+        self.divider = diagram.divider
+        self.right_icon = diagram.right_icon
+        self.left_icon = diagram.left_icon
         def _s14_motion(scene):
             attach_fg_float(scene, diagram.right_qmark, amp=0.035, freq=1.5)
             attach_fg_float(scene, diagram.left_qmark, amp=0.03, freq=1.5, phase=1.2)
@@ -1409,15 +1448,15 @@ def _build_pos_terminal_visual() -> VGroup:
 
     # Cash-to-Zero horizontal gauge bar beneath the card: accurate 0% empty track + zero origin marker
     m_track = RoundedRectangle(
-        corner_radius=0.08,
+        corner_radius=0.06,
         width=2.54,
-        height=0.28,
+        height=0.16,
         fill_color="#2A1426",
         fill_opacity=0.95,
         stroke_color=coral_c,
-        stroke_width=1.8,
+        stroke_width=1.4,
     )
-    m_zero_mark = Rectangle(width=0.07, height=0.38, fill_color=gold_c, fill_opacity=1.0, stroke_width=0)
+    m_zero_mark = Rectangle(width=0.05, height=0.26, fill_color=gold_c, fill_opacity=1.0, stroke_width=0)
     m_zero_mark.align_to(m_track, RIGHT).match_y(m_track)
     m_zero = shot_bignum("0%", size=42, color=C.CREAM)
     meter = VGroup(m_zero, VGroup(m_track, m_zero_mark)).arrange(DOWN, buff=0.14)
@@ -1542,7 +1581,7 @@ class S16DigitalDinar(ShotScene):
             size=44,
             alignment="RIGHT",
         )
-        title_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=3.6, stroke_opacity=0.92)
+        title_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=2.4, stroke_opacity=0.92)
         title_block = rtl_stack(title_mob, title_bar, buff=0.14, aligned_edge=RIGHT)
 
         speaker_name = _ch02_secondary_lbl(
@@ -1560,12 +1599,12 @@ class S16DigitalDinar(ShotScene):
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.12, aligned_edge=RIGHT)
 
         # Clean boxless 2-node Central Bank -> Ministry technical support flow on one horizontal axis
-        cbi_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=3.8, stroke_opacity=0.94)
+        cbi_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=2.4, stroke_opacity=0.94)
         cbi_t1 = _ch02_secondary_lbl("البنك المركزي", max_width=2.75, color=C.GOLD_LIGHT, size=26, weight=BOLD)
         cbi_t2 = _ch02_secondary_lbl("إصدار العملة", max_width=2.75, color=C.CREAM, size=22)
         cbi_node = VGroup(cbi_bar, cbi_t1, cbi_t2).arrange(DOWN, buff=0.14)
 
-        min_bar = Line(ORIGIN, LEFT * 2.60, color=teal_c, stroke_width=3.8, stroke_opacity=0.94)
+        min_bar = Line(ORIGIN, LEFT * 2.60, color=teal_c, stroke_width=2.4, stroke_opacity=0.94)
         min_t1 = _ch02_secondary_lbl("وزارة الاقتصاد الرقمي", max_width=3.50, color=C.CREAM, size=24, weight=BOLD)
         min_t2 = _ch02_secondary_lbl("دعم تقني فقط", max_width=3.50, color=C.TEAL_LIGHT, size=22)
         min_node = VGroup(min_bar, min_t1, min_t2).arrange(DOWN, buff=0.14)
@@ -1577,7 +1616,7 @@ class S16DigitalDinar(ShotScene):
             [float(min_node.get_right()[0]), arrow_y, 0.0],
             color=gold_c,
             buff=0.12,
-            stroke_width=4.0,
+            stroke_width=2.6,
             max_tip_length_to_length_ratio=0.28,
         )
         flow_visual = VGroup(flow_row, ledger_arrow)
@@ -1653,9 +1692,10 @@ class S17Cash94(ShotScene):
             value_text=f"{CASH_OUTSIDE_BANKS_PERCENT}%",
             is_percent=True,
             radius=1.74,
-            stroke_width=22.0,
+            stroke_width=10.0,
             color="#FFD6DE",
-            value_size=56,
+            value_size=54,
+            value_weight=NORMAL,
             label_size=28,
             label_weight=NORMAL,
             label_color=C.CREAM,
@@ -1667,11 +1707,13 @@ class S17Cash94(ShotScene):
             ],
             max_value=100.0,
             width=6.00,
-            bar_height=0.30,
+            bar_height=0.10,
+            depth=0.08,
             row_buff=0.26,
             label_size=27,
             label_weight=NORMAL,
             label_color=C.CREAM,
+            value_weight=NORMAL,
             is_percent=True,
         )
         cash_icons = VGroup(

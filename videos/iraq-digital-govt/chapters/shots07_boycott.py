@@ -188,8 +188,9 @@ class S45BoycottBlocs(ShotScene):
             ],
             max_value=8.0,
             width=5.85,
-            bar_height=0.26,
-            row_buff=0.34,
+            bar_height=0.10,
+            depth=0.08,
+            row_buff=0.30,
             label_size=38,
         )
         for _row in bars.rows:
@@ -329,7 +330,7 @@ class S46WhyBoycott(ShotScene):
 
         def _metric(num_txt: str, unit_txt: str, col: str, num_col: str) -> VGroup:
             return rtl_row(
-                _ch07_accent_rail(0.76, col, width=0.09),
+                _ch07_accent_rail(0.76, col, width=0.045),
                 bignum(num_txt, size=50, color=num_col),
                 ar_title(unit_txt, size=38, color=CREAM, max_width=3.35, alignment="RIGHT", max_lines=1, strict_single_line=True),
                 buff=0.14,
@@ -397,7 +398,7 @@ class S47Attendance261(ShotScene):
         # KPI Counters on LEFT of hemicycle
         def _kpi(val: str, lbl: str, col: str, sz: int) -> VGroup:
             return rtl_row(
-                _ch07_accent_rail(0.58, col, width=0.09),
+                _ch07_accent_rail(0.58, col, width=0.045),
                 bignum(val, size=sz, color=CREAM),
                 ar_title(lbl, size=38, color=CREAM, max_width=2.8, alignment="RIGHT", max_lines=1, strict_single_line=True),
                 buff=0.18,
@@ -417,8 +418,9 @@ class S47Attendance261(ShotScene):
             ],
             max_value=329.0,
             width=11.10,
-            bar_height=0.22,
-            row_buff=0.14,
+            bar_height=0.10,
+            depth=0.08,
+            row_buff=0.16,
             label_size=38,
             is_percent=True,
         )
@@ -487,7 +489,8 @@ class S48BoycottersVsAbsent(ShotScene):
             ],
             max_value=68.0,
             width=11.10,
-            bar_height=0.24,
+            bar_height=0.10,
+            depth=0.08,
             row_buff=0.22,
             label_size=38,
         )
@@ -507,7 +510,7 @@ class S48BoycottersVsAbsent(ShotScene):
 
         gap_num = bignum("50", size=62, color=GOLD)
         gap_txt = ar_title("نائباً غائباً بلا موقف معلن", size=40, color=CREAM, max_width=8.6, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        gap_row = rtl_row(_ch07_accent_rail(0.96, GOLD, width=0.11), gap_num, gap_txt, buff=0.26)
+        gap_row = rtl_row(_ch07_accent_rail(0.96, GOLD, width=0.045), gap_num, gap_txt, buff=0.26)
 
         body = rtl_stack(bars, strip_grp, gap_row, buff=0.28, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.16)
@@ -674,14 +677,14 @@ class S50YasiriWarning(ShotScene):
         org_tree = VGroup(links, apex, tier2, tier3)
 
         dept_row = rtl_row(
-            _ch07_accent_rail(0.48, GOLD, width=0.07),
+            _ch07_accent_rail(0.48, GOLD, width=0.045),
             _ch07_ar_scaled("أكثر من", size=24, color=C.TEXT_SOFT, max_width=1.45, alignment="RIGHT"),
             bignum("25", size=38, color=GOLD),
             _ch07_ar_scaled("قسماً بالحد الأدنى", size=24, color=CREAM, max_width=3.8, alignment="RIGHT"),
             buff=0.14,
         )
         sect_row = rtl_row(
-            _ch07_accent_rail(0.48, CORAL, width=0.07),
+            _ch07_accent_rail(0.48, CORAL, width=0.045),
             _ch07_ar_scaled("أكثر من", size=24, color=C.TEXT_SOFT, max_width=1.45, alignment="RIGHT"),
             bignum("75", size=38, color=CORAL),
             _ch07_ar_scaled("شعبة إدارية جديدة", size=24, color=CREAM, max_width=3.8, alignment="RIGHT"),
@@ -761,7 +764,7 @@ class S51CountingUnits(ShotScene):
         )
         grid25 = _unit_grid(5, 5, GOLD, cell=0.28, gap=0.08)
         r_sub = _ch07_bullet_line("العدّ بالأقسام", GOLD, max_width=4.5, size=28)
-        r_stack = rtl_stack(r_head, _ch07_hairline(4.2, GOLD, 0.48), grid25, r_sub, buff=0.28, aligned_edge=RIGHT)
+        r_rule = _ch07_hairline(4.2, GOLD, 0.48)
 
         # Concrete Visual Object LEFT: 15x5 = 75 CORAL Section Grid (clear Arabic phrasing: أكثر من 75)
         l_head = rtl_row(
@@ -771,24 +774,42 @@ class S51CountingUnits(ShotScene):
             buff=0.14,
         )
         grid75 = _unit_grid(15, 5, CORAL, cell=0.20, gap=0.07)
-        grid75_slot = Rectangle(
-            width=float(grid75.width),
-            height=float(grid25.height),
-            fill_opacity=0.0,
-            stroke_width=0,
-        )
-        grid75.next_to(grid75_slot, ORIGIN, buff=0)
-        grid75_box = VGroup(grid75_slot, grid75)
         l_sub = _ch07_bullet_line("العدّ بالشعب", CORAL, max_width=4.5, size=28)
-        l_stack = rtl_stack(l_head, _ch07_hairline(4.2, CORAL, 0.48), grid75_box, l_sub, buff=0.28, aligned_edge=RIGHT)
+        l_rule = _ch07_hairline(4.2, CORAL, 0.48)
 
-        col_h = max(float(r_stack.height), float(l_stack.height))
-        right_col = rtl_row(_ch07_accent_rail(col_h, GOLD, width=0.10), r_stack, buff=0.38, aligned_edge=UP)
-        sep = _ch07_accent_rail(col_h, GOLD, width=0.03).set_fill(opacity=0.38)
-        left_col = rtl_row(_ch07_accent_rail(col_h, CORAL, width=0.09), l_stack, buff=0.38, aligned_edge=UP)
+        # Anchor both unit grids directly against the center divider for exact Y and gap symmetry
+        sep = _ch07_accent_rail(3.85, GOLD, width=0.03).set_fill(opacity=0.38)
+        icon_gap = 0.56
+        grid25.next_to(sep, RIGHT, buff=icon_gap)
+        grid75.next_to(sep, LEFT, buff=icon_gap)
+        grid75.match_y(grid25)
+        icon_row = VGroup(grid25, grid75)
+        icon_row.match_y(sep)
 
-        split = rtl_row(right_col, sep, left_col, buff=0.46, aligned_edge=UP)
+        r_top = rtl_stack(r_head, r_rule, buff=0.18, aligned_edge=RIGHT)
+        l_top = rtl_stack(l_head, l_rule, buff=0.18, aligned_edge=RIGHT)
+        y_ref_top = Line(LEFT * 0.01, RIGHT * 0.01, stroke_opacity=0).next_to(icon_row, UP, buff=0.30)
+        r_top.next_to(sep, RIGHT, buff=icon_gap).align_to(y_ref_top, DOWN)
+        l_top.next_to(sep, LEFT, buff=icon_gap).align_to(y_ref_top, DOWN)
+
+        y_ref_bot = Line(LEFT * 0.01, RIGHT * 0.01, stroke_opacity=0).next_to(icon_row, DOWN, buff=0.30)
+        r_sub.next_to(sep, RIGHT, buff=icon_gap).align_to(y_ref_bot, UP)
+        l_sub.next_to(sep, LEFT, buff=icon_gap).align_to(y_ref_bot, UP)
+
+        right_col = VGroup(r_top, grid25, r_sub)
+        left_col = VGroup(l_top, grid75, l_sub)
+        col_h = max(float(right_col.height), float(left_col.height))
+        r_rail = _ch07_accent_rail(col_h, GOLD, width=0.045).next_to(right_col, RIGHT, buff=0.32).match_y(right_col)
+        l_rail = _ch07_accent_rail(col_h, CORAL, width=0.045).next_to(left_col, LEFT, buff=0.32).match_y(left_col)
+        right_col.add(r_rail)
+        left_col.add(l_rail)
+        sep.match_y(right_col)
+
+        split = VGroup(right_col, sep, left_col)
         grid.place_in_body(split, header_mob=hdr, gap=0.22)
+        self.divider = sep
+        self.right_icon = grid25
+        self.left_icon = grid75
 
         def go(scene):
             scene.play(
@@ -952,7 +973,8 @@ class S52bStaff300to600(ShotScene):
             ],
             max_value=float(RESEARCH_AUTHORITY_STAFF_APPROX),
             width=11.10,
-            bar_height=0.20,
+            bar_height=0.10,
+            depth=0.08,
             row_buff=0.22,
             label_size=28,
         )
@@ -1150,7 +1172,7 @@ class S53BBudgetTax10(ShotScene):
         )
 
         tax_row = rtl_row(
-            _ch07_accent_rail(0.50, TEAL, width=0.07),
+            _ch07_accent_rail(0.50, TEAL, width=0.045),
             pct_value("10%", size=38, color="#8DF9EA"),
             _ch07_ar_scaled("نقال وإنترنت", size=26, color=CREAM, max_width=2.8, alignment="RIGHT", weight="SEMIBOLD"),
             buff=0.14,
@@ -1343,7 +1365,7 @@ class S53FCelebrityAdFees(ShotScene):
         )
 
         hero_row = rtl_row(
-            _ch07_accent_rail(0.48, CORAL, width=0.07),
+            _ch07_accent_rail(0.48, CORAL, width=0.045),
             _ch07_ar_scaled("بلا نسبة منشورة", size=30, color="#FFD6DE", max_width=4.55, alignment="RIGHT", weight="BOLD"),
             buff=0.14,
         )
@@ -1419,13 +1441,13 @@ class S53CArticle19Retain80(ShotScene):
         gauge = radial_gauge_3d(
             0.80,
             outer_radius=1.78,
-            inner_radius=1.24,
-            depth=0.36,
+            inner_radius=1.62,
+            depth=0.14,
             color=GOLD,
             track_color="#3A2468",
             center_label="80%",
             subtitle="يحتفظون بها",
-            label_size=64,
+            label_size=62,
             subtitle_size=28,
             tilt_deg=(18.0, 0.0),
         )
@@ -1439,9 +1461,9 @@ class S53CArticle19Retain80(ShotScene):
         p2 = _ch07_bullet_line("للمحافظين والوزراء", TEAL, max_width=6.0, size=28)
 
         # Animated 80% retain vs 20% treasury flow bar
-        bar_bg = RoundedRectangle(corner_radius=0.08, width=5.8, height=0.30, fill_color="#2A1C4E", fill_opacity=0.90, stroke_color=GOLD, stroke_width=1.6, stroke_opacity=0.55)
-        bar_80 = RoundedRectangle(corner_radius=0.08, width=5.8 * 0.80, height=0.30, fill_color=GOLD, fill_opacity=0.95, stroke_width=0).align_to(bar_bg, RIGHT)
-        bar_20 = RoundedRectangle(corner_radius=0.08, width=5.8 * 0.18, height=0.30, fill_color=TEAL, fill_opacity=0.88, stroke_width=0).align_to(bar_bg, LEFT)
+        bar_bg = RoundedRectangle(corner_radius=0.04, width=5.8, height=0.10, fill_color="#2A1C4E", fill_opacity=0.90, stroke_color=GOLD, stroke_width=1.4, stroke_opacity=0.55)
+        bar_80 = RoundedRectangle(corner_radius=0.04, width=5.8 * 0.80, height=0.10, fill_color=GOLD, fill_opacity=0.95, stroke_width=0).align_to(bar_bg, RIGHT)
+        bar_20 = RoundedRectangle(corner_radius=0.04, width=5.8 * 0.18, height=0.10, fill_color=TEAL, fill_opacity=0.88, stroke_width=0).align_to(bar_bg, LEFT)
         flow_ln = Line(bar_80.get_right() + LEFT * 0.08, bar_80.get_left() + RIGHT * 0.08, stroke_opacity=0)
         flow_pkts = _ch07_attach_flow_packets(self, flow_ln, color=CREAM, count=3, radius=0.05, speed=0.58)
         split_bar = VGroup(bar_bg, bar_80, bar_20, flow_ln, flow_pkts)
@@ -1502,7 +1524,7 @@ class S53DTax20CancelledVs10(ShotScene):
 
         # Boxless status columns (pct_value for BiDi-safe %, <= 2/3 lighter secondary copy)
         def _status_col(code: str, lbl: str, col: str) -> VGroup:
-            rail = _ch07_accent_rail(0.68, col, width=0.09)
+            rail = _ch07_accent_rail(0.68, col, width=0.045)
             num = pct_value(code, size=50, color=col)
             txt = ar_title(lbl, size=28, color=C.TEXT_SOFT, max_width=3.2, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
             return rtl_row(rail, num, txt, buff=0.18)
@@ -1518,7 +1540,8 @@ class S53DTax20CancelledVs10(ShotScene):
             ],
             max_value=100.0,
             width=11.10,
-            bar_height=0.22,
+            bar_height=0.10,
+            depth=0.08,
             row_buff=0.22,
             label_size=28,
             is_percent=True,
