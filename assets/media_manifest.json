@@ -157,10 +157,7 @@
     "content_sha256": "0618451223ee219c45b69d58384ab49d49e3aa029909d47c57fe07b098abf498",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "medical rapid test kit healthcare",
-    "width": 8200,
-    "height": 5467,
-    "is_4k": true
+    "subject_tag": "medical rapid test kit healthcare"
   },
   {
     "path": "ch02_04/earth_night.jpg",
@@ -280,8 +277,7 @@
     "content_sha256": "bdd83405259057b9f3ad615776b84b7d4bb19c80b10635f79a42def578db49df",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "finance:iraqi_dinar_bundles_crop",
-    "is_4k": true
+    "subject_tag": "finance:iraqi_dinar_bundles_crop"
   },
   {
     "path": "ch02_04/kirkuk_bazaar.jpg",
@@ -361,8 +357,7 @@
     "content_sha256": "e5e6d75515c17d9dcf1fa3fd12a53e0c5ff21d452fe470b7bb1f93f377528fd5",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "market:kirkuk_bazaar2",
-    "is_4k": true
+    "subject_tag": "market:kirkuk_bazaar2"
   },
   {
     "path": "ch02_04/piggy.jpg",
@@ -482,10 +477,7 @@
     "content_sha256": "be731020031a578912eae1d896f9ba04c274dcd443590ffe0e7d456b2e022bb0",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "datacenter_server_racks",
-    "is_4k": true,
-    "width": 8159,
-    "height": 4717
+    "subject_tag": "datacenter_server_racks"
   },
   {
     "path": "ch02_04/s13_iraqpass_identity.jpg",
@@ -525,10 +517,7 @@
     "content_sha256": "4ecb4fb0870dbb7e52267ea61b50a31b58244745cb0079eb07850c232d540f2e",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "biometric digital identity smartphone authentication",
-    "width": 8064,
-    "height": 6048,
-    "is_4k": true
+    "subject_tag": "biometric digital identity smartphone authentication"
   },
   {
     "path": "ch02_04/s16_digital_dinar_bank.jpg",
@@ -568,8 +557,7 @@
     "content_sha256": "38bcfeec8597d2adff3aaa99544d5b480f9ad7c3b18119d99b947f844d647320",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "baghdad_central_bank_corridor",
-    "is_4k": true
+    "subject_tag": "baghdad_central_bank_corridor"
   },
   {
     "path": "ch02_04/s18_iraqi_cloud_promise.jpg",
@@ -609,8 +597,7 @@
     "content_sha256": "d10ca3cb0fcf4ae70294d60f089f7f9291c855ac6171450dbb31d90f2703636c",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "servers:s18_iraqi_cloud_promise",
-    "is_4k": true
+    "subject_tag": "servers:s18_iraqi_cloud_promise"
   },
   {
     "path": "ch02_04/s19_datacenter_transfer_2025.jpg",
@@ -730,8 +717,7 @@
     "content_sha256": "0f45c1d6ced0c6e107588f98f9655469334aaaa0a467a501593ec66ce3fe5715",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "servers:s19b_cloud_timeline_infrastructure",
-    "is_4k": true
+    "subject_tag": "servers:s19b_cloud_timeline_infrastructure"
   },
   {
     "path": "ch02_04/s20_cloud_parallel_or_continue.jpg",
@@ -811,8 +797,7 @@
     "content_sha256": "df71e4f5965cf2ed1bef282b2eabea9c8a4b5885d18f47240b640631375ee026",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "finance:s21b_dinar_exchange_rate",
-    "is_4k": true
+    "subject_tag": "finance:s21b_dinar_exchange_rate"
   },
   {
     "path": "ch02_04/s24_social_ads_skyline_dusk.jpg",
@@ -852,10 +837,7 @@
     "content_sha256": "051eb7c86f0856a3b62db1483b32d6d942e1ffc3aad04ba5e8847f3581d48ad8",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "baghdad_tigris_dusk",
-    "width": 8256,
-    "height": 5504,
-    "is_4k": true
+    "subject_tag": "baghdad_tigris_dusk"
   },
   {
     "path": "ch02_04/s29b_ecommerce_tax_ceiling.jpg",
@@ -1055,8 +1037,7 @@
     "content_sha256": "f61f0a9fe01e8e12c48a4eb88afcefde92e158c1e8c870470c473c4b983831e4",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "finance:wallet_coins",
-    "is_4k": true
+    "subject_tag": "finance:wallet_coins"
   },
   {
     "path": "ch02_04/ziggurat.jpg",
@@ -1176,8 +1157,7 @@
     "content_sha256": "524731a4f8c5392a4b14aec758b6e15620c17e957c39d5f95b0e4566b9d0c77d",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "skyline:baghdad_medical",
-    "is_4k": true
+    "subject_tag": "skyline:baghdad_medical"
   },
   {
     "path": "ch05_07/baghdad_path.jpg",
@@ -1258,10 +1238,7 @@
     "content_sha256": "1bf3b155d0cd5dfc37cbc3122ac77439bd0db015571d33921bac622c57b99a25",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "industrial:container_lift",
-    "width": 8116,
-    "height": 5411,
-    "is_4k": true
+    "subject_tag": "industrial:container_lift"
   },
   {
     "path": "ch05_07/documents.jpg",
@@ -1301,8 +1278,7 @@
     "content_sha256": "cd912613e074360636abadce23ba219019dc98565f8897b8ef0508af63bb58a1",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "official_paper_dossiers",
-    "is_4k": true
+    "subject_tag": "official_paper_dossiers"
   },
   {
     "path": "ch05_07/door_open.jpg",
@@ -1422,8 +1398,7 @@
     "content_sha256": "6b673cac8ac065bf839f5934438354a7f93807748855f999036b3720408b2d79",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "skyline:greenzone",
-    "is_4k": true
+    "subject_tag": "skyline:greenzone"
   },
   {
     "path": "ch05_07/oilfield.jpg",
@@ -1543,10 +1518,7 @@
     "content_sha256": "15521a88c3286330c934755ae44b1edf0bb134dc578764b8ea3f45887c7a38f6",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "shipping port gantry cranes containers",
-    "width": 7839,
-    "height": 4409,
-    "is_4k": true
+    "subject_tag": "shipping port gantry cranes containers"
   },
   {
     "path": "ch05_07/s33b_half_oil_day_export.jpg",
@@ -1586,10 +1558,7 @@
     "content_sha256": "3fa33026290e099155b370852a1eb9b0043efe034b290b8b3232cd3a8f79a014",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "industrial:s33b_half_oil_day_export",
-    "is_4k": true,
-    "width": 7728,
-    "height": 5152
+    "subject_tag": "industrial:s33b_half_oil_day_export"
   },
   {
     "path": "ch05_07/s35_digital_vs_oil_gap.jpg",
@@ -1629,10 +1598,7 @@
     "content_sha256": "c4ef07c2f506129c8c03049c1bafedc87158b85b9ee123c0e94c04aaafb0bdf3",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "industrial:s35_digital_vs_oil_gap",
-    "width": 7954,
-    "height": 5303,
-    "is_4k": true
+    "subject_tag": "industrial:s35_digital_vs_oil_gap"
   },
   {
     "path": "ch05_07/s36_why_ministry_born.jpg",
@@ -1672,10 +1638,7 @@
     "content_sha256": "ab5b1a361123e5fbbe8d804228b3dd5c137319996a8b8432e502f317a96a628a",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "digital_ministry_datacenter",
-    "width": 8256,
-    "height": 5504,
-    "is_4k": true
+    "subject_tag": "digital_ministry_datacenter"
   },
   {
     "path": "ch05_07/s37_timeline_iraq_flag.jpg",
@@ -1755,10 +1718,7 @@
     "content_sha256": "ce95825a4668cea4a73b3eaa61c5fa9230e39e575ffc89a576df68b62aeb050a",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "parliament_chamber",
-    "is_4k": true,
-    "width": 8160,
-    "height": 6120
+    "subject_tag": "parliament_chamber"
   },
   {
     "path": "ch05_07/s44_cv_verdict_modern_plaza.jpg",
@@ -1878,8 +1838,7 @@
     "content_sha256": "0857508f74494eb0138fd5841d69d399080d9027d0c81a114b4dc34653bdca13",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "baghdad_civic_institution",
-    "is_4k": true
+    "subject_tag": "baghdad_civic_institution"
   },
   {
     "path": "ch05_07/s48_boycotters_vs_absent.jpg",
@@ -1919,8 +1878,7 @@
     "content_sha256": "463068f633a0b0f5566826193cd7e10d9c2c18127ed2213c0510f1c084a0b6c3",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "parliament:s48_boycotters_vs_absent",
-    "is_4k": true
+    "subject_tag": "parliament:s48_boycotters_vs_absent"
   },
   {
     "path": "ch05_07/s50_yasiri_25_departments.jpg",
@@ -1960,10 +1918,7 @@
     "content_sha256": "b10bceea2eeeee98b912104ba0dea7929c0642b4553f6a5586240a354fd38663",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "modern ministerial conference boardroom table",
-    "width": 8256,
-    "height": 5504,
-    "is_4k": true
+    "subject_tag": "modern ministerial conference boardroom table"
   },
   {
     "path": "ch05_07/s51_second_formula_sections.jpg",
@@ -2003,10 +1958,7 @@
     "content_sha256": "5535d60456825b3dabe3d884fb2ee7d1c53356cb149b4606c262259ffe4823fc",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "modern institutional government building facade",
-    "width": 8064,
-    "height": 4391,
-    "is_4k": true
+    "subject_tag": "modern institutional government building facade"
   },
   {
     "path": "ch05_07/s52b_ministry_staff_office.jpg",
@@ -2046,10 +1998,7 @@
     "content_sha256": "6176a837548df41474e4286fce22bf3d0b891d6a9d1e2b83574fc6c8a612262f",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "modern institutional ministry office interior",
-    "width": 7806,
-    "height": 5304,
-    "is_4k": true
+    "subject_tag": "modern institutional ministry office interior"
   },
   {
     "path": "ch05_07/s53_budget_modern_office.jpg",
@@ -2089,10 +2038,7 @@
     "content_sha256": "2f4005ebe1e09c96239351539e99c3096a01782ddbd8c2c446d5758265d86592",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "modern institutional finance headquarters",
-    "width": 8127,
-    "height": 5418,
-    "is_4k": true
+    "subject_tag": "modern institutional finance headquarters"
   },
   {
     "path": "ch05_07/s53c_article19_court_hall.jpg",
@@ -2132,10 +2078,7 @@
     "content_sha256": "f236ac660cbd753be357751ba65c056359b98963782b1ca6aaa8c5849c13b394",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "courthouse institutional legal facade",
-    "width": 10446,
-    "height": 7836,
-    "is_4k": true
+    "subject_tag": "courthouse institutional legal facade"
   },
   {
     "path": "ch05_07/s53e_budget_dates_baghdad_view.jpg",
@@ -2215,8 +2158,7 @@
     "content_sha256": "5ca3007927321b4619b01a564b6d289f452b74af1ef0bc9ffbe0b29d5f7d7320",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "mobile:s53f_celebrity_ad_fees",
-    "is_4k": true
+    "subject_tag": "mobile:s53f_celebrity_ad_fees"
   },
   {
     "path": "ch05_07/stamp_office.jpg",
@@ -2296,10 +2238,7 @@
     "content_sha256": "bf8cfaa6433fd0fdae794a988ea8d88889c1388cd53f243a8de3550a26a7520a",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "industrial:terminal_cranes",
-    "width": 8160,
-    "height": 6120,
-    "is_4k": true
+    "subject_tag": "industrial:terminal_cranes"
   },
   {
     "path": "ch08_10/archive_shelves.jpg",
@@ -2459,8 +2398,7 @@
     "content_sha256": "4e7be958094b8f410bb0b630f626a75ba017b148c7c432b035dcb3799b482236",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "skyline:bridge_night",
-    "is_4k": true
+    "subject_tag": "skyline:bridge_night"
   },
   {
     "path": "ch08_10/datacenter2.jpg",
@@ -2540,10 +2478,7 @@
     "content_sha256": "cac160bfcec03952bf2e2f149b367fee71bc08907e32887549d1dd3301ea3a8a",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "skyline:dawn_baghdad",
-    "width": 8256,
-    "height": 5504,
-    "is_4k": true
+    "subject_tag": "skyline:dawn_baghdad"
   },
   {
     "path": "ch08_10/gavel.jpg",
@@ -2583,8 +2518,7 @@
     "content_sha256": "3f72330801e418a0f76644b721f6d760131d287cdf27b6b0c62e79063b88c6db",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "law:gavel",
-    "is_4k": true
+    "subject_tag": "law:gavel"
   },
   {
     "path": "ch08_10/lab.jpg",
@@ -2784,10 +2718,7 @@
     "content_sha256": "3173fe775d744a2eba1fb354729e9eeb7a64224ae04fe6116c2c30fc2109c02d",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "mobile:phone_blank",
-    "width": 8405,
-    "height": 6120,
-    "is_4k": true
+    "subject_tag": "mobile:phone_blank"
   },
   {
     "path": "ch08_10/phone_paper_fix.jpg",
@@ -2827,8 +2758,7 @@
     "content_sha256": "03d3b212967283a118b6ebc86788989b866c4161612c76e0cccadd1a4086f69d",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "mobile:phone_paper_fix",
-    "is_4k": true
+    "subject_tag": "mobile:phone_paper_fix"
   },
   {
     "path": "ch08_10/phone_upload_crop.jpg",
@@ -2868,10 +2798,7 @@
     "content_sha256": "08a5b413db8bed391c098a720a5567803c33ef6941d29611deead45068d93b53",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "mobile:phone_upload_crop",
-    "width": 8000,
-    "height": 5336,
-    "is_4k": true
+    "subject_tag": "mobile:phone_upload_crop"
   },
   {
     "path": "ch08_10/researcher_fix2.jpg",
@@ -2911,10 +2838,7 @@
     "content_sha256": "e9936257d0d4b187b7ee6af5023b2c624d1e4e859f5dc7d8b1e1cdfc43405f32",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "scientist researcher laboratory microscope",
-    "width": 8256,
-    "height": 5504,
-    "is_4k": true
+    "subject_tag": "scientist researcher laboratory microscope"
   },
   {
     "path": "ch08_10/s55_seven_directorates_org.jpg",
@@ -2994,8 +2918,7 @@
     "content_sha256": "ece9d8b8fb72de1bc911cf087f952c254a183d93749555d6183e49b8f6a0a4c5",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "parliament:s62_ministry_name_shrunk",
-    "is_4k": true
+    "subject_tag": "parliament:s62_ministry_name_shrunk"
   },
   {
     "path": "ch08_10/s68_merged2015_science_lab.jpg",
@@ -3075,8 +2998,7 @@
     "content_sha256": "e9502a1283d0f0ab1673906ed7fc864371459c028d84dc10ff69bda773cbfa8d",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "orbital:s69_nine_years_limbo",
-    "is_4k": true
+    "subject_tag": "orbital:s69_nine_years_limbo"
   },
   {
     "path": "ch08_10/s71_four_thousand_researchers.jpg",
@@ -3116,10 +3038,7 @@
     "content_sha256": "b994ebeea55ffd5eba4d2a3b06257dcfa40e3112f7e2c1bd74a4ce16d08745b4",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "scientific laboratory researchers",
-    "width": 8256,
-    "height": 5504,
-    "is_4k": true
+    "subject_tag": "scientific laboratory researchers"
   },
   {
     "path": "ch08_10/s76_scientific_research_future.jpg",
@@ -3159,10 +3078,7 @@
     "content_sha256": "889220100bc7fe5bb85d388871c6f003fb8a2c37894166d9107d6f8e96254efc",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "scientific laboratory researcher equipment optics",
-    "width": 8192,
-    "height": 5464,
-    "is_4k": true
+    "subject_tag": "scientific laboratory researcher equipment optics"
   },
   {
     "path": "ch08_10/s78_internet_legacy_training.jpg",
@@ -3202,8 +3118,7 @@
     "content_sha256": "06634ba91d86cc2c08d14514256efbd78d235102603bfc0164691fefe42dbc27",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "servers:s78_internet_legacy_training",
-    "is_4k": true
+    "subject_tag": "servers:s78_internet_legacy_training"
   },
   {
     "path": "ch08_10/s80_global_payment_gateways.jpg",
@@ -3363,8 +3278,7 @@
     "content_sha256": "d1eb9cb824fb3822f7af236cf74fcb622aaed3e07c7d8caadf0098c6f4ac4f41",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "finance:s81d2_small_ticket_fee",
-    "is_4k": true
+    "subject_tag": "finance:s81d2_small_ticket_fee"
   },
   {
     "path": "ch08_10/s81d_local_card_sale.jpg",
@@ -3444,10 +3358,7 @@
     "content_sha256": "5f1ec879e74195ca6f0a745f60761562511eeba70da97b62e717be5b04cc4c5a",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "erbil_iraq_merchants",
-    "is_4k": true,
-    "width": 6016,
-    "height": 4000
+    "subject_tag": "erbil_iraq_merchants"
   },
   {
     "path": "ch08_10/s82_ecommerce_regulation_2025.jpg",
@@ -3487,10 +3398,7 @@
     "content_sha256": "cea57fd2d7f73e853e3f6b364815f1de773becf1ae0dc3f7c80e2ac2ccc7fc9f",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "erbil_iraq_commerce",
-    "is_4k": true,
-    "width": 6016,
-    "height": 4000
+    "subject_tag": "erbil_iraq_commerce"
   },
   {
     "path": "ch08_10/s83_payment_dispute_gap.jpg",
@@ -3730,10 +3638,7 @@
     "content_sha256": "2fa7b44fc7e9d028095c4c0370bb943efc83dafd4eb81c6a7158fde93d4d5ee6",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "hand signing official directive paper",
-    "width": 8688,
-    "height": 5792,
-    "is_4k": true
+    "subject_tag": "hand signing official directive paper"
   },
   {
     "path": "ch08_10/univ_gate_baghdad.jpg",
@@ -3773,8 +3678,7 @@
     "content_sha256": "7922202bd7d23d9deebeae0b1f0b4a5f21d177c613174b6d024d5644a64dd948",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "arch:univ_gate_baghdad",
-    "is_4k": true
+    "subject_tag": "arch:univ_gate_baghdad"
   },
   {
     "path": "ch11_14/amman.jpg",
@@ -3934,10 +3838,7 @@
     "content_sha256": "3a04258baa9bb9903147e5dde08d03a531562b4b9dd1f78bfc8da7e7599ddc45",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "skyline:baghdad_view_crop",
-    "width": 8256,
-    "height": 5504,
-    "is_4k": true
+    "subject_tag": "skyline:baghdad_view_crop"
   },
   {
     "path": "ch11_14/calculator.jpg",
@@ -4057,10 +3958,7 @@
     "content_sha256": "8686f6f97f29d298ef1298e2f83312e47a7a977dc08e8718fd3a84925891ad0c",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "security surveillance camera building",
-    "width": 8256,
-    "height": 5504,
-    "is_4k": true
+    "subject_tag": "security surveillance camera building"
   },
   {
     "path": "ch11_14/datacenter.jpg",
@@ -4140,8 +4038,7 @@
     "content_sha256": "29c93e78cb4f2d66cc26ef796774bd9ffaf339d5241b05aa71ca81159dc87c7b",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "security:pexels_17155842",
-    "is_4k": true
+    "subject_tag": "security:pexels_17155842"
   },
   {
     "path": "ch11_14/pexels_3778622.jpg",
@@ -4261,8 +4158,7 @@
     "content_sha256": "0268dc5f3959f8f99ef70721e10cc1ec6904340ed206cabdec17b8b0f8eef793",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "arch:pexels_744461",
-    "is_4k": true
+    "subject_tag": "arch:pexels_744461"
   },
   {
     "path": "ch11_14/pexels_7968067.jpg",
@@ -4422,10 +4318,7 @@
     "content_sha256": "79b2885066c60c55282f04bc16ce5842487c014d5e93fbe387f37a74839a3452",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "Baghdad modern institutional architecture Central Bank",
-    "width": 8256,
-    "height": 5504,
-    "is_4k": true
+    "subject_tag": "Baghdad modern institutional architecture Central Bank"
   },
   {
     "path": "ch11_14/s102_gtmi_index_recall.jpg",
@@ -4465,10 +4358,7 @@
     "content_sha256": "272e56ff2d460012386491e44480b7ccebc9fca23a92ed7a538e3ee9412d501e",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "skyline:s102_gtmi_index_recall",
-    "width": 8256,
-    "height": 5504,
-    "is_4k": true
+    "subject_tag": "skyline:s102_gtmi_index_recall"
   },
   {
     "path": "ch11_14/s103_public_services_64.jpg",
@@ -4628,10 +4518,7 @@
     "content_sha256": "3ab26f5c17db268337542114f07b81330f85b6ab020eb8de5f854797664c2e63",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "Baghdad night cityscape urban institutions",
-    "width": 8256,
-    "height": 5504,
-    "is_4k": true
+    "subject_tag": "Baghdad night cityscape urban institutions"
   },
   {
     "path": "ch11_14/s110_gtmi_benchmark_tigris.jpg",
@@ -4671,10 +4558,7 @@
     "content_sha256": "430352eebbb546fb197dda32126c1ebe0c7e0c03281ad45b50e5c8de258b6df2",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "skyline:s110_gtmi_benchmark_tigris",
-    "is_4k": true,
-    "width": 8256,
-    "height": 5504
+    "subject_tag": "skyline:s110_gtmi_benchmark_tigris"
   },
   {
     "path": "ch11_14/s111_test_law_transparency.jpg",
@@ -4714,8 +4598,7 @@
     "content_sha256": "83f11be057b7a0602d5b1860330b2537bd746740d51235a9abf9446c6b1c16bf",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "baghdad_law_transparency",
-    "is_4k": true
+    "subject_tag": "baghdad_law_transparency"
   },
   {
     "path": "ch11_14/s111_test_transparent_account.jpg",
@@ -4795,8 +4678,7 @@
     "content_sha256": "1f6285be0676af70d0f47a0847a29eb4d66cba3893e19586dc2fd227d2bf9a81",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "skyline:s111_three_practical_tests",
-    "is_4k": true
+    "subject_tag": "skyline:s111_three_practical_tests"
   },
   {
     "path": "ch11_14/s112_draft_law_signing.jpg",
@@ -4916,10 +4798,7 @@
     "content_sha256": "395769672953a44a6e697745c4758fceaea757de7dd2d0fe9c3a32474a2feff0",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "Baghdad sunrise bridge skyline morning light",
-    "width": 8256,
-    "height": 5504,
-    "is_4k": true
+    "subject_tag": "Baghdad sunrise bridge skyline morning light"
   },
   {
     "path": "ch11_14/s115_draft_must_settle_powers.jpg",
@@ -4959,8 +4838,7 @@
     "content_sha256": "39efa1a48ed09880c507de26bfc76c4673f7e06eda6e4ea2e24f7e18da5f8439",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "documents:s115_draft_must_settle_powers",
-    "is_4k": true
+    "subject_tag": "documents:s115_draft_must_settle_powers"
   },
   {
     "path": "ch11_14/s117b_hundred_day_requirements.jpg",
@@ -5000,8 +4878,7 @@
     "content_sha256": "6d8875ea216800c9f1571c640143d00de19e96c321225ade1d1acdc82d716283",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "skyline:s117b_hundred_day_requirements",
-    "is_4k": true
+    "subject_tag": "skyline:s117b_hundred_day_requirements"
   },
   {
     "path": "ch11_14/s118_savings_150m_dollars.jpg",
@@ -5041,10 +4918,7 @@
     "content_sha256": "f0e48456f0fb29d8ffd253f76daf5234a6cd389d56ac4b3e4af495c72013c009",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "US dollar currency bundles treasury audit",
-    "width": 12000,
-    "height": 9000,
-    "is_4k": true
+    "subject_tag": "US dollar currency bundles treasury audit"
   },
   {
     "path": "ch11_14/s118_transparent_savings_audit.jpg",
@@ -5084,10 +4958,7 @@
     "content_sha256": "f228497618dd96e2a0d0c9436ce85f74cb282157d7e25d0756b145d290d68d0a",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "government treasury archive audit files",
-    "width": 7970,
-    "height": 5343,
-    "is_4k": true
+    "subject_tag": "government treasury archive audit files"
   },
   {
     "path": "ch11_14/s121_subscribe_january_return.jpg",
@@ -5127,10 +4998,7 @@
     "content_sha256": "d6ce4f8649c28bdaa2e59bfd519e978d054c513c45538dd5b8ec2f0882cfc41c",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "basrah_civic_gallery",
-    "is_4k": true,
-    "width": 7728,
-    "height": 5152
+    "subject_tag": "basrah_civic_gallery"
   },
   {
     "path": "ch11_14/s121a_budget_vote_postponed.jpg",
@@ -5170,10 +5038,7 @@
     "content_sha256": "cbda8430e242f31ff636d27ceae06f1af613062966af691f8793bcac96c96113",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "baghdad_institutional_complex",
-    "is_4k": true,
-    "width": 8256,
-    "height": 5504
+    "subject_tag": "baghdad_institutional_complex"
   },
   {
     "path": "ch11_14/s121b_who_pays_who_benefits.jpg",
@@ -5213,10 +5078,7 @@
     "content_sha256": "9b92cc9ce6d6b023d970324e743610c51200e559a7cb6c904d4f5089e26e1089",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "skyline:s121b_who_pays_who_benefits",
-    "width": 8256,
-    "height": 5504,
-    "is_4k": true
+    "subject_tag": "skyline:s121b_who_pays_who_benefits"
   },
   {
     "path": "ch11_14/s122_final_verdict_no_law.jpg",
@@ -5376,8 +5238,7 @@
     "content_sha256": "38f77b3c7cea94db7e36f55ba2cf31ae0bcb56f4623436a82bd816d191364673",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "cybersecurity_server_room_racks",
-    "is_4k": true
+    "subject_tag": "cybersecurity_server_room_racks"
   },
   {
     "path": "ch11_14/s91_privacy_law_draft_only.jpg",
@@ -5457,10 +5318,7 @@
     "content_sha256": "442ee742e5f8b9d4935e7d8f14ddab43889efa0da72432c51f0246498b6f2e52",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "government regulatory boardroom oversight table",
-    "width": 8992,
-    "height": 5293,
-    "is_4k": true
+    "subject_tag": "government regulatory boardroom oversight table"
   },
   {
     "path": "ch11_14/s93_digital_transform_hub.jpg",
@@ -5540,8 +5398,7 @@
     "content_sha256": "b1438a81d1191960c6dfbaf3ffd5e91dbf00a2aab5365d12f622ad8eb8739ee8",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "skyline:s94_no_minister_no_budget",
-    "is_4k": true
+    "subject_tag": "skyline:s94_no_minister_no_budget"
   },
   {
     "path": "ch11_14/s96_dedicated_ministry_case.jpg",
@@ -5581,8 +5438,7 @@
     "content_sha256": "b0880a2c61c42755acb66444dd6f74a29980c521f1bbc4c9f7271f4904f4abf5",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "skyline:s96_dedicated_ministry_case",
-    "is_4k": true
+    "subject_tag": "skyline:s96_dedicated_ministry_case"
   },
   {
     "path": "ch11_14/s99_market_esignature_activation.jpg",
@@ -5622,10 +5478,7 @@
     "content_sha256": "714a2676d45b550e907b559410a2f6e49fbf078d1d4d946273dc13c5ff885311",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "market:s99_market_esignature_activation",
-    "is_4k": true,
-    "width": 3878,
-    "height": 2298
+    "subject_tag": "market:s99_market_esignature_activation"
   },
   {
     "path": "ch11_14/signing.jpg",
@@ -5665,10 +5518,7 @@
     "content_sha256": "d1323f606439f926d2a1c1381c741aad426bdf912bc3c680dc0bce2d208d459e",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "signing official legal document pen",
-    "width": 8688,
-    "height": 5792,
-    "is_4k": true
+    "subject_tag": "signing official legal document pen"
   },
   {
     "path": "cpu_processor.jpg",
@@ -5989,8 +5839,7 @@
     "content_sha256": "65309b53fea0da766fa4ad53e79946ce9d8f9b0e93bc7accd525c4d5c0ddeb16",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "central_bank_iraq_baghdad",
-    "is_4k": true
+    "subject_tag": "central_bank_iraq_baghdad"
   },
   {
     "path": "s05_gtmi_datacenter_racks.jpg",
@@ -6030,8 +5879,7 @@
     "content_sha256": "988ceba912b964d14c92ffc0093fbace0df896c2630343b450887110c360476a",
     "screening_schema_version": 4,
     "visual_verified": true,
-    "subject_tag": "datacenter_infrastructure",
-    "is_4k": true
+    "subject_tag": "datacenter_infrastructure"
   },
   {
     "path": "ziggurat_first.jpg",
