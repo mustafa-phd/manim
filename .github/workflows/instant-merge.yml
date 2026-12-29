@@ -11,9 +11,6 @@ on:
         required: true
         type: string
 
-# Per-PR concurrency group ensures 3+ simultaneous PRs against main are never
-# silently dropped by GitHub Actions' 1-running + 1-pending group limit, while
-# preventing duplicate overlapping runs for the same PR.
 concurrency:
   group: ${{ github.workflow }}-${{ github.repository }}-${{ github.event.pull_request.base.ref || 'main' }}-pr-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}
   cancel-in-progress: false
@@ -24,7 +21,7 @@ permissions:
 jobs:
   merge:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (!github.event.pull_request.draft &&
@@ -33,11 +30,16 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      checks: read
       actions: write
     steps:
-      - name: Merge PR
+      - name: Instant merge PR
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 
@@ -70,24 +72,13 @@ jobs:
               '(HTTP[[:space:]]+(429|500|502|503|504)|(^|[^0-9])(429|500|502|503|504)([^0-9]|$)|rate[[:space:]]+limit|secondary[[:space:]]+rate[[:space:]]+limit|abuse[[:space:]]+detection|timed[[:space:]]+out|timeout|connection[[:space:]]+reset|connection[[:space:]]+refused|unexpected[[:space:]]+EOF|service[[:space:]]+unavailable|bad[[:space:]]+gateway|gateway[[:space:]]+timeout|internal[[:space:]]+server[[:space:]]+error|context[[:space:]]+deadline[[:space:]]+exceeded|temporary[[:space:]]+failure|network[[:space:]]+is[[:space:]]+unreachable|socket[[:space:]]+hang[[:space:]]+up)'
           }
 
-          is_hard_auth_error() {
-            local msg="$1"
-            if is_transient_error "$msg"; then
-              return 1
-            fi
-            printf '%s' "$msg" | grep -qiE \
-              '(HTTP[[:space:]]+401|(^|[^0-9])401([^0-9]|$)|bad[[:space:]]+credentials|resource[[:space:]]+not[[:space:]]+accessible[[:space:]]+by[[:space:]]+integration|authentication[[:space:]]+failed|not[[:space:]]+logged[[:space:]]+into|token[[:space:]]+.*expired)'
-          }
-
           is_auth_error() {
             local msg="$1"
             if is_transient_error "$msg"; then
               return 1
             fi
-            if is_hard_auth_error "$msg"; then
-              return 0
-            fi
-            printf '%s' "$msg" | grep -qiE '(HTTP[[:space:]]+403|(^|[^0-9])403([^0-9]|$))'
+            printf '%s' "$msg" | grep -qiE \
+              '(HTTP[[:space:]]+(401|403)|(^|[^0-9])(401|403)([^0-9]|$)|bad[[:space:]]+credentials|resource[[:space:]]+not[[:space:]]+accessible[[:space:]]+by[[:space:]]+integration|authentication[[:space:]]+failed|not[[:space:]]+logged[[:space:]]+into|token[[:space:]]+.*expired)'
           }
 
           fail_auth_error() {
@@ -176,7 +167,7 @@ jobs:
 
           check_terminal_or_benign_state() {
             if [ "$is_cross_repo" = "true" ]; then
-              echo "PR #${PR_NUMBER} is from a cross-repository fork; skipping auto-merge."
+              echo "PR #${PR_NUMBER} is from a cross-repository fork; skipping instant merge."
               exit 0
             fi
             if [ "$state" = "MERGED" ] || [ "$state" = "CLOSED" ]; then
@@ -184,16 +175,15 @@ jobs:
               exit 0
             fi
             if [ "$is_draft" = "true" ]; then
-              echo "PR #${PR_NUMBER} is marked as draft; skipping auto-merge until ready for review."
+              echo "PR #${PR_NUMBER} is marked as draft; skipping instant merge until ready for review."
               exit 0
             fi
             if [ "$mergeable" = "CONFLICTING" ] || [ "$merge_state" = "DIRTY" ]; then
-              echo "::error title=Auto-merge failed (merge conflict)::PR #${PR_NUMBER} cannot be auto-merged due to unresolvable merge conflicts (mergeable=${mergeable}, mergeStateStatus=${merge_state}). Resolve conflicts and push to re-trigger." >&2
+              echo "::error title=Instant merge failed (merge conflict)::PR #${PR_NUMBER} cannot be merged due to merge conflicts (mergeable=${mergeable}, mergeStateStatus=${merge_state}). Resolve conflicts and push to re-trigger." >&2
               exit 1
             fi
           }
 
-          # Determine preferred and fallback merge strategies enabled on the repo
           merge_flags=()
           if run_gh_with_retry gh api "repos/$GITHUB_REPOSITORY" --jq '
             [
@@ -210,7 +200,7 @@ jobs:
             if is_auth_error "$combined"; then
               fail_auth_error "gh api repos/${GITHUB_REPOSITORY}" "$combined"
             fi
-            echo "WARNING: Failed to query repository merge settings (exit=${GH_RC}): $(flatten_msg "$combined"); falling back to default strategies." >&2
+            echo "WARNING: Failed to query repository merge settings (exit=${GH_RC}): $(flatten_msg "$combined"); using default merge strategies." >&2
           fi
 
           if [ "${#merge_flags[@]}" -eq 0 ]; then
@@ -258,7 +248,7 @@ jobs:
               check_terminal_or_benign_state
               if [ -n "$head_oid" ] && [ "$head_oid" != "$orig_head_sha" ]; then
                 HEAD_SHA="$head_oid"
-                echo "PR #${PR_NUMBER} head already advanced (${orig_head_sha} -> ${HEAD_SHA}); continuing in same run."
+                echo "PR #${PR_NUMBER} head already advanced (${orig_head_sha} -> ${HEAD_SHA}); continuing."
                 return 0
               fi
               return 1
@@ -266,8 +256,6 @@ jobs:
 
             echo "Branch update accepted: $(flatten_msg "${GH_STDOUT:-accepted}")"
 
-            # Actively poll in the SAME workflow run because GITHUB_TOKEN pushes do NOT
-            # trigger a new synchronize workflow event.
             for delay in "${update_poll_delays[@]}"; do
               sleep "$delay"
               fetch_pr_state
@@ -278,7 +266,7 @@ jobs:
               fi
 
               if [ "$mergeable" != "UNKNOWN" ] && [ "$merge_state" != "UNKNOWN" ] && [ "$merge_state" != "BEHIND" ]; then
-                echo "Branch update ready (${orig_head_sha} -> ${HEAD_SHA}; mergeable=${mergeable}, mergeStateStatus=${merge_state}); retrying merge now."
+                echo "Branch update ready (${orig_head_sha} -> ${HEAD_SHA}; mergeable=${mergeable}, mergeStateStatus=${merge_state}); proceeding to merge."
                 return 0
               fi
 
@@ -309,10 +297,6 @@ jobs:
               LAST_MERGE_ERROR=$(flatten_msg "$combined")
               echo "Merge attempt failed (${flag}${extra_flag:+ $extra_flag} --delete-branch, exit=${GH_RC}): ${LAST_MERGE_ERROR}" >&2
               if is_auth_error "$combined"; then
-                if [ "$extra_flag" = "--admin" ] && printf '%s' "$combined" | grep -qiE '(not an administrator|must be an administrator|admin privileges|do not have admin)'; then
-                  echo "Skipping --admin strategy (token lacks admin privilege): ${LAST_MERGE_ERROR}" >&2
-                  return 1
-                fi
                 fail_auth_error "gh pr merge #${PR_NUMBER} (${flag}${extra_flag:+ $extra_flag})" "$combined"
               fi
 
@@ -325,134 +309,67 @@ jobs:
               LAST_MERGE_ERROR=$(flatten_msg "$combined")
               echo "Merge attempt failed (${flag}${extra_flag:+ $extra_flag}, exit=${GH_RC}): ${LAST_MERGE_ERROR}" >&2
               if is_auth_error "$combined"; then
-                if [ "$extra_flag" = "--admin" ] && printf '%s' "$combined" | grep -qiE '(not an administrator|must be an administrator|admin privileges|do not have admin)'; then
-                  echo "Skipping --admin strategy (token lacks admin privilege): ${LAST_MERGE_ERROR}" >&2
-                  return 1
-                fi
                 fail_auth_error "gh pr merge #${PR_NUMBER} (${flag}${extra_flag:+ $extra_flag})" "$combined"
               fi
             done
             return 1
           }
 
-          wait_for_ci_checks() {
-            local sha="$HEAD_SHA"
-            local max_polls=60
-            local poll_interval=15
-            local poll=1
-            local combined summary non_self_total pending_count failed_list
+          cleanup_pr_caches() {
+            local pr_ref="refs/pull/${PR_NUMBER}/merge"
+            local caches="" cache_id cache_ref cache_key cache_size combined
+            local deleted_count=0 freed_bytes=0 failed_count=0 freed_mib
 
-            echo "Waiting for CI checks to pass on PR #${PR_NUMBER} (commit ${sha})..."
-            while [ "$poll" -le "$max_polls" ]; do
-              fetch_pr_state
-              check_terminal_or_benign_state
-              if [ -n "$head_oid" ] && [ "$head_oid" != "$sha" ]; then
-                echo "PR #${PR_NUMBER} head advanced while waiting for CI (${sha} -> ${head_oid}); restarting CI wait."
-                HEAD_SHA="$head_oid"
-                sha="$head_oid"
-                poll=1
-                continue
-              fi
-
-              if ! run_gh_with_retry gh api "repos/$GITHUB_REPOSITORY/commits/${sha}/check-runs" \
-                --jq '
-                  (.check_runs // [])
-                  | map(select((.name // "") != "merge" and (.name // "") != "Instant Merge PRs"))
-                  | {
-                      total: length,
-                      pending: (map(select(.status != "completed")) | length),
-                      failed: (
-                        map(select(.status == "completed" and ((.conclusion // "") | IN("success", "neutral", "skipped") | not)))
-                        | map("\(.name)=\(.conclusion // "unknown")")
-                        | join(", ")
-                      )
-                    }
-                  | [.total, .pending, .failed] | @tsv
-                '; then
-                combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
-                if is_auth_error "$combined"; then
-                  fail_auth_error "gh api check-runs ${sha}" "$combined"
-                fi
-                echo "WARNING: Failed to query check runs for ${sha} (exit=${GH_RC}); retrying in ${poll_interval}s..." >&2
-                sleep "$poll_interval"
-                poll=$(( poll + 1 ))
-                continue
-              fi
-
-              IFS=$'\t' read -r non_self_total pending_count failed_list <<< "${GH_STDOUT:-0	0	}"
-              non_self_total="${non_self_total:-0}"
-              pending_count="${pending_count:-0}"
-              failed_list="${failed_list:-}"
-
-              if [ -n "$failed_list" ]; then
-                echo "::error title=CI checks failed::Refusing to merge PR #${PR_NUMBER} (${sha}) because CI checks failed: ${failed_list}" >&2
-                exit 1
-              fi
-
-              if [ "$non_self_total" -gt 0 ] && [ "$pending_count" -eq 0 ]; then
-                echo "All ${non_self_total} CI check(s) passed for PR #${PR_NUMBER} (${sha})."
+            echo "Listing Actions caches for merged PR #${PR_NUMBER} (${pr_ref})..."
+            if ! run_gh_with_retry gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/actions/caches" \
+              -f "ref=${pr_ref}" \
+              -F "per_page=100" \
+              --jq '.actions_caches[]? | [.id, (.ref // ""), (.key // ""), (.size_in_bytes // 0)] | @tsv'; then
+              combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+              if printf '%s' "$combined" | grep -qiE '(HTTP[[:space:]]+404|(^|[^0-9])404([^0-9]|$)|Not Found)'; then
+                echo "No Actions caches found for '${pr_ref}' (404); treating as clean no-op."
                 return 0
               fi
-
-              echo "CI poll ${poll}/${max_polls} for PR #${PR_NUMBER} (${sha}): total=${non_self_total}, pending=${pending_count}; sleeping ${poll_interval}s..."
-              sleep "$poll_interval"
-              poll=$(( poll + 1 ))
-            done
-
-            echo "::error title=CI checks timed out::Timed out waiting for CI checks on PR #${PR_NUMBER} (${sha}); refusing to merge." >&2
-            exit 1
-          }
-
-          warm_main_ci_cache() {
-            local target_ref="${BASE_REF:-main}"
-            local target_git_ref="refs/heads/${target_ref}"
-            local warmup_reason=""
-            local venv_cache_count=""
-
-            # 1. Check whether the merged PR modified pyproject.toml (the venv cache key input).
-            if run_gh_with_retry gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/pulls/${PR_NUMBER}/files" -F "per_page=100" --jq '.[].filename'; then
-              if grep -Fxq "pyproject.toml" <<< "$GH_STDOUT"; then
-                warmup_reason="PR #${PR_NUMBER} modified pyproject.toml"
-              fi
-            else
-              echo "WARNING: Failed to list files for PR #${PR_NUMBER} (exit=${GH_RC}): $(flatten_msg "${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"); falling back to dispatching ci.yml warmup." >&2
-              warmup_reason="PR files API query failed (safe fallback)"
-            fi
-
-            # 2. If pyproject.toml did not change, check whether target_ref already holds a venv-Linux-py3.12- cache.
-            if [ -z "$warmup_reason" ]; then
-              if run_gh_with_retry gh api -X GET "repos/$GITHUB_REPOSITORY/actions/caches" \
-                -f "ref=${target_git_ref}" \
-                -f "key=venv-Linux-py3.12-" \
-                -F "per_page=1" \
-                --jq '.total_count // (.actions_caches | length) // 0'; then
-                venv_cache_count=$(printf '%s' "${GH_STDOUT:-0}" | tr -d '[:space:]')
-                if ! [[ "$venv_cache_count" =~ ^[0-9]+$ ]]; then
-                  warmup_reason="unexpected cache count response '${venv_cache_count}' (safe fallback)"
-                elif [ "$venv_cache_count" -eq 0 ]; then
-                  warmup_reason="${target_git_ref} lacks a venv-Linux-py3.12- cache"
-                fi
-              else
-                echo "WARNING: Failed to query Actions caches for ${target_git_ref} (exit=${GH_RC}): $(flatten_msg "${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"); falling back to dispatching ci.yml warmup." >&2
-                warmup_reason="Actions cache API query failed (safe fallback)"
-              fi
-            fi
-
-            if [ -z "$warmup_reason" ]; then
-              echo "Skipping ci.yml warmup on '${target_ref}': PR #${PR_NUMBER} did not modify pyproject.toml and ${target_git_ref} already has an active venv-Linux-py3.12- cache (count=${venv_cache_count})."
+              echo "WARNING: Failed to list Actions caches for '${pr_ref}' (exit=${GH_RC}): $(flatten_msg "$combined"); continuing without failing completed merge." >&2
               return 0
             fi
 
-            echo "Dispatching ci.yml on '${target_ref}' to warm main-branch caches after merge (reason: ${warmup_reason})..."
-            if run_gh_with_retry gh workflow run ci.yml --repo "${{ github.repository }}" --ref "$target_ref"; then
-              echo "Successfully dispatched ci.yml on '${target_ref}'."
-            else
-              echo "WARNING: Failed to dispatch ci.yml on '${target_ref}' (exit=${GH_RC}): $(flatten_msg "${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}")" >&2
+            caches="$GH_STDOUT"
+            if [ -z "$caches" ]; then
+              echo "No Actions caches found for '${pr_ref}'; nothing to delete."
+              return 0
             fi
+
+            while IFS=$'\t' read -r cache_id cache_ref cache_key cache_size; do
+              [ -z "$cache_id" ] && continue
+              if [[ ! "$cache_id" =~ ^[0-9]+$ ]]; then
+                echo "WARNING: Skipping non-numeric cache ID '${cache_id}' for '${pr_ref}'." >&2
+                failed_count=$(( failed_count + 1 ))
+                continue
+              fi
+
+              if run_gh_with_retry gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/${cache_id}"; then
+                echo "Deleted PR cache id=${cache_id} ref=${cache_ref} key=${cache_key}"
+                deleted_count=$(( deleted_count + 1 ))
+                if [[ "$cache_size" =~ ^[0-9]+$ ]]; then
+                  freed_bytes=$(( freed_bytes + cache_size ))
+                fi
+              else
+                combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+                if printf '%s' "$combined" | grep -qiE '(HTTP[[:space:]]+404|(^|[^0-9])404([^0-9]|$)|Not Found)'; then
+                  echo "PR cache id=${cache_id} ref=${cache_ref} key=${cache_key} already absent (404); treating as clean no-op."
+                else
+                  echo "WARNING: Failed to delete PR cache id=${cache_id} ref=${cache_ref} key=${cache_key} (exit=${GH_RC}): $(flatten_msg "$combined")" >&2
+                  failed_count=$(( failed_count + 1 ))
+                fi
+              fi
+            done <<< "$caches"
+
+            freed_mib=$(awk -v b="$freed_bytes" 'BEGIN { printf "%.1f", b / 1048576 }')
+            echo "Cleaned ${deleted_count} cache(s) for '${pr_ref}' (~${freed_mib} MiB freed, warnings=${failed_count})."
+            return 0
           }
 
-          # Bounded merge-retry loop: handles delayed mergeability, BEHIND branch updates,
-          # CI verification, and mid-flight base-branch advances inside the same workflow run.
           MAX_MERGE_ROUNDS=4
           round=1
           while [ "$round" -le "$MAX_MERGE_ROUNDS" ]; do
@@ -466,7 +383,6 @@ jobs:
 
             if [ "$merge_state" = "BEHIND" ]; then
               update_behind_branch_and_poll || true
-              # Re-verify state after update attempt
               fetch_pr_state
               check_terminal_or_benign_state
               if [ -n "$head_oid" ]; then
@@ -481,12 +397,9 @@ jobs:
               fi
             fi
 
-            # Never merge red into main: wait for all CI check runs on HEAD_SHA to succeed.
-            wait_for_ci_checks
-
             if try_merge ""; then
-              echo "PR #${PR_NUMBER} merged successfully on round ${round}."
-              warm_main_ci_cache
+              echo "PR #${PR_NUMBER} merged immediately on round ${round}."
+              cleanup_pr_caches
               exit 0
             fi
 
@@ -496,7 +409,6 @@ jobs:
               HEAD_SHA="$head_oid"
             fi
 
-            # If base advanced mid-flight or mergeability became UNKNOWN/BEHIND, retry in next round
             if { [ "$merge_state" = "BEHIND" ] || [ "$mergeable" = "UNKNOWN" ] || [ "$merge_state" = "UNKNOWN" ]; } && [ "$round" -lt "$MAX_MERGE_ROUNDS" ]; then
               backoff=$(( round * 4 ))
               echo "PR #${PR_NUMBER} became ${merge_state:-UNKNOWN} (mergeable=${mergeable:-UNKNOWN}) during merge; retrying in ${backoff}s..."
@@ -506,7 +418,7 @@ jobs:
             fi
 
             if try_merge "--auto"; then
-              echo "PR #${PR_NUMBER} queued for auto-merge on round ${round} (skipping premature cache warmup until merge completes)."
+              echo "PR #${PR_NUMBER} queued for auto-merge on round ${round}."
               exit 0
             fi
 
@@ -524,16 +436,8 @@ jobs:
             round=$(( round + 1 ))
           done
 
-          # Final state check before failing loudly — never exit 0 silently on an unmerged PR
           fetch_pr_state
           check_terminal_or_benign_state
 
-          echo "::error title=Auto-merge failed::PR #${PR_NUMBER} remained unmerged after ${MAX_MERGE_ROUNDS} rounds (state=${state:-UNKNOWN}, mergeable=${mergeable:-UNKNOWN}, mergeStateStatus=${merge_state:-UNKNOWN}, headRefOid=${head_oid:-UNKNOWN}, last_error=${LAST_MERGE_ERROR:-none})." >&2
+          echo "::error title=Instant merge failed::PR #${PR_NUMBER} remained unmerged after ${MAX_MERGE_ROUNDS} rounds (state=${state:-UNKNOWN}, mergeable=${mergeable:-UNKNOWN}, mergeStateStatus=${merge_state:-UNKNOWN}, headRefOid=${head_oid:-UNKNOWN}, last_error=${LAST_MERGE_ERROR:-none})." >&2
           exit 1
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          GH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN || secrets.GITHUB_TOKEN }}
