@@ -762,8 +762,8 @@ def test_cues_script_parity_and_retention_beats():
             cmap[key] = phrase
         ch_cue_maps[ch_idx] = cmap
 
-    # 1. s04.unit fixed from 'المحك' -> 'محور الاختبار'
-    assert ch_cue_maps[1].get("s04.unit") == "محور الاختبار"
+    # 1. s04.unit aligned inside S04SecondAfterOil on 'بالمدخلات المالية'
+    assert ch_cue_maps[1].get("s04.unit") == "بالمدخلات المالية"
     assert ch_cue_maps[1].get("s04.unit") != "المحك"
 
     # 2. ch03 & ch05 re-hook keys present
@@ -1523,6 +1523,56 @@ def test_wave37d_drivers_beat_clusters_monotonic_and_tail_holds_bounded():
 
     audit = qc_local._audit_driver_word_cues(EPISODE_DIR, "iraq-digital-govt")
     assert audit["ok"] is True and not audit.get("violations"), f"_audit_driver_word_cues failed: {audit}"
+
+
+def test_rebuilt_chapter_drivers_semantic_order_and_keys():
+    """Verify rebuilt CH01, CH06, CH10, CH11, and CH14 shot order, cue placement, and absence of filler cramming."""
+    tree = ast.parse(DRIVERS_FILE.read_text(encoding="utf-8"), filename=str(DRIVERS_FILE))
+    cues: dict[int, list[tuple[str, str, float]]] = {}
+    shots: dict[int, list[str]] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for t in node.targets:
+                m = re.match(r"^CH(\d+)_WORD_CUES$", t.id) if isinstance(t, ast.Name) else None
+                if m:
+                    cues[int(m.group(1))] = list(ast.literal_eval(node.value))
+        elif isinstance(node, ast.ClassDef):
+            m = re.match(r"^Chapter(\d+)$", node.name)
+            if m:
+                for stmt in node.body:
+                    if isinstance(stmt, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "SHOTS" for t in stmt.targets):
+                        shots[int(m.group(1))] = [
+                            e.attr if isinstance(e, ast.Attribute) else e.id for e in stmt.value.elts
+                        ]
+
+    # Chapter 01: spoken order, s04.unit inside s04.*, no s06.beat* stretch
+    assert shots[1] == [
+        "S01Hook", "S03ExpansionCost", "S05Gtmi", "S06Title",
+        "S04SecondAfterOil", "S02NoLaw", "S07NameShrink", "S08FourGoals",
+    ]
+    ch01_keys = [k for k, _, _ in cues[1]]
+    assert ch01_keys.index("s04.plate") < ch01_keys.index("s04.unit") < ch01_keys.index("s04.out")
+    assert not any(k.startswith("s06.beat") for k in ch01_keys)
+
+    # Chapter 06: no s37.lead*/beat* or s44.beat*, s43 on 'ومنو يقودها', s44.digital first in s44.*
+    ch06_map = {k: p for k, p, _ in cues[6]}
+    ch06_keys = [k for k, _, _ in cues[6]]
+    assert not any(k.startswith(("s37.lead", "s37.beat", "s44.beat")) for k in ch06_keys)
+    assert ch06_map["s43.name"] == "ومنو يقودها"
+    assert ch06_keys.index("s44.digital") < ch06_keys.index("s44.military") < ch06_keys.index("s44.adviser")
+
+    # Chapters 10 & 11: S84..S86 moved to start of Chapter 11; Chapter 10 ends after S83; no s87.lead*
+    assert shots[10][-1] == "S83NoDisputeMechanism"
+    assert not any(s in shots[10] for s in ("S84AiNeedsGround", "S85WhoIsResponsible", "S86SameSlogan"))
+    assert shots[11][:3] == ["S84AiNeedsGround", "S85WhoIsResponsible", "S86SameSlogan"]
+    assert not any(k.startswith("s87.lead") for k, _, _ in cues[11])
+
+    # Chapter 14: S113/S114 in Test 2, S120 on 'بالتعليقات', S121aBudgetVotePostponed removed
+    assert "S121aBudgetVotePostponed" not in shots[14]
+    assert not any(k.startswith("s121a.") for k, _, _ in cues[14])
+    assert shots[14].index("S118TransparentAccount") < shots[14].index("S113DraftDeadline")
+    assert shots[14].index("S117PrepareNotPublish") < shots[14].index("S114HundredDayPlan")
+    assert dict((k, p) for k, p, _ in cues[14])["s120.comments"] == "بالتعليقات"
 
 
 
