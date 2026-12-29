@@ -561,7 +561,7 @@ class S80GatewaysUnavailable(ShotScene):
         local_ui = rtl_row(l_rail, l_inner, buff=0.20, aligned_edge=UP)
 
         vdiv = _ch10_hairline(height=max(global_ui.height, local_ui.height))
-        comp = rtl_row(global_ui, vdiv, local_ui, buff=0.46, aligned_edge=UP)
+        comp = rtl_row(global_ui, vdiv, local_ui, buff=0.46, aligned_edge=ORIGIN)
         grid.place_in_body(comp, header_mob=hdr, gap=0.52)
 
         attach_pulse_glow(self, l_rail, base_op=0.82, amp=0.16, freq=2.2)
@@ -1001,7 +1001,7 @@ class S81d2Small(ShotScene):
         left_col = rtl_stack(l_head, chk_rows, buff=0.36, aligned_edge=RIGHT)
 
         vdiv = _ch10_hairline(height=max(right_col.height, left_col.height))
-        top_row = rtl_row(right_col, vdiv, left_col, buff=0.52, aligned_edge=UP)
+        top_row = rtl_row(right_col, vdiv, left_col, buff=0.52, aligned_edge=ORIGIN)
 
         foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
         qi_tag_txt = ar_title(

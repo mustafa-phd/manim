@@ -497,8 +497,8 @@ class S19CloudExists(ShotScene):
         mou_2026 = _build_mou_column("تعاون 2026", "مذكرات غير ملزمة", GOLD, width=4.20)
         divider = _vertical_divider(min(max(rack_2023.height, mou_2026.height), 4.00), color=GOLD, opacity=0.42)
 
-        # Flush top-alignment: column headings align cleanly with top of vertical divider
-        full = rtl_row(rack_2023, divider, mou_2026, buff=0.48, aligned_edge=UP)
+        # Vertically center the shorter MOU column against the taller 2023 rack column & divider
+        full = rtl_row(rack_2023, divider, mou_2026, buff=0.48, aligned_edge=ORIGIN)
         grid.place_in_body(full, header_mob=hdr, gap=0.22)
 
         show(

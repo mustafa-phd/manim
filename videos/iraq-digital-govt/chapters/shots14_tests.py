@@ -554,7 +554,7 @@ class S113DraftDeadline(ShotScene):
             strict_single_line=True,
         )
         left_q = rtl_stack(q_title, _accent_rule(1.5, CORAL), q_sub, q_caveat, buff=0.18, aligned_edge=RIGHT)
-        top_row = rtl_row(right_hero, divider, left_q, buff=0.28, aligned_edge=UP)
+        top_row = rtl_row(right_hero, divider, left_q, buff=0.28)
 
         published_bar = progress_bar_rtl(
             "المنشور من المسودة",
@@ -836,7 +836,7 @@ class S116DataAndResearchers(ShotScene):
         i3 = _editorial_line("ضمان حقوق الباحثين", GOLD, max_width=6.20, size=SIZE.body, color=CREAM)
         items = rtl_stack(sec_hdr, i1, i2, i3, buff=0.34, aligned_edge=RIGHT)
 
-        body = rtl_row(right_col, divider, items, buff=0.46, aligned_edge=UP)
+        body = rtl_row(right_col, divider, items, buff=0.46)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,
