@@ -144,12 +144,26 @@ def iraq_pass_phone(
     height: float = 4.18,
     accent: str = C.TEAL,
     status_color: str = C.TEAL,
-    title_text: str = "IraqPass",
+    title_text: str | None = "عراق باس",
     sub_text: str | None = "هوية رقمية",
+    emblem_text: str | None = "؟",
+    show_scan_arc: bool = False,
     show_qr: bool = True,
     **kwargs,
 ):
-    """Thin episode-specific wrapper supplying IraqPass defaults to `components.layout.smartphone_mockup()`."""
+    """Thin episode-specific wrapper supplying عراق باس defaults to `components.layout.smartphone_mockup()`."""
+    if kwargs.get("show_app_grid") and "app_icons" not in kwargs:
+        kwargs["app_icons"] = (
+            ("grid-fill", C.TEAL),
+            ("passport-fill", C.SKY_LIGHT),
+            ("wallet2", C.GOLD),
+            ("heart-pulse-fill", C.CORAL),
+            ("person-vcard-fill", C.TEAL_LIGHT),
+            ("file-earmark-text-fill", C.GOLD_LIGHT),
+            ("building-fill", C.SKY_LIGHT),
+            ("qr-code-scan", C.TEAL),
+            ("gear-fill", C.CREAM),
+        )
     return smartphone_mockup(
         width=width,
         height=height,
@@ -157,6 +171,8 @@ def iraq_pass_phone(
         status_color=status_color,
         title_text=title_text,
         sub_text=sub_text,
+        emblem_text=emblem_text,
+        show_scan_arc=show_scan_arc,
         show_qr=show_qr,
         **kwargs,
     )

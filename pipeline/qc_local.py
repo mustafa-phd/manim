@@ -3309,7 +3309,7 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
 
 
 _FORBIDDEN_ARABIC_COMMERCIS_RE = re.compile(r"(?<!وو)كوميرسيس|(?<!وو)كومرسيس|(?<!وو)كوميرس\b")
-_FORBIDDEN_ARABIC_IRAQPASS_RE = re.compile(r"عراق\s*باس|إيراك\s*باس|ايراك\s*باس")
+_FORBIDDEN_ENGLISH_IRAQPASS_RE = re.compile(r"\bIraq\s*Pass\b", re.IGNORECASE)
 _FORBIDDEN_ARABIC_IRAQPASS_TYPO_RE = re.compile(r"إيراك\s*باس|ايراك\s*باس|عراقباس")
 
 
@@ -3319,7 +3319,7 @@ def _scan_editorial_and_bidi_text(
     *,
     line_no=None,
     editorial_rules=None,
-    forbid_arabic_iraqpass=True,
+    forbid_english_iraqpass=False,
 ):
     """Scan a single text snippet via unified qc_core editorial policy plus BiDi, date, brand, and numeric-unit rules."""
     loc = f"{rel_label}:{line_no}" if line_no is not None else rel_label
@@ -3327,11 +3327,10 @@ def _scan_editorial_and_bidi_text(
     no_urls = _URL_STRIP_RE.sub("", text)
     if _FORBIDDEN_ARABIC_COMMERCIS_RE.search(no_urls):
         hits.append(f"{loc}: Arabic Commercis transliteration forbidden (must remain English 'Commercis')")
-    if forbid_arabic_iraqpass:
-        if _FORBIDDEN_ARABIC_IRAQPASS_RE.search(no_urls):
-            hits.append(f"{loc}: Arabic IraqPass transliteration forbidden (must remain English 'IraqPass')")
-    elif _FORBIDDEN_ARABIC_IRAQPASS_TYPO_RE.search(no_urls):
-        hits.append(f"{loc}: Arabic IraqPass transliteration forbidden (must remain English 'IraqPass')")
+    if forbid_english_iraqpass and _FORBIDDEN_ENGLISH_IRAQPASS_RE.search(no_urls):
+        hits.append(f"{loc}: English 'IraqPass' forbidden on screen (must be Arabic 'عراق باس')")
+    if _FORBIDDEN_ARABIC_IRAQPASS_TYPO_RE.search(no_urls):
+        hits.append(f"{loc}: misspelled Arabic IraqPass form forbidden (must be 'عراق باس')")
     if _has_unbalanced_bidi(text):
         hits.append(f"{loc}: unbalanced BiDi isolate/override control characters")
     if _INVERTED_PCT_RANGE_RE.search(text):
@@ -3446,15 +3445,14 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
 
     Enforces:
       - Unified qc_core editorial policy (no Persian letters, no legacy ministry name, no doom/clickbait
-        including English 'on the line', no غوغل, no Arabic WooCommerce, Commercis, or IraqPass transliterations,
-        and no joined Arabic-Latin brand tokens).
+        including English 'on the line', no غوغل, no Arabic WooCommerce/Commercis transliterations,
+        Arabic 'عراق باس' on screen instead of English 'IraqPass', and no joined Arabic-Latin brand tokens).
       - Zero unbalanced BiDi marks, reversed un-isolated Arabic dates, or broken numeric units.
     """
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
     plugin = load_episode_plugin(ep_dir.name, repo_root=root, required=False)
     editorial_rules = plugin.editorial_rules if plugin is not None else None
-    has_locked_spoken_iraqpass = _episode_locks_spoken_iraqpass_ar(ep_dir)
     violations = []
     checked_files = []
 
@@ -3510,8 +3508,8 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                     for sub in ast.walk(stmt.value):
                         if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
                             indic_exempt_ids.add(id(sub))
-        forbid_iraqpass_py = not (
-            has_locked_spoken_iraqpass and py_path.name in _LEGACY_SPOKEN_IRAQPASS_CHAPTER_FILES
+        forbid_en_iraqpass_py = py_path.parent.name == "chapters" and (
+            py_path.name.startswith("shots") or py_path.name == "_helpers.py"
         )
         for node in ast.walk(tree):
             if (
@@ -3525,7 +3523,7 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                     node.value,
                     line_no=node.lineno,
                     editorial_rules=editorial_rules,
-                    forbid_arabic_iraqpass=forbid_iraqpass_py,
+                    forbid_english_iraqpass=forbid_en_iraqpass_py,
                 )
                 if id(node) in indic_exempt_ids:
                     node_hits = [h for h in node_hits if "Eastern Arabic-Indic digits" not in h]
@@ -3559,6 +3557,7 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
         checked_files.append(rel)
         raw = path.read_text(encoding="utf-8")
         path_rules = None if path.name == "episode.json" else editorial_rules
+        forbid_en_iraqpass_txt = path.name.startswith("captions.ar.") or path.name.startswith("script") and path.suffix == ".txt"
         for idx, line in enumerate(raw.splitlines(), 1):
             violations.extend(
                 _scan_editorial_and_bidi_text(
@@ -3566,7 +3565,7 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                     line,
                     line_no=idx,
                     editorial_rules=path_rules,
-                    forbid_arabic_iraqpass=not has_locked_spoken_iraqpass,
+                    forbid_english_iraqpass=forbid_en_iraqpass_txt,
                 )
             )
 
@@ -6181,19 +6180,32 @@ _ADVISORY_COMPONENT_FILES = frozenset({"arabic.py", "layout.py", "plates.py", "r
 
 
 def _freshness_index_chapter_tree(tree: ast.AST) -> dict:
-    """Index a chapter AST into `{ClassName: ast.ClassDef}` and module-level statements with lazy dump caches."""
+    """Index a chapter AST into `{ClassName: ast.ClassDef}`, module-level functions, and other statements."""
     class_nodes: dict[str, ast.ClassDef] = {}
+    func_nodes: dict[str, ast.AST] = {}
+    func_refs: dict[str, set[str]] = {}
     mod_nodes: list[ast.stmt] = []
     for stmt in getattr(tree, "body", ()):
         if isinstance(stmt, ast.ClassDef):
             class_nodes[stmt.name] = stmt
+        elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            func_nodes[stmt.name] = stmt
+            func_refs[stmt.name] = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
         elif not isinstance(stmt, (ast.Import, ast.ImportFrom)):
             mod_nodes.append(stmt)
-    return {"class_nodes": class_nodes, "mod_nodes": mod_nodes, "class_dumps": {}, "mod_dump": None}
+    return {
+        "class_nodes": class_nodes,
+        "func_nodes": func_nodes,
+        "func_refs": func_refs,
+        "mod_nodes": mod_nodes,
+        "class_dumps": {},
+        "func_dumps": {},
+        "mod_dump": None,
+    }
 
 
 def _freshness_lazy_class_and_mod_dump(entry: dict, shot_name: str) -> tuple[str, str] | None:
-    """Lazily compute and cache `ast.dump` for `shot_name` and module-level statements only when queried."""
+    """Lazily compute and cache `ast.dump` for `shot_name`, its referenced helper functions, and module-level statements."""
     cls_node = entry["class_nodes"].get(shot_name)
     if cls_node is None:
         return None
@@ -6202,7 +6214,25 @@ def _freshness_lazy_class_and_mod_dump(entry: dict, shot_name: str) -> tuple[str
         cls_dumps[shot_name] = ast.dump(cls_node, include_attributes=False)
     if entry["mod_dump"] is None:
         entry["mod_dump"] = "\n".join(ast.dump(n, include_attributes=False) for n in entry["mod_nodes"])
-    return cls_dumps[shot_name], entry["mod_dump"]
+    # Include only module-level helper functions transitively referenced by `shot_name`
+    func_nodes = entry["func_nodes"]
+    func_refs = entry["func_refs"]
+    func_dumps = entry["func_dumps"]
+    used_funcs: set[str] = set()
+    frontier = {n.id for n in ast.walk(cls_node) if isinstance(n, ast.Name)} & set(func_nodes)
+    while frontier:
+        fn = frontier.pop()
+        if fn in used_funcs:
+            continue
+        used_funcs.add(fn)
+        frontier.update((func_refs.get(fn, set()) & set(func_nodes)) - used_funcs)
+    used_func_parts: list[str] = []
+    for fn in sorted(used_funcs):
+        if fn not in func_dumps:
+            func_dumps[fn] = ast.dump(func_nodes[fn], include_attributes=False)
+        used_func_parts.append(f"{fn}={func_dumps[fn]}")
+    combined_mod = entry["mod_dump"] + ("\n" + "\n".join(used_func_parts) if used_func_parts else "")
+    return cls_dumps[shot_name], combined_mod
 
 
 def _freshness_split_chapter_ast(src_text: str) -> dict | None:
@@ -6272,6 +6302,154 @@ def _freshness_shot_class_unchanged(
     cur_pair = _freshness_lazy_class_and_mod_dump(cur_parsed, shot_name)
     hist_pair = _freshness_lazy_class_and_mod_dump(hist_parsed, shot_name)
     return cur_pair is not None and hist_pair is not None and cur_pair == hist_pair
+
+
+def _freshness_index_helper_module(tree: ast.AST) -> dict:
+    """Index a helper module AST into `{func_name: ast.dump}` and non-function module-level dump."""
+    func_dumps: dict[str, str] = {}
+    other_nodes: list[ast.stmt] = []
+    for stmt in getattr(tree, "body", ()):
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            func_dumps[stmt.name] = ast.dump(stmt, include_attributes=False)
+        else:
+            other_nodes.append(stmt)
+    return {
+        "func_dumps": func_dumps,
+        "other_dump": "\n".join(ast.dump(n, include_attributes=False) for n in other_nodes),
+    }
+
+
+def _freshness_helper_dep_unused_by_shot(
+    dep_rel: str,
+    own_rel: str | None,
+    own_path: Path | None,
+    clip_rel: str,
+    shot_name: str,
+    *,
+    root: Path,
+    use_git: bool,
+    dirty_paths: set[str],
+    clip_sha_cache: dict[str, str | None],
+    cur_ast_cache: dict[str, dict | None],
+    hist_ast_cache: dict[tuple[str, str], dict | None],
+) -> bool:
+    """Return True if `dep_rel` (`chapters/_helpers.py`) only changed functions unused by `shot_name`."""
+    if not use_git or clip_rel in dirty_paths or own_rel is None or own_path is None:
+        return False
+    if not dep_rel.endswith("/chapters/_helpers.py"):
+        return False
+    if clip_rel not in clip_sha_cache:
+        try:
+            proc = _common_run_subprocess(
+                ["git", "log", "-n", "1", "--format=%H", "--", clip_rel],
+                cwd=str(root),
+                check=False,
+                timeout=10.0,
+            )
+            clip_sha_cache[clip_rel] = (
+                proc.stdout.strip() if proc.returncode == 0 and proc.stdout.strip() else None
+            )
+        except Exception:
+            clip_sha_cache[clip_rel] = None
+    clip_sha = clip_sha_cache[clip_rel]
+    if not clip_sha:
+        return False
+
+    cur_key = f"helper::{dep_rel}"
+    if cur_key not in cur_ast_cache:
+        try:
+            cur_ast_cache[cur_key] = _freshness_index_helper_module(
+                _parse_ast_cached(root / dep_rel, filename=dep_rel)
+            )
+        except (OSError, SyntaxError):
+            cur_ast_cache[cur_key] = None
+    cur_helper = cur_ast_cache[cur_key]
+    if cur_helper is None:
+        return False
+
+    hkey = (clip_sha, cur_key)
+    if hkey not in hist_ast_cache:
+        try:
+            proc = _common_run_subprocess(
+                ["git", "show", f"{clip_sha}:{dep_rel}"],
+                cwd=str(root),
+                check=False,
+                timeout=10.0,
+            )
+            hist_ast_cache[hkey] = (
+                _freshness_index_helper_module(ast.parse(proc.stdout))
+                if proc.returncode == 0
+                else None
+            )
+        except Exception:
+            hist_ast_cache[hkey] = None
+    hist_helper = hist_ast_cache[hkey]
+    if hist_helper is None:
+        return False
+    if cur_helper["other_dump"] != hist_helper["other_dump"]:
+        return False
+
+    all_fn_names = set(cur_helper["func_dumps"]) | set(hist_helper["func_dumps"])
+    changed_fns = {
+        fn for fn in all_fn_names if cur_helper["func_dumps"].get(fn) != hist_helper["func_dumps"].get(fn)
+    }
+    if not changed_fns:
+        return True
+
+    ch_refs_key = f"ch_refs::{own_rel}"
+    if ch_refs_key not in cur_ast_cache:
+        try:
+            ch_tree = _parse_ast_cached(own_path, filename=own_rel)
+            alias_map: dict[str, set[str]] = {}
+            class_names: dict[str, set[str]] = {}
+            mod_helper_names: dict[str, set[str]] = {}
+            for stmt in getattr(ch_tree, "body", ()):
+                if isinstance(stmt, ast.ImportFrom) and stmt.module and stmt.module.endswith("_helpers"):
+                    for alias in stmt.names:
+                        if alias.name == "*":
+                            alias_map["*"] = {"*"}
+                        else:
+                            local = alias.asname or alias.name
+                            alias_map.setdefault(alias.name, set()).add(local)
+                elif isinstance(stmt, ast.ClassDef):
+                    class_names[stmt.name] = {
+                        n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)
+                    }
+                elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    mod_helper_names[stmt.name] = {
+                        n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)
+                    }
+            cur_ast_cache[ch_refs_key] = {
+                "alias_map": alias_map,
+                "class_names": class_names,
+                "mod_helper_names": mod_helper_names,
+            }
+        except (OSError, SyntaxError):
+            cur_ast_cache[ch_refs_key] = None
+    ch_refs = cur_ast_cache[ch_refs_key]
+    if ch_refs is None:
+        return False
+    alias_map = ch_refs["alias_map"]
+    if "*" in alias_map:
+        return False
+    local_changed: set[str] = set()
+    for fn in changed_fns:
+        local_changed.update(alias_map.get(fn, ()))
+    if not local_changed:
+        return True
+    # Expand to any chapter-level helper function that calls a changed _helpers function
+    tainted = set(local_changed)
+    changed_flag = True
+    while changed_flag:
+        changed_flag = False
+        for hname, hrefs in ch_refs["mod_helper_names"].items():
+            if hname not in tainted and (hrefs & tainted):
+                tainted.add(hname)
+                changed_flag = True
+    shot_refs = ch_refs["class_names"].get(shot_name)
+    if shot_refs is None:
+        return False
+    return not bool(shot_refs & tainted)
 
 
 def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: list[Path], rel_posix):
@@ -6466,6 +6644,22 @@ def _freshness_evaluate_single_clip(
     for dep_rel, dep_ts, dep_git in strict_deps_ts:
         delta = dep_ts - clip_ts
         if delta > slack:
+            own_rel_for_dep = owning[0] if owning is not None else None
+            own_path_for_dep = deps["chapter_map"].get(ch_key) if ch_key is not None else None
+            if _freshness_helper_dep_unused_by_shot(
+                dep_rel,
+                own_rel_for_dep,
+                own_path_for_dep,
+                rel_posix(png),
+                shot_name,
+                root=root,
+                use_git=deps["use_git"],
+                dirty_paths=deps["dirty_paths"],
+                clip_sha_cache=clip_sha_cache,
+                cur_ast_cache=cur_ast_cache,
+                hist_ast_cache=hist_ast_cache,
+            ):
+                continue
             kind = "git commit" if dep_git else "mtime"
             reasons.append(f"{dep_rel} {kind} is newer than {png.name} by {int(delta)}s")
 
@@ -8871,9 +9065,106 @@ def _audit_script_manifest_parity(ep_dir, deliver_label, loc_mod):
     }
 
 
+def _norm_driver_shot_prefix(cls_name: str) -> str | None:
+    """Normalize a shot class name (e.g. S01Hook, S53EBudget, S81d2Small) to its cue prefix ('1', '53e', '81d2')."""
+    m = re.match(r"^S(\d+)(?:([a-z]\d*)(?=[A-Z]|$)|([A-Z])(?=[A-Z]))?", cls_name)
+    if not m:
+        return None
+    return f"{int(m.group(1))}{(m.group(2) or m.group(3) or '').lower()}"
+
+
+def _norm_driver_cue_prefix(cue_id: str) -> str | None:
+    """Normalize a cue key (e.g. s01.plate, S53e.vote) to its shot prefix ('1', '53e'), or None for non-shot keys."""
+    m = re.match(r"^[sS](\d+)([a-z0-9]*)[.:]", cue_id)
+    if not m:
+        return None
+    return f"{int(m.group(1))}{m.group(2).lower()}"
+
+
+def _extract_chapter_shot_prefixes(tree: ast.Module) -> dict[int, list[str]]:
+    """Extract normalized ChapterXX.SHOTS shot-prefix lists from a drivers.py AST."""
+    chapter_shot_prefixes: dict[int, list[str]] = {}
+    for node in tree.body:
+        if not isinstance(node, ast.ClassDef):
+            continue
+        m_cls = re.match(r"^Chapter(\d+)$", node.name)
+        if not m_cls:
+            continue
+        ch_num = int(m_cls.group(1))
+        for stmt in node.body:
+            if not isinstance(stmt, ast.Assign):
+                continue
+            for tgt in stmt.targets:
+                if isinstance(tgt, ast.Name) and tgt.id == "SHOTS" and isinstance(stmt.value, (ast.Tuple, ast.List)):
+                    prefs = []
+                    for elt in stmt.value.elts:
+                        name = elt.attr if isinstance(elt, ast.Attribute) else (elt.id if isinstance(elt, ast.Name) else "")
+                        pref = _norm_driver_shot_prefix(name)
+                        if pref is not None:
+                            prefs.append(pref)
+                    if prefs:
+                        chapter_shot_prefixes[ch_num] = prefs
+    return chapter_shot_prefixes
+
+
+def _audit_chapter_cue_structure(
+    valid_cues: list[tuple[str, str, float]],
+    target_id: str,
+    ch_num: int,
+    chapter_shot_prefixes: dict[int, list[str]],
+    deliver_label: str,
+    max_consecutive_filler: int = 4,
+) -> list[str]:
+    """Verify shot-prefix contiguity, SHOTS order parity, and consecutive filler lead/beat cue cap for one chapter."""
+    violations: list[str] = []
+    seen_prefixes: set[str] = set()
+    cue_prefix_runs: list[str] = []
+    prev_prefix: str | None = None
+    consec_filler = 0
+    filler_run_start = ""
+    filler_flagged = False
+    for cue_id, _phrase, _prov_t in valid_cues:
+        pref = _norm_driver_cue_prefix(cue_id)
+        if pref is not None and pref != prev_prefix:
+            if pref in seen_prefixes:
+                violations.append(
+                    f"{deliver_label}/chapters/drivers.py {target_id}[{cue_id!r}] interleaved shot prefix "
+                    f"'s{pref}' reappears after 's{prev_prefix}'"
+                )
+            seen_prefixes.add(pref)
+            cue_prefix_runs.append(pref)
+            prev_prefix = pref
+
+        if re.search(r"[.:](?:lead|beat)\d+$", cue_id, re.IGNORECASE):
+            if consec_filler == 0:
+                filler_run_start = cue_id
+                filler_flagged = False
+            consec_filler += 1
+            if consec_filler > max_consecutive_filler and not filler_flagged:
+                violations.append(
+                    f"{deliver_label}/chapters/drivers.py {target_id}[{filler_run_start!r}..{cue_id!r}] "
+                    f"exceeds consecutive filler lead/beat cue cap ({consec_filler} > {max_consecutive_filler})"
+                )
+                filler_flagged = True
+        else:
+            consec_filler = 0
+            filler_run_start = ""
+            filler_flagged = False
+
+    if ch_num in chapter_shot_prefixes and cue_prefix_runs:
+        expected_runs = chapter_shot_prefixes[ch_num]
+        if cue_prefix_runs != expected_runs:
+            violations.append(
+                f"{deliver_label}/chapters/drivers.py {target_id} shot-prefix order {cue_prefix_runs} "
+                f"does not match Chapter{ch_num:02d}.SHOTS order {expected_runs}"
+            )
+    return violations
+
+
 def _audit_driver_word_cues(ep_dir, deliver_label):
-    """Verify every CH01_WORD_CUES..CH14_WORD_CUES anchor phrase in chapters/drivers.py exists in canonical script
-    AND aligns cleanly in spoken order within its chapter's narration in script_segments.json."""
+    """Verify every CH01_WORD_CUES..CH14_WORD_CUES anchor phrase in chapters/drivers.py exists in canonical script,
+    aligns cleanly in spoken order within its chapter's narration in script_segments.json, maintains shot-prefix
+    contiguity matching ChapterXX.SHOTS order, and caps consecutive filler cues and single-shot token spans."""
     violations = []
     drivers_path = ep_dir / "chapters" / "drivers.py"
     if not drivers_path.is_file():
@@ -8911,7 +9202,10 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
         except ImportError:
             align_fn = None
 
+    max_single_shot_token_span = 125
     tree = _parse_ast_cached(drivers_path, filename=str(drivers_path))
+    chapter_shot_prefixes = _extract_chapter_shot_prefixes(tree)
+
     checked = 0
     for node in tree.body:
         if not isinstance(node, ast.Assign):
@@ -8939,7 +9233,11 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
                         f"{deliver_label}/chapters/drivers.py {target.id}[{cue_id!r}] phrase {phrase!r} not found in {script_name}"
                     )
 
-            # Chapter-scoped alignment & spoken-order verification against script_segments.json
+            violations.extend(
+                _audit_chapter_cue_structure(valid_cues, target.id, ch_num, chapter_shot_prefixes, deliver_label)
+            )
+
+            # Chapter-scoped alignment, spoken-order, and single-shot token span verification against script_segments.json
             if align_fn is not None and ch_num in segments_by_ch and valid_cues:
                 ch_text = " ".join(str(s.get("ar") or "") for s in segments_by_ch[ch_num])
                 tokens = ch_text.split()
@@ -8947,6 +9245,7 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
                 aligned = align_fn(valid_cues, words, chapter_span=(0.0, float(len(tokens))))
                 prev_start = -1.0
                 prev_cid = ""
+                shot_token_bounds: dict[str, list[float]] = {}
                 for cue_id, phrase, _prov_t in valid_cues:
                     entry = aligned.get(cue_id) or {}
                     if not entry.get("matched"):
@@ -8963,6 +9262,18 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
                         )
                     prev_start = cur_start
                     prev_cid = cue_id
+                    pref = _norm_driver_cue_prefix(cue_id)
+                    if pref is not None:
+                        shot_token_bounds.setdefault(pref, []).append(cur_start)
+
+                for pref, starts in shot_token_bounds.items():
+                    if len(starts) >= 2:
+                        span_toks = max(starts) - min(starts)
+                        if span_toks > max_single_shot_token_span:
+                            violations.append(
+                                f"{deliver_label}/chapters/drivers.py {target.id} shot 's{pref}' spans "
+                                f"{span_toks:.0f} tokens (> {max_single_shot_token_span} token cap)"
+                            )
 
     return {
         "ok": not violations,

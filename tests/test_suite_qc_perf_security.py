@@ -460,6 +460,9 @@ def test_workflows_and_headless_pytest_collection():
 
     cc_yml = (REPO_ROOT / ".github" / "workflows" / "cache-cleanup.yml").read_text(encoding="utf-8")
     for required in (
+        "contents: read",
+        "actions: write",
+        "pull-requests: read",
         "types: [closed]",
         "cron: '0 3 * * *'",
         "workflow_dispatch:",
@@ -473,8 +476,14 @@ def test_workflows_and_headless_pytest_collection():
         "treating as clean no-op",
     ):
         assert required in cc_yml, f"Missing cache-cleanup capability in cache-cleanup.yml: {required}"
-    for forbidden in ("venv-Linux-py3.12-*", "keeps active main .venv cache", "active main .venv cache"):
-        assert forbidden not in cc_yml, f"Obsolete main venv retention still in cache-cleanup.yml: {forbidden}"
+    for forbidden in (
+        "pull-requests: write",
+        "contents: write",
+        "venv-Linux-py3.12-*",
+        "keeps active main .venv cache",
+        "active main .venv cache",
+    ):
+        assert forbidden not in cc_yml, f"Forbidden permission or obsolete retention in cache-cleanup.yml: {forbidden}"
 
     cc_script = cc_yml.split("run: |\n", 1)[1]
     cc_lines = [line[10:] if line.startswith("          ") else line for line in cc_script.splitlines()]
@@ -2067,6 +2076,94 @@ def test_chapter_scoped_driver_word_cues_order_and_drift(tmp_path: Path):
     assert bad_cues["ok"] is False and ("c1" in bad_cues_str or "c2" in bad_cues_str) and "c3" in bad_cues_str
 
 
+def test_driver_word_cues_semantic_contiguity_order_and_filler_caps(tmp_path: Path):
+    """_audit_driver_word_cues enforces shot-prefix contiguity, SHOTS order parity, filler caps, and token spans."""
+    import json
+
+    cue_ep = tmp_path / "videos" / "sem_demo"
+    (cue_ep / "chapters").mkdir(parents=True)
+    words = [f"كلمة{i}" for i in range(160)]
+    text = " ".join(words)
+    (cue_ep / "script.txt").write_text(text + "\n", encoding="utf-8")
+    (cue_ep / "script_segments.json").write_text(
+        json.dumps({"segments": [{"segment_id": "seg_0001", "chapter": 1, "ar": text}]}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    # Positive: contiguous prefixes matching Chapter01.SHOTS, <= 4 consecutive fillers, bounded span
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s01.plate", "كلمة0", 0.0),\n'
+        '    ("s01.out", "كلمة10", 2.0),\n'
+        '    ("s02.plate", "كلمة20", 4.0),\n'
+        '    ("s02.out", "كلمة30", 6.0),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook, _s01.S02NoLaw)\n',
+        encoding="utf-8",
+    )
+    ok_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert ok_res["ok"] is True and not ok_res["violations"]
+
+    # Negative 1: interleaved shot key (s04.unit inside s01.*)
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s01.plate", "كلمة0", 0.0),\n'
+        '    ("s04.unit", "كلمة5", 1.0),\n'
+        '    ("s01.out", "كلمة10", 2.0),\n'
+        '    ("s04.out", "كلمة20", 4.0),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook, _s01.S04SecondAfterOil)\n',
+        encoding="utf-8",
+    )
+    inter_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert inter_res["ok"] is False and any("interleaved" in v for v in inter_res["violations"])
+
+    # Negative 2: misordered Chapter01.SHOTS vs cue prefixes
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s02.plate", "كلمة0", 0.0),\n'
+        '    ("s01.plate", "كلمة10", 2.0),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook, _s01.S02NoLaw)\n',
+        encoding="utf-8",
+    )
+    order_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert order_res["ok"] is False and any("does not match" in v for v in order_res["violations"])
+
+    # Negative 3: oversized consecutive filler lead/beat cues (> 4)
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s01.lead1", "كلمة0", 0.0),\n'
+        '    ("s01.lead2", "كلمة2", 0.5),\n'
+        '    ("s01.lead3", "كلمة4", 1.0),\n'
+        '    ("s01.lead4", "كلمة6", 1.5),\n'
+        '    ("s01.lead5", "كلمة8", 2.0),\n'
+        '    ("s01.out", "كلمة10", 2.5),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook,)\n',
+        encoding="utf-8",
+    )
+    filler_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert filler_res["ok"] is False and any("filler" in v for v in filler_res["violations"])
+
+    # Negative 4: oversized single-shot token span (> 125 tokens)
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s01.plate", "كلمة0", 0.0),\n'
+        '    ("s01.out", "كلمة140", 30.0),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook,)\n',
+        encoding="utf-8",
+    )
+    span_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert span_res["ok"] is False and any("token cap" in v for v in span_res["violations"])
+
+
 def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Unified export profile registry in common.py and active SDR VMAF & XPSNR runners."""
     import json
@@ -2323,9 +2420,13 @@ def test_channel_branding_full_qc_gate_and_wiring():
     assert av["min_stroke_px"] is not None and av["min_stroke_px"] >= 30.0
     final_raw = (REPO_ROOT / "assets" / "brand" / "logo_final.svg").read_text(encoding="utf-8")
     assert 'id="fivePointStarOuter"' in final_raw
+    assert 'id="satelliteStar"' in final_raw
     assert 'id="fivePointStarInner"' not in final_raw and 'id="polarBeaconStar"' not in final_raw
     assert brand_assets.BRAND_COLOR_STAR_BLUE.upper() in final_raw.upper()
+    assert brand_assets.BRAND_COLOR_STAR_STROKE.upper() in final_raw.upper()
     assert brand_assets.BRAND_COLOR_ORBIT_RING.upper() in final_raw.upper()
+    assert brand_assets.BRAND_COLOR_SATELLITE_GLINT == brand_assets.BRAND_COLOR_STAR_BLUE
+    assert brand_assets.BRAND_COLOR_STAR_STROKE == brand_assets.BRAND_COLOR_VIOLET
     for forbidden in (
         "avatarPerimeterRing", "radialGradient", "linearGradient", "ziggurat",
         "goldEmblemGlow", "goldGlowLayer",
@@ -2336,15 +2437,18 @@ def test_channel_branding_full_qc_gate_and_wiring():
     assert "radialGradient" not in nobg_raw and "linearGradient" not in nobg_raw and "ziggurat" not in nobg_raw.lower()
     assert "<mask" in nobg_raw and 'id="orbitBack"' in nobg_raw and 'id="emblemCore"' in nobg_raw and 'id="satelliteNode"' in nobg_raw
 
-    # 4. Honest SVG-backed WCAG 2.2 + APCA contrast (backdrop on Light #FFFFFF + user-mandated pure-blue #0000FF star exempt + violet ring / gold satellite fills on BG & Dark UIs)
+    # 4. Honest SVG-backed WCAG 2.2 + APCA contrast (backdrop on Light #FFFFFF + user-mandated pure-blue #0000FF star exempt + violet ring/stroke / gold satellite fills on BG & Dark UIs + blue companion star on gold circle)
     assert brand_assets.BRAND_COLOR_STAR_BLUE == "#0000FF"
     assert brand_assets.BRAND_COLOR_PILLAR_DOT != brand_assets.BRAND_COLOR_STAR_BLUE
     assert report["contrast"]["ok"] is True, report["contrast"]["violations"]
     pair_map = {p["pair"]: p for p in report["contrast"]["pairs"]}
     assert pair_map["avatar_backdrop_on_light_ui"]["ok"] is True
+    assert pair_map["avatar_satellite_star_on_circle"]["ok"] is True
+    assert pair_map["avatar_satellite_star_on_circle"]["fg"] == "#0000FF"
+    assert pair_map["avatar_satellite_star_on_circle"]["bg"] == "#FFD166"
     assert pair_map["banner_youtube_pillar_dot_on_band"]["ok"] is True
     assert pair_map["banner_facebook_pillar_dot_on_band"]["ok"] is True
-    for expected_fill in ("0000ff", "c6b4fc", "ffd166", "fff7e6"):
+    for expected_fill in ("0000ff", "c6b4fc", "ffd166"):
         assert pair_map[f"avatar_fill_{expected_fill}_on_bg"]["ok"] is True
         assert pair_map[f"avatar_fill_{expected_fill}_on_youtube_dark"]["ok"] is True
         assert pair_map[f"avatar_fill_{expected_fill}_on_facebook_dark"]["ok"] is True
@@ -2530,10 +2634,31 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
     assert any("banner_youtube_pillar_dot_on_band" in v for v in contrast_bad["violations"])
     assert any("banner_facebook_pillar_dot_on_band" in v for v in contrast_bad["violations"])
 
-    # 1b. Emblem color parity catches drift between logo_final.svg and banner #bannerEmblem
+    # 1b. Emblem color parity catches drift, missing star stroke, and missing blue companion star between logo_final.svg and banner #bannerEmblem
     parity_bad = brand_assets.brand_audit_emblem_color_parity(tmp_path)
     assert parity_bad["ok"] is False
     assert any("color drift" in v for v in parity_bad["violations"])
+    assert any("#C6B4FC stroke" in v for v in parity_bad["violations"])
+    assert any("companion star" in v for v in parity_bad["violations"])
+
+    # 1c. Avatar missing #C6B4FC star stroke or reverting #satelliteNode star to non-blue fails hygiene
+    no_stroke_avatar = tmp_path / "logo_nobg.svg"
+    no_stroke_avatar.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080">'
+        '<defs><mask id="m"><rect width="1080" height="1080" fill="#FFFFFF" /></mask></defs>'
+        '<g id="orbitBack"><path d="M 100 540 L 980 540" stroke="#C6B4FC" stroke-width="32" /></g>'
+        '<g id="emblemCore" mask="url(#m)">'
+        '<polygon id="fivePointStarOuter" points="0,0 1,1 2,2 3,3 4,4 5,5 6,6 7,7 8,8 9,9" fill="#0000FF" /></g>'
+        '<g id="orbitFront"><path d="M 100 540 L 980 540" stroke="#C6B4FC" stroke-width="36" /></g>'
+        '<g id="satelliteNode"><circle cx="0" cy="0" r="44" fill="#FFD166" />'
+        '<polygon points="0,0 1,1 2,2 3,3 4,4 5,5 6,6 7,7 8,8 9,9" fill="#FFF7E6" /></g>'
+        "</svg>",
+        encoding="utf-8",
+    )
+    no_stroke_hyg = brand_assets.brand_audit_svg_hygiene(no_stroke_avatar)
+    assert no_stroke_hyg["ok"] is False
+    assert any("secondary-color stroke #C6B4FC" in v for v in no_stroke_hyg["violations"])
+    assert any("#satelliteNode missing pure blue (#0000FF)" in v for v in no_stroke_hyg["violations"])
 
     # 2. Opaque #12002B collar in logo_nobg.svg fails hygiene check
     bad_nobg = tmp_path / "logo_nobg.svg"
@@ -2687,7 +2812,7 @@ def test_channel_branding_hero_title_font_weight_guard(tmp_path: Path, monkeypat
 
     # 2b. Negative-injection test: Regular-weight #editorialPillarsText Alif path (stem/height=0.1435) fails QC
     thin_pillars_text, p_count = re.subn(
-        r'(<path\s+d=")M1079\.74 499\.54H1086\.00V531\.46H1079\.74Z(")',
+        r'(<path\s+d=")M1079\.\d{2} 499\.54H1086\.00V531\.46H1079\.\d{2}Z(")',
         r"\g<1>M1081.42 499.54H1086.00V531.46H1081.42Z\2",
         fb_src,
         count=1,
@@ -3972,23 +4097,32 @@ def test_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
     live_ast = qc_local.audit_static_scene_and_rtl_ast(repo_root=REPO_ROOT)
     assert live_ast["ok"] is True and live_ast["violations"] == [], live_ast["violations"]
 
-    # 3. audit_episode_editorial_and_bidi_hygiene: rejects Arabic IraqPass (عراق باس) and Commercis (كوميرس)
-    #    across chapters, scripts, and captions
+    # 3. audit_episode_editorial_and_bidi_hygiene: rejects English IraqPass on screen/AR captions and Commercis (كوميرس),
+    #    while accepting canonical Arabic 'عراق باس'
     syn_ed = tmp_path / "videos" / "syn-brand"
     (syn_ed / "chapters").mkdir(parents=True)
     (syn_ed / "captions").mkdir(parents=True)
     (syn_ed / "chapters" / "shots01_brand.py").write_text(
-        'class S01Brand(ShotScene):\n    A = "تطبيق عراق باس وشركة كوميرس البريطانية"\n',
+        'class S01Brand(ShotScene):\n    A = "تطبيق IraqPass وشركة كوميرس البريطانية"\n',
         encoding="utf-8",
     )
-    (syn_ed / "script.txt").write_text("إطلاق تطبيق عراق باس ومذكرة كوميرسيس\n", encoding="utf-8")
-    (syn_ed / "captions" / "captions.ar.srt").write_text("1\n00:00:00,000 --> 00:00:02,000\nعراق باس مع كوميرس\n", encoding="utf-8")
+    (syn_ed / "script.txt").write_text("إطلاق تطبيق IraqPass ومذكرة كوميرسيس\n", encoding="utf-8")
+    (syn_ed / "captions" / "captions.ar.srt").write_text("1\n00:00:00,000 --> 00:00:02,000\nIraqPass مع كوميرس\n", encoding="utf-8")
     bad_brand = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ed, repo_root=tmp_path)
     assert bad_brand["ok"] is False
     jb = "\n".join(bad_brand["violations"])
-    assert "Arabic IraqPass transliteration forbidden" in jb
+    assert "English 'IraqPass' forbidden on screen" in jb
     assert "Arabic Commercis transliteration forbidden" in jb
     assert "shots01_brand.py" in jb and "script.txt" in jb and "captions.ar.srt" in jb
+
+    syn_ok = tmp_path / "videos" / "syn-brand-ok"
+    (syn_ok / "chapters").mkdir(parents=True)
+    (syn_ok / "chapters" / "shots01_ok.py").write_text(
+        'class S01Ok(ShotScene):\n    A = "تطبيق عراق باس"\n',
+        encoding="utf-8",
+    )
+    ok_brand = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ok, repo_root=tmp_path)
+    assert ok_brand["ok"] is True and ok_brand["violations"] == [], ok_brand["violations"]
 
     live_ed = qc_local.audit_episode_editorial_and_bidi_hygiene(repo_root=REPO_ROOT)
     assert live_ed["ok"] is True and live_ed["violations"] == [], live_ed["violations"]
@@ -4467,23 +4601,39 @@ def test_sources_registry_audit_leaks_stale_notes_and_multi_url_parity(tmp_path:
             rc = st.cmd_lint(args)
         return rc, buf.getvalue()
 
-    # 2. Audit-run log phrasing rejected in proof_summary_ar AND unresolved_category_b citations
+    # 2. Export audit leaks & Category B contradictions rejected in verified proof_summary_ar, citations, and مصادر.md
     cat_audit = json.loads(json.dumps(live_cat))
     next(s for s in cat_audit["sources"] if s["domain"] == "britannica.com")["proof_summary_ar"] = (
         "ادعاء لم يكن له مصدر مسجل بالسجل قبل هذا التشغيل"
+    )
+    next(s for s in cat_audit["sources"] if s["domain"] == "etihad-law.com")["proof_summary_ar"] = (
+        "«سقفها التنظيمي تلاثة بالمية» بلا سند تنظيمي ظاهر"
+    )
+    next(s for s in cat_audit["sources"] if s["domain"] == "ultrasawt.com")["citations"][0]["claim_ar"] = (
+        "دراسة الجدوى 133 صفحة وقضية 261/اتحادية/2026"
     )
     cat_b_cit = next(c for s in cat_audit["sources"] for c in s.get("citations", []) if c.get("status") == "unresolved_category_b")
     cat_b_cit["claim_ar"] = "ادعاء قيد التدقيق بعد جولة ثالثة"
     rc_audit, out_audit = _run_lint("audit", cat_audit, st.render_markdown(cat_audit))
     assert rc_audit == 1 and "audit-run log phrase" in out_audit and "unresolved_category_b" in out_audit
+    assert "raw audit status verdict" in out_audit and "item-147 (133-page feasibility study)" in out_audit
+    assert "category-b case 261 phrasing" in out_audit and "مصادر.md:" in out_audit
 
-    # 3. Stale urlless_domain_notes entry for already-verified domain is rejected
+    # 3. Stale urlless_domain_notes rejected for both verified (cbi.iq) and non-verified URL-bearing (mof.gov.iq) domains
     cfg_stale = json.loads(json.dumps(live_cfg))
     cfg_stale["urlless_domain_notes"]["cbi.iq"] = ["discovery_domain", "ملاحظة قديمة", []]
+    cfg_stale["urlless_domain_notes"]["mof.gov.iq"] = ["discovery_domain", "ملاحظة قديمة", []]
     rc_stale, out_stale = _run_lint("stale", live_cat, rendered, cfg_obj=cfg_stale)
     assert rc_stale == 1 and "stale urlless_domain_notes entry for already-verified domain: cbi.iq" in out_stale
+    assert "stale urlless_domain_notes entry for URL-bearing domain: mof.gov.iq" in out_stale
 
-    # 4. Curated URL missing from مصادر.md is rejected
+    # 4. Unencoded apostrophe in sources_config.json URL is rejected
+    cfg_apos = json.loads(json.dumps(live_cfg))
+    cfg_apos["unresolved_claims_data"][0]["related_urls"] = ["https://www.legal500.com/iraq's-regulation"]
+    rc_apos, out_apos = _run_lint("apos", live_cat, rendered, cfg_obj=cfg_apos)
+    assert rc_apos == 1 and "URL contains unencoded apostrophe" in out_apos
+
+    # 5. Curated URL missing from مصادر.md is rejected
     missing_url = live_cfg["metadata_curated_specs"][0][1]
     rc_miss, out_miss = _run_lint("missing", live_cat, rendered.replace(missing_url, "https://example.invalid/removed"))
     assert rc_miss == 1 and f"curated source URL missing from مصادر.md: {missing_url}" in out_miss

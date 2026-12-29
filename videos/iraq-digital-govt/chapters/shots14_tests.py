@@ -1977,14 +1977,13 @@ class S124EndBridge(ShotScene):
         )
 
         promise_sub_txt = ar_title(
-            "بوابة أور و IraqPass",
+            "بوابة أور وعراق باس",
             size=SIZE.body,
             weight="NORMAL",
             color=C.TEAL_LIGHT,
             max_width=6.00,
             alignment="RIGHT",
             strict_single_line=True,
-            allow_latin=True,
         )
         badge_h = paired_icon_height(promise_sub_txt, min_height=0.42, max_height=0.48)
         ur_logo = ImageMobject(str(ur_logo_path))

@@ -21,8 +21,8 @@
     "transparent": false
   },
   "baghdad_path": {
-    "query": "Baghdad street architecture walkway",
-    "context_ar": "مسار الزمن في بغداد",
+    "query": "traditional Arab commercial souk market street commerce",
+    "context_ar": "رسم على كل طلب تجاري: من يتحمل الكلفة النهائية؟",
     "motif": "arch",
     "accent": "GOLD",
     "transparent": false
@@ -56,8 +56,8 @@
     "transparent": false
   },
   "bridge_night": {
-    "query": "suspension bridge night river lights",
-    "context_ar": "جسر ليلي مضاء — ثلاثة اختبارات",
+    "query": "unified digital operations control room monitoring infrastructure",
+    "context_ar": "أدوات ومراكز تقنية قائمة تحت سقف واحد — التكامل مقابل الازدواجية",
     "motif": "skyline",
     "accent": "TEAL",
     "transparent": false
@@ -98,8 +98,8 @@
     "transparent": false
   },
   "kirkuk_bazaar2": {
-    "query": "traditional commercial market Iraq",
-    "context_ar": "المتاجر الصغيرة وتكاليف التوصيل",
+    "query": "vaulted brick bazaar commercial market arcade",
+    "context_ar": "المتاجر الصغيرة وحركة البيع بالسوق وتكاليف التوصيل",
     "motif": "market",
     "accent": "CORAL",
     "transparent": false
@@ -210,8 +210,8 @@
     "transparent": false
   },
   "iraqi_dinar_bundles_crop": {
-    "query": "Iraqi dinar five dinars banknote Central Bank of Iraq parliament",
-    "context_ar": "المال العام والميزانية — أموال وأوراق نقدية عراقية كثيرة (الدينار العراقي)",
+    "query": "traditional Middle Eastern market stalls cash commerce",
+    "context_ar": "السوق اليومي وحركة البيع المباشر والدفع عند الاستلام بالكاش",
     "motif": "finance",
     "accent": "GOLD",
     "transparent": false
@@ -224,8 +224,8 @@
     "transparent": false
   },
   "wallet_coins": {
-    "query": "Iraqi dinar five dinars banknote Central Bank of Iraq",
-    "context_ar": "التحول لصفر نقد والمحفظة الإلكترونية",
+    "query": "smartphones dark surface digital wallet cashless payment",
+    "context_ar": "التحول لصفر نقد والمحفظة الإلكترونية والدفع عبر الهاتف",
     "motif": "finance",
     "accent": "GOLD",
     "transparent": false
@@ -406,8 +406,8 @@
     "transparent": false
   },
   "phone_paper_fix": {
-    "query": "smartphone beside paper form desk",
-    "context_ar": "تقديم إلكتروني ثم مراجعة بالورق",
+    "query": "institutional archive shelves paper ledgers files bureaucracy",
+    "context_ar": "تقديم إلكتروني من الموبايل ثم العودة إلى المعاملات الورقية والأرشيف",
     "motif": "mobile",
     "accent": "CORAL",
     "transparent": false
@@ -588,8 +588,8 @@
     "transparent": false
   },
   "s62_ministry_name_shrunk": {
-    "query": "parliament legislative chamber nameplate hall",
-    "context_ar": "اختصار اسم الوزارة وإسقاط العلوم والتكنولوجيا من الواجهة",
+    "query": "legislative council assembly hall institutional interior",
+    "context_ar": "قرار البرلمان بالاسم الكامل مقابل اختصار الاسم في الواجهة الرسمية",
     "motif": "parliament",
     "accent": "CORAL",
     "transparent": false
@@ -721,15 +721,15 @@
     "transparent": false
   },
   "s92b_data_governance_controls": {
-    "query": "government regulatory boardroom oversight table",
-    "context_ar": "ضوابط حوكمة البيانات ومن يطّلع على السجلات الحساسة",
+    "query": "modern institutional executive boardroom governance oversight table",
+    "context_ar": "اللجنة العليا للتحول الرقمي والذكاء الاصطناعي وضوابط حوكمة البيانات",
     "motif": "office",
     "accent": "SKY",
     "transparent": false
   },
   "s93_digital_transform_hub": {
-    "query": "Baghdad Tigris institutional ministry buildings twilight architecture",
-    "context_ar": "توزّع التحول الرقمي والذكاء الاصطناعي والأمن السيبراني سابقاً",
+    "query": "modern high performance computing data center server corridor",
+    "context_ar": "دائرة مستقلة أم مدموجة: مراكز البيانات والتحول الرقمي والأمن السيبراني",
     "motif": "city",
     "accent": "TEAL",
     "transparent": false
@@ -798,8 +798,8 @@
     "transparent": false
   },
   "s107_governance_real_problem": {
-    "query": "Baghdad night cityscape urban institutions",
-    "context_ar": "المشكلة الحقيقية في الحوكمة والتشريعات ومشاركة المواطن لا المنصات",
+    "query": "Iraq orbital satellite view national governance infrastructure",
+    "context_ar": "المشكلة الحقيقية في الحوكمة والتشريعات ومشاركة المواطن في العراق",
     "motif": "skyline",
     "accent": "CORAL",
     "transparent": false
@@ -917,8 +917,8 @@
     "transparent": false
   },
   "s124_end_bridge_science_story": {
-    "query": "Basrah Iraq museum heritage science knowledge",
-    "context_ar": "جسر الختام نحو قصة إلغاء وزارة العلوم والتكنولوجيا",
+    "query": "modern smartphone dark minimalist digital government mobile testing",
+    "context_ar": "اختبار المعاملة الحكومية من الموبايل عبر بوابة أور وعراق باس في الحلقة القادمة",
     "motif": "skyline",
     "accent": "GOLD",
     "transparent": false
@@ -935,8 +935,8 @@
     "transparent": false
   },
   "cpu_processor": {
-    "query": "modern sovereign supercomputer hall dark blue architectural corridor",
-    "context_ar": "مركز الحوسبة الفائقة والبنية الرقمية الحديثة للدولة الرقمية",
+    "query": "AMD CPU silicon microprocessor gold pins dark studio macro",
+    "context_ar": "معالج سيليكوني رقمي حديث يرمز لبداية الدولة الرقمية",
     "motif": "servers",
     "accent": "SKY",
     "transparent": false
@@ -956,8 +956,8 @@
     "transparent": false
   },
   "s04_dollar_central_bank_baghdad": {
-    "query": "Central Bank of Iraq tower Baghdad architecture",
-    "context_ar": "مبنى البنك المركزي العراقي على ضفاف دجلة في بغداد",
+    "query": "Baghdad Tigris River night cityscape Iraq orbital view",
+    "context_ar": "بغداد ليلاً على ضفتي نهر دجلة — هل يكون الاقتصاد الرقمي الثاني بعد النفط؟",
     "motif": "finance",
     "accent": "GOLD",
     "transparent": false

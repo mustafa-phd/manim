@@ -1862,12 +1862,26 @@ def cmd_lint(args: argparse.Namespace) -> int:
             if not src.get("proof_summary_ar", "").strip():
                 errors.append(f"sources[{idx}] ({dom}): verified source missing proof_summary_ar")
 
-        ps_leaks = find_qa_leaks(src.get("proof_summary_ar", ""))
-        if ps_leaks:
-            errors.append(
-                f"sources[{idx}] ({dom}): proof_summary_ar leaks internal QA notes ({', '.join(ps_leaks)}): "
-                f"{src.get('proof_summary_ar', '')[:90]}"
-            )
+        ps_text = src.get("proof_summary_ar", "")
+        if src.get("status") == "verified":
+            ps_leaks = find_export_audit_leaks(ps_text)
+            if ps_leaks:
+                errors.append(
+                    f"sources[{idx}] ({dom}): verified proof_summary_ar leaks audit/Category B notes "
+                    f"({', '.join(ps_leaks)}): {ps_text[:90]}"
+                )
+            elif has_forbidden_cat_b_assertion(ps_text):
+                errors.append(
+                    f"sources[{idx}] ({dom}): verified proof_summary_ar asserts unresolved Category B claim: "
+                    f"{ps_text[:90]}"
+                )
+        else:
+            ps_leaks = find_qa_leaks(ps_text)
+            if ps_leaks:
+                errors.append(
+                    f"sources[{idx}] ({dom}): proof_summary_ar leaks internal QA notes ({', '.join(ps_leaks)}): "
+                    f"{ps_text[:90]}"
+                )
 
         if src.get("status") == "discovery_domain" and src.get("verification_refs") and not src.get("citations"):
             errors.append(
@@ -1892,14 +1906,27 @@ def cmd_lint(args: argparse.Namespace) -> int:
                 )
             claim_ar_any = str(cit.get("claim_ar") or "")
             if claim_ar_any.strip():
-                c_leaks_any = find_qa_leaks(claim_ar_any)
-                if cit.get("status") == "unresolved_category_b":
-                    c_leaks_any = [lk for lk in c_leaks_any if lk != "negative/missing-source verdict"]
-                if c_leaks_any:
-                    errors.append(
-                        f"sources[{idx}].citations[{c_idx}] ({dom}, status={cit.get('status')}): "
-                        f"citation leaks internal QA notes ({', '.join(c_leaks_any)}): {claim_ar_any[:90]}"
-                    )
+                if cit.get("status") == "verified":
+                    c_leaks = find_export_audit_leaks(claim_ar_any)
+                    if c_leaks:
+                        errors.append(
+                            f"sources[{idx}].citations[{c_idx}] ({dom}, status=verified): "
+                            f"citation leaks audit/Category B notes ({', '.join(c_leaks)}): {claim_ar_any[:90]}"
+                        )
+                    elif has_forbidden_cat_b_assertion(claim_ar_any):
+                        errors.append(
+                            f"sources[{idx}].citations[{c_idx}] ({dom}, status=verified): "
+                            f"citation asserts unresolved Category B claim: {claim_ar_any[:90]}"
+                        )
+                else:
+                    c_leaks_any = find_qa_leaks(claim_ar_any)
+                    if cit.get("status") == "unresolved_category_b":
+                        c_leaks_any = [lk for lk in c_leaks_any if lk != "negative/missing-source verdict"]
+                    if c_leaks_any:
+                        errors.append(
+                            f"sources[{idx}].citations[{c_idx}] ({dom}, status={cit.get('status')}): "
+                            f"citation leaks internal QA notes ({', '.join(c_leaks_any)}): {claim_ar_any[:90]}"
+                        )
             if cit.get("status") == "verified":
                 curl = cit.get("url")
                 if not isinstance(curl, str) or not HTTPS_RE.match(curl):
@@ -1916,7 +1943,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
                         f"marked as verified: {cit.get('verification_ref')}"
                     )
 
-    # 3. Check markdown sync and zero leaked QA lines in مصادر.md
+    # 3. Check markdown sync and zero leaked QA/audit/Category B lines in مصادر.md
     actual_md_urls: set[str] = set()
     if md_path.exists():
         expected_md = render_markdown(catalog)
@@ -1926,13 +1953,28 @@ def cmd_lint(args: argparse.Namespace) -> int:
             errors.append(
                 f"{md_path} is out of sync with {catalog_path}. Run: python3 plan/sources_tool.py generate-markdown"
             )
-        # Check main catalog body (before governance tables) for any QA leaks
+        # Check main catalog body (before governance tables) for QA, export-audit, and Category B leaks
         catalog_body, _, governance_tail = actual_md.partition("## البنود غير المحسومة")
         body_lines = catalog_body.splitlines()
         for lineno, line in enumerate(body_lines, 1):
-            leaks = find_qa_leaks(line)
-            if leaks:
-                errors.append(f"{md_path}:{lineno}: leaked internal QA note ({', '.join(leaks)}): {line[:90]}")
+            if line.startswith("| `"):
+                cols = [c.strip() for c in re.split(r"(?<!\\)\|", line)]
+                proof_col = cols[6] if len(cols) >= 7 else line
+                status_col = cols[4] if len(cols) >= 5 else ""
+                leaks = find_export_audit_leaks(proof_col)
+                qa_line_leaks = [lk for lk in find_qa_leaks(line) if lk not in leaks]
+                leaks.extend(qa_line_leaks)
+                if leaks:
+                    errors.append(f"{md_path}:{lineno}: leaked internal QA/audit note ({', '.join(leaks)}): {line[:90]}")
+                elif status_col == STATUS_LABELS_AR["verified"] and has_forbidden_cat_b_assertion(proof_col):
+                    errors.append(f"{md_path}:{lineno}: verified row asserts unresolved Category B claim: {line[:90]}")
+            else:
+                sanitized = line
+                if line.startswith("- معيار شهرة للنشر:") or line.startswith("| بنود غير محسومة أو قيد التحقق"):
+                    sanitized = sanitized.replace("الفئة ب", "")
+                leaks = find_export_audit_leaks(sanitized)
+                if leaks:
+                    errors.append(f"{md_path}:{lineno}: leaked internal QA/audit note ({', '.join(leaks)}): {line[:90]}")
         if governance_tail:
             for offset, line in enumerate(governance_tail.splitlines(), len(body_lines) + 1):
                 tail_leaks = [lk for lk in find_qa_leaks(line) if lk == "audit-run log phrase"]
@@ -1943,7 +1985,8 @@ def cmd_lint(args: argparse.Namespace) -> int:
     else:
         errors.append(f"Markdown file not found: {md_path}")
 
-    # 3b. Validate episode sources_config.json invariants (no stale urlless_domain_notes, curated URL parity in مصادر.md)
+    # 3b. Validate episode sources_config.json invariants (no stale/URL-bearing urlless_domain_notes,
+    # no unencoded apostrophes in URLs, curated URL parity in مصادر.md)
     ep_slug = getattr(args, "episode", None) or DEFAULT_EPISODE_SLUG
     ep_dir = resolve_episode_dir(ep_slug, repo_root=REPO_ROOT)
     ep_meta = ep_dir / "metadata_seo.md"
@@ -1972,12 +2015,38 @@ def cmd_lint(args: argparse.Namespace) -> int:
         if isinstance(ep_cfg_obj.get("urlless_domain_notes"), dict)
         else URLLESS_DOMAIN_NOTES
     )
-    status_by_domain = {str(src.get("domain", "")): src.get("status") for src in sources}
+    source_by_domain = {str(src.get("domain", "")): src for src in sources}
     for note_dom in sorted(urlless_notes_for_ep):
-        if status_by_domain.get(str(note_dom)) == "verified":
+        src_obj = source_by_domain.get(str(note_dom))
+        if not src_obj:
+            continue
+        if src_obj.get("status") == "verified":
             errors.append(
                 f"sources_config.json: stale urlless_domain_notes entry for already-verified domain: {note_dom}"
             )
+        else:
+            has_primary = isinstance(src_obj.get("primary_url"), str) and bool(src_obj["primary_url"].strip())
+            has_cit_url = any(
+                isinstance(cit.get("url"), str) and bool(cit["url"].strip())
+                for cit in src_obj.get("citations", [])
+            )
+            if has_primary or has_cit_url:
+                errors.append(
+                    f"sources_config.json: stale urlless_domain_notes entry for URL-bearing domain: {note_dom}"
+                )
+
+    def _check_config_urls(node: Any) -> None:
+        if isinstance(node, str):
+            if (node.startswith("http://") or node.startswith("https://")) and "'" in node:
+                errors.append(f"sources_config.json: URL contains unencoded apostrophe: {node}")
+        elif isinstance(node, list):
+            for item in node:
+                _check_config_urls(item)
+        elif isinstance(node, dict):
+            for val in node.values():
+                _check_config_urls(val)
+
+    _check_config_urls(ep_cfg_obj)
     if md_path.exists():
         for spec in curated_specs_for_ep:
             if len(spec) >= 2:
