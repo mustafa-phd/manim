@@ -233,7 +233,16 @@ class S77AppBreaksDayOne(ShotScene):
                 Indicate(pbar.fill, color=CORAL, scale_factor=1.06, run_time=0.95),
             )
 
-        cine(self, p, None, [hdr, phone_ui, left_col], pre_motion=pre_go, motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [phone_ui, left_col],
+            pre_motion=pre_go,
+            motion=go,
+            place_head=False,
+            fg_motion=[("float", phone_ui, {"amp": 0.03, "freq": 1.5})],
+        )
 
 
 class S78ThreeObstacles(ShotScene):
@@ -315,7 +324,19 @@ class S78ThreeObstacles(ShotScene):
                 Indicate(train_ring.arc, color=GOLD, scale_factor=1.06, run_time=1.0),
             )
 
-        cine(self, p, None, [hdr, col1, d1, col2, d2, col3], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [col1, d1, col2, d2, col3],
+            motion=go,
+            place_head=False,
+            fg_motion=[
+                ("pulse", col1, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9}),
+                ("pulse", col2, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9, "phase": 1.0}),
+                ("pulse", col3, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9, "phase": 2.0}),
+            ],
+        )
 
 
 class S79ElectronicThenPaper(ShotScene):
@@ -383,7 +404,15 @@ class S79ElectronicThenPaper(ShotScene):
                 ShowPassingFlash(rev_arrow.copy().set_stroke(GOLD, width=6.0), time_width=0.5, run_time=0.85),
             )
 
-        cine(self, p, None, [hdr, right_unit, conveyor, left_unit], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [right_unit, conveyor, left_unit],
+            motion=go,
+            place_head=False,
+            fg_motion=[("pulse", conveyor, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.1})],
+        )
 
 
 class S80GatewaysUnavailable(ShotScene):
@@ -472,7 +501,18 @@ class S80GatewaysUnavailable(ShotScene):
                 ShowPassingFlash(l_panel.copy().set_stroke(GOLD, width=5.5), time_width=0.45, run_time=1.0),
             )
 
-        cine(self, p, None, [hdr, global_ui, local_ui], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [global_ui, local_ui],
+            motion=go,
+            place_head=False,
+            fg_motion=[
+                ("float", global_ui, {"amp": 0.03, "freq": 1.4}),
+                ("float", local_ui, {"amp": 0.03, "freq": 1.4, "phase": 1.2}),
+            ],
+        )
 
 
 class S81QiGatewayFees(ShotScene):
@@ -534,16 +574,19 @@ class S81QiGatewayFees(ShotScene):
                 ("دولي أعلى", 2.75, QI_INTL_COMMISSION_HIGH_PCT, "#FFC8D4"),
             ],
             max_value=3.5,
-            width=4.70,
+            width=4.45,
             bar_height=0.22,
             row_buff=0.22,
-            label_size=SIZE.body,
+            label_size=36,
             is_percent=True,
             show_scale_axis=True,
         )
+        # Keep scale-axis tick labels ('0%', '3.5%') above the 0.280 mobile readability floor
+        for tick in chart.submobjects[-1].submobjects:
+            tick.scale(1.22)
         # CENTER: Crisp vertical separator flush with top of both columns
         vdiv = _ch10_hairline(height=max(terminal.height, chart.height))
-        layout = rtl_row(terminal, vdiv, chart, buff=0.38, aligned_edge=UP)
+        layout = rtl_row(terminal, vdiv, chart, buff=0.30, aligned_edge=UP)
         grid.place_in_body(layout, header_mob=hdr, gap=0.52)
 
         attach_pulse_glow(self, accent_rule, base_op=0.82, amp=0.16, freq=2.2)
@@ -565,7 +608,15 @@ class S81QiGatewayFees(ShotScene):
             scene.play(LaggedStart(*anims, lag_ratio=0.18, run_time=1.35))
             scene.play(ShowPassingFlash(accent_rule.copy().set_stroke(TEAL, width=6.5), time_width=0.5, run_time=0.85))
 
-        cine(self, p, None, [hdr, terminal, vdiv, chart], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [terminal, vdiv, chart],
+            motion=go,
+            place_head=False,
+            fg_motion=[("float", terminal, {"amp": 0.03, "freq": 1.5})],
+        )
 
 
 class S81bSaleEffect(ShotScene):
@@ -616,7 +667,18 @@ class S81bSaleEffect(ShotScene):
                 _pulse_seq((r_hero, l_hero), scale=1.06, run_time=0.95),
             )
 
-        cine(self, p, None, [hdr, right_col, vdiv, left_col, footer], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [right_col, vdiv, left_col, footer],
+            motion=go,
+            place_head=False,
+            fg_motion=[
+                ("pulse", right_col, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9}),
+                ("pulse", left_col, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9, "phase": 1.2}),
+            ],
+        )
 
 
 class S81cGatewayCapMiniApp(ShotScene):
@@ -678,7 +740,18 @@ class S81cGatewayCapMiniApp(ShotScene):
                 ShowPassingFlash(l_rail.copy().set_stroke(GOLD, width=6.5), time_width=0.45, run_time=1.0),
             )
 
-        cine(self, p, None, [hdr, right_unit, left_unit], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [right_unit, left_unit],
+            motion=go,
+            place_head=False,
+            fg_motion=[
+                ("float", right_unit, {"amp": 0.03, "freq": 1.4}),
+                ("float", left_unit, {"amp": 0.03, "freq": 1.4, "phase": 1.2}),
+            ],
+        )
 
 
 class S81dLocal(ShotScene):
@@ -765,7 +838,18 @@ class S81dLocal(ShotScene):
                 _pulse_seq((r_bar.fee_bar, l_bar.fee_bar), scale=1.15, run_time=0.95),
             )
 
-        cine(self, p, None, [hdr, right_col, vdiv, left_col, footer], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [right_col, vdiv, left_col, footer],
+            motion=go,
+            place_head=False,
+            fg_motion=[
+                ("pulse", r_bar.fee_bar, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0}),
+                ("pulse", l_bar.fee_bar, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0, "phase": 1.2}),
+            ],
+        )
 
 
 class S81d2Small(ShotScene):
@@ -836,7 +920,17 @@ class S81d2Small(ShotScene):
             )
             scene.play(slider_knob.animate.shift(LEFT * 0.55), run_time=0.45)
 
-        cine(self, p, None, [hdr, right_col, vdiv, left_col, footer], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [right_col, vdiv, left_col, footer],
+            motion=go,
+            place_head=False,
+            fg_motion=[
+                ("pulse", slider_knob, {"base_opacity": 0.90, "amp": 0.08, "freq": 2.1, "scale_amp": 0.05}),
+            ],
+        )
 
 
 class S81eQiMerchantChannels(ShotScene):
@@ -915,7 +1009,19 @@ class S81eQiMerchantChannels(ShotScene):
                 )
             scene.play(LaggedStart(*anims, lag_ratio=0.20, run_time=1.35))
 
-        cine(self, p, None, [hdr, r1, h1, r2, h2, r3], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [r1, h1, r2, h2, r3],
+            motion=go,
+            place_head=False,
+            fg_motion=[
+                ("pulse", r1, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9}),
+                ("pulse", r2, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9, "phase": 1.0}),
+                ("pulse", r3, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9, "phase": 2.0}),
+            ],
+        )
 
 
 class S82EcommerceSystem(ShotScene):
@@ -1021,7 +1127,18 @@ class S82EcommerceSystem(ShotScene):
             )
             scene.play(Indicate(reg_rows[3], color=CORAL, scale_factor=1.08, run_time=0.75))
 
-        cine(self, p, None, [hdr, storefront, rails, flow_pkts, reg_rows], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [storefront, rails, flow_pkts, reg_rows],
+            motion=go,
+            place_head=False,
+            fg_motion=[
+                ("float", storefront, {"amp": 0.03, "freq": 1.4}),
+                ("pulse", flow_pkts, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.2}),
+            ],
+        )
 
 
 class S83NoDisputeMechanism(ShotScene):
@@ -1096,7 +1213,18 @@ class S83NoDisputeMechanism(ShotScene):
                 Indicate(gap_beacon, color=CORAL, scale_factor=1.16, run_time=0.75),
             )
 
-        cine(self, p, None, [hdr, merchant, bridge, pkts_r, pkts_l, buyer], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [merchant, bridge, pkts_r, pkts_l, buyer],
+            motion=go,
+            place_head=False,
+            fg_motion=[
+                ("pulse", gap_beacon, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.2, "scale_amp": 0.05}),
+                ("pulse", pkts_r, {"base_opacity": 0.84, "amp": 0.14, "freq": 2.0}),
+            ],
+        )
 
 
 class S84AiNeedsGround(ShotScene):
@@ -1154,7 +1282,15 @@ class S84AiNeedsGround(ShotScene):
                 ShowPassingFlash(uplink_arc.copy().set_stroke(GOLD, width=6.0), time_width=0.5, run_time=1.2),
             )
 
-        cine(self, p, None, [hdr, right_col, rack_unit, left_col], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [right_col, rack_unit, left_col],
+            motion=go,
+            place_head=False,
+            fg_motion=[("float", rack_unit, {"amp": 0.03, "freq": 1.4})],
+        )
 
 
 class S85WhoIsResponsible(ShotScene):
@@ -1221,7 +1357,15 @@ class S85WhoIsResponsible(ShotScene):
                 ),
             )
 
-        cine(self, p, None, [hdr, right_col, radar, left_col], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [right_col, radar, left_col],
+            motion=go,
+            place_head=False,
+            fg_motion=[("orbit", radar, {"rate": 0.45})],
+        )
 
 
 class S86SameSlogan(ShotScene):
@@ -1288,4 +1432,12 @@ class S86SameSlogan(ShotScene):
                 _pulse_seq((sanad_unit, darraji_unit), scale=1.04, run_time=1.35),
             )
 
-        cine(self, p, None, [hdr, pair], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [pair],
+            motion=go,
+            place_head=False,
+            fg_motion=[("float", pair, {"amp": 0.025, "freq": 1.35})],
+        )

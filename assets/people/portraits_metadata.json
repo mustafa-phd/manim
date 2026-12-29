@@ -3,7 +3,7 @@
   "episode": "iraq-digital-govt",
   "portraits": {
     "أحمد كاظم.png": {
-      "source_url": "https://github.com/mustafa-phd/manim/blob/main/assets/people/%D8%A3%D8%AD%D9%85%D8%AF%20%D9%83%D8%A7%D8%B8%D9%85.png",
+      "source_url": "https://i.ytimg.com/vi/iWgqtGbHaJs/maxresdefault.jpg",
       "pose": "composed_non_speaking",
       "capture_type": "formal_headshot",
       "sha256": "c7756cb81cd84339040eaa8173545ea71901813fad8cdc30a0bc2264798dc8f1"
@@ -21,37 +21,37 @@
       "sha256": "39e022a2cd45990ef1772b2d24bd9593a785d65c6cc02e64183147a3de81b97d"
     },
     "علي الزيدي.png": {
-      "source_url": "https://github.com/mustafa-phd/manim/blob/main/assets/people/%D8%B9%D9%84%D9%8A%20%D8%A7%D9%84%D8%B2%D9%8A%D8%AF%D9%8A.png",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/%D8%B1%D8%A6%D9%8A%D8%B3_%D8%A7%D9%84%D9%88%D8%B2%D8%B1%D8%A7%D8%A1_%D8%A7%D9%84%D8%B9%D8%B1%D8%A7%D9%82%D9%8A_%D8%B9%D9%84%D9%8A_%D9%81%D8%A7%D9%84%D8%AD_%D8%A7%D9%84%D8%B2%D9%8A%D8%AF%D9%8A.png",
       "pose": "composed_non_speaking",
       "capture_type": "formal_headshot",
       "sha256": "a59aac300f82c75e4efdcf8b8785835093654921d45ae82e89fc33e16a47f59a"
     },
     "محمد شياع السوداني.png": {
-      "source_url": "https://github.com/mustafa-phd/manim/blob/main/assets/people/%D9%85%D8%AD%D9%85%D8%AF%20%D8%B4%D9%8A%D8%A7%D8%B9%20%D8%A7%D9%84%D8%B3%D9%88%D8%AF%D8%A7%D9%86%D9%8A.png",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/cc/Prime_Minister_Keir_Starmer_meets_Iraq_Prime_Minister_Al-Sudani_%2854266610408%29_%28crop%29.jpg",
       "pose": "composed_non_speaking",
       "capture_type": "formal_headshot",
       "sha256": "bea9fc29cdff78d134e9e185ddc82248fead4a5b6c6fe879fd21e0bbd0afd8e8"
     },
     "محمد صاحب الدراجي.png": {
-      "source_url": "https://github.com/mustafa-phd/manim/blob/main/assets/people/%D9%85%D8%AD%D9%85%D8%AF%20%D8%B5%D8%A7%D8%AD%D8%A8%20%D8%A7%D9%84%D8%AF%D8%B1%D8%A7%D8%AC%D9%8A.png",
+      "source_url": "https://alwassatiq.com/assets/uploads/20261015_223407_d05412cc.webp",
       "pose": "composed_non_speaking",
       "capture_type": "formal_headshot",
       "sha256": "eb9dc96b4ed6ec966555391e45f6353fc87afaf3cfb04db1283b0e6acf7b7fcf"
     },
     "مصطفى الموسوي.png": {
-      "source_url": "https://github.com/mustafa-phd/manim/blob/9e3a03a5/assets/people/%D9%85%D8%B5%D8%B7%D9%81%D9%89%20%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%88%D9%8A.png",
+      "source_url": "https://i.ytimg.com/vi/zleFxlvuXNs/maxresdefault.jpg",
       "pose": "composed_non_speaking",
       "capture_type": "formal_headshot",
-      "sha256": "c431a253515104fce0c4b06911477e7401900ea85d60aa38c8cca44161a38f5b"
+      "sha256": "aca1f24e494099c45345f687b10b8dbea7cac08f9813bd3c2d7331380af93a65"
     },
     "مصطفى سند.png": {
-      "source_url": "https://github.com/mustafa-phd/manim/blob/main/assets/people/%D9%85%D8%B5%D8%B7%D9%81%D9%89%20%D8%B3%D9%86%D8%AF.png",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a8/IMG_Mustafa_Jabar_Sanad_Zabin_al-Maryani_in_2026.jpg",
       "pose": "composed_non_speaking",
       "capture_type": "formal_headshot",
       "sha256": "1d4102436877cab215283b5d13264cd443ce351d6631402c8c04ff8ae0d4de47"
     },
     "مظهر محمد صالح.png": {
-      "source_url": "https://github.com/mustafa-phd/manim/blob/main/assets/people/%D9%85%D8%B8%D9%87%D8%B1%20%D9%85%D8%AD%D9%85%D8%AF%20%D8%B5%D8%A7%D9%84%D8%AD.png",
+      "source_url": "https://i.ytimg.com/vi/TH4-Ezq0hL0/maxresdefault.jpg",
       "pose": "composed_non_speaking",
       "capture_type": "formal_headshot",
       "sha256": "04ee33135b3f1aa0fb609ad8c6f0854b9ad16563e37f22c7fe0cceb34b43a067"
@@ -63,7 +63,7 @@
       "sha256": "0e83866ed5c4a73b28d6ffe177f81c9f138f2850e20e5e3501bf4b0061f18fa5"
     },
     "هيام الياسري.png": {
-      "source_url": "https://github.com/mustafa-phd/manim/blob/main/assets/people/%D9%87%D9%8A%D8%A7%D9%85%20%D8%A7%D9%84%D9%8A%D8%A7%D8%B3%D8%B1%D9%8A.png",
+      "source_url": "https://upload.wikimedia.org/wikipedia/ar/a/aa/%D9%87%D9%8A%D8%A7%D9%85_%D8%A7%D9%84%D9%8A%D8%A7%D8%B3%D8%B1%D9%8A.jpg",
       "pose": "composed_non_speaking",
       "capture_type": "formal_headshot",
       "sha256": "3a5102b8774ee64338dd3821e6e51bc6f90a9d026acd4b60b3478fe2c559913f"

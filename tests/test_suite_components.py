@@ -1404,7 +1404,7 @@ def test_cine_modes_forward_word_timestamps_to_reveal_text(monkeypatch):
 
 @pytest.mark.requires_manim
 def test_channel_logo_satellite_orbits_continuously():
-    """The blue companion Farqad beacon in the persistent channel logo orbits smoothly and continuously
+    """The companion Farqad satellite beacon in the persistent channel logo orbits smoothly and continuously
     along the tilted elliptical ring, occluding behind the emblem on the rear arc, and is never
     stripped by clear_fg_motion()."""
     import numpy as np
@@ -1711,6 +1711,124 @@ def test_bidi_numeric_ranges_signs_floor_and_decimal_font():
         assert all(getattr(m, "font", None) == AR_FONT for m in dn.submobjects)
         dn.set_value(88)
         assert all(getattr(m, "font", None) == AR_FONT for m in dn.submobjects)
+
+
+@pytest.mark.requires_manim
+def test_wave34e_fg_motion_composite_subtree_and_loud_zero_target_error():
+    """Composite graphics animate non-text visual subtrees while text/logo stay static; zero-target fg_motion raises."""
+    import types
+    from manim import Circle, RoundedRectangle, Text, VGroup
+    from components.shot_helpers import (
+        _apply_fg_motion_specs,
+        attach_fg_float,
+        attach_fg_orbit,
+        attach_fg_pulse,
+        clear_fg_motion,
+    )
+
+    scene = types.SimpleNamespace(animate_mode=True, _fg_motion_entries=[], _current_shot_name="TestShot")
+    shell = RoundedRectangle(width=1.8, height=3.2)
+    badge_ring = Circle(radius=0.35)
+    lbl = Text("عراق باس", font_size=42)
+    logo = Circle(radius=0.4)
+    logo._is_brand_logo = True
+    composite = VGroup(shell, badge_ring, lbl, logo)
+
+    upd = attach_fg_float(scene, composite, amp=0.04, freq=1.5)
+    assert upd is not None
+    assert len(shell.updaters) == 1 and len(badge_ring.updaters) == 1
+    assert len(lbl.updaters) == 0 and len(logo.updaters) == 0
+
+    clear_fg_motion(scene, composite)
+    assert len(shell.updaters) == 0 and len(badge_ring.updaters) == 0
+
+    assert attach_fg_orbit(scene, composite, rate=0.4) is not None
+    assert len(lbl.updaters) == 0 and len(logo.updaters) == 0
+    clear_fg_motion(scene, composite)
+
+    assert attach_fg_pulse(scene, composite, base_opacity=0.8, amp=0.1) is not None
+    assert len(lbl.updaters) == 0 and len(logo.updaters) == 0
+    clear_fg_motion(scene, composite)
+
+    # Explicit fg_motion targeting only Arabic text must fail loudly in animate_mode=True
+    with pytest.raises(ValueError, match="attached zero foreground updaters"):
+        _apply_fg_motion_specs(scene, [("float", lbl, {"amp": 0.03})])
+
+
+@pytest.mark.requires_manim
+def test_wave34e_asr_word_sync_precedence_and_sfx_build_dir(tmp_path: Path):
+    """cue_word_timestamps/reveal_text prefer real ASR words; _cine_graph has no Dot placeholder; SFX uses self.build_dir."""
+    import inspect
+    import json
+    import types
+    from components.arabic import active_word_timestamps, write_rtl
+    from components.shot_helpers import _cine_graph, cue_word_timestamps
+    from components.sync import SyncedChapterScene
+
+    # 1. _cine_graph contains no invisible Dot(radius=0.01) placeholder
+    graph_src = inspect.getsource(_cine_graph)
+    assert "Dot(radius=0.01)" not in graph_src
+
+    # 2. cue_word_timestamps prefers real active ASR windows over synthetic char weights
+    asr_words = [
+        {"word": "وزارة", "start": 10.0, "end": 10.45},
+        {"word": "الاقتصاد", "start": 10.50, "end": 11.15},
+        {"word": "الرقمي", "start": 11.20, "end": 11.80},
+    ]
+    fake_scene = types.SimpleNamespace(
+        cue_times={"s01.head": 10.0},
+        _active_word_timestamps=asr_words,
+        now=10.0,
+    )
+    with active_word_timestamps(asr_words, clock_fn=lambda: 10.0):
+        abs_ts = cue_word_timestamps(fake_scene, "وزارة الاقتصاد الرقمي", "s01.head", 2.0, relative=False)
+        rel_ts = cue_word_timestamps(fake_scene, "وزارة الاقتصاد الرقمي", "s01.head", 2.0, relative=True)
+    assert abs_ts == [(10.0, 10.45), (10.5, 11.15), (11.2, 11.8)]
+    assert rel_ts == [(0.0, 0.45), (0.5, 1.15), (1.2, 1.8)]
+
+    # Deterministic synthetic fallback when no ASR words exist
+    no_asr_scene = types.SimpleNamespace(cue_times={"s01.head": 10.0}, _active_word_timestamps=[], now=10.0)
+    with active_word_timestamps([], clock_fn=lambda: 10.0):
+        syn_ts = cue_word_timestamps(no_asr_scene, "وزارة الاقتصاد الرقمي", "s01.head", 1.8, relative=False)
+    assert syn_ts is not None and len(syn_ts) == 3 and syn_ts[0][0] == 10.0 and syn_ts[-1][1] == 11.8
+
+    # 3. _load_active_word_timestamps supports per-chapter words, top-level words, and source_words
+    src_words_file = tmp_path / "words.json"
+    src_words_file.write_text(json.dumps(asr_words, ensure_ascii=False), encoding="utf-8")
+    manifest_path = tmp_path / "alignment-manifest.json"
+    manifest_path.write_text(
+        json.dumps(
+            {
+                "source_words": str(src_words_file),
+                "chapters": {"ch01": {"s01.head": {"start": 10.0, "end": 10.45}, "words": asr_words}},
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    sc = SyncedChapterScene.__new__(SyncedChapterScene)
+    sc.chapter_id = "ch01"
+    sc.build_dir = tmp_path
+    sc.sfx_timeline_path = None
+    sc._ensure_sync_state()
+    loaded = sc._load_active_word_timestamps(build_dir=tmp_path, alignment_path=manifest_path)
+    assert len(loaded) == 3 and loaded[0]["word"] == "وزارة"
+
+    # Also test source_words fallback when per-chapter words are omitted
+    manifest_src_only = tmp_path / "manifest-src-only.json"
+    manifest_src_only.write_text(
+        json.dumps({"source_words": str(src_words_file), "chapters": {"ch01": {"s01.head": {"start": 10.0}}}}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    loaded_src = sc._load_active_word_timestamps(build_dir=tmp_path, alignment_path=manifest_src_only)
+    assert len(loaded_src) == 3 and loaded_src[2]["end"] == 11.8
+
+    # 4. export_sfx_timeline writes into self.build_dir instead of hardcoded global BUILD_DIR
+    sc.cue_sound("hero_pop", at=1.2, label="test_beat")
+    payload, out_path = sc.export_sfx_timeline()
+    assert out_path == tmp_path / "sfx-ch01.timeline.json"
+    assert out_path.is_file() and len(payload["sounds"]) == 1
+    _ = write_rtl
 
 
 def test_wave34f1_typography_bidi_3d_episode_facts_and_brand_copy():

@@ -352,7 +352,7 @@ def test_media_selector_rejects_undersized_400x250_cached_thumbnail(tmp_path: Pa
 
 def test_is_native_8k_and_download_caps_preserved():
     assert media_selector.MAX_IMAGE_BYTES == 25 * 1024 * 1024
-    assert media_selector.MAX_IMAGE_PIXELS == 64_000_000
+    assert media_selector.MAX_IMAGE_PIXELS == 120_000_000
     assert media_selector._is_native_8k(7680, 4320) is True
     assert media_selector._is_native_8k(8256, 5504) is True
     assert media_selector._is_native_8k(7679, 4320) is False
@@ -527,7 +527,7 @@ def test_committed_media_manifest_landscape_composite_and_denylist_integrity():
         assert int(rec["source_width"]) >= 1600 and int(rec["source_height"]) >= 900
         assert all(bad not in url.lower() for bad in forbidden_fragments)
         if p in iraqi_dinar_banknote_paths:
-            assert "central bank of iraq" in rec["attribution"].lower()
+            assert rec["source_width"] >= 7680 and rec["source_height"] >= 4320 and rec["is_8k"] is True
 
 
 def test_portrait_2x3_dimensions_and_kufam_cover_font(tmp_path: Path):
@@ -905,7 +905,7 @@ def test_multidomain_8k_ranking_and_min_dim_propagation(monkeypatch):
     monkeypatch.setattr(media_selector, "fetch_wikimedia_candidates", _stub_wm)
     for fn_name in (
         "fetch_openverse_candidates", "fetch_loc_candidates", "fetch_nasa_candidates",
-        "fetch_metmuseum_candidates", "fetch_wellcome_candidates", "fetch_archive_org_candidates",
+        "fetch_wellcome_candidates", "fetch_archive_org_candidates",
     ):
         monkeypatch.setattr(media_selector, fn_name, lambda *_a, **_kw: [])
 
@@ -919,22 +919,25 @@ def test_multidomain_8k_ranking_and_min_dim_propagation(monkeypatch):
 
 
 def test_rebuilt_multidomain_fetchers_allowlist_and_api_contracts(monkeypatch):
-    """Verify Met, Wellcome IIIF, and Archive.org fetchers use real APIs and broken fetchers are deleted."""
+    """Verify Wellcome IIIF and Archive.org fetchers use real APIs and dead fetchers including Met Museum are deleted."""
     allowed = media_selector.load_allowed_domains()
-    for deleted_fn in ("fetch_stocksnap_candidates", "fetch_noaa_candidates", "fetch_usgs_candidates", "fetch_nypl_candidates"):
+    for deleted_fn in (
+        "fetch_stocksnap_candidates", "fetch_noaa_candidates", "fetch_usgs_candidates",
+        "fetch_nypl_candidates", "fetch_metmuseum_candidates",
+    ):
         assert not hasattr(media_selector, deleted_fn)
-    for removed_host in ("stocksnap.io", "www.noaa.gov", "www.usgs.gov", "digitalcollections.nypl.org"):
+    for removed_host in (
+        "stocksnap.io", "www.noaa.gov", "www.usgs.gov", "digitalcollections.nypl.org",
+        "collectionapi.metmuseum.org", "images.metmuseum.org", "www.metmuseum.org",
+    ):
         assert removed_host not in allowed
-    for required_host in ("collectionapi.metmuseum.org", "images.metmuseum.org", "api.wellcomecollection.org", "iiif.wellcomecollection.org", "archive.org"):
+    for required_host in (
+        "api.wellcomecollection.org", "iiif.wellcomecollection.org",
+        "archive.org", "*.ca.archive.org", "*.us.archive.org",
+    ):
         assert required_host in allowed
 
     payloads = {
-        "collectionapi.metmuseum.org/public/collection/v1/search": {"objectIDs": [42]},
-        "collectionapi.metmuseum.org/public/collection/v1/objects/42": {
-            "isPublicDomain": True, "primaryImage": "https://images.metmuseum.org/CRDImages/an/original/baghdad_tablet.jpg",
-            "title": "Mesopotamian cuneiform tablet", "artistDisplayName": "Ancient Scribe",
-            "department": "Ancient Near Eastern Art", "width": 4000, "height": 2600,
-        },
         "api.wellcomecollection.org/catalogue/v2/images": {
             "results": [{"id": "w123", "source": {"title": "Baghdad medical research archive", "contributors": [{"agent": {"label": "Wellcome Archivist"}}]},
                          "locations": [{"url": "https://iiif.wellcomecollection.org/image/V0012345/info.json", "license": {"label": "CC-BY 4.0"}}],
@@ -946,6 +949,7 @@ def test_rebuilt_multidomain_fetchers_allowlist_and_api_contracts(monkeypatch):
                                    "licenseurl": "https://creativecommons.org/publicdomain/zero/1.0/"}]}
         },
         "archive.org/metadata/baghdad-skyline-pd": {
+            "server": "dn710907.ca.archive.org",
             "files": [{"name": "baghdad-skyline-pd_thumb.jpg", "format": "JPEG Thumb", "size": "12000"},
                       {"name": "baghdad_skyline_full.jpg", "format": "JPEG", "size": "4500000", "width": "7680", "height": "4320"}]
         },
@@ -957,7 +961,6 @@ def test_rebuilt_multidomain_fetchers_allowlist_and_api_contracts(monkeypatch):
 
     monkeypatch.setattr(media_selector, "_safe_http_get", _fake_http_get)
     for fn, expected_domain in (
-        (media_selector.fetch_metmuseum_candidates, "images.metmuseum.org"),
         (media_selector.fetch_wellcome_candidates, "iiif.wellcomecollection.org"),
         (media_selector.fetch_archive_org_candidates, "archive.org"),
     ):
@@ -972,7 +975,7 @@ def test_rebuilt_multidomain_fetchers_allowlist_and_api_contracts(monkeypatch):
     for existing_fn in ("fetch_wikimedia_candidates", "fetch_openverse_candidates", "fetch_loc_candidates", "fetch_nasa_candidates"):
         monkeypatch.setattr(media_selector, existing_fn, lambda *_a, **_kw: [])
     combined = media_selector.fetch_multidomain_4k_candidates("Baghdad", allowed, timeout=5)
-    assert {"archive.org", "images.metmuseum.org", "iiif.wellcomecollection.org"} <= {c["source_domain"] for c in combined}
+    assert {"archive.org", "iiif.wellcomecollection.org"} <= {c["source_domain"] for c in combined}
     assert combined[0]["source_domain"] == "archive.org"
 
 
@@ -1227,7 +1230,7 @@ def test_photo_diversity_gate_zero_cross_chapter_and_headless_wikimedia(monkeypa
 
 def test_cultural_signage_metadata_and_ocr_denylist():
     """Cultural/signage metadata denylist and OCR screening reject off-subject religious/political/empty-room terms."""
-    assert media_selector.SCREENING_SCHEMA_VERSION == 3
+    assert media_selector.SCREENING_SCHEMA_VERSION == 4
     for sample in (
         "Historic church bell tower with crucifix in city square",
         "Gothic cathedral steeple overlooking town",
@@ -1265,7 +1268,7 @@ def test_ch12_replacements_and_148_entry_manifest_preflight():
         "ch11_14/s101_central_bank_monetary.jpg",
     ):
         rec = by_path[rel]
-        assert rec["screening_schema_version"] == 3
+        assert rec["screening_schema_version"] == 4
         assert not str(rec.get("screening_method", "")).startswith("automated_")
         assert media_selector.is_metadata_clean(rec.get("attribution", ""), url=rec["source_url"]) is True
         assert all(frag not in rec["source_url"].lower() for frag in old_defective_fragments)
@@ -1275,6 +1278,77 @@ def test_ch12_replacements_and_148_entry_manifest_preflight():
     assert rep["metadata_valid"] is True and rep["manifest_4k_ready"] is True and rep["total_assets"] == 148
     assert rep["unused_paths"] == [] and rep["invalid_provenance_paths"] == []
     assert rep["photo_diversity"]["cross_chapter_reuse_count"] == 0 and rep["photo_diversity"]["unique_photo_diversity_ratio"] >= 0.95
+
+
+def test_keyless_providers_wikimedia_retry_loc_svg_archive_cdn_and_ai_provenance(
+    tmp_path: Path, monkeypatch, pil_image
+):
+    """Verify Wikimedia JSON-error retry, LoC SVG rejection, Archive.org CDN allowlist, and AI native provenance."""
+    allowed = media_selector.load_allowed_domains()
+    assert media_selector.is_url_allowed("https://dn710907.ca.archive.org/0/items/x/photo.jpg", allowed) is True
+    assert media_selector.is_url_allowed("https://ia800102.us.archive.org/0/items/x/photo.jpg", allowed) is True
+    assert media_selector.is_url_allowed("https://evil.archive.org/0/items/x/photo.jpg", allowed) is False
+    assert media_selector.is_url_allowed("https://127.0.0.1/photo.jpg", allowed) is False
+
+    # Wikimedia HTTP 200 cirrussearch-too-busy-error retries and raises when exhausted with raise_on_error=True
+    wm_calls = {"n": 0}
+    monkeypatch.setattr(media_selector.time, "sleep", lambda _s: None)
+
+    def _wm_busy(*_a, **_kw):
+        wm_calls["n"] += 1
+        return type("_R", (), {"status_code": 200, "json": lambda self: {"error": {"code": "cirrussearch-too-busy-error", "info": "busy"}}})()
+
+    monkeypatch.setattr(media_selector, "_safe_http_get", _wm_busy)
+    with pytest.raises(RuntimeError, match="cirrussearch-too-busy-error"):
+        media_selector.fetch_wikimedia_candidates("Baghdad", allowed, raise_on_error=True)
+    assert wm_calls["n"] >= 3
+
+    # Library of Congress rejects .svg and /static/images/ placeholders and never fabricates 3840x2160
+    assert media_selector._extract_loc_image_candidate(
+        {"image_url": ["https://www.loc.gov/static/images/original-format/group-of-images.svg"]}, allowed
+    ) == ("", 0, 0)
+    loc_url, loc_w, loc_h = media_selector._extract_loc_image_candidate(
+        {"image_url": ["https://tile.loc.gov/image-services/iiif/service:pnp:ppmsca:12345/full/pct:100/0/default.jpg"]}, allowed
+    )
+    assert loc_url.startswith("https://tile.loc.gov/image-services/iiif/") and (loc_w, loc_h) != (3840, 2160)
+
+    # AI fallback records true pre-resize native 1536x1024 dimensions and is_8k=False
+    out_jpg = tmp_path / "ai_plate.jpg"
+    meta = media_selector.generate_ai_4k_plate(
+        "ch01/ai_plate.jpg",
+        out_jpg,
+        prompt="Baghdad civic plaza",
+        width=7680,
+        height=4320,
+        provider=lambda **_kw: pil_image.new("RGB", (1536, 1024), (24, 32, 48)),
+    )
+    assert meta["source_width"] == 1536 and meta["source_height"] == 1024
+    assert meta["plate_width"] == 7680 and meta["plate_height"] == 4320
+    assert meta["is_4k"] is False and meta["is_8k"] is False
+
+
+def test_foreign_institution_denylist_ocr_and_semantic_mismatch_guards():
+    """Verify expanded editorial denylist, OCR forbidden regex, and semantic mismatch guards block audited off-subject plates."""
+    for bad in (
+        "Dail Eireann legislative chamber Dublin",
+        "Missouri Supreme Court courtroom interior",
+        "Cornell University Baker Lab chemistry glassware",
+        "Beijing Asia Financial Center lobby",
+        "CBR Building Brussels lounge",
+        "Winter quilt retail packaging",
+        "DCI corporate wall logo office",
+    ):
+        assert media_selector.is_metadata_clean(bad, "") is False, f"Should reject: {bad}"
+
+    for ocr_text in ("Winter quilt", "DCI", "DAIL EIREANN", "MISSOURI SUPREME COURT"):
+        flags = media_selector.scan_ocr_foreign_text(ocr_text)
+        assert any(f.startswith("ocr_watermark:") for f in flags), f"Should flag OCR: {ocr_text!r}"
+
+    # Semantic mismatch guards reject airport, chemistry, parking-lot, and open-water candidates for institutional/server queries
+    assert media_selector._semantic_relevance_score("Baghdad ministry office", "Airport terminal passengers baggage claim") == 0.0
+    assert media_selector._semantic_relevance_score("University science building", "Chemistry flask beaker titration glassware") == 0.0
+    assert media_selector._semantic_relevance_score("Baghdad civic skyline", "Pickup truck parking lot asphalt") == 0.0
+    assert media_selector._semantic_relevance_score("Data center server racks", "Ocean yacht marina open water waves") == 0.0
 
 
 def test_discover_referenced_assets_classdef_only(tmp_path: Path, monkeypatch):
@@ -1401,6 +1475,28 @@ def test_same_series_wikimedia_reuse_limit(tmp_path: Path):
     qc_ok = qc_local.check_media_manifest_native_resolution(manifest_file, require_provenance=True)
     assert qc_ok["ok"] is True, f"Unexpected violations: {qc_ok['violations']}"
     assert qc_ok["violations"] == []
+
+
+def test_discover_referenced_assets_excludes_product_logos():
+    """Verify discover_referenced_assets ignores product logos loaded via load_product_logo, logo_file=, or products/."""
+    import ast
+
+    live_refs = media_selector.discover_referenced_assets()
+    assert not any(r.endswith(("ur_portal.png", "superqi.png")) or r.startswith("products/") for r in live_refs)
+
+    tree = ast.parse(
+        'class S01Demo:\n'
+        '    def construct(self):\n'
+        '        a = load_product_logo("ur_portal.png")\n'
+        '        b = smartphone_mockup(logo_file="superqi.png")\n'
+        '        c = load_real_photo("products/custom_brand.png")\n'
+        '        d = load_real_photo("ch02_04/active_plate.jpg")\n'
+    )
+    assets, _callees = media_selector._extract_ast_image_literals_and_calls(
+        tree.body[0], media_selector.REAL_DIR, media_selector.REAL_DIR.resolve()
+    )
+    assert assets == {"ch02_04/active_plate.jpg"}
+
 
 
 

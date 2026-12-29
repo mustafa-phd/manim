@@ -741,7 +741,19 @@ class S01Hook(ShotScene):
             lock_2d_hud(scene, *chunks)
             store_shot(scene, Group(plate, *chunks))
 
-        cine(self, plate, None, chunks, mode="custom", animate_fn=_animate, end_cue="s01.out")
+        cine(
+            self,
+            plate,
+            None,
+            chunks,
+            mode="custom",
+            animate_fn=_animate,
+            end_cue="s01.out",
+            fg_motion=[
+                ("float", emblem, {"amp": 0.03, "freq": 1.4}),
+                ("pulse", progress_bar, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0}),
+            ],
+        )
 
 
 class S02NoLaw(ShotScene):
@@ -932,7 +944,19 @@ class S02NoLaw(ShotScene):
             lock_2d_hud(scene, plate, *chunks)
             store_shot(scene, Group(plate, *chunks))
 
-        cine(self, plate, None, chunks, mode="custom", begin_cue="s02.plate", animate_fn=_animate)
+        cine(
+            self,
+            plate,
+            None,
+            chunks,
+            mode="custom",
+            begin_cue="s02.plate",
+            animate_fn=_animate,
+            fg_motion=[
+                ("float", legal_diagram, {"amp": 0.03, "freq": 1.4}),
+                ("pulse", bar_590, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0}),
+            ],
+        )
 
 
 class S03ExpansionCost(ShotScene):
@@ -1078,6 +1102,9 @@ class S03ExpansionCost(ShotScene):
             end_cue="s03.out",
             animate_fn=_animate,
             hud_mobs=chunks,
+            fg_motion=[
+                ("float", cost_visual, {"amp": 0.03, "freq": 1.4}),
+            ],
         )
 
 
@@ -1222,6 +1249,9 @@ class S04SecondAfterOil(ShotScene):
             end_cue="s04.out",
             animate_fn=_animate,
             hud_mobs=chunks,
+            fg_motion=[
+                ("float", revenue_chart, {"amp": 0.03, "freq": 1.4}),
+            ],
         )
 
 
@@ -1381,6 +1411,11 @@ class S05Gtmi(ShotScene):
             end_cue="s05.out",
             animate_fn=_animate,
             hud_mobs=chunks,
+            fg_motion=[
+                ("float", iraq_gauge, {"amp": 0.03, "freq": 1.4}),
+                ("float", saudi_gauge, {"amp": 0.025, "freq": 1.4, "phase": 1.1}),
+                ("float", jordan_gauge, {"amp": 0.025, "freq": 1.4, "phase": 2.2}),
+            ],
         )
 
 
@@ -1513,11 +1548,7 @@ class S06Title(ShotScene):
 
     def construct(self):
         plate, tagline, (clay_tablet, bridge, rail_main, digital_core, blades) = self.build()
-        pkts = attach_fg_flow_packets(self, rail_main, color=GOLD, count=3, radius=0.06, speed=0.55)
-        attach_fg_float(self, clay_tablet, amp=0.04, freq=1.4, phase=0.0)
-        attach_fg_float(self, digital_core, amp=0.04, freq=1.4, phase=1.6)
-        attach_fg_pulse(self, blades[0], base_opacity=0.85, amp=0.14, freq=2.4)
-        chunks = [clay_tablet, bridge, pkts, digital_core, tagline]
+        chunks = [clay_tablet, bridge, digital_core, tagline]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s06.clay")
@@ -1530,7 +1561,6 @@ class S06Title(ShotScene):
             kb_wait(scene, plate, "s06.now")
             scene.play(
                 Create(bridge),
-                pop_in(pkts),
                 pop_in(digital_core, shift=RIGHT * 0.20),
                 pop_in(tagline, shift=UP * 0.16),
                 plate.animate.scale(1.02),
@@ -1547,6 +1577,14 @@ class S06Title(ShotScene):
             lock_2d_hud(scene, plate, *chunks)
             store_shot(scene, Group(plate, *chunks))
 
+        def _s06_motion(scene):
+            attach_fg_float(scene, clay_tablet, amp=0.04, freq=1.4, phase=0.0)
+            attach_fg_float(scene, digital_core, amp=0.04, freq=1.4, phase=1.6)
+            attach_fg_pulse(scene, blades[0], base_opacity=0.85, amp=0.14, freq=2.4)
+            flow_pkts = attach_fg_flow_packets(scene, rail_main, color=GOLD, count=3, radius=0.06, speed=0.55)
+            scene.add(flow_pkts)
+            return flow_pkts
+
         cine(
             self,
             plate,
@@ -1557,6 +1595,7 @@ class S06Title(ShotScene):
             end_cue="s06.out",
             animate_fn=_animate,
             hud_mobs=chunks,
+            fg_motion=_s06_motion,
         )
 
 
@@ -2009,6 +2048,9 @@ class S08FourGoals(ShotScene):
             end_cue="s08.out",
             animate_fn=_animate,
             hud_mobs=chunks,
+            fg_motion=[
+                ("float", hub_node, {"amp": 0.03, "freq": 1.4}),
+            ],
         )
 
 

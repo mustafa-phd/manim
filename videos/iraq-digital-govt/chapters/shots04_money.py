@@ -178,12 +178,14 @@ class S21TradeJump(ShotScene):
             self,
             "S21",
             plate_mob,
-            None,
+            hdr,
             [
-                ("أربعة", Group(hdr, chart.rows[0]), "rise"),
+                ("أربعة", chart.rows[0], "rise"),
                 ("خمسة", chart.rows[1], "rise"),
                 ("وستمية", Group(chart.rows[2], alert_pill), "pop"),
             ],
+            place_head=False,
+            head_cue="أربعة",
             fg_motion=[
                 ("pulse", alert_pill[0], {"base_opacity": 0.90, "amp": 0.08, "freq": 2.0}),
             ],
@@ -351,14 +353,15 @@ class S21bDinarConversion(ShotScene):
             self,
             "S21b",
             plate_mob,
-            None,
+            hdr,
             [
-                ("الأرجح", hdr, "rise"),
                 ("بالدينار", c_iqd, "pop"),
                 ("ألف", Group(op_div, c_rate), "rise"),
                 ("يساوي", Group(op_eq, c_usd, flow_rail), "pop"),
                 ("ثلاثة", verdict, "rise"),
             ],
+            place_head=False,
+            head_cue="الأرجح",
             fg_motion=_s21b_motion,
         )
         if getattr(self, "animate_mode", False):
@@ -471,14 +474,15 @@ class S22OutsideTax(ShotScene):
             self,
             "S22",
             plate_mob,
-            None,
+            hdr,
             [
-                ("عملياتها", hdr, "rise"),
                 ("مراكز", r_unit, "rise"),
                 ("خارج", center_bridge, "pop"),
                 ("البلاد", l_unit, "pop"),
                 ("التحصيل", None, "none"),
             ],
+            place_head=False,
+            head_cue="عملياتها",
             fg_motion=_s22_motion,
         )
         if getattr(self, "animate_mode", False):
@@ -557,13 +561,14 @@ class S23AppTaxLaw(ShotScene):
             self,
             "S23",
             plate_mob,
-            None,
+            hdr,
             [
-                ("فرض", hdr, "rise"),
                 ("ضرائب", right_group, "rise"),
                 ("رسوم", center_div, "pop"),
                 ("بقانون", l_folio, "pop"),
             ],
+            place_head=False,
+            head_cue="فرض",
             fg_motion=[
                 ("float", r_phone, {"amp": 0.03, "freq": 1.6}),
                 ("pulse", stop_badge, {"base_opacity": 0.88, "amp": 0.12, "freq": 2.2, "scale_amp": 0.05}),
@@ -686,13 +691,18 @@ class S24SocialAds(ShotScene):
             self,
             "S24",
             plate_mob,
-            None,
+            title_block,
             [
-                ("إعلانات", title_block, "rise"),
                 ("ميديا", Group(speaker_block, ad_strip), "rise"),
                 ("بلا", portrait, "pop"),
                 ("مكاتب", Group(rule, b1), "rise"),
                 ("لبرّا", b2, "pop"),
+            ],
+            place_head=False,
+            head_cue="إعلانات",
+            fg_motion=[
+                ("pulse", ad_strip, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0}),
+                ("pulse", rule, {"base_opacity": 0.72, "amp": 0.18, "freq": 1.8}),
             ],
         )
         if getattr(self, "animate_mode", False):
@@ -874,13 +884,14 @@ class S25WhoPays(ShotScene):
             self,
             "S25",
             plate_mob,
-            None,
+            hdr,
             [
-                ("انفرض", hdr, "rise"),
                 ("طلب", s1, "pop"),
                 ("تنتقل", Group(arr1, s2), "pop"),
                 ("المواطن", Group(arr2, s3, note_strip), "pop"),
             ],
+            place_head=False,
+            head_cue="انفرض",
             fg_motion=_s25_motion,
         )
         if getattr(self, "animate_mode", False):
@@ -977,12 +988,16 @@ class S26MarketReality(ShotScene):
             self,
             "S26",
             plate_mob,
-            None,
+            hdr,
             [
-                ("بائع", hdr, "rise"),
                 ("ياخذ", dinar_photo, "pop"),
                 ("دفع", supporting_panel, "rise"),
                 ("الاستلام", None, "none"),
+            ],
+            place_head=False,
+            head_cue="بائع",
+            fg_motion=[
+                ("float", dinar_photo, {"amp": 0.03, "freq": 1.4}),
             ],
         )
         if getattr(self, "animate_mode", False):
@@ -1098,15 +1113,17 @@ class S27SavingClaim(ShotScene):
             self,
             "S27",
             plate_mob,
-            None,
+            title_block,
             [
-                ("مية", title_block, "rise"),
                 ("وخمسين", portrait, "pop"),
                 ("مليون", Group(speaker_block, eq_strip), "rise"),
                 ("توفير", Group(rule, bullets_block), "pop"),
             ],
+            place_head=False,
+            head_cue="مية",
             fg_motion=[
-                ("pulse", neq_badge, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.2}),
+                ("pulse", save_bar, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.1}),
+                ("pulse", rev_bar, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.1, "phase": 1.2}),
             ],
         )
         if getattr(self, "animate_mode", False):
@@ -1241,13 +1258,14 @@ class S28SalesNotProfit(ShotScene):
             self,
             "S28",
             plate_mob,
-            None,
+            hdr,
             [
-                ("خمسة", hdr, "rise"),
                 ("مو", r_col, "rise"),
                 ("أرباح", Group(funnel_arr, l_col), "pop"),
                 ("صافي", None, "none"),
             ],
+            place_head=False,
+            head_cue="خمسة",
             fg_motion=[
                 ("float", gross_bar, {"amp": 0.02, "freq": 1.4}),
                 ("flow", funnel_arr, {"color": TEAL, "count": 2, "radius": 0.055, "speed": 0.65}),
@@ -1317,14 +1335,19 @@ class S29TheMath(ShotScene):
             self,
             "S29",
             plate_mob,
-            None,
+            hdr,
             [
-                ("خمسة", hdr, "rise"),
                 ("هامش", bars.rows[0], "rise"),
                 ("ضريبة", None, "none"),
                 ("الناتج", bars.rows[1], "rise"),
                 ("مليون", None, "none"),
                 ("عشرين", Group(bars.rows[2], formula_pill), "pop"),
+            ],
+            place_head=False,
+            head_cue="خمسة",
+            fg_motion=[
+                ("pulse", bars.rows[0], {"base_opacity": 0.88, "amp": 0.10, "freq": 1.8}),
+                ("pulse", formula_pill[0], {"base_opacity": 0.90, "amp": 0.08, "freq": 2.0}),
             ],
         )
         if getattr(self, "animate_mode", False):
@@ -1425,12 +1448,13 @@ class S29bImpossible840(ShotScene):
             self,
             "S29b",
             plate_mob,
-            None,
+            hdr,
             [
-                ("المستحيل", hdr, "rise"),
                 ("ثمانمية", Group(pbar, gauge), "pop"),
                 ("أقل", Group(short_callout, sub_lbl), "pop"),
             ],
+            place_head=False,
+            head_cue="المستحيل",
             fg_motion=[
                 ("float", gauge, {"amp": 0.03, "freq": 1.4}),
                 ("pulse", short_rail, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2}),

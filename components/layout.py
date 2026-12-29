@@ -57,20 +57,19 @@ SAFE_Y_TOP = SAFE_Y
 SAFE_Y_BOTTOM = -SAFE_Y
 
 _LOGO_RENDER_SIZE = 1440
-_MTIME_TOLERANCE_SEC = 2.0
 DEFAULT_SUBPROCESS_TIMEOUT = 30
 
-# Exact orbital geometry of the Champagne Gold companion Farqad beacon in assets/brand/logo_nobg.svg
-# (viewBox 0 0 1080 1080, ascending ellipse centered at (540, 540), rx=412, ry=118, tilted -26°).
+# Exact orbital geometry of the companion Farqad satellite node in assets/brand/logo_nobg.svg
+# (viewBox 0 0 1080 1080, ascending blue ellipse centered at (540, 540), rx=408, ry=148, tilted -24°).
 _LOGO_SVG_VIEWBOX = 1080.0
 _LOGO_SAT_VIEWBOX = 200.0
 _LOGO_SAT_RENDER_SIZE = 256
 _LOGO_ORBIT_CX = 540.0
 _LOGO_ORBIT_CY = 540.0
-_LOGO_ORBIT_RX = 412.0
-_LOGO_ORBIT_RY = 118.0
-_LOGO_ORBIT_ROT_RAD = math.radians(-26.0)
-_LOGO_ORBIT_START_THETA_RAD = math.radians(30.0)
+_LOGO_ORBIT_RX = 408.0
+_LOGO_ORBIT_RY = 148.0
+_LOGO_ORBIT_ROT_RAD = math.radians(-24.0)
+_LOGO_ORBIT_START_THETA_RAD = math.radians(38.0)
 _COS_ROT = math.cos(_LOGO_ORBIT_ROT_RAD)
 _SIN_ROT = math.sin(_LOGO_ORBIT_ROT_RAD)
 _LOGO_ORBIT_START_X = round(
@@ -93,11 +92,6 @@ _LOGO_ORBIT_THETA0 = math.atan2(
     (-_DX0 * _SIN_ROT + _DY0 * _COS_ROT) / _LOGO_ORBIT_RY,
     (_DX0 * _COS_ROT + _DY0 * _SIN_ROT) / _LOGO_ORBIT_RX,
 )
-
-LOGO_BACK_ARC_PNG = LOGO_CACHE_DIR / "logo_nobg_back_arc.png"
-LOGO_EMBLEM_FRONT_PNG = LOGO_CACHE_DIR / "logo_nobg_emblem_front.png"
-LOGO_SATELLITE_PNG = LOGO_CACHE_DIR / "logo_nobg_satellite.png"
-LOGO_LAYERS_META = LOGO_CACHE_DIR / "logo_nobg_layers_meta.json"
 
 
 class LayoutOverflowError(ValueError):
@@ -251,7 +245,7 @@ def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str] | None:
     """Split assets/brand/logo_nobg.svg into 3 standalone SVGs preserving all masks:
     1) back_arc_svg (rear orbit arc behind the upper compass-diamond frame)
     2) emblem_front_svg (2D flat compass-diamond emblem + primary Farqad star + front orbit arc)
-    3) satellite_svg (blue companion Farqad beacon centered in a 200x200 viewBox).
+    3) satellite_svg (companion Farqad satellite beacon centered in a 200x200 viewBox).
     """
     svg_text = sanitize_svg_markup(svg_text, reject_dtd=True)
     ET.register_namespace("", "http://www.w3.org/2000/svg")
@@ -336,39 +330,59 @@ def _atomic_write_png(img: Image.Image, dst: Path) -> Path:
 def _rasterize_logo_layers() -> dict | None:
     """Rasterize and cache the 3 aligned transparent PNG layers of assets/brand/logo_nobg.svg.
 
+    Deterministically keys all 3 layer PNGs and metadata JSON on SHA-256 of the source SVG bytes
+    plus render/viewBox parameters (zero ``st_mtime`` checks), validating ``st_size > 0`` and
+    exact ``render_size`` / ``sat_render_size`` metadata before returning a cache hit.
+
     Returns a dict with paths (`back_arc`, `emblem_front`, `satellite`) and exact
-    crop/viewBox metadata so the blue companion Farqad beacon aligns pixel-for-pixel with
+    crop/viewBox metadata so the companion Farqad satellite beacon aligns pixel-for-pixel with
     the orbital ring, or None if SVG layer rasterization is unavailable.
     """
     if not LOGO_SVG.exists():
         return None
-    svg_mtime = LOGO_SVG.stat().st_mtime
+    svg_bytes = LOGO_SVG.read_bytes()
+    cache_key = (
+        f"|{_LOGO_RENDER_SIZE}|{_LOGO_SAT_RENDER_SIZE}"
+        f"|{_LOGO_SVG_VIEWBOX}|{_LOGO_SAT_VIEWBOX}"
+    ).encode()
+    cache_digest = hashlib.sha256(svg_bytes + cache_key).hexdigest()[:16]
+
+    back_arc_png = LOGO_CACHE_DIR / f"logo_nobg_back_arc_{cache_digest}.png"
+    emb_front_png = LOGO_CACHE_DIR / f"logo_nobg_emblem_front_{cache_digest}.png"
+    sat_png = LOGO_CACHE_DIR / f"logo_nobg_satellite_{cache_digest}.png"
+    layers_meta = LOGO_CACHE_DIR / f"logo_nobg_layers_meta_{cache_digest}.json"
+
     if (
-        LOGO_BACK_ARC_PNG.exists()
-        and LOGO_EMBLEM_FRONT_PNG.exists()
-        and LOGO_SATELLITE_PNG.exists()
-        and LOGO_LAYERS_META.exists()
-        and min(
-            LOGO_BACK_ARC_PNG.stat().st_mtime,
-            LOGO_EMBLEM_FRONT_PNG.stat().st_mtime,
-            LOGO_SATELLITE_PNG.stat().st_mtime,
-            LOGO_LAYERS_META.stat().st_mtime,
-        )
-        >= svg_mtime
+        back_arc_png.is_file()
+        and back_arc_png.stat().st_size > 0
+        and emb_front_png.is_file()
+        and emb_front_png.stat().st_size > 0
+        and sat_png.is_file()
+        and sat_png.stat().st_size > 0
+        and layers_meta.is_file()
+        and layers_meta.stat().st_size > 0
     ):
         try:
-            meta = json.loads(LOGO_LAYERS_META.read_text(encoding="utf-8"))
-            if "crop_box" in meta and "render_size" in meta:
+            meta = json.loads(layers_meta.read_text(encoding="utf-8"))
+            crop_box = meta.get("crop_box") if isinstance(meta, dict) else None
+            if (
+                isinstance(meta, dict)
+                and isinstance(crop_box, list)
+                and len(crop_box) == 4
+                and all(isinstance(v, (int, float)) for v in crop_box)
+                and meta.get("render_size") == _LOGO_RENDER_SIZE
+                and meta.get("sat_render_size") == _LOGO_SAT_RENDER_SIZE
+            ):
                 return {
-                    "back_arc": LOGO_BACK_ARC_PNG,
-                    "emblem_front": LOGO_EMBLEM_FRONT_PNG,
-                    "satellite": LOGO_SATELLITE_PNG,
+                    "back_arc": back_arc_png,
+                    "emblem_front": emb_front_png,
+                    "satellite": sat_png,
                     **meta,
                 }
         except (OSError, ValueError):
             pass
 
-    layers_svg = _split_logo_svg_layers(LOGO_SVG.read_text(encoding="utf-8"))
+    layers_svg = _split_logo_svg_layers(svg_bytes.decode("utf-8"))
     if layers_svg is None:
         return None
     back_svg, emb_svg, sat_svg = layers_svg
@@ -418,27 +432,28 @@ def _rasterize_logo_layers() -> dict | None:
             render_w = full_rgba.width
 
         with safe_open_image(back_raw) as im_b:
-            _atomic_write_png(im_b.convert("RGBA").crop((x0, y0, x1, y1)), LOGO_BACK_ARC_PNG)
+            _atomic_write_png(im_b.convert("RGBA").crop((x0, y0, x1, y1)), back_arc_png)
         with safe_open_image(emb_raw) as im_e:
-            _atomic_write_png(im_e.convert("RGBA").crop((x0, y0, x1, y1)), LOGO_EMBLEM_FRONT_PNG)
+            _atomic_write_png(im_e.convert("RGBA").crop((x0, y0, x1, y1)), emb_front_png)
         with safe_open_image(sat_raw) as im_s:
-            _atomic_write_png(im_s.convert("RGBA"), LOGO_SATELLITE_PNG)
+            _atomic_write_png(im_s.convert("RGBA"), sat_png)
 
         meta = {
             "crop_box": [x0, y0, x1, y1],
             "render_size": render_w,
+            "sat_render_size": _LOGO_SAT_RENDER_SIZE,
             "svg_viewbox": _LOGO_SVG_VIEWBOX,
             "sat_viewbox": _LOGO_SAT_VIEWBOX,
         }
         meta_tmp = _tmp_file("._logo_meta.", ".json")
         meta_tmp.write_text(json.dumps(meta), encoding="utf-8")
-        os.replace(meta_tmp, LOGO_LAYERS_META)
+        os.replace(meta_tmp, layers_meta)
         tmp_files.remove(meta_tmp)
 
         return {
-            "back_arc": LOGO_BACK_ARC_PNG,
-            "emblem_front": LOGO_EMBLEM_FRONT_PNG,
-            "satellite": LOGO_SATELLITE_PNG,
+            "back_arc": back_arc_png,
+            "emblem_front": emb_front_png,
+            "satellite": sat_png,
             **meta,
         }
     except Exception:
@@ -470,7 +485,7 @@ def _attach_logo_satellite_orbit(
     *,
     period: float = _LOGO_ORBIT_PERIOD_SEC,
 ):
-    """Attach a continuous occluded elliptical orbital updater to the channel logo's blue Farqad beacon."""
+    """Attach a continuous occluded elliptical orbital updater to the channel logo's companion Farqad beacon."""
     crop_box = meta["crop_box"]
     render_size = float(meta["render_size"])
     svg_viewbox = float(meta.get("svg_viewbox", _LOGO_SVG_VIEWBOX))
@@ -521,8 +536,8 @@ def _attach_logo_satellite_orbit(
 def header(chip_text=None, *, animated: bool = True):
     """Persistent top-left channel logo (width 1.32, z_index 1000) from assets/brand/logo_nobg.svg.
 
-    Renders the 2D flat Compass-Diamond emblem with a continuously orbiting blue companion
-    Farqad beacon along its tilted elliptical ring (passing in front on the front arc and
+    Renders the 2D flat Compass-Diamond emblem with a continuously orbiting gold companion
+    Farqad beacon along its tilted violet elliptical ring (passing in front on the front arc and
     behind the upper compass frame on the back arc). Never placed on thumbnails; `chip_text`
     is accepted and ignored for compatibility.
     """
@@ -751,9 +766,19 @@ def reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
         else:
             text_parts.sort(key=lambda m: -float(m.get_y()))
 
+    from components.arabic import get_active_word_timestamps, resolve_word_timestamps_for_text
+
+    active_asr = get_active_word_timestamps()
     total_rt = max(0.2, float(run_time))
     if len(text_parts) == 1:
-        anims = [write_rtl(text_parts[0], word_timestamps=word_timestamps, total_duration=total_rt)]
+        child = text_parts[0]
+        child_ts = word_timestamps
+        if active_asr:
+            child_src = getattr(child, "source_text", None) or getattr(child, "text", None)
+            asr_matched = resolve_word_timestamps_for_text(child_src)
+            if asr_matched:
+                child_ts = asr_matched
+        anims = [write_rtl(child, word_timestamps=child_ts, total_duration=total_rt)]
         for acc in accent_parts:
             anims.append(pop_in(acc))
         _play_with_drift(*anims, rt=total_rt)
@@ -766,7 +791,10 @@ def reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
     total_w = float(sum(weights))
     allocated = [total_rt * (w / total_w) for w in weights]
     for idx, (child, child_rt) in enumerate(zip(text_parts, allocated)):
-        child_ts = word_timestamps if (idx == 0 and word_timestamps is not None and len(text_parts) == 1) else None
+        child_ts = None
+        if active_asr:
+            child_src = getattr(child, "source_text", None) or getattr(child, "text", None)
+            child_ts = resolve_word_timestamps_for_text(child_src)
         anims = [write_rtl(child, word_timestamps=child_ts, total_duration=child_rt)]
         if idx == 0 and accent_parts:
             for acc in accent_parts:

@@ -324,13 +324,14 @@ class S09IraqPass(ShotScene):
             self,
             "S09",
             plate_mob,
-            None,
+            hdr,
             [
-                ("الاستعداد", hdr, "rise"),
                 ("لإطلاقه", phone, "zoom"),
                 ("تطبيق", context, "rise"),
                 ("خدمات", no_date_pill, "pop"),
             ],
+            place_head=False,
+            head_cue="الاستعداد",
             fg_motion=[
                 ("float", phone, {"amp": 0.04, "freq": 1.4}),
                 ("orbit", phone.scan_arc, {"rate": 0.65}),
@@ -529,11 +530,17 @@ class S10UrExisting(ShotScene):
             self,
             "S10",
             plate_mob,
-            None,
+            hdr,
             [
-                ("وقبله", Group(hdr, diagram.browser), "rise"),
+                ("وقبله", diagram.browser, "rise"),
                 ("بوابة", Group(diagram.arrow_top, diagram.arrow_bot, diagram.packet_dot, diagram.target_node), "pop"),
                 ("أور", context, "rise"),
+            ],
+            place_head=False,
+            head_cue="وقبله",
+            fg_motion=[
+                ("flow", diagram.arrow_top, {"color": TEAL, "count": 2, "radius": 0.05, "speed": 0.55}),
+                ("pulse", diagram.packet_dot, {"base_opacity": 0.85, "amp": 0.14, "freq": 2.2}),
             ],
         )
         if getattr(self, "animate_mode", False):
@@ -633,10 +640,16 @@ class S11Counting(ShotScene):
             self,
             "S11",
             plate_mob,
-            None,
+            hdr,
             [
-                ("إلكترونية", Group(hdr, callout), "pop"),
-                ("ورقية", Group(chart.rows[0], chart.rows[1]), "growx"),
+                ("إلكترونية", chart.rows[0], "growx"),
+                ("ورقية", Group(chart.rows[1], callout), "pop"),
+            ],
+            place_head=False,
+            head_cue="إلكترونية",
+            fg_motion=[
+                ("pulse", chart.rows[0], {"base_opacity": 0.88, "amp": 0.10, "freq": 1.8}),
+                ("pulse", chart.rows[1], {"base_opacity": 0.86, "amp": 0.10, "freq": 1.8, "phase": 1.2}),
             ],
         )
         if getattr(self, "animate_mode", False):
@@ -742,12 +755,16 @@ class S12Total1048(ShotScene):
             self,
             "S12",
             plate_mob,
-            None,
+            hdr,
             [
-                ("نيسان", hdr, "rise"),
                 ("ألف", Group(k_tot, elec_grp), "growx"),
                 ("خدماتها", Group(paper_grp, k_el, k_pa), "growx"),
                 ("اليوم", caveat_bar, "pop"),
+            ],
+            place_head=False,
+            head_cue="نيسان",
+            fg_motion=[
+                ("pulse", meter, {"base_opacity": 0.90, "amp": 0.08, "freq": 2.0}),
             ],
         )
         if getattr(self, "animate_mode", False):
@@ -868,14 +885,15 @@ class S13SameName(ShotScene):
             self,
             "S13",
             plate_mob,
-            None,
+            hdr,
             [
-                ("الاسم", hdr, "rise"),
                 ("نفسه", Group(phone_2026, notes_2026), "rise"),
                 ("انستعمل", Group(phone_2021, beam_r, beam_l, hub), "stamp"),
                 ("كورونا", notes_2021, "rise"),
                 ("شهاداتها", None, "none"),
             ],
+            place_head=False,
+            head_cue="الاسم",
             fg_motion=_s13_motion,
         )
         if getattr(self, "animate_mode", False):
@@ -1059,14 +1077,15 @@ class S14UnifyOrRepeat(ShotScene):
             self,
             "S14",
             plate_mob,
-            None,
+            hdr,
             [
-                ("فالاختبار", hdr, "rise"),
                 ("عراق", diagram.right_panel, "rise"),
                 ("يوحّد", None, "none"),
                 ("لو", Group(diagram.divider, diagram.left_panel), "pop"),
                 ("يكررها", None, "none"),
             ],
+            place_head=False,
+            head_cue="فالاختبار",
             fg_motion=[
                 ("float", diagram.right_phone, {"amp": 0.03, "freq": 1.5}),
                 ("flow", diagram.merge_arrows[0], {"color": TEAL, "count": 2, "radius": 0.05, "speed": 0.65}),
@@ -1283,14 +1302,15 @@ class S15ZeroCash(ShotScene):
             self,
             "S15",
             plate_mob,
-            None,
+            hdr,
             [
-                ("الهدف", hdr, "rise"),
                 ("صفر", pos_vis.terminal, "pop"),
                 ("نقد", pos_vis.card_unit, "from"),
                 ("بالحرف", context, "rise"),
                 ("تقليل", None, "none"),
             ],
+            place_head=False,
+            head_cue="الهدف",
             fg_motion=[
                 ("float", pos_vis.card, {"amp": 0.04, "freq": 1.6}),
                 ("pulse", pos_vis.waves, {"base_opacity": 0.78, "amp": 0.20, "freq": 2.2}),
@@ -1408,14 +1428,15 @@ class S16DigitalDinar(ShotScene):
             self,
             "S16",
             plate_mob,
-            None,
+            title_block,
             [
-                ("تقني", title_block, "rise"),
                 ("الدينار", Group(speaker_block, cbi_node), "rise"),
                 ("الإلكتروني", portrait, "pop"),
                 ("البنك", Group(ledger_arrow, min_node), "pop"),
                 ("المركزي", takeaway, "rise"),
             ],
+            place_head=False,
+            head_cue="تقني",
             fg_motion=[
                 ("flow", ledger_arrow, {"color": GOLD, "count": 2, "radius": 0.05, "speed": 0.65}),
             ],
@@ -1499,15 +1520,20 @@ class S17Cash94(ShotScene):
             self,
             "S17",
             plate_mob,
-            None,
+            hdr,
             [
-                ("أيلول", hdr, "rise"),
                 ("حوالي", gauge, "pop"),
                 ("أربعة", bars.rows[0], "growx"),
                 ("وتسعين", bars.rows[1], "growx"),
                 ("العملة", cash_icons, "pop"),
                 ("المصدرة", None, "none"),
                 ("التداول", caveat, "pop"),
+            ],
+            place_head=False,
+            head_cue="أيلول",
+            fg_motion=[
+                ("float", gauge, {"amp": 0.03, "freq": 1.4}),
+                ("pulse", cash_icons, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0}),
             ],
         )
         if getattr(self, "animate_mode", False):
