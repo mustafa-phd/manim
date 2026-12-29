@@ -741,7 +741,7 @@ class S62NameShrunk(ShotScene):
     """Official Parliament Decree Sheet vs Website Browser Mockup with Animated Redaction & Stamp."""
 
     def construct(self):
-        p = plate("s62_ministry_name_shrunk.jpg", darken=0.40, tint=0.50)
+        p = plate("s62_ministry_name_shrunk.jpg", darken=0.26, tint=0.50)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الاسم المختفي بالواجهة",
@@ -750,15 +750,15 @@ class S62NameShrunk(ShotScene):
         )
 
         # RIGHT: Official Parliament Decree Column (boxless with gold accent rule)
-        r_head = ar_title("قرار البرلمان", size=38, color=GOLD, max_width=4.6, alignment="RIGHT", strict_single_line=True)
+        r_head = ar_title("قرار البرلمان", size=38, color=C.GOLD_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
         r_l1 = ar_title("الاقتصاد الرقمي", size=38, color=CREAM, max_width=5.30, alignment="RIGHT", strict_single_line=True)
-        r_l2 = ar_title("والعلوم والتكنولوجيا", size=38, color=TEAL, max_width=5.30, alignment="RIGHT", strict_single_line=True)
+        r_l2 = ar_title("والعلوم والتكنولوجيا", size=38, color="#8DF9EA", max_width=5.30, alignment="RIGHT", strict_single_line=True)
         r_inner = rtl_stack(r_head, divider(color=GOLD, width=4.6, stroke_width=2.2, opacity=0.65), r_l1, r_l2, buff=0.26, aligned_edge=RIGHT)
         r_sheet = _accent_bar(r_inner.height + 0.24, GOLD, stroke_width=5.0)
         decree_doc = rtl_row(r_sheet, r_inner, buff=0.18)
 
         # LEFT: Ministry Website Column (boxless with coral accent rule, redacted underline & stamp)
-        l_head = ar_title("الموقع الرسمي", size=38, color=CORAL, max_width=4.6, alignment="RIGHT", strict_single_line=True)
+        l_head = ar_title("الموقع الرسمي", size=38, color="#FFD6DE", max_width=4.6, alignment="RIGHT", strict_single_line=True)
         l_l1 = ar_title("الاقتصاد الرقمي", size=38, color=CREAM, max_width=5.30, alignment="RIGHT", strict_single_line=True)
         l_dropped = ar_title("والعلوم والتكنولوجيا", size=38, color=SOFT, max_width=5.30, alignment="RIGHT", strict_single_line=True)
         redact_bar = Line(
@@ -766,9 +766,9 @@ class S62NameShrunk(ShotScene):
             l_dropped.get_right(),
             color=CORAL,
             stroke_width=4.5,
-        ).next_to(l_dropped, DOWN, buff=0.08)
+        ).next_to(l_dropped, DOWN, buff=0.24)
         l_dropped_grp = VGroup(l_dropped, redact_bar)
-        stamp_lbl = ar_title("بدون العلوم", size=38, color=CORAL, max_width=3.6, alignment="CENTER", strict_single_line=True)
+        stamp_lbl = ar_title("بدون العلوم", size=38, color=CREAM, max_width=3.6, alignment="CENTER", strict_single_line=True)
         stamp_box = RoundedRectangle(
             corner_radius=0.10, width=stamp_lbl.width + 0.44, height=stamp_lbl.height + 0.24,
             fill_color=PANEL_ALT, fill_opacity=0.95, stroke_color=CORAL, stroke_width=3.0,
@@ -776,12 +776,12 @@ class S62NameShrunk(ShotScene):
         stamp_lbl.match_x(stamp_box).match_y(stamp_box)
         stamp = VGroup(stamp_box, stamp_lbl)
 
-        l_inner = rtl_stack(l_head, divider(color=CORAL, width=4.6, stroke_width=2.2, opacity=0.65), l_l1, l_dropped_grp, stamp, buff=0.18, aligned_edge=RIGHT)
+        l_inner = rtl_stack(l_head, divider(color=CORAL, width=4.6, stroke_width=2.2, opacity=0.65), l_l1, l_dropped_grp, stamp, buff=0.22, aligned_edge=RIGHT)
         l_sheet = _accent_bar(l_inner.height + 0.24, CORAL, stroke_width=5.0)
         browser_doc = rtl_row(l_sheet, l_inner, buff=0.18)
 
         comp = rtl_row(decree_doc, browser_doc, buff=0.45, aligned_edge=UP)
-        grid.place_in_body(comp, header_mob=hdr, gap=0.60)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.52)
 
         def go(scene):
             scene.play(

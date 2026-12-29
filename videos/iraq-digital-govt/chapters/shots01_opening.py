@@ -25,13 +25,13 @@ from __future__ import annotations
 
 import math
 from functools import partial
-from pathlib import Path
 
 from episode_facts import CABINET_DECISION_AR, GTMI_IRAQ_SCORE
 from manim import (
     DEGREES,
     DOWN,
     LEFT,
+    ORIGIN,
     PI,
     RIGHT,
     UP,
@@ -47,17 +47,16 @@ from manim import (
     Group,
     GrowFromCenter,
     GrowFromEdge,
-    ImageMobject,
     Indicate,
     LaggedStart,
     Line,
     Polygon,
     Prism,
+    Rectangle,
     RegularPolygon,
     Rotate,
     RoundedRectangle,
     ShowPassingFlash,
-    SurroundingRectangle,
     UpdateFromAlphaFunc,
     VGroup,
     Wiggle,
@@ -71,24 +70,23 @@ from chapters._helpers import (
     chapter_plate,
     cue_word_timestamps,
     framed_portrait_clean,
-    icon_label_block,
     kpi_row_rtl,
     lock_2d_hud,
     rtl_grid,
+    rtl_row,
     rtl_stack,
 )
 from components import ShotScene
 from components.arabic import _ar_single_line, pop_in
-from components.badges import build_inline_metric_unit, divider, fit_arabic_text
+from components.badges import build_inline_metric_unit, divider, fit_arabic_text, paired_icon_height
 from components.charts import animate_speedometer_gauge, speedometer_gauge
+from components.layout import direct_icon
 from components.shot_helpers import cine, kb_wait
 from components.tokens import C, SAFE_CONTENT_WIDTH, text_color as _text_color, ui_color as _ui_color
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, ensure_logo, store_shot
 
 _plate = partial(chapter_plate, engine=None)
 _ROOT_PLATES = ChapterPlateEngine("", cache_subdir="graded", center_mode=False)
-_REPO_ROOT = Path(__file__).resolve().parents[3]
-_MINISTRY_EMBLEM_PATH = _REPO_ROOT / "assets" / "emblems" / "modeg-icon.jpg"
 
 
 def _portrait_ar_line(
@@ -149,94 +147,97 @@ def _portrait_points(
 
 
 def _ministry_governance_hub(height: float = 2.80):
-    """Multi-layered animated digital-governance hub anchored to the official MODEG emblem:
-    beveled emblem medallion, concentric rotating orbital rings, 4 radiating data conduits
-    with terminal nodes, and a 3-tier Mesopotamian institutional plinth."""
-    img = ImageMobject(str(_MINISTRY_EMBLEM_PATH))
-    img.scale_to_fit_height(height * 0.56)
-    inner_frame = SurroundingRectangle(
-        img,
-        buff=0.04,
-        color=GOLD,
-        stroke_width=5.5,
-        corner_radius=0.14,
+    """Crisp, uncircled institutional digital-governance centerpiece for وزارة الاقتصاد الرقمي:
+    beveled dark-indigo architectural plaque with vector ministry crest, orthogonal data
+    conduits with square terminal pads, and a 3-tier unstroked 3D Mesopotamian plinth."""
+    plaque_w = 2.85
+    plaque_h = 2.05
+    inner_frame = RoundedRectangle(
+        width=plaque_w,
+        height=plaque_h,
+        corner_radius=0.20,
+        fill_color=C.SURFACE_DEEP,
+        fill_opacity=0.96,
+        stroke_color=GOLD,
+        stroke_width=3.6,
     )
-    medallion = Group(img, inner_frame)
+    top_bar = Rectangle(
+        width=plaque_w - 0.50,
+        height=0.07,
+        fill_color=TEAL,
+        fill_opacity=0.92,
+        stroke_width=0,
+    )
+    crest_ic = direct_icon("building-fill", GOLD, height=0.72, bg=C.SURFACE_DEEP)
+    pin_l = VGroup(
+        Line([0.0, 0.14, 0.0], [-0.34, 0.14, 0.0], color=TEAL, stroke_width=2.6),
+        Line([0.0, -0.14, 0.0], [-0.24, -0.14, 0.0], color=GOLD, stroke_width=2.6),
+    )
+    pin_r = VGroup(
+        Line([0.0, 0.14, 0.0], [0.34, 0.14, 0.0], color=TEAL, stroke_width=2.6),
+        Line([0.0, -0.14, 0.0], [0.24, -0.14, 0.0], color=GOLD, stroke_width=2.6),
+    )
+    crest_row = Group(pin_l, crest_ic, pin_r).arrange(RIGHT, buff=0.12)
+    ministry_lbl = fit_arabic_text(
+        "العراق",
+        max_width=plaque_w - 0.36,
+        size=38,
+        color=C.GOLD_LIGHT,
+        bg=C.SURFACE_DEEP,
+        max_lines=1,
+        aligned_edge=RIGHT,
+        strict_single_line=True,
+    )
+    plaque_content = Group(top_bar, crest_row, ministry_lbl).arrange(DOWN, buff=0.18)
+    plaque_content.next_to(inner_frame, ORIGIN, buff=0)
+    medallion = Group(inner_frame, plaque_content)
 
-    r_inner = max(float(inner_frame.width), float(inner_frame.height)) * 0.58
-    r_outer = r_inner + 0.18
-    inner_ring = Circle(
-        radius=r_inner,
-        color=TEAL,
-        stroke_width=3.0,
-        stroke_opacity=0.88,
-    )
-    outer_ring = DashedVMobject(
-        Circle(radius=r_outer, color=GOLD, stroke_width=2.6, stroke_opacity=0.85),
-        num_dashes=22,
-        dashed_ratio=0.55,
-    )
-    arc_top = Arc(
-        radius=r_outer + 0.09,
-        start_angle=PI * 0.12,
-        angle=PI * 0.76,
-        color=SKY,
-        stroke_width=2.8,
-        stroke_opacity=0.82,
-    )
-    arc_bot = Arc(
-        radius=r_outer + 0.09,
-        start_angle=-PI * 0.88,
-        angle=PI * 0.76,
-        color=GOLD,
-        stroke_width=2.8,
-        stroke_opacity=0.82,
-    )
-    rings = VGroup(inner_ring, outer_ring, arc_top, arc_bot)
-    rings.lint_ignore = True
-
+    # Orthogonal right-angle data conduits with square terminal pads (strictly uncircled)
     conduits = VGroup()
     nodes = VGroup()
+    half_w = plaque_w * 0.50
+    half_h = plaque_h * 0.50
     for sx, sy, col in (
         (1.0, 1.0, GOLD),
         (-1.0, 1.0, TEAL),
         (1.0, -1.0, TEAL),
         (-1.0, -1.0, SKY),
     ):
-        p0 = [sx * r_inner * 0.72, sy * r_inner * 0.72, 0.0]
-        p1 = [sx * (r_outer + 0.15), sy * (r_outer + 0.15), 0.0]
-        p2 = [sx * (r_outer + 0.28), sy * (r_outer + 0.15), 0.0]
-        seg_diag = Line(p0, p1, color=col, stroke_width=2.6, stroke_opacity=0.90)
-        seg_flat = Line(p1, p2, color=col, stroke_width=2.6, stroke_opacity=0.90)
-        node_outer = Circle(
-            radius=0.085,
+        p0 = [sx * half_w, sy * (half_h * 0.55), 0.0]
+        p1 = [sx * (half_w + 0.18), sy * (half_h * 0.55), 0.0]
+        p2 = [sx * (half_w + 0.18), sy * (half_h + 0.16), 0.0]
+        seg1 = Line(p0, p1, color=col, stroke_width=2.8, stroke_opacity=0.90)
+        seg2 = Line(p1, p2, color=col, stroke_width=2.8, stroke_opacity=0.90)
+        pad = RoundedRectangle(
+            width=0.15,
+            height=0.15,
+            corner_radius=0.03,
             color=col,
             fill_color=C.SURFACE_ELEVATED,
             fill_opacity=0.96,
             stroke_width=2.4,
-        ).next_to(seg_flat, RIGHT if sx > 0 else LEFT, buff=0.0)
-        node_core = Dot(point=node_outer.get_center(), radius=0.04, color=col)
-        conduits.add(VGroup(seg_diag, seg_flat))
-        nodes.add(VGroup(node_outer, node_core))
+        ).next_to(seg2, UP if sy > 0 else DOWN, buff=0.0)
+        conduits.add(VGroup(seg1, seg2))
+        nodes.add(pad)
 
     conduits.lint_ignore = True
     nodes.lint_ignore = True
 
     # Native 3D 3-tier stepped Mesopotamian architectural plinth + sovereign cylinder core
     tier1 = Prism(
-        dimensions=[r_outer * 1.15, 0.16, 0.44],
+        dimensions=[plaque_w * 0.58, 0.16, 0.44],
         fill_color=TEAL,
         fill_opacity=0.92,
         stroke_width=0,
     )
     tier2 = Prism(
-        dimensions=[r_outer * 1.55, 0.18, 0.56],
+        dimensions=[plaque_w * 0.78, 0.18, 0.56],
         fill_color=GOLD,
         fill_opacity=0.94,
         stroke_width=0,
     )
     tier3 = Prism(
-        dimensions=[r_outer * 1.95, 0.20, 0.70],
+        dimensions=[plaque_w * 0.98, 0.20, 0.70],
         fill_color=C.SURFACE_ELEVATED,
         fill_opacity=0.96,
         stroke_width=0,
@@ -253,15 +254,13 @@ def _ministry_governance_hub(height: float = 2.80):
     plinth = VGroup(core_cyl, tier1, tier2, tier3).arrange(DOWN, buff=0.03)
     plinth.rotate(20 * DEGREES, axis=RIGHT)
     plinth.rotate(-14 * DEGREES, axis=UP)
-    orbit_core = Group(rings, conduits, nodes, medallion)
-    plinth.next_to(orbit_core, DOWN, buff=0.12)
+    centerpiece = Group(conduits, nodes, medallion)
+    plinth.next_to(centerpiece, DOWN, buff=0.18)
 
-    hub = Group(orbit_core, plinth)
+    hub = Group(centerpiece, plinth)
     hub.medallion = medallion
     hub.inner_frame = inner_frame
-    hub.inner_ring = inner_ring
-    hub.outer_ring = outer_ring
-    hub.arcs = VGroup(arc_top, arc_bot)
+    hub.crest = crest_ic
     hub.conduits = conduits
     hub.nodes = nodes
     hub.plinth = plinth
@@ -697,9 +696,6 @@ class S01Hook(ShotScene):
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
                 GrowFromCenter(hub.medallion),
-                Create(hub.inner_ring),
-                Create(hub.outer_ring),
-                Create(hub.arcs),
                 LaggedStart(*[GrowFromEdge(t, DOWN) for t in hub.plinth], lag_ratio=0.15),
                 pop_in(ministry_name, shift=UP * 0.14),
                 Create(rule),
@@ -708,12 +704,11 @@ class S01Hook(ShotScene):
                 rate_func=ease_out_cubic,
             )
 
-            # Live data conduits trace outward while orbital rings rotate
+            # Live data conduits trace outward to square terminal pads
             scene.play(
                 LaggedStart(*[Create(c) for c in hub.conduits], lag_ratio=0.14),
                 LaggedStart(*[GrowFromCenter(n) for n in hub.nodes], lag_ratio=0.14),
-                Rotate(hub.outer_ring, angle=PI / 4, rate_func=linear),
-                Rotate(hub.arcs, angle=-PI / 5, rate_func=linear),
+                Indicate(hub.crest, scale_factor=1.10, color=GOLD),
                 run_time=0.65,
             )
 
@@ -728,7 +723,6 @@ class S01Hook(ShotScene):
                 GrowFromEdge(progress_bar.left_fill, RIGHT),
                 GrowFromCenter(progress_bar.fulcrum),
                 LaggedStart(*[ShowPassingFlash(c.copy().set_color(C.CREAM), time_width=0.45) for c in hub.conduits], lag_ratio=0.12),
-                Rotate(hub.outer_ring, angle=PI / 4, rate_func=linear),
                 run_time=rt,
                 rate_func=ease_out_cubic,
             )
@@ -745,8 +739,6 @@ class S01Hook(ShotScene):
                 Flash(progress_bar.fulcrum.get_center(), color=GOLD, line_length=0.22, num_lines=10),
                 ShowPassingFlash(hub.inner_frame.copy().set_color(C.CREAM), time_width=0.45),
                 Rotate(hub.plinth, angle=PI / 6, axis=UP, rate_func=linear),
-                Rotate(hub.outer_ring, angle=PI / 4, rate_func=linear),
-                Rotate(hub.arcs, angle=-PI / 6, rate_func=linear),
                 plate.animate.scale(1.02),
                 run_time=loop_rt,
                 rate_func=ease_out_cubic,
@@ -754,7 +746,6 @@ class S01Hook(ShotScene):
             scene.play(
                 Indicate(vision_line, scale_factor=1.04, color=GOLD),
                 LaggedStart(*[Indicate(n, scale_factor=1.22, color=C.CREAM) for n in hub.nodes], lag_ratio=0.10),
-                Rotate(hub.outer_ring, angle=PI / 6, rate_func=linear),
                 run_time=0.55,
             )
             lock_2d_hud(scene, *chunks)
@@ -1681,9 +1672,34 @@ class S07NameShrink(ShotScene):
 
 
 class S08PaperMaze(ShotScene):
-    """Uncluttered zero-box 4-goal summary with swapped pairs
-    ('تطبيق موحد' -> 'عراق باس', 'إيرادات جديدة' -> 'بعد النفط') and
-    atomic 1.33x styled icons on the same horizontal line within 80% safe width."""
+    """Uncluttered 4-goal summary pairing عراق باس with its crisp uncircled biometric
+    digital-ID emblem and aligning all 4 icon-label rows atomically on a single horizontal
+    line at 1.33x text height within 80% safe width."""
+
+    @staticmethod
+    def _iraq_pass_emblem(target_h: float) -> Group:
+        """High-resolution uncircled Iraq Pass digital-ID mark (rounded dark-teal ID card
+        with gold biometric fingerprint emblem and status bar)."""
+        card = RoundedRectangle(
+            width=target_h * 1.06,
+            height=target_h,
+            corner_radius=0.12,
+            fill_color="#0D2B38",
+            fill_opacity=0.98,
+            stroke_color=TEAL,
+            stroke_width=2.8,
+        )
+        fp = direct_icon("fingerprint", GOLD, height=target_h * 0.62, bg="#0D2B38")
+        bar = Rectangle(
+            width=target_h * 0.56,
+            height=0.055,
+            fill_color=TEAL,
+            fill_opacity=0.95,
+            stroke_width=0,
+        )
+        inner_mark = Group(fp, bar).arrange(DOWN, buff=0.05)
+        inner_mark.next_to(card, ORIGIN, buff=0)
+        return Group(card, inner_mark)
 
     def build(self):
         plate = _plate("ch08_10/archive_shelves.jpg", darken=0.40, tint=0.32)
@@ -1694,54 +1710,31 @@ class S08PaperMaze(ShotScene):
             title_size=52,
         )
 
-        g1 = icon_label_block(
-            "تطبيق موحد",
-            subtitle="عراق باس",
-            accent=TEAL,
-            icon_name="phone-fill",
-            max_width=5.30,
-            title_size=44,
-            sub_size=38,
-            with_badge=False,
-        )
-        g2 = icon_label_block(
-            "إيرادات جديدة",
-            subtitle="بعد النفط",
-            accent=CORAL,
-            icon_name="cash-stack",
-            max_width=5.30,
-            title_size=44,
-            sub_size=38,
-            with_badge=False,
-        )
-        g3 = icon_label_block(
-            "تقليل الكاش",
-            subtitle="صفر نقد",
-            accent=GOLD,
-            icon_name="wallet-fill",
-            max_width=5.30,
-            title_size=44,
-            sub_size=38,
-            with_badge=False,
-        )
-        g4 = icon_label_block(
-            "توطين البيانات",
-            subtitle="السحابة",
-            accent=SKY,
-            icon_name="cloud-fill",
-            max_width=5.30,
-            title_size=44,
-            sub_size=38,
-            with_badge=False,
-        )
-        grid.grid_2x2(
-            [g1, g2, g3, g4],
-            h_buff=0.70,
-            v_buff=0.52,
-            header_mob=hdr,
-            gap=0.28,
-            equalize_heights=False,
-        )
+        def _atomic_row(text: str, accent: str, icon_name: str | None = None, *, is_iraq_pass: bool = False) -> Group:
+            lbl = fit_arabic_text(
+                text,
+                max_width=9.60,
+                size=44,
+                color=C.CREAM,
+                bg=C.BG,
+                max_lines=1,
+                aligned_edge=RIGHT,
+                strict_single_line=True,
+            )
+            ic_h = paired_icon_height(lbl, min_height=0.58, max_height=0.84)
+            if is_iraq_pass:
+                ic = self._iraq_pass_emblem(ic_h)
+            else:
+                ic = direct_icon(icon_name or "check-square-fill", accent, height=ic_h, bg=C.BG)
+            return rtl_row(ic, lbl, buff=0.32)
+
+        g1 = _atomic_row("عراق باس — تطبيق موحد للخدمات", TEAL, is_iraq_pass=True)
+        g2 = _atomic_row("إيرادات جديدة خارج النفط", CORAL, "cash-stack")
+        g3 = _atomic_row("تقليل الكاش نحو صفر نقد", GOLD, "wallet-fill")
+        g4 = _atomic_row("توطين البيانات في السحابة", SKY, "cloud-fill")
+
+        rows_stack = rtl_stack(g1, g2, g3, g4, buff=0.42, aligned_edge=RIGHT)
+        grid.place_in_body(rows_stack, header_mob=hdr, gap=0.44)
         return plate, hdr, (g1, g2, g3, g4)
 
     def construct(self):

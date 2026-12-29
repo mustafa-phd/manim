@@ -68,6 +68,7 @@ from components.layout import (
     attach_scan_line as _ch07_attach_scan_line,
     attach_spin as _ch07_attach_spin,
     bullet_line as _ch07_bullet_line,
+    direct_icon as _ch07_direct_icon,
     hairline as _ch07_hairline,
     layout_portrait_shot as _ch07_layout_portrait_shot,
     orbital_telemetry_ring as _ch07_orbital_telemetry_ring,
@@ -889,11 +890,68 @@ class S53PostsBeforeBudget(ShotScene):
         )
 
 
+def _ch07_clean_phone(
+    *,
+    accent: str,
+    badge_text: str,
+    title_text: str,
+    sub_text: str,
+    icon_name: str,
+    width: float = 2.24,
+    height: float = 3.35,
+) -> Group:
+    """Crisp native Manim vector smartphone screen with zero garbled micro-text and zero circular icons."""
+    bezel = RoundedRectangle(
+        corner_radius=0.28,
+        width=width,
+        height=height,
+        fill_color=C.SURFACE_DEEP,
+        fill_opacity=0.98,
+        stroke_color=accent,
+        stroke_width=3.2,
+    )
+    screen = RoundedRectangle(
+        corner_radius=0.20,
+        width=width - 0.18,
+        height=height - 0.22,
+        fill_color=C.BG_DEEP,
+        fill_opacity=0.98,
+        stroke_color=C.BORDER,
+        stroke_width=1.4,
+    )
+    notch = RoundedRectangle(
+        corner_radius=0.05,
+        width=width * 0.34,
+        height=0.09,
+        fill_color=C.SURFACE_DEEP,
+        fill_opacity=1.0,
+        stroke_color=C.BORDER,
+        stroke_width=1.0,
+    ).align_to(screen, UP)
+    ic = _ch07_direct_icon(icon_name, accent, height=0.58, bg=C.BG_DEEP)
+    metric = bignum(badge_text, size=36, color=accent, bg=C.BG_DEEP)
+    ttl = _ch07_ar_scaled(title_text, size=24, color=CREAM, max_width=width - 0.34, alignment="CENTER")
+    sub = _ch07_ar_scaled(sub_text, size=22, color=C.TEXT_SOFT, max_width=width - 0.34, alignment="CENTER")
+    home_bar = RoundedRectangle(
+        corner_radius=0.03,
+        width=width * 0.36,
+        height=0.055,
+        fill_color=C.BORDER,
+        fill_opacity=0.85,
+        stroke_width=0,
+    )
+    inner = Group(ic, metric, ttl, sub, home_bar).arrange(DOWN, buff=0.15)
+    inner.next_to(notch, DOWN, buff=0.14)
+    phone = Group(bezel, screen, notch, inner)
+    phone.lint_ignore = True
+    return phone
+
+
 # ------------------------------------------------------------------ S53B
 
 
 class S53BBudgetTax10(ShotScene):
-    """Commanding 2:3 Marsoumi portrait on RIGHT + Realistic 3D Smartphone Hardware Mockup & 10% tax."""
+    """Commanding 2:3 Marsoumi portrait on RIGHT + Crisp Native Manim Smartphone Screen & 10% tax."""
 
     def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
         return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
@@ -902,17 +960,17 @@ class S53BBudgetTax10(ShotScene):
         plate_mob = CH05_PLATES.plate2(
             "filecabinets.jpg",
             focus=(0.5, 0.45),
-            darken=0.56,
-            tint=0.36,
-            sat=0.78,
-            blur=2.2,
+            darken=0.32,
+            tint=0.42,
+            sat=0.72,
+            blur=2.4,
             scrims=(
-                ("top", 0.86, 0.48),
-                ("bottom", 0.88, 0.50),
-                ("left", 0.82, 0.56),
-                ("right", 0.78, 0.52),
+                ("top", 0.90, 0.50),
+                ("bottom", 0.90, 0.52),
+                ("left", 0.88, 0.58),
+                ("right", 0.84, 0.54),
             ),
-            glow=(0.5, 0.42, (240, 180, 41), 24),
+            glow=(0.5, 0.42, (240, 180, 41), 6),
         )
         grid = rtl_grid()
 
@@ -922,31 +980,30 @@ class S53BBudgetTax10(ShotScene):
             height=5.40,
             border=GOLD,
             border_width=10,
-            focus=(0.5, 0.20),
+            focus=(0.50, 0.26),
         )
 
         title_mob = _ch07_ar_scaled("ضريبة النقال والإنترنت", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
-        speaker_name = _ch07_ar_scaled("نبيل المرسومي — خبير اقتصادي", size=26, color=GOLD, max_width=7.1, alignment="RIGHT")
+        speaker_name = _ch07_ar_scaled("نبيل المرسومي — خبير اقتصادي", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT")
 
-        # Concrete Visual Object: Realistic 3D Hardware Smartphone (Iraq Pass style)
-        phone = CH05_PLATES.phone_obj(
-            width=2.05,
-            top=(20, 90, 92),
-            bottom=(16, 10, 62),
-            rim=(240, 180, 41),
-            tilt=-4,
-            screen_title="ضريبة 10%",
-            screen_subtitle="نقال وإنترنت",
+        phone = _ch07_clean_phone(
+            accent=TEAL,
+            badge_text="10%",
+            title_text="ضريبة نقال",
+            sub_text="وإنترنت",
+            icon_name="phone-fill",
+            width=2.18,
+            height=3.25,
         )
 
         tax_row = rtl_row(
             _ch07_accent_rail(0.46, TEAL, width=0.07),
-            bignum("10%", size=34, color=TEAL),
+            bignum("10%", size=34, color="#8DF9EA"),
             _ch07_ar_scaled("نقال وإنترنت", size=24, color=CREAM, max_width=2.6, alignment="RIGHT"),
             buff=0.14,
         )
-        b1 = _ch07_bullet_scaled("ضمن مسودة موازنة 2027", GOLD, max_width=4.65, size=23)
-        b2 = _ch07_bullet_scaled("هل يفرض عبئاً جديداً؟", CORAL, max_width=4.65, size=23)
+        b1 = _ch07_bullet_scaled("ضمن مسودة موازنة 2027", GOLD, max_width=4.55, size=23)
+        b2 = _ch07_bullet_scaled("هل يفرض عبئاً جديداً؟", CORAL, max_width=4.55, size=23)
         text_col = rtl_stack(tax_row, b1, b2, buff=0.28, aligned_edge=RIGHT)
 
         lower_split = rtl_row(text_col, phone, buff=0.34)
@@ -1051,61 +1108,83 @@ class S53ETwoBudgetDates(ShotScene):
 
 
 class S53FCelebrityAdFees(ShotScene):
-    """Realistic 3D Hardware Smartphone (Iraq Pass style) showing Ad Feed + 'بلا نسبة' fee audit."""
+    """Commanding 2:3 Marsoumi portrait on RIGHT + Crisp Native Manim Smartphone Screen showing
+    sponsored ad fee audit ('بلا نسبة')."""
+
+    def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
+        return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s53f_celebrity_ad_fees.jpg",
             focus=(0.50, 0.48),
-            darken=0.52,
-            tint=0.34,
-            sat=0.84,
-            blur=1.6,
-            scrims=(("top", 0.88, 0.50), ("bottom", 0.90, 0.52)),
-            glow=(0.50, 0.40, (240, 180, 41), 20),
+            darken=0.32,
+            tint=0.42,
+            sat=0.72,
+            blur=2.2,
+            scrims=(
+                ("top", 0.90, 0.50),
+                ("bottom", 0.90, 0.52),
+                ("left", 0.88, 0.58),
+                ("right", 0.84, 0.54),
+            ),
+            glow=(0.50, 0.40, (240, 180, 41), 6),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone(
-            "رسوم إعلانات المشاهير",
-            accent=GOLD,
-            title_size=48,
+
+        portrait = framed_portrait_clean(
+            "نبيل المرسومي.png",
+            width=3.60,
+            height=5.40,
+            border=CORAL,
+            border_width=10,
+            focus=(0.50, 0.26),
         )
 
-        # Concrete Visual Object on LEFT: Realistic 3D Smartphone (like Iraq Pass!)
-        phone = CH05_PLATES.phone_obj(
-            width=2.05,
-            top=(72, 24, 58),
-            bottom=(16, 10, 62),
-            rim=(251, 113, 133),
-            tilt=4,
-            screen_title="إعلان مموّل",
-            screen_subtitle="بلا نسبة منشورة",
+        title_mob = _ch07_ar_scaled("رسوم إعلانات المشاهير", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
+        speaker_name = _ch07_ar_scaled("نبيل المرسومي — خبير اقتصادي", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT")
+
+        phone = _ch07_clean_phone(
+            accent=CORAL,
+            badge_text="% ؟",
+            title_text="إعلان ممول",
+            sub_text="بلا نسبة",
+            icon_name="megaphone-fill",
+            width=2.18,
+            height=3.25,
         )
-        fee_pill = RoundedRectangle(corner_radius=0.14, width=1.85, height=0.64, fill_color="#3A1025", fill_opacity=0.95, stroke_color=CORAL, stroke_width=2.6)
-        fee_txt = bignum("% ؟", size=40, color=CORAL).next_to(fee_pill, ORIGIN, buff=0)
-        fee_badge = VGroup(fee_pill, fee_txt).next_to(phone, UP, buff=0.14)
-        phone_unit = Group(phone, fee_badge)
 
-        # Primary RIGHT: Hero "بلا نسبة" + single-line details
-        r_hero = ar_title("بلا نسبة", size=62, color=CORAL, max_width=7.4, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_b1 = _ch07_bullet_line("رسوم مقترحة على الإعلانات", GOLD, max_width=7.4, size=38)
-        l_b2 = _ch07_bullet_line("مسودة بلا رقم منشور", CREAM, max_width=7.4, size=38)
-        r_stack = rtl_stack(r_hero, _ch07_hairline(6.8, CORAL, 0.50), l_b1, l_b2, buff=0.34, aligned_edge=RIGHT)
-        primary = rtl_row(_ch07_accent_rail(float(r_stack.height) + 0.24, CORAL, width=0.11), r_stack, buff=0.30)
+        hero_row = rtl_row(
+            _ch07_accent_rail(0.48, CORAL, width=0.07),
+            _ch07_ar_scaled("بلا نسبة منشورة", size=30, color="#FFD6DE", max_width=4.35, alignment="RIGHT"),
+            buff=0.14,
+        )
+        l_b1 = _ch07_bullet_scaled("رسوم مقترحة على الإعلانات", GOLD, max_width=4.55, size=23)
+        l_b2 = _ch07_bullet_scaled("مسودة بلا رقم منشور", CREAM, max_width=4.55, size=23)
+        text_col = rtl_stack(hero_row, l_b1, l_b2, buff=0.28, aligned_edge=RIGHT)
 
-        split = rtl_row(primary, phone_unit, buff=0.54)
-        grid.place_in_body(split, header_mob=hdr, gap=0.18)
+        lower_split = rtl_row(text_col, phone, buff=0.34)
+        col = rtl_stack(
+            speaker_name,
+            _ch07_hairline(6.8, CORAL, 0.48),
+            lower_split,
+            buff=0.24,
+            aligned_edge=RIGHT,
+        )
+        hdr, col = _ch07_layout_portrait_shot(grid, portrait, title_mob, col, accent=CORAL, title_gap=0.64)
 
-        _ch07_attach_float(self, phone, amp=0.045, freq=1.6)
-        _ch07_attach_pulse_glow(self, fee_pill, base_op=0.80, amp=0.18, freq=2.8)
+        _ch07_attach_float(self, phone, amp=0.04, freq=1.6)
 
         cine(
             self,
             plate_mob,
             [
                 (hdr, "right", "s53f.fees"),
-                (primary, "zoom", "s53f.norate"),
-                (phone_unit, "grow", "s53f.creators"),
+                (portrait, "right", "s53f.fees"),
+                (speaker_name, "right", "s53f.fees"),
+                (hero_row, "zoom", "s53f.norate"),
+                (VGroup(l_b1, l_b2), "up", "s53f.norate"),
+                (phone, "grow", "s53f.creators"),
             ],
         )
 
