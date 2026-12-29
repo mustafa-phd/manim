@@ -112,7 +112,7 @@
       },
       {
         "step_id": "verify_captions_and_chapters",
-        "description": "Verify Arabic (ar) and English (en) caption tracks sync cleanly on screen, all 14 chapter timestamps resolve in the scrub bar, and every primary institutional source link in the description (plus the full 24-source index reference in plan/مصادر.md and the pinned comment) opens cleanly without truncation."
+        "description": "Verify Arabic (ar) and English (en) caption tracks sync cleanly on screen, all 14 chapter timestamps resolve in the scrub bar, and every primary institutional source link in the description (plus the full 25-source index across the description and pinned comment) opens cleanly without truncation."
       },
       {
         "step_id": "verify_thumbnail_and_pinned_comment",

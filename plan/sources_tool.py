@@ -1153,6 +1153,7 @@ _PRIMARY_DESCRIPTION_SOURCE_DOMAINS: tuple[str, ...] = (
     "ina.iq",
     "baidarcenter.org",
     "alsabaah.iq",
+    "cbi.iq",
     "bayancenter.org",
     "deloitte.com",
     "moj.gov.iq",
@@ -1161,6 +1162,10 @@ _PRIMARY_DESCRIPTION_SOURCE_DOMAINS: tuple[str, ...] = (
 )
 _SECTION3_RE = re.compile(
     r"^##\s*3\..*?(?=^##\s*4\.|^---\s*$|\Z)",
+    flags=re.MULTILINE | re.DOTALL,
+)
+_SECTION4_RE = re.compile(
+    r"^##\s*4\..*?(?=^##\s*5\.|^---\s*$|\Z)",
     flags=re.MULTILINE | re.DOTALL,
 )
 
@@ -1844,6 +1849,16 @@ def cmd_lint(args: argparse.Namespace) -> int:
                 errors.append(
                     f"sources[{idx}].citations[{c_idx}] ({dom}): citation URL contains unencoded non-ASCII characters: {curl_any}"
                 )
+            claim_ar_any = str(cit.get("claim_ar") or "")
+            if claim_ar_any.strip():
+                c_leaks_any = find_qa_leaks(claim_ar_any)
+                if cit.get("status") == "unresolved_category_b":
+                    c_leaks_any = [lk for lk in c_leaks_any if lk != "negative/missing-source verdict"]
+                if c_leaks_any:
+                    errors.append(
+                        f"sources[{idx}].citations[{c_idx}] ({dom}, status={cit.get('status')}): "
+                        f"citation leaks internal QA notes ({', '.join(c_leaks_any)}): {claim_ar_any[:90]}"
+                    )
             if cit.get("status") == "verified":
                 curl = cit.get("url")
                 if not isinstance(curl, str) or not HTTPS_RE.match(curl):
@@ -1852,15 +1867,8 @@ def cmd_lint(args: argparse.Namespace) -> int:
                     errors.append(
                         f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation uses bare domain root URL: {curl}"
                     )
-                if not cit.get("claim_ar", "").strip():
+                if not claim_ar_any.strip():
                     errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation missing claim_ar")
-                else:
-                    c_leaks = find_qa_leaks(cit["claim_ar"])
-                    if c_leaks:
-                        errors.append(
-                            f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation leaks internal QA notes "
-                            f"({', '.join(c_leaks)}): {cit['claim_ar'][:90]}"
-                        )
                 if is_unresolved_ref(cit.get("verification_ref")):
                     errors.append(
                         f"sources[{idx}].citations[{c_idx}] ({dom}): unresolved Category B/pending ref "
@@ -1915,6 +1923,15 @@ def cmd_lint(args: argparse.Namespace) -> int:
             loc_text = loc_manifest_path.read_text(encoding="utf-8")
             for promise_hit in find_unproduced_date_promises(loc_text):
                 errors.append(f"{loc_manifest_path}: {promise_hit}")
+        catalog_verified_urls: set[str] = set()
+        for src in catalog.get("sources", []):
+            if src.get("status") != "verified":
+                continue
+            for cit in src.get("citations", []):
+                if cit.get("status") == "verified" and isinstance(cit.get("url"), str):
+                    catalog_verified_urls.add(strip_tracking_params(cit["url"].strip()))
+
+        published_source_urls: set[str] = set()
         m_sec = VERIFIED_SOURCES_SECTION_RE.search(meta_text)
         if not m_sec:
             errors.append(f"{meta_path}: missing verified sources section")
@@ -1924,6 +1941,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
                 errors.append(f"{meta_path}: verified sources section contains no HTTPS URLs")
             for u in sec_urls:
                 clean_u = u.rstrip("`.,;:)")
+                published_source_urls.add(clean_u)
                 if is_bare_homepage_url(clean_u):
                     errors.append(f"{meta_path}: bare domain-root URL in verified sources: {clean_u}")
                 elif is_generic_index_url(clean_u):
@@ -1932,6 +1950,45 @@ def cmd_lint(args: argparse.Namespace) -> int:
                     errors.append(f"{meta_path}: referral tracking parameter in verified sources: {clean_u}")
                 if has_unencoded_non_ascii(clean_u):
                     errors.append(f"{meta_path}: unencoded non-ASCII URL in verified sources: {clean_u}")
+                if clean_u not in catalog_verified_urls:
+                    errors.append(
+                        f"{meta_path}: Section 3 URL is not registered as a verified citation in plan/sources.json: {clean_u}"
+                    )
+
+        m_sec4 = _SECTION4_RE.search(meta_text)
+        if m_sec4:
+            for u in URL_RE.findall(m_sec4.group(0)):
+                clean_u = u.rstrip("`.,;:)")
+                published_source_urls.add(clean_u)
+                if is_bare_homepage_url(clean_u):
+                    errors.append(f"{meta_path}: bare domain-root URL in Section 4 pinned comment: {clean_u}")
+                elif is_generic_index_url(clean_u):
+                    errors.append(f"{meta_path}: generic bare index URL in Section 4 pinned comment: {clean_u}")
+                if has_tracking_params(clean_u):
+                    errors.append(f"{meta_path}: referral tracking parameter in Section 4 pinned comment: {clean_u}")
+                if has_unencoded_non_ascii(clean_u):
+                    errors.append(f"{meta_path}: unencoded non-ASCII URL in Section 4 pinned comment: {clean_u}")
+                if clean_u not in catalog_verified_urls:
+                    errors.append(
+                        f"{meta_path}: Section 4 pinned comment URL is not registered as a verified citation in plan/sources.json: {clean_u}"
+                    )
+
+        curated_specs_for_ep = METADATA_CURATED_SPECS
+        ep_sources_cfg = meta_path.parent / "sources_config.json"
+        if ep_sources_cfg.is_file():
+            try:
+                cfg_obj = json.loads(ep_sources_cfg.read_text(encoding="utf-8"))
+                if isinstance(cfg_obj.get("metadata_curated_specs"), list):
+                    curated_specs_for_ep = tuple(tuple(row) for row in cfg_obj["metadata_curated_specs"])
+            except json.JSONDecodeError:
+                pass
+        for spec in curated_specs_for_ep:
+            if len(spec) >= 2:
+                spec_url = strip_tracking_params(str(spec[1]).strip())
+                if spec_url and spec_url not in published_source_urls:
+                    errors.append(
+                        f"{meta_path}: curated source URL missing from Section 3 and Section 4: {spec_url}"
+                    )
 
         sec3_raw = extract_section3_youtube_description(meta_text)
         sec3_stripped = strip_markdown_for_youtube(sec3_raw)

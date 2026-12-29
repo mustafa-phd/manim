@@ -143,7 +143,7 @@
       "chapter": 1,
       "paragraph": 2,
       "ar": "هدف هدف، لأن الحساب يطلع منها. وقبل الحكم نسمع المؤيدين بأقوى حجتهم،",
-      "en": "one by one, as math flows from them.\nFirst, supporters' best case,"
+      "en": "one by one, as math stems.\nBefore the verdict, supporters' best case,"
     },
     {
       "segment_id": "seg_0017",
@@ -419,7 +419,7 @@
       "chapter": 2,
       "paragraph": 6,
       "ar": "الطريق يحتاج خطة لبناء الثقة بالمصارف، بموعد معلن.",
-      "en": "It needs a plan for bank trust\nwith a published date.",
+      "en": "it needs a plan for bank trust\nwith a published date.",
       "paragraph_breaks_after_words": [
         8
       ]
@@ -815,7 +815,7 @@
       "chapter": 4,
       "paragraph": 10,
       "ar": "والتحصيل الفعلي أول السنوات ممكن يكون أقل. أما إذا اتجهوا لاستقطاع رسوم مباشرة",
-      "en": "Actual early collection may be lower.\nIf they shift to direct per-order fees,"
+      "en": "Actual early collection may be lower.\nIf they shift to direct fees"
     },
     {
       "segment_id": "seg_0097",
@@ -930,7 +930,7 @@
       "chapter": 5,
       "paragraph": 11,
       "ar": "للمركز الثاني. العائد مفيد، بس بعيد عن منافسة النفط بلا تعريف أوسع",
-      "en": "of #2. Useful revenue, yet far from\noil without a wider definition."
+      "en": "of #2. Useful revenue, yet far from\noil without a wider definition"
     },
     {
       "segment_id": "seg_0111",
@@ -1206,7 +1206,7 @@
       "chapter": 6,
       "paragraph": 15,
       "ar": "أول ملف: قصة الدراسة. الوزير كال بمنتدى الاقتصاد الرقمي بسبعة كانون الأول",
-      "en": "File 1: the study. The minister said at\nthe Dec 7 Digital Economy Forum"
+      "en": "File 1: the study. He said at the\nDigital Economy Forum on Dec 7, 2026:"
     },
     {
       "segment_id": "seg_0144",
@@ -1214,7 +1214,7 @@
       "chapter": 6,
       "paragraph": 15,
       "ar": "ألفين وستة وعشرين: دراسة معمقة أخذت، بكلامه، أكثر من سنة ونص. وحددها",
-      "en": "2026: an in-depth study taking, he said,\nover 1.5 years—specifying"
+      "en": "an in-depth study taking, he said,\nover 1.5 years—specifying"
     },
     {
       "segment_id": "seg_0145",
@@ -1637,7 +1637,7 @@
       "chapter": 7,
       "paragraph": 20,
       "ar": "فتنخلق هالمناصب قبل ما نعرف منين راح تندفع؟ الوزير كال بندوة المهندسين بواحد",
-      "en": "Create posts before funding is known?\nOn Nov 21 at the Engineers seminar,"
+      "en": "Create posts with no funding?\nAt the Engineers seminar on Nov 21, 2026,"
     },
     {
       "segment_id": "seg_0196",
@@ -1645,7 +1645,7 @@
       "chapter": 7,
       "paragraph": 20,
       "ar": "وعشرين تشرين الثاني ألفين وستة وعشرين: تبدي بنحو تلثمية وتوصل لنحو ستمية موظف،",
-      "en": "2026, the minister said it starts at ~300\nand reaches ~600 staff,"
+      "en": "the minister said it starts at ~300\nand reaches ~600 staff,"
     },
     {
       "segment_id": "seg_0197",
@@ -1929,7 +1929,7 @@
       "chapter": 8,
       "paragraph": 24,
       "ar": "والخامسة هيئة البحث العلمي. والنقل يذكر الهيئة ويا أصولها، بس شنو ينتقل ويا كل جهة",
-      "en": "Fifth, Scientific Research Authority.\nThe transfer cites it with its assets—"
+      "en": "Fifth, Scientific Research Authority.\nIt cites its assets, yet what shifts"
     },
     {
       "segment_id": "seg_0231",
@@ -1937,7 +1937,7 @@
       "chapter": 8,
       "paragraph": 24,
       "ar": "بالضبط؟ ملاكاتها وأصولها ومقراتها كلها، لو جزء منها؟ وينحجى عن سبع دوائر جديدة.",
-      "en": "All staff, assets, and HQs, or part?\nSeven new directorates are cited,",
+      "en": "with each body—all staff & HQs, or part?\nSeven new directorates are cited,",
       "paragraph_breaks_after_words": [
         7
       ]
@@ -2031,7 +2031,7 @@
       "chapter": 8,
       "paragraph": 26,
       "ar": "شنو مصيرها بالضبط، تنتقل بملاكاتها وأصولها ومقراتها لو بجزء منها؟",
-      "en": "Systems Co.: its fate—full staff,\nassets, and HQs or partial shift?"
+      "en": "what is its fate—full staff,\nassets, and HQs, or a partial shift?"
     },
     {
       "segment_id": "seg_0243",
@@ -2068,7 +2068,7 @@
     {
       "segment_id": "seg_0247",
       "kind": "narration",
-      "chapter": 9,
+      "chapter": 8,
       "paragraph": 26,
       "ar": "واختفاء «العلوم والتكنولوجيا» من واجهة الموقع، بلا تفسير رسمي منشور،",
       "en": "Dropping 'Science & Tech' from the\nsite header with no explanation"
@@ -2076,7 +2076,7 @@
     {
       "segment_id": "seg_0248",
       "kind": "narration",
-      "chapter": 9,
+      "chapter": 8,
       "paragraph": 26,
       "ar": "ما جان تفصيل شكلي عند كوادر الهيئة. لأن اسم العلوم هو اللي يربطهم",
       "en": "wasn't cosmetic to Authority staff—\n'Science' is what links them"
@@ -2084,7 +2084,7 @@
     {
       "segment_id": "seg_0249",
       "kind": "narration",
-      "chapter": 9,
+      "chapter": 8,
       "paragraph": 26,
       "ar": "بالوزارة الجديدة. وثالث ملف: منو يملك القرار والبيانات؟ وهنا أزمة العلوم.",
       "en": "to the new ministry. File 3: who owns\ndecisions & data? The science crisis.",
@@ -2095,7 +2095,7 @@
     {
       "segment_id": "sdh_03",
       "kind": "sdh",
-      "chapter": 9,
+      "chapter": 8,
       "duration_s": 1.11,
       "ar": "[مؤثر انتقالي]",
       "en": "[SFX: Whoosh]"
@@ -2189,7 +2189,7 @@
       "chapter": 9,
       "paragraph": 28,
       "ar": "رفضوا نقلهم المفاجئ لوزارة ما عدها قانون خاص، وخافوا على مخصصاتهم وامتيازاتهم.",
-      "en": "rejecting a sudden move to a lawless\nministry, fearing lost allowances & perks."
+      "en": "rejecting a move to a ministry without\na founding law, fearing lost perks."
     },
     {
       "segment_id": "seg_0261",
@@ -2350,7 +2350,7 @@
       "chapter": 10,
       "paragraph": 31,
       "ar": "وفوكاها أصحاب المشاريع الناشئة يواجهون صعوبة بوابات الدفع وكلفتها.",
-      "en": "Plus, startups face payment gateway\nbarriers and high costs."
+      "en": "Plus, startups face payment gateway\nbarriers and their costs."
     },
     {
       "segment_id": "seg_0280",
@@ -2374,7 +2374,7 @@
       "chapter": 10,
       "paragraph": 31,
       "ar": "مثل الدفع بواسطة كي أو غيرها لربط متجره على WooCommerce أو Shopify.",
-      "en": "Qi Online or others to connect a\nWooCommerce or Shopify store."
+      "en": "Pay with Qi or others to connect a\nWooCommerce or Shopify store."
     },
     {
       "segment_id": "seg_0283",
@@ -2382,7 +2382,7 @@
       "chapter": 10,
       "paragraph": 31,
       "ar": "وبحساب الأرقام نأخذ مثالاً رسمياً واحداً منشوراً",
-      "en": "For the math, one official example:\nQi Online and"
+      "en": "For the math, one official example:\nPay with Qi and"
     },
     {
       "segment_id": "seg_0284",
@@ -2398,7 +2398,7 @@
       "chapter": 10,
       "paragraph": 31,
       "ar": "عمولة الدفع بواسطة كي على البطاقات المحلية واحد بالمية بحد أعلى خمسين ألف دينار",
-      "en": "Qi Online charges 1% on local cards,\ncapped at 50,000 IQD per transaction,"
+      "en": "Pay with Qi charges 1% on local cards,\ncapped at 50,000 IQD per transaction,"
     },
     {
       "segment_id": "seg_0286",
@@ -2425,7 +2425,7 @@
       "chapter": 10,
       "paragraph": 32,
       "ar": "أولاً، الدولي. بيع مية ألف دينار ببطاقة دولية عبر الدفع بواسطة كي يكلف بين ألفين",
-      "en": "First, international: a 100,000 IQD sale\nvia Qi Online costs 2,000–2,750 IQD,"
+      "en": "First, international: a 100,000 IQD sale\nvia Pay with Qi costs 2,000–2,750 IQD,"
     },
     {
       "segment_id": "seg_0289",
@@ -2465,7 +2465,7 @@
       "chapter": 10,
       "paragraph": 32,
       "ar": "لكل السوق. ثانياً، المحلي والمحفظة. على الدفع بواسطة كي، عمولة البطاقة المحلية",
-      "en": "for the market. Second, local & wallet:\non Qi Online, local cards cost 1%—",
+      "en": "for the market. Second, local & wallet:\non Pay with Qi, local cards cost 1%—",
       "paragraph_breaks_after_words": [
         2
       ]
@@ -2516,7 +2516,7 @@
       "chapter": 10,
       "paragraph": 33,
       "ar": "عبر الدفع بواسطة كي العمولة صفر — مجاناً بالكامل — لكن الربط يتطلب موقعاً",
-      "en": "via Qi Online is 0%—completely free—\nbut onboarding needs an active site"
+      "en": "via Pay with Qi is 0%—completely free—\nbut onboarding needs an active site"
     },
     {
       "segment_id": "seg_0300",
@@ -2572,7 +2572,7 @@
       "chapter": 10,
       "paragraph": 33,
       "ar": "قبل الوزارة الجديدة. بس آليات حساب الضريبة وتحصيلها وحماية التاجر والمشتري",
-      "en": "before the new ministry. Yet tax rules\nand buyer/seller dispute protections"
+      "en": "before the new ministry. Yet tax rules\nand buyer/seller protections in"
     },
     {
       "segment_id": "seg_0307",
@@ -2625,7 +2625,7 @@
       "kind": "narration",
       "chapter": 11,
       "paragraph": 35,
-      "ar": "تنفتح؟ ووين تنعالج محلياً؟ ووشنو الكهرباء والتبريد اللي يتحملان",
+      "ar": "تنفتح؟ ووين تنعالج محلياً؟ وشنو الكهرباء والتبريد اللي يتحملان",
       "en": "opens? Where is it processed\nlocally? What power & cooling"
     },
     {

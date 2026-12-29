@@ -445,16 +445,41 @@ def test_workflows_and_headless_pytest_collection():
         assert required in im_yml, f"Missing instant-merge capability in instant-merge.yml: {required}"
 
     # Verify embedded bash script syntax with `bash -n`
-    run_script = im_yml.split("run: |\n", 1)[1]
-    script_lines = [line[10:] if line.startswith("          ") else line for line in run_script.splitlines()]
-    bash_check = subprocess.run(
-        ["bash", "-n"],
-        input="\n".join(script_lines) + "\n",
-        capture_output=True,
-        text=True,
-        timeout=15,
+    for wf_name, wf_text in (("instant-merge.yml", im_yml),):
+        run_script = wf_text.split("run: |\n", 1)[1]
+        script_lines = [line[10:] if line.startswith("          ") else line for line in run_script.splitlines()]
+        bash_check = subprocess.run(
+            ["bash", "-n"], input="\n".join(script_lines) + "\n", capture_output=True, text=True, timeout=15
+        )
+        assert bash_check.returncode == 0, f"{wf_name}: {bash_check.stderr}"
+
+    cc_yml = (REPO_ROOT / ".github" / "workflows" / "cache-cleanup.yml").read_text(encoding="utf-8")
+    for required in (
+        "types: [closed]",
+        "cron: '0 3 * * *'",
+        "workflow_dispatch:",
+        "concurrency:",
+        "cancel-in-progress: false",
+        "flatten_msg()",
+        "is_transient_error()",
+        "run_gh_with_retry()",
+        "failed_count",
+        "print_cache_usage",
+        "treating as clean no-op",
+    ):
+        assert required in cc_yml, f"Missing cache-cleanup capability in cache-cleanup.yml: {required}"
+    for forbidden in ("venv-Linux-py3.12-*", "keeps active main .venv cache", "active main .venv cache"):
+        assert forbidden not in cc_yml, f"Obsolete main venv retention still in cache-cleanup.yml: {forbidden}"
+
+    cc_script = cc_yml.split("run: |\n", 1)[1]
+    cc_lines = [line[10:] if line.startswith("          ") else line for line in cc_script.splitlines()]
+    cc_bash = subprocess.run(
+        ["bash", "-n"], input="\n".join(cc_lines) + "\n", capture_output=True, text=True, timeout=15
     )
-    assert bash_check.returncode == 0, bash_check.stderr
+    assert cc_bash.returncode == 0, cc_bash.stderr
+    for line in cc_lines:
+        if "gh api" in line and not line.lstrip().startswith("#"):
+            assert "run_gh_with_retry gh api" in line, f"Unretried gh api call in cache-cleanup.yml: {line}"
 
     code = (
         "import sys, pytest\n"
@@ -2094,14 +2119,21 @@ def test_channel_branding_full_qc_gate_and_wiring():
         assert hyg["unused_defs"] == []
         assert hyg["live_text_count"] == 0
 
-    # 2. Multi-device safe zones, 360px mobile legibility (>= 12px), and strict flat 2D banners
+    # 2. Multi-device safe zones, 360px mobile legibility (>= 12px), editorial copy & flat 2D banners
     assert report["safe_zones"]["youtube"]["ok"] is True
     assert report["safe_zones"]["facebook"]["ok"] is True
-    assert report["safe_zones"]["youtube"]["mobile_legibility_360px"]["schedulePillText"] >= 12.0
-    assert report["safe_zones"]["facebook"]["mobile_legibility_360px"]["schedulePillText"] >= 12.0
+    for plat in ("youtube", "facebook"):
+        leg = report["safe_zones"][plat]["mobile_legibility_360px"]
+        assert leg["heroTitleText"] >= 12.0
+        assert leg["taglineText"] >= 12.0
+        assert leg["editorialPillarsText"] >= 12.0
     for bname in ("banner_youtube.svg", "banner_facebook.svg"):
         b_raw = (REPO_ROOT / "assets" / "brand" / bname).read_text(encoding="utf-8")
-        for forbidden in ("linearGradient", "radialGradient", "fivePointStar", "metopeFrames", "heroTitleExtrusion"):
+        assert 'id="goldBannerGlow"' in b_raw and "radialGradient" in b_raw
+        assert brand_assets.BRAND_TAGLINE_AR in b_raw
+        assert brand_assets.BRAND_PILLARS_LABEL_AR in b_raw
+        assert brand_assets.BRAND_LEGACY_SCHEDULE_TEXT_AR not in b_raw
+        for forbidden in ("linearGradient", "fivePointStar", "metopeFrames", "heroTitleExtrusion"):
             assert forbidden not in b_raw, f"{bname} still contains forbidden {forbidden}"
     assert "scale(0.640625)" not in (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
 
@@ -2235,7 +2267,8 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}">'
             '<rect id="bannerBand" width="100" height="100" fill="#1B063B" />'
             '<g id="heroTitleText" fill="#F5F2FF" />'
-            '<g id="schedulePillText" fill="#4ADE80" />'
+            '<g id="taglineText" fill="#E9E2FF" />'
+            '<g id="editorialPillarsText" fill="#FFD166" />'
             "</svg>",
             encoding="utf-8",
         )
@@ -2256,21 +2289,22 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
     assert any("#12002B" in v for v in nobg_hyg["violations"])
     assert any("<mask>" in v for v in nobg_hyg["violations"])
 
-    # 3. Sub-12px mobile schedule text fails 360px legibility check & gradients/5-pt stars fail hygiene
+    # 3. Sub-12px mobile tagline/pillars text fails 360px legibility check & linearGradient/legacy schedule fail hygiene
     tiny_yt = tmp_path / "banner_youtube.svg"
     tiny_yt.write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2560 1440">'
         '<defs><linearGradient id="g"><stop offset="0%" stop-color="#12002B"/></linearGradient></defs>'
         '<rect width="2560" height="1440" fill="url(#g)" />'
         '<g id="bannerEmblem" data-bbox="1650,560,1980,880" />'
-        '<g id="heroTitleText" aria-label="الفرقدي العراقي" data-bbox="600,600,1500,720" />'
-        '<g id="schedulePillText" aria-label="فيديو جديد: الثلاثاء والسبت" data-bbox="700,760,1400,795" />'
+        '<g id="heroTitleText" aria-label="الفرقدي العراقي" data-bbox="600,580,1500,700" />'
+        f'<g id="taglineText" aria-label="{brand_assets.BRAND_TAGLINE_AR}" data-bbox="700,720,1400,755" />'
+        f'<g id="editorialPillarsText" aria-label="{brand_assets.BRAND_PILLARS_LABEL_AR}" data-bbox="700,780,1400,810" />'
         '<g id="starMain" data-bbox="320,200,420,300" /><g id="starCompanion" data-bbox="440,180,500,240" />'
         "</svg>",
         encoding="utf-8",
     )
     yt_hyg = brand_assets.brand_audit_svg_hygiene(tiny_yt)
-    assert yt_hyg["ok"] is False and any("gradient" in v.lower() for v in yt_hyg["violations"])
+    assert yt_hyg["ok"] is False and any("linearGradient" in v for v in yt_hyg["violations"])
     yt_safe = brand_assets.brand_audit_banner_safe_zones(tiny_yt, "youtube")
     assert yt_safe["ok"] is False
     assert any("360px mobile glyph height" in v for v in yt_safe["violations"])
@@ -2951,4 +2985,65 @@ def test_episode_editorial_rules_data_driven_not_hardcoded(tmp_path):
     )
     res = qc_local._audit_metadata_seo(ep_dir, "videos/generic-episode", [])
     assert not any("non-canonical term" in v for v in res["violations"])
+
+
+def test_youtube_quoted_tags_and_internal_path_kit_guards(tmp_path: Path):
+    """Verify YouTube quoted tag length > 500 is rejected even when raw <= 500, and validate_kit rejects plan/مصادر.md."""
+    from pipeline import localization_and_publish as lap
+
+    # 25 multi-word tags of length 18 => raw = 25*18 + 24*2 = 498 <= 500, quoted = 25*20 + 24 = 524 > 500
+    multi_word_tags = ", ".join(f"tagword{i:02d} secondxx" for i in range(25))
+    assert len(multi_word_tags) <= 500
+    violations = qc_local.validate_youtube_upload_limits(tags=multi_word_tags)
+    assert any("quoted length" in v for v in violations)
+
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    cadence_copy = tmp_path / "analytics_cadence.json"
+    cadence_text = (ep_dir / "analytics_cadence.json").read_text(encoding="utf-8")
+    cadence_copy.write_text(cadence_text.replace("pinned comment", "plan/مصادر.md"), encoding="utf-8")
+    kit_res = lap.validate_kit(cadence_path=cadence_copy, engagement_path=ep_dir / "engagement_kit.md")
+    assert kit_res["passed"] is False
+    assert any("plan/مصادر.md" in e for e in kit_res["errors"])
+
+
+def test_sources_lint_unregistered_url_and_pending_qa_leak(tmp_path: Path):
+    """Verify sources_tool.cmd_lint rejects unregistered metadata URLs and QA leaks in single_source_pending citations."""
+    import argparse
+    import json
+    import plan.sources_tool as st
+
+    cat = json.loads((REPO_ROOT / "plan" / "sources.json").read_text(encoding="utf-8"))
+    for src in cat["sources"]:
+        if src["domain"] == "nabd.com":
+            for cit in src["citations"]:
+                if cit["status"] == "single_source_pending":
+                    cit["claim_ar"] = "فحص آلي على script-round36.txt (SHA-256 مطابق)"
+    cat_path = tmp_path / "sources.json"
+    cat_path.write_text(json.dumps(cat, ensure_ascii=False, indent=2), encoding="utf-8")
+    md_path = tmp_path / "مصادر.md"
+    md_path.write_text(st.render_markdown(cat), encoding="utf-8")
+
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    meta_copy = tmp_path / "metadata_seo.md"
+    meta_text = (ep_dir / "metadata_seo.md").read_text(encoding="utf-8")
+    meta_copy.write_text(
+        meta_text.replace(
+            "https://stripe.com/global",
+            "https://example.org/unregistered-source-page",
+        ),
+        encoding="utf-8",
+    )
+    args = argparse.Namespace(
+        catalog=str(cat_path),
+        schema=str(REPO_ROOT / "plan" / "sources.schema.json"),
+        markdown=str(md_path),
+        metadata=str(meta_copy),
+        episode="iraq-digital-govt",
+        srt=str(ep_dir / "captions" / "captions.ar.srt"),
+        manifest=str(ep_dir / "localization_manifest.json"),
+        log=None,
+        strict_log=False,
+    )
+    assert st.cmd_lint(args) == 1
+
 
