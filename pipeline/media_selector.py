@@ -1662,8 +1662,21 @@ OFF_SUBJECT_CHEMISTRY_TOKENS = frozenset({"chemistry", "beaker", "flask", "pipet
 CHEMISTRY_QUERY_TOKENS = frozenset({"chemistry", "chemical", "biochemistry", "pharmacology"})
 OFF_SUBJECT_PARKING_TOKENS = frozenset({"parking", "pickup", "truck", "carpark"})
 PARKING_QUERY_TOKENS = frozenset({"parking", "truck", "traffic", "highway", "vehicle"})
-SERVER_TECH_QUERY_TOKENS = frozenset({"server", "datacenter", "rack", "cloud", "network", "governance", "database"})
+SERVER_TECH_QUERY_TOKENS = frozenset({
+    "server", "datacenter", "rack", "cloud", "network", "governance",
+    "database", "cybersecurity", "portal", "supercomputer", "computing",
+})
 OPEN_WATER_TOKENS = frozenset({"bay", "ocean", "harbor", "harbour", "beach", "sea", "marina"})
+
+# 1980s-90s vintage hardware boards must never be selected for modern cloud/datacenter/cybersecurity queries
+VINTAGE_HARDWARE_TOKENS = frozenset({
+    "robotron", "rechenzentrum", "goldstar", "via486", "matrox", "ultra2",
+    "scsi", "solder", "biostar", "motherboard", "mainboard", "retrocomputing",
+})
+EQUIRECTANGULAR_PANORAMA_TOKENS = frozenset({
+    "equirectangular", "360pano", "photosphere", "spherical",
+})
+MAX_NON_ORBITAL_ASPECT = 1.95
 
 # Geographic anchor tokens: when a shot targets Iraq/MENA cities, reject unrelated foreign landmarks/cities
 MENA_GEO_TOKENS = frozenset({
@@ -1672,9 +1685,14 @@ MENA_GEO_TOKENS = frozenset({
 })
 FOREIGN_CITY_LANDMARK_TOKENS = frozenset({
     "taipei", "toronto", "boston", "seattle", "shanghai", "pudong", "hongkong",
-    "prague", "london", "melbourne", "pensacola", "helsinki", "ankara", "sydney",
+    "prague", "praga", "london", "melbourne", "pensacola", "helsinki", "ankara", "sydney",
     "oxford", "cambridge", "manhattan", "brooklyn", "philadelphia", "manchester",
-    "inverness", "trichy", "tokyo", "paris", "berlin", "moscow", "vienna", "zurich",
+    "inverness", "trichy", "tokyo", "paris", "richelieu", "berlin", "moscow", "vienna",
+    "wien", "kuppelsaal", "zurich", "erfurt", "frankfurt", "westhafen", "roma", "rome",
+    "toulouse", "francia", "italia", "vilnius", "lithuania", "baku", "azerbaijan",
+    "azerbaiyan", "singapore", "singapur", "malmo", "lisbon", "lisboa", "tombo",
+    "kashan", "iran", "kolkata", "nairobi", "alaska", "noisebridge", "munster",
+    "quebec", "mumbai", "hilo", "wikimania",
 })
 
 
@@ -1888,6 +1906,26 @@ def score_candidate_relevance(
         semantic_mismatch = True
     if (en_q_tokens & SERVER_TECH_QUERY_TOKENS) and (cand_all_tokens & OPEN_WATER_TOKENS) and not (en_q_tokens & OPEN_WATER_TOKENS):
         semantic_mismatch = True
+    cand_raw_low = f"{title} {unquote(url)}".lower()
+    shot_wants_orbital = bool(en_q_tokens & ORBITAL_SPACE_QUERY_TOKENS)
+    is_equirect_pano = (
+        not shot_wants_orbital
+        and (
+            aspect >= MAX_NON_ORBITAL_ASPECT
+            or bool(cand_all_tokens & EQUIRECTANGULAR_PANORAMA_TOKENS)
+            or bool(re.search(r"(?:^|[^0-9])360(?:[^0-9]|$)", cand_raw_low))
+            or ("panorama" in cand_raw_low and aspect >= 1.85)
+        )
+    )
+    if is_equirect_pano:
+        semantic_mismatch = True
+        rejection_reasons.append("equirectangular_panorama")
+    if (en_q_tokens & SERVER_TECH_QUERY_TOKENS) and (
+        bool(cand_all_tokens & VINTAGE_HARDWARE_TOKENS)
+        or any(tok in cand_raw_low for tok in ("solder_side", "ide_plus", "via486", "486", "ultra2_scsi", "robotron", "goldstar", "matrox"))
+    ):
+        semantic_mismatch = True
+        rejection_reasons.append("vintage_hardware_mismatch")
     if (q_tokens & MENA_GEO_TOKENS) and (cand_all_tokens & FOREIGN_CITY_LANDMARK_TOKENS):
         if not (q_tokens & (cand_all_tokens & FOREIGN_CITY_LANDMARK_TOKENS)):
             semantic_mismatch = True
