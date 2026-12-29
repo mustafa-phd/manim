@@ -2591,5 +2591,55 @@ def test_ttml10_integer_alpha_canonical_validator_and_release_packaging_parity(t
     assert cli_ns.ar_ttml is None and cli_ns.en_ttml is None
 
 
+def test_wave37d_merge_chapter_sfx_timelines_all_14_chapters_clamps_safely(tmp_path: Path):
+    """Wave 37D: merge_chapter_sfx_timelines handles mixed local/global and boundary-overrunning SFX across all 14 chapters."""
+    from pipeline import audio_master
+
+    sfx_dir = tmp_path / "sfx"
+    sfx_dir.mkdir(parents=True, exist_ok=True)
+    chapter_specs = []
+    xfade_dur = 0.45
+
+    for idx in range(14):
+        ch = f"CH{idx + 1:02d}"
+        t0 = max(0.0, idx * (30.0 - xfade_dur))
+        # Include normal global event, local event, pre-chapter negative overrun, and post-chapter overrun
+        pre_t = max(0.0, round(t0 - 1.25, 4))
+        events = [
+            {"t": round(t0 + 2.5, 4), "local_t": 2.5, "global_t": round(t0 + 2.5, 4), "is_global": True, "preset": "whoosh"},
+            {"t": 12.0, "local_t": 12.0, "global_t": round(t0 + 12.0, 4), "is_global": False, "preset": "tick"},
+            {"t": pre_t, "local_t": round(pre_t - t0, 4), "global_t": pre_t, "is_global": True, "preset": "whoosh"},
+            {"t": round(t0 + 34.5, 4), "local_t": 34.5, "global_t": round(t0 + 34.5, 4), "is_global": True, "preset": "whoosh"},
+        ]
+        tl_path = sfx_dir / f"sfx-{ch.lower()}.timeline.json"
+        payload = {
+            "chapter": ch,
+            "t0": t0,
+            "global_timestamps": t0 > 0,
+            "sounds": events,
+        }
+        tl_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        chapter_specs.append({"chapter_id": ch, "duration": 30.0, "timeline_path": tl_path})
+
+    merged_out = tmp_path / "merged.sfx.json"
+    res, out_file = audio_master.merge_chapter_sfx_timelines(
+        chapters=chapter_specs,
+        xfade_dur=xfade_dur,
+        sfx_dir=sfx_dir,
+        out_path=merged_out,
+        ensure_assets=False,
+    )
+    assert out_file == merged_out and merged_out.is_file()
+    sounds = res.get("sounds", res.get("events", []))
+    assert len(sounds) == 14 * 4
+    assert len(res["clamped_warnings"]) == 27, "Expected 13 pre-chapter + 14 post-chapter clamped_warnings"
+    total_dur = 14 * 30.0 - 13 * xfade_dur
+    for ev in sounds:
+        assert 0.0 <= float(ev["t"]) <= total_dur + 1e-6
+    for w in res["clamped_warnings"]:
+        assert {"chapter", "raw_t", "clamped_master_t", "clamped_local_t", "reason"}.issubset(w.keys())
+
+
+
 
 

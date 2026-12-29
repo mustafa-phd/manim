@@ -4100,5 +4100,39 @@ def test_sources_registry_audit_leaks_stale_notes_and_multi_url_parity(tmp_path:
     assert rc_miss == 1 and f"curated source URL missing from مصادر.md: {missing_url}" in out_miss
 
 
+def test_wave37d_check_retention_pacing_tail_hold_and_beat_cluster_audits(tmp_path: Path):
+    """Wave 37D: check_retention_pacing validates real 14-chapter tail holds <= 8.0s and catches synthetic regressions."""
+    from pipeline import qc_local
+
+    # 1. Real repository passes with <= 8.0s tail hold across all 14 chapters
+    res = qc_local.check_retention_pacing()
+    assert res["ok"] is True, f"Expected passing retention pacing, got: {res.get('violations')}"
+    tail_holds = res["chapter_tail_holds"]
+    assert len(tail_holds) == 14
+    assert max(tail_holds.values()) <= 8.0
+
+    # 2. Synthetic mis-ordered and overrunning .beat* cluster is caught by _audit_word_cues_beat_clusters
+    bad_drivers = tmp_path / "drivers.py"
+    bad_drivers.write_text(
+        "CH01_WORD_CUES = [\n"
+        "    ('s01.head', 'بداية', 0.0),\n"
+        "    ('s01.beat2', 'ثاني', 1.0),\n"
+        "    ('s01.beat1', 'أول', 1.2),\n"
+        "    ('s01.beat3', 'ثالث', 3.5),\n"
+        "    ('s02.head', 'التالي', 3.0),\n"
+        "]\n",
+        encoding="utf-8",
+    )
+    beat_checked, beat_viols = qc_local._audit_word_cues_beat_clusters(bad_drivers)
+    assert beat_checked >= 1
+    assert beat_viols, "Expected synthetic mis-ordered/overrunning beat cluster to produce violations"
+
+    # 3. Tight max_tail_hold threshold on real repo flags chapters exceeding the threshold
+    strict_res = qc_local.check_retention_pacing(max_tail_hold=1.0)
+    assert strict_res["ok"] is False
+    assert any("tail hold" in v.lower() for v in strict_res["violations"])
+
+
+
 
 

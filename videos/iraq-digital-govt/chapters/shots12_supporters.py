@@ -341,6 +341,7 @@ class S93ScatteredFields(ShotScene):
                 ("float", t3, {"amp": 0.035, "freq": 1.5, "phase": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -424,6 +425,7 @@ class S93bAhmedKazem(ShotScene):
                 ("pulse", pt2.bar, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.0, "phase": 1.2}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -524,6 +526,7 @@ class S94NoMinisterNoBudget(ShotScene):
                 ("pulse", link_rig.spark, {"base_opacity": 0.55, "amp": 0.35, "freq": 2.6, "scale_amp": 0.06}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -607,6 +610,7 @@ class S95MinisterSolved(ShotScene):
                 ("pulse", s3.bar, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.2, "phase": 1.4}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -708,6 +712,7 @@ class S96DedicatedMinistry(ShotScene):
                 ("pulse", bridge_arc, {"base_opacity": 0.62, "amp": 0.30, "freq": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -832,6 +837,7 @@ class S97SignatureLaw2012(ShotScene):
                 ("pulse", ledger.plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.1}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -932,6 +938,7 @@ class S98Instructions2025(ShotScene):
                 ("float", gazette, {"amp": 0.035, "freq": 1.5}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1027,6 +1034,7 @@ class S99MarketActivation(ShotScene):
                 ("float", leg_3d, {"amp": 0.035, "freq": 1.5}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1114,6 +1122,7 @@ class S100CompetitorNotUnifier(ShotScene):
                 ("float", collision_ring.towers, {"amp": 0.03, "freq": 1.6}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1176,6 +1185,7 @@ class S101PowersUnsettled(ShotScene):
                 ("pulse", warn2, {"base_opacity": 0.65, "amp": 0.30, "freq": 2.2, "phase": 1.1}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,

@@ -1398,4 +1398,112 @@ def test_ch01_s07_no_onscreen_within_naming_phrase_and_narration_intact():
     assert "('s07.drop1', 'والعلوم'" in drivers_src
 
 
+def test_wave37d_all_140_shots_use_write_rtl_and_no_redundant_hold():
+    """Wave 37D: enforce 140/140 shots route headlines via WriteRTL/reveal_text and Ch11-Ch14 live-beat shots pass hold=0.0."""
+    # 1. All 8 opening shots in shots01_opening.py must call reveal_text with cue_word_timestamps
+    ch01_path = CHAPTERS_DIR / "shots01_opening.py"
+    ch01_tree = ast.parse(ch01_path.read_text(encoding="utf-8"), filename=str(ch01_path))
+    opening_classes = [n for n in ch01_tree.body if isinstance(n, ast.ClassDef) and n.name.startswith("S0")]
+    assert len(opening_classes) == 8, f"Expected 8 opening shot classes, got {len(opening_classes)}"
+    for cls in opening_classes:
+        call_names = {
+            (n.func.id if isinstance(n.func, ast.Name) else n.func.attr)
+            for n in ast.walk(cls)
+            if isinstance(n, ast.Call) and isinstance(n.func, (ast.Name, ast.Attribute))
+        }
+        assert "reveal_text" in call_names, f"{cls.name} in shots01_opening.py must call reveal_text"
+        assert "cue_word_timestamps" in call_names, f"{cls.name} in shots01_opening.py must pass cue_word_timestamps"
+
+    # 2. All 140 shots across shots01..shots14 accounted for, and every Ch11-Ch14 shot that calls
+    #    _play_live_beats immediately after cine(...) must pass hold=0.0.
+    total_shots = 0
+    ch11_14_live_beat_shots = 0
+    for shot_path in SHOT_FILES:
+        src = shot_path.read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=str(shot_path))
+        shot_classes = [
+            n for n in tree.body
+            if isinstance(n, ast.ClassDef) and re.match(r"^S\d+", n.name)
+        ]
+        total_shots += len(shot_classes)
+        if shot_path.name in {"shots11_data.py", "shots12_supporters.py", "shots13_gtmi.py", "shots14_tests.py"}:
+            for cls in shot_classes:
+                cls_src = ast.get_source_segment(src, cls) or ""
+                if "_play_live_beats(" not in cls_src:
+                    continue
+                cine_calls = [
+                    n for n in ast.walk(cls)
+                    if isinstance(n, ast.Call)
+                    and ((isinstance(n.func, ast.Name) and n.func.id == "cine")
+                         or (isinstance(n.func, ast.Attribute) and n.func.attr == "cine"))
+                ]
+                assert cine_calls, f"{shot_path.name}:{cls.name} calls _play_live_beats without cine()"
+                for call in cine_calls:
+                    hold_kw = next((kw for kw in call.keywords if kw.arg == "hold"), None)
+                    assert (
+                        hold_kw is not None
+                        and isinstance(hold_kw.value, ast.Constant)
+                        and float(hold_kw.value.value) == 0.0
+                    ), f"{shot_path.name}:{cls.name}:L{call.lineno} must pass hold=0.0 before _play_live_beats()"
+                ch11_14_live_beat_shots += 1
+    assert total_shots == 140, f"Expected 140 total shot classes, found {total_shots}"
+    assert ch11_14_live_beat_shots == 43, f"Expected 43 Ch11-Ch14 live-beat shots, found {ch11_14_live_beat_shots}"
+
+
+def test_wave37d_drivers_beat_clusters_monotonic_and_tail_holds_bounded():
+    """Wave 37D: verify drivers.py beat clusters are monotonic/non-overrunning and all 14 chapter tail holds <= 8.0s."""
+    from pipeline import qc_local
+
+    # 1. Pure-AST check of CH01_WORD_CUES..CH14_WORD_CUES beat clusters in drivers.py
+    tree = ast.parse(DRIVERS_FILE.read_text(encoding="utf-8"), filename=str(DRIVERS_FILE))
+    word_cues: dict[str, list] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if (
+                    isinstance(target, ast.Name)
+                    and target.id.endswith("_WORD_CUES")
+                    and isinstance(node.value, (ast.List, ast.Tuple))
+                ):
+                    ch_name = target.id.removesuffix("_WORD_CUES")
+                    word_cues[ch_name] = ast.literal_eval(node.value)
+    assert len(word_cues) == 14, f"Expected 14 chapter *_WORD_CUES lists, got {len(word_cues)}"
+
+    beat_re = re.compile(r"^(.+?[.:]beat)(\d+)$")
+    beat_violations: list[str] = []
+    for ch, cues in word_cues.items():
+        by_prefix: dict[str, list[tuple[int, float, str]]] = {}
+        for idx, entry in enumerate(cues):
+            key, _phrase, ts = entry[0], entry[1], float(entry[2])
+            m = beat_re.match(key)
+            if m:
+                by_prefix.setdefault(m.group(1), []).append((int(m.group(2)), ts, key))
+                # Ensure beat does not overrun the next non-beat cue in the same chapter
+                if idx + 1 < len(cues):
+                    next_key, _, next_ts = cues[idx + 1][0], cues[idx + 1][1], float(cues[idx + 1][2])
+                    if not beat_re.match(next_key) and ts >= next_ts:
+                        beat_violations.append(f"{ch}:{key}({ts}) >= {next_key}({next_ts})")
+        for prefix, items in by_prefix.items():
+            for i in range(1, len(items)):
+                prev_n, prev_t, prev_k = items[i - 1]
+                cur_n, cur_t, cur_k = items[i]
+                if cur_n <= prev_n:
+                    beat_violations.append(f"{ch}:{prefix} index out of order: {prev_k} -> {cur_k}")
+                if cur_t - prev_t < 0.40 - 1e-6:
+                    beat_violations.append(f"{ch}:{prefix} spacing < 0.40s: {prev_k}({prev_t}) -> {cur_k}({cur_t})")
+    assert not beat_violations, f"Beat cluster violations: {beat_violations}"
+
+    # 2. Full qc_local pacing + driver word-cue alignment checks
+    pacing = qc_local.check_retention_pacing()
+    assert pacing["ok"] is True, f"check_retention_pacing failed: {pacing.get('violations')}"
+    tail_holds = pacing.get("chapter_tail_holds") or {}
+    assert len(tail_holds) == 14
+    for ch, hold_s in tail_holds.items():
+        assert hold_s <= 8.0, f"{ch} tail hold {hold_s:.3f}s exceeds 8.0s"
+
+    audit = qc_local._audit_driver_word_cues(EPISODE_DIR, "iraq-digital-govt")
+    assert audit["ok"] is True and not audit.get("violations"), f"_audit_driver_word_cues failed: {audit}"
+
+
+
 

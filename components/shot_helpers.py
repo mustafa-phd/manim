@@ -65,6 +65,7 @@ from components.layout import (
     SAFE_X,
     SAFE_Y,
     SAFE_Y_BOTTOM,
+    _collect_reveal_parts,
     clamp_safe,
     crossfade_plate,
     ensure_logo,
@@ -669,7 +670,7 @@ def _resolve_shot_cues(scene, explicit_cues=None, shot_prefix: str | None = None
     return []
 
 
-def _play_cine_step(scene, mob, kind: str) -> None:
+def _play_cine_step(scene, mob, kind: str, *, cue_key: str | None = None, plate_mob=None) -> None:
     """Play a single word-cued reveal animation kind for `_cine_show`."""
     if kind == "draw":
         def _leaves(m):
@@ -801,11 +802,73 @@ def _play_cine_step(scene, mob, kind: str) -> None:
         scene.play(pop_in(mob), _Zoom(mob), run_time=1.0, rate_func=EASE.expressive_enter)
         mob.move_to(fc)
     elif kind == "write":
-        scene.play(write_rtl(mob), run_time=0.8, rate_func=EASE.enter)
+        step_rt = _cue_run_time(scene, cue_key, 0.8)
+        step_ts = cue_word_timestamps(scene, mob, cue_key, step_rt)
+        reveal_text(scene, mob, run_time=step_rt, plate_mob=plate_mob, word_timestamps=step_ts)
     elif kind == "fade":
         scene.play(pop_in(mob), run_time=0.55, rate_func=EASE.enter)
     else:
         scene.play(pop_in(mob, shift=UP * 0.3), run_time=0.6, rate_func=EASE.enter)
+
+
+def _chapter_end_time(scene) -> float | None:
+    """Return chapter end timestamp on the scene's clock if audio duration is configured."""
+    t0 = float(getattr(scene, "t0", 0.0) or 0.0)
+    target_dur = None
+    if hasattr(scene, "compensated_target_duration"):
+        try:
+            target_dur = scene.compensated_target_duration()
+        except Exception:
+            target_dur = None
+    if target_dur is None:
+        raw_dur = getattr(scene, "audio_duration", None)
+        if isinstance(raw_dur, (int, float)) and raw_dur > 0:
+            target_dur = float(raw_dur)
+    if target_dur is None:
+        return None
+    return t0 + float(target_dur)
+
+
+def _next_shot_boundary(
+    scene,
+    consumed_keys,
+    *,
+    shot_prefixes: tuple[str, ...] | set[str] = (),
+    shot_id: str | None = None,
+    hard_end: float | None = None,
+) -> float | None:
+    """Return the earliest upper timestamp boundary before the next shot cue or chapter end."""
+    bounds: list[float] = []
+    if hard_end is not None:
+        bounds.append(float(hard_end))
+    ch_end = _chapter_end_time(scene)
+    if ch_end is not None:
+        bounds.append(ch_end)
+
+    cue_times = getattr(scene, "cue_times", None) or {}
+    if cue_times:
+        now = _scene_now(scene)
+        lower_prefixes = tuple(str(p).lower() for p in shot_prefixes if p)
+        id_prefix = f"{shot_id}:".lower() if shot_id else None
+        for k, v in cue_times.items():
+            if k in consumed_keys:
+                continue
+            if shot_id:
+                if (isinstance(k, tuple) and len(k) >= 1 and k[0] == shot_id) or (
+                    isinstance(k, str) and id_prefix and k.lower().startswith(id_prefix)
+                ):
+                    continue
+            if lower_prefixes and isinstance(k, str):
+                kl = k.lower()
+                if any(kl.startswith(p) for p in lower_prefixes):
+                    continue
+            t = float(v)
+            if t >= now - 1e-4:
+                bounds.append(t)
+
+    if not bounds:
+        return None
+    return min(bounds)
 
 
 def _play_fg_micro_beat(
@@ -815,9 +878,21 @@ def _play_fg_micro_beat(
     beat_idx: int = 0,
     *,
     run_time: float = 0.42,
+    max_budget: float | None = None,
+    min_budget: float = 0.18,
 ) -> bool:
     """Trigger a genuine foreground visual micro-pattern interrupt on an aligned pacing cue
-    (never an empty wait and never animating 2D Arabic text or brand logos)."""
+    (never an empty wait, never animating 2D Arabic text or brand logos, and strictly capped
+    to `max_budget` when provided)."""
+    floor = max(0.05, float(min_budget))
+    if max_budget is not None:
+        avail = float(max_budget)
+        if avail < floor - 1e-6:
+            return False
+        rt = min(max(floor, min(float(run_time), 0.65)), avail)
+    else:
+        rt = max(0.28, min(float(run_time), 0.65))
+
     resolved: list = []
     seen: set[int] = set()
     for cand in candidates or ():
@@ -825,7 +900,6 @@ def _play_fg_micro_beat(
             if id(tgt) not in seen:
                 seen.add(id(tgt))
                 resolved.append(tgt)
-    rt = max(0.28, min(float(run_time), 0.65))
     anims = []
     if resolved:
         target = resolved[beat_idx % len(resolved)]
@@ -836,6 +910,60 @@ def _play_fg_micro_beat(
         scene.play(*anims, run_time=rt, rate_func=EASE.expressive)
         return True
     return False
+
+
+def _run_budgeted_micro_beats(
+    scene,
+    remaining_cues: list[tuple[object, float]],
+    candidates,
+    plate_mob,
+    consumed_set: set,
+    *,
+    next_shot_end: float | None = None,
+    min_budget: float = 0.18,
+) -> int:
+    """Play foreground micro-beats for remaining shot cues without ever advancing past the
+    next cue, next shot boundary, or chapter end. Cues at/behind `_scene_now(scene)` are skipped."""
+    played = 0
+    for idx, (ck, ct) in enumerate(remaining_cues):
+        consumed_set.add(ck)
+        now = _scene_now(scene)
+        if ct <= now + 1e-6:
+            continue
+        if next_shot_end is not None and ct >= next_shot_end - 1e-6:
+            continue
+        _kinetic_wait_until(scene, plate_mob, ct, cue_key=str(ck))
+        after_wait = _scene_now(scene)
+        upper_bounds: list[float] = []
+        if idx + 1 < len(remaining_cues):
+            next_ct = float(remaining_cues[idx + 1][1])
+            if next_ct > after_wait:
+                upper_bounds.append(next_ct)
+        if next_shot_end is not None:
+            upper_bounds.append(float(next_shot_end))
+        avail = (min(upper_bounds) - after_wait) if upper_bounds else None
+        if _play_fg_micro_beat(
+            scene,
+            candidates,
+            plate_mob,
+            played,
+            max_budget=avail,
+            min_budget=min_budget,
+        ):
+            played += 1
+    return played
+
+
+def _bounded_kinetic_hold(scene, plate_mob, hold: float, *, next_shot_end: float | None = None) -> None:
+    """Execute `kinetic_hold` capped to remaining time before `next_shot_end` when known."""
+    req = max(0.0, float(hold))
+    if req <= 1e-4:
+        return
+    if next_shot_end is not None:
+        rem = max(0.0, float(next_shot_end) - _scene_now(scene))
+        req = min(req, rem)
+    if req > 1e-4:
+        kinetic_hold(scene, plate_mob, req)
 
 
 def _cine_show(
@@ -895,13 +1023,14 @@ def _cine_show(
     for cue, mob, kind in steps:
         if mob is None or kind == "none":
             continue
-        wait_cue(cue)
-        _play_cine_step(scene, mob, kind)
+        step_ck = wait_cue(cue)
+        _play_cine_step(scene, mob, kind, cue_key=step_ck, plate_mob=plate_mob)
     plate_mob.clear_updaters()
     spawned = _attach_fg_motion_or_default(scene, fg_motion, mobs, plate_mob=plate_mob, head=head)
     if spawned:
         mobs = [*mobs, *spawned]
-    # Wait through any remaining unconsumed cues belonging to this shot_id with foreground micro-beats
+    # Wait through any remaining unconsumed cues belonging to this shot_id with budgeted micro-beats
+    next_end = _next_shot_boundary(scene, consumed_local, shot_id=shot_id)
     if shot_id and cue_times:
         prefix = f"{shot_id}:"
         remaining = []
@@ -913,12 +1042,8 @@ def _cine_show(
             ):
                 remaining.append((k, float(v)))
         remaining.sort(key=lambda kv: kv[1])
-        for beat_i, (ck, ct) in enumerate(remaining):
-            if ct > _scene_now(scene):
-                _kinetic_wait_until(scene, plate_mob, ct, cue_key=str(ck))
-            _play_fg_micro_beat(scene, mobs, plate_mob, beat_i)
-            consumed_local.add(ck)
-    kinetic_hold(scene, plate_mob, hold)
+        _run_budgeted_micro_beats(scene, remaining, mobs, plate_mob, consumed_local, next_shot_end=next_end)
+    _bounded_kinetic_hold(scene, plate_mob, hold, next_shot_end=next_end)
     clear_fg_motion(scene, *mobs)
     store_shot(scene, Group(plate_mob, *([head] if head is not None else []), *mobs))
     if lock_hud:
@@ -950,15 +1075,43 @@ def _cine_cued(scene, plate_mob, items: list, *, motion=None, motion_cue: str | 
             groups[-1][1].append((mob, kind))
         else:
             groups.append((cue, [(mob, kind)]))
+    def _is_cued_rtl_item(mob_obj, item_kind, group_idx: int) -> bool:
+        if item_kind == "write":
+            return True
+        if callable(item_kind) or item_kind in ("create", "grow", "drop", "bar", "zoom"):
+            return False
+        if group_idx != 0:
+            return False
+        text_parts, _ = _collect_reveal_parts(mob_obj)
+        return bool(text_parts)
+
     for idx, (cue, group) in enumerate(groups):
         if cue and cue_times and cue in cue_times:
             if idx > 0 or float(cue_times[cue]) > _scene_now(scene):
                 _kinetic_wait_until(scene, plate_mob, float(cue_times[cue]), cue_key=cue)
         cap = 1.9 if any(callable(k) for _m, k in group) else 1.1
         run = _cue_run_time(scene, cue, default=0.62, cap=cap, minimum=0.35)
+        if len(group) == 1 and _is_cued_rtl_item(group[0][0], group[0][1], idx):
+            solo_mob = group[0][0]
+            solo_ts = cue_word_timestamps(scene, solo_mob, cue, run)
+            reveal_text(scene, solo_mob, run_time=run, plate_mob=plate_mob, word_timestamps=solo_ts)
+            scene.remove(solo_mob)
+            scene.add(solo_mob)
+            continue
         anims, starts = [], []
         for mob, kind in group:
-            if callable(kind):
+            if _is_cued_rtl_item(mob, kind, idx):
+                text_parts, accent_parts = _collect_reveal_parts(mob)
+                if text_parts:
+                    item_ts = cue_word_timestamps(scene, mob, cue, run)
+                    for child in text_parts:
+                        child_ts = item_ts if len(text_parts) == 1 else None
+                        anims.append(write_rtl(child, word_timestamps=child_ts, total_duration=run))
+                    for acc in accent_parts:
+                        anims.append(pop_in(acc))
+                else:
+                    anims.append(pop_in(mob, shift=UP * 0.26))
+            elif callable(kind):
                 anims.append(kind(scene))
             elif kind == "create":
                 anims.append(Create(mob))
@@ -1004,18 +1157,18 @@ def _cine_cued(scene, plate_mob, items: list, *, motion=None, motion_cue: str | 
     spawned = _attach_fg_motion_or_default(scene, fg_motion, mobs, plate_mob=plate_mob)
     if spawned:
         mobs = [*mobs, *spawned]
-    # Consume any remaining aligned pacing cues belonging to this shot's prefix with foreground micro-beats
+    # Consume any remaining aligned pacing cues belonging to this shot's prefix with budgeted micro-beats
+    consumed_cued = getattr(scene, "_consumed_cues", None)
+    if consumed_cued is None:
+        consumed_cued = set()
+        scene._consumed_cues = consumed_cued
+    shot_prefixes: set[str] = set()
     if cue_times:
-        consumed_cued = getattr(scene, "_consumed_cues", None)
-        if consumed_cued is None:
-            consumed_cued = set()
-            scene._consumed_cues = consumed_cued
         for _m, _k, c in items:
             if c:
                 consumed_cued.add(c)
         if motion_cue:
             consumed_cued.add(motion_cue)
-        shot_prefixes: set[str] = set()
         for _m, _k, c in items:
             if isinstance(c, str) and "." in c:
                 shot_prefixes.add(c.split(".", 1)[0] + ".")
@@ -1024,21 +1177,18 @@ def _cine_cued(scene, plate_mob, items: list, *, motion=None, motion_cue: str | 
             m_pref = re.match(r"^([sS]\d+(?:[a-z]\d?)?)", shot_name)
             if m_pref:
                 shot_prefixes.add(f"{m_pref.group(1).lower()}.")
-        if shot_prefixes:
-            extra = [
-                (k, float(v))
-                for k, v in cue_times.items()
-                if isinstance(k, str)
-                and k not in consumed_cued
-                and any(k.startswith(p) for p in shot_prefixes)
-            ]
-            extra.sort(key=lambda kv: kv[1])
-            for beat_i, (ck, ct) in enumerate(extra):
-                if ct > _scene_now(scene):
-                    _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
-                _play_fg_micro_beat(scene, mobs, plate_mob, beat_i)
-                consumed_cued.add(ck)
-    kinetic_hold(scene, plate_mob, 0.9)
+    next_end = _next_shot_boundary(scene, consumed_cued, shot_prefixes=shot_prefixes)
+    if cue_times and shot_prefixes:
+        extra = [
+            (k, float(v))
+            for k, v in cue_times.items()
+            if isinstance(k, str)
+            and k not in consumed_cued
+            and any(k.startswith(p) for p in shot_prefixes)
+        ]
+        extra.sort(key=lambda kv: kv[1])
+        _run_budgeted_micro_beats(scene, extra, mobs, plate_mob, consumed_cued, next_shot_end=next_end)
+    _bounded_kinetic_hold(scene, plate_mob, 0.9, next_shot_end=next_end)
     clear_fg_motion(scene, *mobs)
     store_shot(scene, Group(plate_mob, *mobs))
 
@@ -1155,16 +1305,13 @@ def _cine_graph(
     spawned = _attach_fg_motion_or_default(scene, fg_motion, all_chunks, plate_mob=plate_mob, head=head)
     if spawned:
         all_chunks.extend(spawned)
-    beat_i = 0
-    while cue_idx < len(shot_cues):
-        ck, ct = shot_cues[cue_idx]
-        if ck not in consumed:
-            _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
-            _play_fg_micro_beat(scene, all_chunks, plate_mob, beat_i)
-            beat_i += 1
-            consumed.add(ck)
-        cue_idx += 1
-    kinetic_hold(scene, plate_mob, 1.4)
+    graph_prefixes = {shot_prefix} if shot_prefix else {
+        k.split(".", 1)[0] + "." for k, _ in shot_cues if isinstance(k, str) and "." in k
+    }
+    next_end = _next_shot_boundary(scene, consumed, shot_prefixes=graph_prefixes)
+    remaining_graph = [(ck, ct) for ck, ct in shot_cues[cue_idx:] if ck not in consumed]
+    _run_budgeted_micro_beats(scene, remaining_graph, all_chunks, plate_mob, consumed, next_shot_end=next_end)
+    _bounded_kinetic_hold(scene, plate_mob, 1.4, next_shot_end=next_end)
     clear_fg_motion(scene, *all_chunks)
     store_shot(scene, Group(plate_mob, *([head] if head is not None else []), *all_chunks))
 
@@ -1273,16 +1420,13 @@ def _cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
     spawned = _attach_fg_motion_or_default(scene, fg_motion, fg_candidates, plate_mob=plate_mob, head=head)
     if spawned:
         on_screen.extend(spawned)
-    beat_i = 0
-    while cue_idx < len(shot_cues):
-        ck, ct = shot_cues[cue_idx]
-        if ck not in consumed:
-            _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
-            _play_fg_micro_beat(scene, fg_candidates, plate_mob, beat_i)
-            beat_i += 1
-            consumed.add(ck)
-        cue_idx += 1
-    kinetic_hold(scene, plate_mob, hold)
+    linear_prefixes = {shot_prefix} if shot_prefix else {
+        k.split(".", 1)[0] + "." for k, _ in shot_cues if isinstance(k, str) and "." in k
+    }
+    next_end = _next_shot_boundary(scene, consumed, shot_prefixes=linear_prefixes)
+    remaining_linear = [(ck, ct) for ck, ct in shot_cues[cue_idx:] if ck not in consumed]
+    _run_budgeted_micro_beats(scene, remaining_linear, fg_candidates, plate_mob, consumed, next_shot_end=next_end)
+    _bounded_kinetic_hold(scene, plate_mob, hold, next_shot_end=next_end)
     clear_fg_motion(scene, *on_screen)
     store_shot(scene, Group(*on_screen))
 
@@ -1359,6 +1503,7 @@ def _cine_custom(
         prefix = end_cue.split(".", 1)[0] + "." if "." in str(end_cue) else ""
         if prefix and end_cue in cue_times:
             end_t = float(cue_times[end_cue])
+            hard_end = _next_shot_boundary(scene, consumed_custom, shot_prefixes=(prefix,), hard_end=end_t)
             mid_cues = [
                 (k, float(v))
                 for k, v in cue_times.items()
@@ -1366,18 +1511,25 @@ def _cine_custom(
                 and k != end_cue
                 and k not in consumed_custom
                 and k.startswith(prefix)
-                and _scene_now(scene) <= float(v) < end_t
+                and _scene_now(scene) < float(v) < (hard_end if hard_end is not None else end_t)
             ]
             mid_cues.sort(key=lambda kv: kv[1])
-            for beat_i, (ck, ct) in enumerate(mid_cues):
-                _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
-                _play_fg_micro_beat(scene, all_chunks, plate_mob, beat_i)
-                consumed_custom.add(ck)
+            _run_budgeted_micro_beats(
+                scene,
+                mid_cues,
+                all_chunks,
+                plate_mob,
+                consumed_custom,
+                next_shot_end=hard_end,
+            )
         kb_wait(scene, plate_mob, end_cue)
         clear_fg_motion(scene, *all_chunks)
         store_shot(scene, Group(plate_mob, placed_head, *all_chunks))
     else:
-        kinetic_hold(scene, plate_mob, 0.85)
+        custom_consumed = getattr(scene, "_consumed_cues", set())
+        custom_prefixes = (begin_cue.split(".", 1)[0] + ".",) if (begin_cue and "." in str(begin_cue)) else ()
+        next_end = _next_shot_boundary(scene, custom_consumed, shot_prefixes=custom_prefixes)
+        _bounded_kinetic_hold(scene, plate_mob, 0.85, next_shot_end=next_end)
         clear_fg_motion(scene, *all_chunks)
         store_shot(scene, Group(plate_mob, placed_head, *all_chunks))
 
