@@ -540,8 +540,8 @@ class S113DraftDeadline(ShotScene):
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        left_q = rtl_stack(_accent_rule(1.5, CORAL), q_title, q_sub, buff=0.18, aligned_edge=RIGHT)
-        top_row = rtl_row(right_hero, divider, left_q, buff=0.24)
+        left_q = rtl_stack(q_title, _accent_rule(1.5, CORAL), q_sub, buff=0.18, aligned_edge=RIGHT)
+        top_row = rtl_row(right_hero, divider, left_q, buff=0.24, aligned_edge=UP)
 
         published_bar = progress_bar_rtl(
             "المنشور من المسودة",
@@ -804,7 +804,7 @@ class S116DataAndResearchers(ShotScene):
         i3 = _editorial_line("ضمان حقوق الباحثين", GOLD, max_width=6.20, size=SIZE.body, color=CREAM)
         items = rtl_stack(sec_hdr, i1, i2, i3, buff=0.34, aligned_edge=RIGHT)
 
-        body = rtl_row(right_col, divider, items, buff=0.46)
+        body = rtl_row(right_col, divider, items, buff=0.46, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,
@@ -947,7 +947,7 @@ class S117bHundredDayRequirements(ShotScene):
         st1 = _stage(m1, "البداية", "الانطلاق", C.TEAL_LIGHT, 3.15)
         st2 = _stage(m2, "النهاية", "الختام", C.GOLD_LIGHT, 3.15)
         st3 = _stage(m3, "النتائج", "أرقام معلنة", "#E2D9FF", 3.30)
-        a1 = _mark_lint_ignore(Arrow(RIGHT * 0.42, LEFT * 0.42, buff=0, color=TEAL, stroke_width=4.2))
+        a1 = _mark_lint_ignore(Arrow(RIGHT * 0.42, LEFT * 0.42, buff=0, color=GOLD, stroke_width=4.2))
         a2 = _mark_lint_ignore(Arrow(RIGHT * 0.42, LEFT * 0.42, buff=0, color=GOLD, stroke_width=4.2))
         stations_row = rtl_row(st1, a1, st2, a2, st3, buff=0.22, aligned_edge=DOWN)
 
@@ -1047,7 +1047,7 @@ class S118TransparentAccount(ShotScene):
         q3 = _editorial_line("أين كشف المنهجية؟", CORAL, max_width=6.20, size=SIZE.body, color=C.TEXT_SOFT)
         questions = rtl_stack(lead, q1, q2, q3, buff=0.32, aligned_edge=RIGHT)
 
-        body = rtl_row(ledger, divider, questions, buff=0.24)
+        body = rtl_row(ledger, divider, questions, buff=0.24, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.42)
         cine(
             self,
@@ -1121,7 +1121,7 @@ class S119RealTransaction(ShotScene):
         r3 = _step_row("3", "ننجزها بلا ورق", "#B8E6FF")
         steps = rtl_stack(r1, r2, r3, buff=0.50, aligned_edge=RIGHT)
 
-        body = rtl_row(right_col, divider, steps, buff=0.54)
+        body = rtl_row(right_col, divider, steps, buff=0.54, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,
@@ -1249,9 +1249,9 @@ class S120CommentsQuestion(ShotScene):
         )
         cta1 = _editorial_line("اكتبوها بالتعليقات", GOLD, max_width=4.95, size=SIZE.body, color=CREAM)
         cta2 = _editorial_line("نختبرها بالموبايل", TEAL, max_width=4.95, size=SIZE.body, color=CREAM)
-        left_col = rtl_stack(_accent_rule(1.8, GOLD), primary_q, cta1, cta2, buff=0.30, aligned_edge=RIGHT)
+        left_col = rtl_stack(primary_q, cta1, cta2, buff=0.30, aligned_edge=RIGHT)
 
-        body = rtl_row(thread_mockup, divider, left_col, buff=0.44)
+        body = rtl_row(thread_mockup, divider, left_col, buff=0.44, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -1776,7 +1776,7 @@ class S124EndBridge(ShotScene):
         left_plaque.bridge_arrow = bridge_arrow
 
         # Compose tall phone (RIGHT) + divider + open bridge block (LEFT) strictly above y = -0.92
-        main_band = rtl_row(right_plaque, divider, left_plaque, buff=0.42)
+        main_band = rtl_row(right_plaque, divider, left_plaque, buff=0.42, aligned_edge=UP)
         main_band.next_to(promise_main, DOWN, buff=0.22)
         main_band.align_to([5.69, 0, 0], RIGHT)
         if main_band.get_bottom()[1] < -0.92:
