@@ -2218,6 +2218,190 @@ def test_wave4c_per_clip_freshness_isolation_8k_floor_and_visual_ast_guards(tmp_
     assert out_y["ok"] is False and any("bottom edge" in v for v in out_y["violations"]) and any("top edge" in v for v in out_y["violations"])
 
 
+def test_wave31c_formal_portraits_qc_and_single_line_bar_labels(tmp_path: Path):
+    """Wave 31C: hardened audit_portraits() rejects cutout halos, neon chroma-streak backdrops, framing-scale outliers, and invalid provenance metadata; progress_bar_rtl enforces single-line labels."""
+    import hashlib
+    import importlib.util
+    import json
+
+    from pipeline import qc_local
+
+    # 1. Shipped portraits + portraits_metadata.json pass strict audit_portraits(require_metadata=True)
+    shipped = qc_local.audit_portraits(
+        episode="iraq-digital-govt", repo_root=REPO_ROOT, require_metadata=True
+    )
+    assert shipped["ok"] is True, shipped["violations"]
+    assert shipped["checked_count"] == 12
+    meta_path = REPO_ROOT / "assets" / "people" / "portraits_metadata.json"
+    assert meta_path.is_file()
+    meta_payload = json.loads(meta_path.read_text(encoding="utf-8"))
+    assert len(meta_payload["portraits"]) == 12
+
+    # 2. Pixel-level synthetic defect fixtures (cutout halo, chroma streak, framing bounds)
+    if importlib.util.find_spec("PIL") is not None:
+        from PIL import Image, ImageDraw
+
+        def _make_clean_formal(bg=(70, 75, 85)) -> Image.Image:
+            im = Image.new("RGB", (256, 384), bg)
+            draw = ImageDraw.Draw(im)
+            for x in range(0, 256, 8):
+                shade = 60 + (x * 19) % 45
+                draw.line([(x, 0), (x + 12, 60)], fill=(shade, shade + 4, shade + 8), width=3)
+            draw.ellipse((74, 58, 182, 198), fill=(190, 150, 130), outline=(40, 30, 25), width=3)
+            draw.ellipse((96, 102, 118, 118), fill=(25, 25, 25))
+            draw.ellipse((138, 102, 160, 118), fill=(25, 25, 25))
+            draw.line([(104, 158), (152, 158)], fill=(60, 30, 30), width=4)
+            for y in range(66, 190, 10):
+                draw.line([(84, y), (172, y + 3)], fill=(120 + (y % 50), 90, 80), width=2)
+            for y in range(240, 384, 6):
+                for x in range(0, 256, 10):
+                    c = 35 + ((x + y * 3) % 30)
+                    draw.rectangle((x, y, x + 5, y + 3), fill=(c, c + 3, c + 8))
+            return im
+
+        def _audit_case(name: str, im: Image.Image, metadata: dict | None = None) -> dict:
+            root = tmp_path / name
+            ep_cfg = root / "videos" / qc_local.DEFAULT_EPISODE_SLUG / "episode_config.py"
+            ep_cfg.parent.mkdir(parents=True, exist_ok=True)
+            ep_cfg.write_text(f'PORTRAIT_REGISTRY = {{"s": "{name}.png"}}\n', encoding="utf-8")
+            p = root / "assets" / "people" / f"{name}.png"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            im.save(p, "PNG")
+            if metadata is not None:
+                (root / "assets" / "people" / "portraits_metadata.json").write_text(
+                    json.dumps(metadata), encoding="utf-8"
+                )
+            return qc_local.audit_portraits(repo_root=root)
+
+        clean_im = _make_clean_formal()
+        assert _audit_case("clean_ok", clean_im)["ok"] is True
+
+        # 2a. Cutout-halo silhouette artifact fails
+        halo_im = Image.new("RGB", (256, 384), (225, 225, 225))
+        hd = ImageDraw.Draw(halo_im)
+        # Dark 3-sided drop-shadow cutout halo around head on flat bright backdrop
+        hd.ellipse((50, 36, 206, 224), fill=(35, 35, 35))
+        hd.ellipse((70, 56, 186, 204), fill=(195, 155, 135))
+        hd.ellipse((96, 102, 118, 118), fill=(25, 25, 25))
+        hd.ellipse((138, 102, 160, 118), fill=(25, 25, 25))
+        for y in range(66, 190, 10):
+            hd.line([(84, y), (172, y + 3)], fill=(120 + (y % 50), 90, 80), width=2)
+        for y in range(240, 384, 6):
+            for x in range(0, 256, 10):
+                c = 35 + ((x + y * 3) % 30)
+                hd.rectangle((x, y, x + 5, y + 3), fill=(c, c + 3, c + 8))
+        res_halo = _audit_case("cutout_halo", halo_im)
+        assert res_halo["ok"] is False
+        assert any("cutout-halo" in v for v in res_halo["violations"]), res_halo["violations"]
+
+        # 2b. Neon TV studio chroma-streak backdrop fails
+        chroma_im = _make_clean_formal()
+        cd = ImageDraw.Draw(chroma_im)
+        for x in range(0, 256, 16):
+            col = (240, 20, 210) if (x // 16) % 2 == 0 else (15, 220, 245)
+            cd.rectangle((x, 0, x + 7, 72), fill=col)
+        res_chroma = _audit_case("chroma_streak", chroma_im)
+        assert res_chroma["ok"] is False
+        assert any("chroma-streak" in v for v in res_chroma["violations"]), res_chroma["violations"]
+
+        # 2c. Face-height framing out of bounds (tiny distant head) fails
+        tiny_im = Image.new("RGB", (256, 384), (70, 75, 85))
+        td = ImageDraw.Draw(tiny_im)
+        for x in range(0, 256, 8):
+            shade = 60 + (x * 19) % 45
+            td.line([(x, 0), (x + 12, 60)], fill=(shade, shade + 4, shade + 8), width=3)
+        # Tiny 26px tall face (0.068 of frame) + sharp texture in ROI so only framing fails
+        td.ellipse((112, 100, 144, 126), fill=(190, 150, 130))
+        for y in range(56, 205, 8):
+            td.line([(70, y), (186, y + 2)], fill=(50 + (y % 40), 55, 65), width=2)
+        for y in range(240, 384, 6):
+            for x in range(0, 256, 10):
+                c = 35 + ((x + y * 3) % 30)
+                td.rectangle((x, y, x + 5, y + 3), fill=(c, c + 3, c + 8))
+        res_tiny = _audit_case("tiny_head", tiny_im)
+        assert res_tiny["ok"] is False
+        assert any("face-height framing" in v for v in res_tiny["violations"]), res_tiny["violations"]
+
+        # 2d. Provenance metadata validation (valid passes, bad sha256 & non-formal capture_type fail)
+        tmp_png = tmp_path / "meta_probe.png"
+        clean_im.save(tmp_png, "PNG")
+        good_sha = hashlib.sha256(tmp_png.read_bytes()).hexdigest()
+        res_meta_ok = _audit_case(
+            "meta_ok",
+            clean_im,
+            metadata={
+                "schema_version": 1,
+                "portraits": {
+                    "meta_ok.png": {
+                        "source_url": "https://example.org/official-headshot.jpg",
+                        "pose": "composed_non_speaking",
+                        "capture_type": "formal_headshot",
+                        "sha256": good_sha,
+                    }
+                },
+            },
+        )
+        assert res_meta_ok["ok"] is True, res_meta_ok["violations"]
+
+        res_meta_bad = _audit_case(
+            "meta_bad",
+            clean_im,
+            metadata={
+                "schema_version": 1,
+                "portraits": {
+                    "meta_bad.png": {
+                        "source_url": "https://example.org/tv-still.jpg",
+                        "pose": "mid_speech",
+                        "capture_type": "tv_broadcast_still",
+                        "sha256": "0" * 64,
+                    }
+                },
+            },
+        )
+        assert res_meta_bad["ok"] is False
+        assert any("sha256 mismatch" in v for v in res_meta_bad["violations"]), res_meta_bad["violations"]
+        assert any("non-formal portrait capture_type" in v for v in res_meta_bad["violations"]), res_meta_bad["violations"]
+        assert any("non-composed portrait pose" in v for v in res_meta_bad["violations"]), res_meta_bad["violations"]
+
+    # 3. Single-line bar-label enforcement in progress_bar_rtl (when manim is available)
+    if importlib.util.find_spec("manim") is not None:
+        from components.charts import progress_bar_rtl
+        from components.layout import LayoutOverflowError
+
+        with pytest.raises(LayoutOverflowError):
+            progress_bar_rtl(
+                "الأنظمة الأساسية",
+                0.605,
+                value_text="60.5",
+                width=5.40,
+                label_size=38,
+            )
+        with pytest.raises(LayoutOverflowError):
+            progress_bar_rtl(
+                "مقابل المليار",
+                0.84,
+                value_text="840 مليون",
+                width=6.05,
+                label_size=38,
+            )
+        # Adequate widths render cleanly on a single line
+        bar_gtmi = progress_bar_rtl(
+            "الأنظمة الأساسية",
+            0.605,
+            value_text="60.5",
+            width=6.40,
+            label_size=38,
+        )
+        bar_money = progress_bar_rtl(
+            "مقابل المليار",
+            0.84,
+            value_text="840 مليون",
+            width=6.55,
+            label_size=38,
+        )
+        assert bar_gtmi is not None and bar_money is not None
+
+
 def test_wave31e_a_facts_caveats_and_sources_provenance(tmp_path: Path):
     """Wave 31E-A: AST caveat/drift checks in qc_local and provenance lint rules in sources_tool."""
     import argparse

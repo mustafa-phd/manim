@@ -255,7 +255,7 @@ def progress_bar_rtl(
     is_percent=False,
     color=C.GOLD,
     track_color=C.TRACK_DARK,
-    width=6.2,
+    width=6.8,
     height=0.24,
     label_size=38,
     value_size=None,
@@ -298,8 +298,9 @@ def progress_bar_rtl(
         size=lbl_pt,
         color=lbl_fg,
         bg=bg,
-        max_lines=2,
+        max_lines=1,
         aligned_edge=RIGHT,
+        strict_single_line=True,
     )
     eff_w = max(float(width), float(lbl.width) + val_reserve)
     bar_h = max(0.16, float(height))
