@@ -589,6 +589,8 @@ class S11Counting(ShotScene):
         )
         callout = Group(paper_gauge, date_chip).arrange(DOWN, buff=0.30)
         # RTL primary-on-right: large hero 43.6% donut gauge on RIGHT, breakdown bar chart on LEFT
+        # Center the two left indicators vertically against the circular dial itself (`paper_gauge.ring`),
+        # NOT the combined gauge+caption+date block.
         grid.split(
             callout,
             chart,
@@ -597,6 +599,7 @@ class S11Counting(ShotScene):
             gap=0.18,
             equalize_heights=False,
             enforce_hierarchy=False,
+            align_y_target=paper_gauge.ring,
         )
         def _s11_motion(scene):
             attach_fg_pulse(scene, chart.rows[0], base_opacity=0.88, amp=0.10, freq=1.8)
@@ -926,7 +929,7 @@ class S13SameName(ShotScene):
 
         # RIGHT (Primary / Beginning in RTL): Boxless editorial text blocks for both apps
         notes_2026 = _editorial_context(
-            "IraqPass 2026",
+            "عراق باس 2026",
             [("تطبيق موحد", TEAL), ("بلا موعد", CORAL)],
             accent=TEAL,
             width=4.85,
@@ -944,13 +947,22 @@ class S13SameName(ShotScene):
         right_notes = rtl_stack(notes_2026, notes_2021, buff=0.34, aligned_edge=RIGHT)
 
         # LEFT (Secondary / Following in RTL): Twin realistic tall ~9:19.5 smartphones + collision hub
+        from components.icons import load_sanitized_svg_mobject
+
+        health_logo_path = Path(__file__).resolve().parents[3] / "assets" / "icons" / "iraqpass_health_2021.svg"
+        health_logo = load_sanitized_svg_mobject(health_logo_path)
+        health_logo.set_fill(text_color(C.CREAM, C.BG_DEEP), opacity=1.0).set_stroke(width=0)
+        health_logo.scale_to_fit_width(1.50)
+        mark_lint_ignore(health_logo)
+
         phone_2026 = smartphone_mockup(
             width=2.14,
             height=4.52,
             accent=TEAL,
             status_color=TEAL,
             badge_text="2026",
-            icon_name="fingerprint",
+            emblem_text="؟",
+            show_scan_arc=False,
             show_qr=False,
             show_chip=False,
             show_bars=True,
@@ -963,7 +975,8 @@ class S13SameName(ShotScene):
             accent=GOLD,
             status_color=GOLD,
             badge_text="2021",
-            icon_name="file-medical-fill",
+            emblem_mob=health_logo,
+            show_scan_arc=False,
             show_qr=False,
             show_chip=False,
             show_bars=True,

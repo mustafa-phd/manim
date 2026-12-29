@@ -2007,6 +2007,54 @@ def test_manifest_utm_stripping_and_zero_tracking_urls():
     assert len({r["source_url"] for r in records}) == len(records)
 
 
+def test_wave39_off_subject_plates_replaced_and_8k_coverage_upgraded():
+    """Wave 39: 11 flagged off-subject shots use verified native 8K plates and manifest reaches >=80% native 8K."""
+    manifest_text = media_selector.MANIFEST_JSON.read_text(encoding="utf-8")
+    records = json.loads(manifest_text)
+    by_path = {r["path"]: r for r in records}
+
+    banned_off_subject_urls = (
+        "Ancient_Borsippa_City.jpg",
+        "Ziad_Zukkari_-_Baghdad_Door-_Raqa_Historical_Market.jpg",
+        "Al-Ridwani_Mosque_Prayer_Hall_Mosul.jpg",
+        "Alhasun_Museum_in_Basra_07.jpg",
+        "Cabinet_meeting.jpg",
+        "Basra%2CShatt-Al-Arab.jpg",
+        "Karama%2C_Baghdad%2C_Iraq_-_panoramio.jpg",
+        "Woman_writes_in_a_notebook_while_sitting_on_a_chair.jpg",
+        "Bazaar_in_Kirkuk%27s_city_center_01.jpg",
+        "Paying_with_a_Credit_Card_%2828886645201%29.jpg",
+        "%D8%B3%D9%88%D9%82_%D8%A7%D9%84%D8%B5%D9%81%D8%A7%D9%81%D9%8A%D8%B1_%283%29.jpg",
+    )
+    for banned in banned_off_subject_urls:
+        assert banned not in manifest_text, f"Off-subject legacy plate {banned!r} still present in media_manifest.json"
+
+    flagged_paths = (
+        "s04_dollar_central_bank_baghdad.jpg",
+        "ch02_04/wallet_coins.jpg",
+        "ch05_07/baghdad_path.jpg",
+        "ch02_04/iraqi_dinar_bundles_crop.jpg",
+        "ch02_04/kirkuk_bazaar2.jpg",
+        "ch11_14/s93_digital_transform_hub.jpg",
+        "ch08_10/bridge_night.jpg",
+        "ch08_10/s62_ministry_name_shrunk.jpg",
+        "ch08_10/phone_paper_fix.jpg",
+        "ch11_14/s92b_data_governance_controls.jpg",
+        "ch11_14/s107_governance_real_problem.jpg",
+        "ch11_14/s124_end_bridge_science_story.jpg",
+    )
+    for rel in flagged_paths:
+        rec = by_path[rel]
+        assert rec["is_8k"] is True, f"{rel} must be native 8K"
+        assert int(rec["source_width"]) >= 7680 and int(rec["source_height"]) >= 4320
+        assert rec["visual_verified"] is True and rec["screening_passed"] is True
+        assert rec.get("content_sha256") and not str(rec.get("screening_method", "")).startswith("automated_")
+
+    native_8k_count = sum(1 for r in records if r.get("is_8k") is True)
+    assert native_8k_count >= 120, f"Expected >=120/148 native 8K plates after Wave 39 upgrade, got {native_8k_count}/{len(records)}"
+
+
+
 
 
 

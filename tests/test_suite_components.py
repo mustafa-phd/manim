@@ -2510,4 +2510,52 @@ def test_secondary_label_weights_gauge_aperture_timeline_clearance_and_iraqpass(
     assert ip.title_mob is not None and ip.sub_mob is not None
 
 
+@pytest.mark.requires_manim
+def test_split_align_y_target_centers_indicators_on_gauge_ring():
+    """Verify RTLGrid.split and split_columns align_y_target centers opposite indicators on gauge.ring.get_y()."""
+    from manim import DOWN, Group, Rectangle
+
+    from components.charts import bar_chart_rtl, gauge_rtl
+    from components.layout import SAFE_X, SAFE_Y, SAFE_Y_BOTTOM, RTLGrid, split_columns
+
+    # 1. RTLGrid.split with gauge + caption + extra bottom chip on RIGHT, 2 bars on LEFT
+    grid = RTLGrid()
+    hdr = grid.header_zone("ورقية على بوابة إلكترونية؟", title_size=48)
+    gauge = gauge_rtl(43.6, "خدمات ورقية", value_text="43.6%", radius=1.54, stroke_width=22.0, label_size=28)
+    extra_chip = Rectangle(width=2.4, height=0.45)
+    callout = Group(gauge, extra_chip).arrange(DOWN, buff=0.30)
+    chart = bar_chart_rtl(
+        [("خدمات إلكترونية", 591, "591", C.TEAL_LIGHT), ("خدمات ورقية", 457, "457", C.CORAL)],
+        max_value=1048.0,
+        width=6.05,
+        bar_height=0.34,
+        row_buff=0.40,
+        label_size=28,
+    )
+    placed = grid.split(
+        callout,
+        chart,
+        buff=0.48,
+        header_mob=hdr,
+        gap=0.18,
+        equalize_heights=False,
+        enforce_hierarchy=False,
+        align_y_target=gauge.ring,
+    )
+    assert abs(float(chart.get_y()) - float(gauge.ring.get_y())) < 1e-4
+    assert abs(float(chart.get_y()) - float(callout.get_y())) > 0.30
+    assert float(placed.get_left()[0]) >= -SAFE_X - 1e-3
+    assert float(placed.get_right()[0]) <= SAFE_X + 1e-3
+    assert float(placed.get_top()[1]) <= SAFE_Y + 1e-3
+    assert float(placed.get_bottom()[1]) >= SAFE_Y_BOTTOM - 1e-3
+
+    # 2. split_columns with align_y_target centers opposite column on visual ring
+    g2 = gauge_rtl(80.0, "يحتفظون بها", value_text="80%", radius=1.50, label_size=28)
+    left_box = Rectangle(width=4.5, height=2.0)
+    split_columns(g2, left_box, buff=0.45, align_y_target=g2.ring)
+    assert abs(float(left_box.get_y()) - float(g2.ring.get_y())) < 1e-4
+    assert abs(float(left_box.get_y()) - float(g2.get_y())) > 0.15
+
+
+
 
