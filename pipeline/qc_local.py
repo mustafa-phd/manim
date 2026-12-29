@@ -1578,6 +1578,180 @@ def _collect_docstring_node_ids(tree):
     return doc_ids
 
 
+def _extract_numeric_literal(node):
+    """Return float value if `node` is a numeric AST literal (including unary +/-)."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+        return float(node.value)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        inner = _extract_numeric_literal(node.operand)
+        if inner is not None:
+            return -inner if isinstance(node.op, ast.USub) else inner
+    return None
+
+
+def _call_func_name(call_node):
+    if not isinstance(call_node, ast.Call):
+        return None
+    fn = call_node.func
+    if isinstance(fn, ast.Name):
+        return fn.id
+    if isinstance(fn, ast.Attribute):
+        return fn.attr
+    return None
+
+
+def _is_line_primitive_expr(node) -> bool:
+    """Return True if AST expression constructs a Line/DashedLine/Arrow/divider primitive."""
+    if not isinstance(node, ast.Call):
+        return False
+    name = _call_func_name(node)
+    if name in ("Line", "DashedLine", "Arrow", "DoubleArrow", "divider", "_v_divider", "_ch06_hairline", "_accent_bar"):
+        return True
+    if name in ("_mark_lint_ignore", "mark_lint_ignore") and node.args:
+        return _is_line_primitive_expr(node.args[0])
+    return False
+
+
+def _is_lint_ignored_line_expr(node) -> bool:
+    """Return True if AST expression directly wraps a Line/DashedLine/Arrow/divider in _mark_lint_ignore."""
+    if not isinstance(node, ast.Call):
+        return False
+    name = _call_func_name(node)
+    if name in ("_mark_lint_ignore", "mark_lint_ignore") and node.args:
+        return _is_line_primitive_expr(node.args[0])
+    return False
+
+
+def _audit_chapter_conduit_and_lint_ignore_ast(tree, rel: str) -> list[str]:
+    """Flag tight vertical conduit/line clearances (`next_to(..., DOWN, buff < 0.16)`) against
+    text/pillar mobjects and lint-ignored foreground divider/conduit primitives placed directly
+    adjacent to Arabic text or pillar mobjects."""
+    violations: list[str] = []
+    _LINE_NAME_TOKENS = ("line", "ln", "stem", "conduit", "divider", "bus", "strip", "bottom", "redact", "scan")
+    _NON_TEXT_TARGET_EXACT = frozenset({
+        "bar", "rect", "box", "card", "cover", "frame", "sheet", "panel",
+        "circle", "ring", "wheel", "gauge", "meter", "track", "rail", "base",
+        "folder_body",
+    })
+    _NON_TEXT_TARGET_PREFIXES = ("bar_", "rect_", "box_", "card_", "plate_", "img_")
+    _TEXT_PILLAR_TOKENS = (
+        "col", "pillar", "txt", "text", "lbl", "label", "title", "head",
+        "sub", "bullet", "dropped", "c_lines", "lines", "strip", "stack", "row",
+    )
+
+    def _is_text_or_pillar_target(arg_node, text_vars, line_vars) -> bool:
+        if isinstance(arg_node, ast.Name):
+            low = arg_node.id.lower()
+            if low in _NON_TEXT_TARGET_EXACT or low.startswith(_NON_TEXT_TARGET_PREFIXES):
+                return False
+            if arg_node.id in text_vars or arg_node.id in line_vars:
+                return True
+            return any(tok in low for tok in _TEXT_PILLAR_TOKENS)
+        if isinstance(arg_node, ast.Subscript) and isinstance(arg_node.value, ast.Name):
+            return _is_text_or_pillar_target(arg_node.value, text_vars, line_vars)
+        if isinstance(arg_node, ast.Call):
+            cname = _call_func_name(arg_node) or ""
+            return cname in ("ar", "ar_title", "fit_arabic_text", "_node_pillar", "_bottom_strip", "rtl_stack", "rtl_row")
+        return False
+
+    def _inspect_scope(scope_node):
+        line_vars: set[str] = set()
+        lint_ignored_line_vars: set[str] = set()
+        text_vars: set[str] = set()
+        shape_only_vars: set[str] = set()
+
+        for node in ast.walk(scope_node):
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                var_name = node.targets[0].id
+                val = node.value
+                if _is_lint_ignored_line_expr(val):
+                    line_vars.add(var_name)
+                    lint_ignored_line_vars.add(var_name)
+                elif _is_line_primitive_expr(val):
+                    line_vars.add(var_name)
+                elif isinstance(val, ast.Call):
+                    cname = _call_func_name(val) or ""
+                    if cname in (
+                        "ar", "ar_title", "fit_arabic_text", "_node_pillar",
+                        "_bottom_strip", "_editorial_list", "_editorial_line",
+                        "_bullet", "_bullet_line", "_ch04_lbl", "_ch06_bullet_line",
+                        "rtl_stack", "rtl_row",
+                    ):
+                        text_vars.add(var_name)
+                    elif cname in ("RoundedRectangle", "Rectangle", "Circle", "Polygon", "Prism", "Square"):
+                        shape_only_vars.add(var_name)
+            elif isinstance(node, ast.Call):
+                cname = _call_func_name(node)
+                if cname in ("_mark_lint_ignore", "mark_lint_ignore") and node.args:
+                    arg0 = node.args[0]
+                    if isinstance(arg0, ast.Name) and arg0.id in line_vars:
+                        lint_ignored_line_vars.add(arg0.id)
+                elif (
+                    isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "add"
+                    and isinstance(node.func.value, ast.Name)
+                ):
+                    if any(isinstance(a, ast.Name) and a.id in line_vars for a in node.args):
+                        line_vars.add(node.func.value.id)
+                    elif node.args and all(isinstance(a, ast.Name) and a.id in shape_only_vars for a in node.args):
+                        shape_only_vars.add(node.func.value.id)
+
+        for node in ast.walk(scope_node):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "next_to"):
+                continue
+            if not node.args:
+                continue
+            recv = node.func.value
+            target = node.args[0]
+            dir_node = node.args[1] if len(node.args) >= 2 else None
+            buff_node = node.args[2] if len(node.args) >= 3 else None
+            for kw in node.keywords:
+                if kw.arg == "direction":
+                    dir_node = kw.value
+                elif kw.arg == "buff":
+                    buff_node = kw.value
+
+            dir_name = dir_node.id if isinstance(dir_node, ast.Name) else None
+            buff_val = _extract_numeric_literal(buff_node) if buff_node is not None else None
+
+            if isinstance(target, ast.Name) and target.id in shape_only_vars:
+                continue
+
+            recv_is_lint_ignored_line = (
+                _is_lint_ignored_line_expr(recv)
+                or (isinstance(recv, ast.Name) and recv.id in lint_ignored_line_vars)
+            )
+            recv_is_line = (
+                recv_is_lint_ignored_line
+                or _is_line_primitive_expr(recv)
+                or (isinstance(recv, ast.Name) and recv.id in line_vars)
+                or (
+                    isinstance(recv, ast.Name)
+                    and any(tok in recv.id.lower() for tok in _LINE_NAME_TOKENS)
+                    and recv.id.lower() not in ("base", "baseline")
+                )
+            )
+            target_is_text_or_pillar = _is_text_or_pillar_target(target, text_vars, line_vars)
+
+            if dir_name == "DOWN" and buff_val is not None and buff_val < 0.16 - 1e-9:
+                if recv_is_line and target_is_text_or_pillar:
+                    violations.append(
+                        f"{rel}:{node.lineno}: tight vertical conduit/line clearance "
+                        f"(next_to(..., DOWN, buff={buff_val}) < 0.16 against text/pillar; use buff >= 0.16)"
+                    )
+
+            if recv_is_lint_ignored_line and target_is_text_or_pillar:
+                violations.append(
+                    f"{rel}:{node.lineno}: lint-ignored foreground divider/conduit primitive placed "
+                    f"adjacent to Arabic text/pillar via .next_to() (remove _mark_lint_ignore bypass)"
+                )
+
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            _inspect_scope(node)
+    return violations
+
+
 def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
     """Static AST audit enforcing RTL-safe text routing, BiDi/numeral hygiene, and Scene base classes.
 
@@ -1664,6 +1838,7 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
             continue
 
         doc_ids = _collect_docstring_node_ids(tree)
+        layout_icon_violations.extend(_audit_chapter_conduit_and_lint_ignore_ast(tree, rel))
         for node in ast.walk(tree):
             if (
                 isinstance(node, ast.Constant)

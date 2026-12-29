@@ -831,6 +831,60 @@ def test_wave32b_single_line_cards_inline_metrics_and_episode_facts():
     assert abs(cols.right_col.divider_mob.get_center()[1] - cols.left_col.divider_mob.get_center()[1]) < 1e-3
 
 
+def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass():
+    """Verify the 5 rebuilt shots pass HD clip audit, static AST audit, and RTL/clearance structural invariants."""
+    from pipeline import qc_local
+
+    pil_img = pytest.importorskip("PIL.Image")
+
+    rebuilt_clips = (
+        "ch04_S26MarketReality.png",
+        "ch06_S39Study133.png",
+        "ch08_S62NameShrunk.png",
+        "ch11_S89WhoSeesData.png",
+        "ch12_S93ScatteredFields.png",
+    )
+    for fname in rebuilt_clips:
+        p = CLIPS_DIR / fname
+        assert p.is_file(), f"Missing rebuilt HD clip: {fname}"
+        with pil_img.open(p) as im:
+            assert im.size == (1280, 720), f"{fname} expected 1280x720, got {im.size}"
+
+    clips_res = qc_local.audit_clips_directory(repo_root=REPO_ROOT)
+    assert clips_res["ok"] is True and clips_res["checked_count"] == 140
+
+    ast_res = qc_local.audit_static_scene_and_rtl_ast(repo_root=REPO_ROOT)
+    assert ast_res["ok"] is True, f"AST violations: {ast_res['violations']}"
+
+    # Structural source invariants for the 5 rebuilt ShotScene classes
+    def _class_src(filename: str, cls_name: str) -> str:
+        text = (CHAPTERS_DIR / filename).read_text(encoding="utf-8")
+        tree = ast.parse(text)
+        lines = text.splitlines()
+        for n in tree.body:
+            if isinstance(n, ast.ClassDef) and n.name == cls_name:
+                return "\n".join(lines[n.lineno - 1 : n.end_lineno])
+        raise AssertionError(f"{cls_name} not found in {filename}")
+
+    s26 = _class_src("shots04_money.py", "S26MarketReality")
+    assert re.search(r"grid\.split\(\s*dinar_photo\s*,\s*supporting_panel", s26), "S26 must place dinar_photo on RIGHT"
+
+    s39 = _class_src("shots06_origin.py", "S39Study133")
+    assert "scan_track" in s39 and "dossier_scan" in s39
+
+    s62 = _class_src("shots08_structure.py", "S62NameShrunk")
+    assert "intentional_strikethrough = True" in s62 and ".next_to(l_dropped, DOWN" not in s62
+
+    s89 = _class_src("shots11_data.py", "S89WhoSeesData")
+    assert re.search(r"rtl_row\(\s*eye_diagram\s*,\s*divider\s*,\s*q_list", s89), "S89 must place eye_diagram on RIGHT"
+    assert "CH11_PLATES.bleed(" not in s89
+
+    s93 = _class_src("shots12_supporters.py", "S93ScatteredFields")
+    assert "_mark_lint_ignore" not in s93
+    assert "buff=0.24" in s93 and "buff=0.22" in s93
+
+
+
 
 
 

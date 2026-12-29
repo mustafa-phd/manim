@@ -322,19 +322,68 @@ class S39Study133(ShotScene):
         hdr = grid.header_zone(
             "وثيقتان بلا نص منشور",
             accent=GOLD,
-            title_size=48,
+            title_size=50,
         )
 
         # Concrete Visual Object on RIGHT: 3D Stacked 133-Page Official Dossier Binder
-        page_back2 = _ch06_offset(RoundedRectangle(corner_radius=0.14, width=5.35, height=4.15, fill_color="#3A2A60", fill_opacity=0.78, stroke_color=GOLD, stroke_width=1.4, stroke_opacity=0.45), LEFT * 0.16 + DOWN * 0.14)
-        page_back1 = _ch06_offset(RoundedRectangle(corner_radius=0.14, width=5.35, height=4.15, fill_color="#2B1C50", fill_opacity=0.88, stroke_color=GOLD, stroke_width=1.6, stroke_opacity=0.60), LEFT * 0.08 + DOWN * 0.07)
-        cover = RoundedRectangle(corner_radius=0.16, width=5.35, height=4.15, fill_color=_SURFACE_DARK, fill_opacity=0.95, stroke_color=GOLD, stroke_width=3.2)
-        spine = Rectangle(width=0.22, height=4.15, fill_color=GOLD, fill_opacity=0.92, stroke_width=0).align_to(cover, RIGHT)
+        page_back2 = _ch06_offset(
+            RoundedRectangle(
+                corner_radius=0.14,
+                width=5.40,
+                height=4.25,
+                fill_color="#3A2A60",
+                fill_opacity=0.78,
+                stroke_color=GOLD,
+                stroke_width=1.4,
+                stroke_opacity=0.45,
+            ),
+            LEFT * 0.16 + DOWN * 0.14,
+        )
+        page_back1 = _ch06_offset(
+            RoundedRectangle(
+                corner_radius=0.14,
+                width=5.40,
+                height=4.25,
+                fill_color="#2B1C50",
+                fill_opacity=0.88,
+                stroke_color=GOLD,
+                stroke_width=1.6,
+                stroke_opacity=0.60,
+            ),
+            LEFT * 0.08 + DOWN * 0.07,
+        )
+        cover = RoundedRectangle(
+            corner_radius=0.16,
+            width=5.40,
+            height=4.25,
+            fill_color=_SURFACE_DARK,
+            fill_opacity=0.95,
+            stroke_color=GOLD,
+            stroke_width=3.2,
+        )
+        spine = Rectangle(width=0.22, height=4.25, fill_color=GOLD, fill_opacity=0.92, stroke_width=0).align_to(cover, RIGHT)
         rings = VGroup(*[
             RoundedRectangle(corner_radius=0.04, width=0.28, height=0.10, fill_color=CREAM, fill_opacity=0.85, stroke_width=0)
             .next_to([cover.get_right()[0] - 0.11, cover.get_center()[1] + y, 0], ORIGIN, buff=0)
             for y in (-1.2, -0.4, 0.4, 1.2)
         ])
+
+        # Dedicated top header scanner rail track (cleanly above cover_content; never crosses Arabic text)
+        scan_y = cover.get_top()[1] - 0.18
+        scan_track = Line(
+            [cover.get_left()[0] + 0.24, scan_y, 0],
+            [cover.get_right()[0] - 0.36, scan_y, 0],
+            color=TEAL,
+            stroke_width=1.4,
+            stroke_opacity=0.35,
+        )
+        dossier_scan = Line(
+            [cover.get_center()[0] - 1.15, scan_y, 0],
+            [cover.get_center()[0] + 1.05, scan_y, 0],
+            color=TEAL,
+            stroke_width=3.4,
+            stroke_opacity=0.92,
+        )
 
         r_hero = ar_title(
             FEASIBILITY_STUDY_PAGES_AR,
@@ -347,38 +396,54 @@ class S39Study133(ShotScene):
         )
         r_b1 = _ch06_bullet_line("بلا نص منشور", CORAL, max_width=4.5, size=38)
         r_b2 = _ch06_bullet_line("النشر للتحقق", GOLD, max_width=4.5, size=38)
-        cover_content = rtl_stack(r_hero, _ch06_hairline(4.2, GOLD, 0.5), r_b1, r_b2, buff=0.22, aligned_edge=RIGHT)
-        cover_content.next_to(cover.get_center() + LEFT * 0.18 + UP * 0.44, ORIGIN, buff=0)
+        cover_content = rtl_stack(r_hero, _ch06_hairline(4.2, GOLD, 0.5), r_b1, r_b2, buff=0.20, aligned_edge=RIGHT)
+        cover_content.next_to(cover.get_center() + LEFT * 0.18 + UP * 0.32, ORIGIN, buff=0)
 
-        # Crisp red/coral stamp badge at bottom-left of dossier cover (full 38pt, clear gap)
-        stamp_box = RoundedRectangle(corner_radius=0.08, width=3.15, height=0.72, fill_color="#3A1025", fill_opacity=0.92, stroke_color=CORAL, stroke_width=2.6)
-        stamp_txt = ar_title("غير منشور", size=38, color=CORAL, max_width=2.85, alignment="CENTER", max_lines=1, strict_single_line=True).next_to(stamp_box, ORIGIN, buff=0)
+        # Crisp red/coral stamp badge at bottom-left of dossier cover (full 38pt, generous gap)
+        stamp_box = RoundedRectangle(
+            corner_radius=0.08,
+            width=3.15,
+            height=0.72,
+            fill_color="#3A1025",
+            fill_opacity=0.92,
+            stroke_color=CORAL,
+            stroke_width=2.6,
+        )
+        stamp_txt = ar_title(
+            "غير منشور",
+            size=38,
+            color=CREAM,
+            max_width=2.85,
+            alignment="CENTER",
+            max_lines=1,
+            strict_single_line=True,
+        ).next_to(stamp_box, ORIGIN, buff=0)
         stamp = _ch06_offset(VGroup(stamp_box, stamp_txt).align_to(cover, LEFT).align_to(cover, DOWN), RIGHT * 0.28 + UP * 0.22)
 
-        # Live audit scanner beam sweeping vertically across dossier
-        dossier_scan = Line(
-            [cover.get_left()[0] + 0.18, cover.get_center()[1], 0],
-            [cover.get_right()[0] - 0.30, cover.get_center()[1], 0],
-            color=TEAL,
-            stroke_width=2.6,
-            stroke_opacity=0.65,
-        )
-        dossier_prop = VGroup(page_back2, page_back1, cover, spine, rings, cover_content, stamp, dossier_scan)
+        dossier_prop = VGroup(page_back2, page_back1, cover, spine, rings, scan_track, dossier_scan, cover_content, stamp)
 
         # Concrete Visual Object on LEFT: Secondary Official Folder Tab Prop ("دراسة 2026")
         folder_tab = RoundedRectangle(corner_radius=0.10, width=2.10, height=0.46, fill_color=TEAL, fill_opacity=0.88, stroke_width=0)
-        folder_body = RoundedRectangle(corner_radius=0.16, width=4.85, height=3.65, fill_color=_SURFACE_CARD, fill_opacity=0.92, stroke_color=TEAL, stroke_width=2.6)
+        folder_body = RoundedRectangle(
+            corner_radius=0.16,
+            width=4.80,
+            height=3.65,
+            fill_color=_SURFACE_CARD,
+            fill_opacity=0.92,
+            stroke_color=TEAL,
+            stroke_width=2.6,
+        )
         folder_tab.align_to(folder_body, RIGHT).next_to(folder_body, UP, buff=-0.10)
-        l_hero = ar_title("دراسة 2026", size=46, color=TEAL, max_width=4.2, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        l_hero = ar_title("دراسة 2026", size=46, color=C.TEAL_LIGHT, max_width=4.2, alignment="RIGHT", max_lines=1, strict_single_line=True)
         l_b1 = _ch06_bullet_line("دراسة حكومية", TEAL, max_width=4.2, size=38)
         l_b2 = _ch06_bullet_line("جهة متخصصة", GOLD, max_width=4.2, size=38)
         f_content = rtl_stack(l_hero, _ch06_hairline(3.9, TEAL, 0.5), l_b1, l_b2, buff=0.30, aligned_edge=RIGHT).next_to(folder_body, ORIGIN, buff=0)
         folder_prop = VGroup(folder_tab, folder_body, f_content)
 
         split = rtl_row(dossier_prop, folder_prop, buff=0.44, aligned_edge=DOWN)
-        grid.place_in_body(split, header_mob=hdr, gap=0.18)
+        grid.place_in_body(split, header_mob=hdr, gap=0.20)
 
-        _ch06_attach_scan_line(self, dossier_scan, axis="y", span=3.2, speed=1.35)
+        _ch06_attach_scan_line(self, dossier_scan, axis="x", span=1.85, speed=1.35)
         _ch06_attach_pulse_glow(self, stamp_box, base_op=0.75, amp=0.22, freq=2.6)
         _ch06_attach_float(self, folder_prop, amp=0.032, freq=1.4, phase=1.2)
 

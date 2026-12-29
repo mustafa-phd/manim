@@ -738,7 +738,7 @@ class S61ToolsExisted(ShotScene):
 
 
 class S62NameShrunk(ShotScene):
-    """Official Parliament Decree Sheet vs Website Browser Mockup with Animated Redaction & Stamp."""
+    """Distinct Official Parliament Decree Sheet (RIGHT) vs Ministry Website Browser Frame (LEFT) with centered redaction strike-through."""
 
     def construct(self):
         p = plate("s62_ministry_name_shrunk.jpg", darken=0.26, tint=0.50)
@@ -746,50 +746,137 @@ class S62NameShrunk(ShotScene):
         hdr = grid.header_zone(
             "الاسم المختفي بالواجهة",
             accent=CORAL,
-            title_size=60,
+            title_size=56,
         )
 
-        # RIGHT: Official Parliament Decree Column (boxless with gold accent rule)
-        r_head = ar_title("قرار البرلمان", size=38, color=C.GOLD_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
-        r_l1 = ar_title("الاقتصاد الرقمي", size=38, color=CREAM, max_width=5.30, alignment="RIGHT", strict_single_line=True)
-        r_l2 = ar_title("والعلوم والتكنولوجيا", size=38, color="#8DF9EA", max_width=5.30, alignment="RIGHT", strict_single_line=True)
-        r_inner = rtl_stack(r_head, divider(color=GOLD, width=4.6, stroke_width=2.2, opacity=0.65), r_l1, r_l2, buff=0.26, aligned_edge=RIGHT)
-        r_sheet = _accent_bar(r_inner.height + 0.24, GOLD, stroke_width=5.0)
-        decree_doc = rtl_row(r_sheet, r_inner, buff=0.18)
+        # RIGHT (Primary): Concrete Official Parliament Decree Sheet
+        r_frame = RoundedRectangle(
+            corner_radius=0.14,
+            width=5.52,
+            height=4.20,
+            fill_color=PANEL_BG,
+            fill_opacity=0.95,
+            stroke_color=GOLD,
+            stroke_width=3.0,
+        )
+        r_masthead = Rectangle(
+            width=5.52,
+            height=0.26,
+            fill_color=GOLD,
+            fill_opacity=0.88,
+            stroke_width=0,
+        ).align_to(r_frame, UP)
+        r_head = ar_title(
+            "قرار البرلمان",
+            size=46,
+            color=C.GOLD_LIGHT,
+            max_width=5.24,
+            alignment="RIGHT",
+            strict_single_line=True,
+        )
+        r_rule = divider(color=GOLD, width=5.10, stroke_width=2.4, opacity=0.72)
+        r_l1 = ar_title("الاقتصاد الرقمي", size=38, color=CREAM, max_width=5.24, alignment="RIGHT", strict_single_line=True)
+        r_l2 = ar_title("والعلوم والتكنولوجيا", size=38, color="#8DF9EA", max_width=5.24, alignment="RIGHT", strict_single_line=True)
+        r_badge_lbl = ar_title("الاسم الكامل", size=38, color=C.TEAL_LIGHT, max_width=3.6, alignment="CENTER", strict_single_line=True)
+        r_badge_box = RoundedRectangle(
+            corner_radius=0.10,
+            width=r_badge_lbl.width + 0.44,
+            height=r_badge_lbl.height + 0.22,
+            fill_color="#0E2A38",
+            fill_opacity=0.92,
+            stroke_color=TEAL,
+            stroke_width=2.6,
+        )
+        r_badge_lbl.match_x(r_badge_box).match_y(r_badge_box)
+        r_badge = VGroup(r_badge_box, r_badge_lbl)
+        r_inner = rtl_stack(r_head, r_rule, r_l1, r_l2, r_badge, buff=0.22, aligned_edge=RIGHT)
+        r_inner.next_to(r_frame.get_center() + DOWN * 0.10, ORIGIN, buff=0)
+        decree_doc = Group(r_frame, r_masthead, r_inner)
 
-        # LEFT: Ministry Website Column (boxless with coral accent rule, redacted underline & stamp)
-        l_head = ar_title("الموقع الرسمي", size=38, color="#FFD6DE", max_width=4.6, alignment="RIGHT", strict_single_line=True)
-        l_l1 = ar_title("الاقتصاد الرقمي", size=38, color=CREAM, max_width=5.30, alignment="RIGHT", strict_single_line=True)
-        l_dropped = ar_title("والعلوم والتكنولوجيا", size=38, color=SOFT, max_width=5.30, alignment="RIGHT", strict_single_line=True)
+        # LEFT (Secondary): Concrete Ministry Website Browser Window Frame
+        l_frame = RoundedRectangle(
+            corner_radius=0.14,
+            width=5.52,
+            height=4.20,
+            fill_color=PANEL_ALT,
+            fill_opacity=0.95,
+            stroke_color=CORAL,
+            stroke_width=2.8,
+        )
+        l_chrome = Rectangle(
+            width=5.52,
+            height=0.40,
+            fill_color="#2A164A",
+            fill_opacity=0.96,
+            stroke_width=0,
+        ).align_to(l_frame, UP)
+        l_dots = VGroup(
+            Dot(radius=0.055, color=CORAL),
+            Dot(radius=0.055, color=GOLD),
+            Dot(radius=0.055, color=TEAL),
+        ).arrange(RIGHT, buff=0.10).align_to(l_chrome, LEFT).match_y(l_chrome)
+        l_dots.next_to(l_chrome.get_left() + RIGHT * 0.22, RIGHT, buff=0)
+        l_url_pill = RoundedRectangle(
+            corner_radius=0.08,
+            width=2.95,
+            height=0.20,
+            fill_color=PANEL_BG,
+            fill_opacity=0.90,
+            stroke_color=HAIRLINE,
+            stroke_width=1.2,
+            stroke_opacity=0.45,
+        ).match_y(l_chrome).align_to(l_chrome, RIGHT)
+        l_url_pill.next_to(l_chrome.get_right() + LEFT * 0.20, LEFT, buff=0)
+
+        l_head = ar_title(
+            "الموقع الرسمي",
+            size=44,
+            color="#FFD6DE",
+            max_width=5.24,
+            alignment="RIGHT",
+            strict_single_line=True,
+        )
+        l_rule = divider(color=CORAL, width=5.10, stroke_width=2.4, opacity=0.72)
+        l_l1 = ar_title("الاقتصاد الرقمي", size=38, color=CREAM, max_width=5.24, alignment="RIGHT", strict_single_line=True)
+        l_dropped = ar_title("والعلوم والتكنولوجيا", size=38, color=SOFT, max_width=5.24, alignment="RIGHT", strict_single_line=True)
+
+        # Centered horizontal redaction strike-through bar across vertical midpoint of dropped phrase
         redact_bar = Line(
-            l_dropped.get_left(),
-            l_dropped.get_right(),
+            l_dropped.get_left() + LEFT * 0.06,
+            l_dropped.get_right() + RIGHT * 0.06,
             color=CORAL,
-            stroke_width=4.5,
-        ).next_to(l_dropped, DOWN, buff=0.24)
+            stroke_width=6.0,
+        ).next_to(l_dropped, ORIGIN, buff=0)
+        redact_bar.intentional_strikethrough = True
         l_dropped_grp = VGroup(l_dropped, redact_bar)
+
         stamp_lbl = ar_title("بدون العلوم", size=38, color=CREAM, max_width=3.6, alignment="CENTER", strict_single_line=True)
         stamp_box = RoundedRectangle(
-            corner_radius=0.10, width=stamp_lbl.width + 0.44, height=stamp_lbl.height + 0.24,
-            fill_color=PANEL_ALT, fill_opacity=0.95, stroke_color=CORAL, stroke_width=3.0,
+            corner_radius=0.10,
+            width=stamp_lbl.width + 0.44,
+            height=stamp_lbl.height + 0.22,
+            fill_color="#3A1025",
+            fill_opacity=0.95,
+            stroke_color=CORAL,
+            stroke_width=3.0,
         )
         stamp_lbl.match_x(stamp_box).match_y(stamp_box)
         stamp = VGroup(stamp_box, stamp_lbl)
 
-        l_inner = rtl_stack(l_head, divider(color=CORAL, width=4.6, stroke_width=2.2, opacity=0.65), l_l1, l_dropped_grp, stamp, buff=0.22, aligned_edge=RIGHT)
-        l_sheet = _accent_bar(l_inner.height + 0.24, CORAL, stroke_width=5.0)
-        browser_doc = rtl_row(l_sheet, l_inner, buff=0.18)
+        l_inner = rtl_stack(l_head, l_rule, l_l1, l_dropped_grp, stamp, buff=0.22, aligned_edge=RIGHT)
+        l_inner.next_to(l_frame.get_center() + DOWN * 0.16, ORIGIN, buff=0)
+        browser_doc = Group(l_frame, l_chrome, l_dots, l_url_pill, l_inner)
 
-        comp = rtl_row(decree_doc, browser_doc, buff=0.45, aligned_edge=UP)
-        grid.place_in_body(comp, header_mob=hdr, gap=0.52)
+        comp = rtl_row(decree_doc, browser_doc, buff=0.28, aligned_edge=UP)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.34)
 
         def go(scene):
             scene.play(
-                ShowPassingFlash(r_sheet.copy().set_stroke(TEAL, width=5.5), time_width=0.45, run_time=0.95),
+                ShowPassingFlash(r_frame.copy().set_stroke(TEAL, width=4.8), time_width=0.45, run_time=0.95),
                 Create(redact_bar, run_time=0.85, rate_func=EASE.expressive),
             )
             scene.play(
-                Indicate(stamp, color=CORAL, scale_factor=1.18, run_time=0.75),
+                Indicate(stamp, color=CORAL, scale_factor=1.14, run_time=0.75),
                 Indicate(r_head, color=GOLD, scale_factor=1.06, run_time=0.75),
             )
 
