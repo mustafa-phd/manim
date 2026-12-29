@@ -34,6 +34,7 @@ from manim import (
     LaggedStart,
     LaggedStartMap,
     Line,
+    Polygon,
     Rectangle,
     RoundedRectangle,
     ShowPassingFlash,
@@ -180,50 +181,81 @@ def _vertical_divider(height: float, color: str = C.BORDER, opacity: float = 0.4
 
 
 def _server_rack_blade(width: float, accent: str) -> VGroup:
-    """Single horizontal server rack blade with status LEDs and ventilation slots."""
+    """Single 19-inch rack-mount server blade (natural ~9.2:1 1.5U/2U proportions)."""
     col = ui_color(accent, C.BG)
     gold_c = ui_color(GOLD, C.BG)
+    blade_h = 0.48
     chassis = RoundedRectangle(
-        corner_radius=0.06,
+        corner_radius=0.05,
         width=width,
-        height=0.42,
+        height=blade_h,
         fill_color="#141C38",
         fill_opacity=0.92,
         stroke_color=col,
         stroke_width=1.8,
     )
-    leds = VGroup(
-        Dot(radius=0.054, color=col, fill_opacity=0.98),
-        Dot(radius=0.054, color=gold_c, fill_opacity=0.95),
-    ).arrange(RIGHT, buff=0.09)
-    slots = VGroup(
+    # Subtle rack-mount ears, left-aligned drive bays, and right-aligned status LEDs (pure relational layout)
+    ear_l = Rectangle(width=0.08, height=blade_h * 0.66, fill_color=col, fill_opacity=0.45, stroke_width=0)
+    ear_r = Rectangle(width=0.08, height=blade_h * 0.66, fill_color=col, fill_opacity=0.45, stroke_width=0)
+
+    bays = VGroup(
         *[
-            Rectangle(width=0.25, height=0.065, fill_color=C.CREAM, fill_opacity=0.52, stroke_width=0)
+            RoundedRectangle(
+                corner_radius=0.02,
+                width=0.38,
+                height=0.14,
+                fill_color=C.CREAM,
+                fill_opacity=0.38,
+                stroke_color=col,
+                stroke_width=0.8,
+                stroke_opacity=0.45,
+            )
             for _ in range(4)
         ]
-    ).arrange(RIGHT, buff=0.09)
-    inner = rtl_row(leds, slots, buff=0.44)
+    ).arrange(RIGHT, buff=0.10)
+
+    leds = VGroup(
+        Dot(radius=0.052, color=col, fill_opacity=0.98),
+        Dot(radius=0.052, color=gold_c, fill_opacity=0.95),
+        Dot(radius=0.038, color=C.CREAM, fill_opacity=0.65),
+    ).arrange(RIGHT, buff=0.10)
+
+    mid_gap = max(0.35, width - ear_l.width - ear_r.width - bays.width - leds.width - 0.66)
+    center_strip = VGroup(bays, leds).arrange(RIGHT, buff=mid_gap)
+    inner = VGroup(ear_l, center_strip, ear_r).arrange(RIGHT, buff=0.20)
+
     blade = VGroup(chassis, inner)
     blade.leds = leds
     return blade
 
 
 def _build_server_rack_column(
-    title: str, subtitle: str, accent: str, *, title_color: str = "#7CF5E2", width: float = 5.10
+    title: str, subtitle: str, accent: str, *, title_color: str = "#7CF5E2", width: float = 4.65
 ) -> VGroup:
-    """RIGHT (Primary): Commanding 2023 National Data Center multi-blade server stack."""
+    """RIGHT (Primary): Commanding 2023 National Data Center multi-blade 19-inch server rack."""
     col = ui_color(accent, C.BG)
     # Primary title: 60pt BOLD
-    hdr_txt = _ch03_primary_lbl(title, max_width=width - 0.90, color=title_color, size=60, alignment="RIGHT")
-    hdr_ic = _ch03_icon("hdd-rack-fill", accent, height=0.62)
+    hdr_txt = _ch03_primary_lbl(title, max_width=width - 0.85, color=title_color, size=60, alignment="RIGHT")
+    hdr_ic = _ch03_icon("hdd-rack-fill", accent, height=0.60)
     top_row = rtl_row(hdr_ic, hdr_txt, buff=0.22)
     rule = Line(ORIGIN, LEFT * width, color=col, stroke_width=2.8, stroke_opacity=0.82)
 
-    blades = VGroup(*[_server_rack_blade(width - 0.14, accent) for _ in range(3)]).arrange(DOWN, buff=0.18)
+    blade_w = width - 0.24
+    blades = VGroup(*[_server_rack_blade(blade_w, accent) for _ in range(3)]).arrange(DOWN, buff=0.16)
+    # Clean vertical rack cabinet rails flanking the 3 blades
+    rail_h = blades.height + 0.14
+    rail_l = Line(
+        UP * (rail_h / 2.0), DOWN * (rail_h / 2.0), color=col, stroke_width=2.4, stroke_opacity=0.50
+    ).next_to(blades, LEFT, buff=0.06)
+    rail_r = Line(
+        UP * (rail_h / 2.0), DOWN * (rail_h / 2.0), color=col, stroke_width=2.4, stroke_opacity=0.50
+    ).next_to(blades, RIGHT, buff=0.06)
+    rack_unit = VGroup(rail_l, blades, rail_r)
+
     # Secondary supporting caption: 38pt NORMAL (38/60 = 0.633 <= 2/3)
     sub_lbl = _ch03_secondary_lbl(subtitle, max_width=width, color=C.CREAM, size=38, alignment="CENTER")
 
-    rack = VGroup(top_row, rule, blades, sub_lbl).arrange(DOWN, buff=0.24)
+    rack = VGroup(top_row, rule, rack_unit, sub_lbl).arrange(DOWN, buff=0.22)
     rack.blades = blades
     rack.leds = VGroup(*[b.leds for b in blades])
     return rack
@@ -232,41 +264,72 @@ def _build_server_rack_column(
 def _build_mou_column(
     title: str, subtitle: str, accent: str, *, title_color: str = C.GOLD_LIGHT, width: float = 4.20
 ) -> VGroup:
-    """LEFT (Secondary): Compact, thinner-weight 2026 non-binding MOU skeleton + dashed signature."""
+    """LEFT (Secondary): Compact, thinner-weight 2026 non-binding MOU portrait A4 sheet (1:1.414)."""
     col = ui_color(accent, C.BG)
     # Secondary heading: 38pt NORMAL (38/60 = 0.633 <= 2/3 of RIGHT primary)
     doc_ttl = _ch03_secondary_lbl(title, max_width=width - 0.65, color=title_color, size=38, alignment="RIGHT")
-    doc_ic = _ch03_icon("file-earmark-text-fill", accent, height=0.40)
+    doc_ic = _ch03_icon("file-earmark-text-fill", accent, height=0.42)
     top_row = rtl_row(doc_ic, doc_ttl, buff=0.18)
     rule = Line(ORIGIN, LEFT * width, color=col, stroke_width=1.8, stroke_opacity=0.55)
 
-    # Compact document skeleton lines + dashed non-binding signature rule (boxless)
+    # True portrait A4 document proportions (w : h = 1 : 1.414, 1.30 x 1.84) with folded top-right dog-ear
+    doc_w = 1.30
+    doc_h = 1.84
+    fold = 0.30
+    hw, hh = doc_w / 2.0, doc_h / 2.0
+    sheet = Polygon(
+        [-hw, hh, 0],
+        [hw - fold, hh, 0],
+        [hw, hh - fold, 0],
+        [hw, -hh, 0],
+        [-hw, -hh, 0],
+        fill_color="#1A1730",
+        fill_opacity=0.42,
+        stroke_color=col,
+        stroke_width=2.2,
+        stroke_opacity=0.88,
+    )
+    dog_ear = Polygon(
+        [hw - fold, hh, 0],
+        [hw - fold, hh - fold, 0],
+        [hw, hh - fold, 0],
+        fill_color=col,
+        fill_opacity=0.30,
+        stroke_color=col,
+        stroke_width=1.6,
+        stroke_opacity=0.85,
+    )
+    # Neat RTL-aligned document lines inside the portrait A4 sheet (relational positioning)
     lines = VGroup(
-        RoundedRectangle(corner_radius=0.04, width=width - 0.24, height=0.09, fill_color=C.CREAM, fill_opacity=0.55, stroke_width=0),
-        RoundedRectangle(corner_radius=0.04, width=width - 0.80, height=0.09, fill_color=C.CREAM, fill_opacity=0.45, stroke_width=0),
-        RoundedRectangle(corner_radius=0.04, width=width - 0.50, height=0.09, fill_color=col, fill_opacity=0.62, stroke_width=0),
-    ).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+        RoundedRectangle(corner_radius=0.025, width=0.72, height=0.065, fill_color=col, fill_opacity=0.75, stroke_width=0),
+        RoundedRectangle(corner_radius=0.025, width=0.92, height=0.055, fill_color=C.CREAM, fill_opacity=0.55, stroke_width=0),
+        RoundedRectangle(corner_radius=0.025, width=0.82, height=0.055, fill_color=C.CREAM, fill_opacity=0.45, stroke_width=0),
+        RoundedRectangle(corner_radius=0.025, width=0.68, height=0.055, fill_color=C.CREAM, fill_opacity=0.40, stroke_width=0),
+    ).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
 
     sig_line = DashedLine(
         ORIGIN,
-        LEFT * (width - 1.00),
+        LEFT * 0.64,
         color=col,
-        stroke_width=2.2,
-        dash_length=0.14,
+        stroke_width=2.0,
+        dash_length=0.09,
     )
     sig_accent = RoundedRectangle(
-        corner_radius=0.04,
-        width=0.62,
-        height=0.10,
+        corner_radius=0.03,
+        width=0.22,
+        height=0.075,
         fill_color=col,
-        fill_opacity=0.80,
+        fill_opacity=0.88,
         stroke_width=0,
     )
-    sig_bar = rtl_row(sig_accent, sig_line, buff=0.18)
+    sig_bar = rtl_row(sig_accent, sig_line, buff=0.08)
+    top_pad = Rectangle(width=0.10, height=0.18, fill_opacity=0, stroke_opacity=0)
+    doc_body = VGroup(top_pad, lines, sig_bar).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+    mou_sheet = VGroup(sheet, dog_ear, doc_body)
 
     # Secondary sublabel: 38pt NORMAL (38/60 = 0.633 <= 2/3 of RIGHT primary)
     sub_lbl = _ch03_secondary_lbl(subtitle, max_width=width, color=C.CREAM, size=38, alignment="CENTER")
-    doc = VGroup(top_row, rule, lines, sig_bar, sub_lbl).arrange(DOWN, buff=0.22)
+    doc = VGroup(top_row, rule, mou_sheet, sub_lbl).arrange(DOWN, buff=0.20)
     doc.seal = sig_bar
     return doc
 
@@ -440,7 +503,7 @@ class S19CloudExists(ShotScene):
             accent=TEAL,
             title_size=50,
         )
-        rack_2023 = _build_server_rack_column(NDC_LAUNCH_AR, "المركز الوطني", TEAL, width=5.15)
+        rack_2023 = _build_server_rack_column(NDC_LAUNCH_AR, "المركز الوطني", TEAL, width=4.85)
         divider = _vertical_divider(3.80, color=GOLD, opacity=0.42)
         mou_2026 = _build_mou_column("تعاون 2026", "مذكرات غير ملزمة", GOLD, width=4.20)
 
@@ -578,9 +641,9 @@ class S19bGoogleCommerce(ShotScene):
         # LEFT (Secondary): Compact, completely boxless MOU ≠ Operating Server Rack visual
         # All secondary text is 38pt NORMAL (38/58 = 0.655 <= 2/3 of RIGHT primary)
         neq_sym = shot_bignum("≠", size=40, color="#FFD6DE")
-        doc_ic = _ch03_icon("file-earmark-text-fill", GOLD, height=0.44)
+        doc_ic = _ch03_icon("file-earmark-text-fill", GOLD, height=0.52)
         srv_ic = _ch03_icon("hdd-rack-fill", CORAL, height=0.44)
-        icon_row = rtl_row(doc_ic, neq_sym, srv_ic, buff=0.14)
+        icon_row = rtl_row(doc_ic, neq_sym, srv_ic, buff=0.16)
         vs_lbl1 = _ch03_secondary_lbl("مذكرة فقط", max_width=2.90, color=C.GOLD_LIGHT, size=38, alignment="CENTER")
         vs_lbl2 = _ch03_secondary_lbl("ليس مركزاً", max_width=2.90, color="#FFD6DE", size=38, alignment="CENTER")
         vs_col = VGroup(icon_row, vs_lbl1, vs_lbl2).arrange(DOWN, buff=0.22)
