@@ -690,9 +690,11 @@ class S81cPlanLimits(ShotScene):
         if getattr(cap_meter, "value_mob", None) is not None:
             cap_meter.value_mob.set_color(CREAM)
         r_rate = ar_title(f"محلي: {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)}", size=38, color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
-        r_inner = Group(r_head, r_brand, cap_meter, r_rate).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+        r_inner = Group(r_head, r_brand, cap_meter, r_rate).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        r_rail = Line(UP * (r_inner.height / 2.0), DOWN * (r_inner.height / 2.0), color=TEAL, stroke_width=5.0)
+        right_unit = rtl_row(r_rail, r_inner, buff=0.18, aligned_edge=UP)
 
-        # LEFT: Mini-App Frame (SuperQi) with Proportional Stacked Fee Layer Bars (1% gateway vs up to 6% platform)
+        # LEFT: Mini-App Column (SuperQi) with Proportional Stacked Fee Layer Bars (1% gateway vs up to 6% platform)
         mini_range = f"{ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')}"
         l_head = ar_title("تطبيق مصغّر", size=SIZE.card_title, color=C.TEXT_LAVENDER, max_width=4.65, alignment="RIGHT", strict_single_line=True)
         l_brand_lbl = ar_title("SuperQi", size=38, color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True, allow_latin=True)
@@ -704,27 +706,18 @@ class S81cPlanLimits(ShotScene):
         stack_bar = rtl_row(layer_gw, layer_pl, buff=0.06)
         l_gw = ar_title(f"بوابة: {ar_numeric_expr('1%')}", size=38, color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
         l_plat = ar_title(f"منصة: {mini_range}", size=38, color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
-        l_inner = Group(l_head, l_brand, stack_bar, l_gw, l_plat).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
+        l_inner = Group(l_head, l_brand, stack_bar, l_gw, l_plat).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+        l_rail = Line(UP * (l_inner.height / 2.0), DOWN * (l_inner.height / 2.0), color=VIOLET, stroke_width=5.0)
+        left_unit = rtl_row(l_rail, l_inner, buff=0.18, aligned_edge=UP)
 
-        r_panel_w = float(r_inner.width) + 0.40
-        l_panel_w = max(float(l_inner.width) + 0.40, 4.95)
-        panel_h = max(r_inner.height, l_inner.height) + 0.60
-        r_panel = RoundedRectangle(corner_radius=0.18, width=r_panel_w, height=panel_h, fill_color=PANEL_BG, fill_opacity=0.92, stroke_color=TEAL, stroke_width=2.8)
-        r_inner.next_to(r_panel.get_top(), DOWN, buff=0.28).match_x(r_panel)
-        right_unit = Group(r_panel, r_inner)
-
-        l_panel = RoundedRectangle(corner_radius=0.18, width=l_panel_w, height=panel_h, fill_color=PANEL_BG, fill_opacity=0.92, stroke_color=VIOLET, stroke_width=2.8)
-        l_inner.next_to(l_panel.get_top(), DOWN, buff=0.28).match_x(l_panel)
-        left_unit = Group(l_panel, l_inner)
-
-        comp = rtl_row(right_unit, left_unit, buff=0.28)
-        grid.place_in_body(comp, header_mob=hdr, gap=0.60)
+        comp = rtl_row(right_unit, left_unit, buff=0.72, aligned_edge=UP)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.56)
 
         def go(scene):
             scene.play(
                 Indicate(cap_meter.fill, color=GOLD, scale_factor=1.06, run_time=0.90),
                 Indicate(layer_pl, color=GOLD, scale_factor=1.08, run_time=0.90),
-                ShowPassingFlash(l_panel.copy().set_stroke(GOLD, width=5.5), time_width=0.45, run_time=1.0),
+                ShowPassingFlash(l_rail.copy().set_stroke(GOLD, width=6.5), time_width=0.45, run_time=1.0),
             )
 
         cine(self, p, None, [hdr, right_unit, left_unit], motion=go)
