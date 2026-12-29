@@ -454,6 +454,72 @@ def build_cues(words, max_cpl=42, max_cps=20.0, min_dur=5 / 6, max_dur=7.0, gap=
     return final_cues
 
 
+_HYGIENE_QI_ONLINE_RE = re.compile(r"\bqi\s+online\b", re.IGNORECASE)
+_HYGIENE_DOUBLE_WAW_RE = re.compile(r"\bووشنو\b")
+_HYGIENE_WORD_RE = re.compile(r"[A-Za-z0-9\u0600-\u06FF]+")
+
+
+def check_caption_hygiene(cues) -> list[tuple[int, str]]:
+    """Check cues for cross-cue duplicate phrases/stutters, brand drift, cross-cue syntax errors, and Arabic typos."""
+    issues: list[tuple[int, str]] = []
+    prev_text = ""
+    prev_tokens: list[str] = []
+    for i, c in enumerate(cues, 1):
+        lines = c.get("lines", []) if isinstance(c, dict) else []
+        text = " ".join(strip_bidi_controls(str(ln)).strip() for ln in lines if str(ln).strip()).strip()
+        if not text:
+            prev_text = ""
+            prev_tokens = []
+            continue
+        if _HYGIENE_QI_ONLINE_RE.search(text):
+            issues.append((i, "non-canonical brand 'Qi Online' (use 'Pay with Qi')"))
+        if _HYGIENE_DOUBLE_WAW_RE.search(text):
+            issues.append((i, "Arabic double-waw typo 'ووشنو' (use 'وشنو')"))
+
+        tokens = [t.lower() for t in _HYGIENE_WORD_RE.findall(text)]
+        if prev_text:
+            if prev_text.endswith(",") and re.match(r"^It\b", text):
+                issues.append((i, "cross-cue syntax error: previous cue ends with ',' followed by capitalized 'It'"))
+            if prev_text.endswith(".") and re.match(r"^and\b", text):
+                issues.append((i, "cross-cue syntax error: previous cue ends with '.' followed by lowercase 'and'"))
+
+            # Cross-cue duplicate phrase / stutter detection
+            dup_found = False
+            max_n = min(4, len(prev_tokens), len(tokens))
+            for n in range(max_n, 1, -1):
+                if prev_tokens[-n:] == tokens[:n]:
+                    phrase = " ".join(tokens[:n])
+                    issues.append((i, f"cross-cue duplicate phrase {phrase!r}"))
+                    dup_found = True
+                    break
+            if not dup_found and prev_tokens and tokens:
+                if (
+                    "per" in prev_tokens[-3:]
+                    and "order" in prev_tokens[-2:]
+                    and tokens[:3] == ["on", "each", "order"]
+                ):
+                    issues.append((i, "cross-cue stutter 'per-order ... on each order'"))
+                elif (
+                    len(prev_tokens) >= 2
+                    and len(tokens) >= 2
+                    and prev_tokens[-2] == tokens[0]
+                    and (
+                        (prev_tokens[-1].startswith("compan") and tokens[1] in ("co", "company"))
+                        or (prev_tokens[-1] == tokens[1])
+                    )
+                ):
+                    issues.append((i, f"cross-cue duplicate entity phrase {prev_tokens[-2]!r}"))
+                elif (
+                    "dispute" in prev_tokens[-3:]
+                    and any(tok in ("dispute", "disputes") for tok in tokens[:3])
+                ):
+                    issues.append((i, "cross-cue duplicate 'dispute ... disputes' stutter"))
+
+        prev_text = text
+        prev_tokens = tokens
+    return issues
+
+
 def validate(
     cues,
     max_cpl=42,
@@ -463,6 +529,7 @@ def validate(
     gap=0.083,
     require_rtl_marks=True,
     check_line_end=True,
+    check_hygiene=True,
 ):
     """Validate cues against Netflix Arabic timed-text compliance rules."""
     problems = []
@@ -502,6 +569,8 @@ def validate(
                 problems.append((i, f"overlap with cue {i + 1} ({delta:.3f}s)"))
             elif delta < gap - 1e-3:
                 problems.append((i, f"gap to next cue {delta:.3f}s < {gap:.3f}s (2 frames)"))
+    if check_hygiene:
+        problems.extend(check_caption_hygiene(cues))
     return problems
 
 
@@ -641,6 +710,146 @@ def parse_subtitle_end_seconds(path: str | Path) -> float | None:
     return max(float(c["end"]) for c in cues)
 
 
+_TTML_1_0_NS = "http://www.w3.org/ns/ttml"
+_TTML_1_0_TTP_NS = "http://www.w3.org/ns/ttml#parameter"
+_TTML_1_0_TTS_NS = "http://www.w3.org/ns/ttml#styling"
+_XML_NS = "http://www.w3.org/XML/1998/namespace"
+
+
+def _decode_ttml_bytes_safe(raw: bytes) -> str:
+    """Decode TTML bytes with BOM-aware UTF-8/UTF-16/UTF-32 handling, rejecting invalid encodings or NULs."""
+    if raw.startswith((b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff")):
+        text = raw.decode("utf-32")
+    elif raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = raw.decode("utf-16")
+    elif raw.startswith(b"\xef\xbb\xbf"):
+        text = raw.decode("utf-8-sig")
+    elif len(raw) >= 4 and raw[0:4] == b"\x00\x00\x00<":
+        text = raw.decode("utf-32-be")
+    elif len(raw) >= 4 and raw[0:4] == b"<\x00\x00\x00":
+        text = raw.decode("utf-32-le")
+    elif len(raw) >= 2 and raw[0:2] == b"\x00<":
+        text = raw.decode("utf-16-be")
+    elif len(raw) >= 2 and raw[0:2] == b"<\x00":
+        text = raw.decode("utf-16-le")
+    else:
+        text = raw.decode("utf-8")
+    if "\x00" in text:
+        raise ValueError("TTML payload contains embedded NUL bytes")
+    return text
+
+
+def _parse_ttml_clock_seconds(raw: str) -> float:
+    """Parse HH:MM:SS.mmm (or HH:MM:SS,mmm) TTML media timestamp to seconds."""
+    norm = raw.strip().replace(",", ".")
+    parts = norm.split(":")
+    if len(parts) != 3:
+        raise ValueError(f"Unsupported TTML timestamp {raw!r}")
+    return int(parts[0]) * 3600.0 + int(parts[1]) * 60.0 + float(parts[2])
+
+
+def _extract_ttml_p_lines(p_el) -> list[str]:
+    """Extract logical subtitle lines from a TTML <p> element split on <br/> tags."""
+    parts: list[str] = []
+    if p_el.text:
+        parts.append(p_el.text)
+    for child in p_el:
+        local_tag = child.tag.rsplit("}", 1)[-1] if "}" in child.tag else child.tag
+        if local_tag == "br":
+            parts.append("\n")
+        else:
+            parts.append("".join(child.itertext()))
+        if child.tail:
+            parts.append(child.tail)
+    joined = "".join(parts)
+    return [ln.strip() for ln in joined.splitlines() if ln.strip()]
+
+
+def _validate_ttml_file(
+    path: Path,
+    *,
+    max_cpl=42,
+    max_cps=20.0,
+    min_dur=5 / 6,
+    max_dur=7.0,
+    gap=0.083,
+    require_rtl_marks=True,
+    check_line_end=True,
+):
+    """Safely parse and validate a W3C TTML 1.0 XML caption file."""
+    import xml.etree.ElementTree as ET
+
+    problems: list[tuple[int, str]] = []
+    try:
+        xml_text = _decode_ttml_bytes_safe(path.read_bytes())
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        return [], [(0, f"TTML_DECODE_ERROR: {exc}")]
+
+    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", xml_text, re.IGNORECASE):
+        return [], [(0, "TTML_SECURITY: XML DOCTYPE/ENTITY declarations are forbidden")]
+
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError as exc:
+        return [], [(0, f"TTML_XML_ERROR: {exc}")]
+
+    expected_root = f"{{{_TTML_1_0_NS}}}tt"
+    if root.tag != expected_root:
+        problems.append((0, f"TTML_ROOT: expected {expected_root}, got {root.tag}"))
+
+    time_base = str(root.attrib.get(f"{{{_TTML_1_0_TTP_NS}}}timeBase") or "").strip().lower()
+    if time_base != "media":
+        problems.append((0, f"TTML_TIMEBASE: expected ttp:timeBase='media', got {time_base!r}"))
+
+    lang = str(root.attrib.get(f"{{{_XML_NS}}}lang") or "").strip()
+    if not lang:
+        problems.append((0, "TTML_LANG: missing xml:lang attribute on <tt>"))
+
+    styles = root.findall(f".//{{{_TTML_1_0_NS}}}style")
+    directions = [
+        str(st.attrib.get(f"{{{_TTML_1_0_TTS_NS}}}direction") or "").strip().lower()
+        for st in styles
+        if f"{{{_TTML_1_0_TTS_NS}}}direction" in st.attrib
+    ]
+    if not directions:
+        problems.append((0, "TTML_DIRECTION: missing tts:direction style attribute"))
+    elif lang.lower().startswith(("ar", "he", "fa", "ur")) and "rtl" not in directions:
+        problems.append((0, f"TTML_DIRECTION: RTL language {lang!r} requires tts:direction='rtl'"))
+
+    cues: list[dict] = []
+    for idx, p_el in enumerate(root.findall(f".//{{{_TTML_1_0_NS}}}p"), 1):
+        begin_raw = p_el.attrib.get("begin")
+        end_raw = p_el.attrib.get("end")
+        if not begin_raw or not end_raw:
+            problems.append((idx, "TTML_CUE_TIMING: missing begin or end attribute"))
+            continue
+        try:
+            start_s = _parse_ttml_clock_seconds(begin_raw)
+            end_s = _parse_ttml_clock_seconds(end_raw)
+        except ValueError as exc:
+            problems.append((idx, f"TTML_CUE_TIMING: {exc}"))
+            continue
+        cues.append({"start": start_s, "end": end_s, "lines": _extract_ttml_p_lines(p_el)})
+
+    if not cues:
+        problems.append((0, "TTML_EMPTY: document contains zero <p> cue elements"))
+        return cues, problems
+
+    problems.extend(
+        validate(
+            cues,
+            max_cpl=max_cpl,
+            max_cps=max_cps,
+            min_dur=min_dur,
+            max_dur=max_dur,
+            gap=gap,
+            require_rtl_marks=require_rtl_marks,
+            check_line_end=check_line_end,
+        )
+    )
+    return cues, problems
+
+
 def validate_file(
     path,
     max_cpl=42,
@@ -651,8 +860,20 @@ def validate_file(
     require_rtl_marks=True,
     check_line_end=True,
 ):
-    """Parse and validate an existing SRT or WebVTT file against Netflix Arabic rules."""
-    cues = parse_subtitles(Path(path).read_text(encoding="utf-8"))
+    """Parse and validate an existing SRT, WebVTT, or TTML 1.0 file against caption rules."""
+    p = Path(path)
+    if p.suffix.lower() == ".ttml":
+        return _validate_ttml_file(
+            p,
+            max_cpl=max_cpl,
+            max_cps=max_cps,
+            min_dur=min_dur,
+            max_dur=max_dur,
+            gap=gap,
+            require_rtl_marks=require_rtl_marks,
+            check_line_end=check_line_end,
+        )
+    cues = parse_subtitles(p.read_text(encoding="utf-8"))
     return cues, validate(
         cues,
         max_cpl=max_cpl,
@@ -718,7 +939,7 @@ def render_ttml_xml(
     lang = str(language or "ar").strip()
     is_rtl = (direction or ("rtl" if lang.lower().startswith(TTML_RTL_LANGUAGES) else "ltr")).strip().lower()
     text_dir = "rtl" if is_rtl == "rtl" else "ltr"
-    unicode_bidi = "isolate" if text_dir == "rtl" else "normal"
+    unicode_bidi = "embed" if text_dir == "rtl" else "normal"
     font_family = _xml_escape(ttml_font_family_for_language(lang), {'"': "&quot;"})
     lines_out = [
         '<?xml version="1.0" encoding="UTF-8"?>',
@@ -739,7 +960,7 @@ def render_ttml_xml(
         "    </styling>",
         "    <layout>",
         '      <region xml:id="bottomRegion"',
-        '              tts:origin="10% 80%"',
+        '              tts:origin="10% 75%"',
         '              tts:extent="80% 15%"',
         '              tts:displayAlign="after"/>',
         "    </layout>",

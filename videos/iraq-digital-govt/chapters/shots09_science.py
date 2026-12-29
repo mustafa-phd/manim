@@ -630,7 +630,7 @@ class S72Protests(ShotScene):
             color=C.GOLD_LIGHT,
             width=5.20,
             height=0.18,
-            label_size=SIZE.body,
+            label_size=36,
         )
         l_body = ar_title("ضياع المخصصات", size=SIZE.body, color=SOFT, max_width=5.4, alignment="RIGHT", strict_single_line=True)
         fear_blk = Group(l_head, rights_meter, l_body).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)

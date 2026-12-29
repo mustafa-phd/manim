@@ -574,16 +574,19 @@ class S81QiGatewayFees(ShotScene):
                 ("دولي أعلى", 2.75, QI_INTL_COMMISSION_HIGH_PCT, "#FFC8D4"),
             ],
             max_value=3.5,
-            width=4.70,
+            width=4.45,
             bar_height=0.22,
             row_buff=0.22,
-            label_size=SIZE.body,
+            label_size=36,
             is_percent=True,
             show_scale_axis=True,
         )
+        # Keep scale-axis tick labels ('0%', '3.5%') above the 0.280 mobile readability floor
+        for tick in chart.submobjects[-1].submobjects:
+            tick.scale(1.22)
         # CENTER: Crisp vertical separator flush with top of both columns
         vdiv = _ch10_hairline(height=max(terminal.height, chart.height))
-        layout = rtl_row(terminal, vdiv, chart, buff=0.38, aligned_edge=UP)
+        layout = rtl_row(terminal, vdiv, chart, buff=0.30, aligned_edge=UP)
         grid.place_in_body(layout, header_mob=hdr, gap=0.52)
 
         attach_pulse_glow(self, accent_rule, base_op=0.82, amp=0.16, freq=2.2)

@@ -162,7 +162,11 @@ def test_headless_import_safety_never_imports_manim(module_name: str):
 
 
 def test_components_tokens_wcag_aa_and_sc_1_4_11():
-    assert MIN_FONT_SIZE >= 38
+    assert MIN_FONT_SIZE >= 24
+    assert tokens.SIZE.body <= tokens.SIZE.card_title * (2.0 / 3.0) + 1e-6
+    assert tokens.SIZE.caption <= tokens.SIZE.card_title * (2.0 / 3.0) + 1e-6
+    assert tokens.SIZE.footnote <= tokens.SIZE.card_title * (2.0 / 3.0) + 1e-6
+    assert len(tokens.validate_typography_token_contrast()) > 20
     pairs = tokens.validate_all_wcag_pairs()
     assert len(pairs) >= 12
     for fg_name, bg_name, ratio, is_large in pairs:

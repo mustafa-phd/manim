@@ -326,7 +326,235 @@ def plinth_3d(
     return plinth
 
 
+A4_PORTRAIT_ASPECT = math.sqrt(2.0)        # 1 : 1.4142 (ISO 216 A4 portrait height / width)
+ID1_CARD_ASPECT = 85.60 / 53.98            # 1.5858 : 1 (ISO/IEC 7810 ID-1 bank card width / height)
+
+
+def dossier_3d(
+    width: float = 1.90,
+    *,
+    height: float | None = None,
+    depth: float = 0.22,
+    cover_color: str = C.SURFACE_ELEVATED,
+    page_color: str = C.CREAM,
+    accent: str = C.GOLD,
+    clause_lines: int = 4,
+    clause_widths: tuple[float, ...] | None = None,
+    tilt_deg=(16, -22),
+    bg: str = C.BG,
+):
+    """True-3D portrait document / dossier enforcing natural ISO 216 A4 (`1:1.414`) proportions.
+
+    Clause lines and header bar are mounted directly on the front cover plane and grouped with
+    the cover, spine, and page block **before** `_apply_tilt` so lines stay strictly contained
+    within the cover boundaries at every 3D tilt angle (never protruding past the left cover edge).
+    """
+    if height is not None:
+        doc_h = max(0.80, float(height))
+        doc_w = doc_h / A4_PORTRAIT_ASPECT
+    else:
+        doc_w = max(0.60, float(width))
+        doc_h = doc_w * A4_PORTRAIT_ASPECT
+    doc_d = max(0.08, float(depth))
+
+    safe_accent = _ui_color(accent, bg)
+    safe_line = _ui_color(C.TEXT_SOFT, cover_color)
+
+    page_d = doc_d * 0.72
+    cover_d = doc_d * 0.28
+    pages = Prism(
+        dimensions=[doc_w * 0.95, doc_h * 0.97, page_d],
+        fill_color=page_color,
+        fill_opacity=0.96,
+        stroke_width=0,
+    )
+    pages.set_shade_in_3d(False)
+    pages.move_to([-doc_w * 0.015, 0.0, -cover_d * 0.50])
+
+    cover = Prism(
+        dimensions=[doc_w, doc_h, cover_d],
+        fill_color=cover_color,
+        fill_opacity=0.98,
+        stroke_width=0,
+    )
+    cover.set_shade_in_3d(False)
+    cover.move_to([0.0, 0.0, page_d * 0.50])
+
+    spine_w = max(0.08, doc_w * 0.075)
+    spine = Prism(
+        dimensions=[spine_w, doc_h, doc_d * 1.04],
+        fill_color=safe_accent,
+        fill_opacity=0.98,
+        stroke_width=0,
+    )
+    spine.set_shade_in_3d(False)
+    spine.move_to([doc_w / 2.0 - spine_w / 2.0, 0.0, 0.0])
+
+    # Mount header accent bar & clause lines strictly inside the cover plane BEFORE _apply_tilt
+    front_z = float(cover.get_center()[2]) + cover_d / 2.0 + 0.012
+    pad_left = doc_w * 0.14
+    pad_right = spine_w + doc_w * 0.12
+    inner_left = -doc_w / 2.0 + pad_left
+    inner_right = doc_w / 2.0 - pad_right
+    usable_w = max(0.20, inner_right - inner_left)
+
+    header_bar = Prism(
+        dimensions=[usable_w * 0.72, max(0.045, doc_h * 0.042), 0.018],
+        fill_color=safe_accent,
+        fill_opacity=0.96,
+        stroke_width=0,
+    )
+    header_bar.set_shade_in_3d(False)
+    header_bar.move_to([inner_right - (usable_w * 0.72) / 2.0, doc_h * 0.27, front_z])
+
+    if clause_widths is not None:
+        rel_widths = [max(0.25, min(0.95, float(r))) for r in clause_widths]
+    else:
+        n_lines = max(0, int(clause_lines))
+        defaults = (0.92, 0.78, 0.86, 0.62, 0.80, 0.56)
+        rel_widths = [defaults[i % len(defaults)] for i in range(n_lines)]
+
+    clauses_grp = VGroup()
+    if rel_widths:
+        top_y = doc_h * 0.10
+        bot_y = -doc_h * 0.30
+        n_cl = len(rel_widths)
+        line_h = max(0.028, min(0.055, doc_h * 0.026))
+        step_y = (top_y - bot_y) / max(1, n_cl - 1) if n_cl > 1 else 0.0
+        for idx, rel in enumerate(rel_widths):
+            lw = usable_w * rel
+            cy = top_y - idx * step_y if n_cl > 1 else (top_y + bot_y) / 2.0
+            ln = Prism(
+                dimensions=[lw, line_h, 0.014],
+                fill_color=safe_line,
+                fill_opacity=0.88,
+                stroke_width=0,
+            )
+            ln.set_shade_in_3d(False)
+            # Right-aligned (Arabic RTL) and strictly clamped within [inner_left, inner_right]
+            ln.move_to([inner_right - lw / 2.0, cy, front_z])
+            clauses_grp.add(ln)
+
+    doc = VGroup(pages, cover, spine, header_bar, clauses_grp)
+    _apply_tilt(doc, tilt_deg)
+    frame_3d_safe(doc)
+
+    doc.pages = pages
+    doc.cover = cover
+    doc.spine = spine
+    doc.header_bar = header_bar
+    doc.clauses = clauses_grp
+    doc.doc_width = doc_w
+    doc.doc_height = doc_h
+    doc.aspect_ratio = doc_h / doc_w
+    return doc
+
+
+def bank_card_3d(
+    width: float | None = 3.172,
+    *,
+    height: float | None = None,
+    depth: float = 0.08,
+    card_color: str = C.SURFACE_ELEVATED,
+    accent: str = C.GOLD,
+    chip_color: str = C.GOLD_LIGHT,
+    stripe_color: str = C.ACCENT,
+    show_chip: bool = True,
+    show_digits: bool = True,
+    tilt_deg=(14, -20),
+    bg: str = C.BG,
+):
+    """True-3D payment / bank card enforcing natural ISO/IEC 7810 ID-1 (`1.586:1`) proportions.
+
+    All front-face details (accent stripe, EMV chip, raised digit-group bars) are grouped into
+    the card plane **before** `_apply_tilt` so nothing protrudes outside the card edges.
+    """
+    if height is not None and width is None:
+        card_h = max(0.60, float(height))
+        card_w = card_h * ID1_CARD_ASPECT
+    else:
+        card_w = max(1.00, float(width if width is not None else 3.172))
+        card_h = card_w / ID1_CARD_ASPECT
+    card_d = max(0.04, float(depth))
+
+    safe_accent = _ui_color(accent, bg)
+    safe_chip = _ui_color(chip_color, card_color)
+    safe_stripe = _ui_color(stripe_color, card_color)
+    safe_digits = _ui_color(C.TEXT_SOFT, card_color)
+
+    body = Prism(
+        dimensions=[card_w, card_h, card_d],
+        fill_color=card_color,
+        fill_opacity=0.98,
+        stroke_width=0,
+    )
+    body.set_shade_in_3d(False)
+
+    front_z = card_d / 2.0 + 0.010
+    stripe = Prism(
+        dimensions=[card_w * 0.90, card_h * 0.09, 0.012],
+        fill_color=safe_stripe,
+        fill_opacity=0.92,
+        stroke_width=0,
+    )
+    stripe.set_shade_in_3d(False)
+    stripe.move_to([0.0, card_h * 0.32, front_z])
+
+    parts = [body, stripe]
+
+    chip = None
+    if show_chip:
+        chip_w = card_w * 0.155
+        chip_h = card_h * 0.215
+        chip = Prism(
+            dimensions=[chip_w, chip_h, 0.018],
+            fill_color=safe_chip,
+            fill_opacity=0.98,
+            stroke_width=0,
+        )
+        chip.set_shade_in_3d(False)
+        chip.move_to([card_w * 0.28, card_h * 0.04, front_z + 0.004])
+        parts.append(chip)
+
+    digits_bars = VGroup()
+    if show_digits:
+        n_groups = 4
+        span_w = card_w * 0.80
+        gap_w = card_w * 0.04
+        grp_w = (span_w - gap_w * (n_groups - 1)) / n_groups
+        bar_h = max(0.032, card_h * 0.055)
+        start_x = -span_w / 2.0 + grp_w / 2.0
+        for idx in range(n_groups):
+            bar = Prism(
+                dimensions=[grp_w, bar_h, 0.014],
+                fill_color=safe_digits if idx < n_groups - 1 else safe_accent,
+                fill_opacity=0.90,
+                stroke_width=0,
+            )
+            bar.set_shade_in_3d(False)
+            bar.move_to([start_x + idx * (grp_w + gap_w), -card_h * 0.22, front_z])
+            digits_bars.add(bar)
+        parts.append(digits_bars)
+
+    card = VGroup(*parts)
+    _apply_tilt(card, tilt_deg)
+    frame_3d_safe(card)
+
+    card.body = body
+    card.stripe = stripe
+    card.chip = chip
+    card.digits_bars = digits_bars
+    card.card_width = card_w
+    card.card_height = card_h
+    card.aspect_ratio = card_w / card_h
+    return card
+
+
 __all__ = [
+    "A4_PORTRAIT_ASPECT",
+    "ID1_CARD_ASPECT",
+    "bank_card_3d",
+    "dossier_3d",
     "frame_3d_safe",
     "plinth_3d",
     "radial_gauge_3d",

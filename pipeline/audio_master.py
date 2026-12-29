@@ -3091,6 +3091,78 @@ def _normalise_mix_wav_in_process(
     )
 
 
+def _validate_tolerance_frames(tolerance_frames: int) -> int:
+    """Validate that `tolerance_frames` is a non-negative integer."""
+    if isinstance(tolerance_frames, bool) or not isinstance(tolerance_frames, int) or tolerance_frames < 0:
+        raise ValueError(
+            f"tolerance_frames must be a non-negative integer, got {tolerance_frames!r}"
+        )
+    return tolerance_frames
+
+
+def _parse_stream_fps(video_info: Mapping[str, object] | None, *, profile: str | None = None) -> float:
+    """Resolve positive frames-per-second from ffprobe video metadata or export profile."""
+    if isinstance(video_info, Mapping):
+        for key in ("avg_frame_rate", "r_frame_rate"):
+            raw = str(video_info.get(key) or "").strip()
+            if not raw or raw in ("0/0", "0"):
+                continue
+            try:
+                if "/" in raw:
+                    num, den = raw.split("/", 1)
+                    den_f = float(den)
+                    if den_f > 0:
+                        val = float(num) / den_f
+                        if math.isfinite(val) and val > 0:
+                            return val
+                else:
+                    val = float(raw)
+                    if math.isfinite(val) and val > 0:
+                        return val
+            except ValueError:
+                continue
+    if profile and profile in EXPORT_PROFILES:
+        prof_fps = float(EXPORT_PROFILES[profile].get("fps") or 60.0)
+        if prof_fps > 0:
+            return prof_fps
+    return 60.0
+
+
+def _verify_post_encode_av_parity(
+    out_file: Path,
+    *,
+    tolerance_frames: int,
+    src_video_info: Mapping[str, object] | None = None,
+    profile: str | None = None,
+) -> None:
+    """Enforce post-encode audio-video duration parity against `tolerance_frames / fps`."""
+    if not (out_file.is_file() and out_file.stat().st_size > 0):
+        return
+    out_probe = probe_media(out_file)
+    out_v = out_probe.get("video") if isinstance(out_probe.get("video"), Mapping) else None
+    out_a = out_probe.get("audio") if isinstance(out_probe.get("audio"), Mapping) else None
+    if not (isinstance(out_v, Mapping) and isinstance(out_a, Mapping)):
+        return
+    v_raw, a_raw = out_v.get("duration"), out_a.get("duration")
+    if v_raw is None or a_raw is None:
+        return
+    try:
+        v_dur, a_dur = float(v_raw), float(a_raw)
+    except (TypeError, ValueError):
+        return
+    if not (math.isfinite(v_dur) and math.isfinite(a_dur)):
+        return
+    fps = _parse_stream_fps(out_v or src_video_info, profile=profile)
+    max_drift_s = float(tolerance_frames) / fps
+    drift_s = abs(v_dur - a_dur)
+    if drift_s > max_drift_s + 1e-6:
+        raise RuntimeError(
+            f"Post-encode audio-video duration drift ({drift_s:.4f}s; video={v_dur:.4f}s, "
+            f"audio={a_dur:.4f}s) exceeds tolerance ({tolerance_frames} frames @ {fps:.3f} fps "
+            f"= {max_drift_s:.4f}s): {out_file}"
+        )
+
+
 def _run_finalize_pipeline(
     video_path: str | Path,
     voice_path: str | Path,
@@ -3110,8 +3182,10 @@ def _run_finalize_pipeline(
     voice_base_dir: str | Path | None | object = _UNSET_BASE_DIR,
     timeout: float,
     already_mixed: bool = False,
+    tolerance_frames: int = 14,
 ) -> Path:
     """In-process unified mix -> 2-pass loudnorm -> canonical encode pipeline."""
+    tolerance_frames = _validate_tolerance_frames(tolerance_frames)
     eff_voice_base = base_dir if voice_base_dir is _UNSET_BASE_DIR else voice_base_dir
     vid_file = (
         validate_contained_path(video_path, base_dir, label="video")
@@ -3160,6 +3234,12 @@ def _run_finalize_pipeline(
             ),
             timeout=timeout,
         )
+    _verify_post_encode_av_parity(
+        out_file,
+        tolerance_frames=tolerance_frames,
+        src_video_info=src_video_info,
+        profile=profile,
+    )
     return out_file
 
 
@@ -3209,7 +3289,8 @@ def _validate_finalize_paths(
 
 
 def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_TIMEOUT,
-                    export_stems_dir=None, tension_ducking=True, base_dir=None, **kwargs):
+                    export_stems_dir=None, tension_ducking=True, base_dir=None,
+                    tolerance_frames: int = 14, **kwargs):
     """Execute unified 2-pass loudness normalization + BT.709 color tagging + AAC priming trim.
 
     Wraps raw Gemini 3.8 Flash TTS `.pcm`/`.raw` inputs cleanly to 24 kHz WAV before
@@ -3217,6 +3298,7 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
     while strictly preserving ``base_dir`` containment across video, voice, output, music,
     SFX, and stems paths.
     """
+    tolerance_frames = _validate_tolerance_frames(tolerance_frames)
     standard = str(kwargs.get("standard", "youtube"))
     profile_raw = kwargs.get("profile")
     profile: str | None = resolve_export_profile_name(str(profile_raw)) if profile_raw is not None else None
@@ -3297,7 +3379,7 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
             preset=str(kwargs.get("preset", "slow")), profile=profile,
             voice_pcm=voice_pcm_flag, tts_mastering=tts_mastering_flag,
             base_dir=base_dir, voice_base_dir=eff_voice_base_dir, timeout=timeout,
-            already_mixed=already_mixed,
+            already_mixed=already_mixed, tolerance_frames=tolerance_frames,
         )
         if export_stems_dir is not None:
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
@@ -3704,6 +3786,86 @@ def _resample_pcm_to_target(
     return out_pcm
 
 
+_MPEG_BITRATES_KBPS: dict[tuple[int, int], tuple[int, ...]] = {
+    (3, 3): (0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 0),  # MPEG1 L1
+    (3, 2): (0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 0),     # MPEG1 L2
+    (3, 1): (0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0),      # MPEG1 L3
+    (2, 3): (0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256, 0),     # MPEG2/2.5 L1
+    (2, 2): (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0),          # MPEG2/2.5 L2/L3
+    (2, 1): (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0),
+}
+_MPEG_SAMPLE_RATES_HZ: dict[int, tuple[int, ...]] = {
+    3: (44100, 48000, 32000),  # MPEG1
+    2: (22050, 24000, 16000),  # MPEG2
+    0: (11025, 12000, 8000),   # MPEG2.5
+}
+
+
+def _parse_mpeg_frame_header(raw_bytes: bytes, offset: int) -> tuple[int, int, int] | None:
+    """Parse a 4-byte MPEG audio frame header at `offset`; return `(ver, layer, frame_len)` or None."""
+    if offset < 0 or offset + 4 > len(raw_bytes):
+        return None
+    b0, b1, b2, _b3 = raw_bytes[offset : offset + 4]
+    if b0 != 0xFF or (b1 & 0xE0) != 0xE0:
+        return None
+    ver = (b1 >> 3) & 0x03
+    layer = (b1 >> 1) & 0x03
+    br_idx = (b2 >> 4) & 0x0F
+    sr_idx = (b2 >> 2) & 0x03
+    pad = (b2 >> 1) & 0x01
+    if ver == 1 or layer == 0 or br_idx in (0, 15) or sr_idx == 3:
+        return None
+    br_key = (3 if ver == 3 else 2, layer)
+    bitrate_kbps = _MPEG_BITRATES_KBPS[br_key][br_idx]
+    sample_rate = _MPEG_SAMPLE_RATES_HZ[ver][sr_idx]
+    if bitrate_kbps <= 0 or sample_rate <= 0:
+        return None
+    if layer == 3:
+        frame_len = (12 * bitrate_kbps * 1000 // sample_rate + pad) * 4
+    elif layer == 2:
+        frame_len = 144 * bitrate_kbps * 1000 // sample_rate + pad
+    else:
+        coef = 144 if ver == 3 else 72
+        frame_len = coef * bitrate_kbps * 1000 // sample_rate + pad
+    if frame_len < 4:
+        return None
+    return ver, layer, frame_len
+
+
+def _has_compressed_audio_container_signature(raw_bytes: bytes, *, is_pcm_mime: bool) -> bool:
+    """Detect compressed audio container magic bytes without falsely rejecting raw s16le PCM samples."""
+    if raw_bytes[:4] in (b"OggS", b"fLaC"):
+        return True
+    # Valid ID3v2 header: "ID3" + version bytes (< 0xFF) + flags (low 4 bits 0) + 4 synchsafe size bytes
+    if len(raw_bytes) >= 10 and raw_bytes[:3] == b"ID3":
+        if (
+            raw_bytes[3] < 0xFF
+            and raw_bytes[4] < 0xFF
+            and (raw_bytes[5] & 0x0F) == 0
+            and all((b & 0x80) == 0 for b in raw_bytes[6:10])
+        ):
+            return True
+    elif not is_pcm_mime and raw_bytes[:3] == b"ID3":
+        return True
+    # Valid ISO BMFF / MP4 / M4A ftyp box
+    if len(raw_bytes) >= 12 and raw_bytes[4:8] == b"ftyp":
+        box_size = int.from_bytes(raw_bytes[:4], "big")
+        if box_size >= 16 and all(32 <= b < 127 for b in raw_bytes[8:12]):
+            return True
+    # Headerless MPEG audio: on raw PCM MIME types require a valid 4-byte MPEG header AND
+    # a matching second MPEG frame header at the computed frame offset so quiet s16le PCM
+    # samples starting with 0xFFFB / 0xFFF3 / 0xFFF2 are never falsely rejected.
+    first_hdr = _parse_mpeg_frame_header(raw_bytes, 0)
+    if first_hdr is not None:
+        if not is_pcm_mime:
+            return True
+        ver, layer, frame_len = first_hdr
+        second_hdr = _parse_mpeg_frame_header(raw_bytes, frame_len)
+        if second_hdr is not None and second_hdr[0] == ver and second_hdr[1] == layer:
+            return True
+    return False
+
+
 def _decode_and_normalize_gemini_tts_part(
     raw_bytes: bytes,
     mime_type: str | None,
@@ -3731,12 +3893,7 @@ def _decode_and_normalize_gemini_tts_part(
         )
 
     # Reject compressed container signatures even if mislabeled as PCM/WAV
-    if (
-        raw_bytes[:3] == b"ID3"
-        or raw_bytes[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2")
-        or raw_bytes[:4] in (b"OggS", b"fLaC")
-        or (len(raw_bytes) >= 8 and raw_bytes[4:8] == b"ftyp")
-    ):
+    if _has_compressed_audio_container_signature(raw_bytes, is_pcm_mime=is_pcm_mime):
         raise ValueError(
             f"{chunk_label} payload starts with compressed audio container magic bytes "
             f"(declared MIME {mime_type!r})"
@@ -5714,6 +5871,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             voice_pcm=bool(args.voice_pcm),
             tts_mastering=bool(args.tts_mastering),
             profile=args.profile,
+            tolerance_frames=args.tolerance_frames,
         )
         print(json.dumps({"out": str(out)}, indent=2))
         return 0

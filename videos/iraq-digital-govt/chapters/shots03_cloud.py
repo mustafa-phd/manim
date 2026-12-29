@@ -647,7 +647,7 @@ class S19bGoogleCommerce(ShotScene):
             [
                 ("اجتمع", tl.rail, "rise"),
                 ("كوكل", tl.rows[0], "pop"),
-                ("كوميرس", None, "none"),
+                ("Commercis", None, "none"),
                 ("مذكرة", tl.rows[1], "pop"),
                 ("وقّعت", Group(divider, vs_col), "stamp"),
                 ("استعداد", None, "none"),

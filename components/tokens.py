@@ -82,6 +82,8 @@ def alpha_composite_hex(fg_hex: str, bg_hex: str, alpha: float) -> str:
 
 WCAG_AA_NORMAL = 4.5
 WCAG_AA_LARGE = 3.0
+WCAG_AAA_NORMAL = 7.0
+WCAG_AAA_LARGE = 4.5
 
 # APCA-W3 (0.0.98G-4g / WCAG 3.0 Working Draft perceptual lightness contrast) thresholds
 APCA_LC_FLUENT_BODY = 75.0  # Fluent body copy & long-form reading (|Lc| >= 75)
@@ -147,6 +149,11 @@ def wcag_ok(fg: str, bg: str, large: bool = False) -> bool:
     return contrast_ratio(fg, bg) >= (WCAG_AA_LARGE if large else WCAG_AA_NORMAL)
 
 
+def wcag_aaa_ok(fg: str, bg: str, large: bool = False) -> bool:
+    """Return True if (fg, bg) meets WCAG 2.2 AAA (7.0:1 normal text, 4.5:1 large text)."""
+    return contrast_ratio(fg, bg) >= (WCAG_AAA_LARGE if large else WCAG_AAA_NORMAL)
+
+
 def contrast_ok(fg: str, bg: str, large: bool = False, *, fluent: bool = False) -> bool:
     """Return True if (fg, bg) satisfies BOTH WCAG 2.2 AA and APCA (WCAG 3.0)."""
     return wcag_ok(fg, bg, large=large) and apca_contrast_ok(fg, bg, large=large, fluent=fluent)
@@ -155,7 +162,7 @@ def contrast_ok(fg: str, bg: str, large: bool = False, *, fluent: bool = False) 
 INDIGO = "#4B0082"
 DARK_INDIGO = "#12002B"
 HEADLINE_MAX_WIDTH = 10.4
-MIN_FONT_SIZE = 38
+MIN_FONT_SIZE = 24
 
 # Broadcast Safe-Zone Geometry: EBU R95 & SMPTE ST 2046-1 (16:9 frame = 14.2222 x 8.0)
 # - EBU R95 title-safe horizontal geometry: 10% left + 10% right margins -> 80% safe width (11.38)
@@ -202,10 +209,14 @@ OPACITY = SimpleNamespace(
 SCALE_HIERARCHY = SimpleNamespace(
     primary_ratio=0.58,
     secondary_ratio=0.42,
-    min_font_step=4,
-    min_heading_step=6,
-    min_metric_step=8,
+    max_secondary_ratio=2.0 / 3.0,
+    min_font_step=6,
+    min_heading_step=8,
+    min_metric_step=10,
     hero_compact_ratio=1.50,
+    primary_weight="Bold",
+    medium_weight="Medium",
+    secondary_weight="Regular",
 )
 
 
@@ -214,12 +225,15 @@ def enforce_typography_hierarchy(
     secondary_size: int | float,
     *,
     min_step: int = SCALE_HIERARCHY.min_font_step,
+    max_secondary_ratio: float | None = SCALE_HIERARCHY.max_secondary_ratio,
     floor: int = MIN_FONT_SIZE,
 ) -> tuple[int, int]:
-    """Guarantee strict Primary > Secondary typography scale while respecting `floor` (38pt).
+    """Guarantee strict Primary > Secondary typography scale with secondary <= 2/3 primary.
 
     Primary words / headings / hero metrics are ALWAYS strictly larger than secondary words /
-    subtitles / captions / sublabels by at least `min_step` points — never smaller or equal.
+    subtitles / captions / body text by at least `min_step` points AND keep
+    `secondary <= primary * max_secondary_ratio` (default `<= 2/3`, i.e. `<= 0.67x`)
+    while respecting `floor` (`MIN_FONT_SIZE`).
     """
     step = max(2, int(min_step))
     fl = max(1, int(floor))
@@ -227,6 +241,19 @@ def enforce_typography_hierarchy(
     raw_sec = int(round(float(secondary_size)))
     pri_pt = max(fl, raw_pri)
     sec_pt = max(fl, raw_sec)
+
+    if max_secondary_ratio is not None:
+        ratio = max(0.25, min(0.95, float(max_secondary_ratio)))
+        max_allowed_sec = max(fl, int(math.floor(pri_pt * ratio + 1e-9)))
+        if sec_pt > max_allowed_sec:
+            if raw_sec > raw_pri:
+                sec_pt = max_allowed_sec
+            else:
+                sec_pt = max_allowed_sec
+        min_pri_for_ratio = int(math.ceil(sec_pt / ratio - 1e-9))
+        if pri_pt < min_pri_for_ratio:
+            pri_pt = min_pri_for_ratio
+
     if pri_pt < sec_pt + step:
         if raw_sec > raw_pri:
             sec_pt = max(fl, pri_pt - step)
@@ -297,14 +324,17 @@ def validate_wcag30_hierarchy(
     *,
     focal_groups: int = 1,
     min_step: int = SCALE_HIERARCHY.min_font_step,
+    max_secondary_ratio: float | None = SCALE_HIERARCHY.max_secondary_ratio,
     floor: int = MIN_FONT_SIZE,
 ) -> dict[str, object]:
-    """Validate WCAG 3.0 Working Draft cognitive simplicity & clear mobile Primary > Secondary hierarchy."""
+    """Validate WCAG 3.0 Working Draft cognitive simplicity & clear Primary > Secondary hierarchy
+    including secondary <= 2/3 (<= 0.67x) of paired primary heading size."""
     pri = float(primary_size)
     sec = float(secondary_size)
     step = max(2, int(min_step))
     fl = max(1, int(floor))
     groups = int(focal_groups)
+    ratio = round(sec / pri, 4) if pri > 0 else float("inf")
     violations: list[str] = []
     if pri < fl:
         violations.append(f"primary_size={pri:g}pt < mobile floor {fl}pt")
@@ -313,6 +343,11 @@ def validate_wcag30_hierarchy(
     if pri < sec + step:
         violations.append(
             f"Primary > Secondary hierarchy violated: primary={pri:g}pt < secondary+step ({sec:g}+{step}pt)"
+        )
+    if max_secondary_ratio is not None and pri > 0 and (sec / pri) > float(max_secondary_ratio) + 1e-4:
+        violations.append(
+            f"Primary > Secondary ratio violated: secondary/primary={ratio:.4f} > max {float(max_secondary_ratio):.4f} "
+            f"({sec:g}pt / {pri:g}pt)"
         )
     if groups < 1 or groups > WCAG_30_COGNITIVE_BUDGET.max_focal_groups:
         violations.append(
@@ -324,6 +359,7 @@ def validate_wcag30_hierarchy(
         "primary_size": pri,
         "secondary_size": sec,
         "step_pt": round(pri - sec, 2),
+        "ratio": ratio,
         "focal_groups": groups,
         "violations": violations,
     }
@@ -376,7 +412,7 @@ C = SimpleNamespace(
     BORDER="#B5A6D4",      # card/badge/panel borders & dividers (WCAG >= 4.5:1 & APCA |Lc| >= 50 on BG/SURFACE/INDIGO)
     # Typography & light neutrals
     TEXT="#FFFFFF",
-    TEXT_MUTED="#CFC6E6",
+    TEXT_MUTED="#D5CCEC",
     TEXT_SOFT="#D9D0F2",
     TEXT_LAVENDER="#E6DEFF",
     MUTED="#9A92C4",
@@ -600,14 +636,14 @@ SIZE = SimpleNamespace(
     hero_kpi=120,
     stat=96,
     display=72,
-    headline=58,
-    h1=52,
-    subhead=46,
+    headline=64,
+    h1=54,
     card_title=46,
-    h2=42,
-    body=38,
-    caption=38,
-    footnote=38,
+    subhead=42,
+    h2=40,
+    body=28,
+    caption=26,
+    footnote=24,
     minimum=MIN_FONT_SIZE,
 )
 TYPOGRAPHY_TIERS = SimpleNamespace(
@@ -615,11 +651,69 @@ TYPOGRAPHY_TIERS = SimpleNamespace(
     stat=SIZE.stat,
     display=SIZE.display,
     headline=SIZE.headline,
-    subhead=SIZE.subhead,
+    h1=SIZE.h1,
     card_title=SIZE.card_title,
+    subhead=SIZE.subhead,
+    h2=SIZE.h2,
     body=SIZE.body,
+    caption=SIZE.caption,
     footnote=SIZE.footnote,
 )
+TYPOGRAPHY_WEIGHTS = SimpleNamespace(
+    hero_kpi=SCALE_HIERARCHY.primary_weight,
+    stat=SCALE_HIERARCHY.primary_weight,
+    display=SCALE_HIERARCHY.primary_weight,
+    headline=SCALE_HIERARCHY.primary_weight,
+    h1=SCALE_HIERARCHY.primary_weight,
+    card_title=SCALE_HIERARCHY.primary_weight,
+    subhead=SCALE_HIERARCHY.primary_weight,
+    h2=SCALE_HIERARCHY.primary_weight,
+    body=SCALE_HIERARCHY.secondary_weight,
+    caption=SCALE_HIERARCHY.secondary_weight,
+    footnote=SCALE_HIERARCHY.secondary_weight,
+)
+
+
+def validate_typography_token_contrast(palette=None) -> list[tuple[str, str, str, int, str, float, float]]:
+    """Validate every typography tier size & weight against BOTH WCAG 3.0 APCA
+    (|Lc| >= 75 body/Regular/Medium, >= 60 large/Bold) AND WCAG 2.2 AA/AAA contrast.
+
+    Returns a list of `(tier, fg_name, bg_name, size_pt, weight, wcag_ratio, apca_lc)` tuples.
+    Raises ValueError if any token size/weight/colour combination fails WCAG 2.2 or APCA.
+    """
+    pal = C if palette is None else palette
+    body_fgs = ("TEXT", "CREAM", "TEXT_LAVENDER", "TEXT_SOFT", "TEXT_MUTED")
+    large_fgs = ("TEXT", "CREAM", "GOLD", "ACCENT", "TEAL", "GOOD", "BAD", "CORAL")
+    surfaces = ("BG", "SURFACE")
+    results: list[tuple[str, str, str, int, str, float, float]] = []
+    bad: list[str] = []
+
+    for tier in ("hero_kpi", "stat", "display", "headline", "h1", "card_title", "subhead", "h2", "body", "caption", "footnote"):
+        pt = int(getattr(SIZE, tier))
+        weight = str(getattr(TYPOGRAPHY_WEIGHTS, tier))
+        is_body = pt <= int(SIZE.body) or weight in ("Regular", "Medium")
+        req_lc = APCA_LC_FLUENT_BODY if is_body else APCA_LC_BODY
+        req_wcag = WCAG_AAA_NORMAL if is_body else WCAG_AAA_LARGE
+        fg_names = body_fgs if is_body else large_fgs
+        for fg_name in fg_names:
+            if not hasattr(pal, fg_name):
+                continue
+            fg_hex = getattr(pal, fg_name)
+            for bg_name in surfaces:
+                if not hasattr(pal, bg_name):
+                    continue
+                bg_hex = getattr(pal, bg_name)
+                ratio = contrast_ratio(fg_hex, bg_hex)
+                lc = apca_contrast(fg_hex, bg_hex)
+                results.append((tier, fg_name, bg_name, pt, weight, ratio, lc))
+                if abs(lc) < req_lc or ratio < req_wcag:
+                    bad.append(
+                        f"{tier}({pt}pt {weight}) {fg_name} on {bg_name}: "
+                        f"|Lc|={abs(lc):.1f} (req >= {req_lc:.0f}), WCAG={ratio:.2f}:1 (req >= {req_wcag:.1f}:1)"
+                    )
+    if bad:
+        raise ValueError("Typography token contrast failures: " + "; ".join(bad))
+    return results
 SP = SimpleNamespace(
     xs=0.125,
     sm=0.25,

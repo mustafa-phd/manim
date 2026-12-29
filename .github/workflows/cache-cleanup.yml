@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       purge_stale:
-        description: 'Purge stale closed-PR caches and orphaned pip caches on main (keeps active main .venv cache)'
+        description: 'Purge stale closed-PR caches and obsolete main caches (keeps only open-PR caches)'
         required: false
         default: true
         type: boolean
@@ -41,45 +41,91 @@ jobs:
         run: |
           set -euo pipefail
 
+          GH_STDOUT=""
+          GH_STDERR=""
+          GH_RC=0
+
+          flatten_msg() {
+            printf '%s' "$1" | tr '\r\n' '  ' | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//'
+          }
+
+          is_transient_error() {
+            local msg="$1"
+            printf '%s' "$msg" | grep -qiE \
+              '(HTTP[[:space:]]+(429|500|502|503|504)|(^|[^0-9])(429|500|502|503|504)([^0-9]|$)|rate[[:space:]]+limit|secondary[[:space:]]+rate[[:space:]]+limit|abuse[[:space:]]+detection|timed[[:space:]]+out|timeout|connection[[:space:]]+reset|connection[[:space:]]+refused|unexpected[[:space:]]+EOF|service[[:space:]]+unavailable|bad[[:space:]]+gateway|gateway[[:space:]]+timeout|internal[[:space:]]+server[[:space:]]+error|context[[:space:]]+deadline[[:space:]]+exceeded|temporary[[:space:]]+failure|network[[:space:]]+is[[:space:]]+unreachable|socket[[:space:]]+hang[[:space:]]+up)'
+          }
+
+          run_gh_with_retry() {
+            local max_attempts=4
+            local delay=2
+            local attempt=1
+            local stdout_file stderr_file combined
+
+            while true; do
+              stdout_file=$(mktemp)
+              stderr_file=$(mktemp)
+              GH_RC=0
+              "$@" >"$stdout_file" 2>"$stderr_file" || GH_RC=$?
+              GH_STDOUT=$(cat "$stdout_file")
+              GH_STDERR=$(cat "$stderr_file")
+              rm -f "$stdout_file" "$stderr_file"
+
+              if [ "$GH_RC" -eq 0 ]; then
+                return 0
+              fi
+
+              combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+              if is_transient_error "$combined" && [ "$attempt" -lt "$max_attempts" ]; then
+                echo "Transient error on attempt ${attempt}/${max_attempts} for '$*' (exit=${GH_RC}); retrying in ${delay}s: $(flatten_msg "$combined")" >&2
+                sleep "$delay"
+                delay=$(( delay * 2 ))
+                if [ "$delay" -gt 8 ]; then
+                  delay=8
+                fi
+                attempt=$(( attempt + 1 ))
+                continue
+              fi
+
+              return "$GH_RC"
+            done
+          }
+
           delete_cache_by_id() {
             local cache_id="$1"
             local cache_ref="$2"
             local cache_key="$3"
-            local err_file rc
+            local combined
 
             if [[ ! "$cache_id" =~ ^[0-9]+$ ]]; then
               echo "Skipping non-numeric cache ID '${cache_id}'." >&2
               return 1
             fi
 
-            err_file=$(mktemp)
-            rc=0
-            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${cache_id}" >/dev/null 2>"$err_file" || rc=$?
-            if [ "$rc" -eq 0 ]; then
-              rm -f "$err_file"
+            if run_gh_with_retry gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${cache_id}"; then
               echo "Deleted cache id=${cache_id} ref=${cache_ref} key=${cache_key}"
               return 0
             fi
 
-            if grep -qiE '(HTTP[[:space:]]+404|(^|[^0-9])404([^0-9]|$)|Not Found)' "$err_file"; then
-              rm -f "$err_file"
+            combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+            if printf '%s' "$combined" | grep -qiE '(HTTP[[:space:]]+404|(^|[^0-9])404([^0-9]|$)|Not Found)'; then
               echo "Cache id=${cache_id} ref=${cache_ref} key=${cache_key} already absent (404); treating as clean no-op."
               return 0
             fi
 
-            echo "ERROR: Failed to delete cache id=${cache_id} ref=${cache_ref} key=${cache_key} (exit=${rc}): $(cat "$err_file")" >&2
-            rm -f "$err_file"
-            return "$rc"
+            echo "ERROR: Failed to delete cache id=${cache_id} ref=${cache_ref} key=${cache_key} (exit=${GH_RC}): $(flatten_msg "$combined")" >&2
+            return "$GH_RC"
           }
 
           print_cache_usage() {
-            local usage_json
-            if usage_json=$(gh api -X GET "repos/${GITHUB_REPOSITORY}/actions/cache/usage" 2>/dev/null); then
+            if run_gh_with_retry gh api -X GET "repos/${GITHUB_REPOSITORY}/actions/cache/usage"; then
               local count bytes mib
-              count=$(printf '%s' "$usage_json" | jq -r '.active_caches_count // 0')
-              bytes=$(printf '%s' "$usage_json" | jq -r '.active_caches_size_in_bytes // 0')
+              count=$(printf '%s' "$GH_STDOUT" | jq -r '.active_caches_count // 0')
+              bytes=$(printf '%s' "$GH_STDOUT" | jq -r '.active_caches_size_in_bytes // 0')
               mib=$(awk -v b="$bytes" 'BEGIN { printf "%.1f", b / 1048576 }')
               echo "Live repository cache usage: ${count} entries, ${bytes} bytes (${mib} MiB)."
+            else
+              local combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+              echo "WARNING: Failed to fetch repository cache usage (exit=${GH_RC}): $(flatten_msg "$combined")" >&2
             fi
           }
 
@@ -91,10 +137,19 @@ jobs:
 
             pr_ref="refs/pull/${PR_NUMBER}/merge"
             echo "Listing Actions caches for closed PR #${PR_NUMBER} (${pr_ref})..."
-            caches=$(gh api --paginate -X GET "repos/${GITHUB_REPOSITORY}/actions/caches" \
+            if ! run_gh_with_retry gh api --paginate -X GET "repos/${GITHUB_REPOSITORY}/actions/caches" \
               -f "ref=${pr_ref}" \
               -F "per_page=100" \
-              --jq '.actions_caches[]? | [.id, (.ref // ""), (.key // ""), (.size_in_bytes // 0)] | @tsv')
+              --jq '.actions_caches[]? | [.id, (.ref // ""), (.key // ""), (.size_in_bytes // 0)] | @tsv'; then
+              combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+              if printf '%s' "$combined" | grep -qiE '(HTTP[[:space:]]+404|(^|[^0-9])404([^0-9]|$)|Not Found)'; then
+                echo "No Actions caches found for '${pr_ref}' (404); treating as clean no-op."
+                exit 0
+              fi
+              echo "::error title=Failed to list PR caches::Failed to list caches for '${pr_ref}' (exit=${GH_RC}): $(flatten_msg "$combined")" >&2
+              exit 1
+            fi
+            caches="$GH_STDOUT"
 
             if [ -z "$caches" ]; then
               echo "No Actions caches found for '${pr_ref}'; nothing to delete."
@@ -102,18 +157,27 @@ jobs:
             fi
 
             deleted_count=0
+            failed_count=0
             freed_bytes=0
             while IFS=$'\t' read -r cache_id cache_ref cache_key cache_size; do
               [ -z "$cache_id" ] && continue
-              delete_cache_by_id "$cache_id" "$cache_ref" "$cache_key"
-              deleted_count=$(( deleted_count + 1 ))
-              if [[ "$cache_size" =~ ^[0-9]+$ ]]; then
-                freed_bytes=$(( freed_bytes + cache_size ))
+              if delete_cache_by_id "$cache_id" "$cache_ref" "$cache_key"; then
+                deleted_count=$(( deleted_count + 1 ))
+                if [[ "$cache_size" =~ ^[0-9]+$ ]]; then
+                  freed_bytes=$(( freed_bytes + cache_size ))
+                fi
+              else
+                failed_count=$(( failed_count + 1 ))
               fi
             done <<< "$caches"
 
             freed_mib=$(awk -v b="$freed_bytes" 'BEGIN { printf "%.1f", b / 1048576 }')
-            echo "Cleaned ${deleted_count} cache(s) for '${pr_ref}' (~${freed_mib} MiB freed)."
+            echo "Cleaned ${deleted_count} cache(s) for '${pr_ref}' (~${freed_mib} MiB freed, failed=${failed_count})."
+            print_cache_usage
+            if [ "$failed_count" -gt 0 ]; then
+              echo "::error title=Cache cleanup incomplete::Failed to delete ${failed_count} cache(s) for '${pr_ref}'." >&2
+              exit 1
+            fi
             exit 0
           fi
 
@@ -125,10 +189,15 @@ jobs:
             fi
 
             echo "Fetching open pull requests to avoid purging active PR caches..."
-            open_prs=$(gh api --paginate -X GET "repos/${GITHUB_REPOSITORY}/pulls" \
+            if ! run_gh_with_retry gh api --paginate -X GET "repos/${GITHUB_REPOSITORY}/pulls" \
               -f "state=open" \
               -F "per_page=100" \
-              --jq '.[].number')
+              --jq '.[].number'; then
+              combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+              echo "::error title=Failed to fetch open PRs::Failed to list open pull requests (exit=${GH_RC}): $(flatten_msg "$combined")" >&2
+              exit 1
+            fi
+            open_prs="$GH_STDOUT"
 
             declare -A open_pr_map=()
             if [ -n "$open_prs" ]; then
@@ -140,17 +209,24 @@ jobs:
             echo "Found ${#open_pr_map[@]} open PR(s)."
 
             echo "Listing all repository Actions caches..."
-            all_caches=$(gh api --paginate -X GET "repos/${GITHUB_REPOSITORY}/actions/caches" \
+            if ! run_gh_with_retry gh api --paginate -X GET "repos/${GITHUB_REPOSITORY}/actions/caches" \
               -F "per_page=100" \
-              --jq '.actions_caches[]? | [.id, (.ref // ""), (.key // ""), (.size_in_bytes // 0)] | @tsv')
+              --jq '.actions_caches[]? | [.id, (.ref // ""), (.key // ""), (.size_in_bytes // 0)] | @tsv'; then
+              combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+              echo "::error title=Failed to list caches::Failed to list repository Actions caches (exit=${GH_RC}): $(flatten_msg "$combined")" >&2
+              exit 1
+            fi
+            all_caches="$GH_STDOUT"
 
             if [ -z "$all_caches" ]; then
               echo "No Actions caches exist in repository."
+              print_cache_usage
               exit 0
             fi
 
             deleted_count=0
             kept_count=0
+            failed_count=0
             freed_bytes=0
 
             while IFS=$'\t' read -r cache_id cache_ref cache_key cache_size; do
@@ -166,21 +242,23 @@ jobs:
                 else
                   reason="open PR #${pr_num} cache"
                 fi
-              elif [ "$cache_ref" = "refs/heads/main" ] && [[ "$cache_key" =~ ^setup-python-.*-pip- ]]; then
+              elif [ "$cache_ref" = "refs/heads/main" ]; then
                 should_delete="true"
-                reason="orphaned main pip cache"
-              elif [ "$cache_ref" = "refs/heads/main" ] && [[ "$cache_key" == venv-Linux-py3.12-* ]]; then
-                reason="active main .venv cache"
+                reason="obsolete main cache"
               else
-                reason="preserved non-stale cache"
+                should_delete="true"
+                reason="obsolete non-open-PR cache"
               fi
 
               if [ "$should_delete" = "true" ]; then
                 echo "Purging (${reason}): id=${cache_id} ref=${cache_ref} key=${cache_key}"
-                delete_cache_by_id "$cache_id" "$cache_ref" "$cache_key"
-                deleted_count=$(( deleted_count + 1 ))
-                if [[ "$cache_size" =~ ^[0-9]+$ ]]; then
-                  freed_bytes=$(( freed_bytes + cache_size ))
+                if delete_cache_by_id "$cache_id" "$cache_ref" "$cache_key"; then
+                  deleted_count=$(( deleted_count + 1 ))
+                  if [[ "$cache_size" =~ ^[0-9]+$ ]]; then
+                    freed_bytes=$(( freed_bytes + cache_size ))
+                  fi
+                else
+                  failed_count=$(( failed_count + 1 ))
                 fi
               else
                 echo "Keeping (${reason}): id=${cache_id} ref=${cache_ref} key=${cache_key}"
@@ -189,8 +267,12 @@ jobs:
             done <<< "$all_caches"
 
             freed_mib=$(awk -v b="$freed_bytes" 'BEGIN { printf "%.1f", b / 1048576 }')
-            echo "Stale cache purge complete: deleted=${deleted_count} (~${freed_mib} MiB freed), kept=${kept_count}."
+            echo "Stale cache purge complete: deleted=${deleted_count} (~${freed_mib} MiB freed), kept=${kept_count}, failed=${failed_count}."
             print_cache_usage
+            if [ "$failed_count" -gt 0 ]; then
+              echo "::error title=Cache cleanup incomplete::Failed to delete ${failed_count} cache(s) during stale cache sweep." >&2
+              exit 1
+            fi
             exit 0
           fi
 

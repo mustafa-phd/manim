@@ -20,22 +20,27 @@ Headless-safe single module (never imports ``manim`` at module import time) that
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import io
 import json
 import math
+import os
 import random
 import re
 import shutil
 import site
+import struct
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+import zlib
 from pathlib import Path
 from typing import Any
 
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
+from components.arabic import resolve_kufi_font_path
 from components.icons import sanitize_svg_markup
 from pipeline.common import _atomic_write_text, rasterize_svg, run_subprocess
 from components.tokens import (
@@ -47,14 +52,19 @@ from components.tokens import (
     C,
     apca_contrast,
     contrast_ratio,
+    safe_open_image,
 )
 
 BRAND_REPO_ROOT = Path(__file__).resolve().parent.parent
 BRAND_ASSETS_DIR = BRAND_REPO_ROOT / "assets" / "brand"
 
-# Canonical channel copy (strictly standard Arabic letters only)
+# Canonical channel copy (strictly standard Arabic letters only; pure-tech sections, NO banner description)
 BRAND_CHANNEL_TITLE_AR = "الفرقدي العراقي"
-BRAND_SCHEDULE_TEXT_AR = "فيديو جديد: الثلاثاء والسبت"
+BRAND_LEGACY_TAGLINE_AR = "تحليل بصري معمّق للتحول الرقمي في العراق"
+BRAND_PILLARS_AR: tuple[str, ...] = ("الذكاء الاصطناعي", "البرمجة", "الأمن السيبراني")
+BRAND_PILLARS_LABEL_AR = " • ".join(BRAND_PILLARS_AR)
+BRAND_LEGACY_SCHEDULE_TEXT_AR = "فيديو جديد: الثلاثاء والسبت"
+BRAND_FORBIDDEN_BANNER_TOPICS_AR: tuple[str, ...] = ("تحليل", "اقتصاد")
 
 # Forbidden non-standard Arabic letters and disallowed transliteration
 BRAND_FORBIDDEN_ARABIC_CHARS = ("پ", "چ", "گ", "ژ", "ڤ")
@@ -65,23 +75,37 @@ YOUTUBE_DARK_UI_BG = "#0F0F0F"
 FACEBOOK_DARK_UI_BG = "#18191A"
 LIGHT_UI_BG = "#FFFFFF"
 
-# Canonical brand palette tokens (sourced from components/tokens.py)
-BRAND_COLOR_BG_CORE = C.BG                  # #12002B
-BRAND_COLOR_WALL_BG = "#1B063B"             # Flat 2D architectural banner safe-zone band
-BRAND_COLOR_BORDER = C.BORDER               # #B5A6D4 (banner rules)
-BRAND_COLOR_AVATAR_BG = C.BG                # #12002B (WCAG 19.80:1, APCA 107.4 on #FFFFFF)
-BRAND_COLOR_TIER1 = C.GOLD                  # #F0B429 (canonical secondary gold; WCAG 10.62:1, APCA 67.1 on #12002B)
-BRAND_COLOR_RELIEF_LIT = "#D09B8A"          # Luminous warm gold-to-indigo bridge (WCAG 8.24:1, APCA 54.3 on #12002B)
-BRAND_COLOR_RIM = "#A78BFA"                 # Luminous indigo summit (WCAG 7.28:1, APCA 48.9 on #12002B)
-BRAND_COLOR_GOLD_GLOW = C.GOLD_LIGHT        # #FFD166 (inner stop for secondary gold radial glow behind emblem)
-BRAND_COLOR_STAR_OUTER = C.CREAM            # #FFF7E6 (WCAG 18.57:1, APCA 102.5 on #12002B)
-BRAND_COLOR_ORBIT_RING = BRAND_COLOR_RIM    # #A78BFA (matches Tier 3 summit; WCAG 7.28:1, APCA 48.9 on #12002B)
-BRAND_COLOR_ORBIT = C.ACCENT                # #80C7EE
-BRAND_COLOR_ORBIT_LIGHT = C.SKY_LIGHT       # #7DD3FC (WCAG 11.88:1, APCA 73.2 on #12002B)
-BRAND_COLOR_SATELLITE = "#4DA6FF"           # Vivid royal blue node (WCAG 7.74:1, APCA 51.8 on #12002B; APCA 49.7 on #FFFFFF)
-BRAND_COLOR_SATELLITE_GLINT = "#F0F9FF"     # Crisp ice-white inner 4-point star glint
-BRAND_COLOR_GREEN = C.GREEN                 # #4ADE80 (banner schedule text/dot)
-BRAND_COLOR_HERO_TEXT = "#F5F2FF"           # WCAG 12.57:1, APCA 95.6 on #37196B
+# Canonical brand palette tokens (100% solid flat colors; zero gradients/glow)
+# Deep Indigo canvas + 100% solid blue (#4DA6FF) 5-pointed star + canonical Lavender-Violet (#C6B4FC) orbital ring
+BRAND_COLOR_BG_CORE = C.BG                   # #12002B (full-canvas deep indigo)
+BRAND_COLOR_WALL_BG = C.SURFACE_DEEP         # #160836 (flat 2D architectural safe-zone band)
+BRAND_COLOR_SURFACE = C.SURFACE              # #241047 (flat 2D architectural planes & coordinate grid)
+BRAND_COLOR_INDIGO = C.INDIGO                # #4B0082 (canonical primary royal indigo)
+BRAND_COLOR_BORDER = C.BORDER                # #B5A6D4 (crisp banner horizontal rules)
+BRAND_COLOR_AVATAR_BG = C.BG                 # #12002B (WCAG 19.80:1, APCA 105.4 on #FFFFFF)
+BRAND_COLOR_GOLD = C.GOLD                    # #F0B429 (architectural divider & accents; WCAG 10.62:1, APCA 67.1 on #12002B)
+BRAND_COLOR_GOLD_LIGHT = C.GOLD_LIGHT        # #FFD166 (pure-tech pillars & satellite; WCAG 13.73:1, APCA 81.9 on #12002B)
+BRAND_COLOR_VIOLET = C.VIOLET                # #C6B4FC (canonical orbital ring & accents; WCAG 10.69:1, APCA 67.2 on #12002B)
+BRAND_COLOR_STAR_BLUE = "#4DA6FF"            # 100% solid blue 5-pointed star (WCAG 7.74:1/7.50:1/6.89:1, APCA 51.8/51.9/51.0 on BG/YT/FB)
+BRAND_COLOR_STAR_OUTER = C.CREAM             # #FFF7E6 (warm cream star glint; WCAG 18.57:1, APCA 102.5 on #12002B)
+BRAND_COLOR_PAPER = C.PAPER                  # #F6E8C8 (warm archival paper bridge tone)
+BRAND_COLOR_SAND = C.SAND                    # #D8C9A3 (warm sandstone bridge tone)
+BRAND_COLOR_ORBIT_RING = C.VIOLET            # #C6B4FC (canonical lavender-violet ring kept as-is)
+BRAND_COLOR_SATELLITE = C.GOLD_LIGHT         # #FFD166 (canonical gold companion orbital node)
+BRAND_COLOR_SATELLITE_GLINT = C.CREAM        # #FFF7E6 (crisp warm cream inner 5-point star glint)
+BRAND_COLOR_HERO_TEXT = "#F5F2FF"            # WCAG 16.96:1, APCA 99.6 on #160836
+BRAND_COLOR_PILLARS = BRAND_COLOR_GOLD_LIGHT # #FFD166 (WCAG 12.98:1, APCA 81.5 on #160836)
+BRAND_COLOR_PILLAR_DOT = BRAND_COLOR_STAR_BLUE   # #4DA6FF (solid blue circular dot • separator)
+
+# Disallowed off-palette green/teal hex colors (vivid blue #4DA6FF is explicitly required for the 5-pointed star)
+BRAND_FORBIDDEN_OFF_PALETTE_HEX: tuple[str, ...] = (
+    "#4ADE80",
+    "#2DD4BF",
+    "#63D1B3",
+)
+
+# W3C PNG Third Edition cICP chunk payload: BT.709 primaries (1), sRGB transfer (13), RGB matrix (0), full range (1)
+BRAND_PNG_CICP_SRGB: bytes = bytes([1, 13, 0, 1])
 
 # Mobile 360px viewport legibility floor
 MOBILE_VIEWPORT_WIDTH_PX = 360.0
@@ -99,15 +123,15 @@ AVATAR_CANVAS = (1080, 1080)
 AVATAR_RADIUS = 540.0
 AVATAR_MAX_RADIAL_OCCUPANCY_PCT = 85.0
 AVATAR_MAX_VERTICAL_OFFSET_PCT = 3.0
-AVATAR_MIN_STROKE_PX = 24.0
+AVATAR_MIN_STROKE_PX = 30.0
 
 # Canonical ascending orbital trajectory for the channel emblem (shared with components/layout.py)
 AVATAR_ORBIT_CX = 540.0
-AVATAR_ORBIT_CY = 564.0
-AVATAR_ORBIT_RX = 406.0
-AVATAR_ORBIT_RY = 130.0
-AVATAR_ORBIT_ROT_DEG = -22.0
-AVATAR_ORBIT_START_THETA_DEG = 42.0
+AVATAR_ORBIT_CY = 540.0
+AVATAR_ORBIT_RX = 408.0
+AVATAR_ORBIT_RY = 148.0
+AVATAR_ORBIT_ROT_DEG = -24.0
+AVATAR_ORBIT_START_THETA_DEG = 38.0
 
 BRAND_PNG_SPECS: tuple[tuple[str, str, int, int, bool], ...] = (
     ("logo_final.svg", "logo_avatar_1080.png", 1080, 1080, False),
@@ -130,40 +154,19 @@ BRAND_SUBPROCESS_TIMEOUT = 60
 # ---------------------------------------------------------------------------
 
 def _brand_find_kufi_font(weight: str) -> Path:
-    """Locate Noto Kufi Arabic TTF font for the requested weight (Black or Bold)."""
+    """Locate Noto Kufi Arabic TTF font for the requested weight via portable cross-platform resolution."""
     weight_norm = weight.strip().lower()
-    if weight_norm not in ("black", "bold", "extrabold", "regular"):
+    if weight_norm not in ("black", "extrabold", "bold", "semibold", "medium", "regular"):
         raise ValueError(f"Unsupported Noto Kufi Arabic weight: {weight!r}")
     cap = {
         "black": "Black",
-        "bold": "Bold",
         "extrabold": "ExtraBold",
+        "bold": "Bold",
+        "semibold": "SemiBold",
+        "medium": "Medium",
         "regular": "Regular",
     }[weight_norm]
-    candidates = [
-        Path(f"/usr/share/fonts/truetype/noto/NotoKufiArabic-{cap}.ttf"),
-        Path(f"/usr/local/share/fonts/NotoKufiArabic-{cap}.ttf"),
-        BRAND_REPO_ROOT / "assets" / "fonts" / f"NotoKufiArabic-{cap}.ttf",
-    ]
-    for cand in candidates:
-        if cand.is_file():
-            return cand
-    fc_list = shutil.which("fc-list")
-    if fc_list:
-        res = run_subprocess(
-            [fc_list, ":family=Noto Kufi Arabic", "file", "style"],
-            check=False,
-            timeout=15,
-        )
-        if res.returncode == 0:
-            for line in res.stdout.splitlines():
-                if cap.lower() in line.lower():
-                    fpath = Path(line.split(":", 1)[0].strip())
-                    if fpath.is_file():
-                        return fpath
-    raise FileNotFoundError(
-        f"NotoKufiArabic-{cap}.ttf not found. Install fonts-noto-core / fonts-noto-extra."
-    )
+    return Path(resolve_kufi_font_path(cap))
 
 
 def brand_shape_arabic_to_svg_paths(
@@ -350,68 +353,47 @@ def _pts_str(pts: list[tuple[float, float]]) -> str:
     return " ".join(f"{x:.2f},{y:.2f}" for x, y in pts)
 
 
-def _polar_star_points(
+def _five_point_star_points(
     cx: float,
     cy: float,
     *,
-    rx: float,
-    ry: float,
-    waist: float,
+    r_outer: float,
+    r_inner: float,
+    start_deg: float = -90.0,
 ) -> str:
-    """Return a crisp flat 2D 4-point Polar Star polygon centered on ``(cx, cy)``."""
-    return _pts_str([
-        (cx, cy - ry),
-        (cx + waist, cy - waist),
-        (cx + rx, cy),
-        (cx + waist, cy + waist),
-        (cx, cy + ry),
-        (cx - waist, cy + waist),
-        (cx - rx, cy),
-        (cx - waist, cy - waist),
-    ])
+    """Return a crisp flat 2D 5-pointed star polygon (10 vertices) centered on ``(cx, cy)``."""
+    pts: list[tuple[float, float]] = []
+    for i in range(10):
+        ang = math.radians(start_deg + i * 36.0)
+        r = r_outer if i % 2 == 0 else r_inner
+        pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
+    return _pts_str(pts)
 
 
 def _brand_avatar_geometry_tokens() -> dict[str, Any]:
-    """Compute flat 2D Ziggurat, ascending orbit, and twin polar star geometry for the 1080x1080 emblem."""
-    cx = 540.0
+    """Compute pure 2D flat geometric 100% solid blue 5-pointed star & canonical violet orbital ring for 1080x1080."""
+    cx, star_cy = 540.0, 562.0
     ocx, ocy = AVATAR_ORBIT_CX, AVATAR_ORBIT_CY
     rx, ry, rot_deg = AVATAR_ORBIT_RX, AVATAR_ORBIT_RY, AVATAR_ORBIT_ROT_DEG
     lx, ly = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 180.0)
     rx_pt, ry_pt = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 0.0)
-    cut_start_x, cut_start_y = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 68.0)
-    cut_end_x, cut_end_y = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 134.0)
+    cut_start_x, cut_start_y = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 8.0)
+    cut_end_x, cut_end_y = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 174.0)
     sx, sy = AVATAR_ORBIT_START_X, AVATAR_ORBIT_START_Y
 
-    tier3_path = (
-        "M 454.00 372.00 H 626.00 L 648.00 486.00 H 566.00 "
-        "V 418.00 H 514.00 V 486.00 H 432.00 Z"
-    )
-    tier2_left = _pts_str([(366.0, 510.0), (506.0, 510.0), (506.0, 654.0), (340.0, 654.0)])
-    tier2_right = _pts_str([(574.0, 510.0), (714.0, 510.0), (740.0, 654.0), (574.0, 654.0)])
-    tier1_path = (
-        "M 304.00 678.00 H 776.00 L 802.00 884.00 H 616.00 "
-        "V 732.00 H 464.00 V 884.00 H 278.00 Z"
-    )
-    portal_obelisk_pts = _pts_str([
-        (cx, 756.0), (566.0, 788.0), (566.0, 884.0), (514.0, 884.0), (514.0, 788.0),
-    ])
     return {
         "rx": rx, "ry": ry, "rot_deg": rot_deg,
         "lx": lx, "ly": ly, "rx_pt": rx_pt, "ry_pt": ry_pt,
         "cut_start_x": cut_start_x, "cut_start_y": cut_start_y,
         "cut_end_x": cut_end_x, "cut_end_y": cut_end_y,
         "sx": sx, "sy": sy,
-        "tier1_path": tier1_path, "tier2_left": tier2_left,
-        "tier2_right": tier2_right, "tier3_path": tier3_path,
-        "portal_obelisk_pts": portal_obelisk_pts,
-        "star_outer_pts": _polar_star_points(cx, 266.0, rx=62.0, ry=72.0, waist=17.0),
-        "star_core_pts": _polar_star_points(cx, 266.0, rx=24.0, ry=28.0, waist=8.0),
-        "sat_star_pts": _polar_star_points(0.0, 0.0, rx=24.0, ry=24.0, waist=7.0),
+        "star_outer_pts": _five_point_star_points(cx, star_cy, r_outer=296.0, r_inner=118.0),
+        "sat_star_pts": _five_point_star_points(0.0, 0.0, r_outer=24.0, r_inner=10.0),
     }
 
 
 def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
-    """Compile ``logo_final.svg`` or ``logo_nobg.svg`` (1080x1080) cleanly from scratch."""
+    """Compile pure 2D flat geometric solid blue 5-pointed star + canonical violet ring ``logo_final.svg`` / ``logo_nobg.svg``."""
     g = _brand_avatar_geometry_tokens()
     title_text = (
         "شعار قناة الفرقدي العراقي (خلفية شفافة)"
@@ -419,26 +401,16 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
         else "شعار قناة الفرقدي العراقي"
     )
     desc_text = (
-        "شعار الفرقدي العراقي بخلفية شفافة: زقورة معمارية هندسية مسطحة ثنائية الأبعاد بتدرج من الذهبي الثانوي إلى النيلي يعلوها نجم الفرقد القطبي ويحيط بها مدار نيلي صاعد بلون الصف الأخير وكرة زرقاء."
+        "شعار الفرقدي العراقي بخلفية شفافة: نجمة خماسية هندسية مسطحة ثنائية الأبعاد زرقاء تماماً تحيط بها حلقة مدارية بنفسجية فاتحة."
         if transparent
-        else "شعار الفرقدي العراقي: زقورة معمارية هندسية مسطحة ثنائية الأبعاد بتدرج من الذهبي الثانوي إلى النيلي يعلوها نجم الفرقد القطبي ويحيط بها مدار نيلي صاعد بلون الصف الأخير وكرة زرقاء مع توهج ذهبي ثانوي ناعم على خلفية نيلية داكنة."
+        else "شعار الفرقدي العراقي: نجمة خماسية هندسية مسطحة ثنائية الأبعاد زرقاء تماماً تحيط بها حلقة مدارية بنفسجية فاتحة على خلفية نيلية داكنة مسطحة."
     )
-    glow_defs = ""
     bg_layer = ""
     if not transparent:
-        glow_defs = f"""
-    <!-- Soft Secondary Gold Radial Glow behind the Ziggurat Emblem -->
-    <radialGradient id="goldEmblemGlow" cx="50%" cy="52%" r="48%" fx="50%" fy="52%">
-      <stop offset="0%" stop-color="{BRAND_COLOR_GOLD_GLOW}" stop-opacity="0.34" />
-      <stop offset="36%" stop-color="{BRAND_COLOR_TIER1}" stop-opacity="0.20" />
-      <stop offset="68%" stop-color="{BRAND_COLOR_TIER1}" stop-opacity="0.06" />
-      <stop offset="100%" stop-color="{BRAND_COLOR_AVATAR_BG}" stop-opacity="0" />
-    </radialGradient>"""
         bg_layer = f"""
-  <!-- 1. DARK INDIGO BACKDROP & SOFT SECONDARY GOLD RADIAL GLOW -->
+  <!-- 1. SOLID FLAT DEEP INDIGO BACKDROP (Zero Gradients, Zero Glow) -->
   <g id="flatBackdrop">
     <rect width="1080" height="1080" fill="{BRAND_COLOR_AVATAR_BG}" />
-    <rect id="goldGlowLayer" width="1080" height="1080" fill="url(#goldEmblemGlow)" />
   </g>"""
 
     return f"""<svg
@@ -454,61 +426,28 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
   <title id="logoTitle">{title_text}</title>
   <desc id="logoDesc">{desc_text}</desc>
 
-  <defs>{glow_defs}
-    <!-- True SVG Alpha Knockout Masks (zero opaque collar fills/strokes) -->
+  <defs>
+    <!-- True SVG Alpha Knockout Masks (zero opaque collar fills/strokes, zero gradients) -->
     <mask id="orbitKnockoutMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1080" height="1080">
       <rect x="0" y="0" width="1080" height="1080" fill="#FFFFFF" />
       <path
         d="M {g['cut_start_x']:.2f} {g['cut_start_y']:.2f} A {g['rx']:.0f} {g['ry']:.0f} {g['rot_deg']:.0f} 0 1 {g['cut_end_x']:.2f} {g['cut_end_y']:.2f}"
         fill="none"
         stroke="#000000"
-        stroke-width="50"
+        stroke-width="64"
         stroke-linecap="round"
       />
     </mask>
     <mask id="satelliteKnockoutMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1080" height="1080">
       <rect x="0" y="0" width="1080" height="1080" fill="#FFFFFF" />
-      <circle cx="{g['sx']:.2f}" cy="{g['sy']:.2f}" r="54" fill="#000000" />
+      <circle cx="{g['sx']:.2f}" cy="{g['sy']:.2f}" r="58" fill="#000000" />
     </mask>
   </defs>{bg_layer}
 
-  <!-- 2. ASCENDING 2D ORBIT RING: BACK ARC (Passes behind the upper Ziggurat) -->
+  <!-- 2. CANONICAL LAVENDER-VIOLET 2D ORBIT RING: BACK ARC (Passes behind the 5-pointed star) -->
   <g id="orbitBack">
     <path
       d="M {g['lx']:.2f} {g['ly']:.2f} A {g['rx']:.0f} {g['ry']:.0f} {g['rot_deg']:.0f} 0 1 {g['rx_pt']:.2f} {g['ry_pt']:.2f}"
-      fill="none"
-      stroke="{BRAND_COLOR_ORBIT_RING}"
-      stroke-width="28"
-      stroke-linecap="round"
-    />
-  </g>
-
-  <!-- 3. PURE 2D FLAT ARCHITECTURAL MESOPOTAMIAN ZIGGURAT SILHOUETTE -->
-  <g id="zigguratTier1" mask="url(#orbitKnockoutMask)">
-    <path d="{g['tier1_path']}" fill="{BRAND_COLOR_TIER1}" />
-    <!-- Luminous 2D Pointed Digital Obelisk Beacon inside the Grand Sanctuary Portal -->
-    <polygon points="{g['portal_obelisk_pts']}" fill="{BRAND_COLOR_ORBIT_LIGHT}" />
-  </g>
-
-  <g id="zigguratTier2" mask="url(#orbitKnockoutMask)">
-    <polygon points="{g['tier2_left']}" fill="{BRAND_COLOR_RELIEF_LIT}" />
-    <polygon points="{g['tier2_right']}" fill="{BRAND_COLOR_RELIEF_LIT}" />
-  </g>
-
-  <g id="zigguratTier3">
-    <path d="{g['tier3_path']}" fill="{BRAND_COLOR_RIM}" />
-  </g>
-
-  <!-- 4. CROWNING 2D POLAR BEACON STAR ("الفرقد الأكبر" — Primary Guiding Star) -->
-  <g id="polarBeaconStar">
-    <polygon points="{g['star_outer_pts']}" fill="{BRAND_COLOR_STAR_OUTER}" />
-    <polygon points="{g['star_core_pts']}" fill="{BRAND_COLOR_ORBIT_LIGHT}" />
-  </g>
-
-  <!-- 5. ASCENDING 2D ORBIT RING: FRONT ARC (True alpha gap around satellite node) -->
-  <g id="orbitFront" mask="url(#satelliteKnockoutMask)">
-    <path
-      d="M {g['rx_pt']:.2f} {g['ry_pt']:.2f} A {g['rx']:.0f} {g['ry']:.0f} {g['rot_deg']:.0f} 0 1 {g['lx']:.2f} {g['ly']:.2f}"
       fill="none"
       stroke="{BRAND_COLOR_ORBIT_RING}"
       stroke-width="32"
@@ -516,9 +455,25 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
     />
   </g>
 
-  <!-- 6. COMPANION FARQAD ORBITAL NODE ("الفرقد الثاني" — Flat 2D Blue Satellite) -->
+  <!-- 3. ICONIC 5-POINTED STAR (100% Solid Pure 2D Flat Vivid Blue, Zero Inner Jewel) -->
+  <g id="emblemCore" mask="url(#orbitKnockoutMask)">
+    <polygon id="fivePointStarOuter" points="{g['star_outer_pts']}" fill="{BRAND_COLOR_STAR_BLUE}" />
+  </g>
+
+  <!-- 4. CANONICAL LAVENDER-VIOLET 2D ORBIT RING: FRONT ARC (True alpha gap around companion node) -->
+  <g id="orbitFront" mask="url(#satelliteKnockoutMask)">
+    <path
+      d="M {g['rx_pt']:.2f} {g['ry_pt']:.2f} A {g['rx']:.0f} {g['ry']:.0f} {g['rot_deg']:.0f} 0 1 {g['lx']:.2f} {g['ly']:.2f}"
+      fill="none"
+      stroke="{BRAND_COLOR_ORBIT_RING}"
+      stroke-width="36"
+      stroke-linecap="round"
+    />
+  </g>
+
+  <!-- 5. COMPANION ORBITAL NODE (Canonical Gold Light Sphere & Warm Cream 5-Point Star Glint) -->
   <g id="satelliteNode" transform="translate({g['sx']:.2f}, {g['sy']:.2f})">
-    <circle cx="0" cy="0" r="42" fill="{BRAND_COLOR_SATELLITE}" />
+    <circle cx="0" cy="0" r="44" fill="{BRAND_COLOR_SATELLITE}" />
     <polygon points="{g['sat_star_pts']}" fill="{BRAND_COLOR_SATELLITE_GLINT}" />
   </g>
 </svg>
@@ -529,14 +484,14 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
 # 3. Parametric Flat 2D Banner Compiler (banner_youtube.svg & banner_facebook.svg)
 # ---------------------------------------------------------------------------
 
-def _brand_ziggurat_emblem_markup(
+def _brand_compass_emblem_markup(
     cx: float,
     cy: float,
     scale: float,
     *,
     suffix: str,
 ) -> tuple[str, str, tuple[float, float, float, float]]:
-    """Render the unified flat 2D Ziggurat + 4-point Polar Star + Orbit emblem in native coordinates.
+    """Render the unified pure 2D flat 5-pointed star & completely blue ring emblem in native coordinates.
 
     Returns ``(mask_defs_xml, emblem_group_xml, (x0, y0, x1, y1))`` with zero gradients and zero glows.
     """
@@ -544,10 +499,7 @@ def _brand_ziggurat_emblem_markup(
         return round(cx + (x - 540.0) * scale, 2)
 
     def _ty(y: float) -> float:
-        return round(cy + (y - 539.0) * scale, 2)
-
-    def _tpts(pts: list[tuple[float, float]]) -> str:
-        return _pts_str([(_tx(px), _ty(py)) for px, py in pts])
+        return round(cy + (y - 540.0) * scale, 2)
 
     ocx, ocy = AVATAR_ORBIT_CX, AVATAR_ORBIT_CY
     rx_raw, ry_raw, rot_deg = AVATAR_ORBIT_RX, AVATAR_ORBIT_RY, AVATAR_ORBIT_ROT_DEG
@@ -555,43 +507,29 @@ def _brand_ziggurat_emblem_markup(
     ry = round(ry_raw * scale, 2)
     lx, ly = _brand_orbit_point(ocx, ocy, rx_raw, ry_raw, rot_deg, 180.0)
     rx_pt, ry_pt = _brand_orbit_point(ocx, ocy, rx_raw, ry_raw, rot_deg, 0.0)
-    cs_x, cs_y = _brand_orbit_point(ocx, ocy, rx_raw, ry_raw, rot_deg, 68.0)
-    ce_x, ce_y = _brand_orbit_point(ocx, ocy, rx_raw, ry_raw, rot_deg, 134.0)
+    cs_x, cs_y = _brand_orbit_point(ocx, ocy, rx_raw, ry_raw, rot_deg, 8.0)
+    ce_x, ce_y = _brand_orbit_point(ocx, ocy, rx_raw, ry_raw, rot_deg, 174.0)
     sx_raw, sy_raw = AVATAR_ORBIT_START_X, AVATAR_ORBIT_START_Y
 
-    sw_back = round(28.0 * scale, 2)
-    sw_front = round(32.0 * scale, 2)
-    sw_cut = round(50.0 * scale, 2)
-    sat_r = round(42.0 * scale, 2)
-    sat_cut_r = round(54.0 * scale, 2)
+    sw_back = round(32.0 * scale, 2)
+    sw_front = round(36.0 * scale, 2)
+    sw_cut = round(64.0 * scale, 2)
+    sat_r = round(44.0 * scale, 2)
+    sat_cut_r = round(58.0 * scale, 2)
 
-    # Exact bounding box of the scaled emblem in native banner coordinates
-    bb_x0 = round(_tx(144.0), 2)
-    bb_y0 = round(_ty(194.0), 2)
-    bb_x1 = round(_tx(936.0), 2)
-    bb_y1 = round(_ty(884.0), 2)
+    bb_x0 = round(_tx(140.0), 2)
+    bb_y0 = round(_ty(240.0), 2)
+    bb_x1 = round(_tx(940.0), 2)
+    bb_y1 = round(_ty(840.0), 2)
     bbox = (bb_x0, bb_y0, bb_x1, bb_y1)
-    mask_pad = round(60.0 * scale, 2)
+    mask_pad = round(64.0 * scale, 2)
     mx0, my0 = round(bb_x0 - mask_pad, 2), round(bb_y0 - mask_pad, 2)
     mw, mh = round((bb_x1 - bb_x0) + 2.0 * mask_pad, 2), round((bb_y1 - bb_y0) + 2.0 * mask_pad, 2)
 
-    tier3_pts = _tpts([
-        (454.0, 372.0), (626.0, 372.0), (648.0, 486.0), (566.0, 486.0),
-        (566.0, 418.0), (514.0, 418.0), (514.0, 486.0), (432.0, 486.0),
-    ])
-    tier2_left = _tpts([(366.0, 510.0), (506.0, 510.0), (506.0, 654.0), (340.0, 654.0)])
-    tier2_right = _tpts([(574.0, 510.0), (714.0, 510.0), (740.0, 654.0), (574.0, 654.0)])
-    tier1_pts = _tpts([
-        (304.0, 678.0), (776.0, 678.0), (802.0, 884.0), (616.0, 884.0),
-        (616.0, 732.0), (464.0, 732.0), (464.0, 884.0), (278.0, 884.0),
-    ])
-    obelisk_pts = _tpts([
-        (540.0, 756.0), (566.0, 788.0), (566.0, 884.0), (514.0, 884.0), (514.0, 788.0),
-    ])
-    star_outer = _polar_star_points(_tx(540.0), _ty(266.0), rx=62.0 * scale, ry=72.0 * scale, waist=17.0 * scale)
-    star_core = _polar_star_points(_tx(540.0), _ty(266.0), rx=24.0 * scale, ry=28.0 * scale, waist=8.0 * scale)
+    star_cx, star_cy = _tx(540.0), _ty(562.0)
+    star_outer = _five_point_star_points(star_cx, star_cy, r_outer=296.0 * scale, r_inner=118.0 * scale)
     sat_cx, sat_cy = _tx(sx_raw), _ty(sy_raw)
-    sat_star = _polar_star_points(sat_cx, sat_cy, rx=24.0 * scale, ry=24.0 * scale, waist=7.0 * scale)
+    sat_star = _five_point_star_points(sat_cx, sat_cy, r_outer=24.0 * scale, r_inner=10.0 * scale)
 
     mask_orbit_id = f"bannerOrbitKnockout{suffix}"
     mask_sat_id = f"bannerSatKnockout{suffix}"
@@ -620,14 +558,8 @@ def _brand_ziggurat_emblem_markup(
         stroke-linecap="round"
       />
       <g mask="url(#{mask_orbit_id})">
-        <polygon points="{tier1_pts}" fill="{BRAND_COLOR_TIER1}" />
-        <polygon points="{obelisk_pts}" fill="{BRAND_COLOR_ORBIT_LIGHT}" />
-        <polygon points="{tier2_left}" fill="{BRAND_COLOR_RELIEF_LIT}" />
-        <polygon points="{tier2_right}" fill="{BRAND_COLOR_RELIEF_LIT}" />
+        <polygon points="{star_outer}" fill="{BRAND_COLOR_STAR_BLUE}" />
       </g>
-      <polygon points="{tier3_pts}" fill="{BRAND_COLOR_RIM}" />
-      <polygon points="{star_outer}" fill="{BRAND_COLOR_STAR_OUTER}" />
-      <polygon points="{star_core}" fill="{BRAND_COLOR_ORBIT_LIGHT}" />
       <g mask="url(#{mask_sat_id})">
         <path
           d="M {_tx(rx_pt):.2f} {_ty(ry_pt):.2f} A {rx:.2f} {ry:.2f} {rot_deg:.0f} 0 1 {_tx(lx):.2f} {_ty(ly):.2f}"
@@ -645,24 +577,150 @@ def _brand_ziggurat_emblem_markup(
 
 
 def _brand_starfield_markup(width: int, height: int, band_y0: float, band_y1: float) -> str:
-    """Generate deterministic flat 2D ambient stars strictly outside the central safe band."""
+    """Generate deterministic flat 2D architectural coordinate grid & celestial nodes outside the band."""
     rng = random.Random(20260401 + width * 13 + height)
-    lines = [f'    <g id="ambientStars" fill="{BRAND_COLOR_HERO_TEXT}">']
-    for idx in range(56):
-        sx = round(rng.uniform(40.0, width - 40.0), 1)
+    grid_step = 80 if width >= 2000 else 64
+    lines = ['    <g id="editorialGridAndNodes">']
+    for x in range(grid_step, width, grid_step):
+        lines.append(f'      <line x1="{x}" y1="0" x2="{x}" y2="{band_y0:.1f}" stroke="{BRAND_COLOR_SURFACE}" stroke-width="1" />')
+        lines.append(f'      <line x1="{x}" y1="{band_y1:.1f}" x2="{x}" y2="{height}" stroke="{BRAND_COLOR_SURFACE}" stroke-width="1" />')
+    for y in range(grid_step, int(band_y0), grid_step):
+        lines.append(f'      <line x1="0" y1="{y}" x2="{width}" y2="{y}" stroke="{BRAND_COLOR_SURFACE}" stroke-width="1" />')
+    for y in range(int(band_y1) + grid_step, height, grid_step):
+        lines.append(f'      <line x1="0" y1="{y}" x2="{width}" y2="{y}" stroke="{BRAND_COLOR_SURFACE}" stroke-width="1" />')
+
+    for idx in range(52):
+        sx = round(rng.uniform(56.0, width - 56.0), 1)
         if idx % 2 == 0:
-            sy = round(rng.uniform(24.0, max(40.0, band_y0 - 28.0)), 1)
+            sy = round(rng.uniform(28.0, max(44.0, band_y0 - 34.0)), 1)
         else:
-            sy = round(rng.uniform(band_y1 + 28.0, max(band_y1 + 40.0, height - 24.0)), 1)
-        r = round(rng.uniform(1.8, 3.4), 1)
-        op = round(rng.uniform(0.20, 0.46), 2)
-        lines.append(f'      <circle cx="{sx}" cy="{sy}" r="{r:.1f}" opacity="{op:.2f}" />')
+            sy = round(rng.uniform(band_y1 + 34.0, max(band_y1 + 48.0, height - 28.0)), 1)
+        r = round(rng.uniform(1.6, 3.2), 1)
+        op = round(rng.uniform(0.22, 0.48), 2)
+        col = BRAND_COLOR_VIOLET if idx % 4 == 0 else (BRAND_COLOR_GOLD if idx % 6 == 0 else BRAND_COLOR_STAR_OUTER)
+        lines.append(f'      <circle cx="{sx}" cy="{sy}" r="{r:.1f}" fill="{col}" opacity="{op:.2f}" />')
     lines.append("    </g>")
     return "\n".join(lines)
 
 
+def _brand_banner_tv_architecture_markup(cfg: dict[str, Any]) -> str:
+    """Build flat 2D Swiss-editorial architectural planes, corner brackets, and telemetry traces for TV bleed."""
+    w, h = float(cfg["width"]), float(cfg["height"])
+    by0, by1 = float(cfg["band_y"]), float(cfg["band_y"] + cfg["band_h"])
+    lines = ['  <!-- 1B. FLAT 2D SWISS-EDITORIAL ARCHITECTURAL PLANES & TELEMETRY (Zero Gradients) -->', '  <g id="tvArchitecture">']
+
+    if by0 >= 140.0:
+        plane_h = round(min(176.0, by0 * 0.42), 1)
+        plane_w = round(w * 0.24, 1)
+        diag = round(plane_h * 0.65, 1)
+        tl_pts = _pts_str([(0.0, 0.0), (plane_w, 0.0), (plane_w - diag, plane_h), (0.0, plane_h)])
+        br_pts = _pts_str([(w, h), (w - plane_w, h), (w - plane_w + diag, h - plane_h), (w, h - plane_h)])
+        lines.append(f'    <polygon id="tvPlaneTopLeft" points="{tl_pts}" fill="{BRAND_COLOR_WALL_BG}" />')
+        lines.append(f'    <polygon id="tvPlaneBotRight" points="{br_pts}" fill="{BRAND_COLOR_WALL_BG}" />')
+        lines.append(f'    <polyline points="{plane_w:.1f},0.0 {plane_w - diag:.1f},{plane_h:.1f} 0.0,{plane_h:.1f}" fill="none" stroke="{BRAND_COLOR_GOLD}" stroke-width="2" opacity="0.45" />')
+        lines.append(f'    <polyline points="{w - plane_w:.1f},{h:.1f} {w - plane_w + diag:.1f},{h - plane_h:.1f} {w:.1f},{h - plane_h:.1f}" fill="none" stroke="{BRAND_COLOR_VIOLET}" stroke-width="2" opacity="0.45" />')
+
+    if by0 >= 200.0:
+        m_x, m_y, arm = 256.0, 144.0, 44.0
+        for bx, by, sx, sy, col in (
+            (m_x, m_y, 1.0, 1.0, BRAND_COLOR_GOLD),
+            (w - m_x, m_y, -1.0, 1.0, BRAND_COLOR_VIOLET),
+            (m_x, h - m_y, 1.0, -1.0, BRAND_COLOR_VIOLET),
+            (w - m_x, h - m_y, -1.0, -1.0, BRAND_COLOR_GOLD),
+        ):
+            lines.append(
+                f'    <path d="M {bx + sx * arm:.1f} {by:.1f} H {bx:.1f} V {by + sy * arm:.1f}" '
+                f'fill="none" stroke="{col}" stroke-width="3" opacity="0.55" />'
+            )
+
+        for idx, frac in enumerate((0.30, 0.62, 0.82)):
+            ty = round(by0 * frac, 1)
+            by = round(by1 + (h - by1) * (1.0 - frac), 1)
+            span = round(w * (0.20 + idx * 0.09), 1)
+            col = BRAND_COLOR_VIOLET if idx % 2 == 0 else BRAND_COLOR_GOLD
+            op = 0.34 if idx == 0 else 0.24
+            lines.append(f'    <path d="M 0 {ty} H {span} L {span + 28:.1f} {ty + 28:.1f} H {span + 140:.1f}" fill="none" stroke="{col}" stroke-width="2" opacity="{op:.2f}" />')
+            lines.append(f'    <rect x="{span + 136:.1f}" y="{ty + 24:.1f}" width="8" height="8" fill="{col}" opacity="{op + 0.22:.2f}" />')
+            lines.append(f'    <path d="M {w:.1f} {by} H {w - span:.1f} L {w - span - 28:.1f} {by - 28:.1f} H {w - span - 140:.1f}" fill="none" stroke="{col}" stroke-width="2" opacity="{op:.2f}" />')
+            lines.append(f'    <rect x="{w - span - 144:.1f}" y="{by - 32:.1f}" width="8" height="8" fill="{col}" opacity="{op + 0.22:.2f}" />')
+
+        tick_step = 64.0
+        for tx in range(int(tick_step), int(w), int(tick_step)):
+            th = 12.0 if tx % 256 == 0 else 6.0
+            col = BRAND_COLOR_GOLD if tx % 256 == 0 else BRAND_COLOR_BORDER
+            lines.append(f'    <line x1="{tx}" y1="{by0 - th:.1f}" x2="{tx}" y2="{by0:.1f}" stroke="{col}" stroke-width="2" opacity="0.34" />')
+            lines.append(f'    <line x1="{tx}" y1="{by1:.1f}" x2="{tx}" y2="{by1 + th:.1f}" stroke="{col}" stroke-width="2" opacity="0.34" />')
+
+    lines.append("  </g>")
+    return "\n".join(lines)
+
+
+def _brand_banner_desktop_wings_markup(cfg: dict[str, Any]) -> str:
+    """Build cohesive flat 2D analytical data-horizon (left wing) & orbital-arc echoes (right wing)."""
+    w = float(cfg["width"])
+    by0, bh = float(cfg["band_y"]), float(cfg["band_h"])
+    mid_y = by0 + bh / 2.0
+    left_limit = float(cfg["wing_left_x1"])
+    right_start = float(cfg["wing_right_x0"])
+    ecx, ecy = float(cfg["emblem_cx"]), float(cfg["emblem_cy"])
+    esc = float(cfg["emblem_scale"])
+    lines = ['  <!-- 1C. DESKTOP / TABLET WINGS & FLAT 2D COMPASS RETICLE (Zero Gradients) -->', '  <g id="desktopWings">']
+
+    ret_r = round(392.0 * esc, 1)
+    ret_pts = _pts_str([(ecx, ecy - ret_r), (ecx + ret_r, ecy), (ecx, ecy + ret_r), (ecx - ret_r, ecy)])
+    lines.append(f'    <polygon points="{ret_pts}" fill="none" stroke="{BRAND_COLOR_SURFACE}" stroke-width="3" />')
+    lines.append(f'    <circle cx="{ecx:.1f}" cy="{ecy:.1f}" r="{ret_r * 0.92:.1f}" fill="none" stroke="{BRAND_COLOR_SURFACE}" stroke-width="2" />')
+
+    if left_limit >= 140.0:
+        bar_heights = (54.0, 92.0, 68.0, 128.0, 98.0, 152.0, 112.0)
+        bar_w = max(14.0, min(24.0, (left_limit - 76.0) / (len(bar_heights) * 2.05)))
+        gap = bar_w * 0.90
+        base_y = by0 + bh - 52.0
+        start_x = 34.0
+        lines.append(f'    <line x1="24.0" y1="{base_y:.1f}" x2="{left_limit - 18.0:.1f}" y2="{base_y:.1f}" stroke="{BRAND_COLOR_SURFACE}" stroke-width="2" />')
+        for idx, bar_h in enumerate(bar_heights):
+            bx = start_x + idx * (bar_w + gap)
+            if bx + bar_w > left_limit - 24.0:
+                break
+            col = BRAND_COLOR_GOLD if idx in (3, 5) else (BRAND_COLOR_VIOLET if idx % 2 == 1 else BRAND_COLOR_SURFACE)
+            op = 0.42 if col != BRAND_COLOR_SURFACE else 0.95
+            lines.append(f'    <rect x="{bx:.1f}" y="{base_y - bar_h:.1f}" width="{bar_w:.1f}" height="{bar_h:.1f}" fill="{col}" opacity="{op:.2f}" />')
+            lines.append(f'    <rect x="{bx:.1f}" y="{base_y - bar_h - 10.0:.1f}" width="{bar_w:.1f}" height="4" fill="{BRAND_COLOR_GOLD if idx % 2 == 0 else BRAND_COLOR_VIOLET}" opacity="0.65" />')
+        for idx, dy in enumerate((-124.0, -64.0, 12.0, 86.0)):
+            ty = round(mid_y + dy, 1)
+            tx = round(left_limit - 22.0 - (idx % 2) * 54.0, 1)
+            col = BRAND_COLOR_VIOLET if idx % 2 == 0 else BRAND_COLOR_GOLD
+            lines.append(f'    <line x1="0" y1="{ty}" x2="{tx}" y2="{ty}" stroke="{col}" stroke-width="2" opacity="0.28" />')
+            lines.append(f'    <rect x="{tx - 4.0:.1f}" y="{ty - 4.0:.1f}" width="8" height="8" fill="{col}" opacity="0.58" />')
+
+    wing_w = w - right_start
+    if wing_w >= 140.0:
+        max_arc_r = min(wing_w * 0.88, bh * 0.44)
+        for idx, frac in enumerate((0.52, 0.76, 1.0)):
+            r_arc = max_arc_r * frac
+            col = BRAND_COLOR_GOLD if idx == 1 else BRAND_COLOR_VIOLET
+            lines.append(
+                f'    <path d="M {w:.1f} {mid_y - r_arc:.1f} '
+                f'A {r_arc:.1f} {r_arc:.1f} 0 0 0 {w:.1f} {mid_y + r_arc:.1f}" '
+                f'fill="none" stroke="{col}" stroke-width="2.2" opacity="{0.34 - idx * 0.06:.2f}" />'
+            )
+        for idx, dy in enumerate((-116.0, -40.0, 40.0, 116.0)):
+            ty = round(mid_y + dy, 1)
+            x0 = round(right_start + 32.0 + (idx % 2) * 46.0, 1)
+            col = BRAND_COLOR_GOLD if idx in (1, 2) else BRAND_COLOR_VIOLET
+            lines.append(f'    <path d="M {w:.1f} {ty} H {x0 + 24.0:.1f} L {x0:.1f} {ty - 14.0:.1f}" fill="none" stroke="{col}" stroke-width="2" opacity="0.32" />')
+            lines.append(f'    <rect x="{x0 - 4.0:.1f}" y="{ty - 18.0:.1f}" width="8" height="8" fill="{col}" opacity="0.58" />')
+
+    safe_x0 = YT_MOBILE_SAFE[0] if w >= 2000 else FB_SAFE[0]
+    safe_x1 = YT_MOBILE_SAFE[2] if w >= 2000 else FB_SAFE[2]
+    lines.append(f'    <rect x="{safe_x0:.1f}" y="{by0 + 4.0:.1f}" width="{safe_x1 - safe_x0:.1f}" height="3" fill="{BRAND_COLOR_GOLD}" />')
+    lines.append(f'    <rect x="{safe_x0:.1f}" y="{by0 + bh - 7.0:.1f}" width="{safe_x1 - safe_x0:.1f}" height="3" fill="{BRAND_COLOR_GOLD}" />')
+    lines.append("  </g>")
+    return "\n".join(lines)
+
+
 def _brand_banner_platform_spec(platform: str) -> dict[str, Any]:
-    """Return parametric canvas, safe-zone band, typography, and star layout config for YouTube or Facebook."""
+    """Return parametric canvas, safe-zone band, RTL editorial typography (no description), and wing config."""
     plat = platform.strip().lower()
     if plat == "youtube":
         return {
@@ -670,17 +728,19 @@ def _brand_banner_platform_spec(platform: str) -> dict[str, Any]:
             "title_id": "bannerTitle", "desc_id": "bannerDesc",
             "title_ar": "الفرقدي العراقي — بانر يوتيوب الرسمي",
             "desc_ar": (
-                "بانر قناة الفرقدي العراقي بهوية هندسية مسطحة ثنائية الأبعاد: شعار الزقورة ونجم الفرقد الرباعي "
-                "يميناً وعنوان القناة وموعد النشر يساراً ضمن مناطق أمان يوتيوب الرسمية 2560×1440."
+                "بانر قناة الفرقدي العراقي بهوية هندسية مسطحة ثنائية الأبعاد بدون تدرجات: شعار النجمة الخماسية الزرقاء تماماً والحلقة البنفسجية "
+                "يميناً وعنوان القناة والأقسام التكنولوجية مفصولة بدوائر يساراً ضمن مناطق أمان يوتيوب 2560×1440."
             ),
             "band_y": 508.5, "band_h": 423.0,
-            "emblem_cx": 1810.0, "emblem_cy": 720.0, "emblem_scale": 0.46,
-            "divider_x": 1584.0, "divider_y0": 588.0, "divider_y1": 852.0,
-            "hero_font_size": 108.0, "hero_cx": 1045.0, "hero_cy": 668.0,
-            "schedule_font_size": 56.0, "schedule_right_edge": 1512.0, "schedule_cy": 812.0,
-            "dot_r": 10.0,
-            "star_main_cfg": (376.0, 260.0, 44.0, 52.0, 12.0),
-            "star_comp_cfg": (468.0, 212.0, 24.0, 28.0, 7.0),
+            "wing_left_x1": 492.0, "wing_right_x0": 2068.0,
+            "emblem_cx": 1812.0, "emblem_cy": 720.0, "emblem_scale": 0.45,
+            "divider_x": 1596.0, "divider_y0": 594.0, "divider_y1": 846.0,
+            "text_right_edge": 1556.0,
+            "hero_font_size": 114.0, "hero_cy": 670.0,
+            "pillars_font_size": 44.0, "pillars_cy": 792.0,
+            "pillar_sep_gap": 48.0,
+            "star_main_cfg": (388.0, 268.0, 44.0, 18.0),
+            "star_comp_cfg": (482.0, 218.0, 24.0, 10.0),
         }
     if plat == "facebook":
         return {
@@ -688,81 +748,134 @@ def _brand_banner_platform_spec(platform: str) -> dict[str, Any]:
             "title_id": "fbCoverTitle", "desc_id": "fbCoverDesc",
             "title_ar": "الفرقدي العراقي — غلاف فيسبوك الرسمي",
             "desc_ar": (
-                "غلاف فيسبوك لقناة الفرقدي العراقي بهوية هندسية مسطحة ثنائية الأبعاد: شعار الزقورة ونجم الفرقد الرباعي "
-                "يميناً وعنوان القناة وموعد النشر يساراً بإحداثيات أصلية 1640×924."
+                "غلاف فيسبوك لقناة الفرقدي العراقي بهوية هندسية مسطحة ثنائية الأبعاد بدون تدرجات: شعار النجمة الخماسية الزرقاء تماماً والحلقة البنفسجية "
+                "يميناً وعنوان القناة والأقسام التكنولوجية مفصولة بدوائر يساراً بإحداثيات أصلية 1640×924."
             ),
             "band_y": 150.0, "band_h": 624.0,
-            "emblem_cx": 1260.0, "emblem_cy": 462.0, "emblem_scale": 0.44,
-            "divider_x": 1048.0, "divider_y0": 334.0, "divider_y1": 590.0,
-            "hero_font_size": 92.0, "hero_cx": 612.0, "hero_cy": 414.0,
-            "schedule_font_size": 56.0, "schedule_right_edge": 1010.0, "schedule_cy": 536.0,
-            "dot_r": 9.0,
-            "star_main_cfg": (254.0, 224.0, 32.0, 38.0, 9.0),
-            "star_comp_cfg": (324.0, 196.0, 18.0, 21.0, 5.5),
+            "wing_left_x1": 172.0, "wing_right_x0": 1468.0,
+            "emblem_cx": 1308.0, "emblem_cy": 462.0, "emblem_scale": 0.365,
+            "divider_x": 1138.0, "divider_y0": 342.0, "divider_y1": 582.0,
+            "text_right_edge": 1106.0,
+            "hero_font_size": 98.0, "hero_cy": 414.0,
+            "pillars_font_size": 42.0, "pillars_cy": 524.0,
+            "pillar_sep_gap": 42.0,
+            "star_main_cfg": (254.0, 224.0, 30.0, 12.5),
+            "star_comp_cfg": (322.0, 196.0, 17.0, 7.2),
         }
     raise ValueError(f"Unsupported banner platform: {platform!r}")
 
 
+def _brand_render_right_aligned_text_group(
+    text: str,
+    *,
+    group_id: str,
+    fill: str,
+    font_weight: str,
+    font_size: float,
+    right_edge: float,
+    center_y: float,
+    indent: str = "    ",
+) -> tuple[str, tuple[float, float, float, float]]:
+    """Shape and render Arabic RTL text strictly right-aligned to ``right_edge``."""
+    _, raw_bb = brand_shape_arabic_to_svg_paths(
+        text, font_weight=font_weight, font_size=font_size, center_x=0.0, center_y=0.0,
+    )
+    cx = right_edge - (raw_bb[2] - raw_bb[0]) / 2.0
+    return _brand_render_outlined_text_group(
+        text,
+        group_id=group_id,
+        fill=fill,
+        font_weight=font_weight,
+        font_size=font_size,
+        center_x=cx,
+        center_y=center_y,
+        aria_hidden=False,
+        indent=indent,
+    )
+
+
+def _brand_render_editorial_pillars_group(cfg: dict[str, Any]) -> str:
+    """Render right-aligned boxless pure-tech Arabic pillars separated by crisp solid circular dots (•)."""
+    font_size = float(cfg["pillars_font_size"])
+    cy = float(cfg["pillars_cy"])
+    sep_gap = float(cfg["pillar_sep_gap"])
+    cursor_right = float(cfg["text_right_edge"])
+    dot_r = round(max(6.0, font_size * 0.145), 2)
+
+    pillar_nodes: list[str] = []
+    min_x, min_y, max_x, max_y = float("inf"), float("inf"), float("-inf"), float("-inf")
+    for idx, pillar in enumerate(BRAND_PILLARS_AR):
+        paths, raw_bb = brand_shape_arabic_to_svg_paths(
+            pillar, font_weight="Bold", font_size=font_size, center_x=0.0, center_y=0.0,
+        )
+        pw = raw_bb[2] - raw_bb[0]
+        cx = cursor_right - pw / 2.0
+        paths, bb = brand_shape_arabic_to_svg_paths(
+            pillar, font_weight="Bold", font_size=font_size, center_x=cx, center_y=cy,
+        )
+        min_x, min_y = min(min_x, bb[0]), min(min_y, bb[1])
+        max_x, max_y = max(max_x, bb[2]), max(max_y, bb[3])
+        for d in paths:
+            pillar_nodes.append(f'      <path d="{d}" />')
+        if idx < len(BRAND_PILLARS_AR) - 1:
+            sep_x = bb[0] - sep_gap / 2.0
+            pillar_nodes.append(
+                f'      <circle class="pillarDot" cx="{sep_x:.2f}" cy="{cy:.2f}" '
+                f'r="{dot_r:.2f}" fill="{BRAND_COLOR_PILLAR_DOT}" />'
+            )
+            cursor_right = bb[0] - sep_gap
+
+    bbox_attr = f"{min_x:.2f},{min_y:.2f},{max_x:.2f},{max_y:.2f}"
+    header = (
+        f'    <g id="editorialPillarsText" fill="{BRAND_COLOR_PILLARS}" '
+        f'data-bbox="{bbox_attr}" role="group" aria-label="{BRAND_PILLARS_LABEL_AR}">'
+    )
+    return "\n".join([header, *pillar_nodes, "    </g>"])
+
+
 def _brand_banner_typography_and_stars(cfg: dict[str, Any]) -> dict[str, Any]:
-    """Build outlined Arabic typography groups and 4-point guiding Polar Star polygon strings."""
-    hero_main_svg, _ = _brand_render_outlined_text_group(
+    """Build strictly right-aligned outlined Arabic typography (title + pure-tech pillars only) and 5-pointed guiding stars."""
+    hero_main_svg, _ = _brand_render_right_aligned_text_group(
         BRAND_CHANNEL_TITLE_AR,
         group_id="heroTitleText",
         fill=BRAND_COLOR_HERO_TEXT,
         font_weight="Black",
         font_size=cfg["hero_font_size"],
-        center_x=cfg["hero_cx"],
+        right_edge=cfg["text_right_edge"],
         center_y=cfg["hero_cy"],
-        aria_hidden=False,
         indent="    ",
     )
-    _, raw_sched_bb = brand_shape_arabic_to_svg_paths(
-        BRAND_SCHEDULE_TEXT_AR,
-        font_weight="Bold",
-        font_size=cfg["schedule_font_size"],
-        center_x=0.0,
-        center_y=0.0,
-    )
-    sched_w = raw_sched_bb[2] - raw_sched_bb[0]
-    dot_r = cfg["dot_r"]
-    dot_cx = cfg["schedule_right_edge"] - dot_r
-    sched_cx = dot_cx - dot_r - 18.0 - (sched_w / 2.0)
-    sched_text_svg, _ = _brand_render_outlined_text_group(
-        BRAND_SCHEDULE_TEXT_AR,
-        group_id="schedulePillText",
-        fill=BRAND_COLOR_GREEN,
-        font_weight="Bold",
-        font_size=cfg["schedule_font_size"],
-        center_x=sched_cx,
-        center_y=cfg["schedule_cy"],
-        aria_hidden=False,
-        indent="      ",
-    )
-    sm_x, sm_y, sm_rx, sm_ry, sm_w = cfg["star_main_cfg"]
-    sc_x, sc_y, sc_rx, sc_ry, sc_w = cfg["star_comp_cfg"]
+    pillars_svg = _brand_render_editorial_pillars_group(cfg)
+    sm_x, sm_y, sm_ro, sm_ri = cfg["star_main_cfg"]
+    sc_x, sc_y, sc_ro, sc_ri = cfg["star_comp_cfg"]
     return {
         "hero_main_svg": hero_main_svg,
-        "dot_cx": dot_cx,
-        "sched_text_svg": sched_text_svg,
-        "sm_bbox": f"{sm_x - sm_rx:.2f},{sm_y - sm_ry:.2f},{sm_x + sm_rx:.2f},{sm_y + sm_ry:.2f}",
-        "sc_bbox": f"{sc_x - sc_rx:.2f},{sc_y - sc_ry:.2f},{sc_x + sc_rx:.2f},{sc_y + sc_ry:.2f}",
-        "star_main_outer": _polar_star_points(sm_x, sm_y, rx=sm_rx, ry=sm_ry, waist=sm_w),
-        "star_main_core": _polar_star_points(sm_x, sm_y, rx=sm_rx * 0.38, ry=sm_ry * 0.38, waist=sm_w * 0.45),
-        "star_comp_outer": _polar_star_points(sc_x, sc_y, rx=sc_rx, ry=sc_ry, waist=sc_w),
-        "star_comp_core": _polar_star_points(sc_x, sc_y, rx=sc_rx * 0.40, ry=sc_ry * 0.40, waist=sc_w * 0.45),
+        "pillars_svg": pillars_svg,
+        "sm_x": sm_x, "sm_y": sm_y, "sc_x": sc_x, "sc_y": sc_y,
+        "sm_bbox": f"{sm_x - sm_ro:.2f},{sm_y - sm_ro:.2f},{sm_x + sm_ro:.2f},{sm_y + sm_ro:.2f}",
+        "sc_bbox": f"{sc_x - sc_ro:.2f},{sc_y - sc_ro:.2f},{sc_x + sc_ro:.2f},{sc_y + sc_ro:.2f}",
+        "star_main_outer": _five_point_star_points(sm_x, sm_y, r_outer=sm_ro, r_inner=sm_ri),
+        "star_main_core": _five_point_star_points(sm_x, sm_y, r_outer=sm_ro * 0.44, r_inner=sm_ri * 0.44),
+        "star_comp_outer": _five_point_star_points(sc_x, sc_y, r_outer=sc_ro, r_inner=sc_ri),
+        "star_comp_core": _five_point_star_points(sc_x, sc_y, r_outer=sc_ro * 0.44, r_inner=sc_ri * 0.44),
     }
 
 
 def brand_compile_banner_svg(platform: str) -> str:
-    """Parametrically compile flat 2D ``banner_youtube.svg`` or ``banner_facebook.svg``."""
+    """Parametrically compile pure 2D flat editorial ``banner_youtube.svg`` or ``banner_facebook.svg`` (zero gradients)."""
     cfg = _brand_banner_platform_spec(platform)
     width, height = cfg["width"], cfg["height"]
     band_y, band_h = cfg["band_y"], cfg["band_h"]
-    emblem_defs_xml, emblem_group_xml, _ = _brand_ziggurat_emblem_markup(
+    emblem_defs_xml, emblem_group_xml, _ = _brand_compass_emblem_markup(
         cfg["emblem_cx"], cfg["emblem_cy"], cfg["emblem_scale"], suffix=cfg["suffix"],
     )
     parts = _brand_banner_typography_and_stars(cfg)
     starfield_svg = _brand_starfield_markup(width, height, band_y, band_y + band_h)
+    tv_arch_svg = _brand_banner_tv_architecture_markup(cfg)
+    wings_svg = _brand_banner_desktop_wings_markup(cfg)
+    div_x, div_y0, div_y1 = cfg["divider_x"], cfg["divider_y0"], cfg["divider_y1"]
+    div_top_cap = _five_point_star_points(div_x, div_y0 - 12.0, r_outer=7.0, r_inner=3.0)
+    div_bot_cap = _five_point_star_points(div_x, div_y1 + 12.0, r_outer=7.0, r_inner=3.0)
 
     return f"""<svg
   xmlns="http://www.w3.org/2000/svg"
@@ -781,7 +894,7 @@ def brand_compile_banner_svg(platform: str) -> str:
 {emblem_defs_xml}
   </defs>
 
-  <!-- 1. FLAT 2D COSMIC CANVAS ({width} x {height}) -->
+  <!-- 1. PURE 2D SOLID FLAT ARCHITECTURAL CANVAS ({width} x {height}, Zero Gradients) -->
   <g id="bannerCanvas">
     <rect id="canvasBase" width="{width}" height="{height}" fill="{BRAND_COLOR_BG_CORE}" />
 {starfield_svg}
@@ -790,39 +903,41 @@ def brand_compile_banner_svg(platform: str) -> str:
     <rect id="bandRuleBottom" x="0" y="{band_y + band_h - 4.0:.1f}" width="{width}" height="4" fill="{BRAND_COLOR_BORDER}" />
   </g>
 
-  <!-- 2. GUIDING 4-POINT POLAR STARS ("الفرقدان") INSIDE SAFE ZONE -->
+{tv_arch_svg}
+
+{wings_svg}
+
+  <!-- 2. GUIDING 5-POINTED STARS ("الفرقدان") INSIDE SAFE ZONE -->
   <g id="guidingStars">
+    <line x1="{parts['sm_x']:.1f}" y1="{parts['sm_y']:.1f}" x2="{parts['sc_x']:.1f}" y2="{parts['sc_y']:.1f}" stroke="{BRAND_COLOR_ORBIT_RING}" stroke-width="2" opacity="0.45" />
     <g id="starMain" data-bbox="{parts['sm_bbox']}">
-      <polygon points="{parts['star_main_outer']}" fill="{BRAND_COLOR_HERO_TEXT}" />
-      <polygon points="{parts['star_main_core']}" fill="{BRAND_COLOR_ORBIT_LIGHT}" />
+      <polygon points="{parts['star_main_outer']}" fill="{BRAND_COLOR_STAR_BLUE}" />
     </g>
     <g id="starCompanion" data-bbox="{parts['sc_bbox']}">
-      <polygon points="{parts['star_comp_outer']}" fill="{BRAND_COLOR_ORBIT_LIGHT}" />
-      <polygon points="{parts['star_comp_core']}" fill="{BRAND_COLOR_HERO_TEXT}" />
+      <polygon points="{parts['star_comp_outer']}" fill="{BRAND_COLOR_ORBIT_RING}" />
+      <polygon points="{parts['star_comp_core']}" fill="{BRAND_COLOR_STAR_OUTER}" />
     </g>
   </g>
 
-  <!-- 3. BOXLESS RTL HERO COMPOSITION (Ziggurat Emblem RIGHT, Divider, Typography LEFT) -->
+  <!-- 3. BOXLESS RTL HERO COMPOSITION (Solid Blue 5-Pointed Star & Violet Ring Emblem RIGHT, Gold Divider, Title + Pure-Tech Pillars LEFT) -->
   <g id="bannerHero">
 {emblem_group_xml}
+    <polygon points="{div_top_cap}" fill="{BRAND_COLOR_GOLD_LIGHT}" />
     <rect
       id="rtlDivider"
-      x="{cfg['divider_x'] - 2.0:.1f}"
-      y="{cfg['divider_y0']:.1f}"
+      x="{div_x - 2.0:.1f}"
+      y="{div_y0:.1f}"
       width="4"
-      height="{cfg['divider_y1'] - cfg['divider_y0']:.1f}"
-      rx="2"
-      fill="{BRAND_COLOR_ORBIT_LIGHT}"
+      height="{div_y1 - div_y0:.1f}"
+      fill="{BRAND_COLOR_GOLD}"
     />
+    <polygon points="{div_bot_cap}" fill="{BRAND_COLOR_GOLD_LIGHT}" />
   </g>
 
-  <!-- 4. OUTLINED ARABIC TYPOGRAPHY (Self-Contained HarfBuzz Vector Paths) -->
+  <!-- 4. OUTLINED ARABIC EDITORIAL TYPOGRAPHY (Hero Title + Pure-Tech Circle-Separated Pillars, NO Description) -->
   <g id="outlinedTypography">
 {parts['hero_main_svg']}
-    <g id="scheduleLine">
-      <circle id="scheduleDot" cx="{parts['dot_cx']:.2f}" cy="{cfg['schedule_cy']:.2f}" r="{cfg['dot_r']:.1f}" fill="{BRAND_COLOR_GREEN}" />
-{parts['sched_text_svg']}
-    </g>
+{parts['pillars_svg']}
   </g>
 </svg>
 """
@@ -860,11 +975,118 @@ def brand_compile_all_svgs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Path
 
 
 # ---------------------------------------------------------------------------
-# 4. Deterministic sRGB ICC-Embedded PNG Master Exporter
+# 4. Deterministic sRGB ICC + W3C PNG Third Edition cICP Master Exporter
 # ---------------------------------------------------------------------------
 
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+_PNG_COLOR_TYPE_MODES: dict[int, str] = {0: "L", 2: "RGB", 3: "P", 4: "LA", 6: "RGBA"}
+
+
+def _brand_has_pil() -> bool:
+    """Return True when Pillow (``PIL``) is importable in the current Python environment."""
+    if sys.modules.get("PIL", True) is None:
+        return False
+    try:
+        return importlib.util.find_spec("PIL") is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def _brand_read_png_header_chunks(png_path: Path) -> dict[str, Any]:
+    """Read PNG dimensions, color mode, iCCP presence, and cICP chunk using pure stdlib."""
+    data = png_path.read_bytes()
+    if len(data) < 8 or data[:8] != _PNG_SIGNATURE:
+        return {"valid": False, "size": [0, 0], "mode": "", "icc_bytes": 0, "cicp": None}
+    w = h = icc_bytes = 0
+    mode = ""
+    cicp: bytes | None = None
+    pos = 8
+    while pos + 12 <= len(data):
+        length = struct.unpack(">I", data[pos : pos + 4])[0]
+        ctype = data[pos + 4 : pos + 8]
+        data_end = pos + 8 + length
+        if data_end + 4 > len(data):
+            break
+        payload = data[pos + 8 : data_end]
+        if ctype == b"IHDR" and len(payload) >= 10:
+            w, h, _bit_depth, color_type = struct.unpack(">IIBB", payload[:10])
+            mode = _PNG_COLOR_TYPE_MODES.get(color_type, f"color_type_{color_type}")
+        elif ctype == b"iCCP":
+            icc_bytes = len(payload)
+        elif ctype == b"cICP":
+            cicp = payload
+        elif ctype == b"IEND":
+            break
+        pos = data_end + 4
+    return {"valid": w > 0 and h > 0, "size": [w, h], "mode": mode, "icc_bytes": icc_bytes, "cicp": cicp}
+
+
+def _brand_read_png_cicp(png_path: Path) -> bytes | None:
+    """Return the raw 4-byte W3C PNG Third Edition ``cICP`` chunk payload if present, else None."""
+    data = png_path.read_bytes()
+    if len(data) < 8 or data[:8] != _PNG_SIGNATURE:
+        return None
+    pos = 8
+    while pos + 12 <= len(data):
+        length = struct.unpack(">I", data[pos : pos + 4])[0]
+        ctype = data[pos + 4 : pos + 8]
+        data_end = pos + 8 + length
+        if data_end + 4 > len(data):
+            break
+        if ctype == b"cICP":
+            return data[pos + 8 : data_end]
+        if ctype == b"IEND":
+            break
+        pos = data_end + 4
+    return None
+
+
+def _brand_inject_png_cicp(png_path: Path, cicp_payload: bytes = BRAND_PNG_CICP_SRGB) -> None:
+    """Atomically inject (or replace) a W3C PNG Third Edition ``cICP`` chunk immediately after ``IHDR``."""
+    data = png_path.read_bytes()
+    if len(data) < 8 or data[:8] != _PNG_SIGNATURE:
+        raise ValueError(f"Invalid PNG signature in {png_path}")
+    crc = zlib.crc32(b"cICP" + cicp_payload) & 0xFFFFFFFF
+    cicp_chunk = struct.pack(">I", len(cicp_payload)) + b"cICP" + cicp_payload + struct.pack(">I", crc)
+
+    out = bytearray(_PNG_SIGNATURE)
+    pos = 8
+    inserted = False
+    while pos + 12 <= len(data):
+        length = struct.unpack(">I", data[pos : pos + 4])[0]
+        ctype = data[pos + 4 : pos + 8]
+        chunk_end = pos + 12 + length
+        if chunk_end > len(data):
+            raise ValueError(f"Truncated PNG chunk {ctype!r} in {png_path}")
+        if ctype == b"cICP":
+            pos = chunk_end
+            continue
+        out.extend(data[pos:chunk_end])
+        if ctype == b"IHDR" and not inserted:
+            out.extend(cicp_chunk)
+            inserted = True
+        pos = chunk_end
+        if ctype == b"IEND":
+            break
+    if not inserted:
+        raise ValueError(f"Missing IHDR chunk in {png_path}")
+
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=png_path.parent, prefix=f".{png_path.stem}.", suffix=".cicp.png", delete=False
+        ) as fh:
+            tmp_path = Path(fh.name)
+            fh.write(out)
+        os.replace(tmp_path, png_path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+
+
 def brand_export_all_pngs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Path]:
-    """Export all 4 canonical sRGB ICC-profile-embedded PNG masters in ``assets/brand/``."""
+    """Export all 4 canonical sRGB ICC + cICP PNG masters in ``assets/brand/``."""
     exported: dict[str, Path] = {}
     for svg_name, png_name, w, h, transparent in BRAND_PNG_SPECS:
         svg_path = brand_dir / svg_name
@@ -880,6 +1102,7 @@ def brand_export_all_pngs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Path]
             embed_srgb_icc=True,
             timeout=BRAND_SUBPROCESS_TIMEOUT,
         )
+        _brand_inject_png_cicp(png_path, BRAND_PNG_CICP_SRGB)
         exported[png_name] = png_path
     return exported
 
@@ -939,6 +1162,41 @@ def _brand_parse_svg_safe(raw: str) -> ET.Element:
     return ET.fromstring(clean)
 
 
+def _brand_audit_avatar_emblem_spec(root: ET.Element, svg_name: str, violations: list[str]) -> None:
+    """Verify avatar SVGs feature a 100% solid blue 5-pointed star (no inner jewel) and canonical violet orbit ring."""
+    by_id = {e.attrib["id"]: e for e in root.iter() if "id" in e.attrib}
+    core = by_id.get("emblemCore")
+    has_blue_5pt = False
+    if core is not None:
+        polys = [p for p in core.iter() if _brand_local_tag(p.tag) == "polygon"]
+        for poly in polys:
+            nums = re.findall(r"[-+]?\d*\.?\d+", poly.attrib.get("points", ""))
+            fill_col = str(poly.attrib.get("fill", "")).strip().upper()
+            if len(nums) == 20 and fill_col == BRAND_COLOR_STAR_BLUE.upper():
+                has_blue_5pt = True
+            elif fill_col != BRAND_COLOR_STAR_BLUE.upper():
+                violations.append(
+                    f"{svg_name}: #emblemCore polygon must be 100% solid blue {BRAND_COLOR_STAR_BLUE} (got {fill_col})"
+                )
+    if not has_blue_5pt:
+        violations.append(
+            f"{svg_name}: missing 100% solid blue ({BRAND_COLOR_STAR_BLUE}) 5-pointed star (10-vertex polygon) in #emblemCore"
+        )
+    if "polarBeaconStar" in by_id or "fivePointStarInner" in by_id:
+        violations.append(f"{svg_name}: forbidden inner jewel (#polarBeaconStar/#fivePointStarInner) breaking solid blue star")
+    for oid in ("orbitBack", "orbitFront"):
+        grp = by_id.get(oid)
+        strokes = (
+            [str(n.attrib.get("stroke", "")).strip().upper() for n in grp.iter() if n.attrib.get("stroke")]
+            if grp is not None
+            else []
+        )
+        if not strokes or any(s != BRAND_COLOR_ORBIT_RING.upper() for s in strokes):
+            violations.append(
+                f"{svg_name}: #{oid} must keep canonical ring stroke {BRAND_COLOR_ORBIT_RING} (got {strokes})"
+            )
+
+
 def brand_audit_svg_hygiene(svg_path: Path) -> dict[str, Any]:
     """Validate XML, sanitization, zero unused <defs>, zero <text>/font-family, and Arabic policy."""
     violations: list[str] = []
@@ -983,13 +1241,25 @@ def brand_audit_svg_hygiene(svg_path: Path) -> dict[str, Any]:
         if bad_sub in raw:
             violations.append(f"Forbidden Arabic transliteration found: {bad_sub!r}")
 
-    # 4. Avatar-specific hygiene: no #avatarPerimeterRing band, gold radial glow on logo_final, pure alpha on logo_nobg
+    # 4. Strict zero-gradient, zero-glow, zero-Ziggurat, strict canonical palette across ALL brand SVGs
+    for grad_tag in ("linearGradient", "radialGradient"):
+        grads = [e for e in root.iter() if _brand_local_tag(e.tag) == grad_tag]
+        if grads:
+            violations.append(f"Forbidden <{grad_tag}> elements in pure flat 2D brand SVG: {len(grads)}")
+    for banned_legacy in ("ziggurat", "goldEmblemGlow", "goldGlowLayer", "goldBannerGlow", "indigoAtmosphereGlow", "wingAccentGlow"):
+        if banned_legacy.lower() in raw.lower():
+            violations.append(f"Forbidden legacy Ziggurat/glow token found: {banned_legacy}")
+    raw_upper = raw.upper()
+    for banned_hex in BRAND_FORBIDDEN_OFF_PALETTE_HEX:
+        if banned_hex in raw_upper:
+            violations.append(f"Forbidden off-palette color found: {banned_hex}")
+
+    # 5. Avatar-specific hygiene: 5-pointed star + completely blue ring, no #avatarPerimeterRing, pure alpha on logo_nobg
+    if svg_path.name in ("logo_final.svg", "logo_nobg.svg"):
+        _brand_audit_avatar_emblem_spec(root, svg_path.name, violations)
     if svg_path.name == "logo_final.svg":
         if any(e.attrib.get("id") == "avatarPerimeterRing" for e in root.iter()):
             violations.append("Forbidden outer circular band #avatarPerimeterRing found in logo_final.svg")
-        has_radial_glow = any(_brand_local_tag(e.tag) == "radialGradient" for e in root.iter())
-        if not has_radial_glow:
-            violations.append("Missing secondary gold <radialGradient> glow in logo_final.svg")
 
     if svg_path.name == "logo_nobg.svg":
         opaque_collars = [
@@ -1006,21 +1276,34 @@ def brand_audit_svg_hygiene(svg_path: Path) -> dict[str, Any]:
         if not has_mask:
             violations.append("Missing SVG <mask> alpha knockout definition in logo_nobg.svg")
 
-    # 5. Banner-specific checks: aria-label, strict flat 2D (zero gradients/glows/5-pt stars/metopes), zero global scale
+    # 6. Banner-specific checks: NO description (#taglineText), pure-tech pillars with <circle> dots (not <rect> pipes)
     if svg_path.name.startswith("banner_"):
         aria_labels = [e.attrib.get("aria-label", "") for e in root.iter() if e.attrib.get("aria-label")]
-        if BRAND_CHANNEL_TITLE_AR not in aria_labels:
-            violations.append(f"Missing aria-label={BRAND_CHANNEL_TITLE_AR!r} on outlined title group")
-        if BRAND_SCHEDULE_TEXT_AR not in aria_labels:
-            violations.append(f"Missing aria-label={BRAND_SCHEDULE_TEXT_AR!r} on outlined schedule group")
-        grad_tags = [
-            _brand_local_tag(e.tag)
-            for e in root.iter()
-            if _brand_local_tag(e.tag) in ("linearGradient", "radialGradient")
-        ]
-        if grad_tags:
-            violations.append(f"Forbidden gradient elements in flat 2D banner: {len(grad_tags)}")
-        for banned_token in ("fivePointStar", "starHalo", "greenOrbGlow", "heroTitleExtrusion", "metopeFrames"):
+        for req_label, kind in (
+            (BRAND_CHANNEL_TITLE_AR, "outlined title"),
+            (BRAND_PILLARS_LABEL_AR, "outlined pure-tech pillars"),
+        ):
+            if req_label not in aria_labels:
+                violations.append(f"Missing aria-label={req_label!r} on {kind} group")
+        if any(e.attrib.get("id") == "taglineText" for e in root.iter()) or BRAND_LEGACY_TAGLINE_AR in raw:
+            violations.append("Forbidden banner description (#taglineText / legacy tagline) found on banner")
+        if BRAND_LEGACY_SCHEDULE_TEXT_AR in raw:
+            violations.append(f"Forbidden bare schedule filler found: {BRAND_LEGACY_SCHEDULE_TEXT_AR!r}")
+        for bad_topic in BRAND_FORBIDDEN_BANNER_TOPICS_AR:
+            if bad_topic in raw:
+                violations.append(f"Forbidden non-tech banner topic found: {bad_topic!r}")
+        pillars_grp = next((e for e in root.iter() if e.attrib.get("id") == "editorialPillarsText"), None)
+        if pillars_grp is not None:
+            pipe_rects = [c for c in pillars_grp.iter() if _brand_local_tag(c.tag) == "rect"]
+            dot_circles = [c for c in pillars_grp.iter() if _brand_local_tag(c.tag) == "circle"]
+            if pipe_rects:
+                violations.append(f"Forbidden vertical pipe <rect> separator in #editorialPillarsText: {len(pipe_rects)}")
+            if len(dot_circles) < len(BRAND_PILLARS_AR) - 1:
+                violations.append(
+                    f"Missing circular dot <circle> separators in #editorialPillarsText "
+                    f"(expected >= {len(BRAND_PILLARS_AR) - 1}, found {len(dot_circles)})"
+                )
+        for banned_token in ("starHalo", "greenOrbGlow", "heroTitleExtrusion", "metopeFrames"):
             if banned_token in raw:
                 violations.append(f"Forbidden legacy banner element found: {banned_token}")
     if svg_path.name == "banner_facebook.svg":
@@ -1082,16 +1365,18 @@ def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, An
 
     by_id = {e.attrib["id"]: e for e in root.iter() if "id" in e.attrib}
 
-    # 1. Unified flat 2D Ziggurat emblem inside safe zone (RTL RIGHT of title)
+    # 1. Unified flat 2D Compass-Diamond emblem inside safe zone (RTL RIGHT of title)
     emblem_bb = _brand_parse_data_bbox(by_id.get("bannerEmblem"))
     if emblem_bb is None:
         violations.append("Missing #bannerEmblem group or data-bbox")
     elif not _brand_bbox_inside(emblem_bb, primary_safe):
         violations.append(f"#bannerEmblem bbox {emblem_bb} outside safe zone {primary_safe}")
 
-    # 2. Outlined title & schedule text bounding boxes inside safe zone + 360px mobile legibility (>= 12px)
-    title_bb: tuple[float, float, float, float] | None = None
-    for gid in ("heroTitleText", "schedulePillText"):
+    # 2. Outlined title & pure-tech pillars inside safe zone + 360px mobile legibility (>= 12px) + hierarchy (NO #taglineText)
+    if "taglineText" in by_id:
+        violations.append("Forbidden #taglineText description group found on banner")
+    text_bboxes: dict[str, tuple[float, float, float, float]] = {}
+    for gid in ("heroTitleText", "editorialPillarsText"):
         grp = by_id.get(gid)
         if grp is None:
             violations.append(f"Missing #{gid} group")
@@ -1100,8 +1385,7 @@ def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, An
         if bb is None:
             violations.append(f"Missing data-bbox on #{gid}")
         else:
-            if gid == "heroTitleText":
-                title_bb = bb
+            text_bboxes[gid] = bb
             if not _brand_bbox_inside(bb, primary_safe):
                 violations.append(f"#{gid} bbox {bb} outside safe zone {primary_safe}")
             scaled_h = round((bb[3] - bb[1]) * mobile_scale, 2)
@@ -1111,7 +1395,8 @@ def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, An
                     f"#{gid} 360px mobile glyph height {scaled_h:.2f}px < {MOBILE_MIN_GLYPH_HEIGHT_PX:.1f}px"
                 )
 
-    # 3. Verify RTL layout: primary Ziggurat emblem on RIGHT, channel title on LEFT
+    title_bb = text_bboxes.get("heroTitleText")
+    # 3. Verify RTL layout (emblem RIGHT of title) and clear Primary > Secondary hierarchy
     if emblem_bb is not None and title_bb is not None:
         emblem_cx = (emblem_bb[0] + emblem_bb[2]) / 2.0
         title_cx = (title_bb[0] + title_bb[2]) / 2.0
@@ -1119,6 +1404,14 @@ def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, An
             violations.append(
                 f"RTL layout violation: #bannerEmblem cx={emblem_cx:.1f} must be right of #heroTitleText cx={title_cx:.1f}"
             )
+    if title_bb is not None:
+        title_h = title_bb[3] - title_bb[1]
+        for sec_id in ("editorialPillarsText",):
+            sec_bb = text_bboxes.get(sec_id)
+            if sec_bb is not None and (sec_bb[3] - sec_bb[1]) > title_h * 0.67:
+                violations.append(
+                    f"Hierarchy violation: #{sec_id} height {sec_bb[3] - sec_bb[1]:.1f}px exceeds 2/3 of #heroTitleText ({title_h:.1f}px)"
+                )
 
     # 4. Guiding 4-point Polar Stars inside TV 10% (YouTube) or universal safe zone (Facebook)
     for star_id in ("starMain", "starCompanion"):
@@ -1174,12 +1467,11 @@ def brand_audit_avatar_geometry_and_strokes(
 
     radial_occupancy_pct = 0.0
     vertical_offset_pct = 0.0
+    has_pil = _brand_has_pil()
     if not logo_nobg_png.is_file():
         violations.append(f"Missing {logo_nobg_png}")
-    else:
-        from PIL import Image
-
-        with Image.open(logo_nobg_png) as img:
+    elif has_pil:
+        with safe_open_image(logo_nobg_png) as img:
             rgba = img.convert("RGBA")
             w, h = rgba.size
             alpha = rgba.getchannel("A")
@@ -1223,6 +1515,7 @@ def brand_audit_avatar_geometry_and_strokes(
         "min_stroke_px": None if not math.isfinite(min_stroke_seen) else min_stroke_seen,
         "radial_occupancy_pct": radial_occupancy_pct,
         "vertical_offset_pct": vertical_offset_pct,
+        "raster_checks_skipped_no_pil": not has_pil,
         "violations": violations,
     }
 
@@ -1242,7 +1535,7 @@ def _brand_norm_hex(raw: str | None) -> str | None:
     return s.upper()
 
 
-def _brand_extract_rendered_colors(elem: ET.Element, *, skip_glint: bool = True) -> list[str]:
+def _brand_extract_rendered_colors(elem: ET.Element, *, skip_glint: bool = False) -> list[str]:
     """Collect unique rendered hex fill/stroke colors from an SVG element tree (excluding <defs>)."""
     seen: list[str] = []
     for node in elem.iter():
@@ -1251,9 +1544,71 @@ def _brand_extract_rendered_colors(elem: ET.Element, *, skip_glint: bool = True)
             continue
         for attr in ("fill", "stroke"):
             col = _brand_norm_hex(node.attrib.get(attr))
-            if col and (not skip_glint or col not in ("#ECFDF5", BRAND_COLOR_SATELLITE_GLINT)) and col not in seen:
+            if col and (not skip_glint or col != "#ECFDF5") and col not in seen:
                 seen.append(col)
     return seen
+
+
+_BRAND_AVATAR_INTERNAL_GROUPS: tuple[str, ...] = (
+    "orbitBack",
+    "emblemCore",
+    "orbitFront",
+    "satelliteNode",
+)
+
+
+def brand_audit_emblem_color_parity(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Any]:
+    """Verify #bannerEmblem rendered colors in both banner SVGs match logo_final.svg's emblem colors."""
+    violations: list[str] = []
+    logo_svg = brand_dir / "logo_final.svg"
+    if not logo_svg.is_file():
+        return {"ok": False, "logo_colors": [], "banner_colors": {}, "violations": [f"Missing {logo_svg}"]}
+    try:
+        logo_root = _brand_parse_svg_safe(logo_svg.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return {"ok": False, "logo_colors": [], "banner_colors": {}, "violations": [f"logo_final.svg invalid: {exc}"]}
+
+    logo_by_id = {e.attrib["id"]: e for e in logo_root.iter() if "id" in e.attrib}
+    logo_colors_set: set[str] = set()
+    for gid in _BRAND_AVATAR_INTERNAL_GROUPS:
+        grp = logo_by_id.get(gid)
+        if grp is not None:
+            logo_colors_set.update(_brand_extract_rendered_colors(grp))
+    if not logo_colors_set:
+        violations.append("logo_final.svg: no internal emblem colors found for parity check")
+
+    banner_colors: dict[str, list[str]] = {}
+    for fname in ("banner_youtube.svg", "banner_facebook.svg"):
+        b_svg = brand_dir / fname
+        if not b_svg.is_file():
+            violations.append(f"Missing {fname} for emblem color parity check")
+            continue
+        try:
+            b_root = _brand_parse_svg_safe(b_svg.read_text(encoding="utf-8"))
+        except Exception as exc:
+            violations.append(f"{fname}: unsafe or invalid SVG ({exc})")
+            continue
+        b_by_id = {e.attrib["id"]: e for e in b_root.iter() if "id" in e.attrib}
+        emb = b_by_id.get("bannerEmblem")
+        if emb is None:
+            violations.append(f"{fname}: missing #bannerEmblem for emblem color parity check")
+            continue
+        b_set = set(_brand_extract_rendered_colors(emb))
+        banner_colors[fname] = sorted(b_set)
+        if logo_colors_set and b_set != logo_colors_set:
+            missing = sorted(logo_colors_set - b_set)
+            extra = sorted(b_set - logo_colors_set)
+            violations.append(
+                f"{fname}: #bannerEmblem color drift vs logo_final.svg "
+                f"(missing={missing}, extra={extra})"
+            )
+
+    return {
+        "ok": len(violations) == 0,
+        "logo_colors": sorted(logo_colors_set),
+        "banner_colors": banner_colors,
+        "violations": violations,
+    }
 
 
 def brand_audit_contrast_pairs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Any]:
@@ -1293,17 +1648,8 @@ def brand_audit_contrast_pairs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, 
             else:
                 pairs.append(("avatar_backdrop_on_light_ui", av_bg, LIGHT_UI_BG, WCAG_AA_LARGE, APCA_LC_LARGE))
 
-                internal_groups = (
-                    "orbitBack",
-                    "zigguratTier1",
-                    "zigguratTier2",
-                    "zigguratTier3",
-                    "polarBeaconStar",
-                    "orbitFront",
-                    "satelliteNode",
-                )
                 seen_internal: list[str] = []
-                for gid in internal_groups:
+                for gid in _BRAND_AVATAR_INTERNAL_GROUPS:
                     grp = av_by_id.get(gid)
                     if grp is not None:
                         for col in _brand_extract_rendered_colors(grp):
@@ -1337,19 +1683,16 @@ def brand_audit_contrast_pairs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, 
             violations.append(f"{fname}: missing solid hex #bannerBand/#canvasBase fill")
             continue
 
-        title_el = b_by_id.get("heroTitleText")
-        title_fg = _brand_norm_hex(title_el.attrib.get("fill")) if title_el is not None else None
-        if title_fg is None:
-            violations.append(f"{fname}: missing hex fill on #heroTitleText")
-        else:
-            pairs.append((f"banner_{plat}_hero_title_on_band", title_fg, band_bg, 7.0, APCA_LC_FLUENT_BODY))
-
-        sched_el = b_by_id.get("schedulePillText")
-        sched_fg = _brand_norm_hex(sched_el.attrib.get("fill")) if sched_el is not None else None
-        if sched_fg is None:
-            violations.append(f"{fname}: missing hex fill on #schedulePillText")
-        else:
-            pairs.append((f"banner_{plat}_schedule_on_band", sched_fg, band_bg, WCAG_AA_NORMAL, APCA_LC_BODY))
+        for gid, pair_slug, min_w, min_a in (
+            ("heroTitleText", "hero_title", 7.0, APCA_LC_FLUENT_BODY),
+            ("editorialPillarsText", "pillars", WCAG_AA_NORMAL, APCA_LC_BODY),
+        ):
+            el = b_by_id.get(gid)
+            fg = _brand_norm_hex(el.attrib.get("fill")) if el is not None else None
+            if fg is None:
+                violations.append(f"{fname}: missing hex fill on #{gid}")
+            else:
+                pairs.append((f"banner_{plat}_{pair_slug}_on_band", fg, band_bg, min_w, min_a))
 
         for acc_id in ("bandRuleTop", "rtlDivider"):
             acc_el = b_by_id.get(acc_id)
@@ -1384,6 +1727,7 @@ def brand_audit_png_masters_and_downscale(brand_dir: Path = BRAND_ASSETS_DIR) ->
     """Verify all 4 PNG masters exist with exact dimensions, sRGB ICC profiles, and crisp downscale legibility."""
     violations: list[str] = []
     files_report: dict[str, Any] = {}
+    has_pil = _brand_has_pil()
 
     for _svg_name, png_name, exp_w, exp_h, expect_alpha in BRAND_PNG_SPECS:
         png_path = brand_dir / png_name
@@ -1391,37 +1735,51 @@ def brand_audit_png_masters_and_downscale(brand_dir: Path = BRAND_ASSETS_DIR) ->
             violations.append(f"Missing PNG master: {png_name}")
             files_report[png_name] = {"ok": False, "exists": False}
             continue
-        from PIL import Image
-
-        with Image.open(png_path) as img:
-            w, h = img.size
-            mode = img.mode
-            icc = img.info.get("icc_profile") or b""
-            has_icc = len(icc) > 0
-            f_ok = True
-            if (w, h) != (exp_w, exp_h):
-                violations.append(f"{png_name}: expected {exp_w}x{exp_h}, got {w}x{h}")
-                f_ok = False
-            if not has_icc:
-                violations.append(f"{png_name}: missing embedded sRGB ICC profile")
-                f_ok = False
-            if expect_alpha and mode != "RGBA":
-                violations.append(f"{png_name}: expected RGBA transparency, got {mode}")
-                f_ok = False
-            files_report[png_name] = {
-                "ok": f_ok,
-                "size": [w, h],
-                "mode": mode,
-                "icc_bytes": len(icc),
-            }
+        if has_pil:
+            with safe_open_image(png_path) as img:
+                w, h = img.size
+                mode = img.mode
+                icc_bytes = len(img.info.get("icc_profile") or b"")
+            cicp = _brand_read_png_cicp(png_path)
+        else:
+            hdr = _brand_read_png_header_chunks(png_path)
+            w, h = hdr["size"]
+            mode = hdr["mode"]
+            icc_bytes = hdr["icc_bytes"]
+            cicp = hdr["cicp"]
+        has_icc = icc_bytes > 0
+        has_cicp = cicp == BRAND_PNG_CICP_SRGB
+        f_ok = True
+        if (w, h) != (exp_w, exp_h):
+            violations.append(f"{png_name}: expected {exp_w}x{exp_h}, got {w}x{h}")
+            f_ok = False
+        if not has_icc:
+            violations.append(f"{png_name}: missing embedded sRGB ICC profile")
+            f_ok = False
+        if not has_cicp:
+            violations.append(
+                f"{png_name}: missing or non-sRGB PNG Third Edition cICP chunk "
+                f"(expected {list(BRAND_PNG_CICP_SRGB)}, got {list(cicp) if cicp else None})"
+            )
+            f_ok = False
+        if expect_alpha and mode != "RGBA":
+            violations.append(f"{png_name}: expected RGBA transparency, got {mode}")
+            f_ok = False
+        files_report[png_name] = {
+            "ok": f_ok,
+            "size": [w, h],
+            "mode": mode,
+            "icc_bytes": icc_bytes,
+            "cicp_srgb": has_cicp,
+        }
 
     # Multi-scale Lanczos downscale sharpness check on avatar (48x48 and 98x98)
     downscale_metrics: dict[str, Any] = {}
     avatar_png = brand_dir / "logo_avatar_1080.png"
-    if avatar_png.is_file():
+    if has_pil and avatar_png.is_file():
         from PIL import Image, ImageFilter
 
-        with Image.open(avatar_png) as img:
+        with safe_open_image(avatar_png) as img:
             rgb = img.convert("RGB")
             for sz in (48, 98):
                 ds = rgb.resize((sz, sz), Image.Resampling.LANCZOS)
@@ -1467,6 +1825,7 @@ def brand_audit_png_masters_and_downscale(brand_dir: Path = BRAND_ASSETS_DIR) ->
         "ok": len(violations) == 0,
         "files": files_report,
         "downscale": downscale_metrics,
+        "raster_checks_skipped_no_pil": not has_pil,
         "violations": violations,
     }
 
@@ -1482,6 +1841,7 @@ def brand_run_qc(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Any]:
         brand_dir / "logo_nobg.png",
     )
     contrast = brand_audit_contrast_pairs(brand_dir)
+    emblem_parity = brand_audit_emblem_color_parity(brand_dir)
     masters = brand_audit_png_masters_and_downscale(brand_dir)
 
     all_violations: list[str] = []
@@ -1491,6 +1851,7 @@ def brand_run_qc(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Any]:
     all_violations.extend(f"[banner_facebook safe-zone] {v}" for v in fb_safe["violations"])
     all_violations.extend(f"[avatar geometry] {v}" for v in avatar_geo["violations"])
     all_violations.extend(f"[contrast] {v}" for v in contrast["violations"])
+    all_violations.extend(f"[emblem parity] {v}" for v in emblem_parity["violations"])
     all_violations.extend(f"[png masters] {v}" for v in masters["violations"])
 
     return {
@@ -1500,7 +1861,12 @@ def brand_run_qc(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Any]:
         "safe_zones": {"youtube": yt_safe, "facebook": fb_safe},
         "avatar_geometry": avatar_geo,
         "contrast": contrast,
+        "emblem_parity": emblem_parity,
         "png_masters": masters,
+        "raster_checks_skipped_no_pil": bool(
+            avatar_geo.get("raster_checks_skipped_no_pil")
+            or masters.get("raster_checks_skipped_no_pil")
+        ),
         "violations": all_violations,
     }
 
