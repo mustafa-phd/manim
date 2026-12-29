@@ -1,8 +1,8 @@
 """Chapter 2 (S09–S17) — Visual & Kinetic Ground-Up RTL Upgrade.
 
 Every shot replaces plain text slides with concrete, realistic Manim visual
-objects (IraqPass smartphone mockup, Ur Portal browser & data-transfer diagram,
-proportional 1,048 segmented meter, dual-app collision visual, merge-vs-silo
+objects (IraqPass smartphone mockup, Ur Portal smartphone with official logo &
+e-service apps, proportional 1,048 segmented meter, dual-app collision visual, merge-vs-silo
 node topology, contactless POS payment terminal, CBI Digital Dinar coin/ledger
 flow, and 94% cash-dominance gauge/bars) paired with multi-layered Manim
 animations and strict >=38pt mobile typography.
@@ -61,7 +61,11 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar as _ar_core
 from components.icons import load_icon
-from components.layout import ar_single_label as _ch02_lbl
+from components.layout import (
+    ar_single_label as _ch02_lbl,
+    mark_lint_ignore,
+    scaled_ar_label,
+)
 from components.shot_helpers import attach_fg_float, attach_fg_flow_packets, attach_fg_pulse
 from components.tokens import C, EASE, text_color, ui_color
 from pipeline.common import CORAL, GOLD, TEAL
@@ -355,143 +359,139 @@ class S09IraqPass(ShotScene):
 # ------------------------------------------------------------------ S10
 
 
-def _build_ur_portal_diagram() -> Group:
-    """Animated Ur Portal (2021) widescreen ~16:10 browser window connected to 2025 rackmount Server Unit."""
+def _ch02_build_ur_portal_phone() -> Group:
+    """Tall realistic ~9:19.5 Ur Portal smartphone (`width=2.36`, `height=4.85`, ratio 2.055)
+    displaying the crisp official Ur Portal logo (uncircled), «بوابة أور» directly underneath,
+    and a 3x2 grid of animated digital e-service app tiles."""
     gold_c = ui_color(GOLD, C.BG)
-    teal_c = ui_color(TEAL, C.BG)
-    coral_c = ui_color(CORAL, C.BG)
 
-    # True 16:10 widescreen browser window (5.44 x 3.40, ratio 1.600:1)
-    win = RoundedRectangle(
-        corner_radius=0.18,
-        width=5.44,
-        height=3.40,
-        fill_color="#13102B",
-        fill_opacity=0.96,
-        stroke_color=gold_c,
-        stroke_width=2.6,
-    )
-    top_bar = RoundedRectangle(
-        corner_radius=0.10,
-        width=5.26,
-        height=0.38,
-        fill_color="#211B46",
+    eff_w = 2.36
+    eff_h = 4.85
+    bezel_r = min(0.30, eff_w * 0.145)
+    bezel = RoundedRectangle(
+        corner_radius=bezel_r,
+        width=eff_w,
+        height=eff_h,
+        fill_color=C.SURFACE_DEEP,
         fill_opacity=0.98,
+        stroke_color=gold_c,
+        stroke_width=3.4,
+    )
+    scr_w = eff_w - 0.18
+    scr_h = eff_h - 0.22
+    screen = RoundedRectangle(
+        corner_radius=max(0.14, bezel_r - 0.08),
+        width=scr_w,
+        height=scr_h,
+        fill_color=C.BG_DEEP,
+        fill_opacity=0.98,
+        stroke_color=C.BORDER,
+        stroke_width=1.4,
+    )
+
+    # Dynamic island pill + camera indicator dot
+    island = RoundedRectangle(
+        corner_radius=0.055,
+        width=eff_w * 0.34,
+        height=0.10,
+        fill_color=C.SURFACE_DEEP,
+        fill_opacity=1.0,
+        stroke_color=C.BORDER,
+        stroke_width=1.0,
+    )
+    island.next_to(screen.get_top() + DOWN * 0.08, DOWN, buff=0).match_x(screen)
+    cam_dot = Dot(radius=0.024, color=C.SKY_LIGHT, fill_opacity=0.75)
+    cam_dot.next_to(island.get_right() + LEFT * 0.06, LEFT, buff=0).match_y(island)
+    status_pill = VGroup(island, cam_dot)
+
+    home_bar = RoundedRectangle(
+        corner_radius=0.025,
+        width=eff_w * 0.38,
+        height=0.05,
+        fill_color=C.BORDER,
+        fill_opacity=0.85,
         stroke_width=0,
     )
-    top_bar.align_to(win, UP).next_to(win.get_top(), DOWN, buff=0.08)
+    home_bar.next_to(screen.get_bottom() + UP * 0.08, UP, buff=0).match_x(screen)
 
-    dots = VGroup(
-        Dot(radius=0.055, color=coral_c),
-        Dot(radius=0.055, color=gold_c),
-        Dot(radius=0.055, color=teal_c),
-    ).arrange(RIGHT, buff=0.08)
-    dots.align_to(top_bar, LEFT).next_to(top_bar.get_left(), RIGHT, buff=0.18)
-
-    # Realistic widescreen URL address bar
-    url_bar = RoundedRectangle(
-        corner_radius=0.07,
-        width=3.35,
-        height=0.18,
-        fill_color="#0D0822",
-        fill_opacity=0.95,
-        stroke_color=gold_c,
-        stroke_width=1.2,
-    )
-    url_bar.align_to(top_bar, RIGHT).next_to(top_bar.get_right(), LEFT, buff=0.18)
-
-    # Inside browser: official Ur Portal logo (1.33x paired text height, vertically centered, uncircled) + 2021
-    from components.icons import paired_icon_height
-
-    ur_title = _ch02_lbl("بوابة أور", max_width=2.60, color=C.GOLD_LIGHT, size=38, alignment="RIGHT")
+    # Official Ur Portal logo (high-res transparent PNG, uncircled) + «بوابة أور» directly underneath
     ur_logo_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "ur_portal.png"
-    ur_emblem = ImageMobject(str(ur_logo_path))
-    ur_emblem.scale_to_fit_height(paired_icon_height(ur_title, min_height=0.44, max_height=0.56))
-    ur_emblem.lint_ignore = True
-    ur_header = Group(ur_title, ur_emblem).arrange(RIGHT, buff=0.16)
-    ur_emblem.match_y(ur_title)
-    ur_yr = shot_bignum("2021", size=50, color=C.GOLD_LIGHT)
+    ur_logo = ImageMobject(str(ur_logo_path))
+    ur_logo.scale_to_fit_width(1.48)
+    ur_logo.lint_ignore = True
 
-    p_icons = VGroup(
-        load_icon("building-fill", pack="bootstrap", color=ui_color(GOLD, C.BG), height=0.40),
-        load_icon("hdd-rack-fill", pack="bootstrap", color=ui_color(TEAL, C.BG), height=0.40),
-        load_icon("file-earmark-check-fill", pack="bootstrap", color=ui_color(TEAL, C.BG), height=0.40),
-    ).arrange(LEFT, buff=0.62)
-    p_bars = VGroup(
-        RoundedRectangle(corner_radius=0.04, width=4.30, height=0.095, fill_color=teal_c, fill_opacity=0.72, stroke_width=0),
-        RoundedRectangle(corner_radius=0.04, width=3.35, height=0.095, fill_color=gold_c, fill_opacity=0.62, stroke_width=0),
-    ).arrange(DOWN, buff=0.09, aligned_edge=RIGHT)
-
-    win_content = Group(ur_header, ur_yr, p_icons, p_bars).arrange(DOWN, buff=0.18)
-    win_content.next_to(top_bar, DOWN, buff=0.22).match_x(win)
-    browser = Group(win, top_bar, dots, url_bar, win_content)
-
-    # Realistic 19-inch 2U rackmount server unit below the browser (5.44 x 0.98)
-    node_bg = RoundedRectangle(
-        corner_radius=0.14,
-        width=5.44,
-        height=0.98,
-        fill_color="#13253F",
-        fill_opacity=0.96,
-        stroke_color=teal_c,
-        stroke_width=2.4,
+    ur_name = scaled_ar_label(
+        "بوابة أور",
+        size=28,
+        color=C.GOLD_LIGHT,
+        max_width=1.72,
+        alignment="CENTER",
+        bg=C.BG_DEEP,
+        fit_via_scale=True,
     )
-    n_ic = load_icon("server", pack="bootstrap", color=ui_color(TEAL, C.BG), height=0.48)
-    n_yr = shot_bignum("2025", size=42, color=C.TEAL_LIGHT)
-    n_vents = VGroup(
-        *[
-            RoundedRectangle(
-                corner_radius=0.025,
-                width=1.40,
-                height=0.075,
-                fill_color="#0A1526",
-                fill_opacity=0.92,
-                stroke_color=teal_c,
-                stroke_width=0.9,
-                stroke_opacity=0.50,
-            )
-            for _ in range(3)
-        ]
-    ).arrange(DOWN, buff=0.09)
-    n_dots = VGroup(
-        Dot(radius=0.055, color=teal_c),
-        Dot(radius=0.055, color=gold_c),
-        Dot(radius=0.055, color=teal_c),
+    brand_rule = Line(
+        LEFT * 0.78,
+        RIGHT * 0.78,
+        color=gold_c,
+        stroke_width=2.2,
+        stroke_opacity=0.72,
+    )
+    brand_stack = Group(ur_logo, ur_name, brand_rule).arrange(DOWN, buff=0.11)
+    brand_stack.next_to(status_pill, DOWN, buff=0.22).match_x(screen)
+
+    # 3x3 grid of crisp squircle e-service app tiles (no circle wrappers, no text clutter)
+    app_specs = (
+        ("passport-fill", C.TEAL_LIGHT, "#132B3A"),
+        ("person-vcard-fill", C.GOLD_LIGHT, "#2C2314"),
+        ("file-earmark-check-fill", C.SKY_LIGHT, "#13243C"),
+        ("heart-pulse-fill", "#FF8FA3", "#311626"),
+        ("mortarboard-fill", C.GOLD_LIGHT, "#281F3D"),
+        ("building-fill", C.TEAL_LIGHT, "#142936"),
+        ("lightning-charge-fill", C.GOLD_LIGHT, "#2E2514"),
+        ("car-front-fill", C.SKY_LIGHT, "#14253B"),
+        ("shield-fill-check", C.TEAL_LIGHT, "#122B34"),
+    )
+    tiles = VGroup()
+    for ic_name, ic_col, fill_c in app_specs:
+        tile_bg = RoundedRectangle(
+            corner_radius=0.13,
+            width=0.54,
+            height=0.54,
+            fill_color=fill_c,
+            fill_opacity=0.96,
+            stroke_color=ui_color(ic_col, C.BG_DEEP),
+            stroke_width=1.8,
+        )
+        ic = load_icon(ic_name, pack="bootstrap", color=text_color(ic_col, fill_c), height=0.28)
+        ic.align_to(tile_bg, ORIGIN)
+        tiles.add(VGroup(tile_bg, ic))
+
+    apps_grid = tiles.arrange_in_grid(rows=3, cols=3, buff=0.13)
+    page_dots = VGroup(
+        Dot(radius=0.042, color=gold_c, fill_opacity=0.95),
+        Dot(radius=0.032, color=C.BORDER, fill_opacity=0.75),
+        Dot(radius=0.032, color=C.BORDER, fill_opacity=0.75),
     ).arrange(RIGHT, buff=0.12)
-    n_in = rtl_row(n_ic, n_yr, n_vents, n_dots, buff=0.38).align_to(node_bg, ORIGIN)
-    target_node = VGroup(node_bg, n_in)
+    apps_group = VGroup(apps_grid, page_dots).arrange(DOWN, buff=0.18)
+    apps_group.next_to(brand_stack, DOWN, buff=0.18).match_x(screen)
 
-    pair = Group(browser, target_node).arrange(DOWN, buff=0.48)
+    for decorative in (bezel, screen, status_pill, home_bar, ur_name, brand_rule, apps_group):
+        mark_lint_ignore(decorative)
 
-    arrow_top = Arrow(
-        browser.get_bottom() + RIGHT * 0.72,
-        target_node.get_top() + RIGHT * 0.72,
-        color=teal_c,
-        buff=0.06,
-        stroke_width=4.2,
-        max_tip_length_to_length_ratio=0.32,
-    )
-    arrow_bot = DashedLine(
-        browser.get_bottom() + LEFT * 0.72 + DOWN * 0.04,
-        target_node.get_top() + LEFT * 0.72 + UP * 0.04,
-        color=coral_c,
-        stroke_width=3.2,
-        dash_length=0.09,
-    )
-    packet_dot = Dot(radius=0.08, color=gold_c, fill_opacity=1.0).next_to(arrow_top, RIGHT, buff=0.10)
-
-    full = Group(pair, arrow_top, arrow_bot, packet_dot)
-    full.browser = browser
-    full.target_node = target_node
-    full.arrow_top = arrow_top
-    full.arrow_bot = arrow_bot
-    full.packet_dot = packet_dot
-    full.p_icons = p_icons
-    return full
+    shell_group = Group(bezel, screen, status_pill, brand_stack, home_bar)
+    phone = Group(shell_group, apps_group)
+    phone.shell_group = shell_group
+    phone.apps_group = apps_group
+    phone.app_tiles = tiles
+    phone.ur_logo = ur_logo
+    phone.ur_name = ur_name
+    phone.page_dots = page_dots
+    return phone
 
 
 class S10UrExisting(ShotScene):
-    """Ur Portal existing since 2021 — browser & 2025 data-transfer visual diagram."""
+    """Ur Portal existing since 2021 — tall realistic smartphone on RIGHT with official Ur Portal logo,
+    «بوابة أور» name underneath, and animated e-service app tiles paired with concise RTL copy on LEFT."""
 
     lint_frame = _ch02_lint_frame
 
@@ -503,7 +503,7 @@ class S10UrExisting(ShotScene):
             accent=GOLD,
             title_size=48,
         )
-        diagram = _build_ur_portal_diagram()
+        phone = _ch02_build_ur_portal_phone()
         context = _editorial_context(
             "البنية القائمة",
             [
@@ -512,18 +512,17 @@ class S10UrExisting(ShotScene):
                 ("بلا نقل صريح", CORAL),
             ],
             accent=GOLD,
-            width=4.68,
-            heading_size=42,
-            body_size=27,
+            width=5.80,
+            heading_size=44,
+            body_size=28,
         )
         grid.split(
-            diagram,
+            phone,
             context,
-            buff=0.32,
+            buff=0.95,
             header_mob=hdr,
-            gap=0.20,
+            gap=0.18,
             equalize_heights=False,
-            primary_ratio=0.59,
             enforce_hierarchy=False,
         )
         show(
@@ -532,26 +531,32 @@ class S10UrExisting(ShotScene):
             plate_mob,
             hdr,
             [
-                ("وقبله", diagram.browser, "rise"),
-                ("بوابة", Group(diagram.arrow_top, diagram.arrow_bot, diagram.packet_dot, diagram.target_node), "pop"),
+                ("وقبله", phone.shell_group, "zoom"),
+                ("بوابة", phone.apps_group, "pop"),
                 ("أور", context, "rise"),
             ],
             place_head=False,
             head_cue="وقبله",
             fg_motion=[
-                ("flow", diagram.arrow_top, {"color": TEAL, "count": 2, "radius": 0.05, "speed": 0.55}),
-                ("pulse", diagram.packet_dot, {"base_opacity": 0.85, "amp": 0.14, "freq": 2.2}),
+                ("float", phone, {"amp": 0.04, "freq": 1.4}),
+                ("pulse", phone.app_tiles[0], {"base_opacity": 0.88, "amp": 0.12, "freq": 2.0}),
+                ("pulse", phone.app_tiles[4], {"base_opacity": 0.88, "amp": 0.12, "freq": 2.0, "phase": 1.4}),
             ],
         )
         if getattr(self, "animate_mode", False):
             self.play(
-                ShowPassingFlash(diagram.arrow_top.copy().set_color(ui_color(GOLD, C.BG)), time_width=0.5),
-                LaggedStartMap(Indicate, diagram.p_icons, scale_factor=1.18, color=ui_color(GOLD, C.BG), lag_ratio=0.2),
-                run_time=1.1,
+                LaggedStartMap(
+                    Indicate,
+                    phone.app_tiles,
+                    scale_factor=1.14,
+                    color=ui_color(GOLD, C.BG),
+                    lag_ratio=0.14,
+                ),
+                run_time=1.2,
                 rate_func=EASE.expressive,
             )
             self.play(
-                Indicate(diagram.target_node, scale_factor=1.06, color=ui_color(TEAL, C.BG)),
+                Indicate(phone.ur_name, scale_factor=1.08, color=ui_color(TEAL, C.BG)),
                 run_time=0.7,
                 rate_func=EASE.standard,
             )
