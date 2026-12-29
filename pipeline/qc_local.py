@@ -2771,12 +2771,40 @@ def validate_ttml_xml(xml_text, *, require_rtl_marks=True):
     if not lang:
         violations.append("missing xml:lang attribute on <tt>")
 
+    styles = root.findall(f".//{{{tt_ns}}}style")
+    for s_el in styles:
+        ub = s_el.attrib.get(f"{{{tts_ns}}}unicodeBidi")
+        if ub == "isolate":
+            violations.append(
+                "TTML 1.0 forbids TTML2-only tts:unicodeBidi='isolate' (use 'embed' or 'bidiOverride' for RTL, 'normal' for LTR)"
+            )
     if lang.lower().startswith(TTML_RTL_LANGUAGES):
-        styles = root.findall(f".//{{{tt_ns}}}style")
         if not any(s.attrib.get(f"{{{tts_ns}}}direction") == "rtl" for s in styles):
             violations.append("RTL language TTML 1.0 missing tts:direction='rtl' style declaration")
-        if not any(s.attrib.get(f"{{{tts_ns}}}unicodeBidi") in ("isolate", "embed", "bidiOverride") for s in styles):
-            violations.append("RTL language TTML 1.0 missing tts:unicodeBidi='isolate' style declaration")
+        if not any(s.attrib.get(f"{{{tts_ns}}}unicodeBidi") in ("embed", "bidiOverride") for s in styles):
+            violations.append("RTL language TTML 1.0 missing TTML 1.0 tts:unicodeBidi='embed' style declaration")
+
+    regions = root.findall(f".//{{{tt_ns}}}region")
+    _pct_pair_re = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)%\s+([0-9]+(?:\.[0-9]+)?)%\s*$")
+    for r_idx, r_el in enumerate(regions, 1):
+        origin_raw = r_el.attrib.get(f"{{{tts_ns}}}origin", "")
+        extent_raw = r_el.attrib.get(f"{{{tts_ns}}}extent", "")
+        if origin_raw and extent_raw:
+            m_o = _pct_pair_re.match(origin_raw)
+            m_e = _pct_pair_re.match(extent_raw)
+            if m_o and m_e:
+                ox, oy = float(m_o.group(1)), float(m_o.group(2))
+                ew, eh = float(m_e.group(1)), float(m_e.group(2))
+                if ox < 10.0 - 1e-6:
+                    violations.append(f"region {r_idx}: tts:origin x={ox:g}% < 10% left safe margin")
+                if ox + ew > 90.0 + 1e-6:
+                    violations.append(
+                        f"region {r_idx}: tts:origin_x + extent_w = {ox + ew:g}% > 90% right safe margin"
+                    )
+                if oy + eh > 90.0 + 1e-6:
+                    violations.append(
+                        f"region {r_idx}: tts:origin_y + extent_h = {oy + eh:g}% > 90% bottom safe margin"
+                    )
 
     cues = root.findall(f".//{{{tt_ns}}}p")
     if not cues:
@@ -3815,8 +3843,16 @@ def validate_youtube_upload_limits(
         violations.append(
             f"YouTube description length {len(description)} > {MAX_YT_DESCRIPTION_CHARS} chars"
         )
-    if tags and len(tags) > MAX_YT_TAGS_CHARS:
-        violations.append(f"YouTube tags length {len(tags)} > {MAX_YT_TAGS_CHARS} chars")
+    if tags:
+        tag_items = [t.strip() for t in re.split(r"[,،]", str(tags)) if t.strip()]
+        quoted_tags = [f'"{t}"' if any(ch.isspace() for ch in t) else t for t in tag_items]
+        yt_quoted_len = len(",".join(quoted_tags)) if quoted_tags else len(str(tags))
+        if yt_quoted_len > MAX_YT_TAGS_CHARS:
+            violations.append(
+                f"YouTube tags quoted length {yt_quoted_len} > {MAX_YT_TAGS_CHARS} chars (raw {len(tags)})"
+            )
+        elif len(tags) > MAX_YT_TAGS_CHARS:
+            violations.append(f"YouTube tags length {len(tags)} > {MAX_YT_TAGS_CHARS} chars")
     if thumbnail_size_bytes is not None and int(thumbnail_size_bytes) > int(max_thumbnail_bytes):
         size_mb = int(thumbnail_size_bytes) / (1024 * 1024)
         max_mb = int(max_thumbnail_bytes) / (1024 * 1024)
@@ -6388,6 +6424,29 @@ def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
             f"{len(yt_description_stripped)} > {MAX_YT_DESCRIPTION_CHARS} chars"
         )
 
+    sources_cfg_path = deliver_dir / "sources_config.json"
+    if sources_cfg_path.is_file():
+        try:
+            src_cfg = json.loads(sources_cfg_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            src_cfg = {}
+        curated_specs = src_cfg.get("metadata_curated_specs") if isinstance(src_cfg, dict) else None
+        if isinstance(curated_specs, list) and curated_specs:
+            m_sec4_md = re.search(
+                r"^##\s*4\..*?(?=^##\s*5\.|^---\s*$|\Z)",
+                meta_text,
+                flags=re.MULTILINE | re.DOTALL,
+            )
+            sec34_blob = yt_description + "\n" + (m_sec4_md.group(0) if m_sec4_md else "")
+            sec34_urls = {u.rstrip("`.,;:)") for u in re.findall(r"https?://[^\s`\"<>]+", sec34_blob)}
+            for spec in curated_specs:
+                if isinstance(spec, (list, tuple)) and len(spec) >= 2:
+                    spec_u = str(spec[1]).strip()
+                    if spec_u and spec_u not in sec34_urls:
+                        meta_violations.append(
+                            f"{deliver_label}/metadata_seo.md curated source URL missing from Section 3 and Section 4: {spec_u}"
+                        )
+
     editorial_rules = _metadata_resolve_editorial_rules(deliver_dir)
     pre_sec4 = re.split(r"^##\s*4\.", meta_text, maxsplit=1, flags=re.MULTILINE)[0]
     for pat, label, preferred in _iter_episode_term_rules(
@@ -6928,6 +6987,52 @@ def _audit_script_manifest_parity(ep_dir, deliver_label, loc_mod):
                 violations.append(
                     f"{deliver_label}/script_segments.json [{seg.get('segment_id')}] uncaveated 4,000 in EN: {en_txt!r}"
                 )
+
+    # Caption hygiene check across AR and EN segment sequences
+    try:
+        from pipeline import captions as cap_mod
+    except ImportError:
+        import captions as cap_mod  # type: ignore[no-redef]
+    segs_list = [s for s in (manifest.get("segments") or []) if isinstance(s, dict)]
+    for lang_key in ("ar", "en"):
+        lang_cues = [{"lines": str(s.get(lang_key) or "").splitlines()} for s in segs_list]
+        for cue_idx, msg in cap_mod.check_caption_hygiene(lang_cues):
+            sid = segs_list[cue_idx - 1].get("segment_id", f"cue#{cue_idx}") if 0 < cue_idx <= len(segs_list) else f"cue#{cue_idx}"
+            violations.append(f"{deliver_label}/script_segments.json [{sid}] ({lang_key}): {msg}")
+
+    # Chapter-boundary start time parity against localization_manifest.json
+    loc_manifest_path = ep_dir / "localization_manifest.json"
+    ar_srt_path = ep_dir / "captions" / "captions.ar.srt"
+    if loc_manifest_path.is_file() and ar_srt_path.is_file() and segs_list:
+        try:
+            loc_data = json.loads(loc_manifest_path.read_text(encoding="utf-8"))
+            ar_cues = _parse_subtitles_canonical(ar_srt_path.read_text(encoding="utf-8"))
+            if isinstance(loc_data, dict) and len(ar_cues) == len(segs_list):
+                first_seg_start_by_ch: dict[int, float] = {}
+                for seg_obj, cue_obj in zip(segs_list, ar_cues):
+                    ch_val = seg_obj.get("chapter")
+                    if ch_val is not None:
+                        ch_int = int(ch_val)
+                        if ch_int not in first_seg_start_by_ch:
+                            first_seg_start_by_ch[ch_int] = float(cue_obj["start"])
+                for ch_entry in loc_data.get("chapters") or []:
+                    if not isinstance(ch_entry, dict):
+                        continue
+                    ch_idx = ch_entry.get("index")
+                    exp_s = ch_entry.get("start_seconds")
+                    if ch_idx is None or exp_s is None:
+                        continue
+                    ch_int = int(ch_idx)
+                    if ch_int in first_seg_start_by_ch:
+                        drift_s = first_seg_start_by_ch[ch_int] - float(exp_s)
+                        if abs(drift_s) > 2.0:
+                            violations.append(
+                                f"{deliver_label}/script_segments.json chapter {ch_int} starts at "
+                                f"{first_seg_start_by_ch[ch_int]:.2f}s vs localization_manifest.json "
+                                f"{float(exp_s):.2f}s (drift {drift_s:+.2f}s > 2.0s)"
+                            )
+        except Exception as exc:
+            violations.append(f"{deliver_label}/localization_manifest.json chapter parity error: {exc}")
 
     return {
         "ok": not violations,
