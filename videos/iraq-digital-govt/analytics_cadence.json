@@ -108,7 +108,7 @@
       },
       {
         "step_id": "verify_audio_loudness",
-        "description": "Confirm Stats for Nerds Content Loudness is near 0 dB / -14 LUFS target (48 kHz stereo, true peak <= -1.0 dBTP, zero clipping or silence gaps)."
+        "description": "Confirm Stats for Nerds Content Loudness is near 0 dB / -14 LUFS target (48 kHz stereo, true peak <= -1.0 dBTP, LRA <= 11.0 LU, 3-second short-term <= -8.5 LUFS, zero clipping or silence gaps; enforced by default via --verify-master FFmpeg loudness measurement)."
       },
       {
         "step_id": "verify_captions_and_chapters",
@@ -133,7 +133,7 @@
     "required_steps": [
       {
         "step_id": "verify_facebook_1080p60_master",
-        "description": "Run the automated pre-upload gate (`--verify-master <facebook_video_path> --profile facebook-1080p60`) to confirm 1920x1080@60fps H.264 High@L4.2, BT.709 color, 48 kHz AAC-LC 256k stereo, and -14 LUFS / <= -1.0 dBTP."
+        "description": "Run the automated pre-upload gate (`--verify-master <facebook_video_path> --profile facebook-1080p60`, which enables FFmpeg loudness measurement by default) to confirm 1920x1080@60fps H.264 High@L4.2, BT.709 color, 48 kHz AAC-LC 256k stereo, -14 LUFS / <= -1.0 dBTP, LRA <= 11.0 LU, and 3-second short-term <= -8.5 LUFS."
       },
       {
         "step_id": "upload_draft_with_captions",
