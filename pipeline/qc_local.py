@@ -86,7 +86,6 @@ try:
         flash_screen as flash_screen,
         inspect_mp4 as _inspect_mp4,
         measure_loudness as _core_measure_loudness,
-        probe_frame0_hdr_side_data as _core_probe_frame0_hdr_side_data,
         scan_editorial_policy_text,
     )
 except ImportError:
@@ -139,7 +138,6 @@ except ImportError:
         flash_screen as flash_screen,
         inspect_mp4 as _inspect_mp4,
         measure_loudness as _core_measure_loudness,
-        probe_frame0_hdr_side_data as _core_probe_frame0_hdr_side_data,
         scan_editorial_policy_text,
     )
 
@@ -230,8 +228,6 @@ LOSSLESS_IMAGE_FORMAT = "PNG"
 EXPERIMENTAL_IMAGE_FORMATS = ("JXL", "AVIF")
 THUMBNAIL_DIMENSIONS = {"youtube": (3840, 2160), "facebook": (1920, 1080)}
 DEFAULT_VMAF_MIN_SCORE = 93.0
-HDR_VMAF_4K_MODEL = "hdr_vmaf_v1.1.8_hfr_1d5h_2160.json"
-HDR_VMAF_MOBILE_MODEL = "hdr_vmaf_v1.1.8_hfr_5d0h.json"
 SDR_VMAF_4K_MODEL = "vmaf_4k_v0.6.1.json"
 SDR_VMAF_HD_MODEL = "vmaf_v0.6.1.json"
 DEFAULT_XPSNR_MIN_DB = 40.0
@@ -412,12 +408,12 @@ def parse_args(argv=None):
     parser.add_argument(
         "--reference-video",
         default=None,
-        help="Optional reference/mezzanine video path for HDR-VMAF v1 and XPSNR perceptual scoring during --inspect-export.",
+        help="Optional reference/mezzanine video path for SDR VMAF and XPSNR perceptual scoring during --inspect-export.",
     )
     parser.add_argument(
         "--vmaf-model",
         default="auto",
-        help="VMAF model selection for --inspect-export (auto, hdr_dual, hdr_4k, hdr_mobile, sdr_4k, sdr_hd, or explicit .json model path).",
+        help="SDR VMAF model selection for --inspect-export (auto, sdr_4k, sdr_hd, or explicit .json model path).",
     )
     parser.add_argument(
         "--c2pa-policy",
@@ -469,7 +465,6 @@ def _derive_qc_local_profile(canonical):
     prof = {
         "name": canonical["name"],
         "color_standard": canonical["color_standard"],
-        "hdr": canonical["hdr"],
         "codec_name": canonical["codec_name"],
         "profile": canonical["ffprobe_profile"],
         "pix_fmt": canonical["pix_fmt"],
@@ -490,8 +485,6 @@ def _derive_qc_local_profile(canonical):
         "loudness_tolerance_lu": canonical["loudness_tolerance_lu"],
         "true_peak_max_dbtp": canonical["true_peak_dbtp"],
     }
-    if canonical.get("color_management"):
-        prof["color_management"] = canonical["color_management"]
     if canonical.get("video_tag"):
         prof["codec_tag_string"] = canonical["video_tag"]
     if canonical.get("qc_optional_mezzanine_codec"):
@@ -555,11 +548,6 @@ def _probe_export_streams(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     if res.returncode != 0:
         raise RuntimeError(f"ffprobe stream probe failed for {video_path}: {(res.stderr or '').strip()}")
     return json.loads(res.stdout or "{}")
-
-
-def _probe_export_hdr_side_data(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
-    """Delegate frame-0 HDR SEI probing to canonical `pipeline.qc_core.probe_frame0_hdr_side_data`."""
-    return _core_probe_frame0_hdr_side_data(video_path, timeout=timeout)
 
 
 def _probe_export_keyframes(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
@@ -649,48 +637,14 @@ def ffmpeg_supports_libvmaf(timeout=DEFAULT_FFPROBE_TIMEOUT):
     return bool(re.search(r"\blibvmaf\b", combined))
 
 
-def _probe_video_color_transfer(video_path, *, timeout=DEFAULT_FFPROBE_TIMEOUT):
-    """Return lowercase color_transfer from ffprobe video stream, or None if unavailable."""
-    try:
-        payload = _probe_export_streams(video_path, timeout=timeout)
-    except Exception:
-        return None
-    streams = (payload or {}).get("streams") or []
-    v_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
-    if not isinstance(v_stream, dict):
-        return None
-    trc = str(v_stream.get("color_transfer") or "").strip().lower()
-    return trc or None
-
-
-def _resolve_vmaf_models(model, *, is_hdr):
-    """Resolve requested VMAF model preset/path into concrete model list, rejecting SDR models on HDR inputs."""
+def _resolve_vmaf_models(model):
+    """Resolve requested SDR VMAF model preset/path into a concrete model list."""
     req = str(model or "auto").strip()
     req_lower = req.lower()
-    if is_hdr:
-        if req_lower in ("auto", "hdr_dual"):
-            return [HDR_VMAF_4K_MODEL, HDR_VMAF_MOBILE_MODEL]
-        if req_lower == "hdr_4k":
-            return [HDR_VMAF_4K_MODEL]
-        if req_lower == "hdr_mobile":
-            return [HDR_VMAF_MOBILE_MODEL]
-        if req_lower in ("sdr_4k", "sdr_hd", "sdr") or "hdr_vmaf" not in req_lower:
-            raise ValueError(
-                "Refusing to score PQ/BT.2020 HDR video with SDR VMAF model "
-                f"{req!r}; use Netflix VMAF v3.2.1 HDR-VMAF v1 models "
-                f"({HDR_VMAF_4K_MODEL} / {HDR_VMAF_MOBILE_MODEL})"
-            )
-        return [req]
-    if req_lower in ("auto", "sdr_hd"):
+    if req_lower in ("auto", "sdr_hd", "sdr"):
         return [SDR_VMAF_HD_MODEL]
     if req_lower == "sdr_4k":
         return [SDR_VMAF_4K_MODEL]
-    if req_lower == "hdr_4k":
-        return [HDR_VMAF_4K_MODEL]
-    if req_lower == "hdr_mobile":
-        return [HDR_VMAF_MOBILE_MODEL]
-    if req_lower == "hdr_dual":
-        return [HDR_VMAF_4K_MODEL, HDR_VMAF_MOBILE_MODEL]
     return [req]
 
 
@@ -700,15 +654,13 @@ def measure_video_vmaf(
     *,
     min_vmaf=DEFAULT_VMAF_MIN_SCORE,
     model="auto",
-    color_transfer=None,
     timeout=DEFAULT_FFMPEG_TIMEOUT,
 ):
-    """Measure perceptual VMAF score between distorted and reference videos.
+    """Measure perceptual SDR VMAF score between distorted and reference videos.
 
-    Supports Netflix VMAF v3.2.1 HDR-VMAF v1 HFR models (`hdr_vmaf_v1.1.8_hfr_1d5h_2160.json`
-    for 4K 1.5H and `hdr_vmaf_v1.1.8_hfr_5d0h.json` for mobile 5H). Detects PQ (`smpte2084`)
-    transfer signaling via `ffprobe` and refuses silent SDR model scoring on HDR inputs.
-    Gracefully returns ``available=False, skipped=True, ok=True`` when ``libvmaf`` is unavailable.
+    Supports standard SDR VMAF models (`vmaf_v0.6.1.json` for HD and `vmaf_4k_v0.6.1.json`
+    for 4K/8K). Gracefully returns ``available=False, skipped=True, ok=True`` when
+    ``libvmaf`` is unavailable.
     """
     d_path = Path(distorted_path)
     r_path = Path(reference_path)
@@ -717,13 +669,7 @@ def measure_video_vmaf(
     if not r_path.is_file():
         raise FileNotFoundError(f"Reference video not found for VMAF check: {r_path}")
 
-    detected_trc = (
-        str(color_transfer).strip().lower()
-        if color_transfer is not None
-        else _probe_video_color_transfer(d_path, timeout=min(DEFAULT_FFPROBE_TIMEOUT, timeout))
-    )
-    is_hdr = detected_trc == "smpte2084"
-    selected_models = _resolve_vmaf_models(model, is_hdr=is_hdr)
+    selected_models = _resolve_vmaf_models(model)
 
     if not ffmpeg_supports_libvmaf():
         return {
@@ -732,8 +678,6 @@ def measure_video_vmaf(
             "ok": True,
             "score": None,
             "min_vmaf": float(min_vmaf),
-            "is_hdr": is_hdr,
-            "color_transfer": detected_trc,
             "models": selected_models,
             "scores_by_model": {},
             "detail": "libvmaf filter unavailable in headless FFmpeg; VMAF check skipped",
@@ -778,8 +722,6 @@ def measure_video_vmaf(
         "ok": ok,
         "score": round(score, 3),
         "min_vmaf": float(min_vmaf),
-        "is_hdr": is_hdr,
-        "color_transfer": detected_trc,
         "models": selected_models,
         "scores_by_model": scores_by_model,
         "detail": (
@@ -1110,7 +1052,6 @@ def evaluate_export_media(
     container_info=None,
     loudness_info=None,
     flash_info=None,
-    hdr_side_data=None,
     vmaf_info=None,
     xpsnr_info=None,
     c2pa_info=None,
@@ -1130,7 +1071,6 @@ def evaluate_export_media(
         mp4_info=container_info,
         keyframe_info=keyframe_info,
         loudness_info=loudness_info,
-        hdr_side_data=hdr_side_data,
         profile=eff_profile,
         check_bitrate=check_bitrate,
         max_av_drift_s=max_av_drift_s,
@@ -1185,7 +1125,7 @@ def inspect_export_media(
     loudness_timeout=DEFAULT_FFMPEG_TIMEOUT,
 ):
     """Empirically verify a rendered MP4 export via ffprobe, MP4 atom scan, ebur128,
-    WCAG 2.2 SC 2.3.1 flash screening, HDR-VMAF v1, XPSNR, and pure-Python C2PA JUMBF audit."""
+    WCAG 2.2 SC 2.3.1 flash screening, SDR VMAF, XPSNR, and pure-Python C2PA JUMBF audit."""
     p = Path(video_path)
     if not p.is_file():
         raise FileNotFoundError(f"Export media file not found: {p}")
@@ -1202,14 +1142,6 @@ def inspect_export_media(
     keyframe_info = _probe_export_keyframes(p, timeout=timeout) if (check_keyframes and has_video) else None
     container_info = _inspect_mp4(p) if p.suffix.lower() in (".mp4", ".mov", ".m4v") else None
     loudness_info = _measure_export_loudness(p, timeout=loudness_timeout) if (check_loudness and has_audio) else None
-    v_trc = str(v_stream.get("color_transfer") or "").strip().lower() if has_video else ""
-    hdr_side_data = None
-    if (
-        has_video
-        and v_trc == "smpte2084"
-        and _probe_export_streams is _DEFAULT_PROBE_EXPORT_STREAMS
-    ):
-        hdr_side_data = _probe_export_hdr_side_data(p, timeout=timeout)
 
     # Automatically wire WCAG 2.2 SC 2.3.1 flash screening when auditing a real video master
     # (or whenever check_flash=True / flash_screen is monkeypatched).
@@ -1237,7 +1169,6 @@ def inspect_export_media(
             p,
             reference_video,
             model=vmaf_model,
-            color_transfer=v_trc or None,
             timeout=loudness_timeout,
         )
 
@@ -1258,7 +1189,6 @@ def inspect_export_media(
         container_info=container_info,
         loudness_info=loudness_info,
         flash_info=flash_info,
-        hdr_side_data=hdr_side_data,
         vmaf_info=vmaf_info,
         xpsnr_info=xpsnr_info,
         c2pa_info=c2pa_info,
@@ -2514,32 +2444,43 @@ def check_wcag_30_compliance():
     }
 
 
-def inspect_color_management_readiness(*, ocio_config=None, aces2_lut_path=None):
-    """Inspect ACES 2.0 Output Transform (CAM-based DRT) readiness and `zscale` BT.2100-3 PQ /
-    BT.709 SDR tone-mapping fallback status."""
-    try:
-        from pipeline import build_video as bv_mod
-    except ImportError:
-        import build_video as bv_mod  # type: ignore[no-redef]
-
-    hdr_plan = bv_mod.resolve_aces2_color_transform(
-        target="hdr_pq", ocio_config=ocio_config, aces2_lut_path=aces2_lut_path
-    )
-    sdr_plan = bv_mod.resolve_aces2_color_transform(
-        target="sdr_bt709", ocio_config=ocio_config, aces2_lut_path=aces2_lut_path
-    )
+def inspect_color_management_readiness():
+    """Verify standardized 8-bit SDR ITU-R BT.709 color signaling across all canonical export profiles."""
+    profiles_checked = {}
+    violations = []
+    for name in ("youtube-8k60", "facebook-1080p60"):
+        spec = CANONICAL_EXPORT_PROFILES[name]
+        ok_prof = (
+            spec.get("color_standard") == "ITU-R BT.709"
+            and spec.get("color_space") == "bt709"
+            and spec.get("color_primaries") == "bt709"
+            and tuple(spec.get("valid_color_transfers") or ()) == ("bt709",)
+            and spec.get("color_range") == "tv"
+            and spec.get("pix_fmt") == "yuv420p"
+        )
+        profiles_checked[name] = {
+            "ok": ok_prof,
+            "color_standard": spec.get("color_standard"),
+            "color_space": spec.get("color_space"),
+            "color_primaries": spec.get("color_primaries"),
+            "color_transfer": spec.get("color_transfer"),
+            "color_range": spec.get("color_range"),
+            "pix_fmt": spec.get("pix_fmt"),
+        }
+        if not ok_prof:
+            violations.append(f"{name}: expected 8-bit SDR ITU-R BT.709 (bt709/bt709/bt709, tv, yuv420p)")
     return {
-        "ok": True,
-        "standard": hdr_plan["standard"],
-        "drt": hdr_plan["drt"],
-        "hdr_pq": hdr_plan,
-        "sdr_bt709": sdr_plan,
-        "fallback_active": bool(hdr_plan["fallback_used"]),
+        "ok": not violations,
+        "standard": "ITU-R BT.709",
+        "pix_fmt": "yuv420p",
+        "color_range": "tv",
+        "profiles": profiles_checked,
+        "violations": violations,
     }
 
 
 def detect_experimental_video_codecs(*, timeout=DEFAULT_FFPROBE_TIMEOUT):
-    """Report availability of canonical YouTube 8K60 HDR upload codec (H.265 / HEVC Main 10 `libx265`),
+    """Report availability of canonical YouTube 8K60 SDR upload codec (H.265 / HEVC Main `libx265`),
     optional experimental VVC (H.266 / `libvvenc`), and Facebook 1080p60 SDR codec (H.264 High@L4.2 `libx264`)."""
     try:
         from pipeline import audio_master as am_mod
@@ -2555,7 +2496,13 @@ def detect_experimental_video_codecs(*, timeout=DEFAULT_FFPROBE_TIMEOUT):
     except (FileNotFoundError, OSError, subprocess.SubprocessError):
         has_vvc = False
     return {
-        "hevc_main10": {"encoder": "libx265", "available": has_hevc, "canonical_youtube_upload": True},
+        "hevc_main": {
+            "encoder": "libx265",
+            "available": has_hevc,
+            "canonical_youtube_upload": True,
+            "profile": "Main",
+            "pix_fmt": "yuv420p",
+        },
         "vvc_h266_experimental": {"encoder": "libvvenc", "available": has_vvc, "experimental": True},
         "youtube_fallback_chain": ("libx265",),
         "youtube_optional_mezzanine": "prores_ks",
@@ -2698,8 +2645,8 @@ def check_wcag_contrast():
 def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
     """Invoke all 5 broadcast/accessibility standards checks plus C2PA provenance readiness:
     1. ``check_wcag_30_compliance`` (normative WCAG 2.2 AA/AAA + advisory APCA + hierarchy + EBU R95)
-    2. ``inspect_color_management_readiness`` (ACES 2.0 / BT.2100-3 PQ zscale)
-    3. ``detect_experimental_video_codecs`` (HEVC Main 10 libx265 / VVC / H.264)
+    2. ``inspect_color_management_readiness`` (8-bit SDR ITU-R BT.709 color pipeline)
+    3. ``detect_experimental_video_codecs`` (HEVC Main libx265 / VVC / H.264)
     4. ``inspect_experimental_image_format`` (lossless PNG enforcement on clips/ and thumbnails/)
     5. ``inspect_audio_codec_readiness`` (AAC-LC 48 kHz + ITU-R BS.1770-6 + verified YouTube Opus & Eclipsa Audio IAMF readiness)
     Plus C2PA Content Credentials provenance readiness and TTML 1.0 XML validation if present.
@@ -2714,7 +2661,7 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
 
     color_mgmt = inspect_color_management_readiness()
     if not color_mgmt.get("ok"):
-        violations.append("ACES 2.0 / BT.2100-3 color management readiness failed")
+        violations.append("ITU-R BT.709 SDR color management readiness failed")
 
     video_codecs = detect_experimental_video_codecs()
     audio_codecs = inspect_audio_codec_readiness()
@@ -2756,7 +2703,7 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
         "loudness_standards": AUDIO_LOUDNESS_STANDARDS,
         "violations": violations,
         "detail": (
-            f"Standards readiness passed (WCAG 2.2 AA/AAA, ACES 2.0/BT.2100-3, HEVC/AAC-LC, "
+            f"Standards readiness passed (WCAG 2.2 AA/AAA, ITU-R BT.709 SDR, HEVC/AAC-LC, "
             f"{image_checked} canonical PNG(s), C2PA ready)"
             if ok
             else f"Standards readiness failed with {len(violations)} violation(s): {'; '.join(violations[:3])}"
@@ -5159,14 +5106,14 @@ def check_8k60_upload_checklist_parity(deliver_dir):
             violations.append(f"youtube-8k60 export profile video_codec={yt8k.get('video_codec')!r} != 'libx265'")
         if str(yt8k.get("video_tag") or "").lower() != "hvc1":
             violations.append(f"youtube-8k60 export profile video_tag={yt8k.get('video_tag')!r} != 'hvc1'")
-        if str(yt8k.get("video_profile") or "").lower() != "main10":
-            violations.append(f"youtube-8k60 export profile video_profile={yt8k.get('video_profile')!r} != 'main10'")
+        if str(yt8k.get("video_profile") or "").lower() != "main":
+            violations.append(f"youtube-8k60 export profile video_profile={yt8k.get('video_profile')!r} != 'main'")
         if str(yt8k.get("video_level") or "") != "6.2":
             violations.append(f"youtube-8k60 export profile video_level={yt8k.get('video_level')!r} != '6.2'")
-        if str(yt8k.get("pix_fmt") or "").lower() != "yuv420p10le":
-            violations.append(f"youtube-8k60 export profile pix_fmt={yt8k.get('pix_fmt')!r} != 'yuv420p10le'")
-        if str(yt8k.get("color") or "").upper() != "BT.2100-3":
-            violations.append(f"youtube-8k60 export profile color={yt8k.get('color')!r} != 'BT.2100-3'")
+        if str(yt8k.get("pix_fmt") or "").lower() != "yuv420p":
+            violations.append(f"youtube-8k60 export profile pix_fmt={yt8k.get('pix_fmt')!r} != 'yuv420p'")
+        if str(yt8k.get("color") or "").upper() != "BT.709":
+            violations.append(f"youtube-8k60 export profile color={yt8k.get('color')!r} != 'BT.709'")
         if str(yt8k.get("rate_control") or "").lower() != "constrained_vbr":
             violations.append(
                 f"youtube-8k60 export profile rate_control={yt8k.get('rate_control')!r} != 'constrained_vbr'"

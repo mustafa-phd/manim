@@ -37,7 +37,6 @@ from manim import (
     DashedLine,
     Dot,
     Flash,
-    Group,
     Indicate,
     Intersection,
     LaggedStart,
@@ -58,6 +57,7 @@ from chapters._helpers import (
     rtl_grid,
     rtl_row,
     rtl_stack,
+    smartphone_mockup,
     timeline_nodes_rtl,
 )
 from chapters._helpers import (
@@ -77,11 +77,9 @@ from components.layout import (
     attach_scan_line as _ch07_attach_scan_line,
     attach_spin as _ch07_attach_spin,
     bullet_line as _ch07_bullet_line,
-    direct_icon as _ch07_direct_icon,
     hairline as _ch07_hairline,
     layout_portrait_shot as _ch07_layout_portrait_shot,
     orbital_telemetry_ring as _ch07_orbital_telemetry_ring,
-    rel_offset as _ch07_offset,
     scaled_ar_label as _scaled_ar_label,
     scaled_bullet_line as _ch07_bullet_scaled,
     takeaway_strip as _ch07_takeaway_strip,
@@ -1085,77 +1083,6 @@ class S53PostsBeforeBudget(ShotScene):
         )
 
 
-def _ch07_clean_phone(
-    *,
-    accent: str,
-    badge_text: str,
-    title_text: str,
-    sub_text: str = "",
-    icon_name: str,
-    width: float = 1.76,
-    height: float = 3.55,
-) -> Group:
-    """Realistic tall ~9:19.5 vector smartphone mockup with sleek bezel, dynamic island,
-    generous horizontal inner screen padding, and crisp single-line Arabic labels."""
-    bezel = RoundedRectangle(
-        corner_radius=0.28,
-        width=width,
-        height=height,
-        fill_color="#0D071E",
-        fill_opacity=0.98,
-        stroke_color=accent,
-        stroke_width=2.8,
-    )
-    screen = RoundedRectangle(
-        corner_radius=0.21,
-        width=width - 0.14,
-        height=height - 0.16,
-        fill_color=C.BG_DEEP,
-        fill_opacity=0.98,
-        stroke_color=C.BORDER,
-        stroke_width=1.2,
-    )
-    # Sleek Dynamic Island pill inset cleanly below top screen edge
-    island = RoundedRectangle(
-        corner_radius=0.055,
-        width=width * 0.34,
-        height=0.11,
-        fill_color="#080412",
-        fill_opacity=1.0,
-        stroke_color=C.BORDER,
-        stroke_width=0.9,
-    ).align_to(screen, UP)
-    _ch07_offset(island, DOWN * 0.11)
-
-    # Generous horizontal inner screen padding (0.24 on each side of phone -> 0.17 inside screen edge)
-    inner_max_w = max(0.90, width - 0.48)
-    ic = _ch07_direct_icon(icon_name, accent, height=0.46, bg=C.BG_DEEP)
-    metric = bignum(badge_text, size=34, color=accent, bg=C.BG_DEEP)
-    if float(metric.width) > inner_max_w:
-        metric.scale_to_fit_width(inner_max_w)
-    ttl = _ch07_ar_scaled(title_text, size=22, color=CREAM, max_width=inner_max_w, alignment="CENTER")
-    items = [ic, metric, ttl]
-    if sub_text:
-        sub = _ch07_ar_scaled(sub_text, size=20, color=C.TEXT_SOFT, max_width=inner_max_w, alignment="CENTER")
-        items.append(sub)
-    content = Group(*items).arrange(DOWN, buff=0.20)
-    content.next_to(screen.get_center() + DOWN * 0.04, ORIGIN, buff=0)
-
-    home_bar = RoundedRectangle(
-        corner_radius=0.03,
-        width=width * 0.36,
-        height=0.05,
-        fill_color=C.BORDER,
-        fill_opacity=0.85,
-        stroke_width=0,
-    ).align_to(screen, DOWN)
-    _ch07_offset(home_bar, UP * 0.12)
-
-    phone = Group(bezel, screen, island, content, home_bar)
-    phone.lint_ignore = True
-    return phone
-
-
 # ------------------------------------------------------------------ S53B
 
 
@@ -1195,7 +1122,7 @@ class S53BBudgetTax10(ShotScene):
         title_mob = _ch07_ar_scaled("ضريبة النقال والإنترنت", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
         speaker_name = _ch07_ar_scaled("نبيل المرسومي — خبير اقتصادي", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT")
 
-        phone = _ch07_clean_phone(
+        phone = smartphone_mockup(
             accent=TEAL,
             badge_text="10%",
             title_text="نقال وإنترنت",
@@ -1203,6 +1130,12 @@ class S53BBudgetTax10(ShotScene):
             icon_name="phone-fill",
             width=1.76,
             height=3.55,
+            show_qr=False,
+            show_chip=False,
+            show_bars=False,
+            title_size=24,
+            sub_size=22,
+            badge_size=36,
         )
 
         tax_row = rtl_row(
@@ -1377,7 +1310,7 @@ class S53FCelebrityAdFees(ShotScene):
         title_mob = _ch07_ar_scaled("رسوم إعلانات المشاهير", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
         speaker_name = _ch07_ar_scaled("نبيل المرسومي — خبير اقتصادي", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT")
 
-        phone = _ch07_clean_phone(
+        phone = smartphone_mockup(
             accent=CORAL,
             badge_text="غير معلنة",
             title_text="إعلان ممول",
@@ -1385,6 +1318,12 @@ class S53FCelebrityAdFees(ShotScene):
             icon_name="megaphone-fill",
             width=1.78,
             height=3.55,
+            show_qr=False,
+            show_chip=False,
+            show_bars=False,
+            title_size=24,
+            sub_size=22,
+            badge_size=32,
         )
 
         hero_row = rtl_row(

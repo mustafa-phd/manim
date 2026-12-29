@@ -12,7 +12,7 @@
       ],
       "publish_time_local": "16:00",
       "timezone": "Asia/Baghdad",
-      "format": "16:9 Main Video — YouTube 8K60 HDR (7680x4320 @ 60fps, progressive, H.265 / HEVC Main 10 libx265 hvc1, yuv420p10le, Constrained/2-pass VBR 150–300 Mbps, Closed GOP 2s, ITU-R BT.2100-3 PQ + SMPTE ST 2086, AAC-LC 48 kHz 384k, -14 LUFS) & Facebook 1080p60 SDR (1920x1080 @ 60fps, progressive, H.264 High@L4.2 libx264, yuv420p, CABAC, Constrained/2-pass VBR 10M target / 12M max, Closed GOP 2s, BT.709, AAC-LC 48 kHz 256k, -14 LUFS)",
+      "format": "16:9 Main Video — YouTube 8K60 SDR (7680x4320 @ 60fps, progressive, H.265 / HEVC Main libx265 hvc1, yuv420p, Constrained/2-pass VBR 80–120 Mbps, Closed GOP 2s, ITU-R BT.709 SDR, AAC-LC 48 kHz 384k, -14 LUFS) & Facebook 1080p60 SDR (1920x1080 @ 60fps, progressive, H.264 High@L4.2 libx264 avc1, yuv420p, CABAC, Constrained/2-pass VBR 10M target / 12M max, Closed GOP 2s, ITU-R BT.709, AAC-LC 48 kHz 256k, -14 LUFS)",
       "export_profiles": {
         "youtube-8k60": {
           "platform": "YouTube",
@@ -22,28 +22,27 @@
           "scan_type": "progressive",
           "video_codec": "libx265",
           "video_tag": "hvc1",
-          "video_profile": "main10",
+          "video_profile": "main",
           "video_level": "6.2",
           "entropy_coding": "cabac",
           "rate_control": "constrained_vbr",
           "supports_two_pass": true,
-          "pix_fmt": "yuv420p10le",
-          "min_bitrate": "150M",
-          "target_bitrate": "150M",
-          "max_bitrate": "300M",
-          "bufsize": "600M",
+          "pix_fmt": "yuv420p",
+          "min_bitrate": "80M",
+          "target_bitrate": "80M",
+          "max_bitrate": "120M",
+          "bufsize": "240M",
           "closed_gop": true,
           "gop_seconds": 2,
           "gop_frames": 120,
           "b_frames": 2,
           "refs": 3,
           "tune": "animation",
-          "color": "BT.2100-3",
-          "color_space": "bt2020nc",
-          "color_primaries": "bt2020",
-          "color_transfer": "smpte2084",
+          "color": "BT.709",
+          "color_space": "bt709",
+          "color_primaries": "bt709",
+          "color_transfer": "bt709",
           "color_range": "tv",
-          "hdr_static_metadata": "SMPTE ST 2086",
           "faststart": true,
           "audio": "AAC-LC 48 kHz stereo 384k (-14 LUFS, <= -1.0 dBTP)",
           "tts_mastering": {
@@ -96,11 +95,11 @@
     "required_steps": [
       {
         "step_id": "upload_private",
-        "description": "Upload the finalized 8K60 H.265 Main 10 ITU-R BT.2100-3 PQ HDR (SMPTE ST 2086) master as Private at least 6 hours before the 16:00 Asia/Baghdad slot."
+        "description": "Upload the finalized 8K60 H.265 Main ITU-R BT.709 SDR master as Private at least 6 hours before the 16:00 Asia/Baghdad slot."
       },
       {
-        "step_id": "verify_hdr_4320p60",
-        "description": "Open the Private watch page, enable Stats for Nerds, and confirm HDR playback reaches 4320p60 (7680x4320@60) with AV1 or vp09 HDR stream allocation."
+        "step_id": "verify_sdr_4320p60",
+        "description": "Open the Private watch page, enable Stats for Nerds, and confirm SDR BT.709 playback reaches 4320p60 (7680x4320@60) with AV1 or vp09 stream allocation."
       },
       {
         "step_id": "verify_audio_loudness",

@@ -10,8 +10,8 @@ CLI capabilities:
      description, chapter timestamps aligned with `videos/<episode>/metadata_seo.md`, caption
      sync verification, standalone MLA audio spec, and WCAG -20 dB 48 kHz dubbing M&E stem spec.
 2. `--verify-master <video_path>`:
-   - `ffprobe`-based pre-publish quality gate verifying canonical YouTube 8K60 H.265 Main 10
-     (`7680x4320`, `>= 59.94 fps`, `ITU-R BT.2100-3` PQ/HLG HDR, 48 kHz audio) and
+   - `ffprobe`-based pre-publish quality gate verifying canonical YouTube 8K60 H.265 Main
+     (`7680x4320`, `>= 59.94 fps`, `ITU-R BT.709` SDR, `yuv420p`, 48 kHz audio) and
      Facebook 1080p60 H.264 (`1920x1080`, `>= 59.94 fps`, `bt709` SDR)
      with explicit `timeout=` on all `subprocess.run` calls and structured JSON output.
 3. `--validate-kit` / `--validate-mla`:
@@ -102,7 +102,7 @@ MIN_CAPTION_GAP_S = 0.083
 
 # Canonical 16:9 pre-upload verification profiles derived directly from pipeline.common.CANONICAL_EXPORT_PROFILES
 def _derive_pre_upload_profile(canonical: Mapping[str, object]) -> dict[str, object]:
-    prof: dict[str, object] = {
+    return {
         "platform": canonical["platform_label"],
         "width": canonical["width"],
         "height": canonical["height"],
@@ -115,11 +115,6 @@ def _derive_pre_upload_profile(canonical: Mapping[str, object]) -> dict[str, obj
         "fix_codec": canonical["fix_codec"],
         "fix_resolution": canonical["fix_resolution"],
     }
-    if bool(canonical.get("hdr")):
-        prof["hdr_color_primaries"] = canonical["color_primaries"]
-        prof["hdr_color_space"] = canonical["color_space"]
-        prof["hdr_color_transfers"] = tuple(canonical["valid_color_transfers"])
-    return prof
 
 
 PRE_UPLOAD_PROFILES: dict[str, dict[str, object]] = {
@@ -1332,9 +1327,9 @@ def verify_mla_packaging(
                     "youtube-8k60": {
                         "resolution": "7680x4320",
                         "video_codec": "libx265",
-                        "video_profile": "main10",
-                        "pix_fmt": "yuv420p10le",
-                        "color_token": "BT.2100-3",
+                        "video_profile": "main",
+                        "pix_fmt": "yuv420p",
+                        "color_token": "BT.709",
                     },
                     "facebook-1080p60": {
                         "resolution": "1920x1080",
@@ -1787,15 +1782,9 @@ def verify_master_export(
                 "true_peak": true_peak if true_peak is not None else MAX_TRUE_PEAK_DBTP,
             }
 
-    v_codec_lower = str(video_stream.get("codec_name") or "").lower() if video_stream is not None else ""
-    eval_profile = (
-        "youtube-8k60-sdr"
-        if resolved_profile == "youtube-8k60" and v_codec_lower == "h264"
-        else resolved_profile
-    )
     _, core_report = _qc_core.evaluate_export_encoding(
         probe_data,
-        profile=eval_profile,
+        profile=resolved_profile,
         loudness_info=loudness_info,
         check_bitrate=False,
         require_level=False,
@@ -1814,21 +1803,15 @@ def verify_master_export(
     if "video_fps" in core_checks:
         checks["frame_rate"] = core_checks["video_fps"]
     color_ok = bool(
-        core_checks.get("color_bt2100_3", core_checks.get("color_bt709", {})).get("ok", True)
+        core_checks.get("color_bt709", {}).get("ok", True)
         and core_checks.get("color_range", {}).get("ok", True)
     )
     v_color_range = str(video_stream.get("color_range") or "").lower() if video_stream is not None else ""
-    if "color_bt709" not in checks:
-        base_color = dict(core_checks.get("color_bt2100_3") or {})
-        base_color["ok"] = color_ok
-        base_color["color_range"] = v_color_range
-        checks["color_bt709"] = base_color
-    else:
-        checks["color_bt709"] = {
-            **dict(checks["color_bt709"]),
-            "ok": bool(checks["color_bt709"].get("ok", True)) and color_ok,
-            "color_range": v_color_range,
-        }
+    checks["color_bt709"] = {
+        **dict(checks.get("color_bt709") or {}),
+        "ok": bool((checks.get("color_bt709") or {}).get("ok", True)) and color_ok,
+        "color_range": v_color_range,
+    }
     if "audio_stream" in core_checks:
         sr_actual = (core_checks["audio_stream"].get("actual") or {}).get("sample_rate") if isinstance(core_checks["audio_stream"].get("actual"), dict) else None
         checks["audio_sample_rate"] = {"actual_hz": sr_actual or 0, "expected_hz": REQUIRED_AUDIO_SAMPLE_RATE, "ok": sr_actual == REQUIRED_AUDIO_SAMPLE_RATE}
@@ -1844,8 +1827,6 @@ def verify_master_export(
             fixes.append("Normalize audio to -14.0 LUFS (`loudnorm=I=-14:TP=-1:LRA=11`).")
         elif v_msg.startswith("audio_stream"):
             fixes.append("Mux the 48 kHz AAC-LC mastered audio track (`-ar 48000`) into the container.")
-        elif v_msg.startswith("color_bt2100_3"):
-            fixes.append("Pass `-colorspace bt2020nc -color_primaries bt2020 -color_trc smpte2084 -color_range tv`.")
         elif v_msg.startswith("color_bt709"):
             fixes.append("Pass `-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv`.")
         else:
@@ -2033,7 +2014,7 @@ def build_cli() -> argparse.ArgumentParser:
         metavar="VIDEO_PATH",
         help=(
             "Verify canonical 16:9 pre-upload master compliance via ffprobe "
-            "(YouTube 8K60 H.265 Main 10 ITU-R BT.2100-3 PQ HDR or Facebook 1080p60 H.264 BT.709 SDR)."
+            "(YouTube 8K60 H.265 Main ITU-R BT.709 SDR or Facebook 1080p60 H.264 BT.709 SDR)."
         ),
     )
     parser.add_argument(

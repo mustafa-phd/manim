@@ -34,7 +34,7 @@ from manim import (
 )
 
 from components.badges import _dark_ui_opacity, big, bignum, fit_arabic_text, pct_num
-from components.layout import fit as _fit_mob, uniform_fit as _uniform_fit
+from components.layout import LayoutOverflowError, fit as _fit_mob, uniform_fit as _uniform_fit
 from components.three_d import _DARK_GAUGE_TRACK, _apply_level_tilt, frame_3d_safe, radial_gauge_3d
 from components.tokens import (
     C,
@@ -291,7 +291,12 @@ def progress_bar_rtl(
         _fit_mob(val_mob, max_width=float(width) * 0.36, min_font_size=max(MIN_FONT_SIZE, lbl_pt + 2))
         val_reserve = float(val_mob.width) + 0.32
 
-    lbl_max_w = max(1.8, float(width) - val_reserve)
+    lbl_max_w = float(width) - val_reserve
+    if lbl_max_w <= 0:
+        raise LayoutOverflowError(
+            f"progress_bar_rtl label {str(label)!r} has no horizontal room "
+            f"(width={float(width):.2f}, val_reserve={val_reserve:.2f})."
+        )
     lbl = fit_arabic_text(
         str(label),
         max_width=lbl_max_w,

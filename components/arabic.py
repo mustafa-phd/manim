@@ -28,7 +28,6 @@ from components.tokens import (
     MIN_FONT_SIZE,
     SAFE_CONTENT_WIDTH,
     SIZE,
-    enforce_typography_hierarchy,
 )
 
 DEFAULT_FONT_MATCH_TIMEOUT = 15
@@ -1204,47 +1203,6 @@ _ROLE_SPECS: dict[str, tuple[int, int, float]] = {
 }
 
 
-def ar_role(
-    text,
-    role: str = "body",
-    *,
-    color=C.TEXT,
-    max_width: float | None = SAFE_CONTENT_WIDTH,
-    alignment: str = "RIGHT",
-    aligned_edge=None,
-    max_lines: int | None = None,
-    line_buff: float | None = None,
-    allow_latin: bool = False,
-    strict_single_line: bool = True,
-    **kw,
-):
-    """Render Arabic text strictly on the mobile-first typography scale (`SIZE` tiers).
-
-    Prominent heading/title/KPI roles (`display`, `headline`, `h1`, `subhead`, `card_title`,
-    `h2`, `hero_kpi`, `stat`) default to `max_lines=1` and raise `LayoutOverflowError` when
-    single-line text cannot fit `max_width` at `MIN_FONT_SIZE` (38pt).
-    """
-    key = str(role or "body").strip().lower()
-    if key not in _ROLE_SPECS:
-        raise ValueError(f"Unknown typography role {role!r}; expected one of {sorted(_ROLE_SPECS)}")
-    pt, default_lines, default_buff = _ROLE_SPECS[key]
-    eff_lines = default_lines if max_lines is None else int(max_lines)
-    eff_buff = default_buff if line_buff is None else float(line_buff)
-    return ar_paragraph(
-        text,
-        max_width=max_width,
-        size=pt,
-        color=color,
-        line_buff=eff_buff,
-        alignment=alignment,
-        aligned_edge=aligned_edge,
-        max_lines=eff_lines,
-        allow_latin=allow_latin,
-        strict_single_line=bool(strict_single_line and eff_lines == 1),
-        **kw,
-    )
-
-
 def ar_bullets(
     items,
     size=MIN_FONT_SIZE,
@@ -1353,135 +1311,6 @@ def ar_bullets(
     lst.rows = rows
     lst._single_line_bullets = bool(single_line)
     return lst
-
-
-def ar_numbered_list(
-    items,
-    size=MIN_FONT_SIZE,
-    color=C.CREAM,
-    *,
-    num_color=C.GOLD,
-    badge_fill=C.SURFACE,
-    max_width=SAFE_CONTENT_WIDTH,
-    buff=0.26,
-    item_buff=0.28,
-    start=1,
-    allow_latin=False,
-    bg=C.BG,
-):
-    """RTL Arabic numbered list: circular number badge on the RIGHT, right-aligned text flowing LEFT."""
-    from manim import DOWN, LEFT, RIGHT, Circle, VGroup
-    from components.tokens import text_color as _text_color, ui_color as _ui_color
-
-    clean = [str(it).strip() for it in items if str(it).strip()]
-    if not clean:
-        raise ValueError("ar_numbered_list requires at least one non-empty item")
-    fg = _text_color(color, bg) if bg is not None else color
-    accent_col = _ui_color(num_color, bg if bg is not None else C.BG)
-    num_fg = _text_color(accent_col, badge_fill)
-    badge_r = 0.34
-    text_max_w = max(2.0, float(max_width) - (badge_r * 2.0 + float(buff) + 0.1))
-
-    rows = []
-    for idx, item in enumerate(clean, start=int(start)):
-        ring = Circle(
-            radius=badge_r,
-            fill_color=badge_fill,
-            fill_opacity=0.92,
-            stroke_color=accent_col,
-            stroke_width=2.6,
-        )
-        num_mob = ar_numeric_markup(str(idx), size=MIN_FONT_SIZE, color=num_fg)
-        if num_mob.width > badge_r * 1.45:
-            ring.scale_to_fit_width(num_mob.width / 0.72)
-        num_mob.move_to(ring.get_center())
-        badge = VGroup(ring, num_mob)
-
-        txt = ar_paragraph(
-            item,
-            max_width=text_max_w,
-            size=size,
-            color=fg,
-            line_buff=0.14,
-            alignment="RIGHT",
-            max_lines=3,
-            allow_latin=allow_latin,
-        )
-        txt.next_to(badge, LEFT, buff=buff)
-        if getattr(txt, "_is_ar_multiline", False) and txt.submobjects:
-            badge.set_y(txt.submobjects[0].get_center()[1])
-        else:
-            badge.set_y(txt.get_center()[1])
-        row = VGroup(txt, badge)
-        row.badge = badge
-        row.text_mob = txt
-        rows.append(row)
-
-    lst = VGroup(*rows).arrange(DOWN, buff=item_buff, aligned_edge=RIGHT)
-    right_x = max(r.badge.get_right()[0] for r in rows)
-    for r in rows:
-        dx = right_x - r.badge.get_right()[0]
-        if abs(dx) > 1e-6:
-            r.shift(RIGHT * dx)
-    lst.rows = rows
-    return lst
-
-
-def ar_stat(
-    value,
-    label,
-    *,
-    unit=None,
-    is_percent=False,
-    value_size=120,
-    label_size=44,
-    value_color=C.GOLD,
-    unit_color=None,
-    label_color=C.CREAM,
-    alignment="CENTER",
-    aligned_edge=None,
-    max_width=5.4,
-    buff=0.18,
-    bg=C.BG,
-):
-    """Hero KPI / statistic lockup with dual-color single-line RTL value+unit baseline and label below."""
-    from manim import DOWN, VGroup
-    from components.badges import build_inline_metric_unit
-
-    edge = _resolve_alignment_edge(aligned_edge if aligned_edge is not None else alignment)
-    val_pt, lbl_pt = enforce_typography_hierarchy(value_size, label_size, min_step=16)
-    unit_pt = max(MIN_FONT_SIZE, int(round(min(val_pt - 8, lbl_pt * 1.1))))
-    metric_line, val_mob, unit_mob = build_inline_metric_unit(
-        value,
-        unit=unit,
-        is_percent=is_percent,
-        value_size=val_pt,
-        unit_size=unit_pt,
-        value_color=value_color,
-        unit_color=unit_color if unit_color is not None else label_color,
-        max_width=max_width,
-        buff=0.14,
-        bg=bg,
-        strict=True,
-    )
-
-    lbl_mob = ar_paragraph(
-        str(label),
-        max_width=max_width,
-        size=lbl_pt,
-        color=label_color,
-        alignment=alignment,
-        aligned_edge=edge,
-        max_lines=2,
-    )
-    grp = VGroup(metric_line, lbl_mob).arrange(DOWN, buff=buff, aligned_edge=edge)
-    grp.value_mob = val_mob
-    grp.unit_mob = unit_mob
-    grp.metric_line = metric_line
-    grp.label_mob = lbl_mob
-    grp.value_color = metric_line.value_color
-    grp.unit_color = metric_line.unit_color
-    return grp
 
 
 def _lines(mob):
@@ -1908,12 +1737,9 @@ __all__ = [
     "ar_bullets",
     "ar_date_range",
     "ar_lines",
-    "ar_numbered_list",
     "ar_numeric_expr",
     "ar_numeric_markup",
     "ar_paragraph",
-    "ar_role",
-    "ar_stat",
     "ar_text",
     "ar_title",
     "auto_isolate_bidi",

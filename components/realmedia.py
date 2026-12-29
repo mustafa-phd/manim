@@ -8,7 +8,6 @@ Re-exported at root by `realmedia.py` for 100% backward compatibility.
 from __future__ import annotations
 
 import importlib.util
-import math
 import os
 import re
 import shutil
@@ -44,9 +43,6 @@ def _open_image_safe(path: Path | str, mode: str = "RGB"):
             )
         return img.convert(mode)
 
-from components.arabic import (
-    load_kufi_pil_font as _load_kufi_pil_font,
-)
 from components.icons import sanitize_svg_markup
 from components.plates import (
     INDIGO_RGB as INDIGO,
@@ -55,10 +51,7 @@ from components.plates import (
     assemble_rgba as _assemble,
     atomic_save_image as _atomic_save,
     cache_key as _cache_key,
-    clear_fingerprint_cache as clear_asset_hash_cache,
-    fingerprint_cache_info as asset_hash_cache_info,
     finish_plate_image as _finish_plate,
-    get_asset_content_hash,
     get_frame_dimensions as _get_frame_dimensions,
     grade_image as _grade,
     make_radial_glow_image,
@@ -793,225 +786,6 @@ def split(
     return _plate_mobject(out)
 
 
-_DEFAULT_PHONE_TILES: tuple[tuple[str, tuple[int, int, int], str], ...] = (
-    ("الهوية الرقمية", (45, 212, 191), "shield"),
-    ("الدفع الإلكتروني", (240, 180, 41), "card"),
-    ("المعاملات", (86, 180, 233), "doc"),
-    ("الخدمات السحابية", (167, 139, 250), "cloud"),
-)
-
-
-def _build_phone_chassis(cw: int, ch: int, ox: int, bw: int, bh: int, outer_r: int, eff_rim: tuple):
-    """Build metallic beveled smartphone chassis with side hardware buttons and dark bezel."""
-    body = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
-    bd = ImageDraw.Draw(body)
-    for y0, y1 in ((220, 276), (326, 424), (452, 550)):
-        bd.rounded_rectangle([2, y0, ox + 6, y1], 5, fill=(138, 144, 168, 255))
-        bd.line([(5, y0 + 6), (5, y1 - 6)], fill=(214, 218, 236, 235), width=2)
-    bd.rounded_rectangle([ox + cw - 6, 356, bw - 2, 496], 5, fill=(122, 128, 152, 255))
-    bd.line([(bw - 5, 364), (bw - 5, 488)], fill=(196, 202, 222, 225), width=2)
-
-    if np is not None:
-        yy = (np.arange(ch, dtype=np.float32) / float(ch))[:, None]
-        xx = (np.arange(cw, dtype=np.float32) / float(cw))[None, :]
-        diag = 0.62 * xx + 0.38 * yy
-        spec1 = np.exp(-((diag - 0.18) / 0.14) ** 2)
-        spec2 = np.exp(-((diag - 0.84) / 0.12) ** 2) * 0.55
-        metal_r = np.clip(64.0 + 112.0 * spec1 + 74.0 * spec2 + 0.14 * eff_rim[0] - 16.0 * yy, 32, 246).astype(np.uint8)
-        metal_g = np.clip(66.0 + 114.0 * spec1 + 72.0 * spec2 + 0.14 * eff_rim[1] - 14.0 * yy, 34, 248).astype(np.uint8)
-        metal_b = np.clip(84.0 + 120.0 * spec1 + 84.0 * spec2 + 0.16 * eff_rim[2] - 10.0 * yy, 44, 255).astype(np.uint8)
-        chassis = Image.fromarray(np.stack([metal_r, metal_g, metal_b, np.full((ch, cw), 255, dtype=np.uint8)], axis=-1), mode="RGBA")
-    else:
-        chassis = Image.new("RGBA", (cw, ch), (72, 76, 98, 255))
-        cd = ImageDraw.Draw(chassis, "RGBA")
-        for y in range(ch):
-            t = y / max(1, ch - 1)
-            spec = int(42 * math.sin(t * math.pi * 2.5) ** 2)
-            cd.line([0, y, cw, y], fill=(
-                min(255, 58 + spec + int(eff_rim[0] * 0.14)),
-                min(255, 62 + spec + int(eff_rim[1] * 0.14)),
-                min(255, 82 + spec + int(eff_rim[2] * 0.16)), 255,
-            ))
-    chassis.putalpha(_rounded_mask(cw, ch, outer_r))
-    body.alpha_composite(chassis, (ox, 0))
-
-    bezel_in = 12
-    bez_w, bez_h = cw - bezel_in * 2, ch - bezel_in * 2
-    bezel = Image.new("RGBA", (bez_w, bez_h), (8, 8, 16, 255))
-    bezel.putalpha(_rounded_mask(bez_w, bez_h, outer_r - 10))
-    body.alpha_composite(bezel, (ox + bezel_in, bezel_in))
-
-    bd = ImageDraw.Draw(body)
-    bd.rounded_rectangle([ox + 2, 2, ox + cw - 2, ch - 2], outer_r - 2, outline=eff_rim + (195,), width=4)
-    bd.rounded_rectangle([ox + bezel_in, bezel_in, ox + cw - bezel_in, ch - bezel_in], outer_r - 10, outline=(102, 108, 138, 150), width=2)
-    return body
-
-
-def _build_phone_screen_bg(sw: int, sh: int, eff_top: tuple, eff_bottom: tuple, src_photo: Path | None):
-    """Build smartphone screen RGBA background from photo or smooth ambient gradient."""
-    if src_photo is not None and src_photo.is_file():
-        return _cover(_open_image_safe(src_photo, "RGB"), sw, sh).convert("RGBA")
-    if np is not None:
-        ty = (np.arange(sh, dtype=np.float32) / float(sh))[:, None]
-        tx = (np.arange(sw, dtype=np.float32) / float(sw))[None, :]
-        amb = np.exp(-(np.hypot((tx - 0.52) * 1.15, (ty - 0.22) * 1.45) / 0.58) ** 2) * 28.0
-        sr = np.clip(eff_top[0] + (eff_bottom[0] - eff_top[0]) * ty + amb * 0.9, 0, 255).astype(np.uint8)
-        sg = np.clip(eff_top[1] + (eff_bottom[1] - eff_top[1]) * ty + amb * 0.55, 0, 255).astype(np.uint8)
-        sb = np.clip(eff_top[2] + (eff_bottom[2] - eff_top[2]) * ty + amb * 1.35, 0, 255).astype(np.uint8)
-        return Image.fromarray(np.stack([sr, sg, sb, np.full((sh, sw), 255, dtype=np.uint8)], axis=-1), mode="RGBA")
-    screen_rgb = Image.new("RGB", (sw, sh))
-    sdraw = ImageDraw.Draw(screen_rgb)
-    for y in range(sh):
-        t = y / max(1, sh - 1)
-        sdraw.line([0, y, sw, y], fill=tuple(int(eff_top[i] + (eff_bottom[i] - eff_top[i]) * t) for i in range(3)))
-    return screen_rgb.convert("RGBA")
-
-
-def _draw_phone_ui_overlay(screen, sw: int, sh: int, eff_rim: tuple, *, dots: bool, show_cta: bool, screen_title, screen_subtitle, eff_tiles, cta_text):
-    """Draw status bar, Arabic title card, 2x2 service tiles, CTA button, and home indicator on screen."""
-    sd = ImageDraw.Draw(screen, "RGBA")
-    bx0, by0 = 36, 32
-    sd.rounded_rectangle([bx0, by0, bx0 + 38, by0 + 20], 5, outline=(232, 228, 248, 225), width=2)
-    sd.rounded_rectangle([bx0 + 4, by0 + 4, bx0 + 30, by0 + 16], 3, fill=(45, 212, 191, 245))
-    sd.rectangle([bx0 + 40, by0 + 6, bx0 + 43, by0 + 14], fill=(232, 228, 248, 220))
-    for idx, bh_bar in enumerate((6, 10, 14, 18)):
-        sx_bar = bx0 + 54 + idx * 7
-        sd.rounded_rectangle([sx_bar, by0 + 19 - bh_bar, sx_bar + 4, by0 + 19], 1, fill=(232, 228, 248, 230))
-
-    def _safe_font(sz: int, weight: str = "Bold"):
-        try:
-            return _load_kufi_pil_font(sz, weight=weight)
-        except Exception:
-            return None
-
-    font_title, font_sub = _safe_font(34, "Bold"), _safe_font(21, "Medium")
-    font_tile, font_cta = _safe_font(23, "Bold"), _safe_font(28, "Bold")
-
-    if dots and (screen_title or screen_subtitle):
-        sd.rounded_rectangle([32, 118, sw - 32, 276], 30, fill=(36, 16, 71, 228), outline=eff_rim + (185,), width=2)
-        sd.rounded_rectangle([72, 120, sw - 72, 125], 2, fill=(240, 180, 41, 240))
-        if screen_title and font_title is not None:
-            sd.text((sw // 2, 178), str(screen_title), font=font_title, fill=(255, 247, 230, 255), anchor="mm", direction="rtl", language="ar")
-        if screen_subtitle and font_sub is not None:
-            sd.text((sw // 2, 230), str(screen_subtitle), font=font_sub, fill=(207, 198, 230, 245), anchor="mm", direction="rtl", language="ar")
-
-    if dots and eff_tiles:
-        tw, th, gap_x, gap_y = 250, 246, 24, 24
-        grid_x0, grid_y0 = (sw - (2 * tw + gap_x)) // 2, 312
-        for idx, (label_ar, acc_rgb, kind) in enumerate(eff_tiles[:4]):
-            row, col = divmod(idx, 2)
-            tx0, ty0 = grid_x0 + (1 - col) * (tw + gap_x), grid_y0 + row * (th + gap_y)
-            sd.rounded_rectangle([tx0, ty0, tx0 + tw, ty0 + th], 32, fill=(28, 12, 58, 232), outline=tuple(acc_rgb) + (180,), width=2)
-            icx, icy = tx0 + tw // 2, ty0 + 92
-            sd.rounded_rectangle([icx - 44, icy - 44, icx + 44, icy + 44], 24, fill=(16, 6, 38, 235), outline=tuple(acc_rgb) + (215,), width=2)
-            if kind == "shield":
-                pts = [(icx, icy - 26), (icx + 22, icy - 16), (icx + 19, icy + 8), (icx, icy + 26), (icx - 19, icy + 8), (icx - 22, icy - 16)]
-                sd.polygon(pts, fill=tuple(acc_rgb) + (235,))
-                sd.line([(icx - 9, icy + 1), (icx - 2, icy + 9), (icx + 12, icy - 8)], fill=(18, 0, 43, 255), width=4)
-            elif kind == "card":
-                sd.rounded_rectangle([icx - 26, icy - 17, icx + 26, icy + 17], 6, fill=tuple(acc_rgb) + (235,))
-                sd.rectangle([icx - 26, icy - 7, icx + 26, icy + 1], fill=(18, 0, 43, 245))
-                sd.rounded_rectangle([icx - 18, icy + 6, icx - 4, icy + 12], 2, fill=(18, 0, 43, 230))
-            elif kind == "doc":
-                sd.rounded_rectangle([icx - 20, icy - 24, icx + 20, icy + 24], 5, fill=tuple(acc_rgb) + (235,))
-                for ly in (-10, 0, 10):
-                    sd.line([(icx - 11, icy + ly), (icx + 11, icy + ly)], fill=(18, 0, 43, 245), width=3)
-            else:
-                sd.rounded_rectangle([icx - 26, icy - 4, icx + 26, icy + 16], 10, fill=tuple(acc_rgb) + (235,))
-                sd.ellipse([icx - 18, icy - 20, icx + 10, icy + 8], fill=tuple(acc_rgb) + (235,))
-                sd.ellipse([icx - 2, icy - 14, icx + 22, icy + 10], fill=tuple(acc_rgb) + (235,))
-            if label_ar and font_tile is not None:
-                sd.text((tx0 + tw // 2, ty0 + 188), str(label_ar), font=font_tile, fill=(255, 247, 230, 255), anchor="mm", direction="rtl", language="ar")
-
-    if show_cta:
-        cta_y0, cta_y1 = sh - 238, sh - 134
-        sd.rounded_rectangle([44, cta_y0, sw - 44, cta_y1], 52, fill=(240, 180, 41, 255), outline=(255, 232, 168, 255), width=2)
-        if cta_text and font_cta is not None:
-            sd.text((sw // 2, (cta_y0 + cta_y1) // 2), str(cta_text), font=font_cta, fill=(18, 0, 43, 255), anchor="mm", direction="rtl", language="ar")
-
-    sd.rounded_rectangle([sw // 2 - 108, sh - 46, sw // 2 + 108, sh - 34], 6, fill=(216, 212, 236, 210))
-
-
-def render_phone_plate(
-    tilt=3,
-    *,
-    top=None,
-    bottom=None,
-    rim=None,
-    dots=True,
-    show_cta=True,
-    photo_path=None,
-    screen_title: str | None = "الخدمات الرقمية",
-    screen_subtitle: str | None = "بوابة الخدمات الموحدة",
-    tiles: tuple[tuple[str, tuple[int, int, int], str], ...] | list[tuple[str, tuple[int, int, int], str]] | None = None,
-    cta_text: str | None = "إتمام المعاملة",
-    cache_dir: Path | None = None,
-):
-    """Unified parameterized PIL hardware smartphone renderer; returns cached RGBA PNG Path."""
-    eff_top = (18, 10, 48) if top is None else tuple(top)
-    eff_bottom = (12, 24, 56) if bottom is None else tuple(bottom)
-    eff_rim = (136, 152, 188) if rim is None else tuple(rim)
-    eff_tiles = tuple(tiles) if tiles is not None else _DEFAULT_PHONE_TILES
-    src_photo = Path(photo_path) if photo_path else None
-
-    key = _cache_key(
-        "phone_unified_v1",
-        (tilt, eff_top, eff_bottom, eff_rim, bool(dots), bool(show_cta), str(src_photo or ""), screen_title, screen_subtitle, eff_tiles, cta_text),
-        source_path=src_photo if (src_photo and src_photo.is_file()) else None,
-    ) + ".png"
-    out = (Path(cache_dir) / key) if cache_dir is not None else _graded_path(key)
-    if _is_valid_cached_file(out):
-        return out
-
-    cw, ch, btn_pad, outer_r = 640, 1280, 14, 96
-    bw, bh, ox = cw + btn_pad * 2, ch, btn_pad
-
-    if src_photo is not None and src_photo.is_file():
-        cut = _open_image_safe(src_photo, "RGBA")
-        if cut.getchannel("A").getextrema()[0] < 245:
-            cut.thumbnail((cw, ch), Image.Resampling.LANCZOS)
-            tw_c, th_c = cut.size
-            _atomic_save(_assemble(cut, (tw_c + 200, th_c + 200), (100, 88), 28, 36, 36, tilt=tilt), out)
-            return out
-
-    body = _build_phone_chassis(cw, ch, ox, bw, bh, outer_r, eff_rim)
-    scr_pad = 26
-    sw, sh, scr_r = cw - scr_pad * 2, ch - scr_pad * 2, outer_r - 22
-
-    screen = _build_phone_screen_bg(sw, sh, eff_top, eff_bottom, src_photo)
-    _draw_phone_ui_overlay(
-        screen, sw, sh, eff_rim,
-        dots=dots, show_cta=show_cta, screen_title=screen_title,
-        screen_subtitle=screen_subtitle, eff_tiles=eff_tiles, cta_text=cta_text,
-    )
-    sheen = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
-    ImageDraw.Draw(sheen).polygon([(0, 0), (int(sw * 0.62), 0), (int(sw * 0.16), sh), (0, sh)], fill=(255, 255, 255, 26))
-    screen = Image.alpha_composite(screen, sheen)
-
-    sd2 = ImageDraw.Draw(screen, "RGBA")
-    di_w, di_h = 186, 46
-    di_x0, di_y0 = sw // 2 - di_w // 2, 18
-    sd2.rounded_rectangle([di_x0, di_y0, di_x0 + di_w, di_y0 + di_h], di_h // 2, fill=(6, 6, 12, 255), outline=(42, 44, 62, 190), width=2)
-    cam_cx, cam_cy = di_x0 + di_w - 30, di_y0 + di_h // 2
-    sd2.ellipse([cam_cx - 12, cam_cy - 12, cam_cx + 12, cam_cy + 12], fill=(18, 22, 42, 255), outline=(56, 66, 108, 230), width=2)
-    sd2.ellipse([cam_cx - 6, cam_cy - 6, cam_cx + 6, cam_cy + 6], fill=(32, 54, 118, 255))
-    sd2.ellipse([cam_cx - 4, cam_cy - 5, cam_cx - 1, cam_cy - 2], fill=(186, 220, 255, 235))
-
-    screen.putalpha(_rounded_mask(sw, sh, scr_r))
-    body.alpha_composite(screen, (ox + scr_pad, scr_pad))
-    ImageDraw.Draw(body, "RGBA").rounded_rectangle(
-        [ox + cw // 2 - 46, 14, ox + cw // 2 + 46, 21], 3,
-        fill=(26, 28, 40, 255), outline=(72, 76, 98, 175), width=1,
-    )
-    _atomic_save(_assemble(body, (bw + 240, bh + 240), (120, 108), 34, outer_r, 38, alpha=165, tilt=tilt), out)
-    return out
-
-
-def phone(width=3.1, tilt=3, **kwargs):
-    """Smartphone object: realistic beveled 3D hardware, glowing app grid, soft shadow."""
-    return _plate_mobject(render_phone_plate(tilt=tilt, **kwargs), width)
-
-
 __all__ = [
     "DEFAULT_PORTRAIT_HEIGHT",
     "DEFAULT_PORTRAIT_PAIR_HEIGHT",
@@ -1027,22 +801,17 @@ __all__ = [
     "PORTRAIT_ASPECT_RATIO",
     "PORTRAIT_REGISTRY",
     "REAL",
-    "asset_hash_cache_info",
     "bg",
     "card",
-    "clear_asset_hash_cache",
     "enforce_uniform_portrait_dimensions",
     "framed_portrait",
     "framed_portrait_pair",
-    "get_asset_content_hash",
     "glow",
     "load_portrait_registry",
-    "phone",
     "rasterize_svg_to_png",
     "render_bg_plate",
     "render_framed_portrait_plate",
     "render_glow_plate",
-    "render_phone_plate",
     "resolve_portrait_dimensions",
     "resolve_portrait_path",
     "split",

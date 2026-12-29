@@ -672,7 +672,6 @@ def test_wave30h_official_2x3_portraits_and_kufam_cover_font(tmp_path: Path):
 
     from components.cards import equalize_card_heights
     from components.realmedia import framed_portrait, framed_portrait_pair
-    from components.shot_helpers import mobile_portrait_card
 
     p_img = tmp_path / "official_portrait_2x3.png"
     Image.new("RGB", (1024, 1536), (34, 48, 72)).save(p_img)
@@ -692,10 +691,6 @@ def test_wave30h_official_2x3_portraits_and_kufam_cover_font(tmp_path: Path):
     assert abs(c_a.height - c_b.height) < 1e-3
     assert abs((c_a.width / c_a.height) - (2.0 / 3.0)) < 0.02
     assert abs((c_b.width / c_b.height) - (2.0 / 3.0)) < 0.02
-
-    import inspect
-    mob_sig = inspect.signature(mobile_portrait_card)
-    assert abs((mob_sig.parameters["width"].default / mob_sig.parameters["height"].default) - (2.0 / 3.0)) < 1e-6
 
 
 def test_wave32a_manifest_lock_military_domain_and_ocr_screening(tmp_path: Path, monkeypatch):
