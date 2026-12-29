@@ -1926,6 +1926,69 @@ def test_wave_a1_hevc_8k60_hdr_c2pa_and_tts_audio_mastering(tmp_path: Path, monk
     assert tts_cli_args.command == "synthesize-tts" and tts_cli_args.master_48k is True
 
 
+def test_synthesize_gemini_tts_http_size_cap_and_redirect_guard(tmp_path, monkeypatch):
+    """Verify synthesize_gemini_tts enforces MAX_GEMINI_TTS_RESPONSE_BYTES and blocks cross-host redirects."""
+    assert audio_master.MAX_GEMINI_TTS_RESPONSE_BYTES == 32 * 1024 * 1024
+
+    class _FakeHTTPResponse:
+        def __init__(self, body: bytes, final_url: str):
+            self._body = body
+            self._final_url = final_url
+            self.read_limits: list[int | None] = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def geturl(self) -> str:
+            return self._final_url
+
+        def read(self, amt: int | None = None) -> bytes:
+            self.read_limits.append(amt)
+            return self._body if amt is None else self._body[:amt]
+
+    # 1. Redirect to untrusted host must be rejected before reading body
+    redirect_resp = _FakeHTTPResponse(b"{}", "https://evil.example.com/v1beta/models/x:generateContent")
+    monkeypatch.setattr(audio_master.urllib.request, "urlopen", lambda _req, timeout=60.0: redirect_resp)
+    with pytest.raises(RuntimeError, match="redirect"):
+        audio_master.synthesize_gemini_tts(
+            tmp_path / "redir.wav", text="مرحبا", api_key="test-key", base_dir=tmp_path,
+        )
+    assert redirect_resp.read_limits == []
+
+    # 2. Oversized response (> cap) must read at most cap + 1 bytes and raise RuntimeError
+    small_cap = 256
+    monkeypatch.setattr(audio_master, "MAX_GEMINI_TTS_RESPONSE_BYTES", small_cap)
+    oversized_resp = _FakeHTTPResponse(
+        b"x" * (small_cap + 64),
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent",
+    )
+    monkeypatch.setattr(audio_master.urllib.request, "urlopen", lambda _req, timeout=60.0: oversized_resp)
+    with pytest.raises(RuntimeError, match="size"):
+        audio_master.synthesize_gemini_tts(
+            tmp_path / "oversize.wav", text="مرحبا", api_key="test-key", base_dir=tmp_path,
+        )
+    assert oversized_resp.read_limits == [small_cap + 1]
+
+
+def test_iraq_digital_govt_en_srt_vtt_caption_parity():
+    """Verify English SRT and VTT captions have zero 'Pay By Qi' drift and matching 403-cue parity."""
+    cap_dir = REPO_ROOT / "videos" / "iraq-digital-govt" / "captions"
+    srt_text = (cap_dir / "captions.en.srt").read_text(encoding="utf-8")
+    vtt_text = (cap_dir / "captions.en.vtt").read_text(encoding="utf-8")
+
+    assert "Pay By Qi" not in srt_text
+    assert "Pay By Qi" not in vtt_text
+    assert vtt_text.count("Qi Online") == srt_text.count("Qi Online") >= 6
+
+    srt_cue_count = sum(1 for ln in srt_text.splitlines() if " --> " in ln)
+    vtt_cue_count = sum(1 for ln in vtt_text.splitlines() if " --> " in ln)
+    assert srt_cue_count == vtt_cue_count == 403
+
+
+
 
 
 

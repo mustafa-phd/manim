@@ -384,281 +384,196 @@ def _color_flags_for_spec(spec: Mapping[str, object] | None) -> list[str]:
 # - facebook-1080p60: SDR BT.709 feed-compatible master (8-bit H.264 High / yuv420p / BT.709)
 # All profiles use Constrained VBR, progressive scan, closed 2-second GOP, +faststart,
 # and 48 kHz AAC-LC stereo mastered to -14.0 LUFS / <= -1.0 dBTP.
+_COMMON_EXPORT_PROFILE_DEFAULTS: dict[str, object] = {
+    "aspect_ratio": "16:9",
+    "fps": 60,
+    "scan_type": "progressive",
+    "interlaced": False,
+    "entropy_coding": "cabac",
+    "coder": 1,
+    "rate_control_mode": "constrained_vbr",
+    "supports_two_pass": True,
+    "gop_seconds": 2,
+    "gop_frames": 120,
+    "closed_gop": True,
+    "sc_threshold": 0,
+    "b_frames": 2,
+    "tune": "animation",
+    "aq_mode": 2,
+    "deblock": "1,1",
+    "color_range": "tv",
+    "faststart": True,
+    "audio_codec": "aac",
+    "audio_profile": "aac_low",
+    "audio_sample_rate": 48000,
+    "audio_channels": 2,
+    "loudness_standard": "youtube",
+    "loudness_lufs": -14.0,
+    "true_peak_dbtp": -1.0,
+}
+
+_HDR_EXPORT_PROFILE_DEFAULTS: dict[str, object] = {
+    "platform": "youtube",
+    "color_standard": BT2100_3_STANDARD,
+    "color_management": "ITU-R BT.2100-3 zscale (optional baked ACES 2.0 .cube LUT via lut3d)",
+    "hdr": True,
+    "width": 7680,
+    "height": 4320,
+    "resolution": "7680x4320",
+    "video_profile": "main10",
+    "ffprobe_profile": "Main 10",
+    "video_level": "6.2",
+    "ffprobe_level": 186,
+    "pix_fmt": "yuv420p10le",
+    "min_bitrate_floor": "2M",
+    "qc_min_bitrate_mbps": 2.0,
+    "refs": 3,
+    "color_space": "bt2020nc",
+    "color_primaries": "bt2020",
+    "color_trc": "smpte2084",
+    "valid_color_transfers": list(BT2100_3_VALID_TRANSFERS),
+    "hdr_master_display": BT2100_3_MASTER_DISPLAY,
+    "hdr_max_cll": BT2100_3_MAX_CLL,
+    "hdr_static_metadata_standard": "SMPTE ST 2086",
+    "hdr_dynamic_metadata_optional": BT2100_3_DYNAMIC_METADATA_STANDARD,
+    "hdr_npl": BT2100_3_NPL_NITS,
+    "audio_bitrate": "384k",
+}
+
+_SDR_EXPORT_PROFILE_DEFAULTS: dict[str, object] = {
+    "color_standard": "ITU-R BT.709",
+    "hdr": False,
+    "video_codec": "libx264",
+    "codec_name": "h264",
+    "video_profile": "high",
+    "ffprobe_profile": "High",
+    "pix_fmt": "yuv420p",
+    "preset": "slow",
+    "color_space": "bt709",
+    "color_primaries": "bt709",
+    "color_trc": "bt709",
+    "valid_color_transfers": ["bt709"],
+}
+
+
+def _make_export_profile(*bases: Mapping[str, object], **overrides: object) -> dict[str, object]:
+    merged: dict[str, object] = {}
+    for base in bases:
+        for k, v in base.items():
+            merged[k] = list(v) if isinstance(v, list) else v
+    merged.update(overrides)
+    return merged
+
+
 EXPORT_PROFILES: dict[str, dict[str, object]] = {
-    "youtube-8k60": {
-        "name": "youtube-8k60",
-        "platform": "youtube",
-        "aspect_ratio": "16:9",
-        "color_standard": BT2100_3_STANDARD,
-        "hdr": True,
-        "width": 7680,
-        "height": 4320,
-        "resolution": "7680x4320",
-        "fps": 60,
-        "scan_type": "progressive",
-        "interlaced": False,
-        "video_codec": "libx265",
-        "codec_name": "hevc",
-        "video_tag": "hvc1",
-        "video_profile": "main10",
-        "ffprobe_profile": "Main 10",
-        "video_level": "6.2",
-        "ffprobe_level": 186,
-        "entropy_coding": "cabac",
-        "coder": 1,
-        "pix_fmt": "yuv420p10le",
-        "rate_control_mode": "constrained_vbr",
-        "supports_two_pass": True,
-        "video_bitrate": "150M",
-        "min_bitrate_floor": "2M",
-        "qc_min_bitrate_mbps": 2.0,
-        "qc_max_bitrate_mbps": 330.0,
-        "maxrate": "300M",
-        "bufsize": "600M",
-        "video_bitrate_mbps": 150,
-        "maxrate_mbps": 300,
-        "bufsize_mbps": 600,
-        "bitrate_rationale": (
+    "youtube-8k60": _make_export_profile(
+        _COMMON_EXPORT_PROFILE_DEFAULTS,
+        _HDR_EXPORT_PROFILE_DEFAULTS,
+        name="youtube-8k60",
+        video_codec="libx265",
+        codec_name="hevc",
+        video_tag="hvc1",
+        video_bitrate="150M",
+        qc_max_bitrate_mbps=330.0,
+        maxrate="300M",
+        bufsize="600M",
+        video_bitrate_mbps=150,
+        maxrate_mbps=300,
+        bufsize_mbps=600,
+        bitrate_rationale=(
             "2026 YouTube 8K60 ITU-R BT.2100-3 10-bit HEVC Main 10 HDR delivery uses a 150 Mbps "
             "Constrained VBR target with 300 Mbps maxrate and 600 Mbps (2s) VBV buffer so crisp "
             "Manim vector text, wide-gamut BT.2020 colors, and 10-bit PQ/HLG gradients survive "
             "VP9 Profile 2 / AV1 HDR re-encoding without banding or CBR filler; QC enforces a "
             "2.0 Mbps corruption floor and 330.0 Mbps ceiling."
         ),
-        "gop_seconds": 2,
-        "gop_frames": 120,
-        "closed_gop": True,
-        "sc_threshold": 0,
-        "b_frames": 2,
-        "refs": 3,
-        "tune": "animation",
-        "aq_mode": 2,
-        "deblock": "1,1",
-        "preset": "slow",
-        "color_space": "bt2020nc",
-        "color_primaries": "bt2020",
-        "color_trc": "smpte2084",
-        "valid_color_transfers": list(BT2100_3_VALID_TRANSFERS),
-        "color_range": "tv",
-        "hdr_master_display": BT2100_3_MASTER_DISPLAY,
-        "hdr_max_cll": BT2100_3_MAX_CLL,
-        "hdr_static_metadata_standard": "SMPTE ST 2086",
-        "hdr_dynamic_metadata_optional": BT2100_3_DYNAMIC_METADATA_STANDARD,
-        "color_management": "ITU-R BT.2100-3 zscale (optional baked ACES 2.0 .cube LUT via lut3d)",
-        "optional_mezzanine_codec": "prores_ks",
-        "hdr_npl": BT2100_3_NPL_NITS,
-        "faststart": True,
-        "audio_codec": "aac",
-        "audio_profile": "aac_low",
-        "audio_bitrate": "384k",
-        "audio_sample_rate": 48000,
-        "audio_channels": 2,
-        "loudness_standard": "youtube",
-        "loudness_lufs": -14.0,
-        "true_peak_dbtp": -1.0,
-        "default_filename": f"{_DEFAULT_OUTPUT_STEM}_youtube_8k60.mp4",
-    },
-    "youtube-8k60-vvc": {
-        "name": "youtube-8k60-vvc",
-        "platform": "youtube",
-        "aspect_ratio": "16:9",
-        "color_standard": BT2100_3_STANDARD,
-        "color_management": "ITU-R BT.2100-3 zscale (optional baked ACES 2.0 .cube LUT via lut3d)",
-        "hdr": True,
-        "experimental": True,
-        "fallback_profile": "youtube-8k60",
-        "fallback_codecs": ("libx265",),
-        "width": 7680,
-        "height": 4320,
-        "resolution": "7680x4320",
-        "fps": 60,
-        "scan_type": "progressive",
-        "interlaced": False,
-        "video_codec": "libvvenc",
-        "codec_name": "vvc",
-        "video_tag": "vvc1",
-        "video_profile": "main10",
-        "ffprobe_profile": "Main 10",
-        "video_level": "6.2",
-        "ffprobe_level": 186,
-        "entropy_coding": "cabac",
-        "coder": 1,
-        "pix_fmt": "yuv420p10le",
-        "rate_control_mode": "constrained_vbr",
-        "supports_two_pass": True,
-        "video_bitrate": "50M",
-        "min_bitrate_floor": "2M",
-        "qc_min_bitrate_mbps": 2.0,
-        "qc_max_bitrate_mbps": 132.0,
-        "maxrate": "85M",
-        "bufsize": "100M",
-        "video_bitrate_mbps": 50,
-        "maxrate_mbps": 85,
-        "bufsize_mbps": 100,
-        "bitrate_rationale": (
+        preset="slow",
+        optional_mezzanine_codec="prores_ks",
+        default_filename=f"{_DEFAULT_OUTPUT_STEM}_youtube_8k60.mp4",
+    ),
+    "youtube-8k60-vvc": _make_export_profile(
+        _COMMON_EXPORT_PROFILE_DEFAULTS,
+        _HDR_EXPORT_PROFILE_DEFAULTS,
+        name="youtube-8k60-vvc",
+        experimental=True,
+        fallback_profile="youtube-8k60",
+        fallback_codecs=("libx265",),
+        video_codec="libvvenc",
+        codec_name="vvc",
+        video_tag="vvc1",
+        video_bitrate="50M",
+        qc_max_bitrate_mbps=132.0,
+        maxrate="85M",
+        bufsize="100M",
+        video_bitrate_mbps=50,
+        maxrate_mbps=85,
+        bufsize_mbps=100,
+        bitrate_rationale=(
             "Experimental VVC (H.266 / libvvenc Main 10) ITU-R BT.2100-3 8K60 HDR mastering profile "
             "(50 Mbps target, 85 Mbps maxrate); automatically falls back to H.265 / HEVC Main 10 "
             "(libx265) when libvvenc is unavailable or YouTube ingest requires HEVC."
         ),
-        "gop_seconds": 2,
-        "gop_frames": 120,
-        "closed_gop": True,
-        "sc_threshold": 0,
-        "b_frames": 2,
-        "refs": 3,
-        "tune": "animation",
-        "aq_mode": 2,
-        "deblock": "1,1",
-        "preset": "medium",
-        "color_space": "bt2020nc",
-        "color_primaries": "bt2020",
-        "color_trc": "smpte2084",
-        "valid_color_transfers": list(BT2100_3_VALID_TRANSFERS),
-        "color_range": "tv",
-        "hdr_master_display": BT2100_3_MASTER_DISPLAY,
-        "hdr_max_cll": BT2100_3_MAX_CLL,
-        "hdr_static_metadata_standard": "SMPTE ST 2086",
-        "hdr_dynamic_metadata_optional": BT2100_3_DYNAMIC_METADATA_STANDARD,
-        "hdr_npl": BT2100_3_NPL_NITS,
-        "faststart": True,
-        "audio_codec": "aac",
-        "audio_profile": "aac_low",
-        "audio_bitrate": "384k",
-        "audio_sample_rate": 48000,
-        "audio_channels": 2,
-        "loudness_standard": "youtube",
-        "loudness_lufs": -14.0,
-        "true_peak_dbtp": -1.0,
-        "default_filename": f"{_DEFAULT_OUTPUT_STEM}_youtube_8k60_vvc.mp4",
-    },
-    "youtube-8k60-sdr": {
-        "name": "youtube-8k60-sdr",
-        "platform": "youtube",
-        "aspect_ratio": "16:9",
-        "color_standard": "ITU-R BT.709",
-        "hdr": False,
-        "width": 7680,
-        "height": 4320,
-        "resolution": "7680x4320",
-        "fps": 60,
-        "scan_type": "progressive",
-        "interlaced": False,
-        "video_codec": "libx264",
-        "codec_name": "h264",
-        "video_profile": "high",
-        "ffprobe_profile": "High",
-        "video_level": "6.2",
-        "ffprobe_level": 62,
-        "entropy_coding": "cabac",
-        "coder": 1,
-        "pix_fmt": "yuv420p",
-        "rate_control_mode": "constrained_vbr",
-        "supports_two_pass": True,
-        "video_bitrate": "120M",
-        "min_bitrate_floor": "2M",
-        "qc_min_bitrate_mbps": 2.0,
-        "qc_max_bitrate_mbps": 264.0,
-        "maxrate": "240M",
-        "bufsize": "480M",
-        "video_bitrate_mbps": 120,
-        "maxrate_mbps": 240,
-        "bufsize_mbps": 480,
-        "bitrate_rationale": (
+        preset="medium",
+        default_filename=f"{_DEFAULT_OUTPUT_STEM}_youtube_8k60_vvc.mp4",
+    ),
+    "youtube-8k60-sdr": _make_export_profile(
+        _COMMON_EXPORT_PROFILE_DEFAULTS,
+        _SDR_EXPORT_PROFILE_DEFAULTS,
+        name="youtube-8k60-sdr",
+        platform="youtube",
+        width=7680,
+        height=4320,
+        resolution="7680x4320",
+        video_level="6.2",
+        ffprobe_level=62,
+        video_bitrate="120M",
+        min_bitrate_floor="2M",
+        qc_min_bitrate_mbps=2.0,
+        qc_max_bitrate_mbps=264.0,
+        maxrate="240M",
+        bufsize="480M",
+        video_bitrate_mbps=120,
+        maxrate_mbps=240,
+        bufsize_mbps=480,
+        bitrate_rationale=(
             "2026 YouTube 8K60 SDR BT.709 profile using 8-bit H.264 High Profile at 120 Mbps "
             "Constrained VBR (240 Mbps maxrate, 480 Mbps VBV buffer); QC enforces a 2.0 Mbps "
             "corruption floor and 264.0 Mbps ceiling."
         ),
-        "gop_seconds": 2,
-        "gop_frames": 120,
-        "closed_gop": True,
-        "sc_threshold": 0,
-        "b_frames": 2,
-        "refs": 3,
-        "tune": "animation",
-        "aq_mode": 2,
-        "deblock": "1,1",
-        "preset": "slow",
-        "color_space": "bt709",
-        "color_primaries": "bt709",
-        "color_trc": "bt709",
-        "valid_color_transfers": ["bt709"],
-        "color_range": "tv",
-        "faststart": True,
-        "audio_codec": "aac",
-        "audio_profile": "aac_low",
-        "audio_bitrate": "384k",
-        "audio_sample_rate": 48000,
-        "audio_channels": 2,
-        "loudness_standard": "youtube",
-        "loudness_lufs": -14.0,
-        "true_peak_dbtp": -1.0,
-        "default_filename": f"{_DEFAULT_OUTPUT_STEM}_youtube_8k60_sdr.mp4",
-    },
-    "facebook-1080p60": {
-        "name": "facebook-1080p60",
-        "platform": "facebook",
-        "aspect_ratio": "16:9",
-        "color_standard": "ITU-R BT.709",
-        "hdr": False,
-        "width": 1920,
-        "height": 1080,
-        "resolution": "1920x1080",
-        "fps": 60,
-        "scan_type": "progressive",
-        "interlaced": False,
-        "video_codec": "libx264",
-        "codec_name": "h264",
-        "accepted_secondary_codecs": ("hevc",),
-        "video_profile": "high",
-        "ffprobe_profile": "High",
-        "video_level": "4.2",
-        "ffprobe_level": 42,
-        "entropy_coding": "cabac",
-        "coder": 1,
-        "pix_fmt": "yuv420p",
-        "rate_control_mode": "constrained_vbr",
-        "supports_two_pass": True,
-        "video_bitrate": "10M",
-        "min_bitrate_floor": "0.5M",
-        "qc_min_bitrate_mbps": 0.5,
-        "qc_max_bitrate_mbps": 13.2,
-        "maxrate": "12M",
-        "bufsize": "20M",
-        "video_bitrate_mbps": 10,
-        "maxrate_mbps": 12,
-        "bufsize_mbps": 20,
-        "bitrate_rationale": (
+        refs=3,
+        audio_bitrate="384k",
+        default_filename=f"{_DEFAULT_OUTPUT_STEM}_youtube_8k60_sdr.mp4",
+    ),
+    "facebook-1080p60": _make_export_profile(
+        _COMMON_EXPORT_PROFILE_DEFAULTS,
+        _SDR_EXPORT_PROFILE_DEFAULTS,
+        name="facebook-1080p60",
+        platform="facebook",
+        width=1920,
+        height=1080,
+        resolution="1920x1080",
+        accepted_secondary_codecs=("hevc",),
+        video_level="4.2",
+        ffprobe_level=42,
+        video_bitrate="10M",
+        min_bitrate_floor="0.5M",
+        qc_min_bitrate_mbps=0.5,
+        qc_max_bitrate_mbps=13.2,
+        maxrate="12M",
+        bufsize="20M",
+        video_bitrate_mbps=10,
+        maxrate_mbps=12,
+        bufsize_mbps=20,
+        bitrate_rationale=(
             "Facebook 1080p60 SDR BT.709 H.264 High Profile delivery uses 10 Mbps target Constrained VBR "
             "(10-12 Mbps envelope, 20 Mbps 2s VBV buffer) to avoid Facebook re-encode banding "
             "and prevent 10-bit PQ HDR feed clipping/rejection; QC enforces a 0.5 Mbps corruption "
             "floor and 13.2 Mbps ceiling."
         ),
-        "gop_seconds": 2,
-        "gop_frames": 120,
-        "closed_gop": True,
-        "sc_threshold": 0,
-        "b_frames": 2,
-        "refs": 4,
-        "tune": "animation",
-        "aq_mode": 2,
-        "deblock": "1,1",
-        "preset": "slow",
-        "color_space": "bt709",
-        "color_primaries": "bt709",
-        "color_trc": "bt709",
-        "valid_color_transfers": ["bt709"],
-        "color_range": "tv",
-        "faststart": True,
-        "audio_codec": "aac",
-        "audio_profile": "aac_low",
-        "audio_bitrate": "256k",
-        "audio_sample_rate": 48000,
-        "audio_channels": 2,
-        "loudness_standard": "youtube",
-        "loudness_lufs": -14.0,
-        "true_peak_dbtp": -1.0,
-        "default_filename": f"{_DEFAULT_OUTPUT_STEM}_facebook_1080p60.mp4",
-    },
+        refs=4,
+        audio_bitrate="256k",
+        default_filename=f"{_DEFAULT_OUTPUT_STEM}_facebook_1080p60.mp4",
+    ),
 }
 
 EXPORT_PROFILE_ALIASES: dict[str, str] = {
@@ -1256,6 +1171,104 @@ def compute_chapter_offsets(chapter_durations: Sequence[float],
     return offsets, total_dur
 
 
+def _load_chapter_sfx_entry(ch: Mapping) -> tuple[list[dict], list[object], list[object], bool]:
+    """Load raw SFX events, layout issues, late cues, and global-timestamp flag for one chapter."""
+    raw_events: list[dict] = []
+    layout_issues: list[object] = []
+    late_cues: list[object] = []
+    file_global_flag = False
+    tl_path = ch.get("timeline_path")
+    if tl_path is not None:
+        p = Path(tl_path)
+        if p.is_file():
+            data = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(data, Mapping):
+                raw_events.extend(data.get("sounds", []) or [])
+                if (
+                    bool(data.get("global_timestamps"))
+                    or str(data.get("timestamp_mode") or "").strip().lower() == "global"
+                    or bool(data.get("chapters"))
+                ):
+                    file_global_flag = True
+                if isinstance(data.get("layout_issues"), list):
+                    layout_issues.extend(data["layout_issues"])
+                if isinstance(data.get("late_cues"), list):
+                    late_cues.extend(data["late_cues"])
+    for key in ("events", "sounds"):
+        if ch.get(key):
+            raw_events.extend(ch[key])
+    if ch.get("layout_issues"):
+        layout_issues.extend(ch["layout_issues"])
+    if ch.get("late_cues"):
+        late_cues.extend(ch["late_cues"])
+    return raw_events, layout_issues, late_cues, file_global_flag
+
+
+def _map_chapter_sfx_cue(
+    ev: Mapping,
+    raw_t: float,
+    *,
+    idx: int,
+    ch_id: str,
+    ch_dur: float,
+    ch_off: float,
+    total_dur: float,
+    chapter_is_global: bool,
+    sfx_dir: str | Path,
+) -> dict:
+    """Resolve one chapter SFX event to master timeline coordinates and asset path."""
+    in_span = (ch_off - 1.0) <= raw_t <= (ch_off + ch_dur + 1.0)
+    cue_explicit_global = (
+        bool(ev.get("is_global"))
+        or bool(ev.get("global_timestamps"))
+        or str(ev.get("timestamp_mode") or "").strip().lower() == "global"
+        or ("local_t" in ev and in_span)
+    )
+    if chapter_is_global or cue_explicit_global:
+        if not in_span:
+            raise ValueError(
+                f"Global SFX cue at t={raw_t}s in {ch_id} outside chapter span "
+                f"[{ch_off:.2f}s, {ch_off + ch_dur:.2f}s]"
+            )
+        local_t = max(0.0, raw_t - ch_off)
+        master_t = round(min(total_dur, max(0.0, raw_t)), 4)
+    elif raw_t > ch_dur + 0.5:
+        if idx > 0 and in_span:
+            local_t = max(0.0, raw_t - ch_off)
+            master_t = round(min(total_dur, max(0.0, raw_t)), 4)
+        else:
+            raise ValueError(f"SFX cue at t={raw_t}s in {ch_id} exceeds chapter duration {ch_dur}s")
+    else:
+        local_t = raw_t
+        master_t = round(min(total_dur, ch_off + local_t), 4)
+
+    preset_name = ev.get("preset", "transition")
+    preset = SFX_PRESETS.get(preset_name, SFX_PRESETS["transition"])
+    ev_file = ev.get("file")
+    if ev_file:
+        ep = Path(ev_file)
+        if not ep.is_absolute():
+            resolved_file = str(Path(sfx_dir) / ep)
+        elif not ep.exists() and ep.name in _KNOWN_SFX_FILENAMES:
+            resolved_file = str(Path(sfx_dir) / ep.name)
+        else:
+            resolved_file = str(ep)
+    else:
+        resolved_file = str(Path(sfx_dir) / preset["file"])
+
+    mapped = {
+        "t": master_t,
+        "local_t": round(local_t, 4),
+        "chapter": ch_id,
+        "preset": preset_name,
+        "file": resolved_file,
+        "gain_db": _validate_gain_db(ev.get("gain_db", preset["gain_db"]), label=f"{ch_id}.gain_db"),
+    }
+    if "label" in ev:
+        mapped["label"] = str(ev["label"])
+    return mapped
+
+
 def merge_chapter_sfx_timelines(
     chapters: Sequence[Mapping],
     xfade_dur: float = 0.45,
@@ -1283,63 +1296,21 @@ def merge_chapter_sfx_timelines(
 
     durations = [float(ch["duration"]) for ch in chapters]
     offsets, total_dur = compute_chapter_offsets(durations, xfade_dur=xfade_dur)
-
     merged_events: list[dict] = []
     merged_layout_issues: list[object] = []
     merged_late_cues: list[object] = []
     chapter_summary: list[dict] = []
 
-    def _tag_chapter(items: Sequence, chapter_id: str) -> list[object]:
-        tagged: list[object] = []
-        for item in items:
-            if isinstance(item, Mapping):
-                rec = dict(item)
-                rec.setdefault("chapter", chapter_id)
-                tagged.append(rec)
-            else:
-                tagged.append(item)
-        return tagged
-
     for idx, ch in enumerate(chapters):
         ch_id = str(ch.get("chapter_id") or f"ch{idx + 1:02d}")
-        ch_dur = durations[idx]
-        ch_off = offsets[idx]
+        ch_dur, ch_off = durations[idx], offsets[idx]
+        raw_events, ch_layout_issues, ch_late_cues, file_global_flag = _load_chapter_sfx_entry(ch)
+        for target_list, items in ((merged_layout_issues, ch_layout_issues), (merged_late_cues, ch_late_cues)):
+            target_list.extend(
+                {**item, "chapter": item.get("chapter", ch_id)} if isinstance(item, Mapping) else item
+                for item in items
+            )
 
-        raw_events: list[dict] = []
-        ch_layout_issues: list[object] = []
-        ch_late_cues: list[object] = []
-        file_global_flag = False
-        tl_path = ch.get("timeline_path")
-        if tl_path is not None:
-            p = Path(tl_path)
-            if p.is_file():
-                data = json.loads(p.read_text(encoding="utf-8"))
-                if isinstance(data, Mapping):
-                    raw_events.extend(data.get("sounds", []) or [])
-                    if (
-                        bool(data.get("global_timestamps"))
-                        or str(data.get("timestamp_mode") or "").strip().lower() == "global"
-                        or bool(data.get("chapters"))
-                    ):
-                        file_global_flag = True
-                    if isinstance(data.get("layout_issues"), list):
-                        ch_layout_issues.extend(data["layout_issues"])
-                    if isinstance(data.get("late_cues"), list):
-                        ch_late_cues.extend(data["late_cues"])
-        if ch.get("events"):
-            raw_events.extend(ch["events"])
-        if ch.get("sounds"):
-            raw_events.extend(ch["sounds"])
-        if ch.get("layout_issues"):
-            ch_layout_issues.extend(ch["layout_issues"])
-        if ch.get("late_cues"):
-            ch_late_cues.extend(ch["late_cues"])
-
-        merged_layout_issues.extend(_tag_chapter(ch_layout_issues, ch_id))
-        merged_late_cues.extend(_tag_chapter(ch_late_cues, ch_id))
-
-        # Detect whether chapter timestamps are already global (self.now / pre-merged) or chapter-local.
-        # Avoids double-offsetting even when chapter duration exceeds its global start offset.
         validated_ts = [_validate_timestamp(ev["t"], label=f"{ch_id}.t") for ev in raw_events]
         explicit_global_raw = ch.get("global_timestamps")
         ts_mode_str = str(ch.get("timestamp_mode") or "").strip().lower()
@@ -1373,84 +1344,33 @@ def merge_chapter_sfx_timelines(
                 or heuristic_global
             )
 
-        mapped_count = 0
         for ev, raw_t in zip(raw_events, validated_ts):
-            cue_explicit_global = (
-                bool(ev.get("is_global"))
-                or bool(ev.get("global_timestamps"))
-                or str(ev.get("timestamp_mode") or "").strip().lower() == "global"
-                or ("local_t" in ev and (ch_off - 1.0) <= raw_t <= (ch_off + ch_dur + 1.0))
+            merged_events.append(
+                _map_chapter_sfx_cue(
+                    ev, raw_t, idx=idx, ch_id=ch_id, ch_dur=ch_dur, ch_off=ch_off,
+                    total_dur=total_dur, chapter_is_global=chapter_is_global, sfx_dir=sfx_dir,
+                )
             )
-            if chapter_is_global or cue_explicit_global:
-                if raw_t < ch_off - 1.0 or raw_t > ch_off + ch_dur + 1.0:
-                    raise ValueError(
-                        f"Global SFX cue at t={raw_t}s in {ch_id} outside chapter span "
-                        f"[{ch_off:.2f}s, {ch_off + ch_dur:.2f}s]"
-                    )
-                local_t = max(0.0, raw_t - ch_off)
-                master_t = round(min(total_dur, max(0.0, raw_t)), 4)
-            elif raw_t > ch_dur + 0.5:
-                # Per-cue global `self.now` fallback on Chapter 2+ mixed timelines
-                if idx > 0 and (ch_off - 1.0) <= raw_t <= (ch_off + ch_dur + 1.0):
-                    local_t = max(0.0, raw_t - ch_off)
-                    master_t = round(min(total_dur, max(0.0, raw_t)), 4)
-                else:
-                    raise ValueError(
-                        f"SFX cue at t={raw_t}s in {ch_id} exceeds chapter duration {ch_dur}s"
-                    )
-            else:
-                local_t = raw_t
-                master_t = round(min(total_dur, ch_off + local_t), 4)
 
-            preset_name = ev.get("preset", "transition")
-            preset = SFX_PRESETS.get(preset_name, SFX_PRESETS["transition"])
-            # Resolve relative or bare filenames into sfx_dir; preserve existing custom paths
-            ev_file = ev.get("file")
-            if ev_file:
-                ep = Path(ev_file)
-                if not ep.is_absolute():
-                    resolved_file = str(Path(sfx_dir) / ep)
-                elif not ep.exists() and ep.name in _KNOWN_SFX_FILENAMES:
-                    resolved_file = str(Path(sfx_dir) / ep.name)
-                else:
-                    resolved_file = str(ep)
-            else:
-                resolved_file = str(Path(sfx_dir) / preset["file"])
-
-            mapped = {
-                "t": master_t,
-                "local_t": round(local_t, 4),
+        if add_chapter_transitions and idx > 0 and not any(
+            abs(e["t"] - ch_off) <= dedupe_epsilon and e.get("preset") == "transition"
+            for e in merged_events
+        ):
+            merged_events.append({
+                "t": round(ch_off, 4),
+                "local_t": 0.0,
                 "chapter": ch_id,
-                "preset": preset_name,
-                "file": resolved_file,
-                "gain_db": _validate_gain_db(ev.get("gain_db", preset["gain_db"]), label=f"{ch_id}.gain_db"),
-            }
-            if "label" in ev:
-                mapped["label"] = str(ev["label"])
-            merged_events.append(mapped)
-            mapped_count += 1
-
-        if add_chapter_transitions and idx > 0:
-            has_near_transition = any(
-                abs(e["t"] - ch_off) <= dedupe_epsilon and e.get("preset") == "transition"
-                for e in merged_events
-            )
-            if not has_near_transition:
-                merged_events.append({
-                    "t": round(ch_off, 4),
-                    "local_t": 0.0,
-                    "chapter": ch_id,
-                    "preset": "transition",
-                    "file": str(Path(sfx_dir) / SFX_PRESETS["transition"]["file"]),
-                    "gain_db": SFX_PRESETS["transition"]["gain_db"],
-                    "label": f"chapter_boundary->{ch_id}",
-                })
+                "preset": "transition",
+                "file": str(Path(sfx_dir) / SFX_PRESETS["transition"]["file"]),
+                "gain_db": SFX_PRESETS["transition"]["gain_db"],
+                "label": f"chapter_boundary->{ch_id}",
+            })
 
         chapter_summary.append({
             "chapter_id": ch_id,
             "duration": round(ch_dur, 4),
             "master_offset": round(ch_off, 4),
-            "cues": mapped_count,
+            "cues": len(raw_events),
             "layout_issues": len(ch_layout_issues),
             "late_cues": len(ch_late_cues),
         })
@@ -2468,6 +2388,103 @@ def export_dubbing_stems(
         )
 
 
+def _resolve_dubbing_stem_cues(
+    *,
+    tl_path: Path | None,
+    sounds: Sequence[Mapping] | None,
+    dest_dir: Path,
+    sfx_min_db: float,
+    sfx_max_db: float,
+    base_dir: str | Path | None,
+    ensure_assets: bool,
+) -> list[dict]:
+    """Load, validate, and synthesize procedural SFX cues for dubbing stem rendering."""
+    raw_cues: list[Mapping] = []
+    if tl_path is not None:
+        raw_cues.extend(json.loads(tl_path.read_text(encoding="utf-8")).get("sounds") or [])
+    if sounds is not None:
+        raw_cues.extend(sounds)
+
+    validated_cues: list[dict] = []
+    for idx, ev in enumerate(raw_cues):
+        t_val = _validate_timestamp(ev["t"], label=f"sounds[{idx}].t")
+        raw_gain = _validate_gain_db(
+            ev.get("gain_db", SFX_PRESETS["transition"]["gain_db"]),
+            label=f"sounds[{idx}].gain_db",
+        )
+        cue_file_raw = ev.get("file")
+        preset_raw = str(ev.get("preset") or "")
+        preset_key = _normalize_preset_key(preset_raw, file_hint=str(cue_file_raw or ""))
+        if not cue_file_raw:
+            default_cand = SFX_DIR / SFX_PRESETS[preset_key]["file"]
+            if base_dir is not None and not default_cand.resolve().is_relative_to(Path(base_dir).resolve()):
+                cue_file_raw = str(dest_dir / ".sfx_cache" / SFX_PRESETS[preset_key]["file"])
+            else:
+                cue_file_raw = str(default_cand)
+        cue_p = _validate_safe_path(cue_file_raw, label=f"sounds[{idx}].file", base_dir=base_dir)
+        if not cue_p.is_file() and tl_path is not None and not Path(cue_file_raw).is_absolute():
+            alt = _validate_safe_path(tl_path.parent / cue_file_raw, label=f"sounds[{idx}].file", base_dir=base_dir)
+            if alt.is_file():
+                cue_p = alt
+        if not cue_p.is_file() and ensure_assets and (
+            bool(preset_raw)
+            or not ev.get("file")
+            or cue_p.name in _KNOWN_SFX_FILENAMES
+            or cue_p.stem.lower() in SFX_PRESETS
+            or cue_p.stem.lower() in _PRESET_SYNTH_ALIASES
+        ):
+            cue_p = ensure_sfx_asset(cue_p, preset_name=preset_key, sample_rate=DUBBING_STEM_SAMPLE_RATE)
+        if not cue_p.is_file():
+            raise FileNotFoundError(f"Missing SFX asset for cue {idx}: {cue_p}")
+        validated_cues.append({
+            "t": t_val,
+            "file": cue_p,
+            "gain_db": max(sfx_min_db, min(sfx_max_db, raw_gain)),
+            "preset": preset_key,
+        })
+    return validated_cues
+
+
+def _verify_and_hash_dubbing_stem(
+    pair: tuple[str, Path],
+    *,
+    target_dur: float,
+    duration_tolerance_s: float,
+    probe_timeout: float,
+) -> tuple[str, dict[str, object]]:
+    """Verify an exported dubbing stem WAV via ffprobe and compute its SHA-256 record."""
+    stem_id, wav_path = pair
+    info = probe_audio_stream(wav_path, timeout=probe_timeout)
+    errors: list[str] = []
+    for field, expected in (
+        ("codec_name", DUBBING_STEM_CODEC),
+        ("sample_rate", DUBBING_STEM_SAMPLE_RATE),
+        ("channels", DUBBING_STEM_CHANNELS),
+    ):
+        if info[field] != expected:
+            errors.append(f"{field.removesuffix('_name')}={info[field]!r} != {expected!r}")
+    dur_delta = abs(float(info["duration"]) - target_dur)
+    if dur_delta > duration_tolerance_s:
+        errors.append(
+            f"duration={info['duration']:.4f}s differs from target {target_dur:.4f}s by {dur_delta:.4f}s"
+        )
+    if errors:
+        raise RuntimeError(
+            f"Exported stem {stem_id} ({wav_path}) failed ffprobe verification: {'; '.join(errors)}"
+        )
+    return stem_id, {
+        "stem_id": stem_id,
+        "filename": wav_path.name,
+        "sha256": sha256_file(wav_path),
+        "codec": info["codec_name"],
+        "sample_rate_hz": info["sample_rate"],
+        "channels": info["channels"],
+        "bit_depth": info["bit_depth"] or DUBBING_STEM_BIT_DEPTH,
+        "duration_s": round(float(info["duration"]), 4),
+        "size_bytes": wav_path.stat().st_size,
+    }
+
+
 def _export_dubbing_stems_impl(
     *,
     v_path: Path,
@@ -2490,93 +2507,40 @@ def _export_dubbing_stems_impl(
     ensure_assets: bool,
     tts_mastering: bool = False,
 ) -> dict[str, object]:
-    # Resolve target master duration
     if duration is not None:
         if isinstance(duration, bool) or not isinstance(duration, (int, float)):
             raise ValueError(f"Invalid duration: {duration!r}")
         target_dur = float(duration)
         if not math.isfinite(target_dur) or target_dur <= 0.0:
             raise ValueError(f"duration must be finite and > 0, got {duration!r}")
-    elif ref_path is not None:
-        target_dur = probe_media_duration(ref_path, timeout=probe_timeout)
     else:
-        target_dur = probe_media_duration(v_path, timeout=probe_timeout)
+        target_dur = probe_media_duration(ref_path or v_path, timeout=probe_timeout)
 
-    # Load and validate SFX cues
-    raw_cues: list[Mapping] = []
-    if tl_path is not None:
-        tl_payload = json.loads(tl_path.read_text(encoding="utf-8"))
-        raw_cues.extend(tl_payload.get("sounds") or [])
-    if sounds is not None:
-        raw_cues.extend(sounds)
-
-    validated_cues: list[dict] = []
-    for idx, ev in enumerate(raw_cues):
-        t_val = _validate_timestamp(ev["t"], label=f"sounds[{idx}].t")
-        raw_gain = _validate_gain_db(
-            ev.get("gain_db", SFX_PRESETS["transition"]["gain_db"]),
-            label=f"sounds[{idx}].gain_db",
-        )
-        bounded_gain = max(sfx_min_db, min(sfx_max_db, raw_gain))
-        cue_file_raw = ev.get("file")
-        preset_raw = str(ev.get("preset") or "")
-        preset_key = _normalize_preset_key(preset_raw, file_hint=str(cue_file_raw or ""))
-        if not cue_file_raw:
-            default_cand = SFX_DIR / SFX_PRESETS[preset_key]["file"]
-            if base_dir is not None:
-                base_resolved = Path(base_dir).resolve()
-                if default_cand.resolve().is_relative_to(base_resolved):
-                    cue_file_raw = str(default_cand)
-                else:
-                    cue_file_raw = str(dest_dir / ".sfx_cache" / SFX_PRESETS[preset_key]["file"])
-            else:
-                cue_file_raw = str(default_cand)
-        cue_p = _validate_safe_path(cue_file_raw, label=f"sounds[{idx}].file", base_dir=base_dir)
-        if not cue_p.is_file() and tl_path is not None and not Path(cue_file_raw).is_absolute():
-            alt = _validate_safe_path(tl_path.parent / cue_file_raw, label=f"sounds[{idx}].file", base_dir=base_dir)
-            if alt.is_file():
-                cue_p = alt
-        if not cue_p.is_file() and ensure_assets:
-            is_procedural = (
-                bool(preset_raw)
-                or not ev.get("file")
-                or cue_p.name in _KNOWN_SFX_FILENAMES
-                or cue_p.stem.lower() in SFX_PRESETS
-                or cue_p.stem.lower() in _PRESET_SYNTH_ALIASES
-            )
-            if is_procedural:
-                cue_p = ensure_sfx_asset(cue_p, preset_name=preset_key, sample_rate=DUBBING_STEM_SAMPLE_RATE)
-        if not cue_p.is_file():
-            raise FileNotFoundError(f"Missing SFX asset for cue {idx}: {cue_p}")
-        validated_cues.append({
-            "t": t_val,
-            "file": cue_p,
-            "gain_db": bounded_gain,
-            "preset": preset_key,
-        })
+    validated_cues = _resolve_dubbing_stem_cues(
+        tl_path=tl_path, sounds=sounds, dest_dir=dest_dir,
+        sfx_min_db=sfx_min_db, sfx_max_db=sfx_max_db,
+        base_dir=base_dir, ensure_assets=ensure_assets,
+    )
 
     dest_dir.mkdir(parents=True, exist_ok=True)
     dialogue_wav = dest_dir / DUBBING_STEM_FILENAMES["dialogue_ar_iq"]
     sfx_wav = dest_dir / DUBBING_STEM_FILENAMES["sfx_bus_48khz"]
     me_wav = dest_dir / DUBBING_STEM_FILENAMES["me_stem_48khz"]
     dub_en_wav = dest_dir / DUBBING_STEM_FILENAMES["dub_en_guide"]
-
     target_spec = LOUDNESS_TARGETS[standard]
+    dialogue_kwargs = {
+        "duration": target_dur,
+        "lufs": target_spec["lufs"],
+        "tp": target_spec["tp"],
+        "timeout": timeout,
+        "tts_mastering": tts_mastering,
+    }
 
     def _render_sfx_and_me() -> None:
-        _render_sfx_bus_stem(
-            validated_cues,
-            sfx_wav,
-            duration=target_dur,
-            timeout=timeout,
-        )
+        _render_sfx_bus_stem(validated_cues, sfx_wav, duration=target_dur, timeout=timeout)
         _render_me_stem(
-            sfx_wav,
-            me_wav,
-            music_path=m_path,
-            music_db=validated_music_db,
-            duration=target_dur,
-            timeout=timeout,
+            sfx_wav, me_wav, music_path=m_path, music_db=validated_music_db,
+            duration=target_dur, timeout=timeout,
             tension_events=validated_cues if m_path is not None else None,
         )
 
@@ -2586,84 +2550,32 @@ def _export_dubbing_stems_impl(
         ("me_stem_48khz", me_wav),
     ]
     render_tasks: list[tuple[object, tuple, dict]] = [
-        (
-            _render_dialogue_stem,
-            (v_path, dialogue_wav),
-            {
-                "duration": target_dur,
-                "lufs": target_spec["lufs"],
-                "tp": target_spec["tp"],
-                "timeout": timeout,
-                "tts_mastering": tts_mastering,
-            },
-        ),
+        (_render_dialogue_stem, (v_path, dialogue_wav), dialogue_kwargs),
         (_render_sfx_and_me, (), {}),
     ]
     if dub_v_path is not None:
-        render_tasks.append((
-            _render_dialogue_stem,
-            (dub_v_path, dub_en_wav),
-            {
-                "duration": target_dur,
-                "lufs": target_spec["lufs"],
-                "tp": target_spec["tp"],
-                "timeout": timeout,
-                "tts_mastering": tts_mastering,
-            },
-        ))
+        render_tasks.append((_render_dialogue_stem, (dub_v_path, dub_en_wav), dialogue_kwargs))
         exported_pairs.append(("dub_en_guide", dub_en_wav))
     elif include_dub_guide:
-        # Render a 48 kHz 24-bit stereo silent guide track timed to target_dur for MLA EN voice actors
-        cmd_guide = _build_silent_wav_cmd(dub_en_wav, target_dur)
         render_tasks.append((
             subprocess.run,
-            (cmd_guide,),
+            (_build_silent_wav_cmd(dub_en_wav, target_dur),),
             {"capture_output": True, "text": True, "check": True, "timeout": timeout},
         ))
         exported_pairs.append(("dub_en_guide", dub_en_wav))
 
-    render_workers = min(3, os.cpu_count() or 2, len(render_tasks))
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, render_workers)) as pool:
-        futs = [pool.submit(fn, *fn_args, **fn_kwargs) for fn, fn_args, fn_kwargs in render_tasks]
-        for fut in futs:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(3, os.cpu_count() or 2, len(render_tasks)))) as pool:
+        for fut in [pool.submit(fn, *fn_args, **fn_kwargs) for fn, fn_args, fn_kwargs in render_tasks]:
             fut.result()
 
-    # Verify every exported stem via ffprobe and compute SHA-256 checksums concurrently
-    def _verify_and_hash_stem(pair: tuple[str, Path]) -> tuple[str, dict[str, object]]:
-        stem_id, wav_path = pair
-        info = probe_audio_stream(wav_path, timeout=probe_timeout)
-        errors: list[str] = []
-        if info["codec_name"] != DUBBING_STEM_CODEC:
-            errors.append(f"codec={info['codec_name']!r} != {DUBBING_STEM_CODEC!r}")
-        if info["sample_rate"] != DUBBING_STEM_SAMPLE_RATE:
-            errors.append(f"sample_rate={info['sample_rate']} != {DUBBING_STEM_SAMPLE_RATE}")
-        if info["channels"] != DUBBING_STEM_CHANNELS:
-            errors.append(f"channels={info['channels']} != {DUBBING_STEM_CHANNELS}")
-        dur_delta = abs(float(info["duration"]) - target_dur)
-        if dur_delta > duration_tolerance_s:
-            errors.append(
-                f"duration={info['duration']:.4f}s differs from target {target_dur:.4f}s by {dur_delta:.4f}s"
-            )
-        if errors:
-            raise RuntimeError(
-                f"Exported stem {stem_id} ({wav_path}) failed ffprobe verification: {'; '.join(errors)}"
-            )
-        return stem_id, {
-            "stem_id": stem_id,
-            "filename": wav_path.name,
-            "sha256": sha256_file(wav_path),
-            "codec": info["codec_name"],
-            "sample_rate_hz": info["sample_rate"],
-            "channels": info["channels"],
-            "bit_depth": info["bit_depth"] or DUBBING_STEM_BIT_DEPTH,
-            "duration_s": round(float(info["duration"]), 4),
-            "size_bytes": wav_path.stat().st_size,
-        }
-
-    verify_workers = min(4, len(exported_pairs))
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, verify_workers)) as pool:
-        verified_pairs = list(pool.map(_verify_and_hash_stem, exported_pairs))
-    stem_records: dict[str, dict[str, object]] = dict(verified_pairs)
+    verify_fn = functools.partial(
+        _verify_and_hash_dubbing_stem,
+        target_dur=target_dur,
+        duration_tolerance_s=duration_tolerance_s,
+        probe_timeout=probe_timeout,
+    )
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(4, len(exported_pairs)))) as pool:
+        stem_records: dict[str, dict[str, object]] = dict(pool.map(verify_fn, exported_pairs))
 
     manifest = {
         "schema_version": "1.0.0",
@@ -2689,7 +2601,7 @@ def _export_dubbing_stems_impl(
         "out_dir": dest_dir,
         "manifest_path": manifest_path,
         "manifest": manifest,
-        "stems": {stem_id: wav_p for stem_id, wav_p in exported_pairs},
+        "stems": dict(exported_pairs),
     }
 
 
@@ -3518,6 +3430,51 @@ def _run_finalize_pipeline(
     return out_file
 
 
+def _wrap_gemini_pcm_default(
+    src: bytes | bytearray | str | Path,
+    dst: str | Path,
+    *,
+    base_dir: str | Path | None = None,
+) -> Path:
+    """Wrap raw Gemini TTS 24 kHz 16-bit mono PCM bytes/file into a RIFF WAV container."""
+    return wrap_gemini_tts_pcm_to_wav(
+        src,
+        dst,
+        sample_rate=int(GEMINI_TTS_AUDIO_SPEC["ingest_sample_rate_hz"]),
+        channels=int(GEMINI_TTS_AUDIO_SPEC["ingest_channels"]),
+        sample_width=int(GEMINI_TTS_AUDIO_SPEC["ingest_bit_depth"]) // 8,
+        base_dir=base_dir,
+    )
+
+
+def _validate_finalize_paths(
+    base_dir: str | Path | None,
+    *,
+    video_path,
+    voice_path,
+    out_path,
+    music_path,
+    timeline_path,
+    export_stems_dir,
+    sounds: Sequence[Mapping],
+) -> None:
+    """Enforce base_dir containment across all finalize_master input/output paths."""
+    if base_dir is None:
+        return
+    for label, p in (
+        ("video", video_path),
+        ("voice", voice_path),
+        ("out", out_path),
+        ("music", music_path),
+        ("timeline", timeline_path),
+        ("export_stems_dir", export_stems_dir),
+    ):
+        if p is not None:
+            validate_contained_path(p, base_dir, label=label)
+    for idx, s in enumerate(sounds):
+        validate_contained_path(str(s["file"]), base_dir, label=f"sounds[{idx}].file")
+
+
 def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_TIMEOUT,
                     export_stems_dir=None, tension_ducking=True, base_dir=None, **kwargs):
     """Execute unified 2-pass loudness normalization + BT.709 color tagging + AAC priming trim.
@@ -3543,20 +3500,13 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
 
     music_path = kwargs.get("music_path")
     music_db = validate_gain_db(float(kwargs.get("music_db", -26.0)), label="music_db")
-    if base_dir is not None:
-        validate_contained_path(video_path, base_dir, label="video")
-        validate_contained_path(voice_path, base_dir, label="voice")
-        validate_contained_path(out_path, base_dir, label="out")
-        if music_path is not None:
-            validate_contained_path(music_path, base_dir, label="music")
-        if timeline_path is not None:
-            validate_contained_path(timeline_path, base_dir, label="timeline")
-        if export_stems_dir is not None:
-            validate_contained_path(export_stems_dir, base_dir, label="export_stems_dir")
     sounds = _load_timeline_sounds(timeline_path)
-    if base_dir is not None:
-        for idx, s in enumerate(sounds):
-            validate_contained_path(str(s["file"]), base_dir, label=f"sounds[{idx}].file")
+    _validate_finalize_paths(
+        base_dir,
+        video_path=video_path, voice_path=voice_path, out_path=out_path,
+        music_path=music_path, timeline_path=timeline_path,
+        export_stems_dir=export_stems_dir, sounds=sounds,
+    )
     voice_pcm_flag = bool(kwargs.get("voice_pcm", False))
     tts_mastering_flag = bool(kwargs.get("tts_mastering", False))
 
@@ -3566,11 +3516,8 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
     eff_voice: str | Path = voice_path
     eff_voice_for_stems: str | Path = voice_path
     eff_voice_base_dir: str | Path | None = base_dir
-    eff_sounds = sounds
-    eff_music = music_path
+    eff_sounds, eff_music = sounds, music_path
     try:
-        # Wrap raw PCM upfront before ducking/probing/stems so FFmpeg never hits exit 183,
-        # while keeping base_dir strictly enforced on out_path, music_path, sounds, and stems.
         if (voice_pcm_flag or src_voice_path.suffix.lower() in {".pcm", ".raw"}) and not _is_riff_wav_file(src_voice_path):
             validated_pcm = (
                 validate_contained_path(src_voice_path, base_dir, label="voice")
@@ -3578,15 +3525,8 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
                 else _validate_safe_path(src_voice_path, label="voice")
             )
             tmp_pcm_dir = tempfile.TemporaryDirectory(prefix="finalize_pcm_")
-            wrapped_wav = wrap_gemini_tts_pcm_to_wav(
-                validated_pcm,
-                Path(tmp_pcm_dir.name) / "voice_24k.wav",
-                sample_rate=int(GEMINI_TTS_AUDIO_SPEC["ingest_sample_rate_hz"]),
-                channels=int(GEMINI_TTS_AUDIO_SPEC["ingest_channels"]),
-                sample_width=int(GEMINI_TTS_AUDIO_SPEC["ingest_bit_depth"]) // 8,
-            )
-            eff_voice = wrapped_wav
-            eff_voice_for_stems = wrapped_wav
+            wrapped_wav = _wrap_gemini_pcm_default(validated_pcm, Path(tmp_pcm_dir.name) / "voice_24k.wav")
+            eff_voice = eff_voice_for_stems = wrapped_wav
             voice_pcm_flag = False
             eff_voice_base_dir = Path(tmp_pcm_dir.name)
 
@@ -3608,21 +3548,17 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
                 eff_voice, tmp_ducked_wav, duration=max(probed_durs),
                 music_path=music_path, sounds=sounds, music_db=music_db,
                 base_dir=base_dir, voice_base_dir=eff_voice_base_dir,
-                voice_pcm=voice_pcm_flag,
-                tts_mastering=tts_mastering_flag,
+                voice_pcm=voice_pcm_flag, tts_mastering=tts_mastering_flag,
             )
             run_subprocess(mix_cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
             eff_voice, eff_sounds, eff_music = tmp_ducked_wav, [], None
-            eff_voice_base_dir = base_dir
-            tts_mastering_flag = False
-            already_mixed = True
+            eff_voice_base_dir, tts_mastering_flag, already_mixed = base_dir, False, True
 
         run_kwargs = dict(
             sounds=eff_sounds, music_path=eff_music, music_db=music_db,
             standard=standard, codec=codec, crf=kwargs.get("crf", 16),
             preset=str(kwargs.get("preset", "slow")), profile=profile,
-            voice_pcm=voice_pcm_flag,
-            tts_mastering=tts_mastering_flag,
+            voice_pcm=voice_pcm_flag, tts_mastering=tts_mastering_flag,
             base_dir=base_dir, voice_base_dir=eff_voice_base_dir, timeout=timeout,
             already_mixed=already_mixed,
         )
@@ -3651,48 +3587,44 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
     return Path(out_path)
 
 
-@functools.lru_cache(maxsize=1)
-def ffmpeg_supports_soxr(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
-    """Return True if the installed FFmpeg build was compiled with `--enable-libsoxr`."""
+def _ffmpeg_has_feature(
+    args: Sequence[str],
+    pattern: str,
+    *,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+    is_regex: bool = True,
+) -> bool:
+    """Probe FFmpeg CLI output for a build flag, filter, or encoder token."""
     try:
-        proc = run_subprocess(["ffmpeg", "-hide_banner", "-buildconf"], check=False, timeout=timeout)
+        proc = run_subprocess(["ffmpeg", "-hide_banner", *args], check=False, timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return False
     combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
-    return "--enable-libsoxr" in combined
+    return bool(re.search(pattern, combined)) if is_regex else (pattern in combined)
+
+
+@functools.lru_cache(maxsize=1)
+def ffmpeg_supports_soxr(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
+    """Return True if the installed FFmpeg build was compiled with `--enable-libsoxr`."""
+    return _ffmpeg_has_feature(["-buildconf"], "--enable-libsoxr", timeout=timeout, is_regex=False)
 
 
 def ffmpeg_supports_zscale(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     """Return True if the installed FFmpeg build includes the libzimg `zscale` filter
     required for genuine color-managed ITU-R BT.2100-3 HDR transforms."""
-    try:
-        proc = run_subprocess(["ffmpeg", "-hide_banner", "-filters"], check=False, timeout=timeout)
-    except (OSError, subprocess.SubprocessError):
-        return False
-    combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
-    return bool(re.search(r"\bzscale\b", combined))
+    return _ffmpeg_has_feature(["-filters"], r"\bzscale\b", timeout=timeout)
 
 
 def ffmpeg_supports_libx265(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     """Return True if the installed FFmpeg build includes the `libx265` HEVC encoder
     required for 10-bit ITU-R BT.2100-3 Main 10 HDR encoding."""
-    try:
-        proc = run_subprocess(["ffmpeg", "-hide_banner", "-encoders"], check=False, timeout=timeout)
-    except (OSError, subprocess.SubprocessError):
-        return False
-    combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
-    return bool(re.search(r"\blibx265\b", combined))
+    return _ffmpeg_has_feature(["-encoders"], r"\blibx265\b", timeout=timeout)
 
 
 def ffmpeg_supports_libvvenc(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     """Return True if the installed FFmpeg build includes the experimental `libvvenc`
     VVC (H.266) encoder for 10-bit ITU-R BT.2100-3 HDR encoding."""
-    try:
-        proc = run_subprocess(["ffmpeg", "-hide_banner", "-encoders"], check=False, timeout=timeout)
-    except (OSError, subprocess.SubprocessError):
-        return False
-    combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
-    return bool(re.search(r"\blibvvenc\b", combined))
+    return _ffmpeg_has_feature(["-encoders"], r"\blibvvenc\b", timeout=timeout)
 
 
 def ffmpeg_supports_st2094_40(
@@ -3798,16 +3730,7 @@ def resolve_delivery_audio_codec(
 def ffmpeg_supports_tonemap(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     """Return True if the installed FFmpeg build includes the `tonemap` filter
     required for color-managed HDR BT.2100-3 -> SDR BT.709 tone-mapping."""
-    try:
-        proc = run_subprocess(
-            ["ffmpeg", "-hide_banner", "-filters"],
-            check=False,
-            timeout=timeout,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return False
-    combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
-    return bool(re.search(r"\btonemap\b", combined))
+    return _ffmpeg_has_feature(["-filters"], r"\btonemap\b", timeout=timeout)
 
 
 def probe_hdr_static_metadata(
@@ -3895,6 +3818,10 @@ def _read_wav_duration_seconds(path: Path) -> float | None:
             return wf.getnframes() / float(sr)
     except (OSError, wave.Error, EOFError):
         return None
+
+
+MAX_GEMINI_TTS_RESPONSE_BYTES = 32 * 1024 * 1024
+_GEMINI_TTS_ALLOWED_PREFIX = "https://generativelanguage.googleapis.com/"
 
 
 def synthesize_gemini_tts(
@@ -3992,7 +3919,19 @@ def synthesize_gemini_tts(
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            resp_obj = json.loads(resp.read().decode("utf-8"))
+            geturl = getattr(resp, "geturl", None)
+            final_url = str(geturl() if callable(geturl) else url)
+            if not final_url.startswith(_GEMINI_TTS_ALLOWED_PREFIX):
+                raise RuntimeError(
+                    f"Unsafe Gemini TTS redirect target URL: {final_url!r}"
+                )
+            raw_body = resp.read(MAX_GEMINI_TTS_RESPONSE_BYTES + 1)
+            if len(raw_body) > MAX_GEMINI_TTS_RESPONSE_BYTES:
+                raise RuntimeError(
+                    f"Gemini TTS response exceeded maximum allowed size "
+                    f"({MAX_GEMINI_TTS_RESPONSE_BYTES} bytes)"
+                )
+            resp_obj = json.loads(raw_body.decode("utf-8"))
 
     pcm_chunks: list[bytes] = []
     for cand in (resp_obj or {}).get("candidates") or ():
@@ -4007,36 +3946,16 @@ def synthesize_gemini_tts(
         raise RuntimeError("Gemini TTS response contained no audio inlineData PCM bytes")
 
     sr_in = int(GEMINI_TTS_AUDIO_SPEC["ingest_sample_rate_hz"])
-    ch_in = int(GEMINI_TTS_AUDIO_SPEC["ingest_channels"])
-    sw_in = int(GEMINI_TTS_AUDIO_SPEC["ingest_bit_depth"]) // 8
-
     out_path.parent.mkdir(parents=True, exist_ok=True)
     master_report: dict[str, object] | None = None
     if master_48k:
         with tempfile.TemporaryDirectory(prefix="gemini_tts_") as tmp_dir_str:
-            raw_wav = wrap_gemini_tts_pcm_to_wav(
-                pcm_bytes,
-                Path(tmp_dir_str) / "raw_24k.wav",
-                sample_rate=sr_in,
-                channels=ch_in,
-                sample_width=sw_in,
-            )
+            raw_wav = _wrap_gemini_pcm_default(pcm_bytes, Path(tmp_dir_str) / "raw_24k.wav")
             master_report = master_gemini_tts_wav(
-                raw_wav,
-                out_path,
-                standard=standard,
-                output_format="wav",
-                use_soxr=use_soxr,
+                raw_wav, out_path, standard=standard, output_format="wav", use_soxr=use_soxr,
             )
     else:
-        wrap_gemini_tts_pcm_to_wav(
-            pcm_bytes,
-            out_path,
-            sample_rate=sr_in,
-            channels=ch_in,
-            sample_width=sw_in,
-            base_dir=base_dir,
-        )
+        _wrap_gemini_pcm_default(pcm_bytes, out_path, base_dir=base_dir)
 
     return {
         "out_wav": str(out_path),
@@ -4471,6 +4390,30 @@ def _measure_loudnorm_pass1(
     return cand if _is_valid_loudnorm_stats(cand) else None
 
 
+def _normalize_color_tags(
+    *,
+    input_color_space: str | None = None,
+    input_color_primaries: str | None = None,
+    input_color_transfer: str | None = None,
+) -> tuple[str, str, str]:
+    """Return normalized lowercase `(color_space, color_primaries, color_transfer)` strings."""
+    return (
+        (input_color_space or "").strip().lower(),
+        (input_color_primaries or "").strip().lower(),
+        (input_color_transfer or "").strip().lower(),
+    )
+
+
+def _extract_input_color_kwargs(v_meta: Mapping[str, object]) -> dict[str, str | None]:
+    """Extract canonical `input_color_*` keyword arguments from an ffprobe video stream dict."""
+    return {
+        "input_color_space": str(v_meta.get("color_space") or "").strip().lower() or None,
+        "input_color_primaries": str(v_meta.get("color_primaries") or "").strip().lower() or None,
+        "input_color_transfer": str(v_meta.get("color_transfer") or "").strip().lower() or None,
+        "input_color_range": str(v_meta.get("color_range") or "").strip().lower() or None,
+    }
+
+
 def _resolve_zscale_input_color(
     *,
     input_color_space: str | None = None,
@@ -4479,35 +4422,26 @@ def _resolve_zscale_input_color(
     input_color_range: str | None = None,
 ) -> tuple[str, str, str, str]:
     """Normalize probed input color tags to explicit `zscale` input parameters `(pin, tin, min, rin)`."""
-    cs = (input_color_space or "").strip().lower()
-    cp = (input_color_primaries or "").strip().lower()
-    ct = (input_color_transfer or "").strip().lower()
+    cs, cp, ct = _normalize_color_tags(
+        input_color_space=input_color_space,
+        input_color_primaries=input_color_primaries,
+        input_color_transfer=input_color_transfer,
+    )
     rin = "full" if _resolve_input_color_range(input_color_range) == "full" else "limited"
-
-    if cp == "bt2020":
-        pin = "bt2020"
-    elif cp in ("smpte432", "smpte431"):
-        pin = cp
-    else:
-        pin = "bt709"
-
+    pin = cp if cp in ("bt2020", "smpte432", "smpte431") else "bt709"
     if ct in ("smpte2084", "arib-std-b67", "bt709", "iec61966-2-1", "linear"):
         tin = ct
     elif ct == "srgb":
         tin = "iec61966-2-1"
     else:
         tin = "bt709"
-
     if cs in ("bt2020nc", "bt2020ncl"):
         min_mat = "bt2020nc"
-    elif cs == "bt709":
-        min_mat = "bt709"
-    elif cs == "gbr":
-        min_mat = "gbr"
+    elif cs in ("bt709", "gbr"):
+        min_mat = cs
     else:
         # Untagged Manim/FFmpeg YUV streams default to BT.601 matrix; rgb/gbr handled above
         min_mat = "smpte170m"
-
     return pin, tin, min_mat, rin
 
 
@@ -4540,30 +4474,15 @@ def _build_bt2100_3_zscale_filter(
         input_color_transfer=input_color_transfer,
         input_color_range=input_color_range,
     )
-    vf_parts: list[str] = []
-    if custom_vf:
-        vf_parts.append(custom_vf)
-    if input_interlaced:
-        vf_parts.append("yadif=mode=0:parity=auto:deint=1")
-
-    zscale_opts: list[str] = []
-    if width is not None and height is not None:
-        zscale_opts.extend([f"w={int(width)}", f"h={int(height)}", "f=lanczos"])
+    vf_parts: list[str] = [p for p in (custom_vf, "yadif=mode=0:parity=auto:deint=1" if input_interlaced else None) if p]
+    zscale_opts: list[str] = [f"w={int(width)}", f"h={int(height)}", "f=lanczos"] if (width is not None and height is not None) else []
     zscale_opts.extend([
-        f"pin={pin}",
-        f"tin={tin}",
-        f"min={min_mat}",
-        f"rin={rin}",
-        "p=bt2020",
-        f"t={resolved_trc}",
-        "m=bt2020nc",
-        "r=limited",
-        f"npl={int(npl)}",
+        f"pin={pin}", f"tin={tin}", f"min={min_mat}", f"rin={rin}",
+        "p=bt2020", f"t={resolved_trc}", "m=bt2020nc", "r=limited", f"npl={int(npl)}",
     ])
     vf_parts.append("zscale=" + ":".join(zscale_opts))
     if aces2_lut_path is not None:
-        lut_p = _validate_safe_path(aces2_lut_path, label="aces2_lut_path")
-        esc_lut = escape_ffmpeg_filter_path(lut_p)
+        esc_lut = escape_ffmpeg_filter_path(_validate_safe_path(aces2_lut_path, label="aces2_lut_path"))
         vf_parts.append(f"lut3d=file='{esc_lut}':interp=tetrahedral")
     if width is not None and height is not None:
         vf_parts.append("setsar=1")
@@ -4583,9 +4502,11 @@ def _is_hdr_input_color(
     input_color_transfer: str | None = None,
 ) -> bool:
     """Return True when probed input color tags indicate HDR / BT.2100 / BT.2020 content."""
-    cs = (input_color_space or "").strip().lower()
-    cp = (input_color_primaries or "").strip().lower()
-    ct = (input_color_transfer or "").strip().lower()
+    cs, cp, ct = _normalize_color_tags(
+        input_color_space=input_color_space,
+        input_color_primaries=input_color_primaries,
+        input_color_transfer=input_color_transfer,
+    )
     return (
         ct in ("smpte2084", "arib-std-b67")
         or cp == "bt2020"
@@ -4606,29 +4527,16 @@ def _build_hdr_to_bt709_tonemap_filter(
     input_interlaced: bool = False,
     custom_vf: str | None = None,
 ) -> str:
-    """Build a color-managed HDR (ITU-R BT.2100-3 PQ/HLG) -> SDR BT.709 8-bit tone-mapping chain.
-
-    Linearizes HDR input via `zscale` to float32 RGB (`gbrpf32le`), maps BT.2020 primaries to BT.709,
-    applies Hable filmic tone-mapping (`tonemap=tonemap=hable:desat=0`), scales cleanly with Lanczos,
-    and outputs limited-range BT.709 (`color_range=tv` [16..235], `yuv420p`) for reliable Facebook delivery.
-    """
+    """Build a color-managed HDR (ITU-R BT.2100-3 PQ/HLG) -> SDR BT.709 8-bit tone-mapping chain."""
     pin, tin, min_mat, rin = _resolve_zscale_input_color(
         input_color_space=input_color_space,
         input_color_primaries=input_color_primaries,
         input_color_transfer=input_color_transfer,
         input_color_range=input_color_range,
     )
-    vf_parts: list[str] = []
-    if custom_vf:
-        vf_parts.append(custom_vf)
-    if input_interlaced:
-        vf_parts.append("yadif=mode=0:parity=auto:deint=1")
-
-    out_zscale_opts: list[str] = []
-    if width is not None and height is not None:
-        out_zscale_opts.extend([f"w={int(width)}", f"h={int(height)}", "f=lanczos"])
+    vf_parts: list[str] = [p for p in (custom_vf, "yadif=mode=0:parity=auto:deint=1" if input_interlaced else None) if p]
+    out_zscale_opts: list[str] = [f"w={int(width)}", f"h={int(height)}", "f=lanczos"] if (width is not None and height is not None) else []
     out_zscale_opts.extend(["t=bt709", "m=bt709", "r=limited"])
-
     vf_parts.extend([
         f"zscale=pin={pin}:tin={tin}:min={min_mat}:rin={rin}:t=linear:npl=100",
         "format=gbrpf32le",
@@ -4667,56 +4575,38 @@ def _build_video_filter_chain(
     """Build canonical progressive video filter chain (genuine `ITU-R BT.2100-3 zscale` HDR
     conversion when `hdr=True`, optional baked ACES 2.0 `.cube` LUT via `lut3d`, color-managed
     HDR->BT.709 `tonemap` when `hdr=False` with HDR input, or limited-range BT.709 SDR)."""
+    color_kw = dict(
+        input_color_space=input_color_space,
+        input_color_primaries=input_color_primaries,
+        input_color_transfer=input_color_transfer,
+        input_color_range=input_color_range,
+    )
+    common_kw = dict(
+        width=width, height=height, fps=fps, pix_fmt=pix_fmt,
+        input_interlaced=input_interlaced, custom_vf=custom_vf, **color_kw,
+    )
     if hdr:
         return _build_bt2100_3_zscale_filter(
-            width=width,
-            height=height,
-            fps=fps,
-            pix_fmt=pix_fmt,
-            target_trc=target_color_trc,
-            npl=hdr_npl,
-            input_color_space=input_color_space,
-            input_color_primaries=input_color_primaries,
-            input_color_transfer=input_color_transfer,
-            input_color_range=input_color_range,
-            input_interlaced=input_interlaced,
-            custom_vf=custom_vf,
-            aces2_lut_path=aces2_lut_path,
+            **common_kw, target_trc=target_color_trc, npl=hdr_npl, aces2_lut_path=aces2_lut_path,
         )
     if _is_hdr_input_color(
         input_color_space=input_color_space,
         input_color_primaries=input_color_primaries,
         input_color_transfer=input_color_transfer,
     ):
-        return _build_hdr_to_bt709_tonemap_filter(
-            width=width,
-            height=height,
-            fps=fps,
-            pix_fmt=pix_fmt,
-            input_color_space=input_color_space,
-            input_color_primaries=input_color_primaries,
-            input_color_transfer=input_color_transfer,
-            input_color_range=input_color_range,
-            input_interlaced=input_interlaced,
-            custom_vf=custom_vf,
-        )
+        return _build_hdr_to_bt709_tonemap_filter(**common_kw)
     cs = (input_color_space or "").strip().lower()
     in_range = _resolve_input_color_range(input_color_range)
-    vf_parts: list[str] = []
-    if custom_vf:
-        vf_parts.append(custom_vf)
-    if input_interlaced:
-        vf_parts.append("yadif=mode=0:parity=auto:deint=1")
+    vf_parts: list[str] = [p for p in (custom_vf, "yadif=mode=0:parity=auto:deint=1" if input_interlaced else None) if p]
     if width is not None and height is not None:
         if custom_vf:
             vf_parts.append(f"scale={width}:{height}:flags=lanczos:in_range={in_range}:out_range=tv")
         elif cs == "bt709":
-            if in_range == "full":
-                vf_parts.append(
-                    f"scale={width}:{height}:flags=lanczos:in_color_matrix=bt709:in_range=full:out_color_matrix=bt709:out_range=tv"
-                )
-            else:
-                vf_parts.append(f"scale={width}:{height}:flags=lanczos")
+            vf_parts.append(
+                f"scale={width}:{height}:flags=lanczos:in_color_matrix=bt709:in_range=full:out_color_matrix=bt709:out_range=tv"
+                if in_range == "full"
+                else f"scale={width}:{height}:flags=lanczos"
+            )
         else:
             vf_parts.extend([
                 f"scale={width}:{height}:flags=lanczos:in_color_matrix=bt601:in_range={in_range}",
@@ -5228,10 +5118,9 @@ def build_encode_cmd(
         else (Fraction(fps) if fps is not None else Fraction(str(v_meta.get("r_frame_rate", "60/1"))))
     )
     gop_frames = max(1, round(eff_fps * 2))
-    cspace = str(v_meta.get("color_space", "unknown")).strip().lower()
-    cprim = str(v_meta.get("color_primaries", "") or "").strip().lower() or None
-    ctrc = str(v_meta.get("color_transfer", "") or "").strip().lower() or None
-    crange = str(v_meta.get("color_range", "") or "").strip().lower() or None
+    color_kw = _extract_input_color_kwargs(v_meta)
+    cspace = color_kw["input_color_space"] or "unknown"
+    crange = color_kw["input_color_range"]
 
     is_hdr = bool(spec.get("hdr")) if spec is not None else (codec == "hevc")
     eff_trc = (
@@ -5257,8 +5146,8 @@ def build_encode_cmd(
             fps=int(spec["fps"]) if spec is not None else None,
             pix_fmt=pix,
             input_color_space=cspace,
-            input_color_primaries=cprim,
-            input_color_transfer=ctrc,
+            input_color_primaries=color_kw["input_color_primaries"],
+            input_color_transfer=color_kw["input_color_transfer"],
             input_color_range=crange,
             custom_vf=vf,
             hdr=is_hdr,
@@ -5334,10 +5223,7 @@ def build_export_profile_two_pass_cmds(
     aces2_lut_path: str | Path | None = None,
 ) -> tuple[list[str], list[str]]:
     """Construct the `(pass1_cmd, pass2_cmd)` pair for true 2-pass VBR export."""
-    pass1_cmd = build_export_profile_cmd(
-        video_path,
-        out_path,
-        profile_name,
+    shared_kw = dict(
         preset=preset,
         hdr_transfer=hdr_transfer,
         input_color_space=input_color_space,
@@ -5345,36 +5231,89 @@ def build_export_profile_two_pass_cmds(
         input_color_transfer=input_color_transfer,
         input_color_range=input_color_range,
         input_interlaced=input_interlaced,
-        apply_loudnorm=False,
-        pass_num=1,
         passlogfile=passlogfile,
-        has_audio=False,
         aces2_lut_path=aces2_lut_path,
+    )
+    pass1_cmd = build_export_profile_cmd(
+        video_path, out_path, profile_name,
+        apply_loudnorm=False, pass_num=1, has_audio=False, **shared_kw,
     )
     pass2_cmd = build_export_profile_cmd(
-        video_path,
-        out_path,
-        profile_name,
-        audio_path=audio_path,
-        preset=preset,
-        hdr_transfer=hdr_transfer,
-        input_color_space=input_color_space,
-        input_color_primaries=input_color_primaries,
-        input_color_transfer=input_color_transfer,
-        input_color_range=input_color_range,
-        input_interlaced=input_interlaced,
-        apply_loudnorm=apply_loudnorm,
-        use_soxr=use_soxr,
-        measured_loudnorm=measured_loudnorm,
-        pass_num=2,
-        passlogfile=passlogfile,
-        has_audio=has_audio,
-        video_duration=video_duration,
-        loudnorm_pad_duration_s=loudnorm_pad_duration_s,
-        audio_duration=audio_duration,
-        aces2_lut_path=aces2_lut_path,
+        video_path, out_path, profile_name,
+        audio_path=audio_path, apply_loudnorm=apply_loudnorm, use_soxr=use_soxr,
+        measured_loudnorm=measured_loudnorm, pass_num=2, has_audio=has_audio,
+        video_duration=video_duration, loudnorm_pad_duration_s=loudnorm_pad_duration_s,
+        audio_duration=audio_duration, **shared_kw,
     )
     return pass1_cmd, pass2_cmd
+
+
+def _validate_profile_ffmpeg_capabilities(
+    spec: Mapping[str, object],
+    *,
+    probe_timeout: float,
+) -> None:
+    """Verify FFmpeg supports required HDR filters/encoders for an export profile."""
+    if not bool(spec.get("hdr")):
+        return
+    if not ffmpeg_supports_zscale(timeout=probe_timeout):
+        raise RuntimeError(
+            f"ITU-R BT.2100-3 HDR profile {spec['name']!r} requires FFmpeg with the `zscale` "
+            "(libzimg) filter for genuine color-managed conversion; refusing fake metadata re-tagging."
+        )
+    req_codec = str(spec.get("video_codec") or "libx265").strip().lower()
+    if req_codec == "libvvenc":
+        if not ffmpeg_supports_libvvenc(timeout=probe_timeout):
+            raise RuntimeError(
+                f"Experimental VVC (H.266) profile {spec['name']!r} requires FFmpeg with `libvvenc`; "
+                "fall back to `youtube-8k60` (libx265 H.265 / HEVC Main 10)."
+            )
+    elif not ffmpeg_supports_libx265(timeout=probe_timeout):
+        raise RuntimeError(
+            f"ITU-R BT.2100-3 HDR profile {spec['name']!r} requires FFmpeg with `libx265` "
+            "for 10-bit HEVC Main 10 encoding."
+        )
+
+
+def _probe_export_input_media(
+    video_path: Path,
+    *,
+    audio_path: Path | None,
+    probe_timeout: float,
+) -> tuple[dict[str, str | None], bool, bool]:
+    """Probe input video color tags, interlaced status, and audio presence with safe fallbacks."""
+    color_kw: dict[str, str | None] = {
+        "input_color_space": None,
+        "input_color_primaries": None,
+        "input_color_transfer": None,
+        "input_color_range": None,
+    }
+    in_interlaced = False
+    has_audio = audio_path is not None
+    try:
+        v_probe = probe_media(video_path, timeout=probe_timeout)
+        v_st = v_probe.get("video") if isinstance(v_probe.get("video"), Mapping) else {}
+        color_kw = _extract_input_color_kwargs(v_st)
+        in_interlaced = _is_interlaced_field_order(str(v_st.get("field_order") or ""))
+        if audio_path is None:
+            has_audio = v_probe.get("audio") is not None
+    except Exception:
+        try:
+            color_kw["input_color_space"] = probe_video_color_space(video_path, timeout=probe_timeout) or None
+        except Exception:
+            pass
+        try:
+            in_interlaced = _is_interlaced_field_order(
+                probe_video_field_order(video_path, timeout=probe_timeout)
+            )
+        except Exception:
+            pass
+        if audio_path is None:
+            try:
+                has_audio = probe_has_audio_stream(video_path, timeout=probe_timeout)
+            except Exception:
+                has_audio = True
+    return color_kw, in_interlaced, has_audio
 
 
 def export_for_profile(
@@ -5403,70 +5342,25 @@ def export_for_profile(
     clean silent mezzanine handling (`-an`), optional true 2-pass VBR (`two_pass=True`),
     or capped CRF-VBV."""
     spec = get_export_profile(profile_name, hdr_transfer=hdr_transfer)
-    if bool(spec.get("hdr")):
-        if not ffmpeg_supports_zscale(timeout=probe_timeout):
-            raise RuntimeError(
-                f"ITU-R BT.2100-3 HDR profile {spec['name']!r} requires FFmpeg with the `zscale` "
-                "(libzimg) filter for genuine color-managed conversion; refusing fake metadata re-tagging."
-            )
-        req_codec = str(spec.get("video_codec") or "libx265").strip().lower()
-        if req_codec == "libvvenc":
-            if not ffmpeg_supports_libvvenc(timeout=probe_timeout):
-                raise RuntimeError(
-                    f"Experimental VVC (H.266) profile {spec['name']!r} requires FFmpeg with `libvvenc`; "
-                    "fall back to `youtube-8k60` (libx265 H.265 / HEVC Main 10)."
-                )
-        elif not ffmpeg_supports_libx265(timeout=probe_timeout):
-            raise RuntimeError(
-                f"ITU-R BT.2100-3 HDR profile {spec['name']!r} requires FFmpeg with `libx265` "
-                "for 10-bit HEVC Main 10 encoding."
-            )
+    _validate_profile_ffmpeg_capabilities(spec, probe_timeout=probe_timeout)
     video_path = _validate_safe_path(video_path, label="video_path").resolve()
     out_file = _validate_safe_path(out_path, label="out_path").resolve()
     if audio_path is not None:
         audio_path = _validate_safe_path(audio_path, label="audio_path").resolve()
     out_file.parent.mkdir(parents=True, exist_ok=True)
-    in_color_space: str | None = None
-    in_color_primaries: str | None = None
-    in_color_transfer: str | None = None
-    in_color_range: str | None = None
-    in_interlaced = False
-    has_audio = audio_path is not None
-    try:
-        v_probe = probe_media(video_path, timeout=probe_timeout)
-        v_st = v_probe.get("video") if isinstance(v_probe.get("video"), Mapping) else {}
-        in_color_space = str(v_st.get("color_space") or "").strip().lower() or None
-        in_color_primaries = str(v_st.get("color_primaries") or "").strip().lower() or None
-        in_color_transfer = str(v_st.get("color_transfer") or "").strip().lower() or None
-        in_color_range = str(v_st.get("color_range") or "").strip().lower() or None
-        in_interlaced = _is_interlaced_field_order(str(v_st.get("field_order") or ""))
-        if audio_path is None:
-            has_audio = v_probe.get("audio") is not None
-    except Exception:
-        try:
-            in_color_space = probe_video_color_space(video_path, timeout=probe_timeout) or None
-        except Exception:
-            in_color_space = None
-        try:
-            in_interlaced = _is_interlaced_field_order(
-                probe_video_field_order(video_path, timeout=probe_timeout)
-            )
-        except Exception:
-            in_interlaced = False
-        if audio_path is None:
-            try:
-                has_audio = probe_has_audio_stream(video_path, timeout=probe_timeout)
-            except Exception:
-                has_audio = True
 
+    color_kw, in_interlaced, has_audio = _probe_export_input_media(
+        video_path, audio_path=audio_path, probe_timeout=probe_timeout,
+    )
     if not bool(spec.get("hdr")) and _is_hdr_input_color(
-        input_color_space=in_color_space,
-        input_color_primaries=in_color_primaries,
-        input_color_transfer=in_color_transfer,
+        input_color_space=color_kw["input_color_space"],
+        input_color_primaries=color_kw["input_color_primaries"],
+        input_color_transfer=color_kw["input_color_transfer"],
     ):
         if not ffmpeg_supports_zscale(timeout=probe_timeout) or not ffmpeg_supports_tonemap(timeout=probe_timeout):
             raise RuntimeError(
-                f"SDR BT.709 profile {spec['name']!r} received HDR input ({in_color_space}/{in_color_primaries}/{in_color_transfer}) "
+                f"SDR BT.709 profile {spec['name']!r} received HDR input "
+                f"({color_kw['input_color_space']}/{color_kw['input_color_primaries']}/{color_kw['input_color_transfer']}) "
                 "and requires FFmpeg with `zscale` and `tonemap` for color-managed HDR-to-SDR tone-mapping."
             )
 
@@ -5477,37 +5371,20 @@ def export_for_profile(
     try:
         if has_audio and eff_audio_path is not None:
             a_p = Path(eff_audio_path)
-            is_wav_container = _is_riff_wav_file(a_p)
-            is_raw_pcm = (bool(voice_pcm) or a_p.suffix.lower() in {".pcm", ".raw"}) and not is_wav_container
+            is_raw_pcm = (bool(voice_pcm) or a_p.suffix.lower() in {".pcm", ".raw"}) and not _is_riff_wav_file(a_p)
             if tts_mastering or is_raw_pcm:
                 tmp_tts_dir = tempfile.TemporaryDirectory(prefix="export_tts_")
                 if tts_mastering:
                     mastered_wav = Path(tmp_tts_dir.name) / "tts_mastered.wav"
                     master_gemini_tts_wav(
-                        a_p,
-                        mastered_wav,
-                        profile_name=str(spec["name"]),
+                        a_p, mastered_wav, profile_name=str(spec["name"]),
                         standard=str(spec.get("loudness_standard") or "youtube"),
-                        output_format="wav",
-                        use_soxr=use_soxr,
-                        timeout=timeout,
+                        output_format="wav", use_soxr=use_soxr, timeout=timeout,
                     )
-                    eff_audio_path = mastered_wav
-                    # Audio is already mastered via two-pass EBU R128 loudnorm (-14.0 LUFS / -1.0 dBTP);
-                    # disable redundant loudness normalization in the subsequent video export step.
-                    eff_apply_loudnorm = False
-                    eff_measured = None
+                    eff_audio_path, eff_apply_loudnorm, eff_measured = mastered_wav, False, None
                 else:
-                    eff_audio_path = wrap_gemini_tts_pcm_to_wav(
-                        a_p,
-                        Path(tmp_tts_dir.name) / "tts_24k.wav",
-                        sample_rate=int(GEMINI_TTS_AUDIO_SPEC["ingest_sample_rate_hz"]),
-                        channels=int(GEMINI_TTS_AUDIO_SPEC["ingest_channels"]),
-                        sample_width=int(GEMINI_TTS_AUDIO_SPEC["ingest_bit_depth"]) // 8,
-                    )
+                    eff_audio_path = _wrap_gemini_pcm_default(a_p, Path(tmp_tts_dir.name) / "tts_24k.wav")
 
-        # Probe exact video stream duration (not just container format duration) so an
-        # overlong embedded audio track cannot cause 2.02s A/V drift.
         eff_video_dur = video_duration
         if eff_video_dur is None:
             try:
@@ -5519,108 +5396,61 @@ def export_for_profile(
         eff_audio_dur: float | None = None
         if has_audio:
             audio_src_p = Path(eff_audio_path) if eff_audio_path is not None else Path(video_path)
-            eff_audio_dur = _probe_audio_duration_safe(audio_src_p, timeout=probe_timeout)
-            if eff_audio_dur is None:
-                eff_audio_dur = eff_video_dur
+            eff_audio_dur = _probe_audio_duration_safe(audio_src_p, timeout=probe_timeout) or eff_video_dur
 
         short_pad_s = (
             LOUDNORM_SHORT_CLIP_PAD_S
             if (eff_audio_dur is not None and eff_audio_dur < MIN_LOUDNORM_DURATION_S)
             else None
         )
-
         if has_audio and eff_apply_loudnorm and eff_measured is None:
             audio_src = eff_audio_path if eff_audio_path is not None else video_path
             try:
                 eff_measured = _measure_loudnorm_pass1(
-                    audio_src,
-                    target_lufs=float(spec["loudness_lufs"]),
+                    audio_src, target_lufs=float(spec["loudness_lufs"]),
                     true_peak_dbtp=float(spec["true_peak_dbtp"]),
-                    pad_duration_s=short_pad_s,
-                    timeout=timeout,
+                    pad_duration_s=short_pad_s, timeout=timeout,
                 )
                 if eff_measured is None and short_pad_s is None and eff_audio_dur is not None:
                     short_pad_s = LOUDNORM_SHORT_CLIP_PAD_S
                     eff_measured = _measure_loudnorm_pass1(
-                        audio_src,
-                        target_lufs=float(spec["loudness_lufs"]),
+                        audio_src, target_lufs=float(spec["loudness_lufs"]),
                         true_peak_dbtp=float(spec["true_peak_dbtp"]),
-                        pad_duration_s=short_pad_s,
-                        timeout=timeout,
+                        pad_duration_s=short_pad_s, timeout=timeout,
                     )
             except TypeError:
                 eff_measured = None
 
+        cmd_kwargs = dict(
+            audio_path=eff_audio_path,
+            preset=preset,
+            hdr_transfer=hdr_transfer,
+            input_interlaced=in_interlaced,
+            apply_loudnorm=eff_apply_loudnorm,
+            use_soxr=use_soxr,
+            measured_loudnorm=eff_measured,
+            has_audio=has_audio,
+            video_duration=eff_video_dur,
+            loudnorm_pad_duration_s=short_pad_s if eff_measured is not None else None,
+            audio_duration=eff_audio_dur,
+            aces2_lut_path=aces2_lut_path,
+            **color_kw,
+        )
         if two_pass:
             with tempfile.TemporaryDirectory(prefix="ffmpeg_2pass_") as tmp_dir:
                 passlog = Path(tmp_dir) / ("x265_2pass" if bool(spec.get("hdr")) else "x264_2pass")
-                pass1_cmd, pass2_cmd = build_export_profile_two_pass_cmds(
-                    video_path,
-                    out_file,
-                    profile_name,
-                    passlogfile=passlog,
-                    audio_path=eff_audio_path,
-                    preset=preset,
-                    hdr_transfer=hdr_transfer,
-                    input_color_space=in_color_space,
-                    input_color_primaries=in_color_primaries,
-                    input_color_transfer=in_color_transfer,
-                    input_color_range=in_color_range,
-                    input_interlaced=in_interlaced,
-                    apply_loudnorm=eff_apply_loudnorm,
-                    use_soxr=use_soxr,
-                    measured_loudnorm=eff_measured,
-                    has_audio=has_audio,
-                    video_duration=eff_video_dur,
-                    loudnorm_pad_duration_s=short_pad_s if eff_measured is not None else None,
-                    audio_duration=eff_audio_dur,
-                    aces2_lut_path=aces2_lut_path,
+                cmds = build_export_profile_two_pass_cmds(
+                    video_path, out_file, profile_name, passlogfile=passlog, **cmd_kwargs,
                 )
-                run_subprocess(pass1_cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
-                run_subprocess(pass2_cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
+                for cmd in cmds:
+                    run_subprocess(cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
         else:
-            cmd = build_export_profile_cmd(
-                video_path,
-                out_file,
-                profile_name,
-                audio_path=eff_audio_path,
-                preset=preset,
-                crf=crf,
-                hdr_transfer=hdr_transfer,
-                input_color_space=in_color_space,
-                input_color_primaries=in_color_primaries,
-                input_color_transfer=in_color_transfer,
-                input_color_range=in_color_range,
-                input_interlaced=in_interlaced,
-                apply_loudnorm=eff_apply_loudnorm,
-                use_soxr=use_soxr,
-                measured_loudnorm=eff_measured,
-                has_audio=has_audio,
-                video_duration=eff_video_dur,
-                loudnorm_pad_duration_s=short_pad_s if eff_measured is not None else None,
-                audio_duration=eff_audio_dur,
-                aces2_lut_path=aces2_lut_path,
-            )
+            cmd = build_export_profile_cmd(video_path, out_file, profile_name, crf=crf, **cmd_kwargs)
             run_subprocess(cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
     finally:
         if tmp_tts_dir is not None:
             tmp_tts_dir.cleanup()
     return out_file
-
-
-def _parse_loudnorm_float(value: object) -> float | None:
-    """Safely parse a loudnorm JSON numeric field, handling `-inf`/`inf`/`nan`/`N/A`/None without raising."""
-    if value is None or isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        return float(value)
-    text = str(value).strip().lower()
-    if not text or text in {"n/a", "na", "none", "null"}:
-        return None
-    try:
-        return float(text)
-    except ValueError:
-        return None
 
 
 # Re-export canonical loudness measurement from pipeline.qc_core (no duplicate top-level def)
@@ -5980,7 +5810,7 @@ __all__ = [
     "EXCLUDED_DELIVERY_STANDARDS", "OPTIMAL_MASTERING_STACK",
     "EXPORT_PROFILES",
     "EXPORT_PROFILE_ALIASES",
-    "GEMINI_TTS_AUDIO_SPEC",
+    "GEMINI_TTS_AUDIO_SPEC", "MAX_GEMINI_TTS_RESPONSE_BYTES",
     "DEFAULT_FFPROBE_TIMEOUT", "DEFAULT_FFMPEG_TIMEOUT",
     "DEFAULT_FINALIZE_TIMEOUT", "DEFAULT_PACKAGE_TIMEOUT",
     "DUBBING_STEM_SAMPLE_RATE", "DUBBING_STEM_BIT_DEPTH", "DUBBING_STEM_CHANNELS",
