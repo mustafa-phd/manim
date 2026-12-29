@@ -178,11 +178,14 @@ _APPROVED_PHRASE_RE = re.compile(
 )
 _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 
-# Strict remote photo resolution, streaming size cap & Content-Type gates (native 4K minimum)
+# Strict remote photo resolution, streaming size cap & Content-Type gates
 MIN_REMOTE_WIDTH = 3840
 MIN_REMOTE_HEIGHT = 2160
+# Native 4K manifest floor (matching Wave 31B authentic 4K+ manifest) & strict 8K target
 MIN_MANIFEST_NATIVE_WIDTH = 3840
 MIN_MANIFEST_NATIVE_HEIGHT = 2160
+STRICT_8K_NATIVE_WIDTH = 7680
+STRICT_8K_NATIVE_HEIGHT = 4320
 MIN_REMOTE_ASPECT = 1.25
 MAX_IMAGE_BYTES = 25 * 1024 * 1024  # 25 MiB streaming cap to prevent OOM
 MAX_REMOTE_IMAGE_BYTES = MAX_IMAGE_BYTES
@@ -6014,10 +6017,8 @@ def _hydrate_single_entry(
     ):
         return norm_rel, "invalid_url", f"Disallowed or invalid URL: {src_url!r}"
 
-    src_w = int(rec.get("source_width") or MIN_MANIFEST_NATIVE_WIDTH)
-    src_h = int(rec.get("source_height") or MIN_MANIFEST_NATIVE_HEIGHT)
-    min_w = min(MIN_MANIFEST_NATIVE_WIDTH, max(1600, src_w))
-    min_h = min(MIN_MANIFEST_NATIVE_HEIGHT, max(900, src_h))
+    min_w = MIN_MANIFEST_NATIVE_WIDTH
+    min_h = MIN_MANIFEST_NATIVE_HEIGHT
     try:
         download_verified_image(
             src_url,

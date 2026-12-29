@@ -214,12 +214,12 @@ def test_media_manifest_hardened_validation_and_portraits(tmp_path: Path):
             "context_ar": "خدمات كوكل وبغداد ليلاً",
             "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Baghdad_clean.jpg",
             "attribution": "Wikimedia Commons (CC BY-SA 4.0)",
-            "source_width": 3840,
-            "source_height": 2160,
-            "width": 3840,
-            "height": 2160,
+            "source_width": 7680,
+            "source_height": 4320,
+            "width": 7680,
+            "height": 4320,
             "is_4k": True,
-            "is_8k": False,
+            "is_8k": True,
         }
         entry.update(overrides)
         return entry
@@ -230,7 +230,7 @@ def test_media_manifest_hardened_validation_and_portraits(tmp_path: Path):
         mpath.write_text(json.dumps(entries, ensure_ascii=False), encoding="utf-8")
         return qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path)
 
-    # 1. Valid manifest (with empty PORTRAIT_REGISTRY skipped cleanly) passes
+    # 1. Valid native 8K manifest (with empty PORTRAIT_REGISTRY skipped cleanly) passes
     ok_res = _run_manifest([
         _base_entry(),
         _base_entry(
@@ -244,15 +244,15 @@ def test_media_manifest_hardened_validation_and_portraits(tmp_path: Path):
     ])
     assert ok_res["ok"] is True, ok_res["violations"]
 
-    # 2. False is_8k and contradictory is_4k flags rejected
+    # 2. Sub-4K, false is_8k, and contradictory is_4k flags rejected
     bad_8k = _run_manifest([_base_entry(source_width=3840, source_height=2160, is_4k=True, is_8k=True)])
     assert bad_8k["ok"] is False and any("is_8k" in v for v in bad_8k["violations"])
 
     bad_contra = _run_manifest([_base_entry(source_width=7680, source_height=4320, is_4k=False, is_8k=True)])
     assert bad_contra["ok"] is False and any("contradictory" in v for v in bad_contra["violations"])
 
-    bad_4k = _run_manifest([_base_entry(source_width=1920, source_height=1080, is_4k=True, is_8k=False)])
-    assert bad_4k["ok"] is False and any("is_4k" in v for v in bad_4k["violations"])
+    bad_sub4k = _run_manifest([_base_entry(source_width=1920, source_height=1080, is_4k=False, is_8k=False)])
+    assert bad_sub4k["ok"] is False and any("3840x2160" in v for v in bad_sub4k["violations"])
 
     # 3. Pixel cap (> 64 MP) and byte cap (> 25 MiB recorded + on-disk) rejected
     bad_px = _run_manifest([_base_entry(source_width=10000, source_height=7000)])
@@ -973,11 +973,12 @@ def test_wave32a_manifest_provenance_and_rendered_ocr_qc(tmp_path: Path, monkeyp
                     "source_category": "real_photo",
                     "source_domain": "upload.wikimedia.org",
                     "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Clean.jpg",
-                    "width": 3840,
-                    "height": 2160,
-                    "source_width": 3840,
-                    "source_height": 2160,
+                    "width": 7680,
+                    "height": 4320,
+                    "source_width": 7680,
+                    "source_height": 4320,
                     "is_4k": True,
+                    "is_8k": True,
                     "visual_verified": True,
                     "content_sha256": ok_sha,
                     "subject_tag": "baghdad_architecture",
@@ -1828,7 +1829,7 @@ def test_wave_a4a_editorial_bidi_gate_git_freshness_and_skip_parsing(tmp_path: P
     os.utime(shot_p, (1_700_005_000, 1_700_005_000))
     stale_git = qc_local.check_clip_freshness(episode_dir=git_ep, repo_root=git_repo, strict=True)
     assert stale_git["ok"] is False and stale_git["source"] == "git_log"
-    assert any("git commit is newer than clips/" in v for v in stale_git["violations"])
+    assert any("git commit is newer than ch01_S01.png" in v for v in stale_git["violations"])
 
 
 def test_wave_1a_security_ttml_dtd_and_gemini_tts_model_validation(tmp_path: Path):
@@ -2092,6 +2093,153 @@ def test_wave3c_hardened_audit_portraits_and_delivery_diversity_gate(tmp_path: P
     assert delivery["checks"]["shot_photo_diversity"]["ok"] is True
     assert delivery["checks"]["shot_photo_diversity"]["unique_photo_diversity_ratio"] >= 0.95
     assert delivery["checks"]["shot_photo_diversity"]["cross_chapter_reuse_count"] == 0
+
+
+def test_wave4c_per_clip_freshness_isolation_8k_floor_and_visual_ast_guards(tmp_path: Path):
+    """Wave 4C: per-clip/per-chapter freshness isolation, strict 8K floor, and visual/AST regression guards."""
+    import json
+    import os
+    import struct
+    from pipeline import media_selector
+
+    # 1. Native 4K floor + strict 8K truthfulness in both qc_local and media_selector
+    assert qc_local.MIN_MANIFEST_NATIVE_WIDTH == 3840
+    assert qc_local.MIN_MANIFEST_NATIVE_HEIGHT == 2160
+    assert qc_local.STRICT_8K_NATIVE_WIDTH == 7680
+    assert qc_local.STRICT_8K_NATIVE_HEIGHT == 4320
+    assert media_selector.MIN_MANIFEST_NATIVE_WIDTH == 3840
+    assert media_selector.MIN_MANIFEST_NATIVE_HEIGHT == 2160
+    assert media_selector.STRICT_8K_NATIVE_WIDTH == 7680
+    assert media_selector.STRICT_8K_NATIVE_HEIGHT == 4320
+
+    sub8k_manifest = tmp_path / "sub8k_manifest.json"
+    sub8k_manifest.write_text(
+        json.dumps([{
+            "path": "ch01/four_k_only.jpg",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/FourK.jpg",
+            "source_width": 3840,
+            "source_height": 2160,
+            "width": 7680,
+            "height": 4320,
+            "is_4k": True,
+            "is_8k": True,
+            "screening_passed": True,
+            "visual_verified": True,
+        }]),
+        encoding="utf-8",
+    )
+    res_sub8k = qc_local.check_media_manifest_native_resolution(manifest_path=sub8k_manifest, repo_root=tmp_path)
+    assert res_sub8k["ok"] is False
+    assert any("7680x4320" in v for v in res_sub8k["violations"])
+
+    # 2. Multi-chapter & sibling-clip freshness isolation (default strict=True)
+    git_repo = tmp_path / "wave4c_git_repo"
+    git_ep = git_repo / "videos" / "demo"
+    (git_ep / "clips").mkdir(parents=True)
+    (git_ep / "chapters").mkdir(parents=True)
+    (git_repo / "components").mkdir(parents=True)
+
+    ihdr = struct.pack(">IIBBBBB", 1280, 720, 8, 2, 0, 0, 0)
+    png_bytes = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + b"\x00\x00\x00\x00"
+
+    c1a = git_ep / "clips" / "ch01_S01Alpha.png"
+    c1b = git_ep / "clips" / "ch01_S02Beta.png"
+    c2a = git_ep / "clips" / "ch02_S09Gamma.png"
+    for p in (c1a, c1b, c2a):
+        p.write_bytes(png_bytes)
+
+    ch1 = git_ep / "chapters" / "shots01_alpha.py"
+    ch2 = git_ep / "chapters" / "shots02_gamma.py"
+    comp = git_repo / "components" / "shot_helpers.py"
+    ch1.write_text("class S01Alpha: pass\nclass S02Beta: pass\n", encoding="utf-8")
+    ch2.write_text("class S09Gamma: pass\n", encoding="utf-8")
+    comp.write_text("X = 1\n", encoding="utf-8")
+
+    git_env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "Wave4C Test",
+        "GIT_AUTHOR_EMAIL": "wave4c@example.test",
+        "GIT_COMMITTER_NAME": "Wave4C Test",
+        "GIT_COMMITTER_EMAIL": "wave4c@example.test",
+    }
+
+    def _commit(msg: str, ts: int):
+        subprocess.run(["git", "add", "."], cwd=str(git_repo), check=True, timeout=15)
+        subprocess.run(
+            ["git", "commit", "-q", "-m", msg],
+            cwd=str(git_repo),
+            env={**git_env, "GIT_AUTHOR_DATE": f"{ts} +0000", "GIT_COMMITTER_DATE": f"{ts} +0000"},
+            check=True,
+            timeout=15,
+        )
+
+    subprocess.run(["git", "init", "-q"], cwd=str(git_repo), check=True, timeout=15)
+    _commit("initial baseline", 1700000000)
+
+    # All fresh initially (default strict=True)
+    r0 = qc_local.check_clip_freshness(episode_dir=git_ep, repo_root=git_repo)
+    assert r0["ok"] is True and r0["status"] == "PASS" and r0["stale_clips"] == []
+
+    # Update BOTH ch01 and ch02, but only re-render ch01_S01Alpha.png!
+    ch1.write_text("class S01Alpha:\n    v = 2\nclass S02Beta:\n    v = 2\n", encoding="utf-8")
+    ch2.write_text("class S09Gamma:\n    v = 2\n", encoding="utf-8")
+    _commit("edit ch01 and ch02", 1700003600)
+
+    c1a.write_bytes(png_bytes + b"\x01")
+    _commit("re-render only ch01_S01Alpha", 1700007200)
+
+    # Re-rendering ch01_S01Alpha MUST NOT mask sibling ch01_S02Beta or cross-chapter ch02_S09Gamma
+    r1 = qc_local.check_clip_freshness(episode_dir=git_ep, repo_root=git_repo)
+    assert r1["ok"] is False and r1["status"] == "FAIL"
+    assert "ch01_S01Alpha.png" not in r1["stale_clips"]
+    assert "ch01_S02Beta.png" in r1["stale_clips"]
+    assert "ch02_S09Gamma.png" in r1["stale_clips"]
+    assert "S02Beta" in r1["stale_shot_names"] and "S09Gamma" in r1["stale_shot_names"]
+    assert "ch01_S02Beta.png" in r1["stale_shots"] and "ch02_S09Gamma.png" in r1["stale_shots"]
+
+    # check_clips_and_covers fails when any clip is stale
+    cc_stale = qc_local.check_clips_and_covers(episode_dir=git_ep, repo_root=git_repo)
+    assert cc_stale["ok"] is False
+    assert any("ch02_S09Gamma.png" in v for v in cc_stale["violations"])
+
+    # Updating shared components/shot_helpers.py flags ALL older clips (even ch01_S01Alpha)
+    comp.write_text("X = 2\n", encoding="utf-8")
+    _commit("update shared component", 1700010800)
+    r2 = qc_local.check_clip_freshness(episode_dir=git_ep, repo_root=git_repo)
+    assert r2["ok"] is False
+    assert set(r2["stale_clips"]) == {"ch01_S01Alpha.png", "ch01_S02Beta.png", "ch02_S09Gamma.png"}
+
+    # 3. Visual & AST regression guards: %B-%A inversion, '% ؟', bar clamp max(0.08, ...), and 10% safe margins
+    syn_ep = tmp_path / "wave4c_guards_ep"
+    (syn_ep / "chapters").mkdir(parents=True)
+    (syn_ep / "chapters" / "shots01_guards.py").write_text(
+        'class S01Bad(ShotScene):\n'
+        '    INV = "هامش %20-%10 سنوياً"\n'
+        '    Q = "نسبة % ؟ غير محددة"\n'
+        'def _deduction_split_bar(fee_frac):\n'
+        '    ratio = max(0.08, min(1.0, float(fee_frac)))\n'
+        '    return ratio\n',
+        encoding="utf-8",
+    )
+    ast_bad = qc_local.audit_static_scene_and_rtl_ast(episode_dir=syn_ep, repo_root=tmp_path)
+    assert ast_bad["ok"] is False
+    ast_joined = "\n".join(ast_bad["violations"])
+    assert "inverted compound percentage range" in ast_joined
+    assert "% ؟" in ast_joined
+    assert "proportional bar minimum-clamp floor" in ast_joined
+
+    ed_bad = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ep, repo_root=tmp_path)
+    assert ed_bad["ok"] is False
+    ed_joined = "\n".join(ed_bad["violations"])
+    assert "inverted compound percentage range" in ed_joined
+    assert "% ؟" in ed_joined
+
+    # Exact 10% safe-margin enforcement (x in [-5.69, +5.69], y in [-3.20, +3.20])
+    assert qc_local.check_safe_margin_bounds(-5.69, 5.69, -3.20, 3.20)["ok"] is True
+    out_x = qc_local.check_safe_margin_bounds(-5.80, 5.60, -3.10, 3.10, label="card")
+    assert out_x["ok"] is False and any("left edge" in v for v in out_x["violations"])
+    out_y = qc_local.check_safe_margin_bounds(-5.00, 5.00, -3.35, 3.30, label="card")
+    assert out_y["ok"] is False and any("bottom edge" in v for v in out_y["violations"]) and any("top edge" in v for v in out_y["violations"])
 
 
 def test_wave31c_formal_portraits_qc_and_single_line_bar_labels(tmp_path: Path):
@@ -2740,7 +2888,6 @@ def test_channel_branding_negative_injections_and_headless_safety(tmp_path: Path
 
     # 5. CLI --qc returns non-zero on non-compliant directory
     assert brand_assets.main(["--brand-dir", str(tmp_path), "--qc", "--json"]) == 1
-
 
 
 

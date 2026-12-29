@@ -209,7 +209,7 @@ class S102GtmiRecall(ShotScene):
             row_buff=0.16,
             label_size=38,
         )
-        body = rtl_row(g_mob, divider, pillars, buff=0.52)
+        body = rtl_row(g_mob, divider, pillars, buff=0.38)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -600,7 +600,7 @@ class S106CoreAndTotal(ShotScene):
             row_buff=0.16,
             label_size=38,
         )
-        body = rtl_row(g_mob, divider, chart, buff=0.52)
+        body = rtl_row(g_mob, divider, chart, buff=0.38)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,

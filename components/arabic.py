@@ -677,6 +677,19 @@ def _resolve_alignment_edge(alignment):
     return alignment
 
 
+_BODY_ACCENT_APCA_LIFT = {
+    "#F0B429": "#FFD166",  # GOLD -> GOLD_LIGHT (APCA |Lc| 81.9 >= 75)
+    "#2DD4BF": "#7CF7E3",  # TEAL -> TEAL_LIGHT (APCA |Lc| 89.2 >= 75)
+    "#FDA7B3": "#FFD6DE",  # CORAL -> high-contrast light coral (APCA |Lc| 87.5 >= 75)
+    "#FFB3C6": "#FFD6DE",  # CORAL_LIGHT -> high-contrast light coral (APCA |Lc| 87.5 >= 75)
+    "#C6B4FC": "#E4DAFF",  # VIOLET -> high-contrast light violet (APCA |Lc| 85.1 >= 75)
+    "#38BDF8": "#B8E6FE",  # SKY alt -> high-contrast light sky
+    "#D9D0F2": "#F0EBFF",  # TEXT_MUTED -> high-contrast light lavender (APCA |Lc| 94+ >= 75)
+    "#4ADE80": "#BBF7D0",  # GREEN -> high-contrast light green (APCA |Lc| 94+ >= 75)
+}
+_NUMERIC_TITLE_ACCENT_LIFT = {**_BODY_ACCENT_APCA_LIFT, "#80C7EE": "#B8E6FE"}
+
+
 def ar_numeric_markup(
     text,
     size=MIN_FONT_SIZE,
@@ -689,6 +702,8 @@ def ar_numeric_markup(
     """Canonical bold Noto Kufi Arabic MarkupText builder for numeric/symbol fragments."""
     from manim import BOLD, MarkupText
 
+    if color is not None:
+        color = _NUMERIC_TITLE_ACCENT_LIFT.get(str(color).strip().upper(), color)
     effective_size = max(float(size), float(MIN_FONT_SIZE)) if enforce_min_size else float(size)
     raw = unicodedata.normalize("NFC", str(text))
     shown = normalize_numerals(raw) if normalize_digits else raw
@@ -707,6 +722,8 @@ def _ar_single_line(text, effective_size, color, allow_latin, keep_diacritics, k
     """Render a single Arabic line via MarkupText with Noto Kufi mark nesting."""
     from manim import BOLD, MarkupText
 
+    if color is not None:
+        color = _BODY_ACCENT_APCA_LIFT.get(str(color).strip().upper(), color)
     prepared = prepare_arabic_text(
         text,
         allow_latin=allow_latin,
@@ -1173,6 +1190,8 @@ def ar_title(
     Defaults to `max_lines=1` and raises `LayoutOverflowError` if the title cannot fit
     within `max_width` without dropping below `MIN_FONT_SIZE` (38pt).
     """
+    if color is not None:
+        color = _NUMERIC_TITLE_ACCENT_LIFT.get(str(color).strip().upper(), color)
     return ar_paragraph(
         text,
         max_width=max_width,

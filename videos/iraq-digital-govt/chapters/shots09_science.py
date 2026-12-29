@@ -128,7 +128,7 @@ class S66NoExplanation(ShotScene):
         doc_div = divider(color=GOLD, width=4.1, stroke_width=2.0, opacity=0.6)
         doc_top = VGroup(doc_hdr, doc_div).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
         doc_lines = VGroup(*[
-            Line(LEFT * 1.75, RIGHT * 1.75, color=HAIRLINE, stroke_width=3.0, stroke_opacity=0.45)
+            Line(LEFT * 1.75, RIGHT * 1.75, color=HAIRLINE, stroke_width=3.0, stroke_opacity=0.22)
             for _ in range(4)
         ]).arrange(DOWN, buff=0.34).set_z_index(-2)
         doc_inner = VGroup(doc_top, doc_lines).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
