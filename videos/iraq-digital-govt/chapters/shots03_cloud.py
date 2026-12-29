@@ -369,73 +369,89 @@ class S18CloudPromise(ShotScene):
         iraq_glow = iraq.copy().set_fill(opacity=0).set_stroke(violet_c, width=12, opacity=0.28)
         iraq_group = VGroup(iraq_glow, iraq)
 
-        # High-contrast sovereign server hub beacons inside indigo Iraq (WCAG >= 6.8:1 / APCA >= 70)
-        hub_core = Circle(radius=0.14, color=C.CREAM, fill_color=gold_c, fill_opacity=1.0, stroke_width=2.4)
-        hub_ring = Circle(radius=0.32, color=gold_c, fill_color=gold_c, fill_opacity=0.22, stroke_width=2.6)
-        center_node = VGroup(hub_ring, hub_core)
+        # High-contrast sovereign server hub beacons placed at accurate real-world
+        # Iraq city coordinates relative to iraq_map_mob's bounding box:
+        #   - Erbil (أربيل): northern Iraq / Kurdistan (36.19°N, 44.01°E)
+        #   - Baghdad (بغداد): central Iraq (33.32°N, 44.37°E)
+        #   - Basra (البصرة): far southeastern Iraq near Shatt al-Arab (30.51°N, 47.78°E)
+        def _iraq_pt(u: float, v: float):
+            return (
+                RIGHT * (iraq.get_left()[0] + u * iraq.width)
+                + UP * (iraq.get_bottom()[1] + v * iraq.height)
+            )
 
-        north_ring = Circle(radius=0.18, color=sky_c, fill_color=sky_c, fill_opacity=0.18, stroke_width=2.0)
-        north_dot = Dot(radius=0.095, color=gold_c, fill_opacity=1.0)
-        north_node = VGroup(north_ring, north_dot).next_to(center_node, UP + LEFT * 0.30, buff=0.52)
+        baghdad_pt = _iraq_pt(0.55, 0.50)
+        erbil_pt = _iraq_pt(0.55, 0.81)
+        basra_pt = _iraq_pt(0.83, 0.19)
 
-        south_ring = Circle(radius=0.18, color=sky_c, fill_color=sky_c, fill_opacity=0.18, stroke_width=2.0)
-        south_dot = Dot(radius=0.095, color=gold_c, fill_opacity=1.0)
-        south_node = VGroup(south_ring, south_dot).next_to(center_node, DOWN + RIGHT * 0.42, buff=0.52)
-
-        server_nodes = VGroup(center_node, north_node, south_node)
-
-        # 4 crisp incoming data-packet streams converging into Iraq's borders (tightly inside safe zone)
-        s_top_l = Arrow(
-            iraq.get_top() + LEFT * 0.92 + UP * 0.08,
-            north_node.get_center(),
-            color=sky_c,
-            buff=0.20,
-            stroke_width=3.6,
-            max_tip_length_to_length_ratio=0.22,
+        hub_core = Circle(
+            radius=0.14, arc_center=baghdad_pt, color=C.CREAM, fill_color=gold_c, fill_opacity=1.0, stroke_width=2.4
         )
+        hub_ring = Circle(
+            radius=0.32, arc_center=baghdad_pt, color=gold_c, fill_color=gold_c, fill_opacity=0.22, stroke_width=2.6
+        )
+        baghdad_node = VGroup(hub_ring, hub_core)
+
+        erbil_ring = Circle(
+            radius=0.18, arc_center=erbil_pt, color=sky_c, fill_color=sky_c, fill_opacity=0.18, stroke_width=2.0
+        )
+        erbil_dot = Dot(point=erbil_pt, radius=0.095, color=gold_c, fill_opacity=1.0)
+        erbil_node = VGroup(erbil_ring, erbil_dot)
+
+        basra_ring = Circle(
+            radius=0.18, arc_center=basra_pt, color=sky_c, fill_color=sky_c, fill_opacity=0.18, stroke_width=2.0
+        )
+        basra_dot = Dot(point=basra_pt, radius=0.095, color=gold_c, fill_opacity=1.0)
+        basra_node = VGroup(basra_ring, basra_dot)
+
+        server_nodes = VGroup(baghdad_node, erbil_node, basra_node)
+
+        # 3 crisp incoming data-packet streams converging into Erbil, Baghdad, and Basra
+        # with unified gold arrow color (tightly inside safe zone)
         s_top_r = Arrow(
-            iraq.get_top() + RIGHT * 0.86 + UP * 0.08,
-            north_node.get_center(),
+            iraq.get_top() + RIGHT * 0.92 + UP * 0.08,
+            erbil_node.get_center(),
             color=gold_c,
-            buff=0.20,
+            buff=0.22,
             stroke_width=3.6,
             max_tip_length_to_length_ratio=0.22,
         )
         s_mid_l = Arrow(
             iraq.get_left() + LEFT * 0.36,
-            center_node.get_center(),
+            baghdad_node.get_center(),
             color=gold_c,
             buff=0.34,
             stroke_width=3.8,
             max_tip_length_to_length_ratio=0.18,
         )
         s_bot_l = Arrow(
-            iraq.get_bottom() + LEFT * 0.92 + UP * 0.08,
-            south_node.get_center(),
-            color=sky_c,
-            buff=0.20,
+            iraq.get_bottom() + LEFT * 0.45 + UP * 0.12,
+            basra_node.get_center(),
+            color=gold_c,
+            buff=0.22,
             stroke_width=3.6,
             max_tip_length_to_length_ratio=0.20,
         )
-        streams = VGroup(s_top_l, s_top_r, s_mid_l, s_bot_l)
+        streams = VGroup(s_top_r, s_mid_l, s_bot_l)
 
         map_stage = VGroup(iraq_group, streams, server_nodes)
         inside = _ch03_primary_lbl("داخل العراق", max_width=5.10, color=C.GOLD_LIGHT, size=60, alignment="CENTER")
         map_col = VGroup(map_stage, inside).arrange(DOWN, buff=0.18)
 
         # Clean vertical divider separating Primary (RIGHT) and Secondary (LEFT)
-        divider = _vertical_divider(3.85, color=C.VIOLET, opacity=0.40)
+        divider = _vertical_divider(min(map_col.height, 4.10), color=C.VIOLET, opacity=0.40)
 
         # LEFT (Secondary): 38pt NORMAL thinner-weight context (38/60 = 0.633 <= 2/3 of primary)
         col_title = _ch03_secondary_lbl("السحابة والبيانات", max_width=4.35, color=C.CREAM, size=38, alignment="RIGHT")
         shield_ic = _ch03_icon("shield-lock-fill", C.SKY_LIGHT, height=0.42)
-        top_hdr = rtl_row(shield_ic, col_title, buff=0.18)
+        top_hdr = rtl_row(shield_ic, col_title, buff=0.18, aligned_edge=UP)
         rule = Line(ORIGIN, LEFT * 4.75, color=violet_c, stroke_width=2.0, stroke_opacity=0.55)
         b1 = _ch03_secondary_bullet("استضافة داخل البلد", TEAL, 4.95, size=38)
         b2 = _ch03_secondary_bullet("بلا قانون حماية", CORAL, 4.95, size=38)
         pillars = rtl_stack(top_hdr, rule, b1, b2, buff=0.26, aligned_edge=RIGHT)
 
-        composition = rtl_row(map_col, divider, pillars, buff=0.42)
+        # Flush top-alignment: top of «السحابة والبيانات» aligns cleanly with top of vertical divider
+        composition = rtl_row(map_col, divider, pillars, buff=0.42, aligned_edge=UP)
         grid.place_in_body(composition, header_mob=hdr, gap=0.22)
 
         show(
@@ -453,10 +469,9 @@ class S18CloudPromise(ShotScene):
             ],
             fg_motion=[
                 ("pulse", hub_ring, {"base_opacity": 0.45, "amp": 0.25, "freq": 2.4, "scale_amp": 0.08}),
-                ("flow", s_top_l, {"color": sky_c, "count": 2, "radius": 0.05, "speed": 0.55}),
                 ("flow", s_top_r, {"color": gold_c, "count": 2, "radius": 0.05, "speed": 0.50}),
                 ("flow", s_mid_l, {"color": gold_c, "count": 2, "radius": 0.055, "speed": 0.52}),
-                ("flow", s_bot_l, {"color": sky_c, "count": 2, "radius": 0.05, "speed": 0.48}),
+                ("flow", s_bot_l, {"color": gold_c, "count": 2, "radius": 0.05, "speed": 0.48}),
             ],
         )
         if getattr(self, "animate_mode", False):
@@ -504,10 +519,11 @@ class S19CloudExists(ShotScene):
             title_size=50,
         )
         rack_2023 = _build_server_rack_column(NDC_LAUNCH_AR, "المركز الوطني", TEAL, width=4.85)
-        divider = _vertical_divider(3.80, color=GOLD, opacity=0.42)
         mou_2026 = _build_mou_column("تعاون 2026", "مذكرات غير ملزمة", GOLD, width=4.20)
+        divider = _vertical_divider(min(max(rack_2023.height, mou_2026.height), 4.00), color=GOLD, opacity=0.42)
 
-        full = rtl_row(rack_2023, divider, mou_2026, buff=0.48)
+        # Flush top-alignment: column headings align cleanly with top of vertical divider
+        full = rtl_row(rack_2023, divider, mou_2026, buff=0.48, aligned_edge=UP)
         grid.place_in_body(full, header_mob=hdr, gap=0.22)
 
         show(
@@ -636,7 +652,7 @@ class S19bGoogleCommerce(ShotScene):
         tl.rows = rows
 
         # Clean vertical divider separating Primary timeline (RIGHT) and Secondary visual (LEFT)
-        divider = _vertical_divider(3.85, color=GOLD, opacity=0.40)
+        divider = _vertical_divider(min(tl.height, 4.10), color=GOLD, opacity=0.40)
 
         # LEFT (Secondary): Compact, completely boxless MOU ≠ Operating Server Rack visual
         # All secondary text is 38pt NORMAL (38/58 = 0.655 <= 2/3 of RIGHT primary)
@@ -648,7 +664,8 @@ class S19bGoogleCommerce(ShotScene):
         vs_lbl2 = _ch03_secondary_lbl("ليس مركزاً", max_width=2.90, color="#FFD6DE", size=38, alignment="CENTER")
         vs_col = VGroup(icon_row, vs_lbl1, vs_lbl2).arrange(DOWN, buff=0.22)
 
-        composition = rtl_row(tl, divider, vs_col, buff=0.42)
+        # Flush top-alignment: top of RIGHT timeline & LEFT column align cleanly with top of vertical divider
+        composition = rtl_row(tl, divider, vs_col, buff=0.42, aligned_edge=UP)
         grid.place_in_body(composition, header_mob=hdr, gap=0.22)
 
         show(
@@ -716,7 +733,7 @@ class S20CloudQuestion(ShotScene):
         r_col = VGroup(shield_ic, r_ttl, r_rule, rtl_stack(r_b1, r_b2, buff=0.20, aligned_edge=RIGHT)).arrange(DOWN, buff=0.24)
 
         # Clean vertical divider separating Primary (RIGHT) and Secondary (LEFT)
-        divider = _vertical_divider(3.80, color=GOLD, opacity=0.42)
+        divider = _vertical_divider(min(r_col.height, 4.00), color=GOLD, opacity=0.42)
 
         # LEFT (Secondary): Compact Duplicate Rack warning — 38pt NORMAL (38/60 = 0.633 <= 2/3)
         x2_mob = shot_bignum("×2", size=38, color=text_color(C.GOLD_LIGHT, C.BG))
@@ -731,7 +748,8 @@ class S20CloudQuestion(ShotScene):
         l_b2 = _ch03_secondary_bullet("ملكية البيانات؟", GOLD, 3.85, size=38, dot_radius=0.052)
         l_col = VGroup(dup_racks, l_ttl, l_rule, rtl_stack(l_b1, l_b2, buff=0.18, aligned_edge=RIGHT)).arrange(DOWN, buff=0.24)
 
-        pair = rtl_row(r_col, divider, l_col, buff=0.52)
+        # Flush top-alignment: top of RIGHT and LEFT columns align cleanly with top of vertical divider
+        pair = rtl_row(r_col, divider, l_col, buff=0.52, aligned_edge=UP)
         grid.place_in_body(pair, header_mob=hdr, gap=0.22)
 
         show(
