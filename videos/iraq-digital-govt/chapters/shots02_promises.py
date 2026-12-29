@@ -13,6 +13,7 @@ from pathlib import Path
 
 from episode_facts import CASH_OUTSIDE_BANKS_PERCENT
 from manim import (
+    BOLD,
     DOWN,
     IN,
     LEFT,
@@ -86,12 +87,13 @@ def _ch02_secondary_lbl(
     color: str = C.CREAM,
     size: int = 28,
     bg: str = C.BG,
+    weight: str = NORMAL,
 ) -> VGroup:
-    """Render secondary Arabic copy in lighter Regular weight at <=2/3 of primary font size."""
+    """Render secondary Arabic copy in lighter Regular weight by default (or Bold for node headings)."""
     t_col = text_color(color, bg)
     base_pt = 38.0
     target_pt = max(20.0, float(size))
-    mob = _ar_core(str(text).strip(), size=base_pt, color=t_col, weight=NORMAL)
+    mob = _ar_core(str(text).strip(), size=base_pt, color=t_col, weight=weight)
     scale_ratio = target_pt / base_pt
     if scale_ratio < 1.0:
         mob.scale(scale_ratio)
@@ -1389,12 +1391,12 @@ class S16DigitalDinar(ShotScene):
 
         # Clean boxless 2-node Central Bank -> Ministry technical support flow on one horizontal axis
         cbi_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=3.8, stroke_opacity=0.94)
-        cbi_t1 = _ch02_secondary_lbl("البنك المركزي", max_width=2.75, color=C.GOLD_LIGHT, size=26)
+        cbi_t1 = _ch02_secondary_lbl("البنك المركزي", max_width=2.75, color=C.GOLD_LIGHT, size=26, weight=BOLD)
         cbi_t2 = _ch02_secondary_lbl("إصدار العملة", max_width=2.75, color=C.CREAM, size=22)
         cbi_node = VGroup(cbi_bar, cbi_t1, cbi_t2).arrange(DOWN, buff=0.14)
 
         min_bar = Line(ORIGIN, LEFT * 2.60, color=teal_c, stroke_width=3.8, stroke_opacity=0.94)
-        min_t1 = _ch02_secondary_lbl("وزارة الاقتصاد الرقمي", max_width=3.50, color=C.CREAM, size=24)
+        min_t1 = _ch02_secondary_lbl("وزارة الاقتصاد الرقمي", max_width=3.50, color=C.CREAM, size=24, weight=BOLD)
         min_t2 = _ch02_secondary_lbl("دعم تقني فقط", max_width=3.50, color=C.TEAL_LIGHT, size=22)
         min_node = VGroup(min_bar, min_t1, min_t2).arrange(DOWN, buff=0.14)
 

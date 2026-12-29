@@ -617,6 +617,7 @@ class S81QiGatewayFees(ShotScene):
             max_width=col_w,
             alignment="RIGHT",
             strict_single_line=True,
+            weight="NORMAL",
         )
         intl_range = f"{ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)} – {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}"
         rate2 = ar_title(
@@ -626,6 +627,7 @@ class S81QiGatewayFees(ShotScene):
             max_width=col_w,
             alignment="RIGHT",
             strict_single_line=True,
+            weight="NORMAL",
         )
         r_inner = rtl_stack(r_head, r_rule, rate1, rate2, buff=0.30, aligned_edge=RIGHT)
         accent_rule = Line(
@@ -845,7 +847,7 @@ class S81dLocal(ShotScene):
         )
         r_top = rtl_row(card_grp, r_hero, buff=0.22)
         r_lbl = ar_title("بطاقة محلية", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
-        r_rem = ar_title("يبقى 99,000 دينار", size=SIZE.body, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        r_rem = ar_title("يبقى 99,000 دينار", size=SIZE.body, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         r_bar = _deduction_split_bar(0.01, GOLD, width=4.80, height=0.20)
         right_col = rtl_stack(r_top, r_lbl, r_rem, r_bar, buff=0.14, aligned_edge=RIGHT)
 
@@ -864,7 +866,7 @@ class S81dLocal(ShotScene):
         )
         l_top = rtl_row(qr_grp, l_hero, buff=0.22)
         l_lbl = ar_title("بطاقة بالرمز", size=SIZE.card_title, color="#B8E6FF", max_width=4.8, alignment="RIGHT", strict_single_line=True)
-        l_rem = ar_title("يبقى 99,500 دينار", size=SIZE.body, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        l_rem = ar_title("يبقى 99,500 دينار", size=SIZE.body, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         l_bar = _deduction_split_bar(0.005, CORAL, width=4.80, height=0.20)
         left_col = rtl_stack(l_top, l_lbl, l_rem, l_bar, buff=0.14, aligned_edge=RIGHT)
 
@@ -872,7 +874,7 @@ class S81dLocal(ShotScene):
         cols = rtl_row(right_col, vdiv, left_col, buff=0.44)
 
         foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
-        foot_l1_txt = ar_title("الدفع بواسطة كي · محفظة كي", size=SIZE.body, color=C.TEAL_LIGHT, max_width=10.0, alignment="RIGHT", strict_single_line=True)
+        foot_l1_txt = ar_title("الدفع بواسطة كي · محفظة كي", size=SIZE.body, color=C.TEAL_LIGHT, max_width=10.0, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         foot_l1 = brand_lockup(load_product_logo("qi.svg"), foot_l1_txt, rtl=True, buff=0.18)
         foot_l2 = ar_title(
             f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
@@ -881,6 +883,7 @@ class S81dLocal(ShotScene):
             max_width=10.0,
             alignment="RIGHT",
             strict_single_line=True,
+            weight="NORMAL",
         )
         footer = Group(foot_rule, foot_l1, foot_l2).arrange(DOWN, buff=0.12, aligned_edge=RIGHT)
 

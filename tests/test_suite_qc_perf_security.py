@@ -2556,7 +2556,10 @@ class S99Bad(ShotScene):
         wide_title = ar_title("عنوان طويل", max_width=10.8)
         wide_pill = _pill_badge("شريط واسع", max_width=11.2)
         inverted = _editorial_context("عنوان", [], heading_size=36, body_size=40)
-        return phone_chassis, squat_call, raw_dn, tiny_num, wide_title, wide_pill, inverted
+        thin_hdr = _editorial_context("عنوان", [], heading_size=44, title_weight="NORMAL")
+        thin_hl = headline("عنوان رئيسي", weight="NORMAL")
+        thin_sub = ar_title("عنوان فرعي", size=38, weight="NORMAL")
+        return phone_chassis, squat_call, raw_dn, tiny_num, wide_title, wide_pill, inverted, thin_hdr, thin_hl, thin_sub
 """
     tree = ast.parse(bad_src, filename="shots99_bad.py")
     hits = qc_local._audit_smartphone_and_typography_ast(tree, "shots99_bad.py", is_chapter=True)
@@ -2566,6 +2569,9 @@ class S99Bad(ShotScene):
     assert any("ar_title(max_width=10.8)" in h for h in hits), hits
     assert any("_pill_badge(max_width=11.2)" in h for h in hits), hits
     assert any("secondary typography (body_size=40)" in h for h in hits), hits
+    assert any("title weight title_weight='NORMAL'" in h for h in hits), hits
+    assert any("headline(weight='NORMAL')" in h for h in hits), hits
+    assert any("ar_title(size=38, weight='NORMAL')" in h for h in hits), hits
 
     # Verify raw DecimalNumber bypass is caught by audit_static_scene_and_rtl_ast()
     ep_dir = tmp_path / "videos" / "demo"

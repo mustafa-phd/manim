@@ -2319,8 +2319,20 @@ def _audit_bignum_range_or_sign_call(node: ast.Call, rel: str, cname: str) -> li
     return []
 
 
+_TITLE_LIGHT_WEIGHTS = frozenset({"THIN", "ULTRALIGHT", "EXTRALIGHT", "LIGHT", "NORMAL", "REGULAR"})
+
+
+def _extract_weight_token(expr: ast.AST | None) -> str | None:
+    """Extract an uppercase weight token from a string literal or Manim constant name (`NORMAL`/`BOLD`)."""
+    if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+        return expr.value.strip().upper()
+    if isinstance(expr, ast.Name):
+        return expr.id.strip().upper()
+    return None
+
+
 def _audit_typography_hierarchy_call(node: ast.Call, rel: str, cname: str) -> list[str]:
-    """Enforce <= 2/3 (<= 0.67) secondary-to-primary font-size ratio and lighter secondary weight."""
+    """Enforce <= 2/3 (<= 0.67) secondary-to-primary font-size ratio, BOLD titles/headings, and lighter body text."""
     hits: list[str] = []
     p_kw, p_val = None, None
     s_kw, s_val = None, None
@@ -2334,12 +2346,19 @@ def _audit_typography_hierarchy_call(node: ast.Call, rel: str, cname: str) -> li
             if v is not None:
                 s_kw, s_val = kw.arg, v
         if kw.arg in ("sub_weight", "body_weight", "subtitle_weight"):
-            if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
-                if kw.value.value.strip().upper() in _SECONDARY_HEAVY_WEIGHTS:
-                    hits.append(
-                        f"{rel}:{node.lineno}: secondary weight {kw.arg}={kw.value.value!r} must use a lighter "
-                        "weight ('Regular'/'NORMAL'/'Medium', never BOLD)"
-                    )
+            w_tok = _extract_weight_token(kw.value)
+            if w_tok in _SECONDARY_HEAVY_WEIGHTS:
+                hits.append(
+                    f"{rel}:{node.lineno}: secondary weight {kw.arg}={w_tok!r} must use a lighter "
+                    "weight ('Regular'/'NORMAL'/'Medium', never BOLD)"
+                )
+        elif kw.arg in ("title_weight", "heading_weight", "header_weight"):
+            w_tok = _extract_weight_token(kw.value)
+            if w_tok in _TITLE_LIGHT_WEIGHTS:
+                hits.append(
+                    f"{rel}:{node.lineno}: title weight {kw.arg}={w_tok!r} must be BOLD/SEMIBOLD "
+                    "(never NORMAL/Regular/Light on main or section-dividing titles)"
+                )
     if p_val is not None and s_val is not None:
         if s_val >= p_val:
             hits.append(
@@ -2354,17 +2373,21 @@ def _audit_typography_hierarchy_call(node: ast.Call, rel: str, cname: str) -> li
     if cname in ("ar_paragraph", "sub"):
         sz_expr = next((kw.value for kw in node.keywords if kw.arg in ("size", "font_size")), None)
         sz_val = _resolve_typography_size_expr(sz_expr)
-        w_expr = next((kw.value for kw in node.keywords if kw.arg == "weight"), None)
-        if (
-            sz_val is not None
-            and sz_val <= _TOKENS_SIZE_MAP["body"]
-            and isinstance(w_expr, ast.Constant)
-            and isinstance(w_expr.value, str)
-            and w_expr.value.strip().upper() in _SECONDARY_HEAVY_WEIGHTS
-        ):
+        w_tok = _extract_weight_token(next((kw.value for kw in node.keywords if kw.arg == "weight"), None))
+        if sz_val is not None and sz_val <= _TOKENS_SIZE_MAP["body"] and w_tok in _SECONDARY_HEAVY_WEIGHTS:
             hits.append(
-                f"{rel}:{node.lineno}: {cname}(size={sz_val:g}, weight={w_expr.value!r}) uses BOLD on secondary "
+                f"{rel}:{node.lineno}: {cname}(size={sz_val:g}, weight={w_tok!r}) uses BOLD on secondary "
                 "body copy; use lighter weight ('Regular'/'NORMAL'/'Medium')"
+            )
+    if cname in ("headline", "ar_title"):
+        sz_expr = next((kw.value for kw in node.keywords if kw.arg in ("size", "font_size")), None)
+        sz_val = _resolve_typography_size_expr(sz_expr)
+        w_tok = _extract_weight_token(next((kw.value for kw in node.keywords if kw.arg == "weight"), None))
+        if w_tok in _TITLE_LIGHT_WEIGHTS and (cname == "headline" or sz_val is None or sz_val >= 34.0):
+            sz_desc = f"size={sz_val:g}, " if sz_val is not None else ""
+            hits.append(
+                f"{rel}:{node.lineno}: {cname}({sz_desc}weight={w_tok!r}) strips BOLD from a title/heading; "
+                "main and section-dividing titles must use BOLD/SEMIBOLD"
             )
     return hits
 
