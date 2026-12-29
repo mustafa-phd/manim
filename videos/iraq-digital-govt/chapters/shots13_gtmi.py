@@ -15,16 +15,14 @@ from manim import (
     LEFT,
     RIGHT,
     UP,
-    Arrow,
-    Dot,
+    Circle,
+    Cylinder,
     Group,
     Indicate,
     LaggedStart,
     Line,
-    MoveAlongPath,
     Prism,
-    RegularPolygon,
-    ShowPassingFlash,
+    VGroup,
     Wiggle,
 )
 
@@ -40,13 +38,11 @@ from chapters._helpers import (
     rtl_stack,
 )
 from components import ShotScene
-from components.arabic import ar_numeric_expr
 from components.badges import bignum, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.layout import (
     accent_rule as _accent_rule,
     animate_bar_chart_growth as _animate_bar_chart_growth,
-    direct_icon as _direct_icon,
     editorial_line as _editorial_line,
     h_divider as _h_divider,
     mark_lint_ignore as _mark_lint_ignore,
@@ -54,9 +50,13 @@ from components.layout import (
     play_live_beats as _play_live_beats,
     v_divider as _v_divider,
 )
-from components.shot_helpers import _hdr_kw, play_rehook_beat as _play_rehook_beat
-from components.three_d import _apply_tilt
-from components.tokens import C, EASE
+from components.shot_helpers import (
+    _hdr_kw,
+    attach_fg_flow_packets,
+    play_rehook_beat as _play_rehook_beat,
+)
+from components.three_d import _apply_tilt, frame_3d_safe
+from components.tokens import C, EASE, SIZE
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
@@ -110,14 +110,61 @@ def _stat_meter_col(
     sec = fit_arabic_text(
         secondary,
         max_width=max_width,
-        size=38,
-        color=CREAM,
+        size=SIZE.body,
+        color=C.TEXT_SOFT,
         bg=C.BG,
         max_lines=1,
         aligned_edge=RIGHT,
         strict_single_line=True,
     )
-    return rtl_stack(meter, pri, sec, buff=0.14, aligned_edge=RIGHT)
+    return rtl_stack(meter, pri, sec, buff=0.16, aligned_edge=RIGHT)
+
+
+def _signed_delta_mob(sign: str, value: str, color: str, *, size: int = SIZE.h1) -> VGroup:
+    """Explicit LTR signed numeric delta (`+` strictly on LEFT of digits, never BiDi-inverted)."""
+    sign_mob = bignum(sign, size=size, color=color, bg=C.BG)
+    val_mob = bignum(value, size=size, color=color, bg=C.BG)
+    return VGroup(sign_mob, val_mob).arrange(RIGHT, buff=0.04)
+
+
+def _build_unified_ministry_hub_3d(scene) -> Group:
+    """3D unified single-ministry hub mockup with converging legacy telecom conduits & live packets."""
+    plinth = Prism(dimensions=[2.45, 0.16, 1.35], fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
+    core = Prism(dimensions=[1.32, 1.48, 0.88], fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
+    crown = Cylinder(radius=0.52, height=0.22, fill_color=C.GOLD_LIGHT, fill_opacity=0.96, stroke_width=0)
+    core.next_to(plinth, UP, buff=0.0)
+    crown.next_to(core, UP, buff=0.02)
+    tower = Group(plinth, core, crown)
+    for m in tower:
+        m.set_shade_in_3d(False)
+    _apply_tilt(tower, (16, 0))
+    frame_3d_safe(tower)
+    _mark_lint_ignore(tower)
+
+    orbit = _mark_lint_ignore(
+        Circle(radius=1.52, stroke_color=GOLD, stroke_width=2.6, stroke_opacity=0.72, fill_opacity=0.0)
+    )
+    orbit.match_x(tower).match_y(core)
+
+    sat_r = Prism(dimensions=[0.54, 0.64, 0.40], fill_color=SKY, fill_opacity=0.90, stroke_width=0)
+    sat_l = Prism(dimensions=[0.54, 0.64, 0.40], fill_color=TEAL, fill_opacity=0.90, stroke_width=0)
+    for m in (sat_r, sat_l):
+        m.set_shade_in_3d(False)
+        _apply_tilt(m, (16, 0))
+        _mark_lint_ignore(m)
+    sat_r.next_to(tower, RIGHT, buff=0.42).align_to(plinth, DOWN)
+    sat_l.next_to(tower, LEFT, buff=0.42).align_to(plinth, DOWN)
+
+    link_r = _mark_lint_ignore(Line(sat_r.get_left(), core.get_right(), color=SKY, stroke_width=3.2, stroke_opacity=0.82))
+    link_l = _mark_lint_ignore(Line(sat_l.get_right(), core.get_left(), color=TEAL, stroke_width=3.2, stroke_opacity=0.82))
+    pkts_r = attach_fg_flow_packets(scene, link_r, color=GOLD, count=2, radius=0.065, speed=0.55)
+    pkts_l = attach_fg_flow_packets(scene, link_l, color=GOLD, count=2, radius=0.065, speed=0.55)
+
+    hub = Group(orbit, link_r, link_l, sat_r, sat_l, tower, pkts_r, pkts_l)
+    hub.tower = tower
+    hub.crown = crown
+    hub.orbit = orbit
+    return hub
 
 
 # ================================================================ chapter 13
@@ -188,12 +235,12 @@ class S102GtmiRecall(ShotScene):
 
 
 class S102bCore60(ShotScene):
-    """Animated 60.5 speedometer gauge on 3D plinth (RIGHT) + comparative bars & crisp single-line facts (LEFT)."""
+    """Animated 60.5 speedometer gauge on 3D plinth (RIGHT) + single-line comparative bars & hierarchy (LEFT)."""
 
     def construct(self):
         p = CH11_PLATES.plate(
             "calculator.jpg",
-            darken=0.72,
+            darken=0.58,
             tint=0.60,
             blur=4,
             focus=(0.42, 0.48),
@@ -209,37 +256,47 @@ class S102bCore60(ShotScene):
             max_value=100.0,
             value_text="60.5",
             is_percent=False,
-            radius=1.38,
+            radius=1.32,
             size="hero",
             color=SKY,
             value_size=64,
-            label_size=38,
+            label_size=SIZE.body,
         )
-        g_plinth = _gauge_plinth_3d(SKY, width=2.55)
+        g_plinth = _gauge_plinth_3d(SKY, width=2.45)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
         divider = _v_divider(height=3.8, color=SKY, opacity=0.48)
 
+        # Wide bar_chart_rtl so BOTH 'الأنظمة الأساسية' and 'متوسط العراق' stay strictly on one single line
         comp_bars = bar_chart_rtl(
             [
                 ("الأنظمة الأساسية", 60.48, "60.5", "#B8E6FF"),
                 ("متوسط العراق", GTMI_IRAQ_SCORE, GTMI_1DP, C.GOLD_LIGHT),
             ],
             max_value=100.0,
-            width=5.40,
-            bar_height=0.24,
+            width=6.45,
+            bar_height=0.22,
             row_buff=0.24,
-            label_size=38,
+            label_size=SIZE.body,
         )
-        pt1 = _editorial_line("البنية تعمل فعلاً", SKY, max_width=5.60, size=38)
-        pt2 = _editorial_line("أعلى من المتوسط", GOLD, max_width=5.60, size=38)
-        left_col = rtl_stack(comp_bars, pt1, pt2, buff=0.28, aligned_edge=RIGHT)
-        body = rtl_row(right_col, divider, left_col, buff=0.60)
-        g.place_in_body(body, header_mob=hdr, gap=0.40)
+        lead = fit_arabic_text(
+            "البنية التقنية تعمل فعلاً",
+            max_width=6.45,
+            size=SIZE.card_title,
+            color="#B8E6FF",
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        pt2 = _editorial_line("أعلى من المتوسط العام", GOLD, max_width=6.45, size=SIZE.body, color=C.TEXT_SOFT)
+        left_col = rtl_stack(comp_bars, lead, pt2, buff=0.26, aligned_edge=RIGHT)
+        body = rtl_row(right_col, divider, left_col, buff=0.46)
+        g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
             p,
             hdr,
-            [(right_col, "pop"), (divider, "fade")] + [(r, "rise") for r in comp_bars.rows] + [(pt1, "rise"), (pt2, "rise")],
+            [(right_col, "pop"), (divider, "fade")] + [(r, "rise") for r in comp_bars.rows] + [(lead, "rise"), (pt2, "rise")],
             fg_motion=[
                 ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
             ],
@@ -292,7 +349,7 @@ class S103Services64(ShotScene):
 
         sep = _h_divider(width=11.0, color=C.BORDER, opacity=0.42)
         s1 = _stat_meter_col("63.9", "أعلى محور", TEAL, 0.64, max_width=2.95, is_numeric=True, primary_size=54)
-        s2 = _stat_meter_col("منصات", "واجهات تعمل", "#B8E6FF", 0.60, max_width=3.45, is_numeric=False, primary_size=38)
+        s2 = _stat_meter_col("منصات", "واجهات تعمل", "#B8E6FF", 0.60, max_width=3.45, is_numeric=False, primary_size=SIZE.card_title)
         s3 = _stat_meter_col(GTMI_1DP, "متوسط العراق", GOLD, 0.46, max_width=3.72, is_numeric=True, primary_size=54)
         d1 = _v_divider(height=1.7, color=C.BORDER, opacity=0.45)
         d2 = _v_divider(height=1.7, color=C.BORDER, opacity=0.45)
@@ -329,8 +386,8 @@ class S104Enablers36(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "ch08_10/lab.jpg",
-            darken=0.58,
-            tint=0.48,
+            darken=0.80,
+            tint=0.60,
             blur=7,
             focus=(0.5, 0.45),
             scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.54)),
@@ -358,7 +415,7 @@ class S104Enablers36(ShotScene):
         lead = fit_arabic_text(
             "خمسة ممكنات",
             max_width=5.80,
-            size=40,
+            size=SIZE.h1,
             color="#E2D9FF",
             bg=C.BG,
             max_lines=1,
@@ -366,19 +423,19 @@ class S104Enablers36(ShotScene):
             strict_single_line=True,
         )
         r1 = rtl_stack(
-            _editorial_line("الاستراتيجية", VIOLET, max_width=5.80, size=38),
+            _editorial_line("الاستراتيجية", VIOLET, max_width=5.80, size=SIZE.body, color=CREAM),
             _mini_meter(0.38, VIOLET, width=5.35, height=0.13),
             buff=0.10,
             aligned_edge=RIGHT,
         )
         r2 = rtl_stack(
-            _editorial_line("القوانين والمهارات", SKY, max_width=5.80, size=38),
+            _editorial_line("القوانين والمهارات", SKY, max_width=5.80, size=SIZE.body, color=CREAM),
             _mini_meter(0.35, SKY, width=5.35, height=0.13),
             buff=0.10,
             aligned_edge=RIGHT,
         )
         r3 = rtl_stack(
-            _editorial_line("الابتكار الحكومي", GOLD, max_width=5.80, size=38),
+            _editorial_line("الابتكار الحكومي", GOLD, max_width=5.80, size=SIZE.body, color=CREAM),
             _mini_meter(0.32, GOLD, width=5.35, height=0.13),
             buff=0.10,
             aligned_edge=RIGHT,
@@ -447,7 +504,7 @@ class S105Engagement25(ShotScene):
         lead = fit_arabic_text(
             "غياب المواطن",
             max_width=5.40,
-            size=40,
+            size=SIZE.h1,
             color="#FFC8D4",
             bg=C.BG,
             max_lines=1,
@@ -455,19 +512,19 @@ class S105Engagement25(ShotScene):
             strict_single_line=True,
         )
         p1 = rtl_stack(
-            _editorial_line("التغذية الراجعة", CORAL, max_width=5.40, size=38),
+            _editorial_line("التغذية الراجعة", CORAL, max_width=5.40, size=SIZE.body, color=C.TEXT_SOFT),
             _mini_meter(0.22, CORAL, width=5.00, height=0.13),
             buff=0.10,
             aligned_edge=RIGHT,
         )
         p2 = rtl_stack(
-            _editorial_line("البيانات المفتوحة", GOLD, max_width=5.40, size=38),
+            _editorial_line("البيانات المفتوحة", GOLD, max_width=5.40, size=SIZE.body, color=C.TEXT_SOFT),
             _mini_meter(0.25, GOLD, width=5.00, height=0.13),
             buff=0.10,
             aligned_edge=RIGHT,
         )
         p3 = rtl_stack(
-            _editorial_line("الحكومة المفتوحة", SKY, max_width=5.40, size=38),
+            _editorial_line("الحكومة المفتوحة", SKY, max_width=5.40, size=SIZE.body, color=C.TEXT_SOFT),
             _mini_meter(0.28, SKY, width=5.00, height=0.13),
             buff=0.10,
             aligned_edge=RIGHT,
@@ -574,10 +631,10 @@ class S107RealProblem(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s107_governance_real_problem.jpg",
-            darken=0.58,
-            tint=0.44,
+            darken=0.84,
+            tint=0.66,
             blur=3,
-            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.54)),
+            scrims=(("top", 0.94, 0.46), ("bottom", 0.94, 0.56)),
             z_index=-10,
         )
         g = rtl_grid()
@@ -585,13 +642,13 @@ class S107RealProblem(ShotScene):
 
         chart = bar_chart_rtl(
             [
-                ("الخدمات", 63.88, "63.9", TEAL),
-                ("الأنظمة", 60.48, "60.5", SKY),
-                ("الممكنات", 36.31, "36.3", VIOLET),
-                ("المشاركة", 25.04, "25.0", CORAL),
+                ("الخدمات", 63.88, "63.9", "#99F6E4"),
+                ("الأنظمة", 60.48, "60.5", "#BAE6FD"),
+                ("الممكنات", 36.31, "36.3", "#E9D5FF"),
+                ("المشاركة", 25.04, "25.0", "#FECDD3"),
             ],
             max_value=100.0,
-            width=5.65,
+            width=4.75,
             bar_height=0.20,
             row_buff=0.16,
             label_size=38,
@@ -602,30 +659,34 @@ class S107RealProblem(ShotScene):
         divider = _v_divider(height=3.6, color=GOLD, opacity=0.48)
         diag_title = fit_arabic_text(
             "الحوكمة",
-            max_width=4.50,
-            size=38,
-            color=GOLD,
+            max_width=4.10,
+            size=SIZE.h1,
+            color=C.GOLD_LIGHT,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
         diag_body = ar_paragraph(
-            "الممكنات والمشاركة هي الفجوة الحقيقية",
-            max_width=4.50,
-            size=38,
+            "الممكنات والمشاركة هما الفجوة",
+            max_width=4.10,
+            size=SIZE.body,
             color=CREAM,
+            max_lines=2,
         )
-        gap_meter = _mini_meter(0.31, CORAL, width=4.40, height=0.16)
-        left_diag = rtl_stack(_accent_rule(1.5, GOLD), diag_title, gap_meter, diag_body, buff=0.22, aligned_edge=RIGHT)
+        gap_meter = _mini_meter(0.31, CORAL, width=3.95, height=0.16)
+        left_diag = rtl_stack(_accent_rule(1.5, GOLD), diag_title, gap_meter, diag_body, buff=0.28, aligned_edge=RIGHT)
 
-        body = rtl_row(chart, divider, left_diag, buff=0.42)
+        body = rtl_row(chart, divider, left_diag, buff=0.32)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,
             p,
             hdr,
             [(r, "rise") for r in chart.rows] + [(divider, "fade"), (left_diag, "pop")],
+            fg_motion=[
+                ("pulse", gap_meter, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.2}),
+            ],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -652,10 +713,10 @@ class S108SaudiJordan(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "riyadh.jpg",
-            darken=0.58,
-            tint=0.44,
+            darken=0.86,
+            tint=0.66,
             blur=3,
-            scrims=(("top", 0.92, 0.46), ("bottom", 0.94, 0.56)),
+            scrims=(("top", 0.94, 0.48), ("bottom", 0.96, 0.58)),
             z_index=-10,
         )
         g = rtl_grid()
@@ -663,9 +724,9 @@ class S108SaudiJordan(ShotScene):
 
         chart = bar_chart_rtl(
             [
-                ("السعودية · الفئة الأولى", 99.64, "99.64", GREEN),
-                ("الأردن · الفئة الأولى", 91.40, "91.40", SKY),
-                ("العراق · الفئة المتوسطة", GTMI_IRAQ_SCORE, GTMI_2DP, GOLD),
+                ("السعودية · الفئة الأولى", 99.64, "99.64", "#86EFAC"),
+                ("الأردن · الفئة الأولى", 91.40, "91.40", "#BAE6FD"),
+                ("العراق · الفئة المتوسطة", GTMI_IRAQ_SCORE, GTMI_2DP, "#FDE68A"),
             ],
             max_value=100.0,
             width=10.8,
@@ -675,28 +736,31 @@ class S108SaudiJordan(ShotScene):
         )
         sep = _h_divider(width=10.8, color=C.BORDER, opacity=0.45)
 
-        saudi_plus = bignum(ar_numeric_expr("+53.2"), size=46, color=GREEN, bg=C.BG)
-        saudi_unit = ar("نقطة", size=38, color=CREAM)
-        saudi_top = rtl_row(saudi_plus, saudi_unit, buff=0.14, aligned_edge=DOWN)
-        saudi_lbl = ar("فارق السعودية", size=38, color=C.TEXT_SOFT)
-        saudi_gap = rtl_stack(saudi_top, saudi_lbl, buff=0.04, aligned_edge=RIGHT)
+        saudi_plus = _signed_delta_mob("+", "53.2", "#86EFAC", size=SIZE.h1)
+        saudi_unit = ar("نقطة", size=SIZE.body, color=CREAM)
+        saudi_top = rtl_row(saudi_plus, saudi_unit, buff=0.22, aligned_edge=DOWN)
+        saudi_lbl = ar("فارق السعودية", size=SIZE.body, color=CREAM)
+        saudi_gap = rtl_stack(saudi_top, saudi_lbl, buff=0.10, aligned_edge=RIGHT)
 
-        jordan_plus = bignum(ar_numeric_expr("+45.0"), size=46, color=SKY, bg=C.BG)
-        jordan_unit = ar("نقطة", size=38, color=CREAM)
-        jordan_top = rtl_row(jordan_plus, jordan_unit, buff=0.14, aligned_edge=DOWN)
-        jordan_lbl = ar("فارق الأردن", size=38, color=C.TEXT_SOFT)
-        jordan_gap = rtl_stack(jordan_top, jordan_lbl, buff=0.04, aligned_edge=RIGHT)
+        jordan_plus = _signed_delta_mob("+", "45.0", "#BAE6FD", size=SIZE.h1)
+        jordan_unit = ar("نقطة", size=SIZE.body, color=CREAM)
+        jordan_top = rtl_row(jordan_plus, jordan_unit, buff=0.22, aligned_edge=DOWN)
+        jordan_lbl = ar("فارق الأردن", size=SIZE.body, color=CREAM)
+        jordan_gap = rtl_stack(jordan_top, jordan_lbl, buff=0.10, aligned_edge=RIGHT)
 
-        v_div = _v_divider(height=1.1, color=C.BORDER, opacity=0.48)
-        gaps = rtl_row(saudi_gap, v_div, jordan_gap, buff=0.55)
+        v_div = _v_divider(height=1.25, color=C.BORDER, opacity=0.48)
+        gaps = rtl_row(saudi_gap, v_div, jordan_gap, buff=0.65)
 
-        body = rtl_stack(chart, sep, gaps, buff=0.12, aligned_edge=RIGHT)
+        body = rtl_stack(chart, sep, gaps, buff=0.16, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
         cine(
             self,
             p,
             hdr,
             [(r, "rise") for r in chart.rows] + [(sep, "fade"), (saudi_gap, "pop"), (v_div, "fade"), (jordan_gap, "pop")],
+            fg_motion=[
+                ("pulse", v_div, {"base_opacity": 0.45, "amp": 0.30, "freq": 2.0}),
+            ],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -717,13 +781,13 @@ class S108SaudiJordan(ShotScene):
 
 
 class S109JordanOneEntity(ShotScene):
-    """Animated multi-agency-to-single-ministry consolidation diagram (سابقا → الآن 2019)."""
+    """3D unified ministry hub mockup on RIGHT + boxless transformation comparison on LEFT."""
 
     def construct(self):
         p = CH11_PLATES.plate(
             "amman.jpg",
-            darken=0.54,
-            tint=0.46,
+            darken=0.78,
+            tint=0.60,
             zoom=1.5,
             focus=(0.5, 0.42),
             blur=3,
@@ -733,38 +797,70 @@ class S109JordanOneEntity(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("الأردن: تحويل لا إضافة", accent=GOLD, title_size=62)
 
-        # RIGHT: Previous Telecom Ministry nodes (direct unboxed glyphs)
-        old_n1 = _direct_icon("broadcast", SKY, height=0.54, bg=C.BG)
-        old_n2 = _direct_icon("building-fill", SKY, height=0.54, bg=C.BG)
-        old_cluster = rtl_row(old_n1, old_n2, buff=0.26)
-        r_ttl = fit_arabic_text("سابقا", max_width=4.40, size=38, color=SKY, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        r_body = ar_paragraph("تحوّلت وزارة الاتصالات بدل استحداث منافس", max_width=4.40, size=38, color=CREAM)
-        right_col = rtl_stack(old_cluster, r_ttl, r_body, buff=0.12, aligned_edge=RIGHT)
-
-        # CENTER: Animated Consolidation Flow Arrow (clean Manim Arrow, no circle badge)
-        flow_ln = _mark_lint_ignore(Line(RIGHT * 0.65, LEFT * 0.65, color=GOLD, stroke_width=4.0))
-        flow_pkt = _mark_lint_ignore(Dot(flow_ln.get_center(), radius=0.10, color=CREAM))
-        flow_pkt.set_stroke(GOLD, width=3.0)
-        arrow = _mark_lint_ignore(Arrow(RIGHT * 0.72, LEFT * 0.72, buff=0, color=GOLD, stroke_width=4.5))
-        flow_mid = Group(flow_ln, arrow, flow_pkt)
-
-        # LEFT: Unified Single Ministry Hexagon Hub (2019) — direct glyph inside hexagon
-        hex_bg = _mark_lint_ignore(
-            RegularPolygon(n=6, radius=0.52, fill_color=C.SURFACE_DEEP, fill_opacity=0.95, stroke_color=GOLD, stroke_width=3.2)
+        # RIGHT (Primary): 3D Unified Ministry Hub Mockup with converging telecom conduits
+        hub_3d = _build_unified_ministry_hub_3d(self)
+        hub_cap = fit_arabic_text(
+            "وزارة واحدة · 2019",
+            max_width=4.85,
+            size=SIZE.card_title,
+            color=C.GOLD_LIGHT,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
         )
-        hub_ic = _direct_icon("patch-check-fill", GOLD, height=0.46, bg=C.SURFACE_DEEP)
-        unified_hub = Group(hex_bg, hub_ic)
-        l_ttl = fit_arabic_text("الآن · 2019", max_width=4.50, size=38, color=GOLD, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        l_body = ar_paragraph("الاقتصاد الرقمي جهة واحدة بصلاحيات محسومة", max_width=4.50, size=38, color=CREAM)
-        left_col = rtl_stack(unified_hub, l_ttl, l_body, buff=0.12, aligned_edge=RIGHT)
+        right_col = Group(hub_3d, hub_cap).arrange(DOWN, buff=0.22)
 
-        row = rtl_row(right_col, flow_mid, left_col, buff=0.32)
-        g.place_in_body(row, header_mob=hdr, gap=0.42)
+        divider = _v_divider(height=3.8, color=GOLD, opacity=0.48)
+
+        # LEFT (Secondary): Clean hierarchical transformation comparison
+        old_ttl = fit_arabic_text(
+            "سابقاً",
+            max_width=5.40,
+            size=SIZE.card_title,
+            color="#B8E6FF",
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        old_sub = _editorial_line("تحويل الاتصالات", SKY, max_width=5.75, size=SIZE.body, color=CREAM)
+
+        new_ttl = fit_arabic_text(
+            "اليوم",
+            max_width=5.40,
+            size=SIZE.card_title,
+            color=C.GOLD_LIGHT,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        new_sub = _editorial_line("وزارة الاقتصاد الرقمي", GOLD, max_width=5.95, size=SIZE.body, color=CREAM)
+        new_sub2 = _editorial_line("بلا وزارة منافسة", TEAL, max_width=5.95, size=SIZE.body, color=CREAM)
+
+        left_col = rtl_stack(
+            old_ttl,
+            old_sub,
+            _h_divider(width=5.00, color=C.BORDER, opacity=0.45),
+            new_ttl,
+            new_sub,
+            new_sub2,
+            buff=0.22,
+            aligned_edge=RIGHT,
+        )
+
+        row = rtl_row(right_col, divider, left_col, buff=0.34)
+        g.place_in_body(row, header_mob=hdr, gap=0.38)
         cine(
             self,
             p,
             hdr,
-            [(right_col, "rise"), (flow_mid, "pop"), (left_col, "pop")],
+            [(right_col, "grow"), (divider, "fade"), (old_ttl, "rise"), (old_sub, "rise"), (new_ttl, "pop"), (new_sub, "rise"), (new_sub2, "rise")],
+            fg_motion=[
+                ("float", hub_3d.tower, {"amp": 0.035, "freq": 1.5}),
+                ("pulse", hub_3d.orbit, {"base_opacity": 0.50, "amp": 0.30, "freq": 2.1}),
+            ],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -773,9 +869,8 @@ class S109JordanOneEntity(ShotScene):
             lambda: [
                 (
                     [
-                        MoveAlongPath(flow_pkt, flow_ln),
-                        Indicate(unified_hub, scale_factor=1.14, color=GOLD),
-                        ShowPassingFlash(flow_ln.copy().set_color(CREAM), time_width=0.5),
+                        Indicate(hub_3d.crown, scale_factor=1.18, color=GOLD),
+                        Indicate(new_sub.bar, scale_factor=1.16, color=GOLD),
                     ],
                     1.15,
                     EASE.expressive,
@@ -790,7 +885,7 @@ class S110Benchmark(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s110_gtmi_benchmark_tigris.jpg",
-            darken=0.58,
+            darken=0.46,
             tint=0.44,
             blur=3,
             scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.54)),
@@ -815,32 +910,42 @@ class S110Benchmark(ShotScene):
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
         divider = _v_divider(height=3.8, color=GOLD, opacity=0.48)
 
+        tests_hdr = fit_arabic_text(
+            "ثلاثة معايير للحكم",
+            max_width=5.15,
+            size=SIZE.card_title,
+            color=C.GOLD_LIGHT,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
         t1 = rtl_stack(
-            _editorial_line("حساب شفاف", GOLD, max_width=5.15, size=38),
+            _editorial_line("حساب شفاف", GOLD, max_width=5.15, size=SIZE.body, color=C.TEXT_SOFT),
             _mini_meter(0.75, GOLD, width=4.75, height=0.13),
             buff=0.10,
             aligned_edge=RIGHT,
         )
         t2 = rtl_stack(
-            _editorial_line("قانون واضح", TEAL, max_width=5.15, size=38),
+            _editorial_line("قانون واضح", TEAL, max_width=5.15, size=SIZE.body, color=C.TEXT_SOFT),
             _mini_meter(0.75, TEAL, width=4.75, height=0.13),
             buff=0.10,
             aligned_edge=RIGHT,
         )
         t3 = rtl_stack(
-            _editorial_line("معاملة بالموبايل", VIOLET, max_width=5.15, size=38),
+            _editorial_line("معاملة بالموبايل", VIOLET, max_width=5.15, size=SIZE.body, color=C.TEXT_SOFT),
             _mini_meter(0.75, VIOLET, width=4.75, height=0.13),
             buff=0.10,
             aligned_edge=RIGHT,
         )
-        tests_col = rtl_stack(t1, t2, t3, buff=0.36, aligned_edge=RIGHT)
+        tests_col = rtl_stack(tests_hdr, t1, t2, t3, buff=0.26, aligned_edge=RIGHT)
         body = rtl_row(right_col, divider, tests_col, buff=0.60)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,
             p,
             hdr,
-            [(right_col, "pop"), (divider, "fade"), (t1, "rise"), (t2, "rise"), (t3, "rise")],
+            [(right_col, "pop"), (divider, "fade"), (tests_hdr, "rise"), (t1, "rise"), (t2, "rise"), (t3, "rise")],
             fg_motion=[
                 ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
             ],
