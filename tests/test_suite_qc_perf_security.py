@@ -2094,14 +2094,21 @@ def test_channel_branding_full_qc_gate_and_wiring():
         assert hyg["unused_defs"] == []
         assert hyg["live_text_count"] == 0
 
-    # 2. Multi-device safe zones, 360px mobile legibility (>= 12px), and strict flat 2D banners
+    # 2. Multi-device safe zones, 360px mobile legibility (>= 12px), editorial copy & flat 2D banners
     assert report["safe_zones"]["youtube"]["ok"] is True
     assert report["safe_zones"]["facebook"]["ok"] is True
-    assert report["safe_zones"]["youtube"]["mobile_legibility_360px"]["schedulePillText"] >= 12.0
-    assert report["safe_zones"]["facebook"]["mobile_legibility_360px"]["schedulePillText"] >= 12.0
+    for plat in ("youtube", "facebook"):
+        leg = report["safe_zones"][plat]["mobile_legibility_360px"]
+        assert leg["heroTitleText"] >= 12.0
+        assert leg["taglineText"] >= 12.0
+        assert leg["editorialPillarsText"] >= 12.0
     for bname in ("banner_youtube.svg", "banner_facebook.svg"):
         b_raw = (REPO_ROOT / "assets" / "brand" / bname).read_text(encoding="utf-8")
-        for forbidden in ("linearGradient", "radialGradient", "fivePointStar", "metopeFrames", "heroTitleExtrusion"):
+        assert 'id="goldBannerGlow"' in b_raw and "radialGradient" in b_raw
+        assert brand_assets.BRAND_TAGLINE_AR in b_raw
+        assert brand_assets.BRAND_PILLARS_LABEL_AR in b_raw
+        assert brand_assets.BRAND_LEGACY_SCHEDULE_TEXT_AR not in b_raw
+        for forbidden in ("linearGradient", "fivePointStar", "metopeFrames", "heroTitleExtrusion"):
             assert forbidden not in b_raw, f"{bname} still contains forbidden {forbidden}"
     assert "scale(0.640625)" not in (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
 
@@ -2235,7 +2242,8 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}">'
             '<rect id="bannerBand" width="100" height="100" fill="#1B063B" />'
             '<g id="heroTitleText" fill="#F5F2FF" />'
-            '<g id="schedulePillText" fill="#4ADE80" />'
+            '<g id="taglineText" fill="#E9E2FF" />'
+            '<g id="editorialPillarsText" fill="#FFD166" />'
             "</svg>",
             encoding="utf-8",
         )
@@ -2256,21 +2264,22 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
     assert any("#12002B" in v for v in nobg_hyg["violations"])
     assert any("<mask>" in v for v in nobg_hyg["violations"])
 
-    # 3. Sub-12px mobile schedule text fails 360px legibility check & gradients/5-pt stars fail hygiene
+    # 3. Sub-12px mobile tagline/pillars text fails 360px legibility check & linearGradient/legacy schedule fail hygiene
     tiny_yt = tmp_path / "banner_youtube.svg"
     tiny_yt.write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2560 1440">'
         '<defs><linearGradient id="g"><stop offset="0%" stop-color="#12002B"/></linearGradient></defs>'
         '<rect width="2560" height="1440" fill="url(#g)" />'
         '<g id="bannerEmblem" data-bbox="1650,560,1980,880" />'
-        '<g id="heroTitleText" aria-label="الفرقدي العراقي" data-bbox="600,600,1500,720" />'
-        '<g id="schedulePillText" aria-label="فيديو جديد: الثلاثاء والسبت" data-bbox="700,760,1400,795" />'
+        '<g id="heroTitleText" aria-label="الفرقدي العراقي" data-bbox="600,580,1500,700" />'
+        f'<g id="taglineText" aria-label="{brand_assets.BRAND_TAGLINE_AR}" data-bbox="700,720,1400,755" />'
+        f'<g id="editorialPillarsText" aria-label="{brand_assets.BRAND_PILLARS_LABEL_AR}" data-bbox="700,780,1400,810" />'
         '<g id="starMain" data-bbox="320,200,420,300" /><g id="starCompanion" data-bbox="440,180,500,240" />'
         "</svg>",
         encoding="utf-8",
     )
     yt_hyg = brand_assets.brand_audit_svg_hygiene(tiny_yt)
-    assert yt_hyg["ok"] is False and any("gradient" in v.lower() for v in yt_hyg["violations"])
+    assert yt_hyg["ok"] is False and any("linearGradient" in v for v in yt_hyg["violations"])
     yt_safe = brand_assets.brand_audit_banner_safe_zones(tiny_yt, "youtube")
     assert yt_safe["ok"] is False
     assert any("360px mobile glyph height" in v for v in yt_safe["violations"])
