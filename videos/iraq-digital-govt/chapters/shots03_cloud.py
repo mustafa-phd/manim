@@ -45,7 +45,6 @@ from manim import (
 
 from chapters._helpers import (
     CH02_PLATES,
-    ar_title,
     chapter_plate,
     iraq_map_mob,
     play_pill_rehook as _play_rehook_beat,
@@ -64,6 +63,10 @@ from components.icons import (
     load_icon,
     load_sanitized_svg_mobject,
     paired_icon_height,
+)
+from components.layout import (
+    ar_single_label as _ch03_lbl,
+    bullet_line as _bullet_line,
 )
 from components.tokens import C, EASE, text_color, ui_color
 from pipeline.common import CORAL, GOLD, SKY, TEAL
@@ -100,25 +103,7 @@ def _ch03_google_logo(*, paired_text=None, height: float = 0.60) -> VGroup:
     return mob
 
 
-def _ch03_lbl(text: str, *, max_width: float, color: str = C.CREAM, size: int = 38, alignment: str = "CENTER") -> VGroup:
-    """Strict >=38pt single-line Arabic label guaranteed to pass mobile layout-lint."""
-    return ar_title(
-        text,
-        size=max(38, int(size)),
-        color=text_color(color, C.BG),
-        max_width=max_width,
-        alignment=alignment,
-        max_lines=1,
-        strict_single_line=True,
-    )
-
-
-def _ch03_bullet_line(text: str, accent: str, max_width: float, size: int = 38) -> VGroup:
-    """Single-line RTL editorial bullet with crisp dot marker."""
-    col = ui_color(accent, C.BG)
-    dot = Dot(radius=0.07, color=col, fill_opacity=0.95)
-    lbl = _ch03_lbl(text, max_width=max_width - 0.32, color=C.CREAM, size=size, alignment="RIGHT")
-    return rtl_row(dot, lbl, buff=0.18)
+_ch03_bullet_line = partial(_bullet_line, dot_radius=0.07, text_pad=0.32, use_ui_color=True)
 
 
 def _server_rack_blade(width: float, accent: str) -> VGroup:

@@ -4,12 +4,14 @@ Owns the persistent top-left logo rasterizer (`assets/brand/logo_nobg.svg`),
 direct image-to-image crossfade transitions (never through black), and
 EBU R95 / SMPTE ST 2046-1 title-safe bounds clamping (10% side margins, 80% safe width).
 """
+import math
 import os
 import re
 import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import numpy as np
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, FadeIn, Group, ImageMobject,
                    Line, Rectangle, SVGMobject, VGroup)
 from PIL import Image
@@ -1390,6 +1392,306 @@ def iraq_pass_phone(
     return phone
 
 
+def accent_rail(height: float, color: str, width: float = 0.08, *, opacity: float = 0.95) -> Rectangle:
+    """Clean vertical editorial accent bar (delegates to `accent_rule`)."""
+    return accent_rule(width=width, color=color, height=height, opacity=opacity)
+
+
+def hairline(width: float, color: str = C.GOLD, opacity: float = 0.45, stroke_width: float = 2.2) -> Line:
+    """Subtle horizontal editorial separator (delegates to `h_divider`)."""
+    return h_divider(width=width, color=color, opacity=opacity, stroke_width=stroke_width)
+
+
+def v_hairline(height: float = 3.2, color: str = "#B8A6D9", stroke_width: float = 2.2, opacity: float = 0.60) -> Line:
+    """Subtle vertical editorial separator (delegates to `v_divider`)."""
+    return v_divider(height=height, color=color, opacity=opacity, stroke_width=stroke_width)
+
+
+def rel_offset(mob, vec):
+    """Pure-relational offset via `next_to(..., ORIGIN, buff=0)`."""
+    return mob.next_to(mob.get_center() + vec, ORIGIN, buff=0)
+
+
+def ar_single_label(
+    text: str,
+    *,
+    max_width: float,
+    color: str = C.CREAM,
+    size: int = 38,
+    alignment: str = "RIGHT",
+    bg: str = C.BG,
+) -> VGroup:
+    """Strict >=38pt single-line RTL Arabic label guaranteed to pass mobile layout-lint."""
+    from components.arabic import ar_title
+    from components.tokens import text_color as _text_color
+
+    return ar_title(
+        text, size=max(MIN_FONT_SIZE, int(size)), color=_text_color(color, bg),
+        max_width=max_width, alignment=alignment, max_lines=1, strict_single_line=True,
+    )
+
+
+def scaled_ar_label(
+    text: str,
+    *,
+    max_width: float,
+    color: str = C.CREAM,
+    size: int = 26,
+    alignment: str = "RIGHT",
+    bg: str = C.BG,
+    fit_via_scale: bool = False,
+) -> VGroup:
+    """Single-line RTL Arabic label scaled cleanly for portrait primary/secondary hierarchy."""
+    from components.arabic import ar_title
+    from components.tokens import text_color as _text_color
+
+    if fit_via_scale:
+        base_pt = max(MIN_FONT_SIZE, int(size))
+        mob = ar_title(text, size=base_pt, color=color, max_width=24.0, alignment=alignment, max_lines=1, strict_single_line=True)
+        if float(size) < float(base_pt):
+            mob.scale(float(size) / float(base_pt))
+        if mob.width > max_width and mob.width > 0:
+            mob.scale_to_fit_width(max_width)
+        return mob
+
+    target = max(18, int(size))
+    base = max(MIN_FONT_SIZE, target)
+    scale_ratio = target / float(base)
+    lbl = ar_title(
+        text, size=base, color=_text_color(color, bg), max_width=max_width / scale_ratio,
+        alignment=alignment, max_lines=1, strict_single_line=True,
+    )
+    if scale_ratio < 1.0:
+        lbl.scale(scale_ratio)
+    return lbl
+
+
+def bullet_line(
+    text: str,
+    accent: str,
+    max_width: float,
+    size: int = MIN_FONT_SIZE,
+    *,
+    dot_radius: float = 0.075,
+    text_pad: float = 0.34,
+    use_ui_color: bool = False,
+    bg: str = C.BG,
+) -> VGroup:
+    """Strictly single-line RTL editorial bullet with crisp color dot (zero wrap)."""
+    from manim import Dot
+    from components.arabic import ar_title
+    from components.tokens import text_color as _text_color, ui_color as _ui_color
+
+    col = _ui_color(accent, bg) if use_ui_color else accent
+    dot = Dot(radius=dot_radius, color=col, fill_opacity=0.95)
+    lbl = ar_title(
+        text,
+        size=max(MIN_FONT_SIZE, int(size)) if use_ui_color else size,
+        color=_text_color(C.CREAM, bg) if use_ui_color else C.CREAM,
+        max_width=max_width - text_pad,
+        alignment="RIGHT",
+        max_lines=1,
+        strict_single_line=True,
+    )
+    return rtl_row(dot, lbl, buff=0.18)
+
+
+def scaled_bullet_line(
+    text: str,
+    accent: str,
+    max_width: float,
+    size: int = 24,
+    *,
+    dot_radius: float = 0.052,
+    buff: float = 0.14,
+    text_pad: float = 0.26,
+    use_ui_color: bool = False,
+    fit_via_scale: bool = True,
+    bg: str = C.BG,
+) -> VGroup:
+    """Refined single-line RTL editorial bullet for portrait shots with proportional dot marker."""
+    from manim import Dot
+    from components.tokens import ui_color as _ui_color
+
+    dot = Dot(radius=dot_radius, color=_ui_color(accent, bg) if use_ui_color else accent, fill_opacity=0.95)
+    lbl = scaled_ar_label(
+        text, size=size, color=C.CREAM, max_width=max_width - text_pad,
+        alignment="RIGHT", bg=bg, fit_via_scale=fit_via_scale,
+    )
+    return rtl_row(dot, lbl, buff=buff)
+
+
+def takeaway_strip(text: str, accent: str, width: float = 11.10) -> VGroup:
+    """Full-width bottom editorial takeaway anchored by a crisp right accent bar."""
+    from components.arabic import ar_title
+
+    lbl = ar_title(
+        text, size=40, color=C.CREAM, max_width=width - 0.55,
+        alignment="RIGHT", max_lines=1, strict_single_line=True,
+    )
+    bar = accent_rail(max(0.66, float(lbl.height) + 0.14), accent, width=0.10)
+    row = rtl_row(bar, lbl, buff=0.24)
+    rule = hairline(width, color=accent, opacity=0.38)
+    return VGroup(rule, row).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
+
+
+def attach_float(scene, mob, amp: float = 0.045, freq: float = 1.6, phase: float = 0.0) -> None:
+    """Smooth continuous vertical levitation in animate_mode (zero impact on static PNG)."""
+    if not getattr(scene, "animate_mode", False):
+        return
+    state = {"t": phase, "prev_dy": 0.0}
+
+    def _upd(m, dt):
+        state["t"] += dt * freq
+        dy = amp * math.sin(state["t"])
+        rel_offset(m, UP * (dy - state["prev_dy"]))
+        state["prev_dy"] = dy
+
+    mob.add_updater(_upd)
+
+
+def attach_pulse_glow(scene, mob, base_op: float = 0.28, amp: float = 0.18, freq: float = 2.4, phase: float = 0.0) -> None:
+    """Continuous breathing opacity pulse on glow rings/beacons in animate_mode."""
+    if not getattr(scene, "animate_mode", False):
+        return
+    state = {"t": phase}
+
+    def _upd(m, dt):
+        state["t"] += dt * freq
+        op = max(0.05, min(0.95, base_op + amp * math.sin(state["t"])))
+        m.set_stroke(opacity=op)
+        if m.get_fill_opacity() > 0.01:
+            m.set_fill(opacity=op * 0.45)
+
+    mob.add_updater(_upd)
+
+
+def attach_spin(scene, mob, rate: float = 0.38) -> None:
+    """Continuous smooth orbital rotation around mob center in animate_mode."""
+    if not getattr(scene, "animate_mode", False):
+        return
+    mob.add_updater(lambda m, dt: m.rotate(rate * dt))
+
+
+def attach_flow_packets(
+    scene,
+    line_mob: Line,
+    color: str = C.GOLD,
+    count: int = 3,
+    radius: float = 0.065,
+    speed: float = 0.52,
+    reverse: bool = False,
+) -> VGroup:
+    """Create glowing data/currency packets that travel continuously along `line_mob`."""
+    from manim import Circle, Dot
+
+    packets = VGroup()
+    for i in range(count):
+        alpha0 = (i + 0.35) / float(count)
+        pos = line_mob.point_from_proportion(1.0 - alpha0 if reverse else alpha0)
+        core = Dot(point=pos, radius=radius, color=color)
+        halo = Circle(
+            radius=radius * 2.0, stroke_color=color, stroke_width=1.8,
+            stroke_opacity=0.45, fill_color=color, fill_opacity=0.16,
+        ).next_to(pos, ORIGIN, buff=0)
+        pkt = VGroup(halo, core)
+        packets.add(pkt)
+        if getattr(scene, "animate_mode", False):
+            st = {"a": alpha0}
+
+            def _make_upd(state_dict, ln, rev):
+                def _upd(m, dt):
+                    state_dict["a"] = (state_dict["a"] + dt * speed) % 1.0
+                    p = 1.0 - state_dict["a"] if rev else state_dict["a"]
+                    m.next_to(ln.point_from_proportion(p), ORIGIN, buff=0)
+                return _upd
+
+            pkt.add_updater(_make_upd(st, line_mob, reverse))
+    return packets
+
+
+def attach_scan_line(scene, beam_mob: Line, axis: str = "y", span: float = 1.4, speed: float = 1.5) -> None:
+    """Continuous harmonic audit/radar scanner sweep along X or Y axis."""
+    if not getattr(scene, "animate_mode", False):
+        return
+    state = {"t": 0.0, "prev": 0.0}
+    vec = UP if axis == "y" else RIGHT
+
+    def _upd(m, dt):
+        state["t"] += dt * speed
+        offset = (span * 0.5) * math.sin(state["t"])
+        rel_offset(m, vec * (offset - state["prev"]))
+        state["prev"] = offset
+
+    beam_mob.add_updater(_upd)
+
+
+def orbital_telemetry_ring(radius: float, color: str = C.GOLD, accent: str = C.TEAL) -> VGroup:
+    """Crisp segmented orbital dial ring with glowing ticks for 3D gauges and emblems."""
+    from manim import Arc, Circle
+
+    outer = Circle(radius=radius, stroke_color=color, stroke_width=2.0, stroke_opacity=0.42, fill_opacity=0.0)
+    arc1 = Arc(radius=radius + 0.10, start_angle=0.25, angle=1.15, stroke_color=color, stroke_width=3.6, stroke_opacity=0.88)
+    arc2 = Arc(radius=radius + 0.10, start_angle=math.pi + 0.25, angle=1.15, stroke_color=accent, stroke_width=3.6, stroke_opacity=0.82)
+    ticks = VGroup()
+    for k in range(12):
+        ang = k * (2.0 * math.pi / 12.0)
+        p0 = np.array([(radius - 0.06) * math.cos(ang), (radius - 0.06) * math.sin(ang), 0.0])
+        p1 = np.array([(radius + 0.05) * math.cos(ang), (radius + 0.05) * math.sin(ang), 0.0])
+        ticks.add(Line(p0, p1, color=color if k % 3 == 0 else accent, stroke_width=2.4 if k % 3 == 0 else 1.4, stroke_opacity=0.72))
+    return VGroup(outer, arc1, arc2, ticks)
+
+
+def layout_portrait_shot(
+    grid,
+    portrait,
+    title_mob,
+    secondary_block,
+    *,
+    accent: str = C.GOLD,
+    portrait_gap: float = 0.50,
+    title_gap: float = 0.64,
+):
+    """Commanding full-height 2:3 portrait on RIGHT + Title / wide gap / Secondary block on LEFT."""
+    safe_x, safe_top, safe_bot = grid.safe_x, grid.safe_y_top, grid.bottom_floor
+    y_mid = (safe_top + safe_bot) / 2.0
+
+    portrait.next_to([safe_x - portrait.width / 2.0, y_mid, 0.0], ORIGIN, buff=0)
+    if portrait.get_top()[1] > safe_top:
+        rel_offset(portrait, DOWN * (portrait.get_top()[1] - safe_top))
+    if portrait.get_bottom()[1] < safe_bot:
+        rel_offset(portrait, UP * (safe_bot - portrait.get_bottom()[1]))
+
+    col_right = float(portrait.get_left()[0]) - float(portrait_gap)
+    col_left = -safe_x
+    col_w = max(2.0, col_right - col_left)
+
+    logo_safe_title_w = max(3.5, col_right - grid.LOGO_CLEAR_LEFT_X)
+    if title_mob.width > logo_safe_title_w:
+        title_mob.scale_to_fit_width(logo_safe_title_w)
+    title_accent = Rectangle(
+        width=min(2.15, max(1.2, float(title_mob.width) * 0.42)),
+        height=0.055, fill_color=accent, fill_opacity=0.92, stroke_width=0,
+    )
+    title_group = rtl_stack(title_mob, title_accent, buff=0.11, aligned_edge=RIGHT)
+    title_top = min(safe_top - 0.04, float(portrait.get_top()[1]) - 0.04)
+    title_group.next_to([col_right - title_group.width / 2.0, title_top - title_group.height / 2.0, 0.0], ORIGIN, buff=0)
+
+    sec_top_limit = float(title_group.get_bottom()[1]) - float(title_gap)
+    sec_avail_h = max(1.0, sec_top_limit - safe_bot)
+    if secondary_block.width > col_w:
+        secondary_block.scale_to_fit_width(col_w)
+    if secondary_block.height > sec_avail_h:
+        secondary_block.scale_to_fit_height(sec_avail_h)
+    secondary_block.next_to([col_right - secondary_block.width / 2.0, sec_top_limit - secondary_block.height / 2.0, 0.0], ORIGIN, buff=0)
+    if secondary_block.get_bottom()[1] < safe_bot:
+        rel_offset(secondary_block, UP * (safe_bot - secondary_block.get_bottom()[1]))
+    if secondary_block.get_left()[0] < col_left:
+        rel_offset(secondary_block, RIGHT * (col_left - secondary_block.get_left()[0]))
+
+    return title_group, secondary_block
+
+
 __all__ = [
     "REPO_ROOT", "LOGO_SVG", "LOGO_BUNDLED_PNG", "LOGO_CACHE_DIR", "LOGO",
     "CAPTION_SAFE_RATIO", "MOBILE_CAPTION_FLOOR_Y", "SAFE_X", "SAFE_Y", "SAFE_Y_TOP", "SAFE_Y_BOTTOM",
@@ -1406,4 +1708,8 @@ __all__ = [
     "mark_lint_ignore", "v_divider", "h_divider", "accent_rule", "editorial_line", "bottom_strip",
     "direct_icon", "icon_text_inline", "mini_meter", "counter_num",
     "play_live_beats", "animate_bar_chart_growth", "iraq_pass_phone",
+    "accent_rail", "hairline", "v_hairline", "rel_offset",
+    "ar_single_label", "scaled_ar_label", "bullet_line", "scaled_bullet_line", "takeaway_strip",
+    "attach_float", "attach_pulse_glow", "attach_spin", "attach_flow_packets", "attach_scan_line",
+    "orbital_telemetry_ring", "layout_portrait_shot",
 ]

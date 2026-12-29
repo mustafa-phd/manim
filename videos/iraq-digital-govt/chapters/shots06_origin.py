@@ -10,6 +10,7 @@ readiness meter) plus continuous multi-layered Manim animations throughout every
 from __future__ import annotations
 
 import math
+from functools import partial
 
 from episode_facts import FEASIBILITY_STUDY_PAGES_AR
 from manim import (
@@ -46,142 +47,27 @@ from chapters._helpers import (
 from components import C, ShotScene
 from components.arabic import ar_date_range
 from components.badges import bignum
-from components.layout import accent_rule, h_divider
+from components.layout import (
+    accent_rail as _ch06_accent_rail,
+    attach_float as _ch06_attach_float,
+    attach_flow_packets as _ch06_attach_flow_packets,
+    attach_pulse_glow as _ch06_attach_pulse_glow,
+    attach_scan_line as _ch06_attach_scan_line,
+    bullet_line as _ch06_bullet_line,
+    hairline as _ch06_hairline,
+    layout_portrait_shot as _layout_portrait_shot,
+    rel_offset as _ch06_offset,
+    scaled_ar_label as _scaled_ar_label,
+    scaled_bullet_line as _bullet_scaled,
+    takeaway_strip as _ch06_takeaway_strip,
+)
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
 _SURFACE_DARK = "#170C33"
 _SURFACE_CARD = "#211245"
 
-
-def _ch06_accent_rail(height: float, color: str, width: float = 0.08):
-    return accent_rule(width=width, color=color, height=height, opacity=0.95)
-
-
-def _ch06_hairline(width: float, color: str = GOLD, opacity: float = 0.45):
-    return h_divider(width=width, color=color, opacity=opacity, stroke_width=2.2)
-
-
-def _ch06_bullet_line(text: str, accent: str, max_width: float, size: int = 38) -> VGroup:
-    dot = Dot(radius=0.075, color=accent)
-    lbl = ar_title(
-        text,
-        size=size,
-        color=CREAM,
-        max_width=max_width - 0.34,
-        alignment="RIGHT",
-        max_lines=1,
-        strict_single_line=True,
-    )
-    return rtl_row(dot, lbl, buff=0.18)
-
-
-def _ch06_takeaway_strip(text: str, accent: str, width: float = 11.10) -> VGroup:
-    lbl = ar_title(
-        text,
-        size=40,
-        color=CREAM,
-        max_width=width - 0.55,
-        alignment="RIGHT",
-        max_lines=1,
-        strict_single_line=True,
-    )
-    bar = _ch06_accent_rail(max(0.66, float(lbl.height) + 0.14), accent, width=0.10)
-    row = rtl_row(bar, lbl, buff=0.24)
-    rule = _ch06_hairline(width, color=accent, opacity=0.38)
-    return VGroup(rule, row).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
-
-
-def _ch06_offset(mob, vec):
-    return mob.next_to(mob.get_center() + vec, ORIGIN, buff=0)
-
-
-def _ch06_attach_float(scene, mob, amp: float = 0.045, freq: float = 1.6, phase: float = 0.0) -> None:
-    if not getattr(scene, "animate_mode", False):
-        return
-    state = {"t": phase, "prev_dy": 0.0}
-
-    def _upd(m, dt):
-        state["t"] += dt * freq
-        dy = amp * math.sin(state["t"])
-        _ch06_offset(m, UP * (dy - state["prev_dy"]))
-        state["prev_dy"] = dy
-
-    mob.add_updater(_upd)
-
-
-def _ch06_attach_pulse_glow(scene, mob, base_op: float = 0.28, amp: float = 0.18, freq: float = 2.4, phase: float = 0.0) -> None:
-    if not getattr(scene, "animate_mode", False):
-        return
-    state = {"t": phase}
-
-    def _upd(m, dt):
-        state["t"] += dt * freq
-        op = max(0.05, min(0.95, base_op + amp * math.sin(state["t"])))
-        m.set_stroke(opacity=op)
-        if m.get_fill_opacity() > 0.01:
-            m.set_fill(opacity=op * 0.45)
-
-    mob.add_updater(_upd)
-
-
-def _ch06_attach_flow_packets(
-    scene,
-    line_mob: Line,
-    color: str = GOLD,
-    count: int = 3,
-    radius: float = 0.065,
-    speed: float = 0.52,
-    reverse: bool = False,
-) -> VGroup:
-    packets = VGroup()
-    for i in range(count):
-        alpha0 = (i + 0.35) / float(count)
-        pos = line_mob.point_from_proportion(1.0 - alpha0 if reverse else alpha0)
-        core = Dot(point=pos, radius=radius, color=color)
-        halo = Circle(
-            radius=radius * 2.0,
-            stroke_color=color,
-            stroke_width=1.8,
-            stroke_opacity=0.45,
-            fill_color=color,
-            fill_opacity=0.16,
-        ).next_to(pos, ORIGIN, buff=0)
-        pkt = VGroup(halo, core)
-        packets.add(pkt)
-        if getattr(scene, "animate_mode", False):
-            st = {"a": alpha0}
-
-            def _make_upd(state_dict, ln, rev):
-                def _upd(m, dt):
-                    state_dict["a"] = (state_dict["a"] + dt * speed) % 1.0
-                    p = 1.0 - state_dict["a"] if rev else state_dict["a"]
-                    m.next_to(ln.point_from_proportion(p), ORIGIN, buff=0)
-                return _upd
-
-            pkt.add_updater(_make_upd(st, line_mob, reverse))
-    return packets
-
-
-def _ch06_attach_scan_line(
-    scene,
-    beam_mob: Line,
-    axis: str = "y",
-    span: float = 1.4,
-    speed: float = 1.5,
-) -> None:
-    if not getattr(scene, "animate_mode", False):
-        return
-    state = {"t": 0.0, "prev": 0.0}
-    vec = UP if axis == "y" else RIGHT
-
-    def _upd(m, dt):
-        state["t"] += dt * speed
-        offset = (span * 0.5) * math.sin(state["t"])
-        _ch06_offset(m, vec * (offset - state["prev"]))
-        state["prev"] = offset
-
-    beam_mob.add_updater(_upd)
+_ar_scaled = partial(_scaled_ar_label, fit_via_scale=True)
 
 
 def _legacy_manifest_plates() -> tuple[str, ...]:
@@ -191,109 +77,6 @@ def _legacy_manifest_plates() -> tuple[str, ...]:
         "ch05_07/s37_ministry_origin_timeline.jpg",
         "ch05_07/seats.jpg",
     )
-
-
-def _ar_scaled(
-    text: str,
-    *,
-    size: int,
-    color: str,
-    max_width: float,
-    alignment: str = "RIGHT",
-):
-    """Single-line RTL Arabic label at an exact refined visual scale (22–40pt), preserving Noto Kufi shaping & BiDi."""
-    base_pt = max(38, int(size))
-    mob = ar_title(
-        text,
-        size=base_pt,
-        color=color,
-        max_width=24.0,
-        alignment=alignment,
-        max_lines=1,
-        strict_single_line=True,
-    )
-    if float(size) < float(base_pt):
-        mob.scale(float(size) / float(base_pt))
-    if mob.width > max_width and mob.width > 0:
-        mob.scale_to_fit_width(max_width)
-    return mob
-
-
-def _bullet_scaled(text: str, accent: str, max_width: float, size: int = 24) -> VGroup:
-    """Refined single-line RTL editorial bullet with proportional color dot."""
-    dot = Dot(radius=0.052, color=accent)
-    lbl = _ar_scaled(text, size=size, color=CREAM, max_width=max_width - 0.26, alignment="RIGHT")
-    return rtl_row(dot, lbl, buff=0.14)
-
-
-def _layout_portrait_shot(
-    grid,
-    portrait,
-    title_mob,
-    secondary_block,
-    *,
-    accent: str = GOLD,
-    portrait_gap: float = 0.50,
-    title_gap: float = 0.64,
-):
-    """Commanding full-height 2:3 portrait on RIGHT + Title / wide gap / Secondary block on LEFT.
-
-    Keeps every mobject strictly within SMPTE 10% safe bounds (`[-safe_x, safe_x] x [bottom_floor, safe_y_top]`)
-    and clears the persistent top-left brand logo (`x >= -3.85` at top).
-    """
-    safe_x = grid.safe_x
-    safe_top = grid.safe_y_top
-    safe_bot = grid.bottom_floor
-    y_mid = (safe_top + safe_bot) / 2.0
-
-    # Place portrait flush RIGHT, vertically centered in full safe height
-    portrait.next_to([safe_x - portrait.width / 2.0, y_mid, 0.0], ORIGIN, buff=0)
-    if portrait.get_top()[1] > safe_top:
-        _ch06_offset(portrait, DOWN * (portrait.get_top()[1] - safe_top))
-    if portrait.get_bottom()[1] < safe_bot:
-        _ch06_offset(portrait, UP * (safe_bot - portrait.get_bottom()[1]))
-
-    col_right = float(portrait.get_left()[0]) - float(portrait_gap)
-    col_left = -safe_x
-    col_w = max(2.0, col_right - col_left)
-
-    # Main Title: flush right to col_right, aligned near top of portrait, strictly clearing top-left logo
-    logo_safe_title_w = max(3.5, col_right - grid.LOGO_CLEAR_LEFT_X)
-    if title_mob.width > logo_safe_title_w:
-        title_mob.scale_to_fit_width(logo_safe_title_w)
-    title_accent = Rectangle(
-        width=min(2.15, max(1.2, float(title_mob.width) * 0.42)),
-        height=0.055,
-        fill_color=accent,
-        fill_opacity=0.92,
-        stroke_width=0,
-    )
-    title_group = rtl_stack(title_mob, title_accent, buff=0.11, aligned_edge=RIGHT)
-    title_top = min(safe_top - 0.04, float(portrait.get_top()[1]) - 0.04)
-    title_group.next_to(
-        [col_right - title_group.width / 2.0, title_top - title_group.height / 2.0, 0.0],
-        ORIGIN,
-        buff=0,
-    )
-
-    # Secondary block: wide unmistakable vertical gap below Main Title, flush right to col_right
-    sec_top_limit = float(title_group.get_bottom()[1]) - float(title_gap)
-    sec_avail_h = max(1.0, sec_top_limit - safe_bot)
-    if secondary_block.width > col_w:
-        secondary_block.scale_to_fit_width(col_w)
-    if secondary_block.height > sec_avail_h:
-        secondary_block.scale_to_fit_height(sec_avail_h)
-    secondary_block.next_to(
-        [col_right - secondary_block.width / 2.0, sec_top_limit - secondary_block.height / 2.0, 0.0],
-        ORIGIN,
-        buff=0,
-    )
-    if secondary_block.get_bottom()[1] < safe_bot:
-        _ch06_offset(secondary_block, UP * (safe_bot - secondary_block.get_bottom()[1]))
-    if secondary_block.get_left()[0] < col_left:
-        _ch06_offset(secondary_block, RIGHT * (col_left - secondary_block.get_left()[0]))
-
-    return title_group, secondary_block
 
 
 def _audio_waveform(scene, color: str, width: float = 2.6, bars: int = 9, phase_offset: float = 0.0) -> VGroup:

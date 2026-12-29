@@ -61,6 +61,7 @@ from components import ShotScene
 from components.arabic import ar
 from components.badges import divider
 from components.charts import animate_speedometer_gauge, speedometer_gauge
+from components.layout import v_hairline as _ch08_hairline
 from components.realmedia import bg, card
 from components.shot_helpers import (
     _pulse_seq,
@@ -84,10 +85,6 @@ play_rehook_beat = partial(
     icon_name="lightning-charge-fill",
     bottom_buff=1.55,
 )
-
-
-def _ch08_hairline(height: float = 3.2, color: str = HAIRLINE, stroke_width: float = 2.2, opacity: float = 0.60) -> Line:
-    return Line(UP * (height / 2.0), DOWN * (height / 2.0), color=color, stroke_width=stroke_width, stroke_opacity=opacity)
 
 
 def _accent_bar(height: float, color: str, stroke_width: float = 5.0) -> Line:
@@ -142,16 +139,6 @@ def _make_gear(
             )
         )
     return VGroup(body, spokes, hub, center_pin)
-
-
-def _packet_stream_anims(paths: list, color: str = GOLD, run_time: float = 1.25) -> list:
-    """Create glowing MoveAlongPath dot animations + ShowPassingFlash along circuit paths."""
-    anims = []
-    for path in paths:
-        dot = Dot(point=path.get_start(), radius=0.075, color=color).set_z_index(25)
-        anims.append(MoveAlongPath(dot, path, run_time=run_time, rate_func=EASE.standard))
-        anims.append(ShowPassingFlash(path.copy().set_stroke(color, width=5.5, opacity=0.95), time_width=0.45, run_time=run_time))
-    return anims
 
 
 class S54NotFromZero(ShotScene):
