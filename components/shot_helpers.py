@@ -380,6 +380,8 @@ def clear_fg_motion(scene, *mobs) -> None:
         if root is None:
             continue
         for child in root.get_family():
+            if getattr(child, "_is_brand_logo", False):
+                continue
             if hasattr(child, "clear_updaters") and getattr(child, "updaters", None):
                 child.clear_updaters()
 

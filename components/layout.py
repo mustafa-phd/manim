@@ -4,6 +4,7 @@ Owns the persistent top-left logo rasterizer (`assets/brand/logo_nobg.svg`),
 direct image-to-image crossfade transitions (never through black), and
 EBU R95 / SMPTE ST 2046-1 title-safe bounds clamping (10% side margins, 80% safe width).
 """
+import json
 import math
 import os
 import re
@@ -55,6 +56,34 @@ SAFE_Y_BOTTOM = -SAFE_Y
 _LOGO_RENDER_SIZE = 1440
 _MTIME_TOLERANCE_SEC = 2.0
 DEFAULT_SUBPROCESS_TIMEOUT = 30
+
+# Exact orbital geometry of the emerald satellite circle in assets/brand/logo_nobg.svg
+# (viewBox 0 0 1080 1080, ellipse centered at (540, 520), rx=440, ry=125, tilted 16°).
+_LOGO_SVG_VIEWBOX = 1080.0
+_LOGO_SAT_VIEWBOX = 200.0
+_LOGO_SAT_RENDER_SIZE = 256
+_LOGO_ORBIT_CX = 540.0
+_LOGO_ORBIT_CY = 520.0
+_LOGO_ORBIT_RX = 440.0
+_LOGO_ORBIT_RY = 125.0
+_LOGO_ORBIT_ROT_RAD = math.radians(16.0)
+_LOGO_ORBIT_START_X = 725.4
+_LOGO_ORBIT_START_Y = 686.2
+_LOGO_ORBIT_PERIOD_SEC = 6.0
+
+_DX0 = _LOGO_ORBIT_START_X - _LOGO_ORBIT_CX
+_DY0 = _LOGO_ORBIT_START_Y - _LOGO_ORBIT_CY
+_COS_ROT = math.cos(_LOGO_ORBIT_ROT_RAD)
+_SIN_ROT = math.sin(_LOGO_ORBIT_ROT_RAD)
+_LOGO_ORBIT_THETA0 = math.atan2(
+    (-_DX0 * _SIN_ROT + _DY0 * _COS_ROT) / _LOGO_ORBIT_RY,
+    (_DX0 * _COS_ROT + _DY0 * _SIN_ROT) / _LOGO_ORBIT_RX,
+)
+
+LOGO_BACK_ARC_PNG = LOGO_CACHE_DIR / "logo_nobg_back_arc.png"
+LOGO_ZIGGURAT_FRONT_PNG = LOGO_CACHE_DIR / "logo_nobg_ziggurat_front.png"
+LOGO_SATELLITE_PNG = LOGO_CACHE_DIR / "logo_nobg_satellite.png"
+LOGO_LAYERS_META = LOGO_CACHE_DIR / "logo_nobg_layers_meta.json"
 
 
 class LayoutOverflowError(ValueError):
@@ -209,9 +238,325 @@ def _rasterize_logo_png():
             raw_png.unlink(missing_ok=True)
 
 
-def header(chip_text=None):
+def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str] | None:
+    """Split assets/brand/logo_nobg.svg into 3 standalone SVGs preserving all gradients:
+    1) back_arc_svg (rear orbit arc behind the Ziggurat summit)
+    2) ziggurat_front_svg (3-tier Mesopotamian Ziggurat + shadow + front orbit arc)
+    3) satellite_svg (emerald satellite circle centered in a 200x200 viewBox).
+    """
+    svg_text = sanitize_svg_markup(svg_text, reject_dtd=True)
+    ET.register_namespace("", "http://www.w3.org/2000/svg")
+    try:
+        root = ET.fromstring(svg_text)
+    except ET.ParseError:
+        return None
+
+    def _local_tag(elem) -> str:
+        return elem.tag.split("}")[-1] if "}" in elem.tag else elem.tag
+
+    defs_elems = []
+    back_elems = []
+    ziggurat_front_elems = []
+    sat_elem = None
+
+    for child in list(root):
+        tag = _local_tag(child)
+        if tag in ("title", "desc", "defs"):
+            defs_elems.append(child)
+            continue
+        if tag == "g":
+            tr = child.attrib.get("transform", "")
+            has_circle = any(_local_tag(sub) == "circle" for sub in child)
+            if "translate(" in tr and has_circle and sat_elem is None:
+                sat_elem = child
+                continue
+            serialized = ET.tostring(child, encoding="unicode")
+            if not back_elems and ("orbitBackGrad" in serialized or "117.04 398.72 A" in serialized):
+                back_elems.append(child)
+                continue
+        ziggurat_front_elems.append(child)
+
+    if not back_elems or not ziggurat_front_elems or sat_elem is None:
+        return None
+
+    def _clone_svg(children, *, viewbox: str | None = None, size: int | None = None) -> str:
+        new_root = ET.Element(root.tag, dict(root.attrib))
+        if viewbox is not None:
+            new_root.attrib["viewBox"] = viewbox
+        if size is not None:
+            new_root.attrib["width"] = str(size)
+            new_root.attrib["height"] = str(size)
+        for el in defs_elems:
+            new_root.append(ET.fromstring(ET.tostring(el, encoding="unicode")))
+        for el in children:
+            new_root.append(ET.fromstring(ET.tostring(el, encoding="unicode")))
+        return ET.tostring(new_root, encoding="unicode")
+
+    sat_copy = ET.fromstring(ET.tostring(sat_elem, encoding="unicode"))
+    half_sat = _LOGO_SAT_VIEWBOX / 2.0
+    sat_copy.attrib["transform"] = f"translate({half_sat:.1f}, {half_sat:.1f})"
+
+    return (
+        _clone_svg(back_elems),
+        _clone_svg(ziggurat_front_elems),
+        _clone_svg(
+            [sat_copy],
+            viewbox=f"0 0 {int(_LOGO_SAT_VIEWBOX)} {int(_LOGO_SAT_VIEWBOX)}",
+            size=int(_LOGO_SAT_VIEWBOX),
+        ),
+    )
+
+
+def _atomic_write_png(img: Image.Image, dst: Path) -> Path:
+    """Save a PIL Image to dst atomically."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=dst.parent, prefix=f".{dst.stem}.", suffix=".tmp.png", delete=False
+        ) as tmp_f:
+            tmp_path = Path(tmp_f.name)
+        img.save(tmp_path)
+        os.replace(tmp_path, dst)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+    return dst
+
+
+def _rasterize_logo_layers() -> dict | None:
+    """Rasterize and cache the 3 aligned transparent PNG layers of assets/brand/logo_nobg.svg.
+
+    Returns a dict with paths (`back_arc`, `ziggurat_front`, `satellite`) and exact
+    crop/viewBox metadata so the emerald satellite circle aligns pixel-for-pixel with
+    the Ziggurat orbital ring, or None if SVG layer rasterization is unavailable.
+    """
+    if not LOGO_SVG.exists():
+        return None
+    svg_mtime = LOGO_SVG.stat().st_mtime
+    if (
+        LOGO_BACK_ARC_PNG.exists()
+        and LOGO_ZIGGURAT_FRONT_PNG.exists()
+        and LOGO_SATELLITE_PNG.exists()
+        and LOGO_LAYERS_META.exists()
+        and min(
+            LOGO_BACK_ARC_PNG.stat().st_mtime,
+            LOGO_ZIGGURAT_FRONT_PNG.stat().st_mtime,
+            LOGO_SATELLITE_PNG.stat().st_mtime,
+            LOGO_LAYERS_META.stat().st_mtime,
+        )
+        >= svg_mtime
+    ):
+        try:
+            meta = json.loads(LOGO_LAYERS_META.read_text(encoding="utf-8"))
+            if "crop_box" in meta and "render_size" in meta:
+                return {
+                    "back_arc": LOGO_BACK_ARC_PNG,
+                    "ziggurat_front": LOGO_ZIGGURAT_FRONT_PNG,
+                    "satellite": LOGO_SATELLITE_PNG,
+                    **meta,
+                }
+        except (OSError, ValueError):
+            pass
+
+    layers_svg = _split_logo_svg_layers(LOGO_SVG.read_text(encoding="utf-8"))
+    if layers_svg is None:
+        return None
+    back_svg, zig_svg, sat_svg = layers_svg
+
+    LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    tmp_files: list[Path] = []
+    try:
+        def _tmp_file(prefix: str, suffix: str) -> Path:
+            with tempfile.NamedTemporaryFile(
+                dir=LOGO_CACHE_DIR, prefix=prefix, suffix=suffix, delete=False
+            ) as f:
+                p = Path(f.name)
+            tmp_files.append(p)
+            return p
+
+        full_raw = _tmp_file("._logo_full_raw.", ".png")
+        back_svg_p = _tmp_file("._logo_back.", ".svg")
+        zig_svg_p = _tmp_file("._logo_zig.", ".svg")
+        sat_svg_p = _tmp_file("._logo_sat.", ".svg")
+        back_raw = _tmp_file("._logo_back_raw.", ".png")
+        zig_raw = _tmp_file("._logo_zig_raw.", ".png")
+        sat_raw = _tmp_file("._logo_sat_raw.", ".png")
+
+        back_svg_p.write_text(back_svg, encoding="utf-8")
+        zig_svg_p.write_text(zig_svg, encoding="utf-8")
+        sat_svg_p.write_text(sat_svg, encoding="utf-8")
+
+        if not _rasterize_svg_to_png(LOGO_SVG, full_raw, size=_LOGO_RENDER_SIZE):
+            return None
+        if not _rasterize_svg_to_png(back_svg_p, back_raw, size=_LOGO_RENDER_SIZE):
+            return None
+        if not _rasterize_svg_to_png(zig_svg_p, zig_raw, size=_LOGO_RENDER_SIZE):
+            return None
+        if not _rasterize_svg_to_png(sat_svg_p, sat_raw, size=_LOGO_SAT_RENDER_SIZE):
+            return None
+
+        with Image.open(full_raw) as im_full:
+            full_rgba = im_full.convert("RGBA")
+            bbox = full_rgba.getbbox()
+            if not bbox:
+                return None
+            pad = 12
+            x0 = max(0, bbox[0] - pad)
+            y0 = max(0, bbox[1] - pad)
+            x1 = min(full_rgba.width, bbox[2] + pad)
+            y1 = min(full_rgba.height, bbox[3] + pad)
+            render_w = full_rgba.width
+
+        with Image.open(back_raw) as im_b:
+            _atomic_write_png(im_b.convert("RGBA").crop((x0, y0, x1, y1)), LOGO_BACK_ARC_PNG)
+        with Image.open(zig_raw) as im_z:
+            _atomic_write_png(im_z.convert("RGBA").crop((x0, y0, x1, y1)), LOGO_ZIGGURAT_FRONT_PNG)
+        with Image.open(sat_raw) as im_s:
+            _atomic_write_png(im_s.convert("RGBA"), LOGO_SATELLITE_PNG)
+
+        meta = {
+            "crop_box": [x0, y0, x1, y1],
+            "render_size": render_w,
+            "svg_viewbox": _LOGO_SVG_VIEWBOX,
+            "sat_viewbox": _LOGO_SAT_VIEWBOX,
+        }
+        meta_tmp = _tmp_file("._logo_meta.", ".json")
+        meta_tmp.write_text(json.dumps(meta), encoding="utf-8")
+        os.replace(meta_tmp, LOGO_LAYERS_META)
+        tmp_files.remove(meta_tmp)
+
+        return {
+            "back_arc": LOGO_BACK_ARC_PNG,
+            "ziggurat_front": LOGO_ZIGGURAT_FRONT_PNG,
+            "satellite": LOGO_SATELLITE_PNG,
+            **meta,
+        }
+    except Exception:
+        return None
+    finally:
+        for p in tmp_files:
+            p.unlink(missing_ok=True)
+
+
+def _logo_svg_to_local_norm(sx: float, sy: float, crop_box: list[int], render_size: float, svg_viewbox: float):
+    """Map an SVG point (sx, sy) into normalized [-0.5, 0.5] offsets relative to cropped base center."""
+    x0, y0, x1, y1 = crop_box
+    crop_w = max(1.0, float(x1 - x0))
+    crop_h = max(1.0, float(y1 - y0))
+    cx_px = 0.5 * (x0 + x1)
+    cy_px = 0.5 * (y0 + y1)
+    scale_px = float(render_size) / float(svg_viewbox)
+    px = sx * scale_px
+    py = sy * scale_px
+    return (px - cx_px) / crop_w, -(py - cy_px) / crop_h
+
+
+def _attach_logo_satellite_orbit(
+    logo: Group,
+    back_arc: ImageMobject,
+    ziggurat_front: ImageMobject,
+    sat: ImageMobject,
+    meta: dict,
+    *,
+    period: float = _LOGO_ORBIT_PERIOD_SEC,
+):
+    """Attach a continuous 3D-occluded elliptical orbital updater to the Ziggurat logo's green circle."""
+    crop_box = meta["crop_box"]
+    render_size = float(meta["render_size"])
+    svg_viewbox = float(meta.get("svg_viewbox", _LOGO_SVG_VIEWBOX))
+    omega = (2.0 * math.pi) / max(0.5, float(period))
+    state = {"t": 0.0, "theta": _LOGO_ORBIT_THETA0, "prev_scale": 1.0, "in_front": True}
+    logo._orbit_state = state
+
+    def _place(theta: float):
+        u = _LOGO_ORBIT_RX * math.cos(theta)
+        v = _LOGO_ORBIT_RY * math.sin(theta)
+        sx = _LOGO_ORBIT_CX + u * _COS_ROT - v * _SIN_ROT
+        sy = _LOGO_ORBIT_CY + u * _SIN_ROT + v * _COS_ROT
+        nx, ny = _logo_svg_to_local_norm(sx, sy, crop_box, render_size, svg_viewbox)
+        base_c = ziggurat_front.get_center()
+        base_w = float(ziggurat_front.width)
+        base_h = float(ziggurat_front.height)
+        target = base_c + RIGHT * (nx * base_w) + UP * (ny * base_h)
+        sat.move_to(target)
+
+        s = math.sin(theta)
+        in_front = s >= 0.0
+        target_scale = (1.0 + 0.05 * s) if in_front else (1.0 + 0.12 * s)
+        ratio = target_scale / state["prev_scale"]
+        if abs(ratio - 1.0) > 1e-6:
+            sat.scale(ratio)
+            state["prev_scale"] = target_scale
+
+        sat.set_z_index(1003 if in_front else 1001)
+        desired_order = [back_arc, ziggurat_front, sat] if in_front else [back_arc, sat, ziggurat_front]
+        if logo.submobjects != desired_order:
+            logo.submobjects = desired_order
+        state["in_front"] = in_front
+        state["theta"] = theta
+
+    _place(_LOGO_ORBIT_THETA0)
+
+    def _upd(_mob, dt):
+        if dt <= 0.0:
+            return
+        state["t"] += float(dt)
+        _place(_LOGO_ORBIT_THETA0 + omega * state["t"])
+
+    logo.add_updater(_upd)
+    logo._orbit_updater = _upd
+    return _upd
+
+
+def header(chip_text=None, *, animated: bool = True):
     """Persistent top-left channel logo (width 1.32, z_index 1000) from assets/brand/logo_nobg.svg.
-    Never placed on thumbnails; chip_text accepted and ignored for compatibility."""
+
+    Renders the Mesopotamian Ziggurat emblem with a continuously orbiting emerald satellite
+    circle along its tilted blue elliptical ring (passing in front on the front arc and
+    behind the Ziggurat summit on the back arc). Never placed on thumbnails; `chip_text`
+    is accepted and ignored for compatibility.
+    """
+    layers = _rasterize_logo_layers() if animated else None
+    if layers is not None:
+        back_arc = ImageMobject(str(layers["back_arc"]))
+        ziggurat_front = ImageMobject(str(layers["ziggurat_front"]))
+        sat = ImageMobject(str(layers["satellite"]))
+
+        back_arc.scale_to_fit_width(1.32)
+        ziggurat_front.scale_to_fit_width(1.32)
+        ziggurat_front.move_to(back_arc.get_center())
+
+        x0, _y0, x1, _y1 = layers["crop_box"]
+        crop_w = max(1.0, float(x1 - x0))
+        sat_w_in_base = float(layers["sat_viewbox"]) * float(layers["render_size"]) / float(layers["svg_viewbox"])
+        sat.scale_to_fit_width(1.32 * (sat_w_in_base / crop_w))
+
+        back_arc.set_z_index(1000)
+        ziggurat_front.set_z_index(1002)
+        sat.set_z_index(1003)
+
+        logo = Group(back_arc, ziggurat_front, sat)
+        logo.to_corner(UP + LEFT, buff=0.28)
+        # Re-anchor back_arc & ziggurat_front alignment and attach orbital motion
+        ziggurat_front.move_to(back_arc.get_center())
+        _attach_logo_satellite_orbit(logo, back_arc, ziggurat_front, sat, layers)
+
+        logo.set_z_index(1000)
+        back_arc.set_z_index(1000)
+        ziggurat_front.set_z_index(1002)
+        sat.set_z_index(1003)
+        logo.back_arc = back_arc
+        logo.ziggurat_front = ziggurat_front
+        logo.satellite = sat
+        logo._is_brand_logo = True
+        logo.lint_ignore = True
+        for child in (back_arc, ziggurat_front, sat):
+            child._is_brand_logo = True
+            child.lint_ignore = True
+        return logo
+
     png_path = _rasterize_logo_png()
     if png_path is not None and png_path.exists():
         logo = ImageMobject(str(png_path))
@@ -220,6 +565,7 @@ def header(chip_text=None):
     logo.scale_to_fit_width(1.32).to_corner(UP + LEFT, buff=0.28)
     logo.set_z_index(1000)
     logo._is_brand_logo = True
+    logo.lint_ignore = True
     return logo
 
 
