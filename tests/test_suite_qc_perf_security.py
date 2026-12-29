@@ -460,6 +460,9 @@ def test_workflows_and_headless_pytest_collection():
 
     cc_yml = (REPO_ROOT / ".github" / "workflows" / "cache-cleanup.yml").read_text(encoding="utf-8")
     for required in (
+        "contents: read",
+        "actions: write",
+        "pull-requests: read",
         "types: [closed]",
         "cron: '0 3 * * *'",
         "workflow_dispatch:",
@@ -473,8 +476,14 @@ def test_workflows_and_headless_pytest_collection():
         "treating as clean no-op",
     ):
         assert required in cc_yml, f"Missing cache-cleanup capability in cache-cleanup.yml: {required}"
-    for forbidden in ("venv-Linux-py3.12-*", "keeps active main .venv cache", "active main .venv cache"):
-        assert forbidden not in cc_yml, f"Obsolete main venv retention still in cache-cleanup.yml: {forbidden}"
+    for forbidden in (
+        "pull-requests: write",
+        "contents: write",
+        "venv-Linux-py3.12-*",
+        "keeps active main .venv cache",
+        "active main .venv cache",
+    ):
+        assert forbidden not in cc_yml, f"Forbidden permission or obsolete retention in cache-cleanup.yml: {forbidden}"
 
     cc_script = cc_yml.split("run: |\n", 1)[1]
     cc_lines = [line[10:] if line.startswith("          ") else line for line in cc_script.splitlines()]
