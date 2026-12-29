@@ -28,7 +28,6 @@ from manim import (
 from chapters._helpers import (
     CH11_PLATES,
     ar,
-    ar_paragraph,
     bar_chart_rtl,
     cine_linear_hud as cine,
     progress_bar_rtl,
@@ -658,21 +657,24 @@ class S107RealProblem(ShotScene):
 
         divider = _v_divider(height=3.6, color=GOLD, opacity=0.48)
         diag_title = fit_arabic_text(
-            "الحوكمة",
-            max_width=4.10,
-            size=SIZE.h1,
+            "فجوة الحوكمة",
+            max_width=5.40,
+            size=SIZE.headline,
             color=C.GOLD_LIGHT,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        diag_body = ar_paragraph(
-            "الممكنات والمشاركة هما الفجوة",
-            max_width=4.10,
+        diag_body = fit_arabic_text(
+            "الممكنات والمشاركة",
+            max_width=5.40,
             size=SIZE.body,
             color=CREAM,
-            max_lines=2,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
         )
         gap_meter = _mini_meter(0.31, CORAL, width=3.95, height=0.16)
         left_diag = rtl_stack(diag_title, _accent_rule(1.5, GOLD), gap_meter, diag_body, buff=0.28, aligned_edge=RIGHT)

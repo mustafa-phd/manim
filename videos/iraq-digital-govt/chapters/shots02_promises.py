@@ -323,10 +323,10 @@ class S09IraqPass(ShotScene):
     def construct(self):
         plate_mob = _ch02_plate(
             "s09_iraq_pass_microchip.jpg",
-            darken=0.34,
-            tint=0.28,
-            focus=(0.48, 0.48),
-        )
+            darken=0.26,
+            tint=0.22,
+            focus=(0.50, 0.50),
+        ).scale(1.65)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "عراق باس",

@@ -1465,11 +1465,11 @@ class S53DTax20CancelledVs10(ShotScene):
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "documents.jpg",
-            focus=(0.50, 0.48),
-            darken=0.52,
-            tint=0.36,
-            sat=0.78,
-            blur=1.6,
+            focus=(0.50, 0.50),
+            darken=0.58,
+            tint=0.40,
+            sat=0.72,
+            blur=1.8,
             scrims=(("top", 0.88, 0.48), ("bottom", 0.90, 0.52)),
             glow=(0.50, 0.42, (251, 113, 133), 16),
         )

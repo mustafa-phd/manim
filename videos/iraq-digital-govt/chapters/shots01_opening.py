@@ -976,14 +976,16 @@ class S03ExpansionCost(ShotScene):
         )
 
         col_w = 7.20
+        col_right = grid.safe_x - float(portrait.width) - 0.54
+        logo_safe_title_w = max(3.5, col_right - grid.LOGO_CLEAR_LEFT_X)
         main_title = _portrait_ar_line(
             "كلفة التأسيس والتوسع الإداري",
-            size=42,
+            size=40,
             color=C.CREAM,
-            max_width=col_w,
+            max_width=logo_safe_title_w,
             weight=BOLD,
         )
-        title_rule = divider(color=CORAL, width=6.90, stroke_width=2.6, opacity=0.84)
+        title_rule = divider(color=CORAL, width=min(6.90, logo_safe_title_w), stroke_width=2.6, opacity=0.84)
 
         speaker_name = _portrait_ar_line(
             "هيام الياسري",
@@ -1120,14 +1122,16 @@ class S04SecondAfterOil(ShotScene):
         )
 
         col_w = 7.20
+        col_right = grid.safe_x - float(portrait.width) - 0.54
+        logo_safe_title_w = max(3.5, col_right - grid.LOGO_CLEAR_LEFT_X)
         main_title = _portrait_ar_line(
             "هل تكون الثانية بعد النفط؟",
-            size=42,
+            size=40,
             color=C.CREAM,
-            max_width=col_w,
+            max_width=logo_safe_title_w,
             weight=BOLD,
         )
-        title_rule = divider(color=GOLD, width=6.90, stroke_width=2.6, opacity=0.84)
+        title_rule = divider(color=GOLD, width=min(6.90, logo_safe_title_w), stroke_width=2.6, opacity=0.84)
 
         speaker_name = _portrait_ar_line(
             "محمد صاحب الدراجي",
@@ -1402,15 +1406,15 @@ class S06Title(ShotScene):
         plate = _ROOT_PLATES.split_rel(
             "cuneiform.jpg",
             "cpu_processor.jpg",
-            darken=0.70,
-            tint=0.12,
+            darken=0.58,
+            tint=0.14,
             seam=0.50,
             rfocus=(0.50, 0.56),
-            lfocus=(0.48, 0.52),
+            lfocus=(0.66, 0.44),
             rzoom=1.28,
-            lzoom=1.38,
+            lzoom=1.32,
             rsat=1.10,
-            lsat=1.18,
+            lsat=1.16,
             scrims=(("top", 0.30, 0.16), ("bottom", 0.94, 0.38)),
         )
         grid = rtl_grid()
