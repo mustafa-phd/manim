@@ -102,6 +102,15 @@ def iraq_map_mob(height: float = 3.4, fill: str = TEAL, stroke: str = GOLD):
     out = CH02_PLATES.cache_dir / "iraq_only.svg"
     if not _is_valid_cached_file(out):
         raw_svg = src.read_text(encoding="utf-8")
+        # Strip only the exact standard W3C SVG 1.1 public DOCTYPE (no internal subset)
+        # emitted by Illustrator on the licensed NordNordWest map; any custom DTD/ENTITY
+        # remains rejected by validate_and_sanitize_svg_strict.
+        raw_svg = re.sub(
+            r'<!DOCTYPE\s+svg\s+PUBLIC\s+"-//W3C//DTD SVG 1\.1//EN"\s+"http://www\.w3\.org/Graphics/SVG/1\.1/DTD/svg11\.dtd"\s*>',
+            "",
+            raw_svg,
+            count=1,
+        )
         validated = validate_and_sanitize_svg_strict(raw_svg)
         svg = sanitize_svg_markup(validated, reject_dtd=True)
         m = re.search(r'<path[^>]*fill="#FEFEE9"[^>]*d="([^"]+)"', svg, re.S)
