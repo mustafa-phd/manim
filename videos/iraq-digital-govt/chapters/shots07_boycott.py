@@ -732,7 +732,7 @@ class S50YasiriWarning(ShotScene):
 # ------------------------------------------------------------------ S51
 
 
-class S51SecondFormula(ShotScene):
+class S51CountingUnits(ShotScene):
     """Side-by-side 25-block GOLD Grid vs 75-block CORAL Grid visually proving the 3x unit gap."""
 
     def construct(self):
@@ -1194,7 +1194,7 @@ class S53BBudgetTax10(ShotScene):
 # ------------------------------------------------------------------ S53E
 
 
-class S53ETwoBudgetDates(ShotScene):
+class S53EBudgetSessionDates(ShotScene):
     """Vertical 3-Station RTL Timeline with flowing pulse + Draft Budget Dossier Prop with Stamp."""
 
     def construct(self):

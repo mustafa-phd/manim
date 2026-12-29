@@ -118,19 +118,19 @@ def container_plate(darken=0.38, tint=0.36, sat=0.58, blur=3.6):
 # ------------------------------------------------------------------ S31
 
 
-class S31Accounts2025(ShotScene):
+class S31ExchangeRate1310(ShotScene):
     """Central Bank FX Terminal (1,310 IQD/USD) with animated currency pipeline & sparkline."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate(
             "extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg",
             focus=(0.5, 0.45),
-            darken=0.54,
+            darken=0.70,
             tint=0.36,
             scrims=(
                 ("bottom", 0.90, 0.54),
                 ("top", 0.86, 0.48),
-                ("left", 0.76, 0.52),
+                ("left", 0.82, 0.52),
                 ("right", 0.76, 0.52),
             ),
         )
@@ -155,7 +155,7 @@ class S31Accounts2025(ShotScene):
             corner_radius=0.12,
             width=5.75,
             height=0.68,
-            fill_color=_SURFACE_CARD,
+            fill_color="#12002B",
             fill_opacity=0.96,
             stroke_color=GOLD,
             stroke_width=1.4,
@@ -165,7 +165,7 @@ class S31Accounts2025(ShotScene):
         live_dot = Dot(radius=0.075, color=TEAL).align_to(top_bar, LEFT)
         _offset(live_dot, RIGHT * 0.24 + UP * (float(top_bar.get_y()) - float(live_dot.get_y())))
         live_ring = Circle(radius=0.14, stroke_color=TEAL, stroke_width=1.8, stroke_opacity=0.55).next_to(live_dot, ORIGIN, buff=0)
-        bar_lbl = ar_title("السعر 2025", size=38, color=TEAL, max_width=4.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        bar_lbl = ar_title("السعر 2025", size=38, color="#5EEAD4", max_width=4.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
         bar_lbl.align_to(top_bar, RIGHT)
         _offset(bar_lbl, LEFT * 0.18 + UP * (float(top_bar.get_y()) - float(bar_lbl.get_y())))
 
@@ -186,16 +186,16 @@ class S31Accounts2025(ShotScene):
         # Animated FX conversion conduit inside lower terminal (IQD -> USD)
         node_iqd = RoundedRectangle(
             corner_radius=0.10, width=1.65, height=0.68,
-            fill_color="#2A1C4E", fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.2,
+            fill_color="#12002B", fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.2,
         )
-        lbl_iqd = bignum("IQD", size=38, color=GOLD).next_to(node_iqd, ORIGIN, buff=0)
+        lbl_iqd = bignum("IQD", size=38, color="#FDE047").next_to(node_iqd, ORIGIN, buff=0)
         badge_iqd = VGroup(node_iqd, lbl_iqd)
 
         node_usd = RoundedRectangle(
             corner_radius=0.10, width=1.65, height=0.68,
-            fill_color="#12383D", fill_opacity=0.96, stroke_color=TEAL, stroke_width=2.2,
+            fill_color="#0A1F24", fill_opacity=0.96, stroke_color=TEAL, stroke_width=2.2,
         )
-        lbl_usd = bignum("USD", size=38, color=TEAL).next_to(node_usd, ORIGIN, buff=0)
+        lbl_usd = bignum("USD", size=38, color="#5EEAD4").next_to(node_usd, ORIGIN, buff=0)
         badge_usd = VGroup(node_usd, lbl_usd)
 
         badge_iqd.next_to(bezel.get_bottom() + UP * 0.56 + RIGHT * 1.90, ORIGIN, buff=0)
@@ -219,7 +219,7 @@ class S31Accounts2025(ShotScene):
         sec_title = ar_title(
             "أساس الحساب",
             size=44,
-            color=TEAL,
+            color="#99F6E4",
             max_width=4.5,
             alignment="RIGHT",
             max_lines=1,

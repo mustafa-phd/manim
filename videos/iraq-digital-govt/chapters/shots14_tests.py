@@ -1290,7 +1290,7 @@ class S120CommentsQuestion(ShotScene):
         )
 
 
-class S121SubscribeReturn(ShotScene):
+class S121DocumentedFollowUp(ShotScene):
     """Concrete 3D Rebuild: Three 3D document dossiers connected by an animated timeline conduit anchored to وزارة الاقتصاد الرقمي."""
 
     def construct(self):

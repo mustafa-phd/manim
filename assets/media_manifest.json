@@ -2101,7 +2101,7 @@
     "screening_method": "automated_metadata_verified_wave4a2",
     "screening_notes": "Wave 4A-2 native 8K upgrade (8192x5464, 9550094 bytes, schema v2)",
     "shots": [
-      "S51SecondFormula"
+      "S51CountingUnits"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -2301,7 +2301,7 @@
     "screening_method": "automated_metadata_verified_wave4a2",
     "screening_notes": "Wave 4A-2 native 8K upgrade (8803x6936, 8720775 bytes, schema v2)",
     "shots": [
-      "S53ETwoBudgetDates"
+      "S53EBudgetSessionDates"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -2541,7 +2541,7 @@
     "screening_method": "automated_metadata_verified_wave4a2",
     "screening_notes": "Wave 4A-2 native 8K upgrade (8256x5504, 5847754 bytes, schema v2)",
     "shots": [
-      "S08PaperMaze"
+      "S08FourGoals"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -2741,7 +2741,7 @@
     "screening_method": "automated_metadata_verified_wave4a2",
     "screening_notes": "Wave 4A-2 native 8K upgrade (8160x6120, 11723458 bytes, schema v2)",
     "shots": [
-      "S57StaffWithoutAssets"
+      "S57TransferScope"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -2861,7 +2861,7 @@
     "screening_method": "automated_metadata_verified_wave4a2",
     "screening_notes": "Wave 4A-2 native 8K upgrade (8000x6000, 11037562 bytes, schema v2)",
     "shots": [
-      "S81cPlanLimits"
+      "S81cGatewayCapMiniApp"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -3501,7 +3501,7 @@
     "screening_method": "automated_metadata_verified_wave4a2",
     "screening_notes": "Wave 4A-2 native 8K upgrade (8160x6144, 7764427 bytes, schema v2)",
     "shots": [
-      "S81CommissionCap"
+      "S81QiGatewayFees"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -3661,7 +3661,7 @@
     "screening_method": "automated_metadata_verified_wave4a2",
     "screening_notes": "Wave 4A-2 native 8K upgrade (8000x6000, 6841617 bytes, schema v2)",
     "shots": [
-      "S81eAlternatives"
+      "S81eQiMerchantChannels"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -5341,7 +5341,7 @@
     "screening_method": "",
     "screening_notes": "",
     "shots": [
-      "S121SubscribeReturn"
+      "S121DocumentedFollowUp"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -5621,7 +5621,7 @@
     "screening_method": "",
     "screening_notes": "",
     "shots": [
-      "S91DraftOnly"
+      "S91AppWithoutLaw"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -5701,7 +5701,7 @@
     "screening_method": "automated_metadata_verified_wave4a2",
     "screening_notes": "Wave 4A-2 native 8K upgrade (7952x5304, 10528272 bytes, schema v2)",
     "shots": [
-      "S60BuiltOnTransferred"
+      "S60StandaloneOrMerged"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -6102,7 +6102,7 @@
     "screening_method": "automated_metadata_verified_wave4a2",
     "screening_notes": "Wave 4A-2 native 8K upgrade (8256x5504, 5579793 bytes, schema v2)",
     "shots": [
-      "S31Accounts2025"
+      "S31ExchangeRate1310"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -6182,7 +6182,7 @@
     "screening_method": "wave3c_visual_and_dimension_audit",
     "screening_notes": "Verified 8256x5504 clean open-license Wikimedia plate for Wave 3C deduplication (baghdad_cityscape).",
     "shots": [
-      "S03Pocket"
+      "S03ExpansionCost"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -6222,7 +6222,7 @@
     "screening_method": "automated_metadata_verified_wave4a2",
     "screening_notes": "Wave 4A-2 native 8K upgrade (10439x4936, 13194629 bytes, schema v2)",
     "shots": [
-      "S04Dollar"
+      "S04SecondAfterOil"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,

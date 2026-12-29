@@ -553,7 +553,7 @@ class S90OneRoofOneApp(ShotScene):
         )
 
 
-class S91DraftOnly(ShotScene):
+class S91AppWithoutLaw(ShotScene):
     """Animated realistic smartphone mockup on RIGHT vs empty unwritten legal statute book + missing shield on LEFT."""
 
     def construct(self):

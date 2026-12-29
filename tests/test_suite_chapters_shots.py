@@ -990,7 +990,7 @@ def test_wave3b1_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monk
     assert "؟؟؟  د.ع" in ch07_src
     assert "???  د.ع" not in ch07_src
 
-    # 3. S81eAlternatives uses '2% إلى 6%'
+    # 3. S81eQiMerchantChannels uses '2% إلى 6%'
     ch10_src = (CHAPTERS_DIR / "shots10_obstacles.py").read_text(encoding="utf-8")
     assert "ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')" in ch10_src
 

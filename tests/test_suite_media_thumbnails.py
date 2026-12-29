@@ -1544,7 +1544,7 @@ def test_wave3c_photo_diversity_gate_zero_cross_chapter_and_headless_wikimedia(m
     assert rep["diversity_passed"] is True
     assert rep["photo_diversity"]["cross_chapter_reuse_count"] == 0
 
-    # Verify S03Pocket no longer uses the UN Conference Room XIX plate (ch02_04/delivery_boxes.jpg)
+    # Verify S03ExpansionCost no longer uses the UN Conference Room XIX plate (ch02_04/delivery_boxes.jpg)
     s01_src = (REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "shots01_opening.py").read_text(encoding="utf-8")
     assert "delivery_boxes.jpg" not in s01_src
     assert "s03_pocket_baghdad_tigris.jpg" in s01_src
