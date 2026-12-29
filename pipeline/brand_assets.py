@@ -20,6 +20,7 @@ Headless-safe single module (never imports ``manim`` at module import time) that
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import io
 import json
 import math
@@ -978,6 +979,46 @@ def brand_compile_all_svgs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Path
 # ---------------------------------------------------------------------------
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+_PNG_COLOR_TYPE_MODES: dict[int, str] = {0: "L", 2: "RGB", 3: "P", 4: "LA", 6: "RGBA"}
+
+
+def _brand_has_pil() -> bool:
+    """Return True when Pillow (``PIL``) is importable in the current Python environment."""
+    if sys.modules.get("PIL", True) is None:
+        return False
+    try:
+        return importlib.util.find_spec("PIL") is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def _brand_read_png_header_chunks(png_path: Path) -> dict[str, Any]:
+    """Read PNG dimensions, color mode, iCCP presence, and cICP chunk using pure stdlib."""
+    data = png_path.read_bytes()
+    if len(data) < 8 or data[:8] != _PNG_SIGNATURE:
+        return {"valid": False, "size": [0, 0], "mode": "", "icc_bytes": 0, "cicp": None}
+    w = h = icc_bytes = 0
+    mode = ""
+    cicp: bytes | None = None
+    pos = 8
+    while pos + 12 <= len(data):
+        length = struct.unpack(">I", data[pos : pos + 4])[0]
+        ctype = data[pos + 4 : pos + 8]
+        data_end = pos + 8 + length
+        if data_end + 4 > len(data):
+            break
+        payload = data[pos + 8 : data_end]
+        if ctype == b"IHDR" and len(payload) >= 10:
+            w, h, _bit_depth, color_type = struct.unpack(">IIBB", payload[:10])
+            mode = _PNG_COLOR_TYPE_MODES.get(color_type, f"color_type_{color_type}")
+        elif ctype == b"iCCP":
+            icc_bytes = len(payload)
+        elif ctype == b"cICP":
+            cicp = payload
+        elif ctype == b"IEND":
+            break
+        pos = data_end + 4
+    return {"valid": w > 0 and h > 0, "size": [w, h], "mode": mode, "icc_bytes": icc_bytes, "cicp": cicp}
 
 
 def _brand_read_png_cicp(png_path: Path) -> bytes | None:
@@ -1426,9 +1467,10 @@ def brand_audit_avatar_geometry_and_strokes(
 
     radial_occupancy_pct = 0.0
     vertical_offset_pct = 0.0
+    has_pil = _brand_has_pil()
     if not logo_nobg_png.is_file():
         violations.append(f"Missing {logo_nobg_png}")
-    else:
+    elif has_pil:
         with safe_open_image(logo_nobg_png) as img:
             rgba = img.convert("RGBA")
             w, h = rgba.size
@@ -1473,6 +1515,7 @@ def brand_audit_avatar_geometry_and_strokes(
         "min_stroke_px": None if not math.isfinite(min_stroke_seen) else min_stroke_seen,
         "radial_occupancy_pct": radial_occupancy_pct,
         "vertical_offset_pct": vertical_offset_pct,
+        "raster_checks_skipped_no_pil": not has_pil,
         "violations": violations,
     }
 
@@ -1684,6 +1727,7 @@ def brand_audit_png_masters_and_downscale(brand_dir: Path = BRAND_ASSETS_DIR) ->
     """Verify all 4 PNG masters exist with exact dimensions, sRGB ICC profiles, and crisp downscale legibility."""
     violations: list[str] = []
     files_report: dict[str, Any] = {}
+    has_pil = _brand_has_pil()
 
     for _svg_name, png_name, exp_w, exp_h, expect_alpha in BRAND_PNG_SPECS:
         png_path = brand_dir / png_name
@@ -1691,41 +1735,48 @@ def brand_audit_png_masters_and_downscale(brand_dir: Path = BRAND_ASSETS_DIR) ->
             violations.append(f"Missing PNG master: {png_name}")
             files_report[png_name] = {"ok": False, "exists": False}
             continue
-        with safe_open_image(png_path) as img:
-            w, h = img.size
-            mode = img.mode
-            icc = img.info.get("icc_profile") or b""
-            has_icc = len(icc) > 0
+        if has_pil:
+            with safe_open_image(png_path) as img:
+                w, h = img.size
+                mode = img.mode
+                icc_bytes = len(img.info.get("icc_profile") or b"")
             cicp = _brand_read_png_cicp(png_path)
-            has_cicp = cicp == BRAND_PNG_CICP_SRGB
-            f_ok = True
-            if (w, h) != (exp_w, exp_h):
-                violations.append(f"{png_name}: expected {exp_w}x{exp_h}, got {w}x{h}")
-                f_ok = False
-            if not has_icc:
-                violations.append(f"{png_name}: missing embedded sRGB ICC profile")
-                f_ok = False
-            if not has_cicp:
-                violations.append(
-                    f"{png_name}: missing or non-sRGB PNG Third Edition cICP chunk "
-                    f"(expected {list(BRAND_PNG_CICP_SRGB)}, got {list(cicp) if cicp else None})"
-                )
-                f_ok = False
-            if expect_alpha and mode != "RGBA":
-                violations.append(f"{png_name}: expected RGBA transparency, got {mode}")
-                f_ok = False
-            files_report[png_name] = {
-                "ok": f_ok,
-                "size": [w, h],
-                "mode": mode,
-                "icc_bytes": len(icc),
-                "cicp_srgb": has_cicp,
-            }
+        else:
+            hdr = _brand_read_png_header_chunks(png_path)
+            w, h = hdr["size"]
+            mode = hdr["mode"]
+            icc_bytes = hdr["icc_bytes"]
+            cicp = hdr["cicp"]
+        has_icc = icc_bytes > 0
+        has_cicp = cicp == BRAND_PNG_CICP_SRGB
+        f_ok = True
+        if (w, h) != (exp_w, exp_h):
+            violations.append(f"{png_name}: expected {exp_w}x{exp_h}, got {w}x{h}")
+            f_ok = False
+        if not has_icc:
+            violations.append(f"{png_name}: missing embedded sRGB ICC profile")
+            f_ok = False
+        if not has_cicp:
+            violations.append(
+                f"{png_name}: missing or non-sRGB PNG Third Edition cICP chunk "
+                f"(expected {list(BRAND_PNG_CICP_SRGB)}, got {list(cicp) if cicp else None})"
+            )
+            f_ok = False
+        if expect_alpha and mode != "RGBA":
+            violations.append(f"{png_name}: expected RGBA transparency, got {mode}")
+            f_ok = False
+        files_report[png_name] = {
+            "ok": f_ok,
+            "size": [w, h],
+            "mode": mode,
+            "icc_bytes": icc_bytes,
+            "cicp_srgb": has_cicp,
+        }
 
     # Multi-scale Lanczos downscale sharpness check on avatar (48x48 and 98x98)
     downscale_metrics: dict[str, Any] = {}
     avatar_png = brand_dir / "logo_avatar_1080.png"
-    if avatar_png.is_file():
+    if has_pil and avatar_png.is_file():
         from PIL import Image, ImageFilter
 
         with safe_open_image(avatar_png) as img:
@@ -1774,6 +1825,7 @@ def brand_audit_png_masters_and_downscale(brand_dir: Path = BRAND_ASSETS_DIR) ->
         "ok": len(violations) == 0,
         "files": files_report,
         "downscale": downscale_metrics,
+        "raster_checks_skipped_no_pil": not has_pil,
         "violations": violations,
     }
 
@@ -1811,6 +1863,10 @@ def brand_run_qc(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Any]:
         "contrast": contrast,
         "emblem_parity": emblem_parity,
         "png_masters": masters,
+        "raster_checks_skipped_no_pil": bool(
+            avatar_geo.get("raster_checks_skipped_no_pil")
+            or masters.get("raster_checks_skipped_no_pil")
+        ),
         "violations": all_violations,
     }
 

@@ -2266,6 +2266,45 @@ def test_channel_branding_negative_injections_and_headless_safety(tmp_path: Path
     assert brand_assets.main(["--brand-dir", str(tmp_path), "--qc", "--json"]) == 1
 
 
+def test_channel_branding_headless_without_pil_and_full_raster_with_pil(monkeypatch):
+    """Verify brand_run_qc and qc_local.check_channel_branding degrade gracefully without PIL and run full raster checks with PIL."""
+    from pipeline import brand_assets
+
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    monkeypatch.setitem(sys.modules, "PIL.Image", None)
+    monkeypatch.setitem(sys.modules, "PIL.ImageFilter", None)
+    assert brand_assets._brand_has_pil() is False
+
+    headless_report = brand_assets.brand_run_qc(REPO_ROOT / "assets" / "brand")
+    assert headless_report["ok"] is True, headless_report["violations"]
+    assert headless_report["raster_checks_skipped_no_pil"] is True
+    assert headless_report["avatar_geometry"]["ok"] is True
+    assert headless_report["avatar_geometry"]["raster_checks_skipped_no_pil"] is True
+    assert headless_report["png_masters"]["ok"] is True
+    assert headless_report["png_masters"]["raster_checks_skipped_no_pil"] is True
+    assert headless_report["png_masters"]["downscale"] == {}
+    assert headless_report["png_masters"]["files"]["logo_avatar_1080.png"]["size"] == [1080, 1080]
+    assert headless_report["png_masters"]["files"]["logo_avatar_1080.png"]["cicp_srgb"] is True
+    assert headless_report["png_masters"]["files"]["logo_nobg.png"]["mode"] == "RGBA"
+    assert headless_report["contrast"]["ok"] is True
+    assert headless_report["emblem_parity"]["ok"] is True
+
+    qc_headless = qc_local.check_channel_branding(repo_root=REPO_ROOT)
+    assert qc_headless["ok"] is True, qc_headless["violations"]
+    assert qc_headless["report"]["raster_checks_skipped_no_pil"] is True
+
+    monkeypatch.undo()
+    if brand_assets._brand_has_pil():
+        full_report = brand_assets.brand_run_qc(REPO_ROOT / "assets" / "brand")
+        assert full_report["ok"] is True, full_report["violations"]
+        assert full_report["raster_checks_skipped_no_pil"] is False
+        assert full_report["avatar_geometry"]["raster_checks_skipped_no_pil"] is False
+        assert full_report["avatar_geometry"]["radial_occupancy_pct"] > 0.0
+        assert full_report["png_masters"]["raster_checks_skipped_no_pil"] is False
+        assert "48x48" in full_report["png_masters"]["downscale"]
+        assert "98x98" in full_report["png_masters"]["downscale"]
+
+
 def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(tmp_path: Path):
     """Negative-injection tests for banned #avatarPerimeterRing, gradients, Ziggurat/off-palette tokens, non-5pt/non-blue emblem, banner description/pipe/non-tech topics, emblem drift, low-contrast fills, #12002B collars, and <12px 360px text."""
     from pipeline import brand_assets
