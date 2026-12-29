@@ -97,7 +97,7 @@ from components import ShotScene
 from components.arabic import _ar_single_line, pop_in
 from components.badges import build_inline_metric_unit, divider
 from components.charts import animate_speedometer_gauge, speedometer_gauge
-from components.layout import rel_offset as _rel_offset
+from components.layout import rel_offset as _rel_offset, reveal_text
 from components.shot_helpers import (
     attach_fg_float,
     attach_fg_flow_packets,
@@ -697,9 +697,16 @@ class S01Hook(ShotScene):
 
             cue_times = getattr(scene, "cue_times", {})
             frame1_rt = scene.dur("s01.plate", cap=0.50) if "s01.plate" in cue_times else 0.50
+            hdr_rt = max(0.35, min(0.75, frame1_rt))
+            reveal_text(
+                scene,
+                main_title,
+                run_time=hdr_rt,
+                plate_mob=plate,
+                word_timestamps=cue_word_timestamps(scene, main_title, "s01.plate", hdr_rt),
+            )
             scene.play(
                 pop_in(emblem, shift=UP * 0.16),
-                pop_in(main_title, shift=UP * 0.14),
                 Create(title_rule),
                 pop_in(subtitle, shift=UP * 0.12),
                 plate.animate.scale(1.03),
@@ -898,11 +905,18 @@ class S02NoLaw(ShotScene):
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s02.doc")
+            hdr_rt = max(0.35, scene.dur("s02.doc", cap=0.75))
+            reveal_text(
+                scene,
+                hdr,
+                run_time=hdr_rt,
+                plate_mob=plate,
+                word_timestamps=cue_word_timestamps(scene, hdr, "s02.doc", hdr_rt),
+            )
             scene.play(
-                pop_in(hdr, shift=UP * 0.14),
                 LaggedStart(*[GrowFromEdge(s, UP) for s in legal_diagram.sheets], lag_ratio=0.14),
                 plate.animate.scale(1.03),
-                run_time=scene.dur("s02.doc", cap=0.75),
+                run_time=hdr_rt,
                 rate_func=ease_out_cubic,
             )
             scene.play(
@@ -1055,8 +1069,15 @@ class S03ExpansionCost(ShotScene):
         def _animate(scene, _placed_head):
             ensure_logo(scene)
             kb_wait(scene, plate, "s03.q")
+            hdr_rt = max(0.35, scene.dur("s03.q", cap=0.90))
+            reveal_text(
+                scene,
+                main_title,
+                run_time=hdr_rt,
+                plate_mob=plate,
+                word_timestamps=cue_word_timestamps(scene, main_title, "s03.q", hdr_rt),
+            )
             scene.play(
-                pop_in(main_title, shift=UP * 0.14),
                 Create(title_rule),
                 pop_in(portrait, shift=UP * 0.16),
                 pop_in(speaker_name, shift=UP * 0.12),
@@ -1204,8 +1225,15 @@ class S04SecondAfterOil(ShotScene):
         def _animate(scene, _placed_head):
             ensure_logo(scene)
             kb_wait(scene, plate, "s04.hero")
+            hdr_rt = max(0.35, scene.dur("s04.hero", cap=0.90))
+            reveal_text(
+                scene,
+                main_title,
+                run_time=hdr_rt,
+                plate_mob=plate,
+                word_timestamps=cue_word_timestamps(scene, main_title, "s04.hero", hdr_rt),
+            )
             scene.play(
-                pop_in(main_title, shift=UP * 0.14),
                 Create(title_rule),
                 pop_in(portrait, shift=UP * 0.16),
                 pop_in(speaker_name, shift=UP * 0.12),
@@ -1355,12 +1383,19 @@ class S05Gtmi(ShotScene):
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s05.iraq.name")
+            hdr_rt = min(0.85, max(0.65, scene.dur("s05.iraq.name")))
+            reveal_text(
+                scene,
+                hdr,
+                run_time=hdr_rt,
+                plate_mob=plate,
+                word_timestamps=cue_word_timestamps(scene, hdr, "s05.iraq.name", hdr_rt),
+            )
             scene.play(
-                pop_in(hdr, shift=UP * 0.14),
                 pop_in(iraq_gauge, shift=UP * 0.14),
                 LaggedStart(*[Indicate(t, scale_factor=1.30, color=GOLD) for t in iraq_gauge.ticks], lag_ratio=0.06),
                 plate.animate.scale(1.03),
-                run_time=min(0.85, max(0.65, scene.dur("s05.iraq.name"))),
+                run_time=hdr_rt,
             )
             kb_wait(scene, plate, "s05.iraq.value")
             scene.play(
@@ -1477,18 +1512,27 @@ class S06Title(ShotScene):
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s06.clay")
-            scene.play(
-                pop_in(eyebrow, shift=UP * 0.14),
-                plate.animate.scale(1.03),
-                run_time=scene.dur("s06.clay", cap=0.90),
-                rate_func=ease_out_cubic,
+            eb_rt = max(0.35, scene.dur("s06.clay", cap=0.90))
+            reveal_text(
+                scene,
+                eyebrow,
+                run_time=eb_rt,
+                plate_mob=plate,
+                word_timestamps=cue_word_timestamps(scene, eyebrow, "s06.clay", eb_rt),
             )
             kb_wait(scene, plate, "s06.now")
+            tag_rt = max(0.35, scene.dur("s06.now", cap=0.95))
+            reveal_text(
+                scene,
+                tagline,
+                run_time=tag_rt,
+                plate_mob=plate,
+                word_timestamps=cue_word_timestamps(scene, tagline, "s06.now", tag_rt),
+            )
             scene.play(
                 Create(horizon_rail),
-                pop_in(tagline, shift=UP * 0.16),
                 plate.animate.scale(1.02),
-                run_time=scene.dur("s06.now", cap=0.95),
+                run_time=min(0.55, tag_rt),
                 rate_func=ease_out_cubic,
             )
             scene.play(
@@ -1669,8 +1713,15 @@ class S07NameShrink(ShotScene):
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s07.keep")
+            hdr_rt = max(0.35, scene.dur("s07.keep", cap=0.95))
+            reveal_text(
+                scene,
+                hdr,
+                run_time=hdr_rt,
+                plate_mob=plate,
+                word_timestamps=cue_word_timestamps(scene, hdr, "s07.keep", hdr_rt),
+            )
             scene.play(
-                pop_in(hdr, shift=UP * 0.14),
                 pop_in(charter, shift=UP * 0.16),
                 pop_in(parl_col, shift=LEFT * 0.18),
                 Create(parl_rule),
@@ -2314,8 +2365,15 @@ class S08FourGoals(ShotScene):
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s08.citizen")
+            hdr_rt = max(0.35, scene.dur("s08.citizen", cap=0.95))
+            reveal_text(
+                scene,
+                hdr,
+                run_time=hdr_rt,
+                plate_mob=plate,
+                word_timestamps=cue_word_timestamps(scene, hdr, "s08.citizen", hdr_rt),
+            )
             scene.play(
-                pop_in(hdr, shift=UP * 0.14),
                 pop_in(headers[0], shift=LEFT * 0.16),
                 pop_in(visuals[0], shift=UP * 0.18),
                 pop_in(headers[1], shift=LEFT * 0.16),

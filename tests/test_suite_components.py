@@ -2205,4 +2205,161 @@ def test_bold_titles_subheadings_and_lighter_body_weights():
     assert _weights(scaled_ar_label("نص ثانوي", max_width=4.0, size=24)) == ["NORMAL"]
 
 
+def test_wave37d_normalize_word_timestamps_no_clamping():
+    """Wave 37D: _normalize_word_timestamps preserves proportional pacing with zero (1.0, 1.0) clamping."""
+    from components.arabic import _normalize_word_timestamps
+
+    # 5-word phrase spanning 2.0s compressed into shorter run_times (0.7s, 0.8s, 1.1s, 1.2s)
+    five_words_tuples = [
+        (10.0, 10.35),
+        (10.35, 10.75),
+        (10.75, 11.20),
+        (11.20, 11.60),
+        (11.60, 12.00),
+    ]
+    five_words_dicts = [
+        {"word": w, "start": s, "end": e}
+        for w, (s, e) in zip(("هذا", "هو", "النظام", "الرقمي", "الجديد"), five_words_tuples)
+    ]
+    for sample in (five_words_tuples, five_words_dicts):
+        for dur in (0.7, 0.8, 1.1, 1.2):
+            norm = _normalize_word_timestamps(sample, total_duration=dur)
+            assert len(norm) == 5
+            clamped = [pair for pair in norm if pair == (1.0, 1.0)]
+            assert not clamped, f"Words clamped to (1.0, 1.0) for total_duration={dur}: {norm}"
+            for i, (s, e) in enumerate(norm):
+                assert 0.0 <= s < e <= 1.0 + 1e-9, f"Invalid interval at idx {i} (dur={dur}): {(s, e)}"
+                if i > 0:
+                    assert s >= norm[i - 1][0], f"Non-monotonic start at idx {i} (dur={dur}): {norm}"
+            assert abs(norm[0][0] - 0.0) < 1e-6
+            assert abs(norm[-1][1] - 1.0) < 1e-6
+
+    # Already-relative timestamps that fit inside total_duration preserve exact timing without stretching
+    rel_words = [(0.1, 0.4), (0.4, 0.8)]
+    norm_rel = _normalize_word_timestamps(rel_words, total_duration=1.2)
+    assert len(norm_rel) == 2
+    assert abs(norm_rel[0][0] - (0.1 / 1.2)) < 1e-6
+    assert abs(norm_rel[1][1] - (0.8 / 1.2)) < 1e-6
+
+
+def test_wave37d_components_asr_budget_and_sfx_contracts():
+    """Wave 37D: verify AST/source contracts for reveal_text, shot_helpers budgets, and sync SFX coordinates."""
+    import ast
+
+    repo_root = Path(__file__).resolve().parents[1]
+
+    # 1. components/layout.py: reveal_text preserves/slices word_timestamps; play_live_beats derives budget
+    layout_src = (repo_root / "components" / "layout.py").read_text(encoding="utf-8")
+    layout_tree = ast.parse(layout_src)
+    layout_fns = {n.name: n for n in layout_tree.body if isinstance(n, ast.FunctionDef)}
+    assert "reveal_text" in layout_fns and "play_live_beats" in layout_fns and "_derive_live_beats_budget" in layout_fns
+    reveal_src = ast.get_source_segment(layout_src, layout_fns["reveal_text"]) or ""
+    assert "child_ts = None" not in reveal_src, "Multi-part reveal_text must not null out child_ts"
+    assert "word_timestamps" in reveal_src
+    beats_src = ast.get_source_segment(layout_src, layout_fns["play_live_beats"]) or ""
+    assert "max_budget" in beats_src and "_derive_live_beats_budget" in beats_src
+
+    # 2. components/shot_helpers.py: _play_cine_step, _cine_cued, and all 5 choreographers budget-guarded
+    sh_src = (repo_root / "components" / "shot_helpers.py").read_text(encoding="utf-8")
+    sh_tree = ast.parse(sh_src)
+    sh_fns = {n.name: n for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
+    for req_fn in (
+        "_play_cine_step",
+        "_cine_show",
+        "_cine_cued",
+        "_cine_graph",
+        "_cine_linear",
+        "_cine_custom",
+        "_play_fg_micro_beat",
+        "_run_budgeted_micro_beats",
+        "_bounded_kinetic_hold",
+    ):
+        assert req_fn in sh_fns, f"Missing {req_fn} in components/shot_helpers.py"
+    step_src = ast.get_source_segment(sh_src, sh_fns["_play_cine_step"]) or ""
+    assert "reveal_text" in step_src and "cue_word_timestamps" in step_src
+    cued_src = ast.get_source_segment(sh_src, sh_fns["_cine_cued"]) or ""
+    assert "reveal_text" in cued_src and "write_rtl" in cued_src
+    for choreo in ("_cine_show", "_cine_cued", "_cine_graph", "_cine_linear", "_cine_custom"):
+        c_src = ast.get_source_segment(sh_src, sh_fns[choreo]) or ""
+        assert "_run_budgeted_micro_beats" in c_src or "_play_fg_micro_beat" in c_src
+        assert "_bounded_kinetic_hold" in c_src
+
+    # 3. components/sync.py: cue_sound records local_t/global_t and export_sfx_timeline normalizes coordinates
+    sync_src = (repo_root / "components" / "sync.py").read_text(encoding="utf-8")
+    sync_tree = ast.parse(sync_src)
+    cls_node = next(
+        n for n in sync_tree.body if isinstance(n, ast.ClassDef) and n.name == "SyncedChapterScene"
+    )
+    methods = {n.name: n for n in cls_node.body if isinstance(n, ast.FunctionDef)}
+    cue_sound_src = ast.get_source_segment(sync_src, methods["cue_sound"]) or ""
+    export_src = ast.get_source_segment(sync_src, methods["export_sfx_timeline"]) or ""
+    assert '"local_t"' in cue_sound_src and '"global_t"' in cue_sound_src and '"is_global"' in cue_sound_src
+    assert '"local_t"' in export_src and '"global_t"' in export_src and '"is_global"' in export_src
+
+
+@pytest.mark.requires_manim
+def test_wave37d_reveal_text_cued_live_beats_and_sfx_runtime(monkeypatch):
+    """Wave 37D runtime check (when Manim is installed) for reveal_text, _cine_cued, play_live_beats, and SFX."""
+    from manim import Rectangle, VGroup
+    from components import arabic as ar_mod
+    from components import layout as layout_mod
+    from components import shot_helpers as sh_mod
+
+    recorded: list[tuple[str, object, float]] = []
+
+    def _fake_write_rtl(mob, run_time=0.9, word_timestamps=None, total_duration=None, **_kw):
+        recorded.append(("write_rtl", word_timestamps, float(total_duration if total_duration is not None else run_time)))
+        return ("WRITE", mob)
+
+    def _fake_pop_in(mob, run_time=0.35, **_kw):
+        recorded.append(("pop_in", None, float(run_time)))
+        return ("POP", mob)
+
+    monkeypatch.setattr(layout_mod, "write_rtl", _fake_write_rtl)
+    monkeypatch.setattr(layout_mod, "pop_in", _fake_pop_in)
+    monkeypatch.setattr(ar_mod, "write_rtl", _fake_write_rtl)
+    monkeypatch.setattr(ar_mod, "pop_in", _fake_pop_in)
+
+    class _MockScene:
+        animate_mode = True
+        def __init__(self):
+            self.played = []
+            self.now = 10.0
+            self.cue_times = {"s1.h": 10.0, "s2.h": 11.2}
+        def add(self, *_m): pass
+        def play(self, *anims, **kw):
+            rt = float(kw.get("run_time", 0.3))
+            self.now += rt
+            self.played.append((anims, rt))
+        def wait(self, dt=0.0):
+            self.now += float(dt)
+
+    # Multi-part reveal_text slices caller word_timestamps across parts
+    sc = _MockScene()
+    plate = Rectangle(width=14.22, height=8.0)
+    multi = VGroup(
+        ar_mod.ar_title("التحول الرقمي", size=44, max_width=7.0),
+        ar_mod.ar_title("بنية وطنية", size=34, max_width=7.0),
+    )
+    caller_ts = [
+        ("التحول", 0.0, 0.3),
+        ("الرقمي", 0.3, 0.6),
+        ("بنية", 0.6, 0.9),
+        ("وطنية", 0.9, 1.2),
+    ]
+    layout_mod.reveal_text(sc, multi, run_time=1.2, plate_mob=plate, word_timestamps=caller_ts)
+    write_calls = [r for r in recorded if r[0] == "write_rtl"]
+    assert len(write_calls) == 2
+    assert all(r[1] is not None and len(r[1]) == 2 for r in write_calls)
+
+    # play_live_beats respects tight max_budget without overrun
+    sc2 = _MockScene()
+    beats = [(("A",), 0.6), (("B",), 0.6), (("C",), 0.6)]
+    layout_mod.play_live_beats(sc2, beats, max_budget=0.9, min_beat_rt=0.25)
+    assert sc2.now - 10.0 <= 0.9 + 1e-6
+
+    # _play_fg_micro_beat respects max_budget=0.0 by skipping cleanly
+    sc3 = _MockScene()
+    assert sh_mod._play_fg_micro_beat(sc3, [plate], step_idx=0, max_budget=0.0) == 0.0
+
 

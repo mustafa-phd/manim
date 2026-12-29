@@ -768,12 +768,29 @@ def reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
 
     from components.arabic import get_active_word_timestamps, resolve_word_timestamps_for_text
 
+    def _entry_bounds(entry):
+        if isinstance(entry, dict):
+            s = float(entry["start"])
+            e = float(entry.get("end", s))
+            return s, max(s, e)
+        if isinstance(entry, (tuple, list)) and len(entry) >= 2:
+            s, e = float(entry[0]), float(entry[1])
+            return s, max(s, e)
+        s = float(entry)
+        return s, s
+
+    def _ts_span(ts_list) -> float:
+        if not ts_list:
+            return 0.0
+        bounds = [_entry_bounds(e) for e in ts_list]
+        return max(0.0, max(e for _, e in bounds) - min(s for s, _ in bounds))
+
     active_asr = get_active_word_timestamps()
     total_rt = max(0.2, float(run_time))
     if len(text_parts) == 1:
         child = text_parts[0]
         child_ts = word_timestamps
-        if active_asr:
+        if not child_ts and active_asr:
             child_src = getattr(child, "source_text", None) or getattr(child, "text", None)
             asr_matched = resolve_word_timestamps_for_text(child_src)
             if asr_matched:
@@ -784,17 +801,72 @@ def reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
         _play_with_drift(*anims, rt=total_rt)
         return
 
-    weights = [
-        max(1, len(str(getattr(m, "source_text", None) or getattr(m, "text", None) or "x").strip()))
+    part_sources = [
+        str(getattr(m, "source_text", None) or getattr(m, "text", None) or "").strip()
         for m in text_parts
     ]
+    word_counts = [max(1, len(src.split())) for src in part_sources]
+    per_part_ts: list = [None] * len(text_parts)
+
+    if word_timestamps:
+        ts_seq = list(word_timestamps)
+        n_ts = len(ts_seq)
+        n_parts = len(text_parts)
+        anchor_start = _entry_bounds(ts_seq[0])[0]
+        if n_ts >= n_parts:
+            if n_ts == sum(word_counts):
+                cursor = 0
+                for idx, wc in enumerate(word_counts):
+                    per_part_ts[idx] = ts_seq[cursor:cursor + wc]
+                    cursor += wc
+            else:
+                total_wc = float(sum(word_counts))
+                cursor = 0
+                acc = 0.0
+                for idx, wc in enumerate(word_counts):
+                    acc += wc
+                    if idx == n_parts - 1:
+                        end_idx = n_ts
+                    else:
+                        end_idx = max(cursor + 1, min(n_ts - (n_parts - 1 - idx), round(n_ts * acc / total_wc)))
+                    per_part_ts[idx] = ts_seq[cursor:end_idx]
+                    cursor = end_idx
+        else:
+            cursor_t = anchor_start
+            for idx, src in enumerate(part_sources):
+                matched = (
+                    resolve_word_timestamps_for_text(src, words=active_asr, start_time=cursor_t)
+                    if active_asr and src
+                    else None
+                )
+                if matched:
+                    per_part_ts[idx] = matched
+                    cursor_t = max(_entry_bounds(e)[1] for e in matched)
+                elif idx == 0:
+                    per_part_ts[idx] = ts_seq
+    elif active_asr:
+        cursor_t = None
+        for idx, src in enumerate(part_sources):
+            if not src:
+                continue
+            matched = resolve_word_timestamps_for_text(src, words=active_asr, start_time=cursor_t)
+            if matched:
+                per_part_ts[idx] = matched
+                cursor_t = max(_entry_bounds(e)[1] for e in matched)
+
+    char_weights = [max(1, len(src)) for src in part_sources]
+    asr_spans = [_ts_span(ts) for ts in per_part_ts]
+    if any(sp > 1e-4 for sp in asr_spans):
+        matched_chars = sum(cw for cw, sp in zip(char_weights, asr_spans) if sp > 1e-4)
+        matched_time = sum(sp for sp in asr_spans if sp > 1e-4)
+        sec_per_char = matched_time / max(1.0, float(matched_chars))
+        weights = [sp if sp > 1e-4 else (cw * sec_per_char) for cw, sp in zip(char_weights, asr_spans)]
+    else:
+        weights = [float(cw) for cw in char_weights]
+
     total_w = float(sum(weights))
     allocated = [total_rt * (w / total_w) for w in weights]
-    for idx, (child, child_rt) in enumerate(zip(text_parts, allocated)):
-        child_ts = None
-        if active_asr:
-            child_src = getattr(child, "source_text", None) or getattr(child, "text", None)
-            child_ts = resolve_word_timestamps_for_text(child_src)
+    for idx, (child, child_ts, child_rt) in enumerate(zip(text_parts, per_part_ts, allocated)):
         anims = [write_rtl(child, word_timestamps=child_ts, total_duration=child_rt)]
         if idx == 0 and accent_parts:
             for acc in accent_parts:
@@ -1681,8 +1753,45 @@ def counter_num(
     )
 
 
-def play_live_beats(scene, plate_mob, beats):
-    """Play multi-layered continuous Manim animations when `scene.animate_mode` is True.
+def _derive_live_beats_budget(scene) -> float | None:
+    """Derive remaining time budget for `play_live_beats` from `scene.cue_times` and chapter duration."""
+    now_val = getattr(scene, "now", None)
+    now = float(now_val) if isinstance(now_val, (int, float)) else float(getattr(scene, "time", 0.0))
+    bounds: list[float] = []
+
+    t0 = float(getattr(scene, "t0", 0.0) or 0.0)
+    target_dur = None
+    if hasattr(scene, "compensated_target_duration"):
+        try:
+            target_dur = scene.compensated_target_duration()
+        except Exception:
+            target_dur = None
+    if target_dur is None:
+        raw_dur = getattr(scene, "audio_duration", None)
+        if isinstance(raw_dur, (int, float)) and raw_dur > 0:
+            target_dur = float(raw_dur)
+    if target_dur is not None:
+        bounds.append((t0 + float(target_dur)) - now)
+
+    cue_times = getattr(scene, "cue_times", None) or {}
+    if cue_times:
+        consumed = getattr(scene, "_consumed_cues", None) or set()
+        future_cues = [
+            float(t)
+            for k, t in cue_times.items()
+            if k not in consumed and float(t) > now + 1e-4
+        ]
+        if future_cues:
+            bounds.append(min(future_cues) - now)
+
+    if not bounds:
+        return None
+    return max(0.0, min(bounds))
+
+
+def play_live_beats(scene, plate_mob, beats, *, max_budget: float | None = None, min_beat_rt: float = 0.25):
+    """Play multi-layered continuous Manim animations when `scene.animate_mode` is True,
+    strictly respecting the remaining shot/chapter time budget.
 
     `beats` may be a zero-arg callable returning `list[tuple[list, float, object]]`
     (so animation factories like `animate_speedometer_gauge` never mutate static-frame
@@ -1691,13 +1800,44 @@ def play_live_beats(scene, plate_mob, beats):
     if not getattr(scene, "animate_mode", False):
         return
     resolved = beats() if callable(beats) else beats
+    valid_beats = []
     for anims, rt, rf in resolved:
         valid = [a for a in anims if a is not None]
-        if not valid:
-            continue
+        if valid:
+            valid_beats.append((valid, max(0.05, float(rt)), rf))
+    if not valid_beats:
+        return
+
+    budget = float(max_budget) if max_budget is not None else _derive_live_beats_budget(scene)
+    if budget is not None:
+        floor_rt = max(0.05, float(min_beat_rt))
+        if budget < floor_rt:
+            return
+        total_req = sum(rt for _, rt, _ in valid_beats)
+        if total_req > budget + 1e-6:
+            scale = budget / total_req
+            if all(rt * scale >= floor_rt for _, rt, _ in valid_beats):
+                valid_beats = [(anims, rt * scale, rf) for anims, rt, rf in valid_beats]
+            else:
+                kept = list(valid_beats)
+                while len(kept) > 1:
+                    kept.pop()
+                    kept_req = sum(rt for _, rt, _ in kept)
+                    if kept_req <= budget + 1e-6:
+                        break
+                    k_scale = budget / kept_req
+                    if all(rt * k_scale >= floor_rt for _, rt, _ in kept):
+                        kept = [(anims, rt * k_scale, rf) for anims, rt, rf in kept]
+                        break
+                if len(kept) == 1 and kept[0][1] > budget:
+                    kept = [(kept[0][0], budget, kept[0][2])]
+                valid_beats = kept
+
+    for valid, rt, rf in valid_beats:
+        anims_to_play = list(valid)
         if plate_mob is not None:
-            valid.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, float(rt))))
-        scene.play(*valid, run_time=float(rt), rate_func=rf)
+            anims_to_play.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, float(rt))))
+        scene.play(*anims_to_play, run_time=float(rt), rate_func=rf)
 
 
 def animate_bar_chart_growth(chart, *, run_time: float = 1.15):

@@ -300,6 +300,7 @@ class S87SensitiveTransfer(ShotScene):
                 ("pulse", pipes_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -383,6 +384,7 @@ class S88FearNotTransfer(ShotScene):
             [(law_gauge, "pop"), (divider, "fade"), (pt1, "rise"), (pt2, "rise")],
             fg_motion=[("float", law_gauge, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -480,6 +482,7 @@ class S89WhoSeesData(ShotScene):
             [(eye_diagram, "grow"), (divider, "fade")] + [(r, "rise") for r in q_list.rows],
             fg_motion=[("float", eye_diagram, {"amp": 0.03, "freq": 1.45})],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -586,6 +589,7 @@ class S90OneRoofOneApp(ShotScene):
                 ("pulse", feed_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -697,6 +701,7 @@ class S91AppWithoutLaw(ShotScene):
                 ("float", book.missing_shield, {"amp": 0.035, "freq": 1.6}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -774,6 +779,7 @@ class S92NoDate(ShotScene):
             [(deadline_gauge, "grow"), (divider, "fade"), (readout_top, "pop"), (readout_sub, "rise"), (law_bar_grp, "rise")],
             fg_motion=[("float", deadline_gauge, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -866,6 +872,7 @@ class S92bDataGovernance(ShotScene):
                 ("pulse", n3[0], {"base_opacity": 0.78, "amp": 0.20, "freq": 2.2}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,

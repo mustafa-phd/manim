@@ -2030,6 +2030,7 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
 
         event = {
             "t": t,
+            "local_t": local_t,
             "global_t": global_t,
             "is_global": ev_is_global,
             "timestamp_mode": "global" if ev_is_global else "local",
@@ -2037,8 +2038,6 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
             "gain_db": resolved_gain,
             "preset": preset_name,
         }
-        if ev_is_global:
-            event["local_t"] = local_t
         if label is not None:
             event["label"] = str(label)
         if beat_kind is not None:
@@ -2182,14 +2181,44 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
         else:
             out_path = Path(out_path)
 
-        sounds = sorted(self._sfx_events, key=lambda ev: ev["t"])
         t0 = round(float(getattr(self, "t0", 0.0) or 0.0), 4)
-        all_global = bool(sounds) and all(bool(ev.get("is_global")) for ev in sounds)
-        timestamp_mode = "global" if all_global else "local"
+        chapter_global = bool(t0 > 0.0) or (
+            bool(self._sfx_events) and all(bool(ev.get("is_global")) for ev in self._sfx_events)
+        )
+        timestamp_mode = "global" if chapter_global else "local"
+        sounds: list[dict] = []
+        for raw_ev in self._sfx_events:
+            ev = dict(raw_ev)
+            ev_local = ev.get("local_t")
+            ev_global = ev.get("global_t")
+            if ev_local is None and ev_global is not None:
+                ev_local = round(max(0.0, float(ev_global) - t0), 4)
+            elif ev_local is None:
+                raw_t = float(ev.get("t", 0.0))
+                if bool(ev.get("is_global")) and t0 > 0.0:
+                    ev_local = round(max(0.0, raw_t - t0), 4)
+                else:
+                    ev_local = round(max(0.0, raw_t), 4)
+            else:
+                ev_local = round(max(0.0, float(ev_local)), 4)
+
+            if ev_global is None:
+                ev_global = round(t0 + ev_local, 4)
+            else:
+                ev_global = round(float(ev_global), 4)
+
+            ev["local_t"] = ev_local
+            ev["global_t"] = ev_global
+            ev["is_global"] = chapter_global
+            ev["timestamp_mode"] = timestamp_mode
+            ev["t"] = ev_global if chapter_global else ev_local
+            sounds.append(ev)
+
+        sounds.sort(key=lambda ev: (ev["t"], ev["local_t"]))
         payload = {
             "t0": t0,
             "timestamp_mode": timestamp_mode,
-            "global_timestamps": all_global,
+            "global_timestamps": chapter_global,
             "sounds": sounds,
             "retention_beats": list(getattr(self, "_dispatched_retention_beats", ())),
             "layout_issues": list(self._layout_violations),
