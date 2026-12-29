@@ -70,11 +70,11 @@ BRAND_COLOR_BG_CORE = C.BG                  # #12002B
 BRAND_COLOR_WALL_BG = "#1B063B"             # Flat 2D architectural banner safe-zone band
 BRAND_COLOR_BORDER = C.BORDER               # #B5A6D4 (banner rules)
 BRAND_COLOR_AVATAR_BG = C.BG                # #12002B (WCAG 19.80:1, APCA 107.4 on #FFFFFF)
-BRAND_COLOR_AVATAR_RING = C.GOLD            # #F0B429 (WCAG 10.28:1/9.44:1, APCA 67.2/66.4 on #0F0F0F/#18191A)
 BRAND_COLOR_TIER1 = C.GOLD                  # #F0B429 (canonical secondary gold; WCAG 10.62:1, APCA 67.1 on #12002B)
 BRAND_COLOR_RELIEF_LIT = C.GOLD_LIGHT       # #FFD166 (WCAG 13.73:1, APCA 81.9 on #12002B)
 BRAND_COLOR_RIM = C.PAPER                   # #F6E8C8 (WCAG 16.31:1, APCA 93.1 on #12002B)
 BRAND_COLOR_STAR_OUTER = C.CREAM            # #FFF7E6 (WCAG 18.57:1, APCA 102.5 on #12002B)
+BRAND_COLOR_ORBIT_RING = C.TEXT_LAVENDER    # #E6DEFF (luminous lavender-silver orbit ring; WCAG 15.33:1, APCA 88.9 on #12002B)
 BRAND_COLOR_ORBIT = C.ACCENT                # #80C7EE
 BRAND_COLOR_ORBIT_LIGHT = C.SKY_LIGHT       # #7DD3FC (WCAG 11.88:1, APCA 73.2 on #12002B)
 BRAND_COLOR_SATELLITE = "#4DA6FF"           # Vivid royal blue node (WCAG 7.74:1, APCA 51.8 on #12002B; APCA 49.7 on #FFFFFF)
@@ -418,25 +418,26 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
         else "شعار قناة الفرقدي العراقي"
     )
     desc_text = (
-        "شعار الفرقدي العراقي بخلفية شفافة: زقورة معمارية هندسية مسطحة ثنائية الأبعاد باللون الذهبي الثانوي يعلوها نجم الفرقد القطبي ويحيط بها مدار سماوي صاعد وكرة زرقاء."
+        "شعار الفرقدي العراقي بخلفية شفافة: زقورة معمارية هندسية مسطحة ثنائية الأبعاد باللون الذهبي الثانوي يعلوها نجم الفرقد القطبي ويحيط بها مدار فضي-خزامي صاعد وكرة زرقاء."
         if transparent
-        else "شعار الفرقدي العراقي: زقورة معمارية هندسية مسطحة ثنائية الأبعاد باللون الذهبي الثانوي يعلوها نجم الفرقد القطبي ويحيط بها مدار سماوي صاعد وكرة زرقاء على خلفية نيلية داكنة مسطحة محاطة بإطار دائري ذهبي متباين."
+        else "شعار الفرقدي العراقي: زقورة معمارية هندسية مسطحة ثنائية الأبعاد باللون الذهبي الثانوي يعلوها نجم الفرقد القطبي ويحيط بها مدار فضي-خزامي صاعد وكرة زرقاء مع توهج ذهبي ثانوي ناعم على خلفية نيلية داكنة."
     )
+    glow_defs = ""
     bg_layer = ""
     if not transparent:
+        glow_defs = f"""
+    <!-- Soft Secondary Gold Radial Glow behind the Ziggurat Emblem -->
+    <radialGradient id="goldEmblemGlow" cx="50%" cy="52%" r="48%" fx="50%" fy="52%">
+      <stop offset="0%" stop-color="{BRAND_COLOR_RELIEF_LIT}" stop-opacity="0.34" />
+      <stop offset="36%" stop-color="{BRAND_COLOR_TIER1}" stop-opacity="0.20" />
+      <stop offset="68%" stop-color="{BRAND_COLOR_TIER1}" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="{BRAND_COLOR_AVATAR_BG}" stop-opacity="0" />
+    </radialGradient>"""
         bg_layer = f"""
-  <!-- 1. FLAT 2D DARK INDIGO BACKDROP & HIGH-CONTRAST GOLD PERIMETER RING -->
+  <!-- 1. DARK INDIGO BACKDROP & SOFT SECONDARY GOLD RADIAL GLOW -->
   <g id="flatBackdrop">
     <rect width="1080" height="1080" fill="{BRAND_COLOR_AVATAR_BG}" />
-    <circle
-      id="avatarPerimeterRing"
-      cx="540"
-      cy="540"
-      r="522"
-      fill="none"
-      stroke="{BRAND_COLOR_AVATAR_RING}"
-      stroke-width="32"
-    />
+    <rect id="goldGlowLayer" width="1080" height="1080" fill="url(#goldEmblemGlow)" />
   </g>"""
 
     return f"""<svg
@@ -452,7 +453,7 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
   <title id="logoTitle">{title_text}</title>
   <desc id="logoDesc">{desc_text}</desc>
 
-  <defs>
+  <defs>{glow_defs}
     <!-- True SVG Alpha Knockout Masks (zero opaque collar fills/strokes) -->
     <mask id="orbitKnockoutMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1080" height="1080">
       <rect x="0" y="0" width="1080" height="1080" fill="#FFFFFF" />
@@ -475,7 +476,7 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
     <path
       d="M {g['lx']:.2f} {g['ly']:.2f} A {g['rx']:.0f} {g['ry']:.0f} {g['rot_deg']:.0f} 0 1 {g['rx_pt']:.2f} {g['ry_pt']:.2f}"
       fill="none"
-      stroke="{BRAND_COLOR_ORBIT_LIGHT}"
+      stroke="{BRAND_COLOR_ORBIT_RING}"
       stroke-width="28"
       stroke-linecap="round"
     />
@@ -508,7 +509,7 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
     <path
       d="M {g['rx_pt']:.2f} {g['ry_pt']:.2f} A {g['rx']:.0f} {g['ry']:.0f} {g['rot_deg']:.0f} 0 1 {g['lx']:.2f} {g['ly']:.2f}"
       fill="none"
-      stroke="{BRAND_COLOR_ORBIT_LIGHT}"
+      stroke="{BRAND_COLOR_ORBIT_RING}"
       stroke-width="32"
       stroke-linecap="round"
     />
@@ -613,7 +614,7 @@ def _brand_ziggurat_emblem_markup(
       <path
         d="M {_tx(lx):.2f} {_ty(ly):.2f} A {rx:.2f} {ry:.2f} {rot_deg:.0f} 0 1 {_tx(rx_pt):.2f} {_ty(ry_pt):.2f}"
         fill="none"
-        stroke="{BRAND_COLOR_ORBIT_LIGHT}"
+        stroke="{BRAND_COLOR_ORBIT_RING}"
         stroke-width="{sw_back:.2f}"
         stroke-linecap="round"
       />
@@ -630,7 +631,7 @@ def _brand_ziggurat_emblem_markup(
         <path
           d="M {_tx(rx_pt):.2f} {_ty(ry_pt):.2f} A {rx:.2f} {ry:.2f} {rot_deg:.0f} 0 1 {_tx(lx):.2f} {_ty(ly):.2f}"
           fill="none"
-          stroke="{BRAND_COLOR_ORBIT_LIGHT}"
+          stroke="{BRAND_COLOR_ORBIT_RING}"
           stroke-width="{sw_front:.2f}"
           stroke-linecap="round"
         />
@@ -981,7 +982,14 @@ def brand_audit_svg_hygiene(svg_path: Path) -> dict[str, Any]:
         if bad_sub in raw:
             violations.append(f"Forbidden Arabic transliteration found: {bad_sub!r}")
 
-    # 4. Transparent logo alpha-knockout check (zero opaque #12002B collars; require SVG <mask>)
+    # 4. Avatar-specific hygiene: no #avatarPerimeterRing band, gold radial glow on logo_final, pure alpha on logo_nobg
+    if svg_path.name == "logo_final.svg":
+        if any(e.attrib.get("id") == "avatarPerimeterRing" for e in root.iter()):
+            violations.append("Forbidden outer circular band #avatarPerimeterRing found in logo_final.svg")
+        has_radial_glow = any(_brand_local_tag(e.tag) == "radialGradient" for e in root.iter())
+        if not has_radial_glow:
+            violations.append("Missing secondary gold <radialGradient> glow in logo_final.svg")
+
     if svg_path.name == "logo_nobg.svg":
         opaque_collars = [
             e.attrib.get("id", _brand_local_tag(e.tag))
@@ -1282,21 +1290,7 @@ def brand_audit_contrast_pairs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, 
             if av_bg is None:
                 violations.append("logo_final.svg: missing solid hex backdrop fill")
             else:
-                ring_el = av_by_id.get("avatarPerimeterRing")
-                perim_color = (
-                    _brand_norm_hex(ring_el.attrib.get("stroke"))
-                    if ring_el is not None
-                    else None
-                )
-                # If no perimeter ring exists, audit the actual backdrop edge against dark UIs (exposes unbordered failures)
-                effective_edge = perim_color or av_bg
-                pairs.extend([
-                    ("avatar_perimeter_on_youtube_dark", effective_edge, YOUTUBE_DARK_UI_BG, WCAG_AA_LARGE, APCA_LC_LARGE),
-                    ("avatar_perimeter_on_facebook_dark", effective_edge, FACEBOOK_DARK_UI_BG, WCAG_AA_LARGE, APCA_LC_LARGE),
-                    ("avatar_backdrop_on_light_ui", av_bg, LIGHT_UI_BG, WCAG_AA_LARGE, APCA_LC_LARGE),
-                ])
-                if perim_color is not None:
-                    pairs.append(("avatar_perimeter_on_backdrop", perim_color, av_bg, WCAG_AA_LARGE, APCA_LC_LARGE))
+                pairs.append(("avatar_backdrop_on_light_ui", av_bg, LIGHT_UI_BG, WCAG_AA_LARGE, APCA_LC_LARGE))
 
                 internal_groups = (
                     "orbitBack",
@@ -1317,7 +1311,10 @@ def brand_audit_contrast_pairs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, 
                 if not seen_internal:
                     violations.append("logo_final.svg: no internal emblem colors found")
                 for col in seen_internal:
-                    pairs.append((f"avatar_fill_{col.lstrip('#').lower()}_on_bg", col, av_bg, WCAG_AA_LARGE, APCA_LC_LARGE))
+                    slug = col.lstrip("#").lower()
+                    pairs.append((f"avatar_fill_{slug}_on_bg", col, av_bg, WCAG_AA_LARGE, APCA_LC_LARGE))
+                    pairs.append((f"avatar_fill_{slug}_on_youtube_dark", col, YOUTUBE_DARK_UI_BG, WCAG_AA_LARGE, APCA_LC_LARGE))
+                    pairs.append((f"avatar_fill_{slug}_on_facebook_dark", col, FACEBOOK_DARK_UI_BG, WCAG_AA_LARGE, APCA_LC_LARGE))
 
     # 2. Banner SVGs (banner_youtube.svg & banner_facebook.svg): actual rendered band, title, schedule, rule/divider
     for plat, fname in (("youtube", "banner_youtube.svg"), ("facebook", "banner_facebook.svg")):
