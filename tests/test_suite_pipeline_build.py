@@ -899,9 +899,9 @@ def test_wave34a_media_selector_gates_audio_consolidation_and_episode_decoupling
     from pipeline import audio_master, captions, media_selector, package_delivery
     from plan import sources_tool
 
-    # 1. Media selector 4K + 1.25 aspect floor + foreign currency denylist
-    assert media_selector.MIN_MANIFEST_NATIVE_WIDTH == 3840
-    assert media_selector.MIN_MANIFEST_NATIVE_HEIGHT == 2160
+    # 1. Media selector strict native 8K manifest floor + 1.25 aspect floor + foreign currency denylist
+    assert media_selector.MIN_MANIFEST_NATIVE_WIDTH == 7680
+    assert media_selector.MIN_MANIFEST_NATIVE_HEIGHT == 4320
     assert media_selector.MIN_REMOTE_ASPECT >= 1.25
     assert any("benjamin franklin" in s for s in media_selector.EDITORIAL_DENYLIST_SUBSTRINGS)
     assert any("100 dollar bill" in s for s in media_selector.EDITORIAL_DENYLIST_SUBSTRINGS)

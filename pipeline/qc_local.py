@@ -170,8 +170,8 @@ MAX_YT_THUMBNAIL_BYTES = 2 * 1024 * 1024  # YouTube Studio 2 MB thumbnail upload
 MAX_CHAPTER_TITLE_WORDS = 4
 MAX_CHAPTER_TITLE_CHARS = 30
 EXPECTED_PREVIEW_SIZE = (1280, 720)
-MIN_MANIFEST_NATIVE_WIDTH = 3840
-MIN_MANIFEST_NATIVE_HEIGHT = 2160
+MIN_MANIFEST_NATIVE_WIDTH = 7680
+MIN_MANIFEST_NATIVE_HEIGHT = 4320
 
 _AST_PARSE_CACHE: dict[tuple[str, int, int], ast.AST] = {}
 
@@ -213,6 +213,9 @@ VISUAL_QC_SMPTE_MARGIN_FRAC = 0.10
 SAFE_MARGIN_STANDARDS = ("EBU R95", "SMPTE ST 2046-1")
 SAFE_MARGIN_SIDE_FRAC = VISUAL_QC_SMPTE_MARGIN_FRAC
 SAFE_WIDTH_FRAC = round(1.0 - 2.0 * VISUAL_QC_SMPTE_MARGIN_FRAC, 4)
+SAFE_MARGIN_MAX_X = 5.69
+SAFE_MARGIN_MAX_Y = 3.20
+SAFE_MARGIN_MIN_Y = -3.20
 LOSSLESS_IMAGE_FORMAT = "PNG"
 EXPERIMENTAL_IMAGE_FORMATS = ("JXL", "AVIF")
 THUMBNAIL_DIMENSIONS = {"youtube": (3840, 2160), "facebook": (1920, 1080)}
@@ -274,6 +277,8 @@ _LEGACY_MINISTRY_NAME_RE = re.compile(r"وزارة\s+الحوكمة\s+والاق
 _DOOM_CLICKBAIT_RE = re.compile(r"على\s+(?:ال)?محك|على\s+هلاك")
 _ARABIC_WOOCOMMERCE_RE = re.compile(r"ووكوميرس|ووكومرس")
 _BROKEN_LEADING_PCT_RE = re.compile(r"(?<![A-Za-z0-9_])%\d+")
+_INVERTED_PCT_RANGE_RE = re.compile(r"%\d+(?:\.\d+)?\s*[-–—]\s*%\d+(?:\.\d+)?")
+_BROKEN_PCT_QUESTION_RE = re.compile(r"%\s*؟|؟\s*%")
 _REVERSED_ARABIC_DATE_RE = re.compile(
     r"(?<=[\u0600-\u06FF]\s)\d{4}/\d{1,2}/\d{1,2}(?=\s[\u0600-\u06FF])"
 )
@@ -1756,6 +1761,91 @@ def _audit_chapter_conduit_and_lint_ignore_ast(tree, rel: str) -> list[str]:
     return violations
 
 
+def _audit_proportional_bar_clamp_ast(tree, rel: str) -> list[str]:
+    """Reject hardcoded minimum floor clamps (e.g. `max(0.08, ...)` on `fee_frac` / `ratio`)
+    in deduction and proportional percentage bars so tiny percentages (0.5%-2.75%) cannot
+    render as oversized contradictory bars."""
+    violations: list[str] = []
+    _FRAC_VAR_TOKENS = ("frac", "pct", "percent", "ratio", "fee_frac", "rate", "share")
+    _DEDUCTION_FUNC_TOKENS = ("deduction", "split_bar")
+
+    def _is_direct_fraction_expr(expr) -> bool:
+        """True when `expr` is a normalized [0, 1] fraction/ratio (not a world-unit width product/diff)."""
+        if isinstance(expr, ast.BinOp) and isinstance(expr.op, (ast.Mult, ast.Sub, ast.Add)):
+            return False
+        if isinstance(expr, ast.Name):
+            return any(tok in expr.id.lower() for tok in _FRAC_VAR_TOKENS)
+        if isinstance(expr, ast.Call):
+            cname = _call_func_name(expr) or ""
+            if cname in ("float", "min"):
+                return any(_is_direct_fraction_expr(a) for a in expr.args)
+        return False
+
+    def _is_stretch_alpha_call(call_node, parent_map) -> bool:
+        cur = parent_map.get(id(call_node))
+        while cur is not None:
+            if (
+                isinstance(cur, ast.Call)
+                and isinstance(cur.func, ast.Attribute)
+                and cur.func.attr in ("stretch_to_fit_width", "stretch_to_fit_height")
+            ):
+                return True
+            cur = parent_map.get(id(cur))
+        return False
+
+    parent_map: dict[int, ast.AST] = {}
+    for parent in ast.walk(tree):
+        for child in ast.iter_child_nodes(parent):
+            parent_map[id(child)] = parent
+
+    seen_lines: set[int] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        in_deduction_helper = any(tok in node.name.lower() for tok in _DEDUCTION_FUNC_TOKENS)
+        for sub in ast.walk(node):
+            if not (isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name) and sub.func.id == "max"):
+                continue
+            if len(sub.args) < 2 or sub.lineno in seen_lines or _is_stretch_alpha_call(sub, parent_map):
+                continue
+            num_floors = []
+            other_args = []
+            for arg in sub.args:
+                val = _extract_numeric_literal(arg)
+                if val is not None:
+                    num_floors.append(val)
+                else:
+                    other_args.append(arg)
+            if not num_floors or not other_args:
+                continue
+            floor_val = max(num_floors)
+            clamps_fraction = 0.04 <= floor_val <= 0.25 and any(_is_direct_fraction_expr(a) for a in other_args)
+            clamps_deduction_bar = in_deduction_helper and 0.06 <= floor_val <= 0.15
+            if clamps_fraction or clamps_deduction_bar:
+                seen_lines.add(sub.lineno)
+                violations.append(
+                    f"{rel}:{sub.lineno}: proportional bar minimum-clamp floor max({floor_val}, ...) "
+                    "forbidden on percentage/fraction deduction bars"
+                )
+    return violations
+
+
+def check_safe_margin_bounds(x0, x1, y0, y1, *, label="", tol=1e-2):
+    """Enforce exact 10% EBU R95 / SMPTE safe-margin bounds:
+    `x in [-5.69, +5.69]` and `y in [-3.20, +3.20]`."""
+    violations = []
+    prefix = f"{label}: " if label else ""
+    if float(x0) < -SAFE_MARGIN_MAX_X - tol:
+        violations.append(f"{prefix}left edge x={float(x0):.2f} exceeds safe margin -{SAFE_MARGIN_MAX_X:.2f}")
+    if float(x1) > SAFE_MARGIN_MAX_X + tol:
+        violations.append(f"{prefix}right edge x={float(x1):.2f} exceeds safe margin +{SAFE_MARGIN_MAX_X:.2f}")
+    if float(y0) < SAFE_MARGIN_MIN_Y - tol:
+        violations.append(f"{prefix}bottom edge y={float(y0):.2f} exceeds safe margin {SAFE_MARGIN_MIN_Y:.2f}")
+    if float(y1) > SAFE_MARGIN_MAX_Y + tol:
+        violations.append(f"{prefix}top edge y={float(y1):.2f} exceeds safe margin +{SAFE_MARGIN_MAX_Y:.2f}")
+    return {"ok": not violations, "violations": violations}
+
+
 def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
     """Static AST audit enforcing RTL-safe text routing, BiDi/numeral hygiene, and Scene base classes.
 
@@ -1843,6 +1933,7 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
 
         doc_ids = _collect_docstring_node_ids(tree)
         layout_icon_violations.extend(_audit_chapter_conduit_and_lint_ignore_ast(tree, rel))
+        layout_icon_violations.extend(_audit_proportional_bar_clamp_ast(tree, rel))
         for node in ast.walk(tree):
             if (
                 isinstance(node, ast.Constant)
@@ -1873,6 +1964,14 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
                 if _has_unbalanced_bidi(val):
                     bidi_numeral_violations.append(
                         f"{rel}:{node.lineno}: unbalanced BiDi isolate/override control characters"
+                    )
+                if _INVERTED_PCT_RANGE_RE.search(val):
+                    bidi_numeral_violations.append(
+                        f"{rel}:{node.lineno}: inverted compound percentage range (%B-%A) forbidden (use ar_numeric_expr) in {val[:48]!r}"
+                    )
+                if _BROKEN_PCT_QUESTION_RE.search(val):
+                    bidi_numeral_violations.append(
+                        f"{rel}:{node.lineno}: broken '% ؟' placeholder token forbidden in {val[:48]!r}"
                     )
                 if _BROKEN_LEADING_PCT_RE.search(val):
                     bidi_numeral_violations.append(
@@ -2022,6 +2121,10 @@ def _scan_editorial_and_bidi_text(rel_label, text, *, line_no=None):
         hits.append(f"{loc}: Arabic WooCommerce transliteration forbidden (use Latin 'WooCommerce')")
     if _has_unbalanced_bidi(text):
         hits.append(f"{loc}: unbalanced BiDi isolate/override control characters")
+    if _INVERTED_PCT_RANGE_RE.search(text):
+        hits.append(f"{loc}: inverted compound percentage range (%B-%A) forbidden (use ar_numeric_expr)")
+    if _BROKEN_PCT_QUESTION_RE.search(text):
+        hits.append(f"{loc}: broken '% ؟' placeholder token forbidden")
     if _BROKEN_LEADING_PCT_RE.search(text):
         hits.append(f"{loc}: broken numeric percentage unit (use 'N%' not '%N')")
     if _REVERSED_ARABIC_DATE_RE.search(text):
@@ -2354,6 +2457,19 @@ def check_wcag_30_compliance():
     if abs(SAFE_MARGIN_SIDE_FRAC - 0.10) > 1e-6 or abs(SAFE_WIDTH_FRAC - 0.80) > 1e-6:
         violations.append(
             f"EBU R95 safe-zone mismatch: side_frac={SAFE_MARGIN_SIDE_FRAC}, width_frac={SAFE_WIDTH_FRAC}"
+        )
+    if (
+        abs(float(theme.SAFE_X_DEFAULT) - SAFE_MARGIN_MAX_X) > 1e-3
+        or abs(float(theme.SAFE_Y_DEFAULT) - SAFE_MARGIN_MAX_Y) > 1e-3
+    ):
+        violations.append(
+            f"Exact 10% safe-margin coordinate mismatch: SAFE_X_DEFAULT={theme.SAFE_X_DEFAULT} "
+            f"(expected {SAFE_MARGIN_MAX_X}), SAFE_Y_DEFAULT={theme.SAFE_Y_DEFAULT} (expected {SAFE_MARGIN_MAX_Y})"
+        )
+    floor_y = getattr(theme, "MOBILE_CAPTION_FLOOR_Y", None)
+    if floor_y is not None and abs(float(floor_y) - SAFE_MARGIN_MIN_Y) > 1e-3:
+        violations.append(
+            f"Exact 10% bottom safe-margin mismatch: MOBILE_CAPTION_FLOOR_Y={floor_y} (expected {SAFE_MARGIN_MIN_Y})"
         )
 
     ok = len(violations) == 0
@@ -3852,16 +3968,113 @@ def _git_last_commit_timestamp(path, repo_root, *, timeout=5.0):
         return None
 
 
+_CLIP_NAME_CHAPTER_RE = re.compile(r"^ch(\d+)_(.+)\.png$", re.IGNORECASE)
+_CHAPTER_FILE_NUM_RE = re.compile(r"^shots(\d+)_.*\.py$", re.IGNORECASE)
+
+
+def _git_batch_commit_timestamps(target_dirs, repo_root, *, timeout=15.0):
+    """Collect most recent git commit timestamp per relative POSIX path under `target_dirs`
+    in a single fast `git log --root --format=COMMIT:%ct --name-only` call."""
+    root = Path(repo_root)
+    if not (root / ".git").exists():
+        return None
+    rel_dirs = []
+    root_res = root.resolve()
+    for d in target_dirs:
+        p = Path(d)
+        if not p.exists():
+            continue
+        try:
+            rel_dirs.append(p.resolve().relative_to(root_res).as_posix())
+        except ValueError:
+            rel_dirs.append(str(p))
+    if not rel_dirs:
+        return {}
+    try:
+        proc = _common_run_subprocess(
+            ["git", "log", "--root", "--format=COMMIT:%ct", "--name-only", "--", *rel_dirs],
+            cwd=str(root),
+            check=False,
+            timeout=timeout,
+        )
+    except (FileNotFoundError, OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    ts_map: dict[str, int] = {}
+    cur_ts: int | None = None
+    for raw_line in (proc.stdout or "").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.startswith("COMMIT:"):
+            try:
+                cur_ts = int(line[7:].strip())
+            except ValueError:
+                cur_ts = None
+            continue
+        if cur_ts is not None and line not in ts_map:
+            ts_map[line] = cur_ts
+    return ts_map
+
+
+def _git_dirty_rel_paths(target_dirs, repo_root, *, timeout=10.0) -> set[str]:
+    """Return set of relative POSIX paths under `target_dirs` that are modified or untracked locally."""
+    root = Path(repo_root)
+    if not (root / ".git").exists():
+        return set()
+    rel_dirs = []
+    root_res = root.resolve()
+    for d in target_dirs:
+        p = Path(d)
+        if not p.exists():
+            continue
+        try:
+            rel_dirs.append(p.resolve().relative_to(root_res).as_posix())
+        except ValueError:
+            rel_dirs.append(str(p))
+    if not rel_dirs:
+        return set()
+    try:
+        proc = _common_run_subprocess(
+            ["git", "status", "--porcelain", "--untracked-files=all", "--", *rel_dirs],
+            cwd=str(root),
+            check=False,
+            timeout=timeout,
+        )
+    except (FileNotFoundError, OSError, subprocess.SubprocessError):
+        return set()
+    if proc.returncode != 0:
+        return set()
+    dirty: set[str] = set()
+    for raw_line in (proc.stdout or "").splitlines():
+        if len(raw_line) <= 3:
+            continue
+        path_part = raw_line[3:].strip()
+        if " -> " in path_part:
+            path_part = path_part.split(" -> ", 1)[1].strip()
+        path_part = path_part.strip('"')
+        if path_part:
+            dirty.add(path_part)
+    return dirty
+
+
 def check_clip_freshness(
     episode_dir=None,
     *,
     repo_root=REPO_ROOT,
-    strict=False,
+    strict=True,
     mtime_slack_s=60.0,
 ):
-    """Detect stale rendered clip PNGs using git commit history (`git log -1 --format=%ct`)
-    with a safe filesystem `mtime` fallback when git history is unavailable."""
+    """Per-clip / per-chapter freshness gate comparing EACH rendered clip PNG individually
+    against its owning `chapters/shotsXX_*.py` module and shared `components/*.py` files.
+
+    Uses per-file git commit timestamps (`git log`) when available, overriding with working-tree
+    `mtime` for locally modified/untracked files and falling back to filesystem `mtime` when
+    git history is unavailable. Updating one clip in one chapter can never mask stale clips
+    in the same chapter or sibling chapters."""
     root = Path(repo_root)
+    root_res = root.resolve()
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
     clips_dir = ep_dir / "clips"
     if not clips_dir.is_dir():
@@ -3869,7 +4082,11 @@ def check_clip_freshness(
             "ok": True,
             "status": "SKIPPED_MISSING",
             "source": "none",
+            "checked_clips": 0,
+            "stale_clips": [],
+            "stale_shots": [],
             "stale_files": [],
+            "rerender_cmd": "",
             "warnings": [],
             "violations": [],
         }
@@ -3880,77 +4097,124 @@ def check_clip_freshness(
             "ok": True,
             "status": "SKIPPED_MISSING",
             "source": "none",
+            "checked_clips": 0,
+            "stale_clips": [],
+            "stale_shots": [],
             "stale_files": [],
+            "rerender_cmd": "",
             "warnings": [],
             "violations": [],
         }
 
     chapters_dir = ep_dir / "chapters"
     comp_dir = root / "components"
-    src_files = []
+    chapter_map: dict[str, Path] = {}
+    chapter_files: list[Path] = []
     if chapters_dir.is_dir():
-        src_files.extend(sorted(chapters_dir.glob("shots*.py")))
-    if comp_dir.is_dir():
-        src_files.extend(sorted(comp_dir.glob("*.py")))
+        for cf in sorted(chapters_dir.glob("shots*.py")):
+            chapter_files.append(cf)
+            m = _CHAPTER_FILE_NUM_RE.match(cf.name)
+            if m:
+                chapter_map[m.group(1).zfill(2)] = cf
+    comp_files = sorted(comp_dir.glob("*.py")) if comp_dir.is_dir() else []
 
-    newest_clip_mtime = max(p.stat().st_mtime for p in pngs)
-    oldest_clip_mtime = min(p.stat().st_mtime for p in pngs)
-    newest_clip_git_ts = _git_last_commit_timestamp(clips_dir, root)
-    use_git = newest_clip_git_ts is not None
-    stale_msgs: list[str] = []
-
-    for sf in src_files:
+    def _rel_posix(p: Path) -> str:
         try:
-            rel = sf.relative_to(root).as_posix()
+            return p.resolve().relative_to(root_res).as_posix()
         except ValueError:
-            rel = sf.name
-        if use_git:
-            sf_git_ts = _git_last_commit_timestamp(sf, root)
-            if sf_git_ts is not None:
-                delta = sf_git_ts - newest_clip_git_ts
-                if delta > float(mtime_slack_s):
-                    stale_msgs.append(
-                        f"{rel} git commit is newer than clips/ by {int(delta)}s (re-render affected clips)"
-                    )
-                continue
+            return p.as_posix()
+
+    git_ts_map = _git_batch_commit_timestamps([clips_dir, chapters_dir, comp_dir], root)
+    use_git = git_ts_map is not None and any(_rel_posix(p) in git_ts_map for p in pngs)
+    dirty_paths = _git_dirty_rel_paths([clips_dir, chapters_dir, comp_dir], root) if use_git else set()
+
+    def _effective_ts(p: Path) -> tuple[float | None, bool]:
+        """Return `(timestamp, from_git)` for `p`, honoring local working-tree mtime when dirty."""
+        rel = _rel_posix(p)
+        if use_git and rel not in dirty_paths:
+            gts = git_ts_map.get(rel) if git_ts_map is not None else None
+            if gts is None:
+                gts = _git_last_commit_timestamp(p, root)
+            if gts is not None:
+                return float(gts), True
         try:
-            sm = sf.stat().st_mtime
+            return float(p.stat().st_mtime), False
         except OSError:
+            return None, False
+
+    newest_comp: tuple[str, float, bool] | None = None
+    for cf in comp_files:
+        cts, c_from_git = _effective_ts(cf)
+        if cts is not None and (newest_comp is None or cts > newest_comp[1]):
+            newest_comp = (_rel_posix(cf), cts, c_from_git)
+
+    chapter_ts_cache: dict[str, tuple[str, float, bool]] = {}
+    for ch_key, cf in chapter_map.items():
+        cts, c_from_git = _effective_ts(cf)
+        if cts is not None:
+            chapter_ts_cache[ch_key] = (_rel_posix(cf), cts, c_from_git)
+
+    newest_any_chapter: tuple[str, float, bool] | None = None
+    for cf in chapter_files:
+        cts, c_from_git = _effective_ts(cf)
+        if cts is not None and (newest_any_chapter is None or cts > newest_any_chapter[1]):
+            newest_any_chapter = (_rel_posix(cf), cts, c_from_git)
+
+    slack = float(mtime_slack_s)
+    stale_msgs: list[str] = []
+    stale_clips: list[str] = []
+    stale_shots: list[str] = []
+    seen_shots: set[str] = set()
+
+    for png in pngs:
+        clip_ts, _clip_from_git = _effective_ts(png)
+        if clip_ts is None:
             continue
-        if sm - newest_clip_mtime > float(mtime_slack_s):
+        m = _CLIP_NAME_CHAPTER_RE.match(png.name)
+        ch_key = m.group(1).zfill(2) if m else None
+        shot_name = m.group(2) if m else png.stem
+
+        reasons: list[str] = []
+        owning = chapter_ts_cache.get(ch_key) if ch_key is not None else newest_any_chapter
+        if owning is not None:
+            own_rel, own_ts, own_git = owning
+            delta = own_ts - clip_ts
+            if delta > slack:
+                kind = "git commit" if own_git else "mtime"
+                reasons.append(f"{own_rel} {kind} is newer than {png.name} by {int(delta)}s")
+
+        if newest_comp is not None:
+            comp_rel, comp_ts, comp_git = newest_comp
+            delta = comp_ts - clip_ts
+            if delta > slack:
+                kind = "git commit" if comp_git else "mtime"
+                reasons.append(f"{comp_rel} {kind} is newer than {png.name} by {int(delta)}s")
+
+        if reasons:
+            stale_clips.append(png.name)
+            if shot_name not in seen_shots:
+                seen_shots.add(shot_name)
+                stale_shots.append(shot_name)
             stale_msgs.append(
-                f"{rel} is newer than clips/ by {int(sm - newest_clip_mtime)}s (re-render affected clips)"
+                f"{png.name} ({shot_name}): {'; '.join(reasons)} (re-render with --shots {shot_name})"
             )
 
-    # Also check git dirty working tree for modified chapter/component files
-    if (root / ".git").exists():
-        try:
-            proc = _common_run_subprocess(
-                ["git", "status", "--porcelain", "--", "components", str(chapters_dir)],
-                cwd=str(root),
-                check=False,
-                timeout=10,
-            )
-            if proc.returncode == 0:
-                for line in (proc.stdout or "").splitlines():
-                    rel_dirty = line[3:].strip() if len(line) > 3 else ""
-                    if not rel_dirty:
-                        continue
-                    dirty_path = root / rel_dirty
-                    if dirty_path.is_file() and dirty_path.stat().st_mtime > oldest_clip_mtime:
-                        msg = f"Uncommitted change in {rel_dirty} may leave clips/ stale"
-                        if msg not in stale_msgs and not any(rel_dirty in m for m in stale_msgs):
-                            stale_msgs.append(msg)
-        except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
-            pass
-
+    rerender_cmd = (
+        f"python3 pipeline/build_video.py --export-clips --shots {','.join(stale_shots)}"
+        if stale_shots
+        else ""
+    )
     freshness_source = "git_log" if use_git else "mtime_fallback"
     if strict:
         return {
             "ok": not stale_msgs,
             "status": "PASS" if not stale_msgs else "FAIL",
             "source": freshness_source,
+            "checked_clips": len(pngs),
+            "stale_clips": stale_clips,
+            "stale_shots": stale_shots,
             "stale_files": stale_msgs,
+            "rerender_cmd": rerender_cmd,
             "warnings": [],
             "violations": stale_msgs,
         }
@@ -3958,7 +4222,11 @@ def check_clip_freshness(
         "ok": True,
         "status": "PASS" if not stale_msgs else "WARN",
         "source": freshness_source,
+        "checked_clips": len(pngs),
+        "stale_clips": stale_clips,
+        "stale_shots": stale_shots,
         "stale_files": stale_msgs,
+        "rerender_cmd": rerender_cmd,
         "warnings": stale_msgs,
         "violations": [],
     }
@@ -4006,19 +4274,14 @@ def _validate_manifest_entry_resolution_and_caps(
                 )
 
     is_8k = bool(entry.get("is_8k"))
-    is_4k = bool(entry.get("is_4k"))
     if is_8k:
-        if sw is None or sh is None or sw < 7680 or sh < 4320:
+        if sw is None or sh is None or sw < MIN_MANIFEST_NATIVE_WIDTH or sh < MIN_MANIFEST_NATIVE_HEIGHT:
             violations.append(
-                f"{label}: false is_8k=True (requires native source >= 7680x4320, got {sw}x{sh})"
+                f"{label}: false is_8k=True (requires native source >= "
+                f"{MIN_MANIFEST_NATIVE_WIDTH}x{MIN_MANIFEST_NATIVE_HEIGHT}, got {sw}x{sh})"
             )
         if entry.get("is_4k") is False:
             violations.append(f"{label}: contradictory flags is_8k=True with is_4k=False")
-    if is_4k or is_8k:
-        if sw is None or sh is None or sw < 3840 or sh < 2160:
-            violations.append(
-                f"{label}: is_4k/is_8k requires native source >= 3840x2160 (got {sw}x{sh})"
-            )
 
     for dim_kind, dw, dh in (("source", sw, sh), ("image", w, h), ("plate", pw, ph)):
         if dw is not None and dh is not None and dw > 0 and dh > 0 and (dw * dh) > max_image_pixels:
@@ -5786,6 +6049,7 @@ def check_live_delivery_readiness(
     require_clips=False,
     strict_sync=False,
     precomputed_clips_audit=None,
+    precomputed_freshness_audit=None,
 ):
     """Offline audit of live episode delivery (`videos/<episode>/`) and `plan/` artifacts on disk."""
     src_mod, loc_mod = _load_delivery_modules(root_dir)
@@ -5838,7 +6102,7 @@ def check_live_delivery_readiness(
     static_ast_res = audit_static_scene_and_rtl_ast(episode_dir=ep_dir, repo_root=root)
 
     eff_strict_sync = bool(strict_sync or strict_previews)
-    # Default mode enforces 4K native floor, screening_passed, provenance, and portraits as HARD failures.
+    # Default mode enforces strict 8K native floor, screening_passed, provenance, and portraits as HARD failures.
     manifest_res = check_media_manifest_native_resolution(
         repo_root=root,
         episode=ep_dir.name,
@@ -5866,7 +6130,11 @@ def check_live_delivery_readiness(
                 manifest_res["status"] = "WARN"
 
     portraits_res = audit_portraits(episode=ep_dir.name, repo_root=root)
-    freshness_res = check_clip_freshness(episode_dir=ep_dir, repo_root=root, strict=strict_previews)
+    freshness_res = (
+        dict(precomputed_freshness_audit)
+        if precomputed_freshness_audit is not None
+        else check_clip_freshness(episode_dir=ep_dir, repo_root=root, strict=True)
+    )
 
     # Hard shot-level photo diversity & zero cross-chapter borrow gate
     from pipeline import media_selector as _ms_div
@@ -6018,6 +6286,9 @@ def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT):
     vis_audit = clips_audit.get("visual_qc") or {"ok": True, "violations": []}
     if not vis_audit.get("ok"):
         violations.extend(vis_audit.get("violations") or ["visual QC failed"])
+    freshness_audit = check_clip_freshness(episode_dir=ep_dir, repo_root=root, strict=True)
+    if not freshness_audit.get("ok"):
+        violations.extend(freshness_audit.get("violations") or ["clip freshness check failed"])
 
     thumb_manifest = ep_dir / "thumbnails" / "manifest.json"
     cover_count = 0
@@ -6063,6 +6334,7 @@ def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT):
         ),
         "violations": violations,
         "clips_audit": clips_audit,
+        "freshness_audit": freshness_audit,
     }
 
 
@@ -6153,6 +6425,7 @@ def evaluate_quality_gate(
         rep["standards_readiness"] = standards_res
         rep["editorial_bidi_hygiene"] = editorial_res
         rep["_clips_audit"] = clips_and_covers_res.get("clips_audit")
+        rep["_freshness_audit"] = clips_and_covers_res.get("freshness_audit")
         return rep
 
     unified_cmd = [
@@ -6201,6 +6474,7 @@ def evaluate_quality_gate(
     rep["standards_readiness"] = standards_res
     rep["editorial_bidi_hygiene"] = editorial_res
     rep["_clips_audit"] = clips_and_covers_res.get("clips_audit")
+    rep["_freshness_audit"] = clips_and_covers_res.get("freshness_audit")
     return rep
 
 
@@ -6238,6 +6512,12 @@ def main(argv=None):
             require_exists=True,
             require_full_coverage=bool(args.require_full_clips_coverage),
         )
+        freshness_audit = check_clip_freshness(episode_dir=ep_dir, repo_root=REPO_ROOT, strict=True)
+        clips_audit["freshness"] = freshness_audit
+        if not freshness_audit.get("ok"):
+            clips_audit["violations"].extend(freshness_audit.get("violations") or [])
+            clips_audit["ok"] = False
+            clips_audit["status"] = "FAIL"
         print(format_clips_audit_report(clips_audit))
         if args.score_json and not args.audit_deliver:
             out_p = Path(args.score_json)
@@ -6302,6 +6582,7 @@ def main(argv=None):
         repo_root=REPO_ROOT,
     )
     cached_clips_audit = report.pop("_clips_audit", None)
+    cached_freshness_audit = report.pop("_freshness_audit", None)
 
     print(format_quality_score_report(report))
 
@@ -6310,6 +6591,7 @@ def main(argv=None):
         root_dir=REPO_ROOT,
         episode_dir=ep_dir,
         precomputed_clips_audit=cached_clips_audit,
+        precomputed_freshness_audit=cached_freshness_audit,
     )
     print(format_live_delivery_report(live_audit))
 

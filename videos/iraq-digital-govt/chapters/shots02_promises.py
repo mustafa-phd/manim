@@ -734,24 +734,24 @@ class S12Total1048(ShotScene):
             corner_radius=0.12,
             width=elec_w,
             height=bar_h,
-            fill_color=teal_c,
-            fill_opacity=0.90,
-            stroke_color=C.CREAM,
-            stroke_width=1.8,
+            fill_color=C.SURFACE_DEEP,
+            fill_opacity=0.96,
+            stroke_color=teal_c,
+            stroke_width=2.8,
         )
         seg_paper = RoundedRectangle(
             corner_radius=0.12,
             width=paper_w,
             height=bar_h,
-            fill_color=coral_c,
-            fill_opacity=0.90,
-            stroke_color=C.CREAM,
-            stroke_width=1.8,
+            fill_color=C.SURFACE_DEEP,
+            fill_opacity=0.96,
+            stroke_color=coral_c,
+            stroke_width=2.8,
         )
         elec_txt = ar_title(
             "591 إلكتروني",
             size=38,
-            color="#0B0718",
+            color=C.TEAL_LIGHT,
             max_width=elec_w - 0.30,
             alignment="CENTER",
             max_lines=1,
@@ -760,7 +760,7 @@ class S12Total1048(ShotScene):
         paper_txt = ar_title(
             "457 ورقي",
             size=38,
-            color="#0B0718",
+            color="#FFD6DE",
             max_width=paper_w - 0.30,
             alignment="CENTER",
             max_lines=1,
@@ -1491,10 +1491,10 @@ class S17Cash94(ShotScene):
             max_value=100.0,
             value_text=f"{CASH_OUTSIDE_BANKS_PERCENT}%",
             is_percent=True,
-            radius=1.74,
-            stroke_width=22.0,
+            radius=1.40,
+            stroke_width=20.0,
             color=CORAL,
-            value_size=56,
+            value_size=54,
             label_size=38,
         )
         bars = bar_chart_rtl(
@@ -1503,7 +1503,7 @@ class S17Cash94(ShotScene):
                 ("داخل المصارف", 100 - CASH_OUTSIDE_BANKS_PERCENT, f"{100 - CASH_OUTSIDE_BANKS_PERCENT}%", TEAL),
             ],
             max_value=100.0,
-            width=6.80,
+            width=6.10,
             bar_height=0.30,
             row_buff=0.26,
             label_size=38,
@@ -1513,9 +1513,9 @@ class S17Cash94(ShotScene):
             *[_ch02_icon("cash-stack", CORAL, height=0.40) for _ in range(9)],
             _ch02_icon("bank2", TEAL, height=0.40),
         ).arrange(LEFT, buff=0.20)
-        caveat = _badge_pill("تداول يومي أم اكتناز؟", GOLD, width=6.80, height=0.62, size=38)
+        caveat = _badge_pill("تداول يومي أم اكتناز؟", GOLD, width=6.10, height=0.62, size=38)
         left_col = rtl_stack(bars, cash_icons, caveat, buff=0.24, aligned_edge=RIGHT)
-        grid.split(gauge, left_col, buff=0.50, header_mob=hdr, gap=0.18, equalize_heights=False)
+        grid.split(gauge, left_col, buff=0.30, header_mob=hdr, gap=0.18, equalize_heights=False)
         show(
             self,
             "S17",

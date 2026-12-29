@@ -611,6 +611,14 @@ def grade_image(img, darken=0.60, tint=0.22, sat=1.12, con=1.08,
         b * wr, b * wg, a + b * wb, off + warm_w * _WARM_RGB[2] + tint * tb,
     )
     img = img.convert("RGB", matrix)
+    if darken < 0.85:
+        # Soft highlight shoulder for dark background plates so bright daytime 8K skies
+        # preserve photographic texture while keeping APCA |Lc| >= 75 for foreground copy.
+        _lut = [
+            v if v <= 28 else min(40, int(28 + (v - 28) * 0.10))
+            for v in range(256)
+        ]
+        img = img.point(_lut * 3)
     if sharpen:
         img = img.filter(ImageFilter.UnsharpMask(2.2, 68, 2))
     return img

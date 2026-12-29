@@ -819,7 +819,7 @@ class S26MarketReality(ShotScene):
         # RIGHT (Primary): Real Iraqi Dinar Bundles Photo Card + Dominant Gold Cash Pill
         dinar_img = photo_card(
             "ch02_04/iraqi_dinar_bundles_crop.jpg",
-            width=5.15,
+            width=4.85,
             ratio=0.62,
             darken=0.92,
         )
@@ -827,7 +827,7 @@ class S26MarketReality(ShotScene):
             "الدفع بالكاش",
             icon_name="cash-stack",
             accent=GOLD,
-            max_width=5.15,
+            max_width=4.85,
             height=0.80,
         )
         dinar_photo = Group(dinar_img, dinar_lbl).arrange(DOWN, buff=0.20)
@@ -855,7 +855,7 @@ class S26MarketReality(ShotScene):
         c_cash = _cod_chip("cash-stack", GOLD)
         cod_flow = rtl_row(c_phone, a1, c_truck, a2, c_cash, buff=0.14)
 
-        panel_w = 5.45
+        panel_w = 5.20
         p_head = _ch04_lbl("شلون تنجمع؟", max_width=panel_w, color=C.GOLD_LIGHT, size=44)
         p_rule = Line(ORIGIN, LEFT * panel_w, color=gold_c, stroke_width=2.8, stroke_opacity=0.80)
         b1 = _bullet("دفع عند الاستلام", GOLD, panel_w, size=38)
@@ -866,7 +866,7 @@ class S26MarketReality(ShotScene):
         grid.split(
             dinar_photo,
             supporting_panel,
-            buff=0.45,
+            buff=0.38,
             header_mob=hdr,
             gap=0.22,
             equalize_heights=False,

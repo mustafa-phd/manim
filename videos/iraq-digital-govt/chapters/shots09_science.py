@@ -117,7 +117,7 @@ class S66NoExplanation(ShotScene):
         doc_div = divider(color=GOLD, width=4.1, stroke_width=2.0, opacity=0.6)
         doc_top = VGroup(doc_hdr, doc_div).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
         doc_lines = VGroup(*[
-            Line(LEFT * 1.75, RIGHT * 1.75, color=HAIRLINE, stroke_width=3.0, stroke_opacity=0.45)
+            Line(LEFT * 1.75, RIGHT * 1.75, color=HAIRLINE, stroke_width=3.0, stroke_opacity=0.22)
             for _ in range(4)
         ]).arrange(DOWN, buff=0.34)
         doc_inner = VGroup(doc_top, doc_lines).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
@@ -135,9 +135,9 @@ class S66NoExplanation(ShotScene):
             color=CORAL,
             stroke_width=8.0,
         )
-        magnifier = VGroup(handle, lens_ring, lens_q).next_to(doc_top, DOWN, buff=0.34).match_x(doc_lines)
+        magnifier = VGroup(handle, lens_ring, lens_q).next_to(doc_top, DOWN, buff=0.42).match_x(doc_lines)
         scanline = Line(sheet.get_left() + RIGHT * 0.16, sheet.get_right() + LEFT * 0.16, color=CORAL, stroke_width=3.2, stroke_opacity=0.88)
-        scanline.match_y(sheet)
+        scanline.next_to(doc_top, DOWN, buff=0.20)
         gazette_prop = VGroup(sheet, doc_inner, scanline, magnifier)
 
         # LEFT: Official Silence Flatline Waveform + Concise Statement

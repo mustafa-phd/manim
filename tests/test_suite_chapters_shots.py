@@ -1156,6 +1156,38 @@ def test_wave4b1_ch02_ch04_motion_3d_and_chart_accuracy():
     assert "max(0.08," not in deduction_src, "_deduction_split_bar must not clamp fee widths with max(0.08, ...)"
 
 
+def test_wave4c_ch12_ch13_ch14_motion_and_3d_primitives():
+    """Wave 4C: Ch12, Ch13, and Ch14 wire non-zero continuous foreground motion
+    (fg_motion / attach_fg_* / add_updater) and true 3D primitives (Prism, Cylinder, Surface, radial_gauge_3d)."""
+    motion_tokens = {"attach_fg_float", "attach_fg_flow_packets", "attach_fg_orbit", "attach_fg_pulse", "add_updater"}
+    three_d_tokens = {"Prism", "Cylinder", "Surface", "radial_gauge_3d"}
+
+    for fname in ("shots12_supporters.py", "shots13_gtmi.py", "shots14_tests.py"):
+        src = (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=fname)
+        motion_hits = 0
+        three_d_hits = 0
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                fn = (
+                    node.func.attr
+                    if isinstance(node.func, ast.Attribute)
+                    else (node.func.id if isinstance(node.func, ast.Name) else "")
+                )
+                if fn in motion_tokens:
+                    motion_hits += 1
+                if fn in three_d_tokens:
+                    three_d_hits += 1
+                if any(
+                    kw.arg == "fg_motion"
+                    and not (isinstance(kw.value, ast.Constant) and kw.value.value is None)
+                    for kw in node.keywords
+                ):
+                    motion_hits += 1
+        assert motion_hits > 0, f"{fname} must wire non-zero continuous foreground motion (fg_motion / attach_fg_*)"
+        assert three_d_hits > 0, f"{fname} must instantiate non-zero true 3D primitives ({sorted(three_d_tokens)})"
+
+
 
 
 
