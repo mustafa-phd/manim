@@ -172,7 +172,7 @@ class S66NoExplanation(ShotScene):
         )
         left_unit = rtl_stack(l_head, flatline, l_body, buff=0.26, aligned_edge=RIGHT)
 
-        comp = rtl_row(gazette_prop, left_unit, buff=0.52)
+        comp = rtl_row(gazette_prop, left_unit, buff=0.52, aligned_edge=UP)
         grid.place_in_body(comp, header_mob=hdr, gap=0.60)
 
         def go(scene):
@@ -420,18 +420,18 @@ class S70Law17(ShotScene):
 
         # LEFT: Two 3D Rising Legislative Pillars
         def _pillar_item(num: str, title: str, desc: str, col: str) -> tuple[VGroup, Prism]:
-            prism = Prism(dimensions=[0.30, 1.18, 0.24], fill_color=col, fill_opacity=0.95, stroke_width=0)
-            prism.set_shade_in_3d(False)
             h_mob = ar_title(f"{num} · {title}", size=SIZE.card_title, color=CREAM, max_width=5.4, alignment="RIGHT", strict_single_line=True)
             d_mob = ar_paragraph(desc, max_width=5.4, size=SIZE.body, color=CREAM, alignment="RIGHT", line_buff=0.14)
             txt = rtl_stack(h_mob, d_mob, buff=0.12, aligned_edge=RIGHT)
-            return rtl_row(prism, txt, buff=0.26), prism
+            prism = Prism(dimensions=[0.30, txt.height, 0.24], fill_color=col, fill_opacity=0.95, stroke_width=0)
+            prism.set_shade_in_3d(False)
+            return rtl_row(prism, txt, buff=0.26, aligned_edge=UP), prism
 
         item1, p1 = _pillar_item("1", "تثبيت الدمج", "حسم الدمج بالتعليم العالي رسمياً", TEAL)
         item2, p2 = _pillar_item("2", "هيئة البحث", "تأسيس هيئة البحث بالتعليم العالي", SKY)
         pillars_col = rtl_stack(item1, item2, buff=0.36, aligned_edge=RIGHT)
 
-        comp = rtl_row(law_book, pillars_col, buff=0.52)
+        comp = rtl_row(law_book, pillars_col, buff=0.52, aligned_edge=UP)
         grid.place_in_body(comp, header_mob=hdr, gap=0.60)
 
         def go(scene):
@@ -488,8 +488,8 @@ class S71FourThousand(ShotScene):
         )
         left_unit = rtl_stack(l_head, divider(color=SKY, width=4.1, stroke_width=2.4, opacity=0.7), l_sub, l_body, buff=0.20, aligned_edge=RIGHT)
 
-        vdiv = _ch09_hairline(height=3.40)
-        comp = rtl_row(chart_grp, vdiv, left_unit, buff=0.30)
+        vdiv = _ch09_hairline(height=max(chart_grp.height, left_unit.height))
+        comp = rtl_row(chart_grp, vdiv, left_unit, buff=0.30, aligned_edge=UP)
         grid.place_in_body(comp, header_mob=hdr, gap=0.60)
 
         def go(scene):
@@ -583,8 +583,8 @@ class S72Protests(ShotScene):
 
         left_unit = Group(reason_blk, divider(color=CORAL, width=5.20, stroke_width=2.0, opacity=0.55), fear_blk).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
 
-        vdiv = _ch09_hairline(height=3.65)
-        comp = rtl_row(right_rig, vdiv, left_unit, buff=0.44)
+        vdiv = _ch09_hairline(height=max(right_rig.height, left_unit.height))
+        comp = rtl_row(right_rig, vdiv, left_unit, buff=0.44, aligned_edge=UP)
         grid.place_in_body(comp, header_mob=hdr, gap=0.44)
 
         attach_float(self, doc_stack, amp=0.04, freq=1.6)
@@ -647,6 +647,7 @@ class S73PmGuarantee(ShotScene):
         )
         left_unit = Group(d_head, d_rule, d_body, binding_bar).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
         grid.speaker_split(right_unit, left_unit, buff=0.56, header_mob=hdr, gap=0.60)
+        left_unit.align_to(portrait, UP)
 
         def go(scene):
             scene.play(

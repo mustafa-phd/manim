@@ -227,8 +227,8 @@ class S54NotFromZero(ShotScene):
         footer_row = rtl_stack(decree, source_note, buff=0.14, aligned_edge=RIGHT)
         left_panel = VGroup(ped_row, divider(color=GOLD, width=4.6, stroke_width=2.2, opacity=0.55), footer_row).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
 
-        vdiv = _ch08_hairline(height=3.45)
-        main_layout = rtl_row(network_diag, vdiv, left_panel, buff=0.26)
+        vdiv = _ch08_hairline(height=max(network_diag.height, left_panel.height))
+        main_layout = rtl_row(network_diag, vdiv, left_panel, buff=0.26, aligned_edge=UP)
         grid.place_in_body(main_layout, header_mob=hdr, gap=0.56)
 
         attach_float(self, hub, amp=0.04, freq=1.5)
@@ -325,8 +325,8 @@ class S55SevenDirectorates(ShotScene):
             pillar_rows.add(block)
         pillar_rows.arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
 
-        vdiv = _ch08_hairline(height=3.45)
-        layout = rtl_row(wheel, vdiv, pillar_rows, buff=0.44)
+        vdiv = _ch08_hairline(height=max(wheel.height, pillar_rows.height))
+        layout = rtl_row(wheel, vdiv, pillar_rows, buff=0.44, aligned_edge=UP)
         grid.place_in_body(layout, header_mob=hdr, gap=0.60)
 
         def go(scene):
@@ -430,7 +430,7 @@ class S56TheCompany(ShotScene):
         bp_note = ar_title("بلا جدول نقل", size=38, color=SOFT, max_width=5.1, alignment="RIGHT", strict_single_line=True)
         blueprint_col = VGroup(bp_head, divider(color=CORAL, width=4.9, stroke_width=2.6, opacity=0.75), rows, bp_note).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
-        layout = rtl_row(portal_window, blueprint_col, buff=0.52)
+        layout = rtl_row(portal_window, blueprint_col, buff=0.52, aligned_edge=UP)
         grid.place_in_body(layout, header_mob=hdr, gap=0.60)
         # Re-align scanline & packet dots after grid placement
         scan_line.match_x(photo).match_y(photo)
@@ -755,9 +755,9 @@ class S61ToolsExisted(ShotScene):
         r_body = ar_title("أدوار واضحة وموحدة", max_width=5.25, size=SIZE.body, color=CREAM, alignment="RIGHT", max_lines=1, strict_single_line=True)
         right_col = rtl_stack(r_head, c_lines, r_body, buff=0.18, aligned_edge=RIGHT)
 
-        # LEFT: Clashing Opposing Arrows (ازدواجية)
+        # LEFT: Clashing Opposing Arrows (ازدواجية) — consistent CORAL arrow colors
         clash_r = Arrow(RIGHT * 1.35 + UP * 0.14, LEFT * 0.20 + UP * 0.14, color=CORAL, stroke_width=3.6, buff=0)
-        clash_l = Arrow(LEFT * 1.35 + DOWN * 0.14, RIGHT * 0.20 + DOWN * 0.14, color=GOLD, stroke_width=3.6, buff=0)
+        clash_l = Arrow(LEFT * 1.35 + DOWN * 0.14, RIGHT * 0.20 + DOWN * 0.14, color=CORAL, stroke_width=3.6, buff=0)
         clash_grp = VGroup(clash_r, clash_l)
         l_head = ar_title("ازدواجية", size=SIZE.card_title, color="#FFC8D4", max_width=5.25, alignment="RIGHT", strict_single_line=True)
         l_body = ar_title("تضارب مهام وعزلة", max_width=5.25, size=SIZE.body, color=CREAM, alignment="RIGHT", max_lines=1, strict_single_line=True)
@@ -950,8 +950,8 @@ class S65NotCosmetic(ShotScene):
         )
         left_unit = rtl_stack(l_head, link_diag, l_body, buff=0.22, aligned_edge=RIGHT)
 
-        vdiv = _ch08_hairline(height=3.30)
-        comp = rtl_row(right_unit, vdiv, left_unit, buff=0.46)
+        vdiv = _ch08_hairline(height=max(right_unit.height, left_unit.height))
+        comp = rtl_row(right_unit, vdiv, left_unit, buff=0.46, aligned_edge=UP)
         grid.place_in_body(comp, header_mob=hdr, gap=0.60)
 
         def go(scene):
