@@ -13,6 +13,7 @@ from pathlib import Path
 
 from episode_facts import CASH_OUTSIDE_BANKS_PERCENT
 from manim import (
+    BOLD,
     DOWN,
     IN,
     LEFT,
@@ -925,11 +926,27 @@ def _build_merge_vs_silo_diagram() -> Group:
     col_w = 4.65
     ur_logo_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "ur_portal.png"
 
+    def _entity_title(text: str, *, max_width: float = 1.75, size: int = 27) -> VGroup:
+        """Render entity names dividing the shot in BOLD weight."""
+        t_col = text_color(C.CREAM, C.BG)
+        base_pt = 38.0
+        target_pt = max(20.0, float(size))
+        mob = _ar_core(str(text).strip(), size=base_pt, color=t_col, weight=BOLD)
+        scale_ratio = target_pt / base_pt
+        if scale_ratio < 1.0:
+            mob.scale(scale_ratio)
+            mob._effective_font_size = target_pt
+        if max_width and mob.width > float(max_width):
+            fit_scale = float(max_width) / float(mob.width)
+            mob.scale(fit_scale)
+            mob._effective_font_size = float(getattr(mob, "_effective_font_size", target_pt)) * fit_scale
+        return mob
+
     def _ur_entity(accent_col: str) -> Group:
         ur_emblem = ImageMobject(str(ur_logo_path))
         ur_emblem.scale_to_fit_height(0.50)
         ur_emblem.lint_ignore = True
-        ur_cap = _ch02_secondary_lbl("بوابة أور", max_width=1.65, color=C.CREAM, size=26)
+        ur_cap = _entity_title("بوابة أور", max_width=1.75, size=27)
         ur_bar = Line(LEFT * 0.64, RIGHT * 0.64, color=accent_col, stroke_width=2.6, stroke_opacity=0.85)
         grp = Group(ur_emblem, ur_cap, ur_bar).arrange(DOWN, buff=0.14)
         grp.emblem = ur_emblem
@@ -943,7 +960,7 @@ def _build_merge_vs_silo_diagram() -> Group:
         q_fg.flip(UP)
         q_fg.set_stroke(color="#060312", width=1.6, background=True)
         q_fg.lint_ignore = True
-        ip_cap = _ch02_secondary_lbl("عراق باس", max_width=1.65, color=C.CREAM, size=26)
+        ip_cap = _entity_title("عراق باس", max_width=1.75, size=27)
         ip_bar = Line(LEFT * 0.64, RIGHT * 0.64, color=accent_col, stroke_width=2.6, stroke_opacity=0.85)
         grp = Group(q_fg, ip_cap, ip_bar).arrange(DOWN, buff=0.14)
         grp.emblem = q_fg
@@ -962,7 +979,7 @@ def _build_merge_vs_silo_diagram() -> Group:
         return row
 
     # RIGHT (Primary): Unified Gateway — Ur Portal + Iraq Pass (?) converging via symmetric TEAL arrows
-    r_hdr_txt = _ch02_lbl("خيار التوحيد", max_width=col_w, color=C.TEAL_LIGHT, size=44, alignment="RIGHT")
+    r_hdr_txt = _ch02_lbl("خيار التوحيد", max_width=col_w, color=C.TEAL_LIGHT, size=44, alignment="RIGHT", weight="BOLD")
     r_hdr_rule = Line(ORIGIN, LEFT * col_w, color=teal_c, stroke_width=3.6, stroke_opacity=0.90)
     r_hdr = rtl_stack(r_hdr_txt, r_hdr_rule, buff=0.14, aligned_edge=RIGHT)
 
@@ -970,7 +987,7 @@ def _build_merge_vs_silo_diagram() -> Group:
     n_ip = _qmark_entity(teal_c)
     r_top_nodes = _align_entity_pair(n_ip, n_ur, buff=0.98)
 
-    n_hub_lbl = _ch02_secondary_lbl("بوابة واحدة", max_width=col_w - 0.65, color=C.GOLD_LIGHT, size=29)
+    n_hub_lbl = _ch02_secondary_lbl("بوابة واحدة", max_width=col_w - 0.65, color=C.GOLD_LIGHT, size=28)
     n_hub_ic = load_icon(
         "check-circle-fill",
         pack="bootstrap",
@@ -1008,7 +1025,7 @@ def _build_merge_vs_silo_diagram() -> Group:
     right_panel = Group(r_in, a_r1, a_r2)
 
     # LEFT (Secondary): Duplicated Silos — Ur Portal separated from Iraq Pass (?) by uncircled X + parallel dashed silos
-    l_hdr_txt = _ch02_lbl("خيار التكرار", max_width=col_w, color="#FFD6DE", size=44, alignment="RIGHT")
+    l_hdr_txt = _ch02_lbl("خيار التكرار", max_width=col_w, color="#FFD6DE", size=44, alignment="RIGHT", weight="BOLD")
     l_hdr_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.6, stroke_opacity=0.90)
     l_hdr = rtl_stack(l_hdr_txt, l_hdr_rule, buff=0.14, aligned_edge=RIGHT)
 
@@ -1018,7 +1035,7 @@ def _build_merge_vs_silo_diagram() -> Group:
     x_ic.lint_ignore = True
     l_top_nodes = _align_entity_pair(s_ip, s_ur, mid_glyph=x_ic, buff=0.38)
 
-    s_out_lbl = _ch02_secondary_lbl("تشتيت المواطن", max_width=col_w, color=C.CREAM, size=29)
+    s_out_lbl = _ch02_secondary_lbl("تشتيت المواطن", max_width=col_w, color=C.CREAM, size=28)
     s_out_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.0, stroke_opacity=0.88)
     s_out = VGroup(s_out_lbl, s_out_rule).arrange(DOWN, buff=0.14)
     s_out_lbl.match_x(s_out_rule)
