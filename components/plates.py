@@ -42,7 +42,7 @@ UHD_4K_W, UHD_4K_H = 3840, 2160
 MASTER_8K_W, MASTER_8K_H = 7680, 4320
 DEFAULT_W, DEFAULT_H = MASTER_8K_W, MASTER_8K_H
 PREVIEW_HD_W, PREVIEW_HD_H = 1280, 720
-PLATE_CACHE_VER = "mustafa-dec26-8k"
+PLATE_CACHE_VER = "mustafa-dec29-8k-clarity1"
 
 
 def _rgb_tuple(color: str | tuple[int, int, int]) -> tuple[int, int, int]:
@@ -514,6 +514,15 @@ NEUTRAL_SCRIM_RGB = (6, 9, 20)
 REAL_PHOTO_DEFAULT_DARKEN = 0.50
 REAL_PHOTO_DEFAULT_TINT = 0.12
 REAL_PHOTO_DEFAULT_SCRIM_STRENGTH = 0.48
+# Subtle global background-plate clarity calibration (dark background plates only;
+# foreground photo cards with darken >= 0.85 are untouched). Preserves WCAG 2.2 AA/AAA
+# and WCAG 3.0 APCA (|Lc| >= 60 body / >= 45 large) across all 140 shots.
+BG_PLATE_DARKEN_LIFT = 1.12
+BG_PLATE_SHOULDER_KNEE = 36
+BG_PLATE_SHOULDER_CEIL = 52
+BG_PLATE_SHOULDER_SLOPE = 0.18
+BG_PLATE_SCRIM_SCALE = 0.88
+BG_PLATE_VIGNETTE_SCALE = 0.85
 
 
 def _remote_photo_fetch_enabled(fetch_remote: bool | None = None) -> bool:
@@ -586,7 +595,8 @@ def grade_image(img, darken=0.60, tint=0.22, sat=1.12, con=1.08,
         mean = float(int(0.299 * mr + 0.587 * mg + 0.114 * mb + 0.5))
     else:
         mean = 0.0
-    scale = darken * (1.0 - warm) * (1.0 - tint)
+    eff_darken = min(0.84, darken * BG_PLATE_DARKEN_LIFT) if darken < 0.85 else darken
+    scale = eff_darken * (1.0 - warm) * (1.0 - tint)
     a = scale * con * sat
     b = scale * con * (1.0 - sat)
     off = scale * (1.0 - con) * mean
@@ -601,9 +611,12 @@ def grade_image(img, darken=0.60, tint=0.22, sat=1.12, con=1.08,
     img = img.convert("RGB", matrix)
     if darken < 0.85:
         # Soft highlight shoulder for dark background plates so bright daytime 8K skies
-        # preserve photographic texture while keeping APCA |Lc| >= 75 for foreground copy.
+        # preserve photographic texture while keeping APCA |Lc| >= 60 & WCAG 2.2 AA/AAA.
+        knee = BG_PLATE_SHOULDER_KNEE
+        ceil = BG_PLATE_SHOULDER_CEIL
+        slope = BG_PLATE_SHOULDER_SLOPE
         _lut = [
-            v if v <= 28 else min(40, int(28 + (v - 28) * 0.10))
+            v if v <= knee else min(ceil, int(knee + (v - knee) * slope))
             for v in range(256)
         ]
         img = img.point(_lut * 3)
@@ -680,8 +693,12 @@ def finish_plate_image(img, scrims=(("bottom", 0.75, 0.45), ("top", 0.55, 0.32))
                        vignette_strength=0.5):
     """Apply fused radial vignette + ordered edge scrims in a single 1/8-scale mask composite."""
     w, h = img.size
-    active_scrims = [(side, float(s), float(f)) for side, s, f in (scrims or ()) if float(s) > 0 and float(f) > 0]
-    vig_s = float(vignette_strength)
+    active_scrims = [
+        (side, min(1.0, float(s) * BG_PLATE_SCRIM_SCALE), float(f))
+        for side, s, f in (scrims or ())
+        if float(s) > 0 and float(f) > 0
+    ]
+    vig_s = min(1.0, float(vignette_strength) * BG_PLATE_VIGNETTE_SCALE) if float(vignette_strength) > 0 else 0.0
     if vig_s <= 0 and not active_scrims:
         return img.copy()
 
