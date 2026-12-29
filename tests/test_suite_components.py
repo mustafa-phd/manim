@@ -2560,5 +2560,439 @@ def test_split_align_y_target_centers_indicators_on_gauge_ring():
     assert abs(float(left_box.get_y()) - float(g2.get_y())) > 0.15
 
 
+def _load_sync_module_for_camera_tests(monkeypatch):
+    """Import `components.sync` directly if Manim is installed, or with a geometry-accurate
+    lightweight stub so Wave 43A runtime tests execute in any environment."""
+    import importlib
+    import sys
+    import types
+
+    if "manim" in sys.modules:
+        return importlib.import_module("components.sync"), None
+    try:
+        importlib.import_module("manim")
+        return importlib.import_module("components.sync"), None
+    except Exception:
+        pass
+
+    class _Vec(list):
+        def __init__(self, vals):
+            super().__init__(float(v) for v in vals)
+
+        def copy(self):
+            return _Vec(self)
+
+        def __neg__(self):
+            return _Vec(-v for v in self)
+
+        def __add__(self, other):
+            return _Vec(a + b for a, b in zip(self, other))
+
+        def __sub__(self, other):
+            return _Vec(a - b for a, b in zip(self, other))
+
+        def __mul__(self, scalar):
+            return _Vec(v * float(scalar) for v in self)
+
+        def __rmul__(self, scalar):
+            return self.__mul__(scalar)
+
+    if "numpy" not in sys.modules:
+        try:
+            importlib.import_module("numpy")
+        except Exception:
+            stub_np = types.ModuleType("numpy")
+            stub_np.array = lambda vals, dtype=float: _Vec(vals)
+            stub_np.linalg = types.SimpleNamespace(
+                norm=lambda v: math.sqrt(sum(float(x) * float(x) for x in v))
+            )
+            monkeypatch.setitem(sys.modules, "numpy", stub_np)
+
+    def _vec(vals):
+        return _Vec(vals)
+
+    class _AnimBuilder:
+        def __init__(self, mob):
+            self.mob = mob
+            self.ops: list[tuple] = []
+
+        def scale(self, factor, about_point=None):
+            self.ops.append(("scale", float(factor), _vec(about_point if about_point is not None else [0.0, 0.0, 0.0])))
+            return self
+
+        def shift(self, vec):
+            self.ops.append(("shift", _vec(vec)))
+            return self
+
+        def apply(self):
+            for op in self.ops:
+                if op[0] == "scale":
+                    self.mob.scale(op[1], about_point=op[2])
+                elif op[0] == "shift":
+                    self.mob.shift(op[1])
+
+    class _StubMob:
+        def __init__(self, width=2.0, height=1.0, center=(0.0, 0.0, 0.0), z_index=0):
+            self._center = _vec(center)
+            self._w = float(width)
+            self._h = float(height)
+            self.z_index = z_index
+            self.submobjects: list = []
+
+        @property
+        def width(self):
+            return self._w
+
+        @property
+        def height(self):
+            return self._h
+
+        @property
+        def animate(self):
+            return _AnimBuilder(self)
+
+        def get_center(self):
+            return self._center.copy()
+
+        def get_left(self):
+            return _vec([self._center[0] - self._w / 2.0, self._center[1], 0.0])
+
+        def get_right(self):
+            return _vec([self._center[0] + self._w / 2.0, self._center[1], 0.0])
+
+        def get_bottom(self):
+            return _vec([self._center[0], self._center[1] - self._h / 2.0, 0.0])
+
+        def get_top(self):
+            return _vec([self._center[0], self._center[1] + self._h / 2.0, 0.0])
+
+        def get_family(self):
+            out = [self]
+            for c in self.submobjects:
+                out.extend(c.get_family())
+            return out
+
+        def get_fill_opacity(self):
+            return 1.0
+
+        def get_stroke_opacity(self):
+            return 1.0
+
+        def scale(self, factor, about_point=None):
+            f = float(factor)
+            pt = _vec(about_point if about_point is not None else self._center)
+            self._center = pt + f * (self._center - pt)
+            self._w *= f
+            self._h *= f
+            return self
+
+        def shift(self, vec):
+            self._center = self._center + _vec(vec)
+            return self
+
+    class _StubPrism(_StubMob):
+        pass
+
+    class _StubText(_StubMob):
+        def __init__(self, text="نص", **kw):
+            super().__init__(**kw)
+            self.source_text = text
+
+    class _StubImage(_StubMob):
+        pass
+
+    class _StubThreeDScene:
+        def __init__(self, *args, **kwargs):
+            self.mobjects = []
+            self.time = 0.0
+            self.camera = types.SimpleNamespace(
+                get_phi=lambda: 0.0,
+                get_theta=lambda: -math.pi / 2.0,
+                get_zoom=lambda: 1.0,
+                get_frame_center=lambda: [0.0, 0.0, 0.0],
+            )
+            self._fixed_in_frame = []
+
+        def setup(self):
+            pass
+
+        def tear_down(self):
+            pass
+
+        def add_fixed_in_frame_mobjects(self, *mobs):
+            self._fixed_in_frame.extend(mobs)
+
+        def remove_fixed_in_frame_mobjects(self, *mobs):
+            rem = {id(m) for m in mobs}
+            self._fixed_in_frame = [m for m in self._fixed_in_frame if id(m) not in rem]
+
+    stub_manim = types.ModuleType("manim")
+    stub_manim.config = types.SimpleNamespace(frame_rate=30.0, frame_width=16.0 * 8.0 / 9.0, frame_height=8.0)
+    for name in ("Cube", "Cylinder", "DashedLine", "DecimalNumber", "Line", "Line3D",
+                 "MarkupText", "MathTex", "Paragraph", "Sphere", "Surface", "SVGMobject", "Tex", "Torus"):
+        setattr(stub_manim, name, type(name, (_StubMob,), {}))
+    stub_manim.Prism = _StubPrism
+    stub_manim.Text = _StubText
+    stub_manim.ImageMobject = _StubImage
+    stub_manim.ThreeDScene = _StubThreeDScene
+
+    stub_arabic = types.ModuleType("components.arabic")
+    stub_arabic.active_word_timestamps = lambda *a, **k: None
+    stub_arabic.set_active_word_timestamps = lambda *a, **k: None
+
+    stub_layout = types.ModuleType("components.layout")
+    stub_layout.REPO_ROOT = Path(__file__).resolve().parents[1]
+    stub_layout.SAFE_X = (16.0 * 8.0 / 9.0) * 0.4
+    stub_layout.SAFE_Y = 8.0 * 0.4
+    stub_layout.SAFE_Y_BOTTOM = -8.0 * 0.4
+
+    stub_tokens = types.ModuleType("components.tokens")
+    stub_tokens.APCA_LC_BODY = 60.0
+    stub_tokens.APCA_LC_LARGE = 45.0
+    stub_tokens.C = types.SimpleNamespace(BG="#0A0E1A")
+    stub_tokens.EASE = types.SimpleNamespace(standard=lambda t: t, exit=lambda t: t, enter=lambda t: t)
+    stub_tokens.FONT = "Noto Kufi Arabic"
+    stub_tokens.MIN_FONT_SIZE = 38
+    stub_tokens._atomic_write_text = lambda *a, **k: None
+    stub_tokens.alpha_composite_hex = lambda fg, bg, a: fg
+    stub_tokens.apca_contrast = lambda *a, **k: 80.0
+    stub_tokens.contrast_ratio = lambda *a, **k: 10.0
+    stub_tokens.luminance = lambda *a, **k: 0.5
+    stub_tokens.rgb_to_hex = lambda *a, **k: "#FFFFFF"
+    stub_tokens.wcag_ok = lambda *a, **k: True
+
+    for mod_name, mod_obj in (
+        ("manim", stub_manim),
+        ("components.arabic", stub_arabic),
+        ("components.layout", stub_layout),
+        ("components.tokens", stub_tokens),
+    ):
+        monkeypatch.setitem(sys.modules, mod_name, mod_obj)
+    monkeypatch.delitem(sys.modules, "components.sync", raising=False)
+    sync_mod = importlib.import_module("components.sync")
+    monkeypatch.setitem(sys.modules, "components.sync", sync_mod)
+    return sync_mod, types.SimpleNamespace(Mob=_StubMob, Prism=_StubPrism, Text=_StubText, Image=_StubImage)
+
+
+def test_wave43a_camera_focus_push_2d_parallax_3d_dispatch_and_smpte_clamping(monkeypatch):
+    """Wave 43A: verify 2D parallax push, 3D move_camera dispatch, SMPTE 10% safe-margin
+    clamping, and strict shot-local cue budget clamping."""
+    sync_mod, stubs = _load_sync_module_for_camera_tests(monkeypatch)
+    SyncedChapterScene = sync_mod.SyncedChapterScene
+    min_x, max_x, min_y, max_y = sync_mod.SMPTE_SAFE_BOUNDS
+
+    def _dist(a, b) -> float:
+        return math.sqrt(sum((float(x) - float(y)) ** 2 for x, y in zip(a, b)))
+
+    class _HarnessScene(SyncedChapterScene):
+        def __init__(self):
+            super().__init__()
+            self.played: list[tuple[list, float]] = []
+            self.move_calls: list[dict] = []
+            self.orient_calls: list[dict] = []
+
+        def play(self, *anims, **kw):
+            rt = float(kw.get("run_time", 0.0))
+            for anim in anims:
+                if hasattr(anim, "apply"):
+                    anim.apply()
+                elif hasattr(anim, "mobject") and hasattr(anim, "target_mobject"):
+                    anim.mobject.become(anim.target_mobject)
+            self.time += rt
+            self.played.append((list(anims), rt))
+
+        def move_camera(self, **kw):
+            rt = float(kw.get("run_time", 0.0))
+            self.time += rt
+            self.move_calls.append(dict(kw))
+
+        def set_camera_orientation(self, **kw):
+            self.orient_calls.append(dict(kw))
+
+    def _make_mob(w, h, center=(0.0, 0.0, 0.0), z_index=0, kind="rect"):
+        if stubs is not None:
+            if kind == "prism":
+                m = stubs.Prism(width=w, height=h, center=center, z_index=z_index)
+                m._is_3d = True
+                return m
+            if kind == "text":
+                return stubs.Text("عنوان تجريبي", width=w, height=h, center=center, z_index=z_index)
+            return stubs.Mob(width=w, height=h, center=center, z_index=z_index)
+        from manim import Prism, Rectangle, Text
+        if kind == "prism":
+            m = Prism(dimensions=[w, h, 1.0]).move_to(center)
+            m._is_3d = True
+            return m
+        if kind == "text":
+            m = Text("Test", font_size=38).move_to(center)
+            m.source_text = "عنوان تجريبي"
+            return m
+        m = Rectangle(width=w, height=h).move_to(center)
+        m.set_z_index(z_index)
+        return m
+
+    # 1. 2D-only shot: dispatches 2d_parallax_push, skips move_camera, distinct depth ratios,
+    #    leaves _logo_mob stationary, and restores cleanly to 1.0x.
+    sc2d = _HarnessScene()
+    plate = _make_mob(14.222, 8.0, z_index=-10)
+    plate._is_2d_plate = True
+    fg = _make_mob(6.0, 3.0, center=(0.5, 0.0, 0.0), z_index=10)
+    logo = _make_mob(1.2, 1.0, center=(-6.3, 3.3, 0.0), z_index=1000)
+    logo._is_brand_logo = True
+    sc2d._logo_mob = logo
+    sc2d.mobjects = [plate, fg, logo]
+    fg_w0, fg_c0 = float(fg.width), fg.get_center().copy()
+    plate_w0 = float(plate.width)
+    logo_c0, logo_w0 = logo.get_center().copy(), float(logo.width)
+
+    rec2d = sc2d.camera_focus_push(
+        zoom=1.08,
+        phi_deg=18.0,
+        theta_deg=-12.0,
+        run_time=0.65,
+        restore=True,
+        label="S2dTest",
+        next_shot_end=5.0,
+        plate_mob=plate,
+        fg_mobs=[fg],
+    )
+    assert rec2d["mode"] == "2d_parallax_push"
+    assert sc2d.move_calls == []
+    assert rec2d["bg_scale"] > rec2d["fg_scale"] > 1.0
+    assert len(sc2d.played) == 2  # push + smooth restore
+    assert abs(float(plate.width) - plate_w0) < 1e-3
+    assert abs(float(fg.width) - fg_w0) < 1e-3
+    assert _dist(fg.get_center(), fg_c0) < 1e-3
+    assert _dist(logo.get_center(), logo_c0) < 1e-6
+    assert abs(float(logo.width) - logo_w0) < 1e-6
+
+    # 2. SMPTE 10% safe-margin clamping on 2D parallax push (no restore so peak state is inspected)
+    sc_edge = _HarnessScene()
+    edge_plate = _make_mob(14.222, 8.0, z_index=-10)
+    edge_plate._is_2d_plate = True
+    edge_fg = _make_mob((max_x - min_x) - 0.08, (max_y - min_y) - 0.08, center=(0.0, 0.0, 0.0), z_index=10)
+    sc_edge.mobjects = [edge_plate, edge_fg]
+    rec_edge = sc_edge.camera_focus_push(
+        zoom=1.18,
+        phi_deg=20.0,
+        theta_deg=15.0,
+        run_time=0.5,
+        restore=False,
+        label="SEdge",
+        next_shot_end=5.0,
+        plate_mob=edge_plate,
+        fg_mobs=[edge_fg],
+    )
+    assert rec_edge["mode"] == "2d_parallax_push"
+    assert rec_edge["smpte_clamped"] is True
+    assert float(edge_fg.get_left()[0]) >= min_x - 1e-4
+    assert float(edge_fg.get_right()[0]) <= max_x + 1e-4
+    assert float(edge_fg.get_bottom()[1]) >= min_y - 1e-4
+    assert float(edge_fg.get_top()[1]) <= max_y + 1e-4
+
+    # 3. 3D shot dispatch: locks 2D plates/HUD/logo and runs move_camera push + smooth restore
+    sc3d = _HarnessScene()
+    p3 = _make_mob(14.222, 8.0, z_index=-10)
+    p3._is_2d_plate = True
+    hud3 = _make_mob(4.0, 0.8, center=(0.0, 2.5, 0.0), z_index=20, kind="text")
+    prism3 = _make_mob(2.0, 2.0, center=(0.0, 0.0, 0.0), z_index=5, kind="prism")
+    logo3 = _make_mob(1.2, 1.0, center=(-6.3, 3.3, 0.0), z_index=1000)
+    logo3._is_brand_logo = True
+    sc3d._logo_mob = logo3
+    sc3d.mobjects = [p3, hud3, prism3, logo3]
+    rec3d = sc3d.camera_focus_push(
+        zoom=1.08,
+        phi_deg=20.0,
+        theta_deg=12.0,
+        run_time=0.65,
+        restore=True,
+        label="S3dTest",
+        next_shot_end=5.0,
+        plate_mob=p3,
+        fg_mobs=[hud3, prism3],
+    )
+    assert rec3d["mode"] == "three_d_camera"
+    assert len(sc3d.move_calls) == 2
+    assert sc3d.move_calls[1]["zoom"] == 1.0
+    assert not hasattr(sc3d, "_camera_dirty")
+    fixed_ids = {id(m) for m in sc3d._fixed_hud_mobjects}
+    assert id(p3) in fixed_ids and id(hud3) in fixed_ids and id(logo3) in fixed_ids
+    assert id(prism3) not in fixed_ids
+
+    # 4. Shot-local cue budget clamping via next_shot_end (zero theft + clean budget_skipped)
+    sc_budget = _HarnessScene()
+    sc_budget.time = 5.0
+    sc_budget._ordered = [("s1.end", 5.0), ("s2.start", 8.0)]
+    b_plate = _make_mob(14.222, 8.0, z_index=-10)
+    b_plate._is_2d_plate = True
+    b_fg = _make_mob(4.0, 2.0, z_index=10)
+    sc_budget.mobjects = [b_plate, b_fg]
+
+    assert abs(sc_budget._remaining_cue_budget(next_shot_end=5.40) - 0.40) < 1e-6
+    rec_tight = sc_budget.camera_focus_push(
+        zoom=1.08,
+        run_time=0.65,
+        restore=True,
+        next_shot_end=5.40,
+        plate_mob=b_plate,
+        fg_mobs=[b_fg],
+    )
+    assert rec_tight["mode"] == "2d_parallax_push"
+    assert rec_tight["budget_clamped"] is True
+    assert rec_tight["elapsed_s"] <= 0.40 + 1e-6
+    assert sc_budget.now <= 5.40 + 1e-6
+
+    # < 2 frames left with restore=True -> clean budget_skipped with zero zero-frame orient snaps
+    sc_budget.time = 5.38
+    rec_skip = sc_budget.camera_focus_push(
+        zoom=1.08,
+        run_time=0.65,
+        restore=True,
+        next_shot_end=5.40,
+        plate_mob=b_plate,
+        fg_mobs=[b_fg],
+    )
+    assert rec_skip["mode"] == "budget_skipped"
+    assert rec_skip["elapsed_s"] == 0.0
+    assert sc_budget.orient_calls == []
+
+
+def test_wave43a_in_shot_camera_push_architecture_contracts():
+    """Wave 43A AST contract: zero post-shot pushes, zero _camera_dirty resets, zero dead
+    fallback modes, and in-shot cine hold wiring before clear_fg_motion and store_shot."""
+    import ast
+
+    repo_root = Path(__file__).resolve().parents[1]
+
+    sync_src = (repo_root / "components" / "sync.py").read_text(encoding="utf-8")
+    assert "_camera_dirty" not in sync_src
+    assert "moving_camera_2d" not in sync_src
+    assert "target_focal_push" not in sync_src
+    assert "instant_zero_drift" not in sync_src
+
+    sync_tree = ast.parse(sync_src, filename="components/sync.py")
+    cls_node = next(n for n in sync_tree.body if isinstance(n, ast.ClassDef) and n.name == "SyncedChapterScene")
+    methods = {n.name: n for n in cls_node.body if isinstance(n, ast.FunctionDef)}
+    runner_src = ast.get_source_segment(sync_src, methods["run_chapter_shots"]) or ""
+    assert "camera_focus_push(" not in runner_src
+    assert "_active_shot_focus_push" in runner_src
+
+    exec_src = ast.get_source_segment(sync_src, methods["_execute_camera_push"]) or ""
+    assert "2d_parallax_push" in exec_src
+    assert "three_d_camera" in exec_src
+    assert "auto_protect_2d_hud_and_plates" in exec_src
+
+    sh_src = (repo_root / "components" / "shot_helpers.py").read_text(encoding="utf-8")
+    sh_tree = ast.parse(sh_src, filename="components/shot_helpers.py")
+    sh_fns = {n.name: n for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
+    hold_src = ast.get_source_segment(sh_src, sh_fns["_bounded_kinetic_hold"]) or ""
+    assert "_run_in_shot_camera_focus_push" in hold_src
+    custom_src = ast.get_source_segment(sh_src, sh_fns["_cine_custom"]) or ""
+    assert "_run_in_shot_camera_focus_push" in custom_src
+    assert custom_src.index("_run_in_shot_camera_focus_push") < custom_src.index("clear_fg_motion")
+    assert custom_src.index("clear_fg_motion") < custom_src.index("store_shot")
+
+
+
 
 

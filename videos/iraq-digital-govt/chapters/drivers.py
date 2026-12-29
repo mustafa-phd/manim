@@ -81,24 +81,18 @@ class ChapterDriver(SyncedChapterScene):
         """Resolve a cue timestamp from `self.cue_times` with provisional fallback."""
         return float(self.cue_times.get(key, default))
 
-    def outro_focus_kwargs(self, **overrides) -> dict[str, float | bool | str]:
+    def outro_focus_kwargs(self, **overrides) -> dict[str, float | bool | str | None]:
         """Return kwargs for the chapter's closing `camera_focus_push()` call."""
-        cfg: dict[str, float | bool | str] = {
+        cfg: dict[str, float | bool | str | None] = {
             **self.OUTRO_FOCUS,
             "label": f"{self.chapter_id}.outro_focus",
         }
         cfg.update(overrides)
-        # Outro runs after the final narration cue; ensure it executes instead of
-        # returning budget_skipped (0.0s) when no subsequent narration cue exists.
-        if "respect_cue_budget" not in cfg and "max_budget" not in cfg:
+        if "max_budget" not in cfg and "next_shot_end" not in cfg:
             target_dur = self.compensated_target_duration() if hasattr(self, "compensated_target_duration") else None
             if target_dur is not None:
-                rem = max(0.0, (float(getattr(self, "t0", 0.0)) + float(target_dur)) - float(getattr(self, "now", 0.0)))
-                if rem >= float(cfg.get("run_time", 0.60)):
-                    cfg["max_budget"] = rem
-                else:
-                    cfg["respect_cue_budget"] = False
-            else:
+                cfg["next_shot_end"] = float(getattr(self, "t0", 0.0)) + float(target_dur)
+            elif "respect_cue_budget" not in cfg:
                 cfg["respect_cue_budget"] = False
         return cfg
 
