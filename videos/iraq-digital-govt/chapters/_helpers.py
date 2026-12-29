@@ -96,12 +96,19 @@ def ch08_plate(name: str, darken: float = 0.5, tint: float = 0.45):
     )
 
 
+_BENIGN_SVG11_DOCTYPE_RE = re.compile(
+    r'<!DOCTYPE\s+svg\s+PUBLIC\s+"-//W3C//DTD SVG 1\.1//EN"\s+'
+    r'"http://www\.w3\.org/Graphics/SVG/1\.1/DTD/svg11\.dtd"\s*>\s*',
+)
+
+
 def iraq_map_mob(height: float = 3.4, fill: str = TEAL, stroke: str = GOLD):
     """Glowing Iraq outline isolated from the licensed NordNordWest SVG map (sanitized & atomic)."""
     src = REAL_ROOT / "extra-sources" / "s18-iraq-map-nordnordwest.svg"
     out = CH02_PLATES.cache_dir / "iraq_only.svg"
     if not _is_valid_cached_file(out):
         raw_svg = src.read_text(encoding="utf-8")
+        raw_svg = _BENIGN_SVG11_DOCTYPE_RE.sub("", raw_svg, count=1)
         validated = validate_and_sanitize_svg_strict(raw_svg)
         svg = sanitize_svg_markup(validated, reject_dtd=True)
         m = re.search(r'<path[^>]*fill="#FEFEE9"[^>]*d="([^"]+)"', svg, re.S)

@@ -2636,6 +2636,7 @@ def test_product_logo_containment_and_iraq_map_svg_sanitization(tmp_path: Path, 
 
     bad_svgs = [
         '<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg"/>',
+        '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg"/>',
         '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
         '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://evil.example/a.png"/></svg>',
         '<svg xmlns="http://www.w3.org/2000/svg"><image href="file:///etc/passwd"/></svg>',
@@ -2659,6 +2660,17 @@ def test_product_logo_containment_and_iraq_map_svg_sanitization(tmp_path: Path, 
         (fake_real / "extra-sources" / "s18-iraq-map-nordnordwest.svg").write_text(payload, encoding="utf-8")
         with pytest.raises(ValueError):
             ch_helpers.iraq_map_mob()
+
+    benign_svg = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n'
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+        '<path fill="#FEFEE9" d="M 10 10 L 90 10 L 50 90 Z"/></svg>'
+    )
+    (fake_real / "extra-sources" / "s18-iraq-map-nordnordwest.svg").write_text(benign_svg, encoding="utf-8")
+    mob = ch_helpers.iraq_map_mob(height=2.0)
+    assert mob is not None
+    assert (fake_cache / "iraq_only.svg").exists()
 
 
 @pytest.mark.requires_manim
