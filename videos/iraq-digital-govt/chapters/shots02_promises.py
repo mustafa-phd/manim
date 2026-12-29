@@ -24,7 +24,6 @@ from manim import (
     Arc,
     Arrow,
     Circumscribe,
-    Cylinder,
     DashedLine,
     Dot,
     Group,
@@ -33,7 +32,9 @@ from manim import (
     LaggedStart,
     LaggedStartMap,
     Line,
+    Prism,
     Rectangle,
+    Rotate,
     RoundedRectangle,
     ShowPassingFlash,
     VGroup,
@@ -45,6 +46,7 @@ from chapters._helpers import (
     bar_chart_rtl,
     chapter_plate as _ch02_plate,
     gauge_rtl,
+    iraq_pass_phone,
     play_pill_rehook as _play_rehook_beat,
     rtl_grid,
     rtl_row,
@@ -61,7 +63,7 @@ from components.icons import load_icon
 from components.layout import ar_single_label as _ch02_lbl
 from components.shot_helpers import attach_fg_float, attach_fg_flow_packets, attach_fg_pulse
 from components.tokens import C, EASE, text_color, ui_color
-from pipeline.common import CORAL, GOLD, SKY, TEAL
+from pipeline.common import CORAL, GOLD, TEAL
 
 
 # ------------------------------------------------------------------ Shared UI & Visual Builders
@@ -295,246 +297,6 @@ def _boxless_portrait(
     return mob
 
 
-def _build_iraqpass_phone() -> VGroup:
-    """Realistic tall modern smartphone mockup (~9:19.5 aspect ratio) running IraqPass (`عراق باس`).
-
-    Built from the ground up with sleek flagship vertical proportions (2.46 x 5.32 chassis,
-    ratio 0.462 ≈ 9:19.5), thin bezel OLED screen, Dynamic Island + signal/battery status chrome,
-    animated biometric digital ID card with live scan beam, crisp 2x2 service tiles, QR sync
-    strip, and bottom home indicator bar. Status callouts (`بلا موعد`) live strictly outside.
-    """
-    teal_c = ui_color(TEAL, C.BG)
-    gold_c = ui_color(GOLD, C.BG)
-    sky_c = ui_color(SKY, C.BG)
-
-    # Tall vertical flagship proportions: chassis 2.42 x 5.22 (~9:19.4 slender modern phone)
-    glow = RoundedRectangle(
-        corner_radius=0.42,
-        width=2.58,
-        height=5.38,
-        fill_color=teal_c,
-        fill_opacity=0.07,
-        stroke_color=teal_c,
-        stroke_width=1.6,
-        stroke_opacity=0.40,
-    )
-    chassis = RoundedRectangle(
-        corner_radius=0.36,
-        width=2.42,
-        height=5.22,
-        fill_color="#111626",
-        fill_opacity=0.99,
-        stroke_color="#6E80B2",
-        stroke_width=3.0,
-    )
-    chassis.align_to(glow, ORIGIN)
-
-    # Thin-bezel OLED display
-    screen = RoundedRectangle(
-        corner_radius=0.28,
-        width=2.24,
-        height=5.02,
-        fill_color="#0B071E",
-        fill_opacity=0.99,
-        stroke_color=teal_c,
-        stroke_width=1.4,
-        stroke_opacity=0.58,
-    )
-    screen.align_to(chassis, ORIGIN)
-
-    # Top status bar: Dynamic Island + signal bars + battery icon
-    notch = RoundedRectangle(
-        corner_radius=0.07,
-        width=0.66,
-        height=0.14,
-        fill_color="#04040A",
-        fill_opacity=1.0,
-        stroke_color="#343E5E",
-        stroke_width=1.0,
-    )
-    cam_lens = Dot(radius=0.030, color="#4A8FE7", fill_opacity=0.92)
-    cam_lens.align_to(notch, RIGHT).next_to(notch.get_right(), LEFT, buff=0.08)
-    island = VGroup(notch, cam_lens)
-    island.align_to(screen, UP).next_to(screen.get_top(), DOWN, buff=0.10)
-
-    sig_bars = VGroup(
-        Rectangle(width=0.04, height=0.05, fill_color=C.CREAM, fill_opacity=0.85, stroke_width=0),
-        Rectangle(width=0.04, height=0.08, fill_color=C.CREAM, fill_opacity=0.85, stroke_width=0),
-        Rectangle(width=0.04, height=0.11, fill_color=teal_c, fill_opacity=0.95, stroke_width=0),
-    ).arrange(RIGHT, buff=0.025, aligned_edge=DOWN)
-    sig_bars.next_to(island, LEFT, buff=0.34).match_y(island)
-
-    batt_body = RoundedRectangle(
-        corner_radius=0.025,
-        width=0.24,
-        height=0.11,
-        fill_color=teal_c,
-        fill_opacity=0.88,
-        stroke_color=C.CREAM,
-        stroke_width=0.9,
-    )
-    batt_tip = Rectangle(width=0.025, height=0.055, fill_color=C.CREAM, fill_opacity=0.88, stroke_width=0)
-    batt_tip.next_to(batt_body, RIGHT, buff=0.01)
-    batt = VGroup(batt_body, batt_tip)
-    batt.next_to(island, RIGHT, buff=0.32).match_y(island)
-
-    # App header inside OLED screen (single-line >=38pt Arabic label + verified check icon)
-    inner_w = 2.00
-    app_title = _ch02_lbl("هوية", max_width=1.38, color=C.GOLD_LIGHT, size=38, alignment="RIGHT")
-    verified_ic = _ch02_icon("patch-check-fill", TEAL, height=0.36)
-    app_hdr_row = rtl_row(verified_ic, app_title, buff=0.12)
-    app_rule = Line(
-        LEFT * (inner_w * 0.46),
-        RIGHT * (inner_w * 0.46),
-        color=teal_c,
-        stroke_width=2.2,
-        stroke_opacity=0.75,
-    )
-    app_hdr = VGroup(app_hdr_row, app_rule).arrange(DOWN, buff=0.08)
-
-    # Biometric Digital ID / Passport verification card (exact ISO/IEC 7810 ID-1 ~1.586:1) with live scan beam
-    id_bg = RoundedRectangle(
-        corner_radius=0.14,
-        width=inner_w,
-        height=1.26,
-        fill_color="#0D1B33",
-        fill_opacity=0.96,
-        stroke_color=teal_c,
-        stroke_width=1.9,
-    )
-    id_icon = _ch02_icon("fingerprint", GOLD, height=0.54)
-    id_bars = VGroup(
-        RoundedRectangle(corner_radius=0.025, width=1.28, height=0.065, fill_color=teal_c, fill_opacity=0.78, stroke_width=0),
-        RoundedRectangle(corner_radius=0.025, width=0.88, height=0.055, fill_color=gold_c, fill_opacity=0.68, stroke_width=0),
-    ).arrange(DOWN, buff=0.065)
-    id_inner = VGroup(id_icon, id_bars).arrange(DOWN, buff=0.12).align_to(id_bg, ORIGIN)
-
-    scan_beam = Line(
-        id_bg.get_left() + RIGHT * 0.08,
-        id_bg.get_right() + LEFT * 0.08,
-        color=teal_c,
-        stroke_width=3.0,
-        stroke_opacity=0.92,
-    )
-    scan_beam.align_to(id_bg, UP).next_to(id_bg.get_top(), DOWN, buff=0.12)
-    id_card = VGroup(id_bg, id_inner, scan_beam)
-
-    # Clean 2x2 crisp SVG service tiles (proportioned for a slender smartphone screen)
-    tile_specs = [
-        ("passport", TEAL),
-        ("person-vcard-fill", GOLD),
-        ("credit-card-2-front-fill", SKY),
-        ("file-earmark-text-fill", TEAL),
-    ]
-    tiles = []
-    for ic_name, ic_col in tile_specs:
-        t_col = ui_color(ic_col, C.BG)
-        t_bg = RoundedRectangle(
-            corner_radius=0.12,
-            width=0.94,
-            height=0.80,
-            fill_color="#181336",
-            fill_opacity=0.96,
-            stroke_color=t_col,
-            stroke_width=1.7,
-            stroke_opacity=0.82,
-        )
-        t_ic = _ch02_icon(ic_name, ic_col, height=0.35)
-        t_bar = RoundedRectangle(
-            corner_radius=0.025,
-            width=0.46,
-            height=0.055,
-            fill_color=t_col,
-            fill_opacity=0.76,
-            stroke_width=0,
-        )
-        t_inner = VGroup(t_ic, t_bar).arrange(DOWN, buff=0.09).align_to(t_bg, ORIGIN)
-        tiles.append(VGroup(t_bg, t_inner))
-
-    tiles_grid = VGroup(*tiles).arrange_in_grid(rows=2, cols=2, buff=0.12)
-
-    # Compact QR & live verification sync strip inside the app
-    qr_strip_bg = RoundedRectangle(
-        corner_radius=0.12,
-        width=inner_w,
-        height=0.58,
-        fill_color="#141030",
-        fill_opacity=0.96,
-        stroke_color=gold_c,
-        stroke_width=1.6,
-        stroke_opacity=0.80,
-    )
-    qr_ic = _ch02_icon("qr-code", GOLD, height=0.36)
-    prog_track = RoundedRectangle(
-        corner_radius=0.04,
-        width=1.22,
-        height=0.11,
-        fill_color="#251F47",
-        fill_opacity=0.95,
-        stroke_width=0,
-    )
-    prog_fill = RoundedRectangle(
-        corner_radius=0.04,
-        width=0.78,
-        height=0.11,
-        fill_color=teal_c,
-        fill_opacity=0.95,
-        stroke_width=0,
-    )
-    prog_fill.align_to(prog_track, RIGHT).align_to(prog_track, UP)
-    sync_dots = VGroup(
-        Dot(radius=0.032, color=teal_c),
-        Dot(radius=0.032, color=gold_c),
-        Dot(radius=0.032, color=sky_c),
-    ).arrange(RIGHT, buff=0.08)
-    sync_col = VGroup(VGroup(prog_track, prog_fill), sync_dots).arrange(DOWN, buff=0.09, aligned_edge=RIGHT)
-    qr_row = rtl_row(qr_ic, sync_col, buff=0.14).align_to(qr_strip_bg, ORIGIN)
-    qr_strip = VGroup(qr_strip_bg, qr_row)
-
-    # Stack app body cleanly between Dynamic Island and bottom home indicator
-    app_body = VGroup(app_hdr, id_card, tiles_grid, qr_strip).arrange(DOWN, buff=0.12)
-    app_body.next_to(island, DOWN, buff=0.14).match_x(screen)
-
-    # Realistic hardware side buttons aligned to the upper-middle biometric zone
-    power_btn = RoundedRectangle(
-        corner_radius=0.02,
-        width=0.045,
-        height=0.54,
-        fill_color="#6E80B2",
-        fill_opacity=0.92,
-        stroke_width=0,
-    )
-    power_btn.next_to(chassis, RIGHT, buff=0.0).match_y(id_card)
-
-    vol_btns = VGroup(
-        RoundedRectangle(corner_radius=0.015, width=0.045, height=0.20, fill_color="#6E80B2", fill_opacity=0.92, stroke_width=0),
-        RoundedRectangle(corner_radius=0.02, width=0.045, height=0.38, fill_color="#6E80B2", fill_opacity=0.92, stroke_width=0),
-        RoundedRectangle(corner_radius=0.02, width=0.045, height=0.38, fill_color="#6E80B2", fill_opacity=0.92, stroke_width=0),
-    ).arrange(DOWN, buff=0.10)
-    vol_btns.next_to(chassis, LEFT, buff=0.0).match_y(id_card)
-
-    # Bottom home indicator gesture pill pinned near bottom edge of OLED screen
-    home_bar = RoundedRectangle(
-        corner_radius=0.03,
-        width=0.78,
-        height=0.055,
-        fill_color=C.CREAM,
-        fill_opacity=0.60,
-        stroke_width=0,
-    )
-    home_bar.align_to(screen, DOWN).next_to(screen.get_bottom(), UP, buff=0.11).match_x(screen)
-
-    full = VGroup(glow, chassis, power_btn, vol_btns, screen, island, sig_bars, batt, app_body, home_bar)
-    full.glow = glow
-    full.id_card = id_card
-    full.id_bg = id_bg
-    full.scan_beam = scan_beam
-    full.tiles = VGroup(*tiles)
-    full.prog_fill = prog_fill
-    full.qr_strip = qr_strip
-    return full
-
-
 def _build_no_date_callout() -> VGroup:
     """Boxless coral «بلا موعد» callout placed cleanly outside the smartphone in the LEFT column."""
     return _boxless_callout(
@@ -567,11 +329,21 @@ class S09IraqPass(ShotScene):
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "الهدف الأول: عراق باس",
+            "عراق باس",
             accent=TEAL,
             title_size=50,
         )
-        phone = _build_iraqpass_phone()
+        phone = iraq_pass_phone(
+            width=2.36,
+            height=4.85,
+            accent=TEAL,
+            status_color=TEAL,
+            title_text="عراق باس",
+            sub_text="هوية رقمية",
+            show_qr=True,
+            show_chip=True,
+            show_bars=True,
+        )
         context = _editorial_context(
             "المعلن والغائب",
             [
@@ -609,26 +381,19 @@ class S09IraqPass(ShotScene):
             ],
             fg_motion=[
                 ("float", phone, {"amp": 0.04, "freq": 1.4}),
-                ("pulse", phone.glow, {"base_opacity": 0.40, "amp": 0.22, "freq": 2.0}),
+                ("orbit", phone.scan_arc, {"rate": 0.65}),
             ],
         )
         if getattr(self, "animate_mode", False):
             self.play(
-                phone.scan_beam.animate.align_to(phone.id_bg, DOWN),
-                LaggedStartMap(
-                    Indicate,
-                    phone.tiles,
-                    scale_factor=1.12,
-                    color=ui_color(GOLD, C.BG),
-                    lag_ratio=0.16,
-                ),
+                Rotate(phone.scan_arc, angle=PI),
+                Indicate(phone.bio_ring, scale_factor=1.08, color=ui_color(GOLD, C.BG)),
                 run_time=1.3,
                 rate_func=EASE.expressive,
             )
             self.play(
-                phone.scan_beam.animate.align_to(phone.id_bg, UP),
                 Circumscribe(no_date_pill, color=ui_color(CORAL, C.BG), fade_out=False),
-                Indicate(phone.qr_strip, scale_factor=1.06, color=ui_color(TEAL, C.BG)),
+                Indicate(phone.qr, scale_factor=1.08, color=ui_color(TEAL, C.BG)),
                 run_time=1.0,
                 rate_func=EASE.standard,
             )
@@ -1074,86 +839,39 @@ class S13SameName(ShotScene):
             title_size=48,
         )
 
-        def _tall_app_phone(
-            year: str,
-            icon_name: str,
-            accent: str,
-            screen_fill: str,
-        ) -> VGroup:
-            """Slender ~9:19.5 smartphone (2.18 x 4.72 chassis, ratio 0.462) with clean app UI."""
-            c = ui_color(accent, C.BG)
-            chassis = RoundedRectangle(
-                corner_radius=0.32,
-                width=2.18,
-                height=4.72,
-                fill_color="#111626",
-                fill_opacity=0.99,
-                stroke_color=c,
-                stroke_width=2.8,
-            )
-            screen = RoundedRectangle(
-                corner_radius=0.24,
-                width=2.00,
-                height=4.54,
-                fill_color=screen_fill,
-                fill_opacity=0.99,
-                stroke_color=c,
-                stroke_width=1.3,
-                stroke_opacity=0.60,
-            ).align_to(chassis, ORIGIN)
-
-            notch = RoundedRectangle(
-                corner_radius=0.06,
-                width=0.60,
-                height=0.12,
-                fill_color="#04040A",
-                fill_opacity=1.0,
-                stroke_color="#343E5E",
-                stroke_width=0.9,
-            )
-            notch.align_to(screen, UP).next_to(screen.get_top(), DOWN, buff=0.09)
-
-            yr = shot_bignum(year, size=44, color=C.CREAM)
-            ic = _ch02_icon(icon_name, accent, height=0.88)
-            rule = Line(LEFT * 0.72, RIGHT * 0.72, color=c, stroke_width=2.4, stroke_opacity=0.80)
-            ui_bars = VGroup(
-                RoundedRectangle(corner_radius=0.04, width=1.48, height=0.15, fill_color=c, fill_opacity=0.76, stroke_width=0),
-                RoundedRectangle(corner_radius=0.04, width=1.14, height=0.12, fill_color=C.CREAM, fill_opacity=0.40, stroke_width=0),
-                RoundedRectangle(corner_radius=0.04, width=1.36, height=0.12, fill_color=c, fill_opacity=0.48, stroke_width=0),
-            ).arrange(DOWN, buff=0.15)
-            inner = VGroup(yr, ic, rule, ui_bars).arrange(DOWN, buff=0.28).align_to(screen, ORIGIN)
-
-            home_bar = RoundedRectangle(
-                corner_radius=0.025,
-                width=0.70,
-                height=0.052,
-                fill_color=C.CREAM,
-                fill_opacity=0.58,
-                stroke_width=0,
-            )
-            home_bar.align_to(screen, DOWN).next_to(screen.get_bottom(), UP, buff=0.10).match_x(screen)
-
-            side_btn = RoundedRectangle(
-                corner_radius=0.015,
-                width=0.04,
-                height=0.48,
-                fill_color="#6E80B2",
-                fill_opacity=0.90,
-                stroke_width=0,
-            )
-            side_btn.next_to(chassis, RIGHT, buff=0.0).match_y(ic)
-
-            return VGroup(chassis, side_btn, screen, notch, inner, home_bar)
-
-        phone_2026 = _tall_app_phone("2026", "fingerprint", TEAL, "#0D192E")
-        phone_2021 = _tall_app_phone("2021", "file-medical-fill", GOLD, "#1E162B")
+        phone_2026 = smartphone_mockup(
+            width=2.14,
+            height=4.52,
+            accent=TEAL,
+            status_color=TEAL,
+            badge_text="2026",
+            icon_name="fingerprint",
+            show_qr=False,
+            show_chip=False,
+            show_bars=True,
+            bar_values=((0.88, TEAL), (0.64, C.CREAM), (0.76, TEAL)),
+            badge_size=42,
+        )
+        phone_2021 = smartphone_mockup(
+            width=2.14,
+            height=4.52,
+            accent=GOLD,
+            status_color=GOLD,
+            badge_text="2021",
+            icon_name="file-medical-fill",
+            show_qr=False,
+            show_chip=False,
+            show_bars=True,
+            bar_values=((0.82, GOLD), (0.58, C.CREAM), (0.70, GOLD)),
+            badge_size=42,
+        )
 
         col_c = ui_color(CORAL, C.BG)
         hub = _ch02_icon("exclamation-triangle-fill", CORAL, height=0.60)
         phones_row = rtl_row(phone_2026, hub, phone_2021, buff=0.38)
         beam_r = Arrow(phone_2026.get_left(), hub.get_right(), color=ui_color(TEAL, C.BG), buff=0.06, stroke_width=4.0)
         beam_l = Arrow(phone_2021.get_right(), hub.get_left(), color=ui_color(GOLD, C.BG), buff=0.06, stroke_width=4.0)
-        phones_visual = VGroup(phones_row, beam_r, beam_l)
+        phones_visual = Group(phones_row, beam_r, beam_l)
 
         notes_2026 = _editorial_context(
             "عراق باس 2026",
@@ -1519,14 +1237,13 @@ def _build_pos_terminal_visual() -> VGroup:
         stroke_color=gold_c,
         stroke_width=2.4,
     )
-    chip = RoundedRectangle(
-        corner_radius=0.05,
-        width=0.40,
-        height=0.30,
+    chip = Prism(
+        dimensions=[0.40, 0.30, 0.06],
         fill_color=gold_c,
         fill_opacity=0.92,
         stroke_width=0,
     )
+    chip.set_shade_in_3d(False)
     # Sideways NFC contactless symbol (rotated 90deg clockwise like real bank cards)
     card_ic = _ch02_icon("wifi", TEAL, height=0.34).rotate(-PI / 2)
     card_top = rtl_row(chip, card_ic, buff=1.24)
@@ -1586,7 +1303,7 @@ class S15ZeroCash(ShotScene):
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "الهدف الثاني: صفر نقد؟",
+            "صفر نقد؟",
             accent=GOLD,
             title_size=50,
         )
@@ -1692,21 +1409,19 @@ class S16DigitalDinar(ShotScene):
         )
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.12, aligned_edge=RIGHT)
 
-        # Clean boxless 2-node Central Bank -> Ministry technical support flow
-        cbi_coin = Cylinder(radius=0.14, height=0.06, fill_color=gold_c, fill_opacity=0.92, stroke_width=0)
-        cbi_coin.set_shade_in_3d(False)
-        cbi_bar = Line(ORIGIN, LEFT * 2.20, color=gold_c, stroke_width=3.8, stroke_opacity=0.94)
-        cbi_t1 = _ch02_secondary_lbl("البنك المركزي", max_width=2.65, color=C.GOLD_LIGHT, size=27)
-        cbi_t2 = _ch02_secondary_lbl("إصدار العملة", max_width=2.65, color=C.CREAM, size=22)
-        cbi_node = VGroup(cbi_coin, cbi_bar, cbi_t1, cbi_t2).arrange(DOWN, buff=0.14)
+        # Clean boxless 2-node Central Bank -> Ministry technical support flow on one horizontal axis
+        cbi_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=3.8, stroke_opacity=0.94)
+        cbi_t1 = _ch02_secondary_lbl("البنك المركزي", max_width=2.75, color=C.GOLD_LIGHT, size=26)
+        cbi_t2 = _ch02_secondary_lbl("إصدار العملة", max_width=2.75, color=C.CREAM, size=22)
+        cbi_node = VGroup(cbi_bar, cbi_t1, cbi_t2).arrange(DOWN, buff=0.14)
 
         min_bar = Line(ORIGIN, LEFT * 2.60, color=teal_c, stroke_width=3.8, stroke_opacity=0.94)
         min_t1 = _ch02_secondary_lbl("وزارة الاقتصاد الرقمي", max_width=3.50, color=C.CREAM, size=24)
         min_t2 = _ch02_secondary_lbl("دعم تقني فقط", max_width=3.50, color=C.TEAL_LIGHT, size=22)
         min_node = VGroup(min_bar, min_t1, min_t2).arrange(DOWN, buff=0.14)
 
-        flow_row = rtl_row(cbi_node, min_node, buff=0.80, aligned_edge=DOWN)
-        arrow_y = float(min_node.get_center()[1])
+        flow_row = rtl_row(cbi_node, min_node, buff=0.80, aligned_edge=UP)
+        arrow_y = float(cbi_t1.get_center()[1])
         ledger_arrow = Arrow(
             [float(cbi_node.get_left()[0]), arrow_y, 0.0],
             [float(min_node.get_right()[0]), arrow_y, 0.0],
