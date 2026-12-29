@@ -9,7 +9,7 @@
   aria-labelledby="logoTitle logoDesc"
 >
   <title id="logoTitle">شعار قناة الفرقدي العراقي (خلفية شفافة)</title>
-  <desc id="logoDesc">شعار الفرقدي العراقي بخلفية شفافة: زقورة معمارية هندسية مسطحة ثنائية الأبعاد يعلوها نجم الفرقد القطبي ويحيط بها مدار سماوي صاعد وقمر أخضر زمردي.</desc>
+  <desc id="logoDesc">شعار الفرقدي العراقي بخلفية شفافة: زقورة معمارية هندسية مسطحة ثنائية الأبعاد باللون الذهبي الثانوي يعلوها نجم الفرقد القطبي ويحيط بها مدار سماوي صاعد وكرة زرقاء.</desc>
 
   <defs>
     <!-- True SVG Alpha Knockout Masks (zero opaque collar fills/strokes) -->
@@ -42,23 +42,23 @@
 
   <!-- 3. PURE 2D FLAT ARCHITECTURAL MESOPOTAMIAN ZIGGURAT SILHOUETTE -->
   <g id="zigguratTier1" mask="url(#orbitKnockoutMask)">
-    <path d="M 304.00 678.00 H 776.00 L 802.00 884.00 H 616.00 V 732.00 H 464.00 V 884.00 H 278.00 Z" fill="#B197FC" />
+    <path d="M 304.00 678.00 H 776.00 L 802.00 884.00 H 616.00 V 732.00 H 464.00 V 884.00 H 278.00 Z" fill="#F0B429" />
     <!-- Luminous 2D Pointed Digital Obelisk Beacon inside the Grand Sanctuary Portal -->
     <polygon points="540.00,756.00 566.00,788.00 566.00,884.00 514.00,884.00 514.00,788.00" fill="#7DD3FC" />
   </g>
 
   <g id="zigguratTier2" mask="url(#orbitKnockoutMask)">
-    <polygon points="366.00,510.00 506.00,510.00 506.00,654.00 340.00,654.00" fill="#C6B4FC" />
-    <polygon points="574.00,510.00 714.00,510.00 740.00,654.00 574.00,654.00" fill="#C6B4FC" />
+    <polygon points="366.00,510.00 506.00,510.00 506.00,654.00 340.00,654.00" fill="#FFD166" />
+    <polygon points="574.00,510.00 714.00,510.00 740.00,654.00 574.00,654.00" fill="#FFD166" />
   </g>
 
   <g id="zigguratTier3">
-    <path d="M 454.00 372.00 H 626.00 L 648.00 486.00 H 566.00 V 418.00 H 514.00 V 486.00 H 432.00 Z" fill="#E6DEFF" />
+    <path d="M 454.00 372.00 H 626.00 L 648.00 486.00 H 566.00 V 418.00 H 514.00 V 486.00 H 432.00 Z" fill="#F6E8C8" />
   </g>
 
   <!-- 4. CROWNING 2D POLAR BEACON STAR ("الفرقد الأكبر" — Primary Guiding Star) -->
   <g id="polarBeaconStar">
-    <polygon points="540.00,194.00 557.00,249.00 602.00,266.00 557.00,283.00 540.00,338.00 523.00,283.00 478.00,266.00 523.00,249.00" fill="#F5F2FF" />
+    <polygon points="540.00,194.00 557.00,249.00 602.00,266.00 557.00,283.00 540.00,338.00 523.00,283.00 478.00,266.00 523.00,249.00" fill="#FFF7E6" />
     <polygon points="540.00,238.00 548.00,258.00 564.00,266.00 548.00,274.00 540.00,294.00 532.00,274.00 516.00,266.00 532.00,258.00" fill="#7DD3FC" />
   </g>
 
@@ -73,9 +73,9 @@
     />
   </g>
 
-  <!-- 6. COMPANION FARQAD ORBITAL NODE ("الفرقد الثاني" — Flat 2D Emerald Satellite) -->
+  <!-- 6. COMPANION FARQAD ORBITAL NODE ("الفرقد الثاني" — Flat 2D Blue Satellite) -->
   <g id="satelliteNode" transform="translate(852.33, 531.63)">
-    <circle cx="0" cy="0" r="42" fill="#4ADE80" />
-    <polygon points="0.00,-24.00 7.00,-7.00 24.00,0.00 7.00,7.00 0.00,24.00 -7.00,7.00 -24.00,0.00 -7.00,-7.00" fill="#ECFDF5" />
+    <circle cx="0" cy="0" r="42" fill="#4DA6FF" />
+    <polygon points="0.00,-24.00 7.00,-7.00 24.00,0.00 7.00,7.00 0.00,24.00 -7.00,7.00 -24.00,0.00 -7.00,-7.00" fill="#F0F9FF" />
   </g>
 </svg>
