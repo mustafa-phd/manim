@@ -1250,7 +1250,7 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
         input_color_space="bt709", input_color_range="pc",
     )
     vf_pq = cmd_pq[cmd_pq.index("-vf") + 1]
-    assert "zscale=" in vf_pq and "rin=full" in vf_pq and "p=bt2020:t=smpte2084:m=bt2020nc:r=limited:c=top_left:npl=203" in vf_pq
+    assert "zscale=" in vf_pq and "rin=full" in vf_pq and "p=bt2020:t=smpte2084:m=bt2020nc:r=limited:c=topleft:npl=203" in vf_pq
     assert "format=yuv420p10le" in vf_pq
     assert cmd_pq[cmd_pq.index("-c:v") + 1] == "libx265"
     assert cmd_pq[cmd_pq.index("-profile:v") + 1] == "main10"
@@ -1287,8 +1287,12 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
     if not (shutil.which("ffmpeg") and shutil.which("ffprobe") and audio_master.ffmpeg_supports_zscale() and audio_master.ffmpeg_supports_libx265()):
         pytest.skip("FFmpeg with zscale + libx265 required for empirical HDR encode verification")
 
+    def _run_ffmpeg(cmd: list[str], *, timeout: int = 60) -> None:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        assert proc.returncode == 0, f"ffmpeg failed (rc={proc.returncode}):\n{proc.stderr}"
+
     src_sdr = tmp_path / "src_bt709.mp4"
-    subprocess.run(
+    _run_ffmpeg(
         [
             "ffmpeg", "-hide_banner", "-y",
             "-f", "lavfi", "-i", "testsrc2=s=320x180:r=60:d=1",
@@ -1297,7 +1301,7 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
             "-c:a", "aac", "-ar", "48000", "-ac", "2", "-shortest", str(src_sdr),
         ],
-        check=True, capture_output=True, timeout=30,
+        timeout=30,
     )
 
     # Encode 1s BT.2100-3 PQ (scaled to 320x180 for fast test speed while exercising exact zscale + libx265 pipeline)
@@ -1307,14 +1311,14 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
     )
     out_pq = tmp_path / "out_bt2100_pq.mp4"
     v_args_pq = audio_master._build_x265_video_args(preset="ultrafast", gop_frames=120, spec=yt_pq, crf=28)
-    subprocess.run(
+    _run_ffmpeg(
         [
             "ffmpeg", "-hide_banner", "-y", "-i", str(src_sdr),
             "-vf", vf_hdr_pq, *v_args_pq, "-pix_fmt", "yuv420p10le", *audio_master.BT2100_3_PQ_COLOR_FLAGS,
             "-c:a", "aac", "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
             "-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets", "-shortest", str(out_pq),
         ],
-        check=True, capture_output=True, timeout=60,
+        timeout=60,
     )
     probe_pq = json.loads(
         subprocess.check_output(
@@ -1354,14 +1358,14 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
     )
     out_hlg = tmp_path / "out_bt2100_hlg.mp4"
     v_args_hlg = audio_master._build_x265_video_args(preset="ultrafast", gop_frames=120, spec=yt_hlg, crf=28)
-    subprocess.run(
+    _run_ffmpeg(
         [
             "ffmpeg", "-hide_banner", "-y", "-i", str(src_sdr),
             "-vf", vf_hdr_hlg, *v_args_hlg, "-pix_fmt", "yuv420p10le", *audio_master.BT2100_3_HLG_COLOR_FLAGS,
             "-c:a", "aac", "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
             "-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets", "-shortest", str(out_hlg),
         ],
-        check=True, capture_output=True, timeout=60,
+        timeout=60,
     )
     probe_hlg = json.loads(
         subprocess.check_output(
@@ -1383,14 +1387,14 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
     assert "zscale=" in vf_fb_tonemap and "tonemap=tonemap=hable" in vf_fb_tonemap and "t=bt709:m=bt709:r=limited" in vf_fb_tonemap
     out_fb = tmp_path / "out_fb_sdr_tonemapped.mp4"
     v_args_fb = audio_master._build_x264_video_args(preset="veryfast", gop_frames=120, spec=fb, crf=24)
-    subprocess.run(
+    _run_ffmpeg(
         [
             "ffmpeg", "-hide_banner", "-y", "-i", str(out_pq),
             "-vf", vf_fb_tonemap, *v_args_fb, "-pix_fmt", "yuv420p", *audio_master.BT709_COLOR_FLAGS,
             "-c:a", "aac", "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
             "-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets", "-shortest", str(out_fb),
         ],
-        check=True, capture_output=True, timeout=60,
+        timeout=60,
     )
     probe_fb = json.loads(
         subprocess.check_output(

@@ -4205,7 +4205,7 @@ def _build_bt2100_3_zscale_filter(
             f"t={resolved_trc}",
             "m=bt2020nc",
             "r=limited",
-            "c=top_left",
+            "c=topleft",
             f"npl={int(npl)}",
         ]
         vf_parts.extend([
@@ -4224,7 +4224,7 @@ def _build_bt2100_3_zscale_filter(
             f"t={resolved_trc}",
             "m=bt2020nc",
             "r=limited",
-            "c=top_left",
+            "c=topleft",
             f"npl={int(npl)}",
         ]
         vf_parts.append("zscale=" + ":".join(zscale_opts))
