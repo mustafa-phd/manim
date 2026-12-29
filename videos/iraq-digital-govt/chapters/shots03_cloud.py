@@ -1,20 +1,15 @@
-"""Chapter 3 (S18–S20 + S19b Google/Commercis) — Clean Ground-Up Boxless RTL Rebuild.
+"""Chapter 3 (S18–S20 + S19b Google/Commercis) — Strict RTL Primary/Secondary Boxless Rebuild.
 
-Every shot follows strict RTL primary-on-right hierarchy, boxless-by-default
-composition with clean vertical dividers, 80% safe-frame bounds (±5.69 × ±3.20),
-high-contrast WCAG 2.2 AA + APCA accessibility, and continuous foreground motion:
-- S18CloudPromise: Accessible indigo (نيلي) Iraq map on RIGHT with pulsing
-  internal server hubs and 4 converging data-packet streams + boxless sovereign
-  cloud context on LEFT (zero on-screen goal badge, zero bottom-right 3D icon).
-- S19CloudExists: Boxless 2023 National Data Center multi-blade server rack
-  (blinking LEDs) on RIGHT vs boxless 2026 non-binding MOU structure on LEFT,
-  separated by a clean vertical divider.
-- S19bGoogleCommerce: Animated 3-stop RTL timeline (كوكل & Commercis with
-  official 4-color Google logo) on RIGHT paired with a boxless MOU ≠ Operating
-  Data Center visual on LEFT, separated by a clean vertical divider.
-- S20CloudQuestion: Boxless sovereign data shield protecting the 2023 core on
-  RIGHT vs boxless parallel duplicate rack cost-multiplier warning on LEFT,
-  separated by a clean vertical divider.
+Every shot enforces:
+- Strict RTL Primary-on-RIGHT, Secondary-on-LEFT visual hierarchy.
+- Strict typographic hierarchy: Primary headings/anchors use BOLD (58–60pt), while
+  ALL secondary/supporting labels & bullets use NORMAL (Noto Kufi Arabic Regular,
+  38pt) — strictly <= 2/3 of primary font size (38/58 = 0.655, 38/60 = 0.633) AND
+  thinner weight while satisfying the >= 38pt mobile legibility floor.
+- Boxless-by-default composition with clean vertical dividers and ZERO incomplete
+  or unnecessary rectangles/boxes behind text.
+- 80% EBU R95 safe-frame bounds (±5.69 × ±3.20), WCAG 2.2 AA + APCA contrast, and
+  continuous foreground motion (`fg_motion`).
 """
 from __future__ import annotations
 
@@ -22,8 +17,10 @@ from functools import partial
 
 from episode_facts import NDC_LAUNCH_AR
 from manim import (
+    BOLD,
     DOWN,
     LEFT,
+    NORMAL,
     ORIGIN,
     RIGHT,
     UP,
@@ -57,7 +54,7 @@ from chapters._helpers import (
     show_cued as show,
 )
 from components import ShotScene
-from components.arabic import ar_paragraph, auto_isolate_bidi
+from components.arabic import auto_isolate_bidi
 from components.icons import (
     ICONS_ROOT,
     load_icon,
@@ -65,7 +62,7 @@ from components.icons import (
     paired_icon_height,
 )
 from components.layout import (
-    ar_single_label as _ch03_lbl,
+    ar_single_label as _ar_single_label,
     bullet_line as _bullet_line,
 )
 from components.tokens import C, EASE, text_color, ui_color
@@ -83,6 +80,69 @@ _IRAQ_INDIGO_FILL = "#3730A3"
 # ------------------------------------------------------------------ Shared UI & Visual Builders
 
 
+def _ch03_primary_lbl(
+    text: str,
+    *,
+    max_width: float,
+    color: str = C.CREAM,
+    size: int = 60,
+    alignment: str = "RIGHT",
+    allow_latin: bool = False,
+) -> VGroup:
+    """Commanding BOLD primary RTL label (58–60pt, RIGHT focal column)."""
+    return _ar_single_label(
+        text,
+        max_width=max_width,
+        color=color,
+        size=size,
+        alignment=alignment,
+        weight=BOLD,
+        allow_latin=allow_latin,
+    )
+
+
+def _ch03_secondary_lbl(
+    text: str,
+    *,
+    max_width: float,
+    color: str = C.CREAM,
+    size: int = 38,
+    alignment: str = "RIGHT",
+    allow_latin: bool = False,
+) -> VGroup:
+    """Thinner-weight (NORMAL) secondary RTL label (38pt, <= 2/3 of 58–60pt BOLD primary)."""
+    return _ar_single_label(
+        text,
+        max_width=max_width,
+        color=color,
+        size=size,
+        alignment=alignment,
+        weight=NORMAL,
+        allow_latin=allow_latin,
+    )
+
+
+def _ch03_secondary_bullet(
+    text: str,
+    accent: str,
+    max_width: float,
+    size: int = 38,
+    *,
+    dot_radius: float = 0.056,
+) -> VGroup:
+    """Thinner-weight (NORMAL) secondary RTL bullet (38pt, <= 2/3 of 58–60pt BOLD primary)."""
+    return _bullet_line(
+        text,
+        accent,
+        max_width,
+        size=size,
+        dot_radius=dot_radius,
+        text_pad=0.30,
+        use_ui_color=True,
+        weight=NORMAL,
+    )
+
+
 def _ch03_icon(name: str, color: str, height: float = 0.44, *, paired_text=None) -> VGroup:
     """Load a crisp Bootstrap SVG icon with guaranteed WCAG-safe tint (uncircled)."""
     return load_icon(
@@ -94,12 +154,12 @@ def _ch03_icon(name: str, color: str, height: float = 0.44, *, paired_text=None)
     )
 
 
-def _ch03_google_logo(*, paired_text=None, height: float = 0.60) -> VGroup:
+def _ch03_google_logo(*, paired_text=None, height: float = 0.50) -> VGroup:
     """Load the crisp ultra-HD official 4-color Google vector logo (never circle-wrapped)."""
     mob = load_sanitized_svg_mobject(_GOOGLE_COLOR_SVG, icons_root=ICONS_ROOT)
     mob.set_stroke(width=0)
     eff_h = (
-        paired_icon_height(paired_text, min_height=0.52, max_height=0.72)
+        paired_icon_height(paired_text, min_height=0.44, max_height=0.58)
         if paired_text is not None
         else float(height)
     )
@@ -108,18 +168,15 @@ def _ch03_google_logo(*, paired_text=None, height: float = 0.60) -> VGroup:
     return mob
 
 
-def _vertical_divider(height: float, color: str = C.BORDER, opacity: float = 0.55) -> Line:
+def _vertical_divider(height: float, color: str = C.BORDER, opacity: float = 0.42) -> Line:
     """Clean vertical divider separating boxless RTL Primary (RIGHT) and Secondary (LEFT) columns."""
     return Line(
         UP * (height / 2.0),
         DOWN * (height / 2.0),
         color=ui_color(color, C.BG),
-        stroke_width=2.6,
+        stroke_width=2.2,
         stroke_opacity=opacity,
     )
-
-
-_ch03_bullet_line = partial(_bullet_line, dot_radius=0.07, text_pad=0.32, use_ui_color=True)
 
 
 def _server_rack_blade(width: float, accent: str) -> VGroup:
@@ -129,83 +186,87 @@ def _server_rack_blade(width: float, accent: str) -> VGroup:
     chassis = RoundedRectangle(
         corner_radius=0.06,
         width=width,
-        height=0.40,
+        height=0.42,
         fill_color="#141C38",
         fill_opacity=0.92,
         stroke_color=col,
         stroke_width=1.8,
     )
     leds = VGroup(
-        Dot(radius=0.052, color=col, fill_opacity=0.98),
-        Dot(radius=0.052, color=gold_c, fill_opacity=0.95),
+        Dot(radius=0.054, color=col, fill_opacity=0.98),
+        Dot(radius=0.054, color=gold_c, fill_opacity=0.95),
     ).arrange(RIGHT, buff=0.09)
     slots = VGroup(
         *[
-            Rectangle(width=0.24, height=0.065, fill_color=C.CREAM, fill_opacity=0.50, stroke_width=0)
+            Rectangle(width=0.25, height=0.065, fill_color=C.CREAM, fill_opacity=0.52, stroke_width=0)
             for _ in range(4)
         ]
     ).arrange(RIGHT, buff=0.09)
-    inner = rtl_row(leds, slots, buff=0.42)
+    inner = rtl_row(leds, slots, buff=0.44)
     blade = VGroup(chassis, inner)
     blade.leds = leds
     return blade
 
 
 def _build_server_rack_column(
-    title: str, subtitle: str, accent: str, *, title_color: str = "#7CF5E2", width: float = 4.75
+    title: str, subtitle: str, accent: str, *, title_color: str = "#7CF5E2", width: float = 5.10
 ) -> VGroup:
-    """Boxless 2023 National Data Center multi-blade server stack."""
+    """RIGHT (Primary): Commanding 2023 National Data Center multi-blade server stack."""
     col = ui_color(accent, C.BG)
-    hdr_txt = _ch03_lbl(title, max_width=width - 1.05, color=title_color, size=42, alignment="RIGHT")
-    hdr_ic = _ch03_icon("hdd-rack-fill", accent, paired_text=hdr_txt)
+    # Primary title: 60pt BOLD
+    hdr_txt = _ch03_primary_lbl(title, max_width=width - 0.90, color=title_color, size=60, alignment="RIGHT")
+    hdr_ic = _ch03_icon("hdd-rack-fill", accent, height=0.62)
     top_row = rtl_row(hdr_ic, hdr_txt, buff=0.22)
-    rule = Line(ORIGIN, LEFT * width, color=col, stroke_width=2.6, stroke_opacity=0.80)
+    rule = Line(ORIGIN, LEFT * width, color=col, stroke_width=2.8, stroke_opacity=0.82)
 
-    blades = VGroup(*[_server_rack_blade(width - 0.16, accent) for _ in range(3)]).arrange(DOWN, buff=0.18)
-    sub_lbl = _ch03_lbl(subtitle, max_width=width, color=C.CREAM, size=38, alignment="CENTER")
+    blades = VGroup(*[_server_rack_blade(width - 0.14, accent) for _ in range(3)]).arrange(DOWN, buff=0.18)
+    # Secondary supporting caption: 38pt NORMAL (38/60 = 0.633 <= 2/3)
+    sub_lbl = _ch03_secondary_lbl(subtitle, max_width=width, color=C.CREAM, size=38, alignment="CENTER")
 
-    rack = VGroup(top_row, rule, blades, sub_lbl).arrange(DOWN, buff=0.26)
+    rack = VGroup(top_row, rule, blades, sub_lbl).arrange(DOWN, buff=0.24)
     rack.blades = blades
     rack.leds = VGroup(*[b.leds for b in blades])
     return rack
 
 
 def _build_mou_column(
-    title: str, subtitle: str, accent: str, *, title_color: str = C.GOLD_LIGHT, width: float = 4.75
+    title: str, subtitle: str, accent: str, *, title_color: str = C.GOLD_LIGHT, width: float = 4.20
 ) -> VGroup:
-    """Boxless 2026 non-binding MOU document skeleton + dashed signature rule."""
+    """LEFT (Secondary): Compact, thinner-weight 2026 non-binding MOU skeleton + dashed signature."""
     col = ui_color(accent, C.BG)
-    doc_ttl = _ch03_lbl(title, max_width=width - 1.05, color=title_color, size=42, alignment="RIGHT")
-    doc_ic = _ch03_icon("file-earmark-text-fill", accent, paired_text=doc_ttl)
-    top_row = rtl_row(doc_ic, doc_ttl, buff=0.22)
-    rule = Line(ORIGIN, LEFT * width, color=col, stroke_width=2.6, stroke_opacity=0.80)
+    # Secondary heading: 38pt NORMAL (38/60 = 0.633 <= 2/3 of RIGHT primary)
+    doc_ttl = _ch03_secondary_lbl(title, max_width=width - 0.65, color=title_color, size=38, alignment="RIGHT")
+    doc_ic = _ch03_icon("file-earmark-text-fill", accent, height=0.40)
+    top_row = rtl_row(doc_ic, doc_ttl, buff=0.18)
+    rule = Line(ORIGIN, LEFT * width, color=col, stroke_width=1.8, stroke_opacity=0.55)
 
-    # Document text skeleton lines + clean non-binding dashed signature rule (boxless)
+    # Compact document skeleton lines + dashed non-binding signature rule (boxless)
     lines = VGroup(
-        RoundedRectangle(corner_radius=0.05, width=width - 0.24, height=0.11, fill_color=C.CREAM, fill_opacity=0.68, stroke_width=0),
-        RoundedRectangle(corner_radius=0.05, width=width - 0.80, height=0.11, fill_color=C.CREAM, fill_opacity=0.56, stroke_width=0),
-        RoundedRectangle(corner_radius=0.05, width=width - 0.50, height=0.11, fill_color=col, fill_opacity=0.76, stroke_width=0),
-    ).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        RoundedRectangle(corner_radius=0.04, width=width - 0.24, height=0.09, fill_color=C.CREAM, fill_opacity=0.55, stroke_width=0),
+        RoundedRectangle(corner_radius=0.04, width=width - 0.80, height=0.09, fill_color=C.CREAM, fill_opacity=0.45, stroke_width=0),
+        RoundedRectangle(corner_radius=0.04, width=width - 0.50, height=0.09, fill_color=col, fill_opacity=0.62, stroke_width=0),
+    ).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
 
     sig_line = DashedLine(
         ORIGIN,
-        LEFT * (width - 1.20),
+        LEFT * (width - 1.00),
         color=col,
-        stroke_width=3.0,
-        dash_length=0.15,
+        stroke_width=2.2,
+        dash_length=0.14,
     )
     sig_accent = RoundedRectangle(
-        corner_radius=0.05,
-        width=0.76,
-        height=0.13,
+        corner_radius=0.04,
+        width=0.62,
+        height=0.10,
         fill_color=col,
-        fill_opacity=0.92,
+        fill_opacity=0.80,
         stroke_width=0,
     )
-    sig_bar = rtl_row(sig_accent, sig_line, buff=0.22)
+    sig_bar = rtl_row(sig_accent, sig_line, buff=0.18)
 
-    sub_lbl = _ch03_lbl(subtitle, max_width=width, color=C.CREAM, size=38, alignment="CENTER")
-    doc = VGroup(top_row, rule, lines, sig_bar, sub_lbl).arrange(DOWN, buff=0.26)
+    # Secondary sublabel: 38pt NORMAL (38/60 = 0.633 <= 2/3 of RIGHT primary)
+    sub_lbl = _ch03_secondary_lbl(subtitle, max_width=width, color=C.CREAM, size=38, alignment="CENTER")
+    doc = VGroup(top_row, rule, lines, sig_bar, sub_lbl).arrange(DOWN, buff=0.22)
     doc.seal = sig_bar
     return doc
 
@@ -215,15 +276,15 @@ def _build_mou_column(
 
 class S18CloudPromise(ShotScene):
     """Data localization & sovereign national cloud — complete, uncropped
-    accessible indigo (نيلي) Iraq map on RIGHT with pulsing internal server hubs
-    and 4 incoming data-packet streams + boxless sovereign cloud context on LEFT.
+    accessible indigo (نيلي) Iraq map + 60pt BOLD primary caption on RIGHT,
+    paired with 38pt NORMAL thinner-weight secondary context on LEFT.
     Note: «الهدف الثالث» is spoken-only in narration and never rendered on screen."""
 
     def construct(self):
         plate_mob = _ch03_plate(
             "s18_iraqi_cloud_promise.jpg",
-            darken=0.42,
-            tint=0.30,
+            darken=0.38,
+            tint=0.32,
             focus=(0.45, 0.50),
         )
         grid = rtl_grid()
@@ -238,8 +299,8 @@ class S18CloudPromise(ShotScene):
         sky_c = ui_color(C.SKY_LIGHT, C.BG)
         violet_c = ui_color(C.VIOLET, C.BG)
 
-        # RIGHT (Primary): Complete, uncropped indigo (نيلي) Iraq map with crisp luminous border
-        iraq = iraq_map_mob(height=3.45, fill=_IRAQ_INDIGO_FILL, stroke=gold_c)
+        # RIGHT (Primary): Complete, uncropped indigo (نيلي) Iraq map + 60pt BOLD primary label
+        iraq = iraq_map_mob(height=3.55, fill=_IRAQ_INDIGO_FILL, stroke=gold_c)
         iraq.set_fill(_IRAQ_INDIGO_FILL, opacity=0.92)
         iraq.set_stroke(gold_c, width=5.5, opacity=0.98)
         iraq_glow = iraq.copy().set_fill(opacity=0).set_stroke(violet_c, width=12, opacity=0.28)
@@ -296,23 +357,23 @@ class S18CloudPromise(ShotScene):
         streams = VGroup(s_top_l, s_top_r, s_mid_l, s_bot_l)
 
         map_stage = VGroup(iraq_group, streams, server_nodes)
-        inside = _ch03_lbl("داخل العراق", max_width=4.20, color=C.GOLD_LIGHT, size=42, alignment="CENTER")
-        map_col = VGroup(map_stage, inside).arrange(DOWN, buff=0.22)
+        inside = _ch03_primary_lbl("داخل العراق", max_width=5.10, color=C.GOLD_LIGHT, size=60, alignment="CENTER")
+        map_col = VGroup(map_stage, inside).arrange(DOWN, buff=0.18)
 
         # Clean vertical divider separating Primary (RIGHT) and Secondary (LEFT)
-        divider = _vertical_divider(4.10, color=C.VIOLET, opacity=0.48)
+        divider = _vertical_divider(3.85, color=C.VIOLET, opacity=0.40)
 
-        # LEFT (Secondary): Boxless Sovereign Cloud & Shield Context (uncircled inline icon)
-        col_title = _ch03_lbl("السحابة والبيانات", max_width=4.75, color=C.CREAM, size=42, alignment="RIGHT")
-        shield_ic = _ch03_icon("shield-lock-fill", C.SKY_LIGHT, paired_text=col_title)
-        top_hdr = rtl_row(shield_ic, col_title, buff=0.22)
-        rule = Line(ORIGIN, LEFT * 5.45, color=violet_c, stroke_width=3.0, stroke_opacity=0.85)
-        b1 = _ch03_bullet_line("استضافة داخل البلد", TEAL, 5.45, size=38)
-        b2 = _ch03_bullet_line("بلا قانون حماية", CORAL, 5.45, size=38)
-        pillars = rtl_stack(top_hdr, rule, b1, b2, buff=0.30, aligned_edge=RIGHT)
+        # LEFT (Secondary): 38pt NORMAL thinner-weight context (38/60 = 0.633 <= 2/3 of primary)
+        col_title = _ch03_secondary_lbl("السحابة والبيانات", max_width=4.35, color=C.CREAM, size=38, alignment="RIGHT")
+        shield_ic = _ch03_icon("shield-lock-fill", C.SKY_LIGHT, height=0.42)
+        top_hdr = rtl_row(shield_ic, col_title, buff=0.18)
+        rule = Line(ORIGIN, LEFT * 4.75, color=violet_c, stroke_width=2.0, stroke_opacity=0.55)
+        b1 = _ch03_secondary_bullet("استضافة داخل البلد", TEAL, 4.95, size=38)
+        b2 = _ch03_secondary_bullet("بلا قانون حماية", CORAL, 4.95, size=38)
+        pillars = rtl_stack(top_hdr, rule, b1, b2, buff=0.26, aligned_edge=RIGHT)
 
-        composition = rtl_row(map_col, divider, pillars, buff=0.36)
-        grid.place_in_body(composition, header_mob=hdr, gap=0.26)
+        composition = rtl_row(map_col, divider, pillars, buff=0.42)
+        grid.place_in_body(composition, header_mob=hdr, gap=0.22)
 
         show(
             self,
@@ -357,15 +418,15 @@ class S18CloudPromise(ShotScene):
 
 
 class S19CloudExists(ShotScene):
-    """Boxless comparison: 2023 National Data Center multi-blade server stack (RIGHT)
-    vs 2026 non-binding MOU structure (LEFT), separated by a clean vertical divider."""
+    """Boxless comparison: commanding 2023 National Data Center server stack (RIGHT Primary, 60pt BOLD)
+    vs compact thinner-weight 2026 non-binding MOU structure (LEFT Secondary, 38pt NORMAL)."""
 
     def construct(self):
         plate_mob = CH02_PLATES.split_rel(
             "s19_national_cloud_2023.jpg",
             "s19_datacenter_transfer_2025.jpg",
-            darken=0.32,
-            tint=0.34,
+            darken=0.30,
+            tint=0.36,
             seam=0.5,
             rfocus=(0.52, 0.5),
             lfocus=(0.55, 0.5),
@@ -379,12 +440,12 @@ class S19CloudExists(ShotScene):
             accent=TEAL,
             title_size=50,
         )
-        rack_2023 = _build_server_rack_column(NDC_LAUNCH_AR, "المركز الوطني", TEAL, width=4.85)
-        divider = _vertical_divider(3.85, color=GOLD, opacity=0.55)
-        mou_2026 = _build_mou_column("تعاون 2026", "مذكرات غير ملزمة", GOLD, width=4.85)
+        rack_2023 = _build_server_rack_column(NDC_LAUNCH_AR, "المركز الوطني", TEAL, width=5.15)
+        divider = _vertical_divider(3.80, color=GOLD, opacity=0.42)
+        mou_2026 = _build_mou_column("تعاون 2026", "مذكرات غير ملزمة", GOLD, width=4.20)
 
-        full = rtl_row(rack_2023, divider, mou_2026, buff=0.44)
-        grid.place_in_body(full, header_mob=hdr, gap=0.24)
+        full = rtl_row(rack_2023, divider, mou_2026, buff=0.48)
+        grid.place_in_body(full, header_mob=hdr, gap=0.22)
 
         show(
             self,
@@ -426,15 +487,21 @@ class S19CloudExists(ShotScene):
 
 
 class S19bGoogleCommerce(ShotScene):
-    """Dec 13–14, 2026 RTL timeline (كوكل & Commercis) on RIGHT paired with a
-    boxless MOU Document ≠ Operating Data Center visual on LEFT."""
+    """Clean boxless rebuild: Dec 13–14, 2026 RTL timeline (كوكل & Commercis) on RIGHT
+    (Primary: 58pt BOLD date/status anchors + 38pt NORMAL event lines, zero box-forming rules)
+    paired with compact boxless MOU ≠ Operating Data Center visual on LEFT
+    (Secondary: 38pt NORMAL, strictly <= 2/3 of 58pt BOLD primary)."""
 
     def construct(self):
+        # Crop deep into the circuit board interior + blur so NO rectangular PCB
+        # border or metal bracket appears behind the foreground text.
         plate_mob = _ch03_plate(
             "s19b_cloud_timeline_infrastructure.jpg",
-            darken=0.28,
-            tint=0.38,
-            focus=(0.5, 0.45),
+            darken=0.22,
+            tint=0.44,
+            focus=(0.50, 0.50),
+            crop=(0.24, 0.26, 0.82, 0.76),
+            blur=5.0,
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
@@ -445,37 +512,39 @@ class S19bGoogleCommerce(ShotScene):
         teal_c = ui_color(TEAL, C.BG)
         coral_c = ui_color(CORAL, C.BG)
 
-        # RIGHT (Primary): Animated 3-stop RTL Timeline (strict كوكل & Commercis)
+        # RIGHT (Primary): Clean, boxless 3-stop RTL Timeline (strict كوكل & Commercis)
+        # Primary milestone anchor = 58pt BOLD; Secondary detail line = 38pt NORMAL (38/58 = 0.655 <= 2/3)
         items = [
-            ("13 كانون الأول", "لقاء كوكل و Commercis", TEAL, "#7CF5E2", True),
-            ("14 كانون الأول", "مذكرة Commercis فقط", GOLD, C.GOLD_LIGHT, False),
-            ("الواقع اليوم", "لا التزام من كوكل", CORAL, "#FFD6DE", True),
+            ("13 كانون الأول", "لقاء كوكل و Commercis", TEAL, "#7CF5E2", C.CREAM, True),
+            ("14 كانون الأول", "مذكرة Commercis فقط", GOLD, C.GOLD_LIGHT, C.CREAM, False),
+            ("الواقع اليوم", "لا التزام من كوكل", CORAL, "#FFD6DE", "#FFD6DE", True),
         ]
-        row_w = 5.30
-        lbl_fg = text_color(C.CREAM, C.BG)
-        built_items = []
+        row_w = 6.80
+        rows = []
+        nodes = []
         google_logos = []
-        for tag, label, raw_col, tag_fg, has_google in items:
+        for tag, label, raw_col, tag_fg, lbl_fg, has_google in items:
             col = ui_color(raw_col, C.BG)
-            halo = Circle(radius=0.18, color=col, fill_color=col, fill_opacity=0.24, stroke_width=2.6)
-            core = Circle(radius=0.09, color=col, fill_color=col, fill_opacity=1.0, stroke_width=0)
+            halo = Circle(radius=0.17, color=col, fill_color=col, fill_opacity=0.24, stroke_width=2.5)
+            core = Circle(radius=0.085, color=col, fill_color=col, fill_opacity=1.0, stroke_width=0)
             node = VGroup(halo, core)
-            tag_mob = ar_paragraph(
+
+            # Primary milestone anchor: 58pt BOLD
+            tag_mob = _ch03_primary_lbl(
                 tag,
                 max_width=row_w,
-                size=38,
                 color=tag_fg,
+                size=58,
                 alignment="RIGHT",
-                max_lines=1,
             )
-            lbl_max_w = row_w - 0.78 if has_google else row_w
-            lbl_mob = ar_paragraph(
+            # Secondary detail line: 38pt NORMAL (thinner & >= 1/3 smaller than 58pt BOLD)
+            lbl_max_w = row_w - 0.74 if has_google else row_w
+            lbl_mob = _ch03_secondary_lbl(
                 auto_isolate_bidi(label, allow_latin=True),
                 max_width=lbl_max_w,
-                size=38,
                 color=lbl_fg,
+                size=38,
                 alignment="RIGHT",
-                max_lines=1,
                 allow_latin=True,
             )
             if has_google:
@@ -484,45 +553,40 @@ class S19bGoogleCommerce(ShotScene):
                 google_logos.append(g_logo)
             else:
                 lbl_line = lbl_mob
-            built_items.append((col, node, tag_mob, lbl_line))
 
-        rule_w = max(row_w, *(float(lbl_line.width) for _, _, _, lbl_line in built_items))
-        rows = []
-        nodes = []
-        for col, node, tag_mob, lbl_line in built_items:
-            rule = Line(ORIGIN, LEFT * rule_w, color=col, stroke_width=2.0, stroke_opacity=0.52)
-            txt = rtl_stack(tag_mob, lbl_line, rule, buff=0.06, aligned_edge=RIGHT)
-            row = rtl_row(node, txt, buff=0.20, aligned_edge=UP)
+            # Clean boxless stack — ZERO horizontal rule lines behind/under the text
+            txt = rtl_stack(tag_mob, lbl_line, buff=0.08, aligned_edge=RIGHT)
+            row = rtl_row(node, txt, buff=0.22, aligned_edge=UP)
             rows.append(row)
             nodes.append(node)
 
-        stack = rtl_stack(*rows, buff=0.18, aligned_edge=RIGHT)
+        stack = rtl_stack(*rows, buff=0.24, aligned_edge=RIGHT)
         rail = Line(
             nodes[0].get_center(),
             nodes[-1].get_center(),
             color=ui_color(C.BORDER, C.BG),
-            stroke_width=5,
-            stroke_opacity=0.88,
+            stroke_width=4.0,
+            stroke_opacity=0.75,
         )
         tl = VGroup(rail, stack)
         tl.rail = rail
         tl.rows = rows
 
-        # Clean vertical divider separating RTL timeline (RIGHT) and MOU ≠ Server visual (LEFT)
-        divider = _vertical_divider(3.95, color=GOLD, opacity=0.52)
+        # Clean vertical divider separating Primary timeline (RIGHT) and Secondary visual (LEFT)
+        divider = _vertical_divider(3.85, color=GOLD, opacity=0.40)
 
-        # LEFT (Secondary): Boxless MOU Document != Operating Server Rack Visual
-        neq_sym = shot_bignum("≠", size=54, color=text_color(CORAL, C.BG))
-        doc_ic = _ch03_icon("file-earmark-text-fill", GOLD, paired_text=neq_sym)
-        srv_ic = _ch03_icon("hdd-rack-fill", CORAL, paired_text=neq_sym)
-        icon_row = rtl_row(doc_ic, neq_sym, srv_ic, buff=0.16)
-        vs_rule = Line(ORIGIN, LEFT * 2.80, color=ui_color(GOLD, C.BG), stroke_width=2.4, stroke_opacity=0.72)
-        vs_lbl1 = _ch03_lbl("مذكرة فقط", max_width=2.98, color=C.GOLD_LIGHT, size=38, alignment="CENTER")
-        vs_lbl2 = _ch03_lbl("ليس مركزاً", max_width=2.98, color="#FFD6DE", size=38, alignment="CENTER")
-        vs_col = VGroup(icon_row, vs_rule, vs_lbl1, vs_lbl2).arrange(DOWN, buff=0.24)
+        # LEFT (Secondary): Compact, completely boxless MOU ≠ Operating Server Rack visual
+        # All secondary text is 38pt NORMAL (38/58 = 0.655 <= 2/3 of RIGHT primary)
+        neq_sym = shot_bignum("≠", size=40, color="#FFD6DE")
+        doc_ic = _ch03_icon("file-earmark-text-fill", GOLD, height=0.44)
+        srv_ic = _ch03_icon("hdd-rack-fill", CORAL, height=0.44)
+        icon_row = rtl_row(doc_ic, neq_sym, srv_ic, buff=0.14)
+        vs_lbl1 = _ch03_secondary_lbl("مذكرة فقط", max_width=2.90, color=C.GOLD_LIGHT, size=38, alignment="CENTER")
+        vs_lbl2 = _ch03_secondary_lbl("ليس مركزاً", max_width=2.90, color="#FFD6DE", size=38, alignment="CENTER")
+        vs_col = VGroup(icon_row, vs_lbl1, vs_lbl2).arrange(DOWN, buff=0.22)
 
-        composition = rtl_row(tl, divider, vs_col, buff=0.26)
-        grid.place_in_body(composition, header_mob=hdr, gap=0.28)
+        composition = rtl_row(tl, divider, vs_col, buff=0.42)
+        grid.place_in_body(composition, header_mob=hdr, gap=0.22)
 
         show(
             self,
@@ -559,15 +623,14 @@ class S19bGoogleCommerce(ShotScene):
 
 
 class S20CloudQuestion(ShotScene):
-    """Boxless decision fork: sovereign data shield protecting 2023 core (RIGHT)
-    vs parallel duplicate rack cost-multiplier warning (LEFT), separated by a
-    clean vertical divider."""
+    """Boxless decision fork: commanding sovereign shield & 2023 core (RIGHT Primary, 60pt BOLD)
+    vs compact thinner-weight parallel duplicate rack warning (LEFT Secondary, 38pt NORMAL)."""
 
     def construct(self):
         plate_mob = _ch03_plate(
             "s20_cloud_parallel_or_continue.jpg",
-            darken=0.36,
-            tint=0.32,
+            darken=0.34,
+            tint=0.34,
             focus=(0.50, 0.50),
         )
         grid = rtl_grid()
@@ -580,32 +643,33 @@ class S20CloudQuestion(ShotScene):
         coral_c = ui_color(CORAL, C.BG)
         gold_c = ui_color(GOLD, C.BG)
 
-        # RIGHT (Primary): Boxless Sovereign Shield + Padlock over 2023 Server Core
-        shield_ic = _ch03_icon("shield-lock-fill", TEAL, height=0.96)
-        r_ttl = _ch03_lbl("مركز 2023", max_width=4.60, color="#7CF5E2", size=42, alignment="CENTER")
-        r_rule = Line(ORIGIN, LEFT * 4.40, color=teal_c, stroke_width=2.6, stroke_opacity=0.80)
-        r_b1 = _ch03_bullet_line("البناء على القائم", TEAL, 4.55, size=38)
-        r_b2 = _ch03_bullet_line("تجنب الازدواج", GOLD, 4.55, size=38)
-        r_col = VGroup(shield_ic, r_ttl, r_rule, rtl_stack(r_b1, r_b2, buff=0.18, aligned_edge=RIGHT)).arrange(DOWN, buff=0.26)
+        # RIGHT (Primary): Prominent Sovereign Shield + 60pt BOLD title + 38pt NORMAL supporting bullets
+        shield_ic = _ch03_icon("shield-lock-fill", TEAL, height=0.94)
+        r_ttl = _ch03_primary_lbl("مركز 2023", max_width=4.90, color="#7CF5E2", size=60, alignment="CENTER")
+        r_rule = Line(ORIGIN, LEFT * 4.70, color=teal_c, stroke_width=2.8, stroke_opacity=0.82)
+        # 38pt NORMAL (38/60 = 0.633 <= 2/3 of 60pt BOLD primary)
+        r_b1 = _ch03_secondary_bullet("البناء على القائم", TEAL, 4.75, size=38, dot_radius=0.06)
+        r_b2 = _ch03_secondary_bullet("تجنب الازدواج", GOLD, 4.75, size=38, dot_radius=0.06)
+        r_col = VGroup(shield_ic, r_ttl, r_rule, rtl_stack(r_b1, r_b2, buff=0.20, aligned_edge=RIGHT)).arrange(DOWN, buff=0.24)
 
-        # Clean vertical divider separating the two decision paths
-        divider = _vertical_divider(3.90, color=GOLD, opacity=0.55)
+        # Clean vertical divider separating Primary (RIGHT) and Secondary (LEFT)
+        divider = _vertical_divider(3.80, color=GOLD, opacity=0.42)
 
-        # LEFT (Secondary): Boxless Parallel Duplicate Rack + Cost Multiplier Warning
-        x2_mob = shot_bignum("×2", size=46, color=text_color(C.GOLD_LIGHT, C.BG))
+        # LEFT (Secondary): Compact Duplicate Rack warning — 38pt NORMAL (38/60 = 0.633 <= 2/3)
+        x2_mob = shot_bignum("×2", size=38, color=text_color(C.GOLD_LIGHT, C.BG))
         dup_racks = VGroup(
-            _ch03_icon("hdd-rack-fill", CORAL, paired_text=x2_mob),
+            _ch03_icon("hdd-rack-fill", CORAL, height=0.42),
             x2_mob,
-            _ch03_icon("hdd-rack-fill", CORAL, paired_text=x2_mob),
-        ).arrange(LEFT, buff=0.24)
-        l_ttl = _ch03_lbl("خط موازٍ", max_width=4.60, color="#FFD6DE", size=42, alignment="CENTER")
-        l_rule = Line(ORIGIN, LEFT * 4.40, color=coral_c, stroke_width=2.6, stroke_opacity=0.80)
-        l_b1 = _ch03_bullet_line("كلفة مضاعفة", CORAL, 4.55, size=38)
-        l_b2 = _ch03_bullet_line("ملكية البيانات؟", GOLD, 4.55, size=38)
-        l_col = VGroup(dup_racks, l_ttl, l_rule, rtl_stack(l_b1, l_b2, buff=0.18, aligned_edge=RIGHT)).arrange(DOWN, buff=0.26)
+            _ch03_icon("hdd-rack-fill", CORAL, height=0.42),
+        ).arrange(LEFT, buff=0.16)
+        l_ttl = _ch03_secondary_lbl("خط موازٍ", max_width=3.80, color="#FFD6DE", size=38, alignment="CENTER")
+        l_rule = Line(ORIGIN, LEFT * 3.65, color=coral_c, stroke_width=1.8, stroke_opacity=0.55)
+        l_b1 = _ch03_secondary_bullet("كلفة مضاعفة", CORAL, 3.85, size=38, dot_radius=0.052)
+        l_b2 = _ch03_secondary_bullet("ملكية البيانات؟", GOLD, 3.85, size=38, dot_radius=0.052)
+        l_col = VGroup(dup_racks, l_ttl, l_rule, rtl_stack(l_b1, l_b2, buff=0.18, aligned_edge=RIGHT)).arrange(DOWN, buff=0.24)
 
-        pair = rtl_row(r_col, divider, l_col, buff=0.46)
-        grid.place_in_body(pair, header_mob=hdr, gap=0.24)
+        pair = rtl_row(r_col, divider, l_col, buff=0.52)
+        grid.place_in_body(pair, header_mob=hdr, gap=0.22)
 
         show(
             self,

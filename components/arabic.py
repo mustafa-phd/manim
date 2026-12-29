@@ -569,8 +569,10 @@ def _legacy_glyph_map(original, stripped, size, color, kw):
     """Glyph indices of the diacritic-bearing render -> stripped render."""
     from manim import BOLD, MarkupText
 
-    ref = MarkupText(escape(original), font=AR_FONT, weight=BOLD,
-                     font_size=size, color=color, **kw)
+    kw_local = dict(kw)
+    weight = kw_local.pop("weight", BOLD)
+    ref = MarkupText(escape(original), font=AR_FONT, weight=weight,
+                     font_size=size, color=color, **kw_local)
 
     def key(glyph):
         boxes = _subpath_boxes(glyph)
@@ -691,7 +693,9 @@ def ar_numeric_markup(
     effective_size = max(float(size), float(MIN_FONT_SIZE)) if enforce_min_size else float(size)
     raw = unicodedata.normalize("NFC", str(text))
     shown = normalize_numerals(raw) if normalize_digits else raw
-    mob = MarkupText(escape(shown), font=AR_FONT, weight=BOLD, font_size=effective_size, color=color, **kw)
+    kw_local = dict(kw)
+    weight = kw_local.pop("weight", BOLD)
+    mob = MarkupText(escape(shown), font=AR_FONT, weight=weight, font_size=effective_size, color=color, **kw_local)
     mob.source_text = shown
     mob._base_font_size = effective_size
     mob._effective_font_size = effective_size
@@ -712,7 +716,9 @@ def _ar_single_line(text, effective_size, color, allow_latin, keep_diacritics, k
         isolate_bidi=True,
     )
     shown = prepared if keep_diacritics else _DIACRITICS.sub("", prepared)
-    mob = MarkupText(escape(shown), font=AR_FONT, weight=BOLD, font_size=effective_size, color=color, **kw)
+    kw_local = dict(kw)
+    weight = kw_local.pop("weight", BOLD)
+    mob = MarkupText(escape(shown), font=AR_FONT, weight=weight, font_size=effective_size, color=color, **kw_local)
     if len(mob) == 0 or mob.width == 0:
         raise ValueError(f"Arabic text rendered empty: {text!r}")
     if shown != prepared:
