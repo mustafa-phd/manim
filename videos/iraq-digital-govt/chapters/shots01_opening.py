@@ -14,7 +14,7 @@ every shot duration (zero text-only slides):
 - `S04Dollar`: Commanding enlarged 2:3 portrait of Mohammed Al-Daraji on RIGHT + refined
   institutional typography hierarchy and animated oil-to-digital revenue transition chart on LEFT
 - `S05Gtmi`: Full-frame animated speedometer gauges with igniting ticks, sweeping
-  needles, outer telemetry halo, live micro-oscillation, and RTL side labels
+  needles, live micro-oscillation, equal-column neighbor gauges, and centered RTL labels
 - `S06Title`: Seamless 4K Babylonian cuneiform clay tablet (RIGHT) into CPU processor
   (LEFT) composite with animated luminous seam, cuneiform wedges, and flowing PCB
   circuit light pulses above the exact 10% bottom safe margin tagline
@@ -1224,10 +1224,10 @@ class S04Dollar(ShotScene):
 
 class S05Gtmi(ShotScene):
     """World Bank GTMI 2025 benchmark via full-frame live animated speedometer gauges:
-    enlarged Iraq gauge (46.4, no redundant 'العراق' label) on RIGHT with outer telemetry
-    halo, igniting scale ticks, sweeping needle, and live micro-oscillation;
-    enlarged Saudi Arabia (+99.5) and Jordan (+91) stacked on LEFT with country names
-    positioned to the RIGHT of each dial in RTL."""
+    commanding Iraq hero gauge (46.4 only, no redundant label or dashed halo) on RIGHT
+    with igniting scale ticks, sweeping needle, and live micro-oscillation;
+    identical-geometry Saudi Arabia (99.5) and Jordan (91) gauges stacked in the exact
+    same vertical column on LEFT with horizontally centered RTL country labels."""
 
     def build(self):
         plate = _plate("s05_gtmi_datacenter_racks.jpg", darken=0.28, tint=0.32)
@@ -1240,7 +1240,7 @@ class S05Gtmi(ShotScene):
 
         iraq_gauge = speedometer_gauge(
             GTMI_IRAQ_SCORE,
-            label="العراق · من 100",
+            label=None,
             max_value=100.0,
             value_text=f"{GTMI_IRAQ_SCORE:.1f}",
             is_percent=False,
@@ -1249,76 +1249,77 @@ class S05Gtmi(ShotScene):
             arc_span_deg=210.0,
             color=GOLD,
             value_size=78,
-            label_size=40,
-            label_position="below",
-            label_buff=0.22,
         )
+
+        # Identical neighbor gauge geometry stacked in the exact same vertical column
+        neighbor_cfg = {
+            "label": None,
+            "max_value": 100.0,
+            "is_percent": False,
+            "size": "compact",
+            "radius": 1.26,
+            "arc_span_deg": 200.0,
+            "value_size": 48,
+        }
         saudi_gauge = speedometer_gauge(
             99.64,
-            "السعودية",
-            max_value=100.0,
-            value_text="+99.5",
-            is_percent=False,
-            size="compact",
-            radius=1.28,
-            arc_span_deg=200.0,
+            value_text="99.5",
             color=C.TEAL_LIGHT,
-            value_size=48,
-            label_size=42,
-            label_position="right",
-            label_buff=0.30,
+            **neighbor_cfg,
         )
         jordan_gauge = speedometer_gauge(
             91.40,
-            "الأردن",
-            max_value=100.0,
-            value_text="+91",
-            is_percent=False,
-            size="compact",
-            radius=1.28,
-            arc_span_deg=200.0,
+            value_text="91",
             color=C.TEXT_LAVENDER,
-            value_size=48,
-            label_size=42,
-            label_position="right",
-            label_buff=0.30,
+            **neighbor_cfg,
         )
-        left_stack = Group(saudi_gauge, jordan_gauge).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
+        gauges_col = Group(saudi_gauge, jordan_gauge).arrange(DOWN, buff=0.34)
+
+        saudi_lbl = fit_arabic_text(
+            "السعودية",
+            max_width=2.40,
+            size=42,
+            color=C.CREAM,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        jordan_lbl = fit_arabic_text(
+            "الأردن",
+            max_width=2.40,
+            size=42,
+            color=C.CREAM,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        saudi_lbl.next_to(saudi_gauge, RIGHT, buff=0.32)
+        jordan_lbl.next_to(jordan_gauge, RIGHT, buff=0.32)
+        jordan_lbl.match_x(saudi_lbl)
+
+        left_col = Group(gauges_col, saudi_lbl, jordan_lbl)
         split = grid.split(
             iraq_gauge,
-            left_stack,
+            left_col,
             buff=0.52,
             header_mob=hdr,
             gap=0.14,
             equalize_heights=False,
             enforce_hierarchy=False,
         )
-        halo_arc = DashedVMobject(
-            Arc(
-                radius=2.47,
-                start_angle=math.radians(195.0),
-                angle=-math.radians(210.0),
-                arc_center=iraq_gauge.hub_outer.get_center(),
-                color=GOLD,
-                stroke_width=2.6,
-                stroke_opacity=0.68,
-            ),
-            num_dashes=26,
-            dashed_ratio=0.55,
-        )
-        halo_arc.lint_ignore = True
-        return plate, hdr, (iraq_gauge, saudi_gauge, jordan_gauge, halo_arc, split)
+        return plate, hdr, (iraq_gauge, saudi_gauge, jordan_gauge, saudi_lbl, jordan_lbl, split)
 
     def construct(self):
-        plate, hdr, (iraq_gauge, saudi_gauge, jordan_gauge, halo_arc, _split) = self.build()
-        chunks = [hdr, halo_arc, iraq_gauge, saudi_gauge, jordan_gauge]
+        plate, hdr, (iraq_gauge, saudi_gauge, jordan_gauge, saudi_lbl, jordan_lbl, _split) = self.build()
+        chunks = [hdr, iraq_gauge, saudi_gauge, jordan_gauge, saudi_lbl, jordan_lbl]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s05.iraq.name")
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
                 pop_in(iraq_gauge, shift=UP * 0.14),
-                Create(halo_arc),
                 LaggedStart(*[Indicate(t, scale_factor=1.30, color=GOLD) for t in iraq_gauge.ticks], lag_ratio=0.06),
                 plate.animate.scale(1.03),
                 run_time=min(0.85, max(0.65, scene.dur("s05.iraq.name"))),
@@ -1326,9 +1327,10 @@ class S05Gtmi(ShotScene):
             kb_wait(scene, plate, "s05.iraq.value")
             scene.play(
                 animate_speedometer_gauge(iraq_gauge, run_time=1.15),
-                ShowPassingFlash(halo_arc.copy().set_color(C.CREAM), time_width=0.45),
                 pop_in(saudi_gauge, shift=UP * 0.14),
+                pop_in(saudi_lbl, shift=LEFT * 0.14),
                 pop_in(jordan_gauge, shift=UP * 0.14),
+                pop_in(jordan_lbl, shift=LEFT * 0.14),
                 run_time=scene.dur("s05.iraq.value", cap=1.25),
             )
             scene.play(
@@ -1348,7 +1350,7 @@ class S05Gtmi(ShotScene):
                 UpdateFromAlphaFunc(iraq_gauge, _live_tremor),
                 Indicate(saudi_gauge.readout, scale_factor=1.10, color=GREEN),
                 Indicate(jordan_gauge.readout, scale_factor=1.10, color=SKY),
-                ShowPassingFlash(halo_arc.copy().set_color(GOLD), time_width=0.45),
+                Indicate(iraq_gauge.hub, scale_factor=1.12, color=GOLD),
                 plate.animate.scale(1.02),
                 run_time=0.70,
                 rate_func=smooth,
