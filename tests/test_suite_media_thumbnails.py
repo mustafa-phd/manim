@@ -50,11 +50,14 @@ def test_json_only_domain_allowlist_and_no_legacy_cover_plates():
     assert "commons.wikimedia.org" in domains
     assert "upload.wikimedia.org" in domains
     assert "api.openverse.org" in domains
+    assert not hasattr(media_selector, "validate_domain_allowlist_sync")
 
-    sync = media_selector.validate_domain_allowlist_sync()
-    assert sync["ok"] is True, f"Domain allowlist validation failed: {sync}"
-    assert sync["json_count"] == len(domains)
-    assert sync["invalid_entries"] == []
+    entries = media_selector.load_allowed_domains_json()
+    assert len(entries) == len(domains)
+    for entry in entries:
+        assert str(entry.get("origin") or "").startswith("https://")
+        assert entry.get("license")
+        assert entry.get("commercial_safe") is True
 
 
 # ---------------------------------------------------------------------------
@@ -513,6 +516,9 @@ def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
     rep = media_selector.preflight_media_manifest(verify_live=False, check_unused=False)
     assert rep["manifest_exists"] is True
     assert rep["metadata_valid"] is True, f"Manifest metadata violations: {rep}"
+    assert rep["schema_uniform"] is True, f"Manifest schema not uniform: {rep}"
+    assert rep["legacy_field_paths"] == []
+    assert rep["schema_drift_paths"] == []
     assert rep["false_4k_paths"] == []
     assert rep["false_8k_paths"] == []
     assert rep["flag_contradiction_paths"] == []
@@ -520,6 +526,7 @@ def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
     assert rep["denylist_violation_paths"] == []
     assert rep["duplicate_url_paths"] == []
     assert rep["thumb_url_paths"] == []
+    assert rep["sub_8k_count"] == rep["total_assets"] - rep["native_8k_count"]
     rep_unused = media_selector.preflight_media_manifest(verify_live=False, check_unused=True)
     pre_staged_wave34d_paths = {"cpu_processor.jpg"}
     assert set(rep_unused["unused_paths"]).issubset(pre_staged_wave34d_paths), (
@@ -541,6 +548,15 @@ def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
     assert rep["native_4k_count"] == rep["total_assets"] - len(rep["sub_4k_paths"])
 
     records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
+    assert len(records) == 161
+    # Wave 2D: 1 identical 36-key canonical schema across all 161 entries, zero legacy 4K fields
+    key_sets = {tuple(sorted(r.keys())) for r in records}
+    assert len(key_sets) == 1, f"Schema key drift detected across manifest: {len(key_sets)} distinct key-sets"
+    assert next(iter(key_sets)) == tuple(sorted(media_selector.CANONICAL_MANIFEST_KEYS))
+    for r in records:
+        assert not any(k in r for k in ("width", "height", "is_4k")), f"Legacy 4K field in {r['path']}"
+        assert r["plate_width"] == 7680 and r["plate_height"] == 4320
+        assert r["resolution"] == "7680x4320"
     by_path = {r["path"]: r for r in records}
     allowed_domains = media_selector.load_allowed_domains()
 
@@ -555,7 +571,7 @@ def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
         assert composite_plate in by_path, f"Missing required composite plate: {composite_plate}"
         c_rec = by_path[composite_plate]
         assert int(c_rec["source_width"]) >= 3840 and int(c_rec["source_height"]) >= 2160
-        assert c_rec["is_4k"] is True
+        assert "is_4k" not in c_rec
         assert int(c_rec["source_width"]) / int(c_rec["source_height"]) >= 1.25
 
     for kept in ("ch02_04/delivery_boxes.jpg", "iraqi_dinar_bundles_crop.jpg", "baghdad_clean.jpg"):
@@ -716,8 +732,10 @@ def test_wave32a_manifest_lock_military_domain_and_ocr_screening(tmp_path: Path,
     bad_hebrew = media_selector.scan_ocr_foreign_text("שלום עולם")
     assert any(flag.startswith("ocr_foreign_hebrew:") for flag in bad_hebrew)
 
-    approved_text = "WooCommerce Shopify Stripe PayPal Commercis Pay By Qi Qi Gateway ZainCash AsiaPay FIB GTMI GovTech API URL QR IQD USD"
+    approved_text = "WooCommerce Shopify Stripe PayPal Commercis الدفع بواسطة كي Qi Gateway ZainCash AsiaPay FIB GTMI GovTech API URL QR IQD USD"
     assert media_selector.scan_ocr_foreign_text(approved_text) == []
+    assert "الدفع بواسطة كي" in media_selector.APPROVED_ENGLISH_PHRASES
+    assert "pay by qi" not in media_selector.APPROVED_ENGLISH_PHRASES
 
 
 def test_wave34h_canonical_arabic_title_permanently_locked():
@@ -745,6 +763,294 @@ def test_wave34h_canonical_arabic_title_permanently_locked():
     assert loc_manifest["primary_title_ar"] == expected_title_ar
     assert f"- **الحلقة:** {expected_title_ar}" in engagement_text
     assert f"«{expected_title_ar}»" in engagement_text
+
+
+# ---------------------------------------------------------------------------
+# 7. Wave 2D: Uniform Manifest Schema, --strict-8k Gate, Local Hydration & 8K Upgrade
+# ---------------------------------------------------------------------------
+
+def _make_canonical_entry(
+    path: str,
+    *,
+    source_url: str,
+    source_width: int = 7680,
+    source_height: int = 4320,
+    content_sha256: str = "",
+    file_size: int = 1024,
+) -> dict:
+    return media_selector.normalize_manifest_entry({
+        "path": path,
+        "query": "baghdad skyline sunset",
+        "context_ar": "بغداد",
+        "source_type": "remote",
+        "source_category": "real_photo",
+        "source_domain": "upload.wikimedia.org",
+        "source_url": source_url,
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (Baghdad.jpg)",
+        "plate_width": 7680,
+        "plate_height": 4320,
+        "source_width": source_width,
+        "source_height": source_height,
+        "file_size": file_size,
+        "content_sha256": content_sha256,
+        "visual_verified": True,
+        "subject_tag": "baghdad",
+    })
+
+
+def test_wave2d_preflight_strict_8k_gate_and_schema_uniformity(tmp_path: Path):
+    real_dir = tmp_path / "real"
+    (real_dir / "ch02_04").mkdir(parents=True)
+    (real_dir / "ch05_07").mkdir(parents=True)
+    for rel in ("ch02_04/native_8k.jpg", "ch05_07/sub_8k_4k.jpg"):
+        (real_dir / rel).write_bytes(b"\xff\xd8\xff\xd9")
+
+    manifest_file = tmp_path / "media_manifest.json"
+    entries = [
+        _make_canonical_entry(
+            "ch02_04/native_8k.jpg",
+            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Native8k.jpg",
+            source_width=8192,
+            source_height=5464,
+        ),
+        _make_canonical_entry(
+            "ch05_07/sub_8k_4k.jpg",
+            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Sub8k4k.jpg",
+            source_width=4096,
+            source_height=2732,
+        ),
+    ]
+    manifest_file.write_text(json.dumps(entries), encoding="utf-8")
+
+    # Non-strict mode: uniform schema passes metadata_valid and reports sub_8k_count
+    rep_non_strict = media_selector.preflight_media_manifest(
+        manifest_path=manifest_file,
+        real_dir=real_dir,
+        verify_live=False,
+        check_unused=False,
+        strict_8k=False,
+    )
+    assert rep_non_strict["schema_uniform"] is True
+    assert rep_non_strict["metadata_valid"] is True
+    assert rep_non_strict["ready_for_real_4k"] is True
+    assert rep_non_strict["native_8k_count"] == 1
+    assert rep_non_strict["sub_8k_count"] == 1
+    assert rep_non_strict["sub_8k_paths"] == ["ch05_07/sub_8k_4k.jpg"]
+    assert rep_non_strict["strict_8k_passed"] is False
+    assert rep_non_strict["ready_for_native_8k"] is False
+
+    # Strict 8K mode on full manifest fails due to ch05_07/sub_8k_4k.jpg
+    rep_strict_all = media_selector.preflight_media_manifest(
+        manifest_path=manifest_file,
+        real_dir=real_dir,
+        verify_live=False,
+        check_unused=False,
+        strict_8k=True,
+    )
+    assert rep_strict_all["strict_8k"] is True
+    assert rep_strict_all["strict_8k_passed"] is False
+    assert rep_strict_all["ready_for_native_8k"] is False
+
+    # Strict 8K mode scoped to ch02_04 passes because ch02_04 is 100% native 8K
+    rep_strict_ch02 = media_selector.preflight_media_manifest(
+        manifest_path=manifest_file,
+        real_dir=real_dir,
+        verify_live=False,
+        check_unused=False,
+        strict_8k=True,
+        chapter="ch02_04",
+    )
+    assert rep_strict_ch02["total_assets"] == 1
+    assert rep_strict_ch02["sub_8k_count"] == 0
+    assert rep_strict_ch02["strict_8k_passed"] is True
+    assert rep_strict_ch02["ready_for_native_8k"] is True
+
+    # Legacy 4K fields and key-set drift are caught by _audit_manifest_schema
+    drifted = [dict(entries[0], width=3840, height=2160, is_4k=True), dict(entries[1])]
+    drifted[1].pop("scrim_color")
+    manifest_file.write_text(json.dumps(drifted), encoding="utf-8")
+    rep_drifted = media_selector.preflight_media_manifest(
+        manifest_path=manifest_file,
+        real_dir=real_dir,
+        verify_live=False,
+        check_unused=False,
+    )
+    assert rep_drifted["schema_uniform"] is False
+    assert rep_drifted["metadata_valid"] is False
+    assert "ch02_04/native_8k.jpg" in rep_drifted["legacy_field_paths"]
+    assert len(rep_drifted["schema_drift_paths"]) == 1
+
+
+def test_wave2d_hydrate_local_assets_sha256_containment_and_allowlist(tmp_path: Path, monkeypatch):
+    import hashlib
+
+    real_dir = tmp_path / "real"
+    real_dir.mkdir()
+    good_bytes = b"\xff\xd8\xff\xe0GOOD_IMAGE_BYTES\xff\xd9"
+    good_sha = hashlib.sha256(good_bytes).hexdigest()
+    bad_sha = "0" * 64
+
+    entries = [
+        _make_canonical_entry(
+            "ch02_04/good.jpg",
+            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Good.jpg",
+            content_sha256=good_sha,
+            file_size=len(good_bytes),
+        ),
+        _make_canonical_entry(
+            "ch02_04/bad_hash.jpg",
+            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/BadHash.jpg",
+            content_sha256=bad_sha,
+            file_size=len(good_bytes),
+        ),
+        _make_canonical_entry(
+            "../escape.jpg",
+            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Escape.jpg",
+            content_sha256=good_sha,
+        ),
+        _make_canonical_entry(
+            "ch02_04/evil_host.jpg",
+            source_url="https://evil.example.com/photo.jpg",
+            content_sha256=good_sha,
+        ),
+    ]
+    manifest_file = tmp_path / "media_manifest.json"
+    manifest_file.write_text(json.dumps(entries), encoding="utf-8")
+
+    def _fake_download(_url, dest, _allowed, **_kwargs):
+        Path(dest).parent.mkdir(parents=True, exist_ok=True)
+        Path(dest).write_bytes(good_bytes)
+        return 7680, 4320
+
+    monkeypatch.setattr(media_selector, "download_verified_image", _fake_download)
+
+    rep = media_selector.hydrate_local_assets(
+        manifest_path=manifest_file,
+        real_dir=real_dir,
+        workers=1,
+        normalize_manifest=False,
+    )
+    assert rep["ok"] is False
+    assert rep["hydrated"] == 1
+    assert rep["already_present"] == 0
+    assert (real_dir / "ch02_04" / "good.jpg").is_file()
+    assert not (real_dir / "ch02_04" / "bad_hash.jpg").exists()
+    assert "ch02_04/bad_hash.jpg" in rep["sha256_mismatches"]
+    assert "../escape.jpg" in rep["containment_violations"]
+    assert "ch02_04/evil_host.jpg" in rep["invalid_url_paths"]
+
+    # Second run skips already-hydrated file with matching SHA-256
+    manifest_file.write_text(json.dumps([entries[0]]), encoding="utf-8")
+    rep2 = media_selector.hydrate_local_assets(
+        manifest_path=manifest_file,
+        real_dir=real_dir,
+        workers=1,
+    )
+    assert rep2["ok"] is True
+    assert rep2["already_present"] == 1
+    assert rep2["hydrated"] == 0
+
+
+def test_wave2d_upgrade_chapter_to_8k_enforces_8k_floor_and_atomic_update(tmp_path: Path, monkeypatch):
+    real_dir = tmp_path / "real"
+    (real_dir / "ch02_04").mkdir(parents=True)
+    (real_dir / "ch05_07").mkdir(parents=True)
+    (real_dir / "ch02_04" / "already_8k.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+    (real_dir / "ch02_04" / "needs_8k.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+    (real_dir / "ch05_07" / "other_ch_4k.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+
+    entries = [
+        _make_canonical_entry(
+            "ch02_04/already_8k.jpg",
+            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Already8k.jpg",
+            source_width=8192,
+            source_height=5464,
+        ),
+        _make_canonical_entry(
+            "ch02_04/needs_8k.jpg",
+            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Old4k.jpg",
+            source_width=4096,
+            source_height=2732,
+        ),
+        _make_canonical_entry(
+            "ch05_07/other_ch_4k.jpg",
+            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Other4k.jpg",
+            source_width=4096,
+            source_height=2732,
+        ),
+    ]
+    manifest_file = tmp_path / "media_manifest.json"
+    manifest_file.write_text(json.dumps(entries), encoding="utf-8")
+
+    captured_min_dims: list[tuple[int, int]] = []
+
+    def _fake_resolve(norm_rel, dest_path, **kwargs):
+        captured_min_dims.append((kwargs["min_width"], kwargs["min_height"]))
+        Path(dest_path).write_bytes(b"\xff\xd8\xff\xe0UPGRADED_8K\xff\xd9")
+        return {
+            "path": norm_rel,
+            "source_type": "remote",
+            "source_category": "real_photo",
+            "source_domain": "upload.wikimedia.org",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b9/New8k.jpg",
+            "license": "CC BY-SA 4.0",
+            "attribution": "Wikimedia Commons (New8k.jpg)",
+            "source_width": 8000,
+            "source_height": 5333,
+            "plate_width": 7680,
+            "plate_height": 4320,
+            "resolution": "7680x4320",
+            "is_8k": True,
+            "semantic_score": 0.92,
+            "ai_fallback": False,
+            "screening_passed": True,
+            "screening_score": 1.0,
+            "screening_flags": [],
+        }
+
+    monkeypatch.setattr(media_selector, "resolve_aesthetic_background", _fake_resolve)
+
+    rep = media_selector.upgrade_chapter_to_8k(
+        "ch02_04",
+        manifest_path=manifest_file,
+        real_dir=real_dir,
+        strict_8k=True,
+    )
+    assert rep["matched_count"] == 2
+    assert rep["already_8k_count"] == 1
+    assert rep["upgraded_count"] == 1
+    assert rep["upgraded_paths"] == ["ch02_04/needs_8k.jpg"]
+    assert rep["remaining_sub_8k_count"] == 0
+    assert rep["strict_8k_passed"] is True
+    assert captured_min_dims == [(7680, 4320)]
+
+    updated = json.loads(manifest_file.read_text(encoding="utf-8"))
+    by_path = {r["path"]: r for r in updated}
+    assert by_path["ch02_04/needs_8k.jpg"]["is_8k"] is True
+    assert by_path["ch02_04/needs_8k.jpg"]["source_width"] == 8000
+    assert by_path["ch05_07/other_ch_4k.jpg"]["is_8k"] is False  # untouched other chapter
+    assert len({tuple(sorted(r.keys())) for r in updated}) == 1
+
+
+def test_wave2d_media_selector_subprocess_and_dead_helper_hygiene():
+    import ast
+    import inspect
+
+    src = (REPO_ROOT / "pipeline" / "media_selector.py").read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            assert all(alias.name != "subprocess" for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            assert node.module != "subprocess"
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            assert node.value.id != "subprocess"
+
+    assert not hasattr(media_selector, "validate_domain_allowlist_sync")
+    preflight_loc = len(inspect.getsourcelines(media_selector.preflight_media_manifest)[0])
+    assert preflight_loc < 150, f"preflight_media_manifest must stay <150 LOC, got {preflight_loc}"
+
 
 
 
