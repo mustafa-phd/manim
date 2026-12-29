@@ -12,9 +12,13 @@ import argparse
 import difflib
 import json
 import re
+import site
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+
+if __package__ in (None, ""):
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 try:
     from pipeline.common import _atomic_write_text

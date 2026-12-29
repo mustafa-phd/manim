@@ -3126,55 +3126,83 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
             if is_stretch:
                 self._stretch_depth -= 1
 
+    def _audit_chapter_text_value(self, val: str, lineno: int) -> None:
+        self.bidi_numeral_violations.extend(
+            scan_editorial_policy_text(
+                val,
+                location=f"{self.rel}:{lineno}",
+                editorial_rules=self.editorial_rules,
+            )
+        )
+        if _has_unbalanced_bidi(val):
+            self.bidi_numeral_violations.append(
+                f"{self.rel}:{lineno}: unbalanced BiDi isolate/override control characters"
+            )
+        if _INVERTED_PCT_RANGE_RE.search(val):
+            self.bidi_numeral_violations.append(
+                f"{self.rel}:{lineno}: inverted compound percentage range (%B-%A) forbidden (use ar_numeric_expr) in {val[:48]!r}"
+            )
+        if _BROKEN_PCT_QUESTION_RE.search(val):
+            self.bidi_numeral_violations.append(
+                f"{self.rel}:{lineno}: broken '% ؟' placeholder token forbidden in {val[:48]!r}"
+            )
+        if _BROKEN_LEADING_PCT_RE.search(val):
+            self.bidi_numeral_violations.append(
+                f"{self.rel}:{lineno}: broken numeric percentage unit (use '88%' not '%88') in {val[:48]!r}"
+            )
+        if _REVERSED_ARABIC_DATE_RE.search(val):
+            self.bidi_numeral_violations.append(
+                f"{self.rel}:{lineno}: un-isolated reversed numeric date in Arabic copy ({val[:48]!r})"
+            )
+        if _EASTERN_ARABIC_DIGITS_RE.search(val):
+            kind = (
+                "mixed Eastern/Western numerals"
+                if _WESTERN_ASCII_DIGITS_RE.search(val)
+                else "non-unified Eastern Arabic numerals (use Western 0-9)"
+            )
+            self.bidi_numeral_violations.append(f"{self.rel}:{lineno}: {kind} in {val[:48]!r}")
+        if (
+            "\n" not in val
+            and len(val) > 120
+            and any("\u0600" <= ch <= "\u06ff" for ch in val)
+        ):
+            self.layout_icon_violations.append(
+                f"{self.rel}:{lineno}: unwrapped single-line Arabic copy ({len(val)} chars > 120; wrap or split lines)"
+            )
+
     def visit_Constant(self, node: ast.Constant) -> None:
         if (
             self.is_chapter
             and isinstance(node.value, str)
             and id(node) not in self._doc_node_ids
         ):
-            val = node.value
-            self.bidi_numeral_violations.extend(
-                scan_editorial_policy_text(
-                    val,
-                    location=f"{self.rel}:{node.lineno}",
-                    editorial_rules=self.editorial_rules,
-                )
+            self._audit_chapter_text_value(node.value, node.lineno)
+
+    def visit_JoinedStr(self, node: ast.JoinedStr) -> None:
+        if self.is_chapter:
+            raw_literals = "".join(
+                part.value
+                for part in node.values
+                if isinstance(part, ast.Constant) and isinstance(part.value, str)
             )
-            if _has_unbalanced_bidi(val):
+            if raw_literals:
+                self._audit_chapter_text_value(raw_literals, node.lineno)
+            reconstructed = _reconstruct_fstring_for_bidi_audit(node)
+            if _INVERTED_PCT_RANGE_RE.search(reconstructed) and not _INVERTED_PCT_RANGE_RE.search(raw_literals):
                 self.bidi_numeral_violations.append(
-                    f"{self.rel}:{node.lineno}: unbalanced BiDi isolate/override control characters"
+                    f"{self.rel}:{node.lineno}: inverted compound percentage range (%B-%A) forbidden (use ar_numeric_expr) in {reconstructed[:48]!r}"
                 )
-            if _INVERTED_PCT_RANGE_RE.search(val):
+            if _BROKEN_LEADING_PCT_RE.search(reconstructed) and not _BROKEN_LEADING_PCT_RE.search(raw_literals):
                 self.bidi_numeral_violations.append(
-                    f"{self.rel}:{node.lineno}: inverted compound percentage range (%B-%A) forbidden (use ar_numeric_expr) in {val[:48]!r}"
+                    f"{self.rel}:{node.lineno}: broken numeric percentage unit (use '88%' not '%88') in {reconstructed[:48]!r}"
                 )
-            if _BROKEN_PCT_QUESTION_RE.search(val):
-                self.bidi_numeral_violations.append(
-                    f"{self.rel}:{node.lineno}: broken '% ؟' placeholder token forbidden in {val[:48]!r}"
-                )
-            if _BROKEN_LEADING_PCT_RE.search(val):
-                self.bidi_numeral_violations.append(
-                    f"{self.rel}:{node.lineno}: broken numeric percentage unit (use '88%' not '%88') in {val[:48]!r}"
-                )
-            if _REVERSED_ARABIC_DATE_RE.search(val):
-                self.bidi_numeral_violations.append(
-                    f"{self.rel}:{node.lineno}: un-isolated reversed numeric date in Arabic copy ({val[:48]!r})"
-                )
-            if _EASTERN_ARABIC_DIGITS_RE.search(val):
-                kind = (
-                    "mixed Eastern/Western numerals"
-                    if _WESTERN_ASCII_DIGITS_RE.search(val)
-                    else "non-unified Eastern Arabic numerals (use Western 0-9)"
-                )
-                self.bidi_numeral_violations.append(f"{self.rel}:{node.lineno}: {kind} in {val[:48]!r}")
-            if (
-                "\n" not in val
-                and len(val) > 120
-                and any("\u0600" <= ch <= "\u06ff" for ch in val)
-            ):
-                self.layout_icon_violations.append(
-                    f"{self.rel}:{node.lineno}: unwrapped single-line Arabic copy ({len(val)} chars > 120; wrap or split lines)"
-                )
+            for part in node.values:
+                if isinstance(part, ast.FormattedValue):
+                    self.visit(part.value)
+                    if part.format_spec is not None:
+                        self.visit(part.format_spec)
+        else:
+            self.generic_visit(node)
 
 
 def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
@@ -4615,9 +4643,26 @@ def check_core_and_smoke(
         except Exception as exc:
             errors.append(f"import {mod_name}: {exc}")
 
+    env_info = _detect_headless_environment()
+    missing_bins = tuple(env_info.get("missing_binaries") or ())
+    env_skipped = False
+    skipped_count = 0
+
     mastering = check_media_mastering_readiness()
     if not mastering["ok"]:
-        errors.append(f"media mastering readiness: {mastering['detail']}")
+        mastering_errors = list(mastering.get("errors") or [])
+        if missing_bins and mastering_errors:
+            non_binary_errors = [
+                e for e in mastering_errors
+                if not any(str(e).startswith(f"{b} ") for b in missing_bins)
+            ]
+            if non_binary_errors:
+                errors.append(f"media mastering readiness: {'; '.join(non_binary_errors)}")
+            else:
+                env_skipped = True
+                skipped_count = len(missing_bins)
+        else:
+            errors.append(f"media mastering readiness: {mastering['detail']}")
 
     smoke_targets = []
     try:
@@ -4649,19 +4694,25 @@ def check_core_and_smoke(
             if smoke_targets
             else "0 modified shots (unmodified shots skipped)"
         )
-        detail = (
-            f"{len(CORE_MODULES)} core modules + FFmpeg -14 LUFS mastering ready; "
-            f"smoke policy ok ({smoke_note})"
+        mastering_note = (
+            f"FFmpeg/ffprobe skipped in headless env (missing: {', '.join(missing_bins)})"
+            if env_skipped
+            else "FFmpeg -14 LUFS mastering ready"
         )
+        detail = f"{len(CORE_MODULES)} core modules + {mastering_note}; smoke policy ok ({smoke_note})"
     else:
         detail = "; ".join(errors)
-    return {
+    res = {
         "name": "core_and_smoke",
         "ok": ok,
         "detail": detail,
         "smoke_targets": [t[1] for t in smoke_targets],
         "mastering_ready": mastering["ok"],
     }
+    if env_skipped:
+        res["environment_skipped"] = True
+        res["skipped_count"] = skipped_count
+    return res
 
 
 def _detect_headless_environment() -> dict[str, object]:
@@ -5170,13 +5221,10 @@ def audit_clips_directory(
     dir_exists = clips_dir.is_dir()
     pngs = sorted(clips_dir.glob("*.png")) if dir_exists else []
 
-    non_hd = []
-    flat_bg_files = []
-    missing_cicp_files = []
-    violations = []
-    visual_qc_violations = []
-    covered_scenes = set()
-    extra_files = []
+    non_hd, flat_bg_files, missing_cicp_files = [], [], []
+    violations, visual_qc_violations, extra_files = [], [], []
+    covered_scenes: set[str] = set()
+    logo_palettes: dict[str, dict | None] = {}
 
     logo_ref_path = root / "assets" / "brand" / "logo_nobg.png"
     eff_check_logo_palette = (
@@ -5226,9 +5274,7 @@ def audit_clips_directory(
             w, h = rec["width"], rec["height"]
             if (w, h) != (exp_w, exp_h):
                 non_hd.append({"file": p.name, "width": w, "height": h})
-                violations.append(
-                    f"{p.name}: clip dimensions {w}x{h} != expected HD {exp_w}x{exp_h}"
-                )
+                violations.append(f"{p.name}: clip dimensions {w}x{h} != expected HD {exp_w}x{exp_h}")
             elif check_flat_background:
                 grad = rec["margin_gradient"]
                 if grad is not None and grad < CLIP_FLAT_BG_MIN_GRADIENT:
@@ -5246,10 +5292,11 @@ def audit_clips_directory(
                 )
             if include_visual_qc and rec["visual_qc"] is not None:
                 visual_qc_violations.extend(rec["visual_qc"]["violations"])
+                if eff_check_logo_palette:
+                    logo_palettes[p.name] = rec["visual_qc"].get("logo_palette")
 
     missing_scenes = [s for s in declared_scenes if s not in covered_scenes]
-    declared_count = len(declared_scenes)
-    covered_count = len(covered_scenes)
+    declared_count, covered_count = len(declared_scenes), len(covered_scenes)
     coverage_ratio = round(covered_count / declared_count, 4) if declared_count > 0 else 1.0
     coverage_pct = round(100.0 * covered_count / declared_count, 2) if declared_count > 0 else 100.0
 
@@ -5261,11 +5308,7 @@ def audit_clips_directory(
             f"— missing {len(missing_scenes)} scene(s): {sample}{suffix}"
         )
 
-    if not pngs and not require_exists and not violations:
-        status = "SKIPPED_MISSING"
-    else:
-        status = "PASS" if not violations else "FAIL"
-
+    status = "SKIPPED_MISSING" if (not pngs and not require_exists and not violations) else ("PASS" if not violations else "FAIL")
     result = {
         "ok": not violations,
         "status": status,
@@ -5289,6 +5332,7 @@ def audit_clips_directory(
             "ok": not visual_qc_violations,
             "checked": len(pngs),
             "violations": visual_qc_violations,
+            "logo_palettes": logo_palettes,
         }
     return result
 
@@ -6136,20 +6180,38 @@ _NON_RENDER_COMPONENT_FILES = frozenset({"__init__.py", "sync.py", "cues.py"})
 _ADVISORY_COMPONENT_FILES = frozenset({"arabic.py", "layout.py", "plates.py", "realmedia.py"})
 
 
-def _freshness_split_chapter_ast(src_text: str) -> tuple[dict[str, str], str] | None:
-    """Split a chapter Python module into `{ClassName: ast_dump}` and module-level non-import AST dump."""
+def _freshness_index_chapter_tree(tree: ast.AST) -> dict:
+    """Index a chapter AST into `{ClassName: ast.ClassDef}` and module-level statements with lazy dump caches."""
+    class_nodes: dict[str, ast.ClassDef] = {}
+    mod_nodes: list[ast.stmt] = []
+    for stmt in getattr(tree, "body", ()):
+        if isinstance(stmt, ast.ClassDef):
+            class_nodes[stmt.name] = stmt
+        elif not isinstance(stmt, (ast.Import, ast.ImportFrom)):
+            mod_nodes.append(stmt)
+    return {"class_nodes": class_nodes, "mod_nodes": mod_nodes, "class_dumps": {}, "mod_dump": None}
+
+
+def _freshness_lazy_class_and_mod_dump(entry: dict, shot_name: str) -> tuple[str, str] | None:
+    """Lazily compute and cache `ast.dump` for `shot_name` and module-level statements only when queried."""
+    cls_node = entry["class_nodes"].get(shot_name)
+    if cls_node is None:
+        return None
+    cls_dumps = entry["class_dumps"]
+    if shot_name not in cls_dumps:
+        cls_dumps[shot_name] = ast.dump(cls_node, include_attributes=False)
+    if entry["mod_dump"] is None:
+        entry["mod_dump"] = "\n".join(ast.dump(n, include_attributes=False) for n in entry["mod_nodes"])
+    return cls_dumps[shot_name], entry["mod_dump"]
+
+
+def _freshness_split_chapter_ast(src_text: str) -> dict | None:
+    """Parse chapter source into a lazy AST index so only queried shot classes are dumped."""
     try:
         tree = ast.parse(src_text)
     except SyntaxError:
         return None
-    classes: dict[str, str] = {}
-    module_nodes: list[str] = []
-    for stmt in tree.body:
-        if isinstance(stmt, ast.ClassDef):
-            classes[stmt.name] = ast.dump(stmt, include_attributes=False)
-        elif not isinstance(stmt, (ast.Import, ast.ImportFrom)):
-            module_nodes.append(ast.dump(stmt, include_attributes=False))
-    return classes, "\n".join(module_nodes)
+    return _freshness_index_chapter_tree(tree)
 
 
 def _freshness_shot_class_unchanged(
@@ -6162,8 +6224,8 @@ def _freshness_shot_class_unchanged(
     use_git: bool,
     dirty_paths: set[str],
     clip_sha_cache: dict[str, str | None],
-    cur_ast_cache: dict[str, tuple[dict[str, str], str] | None],
-    hist_ast_cache: dict[tuple[str, str], tuple[dict[str, str], str] | None],
+    cur_ast_cache: dict[str, dict | None],
+    hist_ast_cache: dict[tuple[str, str], dict | None],
 ) -> bool:
     """Return True if `shot_name`'s AST and module-level code are unchanged since `clip_rel`'s last commit."""
     if not use_git or clip_rel in dirty_paths:
@@ -6186,11 +6248,11 @@ def _freshness_shot_class_unchanged(
         return False
     if own_rel not in cur_ast_cache:
         try:
-            cur_ast_cache[own_rel] = _freshness_split_chapter_ast(own_path.read_text(encoding="utf-8"))
-        except OSError:
+            cur_ast_cache[own_rel] = _freshness_index_chapter_tree(_parse_ast_cached(own_path, filename=own_rel))
+        except (OSError, SyntaxError):
             cur_ast_cache[own_rel] = None
     cur_parsed = cur_ast_cache[own_rel]
-    if cur_parsed is None or shot_name not in cur_parsed[0]:
+    if cur_parsed is None or shot_name not in cur_parsed["class_nodes"]:
         return False
     hkey = (clip_sha, own_rel)
     if hkey not in hist_ast_cache:
@@ -6205,9 +6267,11 @@ def _freshness_shot_class_unchanged(
         except Exception:
             hist_ast_cache[hkey] = None
     hist_parsed = hist_ast_cache[hkey]
-    if hist_parsed is None or shot_name not in hist_parsed[0]:
+    if hist_parsed is None or shot_name not in hist_parsed["class_nodes"]:
         return False
-    return cur_parsed[0][shot_name] == hist_parsed[0][shot_name] and cur_parsed[1] == hist_parsed[1]
+    cur_pair = _freshness_lazy_class_and_mod_dump(cur_parsed, shot_name)
+    hist_pair = _freshness_lazy_class_and_mod_dump(hist_parsed, shot_name)
+    return cur_pair is not None and hist_pair is not None and cur_pair == hist_pair
 
 
 def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: list[Path], rel_posix):
@@ -6225,6 +6289,7 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
     chapters_dir = ep_dir / "chapters"
     comp_dir = root / "components"
     brand_dir = root / "assets" / "brand"
+    emblems_dir = root / "assets" / "emblems"
     people_dir = root / "assets" / "people"
     media_manifest = root / "assets" / "media_manifest.json"
     chapter_helpers = chapters_dir / "_helpers.py"
@@ -6252,6 +6317,10 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
         blp = brand_dir / brand_logo_name
         if blp.is_file():
             strict_global_files.append(blp)
+    if emblems_dir.is_dir():
+        for ef in sorted(emblems_dir.rglob("*")):
+            if ef.is_file() and not ef.name.startswith("."):
+                strict_global_files.append(ef)
     if people_dir.is_dir():
         for pf in sorted(people_dir.rglob("*")):
             if pf.is_file() and not pf.name.startswith("."):
@@ -6265,7 +6334,17 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
     if episode_facts.is_file():
         strict_global_files.append(episode_facts)
 
-    git_targets = [clips_dir, chapters_dir, comp_dir, brand_dir, people_dir, media_manifest, episode_config, episode_facts]
+    git_targets = [
+        clips_dir,
+        chapters_dir,
+        comp_dir,
+        brand_dir,
+        emblems_dir,
+        people_dir,
+        media_manifest,
+        episode_config,
+        episode_facts,
+    ]
     git_batch = _git_batch_commit_timestamps(git_targets, root)
     git_ts_map = git_batch[0] if git_batch is not None else None
     git_sha_map = git_batch[1] if git_batch is not None else {}
@@ -6344,6 +6423,7 @@ def _freshness_evaluate_single_clip(
     cur_ast_cache: dict,
     hist_ast_cache: dict,
     clip_sha_cache: dict,
+    precomputed_logo_palettes: dict | None = None,
 ) -> tuple[str, list[str]] | None:
     """Evaluate freshness, strict dependency timestamps, logo palette drift, and advisory notices for one clip."""
     clip_ts, _clip_from_git = deps["effective_ts"](png)
@@ -6390,15 +6470,22 @@ def _freshness_evaluate_single_clip(
             reasons.append(f"{dep_rel} {kind} is newer than {png.name} by {int(delta)}s")
 
     if check_palette_ref is not None:
-        try:
-            with safe_open_image(png) as clip_im:
-                pal = _evaluate_top_left_logo_palette(clip_im, logo_reference_path=check_palette_ref)
+        if precomputed_logo_palettes is not None and png.name in precomputed_logo_palettes:
+            pal = precomputed_logo_palettes[png.name]
             if pal is not None and not pal["ok"]:
                 reasons.append(
                     f"top-left logo palette drift vs assets/brand/logo_nobg.png ({'; '.join(pal['reasons'])})"
                 )
-        except Exception:
-            pass
+        else:
+            try:
+                with safe_open_image(png) as clip_im:
+                    pal = _evaluate_top_left_logo_palette(clip_im, logo_reference_path=check_palette_ref)
+                if pal is not None and not pal["ok"]:
+                    reasons.append(
+                        f"top-left logo palette drift vs assets/brand/logo_nobg.png ({'; '.join(pal['reasons'])})"
+                    )
+            except Exception:
+                pass
 
     for adv_rel, adv_ts, adv_git in deps["advisory_comp_ts"]:
         if (adv_ts - clip_ts) > slack:
@@ -6415,6 +6502,7 @@ def check_clip_freshness(
     repo_root=REPO_ROOT,
     strict=True,
     mtime_slack_s=60.0,
+    precomputed_logo_palettes=None,
 ):
     """Per-clip / per-chapter freshness gate comparing EACH rendered clip PNG individually
     against its owning `chapters/shotsXX_*.py` module and truly global visual/rendering
@@ -6472,8 +6560,8 @@ def check_clip_freshness(
     stale_shot_names: list[str] = []
     seen_shots: set[str] = set()
     advisory_newer_counts: dict[str, tuple[int, str]] = {}
-    cur_ast_cache: dict[str, tuple[dict[str, str], str] | None] = {}
-    hist_ast_cache: dict[tuple[str, str], tuple[dict[str, str], str] | None] = {}
+    cur_ast_cache: dict[str, dict | None] = {}
+    hist_ast_cache: dict[tuple[str, str], dict | None] = {}
     clip_sha_cache: dict[str, str | None] = dict(deps.get("git_sha_map") or {})
 
     for png in pngs:
@@ -6488,6 +6576,7 @@ def check_clip_freshness(
             cur_ast_cache=cur_ast_cache,
             hist_ast_cache=hist_ast_cache,
             clip_sha_cache=clip_sha_cache,
+            precomputed_logo_palettes=precomputed_logo_palettes,
         )
         if evaluated is None:
             continue
@@ -6686,7 +6775,6 @@ def _validate_manifest_entry_sha256_and_disk_ocr(
 ):
     """Validate content_sha256 digest format, on-disk hash match, and optional OCR/watermark screening."""
     import hashlib
-
     sha_raw = entry.get("content_sha256")
     sha_str = str(sha_raw).strip().lower() if sha_raw is not None else ""
     if sha_raw is not None and not re.fullmatch(r"[0-9a-f]{64}", sha_str):
@@ -6720,6 +6808,16 @@ def _validate_manifest_entry_sha256_and_disk_ocr(
                                 f"{label}: on-disk OCR/watermark screening failed "
                                 f"(flags={ocr_res.get('flags')!r})"
                             )
+                    except (ImportError, ModuleNotFoundError) as exc:
+                        is_missing_pil = (
+                            getattr(exc, "name", "") == "PIL"
+                            or "PIL" in str(exc)
+                            or importlib.util.find_spec("PIL") is None
+                        )
+                        if not is_missing_pil:
+                            violations.append(
+                                f"{label}: on-disk OCR/watermark screening error ({type(exc).__name__}: {exc})"
+                            )
                     except Exception as exc:
                         is_tiny_stub = (
                             type(exc).__name__ == "UnidentifiedImageError"
@@ -6730,7 +6828,6 @@ def _validate_manifest_entry_sha256_and_disk_ocr(
                                 f"{label}: on-disk OCR/watermark screening error ({type(exc).__name__}: {exc})"
                             )
                 break
-
 
 def _validate_manifest_entry_subject_and_geo_coherence(entry, label, violations):
     """Enforce subject & geographic coherence guards on a manifest entry."""
@@ -6772,6 +6869,57 @@ def _validate_manifest_entry_subject_and_geo_coherence(entry, label, violations)
         violations.append(
             f"{label}: foreign city/landmark mismatch ({sorted(foreign_hits)[0]!r}) on Iraqi/MENA scene"
         )
+
+def _validate_manifest_entry_editorial_and_coherence(
+    entry,
+    label,
+    *,
+    editorial_fields,
+    editorial_denylist_substrings,
+    editorial_denylist_regexes,
+    violations,
+):
+    """Validate Arabic spelling, editorial denylist, and subject/geographic coherence for a manifest entry."""
+    forbidden_google_ar = "\u063a\u0648\u063a\u0644"
+    for k, v in entry.items():
+        if isinstance(v, str) and forbidden_google_ar in v:
+            violations.append(
+                f"{label}: forbidden Arabic spelling in metadata field {k!r} (use كوكل)"
+            )
+        elif isinstance(v, list):
+            for item in v:
+                if isinstance(item, str) and forbidden_google_ar in item:
+                    violations.append(
+                        f"{label}: forbidden Arabic spelling in metadata field {k!r} (use كوكل)"
+                    )
+                    break
+
+    editorial_parts = [
+        str(entry[fk]).strip()
+        for fk in editorial_fields
+        if isinstance(entry.get(fk), str) and str(entry[fk]).strip()
+    ]
+    if editorial_parts:
+        from urllib.parse import unquote
+
+        editorial_text = unquote(" ".join(editorial_parts))
+        editorial_lower = editorial_text.lower()
+        editorial_norm = re.sub(r"[_/\\|-]+", " ", editorial_lower)
+        for sub in editorial_denylist_substrings:
+            if sub in editorial_lower or sub in editorial_norm:
+                violations.append(
+                    f"{label}: editorial denylist term {sub!r} matched in manifest metadata"
+                )
+                break
+        for rx in editorial_denylist_regexes:
+            m = rx.search(editorial_norm)
+            if m:
+                violations.append(
+                    f"{label}: editorial denylist pattern matched {m.group(0)!r} in manifest metadata"
+                )
+                break
+
+    _validate_manifest_entry_subject_and_geo_coherence(entry, label, violations)
 
 
 def _validate_manifest_entry_provenance_and_editorial(
@@ -6831,51 +6979,17 @@ def _validate_manifest_entry_provenance_and_editorial(
         screen_image_fn=screen_image_fn,
         violations=violations,
     )
-
     subj_raw = entry.get("subject_tag")
     if require_provenance and (not isinstance(subj_raw, str) or not subj_raw.strip()):
         violations.append(f"{label}: missing required non-empty subject_tag metadata")
-
-    forbidden_google_ar = "\u063a\u0648\u063a\u0644"
-    for k, v in entry.items():
-        if isinstance(v, str) and forbidden_google_ar in v:
-            violations.append(
-                f"{label}: forbidden Arabic spelling in metadata field {k!r} (use كوكل)"
-            )
-        elif isinstance(v, list):
-            for item in v:
-                if isinstance(item, str) and forbidden_google_ar in item:
-                    violations.append(
-                        f"{label}: forbidden Arabic spelling in metadata field {k!r} (use كوكل)"
-                    )
-                    break
-
-    editorial_parts = [
-        str(entry[fk]).strip()
-        for fk in editorial_fields
-        if isinstance(entry.get(fk), str) and str(entry[fk]).strip()
-    ]
-    if editorial_parts:
-        from urllib.parse import unquote
-
-        editorial_text = unquote(" ".join(editorial_parts))
-        editorial_lower = editorial_text.lower()
-        editorial_norm = re.sub(r"[_/\\|-]+", " ", editorial_lower)
-        for sub in editorial_denylist_substrings:
-            if sub in editorial_lower or sub in editorial_norm:
-                violations.append(
-                    f"{label}: editorial denylist term {sub!r} matched in manifest metadata"
-                )
-                break
-        for rx in editorial_denylist_regexes:
-            m = rx.search(editorial_norm)
-            if m:
-                violations.append(
-                    f"{label}: editorial denylist pattern matched {m.group(0)!r} in manifest metadata"
-                )
-                break
-
-    _validate_manifest_entry_subject_and_geo_coherence(entry, label, violations)
+    _validate_manifest_entry_editorial_and_coherence(
+        entry,
+        label,
+        editorial_fields=editorial_fields,
+        editorial_denylist_substrings=editorial_denylist_substrings,
+        editorial_denylist_regexes=editorial_denylist_regexes,
+        violations=violations,
+    )
 
 
 def _check_portrait_registry_files(root, episode, violations):
@@ -9363,7 +9477,12 @@ def check_live_delivery_readiness(
     freshness_res = (
         dict(precomputed_freshness_audit)
         if precomputed_freshness_audit is not None
-        else check_clip_freshness(episode_dir=ep_dir, repo_root=root, strict=True)
+        else check_clip_freshness(
+            episode_dir=ep_dir,
+            repo_root=root,
+            strict=True,
+            precomputed_logo_palettes=(vis_qc_res.get("logo_palettes") if isinstance(vis_qc_res, dict) else None),
+        )
     )
     diversity_res = _audit_shot_photo_diversity_gate(ep_dir.name, root)
 
@@ -9504,9 +9623,28 @@ def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT, check_fresh
     vis_audit = clips_audit.get("visual_qc") or {"ok": True, "violations": []}
     if not vis_audit.get("ok"):
         violations.extend(vis_audit.get("violations") or ["visual QC failed"])
-    freshness_audit = check_clip_freshness(episode_dir=ep_dir, repo_root=root, strict=True)
-    if check_freshness and not freshness_audit.get("ok"):
-        violations.extend(freshness_audit.get("violations") or ["clip freshness check failed"])
+    if check_freshness:
+        freshness_audit = check_clip_freshness(
+            episode_dir=ep_dir,
+            repo_root=root,
+            strict=True,
+            precomputed_logo_palettes=(vis_audit.get("logo_palettes") if isinstance(vis_audit, dict) else None),
+        )
+        if not freshness_audit.get("ok"):
+            violations.extend(freshness_audit.get("violations") or ["clip freshness check failed"])
+    else:
+        freshness_audit = {
+            "ok": True,
+            "status": "SKIPPED_DISABLED",
+            "checked_clips": 0,
+            "stale_clips": [],
+            "stale_shots": [],
+            "stale_shot_names": [],
+            "stale_files": [],
+            "rerender_cmd": "",
+            "warnings": [],
+            "violations": [],
+        }
 
     thumb_manifest = ep_dir / "thumbnails" / "manifest.json"
     cover_count = 0
@@ -9882,7 +10020,12 @@ def _run_qc_subcommands(args, ep_dir):
             clips_audit["violations"].extend(vis_audit.get("violations") or [])
             clips_audit["ok"] = False
             clips_audit["status"] = "FAIL"
-        freshness_audit = check_clip_freshness(episode_dir=ep_dir, repo_root=REPO_ROOT, strict=True)
+        freshness_audit = check_clip_freshness(
+            episode_dir=ep_dir,
+            repo_root=REPO_ROOT,
+            strict=True,
+            precomputed_logo_palettes=(vis_audit.get("logo_palettes") if isinstance(vis_audit, dict) else None),
+        )
         clips_audit["freshness"] = freshness_audit
         if not freshness_audit.get("ok"):
             clips_audit["violations"].extend(freshness_audit.get("violations") or [])

@@ -149,6 +149,7 @@ STRUCTURAL_VIOLATION_KINDS = frozenset({
     "text_element_collision",
     "caption_zone_collision",
     "logo_clearance_collision",
+    "lint_error",
 })
 
 # Safe cinematic bounds for 3D camera focus pushes (prevents clipping & inverted poles)
@@ -685,7 +686,20 @@ class FrameLinter:
                 return
             try:
                 left, right, bottom, top = _bbox(mob)
-            except Exception:
+            except Exception as exc:
+                flagged_ids.add(id(mob))
+                label = _describe_mobject(mob)
+                violation = {
+                    "kind": "lint_error",
+                    "severity": "error",
+                    "time": now,
+                    "mobject": type(mob).__name__,
+                    "label": str(label),
+                    "detail": f"Unexpected bounds inspection error on {label!r}: {type(exc).__name__}: {exc}",
+                }
+                violations.append(violation)
+                self._layout_violations.append(violation)
+                logger.warning("[layout-lint] lint_error: %s at t=%.3fs", violation["detail"], now)
                 return
             if left < x0 - 1e-3 or right > x1 + 1e-3 or bottom < y0 - 1e-3 or top > y1 + 1e-3:
                 flagged_ids.add(id(mob))
@@ -1216,7 +1230,13 @@ class FrameLinter:
                     s_area = max(0.0, (sr - sl) * (st - sb))
                     if s_area >= 0.04:
                         obs_boxes.append((s, s_root, s_anc, s_in_group, sl, sr, sb, st, s_area))
-                except Exception:
+                except Exception as exc:
+                    record(
+                        "lint_error",
+                        s,
+                        _describe_mobject(s),
+                        f"Unexpected obstacle bounds error: {type(exc).__name__}: {exc}",
+                    )
                     continue
 
             contain_tol = 0.02
@@ -1278,7 +1298,13 @@ class FrameLinter:
                     i_area = max(0.0, (ir - il) * (it - ib))
                     if i_area >= 0.04:
                         img_boxes.append((img_m, img_root, img_anc, il, ir, ib, it, i_area))
-                except Exception:
+                except Exception as exc:
+                    record(
+                        "lint_error",
+                        img_m,
+                        _describe_mobject(img_m),
+                        f"Unexpected foreground image bounds error: {type(exc).__name__}: {exc}",
+                    )
                     continue
             for idx_a in range(len(img_boxes)):
                 ma, ra, anca, al, ar_, ab, at, area_a = img_boxes[idx_a]
@@ -1323,7 +1349,13 @@ class FrameLinter:
         for lm, _l_root, l_anc in foreground_lines:
             try:
                 ll, lr, lb, lt = _bbox(lm)
-            except Exception:
+            except Exception as exc:
+                record(
+                    "lint_error",
+                    lm,
+                    _describe_mobject(lm),
+                    f"Unexpected foreground line bounds error: {type(exc).__name__}: {exc}",
+                )
                 continue
             l_name = type(lm).__name__
             l_z = getattr(lm, "z_index", 0)
@@ -1391,8 +1423,14 @@ class FrameLinter:
         for ic_mob in foreground_icons:
             try:
                 members = ic_mob.family_members_with_points()
-            except Exception:
-                members = []
+            except Exception as exc:
+                record(
+                    "lint_error",
+                    ic_mob,
+                    _describe_mobject(ic_mob),
+                    f"Unexpected icon family inspection error: {type(exc).__name__}: {exc}",
+                )
+                continue
             if not members:
                 continue
             visible_hexes = []
@@ -1404,7 +1442,13 @@ class FrameLinter:
                     col_hex = _to_hex(leaf.get_fill_color())
                     if col_hex:
                         visible_hexes.append((col_hex, op))
-                except Exception:
+                except Exception as exc:
+                    record(
+                        "lint_error",
+                        leaf,
+                        _describe_mobject(ic_mob),
+                        f"Unexpected icon leaf color inspection error: {type(exc).__name__}: {exc}",
+                    )
                     continue
             if not visible_hexes:
                 continue
@@ -1412,7 +1456,13 @@ class FrameLinter:
                 il, ir, ib, it = _bbox(ic_mob)
                 icx, icy = (il + ir) / 2.0, (ib + it) / 2.0
                 ic_bg, _ = _effective_bg_from_cache(icx, icy, base_bg, shape_cache, exclude=ic_mob)
-            except Exception:
+            except Exception as exc:
+                record(
+                    "lint_error",
+                    ic_mob,
+                    _describe_mobject(ic_mob),
+                    f"Unexpected icon background lookup error: {type(exc).__name__}: {exc}",
+                )
                 ic_bg = base_bg
             max_ratio = max(
                 contrast_ratio(_blend_hex(ch, ic_bg, op) if op < 1.0 else ch, ic_bg)
@@ -1473,24 +1523,6 @@ class FrameLinter:
         raw_bg = getattr(getattr(self, "camera", None), "background_color", C.BG)
         base_bg = _to_hex(raw_bg) or C.BG
 
-        photo_cache: list[tuple] = []
-        if check_contrast and targets["photo_plates"]:
-            for plate in targets["photo_plates"]:
-                try:
-                    photo_cache.append((plate, _bbox(plate)))
-                except Exception:
-                    continue
-        shape_cache = _precompute_shape_cache(targets["shapes"]) if (check_contrast and targets["shapes"]) else []
-        text_bbox_cache: dict[int, tuple[float, float, float, float]] = {}
-
-        def _cached_text_bbox(mob):
-            key = id(mob)
-            hit = text_bbox_cache.get(key)
-            if hit is None:
-                hit = _bbox(mob)
-                text_bbox_cache[key] = hit
-            return hit
-
         def _record(kind, mob, label, detail, **extra):
             v = {
                 "kind": kind,
@@ -1504,6 +1536,30 @@ class FrameLinter:
             violations.append(v)
             self._layout_violations.append(v)
             logger.warning("[layout-lint] %s: %s at t=%.3fs", kind, detail, now)
+
+        photo_cache: list[tuple] = []
+        if check_contrast and targets["photo_plates"]:
+            for plate in targets["photo_plates"]:
+                try:
+                    photo_cache.append((plate, _bbox(plate)))
+                except Exception as exc:
+                    _record(
+                        "lint_error",
+                        plate,
+                        _describe_mobject(plate),
+                        f"Unexpected photo plate bounds error: {type(exc).__name__}: {exc}",
+                    )
+                    continue
+        shape_cache = _precompute_shape_cache(targets["shapes"]) if (check_contrast and targets["shapes"]) else []
+        text_bbox_cache: dict[int, tuple[float, float, float, float]] = {}
+
+        def _cached_text_bbox(mob):
+            key = id(mob)
+            hit = text_bbox_cache.get(key)
+            if hit is None:
+                hit = _bbox(mob)
+                text_bbox_cache[key] = hit
+            return hit
 
         text_root_by_id = {id(m): root_id for m, root_id, _anc in targets["text_records"]}
         caption_flagged_roots = self._lint_text_mobjects(
@@ -1546,7 +1602,13 @@ class FrameLinter:
                 area = max(0.0, (r - l) * (tp - b))
                 if area > 1e-6:
                     text_boxes.append((m, root_id, ancestors, l, r, b, tp, area))
-            except Exception:
+            except Exception as exc:
+                _record(
+                    "lint_error",
+                    m,
+                    _describe_mobject(m),
+                    f"Unexpected text bounds error: {type(exc).__name__}: {exc}",
+                )
                 continue
 
         if check_overlap and len(text_boxes) > 1:

@@ -14,11 +14,15 @@ import argparse
 import json
 import os
 import shutil
+import site
 import struct
 import subprocess
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
+
+if __package__ in (None, ""):
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 try:
     from pipeline.captions import parse_subtitle_end_seconds as parse_subtitle_end_seconds

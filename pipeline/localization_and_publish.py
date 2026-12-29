@@ -27,7 +27,11 @@ from collections.abc import Mapping, Sequence
 import json
 from pathlib import Path
 import re
+import site
 import subprocess
+
+if __package__ in (None, ""):
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 try:
     from pipeline.episode import (
