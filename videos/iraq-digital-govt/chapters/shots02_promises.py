@@ -128,244 +128,272 @@ def _badge_pill(text: str, accent: str, *, width: float = 3.20, height: float = 
 
 
 def _build_iraqpass_phone() -> VGroup:
-    """High-craft Manim smartphone mockup running the live IraqPass (`عراق باس`) mobile app.
+    """Realistic tall modern smartphone mockup (~1:2.05 aspect ratio) running IraqPass (`عراق باس`).
 
-    Designed with strict >=38pt Arabic typography inside the OLED screen plus
-    sleek titanium bezel, Dynamic Island, biometric ID card with live scan beam,
-    2x3 crisp SVG service tiles (جواز، بطاقة، ضرائب، فواتير، معاملات، مرور),
-    live progress bar, and missing-date status pill.
+    Built from the ground up with sleek flagship vertical proportions (2.48 x 5.08 chassis),
+    thin bezel OLED screen, Dynamic Island + signal/battery status chrome, animated biometric
+    digital ID card with live scan beam, crisp 2x2 service tiles, QR sync strip, and bottom
+    home indicator bar. Status callouts (such as `بلا موعد`) live strictly outside the phone.
     """
     teal_c = ui_color(TEAL, C.BG)
     gold_c = ui_color(GOLD, C.BG)
-    coral_c = ui_color(CORAL, C.BG)
+    sky_c = ui_color(SKY, C.BG)
 
-    # Outer glow halo + sleek metallic chassis (sized so 38pt text fits comfortably)
+    # Tall vertical flagship proportions: chassis 2.58 x 5.22 (~1:2.02, slender modern phone)
     glow = RoundedRectangle(
-        corner_radius=0.44,
-        width=4.16,
-        height=4.74,
+        corner_radius=0.42,
+        width=2.76,
+        height=5.38,
         fill_color=teal_c,
         fill_opacity=0.07,
         stroke_color=teal_c,
-        stroke_width=1.8,
-        stroke_opacity=0.42,
+        stroke_width=1.6,
+        stroke_opacity=0.40,
     )
     chassis = RoundedRectangle(
         corner_radius=0.36,
-        width=3.98,
-        height=4.58,
-        fill_color="#121626",
-        fill_opacity=0.98,
-        stroke_color="#6474A3",
-        stroke_width=3.2,
+        width=2.58,
+        height=5.22,
+        fill_color="#111626",
+        fill_opacity=0.99,
+        stroke_color="#6E80B2",
+        stroke_width=3.0,
     )
     chassis.align_to(glow, ORIGIN)
 
-    # Inner OLED screen
+    # Thin-bezel OLED display
     screen = RoundedRectangle(
-        corner_radius=0.26,
-        width=3.74,
-        height=4.34,
-        fill_color="#0D0822",
-        fill_opacity=0.98,
+        corner_radius=0.28,
+        width=2.38,
+        height=5.02,
+        fill_color="#0B071E",
+        fill_opacity=0.99,
         stroke_color=teal_c,
-        stroke_width=1.5,
-        stroke_opacity=0.62,
+        stroke_width=1.4,
+        stroke_opacity=0.58,
     )
     screen.align_to(chassis, ORIGIN)
 
-    # Dynamic Island camera notch + signal/battery status chrome
+    # Top status bar: Dynamic Island + signal bars + battery icon
     notch = RoundedRectangle(
-        corner_radius=0.08,
-        width=0.92,
-        height=0.16,
-        fill_color="#05050A",
+        corner_radius=0.07,
+        width=0.70,
+        height=0.14,
+        fill_color="#04040A",
         fill_opacity=1.0,
         stroke_color="#343E5E",
         stroke_width=1.0,
     )
-    cam_lens = Dot(radius=0.036, color="#4A8FE7", fill_opacity=0.90)
-    cam_lens.align_to(notch, RIGHT).next_to(notch.get_right(), LEFT, buff=0.09)
+    cam_lens = Dot(radius=0.032, color="#4A8FE7", fill_opacity=0.92)
+    cam_lens.align_to(notch, RIGHT).next_to(notch.get_right(), LEFT, buff=0.08)
     island = VGroup(notch, cam_lens)
     island.align_to(screen, UP).next_to(screen.get_top(), DOWN, buff=0.10)
 
     sig_bars = VGroup(
-        Rectangle(width=0.05, height=0.06, fill_color=C.CREAM, fill_opacity=0.85, stroke_width=0),
-        Rectangle(width=0.05, height=0.09, fill_color=C.CREAM, fill_opacity=0.85, stroke_width=0),
-        Rectangle(width=0.05, height=0.13, fill_color=teal_c, fill_opacity=0.95, stroke_width=0),
-    ).arrange(RIGHT, buff=0.03, aligned_edge=DOWN)
-    sig_bars.next_to(island, LEFT, buff=0.68)
+        Rectangle(width=0.04, height=0.05, fill_color=C.CREAM, fill_opacity=0.85, stroke_width=0),
+        Rectangle(width=0.04, height=0.08, fill_color=C.CREAM, fill_opacity=0.85, stroke_width=0),
+        Rectangle(width=0.04, height=0.11, fill_color=teal_c, fill_opacity=0.95, stroke_width=0),
+    ).arrange(RIGHT, buff=0.025, aligned_edge=DOWN)
+    sig_bars.next_to(island, LEFT, buff=0.38).match_y(island)
 
-    batt = RoundedRectangle(
-        corner_radius=0.03,
-        width=0.28,
-        height=0.12,
+    batt_body = RoundedRectangle(
+        corner_radius=0.025,
+        width=0.25,
+        height=0.11,
         fill_color=teal_c,
-        fill_opacity=0.85,
+        fill_opacity=0.88,
         stroke_color=C.CREAM,
-        stroke_width=1.0,
+        stroke_width=0.9,
     )
-    batt.next_to(island, RIGHT, buff=0.68)
+    batt_tip = Rectangle(width=0.025, height=0.055, fill_color=C.CREAM, fill_opacity=0.88, stroke_width=0)
+    batt_tip.next_to(batt_body, RIGHT, buff=0.01)
+    batt = VGroup(batt_body, batt_tip)
+    batt.next_to(island, RIGHT, buff=0.36).match_y(island)
 
-    # Digital ID Header Card inside the IraqPass app (generous horizontal padding so text never touches border)
+    # App header inside OLED screen (single-line >=38pt Arabic label + verified check icon)
+    inner_w = 2.10
+    app_title = _ch02_lbl("هوية", max_width=1.45, color=C.GOLD_LIGHT, size=38, alignment="RIGHT")
+    verified_ic = _ch02_icon("patch-check-fill", TEAL, height=0.38)
+    app_hdr_row = rtl_row(verified_ic, app_title, buff=0.14)
+    app_rule = Line(
+        LEFT * (inner_w * 0.46),
+        RIGHT * (inner_w * 0.46),
+        color=teal_c,
+        stroke_width=2.2,
+        stroke_opacity=0.75,
+    )
+    app_hdr = VGroup(app_hdr_row, app_rule).arrange(DOWN, buff=0.08)
+
+    # Biometric Digital ID / Passport verification card with live scan beam
     id_bg = RoundedRectangle(
-        corner_radius=0.16,
-        width=3.54,
-        height=0.96,
-        fill_color="#0D192E",
+        corner_radius=0.15,
+        width=inner_w,
+        height=1.34,
+        fill_color="#0D1B33",
         fill_opacity=0.96,
         stroke_color=teal_c,
-        stroke_width=2.0,
+        stroke_width=1.9,
     )
-    id_title = _ch02_lbl("عراق باس", max_width=2.60, color=C.GOLD_LIGHT, size=38, alignment="RIGHT")
-    id_icon = _ch02_icon("fingerprint", GOLD, height=max(0.42, min(0.50, float(id_title.height) * 1.15)))
-    id_row = rtl_row(id_icon, id_title, buff=0.14).align_to(id_bg, ORIGIN)
+    id_icon = _ch02_icon("fingerprint", GOLD, height=0.58)
+    id_bars = VGroup(
+        RoundedRectangle(corner_radius=0.025, width=1.34, height=0.07, fill_color=teal_c, fill_opacity=0.78, stroke_width=0),
+        RoundedRectangle(corner_radius=0.025, width=0.92, height=0.06, fill_color=gold_c, fill_opacity=0.68, stroke_width=0),
+    ).arrange(DOWN, buff=0.07)
+    id_inner = VGroup(id_icon, id_bars).arrange(DOWN, buff=0.14).align_to(id_bg, ORIGIN)
 
     scan_beam = Line(
-        id_bg.get_left(),
-        id_bg.get_right(),
+        id_bg.get_left() + RIGHT * 0.08,
+        id_bg.get_right() + LEFT * 0.08,
         color=teal_c,
-        stroke_width=3.2,
-        stroke_opacity=0.90,
+        stroke_width=3.0,
+        stroke_opacity=0.92,
     )
     scan_beam.align_to(id_bg, UP).next_to(id_bg.get_top(), DOWN, buff=0.14)
-    id_card = VGroup(id_bg, id_row, scan_beam)
+    id_card = VGroup(id_bg, id_inner, scan_beam)
 
-    # 2x3 Live Service Tiles Grid (crisp recognizable icons + glowing indicator bars)
+    # Clean 2x2 crisp SVG service tiles (proportioned for a slender smartphone screen)
     tile_specs = [
         ("passport", TEAL),
         ("person-vcard-fill", GOLD),
-        ("receipt", SKY),
-        ("credit-card-2-front-fill", TEAL),
-        ("file-earmark-text-fill", GOLD),
-        ("car-front-fill", SKY),
+        ("credit-card-2-front-fill", SKY),
+        ("file-earmark-text-fill", TEAL),
     ]
     tiles = []
     for ic_name, ic_col in tile_specs:
         t_col = ui_color(ic_col, C.BG)
         t_bg = RoundedRectangle(
             corner_radius=0.12,
-            width=1.02,
-            height=0.82,
-            fill_color="#1A1538",
+            width=0.99,
+            height=0.74,
+            fill_color="#181336",
             fill_opacity=0.96,
             stroke_color=t_col,
-            stroke_width=1.8,
+            stroke_width=1.7,
             stroke_opacity=0.82,
         )
-        t_ic = _ch02_icon(ic_name, ic_col, height=0.38)
+        t_ic = _ch02_icon(ic_name, ic_col, height=0.35)
         t_bar = RoundedRectangle(
-            corner_radius=0.03,
-            width=0.56,
-            height=0.065,
+            corner_radius=0.025,
+            width=0.50,
+            height=0.055,
             fill_color=t_col,
-            fill_opacity=0.75,
+            fill_opacity=0.76,
             stroke_width=0,
         )
-        t_inner = VGroup(t_ic, t_bar).arrange(DOWN, buff=0.10).align_to(t_bg, ORIGIN)
+        t_inner = VGroup(t_ic, t_bar).arrange(DOWN, buff=0.09).align_to(t_bg, ORIGIN)
         tiles.append(VGroup(t_bg, t_inner))
 
-    tiles_grid = VGroup(*tiles).arrange_in_grid(rows=2, cols=3, buff=0.12)
+    tiles_grid = VGroup(*tiles).arrange_in_grid(rows=2, cols=2, buff=0.12)
 
-    # Live sync progress bar inside the app
+    # Compact QR & live verification sync strip inside the app
+    qr_strip_bg = RoundedRectangle(
+        corner_radius=0.12,
+        width=inner_w,
+        height=0.58,
+        fill_color="#141030",
+        fill_opacity=0.96,
+        stroke_color=gold_c,
+        stroke_width=1.6,
+        stroke_opacity=0.80,
+    )
+    qr_ic = _ch02_icon("qr-code", GOLD, height=0.36)
     prog_track = RoundedRectangle(
-        corner_radius=0.05,
-        width=3.30,
-        height=0.13,
+        corner_radius=0.04,
+        width=1.30,
+        height=0.11,
         fill_color="#251F47",
         fill_opacity=0.95,
         stroke_width=0,
     )
     prog_fill = RoundedRectangle(
-        corner_radius=0.05,
-        width=2.05,
-        height=0.13,
+        corner_radius=0.04,
+        width=0.84,
+        height=0.11,
         fill_color=teal_c,
         fill_opacity=0.95,
         stroke_width=0,
     )
     prog_fill.align_to(prog_track, RIGHT).align_to(prog_track, UP)
-    progress_bar = VGroup(prog_track, prog_fill)
+    sync_dots = VGroup(
+        Dot(radius=0.032, color=teal_c),
+        Dot(radius=0.032, color=gold_c),
+        Dot(radius=0.032, color=sky_c),
+    ).arrange(RIGHT, buff=0.08)
+    sync_col = VGroup(VGroup(prog_track, prog_fill), sync_dots).arrange(DOWN, buff=0.09, aligned_edge=RIGHT)
+    qr_row = rtl_row(qr_ic, sync_col, buff=0.16).align_to(qr_strip_bg, ORIGIN)
+    qr_strip = VGroup(qr_strip_bg, qr_row)
 
-    # Missing-date status badge at bottom of screen (strict 38pt)
-    status_pill = _badge_pill("بلا موعد", CORAL, width=3.30, height=0.60, size=38)
+    # Stack app body cleanly between Dynamic Island and bottom home indicator
+    app_body = VGroup(app_hdr, id_card, tiles_grid, qr_strip).arrange(DOWN, buff=0.11)
+    app_body.next_to(island, DOWN, buff=0.13).match_x(screen)
 
-    # Home indicator pill
-    home_bar = RoundedRectangle(
-        corner_radius=0.03,
-        width=1.10,
-        height=0.06,
-        fill_color=C.CREAM,
-        fill_opacity=0.55,
+    # Realistic hardware side buttons aligned to the upper-middle biometric zone
+    power_btn = RoundedRectangle(
+        corner_radius=0.02,
+        width=0.045,
+        height=0.54,
+        fill_color="#6E80B2",
+        fill_opacity=0.92,
         stroke_width=0,
     )
+    power_btn.next_to(chassis, RIGHT, buff=0.0).match_y(id_card)
 
-    app_body = VGroup(id_card, tiles_grid, progress_bar, status_pill, home_bar).arrange(DOWN, buff=0.10)
-    app_body.next_to(island, DOWN, buff=0.12)
+    vol_btns = VGroup(
+        RoundedRectangle(corner_radius=0.015, width=0.045, height=0.20, fill_color="#6E80B2", fill_opacity=0.92, stroke_width=0),
+        RoundedRectangle(corner_radius=0.02, width=0.045, height=0.38, fill_color="#6E80B2", fill_opacity=0.92, stroke_width=0),
+        RoundedRectangle(corner_radius=0.02, width=0.045, height=0.38, fill_color="#6E80B2", fill_opacity=0.92, stroke_width=0),
+    ).arrange(DOWN, buff=0.10)
+    vol_btns.next_to(chassis, LEFT, buff=0.0).match_y(id_card)
 
-    # Hardware side buttons
-    btn_r = Rectangle(width=0.055, height=0.55, fill_color="#6474A3", fill_opacity=0.92, stroke_width=0)
-    btn_r.next_to(chassis, RIGHT, buff=0.0)
-    btn_l = VGroup(
-        Rectangle(width=0.055, height=0.34, fill_color="#6474A3", fill_opacity=0.92, stroke_width=0),
-        Rectangle(width=0.055, height=0.34, fill_color="#6474A3", fill_opacity=0.92, stroke_width=0),
-    ).arrange(DOWN, buff=0.14)
-    btn_l.next_to(chassis, LEFT, buff=0.0)
-
-    # Floating QR & warning icon chips beside the phone (icon-only micro-chrome = crisp & zero tiny text)
-    qr_bg = RoundedRectangle(
-        corner_radius=0.16,
-        width=1.18,
-        height=1.18,
-        fill_color="#161032",
-        fill_opacity=0.95,
-        stroke_color=gold_c,
-        stroke_width=2.2,
+    # Bottom home indicator gesture pill pinned near bottom edge of OLED screen
+    home_bar = RoundedRectangle(
+        corner_radius=0.03,
+        width=0.82,
+        height=0.055,
+        fill_color=C.CREAM,
+        fill_opacity=0.60,
+        stroke_width=0,
     )
-    qr_ic = _ch02_icon("qr-code", GOLD, height=0.62).align_to(qr_bg, ORIGIN)
-    qr_chip = VGroup(qr_bg, qr_ic)
+    home_bar.align_to(screen, DOWN).next_to(screen.get_bottom(), UP, buff=0.11).match_x(screen)
 
-    warn_bg = RoundedRectangle(
-        corner_radius=0.16,
-        width=1.18,
-        height=1.18,
-        fill_color="#2A1024",
-        fill_opacity=0.95,
-        stroke_color=coral_c,
-        stroke_width=2.2,
-    )
-    warn_ic = _ch02_icon("calendar-x-fill", CORAL, height=0.58).align_to(warn_bg, ORIGIN)
-    warn_chip = VGroup(warn_bg, warn_ic)
-
-    side_chips = VGroup(qr_chip, warn_chip).arrange(DOWN, buff=0.52)
-    chassis_plinth = Prism(dimensions=[3.90, 0.14, 0.24], fill_color=teal_c, fill_opacity=0.72, stroke_width=0)
-    chassis_plinth.set_shade_in_3d(False)
-    chassis_plinth.next_to(chassis, DOWN, buff=0.04)
-    phone_core = VGroup(glow, chassis, chassis_plinth, btn_r, btn_l, screen, island, sig_bars, batt, app_body)
-    showcase = rtl_row(phone_core, side_chips, buff=0.30)
-
-    conn1 = DashedLine(phone_core.get_left() + UP * 0.85, qr_chip.get_right(), color=gold_c, stroke_width=2.4, dash_length=0.10)
-    conn2 = DashedLine(phone_core.get_left() + DOWN * 0.85, warn_chip.get_right(), color=coral_c, stroke_width=2.4, dash_length=0.10)
-    full = VGroup(conn1, conn2, showcase)
-    full.phone_core = phone_core
+    full = VGroup(glow, chassis, power_btn, vol_btns, screen, island, sig_bars, batt, app_body, home_bar)
     full.glow = glow
     full.id_card = id_card
     full.id_bg = id_bg
     full.scan_beam = scan_beam
     full.tiles = VGroup(*tiles)
     full.prog_fill = prog_fill
-    full.status_pill = status_pill
-    full.side_chips = side_chips
-    full.connectors = VGroup(conn1, conn2)
+    full.qr_strip = qr_strip
     return full
+
+
+def _build_no_date_callout() -> VGroup:
+    """Prominent single-line «بلا موعد» coral callout pill placed outside the smartphone."""
+    coral_c = ui_color(CORAL, C.BG)
+    lbl = _ch02_lbl("بلا موعد", max_width=2.90, color=C.CREAM, size=40, alignment="RIGHT")
+    cal_ic = _ch02_icon("calendar-x-fill", CORAL, height=max(0.42, min(0.50, float(lbl.height) * 1.15)))
+    row = rtl_row(cal_ic, lbl, buff=0.20)
+    pill_h = max(0.84, float(row.height) + 0.30)
+    pill_w = max(3.60, float(row.width) + 0.64)
+    bg = RoundedRectangle(
+        corner_radius=min(pill_h * 0.45, 0.38),
+        width=pill_w,
+        height=pill_h,
+        fill_color="#2A1024",
+        fill_opacity=0.96,
+        stroke_color=coral_c,
+        stroke_width=2.6,
+    )
+    row.align_to(bg, ORIGIN)
+    return VGroup(bg, row)
 
 
 # ------------------------------------------------------------------ S09
 
 
 class S09IraqPass(ShotScene):
-    """Goal 1: Realistic animated IraqPass smartphone app mockup on RIGHT
-    paired with concise RTL editorial context on LEFT."""
+    """Goal 1: Tall realistic animated IraqPass smartphone mockup on RIGHT
+    paired with concise RTL editorial context and external «بلا موعد» callout on LEFT."""
 
     def construct(self):
         plate_mob = _ch02_plate(
@@ -378,29 +406,31 @@ class S09IraqPass(ShotScene):
         hdr = grid.header_zone(
             "الهدف الأول: عراق باس",
             accent=TEAL,
-            title_size=48,
+            title_size=50,
         )
-        phone_showcase = _build_iraqpass_phone()
+        phone = _build_iraqpass_phone()
         context = _editorial_context(
             "المعلن والغائب",
             [
                 ("تطبيق موحد", TEAL),
-                ("بلا موعد إطلاق", CORAL),
+                ("إعلان 6 تشرين الثاني", GOLD),
                 ("بلا قائمة خدمات", CORAL),
             ],
             accent=TEAL,
-            width=5.00,
-            heading_size=42,
+            width=6.20,
+            heading_size=44,
             body_size=38,
         )
+        no_date_pill = _build_no_date_callout()
+        left_col = rtl_stack(context, no_date_pill, buff=0.42, aligned_edge=RIGHT)
+
         grid.split(
-            phone_showcase,
-            context,
-            buff=0.42,
+            phone,
+            left_col,
+            buff=1.10,
             header_mob=hdr,
-            gap=0.14,
+            gap=0.18,
             equalize_heights=False,
-            primary_ratio=0.55,
             enforce_hierarchy=False,
         )
         show(
@@ -410,32 +440,32 @@ class S09IraqPass(ShotScene):
             None,
             [
                 ("الاستعداد", hdr, "rise"),
-                ("لإطلاقه", phone_showcase.phone_core, "zoom"),
-                ("تطبيق", Group(phone_showcase.connectors, phone_showcase.side_chips), "pop"),
-                ("خدمات", context, "rise"),
+                ("لإطلاقه", phone, "zoom"),
+                ("تطبيق", context, "rise"),
+                ("خدمات", no_date_pill, "pop"),
             ],
             fg_motion=[
-                ("float", phone_showcase.side_chips, {"amp": 0.045, "freq": 1.6}),
-                ("pulse", phone_showcase.glow, {"base_opacity": 0.42, "amp": 0.22, "freq": 2.0}),
+                ("float", phone, {"amp": 0.04, "freq": 1.4}),
+                ("pulse", phone.glow, {"base_opacity": 0.40, "amp": 0.22, "freq": 2.0}),
             ],
         )
         if getattr(self, "animate_mode", False):
             self.play(
-                phone_showcase.scan_beam.animate.align_to(phone_showcase.id_bg, DOWN),
+                phone.scan_beam.animate.align_to(phone.id_bg, DOWN),
                 LaggedStartMap(
                     Indicate,
-                    phone_showcase.tiles,
-                    scale_factor=1.14,
+                    phone.tiles,
+                    scale_factor=1.12,
                     color=ui_color(GOLD, C.BG),
-                    lag_ratio=0.14,
+                    lag_ratio=0.16,
                 ),
                 run_time=1.3,
                 rate_func=EASE.expressive,
             )
             self.play(
-                phone_showcase.scan_beam.animate.align_to(phone_showcase.id_bg, UP),
-                Circumscribe(phone_showcase.status_pill, color=ui_color(CORAL, C.BG), fade_out=False),
-                ShowPassingFlash(phone_showcase.connectors.copy().set_color(ui_color(GOLD, C.BG)), time_width=0.45),
+                phone.scan_beam.animate.align_to(phone.id_bg, UP),
+                Circumscribe(no_date_pill, color=ui_color(CORAL, C.BG), fade_out=False),
+                Indicate(phone.qr_strip, scale_factor=1.06, color=ui_color(TEAL, C.BG)),
                 run_time=1.0,
                 rate_func=EASE.standard,
             )

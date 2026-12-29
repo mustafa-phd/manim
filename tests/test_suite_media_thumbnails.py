@@ -51,8 +51,9 @@ def test_json_only_domain_allowlist_and_no_legacy_cover_plates():
     assert "upload.wikimedia.org" in domains
     assert "api.openverse.org" in domains
     assert not hasattr(media_selector, "validate_domain_allowlist_sync")
+    assert not hasattr(media_selector, "load_allowed_domains_json")
 
-    entries = media_selector.load_allowed_domains_json()
+    entries = payload.get("domains", [])
     assert len(entries) == len(domains)
     for entry in entries:
         assert str(entry.get("origin") or "").startswith("https://")
