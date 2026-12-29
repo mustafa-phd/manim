@@ -1715,7 +1715,7 @@ def test_wave_a4a_editorial_bidi_gate_git_freshness_and_skip_parsing(tmp_path: P
     (syn_ep / "chapters").mkdir(parents=True)
     (syn_ep / "captions").mkdir(parents=True)
     (syn_ep / "chapters" / "shots01_ok.py").write_text(
-        'class S01Ok(ShotScene):\n    LABEL = "شركة كوميرس البريطانية وخدمات كوكل وWooCommerce بنسبة 88%"\n',
+        'class S01Ok(ShotScene):\n    LABEL = "شركة كوميرس البريطانية وخدمات كوكل و WooCommerce بنسبة 88%"\n',
         encoding="utf-8",
     )
     ok_ed = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ep, repo_root=tmp_path)
@@ -2069,6 +2069,138 @@ def test_wave3c_hardened_audit_portraits_and_delivery_diversity_gate(tmp_path: P
     assert delivery["checks"]["shot_photo_diversity"]["ok"] is True
     assert delivery["checks"]["shot_photo_diversity"]["unique_photo_diversity_ratio"] >= 0.95
     assert delivery["checks"]["shot_photo_diversity"]["cross_chapter_reuse_count"] == 0
+
+
+def test_wave31e_b_seo_limits_editorial_freshness_and_chapter_cues(tmp_path: Path):
+    """Wave 31E-B: Section 3 >5000 overflow, EN ellipsis, editorial brands, per-clip freshness, and chapter-scoped cues."""
+    import json
+    import os
+    import shutil
+
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+
+    # 1. _audit_metadata_seo rejects Section 3 > 5,000 chars, EN ellipsis truncation, non-canonical ministry, and SRT drift
+    syn_meta_ep = tmp_path / "videos" / "iraq-digital-govt"
+    (syn_meta_ep / "captions").mkdir(parents=True)
+    shutil.copy2(ep_dir / "metadata_seo.md", syn_meta_ep / "metadata_seo.md")
+    shutil.copy2(ep_dir / "sources_config.json", syn_meta_ep / "sources_config.json")
+    shutil.copy2(ep_dir / "captions" / "captions.ar.srt", syn_meta_ep / "captions" / "captions.ar.srt")
+    shutil.copy2(ep_dir / "captions" / "captions.en.srt", syn_meta_ep / "captions" / "captions.en.srt")
+
+    ok_meta = qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])
+    assert ok_meta["ok"] is True, ok_meta["violations"]
+
+    # Inject Section 3 overflow (>5000 chars) + non-canonical ministry name + chapter drift
+    orig_meta = (syn_meta_ep / "metadata_seo.md").read_text(encoding="utf-8")
+    ch3_ts = json.loads((ep_dir / "sources_config.json").read_text(encoding="utf-8"))["canonical_chapters"][2][0]
+    bloated_meta = orig_meta.replace(
+        "### المصادر",
+        ("\n- https://example.org/extra-source-padding-line\n" * 120) + "\n### المصادر",
+        1,
+    ).replace(f"`{ch3_ts}`", "`03:20`", 1)
+    bloated_meta = "وزارة الاقتصاد الرقمي والحوكمة\n" + bloated_meta
+    (syn_meta_ep / "metadata_seo.md").write_text(bloated_meta, encoding="utf-8")
+    # Inject mid-clause ellipsis in EN SRT
+    orig_en_srt = (syn_meta_ep / "captions" / "captions.en.srt").read_text(encoding="utf-8")
+    (syn_meta_ep / "captions" / "captions.en.srt").write_text(
+        orig_en_srt.replace("today's test.", "today's test…", 1),
+        encoding="utf-8",
+    )
+    bad_meta = qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])
+    assert bad_meta["ok"] is False
+    bad_meta_str = "\n".join(bad_meta["violations"])
+    assert "5000" in bad_meta_str
+    assert "وزارة الاقتصاد الرقمي والحوكمة" in bad_meta_str
+    assert "ellipsis" in bad_meta_str
+    assert "drifts from captions.ar.srt" in bad_meta_str
+
+    # 2. Unified editorial policy catches brand transliterations, joined tokens, WooCommerce, and 'on the line'
+    ed_ep = tmp_path / "videos" / "ed_demo"
+    (ed_ep / "chapters").mkdir(parents=True)
+    (ed_ep / "engagement_kit.md").write_text(
+        "سترايب وباي بال وسوبر كي ووكوميرس وPayPal و SuperQi، — future is on the line\n",
+        encoding="utf-8",
+    )
+    bad_ed = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=ed_ep, repo_root=tmp_path)
+    assert bad_ed["ok"] is False
+    bad_ed_str = "\n".join(bad_ed["violations"])
+    assert "brand transliteration" in bad_ed_str.lower() or "سترايب" in bad_ed_str
+    assert "WooCommerce" in bad_ed_str
+    assert "joined" in bad_ed_str.lower()
+    assert "doom" in bad_ed_str.lower() or "on the line" in bad_ed_str.lower()
+
+    # 3. Per-clip freshness: one fresh clip does NOT mask an older stale clip under strict=True
+    fresh_root = tmp_path / "fresh_repo"
+    fresh_ep = fresh_root / "videos" / "demo"
+    (fresh_ep / "chapters").mkdir(parents=True)
+    (fresh_ep / "clips").mkdir(parents=True)
+    (fresh_root / "components").mkdir(parents=True)
+    ch1_py = fresh_ep / "chapters" / "shots01_a.py"
+    ch2_py = fresh_ep / "chapters" / "shots02_b.py"
+    ch1_py.write_text("class S01Fresh(Scene):\n    pass\n", encoding="utf-8")
+    ch2_py.write_text("class S02Stale(Scene):\n    pass\n", encoding="utf-8")
+    clip1 = fresh_ep / "clips" / "ch01_S01Fresh.png"
+    clip2 = fresh_ep / "clips" / "ch02_S02Stale.png"
+    clip1.write_bytes(b"PNG1")
+    clip2.write_bytes(b"PNG2")
+
+    # Set timestamps: ch1_py=1000, clip1=2000 (FRESH); ch2_py=1500, clip2=1000 (STALE)
+    os.utime(ch1_py, (1000, 1000))
+    os.utime(clip1, (2000, 2000))
+    os.utime(ch2_py, (1500, 1500))
+    os.utime(clip2, (1000, 1000))
+    fr_res = qc_local.check_clip_freshness(episode_dir=fresh_ep, repo_root=fresh_root, strict=True, mtime_slack_s=60.0)
+    assert fr_res["ok"] is False
+    assert fr_res["stale_shots"] == ["ch02_S02Stale.png"]
+
+    # 4. Chapter-scoped _audit_driver_word_cues: live episode passes (405 cues); wrong-chapter & backward order fail
+    live_cues = qc_local._audit_driver_word_cues(ep_dir, "videos/iraq-digital-govt")
+    assert live_cues["ok"] is True, live_cues["violations"]
+    assert live_cues["checked_anchors"] == 405
+
+    cue_ep = tmp_path / "videos" / "cue_demo"
+    (cue_ep / "chapters").mkdir(parents=True)
+    (cue_ep / "script-round36.txt").write_text(
+        "الجملة الأولى تبدأ هنا ثم الثانية بعدها.\nالفصل الثاني يتحدث عن موضوع مختلف تماماً.\n",
+        encoding="utf-8",
+    )
+    (cue_ep / "script_segments.json").write_text(
+        json.dumps(
+            {
+                "segments": [
+                    {"segment_id": "seg_0001", "chapter": 1, "ar": "الجملة الأولى تبدأ هنا ثم الثانية بعدها."},
+                    {"segment_id": "seg_0002", "chapter": 2, "ar": "الفصل الثاني يتحدث عن موضوع مختلف تماماً."},
+                ]
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    # Forward-order in-chapter cues pass
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("c1", "الجملة الأولى", 0.0),\n'
+        '    ("c2", "ثم الثانية", 4.0),\n'
+        ']\n',
+        encoding="utf-8",
+    )
+    good_cues = qc_local._audit_driver_word_cues(cue_ep, "videos/cue_demo")
+    assert good_cues["ok"] is True, good_cues["violations"]
+
+    # Wrong-chapter phrase (from ch2 placed in CH01) + backward spoken-order inversion in CH01 fail
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("c1", "ثم الثانية", 4.0),\n'
+        '    ("c2", "الجملة الأولى", 5.0),\n'
+        '    ("c3", "موضوع مختلف", 6.0),\n'
+        ']\n',
+        encoding="utf-8",
+    )
+    bad_cues = qc_local._audit_driver_word_cues(cue_ep, "videos/cue_demo")
+    assert bad_cues["ok"] is False
+    bad_cues_str = "\n".join(bad_cues["violations"])
+    assert ("c1" in bad_cues_str or "c2" in bad_cues_str) and "c3" in bad_cues_str
+
 
 
 

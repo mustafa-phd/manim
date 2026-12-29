@@ -42,6 +42,7 @@ try:
     )
     from pipeline import captions as _canonical_captions
     from pipeline import qc_core as _qc_core
+    from pipeline.audio_master import EXPORT_PROFILES
     from pipeline.captions import SubtitleCue, format_srt, parse_srt
     from pipeline.common import _safe_ffmpeg_io_path, run_subprocess
 except ImportError:
@@ -57,6 +58,7 @@ except ImportError:
     )
     import captions as _canonical_captions
     import qc_core as _qc_core  # type: ignore[no-redef]
+    from audio_master import EXPORT_PROFILES  # type: ignore[no-redef]
     from captions import SubtitleCue, format_srt, parse_srt  # type: ignore[no-redef]
     from common import _safe_ffmpeg_io_path, run_subprocess
 
@@ -413,26 +415,10 @@ _DOOM_CLICKBAIT_RE = re.compile(
 
 
 def enforce_approved_arabic_terminology(text: str) -> str:
-    """Enforce approved Arabic editorial policy: 'كوكل', standard Arabic letters only,
-    canonical short ministry name, and zero doom/clickbait phrasing."""
-    forbidden = "\u063a\u0648\u063a\u0644"
-    if forbidden in text:
-        raise ValueError("Forbidden Arabic Google spelling detected; use approved spelling 'كوكل' instead.")
-    m_char = _NON_STANDARD_AR_CHARS_RE.search(text)
-    if m_char:
-        raise ValueError(
-            f"Forbidden non-standard Arabic letter {m_char.group(0)!r} detected; use standard Arabic letters only."
-        )
-    if _FORBIDDEN_LONG_MINISTRY_TITLE in text:
-        raise ValueError(
-            f"Forbidden legacy ministry title {_FORBIDDEN_LONG_MINISTRY_TITLE!r} detected; "
-            "use canonical short name 'وزارة الاقتصاد الرقمي'."
-        )
-    m_doom = _DOOM_CLICKBAIT_RE.search(text)
-    if m_doom:
-        raise ValueError(
-            f"Forbidden doom/clickbait phrase {m_doom.group(0)!r} detected; use constructive institutional framing."
-        )
+    """Enforce the unified editorial & brand policy from `pipeline.qc_core`."""
+    hits = _qc_core.scan_editorial_policy_text(text)
+    if hits:
+        raise ValueError(hits[0])
     return text
 
 
@@ -1404,6 +1390,10 @@ def verify_mla_packaging(
                             f"Export profile {prof_key!r} color must specify {exp['color_token']!r}, got {prof.get('color')!r}."
                         )
                         tts_ok = False
+                    buf_errs = _validate_cadence_profile_bufsize({prof_key: prof})
+                    if buf_errs:
+                        errors.extend(buf_errs)
+                        tts_ok = False
                     tts_cfg = prof.get("tts_mastering")
                     if not isinstance(tts_cfg, Mapping):
                         errors.append(f"Export profile {prof_key!r} missing 'tts_mastering' configuration.")
@@ -1878,6 +1868,29 @@ def verify_master_export(
     return {"passed": not errors, "profile": resolved_profile, "video_path": str(path), "checks": checks, "errors": errors, "actionable_fixes": fixes}
 
 
+def _validate_cadence_profile_bufsize(profiles: Mapping[str, object]) -> list[str]:
+    """Verify every declared cadence export profile bufsize matches EXPORT_PROFILES."""
+    errors: list[str] = []
+    for prof_key, prof in profiles.items():
+        if prof_key not in EXPORT_PROFILES or not isinstance(prof, Mapping):
+            continue
+        expected_buf = str(EXPORT_PROFILES[prof_key].get("bufsize") or "").strip().upper()
+        if not expected_buf:
+            continue
+        actual_raw = prof.get("bufsize")
+        actual_buf = str(actual_raw).strip().upper() if actual_raw is not None else ""
+        if not actual_buf:
+            errors.append(
+                f"Export profile {prof_key!r} missing 'bufsize' (expected {expected_buf!r} per EXPORT_PROFILES)."
+            )
+        elif actual_buf != expected_buf:
+            errors.append(
+                f"Export profile {prof_key!r} bufsize mismatch: got {actual_raw!r}, "
+                f"expected {expected_buf!r} per EXPORT_PROFILES."
+            )
+    return errors
+
+
 def _scan_forbidden_strings(text: str, source_label: str) -> list[str]:
     errors: list[str] = []
     if _FORBIDDEN_LEGACY_FILE in text:
@@ -1886,14 +1899,7 @@ def _scan_forbidden_strings(text: str, source_label: str) -> list[str]:
         if pat.search(text):
             errors.append(f"{source_label} contains a banned scale disclaimer phrase.")
             break
-    m_char = _NON_STANDARD_AR_CHARS_RE.search(text)
-    if m_char:
-        errors.append(f"{source_label} contains forbidden non-standard Arabic letter {m_char.group(0)!r}.")
-    if _FORBIDDEN_LONG_MINISTRY_TITLE in text:
-        errors.append(f"{source_label} contains forbidden legacy ministry title {_FORBIDDEN_LONG_MINISTRY_TITLE!r}.")
-    m_doom = _DOOM_CLICKBAIT_RE.search(text)
-    if m_doom:
-        errors.append(f"{source_label} contains forbidden doom/clickbait phrase {m_doom.group(0)!r}.")
+    errors.extend(_qc_core.scan_editorial_policy_text(text, location=source_label))
     return errors
 
 
@@ -1933,6 +1939,9 @@ def validate_kit(
                 errors.append("Long-form timezone must be 'Asia/Baghdad'.")
             if "vertical_shorts" in pub:
                 errors.append("vertical_shorts must not be present; workspace targets main 16:9 video only.")
+            lf_profiles = lf.get("export_profiles")
+            if isinstance(lf_profiles, Mapping):
+                errors.extend(_validate_cadence_profile_bufsize(lf_profiles))
 
             yt_chk = cadence.get("private_upload_8k60_checklist") or {}
             if not isinstance(yt_chk, dict) or not yt_chk:
