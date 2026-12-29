@@ -11,45 +11,21 @@ Covers all 5 Wave 34B defect groups:
 """
 from __future__ import annotations
 
+import importlib.util
 import math
 from pathlib import Path
 import types
 
 import pytest
 
-pytest.importorskip("manim")
+_HAS_MANIM = importlib.util.find_spec("manim") is not None
+_requires_manim = pytest.mark.skipif(not _HAS_MANIM, reason="manim not installed")
 
-from manim import ORIGIN, Dot, ImageMobject, Rectangle, VGroup, config
-import numpy as np
-from PIL import Image
-
-import components
-from components.arabic import ar_bullets, ar_numeric_expr, ar_paragraph, auto_isolate_bidi
-from components.badges import (
-    big,
-    build_inline_metric_unit,
-    icon_badge,
-    icon_label_block,
-    kpi_badge,
-    label_plate,
-    pill,
-    status_chip,
-)
-from components.cards import (
-    card_row,
-    framed_labeled_photo,
-    glass_card,
-    info_card,
-    speaker_portrait_split,
-    stat_card,
-)
-from components.charts import animate_speedometer_gauge, progress_bar_rtl, speedometer_gauge
-from components.icons import paired_icon_height
-from components.layout import RTLGrid, effective_font_size, reveal_text
-from components.shot_helpers import _cine_custom, _cine_graph, _cine_linear, mobile_portrait_card
-from components.three_d import _DARK_GAUGE_TRACK, radial_gauge_3d
-from components.tokens import (
+import components  # noqa: E402
+from components.arabic import ar_numeric_expr, auto_isolate_bidi  # noqa: E402
+from components.tokens import (  # noqa: E402
     APCA_LC_BODY,
+    APCA_LC_FLUENT_BODY,
     APCA_LC_LARGE,
     C,
     EBU_R95_SIDE_MARGIN_RATIO,
@@ -57,7 +33,10 @@ from components.tokens import (
     SAFE_CONTENT_WIDTH,
     SAFE_ZONES,
     SIDE_MARGIN,
+    SIZE,
     SMPTE_ST_2046_1_ACTION_SAFE,
+    WCAG_30_COGNITIVE_BUDGET,
+    WCAG_30_STANDARDS,
     apca_contrast,
     apca_contrast_ok,
     contrast_ok,
@@ -69,6 +48,7 @@ from components.tokens import (
     ui_color,
     validate_all_apca_pairs,
     validate_all_wcag_pairs,
+    validate_wcag30_hierarchy,
 )
 
 
@@ -77,8 +57,10 @@ from components.tokens import (
 # ---------------------------------------------------------------------------
 
 
+@_requires_manim
 def test_ar_paragraph_full_width_and_no_stranded_percent_token():
     """ar_paragraph packs lines greedily across available width and never strands a lone % token."""
+    from components.arabic import ar_paragraph
     text = "الخدمات الرقمية الحكومية في العراق حققت تحسناً ملموساً بنسبة %15"
     p = ar_paragraph(text, max_width=5.4, size=34)
     assert getattr(p, "_is_ar_multiline", False) is True
@@ -94,8 +76,10 @@ def test_ar_paragraph_full_width_and_no_stranded_percent_token():
         )
 
 
+@_requires_manim
 def test_glass_card_and_info_card_full_width_dividers():
     """Card dividers in glass_card and info_card span full inner width (not half-width stubs)."""
+    from components.cards import glass_card, info_card
     gc = glass_card(
         "الخدمات",
         body="تحول إلكتروني شامل للمؤسسات الحكومية وتقليل المعاملات الورقية",
@@ -122,8 +106,11 @@ def test_glass_card_and_info_card_full_width_dividers():
     )
 
 
+@_requires_manim
 def test_card_row_and_grid_2x2_sibling_parity():
     """card_row and RTLGrid.grid_2x2 enforce uniform heights, icon sizing, and divider baselines."""
+    from components.cards import card_row, glass_card
+    from components.layout import RTLGrid
     c1 = glass_card("الشفافية", body="نص قصير", width=5.2, icon_name="shield-fill")
     c2 = glass_card(
         "الكفاءة",
@@ -158,8 +145,11 @@ def test_card_row_and_grid_2x2_sibling_parity():
     assert g2x2.height <= 5.85
 
 
+@_requires_manim
 def test_framed_labeled_photo_bounded_scrim_and_sibling_parity(tmp_path: Path):
     """framed_labeled_photo bounds caption/scrim inside photo frame and unifies sibling scrim heights."""
+    from PIL import Image
+    from components.cards import card_row, framed_labeled_photo
     img_path = tmp_path / "sample_photo.png"
     Image.new("RGB", (640, 400), (40, 70, 120)).save(img_path)
 
@@ -190,8 +180,12 @@ def test_framed_labeled_photo_bounded_scrim_and_sibling_parity(tmp_path: Path):
 # ---------------------------------------------------------------------------
 
 
+@_requires_manim
 def test_paired_icon_height_handles_ar_multiline_and_inner_glyph_scales():
     """paired_icon_height uses single-line height on _is_ar_multiline and icon_badge scales inner glyph to ~1.33x."""
+    from components.arabic import ar_paragraph
+    from components.badges import big, icon_badge
+    from components.icons import paired_icon_height
     para = ar_paragraph(
         "الخدمات الرقمية الحكومية في العراق توفر وقت المواطن وتقلل الروتين الإداري بشكل ملحوظ",
         max_width=4.2,
@@ -214,8 +208,10 @@ def test_paired_icon_height_handles_ar_multiline_and_inner_glyph_scales():
     )
 
 
+@_requires_manim
 def test_circular_icon_badge_never_clips_inner_glyph():
     """Circular icon_badge keeps the inner glyph diagonal strictly inside the circular container."""
+    from components.badges import icon_badge
     for name in ("shield-fill", "globe", "check-circle-fill", "lightning-fill"):
         badge = icon_badge(name, size=0.95, shape="circle")
         circle = badge.container
@@ -231,8 +227,10 @@ def test_circular_icon_badge_never_clips_inner_glyph():
 # ---------------------------------------------------------------------------
 
 
+@_requires_manim
 def test_kpi_badge_keeps_large_value_and_unit_on_single_line():
     """kpi_badge keeps large metric values and Arabic units on ONE horizontal baseline."""
+    from components.badges import kpi_badge
     badge = kpi_badge("400", "الإيرادات الرقمية", unit="مليار دينار", width=5.2)
     val_mob = badge.value_mob
     unit_mob = badge.unit_mob
@@ -263,8 +261,12 @@ def test_canonical_arabic_bidi_unary_plus_rule():
 # ---------------------------------------------------------------------------
 
 
+@_requires_manim
 def test_radial_gauge_3d_and_progress_bar_dark_track_and_flat_subtitle():
     """radial_gauge_3d and progress_bar_rtl use dark-mode tracks, WCAG AA contrast, and flat subtitles."""
+    import numpy as np
+    from components.charts import progress_bar_rtl
+    from components.three_d import _DARK_GAUGE_TRACK, radial_gauge_3d
     gauge = radial_gauge_3d(0.72, subtitle="نسبة الإنجاز", color=C.TEXT_LAVENDER)
     assert _DARK_GAUGE_TRACK.upper() != "#8B7AA8"
     assert gauge.track_color.upper() != "#8B7AA8"
@@ -334,15 +336,23 @@ class _DummyPlateScene:
         self.wait(0.2)
 
 
-def _make_dummy_plate() -> ImageMobject:
+def _make_dummy_plate():
+    from manim import ImageMobject, config
+    import numpy as np
+
     arr = np.full((64, 112, 3), 30, dtype=np.uint8)
     plate = ImageMobject(arr)
     plate.scale_to_fit_width(config.frame_width)
     return plate
 
 
+@_requires_manim
 def test_background_plates_stay_unfrozen_across_animation_helpers():
     """reveal_text, _cine_graph, _cine_linear, and _cine_custom keep background plates drifting."""
+    from manim import Rectangle, VGroup
+    from components.badges import big
+    from components.layout import reveal_text
+    from components.shot_helpers import _cine_custom, _cine_graph, _cine_linear
     plate1 = _make_dummy_plate()
     s1 = _DummyPlateScene(plate1)
     w0 = plate1.width
@@ -383,7 +393,7 @@ def test_background_plates_stay_unfrozen_across_animation_helpers():
 
 
 def test_dead_exports_pruned_and_active_exports_intact():
-    """components._EXPORT_MAP excludes pruned dead builders while preserving active API."""
+    """components._EXPORT_MAP excludes pruned dead/test-only/internal-only exports while preserving active API."""
     pruned = {
         "arc_gauge_3d",
         "emblem_medallion",
@@ -393,6 +403,22 @@ def test_dead_exports_pruned_and_active_exports_intact():
         "assemble_rgba",
         "shadow_layer",
         "rounded_mask",
+        "APCA_LC_LARGE",
+        "LayoutLintError",
+        "PAIRED_ICON_SCALE",
+        "ar_role",
+        "compare_card",
+        "contrast_ok",
+        "institutional_seal",
+        "rtl_timeline_3d",
+        "OPACITY",
+        "SCALE_HIERARCHY",
+        "SAFE_ZONES",
+        "icon_badge",
+        "icon_text_row",
+        "atomic_icon_text_row",
+        "card_row",
+        "speaker_portrait_split",
     }
     assert pruned.isdisjoint(components._EXPORT_MAP.keys())
 
@@ -403,7 +429,6 @@ def test_dead_exports_pruned_and_active_exports_intact():
         "glass_card",
         "info_card",
         "kpi_badge",
-        "icon_badge",
         "radial_gauge_3d",
         "progress_bar_rtl",
         "RTLGrid",
@@ -412,10 +437,7 @@ def test_dead_exports_pruned_and_active_exports_intact():
         "speedometer_gauge",
         "animate_speedometer_gauge",
         "build_inline_metric_unit",
-        "atomic_icon_text_row",
-        "speaker_portrait_split",
         "SAFE_CONTENT_WIDTH",
-        "OPACITY",
     }
     assert required <= set(components._EXPORT_MAP.keys())
 
@@ -425,8 +447,10 @@ def test_dead_exports_pruned_and_active_exports_intact():
 # ---------------------------------------------------------------------------
 
 
+@_requires_manim
 def test_dual_color_single_line_kpi_badge_and_overrides():
     """Directive 1: kpi_badge & build_inline_metric_unit keep value+unit on 1 RTL line with distinct colors."""
+    from components.badges import build_inline_metric_unit, kpi_badge
     badge = kpi_badge("590", "القرارات المنفذة", unit="قرار وزاري", accent=C.GOLD, width=5.4)
     assert badge.value_mob is not None and badge.unit_mob is not None
     assert abs(badge.value_mob.get_center()[1] - badge.unit_mob.get_center()[1]) < 0.08
@@ -449,8 +473,12 @@ def test_dual_color_single_line_kpi_badge_and_overrides():
     assert line.value_color.upper() != line.unit_color.upper()
 
 
+@_requires_manim
 def test_atomic_same_line_icon_and_text_alignment():
     """Directive 2: paired icons stay atomically on the exact same horizontal row as their text."""
+    from manim import ORIGIN
+    from components.badges import kpi_badge, status_chip
+    from components.cards import glass_card, info_card
     gc = glass_card("التحول الرقمي", body="نص موجز", icon_name="shield-fill", width=5.6)
     assert gc.icon_mob.get_center()[0] > gc.title_mob.get_center()[0]
     assert abs(gc.icon_mob.get_center()[1] - gc.title_mob.get_center()[1]) < 0.08
@@ -475,6 +503,12 @@ def test_card_and_badge_opacity_bump_clamped():
     assert resolve_card_opacity(0.95) == 0.94
     assert resolve_card_opacity(0.0) == 0.0
 
+    if not _HAS_MANIM:
+        return
+
+    from components.badges import big, kpi_badge, label_plate, pill
+    from components.cards import glass_card, info_card, stat_card
+
     gc = glass_card("الشفافية", body="نص تجريبي")
     ic = info_card("الكفاءة", subtitle="نص تجريبي")
     sc = stat_card("590", "قرارات", unit="قرار")
@@ -492,8 +526,12 @@ def test_card_and_badge_opacity_bump_clamped():
         assert 0.84 <= op <= 0.94, f"Expected bumped translucent opacity in [0.84, 0.94], got {op}"
 
 
+@_requires_manim
 def test_single_speaker_portrait_defaults_to_right():
     """Directive 4: single-speaker portrait split places portrait on RIGHT and content on LEFT by default."""
+    from manim import Rectangle
+    from components.cards import glass_card, speaker_portrait_split
+    from components.layout import RTLGrid
     portrait = Rectangle(width=2.4, height=3.6)
     quote_card = glass_card("تصريح رسمي", body="العمل مستمر لتطوير الخدمات الرقمية", width=7.2)
     split = speaker_portrait_split(portrait, quote_card)
@@ -509,8 +547,12 @@ def test_single_speaker_portrait_defaults_to_right():
     assert placed.width <= grid.width + 0.05
 
 
+@_requires_manim
 def test_80_percent_safe_width_and_single_line_bullets():
     """Directive 5: 10% side margins / 80% active width (11.38) and single-line ar_bullets by default."""
+    from components.arabic import ar_bullets
+    from components.cards import glass_card
+    from components.layout import RTLGrid
     assert abs(SAFE_CONTENT_WIDTH - 11.38) < 0.02
     assert abs(SIDE_MARGIN - 1.42) < 0.02
     assert abs(RTLGrid().width - SAFE_CONTENT_WIDTH) < 0.02
@@ -534,8 +576,10 @@ def test_80_percent_safe_width_and_single_line_bullets():
         assert abs(row.marker.get_center()[1] - row.text_mob.get_center()[1]) < 0.08
 
 
+@_requires_manim
 def test_speedometer_gauge_open_arc_needle_animation_and_sizes():
     """Directive 6: open 180°-220° speedometer_gauge with ticks, moving needle, and hero/compact sizes."""
+    from components.charts import animate_speedometer_gauge, speedometer_gauge
     hero = speedometer_gauge(42, "العراق", size="hero", color=C.GOLD)
     compact = speedometer_gauge(86, "السعودية", size="compact", color=C.TEAL)
 
@@ -557,8 +601,11 @@ def test_speedometer_gauge_open_arc_needle_animation_and_sizes():
     assert angle_1 < angle_0  # Clockwise sweep from left (0%) toward right (100%)
 
 
+@_requires_manim
 def test_no_fake_bullets_on_wrapped_prose_inside_cards():
     """Directive 7: flowing prose inside glass_card/info_card has ZERO bullet dots; distinct items get 1-line bullets."""
+    from manim import Dot
+    from components.cards import glass_card
     prose = "تعمل الحكومة على ربط المؤسسات والوزارات عبر شبكة رقمية موحدة تختصر الوقت وتقلل المعاملات الورقية بشكل ملموس"
     gc_prose = glass_card("ملخص الخطة", paragraph=prose, width=7.2)
     prose_dots = [m for m in gc_prose.body_mob.get_family() if isinstance(m, Dot)]
@@ -580,8 +627,16 @@ def test_no_fake_bullets_on_wrapped_prose_inside_cards():
         assert not getattr(row.text_mob, "_is_ar_multiline", False)
 
 
+@_requires_manim
 def test_primary_greater_than_secondary_visual_and_typography_hierarchy():
     """Directive 8: strict Primary > Secondary element scale and word/typography hierarchy."""
+    from manim import Rectangle
+    from components.badges import icon_label_block, kpi_badge
+    from components.cards import glass_card, info_card, speaker_portrait_split
+    from components.charts import progress_bar_rtl, speedometer_gauge
+    from components.layout import RTLGrid, effective_font_size
+    from components.shot_helpers import mobile_portrait_card
+    from components.three_d import radial_gauge_3d
     # 1. Visual element scale: default asymmetric split widths, RTLGrid.split, portrait split, hero vs compact gauges
     grid = RTLGrid()
     pri_w, sec_w = grid.split_widths()
@@ -674,17 +729,23 @@ def test_apca_and_wcag_contrast_enforcement_and_ebu_r95_smpte_safe_zones():
     assert contrast_ratio(lifted, C.BG) >= 4.5
 
     # 3. Rendered badge, card, and gauge foregrounds meet APCA + WCAG 2.2 AA
-    kb = kpi_badge("590", "القرارات", unit="قرار وزاري", accent=C.ACCENT, width=5.4)
-    assert contrast_ok(kb.value_color, C.SURFACE_BADGE, large=True)
-    assert contrast_ok(kb.unit_color, C.SURFACE_BADGE, large=False)
+    if _HAS_MANIM:
+        from components.badges import kpi_badge
+        from components.charts import speedometer_gauge
+        from components.layout import RTLGrid
+        from components.three_d import radial_gauge_3d
 
-    sp = speedometer_gauge(72, "العراق", color=C.GOOD, size="hero")
-    assert contrast_ok(sp.readout.get_color().to_hex(), C.BG, large=True)
-    assert contrast_ok(sp.label_mob.get_color().to_hex(), C.BG, large=False)
+        kb = kpi_badge("590", "القرارات", unit="قرار وزاري", accent=C.ACCENT, width=5.4)
+        assert contrast_ok(kb.value_color, C.SURFACE_BADGE, large=True)
+        assert contrast_ok(kb.unit_color, C.SURFACE_BADGE, large=False)
 
-    g3d = radial_gauge_3d(0.72, subtitle="نسبة الإنجاز", color=C.ACCENT)
-    assert contrast_ok(g3d.readout.get_color().to_hex(), C.SURFACE_CARD, large=False)
-    assert contrast_ok(g3d.subtitle.get_color().to_hex(), C.BG, large=False)
+        sp = speedometer_gauge(72, "العراق", color=C.GOOD, size="hero")
+        assert contrast_ok(sp.readout.get_color().to_hex(), C.BG, large=True)
+        assert contrast_ok(sp.label_mob.get_color().to_hex(), C.BG, large=False)
+
+        g3d = radial_gauge_3d(0.72, subtitle="نسبة الإنجاز", color=C.ACCENT)
+        assert contrast_ok(g3d.readout.get_color().to_hex(), C.SURFACE_CARD, large=False)
+        assert contrast_ok(g3d.subtitle.get_color().to_hex(), C.BG, large=False)
 
     # 4. EBU R95 / SMPTE ST 2046-1 explicit safe-zone geometry defaults (10% side margins, 80% safe width)
     assert EBU_R95_TITLE_SAFE_RATIO == 0.80
@@ -693,28 +754,18 @@ def test_apca_and_wcag_contrast_enforcement_and_ebu_r95_smpte_safe_zones():
     assert "EBU R95" in SAFE_ZONES.standard and "SMPTE ST 2046-1" in SAFE_ZONES.standard
     assert SAFE_ZONES.safe_content_width == SAFE_CONTENT_WIDTH == 11.38
     assert SAFE_ZONES.side_margin == SIDE_MARGIN == 1.42
-    assert abs(RTLGrid().width - SAFE_ZONES.safe_content_width) < 1e-6
+    if _HAS_MANIM:
+        assert abs(RTLGrid().width - SAFE_ZONES.safe_content_width) < 1e-6
+    from components import tokens as _tok
+
     for sym in ("apca_contrast", "apca_contrast_ok", "contrast_ok", "validate_all_apca_pairs", "SAFE_ZONES"):
-        assert sym in components._EXPORT_MAP
+        assert hasattr(_tok, sym)
+    assert "validate_all_apca_pairs" in components._EXPORT_MAP
 
 
 def test_wcag30_working_draft_fluent_apca_hierarchy_and_cognitive_budget():
     """Headless-safe WCAG 3.0 Working Draft check: APCA Lc >= 75 fluent body / >= 60 body / >= 45 large,
     WCAG_30_STANDARDS, WCAG_30_COGNITIVE_BUDGET, and Primary > Secondary hierarchy enforcement."""
-    from components import (
-        APCA_LC_BODY,
-        APCA_LC_FLUENT_BODY,
-        APCA_LC_LARGE,
-        SAFE_ZONES,
-        SIZE,
-        WCAG_30_COGNITIVE_BUDGET,
-        WCAG_30_STANDARDS,
-        apca_contrast,
-        apca_contrast_ok,
-        validate_wcag30_hierarchy,
-    )
-    from components.tokens import ensure_contrast
-
     # 1. Explicit WCAG 3.0 constants & APCA fluent body threshold (Lc >= 75)
     assert APCA_LC_FLUENT_BODY == 75.0
     assert APCA_LC_BODY == 60.0
@@ -743,7 +794,7 @@ def test_wcag30_working_draft_fluent_apca_hierarchy_and_cognitive_budget():
     assert bad_hier["ok"] is False and any("Primary > Secondary" in v for v in bad_hier["violations"])
     bad_cog = validate_wcag30_hierarchy(SIZE.headline, SIZE.body, focal_groups=5)
     assert bad_cog["ok"] is False and any("cognitive budget" in v for v in bad_cog["violations"])
-    for sym in ("APCA_LC_FLUENT_BODY", "WCAG_30_STANDARDS", "WCAG_30_COGNITIVE_BUDGET", "validate_wcag30_hierarchy"):
+    for sym in ("WCAG_30_STANDARDS", "WCAG_30_COGNITIVE_BUDGET", "validate_wcag30_hierarchy"):
         assert sym in components._EXPORT_MAP
 
 
@@ -797,7 +848,10 @@ def test_wave_a4b_chromium_ssrf_flags_svg_rejection_atomic_cache_and_64mp_cap(tm
     def _fake_cli(_tmp_svg: Path, target_tmp_png: Path, _size: int, _timeout: int) -> bool:
         assert target_tmp_png != out_png, "Rasterizer must write to a sibling temp file, not directly to target"
         assert target_tmp_png.parent == out_png.parent
-        Image.new("RGBA", (32, 32), (240, 180, 41, 255)).save(target_tmp_png)
+        if realmedia.Image is not None:
+            realmedia.Image.new("RGBA", (32, 32), (240, 180, 41, 255)).save(target_tmp_png)
+        else:
+            target_tmp_png.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 24)
         return True
 
     monkeypatch.setattr(realmedia.os, "replace", _spy_replace)
@@ -815,31 +869,35 @@ def test_wave_a4b_chromium_ssrf_flags_svg_rejection_atomic_cache_and_64mp_cap(tm
 
     # 3. 64MP Pillow decompression cap
     assert realmedia.MAX_IMAGE_PIXELS == 64_000_000
-    assert Image.MAX_IMAGE_PIXELS == 64_000_000
-    small_img = tmp_path / "small.png"
-    Image.new("RGB", (64, 64), (18, 0, 43)).save(small_img)
-    opened = realmedia._open_image_safe(small_img, "RGB")
-    assert opened.size == (64, 64)
+    if realmedia.Image is not None:
+        Image = realmedia.Image
+        assert Image.MAX_IMAGE_PIXELS == 64_000_000
+        small_img = tmp_path / "small.png"
+        Image.new("RGB", (64, 64), (18, 0, 43)).save(small_img)
+        opened = realmedia._open_image_safe(small_img, "RGB")
+        assert opened.size == (64, 64)
 
-    class _FakeBombImage:
-        size = (10000, 7000)  # 70MP > 64MP
+        class _FakeBombImage:
+            size = (10000, 7000)  # 70MP > 64MP
 
-        def __enter__(self):
-            return self
+            def __enter__(self):
+                return self
 
-        def __exit__(self, *exc):
-            return False
+            def __exit__(self, *exc):
+                return False
 
-        def convert(self, mode):  # pragma: no cover - must never be reached
-            raise AssertionError("Decompression bomb should be rejected before convert()")
+            def convert(self, mode):  # pragma: no cover - must never be reached
+                raise AssertionError("Decompression bomb should be rejected before convert()")
 
-    monkeypatch.setattr(realmedia.Image, "open", lambda _p: _FakeBombImage())
-    with pytest.raises(Image.DecompressionBombError):
-        realmedia._open_image_safe(small_img, "RGB")
+        monkeypatch.setattr(realmedia.Image, "open", lambda _p: _FakeBombImage())
+        with pytest.raises(Image.DecompressionBombError):
+            realmedia._open_image_safe(small_img, "RGB")
 
 
+@_requires_manim
 def test_wave_a4b_apca_frame_linter_enforcement():
     """Wave A4b: FrameLinter enforces WCAG 3.0 APCA (Lc >= 60 large headings, Lc >= 75 body text)."""
+    from manim import ORIGIN
     from components.arabic import ar
     from components.sync import APCA_BODY_MIN_LC, APCA_LARGE_MIN_LC, FrameLinter
 
@@ -886,17 +944,22 @@ def test_wave_a4b_apca_frame_linter_enforcement():
     assert not [v for v in v_clean if v["kind"] == "low_contrast"]
 
 
+@_requires_manim
 def test_wave_a4b_uncircled_icon_discipline_and_centerline_alignment():
     """Wave A4b: icons default to circle=False (no Circle wrapper) and align 1.33x on exact horizontal centerline."""
-    from manim import Circle
+    from manim import ORIGIN, Circle
     from components.badges import (
         atomic_icon_text_row,
+        big,
         deep_icon,
         icon,
+        icon_badge,
+        icon_label_block,
         icon_text_row,
         institutional_seal,
         safe_deep_icon,
     )
+    from components.icons import paired_icon_height
 
     lbl = big("البنية الرقمية", size=44)
 
@@ -936,6 +999,7 @@ def test_wave_a4b_uncircled_icon_discipline_and_centerline_alignment():
     assert abs(aligned.icon_mob.get_center()[1] - aligned.text_mob.get_center()[1]) < 1e-4
 
 
+@_requires_manim
 def test_wave_a4b_safe_margins_and_plate_hud_teardown():
     """Wave A4b: strict 10% safe margins (5.69/3.20/-2.55/11.38) and zero HUD leak across shot transitions."""
     from components.layout import crossfade_plate, store_shot
@@ -1008,19 +1072,23 @@ def test_wave_a4b_safe_margins_and_plate_hud_teardown():
 
 def test_wave_a4b_shared_boxless_editorial_helpers_and_pruned_exports():
     """Wave A4b: shared boxless editorial helpers live in components.layout & components, and dead exports are pruned."""
+    assert "apca_contrast_rgb" not in components._EXPORT_MAP
+    for sym in ("mark_lint_ignore", "v_divider", "h_divider", "accent_rule", "editorial_line", "bottom_strip"):
+        assert sym in components._EXPORT_MAP
+
+    if not _HAS_MANIM:
+        return
+
+    from manim import Rectangle
     from components import (
         accent_rule,
         bottom_strip,
         editorial_line,
         h_divider,
-        icon_text_row,
         mark_lint_ignore,
         v_divider,
     )
-
-    assert "apca_contrast_rgb" not in components._EXPORT_MAP
-    for sym in ("mark_lint_ignore", "v_divider", "h_divider", "accent_rule", "editorial_line", "bottom_strip", "icon_text_row"):
-        assert sym in components._EXPORT_MAP
+    from components.badges import icon_text_row
 
     vd = v_divider(height=3.0)
     hd = h_divider(width=10.4)
@@ -1047,10 +1115,11 @@ def test_wave_a4b_shared_boxless_editorial_helpers_and_pruned_exports():
     assert callable(icon_text_row)
 
 
+@_requires_manim
 def test_wave1b_consolidated_ch02_ch10_layout_helpers():
     """Wave 1B: shared Ch02-Ch10 editorial, motion, scaled-label, and portrait helpers in components.layout."""
     from types import SimpleNamespace
-    from manim import LEFT, RIGHT, UP, Circle, Line
+    from manim import LEFT, RIGHT, UP, Circle, Line, Rectangle
     from components.layout import (
         accent_rail,
         ar_single_label,

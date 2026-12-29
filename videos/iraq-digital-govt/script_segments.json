@@ -2374,7 +2374,7 @@
       "chapter": 10,
       "paragraph": 31,
       "ar": "مثل الدفع بواسطة كي أو غيرها لربط متجره على WooCommerce أو Shopify.",
-      "en": "Pay By Qi or others to connect a\nWooCommerce or Shopify store."
+      "en": "Qi Online or others to connect a\nWooCommerce or Shopify store."
     },
     {
       "segment_id": "seg_0283",
@@ -2382,7 +2382,7 @@
       "chapter": 10,
       "paragraph": 31,
       "ar": "وبحساب الأرقام نأخذ مثالاً رسمياً واحداً منشوراً",
-      "en": "For the math, one official example:\nPay By Qi and"
+      "en": "For the math, one official example:\nQi Online and"
     },
     {
       "segment_id": "seg_0284",
@@ -2398,7 +2398,7 @@
       "chapter": 10,
       "paragraph": 31,
       "ar": "عمولة الدفع بواسطة كي على البطاقات المحلية واحد بالمية بحد أعلى خمسين ألف دينار",
-      "en": "Pay By Qi charges 1% on local cards,\ncapped at 50,000 IQD per transaction,"
+      "en": "Qi Online charges 1% on local cards,\ncapped at 50,000 IQD per transaction,"
     },
     {
       "segment_id": "seg_0286",
@@ -2425,7 +2425,7 @@
       "chapter": 10,
       "paragraph": 32,
       "ar": "أولاً، الدولي. بيع مية ألف دينار ببطاقة دولية عبر الدفع بواسطة كي يكلف بين ألفين",
-      "en": "First, international: a 100,000 IQD sale\nvia Pay By Qi costs 2,000–2,750 IQD,"
+      "en": "First, international: a 100,000 IQD sale\nvia Qi Online costs 2,000–2,750 IQD,"
     },
     {
       "segment_id": "seg_0289",
@@ -2465,7 +2465,7 @@
       "chapter": 10,
       "paragraph": 32,
       "ar": "لكل السوق. ثانياً، المحلي والمحفظة. على الدفع بواسطة كي، عمولة البطاقة المحلية",
-      "en": "for the market. Second, local & wallet:\non Pay By Qi, local cards cost 1%—",
+      "en": "for the market. Second, local & wallet:\non Qi Online, local cards cost 1%—",
       "paragraph_breaks_after_words": [
         2
       ]
@@ -2516,7 +2516,7 @@
       "chapter": 10,
       "paragraph": 33,
       "ar": "عبر الدفع بواسطة كي العمولة صفر — مجاناً بالكامل — لكن الربط يتطلب موقعاً",
-      "en": "via Pay By Qi is 0%—completely free—\nbut onboarding needs an active site"
+      "en": "via Qi Online is 0%—completely free—\nbut onboarding needs an active site"
     },
     {
       "segment_id": "seg_0300",
