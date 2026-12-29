@@ -24,7 +24,6 @@ import importlib.util
 import io
 import json
 import math
-import os
 import random
 import re
 import shutil
@@ -33,7 +32,6 @@ import struct
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
-import zlib
 from pathlib import Path
 from typing import Any
 
@@ -42,7 +40,14 @@ if __package__ in (None, ""):
 
 from components.arabic import resolve_kufi_font_path
 from components.icons import sanitize_svg_markup
-from pipeline.common import _atomic_write_text, rasterize_svg, run_subprocess
+from pipeline.common import (
+    PNG_CICP_SRGB_PAYLOAD,
+    _atomic_write_text,
+    inject_png_cicp,
+    rasterize_svg,
+    read_png_cicp,
+    run_subprocess,
+)
 from components.tokens import (
     APCA_LC_BODY,
     APCA_LC_FLUENT_BODY,
@@ -105,7 +110,7 @@ BRAND_FORBIDDEN_OFF_PALETTE_HEX: tuple[str, ...] = (
 )
 
 # W3C PNG Third Edition cICP chunk payload: BT.709 primaries (1), sRGB transfer (13), RGB matrix (0), full range (1)
-BRAND_PNG_CICP_SRGB: bytes = bytes([1, 13, 0, 1])
+BRAND_PNG_CICP_SRGB: bytes = PNG_CICP_SRGB_PAYLOAD
 
 # Mobile 360px viewport legibility floor
 MOBILE_VIEWPORT_WIDTH_PX = 360.0
@@ -1023,66 +1028,12 @@ def _brand_read_png_header_chunks(png_path: Path) -> dict[str, Any]:
 
 def _brand_read_png_cicp(png_path: Path) -> bytes | None:
     """Return the raw 4-byte W3C PNG Third Edition ``cICP`` chunk payload if present, else None."""
-    data = png_path.read_bytes()
-    if len(data) < 8 or data[:8] != _PNG_SIGNATURE:
-        return None
-    pos = 8
-    while pos + 12 <= len(data):
-        length = struct.unpack(">I", data[pos : pos + 4])[0]
-        ctype = data[pos + 4 : pos + 8]
-        data_end = pos + 8 + length
-        if data_end + 4 > len(data):
-            break
-        if ctype == b"cICP":
-            return data[pos + 8 : data_end]
-        if ctype == b"IEND":
-            break
-        pos = data_end + 4
-    return None
+    return read_png_cicp(png_path)
 
 
 def _brand_inject_png_cicp(png_path: Path, cicp_payload: bytes = BRAND_PNG_CICP_SRGB) -> None:
     """Atomically inject (or replace) a W3C PNG Third Edition ``cICP`` chunk immediately after ``IHDR``."""
-    data = png_path.read_bytes()
-    if len(data) < 8 or data[:8] != _PNG_SIGNATURE:
-        raise ValueError(f"Invalid PNG signature in {png_path}")
-    crc = zlib.crc32(b"cICP" + cicp_payload) & 0xFFFFFFFF
-    cicp_chunk = struct.pack(">I", len(cicp_payload)) + b"cICP" + cicp_payload + struct.pack(">I", crc)
-
-    out = bytearray(_PNG_SIGNATURE)
-    pos = 8
-    inserted = False
-    while pos + 12 <= len(data):
-        length = struct.unpack(">I", data[pos : pos + 4])[0]
-        ctype = data[pos + 4 : pos + 8]
-        chunk_end = pos + 12 + length
-        if chunk_end > len(data):
-            raise ValueError(f"Truncated PNG chunk {ctype!r} in {png_path}")
-        if ctype == b"cICP":
-            pos = chunk_end
-            continue
-        out.extend(data[pos:chunk_end])
-        if ctype == b"IHDR" and not inserted:
-            out.extend(cicp_chunk)
-            inserted = True
-        pos = chunk_end
-        if ctype == b"IEND":
-            break
-    if not inserted:
-        raise ValueError(f"Missing IHDR chunk in {png_path}")
-
-    tmp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            dir=png_path.parent, prefix=f".{png_path.stem}.", suffix=".cicp.png", delete=False
-        ) as fh:
-            tmp_path = Path(fh.name)
-            fh.write(out)
-        os.replace(tmp_path, png_path)
-        tmp_path = None
-    finally:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
+    inject_png_cicp(png_path, cicp_payload=cicp_payload)
 
 
 def brand_export_all_pngs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Path]:

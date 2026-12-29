@@ -60,6 +60,7 @@ try:
         MIN_CAPTION_GAP_S,
         MIN_MANIFEST_NATIVE_HEIGHT,
         MIN_MANIFEST_NATIVE_WIDTH,
+        PNG_CICP_SRGB_PAYLOAD,
         STRICT_8K_NATIVE_HEIGHT,
         STRICT_8K_NATIVE_WIDTH,
         TTML_1_0_NAMESPACE,
@@ -71,6 +72,7 @@ try:
         parse_ast_cached as _parse_ast_cached,
         parse_frame_rate as _common_parse_frame_rate,
         project_export_profile,
+        read_png_cicp,
         read_png_dimensions,
         resolve_export_profile,
         run_subprocess as _common_run_subprocess,
@@ -133,6 +135,7 @@ except ImportError:
         MIN_CAPTION_GAP_S,
         MIN_MANIFEST_NATIVE_HEIGHT,
         MIN_MANIFEST_NATIVE_WIDTH,
+        PNG_CICP_SRGB_PAYLOAD,
         STRICT_8K_NATIVE_HEIGHT,
         STRICT_8K_NATIVE_WIDTH,
         TTML_1_0_NAMESPACE,
@@ -144,6 +147,7 @@ except ImportError:
         parse_ast_cached as _parse_ast_cached,
         parse_frame_rate as _common_parse_frame_rate,
         project_export_profile,
+        read_png_cicp,
         read_png_dimensions,
         resolve_export_profile,
         run_subprocess as _common_run_subprocess,
@@ -1406,8 +1410,9 @@ def _compute_visual_qc_metrics_pil(
 
     if np is not None:
         return _compute_visual_qc_metrics_numpy(
-            im,
             np,
+            im,
+            arr=None,
             w=w,
             h=h,
             mx=mx,
@@ -1494,6 +1499,152 @@ def _compute_visual_qc_metrics_pil(
     return _mask_ratio, tonal_std, fg_bg_luma_delta, max_cell_fg_ratio, min_cell_fg_bg_delta
 
 
+_LOGO_PALETTE_REF_CACHE: dict[tuple[str, int, int], dict | None] = {}
+
+
+def _count_logo_palette_buckets_pil(pixels_iter) -> tuple[int, int, int, int]:
+    """Count (total, blue_violet, gold, legacy_emerald) pixels via pure Python/PIL."""
+    total = blue = gold = emerald = 0
+    for px in pixels_iter:
+        if len(px) == 4:
+            r, g, b, a = px
+            if a < 128:
+                continue
+        else:
+            r, g, b = px[0], px[1], px[2]
+        total += 1
+        if b > 140 and b > r + 40 and b > g + 20:
+            blue += 1
+        elif r > 170 and g > 120 and b < 110:
+            gold += 1
+        elif g > 120 and g > r + 35 and g > b + 20:
+            emerald += 1
+    return total, blue, gold, emerald
+
+
+def _count_logo_palette_buckets_numpy(np, rgb_arr, alpha_arr=None) -> tuple[int, int, int, int]:
+    """Count (total, blue_violet, gold, legacy_emerald) pixels via vectorized NumPy."""
+    r = rgb_arr[:, :, 0].astype(np.int16)
+    g = rgb_arr[:, :, 1].astype(np.int16)
+    b = rgb_arr[:, :, 2].astype(np.int16)
+    if alpha_arr is not None:
+        opaque = alpha_arr >= 128
+        total = int(np.count_nonzero(opaque))
+    else:
+        opaque = None
+        total = int(r.size)
+    if total == 0:
+        return 0, 0, 0, 0
+    blue_m = (b > 140) & (b > r + 40) & (b > g + 20)
+    gold_m = (~blue_m) & (r > 170) & (g > 120) & (b < 110)
+    emerald_m = (~blue_m) & (~gold_m) & (g > 120) & (g > r + 35) & (g > b + 20)
+    if opaque is not None:
+        blue_m &= opaque
+        gold_m &= opaque
+        emerald_m &= opaque
+    return (
+        total,
+        int(np.count_nonzero(blue_m)),
+        int(np.count_nonzero(gold_m)),
+        int(np.count_nonzero(emerald_m)),
+    )
+
+
+def _load_reference_logo_palette(logo_reference_path) -> dict | None:
+    """Load and cache normalized palette ratios from ``assets/brand/logo_nobg.png``."""
+    if logo_reference_path is None:
+        return None
+    p = Path(logo_reference_path)
+    if not p.is_file():
+        return None
+    try:
+        st = p.stat()
+    except OSError:
+        return None
+    cache_key = (str(p.resolve()), int(st.st_mtime_ns), int(st.st_size))
+    if cache_key in _LOGO_PALETTE_REF_CACHE:
+        return _LOGO_PALETTE_REF_CACHE[cache_key]
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+    try:
+        with safe_open_image(p) as ref_im:
+            rgba = ref_im.convert("RGBA")
+            if np is not None:
+                arr = np.asarray(rgba, dtype=np.uint8)
+                total, blue, gold, emerald = _count_logo_palette_buckets_numpy(
+                    np, arr[:, :, :3], alpha_arr=arr[:, :, 3]
+                )
+            else:
+                flat = rgba.get_flattened_data() if hasattr(rgba, "get_flattened_data") else rgba.getdata()
+                total, blue, gold, emerald = _count_logo_palette_buckets_pil(flat)
+    except Exception:
+        _LOGO_PALETTE_REF_CACHE[cache_key] = None
+        return None
+    if total < 64:
+        _LOGO_PALETTE_REF_CACHE[cache_key] = None
+        return None
+    fingerprint = {
+        "total": total,
+        "blue_ratio": blue / float(total),
+        "gold_ratio": gold / float(total),
+        "emerald_ratio": emerald / float(total),
+    }
+    if len(_LOGO_PALETTE_REF_CACHE) >= 32:
+        _LOGO_PALETTE_REF_CACHE.clear()
+    _LOGO_PALETTE_REF_CACHE[cache_key] = fingerprint
+    return fingerprint
+
+
+def _evaluate_top_left_logo_palette(im, *, arr=None, logo_reference_path=None) -> dict | None:
+    """Compare top-left clip watermark pixels against ``assets/brand/logo_nobg.png`` (NumPy + PIL fallback)."""
+    ref = _load_reference_logo_palette(logo_reference_path)
+    if ref is None:
+        return None
+    w, h = im.size
+    box_w = min(w, max(1, int(round(w * VISUAL_QC_LOGO_BOX_X_FRAC))))
+    box_h = min(h, max(1, int(round(h * VISUAL_QC_LOGO_BOX_Y_FRAC))))
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+    if np is not None:
+        rgb_arr = arr if arr is not None else np.asarray(im if im.mode == "RGB" else im.convert("RGB"), dtype=np.uint8)
+        crop_arr = rgb_arr[:box_h, :box_w, :3]
+        _tot, clip_blue, clip_gold, clip_emerald = _count_logo_palette_buckets_numpy(np, crop_arr)
+    else:
+        crop_im = (im if im.mode == "RGB" else im.convert("RGB")).crop((0, 0, box_w, box_h))
+        flat = crop_im.get_flattened_data() if hasattr(crop_im, "get_flattened_data") else crop_im.getdata()
+        _tot, clip_blue, clip_gold, clip_emerald = _count_logo_palette_buckets_pil(flat)
+
+    scale = max(0.05, (w * h) / (1280.0 * 720.0))
+    reasons: list[str] = []
+    if ref["emerald_ratio"] < 0.001 and clip_emerald >= max(8, int(round(15 * scale))):
+        reasons.append(
+            f"legacy emerald watermark pixels detected ({clip_emerald}px; reference logo has 0 emerald)"
+        )
+    if ref["gold_ratio"] >= 0.01 and clip_gold < max(3, int(round(10 * scale))):
+        reasons.append(
+            f"missing current gold brand accent in top-left logo ({clip_gold}px)"
+        )
+    if ref["blue_ratio"] >= 0.10 and clip_blue < max(15, int(round(50 * scale))):
+        reasons.append(
+            f"missing current blue/violet brand emblem in top-left logo ({clip_blue}px)"
+        )
+    return {
+        "ok": not reasons,
+        "box": [0, 0, box_w, box_h],
+        "clip_counts": {"blue": clip_blue, "gold": clip_gold, "emerald": clip_emerald},
+        "ref_ratios": {
+            "blue": round(ref["blue_ratio"], 4),
+            "gold": round(ref["gold_ratio"], 4),
+            "emerald": round(ref["emerald_ratio"], 4),
+        },
+        "reasons": reasons,
+    }
+
+
 def _collect_visual_qc_violations(
     name,
     *,
@@ -1510,6 +1661,7 @@ def _collect_visual_qc_violations(
     min_cell_fg_bg_delta,
     logo_clearance_ratio=0.0,
     logo_clearance_limit=VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO,
+    logo_palette_reasons=None,
 ):
     """Evaluate all PNG visual QC thresholds and return violation messages."""
     violations = []
@@ -1527,7 +1679,7 @@ def _collect_visual_qc_violations(
         )
     if bottom_caption_ratio > bottom_caption_limit:
         violations.append(
-            f"{name}: bottom-15% mobile caption-band intrusion "
+            f"{name}: bottom-10% mobile caption-band intrusion "
             f"(fg_ratio={bottom_caption_ratio:.4f} > {bottom_caption_limit:.4f})"
         )
     if tonal_std is not None and interior_fg_ratio < 0.002 and tonal_std < 4.0:
@@ -1555,6 +1707,11 @@ def _collect_visual_qc_violations(
             f"{name}: top-left channel logo 24px safe-box clearance breach "
             f"(fg_ratio={logo_clearance_ratio:.4f} > {logo_clearance_limit:.4f})"
         )
+    if logo_palette_reasons:
+        violations.append(
+            f"{name}: top-left channel logo palette drift vs assets/brand/logo_nobg.png "
+            f"({'; '.join(logo_palette_reasons)})"
+        )
     return violations
 
 
@@ -1571,8 +1728,10 @@ def _evaluate_png_visual_qc(
     bright_luma_threshold=VISUAL_QC_LUMA_THRESHOLD,
     color_peak_threshold=VISUAL_QC_COLOR_PEAK_THRESHOLD,
     edge_threshold=VISUAL_QC_EDGE_THRESHOLD,
+    check_logo_palette=False,
+    logo_reference_path=None,
 ):
-    """Evaluate 10% SMPTE margins (4 sides), bottom-2% clipping, and bottom-15% caption band."""
+    """Evaluate 10% SMPTE margins (4 sides), bottom-2% clipping, bottom-10% caption band, and optional logo palette parity."""
     smpte_limit = float(
         max_edge_bright_ratio if max_edge_bright_ratio is not None else max_smpte_margin_ratio
     )
@@ -1653,6 +1812,12 @@ def _evaluate_png_visual_qc(
     logo_bottom_ratio = _mask_ratio((0, logo_box_y, logo_box_x, min(h, logo_box_y + logo_buf_y)))
     logo_clearance_ratio = max(logo_right_ratio, logo_bottom_ratio)
 
+    logo_palette = (
+        _evaluate_top_left_logo_palette(im, arr=arr, logo_reference_path=logo_reference_path)
+        if check_logo_palette
+        else None
+    )
+
     violations = _collect_visual_qc_violations(
         p.name,
         smpte_ratios=smpte_ratios,
@@ -1668,6 +1833,7 @@ def _evaluate_png_visual_qc(
         min_cell_fg_bg_delta=min_cell_fg_bg_delta,
         logo_clearance_ratio=logo_clearance_ratio,
         logo_clearance_limit=VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO,
+        logo_palette_reasons=(logo_palette["reasons"] if logo_palette and not logo_palette["ok"] else None),
     )
     return {
         "ok": not violations,
@@ -1682,6 +1848,7 @@ def _evaluate_png_visual_qc(
         "bottom_clip_2pct_ratio": bottom_clip_ratio,
         "bottom_caption_zone_bright_ratio": bottom_caption_ratio,
         "logo_clearance_ratio": logo_clearance_ratio,
+        "logo_palette": logo_palette,
         "edge_bright_ratios": smpte_ratios,
         "max_edge_bright_ratio": worst_smpte_ratio,
         "interior_fg_ratio": interior_fg_ratio,
@@ -2586,58 +2753,75 @@ def _ast_scan_rtl_and_call_guards(tree, rel):
 
 
 def _ast_scan_chapter_literals_and_icons(tree, rel, doc_ids, available_icons, *, editorial_rules=None):
-    """Audit chapter string literals for BiDi/editorial/numeral hygiene and call sites for rotated text or missing icons."""
+    """Audit chapter string literals & f-strings for BiDi/editorial/numeral hygiene and call sites for rotated text or missing icons."""
     bidi_numeral_violations = []
     layout_icon_violations = []
+
+    joined_const_ids: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.JoinedStr):
+            for part in node.values:
+                if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                    joined_const_ids.add(id(part))
+
+    def _scan_text_value(val: str, lineno: int) -> None:
+        bidi_numeral_violations.extend(
+            scan_editorial_policy_text(
+                val,
+                location=f"{rel}:{lineno}",
+                editorial_rules=editorial_rules,
+            )
+        )
+        if _has_unbalanced_bidi(val):
+            bidi_numeral_violations.append(
+                f"{rel}:{lineno}: unbalanced BiDi isolate/override control characters"
+            )
+        if _INVERTED_PCT_RANGE_RE.search(val):
+            bidi_numeral_violations.append(
+                f"{rel}:{lineno}: inverted compound percentage range (%B-%A) forbidden (use ar_numeric_expr) in {val[:48]!r}"
+            )
+        if _BROKEN_PCT_QUESTION_RE.search(val):
+            bidi_numeral_violations.append(
+                f"{rel}:{lineno}: broken '% ؟' placeholder token forbidden in {val[:48]!r}"
+            )
+        if _BROKEN_LEADING_PCT_RE.search(val):
+            bidi_numeral_violations.append(
+                f"{rel}:{lineno}: broken numeric percentage unit (use '88%' not '%88') in {val[:48]!r}"
+            )
+        if _REVERSED_ARABIC_DATE_RE.search(val):
+            bidi_numeral_violations.append(
+                f"{rel}:{lineno}: un-isolated reversed numeric date in Arabic copy ({val[:48]!r})"
+            )
+        if _EASTERN_ARABIC_DIGITS_RE.search(val):
+            kind = (
+                "mixed Eastern/Western numerals"
+                if _WESTERN_ASCII_DIGITS_RE.search(val)
+                else "non-unified Eastern Arabic numerals (use Western 0-9)"
+            )
+            bidi_numeral_violations.append(f"{rel}:{lineno}: {kind} in {val[:48]!r}")
+        if (
+            "\n" not in val
+            and len(val) > 120
+            and any("\u0600" <= ch <= "\u06ff" for ch in val)
+        ):
+            layout_icon_violations.append(
+                f"{rel}:{lineno}: unwrapped single-line Arabic copy ({len(val)} chars > 120; wrap or split lines)"
+            )
+
     for node in ast.walk(tree):
         if (
             isinstance(node, ast.Constant)
             and isinstance(node.value, str)
             and id(node) not in doc_ids
+            and id(node) not in joined_const_ids
         ):
-            val = node.value
-            bidi_numeral_violations.extend(
-                scan_editorial_policy_text(
-                    val,
-                    location=f"{rel}:{node.lineno}",
-                    editorial_rules=editorial_rules,
-                )
+            _scan_text_value(node.value, node.lineno)
+        elif isinstance(node, ast.JoinedStr):
+            reconstructed = "".join(
+                part.value if (isinstance(part, ast.Constant) and isinstance(part.value, str)) else "0"
+                for part in node.values
             )
-            if _has_unbalanced_bidi(val):
-                bidi_numeral_violations.append(
-                    f"{rel}:{node.lineno}: unbalanced BiDi isolate/override control characters"
-                )
-            if _INVERTED_PCT_RANGE_RE.search(val):
-                bidi_numeral_violations.append(
-                    f"{rel}:{node.lineno}: inverted compound percentage range (%B-%A) forbidden (use ar_numeric_expr) in {val[:48]!r}"
-                )
-            if _BROKEN_PCT_QUESTION_RE.search(val):
-                bidi_numeral_violations.append(
-                    f"{rel}:{node.lineno}: broken '% ؟' placeholder token forbidden in {val[:48]!r}"
-                )
-            if _BROKEN_LEADING_PCT_RE.search(val):
-                bidi_numeral_violations.append(
-                    f"{rel}:{node.lineno}: broken numeric percentage unit (use '88%' not '%88') in {val[:48]!r}"
-                )
-            if _REVERSED_ARABIC_DATE_RE.search(val):
-                bidi_numeral_violations.append(
-                    f"{rel}:{node.lineno}: un-isolated reversed numeric date in Arabic copy ({val[:48]!r})"
-                )
-            if _EASTERN_ARABIC_DIGITS_RE.search(val):
-                kind = (
-                    "mixed Eastern/Western numerals"
-                    if _WESTERN_ASCII_DIGITS_RE.search(val)
-                    else "non-unified Eastern Arabic numerals (use Western 0-9)"
-                )
-                bidi_numeral_violations.append(f"{rel}:{node.lineno}: {kind} in {val[:48]!r}")
-            if (
-                "\n" not in val
-                and len(val) > 120
-                and any("\u0600" <= ch <= "\u06ff" for ch in val)
-            ):
-                layout_icon_violations.append(
-                    f"{rel}:{node.lineno}: unwrapped single-line Arabic copy ({len(val)} chars > 120; wrap or split lines)"
-                )
+            _scan_text_value(reconstructed, node.lineno)
         elif isinstance(node, ast.Call):
             fn = node.func
             if isinstance(fn, ast.Attribute) and fn.attr == "rotate":
@@ -3458,23 +3642,33 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
     }
 
 
-def audit_rendered_pngs(png_paths, *, min_indigo_ratio=0.35):
-    """Run Manim-free indigo dominance + visual QC checks in a single PNG decode pass per file."""
+def audit_rendered_pngs(png_paths, *, min_indigo_ratio=0.35, require_cicp=False):
+    """Run Manim-free indigo dominance + visual QC + PNG Third Edition cICP checks in a single PNG decode pass per file."""
     results = []
     violations = []
     for png_path in png_paths:
         p = Path(png_path)
         if not p.is_file():
             raise FileNotFoundError(f"Rendered PNG not found: {p}")
+        cicp_raw = read_png_cicp(p)
+        cicp_srgb = cicp_raw == PNG_CICP_SRGB_PAYLOAD
         with safe_open_image(p) as im:
             rec = _evaluate_png_indigo_dominance(im, p, min_indigo_ratio=min_indigo_ratio)
             vis = _evaluate_png_visual_qc(im, p)
         rec["visual_qc"] = vis
+        rec["cicp"] = list(cicp_raw) if cicp_raw is not None else None
+        rec["cicp_srgb"] = cicp_srgb
         results.append(rec)
         if not rec["ok"]:
             violations.append(
                 f"{rec['path']}: indigo dominance {rec['indigo_ratio']:.2%} < {rec['min_indigo_ratio']:.2%} "
                 f"(mean_rgb={rec['mean_rgb']})"
+            )
+        if require_cicp and not cicp_srgb:
+            rec["ok"] = False
+            violations.append(
+                f"{rec['path']}: missing or non-sRGB PNG Third Edition cICP chunk "
+                f"(expected {list(PNG_CICP_SRGB_PAYLOAD)}, got {rec['cicp']})"
             )
         violations.extend(vis["violations"])
     return {
@@ -3753,8 +3947,9 @@ def inspect_color_management_readiness():
     profiles_checked = {}
     violations = []
     for name in ("youtube-8k60", "facebook-1080p60"):
+        canonical = CANONICAL_EXPORT_PROFILES.get(name, {})
         spec = project_export_profile(name, view="qc_local")
-        color_transfer = spec.get("color_transfer")
+        color_transfer = canonical.get("color_trc") or spec.get("color_transfer")
         ok_prof = (
             spec.get("color_standard") == "ITU-R BT.709"
             and spec.get("color_space") == "bt709"
@@ -4840,26 +5035,37 @@ def _inspect_clip_png_single_pass(
     expected_size=EXPECTED_PREVIEW_SIZE,
     check_flat_background=True,
     check_visual_qc=False,
+    check_cicp=True,
+    check_logo_palette=False,
+    logo_reference_path=None,
 ):
-    """Decode a clip PNG once to inspect dimensions, flat-background gradient, and optional visual QC."""
+    """Decode a clip PNG once to inspect dimensions, sRGB cICP chunk, flat-background gradient, and optional visual QC."""
     p = Path(png_path)
     exp_w, exp_h = int(expected_size[0]), int(expected_size[1])
+    cicp_raw = read_png_cicp(p) if check_cicp else None
+    cicp_srgb = (cicp_raw == PNG_CICP_SRGB_PAYLOAD) if check_cicp else True
+    cicp_list = list(cicp_raw) if cicp_raw is not None else None
+
     if not check_flat_background and not check_visual_qc:
         w, h = _read_png_dimensions(p)
         return {
             "path": p,
             "width": w,
             "height": h,
+            "cicp": cicp_list,
+            "cicp_srgb": cicp_srgb,
             "margin_gradient": None,
             "visual_qc": None,
         }
     if importlib.util.find_spec("PIL") is None:
-        # Headless sandbox fallback: read PNG IHDR dimensions via pure stdlib without failing.
+        # Headless sandbox fallback: read PNG IHDR dimensions & cICP via pure stdlib without failing.
         w, h = _read_png_dimensions(p)
         return {
             "path": p,
             "width": w,
             "height": h,
+            "cicp": cicp_list,
+            "cicp_srgb": cicp_srgb,
             "margin_gradient": None,
             "visual_qc": None,
         }
@@ -4874,6 +5080,8 @@ def _inspect_clip_png_single_pass(
             "path": p,
             "width": w,
             "height": h,
+            "cicp": cicp_list,
+            "cicp_srgb": cicp_srgb,
             "margin_gradient": None,
             "visual_qc": None,
         }
@@ -4884,7 +5092,13 @@ def _inspect_clip_png_single_pass(
             if (w, h) == (exp_w, exp_h) and check_flat_background:
                 rec["margin_gradient"] = _measure_clip_outer_margin_gradient_from_image(rgb_im, arr=arr)
             if check_visual_qc:
-                rec["visual_qc"] = _evaluate_png_visual_qc(rgb_im, p, arr=arr)
+                rec["visual_qc"] = _evaluate_png_visual_qc(
+                    rgb_im,
+                    p,
+                    arr=arr,
+                    check_logo_palette=check_logo_palette,
+                    logo_reference_path=logo_reference_path,
+                )
     return rec
 
 
@@ -4894,6 +5108,9 @@ def _scan_clips_pngs_parallel(
     expected_size,
     check_flat_background,
     include_visual_qc,
+    check_cicp=True,
+    check_logo_palette=False,
+    logo_reference_path=None,
     max_workers=None,
 ):
     """Inspect a batch of clip PNGs in parallel (or serially when workers==1)."""
@@ -4912,6 +5129,9 @@ def _scan_clips_pngs_parallel(
                         expected_size=expected_size,
                         check_flat_background=check_flat_background,
                         check_visual_qc=include_visual_qc,
+                        check_cicp=check_cicp,
+                        check_logo_palette=check_logo_palette,
+                        logo_reference_path=logo_reference_path,
                     ),
                     None,
                 )
@@ -4927,6 +5147,9 @@ def _scan_clips_pngs_parallel(
                 expected_size=expected_size,
                 check_flat_background=check_flat_background,
                 check_visual_qc=include_visual_qc,
+                check_cicp=check_cicp,
+                check_logo_palette=check_logo_palette,
+                logo_reference_path=logo_reference_path,
             ): p
             for p in pngs
         }
@@ -4947,10 +5170,12 @@ def audit_clips_directory(
     require_full_coverage=False,
     check_flat_background=True,
     include_visual_qc=False,
+    check_cicp=True,
+    check_logo_palette=None,
     max_workers=None,
 ):
     """Verify `videos/<episode>/clips/` exists, every PNG is exact HD `1280x720`,
-    has real photographic background texture (not a flat `#12002B` fallback canvas),
+    carries W3C PNG Third Edition sRGB `cICP`, has real photographic background texture,
     and report coverage against all declared `Scene` subclasses across `chapters/shots*.py`."""
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
@@ -4964,10 +5189,18 @@ def audit_clips_directory(
 
     non_hd = []
     flat_bg_files = []
+    missing_cicp_files = []
     violations = []
     visual_qc_violations = []
     covered_scenes = set()
     extra_files = []
+
+    logo_ref_path = root / "assets" / "brand" / "logo_nobg.png"
+    eff_check_logo_palette = (
+        bool(check_logo_palette)
+        if check_logo_palette is not None
+        else (bool(include_visual_qc) and logo_ref_path.is_file())
+    )
 
     legacy_images_dir = ep_dir / "images"
     if legacy_images_dir.exists():
@@ -4992,6 +5225,9 @@ def audit_clips_directory(
             expected_size=(exp_w, exp_h),
             check_flat_background=check_flat_background,
             include_visual_qc=include_visual_qc,
+            check_cicp=check_cicp,
+            check_logo_palette=eff_check_logo_palette,
+            logo_reference_path=logo_ref_path if eff_check_logo_palette else None,
             max_workers=max_workers,
         )
         for p in pngs:
@@ -5019,6 +5255,12 @@ def audit_clips_directory(
                         f"(outer-margin gradient={grad:.4f} < {CLIP_FLAT_BG_MIN_GRADIENT:.3f}; "
                         "populate assets/real/ before exporting clips)"
                     )
+            if check_cicp and not rec.get("cicp_srgb", False):
+                missing_cicp_files.append({"file": p.name, "cicp": rec.get("cicp")})
+                violations.append(
+                    f"{p.name}: missing or non-sRGB PNG Third Edition cICP chunk "
+                    f"(expected {list(PNG_CICP_SRGB_PAYLOAD)}, got {rec.get('cicp')})"
+                )
             if include_visual_qc and rec["visual_qc"] is not None:
                 visual_qc_violations.extend(rec["visual_qc"]["violations"])
 
@@ -5050,6 +5292,7 @@ def audit_clips_directory(
         "expected_size": [exp_w, exp_h],
         "non_hd_files": non_hd,
         "flat_background_files": flat_bg_files,
+        "missing_cicp_files": missing_cicp_files,
         "declared_scenes_count": declared_count,
         "covered_scenes_count": covered_count,
         "coverage_ratio": coverage_ratio,
@@ -5973,10 +6216,25 @@ def _freshness_shot_class_unchanged(
 
 
 def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: list[Path], rel_posix):
-    """Collect effective git/mtime timestamps for chapter files, strict components, and advisory components."""
+    """Collect effective git/mtime timestamps for chapter files, strict global dependencies, and advisory components.
+
+    Strict global dependencies include:
+    - All strict ``components/*.py`` (excluding non-render/linter modules and advisory helper modules)
+    - ``assets/brand/logo_nobg.svg`` and ``assets/brand/logo_nobg.png``
+    - ``assets/people/`` portrait files
+    - ``assets/media_manifest.json``
+    - ``<episode>/chapters/_helpers.py``
+    - ``<episode>/episode_facts.py``
+    """
     clips_dir = ep_dir / "clips"
     chapters_dir = ep_dir / "chapters"
     comp_dir = root / "components"
+    brand_dir = root / "assets" / "brand"
+    people_dir = root / "assets" / "people"
+    media_manifest = root / "assets" / "media_manifest.json"
+    chapter_helpers = chapters_dir / "_helpers.py"
+    episode_facts = ep_dir / "episode_facts.py"
+
     chapter_map: dict[str, Path] = {}
     chapter_files: list[Path] = []
     if chapters_dir.is_dir():
@@ -5985,6 +6243,7 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
             m = _CHAPTER_FILE_NUM_RE.match(cf.name)
             if m:
                 chapter_map[m.group(1).zfill(2)] = cf
+
     all_comp_files = sorted(comp_dir.glob("*.py")) if comp_dir.is_dir() else []
     strict_comp_files = [
         cf for cf in all_comp_files
@@ -5992,11 +6251,28 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
     ]
     advisory_comp_files = [cf for cf in all_comp_files if cf.name in _ADVISORY_COMPONENT_FILES]
 
-    git_batch = _git_batch_commit_timestamps([clips_dir, chapters_dir, comp_dir], root)
+    strict_global_files: list[Path] = list(strict_comp_files)
+    for brand_logo_name in ("logo_nobg.svg", "logo_nobg.png"):
+        blp = brand_dir / brand_logo_name
+        if blp.is_file():
+            strict_global_files.append(blp)
+    if people_dir.is_dir():
+        for pf in sorted(people_dir.rglob("*")):
+            if pf.is_file() and not pf.name.startswith("."):
+                strict_global_files.append(pf)
+    if media_manifest.is_file():
+        strict_global_files.append(media_manifest)
+    if chapter_helpers.is_file():
+        strict_global_files.append(chapter_helpers)
+    if episode_facts.is_file():
+        strict_global_files.append(episode_facts)
+
+    git_targets = [clips_dir, chapters_dir, comp_dir, brand_dir, people_dir, media_manifest, episode_facts]
+    git_batch = _git_batch_commit_timestamps(git_targets, root)
     git_ts_map = git_batch[0] if git_batch is not None else None
     git_sha_map = git_batch[1] if git_batch is not None else {}
     use_git = git_ts_map is not None and any(rel_posix(p) in git_ts_map for p in pngs)
-    dirty_paths = _git_dirty_rel_paths([clips_dir, chapters_dir, comp_dir], root) if use_git else set()
+    dirty_paths = _git_dirty_rel_paths(git_targets, root) if use_git else set()
 
     def _effective_ts(p: Path) -> tuple[float | None, bool]:
         rel = rel_posix(p)
@@ -6011,11 +6287,20 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
         except OSError:
             return None, False
 
+    strict_deps_ts: list[tuple[str, float, bool]] = []
+    seen_strict_rels: set[str] = set()
     newest_comp: tuple[str, float, bool] | None = None
-    for cf in strict_comp_files:
-        cts, c_from_git = _effective_ts(cf)
-        if cts is not None and (newest_comp is None or cts > newest_comp[1]):
-            newest_comp = (rel_posix(cf), cts, c_from_git)
+    for df in strict_global_files:
+        drel = rel_posix(df)
+        if drel in seen_strict_rels:
+            continue
+        seen_strict_rels.add(drel)
+        dts, d_from_git = _effective_ts(df)
+        if dts is not None:
+            entry = (drel, dts, d_from_git)
+            strict_deps_ts.append(entry)
+            if df in strict_comp_files and (newest_comp is None or dts > newest_comp[1]):
+                newest_comp = entry
 
     advisory_comp_ts: list[tuple[str, float, bool]] = []
     for cf in advisory_comp_files:
@@ -6044,8 +6329,86 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
         "chapter_ts_cache": chapter_ts_cache,
         "newest_any_chapter": newest_any_chapter,
         "newest_comp": newest_comp,
+        "strict_deps_ts": strict_deps_ts,
         "advisory_comp_ts": advisory_comp_ts,
     }
+
+
+def _freshness_evaluate_single_clip(
+    png: Path,
+    *,
+    deps: dict,
+    root: Path,
+    rel_posix,
+    slack: float,
+    check_palette_ref: Path | None,
+    advisory_newer_counts: dict[str, tuple[int, str]],
+    cur_ast_cache: dict,
+    hist_ast_cache: dict,
+    clip_sha_cache: dict,
+) -> tuple[str, list[str]] | None:
+    """Evaluate freshness, strict dependency timestamps, logo palette drift, and advisory notices for one clip."""
+    clip_ts, _clip_from_git = deps["effective_ts"](png)
+    if clip_ts is None:
+        return None
+    m = _CLIP_NAME_CHAPTER_RE.match(png.name)
+    ch_key = m.group(1).zfill(2) if m else None
+    shot_name = m.group(2) if m else png.stem
+
+    reasons: list[str] = []
+    chapter_ts_cache = deps["chapter_ts_cache"]
+    owning = chapter_ts_cache.get(ch_key) if ch_key is not None else deps["newest_any_chapter"]
+    if owning is not None:
+        own_rel, own_ts, own_git = owning
+        delta = own_ts - clip_ts
+        if delta > slack:
+            own_path = deps["chapter_map"].get(ch_key) if ch_key is not None else None
+            if not (
+                own_path is not None
+                and _freshness_shot_class_unchanged(
+                    own_rel,
+                    own_path,
+                    rel_posix(png),
+                    shot_name,
+                    root=root,
+                    use_git=deps["use_git"],
+                    dirty_paths=deps["dirty_paths"],
+                    clip_sha_cache=clip_sha_cache,
+                    cur_ast_cache=cur_ast_cache,
+                    hist_ast_cache=hist_ast_cache,
+                )
+            ):
+                kind = "git commit" if own_git else "mtime"
+                reasons.append(f"{own_rel} {kind} is newer than {png.name} by {int(delta)}s")
+
+    strict_deps_ts = deps.get("strict_deps_ts")
+    if strict_deps_ts is None:
+        newest_comp = deps.get("newest_comp")
+        strict_deps_ts = [newest_comp] if newest_comp is not None else []
+    for dep_rel, dep_ts, dep_git in strict_deps_ts:
+        delta = dep_ts - clip_ts
+        if delta > slack:
+            kind = "git commit" if dep_git else "mtime"
+            reasons.append(f"{dep_rel} {kind} is newer than {png.name} by {int(delta)}s")
+
+    if check_palette_ref is not None:
+        try:
+            with safe_open_image(png) as clip_im:
+                pal = _evaluate_top_left_logo_palette(clip_im, logo_reference_path=check_palette_ref)
+            if pal is not None and not pal["ok"]:
+                reasons.append(
+                    f"top-left logo palette drift vs assets/brand/logo_nobg.png ({'; '.join(pal['reasons'])})"
+                )
+        except Exception:
+            pass
+
+    for adv_rel, adv_ts, adv_git in deps["advisory_comp_ts"]:
+        if (adv_ts - clip_ts) > slack:
+            kind = "git commit" if adv_git else "mtime"
+            prev_cnt, _ = advisory_newer_counts.get(adv_rel, (0, kind))
+            advisory_newer_counts[adv_rel] = (prev_cnt + 1, kind)
+
+    return shot_name, reasons
 
 
 def check_clip_freshness(
@@ -6097,14 +6460,13 @@ def check_clip_freshness(
             return Path(p).as_posix()
 
     deps = _freshness_collect_dependency_timestamps(ep_dir, root, pngs, _rel_posix)
-    use_git = deps["use_git"]
-    dirty_paths = deps["dirty_paths"]
-    _effective_ts = deps["effective_ts"]
-    chapter_map = deps["chapter_map"]
-    chapter_ts_cache = deps["chapter_ts_cache"]
-    newest_any_chapter = deps["newest_any_chapter"]
-    newest_comp = deps["newest_comp"]
-    advisory_comp_ts = deps["advisory_comp_ts"]
+    logo_ref_path = root / "assets" / "brand" / "logo_nobg.png"
+    has_pil = importlib.util.find_spec("PIL") is not None
+    check_palette_ref = (
+        logo_ref_path
+        if (has_pil and logo_ref_path.is_file() and _load_reference_logo_palette(logo_ref_path) is not None)
+        else None
+    )
 
     slack = float(mtime_slack_s)
     stale_msgs: list[str] = []
@@ -6117,51 +6479,21 @@ def check_clip_freshness(
     clip_sha_cache: dict[str, str | None] = dict(deps.get("git_sha_map") or {})
 
     for png in pngs:
-        clip_ts, _clip_from_git = _effective_ts(png)
-        if clip_ts is None:
+        evaluated = _freshness_evaluate_single_clip(
+            png,
+            deps=deps,
+            root=root,
+            rel_posix=_rel_posix,
+            slack=slack,
+            check_palette_ref=check_palette_ref,
+            advisory_newer_counts=advisory_newer_counts,
+            cur_ast_cache=cur_ast_cache,
+            hist_ast_cache=hist_ast_cache,
+            clip_sha_cache=clip_sha_cache,
+        )
+        if evaluated is None:
             continue
-        m = _CLIP_NAME_CHAPTER_RE.match(png.name)
-        ch_key = m.group(1).zfill(2) if m else None
-        shot_name = m.group(2) if m else png.stem
-
-        reasons: list[str] = []
-        owning = chapter_ts_cache.get(ch_key) if ch_key is not None else newest_any_chapter
-        if owning is not None:
-            own_rel, own_ts, own_git = owning
-            delta = own_ts - clip_ts
-            if delta > slack:
-                own_path = chapter_map.get(ch_key) if ch_key is not None else None
-                if not (
-                    own_path is not None
-                    and _freshness_shot_class_unchanged(
-                        own_rel,
-                        own_path,
-                        _rel_posix(png),
-                        shot_name,
-                        root=root,
-                        use_git=use_git,
-                        dirty_paths=dirty_paths,
-                        clip_sha_cache=clip_sha_cache,
-                        cur_ast_cache=cur_ast_cache,
-                        hist_ast_cache=hist_ast_cache,
-                    )
-                ):
-                    kind = "git commit" if own_git else "mtime"
-                    reasons.append(f"{own_rel} {kind} is newer than {png.name} by {int(delta)}s")
-
-        if newest_comp is not None:
-            comp_rel, comp_ts, comp_git = newest_comp
-            delta = comp_ts - clip_ts
-            if delta > slack:
-                kind = "git commit" if comp_git else "mtime"
-                reasons.append(f"{comp_rel} {kind} is newer than {png.name} by {int(delta)}s")
-
-        for adv_rel, adv_ts, adv_git in advisory_comp_ts:
-            if (adv_ts - clip_ts) > slack:
-                kind = "git commit" if adv_git else "mtime"
-                prev_cnt, _ = advisory_newer_counts.get(adv_rel, (0, kind))
-                advisory_newer_counts[adv_rel] = (prev_cnt + 1, kind)
-
+        shot_name, reasons = evaluated
         if reasons:
             stale_clips.append(png.name)
             if shot_name not in seen_shots:
@@ -6181,7 +6513,7 @@ def check_clip_freshness(
         if stale_shot_names
         else ""
     )
-    freshness_source = "git_log" if use_git else "mtime_fallback"
+    freshness_source = "git_log" if deps["use_git"] else "mtime_fallback"
     return {
         "ok": (not stale_msgs) if strict else True,
         "status": "PASS" if not stale_msgs else ("FAIL" if strict else "WARN"),
@@ -9321,15 +9653,21 @@ def evaluate_quality_gate(
 
 
 def _run_qc_subcommands(args, ep_dir):
-    """Execute optional standalone QC CLI modes; return True if execution should stop before full gate."""
+    """Execute all requested standalone QC CLI modes, write --score-json, and exit with aggregate status."""
+    ran_results: dict[str, object] = {}
+    overall_ok = True
+
     if getattr(args, "smoke_providers", False):
         from pipeline.media_selector import smoke_test_media_providers
 
         smoke_rep = smoke_test_media_providers()
         print(json.dumps(smoke_rep, ensure_ascii=False, indent=2))
-        if smoke_rep.get("passing_providers", 0) == 0 or not smoke_rep.get("all_api_hosts_allowlisted"):
-            sys.exit(1)
-        return True
+        smoke_ok = (
+            smoke_rep.get("passing_providers", 0) > 0
+            and bool(smoke_rep.get("all_api_hosts_allowlisted"))
+        )
+        ran_results["smoke_providers"] = smoke_rep
+        overall_ok = overall_ok and smoke_ok
 
     if args.inspect_export:
         export_results = [
@@ -9344,19 +9682,16 @@ def _run_qc_subcommands(args, ep_dir):
             for vp in args.inspect_export
         ]
         all_ok = all(r["ok"] for r in export_results)
-        print(json.dumps({"ok": all_ok, "results": export_results}, ensure_ascii=False, indent=2))
-        if not all_ok:
-            sys.exit(1)
-        if not args.audit_deliver and not args.check_png:
-            return True
+        export_payload = {"ok": all_ok, "results": export_results}
+        print(json.dumps(export_payload, ensure_ascii=False, indent=2))
+        ran_results["inspect_export"] = export_payload
+        overall_ok = overall_ok and all_ok
 
     if args.check_png:
         png_audit = audit_rendered_pngs(args.check_png)
         print(json.dumps(png_audit, ensure_ascii=False, indent=2))
-        if not png_audit["ok"]:
-            sys.exit(1)
-        if not args.audit_deliver:
-            return True
+        ran_results["check_png"] = png_audit
+        overall_ok = overall_ok and bool(png_audit["ok"])
 
     if args.audit_clips:
         print("=" * 72)
@@ -9367,7 +9702,13 @@ def _run_qc_subcommands(args, ep_dir):
             repo_root=REPO_ROOT,
             require_exists=True,
             require_full_coverage=bool(args.require_full_clips_coverage),
+            include_visual_qc=True,
         )
+        vis_audit = clips_audit.get("visual_qc") or {"ok": True, "violations": []}
+        if not vis_audit.get("ok"):
+            clips_audit["violations"].extend(vis_audit.get("violations") or [])
+            clips_audit["ok"] = False
+            clips_audit["status"] = "FAIL"
         freshness_audit = check_clip_freshness(episode_dir=ep_dir, repo_root=REPO_ROOT, strict=True)
         clips_audit["freshness"] = freshness_audit
         if not freshness_audit.get("ok"):
@@ -9375,18 +9716,12 @@ def _run_qc_subcommands(args, ep_dir):
             clips_audit["ok"] = False
             clips_audit["status"] = "FAIL"
         print(format_clips_audit_report(clips_audit))
-        if args.score_json and not args.audit_deliver:
-            _atomic_write_text(
-                args.score_json,
-                json.dumps(clips_audit, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
         if not clips_audit["ok"]:
             print(f"\n[CLIPS AUDIT FAILED] {len(clips_audit['violations'])} violation(s) found.")
-            sys.exit(1)
-        print("\n[CLIPS AUDIT PASSED] Canonical HD clips/ verified.")
-        if not args.audit_deliver:
-            return True
+        else:
+            print("\n[CLIPS AUDIT PASSED] Canonical HD clips/ verified.")
+        ran_results["audit_clips"] = clips_audit
+        overall_ok = overall_ok and bool(clips_audit["ok"])
 
     if args.audit_deliver:
         print("=" * 72)
@@ -9401,19 +9736,30 @@ def _run_qc_subcommands(args, ep_dir):
             require_hydrated=bool(args.require_hydrated),
         )
         print(format_live_delivery_report(audit))
-        if args.score_json:
-            _atomic_write_text(
-                args.score_json,
-                json.dumps(audit, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
         if not audit["ok"]:
             print(f"\n[DELIVER AUDIT FAILED] {len(audit['violations'])} live delivery violation(s) found.")
-            sys.exit(1)
-        print("\n[DELIVER AUDIT PASSED] All live episode delivery & plan/ readiness checks passed.")
-        return True
+        else:
+            print("\n[DELIVER AUDIT PASSED] All live episode delivery & plan/ readiness checks passed.")
+        ran_results["audit_deliver"] = audit
+        overall_ok = overall_ok and bool(audit["ok"])
 
-    return False
+    if not ran_results:
+        return False
+
+    if args.score_json:
+        if len(ran_results) == 1:
+            json_payload = next(iter(ran_results.values()))
+        else:
+            json_payload = {"ok": overall_ok, "subcommands": ran_results}
+        _atomic_write_text(
+            args.score_json,
+            json.dumps(json_payload, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+    if not overall_ok:
+        sys.exit(1)
+    return True
 
 
 def main(argv=None):
