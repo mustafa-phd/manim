@@ -1450,6 +1450,38 @@ def _state_key(
     return f"{slug}:ch{chapter_num:02d}:{mode}"
 
 
+def _record_chapter_state(
+    state: dict | None,
+    st_path: Path,
+    *,
+    ep_slug: str,
+    chapter_num: int,
+    mode: str,
+    episode: str | Path | None,
+    content_hash: str,
+    status: str,
+    output: str | Path | None = None,
+    error: str | None = None,
+) -> dict:
+    """Record a chapter build outcome (`ok` or `failed`) in build state and persist atomically."""
+    if state is None:
+        state = load_build_state(st_path)
+    entry: dict[str, object] = {
+        "episode": ep_slug,
+        "chapter": chapter_num,
+        "mode": mode,
+        "hash": content_hash,
+        "status": status,
+    }
+    if output is not None:
+        entry["output"] = str(output)
+    if error is not None:
+        entry["error"] = error
+    state["chapters"][_state_key(chapter_num, mode, episode=episode)] = entry
+    save_build_state(state, st_path)
+    return state
+
+
 def render_chapter(
     chapter_num: int,
     mode: str = "preview",
@@ -1536,29 +1568,17 @@ def render_chapter(
             final_path = rendered
     except Exception as exc:
         if resume or state_path is not None:
-            state = load_build_state(st_path)
-            state["chapters"][s_key] = {
-                "episode": ep_slug,
-                "chapter": chapter_num,
-                "mode": mode,
-                "hash": content_hash,
-                "status": "failed",
-                "error": str(exc),
-            }
-            save_build_state(state, st_path)
+            _record_chapter_state(
+                None, st_path, ep_slug=ep_slug, chapter_num=chapter_num, mode=mode,
+                episode=episode, content_hash=content_hash, status="failed", error=str(exc),
+            )
         raise
 
     if resume or state_path is not None:
-        state = load_build_state(st_path)
-        state["chapters"][s_key] = {
-            "episode": ep_slug,
-            "chapter": chapter_num,
-            "mode": mode,
-            "hash": content_hash,
-            "status": "ok",
-            "output": str(final_path),
-        }
-        save_build_state(state, st_path)
+        _record_chapter_state(
+            None, st_path, ep_slug=ep_slug, chapter_num=chapter_num, mode=mode,
+            episode=episode, content_hash=content_hash, status="ok", output=final_path,
+        )
     return final_path
 
 
@@ -1650,6 +1670,21 @@ def render_chapters_parallel(
             to_build.append(num)
 
     failures: dict[int, str] = {}
+
+    def _finish_ok(num: int, out_path: Path, ch_hash: str) -> None:
+        results[num] = out_path
+        _record_chapter_state(
+            state, st_path, ep_slug=ep_slug, chapter_num=num, mode=mode,
+            episode=episode, content_hash=ch_hash, status="ok", output=out_path,
+        )
+
+    def _finish_err(num: int, exc: Exception) -> None:
+        failures[num] = str(exc)
+        _record_chapter_state(
+            state, st_path, ep_slug=ep_slug, chapter_num=num, mode=mode,
+            episode=episode, content_hash=hashes[num], status="failed", error=str(exc),
+        )
+
     if to_build:
         if workers == 1:
             for num in to_build:
@@ -1670,31 +1705,18 @@ def render_chapters_parallel(
                             precomputed_hash=hashes[num],
                             lossless=lossless,
                         )
-                    results[num] = vp
-                    state["chapters"][_state_key(num, mode, episode=episode)] = {
-                        "episode": ep_slug,
-                        "chapter": num,
-                        "mode": mode,
-                        "hash": hashes[num],
-                        "status": "ok",
-                        "output": str(vp),
-                    }
-                    save_build_state(state, st_path)
+                    _finish_ok(num, vp, hashes[num])
                 except Exception as exc:
-                    failures[num] = str(exc)
-                    state["chapters"][_state_key(num, mode, episode=episode)] = {
-                        "episode": ep_slug,
-                        "chapter": num,
-                        "mode": mode,
-                        "hash": hashes[num],
-                        "status": "failed",
-                        "error": str(exc),
-                    }
-                    save_build_state(state, st_path)
+                    _finish_err(num, exc)
         else:
             pool_workers = min(int(workers), len(to_build))
-            if render_fn is None:
-                with concurrent.futures.ProcessPoolExecutor(max_workers=pool_workers) as pool:
+            pool_cls = (
+                concurrent.futures.ProcessPoolExecutor
+                if render_fn is None
+                else concurrent.futures.ThreadPoolExecutor
+            )
+            with pool_cls(max_workers=pool_workers) as pool:
+                if render_fn is None:
                     fut_map = {
                         pool.submit(
                             _render_chapter_worker,
@@ -1702,57 +1724,18 @@ def render_chapters_parallel(
                         ): num
                         for num in to_build
                     }
-                    for fut in concurrent.futures.as_completed(fut_map):
-                        num = fut_map[fut]
-                        try:
-                            _n, out_str, ch_hash = fut.result()
-                            results[num] = Path(out_str)
-                            state["chapters"][_state_key(num, mode, episode=episode)] = {
-                                "episode": ep_slug,
-                                "chapter": num,
-                                "mode": mode,
-                                "hash": ch_hash,
-                                "status": "ok",
-                                "output": out_str,
-                            }
-                        except Exception as exc:
-                            failures[num] = str(exc)
-                            state["chapters"][_state_key(num, mode, episode=episode)] = {
-                                "episode": ep_slug,
-                                "chapter": num,
-                                "mode": mode,
-                                "hash": hashes[num],
-                                "status": "failed",
-                                "error": str(exc),
-                            }
-                        save_build_state(state, st_path)
-            else:
-                with concurrent.futures.ThreadPoolExecutor(max_workers=pool_workers) as pool:
+                else:
                     fut_map = {pool.submit(render_fn, num, mode=mode): num for num in to_build}
-                    for fut in concurrent.futures.as_completed(fut_map):
-                        num = fut_map[fut]
-                        try:
-                            vp = Path(fut.result())
-                            results[num] = vp
-                            state["chapters"][_state_key(num, mode, episode=episode)] = {
-                                "episode": ep_slug,
-                                "chapter": num,
-                                "mode": mode,
-                                "hash": hashes[num],
-                                "status": "ok",
-                                "output": str(vp),
-                            }
-                        except Exception as exc:
-                            failures[num] = str(exc)
-                            state["chapters"][_state_key(num, mode, episode=episode)] = {
-                                "episode": ep_slug,
-                                "chapter": num,
-                                "mode": mode,
-                                "hash": hashes[num],
-                                "status": "failed",
-                                "error": str(exc),
-                            }
-                        save_build_state(state, st_path)
+                for fut in concurrent.futures.as_completed(fut_map):
+                    num = fut_map[fut]
+                    try:
+                        if render_fn is None:
+                            _n, out_str, ch_hash = fut.result()
+                            _finish_ok(num, Path(out_str), ch_hash)
+                        else:
+                            _finish_ok(num, Path(fut.result()), hashes[num])
+                    except Exception as exc:
+                        _finish_err(num, exc)
 
     if failures:
         raise ChapterBuildError(failures)

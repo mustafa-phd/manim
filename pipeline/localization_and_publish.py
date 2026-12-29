@@ -1669,28 +1669,6 @@ def export_en_captions(
     return manifest
 
 
-def _parse_fps(rate_str: str | None) -> float | None:
-    if not rate_str:
-        return None
-    raw = str(rate_str).strip()
-    if not raw or raw in {"0/0", "N/A"}:
-        return None
-    if "/" in raw:
-        parts = raw.split("/", 1)
-        try:
-            num = float(parts[0])
-            den = float(parts[1])
-            if den <= 0:
-                return None
-            return num / den
-        except ValueError:
-            return None
-    try:
-        return float(raw)
-    except ValueError:
-        return None
-
-
 def _extract_numeric_tag(
     tags: dict[str, object],
     keys: Sequence[str],
