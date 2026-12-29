@@ -1588,6 +1588,85 @@ def test_wave3c_photo_diversity_gate_zero_cross_chapter_and_headless_wikimedia(m
     assert hits[0]["width"] == 5000
 
 
+def test_wave4a2_cultural_signage_screening_ch12_replacements_and_native_8k_manifest():
+    """Wave 4A-2: Cultural/signage denylist & OCR hardening, schema v2, 4 Ch12 replacements, and 158/158 native 8K manifest."""
+    assert media_selector.SCREENING_SCHEMA_VERSION == 2
+
+    # Metadata denylist rejects churches, bell towers, crucifixes, Western coats of arms,
+    # Latin inscriptions, political campaign posters (including عزم وبناء), and empty chairs.
+    rejected_metadata = [
+        "Historic church bell tower with crucifix in city square",
+        "Gothic cathedral steeple overlooking town",
+        "Western heraldic coat of arms above arched hall",
+        "Stone plaque with Latin inscription IN MEMORIAM",
+        "Political campaign poster عزم وبناء on street billboard",
+        "Election billboard vote for candidate",
+        "Empty dining chairs around wooden table",
+        "Chairs in a meeting room (Unsplash)",
+        "Conference room behind glass (Unsplash)",
+    ]
+    for sample in rejected_metadata:
+        assert media_selector.is_metadata_clean(sample, "") is False, f"Expected rejection for: {sample}"
+
+    # Clean Iraqi civic / institutional metadata still passes
+    assert media_selector.is_metadata_clean(
+        "Baghdad Tigris riverfront skyline at night",
+        "Public domain photograph of Baghdad Iraq",
+    ) is True
+
+    # OCR screening rejects Latin inscriptions, coats of arms, church bell towers, and عزم وبناء
+    for ocr_sample in (
+        "IN MEMORIAM 1920",
+        "ANNO DOMINI",
+        "Coat of Arms",
+        "Bell Tower",
+        "Crucifix",
+        "عزم وبناء",
+        "Election Billboard",
+    ):
+        flags = media_selector.scan_ocr_foreign_text(ocr_sample)
+        assert any(f.startswith("ocr_watermark:") for f in flags), (
+            f"OCR_FORBIDDEN_RE failed to flag {ocr_sample!r}: {flags}"
+        )
+
+    # All 4 replaced Chapter 12 plates must be native 8K, schema v2, clean metadata, and not old defective URLs
+    records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
+    by_path = {r["path"]: r for r in records}
+    old_defective_fragments = (
+        "chairs_in_a_meeting_room",
+        "conference_room_behind_glass",
+        "2013_street_baghdad_iraq_8559351701",
+        "%d8%b3%d8%a7%d8%b9%d8%a9_%d8%a7%d9%84%d9%82%d8%b4%d9%84%d8%a9",
+    )
+    ch12_replaced = (
+        "ch11_14/pexels_7968067.jpg",
+        "ch11_14/pexels_3778622.jpg",
+        "ch11_14/s100_competitor_not_unifier.jpg",
+        "ch11_14/s101_central_bank_monetary.jpg",
+    )
+    for rel in ch12_replaced:
+        rec = by_path[rel]
+        assert rec["is_8k"] is True, f"{rel} must be native 8K"
+        assert int(rec["source_width"]) >= 7680 and int(rec["source_height"]) >= 4320
+        assert rec["screening_schema_version"] == 2
+        assert media_selector.is_metadata_clean(rec.get("attribution", ""), url=rec["source_url"]) is True
+        low_url = rec["source_url"].lower()
+        for frag in old_defective_fragments:
+            assert frag not in low_url, f"Old defective URL fragment {frag!r} still in {rel}"
+
+    # Full manifest strict-8K preflight passes at 158/158 native 8K with zero cross-chapter reuse
+    rep = media_selector.preflight_media_manifest(
+        verify_live=False, check_unused=True, manifest_only=True, strict_8k=True
+    )
+    assert rep["strict_8k_passed"] is True
+    assert rep["sub_8k_count"] == 0
+    assert rep["native_8k_count"] == rep["total_assets"] == 158
+    assert rep["unused_paths"] == []
+    assert rep["photo_diversity"]["cross_chapter_reuse_count"] == 0
+    assert rep["photo_diversity"]["unique_photo_diversity_ratio"] >= 0.95
+
+
+
 
 
 
