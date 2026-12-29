@@ -1942,7 +1942,9 @@ class S124EndBridge(ShotScene):
         ur_logo = ImageMobject(str(ur_logo_path))
         ur_logo.scale_to_fit_height(badge_h)
         ur_logo.lint_ignore = True
-        iraqpass_ic = _direct_icon("shield-lock-fill", GOLD, height=badge_h * 0.88, bg=C.BG)
+        iraqpass_ic = _direct_icon("question-lg", GOLD, height=badge_h * 0.92, bg=C.BG)
+        iraqpass_ic.flip(UP)
+        iraqpass_ic.set_stroke(color="#060312", width=1.4, background=True)
         iraqpass_ic.lint_ignore = True
         promise_sub = rtl_row(ur_logo, iraqpass_ic, promise_sub_txt, buff=0.18)
 
