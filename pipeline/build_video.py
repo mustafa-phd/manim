@@ -668,13 +668,13 @@ def run_preflight(
         apca_pairs = theme_mod.validate_all_apca_pairs()
         checks.append({
             "name": "theme:wcag_palette", "required": True, "ok": True,
-            "detail": f"WCAG 2.2 AA + WCAG 3.0 APCA gate passed ({len(pairs)} WCAG pairs, {len(apca_pairs)} APCA pairs verified)",
+            "detail": f"WCAG 2.2 AA/AAA normative gate passed ({len(pairs)} WCAG pairs verified; {len(apca_pairs)} advisory APCA pairs reported)",
             "fix": "",
         })
     except Exception as exc:
         checks.append({
             "name": "theme:wcag_palette", "required": True, "ok": False, "detail": str(exc),
-            "fix": "Run `python3 -c 'from components.tokens import validate_all_wcag_pairs, validate_all_apca_pairs; validate_all_wcag_pairs(); validate_all_apca_pairs()'` and fix failing contrast tokens",
+            "fix": "Run `python3 -c 'from components.tokens import validate_all_wcag_pairs; validate_all_wcag_pairs()'` and fix failing WCAG 2.2 contrast tokens",
         })
 
     ep_dir = resolve_episode_dir(episode, repo_root=root)
@@ -736,8 +736,13 @@ def ensure_preflight(
 # Audio Alignment Handoff (audio_master -> build_video -> components.sync)
 # ---------------------------------------------------------------------------
 
-def _extract_chapter_word_cues(anim_path: Path) -> list[Any]:
-    """Extract top-level `WORD_CUES` from a chapter driver file without importing Manim.
+def _extract_chapter_word_cues(
+    anim_path: Path,
+    ch_num: int | None = None,
+    class_name: str | None = None,
+) -> list[Any]:
+    """Extract chapter word cues (`CH{ch_num:02d}_WORD_CUES` or `WORD_CUES`) from a chapter driver
+    file without importing Manim.
 
     Uses `ast.parse` + `ast.literal_eval` so headless alignment (`--align`) works cleanly
     even in sandboxes where Manim is not installed.
@@ -748,29 +753,94 @@ def _extract_chapter_word_cues(anim_path: Path) -> list[Any]:
         tree = ast.parse(anim_path.read_text(encoding="utf-8"), filename=str(anim_path))
     except (OSError, SyntaxError):
         return []
+
+    resolved_ch_num = ch_num
+    if resolved_ch_num is None and class_name:
+        m_cls = re.search(r"(\d+)", str(class_name))
+        if m_cls:
+            resolved_ch_num = int(m_cls.group(1))
+    if resolved_ch_num is None:
+        m_stem = re.search(r"(\d+)", anim_path.stem)
+        if m_stem:
+            resolved_ch_num = int(m_stem.group(1))
+
+    candidate_names: list[str] = []
+    if resolved_ch_num is not None:
+        candidate_names.append(f"CH{int(resolved_ch_num):02d}_WORD_CUES")
+    candidate_names.append("WORD_CUES")
+
+    assignments: dict[str, ast.AST] = {}
     for node in tree.body:
-        target_name = None
-        value_node = None
         if isinstance(node, ast.Assign):
             for tgt in node.targets:
-                if isinstance(tgt, ast.Name) and tgt.id == "WORD_CUES":
-                    target_name = tgt.id
-                    value_node = node.value
-                    break
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == "WORD_CUES":
-            target_name = node.target.id
-            value_node = node.value
-        if target_name == "WORD_CUES" and value_node is not None:
+                if isinstance(tgt, ast.Name) and tgt.id in candidate_names:
+                    assignments[tgt.id] = node.value
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            if node.target.id in candidate_names and node.value is not None:
+                assignments[node.target.id] = node.value
+
+    for name in candidate_names:
+        value_node = assignments.get(name)
+        if value_node is not None:
             try:
                 val = ast.literal_eval(value_node)
                 return list(val) if isinstance(val, (list, tuple)) else []
             except (ValueError, SyntaxError):
-                break
+                continue
+
     try:
         mod = importlib.import_module(f"chapters.{anim_path.stem}")
-        return list(getattr(mod, "WORD_CUES", ()))
+        for name in candidate_names:
+            val = getattr(mod, name, None)
+            if isinstance(val, (list, tuple)):
+                return list(val)
     except Exception:
         return []
+    return []
+
+
+def _derive_chapter_spans_from_segments(
+    ep_dir: Path,
+    words: list[dict[str, Any]],
+) -> dict[str, tuple[float, float]] | None:
+    """Derive monotonic global `(t_start, t_end)` chapter spans from `script_segments.json` word counts."""
+    seg_path = ep_dir / "script_segments.json"
+    if not seg_path.is_file() or not words:
+        return None
+    try:
+        seg_data = json.loads(seg_path.read_text(encoding="utf-8"))
+        segments = seg_data.get("segments") or []
+    except (OSError, json.JSONDecodeError):
+        return None
+
+    ch_word_counts: dict[int, int] = {}
+    for seg in segments:
+        if not isinstance(seg, dict) or seg.get("kind") != "narration":
+            continue
+        ch = seg.get("chapter")
+        if ch is None:
+            continue
+        ch_int = int(ch)
+        toks = [t for t in str(seg.get("ar") or "").split() if t.strip("،.؛:؟!«»()[]—-")]
+        ch_word_counts[ch_int] = ch_word_counts.get(ch_int, 0) + len(toks)
+    if not ch_word_counts:
+        return None
+
+    total_seg_words = sum(ch_word_counts.values())
+    if total_seg_words <= 0:
+        return None
+    n_words = len(words)
+    spans: dict[str, tuple[float, float]] = {}
+    cum_seg = 0
+    for ch_int in sorted(ch_word_counts):
+        cnt = ch_word_counts[ch_int]
+        idx_lo = min(n_words - 1, int(round((cum_seg / total_seg_words) * n_words)))
+        cum_seg += cnt
+        idx_hi = min(n_words - 1, max(idx_lo, int(round((cum_seg / total_seg_words) * n_words)) - 1))
+        t_lo = float(words[idx_lo].get("start", 0.0))
+        t_hi = float(words[idx_hi].get("end", words[idx_hi].get("start", t_lo)))
+        spans[f"ch{ch_int:02d}"] = (round(t_lo, 4), round(max(t_lo, t_hi), 4))
+    return spans
 
 
 def build_chapter_alignment_manifest(
@@ -785,7 +855,11 @@ def build_chapter_alignment_manifest(
     """Align voiceover word timestamps to the episode script AND generate verified
     per-chapter ASR cue JSONs (`cues-chXX-asr.json`) plus unified `alignment-manifest.json`
     for deterministic frame-locked handoff into `SyncedChapterScene` (headless, no Manim required)."""
-    from components.cues import align_chapters_word_cues, compute_chapter_crossfade_schedule
+    from components.cues import (
+        align_chapters_word_cues,
+        compute_chapter_crossfade_schedule,
+        summarize_alignment_matches,
+    )
 
     root = Path(repo_root)
     ep_dir = resolve_episode_dir(episode, repo_root=root)
@@ -804,15 +878,25 @@ def build_chapter_alignment_manifest(
     words = audio_master.align_mod.load_words(words_path)
 
     chapter_word_cues: dict[str, list] = {}
-    for ch_num, anim_fname, _cls_name, _title in ep_chapters:
+    for ch_num, anim_fname, cls_name, _title in ep_chapters:
         ch_id = f"ch{ch_num:02d}"
         anim_path = Path(anim_fname)
         if not anim_path.is_absolute():
             anim_path = root / anim_path
-        chapter_word_cues[ch_id] = _extract_chapter_word_cues(anim_path)
+        chapter_word_cues[ch_id] = _extract_chapter_word_cues(
+            anim_path,
+            ch_num=ch_num,
+            class_name=cls_name,
+        )
 
-    # Monotonic cross-chapter alignment cursor: repeated Arabic words never jump backward
-    chapters_payload = align_chapters_word_cues(chapter_word_cues, words)
+    # Monotonic cross-chapter alignment cursor bounded by segment-derived chapter spans
+    seg_spans = _derive_chapter_spans_from_segments(ep_dir, words)
+    chapters_payload = align_chapters_word_cues(
+        chapter_word_cues,
+        words,
+        chapter_spans=seg_spans,
+    )
+    match_summary = summarize_alignment_matches(chapters_payload)
     chapter_durations: dict[str, float] = {}
     ordered_ids = list(chapters_payload.keys())
     total_audio_dur = float(ledger.get("audio_duration") or 0.0)
@@ -850,6 +934,7 @@ def build_chapter_alignment_manifest(
         "source_words": str(Path(words_path).resolve()),
         "audio_duration": ledger["audio_duration"],
         "monotonic_cross_chapter": True,
+        "match_summary": match_summary,
         "chapters": chapters_payload,
         "chapter_timings": chapter_timings,
     }
@@ -3068,6 +3153,11 @@ def _build_cli_parser() -> argparse.ArgumentParser:
         default=None,
         help="ITU-R BT.2100-3 HDR transfer function for HDR profiles (pq/smpte2084 default or hlg/arib-std-b67).",
     )
+    parser.add_argument(
+        "--aces2-lut",
+        default=None,
+        help="Optional baked ACES 2.0 .cube 3D LUT path applied in floating-point RGB (gbrpf32le) before PQ/BT.2020 conversion.",
+    )
     parser.add_argument("--two-pass", action="store_true", help="Enable true 2-pass Constrained VBR encoding for --profile exports.")
     parser.add_argument(
         "--lossless-intermediates",
@@ -3567,6 +3657,9 @@ def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentPa
     export_kwargs: dict[str, Any] = {"audio_path": resolved_audio}
     if hdr_transfer is not None:
         export_kwargs["hdr_transfer"] = hdr_transfer
+    aces2_lut = getattr(args, "aces2_lut", None)
+    if aces2_lut:
+        export_kwargs["aces2_lut_path"] = aces2_lut
     is_mixed_wav = bool(ctx.get("profile_audio_is_mixed_wav"))
     if args.two_pass:
         export_kwargs["two_pass"] = True
