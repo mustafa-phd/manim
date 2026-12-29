@@ -118,6 +118,7 @@ OCR_FORBIDDEN_RE = re.compile(
     r"in\s+memoriam|anno\s+domini|requiescat\s+in\s+pace|deo\s+optimo|e\s+pluribus\s+unum|"
     r"coat\s+of\s+arms|bell\s+tower|cathedral|crucifix|"
     r"campaign\s+poster|election\s+poster|election\s+billboard|political\s+poster|vote\s+for|"
+    r"no\s+trespassing|flea\s+market|taipei\s*101|cn\s+tower|amusement\s+park|"
     r"عزم\s+وبناء"
     r")\b",
     re.IGNORECASE,
@@ -198,7 +199,7 @@ ALLOWED_PIL_FORMATS = frozenset({"JPEG", "PNG", "WEBP", "TIFF"})
 _CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 
 # Manifest content-hash screening cache version (bump whenever screening/classification rules change)
-SCREENING_SCHEMA_VERSION = 2
+SCREENING_SCHEMA_VERSION = 3
 DEFAULT_RESOLVE_WORKERS = 6
 MAX_RESOLVE_WORKERS = 16
 MAX_CONCURRENT_PER_HOST = 3
@@ -293,6 +294,23 @@ EDITORIAL_DENYLIST_SUBSTRINGS = (
     # Empty meeting/dining chairs & off-subject glass conference rooms
     "chairs in a meeting room", "empty chairs", "dining chairs", "empty dining",
     "meeting chairs", "conference room behind glass",
+    # Wave 31B: Foreign landmarks, protests, dining halls, supermarkets, flea markets & off-subject signage
+    "taipei", "toronto", "cn tower", "boston", "seattle", "shanghai", "pudong",
+    "hong kong", "prague castle", "tower bridge", "leadenhall", "melbourne",
+    "bolte bridge", "pensacola", "flea market", "helsinki", "reuse centre",
+    "kierrätyskeskus", "ankara", "republic museum", "sydney", "protest",
+    "dining hall", "balliol college", "corpus christi college",
+    "supermarket", "asda", "no trespassing", "bio safety cabinet",
+    "villa tugendhat", "kadhemiya", "kadhimiya", "ferris wheel",
+    "amusement park", "hotel sign", "saddlery", "chemistry outfit",
+    "banja luka", "ardnacrusha", "rooppur", "gösgen", "gosgen",
+    "welsh youth parliament", "lords chamber", "prince's chamber",
+    "jedburgh", "dieppe market", "chorsu", "bazar of athens", "tuyserkan",
+    "motorola international", "padma bridge", "brooklyn bridge",
+    "natchez trace", "harvard station", "kew gdns", "sf muni", "mbta",
+    "philadelphia", "manchester night", "bielsko-biała", "bielsko-biala",
+    "doboj", "palau de les arts", "san francisco oakland bay bridge",
+    "medieval padlock", "turban head",
 )
 
 EDITORIAL_DENYLIST_REGEXES = (
@@ -1625,6 +1643,18 @@ OFF_SUBJECT_AEROSPACE_TOKENS = frozenset({
 })
 ORBITAL_SPACE_QUERY_TOKENS = frozenset({"nasa", "space", "earth", "satellite", "orbital", "iss"})
 
+# Geographic anchor tokens: when a shot targets Iraq/MENA cities, reject unrelated foreign landmarks/cities
+MENA_GEO_TOKENS = frozenset({
+    "iraq", "iraqi", "baghdad", "tigris", "basra", "basrah", "kirkuk", "erbil",
+    "mosul", "nasiriyah", "ziggurat", "amman", "jordan", "riyadh", "saudi", "mena",
+})
+FOREIGN_CITY_LANDMARK_TOKENS = frozenset({
+    "taipei", "toronto", "boston", "seattle", "shanghai", "pudong", "hongkong",
+    "prague", "london", "melbourne", "pensacola", "helsinki", "ankara", "sydney",
+    "oxford", "cambridge", "manhattan", "brooklyn", "philadelphia", "manchester",
+    "inverness", "trichy", "tokyo", "paris", "berlin", "moscow", "vienna", "zurich",
+})
+
 
 def _normalize_arabic(text):
     """Normalize Arabic text for deterministic semantic token matching."""
@@ -1818,6 +1848,10 @@ def score_candidate_relevance(
             semantic_mismatch = True
     if (cand_all_tokens & OFF_SUBJECT_AEROSPACE_TOKENS) and not (en_q_tokens & ORBITAL_SPACE_QUERY_TOKENS):
         semantic_mismatch = True
+    if (q_tokens & MENA_GEO_TOKENS) and (cand_all_tokens & FOREIGN_CITY_LANDMARK_TOKENS):
+        if not (q_tokens & (cand_all_tokens & FOREIGN_CITY_LANDMARK_TOKENS)):
+            semantic_mismatch = True
+            rejection_reasons.append("geographic_mismatch")
     if semantic_mismatch:
         rejection_reasons.append("semantic_domain_mismatch")
 
@@ -2673,9 +2707,6 @@ def discover_referenced_assets(episode: str | Path | None = None):
                         assets |= rm_helpers[callee]
                 for rel in assets:
                     discovered.setdefault(rel, set()).add(node.name)
-            elif isinstance(node, ast.FunctionDef):
-                for rel in _extract_ast_image_literals(node, base, real_root):
-                    discovered.setdefault(rel, set()).add(fname.replace(".py", ""))
     return {k: sorted(v) for k, v in sorted(discovered.items())}
 
 
@@ -3314,123 +3345,10 @@ def fetch_smithsonian_candidates(query, allowed_domains, timeout=8, raise_on_err
     return out
 
 
-def fetch_stocksnap_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
-    """Search StockSnap CC0 photo API (stocksnap.io) for high-res commercial-safe candidates."""
-    q_slug = quote(str(query or "").strip())
-    if not q_slug:
-        return []
-    data = _fetch_api_json(
-        f"https://stocksnap.io/api/search-photos/{q_slug}/relevance/desc/1",
-        allowed_domains,
-        label="StockSnap",
-        query=query,
-        params={},
-        timeout=timeout,
-        raise_on_error=raise_on_error,
-    )
-    items = (data or {}).get("results") or []
-    out = []
-    for item in items[:10]:
-        if not isinstance(item, dict):
-            continue
-        img_id = str(item.get("img_id") or "").strip()
-        raw_url = item.get("url") or item.get("image_url") or (
-            f"https://stocksnap.io/photo/{img_id}" if img_id else ""
-        )
-        tags_raw = item.get("tags") or []
-        tags = " ".join(str(t) for t in tags_raw) if isinstance(tags_raw, list) else str(tags_raw)
-        title = str(item.get("title") or tags or f"StockSnap photo {img_id}").strip()
-        creator = str(item.get("author_name") or item.get("photographer") or "StockSnap Contributor").strip()
-        cand = _make_candidate(
-            raw_url,
-            allowed_domains,
-            w=item.get("img_width") or item.get("width"),
-            h=item.get("img_height") or item.get("height"),
-            license_name="CC0 Public Domain",
-            attribution=f"{creator[:80]} via StockSnap ({title[:80]})",
-            title=title,
-            description=tags,
-            allow_unknown_dims=True,
-        )
-        if cand:
-            out.append(cand)
-    return out
-
-
-def fetch_noaa_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
-    """Search NOAA Public Domain media endpoint (www.noaa.gov) for high-res candidates."""
-    data = _fetch_api_json(
-        "https://www.noaa.gov/api/search",
-        allowed_domains,
-        label="NOAA",
-        query=query,
-        params={"q": query, "type": "image", "limit": 10},
-        timeout=timeout,
-        raise_on_error=raise_on_error,
-    )
-    items = (data or {}).get("results") or (data or {}).get("items") or []
-    out = []
-    for item in items[:10]:
-        if not isinstance(item, dict):
-            continue
-        raw_url = item.get("image_url") or item.get("url") or item.get("src") or ""
-        title = str(item.get("title") or item.get("name") or "").strip()
-        desc = str(item.get("description") or item.get("caption") or "").strip()
-        cand = _make_candidate(
-            raw_url,
-            allowed_domains,
-            w=item.get("width"),
-            h=item.get("height"),
-            license_name="Public Domain",
-            attribution=f"NOAA Public Domain ({title[:80]})",
-            title=title,
-            description=desc,
-            allow_unknown_dims=True,
-        )
-        if cand:
-            out.append(cand)
-    return out
-
-
-def fetch_usgs_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
-    """Search USGS Public Domain media endpoint (www.usgs.gov) for high-res candidates."""
-    data = _fetch_api_json(
-        "https://www.usgs.gov/media/images/search",
-        allowed_domains,
-        label="USGS",
-        query=query,
-        params={"q": query, "format": "json", "limit": 10},
-        timeout=timeout,
-        raise_on_error=raise_on_error,
-    )
-    items = (data or {}).get("results") or (data or {}).get("items") or []
-    out = []
-    for item in items[:10]:
-        if not isinstance(item, dict):
-            continue
-        raw_url = item.get("large_url") or item.get("image_url") or item.get("url") or ""
-        title = str(item.get("title") or item.get("name") or "").strip()
-        desc = str(item.get("description") or item.get("caption") or "").strip()
-        cand = _make_candidate(
-            raw_url,
-            allowed_domains,
-            w=item.get("width"),
-            h=item.get("height"),
-            license_name="Public Domain",
-            attribution=f"USGS Public Domain ({title[:80]})",
-            title=title,
-            description=desc,
-            allow_unknown_dims=True,
-        )
-        if cand:
-            out.append(cand)
-    return out
-
-
 def fetch_metmuseum_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
-    """Search Metropolitan Museum of Art Open Access CC0 collection (www.metmuseum.org)."""
+    """Search Metropolitan Museum of Art Open Access CC0 API (collectionapi.metmuseum.org)."""
     data = _fetch_api_json(
-        "https://www.metmuseum.org/api/collection/v1/search",
+        "https://collectionapi.metmuseum.org/public/collection/v1/search",
         allowed_domains,
         label="Met Museum",
         query=query,
@@ -3440,27 +3358,23 @@ def fetch_metmuseum_candidates(query, allowed_domains, timeout=8, raise_on_error
     )
     if not data:
         return []
-    objects = list(data.get("results") or data.get("objects") or [])
-    if not objects and isinstance(data.get("objectIDs"), list):
-        for oid in data["objectIDs"][:4]:
-            obj = _fetch_api_json(
-                f"https://www.metmuseum.org/api/collection/v1/objects/{oid}",
-                allowed_domains,
-                label="Met Museum Object",
-                query=str(oid),
-                params={},
-                timeout=timeout,
-                raise_on_error=False,
-            )
-            if isinstance(obj, dict):
-                objects.append(obj)
+    oids = [oid for oid in (data.get("objectIDs") or []) if isinstance(oid, int) or str(oid).isdigit()]
     out = []
-    for obj in objects[:10]:
-        if not isinstance(obj, dict):
+    for oid in oids[:6]:
+        obj = _fetch_api_json(
+            f"https://collectionapi.metmuseum.org/public/collection/v1/objects/{oid}",
+            allowed_domains,
+            label="Met Museum Object",
+            query=str(oid),
+            params={},
+            timeout=timeout,
+            raise_on_error=False,
+        )
+        if not isinstance(obj, dict) or obj.get("isPublicDomain") is not True:
             continue
-        if obj.get("isPublicDomain") is False:
+        raw_url = str(obj.get("primaryImage") or "").strip()
+        if not raw_url or urlparse(raw_url).hostname != "images.metmuseum.org":
             continue
-        raw_url = obj.get("primaryImage") or obj.get("image_url") or obj.get("url") or ""
         title = str(obj.get("title") or "").strip()
         artist = str(obj.get("artistDisplayName") or "Metropolitan Museum of Art").strip()
         desc = " ".join(
@@ -3484,52 +3398,10 @@ def fetch_metmuseum_candidates(query, allowed_domains, timeout=8, raise_on_error
     return out
 
 
-def fetch_nypl_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
-    """Search NYPL Digital Collections Public Domain endpoint (digitalcollections.nypl.org)."""
-    data = _fetch_api_json(
-        "https://digitalcollections.nypl.org/search/index.json",
-        allowed_domains,
-        label="NYPL Digital Collections",
-        query=query,
-        params={"q": query, "filters[rights]": "pd", "per_page": 10},
-        timeout=timeout,
-        raise_on_error=raise_on_error,
-    )
-    if not data:
-        return []
-    items = (
-        data.get("results")
-        or data.get("items")
-        or ((data.get("nyplAPI") or {}).get("response") or {}).get("result")
-        or []
-    )
-    out = []
-    for item in items[:10]:
-        if not isinstance(item, dict):
-            continue
-        raw_url = item.get("high_res_link") or item.get("image_url") or item.get("url") or ""
-        title = str(item.get("title") or "").strip()
-        desc = str(item.get("description") or item.get("typeOfResource") or "").strip()
-        cand = _make_candidate(
-            raw_url,
-            allowed_domains,
-            w=item.get("width"),
-            h=item.get("height"),
-            license_name="Public Domain",
-            attribution=f"NYPL Digital Collections ({title[:80]})",
-            title=title,
-            description=desc,
-            allow_unknown_dims=True,
-        )
-        if cand:
-            out.append(cand)
-    return out
-
-
 def fetch_wellcome_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
-    """Search Wellcome Collection open-license catalogue (wellcomecollection.org)."""
+    """Search Wellcome Collection open-license catalogue API (api.wellcomecollection.org) -> full-res IIIF URLs."""
     data = _fetch_api_json(
-        "https://wellcomecollection.org/api/catalogue/v2/images",
+        "https://api.wellcomecollection.org/catalogue/v2/images",
         allowed_domains,
         label="Wellcome Collection",
         query=query,
@@ -3545,16 +3417,30 @@ def fetch_wellcome_candidates(query, allowed_domains, timeout=8, raise_on_error=
         thumb = item.get("thumbnail") if isinstance(item.get("thumbnail"), dict) else {}
         source = item.get("source") if isinstance(item.get("source"), dict) else {}
         locations = item.get("locations") if isinstance(item.get("locations"), list) else []
-        loc_url = ""
+        raw_loc = ""
+        lic_obj: dict = {}
         for loc in locations:
-            if isinstance(loc, dict) and isinstance(loc.get("url"), str) and loc.get("url"):
-                loc_url = loc["url"]
+            if isinstance(loc, dict) and isinstance(loc.get("url"), str) and loc["url"].strip():
+                raw_loc = loc["url"].strip()
+                if isinstance(loc.get("license"), dict):
+                    lic_obj = loc["license"]
                 break
-        raw_url = item.get("url") or loc_url or thumb.get("url") or ""
+        if not raw_loc:
+            raw_loc = str(thumb.get("url") or "").strip()
+        if not lic_obj and isinstance(thumb.get("license"), dict):
+            lic_obj = thumb["license"]
+        if not raw_loc:
+            continue
+        # Convert IIIF info.json URLs to full-resolution IIIF image URLs on iiif.wellcomecollection.org
+        if raw_loc.endswith("/info.json"):
+            raw_url = raw_loc[: -len("/info.json")] + "/full/max/0/default.jpg"
+        else:
+            raw_url = raw_loc
+        if urlparse(raw_url).hostname != "iiif.wellcomecollection.org":
+            continue
         title = str(item.get("title") or source.get("title") or "").strip()
         desc = str(item.get("description") or source.get("description") or "").strip()
-        lic_obj = thumb.get("license") if isinstance(thumb.get("license"), dict) else {}
-        lic = str(item.get("license") or lic_obj.get("label") or lic_obj.get("id") or "CC-BY 4.0").strip()
+        lic = str(lic_obj.get("label") or lic_obj.get("id") or "CC-BY 4.0").strip()
         cand = _make_candidate(
             raw_url,
             allowed_domains,
@@ -3572,7 +3458,7 @@ def fetch_wellcome_candidates(query, allowed_domains, timeout=8, raise_on_error=
 
 
 def fetch_archive_org_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
-    """Search Internet Archive Public Domain / CC image search API (archive.org)."""
+    """Search Internet Archive images (archive.org) and resolve full-resolution originals via /metadata/{ident}."""
     data = _fetch_api_json(
         "https://archive.org/advancedsearch.php",
         allowed_domains,
@@ -3581,7 +3467,7 @@ def fetch_archive_org_candidates(query, allowed_domains, timeout=8, raise_on_err
         params={
             "q": f"({query}) AND mediatype:image",
             "fl[]": ["identifier", "title", "description", "creator", "licenseurl"],
-            "rows": 10,
+            "rows": 8,
             "page": 1,
             "output": "json",
         },
@@ -3590,13 +3476,53 @@ def fetch_archive_org_candidates(query, allowed_domains, timeout=8, raise_on_err
     )
     docs = ((data or {}).get("response") or {}).get("docs") or []
     out = []
-    for doc in docs[:10]:
+    valid_exts = (".jpg", ".jpeg", ".png", ".tif", ".tiff")
+    for doc in docs[:6]:
         if not isinstance(doc, dict):
             continue
         ident = str(doc.get("identifier") or "").strip()
-        if not ident and not doc.get("url"):
+        if not ident:
             continue
-        raw_url = doc.get("url") or f"https://archive.org/services/img/{ident}"
+        meta = _fetch_api_json(
+            f"https://archive.org/metadata/{quote(ident, safe='')}",
+            allowed_domains,
+            label="Archive.org Metadata",
+            query=ident,
+            params={},
+            timeout=timeout,
+            raise_on_error=False,
+        )
+        files = (meta or {}).get("files") if isinstance(meta, dict) else None
+        if not isinstance(files, list):
+            continue
+        best_file = None
+        best_size = -1
+        for fobj in files:
+            if not isinstance(fobj, dict):
+                continue
+            fname = str(fobj.get("name") or "").strip()
+            low_name = fname.lower()
+            if not low_name.endswith(valid_exts):
+                continue
+            if "__ia_thumb" in low_name or low_name.endswith("_thumb.jpg") or "/thumb/" in low_name:
+                continue
+            if str(fobj.get("source") or "").strip().lower() not in ("original", ""):
+                continue
+            try:
+                fsize = int(fobj.get("size") or 0)
+            except (TypeError, ValueError):
+                fsize = 0
+            if fsize > MAX_IMAGE_BYTES:
+                continue
+            if fsize > best_size:
+                best_size = fsize
+                best_file = fobj
+        if not best_file:
+            continue
+        fname = str(best_file.get("name") or "").strip()
+        raw_url = f"https://archive.org/download/{quote(ident, safe='')}/{quote(fname, safe='/')}"
+        if "/services/img/" in raw_url.lower():
+            continue
         title_raw = doc.get("title") or ident
         title = str(title_raw[0] if isinstance(title_raw, list) and title_raw else title_raw).strip()
         desc_raw = doc.get("description") or ""
@@ -3613,8 +3539,8 @@ def fetch_archive_org_candidates(query, allowed_domains, timeout=8, raise_on_err
         cand = _make_candidate(
             raw_url,
             allowed_domains,
-            w=doc.get("width"),
-            h=doc.get("height"),
+            w=best_file.get("width") or doc.get("width"),
+            h=best_file.get("height") or doc.get("height"),
             license_name=lic,
             attribution=f"{creator[:80]} via Internet Archive ({title[:80]})",
             title=title,
@@ -3642,12 +3568,11 @@ def fetch_multidomain_4k_candidates(
 ):
     """Deterministic multi-domain 4K/8K real-photograph aggregator & semantic ranker.
 
-    Queries all allowlisted open-access providers in `assets/image-source-domains.json`
-    (Wikimedia Commons, Openverse, Library of Congress, NASA Images, StockSnap, NOAA,
-    USGS, Met Museum, NYPL Digital Collections, Wellcome Collection, Internet Archive,
-    plus env-key-configured Pixabay/Pexels/Unsplash/Smithsonian and `extra_providers`),
-    propagates `min_width`/`min_height` (e.g. 7680x4320 for 8K upgrades), scores every
-    candidate with `score_candidate_relevance()`, and deterministically sorts by
+    Queries all allowlisted API-backed open-access providers in `assets/image-source-domains.json`
+    (Wikimedia Commons, Openverse, Library of Congress, NASA Images, Met Museum,
+    Wellcome Collection, Internet Archive, plus env-key-configured Pixabay/Pexels/Unsplash/Smithsonian
+    and `extra_providers`), propagates `min_width`/`min_height` (e.g. 7680x4320 for 8K upgrades),
+    scores every candidate with `score_candidate_relevance()`, and deterministically sorts by
     `(accepted, is_8k, semantic_score, is_4k, width, url)`.
     """
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
@@ -3656,12 +3581,8 @@ def fetch_multidomain_4k_candidates(
         ("openverse_search", "https://api.openverse.org/v1/images/", fetch_openverse_candidates, False),
         ("loc_search", "https://www.loc.gov/photos/", fetch_loc_candidates, False),
         ("nasa_search", "https://images-api.nasa.gov/search", fetch_nasa_candidates, False),
-        ("stocksnap_search", "https://stocksnap.io/api/search-photos/", fetch_stocksnap_candidates, False),
-        ("noaa_search", "https://www.noaa.gov/api/search", fetch_noaa_candidates, False),
-        ("usgs_search", "https://www.usgs.gov/media/images/search", fetch_usgs_candidates, False),
-        ("metmuseum_search", "https://www.metmuseum.org/api/collection/v1/search", fetch_metmuseum_candidates, False),
-        ("nypl_search", "https://digitalcollections.nypl.org/search/index.json", fetch_nypl_candidates, False),
-        ("wellcome_search", "https://wellcomecollection.org/api/catalogue/v2/images", fetch_wellcome_candidates, False),
+        ("metmuseum_search", "https://collectionapi.metmuseum.org/public/collection/v1/search", fetch_metmuseum_candidates, False),
+        ("wellcome_search", "https://api.wellcomecollection.org/catalogue/v2/images", fetch_wellcome_candidates, False),
         ("archive_org_search", "https://archive.org/advancedsearch.php", fetch_archive_org_candidates, False),
     ]
     if os.environ.get("PIXABAY_API_KEY", "").strip():
@@ -4707,6 +4628,10 @@ def normalize_manifest_entry(rec: dict) -> dict:
     src_h = int(rec.get("source_height") or rec.get("height") or 0)
     plate_w = int(rec.get("plate_width") or DEFAULT_W)
     plate_h = int(rec.get("plate_height") or DEFAULT_H)
+    screening_method = str(rec.get("screening_method") or "").strip()
+    raw_vv = bool(rec.get("visual_verified", False))
+    if screening_method.lower().startswith("automated_"):
+        raw_vv = False
     normalized = {
         "path": str(rec.get("path") or "").strip(),
         "query": str(rec.get("query") or ""),
@@ -4725,7 +4650,7 @@ def normalize_manifest_entry(rec: dict) -> dict:
         "screening_passed": bool(rec.get("screening_passed", True)),
         "screening_score": float(rec.get("screening_score") if rec.get("screening_score") is not None else 1.0),
         "screening_flags": list(rec.get("screening_flags") or []),
-        "screening_method": str(rec.get("screening_method") or ""),
+        "screening_method": screening_method,
         "screening_notes": str(rec.get("screening_notes") or ""),
         "shots": list(rec.get("shots") or []),
         "background_color": str(rec.get("background_color") or REAL_PHOTO_SCRIM_HEX),
@@ -4744,7 +4669,7 @@ def normalize_manifest_entry(rec: dict) -> dict:
         "file_size": int(rec.get("file_size") or 0),
         "content_sha256": str(rec.get("content_sha256") or ""),
         "screening_schema_version": int(rec.get("screening_schema_version") or SCREENING_SCHEMA_VERSION),
-        "visual_verified": bool(rec.get("visual_verified", False)),
+        "visual_verified": raw_vv,
         "subject_tag": str(rec.get("subject_tag") or ""),
     }
     return normalized
@@ -5869,6 +5794,11 @@ def _audit_single_manifest_record(
     ):
         state["denylist_violation_paths"].append(rel)
 
+    vv_flag = rec.get("visual_verified")
+    sm_val = str(rec.get("screening_method") or "").strip().lower()
+    if vv_flag is True and (not sm_val or sm_val.startswith("automated_")):
+        state["invalid_provenance_paths"].append(rel)
+
     actual_4k = _is_native_4k(eff_w, eff_h)
     actual_8k = _is_native_8k(eff_w, eff_h)
     declared_4k = rec.get("is_4k")
@@ -5958,6 +5888,7 @@ def preflight_media_manifest(
         "flag_contradiction_paths": [],
         "cap_violation_paths": [],
         "denylist_violation_paths": [],
+        "invalid_provenance_paths": [],
         "duplicate_url_paths": [],
         "thumb_url_paths": [],
         "invalid_url_paths": [],
@@ -6002,6 +5933,7 @@ def preflight_media_manifest(
         and not state["flag_contradiction_paths"]
         and not state["cap_violation_paths"]
         and not state["denylist_violation_paths"]
+        and not state["invalid_provenance_paths"]
         and not state["duplicate_url_paths"]
         and not state["thumb_url_paths"]
         and not state["invalid_url_paths"]
@@ -6360,6 +6292,61 @@ def upgrade_chapter_to_8k(
     }
 
 
+def smoke_test_media_providers(query: str = "Baghdad", timeout: int = 10) -> dict:
+    """Opt-in local live-smoke verification for active API-backed media domain providers.
+
+    NEVER called by default offline pytest or CI merge workflows.
+    """
+    allowed = load_allowed_domains()
+    provider_specs = [
+        ("wikimedia", "https://commons.wikimedia.org/w/api.php", fetch_wikimedia_candidates),
+        ("openverse", "https://api.openverse.org/v1/images/", fetch_openverse_candidates),
+        ("loc", "https://www.loc.gov/photos/", fetch_loc_candidates),
+        ("nasa", "https://images-api.nasa.gov/search", fetch_nasa_candidates),
+        ("metmuseum", "https://collectionapi.metmuseum.org/public/collection/v1/search", fetch_metmuseum_candidates),
+        ("wellcome", "https://api.wellcomecollection.org/catalogue/v2/images", fetch_wellcome_candidates),
+        ("archive_org", "https://archive.org/advancedsearch.php", fetch_archive_org_candidates),
+    ]
+    results = []
+    for name, api_url, fn in provider_specs:
+        api_allowed = is_url_allowed(api_url, allowed)
+        try:
+            cands = fn(query, allowed, timeout=timeout, raise_on_error=True)
+            sample = cands[0] if cands else {}
+            sample_url = str(sample.get("url") or "")
+            results.append({
+                "provider": name,
+                "api_url": api_url,
+                "api_allowed": api_allowed,
+                "ok": bool(api_allowed and len(cands) > 0),
+                "candidate_count": len(cands),
+                "sample_url": sample_url,
+                "sample_allowed": bool(sample_url and is_url_allowed(sample_url, allowed)),
+                "sample_dims": [int(sample.get("width") or 0), int(sample.get("height") or 0)] if sample else [0, 0],
+                "error": "",
+            })
+        except Exception as exc:
+            results.append({
+                "provider": name,
+                "api_url": api_url,
+                "api_allowed": api_allowed,
+                "ok": False,
+                "candidate_count": 0,
+                "sample_url": "",
+                "sample_allowed": False,
+                "sample_dims": [0, 0],
+                "error": f"{type(exc).__name__}: {exc}",
+            })
+    passing = sum(1 for r in results if r["ok"])
+    return {
+        "query": query,
+        "passing_providers": passing,
+        "total_providers": len(results),
+        "all_api_hosts_allowlisted": all(r["api_allowed"] for r in results),
+        "providers": results,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description="Resolve and document all Manim video media assets.")
     parser.add_argument("--resolve", action="store_true", help="Resolve all referenced assets.")
@@ -6430,9 +6417,21 @@ def main():
         action="store_true",
         help="Explicitly allow unpinned multi-domain curation search when a manifest entry is missing or fails.",
     )
+    parser.add_argument(
+        "--smoke-providers",
+        action="store_true",
+        help="Opt-in local live-smoke check against all active API-backed media providers (never run in CI).",
+    )
     args = parser.parse_args()
     mpath = Path(args.manifest) if args.manifest else None
     rdir = Path(args.real_dir) if args.real_dir else None
+
+    if args.smoke_providers:
+        report = smoke_test_media_providers()
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        if report.get("passing_providers", 0) == 0 or not report.get("all_api_hosts_allowlisted"):
+            sys.exit(1)
+        return
 
     if args.hydrate_local:
         report = hydrate_local_assets(

@@ -1027,7 +1027,7 @@ class S04Dollar(ShotScene):
     height, refined RTL editorial hierarchy with wide title separation, and concrete animated
     oil-to-digital revenue transition chart over the Central Bank of Iraq tower Baghdad plate."""
 
-    PRIMARY_PLATE = "s04_dollar_baghdad_kadhemiya.jpg"
+    PRIMARY_PLATE = "s04_dollar_central_bank_baghdad.jpg"
 
     def build(self):
         plate = _plate(S04Dollar.PRIMARY_PLATE, darken=0.26, tint=0.32)

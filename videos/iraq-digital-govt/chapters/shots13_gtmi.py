@@ -240,7 +240,7 @@ class S102bCore60(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "calculator.jpg",
-            darken=0.72,
+            darken=0.58,
             tint=0.60,
             blur=4,
             focus=(0.42, 0.48),
@@ -886,7 +886,7 @@ class S110Benchmark(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s110_gtmi_benchmark_tigris.jpg",
-            darken=0.58,
+            darken=0.46,
             tint=0.44,
             blur=3,
             scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.54)),

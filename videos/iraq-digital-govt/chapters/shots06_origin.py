@@ -76,15 +76,6 @@ _SURFACE_CARD = "#211245"
 _ar_scaled = partial(_scaled_ar_label, fit_via_scale=True)
 
 
-def _legacy_manifest_plates() -> tuple[str, ...]:
-    """Retain legacy manifest reference for parallel-safe media_manifest.json immutability."""
-    return (
-        "steel.jpg",
-        "ch05_07/s37_ministry_origin_timeline.jpg",
-        "ch05_07/seats.jpg",
-    )
-
-
 def _audio_waveform(scene, color: str, width: float = 2.6, bars: int = 9, phase_offset: float = 0.0) -> VGroup:
     """Animated broadcast audio-spectrum waveform bars for documentary speaker quotes."""
     heights = [0.16, 0.34, 0.24, 0.44, 0.28, 0.38, 0.20, 0.32, 0.18]
