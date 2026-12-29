@@ -18,7 +18,7 @@ every shot duration (zero text-only slides):
 - `S05Gtmi`: Full-frame animated speedometer gauges with igniting ticks, sweeping
   needles, live micro-oscillation, equal-column neighbor gauges, and centered RTL labels
 - `S06Title`: Pure, unobstructed boxless seamless Louvre cuneiform clay brick (RIGHT)
-  dissolving into a dark-blue modern supercomputer corridor (LEFT) with strictly zero
+  dissolving into a studio CPU microprocessor photograph (LEFT) with strictly zero
   icons, zero cartoon boxes, zero center vertical divider, and zero arrows, anchored to
   «وزارة الاقتصاد الرقمي» and «حيث بدأت الكتابة، تبدأ الدولة الرقمية» with a continuous
   animated light-pulse horizon rule in the lower 10% safe zone
@@ -1555,7 +1555,7 @@ class S05Gtmi(ShotScene):
 
 class S06Title(ShotScene):
     """Pure, unobstructed Mesopotamia-to-Digital Bridge: authentic Louvre cuneiform clay brick
-    (RIGHT) seamlessly dissolving into a dark-blue modern sovereign supercomputer hall (LEFT) —
+    (RIGHT) seamlessly dissolving into a real studio CPU microprocessor photograph (LEFT) —
     strictly zero icons, zero cartoon boxes, zero center vertical divider, zero arrows, and zero
     circles — anchored cleanly to «وزارة الاقتصاد الرقمي» and the single-line tagline
     «حيث بدأت الكتابة، تبدأ الدولة الرقمية» with a subtle continuous light-pulse horizon rule."""
@@ -1564,15 +1564,15 @@ class S06Title(ShotScene):
         plate = _ROOT_PLATES.split_rel(
             "cuneiform.jpg",
             "cpu_processor.jpg",
-            darken=0.48,
+            darken=0.42,
             tint=0.18,
             seam=0.50,
             rfocus=(0.50, 0.54),
-            lfocus=(0.50, 0.46),
+            lfocus=(0.48, 0.52),
             rzoom=1.24,
-            lzoom=1.26,
+            lzoom=1.04,
             rsat=1.08,
-            lsat=1.18,
+            lsat=1.25,
             scrims=(("top", 0.34, 0.18), ("bottom", 0.96, 0.48)),
         )
         grid = rtl_grid()
