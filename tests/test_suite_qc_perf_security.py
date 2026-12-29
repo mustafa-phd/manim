@@ -2076,6 +2076,94 @@ def test_chapter_scoped_driver_word_cues_order_and_drift(tmp_path: Path):
     assert bad_cues["ok"] is False and ("c1" in bad_cues_str or "c2" in bad_cues_str) and "c3" in bad_cues_str
 
 
+def test_driver_word_cues_semantic_contiguity_order_and_filler_caps(tmp_path: Path):
+    """_audit_driver_word_cues enforces shot-prefix contiguity, SHOTS order parity, filler caps, and token spans."""
+    import json
+
+    cue_ep = tmp_path / "videos" / "sem_demo"
+    (cue_ep / "chapters").mkdir(parents=True)
+    words = [f"كلمة{i}" for i in range(160)]
+    text = " ".join(words)
+    (cue_ep / "script.txt").write_text(text + "\n", encoding="utf-8")
+    (cue_ep / "script_segments.json").write_text(
+        json.dumps({"segments": [{"segment_id": "seg_0001", "chapter": 1, "ar": text}]}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    # Positive: contiguous prefixes matching Chapter01.SHOTS, <= 4 consecutive fillers, bounded span
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s01.plate", "كلمة0", 0.0),\n'
+        '    ("s01.out", "كلمة10", 2.0),\n'
+        '    ("s02.plate", "كلمة20", 4.0),\n'
+        '    ("s02.out", "كلمة30", 6.0),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook, _s01.S02NoLaw)\n',
+        encoding="utf-8",
+    )
+    ok_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert ok_res["ok"] is True and not ok_res["violations"]
+
+    # Negative 1: interleaved shot key (s04.unit inside s01.*)
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s01.plate", "كلمة0", 0.0),\n'
+        '    ("s04.unit", "كلمة5", 1.0),\n'
+        '    ("s01.out", "كلمة10", 2.0),\n'
+        '    ("s04.out", "كلمة20", 4.0),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook, _s01.S04SecondAfterOil)\n',
+        encoding="utf-8",
+    )
+    inter_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert inter_res["ok"] is False and any("interleaved" in v for v in inter_res["violations"])
+
+    # Negative 2: misordered Chapter01.SHOTS vs cue prefixes
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s02.plate", "كلمة0", 0.0),\n'
+        '    ("s01.plate", "كلمة10", 2.0),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook, _s01.S02NoLaw)\n',
+        encoding="utf-8",
+    )
+    order_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert order_res["ok"] is False and any("does not match" in v for v in order_res["violations"])
+
+    # Negative 3: oversized consecutive filler lead/beat cues (> 4)
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s01.lead1", "كلمة0", 0.0),\n'
+        '    ("s01.lead2", "كلمة2", 0.5),\n'
+        '    ("s01.lead3", "كلمة4", 1.0),\n'
+        '    ("s01.lead4", "كلمة6", 1.5),\n'
+        '    ("s01.lead5", "كلمة8", 2.0),\n'
+        '    ("s01.out", "كلمة10", 2.5),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook,)\n',
+        encoding="utf-8",
+    )
+    filler_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert filler_res["ok"] is False and any("filler" in v for v in filler_res["violations"])
+
+    # Negative 4: oversized single-shot token span (> 125 tokens)
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s01.plate", "كلمة0", 0.0),\n'
+        '    ("s01.out", "كلمة140", 30.0),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook,)\n',
+        encoding="utf-8",
+    )
+    span_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert span_res["ok"] is False and any("token cap" in v for v in span_res["violations"])
+
+
 def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Unified export profile registry in common.py and active SDR VMAF & XPSNR runners."""
     import json
