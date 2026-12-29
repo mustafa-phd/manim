@@ -2323,9 +2323,13 @@ def test_channel_branding_full_qc_gate_and_wiring():
     assert av["min_stroke_px"] is not None and av["min_stroke_px"] >= 30.0
     final_raw = (REPO_ROOT / "assets" / "brand" / "logo_final.svg").read_text(encoding="utf-8")
     assert 'id="fivePointStarOuter"' in final_raw
+    assert 'id="satelliteStar"' in final_raw
     assert 'id="fivePointStarInner"' not in final_raw and 'id="polarBeaconStar"' not in final_raw
     assert brand_assets.BRAND_COLOR_STAR_BLUE.upper() in final_raw.upper()
+    assert brand_assets.BRAND_COLOR_STAR_STROKE.upper() in final_raw.upper()
     assert brand_assets.BRAND_COLOR_ORBIT_RING.upper() in final_raw.upper()
+    assert brand_assets.BRAND_COLOR_SATELLITE_GLINT == brand_assets.BRAND_COLOR_STAR_BLUE
+    assert brand_assets.BRAND_COLOR_STAR_STROKE == brand_assets.BRAND_COLOR_VIOLET
     for forbidden in (
         "avatarPerimeterRing", "radialGradient", "linearGradient", "ziggurat",
         "goldEmblemGlow", "goldGlowLayer",
@@ -2336,15 +2340,18 @@ def test_channel_branding_full_qc_gate_and_wiring():
     assert "radialGradient" not in nobg_raw and "linearGradient" not in nobg_raw and "ziggurat" not in nobg_raw.lower()
     assert "<mask" in nobg_raw and 'id="orbitBack"' in nobg_raw and 'id="emblemCore"' in nobg_raw and 'id="satelliteNode"' in nobg_raw
 
-    # 4. Honest SVG-backed WCAG 2.2 + APCA contrast (backdrop on Light #FFFFFF + user-mandated pure-blue #0000FF star exempt + violet ring / gold satellite fills on BG & Dark UIs)
+    # 4. Honest SVG-backed WCAG 2.2 + APCA contrast (backdrop on Light #FFFFFF + user-mandated pure-blue #0000FF star exempt + violet ring/stroke / gold satellite fills on BG & Dark UIs + blue companion star on gold circle)
     assert brand_assets.BRAND_COLOR_STAR_BLUE == "#0000FF"
     assert brand_assets.BRAND_COLOR_PILLAR_DOT != brand_assets.BRAND_COLOR_STAR_BLUE
     assert report["contrast"]["ok"] is True, report["contrast"]["violations"]
     pair_map = {p["pair"]: p for p in report["contrast"]["pairs"]}
     assert pair_map["avatar_backdrop_on_light_ui"]["ok"] is True
+    assert pair_map["avatar_satellite_star_on_circle"]["ok"] is True
+    assert pair_map["avatar_satellite_star_on_circle"]["fg"] == "#0000FF"
+    assert pair_map["avatar_satellite_star_on_circle"]["bg"] == "#FFD166"
     assert pair_map["banner_youtube_pillar_dot_on_band"]["ok"] is True
     assert pair_map["banner_facebook_pillar_dot_on_band"]["ok"] is True
-    for expected_fill in ("0000ff", "c6b4fc", "ffd166", "fff7e6"):
+    for expected_fill in ("0000ff", "c6b4fc", "ffd166"):
         assert pair_map[f"avatar_fill_{expected_fill}_on_bg"]["ok"] is True
         assert pair_map[f"avatar_fill_{expected_fill}_on_youtube_dark"]["ok"] is True
         assert pair_map[f"avatar_fill_{expected_fill}_on_facebook_dark"]["ok"] is True
@@ -2530,10 +2537,31 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
     assert any("banner_youtube_pillar_dot_on_band" in v for v in contrast_bad["violations"])
     assert any("banner_facebook_pillar_dot_on_band" in v for v in contrast_bad["violations"])
 
-    # 1b. Emblem color parity catches drift between logo_final.svg and banner #bannerEmblem
+    # 1b. Emblem color parity catches drift, missing star stroke, and missing blue companion star between logo_final.svg and banner #bannerEmblem
     parity_bad = brand_assets.brand_audit_emblem_color_parity(tmp_path)
     assert parity_bad["ok"] is False
     assert any("color drift" in v for v in parity_bad["violations"])
+    assert any("#C6B4FC stroke" in v for v in parity_bad["violations"])
+    assert any("companion star" in v for v in parity_bad["violations"])
+
+    # 1c. Avatar missing #C6B4FC star stroke or reverting #satelliteNode star to non-blue fails hygiene
+    no_stroke_avatar = tmp_path / "logo_nobg.svg"
+    no_stroke_avatar.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080">'
+        '<defs><mask id="m"><rect width="1080" height="1080" fill="#FFFFFF" /></mask></defs>'
+        '<g id="orbitBack"><path d="M 100 540 L 980 540" stroke="#C6B4FC" stroke-width="32" /></g>'
+        '<g id="emblemCore" mask="url(#m)">'
+        '<polygon id="fivePointStarOuter" points="0,0 1,1 2,2 3,3 4,4 5,5 6,6 7,7 8,8 9,9" fill="#0000FF" /></g>'
+        '<g id="orbitFront"><path d="M 100 540 L 980 540" stroke="#C6B4FC" stroke-width="36" /></g>'
+        '<g id="satelliteNode"><circle cx="0" cy="0" r="44" fill="#FFD166" />'
+        '<polygon points="0,0 1,1 2,2 3,3 4,4 5,5 6,6 7,7 8,8 9,9" fill="#FFF7E6" /></g>'
+        "</svg>",
+        encoding="utf-8",
+    )
+    no_stroke_hyg = brand_assets.brand_audit_svg_hygiene(no_stroke_avatar)
+    assert no_stroke_hyg["ok"] is False
+    assert any("secondary-color stroke #C6B4FC" in v for v in no_stroke_hyg["violations"])
+    assert any("#satelliteNode missing pure blue (#0000FF)" in v for v in no_stroke_hyg["violations"])
 
     # 2. Opaque #12002B collar in logo_nobg.svg fails hygiene check
     bad_nobg = tmp_path / "logo_nobg.svg"
@@ -2687,7 +2715,7 @@ def test_channel_branding_hero_title_font_weight_guard(tmp_path: Path, monkeypat
 
     # 2b. Negative-injection test: Regular-weight #editorialPillarsText Alif path (stem/height=0.1435) fails QC
     thin_pillars_text, p_count = re.subn(
-        r'(<path\s+d=")M1079\.74 499\.54H1086\.00V531\.46H1079\.74Z(")',
+        r'(<path\s+d=")M1079\.\d{2} 499\.54H1086\.00V531\.46H1079\.\d{2}Z(")',
         r"\g<1>M1081.42 499.54H1086.00V531.46H1081.42Z\2",
         fb_src,
         count=1,
