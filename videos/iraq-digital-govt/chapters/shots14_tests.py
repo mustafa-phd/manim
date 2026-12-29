@@ -386,6 +386,7 @@ class S111ThreeTests(ShotScene):
                 ("float", c3_core.ic, {"amp": 0.035, "freq": 1.5, "phase": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -480,6 +481,7 @@ class S112FeasibilityStudy(ShotScene):
                 ("float", l_doc, {"amp": 0.035, "freq": 1.5, "phase": 1.4}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -581,6 +583,7 @@ class S113DraftDeadline(ShotScene):
             [(right_hero, "pop"), (divider, "fade"), (left_q, "rise"), (published_bar, "rise")],
             fg_motion=[("float", right_hero, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -668,6 +671,7 @@ class S114HundredDayPlan(ShotScene):
                 ("pulse", n3, {"base_opacity": 0.72, "amp": 0.22, "freq": 2.0, "phase": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -773,6 +777,7 @@ class S115DraftMustSettle(ShotScene):
                 ("pulse", law_folio.header_bar, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -850,6 +855,7 @@ class S116DataAndResearchers(ShotScene):
                 ("pulse", vault_rig.ring_outer, {"base_opacity": 0.48, "amp": 0.30, "freq": 2.2}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -944,6 +950,7 @@ class S117PrepareNotPublish(ShotScene):
                 ("pulse", l_cabinet.lock, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1014,6 +1021,7 @@ class S117bHundredDayRequirements(ShotScene):
                 ("pulse", m3.cap, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.0, "phase": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1130,6 +1138,7 @@ class S118TransparentAccount(ShotScene):
             [(ledger, "grow"), (ledger_sep, "fade"), (q1, "rise"), (q2, "rise"), (q3, "pop")],
             fg_motion=[("float", ledger, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1216,6 +1225,7 @@ class S119RealTransaction(ShotScene):
                 ("pulse", phone_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1346,6 +1356,7 @@ class S120CommentsQuestion(ShotScene):
                 ("pulse", cm1.highlight, {"base_opacity": 0.45, "amp": 0.35, "freq": 2.4}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1427,6 +1438,7 @@ class S121DocumentedFollowUp(ShotScene):
                 ("float", m3.doc, {"amp": 0.035, "freq": 1.5, "phase": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1487,6 +1499,7 @@ class S121aBudgetVotePostponed(ShotScene):
                 ("float", cal_29, {"amp": 0.025, "freq": 1.4, "phase": 1.4}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1554,6 +1567,7 @@ class S121bWhoPaysWhoBenefits(ShotScene):
                 ("orbit", scale_mob.beam, {"oscillate_amp": 0.08, "freq": 1.6, "about_point": scale_mob.pivot.get_center()}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1635,6 +1649,7 @@ class S122Verdict(ShotScene):
                 ("pulse", c3.plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0, "phase": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1716,6 +1731,7 @@ class S123Year2015(ShotScene):
             hdr,
             [(c1, "pop"), (d1, "fade"), (c2, "pop"), (d2, "fade"), (c3, "pop"), (gap_grp, "rise")],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,

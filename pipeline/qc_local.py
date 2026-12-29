@@ -4182,14 +4182,196 @@ def _find_premature_closing_promises(root, episode_dir=None):
     return findings
 
 
+def _audit_word_cues_beat_clusters(py_path, min_beat_gap=0.42):
+    """Audit `.beat*` / `:beat*` clusters in `WORD_CUES` / `CH*_WORD_CUES` for strict
+    monotonic index & timestamp ordering and zero positive overrun."""
+    tree = _parse_ast_cached(py_path, filename=str(py_path))
+    violations = []
+    clusters_checked = 0
+    for stmt in tree.body:
+        if not isinstance(stmt, ast.Assign):
+            continue
+        for tgt in stmt.targets:
+            if not (
+                isinstance(tgt, ast.Name)
+                and (tgt.id == "WORD_CUES" or tgt.id.endswith("_WORD_CUES"))
+                and isinstance(stmt.value, (ast.List, ast.Tuple))
+            ):
+                continue
+            try:
+                cues = ast.literal_eval(stmt.value)
+            except Exception:
+                continue
+            i = 0
+            while i < len(cues):
+                item = cues[i]
+                if not isinstance(item, (tuple, list)) or len(item) < 3:
+                    i += 1
+                    continue
+                m = re.match(r"^(.+?)([.:])beat(\d+)$", str(item[0]))
+                if not m:
+                    i += 1
+                    continue
+                pref = m.group(1)
+                j = i
+                cluster = []
+                while j < len(cues):
+                    it_j = cues[j]
+                    if not isinstance(it_j, (tuple, list)) or len(it_j) < 3:
+                        break
+                    mj = re.match(r"^(.+?)([.:])beat(\d+)$", str(it_j[0]))
+                    if mj and mj.group(1) == pref:
+                        cluster.append((int(mj.group(3)), str(it_j[0]), float(it_j[2])))
+                        j += 1
+                    else:
+                        break
+                clusters_checked += 1
+                bnums = [c[0] for c in cluster]
+                ts_vals = [c[2] for c in cluster]
+                if bnums != sorted(bnums) or len(set(bnums)) != len(bnums):
+                    violations.append(
+                        f"{py_path.name} {tgt.id} {pref} beat cluster mis-ordered indices: {bnums}"
+                    )
+                if ts_vals != sorted(ts_vals):
+                    violations.append(
+                        f"{py_path.name} {tgt.id} {pref} beat cluster non-monotonic timestamps: {ts_vals}"
+                    )
+                next_t = float(cues[j][2]) if (j < len(cues) and isinstance(cues[j], (tuple, list)) and len(cues[j]) >= 3) else None
+                if next_t is not None:
+                    span = next_t - ts_vals[0]
+                    needed = float(min_beat_gap) * len(cluster)
+                    if span + 1e-6 < needed:
+                        violations.append(
+                            f"{py_path.name} {tgt.id} {pref} beat cluster overrun "
+                            f"({len(cluster)} beats need {needed:.2f}s > {span:.2f}s span)"
+                        )
+                i = j
+    return clusters_checked, violations
+
+
+def _audit_aligned_chapter_tail_holds(root, ep_dir, max_tail_hold=8.0):
+    """Compute aligned chapter-end cue tail holds from chapter cue tables and chapter durations,
+    failing any chapter whose tail hold exceeds `max_tail_hold` seconds (default 8.0s)."""
+    drivers_path = Path(ep_dir) / "chapters" / "drivers.py"
+    segments_path = Path(ep_dir) / "script_segments.json"
+    if not drivers_path.is_file() or not segments_path.is_file():
+        return 0, [], {}
+
+    try:
+        from components.cues import align_chapters_word_cues
+    except ImportError:
+        return 0, [], {}
+
+    tree = _parse_ast_cached(drivers_path, filename=str(drivers_path))
+    ch_cues: dict[str, list] = {}
+    for stmt in tree.body:
+        if not isinstance(stmt, ast.Assign):
+            continue
+        for tgt in stmt.targets:
+            if isinstance(tgt, ast.Name):
+                m_ch = re.match(r"^CH(\d+)_WORD_CUES$", tgt.id)
+                if m_ch:
+                    try:
+                        ch_cues[f"ch{int(m_ch.group(1)):02d}"] = list(ast.literal_eval(stmt.value))
+                    except Exception:
+                        continue
+    if not ch_cues:
+        return 0, [], {}
+
+    try:
+        data = json.loads(segments_path.read_text(encoding="utf-8"))
+    except Exception:
+        return 0, [], {}
+
+    segs = data.get("segments") or []
+    total_dur = float(data.get("timeline_duration_s") or 0.0)
+    if not segs or total_dur <= 0.0:
+        return 0, [], {}
+
+    gap_s = float(data.get("gap_s", 0.1))
+    sdh_total = sum(float(s.get("duration_s", 1.0)) for s in segs if s.get("kind") == "sdh")
+    gaps_total = gap_s * max(0, len(segs) - 1)
+    nar_budget = max(1.0, total_dur - sdh_total - gaps_total)
+    punct = "،.؛:؟!«»()[]—-\"'"
+    nar_weights = [
+        max(1, len([t for t in str(s.get("ar", "")).split() if t.strip(punct)]))
+        if s.get("kind") == "narration"
+        else 0
+        for s in segs
+    ]
+    tot_w = float(sum(nar_weights)) or 1.0
+
+    words: list[dict] = []
+    chapter_spans: dict[str, list[float]] = {}
+    cursor = 0.0
+    for idx, (s, w) in enumerate(zip(segs, nar_weights)):
+        ch_num = s.get("chapter")
+        ch_id = f"ch{int(ch_num):02d}" if ch_num is not None else "ch01"
+        if s.get("kind") == "sdh":
+            dur = float(s.get("duration_s", 1.0))
+            seg_start, seg_end = cursor, cursor + dur
+        else:
+            dur = nar_budget * (w / tot_w)
+            seg_start, seg_end = cursor, cursor + dur
+            toks = [t for t in str(s.get("ar", "")).split() if t]
+            if toks:
+                step = dur / len(toks)
+                for ti, tok in enumerate(toks):
+                    words.append({
+                        "word": tok,
+                        "start": round(seg_start + ti * step, 4),
+                        "end": round(seg_start + (ti + 1) * step, 4),
+                    })
+        if ch_id not in chapter_spans:
+            chapter_spans[ch_id] = [seg_start, seg_end]
+        else:
+            chapter_spans[ch_id][0] = min(chapter_spans[ch_id][0], seg_start)
+            chapter_spans[ch_id][1] = max(chapter_spans[ch_id][1], seg_end)
+        cursor = seg_end + (gap_s if idx + 1 < len(segs) else 0.0)
+
+    ordered_ids = sorted(ch_cues.keys())
+    span_tuples = {k: (v[0], v[1]) for k, v in chapter_spans.items()}
+    aligned = align_chapters_word_cues(
+        {k: ch_cues[k] for k in ordered_ids},
+        words,
+        chapter_spans=span_tuples,
+    )
+
+    violations: list[str] = []
+    tails: dict[str, float] = {}
+    for idx, ch_id in enumerate(ordered_ids):
+        a = aligned.get(ch_id) or {}
+        starts = [float(v["start"]) for v in a.values() if isinstance(v, dict) and "start" in v]
+        if not starts:
+            continue
+        last_cue_t = max(starts)
+        if idx + 1 < len(ordered_ids):
+            nxt = aligned.get(ordered_ids[idx + 1]) or {}
+            nxt_starts = [float(v["start"]) for v in nxt.values() if isinstance(v, dict) and "start" in v]
+            ch_end = min(nxt_starts) if nxt_starts else span_tuples.get(ch_id, (0.0, last_cue_t))[1]
+        else:
+            ch_end = total_dur
+        seg_end = span_tuples.get(ch_id, (0.0, ch_end))[1]
+        tail_hold = round(max(ch_end - last_cue_t, seg_end - last_cue_t), 3)
+        tails[ch_id] = tail_hold
+        if tail_hold > float(max_tail_hold) + 1e-6:
+            violations.append(
+                f"{drivers_path.name} {ch_id} aligned chapter tail hold {tail_hold:.3f}s > {float(max_tail_hold):.1f}s"
+            )
+    return len(tails), violations, tails
+
+
 def check_retention_pacing(
     repo_root=REPO_ROOT,
     max_static_hold=MAX_STATIC_HOLD_SECONDS,
     strict_files=STRICT_HOLD_SHOT_FILES,
     strict_limit=STRICT_STATIC_HOLD_SECONDS,
     episode_dir=None,
+    max_tail_hold=8.0,
 ):
-    """Audit literal, computed, and production-helper static holds across shots*.py/anim*.py and flag premature closing promises."""
+    """Audit literal, computed, and production-helper static holds across shots*.py/anim*.py,
+    verify `.beat*` cluster ordering/overruns, audit aligned chapter-end cue tail holds <= 8.0s,
+    and flag premature closing promises."""
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
     chapters_dir = ep_dir / "chapters"
@@ -4212,6 +4394,15 @@ def check_retention_pacing(
         checked, mod_violations = _audit_module_pacing(sf, limit)
         waits_checked += checked
         violations.extend(mod_violations)
+        beat_checked, beat_violations = _audit_word_cues_beat_clusters(sf)
+        waits_checked += beat_checked
+        violations.extend(beat_violations)
+
+    tail_checked, tail_violations, chapter_tails = _audit_aligned_chapter_tail_holds(
+        root, ep_dir, max_tail_hold=max_tail_hold,
+    )
+    waits_checked += tail_checked
+    violations.extend(tail_violations)
 
     violations.extend(_find_premature_closing_promises(root, episode_dir=ep_dir))
 
@@ -4235,6 +4426,7 @@ def check_retention_pacing(
         "name": "retention_pacing",
         "ok": ok,
         "waits_checked": waits_checked,
+        "chapter_tail_holds": chapter_tails,
         "detail": detail,
         "violations": violations,
     }

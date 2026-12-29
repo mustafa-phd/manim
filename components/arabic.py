@@ -1611,11 +1611,21 @@ def _normalize_word_timestamps(word_timestamps, total_duration=None):
         filled.append((s, e))
     t_min = min(s for s, _ in filled)
     t_max = max(e for _, e in filled)
-    span = float(total_duration) if (total_duration is not None and total_duration > 0) else (t_max - t_min)
+    spoken_span = t_max - t_min
+    if total_duration is not None and float(total_duration) > 0:
+        dur = float(total_duration)
+        if t_min >= 0.0 and t_max <= dur + 1e-6:
+            origin = 0.0
+            span = dur
+        else:
+            origin = t_min
+            span = max(spoken_span, dur)
+    else:
+        origin = t_min
+        span = spoken_span
     if span <= 1e-6:
         step = 1.0 / len(filled)
         return [(i * step, (i + 1) * step) for i in range(len(filled))]
-    origin = 0.0 if (total_duration is not None and t_min >= 0.0 and t_max <= total_duration + 1e-6) else t_min
     windows = []
     for s, e in filled:
         a0 = max(0.0, min(1.0, (s - origin) / span))

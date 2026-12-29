@@ -228,6 +228,7 @@ class S102GtmiRecall(ShotScene):
             [(g_mob, "pop"), (divider, "fade")] + [(r, "rise") for r in pillars.rows],
             fg_motion=[("float", g_mob, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -312,6 +313,7 @@ class S102bCore60(ShotScene):
                 ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -375,6 +377,7 @@ class S103Services64(ShotScene):
             [(bar, "rise"), (bench_note, "fade"), (sep, "fade"), (s1, "pop"), (d1, "fade"), (s2, "pop"), (d2, "fade"), (s3, "pop")],
             fg_motion=[("pulse", bar, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9})],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -464,6 +467,7 @@ class S104Enablers36(ShotScene):
                 ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -553,6 +557,7 @@ class S105Engagement25(ShotScene):
                 ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -621,6 +626,7 @@ class S106CoreAndTotal(ShotScene):
             [(g_mob, "pop"), (divider, "fade")] + [(r, "rise") for r in chart.rows],
             fg_motion=[("float", g_mob, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -704,6 +710,7 @@ class S107RealProblem(ShotScene):
                 ("pulse", gap_meter, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.2}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -778,6 +785,7 @@ class S108SaudiJordan(ShotScene):
                 ("pulse", v_div, {"base_opacity": 0.45, "amp": 0.30, "freq": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -880,6 +888,7 @@ class S109JordanOneEntity(ShotScene):
                 ("pulse", hub_3d.orbit[0], {"base_opacity": 0.50, "amp": 0.30, "freq": 2.1}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -968,6 +977,7 @@ class S110Benchmark(ShotScene):
                 ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
