@@ -1086,6 +1086,18 @@ def test_rebuilt_hd_clips_structural_and_logo_clearance(pil_image):
 
     ch01_src = (CHAPTERS_DIR / "shots01_opening.py").read_text(encoding="utf-8")
     assert ch01_src.count("LOGO_CLEAR_LEFT_X") >= 2
+    import ast
+    import json
+
+    ch01_tree = ast.parse(ch01_src, filename="shots01_opening.py")
+    s06_node = next(n for n in ch01_tree.body if isinstance(n, ast.ClassDef) and n.name == "S06Title")
+    s06_src = ast.get_source_segment(ch01_src, s06_node) or ""
+    for forbidden in ("load_icon", "load_brand_icon", "load_product_logo", "assets/icons", "clay_tablet", "digital_core"):
+        assert forbidden not in s06_src, f"S06Title must not contain icon/box construct {forbidden!r}"
+    assert "وزارة الاقتصاد الرقمي" in s06_src and "حيث بدأت الكتابة، تبدأ الدولة الرقمية" in s06_src
+    manifest_records = json.loads((REPO_ROOT / "assets" / "media_manifest.json").read_text(encoding="utf-8"))
+    cpu_rec = next(r for r in manifest_records if r["path"] == "cpu_processor.jpg")
+    assert "prolific_pl-2303hx" not in cpu_rec["source_url"].lower()
     ch09_src = (CHAPTERS_DIR / "shots09_science.py").read_text(encoding="utf-8")
     assert "size=SIZE.headline" in ch09_src and "chart_unit" in ch09_src
     for fname in ("shots12_supporters.py", "shots13_gtmi.py"):
