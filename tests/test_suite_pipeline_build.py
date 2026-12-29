@@ -430,114 +430,49 @@ def test_episode_plugin_contract_cli_new_and_import_boundaries(tmp_path: Path):
 # 5. Wave 30B: FFmpeg Export, Gemini TTS Audio Mastering & Build Compute
 # ---------------------------------------------------------------------------
 
-def test_export_profile_qc_constrained_vbr_and_delivery_concat():
-    # Clean low-bitrate Manim vector 8K60 BT.2100-3 HDR encode (12 Mbps), 8K60 SDR, and 1080p60 (3 Mbps) must PASS
-    def _mk_probe(
-        width: int,
-        height: int,
-        level: int,
-        bitrate_mbps: float,
-        *,
-        hevc: bool = False,
-        color_transfer: str | None = None,
-        color_range: str = "tv",
-        a_dur: float = 60.01,
-    ):
-        trc = color_transfer or "bt709"
-        return {
-            "streams": [
-                {
-                    "codec_type": "video",
-                    "codec_name": "hevc" if hevc else "h264",
-                    "codec_tag_string": "hvc1" if hevc else "avc1",
-                    "profile": "Main" if hevc else "High",
-                    "level": level,
-                    "width": width, "height": height, "avg_frame_rate": "60/1", "r_frame_rate": "60/1",
-                    "pix_fmt": "yuv420p",
-                    "field_order": "progressive", "color_range": color_range,
-                    "color_space": "bt709",
-                    "color_primaries": "bt709",
-                    "color_transfer": trc,
-                    "bit_rate": str(int(bitrate_mbps * 1_000_000)), "duration": "60.0",
-                },
-                {
-                    "codec_type": "audio", "codec_name": "aac", "profile": "LC",
-                    "sample_rate": "48000", "channels": 2, "duration": f"{a_dur:.3f}",
-                },
-            ],
-            "format": {"duration": "60.0", "bit_rate": str(int((bitrate_mbps + 0.384) * 1_000_000))},
-        }
-
+def test_export_profile_qc_constrained_vbr_and_delivery_concat(make_ffprobe_payload):
     from pipeline import qc_core
 
-    ok_container = {"fast_start": True, "edit_list": False}
-    ok_keyframes = {"max_gop_frames": 120, "keyframe_indices": [0, 120, 240]}
-    _, res_8k = qc_core.evaluate_export_encoding(
-        _mk_probe(7680, 4320, 186, 12.0, hevc=True), profile="youtube-8k60",
-        keyframe_info=ok_keyframes, container_info=ok_container,
-    )
-    assert res_8k["ok"], f"Expected clean low-bitrate 8K60 BT.709 SDR HEVC encode to pass: {res_8k['violations']}"
+    def _mk(w: int, h: int, level: int, mbps: float, *, hevc: bool = False, color_range: str = "tv", a_dur: float = 60.01):
+        p = make_ffprobe_payload(w, h, level, int(mbps * 1_000_000), hevc=hevc, color_range=color_range, duration="60.0")
+        p["streams"][0]["avg_frame_rate"] = "60/1"
+        p["streams"][1].update({"channels": 2, "duration": f"{a_dur:.3f}"})
+        p["format"]["bit_rate"] = str(int((mbps + 0.384) * 1_000_000))
+        return p
 
-    _, res_1080 = qc_core.evaluate_export_encoding(
-        _mk_probe(1920, 1080, 42, 3.0, hevc=False), profile="facebook-1080p60",
-        keyframe_info=ok_keyframes, container_info=ok_container,
-    )
-    assert res_1080["ok"], f"Expected clean low-bitrate 1080p60 SDR encode to pass: {res_1080['violations']}"
+    ok_container, ok_kf = {"fast_start": True, "edit_list": False}, {"max_gop_frames": 120, "keyframe_indices": [0, 120, 240]}
+    assert qc_core.evaluate_export_encoding(_mk(7680, 4320, 186, 12.0, hevc=True), profile="youtube-8k60", keyframe_info=ok_kf, container_info=ok_container)[1]["ok"]
+    assert qc_core.evaluate_export_encoding(_mk(1920, 1080, 42, 3.0, hevc=False), profile="facebook-1080p60", keyframe_info=ok_kf, container_info=ok_container)[1]["ok"]
+    assert qc_core.evaluate_export_encoding(_mk(7680, 4320, 186, 120.0, hevc=True), profile="youtube-8k60", keyframe_info=ok_kf, container_info=ok_container)[1]["ok"]
+    assert not qc_core.evaluate_export_encoding(_mk(7680, 4320, 186, 0.4, hevc=True), profile="youtube-8k60")[1]["ok"]
+    assert not qc_core.evaluate_export_encoding(_mk(7680, 4320, 186, 150.0, hevc=True), profile="youtube-8k60")[1]["ok"]
 
-    # Corrupted/under-floor (<2 Mbps for 8K60), over-ceiling (>132 Mbps), pc color_range, or A/V drift must FAIL
-    _, res_120 = qc_core.evaluate_export_encoding(
-        _mk_probe(7680, 4320, 186, 120.0, hevc=True), profile="youtube-8k60",
-        keyframe_info=ok_keyframes, container_info=ok_container,
-    )
-    assert res_120["ok"], f"Expected 120 Mbps 8K60 SDR encode to pass 132 Mbps ceiling: {res_120['violations']}"
-    assert not qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 0.4, hevc=True), profile="youtube-8k60")[1]["ok"]
-    assert not qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 150.0, hevc=True), profile="youtube-8k60")[1]["ok"]
-    # Missing codec_tag_string must FAIL strict hvc1 enforcement on youtube-8k60
-    no_tag_probe = _mk_probe(7680, 4320, 186, 12.0, hevc=True)
+    no_tag_probe = _mk(7680, 4320, 186, 12.0, hevc=True)
     no_tag_probe["streams"][0].pop("codec_tag_string", None)
-    _, res_no_tag = qc_core.evaluate_export_encoding(
-        no_tag_probe, profile="youtube-8k60", keyframe_info=ok_keyframes, container_info=ok_container,
-    )
+    _, res_no_tag = qc_core.evaluate_export_encoding(no_tag_probe, profile="youtube-8k60", keyframe_info=ok_kf, container_info=ok_container)
     assert not res_no_tag["ok"] and any("video_tag" in v for v in res_no_tag["violations"])
 
-    _, res_pc = qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 12.0, hevc=True, color_range="pc"), profile="youtube-8k60")
+    _, res_pc = qc_core.evaluate_export_encoding(_mk(7680, 4320, 186, 12.0, hevc=True, color_range="pc"), profile="youtube-8k60")
     assert not res_pc["ok"] and any("color_range" in v for v in res_pc["violations"])
-    _, res_drift = qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 12.0, hevc=True, a_dur=62.02), profile="youtube-8k60")
+    _, res_drift = qc_core.evaluate_export_encoding(_mk(7680, 4320, 186, 12.0, hevc=True, a_dur=62.02), profile="youtube-8k60")
     assert not res_drift["ok"] and any("av_parity" in v or "duration" in v for v in res_drift["violations"])
 
-    # Export command ALWAYS includes -shortest when audio is muxed, even with explicit video_duration
-    cmd = audio_master.build_export_profile_cmd(
-        "in.mp4", "out.mp4", "facebook-1080p60",
-        audio_path="voice.wav", video_duration=10.0, audio_duration=12.02,
-    )
+    cmd = audio_master.build_export_profile_cmd("in.mp4", "out.mp4", "facebook-1080p60", audio_path="voice.wav", video_duration=10.0, audio_duration=12.02)
     assert "-shortest" in cmd
 
-    # Delivery concat command enforces closed 2s GOP, CABAC, limited-range BT.709, +faststart, no editlist
-    concat_cmd = audio_master.build_concat_chapters_cmd(
-        ["ch01.mp4", "ch02.mp4"], "final.mp4", durations=[10.0, 12.0], delivery=True, fps=60,
-    )
-    cmd_str = " ".join(concat_cmd)
-    assert "-use_editlist 0" in cmd_str
-    assert "+faststart+negative_cts_offsets" in cmd_str
-    assert "+cgop-ildct-ilme" in cmd_str
-    assert "open-gop=0" in cmd_str
-    assert "-color_range tv" in cmd_str
-    assert "-bsf:v" in cmd_str and "h264_metadata=" in cmd_str and "video_full_range_flag=0" in cmd_str
+    concat_str = " ".join(audio_master.build_concat_chapters_cmd(["ch01.mp4", "ch02.mp4"], "final.mp4", durations=[10.0, 12.0], delivery=True, fps=60))
+    for tok in ("-use_editlist 0", "+faststart+negative_cts_offsets", "+cgop-ildct-ilme", "open-gop=0", "-color_range tv", "-bsf:v", "h264_metadata=", "video_full_range_flag=0"):
+        assert tok in concat_str
     with pytest.raises(ValueError, match="option injection"):
         audio_master.build_concat_chapters_cmd(["-bad.mp4"], "final.mp4", durations=[5.0])
 
 
-def test_audio_mastering_mla_pcm_silent_and_short_stem(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    fake_ln_json = json.dumps({
-        "input_i": "-17.5", "input_tp": "-1.8", "input_lra": "5.5",
-        "input_thresh": "-27.5", "target_offset": "0.3",
-    })
-
-    # 1. MLA export with tts_mastering=True must run strictly 2 loudnorm passes (both with and without M&E)
-    voice = tmp_path / "voice.wav"
-    me = tmp_path / "me.wav"
+def test_audio_mastering_mla_two_pass_and_raw_pcm_ducking(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    fake_ln_json = json.dumps({"input_i": "-17.5", "input_tp": "-1.8", "input_lra": "5.5", "input_thresh": "-27.5", "target_offset": "0.3"})
+    voice, me = tmp_path / "voice.wav", tmp_path / "me.wav"
     voice.write_bytes(b"RIFF\x24\x00\x00\x00WAVE")
     me.write_bytes(b"RIFF\x24\x00\x00\x00WAVE")
+
     for me_arg in (None, me):
         ln_calls: list[list[str]] = []
 
@@ -548,70 +483,43 @@ def test_audio_mastering_mla_pcm_silent_and_short_stem(tmp_path: Path, monkeypat
 
         monkeypatch.setattr(audio_master.subprocess, "run", _fake_mla_run)
         monkeypatch.setattr(audio_master, "ffmpeg_supports_soxr", lambda *_a, **_kw: False)
-        out_m4a = tmp_path / f"mla_{'me' if me_arg else 'solo'}.m4a"
-        audio_master.export_mla_audio_track(
-            voice, out_m4a, me_stem_path=me_arg, tts_mastering=True,
-        )
-        assert len(ln_calls) == 2, f"Expected 2 loudnorm passes for MLA (me={bool(me_arg)}), got {len(ln_calls)}"
-        assert any("highpass=f=80" in str(a) for a in ln_calls[0])
+        audio_master.export_mla_audio_track(voice, tmp_path / f"mla_{'me' if me_arg else 'solo'}.m4a", me_stem_path=me_arg, tts_mastering=True)
+        assert len(ln_calls) == 2 and any("highpass=f=80" in str(a) for a in ln_calls[0])
 
-    # 2. Raw .pcm + tension_ducking=True wraps .pcm to WAV cleanly before ducking (no exit 183)
-    vid = tmp_path / "master_in.mp4"
+    vid, raw_pcm, music = tmp_path / "master_in.mp4", tmp_path / "gemini_voice.pcm", tmp_path / "bed.wav"
     vid.write_bytes(b"mp4")
-    raw_pcm = tmp_path / "gemini_voice.pcm"
     raw_pcm.write_bytes(b"\x00\x00" * 2400)
-    music = tmp_path / "bed.wav"
     music.write_bytes(b"RIFF\x24\x00\x00\x00WAVE")
     seen_cmds: list[list[str]] = []
-
-    def _fake_fin_run(argv, **_kw):
-        seen_cmds.append(list(argv))
-        return subprocess.CompletedProcess(argv, 0, stdout="10.0\n", stderr=fake_ln_json)
-
-    monkeypatch.setattr(audio_master.subprocess, "run", _fake_fin_run)
-    monkeypatch.setattr(
-        audio_master, "probe_media",
-        lambda *_a, **_kw: {
-            "duration": 10.0, "pix_fmt": "yuv420p", "color_space": "bt709",
-            "video": {"width": 1920, "height": 1080, "fps": 60.0, "color_space": "bt709", "pix_fmt": "yuv420p"},
-            "format": {"duration": "10.0"},
-        },
-    )
+    monkeypatch.setattr(audio_master.subprocess, "run", lambda argv, **_kw: (seen_cmds.append(list(argv)) or subprocess.CompletedProcess(argv, 0, stdout="10.0\n", stderr=fake_ln_json)))
+    monkeypatch.setattr(audio_master, "probe_media", lambda *_a, **_kw: {"duration": 10.0, "pix_fmt": "yuv420p", "color_space": "bt709", "video": {"width": 1920, "height": 1080, "fps": 60.0, "color_space": "bt709", "pix_fmt": "yuv420p"}, "format": {"duration": "10.0"}})
     monkeypatch.setattr(audio_master, "probe_media_duration", lambda *_a, **_kw: 10.0)
     monkeypatch.setattr(audio_master, "ffmpeg_supports_soxr", lambda *_a, **_kw: False)
-    audio_master.finalize_master(
-        video_path=vid, voice_path=raw_pcm, out_path=tmp_path / "master.mp4",
-        music_path=music, tension_ducking=True, voice_pcm=True,
-    )
+    audio_master.finalize_master(video_path=vid, voice_path=raw_pcm, out_path=tmp_path / "master.mp4", music_path=music, tension_ducking=True, voice_pcm=True)
     duck_cmds = [c for c in seen_cmds if any("sidechaincompress" in str(a) for a in c)]
     assert duck_cmds and all(str(raw_pcm) not in c for c in duck_cmds)
     assert any(any(str(a).endswith(".wav") and "voice" in str(a) for a in c) for c in duck_cmds)
-
     direct_duck = audio_master.build_dynamic_ducked_mix_cmd(raw_pcm, tmp_path / "d.wav", music_path=music, duration=10.0)
     assert "-f" in direct_duck and "s16le" in direct_duck and "24000" in direct_duck
 
-    # 3. Silent track loudnorm measurement returns deterministic non-crashing result
+
+def test_audio_mastering_silent_loudnorm_and_short_stem_padding(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    fake_ln_json = json.dumps({"input_i": "-17.5", "input_tp": "-1.8", "input_lra": "5.5", "input_thresh": "-27.5", "target_offset": "0.3"})
+    voice = tmp_path / "voice.wav"
+    voice.write_bytes(b"RIFF\x24\x00\x00\x00WAVE")
+
     for bad_stderr in (
         json.dumps({"input_i": "-inf", "input_tp": "-inf", "input_lra": "0.0", "input_thresh": "-inf"}),
         json.dumps({"input_i": "N/A", "input_tp": "nan"}),
         "ffmpeg stderr with no json block",
     ):
-        monkeypatch.setattr(
-            audio_master.subprocess, "run",
-            lambda argv, _s=bad_stderr, **_kw: subprocess.CompletedProcess(argv, 0, stdout="", stderr=_s),
-        )
+        monkeypatch.setattr(audio_master.subprocess, "run", lambda argv, _s=bad_stderr, **_kw: subprocess.CompletedProcess(argv, 0, stdout="", stderr=_s))
         m = audio_master.measure_loudness(voice)
         assert m["is_silent"] is True and m["finite"] is False and m["within_target"] is False
 
-    # 4. Short stem (< 3.0s) pads to 3.1s during Pass 1 & Pass 2 loudnorm and trims back to exact duration
     short_cmds: list[list[str]] = []
-    monkeypatch.setattr(
-        audio_master.subprocess, "run",
-        lambda argv, **_kw: (short_cmds.append(list(argv)) or subprocess.CompletedProcess(argv, 0, stdout="", stderr=fake_ln_json)),
-    )
-    audio_master._render_dialogue_stem(
-        voice, tmp_path / "short_stem.wav", duration=1.2, lufs=-14.0, tp=-1.0, timeout=30.0, use_soxr=False,
-    )
+    monkeypatch.setattr(audio_master.subprocess, "run", lambda argv, **_kw: (short_cmds.append(list(argv)) or subprocess.CompletedProcess(argv, 0, stdout="", stderr=fake_ln_json)))
+    audio_master._render_dialogue_stem(voice, tmp_path / "short_stem.wav", duration=1.2, lufs=-14.0, tp=-1.0, timeout=30.0, use_soxr=False)
     assert len(short_cmds) == 2
     assert any("apad=whole_dur=3.100000" in str(a) for a in short_cmds[0])
     assert any("apad=whole_dur=3.100000" in str(a) and "atrim=0:1.200000,asetpts=PTS-STARTPTS" in str(a) for a in short_cmds[1])
@@ -777,22 +685,14 @@ def test_stereo_wav_passthrough_and_mezzanine_4k_8k_isolation(tmp_path: Path, mo
     assert "_master_mezzanine_8k" in mk and "_master_mezzanine_4k" in mk
 
 
-def test_deterministic_caption_compiler_and_metadata_parity(tmp_path: Path):
-    """Wave 32C: deterministic segment compilation, no fuzzy fallback, evergreen & metadata parity."""
-    import importlib
-    import json
-    import re
-
+def test_deterministic_caption_compiler_and_no_fuzzy_fallback(tmp_path: Path):
+    """Deterministic segment compilation into SRT/VTT with hard-fail on unmatched Arabic cues."""
     from pipeline import localization_and_publish as loc
-    from pipeline import qc_local
 
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
-    segments_path = ep_dir / "script_segments.json"
-    script_path = ep_dir / "script-round36.txt"
-    assert segments_path.is_file()
-    assert not (ep_dir / "script_ar_iq_v1.md").exists(), "Duplicate script_ar_iq_v1.md must be removed"
+    segments_path, script_path = ep_dir / "script_segments.json", ep_dir / "script-round36.txt"
+    assert segments_path.is_file() and not (ep_dir / "script_ar_iq_v1.md").exists()
 
-    # 1. Deterministic dry-run into tmp_path
     manifest = loc.load_script_segments(segments_path)
     ar_cues, en_cues, cue_rows = loc.compile_bilingual_captions_from_segments(manifest)
     assert len(ar_cues) == 403 and len(en_cues) == 403 and len(cue_rows) == 403
@@ -801,67 +701,56 @@ def test_deterministic_caption_compiler_and_metadata_parity(tmp_path: Path):
     assert all(a.start_srt == e.start_srt and a.end_srt == e.end_srt for a, e in zip(ar_cues, en_cues))
     assert loc.EN_MAX_CPS == 17.0 and loc.AR_MAX_CPS == 17.0
 
-    out_ar_srt = tmp_path / "captions.ar.srt"
-    out_en_srt = tmp_path / "captions.en.srt"
-    out_ar_vtt = tmp_path / "captions.ar.vtt"
-    out_en_vtt = tmp_path / "captions.en.vtt"
+    out_ar_srt, out_en_srt = tmp_path / "captions.ar.srt", tmp_path / "captions.en.srt"
+    out_ar_vtt, out_en_vtt = tmp_path / "captions.ar.vtt", tmp_path / "captions.en.vtt"
     out_ar_srt.write_text(loc.format_srt(ar_cues), encoding="utf-8")
     out_en_srt.write_text(loc.format_srt(en_cues), encoding="utf-8")
     out_ar_vtt.write_text(loc.format_vtt(ar_cues), encoding="utf-8")
     out_en_vtt.write_text(loc.format_vtt(en_cues), encoding="utf-8")
 
-    compiled_script = loc.compile_script_from_segments(manifest)
-    assert compiled_script == script_path.read_text(encoding="utf-8")
+    assert loc.compile_script_from_segments(manifest) == script_path.read_text(encoding="utf-8")
     assert out_ar_srt.read_text(encoding="utf-8") == (ep_dir / "captions" / "captions.ar.srt").read_text(encoding="utf-8")
     assert out_en_srt.read_text(encoding="utf-8") == (ep_dir / "captions" / "captions.en.srt").read_text(encoding="utf-8")
     assert "\u200f" in out_ar_srt.read_text(encoding="utf-8")
-    assert out_ar_vtt.read_text(encoding="utf-8").startswith("WEBVTT")
-    assert out_en_vtt.read_text(encoding="utf-8").startswith("WEBVTT")
+    assert out_ar_vtt.read_text(encoding="utf-8").startswith("WEBVTT") and out_en_vtt.read_text(encoding="utf-8").startswith("WEBVTT")
 
-    # 2. Hard-fail on unmatched Arabic cue (zero fuzzy Jaccard fallback)
-    assert not hasattr(loc, "_EVERGREEN_EN_BY_AR_KEY_PAIRS")
-    assert not hasattr(loc, "_CUE_TOKEN_INDEX_CACHE")
-    fake_cue = loc.SubtitleCue(
-        index=1,
-        start_srt="00:00:00,000",
-        end_srt="00:00:02,000",
-        text="\u200fنص عربي غير موجود إطلاقاً في القائمة\u200f",
-    )
+    assert not hasattr(loc, "_EVERGREEN_EN_BY_AR_KEY_PAIRS") and not hasattr(loc, "_CUE_TOKEN_INDEX_CACHE")
+    fake_cue = loc.SubtitleCue(index=1, start_srt="00:00:00,000", end_srt="00:00:02,000", text="\u200fنص عربي غير موجود إطلاقاً في القائمة\u200f")
     with pytest.raises(ValueError):
         loc.translate_cues_to_english([fake_cue], cue_map={})
 
-    # 3. Evergreen & dialect parity across script_segments.json and episode_config.py
+
+def test_evergreen_dialect_and_mobile_title_seo_parity():
+    """Evergreen dialect rules, mobile title_en parity across 4 sources, and YouTube SEO tags <= 500 chars."""
+    import importlib
+    import re
+    from pipeline import qc_local
+
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     ep_cfg = importlib.import_module("videos.iraq-digital-govt.episode_config")
     assert not hasattr(ep_cfg, "CANONICAL_EN_BY_AR_KEY_PAIRS")
 
-    raw_segments = segments_path.read_text(encoding="utf-8")
-    assert "غوغل" not in raw_segments
-    assert "كوكل" in raw_segments
-    assert "الدفع بواسطة كي أو غيرها" in raw_segments
-    assert "بوابة كي" not in raw_segments
+    raw_segments = (ep_dir / "script_segments.json").read_text(encoding="utf-8")
+    assert "غوغل" not in raw_segments and "كوكل" in raw_segments
+    assert "الدفع بواسطة كي أو غيرها" in raw_segments and "بوابة كي" not in raw_segments
     assert not re.search(r"(?<!ال)دفع بواسطة كي", raw_segments)
     for pat in qc_local._PREMATURE_PROMISE_PATTERNS:
-        assert not re.search(pat, raw_segments), f"Future-date promise matched in script_segments.json: {pat}"
+        assert not re.search(pat, raw_segments)
 
-    # 4. Mobile title_en parity (<= 60 chars) across all 4 sources + YouTube tags <= 500 chars
     ep_json = json.loads((ep_dir / "episode.json").read_text(encoding="utf-8"))
     loc_manifest = json.loads((ep_dir / "localization_manifest.json").read_text(encoding="utf-8"))
     meta_md = (ep_dir / "metadata_seo.md").read_text(encoding="utf-8")
     expected_title_en = "Iraq's Digital Economy Ministry: Iraq Pass or App Fees?"
     assert len(expected_title_en) <= 60
-    assert ep_json["title_en"] == expected_title_en
-    assert ep_cfg.LOCALIZED_TITLE_EN == expected_title_en
-    assert loc_manifest["localized_title"] == expected_title_en
+    assert ep_json["title_en"] == ep_cfg.LOCALIZED_TITLE_EN == loc_manifest["localized_title"] == expected_title_en
     assert expected_title_en in meta_md
 
-    # Verify YouTube tags line in metadata_seo.md (backtick-wrapped comma-separated tags)
     tags_match = re.search(r"`([^`\n]*Iraq Digital Economy Ministry[^`\n]*)`", meta_md)
-    assert tags_match, "YouTube Tags line not found in metadata_seo.md"
+    assert tags_match
     tags_line = tags_match.group(1).strip()
-    assert len(tags_line) <= 500
+    assert len(tags_line) <= 500 and "غوغل" not in tags_line
     for required_tag in ("Stripe", "PayPal", "الذكاء الاصطناعي", "الأمن السيبراني", "مركز البيانات الوطني"):
-        assert required_tag in tags_line, f"Missing SEO tag: {required_tag}"
-    assert "غوغل" not in tags_line
+        assert required_tag in tags_line
 
 
 def test_media_selector_gates_audio_consolidation_and_episode_decoupling():
@@ -927,42 +816,27 @@ def _write_test_wav(path: Path, *, channels: int = 2, rate: int = 48000, seconds
 
 def test_tts_mastering_runs_strictly_two_loudnorm_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Mix builders omit loudnorm when tts_mastering=True so finalize_master runs strictly 2 passes."""
-    voice_wav = tmp_path / "voice.wav"
-    music_wav = tmp_path / "music.wav"
+    voice_wav, music_wav, stereo_wav = tmp_path / "voice.wav", tmp_path / "music.wav", tmp_path / "stereo_48k.wav"
     _write_test_wav(voice_wav, channels=1, rate=24000, seconds=1.0, silent=True)
     _write_test_wav(music_wav, channels=2, rate=48000, seconds=1.0, silent=True)
+    _write_test_wav(stereo_wav, channels=2, rate=48000, seconds=1.0, silent=False)
 
     has_soxr = audio_master.ffmpeg_supports_soxr()
     expected_resampler = "resampler=soxr" if has_soxr else "aresample=48000"
-
-    mix_cmd = audio_master.build_mix_cmd(
-        voice_wav, [], music_wav, -26.0, 3.0, tmp_path / "mix.wav", tts_mastering=True, use_soxr=has_soxr,
-    )
+    mix_cmd = audio_master.build_mix_cmd(voice_wav, [], music_wav, -26.0, 3.0, tmp_path / "mix.wav", tts_mastering=True, use_soxr=has_soxr)
     mix_fg = mix_cmd[mix_cmd.index("-filter_complex") + 1]
     assert "highpass=f=80" in mix_fg and expected_resampler in mix_fg and "loudnorm=" not in mix_fg
 
-    duck_cmd = audio_master.build_dynamic_ducked_mix_cmd(
-        voice_wav, tmp_path / "duck.wav", duration=3.0, music_path=music_wav, tts_mastering=True, use_soxr=has_soxr,
-    )
+    duck_cmd = audio_master.build_dynamic_ducked_mix_cmd(voice_wav, tmp_path / "duck.wav", duration=3.0, music_path=music_wav, tts_mastering=True, use_soxr=has_soxr)
     duck_fg = duck_cmd[duck_cmd.index("-filter_complex") + 1]
     assert "highpass=f=80" in duck_fg and expected_resampler in duck_fg and "loudnorm=" not in duck_fg
-
-    stereo_wav = tmp_path / "stereo_48k.wav"
-    _write_test_wav(stereo_wav, channels=2, rate=48000, seconds=1.0, silent=False)
-    duck_stereo = audio_master.build_dynamic_ducked_mix_cmd(
-        stereo_wav, tmp_path / "duck_stereo.wav", duration=2.0, voice_pcm=True,
-    )
+    duck_stereo = audio_master.build_dynamic_ducked_mix_cmd(stereo_wav, tmp_path / "duck_stereo.wav", duration=2.0, voice_pcm=True)
     assert "-f" not in duck_stereo and "s16le" not in duck_stereo
 
-    fake_ln_json = json.dumps({
-        "input_i": "-17.2", "input_tp": "-1.5", "input_lra": "5.2",
-        "input_thresh": "-27.4", "target_offset": "0.2",
-    })
-    vid = tmp_path / "in.mp4"
+    fake_ln_json = json.dumps({"input_i": "-17.2", "input_tp": "-1.5", "input_lra": "5.2", "input_thresh": "-27.4", "target_offset": "0.2"})
+    vid, sfx_wav, tl_json = tmp_path / "in.mp4", tmp_path / "whoosh.wav", tmp_path / "sfx.json"
     vid.write_bytes(b"mp4")
-    sfx_wav = tmp_path / "whoosh.wav"
     audio_master.synthesize_sfx_wav("transition", sfx_wav, sample_rate=48000)
-    tl_json = tmp_path / "sfx.json"
     tl_json.write_text(json.dumps({"sounds": [{"t": 0.2, "file": str(sfx_wav), "gain_db": -20.0, "preset": "transition"}]}), encoding="utf-8")
 
     ln_cmds: list[list[str]] = []
@@ -974,60 +848,33 @@ def test_tts_mastering_runs_strictly_two_loudnorm_passes(tmp_path: Path, monkeyp
 
     monkeypatch.setattr(audio_master.subprocess, "run", _fake_run_finalize)
     monkeypatch.setattr(audio_master, "_run_cmd", lambda argv, **_kw: _fake_run_finalize(argv))
-    monkeypatch.setattr(
-        audio_master, "probe_media",
-        lambda *_a, **_kw: {
-            "duration": 3.0, "pix_fmt": "yuv420p", "color_space": "bt709",
-            "video": {"width": 1920, "height": 1080, "fps": 60.0, "color_space": "bt709", "color_range": "tv", "pix_fmt": "yuv420p"},
-            "format": {"duration": "3.0"},
-        },
-    )
+    monkeypatch.setattr(audio_master, "probe_media", lambda *_a, **_kw: {"duration": 3.0, "pix_fmt": "yuv420p", "color_space": "bt709", "video": {"width": 1920, "height": 1080, "fps": 60.0, "color_space": "bt709", "color_range": "tv", "pix_fmt": "yuv420p"}, "format": {"duration": "3.0"}})
     monkeypatch.setattr(audio_master, "_probe_audio_duration_safe", lambda *_a, **_kw: 3.0)
     monkeypatch.setattr(audio_master, "ffmpeg_supports_soxr", lambda *_a, **_kw: False)
-    audio_master.finalize_master(
-        vid, voice_wav, tmp_path / "final.mp4",
-        timeline_path=tl_json, music_path=music_wav, tts_mastering=True, tension_ducking=True,
-    )
-    assert len(ln_cmds) == 2
-    assert any("print_format=json" in str(a) for a in ln_cmds[0])
-    assert any("linear=true" in str(a) for a in ln_cmds[1])
+    audio_master.finalize_master(vid, voice_wav, tmp_path / "final.mp4", timeline_path=tl_json, music_path=music_wav, tts_mastering=True, tension_ducking=True)
+    assert len(ln_cmds) == 2 and any("print_format=json" in str(a) for a in ln_cmds[0]) and any("linear=true" in str(a) for a in ln_cmds[1])
 
 
-def test_tts_stems_voice_pcm_cli_and_live_ffmpeg_silence_and_stems(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """CLI forwards voice_pcm across stem call sites, MLA accepts stereo WAV, and live FFmpeg preserves stems."""
+def test_tts_stems_voice_pcm_cli_and_mla_stereo_wav(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """CLI forwards voice_pcm across stem call sites and MLA accepts stereo WAV with two-pass loudnorm."""
     import argparse
-    import shutil
 
-    vid = tmp_path / "in.mp4"
+    vid, stereo_wav, raw_pcm = tmp_path / "in.mp4", tmp_path / "stereo_48k.wav", tmp_path / "voice.pcm"
     vid.write_bytes(b"mp4")
-    voice_wav = tmp_path / "voice.wav"
-    stereo_wav = tmp_path / "stereo_48k.wav"
-    _write_test_wav(voice_wav, channels=1, rate=24000, seconds=1.0, silent=True)
     _write_test_wav(stereo_wav, channels=2, rate=48000, seconds=1.0, silent=False)
-    sfx_wav = tmp_path / "whoosh.wav"
-    audio_master.synthesize_sfx_wav("transition", sfx_wav, sample_rate=48000)
+    raw_pcm.write_bytes(b"\x00\x00" * 2400)
 
     stems_calls: list[dict] = []
-    monkeypatch.setattr(
-        build_video.audio_master, "export_dubbing_stems",
-        lambda *_a, **kw: (stems_calls.append(dict(kw)) or {"out_dir": tmp_path / "stems", "manifest_path": tmp_path / "stems" / "stems_manifest.json"}),
-    )
+    monkeypatch.setattr(build_video.audio_master, "export_dubbing_stems", lambda *_a, **kw: (stems_calls.append(dict(kw)) or {"out_dir": tmp_path / "stems", "manifest_path": tmp_path / "stems" / "stems_manifest.json"}))
     monkeypatch.setattr(build_video, "_prepare_profile_audio_mix", lambda *_a, **_kw: stereo_wav)
 
     ctx_base = {
         "ep_dist_dir": tmp_path, "ep_build_dir": tmp_path, "ep_stem": "test_ep",
-        "ep_slug": "iraq-digital-govt", "episode_dir": tmp_path,
-        "produced_video": None, "produced_has_audio": False,
-        "profile_audio_override": None, "profile_audio_is_mixed_wav": False,
+        "ep_slug": "iraq-digital-govt", "episode_dir": tmp_path, "produced_video": None,
+        "produced_has_audio": False, "profile_audio_override": None, "profile_audio_is_mixed_wav": False,
         "temp_intermediates": [],
     }
-    raw_pcm = tmp_path / "voice.pcm"
-    raw_pcm.write_bytes(b"\x00\x00" * 2400)
-
-    for fin_flag, prof_val, dur_val, out_name in (
-        (False, None, 3.0, "stems1"),
-        (True, "facebook-1080p60", None, "stems2"),
-    ):
+    for fin_flag, prof_val, dur_val, out_name in ((False, None, 3.0, "stems1"), (True, "facebook-1080p60", None, "stems2")):
         args = argparse.Namespace(
             finalize=fin_flag, profile=prof_val, export_stems=True, master=False, render_8k=False,
             voice=str(raw_pcm), video=str(vid), out=None, stems_dir=str(tmp_path / out_name),
@@ -1039,40 +886,38 @@ def test_tts_stems_voice_pcm_cli_and_live_ffmpeg_silence_and_stems(tmp_path: Pat
 
     fake_ln_json = json.dumps({"input_i": "-17.2", "input_tp": "-1.5", "input_lra": "5.2", "input_thresh": "-27.4", "target_offset": "0.2"})
     mla_cmds: list[list[str]] = []
-    monkeypatch.setattr(
-        audio_master.subprocess, "run",
-        lambda argv, **_kw: (mla_cmds.append(list(argv)) or subprocess.CompletedProcess(argv, 0, stdout="1.0\n", stderr=fake_ln_json)),
-    )
-    mla_res = audio_master.export_mla_audio_track(
-        stereo_wav, tmp_path / "mla_en.m4a", dub_lang="en", voice_pcm=True, tts_mastering=True,
-    )
+    monkeypatch.setattr(audio_master.subprocess, "run", lambda argv, **_kw: (mla_cmds.append(list(argv)) or subprocess.CompletedProcess(argv, 0, stdout="1.0\n", stderr=fake_ln_json)))
+    mla_res = audio_master.export_mla_audio_track(stereo_wav, tmp_path / "mla_en.m4a", dub_lang="en", voice_pcm=True, tts_mastering=True)
     assert mla_res["two_pass_loudnorm"] is True and any(str(stereo_wav) in c for c in mla_cmds)
 
-    if shutil.which("ffmpeg") and shutil.which("ffprobe"):
-        monkeypatch.undo()
-        real_vid = tmp_path / "real_vid.mp4"
-        real_out = tmp_path / "real_silent_out.mp4"
-        subprocess.run(
-            ["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=black:s=320x180:r=30:d=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(real_vid)],
-            check=True, capture_output=True, timeout=30,
-        )
-        audio_master.finalize_master(real_vid, voice_wav, real_out, tts_mastering=True)
-        loud = audio_master.measure_loudness(real_out)
-        assert loud["is_silent"] is True or float(loud["true_peak_dbtp"]) <= -1.0
 
-        tone_voice, tone_music = tmp_path / "tone_voice.wav", tmp_path / "tone_music.wav"
-        _write_test_wav(tone_voice, channels=2, rate=48000, seconds=4.0, silent=False)
-        _write_test_wav(tone_music, channels=2, rate=48000, seconds=4.0, silent=False)
-        stem_res = audio_master.export_dubbing_stems(
-            tone_voice, tmp_path / "live_stems",
-            sounds=[
-                {"t": 0.2, "file": str(sfx_wav), "gain_db": -20.0, "preset": "transition"},
-                {"t": 0.9, "file": str(sfx_wav), "gain_db": -20.0, "preset": "transition"},
-            ],
-            music_path=tone_music, duration=4.0,
-        )
-        for stem_id in ("dialogue_ar_iq", "sfx_bus_48khz", "me_stem_48khz"):
-            assert abs(float(stem_res["manifest"]["stems"][stem_id]["duration_s"]) - 4.0) <= 0.05
+def test_live_ffmpeg_silence_and_dubbing_stems_duration(tmp_path: Path):
+    """When ffmpeg/ffprobe are installed, live finalize handles silence and stems preserve exact 4.0s duration."""
+    import shutil
+
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        pytest.skip("ffmpeg/ffprobe required")
+
+    voice_wav, sfx_wav = tmp_path / "voice.wav", tmp_path / "whoosh.wav"
+    _write_test_wav(voice_wav, channels=1, rate=24000, seconds=1.0, silent=True)
+    audio_master.synthesize_sfx_wav("transition", sfx_wav, sample_rate=48000)
+
+    real_vid, real_out = tmp_path / "real_vid.mp4", tmp_path / "real_silent_out.mp4"
+    subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=black:s=320x180:r=30:d=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(real_vid)], check=True, capture_output=True, timeout=30)
+    audio_master.finalize_master(real_vid, voice_wav, real_out, tts_mastering=True)
+    loud = audio_master.measure_loudness(real_out)
+    assert loud["is_silent"] is True or float(loud["true_peak_dbtp"]) <= -1.0
+
+    tone_voice, tone_music = tmp_path / "tone_voice.wav", tmp_path / "tone_music.wav"
+    _write_test_wav(tone_voice, channels=2, rate=48000, seconds=4.0, silent=False)
+    _write_test_wav(tone_music, channels=2, rate=48000, seconds=4.0, silent=False)
+    stem_res = audio_master.export_dubbing_stems(
+        tone_voice, tmp_path / "live_stems",
+        sounds=[{"t": 0.2, "file": str(sfx_wav), "gain_db": -20.0, "preset": "transition"}, {"t": 0.9, "file": str(sfx_wav), "gain_db": -20.0, "preset": "transition"}],
+        music_path=tone_music, duration=4.0,
+    )
+    for stem_id in ("dialogue_ar_iq", "sfx_bus_48khz", "me_stem_48khz"):
+        assert abs(float(stem_res["manifest"]["stems"][stem_id]["duration_s"]) - 4.0) <= 0.05
 
 
 def test_bt709_color_range_conversion_in_chapter_concat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -1259,47 +1104,21 @@ def test_empirical_sdr_bt709_hevc_and_h264_ffmpeg_encode(tmp_path: Path):
     assert all(qc_fb["checks"][k]["ok"] for k in ("video_codec", "video_codec_tag", "video_profile", "video_level", "pix_fmt", "color_bt709", "color_range"))
 
 
-def test_modern_production_standards_hevc_ttml_and_stack(tmp_path):
-    """Verify standardized production standards: H.265 / HEVC Main (libx265)
-    BT.709 SDR for YouTube 8K60 upload, H.264 High@L4.2 for Facebook 1080p60 SDR,
-    expanded OPTIMAL_MASTERING_STACK, and YouTube-compatible TTML 1.0 readiness."""
-    from pipeline import build_video, captions, qc_local
-
-    # 1. Expanded OPTIMAL_MASTERING_STACK covers all 4 modern standards pillars
+def test_optimal_mastering_stack_and_export_profile_cmds(tmp_path):
+    """OPTIMAL_MASTERING_STACK and canonical YouTube 8K60 HEVC / Facebook 1080p60 H.264 export commands."""
     stack = audio_master.OPTIMAL_MASTERING_STACK
-    assert stack["youtube_8k60"]["preferred_codecs"] == ("hevc",)
-    assert stack["youtube_8k60"]["upload_codec"] == "hevc"
-    assert stack["youtube_8k60"]["upload_encoder"] == "libx265"
-    assert stack["youtube_8k60"]["codec_hevc"] == "libx265"
-    assert "prores" in str(stack["youtube_8k60"]["optional_mezzanine_codec"]).lower()
-    assert stack["facebook_1080p60"]["upload_codec"] == "h264"
-    assert stack["facebook_1080p60"]["upload_encoder"] == "libx264"
-    assert stack["facebook_1080p60"]["profile"] == "High"
-    assert stack["facebook_1080p60"]["level"] == "4.2"
-    assert stack["facebook_1080p60"]["bitrate_mbps_range"] == (10, 12)
-    assert stack["images"]["clips_format"] == "PNG"
-    assert stack["images"]["thumbnails_format"] == "PNG"
-    assert stack["images"]["youtube_thumbnail_size"] == (3840, 2160)
-    assert stack["images"]["facebook_thumbnail_size"] == (1920, 1080)
-    assert stack["contrast_and_safe_zones"]["wcag_2_2_aa_min_ratio"] == 4.5
-    assert stack["contrast_and_safe_zones"]["apca_body_min_lc"] == 60.0
-    assert stack["contrast_and_safe_zones"]["apca_large_title_min_lc"] == 45.0
-    assert stack["contrast_and_safe_zones"]["safe_margin_standards"] == ("EBU R95", "SMPTE ST 2046-1")
-    assert stack["contrast_and_safe_zones"]["safe_width_frac"] == 0.80
-    assert stack["audio"]["loudness_standards"] == ("ITU-R BS.1770-6", "EBU R128")
-    assert stack["audio"]["speech_to_sfx_standard"] == "WCAG 2.2 SC 1.4.7"
-    assert stack["audio"]["min_speech_to_sfx_separation_db"] == 20.0
-    assert stack["captions"]["formats"] == ("SRT", "WebVTT", "TTML 1.0")
-    assert stack["captions"]["ttml_ready"] is True
-    assert stack["captions"]["ttml_version"] == "TTML 1.0"
+    yt, fb = stack["youtube_8k60"], stack["facebook_1080p60"]
+    assert (yt["preferred_codecs"], yt["upload_codec"], yt["upload_encoder"], yt["codec_hevc"]) == (("hevc",), "hevc", "libx265", "libx265")
+    assert "prores" in str(yt["optional_mezzanine_codec"]).lower()
+    assert (fb["upload_codec"], fb["upload_encoder"], fb["profile"], fb["level"], fb["bitrate_mbps_range"]) == ("h264", "libx264", "High", "4.2", (10, 12))
+    assert (stack["images"]["clips_format"], stack["images"]["thumbnails_format"], stack["images"]["youtube_thumbnail_size"], stack["images"]["facebook_thumbnail_size"]) == ("PNG", "PNG", (3840, 2160), (1920, 1080))
+    cs = stack["contrast_and_safe_zones"]
+    assert (cs["wcag_2_2_aa_min_ratio"], cs["apca_body_min_lc"], cs["apca_large_title_min_lc"], cs["safe_margin_standards"], cs["safe_width_frac"]) == (4.5, 60.0, 45.0, ("EBU R95", "SMPTE ST 2046-1"), 0.80)
+    assert (stack["audio"]["loudness_standards"], stack["audio"]["speech_to_sfx_standard"], stack["audio"]["min_speech_to_sfx_separation_db"]) == (("ITU-R BS.1770-6", "EBU R128"), "WCAG 2.2 SC 1.4.7", 20.0)
+    assert (stack["captions"]["formats"], stack["captions"]["ttml_ready"], stack["captions"]["ttml_version"]) == (("SRT", "WebVTT", "TTML 1.0"), True, "TTML 1.0")
 
-    # 2. Canonical YouTube 8K60 H.265/HEVC Main SDR BT.709 profile + unsupported codec rejection
     hevc_spec = audio_master.get_export_profile("youtube-8k60")
-    assert hevc_spec["video_codec"] == "libx265"
-    assert hevc_spec["codec_name"] == "hevc"
-    assert hevc_spec["video_tag"] == "hvc1"
-    assert hevc_spec["pix_fmt"] == "yuv420p"
-    assert hevc_spec["color_standard"] == "ITU-R BT.709"
+    assert (hevc_spec["video_codec"], hevc_spec["codec_name"], hevc_spec["video_tag"], hevc_spec["pix_fmt"], hevc_spec["color_standard"]) == ("libx265", "hevc", "hvc1", "yuv420p", "ITU-R BT.709")
     assert audio_master.get_export_profile("youtube-h265")["name"] == "youtube-8k60"
     assert build_video._plate_resolution_for_mode("preview", profile="youtube-8k60") == "8k"
     with pytest.raises(ValueError, match="Unsupported video_codec"):
@@ -1307,54 +1126,37 @@ def test_modern_production_standards_hevc_ttml_and_stack(tmp_path):
     with pytest.raises(ValueError):
         audio_master.get_export_profile("youtube-8k60-av1")
 
-    cmd_hevc = audio_master.build_export_profile_cmd(
-        tmp_path / "in.mp4", tmp_path / "out_hevc.mp4", "youtube-8k60",
-        has_audio=False, input_color_space="bt709", input_color_range="tv",
-    )
-    cmd_hevc_str = " ".join(cmd_hevc)
-    assert "-c:v libx265" in cmd_hevc_str
-    assert "-profile:v main" in cmd_hevc_str
-    assert "-tag:v hvc1" in cmd_hevc_str
-    assert "-colorspace bt709" in cmd_hevc_str
-    assert "master-display=" not in cmd_hevc_str
-    assert "max-cll=" not in cmd_hevc_str
-    assert "zscale=" not in cmd_hevc_str
+    cmd_hevc_str = " ".join(audio_master.build_export_profile_cmd(tmp_path / "in.mp4", tmp_path / "out_hevc.mp4", "youtube-8k60", has_audio=False, input_color_space="bt709", input_color_range="tv"))
+    for tok in ("-c:v libx265", "-profile:v main", "-tag:v hvc1", "-colorspace bt709"):
+        assert tok in cmd_hevc_str
+    for absent in ("master-display=", "max-cll=", "zscale="):
+        assert absent not in cmd_hevc_str
 
-    # 3. Canonical Facebook 1080p60 SDR H.264 High@L4.2 profile
     fb_spec = audio_master.get_export_profile("facebook-1080p60")
-    assert fb_spec["video_codec"] == "libx264"
-    assert fb_spec["codec_name"] == "h264"
-    assert fb_spec["ffprobe_profile"] == "High"
-    assert fb_spec["video_level"] == "4.2"
-    assert fb_spec["pix_fmt"] == "yuv420p"
-    assert fb_spec["video_bitrate_mbps"] == 10 and fb_spec["maxrate_mbps"] == 12
-    cmd_fb = audio_master.build_export_profile_cmd(
-        tmp_path / "in.mp4", tmp_path / "out_fb.mp4", "facebook-1080p60",
-        has_audio=False, input_color_space="bt709", input_color_range="tv",
-    )
-    cmd_fb_str = " ".join(cmd_fb)
+    assert (fb_spec["video_codec"], fb_spec["codec_name"], fb_spec["ffprobe_profile"], fb_spec["video_level"], fb_spec["pix_fmt"]) == ("libx264", "h264", "High", "4.2", "yuv420p")
+    assert (fb_spec["video_bitrate_mbps"], fb_spec["maxrate_mbps"]) == (10, 12)
+    cmd_fb_str = " ".join(audio_master.build_export_profile_cmd(tmp_path / "in.mp4", tmp_path / "out_fb.mp4", "facebook-1080p60", has_audio=False, input_color_space="bt709", input_color_range="tv"))
     assert "-c:v libx264" in cmd_fb_str and "-tag:v avc1" in cmd_fb_str
 
-    # 4. YouTube-compatible TTML 1.0 XML readiness with explicit RTL BiDi isolates & language-aware fonts
+
+def test_ttml10_rtl_en_rendering_and_qc_validation(tmp_path):
+    """YouTube-compatible TTML 1.0 XML rendering with RTL BiDi isolates and language-aware fonts."""
+    from pipeline import captions, qc_local
+
     cues = [
         {"start": 0.0, "end": 2.5, "lines": ["التحول الرقمي 2026 في العراق"]},
         {"start": 2.7, "end": 5.0, "lines": ["نظام الدفع الإلكتروني ISO 20022"]},
     ]
-    ttml_path = captions.write_ttml(cues, tmp_path / "captions.ar.ttml", language="ar")
-    xml_text = ttml_path.read_text(encoding="utf-8")
-    assert captions.TTML_1_0_NAMESPACE in xml_text
-    assert 'tts:direction="rtl"' in xml_text
+    xml_text = captions.write_ttml(cues, tmp_path / "captions.ar.ttml", language="ar").read_text(encoding="utf-8")
+    assert captions.TTML_1_0_NAMESPACE in xml_text and 'tts:direction="rtl"' in xml_text
     assert 'tts:fontFamily="Noto Kufi Arabic, sans-serif"' in xml_text
     assert captions.RLM in xml_text and captions.LRI in xml_text and captions.PDI in xml_text
     ttml_qc = qc_local.validate_ttml_xml(xml_text, require_rtl_marks=True)
     assert ttml_qc["ok"] is True and ttml_qc["cue_count"] == 2 and ttml_qc["ttml_version"] == "TTML 1.0"
-    bad_xml = captions.render_ttml_xml(cues, language="ar", apply_rtl=False)
-    assert qc_local.validate_ttml_xml(bad_xml, require_rtl_marks=True)["ok"] is False
+    assert qc_local.validate_ttml_xml(captions.render_ttml_xml(cues, language="ar", apply_rtl=False), require_rtl_marks=True)["ok"] is False
 
     en_xml = captions.render_ttml_xml([{"start": 0.0, "end": 2.0, "lines": ["Digital Iraq 2026"]}], language="en")
-    assert 'tts:direction="ltr"' in en_xml
-    assert 'Noto Kufi Arabic' not in en_xml
-    assert 'Inter' in en_xml
+    assert 'tts:direction="ltr"' in en_xml and "Noto Kufi Arabic" not in en_xml and "Inter" in en_xml
     assert qc_local.validate_ttml_xml(en_xml, require_rtl_marks=False)["ok"] is True
 
 
@@ -1635,81 +1437,60 @@ def test_gemini_tts_synthesis_skips_sdh_and_masters_48k(tmp_path: Path, monkeypa
     assert tts_cli_args.command == "synthesize-tts" and tts_cli_args.master_48k is True
 
 
+class _FakeTTSHTTPResponse:
+    def __init__(self, body: bytes, final_url: str):
+        self._body, self._final_url, self.read_limits = body, final_url, []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return False
+
+    def geturl(self) -> str:
+        return self._final_url
+
+    def read(self, amt: int | None = None) -> bytes:
+        self.read_limits.append(amt)
+        return self._body if amt is None else self._body[:amt]
+
+
 def test_synthesize_gemini_tts_http_size_cap_redirect_noproxy_and_offline_guard(tmp_path, monkeypatch):
     """Verify synthesize_gemini_tts enforces MANIM_OFFLINE, no-proxy/no-redirect opener, and response byte cap."""
     import urllib.request
 
     assert audio_master.MAX_GEMINI_TTS_RESPONSE_BYTES == 32 * 1024 * 1024
-
-    # 0. MANIM_OFFLINE=1 blocks live Gemini TTS synthesis immediately before network I/O
     with monkeypatch.context() as mp:
         mp.setenv("MANIM_OFFLINE", "1")
         with pytest.raises(RuntimeError, match="MANIM_OFFLINE"):
-            audio_master.synthesize_gemini_tts(
-                tmp_path / "offline.wav", text="مرحبا", api_key="test-key", base_dir=tmp_path,
-            )
-
-    class _FakeHTTPResponse:
-        def __init__(self, body: bytes, final_url: str):
-            self._body = body
-            self._final_url = final_url
-            self.read_limits: list[int | None] = []
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_exc):
-            return False
-
-        def geturl(self) -> str:
-            return self._final_url
-
-        def read(self, amt: int | None = None) -> bytes:
-            self.read_limits.append(amt)
-            return self._body if amt is None else self._body[:amt]
+            audio_master.synthesize_gemini_tts(tmp_path / "offline.wav", text="مرحبا", api_key="test-key", base_dir=tmp_path)
 
     seen_handlers: list[tuple] = []
 
     def _make_fake_builder(resp_obj):
-        class _FakeOpener:
-            def open(self, _req, timeout=60.0):
-                return resp_obj
-
         def _fake_build_opener(*handlers):
             seen_handlers.append(handlers)
-            # Verify no-proxy ProxyHandler({}) and pre-redirect _NoRedirectHandler are wired
             proxy_handlers = [h for h in handlers if isinstance(h, urllib.request.ProxyHandler)]
             redir_handlers = [h for h in handlers if isinstance(h, urllib.request.HTTPRedirectHandler)]
-            assert proxy_handlers and proxy_handlers[0].proxies == {}
-            assert redir_handlers
-            # Directly assert 302 pre-redirect handler raises RuntimeError before following redirect
+            assert proxy_handlers and proxy_handlers[0].proxies == {} and redir_handlers
             with pytest.raises(RuntimeError, match="redirect"):
                 redir_handlers[0].redirect_request(None, None, 302, "Found", {}, "https://evil.example.com/")
-            return _FakeOpener()
+            return type("_Op", (), {"open": lambda self, _req, timeout=60.0: resp_obj})()
 
         return _fake_build_opener
 
-    # 1. Final URL mismatch must be rejected before reading body
-    redirect_resp = _FakeHTTPResponse(b"{}", "https://evil.example.com/v1beta/models/x:generateContent")
+    redirect_resp = _FakeTTSHTTPResponse(b"{}", "https://evil.example.com/v1beta/models/x:generateContent")
     monkeypatch.setattr(audio_master.urllib.request, "build_opener", _make_fake_builder(redirect_resp))
     with pytest.raises(RuntimeError, match="redirect"):
-        audio_master.synthesize_gemini_tts(
-            tmp_path / "redir.wav", text="مرحبا", api_key="test-key", base_dir=tmp_path,
-        )
+        audio_master.synthesize_gemini_tts(tmp_path / "redir.wav", text="مرحبا", api_key="test-key", base_dir=tmp_path)
     assert redirect_resp.read_limits == [] and len(seen_handlers) == 1
 
-    # 2. Oversized response (> cap) must read at most cap + 1 bytes and raise RuntimeError
     small_cap = 256
     monkeypatch.setattr(audio_master, "MAX_GEMINI_TTS_RESPONSE_BYTES", small_cap)
-    oversized_resp = _FakeHTTPResponse(
-        b"x" * (small_cap + 64),
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent",
-    )
+    oversized_resp = _FakeTTSHTTPResponse(b"x" * (small_cap + 64), "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent")
     monkeypatch.setattr(audio_master.urllib.request, "build_opener", _make_fake_builder(oversized_resp))
     with pytest.raises(RuntimeError, match="size"):
-        audio_master.synthesize_gemini_tts(
-            tmp_path / "oversize.wav", text="مرحبا", api_key="test-key", base_dir=tmp_path,
-        )
+        audio_master.synthesize_gemini_tts(tmp_path / "oversize.wav", text="مرحبا", api_key="test-key", base_dir=tmp_path)
     assert oversized_resp.read_limits == [small_cap + 1]
 
 
@@ -1996,361 +1777,222 @@ def test_render_smoke_stills_batches_shots_per_chapter_driver(tmp_path: Path, mo
     assert all(p.is_file() for p in stills)
 
 
-def test_publishing_kit_ttml_facebook_parity_public_copy_and_chapter_boundaries(tmp_path: Path):
-    """Verify TTML 1.0 manifest/XML parity, facebook-1080p60 EXPORT_PROFILES parity, public copy hygiene, and Ch07/09 boundaries."""
+def test_publishing_kit_ttml10_manifest_and_export_parity(tmp_path: Path):
+    """TTML 1.0 manifest registration, XML/timing drift rejection, and optional export_en_captions TTML emission."""
     import shutil
     from pipeline import localization_and_publish as loc
 
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
-
-    # 1. TTML 1.0 manifest registration + XML/cue-count/timing parity
     manifest_data = json.loads((ep_dir / "localization_manifest.json").read_text(encoding="utf-8"))
     tracks = manifest_data["caption_tracks"]
     assert tracks["ar_ttml"] == "videos/iraq-digital-govt/captions/captions.ar.ttml"
     assert tracks["en_ttml"] == "videos/iraq-digital-govt/captions/captions.en.ttml"
 
-    mla_ok = loc.verify_mla_packaging(
-        manifest_path=ep_dir / "localization_manifest.json",
-        cadence_path=ep_dir / "analytics_cadence.json",
-    )
-    assert mla_ok["passed"] is True, mla_ok["errors"]
-    assert mla_ok["checks"]["ttml_1_0_parity"] is True
+    mla_ok = loc.verify_mla_packaging(manifest_path=ep_dir / "localization_manifest.json", cadence_path=ep_dir / "analytics_cadence.json")
+    assert mla_ok["passed"] is True and mla_ok["checks"]["ttml_1_0_parity"] is True
 
-    # Negative TTML check: timing drift & wrong xml:lang must fail validate_ttml_track / verify_mla_packaging
     bad_ttml = tmp_path / "captions.en.ttml"
     en_ttml_text = (ep_dir / "captions" / "captions.en.ttml").read_text(encoding="utf-8")
-    bad_ttml.write_text(
-        en_ttml_text.replace('xml:lang="en"', 'xml:lang="fr"', 1).replace('begin="00:00:00.000"', 'begin="00:00:00.500"', 1),
-        encoding="utf-8",
-    )
+    bad_ttml.write_text(en_ttml_text.replace('xml:lang="en"', 'xml:lang="fr"', 1).replace('begin="00:00:00.000"', 'begin="00:00:00.500"', 1), encoding="utf-8")
     bad_manifest = json.loads(json.dumps(manifest_data))
     bad_manifest["caption_tracks"]["en_ttml"] = str(bad_ttml)
     bad_manifest_path = tmp_path / "manifest_bad_ttml.json"
     bad_manifest_path.write_text(json.dumps(bad_manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    mla_bad_ttml = loc.verify_mla_packaging(manifest_path=bad_manifest_path, cadence_path=ep_dir / "analytics_cadence.json")
-    assert mla_bad_ttml["passed"] is False and mla_bad_ttml["checks"]["ttml_1_0_parity"] is False
-    assert any("xml:lang" in e for e in mla_bad_ttml["errors"])
-    assert any("timing mismatch" in e for e in mla_bad_ttml["errors"])
+    mla_bad = loc.verify_mla_packaging(manifest_path=bad_manifest_path, cadence_path=ep_dir / "analytics_cadence.json")
+    assert mla_bad["passed"] is False and mla_bad["checks"]["ttml_1_0_parity"] is False
+    assert any("xml:lang" in e for e in mla_bad["errors"]) and any("timing mismatch" in e for e in mla_bad["errors"])
 
-    # Optional TTML handling for synthetic fixtures without TTML on disk
-    synth_ar_srt = tmp_path / "synth.ar.srt"
-    synth_ar_srt.write_text(
-        "1\n00:00:00,000 --> 00:00:02,317\nمعاملتك وفلوسك، الاثنين محور الاختبار.\n",
-        encoding="utf-8",
-    )
-    synth_segs = tmp_path / "synth_segments.json"
-    synth_segs.write_text(
-        json.dumps({"segments": [{"segment_id": "seg_0001", "kind": "narration", "chapter": 1, "ar": "معاملتك وفلوسك، الاثنين محور الاختبار.", "en": "Your paperwork & wallet: today's test."}]}, ensure_ascii=False),
-        encoding="utf-8",
-    )
-    synth_manifest = loc.export_en_captions(
-        ar_srt_path=synth_ar_srt,
-        en_srt_path=tmp_path / "synth.en.srt",
-        en_vtt_path=tmp_path / "synth.en.vtt",
-        manifest_path=tmp_path / "synth_manifest.json",
-        metadata_seo_path=tmp_path / "missing_meta.md",
-        ar_vtt_path=tmp_path / "synth.ar.vtt",
-        segments_path=synth_segs,
-    )
-    assert "ar_ttml" not in synth_manifest["caption_tracks"] and "en_ttml" not in synth_manifest["caption_tracks"]
+    synth_ar_srt, synth_segs = tmp_path / "synth.ar.srt", tmp_path / "synth_segments.json"
+    synth_ar_srt.write_text("1\n00:00:00,000 --> 00:00:02,317\nمعاملتك وفلوسك، الاثنين محور الاختبار.\n", encoding="utf-8")
+    synth_segs.write_text(json.dumps({"segments": [{"segment_id": "seg_0001", "kind": "narration", "chapter": 1, "ar": "معاملتك وفلوسك، الاثنين محور الاختبار.", "en": "Your paperwork & wallet: today's test."}]}, ensure_ascii=False), encoding="utf-8")
+    common_kw = dict(ar_srt_path=synth_ar_srt, en_srt_path=tmp_path / "synth.en.srt", en_vtt_path=tmp_path / "synth.en.vtt", metadata_seo_path=tmp_path / "missing_meta.md", ar_vtt_path=tmp_path / "synth.ar.vtt", segments_path=synth_segs)
+    synth_no_ttml = loc.export_en_captions(manifest_path=tmp_path / "synth_manifest.json", **common_kw)
+    assert "ar_ttml" not in synth_no_ttml["caption_tracks"] and "en_ttml" not in synth_no_ttml["caption_tracks"]
 
-    # When ar_ttml exists on disk, export_en_captions generates/registers both ar_ttml and en_ttml
     shutil.copy2(ep_dir / "captions" / "captions.ar.ttml", tmp_path / "synth.ar.ttml")
-    synth_manifest_with_ttml = loc.export_en_captions(
-        ar_srt_path=synth_ar_srt,
-        en_srt_path=tmp_path / "synth.en.srt",
-        en_vtt_path=tmp_path / "synth.en.vtt",
-        manifest_path=tmp_path / "synth_manifest_ttml.json",
-        metadata_seo_path=tmp_path / "missing_meta.md",
-        ar_vtt_path=tmp_path / "synth.ar.vtt",
-        segments_path=synth_segs,
-    )
-    assert synth_manifest_with_ttml["caption_tracks"]["ar_ttml"] == str(tmp_path / "synth.ar.ttml")
-    assert synth_manifest_with_ttml["caption_tracks"]["en_ttml"] == str(tmp_path / "synth.en.ttml")
-    assert (tmp_path / "synth.en.ttml").is_file()
+    synth_with_ttml = loc.export_en_captions(manifest_path=tmp_path / "synth_manifest_ttml.json", **common_kw)
+    assert synth_with_ttml["caption_tracks"]["ar_ttml"] == str(tmp_path / "synth.ar.ttml")
+    assert synth_with_ttml["caption_tracks"]["en_ttml"] == str(tmp_path / "synth.en.ttml") and (tmp_path / "synth.en.ttml").is_file()
 
-    # 2. facebook-1080p60 parity with EXPORT_PROFILES + negative drift check
+
+def test_publishing_kit_facebook_parity_copy_hygiene_and_ch07_boundaries(tmp_path: Path):
+    """Facebook 1080p60 EXPORT_PROFILES parity, public copy hygiene, and Ch07/09 segment boundaries."""
+    from pipeline import localization_and_publish as loc
+
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     cadence_data = json.loads((ep_dir / "analytics_cadence.json").read_text(encoding="utf-8"))
     fb_prof = cadence_data["publishing_cadence"]["long_form"]["export_profiles"]["facebook-1080p60"]
-    fb_canonical = audio_master.EXPORT_PROFILES["facebook-1080p60"]
-    assert fb_prof["min_bitrate"] == fb_canonical["min_bitrate_floor"] == "0.5M"
-    assert fb_prof["video_tag"] == fb_canonical["video_tag"] == "avc1"
-    assert fb_prof["color_space"] == fb_canonical["color_space"] == "bt709"
-    assert fb_prof["color_primaries"] == fb_canonical["color_primaries"] == "bt709"
-    assert fb_prof["color_transfer"] == fb_canonical["color_trc"] == "bt709"
-    assert fb_prof["color_range"] == fb_canonical["color_range"] == "tv"
+    fb_can = audio_master.EXPORT_PROFILES["facebook-1080p60"]
+    assert fb_prof["min_bitrate"] == fb_can["min_bitrate_floor"] == "0.5M"
+    assert fb_prof["video_tag"] == fb_can["video_tag"] == "avc1"
+    assert fb_prof["color_space"] == fb_can["color_space"] == "bt709"
+    assert fb_prof["color_primaries"] == fb_can["color_primaries"] == "bt709"
+    assert fb_prof["color_transfer"] == fb_can["color_trc"] == "bt709"
+    assert fb_prof["color_range"] == fb_can["color_range"] == "tv"
 
     drifted_fb = json.loads(json.dumps(cadence_data))
     drifted_fb["publishing_cadence"]["long_form"]["export_profiles"]["facebook-1080p60"]["min_bitrate"] = "10M"
     drifted_fb["publishing_cadence"]["long_form"]["export_profiles"]["facebook-1080p60"].pop("video_tag", None)
-    drifted_fb_path = tmp_path / "cadence_fb_drift.json"
-    drifted_fb_path.write_text(json.dumps(drifted_fb, ensure_ascii=False, indent=2), encoding="utf-8")
-    fb_kit_res = loc.validate_kit(cadence_path=drifted_fb_path, engagement_path=ep_dir / "engagement_kit.md")
-    assert fb_kit_res["passed"] is False
-    assert any("min_bitrate" in e for e in fb_kit_res["errors"])
-    assert any("video_tag" in e for e in fb_kit_res["errors"])
+    drifted_path = tmp_path / "cadence_fb_drift.json"
+    drifted_path.write_text(json.dumps(drifted_fb, ensure_ascii=False, indent=2), encoding="utf-8")
+    fb_kit_res = loc.validate_kit(cadence_path=drifted_path, engagement_path=ep_dir / "engagement_kit.md")
+    assert fb_kit_res["passed"] is False and any("min_bitrate" in e for e in fb_kit_res["errors"]) and any("video_tag" in e for e in fb_kit_res["errors"])
 
-    # 3. Public copy hygiene: zero plan/مصادر.md leaks + _scan_forbidden_strings guard
-    internal_path_token = "plan/" + "مصادر.md"
-    meta_txt = (ep_dir / "metadata_seo.md").read_text(encoding="utf-8")
-    eng_txt = (ep_dir / "engagement_kit.md").read_text(encoding="utf-8")
-    assert internal_path_token not in meta_txt
-    assert internal_path_token not in eng_txt
-    assert any(internal_path_token in e for e in loc._scan_forbidden_strings(f"راجع {internal_path_token}", "engagement_kit.md"))
-    kit_ok = loc.validate_kit(cadence_path=ep_dir / "analytics_cadence.json", engagement_path=ep_dir / "engagement_kit.md")
-    assert kit_ok["passed"] is True, kit_ok["errors"]
+    internal_token = "plan/" + "مصادر.md"
+    assert internal_token not in (ep_dir / "metadata_seo.md").read_text(encoding="utf-8")
+    assert internal_token not in (ep_dir / "engagement_kit.md").read_text(encoding="utf-8")
+    assert any(internal_token in e for e in loc._scan_forbidden_strings(f"راجع {internal_token}", "engagement_kit.md"))
+    assert loc.validate_kit(cadence_path=ep_dir / "analytics_cadence.json", engagement_path=ep_dir / "engagement_kit.md")["passed"] is True
 
-    # 4. Chapter 7 boundary aligned to seg_0176 (12:56) while preserving monotonic Ch 9 anchor (seg_0247) for frozen drivers.py
     segs_data = json.loads((ep_dir / "script_segments.json").read_text(encoding="utf-8"))["segments"]
     by_id = {s["segment_id"]: s for s in segs_data}
-    for idx in range(162, 176):
-        assert by_id[f"seg_{idx:04d}"]["chapter"] == 6, f"seg_{idx:04d} must be in chapter 6"
-    assert by_id["seg_0176"]["chapter"] == 7
-    first_ch7 = next(s["segment_id"] for s in segs_data if s["chapter"] == 7)
-    assert first_ch7 == "seg_0176"
+    assert all(by_id[f"seg_{i:04d}"]["chapter"] == 6 for i in range(162, 176))
+    assert by_id["seg_0176"]["chapter"] == 7 and next(s["segment_id"] for s in segs_data if s["chapter"] == 7) == "seg_0176"
     assert by_id["seg_0250"]["chapter"] == 9
 
 
-def test_gemini_tts_rebuild_wav_resampling_retries_checkpoints_and_cli_parity(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-):
-    """Verify rebuilt synthesize_gemini_tts: multi-chunk WAV stitching, 16 kHz resampling, MIME/RIFF rejection,
-    HTTP 429/503 retries with capped Retry-After, SHA-256 checkpoint resume/invalidation, and CLI parity."""
+def _tts_inline_response(mime_type: str, raw_bytes: bytes) -> dict:
     import base64
+
+    return {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": mime_type, "data": base64.b64encode(raw_bytes).decode("ascii")}}]}}]}
+
+
+def test_gemini_tts_wav_stitching_resampling_and_malformed_rejection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Multi-chunk WAV stitching, 16 kHz resampling to 24 kHz, and compressed MIME / malformed RIFF rejection."""
     import io
     import shutil as _shutil
-    import urllib.error
     import wave
 
-    def _make_wav_bytes(num_frames: int, sample_rate: int = 24000, channels: int = 1) -> bytes:
-        buf = io.BytesIO()
-        with wave.open(buf, "wb") as wf:
-            wf.setnchannels(channels)
-            wf.setsampwidth(2)
-            wf.setframerate(sample_rate)
-            wf.writeframes(b"\x10\x00" * (num_frames * channels))
-        return buf.getvalue()
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(24000)
+        wf.writeframes(b"\x10\x00" * (24000 * 5))
+    wav_5s = buf.getvalue()
 
-    # 1. Two 5.0s audio/wav chunks stitch into a single 10.0s 24000 Hz mono WAV (zero dropped audio)
-    wav_5s = _make_wav_bytes(24000 * 5, sample_rate=24000, channels=1)
-    wav_5s_b64 = base64.b64encode(wav_5s).decode("ascii")
     out_10s = tmp_path / "stitched_10s.wav"
     res_10s = audio_master.synthesize_gemini_tts(
-        out_10s,
-        text="جملة أولى للاختبار.\nجملة ثانية للاختبار.",
-        max_chunk_chars=24,
-        base_dir=tmp_path,
-        transport=lambda *_a: {
-            "candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/wav", "data": wav_5s_b64}}]}}]
-        },
+        out_10s, text="جملة أولى للاختبار.\nجملة ثانية للاختبار.", max_chunk_chars=24, base_dir=tmp_path,
+        transport=lambda *_a: _tts_inline_response("audio/wav", wav_5s),
     )
-    assert res_10s["chunk_count"] == 2
-    assert res_10s["normalized_chunk_rates"] == [24000, 24000]
+    assert res_10s["chunk_count"] == 2 and res_10s["normalized_chunk_rates"] == [24000, 24000]
     with wave.open(str(out_10s), "rb") as wf:
-        assert (wf.getframerate(), wf.getnchannels(), wf.getsampwidth()) == (24000, 1, 2)
-        assert wf.getnframes() == 24000 * 10
-        assert abs((wf.getnframes() / wf.getframerate()) - 10.0) < 1e-6
+        assert (wf.getframerate(), wf.getnchannels(), wf.getsampwidth(), wf.getnframes()) == (24000, 1, 2, 24000 * 10)
 
-    # 2. 0.25s audio/L16;codec=pcm;rate=16000 resamples to 24000 Hz preserving 0.25s duration
-    pcm_16k_quarter_s = struct.pack("<4000h", *([1000, -1000] * 2000))
-    pcm_16k_b64 = base64.b64encode(pcm_16k_quarter_s).decode("ascii")
+    pcm_16k = struct.pack("<4000h", *([1000, -1000] * 2000))
     out_resampled = tmp_path / "resampled_16k_to_24k.wav"
     ffmpeg_cmds: list[list[str]] = []
 
     def _fake_resample_run(cmd, *, input=None, **_kw):
         ffmpeg_cmds.append(list(cmd))
-        ar_in = int(cmd[cmd.index("-ar") + 1])
-        ac_in = int(cmd[cmd.index("-ac") + 1])
-        in_frames = len(input or b"") // (2 * ac_in)
-        out_frames = int(round(in_frames * (24000.0 / float(ar_in))))
+        ar_in, ac_in = int(cmd[cmd.index("-ar") + 1]), int(cmd[cmd.index("-ac") + 1])
+        out_frames = int(round((len(input or b"") // (2 * ac_in)) * (24000.0 / float(ar_in))))
         return subprocess.CompletedProcess(cmd, 0, stdout=b"\x08\x00" * out_frames, stderr=b"")
 
     with monkeypatch.context() as mp:
         if not _shutil.which("ffmpeg"):
             mp.setattr(audio_master.subprocess, "run", _fake_resample_run)
         res_16k = audio_master.synthesize_gemini_tts(
-            out_resampled,
-            text="اختبار إعادة التشكيل",
-            base_dir=tmp_path,
-            transport=lambda *_a: {
-                "candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/L16;codec=pcm;rate=16000", "data": pcm_16k_b64}}]}}]
-            },
+            out_resampled, text="اختبار إعادة التشكيل", base_dir=tmp_path,
+            transport=lambda *_a: _tts_inline_response("audio/L16;codec=pcm;rate=16000", pcm_16k),
         )
     assert res_16k["normalized_chunk_rates"] == [16000]
     with wave.open(str(out_resampled), "rb") as wf:
         assert (wf.getframerate(), wf.getnchannels(), wf.getsampwidth()) == (24000, 1, 2)
         assert abs((wf.getnframes() / wf.getframerate()) - 0.25) < 0.01
     if ffmpeg_cmds:
-        assert "-ar" in ffmpeg_cmds[0] and ffmpeg_cmds[0][ffmpeg_cmds[0].index("-ar") + 1] == "16000"
-        assert any("aresample=24000" in tok for tok in ffmpeg_cmds[0])
+        assert ffmpeg_cmds[0][ffmpeg_cmds[0].index("-ar") + 1] == "16000" and any("aresample=24000" in t for t in ffmpeg_cmds[0])
 
-    # 3. Reject unsupported/compressed MIME and malformed RIFF naming chunk index
     with pytest.raises(ValueError, match=r"chunk 1/1.*unsupported|compressed"):
-        audio_master.synthesize_gemini_tts(
-            tmp_path / "bad_mime.wav",
-            text="اختبار صيغة مضغوطة",
-            base_dir=tmp_path,
-            transport=lambda *_a: {
-                "candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/mpeg", "data": base64.b64encode(b"ID3\x04\x00").decode()}}]}}]
-            },
-        )
+        audio_master.synthesize_gemini_tts(tmp_path / "bad_mime.wav", text="اختبار صيغة مضغوطة", base_dir=tmp_path, transport=lambda *_a: _tts_inline_response("audio/mpeg", b"ID3\x04\x00"))
     with pytest.raises(ValueError, match=r"chunk 1/1.*malformed RIFF"):
-        audio_master.synthesize_gemini_tts(
-            tmp_path / "bad_riff.wav",
-            text="اختبار حاوية تالفة",
-            base_dir=tmp_path,
-            transport=lambda *_a: {
-                "candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(b"RIFF\x00\x00\x00\x00WAVEbad").decode()}}]}}]
-            },
-        )
+        audio_master.synthesize_gemini_tts(tmp_path / "bad_riff.wav", text="اختبار حاوية تالفة", base_dir=tmp_path, transport=lambda *_a: _tts_inline_response("audio/wav", b"RIFF\x00\x00\x00\x00WAVEbad"))
 
-    # 4. Transient HTTP 429 (with capped Retry-After) and 503 on chunk 2 of the full 15-chunk episode run
+
+def test_gemini_tts_http_429_503_retry_backoff_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Transient HTTP 429 (with capped Retry-After) and 503 retry cleanly across full episode chunks."""
+    import urllib.error
+
     ep_segments = REPO_ROOT / "videos" / "iraq-digital-govt" / "script_segments.json"
-    unit_pcm_b64 = base64.b64encode(struct.pack("<240h", *([800, -800] * 120))).decode("ascii")
+    unit_pcm = struct.pack("<240h", *([800, -800] * 120))
     sleep_calls: list[float] = []
     chunk2_failures = [
         urllib.error.HTTPError("https://generativelanguage.googleapis.com/", 429, "Too Many Requests", {"Retry-After": "999"}, None),
         urllib.error.HTTPError("https://generativelanguage.googleapis.com/", 503, "Service Unavailable", {}, None),
     ]
-    call_idx = {"n": 0, "chunk_seen": []}
+    seen_chunks: list[str] = []
 
-    def _retry_transport(url, payload, headers, timeout):
+    def _retry_transport(_url, payload, _headers, _timeout):
         txt = payload["contents"][0]["parts"][0]["text"]
-        if txt not in call_idx["chunk_seen"]:
-            call_idx["chunk_seen"].append(txt)
-        chunk_num = call_idx["chunk_seen"].index(txt) + 1
-        call_idx["n"] += 1
-        if chunk_num == 2 and chunk2_failures:
+        if txt not in seen_chunks:
+            seen_chunks.append(txt)
+        if seen_chunks.index(txt) + 1 == 2 and chunk2_failures:
             raise chunk2_failures.pop(0)
-        return {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": unit_pcm_b64}}]}}]}
+        return _tts_inline_response("audio/pcm;rate=24000", unit_pcm)
 
-    with monkeypatch.context() as mp:
-        mp.setattr(audio_master.time, "sleep", lambda s: sleep_calls.append(float(s)))
-        retry_res = audio_master.synthesize_gemini_tts(
-            tmp_path / "episode_retried.wav",
-            script_segments_path=ep_segments,
-            language="ar",
-            voice_name="Kore",
-            max_retries=3,
-            transport=_retry_transport,
-        )
-    assert retry_res["chunk_count"] >= 14 and retry_res["retry_count"] == 2
-    assert len(sleep_calls) == 2
-    assert sleep_calls[0] == audio_master._GEMINI_TTS_MAX_RETRY_AFTER_S  # Retry-After=999 capped
+    monkeypatch.setattr(audio_master.time, "sleep", lambda s: sleep_calls.append(float(s)))
+    res = audio_master.synthesize_gemini_tts(tmp_path / "episode_retried.wav", script_segments_path=ep_segments, language="ar", voice_name="Kore", max_retries=3, transport=_retry_transport)
+    assert res["chunk_count"] >= 14 and res["retry_count"] == 2 and len(sleep_calls) == 2
+    assert sleep_calls[0] == audio_master._GEMINI_TTS_MAX_RETRY_AFTER_S
     assert 0.0 < sleep_calls[1] <= audio_master._GEMINI_TTS_MAX_BACKOFF_S
 
-    # 5. Checkpoint resume after mid-episode failure + invalidation on voice change + safe path guard
-    ckpt_dir = tmp_path / "tts_ckpt"
-    api_calls_run1 = {"n": 0}
 
-    def _abort_on_chunk4(_url, _payload, _headers, _timeout):
-        api_calls_run1["n"] += 1
-        if api_calls_run1["n"] == 4:
+def test_gemini_tts_checkpoint_resume_invalidation_and_path_guard(tmp_path: Path):
+    """SHA-256 checkpoint resume after failure, voice-change invalidation, and path traversal guard."""
+    import urllib.error
+
+    ep_segments = REPO_ROOT / "videos" / "iraq-digital-govt" / "script_segments.json"
+    unit_pcm = struct.pack("<240h", *([800, -800] * 120))
+    ckpt_dir = tmp_path / "tts_ckpt"
+    calls = {"r1": 0, "r2": 0, "r3": 0}
+
+    def _abort_on_chunk4(*_a):
+        calls["r1"] += 1
+        if calls["r1"] == 4:
             raise urllib.error.HTTPError("https://generativelanguage.googleapis.com/", 400, "Bad Request", {}, None)
-        return {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": unit_pcm_b64}}]}}]}
+        return _tts_inline_response("audio/pcm;rate=24000", unit_pcm)
 
     with pytest.raises(urllib.error.HTTPError):
-        audio_master.synthesize_gemini_tts(
-            tmp_path / "resume.wav",
-            script_segments_path=ep_segments,
-            language="ar",
-            voice_name="Kore",
-            checkpoint_dir=ckpt_dir,
-            transport=_abort_on_chunk4,
-        )
+        audio_master.synthesize_gemini_tts(tmp_path / "resume.wav", script_segments_path=ep_segments, language="ar", voice_name="Kore", checkpoint_dir=ckpt_dir, transport=_abort_on_chunk4)
     assert len(list(ckpt_dir.glob("chunk_*.pcm"))) == 3
 
-    api_calls_run2 = {"n": 0}
+    def _ok_counter(key):
+        def _t(*_a):
+            calls[key] += 1
+            return _tts_inline_response("audio/pcm;rate=24000", unit_pcm)
+        return _t
 
-    def _ok_transport(_url, _payload, _headers, _timeout):
-        api_calls_run2["n"] += 1
-        return {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": unit_pcm_b64}}]}}]}
+    resumed = audio_master.synthesize_gemini_tts(tmp_path / "resume.wav", script_segments_path=ep_segments, language="ar", voice_name="Kore", checkpoint_dir=ckpt_dir, transport=_ok_counter("r2"))
+    assert resumed["checkpoint_hits"] == 3 and calls["r2"] == resumed["chunk_count"] - 3
 
-    resumed = audio_master.synthesize_gemini_tts(
-        tmp_path / "resume.wav",
-        script_segments_path=ep_segments,
-        language="ar",
-        voice_name="Kore",
-        checkpoint_dir=ckpt_dir,
-        transport=_ok_transport,
-    )
-    assert resumed["checkpoint_hits"] == 3
-    assert api_calls_run2["n"] == resumed["chunk_count"] - 3
+    changed = audio_master.synthesize_gemini_tts(tmp_path / "resume_other.wav", script_segments_path=ep_segments, language="ar", voice_name="Puck", checkpoint_dir=ckpt_dir, transport=_ok_counter("r3"))
+    assert changed["checkpoint_hits"] == 0 and calls["r3"] == changed["chunk_count"]
 
-    # Changing voice_name invalidates all cached checkpoint entries
-    api_calls_run3 = {"n": 0}
-
-    def _voice_change_transport(_url, _payload, _headers, _timeout):
-        api_calls_run3["n"] += 1
-        return {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": unit_pcm_b64}}]}}]}
-
-    changed_voice = audio_master.synthesize_gemini_tts(
-        tmp_path / "resume_other_voice.wav",
-        script_segments_path=ep_segments,
-        language="ar",
-        voice_name="Puck",
-        checkpoint_dir=ckpt_dir,
-        transport=_voice_change_transport,
-    )
-    assert changed_voice["checkpoint_hits"] == 0
-    assert api_calls_run3["n"] == changed_voice["chunk_count"]
-
-    # Path traversal in checkpoint_dir rejected
     with pytest.raises(ValueError, match="checkpoint_dir"):
-        audio_master.synthesize_gemini_tts(
-            tmp_path / "escaped.wav",
-            text="اختبار المسار",
-            checkpoint_dir=tmp_path.parent / "outside_ckpt",
-            base_dir=tmp_path,
-            transport=_ok_transport,
-        )
+        audio_master.synthesize_gemini_tts(tmp_path / "escaped.wav", text="اختبار المسار", checkpoint_dir=tmp_path.parent / "outside_ckpt", base_dir=tmp_path, transport=_ok_counter("r2"))
 
-    # 6. CLI parity: parser accepts and main() forwards --voice-pcm, --max-chunk-chars, --timeout, --max-retries, --checkpoint-dir
+
+def test_gemini_tts_cli_parser_and_main_forwarding_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """CLI parser accepts and main() forwards --voice-pcm, --max-chunk-chars, --timeout, --max-retries, --checkpoint-dir."""
+    ckpt_dir = tmp_path / "tts_ckpt"
     parser = audio_master.build_arg_parser()
     m_args = parser.parse_args(["master-tts", "--input", str(tmp_path / "in.wav"), "--out", str(tmp_path / "out.wav"), "--voice-pcm"])
     assert m_args.command == "master-tts" and m_args.voice_pcm is True
 
-    s_args = parser.parse_args([
-        "synthesize-tts",
-        "--out", str(tmp_path / "s.wav"),
-        "--text", "hello",
-        "--max-chunk-chars", "1200",
-        "--timeout", "45.5",
-        "--max-retries", "5",
-        "--checkpoint-dir", str(ckpt_dir),
-    ])
+    synth_argv = [
+        "synthesize-tts", "--out", str(tmp_path / "s.wav"), "--text", "hello",
+        "--max-chunk-chars", "1200", "--timeout", "45.5", "--max-retries", "5", "--checkpoint-dir", str(ckpt_dir),
+    ]
+    s_args = parser.parse_args(synth_argv)
     assert (s_args.max_chunk_chars, s_args.timeout, s_args.max_retries, s_args.checkpoint_dir) == (1200, 45.5, 5, ckpt_dir)
 
     captured_master: dict[str, object] = {}
     captured_synth: dict[str, object] = {}
-    with monkeypatch.context() as mp:
-        mp.setattr(audio_master, "master_gemini_tts_wav", lambda *a, **kw: captured_master.update(kw) or {"out_path": str(tmp_path / "out.wav")})
-        mp.setattr(audio_master, "synthesize_gemini_tts", lambda *a, **kw: captured_synth.update(kw) or {"out_wav": str(tmp_path / "s.wav")})
-        assert audio_master.main(["master-tts", "--input", str(tmp_path / "in.wav"), "--out", str(tmp_path / "out.wav"), "--voice-pcm"]) == 0
-        assert captured_master["voice_pcm"] is True
-        assert audio_master.main([
-            "synthesize-tts",
-            "--out", str(tmp_path / "s.wav"),
-            "--text", "hello",
-            "--max-chunk-chars", "1200",
-            "--timeout", "45.5",
-            "--max-retries", "5",
-            "--checkpoint-dir", str(ckpt_dir),
-        ]) == 0
-        assert captured_synth["max_chunk_chars"] == 1200
-        assert captured_synth["timeout"] == 45.5
-        assert captured_synth["max_retries"] == 5
-        assert captured_synth["checkpoint_dir"] == ckpt_dir
-
-
-
-
-
-
-
-
-
-
-
+    monkeypatch.setattr(audio_master, "master_gemini_tts_wav", lambda *a, **kw: captured_master.update(kw) or {"out_path": str(tmp_path / "out.wav")})
+    monkeypatch.setattr(audio_master, "synthesize_gemini_tts", lambda *a, **kw: captured_synth.update(kw) or {"out_wav": str(tmp_path / "s.wav")})
+    assert audio_master.main(["master-tts", "--input", str(tmp_path / "in.wav"), "--out", str(tmp_path / "out.wav"), "--voice-pcm"]) == 0
+    assert captured_master["voice_pcm"] is True
+    assert audio_master.main(synth_argv) == 0
+    assert (captured_synth["max_chunk_chars"], captured_synth["timeout"], captured_synth["max_retries"], captured_synth["checkpoint_dir"]) == (1200, 45.5, 5, ckpt_dir)
 

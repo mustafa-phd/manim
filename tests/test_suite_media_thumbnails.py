@@ -150,91 +150,61 @@ def test_thumbnail_spec_validation_terminology_and_word_budget():
         bad_logo.validate()
 
 
-def test_shipped_variant_b_covers_intact_and_two_cover_rule(tmp_path: Path, pil_image, np_mod):
-    yt_4k = THUMBS_DIR / "youtube_4k.png"
-    yt_jpg = THUMBS_DIR / "youtube_upload.jpg"
-    fb_1080 = THUMBS_DIR / "facebook_1080p.png"
-    manifest_path = THUMBS_DIR / "manifest.json"
+def test_shipped_variant_b_covers_geometry_and_two_cover_rule(pil_image, np_mod):
+    """Shipped thumbnails obey strict two-cover rule, exact 4K/1080p dimensions, and balanced tricolor margins."""
+    yt_4k, yt_jpg, fb_1080, manifest_path = (
+        THUMBS_DIR / "youtube_4k.png",
+        THUMBS_DIR / "youtube_upload.jpg",
+        THUMBS_DIR / "facebook_1080p.png",
+        THUMBS_DIR / "manifest.json",
+    )
     for p in (yt_4k, fb_1080, manifest_path):
         assert p.is_file(), f"Missing shipped cover asset: {p}"
-    assert not yt_jpg.exists(), f"Unauthorized cover file must not exist in thumbnails/: {yt_jpg}"
+    assert not yt_jpg.exists()
 
-    # Strict two-cover rule: ONLY youtube_4k.png and facebook_1080p.png image files inside thumbnails/
     image_exts = {".png", ".jpg", ".jpeg", ".webp"}
     shipped_images = {p.name for p in THUMBS_DIR.iterdir() if p.is_file() and p.suffix.lower() in image_exts}
-    assert shipped_images == {"youtube_4k.png", "facebook_1080p.png"}, (
-        f"Unexpected image files in thumbnails/: {sorted(shipped_images)}"
-    )
+    assert shipped_images == {"youtube_4k.png", "facebook_1080p.png"}
+    assert thumbnail_gen.build_canonical_cover_spec(profile="youtube-4k").upload_output_path is None
+    assert yt_4k.stat().st_size <= min(2_097_152, thumbnail_gen.YOUTUBE_MAX_UPLOAD_BYTES)
 
-    spec_yt = thumbnail_gen.build_canonical_cover_spec(profile="youtube-4k")
-    assert spec_yt.upload_output_path is None
-
-    pil_img = pil_image
-    np = np_mod
-    with pil_img.open(yt_4k) as im:
-        assert im.size == (3840, 2160)
-    assert yt_4k.stat().st_size <= 2_097_152
-    assert yt_4k.stat().st_size <= thumbnail_gen.YOUTUBE_MAX_UPLOAD_BYTES
-    with pil_img.open(fb_1080) as im:
-        assert im.size == (1920, 1080)
-
-    # Geometric margin balance on both rendered PNGs above the bottom Iraqi flag tricolor stripe
     for cover_path, exp_size in ((yt_4k, (3840, 2160)), (fb_1080, (1920, 1080))):
-        with pil_img.open(cover_path) as im:
+        with pil_image.open(cover_path) as im:
             assert im.size == exp_size
-            arr = np.asarray(im.convert("RGB"))
+            arr = np_mod.asarray(im.convert("RGB"))
         h, w, _ = arr.shape
-        bar_h = thumbnail_gen.compute_tricolor_bar_height(h)
-        usable_h = h - bar_h
+        usable_h = h - thumbnail_gen.compute_tricolor_bar_height(h)
         right_half = arr[:usable_h, int(w * 0.50):]
-        white_mask = (
-            (right_half[:, :, 0] > 245)
-            & (right_half[:, :, 1] > 245)
-            & (right_half[:, :, 2] > 245)
-        )
-        ys, _xs = np.where(white_mask)
+        white_mask = (right_half[:, :, 0] > 245) & (right_half[:, :, 1] > 245) & (right_half[:, :, 2] > 245)
+        ys, _xs = np_mod.where(white_mask)
         assert ys.size > 0, f"White Ministry emblem card not detected in {cover_path.name}"
-        top_margin_ratio = int(ys.min()) / float(h)
-        bottom_margin_above_stripe_ratio = (usable_h - (int(ys.max()) + 1)) / float(h)
-        assert abs(top_margin_ratio - bottom_margin_above_stripe_ratio) <= 0.03, (
-            f"{cover_path.name} unbalanced top/bottom margins above tricolor stripe: "
-            f"top={top_margin_ratio:.4f}, bottom={bottom_margin_above_stripe_ratio:.4f}"
-        )
-        assert bottom_margin_above_stripe_ratio <= 0.13, (
-            f"{cover_path.name} has excessive empty bottom gap above tricolor stripe: "
-            f"{bottom_margin_above_stripe_ratio:.4f}"
-        )
+        top_r = int(ys.min()) / float(h)
+        bot_r = (usable_h - (int(ys.max()) + 1)) / float(h)
+        assert abs(top_r - bot_r) <= 0.03 and bot_r <= 0.13
 
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    assert manifest.get("has_tricolor_bar") is True
-    assert manifest.get("font_family") == "Kufam"
-    assert "kufam" in str(manifest.get("font_file", "")).lower()
-    assert manifest.get("question_count") == 2
-    for scope_obj in (
-        manifest,
-        manifest["platform_covers"]["youtube-4k"],
-        manifest["platform_covers"]["facebook-1080p"],
-    ):
+
+def test_shipped_variant_b_manifest_and_youtube_jpeg_export(tmp_path: Path, pil_image):
+    """Cover manifest enforces Kufam font, safe badge exclusion zones, and external-only JPEG export."""
+    manifest = json.loads((THUMBS_DIR / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest.get("has_tricolor_bar") is True and manifest.get("font_family") == "Kufam"
+    assert "kufam" in str(manifest.get("font_file", "")).lower() and manifest.get("question_count") == 2
+
+    for scope_obj in (manifest, manifest["platform_covers"]["youtube-4k"], manifest["platform_covers"]["facebook-1080p"]):
         assert "youtube_upload_path" not in scope_obj
-        assert scope_obj["backdrop_source"] == "assets/emblems/modeg-bg.png"
-        assert "cover_plates" not in scope_obj["backdrop_source"]
+        assert scope_obj["backdrop_source"] == "assets/emblems/modeg-bg.png" and "cover_plates" not in scope_obj["backdrop_source"]
         w, h = int(scope_obj["width"]), int(scope_obj["height"])
         usable_h = h - thumbnail_gen.compute_tricolor_bar_height(h)
-        # YouTube bottom-right duration badge zone (~22% width x ~14% height) + manifest ts_box
         yt_badge_zone = (int(round(w * 0.78)), int(round(h * 0.86)), w, h)
         ts_box = tuple(int(v) for v in scope_obj["timestamp_exclusion_box"])
         emblem_box = tuple(int(v) for v in scope_obj["emblem_box"])
         assert float(scope_obj["emblem_height_ratio"]) >= 0.72
-        meta_top_ratio = emblem_box[1] / float(h)
-        meta_bot_ratio = (usable_h - emblem_box[3]) / float(h)
-        assert abs(meta_top_ratio - meta_bot_ratio) <= 0.03
+        assert abs((emblem_box[1] / float(h)) - ((usable_h - emblem_box[3]) / float(h))) <= 0.03
         for box in scope_obj["rendered_boxes"].values():
             bx = tuple(int(v) for v in box)
             assert not thumbnail_gen._boxes_intersect(bx, yt_badge_zone)
             assert not thumbnail_gen._boxes_intersect(bx, ts_box)
 
-    # Export helper rejects destinations inside thumbnails/ and enforces tight byte budget externally
-    sample = pil_img.new("RGB", (640, 360), (18, 0, 43))
+    sample = pil_image.new("RGB", (640, 360), (18, 0, 43))
     with pytest.raises(ValueError, match="thumbnails/"):
         thumbnail_gen.export_youtube_upload_jpeg(sample, THUMBS_DIR / "youtube_upload.jpg")
     out = tmp_path / "yt_test.jpg"
@@ -501,16 +471,30 @@ def test_committed_media_manifest_schema_and_preflight_integrity():
 
 
 def test_committed_media_manifest_landscape_composite_and_denylist_integrity():
-    records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
+    manifest_text = media_selector.MANIFEST_JSON.read_text(encoding="utf-8")
+    records = json.loads(manifest_text)
     by_path = {r["path"]: r for r in records}
     allowed_domains = media_selector.load_allowed_domains()
 
-    non_landscape = [r["path"] for r in records if int(r["source_width"]) / max(1, int(r["source_height"])) < 1.25]
-    assert non_landscape == [], f"Non-landscape manifest assets (AR < 1.25): {non_landscape}"
-    for composite_plate in ("cuneiform.jpg", "cpu_processor.jpg"):
-        c_rec = by_path[composite_plate]
-        assert int(c_rec["source_width"]) >= 3840 and int(c_rec["source_height"]) >= 2160 and "is_4k" not in c_rec
-        assert int(c_rec["source_width"]) / int(c_rec["source_height"]) >= 1.25
+    assert [r["path"] for r in records if int(r["source_width"]) / max(1, int(r["source_height"])) < 1.25] == []
+    assert all(r.get("content_sha256") for r in records)
+
+    for blocked in (
+        "Nvidia_Jetson_Orin_NX_on_a_motherboard_Computex_2025.jpg",
+        "Tower_Bridge_London_Feb_2006.jpg",
+        "Lords_Chamber_(State_Opening_2023).jpg",
+        "Centre_de_donnees_MTL8-S_-_2025-04-09_-_01.jpg",
+        "Grafikplatine-11_hg.jpg",
+        "Microchip_24LC512-9701.jpg",
+        "European_style_folders_dossiers.jpg",
+    ):
+        assert blocked not in manifest_text, f"Blocked/legacy plate {blocked!r} found in media_manifest.json"
+
+    for plate in ("cuneiform.jpg", "cpu_processor.jpg", "ch02_04/s09_iraq_pass_microchip.jpg", "ch05_07/documents.jpg"):
+        rec = by_path[plate]
+        assert rec["plate_width"] == 7680 and rec["plate_height"] == 4320 and "is_4k" not in rec
+        assert int(rec["source_width"]) >= 3840 and int(rec["source_height"]) >= 2160
+        assert int(rec["source_width"]) / int(rec["source_height"]) >= 1.25 and rec["visual_verified"] is True
 
     for kept in ("s03_pocket_baghdad_tigris.jpg", "baghdad_clean.jpg"):
         assert kept in by_path
@@ -538,31 +522,25 @@ def test_committed_media_manifest_landscape_composite_and_denylist_integrity():
     for p in rebuilt_paths:
         rec = by_path[p]
         url = rec["source_url"]
-        assert media_selector.is_url_allowed(url, allowed_domains), f"Disallowed URL for {p}: {url}"
+        assert media_selector.is_url_allowed(url, allowed_domains)
         assert rec["plate_width"] == 7680 and rec["plate_height"] == 4320
         assert int(rec["source_width"]) >= 1600 and int(rec["source_height"]) >= 900
-        low_url = url.lower()
-        for bad in forbidden_fragments:
-            assert bad not in low_url, f"Flagged URL fragment {bad!r} still present in {p}: {url}"
+        assert all(bad not in url.lower() for bad in forbidden_fragments)
         if p in iraqi_dinar_banknote_paths:
             assert "central bank of iraq" in rec["attribution"].lower()
 
 
-@pytest.mark.requires_manim
-@pytest.mark.requires_pil
-def test_official_2x3_portraits_and_kufam_cover_font(tmp_path: Path):
-    """Wave 30H: exact 2:3 portrait framing alignment and configurable Kufam cover font."""
+def test_portrait_2x3_dimensions_and_kufam_cover_font(tmp_path: Path):
+    """Exact 2:3 portrait dimension math and configurable Kufam vs default cover font."""
     from components.realmedia import (
         DEFAULT_PORTRAIT_HEIGHT,
         DEFAULT_PORTRAIT_WIDTH,
         PORTRAIT_ASPECT_RATIO,
         resolve_portrait_dimensions,
     )
-    from pipeline import thumbnail_gen
 
     assert abs(PORTRAIT_ASPECT_RATIO - (2.0 / 3.0)) < 1e-9
     assert abs((DEFAULT_PORTRAIT_WIDTH / DEFAULT_PORTRAIT_HEIGHT) - (2.0 / 3.0)) < 1e-6
-
     w_def, h_def = resolve_portrait_dimensions()
     assert abs((w_def / h_def) - (2.0 / 3.0)) < 1e-6
     w_from_h, h_from_h = resolve_portrait_dimensions(height=4.5)
@@ -570,58 +548,45 @@ def test_official_2x3_portraits_and_kufam_cover_font(tmp_path: Path):
     w_from_w, h_from_w = resolve_portrait_dimensions(width=2.6)
     assert abs(w_from_w - 2.6) < 1e-6 and abs(h_from_w - 3.9) < 1e-6
 
-    # Kufam cover font configurability: iraq-digital-govt -> Kufam; other episodes -> Noto Kufi Arabic
     assert thumbnail_gen.resolve_episode_cover_font_family("iraq-digital-govt") == "Kufam"
-    spec_iq = thumbnail_gen.build_canonical_cover_spec(episode="iraq-digital-govt")
-    assert spec_iq.font_family == "Kufam"
+    assert thumbnail_gen.build_canonical_cover_spec(episode="iraq-digital-govt").font_family == "Kufam"
 
     fake_ep_dir = tmp_path / "videos" / "other-ep"
     fake_ep_dir.mkdir(parents=True)
     (fake_ep_dir / "episode.json").write_text(
-        json.dumps(
-            {
-                "slug": "other-ep",
-                "title_ar": "حلقة تجريبية",
-                "output_stem": "other_ep",
-                "script_filename": "script.txt",
-                "chapters": [{"index": 1, "driver": "ch01.py", "scene": "Ch01Scene", "title_ar": "مقدمة"}],
-                "thumbnail": {
-                    "headline": "عنوان تجريبي",
-                    "subtitle": "وصف فرعي",
-                    "kicker": "تحليل",
-                },
-            }
-        ),
+        json.dumps({
+            "slug": "other-ep", "title_ar": "حلقة تجريبية", "output_stem": "other_ep",
+            "script_filename": "script.txt",
+            "chapters": [{"index": 1, "driver": "ch01.py", "scene": "Ch01Scene", "title_ar": "مقدمة"}],
+            "thumbnail": {"headline": "عنوان تجريبي", "subtitle": "وصف فرعي", "kicker": "تحليل"},
+        }),
         encoding="utf-8",
     )
-    assert (
-        thumbnail_gen.resolve_episode_cover_font_family("other-ep", repo_root=tmp_path)
-        == thumbnail_gen.REQUIRED_FONT_FAMILY
-    )
+    assert thumbnail_gen.resolve_episode_cover_font_family("other-ep", repo_root=tmp_path) == thumbnail_gen.REQUIRED_FONT_FAMILY
 
-    from PIL import Image
 
+@pytest.mark.requires_manim
+@pytest.mark.requires_pil
+def test_framed_portrait_2x3_pair_and_equalization(tmp_path: Path, pil_image):
+    """framed_portrait, framed_portrait_pair, and equalize_card_heights preserve exact 2:3 aspect ratio."""
     from components.cards import equalize_card_heights
     from components.realmedia import framed_portrait, framed_portrait_pair
 
     p_img = tmp_path / "official_portrait_2x3.png"
-    Image.new("RGB", (1024, 1536), (34, 48, 72)).save(p_img)
+    pil_image.new("RGB", (1024, 1536), (34, 48, 72)).save(p_img)
 
     card_single = framed_portrait(p_img.name, people_dir=tmp_path)
     assert abs((card_single.width / card_single.height) - (2.0 / 3.0)) < 0.02
 
     pair = framed_portrait_pair([p_img.name, p_img.name], people_dir=tmp_path)
-    assert abs(pair[0].width - pair[1].width) < 1e-3
-    assert abs(pair[0].height - pair[1].height) < 1e-3
+    assert abs(pair[0].width - pair[1].width) < 1e-3 and abs(pair[0].height - pair[1].height) < 1e-3
     assert abs((pair[0].width / pair[0].height) - (2.0 / 3.0)) < 0.02
 
-    # equalize_card_heights preserves portrait aspect ratio isotropically when target_height is given
     c_a = framed_portrait(p_img.name, width=2.4, height=None, people_dir=tmp_path)
     c_b = framed_portrait(p_img.name, width=3.0, height=None, people_dir=tmp_path)
     equalize_card_heights([c_a, c_b], target_height=4.2)
     assert abs(c_a.height - c_b.height) < 1e-3
-    assert abs((c_a.width / c_a.height) - (2.0 / 3.0)) < 0.02
-    assert abs((c_b.width / c_b.height) - (2.0 / 3.0)) < 0.02
+    assert abs((c_a.width / c_a.height) - (2.0 / 3.0)) < 0.02 and abs((c_b.width / c_b.height) - (2.0 / 3.0)) < 0.02
 
 
 def test_manifest_lock_military_domain_and_ocr_screening(tmp_path: Path, monkeypatch):
@@ -730,85 +695,44 @@ def _make_canonical_entry(
 
 def test_preflight_strict_8k_gate_and_schema_uniformity(tmp_path: Path):
     real_dir = tmp_path / "real"
-    (real_dir / "ch02_04").mkdir(parents=True)
-    (real_dir / "ch05_07").mkdir(parents=True)
     for rel in ("ch02_04/native_8k.jpg", "ch05_07/sub_8k_4k.jpg"):
+        (real_dir / rel).parent.mkdir(parents=True, exist_ok=True)
         (real_dir / rel).write_bytes(b"\xff\xd8\xff\xd9")
 
     manifest_file = tmp_path / "media_manifest.json"
     entries = [
-        _make_canonical_entry(
-            "ch02_04/native_8k.jpg",
-            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Native8k.jpg",
-            source_width=8192,
-            source_height=5464,
-        ),
-        _make_canonical_entry(
-            "ch05_07/sub_8k_4k.jpg",
-            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Sub8k4k.jpg",
-            source_width=4096,
-            source_height=2732,
-        ),
+        _make_canonical_entry("ch02_04/native_8k.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Native8k.jpg", source_width=8192, source_height=5464),
+        _make_canonical_entry("ch05_07/sub_8k_4k.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Sub8k4k.jpg", source_width=4096, source_height=2732),
     ]
     manifest_file.write_text(json.dumps(entries), encoding="utf-8")
 
-    # Non-strict mode: uniform schema passes metadata_valid and reports sub_8k_count
     rep_non_strict = media_selector.preflight_media_manifest(
-        manifest_path=manifest_file,
-        real_dir=real_dir,
-        verify_live=False,
-        check_unused=False,
-        strict_8k=False,
+        manifest_path=manifest_file, real_dir=real_dir, verify_live=False, check_unused=False, strict_8k=False,
     )
-    assert rep_non_strict["schema_uniform"] is True
-    assert rep_non_strict["metadata_valid"] is True
-    assert rep_non_strict["ready_for_real_4k"] is True
-    assert rep_non_strict["native_8k_count"] == 1
-    assert rep_non_strict["sub_8k_count"] == 1
+    assert rep_non_strict["schema_uniform"] is True and rep_non_strict["metadata_valid"] is True and rep_non_strict["ready_for_real_4k"] is True
+    assert (rep_non_strict["native_8k_count"], rep_non_strict["sub_8k_count"]) == (1, 1)
     assert rep_non_strict["sub_8k_paths"] == ["ch05_07/sub_8k_4k.jpg"]
-    assert rep_non_strict["strict_8k_passed"] is False
-    assert rep_non_strict["ready_for_native_8k"] is False
+    assert rep_non_strict["strict_8k_passed"] is False and rep_non_strict["ready_for_native_8k"] is False
 
-    # Strict 8K mode on full manifest fails due to ch05_07/sub_8k_4k.jpg
     rep_strict_all = media_selector.preflight_media_manifest(
-        manifest_path=manifest_file,
-        real_dir=real_dir,
-        verify_live=False,
-        check_unused=False,
-        strict_8k=True,
+        manifest_path=manifest_file, real_dir=real_dir, verify_live=False, check_unused=False, strict_8k=True,
     )
-    assert rep_strict_all["strict_8k"] is True
-    assert rep_strict_all["strict_8k_passed"] is False
-    assert rep_strict_all["ready_for_native_8k"] is False
+    assert rep_strict_all["strict_8k"] is True and rep_strict_all["strict_8k_passed"] is False and rep_strict_all["ready_for_native_8k"] is False
 
-    # Strict 8K mode scoped to ch02_04 passes because ch02_04 is 100% native 8K
     rep_strict_ch02 = media_selector.preflight_media_manifest(
-        manifest_path=manifest_file,
-        real_dir=real_dir,
-        verify_live=False,
-        check_unused=False,
-        strict_8k=True,
-        chapter="ch02_04",
+        manifest_path=manifest_file, real_dir=real_dir, verify_live=False, check_unused=False, strict_8k=True, chapter="ch02_04",
     )
-    assert rep_strict_ch02["total_assets"] == 1
-    assert rep_strict_ch02["sub_8k_count"] == 0
-    assert rep_strict_ch02["strict_8k_passed"] is True
-    assert rep_strict_ch02["ready_for_native_8k"] is True
+    assert (rep_strict_ch02["total_assets"], rep_strict_ch02["sub_8k_count"]) == (1, 0)
+    assert rep_strict_ch02["strict_8k_passed"] is True and rep_strict_ch02["ready_for_native_8k"] is True
 
-    # Legacy 4K fields and key-set drift are caught by _audit_manifest_schema
     drifted = [dict(entries[0], width=3840, height=2160, is_4k=True), dict(entries[1])]
     drifted[1].pop("scrim_color")
     manifest_file.write_text(json.dumps(drifted), encoding="utf-8")
     rep_drifted = media_selector.preflight_media_manifest(
-        manifest_path=manifest_file,
-        real_dir=real_dir,
-        verify_live=False,
-        check_unused=False,
+        manifest_path=manifest_file, real_dir=real_dir, verify_live=False, check_unused=False,
     )
-    assert rep_drifted["schema_uniform"] is False
-    assert rep_drifted["metadata_valid"] is False
-    assert "ch02_04/native_8k.jpg" in rep_drifted["legacy_field_paths"]
-    assert len(rep_drifted["schema_drift_paths"]) == 1
+    assert rep_drifted["schema_uniform"] is False and rep_drifted["metadata_valid"] is False
+    assert "ch02_04/native_8k.jpg" in rep_drifted["legacy_field_paths"] and len(rep_drifted["schema_drift_paths"]) == 1
 
 
 def test_hydrate_local_assets_sha256_containment_and_allowlist(tmp_path: Path, monkeypatch):
@@ -818,31 +742,11 @@ def test_hydrate_local_assets_sha256_containment_and_allowlist(tmp_path: Path, m
     real_dir.mkdir()
     good_bytes = b"\xff\xd8\xff\xe0GOOD_IMAGE_BYTES\xff\xd9"
     good_sha = hashlib.sha256(good_bytes).hexdigest()
-    bad_sha = "0" * 64
-
     entries = [
-        _make_canonical_entry(
-            "ch02_04/good.jpg",
-            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Good.jpg",
-            content_sha256=good_sha,
-            file_size=len(good_bytes),
-        ),
-        _make_canonical_entry(
-            "ch02_04/bad_hash.jpg",
-            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/BadHash.jpg",
-            content_sha256=bad_sha,
-            file_size=len(good_bytes),
-        ),
-        _make_canonical_entry(
-            "../escape.jpg",
-            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Escape.jpg",
-            content_sha256=good_sha,
-        ),
-        _make_canonical_entry(
-            "ch02_04/evil_host.jpg",
-            source_url="https://evil.example.com/photo.jpg",
-            content_sha256=good_sha,
-        ),
+        _make_canonical_entry("ch02_04/good.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Good.jpg", content_sha256=good_sha, file_size=len(good_bytes)),
+        _make_canonical_entry("ch02_04/bad_hash.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/BadHash.jpg", content_sha256="0" * 64, file_size=len(good_bytes)),
+        _make_canonical_entry("../escape.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Escape.jpg", content_sha256=good_sha),
+        _make_canonical_entry("ch02_04/evil_host.jpg", source_url="https://evil.example.com/photo.jpg", content_sha256=good_sha),
     ]
     manifest_file = tmp_path / "media_manifest.json"
     manifest_file.write_text(json.dumps(entries), encoding="utf-8")
@@ -853,113 +757,54 @@ def test_hydrate_local_assets_sha256_containment_and_allowlist(tmp_path: Path, m
         return 7680, 4320
 
     monkeypatch.setattr(media_selector, "download_verified_image", _fake_download)
-
-    rep = media_selector.hydrate_local_assets(
-        manifest_path=manifest_file,
-        real_dir=real_dir,
-        workers=1,
-        normalize_manifest=False,
-    )
-    assert rep["ok"] is False
-    assert rep["hydrated"] == 1
-    assert rep["already_present"] == 0
-    assert (real_dir / "ch02_04" / "good.jpg").is_file()
-    assert not (real_dir / "ch02_04" / "bad_hash.jpg").exists()
+    rep = media_selector.hydrate_local_assets(manifest_path=manifest_file, real_dir=real_dir, workers=1, normalize_manifest=False)
+    assert rep["ok"] is False and (rep["hydrated"], rep["already_present"]) == (1, 0)
+    assert (real_dir / "ch02_04" / "good.jpg").is_file() and not (real_dir / "ch02_04" / "bad_hash.jpg").exists()
     assert "ch02_04/bad_hash.jpg" in rep["sha256_mismatches"]
-    assert "../escape.jpg" in rep["containment_violations"]
-    assert "ch02_04/evil_host.jpg" in rep["invalid_url_paths"]
+    assert "../escape.jpg" in rep["containment_violations"] and "ch02_04/evil_host.jpg" in rep["invalid_url_paths"]
 
-    # Second run skips already-hydrated file with matching SHA-256
     manifest_file.write_text(json.dumps([entries[0]]), encoding="utf-8")
-    rep2 = media_selector.hydrate_local_assets(
-        manifest_path=manifest_file,
-        real_dir=real_dir,
-        workers=1,
-    )
-    assert rep2["ok"] is True
-    assert rep2["already_present"] == 1
-    assert rep2["hydrated"] == 0
+    rep2 = media_selector.hydrate_local_assets(manifest_path=manifest_file, real_dir=real_dir, workers=1)
+    assert rep2["ok"] is True and (rep2["already_present"], rep2["hydrated"]) == (1, 0)
 
 
 def test_upgrade_chapter_to_8k_enforces_8k_floor_and_atomic_update(tmp_path: Path, monkeypatch):
     real_dir = tmp_path / "real"
-    (real_dir / "ch02_04").mkdir(parents=True)
-    (real_dir / "ch05_07").mkdir(parents=True)
-    (real_dir / "ch02_04" / "already_8k.jpg").write_bytes(b"\xff\xd8\xff\xd9")
-    (real_dir / "ch02_04" / "needs_8k.jpg").write_bytes(b"\xff\xd8\xff\xd9")
-    (real_dir / "ch05_07" / "other_ch_4k.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+    for rel in ("ch02_04/already_8k.jpg", "ch02_04/needs_8k.jpg", "ch05_07/other_ch_4k.jpg"):
+        (real_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+        (real_dir / rel).write_bytes(b"\xff\xd8\xff\xd9")
 
     entries = [
-        _make_canonical_entry(
-            "ch02_04/already_8k.jpg",
-            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Already8k.jpg",
-            source_width=8192,
-            source_height=5464,
-        ),
-        _make_canonical_entry(
-            "ch02_04/needs_8k.jpg",
-            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Old4k.jpg",
-            source_width=4096,
-            source_height=2732,
-        ),
-        _make_canonical_entry(
-            "ch05_07/other_ch_4k.jpg",
-            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Other4k.jpg",
-            source_width=4096,
-            source_height=2732,
-        ),
+        _make_canonical_entry("ch02_04/already_8k.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Already8k.jpg", source_width=8192, source_height=5464),
+        _make_canonical_entry("ch02_04/needs_8k.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Old4k.jpg", source_width=4096, source_height=2732),
+        _make_canonical_entry("ch05_07/other_ch_4k.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Other4k.jpg", source_width=4096, source_height=2732),
     ]
     manifest_file = tmp_path / "media_manifest.json"
     manifest_file.write_text(json.dumps(entries), encoding="utf-8")
-
     captured_min_dims: list[tuple[int, int]] = []
 
     def _fake_resolve(norm_rel, dest_path, **kwargs):
         captured_min_dims.append((kwargs["min_width"], kwargs["min_height"]))
         Path(dest_path).write_bytes(b"\xff\xd8\xff\xe0UPGRADED_8K\xff\xd9")
         return {
-            "path": norm_rel,
-            "source_type": "remote",
-            "source_category": "real_photo",
-            "source_domain": "upload.wikimedia.org",
-            "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b9/New8k.jpg",
-            "license": "CC BY-SA 4.0",
-            "attribution": "Wikimedia Commons (New8k.jpg)",
-            "source_width": 8000,
-            "source_height": 5333,
-            "plate_width": 7680,
-            "plate_height": 4320,
-            "resolution": "7680x4320",
-            "is_8k": True,
-            "semantic_score": 0.92,
-            "ai_fallback": False,
-            "screening_passed": True,
-            "screening_score": 1.0,
-            "screening_flags": [],
-            "screening_method": "visual_inspection_test",
+            "path": norm_rel, "source_type": "remote", "source_category": "real_photo",
+            "source_domain": "upload.wikimedia.org", "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b9/New8k.jpg",
+            "license": "CC BY-SA 4.0", "attribution": "Wikimedia Commons (New8k.jpg)",
+            "source_width": 8000, "source_height": 5333, "plate_width": 7680, "plate_height": 4320,
+            "resolution": "7680x4320", "is_8k": True, "semantic_score": 0.92, "ai_fallback": False,
+            "screening_passed": True, "screening_score": 1.0, "screening_flags": [], "screening_method": "visual_inspection_test",
         }
 
     monkeypatch.setattr(media_selector, "resolve_aesthetic_background", _fake_resolve)
-
-    rep = media_selector.upgrade_chapter_to_8k(
-        "ch02_04",
-        manifest_path=manifest_file,
-        real_dir=real_dir,
-        strict_8k=True,
-    )
-    assert rep["matched_count"] == 2
-    assert rep["already_8k_count"] == 1
-    assert rep["upgraded_count"] == 1
-    assert rep["upgraded_paths"] == ["ch02_04/needs_8k.jpg"]
-    assert rep["remaining_sub_8k_count"] == 0
-    assert rep["strict_8k_passed"] is True
+    rep = media_selector.upgrade_chapter_to_8k("ch02_04", manifest_path=manifest_file, real_dir=real_dir, strict_8k=True)
+    assert (rep["matched_count"], rep["already_8k_count"], rep["upgraded_count"], rep["remaining_sub_8k_count"]) == (2, 1, 1, 0)
+    assert rep["upgraded_paths"] == ["ch02_04/needs_8k.jpg"] and rep["strict_8k_passed"] is True
     assert captured_min_dims == [(7680, 4320)]
 
     updated = json.loads(manifest_file.read_text(encoding="utf-8"))
     by_path = {r["path"]: r for r in updated}
-    assert by_path["ch02_04/needs_8k.jpg"]["is_8k"] is True
-    assert by_path["ch02_04/needs_8k.jpg"]["source_width"] == 8000
-    assert by_path["ch05_07/other_ch_4k.jpg"]["is_8k"] is False  # untouched other chapter
+    assert by_path["ch02_04/needs_8k.jpg"]["is_8k"] is True and by_path["ch02_04/needs_8k.jpg"]["source_width"] == 8000
+    assert by_path["ch05_07/other_ch_4k.jpg"]["is_8k"] is False
     assert len({tuple(sorted(r.keys())) for r in updated}) == 1
 
 
@@ -1083,46 +928,32 @@ def test_rebuilt_multidomain_fetchers_allowlist_and_api_contracts(monkeypatch):
     for required_host in ("collectionapi.metmuseum.org", "images.metmuseum.org", "api.wellcomecollection.org", "iiif.wellcomecollection.org", "archive.org"):
         assert required_host in allowed
 
-    class _FakeResp:
-        def __init__(self, payload, status_code=200):
-            self._payload, self.status_code = payload, status_code
-        def json(self):
-            return self._payload
+    payloads = {
+        "collectionapi.metmuseum.org/public/collection/v1/search": {"objectIDs": [42]},
+        "collectionapi.metmuseum.org/public/collection/v1/objects/42": {
+            "isPublicDomain": True, "primaryImage": "https://images.metmuseum.org/CRDImages/an/original/baghdad_tablet.jpg",
+            "title": "Mesopotamian cuneiform tablet", "artistDisplayName": "Ancient Scribe",
+            "department": "Ancient Near Eastern Art", "width": 4000, "height": 2600,
+        },
+        "api.wellcomecollection.org/catalogue/v2/images": {
+            "results": [{"id": "w123", "source": {"title": "Baghdad medical research archive", "contributors": [{"agent": {"label": "Wellcome Archivist"}}]},
+                         "locations": [{"url": "https://iiif.wellcomecollection.org/image/V0012345/info.json", "license": {"label": "CC-BY 4.0"}}],
+                         "thumbnail": {"url": "https://iiif.wellcomecollection.org/image/V0012345/full/300,/0/default.jpg"}}]
+        },
+        "archive.org/advancedsearch.php": {
+            "response": {"docs": [{"identifier": "baghdad-skyline-pd", "title": "Baghdad skyline archive photo",
+                                   "description": "Public domain Baghdad view", "creator": "Archivist",
+                                   "licenseurl": "https://creativecommons.org/publicdomain/zero/1.0/"}]}
+        },
+        "archive.org/metadata/baghdad-skyline-pd": {
+            "files": [{"name": "baghdad-skyline-pd_thumb.jpg", "format": "JPEG Thumb", "size": "12000"},
+                      {"name": "baghdad_skyline_full.jpg", "format": "JPEG", "size": "4500000", "width": "7680", "height": "4320"}]
+        },
+    }
 
     def _fake_http_get(url, _allowed, **_kw):
-        if "collectionapi.metmuseum.org/public/collection/v1/search" in url:
-            return _FakeResp({"objectIDs": [42]})
-        if "collectionapi.metmuseum.org/public/collection/v1/objects/42" in url:
-            return _FakeResp({
-                "isPublicDomain": True, "primaryImage": "https://images.metmuseum.org/CRDImages/an/original/baghdad_tablet.jpg",
-                "title": "Mesopotamian cuneiform tablet", "artistDisplayName": "Ancient Scribe",
-                "department": "Ancient Near Eastern Art", "width": 4000, "height": 2600,
-            })
-        if "api.wellcomecollection.org/catalogue/v2/images" in url:
-            return _FakeResp({
-                "results": [{
-                    "id": "w123",
-                    "source": {"title": "Baghdad medical research archive", "contributors": [{"agent": {"label": "Wellcome Archivist"}}]},
-                    "locations": [{"url": "https://iiif.wellcomecollection.org/image/V0012345/info.json", "license": {"label": "CC-BY 4.0"}}],
-                    "thumbnail": {"url": "https://iiif.wellcomecollection.org/image/V0012345/full/300,/0/default.jpg"},
-                }]
-            })
-        if "archive.org/advancedsearch.php" in url:
-            return _FakeResp({
-                "response": {"docs": [{
-                    "identifier": "baghdad-skyline-pd", "title": "Baghdad skyline archive photo",
-                    "description": "Public domain Baghdad view", "creator": "Archivist",
-                    "licenseurl": "https://creativecommons.org/publicdomain/zero/1.0/",
-                }]}
-            })
-        if "archive.org/metadata/baghdad-skyline-pd" in url:
-            return _FakeResp({
-                "files": [
-                    {"name": "baghdad-skyline-pd_thumb.jpg", "format": "JPEG Thumb", "size": "12000"},
-                    {"name": "baghdad_skyline_full.jpg", "format": "JPEG", "size": "4500000", "width": "7680", "height": "4320"},
-                ]
-            })
-        return _FakeResp({}, status_code=404)
+        body = next((v for k, v in payloads.items() if k in url), None)
+        return type("_Resp", (), {"status_code": 200 if body is not None else 404, "json": lambda self, b=body or {}: b})()
 
     monkeypatch.setattr(media_selector, "_safe_http_get", _fake_http_get)
     for fn, expected_domain in (
@@ -1141,7 +972,7 @@ def test_rebuilt_multidomain_fetchers_allowlist_and_api_contracts(monkeypatch):
     for existing_fn in ("fetch_wikimedia_candidates", "fetch_openverse_candidates", "fetch_loc_candidates", "fetch_nasa_candidates"):
         monkeypatch.setattr(media_selector, existing_fn, lambda *_a, **_kw: [])
     combined = media_selector.fetch_multidomain_4k_candidates("Baghdad", allowed, timeout=5)
-    assert {"archive.org", "images.metmuseum.org", "iiif.wellcomecollection.org"}.issubset({c["source_domain"] for c in combined})
+    assert {"archive.org", "images.metmuseum.org", "iiif.wellcomecollection.org"} <= {c["source_domain"] for c in combined}
     assert combined[0]["source_domain"] == "archive.org"
 
 
@@ -1394,13 +1225,10 @@ def test_photo_diversity_gate_zero_cross_chapter_and_headless_wikimedia(monkeypa
     assert hits[0]["width"] == 5000
 
 
-def test_cultural_signage_screening_ch12_replacements_and_native_8k_manifest():
-    """Wave 31B: Cultural/signage denylist & OCR hardening, schema v3, Ch12 replacements, and 148-entry remediated manifest."""
+def test_cultural_signage_metadata_and_ocr_denylist():
+    """Cultural/signage metadata denylist and OCR screening reject off-subject religious/political/empty-room terms."""
     assert media_selector.SCREENING_SCHEMA_VERSION == 3
-
-    # Metadata denylist rejects churches, bell towers, crucifixes, Western coats of arms,
-    # Latin inscriptions, political campaign posters (including عزم وبناء), and empty chairs.
-    rejected_metadata = [
+    for sample in (
         "Historic church bell tower with crucifix in city square",
         "Gothic cathedral steeple overlooking town",
         "Western heraldic coat of arms above arched hall",
@@ -1410,32 +1238,18 @@ def test_cultural_signage_screening_ch12_replacements_and_native_8k_manifest():
         "Empty dining chairs around wooden table",
         "Chairs in a meeting room (Unsplash)",
         "Conference room behind glass (Unsplash)",
-    ]
-    for sample in rejected_metadata:
+    ):
         assert media_selector.is_metadata_clean(sample, "") is False, f"Expected rejection for: {sample}"
 
-    # Clean Iraqi civic / institutional metadata still passes
-    assert media_selector.is_metadata_clean(
-        "Baghdad Tigris riverfront skyline at night",
-        "Public domain photograph of Baghdad Iraq",
-    ) is True
+    assert media_selector.is_metadata_clean("Baghdad Tigris riverfront skyline at night", "Public domain photograph of Baghdad Iraq") is True
 
-    # OCR screening rejects Latin inscriptions, coats of arms, church bell towers, and عزم وبناء
-    for ocr_sample in (
-        "IN MEMORIAM 1920",
-        "ANNO DOMINI",
-        "Coat of Arms",
-        "Bell Tower",
-        "Crucifix",
-        "عزم وبناء",
-        "Election Billboard",
-    ):
+    for ocr_sample in ("IN MEMORIAM 1920", "ANNO DOMINI", "Coat of Arms", "Bell Tower", "Crucifix", "عزم وبناء", "Election Billboard"):
         flags = media_selector.scan_ocr_foreign_text(ocr_sample)
-        assert any(f.startswith("ocr_watermark:") for f in flags), (
-            f"OCR_FORBIDDEN_RE failed to flag {ocr_sample!r}: {flags}"
-        )
+        assert any(f.startswith("ocr_watermark:") for f in flags), f"OCR_FORBIDDEN_RE failed to flag {ocr_sample!r}: {flags}"
 
-    # All 4 replaced Chapter 12 plates must be schema v3, clean metadata, and not old defective URLs
+
+def test_ch12_replacements_and_148_entry_manifest_preflight():
+    """Replaced Ch12 plates are schema v3, zero automated_* entries exist, and 148-entry manifest passes preflight."""
     records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
     by_path = {r["path"]: r for r in records}
     old_defective_fragments = (
@@ -1444,39 +1258,23 @@ def test_cultural_signage_screening_ch12_replacements_and_native_8k_manifest():
         "2013_street_baghdad_iraq_8559351701",
         "%d8%b3%d8%a7%d8%b9%d8%a9_%d8%a7%d9%84%d9%82%d8%b4%d9%84%d8%a9",
     )
-    ch12_replaced = (
+    for rel in (
         "ch11_14/pexels_7968067.jpg",
         "ch11_14/pexels_3778622.jpg",
         "ch11_14/s100_competitor_not_unifier.jpg",
         "ch11_14/s101_central_bank_monetary.jpg",
-    )
-    for rel in ch12_replaced:
+    ):
         rec = by_path[rel]
         assert rec["screening_schema_version"] == 3
         assert not str(rec.get("screening_method", "")).startswith("automated_")
         assert media_selector.is_metadata_clean(rec.get("attribution", ""), url=rec["source_url"]) is True
-        low_url = rec["source_url"].lower()
-        for frag in old_defective_fragments:
-            assert frag not in low_url, f"Old defective URL fragment {frag!r} still in {rel}"
+        assert all(frag not in rec["source_url"].lower() for frag in old_defective_fragments)
 
-    # Zero automated_* screening_method entries across the entire 148-entry manifest
-    automated_entries = [
-        r["path"] for r in records
-        if str(r.get("screening_method", "")).strip().lower().startswith("automated_")
-    ]
-    assert automated_entries == [], f"Unexpected automated_* manifest entries: {automated_entries}"
-
-    # Full manifest preflight passes at 148 active assets with zero unused paths and high photo diversity
-    rep = media_selector.preflight_media_manifest(
-        verify_live=False, check_unused=True, manifest_only=True
-    )
-    assert rep["metadata_valid"] is True
-    assert rep["manifest_4k_ready"] is True
-    assert rep["total_assets"] == 148
-    assert rep["unused_paths"] == []
-    assert rep["invalid_provenance_paths"] == []
-    assert rep["photo_diversity"]["cross_chapter_reuse_count"] == 0
-    assert rep["photo_diversity"]["unique_photo_diversity_ratio"] >= 0.95
+    assert [r["path"] for r in records if str(r.get("screening_method", "")).strip().lower().startswith("automated_")] == []
+    rep = media_selector.preflight_media_manifest(verify_live=False, check_unused=True, manifest_only=True)
+    assert rep["metadata_valid"] is True and rep["manifest_4k_ready"] is True and rep["total_assets"] == 148
+    assert rep["unused_paths"] == [] and rep["invalid_provenance_paths"] == []
+    assert rep["photo_diversity"]["cross_chapter_reuse_count"] == 0 and rep["photo_diversity"]["unique_photo_diversity_ratio"] >= 0.95
 
 
 def test_discover_referenced_assets_classdef_only(tmp_path: Path, monkeypatch):
