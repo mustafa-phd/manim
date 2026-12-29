@@ -61,6 +61,7 @@ from components.layout import (
     ar_single_label as _ar_single_label,
     bullet_line as _bullet_line,
 )
+from components.three_d import dossier_3d
 from components.tokens import C, EASE, text_color, ui_color
 from pipeline.common import CORAL, GOLD, TEAL
 
@@ -189,9 +190,13 @@ def _server_rack_blade(width: float, accent: str) -> VGroup:
         Dot(radius=0.038, color=C.CREAM, fill_opacity=0.65),
     ).arrange(RIGHT, buff=0.10)
 
-    mid_gap = max(0.35, width - ear_l.width - ear_r.width - bays.width - leds.width - 0.66)
+    mid_gap = max(0.18, width - ear_l.width - ear_r.width - bays.width - leds.width - 0.56)
     center_strip = VGroup(bays, leds).arrange(RIGHT, buff=mid_gap)
-    inner = VGroup(ear_l, center_strip, ear_r).arrange(RIGHT, buff=0.20)
+    inner = VGroup(ear_l, center_strip, ear_r).arrange(RIGHT, buff=min(0.20, width * 0.06))
+    max_inner_w = max(0.40, width - 0.16)
+    if inner.width > max_inner_w:
+        inner.scale_to_fit_width(max_inner_w)
+    inner.next_to(chassis, ORIGIN, buff=0)
 
     blade = VGroup(chassis, inner)
     blade.leds = leds
@@ -535,17 +540,14 @@ class S19CloudExists(ShotScene):
 
 
 class S19bGoogleCommerce(ShotScene):
-    """Clean boxless rebuild: Dec 13–14, 2026 RTL timeline (كوكل & Commercis) on RIGHT
-    (Primary: 58pt BOLD date/status anchors + 38pt NORMAL event lines, zero box-forming rules)
-    paired with compact boxless MOU ≠ Operating Data Center visual on LEFT
-    (Secondary: 38pt NORMAL, strictly <= 2/3 of 58pt BOLD primary)."""
+    """Ground-up rebuild: Dec 13–14, 2026 RTL timeline (كوكل & Commercis) on RIGHT
+    paired with concrete 3D MOU Dossier ≠ Operating Cloud Server Rack model on LEFT
+    and continuous hold-window foreground motion."""
 
     def construct(self):
-        # Crop deep into the circuit board interior + blur so NO rectangular PCB
-        # border or metal bracket appears behind the foreground text.
         plate_mob = _ch03_plate(
             "s19b_cloud_timeline_infrastructure.jpg",
-            darken=0.22,
+            darken=0.24,
             tint=0.44,
             focus=(0.50, 0.50),
             crop=(0.24, 0.26, 0.82, 0.76),
@@ -555,43 +557,40 @@ class S19bGoogleCommerce(ShotScene):
         hdr = grid.header_zone(
             "المذكرة ليست مركزاً مشتغلاً",
             accent=GOLD,
-            title_size=50,
+            title_size=48,
         )
         teal_c = ui_color(TEAL, C.BG)
         coral_c = ui_color(CORAL, C.BG)
 
-        # RIGHT (Primary): Clean, boxless 3-stop RTL Timeline (strict كوكل & Commercis)
-        # Primary milestone anchor = 58pt BOLD; Secondary detail line = 38pt NORMAL (38/58 = 0.655 <= 2/3)
+        # RIGHT (Primary): Boxless 3-stop RTL Timeline (strict English Commercis, zero transliteration)
         items = [
             ("13 كانون الأول", "لقاء كوكل و Commercis", TEAL, "#7CF5E2", C.CREAM, True),
             ("14 كانون الأول", "مذكرة Commercis فقط", GOLD, C.GOLD_LIGHT, C.CREAM, False),
             ("الواقع اليوم", "لا التزام من كوكل", CORAL, "#FFD6DE", "#FFD6DE", True),
         ]
-        row_w = 6.80
+        row_w = 6.20
         rows = []
         nodes = []
         google_logos = []
         for tag, label, raw_col, tag_fg, lbl_fg, has_google in items:
             col = ui_color(raw_col, C.BG)
-            halo = Circle(radius=0.17, color=col, fill_color=col, fill_opacity=0.24, stroke_width=2.5)
-            core = Circle(radius=0.085, color=col, fill_color=col, fill_opacity=1.0, stroke_width=0)
+            halo = Circle(radius=0.15, color=col, fill_color=col, fill_opacity=0.24, stroke_width=2.4)
+            core = Circle(radius=0.075, color=col, fill_color=col, fill_opacity=1.0, stroke_width=0)
             node = VGroup(halo, core)
 
-            # Primary milestone anchor: 58pt BOLD
             tag_mob = _ch03_primary_lbl(
                 tag,
                 max_width=row_w,
                 color=tag_fg,
-                size=58,
+                size=48,
                 alignment="RIGHT",
             )
-            # Secondary detail line: 38pt NORMAL (thinner & >= 1/3 smaller than 58pt BOLD)
-            lbl_max_w = row_w - 0.74 if has_google else row_w
+            lbl_max_w = row_w - 0.65 if has_google else row_w
             lbl_mob = _ch03_secondary_lbl(
                 auto_isolate_bidi(label, allow_latin=True),
                 max_width=lbl_max_w,
                 color=lbl_fg,
-                size=38,
+                size=28,
                 alignment="RIGHT",
                 allow_latin=True,
             )
@@ -602,38 +601,52 @@ class S19bGoogleCommerce(ShotScene):
             else:
                 lbl_line = lbl_mob
 
-            # Clean boxless stack — ZERO horizontal rule lines behind/under the text
-            txt = rtl_stack(tag_mob, lbl_line, buff=0.08, aligned_edge=RIGHT)
+            txt = rtl_stack(tag_mob, lbl_line, buff=0.10, aligned_edge=RIGHT)
             row = rtl_row(node, txt, buff=0.22, aligned_edge=UP)
             rows.append(row)
             nodes.append(node)
 
-        stack = rtl_stack(*rows, buff=0.24, aligned_edge=RIGHT)
+        stack = rtl_stack(*rows, buff=0.30, aligned_edge=RIGHT)
         rail = Line(
             nodes[0].get_center(),
             nodes[-1].get_center(),
             color=ui_color(C.BORDER, C.BG),
-            stroke_width=4.0,
+            stroke_width=3.8,
             stroke_opacity=0.75,
         )
         tl = VGroup(rail, stack)
         tl.rail = rail
         tl.rows = rows
 
-        # Clean vertical divider separating Primary timeline (RIGHT) and Secondary visual (LEFT)
         divider = _vertical_divider(min(tl.height, 4.10), color=GOLD, opacity=0.40)
 
-        # LEFT (Secondary): Compact, completely boxless MOU ≠ Operating Server Rack visual
-        # All secondary text is 38pt NORMAL (38/58 = 0.655 <= 2/3 of RIGHT primary)
-        neq_sym = shot_bignum("≠", size=40, color="#FFD6DE")
-        doc_ic = load_icon("file-earmark-text-fill", pack="bootstrap", color=ui_color(GOLD, C.BG), height=0.52)
-        srv_ic = load_icon("hdd-rack-fill", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.44)
-        icon_row = rtl_row(doc_ic, neq_sym, srv_ic, buff=0.16)
-        vs_lbl1 = _ch03_secondary_lbl("مذكرة فقط", max_width=2.90, color=C.GOLD_LIGHT, size=38, alignment="CENTER")
-        vs_lbl2 = _ch03_secondary_lbl("ليس مركزاً", max_width=2.90, color="#FFD6DE", size=38, alignment="CENTER")
-        vs_col = VGroup(icon_row, vs_lbl1, vs_lbl2).arrange(DOWN, buff=0.22)
+        # LEFT (Secondary): Concrete 3D MOU Dossier ≠ Cloud Infrastructure Server Rack Stack
+        mou_doc = dossier_3d(
+            width=1.20,
+            accent=GOLD,
+            cover_color=C.SURFACE_ELEVATED,
+            clause_lines=3,
+            tilt_deg=(14, -18),
+        )
+        neq_sym = shot_bignum("≠", size=44, color="#FFD6DE")
+        rack_blades = VGroup(*[_server_rack_blade(1.75, CORAL) for _ in range(3)]).arrange(DOWN, buff=0.10)
+        rack_chassis = RoundedRectangle(
+            corner_radius=0.10,
+            width=1.98,
+            height=rack_blades.height + 0.24,
+            fill_color=C.SURFACE_DEEP,
+            fill_opacity=0.92,
+            stroke_color=coral_c,
+            stroke_width=2.2,
+        )
+        rack_blades.next_to(rack_chassis, ORIGIN, buff=0)
+        rack_model = VGroup(rack_chassis, rack_blades)
 
-        # Flush top-alignment: top of RIGHT timeline & LEFT column align cleanly with top of vertical divider
+        visual_row = rtl_row(mou_doc, neq_sym, rack_model, buff=0.20)
+        vs_lbl1 = _ch03_secondary_lbl("مذكرة تفاهم فقط", max_width=3.80, color=C.GOLD_LIGHT, size=28, alignment="CENTER")
+        vs_lbl2 = _ch03_secondary_lbl("لا مركز بيانات مشتغلاً", max_width=3.80, color="#FFD6DE", size=28, alignment="CENTER")
+        vs_col = Group(visual_row, vs_lbl1, vs_lbl2).arrange(DOWN, buff=0.24)
+
         composition = rtl_row(tl, divider, vs_col, buff=0.42, aligned_edge=UP)
         grid.place_in_body(composition, header_mob=hdr, gap=0.22)
 
@@ -645,7 +658,7 @@ class S19bGoogleCommerce(ShotScene):
             [
                 ("اجتمع", Group(hdr, tl.rail), "rise"),
                 ("كوكل", tl.rows[0], "pop"),
-                ("كوميرس", None, "none"),
+                ("Commercis", None, "none"),
                 ("مذكرة", tl.rows[1], "pop"),
                 ("وقّعت", Group(divider, vs_col), "stamp"),
                 ("استعداد", None, "none"),
@@ -653,15 +666,17 @@ class S19bGoogleCommerce(ShotScene):
                 ("ملزماً", None, "none"),
             ],
             fg_motion=[
-                ("flow", tl.rail, {"color": teal_c, "count": 2, "radius": 0.055, "speed": 0.42}),
-                ("pulse", srv_ic, {"base_opacity": 0.85, "amp": 0.12, "freq": 2.2, "scale_amp": 0.04}),
+                ("flow", tl.rail, {"color": teal_c, "count": 2, "radius": 0.055, "speed": 0.45}),
+                ("float", mou_doc, {"amp": 0.045, "freq": 1.6, "phase": 0.0}),
+                ("float", rack_model, {"amp": 0.045, "freq": 1.6, "phase": 1.8}),
+                ("pulse", rack_blades[0], {"base_opacity": 0.86, "amp": 0.12, "freq": 2.4}),
             ],
         )
         if getattr(self, "animate_mode", False):
             self.play(
                 ShowPassingFlash(tl.rail.copy().set_color(teal_c), time_width=0.55),
                 Indicate(neq_sym, scale_factor=1.28, color=coral_c),
-                Circumscribe(srv_ic, color=coral_c, fade_out=False),
+                Circumscribe(rack_model, color=coral_c, fade_out=False),
                 LaggedStartMap(Indicate, VGroup(*google_logos), scale_factor=1.18, lag_ratio=0.2),
                 run_time=1.15,
                 rate_func=EASE.expressive,
@@ -672,8 +687,8 @@ class S19bGoogleCommerce(ShotScene):
 
 
 class S20CloudQuestion(ShotScene):
-    """Boxless decision fork: commanding sovereign shield & 2023 core (RIGHT Primary, 60pt BOLD)
-    vs compact thinner-weight parallel duplicate rack warning (LEFT Secondary, 38pt NORMAL)."""
+    """Ground-up rebuild: concrete 2023 Sovereign Cloud Server Rack (RIGHT Primary)
+    vs Duplicate Parallel Server Racks warning (LEFT Secondary) with continuous hold motion."""
 
     def construct(self):
         plate_mob = _ch03_plate(
@@ -692,34 +707,55 @@ class S20CloudQuestion(ShotScene):
         coral_c = ui_color(CORAL, C.BG)
         gold_c = ui_color(GOLD, C.BG)
 
-        # RIGHT (Primary): Prominent Sovereign Shield + 60pt BOLD title + 38pt NORMAL supporting bullets
-        shield_ic = load_icon("shield-lock-fill", pack="bootstrap", color=ui_color(TEAL, C.BG), height=0.94)
-        r_ttl = _ch03_primary_lbl("مركز 2023", max_width=4.90, color="#7CF5E2", size=60, alignment="CENTER")
-        r_rule = Line(ORIGIN, LEFT * 4.70, color=teal_c, stroke_width=2.8, stroke_opacity=0.82)
-        # 38pt NORMAL (38/60 = 0.633 <= 2/3 of 60pt BOLD primary)
-        r_b1 = _ch03_secondary_bullet("البناء على القائم", TEAL, 4.75, size=38, dot_radius=0.06)
-        r_b2 = _ch03_secondary_bullet("تجنب الازدواج", GOLD, 4.75, size=38, dot_radius=0.06)
-        r_col = VGroup(shield_ic, r_ttl, r_rule, rtl_stack(r_b1, r_b2, buff=0.20, aligned_edge=RIGHT)).arrange(DOWN, buff=0.24)
+        # RIGHT (Primary): Concrete Sovereign 2023 Cloud Server Rack Model + BOLD title + <=2/3 bullets
+        r_blades = VGroup(*[_server_rack_blade(2.85, TEAL) for _ in range(3)]).arrange(DOWN, buff=0.10)
+        r_chassis = RoundedRectangle(
+            corner_radius=0.12,
+            width=3.15,
+            height=r_blades.height + 0.28,
+            fill_color=C.SURFACE_DEEP,
+            fill_opacity=0.94,
+            stroke_color=teal_c,
+            stroke_width=2.6,
+        )
+        r_blades.next_to(r_chassis, ORIGIN, buff=0)
+        shield_ic = load_icon("shield-lock-fill", pack="bootstrap", color=gold_c, height=0.58)
+        shield_ic.next_to(r_chassis, UP, buff=0.12)
+        sovereign_rack = Group(r_chassis, r_blades, shield_ic)
 
-        # Clean vertical divider separating Primary (RIGHT) and Secondary (LEFT)
-        divider = _vertical_divider(min(r_col.height, 4.00), color=GOLD, opacity=0.42)
+        r_ttl = _ch03_primary_lbl("مركز 2023", max_width=4.00, color="#7CF5E2", size=46, alignment="CENTER")
+        r_rule = Line(ORIGIN, LEFT * 3.80, color=teal_c, stroke_width=2.6, stroke_opacity=0.82)
+        r_b1 = _ch03_secondary_bullet("البناء على القائم", TEAL, 3.90, size=28, dot_radius=0.055)
+        r_b2 = _ch03_secondary_bullet("تجنب الازدواج", GOLD, 3.90, size=28, dot_radius=0.055)
+        r_col = Group(sovereign_rack, r_ttl, r_rule, rtl_stack(r_b1, r_b2, buff=0.18, aligned_edge=RIGHT)).arrange(DOWN, buff=0.22)
 
-        # LEFT (Secondary): Compact Duplicate Rack warning — 38pt NORMAL (38/60 = 0.633 <= 2/3)
+        divider = _vertical_divider(min(r_col.height, 4.10), color=GOLD, opacity=0.42)
+
+        # LEFT (Secondary): Concrete Duplicate Parallel Server Racks (2 racks × 2) + <=2/3 copy
+        def _mini_rack(accent: str) -> VGroup:
+            b = VGroup(*[_server_rack_blade(1.18, accent) for _ in range(3)]).arrange(DOWN, buff=0.08)
+            c = RoundedRectangle(
+                corner_radius=0.09,
+                width=1.34,
+                height=b.height + 0.22,
+                fill_color=C.SURFACE_DEEP,
+                fill_opacity=0.92,
+                stroke_color=ui_color(accent, C.BG),
+                stroke_width=2.0,
+            )
+            b.next_to(c, ORIGIN, buff=0)
+            return VGroup(c, b)
+
         x2_mob = shot_bignum("×2", size=38, color=text_color(C.GOLD_LIGHT, C.BG))
-        dup_racks = VGroup(
-            load_icon("hdd-rack-fill", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.42),
-            x2_mob,
-            load_icon("hdd-rack-fill", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.42),
-        ).arrange(LEFT, buff=0.16)
-        l_ttl = _ch03_secondary_lbl("خط موازٍ", max_width=3.80, color="#FFD6DE", size=38, alignment="CENTER")
-        l_rule = Line(ORIGIN, LEFT * 3.65, color=coral_c, stroke_width=1.8, stroke_opacity=0.55)
-        l_b1 = _ch03_secondary_bullet("كلفة مضاعفة", CORAL, 3.85, size=38, dot_radius=0.052)
-        l_b2 = _ch03_secondary_bullet("ملكية البيانات؟", GOLD, 3.85, size=38, dot_radius=0.052)
-        l_col = VGroup(dup_racks, l_ttl, l_rule, rtl_stack(l_b1, l_b2, buff=0.18, aligned_edge=RIGHT)).arrange(DOWN, buff=0.24)
+        dup_racks = VGroup(_mini_rack(CORAL), x2_mob, _mini_rack(CORAL)).arrange(LEFT, buff=0.14)
+        l_ttl = _ch03_primary_lbl("خط موازٍ", max_width=3.80, color="#FFD6DE", size=38, alignment="CENTER")
+        l_rule = Line(ORIGIN, LEFT * 3.50, color=coral_c, stroke_width=2.0, stroke_opacity=0.60)
+        l_b1 = _ch03_secondary_bullet("كلفة مضاعفة", CORAL, 3.70, size=26, dot_radius=0.052)
+        l_b2 = _ch03_secondary_bullet("ملكية البيانات؟", GOLD, 3.70, size=26, dot_radius=0.052)
+        l_col = Group(dup_racks, l_ttl, l_rule, rtl_stack(l_b1, l_b2, buff=0.18, aligned_edge=RIGHT)).arrange(DOWN, buff=0.22)
 
-        # Flush top-alignment: top of RIGHT and LEFT columns align cleanly with top of vertical divider
-        pair = rtl_row(r_col, divider, l_col, buff=0.52, aligned_edge=UP)
-        grid.place_in_body(pair, header_mob=hdr, gap=0.22)
+        pair = rtl_row(r_col, divider, l_col, buff=0.38, aligned_edge=UP)
+        grid.place_in_body(pair, header_mob=hdr, gap=0.20)
 
         show(
             self,
@@ -733,14 +769,15 @@ class S20CloudQuestion(ShotScene):
                 ("يملك", None, "none"),
             ],
             fg_motion=[
+                ("float", sovereign_rack, {"amp": 0.04, "freq": 1.5, "phase": 0.0}),
                 ("pulse", shield_ic, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.1, "scale_amp": 0.04}),
-                ("float", dup_racks, {"amp": 0.06, "freq": 1.8}),
+                ("float", dup_racks, {"amp": 0.045, "freq": 1.7, "phase": 1.5}),
             ],
         )
         if getattr(self, "animate_mode", False):
             self.play(
-                Indicate(shield_ic, scale_factor=1.15, color=gold_c),
-                Indicate(dup_racks, scale_factor=1.12, color=coral_c),
+                Indicate(sovereign_rack, scale_factor=1.06, color=gold_c),
+                Indicate(dup_racks, scale_factor=1.08, color=coral_c),
                 run_time=1.0,
                 rate_func=EASE.expressive,
             )

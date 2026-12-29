@@ -1,5 +1,8 @@
 """Chapter 05 (S31–S36) — 2025 fiscal reality check & 'second after oil' audit.
 
+Canonical 2025 CBI official exchange rate ("1,310" IQD/USD) is bound via
+`CBI_OFFICIAL_RATE_2025_AR` from `episode_facts.py`.
+
 Studio-grade RTL documentary layouts with concrete, subject-matched visual objects
 (Central Bank FX terminal, 3D radial gauge with orbital telemetry, port conversion
 console, 24h oil export clock, 3D shipping container stack & gantry crane, fiscal
@@ -11,13 +14,16 @@ from __future__ import annotations
 import math
 
 from episode_facts import (
-    CUSTOMS_REVENUE_IQD_RANGE_AR,
+    CBI_OFFICIAL_RATE_2025_AR,
+    CUSTOMS_REVENUE_IQD_HIGH_TRILLIONS,
+    CUSTOMS_REVENUE_IQD_LOW_TRILLIONS,
     CUSTOMS_REVENUE_USD_FLOOR_BILLIONS,
     IMPOSSIBLE_TAX_CEILING_MILLIONS,
     NON_OIL_REVENUE_IQD_TRILLIONS,
     NON_OIL_REVENUE_USD_BILLIONS,
     OIL_REVENUE_SHARE_PERCENT,
     PROFIT_TAX_LOW_MILLIONS,
+    REPORTED_SAVINGS_MILLIONS,
 )
 from manim import (
     DOWN,
@@ -170,7 +176,7 @@ class S31ExchangeRate1310(ShotScene):
         _offset(bar_lbl, LEFT * 0.18 + UP * (float(top_bar.get_y()) - float(bar_lbl.get_y())))
 
         # Hero digital ticker inside terminal
-        hero_num = bignum("1,310", size=80, color=GOLD)
+        hero_num = bignum(CBI_OFFICIAL_RATE_2025_AR, size=80, color=GOLD)
         hero_unit = ar_title(
             "دينار لكل دولار",
             size=40,
@@ -321,7 +327,7 @@ class S32OilShare(ShotScene):
             return VGroup(top, bar_grp).arrange(DOWN, buff=0.14, aligned_edge=RIGHT), flow_ln
 
         oil_block, _ = _flow_metric("109", "تريليون · النفط", 0.88, GOLD)
-        nonoil_block, _ = _flow_metric("15", "تريليون · غير النفط", 0.12, TEAL)
+        nonoil_block, _ = _flow_metric(f"{round(NON_OIL_REVENUE_IQD_TRILLIONS)}", "تريليون · غير النفط", 0.12, TEAL)
 
         breakdown = rtl_stack(sec_hdr, _hairline(5.6, GOLD, 0.42), oil_block, nonoil_block, buff=0.28, aligned_edge=RIGHT)
         left_zone = rtl_row(_accent_rail(float(breakdown.height), GOLD, width=0.08), breakdown, buff=0.26, aligned_edge=UP)
@@ -354,7 +360,8 @@ class S32OilShare(ShotScene):
 
 
 class S33NonOilTotal(ShotScene):
-    """Port Treasury Conversion Bridge (14.977T IQD -> $11.43B) + animated full-width RTL bars."""
+    """Concrete Treasury FX Conversion Instrument (14.977T IQD -> $11.43B at 2025 CBI 1,310)
+    + animated full-width RTL share bars with continuous hold motion."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -379,55 +386,59 @@ class S33NonOilTotal(ShotScene):
             title_size=48,
         )
 
-        # Concrete Visual Object: Boxless Treasury Conversion Bridge (14.977T IQD -> $11.43B USD)
+        # Concrete Visual Object: Dual-Node Treasury Conversion Instrument (14.977T IQD -> $11.43B USD)
         iqd_str = f"{NON_OIL_REVENUE_IQD_TRILLIONS:.3f}"
         usd_str = f"{NON_OIL_REVENUE_USD_BILLIONS:.2f}"
 
-        r_bar = Rectangle(width=0.10, height=1.08, fill_color=TEAL, fill_opacity=0.96, stroke_width=0)
-        p_row = rtl_row(
-            bignum(iqd_str, size=44, color="#8EF2E3"),
-            ar_title(
-                "تريليون دينار",
-                size=38,
-                color=CREAM,
-                max_width=3.35,
-                alignment="RIGHT",
-                max_lines=1,
-                strict_single_line=True,
-            ),
-            buff=0.12,
+        r_bar = Rectangle(width=0.10, height=1.18, fill_color=TEAL, fill_opacity=0.96, stroke_width=0)
+        p_val = bignum(iqd_str, size=50, color="#8EF2E3")
+        p_unit = ar_title(
+            "تريليون دينار (2025)",
+            size=28,
+            color=C.TEXT_SOFT,
+            max_width=3.60,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+            weight="NORMAL",
         )
-        primary_node = rtl_row(r_bar, p_row, buff=0.12)
+        p_stack = rtl_stack(p_val, p_unit, buff=0.08, aligned_edge=RIGHT)
+        primary_node = rtl_row(r_bar, p_stack, buff=0.16)
 
-        l_bar = Rectangle(width=0.10, height=1.08, fill_color=GOLD, fill_opacity=0.96, stroke_width=0)
-        s_row = rtl_row(
-            bignum(usd_str, size=44, color="#FBE08B"),
-            ar_title(
-                "مليار دولار",
-                size=38,
-                color=CREAM,
-                max_width=2.95,
-                alignment="RIGHT",
-                max_lines=1,
-                strict_single_line=True,
-            ),
-            buff=0.12,
+        l_bar = Rectangle(width=0.10, height=1.18, fill_color=GOLD, fill_opacity=0.96, stroke_width=0)
+        s_val = bignum(usd_str, size=50, color="#FBE08B")
+        s_unit = ar_title(
+            "مليار دولار (معادل)",
+            size=28,
+            color=C.TEXT_SOFT,
+            max_width=3.40,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+            weight="NORMAL",
         )
-        secondary_node = rtl_row(l_bar, s_row, buff=0.12)
+        s_stack = rtl_stack(s_val, s_unit, buff=0.08, aligned_edge=RIGHT)
+        secondary_node = rtl_row(l_bar, s_stack, buff=0.16)
 
-        bridge_line = Line(RIGHT * 0.30, LEFT * 0.30, color=GOLD, stroke_width=3.6, stroke_opacity=0.88)
-        bridge_dot = Circle(
-            radius=0.12,
+        # Central Treasury Rate Converter Conduit showing official 2025 rate (1,310) above live flow line
+        rate_box = RoundedRectangle(
+            corner_radius=0.10,
+            width=2.05,
+            height=0.62,
             fill_color=_SURFACE_CARD,
             fill_opacity=0.96,
             stroke_color=GOLD,
-            stroke_width=2.4,
-        ).next_to(bridge_line.get_center(), ORIGIN, buff=0)
-        bridge_grp = VGroup(bridge_line, bridge_dot)
+            stroke_width=2.0,
+        )
+        rate_lbl = bignum(CBI_OFFICIAL_RATE_2025_AR, size=38, color="#FBE08B").next_to(rate_box, ORIGIN, buff=0)
+        rate_badge = VGroup(rate_box, rate_lbl)
+        bridge_line = Line(RIGHT * 1.05, LEFT * 1.05, color=GOLD, stroke_width=3.2, stroke_opacity=0.86)
+        bridge_grp = VGroup(rate_badge, bridge_line).arrange(DOWN, buff=0.20)
 
-        top_strip = rtl_row(primary_node, bridge_grp, secondary_node, buff=0.14)
-        bridge_pkts = _attach_flow_packets(self, bridge_line, color=TEAL, count=3, radius=0.06, speed=0.62)
+        top_strip = rtl_row(primary_node, bridge_grp, secondary_node, buff=0.22)
+        bridge_pkts = _attach_flow_packets(self, bridge_line, color=TEAL, count=3, radius=0.055, speed=0.62)
         top_console = VGroup(top_strip, bridge_pkts)
+        sep_rule = _hairline(11.10, TEAL, 0.35)
 
         # Full-width proportional RTL bars anchored to canonical USD billions
         non_oil_usd_millions = NON_OIL_REVENUE_USD_BILLIONS * 1000.0
@@ -441,19 +452,22 @@ class S33NonOilTotal(ShotScene):
             max_value=100.0,
             width=11.10,
             bar_height=0.26,
-            row_buff=0.28,
-            label_size=38,
+            row_buff=0.30,
+            label_size=28,
             is_percent=True,
         )
         for _row in shares_chart.rows:
             if getattr(_row, "value_mob", None) is not None:
                 _row.value_mob.set_color(CREAM)
-        body = rtl_stack(top_console, _hairline(11.10, TEAL, 0.35), shares_chart, buff=0.34, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.20)
+        body = rtl_stack(top_console, sep_rule, shares_chart, buff=0.36, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.22)
+
+        _attach_float(self, rate_box, amp=0.025, freq=1.5)
+        _attach_pulse_glow(self, rate_box, base_op=0.82, amp=0.16, freq=2.2)
 
         def go(scene):
             scene.play(
-                ShowPassingFlash(bridge_grp.copy().set_stroke(GOLD, width=5.0), time_width=0.45, run_time=0.95),
+                ShowPassingFlash(bridge_line.copy().set_stroke(GOLD, width=5.0), time_width=0.45, run_time=0.95),
                 LaggedStart(
                     Indicate(primary_node, color=TEAL, scale_factor=1.05),
                     Indicate(secondary_node, color=GOLD, scale_factor=1.05),
@@ -468,7 +482,7 @@ class S33NonOilTotal(ShotScene):
             [
                 (hdr, "right", "s33.year"),
                 (primary_node, "zoom", "s33.hero"),
-                (VGroup(bridge_grp, bridge_pkts), "create", "s33.approx"),
+                (VGroup(bridge_grp, bridge_pkts, sep_rule), "create", "s33.approx"),
                 (secondary_node, "zoom", "s33.approx"),
                 (shares_chart, "up", "s33.customs"),
             ],
@@ -655,32 +669,37 @@ class S34CustomsAlone(ShotScene):
         lifted_assembly = VGroup(cable_l, cable_r, c_lift)
         crane_scene = VGroup(quay, c_bot1, c_bot2, c_mid, boom, trolley, lifted_assembly)
 
-        # Primary + Secondary fiscal readouts on LEFT of crane visual — each metric+unit on ONE horizontal baseline
-        iqd_num = bignum(CUSTOMS_REVENUE_IQD_RANGE_AR.split()[0], size=62, color=GOLD)
+        # Primary + Secondary fiscal readouts on LEFT of crane visual — clear Arabic phrasing (zero BiDi sign/hyphen reversal)
+        iqd_pre = ar_title("من", size=28, color=C.TEXT_SOFT, max_width=1.0, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        iqd_lo = bignum(f"{CUSTOMS_REVENUE_IQD_LOW_TRILLIONS:.1f}", size=54, color=GOLD)
+        iqd_to = ar_title("إلى", size=28, color=C.TEXT_SOFT, max_width=1.0, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        iqd_hi = bignum(f"{CUSTOMS_REVENUE_IQD_HIGH_TRILLIONS:.1f}", size=54, color=GOLD)
         iqd_unit = ar_title(
             "تريليون دينار",
-            size=38,
+            size=28,
             color=CREAM,
-            max_width=3.6,
+            max_width=3.2,
             alignment="RIGHT",
             max_lines=1,
             strict_single_line=True,
+            weight="NORMAL",
         )
-        iqd_row = rtl_row(iqd_num, iqd_unit, buff=0.22)
-        iqd_unit.align_to(iqd_num, DOWN)
+        iqd_nums = rtl_row(iqd_pre, iqd_lo, iqd_to, iqd_hi, buff=0.14)
+        iqd_row = rtl_stack(iqd_nums, iqd_unit, buff=0.10, aligned_edge=RIGHT)
 
-        usd_num = bignum(f"+{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}", size=52, color=TEAL)
+        usd_pre = ar_title("أكثر من", size=28, color=C.TEXT_SOFT, max_width=1.9, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        usd_num = bignum(f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}", size=50, color=TEAL)
         usd_unit = ar_title(
             "مليار دولار",
-            size=38,
+            size=28,
             color=C.TEXT_SOFT,
-            max_width=3.4,
+            max_width=3.2,
             alignment="RIGHT",
             max_lines=1,
             strict_single_line=True,
+            weight="NORMAL",
         )
-        usd_row = rtl_row(usd_num, usd_unit, buff=0.22)
-        usd_unit.align_to(usd_num, DOWN)
+        usd_row = rtl_row(usd_pre, usd_num, usd_unit, buff=0.16)
 
         metrics_stack = rtl_stack(
             iqd_row,
@@ -746,7 +765,7 @@ class S35FarFromSecond(ShotScene):
         chart = bar_chart_rtl(
             [
                 ("كمارك 2025 (أكثر من)", customs_m, f"${CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}B", C.GOLD_LIGHT),
-                ("توفير منقول (ليس إيراداً)", 150, "$150M", C.TEAL_LIGHT),
+                ("توفير منقول (ليس إيراداً)", REPORTED_SAVINGS_MILLIONS, f"${REPORTED_SAVINGS_MILLIONS}M", C.TEAL_LIGHT),
                 (
                     f"ضريبة افتراضية (هامش {ar_numeric_expr('10%')})",
                     PROFIT_TAX_LOW_MILLIONS,

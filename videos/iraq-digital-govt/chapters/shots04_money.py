@@ -75,7 +75,7 @@ from components.layout import (
 )
 from components.realmedia import card as photo_card
 from components.shot_helpers import attach_fg_float, attach_fg_flow_packets, attach_fg_pulse
-from components.three_d import radial_gauge_3d
+from components.three_d import bank_card_3d, radial_gauge_3d
 from components.tokens import EASE, C, text_color, ui_color
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
@@ -201,12 +201,12 @@ class S21TradeJump(ShotScene):
 
 
 class S21bDinarConversion(ShotScene):
-    """Boxless currency conversion pipeline: 5.6B IQD ÷ 1,510 CBI rate = $3.7M USD."""
+    """Concrete FX settlement instrument & valid LTR math equation: 5.6B IQD ÷ 1,510 (2026 CBI) = $3.7M USD."""
 
     def construct(self):
         plate_mob = _ch04_plate(
             "s21b_dinar_exchange_rate.jpg",
-            darken=0.44,
+            darken=0.46,
             tint=0.34,
             focus=(0.45, 0.45),
             blur=3,
@@ -230,39 +230,39 @@ class S21bDinarConversion(ShotScene):
             *,
             accent: str,
             num_color: str,
-            icon_height: float = 0.56,
+            icon_height: float = 0.54,
         ) -> VGroup:
-            """Boxless currency column: unboxed icon + bold hero number + lighter unit + 3D plinth."""
+            """Boxless currency column: unboxed icon + bold hero number + <=2/3 lighter unit + 3D plinth."""
             col = ui_color(accent, C.BG)
-            ico = load_icon(icon_name, pack="bootstrap", color=ui_color(accent, C.BG), height=icon_height)
-            hero = shot_bignum(hero_str, size=76, color=num_color)
+            ico = load_icon(icon_name, pack="bootstrap", color=col, height=icon_height)
+            hero = shot_bignum(hero_str, size=72, color=num_color)
             unit = ar_title(
                 unit_str,
-                size=38,
-                color=text_color(C.CREAM, C.BG),
-                max_width=3.10,
+                size=28,
+                color=text_color(C.TEXT_SOFT, C.BG),
+                max_width=3.20,
                 alignment="CENTER",
                 max_lines=1,
                 strict_single_line=True,
                 weight="NORMAL",
             )
             content_w = max(float(hero.width), float(unit.width))
-            plinth_w = max(1.75, min(2.75, content_w * 0.90))
+            plinth_w = max(1.80, min(2.85, content_w * 0.92))
             plinth = Prism(
-                dimensions=[plinth_w, 0.075, 0.14],
+                dimensions=[plinth_w, 0.08, 0.16],
                 fill_color=col,
-                fill_opacity=0.86,
+                fill_opacity=0.88,
                 stroke_width=0,
             )
             plinth.set_shade_in_3d(False)
-            col_grp = VGroup(ico, hero, unit, plinth).arrange(DOWN, buff=0.24)
+            col_grp = VGroup(ico, hero, unit, plinth).arrange(DOWN, buff=0.22)
             col_grp.ico = ico
             col_grp.hero = hero
             col_grp.unit = unit
             col_grp.plinth = plinth
             return col_grp
 
-        # RTL Primary-on-Right: 5.6 مليار دينار -> ÷ -> 1,510 سعر المركزي -> = -> 3.7 مليون دولار
+        # Valid LTR mathematical division order: 5.6 مليار دينار ÷ 1,510 سعر المركزي 2026 = 3.7 مليون دولار
         c_iqd = _open_currency_col(
             "cash-stack",
             f"{ECOMMERCE_SALES_BILLIONS:.1f}",
@@ -271,27 +271,27 @@ class S21bDinarConversion(ShotScene):
             num_color="#FFD6DE",
             icon_height=0.52,
         )
-        op_div = shot_bignum("÷", size=58, color=C.CREAM)
+        op_div = shot_bignum("÷", size=54, color=C.CREAM)
         c_rate = _open_currency_col(
             "bank2",
             CBI_OFFICIAL_RATE_AR,
-            "سعر المركزي",
+            "سعر المركزي 2026",
             accent=TEAL,
             num_color=C.TEAL_LIGHT,
-            icon_height=0.56,
+            icon_height=0.54,
         )
-        op_eq = shot_bignum("=", size=58, color=C.CREAM)
+        op_eq = shot_bignum("=", size=54, color=C.CREAM)
         c_usd = _open_currency_col(
             "currency-dollar",
             DINAR_CONVERSION_USD_AR,
             "مليون دولار",
             accent=GOLD,
             num_color=C.GOLD_LIGHT,
-            icon_height=0.62,
+            icon_height=0.58,
         )
 
-        # Align all 3 columns on razor-sharp horizontal baselines (pure-relational)
-        pipe = rtl_row(c_iqd, op_div, c_rate, op_eq, c_usd, buff=0.44)
+        # Strictly LTR mathematical arrangement (never ÷ inside rtl_row)
+        pipe = VGroup(c_iqd, op_div, c_rate, op_eq, c_usd).arrange(RIGHT, buff=0.38)
         ico_y = float(c_rate.ico.get_center()[1])
         hero_y = float(c_rate.hero.get_center()[1])
         unit_top_y = float(c_rate.unit.get_top()[1])
@@ -308,38 +308,41 @@ class S21bDinarConversion(ShotScene):
         _rel_offset(op_div, UP * (hero_y - float(op_div.get_center()[1])))
         _rel_offset(op_eq, UP * (hero_y - float(op_eq.get_center()[1])))
 
-        # Single crisp boxless animated RTL currency flow rail spanning beneath the 3 plinths
-        flow_rail = Line(
-            [float(c_iqd.get_right()[0]), 0.0, 0.0],
-            [float(c_usd.get_left()[0]), 0.0, 0.0],
+        # Concrete FX conversion conduit running left-to-right beneath the 3 plinths (IQD -> CBI 2026 -> USD)
+        flow_rail = Arrow(
+            [float(c_iqd.get_left()[0]), 0.0, 0.0],
+            [float(c_usd.get_right()[0]), 0.0, 0.0],
+            buff=0.0,
             color=gold_c,
-            stroke_width=1.8,
-            stroke_opacity=0.46,
+            stroke_width=2.4,
+            stroke_opacity=0.62,
+            max_tip_length_to_length_ratio=0.035,
         )
-        flow_rail.next_to(pipe, DOWN, buff=0.34)
+        flow_rail.next_to(pipe, DOWN, buff=0.30)
 
-        # Boxless editorial verdict strip (no rounded pill box, no duplicate hairline)
-        v_icon = load_icon("exclamation-triangle-fill", pack="bootstrap", color=ui_color(GOLD, C.BG), height=0.44)
+        # Boxless editorial verdict strip (lighter <= 2/3 secondary typography)
+        v_icon = load_icon("exclamation-triangle-fill", pack="bootstrap", color=gold_c, height=0.38)
         v_lbl = ar_title(
             "ثبّتوا العملة قبل حساب الإيرادات",
-            size=38,
-            color=text_color(C.CREAM, C.BG),
+            size=28,
+            color=text_color(C.TEXT_SOFT, C.BG),
             max_width=9.60,
             alignment="RIGHT",
             max_lines=1,
             strict_single_line=True,
             weight="NORMAL",
         )
-        v_bar = _accent_rail(max(0.52, float(v_lbl.height) + 0.08), gold_c, width=0.07)
+        v_bar = _accent_rail(max(0.46, float(v_lbl.height) + 0.08), gold_c, width=0.07)
         verdict = rtl_row(v_bar, v_icon, v_lbl, buff=0.22)
 
-        body = rtl_stack(VGroup(pipe, flow_rail), verdict, buff=0.34, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.34)
+        body = rtl_stack(VGroup(pipe, flow_rail), verdict, buff=0.36, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.32)
 
         def _s21b_motion(scene):
             attach_fg_float(scene, c_iqd.plinth, amp=0.02, freq=1.6, phase=0.0)
             attach_fg_float(scene, c_rate.plinth, amp=0.02, freq=1.6, phase=1.0)
             attach_fg_float(scene, c_usd.plinth, amp=0.02, freq=1.6, phase=2.0)
+            attach_fg_pulse(scene, c_usd.ico, base_opacity=0.88, amp=0.12, freq=2.0, scale_amp=0.04)
             pkts = attach_fg_flow_packets(scene, flow_rail, color=GOLD, count=3, radius=0.055, speed=0.55)
             scene.add(pkts)
             return pkts
@@ -491,13 +494,13 @@ class S22OutsideTax(ShotScene):
 
 
 class S23AppTaxLaw(ShotScene):
-    """Concrete 3D Smartphone App-Fee Mockup (RIGHT) confronting an extruded 3D
-    Constitutional Law Folio (LEFT) across a central stop-shield."""
+    """Concrete 3D Smartphone App-Fee Mockup (RIGHT) confronting Constitutional Law (LEFT)
+    with flush-top RTL alignment, generous divider spacing, and <= 2/3 lighter secondary text."""
 
     def construct(self):
         plate_mob = _ch04_plate(
             "ch08_10/phone_blank.jpg",
-            darken=0.44,
+            darken=0.46,
             tint=0.32,
             crop=(0.02, 0.16, 0.894, 0.814),
         )
@@ -510,7 +513,7 @@ class S23AppTaxLaw(ShotScene):
         gold_c = ui_color(GOLD, C.BG)
         coral_c = ui_color(CORAL, C.BG)
 
-        # RIGHT (Primary): Tall ~9:19.5 smartphone mockup + open boxless RTL ministry claims
+        # RIGHT (Primary): Tall ~9:19.5 uncircled smartphone mockup + flush-top boxless RTL ministry claims
         r_phone = smartphone_mockup(
             width=1.72,
             height=3.68,
@@ -526,30 +529,30 @@ class S23AppTaxLaw(ShotScene):
             title_size=24,
             sub_size=20,
         )
-        r_head = _ch04_lbl("توجّه الوزارة", max_width=4.15, color=C.GOLD_LIGHT, size=40, alignment="RIGHT")
-        r_bar = Line(ORIGIN, LEFT * 3.40, color=gold_c, stroke_width=2.6, stroke_opacity=0.85)
-        r_b1 = _bullet("ضرائب تطبيقات", GOLD, 4.25, size=38)
-        r_b2 = _bullet("رسوم عالمية", GOLD, 4.25, size=38)
-        r_text = rtl_stack(r_head, r_bar, r_b1, r_b2, buff=0.22, aligned_edge=RIGHT)
-        right_group = rtl_row(r_phone, r_text, buff=0.22)
+        r_head = _ch04_lbl("توجّه الوزارة", max_width=3.85, color=C.GOLD_LIGHT, size=34, alignment="RIGHT")
+        r_bar = Line(ORIGIN, LEFT * 3.10, color=gold_c, stroke_width=2.6, stroke_opacity=0.85)
+        r_b1 = _bullet("ضرائب تطبيقات", GOLD, 3.85, size=28)
+        r_b2 = _bullet("رسوم عالمية", GOLD, 3.85, size=28)
+        r_text = rtl_stack(r_head, r_bar, r_b1, r_b2, buff=0.26, aligned_edge=RIGHT)
+        right_group = rtl_row(r_phone, r_text, buff=0.32, aligned_edge=UP)
 
-        # CENTER: Clean vertical divider + uncircled Constitutional Stop-Shield
-        mid_div = v_divider(height=3.85, color=CORAL, stroke_width=2.0, opacity=0.45)
-        stop_badge = load_icon("shield-lock-fill", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.58)
-        center_div = Group(mid_div, stop_badge)
-        stop_badge.match_x(mid_div).match_y(mid_div)
+        # CENTER: Split vertical divider with generous breathing room around uncircled stop-shield
+        div_top = v_divider(height=1.28, color=CORAL, stroke_width=2.0, opacity=0.48)
+        stop_badge = load_icon("shield-lock-fill", pack="bootstrap", color=coral_c, height=0.58)
+        div_bot = v_divider(height=1.28, color=CORAL, stroke_width=2.0, opacity=0.48)
+        center_div = Group(div_top, stop_badge, div_bot).arrange(DOWN, buff=0.26)
 
-        # LEFT (Secondary): Open boxless RTL Constitutional Law column
-        l_icon = load_icon("book-fill", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.48)
-        l_head = _ch04_lbl("نص الدستور", max_width=3.60, color="#FFD6DE", size=40, alignment="RIGHT")
+        # LEFT (Secondary): Flush-top open boxless RTL Constitutional Law column
+        l_icon = load_icon("book-fill", pack="bootstrap", color=coral_c, height=0.42)
+        l_head = _ch04_lbl("نص الدستور", max_width=3.40, color="#FFD6DE", size=34, alignment="RIGHT")
         l_hdr_row = rtl_row(l_icon, l_head, buff=0.16)
-        l_bar = Line(ORIGIN, LEFT * 3.40, color=coral_c, stroke_width=2.6, stroke_opacity=0.85)
-        l_b1 = _bullet("بقانون فقط", CORAL, 4.25, size=38)
-        l_b2 = _bullet("بلا قيمة مضافة", CORAL, 4.25, size=38)
-        l_folio = rtl_stack(l_hdr_row, l_bar, l_b1, l_b2, buff=0.24, aligned_edge=RIGHT)
+        l_bar = Line(ORIGIN, LEFT * 3.10, color=coral_c, stroke_width=2.6, stroke_opacity=0.85)
+        l_b1 = _bullet("بقانون فقط", CORAL, 3.85, size=28)
+        l_b2 = _bullet("بلا قيمة مضافة", CORAL, 3.85, size=28)
+        l_folio = rtl_stack(l_hdr_row, l_bar, l_b1, l_b2, buff=0.26, aligned_edge=RIGHT)
 
-        row = rtl_row(right_group, center_div, l_folio, buff=0.22)
-        grid.place_in_body(row, header_mob=hdr, gap=0.18)
+        row = rtl_row(right_group, center_div, l_folio, buff=0.42, aligned_edge=UP)
+        grid.place_in_body(row, header_mob=hdr, gap=0.24)
         show(
             self,
             "S23",
@@ -717,13 +720,13 @@ class S24SocialAds(ShotScene):
 
 
 class S25WhoPays(ShotScene):
-    """Boxless 3-stage 3D pass-through chain: Receipt Fee -> Delivery Truck -> Citizen Wallet
-    with unified consistent GOLD arrows and boxless coral takeaway strip."""
+    """Concrete 3-stage financial settlement chain: 3D Payment Card Fee -> Delivery Surcharge -> Citizen Wallet
+    with live RTL cost-transfer packets, continuous hold motion, and <= 2/3 lighter secondary text."""
 
     def construct(self):
         plate_mob = _ch04_plate(
             "ch05_07/baghdad_path.jpg",
-            darken=0.44,
+            darken=0.46,
             tint=0.34,
             focus=(0.55, 0.5),
             blur=3,
@@ -737,104 +740,131 @@ class S25WhoPays(ShotScene):
         )
         gold_c = ui_color(GOLD, C.BG)
         coral_c = ui_color(CORAL, C.BG)
+        teal_c = ui_color(TEAL, C.BG)
 
-        def _stage_node(
-            icon_name: str,
-            step_num: str,
-            label_text: str,
-            *,
-            accent: str,
-            num_color: str,
-        ) -> VGroup:
-            """Boxless 3D stage column: unboxed icon + bold step numeral + lighter label + 3D plinth."""
-            col = ui_color(accent, C.BG)
-            ico = load_icon(icon_name, pack="bootstrap", color=ui_color(accent, C.BG), height=0.68)
-            num = shot_bignum(step_num, size=62, color=num_color)
-            lbl = ar_title(
-                label_text,
-                size=38,
-                color=text_color(C.CREAM, C.BG),
-                max_width=2.95,
-                alignment="CENTER",
-                max_lines=1,
-                strict_single_line=True,
-                weight="NORMAL",
-            )
-            plinth = Prism(
-                dimensions=[2.40, 0.11, 0.22],
-                fill_color=col,
-                fill_opacity=0.88,
-                stroke_width=0,
-            )
-            plinth.set_shade_in_3d(False)
-            col_grp = VGroup(ico, num, lbl, plinth).arrange(DOWN, buff=0.24)
-            col_grp.ico = ico
-            col_grp.num = num
-            col_grp.lbl = lbl
-            col_grp.plinth = plinth
-            return col_grp
+        # Concrete Visual Stage 1 (RIGHT): 3D Payment Settlement Card + Fee Step 1
+        card_3d = bank_card_3d(
+            width=2.10,
+            card_color="#23124A",
+            accent=GOLD,
+            chip_color="#FFD166",
+            stripe_color=CORAL,
+            tilt_deg=(14, -18),
+        )
+        s1_num = shot_bignum("1", size=54, color=C.GOLD_LIGHT)
+        s1_lbl = ar_title(
+            "رسم على الطلب",
+            size=28,
+            color=text_color(C.TEXT_SOFT, C.BG),
+            max_width=2.95,
+            alignment="CENTER",
+            max_lines=1,
+            strict_single_line=True,
+            weight="NORMAL",
+        )
+        s1_plinth = Prism(dimensions=[2.35, 0.10, 0.20], fill_color=gold_c, fill_opacity=0.88, stroke_width=0)
+        s1_plinth.set_shade_in_3d(False)
+        s1 = VGroup(card_3d, s1_num, s1_lbl, s1_plinth).arrange(DOWN, buff=0.18)
 
-        s1 = _stage_node("receipt", "1", "رسم طلب", accent=GOLD, num_color=C.GOLD_LIGHT)
         arr1 = Arrow(
             ORIGIN,
             LEFT * 0.92,
             buff=0.04,
             color=gold_c,
-            stroke_width=4.2,
+            stroke_width=4.0,
             max_tip_length_to_length_ratio=0.30,
         )
-        s2 = _stage_node("truck", "2", "شحن أغلى", accent=CORAL, num_color="#FFD6DE")
+
+        # Concrete Visual Stage 2 (CENTER): Delivery Surcharge Node
+        s2_ico = load_icon("truck", pack="bootstrap", color=coral_c, height=0.82)
+        s2_num = shot_bignum("2", size=54, color="#FFD6DE")
+        s2_lbl = ar_title(
+            "شحن وتوصيل أغلى",
+            size=28,
+            color=text_color(C.TEXT_SOFT, C.BG),
+            max_width=2.95,
+            alignment="CENTER",
+            max_lines=1,
+            strict_single_line=True,
+            weight="NORMAL",
+        )
+        s2_plinth = Prism(dimensions=[2.35, 0.10, 0.20], fill_color=coral_c, fill_opacity=0.88, stroke_width=0)
+        s2_plinth.set_shade_in_3d(False)
+        s2 = VGroup(s2_ico, s2_num, s2_lbl, s2_plinth).arrange(DOWN, buff=0.22)
+
         arr2 = Arrow(
             ORIGIN,
             LEFT * 0.92,
             buff=0.04,
             color=gold_c,
-            stroke_width=4.2,
+            stroke_width=4.0,
             max_tip_length_to_length_ratio=0.30,
         )
-        s3 = _stage_node("wallet2", "3", "المواطن", accent=TEAL, num_color=C.TEAL_LIGHT)
+
+        # Concrete Visual Stage 3 (LEFT): Citizen Wallet Settlement
+        s3_ico = load_icon("wallet2", pack="bootstrap", color=teal_c, height=0.82)
+        s3_num = shot_bignum("3", size=54, color=C.TEAL_LIGHT)
+        s3_lbl = ar_title(
+            "جيب المواطن",
+            size=28,
+            color=text_color(C.TEXT_SOFT, C.BG),
+            max_width=2.95,
+            alignment="CENTER",
+            max_lines=1,
+            strict_single_line=True,
+            weight="NORMAL",
+        )
+        s3_plinth = Prism(dimensions=[2.35, 0.10, 0.20], fill_color=teal_c, fill_opacity=0.88, stroke_width=0)
+        s3_plinth.set_shade_in_3d(False)
+        s3 = VGroup(s3_ico, s3_num, s3_lbl, s3_plinth).arrange(DOWN, buff=0.22)
 
         chain = rtl_row(s1, arr1, s2, arr2, s3, buff=0.30)
-        # Align all 3 stage elements on crisp horizontal baselines
-        ico_y = float(s2.ico.get_center()[1])
-        num_y = float(s2.num.get_center()[1])
-        lbl_top_y = float(s2.lbl.get_top()[1])
+        # Align all 3 stages on crisp horizontal baselines
+        vis_y = float(card_3d.get_center()[1])
+        num_y = float(s1_num.get_center()[1])
+        lbl_top_y = float(s1_lbl.get_top()[1])
         plinth_y = min(
-            float(s1.plinth.get_center()[1]),
-            float(s2.plinth.get_center()[1]),
-            float(s3.plinth.get_center()[1]),
+            float(s1_plinth.get_center()[1]),
+            float(s2_plinth.get_center()[1]),
+            float(s3_plinth.get_center()[1]),
         )
-        for st in (s1, s2, s3):
-            _rel_offset(st.ico, UP * (ico_y - float(st.ico.get_center()[1])))
-            _rel_offset(st.num, UP * (num_y - float(st.num.get_center()[1])))
-            _rel_offset(st.lbl, UP * (lbl_top_y - float(st.lbl.get_top()[1])))
-            _rel_offset(st.plinth, UP * (plinth_y - float(st.plinth.get_center()[1])))
+        for vis_m, num_m, lbl_m, pl_m in (
+            (card_3d, s1_num, s1_lbl, s1_plinth),
+            (s2_ico, s2_num, s2_lbl, s2_plinth),
+            (s3_ico, s3_num, s3_lbl, s3_plinth),
+        ):
+            _rel_offset(vis_m, UP * (vis_y - float(vis_m.get_center()[1])))
+            _rel_offset(num_m, UP * (num_y - float(num_m.get_center()[1])))
+            _rel_offset(lbl_m, UP * (lbl_top_y - float(lbl_m.get_top()[1])))
+            _rel_offset(pl_m, UP * (plinth_y - float(pl_m.get_center()[1])))
         _rel_offset(arr1, UP * (num_y - float(arr1.get_center()[1])))
         _rel_offset(arr2, UP * (num_y - float(arr2.get_center()[1])))
 
-        # Boxless bottom takeaway strip (vertical coral rail + unboxed warning icon + single-line copy)
+        # Boxless bottom takeaway strip (<= 2/3 lighter secondary copy)
         rule = Line(ORIGIN, LEFT * 11.10, color=coral_c, stroke_width=1.8, stroke_opacity=0.45)
-        n_ico = load_icon("exclamation-triangle-fill", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.44)
+        n_ico = load_icon("exclamation-triangle-fill", pack="bootstrap", color=coral_c, height=0.38)
         n_lbl = ar_title(
             "بلا ضمان يمنع انتقال الكلفة للمواطن",
-            size=38,
-            color=text_color(C.CREAM, C.BG),
+            size=28,
+            color=text_color(C.TEXT_SOFT, C.BG),
             max_width=9.80,
             alignment="RIGHT",
             max_lines=1,
             strict_single_line=True,
             weight="NORMAL",
         )
-        n_rail = _accent_rail(max(0.52, float(n_lbl.height) + 0.08), coral_c, width=0.08)
-        note_strip = rtl_stack(rule, rtl_row(n_rail, n_ico, n_lbl, buff=0.22), buff=0.24, aligned_edge=RIGHT)
+        n_rail = _accent_rail(max(0.46, float(n_lbl.height) + 0.08), coral_c, width=0.08)
+        note_strip = rtl_stack(rule, rtl_row(n_rail, n_ico, n_lbl, buff=0.22), buff=0.22, aligned_edge=RIGHT)
 
-        body = rtl_stack(chain, note_strip, buff=0.46, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.26)
+        body = rtl_stack(chain, note_strip, buff=0.42, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.24)
 
         def _s25_motion(scene):
-            attach_fg_float(scene, s1.plinth, amp=0.02, freq=1.6, phase=0.0)
-            attach_fg_float(scene, s2.plinth, amp=0.02, freq=1.6, phase=1.0)
-            attach_fg_float(scene, s3.plinth, amp=0.02, freq=1.6, phase=2.0)
+            attach_fg_float(scene, card_3d, amp=0.03, freq=1.5, phase=0.0)
+            attach_fg_float(scene, s1_plinth, amp=0.02, freq=1.6, phase=0.0)
+            attach_fg_float(scene, s2_plinth, amp=0.02, freq=1.6, phase=1.0)
+            attach_fg_float(scene, s3_plinth, amp=0.02, freq=1.6, phase=2.0)
+            attach_fg_pulse(scene, s3_ico, base_opacity=0.88, amp=0.12, freq=2.2, scale_amp=0.05)
             p1 = attach_fg_flow_packets(scene, arr1, color=GOLD, count=2, radius=0.055, speed=0.65)
             p2 = attach_fg_flow_packets(scene, arr2, color=GOLD, count=2, radius=0.055, speed=0.65)
             scene.add(p1, p2)
