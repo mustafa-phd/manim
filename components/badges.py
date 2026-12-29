@@ -249,11 +249,15 @@ def icon_badge(
     return badge
 
 
-_PCT_TOKEN_RE = re.compile(r"(?:[%٪]\s*[+-]?\d[\d.,]*|[+-]?\d[\d.,]*\s*[%٪]|[%٪])")
+_PCT_TOKEN_RE = re.compile(
+    r"(?:[%٪]\s*(?:(?<![\d%٪])[+-])?\d[\d.,]*|(?:(?<![\d%٪])[+-])?\d[\d.,]*\s*[%٪]|[%٪])"
+)
 _PURE_PCT_RE = re.compile(r"^\s*(?:[%٪]\s*[+-]?\d[\d.,]*|[+-]?\d[\d.,]*\s*[%٪]|[%٪])\s*$")
-_RANGE_NUM_RE = re.compile(r"^\s*(\d[\d.,]*)\s*([-–—])\s*(\d[\d.,]*)\s*$")
-_SIGNED_NUM_RE = re.compile(r"^\s*([+\-−])\s*(\d[\d.,]*)\s*$")
-_TRAILING_SIGN_RE = re.compile(r"^\s*(\d[\d.,]*)\s*([+\-−])\s*$")
+_RANGE_NUM_RE = re.compile(
+    r"^\s*([%٪]?\s*\d[\d.,]*\s*[%٪]?)\s*([-–—])\s*([%٪]?\s*\d[\d.,]*\s*[%٪]?)\s*$"
+)
+_SIGNED_NUM_RE = re.compile(r"^\s*(<=|>=|[+\-−<>≤≥])\s*([%٪]?\s*\d[\d.,]*\s*[%٪]?)\s*$")
+_TRAILING_SIGN_RE = re.compile(r"^\s*([%٪]?\s*\d[\d.,]*\s*[%٪]?)\s*([+\-−])\s*$")
 
 
 def _num_markup(text, size, color):
@@ -269,60 +273,84 @@ def _lift_thousands_comma(mob, raw: str):
     return mob
 
 
-def _bidi_range_group(start: str, sep: str, end: str, *, size: float, color: str) -> VGroup:
-    """BiDi-immune RTL numeric range: start on RIGHT, separator in center, end on LEFT."""
-    start_mob = _lift_thousands_comma(_num_markup(start, size=size, color=color), start)
+def _bidi_range_group(start: str, sep: str, end: str, *, size: float, color: str, bg=None) -> VGroup:
+    """BiDi-immune numeric/percent range in natural non-reversed visual order: start LEFT, separator center, end RIGHT."""
+    start_s = start.strip()
+    end_s = end.strip()
+    if "%" in start_s or "٪" in start_s:
+        start_mob = pct_num(start_s, size=size, color=color, bg=bg)
+    else:
+        start_mob = _lift_thousands_comma(_num_markup(start_s, size=size, color=color), start_s)
     sep_mob = _num_markup("–", size=size, color=color)
-    end_mob = _lift_thousands_comma(_num_markup(end, size=size, color=color), end)
+    if "%" in end_s or "٪" in end_s:
+        end_mob = pct_num(end_s, size=size, color=color, bg=bg)
+    else:
+        end_mob = _lift_thousands_comma(_num_markup(end_s, size=size, color=color), end_s)
     buff = max(0.05, min(0.14, float(start_mob.height) * 0.14))
-    grp = VGroup(end_mob, sep_mob, start_mob).arrange(RIGHT, buff=buff)
+    grp = VGroup(start_mob, sep_mob, end_mob).arrange(RIGHT, buff=buff)
     sep_mob.match_y(start_mob)
     end_mob.align_to(start_mob, DOWN)
     grp.start_mob = start_mob
     grp.sep_mob = sep_mob
     grp.end_mob = end_mob
-    grp.source_text = f"{start}{sep}{end}"
+    grp.source_text = f"{start_s}{sep}{end_s}"
     grp._base_font_size = float(size)
     grp._effective_font_size = float(size)
     return grp
 
 
-def _bidi_signed_group(sign: str, value: str, *, size: float, color: str) -> VGroup:
-    """BiDi-immune signed numeral: sign placed visually LEFT of digits (`+1.8`, never `1.8+`)."""
-    val_mob = _lift_thousands_comma(_num_markup(value, size=size, color=color), value)
+def _bidi_signed_group(sign: str, value: str, *, size: float, color: str, bg=None) -> VGroup:
+    """BiDi-immune signed or inequality numeral: prefix placed visually LEFT of value (`+1.8`, `<5%`, `>10`)."""
+    val_s = value.strip()
+    if "%" in val_s or "٪" in val_s:
+        val_mob = pct_num(val_s, size=size, color=color, bg=bg)
+    else:
+        val_mob = _lift_thousands_comma(_num_markup(val_s, size=size, color=color), val_s)
     sign_mob = _num_markup(sign, size=size, color=color)
     buff = max(0.04, min(0.12, float(val_mob.height) * 0.10))
     grp = VGroup(sign_mob, val_mob).arrange(RIGHT, buff=buff)
     sign_mob.match_y(val_mob)
     grp.sign_mob = sign_mob
     grp.value_mob = val_mob
-    grp.source_text = f"{sign}{value}"
+    grp.source_text = f"{sign}{val_s}"
     grp._base_font_size = float(size)
     grp._effective_font_size = float(size)
     return grp
 
 
-def _compose_bidi_numeric(s, size, safe_color):
-    """Render signed numbers (`+25`, `-10`) and numeric ranges (`2.4–2.6`, `4–5`) with
-    explicit BiDi-immune `VGroup` positioning so RTL reading order is never flipped."""
+def _compose_bidi_numeric(s, size, safe_color, *, bg=None):
+    """Render signed/inequality numbers (`+25`, `-10`, `<5%`, `>10`) and numeric/percent ranges
+    (`2.4–2.6`, `4–5`, `10-20%`, `10%–20%`) with explicit BiDi-immune `VGroup` positioning
+    in natural non-reversed visual order."""
     eff_size = max(float(size), float(MIN_FONT_SIZE))
     m_range = _RANGE_NUM_RE.match(s)
     if m_range:
-        return _bidi_range_group(m_range.group(1), m_range.group(2), m_range.group(3), size=eff_size, color=safe_color)
+        return _bidi_range_group(
+            m_range.group(1), m_range.group(2), m_range.group(3),
+            size=eff_size, color=safe_color, bg=bg,
+        )
     m_signed = _SIGNED_NUM_RE.match(s)
     if m_signed:
-        return _bidi_signed_group(m_signed.group(1), m_signed.group(2), size=eff_size, color=safe_color)
+        return _bidi_signed_group(
+            m_signed.group(1), m_signed.group(2),
+            size=eff_size, color=safe_color, bg=bg,
+        )
     m_trail = _TRAILING_SIGN_RE.match(s)
     if m_trail:
-        return _bidi_signed_group(m_trail.group(2), m_trail.group(1), size=eff_size, color=safe_color)
+        return _bidi_signed_group(
+            m_trail.group(2), m_trail.group(1),
+            size=eff_size, color=safe_color, bg=bg,
+        )
     return _num_markup(s, size=eff_size, color=safe_color)
 
 
 def num(text, size=44, color=C.TEXT, bg=C.BG):
-    """Latin digits/symbols in bold Noto Kufi Arabic via components.arabic; '%', ranges, and signs use BiDi-immune VGroups."""
+    """Latin digits/symbols in bold Noto Kufi Arabic via components.arabic; '%', ranges, inequalities, and signs use BiDi-immune VGroups."""
     safe_color = _text_color(color, bg) if bg is not None else color
     eff_size = max(float(size), float(MIN_FONT_SIZE))
     s = normalize_numerals(str(text)).strip()
+    if _RANGE_NUM_RE.match(s) or _SIGNED_NUM_RE.match(s) or _TRAILING_SIGN_RE.match(s):
+        return _compose_bidi_numeric(s, size=eff_size, safe_color=safe_color, bg=bg)
     if "%" in s or "٪" in s:
         if _PURE_PCT_RE.match(s):
             return pct_num(s, size=eff_size, color=safe_color, bg=bg)
@@ -331,16 +359,16 @@ def num(text, size=44, color=C.TEXT, bg=C.BG):
         for match in _PCT_TOKEN_RE.finditer(s):
             before = s[pos:match.start()].strip()
             if before:
-                parts.append(_compose_bidi_numeric(before, size=eff_size, safe_color=safe_color))
+                parts.append(_compose_bidi_numeric(before, size=eff_size, safe_color=safe_color, bg=bg))
             parts.append(pct_num(match.group(0), size=eff_size, color=safe_color, bg=bg))
             pos = match.end()
         tail = s[pos:].strip()
         if tail:
-            parts.append(_compose_bidi_numeric(tail, size=eff_size, safe_color=safe_color))
+            parts.append(_compose_bidi_numeric(tail, size=eff_size, safe_color=safe_color, bg=bg))
         if len(parts) == 1:
             return parts[0]
         return VGroup(*parts).arrange(RIGHT, buff=max(0.08, eff_size / 700.0))
-    return _compose_bidi_numeric(s, size=eff_size, safe_color=safe_color)
+    return _compose_bidi_numeric(s, size=eff_size, safe_color=safe_color, bg=bg)
 
 
 def big(text, size=84, color=CREAM, shadow=False, bg=None, alignment="RIGHT"):
@@ -351,7 +379,7 @@ def big(text, size=84, color=CREAM, shadow=False, bg=None, alignment="RIGHT"):
 
 
 def bignum(text, size=200, color=GOLD, shadow=False, bg=C.BG):
-    """Hero numeral with thousands-comma lift, >=38pt mobile floor, and BiDi-immune %, ranges, and signs."""
+    """Hero numeral with thousands-comma lift, >=24pt floor, and BiDi-immune %, ranges, inequalities, and signs."""
     safe_color = _text_color(color, bg) if bg is not None else color
     eff_size = max(float(size), float(MIN_FONT_SIZE))
     s = normalize_numerals(str(text)).strip()
@@ -376,7 +404,20 @@ def pct_mark(height, color=GOLD, bg=C.BG):
 def pct_num(text, size=138, color=GOLD, bg=C.BG):
     """BiDi-immune percentage in natural reading order: digits LEFT, `%` RIGHT (`0%`, never `%0`)."""
     safe_color = _text_color(color, bg) if bg is not None else color
-    clean = str(text).replace("%", "").replace("٪", "").strip()
+    s = normalize_numerals(str(text)).strip()
+    m_range = _RANGE_NUM_RE.match(s)
+    if m_range:
+        start_tok, sep_tok, end_tok = m_range.group(1).strip(), m_range.group(2), m_range.group(3).strip()
+        if "%" not in end_tok and "٪" not in end_tok:
+            end_tok = f"{end_tok}%"
+        return _bidi_range_group(start_tok, sep_tok, end_tok, size=size, color=safe_color, bg=bg)
+    m_signed = _SIGNED_NUM_RE.match(s)
+    if m_signed:
+        val_tok = m_signed.group(2).strip()
+        if "%" not in val_tok and "٪" not in val_tok:
+            val_tok = f"{val_tok}%"
+        return _bidi_signed_group(m_signed.group(1), val_tok, size=size, color=safe_color, bg=bg)
+    clean = s.replace("%", "").replace("٪", "").strip()
     if not clean:
         return VGroup(pct_mark(max(0.18, size / 95.0), safe_color, bg=bg))
     digits = bignum(clean, size=size, color=safe_color, bg=bg)
