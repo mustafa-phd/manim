@@ -1205,53 +1205,96 @@ class S13SameName(ShotScene):
 
 
 def _build_merge_vs_silo_diagram() -> VGroup:
-    """Boxless architectural node-flow diagram: Unified Gateway (RIGHT) vs Duplicated Silos (LEFT)."""
+    """Boxless RTL architectural node-flow comparison: Unified Gateway (RIGHT) vs Duplicated Silos (LEFT)
+    separated by a crisp vertical divider line."""
     teal_c = ui_color(TEAL, C.BG)
     gold_c = ui_color(GOLD, C.BG)
     coral_c = ui_color(CORAL, C.BG)
+    col_w = 4.30
 
-    # RIGHT (Primary): Unified Gateway — floating icons converging into unboxed «بوابة واحدة»
-    r_hdr_txt = _ch02_lbl("خيار التوحيد", max_width=4.60, color=C.TEAL_LIGHT, size=44, alignment="CENTER")
-    r_hdr_rule = Line(LEFT * 1.90, RIGHT * 1.90, color=teal_c, stroke_width=3.6, stroke_opacity=0.90)
-    r_hdr = VGroup(r_hdr_txt, r_hdr_rule).arrange(DOWN, buff=0.14)
+    # RIGHT (Primary): Unified Gateway — strict RTL right-aligned heading & outcome, converging icons
+    r_hdr_txt = _ch02_lbl("خيار التوحيد", max_width=col_w, color=C.TEAL_LIGHT, size=44, alignment="RIGHT")
+    r_hdr_rule = Line(ORIGIN, LEFT * col_w, color=teal_c, stroke_width=3.6, stroke_opacity=0.90)
+    r_hdr = rtl_stack(r_hdr_txt, r_hdr_rule, buff=0.14, aligned_edge=RIGHT)
 
     n_ur = _ch02_icon("globe2", TEAL, height=0.76)
     n_ip = _ch02_icon("phone-fill", GOLD, height=0.76)
     r_top_nodes = rtl_row(n_ur, n_ip, buff=1.55)
 
-    n_hub_lbl = _ch02_secondary_lbl("بوابة واحدة", max_width=4.50, color=C.GOLD_LIGHT, size=29)
+    n_hub_lbl = _ch02_secondary_lbl("بوابة واحدة", max_width=col_w - 0.54, color=C.GOLD_LIGHT, size=29)
     n_hub_ic = _ch02_icon("check-circle-fill", TEAL, height=0.38)
     n_hub_row = rtl_row(n_hub_ic, n_hub_lbl, buff=0.16)
-    n_hub_rule = Line(LEFT * 1.55, RIGHT * 1.55, color=gold_c, stroke_width=3.0, stroke_opacity=0.88)
-    n_hub = VGroup(n_hub_row, n_hub_rule).arrange(DOWN, buff=0.12)
+    n_hub_rule = Line(ORIGIN, LEFT * col_w, color=gold_c, stroke_width=3.0, stroke_opacity=0.88)
+    n_hub = rtl_stack(n_hub_row, n_hub_rule, buff=0.12, aligned_edge=RIGHT)
 
     r_in = VGroup(r_hdr, r_top_nodes, n_hub).arrange(DOWN, buff=0.72)
-    a_r1 = Arrow(n_ur.get_bottom(), n_hub.get_top() + RIGHT * 0.45, color=teal_c, buff=0.12, stroke_width=4.0)
-    a_r2 = Arrow(n_ip.get_bottom(), n_hub.get_top() + LEFT * 0.45, color=gold_c, buff=0.12, stroke_width=4.0)
+    r_hdr.align_to(r_in, RIGHT)
+    n_hub.align_to(r_in, RIGHT)
+    r_top_nodes.match_x(n_hub_row)
+    a_r1 = Arrow(
+        n_ur.get_bottom(),
+        n_hub_row.get_top() + RIGHT * 0.45,
+        color=teal_c,
+        buff=0.12,
+        stroke_width=4.0,
+        tip_length=0.22,
+    )
+    a_r2 = Arrow(
+        n_ip.get_bottom(),
+        n_hub_row.get_top() + LEFT * 0.45,
+        color=gold_c,
+        buff=0.12,
+        stroke_width=4.0,
+        tip_length=0.22,
+    )
     right_panel = VGroup(r_in, a_r1, a_r2)
 
-    # LEFT (Secondary): Duplicated Silos — floating icons split by X into unboxed «تشتيت المواطن»
-    l_hdr_txt = _ch02_lbl("خيار التكرار", max_width=4.60, color="#FFD6DE", size=44, alignment="CENTER")
-    l_hdr_rule = Line(LEFT * 1.90, RIGHT * 1.90, color=coral_c, stroke_width=3.6, stroke_opacity=0.90)
-    l_hdr = VGroup(l_hdr_txt, l_hdr_rule).arrange(DOWN, buff=0.14)
+    # LEFT (Secondary): Duplicated Silos — strict RTL right-aligned heading & outcome, split icons
+    l_hdr_txt = _ch02_lbl("خيار التكرار", max_width=col_w, color="#FFD6DE", size=44, alignment="RIGHT")
+    l_hdr_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.6, stroke_opacity=0.90)
+    l_hdr = rtl_stack(l_hdr_txt, l_hdr_rule, buff=0.14, aligned_edge=RIGHT)
 
     s_ur = _ch02_icon("globe2", CORAL, height=0.76)
     x_ic = _ch02_icon("x-circle-fill", CORAL, height=0.52)
     s_ip = _ch02_icon("phone-fill", CORAL, height=0.76)
     l_top_nodes = rtl_row(s_ur, x_ic, s_ip, buff=0.52)
 
-    s_out_lbl = _ch02_secondary_lbl("تشتيت المواطن", max_width=4.60, color=C.CREAM, size=29)
-    s_out_rule = Line(LEFT * 1.65, RIGHT * 1.65, color=coral_c, stroke_width=3.0, stroke_opacity=0.88)
-    s_out = VGroup(s_out_lbl, s_out_rule).arrange(DOWN, buff=0.12)
+    s_out_lbl = _ch02_secondary_lbl("تشتيت المواطن", max_width=col_w, color=C.CREAM, size=29)
+    s_out_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.0, stroke_opacity=0.88)
+    s_out = rtl_stack(s_out_lbl, s_out_rule, buff=0.12, aligned_edge=RIGHT)
 
     l_in = VGroup(l_hdr, l_top_nodes, s_out).arrange(DOWN, buff=0.72)
-    d_l1 = DashedLine(s_ur.get_bottom() + DOWN * 0.10, s_out.get_top() + RIGHT * 0.72 + UP * 0.08, color=coral_c, stroke_width=3.6, dash_length=0.12)
-    d_l2 = DashedLine(s_ip.get_bottom() + DOWN * 0.10, s_out.get_top() + LEFT * 0.72 + UP * 0.08, color=coral_c, stroke_width=3.6, dash_length=0.12)
+    l_hdr.align_to(l_in, RIGHT)
+    s_out.align_to(l_in, RIGHT)
+    l_top_nodes.match_x(s_out_lbl)
+    d_l1 = DashedLine(
+        s_ur.get_bottom() + DOWN * 0.10,
+        s_out_lbl.get_top() + RIGHT * 0.62 + UP * 0.08,
+        color=coral_c,
+        stroke_width=3.6,
+        dash_length=0.12,
+    )
+    d_l2 = DashedLine(
+        s_ip.get_bottom() + DOWN * 0.10,
+        s_out_lbl.get_top() + LEFT * 0.62 + UP * 0.08,
+        color=coral_c,
+        stroke_width=3.6,
+        dash_length=0.12,
+    )
     left_panel = VGroup(l_in, d_l1, d_l2)
 
-    divider = Line(UP * 2.15, DOWN * 2.15, color=C.CREAM, stroke_width=1.8, stroke_opacity=0.28)
-    pair = rtl_row(right_panel, divider, left_panel, buff=0.68)
+    # Crisp vertical divider line separating Primary (RIGHT) and Secondary (LEFT)
+    div_h = max(float(right_panel.height), float(left_panel.height)) + 0.24
+    divider = Line(
+        UP * (div_h * 0.5),
+        DOWN * (div_h * 0.5),
+        color=C.CREAM,
+        stroke_width=3.2,
+        stroke_opacity=0.74,
+    )
+    pair = rtl_row(right_panel, divider, left_panel, buff=0.70)
     pair.right_panel = right_panel
+    pair.divider = divider
     pair.left_panel = left_panel
     pair.merge_arrows = VGroup(a_r1, a_r2)
     pair.silo_lines = VGroup(d_l1, d_l2)
@@ -1261,7 +1304,8 @@ def _build_merge_vs_silo_diagram() -> VGroup:
 
 
 class S14UnifyOrRepeat(ShotScene):
-    """Decision fork: unified gateway vs duplicated silos architectural node diagram."""
+    """Decision fork: boxless unified gateway (RIGHT) vs duplicated silos (LEFT)
+    separated by a crisp vertical divider line."""
 
     lint_frame = _ch02_lint_frame
 
@@ -1296,7 +1340,7 @@ class S14UnifyOrRepeat(ShotScene):
                 ("فالاختبار", hdr, "rise"),
                 ("عراق", diagram.right_panel, "rise"),
                 ("يوحّد", None, "none"),
-                ("لو", diagram.left_panel, "pop"),
+                ("لو", Group(diagram.divider, diagram.left_panel), "pop"),
                 ("يكررها", None, "none"),
             ],
             fg_motion=[
