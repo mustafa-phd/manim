@@ -1621,6 +1621,7 @@ class S07NameShrink(ShotScene):
             alignment="RIGHT",
             max_lines=1,
             strict_single_line=True,
+            weight=BOLD,
         )
         parl_rule = divider(color=TEAL, width=col_w, stroke_width=3.0, opacity=0.88)
         parl_l1 = _portrait_ar_line(
@@ -1632,7 +1633,7 @@ class S07NameShrink(ShotScene):
             weight=NORMAL,
         )
         parl_l2 = _portrait_ar_line(
-            "علوم وتكنولوجيا ضمن التسمية",
+            "علوم وتكنولوجيا",
             size=28,
             color=C.TEAL_LIGHT,
             max_width=col_w,
@@ -1657,6 +1658,7 @@ class S07NameShrink(ShotScene):
             alignment="RIGHT",
             max_lines=1,
             strict_single_line=True,
+            weight=BOLD,
         )
         site_rule = divider(color=CORAL, width=col_w, stroke_width=3.0, opacity=0.88)
         site_l1 = _portrait_ar_line(
