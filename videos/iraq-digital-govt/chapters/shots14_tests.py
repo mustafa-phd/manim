@@ -16,6 +16,7 @@ import math
 from pathlib import Path
 
 from episode_facts import (
+    DRAFT_LAW_DEADLINE_CAVEAT_AR,
     FEASIBILITY_STUDY_PAGES_AR,
     HUNDRED_DAY_PLAN_AR,
     REPORTED_SAVINGS_AR,
@@ -539,7 +540,17 @@ class S113DraftDeadline(ShotScene):
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        left_q = rtl_stack(q_title, _accent_rule(1.5, CORAL), q_sub, buff=0.18, aligned_edge=RIGHT)
+        q_caveat = fit_arabic_text(
+            DRAFT_LAW_DEADLINE_CAVEAT_AR,
+            max_width=7.25,
+            size=38,
+            color=C.GOLD_LIGHT,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        left_q = rtl_stack(q_title, _accent_rule(1.5, CORAL), q_sub, q_caveat, buff=0.14, aligned_edge=RIGHT)
         top_row = rtl_row(right_hero, divider, left_q, buff=0.24, aligned_edge=UP)
 
         published_bar = progress_bar_rtl(
@@ -552,8 +563,8 @@ class S113DraftDeadline(ShotScene):
             height=0.26,
             label_size=38,
         )
-        body = rtl_stack(top_row, published_bar, buff=0.40, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.38)
+        body = rtl_stack(top_row, published_bar, buff=0.34, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.32)
         cine(
             self,
             p,

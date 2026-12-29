@@ -442,17 +442,54 @@ def _estimate_chapter_spans(
     return spans
 
 
+def summarize_alignment_matches(
+    chapters_payload: dict[str, dict[str, dict]],
+) -> dict[str, object]:
+    """Summarize matched vs unmatched fallback cues across all chapters for manifest surfacing."""
+    total_cues = 0
+    matched_cues = 0
+    unmatched_by_chapter: dict[str, list[str]] = {}
+    for ch_id, aligned in (chapters_payload or {}).items():
+        if not isinstance(aligned, dict):
+            continue
+        ch_unmatched: list[str] = []
+        for cue_key, entry in aligned.items():
+            if not isinstance(entry, dict):
+                continue
+            total_cues += 1
+            if entry.get("matched"):
+                matched_cues += 1
+            else:
+                ch_unmatched.append(str(cue_key))
+        if ch_unmatched:
+            unmatched_by_chapter[str(ch_id)] = ch_unmatched
+    unmatched_cues = total_cues - matched_cues
+    match_rate = (matched_cues / total_cues) if total_cues > 0 else 1.0
+    return {
+        "total_cues": total_cues,
+        "matched_cues": matched_cues,
+        "unmatched_cues": unmatched_cues,
+        "match_rate": round(match_rate, 6),
+        "unmatched_by_chapter": unmatched_by_chapter,
+    }
+
+
 def align_chapters_word_cues(
     chapter_word_cues: dict[str, list],
     words,
     *,
     chapter_spans: dict[str, tuple[float, float]] | None = None,
     window_margin_s: float | None = None,
+    strict_match_rate: float | None = None,
 ) -> dict[str, dict[str, dict]]:
     """Align multiple ordered chapters against a single global ASR `words` array using
     chapter-bounded monotonic DP alignment with bounded search windows and fallback
     interpolation so an out-of-order anchor in one chapter can NEVER push the forward
-    cursor past subsequent chapters."""
+    cursor past subsequent chapters.
+
+    When `strict_match_rate` is provided (e.g. `1.0`), raises `ValueError` if the
+    overall matched cue ratio falls below that threshold.
+    """
     norm_words = _normalize_words(words)
     spans = (
         dict(chapter_spans)
@@ -495,6 +532,14 @@ def align_chapters_word_cues(
         out[ch_id] = aligned
         cursor = min(win_hi, max(cursor, new_cursor))
         min_t = max(min_t, new_min_t)
+
+    if strict_match_rate is not None:
+        summary = summarize_alignment_matches(out)
+        if float(summary["match_rate"]) < float(strict_match_rate):
+            raise ValueError(
+                f"Word cue alignment match rate {summary['match_rate']:.3f} < {float(strict_match_rate):.3f} "
+                f"({summary['unmatched_cues']}/{summary['total_cues']} unmatched: {summary['unmatched_by_chapter']})"
+            )
 
     return out
 

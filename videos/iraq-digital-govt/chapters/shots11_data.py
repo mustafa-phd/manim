@@ -43,6 +43,7 @@ from chapters._helpers import (
     ar,
     cine_linear_hud as cine,
     framed_portrait_clean,
+    iraq_pass_phone as _build_iraq_pass_phone,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
@@ -55,14 +56,13 @@ from components.layout import (
     counter_num as _counter_num,
     direct_icon as _direct_icon,
     editorial_line as _editorial_line,
-    iraq_pass_phone as _build_iraq_pass_phone,
     mark_lint_ignore as _mark_lint_ignore,
     mini_meter as _mini_meter,
     play_live_beats as _play_live_beats,
     v_divider as _v_divider,
 )
 from components.shot_helpers import _hdr_kw, play_rehook_beat as _play_rehook_beat
-from components.tokens import C, EASE
+from components.tokens import C, EASE, SIZE
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 CREAM = C.CREAM
@@ -304,8 +304,8 @@ class S88FearNotTransfer(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "datacenter.jpg",
-            darken=0.58,
-            tint=0.44,
+            darken=0.40,
+            tint=0.54,
             blur=3,
             scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.54)),
             z_index=-10,
@@ -329,14 +329,14 @@ class S88FearNotTransfer(ShotScene):
         divider = _v_divider(height=3.5, color=GOLD, opacity=0.45)
 
         # LEFT: Concrete security-status meters (sectoral partial vs general law 0%)
-        sec_title = _editorial_line("ضوابط قطاعية", TEAL, max_width=5.75, size=38, color=C.TEAL_LIGHT)
+        sec_title = _editorial_line("ضوابط قطاعية", TEAL, max_width=5.75, size=SIZE.card_title, color=C.TEAL_LIGHT)
         sec_meter = _mini_meter(0.38, TEAL, width=5.40, height=0.16)
-        sec_sub = fit_arabic_text("نظام التجارة فقط", max_width=5.75, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        sec_sub = fit_arabic_text("نظام التجارة فقط", max_width=5.75, size=SIZE.body, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         pt1 = rtl_stack(sec_title, sec_meter, sec_sub, buff=0.14, aligned_edge=RIGHT)
 
-        gen_title = _editorial_line("بلا قانون عام", CORAL, max_width=5.75, size=38, color="#FFC8D4")
+        gen_title = _editorial_line("بلا قانون عام", CORAL, max_width=5.75, size=SIZE.card_title, color=CREAM)
         gen_meter = _mini_meter(0.04, CORAL, width=5.40, height=0.16)
-        gen_sub = fit_arabic_text("ولا جهة رقابة مختصة", max_width=5.75, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        gen_sub = fit_arabic_text("ولا جهة رقابة مختصة", max_width=5.75, size=SIZE.body, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         pt2 = rtl_stack(gen_title, gen_meter, gen_sub, buff=0.14, aligned_edge=RIGHT)
 
         left_stack = rtl_stack(pt1, pt2, buff=0.38, aligned_edge=RIGHT)
@@ -491,11 +491,10 @@ class S90OneRoofOneApp(ShotScene):
 
         # RIGHT: Custom high-detail Iraq Pass smartphone UI mockup
         phone = _build_iraq_pass_phone(
-            width=3.05,
-            height=4.18,
+            width=2.12,
+            height=4.20,
             accent=TEAL,
             status_color=TEAL,
-            title_text="عراق باس",
         )
 
         # CENTER: 3 animated stream feed connectors into the phone
@@ -560,7 +559,7 @@ class S91DraftOnly(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s91_privacy_law_draft_only.jpg",
-            darken=0.72,
+            darken=0.45,
             tint=0.62,
             blur=3,
             focus=(0.45, 0.50),
@@ -572,18 +571,17 @@ class S91DraftOnly(ShotScene):
 
         # RIGHT: Concrete Iraq Pass smartphone mockup with generous inner bezel padding + single-line label
         phone = _build_iraq_pass_phone(
-            width=3.28,
-            height=3.65,
+            width=1.92,
+            height=3.72,
             accent=C.TEAL_LIGHT,
             status_color=TEAL,
-            title_text="عراق باس",
             show_qr=False,
         )
         r_ttl = fit_arabic_text(
             "تطبيق موعود",
             max_width=3.80,
-            size=38,
-            color=CREAM,
+            size=SIZE.card_title,
+            color=C.TEAL_LIGHT,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
@@ -599,7 +597,7 @@ class S91DraftOnly(ShotScene):
         l_ttl = fit_arabic_text(
             "قانون غائب",
             max_width=5.10,
-            size=38,
+            size=SIZE.card_title,
             color=CREAM,
             bg=C.BG,
             max_lines=1,
@@ -725,16 +723,16 @@ class S92bDataGovernance(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s92b_data_governance_controls.jpg",
-            darken=0.54,
-            tint=0.44,
+            darken=0.42,
+            tint=0.48,
             focus=(0.50, 0.55),
             zoom=1.12,
             sat=1.05,
             scrims=(("top", 0.92, 0.44), ("bottom", 0.94, 0.54)),
             z_index=-10,
         )
-        g = rtl_grid(bottom_floor=-2.79)
-        hdr = g.header_zone("اللجنة العليا لحوكمة البيانات", accent=GOLD, title_size=58)
+        g = rtl_grid()
+        hdr = g.header_zone("اللجنة العليا لحوكمة البيانات", accent=GOLD, title_size=SIZE.headline)
 
         # RIGHT: Large 2:3 portrait of Ali al-Zaidi (height=4.40, width=2.933)
         chair_portrait = framed_portrait_clean(
@@ -745,13 +743,13 @@ class S92bDataGovernance(ShotScene):
             border_width=10,
             focus=(0.5, 0.22),
         )
-        chair_caption = ar("علي الزيدي", size=38, color=GOLD)
-        chair = Group(chair_portrait, chair_caption).arrange(DOWN, buff=0.04)
+        chair_caption = ar("علي الزيدي", size=SIZE.body, color=C.GOLD_LIGHT)
+        chair = Group(chair_portrait, chair_caption).arrange(DOWN, buff=0.06)
 
         divider = _v_divider(height=3.6, color=GOLD, opacity=0.45)
 
         # LEFT: Official Date Header + Clean Geometric 3-Node Governance Flow + Crisp Editorial Lines
-        date_seal = _editorial_line("17 كانون الأول 2026", GOLD, max_width=6.35, size=38, color=GOLD)
+        date_seal = _editorial_line("17 كانون الأول 2026", GOLD, max_width=6.35, size=SIZE.card_title, color=C.GOLD_LIGHT)
 
         def _gov_node(col: str) -> VGroup:
             return _mark_lint_ignore(
@@ -781,6 +779,10 @@ class S92bDataGovernance(ShotScene):
             p,
             hdr,
             [(chair_portrait, "grow"), (chair_caption, "rise"), (divider, "fade"), (date_seal, "pop"), (gov_diagram, "create"), (pt1, "rise"), (pt2, "rise")],
+            fg_motion=[
+                ("float", gov_diagram, {"amp": 0.03, "freq": 1.6}),
+                ("pulse", n3[0], {"base_op": 0.78, "amp": 0.20, "freq": 2.2}),
+            ],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(

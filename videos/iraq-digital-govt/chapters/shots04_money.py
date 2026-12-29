@@ -1,7 +1,7 @@
 """Chapter 4 (S21–S29b) — Concrete Visuals & Multi-Layered Animation Rebuild.
 
 Covers Goal 4 (e-commerce volume jump $4.0B -> $5.5B -> $5.6B, IQD unit-error
-conversion at 1,310, offshore tax gap, constitutional tax rule, social-media ad
+conversion at 1,510, offshore tax gap, constitutional tax rule, social-media ad
 outflow with MP Youssef Al-Kilabi portrait, pass-through cost to citizens,
 cash-on-delivery market reality, $150M saving claim with Mustafa Al-Mousawi
 portrait, sales vs profit distinction, $84M/$168M tax math, and the $840M
@@ -14,7 +14,9 @@ from __future__ import annotations
 from functools import partial
 
 from episode_facts import (
+    CBI_OFFICIAL_RATE_AR,
     CORPORATE_TAX_RATE_PERCENT,
+    DINAR_CONVERSION_USD_AR,
     ECOMMERCE_SALES_AR,
     ECOMMERCE_SALES_BILLIONS,
     IMPOSSIBLE_TAX_CEILING_MILLIONS,
@@ -59,11 +61,13 @@ from chapters._helpers import (
     show_cued as show,
 )
 from components import ShotScene
-from components.arabic import ar_numeric_expr
+from components.arabic import ar_numeric_expr, ar_title
 from components.icons import load_icon
 from components.layout import (
+    accent_rail as _accent_rail,
     ar_single_label as _ch04_lbl,
     bullet_line as _bullet_line,
+    rel_offset as _rel_offset,
     scaled_ar_label as _ch04_scaled_lbl,
     scaled_bullet_line as _scaled_bullet_line,
 )
@@ -257,15 +261,16 @@ class S21TradeJump(ShotScene):
 
 
 class S21bDinarConversion(ShotScene):
-    """Concrete currency conversion pipeline: 5.6B IQD ÷ 1,310 CBI rate = $4.3M USD."""
+    """Boxless currency conversion pipeline: 5.6B IQD ÷ 1,510 CBI rate = $3.7M USD."""
 
     def construct(self):
         plate_mob = _ch04_plate(
             "s21b_dinar_exchange_rate.jpg",
-            darken=0.38,
+            darken=0.44,
             tint=0.34,
             focus=(0.45, 0.45),
             blur=3,
+            scrims=(("top", 0.90, 0.46), ("bottom", 0.92, 0.54)),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
@@ -273,42 +278,132 @@ class S21bDinarConversion(ShotScene):
             accent=CORAL,
             title_size=48,
         )
-        n1 = _node_card(
+
+        coral_c = ui_color(CORAL, C.BG)
+        teal_c = ui_color(TEAL, C.BG)
+        gold_c = ui_color(GOLD, C.BG)
+
+        def _open_currency_col(
+            icon_name: str,
+            hero_str: str,
+            unit_str: str,
+            *,
+            accent: str,
+            num_color: str,
+            icon_height: float = 0.56,
+        ) -> VGroup:
+            """Boxless currency column: unboxed icon + bold hero number + lighter unit + 3D plinth."""
+            col = ui_color(accent, C.BG)
+            ico = _ch04_icon(icon_name, accent, height=icon_height)
+            hero = shot_bignum(hero_str, size=76, color=num_color)
+            unit = ar_title(
+                unit_str,
+                size=38,
+                color=text_color(C.CREAM, C.BG),
+                max_width=3.10,
+                alignment="CENTER",
+                max_lines=1,
+                strict_single_line=True,
+                weight="NORMAL",
+            )
+            content_w = max(float(hero.width), float(unit.width))
+            plinth_w = max(1.75, min(2.75, content_w * 0.90))
+            plinth = Prism(
+                dimensions=[plinth_w, 0.075, 0.14],
+                fill_color=col,
+                fill_opacity=0.86,
+                stroke_width=0,
+            )
+            plinth.set_shade_in_3d(False)
+            col_grp = VGroup(ico, hero, unit, plinth).arrange(DOWN, buff=0.24)
+            col_grp.ico = ico
+            col_grp.hero = hero
+            col_grp.unit = unit
+            col_grp.plinth = plinth
+            return col_grp
+
+        # RTL Primary-on-Right: 5.6 مليار دينار -> ÷ -> 1,510 سعر المركزي -> = -> 3.7 مليون دولار
+        c_iqd = _open_currency_col(
             "cash-stack",
-            shot_bignum("5.6", size=50, color="#FFD6DE"),
+            f"{ECOMMERCE_SALES_BILLIONS:.1f}",
             "مليار دينار",
             accent=CORAL,
-            width=3.34,
-            height=3.05,
+            num_color="#FFD6DE",
+            icon_height=0.52,
         )
-        op_div = _op_badge("÷", TEAL)
-        n2 = _node_card(
+        op_div = shot_bignum("÷", size=58, color=C.CREAM)
+        c_rate = _open_currency_col(
             "bank2",
-            shot_bignum("1,310", size=48, color=C.TEAL_LIGHT),
-            "المركزي",
+            CBI_OFFICIAL_RATE_AR,
+            "سعر المركزي",
             accent=TEAL,
-            width=3.34,
-            height=3.05,
+            num_color=C.TEAL_LIGHT,
+            icon_height=0.56,
         )
-        op_eq = _op_badge("=", GOLD)
-        n3 = _node_card(
+        op_eq = shot_bignum("=", size=58, color=C.CREAM)
+        c_usd = _open_currency_col(
             "currency-dollar",
-            shot_bignum("4.3", size=50, color=C.GOLD_LIGHT),
+            DINAR_CONVERSION_USD_AR,
             "مليون دولار",
             accent=GOLD,
-            width=3.34,
-            height=3.05,
+            num_color=C.GOLD_LIGHT,
+            icon_height=0.62,
         )
-        pipe = rtl_row(n1, op_div, n2, op_eq, n3, buff=0.10)
-        verdict = _pill_badge(
+
+        # Align all 3 columns on razor-sharp horizontal baselines (pure-relational)
+        pipe = rtl_row(c_iqd, op_div, c_rate, op_eq, c_usd, buff=0.44)
+        ico_y = float(c_rate.ico.get_center()[1])
+        hero_y = float(c_rate.hero.get_center()[1])
+        unit_top_y = float(c_rate.unit.get_top()[1])
+        plinth_y = min(
+            float(c_iqd.plinth.get_center()[1]),
+            float(c_rate.plinth.get_center()[1]),
+            float(c_usd.plinth.get_center()[1]),
+        )
+        for col_grp in (c_iqd, c_rate, c_usd):
+            _rel_offset(col_grp.ico, UP * (ico_y - float(col_grp.ico.get_center()[1])))
+            _rel_offset(col_grp.hero, UP * (hero_y - float(col_grp.hero.get_center()[1])))
+            _rel_offset(col_grp.unit, UP * (unit_top_y - float(col_grp.unit.get_top()[1])))
+            _rel_offset(col_grp.plinth, UP * (plinth_y - float(col_grp.plinth.get_center()[1])))
+        _rel_offset(op_div, UP * (hero_y - float(op_div.get_center()[1])))
+        _rel_offset(op_eq, UP * (hero_y - float(op_eq.get_center()[1])))
+
+        # Single crisp boxless animated RTL currency flow rail spanning beneath the 3 plinths
+        flow_rail = Line(
+            [float(c_iqd.get_right()[0]), 0.0, 0.0],
+            [float(c_usd.get_left()[0]), 0.0, 0.0],
+            color=gold_c,
+            stroke_width=1.8,
+            stroke_opacity=0.46,
+        )
+        flow_rail.next_to(pipe, DOWN, buff=0.34)
+
+        # Boxless editorial verdict strip (no rounded pill box, no duplicate hairline)
+        v_icon = _ch04_icon("exclamation-triangle-fill", GOLD, height=0.44)
+        v_lbl = ar_title(
             "ثبّتوا العملة قبل حساب الإيرادات",
-            icon_name="exclamation-triangle-fill",
-            accent=GOLD,
-            max_width=11.20,
-            height=0.84,
+            size=38,
+            color=text_color(C.CREAM, C.BG),
+            max_width=9.60,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+            weight="NORMAL",
         )
-        body = rtl_stack(pipe, verdict, buff=0.26, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.20)
+        v_bar = _accent_rail(max(0.52, float(v_lbl.height) + 0.08), gold_c, width=0.07)
+        verdict = rtl_row(v_bar, v_icon, v_lbl, buff=0.22)
+
+        body = rtl_stack(VGroup(pipe, flow_rail), verdict, buff=0.34, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.34)
+
+        def _s21b_motion(scene):
+            attach_fg_float(scene, c_iqd.plinth, amp=0.02, freq=1.6, phase=0.0)
+            attach_fg_float(scene, c_rate.plinth, amp=0.02, freq=1.6, phase=1.0)
+            attach_fg_float(scene, c_usd.plinth, amp=0.02, freq=1.6, phase=2.0)
+            pkts = attach_fg_flow_packets(scene, flow_rail, color=GOLD, count=3, radius=0.055, speed=0.55)
+            scene.add(pkts)
+            return pkts
+
         show(
             self,
             "S21b",
@@ -316,22 +411,19 @@ class S21bDinarConversion(ShotScene):
             None,
             [
                 ("الأرجح", hdr, "rise"),
-                ("بالدينار", n1, "pop"),
-                ("ألف", Group(op_div, n2), "rise"),
-                ("يساوي", Group(op_eq, n3), "pop"),
-                ("أربعة", verdict, "rise"),
+                ("بالدينار", c_iqd, "pop"),
+                ("ألف", Group(op_div, c_rate), "rise"),
+                ("يساوي", Group(op_eq, c_usd, flow_rail), "pop"),
+                ("ثلاثة", verdict, "rise"),
             ],
-            fg_motion=[
-                ("float", n1.plinth, {"amp": 0.02, "freq": 1.6}),
-                ("float", n2.plinth, {"amp": 0.02, "freq": 1.6, "phase": 1.0}),
-                ("float", n3.plinth, {"amp": 0.02, "freq": 1.6, "phase": 2.0}),
-            ],
+            fg_motion=_s21b_motion,
         )
         if getattr(self, "animate_mode", False):
             self.play(
-                Indicate(op_div, scale_factor=1.22, color=ui_color(TEAL, C.BG)),
-                Indicate(op_eq, scale_factor=1.22, color=ui_color(GOLD, C.BG)),
-                Circumscribe(n3, color=ui_color(GOLD, C.BG), fade_out=False),
+                ShowPassingFlash(flow_rail.copy().set_color(coral_c), time_width=0.5),
+                Indicate(op_div, scale_factor=1.22, color=teal_c),
+                Indicate(op_eq, scale_factor=1.22, color=gold_c),
+                Circumscribe(c_usd.hero, color=gold_c, fade_out=False),
                 run_time=1.15,
                 rate_func=EASE.expressive,
             )
@@ -1225,8 +1317,8 @@ class S29bImpossible840(ShotScene):
         )
         gauge = radial_gauge_3d(
             pct_of_b / 100.0,
-            outer_radius=1.18,
-            inner_radius=0.86,
+            outer_radius=1.22,
+            inner_radius=0.88,
             center_label=f"{pct_of_b}%",
             subtitle="من المليار",
             color=GOLD,
@@ -1242,8 +1334,8 @@ class S29bImpossible840(ShotScene):
             IMPOSSIBLE_TAX_CEILING_MILLIONS / 1000.0,
             value_text=f"{IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون",
             color=GOLD,
-            width=6.05,
-            height=0.32,
+            width=6.55,
+            height=0.34,
             label_size=38,
         )
         if getattr(pbar, "value_mob", None) is not None:
@@ -1252,17 +1344,17 @@ class S29bImpossible840(ShotScene):
             f"نقص {shortfall} مليون دولار",
             icon_name=None,
             accent=CORAL,
-            max_width=6.05,
+            max_width=6.55,
             height=0.84,
         )
         sub_lbl = _ch04_lbl(
             f"بفرض {ar_numeric_expr('100%')} ربحاً صافياً",
-            max_width=6.05,
+            max_width=6.55,
             color=C.CREAM,
             size=38,
         )
-        left_col = rtl_stack(pbar, short_pill, sub_lbl, buff=0.26, aligned_edge=RIGHT)
-        grid.split(gauge, left_col, buff=0.22, header_mob=hdr, gap=0.18, equalize_heights=False)
+        left_col = rtl_stack(pbar, short_pill, sub_lbl, buff=0.40, aligned_edge=RIGHT)
+        grid.split(gauge, left_col, buff=0.42, header_mob=hdr, gap=0.32, equalize_heights=False)
         show(
             self,
             "S29b",

@@ -20,92 +20,92 @@
     },
     {
       "index": 2,
-      "timestamp": "02:01",
-      "start_seconds": 121,
+      "timestamp": "02:00",
+      "start_seconds": 120,
       "title_ar": "الأهداف",
       "title_en": "The Goals"
     },
     {
       "index": 3,
-      "timestamp": "03:37",
-      "start_seconds": 217,
+      "timestamp": "03:36",
+      "start_seconds": 216,
       "title_ar": "السحابة الوطنية",
       "title_en": "National Cloud"
     },
     {
       "index": 4,
-      "timestamp": "04:31",
-      "start_seconds": 271,
+      "timestamp": "04:30",
+      "start_seconds": 270,
       "title_ar": "الحسابات",
       "title_en": "The Math"
     },
     {
       "index": 5,
-      "timestamp": "07:08",
-      "start_seconds": 428,
+      "timestamp": "07:06",
+      "start_seconds": 426,
       "title_ar": "موازنة 2025",
       "title_en": "2025 Budget"
     },
     {
       "index": 6,
-      "timestamp": "09:39",
-      "start_seconds": 579,
+      "timestamp": "09:37",
+      "start_seconds": 577,
       "title_ar": "ولادة الوزارة",
       "title_en": "Birth of the Ministry"
     },
     {
       "index": 7,
-      "timestamp": "11:55",
-      "start_seconds": 715,
+      "timestamp": "12:56",
+      "start_seconds": 776,
       "title_ar": "التصويت وموازنة 2027",
       "title_en": "Vote & 2027 Budget"
     },
     {
       "index": 8,
-      "timestamp": "16:42",
-      "start_seconds": 1002,
+      "timestamp": "16:40",
+      "start_seconds": 1000,
       "title_ar": "هيكل الوزارة",
       "title_en": "Ministry Structure"
     },
     {
       "index": 9,
-      "timestamp": "18:26",
-      "start_seconds": 1106,
+      "timestamp": "18:25",
+      "start_seconds": 1105,
       "title_ar": "أزمة هيئة البحث العلمي",
       "title_en": "Research Authority Crisis"
     },
     {
       "index": 10,
-      "timestamp": "20:11",
-      "start_seconds": 1211,
+      "timestamp": "20:10",
+      "start_seconds": 1210,
       "title_ar": "اختبار المعاملة",
       "title_en": "Transaction Test"
     },
     {
       "index": 11,
-      "timestamp": "22:55",
-      "start_seconds": 1375,
+      "timestamp": "22:53",
+      "start_seconds": 1373,
       "title_ar": "صراع الصلاحيات",
       "title_en": "Power Struggle"
     },
     {
       "index": 12,
-      "timestamp": "24:12",
-      "start_seconds": 1452,
+      "timestamp": "24:11",
+      "start_seconds": 1451,
       "title_ar": "مؤيدو الوزارة",
       "title_en": "Ministry Supporters"
     },
     {
       "index": 13,
-      "timestamp": "25:32",
-      "start_seconds": 1532,
+      "timestamp": "25:27",
+      "start_seconds": 1527,
       "title_ar": "مؤشر GTMI 2025",
       "title_en": "GTMI 2025 Index"
     },
     {
       "index": 14,
-      "timestamp": "27:12",
-      "start_seconds": 1632,
+      "timestamp": "27:11",
+      "start_seconds": 1631,
       "title_ar": "الاختبارات الثلاثة",
       "title_en": "Three Practical Tests"
     }
@@ -119,84 +119,84 @@
     },
     {
       "index": 2,
-      "timestamp": "02:01",
-      "start_seconds": 121,
+      "timestamp": "02:00",
+      "start_seconds": 120,
       "title": "The Goals"
     },
     {
       "index": 3,
-      "timestamp": "03:37",
-      "start_seconds": 217,
+      "timestamp": "03:36",
+      "start_seconds": 216,
       "title": "National Cloud"
     },
     {
       "index": 4,
-      "timestamp": "04:31",
-      "start_seconds": 271,
+      "timestamp": "04:30",
+      "start_seconds": 270,
       "title": "The Math"
     },
     {
       "index": 5,
-      "timestamp": "07:08",
-      "start_seconds": 428,
+      "timestamp": "07:06",
+      "start_seconds": 426,
       "title": "2025 Budget"
     },
     {
       "index": 6,
-      "timestamp": "09:39",
-      "start_seconds": 579,
+      "timestamp": "09:37",
+      "start_seconds": 577,
       "title": "Birth of the Ministry"
     },
     {
       "index": 7,
-      "timestamp": "11:55",
-      "start_seconds": 715,
+      "timestamp": "12:56",
+      "start_seconds": 776,
       "title": "Vote & 2027 Budget"
     },
     {
       "index": 8,
-      "timestamp": "16:42",
-      "start_seconds": 1002,
+      "timestamp": "16:40",
+      "start_seconds": 1000,
       "title": "Ministry Structure"
     },
     {
       "index": 9,
-      "timestamp": "18:26",
-      "start_seconds": 1106,
+      "timestamp": "18:25",
+      "start_seconds": 1105,
       "title": "Research Authority Crisis"
     },
     {
       "index": 10,
-      "timestamp": "20:11",
-      "start_seconds": 1211,
+      "timestamp": "20:10",
+      "start_seconds": 1210,
       "title": "Transaction Test"
     },
     {
       "index": 11,
-      "timestamp": "22:55",
-      "start_seconds": 1375,
+      "timestamp": "22:53",
+      "start_seconds": 1373,
       "title": "Power Struggle"
     },
     {
       "index": 12,
-      "timestamp": "24:12",
-      "start_seconds": 1452,
+      "timestamp": "24:11",
+      "start_seconds": 1451,
       "title": "Ministry Supporters"
     },
     {
       "index": 13,
-      "timestamp": "25:32",
-      "start_seconds": 1532,
+      "timestamp": "25:27",
+      "start_seconds": 1527,
       "title": "GTMI 2025 Index"
     },
     {
       "index": 14,
-      "timestamp": "27:12",
-      "start_seconds": 1632,
+      "timestamp": "27:11",
+      "start_seconds": 1631,
       "title": "Three Practical Tests"
     }
   ],
-  "chapters_en_text": "00:00 Intro\n02:01 The Goals\n03:37 National Cloud\n04:31 The Math\n07:08 2025 Budget\n09:39 Birth of the Ministry\n11:55 Vote & 2027 Budget\n16:42 Ministry Structure\n18:26 Research Authority Crisis\n20:11 Transaction Test\n22:55 Power Struggle\n24:12 Ministry Supporters\n25:32 GTMI 2025 Index\n27:12 Three Practical Tests",
+  "chapters_en_text": "00:00 Intro\n02:00 The Goals\n03:36 National Cloud\n04:30 The Math\n07:06 2025 Budget\n09:37 Birth of the Ministry\n12:56 Vote & 2027 Budget\n16:40 Ministry Structure\n18:25 Research Authority Crisis\n20:10 Transaction Test\n22:53 Power Struggle\n24:11 Ministry Supporters\n25:27 GTMI 2025 Index\n27:11 Three Practical Tests",
   "captions_sync": {
     "ok": true,
     "ar_cue_count": 403,

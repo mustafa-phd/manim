@@ -10,8 +10,8 @@ CLI capabilities:
      description, chapter timestamps aligned with `videos/<episode>/metadata_seo.md`, caption
      sync verification, standalone MLA audio spec, and WCAG -20 dB 48 kHz dubbing M&E stem spec.
 2. `--verify-master <video_path>`:
-   - `ffprobe`-based pre-publish quality gate verifying canonical YouTube 8K60 H.265 Main 10
-     (`7680x4320`, `>= 59.94 fps`, `ITU-R BT.2100-3` PQ/HLG HDR, 48 kHz audio) and
+   - `ffprobe`-based pre-publish quality gate verifying canonical YouTube 8K60 H.265 Main
+     (`7680x4320`, `>= 59.94 fps`, `ITU-R BT.709` SDR, `yuv420p`, 48 kHz audio) and
      Facebook 1080p60 H.264 (`1920x1080`, `>= 59.94 fps`, `bt709` SDR)
      with explicit `timeout=` on all `subprocess.run` calls and structured JSON output.
 3. `--validate-kit` / `--validate-mla`:
@@ -36,14 +36,14 @@ try:
         DEFAULT_QC_FFMPEG_TIMEOUT as _BASE_QC_FFMPEG_TIMEOUT,
         REPO_ROOT,
         load_episode_config,
-        load_episode_translations as _load_episode_translations_base,
         parse_chapters_from_markdown,
         resolve_episode_script_path,
     )
     from pipeline import captions as _canonical_captions
     from pipeline import qc_core as _qc_core
+    from pipeline.audio_master import EXPORT_PROFILES
     from pipeline.captions import SubtitleCue, format_srt, parse_srt
-    from pipeline.common import _safe_ffmpeg_io_path, run_subprocess
+    from pipeline.common import CANONICAL_EXPORT_PROFILES, _safe_ffmpeg_io_path, run_subprocess
 except ImportError:
     from episode import (
         DEFAULT_EPISODE_SLUG,
@@ -51,14 +51,14 @@ except ImportError:
         DEFAULT_QC_FFMPEG_TIMEOUT as _BASE_QC_FFMPEG_TIMEOUT,
         REPO_ROOT,
         load_episode_config,
-        load_episode_translations as _load_episode_translations_base,
         parse_chapters_from_markdown,
         resolve_episode_script_path,
     )
     import captions as _canonical_captions
     import qc_core as _qc_core  # type: ignore[no-redef]
+    from audio_master import EXPORT_PROFILES  # type: ignore[no-redef]
     from captions import SubtitleCue, format_srt, parse_srt  # type: ignore[no-redef]
-    from common import _safe_ffmpeg_io_path, run_subprocess
+    from common import CANONICAL_EXPORT_PROFILES, _safe_ffmpeg_io_path, run_subprocess
 
 DIST_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
 _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
@@ -100,45 +100,26 @@ MIN_CAPTION_DUR_S = 0.833
 MAX_CAPTION_DUR_S = 7.0
 MIN_CAPTION_GAP_S = 0.083
 
-# Canonical 16:9 pre-upload verification profiles:
-# - YouTube 8K60 HDR: H.265 / HEVC Main 10 (libx265, ITU-R BT.2100-3 PQ/HLG)
-# - Facebook 1080p60 SDR: H.264 High@L4.2 (libx264, BT.709; HEVC also accepted)
+# Canonical 16:9 pre-upload verification profiles derived directly from pipeline.common.CANONICAL_EXPORT_PROFILES
+def _derive_pre_upload_profile(canonical: Mapping[str, object]) -> dict[str, object]:
+    return {
+        "platform": canonical["platform_label"],
+        "width": canonical["width"],
+        "height": canonical["height"],
+        "codecs": canonical["accepted_pre_upload_codecs"],
+        "preferred_codec": canonical["codec_name"],
+        "codec_label": canonical["codec_label"],
+        "min_fps": MIN_FPS,
+        "color": REQUIRED_COLOR,
+        "audio_sample_rate": canonical["audio_sample_rate"],
+        "fix_codec": canonical["fix_codec"],
+        "fix_resolution": canonical["fix_resolution"],
+    }
+
+
 PRE_UPLOAD_PROFILES: dict[str, dict[str, object]] = {
-    "youtube-8k60": {
-        "platform": "YouTube",
-        "width": 7680,
-        "height": 4320,
-        "codecs": ("hevc", "hvc1", "hev1", "h265", "h264", "avc1"),
-        "preferred_codec": "hevc",
-        "codec_label": "H.265 / HEVC Main 10 (hevc/hvc1; H.264 SDR fallback)",
-        "min_fps": MIN_FPS,
-        "color": REQUIRED_COLOR,
-        "hdr_color_primaries": "bt2020",
-        "hdr_color_space": "bt2020nc",
-        "hdr_color_transfers": ("smpte2084", "arib-std-b67"),
-        "audio_sample_rate": REQUIRED_AUDIO_SAMPLE_RATE,
-        "fix_codec": (
-            "Encode with `-c:v libx265 -tag:v hvc1 -profile:v main10 -pix_fmt yuv420p10le` "
-            "(canonical YouTube 8K60 HDR)."
-        ),
-        "fix_resolution": "Export canonical YouTube master at native 7680x4320 (8K60 16:9).",
-    },
-    "facebook-1080p60": {
-        "platform": "Facebook",
-        "width": 1920,
-        "height": 1080,
-        "codecs": ("h264", "avc1", "hevc", "hvc1", "hev1"),
-        "preferred_codec": "h264",
-        "codec_label": "H.264 High@L4.2 (h264/avc1; HEVC also accepted)",
-        "min_fps": MIN_FPS,
-        "color": REQUIRED_COLOR,
-        "audio_sample_rate": REQUIRED_AUDIO_SAMPLE_RATE,
-        "fix_codec": (
-            "Encode with `-c:v libx264 -profile:v high -level 4.2 -pix_fmt yuv420p` "
-            "(canonical Facebook 1080p60 SDR)."
-        ),
-        "fix_resolution": "Export canonical Facebook master at native 1920x1080 (1080p60 16:9).",
-    },
+    name: _derive_pre_upload_profile(CANONICAL_EXPORT_PROFILES[name])
+    for name in ("youtube-8k60", "facebook-1080p60")
 }
 # Main 16:9 long-form caption & localization configuration.
 
@@ -413,26 +394,10 @@ _DOOM_CLICKBAIT_RE = re.compile(
 
 
 def enforce_approved_arabic_terminology(text: str) -> str:
-    """Enforce approved Arabic editorial policy: 'كوكل', standard Arabic letters only,
-    canonical short ministry name, and zero doom/clickbait phrasing."""
-    forbidden = "\u063a\u0648\u063a\u0644"
-    if forbidden in text:
-        raise ValueError("Forbidden Arabic Google spelling detected; use approved spelling 'كوكل' instead.")
-    m_char = _NON_STANDARD_AR_CHARS_RE.search(text)
-    if m_char:
-        raise ValueError(
-            f"Forbidden non-standard Arabic letter {m_char.group(0)!r} detected; use standard Arabic letters only."
-        )
-    if _FORBIDDEN_LONG_MINISTRY_TITLE in text:
-        raise ValueError(
-            f"Forbidden legacy ministry title {_FORBIDDEN_LONG_MINISTRY_TITLE!r} detected; "
-            "use canonical short name 'وزارة الاقتصاد الرقمي'."
-        )
-    m_doom = _DOOM_CLICKBAIT_RE.search(text)
-    if m_doom:
-        raise ValueError(
-            f"Forbidden doom/clickbait phrase {m_doom.group(0)!r} detected; use constructive institutional framing."
-        )
+    """Enforce the unified editorial & brand policy from `pipeline.qc_core`."""
+    hits = _qc_core.scan_editorial_policy_text(text)
+    if hits:
+        raise ValueError(hits[0])
     return text
 
 
@@ -694,7 +659,8 @@ def build_canonical_en_cue_map(
             if isinstance(seg, Mapping):
                 cue_map[normalize_ar_cue_key(str(seg["ar"]))] = str(seg["en"])
     else:
-        for ar, en in _load_episode_translations_base(episode_slug, repo_root=REPO_ROOT):
+        ep_cfg = load_episode_config(episode_slug, repo_root=REPO_ROOT, required=False)
+        for ar, en in tuple(getattr(ep_cfg, "CANONICAL_EN_BY_AR_KEY_PAIRS", ()) or ()):
             cue_map[normalize_ar_cue_key(ar)] = en
     return cue_map
 
@@ -1361,9 +1327,9 @@ def verify_mla_packaging(
                     "youtube-8k60": {
                         "resolution": "7680x4320",
                         "video_codec": "libx265",
-                        "video_profile": "main10",
-                        "pix_fmt": "yuv420p10le",
-                        "color_token": "BT.2100-3",
+                        "video_profile": "main",
+                        "pix_fmt": "yuv420p",
+                        "color_token": "BT.709",
                     },
                     "facebook-1080p60": {
                         "resolution": "1920x1080",
@@ -1403,6 +1369,10 @@ def verify_mla_packaging(
                         errors.append(
                             f"Export profile {prof_key!r} color must specify {exp['color_token']!r}, got {prof.get('color')!r}."
                         )
+                        tts_ok = False
+                    buf_errs = _validate_cadence_profile_bufsize({prof_key: prof})
+                    if buf_errs:
+                        errors.extend(buf_errs)
                         tts_ok = False
                     tts_cfg = prof.get("tts_mastering")
                     if not isinstance(tts_cfg, Mapping):
@@ -1567,7 +1537,8 @@ def export_en_captions(
         seg_list = [s for s in raw_segs if isinstance(s, Mapping)]  # type: ignore[union-attr]
         ep_cue_map = {normalize_ar_cue_key(str(s["ar"])): str(s["en"]) for s in seg_list}
     else:
-        ep_pairs = _load_episode_translations_base(episode_slug, repo_root=REPO_ROOT)
+        ep_cfg = load_episode_config(episode_slug, repo_root=REPO_ROOT, required=False)
+        ep_pairs = tuple(getattr(ep_cfg, "CANONICAL_EN_BY_AR_KEY_PAIRS", ()) or ())
         ep_cue_map = {normalize_ar_cue_key(ar): en for ar, en in ep_pairs}
 
     en_cues = translate_cues_to_english(
@@ -1811,15 +1782,9 @@ def verify_master_export(
                 "true_peak": true_peak if true_peak is not None else MAX_TRUE_PEAK_DBTP,
             }
 
-    v_codec_lower = str(video_stream.get("codec_name") or "").lower() if video_stream is not None else ""
-    eval_profile = (
-        "youtube-8k60-sdr"
-        if resolved_profile == "youtube-8k60" and v_codec_lower == "h264"
-        else resolved_profile
-    )
     _, core_report = _qc_core.evaluate_export_encoding(
         probe_data,
-        profile=eval_profile,
+        profile=resolved_profile,
         loudness_info=loudness_info,
         check_bitrate=False,
         require_level=False,
@@ -1838,21 +1803,15 @@ def verify_master_export(
     if "video_fps" in core_checks:
         checks["frame_rate"] = core_checks["video_fps"]
     color_ok = bool(
-        core_checks.get("color_bt2100_3", core_checks.get("color_bt709", {})).get("ok", True)
+        core_checks.get("color_bt709", {}).get("ok", True)
         and core_checks.get("color_range", {}).get("ok", True)
     )
     v_color_range = str(video_stream.get("color_range") or "").lower() if video_stream is not None else ""
-    if "color_bt709" not in checks:
-        base_color = dict(core_checks.get("color_bt2100_3") or {})
-        base_color["ok"] = color_ok
-        base_color["color_range"] = v_color_range
-        checks["color_bt709"] = base_color
-    else:
-        checks["color_bt709"] = {
-            **dict(checks["color_bt709"]),
-            "ok": bool(checks["color_bt709"].get("ok", True)) and color_ok,
-            "color_range": v_color_range,
-        }
+    checks["color_bt709"] = {
+        **dict(checks.get("color_bt709") or {}),
+        "ok": bool((checks.get("color_bt709") or {}).get("ok", True)) and color_ok,
+        "color_range": v_color_range,
+    }
     if "audio_stream" in core_checks:
         sr_actual = (core_checks["audio_stream"].get("actual") or {}).get("sample_rate") if isinstance(core_checks["audio_stream"].get("actual"), dict) else None
         checks["audio_sample_rate"] = {"actual_hz": sr_actual or 0, "expected_hz": REQUIRED_AUDIO_SAMPLE_RATE, "ok": sr_actual == REQUIRED_AUDIO_SAMPLE_RATE}
@@ -1868,14 +1827,35 @@ def verify_master_export(
             fixes.append("Normalize audio to -14.0 LUFS (`loudnorm=I=-14:TP=-1:LRA=11`).")
         elif v_msg.startswith("audio_stream"):
             fixes.append("Mux the 48 kHz AAC-LC mastered audio track (`-ar 48000`) into the container.")
-        elif v_msg.startswith("color_bt2100_3"):
-            fixes.append("Pass `-colorspace bt2020nc -color_primaries bt2020 -color_trc smpte2084 -color_range tv`.")
         elif v_msg.startswith("color_bt709"):
             fixes.append("Pass `-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv`.")
         else:
             fixes.append(f"Re-encode master to match canonical {resolved_profile} specification.")
 
     return {"passed": not errors, "profile": resolved_profile, "video_path": str(path), "checks": checks, "errors": errors, "actionable_fixes": fixes}
+
+
+def _validate_cadence_profile_bufsize(profiles: Mapping[str, object]) -> list[str]:
+    """Verify every declared cadence export profile bufsize matches EXPORT_PROFILES."""
+    errors: list[str] = []
+    for prof_key, prof in profiles.items():
+        if prof_key not in EXPORT_PROFILES or not isinstance(prof, Mapping):
+            continue
+        expected_buf = str(EXPORT_PROFILES[prof_key].get("bufsize") or "").strip().upper()
+        if not expected_buf:
+            continue
+        actual_raw = prof.get("bufsize")
+        actual_buf = str(actual_raw).strip().upper() if actual_raw is not None else ""
+        if not actual_buf:
+            errors.append(
+                f"Export profile {prof_key!r} missing 'bufsize' (expected {expected_buf!r} per EXPORT_PROFILES)."
+            )
+        elif actual_buf != expected_buf:
+            errors.append(
+                f"Export profile {prof_key!r} bufsize mismatch: got {actual_raw!r}, "
+                f"expected {expected_buf!r} per EXPORT_PROFILES."
+            )
+    return errors
 
 
 def _scan_forbidden_strings(text: str, source_label: str) -> list[str]:
@@ -1886,14 +1866,7 @@ def _scan_forbidden_strings(text: str, source_label: str) -> list[str]:
         if pat.search(text):
             errors.append(f"{source_label} contains a banned scale disclaimer phrase.")
             break
-    m_char = _NON_STANDARD_AR_CHARS_RE.search(text)
-    if m_char:
-        errors.append(f"{source_label} contains forbidden non-standard Arabic letter {m_char.group(0)!r}.")
-    if _FORBIDDEN_LONG_MINISTRY_TITLE in text:
-        errors.append(f"{source_label} contains forbidden legacy ministry title {_FORBIDDEN_LONG_MINISTRY_TITLE!r}.")
-    m_doom = _DOOM_CLICKBAIT_RE.search(text)
-    if m_doom:
-        errors.append(f"{source_label} contains forbidden doom/clickbait phrase {m_doom.group(0)!r}.")
+    errors.extend(_qc_core.scan_editorial_policy_text(text, location=source_label))
     return errors
 
 
@@ -1933,6 +1906,9 @@ def validate_kit(
                 errors.append("Long-form timezone must be 'Asia/Baghdad'.")
             if "vertical_shorts" in pub:
                 errors.append("vertical_shorts must not be present; workspace targets main 16:9 video only.")
+            lf_profiles = lf.get("export_profiles")
+            if isinstance(lf_profiles, Mapping):
+                errors.extend(_validate_cadence_profile_bufsize(lf_profiles))
 
             yt_chk = cadence.get("private_upload_8k60_checklist") or {}
             if not isinstance(yt_chk, dict) or not yt_chk:
@@ -2038,7 +2014,7 @@ def build_cli() -> argparse.ArgumentParser:
         metavar="VIDEO_PATH",
         help=(
             "Verify canonical 16:9 pre-upload master compliance via ffprobe "
-            "(YouTube 8K60 H.265 Main 10 ITU-R BT.2100-3 PQ HDR or Facebook 1080p60 H.264 BT.709 SDR)."
+            "(YouTube 8K60 H.265 Main ITU-R BT.709 SDR or Facebook 1080p60 H.264 BT.709 SDR)."
         ),
     )
     parser.add_argument(

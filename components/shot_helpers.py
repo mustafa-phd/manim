@@ -29,9 +29,7 @@ from manim import (
     Dot,
     Group,
     GrowFromCenter,
-    Indicate,
     LaggedStart,
-    LaggedStartMap,
     MarkupText,
     Rotate,
     RoundedRectangle,
@@ -79,7 +77,7 @@ from components.plates import (
     PLATE_CACHE_VER as VER,
     ChapterPlateEngine as ChapterPlateEngine,
 )
-from components.tokens import C, EASE, enforce_typography_hierarchy, ensure_contrast
+from components.tokens import C, EASE, ensure_contrast
 
 REAL_ROOT = REPO_ROOT / "assets" / "real"
 W, H = DEFAULT_W, DEFAULT_H
@@ -182,27 +180,6 @@ def chair(width: float = 0.8, color: str = TEAL, plate_text: str | None = None, 
         fit(lab, max(0.35, safe_w * 0.72)).move_to(plate_mob.get_center())
         mob.add(plate_mob, lab)
     return mob
-
-
-def pulse(*nodes, scale_factor: float = 1.25, color: str = GOLD, lag_ratio: float = 0.25):
-    """Native Manim CE 0.22 staggered emphasis pulse using `LaggedStartMap(Indicate, ...)`."""
-    def go(scene):
-        items = [n[0] if getattr(n, "submobjects", None) else n for n in nodes if n is not None]
-        if not items:
-            return
-        targets = Group(*items)
-        scene.play(
-            LaggedStartMap(
-                Indicate,
-                targets,
-                scale_factor=scale_factor,
-                color=color,
-                lag_ratio=lag_ratio,
-                run_time=max(0.55, 0.35 * len(items)),
-            ),
-            rate_func=EASE.expressive,
-        )
-    return go
 
 
 # ---------------------------------------------------------------------------
@@ -442,6 +419,107 @@ def _apply_fg_motion_specs(scene, fg_motion) -> list:
     return spawned
 
 
+def _is_excluded_default_motion_target(mob, *, excluded_ids: set[int]) -> bool:
+    """Return True if `mob` must never receive automatic default foreground motion."""
+    if mob is None or id(mob) in excluded_ids:
+        return True
+    for m in mob.get_family():
+        if id(m) in excluded_ids or getattr(m, "_is_brand_logo", False):
+            return True
+    w = float(getattr(mob, "width", 0.0) or 0.0)
+    h = float(getattr(mob, "height", 0.0) or 0.0)
+    if w <= 0.05 and h <= 0.05:
+        return True
+    # Exclude full-screen background plates and full-canvas structural frames
+    if (w >= 11.5 and h >= 6.0) or w >= 10.5 or h >= 5.8:
+        return True
+    # Exclude thin structural dividers, hairlines, and accent rules
+    min_dim = min(w, h)
+    max_dim = max(w, h)
+    if min_dim <= 0.12 and (max_dim / max(min_dim, 1e-4)) >= 5.0:
+        return True
+    return False
+
+
+def _discover_default_fg_motion_targets(
+    scene,
+    candidates,
+    *,
+    plate_mob=None,
+    head=None,
+    max_targets: int = 3,
+) -> list:
+    """Discover safe concrete non-text foreground graphic objects for automatic subtle motion.
+
+    Strictly excludes:
+    - Any mobject containing 2D Arabic text (`_contains_arabic_text`)
+    - Full-screen background plates (`plate_mob` and its family)
+    - Persistent top-left brand logos (`_is_brand_logo` / `scene._logo_mob`)
+    - Thin structural dividers/rules and full-canvas frames
+    """
+    excluded_ids: set[int] = set()
+    for excl in (plate_mob, head, getattr(scene, "_logo_mob", None), getattr(scene, "_active_plate", None)):
+        if excl is not None:
+            for m in excl.get_family():
+                excluded_ids.add(id(m))
+
+    found: list = []
+    seen: set[int] = set()
+
+    def _visit(mob, depth: int = 0) -> None:
+        if len(found) >= max_targets or mob is None or id(mob) in seen or id(mob) in excluded_ids:
+            return
+        if getattr(mob, "updaters", None):
+            return
+        if (
+            isinstance(mob, (Text, MarkupText))
+            or getattr(mob, "_is_ar_multiline", False)
+            or getattr(mob, "_is_brand_logo", False)
+        ):
+            return
+        if _contains_arabic_text(mob):
+            if depth < 3 and getattr(mob, "submobjects", None):
+                for child in mob.submobjects:
+                    _visit(child, depth + 1)
+                    if len(found) >= max_targets:
+                        return
+            return
+        if _is_excluded_default_motion_target(mob, excluded_ids=excluded_ids):
+            if depth < 2 and getattr(mob, "submobjects", None):
+                for child in mob.submobjects:
+                    _visit(child, depth + 1)
+                    if len(found) >= max_targets:
+                        return
+            return
+        seen.add(id(mob))
+        found.append(mob)
+
+    for cand in candidates or ():
+        _visit(cand, 0)
+        if len(found) >= max_targets:
+            break
+    return found
+
+
+def _attach_fg_motion_or_default(
+    scene,
+    fg_motion,
+    candidates,
+    *,
+    plate_mob=None,
+    head=None,
+) -> list:
+    """Attach explicit `fg_motion` if given, else automatically attach subtle motion to safe non-text targets."""
+    if not getattr(scene, "animate_mode", False):
+        return []
+    if fg_motion is not None:
+        return _apply_fg_motion_specs(scene, fg_motion)
+    targets = _discover_default_fg_motion_targets(scene, candidates, plate_mob=plate_mob, head=head)
+    for idx, target in enumerate(targets):
+        attach_fg_float(scene, target, amp=0.03, freq=1.35, phase=idx * 0.9)
+    return []
+
+
 # ---------------------------------------------------------------------------
 # Unified Scene Choreographers (Continuous Kinetic Motion, Explicit EASE,
 # WORD_CUES Lock, Zero Static Hold > 4.0s, Zero FadeOut on Arabic Text)
@@ -677,7 +755,17 @@ def _play_cine_step(scene, mob, kind: str) -> None:
         scene.play(pop_in(mob, shift=UP * 0.3), run_time=0.6, rate_func=EASE.enter)
 
 
-def _cine_show(scene, shot_id: str, plate_mob, head, steps: list, *, lock_hud: bool = False, fg_motion=None):
+def _cine_show(
+    scene,
+    shot_id: str,
+    plate_mob,
+    head,
+    steps: list,
+    *,
+    lock_hud: bool = False,
+    fg_motion=None,
+    hold: float = 0.85,
+):
     """Internal word-cued strategy for Chapters 2-4 (dispatched by `cine(mode="show")`)."""
     scene.camera.background_color = C.BG
     logo = header()
@@ -689,33 +777,65 @@ def _cine_show(scene, shot_id: str, plate_mob, head, steps: list, *, lock_hud: b
         return
     ensure_logo(scene)
     cue_times = getattr(scene, "cue_times", None) or {}
+    consumed_local: set = set()
+
+    def _lookup_cue_time(cue):
+        if (shot_id, cue) in cue_times:
+            return (shot_id, cue), float(cue_times[(shot_id, cue)])
+        key_str = f"{shot_id}:{cue}"
+        if key_str in cue_times:
+            return key_str, float(cue_times[key_str])
+        return None, None
 
     def wait_cue(cue):
-        t = cue_times.get((shot_id, cue), cue_times.get(f"{shot_id}:{cue}"))
+        ck, t = _lookup_cue_time(cue)
+        if ck is not None:
+            consumed_local.add(ck)
         if t is not None and t > _scene_now(scene):
             _kinetic_wait_until(scene, plate_mob, t, cue_key=f"{shot_id}:{cue}")
+        return ck
 
     crossfade_plate(scene, plate_mob, run_time=0.7)
     plate_mob.add_updater(lambda m, dt: m.scale(1 + 0.006 * dt))
     if head is not None:
-        wait_cue(steps[0][0] if steps else shot_id)
-        scene.play(write_rtl(head), run_time=0.8, rate_func=EASE.enter)
+        head_cue_arg = steps[0][0] if steps else shot_id
+        head_ck = wait_cue(head_cue_arg)
+        head_rt = _cue_run_time(scene, head_ck, default=0.8, cap=1.1, minimum=0.35)
+        head_ts = cue_word_timestamps(scene, head, head_ck, head_rt)
+        reveal_text(scene, head, run_time=head_rt, plate_mob=plate_mob, word_timestamps=head_ts)
     for cue, mob, kind in steps:
         if mob is None or kind == "none":
             continue
         wait_cue(cue)
         _play_cine_step(scene, mob, kind)
-    spawned = _apply_fg_motion_specs(scene, fg_motion)
+    plate_mob.clear_updaters()
+    spawned = _attach_fg_motion_or_default(scene, fg_motion, mobs, plate_mob=plate_mob, head=head)
     if spawned:
         mobs = [*mobs, *spawned]
-    plate_mob.clear_updaters()
+    # Wait through any remaining unconsumed cues belonging to this shot_id while fg_motion runs
+    if shot_id and cue_times:
+        prefix = f"{shot_id}:"
+        remaining = []
+        for k, v in cue_times.items():
+            if k in consumed_local:
+                continue
+            if (isinstance(k, tuple) and len(k) >= 1 and k[0] == shot_id) or (
+                isinstance(k, str) and k.startswith(prefix)
+            ):
+                remaining.append((k, float(v)))
+        remaining.sort(key=lambda kv: kv[1])
+        for ck, ct in remaining:
+            if ct > _scene_now(scene):
+                _kinetic_wait_until(scene, plate_mob, ct, cue_key=str(ck))
+            consumed_local.add(ck)
+    kinetic_hold(scene, plate_mob, hold)
     clear_fg_motion(scene, *mobs)
     store_shot(scene, Group(plate_mob, *([head] if head is not None else []), *mobs))
     if lock_hud:
         lock_2d_hud(scene, plate_mob, head)
 
 
-def _cine_cued(scene, plate_mob, items: list, *, motion=None, motion_cue: str | None = None):
+def _cine_cued(scene, plate_mob, items: list, *, motion=None, motion_cue: str | None = None, fg_motion=None):
     """Internal word-cued strategy for Chapters 5-7 (dispatched by `cine(mode="cued")`)."""
     scene.camera.background_color = C.BG
     logo = header()
@@ -791,6 +911,9 @@ def _cine_cued(scene, plate_mob, items: list, *, motion=None, motion_cue: str | 
             _kinetic_wait_until(scene, plate_mob, float(cue_times[motion_cue]), cue_key=motion_cue)
         with _keep_plate_drifting(plate_mob):
             motion(scene)
+    spawned = _attach_fg_motion_or_default(scene, fg_motion, mobs, plate_mob=plate_mob)
+    if spawned:
+        mobs = [*mobs, *spawned]
     kinetic_hold(scene, plate_mob, 0.9)
     clear_fg_motion(scene, *mobs)
     store_shot(scene, Group(plate_mob, *mobs))
@@ -828,6 +951,7 @@ def _cine_graph(
     cues=None,
     shot_prefix: str | None = None,
     pre_motion=None,
+    fg_motion=None,
 ):
     """Internal diagram/network strategy for Chapters 8-10 (dispatched by `cine(mode="graph")`)."""
     scene.camera.background_color = C.BG
@@ -848,15 +972,19 @@ def _cine_graph(
         with _keep_plate_drifting(plate_mob):
             pre_motion(scene)
     if head.width > 0.1:
+        head_ck = None
         if cue_idx < len(shot_cues):
             ck, ct = shot_cues[cue_idx]
             _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
             consumed.add(ck)
+            head_ck = ck
             head_rt = min(scene.dur(ck, cap=1.1), 1.1) if hasattr(scene, "dur") else 0.9
             cue_idx += 1
         else:
             head_rt = 0.9
-        reveal_text(scene, head, run_time=max(0.35, head_rt), plate_mob=plate_mob)
+        eff_head_rt = max(0.35, head_rt)
+        head_ts = cue_word_timestamps(scene, head, head_ck, eff_head_rt)
+        reveal_text(scene, head, run_time=eff_head_rt, plate_mob=plate_mob, word_timestamps=head_ts)
     for chunk in chunks:
         if cue_idx < len(shot_cues):
             ck, ct = shot_cues[cue_idx]
@@ -888,14 +1016,18 @@ def _cine_graph(
             cue_idx += 1
         with _keep_plate_drifting(plate_mob):
             motion(scene)
+    all_chunks = list(chunks)
+    spawned = _attach_fg_motion_or_default(scene, fg_motion, all_chunks, plate_mob=plate_mob, head=head)
+    if spawned:
+        all_chunks.extend(spawned)
     while cue_idx < len(shot_cues):
         ck, ct = shot_cues[cue_idx]
         _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
         consumed.add(ck)
         cue_idx += 1
     kinetic_hold(scene, plate_mob, 1.4)
-    clear_fg_motion(scene, *chunks)
-    store_shot(scene, Group(plate_mob, head, *chunks))
+    clear_fg_motion(scene, *all_chunks)
+    store_shot(scene, Group(plate_mob, head, *all_chunks))
 
 
 def _cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
@@ -938,15 +1070,19 @@ def _cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
     transition_plate(scene, plate_mob, run_time=0.55)
     if head.width > 0.1:
         scene.play(plate_mob.animate.scale(1 / 1.07), run_time=0.5, rate_func=EASE.standard)
+        head_ck = None
         if cue_idx < len(shot_cues):
             ck, ct = shot_cues[cue_idx]
             _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
             consumed.add(ck)
+            head_ck = ck
             head_rt = min(scene.dur(ck, cap=1.2), 1.2) if hasattr(scene, "dur") else 1.1
             cue_idx += 1
         else:
             head_rt = 1.1
-        reveal_text(scene, head, run_time=max(0.35, head_rt), plate_mob=plate_mob)
+        eff_head_rt = max(0.35, head_rt)
+        head_ts = cue_word_timestamps(scene, head, head_ck, eff_head_rt)
+        reveal_text(scene, head, run_time=eff_head_rt, plate_mob=plate_mob, word_timestamps=head_ts)
     on_screen = [plate_mob, head]
     for step in steps:
         mob, kind = step[0], step[1]
@@ -965,7 +1101,9 @@ def _cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
 
         mob.set_z_index(10)
         if kind == "write":
-            reveal_text(scene, mob, run_time=_cue_run_time(scene, step_cue, 0.8), plate_mob=plate_mob)
+            step_rt = _cue_run_time(scene, step_cue, 0.8)
+            step_ts = cue_word_timestamps(scene, mob, step_cue, step_rt)
+            reveal_text(scene, mob, run_time=step_rt, plate_mob=plate_mob, word_timestamps=step_ts)
         else:
             step_rt = _cue_run_time(
                 scene,
@@ -992,7 +1130,8 @@ def _cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
             else:
                 scene.play(pop_in(mob), drift_anim, run_time=step_rt, rate_func=EASE.enter)
         on_screen.append(mob)
-    spawned = _apply_fg_motion_specs(scene, fg_motion)
+    fg_candidates = [m for m in on_screen if m is not plate_mob and m is not head]
+    spawned = _attach_fg_motion_or_default(scene, fg_motion, fg_candidates, plate_mob=plate_mob, head=head)
     if spawned:
         on_screen.extend(spawned)
     while cue_idx < len(shot_cues):
@@ -1034,6 +1173,7 @@ def _cine_custom(
     end_cue: str | None = None,
     animate_fn=None,
     hud_mobs=None,
+    fg_motion=None,
 ):
     """Internal custom-choreography strategy for Chapter 01 opening shots."""
     scene.camera.background_color = C.BG
@@ -1062,11 +1202,20 @@ def _cine_custom(
         with _keep_plate_drifting(plate_mob):
             animate_fn(scene, placed_head)
 
+    all_chunks = list(chunks)
+    spawned = _attach_fg_motion_or_default(scene, fg_motion, all_chunks, plate_mob=plate_mob, head=placed_head)
+    if spawned:
+        all_chunks.extend(spawned)
+
     if end_cue is not None:
         lock_2d_hud(scene, plate_mob, placed_head, *(hud_mobs or ()))
         kb_wait(scene, plate_mob, end_cue)
-        clear_fg_motion(scene, *chunks)
-        store_shot(scene, Group(plate_mob, placed_head, *chunks))
+        clear_fg_motion(scene, *all_chunks)
+        store_shot(scene, Group(plate_mob, placed_head, *all_chunks))
+    else:
+        kinetic_hold(scene, plate_mob, 0.85)
+        clear_fg_motion(scene, *all_chunks)
+        store_shot(scene, Group(plate_mob, placed_head, *all_chunks))
 
 
 # Backwards-compatible variable aliases (single canonical implementation behind `cine()`).
@@ -1220,7 +1369,17 @@ def cine(scene, plate_mob, head_or_items, chunks_or_steps=None, *, mode: str = "
         shot_id = kw.pop("shot_id", "")
         lock_hud = kw.pop("lock_hud", True)
         fg_motion = kw.pop("fg_motion", None)
-        _cine_show(scene, shot_id, plate_mob, head_or_items, chunks_or_steps or [], lock_hud=lock_hud, fg_motion=fg_motion)
+        hold = kw.pop("hold", 0.85)
+        _cine_show(
+            scene,
+            shot_id,
+            plate_mob,
+            head_or_items,
+            chunks_or_steps or [],
+            lock_hud=lock_hud,
+            fg_motion=fg_motion,
+            hold=hold,
+        )
     elif resolved == "cued":
         _cine_cued(scene, plate_mob, head_or_items, **kw)
         lock_2d_hud(scene, plate_mob)
@@ -1362,72 +1521,6 @@ def play_rehook_beat(
     return badge
 
 
-def mobile_portrait_card(
-    person_key: str,
-    name: str,
-    role: str | None = None,
-    *,
-    width: float = 2.20,
-    height: float = 3.30,
-    border: str = GOLD,
-    border_width: int = 10,
-    focus: tuple[float, float] = (0.5, 0.22),
-    caption_width: float | None = None,
-    name_size: int = 44,
-    role_size: int = 38,
-):
-    """Bordered person portrait with prominent 2:3 framing and Primary > Secondary Arabic caption.
-
-    Enforces `name_size > role_size` (primary speaker name visibly larger than secondary role)
-    while keeping the name on 1 line and optional role on 1-2 tight lines inside mobile bounds.
-    """
-    from components.badges import fit_arabic_text
-    from components.realmedia import framed_portrait
-
-    eff_name_pt, eff_role_pt = enforce_typography_hierarchy(name_size, role_size, min_step=6)
-    bw = max(8, int(border_width))
-    portrait = framed_portrait(
-        person_key,
-        width=float(width),
-        height=float(height),
-        border=border,
-        border_width=bw,
-        focus=focus,
-    )
-    cap_w = float(caption_width) if caption_width is not None else max(3.4, float(width) + 1.20)
-    name_mob = fit_arabic_text(
-        str(name),
-        max_width=cap_w,
-        size=eff_name_pt,
-        color=C.CREAM,
-        bg=C.BG,
-        max_lines=1,
-        aligned_edge=RIGHT,
-    )
-    cap_parts = [name_mob]
-    role_mob = None
-    if role:
-        role_mob = fit_arabic_text(
-            str(role),
-            max_width=cap_w,
-            size=eff_role_pt,
-            color=C.TEXT_SOFT,
-            bg=C.BG,
-            max_lines=2,
-            aligned_edge=RIGHT,
-        )
-        cap_parts.append(role_mob)
-    caption = VGroup(*cap_parts).arrange(DOWN, buff=0.08, aligned_edge=RIGHT)
-    caption.next_to(portrait, DOWN, buff=0.14)
-    caption.align_to(portrait, RIGHT)
-    card = Group(portrait, caption)
-    card.portrait = portrait
-    card.caption = caption
-    card.name_mob = name_mob
-    card.role_mob = role_mob
-    return card
-
-
 def cine_linear_hud(scene, plate_mob, head, steps: list, **kwargs):
     """Linear kinetic shot runner with guaranteed persistent top-left logo z-index registration."""
     if getattr(scene, "animate_mode", False):
@@ -1471,9 +1564,9 @@ __all__ = [
     "ChapterPlateEngine",
     "shot_big", "shot_bignum",
     "container", "chair",
-    "pulse", "_pulse_seq", "_hdr_kw",
+    "_pulse_seq", "_hdr_kw",
     "attach_fg_float", "attach_fg_flow_packets", "attach_fg_orbit", "attach_fg_pulse", "clear_fg_motion",
-    "mobile_portrait_card", "speaker_portrait_split",
+    "speaker_portrait_split",
     "MAX_KINETIC_SEGMENT_SEC", "kinetic_hold", "kb_wait",
     "teardown_shot_hud", "lock_2d_hud", "cue_word_timestamps", "cine", "cine_linear_hud", "play_rehook_beat",
     "show_shot", "cine_cued", "cine_graph", "cine_linear",

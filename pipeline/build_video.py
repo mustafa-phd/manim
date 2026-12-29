@@ -668,13 +668,13 @@ def run_preflight(
         apca_pairs = theme_mod.validate_all_apca_pairs()
         checks.append({
             "name": "theme:wcag_palette", "required": True, "ok": True,
-            "detail": f"WCAG 2.2 AA + WCAG 3.0 APCA gate passed ({len(pairs)} WCAG pairs, {len(apca_pairs)} APCA pairs verified)",
+            "detail": f"WCAG 2.2 AA/AAA normative gate passed ({len(pairs)} WCAG pairs verified; {len(apca_pairs)} advisory APCA pairs reported)",
             "fix": "",
         })
     except Exception as exc:
         checks.append({
             "name": "theme:wcag_palette", "required": True, "ok": False, "detail": str(exc),
-            "fix": "Run `python3 -c 'from components.tokens import validate_all_wcag_pairs, validate_all_apca_pairs; validate_all_wcag_pairs(); validate_all_apca_pairs()'` and fix failing contrast tokens",
+            "fix": "Run `python3 -c 'from components.tokens import validate_all_wcag_pairs; validate_all_wcag_pairs()'` and fix failing WCAG 2.2 contrast tokens",
         })
 
     ep_dir = resolve_episode_dir(episode, repo_root=root)
@@ -736,8 +736,13 @@ def ensure_preflight(
 # Audio Alignment Handoff (audio_master -> build_video -> components.sync)
 # ---------------------------------------------------------------------------
 
-def _extract_chapter_word_cues(anim_path: Path) -> list[Any]:
-    """Extract top-level `WORD_CUES` from a chapter driver file without importing Manim.
+def _extract_chapter_word_cues(
+    anim_path: Path,
+    ch_num: int | None = None,
+    class_name: str | None = None,
+) -> list[Any]:
+    """Extract chapter word cues (`CH{ch_num:02d}_WORD_CUES` or `WORD_CUES`) from a chapter driver
+    file without importing Manim.
 
     Uses `ast.parse` + `ast.literal_eval` so headless alignment (`--align`) works cleanly
     even in sandboxes where Manim is not installed.
@@ -748,29 +753,94 @@ def _extract_chapter_word_cues(anim_path: Path) -> list[Any]:
         tree = ast.parse(anim_path.read_text(encoding="utf-8"), filename=str(anim_path))
     except (OSError, SyntaxError):
         return []
+
+    resolved_ch_num = ch_num
+    if resolved_ch_num is None and class_name:
+        m_cls = re.search(r"(\d+)", str(class_name))
+        if m_cls:
+            resolved_ch_num = int(m_cls.group(1))
+    if resolved_ch_num is None:
+        m_stem = re.search(r"(\d+)", anim_path.stem)
+        if m_stem:
+            resolved_ch_num = int(m_stem.group(1))
+
+    candidate_names: list[str] = []
+    if resolved_ch_num is not None:
+        candidate_names.append(f"CH{int(resolved_ch_num):02d}_WORD_CUES")
+    candidate_names.append("WORD_CUES")
+
+    assignments: dict[str, ast.AST] = {}
     for node in tree.body:
-        target_name = None
-        value_node = None
         if isinstance(node, ast.Assign):
             for tgt in node.targets:
-                if isinstance(tgt, ast.Name) and tgt.id == "WORD_CUES":
-                    target_name = tgt.id
-                    value_node = node.value
-                    break
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == "WORD_CUES":
-            target_name = node.target.id
-            value_node = node.value
-        if target_name == "WORD_CUES" and value_node is not None:
+                if isinstance(tgt, ast.Name) and tgt.id in candidate_names:
+                    assignments[tgt.id] = node.value
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            if node.target.id in candidate_names and node.value is not None:
+                assignments[node.target.id] = node.value
+
+    for name in candidate_names:
+        value_node = assignments.get(name)
+        if value_node is not None:
             try:
                 val = ast.literal_eval(value_node)
                 return list(val) if isinstance(val, (list, tuple)) else []
             except (ValueError, SyntaxError):
-                break
+                continue
+
     try:
         mod = importlib.import_module(f"chapters.{anim_path.stem}")
-        return list(getattr(mod, "WORD_CUES", ()))
+        for name in candidate_names:
+            val = getattr(mod, name, None)
+            if isinstance(val, (list, tuple)):
+                return list(val)
     except Exception:
         return []
+    return []
+
+
+def _derive_chapter_spans_from_segments(
+    ep_dir: Path,
+    words: list[dict[str, Any]],
+) -> dict[str, tuple[float, float]] | None:
+    """Derive monotonic global `(t_start, t_end)` chapter spans from `script_segments.json` word counts."""
+    seg_path = ep_dir / "script_segments.json"
+    if not seg_path.is_file() or not words:
+        return None
+    try:
+        seg_data = json.loads(seg_path.read_text(encoding="utf-8"))
+        segments = seg_data.get("segments") or []
+    except (OSError, json.JSONDecodeError):
+        return None
+
+    ch_word_counts: dict[int, int] = {}
+    for seg in segments:
+        if not isinstance(seg, dict) or seg.get("kind") != "narration":
+            continue
+        ch = seg.get("chapter")
+        if ch is None:
+            continue
+        ch_int = int(ch)
+        toks = [t for t in str(seg.get("ar") or "").split() if t.strip("،.؛:؟!«»()[]—-")]
+        ch_word_counts[ch_int] = ch_word_counts.get(ch_int, 0) + len(toks)
+    if not ch_word_counts:
+        return None
+
+    total_seg_words = sum(ch_word_counts.values())
+    if total_seg_words <= 0:
+        return None
+    n_words = len(words)
+    spans: dict[str, tuple[float, float]] = {}
+    cum_seg = 0
+    for ch_int in sorted(ch_word_counts):
+        cnt = ch_word_counts[ch_int]
+        idx_lo = min(n_words - 1, int(round((cum_seg / total_seg_words) * n_words)))
+        cum_seg += cnt
+        idx_hi = min(n_words - 1, max(idx_lo, int(round((cum_seg / total_seg_words) * n_words)) - 1))
+        t_lo = float(words[idx_lo].get("start", 0.0))
+        t_hi = float(words[idx_hi].get("end", words[idx_hi].get("start", t_lo)))
+        spans[f"ch{ch_int:02d}"] = (round(t_lo, 4), round(max(t_lo, t_hi), 4))
+    return spans
 
 
 def build_chapter_alignment_manifest(
@@ -785,7 +855,11 @@ def build_chapter_alignment_manifest(
     """Align voiceover word timestamps to the episode script AND generate verified
     per-chapter ASR cue JSONs (`cues-chXX-asr.json`) plus unified `alignment-manifest.json`
     for deterministic frame-locked handoff into `SyncedChapterScene` (headless, no Manim required)."""
-    from components.cues import align_chapters_word_cues, compute_chapter_crossfade_schedule
+    from components.cues import (
+        align_chapters_word_cues,
+        compute_chapter_crossfade_schedule,
+        summarize_alignment_matches,
+    )
 
     root = Path(repo_root)
     ep_dir = resolve_episode_dir(episode, repo_root=root)
@@ -804,15 +878,25 @@ def build_chapter_alignment_manifest(
     words = audio_master.align_mod.load_words(words_path)
 
     chapter_word_cues: dict[str, list] = {}
-    for ch_num, anim_fname, _cls_name, _title in ep_chapters:
+    for ch_num, anim_fname, cls_name, _title in ep_chapters:
         ch_id = f"ch{ch_num:02d}"
         anim_path = Path(anim_fname)
         if not anim_path.is_absolute():
             anim_path = root / anim_path
-        chapter_word_cues[ch_id] = _extract_chapter_word_cues(anim_path)
+        chapter_word_cues[ch_id] = _extract_chapter_word_cues(
+            anim_path,
+            ch_num=ch_num,
+            class_name=cls_name,
+        )
 
-    # Monotonic cross-chapter alignment cursor: repeated Arabic words never jump backward
-    chapters_payload = align_chapters_word_cues(chapter_word_cues, words)
+    # Monotonic cross-chapter alignment cursor bounded by segment-derived chapter spans
+    seg_spans = _derive_chapter_spans_from_segments(ep_dir, words)
+    chapters_payload = align_chapters_word_cues(
+        chapter_word_cues,
+        words,
+        chapter_spans=seg_spans,
+    )
+    match_summary = summarize_alignment_matches(chapters_payload)
     chapter_durations: dict[str, float] = {}
     ordered_ids = list(chapters_payload.keys())
     total_audio_dur = float(ledger.get("audio_duration") or 0.0)
@@ -850,6 +934,7 @@ def build_chapter_alignment_manifest(
         "source_words": str(Path(words_path).resolve()),
         "audio_duration": ledger["audio_duration"],
         "monotonic_cross_chapter": True,
+        "match_summary": match_summary,
         "chapters": chapters_payload,
         "chapter_timings": chapter_timings,
     }
@@ -895,11 +980,11 @@ def _plate_resolution_for_mode(mode: str, *, profile: str | None = None) -> str:
     """
     m = str(mode or "preview").strip().lower()
     p = str(profile or "").strip().lower()
-    if m in ("8k", "8k60", "youtube-8k60", "youtube-8k60-hdr", "youtube-8k60-vvc", "youtube-8k60-sdr", "youtube-8k", "youtube", "master-8k"):
+    if m in ("8k", "8k60", "youtube-8k60", "youtube-8k60-vvc", "youtube-8k", "youtube", "master-8k"):
         return "8k"
     if p in ("facebook-1080p60", "facebook-1080p", "facebook", "fb"):
         return "1080p"
-    if p in ("youtube-8k60", "youtube-8k60-hdr", "youtube-8k60-vvc", "youtube-8k60-sdr", "youtube-8k", "youtube-8k-vvc", "youtube-8k-sdr", "youtube", "youtube-hdr", "youtube-hevc", "youtube-h265", "youtube-vvc", "youtube-sdr", "8k", "8k-vvc", "8k-sdr", "vvc-hdr", "h266"):
+    if p in ("youtube-8k60", "youtube-8k60-vvc", "youtube-8k", "youtube-8k-vvc", "youtube", "youtube-hevc", "youtube-h265", "youtube-vvc", "8k", "8k-vvc", "h266"):
         return "8k"
     if m in ("master", "4k", "4k60", "2160p", "master-4k"):
         return "4k"
@@ -908,81 +993,6 @@ def _plate_resolution_for_mode(mode: str, *, profile: str | None = None) -> str:
     if m in ("draft", "480p"):
         return "480p"
     return "720p"
-
-
-def resolve_aces2_color_transform(
-    *,
-    target: str = "hdr_pq",
-    ocio_config: str | Path | None = None,
-    aces2_lut_path: str | Path | None = None,
-) -> dict[str, Any]:
-    """Resolve optional baked ACES 2.0 `.cube` LUT (`lut3d=file='...':interp=tetrahedral`)
-    or accurately labeled `ITU-R BT.2100-3 zscale` / BT.709 SDR tone-mapping when no ACES 2.0 LUT is supplied."""
-    tgt = str(target or "hdr_pq").strip().lower()
-    if tgt not in {"hdr_pq", "hdr_hlg", "sdr_bt709"}:
-        raise ValueError(f"Unsupported ACES 2.0 color target {target!r}; expected hdr_pq, hdr_hlg, or sdr_bt709")
-
-    lut_file = Path(aces2_lut_path) if aces2_lut_path is not None else None
-    if lut_file is not None and lut_file.is_file():
-        esc_lut = audio_master.escape_ffmpeg_filter_path(lut_file)
-        return {
-            "standard": audio_master.ACES_2_0_STANDARD,
-            "drt": audio_master.ACES_2_0_DRT,
-            "active_transform": f"{audio_master.ACES_2_0_STANDARD} (.cube 3D LUT)",
-            "is_aces2_active": True,
-            "target": tgt,
-            "backend": "lut3d_aces2",
-            "fallback_used": False,
-            "lut_path": str(lut_file),
-            "ffmpeg_filter": f"lut3d=file='{esc_lut}':interp=tetrahedral",
-            "reason": "Baked ACES 2.0 Output Transform .cube 3D LUT active via lut3d tetrahedral interpolation",
-        }
-
-    cfg_path = Path(ocio_config) if ocio_config is not None else None
-    ocio_available = False
-    try:
-        import importlib.util
-        ocio_available = importlib.util.find_spec("PyOpenColorIO") is not None
-    except Exception:
-        ocio_available = False
-
-    if ocio_available and cfg_path is not None and cfg_path.is_file():
-        return {
-            "standard": audio_master.ACES_2_0_STANDARD,
-            "drt": audio_master.ACES_2_0_DRT,
-            "active_transform": f"{audio_master.ACES_2_0_STANDARD} (OpenColorIO)",
-            "is_aces2_active": True,
-            "target": tgt,
-            "backend": "ocio_aces2",
-            "fallback_used": False,
-            "ocio_config": str(cfg_path),
-            "ffmpeg_filter": None,
-            "reason": "OpenColorIO ACES 2.0 Output Transform config active",
-        }
-
-    if tgt == "sdr_bt709":
-        fb_filter = audio_master._build_hdr_to_bt709_tonemap_filter(
-            width=1920, height=1080, fps=60, pix_fmt="yuv420p",
-            input_color_space="bt2020nc", input_color_primaries="bt2020",
-            input_color_transfer="smpte2084", input_color_range="tv",
-        )
-    else:
-        trc = "arib-std-b67" if tgt == "hdr_hlg" else "smpte2084"
-        fb_filter = audio_master._build_bt2100_3_zscale_filter(
-            width=7680, height=4320, fps=60, pix_fmt="yuv420p10le", target_trc=trc,
-        )
-    return {
-        "standard": audio_master.ACES_2_0_STANDARD,
-        "drt": audio_master.ACES_2_0_DRT,
-        "active_transform": "ITU-R BT.2100-3 zscale",
-        "is_aces2_active": False,
-        "target": tgt,
-        "backend": "zscale_bt2100_3",
-        "fallback_used": True,
-        "ocio_available": ocio_available,
-        "ffmpeg_filter": fb_filter,
-        "reason": "No baked ACES 2.0 .cube LUT supplied; using ITU-R BT.2100-3 zscale (FFmpeg zscale does not implement ACES 2.0)",
-    }
 
 
 def _manim_quality_spec(mode: str) -> tuple[str, int]:
@@ -3055,18 +3065,12 @@ def _build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--music", help="Optional music bed for --finalize or --dubbing-stems/--export-stems (auto-ducked under voice).")
     parser.add_argument("--timeline", help="Optional SFX timeline JSON for --finalize or --dubbing-stems/--export-stems.")
     parser.add_argument("--standard", choices=["youtube", "ebu", "atsc"], default="youtube", help="Loudness target.")
-    parser.add_argument("--codec", choices=["h264", "hevc", "prores"], default="h264", help="Master codec (h264 BT.709 SDR, hevc H.265 Main 10 BT.2100-3 HDR, or prores 422 HQ mezzanine).")
+    parser.add_argument("--codec", choices=["h264", "hevc", "prores"], default="h264", help="Master codec (h264 BT.709 SDR, hevc H.265 Main BT.709 SDR, or prores 422 HQ mezzanine).")
     parser.add_argument(
         "--profile",
         choices=(*audio_master.EXPORT_PROFILES.keys(), *audio_master.EXPORT_PROFILE_ALIASES.keys()),
         default=None,
-        help="Canonical main 16:9 export profile (youtube-8k60 [BT.2100-3 HDR], youtube-8k60-sdr [BT.709 SDR], or facebook-1080p60 [BT.709 SDR]).",
-    )
-    parser.add_argument(
-        "--hdr-transfer",
-        choices=["pq", "hlg", "smpte2084", "arib-std-b67"],
-        default=None,
-        help="ITU-R BT.2100-3 HDR transfer function for HDR profiles (pq/smpte2084 default or hlg/arib-std-b67).",
+        help="Canonical main 16:9 SDR ITU-R BT.709 export profile (youtube-8k60 [HEVC Main] or facebook-1080p60 [H.264 High@L4.2]).",
     )
     parser.add_argument("--two-pass", action="store_true", help="Enable true 2-pass Constrained VBR encoding for --profile exports.")
     parser.add_argument(
@@ -3234,9 +3238,8 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
             plan["render_commands"] = smoke_cmds
 
     if args.profile:
-        hdr_transfer = getattr(args, "hdr_transfer", None)
         try:
-            profile_spec = audio_master.get_export_profile(args.profile, hdr_transfer=hdr_transfer)
+            profile_spec = audio_master.get_export_profile(args.profile)
         except ValueError as exc:
             parser.error(str(exc))
         if (args.master or args.render_8k) and not args.video:
@@ -3254,18 +3257,17 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
         planned_out = Path(args.out) if args.out else (ctx["ep_dist_dir"] / str(profile_spec["default_filename"]))
         plan.update({"export_profile": profile_spec, "export_source": str(planned_src), "export_out": str(planned_out)})
         if args.two_pass:
-            pass_stem = "x265_2pass" if bool(profile_spec.get("hdr")) else "x264_2pass"
+            is_x265 = str(profile_spec.get("video_codec") or "").lower() == "libx265"
+            pass_stem = "x265_2pass" if is_x265 else "x264_2pass"
             p1, p2 = audio_master.build_export_profile_two_pass_cmds(
                 planned_src, planned_out, args.profile,
                 passlogfile=Path(tempfile.gettempdir()) / f"ffmpeg_2pass_{args.profile}" / pass_stem,
                 audio_path=args.voice,
-                hdr_transfer=hdr_transfer,
             )
             plan["export_cmds"], plan["export_cmd"] = [p1, p2], p2
         else:
             plan["export_cmd"] = audio_master.build_export_profile_cmd(
                 planned_src, planned_out, args.profile, audio_path=args.voice,
-                hdr_transfer=hdr_transfer,
             )
     print(json.dumps(plan, ensure_ascii=False, indent=2))
 
@@ -3544,9 +3546,8 @@ def _handle_finalize_and_stems(args: argparse.Namespace, parser: argparse.Argume
 def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentParser, ctx: dict[str, Any]) -> None:
     if not args.profile:
         return
-    hdr_transfer = getattr(args, "hdr_transfer", None)
     try:
-        profile_spec = audio_master.get_export_profile(args.profile, hdr_transfer=hdr_transfer)
+        profile_spec = audio_master.get_export_profile(args.profile)
     except ValueError as exc:
         parser.error(str(exc))
     default_master = ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_master.mp4"
@@ -3565,8 +3566,6 @@ def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentPa
         else (ctx["profile_audio_override"] if ctx["profile_audio_override"] is not None else args.voice)
     )
     export_kwargs: dict[str, Any] = {"audio_path": resolved_audio}
-    if hdr_transfer is not None:
-        export_kwargs["hdr_transfer"] = hdr_transfer
     is_mixed_wav = bool(ctx.get("profile_audio_is_mixed_wav"))
     if args.two_pass:
         export_kwargs["two_pass"] = True

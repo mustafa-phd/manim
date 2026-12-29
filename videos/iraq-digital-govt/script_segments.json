@@ -27,7 +27,7 @@
       "kind": "narration",
       "chapter": 1,
       "paragraph": 1,
-      "ar": "وزارة الاقتصاد الرقمي والحوكمة الجديدة، بوعود عراق باس والحوسبة السحابية",
+      "ar": "وزارة الاقتصاد الرقمي الجديدة، بوعود عراق باس والحوسبة السحابية",
       "en": "Iraq's Digital Economy Ministry: with\nIraq Pass & cloud computing,"
     },
     {
@@ -592,24 +592,24 @@
       "kind": "narration",
       "chapter": 4,
       "paragraph": 8,
-      "ar": "لأن الرقم بالدينار، بسعر بيع المركزي للمصارف بسنة ألفين وخمسة وعشرين،",
-      "en": "Because in dinars, at CBI's 2025 bank\nselling rate,"
+      "ar": "لأن الرقم بالدينار، بسعر بيع المركزي الرسمي للمصارف،",
+      "en": "Because in dinars, at CBI's official\nbank selling rate,"
     },
     {
       "segment_id": "seg_0070",
       "kind": "narration",
       "chapter": 4,
       "paragraph": 8,
-      "ar": "ألف وتلثمية وعشرة، يساوي بس حوالي أربعة ملايين وتلثمية ألف دولار.",
-      "en": "1,310 per dollar, it equals only about\n4.3 million dollars."
+      "ar": "ألف وخمسمية وعشرة، يساوي بس حوالي ثلاثة ملايين وسبعمية ألف دولار.",
+      "en": "1,510 per dollar, it equals only about\n3.7 million dollars."
     },
     {
       "segment_id": "seg_0071",
       "kind": "narration",
       "chapter": 4,
       "paragraph": 8,
-      "ar": "يعني أربعة وتلاثة أعشار المليون. فالمنقول صار: أربعة مليارات دولار،",
-      "en": "That's $4.3M. So reported figures went:\n$4 billion,"
+      "ar": "يعني ثلاثة وسبعة أعشار المليون. فالمنقول صار: أربعة مليارات دولار،",
+      "en": "That's $3.7M. So reported figures went:\n$4 billion,"
     },
     {
       "segment_id": "seg_0072",
@@ -2357,7 +2357,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 31,
-      "ar": "Stripe وPayPal ما يدعمون بائعاً مقيماً بالعراق، حسب قوائم دولهم المنشورة.",
+      "ar": "Stripe و PayPal ما يدعمون بائعاً مقيماً بالعراق، حسب قوائم دولهم المنشورة.",
       "en": "Stripe & PayPal do not support sellers\nin Iraq per published country lists."
     },
     {
@@ -2389,7 +2389,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 31,
-      "ar": "هو الدفع بواسطة كي ومحفظة كي وSuperQi بحسب شروطها الموحدة.",
+      "ar": "هو الدفع بواسطة كي ومحفظة كي و SuperQi بحسب شروطها الموحدة.",
       "en": "Qi Wallet / SuperQi per unified terms."
     },
     {
@@ -2448,7 +2448,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 32,
-      "ar": "داخل SuperQi، تضاف فوك الواحد بالمية عمولة منصة بين اثنين وستة بالمية.",
+      "ar": "داخل SuperQi ، تضاف فوك الواحد بالمية عمولة منصة بين اثنين وستة بالمية.",
       "en": "platform fee is added on top of the 1%\nacquiring fee."
     },
     {
@@ -2483,7 +2483,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 33,
-      "ar": "ألفاً؛ وعبر محفظة كي ورمز QR داخل SuperQi، الدفع ببطاقة أو محفظة",
+      "ar": "ألفاً؛ وعبر محفظة كي ورمز QR داخل SuperQi ، الدفع ببطاقة أو محفظة",
       "en": "Via Qi Wallet & SuperQi QR,\npaying with a Qi card or wallet"
     },
     {
@@ -2709,7 +2709,7 @@
       "chapter": 11,
       "paragraph": 36,
       "ar": "اجتمعت اللجنة العليا للتحول الرقمي والذكاء الاصطناعي برئاسة علي الزيدي. وأقرّت",
-      "en": "the Supreme Committee for Digital\nTransformation and AI met under Ali…"
+      "en": "the Digital Transformation & AI Supreme\nCommittee met under PM Ali al-Zaidi"
     },
     {
       "segment_id": "seg_0323",
@@ -2741,7 +2741,7 @@
       "chapter": 11,
       "paragraph": 36,
       "ar": "بيها، ولا تاريخ لإقرار قانونها. فمنو يطلع على البيانات وليش، وشلون يتحاسب إذا تسربت؟",
-      "en": "recording—nor an oversight body, nor an\nenactment date. Who accesses data and why…",
+      "en": "press time, nor oversight or date. Who\nsees data, why, and pays if it leaks?",
       "paragraph_breaks_after_words": [
         14
       ]

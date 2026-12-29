@@ -47,7 +47,22 @@ class EpisodeFacts:
     customs_revenue_usd_floor_billions: float = 1.8
     customs_revenue_usd_floor_ar: str = "1.8 مليار دولار"
 
-    # Non-oil actual revenue (2025: 14.977T IQD / 1,310 IQD/USD = $11.43B)
+    # Central Bank of Iraq (CBI) official USD/IQD selling rate to banks (`cbi.iq`, effective Oct 7, 2026)
+    # Buy 1,500 / Official Sell to banks 1,510 / Sell 2 1,520 IQD/USD
+    cbi_official_rate_iqd: int = 1510
+    cbi_official_rate_ar: str = "1,510"
+
+    # Historical 2025 fiscal-year CBI official selling rate to banks (2025-only, through early Oct 2026)
+    # Used strictly for 2025 historical fiscal-year actuals (109T IQD oil, 14.977T IQD non-oil, 2.4–2.6T IQD customs)
+    cbi_official_rate_2025_iqd: int = 1310
+    cbi_official_rate_2025_ar: str = "1,310"
+
+    # Nov 2026 dinar unit-error conversion: 5.6B IQD ÷ 1,510 IQD/USD = $3,708,609.27 ≈ $3.7M
+    dinar_conversion_usd_millions: float = 3.7
+    dinar_conversion_usd_ar: str = "3.7"
+    dinar_conversion_usd_full_ar: str = "3.7 مليون دولار"
+
+    # Non-oil actual revenue (2025 fiscal year only: 14.977T IQD / 1,310 IQD/USD = $11.43B)
     non_oil_revenue_iqd_trillions: float = 14.977
     non_oil_revenue_iqd_ar: str = "14.977 تريليون دينار"
     non_oil_revenue_usd_billions: float = 11.43
@@ -146,6 +161,14 @@ CUSTOMS_REVENUE_IQD_RANGE_AR: str = EPISODE_FACTS.customs_revenue_iqd_range_ar
 CUSTOMS_REVENUE_USD_FLOOR_BILLIONS: float = EPISODE_FACTS.customs_revenue_usd_floor_billions
 CUSTOMS_REVENUE_USD_FLOOR_AR: str = EPISODE_FACTS.customs_revenue_usd_floor_ar
 
+CBI_OFFICIAL_RATE_IQD: int = EPISODE_FACTS.cbi_official_rate_iqd
+CBI_OFFICIAL_RATE_AR: str = EPISODE_FACTS.cbi_official_rate_ar
+CBI_OFFICIAL_RATE_2025_IQD: int = EPISODE_FACTS.cbi_official_rate_2025_iqd
+CBI_OFFICIAL_RATE_2025_AR: str = EPISODE_FACTS.cbi_official_rate_2025_ar
+DINAR_CONVERSION_USD_MILLIONS: float = EPISODE_FACTS.dinar_conversion_usd_millions
+DINAR_CONVERSION_USD_AR: str = EPISODE_FACTS.dinar_conversion_usd_ar
+DINAR_CONVERSION_USD_FULL_AR: str = EPISODE_FACTS.dinar_conversion_usd_full_ar
+
 NON_OIL_REVENUE_IQD_TRILLIONS: float = EPISODE_FACTS.non_oil_revenue_iqd_trillions
 NON_OIL_REVENUE_IQD_AR: str = EPISODE_FACTS.non_oil_revenue_iqd_ar
 NON_OIL_REVENUE_USD_BILLIONS: float = EPISODE_FACTS.non_oil_revenue_usd_billions
@@ -226,6 +249,10 @@ __all__ = [
     "CASH_OUTSIDE_BANKS_FRACTION",
     "CASH_OUTSIDE_BANKS_INDIC_AR",
     "CASH_OUTSIDE_BANKS_PERCENT",
+    "CBI_OFFICIAL_RATE_2025_AR",
+    "CBI_OFFICIAL_RATE_2025_IQD",
+    "CBI_OFFICIAL_RATE_AR",
+    "CBI_OFFICIAL_RATE_IQD",
     "CITED_DECISION_AR",
     "CITED_DECISION_NUMBER",
     "CORPORATE_TAX_RATE_PERCENT",
@@ -235,6 +262,9 @@ __all__ = [
     "CUSTOMS_REVENUE_USD_FLOOR_AR",
     "CUSTOMS_REVENUE_USD_FLOOR_BILLIONS",
     "DATA_CENTER_OUTAGE_TARGET_PCT",
+    "DINAR_CONVERSION_USD_AR",
+    "DINAR_CONVERSION_USD_FULL_AR",
+    "DINAR_CONVERSION_USD_MILLIONS",
     "DRAFT_LAW_DEADLINE_CAVEAT_AR",
     "DRAFT_LAW_DEADLINE_FULL_AR",
     "ECOMMERCE_SALES_AR",

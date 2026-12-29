@@ -202,8 +202,8 @@ def test_components_plates_grading_when_numpy_available():
 
 def test_rtl_arabic_multiline_alignment_and_list_helpers():
     pytest.importorskip("manim")
-    from components.arabic import ar, ar_bullets, ar_lines, ar_numbered_list, ar_paragraph
-    from components.badges import fit_arabic_text, icon_label_block
+    from components.arabic import ar, ar_bullets, ar_lines, ar_paragraph
+    from components.badges import fit_arabic_text
     from components.layout import SAFE_X, SAFE_Y, SAFE_Y_BOTTOM, place_rtl, rtl_stack
 
     # 1. Multi-line ar() defaults to RIGHT alignment (not Pango LTR left)
@@ -228,19 +228,12 @@ def test_rtl_arabic_multiline_alignment_and_list_helpers():
         rights = [m.get_right()[0] for m in mob.submobjects]
         assert max(rights) - min(rights) < 1e-2, f"Expected right-aligned stack, got rights={rights}"
 
-    # 3. Bullet list, numbered list, and icon_label_block put markers/icons on the RIGHT
+    # 3. Bullet list puts markers on the RIGHT
     bullets = ar_bullets(["التحول الرقمي الحكومي", "توحيد الخدمات الإلكترونية"], size=38, max_width=8.0)
     for row in bullets.rows:
         assert row.marker.get_left()[0] >= row.text_mob.get_right()[0] - 1e-2
     marker_rights = [row.marker.get_right()[0] for row in bullets.rows]
     assert max(marker_rights) - min(marker_rights) < 1e-2
-
-    numbered = ar_numbered_list(["الخطوة الأولى", "الخطوة الثانية الأطول"], size=38, max_width=8.0)
-    for row in numbered.rows:
-        assert row.badge.get_left()[0] >= row.text_mob.get_right()[0] - 1e-2
-
-    ib = icon_label_block("الأمن السيبراني", subtitle="حماية البيانات الحكومية", icon_name="shield-fill")
-    assert ib.icon_mob.get_left()[0] >= ib.text_mob.get_right()[0] - 1e-2
 
     # 4. rtl_stack defaults to aligned_edge=RIGHT and place_rtl respects SMPTE + caption floor
     stack = rtl_stack(ar("سطر طويل جداً في الأعلى", size=40), ar("قصير", size=40))
@@ -256,39 +249,27 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
     pytest.importorskip("manim")
     from chapters import _helpers
     from components import shot_helpers
-    from components.layout import effective_font_size
+    from components.arabic import ar_title
+    from components.badges import kpi_badge
+    from components.cards import panel
+    from components.layout import SAFE_X, SAFE_Y_BOTTOM
+    from components.sync import effective_font_size_for_mobject
+    from components.tokens import SIZE
     from manim import Cylinder, Prism, Sphere, Surface
 
     # Legacy unused 2D gauge must be deleted from components.shot_helpers
     assert not hasattr(shot_helpers, "gauge")
     assert "gauge" not in shot_helpers.__all__
 
-    # Verify typography scale tiers & exports on chapters._helpers
-    assert _helpers.SIZE.hero_kpi > _helpers.SIZE.headline > _helpers.SIZE.subhead >= _helpers.SIZE.body >= 38
-    assert _helpers.SAFE_Y_BOTTOM == -3.20
-    assert _helpers._CAPTION_FLOOR_Y == -3.20
+    # Verify typography scale tiers & safe margin constants
+    assert SIZE.hero_kpi > SIZE.headline > SIZE.subhead >= SIZE.body >= 38
+    assert SAFE_Y_BOTTOM == -3.20
 
-    # Glass card, comparison columns, KPI badge, progress bar, timeline nodes
-    gc = _helpers.glass_card(
-        "الخدمات الرقمية",
-        bullets=["إصدار البطاقة الموحدة", "الدفع الإلكتروني"],
-        width=5.8,
-        icon_name="shield-fill",
-    )
-    assert effective_font_size(gc) >= MIN_FONT_SIZE - 0.1
-
-    cols = _helpers.comparison_columns(
-        "الواقع الحالي",
-        "الهدف المنشود",
-        right_items=["معاملات ورقية", "انتظار طويل"],
-        left_items=["بوابة موحدة", "خدمة فورية"],
-    )
-    assert cols.right_col.get_center()[0] > cols.left_col.get_center()[0]
-
-    badge = _helpers.kpi_badge("85%", "الإنجاز الرقمي", width=5.2, icon_name="check-circle-fill")
+    # KPI badge, progress bar, timeline nodes
+    badge = kpi_badge("85%", "الإنجاز الرقمي", width=5.2, icon_name="check-circle-fill")
     assert badge.accent_bar.get_center()[0] > badge.content.get_center()[0]
 
-    pbar = _helpers.progress_bar_rtl("جاهزية البنية التحتية", 0.72, value_text="72%")
+    pbar = _helpers.progress_bar_rtl("جاهزية البنية التحتية", 0.72, value_text="72%", width=6.6)
     assert getattr(pbar, "_is_3d", False) and isinstance(pbar.track, Prism) and isinstance(pbar.fill, Prism)
     assert abs(pbar.fill.get_right()[0] - pbar.track.get_right()[0]) < 1e-2
     assert pbar.label_mob.get_center()[0] > pbar.value_mob.get_center()[0]
@@ -307,17 +288,7 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
     assert len(tl_h.labels) == 2
     assert tl_h.nodes[0].get_center()[0] > tl_h.nodes[-1].get_center()[0]
 
-    # Asymmetric comparison_columns must keep matched heights AND top-aligned content
-    asym = _helpers.comparison_columns(
-        "النظام الورقي",
-        "النظام الرقمي",
-        right_items=["طابور طويل"],
-        left_items=["خدمة فورية", "دفع إلكتروني", "متابعة مباشرة"],
-    )
-    assert abs(asym.right_col.height - asym.left_col.height) < 0.06
-    assert abs(asym.right_col.content.get_top()[1] - asym.left_col.content.get_top()[1]) < 0.06
-
-    # Studio charts, gauges, KPI row, and icon_label_list
+    # Studio charts, gauges, KPI row
     bchart = _helpers.bar_chart_rtl(
         [("بغداد", 82), ("البصرة", 64), ("نينوى", 48)],
         is_percent=True,
@@ -328,7 +299,7 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
 
     gauge = _helpers.gauge_rtl(76, "نسبة التغطية الرقمية")
     assert getattr(gauge, "_is_3d", False) and isinstance(gauge.arc, Surface) and isinstance(gauge.core, Cylinder)
-    assert effective_font_size(gauge) >= MIN_FONT_SIZE - 0.1
+    assert effective_font_size_for_mobject(gauge.label_mob) >= MIN_FONT_SIZE - 0.1
     assert gauge.label_mob.get_top()[1] < gauge.ring.get_bottom()[1]
     gauge_non_pct = _helpers.gauge_rtl(50, "نسبة غير معلنة", value_text="؟", is_percent=False)
     assert isinstance(gauge_non_pct.arc, Surface) and gauge_non_pct.value_mob is not None
@@ -337,33 +308,26 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
     assert kpis.badges[0].get_center()[0] > kpis.badges[-1].get_center()[0]
     assert kpis.width <= 11.4
 
-    ic_list = _helpers.icon_label_list([
-        ("shield-fill", "أمن المعلومات", "تشفير كامل للبيانات"),
-        ("cloud-check-fill", "السحابة الوطنية"),
-    ])
-    ic_rights = [r.icon_mob.get_right()[0] for r in ic_list.rows]
-    assert max(ic_rights) - min(ic_rights) < 1e-2
-
     # RTLGrid: header logo clearance, body_bounds, columns, grid_2x2, split
     grid = _helpers.rtl_grid()
     full_hdr = grid.header_zone("التحول الرقمي في العراق", kicker="الفصل الأول", subtitle="نظرة شاملة")
-    assert full_hdr.get_right()[0] <= _helpers.SAFE_X + 1e-2
+    assert full_hdr.get_right()[0] <= SAFE_X + 1e-2
     assert full_hdr.get_left()[0] >= grid.LOGO_CLEAR_LEFT_X - 0.05
 
     hdr = grid.header_zone("ركائز التحول الرقمي", title_size=50)
     g2 = grid.grid_2x2(
         [
-            _helpers.glass_card("أولاً", body="الخدمة الأولى", width=4.8, min_height=1.7, title_size=40),
-            _helpers.glass_card("ثانياً", body="الخدمة الثانية", width=4.8, min_height=1.7, title_size=40),
-            _helpers.glass_card("ثالثاً", body="الخدمة الثالثة", width=4.8, min_height=1.7, title_size=40),
-            _helpers.glass_card("رابعاً", body="الخدمة الرابعة", width=4.8, min_height=1.7, title_size=40),
+            panel(ar_title("الخدمة الأولى", size=40, max_width=4.0), width=4.8, min_height=1.7),
+            panel(ar_title("الخدمة الثانية", size=40, max_width=4.0), width=4.8, min_height=1.7),
+            panel(ar_title("الخدمة الثالثة", size=40, max_width=4.0), width=4.8, min_height=1.7),
+            panel(ar_title("الخدمة الرابعة", size=40, max_width=4.0), width=4.8, min_height=1.7),
         ],
         header_mob=hdr,
     )
     assert g2.get_top()[1] < hdr.get_bottom()[1]
-    assert g2.get_bottom()[1] >= _helpers.SAFE_Y_BOTTOM - 1e-2
-    assert g2.get_right()[0] <= _helpers.SAFE_X + 1e-2
-    assert g2.get_left()[0] >= -_helpers.SAFE_X - 1e-2
+    assert g2.get_bottom()[1] >= SAFE_Y_BOTTOM - 1e-2
+    assert g2.get_right()[0] <= SAFE_X + 1e-2
+    assert g2.get_left()[0] >= -SAFE_X - 1e-2
 
     # Zero broken exports in components.__all__
     import components
@@ -410,7 +374,7 @@ def test_wave29a_fail_fast_plates_frame_linter_and_percent_bar_scale(tmp_path, m
     assert "FrameLinter" in shot_bases and "ThreeDScene" in shot_bases
     shot_src = ast.get_source_segment((REPO_ROOT / "components" / "sync.py").read_text(encoding="utf-8"), classes["ShotScene"]) or ""
     assert "SyncedChapterScene." not in shot_src
-    assert {"ShotScene", "FrameLinter", "WordCuedScene"} <= set(components._EXPORT_MAP)
+    assert "ShotScene" in components._EXPORT_MAP
 
     # Zero dangling lazy exports in components/__init__.py and pipeline/common.py
     for export_map in (
@@ -564,14 +528,14 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
     assert yt_audit["ok"] is True
     assert yt_audit["status"] in ("PASS", "WARN")
 
-    # 6. Manim component checks (3D gauge WCAG, card_row/compare_card, adapted icons, typography, FrameLinter)
+    # 6. Manim component checks (3D gauge WCAG, card_row/panel, adapted icons, typography, FrameLinter)
     pytest.importorskip("manim")
     import numpy as np
     from manim import Group, ImageMobject, SVGMobject
 
-    from components.arabic import ar_role
+    from components.arabic import ar_paragraph, ar_title
     from components.badges import fit_arabic_text, icon_badge
-    from components.cards import card_row, compare_card, glass_card
+    from components.cards import card_row, panel
     from components.icons import load_icon, resolve_icon_path
     from components.sync import ShotScene, effective_font_size_for_mobject
     from components.three_d import radial_gauge_3d
@@ -590,22 +554,23 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
     assert getattr(ib, "_is_styled_icon", False) is True
     assert ib.icon_mob.width <= ib.container.width * 0.75 + 1e-3
 
-    # Typography hierarchy: ar_role & fit_arabic_text preserve visual hierarchy on wrap
+    # Typography hierarchy: ar_title/ar_paragraph & fit_arabic_text preserve visual hierarchy on wrap
     assert SIZE.hero_kpi > SIZE.headline > SIZE.subhead >= SIZE.card_title > SIZE.body >= 38
-    h_mob = ar_role("التحول الرقمي في العراق", role="headline", max_width=8.0)
-    b_mob = ar_role("وصف مختصر للخدمة الرقمية", role="body", max_width=8.0)
+    h_mob = ar_title("التحول الرقمي في العراق", size=SIZE.headline, max_width=8.0)
+    b_mob = ar_paragraph("وصف مختصر للخدمة الرقمية", size=SIZE.body, max_width=8.0)
     assert effective_font_size_for_mobject(h_mob) > effective_font_size_for_mobject(b_mob)
     wrapped_title = fit_arabic_text("العمولة المصرفية للدفع الإلكتروني", max_width=6.0, size=48, max_lines=2)
     assert effective_font_size_for_mobject(wrapped_title) >= 46.0
 
-    c_short = glass_card("معدل النمو", "10% - 20%", width=5.2, icon_name="shield-slash-fill")
-    c_tall = glass_card("نسبة التوفير", "خفض الكلفة التشغيلية بنسبة -15% مقارنة بالدفع النقدي التقليدي.", width=5.2, icon_name="bank")
+    c_short = panel(ar_title("معدل النمو", size=40, max_width=4.4), width=5.2)
+    c_tall = panel(
+        ar_paragraph("خفض الكلفة التشغيلية بنسبة -15% مقارنة بالدفع النقدي التقليدي.", max_width=4.4, size=38),
+        width=5.2,
+    )
     row = card_row([c_short, c_tall], buff=0.3)
     assert abs(row[0].height - row[1].height) < 1e-3
-    assert row[0].get_top()[1] - row[0].content.get_top()[1] >= 0.24
+    assert row[0].get_top()[1] - row[0].content.get_top()[1] >= 0.20
     assert abs(c_short.content.get_top()[1] - c_tall.content.get_top()[1]) < 0.08
-    cmp_pair = compare_card("قبل", "بعد", right_sub="عملية ورقية", left_sub="عملية رقمية سريعة ومتكاملة عبر البوابة")
-    assert abs(cmp_pair[0].height - cmp_pair[1].height) < 1e-3
 
     # FrameLinter detects overlapping foreground ImageMobjects across distinct roots
     linter = ShotScene()
@@ -649,44 +614,13 @@ def test_wave30h_paired_icon_sizing_and_styled_badges():
 
     pytest.importorskip("manim")
     from components.arabic import ar_bullets
-    from components.badges import (
-        big,
-        icon_badge,
-        icon_label_block,
-        institutional_seal,
-        kpi_badge,
-        status_chip,
-    )
-    from components.cards import glass_card, info_card
+    from components.badges import big, icon_badge, kpi_badge
     from components.icons import load_icon
     from components.tokens import C
-
-    ic = info_card("الخدمات", "تحديث البنية التحتية", icon_name="bank", width=4.4)
-    assert getattr(ic.icon_mob, "_is_styled_icon", False) is True
-    ic_ref_h = float(getattr(ic.title_mob, "_line_height", ic.title_mob.height))
-    assert abs(ic.icon_mob.icon_mob.height - paired_icon_height(ic.title_mob, min_height=0.42, max_height=min(0.92, 4.4 * 0.24))) < 0.05
-    assert 1.15 <= (ic.icon_mob.icon_mob.height / ic_ref_h) <= 1.65
-
-    gc = glass_card("الشفافية", "تقليص المعاملات الورقية", width=4.2, icon_name="shield-check")
-    assert getattr(gc.icon_mob, "_is_styled_icon", False) is True
-    gc_ref_h = float(getattr(gc.title_mob, "_line_height", gc.title_mob.height))
-    assert 1.15 <= (gc.icon_mob.icon_mob.height / gc_ref_h) <= 1.65
 
     kb = kpi_badge("85%", "الإنجاز", accent=C.TEAL, icon_name="graph-up-arrow")
     assert getattr(kb.icon_mob, "_is_styled_icon", False) is True
     assert kb.icon_mob.height >= kb.value_mob.height * 1.05
-
-    blk = icon_label_block("المصرف المركزي", icon_name="bank", accent=C.GOLD)
-    assert getattr(blk.icon_mob, "_is_styled_icon", False) is True
-    assert 1.15 <= (blk.icon_mob.icon_mob.height / blk.text_mob.height) <= 1.65
-
-    seal = institutional_seal("الأمانة العامة", icon_name="building")
-    assert getattr(seal.icon_mob, "_is_styled_icon", False) is True
-    assert 1.15 <= (seal.icon_mob.icon_mob.height / seal.text_mob.height) <= 1.65
-
-    chip = status_chip("مفعل", C.TEAL, icon_name="check-circle")
-    assert getattr(chip.icon_mob, "_is_styled_icon", False) is True
-    assert 1.15 <= (chip.icon_mob.icon_mob.height / chip.text_mob.height) <= 1.65
 
     bullets = ar_bullets(["تطوير البوابة الوطنية", "توحيد الدفع الإلكتروني"], icon_name="check-circle-fill")
     r0 = bullets.rows[0]
@@ -752,41 +686,34 @@ def test_wave32b_single_line_cards_inline_metrics_and_episode_facts():
     assert "محفظة كي" in s10_src, "shots10_obstacles.py must use Arabic 'محفظة كي'"
 
     pytest.importorskip("manim")
-    from components.arabic import ar_role, ar_stat, ar_title
-    from components.badges import (
-        headline,
-        icon_label_block,
-        institutional_seal,
-        kpi_badge,
-        status_chip,
-    )
-    from components.cards import card_row, comparison_columns, glass_card, info_card, stat_card
-    from components.charts import kpi_row_rtl
+    from components.arabic import ar_paragraph, ar_title
+    from components.badges import headline, kpi_badge
+    from components.cards import card_row, panel
+    from components.charts import bar_chart_rtl, kpi_row_rtl, progress_bar_rtl
     from components.layout import LayoutOverflowError, RTLGrid
     from components.tokens import C
 
-    # 4. Single-line fail-fast LayoutOverflowError on overflowing titles/headers/badges
+    # 4. Single-line fail-fast LayoutOverflowError on overflowing titles/headers/badges/progress bars
     long_ar = "هذا عنوان عربي طويل جداً يتجاوز عرض البطاقة بشكل متعمد لاختبار منع الالتفاف"
     with pytest.raises(LayoutOverflowError):
         ar_title(long_ar, max_width=5.0)
     with pytest.raises(LayoutOverflowError):
-        ar_role(long_ar, role="headline", max_width=5.0)
-    with pytest.raises(LayoutOverflowError):
-        glass_card(long_ar, "محتوى مختصر", width=4.0)
-    with pytest.raises(LayoutOverflowError):
-        info_card(long_ar, "محتوى مختصر", width=4.0)
-    with pytest.raises(LayoutOverflowError):
         headline(long_ar, max_width=5.0)
-    with pytest.raises(LayoutOverflowError):
-        status_chip(long_ar, C.TEAL, max_width=4.0)
-    with pytest.raises(LayoutOverflowError):
-        institutional_seal(long_ar, max_width=4.0)
-    with pytest.raises(LayoutOverflowError):
-        icon_label_block(long_ar, max_width=4.0)
     with pytest.raises(LayoutOverflowError):
         RTLGrid().header_zone(long_ar)
     with pytest.raises(LayoutOverflowError):
         kpi_badge("2,000", long_ar, unit="دينار", width=3.2)
+    with pytest.raises(LayoutOverflowError):
+        progress_bar_rtl(long_ar, 0.72, value_text="72%", width=4.8)
+    with pytest.raises(LayoutOverflowError):
+        progress_bar_rtl("عجز", 0.5, value_text="100,000 دينار", width=1.4)
+    with pytest.raises(LayoutOverflowError):
+        bar_chart_rtl([(long_ar, 75), ("بغداد", 50)], width=4.8, is_percent=True)
+
+    # Strict single-line valid progress_bar_rtl stays on 1 line with label strictly right of value
+    ok_bar = progress_bar_rtl("معدل التحول الرقمي", 0.60, value_text="60%", width=6.8)
+    assert not getattr(ok_bar.label_mob, "_is_ar_multiline", False)
+    assert ok_bar.label_mob.get_left()[0] > ok_bar.value_mob.get_right()[0]
 
     # 5. Inline RTL value + unit lock on one baseline (value on RIGHT, unit on LEFT)
     kb = kpi_badge("2,000", "رسوم محلية", unit="دينار", sublabel="يبقى 98,000", accent=C.TEAL, width=4.8)
@@ -795,14 +722,6 @@ def test_wave32b_single_line_cards_inline_metrics_and_episode_facts():
     assert kb.label_mob.get_center()[1] < kb.metric_line.get_bottom()[1]
     assert kb.sublabel_mob is not None
     assert kb.sublabel_mob.get_center()[1] < kb.label_mob.get_bottom()[1]
-
-    sc = stat_card("2,750", "عمولة دولية", unit="دينار", width=5.8)
-    assert sc.value_mob.get_center()[0] > sc.unit_mob.get_center()[0]
-    assert abs(sc.value_mob.get_center()[1] - sc.unit_mob.get_center()[1]) < 0.20
-
-    st = ar_stat("9", "مدة الانتظار", unit="سنين", max_width=4.6)
-    assert st.value_mob.get_center()[0] > st.unit_mob.get_center()[0]
-    assert abs(st.value_mob.get_center()[1] - st.unit_mob.get_center()[1]) < 0.20
 
     # 6. kpi_row_rtl equalizes sibling icon dimensions and card heights
     krow = kpi_row_rtl(
@@ -816,20 +735,11 @@ def test_wave32b_single_line_cards_inline_metrics_and_episode_facts():
     assert abs(krow[0].height - krow[1].height) < 1e-3
     assert abs(krow[0].icon_mob.height - krow[1].icon_mob.height) < 1e-3
 
-    # 7. Aligned sibling card dividers in card_row and comparison_columns
-    c1 = glass_card("التمويل", "محتوى قصير", width=4.2, icon_name="bank")
-    c2 = glass_card("الحوكمة", "محتوى أطول يمتد على سطرين لاختبار توحيد الفاصل", width=4.2, icon_name="shield-check")
+    # 7. Equalized sibling heights in card_row with opt-in panel()
+    c1 = panel(ar_title("التمويل", size=40, max_width=3.6), width=4.2)
+    c2 = panel(ar_paragraph("محتوى أطول يمتد على سطرين لاختبار توحيد الارتفاع", max_width=3.6, size=38), width=4.2)
     row = card_row([c1, c2], buff=0.3)
-    assert abs(row[0].divider_mob.get_center()[1] - row[1].divider_mob.get_center()[1]) < 1e-3
     assert abs(row[0].height - row[1].height) < 1e-3
-
-    cols = comparison_columns(
-        "الواقع",
-        "الهدف",
-        right_items=["معاملات ورقية"],
-        left_items=["بوابة موحدة", "خدمة فورية"],
-    )
-    assert abs(cols.right_col.divider_mob.get_center()[1] - cols.left_col.divider_mob.get_center()[1]) < 1e-3
 
 
 def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass():
@@ -1154,6 +1064,40 @@ def test_wave4b1_ch02_ch04_motion_3d_and_chart_accuracy():
     assert deduction_fn is not None, "_deduction_split_bar helper missing in shots10_obstacles.py"
     deduction_src = ast.get_source_segment(ch10_src, deduction_fn) or ""
     assert "max(0.08," not in deduction_src, "_deduction_split_bar must not clamp fee widths with max(0.08, ...)"
+
+
+def test_cbi_official_rate_1510_and_boxless_s21b_rebuild():
+    """Verify CBI 1,510 official selling rate (Oct 7, 2026), 2025-only 1,310 preservation, and boxless S21b rebuild."""
+    import episode_facts as ef
+
+    pil_img = pytest.importorskip("PIL.Image")
+
+    assert ef.CBI_OFFICIAL_RATE_IQD == 1510
+    assert ef.CBI_OFFICIAL_RATE_AR == "1,510"
+    assert ef.CBI_OFFICIAL_RATE_2025_IQD == 1310
+    assert ef.CBI_OFFICIAL_RATE_2025_AR == "1,310"
+    assert ef.DINAR_CONVERSION_USD_MILLIONS == 3.7
+    assert ef.DINAR_CONVERSION_USD_AR == "3.7"
+
+    s04_src = (CHAPTERS_DIR / "shots04_money.py").read_text(encoding="utf-8")
+    tree04 = ast.parse(s04_src, filename="shots04_money.py")
+    s21b_cls = next(n for n in tree04.body if isinstance(n, ast.ClassDef) and n.name == "S21bDinarConversion")
+    s21b_src = ast.get_source_segment(s04_src, s21b_cls) or ""
+    assert "CBI_OFFICIAL_RATE_AR" in s21b_src
+    assert "DINAR_CONVERSION_USD_AR" in s21b_src
+    assert "_node_card(" not in s21b_src, "S21bDinarConversion must be boxless (no _node_card)"
+    assert "_pill_badge(" not in s21b_src, "S21bDinarConversion must be boxless (no _pill_badge)"
+    assert "content_w" in s21b_src and "icon_height=" in s21b_src
+    assert "1,310" not in s21b_src and "4.3" not in s21b_src
+
+    # Chapter 5 historical 2025 fiscal-year actuals must retain 1,310
+    s05_src = (CHAPTERS_DIR / "shots05_budget.py").read_text(encoding="utf-8")
+    assert '"1,310"' in s05_src
+
+    clip_path = CLIPS_DIR / "ch04_S21bDinarConversion.png"
+    assert clip_path.is_file()
+    with pil_img.open(clip_path) as im:
+        assert im.size == (1280, 720)
 
 
 

@@ -50,9 +50,213 @@ CHROMIUM_SVG_ISOLATION_ARGS: tuple[str, ...] = (
 )
 
 
-def chromium_svg_isolation_args() -> tuple[str, ...]:
-    """Return headless Chromium CLI flags that strictly block external and localhost/loopback access."""
-    return CHROMIUM_SVG_ISOLATION_ARGS
+# Canonical YouTube-compatible TTML 1.0 timed-text constants (shared across captions, mastering & QC)
+TTML_1_0_NAMESPACE = "http://www.w3.org/ns/ttml"
+TTML_1_0_PARAMETER_NAMESPACE = "http://www.w3.org/ns/ttml#parameter"
+TTML_1_0_STYLING_NAMESPACE = "http://www.w3.org/ns/ttml#styling"
+TTML_1_0_VERSION = "TTML 1.0"
+TTML_RTL_LANGUAGES: tuple[str, ...] = ("ar", "he", "fa", "ur")
+TTML_RTL_FONT_FAMILY = "Noto Kufi Arabic, sans-serif"
+TTML_LTR_FONT_FAMILY = '"Inter", "Segoe UI", "Roboto", Arial, sans-serif'
+
+# Canonical single source of truth for main 16:9 export profiles across mastering, QC & pre-upload
+CANONICAL_EXPORT_PROFILES: dict[str, dict[str, object]] = {
+    "youtube-8k60": {
+        "name": "youtube-8k60",
+        "platform": "youtube",
+        "platform_label": "YouTube",
+        "aspect_ratio": "16:9",
+        "width": 7680,
+        "height": 4320,
+        "resolution": "7680x4320",
+        "fps": 60,
+        "experimental": False,
+        "color_standard": "ITU-R BT.709",
+        "video_codec": "libx265",
+        "codec_name": "hevc",
+        "video_tag": "hvc1",
+        "video_profile": "main",
+        "ffprobe_profile": "Main",
+        "video_level": "6.2",
+        "ffprobe_level": 186,
+        "pix_fmt": "yuv420p",
+        "preset": "slow",
+        "refs": 3,
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_trc": "bt709",
+        "valid_color_transfers": ("bt709",),
+        "color_range": "tv",
+        "video_bitrate": "80M",
+        "maxrate": "120M",
+        "bufsize": "240M",
+        "min_bitrate_floor": "2M",
+        "video_bitrate_mbps": 80,
+        "maxrate_mbps": 120,
+        "bufsize_mbps": 240,
+        "qc_min_bitrate_mbps": 2.0,
+        "target_bitrate_mbps": 80.0,
+        "qc_max_bitrate_mbps": 132.0,
+        "audio_bitrate": "384k",
+        "audio_sample_rate": 48000,
+        "loudness_standard": "ITU-R BS.1770-6",
+        "loudness_lufs": -14.0,
+        "loudness_tolerance_lu": 1.0,
+        "true_peak_dbtp": -1.0,
+        "optional_mezzanine_codec": "prores_ks",
+        "qc_optional_mezzanine_codec": "prores",
+        "accepted_pre_upload_codecs": ("hevc", "hvc1", "hev1", "h265"),
+        "codec_label": "H.265 / HEVC Main (hevc/hvc1)",
+        "fix_codec": (
+            "Encode with `-c:v libx265 -tag:v hvc1 -profile:v main -pix_fmt yuv420p` "
+            "(canonical YouTube 8K60 SDR BT.709)."
+        ),
+        "fix_resolution": "Export canonical YouTube master at native 7680x4320 (8K60 16:9).",
+        "bitrate_rationale": (
+            "YouTube 8K60 ITU-R BT.709 8-bit SDR HEVC Main delivery uses an 80 Mbps "
+            "Constrained VBR target with 120 Mbps maxrate and 240 Mbps (2s) VBV buffer so crisp "
+            "Manim vector typography and clean SDR gradients survive YouTube VP9/AV1 re-encoding "
+            "without inflated file sizes; QC enforces a 2.0 Mbps corruption floor and 132.0 Mbps ceiling."
+        ),
+        "filename_suffix": "youtube_8k60",
+    },
+    "youtube-8k60-vvc": {
+        "name": "youtube-8k60-vvc",
+        "platform": "youtube",
+        "platform_label": "YouTube",
+        "aspect_ratio": "16:9",
+        "width": 7680,
+        "height": 4320,
+        "resolution": "7680x4320",
+        "fps": 60,
+        "experimental": True,
+        "fallback_profile": "youtube-8k60",
+        "fallback_codecs": ("libx265",),
+        "color_standard": "ITU-R BT.709",
+        "video_codec": "libvvenc",
+        "codec_name": "vvc",
+        "video_tag": "vvc1",
+        "video_profile": "main",
+        "ffprobe_profile": "Main",
+        "video_level": "6.2",
+        "ffprobe_level": 186,
+        "pix_fmt": "yuv420p",
+        "preset": "medium",
+        "refs": 3,
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_trc": "bt709",
+        "valid_color_transfers": ("bt709",),
+        "color_range": "tv",
+        "video_bitrate": "40M",
+        "maxrate": "60M",
+        "bufsize": "120M",
+        "min_bitrate_floor": "2M",
+        "video_bitrate_mbps": 40,
+        "maxrate_mbps": 60,
+        "bufsize_mbps": 120,
+        "qc_min_bitrate_mbps": 2.0,
+        "target_bitrate_mbps": 40.0,
+        "qc_max_bitrate_mbps": 66.0,
+        "audio_bitrate": "384k",
+        "audio_sample_rate": 48000,
+        "loudness_standard": "ITU-R BS.1770-6",
+        "loudness_lufs": -14.0,
+        "loudness_tolerance_lu": 1.0,
+        "true_peak_dbtp": -1.0,
+        "bitrate_rationale": (
+            "Experimental VVC (H.266 / libvvenc Main) ITU-R BT.709 8K60 SDR mastering profile "
+            "(40 Mbps target, 60 Mbps maxrate); automatically falls back to H.265 / HEVC Main "
+            "(libx265) when libvvenc is unavailable or YouTube ingest requires HEVC."
+        ),
+        "filename_suffix": "youtube_8k60_vvc",
+    },
+    "facebook-1080p60": {
+        "name": "facebook-1080p60",
+        "platform": "facebook",
+        "platform_label": "Facebook",
+        "aspect_ratio": "16:9",
+        "width": 1920,
+        "height": 1080,
+        "resolution": "1920x1080",
+        "fps": 60,
+        "experimental": False,
+        "color_standard": "ITU-R BT.709",
+        "video_codec": "libx264",
+        "codec_name": "h264",
+        "video_tag": "avc1",
+        "video_profile": "high",
+        "ffprobe_profile": "High",
+        "video_level": "4.2",
+        "ffprobe_level": 42,
+        "pix_fmt": "yuv420p",
+        "preset": "slow",
+        "refs": 4,
+        "accepted_secondary_codecs": ("hevc",),
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_trc": "bt709",
+        "valid_color_transfers": ("bt709",),
+        "color_range": "tv",
+        "video_bitrate": "10M",
+        "maxrate": "12M",
+        "bufsize": "20M",
+        "min_bitrate_floor": "0.5M",
+        "video_bitrate_mbps": 10,
+        "maxrate_mbps": 12,
+        "bufsize_mbps": 20,
+        "qc_min_bitrate_mbps": 0.5,
+        "target_bitrate_mbps": 10.0,
+        "qc_max_bitrate_mbps": 13.2,
+        "audio_bitrate": "256k",
+        "audio_sample_rate": 48000,
+        "loudness_standard": "ITU-R BS.1770-6",
+        "loudness_lufs": -14.0,
+        "loudness_tolerance_lu": 1.0,
+        "true_peak_dbtp": -1.0,
+        "accepted_pre_upload_codecs": ("h264", "avc1", "hevc", "hvc1", "hev1"),
+        "codec_label": "H.264 High@L4.2 (h264/avc1; HEVC also accepted)",
+        "fix_codec": (
+            "Encode with `-c:v libx264 -tag:v avc1 -profile:v high -level 4.2 -pix_fmt yuv420p` "
+            "(canonical Facebook 1080p60 SDR BT.709)."
+        ),
+        "fix_resolution": "Export canonical Facebook master at native 1920x1080 (1080p60 16:9).",
+        "bitrate_rationale": (
+            "Facebook 1080p60 SDR BT.709 H.264 High Profile delivery uses 10 Mbps target Constrained VBR "
+            "(10-12 Mbps envelope, 20 Mbps 2s VBV buffer) for crisp Manim graphics and clean mobile/web "
+            "playback; QC enforces a 0.5 Mbps corruption floor and 13.2 Mbps ceiling."
+        ),
+        "filename_suffix": "facebook_1080p60",
+    },
+}
+
+EXPORT_PROFILE_ALIASES: dict[str, str] = {
+    "youtube": "youtube-8k60",
+    "youtube-8k": "youtube-8k60",
+    "youtube_8k60": "youtube-8k60",
+    "youtube-hevc": "youtube-8k60",
+    "youtube-h265": "youtube-8k60",
+    "8k": "youtube-8k60",
+    "youtube-vvc": "youtube-8k60-vvc",
+    "youtube-8k-vvc": "youtube-8k60-vvc",
+    "youtube_8k60_vvc": "youtube-8k60-vvc",
+    "8k-vvc": "youtube-8k60-vvc",
+    "h266": "youtube-8k60-vvc",
+    "facebook": "facebook-1080p60",
+    "facebook-1080p": "facebook-1080p60",
+    "facebook_1080p60": "facebook-1080p60",
+    "fb": "facebook-1080p60",
+}
+
+
+def resolve_export_profile_name(profile: str) -> str:
+    """Resolve an export profile name or alias to its canonical key in ``CANONICAL_EXPORT_PROFILES``."""
+    key = str(profile or "").strip().lower()
+    canonical = EXPORT_PROFILE_ALIASES.get(key, key)
+    if canonical not in CANONICAL_EXPORT_PROFILES:
+        valid = ", ".join(sorted(CANONICAL_EXPORT_PROFILES.keys()))
+        raise ValueError(f"Unsupported export profile {profile!r}; expected one of: {valid}")
+    return canonical
 
 
 def read_png_dimensions(path: str | Path) -> tuple[int, int]:
@@ -66,41 +270,6 @@ def read_png_dimensions(path: str | Path) -> tuple[int, int]:
             return int(w), int(h)
     with safe_open_image(p) as im:
         return int(im.width), int(im.height)
-
-
-def rasterize_svg_chromium(
-    svg_path: str | Path,
-    out_png: str | Path,
-    *,
-    width: int = 1024,
-    height: int = 1024,
-    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
-    chromium_bin: str | None = None,
-) -> Path:
-    """Rasterize a local SVG file via isolated headless Chromium (localhost/network blocked) and atomic write."""
-    src = Path(svg_path).resolve()
-    if not src.is_file():
-        raise FileNotFoundError(f"SVG source not found: {src}")
-    chrome = chromium_bin or shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
-    if not chrome:
-        raise RuntimeError("Headless Chromium binary not found on PATH")
-    dest = Path(out_png)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="chromium_svg_") as tmp_dir:
-        tmp_png = Path(tmp_dir) / "render.png"
-        cmd = [
-            chrome,
-            "--headless=new",
-            *CHROMIUM_SVG_ISOLATION_ARGS,
-            f"--window-size={int(width)},{int(height)}",
-            "--default-background-color=00000000",
-            f"--screenshot={tmp_png}",
-            src.as_uri(),
-        ]
-        run_subprocess(cmd, check=True, timeout=timeout)
-        if not tmp_png.is_file() or tmp_png.stat().st_size == 0:
-            raise RuntimeError(f"Headless Chromium produced no PNG output for {src}")
-        return _atomic_copy_file(tmp_png, dest)
 
 
 _SVG_DTD_RE = re.compile(
@@ -548,13 +717,6 @@ def _atomic_write_bytes(path: str | Path, data: bytes) -> int:
             tmp_path.unlink(missing_ok=True)
 
 
-def atomic_write_logo_cache(cache_path: str | Path, png_bytes: bytes) -> Path:
-    """Atomically write shared logo raster cache bytes via temp file + `os.replace`."""
-    dest = Path(cache_path)
-    _atomic_write_bytes(dest, png_bytes)
-    return dest
-
-
 def _atomic_copy_file(src: str | Path, dst: str | Path) -> Path:
     """Atomically copy `src` to `dst` via same-directory temp file + `os.replace`."""
     src_p, dst_p = Path(src), Path(dst)
@@ -583,9 +745,9 @@ _LAZY_EXPORTS: dict[str, str] = {
         for k in (
             "CORAL", "FA", "GOLD", "GREEN", "SKY", "TEAL", "VIOLET",
             "_flatten", "big", "bignum",
-            "bottom_note", "deep_icon", "divider", "headline", "icon",
+            "deep_icon", "divider", "headline",
             "label_plate", "num", "pct_mark", "pct_num",
-            "pill", "qmark", "status_chip",
+            "pill", "qmark",
         )
     },
     "WordCuedScene": "components.sync",
@@ -618,22 +780,29 @@ def __getattr__(name: str):
 
 
 __all__ = sorted({
+    "CANONICAL_EXPORT_PROFILES",
     "CHROMIUM_SVG_ISOLATION_ARGS",
     "DEFAULT_FFMPEG_TIMEOUT",
     "DEFAULT_FFPROBE_TIMEOUT",
+    "EXPORT_PROFILE_ALIASES",
     "MAX_IMAGE_PIXELS",
+    "TTML_1_0_NAMESPACE",
+    "TTML_1_0_PARAMETER_NAMESPACE",
+    "TTML_1_0_STYLING_NAMESPACE",
+    "TTML_1_0_VERSION",
+    "TTML_LTR_FONT_FAMILY",
+    "TTML_RTL_FONT_FAMILY",
+    "TTML_RTL_LANGUAGES",
     "_atomic_copy_file",
     "_atomic_write_bytes",
     "_atomic_write_text",
     "_safe_ffmpeg_io_path",
-    "atomic_write_logo_cache",
-    "chromium_svg_isolation_args",
     "enforce_pillow_pixel_cap",
     "parse_frame_rate",
     "probe",
     "probe_media",
-    "rasterize_svg_chromium",
     "read_png_dimensions",
+    "resolve_export_profile_name",
     "run",
     "run_subprocess",
     "safe_float",
