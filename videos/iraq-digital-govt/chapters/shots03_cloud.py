@@ -61,6 +61,7 @@ from components.layout import (
     ar_single_label as _ar_single_label,
     bullet_line as _bullet_line,
 )
+from components.shot_helpers import attach_fg_float, attach_fg_flow_packets, attach_fg_pulse
 from components.three_d import dossier_3d
 from components.tokens import C, EASE, text_color, ui_color
 from pipeline.common import CORAL, GOLD, TEAL
@@ -428,6 +429,29 @@ class S18CloudPromise(ShotScene):
         composition = rtl_row(map_col, divider, pillars, buff=0.42, aligned_edge=ORIGIN)
         grid.place_in_body(composition, header_mob=hdr, gap=0.22)
 
+        def _s18_motion(scene):
+            attach_fg_pulse(scene, hub_ring, base_opacity=0.45, amp=0.25, freq=2.4, scale_amp=0.08)
+            p1 = attach_fg_flow_packets(scene, s_top_l, color=gold_c, count=2, radius=0.05, speed=0.50)
+            p2 = attach_fg_flow_packets(scene, s_mid_l, color=gold_c, count=2, radius=0.055, speed=0.52)
+            p3 = attach_fg_flow_packets(scene, s_bot_l, color=gold_c, count=2, radius=0.05, speed=0.48)
+            scene.add(p1, p2, p3)
+            scene.play(
+                LaggedStart(
+                    *[ShowPassingFlash(s.copy().set_color(C.CREAM), time_width=0.45) for s in streams],
+                    lag_ratio=0.15,
+                ),
+                LaggedStartMap(Indicate, server_nodes, scale_factor=1.20, color=gold_c, lag_ratio=0.18),
+                run_time=1.25,
+                rate_func=EASE.expressive,
+            )
+            scene.play(
+                Indicate(shield_ic, scale_factor=1.15, color=coral_c),
+                Indicate(inside, scale_factor=1.06, color=teal_c),
+                run_time=0.75,
+                rate_func=EASE.standard,
+            )
+            return [p1, p2, p3]
+
         show(
             self,
             "S18",
@@ -442,29 +466,8 @@ class S18CloudPromise(ShotScene):
             ],
             place_head=False,
             head_cue="توطين",
-            fg_motion=[
-                ("pulse", hub_ring, {"base_opacity": 0.45, "amp": 0.25, "freq": 2.4, "scale_amp": 0.08}),
-                ("flow", s_top_l, {"color": gold_c, "count": 2, "radius": 0.05, "speed": 0.50}),
-                ("flow", s_mid_l, {"color": gold_c, "count": 2, "radius": 0.055, "speed": 0.52}),
-                ("flow", s_bot_l, {"color": gold_c, "count": 2, "radius": 0.05, "speed": 0.48}),
-            ],
+            fg_motion=_s18_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                LaggedStart(
-                    *[ShowPassingFlash(s.copy().set_color(C.CREAM), time_width=0.45) for s in streams],
-                    lag_ratio=0.15,
-                ),
-                LaggedStartMap(Indicate, server_nodes, scale_factor=1.20, color=gold_c, lag_ratio=0.18),
-                run_time=1.25,
-                rate_func=EASE.expressive,
-            )
-            self.play(
-                Indicate(shield_ic, scale_factor=1.15, color=coral_c),
-                Indicate(inside, scale_factor=1.06, color=teal_c),
-                run_time=0.75,
-                rate_func=EASE.standard,
-            )
 
 
 # ------------------------------------------------------------------ S19
@@ -501,6 +504,21 @@ class S19CloudExists(ShotScene):
         full = rtl_row(rack_2023, divider, mou_2026, buff=0.48, aligned_edge=ORIGIN)
         grid.place_in_body(full, header_mob=hdr, gap=0.22)
 
+        def _s19_motion(scene):
+            attach_fg_pulse(scene, rack_2023.leds, base_opacity=0.82, amp=0.16, freq=2.6)
+            attach_fg_pulse(scene, mou_2026.seal, base_opacity=0.78, amp=0.18, freq=2.0)
+            scene.play(
+                LaggedStartMap(Indicate, rack_2023.leds, scale_factor=1.35, color=ui_color(GOLD, C.BG), lag_ratio=0.16),
+                ShowPassingFlash(divider.copy().set_color(ui_color(TEAL, C.BG)), time_width=0.5),
+                run_time=1.1,
+                rate_func=EASE.expressive,
+            )
+            scene.play(
+                Indicate(mou_2026.seal, scale_factor=1.18, color=ui_color(GOLD, C.BG)),
+                run_time=0.65,
+                rate_func=EASE.standard,
+            )
+
         show(
             self,
             "S19",
@@ -513,23 +531,8 @@ class S19CloudExists(ShotScene):
             ],
             place_head=False,
             head_cue="انفتح",
-            fg_motion=[
-                ("pulse", rack_2023.leds, {"base_opacity": 0.82, "amp": 0.16, "freq": 2.6}),
-                ("pulse", mou_2026.seal, {"base_opacity": 0.78, "amp": 0.18, "freq": 2.0}),
-            ],
+            fg_motion=_s19_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                LaggedStartMap(Indicate, rack_2023.leds, scale_factor=1.35, color=ui_color(GOLD, C.BG), lag_ratio=0.16),
-                ShowPassingFlash(divider.copy().set_color(ui_color(TEAL, C.BG)), time_width=0.5),
-                run_time=1.1,
-                rate_func=EASE.expressive,
-            )
-            self.play(
-                Indicate(mou_2026.seal, scale_factor=1.18, color=ui_color(GOLD, C.BG)),
-                run_time=0.65,
-                rate_func=EASE.standard,
-            )
         _play_rehook_beat(
             self,
             "rehook.ch03_google_reality",
@@ -653,6 +656,22 @@ class S19bGoogleCommerce(ShotScene):
         composition = rtl_row(tl, divider, vs_col, buff=0.44, aligned_edge=ORIGIN)
         grid.place_in_body(composition, header_mob=hdr, gap=0.22)
 
+        def _s19b_motion(scene):
+            pkts = attach_fg_flow_packets(scene, tl.rail, color=teal_c, count=2, radius=0.055, speed=0.45)
+            attach_fg_float(scene, mou_doc, amp=0.045, freq=1.6, phase=0.0)
+            attach_fg_float(scene, rack_model, amp=0.045, freq=1.6, phase=1.8)
+            attach_fg_pulse(scene, rack_blades[0], base_opacity=0.86, amp=0.12, freq=2.4)
+            scene.add(pkts)
+            scene.play(
+                ShowPassingFlash(tl.rail.copy().set_color(teal_c), time_width=0.55),
+                Indicate(neq_sym, scale_factor=1.28, color=coral_c),
+                Circumscribe(rack_model, color=coral_c, fade_out=False),
+                LaggedStartMap(Indicate, VGroup(*google_logos), scale_factor=1.18, lag_ratio=0.2),
+                run_time=1.15,
+                rate_func=EASE.expressive,
+            )
+            return pkts
+
         show(
             self,
             "S19b",
@@ -670,22 +689,8 @@ class S19bGoogleCommerce(ShotScene):
             ],
             place_head=False,
             head_cue="اجتمع",
-            fg_motion=[
-                ("flow", tl.rail, {"color": teal_c, "count": 2, "radius": 0.055, "speed": 0.45}),
-                ("float", mou_doc, {"amp": 0.045, "freq": 1.6, "phase": 0.0}),
-                ("float", rack_model, {"amp": 0.045, "freq": 1.6, "phase": 1.8}),
-                ("pulse", rack_blades[0], {"base_opacity": 0.86, "amp": 0.12, "freq": 2.4}),
-            ],
+            fg_motion=_s19b_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                ShowPassingFlash(tl.rail.copy().set_color(teal_c), time_width=0.55),
-                Indicate(neq_sym, scale_factor=1.28, color=coral_c),
-                Circumscribe(rack_model, color=coral_c, fade_out=False),
-                LaggedStartMap(Indicate, VGroup(*google_logos), scale_factor=1.18, lag_ratio=0.2),
-                run_time=1.15,
-                rate_func=EASE.expressive,
-            )
 
 
 # ------------------------------------------------------------------ S20
@@ -762,6 +767,18 @@ class S20CloudQuestion(ShotScene):
         pair = rtl_row(r_col, divider, l_col, buff=0.38, aligned_edge=ORIGIN)
         grid.place_in_body(pair, header_mob=hdr, gap=0.20)
 
+        def _s20_motion(scene):
+            attach_fg_float(scene, sovereign_rack, amp=0.04, freq=1.5, phase=0.0)
+            attach_fg_pulse(scene, shield_ic, base_opacity=0.88, amp=0.10, freq=2.1, scale_amp=0.04)
+            attach_fg_float(scene, dup_racks[0], amp=0.05, freq=1.8)
+            attach_fg_float(scene, dup_racks[2], amp=0.05, freq=1.8, phase=1.2)
+            scene.play(
+                Indicate(sovereign_rack, scale_factor=1.06, color=gold_c),
+                Indicate(dup_racks, scale_factor=1.08, color=coral_c),
+                run_time=1.0,
+                rate_func=EASE.expressive,
+            )
+
         show(
             self,
             "S20",
@@ -774,20 +791,8 @@ class S20CloudQuestion(ShotScene):
             ],
             place_head=False,
             head_cue="تكملون",
-            fg_motion=[
-                ("float", sovereign_rack, {"amp": 0.04, "freq": 1.5, "phase": 0.0}),
-                ("pulse", shield_ic, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.1, "scale_amp": 0.04}),
-                ("float", dup_racks[0], {"amp": 0.05, "freq": 1.8}),
-                ("float", dup_racks[2], {"amp": 0.05, "freq": 1.8, "phase": 1.2}),
-            ],
+            fg_motion=_s20_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                Indicate(sovereign_rack, scale_factor=1.06, color=gold_c),
-                Indicate(dup_racks, scale_factor=1.08, color=coral_c),
-                run_time=1.0,
-                rate_func=EASE.expressive,
-            )
 
 
 __all__ = [

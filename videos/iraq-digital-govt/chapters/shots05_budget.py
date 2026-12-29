@@ -68,10 +68,7 @@ from components.arabic import ar_numeric_expr
 from components.badges import bignum
 from components.layout import (
     accent_rail as _accent_rail,
-    attach_float as _attach_float,
     attach_flow_packets as _attach_flow_packets,
-    attach_pulse_glow as _attach_pulse_glow,
-    attach_spin as _attach_spin,
     bullet_line as _bullet_line,
     hairline as _hairline,
     orbital_telemetry_ring as _orbital_telemetry_ring,
@@ -239,9 +236,6 @@ class S31ExchangeRate1310(ShotScene):
         split = rtl_row(terminal, secondary, buff=0.38)
         grid.place_in_body(split, header_mob=hdr, gap=0.20)
 
-        _attach_pulse_glow(self, live_ring, base_op=0.55, amp=0.35, freq=3.2)
-        _attach_float(self, terminal, amp=0.032, freq=1.3)
-
         def go(scene):
             scene.play(
                 Indicate(terminal, color=GOLD, scale_factor=1.04, run_time=0.85),
@@ -257,6 +251,10 @@ class S31ExchangeRate1310(ShotScene):
                 (secondary, "up", "s31.unit"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", terminal, {"amp": 0.032, "freq": 1.3}),
+                ("pulse", live_ring, {"base_op": 0.55, "amp": 0.35, "freq": 3.0}),
+            ],
         )
 
 
@@ -335,9 +333,6 @@ class S32OilShare(ShotScene):
         split = rtl_row(gauge_unit, left_zone, buff=0.52)
         grid.place_in_body(split, header_mob=hdr, gap=0.16)
 
-        _attach_spin(self, orbit_ring, rate=0.35)
-        _attach_float(self, oil_gauge, amp=0.03, freq=1.4)
-
         def go(scene):
             scene.play(
                 Flash(oil_gauge.get_center(), color=GOLD, line_length=0.22, flash_radius=1.15, run_time=0.65),
@@ -353,6 +348,10 @@ class S32OilShare(ShotScene):
                 (left_zone, "up", "s32.leader"),
             ],
             motion=go,
+            fg_motion=[
+                ("spin", orbit_ring, {"rate": 0.35}),
+                ("float", oil_gauge, {"amp": 0.03, "freq": 1.4}),
+            ],
         )
 
 
@@ -462,9 +461,6 @@ class S33NonOilTotal(ShotScene):
         body = rtl_stack(top_console, sep_rule, shares_chart, buff=0.36, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
-        _attach_float(self, rate_box, amp=0.025, freq=1.5)
-        _attach_pulse_glow(self, rate_box, base_op=0.82, amp=0.16, freq=2.2)
-
         def go(scene):
             scene.play(
                 ShowPassingFlash(bridge_line.copy().set_stroke(GOLD, width=5.0), time_width=0.45, run_time=0.95),
@@ -487,6 +483,10 @@ class S33NonOilTotal(ShotScene):
                 (shares_chart, "up", "s33.customs"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", rate_badge, {"amp": 0.025, "freq": 1.5}),
+                ("pulse", rate_box, {"base_op": 0.82, "amp": 0.16, "freq": 2.2}),
+            ],
         )
 
 
@@ -577,7 +577,6 @@ class S33bHalfOilDay(ShotScene):
 
         if getattr(self, "animate_mode", False):
             hand.add_updater(lambda m, dt: m.rotate(-0.65 * dt, about_point=pivot.get_center()))
-        _attach_float(self, clock_dial, amp=0.03, freq=1.5)
 
         def go(scene):
             scene.play(
@@ -601,6 +600,9 @@ class S33bHalfOilDay(ShotScene):
                 (takeaway, "up", "s33b.half"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", clock_dial, {"amp": 0.03, "freq": 1.5}),
+            ],
         )
         _play_cta_beat(
             self,
@@ -669,23 +671,22 @@ class S34CustomsAlone(ShotScene):
         lifted_assembly = VGroup(cable_l, cable_r, c_lift)
         crane_scene = VGroup(quay, c_bot1, c_bot2, c_mid, boom, trolley, lifted_assembly)
 
-        # Primary + Secondary fiscal readouts on LEFT of crane visual — clear Arabic phrasing (zero BiDi sign/hyphen reversal)
-        iqd_pre = ar_title("من", size=28, color=C.TEXT_SOFT, max_width=1.0, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
-        iqd_lo = bignum(f"{CUSTOMS_REVENUE_IQD_LOW_TRILLIONS:.1f}", size=54, color=GOLD)
-        iqd_to = ar_title("إلى", size=28, color=C.TEXT_SOFT, max_width=1.0, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
-        iqd_hi = bignum(f"{CUSTOMS_REVENUE_IQD_HIGH_TRILLIONS:.1f}", size=54, color=GOLD)
+        # Primary + Secondary fiscal readouts on LEFT of crane visual — single-line Arabic KPIs
+        iqd_pre = ar_title("من", size=28, color=C.TEXT_SOFT, max_width=0.9, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        iqd_lo = bignum(f"{CUSTOMS_REVENUE_IQD_LOW_TRILLIONS:.1f}", size=48, color=GOLD)
+        iqd_to = ar_title("إلى", size=28, color=C.TEXT_SOFT, max_width=0.9, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        iqd_hi = bignum(f"{CUSTOMS_REVENUE_IQD_HIGH_TRILLIONS:.1f}", size=48, color=GOLD)
         iqd_unit = ar_title(
             "تريليون دينار",
             size=28,
             color=CREAM,
-            max_width=3.2,
+            max_width=2.8,
             alignment="RIGHT",
             max_lines=1,
             strict_single_line=True,
             weight="NORMAL",
         )
-        iqd_nums = rtl_row(iqd_pre, iqd_lo, iqd_to, iqd_hi, buff=0.14)
-        iqd_row = rtl_stack(iqd_nums, iqd_unit, buff=0.10, aligned_edge=RIGHT)
+        iqd_row = rtl_row(iqd_pre, iqd_lo, iqd_to, iqd_hi, iqd_unit, buff=0.12)
 
         usd_pre = ar_title("أكثر من", size=28, color=C.TEXT_SOFT, max_width=1.9, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         usd_num = bignum(f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}", size=50, color=TEAL)
@@ -710,12 +711,10 @@ class S34CustomsAlone(ShotScene):
         )
         metrics_col = rtl_row(_accent_rail(float(metrics_stack.height), GOLD, width=0.10), metrics_stack, buff=0.28, aligned_edge=UP)
 
-        main_split = rtl_row(crane_scene, metrics_col, buff=0.52)
+        main_split = rtl_row(crane_scene, metrics_col, buff=0.44)
         threshold_note = _takeaway_strip("العتبة الأولى التي يجب تجاوزها بعد النفط", GOLD, width=11.10)
         body = rtl_stack(main_split, threshold_note, buff=0.36, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
-
-        _attach_float(self, lifted_assembly, amp=0.06, freq=1.6)
 
         def go(scene):
             scene.play(
@@ -734,6 +733,9 @@ class S34CustomsAlone(ShotScene):
                 (threshold_note, "up", "s34.quay_gold"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", lifted_assembly, {"amp": 0.055, "freq": 1.6}),
+            ],
         )
 
 
@@ -764,12 +766,12 @@ class S35FarFromSecond(ShotScene):
         customs_m = int(CUSTOMS_REVENUE_USD_FLOOR_BILLIONS * 1000)
         chart = bar_chart_rtl(
             [
-                ("كمارك 2025 (أكثر من)", customs_m, f"${CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}B", C.GOLD_LIGHT),
-                ("توفير منقول (ليس إيراداً)", REPORTED_SAVINGS_MILLIONS, f"${REPORTED_SAVINGS_MILLIONS}M", C.TEAL_LIGHT),
+                ("كمارك 2025 (أكثر من)", customs_m, f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f} مليار دولار", C.GOLD_LIGHT),
+                ("توفير منقول (ليس إيراداً)", REPORTED_SAVINGS_MILLIONS, f"{REPORTED_SAVINGS_MILLIONS} مليون دولار", C.TEAL_LIGHT),
                 (
                     f"ضريبة افتراضية (هامش {ar_numeric_expr('10%')})",
                     PROFIT_TAX_LOW_MILLIONS,
-                    f"${PROFIT_TAX_LOW_MILLIONS}M",
+                    f"{PROFIT_TAX_LOW_MILLIONS} مليون دولار",
                     "#B8E6FF",
                 ),
             ],
@@ -777,26 +779,26 @@ class S35FarFromSecond(ShotScene):
             width=11.10,
             bar_height=0.18,
             row_buff=0.12,
-            label_size=38,
+            label_size=34,
         )
 
-        # Concrete Visual Object: Animated Fiscal Gap Caliper measuring the 21x chasm
+        # Concrete Visual Object: Boxless Animated Fiscal Gap Caliper measuring the 21x chasm
         caliper_y = float(chart.get_bottom()[1]) - 0.34
         cal_left = float(chart.get_left()[0]) + 0.10
         cal_right = float(chart.get_right()[0]) - 0.60
         mid_x = (cal_left + cal_right) / 2.0
-        cal_line_l = DashedLine([cal_left, caliper_y, 0], [mid_x - 1.40, caliper_y, 0], color=CORAL, stroke_width=2.8, dash_length=0.16)
-        cal_line_r = DashedLine([mid_x + 1.40, caliper_y, 0], [cal_right, caliper_y, 0], color=CORAL, stroke_width=2.8, dash_length=0.16)
-        cal_path_l = Line([cal_left, caliper_y, 0], [mid_x - 1.45, caliper_y, 0], stroke_opacity=0)
-        cal_path_r = Line([cal_right, caliper_y, 0], [mid_x + 1.45, caliper_y, 0], stroke_opacity=0)
-        tick_l = Line([cal_left, caliper_y - 0.12, 0], [cal_left, caliper_y + 0.12, 0], color=GOLD, stroke_width=3.2)
-        tick_r = Line([cal_right, caliper_y - 0.12, 0], [cal_right, caliper_y + 0.12, 0], color=SKY, stroke_width=3.2)
-        gap_badge = RoundedRectangle(corner_radius=0.12, width=2.50, height=0.52, fill_color=_SURFACE_DARK, fill_opacity=0.95, stroke_color=CORAL, stroke_width=2.2)
-        gap_badge.next_to([mid_x, caliper_y, 0], ORIGIN, buff=0)
-        gap_lbl = bignum("21×", size=38, color=CREAM).next_to(gap_badge, ORIGIN, buff=0)
+        cal_line_l = DashedLine([cal_left, caliper_y, 0], [mid_x - 1.15, caliper_y, 0], color=CORAL, stroke_width=2.8, dash_length=0.16)
+        cal_line_r = DashedLine([mid_x + 1.15, caliper_y, 0], [cal_right, caliper_y, 0], color=CORAL, stroke_width=2.8, dash_length=0.16)
+        cal_path_l = Line([cal_left, caliper_y, 0], [mid_x - 1.20, caliper_y, 0], stroke_opacity=0)
+        cal_path_r = Line([cal_right, caliper_y, 0], [mid_x + 1.20, caliper_y, 0], stroke_opacity=0)
+        jaw_l = Dot([cal_left, caliper_y, 0], radius=0.095, color=GOLD)
+        jaw_r = Dot([cal_right, caliper_y, 0], radius=0.095, color=SKY)
+        tick_l = Line([cal_left, caliper_y - 0.14, 0], [cal_left, caliper_y + 0.14, 0], color=GOLD, stroke_width=3.2)
+        tick_r = Line([cal_right, caliper_y - 0.14, 0], [cal_right, caliper_y + 0.14, 0], color=SKY, stroke_width=3.2)
+        gap_lbl = bignum("21×", size=44, color=CORAL).next_to([mid_x, caliper_y, 0], ORIGIN, buff=0)
         pkts_l = _attach_flow_packets(self, cal_path_l, color=CORAL, count=2, radius=0.055, speed=0.55)
         pkts_r = _attach_flow_packets(self, cal_path_r, color=CORAL, count=2, radius=0.055, speed=0.55)
-        caliper = VGroup(cal_line_l, cal_line_r, cal_path_l, cal_path_r, tick_l, tick_r, pkts_l, pkts_r, gap_badge, gap_lbl)
+        caliper = VGroup(cal_line_l, cal_line_r, cal_path_l, cal_path_r, tick_l, tick_r, jaw_l, jaw_r, pkts_l, pkts_r, gap_lbl)
 
         note = _takeaway_strip("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=11.10)
         body = rtl_stack(Group(chart, caliper), note, buff=0.10, aligned_edge=RIGHT)
@@ -806,7 +808,7 @@ class S35FarFromSecond(ShotScene):
             scene.play(
                 ShowPassingFlash(cal_line_l.copy().set_stroke(GOLD, width=5.0), time_width=0.45, run_time=0.85),
                 ShowPassingFlash(cal_line_r.copy().set_stroke(GOLD, width=5.0), time_width=0.45, run_time=0.85),
-                Indicate(gap_badge, color=CORAL, scale_factor=1.10, run_time=0.85),
+                Indicate(gap_lbl, color=CORAL, scale_factor=1.14, run_time=0.85),
             )
 
         cine(
@@ -821,6 +823,10 @@ class S35FarFromSecond(ShotScene):
                 (note, "up", "s35.tower_lab"),
             ],
             motion=go,
+            fg_motion=[
+                ("pulse", jaw_l, {"base_op": 0.85, "amp": 0.15, "freq": 2.4}),
+                ("pulse", jaw_r, {"base_op": 0.85, "amp": 0.15, "freq": 2.4, "phase": 1.2}),
+            ],
         )
         _play_cta_beat(
             self,
@@ -921,4 +927,8 @@ class S36WhyMinistry(ShotScene):
                 (verdict, "up", "s36.not_second"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", scale_prop, {"amp": 0.03, "freq": 1.4}),
+                ("pulse", fulcrum, {"base_op": 0.85, "amp": 0.15, "freq": 2.2}),
+            ],
         )

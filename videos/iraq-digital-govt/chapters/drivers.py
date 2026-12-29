@@ -134,7 +134,7 @@ from chapters import shots14_tests as _s14
 CH01_WORD_CUES = [
     ('s01.plate', 'معاملتك', 0.0),
     ('s04.unit', 'محور الاختبار', 0.3),
-    ('s01.iraq_pass', 'عراق باس', 0.6),
+    ('s01.iraq_pass', 'بوعود', 0.6),
     ('s01.q', 'السحابية', 1.2),
     ('s01.cloud', 'ولقاءاتها', 1.9),
     ('s01.google_cloud', 'كوكل كلاود', 2.4),

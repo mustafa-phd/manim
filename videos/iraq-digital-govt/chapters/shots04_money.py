@@ -32,6 +32,7 @@ from manim import (
     RIGHT,
     UP,
     Arrow,
+    Circle,
     Circumscribe,
     DashedLine,
     Dot,
@@ -39,7 +40,9 @@ from manim import (
     Indicate,
     LaggedStartMap,
     Line,
+    Polygon,
     Prism,
+    Rectangle,
     RoundedRectangle,
     ShowPassingFlash,
     VGroup,
@@ -70,6 +73,7 @@ from components.layout import (
     accent_rail as _accent_rail,
     ar_single_label as _ch04_lbl,
     bullet_line as _bullet_line,
+    rel_offset,
     rel_offset as _rel_offset,
     scaled_ar_label as _ch04_scaled_lbl,
     scaled_bullet_line as _scaled_bullet_line,
@@ -175,6 +179,15 @@ class S21TradeJump(ShotScene):
         )
         body = rtl_stack(chart, alert_pill, buff=0.22, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.16)
+        def _s21_motion(scene):
+            attach_fg_pulse(scene, alert_pill[0], base_opacity=0.90, amp=0.08, freq=2.0)
+            scene.play(
+                Circumscribe(alert_pill, color=ui_color(GOLD, C.BG), fade_out=False),
+                Indicate(chart.rows[2], scale_factor=1.04, color=ui_color(GOLD, C.BG)),
+                run_time=1.05,
+                rate_func=EASE.expressive,
+            )
+
         show(
             self,
             "S21",
@@ -187,17 +200,8 @@ class S21TradeJump(ShotScene):
             ],
             place_head=False,
             head_cue="أربعة",
-            fg_motion=[
-                ("pulse", alert_pill[0], {"base_opacity": 0.90, "amp": 0.08, "freq": 2.0}),
-            ],
+            fg_motion=_s21_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                Circumscribe(alert_pill, color=ui_color(GOLD, C.BG), fade_out=False),
-                Indicate(chart.rows[2], scale_factor=1.04, color=ui_color(GOLD, C.BG)),
-                run_time=1.05,
-                rate_func=EASE.expressive,
-            )
 
 
 # ------------------------------------------------------------------ S21b
@@ -226,18 +230,90 @@ class S21bDinarConversion(ShotScene):
         teal_c = ui_color(TEAL, C.BG)
         gold_c = ui_color(GOLD, C.BG)
 
+        def _iqd_banknote_stack() -> VGroup:
+            """Layered Iraqi Dinar banknote bundle with security band & medallion."""
+            b3 = rel_offset(
+                RoundedRectangle(
+                    corner_radius=0.06, width=1.42, height=0.76,
+                    fill_color="#2A1228", fill_opacity=0.88, stroke_color=coral_c, stroke_width=1.4, stroke_opacity=0.55,
+                ),
+                RIGHT * 0.10 + DOWN * 0.08,
+            )
+            b2 = rel_offset(
+                RoundedRectangle(
+                    corner_radius=0.06, width=1.42, height=0.76,
+                    fill_color="#351632", fill_opacity=0.92, stroke_color=coral_c, stroke_width=1.6, stroke_opacity=0.75,
+                ),
+                RIGHT * 0.05 + DOWN * 0.04,
+            )
+            b1 = RoundedRectangle(
+                corner_radius=0.06, width=1.42, height=0.76,
+                fill_color=C.SURFACE_DEEP, fill_opacity=0.97, stroke_color="#FFD6DE", stroke_width=2.2,
+            )
+            band = Rectangle(width=0.22, height=0.74, fill_color=coral_c, fill_opacity=0.78, stroke_width=0)
+            medallion = Circle(radius=0.16, stroke_color="#FFD6DE", stroke_width=2.0, fill_color="#351632", fill_opacity=0.95)
+            core = Dot(radius=0.055, color="#FFD6DE")
+            grp = VGroup(b3, b2, b1, band, medallion, core)
+            for m in grp.get_family():
+                m.lint_ignore = True
+            return grp
+
+        def _cbi_facade() -> VGroup:
+            """Architectural Central Bank facade with pediment roof, 4 columns & base."""
+            roof = Polygon(
+                [-0.78, 0.24, 0.0], [0.0, 0.56, 0.0], [0.78, 0.24, 0.0],
+                fill_color="#12313F", fill_opacity=0.95, stroke_color=C.TEAL_LIGHT, stroke_width=2.0,
+            )
+            entablature = RoundedRectangle(
+                corner_radius=0.02, width=1.48, height=0.10,
+                fill_color=teal_c, fill_opacity=0.90, stroke_width=0,
+            ).next_to([0.0, 0.18, 0.0], ORIGIN, buff=0)
+            cols = VGroup(
+                *[
+                    RoundedRectangle(
+                        corner_radius=0.02, width=0.15, height=0.44,
+                        fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_color=C.TEAL_LIGHT, stroke_width=1.6,
+                    ).next_to([x, -0.09, 0.0], ORIGIN, buff=0)
+                    for x in (-0.48, -0.16, 0.16, 0.48)
+                ]
+            )
+            base = RoundedRectangle(
+                corner_radius=0.02, width=1.56, height=0.12,
+                fill_color=C.TEAL_LIGHT, fill_opacity=0.88, stroke_width=0,
+            ).next_to([0.0, -0.36, 0.0], ORIGIN, buff=0)
+            grp = VGroup(roof, entablature, cols, base)
+            for m in grp.get_family():
+                m.lint_ignore = True
+            return grp
+
+        def _usd_coin() -> VGroup:
+            """Beveled gold USD currency ingot with inner trim and bold dollar glyph."""
+            outer = RoundedRectangle(
+                corner_radius=0.12, width=1.42, height=0.82,
+                fill_color="#2D220A", fill_opacity=0.96, stroke_color=C.GOLD_LIGHT, stroke_width=2.4,
+            )
+            inner = RoundedRectangle(
+                corner_radius=0.08, width=1.22, height=0.62,
+                fill_color="#3E2E0D", fill_opacity=0.90, stroke_color=gold_c, stroke_width=1.5,
+            )
+            sym = shot_bignum("$", size=42, color=C.GOLD_LIGHT)
+            grp = VGroup(outer, inner, sym)
+            for m in grp.get_family():
+                m.lint_ignore = True
+            return grp
+
         def _open_currency_col(
-            icon_name: str,
+            visual_mob: VGroup,
             hero_str: str,
             unit_str: str,
             *,
             accent: str,
             num_color: str,
-            icon_height: float = 0.54,
+            icon_height: float = 0.88,
         ) -> VGroup:
-            """Boxless currency column: unboxed icon + bold hero number + <=2/3 lighter unit + 3D plinth."""
+            """Boxless currency column: concrete visual object + bold hero number + <=2/3 lighter unit + 3D plinth."""
             col = ui_color(accent, C.BG)
-            ico = load_icon(icon_name, pack="bootstrap", color=col, height=icon_height)
+            ico = visual_mob.scale_to_fit_height(icon_height)
             hero = shot_bignum(hero_str, size=72, color=num_color)
             unit = ar_title(
                 unit_str,
@@ -267,30 +343,28 @@ class S21bDinarConversion(ShotScene):
 
         # Valid LTR mathematical division order: 5.6 مليار دينار ÷ 1,510 سعر المركزي 2026 = 3.7 مليون دولار
         c_iqd = _open_currency_col(
-            "cash-stack",
+            _iqd_banknote_stack(),
             f"{ECOMMERCE_SALES_BILLIONS:.1f}",
             "مليار دينار",
             accent=CORAL,
             num_color="#FFD6DE",
-            icon_height=0.52,
+            icon_height=0.88,
         )
         op_div = shot_bignum("÷", size=54, color=C.CREAM)
         c_rate = _open_currency_col(
-            "bank2",
+            _cbi_facade(),
             CBI_OFFICIAL_RATE_AR,
             "سعر المركزي 2026",
             accent=TEAL,
             num_color=C.TEAL_LIGHT,
-            icon_height=0.54,
         )
         op_eq = shot_bignum("=", size=54, color=C.CREAM)
         c_usd = _open_currency_col(
-            "currency-dollar",
+            _usd_coin(),
             DINAR_CONVERSION_USD_AR,
             "مليون دولار",
             accent=GOLD,
             num_color=C.GOLD_LIGHT,
-            icon_height=0.58,
         )
 
         # Strictly LTR mathematical arrangement (never ÷ inside rtl_row)
@@ -348,6 +422,14 @@ class S21bDinarConversion(ShotScene):
             attach_fg_pulse(scene, c_usd.ico, base_opacity=0.88, amp=0.12, freq=2.0, scale_amp=0.04)
             pkts = attach_fg_flow_packets(scene, flow_rail, color=GOLD, count=3, radius=0.055, speed=0.55)
             scene.add(pkts)
+            scene.play(
+                ShowPassingFlash(flow_rail.copy().set_color(coral_c), time_width=0.5),
+                Indicate(op_div, scale_factor=1.22, color=teal_c),
+                Indicate(op_eq, scale_factor=1.22, color=gold_c),
+                Circumscribe(c_usd.hero, color=gold_c, fade_out=False),
+                run_time=1.15,
+                rate_func=EASE.expressive,
+            )
             return pkts
 
         show(
@@ -365,15 +447,6 @@ class S21bDinarConversion(ShotScene):
             head_cue="الأرجح",
             fg_motion=_s21b_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                ShowPassingFlash(flow_rail.copy().set_color(coral_c), time_width=0.5),
-                Indicate(op_div, scale_factor=1.22, color=teal_c),
-                Indicate(op_eq, scale_factor=1.22, color=gold_c),
-                Circumscribe(c_usd.hero, color=gold_c, fade_out=False),
-                run_time=1.15,
-                rate_func=EASE.expressive,
-            )
 
 
 # ------------------------------------------------------------------ S22
@@ -469,6 +542,12 @@ class S22OutsideTax(ShotScene):
             attach_fg_pulse(scene, bypass_node, base_opacity=0.85, amp=0.15, freq=2.2, scale_amp=0.06)
             pkts = attach_fg_flow_packets(scene, a_top, color=GOLD, count=3, radius=0.06, speed=0.70)
             scene.add(pkts)
+            scene.play(
+                ShowPassingFlash(a_top.copy().set_color(gold_c), time_width=0.6),
+                Indicate(bypass_node, scale_factor=1.18, color=coral_c),
+                run_time=1.1,
+                rate_func=EASE.expressive,
+            )
             return pkts
 
         show(
@@ -486,13 +565,6 @@ class S22OutsideTax(ShotScene):
             head_cue="عملياتها",
             fg_motion=_s22_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                ShowPassingFlash(a_top.copy().set_color(gold_c), time_width=0.6),
-                Indicate(bypass_node, scale_factor=1.18, color=coral_c),
-                run_time=1.1,
-                rate_func=EASE.expressive,
-            )
 
 
 # ------------------------------------------------------------------ S23
@@ -568,6 +640,18 @@ class S23AppTaxLaw(ShotScene):
 
         row = rtl_row(right_group, center_div, l_folio, buff=0.34, aligned_edge=ORIGIN)
         grid.place_in_body(row, header_mob=hdr, gap=0.24)
+        def _s23_motion(scene):
+            attach_fg_float(scene, r_phone, amp=0.03, freq=1.6)
+            attach_fg_pulse(scene, r_phone.bio_ring, base_opacity=0.90, amp=0.10, freq=2.0, scale_amp=0.05)
+            attach_fg_pulse(scene, stop_badge, base_opacity=0.88, amp=0.12, freq=2.2, scale_amp=0.05)
+            scene.play(
+                Indicate(r_phone.bio_ring, scale_factor=1.14, color=gold_c),
+                Indicate(stop_badge, scale_factor=1.22, color=coral_c),
+                Circumscribe(l_folio, color=coral_c, fade_out=False),
+                run_time=1.1,
+                rate_func=EASE.expressive,
+            )
+
         show(
             self,
             "S23",
@@ -580,20 +664,8 @@ class S23AppTaxLaw(ShotScene):
             ],
             place_head=False,
             head_cue="فرض",
-            fg_motion=[
-                ("float", r_phone, {"amp": 0.03, "freq": 1.6}),
-                ("pulse", r_phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
-                ("pulse", stop_badge, {"base_opacity": 0.88, "amp": 0.12, "freq": 2.2, "scale_amp": 0.05}),
-            ],
+            fg_motion=_s23_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                Indicate(r_phone.bio_ring, scale_factor=1.14, color=gold_c),
-                Indicate(stop_badge, scale_factor=1.22, color=coral_c),
-                Circumscribe(l_folio, color=coral_c, fade_out=False),
-                run_time=1.1,
-                rate_func=EASE.expressive,
-            )
 
 
 # ------------------------------------------------------------------ S24
@@ -701,6 +773,17 @@ class S24SocialAds(ShotScene):
         composition = rtl_row(portrait, left_col, buff=0.52)
         grid.place_in_body(composition, header_mob=None, strict=True)
 
+        def _s24_motion(scene):
+            attach_fg_pulse(scene, ad_strip, base_opacity=0.88, amp=0.10, freq=2.0)
+            attach_fg_pulse(scene, rule, base_opacity=0.72, amp=0.18, freq=1.8)
+            scene.play(
+                LaggedStartMap(Indicate, brand_logos, scale_factor=1.18, color=gold_c, lag_ratio=0.14),
+                ShowPassingFlash(out_arr.copy().set_color(gold_c), time_width=0.6),
+                Indicate(offshore, scale_factor=1.10, color=coral_c),
+                run_time=1.05,
+                rate_func=EASE.expressive,
+            )
+
         show(
             self,
             "S24",
@@ -714,19 +797,8 @@ class S24SocialAds(ShotScene):
             ],
             place_head=False,
             head_cue="إعلانات",
-            fg_motion=[
-                ("pulse", ad_strip, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0}),
-                ("pulse", rule, {"base_opacity": 0.72, "amp": 0.18, "freq": 1.8}),
-            ],
+            fg_motion=_s24_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                LaggedStartMap(Indicate, brand_logos, scale_factor=1.18, color=gold_c, lag_ratio=0.14),
-                ShowPassingFlash(out_arr.copy().set_color(gold_c), time_width=0.6),
-                Indicate(offshore, scale_factor=1.10, color=coral_c),
-                run_time=1.05,
-                rate_func=EASE.expressive,
-            )
         _play_rehook_beat(
             self,
             "rehook.ch04_math_twist",
@@ -892,6 +964,13 @@ class S25WhoPays(ShotScene):
             p1 = attach_fg_flow_packets(scene, arr1, color=GOLD, count=2, radius=0.055, speed=0.65)
             p2 = attach_fg_flow_packets(scene, arr2, color=GOLD, count=2, radius=0.055, speed=0.65)
             scene.add(p1, p2)
+            scene.play(
+                ShowPassingFlash(arr1.copy().set_color(gold_c), time_width=0.6),
+                ShowPassingFlash(arr2.copy().set_color(gold_c), time_width=0.6),
+                Circumscribe(s3, color=coral_c, fade_out=False),
+                run_time=1.15,
+                rate_func=EASE.expressive,
+            )
             return [p1, p2]
 
         show(
@@ -908,14 +987,6 @@ class S25WhoPays(ShotScene):
             head_cue="انفرض",
             fg_motion=_s25_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                ShowPassingFlash(arr1.copy().set_color(gold_c), time_width=0.6),
-                ShowPassingFlash(arr2.copy().set_color(gold_c), time_width=0.6),
-                Circumscribe(s3, color=coral_c, fade_out=False),
-                run_time=1.15,
-                rate_func=EASE.expressive,
-            )
 
 
 # ------------------------------------------------------------------ S26
@@ -998,6 +1069,16 @@ class S26MarketReality(ShotScene):
             equalize_heights=False,
             primary_ratio=0.52,
         )
+        def _s26_motion(scene):
+            attach_fg_float(scene, dinar_photo, amp=0.03, freq=1.4)
+            scene.play(
+                ShowPassingFlash(a1.copy().set_color(teal_c), time_width=0.6),
+                ShowPassingFlash(a2.copy().set_color(gold_c), time_width=0.6),
+                Indicate(c_cash, scale_factor=1.18, color=gold_c),
+                run_time=1.05,
+                rate_func=EASE.expressive,
+            )
+
         show(
             self,
             "S26",
@@ -1010,18 +1091,8 @@ class S26MarketReality(ShotScene):
             ],
             place_head=False,
             head_cue="بائع",
-            fg_motion=[
-                ("float", dinar_photo, {"amp": 0.03, "freq": 1.4}),
-            ],
+            fg_motion=_s26_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                ShowPassingFlash(a1.copy().set_color(teal_c), time_width=0.6),
-                ShowPassingFlash(a2.copy().set_color(gold_c), time_width=0.6),
-                Indicate(c_cash, scale_factor=1.18, color=gold_c),
-                run_time=1.05,
-                rate_func=EASE.expressive,
-            )
 
 
 # ------------------------------------------------------------------ S27
@@ -1124,6 +1195,16 @@ class S27SavingClaim(ShotScene):
         composition = rtl_row(portrait, left_col, buff=0.52)
         grid.place_in_body(composition, header_mob=None, strict=True)
 
+        def _s27_motion(scene):
+            attach_fg_pulse(scene, save_bar, base_opacity=0.88, amp=0.10, freq=2.1)
+            attach_fg_pulse(scene, rev_bar, base_opacity=0.88, amp=0.10, freq=2.1, phase=1.2)
+            scene.play(
+                Indicate(neq_badge, scale_factor=1.24, color=coral_c),
+                Circumscribe(save_chip, color=gold_c, fade_out=False),
+                run_time=1.05,
+                rate_func=EASE.expressive,
+            )
+
         show(
             self,
             "S27",
@@ -1136,18 +1217,8 @@ class S27SavingClaim(ShotScene):
             ],
             place_head=False,
             head_cue="مية",
-            fg_motion=[
-                ("pulse", save_bar, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.1}),
-                ("pulse", rev_bar, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.1, "phase": 1.2}),
-            ],
+            fg_motion=_s27_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                Indicate(neq_badge, scale_factor=1.24, color=coral_c),
-                Circumscribe(save_chip, color=gold_c, fade_out=False),
-                run_time=1.05,
-                rate_func=EASE.expressive,
-            )
 
     def tear_down(self):
         super(ShotScene, self).tear_down()
@@ -1271,6 +1342,18 @@ class S28SalesNotProfit(ShotScene):
         row = rtl_row(r_col, funnel_arr, l_col, buff=0.34, aligned_edge=UP)
         _rel_offset(funnel_arr, UP * (float(gross_bar.get_center()[1]) - float(funnel_arr.get_center()[1])))
         grid.place_in_body(row, header_mob=hdr, gap=0.30)
+        def _s28_motion(scene):
+            attach_fg_float(scene, gross_bar, amp=0.02, freq=1.4)
+            pkts = attach_fg_flow_packets(scene, funnel_arr, color=TEAL, count=2, radius=0.055, speed=0.65)
+            scene.add(pkts)
+            scene.play(
+                ShowPassingFlash(funnel_arr.copy().set_color(teal_c), time_width=0.6),
+                Indicate(slice_fill, scale_factor=1.18, color=teal_c),
+                run_time=1.1,
+                rate_func=EASE.expressive,
+            )
+            return pkts
+
         show(
             self,
             "S28",
@@ -1283,18 +1366,8 @@ class S28SalesNotProfit(ShotScene):
             ],
             place_head=False,
             head_cue="خمسة",
-            fg_motion=[
-                ("float", gross_bar, {"amp": 0.02, "freq": 1.4}),
-                ("flow", funnel_arr, {"color": TEAL, "count": 2, "radius": 0.055, "speed": 0.65}),
-            ],
+            fg_motion=_s28_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                ShowPassingFlash(funnel_arr.copy().set_color(teal_c), time_width=0.6),
-                Indicate(slice_fill, scale_factor=1.18, color=teal_c),
-                run_time=1.1,
-                rate_func=EASE.expressive,
-            )
 
     def tear_down(self):
         super(ShotScene, self).tear_down()
@@ -1348,6 +1421,17 @@ class S29TheMath(ShotScene):
         )
         body = rtl_stack(bars, formula_pill, buff=0.20, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.16)
+        def _s29_motion(scene):
+            attach_fg_pulse(scene, bars.rows[0], base_opacity=0.88, amp=0.10, freq=1.8)
+            attach_fg_pulse(scene, formula_pill[0], base_opacity=0.90, amp=0.08, freq=2.0)
+            scene.play(
+                Indicate(bars.rows[0], scale_factor=1.04, color=ui_color(TEAL, C.BG)),
+                Indicate(bars.rows[1], scale_factor=1.04, color=ui_color(GOLD, C.BG)),
+                Circumscribe(formula_pill, color=ui_color(TEAL, C.BG), fade_out=False),
+                run_time=1.15,
+                rate_func=EASE.expressive,
+            )
+
         show(
             self,
             "S29",
@@ -1362,19 +1446,8 @@ class S29TheMath(ShotScene):
             ],
             place_head=False,
             head_cue="خمسة",
-            fg_motion=[
-                ("pulse", bars.rows[0], {"base_opacity": 0.88, "amp": 0.10, "freq": 1.8}),
-                ("pulse", formula_pill[0], {"base_opacity": 0.90, "amp": 0.08, "freq": 2.0}),
-            ],
+            fg_motion=_s29_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                Indicate(bars.rows[0], scale_factor=1.04, color=ui_color(TEAL, C.BG)),
-                Indicate(bars.rows[1], scale_factor=1.04, color=ui_color(GOLD, C.BG)),
-                Circumscribe(formula_pill, color=ui_color(TEAL, C.BG), fade_out=False),
-                run_time=1.15,
-                rate_func=EASE.expressive,
-            )
 
 
 # ------------------------------------------------------------------ S29b
@@ -1459,6 +1532,16 @@ class S29bImpossible840(ShotScene):
             equalize_heights=False,
             enforce_hierarchy=False,
         )
+        def _s29b_motion(scene):
+            attach_fg_float(scene, gauge, amp=0.03, freq=1.4)
+            attach_fg_pulse(scene, short_rail, base_opacity=0.85, amp=0.15, freq=2.2)
+            scene.play(
+                Circumscribe(short_callout, color=coral_c, fade_out=False),
+                Indicate(gauge, scale_factor=1.05, color=ui_color(GOLD, C.BG)),
+                run_time=1.1,
+                rate_func=EASE.expressive,
+            )
+
         show(
             self,
             "S29b",
@@ -1470,18 +1553,8 @@ class S29bImpossible840(ShotScene):
             ],
             place_head=False,
             head_cue="المستحيل",
-            fg_motion=[
-                ("float", gauge, {"amp": 0.03, "freq": 1.4}),
-                ("pulse", short_rail, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2}),
-            ],
+            fg_motion=_s29b_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                Circumscribe(short_callout, color=coral_c, fade_out=False),
-                Indicate(gauge, scale_factor=1.05, color=ui_color(GOLD, C.BG)),
-                run_time=1.1,
-                rate_func=EASE.expressive,
-            )
 
 
 __all__ = [

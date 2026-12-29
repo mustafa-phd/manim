@@ -72,10 +72,8 @@ from components.arabic import ar_date_range
 from components.badges import bignum
 from components.layout import (
     accent_rail as _ch07_accent_rail,
-    attach_float as _ch07_attach_float,
     attach_flow_packets as _ch07_attach_flow_packets,
     attach_pulse_glow as _ch07_attach_pulse_glow,
-    attach_spin as _ch07_attach_spin,
     bullet_line as _ch07_bullet_line,
     hairline as _ch07_hairline,
     layout_portrait_shot as _ch07_layout_portrait_shot,
@@ -246,8 +244,6 @@ class S45BoycottBlocs(ShotScene):
         split = rtl_row(bars, others_col, buff=0.68)
         grid.place_in_body(split, header_mob=hdr, gap=0.24)
 
-        _ch07_attach_float(self, others_col, amp=0.03, freq=1.4)
-
         def go(scene):
             scene.play(
                 LaggedStart(
@@ -269,6 +265,9 @@ class S45BoycottBlocs(ShotScene):
                 (others_col, "grow", "s45.badr"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", seat_tiles, {"amp": 0.03, "freq": 1.4}),
+            ],
         )
 
 
@@ -344,14 +343,15 @@ class S46WhyBoycott(ShotScene):
         body = rtl_stack(cab_schematic, metrics_row, note, buff=0.28, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.16)
 
-        if vacant_tile is not None:
-            _ch07_attach_pulse_glow(self, vacant_tile, base_op=0.65, amp=0.30, freq=3.2)
-
         def go(scene):
             anims = [Indicate(metrics_row, color=GOLD, scale_factor=1.04, run_time=0.85)]
             if vacant_tile is not None:
                 anims.append(Flash(vacant_tile.get_center(), color=CORAL, line_length=0.18, flash_radius=0.35, run_time=0.65))
             scene.play(*anims)
+
+        fg_specs = [("float", dep_nodes, {"amp": 0.024, "freq": 1.5})]
+        if vacant_tile is not None:
+            fg_specs.append(("pulse", vacant_tile, {"base_op": 0.65, "amp": 0.30, "freq": 3.0}))
 
         cine(
             self,
@@ -363,6 +363,7 @@ class S46WhyBoycott(ShotScene):
                 (note, "up", "s46.reasons"),
             ],
             motion=go,
+            fg_motion=fg_specs,
         )
 
 
@@ -389,11 +390,8 @@ class S47Attendance261(ShotScene):
             title_size=48,
         )
 
-        # Concrete Visual Object on RIGHT: Semi-Circular Parliament Hemicycle Chamber
-        hemi = _hemicycle_chamber(present_ratio=261.0 / 329.0, radius=1.34)
-        hemi_box = RoundedRectangle(corner_radius=0.18, width=3.85, height=2.12, fill_color=_SURFACE_DARK, fill_opacity=0.88, stroke_color=TEAL, stroke_width=2.4)
-        hemi.next_to(hemi_box.get_center() + DOWN * 0.06, ORIGIN, buff=0)
-        hemi_card = VGroup(hemi_box, hemi)
+        # Concrete Visual Object on RIGHT: Boxless Semi-Circular Parliament Hemicycle Chamber
+        hemi = _hemicycle_chamber(present_ratio=261.0 / 329.0, radius=1.42)
 
         # KPI Counters on LEFT of hemicycle
         def _kpi(val: str, lbl: str, col: str, sz: int) -> VGroup:
@@ -409,7 +407,7 @@ class S47Attendance261(ShotScene):
         k_tot = _kpi("329", "مقعداً", GOLD, 44)
         kpis = rtl_stack(k_pres, k_abs, k_tot, buff=0.14, aligned_edge=RIGHT)
 
-        top_split = rtl_row(hemi_card, kpis, buff=0.50)
+        top_split = rtl_row(hemi, kpis, buff=0.60)
 
         bars = bar_chart_rtl(
             [
@@ -426,14 +424,12 @@ class S47Attendance261(ShotScene):
         for _row in bars.rows:
             if getattr(_row, "value_mob", None) is not None:
                 _row.value_mob.set_color(CREAM)
-        body = rtl_stack(top_split, bars, buff=0.20, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.12)
-
-        _ch07_attach_float(self, hemi_card, amp=0.03, freq=1.4)
+        body = rtl_stack(top_split, bars, buff=0.22, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.14)
 
         def go(scene):
             scene.play(
-                Flash(hemi_card.get_center(), color=TEAL, line_length=0.20, flash_radius=0.95, run_time=0.60),
+                Flash(hemi.get_center(), color=TEAL, line_length=0.20, flash_radius=0.95, run_time=0.60),
                 LaggedStart(
                     Indicate(k_pres, color=TEAL, scale_factor=1.06),
                     Indicate(k_abs, color=CORAL, scale_factor=1.06),
@@ -447,13 +443,16 @@ class S47Attendance261(ShotScene):
             plate_mob,
             [
                 (hdr, "right", "s47.seats"),
-                (hemi_card, "grow", "s47.seats"),
+                (hemi, "grow", "s47.seats"),
                 (k_pres, "zoom", "s47.present"),
                 (k_tot, "up", "s47.total"),
                 (k_abs, "grow", "s47.absent"),
                 (bars, "right", "s47.seats"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", hemi, {"amp": 0.03, "freq": 1.4}),
+            ],
         )
 
 
@@ -531,6 +530,10 @@ class S48BoycottersVsAbsent(ShotScene):
                 (gap_row, "zoom", "s48.q"),
             ],
             motion=go,
+            fg_motion=[
+                ("pulse", seat_strip[:9], {"base_op": 0.85, "amp": 0.15, "freq": 2.4}),
+                ("float", seat_strip[9:], {"amp": 0.022, "freq": 1.4}),
+            ],
         )
 
 
@@ -560,31 +563,28 @@ class S49QuotaFear(ShotScene):
         )
 
         # Concrete Visual Object in Center: Institutional Gate / Doorway Valve Prop
-        frame = RoundedRectangle(corner_radius=0.14, width=1.75, height=2.85, fill_color=_SURFACE_DARK, fill_opacity=0.90, stroke_color=GOLD, stroke_width=2.8)
-        door_leaf = Polygon([-0.64, -1.16, 0], [0.18, -0.94, 0], [0.18, 0.94, 0], [-0.64, 1.16, 0], fill_color=CORAL, fill_opacity=0.28, stroke_color=CORAL, stroke_width=2.4)
+        frame = RoundedRectangle(corner_radius=0.14, width=1.65, height=2.80, fill_color=_SURFACE_DARK, fill_opacity=0.90, stroke_color=GOLD, stroke_width=2.8)
+        door_leaf = Polygon([-0.60, -1.14, 0], [0.16, -0.92, 0], [0.16, 0.92, 0], [-0.60, 1.14, 0], fill_color=CORAL, fill_opacity=0.28, stroke_color=CORAL, stroke_width=2.4)
         knob = Dot([0.02, 0.0, 0], radius=0.08, color=GOLD)
-        glow_ring = Circle(radius=0.42, stroke_color=GOLD, stroke_width=2.0, stroke_opacity=0.55).next_to([0.36, 0.0, 0], ORIGIN, buff=0)
+        glow_ring = Circle(radius=0.40, stroke_color=GOLD, stroke_width=2.0, stroke_opacity=0.55).next_to([0.34, 0.0, 0], ORIGIN, buff=0)
         gate_prop = VGroup(frame, glow_ring, door_leaf, knob)
 
-        # Primary RIGHT (CORAL)
-        r_head = ar_title("مخاوف الكتل", size=42, color=CORAL, max_width=4.70, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        r_b1 = _ch07_bullet_line("درجات خاصة", CORAL, max_width=4.70, size=38)
-        r_b2 = _ch07_bullet_line("توسيع المحاصصة", CORAL, max_width=4.70, size=38)
-        r_stack = rtl_stack(r_head, _ch07_hairline(4.1, CORAL, 0.5), r_b1, r_b2, buff=0.30, aligned_edge=RIGHT)
+        # Primary RIGHT (CORAL) — generously separated from center door frame
+        r_head = ar_title("مخاوف الكتل", size=38, color=CORAL, max_width=3.85, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        r_b1 = _ch07_bullet_line("درجات خاصة", CORAL, max_width=3.85, size=34)
+        r_b2 = _ch07_bullet_line("توسيع المحاصصة", CORAL, max_width=3.85, size=34)
+        r_stack = rtl_stack(r_head, _ch07_hairline(3.45, CORAL, 0.5), r_b1, r_b2, buff=0.30, aligned_edge=RIGHT)
         right_col = rtl_row(_ch07_accent_rail(float(r_stack.height), CORAL, width=0.10), r_stack, buff=0.18, aligned_edge=UP)
 
         # Secondary LEFT (TEAL)
-        l_head = ar_title("المطلب المعلن", size=42, color=TEAL, max_width=4.30, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_b1 = _ch07_bullet_line("تقليل المناصب", TEAL, max_width=4.30, size=38)
-        l_b2 = _ch07_bullet_line("ضبط الإنفاق", TEAL, max_width=4.30, size=38)
-        l_stack = rtl_stack(l_head, _ch07_hairline(3.8, TEAL, 0.5), l_b1, l_b2, buff=0.30, aligned_edge=RIGHT)
+        l_head = ar_title("المطلب المعلن", size=38, color=TEAL, max_width=3.85, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        l_b1 = _ch07_bullet_line("تقليل المناصب", TEAL, max_width=3.85, size=34)
+        l_b2 = _ch07_bullet_line("ضبط الإنفاق", TEAL, max_width=3.85, size=34)
+        l_stack = rtl_stack(l_head, _ch07_hairline(3.45, TEAL, 0.5), l_b1, l_b2, buff=0.30, aligned_edge=RIGHT)
         left_col = rtl_row(_ch07_accent_rail(float(l_stack.height), TEAL, width=0.09), l_stack, buff=0.18, aligned_edge=UP)
 
-        split = rtl_row(right_col, gate_prop, left_col, buff=0.18)
+        split = rtl_row(right_col, gate_prop, left_col, buff=0.44)
         grid.place_in_body(split, header_mob=hdr, gap=0.22)
-
-        _ch07_attach_pulse_glow(self, glow_ring, base_op=0.60, amp=0.30, freq=2.4)
-        _ch07_attach_float(self, gate_prop, amp=0.032, freq=1.4)
 
         def go(scene):
             scene.play(
@@ -602,6 +602,10 @@ class S49QuotaFear(ShotScene):
                 (left_col, "up", "s49.wanted"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", gate_prop, {"amp": 0.032, "freq": 1.4}),
+                ("pulse", glow_ring, {"base_op": 0.60, "amp": 0.28, "freq": 2.4}),
+            ],
         )
 
 
@@ -695,8 +699,6 @@ class S50YasiriWarning(ShotScene):
         )
         hdr, col = _ch07_layout_portrait_shot(grid, portrait, title_mob, col, accent=CORAL, title_gap=0.64)
 
-        _ch07_attach_float(self, org_tree, amp=0.024, freq=1.6)
-
         def go(scene):
             scene.play(
                 Indicate(org_tree, color=GOLD, scale_factor=1.05, run_time=0.85),
@@ -720,6 +722,9 @@ class S50YasiriWarning(ShotScene):
                 (sect_row, "zoom", "s50.section"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", org_tree, {"amp": 0.025, "freq": 1.6}),
+            ],
         )
 
 
@@ -784,9 +789,6 @@ class S51CountingUnits(ShotScene):
         split = rtl_row(right_col, sep, left_col, buff=0.46, aligned_edge=UP)
         grid.place_in_body(split, header_mob=hdr, gap=0.22)
 
-        _ch07_attach_float(self, grid25, amp=0.028, freq=1.4)
-        _ch07_attach_float(self, grid75, amp=0.028, freq=1.4, phase=1.4)
-
         def go(scene):
             scene.play(
                 LaggedStart(
@@ -807,6 +809,10 @@ class S51CountingUnits(ShotScene):
                 (left_col, "grow", "s51.over75"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", grid25, {"amp": 0.028, "freq": 1.4, "phase": 0.0}),
+                ("float", grid75, {"amp": 0.028, "freq": 1.4, "phase": 1.4}),
+            ],
         )
 
 
@@ -878,8 +884,6 @@ class S52Number950vs590(ShotScene):
         grid.place_in_body(body, header_mob=hdr, gap=0.24)
 
         _ch07_attach_pulse_glow(self, swap_txt, base_op=0.84, amp=0.14, freq=2.8)
-        _ch07_attach_float(self, doc_950[0], amp=0.028, freq=1.4)
-        _ch07_attach_float(self, doc_590[0], amp=0.028, freq=1.4, phase=1.5)
 
         def go(scene):
             scene.play(
@@ -903,6 +907,10 @@ class S52Number950vs590(ShotScene):
                 (clash, "up", "s52.clash"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", doc_950[0], {"amp": 0.028, "freq": 1.4, "phase": 0.0}),
+                ("float", doc_590[0], {"amp": 0.028, "freq": 1.4, "phase": 1.5}),
+            ],
         )
 
 
@@ -971,10 +979,6 @@ class S52bStaff300to600(ShotScene):
         body = rtl_stack(bars, staff_caveat, blocks, q_note, buff=0.24, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.24)
 
-        _ch07_attach_float(self, blocks, amp=0.025, freq=1.8)
-        for idx, blk in enumerate(blocks[:6]):
-            _ch07_attach_pulse_glow(self, blk, base_op=0.88, amp=0.12, freq=2.6, phase=idx * 0.4)
-
         def go(scene):
             scene.play(
                 LaggedStart(
@@ -999,6 +1003,10 @@ class S52bStaff300to600(ShotScene):
                 (q_note, "up", "s52b.question"),
             ],
             motion=go,
+            fg_motion=[
+                ("pulse", blocks[:6], {"base_op": 0.85, "amp": 0.15, "freq": 2.6}),
+                ("float", blocks[:6], {"amp": 0.025, "freq": 1.8}),
+            ],
         )
 
 
@@ -1057,9 +1065,6 @@ class S53PostsBeforeBudget(ShotScene):
         split = rtl_row(ledger_prop, secondary, buff=0.48, aligned_edge=ORIGIN)
         grid.place_in_body(split, header_mob=hdr, gap=0.24)
 
-        _ch07_attach_float(self, ledger_doc, amp=0.03, freq=1.4)
-        _ch07_attach_pulse_glow(self, redact_bar, base_op=0.75, amp=0.22, freq=2.8)
-
         def go(scene):
             scene.play(
                 Indicate(redact_grp, color=CORAL, scale_factor=1.08, run_time=0.85),
@@ -1075,6 +1080,10 @@ class S53PostsBeforeBudget(ShotScene):
                 (secondary, "up", "s53.crane"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", ledger_doc, {"amp": 0.03, "freq": 1.4}),
+                ("pulse", redact_bar, {"base_op": 0.78, "amp": 0.20, "freq": 2.6}),
+            ],
         )
         _play_rehook_beat(
             self,
@@ -1160,8 +1169,6 @@ class S53BBudgetTax10(ShotScene):
         )
         hdr, col = _ch07_layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.52)
 
-        _ch07_attach_float(self, phone, amp=0.04, freq=1.6)
-
         def go(scene):
             scene.play(
                 Indicate(tax_row, color=CORAL, scale_factor=1.07, run_time=0.85),
@@ -1180,6 +1187,9 @@ class S53BBudgetTax10(ShotScene):
                 (VGroup(b1, b2), "up", "s53b.description"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", phone, {"amp": 0.038, "freq": 1.6}),
+            ],
         )
 
 
@@ -1249,7 +1259,6 @@ class S53EBudgetSessionDates(ShotScene):
 
         tl_line = Line(tl.rail.get_top(), tl.rail.get_bottom(), stroke_opacity=0)
         tl_pkts = _ch07_attach_flow_packets(self, tl_line, color=GOLD, count=2, radius=0.06, speed=0.48)
-        _ch07_attach_pulse_glow(self, stamp_bg, base_op=0.78, amp=0.20, freq=2.6)
 
         def go(scene):
             scene.play(
@@ -1269,6 +1278,10 @@ class S53EBudgetSessionDates(ShotScene):
                 (summary, "grow", "s53e.two"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", summary, {"amp": 0.025, "freq": 1.4}),
+                ("pulse", stamp_bg, {"base_op": 0.78, "amp": 0.20, "freq": 2.6}),
+            ],
         )
 
 
@@ -1348,8 +1361,6 @@ class S53FCelebrityAdFees(ShotScene):
         )
         hdr, col = _ch07_layout_portrait_shot(grid, portrait, title_mob, col, accent=CORAL, title_gap=0.54)
 
-        _ch07_attach_float(self, phone, amp=0.04, freq=1.6)
-
         def go(scene):
             scene.play(
                 Indicate(hero_row, color=GOLD, scale_factor=1.06, run_time=0.85),
@@ -1368,6 +1379,9 @@ class S53FCelebrityAdFees(ShotScene):
                 (phone, "grow", "s53f.creators"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", phone, {"amp": 0.038, "freq": 1.6}),
+            ],
         )
 
 
@@ -1438,9 +1452,6 @@ class S53CArticle19Retain80(ShotScene):
         split = rtl_row(gauge_unit, detail, buff=0.52)
         grid.place_in_body(split, header_mob=hdr, gap=0.16)
 
-        _ch07_attach_spin(self, orbit_ring, rate=0.36)
-        _ch07_attach_float(self, gauge, amp=0.03, freq=1.4)
-
         def go(scene):
             scene.play(
                 Flash(gauge.get_center(), color=GOLD, line_length=0.20, flash_radius=1.05, run_time=0.60),
@@ -1457,6 +1468,10 @@ class S53CArticle19Retain80(ShotScene):
                 (VGroup(p1, p2, split_bar), "up", "s53c.who"),
             ],
             motion=go,
+            fg_motion=[
+                ("spin", orbit_ring, {"rate": 0.36}),
+                ("float", gauge, {"amp": 0.03, "freq": 1.4}),
+            ],
         )
 
 
@@ -1513,9 +1528,11 @@ class S53DTax20CancelledVs10(ShotScene):
         cal_r = Line(ORIGIN, RIGHT * 3.20, color=TEAL, stroke_width=2.6, stroke_opacity=0.80)
         cal_lbl = ar_title("الفرق ليس بالنسبة فقط", size=26, color=C.GOLD_LIGHT, max_width=4.00, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
         caliper = rtl_row(cal_l, cal_lbl, cal_r, buff=0.22)
+        cap_l = Dot(cal_l.get_right(), radius=0.085, color=CORAL)
+        cap_r = Dot(cal_r.get_left(), radius=0.085, color=TEAL)
         pkts_l = _ch07_attach_flow_packets(self, cal_l, color=GOLD, count=2, radius=0.045, speed=0.55)
         pkts_r = _ch07_attach_flow_packets(self, cal_r, color=TEAL, count=2, radius=0.045, speed=0.55)
-        caliper_grp = VGroup(caliper, pkts_l, pkts_r)
+        caliper_grp = VGroup(caliper, cap_l, cap_r, pkts_l, pkts_r)
 
         basis = _ch07_takeaway_strip("أساس الحساب يختلف كلياً بين النسبتين", GOLD, width=11.10)
         body = rtl_stack(stamps_row, bars, caliper_grp, basis, buff=0.26, aligned_edge=RIGHT)
@@ -1547,4 +1564,8 @@ class S53DTax20CancelledVs10(ShotScene):
                 (VGroup(caliper_grp, basis), "up", "s53d.basis"),
             ],
             motion=go,
+            fg_motion=[
+                ("pulse", cap_l, {"base_op": 0.85, "amp": 0.15, "freq": 2.4}),
+                ("pulse", cap_r, {"base_op": 0.85, "amp": 0.15, "freq": 2.4, "phase": 1.2}),
+            ],
         )
