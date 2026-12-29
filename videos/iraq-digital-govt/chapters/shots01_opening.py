@@ -15,7 +15,7 @@ every shot duration (zero text-only slides):
   institutional typography hierarchy and animated oil-to-digital revenue transition chart on LEFT
 - `S05Gtmi`: Full-frame animated speedometer gauges with igniting ticks, sweeping
   needles, live micro-oscillation, equal-column neighbor gauges, and centered RTL labels
-- `S06Title`: Pure, unobstructed seamless 8K Louvre cuneiform clay brick (RIGHT)
+- `S06Title`: Pure, unobstructed boxless seamless 8K Louvre cuneiform clay brick (RIGHT)
   dissolving into a modern 8K silicon AI processor microchip (LEFT) with zero center
   vertical divider line, zero bottom horizontal divider line, zero arrows, and zero
   circles, paired with cinematic Ken Burns push-in and the bottom safe-margin tagline
