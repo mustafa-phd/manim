@@ -144,7 +144,7 @@ def iraq_pass_phone(
     height: float = 4.18,
     accent: str = C.TEAL,
     status_color: str = C.TEAL,
-    title_text: str = "عراق باس",
+    title_text: str = "IraqPass",
     sub_text: str | None = "هوية رقمية",
     show_qr: bool = True,
     **kwargs,

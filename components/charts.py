@@ -41,6 +41,7 @@ from components.tokens import (
     C,
     EASE,
     MIN_FONT_SIZE,
+    SIZE,
     enforce_typography_hierarchy,
     ensure_contrast,
     text_color as _text_color,
@@ -108,7 +109,20 @@ def _parse_timeline_items(items, *, default_accent=None):
     return parsed
 
 
-def _build_timeline_label(tag_txt, lbl_txt, node_col, *, max_width, tag_size, label_size, label_fg, buff=0.10, bg=C.BG, aligned_edge=None):
+def _build_timeline_label(
+    tag_txt,
+    lbl_txt,
+    node_col,
+    *,
+    max_width,
+    tag_size,
+    label_size,
+    label_fg,
+    label_weight="Regular",
+    buff=0.10,
+    bg=C.BG,
+    aligned_edge=None,
+):
     """Build a paired tag + Arabic label VGroup for a timeline milestone."""
     text_parts = []
     if tag_txt is not None and str(tag_txt).strip():
@@ -121,6 +135,7 @@ def _build_timeline_label(tag_txt, lbl_txt, node_col, *, max_width, tag_size, la
                 fit_arabic_text(
                     tag_str, max_width=max_width, size=tag_size,
                     color=tag_fg, bg=bg, max_lines=1, aligned_edge=RIGHT,
+                    weight="Bold",
                 )
             )
     if lbl_txt:
@@ -128,6 +143,7 @@ def _build_timeline_label(tag_txt, lbl_txt, node_col, *, max_width, tag_size, la
             fit_arabic_text(
                 str(lbl_txt), max_width=max_width, size=label_size,
                 color=label_fg, bg=bg, max_lines=2, aligned_edge=RIGHT,
+                weight=label_weight,
             )
         )
     if not text_parts:
@@ -144,8 +160,9 @@ def rtl_timeline_3d(
     depth=0.32,
     accent=C.GOLD,
     track_color=C.TRACK,
-    label_size=38,
-    tag_size=44,
+    label_size=SIZE.body,
+    tag_size=40,
+    label_weight="Regular",
     tilt_deg=None,
 ):
     """True-3D RTL horizontal timeline with extruded Prism track rail, Cylinder
@@ -182,7 +199,8 @@ def rtl_timeline_3d(
         lbl_grp = _build_timeline_label(
             tag_txt, lbl_txt, node_col,
             max_width=max_lbl_w, tag_size=safe_tag_pt, label_size=safe_label_pt,
-            label_fg=label_fg, buff=0.05 if compact else 0.10, bg=C.BG,
+            label_fg=label_fg, label_weight=label_weight,
+            buff=0.06 if compact else 0.10, bg=C.BG,
         )
         if lbl_grp is not None:
             label_mobs.append(lbl_grp)
@@ -191,8 +209,10 @@ def rtl_timeline_3d(
     if label_mobs:
         _uniform_fit(label_mobs, max_width=max_lbl_w, min_font_size=MIN_FONT_SIZE)
     max_lbl_h = max((g.height for g in label_mobs), default=0.0)
-    eff_pillar_h = max(0.08, float(pillar_height)) if compact else max(0.32, min(float(pillar_height), 3.16 - 0.56 - max_lbl_h))
-    node_radius, lbl_buff = (0.17, 0.14) if compact else (0.19, 0.22)
+    # In compact mode, offset milestone Spheres onto sleek stems clear of the rail centerline
+    # so animated rail_packets and node_halos never collide with or crowd Cylinder/Sphere/Line3D nodes.
+    eff_pillar_h = max(0.28, float(pillar_height)) if compact else max(0.32, min(float(pillar_height), 3.16 - 0.56 - max_lbl_h))
+    node_radius, lbl_buff = (0.15, 0.22) if compact else (0.19, 0.22)
 
     label_specs = []
     for i, (node_col, lbl_grp) in enumerate(parsed_items):
@@ -200,9 +220,9 @@ def rtl_timeline_3d(
         x = xs[i]
         above = (i % 2 == 0)
         sign = 1.0 if above else -1.0
-        p_rad = 0.11 if compact else 0.075
-        p_y = 0.0 if compact else sign * (eff_pillar_h / 2.0 + 0.08)
-        node_pos = np.array([x, 0.0 if compact else sign * (eff_pillar_h + 0.14), 0.0])
+        p_rad = 0.065 if compact else 0.075
+        p_y = sign * (eff_pillar_h / 2.0 + 0.08)
+        node_pos = np.array([x, sign * (eff_pillar_h + (0.08 if compact else 0.14)), 0.0])
 
         pillars_grp.add(
             Cylinder(
@@ -217,8 +237,8 @@ def rtl_timeline_3d(
             checkerboard_colors=[safe_node_col, safe_node_col], stroke_width=0,
         ).move_to(node_pos)
         nodes_grp.add(node)
-        conn_end = np.array([x, sign * node_radius, 0.0]) if compact else node_pos
-        connectors_grp.add(Line3D(start=np.array([x, 0.0, 0.0]), end=conn_end, thickness=0.026, color=safe_border))
+        conn_start = np.array([x, sign * 0.08, 0.0]) if compact else np.array([x, 0.0, 0.0])
+        connectors_grp.add(Line3D(start=conn_start, end=node_pos, thickness=0.026, color=safe_border))
         if lbl_grp is not None:
             label_specs.append((node, above, lbl_grp))
 
@@ -251,14 +271,15 @@ def _render_chart_label(
     max_width: float,
     size: float,
     color: str,
-    weight=None,
+    weight="Regular",
     bg=C.BG,
     max_lines: int = 1,
     strict_single_line: bool = True,
 ):
-    """Render a chart/gauge Arabic label with optional explicit secondary weight and size."""
+    """Render a chart/gauge Arabic label with explicit secondary weight (default Regular) and size."""
     lbl_fg = _text_color(color, bg)
-    if weight is None and float(size) >= float(MIN_FONT_SIZE):
+    eff_weight = "Regular" if weight is None else weight
+    if float(size) >= float(MIN_FONT_SIZE):
         return fit_arabic_text(
             str(text),
             max_width=max_width,
@@ -268,11 +289,11 @@ def _render_chart_label(
             max_lines=max_lines,
             aligned_edge=RIGHT,
             strict_single_line=strict_single_line,
+            weight=eff_weight,
         )
     base_pt = float(MIN_FONT_SIZE)
     target_pt = max(20.0, float(size))
-    kw = {"weight": weight} if weight is not None else {}
-    mob = _ar_core(str(text).strip(), size=max(base_pt, target_pt), color=lbl_fg, **kw)
+    mob = _ar_core(str(text).strip(), size=max(base_pt, target_pt), color=lbl_fg, weight=eff_weight)
     if target_pt < base_pt:
         mob.scale(target_pt / base_pt)
         mob._effective_font_size = target_pt
@@ -293,8 +314,8 @@ def progress_bar_rtl(
     track_color=C.TRACK_DARK,
     width=6.8,
     height=0.24,
-    label_size=38,
-    label_weight=None,
+    label_size=SIZE.body,
+    label_weight="Regular",
     label_color=None,
     label_max_width=None,
     value_size=None,
@@ -305,16 +326,17 @@ def progress_bar_rtl(
     """True-3D RTL progress bar built on crisp dark-mode matte Prisms growing right-to-left.
 
     Enforces `value_size > label_size` so the key metric readout is always visibly larger than
-    the secondary bar label. Supports explicit `label_weight`, `label_size`, `label_color`,
-    and `label_max_width` for secondary Regular-weight labels.
+    the secondary bar label. Defaults `label_size=SIZE.body` and `label_weight="Regular"` so
+    secondary chart labels stay lighter than headings/metrics.
     """
     clamped = max(0.0, min(1.0, float(frac)))
-    use_secondary_lbl = label_weight is not None or float(label_size) < float(MIN_FONT_SIZE)
+    eff_label_weight = "Regular" if label_weight is None else label_weight
+    use_secondary_lbl = float(label_size) < float(MIN_FONT_SIZE)
     if use_secondary_lbl:
         lbl_pt = max(20, int(label_size))
-        val_pt = max(MIN_FONT_SIZE, int(value_size)) if value_size is not None else max(MIN_FONT_SIZE + 6, lbl_pt + 6)
+        val_pt = max(MIN_FONT_SIZE, int(value_size)) if value_size is not None else max(MIN_FONT_SIZE + 14, lbl_pt + 14)
     else:
-        raw_val_pt = (max(MIN_FONT_SIZE, int(label_size)) + 6) if value_size is None else value_size
+        raw_val_pt = max(40, int(round(int(label_size) * 1.5))) if value_size is None else value_size
         val_pt, lbl_pt = enforce_typography_hierarchy(raw_val_pt, label_size, min_step=6)
     safe_track = C.TRACK_DARK if str(track_color).upper() == C.TRACK.upper() else str(track_color)
     safe_fill = _ui_color(color, bg)
@@ -348,7 +370,7 @@ def progress_bar_rtl(
         max_width=lbl_max_w,
         size=lbl_pt,
         color=eff_lbl_color,
-        weight=label_weight,
+        weight=eff_label_weight,
         bg=bg,
         max_lines=1,
         strict_single_line=True,
@@ -413,8 +435,9 @@ def timeline_nodes_rtl(
     rail_color=C.BORDER,
     width=10.2,
     max_item_width=7.8,
-    label_size=38,
-    tag_size=44,
+    label_size=SIZE.body,
+    tag_size=40,
+    label_weight="Regular",
     buff=0.38,
     depth=0.24,
     tilt_deg=18,
@@ -441,7 +464,8 @@ def timeline_nodes_rtl(
         milestones = [{"tag": tag, "label": label, "color": col} for tag, label, col in parsed]
         tl3d = rtl_timeline_3d(
             milestones, width=float(width), pillar_height=0.20, depth=max(0.18, float(depth)),
-            accent=accent, track_color=rail_color, label_size=safe_lbl_pt, tag_size=safe_tag_pt, tilt_deg=tilt_deg,
+            accent=accent, track_color=rail_color, label_size=safe_lbl_pt, tag_size=safe_tag_pt,
+            label_weight=label_weight, tilt_deg=tilt_deg,
         )
         bundled_nodes = VGroup(
             *[VGroup(p, c, s) for p, c, s in zip(tl3d.pillars.submobjects, tl3d.connectors.submobjects, tl3d.nodes.submobjects)]
@@ -465,7 +489,7 @@ def timeline_nodes_rtl(
         txt = _build_timeline_label(
             tag, label, col,
             max_width=text_max_w, tag_size=safe_tag_pt, label_size=safe_lbl_pt,
-            label_fg=lbl_fg, buff=0.10, bg=bg, aligned_edge=RIGHT,
+            label_fg=lbl_fg, label_weight=label_weight, buff=0.10, bg=bg, aligned_edge=RIGHT,
         ) or VGroup()
         txt.next_to(node, LEFT, buff=0.32)
         node.set_y(txt.submobjects[0].get_center()[1] if txt.submobjects else txt.get_center()[1])
@@ -513,8 +537,8 @@ def bar_chart_rtl(
     width=8.6,
     bar_height=0.26,
     row_buff=0.34,
-    label_size=38,
-    label_weight=None,
+    label_size=SIZE.body,
+    label_weight="Regular",
     label_color=None,
     label_max_width=None,
     is_percent=False,
@@ -611,8 +635,8 @@ def gauge_rtl(
     color=C.GOLD,
     track_color=None,
     value_size=68,
-    label_size=38,
-    label_weight=None,
+    label_size=SIZE.body,
+    label_weight="Regular",
     label_color=None,
     label_max_width=None,
     depth=0.34,
@@ -650,7 +674,8 @@ def gauge_rtl(
         val_str = f"{raw_num}%" if is_percent else str(raw_num)
     else:
         val_str = str(value_text)
-    use_secondary_lbl = label_weight is not None or float(label_size) < float(MIN_FONT_SIZE)
+    eff_label_weight = "Regular" if label_weight is None else label_weight
+    use_secondary_lbl = float(label_size) < float(MIN_FONT_SIZE)
     if use_secondary_lbl:
         val_pt = max(MIN_FONT_SIZE, int(value_size))
         lbl_pt = max(20, int(label_size))
@@ -662,7 +687,19 @@ def gauge_rtl(
         if use_pct
         else bignum(val_str, size=val_pt, color=val_fg, bg=bg)
     )
-    _fit_mob(val_mob, max_width=inner_r * 1.65, min_font_size=max(MIN_FONT_SIZE, lbl_pt + 4))
+    # Tighten inner aperture clearance (<= 1.38 * inner_r width, <= 0.85 * inner_r height)
+    # without an overly high 38pt clamp so 5-char strings like '43.6%' sit cleanly inside the ring.
+    max_inner_w = inner_r * 1.38
+    max_inner_h = inner_r * 0.85
+    _fit_mob(val_mob, max_width=max_inner_w, min_font_size=MIN_FONT_SIZE)
+    if float(val_mob.width) > max_inner_w and float(val_mob.width) > 1e-6:
+        sc_w = max_inner_w / float(val_mob.width)
+        val_mob.scale(sc_w)
+        val_mob._effective_font_size = float(getattr(val_mob, "_effective_font_size", val_pt)) * sc_w
+    if float(val_mob.height) > max_inner_h and float(val_mob.height) > 1e-6:
+        sc_h = max_inner_h / float(val_mob.height)
+        val_mob.scale(sc_h)
+        val_mob._effective_font_size = float(getattr(val_mob, "_effective_font_size", val_pt)) * sc_h
     val_mob.move_to([ring_grp.get_center()[0], ring_grp.get_center()[1], front_z])
 
     eff_lbl_max_w = float(label_max_width) if label_max_width is not None else max(2.6, outer_r * 2.4)
@@ -671,7 +708,7 @@ def gauge_rtl(
         max_width=eff_lbl_max_w,
         size=lbl_pt,
         color=eff_lbl_color,
-        weight=label_weight,
+        weight=eff_label_weight,
         bg=bg,
         max_lines=2,
         strict_single_line=False,
@@ -707,6 +744,7 @@ def speedometer_gauge(
     value_size=None,
     value_weight=None,
     label_size=None,
+    label_weight="Regular",
     label_position="below",
     label_buff=0.28,
     show_ticks=True,
@@ -725,9 +763,9 @@ def speedometer_gauge(
     """
     preset = str(size or "hero").strip().lower()
     if preset == "compact":
-        default_r, default_val_pt, default_lbl_pt = 1.12, 46, 38
+        default_r, default_val_pt, default_lbl_pt = 1.12, 46, SIZE.body
     else:
-        default_r, default_val_pt, default_lbl_pt = 1.85, 66, 42
+        default_r, default_val_pt, default_lbl_pt = 1.85, 66, SIZE.body
 
     outer_r = float(radius) if radius is not None else float(default_r)
     arc_thickness = max(0.20, min(0.36, outer_r * 0.19))
@@ -884,6 +922,7 @@ def speedometer_gauge(
     if lbl_text:
         lbl_pos = str(label_position or "below").strip().lower()
         lbl_max_w = max(2.4, outer_r * 2.20) if lbl_pos != "right" else max(2.2, outer_r * 2.10)
+        eff_label_weight = "Regular" if label_weight is None else label_weight
         lbl_mob = fit_arabic_text(
             lbl_text,
             max_width=lbl_max_w,
@@ -893,6 +932,7 @@ def speedometer_gauge(
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=False,
+            weight=eff_label_weight,
         )
         if lbl_pos == "right":
             dial_ref = Group(track_arc, ticks_grp, hub_grp, readout)

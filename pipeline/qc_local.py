@@ -2190,12 +2190,12 @@ _TOKENS_SIZE_MAP: dict[str, float] = {
     "stat": 96.0,
     "display": 72.0,
     "headline": 64.0,
-    "h1": 54.0,
+    "h1": 60.0,
     "card_title": 46.0,
-    "subhead": 42.0,
-    "h2": 40.0,
-    "body": 28.0,
-    "caption": 26.0,
+    "subhead": 40.0,
+    "h2": 39.0,
+    "body": 26.0,
+    "caption": 25.0,
     "footnote": 24.0,
     "minimum": 24.0,
 }
@@ -2308,6 +2308,9 @@ def _audit_bignum_range_or_sign_call(node: ast.Call, rel: str, cname: str) -> li
 
 
 _TITLE_LIGHT_WEIGHTS = frozenset({"THIN", "ULTRALIGHT", "EXTRALIGHT", "LIGHT", "NORMAL", "REGULAR"})
+_SECONDARY_BODY_CALLS = frozenset({"ar_paragraph", "sub", "bullet_line", "scaled_bullet_line"})
+_SECONDARY_STRIP_CALLS = frozenset({"bottom_strip", "_bottom_strip", "editorial_line", "_editorial_line"})
+_CHART_LABEL_CALLS = frozenset({"progress_bar_rtl", "bar_chart_rtl", "gauge_rtl", "speedometer_gauge"})
 
 
 def _extract_weight_token(expr: ast.AST | None) -> str | None:
@@ -2320,7 +2323,7 @@ def _extract_weight_token(expr: ast.AST | None) -> str | None:
 
 
 def _audit_typography_hierarchy_call(node: ast.Call, rel: str, cname: str) -> list[str]:
-    """Enforce <= 2/3 (<= 0.67) secondary-to-primary font-size ratio, BOLD titles/headings, and lighter body text."""
+    """Enforce <= 2/3 (<= 0.67) secondary-to-primary font-size ratio, BOLD titles/headings, and lighter body/strip/chart text."""
     hits: list[str] = []
     p_kw, p_val = None, None
     s_kw, s_val = None, None
@@ -2358,14 +2361,53 @@ def _audit_typography_hierarchy_call(node: ast.Call, rel: str, cname: str) -> li
                 f"{rel}:{node.lineno}: secondary/primary ratio {s_val:g}/{p_val:g} ({s_val / p_val:.2f}) "
                 f"exceeds <= 2/3 (0.67) hierarchy rule ({s_kw} vs {p_kw})"
             )
-    if cname in ("ar_paragraph", "sub"):
+    if cname in _SECONDARY_BODY_CALLS:
         sz_expr = next((kw.value for kw in node.keywords if kw.arg in ("size", "font_size")), None)
         sz_val = _resolve_typography_size_expr(sz_expr)
         w_tok = _extract_weight_token(next((kw.value for kw in node.keywords if kw.arg == "weight"), None))
-        if sz_val is not None and sz_val <= _TOKENS_SIZE_MAP["body"] and w_tok in _SECONDARY_HEAVY_WEIGHTS:
+        if w_tok in _SECONDARY_HEAVY_WEIGHTS or w_tok == "MEDIUM":
+            sz_desc = f"size={sz_val:g}, " if sz_val is not None else ""
+            w_kind = "BOLD" if w_tok in _SECONDARY_HEAVY_WEIGHTS else "Medium"
             hits.append(
-                f"{rel}:{node.lineno}: {cname}(size={sz_val:g}, weight={w_tok!r}) uses BOLD on secondary "
-                "body copy; use lighter weight ('Regular'/'NORMAL'/'Medium')"
+                f"{rel}:{node.lineno}: {cname}({sz_desc}weight={w_tok!r}) uses {w_kind} on secondary "
+                "body copy; use lighter weight ('Regular'/'NORMAL')"
+            )
+        elif w_tok is None and sz_val is not None and sz_val > _TOKENS_SIZE_MAP["body"]:
+            hits.append(
+                f"{rel}:{node.lineno}: {cname}(size={sz_val:g}) implicitly resolves to Medium/Bold above "
+                f"SIZE.body ({_TOKENS_SIZE_MAP['body']:g}pt); pass explicit weight='Regular' or size <= SIZE.body"
+            )
+    if cname in _SECONDARY_STRIP_CALLS:
+        sz_expr = next((kw.value for kw in node.keywords if kw.arg in ("size", "font_size")), None)
+        sz_val = _resolve_typography_size_expr(sz_expr)
+        w_tok = _extract_weight_token(next((kw.value for kw in node.keywords if kw.arg == "weight"), None))
+        if w_tok in _SECONDARY_HEAVY_WEIGHTS or w_tok == "MEDIUM":
+            sz_desc = f"size={sz_val:g}, " if sz_val is not None else ""
+            w_kind = "BOLD" if w_tok in _SECONDARY_HEAVY_WEIGHTS else "Medium"
+            hits.append(
+                f"{rel}:{node.lineno}: {cname}({sz_desc}weight={w_tok!r}) uses {w_kind} on secondary "
+                "strip/editorial label; use lighter weight ('Regular'/'NORMAL')"
+            )
+        elif cname in ("bottom_strip", "_bottom_strip") and w_tok is None and sz_val is not None and sz_val >= _TOKENS_SIZE_MAP["h2"]:
+            hits.append(
+                f"{rel}:{node.lineno}: {cname}(size={sz_val:g}) implicitly escalates bottom strip above "
+                f"SIZE.h2 ({_TOKENS_SIZE_MAP['h2']:g}pt) without explicit weight='Regular'"
+            )
+    if cname in _CHART_LABEL_CALLS:
+        sz_expr = next((kw.value for kw in node.keywords if kw.arg == "label_size"), None)
+        sz_val = _resolve_typography_size_expr(sz_expr)
+        w_tok = _extract_weight_token(next((kw.value for kw in node.keywords if kw.arg in ("label_weight", "weight")), None))
+        if w_tok in _SECONDARY_HEAVY_WEIGHTS or w_tok == "MEDIUM":
+            sz_desc = f"label_size={sz_val:g}, " if sz_val is not None else ""
+            w_kind = "BOLD" if w_tok in _SECONDARY_HEAVY_WEIGHTS else "Medium"
+            hits.append(
+                f"{rel}:{node.lineno}: {cname}({sz_desc}label_weight={w_tok!r}) uses {w_kind} on "
+                "secondary chart label; use lighter weight ('Regular'/'NORMAL')"
+            )
+        elif w_tok is None and sz_val is not None and sz_val >= _TOKENS_SIZE_MAP["h2"]:
+            hits.append(
+                f"{rel}:{node.lineno}: {cname}(label_size={sz_val:g}) implicitly escalates chart label to "
+                f"Bold (>= {_TOKENS_SIZE_MAP['h2']:g}pt); pass explicit label_weight='Regular' and label_size <= SIZE.body"
             )
     if cname in ("headline", "ar_title"):
         sz_expr = next((kw.value for kw in node.keywords if kw.arg in ("size", "font_size")), None)
@@ -3297,6 +3339,80 @@ _LEGACY_SPOKEN_IRAQPASS_CHAPTER_FILES = frozenset(
 )
 
 
+_REVERSED_PCT_RANGE_VALS_RE = re.compile(
+    r"(?<![\w.%])(\d+(?:\.\d+)?)\s*[%٪]\s*[-–—]\s*(\d+(?:\.\d+)?)\s*[%٪]"
+)
+
+
+def _reconstruct_fstring_for_bidi_audit(node: ast.JoinedStr) -> str:
+    """Reconstruct a JoinedStr (f-string) into a scannable string for BiDi/percentage-range audits."""
+    parts: list[str] = []
+    for val in node.values:
+        if isinstance(val, ast.Constant) and isinstance(val.value, str):
+            parts.append(val.value)
+        elif isinstance(val, ast.FormattedValue):
+            inner = val.value
+            if isinstance(inner, ast.Constant) and isinstance(inner.value, (int, float, str)):
+                parts.append(str(inner.value))
+            elif (
+                isinstance(inner, ast.Call)
+                and _call_func_name(inner) == "ar_numeric_expr"
+                and inner.args
+                and isinstance(inner.args[0], ast.Constant)
+                and isinstance(inner.args[0].value, str)
+            ):
+                parts.append(inner.args[0].value)
+            else:
+                parts.append("50")
+    return "".join(parts)
+
+
+def _audit_dynamic_fstring_and_numeric_expr_node(node: ast.AST, rel: str) -> list[str]:
+    """Detect dynamic f-string and `ar_numeric_expr(...)` percentage-range reversals and leading `%N` tokens."""
+    hits: list[str] = []
+    if isinstance(node, ast.JoinedStr):
+        reconstructed = _reconstruct_fstring_for_bidi_audit(node)
+        loc = f"{rel}:{node.lineno}"
+        if _INVERTED_PCT_RANGE_RE.search(reconstructed):
+            hits.append(f"{loc}: dynamic f-string inverted percentage range (%B-%A) forbidden (use 'A%–B%' via ar_numeric_expr)")
+        elif _BROKEN_LEADING_PCT_RE.search(reconstructed):
+            hits.append(f"{loc}: dynamic f-string leading '%' percentage token forbidden (use 'N%' not '%N')")
+        for m in _REVERSED_PCT_RANGE_VALS_RE.finditer(reconstructed):
+            try:
+                lo_v, hi_v = float(m.group(1)), float(m.group(2))
+            except ValueError:
+                continue
+            if lo_v > hi_v:
+                hits.append(
+                    f"{loc}: reversed dynamic percentage range ({m.group(1)}%–{m.group(2)}%) forbidden "
+                    f"(order ascending '{m.group(2)}%–{m.group(1)}%')"
+                )
+    elif isinstance(node, ast.Call) and _call_func_name(node) == "ar_numeric_expr":
+        arg0 = node.args[0] if node.args else next((kw.value for kw in node.keywords if kw.arg == "expr"), None)
+        raw = None
+        if isinstance(arg0, ast.Constant) and isinstance(arg0.value, str):
+            raw = arg0.value
+        elif isinstance(arg0, ast.JoinedStr):
+            raw = _reconstruct_fstring_for_bidi_audit(arg0)
+        if raw is not None:
+            loc = f"{rel}:{node.lineno}"
+            if _INVERTED_PCT_RANGE_RE.search(raw):
+                hits.append(f"{loc}: ar_numeric_expr({raw!r}) passes inverted '%B-%A' percentage range")
+            elif _BROKEN_LEADING_PCT_RE.search(raw):
+                hits.append(f"{loc}: ar_numeric_expr({raw!r}) passes leading '%N' percentage token (use 'N%')")
+            for m in _REVERSED_PCT_RANGE_VALS_RE.finditer(raw):
+                try:
+                    lo_v, hi_v = float(m.group(1)), float(m.group(2))
+                except ValueError:
+                    continue
+                if lo_v > hi_v:
+                    hits.append(
+                        f"{loc}: ar_numeric_expr({raw!r}) passes reversed percentage range "
+                        f"({m.group(1)}% > {m.group(2)}%)"
+                    )
+    return hits
+
+
 def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO_ROOT):
     """Static AST + text editorial & BiDi gate across episode shots, scripts, captions, SEO, and manifests.
 
@@ -3386,6 +3502,8 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                 if id(node) in indic_exempt_ids:
                     node_hits = [h for h in node_hits if "Eastern Arabic-Indic digits" not in h]
                 violations.extend(node_hits)
+            elif isinstance(node, (ast.JoinedStr, ast.Call)):
+                violations.extend(_audit_dynamic_fstring_and_numeric_expr_node(node, rel))
 
     # 2. Structured text/JSON/caption/SEO/publishing files
     text_targets = [

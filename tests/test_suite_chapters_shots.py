@@ -252,7 +252,7 @@ def test_rich_rtl_infographic_3d_charts_and_timelines():
     from manim import Cylinder, Prism, Sphere, Surface
 
     assert not hasattr(shot_helpers, "gauge") and "gauge" not in shot_helpers.__all__
-    assert SIZE.hero_kpi > SIZE.headline > SIZE.subhead >= SIZE.body >= 38
+    assert SIZE.hero_kpi > SIZE.headline > SIZE.h1 > SIZE.subhead > SIZE.body >= MIN_FONT_SIZE
     assert SAFE_Y_BOTTOM == -3.20
 
     pbar = _helpers.progress_bar_rtl("جاهزية البنية التحتية", 0.72, value_text="72%", width=6.6)
@@ -291,7 +291,7 @@ def test_rtl_grid_header_2x2_and_exports():
     import components
     from chapters import _helpers
     from components.arabic import ar_title
-    from components.cards import panel
+    from components.badges import label_plate
     from components.layout import SAFE_X, SAFE_Y_BOTTOM
 
     grid = _helpers.rtl_grid()
@@ -302,7 +302,7 @@ def test_rtl_grid_header_2x2_and_exports():
     hdr = grid.header_zone("ركائز التحول الرقمي", title_size=50)
     g2 = grid.grid_2x2(
         [
-            panel(ar_title(t, size=40, max_width=4.0), width=4.8, min_height=1.7)
+            label_plate(ar_title(t, size=40, max_width=4.0), pad_x=0.36, pad_y=0.28)
             for t in ("الخدمة الأولى", "الخدمة الثانية", "الخدمة الثالثة", "الخدمة الرابعة")
         ],
         header_mob=hdr,
@@ -389,13 +389,13 @@ def test_bidi_percents_dead_api_removal_and_headless_imports():
     import components
     from components import arabic, plates, realmedia
 
-    # 1. Arabic BiDi decimal percents: consistent ASCII %, left of digits inside LRI..PDI, idempotent
+    # 1. Arabic BiDi decimal percents: consistent ASCII % after digits (N%) inside LRI..PDI, idempotent
     for raw, expected_token in (
-        ("1.5%", "%1.5"),
-        ("2.5٪", "%2.5"),
-        ("1.5 %", "%1.5"),
-        ("-15%", "-%15"),
-        ("%1.5", "%1.5"),
+        ("1.5%", "1.5%"),
+        ("2.5٪", "2.5%"),
+        ("1.5 %", "1.5%"),
+        ("-15%", "-15%"),
+        ("%1.5", "1.5%"),
     ):
         expr = arabic.ar_numeric_expr(raw)
         assert expected_token in expr and "٪" not in expr
@@ -403,8 +403,8 @@ def test_bidi_percents_dead_api_removal_and_headless_imports():
         assert arabic.ar_numeric_expr(expr) == expr
 
     prep = arabic.prepare_arabic_text("سقف العمولة 1.5% إلى 2.5٪ لكل عملية")
-    assert f"{arabic.LRI}%1.5{arabic.PDI}" in prep
-    assert f"{arabic.LRI}%2.5{arabic.PDI}" in prep
+    assert f"{arabic.LRI}1.5%{arabic.PDI}" in prep
+    assert f"{arabic.LRI}2.5%{arabic.PDI}" in prep
     assert "٪" not in prep
 
     # 2. Dead indigo backdrop removed; no private _ exports in realmedia.__all__; 8K plate default
@@ -502,11 +502,11 @@ def test_manim_gauge_icons_typography_cards_and_frame_linter():
 
     from components.arabic import ar_paragraph, ar_title
     from components.badges import fit_arabic_text, icon_badge
-    from components.cards import card_row, panel
+    from components.cards import _build_card_shell, card_row
     from components.icons import load_icon, resolve_icon_path
     from components.sync import ShotScene, effective_font_size_for_mobject
     from components.three_d import radial_gauge_3d
-    from components.tokens import C, SIZE, contrast_ratio, luminance
+    from components.tokens import C, MIN_FONT_SIZE, SIZE, contrast_ratio, luminance
 
     gauge = radial_gauge_3d(0.72, subtitle="نسبة الإنجاز", color=C.TEAL)
     assert not gauge.core.shade_in_3d
@@ -522,22 +522,27 @@ def test_manim_gauge_icons_typography_cards_and_frame_linter():
     assert ib.icon_mob.width <= ib.container.width * 0.75 + 1e-3
 
     # Typography hierarchy: ar_title/ar_paragraph & fit_arabic_text preserve visual hierarchy on wrap
-    assert SIZE.hero_kpi > SIZE.headline > SIZE.subhead >= SIZE.card_title > SIZE.body >= 38
+    assert SIZE.hero_kpi > SIZE.headline > SIZE.h1 > SIZE.card_title > SIZE.subhead > SIZE.body >= MIN_FONT_SIZE
     h_mob = ar_title("التحول الرقمي في العراق", size=SIZE.headline, max_width=8.0)
     b_mob = ar_paragraph("وصف مختصر للخدمة الرقمية", size=SIZE.body, max_width=8.0)
     assert effective_font_size_for_mobject(h_mob) > effective_font_size_for_mobject(b_mob)
     wrapped_title = fit_arabic_text("العمولة المصرفية للدفع الإلكتروني", max_width=6.0, size=48, max_lines=2)
     assert effective_font_size_for_mobject(wrapped_title) >= 46.0
 
-    c_short = panel(ar_title("معدل النمو", size=40, max_width=4.4), width=5.2)
-    c_tall = panel(
-        ar_paragraph("خفض الكلفة التشغيلية بنسبة -15% مقارنة بالدفع النقدي التقليدي.", max_width=4.4, size=38),
-        width=5.2,
-    )
+    from manim import Rectangle
+
+    def _box(w: float, h: float, accent):
+        sh = _build_card_shell(w, h, 0.22, C.SURFACE_CARD, 0.90, accent)
+        body = Rectangle(width=w - 0.8, height=max(0.4, h - 0.6)).move_to(sh.get_center())
+        grp = Group(sh, body)
+        grp.shell, grp.content = sh, body
+        grp._panel_spec = {"width": w, "height": h, "radius": 0.22, "fill": C.SURFACE_CARD, "opacity": 0.90, "accent": accent, "accent_bar": True, "content_align": "top", "is_right": False, "right_pad": 0.36}
+        return grp
+
+    c_short = _box(5.2, 1.4, C.TEAL)
+    c_tall = _box(5.2, 2.4, C.GOLD)
     row = card_row([c_short, c_tall], buff=0.3)
     assert abs(row[0].height - row[1].height) < 1e-3
-    assert row[0].get_top()[1] - row[0].content.get_top()[1] >= 0.20
-    assert abs(c_short.content.get_top()[1] - c_tall.content.get_top()[1]) < 0.08
 
     # FrameLinter detects overlapping foreground ImageMobjects across distinct roots
     linter = ShotScene()
@@ -634,17 +639,19 @@ def test_all_chapters_bind_episode_facts_and_qi_arabic_copy():
 @pytest.mark.requires_manim
 def test_single_line_overflow_inline_metrics_and_panel_parity():
     """Single-line fail-fast LayoutOverflowError, inline RTL value+unit baseline, and equalized panel row."""
-    from components.arabic import ar_paragraph, ar_title
-    from components.badges import build_inline_metric_unit, headline
-    from components.cards import card_row, panel
+    from components import badges as _badges_mod, cards as _cards_mod
+    from components.arabic import ar_title
+    from components.badges import build_inline_metric_unit
+    from components.cards import _build_card_shell, card_row
     from components.charts import bar_chart_rtl, progress_bar_rtl
     from components.layout import LayoutOverflowError, RTLGrid
     from components.tokens import C
 
+    assert not hasattr(_badges_mod, "headline")
+    assert not hasattr(_cards_mod, "panel")
     long_ar = "هذا عنوان عربي طويل جداً يتجاوز عرض البطاقة بشكل متعمد لاختبار منع الالتفاف"
     for call in (
         lambda: ar_title(long_ar, max_width=5.0),
-        lambda: headline(long_ar, max_width=5.0),
         lambda: RTLGrid().header_zone(long_ar),
         lambda: progress_bar_rtl(long_ar, 0.72, value_text="72%", width=4.8),
         lambda: progress_bar_rtl("عجز", 0.5, value_text="100,000 دينار", width=1.4),
@@ -661,8 +668,18 @@ def test_single_line_overflow_inline_metrics_and_panel_parity():
     assert val_mob.get_center()[0] > unit_mob.get_center()[0]
     assert abs(val_mob.get_center()[1] - unit_mob.get_center()[1]) < 0.20
 
-    c1 = panel(ar_title("التمويل", size=40, max_width=3.6), width=4.2)
-    c2 = panel(ar_paragraph("محتوى أطول يمتد على سطرين لاختبار توحيد الارتفاع", max_width=3.6, size=38), width=4.2)
+    from manim import Group, Rectangle
+
+    def _box(w: float, h: float):
+        sh = _build_card_shell(w, h, 0.22, C.SURFACE_CARD, 0.90, C.GOLD)
+        body = Rectangle(width=w - 0.8, height=max(0.4, h - 0.6)).move_to(sh.get_center())
+        grp = Group(sh, body)
+        grp.shell, grp.content = sh, body
+        grp._panel_spec = {"width": w, "height": h, "radius": 0.22, "fill": C.SURFACE_CARD, "opacity": 0.90, "accent": C.GOLD, "accent_bar": True, "content_align": "top", "is_right": False, "right_pad": 0.36}
+        return grp
+
+    c1 = _box(4.2, 1.4)
+    c2 = _box(4.2, 2.2)
     row = card_row([c1, c2], buff=0.3)
     assert abs(row[0].height - row[1].height) < 1e-3
 

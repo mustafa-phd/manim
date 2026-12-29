@@ -251,42 +251,49 @@ FSI = "\u2068"  # First Strong Isolate
 PDI = "\u2069"  # Pop Directional Isolate
 _ISOLATE_OPENERS = {"LTR": LRI, "RTL": RLI, "AUTO": FSI}
 _MULTI_PERCENT_RE = re.compile(r"[%٪]{2,}")
-_TRAILING_PERCENT_NUM_RE = re.compile(r"(?<![\w.%])([+-]?)(\d+(?:[.,]\d+)*)\s*%(\+?)")
-_LEADING_PERCENT_SPACE_RE = re.compile(r"([+-]?)%\s+(\d+(?:[.,]\d+)*)(\+?)")
-_TRAILING_PLUS_NUM_RE = re.compile(r"(?<![\w.%+-])(%?)(\d+(?:[.,]\d+)*)\+(?!\s*[+-]?[\d%٪$€£¥A-Za-z])")
+_LEADING_PERCENT_NUM_RE = re.compile(r"(?<![\w.%])([+-]?)%\s*(\d+(?:[.,]\d+)*)(\+?)")
+_TRAILING_PERCENT_SPACE_RE = re.compile(r"(?<![\w.%])([+-]?)(\d+(?:[.,]\d+)*)\s+%(\+?)")
+_TRAILING_PERCENT_PLUS_RE = re.compile(r"(?<![\w.%])(\d+(?:[.,]\d+)*)%\+(?!\s*[+-]?[\d%٪$€£¥A-Za-z])")
+_TRAILING_PLUS_NUM_RE = re.compile(r"(?<![\w.%+-])(\d+(?:[.,]\d+)*)(%?)\+(?!\s*[+-]?[\d%٪$€£¥A-Za-z])")
 _PREFIX_CMP_SPACE_RE = re.compile(r"(^|[\s(])(>=|<=|[><≥≤])\s*(?=[+-]?[\d%٪$€£¥])")
 _BINARY_OP_SPACE_RE = re.compile(
     r"(?<=[^\s%(•<>≥≤])\s*(>=|<=|!=|==|[+\-–—×÷=←→/≥≤><])\s*(?=[+-]?[\d%٪$€£¥A-Za-z])"
 )
-_PCT_ISOLATED_TOKEN_RE = re.compile(r"^[\u2066-\u2069]*[+-]?%\d+(?:[.,]\d+)*[\u2066-\u2069]*$")
+_PCT_ISOLATED_TOKEN_RE = re.compile(r"^[\u2066-\u2069]*[+-]?\d+(?:[.,]\d+)*%[\u2066-\u2069]*$")
 _PCT_RANGE_RE = re.compile(
-    r"^[\u2066-\u2069]*(?P<first>[+-]?%\d+(?:[.,]\d+)*)[\u2066-\u2069]*"
+    r"^[\u2066-\u2069]*(?P<first>[+-]?\d+(?:[.,]\d+)*%)[\u2066-\u2069]*"
     r"[\s\u00a0]*(?P<sep>[-–—])[\s\u00a0]*"
-    r"[\u2066-\u2069]*(?P<second>[+-]?%\d+(?:[.,]\d+)*)[\u2066-\u2069]*$"
+    r"[\u2066-\u2069]*(?P<second>[+-]?\d+(?:[.,]\d+)*%)[\u2066-\u2069]*$"
+)
+_ADJACENT_ISOLATED_PCT_RANGE_RE = re.compile(
+    r"\u2066(?P<first>[+-]?\d+(?:[.,]\d+)*%)\u2069"
+    r"[\s\u00a0]*(?P<sep>[-–—])[\s\u00a0]*"
+    r"\u2066(?P<second>[+-]?\d+(?:[.,]\d+)*%)\u2069"
 )
 
 
 def _normalize_percent_tokens(text: str) -> str:
-    """Standardize percent tokens to ASCII `%` placed left of digits for RTL logical order.
+    """Standardize percent tokens to canonical trailing ASCII `N%` matching `components.badges.pct_num()`.
 
-    Inside an LTR isolate embedded in Arabic RTL text, `%1.5` renders visually with `%`
-    on the left of `1.5` (matching `components.badges.pct_num()`), so Arabic readers
-    read `1.5` followed by `%` right-to-left without decimal reversal or mixed `٪`/`%`.
-    Signed percentages keep their sign before `%` (e.g. `-15%` -> `-%15`, `15%+` -> `+%15`).
-    Idempotent on already-normalized `%1.5` / `-%15` / `+%15` inputs.
+    Inside an LTR isolate embedded in Arabic RTL text, `1.5%` renders visually with digits
+    on the left and `%` on the right (`1.5%`, never `%1.5`), preventing contradiction with
+    `pct_num()` and avoiding inverted compound ranges like `%2.75 - %2`.
+    Signed percentages keep their sign before digits (e.g. `-15%`, `-%15` -> `-15%`,
+    `15%+` / `+%15` -> `+15%`). Idempotent on already-normalized `1.5%` / `-15%` / `+15%` inputs.
     """
     out = str(text).replace("٪", "%")
     out = _MULTI_PERCENT_RE.sub("%", out)
-    out = _TRAILING_PERCENT_NUM_RE.sub(lambda m: f"{m.group(1) or m.group(3)}%{m.group(2)}", out)
-    out = _LEADING_PERCENT_SPACE_RE.sub(lambda m: f"{m.group(1) or m.group(3)}%{m.group(2)}", out)
+    out = _LEADING_PERCENT_NUM_RE.sub(lambda m: f"{m.group(1) or m.group(3)}{m.group(2)}%", out)
+    out = _TRAILING_PERCENT_SPACE_RE.sub(lambda m: f"{m.group(1) or m.group(3)}{m.group(2)}%", out)
+    out = _TRAILING_PERCENT_PLUS_RE.sub(r"+\1%", out)
     return out
 
 
 def _canonicalize_unary_plus(text: str) -> str:
     """Enforce ONE canonical RTL BiDi rule for unary/quantity `+` signs.
 
-    Normalizes trailing-plus numeric tokens (`75+`, `25+`, `%15+`, `53.2+`) into
-    canonical leading-plus form (`+75`, `+25`, `+%15`, `+53.2`) inside LTR isolates
+    Normalizes trailing-plus numeric tokens (`75+`, `25+`, `15%+`, `53.2+`) into
+    canonical leading-plus form (`+75`, `+25`, `+15%`, `+53.2`) inside LTR isolates
     so `+` never flips between left and right across adjacent shots, while leaving
     binary addition operators (`2.5% + 225`) intact.
     """
@@ -420,11 +427,11 @@ def ar_numeric_expr(
     if normalize_percent:
         pct_range = _PCT_RANGE_RE.match(raw)
         if pct_range is not None:
-            first_iso = bidi_isolate(pct_range.group("first"), direction="LTR")
-            second_iso = bidi_isolate(pct_range.group("second"), direction="LTR")
+            first_tok = pct_range.group("first")
+            second_tok = pct_range.group("second")
             sep = pct_range.group("sep")
             glue = "\u00a0" if bind_spaces else " "
-            return bidi_isolate(f"{first_iso}{glue}{sep}{glue}{second_iso}", direction="RTL")
+            return bidi_isolate(f"{first_tok}{glue}{sep}{glue}{second_tok}", direction="LTR")
     if bind_spaces:
         # Bind prefix inequality operators (>= 10%, < 5,000) without splitting >= or <=
         raw = _PREFIX_CMP_SPACE_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}\u00a0", raw)
@@ -515,7 +522,13 @@ def auto_isolate_bidi(
         if normalize_percent:
             seg = _normalize_percent_tokens(seg)
         out_parts.append(pattern.sub(_replace_match, seg))
-    return "".join(out_parts)
+    result = "".join(out_parts)
+    if normalize_percent:
+        result = _ADJACENT_ISOLATED_PCT_RANGE_RE.sub(
+            lambda m: bidi_isolate(f"{m.group('first')}\u00a0{m.group('sep')}\u00a0{m.group('second')}", direction="LTR"),
+            result,
+        )
+    return result
 
 
 def prepare_arabic_text(

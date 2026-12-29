@@ -11,13 +11,6 @@ import importlib
 _EXPORT_MAP: dict[str, tuple[str, str]] = {
     # tokens
     "C": ("components.tokens", "C"),
-    # layout
-    "mark_lint_ignore": ("components.layout", "mark_lint_ignore"),
-    "v_divider": ("components.layout", "v_divider"),
-    "h_divider": ("components.layout", "h_divider"),
-    "accent_rule": ("components.layout", "accent_rule"),
-    "editorial_line": ("components.layout", "editorial_line"),
-    "bottom_strip": ("components.layout", "bottom_strip"),
     # sync
     "ShotScene": ("components.sync", "ShotScene"),
 }

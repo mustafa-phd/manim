@@ -607,8 +607,9 @@ def test_subprocess_timeouts_and_canonical_pipeline_dedup():
 def test_smpte_clamp_safe_and_overflow_rejection():
     from manim import DOWN, RIGHT, Group, Rectangle
     from components.arabic import ar_paragraph, ar_title
-    from components.cards import panel
+    from components.cards import _build_card_shell
     from components.layout import SAFE_Y, SAFE_Y_BOTTOM, LayoutOverflowError, RTLGrid, clamp_safe
+    from components.tokens import C, MIN_FONT_SIZE
 
     assert SAFE_Y_BOTTOM == -3.20
     assert qc_local.VISUAL_QC_BOTTOM_CAPTION_FRAC == 0.10
@@ -618,8 +619,8 @@ def test_smpte_clamp_safe_and_overflow_rejection():
     assert low_box.get_top()[1] <= SAFE_Y + 1e-3
 
     wide_cards = Group(
-        panel(ar_title("عنوان أول", size=40, max_width=5.4), width=6.2, min_height=1.6),
-        panel(ar_title("عنوان ثاني", size=40, max_width=5.4), width=6.2, min_height=1.6),
+        Group(_build_card_shell(6.2, 1.6, 0.22, C.SURFACE_CARD, 0.90, C.GOLD), ar_title("عنوان أول", size=MIN_FONT_SIZE, max_width=5.4)),
+        Group(_build_card_shell(6.2, 1.6, 0.22, C.SURFACE_CARD, 0.90, C.GOLD), ar_title("عنوان ثاني", size=MIN_FONT_SIZE, max_width=5.4)),
     ).arrange(RIGHT, buff=0.5)
     with pytest.raises(LayoutOverflowError):
         clamp_safe(wide_cards)
@@ -627,13 +628,13 @@ def test_smpte_clamp_safe_and_overflow_rejection():
         RTLGrid().place_in_body(wide_cards.copy())
 
     tall_stack = Group(
-        panel(
-            ar_paragraph("سطر أول من المحتوى\nسطر ثاني من المحتوى\nسطر ثالث من المحتوى\nسطر رابع من المحتوى\nسطر خامس من المحتوى", max_width=4.6, size=38),
-            width=5.4,
+        Group(
+            _build_card_shell(5.4, 3.8, 0.22, C.SURFACE_CARD, 0.90, C.GOLD),
+            ar_paragraph("سطر أول من المحتوى\nسطر ثاني من المحتوى\nسطر ثالث من المحتوى", max_width=4.6, size=MIN_FONT_SIZE),
         ),
-        panel(
-            ar_paragraph("سطر سادس من المحتوى\nسطر سابع من المحتوى\nسطر ثامن من المحتوى\nسطر تاسع من المحتوى\nسطر عاشر من المحتوى", max_width=4.6, size=38),
-            width=5.4,
+        Group(
+            _build_card_shell(5.4, 3.8, 0.22, C.SURFACE_CARD, 0.90, C.GOLD),
+            ar_paragraph("سطر رابع من المحتوى\nسطر خامس من المحتوى\nسطر سادس من المحتوى", max_width=4.6, size=MIN_FONT_SIZE),
         ),
     ).arrange(DOWN, buff=0.4)
     with pytest.raises(LayoutOverflowError):
@@ -642,30 +643,30 @@ def test_smpte_clamp_safe_and_overflow_rejection():
 
 @pytest.mark.requires_manim
 def test_rtl_grid_row_equalization_and_shot_scene_strict_lint():
-    from manim import Rectangle, ThreeDScene
-    from components.arabic import ar_paragraph, ar_title
-    from components.cards import panel
-    from components.layout import SAFE_X, SAFE_Y_BOTTOM, RTLGrid, rtl_stack
+    from manim import Group, Rectangle, ThreeDScene
+    from components.cards import _build_card_shell
+    from components.layout import SAFE_X, SAFE_Y_BOTTOM, RTLGrid
     from components.sync import LayoutLintError, ShotScene, SyncedChapterScene
+    from components.tokens import C
+
+    def _box(w: float, h: float):
+        sh = _build_card_shell(w, h, 0.22, C.SURFACE_CARD, 0.90, C.GOLD)
+        body = Rectangle(width=w - 0.8, height=max(0.4, h - 0.6)).move_to(sh.get_center())
+        grp = Group(sh, body)
+        grp.shell, grp.content = sh, body
+        grp._panel_spec = {"width": w, "height": h, "radius": 0.22, "fill": C.SURFACE_CARD, "opacity": 0.90, "accent": C.GOLD, "accent_bar": True, "content_align": "top", "is_right": False, "right_pad": 0.36}
+        return grp
 
     grid = RTLGrid()
-    short_c = panel(ar_title("قصير", size=40, max_width=3.8), width=4.6, min_height=1.6)
-    tall_c = panel(
-        rtl_stack(
-            ar_title("طويل", size=40, max_width=3.8),
-            ar_paragraph("هذا وصف أطول يمتد على عدة أسطر لإظهار فرق الارتفاع", max_width=3.8, size=38),
-            buff=0.14,
-        ),
-        width=4.6,
-        min_height=1.6,
-    )
+    short_c = _box(4.6, 1.6)
+    tall_c = _box(4.6, 2.8)
     grid.split(short_c, tall_c)
     assert abs(float(short_c.shell.bg.height) - float(tall_c.shell.bg.height)) < 1e-2
 
-    c_a = panel(ar_title("أ", size=40, max_width=4.2), width=5.0, min_height=1.2)
-    c_b = panel(ar_paragraph("سطر أول\nسطر ثاني", max_width=4.2, size=38), width=5.0, min_height=1.2)
-    c_c = panel(ar_title("ج", size=40, max_width=4.2), width=5.0, min_height=1.2)
-    c_d = panel(ar_paragraph("سطر أول\nسطر ثاني", max_width=4.2, size=38), width=5.0, min_height=1.2)
+    c_a = _box(5.0, 1.2)
+    c_b = _box(5.0, 2.2)
+    c_c = _box(5.0, 1.2)
+    c_d = _box(5.0, 2.2)
     g2 = grid.grid_2x2([c_a, c_b, c_c, c_d])
     assert abs(float(c_a.shell.bg.height) - float(c_b.shell.bg.height)) < 1e-2
     assert abs(float(c_c.shell.bg.height) - float(c_d.shell.bg.height)) < 1e-2
@@ -3906,10 +3907,10 @@ def test_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
     ):
         assert tok in jd, f"Missing expected AST violation {tok!r} in:\n{jd}"
 
-    # Multi-word paragraph (> 5 words) and max_lines=1 are accepted
+    # Multi-word paragraph (> 5 words) and max_lines=1 are accepted at SIZE.body (26pt)
     ok_para_src = (
-        "p_long = ar_paragraph('هذه فقرة عربية طويلة تتجاوز خمس كلمات بوضوح تام', max_width=6.0, size=28, max_lines=2)\n"
-        "p_single = ar_paragraph('عنوان قصير', max_width=6.0, size=28, max_lines=1)\n"
+        "p_long = ar_paragraph('هذه فقرة عربية طويلة تتجاوز خمس كلمات بوضوح تام', max_width=6.0, size=SIZE.body, max_lines=2)\n"
+        "p_single = ar_paragraph('عنوان قصير', max_width=6.0, size=SIZE.body, max_lines=1)\n"
         "hdr_ok = card(title_size=SIZE.card_title, sub_size=SIZE.body, sub_weight='Regular')\n"
     )
     assert qc_local._audit_smartphone_and_typography_ast(ast.parse(ok_para_src), "shots99_ok.py", is_chapter=True) == []
@@ -4612,3 +4613,38 @@ def test_wave37d_check_retention_pacing_tail_hold_and_beat_cluster_audits(tmp_pa
     strict_res = qc_local.check_retention_pacing(max_tail_hold=1.0)
     assert strict_res["ok"] is False
     assert any("tail hold" in v.lower() for v in strict_res["violations"])
+
+
+def test_qc_bidi_dynamic_percent_range_and_secondary_weight_gates(tmp_path: Path):
+    """QC gates catch dynamic f-string percent-range reversals and heavy secondary weights while allowing BOLD titles."""
+    import ast
+
+    # 1. Dynamic f-string percent-range reversal & leading-% ar_numeric_expr caught by editorial/bidi audit
+    syn_ep = tmp_path / "videos" / "syn-bidi"
+    (syn_ep / "chapters").mkdir(parents=True)
+    (syn_ep / "chapters" / "shots01_bidi.py").write_text(
+        'from components.arabic import ar_numeric_expr\n'
+        'A = f"العمولة {ar_numeric_expr(\'2.75%\')} – {ar_numeric_expr(\'2%\')}"\n'
+        'B = ar_numeric_expr("%2.75")\n',
+        encoding="utf-8",
+    )
+    bidi_res = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ep, repo_root=tmp_path)
+    assert bidi_res["ok"] is False
+    j_bidi = "\n".join(bidi_res["violations"])
+    assert "reversed dynamic percentage range" in j_bidi and "leading '%N'" in j_bidi
+
+    # 2. Secondary label heavy weight gates flag body/strip/chart calls while allowing BOLD on ar_title
+    bad_w_src = (
+        "t = ar_title('عنوان رئيسي', size=48, weight='BOLD')\n"
+        "p = ar_paragraph('شرح تفصيلي متوسط الطول في الشريحة', max_width=6.0, size=30)\n"
+        "e = editorial_line('سطر تحريري', C.GOLD, weight='Bold')\n"
+        "s = bottom_strip('خلاصة ختامية', C.TEAL, weight='Medium')\n"
+        "b = progress_bar_rtl('تقدم', 0.5, label_weight='Bold')\n"
+        "g = speedometer_gauge(42, 'العراق', label_weight='Medium')\n"
+    )
+    hits = qc_local._audit_smartphone_and_typography_ast(ast.parse(bad_w_src), "shots99_w.py", is_chapter=True)
+    j_hits = "\n".join(hits)
+    assert "ar_title" not in j_hits
+    for tok in ("ar_paragraph(size=30)", "editorial_line", "bottom_strip", "progress_bar_rtl", "speedometer_gauge"):
+        assert tok in j_hits, f"Expected weight violation for {tok!r} in:\n{j_hits}"
+

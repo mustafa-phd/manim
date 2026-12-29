@@ -17,7 +17,7 @@ from components.icons import (ICONS_ROOT, _harmonious_secondary_color,
                               flatten_icon_layers as _flatten,
                               load_icon, paired_icon_height, resolve_icon_path)
 from components.layout import LayoutOverflowError, centered_stack, fit as _fit_mob
-from components.tokens import (C, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE, OPACITY,
+from components.tokens import (C, MIN_FONT_SIZE, OPACITY,
                                alpha_composite_hex,
                                enforce_typography_hierarchy,
                                ensure_contrast,
@@ -697,9 +697,10 @@ def fit_arabic_text(
     if max_width is None or max_width <= 0 or mob.width <= max_width:
         return mob
     min_scale = float(min_font_size) / float(safe_size)
-    if mob.width * min_scale <= max_width:
-        return _fit_mob(mob, max_width=max_width, min_font_size=min_font_size)
     words = [w for w in raw.split() if w]
+    single_line_floor_scale = max(min_scale, 0.85) if (len(words) >= 2 and max_lines >= 2) else min_scale
+    if mob.width * single_line_floor_scale <= max_width:
+        return _fit_mob(mob, max_width=max_width, min_font_size=min_font_size)
     if len(words) >= 2 and max_lines >= 2:
         # Preserve typography hierarchy when wrapping (never slam 56pt headlines down to 40pt)
         line_pt = max(int(min_font_size), safe_size)
@@ -731,22 +732,6 @@ def fit_arabic_text(
             f"at MIN_FONT_SIZE={int(min_font_size)}pt."
         )
     return fitted
-
-
-def headline(text, size=52, color=C.TEXT, max_width=HEADLINE_MAX_WIDTH, aligned_edge=RIGHT, weight="Bold"):
-    """Single-line bold Arabic headline capped at HEADLINE_MAX_WIDTH (10.4) to clear top-left logo."""
-    safe_color = _text_color(color, C.BG)
-    return fit_arabic_text(
-        text,
-        max_width=max_width,
-        size=size,
-        color=safe_color,
-        bg=C.BG,
-        max_lines=1,
-        aligned_edge=aligned_edge,
-        strict_single_line=True,
-        weight=weight,
-    )
 
 
 def label_plate(mob, color=GOLD, pad_x=0.38, pad_y=0.22, opacity=None,
@@ -804,6 +789,6 @@ __all__ = [
     "deep_icon", "safe_deep_icon", "icon_badge", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
     "atomic_icon_text_row", "icon_text_row", "labeled_icon", "build_inline_metric_unit",
     "fit_arabic_text",
-    "headline", "label_plate", "pill",
+    "label_plate", "pill",
     "qmark", "divider",
 ]
