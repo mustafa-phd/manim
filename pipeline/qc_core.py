@@ -50,6 +50,76 @@ except ImportError:
 
 
 # ---------------------------------------------------------------------------
+# Unified Editorial & Brand Terminology Policy (single source of truth)
+# ---------------------------------------------------------------------------
+_EDITORIAL_URL_STRIP_RE = re.compile(r"https?://\S+")
+_EDITORIAL_BIDI_STRIP_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
+PERSIAN_ARABIC_LETTERS_RE = re.compile(r"[\u067E\u0686\u06AF\u0698\u06A4]")
+LEGACY_MINISTRY_NAME_RE = re.compile(r"وزارة\s+الحوكمة\s+والاقتصاد\s+الرقمي")
+FORBIDDEN_GOOGLE_SPELLING_RE = re.compile(r"\u063a\u0648\u063a\u0644")
+ARABIC_WOOCOMMERCE_RE = re.compile(r"ووكوميرس|ووكومرس")
+DOOM_CLICKBAIT_RE = re.compile(
+    r"على\s+(?:ال)?محك|على\s+هلاك|\bon\s+the\s+line\b",
+    re.IGNORECASE,
+)
+FORBIDDEN_BRAND_TRANSLITERATIONS_RE = re.compile(
+    r"Pay\s+By\s+Qi|سوبر\s*كي|باي\s*بال|بايبال|سترايب|شوبيفاي",
+    re.IGNORECASE,
+)
+JOINED_ARABIC_LATIN_BRAND_RE = re.compile(
+    r"(?:^|(?<=[\s(\[«\"'،؛]))و(?:PayPal|SuperQi|Stripe|Shopify|WooCommerce)\b"
+    r"|\b(?:PayPal|SuperQi|Stripe|Shopify|WooCommerce)[،؛؟]"
+)
+
+
+def scan_editorial_policy_text(text: str, *, location: str = "") -> list[str]:
+    """Scan a text snippet against the single authoritative editorial & brand policy.
+
+    Enforces:
+      - Standard Arabic letters only (no پ/چ/گ/ژ/ڤ).
+      - Canonical ministry name (no legacy 'وزارة الحوكمة والاقتصاد الرقمي').
+      - Constructive framing (no Arabic/English doom phrases).
+      - Approved Google spelling ('كوكل', never 'غوغل' outside URLs).
+      - English WooCommerce spelling (no 'ووكوميرس'/'ووكومرس'; preserves UK Commercis 'كوميرس البريطانية').
+      - Approved brand spellings (no 'Pay By Qi', 'سوبر كي', 'باي بال', 'بايبال', 'سترايب', 'شوبيفاي').
+      - Clean word boundaries around Latin brand tokens (no 'وPayPal', 'وSuperQi', 'SuperQi،', 'PayPal،').
+    """
+    prefix = f"{location}: " if location else ""
+    hits: list[str] = []
+    no_urls = _EDITORIAL_URL_STRIP_RE.sub("", text)
+    no_urls_no_bidi = _EDITORIAL_BIDI_STRIP_RE.sub("", no_urls)
+
+    m_char = PERSIAN_ARABIC_LETTERS_RE.search(text)
+    if m_char:
+        hits.append(f"{prefix}non-standard Persian Arabic letter {m_char.group(0)!r} (پ/چ/گ/ژ/ڤ)")
+    if LEGACY_MINISTRY_NAME_RE.search(text):
+        hits.append(f"{prefix}legacy ministry name 'وزارة الحوكمة والاقتصاد الرقمي' (use 'وزارة الاقتصاد الرقمي')")
+    m_doom = DOOM_CLICKBAIT_RE.search(text)
+    if m_doom:
+        hits.append(
+            f"{prefix}doom/clickbait phrasing {m_doom.group(0)!r} ('على محك'/'على المحك'/'على هلاك'/'on the line') forbidden"
+        )
+    if FORBIDDEN_GOOGLE_SPELLING_RE.search(no_urls):
+        hits.append(f"{prefix}forbidden 'غوغل' spelling (use 'كوكل' instead)")
+    if ARABIC_WOOCOMMERCE_RE.search(no_urls):
+        hits.append(f"{prefix}Arabic WooCommerce transliteration forbidden (use Latin 'WooCommerce')")
+    m_brand = FORBIDDEN_BRAND_TRANSLITERATIONS_RE.search(no_urls)
+    if m_brand:
+        hits.append(
+            f"{prefix}forbidden brand transliteration {m_brand.group(0)!r} "
+            "(use canonical 'الدفع بواسطة كي'/'محفظة كي' or English Stripe/PayPal/SuperQi/Shopify)"
+        )
+    m_joined = JOINED_ARABIC_LATIN_BRAND_RE.search(no_urls_no_bidi)
+    if m_joined:
+        hits.append(
+            f"{prefix}joined Arabic-Latin brand token {m_joined.group(0)!r} "
+            "(separate Arabic conjunction/punctuation from Latin brand token with a space)"
+        )
+    return hits
+
+
+# ---------------------------------------------------------------------------
 # Streaming O(1)-RAM ISO BMFF / MP4 / QuickTime box (atom) inspector
 # ---------------------------------------------------------------------------
 _HEADER_STRUCT = struct.Struct(">I4s")
