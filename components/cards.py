@@ -39,7 +39,7 @@ def _build_card_shell(
     depth_3d=False,
     accent_bar="right",
     stroke_color=None,
-    stroke_width=2.4,
+    stroke_width=1.8,
     stroke_opacity=1.0,
 ):
     """Build clean RTL card/panel backing with WCAG-verified stroke and optional right-edge accent bar."""
@@ -86,8 +86,8 @@ def _build_card_shell(
     if use_right_bar:
         bar_op = _safe_ui_opacity(accent_col, eff_bg, 0.98)
         right_bar = RoundedRectangle(
-            corner_radius=0.04,
-            width=0.085,
+            corner_radius=0.025,
+            width=0.05,
             height=max(0.5, height - radius * 1.5),
             fill_color=accent_col,
             fill_opacity=bar_op,
@@ -140,8 +140,8 @@ def _resize_card_height(card, target_h, *, min_pad_y=None):
             stroke_opacity=spec.get("stroke_opacity", 0.55),
         )
         accent_strip = RoundedRectangle(
-            corner_radius=0.04,
-            width=0.085,
+            corner_radius=0.025,
+            width=0.05,
             height=max(0.5, eff_h - spec["radius"] * 1.4),
             fill_color=spec["accent"],
             fill_opacity=1.0,

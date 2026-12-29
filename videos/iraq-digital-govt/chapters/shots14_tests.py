@@ -318,11 +318,11 @@ def _build_balance_scale(tilt_rad: float = -0.10) -> Group:
     pivot = Circle(radius=0.11, fill_color=CREAM, fill_opacity=1.0, stroke_color=GOLD, stroke_width=2.6)
     pivot.align_to(pillar, UP)
 
-    beam = Line(LEFT * 2.15, RIGHT * 2.15, color=GOLD, stroke_width=5.0)
+    beam = Line(LEFT * 2.15, RIGHT * 2.15, color=GOLD, stroke_width=2.8)
     beam.align_to(pivot, UP)
-    pan_r = Arc(radius=0.42, start_angle=math.pi, angle=math.pi, color=CORAL, stroke_width=4.0)
+    pan_r = Arc(radius=0.42, start_angle=math.pi, angle=math.pi, color=CORAL, stroke_width=2.6)
     pan_r.next_to(beam.get_right(), DOWN, buff=0.34)
-    pan_l = Arc(radius=0.42, start_angle=math.pi, angle=math.pi, color=VIOLET, stroke_width=4.0)
+    pan_l = Arc(radius=0.42, start_angle=math.pi, angle=math.pi, color=VIOLET, stroke_width=2.6)
     pan_l.next_to(beam.get_left(), DOWN, buff=0.34)
 
     # Visible triangular suspension cords connecting beam tips to pan rims
@@ -537,7 +537,7 @@ class S113DraftDeadline(ShotScene):
 
         # RIGHT: Animated Countdown Clock Dial + '3 أشهر'
         clock_ring = _mark_lint_ignore(Circle(radius=0.52, fill_color=C.SURFACE_DEEP, fill_opacity=0.94, stroke_color=GOLD, stroke_width=3.0))
-        clock_arc = _mark_lint_ignore(Arc(radius=0.52, start_angle=math.pi / 2.0, angle=-math.pi * 0.5, color=CORAL, stroke_width=4.2))
+        clock_arc = _mark_lint_ignore(Arc(radius=0.52, start_angle=math.pi / 2.0, angle=-math.pi * 0.5, color=CORAL, stroke_width=3.2))
         clock_hand = _mark_lint_ignore(Line([0.0, 0.0, 0.0], [0.0, 0.34, 0.0], color=CREAM, stroke_width=3.2))
         clock_pivot = _mark_lint_ignore(Dot([0.0, 0.0, 0.0], radius=0.06, color=GOLD))
         clock_dial = Group(clock_ring, clock_arc, clock_hand, clock_pivot)
@@ -587,7 +587,8 @@ class S113DraftDeadline(ShotScene):
             is_percent=True,
             color=CORAL,
             width=10.8,
-            height=0.26,
+            height=0.10,
+            depth=0.08,
             label_size=SIZE.body,
             label_weight="Regular",
         )
@@ -781,8 +782,8 @@ class S115DraftMustSettle(ShotScene):
         left_agencies = rtl_stack(c2, c4, buff=0.52, aligned_edge=RIGHT)
 
         # Animated horizontal boundary conduits feeding into the central 3D law folio
-        conduit_r = _mark_lint_ignore(Line(RIGHT * 0.28, LEFT * 0.28, color=GOLD, stroke_width=3.8, stroke_opacity=0.80))
-        conduit_l = _mark_lint_ignore(Line(LEFT * 0.28, RIGHT * 0.28, color=GOLD, stroke_width=3.8, stroke_opacity=0.80))
+        conduit_r = _mark_lint_ignore(Line(RIGHT * 0.28, LEFT * 0.28, color=GOLD, stroke_width=2.4, stroke_opacity=0.80))
+        conduit_l = _mark_lint_ignore(Line(LEFT * 0.28, RIGHT * 0.28, color=GOLD, stroke_width=2.4, stroke_opacity=0.80))
         pkts_r = attach_fg_flow_packets(self, conduit_r, color=SKY, count=2, radius=0.06, speed=0.55)
         pkts_l = attach_fg_flow_packets(self, conduit_l, color=TEAL, count=2, radius=0.06, speed=0.55)
         link_r = Group(conduit_r, pkts_r)
@@ -1047,14 +1048,14 @@ class S117bHundredDayRequirements(ShotScene):
         st2 = _stage(m2, "النهاية", "الختام", C.GOLD_LIGHT, 3.15)
         st3 = _stage(m3, "النتائج", "أرقام معلنة", "#E2D9FF", 3.30)
         stages_only = rtl_row(st1, st2, st3, buff=1.18, aligned_edge=DOWN)
-        a1 = _mark_lint_ignore(Arrow(RIGHT * 0.44, LEFT * 0.44, buff=0, color=GOLD, stroke_width=4.2))
-        a2 = _mark_lint_ignore(Arrow(RIGHT * 0.44, LEFT * 0.44, buff=0, color=GOLD, stroke_width=4.2))
+        a1 = _mark_lint_ignore(Arrow(RIGHT * 0.44, LEFT * 0.44, buff=0, color=GOLD, stroke_width=2.6))
+        a2 = _mark_lint_ignore(Arrow(RIGHT * 0.44, LEFT * 0.44, buff=0, color=GOLD, stroke_width=2.6))
         a1.match_x(Group(m1, m2)).match_y(m1)
         a2.match_x(Group(m2, m3)).match_y(m2)
         stations_row = Group(stages_only, a1, a2)
 
         # Operational dashboard 3D base rail with continuous live progress packets
-        dash_rail = plinth_3d(10.6, SKY, height=0.16, depth=0.40)
+        dash_rail = plinth_3d(10.6, SKY, height=0.07, depth=0.22)
         flow_ln = _mark_lint_ignore(Line(RIGHT * 5.0, LEFT * 5.0, stroke_opacity=0))
         flow_ln.match_x(dash_rail).match_y(dash_rail)
         pkts = attach_fg_flow_packets(self, flow_ln, color=GOLD, count=4, radius=0.07, speed=0.46)
@@ -1144,7 +1145,7 @@ class S118TransparentAccount(ShotScene):
         )
         ledger_right = rtl_row(ledger_rail, ledger_text, buff=0.20)
 
-        bar_base = plinth_3d(4.35, GOLD, height=0.14, depth=0.40, fill_opacity=0.90)
+        bar_base = plinth_3d(4.35, GOLD, height=0.07, depth=0.22, fill_opacity=0.90)
         b_col1 = Prism(dimensions=[0.66, 1.38, 0.42], fill_color=GOLD, fill_opacity=0.94, stroke_width=0)
         b_col2 = Prism(dimensions=[0.66, 0.92, 0.42], fill_color=SKY, fill_opacity=0.94, stroke_width=0)
         b_col3 = Prism(dimensions=[0.66, 0.46, 0.42], fill_color=CORAL, fill_opacity=0.94, stroke_width=0)
@@ -1501,7 +1502,7 @@ class S121DocumentedFollowUp(ShotScene):
         dossiers_row = Group(m1, d1, m2, d2, m3)
 
         # Animated timeline conduit beneath the 3D dossiers
-        conduit = _mark_lint_ignore(Line(RIGHT * 4.8, LEFT * 4.8, color=GOLD, stroke_width=4.0, stroke_opacity=0.80))
+        conduit = _mark_lint_ignore(Line(RIGHT * 4.8, LEFT * 4.8, color=GOLD, stroke_width=2.4, stroke_opacity=0.80))
         pkts = attach_fg_flow_packets(self, conduit, color=TEAL, count=4, radius=0.07, speed=0.45)
         conduit_grp = Group(conduit, pkts)
 
@@ -1566,7 +1567,7 @@ class S121aBudgetVotePostponed(ShotScene):
         hdr = g.header_zone("تأجّل التصويت إلى الثلاثاء", accent=GOLD, title_size=60)
 
         cal_26 = _build_calendar_card("26", "كانون الأول", "السبت", CORAL)
-        shift_arrow = _mark_lint_ignore(Arrow(RIGHT * 0.65, LEFT * 0.65, buff=0, color=GOLD, stroke_width=5.0))
+        shift_arrow = _mark_lint_ignore(Arrow(RIGHT * 0.65, LEFT * 0.65, buff=0, color=GOLD, stroke_width=2.8))
         cal_29 = _build_calendar_card("29", "كانون الأول", "الثلاثاء", GOLD)
 
         dates_row = rtl_row(cal_26, shift_arrow, cal_29, buff=0.46)
@@ -1815,7 +1816,7 @@ class S123Year2015(ShotScene):
             pri = (
                 bignum(num_str, size=54, color=col, bg=C.BG)
                 if is_num
-                else fit_arabic_text(num_str, max_width=max_w, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+                else fit_arabic_text(num_str, max_width=max_w, size=SIZE.card_title, weight="NORMAL", color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
             )
             lbl = ar_title(label, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=max_w, alignment="RIGHT", strict_single_line=True)
             return labeled_visual(pier, rtl_stack(pri, lbl, buff=0.12, aligned_edge=RIGHT), buff=0.16)
@@ -1833,7 +1834,8 @@ class S123Year2015(ShotScene):
             value_text=ar_date_range(SCIENCE_MERGER_YEAR_AR, "2024"),
             color="#FFC8D4",
             width=10.6,
-            height=0.28,
+            height=0.10,
+            depth=0.08,
             label_size=SIZE.body,
             label_weight="Regular",
         )
@@ -1999,7 +2001,7 @@ class S124EndBridge(ShotScene):
 
         act_r_txt = ar_title("اختبار عملي", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.40, alignment="RIGHT", strict_single_line=True)
         act_r = _icon_text_inline("phone-fill", act_r_txt, TEAL, buff=0.14, bg=C.BG)
-        bridge_arrow = _mark_lint_ignore(Arrow(RIGHT * 0.26, LEFT * 0.26, buff=0, color=GOLD, stroke_width=4.2))
+        bridge_arrow = _mark_lint_ignore(Arrow(RIGHT * 0.26, LEFT * 0.26, buff=0, color=GOLD, stroke_width=2.6))
         act_l_txt = ar_title("اشترك الآن", size=SIZE.body, weight="NORMAL", color="#FDE68A", max_width=3.20, alignment="RIGHT", strict_single_line=True)
         act_l = _icon_text_inline("bell-fill", act_l_txt, GOLD, buff=0.14, bg=C.BG)
         action_row = rtl_row(act_r, bridge_arrow, act_l, buff=0.20)

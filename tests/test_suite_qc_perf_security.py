@@ -1915,7 +1915,7 @@ def test_progress_bar_rtl_enforces_single_line_labels():
     with pytest.raises(LayoutOverflowError):
         progress_bar_rtl("الأنظمة الأساسية", 0.605, value_text="60.5", width=3.80, label_size=38)
     with pytest.raises(LayoutOverflowError):
-        progress_bar_rtl("مقابل المليار", 0.84, value_text="840 مليون", width=4.40, label_size=38)
+        progress_bar_rtl("مقابل المليار", 0.84, value_text="840 مليون", width=3.60, label_size=38)
     assert progress_bar_rtl("الأنظمة الأساسية", 0.605, value_text="60.5", width=6.40, label_size=38) is not None
     assert progress_bar_rtl("مقابل المليار", 0.84, value_text="840 مليون", width=6.55, label_size=38) is not None
 

@@ -111,16 +111,16 @@ play_rehook_beat = partial(
 )
 
 
-def _deduction_split_bar(fee_frac: float, fee_color: str, width: float = 4.45, height: float = 0.24) -> VGroup:
+def _deduction_split_bar(fee_frac: float, fee_color: str, width: float = 4.45, height: float = 0.09) -> VGroup:
     """Strictly proportional split bar: TEAL retained-share portion + distinct accent fee slice (zero floor clamp)."""
     ratio = max(0.0, min(1.0, float(fee_frac)))
     gap = 0.04 if 0.0 < ratio < 1.0 else 0.0
     usable = max(0.2, float(width) - gap)
     fee_w = max(0.025, usable * ratio) if ratio > 0.0 else 0.0
     keep_w = max(0.05, usable - fee_w)
-    keep_bar = Prism(dimensions=[keep_w, height, 0.16], fill_color=TEAL, fill_opacity=0.90, stroke_width=0)
+    keep_bar = Prism(dimensions=[keep_w, height, 0.12], fill_color=TEAL, fill_opacity=0.90, stroke_width=0)
     keep_bar.set_shade_in_3d(False)
-    fee_bar = Prism(dimensions=[max(0.025, fee_w), height, 0.20], fill_color=fee_color, fill_opacity=0.98, stroke_width=0)
+    fee_bar = Prism(dimensions=[max(0.025, fee_w), height, 0.15], fill_color=fee_color, fill_opacity=0.98, stroke_width=0)
     fee_bar.set_shade_in_3d(False)
     grp = rtl_row(keep_bar, fee_bar, buff=gap)
     grp.keep_bar = keep_bar
@@ -220,7 +220,8 @@ class S77AppBreaksDayOne(ShotScene):
             is_percent=False,
             color=CORAL,
             width=7.20,
-            height=0.18,
+            height=0.10,
+            depth=0.08,
             label_size=SIZE.body,
         )
         pbar.value_mob.set_color("#FFD6DE")
@@ -301,9 +302,9 @@ class S78ThreeObstacles(ShotScene):
         rack_r = _mini_rack(SKY)
         rack_l = _mini_rack(SKY)
         racks_pair = rtl_row(rack_r, rack_l, buff=0.95)
-        broken_link = DashedLine(rack_r.get_left(), rack_l.get_right(), color=CORAL, stroke_width=3.6, dash_length=0.14)
-        bx1 = Line(np.array([-0.14, 0.14, 0.0]), np.array([0.14, -0.14, 0.0]), color=CORAL, stroke_width=4.0).match_x(broken_link).match_y(broken_link)
-        bx2 = Line(np.array([0.14, 0.14, 0.0]), np.array([-0.14, -0.14, 0.0]), color=CORAL, stroke_width=4.0).match_x(broken_link).match_y(broken_link)
+        broken_link = DashedLine(rack_r.get_left(), rack_l.get_right(), color=CORAL, stroke_width=2.4, dash_length=0.14)
+        bx1 = Line(np.array([-0.14, 0.14, 0.0]), np.array([0.14, -0.14, 0.0]), color=CORAL, stroke_width=2.6).match_x(broken_link).match_y(broken_link)
+        bx2 = Line(np.array([0.14, 0.14, 0.0]), np.array([-0.14, -0.14, 0.0]), color=CORAL, stroke_width=2.6).match_x(broken_link).match_y(broken_link)
         sys_visual = VGroup(racks_pair, broken_link, bx1, bx2)
         sys_head = ar_title("الأنظمة", size=SIZE.card_title, color="#B8E6FF", max_width=3.6, alignment="CENTER", strict_single_line=True)
         sys_sub = ar_title(
@@ -422,15 +423,15 @@ class S79ElectronicThenPaper(ShotScene):
         right_unit = Group(phone_node, r_head, r_sub).arrange(DOWN, buff=0.16)
 
         # CENTER: Geared Conveyor Belt + Reversal Arrow
-        belt_top = Line(RIGHT * 1.45 + UP * 0.16, LEFT * 1.45 + UP * 0.16, color=GOLD, stroke_width=4.0)
-        belt_bot = Line(RIGHT * 1.45 + DOWN * 0.16, LEFT * 1.45 + DOWN * 0.16, color=GOLD, stroke_width=4.0)
+        belt_top = Line(RIGHT * 1.45 + UP * 0.16, LEFT * 1.45 + UP * 0.16, color=GOLD, stroke_width=2.4)
+        belt_bot = Line(RIGHT * 1.45 + DOWN * 0.16, LEFT * 1.45 + DOWN * 0.16, color=GOLD, stroke_width=2.4)
         rollers = VGroup(*[
             Circle(arc_center=[x, 0.0, 0.0], radius=0.16, color=GOLD, fill_color=PANEL_BG, fill_opacity=1.0, stroke_width=2.8)
             for x in (-1.25, 0.0, 1.25)
         ])
         doc_pkt = RoundedRectangle(corner_radius=0.04, width=0.42, height=0.52, fill_color=TEAL, fill_opacity=0.92, stroke_color=CREAM, stroke_width=1.8).next_to(belt_top, UP, buff=0.08)
         belt_asm = VGroup(doc_pkt, belt_top, rollers, belt_bot)
-        rev_arrow = Arrow(RIGHT * 1.35, LEFT * 1.35, color=CORAL, stroke_width=4.5)
+        rev_arrow = Arrow(RIGHT * 1.35, LEFT * 1.35, color=CORAL, stroke_width=2.6)
         rev_lbl = ar_title("تراجع للورق", size=SIZE.body, weight="NORMAL", color="#FFD6DE", max_width=3.2, alignment="CENTER", strict_single_line=True)
         conveyor = VGroup(belt_asm, rev_arrow, rev_lbl).arrange(DOWN, buff=0.22)
 
@@ -506,8 +507,8 @@ class S80GatewaysUnavailable(ShotScene):
             b_logo = load_brand_icon(icon_name, brand_color, height=icon_h, bg=PANEL_ALT)
             brand_grp = VGroup(b_logo, b_lbl).arrange(RIGHT, buff=0.18, aligned_edge=ORIGIN)
             half = icon_h * 0.44
-            xl1 = Line(np.array([-half, half, 0.0]), np.array([half, -half, 0.0]), color=CORAL, stroke_width=4.2)
-            xl2 = Line(np.array([half, half, 0.0]), np.array([-half, -half, 0.0]), color=CORAL, stroke_width=4.2)
+            xl1 = Line(np.array([-half, half, 0.0]), np.array([half, -half, 0.0]), color=CORAL, stroke_width=2.6)
+            xl2 = Line(np.array([half, half, 0.0]), np.array([-half, -half, 0.0]), color=CORAL, stroke_width=2.6)
             x_ic = VGroup(xl1, xl2)
             row_h = max(0.76, float(brand_grp.height) + 0.24)
             row_bg = RoundedRectangle(
@@ -597,8 +598,8 @@ class S80GatewaysUnavailable(ShotScene):
         r_inner = VGroup(r_title, global_cards, r_status)
         l_inner = VGroup(l_title, pos_card, l_items)
         rail_h = max(float(r_inner.height), float(l_inner.height))
-        r_rail = Line(UP * (rail_h / 2.0), DOWN * (rail_h / 2.0), color=CORAL, stroke_width=5.0).next_to(r_inner, RIGHT, buff=0.22).match_y(r_inner)
-        l_rail = Line(UP * (rail_h / 2.0), DOWN * (rail_h / 2.0), color=TEAL, stroke_width=5.0).next_to(l_inner, LEFT, buff=0.22).match_y(l_inner)
+        r_rail = Line(UP * (rail_h / 2.0), DOWN * (rail_h / 2.0), color=CORAL, stroke_width=2.6).next_to(r_inner, RIGHT, buff=0.22).match_y(r_inner)
+        l_rail = Line(UP * (rail_h / 2.0), DOWN * (rail_h / 2.0), color=TEAL, stroke_width=2.6).next_to(l_inner, LEFT, buff=0.22).match_y(l_inner)
         global_ui = VGroup(r_rail, r_inner)
         local_ui = VGroup(l_rail, l_inner)
         vdiv.match_y(global_ui)
@@ -682,7 +683,7 @@ class S81QiGatewayFees(ShotScene):
             UP * (r_inner.height / 2.0),
             DOWN * (r_inner.height / 2.0),
             color=GOLD,
-            stroke_width=5.0,
+            stroke_width=2.6,
         )
         terminal = rtl_row(accent_rule, r_inner, buff=0.26, aligned_edge=UP)
 
@@ -695,7 +696,8 @@ class S81QiGatewayFees(ShotScene):
             ],
             max_value=3.5,
             width=4.35,
-            bar_height=0.22,
+            bar_height=0.10,
+            depth=0.08,
             row_buff=0.22,
             label_size=SIZE.body,
             label_weight="Regular",
@@ -757,7 +759,7 @@ class S81bSaleEffect(ShotScene):
             "2,000", "دينار", value_size=70, unit_size=SIZE.body, value_color=GOLD, unit_color=CREAM, aligned_edge=DOWN, buff=0.18
         )
         r_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)}", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
-        r_bar = _deduction_split_bar(0.02, GOLD, width=4.65, height=0.24)
+        r_bar = _deduction_split_bar(0.02, GOLD, width=4.65, height=0.14)
         r_rem = ar_title("يبقى 98,000 دينار", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
         right_col = rtl_stack(r_hero, r_rate, r_bar, r_rem, buff=0.20, aligned_edge=RIGHT)
 
@@ -766,7 +768,7 @@ class S81bSaleEffect(ShotScene):
             "2,750", "دينار", value_size=70, unit_size=SIZE.body, value_color=CORAL, unit_color=CREAM, aligned_edge=DOWN, buff=0.18
         )
         l_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}", size=SIZE.body, weight="NORMAL", color="#FFC8D4", max_width=4.6, alignment="RIGHT", strict_single_line=True)
-        l_bar = _deduction_split_bar(0.0275, CORAL, width=4.65, height=0.24)
+        l_bar = _deduction_split_bar(0.0275, CORAL, width=4.65, height=0.14)
         l_rem = ar_title("يبقى 97,250 دينار", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
         left_col = rtl_stack(l_hero, l_rate, l_bar, l_rem, buff=0.20, aligned_edge=RIGHT)
 
@@ -825,7 +827,8 @@ class S81cGatewayCapMiniApp(ShotScene):
             is_percent=True,
             color=GOLD,
             width=4.50,
-            height=0.22,
+            height=0.10,
+            depth=0.08,
             label_size=SIZE.body,
             label_weight="Regular",
         )
@@ -833,7 +836,7 @@ class S81cGatewayCapMiniApp(ShotScene):
             cap_meter.value_mob.set_color(CREAM)
         r_rate = ar_title(f"محلي: {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)}", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
         r_inner = Group(r_head, r_brand, cap_meter, r_rate).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
-        r_rail = Line(UP * (r_inner.height / 2.0), DOWN * (r_inner.height / 2.0), color=TEAL, stroke_width=5.0)
+        r_rail = Line(UP * (r_inner.height / 2.0), DOWN * (r_inner.height / 2.0), color=TEAL, stroke_width=2.6)
         right_unit = rtl_row(r_rail, r_inner, buff=0.26, aligned_edge=UP)
 
         # LEFT: Mini-App Column (SuperQi) with Proportional Stacked Fee Layer Bars (1% gateway vs up to 6% platform)
@@ -841,15 +844,15 @@ class S81cGatewayCapMiniApp(ShotScene):
         l_head = ar_title("تطبيق مصغّر", size=SIZE.card_title, color=C.TEXT_LAVENDER, max_width=4.65, alignment="RIGHT", strict_single_line=True)
         l_brand_lbl = ar_title("SuperQi", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.20, alignment="RIGHT", strict_single_line=True, allow_latin=True)
         l_brand = brand_lockup(load_product_logo("superqi.png", height=0.48), l_brand_lbl, rtl=False, buff=0.20)
-        layer_gw = Prism(dimensions=[0.62, 0.22, 0.16], fill_color=TEAL, fill_opacity=0.94, stroke_width=0)
+        layer_gw = Prism(dimensions=[0.62, 0.14, 0.12], fill_color=TEAL, fill_opacity=0.94, stroke_width=0)
         layer_gw.set_shade_in_3d(False)
-        layer_pl = Prism(dimensions=[3.72, 0.22, 0.16], fill_color=VIOLET, fill_opacity=0.94, stroke_width=0)
+        layer_pl = Prism(dimensions=[3.72, 0.14, 0.12], fill_color=VIOLET, fill_opacity=0.94, stroke_width=0)
         layer_pl.set_shade_in_3d(False)
         stack_bar = rtl_row(layer_gw, layer_pl, buff=0.06)
         l_gw = ar_title(f"بوابة: {ar_numeric_expr('1%')}", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
         l_plat = ar_title(f"منصة: {mini_range}", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
         l_inner = Group(l_head, l_brand, stack_bar, l_gw, l_plat).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
-        l_rail = Line(UP * (l_inner.height / 2.0), DOWN * (l_inner.height / 2.0), color=VIOLET, stroke_width=5.0)
+        l_rail = Line(UP * (l_inner.height / 2.0), DOWN * (l_inner.height / 2.0), color=VIOLET, stroke_width=2.6)
         left_unit = rtl_row(l_rail, l_inner, buff=0.26, aligned_edge=UP)
 
         comp = split_columns(right_unit, left_unit, buff=0.72, aligned_edge=UP)
@@ -1015,7 +1018,7 @@ class S81d2Small(ShotScene):
             color=GREEN,
             fill_color=GREEN,
             fill_opacity=0.18,
-            stroke_width=3.6,
+            stroke_width=2.4,
         )
         shield_0 = ar("0", size=62, color=GREEN).match_x(shield).match_y(shield)
         shield_grp = VGroup(shield, shield_0)
@@ -1032,8 +1035,8 @@ class S81d2Small(ShotScene):
             alignment="RIGHT",
             strict_single_line=True,
         )
-        slider_track = Line(RIGHT * 2.2, LEFT * 2.2, color=HAIRLINE, stroke_width=4.0)
-        slider_green = Line(RIGHT * 2.2, RIGHT * 0.2, color=GREEN, stroke_width=6.0)
+        slider_track = Line(RIGHT * 2.2, LEFT * 2.2, color=HAIRLINE, stroke_width=2.4)
+        slider_green = Line(RIGHT * 2.2, RIGHT * 0.2, color=GREEN, stroke_width=3.2)
         slider_knob = Circle(arc_center=RIGHT * 0.9, radius=0.14, color=GREEN, fill_color=CREAM, fill_opacity=1.0, stroke_width=3.0)
         slider = VGroup(slider_track, slider_green, slider_knob)
         right_col = rtl_stack(r_top, slider, r_sub, buff=0.24, aligned_edge=RIGHT)
@@ -1135,9 +1138,9 @@ class S81eQiMerchantChannels(ShotScene):
             brand_grp = rtl_row(logo_mob, h_mob, buff=0.24)
 
             bar_w = 4.65
-            track = Prism(dimensions=[bar_w, 0.18, 0.12], fill_color=PANEL_ALT, fill_opacity=0.95, stroke_width=0)
+            track = Prism(dimensions=[bar_w, 0.14, 0.10], fill_color=PANEL_ALT, fill_opacity=0.95, stroke_width=0)
             track.set_shade_in_3d(False)
-            fill = Prism(dimensions=[max(0.26, bar_w * bar_frac), 0.18, 0.18], fill_color=accent, fill_opacity=0.96, stroke_width=0)
+            fill = Prism(dimensions=[max(0.26, bar_w * bar_frac), 0.14, 0.14], fill_color=accent, fill_opacity=0.96, stroke_width=0)
             fill.set_shade_in_3d(False).align_to(track, RIGHT).match_y(track)
             bar_grp = VGroup(track, fill)
 
@@ -1278,7 +1281,7 @@ class S82EcommerceSystem(ShotScene):
             t_mob = ar_title(title_txt, size=SIZE.card_title, color=txt_col, max_width=4.4, alignment="RIGHT", strict_single_line=True)
             d_mob = ar_title(desc_txt, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.4, alignment="RIGHT", strict_single_line=True)
             row_txt = rtl_stack(t_mob, d_mob, buff=0.08, aligned_edge=RIGHT)
-            bar = Line(UP * (row_txt.height / 2.0), DOWN * (row_txt.height / 2.0), color=border_col, stroke_width=5.0)
+            bar = Line(UP * (row_txt.height / 2.0), DOWN * (row_txt.height / 2.0), color=border_col, stroke_width=2.6)
             reg_rows.add(rtl_row(bar, row_txt, buff=0.18))
             reg_colors.append(border_col)
         reg_rows.arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
@@ -1459,7 +1462,7 @@ class S84AiNeedsGround(ShotScene):
         rack_inner = VGroup(blades, fans_row).arrange(DOWN, buff=0.22)
         chassis = Prism(dimensions=[2.25, 2.75, 0.55], fill_color=PANEL_BG, fill_opacity=0.96, stroke_width=0)
         chassis.set_shade_in_3d(False).match_x(rack_inner).match_y(rack_inner)
-        uplink_arc = Arc(radius=0.55, start_angle=0.2, angle=math.pi - 0.4, color=SKY, stroke_width=3.5).next_to(chassis, UP, buff=0.08)
+        uplink_arc = Arc(radius=0.55, start_angle=0.2, angle=math.pi - 0.4, color=SKY, stroke_width=2.4).next_to(chassis, UP, buff=0.08)
         rack_unit = VGroup(chassis, rack_inner, uplink_arc)
 
         # RIGHT & LEFT 4 Grounded Pillars wired directly to the AI Rack
@@ -1527,7 +1530,7 @@ class S85WhoIsResponsible(ShotScene):
             np.array([0.42 * math.cos(math.pi / 4.0), 0.42 * math.sin(math.pi / 4.0), 0.0]),
             np.array([1.08 * math.cos(math.pi / 4.0), 1.08 * math.sin(math.pi / 4.0), 0.0]),
             color=GOLD,
-            stroke_width=3.6,
+            stroke_width=2.4,
         )
         q_center = ar("؟", size=44, color=C.GOLD_LIGHT).match_x(r_in).match_y(r_in)
         radar_sweep_grp = VGroup(sweep, sweep_arm)

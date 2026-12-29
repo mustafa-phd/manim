@@ -168,7 +168,7 @@ def radial_gauge_3d(
     fraction,
     outer_radius=None,
     inner_radius=None,
-    depth=0.38,
+    depth=0.14,
     color=None,
     track_color=None,
     center_label=None,
@@ -176,6 +176,7 @@ def radial_gauge_3d(
     label_size=None,
     subtitle_size=SIZE.body,
     subtitle_weight="Regular",
+    value_weight="NORMAL",
     resolution=(10, 32),
     clockwise=True,
     tilt_deg=None,
@@ -183,15 +184,15 @@ def radial_gauge_3d(
     size=None,
 ):
     """True-3D extruded radial gauge with crisp dark-mode WCAG AA contrast, zero pale-lilac
-    washout, clean 0% empty tracks, strict primary readout > secondary subtitle typography,
-    and optional `size='hero' | 'compact'` presets."""
+    washout, clean 0% empty tracks, sleek ring proportions, lighter indicator readout weight,
+    strict primary readout > secondary subtitle typography, and optional `size='hero' | 'compact'` presets."""
     preset = str(size).strip().lower() if size is not None else None
     if preset == "compact":
-        default_outer, default_inner, default_lbl = 1.15, 0.82, 46
+        default_outer, default_inner, default_lbl = 1.15, 1.01, 46
     elif preset == "hero":
-        default_outer, default_inner, default_lbl = 1.85, 1.32, 64
+        default_outer, default_inner, default_lbl = 1.85, 1.67, 64
     else:
-        default_outer, default_inner, default_lbl = 1.65, 1.18, 52
+        default_outer, default_inner, default_lbl = 1.65, 1.49, 52
 
     outer_radius = float(default_outer if outer_radius is None else outer_radius)
     inner_radius = float(default_inner if inner_radius is None else inner_radius)
@@ -241,9 +242,9 @@ def radial_gauge_3d(
         else:
             track = VGroup()
         active_arc = _extruded_arc_3d(
-            inner_r=inner_radius - 0.02,
-            outer_r=outer_radius + 0.02,
-            depth=depth * 1.15,
+            inner_r=inner_radius - 0.003,
+            outer_r=outer_radius + 0.003,
+            depth=depth * 1.05,
             start_angle=math.pi / 2.0,
             angle=sweep,
             color=arc_color,
@@ -272,7 +273,8 @@ def radial_gauge_3d(
 
     readout_text = str(center_label) if center_label is not None else str(round(frac * 100))
     readout_color = ensure_contrast(arc_color, core_bg, large=False)
-    readout = pct_num(readout_text, size=val_pt, color=readout_color, bg=core_bg)
+    eff_val_weight = "NORMAL" if value_weight is None else value_weight
+    readout = pct_num(readout_text, size=val_pt, color=readout_color, bg=core_bg, weight=eff_val_weight)
     max_inner_w = inner_radius * 1.38
     max_inner_h = inner_radius * 0.85
     _fit_mob(readout, max_width=max_inner_w, min_font_size=MIN_FONT_SIZE)
@@ -320,8 +322,8 @@ def plinth_3d(
     width: float = 2.65,
     color: str = C.GOLD,
     *,
-    height: float = 0.14,
-    depth: float = 0.40,
+    height: float = 0.07,
+    depth: float = 0.22,
     fill_opacity: float = 0.90,
     tilt_deg=(18, 0),
 ):

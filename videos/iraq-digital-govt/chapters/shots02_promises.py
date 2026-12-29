@@ -563,11 +563,13 @@ class S11Counting(ShotScene):
             ],
             max_value=1048.0,
             width=6.05,
-            bar_height=0.34,
-            row_buff=0.40,
+            bar_height=0.10,
+            depth=0.08,
+            row_buff=0.34,
             label_size=28,
             label_weight=NORMAL,
             label_color=C.CREAM,
+            value_weight=NORMAL,
         )
         paper_gauge = gauge_rtl(
             43.6,
@@ -576,9 +578,10 @@ class S11Counting(ShotScene):
             value_text="43.6%",
             is_percent=True,
             radius=1.54,
-            stroke_width=22.0,
+            stroke_width=10.0,
             color="#FFD6DE",
-            value_size=56,
+            value_size=54,
+            value_weight=NORMAL,
             label_size=28,
             label_weight=NORMAL,
             label_color=C.CREAM,
@@ -811,17 +814,17 @@ class S12Total1048(ShotScene):
         paper_w = usable_w * (457.0 / 1048.0)
         elec_w = usable_w - paper_w
         seg_paper = RoundedRectangle(
-            corner_radius=0.09,
+            corner_radius=0.06,
             width=paper_w,
-            height=0.22,
+            height=0.14,
             fill_color="#FFD6DE",
             fill_opacity=0.95,
             stroke_width=0,
         )
         seg_elec = RoundedRectangle(
-            corner_radius=0.09,
+            corner_radius=0.06,
             width=elec_w,
-            height=0.22,
+            height=0.14,
             fill_color=C.TEAL_LIGHT,
             fill_opacity=0.95,
             stroke_width=0,
@@ -832,7 +835,7 @@ class S12Total1048(ShotScene):
         # RIGHT: 457 ورقي  +  CENTER: 591 إلكتروني  =  LEFT: 1,048 الإجمالي
         def _kpi_stat(val: str, lbl: str, accent: str, num_col: str, visual) -> VGroup:
             c = ui_color(accent, C.BG)
-            rule = Line(ORIGIN, LEFT * 2.15, color=c, stroke_width=3.8, stroke_opacity=0.90)
+            rule = Line(ORIGIN, LEFT * 2.15, color=c, stroke_width=2.4, stroke_opacity=0.90)
             v = shot_bignum(val, size=56, color=num_col)
             t = _ar_core(lbl, size=38.0, color=text_color(C.CREAM, C.BG), weight="BOLD")
             t.scale(30.0 / 38.0)
@@ -1115,11 +1118,11 @@ def _build_merge_vs_silo_diagram() -> Group:
 
     # RIGHT (Primary): Unified Gateway — Ur Portal + Iraq Pass (?) converging via symmetric TEAL arrows
     r_hdr_txt = _ch02_lbl("خيار التوحيد", max_width=col_w, color=C.TEAL_LIGHT, size=44, alignment="RIGHT", weight="BOLD")
-    r_hdr_rule = Line(ORIGIN, LEFT * col_w, color=teal_c, stroke_width=3.6, stroke_opacity=0.90)
+    r_hdr_rule = Line(ORIGIN, LEFT * col_w, color=teal_c, stroke_width=2.2, stroke_opacity=0.90)
 
     # LEFT (Secondary): Duplicated Silos — Ur Portal separated from Iraq Pass (?) by uncircled X + parallel dashed silos
     l_hdr_txt = _ch02_lbl("خيار التكرار", max_width=col_w, color="#FFD6DE", size=44, alignment="RIGHT", weight="BOLD")
-    l_hdr_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.6, stroke_opacity=0.90)
+    l_hdr_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=2.2, stroke_opacity=0.90)
 
     s_ur = _ur_entity(coral_c)
     s_ip = _qmark_entity(coral_c)
@@ -1193,7 +1196,7 @@ def _build_merge_vs_silo_diagram() -> Group:
         RIGHT * (r_target_x + 0.34) + UP * r_target_y,
         color=teal_c,
         buff=0.06,
-        stroke_width=4.0,
+        stroke_width=2.6,
         tip_length=0.22,
     )
     a_r2 = Arrow(
@@ -1201,7 +1204,7 @@ def _build_merge_vs_silo_diagram() -> Group:
         RIGHT * (r_target_x - 0.34) + UP * r_target_y,
         color=teal_c,
         buff=0.06,
-        stroke_width=4.0,
+        stroke_width=2.6,
         tip_length=0.22,
     )
 
@@ -1212,14 +1215,14 @@ def _build_merge_vs_silo_diagram() -> Group:
         RIGHT * s_ur_x + UP * (float(s_ur.get_bottom()[1]) - 0.08),
         RIGHT * s_ur_x + UP * l_target_y,
         color=coral_c,
-        stroke_width=3.6,
+        stroke_width=2.4,
         dash_length=0.11,
     )
     d_l2 = DashedLine(
         RIGHT * s_ip_x + UP * (float(s_ip.get_bottom()[1]) - 0.08),
         RIGHT * s_ip_x + UP * l_target_y,
         color=coral_c,
-        stroke_width=3.6,
+        stroke_width=2.4,
         dash_length=0.11,
     )
 
@@ -1445,15 +1448,15 @@ def _build_pos_terminal_visual() -> VGroup:
 
     # Cash-to-Zero horizontal gauge bar beneath the card: accurate 0% empty track + zero origin marker
     m_track = RoundedRectangle(
-        corner_radius=0.08,
+        corner_radius=0.06,
         width=2.54,
-        height=0.28,
+        height=0.16,
         fill_color="#2A1426",
         fill_opacity=0.95,
         stroke_color=coral_c,
-        stroke_width=1.8,
+        stroke_width=1.4,
     )
-    m_zero_mark = Rectangle(width=0.07, height=0.38, fill_color=gold_c, fill_opacity=1.0, stroke_width=0)
+    m_zero_mark = Rectangle(width=0.05, height=0.26, fill_color=gold_c, fill_opacity=1.0, stroke_width=0)
     m_zero_mark.align_to(m_track, RIGHT).match_y(m_track)
     m_zero = shot_bignum("0%", size=42, color=C.CREAM)
     meter = VGroup(m_zero, VGroup(m_track, m_zero_mark)).arrange(DOWN, buff=0.14)
@@ -1578,7 +1581,7 @@ class S16DigitalDinar(ShotScene):
             size=44,
             alignment="RIGHT",
         )
-        title_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=3.6, stroke_opacity=0.92)
+        title_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=2.4, stroke_opacity=0.92)
         title_block = rtl_stack(title_mob, title_bar, buff=0.14, aligned_edge=RIGHT)
 
         speaker_name = _ch02_secondary_lbl(
@@ -1596,12 +1599,12 @@ class S16DigitalDinar(ShotScene):
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.12, aligned_edge=RIGHT)
 
         # Clean boxless 2-node Central Bank -> Ministry technical support flow on one horizontal axis
-        cbi_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=3.8, stroke_opacity=0.94)
+        cbi_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=2.4, stroke_opacity=0.94)
         cbi_t1 = _ch02_secondary_lbl("البنك المركزي", max_width=2.75, color=C.GOLD_LIGHT, size=26, weight=BOLD)
         cbi_t2 = _ch02_secondary_lbl("إصدار العملة", max_width=2.75, color=C.CREAM, size=22)
         cbi_node = VGroup(cbi_bar, cbi_t1, cbi_t2).arrange(DOWN, buff=0.14)
 
-        min_bar = Line(ORIGIN, LEFT * 2.60, color=teal_c, stroke_width=3.8, stroke_opacity=0.94)
+        min_bar = Line(ORIGIN, LEFT * 2.60, color=teal_c, stroke_width=2.4, stroke_opacity=0.94)
         min_t1 = _ch02_secondary_lbl("وزارة الاقتصاد الرقمي", max_width=3.50, color=C.CREAM, size=24, weight=BOLD)
         min_t2 = _ch02_secondary_lbl("دعم تقني فقط", max_width=3.50, color=C.TEAL_LIGHT, size=22)
         min_node = VGroup(min_bar, min_t1, min_t2).arrange(DOWN, buff=0.14)
@@ -1613,7 +1616,7 @@ class S16DigitalDinar(ShotScene):
             [float(min_node.get_right()[0]), arrow_y, 0.0],
             color=gold_c,
             buff=0.12,
-            stroke_width=4.0,
+            stroke_width=2.6,
             max_tip_length_to_length_ratio=0.28,
         )
         flow_visual = VGroup(flow_row, ledger_arrow)
@@ -1689,9 +1692,10 @@ class S17Cash94(ShotScene):
             value_text=f"{CASH_OUTSIDE_BANKS_PERCENT}%",
             is_percent=True,
             radius=1.74,
-            stroke_width=22.0,
+            stroke_width=10.0,
             color="#FFD6DE",
-            value_size=56,
+            value_size=54,
+            value_weight=NORMAL,
             label_size=28,
             label_weight=NORMAL,
             label_color=C.CREAM,
@@ -1703,11 +1707,13 @@ class S17Cash94(ShotScene):
             ],
             max_value=100.0,
             width=6.00,
-            bar_height=0.30,
+            bar_height=0.10,
+            depth=0.08,
             row_buff=0.26,
             label_size=27,
             label_weight=NORMAL,
             label_color=C.CREAM,
+            value_weight=NORMAL,
             is_percent=True,
         )
         cash_icons = VGroup(

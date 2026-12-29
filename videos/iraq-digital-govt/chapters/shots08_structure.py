@@ -105,7 +105,7 @@ play_rehook_beat = partial(
 )
 
 
-def _accent_bar(height: float, color: str, stroke_width: float = 5.0) -> Line:
+def _accent_bar(height: float, color: str, stroke_width: float = 2.6) -> Line:
     return Line(UP * (height / 2.0), DOWN * (height / 2.0), color=color, stroke_width=stroke_width, stroke_opacity=0.95)
 
 
@@ -172,7 +172,7 @@ class S54NotFromZero(ShotScene):
         )
 
         # RIGHT (Primary): Animated RTL Institutional Convergence Network (5 source nodes -> Ministry Hub)
-        hub_outer = Circle(radius=1.16, color=GOLD, fill_color=PANEL_BG, fill_opacity=0.94, stroke_width=3.6)
+        hub_outer = Circle(radius=1.16, color=GOLD, fill_color=PANEL_BG, fill_opacity=0.94, stroke_width=2.2)
         hub_orbit = Arc(radius=1.30, start_angle=0.2, angle=math.pi * 1.45, color=TEAL, stroke_width=2.8, stroke_opacity=0.82)
         hub_lbl = ar_title("الوزارة", size=40, color=C.GOLD_LIGHT, max_width=1.78, alignment="CENTER", strict_single_line=True)
         hub_lbl.match_x(hub_outer).match_y(hub_outer)
@@ -306,14 +306,14 @@ class S55SevenDirectorates(ShotScene):
         for _name, count, col, _items in sector_specs:
             span = -2.0 * math.pi * (count / 7.0)
             sec = AnnularSector(
-                inner_radius=0.94,
+                inner_radius=1.24,
                 outer_radius=1.46,
                 angle=span * 0.94,
                 start_angle=start_a + span * 0.03,
                 fill_color=col,
                 fill_opacity=0.86,
                 stroke_color=PANEL_BG,
-                stroke_width=3.0,
+                stroke_width=2.0,
             )
             wheel_arcs.add(sec)
             for k in range(count):
@@ -342,7 +342,7 @@ class S55SevenDirectorates(ShotScene):
         _label_colors = {TEAL: C.TEAL_LIGHT, SKY: "#B8E6FF", CORAL: "#FFD6DE"}
         for name, count, col, items in sector_specs:
             bar_w = 1.02 * count
-            prism = Prism(dimensions=[bar_w, 0.32, 0.24], fill_color=col, fill_opacity=0.94, stroke_width=0)
+            prism = Prism(dimensions=[bar_w, 0.16, 0.14], fill_color=col, fill_opacity=0.94, stroke_width=0)
             prism.set_shade_in_3d(False)
             pillar_prisms.append(prism)
             h_lbl = ar_title(name, size=SIZE.card_title, color=_label_colors[col], max_width=2.8, alignment="RIGHT", strict_single_line=True)
@@ -542,7 +542,7 @@ class S57TransferScope(ShotScene):
         def _build_pan(title_txt: str, sub_txt: str, accent: str) -> tuple[VGroup, VGroup]:
             """Pan assembly with a top suspension yoke frame cleanly ABOVE the Arabic text."""
             yoke_ring = Circle(radius=0.09, color=accent, fill_color=PANEL_BG, fill_opacity=1.0, stroke_width=2.8)
-            yoke_bar = Line(LEFT * 1.48, RIGHT * 1.48, color=accent, stroke_width=3.6)
+            yoke_bar = Line(LEFT * 1.48, RIGHT * 1.48, color=accent, stroke_width=2.4)
             yoke_bar.next_to(yoke_ring, DOWN, buff=0.04)
             yoke = VGroup(yoke_ring, yoke_bar)
 
@@ -569,7 +569,7 @@ class S57TransferScope(ShotScene):
             [l_pan.get_center()[0], beam_y, 0.0],
             [r_pan.get_center()[0], beam_y, 0.0],
             color=GOLD,
-            stroke_width=5.5,
+            stroke_width=2.4,
         )
         pivot = Circle(arc_center=beam.get_center(), radius=0.15, color=GOLD, fill_color=PANEL_BG, fill_opacity=1.0, stroke_width=3.5)
         chain_r = Line(beam.get_right(), r_anchor.get_top(), color=GOLD, stroke_width=3.0, stroke_opacity=0.88)
@@ -701,7 +701,7 @@ class S59WhereFrom(ShotScene):
                 for txt in items
             ]
             stack = rtl_stack(t_mob, *rows, buff=0.14, aligned_edge=RIGHT)
-            bar = _accent_bar(stack.height + 0.08, accent, stroke_width=5.0)
+            bar = _accent_bar(stack.height + 0.08, accent, stroke_width=2.6)
             return rtl_row(bar, stack, buff=0.22, aligned_edge=UP), rows
 
         pmo_grp, pmo_rows = _source_group(
@@ -742,14 +742,14 @@ class S59WhereFrom(ShotScene):
             [x_bus, bus_top, 0.0],
             [x_bus, bus_bot, 0.0],
             color=GOLD,
-            stroke_width=3.6,
+            stroke_width=2.4,
             stroke_opacity=0.85,
         )
         main_trunk = Arrow(
             [x_bus, hub_y, 0.0],
             [x_right_end, hub_y, 0.0],
             color=GOLD,
-            stroke_width=4.2,
+            stroke_width=2.6,
             buff=0.0,
             max_tip_length_to_length_ratio=0.28,
         )
@@ -846,7 +846,7 @@ class S60StandaloneOrMerged(ShotScene):
                 weight="NORMAL",
             )
             txt = rtl_stack(t_mob, rule, b1, b2, buff=0.22, aligned_edge=RIGHT)
-            bar = _accent_bar(txt.height, accent, stroke_width=5.0)
+            bar = _accent_bar(txt.height, accent, stroke_width=2.6)
             return rtl_row(bar, txt, buff=0.22, aligned_edge=UP)
 
         r_col = _split_col("جهات قائمة", "الذكاء والأمن السيبراني", "بملاكات وهياكل مستقلة", "#E2D9FF", VIOLET)
@@ -893,10 +893,10 @@ class S61ToolsExisted(ShotScene):
 
         # Concrete 3D Architectural Roof Truss (3D gold beam + pitched rafters)
         beam_w = 10.4
-        roof_beam = plinth_3d(beam_w, GOLD, height=0.14, depth=0.30, fill_opacity=0.95, tilt_deg=(14, 0))
+        roof_beam = plinth_3d(beam_w, GOLD, height=0.08, depth=0.22, fill_opacity=0.95, tilt_deg=(14, 0))
         apex = UP * 0.56
-        rafter_l = Line(roof_beam.get_left() + UP * 0.04, apex, color=GOLD, stroke_width=3.6, stroke_opacity=0.90)
-        rafter_r = Line(roof_beam.get_right() + UP * 0.04, apex, color=GOLD, stroke_width=3.6, stroke_opacity=0.90)
+        rafter_l = Line(roof_beam.get_left() + UP * 0.04, apex, color=GOLD, stroke_width=2.4, stroke_opacity=0.90)
+        rafter_r = Line(roof_beam.get_right() + UP * 0.04, apex, color=GOLD, stroke_width=2.4, stroke_opacity=0.90)
         truss = VGroup(rafter_l, rafter_r, roof_beam)
 
         # 5 concrete 3D extruded tool monoliths beneath the unified roof
@@ -923,7 +923,7 @@ class S61ToolsExisted(ShotScene):
         _apply_level_tilt(core_3d, 14)
         c_lines = VGroup(
             Line(RIGHT * 1.45 + UP * 0.16, RIGHT * 0.65, color=TEAL, stroke_width=3.0),
-            Line(RIGHT * 1.45, LEFT * 1.45, color=C.TEAL_LIGHT, stroke_width=3.8),
+            Line(RIGHT * 1.45, LEFT * 1.45, color=C.TEAL_LIGHT, stroke_width=2.4),
             Line(RIGHT * 1.45 + DOWN * 0.16, RIGHT * 0.65, color=TEAL, stroke_width=3.0),
         )
         r_viz = VGroup(c_lines, core_3d)
@@ -1017,7 +1017,7 @@ class S62NameShrunk(ShotScene):
         r_rule = divider(color=GOLD, width=col_w, stroke_width=2.2, opacity=0.65)
         r_l1 = ar_title("الاقتصاد الرقمي", size=SIZE.body, color=CREAM, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         r_l2 = ar_title("والعلوم والتكنولوجيا", size=SIZE.body, color="#8DF9EA", max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
-        r_status_bar = _accent_bar(0.42, TEAL, stroke_width=5.0)
+        r_status_bar = _accent_bar(0.42, TEAL, stroke_width=2.6)
         r_badge_lbl = ar_title("الاسم الكامل", size=SIZE.body, color=C.TEAL_LIGHT, max_width=4.0, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         r_badge = rtl_row(r_status_bar, r_badge_lbl, buff=0.18)
         r_text = rtl_stack(r_head, r_rule, r_l1, r_l2, r_badge, buff=0.20, aligned_edge=RIGHT)
@@ -1058,7 +1058,7 @@ class S62NameShrunk(ShotScene):
         ).next_to(l_chrome.get_right(), LEFT, buff=0.14).match_y(l_chrome)
         l_bar1 = Rectangle(width=2.10, height=0.12, fill_color=CREAM, fill_opacity=0.78, stroke_width=0)
         l_bar2 = Rectangle(width=1.75, height=0.12, fill_color=CORAL, fill_opacity=0.65, stroke_width=0)
-        l_bar_x = Line(l_bar2.get_left() + LEFT * 0.08, l_bar2.get_right() + RIGHT * 0.08, color=CORAL, stroke_width=4.0)
+        l_bar_x = Line(l_bar2.get_left() + LEFT * 0.08, l_bar2.get_right() + RIGHT * 0.08, color=CORAL, stroke_width=2.6)
         l_bar_x.intentional_strikethrough = True
         l_bars = VGroup(l_bar1, VGroup(l_bar2, l_bar_x)).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
         l_bars.next_to(l_chrome, DOWN, buff=0.34).match_x(l_win)
@@ -1081,12 +1081,12 @@ class S62NameShrunk(ShotScene):
             l_dropped.get_left() + LEFT * 0.06,
             l_dropped.get_right() + RIGHT * 0.06,
             color=CORAL,
-            stroke_width=5.5,
+            stroke_width=2.8,
         ).next_to(l_dropped, ORIGIN, buff=0)
         redact_bar.intentional_strikethrough = True
         l_dropped_grp = VGroup(l_dropped, redact_bar)
 
-        stamp_bar = _accent_bar(0.42, CORAL, stroke_width=5.0)
+        stamp_bar = _accent_bar(0.42, CORAL, stroke_width=2.6)
         stamp_lbl = ar_title("بدون العلوم", size=SIZE.body, color="#FFD6DE", max_width=4.0, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         stamp = rtl_row(stamp_bar, stamp_lbl, buff=0.18)
 
@@ -1149,7 +1149,7 @@ class S65NotCosmetic(ShotScene):
         )
 
         # RIGHT: Concrete 3D Stepped Workforce Monument + Cleanly Formatted 'حوالي 4,000 موظف وباحث'
-        tier_base = plinth_3d(4.10, PANEL_ALT, height=0.18, depth=0.48, fill_opacity=0.96, tilt_deg=(14, 0))
+        tier_base = plinth_3d(4.10, PANEL_ALT, height=0.10, depth=0.28, fill_opacity=0.96, tilt_deg=(14, 0))
         pillars_3d = VGroup()
         for _idx, (ph, col) in enumerate(((0.56, TEAL), (0.76, TEAL), (0.94, GOLD), (1.10, GOLD), (0.94, GOLD), (0.76, TEAL))):
             pr = Prism(dimensions=[0.46, ph, 0.34], fill_color=col, fill_opacity=0.92, stroke_width=0)
@@ -1188,9 +1188,9 @@ class S65NotCosmetic(ShotScene):
         pier_l = Prism(dimensions=[0.72, 0.72, 0.36], fill_color=CORAL, fill_opacity=0.92, stroke_width=0)
         pier_l.set_shade_in_3d(False)
         _apply_level_tilt(pier_l, 14)
-        seg_r = Line(RIGHT * 0.72, RIGHT * 0.05, color=GOLD, stroke_width=4.0)
+        seg_r = Line(RIGHT * 0.72, RIGHT * 0.05, color=GOLD, stroke_width=2.6)
         gap_q = ar("؟", size=44, color=CREAM)
-        seg_l = DashedLine(LEFT * 0.05, LEFT * 0.72, color=CORAL, stroke_width=3.6)
+        seg_l = DashedLine(LEFT * 0.05, LEFT * 0.72, color=CORAL, stroke_width=2.4)
         link_diag = rtl_row(pier_r, seg_r, gap_q, seg_l, pier_l, buff=0.14)
         l_body = ar_paragraph(
             f"يربط {RESEARCH_AUTHORITY_STAFF_AR} باحث بالوزارة واختفى بلا تفسير",

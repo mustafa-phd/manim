@@ -131,13 +131,13 @@ class S66NoExplanation(ShotScene):
             clause_lines=5,
             tilt_deg=(14, -20),
         )
-        lens_ring = Circle(radius=0.54, color=CORAL, fill_color=PANEL_ALT, fill_opacity=0.96, stroke_width=4.0)
+        lens_ring = Circle(radius=0.54, color=CORAL, fill_color=PANEL_ALT, fill_opacity=0.96, stroke_width=2.6)
         lens_q = ar("؟", size=54, color=CREAM).match_x(lens_ring).match_y(lens_ring)
         handle = Line(
             lens_ring.get_center() + np.array([-0.38, -0.38, 0.0]),
             lens_ring.get_center() + np.array([-0.82, -0.82, 0.0]),
             color=CORAL,
-            stroke_width=7.0,
+            stroke_width=4.0,
         )
         magnifier = VGroup(handle, lens_ring, lens_q)
         magnifier.next_to(gazette_3d, LEFT, buff=-0.35).align_to(gazette_3d, DOWN)
@@ -344,7 +344,8 @@ class S68Merged2015(ShotScene):
             is_percent=False,
             color=C.TEAL_LIGHT,
             width=6.40,
-            height=0.20,
+            height=0.10,
+            depth=0.08,
             label_size=SIZE.body,
             label_weight="Regular",
         )
@@ -422,7 +423,7 @@ class S69NineYears(ShotScene):
 
         # Concrete 3D 9-Year Architectural Bridge Span + End Piers + 9 Stepped Year-Marker Prisms
         span_w = min(10.2, max(8.2, float(top_row.width) + 0.40))
-        deck_3d = plinth_3d(span_w, PANEL_ALT, height=0.16, depth=0.40, fill_opacity=0.96, tilt_deg=(14, 0))
+        deck_3d = plinth_3d(span_w, PANEL_ALT, height=0.09, depth=0.24, fill_opacity=0.96, tilt_deg=(14, 0))
         r_pier = Prism(dimensions=[0.44, 0.54, 0.40], fill_color=CORAL, fill_opacity=0.94, stroke_width=0)
         r_pier.set_shade_in_3d(False)
         _apply_level_tilt(r_pier, 14)
@@ -710,7 +711,8 @@ class S72Protests(ShotScene):
             is_percent=False,
             color=C.GOLD_LIGHT,
             width=5.20,
-            height=0.18,
+            height=0.10,
+            depth=0.08,
             label_size=36,
         )
         l_body = ar_title("ضياع المخصصات", size=SIZE.body, color=SOFT, max_width=5.4, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
@@ -807,7 +809,8 @@ class S73PmGuarantee(ShotScene):
             is_percent=False,
             color="#FFC8D4",
             width=6.30,
-            height=0.20,
+            height=0.10,
+            depth=0.08,
             label_size=SIZE.body,
             label_weight="Regular",
         )
@@ -864,7 +867,7 @@ class S74CourtCase(ShotScene):
             pivot.get_center() + np.array([-half_span, 0.22, 0.0]),
             pivot.get_center() + np.array([half_span, -0.22, 0.0]),
             color=GOLD,
-            stroke_width=5.2,
+            stroke_width=2.8,
         )
 
         def _court_pan(label_txt: str, col: str) -> tuple[VGroup, Prism]:
@@ -959,7 +962,7 @@ class S76ResearchFuture(ShotScene):
         # Overhead rising trend arrow strictly ABOVE every bar top (zero bar slicing)
         arrow_start = rev_bars[0].get_top() + UP * 0.28 + RIGHT * 0.14
         arrow_end = rev_bars[-1].get_top() + UP * 0.34 + LEFT * 0.14
-        rev_arrow = Arrow(arrow_start, arrow_end, color=GOLD, stroke_width=4.4, buff=0.0)
+        rev_arrow = Arrow(arrow_start, arrow_end, color=GOLD, stroke_width=2.6, buff=0.0)
         trend_track = Line(arrow_start, arrow_end, stroke_opacity=0.0)
         rev_chart = VGroup(rev_bars, rev_arrow, trend_track)
         r_body = ar_title("مشاريع وإيرادات", size=SIZE.body, color=CREAM, max_width=5.2, alignment="CENTER", strict_single_line=True, weight="NORMAL")

@@ -163,12 +163,12 @@ def _build_broken_link_3d(accent: str = CORAL) -> Group:
     _apply_tilt(blk_r, (14, -18))
     _apply_tilt(blk_l, (14, 18))
 
-    cab_r = _mark_lint_ignore(Line(LEFT * 0.34, RIGHT * 0.34, color=accent, stroke_width=5.0))
-    cab_l = _mark_lint_ignore(Line(LEFT * 0.34, RIGHT * 0.34, color=accent, stroke_width=5.0))
+    cab_r = _mark_lint_ignore(Line(LEFT * 0.34, RIGHT * 0.34, color=accent, stroke_width=2.6))
+    cab_l = _mark_lint_ignore(Line(LEFT * 0.34, RIGHT * 0.34, color=accent, stroke_width=2.6))
     spark = _mark_lint_ignore(
         VGroup(
-            Line([-0.22, -0.22, 0.0], [0.22, 0.22, 0.0], color=accent, stroke_width=4.8),
-            Line([-0.22, 0.22, 0.0], [0.22, -0.22, 0.0], color=accent, stroke_width=4.8),
+            Line([-0.22, -0.22, 0.0], [0.22, 0.22, 0.0], color=accent, stroke_width=2.6),
+            Line([-0.22, 0.22, 0.0], [0.22, -0.22, 0.0], color=accent, stroke_width=2.6),
             Dot(radius=0.09, color=GOLD),
         )
     )
@@ -420,9 +420,9 @@ class S93bAhmedKazem(ShotScene):
             strict_single_line=True,
         )
         pt1 = _editorial_line("فرصة لتنظيم الملف", TEAL, max_width=6.20, size=SIZE.body, color=CREAM)
-        m1 = _mini_meter(0.82, TEAL, width=5.60, height=0.14)
+        m1 = _mini_meter(0.82, TEAL, width=5.60, height=0.09)
         pt2 = _editorial_line("بشرط صلاحيات واضحة", GOLD, max_width=6.20, size=SIZE.body, color=CREAM)
-        m2 = _mini_meter(0.45, GOLD, width=5.60, height=0.14)
+        m2 = _mini_meter(0.45, GOLD, width=5.60, height=0.09)
 
         left_block = rtl_stack(role_sub, pt1, m1, pt2, m2, buff=0.24, aligned_edge=RIGHT)
         hdr, left_block = layout_portrait_shot(g, speaker, title_mob, left_block, accent=TEAL, portrait_gap=0.52, title_gap=0.52)
@@ -486,8 +486,8 @@ class S94NoMinisterNoBudget(ShotScene):
         budget_dial = radial_gauge_3d(
             0.0,
             outer_radius=1.06,
-            inner_radius=0.74,
-            depth=0.34,
+            inner_radius=0.94,
+            depth=0.14,
             color=C.GOLD_LIGHT,
             center_label="0%",
             label_size=46,
@@ -624,15 +624,15 @@ class S95MinisterSolved(ShotScene):
             strict_single_line=True,
         )
         s1 = _editorial_line("صار إلها وزير يمثلها", TEAL, max_width=6.20, size=SIZE.body, color=C.TEAL_LIGHT)
-        m1 = _mini_meter(0.95, TEAL, width=5.60, height=0.14)
+        m1 = _mini_meter(0.95, TEAL, width=5.60, height=0.09)
         b1 = rtl_stack(s1, m1, buff=0.10, aligned_edge=RIGHT)
 
         s2 = _editorial_line("بلا قانون خاص منشور", GOLD, max_width=6.20, size=SIZE.body, color=CREAM)
-        m2 = _mini_meter(0.20, GOLD, width=5.60, height=0.14)
+        m2 = _mini_meter(0.20, GOLD, width=5.60, height=0.09)
         b2 = rtl_stack(s2, m2, buff=0.10, aligned_edge=RIGHT)
 
         s3 = _editorial_line("بلا ميزانية مستقلة", CORAL, max_width=6.20, size=SIZE.body, color="#FFC8D4")
-        m3 = _mini_meter(0.05, CORAL, width=5.60, height=0.14)
+        m3 = _mini_meter(0.05, CORAL, width=5.60, height=0.09)
         b3 = rtl_stack(s3, m3, buff=0.10, aligned_edge=RIGHT)
 
         left_block = rtl_stack(status_hdr, b1, b2, b3, buff=0.22, aligned_edge=RIGHT)
@@ -684,7 +684,7 @@ class S96DedicatedMinistry(ShotScene):
         # RIGHT: Animated Ministry Data-Bridge Diagram (direct unboxed glyphs + flowing packets)
         min_a = _direct_icon("building-fill", TEAL, height=0.68, bg=C.BG)
         min_b = _direct_icon("hdd-network-fill", SKY, height=0.68, bg=C.BG)
-        bridge_line = _mark_lint_ignore(Line(LEFT * 1.15, RIGHT * 1.15, color=TEAL, stroke_width=4.2))
+        bridge_line = _mark_lint_ignore(Line(LEFT * 1.15, RIGHT * 1.15, color=TEAL, stroke_width=2.6))
         bridge_arc = _mark_lint_ignore(Arc(radius=1.15, start_angle=0.18, angle=math.pi - 0.36, color=GOLD, stroke_width=2.6))
         bridge_arc.next_to(bridge_line, UP, buff=-0.12)
         bridge_pkt = _mark_lint_ignore(Dot(bridge_line.get_center(), radius=0.10, color=CREAM))
@@ -804,8 +804,8 @@ class S97SignatureLaw2012(ShotScene):
         elapsed_dial = radial_gauge_3d(
             1.0,
             outer_radius=1.08,
-            inner_radius=0.78,
-            depth=0.28,
+            inner_radius=0.96,
+            depth=0.14,
             color=C.GOLD_LIGHT,
             center_label="13",
             label_size=42,
@@ -817,6 +817,7 @@ class S97SignatureLaw2012(ShotScene):
             "13",
             max_width=1.10,
             size=50,
+            weight="Regular",
             color=C.GOLD_LIGHT,
             bg=C.BG_DEEP,
             max_lines=1,
@@ -869,7 +870,8 @@ class S97SignatureLaw2012(ShotScene):
             value_text=ar_date_range(span_start, span_end),
             color="#FFD6DE",
             width=10.8,
-            height=0.26,
+            height=0.10,
+            depth=0.08,
             label_size=SIZE.body,
             label_weight="Regular",
         )
@@ -1036,13 +1038,13 @@ class S99MarketActivation(ShotScene):
             bg=C.BG,
         )
         _mark_lint_ignore(leg_doc)
-        leg_plinth = plinth_3d(2.35, TEAL, depth=0.38, fill_opacity=0.88)
+        leg_plinth = plinth_3d(2.35, TEAL, height=0.07, depth=0.22, fill_opacity=0.88)
         leg_3d = centered_stack(leg_doc, leg_plinth, buff=0.10)
         r_ttl = fit_arabic_text(
             "التشريع", max_width=4.45, size=SIZE.h1, color=C.TEAL_LIGHT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
-        r_meter = _mini_meter(1.0, TEAL, width=4.35, height=0.14)
+        r_meter = _mini_meter(1.0, TEAL, width=4.35, height=0.09)
         r_pt1 = _editorial_line("القانون موجود", TEAL, max_width=4.65, size=SIZE.body, color=C.TEXT_SOFT)
         r_pt2 = _editorial_line("تعليمات 2025", SKY, max_width=4.65, size=SIZE.body, color=C.TEXT_SOFT)
         r_text = rtl_stack(r_ttl, r_meter, r_pt1, r_pt2, buff=0.20, aligned_edge=RIGHT)
@@ -1058,7 +1060,7 @@ class S99MarketActivation(ShotScene):
                 axis_h.get_right() + UP * 0.28,
                 axis_h.get_left() + UP * 0.44,
                 color=CORAL,
-                stroke_width=4.0,
+                stroke_width=2.6,
                 dash_length=0.18,
             )
         )
@@ -1070,7 +1072,7 @@ class S99MarketActivation(ShotScene):
             )
         )
         curve_pkts = attach_fg_flow_packets(self, curve_flow_path, color=GOLD, count=3, radius=0.065, speed=0.45)
-        chart_base = plinth_3d(4.20, CORAL, height=0.14, depth=0.36, fill_opacity=0.88)
+        chart_base = plinth_3d(4.20, CORAL, height=0.07, depth=0.22, fill_opacity=0.88)
         chart_base.next_to(axis_h, DOWN, buff=0.10)
         chart_viz = Group(chart_base, axis_h, axis_v, flat_curve, curve_flow_path, curve_pkts)
 

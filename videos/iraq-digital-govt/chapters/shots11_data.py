@@ -136,7 +136,7 @@ class S87SensitiveTransfer(ShotScene):
         hdr = g.header_zone("بيانات حساسة بتطبيق واحد", accent=CORAL, title_size=58)
 
         # RIGHT: True-3D Extruded Data Vault (Prism chassis + gold cap + Cylinder core dial + plinth)
-        vault_plinth = plinth_3d(2.60, CORAL, height=0.16, depth=1.10, tilt_deg=(16, 0))
+        vault_plinth = plinth_3d(2.60, CORAL, height=0.08, depth=0.42, tilt_deg=(16, 0))
         vault_chassis = Prism(dimensions=[2.12, 1.86, 0.80], fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
         vault_rail = Prism(dimensions=[2.20, 0.14, 0.86], fill_color=GOLD, fill_opacity=0.95, stroke_width=0)
         vault_dial = Cylinder(radius=0.50, height=0.20, fill_color=CORAL, fill_opacity=0.92, stroke_width=0)
@@ -181,10 +181,10 @@ class S87SensitiveTransfer(ShotScene):
         packets = VGroup()
         for col in pipe_colors:
             pipe = _mark_lint_ignore(
-                Line(LEFT * 0.92, RIGHT * 0.92, color=col, stroke_width=4.2, stroke_opacity=0.82)
+                Line(LEFT * 0.92, RIGHT * 0.92, color=col, stroke_width=2.4, stroke_opacity=0.82)
             )
             tip = _mark_lint_ignore(
-                Arrow(LEFT * 0.16, RIGHT * 0.22, buff=0, color=col, stroke_width=4.2, max_tip_length_to_length_ratio=0.55)
+                Arrow(LEFT * 0.16, RIGHT * 0.22, buff=0, color=col, stroke_width=2.4, max_tip_length_to_length_ratio=0.55)
             )
             tip.align_to(pipe, RIGHT)
             pkt = _mark_lint_ignore(Dot(pipe.get_center(), radius=0.09, color=CREAM))
@@ -273,6 +273,7 @@ class S88FearNotTransfer(ShotScene):
             "datacenter.jpg",
             darken=0.40,
             tint=0.54,
+            zoom=2.0,
             blur=3,
             scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.54)),
             z_index=-10,
@@ -284,8 +285,8 @@ class S88FearNotTransfer(ShotScene):
         law_gauge = radial_gauge_3d(
             0.0,
             outer_radius=1.50,
-            inner_radius=1.06,
-            depth=0.38,
+            inner_radius=1.36,
+            depth=0.14,
             color=CORAL,
             center_label=DATA_CENTER_OUTAGE_TARGET_PCT,
             subtitle="قانون عام",
@@ -294,17 +295,17 @@ class S88FearNotTransfer(ShotScene):
             subtitle_weight="Regular",
             tilt_deg=(16, 0),
         )
-        gauge_plinth = plinth_3d(2.65, CORAL, height=0.14, depth=0.44, tilt_deg=(16, 0))
+        gauge_plinth = plinth_3d(2.65, CORAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
         right_rig = _centered_stack(law_gauge, gauge_plinth, buff=0.14)
 
         # LEFT: Concrete security-status meters (sectoral partial vs general law 0%)
         sec_title = _editorial_line("ضوابط قطاعية", TEAL, max_width=5.75, size=SIZE.card_title, color=C.TEAL_LIGHT)
-        sec_meter = _mini_meter(0.38, TEAL, width=5.40, height=0.16)
+        sec_meter = _mini_meter(0.38, TEAL, width=5.40, height=0.09)
         sec_sub = ar_title("نظام التجارة فقط", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
         pt1 = rtl_stack(sec_title, sec_meter, sec_sub, buff=0.16, aligned_edge=RIGHT)
 
         gen_title = _editorial_line("بلا قانون عام", CORAL, max_width=5.75, size=SIZE.card_title, color="#FFD6DE")
-        gen_meter = _mini_meter(0.04, CORAL, width=5.40, height=0.16)
+        gen_meter = _mini_meter(0.04, CORAL, width=5.40, height=0.09)
         gen_sub = ar_title("ولا جهة رقابة مختصة", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
         pt2 = rtl_stack(gen_title, gen_meter, gen_sub, buff=0.16, aligned_edge=RIGHT)
 
@@ -402,7 +403,7 @@ class S89WhoSeesData(ShotScene):
         beam_mid = VGroup(beam_cone, scan_line, probe_dot)
 
         # 3-tier stacked 3D database cylinder tower atop plinth
-        db_plinth = plinth_3d(2.85, GOLD, height=0.16, depth=0.72, tilt_deg=(16, 0))
+        db_plinth = plinth_3d(2.85, GOLD, height=0.07, depth=0.30, tilt_deg=(16, 0))
         db_drums = Group()
         for col in (GOLD, SKY, TEAL):
             drum = Cylinder(radius=0.86, height=0.28, fill_color=col, fill_opacity=0.92, stroke_width=0)
@@ -515,7 +516,7 @@ class S90OneRoofOneApp(ShotScene):
             show_dock=True,
             show_status_chrome=True,
         )
-        phone_plinth = plinth_3d(2.60, TEAL, height=0.12, depth=0.38, tilt_deg=(16, 0))
+        phone_plinth = plinth_3d(2.60, TEAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
         phone_rig = _centered_stack(phone, phone_plinth, buff=0.06)
 
         # CENTER: 3 animated stream feed conduits flowing from LEFT sources into the RIGHT عراق باس phone
@@ -523,8 +524,8 @@ class S90OneRoofOneApp(ShotScene):
         conduits = VGroup()
         pkts = VGroup()
         for col in stream_colors:
-            ln = _mark_lint_ignore(Line(LEFT * 0.68, RIGHT * 0.68, color=col, stroke_width=3.8, stroke_opacity=0.84))
-            pk = _mark_lint_ignore(Dot(ln.get_center(), radius=0.09, color=CREAM))
+            ln = _mark_lint_ignore(Line(LEFT * 0.68, RIGHT * 0.68, color=col, stroke_width=2.4, stroke_opacity=0.84))
+            pk = _mark_lint_ignore(Dot(ln.get_center(), radius=0.085, color=CREAM))
             pk.set_stroke(col, width=3.0)
             conduits.add(ln)
             pkts.add(pk)
@@ -635,7 +636,7 @@ class S91AppWithoutLaw(ShotScene):
             show_dock=True,
             show_status_chrome=True,
         )
-        phone_plinth = plinth_3d(2.68, TEAL, height=0.14, depth=0.40, tilt_deg=(16, 0))
+        phone_plinth = plinth_3d(2.68, TEAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
         right_col = _centered_stack(phone, phone_plinth, buff=0.08)
 
         # LEFT (Secondary): Concrete true-3D unwritten legal statute dossier + missing shield + crisp single-line facts
@@ -650,7 +651,7 @@ class S91AppWithoutLaw(ShotScene):
         )
         _mark_lint_ignore(statute_doc)
         missing_shield = _direct_icon("shield-slash-fill", CORAL, height=1.10, bg=C.BG)
-        book_plinth = plinth_3d(5.10, CORAL, height=0.15, depth=0.44, tilt_deg=(16, 0))
+        book_plinth = plinth_3d(5.10, CORAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
         book_top = rtl_row(statute_doc, missing_shield, buff=0.86)
         book = _centered_stack(book_top, book_plinth, buff=0.14)
 
@@ -723,8 +724,8 @@ class S92NoDate(ShotScene):
         deadline_gauge = radial_gauge_3d(
             0.0,
             outer_radius=1.52,
-            inner_radius=1.08,
-            depth=0.38,
+            inner_radius=1.38,
+            depth=0.14,
             color=CORAL,
             center_label=DATA_CENTER_OUTAGE_TARGET_PCT,
             subtitle="الإقرار الآن",
@@ -733,7 +734,7 @@ class S92NoDate(ShotScene):
             subtitle_weight="Regular",
             tilt_deg=(16, 0),
         )
-        gauge_plinth = plinth_3d(2.70, CORAL, height=0.14, depth=0.44, tilt_deg=(16, 0))
+        gauge_plinth = plinth_3d(2.70, CORAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
         right_rig = _centered_stack(deadline_gauge, gauge_plinth, buff=0.14)
 
         zero_num = bignum("0", size=84, color="#FFD6DE", bg=C.BG)
@@ -747,7 +748,8 @@ class S92NoDate(ShotScene):
             is_percent=True,
             color=CORAL,
             width=5.80,
-            height=0.26,
+            height=0.10,
+            depth=0.08,
             label_size=SIZE.body,
             label_weight="Regular",
         )
@@ -857,7 +859,7 @@ class S92bDataGovernance(ShotScene):
         gov_pkt = _mark_lint_ignore(Dot(l12.get_center(), radius=0.08, color=CREAM))
         gov_pkt.set_stroke(GOLD, width=2.5)
         gov_row = rtl_row(n1, VGroup(l12, gov_pkt), n2, l23, n3, buff=0.14)
-        gov_plinth = plinth_3d(5.20, GOLD, height=0.10, depth=0.32, fill_opacity=0.72, tilt_deg=(16, 0))
+        gov_plinth = plinth_3d(5.20, GOLD, height=0.07, depth=0.22, fill_opacity=0.72, tilt_deg=(16, 0))
         gov_diagram = _centered_stack(gov_row, gov_plinth, buff=0.10)
 
         pt1 = _editorial_line(DATA_GOVERNANCE_FRAMEWORK_AR, SKY, max_width=6.35, size=SIZE.body, color=CREAM)

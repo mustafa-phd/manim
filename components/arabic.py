@@ -812,7 +812,11 @@ def ar_numeric_markup(
     raw = unicodedata.normalize("NFC", str(text))
     shown = normalize_numerals(raw) if normalize_digits else raw
     kw_copy = dict(kw)
-    weight = kw_copy.pop("weight", BOLD)
+    raw_weight = kw_copy.pop("weight", None)
+    if raw_weight is None or not str(raw_weight).strip():
+        weight = BOLD
+    else:
+        weight = _manim_weight_for_kufi(_kufi_weight_name(raw_weight, size=effective_size))
     mob = MarkupText(escape(shown), font=AR_FONT, weight=weight, font_size=effective_size, color=color, **kw_copy)
     mob.source_text = shown
     mob._base_font_size = effective_size

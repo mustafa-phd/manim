@@ -180,11 +180,11 @@ def rtl_timeline_3d(
     safe_tag_pt, safe_label_pt = enforce_typography_hierarchy(tag_size, label_size, min_step=6)
     label_fg = _text_color(C.CREAM, C.BG)
 
-    rail = Prism(dimensions=[width, 0.16, depth], fill_color=safe_track, fill_opacity=1.0, stroke_width=0)
+    rail = Prism(dimensions=[width, 0.10, depth], fill_color=safe_track, fill_opacity=1.0, stroke_width=0)
     rail_trim = Prism(
-        dimensions=[width * 0.98, 0.04, depth * 1.06],
+        dimensions=[width * 0.98, 0.03, depth * 1.06],
         fill_color=_ui_color(accent, C.BG), fill_opacity=1.0, stroke_width=0,
-    ).move_to([0.0, 0.08, 0.0])
+    ).move_to([0.0, 0.05, 0.0])
     rail_grp = VGroup(rail, rail_trim)
 
     pillars_grp, nodes_grp, connectors_grp, labels_grp = VGroup(), VGroup(), VGroup(), VGroup()
@@ -212,7 +212,7 @@ def rtl_timeline_3d(
     # In compact mode, offset milestone Spheres onto sleek stems clear of the rail centerline
     # so animated rail_packets and node_halos never collide with or crowd Cylinder/Sphere/Line3D nodes.
     eff_pillar_h = max(0.28, float(pillar_height)) if compact else max(0.32, min(float(pillar_height), 3.16 - 0.56 - max_lbl_h))
-    node_radius, lbl_buff = (0.15, 0.22) if compact else (0.19, 0.22)
+    node_radius, lbl_buff = (0.12, 0.22) if compact else (0.14, 0.22)
 
     label_specs = []
     for i, (node_col, lbl_grp) in enumerate(parsed_items):
@@ -220,7 +220,7 @@ def rtl_timeline_3d(
         x = xs[i]
         above = (i % 2 == 0)
         sign = 1.0 if above else -1.0
-        p_rad = 0.065 if compact else 0.075
+        p_rad = 0.045 if compact else 0.052
         p_y = sign * (eff_pillar_h / 2.0 + 0.08)
         node_pos = np.array([x, sign * (eff_pillar_h + (0.08 if compact else 0.14)), 0.0])
 
@@ -238,7 +238,7 @@ def rtl_timeline_3d(
         ).move_to(node_pos)
         nodes_grp.add(node)
         conn_start = np.array([x, sign * 0.08, 0.0]) if compact else np.array([x, 0.0, 0.0])
-        connectors_grp.add(Line3D(start=conn_start, end=node_pos, thickness=0.026, color=safe_border))
+        connectors_grp.add(Line3D(start=conn_start, end=node_pos, thickness=0.018, color=safe_border))
         if lbl_grp is not None:
             label_specs.append((node, above, lbl_grp))
 
@@ -313,30 +313,32 @@ def progress_bar_rtl(
     color=C.GOLD,
     track_color=C.TRACK_DARK,
     width=6.8,
-    height=0.24,
+    height=0.10,
     label_size=SIZE.body,
     label_weight="Regular",
     label_color=None,
     label_max_width=None,
     value_size=None,
-    depth=0.22,
+    value_weight="NORMAL",
+    depth=0.08,
     tilt_deg=18,
     bg=C.BG,
 ):
-    """True-3D RTL progress bar built on crisp dark-mode matte Prisms growing right-to-left.
+    """True-3D RTL progress bar built on crisp sleek dark-mode matte Prisms growing right-to-left.
 
     Enforces `value_size > label_size` so the key metric readout is always visibly larger than
-    the secondary bar label. Defaults `label_size=SIZE.body` and `label_weight="Regular"` so
-    secondary chart labels stay lighter than headings/metrics.
+    the secondary bar label, while defaulting `value_weight="NORMAL"` and `label_weight="Regular"`
+    so indicator numbers and labels stay refined and crisp relative to BOLD shot/section titles.
     """
     clamped = max(0.0, min(1.0, float(frac)))
     eff_label_weight = "Regular" if label_weight is None else label_weight
+    eff_val_weight = "NORMAL" if value_weight is None else value_weight
     use_secondary_lbl = float(label_size) < float(MIN_FONT_SIZE)
     if use_secondary_lbl:
         lbl_pt = max(20, int(label_size))
-        val_pt = max(MIN_FONT_SIZE, int(value_size)) if value_size is not None else max(MIN_FONT_SIZE + 14, lbl_pt + 14)
+        val_pt = max(MIN_FONT_SIZE, int(value_size)) if value_size is not None else max(MIN_FONT_SIZE + 8, lbl_pt + 10)
     else:
-        raw_val_pt = max(40, int(round(int(label_size) * 1.5))) if value_size is None else value_size
+        raw_val_pt = max(42, int(round(int(label_size) * 1.18))) if value_size is None else value_size
         val_pt, lbl_pt = enforce_typography_hierarchy(raw_val_pt, label_size, min_step=6)
     safe_track = C.TRACK_DARK if str(track_color).upper() == C.TRACK.upper() else str(track_color)
     safe_fill = _ui_color(color, bg)
@@ -350,11 +352,11 @@ def progress_bar_rtl(
         use_pct = is_percent or _has_percent(v_str)
         has_arabic = any("\u0600" <= ch <= "\u06ff" for ch in v_str)
         if use_pct:
-            val_mob = pct_num(v_str, size=val_pt, color=val_fg, bg=bg)
+            val_mob = pct_num(v_str, size=val_pt, color=val_fg, bg=bg, weight=eff_val_weight)
         elif has_arabic:
-            val_mob = big(v_str, size=val_pt, color=val_fg, bg=bg)
+            val_mob = big(v_str, size=val_pt, color=val_fg, bg=bg, weight=eff_val_weight)
         else:
-            val_mob = bignum(v_str, size=val_pt, color=val_fg, bg=bg)
+            val_mob = bignum(v_str, size=val_pt, color=val_fg, bg=bg, weight=eff_val_weight)
         _fit_mob(val_mob, max_width=float(width) * 0.36, min_font_size=max(MIN_FONT_SIZE, lbl_pt + 2))
         val_reserve = float(val_mob.width) + 0.32
 
@@ -376,8 +378,8 @@ def progress_bar_rtl(
         strict_single_line=True,
     )
     eff_w = max(float(width), float(lbl.width) + val_reserve)
-    bar_h = max(0.16, float(height))
-    bar_d = max(0.12, float(depth))
+    bar_h = max(0.07, float(height))
+    bar_d = max(0.06, float(depth))
 
     track_op = 0.96
     fill_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_fill, 0.98, bg=bg)
@@ -482,7 +484,7 @@ def timeline_nodes_rtl(
 
     for tag, label, col in parsed:
         node = Sphere(
-            radius=0.18, resolution=(10, 18),
+            radius=0.14, resolution=(10, 18),
             fill_color=col, fill_opacity=_dark_ui_opacity(col, 0.98, bg=bg),
             checkerboard_colors=[col, col], stroke_width=0,
         )
@@ -513,7 +515,7 @@ def timeline_nodes_rtl(
         # Keep vertical Prism spine strictly upright along x=rail_x through all Sphere centers
         # (never call _apply_level_tilt on a vertical rail independently of its nodes).
         rail = Prism(
-            dimensions=[0.10, rail_h, rail_d * 0.68],
+            dimensions=[0.07, rail_h, rail_d * 0.60],
             fill_color=safe_rail,
             fill_opacity=_dark_ui_opacity(safe_rail, 0.88, bg=bg),
             stroke_width=0,
@@ -535,16 +537,18 @@ def bar_chart_rtl(
     *,
     max_value=None,
     width=8.6,
-    bar_height=0.26,
+    bar_height=0.10,
     row_buff=0.34,
     label_size=SIZE.body,
     label_weight="Regular",
     label_color=None,
     label_max_width=None,
+    value_size=None,
+    value_weight="NORMAL",
     is_percent=False,
     show_scale_axis=False,
     track_color=C.TRACK_DARK,
-    depth=0.22,
+    depth=0.08,
     tilt_deg=18,
     bg=C.BG,
 ):
@@ -595,6 +599,8 @@ def bar_chart_rtl(
             label_weight=label_weight,
             label_color=label_color,
             label_max_width=label_max_width,
+            value_size=value_size,
+            value_weight=value_weight,
             depth=depth,
             tilt_deg=tilt_deg,
             bg=bg,
@@ -607,8 +613,16 @@ def bar_chart_rtl(
         axis_fg = _text_color(C.TEXT_SOFT, bg)
         max_lbl = _format_axis_value(scale_max, is_percent)
         zero_lbl = "0%" if is_percent else "0"
-        t_zero = pct_num(zero_lbl, size=MIN_FONT_SIZE, color=axis_fg, bg=bg) if is_percent else bignum(zero_lbl, size=MIN_FONT_SIZE, color=axis_fg, bg=bg)
-        t_max = pct_num(max_lbl, size=MIN_FONT_SIZE, color=axis_fg, bg=bg) if is_percent else bignum(max_lbl, size=MIN_FONT_SIZE, color=axis_fg, bg=bg)
+        t_zero = (
+            pct_num(zero_lbl, size=MIN_FONT_SIZE, color=axis_fg, bg=bg, weight="NORMAL")
+            if is_percent
+            else bignum(zero_lbl, size=MIN_FONT_SIZE, color=axis_fg, bg=bg, weight="NORMAL")
+        )
+        t_max = (
+            pct_num(max_lbl, size=MIN_FONT_SIZE, color=axis_fg, bg=bg, weight="NORMAL")
+            if is_percent
+            else bignum(max_lbl, size=MIN_FONT_SIZE, color=axis_fg, bg=bg, weight="NORMAL")
+        )
         ref_track = rows[0].track
         t_zero.move_to([ref_track.get_right()[0] - t_zero.width / 2.0, 0.0, 0.0])
         t_max.move_to([ref_track.get_left()[0] + t_max.width / 2.0, 0.0, 0.0])
@@ -631,33 +645,34 @@ def gauge_rtl(
     value_text=None,
     is_percent=True,
     radius=1.45,
-    stroke_width=22.0,
+    stroke_width=10.0,
     color=C.GOLD,
     track_color=None,
     value_size=68,
+    value_weight="NORMAL",
     label_size=SIZE.body,
     label_weight="Regular",
     label_color=None,
     label_max_width=None,
-    depth=0.34,
+    depth=0.14,
     tilt_deg=18,
     bg=C.BG,
 ):
-    """True-3D RTL radial gauge delegated to `radial_gauge_3d` with unstroked extruded arcs,
-    level-preserving pitch, BiDi-immune center readout, and right-aligned Arabic label."""
+    """True-3D RTL radial gauge delegated to `radial_gauge_3d` with sleek unstroked extruded arcs,
+    level-preserving pitch, BiDi-immune lighter-weight center readout, and right-aligned Arabic label."""
     frac = max(0.0, min(1.0, float(value) / max(float(max_value), 1e-6)))
     val_fg = _text_color(color, bg, large=True)
     eff_lbl_color = C.CREAM if label_color is None else label_color
 
     outer_r = float(radius)
-    ring_thickness = max(0.24, min(outer_r * 0.34, float(stroke_width) / 72.0))
+    ring_thickness = max(0.11, min(outer_r * 0.14, float(stroke_width) / 84.0))
     inner_r = max(0.45, outer_r - ring_thickness)
 
     g3d = radial_gauge_3d(
         frac,
         outer_radius=outer_r,
         inner_radius=inner_r,
-        depth=max(0.18, float(depth)),
+        depth=max(0.10, float(depth)),
         color=color,
         track_color=track_color,
         center_label=None,
@@ -682,15 +697,16 @@ def gauge_rtl(
     else:
         val_pt, lbl_pt = enforce_typography_hierarchy(value_size, label_size, min_step=10)
     use_pct = is_percent or _has_percent(val_str)
+    eff_val_weight = "NORMAL" if value_weight is None else value_weight
     val_mob = (
-        pct_num(val_str, size=val_pt, color=val_fg, bg=bg)
+        pct_num(val_str, size=val_pt, color=val_fg, bg=bg, weight=eff_val_weight)
         if use_pct
-        else bignum(val_str, size=val_pt, color=val_fg, bg=bg)
+        else bignum(val_str, size=val_pt, color=val_fg, bg=bg, weight=eff_val_weight)
     )
-    # Tighten inner aperture clearance (<= 1.38 * inner_r width, <= 0.85 * inner_r height)
+    # Tighten inner aperture clearance (<= 1.20 * inner_r width, <= 0.82 * inner_r height)
     # without an overly high 38pt clamp so 5-char strings like '43.6%' sit cleanly inside the ring.
-    max_inner_w = inner_r * 1.38
-    max_inner_h = inner_r * 0.85
+    max_inner_w = inner_r * 1.20
+    max_inner_h = inner_r * 0.82
     _fit_mob(val_mob, max_width=max_inner_w, min_font_size=MIN_FONT_SIZE)
     if float(val_mob.width) > max_inner_w and float(val_mob.width) > 1e-6:
         sc_w = max_inner_w / float(val_mob.width)
@@ -768,12 +784,12 @@ def speedometer_gauge(
         default_r, default_val_pt, default_lbl_pt = 1.85, 66, SIZE.body
 
     outer_r = float(radius) if radius is not None else float(default_r)
-    arc_thickness = max(0.20, min(0.36, outer_r * 0.19))
+    arc_thickness = max(0.10, min(0.16, outer_r * 0.09))
     inner_r = max(0.45, outer_r - arc_thickness)
-    hub_r = max(0.11, min(0.22, outer_r * 0.12))
+    hub_r = max(0.075, min(0.13, outer_r * 0.075))
     needle_len = inner_r * 0.92
     tail_len = hub_r * 0.85
-    needle_half_w = max(0.042, outer_r * 0.042)
+    needle_half_w = max(0.024, outer_r * 0.024)
 
     span_deg = max(180.0, min(220.0, float(arc_span_deg)))
     start_deg = 90.0 + span_deg / 2.0
@@ -799,7 +815,7 @@ def speedometer_gauge(
         fill_color=safe_track,
         fill_opacity=0.94,
         stroke_color=C.BORDER,
-        stroke_width=1.4,
+        stroke_width=1.1,
         stroke_opacity=0.55,
     )
 
@@ -861,7 +877,7 @@ def speedometer_gauge(
                     p0,
                     p1,
                     color=C.CREAM if is_major else C.BORDER,
-                    stroke_width=2.6 if is_major else 1.5,
+                    stroke_width=1.5 if is_major else 0.95,
                     stroke_opacity=0.92 if is_major else 0.65,
                 )
             )
@@ -871,7 +887,7 @@ def speedometer_gauge(
         fill_color=C.SURFACE_ELEVATED,
         fill_opacity=1.0,
         stroke_color=safe_arc_color,
-        stroke_width=2.8,
+        stroke_width=1.6,
     )
     hub_inner = Circle(
         radius=hub_r * 0.46,
@@ -899,16 +915,13 @@ def speedometer_gauge(
         min_step=8,
     )
 
-    if value_weight is not None:
+    eff_val_weight = "NORMAL" if value_weight is None else value_weight
+    if use_pct:
+        readout = pct_num(val_str, size=val_pt, color=val_fg, bg=bg, weight=eff_val_weight)
+    else:
         from components.arabic import ar_numeric_markup
 
-        readout = ar_numeric_markup(val_str, size=val_pt, color=val_fg, enforce_min_size=False, weight=value_weight)
-    else:
-        readout = (
-            pct_num(val_str, size=val_pt, color=val_fg, bg=bg)
-            if use_pct
-            else bignum(val_str, size=val_pt, color=val_fg, bg=bg)
-        )
+        readout = ar_numeric_markup(val_str, size=val_pt, color=val_fg, enforce_min_size=False, weight=eff_val_weight)
     _fit_mob(readout, max_width=outer_r * 1.65, min_font_size=max(MIN_FONT_SIZE, lbl_pt + 4))
 
     overhang_rad = math.radians(max(0.0, (span_deg - 180.0) / 2.0))

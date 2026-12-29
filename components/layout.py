@@ -1568,7 +1568,7 @@ def v_divider(
     height: float = 3.4,
     color: str = C.BORDER,
     opacity: float = 0.50,
-    stroke_width: float = 2.0,
+    stroke_width: float = 1.5,
 ) -> Line:
     """Boxless vertical hairline divider for split documentary layouts."""
     return mark_lint_ignore(
@@ -1586,7 +1586,7 @@ def h_divider(
     width: float = 10.8,
     color: str = C.BORDER,
     opacity: float = 0.45,
-    stroke_width: float = 2.0,
+    stroke_width: float = 1.5,
 ) -> Line:
     """Boxless horizontal hairline divider for editorial rows and takeaway strips."""
     return mark_lint_ignore(
@@ -1604,7 +1604,7 @@ def accent_rule(
     width: float = 1.6,
     color: str = C.GOLD,
     *,
-    height: float = 0.06,
+    height: float = 0.04,
     opacity: float = 0.95,
 ) -> Rectangle:
     """Crisp horizontal accent rule for boxless documentary headers and callouts."""
@@ -1653,7 +1653,7 @@ def editorial_line(
 
     marker = mark_lint_ignore(
         Rectangle(
-            width=0.075,
+            width=0.045,
             height=float(bar_height),
             fill_color=accent,
             fill_opacity=0.96,
@@ -1692,7 +1692,7 @@ def bottom_strip(
 
     rule = h_divider(width=width, color=accent, opacity=0.45)
     bar = mark_lint_ignore(
-        Rectangle(width=0.08, height=0.46, fill_color=accent, fill_opacity=0.95, stroke_width=0)
+        Rectangle(width=0.045, height=0.46, fill_color=accent, fill_opacity=0.95, stroke_width=0)
     )
     txt = fit_arabic_text(
         str(text),
@@ -1757,7 +1757,7 @@ def mini_meter(
     accent: str,
     *,
     width: float = 2.6,
-    height: float = 0.14,
+    height: float = 0.09,
 ):
     """Compact horizontal RTL fill meter with track, glowing fill, and terminal dot."""
     from manim import Dot, RoundedRectangle
@@ -1770,7 +1770,7 @@ def mini_meter(
         fill_color=C.SURFACE_ELEVATED,
         fill_opacity=0.92,
         stroke_color=C.BORDER,
-        stroke_width=1.4,
+        stroke_width=1.1,
     )
     fill_w = max(height, width * frac)
     fill = RoundedRectangle(
@@ -1782,8 +1782,8 @@ def mini_meter(
         stroke_width=0,
     )
     fill.align_to(track, RIGHT)
-    dot = Dot(fill.get_left(), radius=height * 0.62, color=C.CREAM)
-    dot.set_stroke(accent, width=2.5)
+    dot = Dot(fill.get_left(), radius=height * 0.56, color=C.CREAM)
+    dot.set_stroke(accent, width=1.6)
     meter = mark_lint_ignore(VGroup(track, fill, dot))
     meter.track = track
     meter.fill = fill
@@ -1799,8 +1799,9 @@ def counter_num(
     group_with_commas: bool = False,
     size: int = 62,
     color: str = C.GOLD,
+    weight: str | None = "NORMAL",
 ):
-    """LaTeX-free DecimalNumber backed by bold Noto Kufi Arabic `Text` for live animated counters."""
+    """LaTeX-free DecimalNumber backed by Noto Kufi Arabic `Text` for live animated counters."""
     from components.arabic import ar_decimal_number
 
     return ar_decimal_number(
@@ -1809,6 +1810,7 @@ def counter_num(
         group_with_commas=group_with_commas,
         size=size,
         color=color,
+        weight=weight,
     )
 
 
@@ -2332,17 +2334,17 @@ def smartphone_mockup(
     return phone
 
 
-def accent_rail(height: float, color: str, width: float = 0.08, *, opacity: float = 0.95) -> Rectangle:
+def accent_rail(height: float, color: str, width: float = 0.045, *, opacity: float = 0.95) -> Rectangle:
     """Clean vertical editorial accent bar (delegates to `accent_rule`)."""
     return accent_rule(width=width, color=color, height=height, opacity=opacity)
 
 
-def hairline(width: float, color: str = C.GOLD, opacity: float = 0.45, stroke_width: float = 2.2) -> Line:
+def hairline(width: float, color: str = C.GOLD, opacity: float = 0.45, stroke_width: float = 1.6) -> Line:
     """Subtle horizontal editorial separator (delegates to `h_divider`)."""
     return h_divider(width=width, color=color, opacity=opacity, stroke_width=stroke_width)
 
 
-def v_hairline(height: float = 3.2, color: str = "#B8A6D9", stroke_width: float = 2.2, opacity: float = 0.60) -> Line:
+def v_hairline(height: float = 3.2, color: str = "#B8A6D9", stroke_width: float = 1.6, opacity: float = 0.60) -> Line:
     """Subtle vertical editorial separator (delegates to `v_divider`)."""
     return v_divider(height=height, color=color, opacity=opacity, stroke_width=stroke_width)
 
