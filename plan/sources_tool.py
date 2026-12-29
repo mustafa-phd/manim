@@ -1608,7 +1608,18 @@ def cmd_lint(args: argparse.Namespace) -> int:
                 f"{src.get('proof_summary_ar', '')[:90]}"
             )
 
+        if src.get("status") == "discovery_domain" and src.get("verification_refs") and not src.get("citations"):
+            errors.append(
+                f"sources[{idx}] ({dom}): discovery_domain carries verification_refs ({len(src['verification_refs'])}) "
+                "with empty citations[]"
+            )
+
         for c_idx, cit in enumerate(src.get("citations", [])):
+            if src.get("status") in {"verified", "unresolved_category_b"} and cit.get("status") == "discovery_domain":
+                errors.append(
+                    f"sources[{idx}].citations[{c_idx}] ({dom}): citation inside {src.get('status')} domain "
+                    "cannot carry status == 'discovery_domain'"
+                )
             curl_any = cit.get("url")
             if isinstance(curl_any, str) and has_tracking_params(curl_any):
                 errors.append(

@@ -14,6 +14,8 @@ from episode_facts import (
     CUSTOMS_REVENUE_IQD_RANGE_AR,
     CUSTOMS_REVENUE_USD_FLOOR_BILLIONS,
     IMPOSSIBLE_TAX_CEILING_MILLIONS,
+    NON_OIL_REVENUE_IQD_TRILLIONS,
+    NON_OIL_REVENUE_USD_BILLIONS,
     OIL_REVENUE_SHARE_PERCENT,
     PROFIT_TAX_LOW_MILLIONS,
 )
@@ -352,13 +354,13 @@ class S32OilShare(ShotScene):
 
 
 class S33NonOilTotal(ShotScene):
-    """Port Treasury Conversion Bridge (15T IQD -> $11.5B) + animated full-width RTL bars."""
+    """Port Treasury Conversion Bridge (14.977T IQD -> $11.43B) + animated full-width RTL bars."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "portcrane.jpg",
             focus=(0.5, 0.42),
-            darken=0.52,
+            darken=0.60,
             tint=0.34,
             sat=0.76,
             blur=2.6,
@@ -377,39 +379,59 @@ class S33NonOilTotal(ShotScene):
             title_size=48,
         )
 
-        # Concrete Visual Object: Treasury Conversion Bridge (15T IQD -> 11.5B USD)
-        r_box = RoundedRectangle(
-            corner_radius=0.16, width=4.98, height=1.24,
-            fill_color=_SURFACE_DARK, fill_opacity=0.90, stroke_color=TEAL, stroke_width=2.6,
-        )
+        # Concrete Visual Object: Boxless Treasury Conversion Bridge (14.977T IQD -> $11.43B USD)
+        iqd_str = f"{NON_OIL_REVENUE_IQD_TRILLIONS:.3f}"
+        usd_str = f"{NON_OIL_REVENUE_USD_BILLIONS:.2f}"
+
+        r_bar = Rectangle(width=0.10, height=1.08, fill_color=TEAL, fill_opacity=0.96, stroke_width=0)
         p_row = rtl_row(
-            bignum("15", size=58, color=TEAL),
-            ar_title("تريليون دينار", size=38, color=CREAM, max_width=3.45, alignment="RIGHT", max_lines=1, strict_single_line=True),
-            buff=0.16,
-        ).next_to(r_box, ORIGIN, buff=0)
-        primary_node = VGroup(r_box, p_row)
-
-        l_box = RoundedRectangle(
-            corner_radius=0.16, width=4.85, height=1.24,
-            fill_color=_SURFACE_DARK, fill_opacity=0.90, stroke_color=GOLD, stroke_width=2.6,
+            bignum(iqd_str, size=44, color="#8EF2E3"),
+            ar_title(
+                "تريليون دينار",
+                size=38,
+                color=CREAM,
+                max_width=3.35,
+                alignment="RIGHT",
+                max_lines=1,
+                strict_single_line=True,
+            ),
+            buff=0.12,
         )
-        s_row = rtl_row(
-            bignum("11.5", size=56, color=GOLD),
-            ar_title("مليار دولار", size=38, color=CREAM, max_width=2.95, alignment="RIGHT", max_lines=1, strict_single_line=True),
-            buff=0.16,
-        ).next_to(l_box, ORIGIN, buff=0)
-        secondary_node = VGroup(l_box, s_row)
+        primary_node = rtl_row(r_bar, p_row, buff=0.12)
 
-        bridge_line = Line(RIGHT * 0.52, LEFT * 0.52, color=GOLD, stroke_width=3.6, stroke_opacity=0.85)
-        bridge_dot = Circle(radius=0.16, fill_color=_SURFACE_CARD, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.2).next_to(bridge_line.get_center(), ORIGIN, buff=0)
+        l_bar = Rectangle(width=0.10, height=1.08, fill_color=GOLD, fill_opacity=0.96, stroke_width=0)
+        s_row = rtl_row(
+            bignum(usd_str, size=44, color="#FBE08B"),
+            ar_title(
+                "مليار دولار",
+                size=38,
+                color=CREAM,
+                max_width=2.95,
+                alignment="RIGHT",
+                max_lines=1,
+                strict_single_line=True,
+            ),
+            buff=0.12,
+        )
+        secondary_node = rtl_row(l_bar, s_row, buff=0.12)
+
+        bridge_line = Line(RIGHT * 0.30, LEFT * 0.30, color=GOLD, stroke_width=3.6, stroke_opacity=0.88)
+        bridge_dot = Circle(
+            radius=0.12,
+            fill_color=_SURFACE_CARD,
+            fill_opacity=0.96,
+            stroke_color=GOLD,
+            stroke_width=2.4,
+        ).next_to(bridge_line.get_center(), ORIGIN, buff=0)
         bridge_grp = VGroup(bridge_line, bridge_dot)
 
         top_strip = rtl_row(primary_node, bridge_grp, secondary_node, buff=0.14)
         bridge_pkts = _attach_flow_packets(self, bridge_line, color=TEAL, count=3, radius=0.06, speed=0.62)
         top_console = VGroup(top_strip, bridge_pkts)
 
-        # Full-width proportional RTL bars
-        non_oil_pct = round((IMPOSSIBLE_TAX_CEILING_MILLIONS / 11500.0) * 100.0, 1)
+        # Full-width proportional RTL bars anchored to canonical USD billions
+        non_oil_usd_millions = NON_OIL_REVENUE_USD_BILLIONS * 1000.0
+        non_oil_pct = round((IMPOSSIBLE_TAX_CEILING_MILLIONS / non_oil_usd_millions) * 100.0, 1)
         oil_pct = round((IMPOSSIBLE_TAX_CEILING_MILLIONS / 83200.0) * 100.0, 1)
         shares_chart = bar_chart_rtl(
             [

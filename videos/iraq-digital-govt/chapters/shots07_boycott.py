@@ -17,12 +17,14 @@ from functools import partial
 from episode_facts import (
     CABINET_DECISION_AR,
     CITED_DECISION_AR,
+    MERGED_ENTITIES_CAVEAT_AR,
     MINISTRY_STAFF_GROWTH_AR,
     MINISTRY_STAFF_GROWTH_TARGET,
     MINISTRY_STAFF_START_AR,
     MINISTRY_STAFF_START_TARGET,
     RESEARCH_AUTHORITY_STAFF_APPROX,
     RESEARCH_AUTHORITY_STAFF_AR,
+    RESEARCH_AUTHORITY_STAFF_CAVEAT_AR,
 )
 from manim import (
     DOWN,
@@ -755,7 +757,7 @@ class S51SecondFormula(ShotScene):
 
 
 class S52Number950vs590(ShotScene):
-    """Dual Official Cabinet Decree Documents (950 vs 590) with animated digit-swap bridge."""
+    """Boxless-first Cabinet Decree Comparison (950 vs 590) with unpublished caveats and digit-swap bridge."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -774,29 +776,41 @@ class S52Number950vs590(ShotScene):
             title_size=48,
         )
 
-        def _decree_doc(num_txt: str, sub1: str, sub2: str, col: str) -> VGroup:
-            sheet = RoundedRectangle(corner_radius=0.14, width=5.05, height=3.45, fill_color=_SURFACE_DARK, fill_opacity=0.94, stroke_color=col, stroke_width=2.8)
-            header_band = Rectangle(width=5.05, height=0.32, fill_color=col, fill_opacity=0.28, stroke_width=0).align_to(sheet, UP)
+        def _decree_column(num_txt: str, sub1: str, caveat_txt: str, col: str, caveat_col: str) -> VGroup:
+            top_rule = Rectangle(width=4.85, height=0.10, fill_color=col, fill_opacity=0.95, stroke_width=0)
             head_row = rtl_row(
-                ar_title("قرار", size=40, color=CREAM, max_width=1.6, alignment="RIGHT", max_lines=1, strict_single_line=True),
+                ar_title(
+                    "قرار",
+                    size=40,
+                    color=CREAM,
+                    max_width=1.55,
+                    alignment="RIGHT",
+                    max_lines=1,
+                    strict_single_line=True,
+                ),
                 bignum(num_txt, size=62, color=col),
                 buff=0.20,
             )
-            b1 = _ch07_bullet_line(sub1, col, max_width=4.85, size=38)
-            b2 = _ch07_bullet_line(sub2, col, max_width=4.85, size=38)
-            content = rtl_stack(head_row, _ch07_hairline(4.4, col, 0.45), b1, b2, buff=0.20, aligned_edge=RIGHT).next_to(sheet.get_center() + DOWN * 0.06, ORIGIN, buff=0)
-            return VGroup(sheet, header_band, content)
+            b1 = _ch07_bullet_line(sub1, col, max_width=4.75, size=38)
+            b2 = _ch07_bullet_line(caveat_txt, caveat_col, max_width=4.75, size=38)
+            return rtl_stack(
+                top_rule,
+                head_row,
+                _ch07_hairline(4.65, col, 0.45),
+                b1,
+                b2,
+                buff=0.22,
+                aligned_edge=RIGHT,
+            )
 
-        doc_950 = _decree_doc(CITED_DECISION_AR, "قول الياسري", "غير منشور", CORAL)
-        doc_590 = _decree_doc(CABINET_DECISION_AR, "القرار المتداول", "سند الوزارة", TEAL)
+        doc_950 = _decree_column(CITED_DECISION_AR, "قول الياسري", "غير منشور", CORAL, CORAL)
+        doc_590 = _decree_column(CABINET_DECISION_AR, "القرار المتداول", MERGED_ENTITIES_CAVEAT_AR, TEAL, GOLD)
 
-        # Clean uncircled digit-swap bridge in center (no circle wrapper)
         swap_txt = bignum("⇄", size=48, color=CREAM)
-
-        split = rtl_row(doc_950, swap_txt, doc_590, buff=0.22)
+        split = rtl_row(doc_950, swap_txt, doc_590, buff=0.28)
         clash = _ch07_takeaway_strip("خطأ استشهاد أم وثيقة أخرى لم تُنشر؟", GOLD, width=11.10)
-        body = rtl_stack(split, clash, buff=0.28, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.16)
+        body = rtl_stack(split, clash, buff=0.34, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
         _ch07_attach_pulse_glow(self, swap_txt, base_op=0.84, amp=0.14, freq=2.8)
         _ch07_attach_float(self, doc_950, amp=0.025, freq=1.4)
@@ -820,7 +834,7 @@ class S52Number950vs590(ShotScene):
                 (hdr, "right", "s52.question"),
                 (doc_950, "right", "s52.cited"),
                 (swap_txt, "pop", "s52.clash"),
-                (doc_590, "right", "s52.published"),
+                (doc_590, "right", "s52.circulated"),
                 (clash, "up", "s52.clash"),
             ],
             motion=go,
@@ -831,7 +845,7 @@ class S52Number950vs590(ShotScene):
 
 
 class S52bStaff300to600(ShotScene):
-    """Honest full-width RTL bars + Proportional Workforce Block Scale Strip (3 vs 6 vs 40 blocks)."""
+    """Honest full-width RTL bars + Category B staff caveat + Proportional Workforce Block Scale Strip."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -864,8 +878,8 @@ class S52bStaff300to600(ShotScene):
             ],
             max_value=float(RESEARCH_AUTHORITY_STAFF_APPROX),
             width=11.10,
-            bar_height=0.18,
-            row_buff=0.10,
+            bar_height=0.17,
+            row_buff=0.08,
             label_size=38,
         )
 
@@ -873,14 +887,23 @@ class S52bStaff300to600(ShotScene):
         blocks = VGroup()
         for i in range(40):
             col = SKY if i < 3 else (GOLD if i < 6 else TEAL)
-            b = RoundedRectangle(corner_radius=0.03, width=0.20, height=0.22, fill_color=col, fill_opacity=0.92, stroke_width=0)
+            b = RoundedRectangle(corner_radius=0.03, width=0.20, height=0.20, fill_color=col, fill_opacity=0.92, stroke_width=0)
             b.next_to([(19.5 - i) * 0.275, 0, 0], ORIGIN, buff=0)
             blocks.add(b)
         blocks.next_to([0, 0, 0], ORIGIN, buff=0)
 
+        staff_caveat = ar_title(
+            f"تقدير الهيئة: {RESEARCH_AUTHORITY_STAFF_CAVEAT_AR}",
+            size=38,
+            color="#FBE08B",
+            max_width=11.10,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+        )
         q_note = _ch07_takeaway_strip("مركز الوزارة أم مع المنقولين؟", CORAL, width=11.10)
-        body = rtl_stack(bars, blocks, q_note, buff=0.12, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.30)
+        body = rtl_stack(bars, staff_caveat, blocks, q_note, buff=0.10, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.20)
 
         _ch07_attach_float(self, blocks, amp=0.025, freq=1.8)
         for idx, blk in enumerate(blocks[:6]):
@@ -893,6 +916,7 @@ class S52bStaff300to600(ShotScene):
                     lag_ratio=0.10,
                     run_time=0.90,
                 ),
+                Indicate(staff_caveat, color=GOLD, scale_factor=1.03, run_time=0.85),
                 Indicate(q_note, color=CORAL, scale_factor=1.03, run_time=0.85),
             )
 
@@ -904,6 +928,7 @@ class S52bStaff300to600(ShotScene):
                 (bars.rows[0], "right", "s52b.start300"),
                 (bars.rows[1], "right", "s52b.to600"),
                 (bars.rows[2], "right", "s52b.staff4000"),
+                (staff_caveat, "right", "s52b.staff4000"),
                 (blocks, "grow", "s52b.staff4000"),
                 (q_note, "up", "s52b.question"),
             ],

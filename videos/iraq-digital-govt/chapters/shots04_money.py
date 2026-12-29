@@ -275,7 +275,7 @@ class S21bDinarConversion(ShotScene):
         )
         n1 = _node_card(
             "cash-stack",
-            shot_bignum("5.6", size=50, color="#FFD6DE"),
+            shot_bignum(f"{ECOMMERCE_SALES_BILLIONS:.1f}", size=50, color="#FFD6DE"),
             "مليار دينار",
             accent=CORAL,
             width=3.34,

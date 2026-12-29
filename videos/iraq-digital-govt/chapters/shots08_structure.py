@@ -13,7 +13,17 @@ from functools import partial
 import math
 
 import numpy as np
-from episode_facts import RESEARCH_AUTHORITY_STAFF_AR
+from episode_facts import (
+    CABINET_DECISION_AR,
+    MERGED_ENTITIES_CAVEAT_AR,
+    MERGED_ENTITIES_COUNT,
+    MERGED_ENTITIES_COUNT_AR,
+    MERGED_ENTITIES_FULL_AR,
+    MINISTRY_FIELDS_COUNT,
+    MINISTRY_FIELDS_COUNT_AR,
+    RESEARCH_AUTHORITY_STAFF_AR,
+    RESEARCH_AUTHORITY_STAFF_CAVEAT_AR,
+)
 from manim import (
     DOWN,
     LEFT,
@@ -204,19 +214,29 @@ class S54NotFromZero(ShotScene):
             lbl_mob = ar_title(lbl_str, size=38, color=CREAM, max_width=1.80, alignment="CENTER", strict_single_line=True)
             return VGroup(num_mob, bar_base, lbl_mob).arrange(DOWN, buff=0.14)
 
-        p1 = _pedestal("5", "جهات", SKY, numeric_val=5)
-        p2 = _pedestal("7", "مجالات", TEAL, numeric_val=7)
+        p1 = _pedestal(MERGED_ENTITIES_COUNT_AR, "جهات", SKY, numeric_val=MERGED_ENTITIES_COUNT)
+        p2 = _pedestal(MINISTRY_FIELDS_COUNT_AR, "مجالات", TEAL, numeric_val=MINISTRY_FIELDS_COUNT)
         p3 = _pedestal("؟", "شركة", CORAL, numeric_val=None)
         ped_row = rtl_row(p1, p2, p3, buff=0.42, aligned_edge=DOWN)
 
-        decree = rtl_row(
-            ar("قرار", size=38, color=CREAM),
-            ar("590", size=42, color=C.GOLD_LIGHT),
-            buff=0.26,
+        decree = ar_title(
+            f"قرار {CABINET_DECISION_AR}",
+            size=38,
+            color="#B8E6FF",
+            max_width=4.85,
+            alignment="RIGHT",
+            strict_single_line=True,
         )
-        source_note = ar_title("ضم 5 جهات قائمة", size=38, color="#B8E6FF", max_width=4.6, alignment="RIGHT", strict_single_line=True)
-        footer_row = rtl_stack(source_note, decree, buff=0.14, aligned_edge=RIGHT)
-        left_panel = VGroup(ped_row, divider(color=GOLD, width=4.6, stroke_width=2.2, opacity=0.55), footer_row).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
+        caveat_note = ar_title(
+            MERGED_ENTITIES_CAVEAT_AR,
+            size=38,
+            color=C.GOLD_LIGHT,
+            max_width=4.85,
+            alignment="RIGHT",
+            strict_single_line=True,
+        )
+        footer_row = rtl_stack(decree, caveat_note, buff=0.14, aligned_edge=RIGHT)
+        left_panel = VGroup(ped_row, divider(color=GOLD, width=4.85, stroke_width=2.2, opacity=0.55), footer_row).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
         vdiv = _ch08_hairline(height=3.30)
         main_layout = rtl_row(network_diag, vdiv, left_panel, buff=0.22)
@@ -294,18 +314,19 @@ class S55SevenDirectorates(ShotScene):
         hub_bg = Circle(radius=0.82, color=GOLD, fill_color=PANEL_BG, fill_opacity=0.98, stroke_width=3.0)
         hub_core = Circle(arc_center=hub_bg.get_center(), radius=0.26, color=GOLD, fill_color=GOLD, fill_opacity=0.90, stroke_width=0)
         wheel_ring = VGroup(orbit_ring, wheel_arcs, wheel_nodes, hub_bg, hub_core).scale(0.84)
-        wheel_lbl = ar_title("7 مجالات", size=38, color=GOLD, max_width=3.2, alignment="CENTER", strict_single_line=True)
+        wheel_lbl = ar_title(f"{MINISTRY_FIELDS_COUNT_AR} مجالات", size=38, color=C.GOLD_LIGHT, max_width=3.2, alignment="CENTER", strict_single_line=True)
         wheel = VGroup(wheel_ring, wheel_lbl).arrange(DOWN, buff=0.16)
 
         # LEFT: 3 Stepped 3D Architectural Pillars with crisp group labels
         pillar_rows = VGroup()
         pillar_prisms = []
+        _label_colors = {TEAL: C.TEAL_LIGHT, SKY: "#B8E6FF", CORAL: "#FFD6DE"}
         for name, count, col, items in sector_specs:
             bar_w = 0.72 * count
             prism = Prism(dimensions=[bar_w, 0.30, 0.24], fill_color=col, fill_opacity=0.94, stroke_width=0)
             prism.set_shade_in_3d(False)
             pillar_prisms.append(prism)
-            h_lbl = ar_title(name, size=38, color=col, max_width=2.2, alignment="RIGHT", strict_single_line=True)
+            h_lbl = ar_title(name, size=38, color=_label_colors.get(col, CREAM), max_width=2.2, alignment="RIGHT", strict_single_line=True)
             item_str = " · ".join(items)
             i_lbl = ar_title(item_str, size=38, color=CREAM, max_width=5.8, alignment="RIGHT", strict_single_line=True)
             top_line = rtl_row(h_lbl, prism, buff=0.28)
@@ -552,14 +573,21 @@ class S59WhereFrom(ShotScene):
             title_size=60,
         )
 
-        # Top 3D Ministry Hub Collector Bar
+        # Top 3D Ministry Hub Collector Bar with Category B unpublished decree caveat
         hub_prism = Prism(dimensions=[10.6, 0.22, 0.20], fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
         hub_prism.set_shade_in_3d(False)
-        hub_lbl = ar_title("الوزارة الجديدة  ·  5 جهات منقولة", size=38, color=GOLD, max_width=10.4, alignment="CENTER", strict_single_line=True)
+        hub_lbl = ar_title(
+            MERGED_ENTITIES_FULL_AR,
+            size=38,
+            color=C.GOLD_LIGHT,
+            max_width=10.6,
+            alignment="CENTER",
+            strict_single_line=True,
+        )
         hub = VGroup(hub_lbl, hub_prism).arrange(DOWN, buff=0.12)
 
-        def _branch_col(title: str, items: list[str], accent: str) -> tuple[VGroup, list[VGroup]]:
-            t_mob = ar_title(title, size=38, color=accent, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        def _branch_col(title: str, items: list[str], accent: str, title_col: str) -> tuple[VGroup, list[VGroup]]:
+            t_mob = ar_title(title, size=38, color=title_col, max_width=4.8, alignment="RIGHT", strict_single_line=True)
             rows = [
                 ar_title(txt, size=38, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
                 for txt in items
@@ -568,8 +596,8 @@ class S59WhereFrom(ShotScene):
             bar = _accent_bar(col_stack.height + 0.10, accent)
             return rtl_row(bar, col_stack, buff=0.22, aligned_edge=UP), rows
 
-        pmo_col, pmo_rows = _branch_col("رئاسة الوزراء", ["التحول الرقمي", "الذكاء الاصطناعي", "الأمن السيبراني"], TEAL)
-        other_col, other_rows = _branch_col("الأمن والتعليم", ["البيانات الجغرافية", "البحث العلمي"], GOLD)
+        pmo_col, pmo_rows = _branch_col("رئاسة الوزراء", ["التحول الرقمي", "الذكاء الاصطناعي", "الأمن السيبراني"], TEAL, C.TEAL_LIGHT)
+        other_col, other_rows = _branch_col("الأمن والتعليم", ["البيانات الجغرافية", "البحث العلمي"], GOLD, C.GOLD_LIGHT)
 
         vdiv = _ch08_hairline(height=max(pmo_col.height, other_col.height) + 0.10)
         branches = rtl_row(pmo_col, vdiv, other_col, buff=0.56, aligned_edge=UP)
@@ -904,7 +932,7 @@ class S65NotCosmetic(ShotScene):
     """Animated Workforce Node Matrix (40 nodes = ~4,000 staff) + Severed Institutional Link."""
 
     def construct(self):
-        p = plate("researcher_fix2.jpg", darken=0.40, tint=0.48)
+        p = plate("researcher_fix2.jpg", darken=0.50, tint=0.48)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "اختفاء الاسم مو شكلي",
@@ -912,37 +940,45 @@ class S65NotCosmetic(ShotScene):
             title_size=60,
         )
 
-        # RIGHT: Animated Workforce Dot Matrix (8x4 = 32 glowing workforce nodes) + Hero Counter
+        # RIGHT: Animated Workforce Dot Matrix (8x4 = 32 glowing workforce nodes) + Hero Counter + Category B Caveat
         hero_num = ar_title(
             RESEARCH_AUTHORITY_STAFF_AR,
-            size=56,
-            color=GOLD,
+            size=54,
+            color=C.GOLD_LIGHT,
             max_width=4.80,
             alignment="RIGHT",
             strict_single_line=True,
         )
         hero_lbl = ar_title("موظف وباحث", size=38, color=CREAM, max_width=4.80, alignment="RIGHT", strict_single_line=True)
+        hero_caveat = ar_title(
+            RESEARCH_AUTHORITY_STAFF_CAVEAT_AR,
+            size=38,
+            color=C.GOLD_LIGHT,
+            max_width=5.45,
+            alignment="RIGHT",
+            strict_single_line=True,
+        )
         wf_nodes = VGroup()
         for _r in range(4):
             row_dots = VGroup(*[
-                Circle(radius=0.11, color=GOLD if (_r < 2) else TEAL, fill_color=GOLD if (_r < 2) else TEAL, fill_opacity=0.88, stroke_width=0)
+                Circle(radius=0.10, color=GOLD if (_r < 2) else TEAL, fill_color=GOLD if (_r < 2) else TEAL, fill_opacity=0.88, stroke_width=0)
                 for _c in range(8)
             ]).arrange(LEFT, buff=0.22)
             wf_nodes.add(row_dots)
-        wf_nodes.arrange(DOWN, buff=0.20)
-        right_unit = rtl_stack(hero_num, hero_lbl, wf_nodes, buff=0.20, aligned_edge=RIGHT)
+        wf_nodes.arrange(DOWN, buff=0.18)
+        right_unit = rtl_stack(hero_num, hero_lbl, hero_caveat, wf_nodes, buff=0.16, aligned_edge=RIGHT)
 
         # LEFT: Severed Institutional Link Schematic + Explanation
-        l_head = ar_title("أهمية الاسم", size=38, color=CORAL, max_width=5.2, alignment="RIGHT", strict_single_line=True)
+        l_head = ar_title("أهمية الاسم", size=38, color="#FFD6DE", max_width=4.95, alignment="RIGHT", strict_single_line=True)
         n_staff = Circle(radius=0.16, color=GOLD, fill_color=GOLD, fill_opacity=0.95, stroke_width=0)
-        seg_r = Line(RIGHT * 1.4, RIGHT * 0.25, color=GOLD, stroke_width=4.0)
-        gap_q = ar("؟", size=42, color=CORAL)
-        seg_l = DashedLine(LEFT * 0.25, LEFT * 1.4, color=CORAL, stroke_width=3.5)
+        seg_r = Line(RIGHT * 1.25, RIGHT * 0.22, color=GOLD, stroke_width=4.0)
+        gap_q = ar("؟", size=42, color="#FFD6DE")
+        seg_l = DashedLine(LEFT * 0.22, LEFT * 1.25, color=CORAL, stroke_width=3.5)
         n_min = Circle(radius=0.16, color=CORAL, fill_color=PANEL_BG, fill_opacity=0.95, stroke_width=3.2)
-        link_diag = rtl_row(n_staff, seg_r, gap_q, seg_l, n_min, buff=0.14)
+        link_diag = rtl_row(n_staff, seg_r, gap_q, seg_l, n_min, buff=0.12)
         l_body = ar_paragraph(
             f"يربط {RESEARCH_AUTHORITY_STAFF_AR} باحث بالوزارة واختفى بلا تفسير",
-            max_width=5.20,
+            max_width=4.95,
             size=38,
             color=CREAM,
             alignment="RIGHT",
@@ -951,7 +987,7 @@ class S65NotCosmetic(ShotScene):
         left_unit = rtl_stack(l_head, link_diag, l_body, buff=0.22, aligned_edge=RIGHT)
 
         vdiv = _ch08_hairline(height=3.30)
-        comp = rtl_row(right_unit, vdiv, left_unit, buff=0.46)
+        comp = rtl_row(right_unit, vdiv, left_unit, buff=0.30)
         grid.place_in_body(comp, header_mob=hdr, gap=0.60)
 
         def go(scene):

@@ -16,6 +16,7 @@ import math
 from pathlib import Path
 
 from episode_facts import (
+    DRAFT_LAW_DEADLINE_CAVEAT_AR,
     FEASIBILITY_STUDY_PAGES_AR,
     HUNDRED_DAY_PLAN_AR,
     REPORTED_SAVINGS_AR,
@@ -444,11 +445,11 @@ class S113DraftDeadline(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s113_draft_three_month_deadline.jpg",
-            darken=0.58,
-            tint=0.44,
+            darken=0.72,
+            tint=0.48,
             focus=(0.62, 0.45),
             blur=6,
-            scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.54)),
+            scrims=(("top", 0.92, 0.46), ("bottom", 0.94, 0.56)),
             z_index=-10,
         )
         g = rtl_grid()
@@ -464,7 +465,7 @@ class S113DraftDeadline(ShotScene):
         num = _counter_num(3, num_decimal_places=0, size=72, color=GOLD)
         unit = ar("أشهر", size=38, color=CREAM)
         hero_top = rtl_row(num, unit, buff=0.14, aligned_edge=DOWN)
-        hero_sub = ar("غير ملزمة", size=38, color=CORAL)
+        hero_sub = ar("غير ملزمة", size=38, color="#FFD6DE")
         right_hero = rtl_stack(clock_dial, hero_top, hero_sub, buff=0.10, aligned_edge=RIGHT)
 
         divider = _v_divider(height=2.2, color=GOLD, opacity=0.48)
@@ -482,13 +483,23 @@ class S113DraftDeadline(ShotScene):
             "وعد سياسي بلا جدول نافذ",
             max_width=7.25,
             size=38,
-            color=C.TEXT_SOFT,
+            color=CREAM,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        left_q = rtl_stack(_accent_rule(1.5, CORAL), q_title, q_sub, buff=0.18, aligned_edge=RIGHT)
+        q_caveat = fit_arabic_text(
+            DRAFT_LAW_DEADLINE_CAVEAT_AR,
+            max_width=7.25,
+            size=38,
+            color=C.GOLD_LIGHT,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        left_q = rtl_stack(_accent_rule(1.5, CORAL), q_title, q_sub, q_caveat, buff=0.14, aligned_edge=RIGHT)
         top_row = rtl_row(right_hero, divider, left_q, buff=0.24)
 
         published_bar = progress_bar_rtl(
@@ -496,13 +507,13 @@ class S113DraftDeadline(ShotScene):
             0.0,
             value_text="0%",
             is_percent=True,
-            color=CORAL,
+            color="#FFD6DE",
             width=10.8,
             height=0.26,
             label_size=38,
         )
-        body = rtl_stack(top_row, published_bar, buff=0.40, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.38)
+        body = rtl_stack(top_row, published_bar, buff=0.34, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.32)
         cine(
             self,
             p,

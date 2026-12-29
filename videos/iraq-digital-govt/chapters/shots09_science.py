@@ -15,8 +15,11 @@ import math
 
 import numpy as np
 from episode_facts import (
+    RESEARCH_AUTHORITY_STAFF_2015_APPROX,
     RESEARCH_AUTHORITY_STAFF_2015_AR,
     RESEARCH_AUTHORITY_STAFF_AR,
+    RESEARCH_AUTHORITY_STAFF_CAVEAT_AR,
+    SCIENCE_MERGER_YEAR_AR,
 )
 from manim import (
     DOWN,
@@ -202,7 +205,7 @@ class S67Founded2003(ShotScene):
 
         milestones = [
             ("2003", "تأسيس الوزارة", GOLD),
-            ("2015", "دمج بالتعليم العالي", SKY),
+            (SCIENCE_MERGER_YEAR_AR, "دمج بالتعليم العالي", SKY),
             ("2026", "نقل واختفاء الاسم", CORAL),
         ]
         nodes: list[VGroup] = []
@@ -268,7 +271,7 @@ class S68Merged2015(ShotScene):
         p = plate("s68_merged2015_science_lab.jpg", darken=0.28, tint=0.52)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "دمج 2015 بالتعليم العالي",
+            f"دمج {SCIENCE_MERGER_YEAR_AR} بالتعليم العالي",
             accent=SKY,
             title_size=60,
         )
@@ -283,16 +286,15 @@ class S68Merged2015(ShotScene):
         )
 
         # LEFT: Live Transfer Counter + 3D RTL Workforce Transfer Bar + Official Decree Seal
-        _ = RESEARCH_AUTHORITY_STAFF_2015_AR
-        hero_num = DecimalNumber(11000, num_decimal_places=0, group_with_commas=True, color=GOLD, font_size=64, mob_class=Text)
-        hero_num._final_value = 11000
+        hero_num = DecimalNumber(RESEARCH_AUTHORITY_STAFF_2015_APPROX, num_decimal_places=0, group_with_commas=True, color=GOLD, font_size=64, mob_class=Text)
+        hero_num._final_value = RESEARCH_AUTHORITY_STAFF_2015_APPROX
         hero_lbl = ar_title("موظف للتعليم العالي", size=38, color=CREAM, max_width=6.2, alignment="RIGHT", strict_single_line=True)
         top_stat = rtl_stack(hero_num, hero_lbl, buff=0.10, aligned_edge=RIGHT)
 
         transfer_bar = progress_bar_rtl(
             "نقل الملاكات",
             0.92,
-            value_text="2015",
+            value_text=SCIENCE_MERGER_YEAR_AR,
             is_percent=False,
             color=C.TEAL_LIGHT,
             width=6.15,
@@ -321,7 +323,7 @@ class S69NineYears(ShotScene):
     """Animated 9-Year Gap Bridge Timeline with 9 Discrete Year-Marker Pillars & Live Counter."""
 
     def construct(self):
-        p = plate("s69_nine_years_limbo.jpg", darken=0.42, tint=0.48)
+        p = plate("s69_nine_years_limbo.jpg", darken=0.72, tint=0.52)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "نحو تسع سنين بلا قانون",
@@ -330,18 +332,18 @@ class S69NineYears(ShotScene):
         )
 
         # Right Anchor: 2015 الدمج
-        r_yr = ar("2015", size=58, color=CORAL)
+        r_yr = ar(SCIENCE_MERGER_YEAR_AR, size=58, color="#FFD6DE")
         r_lbl = ar_title("الدمج", size=38, color=CREAM, max_width=2.4, alignment="CENTER", strict_single_line=True)
         right_anchor = VGroup(r_yr, r_lbl).arrange(DOWN, buff=0.12)
 
         # Center Monumental Live Counter: 9 سنين بلا قانون
-        c_num = DecimalNumber(9, num_decimal_places=0, color=GOLD, font_size=102, mob_class=Text)
+        c_num = DecimalNumber(9, num_decimal_places=0, color=C.GOLD_LIGHT, font_size=102, mob_class=Text)
         c_num._final_value = 9
-        c_unit = ar_title("سنين بلا قانون", size=38, color=GOLD, max_width=4.4, alignment="CENTER", strict_single_line=True)
+        c_unit = ar_title("سنين بلا قانون", size=38, color=CREAM, max_width=4.4, alignment="CENTER", strict_single_line=True)
         center_gap = VGroup(c_num, c_unit).arrange(DOWN, buff=0.08)
 
         # Left Anchor: 2024 القانون
-        l_yr = ar("2024", size=58, color=TEAL)
+        l_yr = ar("2024", size=58, color=C.TEAL_LIGHT)
         l_lbl = ar_title("القانون", size=38, color=CREAM, max_width=2.4, alignment="CENTER", strict_single_line=True)
         left_anchor = VGroup(l_yr, l_lbl).arrange(DOWN, buff=0.12)
 
@@ -441,7 +443,7 @@ class S71FourThousand(ShotScene):
     """Animated Comparative Dual-Column 3D Bar Chart (11,000 vs ~4,000) with Live Gap Bracket."""
 
     def construct(self):
-        p = plate("s71_four_thousand_researchers.jpg", darken=0.44, tint=0.48)
+        p = plate("s71_four_thousand_researchers.jpg", darken=0.62, tint=0.48)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "هيئة البحث لم تستقر بعد",
@@ -452,13 +454,13 @@ class S71FourThousand(ShotScene):
         # RIGHT: Comparative 3D Dual-Column Bar Chart (2015: 11,000 vs 2026: حوالي 4,000)
         bar_2015 = Prism(dimensions=[1.25, 2.55, 0.34], fill_color=SKY, fill_opacity=0.92, stroke_width=0)
         bar_2015.set_shade_in_3d(False)
-        val_2015 = ar("11,000", size=42, color=SKY)
-        yr_2015 = ar("2015", size=38, color=CREAM)
+        val_2015 = ar(RESEARCH_AUTHORITY_STAFF_2015_AR, size=42, color="#B8E6FF")
+        yr_2015 = ar(SCIENCE_MERGER_YEAR_AR, size=38, color=CREAM)
         col_2015 = VGroup(val_2015, bar_2015, yr_2015).arrange(DOWN, buff=0.14)
 
         bar_2026 = Prism(dimensions=[1.25, 1.05, 0.34], fill_color=GOLD, fill_opacity=0.95, stroke_width=0)
         bar_2026.set_shade_in_3d(False)
-        val_2026 = ar_title(RESEARCH_AUTHORITY_STAFF_AR, size=38, color=GOLD, max_width=3.5, alignment="CENTER", strict_single_line=True)
+        val_2026 = ar_title(RESEARCH_AUTHORITY_STAFF_AR, size=38, color=C.GOLD_LIGHT, max_width=3.5, alignment="CENTER", strict_single_line=True)
         yr_2026 = ar("2026", size=38, color=CREAM)
         col_2026 = VGroup(val_2026, bar_2026, yr_2026).arrange(DOWN, buff=0.14)
 
@@ -468,10 +470,10 @@ class S71FourThousand(ShotScene):
         chart_grp = VGroup(chart_cols, baseline)
 
         # LEFT: Methodological Note + Gap Indicator
-        l_head = ar_title("ملاحظة منهجية", size=38, color=SKY, max_width=4.7, alignment="RIGHT", strict_single_line=True)
-        l_sub = ar_title("موظف وباحث", size=38, color=GOLD, max_width=4.7, alignment="RIGHT", strict_single_line=True)
+        l_head = ar_title("ملاحظة منهجية", size=38, color="#B8E6FF", max_width=4.7, alignment="RIGHT", strict_single_line=True)
+        l_sub = ar_title("موظف وباحث", size=38, color=C.GOLD_LIGHT, max_width=4.7, alignment="RIGHT", strict_single_line=True)
         l_body = ar_paragraph(
-            "إحصاءان لسنتين مختلفتين بلا جدول ملاك منشور",
+            f"إحصاءان لسنتين مختلفتين {RESEARCH_AUTHORITY_STAFF_CAVEAT_AR}",
             max_width=4.7,
             size=38,
             color=CREAM,

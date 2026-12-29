@@ -77,7 +77,7 @@ CREAM = C.CREAM
 play_rehook_beat = partial(
     _play_rehook_beat,
     cue_key="s97.thirteen_years",
-    text="13 سنة انتظار بلا تعليمات",
+    text=f"{ESIGN_LAW_GAP_YEARS_AR} انتظار بلا تعليمات",
     accent=GOLD,
     icon_name="clock-history",
     bottom_buff=1.55,
