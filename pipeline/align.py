@@ -21,9 +21,6 @@ try:
 except ImportError:
     from common import _atomic_write_text  # type: ignore[no-redef]
 
-_DIACRITICS_AND_CONTROL = re.compile(
-    r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]"
-)
 _ARABIC_PUNCT = re.compile(r"[،؛؟«»…–—ـ\u060C\u061B\u061F\u066A-\u066D]")
 _PUNCT_AND_UNDERSCORE = re.compile(r"[^\w\s]|_", re.UNICODE)
 _STRIP_CHARS = (

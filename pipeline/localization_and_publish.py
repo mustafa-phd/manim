@@ -91,11 +91,6 @@ DEFAULT_ENGAGEMENT_MD = DIST_DIR / "engagement_kit.md"
 DEFAULT_FFPROBE_TIMEOUT = float(_BASE_FFPROBE_TIMEOUT)
 DEFAULT_FFMPEG_TIMEOUT = float(_BASE_QC_FFMPEG_TIMEOUT)
 
-TARGET_WIDTH = 3840
-TARGET_HEIGHT = 2160
-TARGET_8K_WIDTH = 7680
-TARGET_8K_HEIGHT = 4320
-CANONICAL_DEFAULT_PROFILE = "youtube-8k60"
 MIN_FPS = 59.94
 REQUIRED_COLOR = "bt709"
 REQUIRED_AUDIO_SAMPLE_RATE = 48000
@@ -156,14 +151,6 @@ _BANNED_DISCLAIMER_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile("مو" + r"\s+" + "بمقي?اس"),
 )
 _FORBIDDEN_LEGACY_FILE = "IMAGE-" + "SOURCES.md"
-
-_SRT_TIMING_RE = re.compile(
-    r"^(\d{2}:\d{2}:\d{2},\d{3})\s+-->\s+(\d{2}:\d{2}:\d{2},\d{3})$"
-)
-_VTT_TIMING_RE = re.compile(
-    r"^(\d{2}:\d{2}:\d{2}\.\d{3})\s+-->\s+(\d{2}:\d{2}:\d{2}\.\d{3})(?:\s+.*)?$"
-)
-_BIDI_CONTROL_RE = re.compile(r"[\u200E\u200F\u202A-\u202E\u2066-\u2069]")
 
 _DEFAULT_EPISODE_CFG = load_episode_config(DEFAULT_EPISODE_SLUG, required=False)
 CANONICAL_PRIMARY_TITLE_AR: str = str(
@@ -395,14 +382,6 @@ _EN_COMPRESSION_RULES: tuple[tuple[str, str], ...] = (
 )
 
 _AR_NORM_PUNCT_RE = re.compile(r"[^\w\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\d]+")
-
-
-_NON_STANDARD_AR_CHARS_RE = re.compile(r"[پچگژڤ]")
-_FORBIDDEN_LONG_MINISTRY_TITLE = "وزارة الحوكمة والاقتصاد الرقمي"
-_DOOM_CLICKBAIT_RE = re.compile(
-    r"على\s+المحك|على\s+محك|فلوسك\s+على\s+محك|معاملتك\s+على\s+محك|على\s+هلاك|\bon\s+the\s+line\b",
-    re.IGNORECASE,
-)
 
 
 def enforce_approved_arabic_terminology(text: str) -> str:

@@ -2915,13 +2915,39 @@ def test_clip_freshness_excludes_linter_and_advisory_components_keeps_strict_per
     assert r_glob["ok"] is False and set(r_glob["stale_clips"]) == {"ch01_S01Alpha.png", "ch02_S09Gamma.png"}
 
 
+def test_brand_assets_xml_xxe_rejection_and_shared_ast_cache(tmp_path):
+    """brand_assets SVG audits reject DTD/ENTITY/XXE before XML parsing, and parse_ast_cached invalidates on edit."""
+    import ast
+    from pipeline import brand_assets, common
 
+    xxe_svg = tmp_path / "evil.svg"
+    xxe_svg.write_text(
+        '<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>'
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080"><title>&xxe;</title></svg>',
+        encoding="utf-8",
+    )
+    r_hyg = brand_assets.brand_audit_svg_hygiene(xxe_svg)
+    assert r_hyg["ok"] is False
+    r_safe = brand_assets.brand_audit_banner_safe_zones(xxe_svg, platform="youtube")
+    assert r_safe["ok"] is False
+    r_av = brand_assets.brand_audit_avatar_geometry_and_strokes(xxe_svg, xxe_svg, tmp_path / "missing.png")
+    assert r_av["ok"] is False
 
+    py_file = tmp_path / "sample.py"
+    py_file.write_text("x = 1\n", encoding="utf-8")
+    t1 = common.parse_ast_cached(py_file)
+    t2 = common.parse_ast_cached(py_file)
+    assert t1 is t2
+    py_file.write_text("x = 12345\n", encoding="utf-8")
+    t3 = common.parse_ast_cached(py_file)
+    assert t3 is not t1
 
-
-
-
-
-
-
-
+    bad_src = (
+        "def build_deduction_bar(fee_frac):\n"
+        "    clamped = max(0.08, fee_frac)\n"
+        "    phone_box = RoundedRectangle(width=3.0, height=3.0)\n"
+        "    return clamped, phone_box\n"
+    )
+    bad_tree = ast.parse(bad_src, filename="bad_shot.py")
+    assert qc_local._audit_proportional_bar_clamp_ast(bad_tree, "bad_shot.py")
+    assert qc_local._audit_smartphone_and_typography_ast(bad_tree, "bad_shot.py", is_chapter=True)

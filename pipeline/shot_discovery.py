@@ -9,8 +9,10 @@ import threading
 from pathlib import Path
 
 try:
+    from pipeline.common import parse_ast_cached
     from pipeline.episode import REPO_ROOT, is_default_episode, resolve_episode_dir
 except ImportError:
+    from common import parse_ast_cached  # type: ignore[no-redef]
     from episode import REPO_ROOT, is_default_episode, resolve_episode_dir
 
 _SHOT_AST_CACHE_LOCK = threading.Lock()
@@ -101,7 +103,7 @@ def discover_shot_classes(
         except ValueError:
             rel_name = p.name
         try:
-            tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
+            tree = parse_ast_cached(p, filename=str(p))
         except (OSError, SyntaxError):
             continue
         entries: list[tuple[str, int, int]] = []
