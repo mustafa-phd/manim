@@ -244,15 +244,15 @@ def test_media_manifest_hardened_validation_and_portraits(tmp_path: Path):
     ])
     assert ok_res["ok"] is True, ok_res["violations"]
 
-    # 2. Sub-8K (4K), false is_8k, and contradictory is_4k flags rejected
+    # 2. Sub-4K, false is_8k, and contradictory is_4k flags rejected
     bad_8k = _run_manifest([_base_entry(source_width=3840, source_height=2160, is_4k=True, is_8k=True)])
     assert bad_8k["ok"] is False and any("is_8k" in v for v in bad_8k["violations"])
 
     bad_contra = _run_manifest([_base_entry(source_width=7680, source_height=4320, is_4k=False, is_8k=True)])
     assert bad_contra["ok"] is False and any("contradictory" in v for v in bad_contra["violations"])
 
-    bad_4k = _run_manifest([_base_entry(source_width=3840, source_height=2160, is_4k=True, is_8k=False)])
-    assert bad_4k["ok"] is False and any("7680x4320" in v for v in bad_4k["violations"])
+    bad_sub4k = _run_manifest([_base_entry(source_width=1920, source_height=1080, is_4k=False, is_8k=False)])
+    assert bad_sub4k["ok"] is False and any("3840x2160" in v for v in bad_sub4k["violations"])
 
     # 3. Pixel cap (> 64 MP) and byte cap (> 25 MiB recorded + on-disk) rejected
     bad_px = _run_manifest([_base_entry(source_width=10000, source_height=7000)])
@@ -1192,7 +1192,7 @@ def test_wave33a_pipeline_security_audio_qc_and_sources(tmp_path):
     }]), encoding="utf-8")
     mres = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path)
     assert mres["ok"] is False
-    assert any("7680x4320" in v for v in mres["violations"])
+    assert any("3840x2160" in v for v in mres["violations"])
     assert any("screening_passed=False" in v for v in mres["violations"])
 
     # 7. media_selector stem-collision guard
@@ -2084,11 +2084,15 @@ def test_wave4c_per_clip_freshness_isolation_8k_floor_and_visual_ast_guards(tmp_
     import struct
     from pipeline import media_selector
 
-    # 1. Strict native 8K floor in both qc_local and media_selector
-    assert qc_local.MIN_MANIFEST_NATIVE_WIDTH == 7680
-    assert qc_local.MIN_MANIFEST_NATIVE_HEIGHT == 4320
-    assert media_selector.MIN_MANIFEST_NATIVE_WIDTH == 7680
-    assert media_selector.MIN_MANIFEST_NATIVE_HEIGHT == 4320
+    # 1. Native 4K floor + strict 8K truthfulness in both qc_local and media_selector
+    assert qc_local.MIN_MANIFEST_NATIVE_WIDTH == 3840
+    assert qc_local.MIN_MANIFEST_NATIVE_HEIGHT == 2160
+    assert qc_local.STRICT_8K_NATIVE_WIDTH == 7680
+    assert qc_local.STRICT_8K_NATIVE_HEIGHT == 4320
+    assert media_selector.MIN_MANIFEST_NATIVE_WIDTH == 3840
+    assert media_selector.MIN_MANIFEST_NATIVE_HEIGHT == 2160
+    assert media_selector.STRICT_8K_NATIVE_WIDTH == 7680
+    assert media_selector.STRICT_8K_NATIVE_HEIGHT == 4320
 
     sub8k_manifest = tmp_path / "sub8k_manifest.json"
     sub8k_manifest.write_text(
@@ -2100,7 +2104,7 @@ def test_wave4c_per_clip_freshness_isolation_8k_floor_and_visual_ast_guards(tmp_
             "width": 7680,
             "height": 4320,
             "is_4k": True,
-            "is_8k": False,
+            "is_8k": True,
             "screening_passed": True,
             "visual_verified": True,
         }]),

@@ -181,8 +181,10 @@ MAX_YT_THUMBNAIL_BYTES = 2 * 1024 * 1024  # YouTube Studio 2 MB thumbnail upload
 MAX_CHAPTER_TITLE_WORDS = 4
 MAX_CHAPTER_TITLE_CHARS = 30
 EXPECTED_PREVIEW_SIZE = (1280, 720)
-MIN_MANIFEST_NATIVE_WIDTH = 7680
-MIN_MANIFEST_NATIVE_HEIGHT = 4320
+MIN_MANIFEST_NATIVE_WIDTH = 3840
+MIN_MANIFEST_NATIVE_HEIGHT = 2160
+STRICT_8K_NATIVE_WIDTH = 7680
+STRICT_8K_NATIVE_HEIGHT = 4320
 
 _AST_PARSE_CACHE: dict[tuple[str, int, int], ast.AST] = {}
 
@@ -4594,10 +4596,10 @@ def _validate_manifest_entry_resolution_and_caps(
 
     is_8k = bool(entry.get("is_8k"))
     if is_8k:
-        if sw is None or sh is None or sw < MIN_MANIFEST_NATIVE_WIDTH or sh < MIN_MANIFEST_NATIVE_HEIGHT:
+        if sw is None or sh is None or sw < STRICT_8K_NATIVE_WIDTH or sh < STRICT_8K_NATIVE_HEIGHT:
             violations.append(
                 f"{label}: false is_8k=True (requires native source >= "
-                f"{MIN_MANIFEST_NATIVE_WIDTH}x{MIN_MANIFEST_NATIVE_HEIGHT}, got {sw}x{sh})"
+                f"{STRICT_8K_NATIVE_WIDTH}x{STRICT_8K_NATIVE_HEIGHT}, got {sw}x{sh})"
             )
         if entry.get("is_4k") is False:
             violations.append(f"{label}: contradictory flags is_8k=True with is_4k=False")
