@@ -36,14 +36,13 @@ try:
         DEFAULT_QC_FFMPEG_TIMEOUT as _BASE_QC_FFMPEG_TIMEOUT,
         REPO_ROOT,
         load_episode_config,
-        load_episode_translations as _load_episode_translations_base,
         parse_chapters_from_markdown,
         resolve_episode_script_path,
     )
     from pipeline import captions as _canonical_captions
     from pipeline import qc_core as _qc_core
     from pipeline.captions import SubtitleCue, format_srt, parse_srt
-    from pipeline.common import _safe_ffmpeg_io_path, run_subprocess
+    from pipeline.common import CANONICAL_EXPORT_PROFILES, _safe_ffmpeg_io_path, run_subprocess
 except ImportError:
     from episode import (
         DEFAULT_EPISODE_SLUG,
@@ -51,14 +50,13 @@ except ImportError:
         DEFAULT_QC_FFMPEG_TIMEOUT as _BASE_QC_FFMPEG_TIMEOUT,
         REPO_ROOT,
         load_episode_config,
-        load_episode_translations as _load_episode_translations_base,
         parse_chapters_from_markdown,
         resolve_episode_script_path,
     )
     import captions as _canonical_captions
     import qc_core as _qc_core  # type: ignore[no-redef]
     from captions import SubtitleCue, format_srt, parse_srt  # type: ignore[no-redef]
-    from common import _safe_ffmpeg_io_path, run_subprocess
+    from common import CANONICAL_EXPORT_PROFILES, _safe_ffmpeg_io_path, run_subprocess
 
 DIST_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
 _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
@@ -100,45 +98,31 @@ MIN_CAPTION_DUR_S = 0.833
 MAX_CAPTION_DUR_S = 7.0
 MIN_CAPTION_GAP_S = 0.083
 
-# Canonical 16:9 pre-upload verification profiles:
-# - YouTube 8K60 HDR: H.265 / HEVC Main 10 (libx265, ITU-R BT.2100-3 PQ/HLG)
-# - Facebook 1080p60 SDR: H.264 High@L4.2 (libx264, BT.709; HEVC also accepted)
+# Canonical 16:9 pre-upload verification profiles derived directly from pipeline.common.CANONICAL_EXPORT_PROFILES
+def _derive_pre_upload_profile(canonical: Mapping[str, object]) -> dict[str, object]:
+    prof: dict[str, object] = {
+        "platform": canonical["platform_label"],
+        "width": canonical["width"],
+        "height": canonical["height"],
+        "codecs": canonical["accepted_pre_upload_codecs"],
+        "preferred_codec": canonical["codec_name"],
+        "codec_label": canonical["codec_label"],
+        "min_fps": MIN_FPS,
+        "color": REQUIRED_COLOR,
+        "audio_sample_rate": canonical["audio_sample_rate"],
+        "fix_codec": canonical["fix_codec"],
+        "fix_resolution": canonical["fix_resolution"],
+    }
+    if bool(canonical.get("hdr")):
+        prof["hdr_color_primaries"] = canonical["color_primaries"]
+        prof["hdr_color_space"] = canonical["color_space"]
+        prof["hdr_color_transfers"] = tuple(canonical["valid_color_transfers"])
+    return prof
+
+
 PRE_UPLOAD_PROFILES: dict[str, dict[str, object]] = {
-    "youtube-8k60": {
-        "platform": "YouTube",
-        "width": 7680,
-        "height": 4320,
-        "codecs": ("hevc", "hvc1", "hev1", "h265", "h264", "avc1"),
-        "preferred_codec": "hevc",
-        "codec_label": "H.265 / HEVC Main 10 (hevc/hvc1; H.264 SDR fallback)",
-        "min_fps": MIN_FPS,
-        "color": REQUIRED_COLOR,
-        "hdr_color_primaries": "bt2020",
-        "hdr_color_space": "bt2020nc",
-        "hdr_color_transfers": ("smpte2084", "arib-std-b67"),
-        "audio_sample_rate": REQUIRED_AUDIO_SAMPLE_RATE,
-        "fix_codec": (
-            "Encode with `-c:v libx265 -tag:v hvc1 -profile:v main10 -pix_fmt yuv420p10le` "
-            "(canonical YouTube 8K60 HDR)."
-        ),
-        "fix_resolution": "Export canonical YouTube master at native 7680x4320 (8K60 16:9).",
-    },
-    "facebook-1080p60": {
-        "platform": "Facebook",
-        "width": 1920,
-        "height": 1080,
-        "codecs": ("h264", "avc1", "hevc", "hvc1", "hev1"),
-        "preferred_codec": "h264",
-        "codec_label": "H.264 High@L4.2 (h264/avc1; HEVC also accepted)",
-        "min_fps": MIN_FPS,
-        "color": REQUIRED_COLOR,
-        "audio_sample_rate": REQUIRED_AUDIO_SAMPLE_RATE,
-        "fix_codec": (
-            "Encode with `-c:v libx264 -profile:v high -level 4.2 -pix_fmt yuv420p` "
-            "(canonical Facebook 1080p60 SDR)."
-        ),
-        "fix_resolution": "Export canonical Facebook master at native 1920x1080 (1080p60 16:9).",
-    },
+    name: _derive_pre_upload_profile(CANONICAL_EXPORT_PROFILES[name])
+    for name in ("youtube-8k60", "facebook-1080p60")
 }
 # Main 16:9 long-form caption & localization configuration.
 
@@ -694,7 +678,8 @@ def build_canonical_en_cue_map(
             if isinstance(seg, Mapping):
                 cue_map[normalize_ar_cue_key(str(seg["ar"]))] = str(seg["en"])
     else:
-        for ar, en in _load_episode_translations_base(episode_slug, repo_root=REPO_ROOT):
+        ep_cfg = load_episode_config(episode_slug, repo_root=REPO_ROOT, required=False)
+        for ar, en in tuple(getattr(ep_cfg, "CANONICAL_EN_BY_AR_KEY_PAIRS", ()) or ()):
             cue_map[normalize_ar_cue_key(ar)] = en
     return cue_map
 
@@ -1567,7 +1552,8 @@ def export_en_captions(
         seg_list = [s for s in raw_segs if isinstance(s, Mapping)]  # type: ignore[union-attr]
         ep_cue_map = {normalize_ar_cue_key(str(s["ar"])): str(s["en"]) for s in seg_list}
     else:
-        ep_pairs = _load_episode_translations_base(episode_slug, repo_root=REPO_ROOT)
+        ep_cfg = load_episode_config(episode_slug, repo_root=REPO_ROOT, required=False)
+        ep_pairs = tuple(getattr(ep_cfg, "CANONICAL_EN_BY_AR_KEY_PAIRS", ()) or ())
         ep_cue_map = {normalize_ar_cue_key(ar): en for ar, en in ep_pairs}
 
     en_cues = translate_cues_to_english(
