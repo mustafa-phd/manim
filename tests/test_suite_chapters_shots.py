@@ -95,6 +95,7 @@ def test_all_14_chapters_shots_and_drivers_integrity():
     )
 
 
+@pytest.mark.requires_manim
 def test_3d_prism_zero_stroke_and_level_base_plinths():
     """Verify every Prism() in charts.py & three_d.py sets stroke_width=0 and tilt_deg keeps bases level."""
     for rel_path in ("components/charts.py", "components/three_d.py"):
@@ -115,7 +116,6 @@ def test_3d_prism_zero_stroke_and_level_base_plinths():
         if rel_path == "components/charts.py":
             assert prism_count > 0, f"Expected Prism() calls in {rel_path}"
 
-    pytest.importorskip("manim")
     from components.charts import progress_bar_rtl, rtl_timeline_3d, timeline_nodes_rtl
 
     def _assert_level(mob, label: str):
@@ -134,15 +134,14 @@ def test_3d_prism_zero_stroke_and_level_base_plinths():
     _assert_level(tl_h.rail, "timeline_nodes_rtl.rail")
 
 
-def test_all_140_canonical_hd_clips_present_and_1280x720():
+def test_all_140_canonical_hd_clips_present_and_1280x720(pil_image):
     assert CLIPS_DIR.is_dir()
     assert not (EPISODE_DIR / "Clips").exists()
     pngs = sorted(CLIPS_DIR.glob("*.png"))
     assert len(pngs) == 140, f"Expected 140 HD clips PNGs, found {len(pngs)}"
 
-    pil_img = pytest.importorskip("PIL.Image")
     for p in (pngs[0], pngs[len(pngs) // 2], pngs[-1]):
-        with pil_img.open(p) as im:
+        with pil_image.open(p) as im:
             assert im.size == (1280, 720), f"{p.name} is {im.size}, expected 1280x720"
 
 
@@ -190,18 +189,18 @@ def test_components_arabic_normalizer_and_icons_containment(tmp_path: Path):
         icons.resolve_icon_path("definitely-nonexistent-icon-xyz-999", icons_root=tmp_path)
 
 
-def test_components_plates_grading_when_numpy_available():
-    pytest.importorskip("numpy")
-    pil_img = pytest.importorskip("PIL.Image")
+@pytest.mark.requires_numpy
+@pytest.mark.requires_pil
+def test_components_plates_grading_when_numpy_available(pil_image):
     from components import plates
 
-    img = pil_img.new("RGB", (320, 180), (180, 120, 60))
+    img = pil_image.new("RGB", (320, 180), (180, 120, 60))
     graded = plates.grade_image(img)
     assert graded.size == (320, 180)
 
 
+@pytest.mark.requires_manim
 def test_rtl_arabic_multiline_alignment_and_list_helpers():
-    pytest.importorskip("manim")
     from components.arabic import ar, ar_bullets, ar_lines, ar_paragraph
     from components.badges import fit_arabic_text
     from components.layout import SAFE_X, SAFE_Y, SAFE_Y_BOTTOM, place_rtl, rtl_stack
@@ -245,8 +244,8 @@ def test_rtl_arabic_multiline_alignment_and_list_helpers():
     assert stack.get_bottom()[1] >= SAFE_Y_BOTTOM - 1e-3
 
 
+@pytest.mark.requires_manim
 def test_rich_rtl_infographic_helpers_and_chapter_exports():
-    pytest.importorskip("manim")
     from chapters import _helpers
     from components import shot_helpers
     from components.arabic import ar_title
@@ -336,7 +335,7 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
         assert getattr(components, sym) is not None
 
 
-def test_wave29a_fail_fast_plates_frame_linter_and_percent_bar_scale(tmp_path, monkeypatch):
+def test_fail_fast_plates_frame_linter_and_percent_bar_scale(tmp_path, monkeypatch):
     """Verify Wave 29A contracts: fail-fast plates, FrameLinter/ShotScene, decoupling, and truthful % bar scale."""
     import components
     from pipeline import common
@@ -419,21 +418,13 @@ def test_wave29a_fail_fast_plates_frame_linter_and_percent_bar_scale(tmp_path, m
     assert resolve_max([12.0, 25.0], max_value=None, is_percent=False, show_scale_axis=False) == 25.0
 
 
-def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
-    """Wave 30C contracts: 3D gauge WCAG, BiDi decimal percents, card padding/row,
-    headless imports, 8K plate defaults, emblem cache invalidation, FrameLinter
-    foreground ImageMobject overlap, fast local QC, and <=2 MB YouTube 4K cover."""
+@pytest.mark.requires_numpy
+def test_bidi_percents_dead_api_removal_and_headless_imports():
+    """Verify BiDi decimal percents, dead-API removal, and headless import safety without PIL/numpy."""
     import subprocess
-
-    pytest.importorskip("numpy")
-    try:
-        from PIL import Image
-    except ImportError:
-        Image = None
 
     import components
     from components import arabic, plates, realmedia
-    from pipeline import qc_local, thumbnail_gen
 
     # 1. Arabic BiDi decimal percents: consistent ASCII %, left of digits inside LRI..PDI, idempotent
     for raw, expected_token in (
@@ -486,7 +477,18 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
     )
     assert sync_proc.returncode == 0, sync_proc.stderr
 
-    # 4. Emblem cache invalidation on content change (requires Pillow)
+
+@pytest.mark.requires_numpy
+def test_emblem_cache_invalidation_caption_orphans_and_cover_qc(tmp_path):
+    """Verify emblem cache invalidation on content change, caption orphan checks, and 2 MB YouTube cover gate."""
+    try:
+        from PIL import Image
+    except ImportError:
+        Image = None
+
+    from pipeline import qc_local, thumbnail_gen
+
+    # 1. Emblem cache invalidation on content change (requires Pillow)
     if Image is not None:
         emblem_path = tmp_path / "emblem.png"
         Image.new("RGBA", (64, 64), (255, 0, 0, 255)).save(emblem_path)
@@ -496,7 +498,7 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
         img_b = thumbnail_gen._load_clean_official_emblem(emblem_path, 32, 32)
         assert img_b.getpixel((16, 16))[:3] == (0, 255, 0)
 
-    # 5. Local QC: discover_pytest_command, orphan-word punctuation stripping, 2 MB YouTube cover gate
+    # 2. Local QC: discover_pytest_command, orphan-word punctuation stripping, 2 MB YouTube cover gate
     cmd = qc_local.discover_pytest_command()
     assert cmd[:3] == [sys.executable, "-m", "pytest"]
 
@@ -528,8 +530,10 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
     assert yt_audit["ok"] is True
     assert yt_audit["status"] in ("PASS", "WARN")
 
-    # 6. Manim component checks (3D gauge WCAG, card_row/panel, adapted icons, typography, FrameLinter)
-    pytest.importorskip("manim")
+
+@pytest.mark.requires_manim
+def test_manim_gauge_icons_typography_cards_and_frame_linter():
+    """Verify 3D gauge WCAG, adapted icons, typography hierarchy, card_row alignment, and FrameLinter."""
     import numpy as np
     from manim import Group, ImageMobject, SVGMobject
 
@@ -595,8 +599,9 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
     assert not any(i.get("kind") == "raw_icon_unadapted" for i in clean_issues)
 
 
-def test_wave30h_paired_icon_sizing_and_styled_badges():
-    """Wave 30H: paired icons scale to ~1.33x (4/3) of paired text height and use styled icon_badge."""
+@pytest.mark.requires_manim
+def test_paired_icon_sizing_and_styled_badges():
+    """Verify paired icons scale to ~1.33x (4/3) of paired text height and use styled icon_badge."""
     from types import SimpleNamespace
 
     from components.icons import PAIRED_ICON_SCALE, paired_icon_height
@@ -612,7 +617,6 @@ def test_wave30h_paired_icon_sizing_and_styled_badges():
     assert abs(paired_icon_height(SimpleNamespace(height=1.50), max_height=0.90) - 0.90) < 1e-6
     assert abs(paired_icon_height(None, font_size=48) - ((48.0 / 72.0) * PAIRED_ICON_SCALE)) < 1e-6
 
-    pytest.importorskip("manim")
     from components.arabic import ar_bullets
     from components.badges import big, icon_badge, kpi_badge
     from components.icons import load_icon
@@ -638,7 +642,7 @@ def test_wave30h_paired_icon_sizing_and_styled_badges():
     assert abs((paired_raw.height / sample_lbl.height) - PAIRED_ICON_SCALE) < 0.05
 
 
-def test_wave30k_ch01_07_portraits_floor_and_commercis_factual_fix():
+def test_ch01_07_portraits_floor_and_commercis_factual_fix():
     """Wave 30K: commanding >=3.8u portrait floor in realmedia & Commercis (not WooCommerce) in S19b."""
     from components import realmedia
 
@@ -651,7 +655,8 @@ def test_wave30k_ch01_07_portraits_floor_and_commercis_factual_fix():
     assert "Commercis" in cloud_src
 
 
-def test_wave32b_single_line_cards_inline_metrics_and_episode_facts():
+@pytest.mark.requires_manim
+def test_single_line_cards_inline_metrics_and_episode_facts():
     """Wave 32B: single-line titles/headers, inline RTL value+unit, aligned sibling dividers, and 14/14 episode_facts."""
     # 1. All 14/14 chapter shot modules import and bind episode_facts.py
     shot_files = sorted(CHAPTERS_DIR.glob("shots*.py"))
@@ -685,7 +690,6 @@ def test_wave32b_single_line_cards_inline_metrics_and_episode_facts():
     assert "الدفع بواسطة كي" in s10_src, "shots10_obstacles.py must use Arabic 'الدفع بواسطة كي'"
     assert "محفظة كي" in s10_src, "shots10_obstacles.py must use Arabic 'محفظة كي'"
 
-    pytest.importorskip("manim")
     from components.arabic import ar_paragraph, ar_title
     from components.badges import headline, kpi_badge
     from components.cards import card_row, panel
@@ -742,11 +746,9 @@ def test_wave32b_single_line_cards_inline_metrics_and_episode_facts():
     assert abs(row[0].height - row[1].height) < 1e-3
 
 
-def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass():
+def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(pil_image):
     """Verify the 5 rebuilt shots pass HD clip audit, static AST audit, and RTL/clearance structural invariants."""
     from pipeline import qc_local
-
-    pil_img = pytest.importorskip("PIL.Image")
 
     rebuilt_clips = (
         "ch04_S26MarketReality.png",
@@ -758,7 +760,7 @@ def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass():
     for fname in rebuilt_clips:
         p = CLIPS_DIR / fname
         assert p.is_file(), f"Missing rebuilt HD clip: {fname}"
-        with pil_img.open(p) as im:
+        with pil_image.open(p) as im:
             assert im.size == (1280, 720), f"{fname} expected 1280x720, got {im.size}"
 
     clips_res = qc_local.audit_clips_directory(repo_root=REPO_ROOT)
@@ -795,10 +797,11 @@ def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass():
     assert "buff=0.24" in s93 and "buff=0.22" in s93
 
 
-def test_wave3b1_cues_script_parity_and_retention_beats():
+@pytest.mark.requires_manim
+@pytest.mark.requires_numpy
+def test_cues_script_parity_and_retention_beats():
     """Wave 3B-1: every RETENTION_BEATS key exists in CHxx_WORD_CUES and all phrases match script-round36.txt."""
     import importlib
-    pytest.importorskip("numpy")
     from components.cues import _normalize_ar_token
 
     ep_dir = CHAPTERS_DIR.parent
@@ -848,9 +851,10 @@ def test_wave3b1_cues_script_parity_and_retention_beats():
             )
 
 
-def test_wave3b1_opening_timing_ch10_pre_motion_and_cued_motion_helper():
+@pytest.mark.requires_manim
+@pytest.mark.requires_numpy
+def test_opening_timing_ch10_pre_motion_and_cued_motion_helper():
     """Wave 3B-1: S01Hook caps frame1_rt <= 0.50, S77 uses pre_motion, and _cine_cued runs motion only in animate_mode."""
-    pytest.importorskip("numpy")
     from components import shot_helpers
 
     # 1. S01Hook caps frame1_rt <= 0.50
@@ -942,7 +946,7 @@ def test_wave3b1_opening_timing_ch10_pre_motion_and_cued_motion_helper():
     assert called_anim == ["ran"], "_cine_cued must execute motion callback when animate_mode=True"
 
 
-def test_wave3b1_ch05_ch07_all_30_shots_have_cued_motion():
+def test_ch05_ch07_all_30_shots_have_cued_motion():
     """Wave 3B-1: all 30 ShotScene classes across ch05, ch06, ch07 wire a motion= callback to cine()."""
     expected_counts = {
         "shots05_budget.py": 7,
@@ -969,7 +973,8 @@ def test_wave3b1_ch05_ch07_all_30_shots_have_cued_motion():
     assert total_checked == 30
 
 
-def test_wave3b1_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monkeypatch):
+@pytest.mark.requires_manim
+def test_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monkeypatch):
     """Wave 3B-1: replaced off-subject plates, Arabic '؟؟؟', S81e '2% إلى 6%', and S124EndBridge endscreen clearance."""
     import importlib
     import json
@@ -995,7 +1000,6 @@ def test_wave3b1_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monk
     assert "ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')" in ch10_src
 
     # 4. S124EndBridge clears all YOUTUBE_ENDSCREEN_SAFE_ZONES and preserves MIN_ACTIVE_DURATION >= 6.0
-    pytest.importorskip("manim")
     ep_dir = CHAPTERS_DIR.parent
     if str(ep_dir) not in sys.path:
         sys.path.insert(0, str(ep_dir))
@@ -1022,7 +1026,7 @@ def test_wave3b1_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monk
             )
 
 
-def test_wave4b1_ch02_ch04_motion_3d_and_chart_accuracy():
+def test_ch02_ch04_motion_3d_and_chart_accuracy():
     """Wave 4B-1: Ch02 & Ch04 have non-zero continuous fg_motion and true 3D primitives,
     and Ch04/Ch07/Ch10 rebuilds eliminate %20-%10 inversion, '% ؟', and 0.08 bar clamp."""
     motion_tokens = {"attach_fg_float", "attach_fg_flow_packets", "attach_fg_orbit", "attach_fg_pulse", "add_updater"}
@@ -1066,7 +1070,7 @@ def test_wave4b1_ch02_ch04_motion_3d_and_chart_accuracy():
     assert "max(0.08," not in deduction_src, "_deduction_split_bar must not clamp fee widths with max(0.08, ...)"
 
 
-def test_wave4c_ch12_ch13_ch14_motion_and_3d_primitives():
+def test_ch12_ch13_ch14_motion_and_3d_primitives():
     """Wave 4C: Ch12, Ch13, and Ch14 wire non-zero continuous foreground motion
     (fg_motion / attach_fg_* / add_updater) and true 3D primitives (Prism, Cylinder, Surface, radial_gauge_3d)."""
     motion_tokens = {"attach_fg_float", "attach_fg_flow_packets", "attach_fg_orbit", "attach_fg_pulse", "add_updater"}
@@ -1098,11 +1102,9 @@ def test_wave4c_ch12_ch13_ch14_motion_and_3d_primitives():
         assert three_d_hits > 0, f"{fname} must instantiate non-zero true 3D primitives ({sorted(three_d_tokens)})"
 
 
-def test_cbi_official_rate_1510_and_boxless_s21b_rebuild():
+def test_cbi_official_rate_1510_and_boxless_s21b_rebuild(pil_image):
     """Verify CBI 1,510 official selling rate (Oct 7, 2026), 2025-only 1,310 preservation, and boxless S21b rebuild."""
     import episode_facts as ef
-
-    pil_img = pytest.importorskip("PIL.Image")
 
     assert ef.CBI_OFFICIAL_RATE_IQD == 1510
     assert ef.CBI_OFFICIAL_RATE_AR == "1,510"
@@ -1128,15 +1130,14 @@ def test_cbi_official_rate_1510_and_boxless_s21b_rebuild():
 
     clip_path = CLIPS_DIR / "ch04_S21bDinarConversion.png"
     assert clip_path.is_file()
-    with pil_img.open(clip_path) as im:
+    with pil_image.open(clip_path) as im:
         assert im.size == (1280, 720)
 
 
-def test_wave32b2_ch08_ch14_decimal_font_width_caps_and_tall_phones():
-    """Wave 32B-2: verify Ch08–14 DecimalNumber uses AR_FONT, max_width<=10.4, bignum>=38, tall phones & HD clips."""
+@pytest.mark.requires_pil
+def test_ch08_ch14_decimal_font_width_caps_and_tall_phones(pil_image):
+    """Verify Ch08–14 DecimalNumber uses AR_FONT, max_width<=10.4, bignum>=38, tall phones & HD clips."""
     import re
-
-    pil_img = pytest.importorskip("PIL.Image")
 
     ch08_14_files = [
         "shots08_structure.py",
@@ -1200,7 +1201,7 @@ def test_wave32b2_ch08_ch14_decimal_font_width_caps_and_tall_phones():
         w, h = float(m.group(1)), float(m.group(2))
         assert h / w >= 1.85, f"{fname}:{cls_name} phone ratio h/w={h/w:.2f} is too boxy (expected >= 1.85)"
 
-    # Verify all 5 Wave 32B-2 refreshed HD clips exist at exact 1280x720
+    # Verify all 5 refreshed HD clips exist at exact 1280x720
     for clip_name in (
         "ch08_S54NotFromZero.png",
         "ch09_S68Merged2015.png",
@@ -1210,7 +1211,7 @@ def test_wave32b2_ch08_ch14_decimal_font_width_caps_and_tall_phones():
     ):
         clip_path = CLIPS_DIR / clip_name
         assert clip_path.is_file(), f"Missing HD clip {clip_name}"
-        with pil_img.open(clip_path) as im:
+        with pil_image.open(clip_path) as im:
             assert im.size == (1280, 720), f"{clip_name} size {im.size} != (1280, 720)"
 
 

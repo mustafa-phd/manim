@@ -39,6 +39,7 @@ if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 from components.icons import sanitize_svg_markup
+from pipeline.common import CHROMIUM_SVG_ISOLATION_ARGS, safe_open_image
 from components.tokens import (
     APCA_LC_BODY,
     APCA_LC_FLUENT_BODY,
@@ -1152,11 +1153,7 @@ def _brand_rasterize_svg_exact(
                     cmd = [
                         chrome_bin,
                         "--headless=new",
-                        "--no-sandbox",
-                        "--disable-gpu",
-                        "--disable-javascript",
-                        "--proxy-server=http://127.0.0.1:0",
-                        "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost",
+                        *CHROMIUM_SVG_ISOLATION_ARGS,
                         f"--window-size={width},{height}",
                         "--hide-scrollbars",
                         f"--screenshot={tmp_raw_png}",
@@ -1175,7 +1172,7 @@ def _brand_rasterize_svg_exact(
                 f"Failed to rasterize SVG to {out_png.name}: install librsvg2-bin, cairosvg, or chromium."
             )
 
-        with Image.open(tmp_raw_png) as img:
+        with safe_open_image(tmp_raw_png) as img:
             if transparent:
                 out_img = img.convert("RGBA")
             else:
