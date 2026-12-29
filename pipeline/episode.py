@@ -568,34 +568,6 @@ def resolve_episode_script_path(
     return _resolve_contained_episode_file(ep_dir, script_name, label="episode script")
 
 
-def resolve_episode_output_stem(
-    slug: str = DEFAULT_EPISODE_SLUG,
-    *,
-    repo_root: str | Path = REPO_ROOT,
-) -> str:
-    """Resolve the canonical output filename stem for ``slug``."""
-    plugin = load_episode_plugin(slug, repo_root=repo_root, required=False)
-    if plugin is not None and plugin.output_stem:
-        return plugin.output_stem
-    cfg = load_episode_config(slug, repo_root=repo_root, required=False)
-    if cfg is not None and getattr(cfg, "DEFAULT_OUTPUT_STEM", None):
-        return str(cfg.DEFAULT_OUTPUT_STEM)
-    return str(slug).strip().replace("-", "_")
-
-
-def load_episode_translations(
-    slug: str = DEFAULT_EPISODE_SLUG,
-    *,
-    repo_root: str | Path = REPO_ROOT,
-) -> tuple[tuple[str, str], ...]:
-    """Load Arabic-to-English subtitle translation pairs for ``slug`` (empty tuple for new episodes)."""
-    cfg = load_episode_config(slug, repo_root=repo_root, required=False)
-    if cfg is None:
-        return ()
-    pairs = getattr(cfg, "CANONICAL_EN_BY_AR_KEY_PAIRS", ())
-    return tuple(pairs) if pairs else ()
-
-
 def load_episode_portrait_registry(
     slug: str = DEFAULT_EPISODE_SLUG,
     *,
