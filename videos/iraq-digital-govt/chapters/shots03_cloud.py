@@ -758,23 +758,34 @@ class S20CloudQuestion(ShotScene):
 
         x2_mob = shot_bignum("×2", size=38, color=text_color(C.GOLD_LIGHT, C.BG))
         dup_racks = VGroup(_mini_rack(CORAL), x2_mob, _mini_rack(CORAL)).arrange(LEFT, buff=0.14)
+        dup_ic = load_icon("shield-fill-exclamation", pack="bootstrap", color=coral_c, height=0.58)
+        dup_ic.next_to(dup_racks, UP, buff=0.12)
+        parallel_rack = Group(dup_racks, dup_ic)
         l_ttl = _ch03_primary_lbl("خط موازٍ", max_width=3.80, color="#FFD6DE", size=38, alignment="CENTER")
         l_rule = Line(ORIGIN, LEFT * 3.50, color=coral_c, stroke_width=2.0, stroke_opacity=0.60)
         l_b1 = _ch03_secondary_bullet("كلفة مضاعفة", CORAL, 3.70, size=26, dot_radius=0.052)
         l_b2 = _ch03_secondary_bullet("ملكية البيانات؟", GOLD, 3.70, size=26, dot_radius=0.052)
-        l_col = Group(dup_racks, l_ttl, l_rule, rtl_stack(l_b1, l_b2, buff=0.18, aligned_edge=RIGHT)).arrange(DOWN, buff=0.22)
+        l_col = Group(parallel_rack, l_ttl, l_rule, rtl_stack(l_b1, l_b2, buff=0.18, aligned_edge=RIGHT)).arrange(DOWN, buff=0.22)
 
-        pair = rtl_row(r_col, divider, l_col, buff=0.38, aligned_edge=ORIGIN)
+        pair = rtl_row(r_col, divider, l_col, buff=0.38, aligned_edge=UP)
+        # Lock top emblems, rack bases, titles, and rules onto shared horizontal axes (relational)
+        dup_ic.align_to(shield_ic, UP)
+        dup_racks.align_to(r_chassis, DOWN)
+        l_ttl.align_to(r_ttl, DOWN)
+        l_rule.align_to(r_rule, DOWN)
+        l_col[-1].align_to(r_col[-1], UP)
+        divider.align_to(r_col, DOWN)
         grid.place_in_body(pair, header_mob=hdr, gap=0.20)
 
         def _s20_motion(scene):
             attach_fg_float(scene, sovereign_rack, amp=0.04, freq=1.5, phase=0.0)
             attach_fg_pulse(scene, shield_ic, base_opacity=0.88, amp=0.10, freq=2.1, scale_amp=0.04)
+            attach_fg_pulse(scene, dup_ic, base_opacity=0.88, amp=0.10, freq=2.1, scale_amp=0.04)
             attach_fg_float(scene, dup_racks[0], amp=0.05, freq=1.8)
             attach_fg_float(scene, dup_racks[2], amp=0.05, freq=1.8, phase=1.2)
             scene.play(
                 Indicate(sovereign_rack, scale_factor=1.06, color=gold_c),
-                Indicate(dup_racks, scale_factor=1.08, color=coral_c),
+                Indicate(parallel_rack, scale_factor=1.08, color=coral_c),
                 run_time=1.0,
                 rate_func=EASE.expressive,
             )
