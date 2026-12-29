@@ -2132,10 +2132,14 @@ def test_channel_branding_full_qc_gate_and_wiring():
     assert report["contrast"]["ok"] is True, report["contrast"]["violations"]
     pair_map = {p["pair"]: p for p in report["contrast"]["pairs"]}
     assert pair_map["avatar_backdrop_on_light_ui"]["ok"] is True
-    for expected_fill in ("f0b429", "4da6ff", "fff7e6"):
+    for expected_fill in ("f0b429", "ffd166", "b5a6d4", "fff7e6"):
         assert pair_map[f"avatar_fill_{expected_fill}_on_bg"]["ok"] is True
         assert pair_map[f"avatar_fill_{expected_fill}_on_youtube_dark"]["ok"] is True
         assert pair_map[f"avatar_fill_{expected_fill}_on_facebook_dark"]["ok"] is True
+    for svg_name in brand_assets.BRAND_SVG_FILES:
+        svg_raw = (REPO_ROOT / "assets" / "brand" / svg_name).read_text(encoding="utf-8").lower()
+        for offbrand in brand_assets.BRAND_FORBIDDEN_OFFBRAND_HEXES:
+            assert offbrand.lower() not in svg_raw, f"{svg_name} contains off-brand hex {offbrand}"
 
     # 5. All 4 sRGB ICC-profile-embedded PNG masters exist with exact dimensions
     masters = report["png_masters"]

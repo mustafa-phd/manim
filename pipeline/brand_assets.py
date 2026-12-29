@@ -68,21 +68,27 @@ YOUTUBE_DARK_UI_BG = "#0F0F0F"
 FACEBOOK_DARK_UI_BG = "#18191A"
 LIGHT_UI_BG = "#FFFFFF"
 
-# Canonical brand palette tokens (100% solid flat colors sourced from components/tokens.py)
-BRAND_COLOR_BG_CORE = C.BG                  # #12002B (full-canvas deep indigo)
-BRAND_COLOR_WALL_BG = C.SURFACE_DEEP        # #160836 (flat 2D architectural safe-zone band)
-BRAND_COLOR_SURFACE = C.SURFACE             # #241047 (flat 2D architectural planes & coordinate grid)
-BRAND_COLOR_BORDER = C.BORDER               # #B5A6D4 (crisp banner horizontal rules)
+# Canonical brand palette tokens (STRICT Primary + Secondary + In-Between ONLY from components/tokens.py)
+# Primary (Deep Indigo): C.BG (#12002B), C.SURFACE_DEEP (#160836), C.SURFACE (#241047), C.SURFACE_ELEVATED (#37196B)
+# Secondary (Sovereign Gold): C.GOLD (#F0B429), C.GOLD_LIGHT (#FFD166)
+# In-Between / Bridge: C.BORDER (#B5A6D4 Lavender-Silver), C.SAND (#D8C9A3), C.CREAM (#FFF7E6), C.TEXT_LAVENDER (#E6DEFF)
+BRAND_COLOR_BG_CORE = C.BG                  # #12002B (Primary deep indigo canvas)
+BRAND_COLOR_WALL_BG = C.SURFACE_DEEP        # #160836 (Primary deep indigo safe-zone band)
+BRAND_COLOR_SURFACE = C.SURFACE             # #241047 (Primary architectural planes & coordinate grid)
+BRAND_COLOR_SURFACE_HI = C.SURFACE_ELEVATED # #37196B (Primary elevated architectural plane)
+BRAND_COLOR_BORDER = C.BORDER               # #B5A6D4 (In-between Lavender-Silver bridge; WCAG 8.83, APCA 57.5 on #12002B)
+BRAND_COLOR_SAND = C.SAND                   # #D8C9A3 (In-between Antique Champagne bridge; WCAG 12.07, APCA 74.0 on #12002B)
 BRAND_COLOR_AVATAR_BG = C.BG                # #12002B (WCAG 19.80:1, APCA 107.4 on #FFFFFF)
-BRAND_COLOR_GOLD = C.GOLD                   # #F0B429 (primary geometric emblem; WCAG 10.62:1, APCA 67.1 on #12002B)
-BRAND_COLOR_GOLD_LIGHT = C.GOLD_LIGHT       # #FFD166 (editorial pillars accent; WCAG 13.43:1, APCA 82.9 on #160836)
-BRAND_COLOR_STAR_OUTER = C.CREAM            # #FFF7E6 (primary Farqad star; WCAG 18.57:1, APCA 102.5 on #12002B)
-BRAND_COLOR_ORBIT_RING = "#4DA6FF"          # Vivid blue precision orbital axis (WCAG 7.74:1, APCA 51.8 on #12002B)
-BRAND_COLOR_SATELLITE = "#4DA6FF"           # Vivid blue companion Farqad beacon (WCAG 7.74:1, APCA 51.8 on #12002B)
-BRAND_COLOR_SATELLITE_GLINT = C.CREAM       # #FFF7E6 (crisp ivory inner 4-point star glint)
-BRAND_COLOR_HERO_TEXT = "#F5F2FF"           # WCAG 17.56:1, APCA 100.8 on #160836
-BRAND_COLOR_TAGLINE = C.TEXT_LAVENDER       # #E6DEFF (WCAG 15.08:1, APCA 91.2 on #160836)
-BRAND_COLOR_PILLARS = BRAND_COLOR_GOLD_LIGHT  # #FFD166 (WCAG 13.43:1, APCA 82.9 on #160836)
+BRAND_COLOR_GOLD = C.GOLD                   # #F0B429 (Secondary Sovereign Gold; WCAG 10.62:1, APCA 67.1 on #12002B)
+BRAND_COLOR_GOLD_LIGHT = C.GOLD_LIGHT       # #FFD166 (Secondary Champagne Gold; WCAG 13.73:1, APCA 81.9 on #12002B)
+BRAND_COLOR_STAR_OUTER = C.CREAM            # #FFF7E6 (Warm Ivory Farqad beacon; WCAG 18.57:1, APCA 102.5 on #12002B)
+BRAND_COLOR_ORBIT_RING = C.BORDER           # #B5A6D4 (In-between Lavender-Silver meridian; WCAG 8.83:1, APCA 57.5 on #12002B)
+BRAND_COLOR_SATELLITE = C.GOLD_LIGHT        # #FFD166 (Secondary Champagne Gold companion beacon; WCAG 13.73:1, APCA 81.9 on #12002B)
+BRAND_COLOR_SATELLITE_GLINT = C.CREAM       # #FFF7E6 (Warm Ivory inner 4-point star glint)
+BRAND_COLOR_HERO_TEXT = C.CREAM             # #FFF7E6 (WCAG 17.56:1, APCA 102.1 on #160836)
+BRAND_COLOR_TAGLINE = C.TEXT_LAVENDER       # #E6DEFF (WCAG 14.49:1, APCA 88.5 on #160836)
+BRAND_COLOR_PILLARS = BRAND_COLOR_GOLD_LIGHT  # #FFD166 (WCAG 12.98:1, APCA 81.5 on #160836)
+BRAND_FORBIDDEN_OFFBRAND_HEXES: tuple[str, ...] = ("#4DA6FF", "#7DD3FC", "#80C7EE", "#2DD4BF", "#4ADE80", "#63D1B3")
 
 # Mobile 360px viewport legibility floor
 MOBILE_VIEWPORT_WIDTH_PX = 360.0
@@ -105,10 +111,10 @@ AVATAR_MIN_STROKE_PX = 28.0
 # Canonical ascending orbital trajectory for the channel emblem (shared with components/layout.py)
 AVATAR_ORBIT_CX = 540.0
 AVATAR_ORBIT_CY = 540.0
-AVATAR_ORBIT_RX = 408.0
-AVATAR_ORBIT_RY = 136.0
-AVATAR_ORBIT_ROT_DEG = -24.0
-AVATAR_ORBIT_START_THETA_DEG = 38.0
+AVATAR_ORBIT_RX = 412.0
+AVATAR_ORBIT_RY = 118.0
+AVATAR_ORBIT_ROT_DEG = -26.0
+AVATAR_ORBIT_START_THETA_DEG = 30.0
 
 BRAND_PNG_SPECS: tuple[tuple[str, str, int, int, bool], ...] = (
     ("logo_final.svg", "logo_avatar_1080.png", 1080, 1080, False),
@@ -374,48 +380,68 @@ def _polar_star_points(
     ])
 
 
-def _brand_compass_quadrants(
+def _annular_sector_path(
+    cx: float,
+    cy: float,
+    r_out: float,
+    r_in: float,
+    start_deg: float,
+    end_deg: float,
+) -> str:
+    """Return a precision flat 2D SVG annular arc blade path (clockwise from ``start_deg`` to ``end_deg``)."""
+    a0 = math.radians(start_deg)
+    a1 = math.radians(end_deg)
+    ox0, oy0 = cx + r_out * math.cos(a0), cy + r_out * math.sin(a0)
+    ox1, oy1 = cx + r_out * math.cos(a1), cy + r_out * math.sin(a1)
+    ix1, iy1 = cx + r_in * math.cos(a1), cy + r_in * math.sin(a1)
+    ix0, iy0 = cx + r_in * math.cos(a0), cy + r_in * math.sin(a0)
+    span = (end_deg - start_deg) % 360.0
+    large_arc = 1 if span > 180.0 else 0
+    return (
+        f"M {ox0:.2f} {oy0:.2f} "
+        f"A {r_out:.2f} {r_out:.2f} 0 {large_arc} 1 {ox1:.2f} {oy1:.2f} "
+        f"L {ix1:.2f} {iy1:.2f} "
+        f"A {r_in:.2f} {r_in:.2f} 0 {large_arc} 0 {ix0:.2f} {iy0:.2f} Z"
+    )
+
+
+def _brand_sovereign_seal_paths(
     cx: float,
     cy: float,
     scale: float,
     *,
-    r_out: float = 368.0,
-    r_in: float = 256.0,
-    gap: float = 34.0,
-) -> list[str]:
-    """Compute the 4 solid flat 2D architectural compass-diamond chevron polygons."""
+    r_out: float = 344.0,
+    r_in: float = 266.0,
+) -> tuple[str, str]:
+    """Compute the 2 interlocked precision-milled Sovereign Gold circular astrolabe blades.
+
+    Clean diagonal apertures at 334 deg (-26 deg) and 154 deg align directly with the ascending
+    meridian orbit axis (zero pyramids, zero ziggurat steps, razor-sharp iconic silhouette).
+    """
     ro = r_out * scale
     ri = r_in * scale
-    g = gap * scale
-    quads: list[str] = []
-    for sx, sy in ((-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)):
-        pts = [
-            (cx + sx * g, cy + sy * (ro - g)),
-            (cx + sx * (ro - g), cy + sy * g),
-            (cx + sx * (ri - g), cy + sy * g),
-            (cx + sx * g, cy + sy * (ri - g)),
-        ]
-        quads.append(_pts_str(pts))
-    return quads
+    upper_blade = _annular_sector_path(cx, cy, ro, ri, 174.0, 316.0)
+    lower_blade = _annular_sector_path(cx, cy, ro, ri, 354.0, 496.0)
+    return upper_blade, lower_blade
 
 
 def _brand_avatar_geometry_tokens() -> dict[str, Any]:
-    """Compute pure 2D flat geometric Compass-Diamond, precision orbit, and twin Farqad stars for 1080x1080."""
+    """Compute pure 2D flat Sovereign Astrolabe Seal, meridian orbit, and twin Farqad stars for 1080x1080."""
     cx, cy = 540.0, 540.0
     ocx, ocy = AVATAR_ORBIT_CX, AVATAR_ORBIT_CY
     rx, ry, rot_deg = AVATAR_ORBIT_RX, AVATAR_ORBIT_RY, AVATAR_ORBIT_ROT_DEG
     lx, ly = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 180.0)
     rx_pt, ry_pt = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 0.0)
-    cut_start_x, cut_start_y = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 12.0)
-    cut_end_x, cut_end_y = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 172.0)
+    cut_start_x, cut_start_y = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 4.0)
+    cut_end_x, cut_end_y = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 176.0)
     sx, sy = AVATAR_ORBIT_START_X, AVATAR_ORBIT_START_Y
 
-    quads = _brand_compass_quadrants(cx, cy, 1.0)
+    upper_blade, lower_blade = _brand_sovereign_seal_paths(cx, cy, 1.0)
     core_diamond = _pts_str([
-        (cx, cy - 58.0),
-        (cx + 58.0, cy),
-        (cx, cy + 58.0),
-        (cx - 58.0, cy),
+        (cx, cy - 38.0),
+        (cx + 38.0, cy),
+        (cx, cy + 38.0),
+        (cx - 38.0, cy),
     ])
     return {
         "rx": rx, "ry": ry, "rot_deg": rot_deg,
@@ -423,16 +449,16 @@ def _brand_avatar_geometry_tokens() -> dict[str, Any]:
         "cut_start_x": cut_start_x, "cut_start_y": cut_start_y,
         "cut_end_x": cut_end_x, "cut_end_y": cut_end_y,
         "sx": sx, "sy": sy,
-        "quad_tl": quads[0], "quad_tr": quads[1],
-        "quad_br": quads[2], "quad_bl": quads[3],
-        "star_outer_pts": _polar_star_points(cx, cy, rx=218.0, ry=248.0, waist=56.0),
+        "upper_blade": upper_blade,
+        "lower_blade": lower_blade,
+        "star_outer_pts": _polar_star_points(cx, cy, rx=204.0, ry=228.0, waist=44.0),
         "core_diamond_pts": core_diamond,
-        "sat_star_pts": _polar_star_points(0.0, 0.0, rx=24.0, ry=24.0, waist=7.0),
+        "sat_star_pts": _polar_star_points(0.0, 0.0, rx=23.0, ry=23.0, waist=6.5),
     }
 
 
 def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
-    """Compile pure 2D flat geometric ``logo_final.svg`` or ``logo_nobg.svg`` (1080x1080) with zero gradients."""
+    """Compile pure 2D flat Sovereign Astrolabe ``logo_final.svg`` or ``logo_nobg.svg`` (1080x1080)."""
     g = _brand_avatar_geometry_tokens()
     title_text = (
         "شعار قناة الفرقدي العراقي (خلفية شفافة)"
@@ -440,14 +466,14 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
         else "شعار قناة الفرقدي العراقي"
     )
     desc_text = (
-        "شعار الفرقدي العراقي بخلفية شفافة: بوصلة هندسية مسطحة ثنائية الأبعاد باللون الذهبي الصلب يتوسطها نجم الفرقد القطبي ويدور حولها مدار أزرق صاعد يحمل الفرقد الثاني."
+        "شعار الفرقدي العراقي بخلفية شفافة: ختم أسطرلاب هندسي مسطح ثنائي الأبعاد باللون الذهبي السيادي يتوسطه نجم الفرقد القطبي ويدور حوله مدار فضي لافندر يحمل الفرقد الثاني الذهبي."
         if transparent
-        else "شعار الفرقدي العراقي: بوصلة هندسية مسطحة ثنائية الأبعاد باللون الذهبي الصلب يتوسطها نجم الفرقد القطبي ويدور حولها مدار أزرق صاعد يحمل الفرقد الثاني على خلفية نيلية داكنة مسطحة."
+        else "شعار الفرقدي العراقي: ختم أسطرلاب هندسي مسطح ثنائي الأبعاد باللون الذهبي السيادي يتوسطه نجم الفرقد القطبي ويدور حوله مدار فضي لافندر يحمل الفرقد الثاني الذهبي على خلفية نيلية داكنة مسطحة."
     )
     bg_layer = ""
     if not transparent:
         bg_layer = f"""
-  <!-- 1. SOLID FLAT DEEP INDIGO BACKDROP (Zero Gradients, Zero Glow) -->
+  <!-- 1. SOLID FLAT DEEP INDIGO BACKDROP (Primary Brand Color, Zero Gradients) -->
   <g id="flatBackdrop">
     <rect width="1080" height="1080" fill="{BRAND_COLOR_AVATAR_BG}" />
   </g>"""
@@ -473,18 +499,18 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
         d="M {g['cut_start_x']:.2f} {g['cut_start_y']:.2f} A {g['rx']:.0f} {g['ry']:.0f} {g['rot_deg']:.0f} 0 1 {g['cut_end_x']:.2f} {g['cut_end_y']:.2f}"
         fill="none"
         stroke="#000000"
-        stroke-width="56"
+        stroke-width="64"
         stroke-linecap="round"
       />
     </mask>
     <mask id="satelliteKnockoutMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1080" height="1080">
       <rect x="0" y="0" width="1080" height="1080" fill="#FFFFFF" />
-      <circle cx="{g['sx']:.2f}" cy="{g['sy']:.2f}" r="58" fill="#000000" />
+      <circle cx="{g['sx']:.2f}" cy="{g['sy']:.2f}" r="60" fill="#000000" />
     </mask>
   </defs>{bg_layer}
 
-  <!-- 2. PRECISION 2D ORBIT RING: BACK ARC (Passes behind the upper compass frame) -->
-  <g id="orbitBack">
+  <!-- 2. PRECISION 2D MERIDIAN ORBIT: BACK ARC (Canonical Lavender-Silver Bridge) -->
+  <g id="orbitBack" mask="url(#satelliteKnockoutMask)">
     <path
       d="M {g['lx']:.2f} {g['ly']:.2f} A {g['rx']:.0f} {g['ry']:.0f} {g['rot_deg']:.0f} 0 1 {g['rx_pt']:.2f} {g['ry_pt']:.2f}"
       fill="none"
@@ -494,21 +520,19 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
     />
   </g>
 
-  <!-- 3. PURE 2D FLAT GEOMETRIC ARCHITECTURAL COMPASS-DIAMOND FRAME (Solid Gold) -->
+  <!-- 3. SOVEREIGN GOLD ASTROLABE SEAL (2 Precision-Milled Circular Arc Blades, Zero Pyramids) -->
   <g id="emblemCore" mask="url(#orbitKnockoutMask)">
-    <polygon points="{g['quad_tl']}" fill="{BRAND_COLOR_GOLD}" />
-    <polygon points="{g['quad_tr']}" fill="{BRAND_COLOR_GOLD}" />
-    <polygon points="{g['quad_br']}" fill="{BRAND_COLOR_GOLD}" />
-    <polygon points="{g['quad_bl']}" fill="{BRAND_COLOR_GOLD}" />
+    <path d="{g['upper_blade']}" fill="{BRAND_COLOR_GOLD}" />
+    <path d="{g['lower_blade']}" fill="{BRAND_COLOR_GOLD}" />
   </g>
 
-  <!-- 4. PRIMARY 2D POLAR BEACON STAR ("الفرقد الأكبر" — Solid Ivory & Vivid Blue Core) -->
+  <!-- 4. PRIMARY 2D POLAR BEACON STAR ("الفرقد الأكبر" — Warm Ivory & Sovereign Gold Core) -->
   <g id="polarBeaconStar">
     <polygon points="{g['star_outer_pts']}" fill="{BRAND_COLOR_STAR_OUTER}" />
-    <polygon points="{g['core_diamond_pts']}" fill="{BRAND_COLOR_SATELLITE}" />
+    <polygon points="{g['core_diamond_pts']}" fill="{BRAND_COLOR_GOLD}" />
   </g>
 
-  <!-- 5. PRECISION 2D ORBIT RING: FRONT ARC (True alpha gap around companion star node) -->
+  <!-- 5. PRECISION 2D MERIDIAN ORBIT: FRONT ARC (True alpha gap around companion star node) -->
   <g id="orbitFront" mask="url(#satelliteKnockoutMask)">
     <path
       d="M {g['rx_pt']:.2f} {g['ry_pt']:.2f} A {g['rx']:.0f} {g['ry']:.0f} {g['rot_deg']:.0f} 0 1 {g['lx']:.2f} {g['ly']:.2f}"
@@ -519,7 +543,7 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
     />
   </g>
 
-  <!-- 6. COMPANION FARQAD BEACON ("الفرقد الثاني" — Solid Vivid Blue Node & Ivory Star) -->
+  <!-- 6. COMPANION FARQAD BEACON ("الفرقد الثاني" — Luminous Champagne Gold & Warm Ivory Star) -->
   <g id="satelliteNode" transform="translate({g['sx']:.2f}, {g['sy']:.2f})">
     <circle cx="0" cy="0" r="44" fill="{BRAND_COLOR_SATELLITE}" />
     <polygon points="{g['sat_star_pts']}" fill="{BRAND_COLOR_SATELLITE_GLINT}" />
@@ -532,14 +556,14 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
 # 3. Parametric Flat 2D Banner Compiler (banner_youtube.svg & banner_facebook.svg)
 # ---------------------------------------------------------------------------
 
-def _brand_compass_emblem_markup(
+def _brand_sovereign_emblem_markup(
     cx: float,
     cy: float,
     scale: float,
     *,
     suffix: str,
 ) -> tuple[str, str, tuple[float, float, float, float]]:
-    """Render the unified pure 2D flat Compass-Diamond & Twin Farqad Stars emblem in native coordinates.
+    """Render the unified pure 2D flat Sovereign Astrolabe & Twin Farqad Stars emblem in native coordinates.
 
     Returns ``(mask_defs_xml, emblem_group_xml, (x0, y0, x1, y1))`` with zero gradients and zero glows.
     """
@@ -555,36 +579,36 @@ def _brand_compass_emblem_markup(
     ry = round(ry_raw * scale, 2)
     lx, ly = _brand_orbit_point(ocx, ocy, rx_raw, ry_raw, rot_deg, 180.0)
     rx_pt, ry_pt = _brand_orbit_point(ocx, ocy, rx_raw, ry_raw, rot_deg, 0.0)
-    cs_x, cs_y = _brand_orbit_point(ocx, ocy, rx_raw, ry_raw, rot_deg, 12.0)
-    ce_x, ce_y = _brand_orbit_point(ocx, ocy, rx_raw, ry_raw, rot_deg, 172.0)
+    cs_x, cs_y = _brand_orbit_point(ocx, ocy, rx_raw, ry_raw, rot_deg, 4.0)
+    ce_x, ce_y = _brand_orbit_point(ocx, ocy, rx_raw, ry_raw, rot_deg, 176.0)
     sx_raw, sy_raw = AVATAR_ORBIT_START_X, AVATAR_ORBIT_START_Y
 
     sw_back = round(30.0 * scale, 2)
     sw_front = round(32.0 * scale, 2)
-    sw_cut = round(56.0 * scale, 2)
+    sw_cut = round(64.0 * scale, 2)
     sat_r = round(44.0 * scale, 2)
-    sat_cut_r = round(58.0 * scale, 2)
+    sat_cut_r = round(60.0 * scale, 2)
 
     # Exact bounding box of the scaled emblem in native banner coordinates
     bb_x0 = round(_tx(148.0), 2)
-    bb_y0 = round(_ty(180.0), 2)
+    bb_y0 = round(_ty(188.0), 2)
     bb_x1 = round(_tx(932.0), 2)
-    bb_y1 = round(_ty(900.0), 2)
+    bb_y1 = round(_ty(892.0), 2)
     bbox = (bb_x0, bb_y0, bb_x1, bb_y1)
     mask_pad = round(64.0 * scale, 2)
     mx0, my0 = round(bb_x0 - mask_pad, 2), round(bb_y0 - mask_pad, 2)
     mw, mh = round((bb_x1 - bb_x0) + 2.0 * mask_pad, 2), round((bb_y1 - bb_y0) + 2.0 * mask_pad, 2)
 
-    quads = _brand_compass_quadrants(cx, cy, scale)
-    star_outer = _polar_star_points(cx, cy, rx=218.0 * scale, ry=248.0 * scale, waist=56.0 * scale)
+    upper_blade, lower_blade = _brand_sovereign_seal_paths(cx, cy, scale)
+    star_outer = _polar_star_points(cx, cy, rx=204.0 * scale, ry=228.0 * scale, waist=44.0 * scale)
     core_diamond = _pts_str([
-        (cx, cy - 58.0 * scale),
-        (cx + 58.0 * scale, cy),
-        (cx, cy + 58.0 * scale),
-        (cx - 58.0 * scale, cy),
+        (cx, cy - 38.0 * scale),
+        (cx + 38.0 * scale, cy),
+        (cx, cy + 38.0 * scale),
+        (cx - 38.0 * scale, cy),
     ])
     sat_cx, sat_cy = _tx(sx_raw), _ty(sy_raw)
-    sat_star = _polar_star_points(sat_cx, sat_cy, rx=24.0 * scale, ry=24.0 * scale, waist=7.0 * scale)
+    sat_star = _polar_star_points(sat_cx, sat_cy, rx=23.0 * scale, ry=23.0 * scale, waist=6.5 * scale)
 
     mask_orbit_id = f"bannerOrbitKnockout{suffix}"
     mask_sat_id = f"bannerSatKnockout{suffix}"
@@ -605,21 +629,21 @@ def _brand_compass_emblem_markup(
     </mask>"""
 
     emblem_xml = f"""    <g id="bannerEmblem" data-bbox="{bb_x0:.2f},{bb_y0:.2f},{bb_x1:.2f},{bb_y1:.2f}">
-      <path
-        d="M {_tx(lx):.2f} {_ty(ly):.2f} A {rx:.2f} {ry:.2f} {rot_deg:.0f} 0 1 {_tx(rx_pt):.2f} {_ty(ry_pt):.2f}"
-        fill="none"
-        stroke="{BRAND_COLOR_ORBIT_RING}"
-        stroke-width="{sw_back:.2f}"
-        stroke-linecap="round"
-      />
+      <g mask="url(#{mask_sat_id})">
+        <path
+          d="M {_tx(lx):.2f} {_ty(ly):.2f} A {rx:.2f} {ry:.2f} {rot_deg:.0f} 0 1 {_tx(rx_pt):.2f} {_ty(ry_pt):.2f}"
+          fill="none"
+          stroke="{BRAND_COLOR_ORBIT_RING}"
+          stroke-width="{sw_back:.2f}"
+          stroke-linecap="round"
+        />
+      </g>
       <g mask="url(#{mask_orbit_id})">
-        <polygon points="{quads[0]}" fill="{BRAND_COLOR_GOLD}" />
-        <polygon points="{quads[1]}" fill="{BRAND_COLOR_GOLD}" />
-        <polygon points="{quads[2]}" fill="{BRAND_COLOR_GOLD}" />
-        <polygon points="{quads[3]}" fill="{BRAND_COLOR_GOLD}" />
+        <path d="{upper_blade}" fill="{BRAND_COLOR_GOLD}" />
+        <path d="{lower_blade}" fill="{BRAND_COLOR_GOLD}" />
       </g>
       <polygon points="{star_outer}" fill="{BRAND_COLOR_STAR_OUTER}" />
-      <polygon points="{core_diamond}" fill="{BRAND_COLOR_SATELLITE}" />
+      <polygon points="{core_diamond}" fill="{BRAND_COLOR_GOLD}" />
       <g mask="url(#{mask_sat_id})">
         <path
           d="M {_tx(rx_pt):.2f} {_ty(ry_pt):.2f} A {rx:.2f} {ry:.2f} {rot_deg:.0f} 0 1 {_tx(lx):.2f} {_ty(ly):.2f}"
@@ -659,7 +683,7 @@ def _brand_starfield_markup(width: int, height: int, band_y0: float, band_y1: fl
             sy = round(rng.uniform(band_y1 + 34.0, max(band_y1 + 48.0, height - 28.0)), 1)
         r = round(rng.uniform(1.6, 3.2), 1)
         op = round(rng.uniform(0.22, 0.48), 2)
-        col = BRAND_COLOR_SATELLITE if idx % 4 == 0 else (BRAND_COLOR_GOLD if idx % 6 == 0 else BRAND_COLOR_HERO_TEXT)
+        col = BRAND_COLOR_BORDER if idx % 4 == 0 else (BRAND_COLOR_GOLD if idx % 6 == 0 else BRAND_COLOR_HERO_TEXT)
         lines.append(f'      <circle cx="{sx}" cy="{sy}" r="{r:.1f}" fill="{col}" opacity="{op:.2f}" />')
     lines.append("    </g>")
     return "\n".join(lines)
@@ -681,15 +705,15 @@ def _brand_banner_tv_architecture_markup(cfg: dict[str, Any]) -> str:
         lines.append(f'    <polygon id="tvPlaneTopLeft" points="{tl_pts}" fill="{BRAND_COLOR_WALL_BG}" />')
         lines.append(f'    <polygon id="tvPlaneBotRight" points="{br_pts}" fill="{BRAND_COLOR_WALL_BG}" />')
         lines.append(f'    <polyline points="{plane_w:.1f},0.0 {plane_w - diag:.1f},{plane_h:.1f} 0.0,{plane_h:.1f}" fill="none" stroke="{BRAND_COLOR_GOLD}" stroke-width="2" opacity="0.45" />')
-        lines.append(f'    <polyline points="{w - plane_w:.1f},{h:.1f} {w - plane_w + diag:.1f},{h - plane_h:.1f} {w:.1f},{h - plane_h:.1f}" fill="none" stroke="{BRAND_COLOR_SATELLITE}" stroke-width="2" opacity="0.45" />')
+        lines.append(f'    <polyline points="{w - plane_w:.1f},{h:.1f} {w - plane_w + diag:.1f},{h - plane_h:.1f} {w:.1f},{h - plane_h:.1f}" fill="none" stroke="{BRAND_COLOR_BORDER}" stroke-width="2" opacity="0.45" />')
 
     # Crisp flat 2D architectural registration brackets inside the 10% TV safe frame
     if by0 >= 200.0:
         m_x, m_y, arm = 256.0, 144.0, 44.0
         for bx, by, sx, sy, col in (
             (m_x, m_y, 1.0, 1.0, BRAND_COLOR_GOLD),
-            (w - m_x, m_y, -1.0, 1.0, BRAND_COLOR_SATELLITE),
-            (m_x, h - m_y, 1.0, -1.0, BRAND_COLOR_SATELLITE),
+            (w - m_x, m_y, -1.0, 1.0, BRAND_COLOR_BORDER),
+            (m_x, h - m_y, 1.0, -1.0, BRAND_COLOR_BORDER),
             (w - m_x, h - m_y, -1.0, -1.0, BRAND_COLOR_GOLD),
         ):
             lines.append(
@@ -697,12 +721,12 @@ def _brand_banner_tv_architecture_markup(cfg: dict[str, Any]) -> str:
                 f'fill="none" stroke="{col}" stroke-width="3" opacity="0.55" />'
             )
 
-        # Flat 2D data-bus telemetry traces in TV upper and lower zones
+        # Flat 2D data-bus telemetry traces in TV upper and lower zones (strict canonical Indigo-Bridge & Gold)
         for idx, frac in enumerate((0.30, 0.62, 0.82)):
             ty = round(by0 * frac, 1)
             by = round(by1 + (h - by1) * (1.0 - frac), 1)
             span = round(w * (0.20 + idx * 0.09), 1)
-            col = BRAND_COLOR_SATELLITE if idx % 2 == 0 else BRAND_COLOR_GOLD
+            col = BRAND_COLOR_BORDER if idx % 2 == 0 else BRAND_COLOR_GOLD
             op = 0.34 if idx == 0 else 0.24
             lines.append(f'    <path d="M 0 {ty} H {span} L {span + 28:.1f} {ty + 28:.1f} H {span + 140:.1f}" fill="none" stroke="{col}" stroke-width="2" opacity="{op:.2f}" />')
             lines.append(f'    <rect x="{span + 136:.1f}" y="{ty + 24:.1f}" width="8" height="8" fill="{col}" opacity="{op + 0.22:.2f}" />')
@@ -732,51 +756,50 @@ def _brand_banner_desktop_wings_markup(cfg: dict[str, Any]) -> str:
     esc = float(cfg["emblem_scale"])
     lines = ['  <!-- 1C. DESKTOP / TABLET WINGS & FLAT 2D COMPASS RETICLE (Zero Gradients) -->', '  <g id="desktopWings">']
 
-    # Subtle flat 2D geometric compass reticle framing the emblem inside the safe zone (zero radial glow)
-    ret_r = round(392.0 * esc, 1)
-    ret_pts = _pts_str([(ecx, ecy - ret_r), (ecx + ret_r, ecy), (ecx, ecy + ret_r), (ecx - ret_r, ecy)])
-    lines.append(f'    <polygon points="{ret_pts}" fill="none" stroke="{BRAND_COLOR_SURFACE}" stroke-width="3" />')
-    lines.append(f'    <circle cx="{ecx:.1f}" cy="{ecy:.1f}" r="{ret_r * 0.92:.1f}" fill="none" stroke="{BRAND_COLOR_SURFACE}" stroke-width="2" />')
+    # Subtle flat 2D concentric architectural astrolabe rings framing the emblem (zero radial glow)
+    ret_r = round(396.0 * esc, 1)
+    lines.append(f'    <circle cx="{ecx:.1f}" cy="{ecy:.1f}" r="{ret_r:.1f}" fill="none" stroke="{BRAND_COLOR_SURFACE}" stroke-width="3" />')
+    lines.append(f'    <circle cx="{ecx:.1f}" cy="{ecy:.1f}" r="{ret_r * 0.88:.1f}" fill="none" stroke="{BRAND_COLOR_SURFACE_HI}" stroke-width="1.5" opacity="0.7" />')
 
-    # Left Wing: Solid flat 2D analytical data bars & precision telemetry rules
+    # Left Wing: Solid flat 2D analytical data bars & precision telemetry rules (strict Indigo + Gold + Bridge)
     if left_limit >= 140.0:
         bar_heights = (54.0, 92.0, 68.0, 128.0, 98.0, 152.0, 112.0)
         bar_w = max(14.0, min(24.0, (left_limit - 76.0) / (len(bar_heights) * 2.05)))
         gap = bar_w * 0.90
         base_y = by0 + bh - 52.0
         start_x = 34.0
-        lines.append(f'    <line x1="24.0" y1="{base_y:.1f}" x2="{left_limit - 18.0:.1f}" y2="{base_y:.1f}" stroke="{BRAND_COLOR_SURFACE}" stroke-width="2" />')
+        lines.append(f'    <line x1="24.0" y1="{base_y:.1f}" x2="{left_limit - 18.0:.1f}" y2="{base_y:.1f}" stroke="{BRAND_COLOR_SURFACE_HI}" stroke-width="2" />')
         for idx, bar_h in enumerate(bar_heights):
             bx = start_x + idx * (bar_w + gap)
             if bx + bar_w > left_limit - 24.0:
                 break
-            col = BRAND_COLOR_GOLD if idx in (3, 5) else (BRAND_COLOR_SATELLITE if idx % 2 == 1 else BRAND_COLOR_SURFACE)
-            op = 0.42 if col != BRAND_COLOR_SURFACE else 0.95
+            col = BRAND_COLOR_GOLD if idx in (3, 5) else (BRAND_COLOR_BORDER if idx % 2 == 1 else BRAND_COLOR_SURFACE_HI)
+            op = 0.44 if col == BRAND_COLOR_GOLD else (0.32 if col == BRAND_COLOR_BORDER else 0.85)
             lines.append(f'    <rect x="{bx:.1f}" y="{base_y - bar_h:.1f}" width="{bar_w:.1f}" height="{bar_h:.1f}" fill="{col}" opacity="{op:.2f}" />')
-            lines.append(f'    <rect x="{bx:.1f}" y="{base_y - bar_h - 10.0:.1f}" width="{bar_w:.1f}" height="4" fill="{BRAND_COLOR_GOLD if idx % 2 == 0 else BRAND_COLOR_SATELLITE}" opacity="0.65" />')
+            lines.append(f'    <rect x="{bx:.1f}" y="{base_y - bar_h - 10.0:.1f}" width="{bar_w:.1f}" height="4" fill="{BRAND_COLOR_GOLD if idx % 2 == 0 else BRAND_COLOR_BORDER}" opacity="0.70" />')
         for idx, dy in enumerate((-124.0, -64.0, 12.0, 86.0)):
             ty = round(mid_y + dy, 1)
             tx = round(left_limit - 22.0 - (idx % 2) * 54.0, 1)
-            col = BRAND_COLOR_SATELLITE if idx % 2 == 0 else BRAND_COLOR_GOLD
+            col = BRAND_COLOR_BORDER if idx % 2 == 0 else BRAND_COLOR_GOLD
             lines.append(f'    <line x1="0" y1="{ty}" x2="{tx}" y2="{ty}" stroke="{col}" stroke-width="2" opacity="0.28" />')
             lines.append(f'    <rect x="{tx - 4.0:.1f}" y="{ty - 4.0:.1f}" width="8" height="8" fill="{col}" opacity="0.58" />')
 
-    # Right Wing: Flat 2D geometric compass arcs & precision axis traces strictly inside the band
+    # Right Wing: Flat 2D geometric astrolabe arcs & precision axis traces strictly inside the band
     wing_w = w - right_start
     if wing_w >= 140.0:
         max_arc_r = min(wing_w * 0.88, bh * 0.44)
         for idx, frac in enumerate((0.52, 0.76, 1.0)):
             r_arc = max_arc_r * frac
-            col = BRAND_COLOR_GOLD if idx == 1 else BRAND_COLOR_SATELLITE
+            col = BRAND_COLOR_GOLD if idx == 1 else BRAND_COLOR_BORDER
             lines.append(
                 f'    <path d="M {w:.1f} {mid_y - r_arc:.1f} '
                 f'A {r_arc:.1f} {r_arc:.1f} 0 0 0 {w:.1f} {mid_y + r_arc:.1f}" '
-                f'fill="none" stroke="{col}" stroke-width="2.2" opacity="{0.34 - idx * 0.06:.2f}" />'
+                f'fill="none" stroke="{col}" stroke-width="2.2" opacity="{0.36 - idx * 0.06:.2f}" />'
             )
         for idx, dy in enumerate((-116.0, -40.0, 40.0, 116.0)):
             ty = round(mid_y + dy, 1)
             x0 = round(right_start + 32.0 + (idx % 2) * 46.0, 1)
-            col = BRAND_COLOR_GOLD if idx in (1, 2) else BRAND_COLOR_SATELLITE
+            col = BRAND_COLOR_GOLD if idx in (1, 2) else BRAND_COLOR_BORDER
             lines.append(f'    <path d="M {w:.1f} {ty} H {x0 + 24.0:.1f} L {x0:.1f} {ty - 14.0:.1f}" fill="none" stroke="{col}" stroke-width="2" opacity="0.32" />')
             lines.append(f'    <rect x="{x0 - 4.0:.1f}" y="{ty - 18.0:.1f}" width="8" height="8" fill="{col}" opacity="0.58" />')
 
@@ -893,7 +916,7 @@ def _brand_render_editorial_pillars_group(cfg: dict[str, Any]) -> str:
             sep_h = max(24.0, (bb[3] - bb[1]) * 0.62)
             pillar_nodes.append(
                 f'      <rect x="{sep_x - 1.5:.2f}" y="{cy - sep_h / 2.0:.2f}" '
-                f'width="3" height="{sep_h:.2f}" fill="{BRAND_COLOR_SATELLITE}" />'
+                f'width="3" height="{sep_h:.2f}" fill="{BRAND_COLOR_BORDER}" />'
             )
             cursor_right = bb[0] - sep_gap
 
@@ -949,7 +972,7 @@ def brand_compile_banner_svg(platform: str) -> str:
     cfg = _brand_banner_platform_spec(platform)
     width, height = cfg["width"], cfg["height"]
     band_y, band_h = cfg["band_y"], cfg["band_h"]
-    emblem_defs_xml, emblem_group_xml, _ = _brand_compass_emblem_markup(
+    emblem_defs_xml, emblem_group_xml, _ = _brand_sovereign_emblem_markup(
         cfg["emblem_cx"], cfg["emblem_cy"], cfg["emblem_scale"], suffix=cfg["suffix"],
     )
     parts = _brand_banner_typography_and_stars(cfg)
@@ -992,21 +1015,21 @@ def brand_compile_banner_svg(platform: str) -> str:
 
   <!-- 2. GUIDING 4-POINT POLAR STARS ("الفرقدان") INSIDE SAFE ZONE -->
   <g id="guidingStars">
-    <line x1="{parts['sm_x']:.1f}" y1="{parts['sm_y']:.1f}" x2="{parts['sc_x']:.1f}" y2="{parts['sc_y']:.1f}" stroke="{BRAND_COLOR_SATELLITE}" stroke-width="2" opacity="0.45" />
+    <line x1="{parts['sm_x']:.1f}" y1="{parts['sm_y']:.1f}" x2="{parts['sc_x']:.1f}" y2="{parts['sc_y']:.1f}" stroke="{BRAND_COLOR_BORDER}" stroke-width="2" opacity="0.48" />
     <g id="starMain" data-bbox="{parts['sm_bbox']}">
-      <polygon points="{parts['star_main_outer']}" fill="{BRAND_COLOR_HERO_TEXT}" />
-      <polygon points="{parts['star_main_core']}" fill="{BRAND_COLOR_SATELLITE}" />
+      <polygon points="{parts['star_main_outer']}" fill="{BRAND_COLOR_STAR_OUTER}" />
+      <polygon points="{parts['star_main_core']}" fill="{BRAND_COLOR_GOLD}" />
     </g>
     <g id="starCompanion" data-bbox="{parts['sc_bbox']}">
-      <polygon points="{parts['star_comp_outer']}" fill="{BRAND_COLOR_SATELLITE}" />
-      <polygon points="{parts['star_comp_core']}" fill="{BRAND_COLOR_HERO_TEXT}" />
+      <polygon points="{parts['star_comp_outer']}" fill="{BRAND_COLOR_GOLD_LIGHT}" />
+      <polygon points="{parts['star_comp_core']}" fill="{BRAND_COLOR_STAR_OUTER}" />
     </g>
   </g>
 
-  <!-- 3. BOXLESS RTL HERO COMPOSITION (Compass-Diamond Emblem RIGHT, Gold Divider, Editorial Stack LEFT) -->
+  <!-- 3. BOXLESS RTL HERO COMPOSITION (Sovereign Astrolabe Emblem RIGHT, Gold Divider, Editorial Stack LEFT) -->
   <g id="bannerHero">
 {emblem_group_xml}
-    <polygon points="{div_top_diamond}" fill="{BRAND_COLOR_SATELLITE}" />
+    <polygon points="{div_top_diamond}" fill="{BRAND_COLOR_BORDER}" />
     <rect
       id="rtlDivider"
       x="{div_x - 2.0:.1f}"
@@ -1015,7 +1038,7 @@ def brand_compile_banner_svg(platform: str) -> str:
       height="{div_y1 - div_y0:.1f}"
       fill="{BRAND_COLOR_GOLD}"
     />
-    <polygon points="{div_bot_diamond}" fill="{BRAND_COLOR_SATELLITE}" />
+    <polygon points="{div_bot_diamond}" fill="{BRAND_COLOR_BORDER}" />
   </g>
 
   <!-- 4. OUTLINED ARABIC EDITORIAL TYPOGRAPHY (Self-Contained HarfBuzz Vector Paths) -->
@@ -1191,6 +1214,9 @@ def brand_audit_svg_hygiene(svg_path: Path) -> dict[str, Any]:
     for banned_legacy in ("ziggurat", "goldEmblemGlow", "goldGlowLayer", "goldBannerGlow", "indigoAtmosphereGlow", "wingAccentGlow"):
         if banned_legacy.lower() in raw.lower():
             violations.append(f"Forbidden legacy Ziggurat/glow token found: {banned_legacy}")
+    for banned_hex in BRAND_FORBIDDEN_OFFBRAND_HEXES:
+        if banned_hex.lower() in raw.lower():
+            violations.append(f"Forbidden off-brand hex color found (must use strict Primary+Secondary+Bridge palette): {banned_hex}")
 
     # 5. Avatar-specific hygiene: no #avatarPerimeterRing band, pure alpha on logo_nobg
     if svg_path.name == "logo_final.svg":

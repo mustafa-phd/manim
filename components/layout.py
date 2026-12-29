@@ -60,17 +60,17 @@ _LOGO_RENDER_SIZE = 1440
 _MTIME_TOLERANCE_SEC = 2.0
 DEFAULT_SUBPROCESS_TIMEOUT = 30
 
-# Exact orbital geometry of the blue companion Farqad beacon in assets/brand/logo_nobg.svg
-# (viewBox 0 0 1080 1080, ascending ellipse centered at (540, 540), rx=408, ry=136, tilted -24°).
+# Exact orbital geometry of the Champagne Gold companion Farqad beacon in assets/brand/logo_nobg.svg
+# (viewBox 0 0 1080 1080, ascending ellipse centered at (540, 540), rx=412, ry=118, tilted -26°).
 _LOGO_SVG_VIEWBOX = 1080.0
 _LOGO_SAT_VIEWBOX = 200.0
 _LOGO_SAT_RENDER_SIZE = 256
 _LOGO_ORBIT_CX = 540.0
 _LOGO_ORBIT_CY = 540.0
-_LOGO_ORBIT_RX = 408.0
-_LOGO_ORBIT_RY = 136.0
-_LOGO_ORBIT_ROT_RAD = math.radians(-24.0)
-_LOGO_ORBIT_START_THETA_RAD = math.radians(38.0)
+_LOGO_ORBIT_RX = 412.0
+_LOGO_ORBIT_RY = 118.0
+_LOGO_ORBIT_ROT_RAD = math.radians(-26.0)
+_LOGO_ORBIT_START_THETA_RAD = math.radians(30.0)
 _COS_ROT = math.cos(_LOGO_ORBIT_ROT_RAD)
 _SIN_ROT = math.sin(_LOGO_ORBIT_ROT_RAD)
 _LOGO_ORBIT_START_X = round(
