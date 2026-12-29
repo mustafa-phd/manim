@@ -3309,7 +3309,7 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
 
 
 _FORBIDDEN_ARABIC_COMMERCIS_RE = re.compile(r"(?<!وو)كوميرسيس|(?<!وو)كومرسيس|(?<!وو)كوميرس\b")
-_FORBIDDEN_ARABIC_IRAQPASS_RE = re.compile(r"عراق\s*باس|إيراك\s*باس|ايراك\s*باس")
+_FORBIDDEN_ENGLISH_IRAQPASS_RE = re.compile(r"\bIraq\s*Pass\b", re.IGNORECASE)
 _FORBIDDEN_ARABIC_IRAQPASS_TYPO_RE = re.compile(r"إيراك\s*باس|ايراك\s*باس|عراقباس")
 
 
@@ -3319,7 +3319,7 @@ def _scan_editorial_and_bidi_text(
     *,
     line_no=None,
     editorial_rules=None,
-    forbid_arabic_iraqpass=True,
+    forbid_english_iraqpass=False,
 ):
     """Scan a single text snippet via unified qc_core editorial policy plus BiDi, date, brand, and numeric-unit rules."""
     loc = f"{rel_label}:{line_no}" if line_no is not None else rel_label
@@ -3327,11 +3327,10 @@ def _scan_editorial_and_bidi_text(
     no_urls = _URL_STRIP_RE.sub("", text)
     if _FORBIDDEN_ARABIC_COMMERCIS_RE.search(no_urls):
         hits.append(f"{loc}: Arabic Commercis transliteration forbidden (must remain English 'Commercis')")
-    if forbid_arabic_iraqpass:
-        if _FORBIDDEN_ARABIC_IRAQPASS_RE.search(no_urls):
-            hits.append(f"{loc}: Arabic IraqPass transliteration forbidden (must remain English 'IraqPass')")
-    elif _FORBIDDEN_ARABIC_IRAQPASS_TYPO_RE.search(no_urls):
-        hits.append(f"{loc}: Arabic IraqPass transliteration forbidden (must remain English 'IraqPass')")
+    if forbid_english_iraqpass and _FORBIDDEN_ENGLISH_IRAQPASS_RE.search(no_urls):
+        hits.append(f"{loc}: English 'IraqPass' forbidden on screen (must be Arabic 'عراق باس')")
+    if _FORBIDDEN_ARABIC_IRAQPASS_TYPO_RE.search(no_urls):
+        hits.append(f"{loc}: misspelled Arabic IraqPass form forbidden (must be 'عراق باس')")
     if _has_unbalanced_bidi(text):
         hits.append(f"{loc}: unbalanced BiDi isolate/override control characters")
     if _INVERTED_PCT_RANGE_RE.search(text):
@@ -3446,15 +3445,14 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
 
     Enforces:
       - Unified qc_core editorial policy (no Persian letters, no legacy ministry name, no doom/clickbait
-        including English 'on the line', no غوغل, no Arabic WooCommerce, Commercis, or IraqPass transliterations,
-        and no joined Arabic-Latin brand tokens).
+        including English 'on the line', no غوغل, no Arabic WooCommerce/Commercis transliterations,
+        Arabic 'عراق باس' on screen instead of English 'IraqPass', and no joined Arabic-Latin brand tokens).
       - Zero unbalanced BiDi marks, reversed un-isolated Arabic dates, or broken numeric units.
     """
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
     plugin = load_episode_plugin(ep_dir.name, repo_root=root, required=False)
     editorial_rules = plugin.editorial_rules if plugin is not None else None
-    has_locked_spoken_iraqpass = _episode_locks_spoken_iraqpass_ar(ep_dir)
     violations = []
     checked_files = []
 
@@ -3510,8 +3508,8 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                     for sub in ast.walk(stmt.value):
                         if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
                             indic_exempt_ids.add(id(sub))
-        forbid_iraqpass_py = not (
-            has_locked_spoken_iraqpass and py_path.name in _LEGACY_SPOKEN_IRAQPASS_CHAPTER_FILES
+        forbid_en_iraqpass_py = py_path.parent.name == "chapters" and (
+            py_path.name.startswith("shots") or py_path.name == "_helpers.py"
         )
         for node in ast.walk(tree):
             if (
@@ -3525,7 +3523,7 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                     node.value,
                     line_no=node.lineno,
                     editorial_rules=editorial_rules,
-                    forbid_arabic_iraqpass=forbid_iraqpass_py,
+                    forbid_english_iraqpass=forbid_en_iraqpass_py,
                 )
                 if id(node) in indic_exempt_ids:
                     node_hits = [h for h in node_hits if "Eastern Arabic-Indic digits" not in h]
@@ -3559,6 +3557,7 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
         checked_files.append(rel)
         raw = path.read_text(encoding="utf-8")
         path_rules = None if path.name == "episode.json" else editorial_rules
+        forbid_en_iraqpass_txt = path.name.startswith("captions.ar.") or path.name.startswith("script") and path.suffix == ".txt"
         for idx, line in enumerate(raw.splitlines(), 1):
             violations.extend(
                 _scan_editorial_and_bidi_text(
@@ -3566,7 +3565,7 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                     line,
                     line_no=idx,
                     editorial_rules=path_rules,
-                    forbid_arabic_iraqpass=not has_locked_spoken_iraqpass,
+                    forbid_english_iraqpass=forbid_en_iraqpass_txt,
                 )
             )
 
@@ -6181,19 +6180,32 @@ _ADVISORY_COMPONENT_FILES = frozenset({"arabic.py", "layout.py", "plates.py", "r
 
 
 def _freshness_index_chapter_tree(tree: ast.AST) -> dict:
-    """Index a chapter AST into `{ClassName: ast.ClassDef}` and module-level statements with lazy dump caches."""
+    """Index a chapter AST into `{ClassName: ast.ClassDef}`, module-level functions, and other statements."""
     class_nodes: dict[str, ast.ClassDef] = {}
+    func_nodes: dict[str, ast.AST] = {}
+    func_refs: dict[str, set[str]] = {}
     mod_nodes: list[ast.stmt] = []
     for stmt in getattr(tree, "body", ()):
         if isinstance(stmt, ast.ClassDef):
             class_nodes[stmt.name] = stmt
+        elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            func_nodes[stmt.name] = stmt
+            func_refs[stmt.name] = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
         elif not isinstance(stmt, (ast.Import, ast.ImportFrom)):
             mod_nodes.append(stmt)
-    return {"class_nodes": class_nodes, "mod_nodes": mod_nodes, "class_dumps": {}, "mod_dump": None}
+    return {
+        "class_nodes": class_nodes,
+        "func_nodes": func_nodes,
+        "func_refs": func_refs,
+        "mod_nodes": mod_nodes,
+        "class_dumps": {},
+        "func_dumps": {},
+        "mod_dump": None,
+    }
 
 
 def _freshness_lazy_class_and_mod_dump(entry: dict, shot_name: str) -> tuple[str, str] | None:
-    """Lazily compute and cache `ast.dump` for `shot_name` and module-level statements only when queried."""
+    """Lazily compute and cache `ast.dump` for `shot_name`, its referenced helper functions, and module-level statements."""
     cls_node = entry["class_nodes"].get(shot_name)
     if cls_node is None:
         return None
@@ -6202,7 +6214,25 @@ def _freshness_lazy_class_and_mod_dump(entry: dict, shot_name: str) -> tuple[str
         cls_dumps[shot_name] = ast.dump(cls_node, include_attributes=False)
     if entry["mod_dump"] is None:
         entry["mod_dump"] = "\n".join(ast.dump(n, include_attributes=False) for n in entry["mod_nodes"])
-    return cls_dumps[shot_name], entry["mod_dump"]
+    # Include only module-level helper functions transitively referenced by `shot_name`
+    func_nodes = entry["func_nodes"]
+    func_refs = entry["func_refs"]
+    func_dumps = entry["func_dumps"]
+    used_funcs: set[str] = set()
+    frontier = {n.id for n in ast.walk(cls_node) if isinstance(n, ast.Name)} & set(func_nodes)
+    while frontier:
+        fn = frontier.pop()
+        if fn in used_funcs:
+            continue
+        used_funcs.add(fn)
+        frontier.update((func_refs.get(fn, set()) & set(func_nodes)) - used_funcs)
+    used_func_parts: list[str] = []
+    for fn in sorted(used_funcs):
+        if fn not in func_dumps:
+            func_dumps[fn] = ast.dump(func_nodes[fn], include_attributes=False)
+        used_func_parts.append(f"{fn}={func_dumps[fn]}")
+    combined_mod = entry["mod_dump"] + ("\n" + "\n".join(used_func_parts) if used_func_parts else "")
+    return cls_dumps[shot_name], combined_mod
 
 
 def _freshness_split_chapter_ast(src_text: str) -> dict | None:
@@ -6272,6 +6302,154 @@ def _freshness_shot_class_unchanged(
     cur_pair = _freshness_lazy_class_and_mod_dump(cur_parsed, shot_name)
     hist_pair = _freshness_lazy_class_and_mod_dump(hist_parsed, shot_name)
     return cur_pair is not None and hist_pair is not None and cur_pair == hist_pair
+
+
+def _freshness_index_helper_module(tree: ast.AST) -> dict:
+    """Index a helper module AST into `{func_name: ast.dump}` and non-function module-level dump."""
+    func_dumps: dict[str, str] = {}
+    other_nodes: list[ast.stmt] = []
+    for stmt in getattr(tree, "body", ()):
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            func_dumps[stmt.name] = ast.dump(stmt, include_attributes=False)
+        else:
+            other_nodes.append(stmt)
+    return {
+        "func_dumps": func_dumps,
+        "other_dump": "\n".join(ast.dump(n, include_attributes=False) for n in other_nodes),
+    }
+
+
+def _freshness_helper_dep_unused_by_shot(
+    dep_rel: str,
+    own_rel: str | None,
+    own_path: Path | None,
+    clip_rel: str,
+    shot_name: str,
+    *,
+    root: Path,
+    use_git: bool,
+    dirty_paths: set[str],
+    clip_sha_cache: dict[str, str | None],
+    cur_ast_cache: dict[str, dict | None],
+    hist_ast_cache: dict[tuple[str, str], dict | None],
+) -> bool:
+    """Return True if `dep_rel` (`chapters/_helpers.py`) only changed functions unused by `shot_name`."""
+    if not use_git or clip_rel in dirty_paths or own_rel is None or own_path is None:
+        return False
+    if not dep_rel.endswith("/chapters/_helpers.py"):
+        return False
+    if clip_rel not in clip_sha_cache:
+        try:
+            proc = _common_run_subprocess(
+                ["git", "log", "-n", "1", "--format=%H", "--", clip_rel],
+                cwd=str(root),
+                check=False,
+                timeout=10.0,
+            )
+            clip_sha_cache[clip_rel] = (
+                proc.stdout.strip() if proc.returncode == 0 and proc.stdout.strip() else None
+            )
+        except Exception:
+            clip_sha_cache[clip_rel] = None
+    clip_sha = clip_sha_cache[clip_rel]
+    if not clip_sha:
+        return False
+
+    cur_key = f"helper::{dep_rel}"
+    if cur_key not in cur_ast_cache:
+        try:
+            cur_ast_cache[cur_key] = _freshness_index_helper_module(
+                _parse_ast_cached(root / dep_rel, filename=dep_rel)
+            )
+        except (OSError, SyntaxError):
+            cur_ast_cache[cur_key] = None
+    cur_helper = cur_ast_cache[cur_key]
+    if cur_helper is None:
+        return False
+
+    hkey = (clip_sha, cur_key)
+    if hkey not in hist_ast_cache:
+        try:
+            proc = _common_run_subprocess(
+                ["git", "show", f"{clip_sha}:{dep_rel}"],
+                cwd=str(root),
+                check=False,
+                timeout=10.0,
+            )
+            hist_ast_cache[hkey] = (
+                _freshness_index_helper_module(ast.parse(proc.stdout))
+                if proc.returncode == 0
+                else None
+            )
+        except Exception:
+            hist_ast_cache[hkey] = None
+    hist_helper = hist_ast_cache[hkey]
+    if hist_helper is None:
+        return False
+    if cur_helper["other_dump"] != hist_helper["other_dump"]:
+        return False
+
+    all_fn_names = set(cur_helper["func_dumps"]) | set(hist_helper["func_dumps"])
+    changed_fns = {
+        fn for fn in all_fn_names if cur_helper["func_dumps"].get(fn) != hist_helper["func_dumps"].get(fn)
+    }
+    if not changed_fns:
+        return True
+
+    ch_refs_key = f"ch_refs::{own_rel}"
+    if ch_refs_key not in cur_ast_cache:
+        try:
+            ch_tree = _parse_ast_cached(own_path, filename=own_rel)
+            alias_map: dict[str, set[str]] = {}
+            class_names: dict[str, set[str]] = {}
+            mod_helper_names: dict[str, set[str]] = {}
+            for stmt in getattr(ch_tree, "body", ()):
+                if isinstance(stmt, ast.ImportFrom) and stmt.module and stmt.module.endswith("_helpers"):
+                    for alias in stmt.names:
+                        if alias.name == "*":
+                            alias_map["*"] = {"*"}
+                        else:
+                            local = alias.asname or alias.name
+                            alias_map.setdefault(alias.name, set()).add(local)
+                elif isinstance(stmt, ast.ClassDef):
+                    class_names[stmt.name] = {
+                        n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)
+                    }
+                elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    mod_helper_names[stmt.name] = {
+                        n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)
+                    }
+            cur_ast_cache[ch_refs_key] = {
+                "alias_map": alias_map,
+                "class_names": class_names,
+                "mod_helper_names": mod_helper_names,
+            }
+        except (OSError, SyntaxError):
+            cur_ast_cache[ch_refs_key] = None
+    ch_refs = cur_ast_cache[ch_refs_key]
+    if ch_refs is None:
+        return False
+    alias_map = ch_refs["alias_map"]
+    if "*" in alias_map:
+        return False
+    local_changed: set[str] = set()
+    for fn in changed_fns:
+        local_changed.update(alias_map.get(fn, ()))
+    if not local_changed:
+        return True
+    # Expand to any chapter-level helper function that calls a changed _helpers function
+    tainted = set(local_changed)
+    changed_flag = True
+    while changed_flag:
+        changed_flag = False
+        for hname, hrefs in ch_refs["mod_helper_names"].items():
+            if hname not in tainted and (hrefs & tainted):
+                tainted.add(hname)
+                changed_flag = True
+    shot_refs = ch_refs["class_names"].get(shot_name)
+    if shot_refs is None:
+        return False
+    return not bool(shot_refs & tainted)
 
 
 def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: list[Path], rel_posix):
@@ -6466,6 +6644,22 @@ def _freshness_evaluate_single_clip(
     for dep_rel, dep_ts, dep_git in strict_deps_ts:
         delta = dep_ts - clip_ts
         if delta > slack:
+            own_rel_for_dep = owning[0] if owning is not None else None
+            own_path_for_dep = deps["chapter_map"].get(ch_key) if ch_key is not None else None
+            if _freshness_helper_dep_unused_by_shot(
+                dep_rel,
+                own_rel_for_dep,
+                own_path_for_dep,
+                rel_posix(png),
+                shot_name,
+                root=root,
+                use_git=deps["use_git"],
+                dirty_paths=deps["dirty_paths"],
+                clip_sha_cache=clip_sha_cache,
+                cur_ast_cache=cur_ast_cache,
+                hist_ast_cache=hist_ast_cache,
+            ):
+                continue
             kind = "git commit" if dep_git else "mtime"
             reasons.append(f"{dep_rel} {kind} is newer than {png.name} by {int(delta)}s")
 

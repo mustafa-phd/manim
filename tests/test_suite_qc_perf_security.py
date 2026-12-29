@@ -3972,23 +3972,32 @@ def test_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
     live_ast = qc_local.audit_static_scene_and_rtl_ast(repo_root=REPO_ROOT)
     assert live_ast["ok"] is True and live_ast["violations"] == [], live_ast["violations"]
 
-    # 3. audit_episode_editorial_and_bidi_hygiene: rejects Arabic IraqPass (عراق باس) and Commercis (كوميرس)
-    #    across chapters, scripts, and captions
+    # 3. audit_episode_editorial_and_bidi_hygiene: rejects English IraqPass on screen/AR captions and Commercis (كوميرس),
+    #    while accepting canonical Arabic 'عراق باس'
     syn_ed = tmp_path / "videos" / "syn-brand"
     (syn_ed / "chapters").mkdir(parents=True)
     (syn_ed / "captions").mkdir(parents=True)
     (syn_ed / "chapters" / "shots01_brand.py").write_text(
-        'class S01Brand(ShotScene):\n    A = "تطبيق عراق باس وشركة كوميرس البريطانية"\n',
+        'class S01Brand(ShotScene):\n    A = "تطبيق IraqPass وشركة كوميرس البريطانية"\n',
         encoding="utf-8",
     )
-    (syn_ed / "script.txt").write_text("إطلاق تطبيق عراق باس ومذكرة كوميرسيس\n", encoding="utf-8")
-    (syn_ed / "captions" / "captions.ar.srt").write_text("1\n00:00:00,000 --> 00:00:02,000\nعراق باس مع كوميرس\n", encoding="utf-8")
+    (syn_ed / "script.txt").write_text("إطلاق تطبيق IraqPass ومذكرة كوميرسيس\n", encoding="utf-8")
+    (syn_ed / "captions" / "captions.ar.srt").write_text("1\n00:00:00,000 --> 00:00:02,000\nIraqPass مع كوميرس\n", encoding="utf-8")
     bad_brand = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ed, repo_root=tmp_path)
     assert bad_brand["ok"] is False
     jb = "\n".join(bad_brand["violations"])
-    assert "Arabic IraqPass transliteration forbidden" in jb
+    assert "English 'IraqPass' forbidden on screen" in jb
     assert "Arabic Commercis transliteration forbidden" in jb
     assert "shots01_brand.py" in jb and "script.txt" in jb and "captions.ar.srt" in jb
+
+    syn_ok = tmp_path / "videos" / "syn-brand-ok"
+    (syn_ok / "chapters").mkdir(parents=True)
+    (syn_ok / "chapters" / "shots01_ok.py").write_text(
+        'class S01Ok(ShotScene):\n    A = "تطبيق عراق باس"\n',
+        encoding="utf-8",
+    )
+    ok_brand = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ok, repo_root=tmp_path)
+    assert ok_brand["ok"] is True and ok_brand["violations"] == [], ok_brand["violations"]
 
     live_ed = qc_local.audit_episode_editorial_and_bidi_hygiene(repo_root=REPO_ROOT)
     assert live_ed["ok"] is True and live_ed["violations"] == [], live_ed["violations"]

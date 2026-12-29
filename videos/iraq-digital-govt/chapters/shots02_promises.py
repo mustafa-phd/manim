@@ -35,7 +35,6 @@ from manim import (
     Line,
     Prism,
     Rectangle,
-    Rotate,
     RoundedRectangle,
     ShowPassingFlash,
     VGroup,
@@ -71,7 +70,6 @@ from components.layout import (
 from components.shot_helpers import (
     attach_fg_float,
     attach_fg_flow_packets,
-    attach_fg_orbit,
     attach_fg_pulse,
 )
 from components.tokens import C, EASE, text_color, ui_color
@@ -232,16 +230,11 @@ class S09IraqPass(ShotScene):
             focus=(0.50, 0.50),
         ).scale(1.65)
         grid = rtl_grid()
-        title_mob = shot_bignum("IraqPass", size=50, color=text_color(C.TEXT, C.BG))
-        rule_mob = Line(
-            ORIGIN,
-            LEFT * min(float(title_mob.width), 3.60),
-            color=ui_color(TEAL, C.BG),
-            stroke_width=4.0,
-            stroke_opacity=0.92,
+        hdr = grid.header_zone(
+            "عراق باس",
+            accent=TEAL,
+            title_size=54,
         )
-        hdr = rtl_stack(title_mob, rule_mob, buff=0.14, aligned_edge=RIGHT)
-        hdr.next_to([grid.safe_x - float(hdr.width) / 2.0, grid.safe_y_top - float(hdr.height) / 2.0, 0.0], ORIGIN, buff=0)
         phone = iraq_pass_phone(
             width=2.36,
             height=4.85,
@@ -249,6 +242,8 @@ class S09IraqPass(ShotScene):
             status_color=TEAL,
             title_text=None,
             sub_text=None,
+            emblem_text="؟",
+            show_scan_arc=False,
             show_qr=False,
             show_chip=False,
             show_bars=False,
@@ -282,10 +277,8 @@ class S09IraqPass(ShotScene):
         )
         def _s09_motion(scene):
             attach_fg_float(scene, phone, amp=0.04, freq=1.4)
-            attach_fg_orbit(scene, phone.scan_arc, rate=0.65)
             scene.play(
-                Rotate(phone.scan_arc, angle=PI),
-                Indicate(phone.bio_ring, scale_factor=1.08, color=ui_color(GOLD, C.BG)),
+                Indicate(phone.bio_ring, scale_factor=1.10, color=ui_color(GOLD, C.BG)),
                 run_time=1.3,
                 rate_func=EASE.expressive,
             )
@@ -872,7 +865,7 @@ class S13SameName(ShotScene):
 
         # RIGHT (Primary / Beginning in RTL): Boxless editorial text blocks for both apps
         notes_2026 = _editorial_context(
-            "IraqPass 2026",
+            "عراق باس 2026",
             [("تطبيق موحد", TEAL), ("بلا موعد", CORAL)],
             accent=TEAL,
             width=4.85,
@@ -896,7 +889,8 @@ class S13SameName(ShotScene):
             accent=TEAL,
             status_color=TEAL,
             badge_text="2026",
-            icon_name="fingerprint",
+            emblem_text="؟",
+            show_scan_arc=False,
             show_qr=False,
             show_chip=False,
             show_bars=True,
@@ -910,6 +904,7 @@ class S13SameName(ShotScene):
             status_color=GOLD,
             badge_text="2021",
             icon_name="file-medical-fill",
+            show_scan_arc=False,
             show_qr=False,
             show_chip=False,
             show_bars=True,
@@ -1020,7 +1015,7 @@ def _build_merge_vs_silo_diagram() -> Group:
         q_fg.flip(UP)
         q_fg.set_stroke(color="#060312", width=1.6, background=True)
         q_fg.lint_ignore = True
-        ip_cap = _entity_title("IraqPass", max_width=1.75, size=27)
+        ip_cap = _entity_title("عراق باس", max_width=1.75, size=27)
         ip_bar = Line(LEFT * 0.64, RIGHT * 0.64, color=accent_col, stroke_width=2.6, stroke_opacity=0.85)
         grp = Group(q_fg, ip_cap, ip_bar).arrange(DOWN, buff=0.14)
         grp.emblem = q_fg

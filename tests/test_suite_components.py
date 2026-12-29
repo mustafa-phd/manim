@@ -2499,13 +2499,16 @@ def test_secondary_label_weights_gauge_aperture_timeline_clearance_and_iraqpass(
     rail_y = float(tl.rail.get_center()[1])
     assert all(abs(float(n.get_center()[1]) - rail_y) >= 0.25 for n in tl.nodes)
 
-    # 5. iraq_pass_phone defaults title_text to 'IraqPass' and renders cleanly
+    # 5. iraq_pass_phone defaults title_text to Arabic 'عراق باس', emblem_text to '؟', show_scan_arc=False
     ep_dir = str(Path(__file__).resolve().parents[1] / "videos" / "iraq-digital-govt")
     if ep_dir not in sys.path:
         sys.path.insert(0, ep_dir)
     from chapters._helpers import iraq_pass_phone
 
-    assert inspect.signature(iraq_pass_phone).parameters["title_text"].default == "IraqPass"
+    ip_params = inspect.signature(iraq_pass_phone).parameters
+    assert ip_params["title_text"].default == "عراق باس"
+    assert ip_params["emblem_text"].default == "؟"
+    assert ip_params["show_scan_arc"].default is False
     ip = iraq_pass_phone()
     assert ip.title_mob is not None and ip.sub_mob is not None
 
