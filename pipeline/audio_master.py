@@ -3709,10 +3709,11 @@ def synthesize_gemini_tts(
     require_online("Gemini TTS synthesis")
 
     eff_key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY")
-    if transport is None and not eff_key:
-        raise RuntimeError(
-            "GEMINI_API_KEY environment variable is required for live Gemini 3.8 Flash TTS synthesis"
-        )
+    if transport is None:
+        if not eff_key:
+            raise RuntimeError(
+                "GEMINI_API_KEY environment variable is required for live Gemini 3.8 Flash TTS synthesis"
+            )
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_slug}:generateContent"
     parsed_url = urllib.parse.urlparse(url)
