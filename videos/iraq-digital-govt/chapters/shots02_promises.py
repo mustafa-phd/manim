@@ -1806,14 +1806,6 @@ class S17Cash94(ShotScene):
             )
 
 
-def _legacy_ch02_manifest_plates() -> tuple[str, ...]:
-    """Superseded manifest plates retained for parallel-safe manifest integrity."""
-    return (
-        "ch11_14/baghdad_night.jpg",
-        "ch02_04/fingerprint_macro_crop.jpg",
-    )
-
-
 __all__ = [
     "S09IraqPass",
     "S10UrExisting",

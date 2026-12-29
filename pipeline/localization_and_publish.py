@@ -43,7 +43,12 @@ try:
     from pipeline import qc_core as _qc_core
     from pipeline.audio_master import EXPORT_PROFILES
     from pipeline.captions import SubtitleCue, format_srt, parse_srt
-    from pipeline.common import CANONICAL_EXPORT_PROFILES, _safe_ffmpeg_io_path, run_subprocess
+    from pipeline.common import (
+        CANONICAL_EXPORT_PROFILES,
+        _safe_ffmpeg_io_path,
+        resolve_export_profile_name,
+        run_subprocess,
+    )
 except ImportError:
     from episode import (
         DEFAULT_EPISODE_SLUG,
@@ -58,7 +63,12 @@ except ImportError:
     import qc_core as _qc_core  # type: ignore[no-redef]
     from audio_master import EXPORT_PROFILES  # type: ignore[no-redef]
     from captions import SubtitleCue, format_srt, parse_srt  # type: ignore[no-redef]
-    from common import CANONICAL_EXPORT_PROFILES, _safe_ffmpeg_io_path, run_subprocess
+    from common import (
+        CANONICAL_EXPORT_PROFILES,
+        _safe_ffmpeg_io_path,
+        resolve_export_profile_name,
+        run_subprocess,
+    )
 
 DIST_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
 _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
@@ -1681,13 +1691,22 @@ def _resolve_pre_upload_profile(
     width: int,
     height: int,
 ) -> str:
-    """Resolve explicit or auto-detected 16:9 master export profile."""
+    """Resolve explicit (including canonical aliases) or auto-detected 16:9 master export profile."""
     norm = str(profile or "auto").strip().lower()
     if norm != "auto":
-        if norm not in PRE_UPLOAD_PROFILES:
+        try:
+            canonical = resolve_export_profile_name(norm)
+        except ValueError as exc:
             supported = ", ".join(sorted(PRE_UPLOAD_PROFILES))
-            raise ValueError(f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {supported})")
-        return norm
+            raise ValueError(
+                f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {supported})"
+            ) from exc
+        if canonical not in PRE_UPLOAD_PROFILES:
+            supported = ", ".join(sorted(PRE_UPLOAD_PROFILES))
+            raise ValueError(
+                f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {supported})"
+            )
+        return canonical
 
     is_hevc = codec_name in {"hevc", "h265", "hvc1", "hev1"} or codec_tag.startswith(("hvc1", "hev1", "hevc"))
     is_h264 = codec_name in {"h264", "avc", "avc1"} or codec_tag.startswith(("avc1", "h264"))
@@ -1705,46 +1724,59 @@ def verify_master_export(
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
     measure_loudness: bool = False,
 ) -> dict[str, object]:
-    """Verify canonical 16:9 pre-upload master compliance via canonical `pipeline.qc_core.evaluate_export_encoding`."""
+    """Verify strict 8-bit SDR ITU-R BT.709 16:9 pre-upload master compliance via
+    ``pipeline.qc_core.evaluate_export_encoding`` (including MP4 container atoms and 2s closed GOP)."""
     path = Path(video_path)
-    norm_profile = str(profile or "auto").strip().lower()
+    raw_profile = str(profile or "auto").strip().lower()
 
-    def _fail(err: str, fix: str, chk: dict[str, object] | None = None) -> dict[str, object]:
+    def _fail(err: str, fix: str, chk: dict[str, object] | None = None, *, prof: str = raw_profile) -> dict[str, object]:
         return {
-            "passed": False, "profile": norm_profile, "video_path": str(path),
+            "passed": False, "profile": prof, "video_path": str(path),
             "checks": chk or {}, "errors": [err], "actionable_fixes": [fix],
         }
 
-    if norm_profile != "auto" and norm_profile not in PRE_UPLOAD_PROFILES:
-        supported = ", ".join(sorted(PRE_UPLOAD_PROFILES))
-        return _fail(
-            f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {supported}).",
-            f"Pass --profile auto|{'|'.join(sorted(PRE_UPLOAD_PROFILES))}.",
-        )
+    if raw_profile == "auto":
+        norm_profile = "auto"
+    else:
+        try:
+            norm_profile = resolve_export_profile_name(raw_profile)
+        except ValueError:
+            supported = ", ".join(sorted(PRE_UPLOAD_PROFILES))
+            return _fail(
+                f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {supported}).",
+                f"Pass --profile auto|{'|'.join(sorted(PRE_UPLOAD_PROFILES))}.",
+            )
+        if norm_profile not in PRE_UPLOAD_PROFILES:
+            supported = ", ".join(sorted(PRE_UPLOAD_PROFILES))
+            return _fail(
+                f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {supported}).",
+                f"Pass --profile auto|{'|'.join(sorted(PRE_UPLOAD_PROFILES))}.",
+            )
     if not path.is_file():
         return _fail(
             f"Video file does not exist: {path}",
             "Render or export the 8K60 YouTube / 1080p60 Facebook master before running pre-upload verification.",
+            prof=norm_profile,
         )
 
     try:
         safe_path = _safe_ffmpeg_io_path(path, label="video_path")
     except ValueError as exc:
-        return _fail(str(exc), "Provide a safe local media file path without control characters or FFmpeg protocols.", {"safe_path": False})
+        return _fail(str(exc), "Provide a safe local media file path without control characters or FFmpeg protocols.", {"safe_path": False}, prof=norm_profile)
 
     cmd = ["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-i", safe_path]
     try:
         proc = run_subprocess(cmd, check=False, timeout=timeout)
     except subprocess.TimeoutExpired:
-        return _fail(f"ffprobe timed out after {timeout}s on {path}.", "Inspect the container for corruption or increase --timeout for very large files.", {"ffprobe_timeout": False})
+        return _fail(f"ffprobe timed out after {timeout}s on {path}.", "Inspect the container for corruption or increase --timeout for very large files.", {"ffprobe_timeout": False}, prof=norm_profile)
     except FileNotFoundError:
-        return _fail("ffprobe binary not found in PATH.", "Install FFmpeg/ffprobe (e.g. `apt-get install ffmpeg`).", {"ffprobe_available": False})
+        return _fail("ffprobe binary not found in PATH.", "Install FFmpeg/ffprobe (e.g. `apt-get install ffmpeg`).", {"ffprobe_available": False}, prof=norm_profile)
     if proc.returncode != 0:
-        return _fail(f"ffprobe exited with code {proc.returncode}: {proc.stderr.strip()}", "Verify the input file is a valid readable MP4/WebM/MKV media container.", {"ffprobe_exit_code": proc.returncode})
+        return _fail(f"ffprobe exited with code {proc.returncode}: {proc.stderr.strip()}", "Verify the input file is a valid readable MP4/WebM/MKV media container.", {"ffprobe_exit_code": proc.returncode}, prof=norm_profile)
     try:
         probe_data = json.loads(proc.stdout)
     except json.JSONDecodeError as exc:
-        return _fail(f"ffprobe returned malformed JSON: {exc}", "Re-run ffprobe manually to inspect stderr/stdout output.", {"ffprobe_json": False})
+        return _fail(f"ffprobe returned malformed JSON: {exc}", "Re-run ffprobe manually to inspect stderr/stdout output.", {"ffprobe_json": False}, prof=norm_profile)
 
     streams = probe_data.get("streams") or []
     fmt_tags = (probe_data.get("format") or {}).get("tags") or {}
@@ -1782,16 +1814,28 @@ def verify_master_export(
                 "true_peak": true_peak if true_peak is not None else MAX_TRUE_PEAK_DBTP,
             }
 
+    try:
+        mp4_info: dict[str, object] = _qc_core.inspect_mp4(path)
+    except OSError:
+        mp4_info = {"fast_start": False, "edit_list": False}
+
+    try:
+        keyframe_info: dict[str, object] = _qc_core.probe_keyframes(path, timeout=timeout)
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError, ValueError):
+        keyframe_info = {"total_frames": 0, "keyframe_indices": [], "max_gop_frames": 0}
+
     _, core_report = _qc_core.evaluate_export_encoding(
         probe_data,
         profile=resolved_profile,
+        mp4_info=mp4_info,
+        keyframe_info=keyframe_info,
         loudness_info=loudness_info,
-        check_bitrate=False,
-        require_level=False,
-        require_field_order=False,
-        require_pix_fmt=False,
-        require_video_profile=False,
-        require_av_parity=False,
+        check_bitrate=True,
+        require_level=True,
+        require_field_order=True,
+        require_pix_fmt=True,
+        require_video_profile=True,
+        require_av_parity=True,
         loudness_target_lufs=TARGET_LUFS,
         loudness_tolerance_lu=LUFS_TOLERANCE,
         true_peak_max_dbtp=MAX_TRUE_PEAK_DBTP,
@@ -1827,8 +1871,20 @@ def verify_master_export(
             fixes.append("Normalize audio to -14.0 LUFS (`loudnorm=I=-14:TP=-1:LRA=11`).")
         elif v_msg.startswith("audio_stream"):
             fixes.append("Mux the 48 kHz AAC-LC mastered audio track (`-ar 48000`) into the container.")
-        elif v_msg.startswith("color_bt709"):
+        elif v_msg.startswith(("color_bt709", "color_range")):
             fixes.append("Pass `-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv`.")
+        elif v_msg.startswith("container_fast_start"):
+            fixes.append("Remux with `-movflags +faststart+negative_cts_offsets` so the `moov` atom precedes `mdat`.")
+        elif v_msg.startswith("container_no_edit_list"):
+            fixes.append("Remux with `-use_editlist 0` to eliminate MP4 `elst` edit lists.")
+        elif v_msg.startswith("gop_interval"):
+            fixes.append("Encode with closed 2-second GOP (`-g 120 -keyint_min 120 -sc_threshold 0 -flags +cgop`).")
+        elif v_msg.startswith("pix_fmt"):
+            fixes.append("Encode 8-bit SDR BT.709 with `-pix_fmt yuv420p`.")
+        elif v_msg.startswith("field_order"):
+            fixes.append("Ensure progressive scan (`-flags +cgop-ildct-ilme`) with no interlacing.")
+        elif v_msg.startswith("av_duration_parity"):
+            fixes.append("Align audio and video stream durations (`apad`/`atrim` + `-shortest`) within 50 ms.")
         else:
             fixes.append(f"Re-encode master to match canonical {resolved_profile} specification.")
 
