@@ -115,6 +115,7 @@ QA_LEAK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("raw news-scan log", re.compile(r"مسح أخبار")),
     ("internal item marker", re.compile(r"(?:^|[\s(،؛])(?:بند[اَي]?\s*#?\d+|أصل بند|شطر من بند|نقطة\s+\d+\s+محسومة|محسوم الدليل)")),
     ("internal audit process note", re.compile(r"(?:فحص آلي|بهذا التشغيل|تحقق سكربت|تحقق الجولة\s+\d+|تدقيق تقييم السكربت|سجل تحقق الجولة|أضافها مصطفى بقائمة|بصيغة السكربت|في تدقيق أمثلة السكربت|تدقيق صياغات)")),
+    ("audit-run log phrase", re.compile(r"(?:لم يكن له مصدر|مسجل بالسجل|قبل هذا التشغيل|بعد جولة ثالثة|بعد جولة جديدة|مهددة بالتقادم)")),
     ("negative/missing-source verdict", re.compile(r"(?:غير قابلة للتحقق|ما زال(?:ت|ا)?\s+(?:غير ظاهر|بلا\s+(?:أي\s+)?مصدر|بلا نص مقروء)|لم يُظهر أي|غير مدعومة|لا يغيّر أي ادعاء|بلا قراءة النص الكامل|غير مسندة|لا يُعتمد سنداً|قابل للدفاع|مع تنبيه تقدم|ولا يناقضه أي مصدر|مؤكد من ريلين)")),
 )
 
@@ -927,6 +928,39 @@ def _md_escape(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ").strip()
 
 
+def _collect_source_display_urls(src: dict[str, Any]) -> list[str]:
+    """Return ordered unique URLs to render for a domain row in مصادر.md."""
+    primary = src.get("primary_url")
+    primary_clean = primary.strip() if isinstance(primary, str) and primary.strip() else ""
+    if src.get("status") != "verified":
+        return [primary_clean] if primary_clean else []
+    urls: list[str] = []
+    if primary_clean:
+        urls.append(primary_clean)
+    extra_urls: set[str] = set()
+    for cit in src.get("citations", []):
+        if cit.get("status") != "verified":
+            continue
+        raw_url = cit.get("url")
+        if not isinstance(raw_url, str):
+            continue
+        clean_url = raw_url.strip()
+        if clean_url and not is_bare_homepage_url(clean_url) and clean_url not in urls:
+            extra_urls.add(clean_url)
+    urls.extend(sorted(extra_urls))
+    return urls
+
+
+def _render_source_links(src: dict[str, Any]) -> str:
+    """Render Markdown link(s) for a domain row: single [رابط](url) or numbered links for multi-URL domains."""
+    urls = _collect_source_display_urls(src)
+    if not urls:
+        return "—"
+    if len(urls) == 1:
+        return f"[رابط]({urls[0]})"
+    return " · ".join(f"[رابط {idx}]({u})" for idx, u in enumerate(urls, 1))
+
+
 def render_markdown(catalog: dict[str, Any]) -> str:
     sources = catalog["sources"]
     unresolved = catalog["unresolved_claims"]
@@ -999,8 +1033,8 @@ def render_markdown(catalog: dict[str, Any]) -> str:
             [
                 f"### {BEAT_LABELS_AR[beat]} (`{beat}` — {len(group)})",
                 "",
-                "| الدومين | الجهة / المؤسسة | الموثوقية | الحالة | الرابط الرئيسي | ملخص الإثبات / نطاق الاستخدام |",
-                "|---------|-----------------|-----------|--------|----------------|-------------------------------|",
+                "| الدومين | الجهة / المؤسسة | الموثوقية | الحالة | الروابط الموثّقة | ملخص الإثبات / نطاق الاستخدام |",
+                "|---------|-----------------|-----------|--------|------------------|-------------------------------|",
             ]
         )
         for s in group:
@@ -1009,7 +1043,7 @@ def render_markdown(catalog: dict[str, Any]) -> str:
                 dom_disp += " (بدائل: " + "، ".join(f"`{a}`" for a in s["aliases"]) + ")"
             tier_disp = TIER_LABELS_AR[s["reliability_tier"]]
             status_disp = STATUS_LABELS_AR[s["status"]]
-            url_disp = f"[رابط]({s['primary_url']})" if s.get("primary_url") else "—"
+            url_disp = _render_source_links(s)
             lines.append(
                 f"| {dom_disp} | {_md_escape(s['institution_name'])} | {tier_disp} | "
                 f"{status_disp} | {url_disp} | {_md_escape(s['proof_summary_ar'])} |"
@@ -1876,29 +1910,75 @@ def cmd_lint(args: argparse.Namespace) -> int:
                     )
 
     # 3. Check markdown sync and zero leaked QA lines in مصادر.md
+    actual_md_urls: set[str] = set()
     if md_path.exists():
         expected_md = render_markdown(catalog)
         actual_md = md_path.read_text(encoding="utf-8")
+        actual_md_urls = {u.rstrip("`.,;:)") for u in URL_RE.findall(actual_md)}
         if actual_md != expected_md:
             errors.append(
                 f"{md_path} is out of sync with {catalog_path}. Run: python3 plan/sources_tool.py generate-markdown"
             )
         # Check main catalog body (before governance tables) for any QA leaks
-        catalog_body = actual_md.split("## البنود غير المحسومة", 1)[0]
-        for lineno, line in enumerate(catalog_body.splitlines(), 1):
+        catalog_body, _, governance_tail = actual_md.partition("## البنود غير المحسومة")
+        body_lines = catalog_body.splitlines()
+        for lineno, line in enumerate(body_lines, 1):
             leaks = find_qa_leaks(line)
             if leaks:
                 errors.append(f"{md_path}:{lineno}: leaked internal QA note ({', '.join(leaks)}): {line[:90]}")
+        if governance_tail:
+            for offset, line in enumerate(governance_tail.splitlines(), len(body_lines) + 1):
+                tail_leaks = [lk for lk in find_qa_leaks(line) if lk == "audit-run log phrase"]
+                if tail_leaks:
+                    errors.append(
+                        f"{md_path}:{offset}: leaked internal QA note ({', '.join(tail_leaks)}): {line[:90]}"
+                    )
     else:
         errors.append(f"Markdown file not found: {md_path}")
 
-    # 4. Validate metadata_seo.md verified sources (deep URLs, zero QA leaks, zero Category B facts)
+    # 3b. Validate episode sources_config.json invariants (no stale urlless_domain_notes, curated URL parity in مصادر.md)
     ep_slug = getattr(args, "episode", None) or DEFAULT_EPISODE_SLUG
     ep_dir = resolve_episode_dir(ep_slug, repo_root=REPO_ROOT)
     ep_meta = ep_dir / "metadata_seo.md"
     ep_ar_srt = ep_dir / "captions" / "captions.ar.srt"
     ep_loc_manifest = ep_dir / "localization_manifest.json"
     meta_path = pathlib.Path(args.metadata) if getattr(args, "metadata", None) else ep_meta
+
+    ep_cfg_obj: dict[str, Any] = {}
+    for cfg_candidate in (meta_path.parent / "sources_config.json", ep_dir / "sources_config.json"):
+        if cfg_candidate.is_file():
+            try:
+                loaded_cfg = json.loads(cfg_candidate.read_text(encoding="utf-8"))
+                if isinstance(loaded_cfg, dict):
+                    ep_cfg_obj = loaded_cfg
+                    break
+            except json.JSONDecodeError:
+                pass
+
+    curated_specs_for_ep = (
+        tuple(tuple(row) for row in ep_cfg_obj["metadata_curated_specs"])
+        if isinstance(ep_cfg_obj.get("metadata_curated_specs"), list)
+        else METADATA_CURATED_SPECS
+    )
+    urlless_notes_for_ep = (
+        ep_cfg_obj["urlless_domain_notes"]
+        if isinstance(ep_cfg_obj.get("urlless_domain_notes"), dict)
+        else URLLESS_DOMAIN_NOTES
+    )
+    status_by_domain = {str(src.get("domain", "")): src.get("status") for src in sources}
+    for note_dom in sorted(urlless_notes_for_ep):
+        if status_by_domain.get(str(note_dom)) == "verified":
+            errors.append(
+                f"sources_config.json: stale urlless_domain_notes entry for already-verified domain: {note_dom}"
+            )
+    if md_path.exists():
+        for spec in curated_specs_for_ep:
+            if len(spec) >= 2:
+                spec_url = strip_tracking_params(str(spec[1]).strip())
+                if spec_url and spec_url not in actual_md_urls:
+                    errors.append(f"{md_path}: curated source URL missing from مصادر.md: {spec_url}")
+
+    # 4. Validate metadata_seo.md verified sources (deep URLs, zero QA leaks, zero Category B facts)
     if meta_path.exists():
         meta_text = meta_path.read_text(encoding="utf-8")
         m_leaks = find_export_audit_leaks(meta_text)
@@ -1973,15 +2053,6 @@ def cmd_lint(args: argparse.Namespace) -> int:
                         f"{meta_path}: Section 4 pinned comment URL is not registered as a verified citation in plan/sources.json: {clean_u}"
                     )
 
-        curated_specs_for_ep = METADATA_CURATED_SPECS
-        ep_sources_cfg = meta_path.parent / "sources_config.json"
-        if ep_sources_cfg.is_file():
-            try:
-                cfg_obj = json.loads(ep_sources_cfg.read_text(encoding="utf-8"))
-                if isinstance(cfg_obj.get("metadata_curated_specs"), list):
-                    curated_specs_for_ep = tuple(tuple(row) for row in cfg_obj["metadata_curated_specs"])
-            except json.JSONDecodeError:
-                pass
         for spec in curated_specs_for_ep:
             if len(spec) >= 2:
                 spec_url = strip_tracking_params(str(spec[1]).strip())
