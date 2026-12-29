@@ -2890,6 +2890,78 @@ def test_channel_branding_negative_injections_and_headless_safety(tmp_path: Path
     assert brand_assets.main(["--brand-dir", str(tmp_path), "--qc", "--json"]) == 1
 
 
+def test_wave32c_apca_alignment_ast_rules_and_ttml_parity(tmp_path: Path):
+    """Wave 32C: unified APCA (60/45) + WCAG 2.2 gate, 3 new AST rules, and AR+EN TTML 1.0 parity."""
+    import importlib.util
+
+    from components import tokens as tok
+    from pipeline import captions
+
+    # 1. Unified APCA thresholds shared across tokens.py, qc_local.py, and sync.py
+    assert qc_local.APCA_BODY_MIN_LC == tok.APCA_LC_BODY == 60.0
+    assert qc_local.APCA_LARGE_TITLE_MIN_LC == tok.APCA_LC_LARGE == 45.0
+    assert len(qc_local.validate_apca_contrast_pairs()) == len(tok.validate_all_apca_pairs())
+    if importlib.util.find_spec("manim") is not None:
+        from components import sync as sync_mod
+
+        assert sync_mod.APCA_BODY_MIN_LC == tok.APCA_LC_BODY == 60.0
+        assert sync_mod.APCA_LARGE_MIN_LC == tok.APCA_LC_LARGE == 45.0
+
+    # 2. New AST rules catch DecimalNumber(..., mob_class=Text), max_width > 10.4, and bignum(size < 38)
+    bad_ep = tmp_path / "videos" / "bad_ep"
+    (bad_ep / "chapters").mkdir(parents=True)
+    (bad_ep / "chapters" / "shots01_bad.py").write_text(
+        "class S01Bad(ShotScene):\n"
+        "    def construct(self):\n"
+        "        a = DecimalNumber(5, mob_class=Text)\n"
+        "        b = ar_title('عنوان', max_width=11.2)\n"
+        "        c = bignum('10%', size=30)\n",
+        encoding="utf-8",
+    )
+    bad_ast = qc_local.audit_static_scene_and_rtl_ast(episode_dir=bad_ep, repo_root=tmp_path)
+    assert bad_ast["ok"] is False
+    joined_bad = "\n".join(bad_ast["violations"])
+    assert "DecimalNumber(..., mob_class=Text)" in joined_bad
+    assert "max_width=11.2 exceeds 10.4" in joined_bad
+    assert "bignum() size=30 < 38pt" in joined_bad
+
+    # Compliant calls pass with 0 violations
+    ok_ep = tmp_path / "videos" / "ok_ep"
+    (ok_ep / "chapters").mkdir(parents=True)
+    (ok_ep / "chapters" / "shots01_ok.py").write_text(
+        "class S01Ok(ShotScene):\n"
+        "    def construct(self):\n"
+        "        a = DecimalNumber(5, mob_class=partial(Text, font='Noto Kufi Arabic'))\n"
+        "        b = ar_title('عنوان', max_width=10.4)\n"
+        "        c = bignum('10%', size=38)\n",
+        encoding="utf-8",
+    )
+    ok_ast = qc_local.audit_static_scene_and_rtl_ast(episode_dir=ok_ep, repo_root=tmp_path)
+    assert ok_ast["ok"] is True, ok_ast["violations"]
+
+    # 3. standards_readiness requires valid AR + EN TTML 1.0 (fails when missing or single-track)
+    no_ttml_ep = tmp_path / "videos" / "no_ttml"
+    (no_ttml_ep / "captions").mkdir(parents=True)
+    std_missing = qc_local.check_standards_readiness(episode_dir=no_ttml_ep, repo_root=tmp_path)
+    assert std_missing["ok"] is False
+    assert std_missing["ttml_files_checked"] == 0
+    assert any("captions.ar.ttml" in v for v in std_missing["violations"])
+    assert any("captions.en.ttml" in v for v in std_missing["violations"])
+
+    ar_cues = [{"start": 0.0, "end": 2.0, "lines": ["اختبار عربي 2026"]}]
+    en_cues = [{"start": 0.0, "end": 2.0, "lines": ["English test 2026"]}]
+    captions.write_ttml(ar_cues, no_ttml_ep / "captions" / "captions.ar.ttml", language="ar", apply_rtl=True)
+    std_half = qc_local.check_standards_readiness(episode_dir=no_ttml_ep, repo_root=tmp_path)
+    assert std_half["ok"] is False
+    assert any("captions.en.ttml" in v for v in std_half["violations"])
+
+    captions.write_ttml(en_cues, no_ttml_ep / "captions" / "captions.en.ttml", language="en", apply_rtl=False)
+    std_ok = qc_local.check_standards_readiness(episode_dir=no_ttml_ep, repo_root=tmp_path)
+    assert std_ok["ok"] is True, std_ok["violations"]
+    assert std_ok["ttml_files_checked"] == 2
+
+
+
 
 
 

@@ -669,13 +669,13 @@ class S50YasiriWarning(ShotScene):
 
         dept_row = rtl_row(
             _ch07_accent_rail(0.42, GOLD, width=0.07),
-            bignum("+25", size=30, color=GOLD),
+            bignum("+25", size=38, color=GOLD),
             _ch07_ar_scaled("قسماً بالحد الأدنى", size=24, color=CREAM, max_width=4.8, alignment="RIGHT"),
             buff=0.16,
         )
         sect_row = rtl_row(
             _ch07_accent_rail(0.42, CORAL, width=0.07),
-            bignum("+75", size=30, color=CORAL),
+            bignum("+75", size=38, color=CORAL),
             _ch07_ar_scaled("شعبة إدارية جديدة", size=24, color=CREAM, max_width=4.8, alignment="RIGHT"),
             buff=0.16,
         )
@@ -951,7 +951,7 @@ class S52bStaff300to600(ShotScene):
             f"تقدير الهيئة: {RESEARCH_AUTHORITY_STAFF_CAVEAT_AR}",
             size=38,
             color="#FBE08B",
-            max_width=11.10,
+            max_width=10.4,
             alignment="RIGHT",
             max_lines=1,
             strict_single_line=True,
@@ -1140,7 +1140,7 @@ class S53BBudgetTax10(ShotScene):
 
         tax_row = rtl_row(
             _ch07_accent_rail(0.46, TEAL, width=0.07),
-            bignum("10%", size=34, color="#8DF9EA"),
+            bignum("10%", size=38, color="#8DF9EA"),
             _ch07_ar_scaled("نقال وإنترنت", size=24, color=CREAM, max_width=2.8, alignment="RIGHT"),
             buff=0.14,
         )

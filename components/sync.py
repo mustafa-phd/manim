@@ -49,7 +49,7 @@ from components.cues import (
 from components.layout import REPO_ROOT, SAFE_X, SAFE_Y, SAFE_Y_BOTTOM
 from components.tokens import (
     APCA_LC_BODY,
-    APCA_LC_FLUENT_BODY,
+    APCA_LC_LARGE,
     C,
     EASE,
     FONT,
@@ -128,8 +128,8 @@ MIN_FONT_SIZE_LANDSCAPE = MIN_FONT_SIZE  # 38pt
 MIN_TEXT_VISUAL_HEIGHT = 0.28  # Post-scale visual height floor (Manim units) for 38pt mobile readability
 MIN_TEXT_OPACITY = 0.85
 LARGE_TEXT_FONT_SIZE = 52
-APCA_LARGE_MIN_LC = APCA_LC_BODY          # 60.0 (WCAG 3.0 APCA floor for large headings >= 52pt)
-APCA_BODY_MIN_LC = APCA_LC_FLUENT_BODY    # 75.0 (WCAG 3.0 APCA floor for body text < 52pt)
+APCA_LARGE_MIN_LC = APCA_LC_LARGE         # 45.0 (WCAG 3.0 APCA floor for large text >= 52pt)
+APCA_BODY_MIN_LC = APCA_LC_BODY           # 60.0 (WCAG 3.0 APCA floor for body text < 52pt)
 OVERLAP_AREA_THRESHOLD = 0.05
 MIN_TEXT_CLEARANCE = 0.04
 CAPTION_ZONE_Y_16_9 = SAFE_Y_BOTTOM  # -3.20 (exact 10% bottom safe margin derived from SAFE_Y_DEFAULT)

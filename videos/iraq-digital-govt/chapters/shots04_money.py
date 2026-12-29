@@ -114,13 +114,13 @@ def _pill_badge(
     *,
     icon_name: str | None = None,
     accent: str,
-    max_width: float = 11.20,
+    max_width: float = 10.4,
     height: float = 0.84,
 ) -> VGroup:
     """High-contrast horizontal alert/takeaway pill with optional 1.33x icon aligned on center_y."""
     col = ui_color(accent, C.BG)
     if icon_name:
-        lbl = _ch04_lbl(text, max_width=max_width - 1.15, color=C.CREAM, size=38, alignment="RIGHT")
+        lbl = _ch04_lbl(text, max_width=max_width - 0.95, color=C.CREAM, size=38, alignment="RIGHT")
         ico = _ch04_icon(icon_name, accent, height=max(0.42, float(lbl.height) * 1.33))
         inner = rtl_row(ico, lbl, buff=0.22)
     else:
@@ -229,7 +229,7 @@ class S21TradeJump(ShotScene):
             "ثلاثة تقديرات بلا منهجية منشورة",
             icon_name="exclamation-triangle-fill",
             accent=GOLD,
-            max_width=11.20,
+            max_width=10.4,
             height=0.84,
         )
         body = rtl_stack(chart, alert_pill, buff=0.22, aligned_edge=RIGHT)
@@ -857,7 +857,7 @@ class S25WhoPays(ShotScene):
             "بلا ضمان يمنع انتقال الكلفة للمواطن",
             icon_name="exclamation-triangle-fill",
             accent=CORAL,
-            max_width=11.20,
+            max_width=10.4,
             height=0.84,
         )
         body = rtl_stack(chain, note_pill, buff=0.26, aligned_edge=RIGHT)
@@ -1263,7 +1263,7 @@ class S29TheMath(ShotScene):
             f"ضريبة الأرباح: {PROFIT_TAX_LOW_MILLIONS} إلى {PROFIT_TAX_HIGH_MILLIONS} مليون دولار",
             icon_name="graph-up-arrow",
             accent=TEAL,
-            max_width=11.20,
+            max_width=10.4,
             height=0.82,
         )
         body = rtl_stack(bars, formula_pill, buff=0.20, aligned_edge=RIGHT)

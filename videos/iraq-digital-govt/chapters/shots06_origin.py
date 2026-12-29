@@ -548,7 +548,7 @@ class S40TwoStories(ShotScene):
 
         # Central VS conflict divider (clean uncircled typography between vertical rails)
         sep_top = _ch06_accent_rail(1.55, GOLD, width=0.035).set_fill(opacity=0.55)
-        vs_txt = bignum("VS", size=28, color=C.GOLD_LIGHT)
+        vs_txt = bignum("VS", size=38, color=C.GOLD_LIGHT)
         sep_bot = _ch06_accent_rail(1.55, GOLD, width=0.035).set_fill(opacity=0.55)
         sep = VGroup(sep_top, vs_txt, sep_bot).arrange(DOWN, buff=0.14)
 
@@ -814,7 +814,7 @@ class S43CvMinistries(ShotScene):
 
         def _cv_station(year_txt: str, role_txt: str, accent: str) -> tuple[VGroup, Dot]:
             node_dot = Dot(radius=0.085, color=accent)
-            y_mob = bignum(year_txt, size=25, color=accent)
+            y_mob = bignum(year_txt, size=38, color=accent)
             y_pill = RoundedRectangle(
                 corner_radius=0.07,
                 width=max(1.85, float(y_mob.width) + 0.30),

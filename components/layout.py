@@ -4,6 +4,7 @@ Owns the persistent top-left logo rasterizer (`assets/brand/logo_nobg.svg`),
 direct image-to-image crossfade transitions (never through black), and
 EBU R95 / SMPTE ST 2046-1 title-safe bounds clamping (10% side margins, 80% safe width).
 """
+from functools import partial
 import json
 import math
 import os
@@ -25,6 +26,7 @@ from components.tokens import (
     EASE,
     EBU_R95_SIDE_MARGIN_RATIO,
     EBU_R95_TITLE_SAFE_RATIO,
+    FONT,
     HEADLINE_MAX_WIDTH,
     MIN_FONT_SIZE,
     SAFE_CONTENT_WIDTH,
@@ -1628,7 +1630,7 @@ def counter_num(
         num_decimal_places=num_decimal_places,
         font_size=size,
         color=color,
-        mob_class=Text,
+        mob_class=partial(Text, font=FONT),
     )
     dn._final_value = value
     return dn
@@ -1958,22 +1960,21 @@ def scaled_ar_label(
     allow_latin: bool = False,
 ) -> VGroup:
     """Single-line RTL Arabic label scaled cleanly for primary/secondary hierarchy."""
-    from components.arabic import ar_title
+    from components.arabic import ar, ar_title
     from components.tokens import text_color as _text_color
 
     kw = {"weight": weight} if weight is not None else {}
     if fit_via_scale:
         base_pt = max(MIN_FONT_SIZE, int(size))
-        mob = ar_title(
-            text, size=base_pt, color=_text_color(color, bg), max_width=24.0,
-            alignment=alignment, max_lines=1, strict_single_line=True,
+        mob = ar(
+            text, size=base_pt, color=_text_color(color, bg),
             allow_latin=allow_latin, **kw,
         )
         if float(size) < float(base_pt):
             mob.scale(float(size) / float(base_pt))
         if mob.width > max_width and mob.width > 0:
             mob.scale_to_fit_width(max_width)
-        return mob
+        return VGroup(mob)
 
     target = max(18, int(size))
     base = max(MIN_FONT_SIZE, target)

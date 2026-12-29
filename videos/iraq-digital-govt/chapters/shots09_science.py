@@ -294,7 +294,7 @@ class S68Merged2015(ShotScene):
         )
 
         # LEFT: Live Transfer Counter + 3D RTL Workforce Transfer Bar + Official Decree Seal
-        hero_num = DecimalNumber(RESEARCH_AUTHORITY_STAFF_2015_APPROX, num_decimal_places=0, group_with_commas=True, color=GOLD, font_size=64, mob_class=Text)
+        hero_num = DecimalNumber(RESEARCH_AUTHORITY_STAFF_2015_APPROX, num_decimal_places=0, group_with_commas=True, color=GOLD, font_size=64, mob_class=partial(Text, font="Noto Kufi Arabic"))
         hero_num._final_value = RESEARCH_AUTHORITY_STAFF_2015_APPROX
         hero_lbl = ar_title("موظف للتعليم العالي", size=38, color=CREAM, max_width=6.2, alignment="RIGHT", strict_single_line=True)
         top_stat = rtl_stack(hero_num, hero_lbl, buff=0.10, aligned_edge=RIGHT)
@@ -345,7 +345,7 @@ class S69NineYears(ShotScene):
         right_anchor = VGroup(r_yr, r_lbl).arrange(DOWN, buff=0.12)
 
         # Center Monumental Live Counter: 9 سنين بلا قانون
-        c_num = DecimalNumber(9, num_decimal_places=0, color=C.GOLD_LIGHT, font_size=102, mob_class=Text)
+        c_num = DecimalNumber(9, num_decimal_places=0, color=C.GOLD_LIGHT, font_size=102, mob_class=partial(Text, font="Noto Kufi Arabic"))
         c_num._final_value = 9
         c_unit = ar_title("سنين بلا قانون", size=38, color=CREAM, max_width=4.4, alignment="CENTER", strict_single_line=True)
         center_gap = VGroup(c_num, c_unit).arrange(DOWN, buff=0.08)

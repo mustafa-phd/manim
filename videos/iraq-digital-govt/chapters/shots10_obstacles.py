@@ -773,7 +773,7 @@ class S81dLocal(ShotScene):
             f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
             size=SIZE.body,
             color=C.GOLD_LIGHT,
-            max_width=10.8,
+            max_width=10.4,
             alignment="RIGHT",
             strict_single_line=True,
         )
