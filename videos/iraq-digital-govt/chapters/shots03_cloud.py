@@ -380,8 +380,8 @@ class S18CloudPromise(ShotScene):
                 + UP * (iraq.get_bottom()[1] + v * iraq.height)
             )
 
-        baghdad_pt = _iraq_pt(0.55, 0.50)
-        erbil_pt = _iraq_pt(0.55, 0.81)
+        baghdad_pt = _iraq_pt(0.56, 0.50)
+        erbil_pt = _iraq_pt(0.54, 0.865)
         basra_pt = _iraq_pt(0.83, 0.19)
 
         hub_core = Circle(
@@ -407,13 +407,13 @@ class S18CloudPromise(ShotScene):
         server_nodes = VGroup(baghdad_node, erbil_node, basra_node)
 
         # 3 crisp incoming data-packet streams converging into Erbil, Baghdad, and Basra
-        # with unified gold arrow color (tightly inside safe zone)
+        # with unified gold arrow color and balanced visual prominence (tightly inside safe zone)
         s_top_r = Arrow(
-            iraq.get_top() + RIGHT * 0.92 + UP * 0.08,
+            iraq.get_top() + RIGHT * 1.78 + UP * 0.16,
             erbil_node.get_center(),
             color=gold_c,
-            buff=0.22,
-            stroke_width=3.6,
+            buff=0.20,
+            stroke_width=3.8,
             max_tip_length_to_length_ratio=0.22,
         )
         s_mid_l = Arrow(
