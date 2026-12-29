@@ -46,6 +46,7 @@ DEFAULT_FFMPEG_TIMEOUT = 300.0
 _FFMPEG_PROTOCOL_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]{1,31}):")
 
 
+
 # Canonical YouTube-compatible TTML 1.0 timed-text constants (shared across captions, mastering & QC)
 TTML_1_0_NAMESPACE = "http://www.w3.org/ns/ttml"
 TTML_1_0_PARAMETER_NAMESPACE = "http://www.w3.org/ns/ttml#parameter"
@@ -359,6 +360,7 @@ def rasterize_svg_chromium(
             tmp_svg_path.unlink(missing_ok=True)
 
 
+
 def _safe_ffmpeg_io_path(
     path: str | Path,
     label: str = "path",
@@ -668,6 +670,7 @@ def probe(
     if not isinstance(st, dict):
         raise RuntimeError(f"Stream {stream!r} not found in {path}")
     return st
+
 
 
 def _atomic_copy_file(src: str | Path, dst: str | Path) -> Path:

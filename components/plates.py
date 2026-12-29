@@ -1152,7 +1152,7 @@ class ChapterPlateEngine:
         norm_name = str(name).strip().replace("\\", "/")
         key = self.key(
             f"p_{Path(name).stem}",
-            (norm_name, darken, tint, focus, sat, scrims, zoom, blur, sharpen),
+            (norm_name, darken, tint, focus, sat, scrims, zoom, blur, sharpen, quality),
             source_path=src_path,
             size=(w, h),
         )
@@ -1208,7 +1208,7 @@ class ChapterPlateEngine:
         norm_name = str(name).strip().replace("\\", "/")
         key = self.key(
             f"b_{Path(name).stem}",
-            (norm_name, side, frac, darken, tint, focus, zoom, blur),
+            (norm_name, side, frac, darken, tint, focus, zoom, blur, quality),
             source_path=src_path,
             size=(w, h),
         )
@@ -1306,7 +1306,7 @@ class ChapterPlateEngine:
         w, h = self.plate_size(target_size)
         key = self.key(
             "xs_" + right_rel.replace("/", "_") + "_" + left_rel.replace("/", "_"),
-            (right_rel, left_rel, darken, tint, seam, rfocus, lfocus, rzoom, lzoom, rsat, lsat, rblur, lblur, scrims),
+            (right_rel, left_rel, darken, tint, seam, rfocus, lfocus, rzoom, lzoom, rsat, lsat, rblur, lblur, scrims, quality),
             source_path=(r_src, l_src),
             size=(w, h),
         )

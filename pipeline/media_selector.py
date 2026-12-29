@@ -2600,49 +2600,125 @@ def _resolve_discovered_asset_literal(val, base, real_root):
     return resolved.relative_to(real_root).as_posix()
 
 
+_MS_AST_PARSE_CACHE: dict[tuple[str, int, int], ast.AST] = {}
+
+
+def _parse_ast_cached_ms(path: Path) -> ast.AST:
+    """Parse a Python file into an AST using a stat-keyed cache."""
+    resolved = str(path.resolve())
+    st = path.stat()
+    cache_key = (resolved, st.st_mtime_ns, st.st_size)
+    cached = _MS_AST_PARSE_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    _MS_AST_PARSE_CACHE[cache_key] = tree
+    return tree
+
+
+class _AssetAndCallVisitor(ast.NodeVisitor):
+    """Single-pass AST visitor collecting canonical image asset literals and called function names.
+
+    Skips docstrings and generated cache output assignments (`out =`, `key =`, `GRADED /`, `PLATES /`).
+    """
+
+    def __init__(self, base: Path, real_root: Path):
+        self.base = base
+        self.real_root = real_root
+        self.rels: set[str] = set()
+        self.called: set[str] = set()
+        self._skip_literals = False
+
+    def _visit_body_skip_docstring(self, body: list[ast.stmt]) -> None:
+        start = 0
+        if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+            start = 1
+        for stmt in body[start:]:
+            self.visit(stmt)
+
+    def visit_Module(self, node: ast.Module) -> None:
+        self._visit_body_skip_docstring(node.body)
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        for dec in node.decorator_list:
+            self.visit(dec)
+        for base in node.bases:
+            self.visit(base)
+        for kw in node.keywords:
+            self.visit(kw)
+        self._visit_body_skip_docstring(node.body)
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        for dec in node.decorator_list:
+            self.visit(dec)
+        self.visit(node.args)
+        if node.returns is not None:
+            self.visit(node.returns)
+        self._visit_body_skip_docstring(node.body)
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_Assign(self, node: ast.Assign) -> None:
+        target_names = [t.id for t in node.targets if isinstance(t, ast.Name)]
+        skip = any(name in ("out", "key") for name in target_names)
+        for t in node.targets:
+            self.visit(t)
+        prev = self._skip_literals
+        if skip:
+            self._skip_literals = True
+        try:
+            self.visit(node.value)
+        finally:
+            self._skip_literals = prev
+
+    def visit_BinOp(self, node: ast.BinOp) -> None:
+        self.visit(node.left)
+        skip = (
+            isinstance(node.op, ast.Div)
+            and isinstance(node.left, ast.Name)
+            and node.left.id in ("GRADED", "PLATES")
+        )
+        prev = self._skip_literals
+        if skip:
+            self._skip_literals = True
+        try:
+            self.visit(node.right)
+        finally:
+            self._skip_literals = prev
+
+    def visit_Call(self, node: ast.Call) -> None:
+        if isinstance(node.func, ast.Name):
+            self.called.add(node.func.id)
+        elif isinstance(node.func, ast.Attribute):
+            self.called.add(node.func.attr)
+        self.generic_visit(node)
+
+    def visit_Constant(self, node: ast.Constant) -> None:
+        if not self._skip_literals and isinstance(node.value, str):
+            val = node.value.strip()
+            if _IMAGE_LITERAL_RE.match(val):
+                rel = _resolve_discovered_asset_literal(val, self.base, self.real_root)
+                if rel:
+                    self.rels.add(rel)
+
+
+def _extract_ast_image_literals_and_calls(node, base, real_root) -> tuple[set[str], set[str]]:
+    """Single-pass extraction of `(image_rels, called_func_names)` from an AST node."""
+    visitor = _AssetAndCallVisitor(base, real_root)
+    visitor.visit(node)
+    return visitor.rels, visitor.called
+
+
 def _extract_ast_image_literals(node, base, real_root):
     """Extract canonical assets/real/ paths from AST code nodes, skipping docstrings,
     comments, and generated cache output assignments (`out =`, `key =`, `GRADED /`, `PLATES /`)."""
-    doc_ids = set()
-    for sub in ast.walk(node):
-        if isinstance(sub, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-            if sub.body and isinstance(sub.body[0], ast.Expr) and isinstance(sub.body[0].value, ast.Constant):
-                doc_ids.add(id(sub.body[0].value))
-
-    skip_ids = set()
-    for sub in ast.walk(node):
-        if isinstance(sub, ast.Assign):
-            target_names = [t.id for t in sub.targets if isinstance(t, ast.Name)]
-            if any(name in ("out", "key") for name in target_names):
-                for inner in ast.walk(sub.value):
-                    skip_ids.add(id(inner))
-        elif isinstance(sub, ast.BinOp) and isinstance(sub.op, ast.Div):
-            if isinstance(sub.left, ast.Name) and sub.left.id in ("GRADED", "PLATES"):
-                for inner in ast.walk(sub.right):
-                    skip_ids.add(id(inner))
-
-    rels = set()
-    for sub in ast.walk(node):
-        if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
-            if id(sub) in doc_ids or id(sub) in skip_ids:
-                continue
-            val = sub.value.strip()
-            if _IMAGE_LITERAL_RE.match(val):
-                rel = _resolve_discovered_asset_literal(val, base, real_root)
-                if rel:
-                    rels.add(rel)
+    rels, _ = _extract_ast_image_literals_and_calls(node, base, real_root)
     return rels
 
 
 def _extract_called_func_names(node):
     """Return set of all function/method names called inside an AST node."""
-    called = set()
-    for sub in ast.walk(node):
-        if isinstance(sub, ast.Call):
-            if isinstance(sub.func, ast.Name):
-                called.add(sub.func.id)
-            elif isinstance(sub.func, ast.Attribute):
-                called.add(sub.func.attr)
+    _, called = _extract_ast_image_literals_and_calls(node, REAL_DIR, REAL_DIR.resolve())
     return called
 
 
@@ -2652,8 +2728,7 @@ def _build_helper_asset_map(tree, base, real_root, external_helpers=None):
     calls = {}
     for node in tree.body:
         if isinstance(node, ast.FunctionDef):
-            direct[node.name] = _extract_ast_image_literals(node, base, real_root)
-            calls[node.name] = _extract_called_func_names(node)
+            direct[node.name], calls[node.name] = _extract_ast_image_literals_and_calls(node, base, real_root)
 
     ext = external_helpers or {}
     resolved = {name: set(imgs) for name, imgs in direct.items()}
@@ -2686,7 +2761,7 @@ def discover_referenced_assets(episode: str | Path | None = None):
     if not rm_path.exists():
         rm_path = REPO_ROOT / "pipeline" / "realmedia.py"
     if rm_path.exists():
-        rm_tree = ast.parse(rm_path.read_text(encoding="utf-8"), filename=str(rm_path))
+        rm_tree = _parse_ast_cached_ms(rm_path)
         rm_helpers = _build_helper_asset_map(rm_tree, REAL_DIR, real_root)
 
     for fname, base in mod_base.items():
@@ -2700,13 +2775,13 @@ def discover_referenced_assets(episode: str | Path | None = None):
             fpath = REPO_ROOT / fname
         if not fpath.exists():
             continue
-        tree = ast.parse(fpath.read_text(encoding="utf-8"), filename=str(fpath))
+        tree = _parse_ast_cached_ms(fpath)
         mod_helpers = _build_helper_asset_map(tree, base, real_root, external_helpers=rm_helpers)
 
         for node in tree.body:
             if isinstance(node, ast.ClassDef):
-                assets = _extract_ast_image_literals(node, base, real_root)
-                for callee in _extract_called_func_names(node):
+                assets, callees = _extract_ast_image_literals_and_calls(node, base, real_root)
+                for callee in callees:
                     if callee in mod_helpers:
                         assets |= mod_helpers[callee]
                     if callee in rm_helpers:
@@ -2767,7 +2842,7 @@ def audit_shot_photo_diversity(
     if not rm_path.exists():
         rm_path = Path(repo_root) / "pipeline" / "realmedia.py"
     if rm_path.exists():
-        rm_tree = ast.parse(rm_path.read_text(encoding="utf-8"), filename=str(rm_path))
+        rm_tree = _parse_ast_cached_ms(rm_path)
         rm_helpers = _build_helper_asset_map(rm_tree, real_root, real_root)
 
     shot_files = sorted(chapters_dir.glob("shots*.py")) if chapters_dir.is_dir() else []
@@ -2782,7 +2857,7 @@ def audit_shot_photo_diversity(
         fname = fpath.name
         chapter_name = fpath.stem
         base = mod_bases.get(fname, real_root)
-        tree = ast.parse(fpath.read_text(encoding="utf-8"), filename=str(fpath))
+        tree = _parse_ast_cached_ms(fpath)
         mod_helpers = _build_helper_asset_map(tree, base, real_root, external_helpers=rm_helpers)
 
         ch_shots = 0
@@ -2793,8 +2868,8 @@ def audit_shot_photo_diversity(
                 continue
             ch_shots += 1
             total_shots += 1
-            assets = _extract_ast_image_literals(node, base, real_root)
-            for callee in _extract_called_func_names(node):
+            assets, callees = _extract_ast_image_literals_and_calls(node, base, real_root)
+            for callee in callees:
                 if callee in mod_helpers:
                     assets |= mod_helpers[callee]
                 if callee in rm_helpers:

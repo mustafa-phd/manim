@@ -4,6 +4,7 @@ Owns the persistent top-left logo rasterizer (`assets/brand/logo_nobg.svg`),
 direct image-to-image crossfade transitions (never through black), and
 EBU R95 / SMPTE ST 2046-1 title-safe bounds clamping (10% side margins, 80% safe width).
 """
+import hashlib
 import json
 import math
 import os
@@ -35,6 +36,7 @@ from components.tokens import (
     SIDE_MARGIN,
     SMPTE_SAFE_RATIO,
     SMPTE_ST_2046_1_ACTION_SAFE,
+    _atomic_write_text,
     enforce_typography_hierarchy,
     safe_open_image,
 )
@@ -182,45 +184,40 @@ def _strip_svg_gradients(svg_text):
 
 
 def _load_flat_logo_svg(svg_path=None):
-    """Load LOGO_SVG as a hardened SVGMobject with all gradients flattened to stop hex colors."""
+    """Load LOGO_SVG as a hardened SVGMobject with all gradients flattened to stop hex colors.
+
+    Deterministically caches the flattened SVG keyed by SHA-256 of the source SVG bytes
+    to avoid unconditional rewrites and stale hits across git checkouts.
+    """
     src = Path(svg_path) if svg_path is not None else LOGO_SVG
-    svg_text = sanitize_svg_markup(src.read_text(encoding="utf-8"), reject_dtd=True)
-    flat_text = _strip_svg_gradients(svg_text)
+    raw_bytes = src.read_bytes()
+    digest = hashlib.sha256(raw_bytes).hexdigest()[:16]
     LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    flat_svg = LOGO_CACHE_DIR / "_logo_nobg_flat.svg"
-    tmp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w", dir=LOGO_CACHE_DIR, prefix="._logo_nobg_flat.", suffix=".tmp.svg",
-            encoding="utf-8", delete=False,
-        ) as tmp_f:
-            tmp_f.write(flat_text)
-            tmp_path = Path(tmp_f.name)
-        os.replace(tmp_path, flat_svg)
-        tmp_path = None
-    finally:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
+    flat_svg = LOGO_CACHE_DIR / f"_logo_nobg_flat_{digest}.svg"
+    if not (flat_svg.is_file() and flat_svg.stat().st_size > 0):
+        svg_text = sanitize_svg_markup(raw_bytes.decode("utf-8"), reject_dtd=True)
+        flat_text = _strip_svg_gradients(svg_text)
+        _atomic_write_text(flat_svg, flat_text, encoding="utf-8")
     return SVGMobject(str(flat_svg))
 
 
 def _rasterize_logo_png():
     """Return a crisp 4K-ready trimmed transparent PNG for assets/brand/logo_nobg.svg.
 
-    Uses the bundled assets/brand/logo_nobg.png when fresh so minimal environments without
-    cairosvg/rsvg-convert always render the full-color transparent brand logo, and
-    re-rasterizes via available sandbox renderers if assets/brand/logo_nobg.svg is updated.
+    Deterministically keys the rasterized cache file on SHA-256(SVG bytes) + `_LOGO_RENDER_SIZE`
+    (zero `st_mtime` checks), falling back to `LOGO_BUNDLED_PNG` only when the SVG is absent
+    or no rasterizer backend is available.
     """
     svg_exists = LOGO_SVG.exists()
     bundled_ok = LOGO_BUNDLED_PNG.exists() and LOGO_BUNDLED_PNG.stat().st_size > 0
     if not svg_exists:
         return LOGO_BUNDLED_PNG if bundled_ok else None
 
-    svg_mtime = LOGO_SVG.stat().st_mtime
-    if LOGO.exists() and LOGO.stat().st_size > 0 and LOGO.stat().st_mtime >= svg_mtime:
-        return LOGO
-    if bundled_ok and LOGO_BUNDLED_PNG.stat().st_mtime + _MTIME_TOLERANCE_SEC >= svg_mtime:
-        return LOGO_BUNDLED_PNG
+    svg_bytes = LOGO_SVG.read_bytes()
+    cache_digest = hashlib.sha256(svg_bytes + f"|{_LOGO_RENDER_SIZE}".encode()).hexdigest()[:16]
+    cached_png = LOGO_CACHE_DIR / f"logo_nobg_trimmed_{cache_digest}.png"
+    if cached_png.is_file() and cached_png.stat().st_size > 0:
+        return cached_png
 
     LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     raw_png: Path | None = None
@@ -232,8 +229,8 @@ def _rasterize_logo_png():
         rendered = _rasterize_svg_to_png(LOGO_SVG, raw_png, size=_LOGO_RENDER_SIZE)
         if not rendered:
             return LOGO_BUNDLED_PNG if bundled_ok else None
-        _trim_transparent_png(raw_png, LOGO, pad=12)
-        return LOGO
+        _trim_transparent_png(raw_png, cached_png, pad=12)
+        return cached_png
     finally:
         if raw_png is not None:
             raw_png.unlink(missing_ok=True)

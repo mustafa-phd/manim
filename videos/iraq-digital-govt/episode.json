@@ -178,5 +178,11 @@
     "عراق باس",
     "السحابة الوطنية",
     "الهوية الرقمية"
-  ]
+  ],
+  "verification": {
+    "log_filename": "verification-round36.md",
+    "unresolved_item_numbers": [141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 278],
+    "unresolved_category_b_numbers": [141, 142, 143, 144, 146, 147, 148, 149, 150, 278],
+    "single_source_pending_numbers": [278]
+  }
 }
