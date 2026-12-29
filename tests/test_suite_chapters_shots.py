@@ -1177,6 +1177,7 @@ def test_cbi_official_rate_1510_and_boxless_s21b_rebuild():
     assert "DINAR_CONVERSION_USD_AR" in s21b_src
     assert "_node_card(" not in s21b_src, "S21bDinarConversion must be boxless (no _node_card)"
     assert "_pill_badge(" not in s21b_src, "S21bDinarConversion must be boxless (no _pill_badge)"
+    assert "content_w" in s21b_src and "icon_height=" in s21b_src
     assert "1,310" not in s21b_src and "4.3" not in s21b_src
 
     # Chapter 5 historical 2025 fiscal-year actuals must retain 1,310
