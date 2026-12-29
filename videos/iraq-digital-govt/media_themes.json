@@ -616,9 +616,9 @@
     "transparent": false
   },
   "pexels_3778622": {
-    "query": "government minister podium conference",
+    "query": "Baghdad modern institutional architecture government ministry facade Iraq",
     "context_ar": "وزير يمثّل الملف داخل مجلس الوزراء",
-    "motif": "office",
+    "motif": "skyline",
     "accent": "GOLD",
     "transparent": false
   },
@@ -644,9 +644,9 @@
     "transparent": false
   },
   "pexels_7968067": {
-    "query": "business meeting handshake agreement",
-    "context_ar": "حسم الصلاحيات بالقانون بين الجهات",
-    "motif": "office",
+    "query": "Baghdad Tigris river skyline civic architecture Iraq",
+    "context_ar": "ملفات التحول والذكاء والأمن السيبراني المبعثرة في العراق",
+    "motif": "skyline",
     "accent": "GOLD",
     "transparent": false
   },
@@ -1106,7 +1106,7 @@
     "transparent": false
   },
   "s100_competitor_not_unifier": {
-    "query": "Baghdad illuminated night city panorama",
+    "query": "Baghdad Tigris riverfront skyline architecture twilight Iraq",
     "context_ar": "هل يكون الوزير موحّداً للجهات أم منافساً لها؟",
     "motif": "skyline",
     "accent": "GOLD",
@@ -1120,9 +1120,9 @@
     "transparent": false
   },
   "s101_central_bank_monetary": {
-    "query": "Iraqi dinar currency reserve notes banking",
+    "query": "Baghdad modern institutional architecture Central Bank of Iraq district",
     "context_ar": "السياسة النقدية وإصدار العملة حصراً بيد البنك المركزي",
-    "motif": "finance",
+    "motif": "skyline",
     "accent": "TEAL",
     "transparent": false
   },

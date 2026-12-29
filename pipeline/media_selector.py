@@ -114,7 +114,11 @@ OCR_FORBIDDEN_RE = re.compile(
     r"indian\s*rupee|reserve\s*bank\s*of\s*india|korean\s*won|chinese\s*yuan|renminbi|"
     r"russian\s*ruble|mexican\s*peso|pound\s*sterling|euro\s*banknote|federal\s*reserve\s*note|"
     r"protest\s*banner|demonstration\s*sign|strike\s*banner|picket\s*sign|"
-    r"deutsche\s*demokratische\s*republik|reisepass|ghalib\s*chamber"
+    r"deutsche\s*demokratische\s*republik|reisepass|ghalib\s*chamber|"
+    r"in\s+memoriam|anno\s+domini|requiescat\s+in\s+pace|deo\s+optimo|e\s+pluribus\s+unum|"
+    r"coat\s+of\s+arms|bell\s+tower|cathedral|crucifix|"
+    r"campaign\s+poster|election\s+poster|election\s+billboard|political\s+poster|vote\s+for|"
+    r"عزم\s+وبناء"
     r")\b",
     re.IGNORECASE,
 )
@@ -194,7 +198,7 @@ ALLOWED_PIL_FORMATS = frozenset({"JPEG", "PNG", "WEBP", "TIFF"})
 _CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 
 # Manifest content-hash screening cache version (bump whenever screening/classification rules change)
-SCREENING_SCHEMA_VERSION = 1
+SCREENING_SCHEMA_VERSION = 2
 DEFAULT_RESOLVE_WORKERS = 6
 MAX_RESOLVE_WORKERS = 16
 MAX_CONCURRENT_PER_HOST = 3
@@ -278,6 +282,17 @@ EDITORIAL_DENYLIST_SUBSTRINGS = (
     "euro note", "euro notes", "euro coin", "euro coins", "usd bill", "usd bills",
     "dell", "cern data centre", "cern computer centre",
     "protest banner", "demonstration sign", "strike banner", "picket sign",
+    # Churches, bell towers, crucifixes, Western heraldic coats of arms & Latin inscriptions
+    "church", "bell tower", "belltower", "crucifix", "cathedral", "chapel",
+    "steeple", "belfry", "basilica", "parish", "abbey",
+    "coat of arms", "coats of arms", "heraldic", "heraldry", "escutcheon",
+    "latin inscription", "in memoriam", "anno domini", "requiescat",
+    # Political campaign posters & election billboards (including Iraqi campaign slogan)
+    "campaign poster", "election poster", "election billboard", "political poster",
+    "campaign billboard", "عزم وبناء",
+    # Empty meeting/dining chairs & off-subject glass conference rooms
+    "chairs in a meeting room", "empty chairs", "dining chairs", "empty dining",
+    "meeting chairs", "conference room behind glass",
 )
 
 EDITORIAL_DENYLIST_REGEXES = (

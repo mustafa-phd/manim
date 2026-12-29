@@ -796,8 +796,9 @@ class S100CompetitorNotUnifier(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s100_competitor_not_unifier.jpg",
-            darken=0.56,
+            darken=0.44,
             tint=0.46,
+            blur=2,
             zoom=1.35,
             focus=(0.5, 0.54),
             scrims=(("top", 0.92, 0.48), ("bottom", 0.94, 0.56)),
@@ -806,9 +807,9 @@ class S100CompetitorNotUnifier(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("إذا وحّد… ما نافس", accent=GOLD, title_size=62)
 
-        c1 = _node_pillar("broadcast", "الاتصالات", "البنية التحتية", SKY, max_width=3.35, title_size=38)
-        c2 = _node_pillar("hdd-stack-fill", "الإعلام", "التنظيم", VIOLET, max_width=2.95, title_size=38)
-        c3 = _node_pillar("bank", "المركزي", "المدفوعات", TEAL, max_width=3.15, title_size=38)
+        c1 = _node_pillar("broadcast", "الاتصالات", "البنية التحتية", "#B8E6FF", max_width=3.35, title_size=38)
+        c2 = _node_pillar("hdd-stack-fill", "الإعلام", "التنظيم", "#E2D9FF", max_width=2.95, title_size=38)
+        c3 = _node_pillar("bank", "المركزي", "المدفوعات", C.TEAL_LIGHT, max_width=3.15, title_size=38)
 
         # Animated conflict / collision arcs between the 3 agencies
         arc1 = _mark_lint_ignore(CurvedArrow(RIGHT * 0.40, LEFT * 0.40, angle=0.55, color=CORAL, stroke_width=3.2))
@@ -817,7 +818,7 @@ class S100CompetitorNotUnifier(ShotScene):
 
         verdict = _bottom_strip(
             "منافسة الجهات القائمة تضعف الحجة",
-            GOLD,
+            C.GOLD_LIGHT,
             width=10.8,
             size=38,
         )
@@ -853,8 +854,8 @@ class S101PowersUnsettled(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s101_central_bank_monetary.jpg",
-            darken=0.58,
-            tint=0.44,
+            darken=0.44,
+            tint=0.46,
             blur=3,
             scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.54)),
             z_index=-10,
@@ -875,9 +876,9 @@ class S101PowersUnsettled(ShotScene):
         venn_map = Group(venn, warns)
 
         # 3 crisp typographic agency columns beneath the overlapping Venn rings (no redundant icons)
-        c1 = _node_pillar(None, "الاتصالات", "الشبكات", SKY, max_width=3.20, title_size=38)
-        c2 = _node_pillar(None, "المركزي", "المدفوعات", TEAL, max_width=3.20, title_size=38)
-        c3 = _node_pillar(None, "المسودة", "غير منشورة", CORAL, max_width=3.20, title_size=38)
+        c1 = _node_pillar(None, "الاتصالات", "الشبكات", "#B8E6FF", max_width=3.20, title_size=38)
+        c2 = _node_pillar(None, "المركزي", "المدفوعات", C.TEAL_LIGHT, max_width=3.20, title_size=38)
+        c3 = _node_pillar(None, "المسودة", "غير منشورة", "#FFC8D4", max_width=3.20, title_size=38)
         labels = rtl_row(c1, c2, c3, buff=0.50, aligned_edge=UP)
 
         body = Group(venn_map, labels).arrange(DOWN, buff=0.14)
