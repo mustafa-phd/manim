@@ -61,6 +61,7 @@ from chapters._helpers import (
     rtl_stack,
 )
 from components import ShotScene
+from components.arabic import ar_date_range
 from components.badges import bignum, fit_arabic_text, paired_icon_height
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.layout import (
@@ -774,8 +775,8 @@ class S118TransparentAccount(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s118_transparent_savings_audit.jpg",
-            darken=0.58,
-            tint=0.44,
+            darken=0.30,
+            tint=0.46,
             blur=6,
             focus=(0.5, 0.45),
             scrims=(("top", 0.92, 0.46), ("bottom", 0.92, 0.54)),
@@ -796,15 +797,13 @@ class S118TransparentAccount(ShotScene):
                 stroke_width=2.8,
             )
         )
-        dollar_sign = bignum("$", size=54, color=GOLD, bg=C.SURFACE_DEEP)
-        num_150 = _counter_num(150, num_decimal_places=0, size=62, color=GOLD)
-        hdr_row = rtl_row(dollar_sign, num_150, buff=0.14, aligned_edge=DOWN)
+        num_150 = _counter_num(150, num_decimal_places=0, size=66, color=GOLD)
         _, sav_unit = REPORTED_SAVINGS_AR.split(" ", 1)
         sav_lbl = fit_arabic_text(sav_unit, max_width=4.18, size=38, color=CREAM, bg=C.SURFACE_DEEP, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         b1 = _mini_meter(0.85, GOLD, width=3.75, height=0.16)
         b2 = _mini_meter(0.52, SKY, width=3.75, height=0.16)
         b3 = _mini_meter(0.18, CORAL, width=3.75, height=0.16)
-        ledger_inner = rtl_stack(hdr_row, sav_lbl, b1, b2, b3, buff=0.22, aligned_edge=RIGHT)
+        ledger_inner = rtl_stack(num_150, sav_lbl, b1, b2, b3, buff=0.22, aligned_edge=RIGHT)
         ledger = Group(ledger_bg, ledger_inner)
 
         divider = _v_divider(height=3.5, color=GOLD, opacity=0.48)
@@ -814,7 +813,7 @@ class S118TransparentAccount(ShotScene):
             "بلا منهجية منشورة",
             max_width=6.20,
             size=38,
-            color=CORAL,
+            color="#FFD6DE",
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
@@ -841,7 +840,7 @@ class S118TransparentAccount(ShotScene):
                 (
                     [
                         ChangeDecimalToValue(num_150, 150),
-                        Indicate(dollar_sign, scale_factor=1.16, color=GOLD),
+                        Indicate(num_150, scale_factor=1.10, color=GOLD),
                         Indicate(q3.bar, scale_factor=1.16, color=CORAL),
                     ],
                     1.15,
@@ -1244,8 +1243,8 @@ class S123Year2015(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s123_year_2015_warning.jpg",
-            darken=0.58,
-            tint=0.44,
+            darken=0.30,
+            tint=0.46,
             blur=3,
             focus=(0.5, 0.45),
             scrims=(("top", 0.90, 0.46), ("bottom", 0.94, 0.54)),
@@ -1274,7 +1273,7 @@ class S123Year2015(ShotScene):
         gap_bar = progress_bar_rtl(
             "فجوة بلا قانون",
             1.0,
-            value_text="2015 – 2024",
+            value_text=ar_date_range("2015", "2024"),
             color="#FFC8D4",
             width=10.8,
             height=0.28,

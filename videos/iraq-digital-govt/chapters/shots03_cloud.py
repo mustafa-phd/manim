@@ -408,7 +408,7 @@ class S19bGoogleCommerce(ShotScene):
     def construct(self):
         plate_mob = _ch03_plate(
             "s19b_cloud_timeline_infrastructure.jpg",
-            darken=0.40,
+            darken=0.48,
             tint=0.34,
             focus=(0.5, 0.45),
         )
@@ -424,24 +424,24 @@ class S19bGoogleCommerce(ShotScene):
 
         # RIGHT (Primary): Animated 3-stop RTL Timeline (strict كوكل & Commercis)
         items = [
-            ("13 كانون الأول", "لقاء كوكل و Commercis", TEAL, True),
-            ("14 كانون الأول", "مذكرة Commercis فقط", GOLD, False),
-            ("الواقع اليوم", "لا التزام من كوكل", CORAL, True),
+            ("13 كانون الأول", "لقاء كوكل و Commercis", TEAL, "#7CF5E2", True),
+            ("14 كانون الأول", "مذكرة Commercis فقط", GOLD, C.GOLD_LIGHT, False),
+            ("الواقع اليوم", "لا التزام من كوكل", CORAL, "#FFD6DE", True),
         ]
-        row_w = 5.95
+        row_w = 5.30
         lbl_fg = text_color(C.CREAM, C.BG)
         built_items = []
         google_logos = []
-        for tag, label, raw_col, has_google in items:
+        for tag, label, raw_col, tag_fg, has_google in items:
             col = ui_color(raw_col, C.BG)
-            halo = Circle(radius=0.20, color=col, fill_color=col, fill_opacity=0.24, stroke_width=2.8)
-            core = Circle(radius=0.10, color=col, fill_color=col, fill_opacity=1.0, stroke_width=0)
+            halo = Circle(radius=0.18, color=col, fill_color=col, fill_opacity=0.24, stroke_width=2.6)
+            core = Circle(radius=0.09, color=col, fill_color=col, fill_opacity=1.0, stroke_width=0)
             node = VGroup(halo, core)
             tag_mob = ar_paragraph(
                 tag,
                 max_width=row_w,
                 size=38,
-                color=text_color(col, C.BG),
+                color=tag_fg,
                 alignment="RIGHT",
                 max_lines=1,
             )
@@ -468,12 +468,12 @@ class S19bGoogleCommerce(ShotScene):
         nodes = []
         for col, node, tag_mob, lbl_line in built_items:
             rule = Line(ORIGIN, LEFT * rule_w, color=col, stroke_width=2.0, stroke_opacity=0.52)
-            txt = rtl_stack(tag_mob, lbl_line, rule, buff=0.08, aligned_edge=RIGHT)
+            txt = rtl_stack(tag_mob, lbl_line, rule, buff=0.06, aligned_edge=RIGHT)
             row = rtl_row(node, txt, buff=0.20, aligned_edge=UP)
             rows.append(row)
             nodes.append(node)
 
-        stack = rtl_stack(*rows, buff=0.22, aligned_edge=RIGHT)
+        stack = rtl_stack(*rows, buff=0.18, aligned_edge=RIGHT)
         rail = Line(
             nodes[0].get_center(),
             nodes[-1].get_center(),
@@ -488,28 +488,28 @@ class S19bGoogleCommerce(ShotScene):
         # LEFT (Secondary): Concrete MOU Document != Operating Server Rack Visual Card (clean unboxed icons)
         vs_bg = RoundedRectangle(
             corner_radius=0.20,
-            width=3.45,
-            height=4.05,
+            width=3.26,
+            height=3.80,
             fill_color="#14102C",
             fill_opacity=0.95,
             stroke_color=gold_c,
             stroke_width=2.6,
         )
-        neq_sym = shot_bignum("≠", size=58, color=text_color(CORAL, C.BG))
+        neq_sym = shot_bignum("≠", size=54, color=text_color(CORAL, C.BG))
         doc_ic = _ch03_icon("file-earmark-text-fill", GOLD, paired_text=neq_sym)
         srv_ic = _ch03_icon("hdd-rack-fill", CORAL, paired_text=neq_sym)
-        icon_row = rtl_row(doc_ic, neq_sym, srv_ic, buff=0.22)
-        vs_lbl1 = _ch03_lbl("مذكرة تعاون", max_width=3.20, color=GOLD, size=38, alignment="CENTER")
-        vs_lbl2 = _ch03_lbl("ليس مركزاً", max_width=3.20, color=CORAL, size=38, alignment="CENTER")
-        vs_in = VGroup(icon_row, vs_lbl1, vs_lbl2).arrange(DOWN, buff=0.30)
+        icon_row = rtl_row(doc_ic, neq_sym, srv_ic, buff=0.18)
+        vs_lbl1 = _ch03_lbl("مذكرة فقط", max_width=2.98, color=C.GOLD_LIGHT, size=38, alignment="CENTER")
+        vs_lbl2 = _ch03_lbl("ليس مركزاً", max_width=2.98, color="#FFD6DE", size=38, alignment="CENTER")
+        vs_in = VGroup(icon_row, vs_lbl1, vs_lbl2).arrange(DOWN, buff=0.28)
         vs_card = VGroup(vs_bg, vs_in)
 
         grid.split(
             tl,
             vs_card,
-            buff=0.22,
+            buff=0.44,
             header_mob=hdr,
-            gap=0.16,
+            gap=0.42,
             equalize_heights=False,
             primary_ratio=0.66,
             enforce_hierarchy=False,

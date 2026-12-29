@@ -819,7 +819,7 @@ class S27SavingClaim(ShotScene):
             height=5.40,
             border=GOLD,
             border_width=12,
-            focus=(0.50, 0.16),
+            focus=(0.50, 0.22),
         )
 
         # Left editorial column: crisp Main Title (38pt) + wide vertical gap (>=0.62) + smaller secondary block

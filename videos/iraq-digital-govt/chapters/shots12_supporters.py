@@ -48,7 +48,7 @@ from chapters._helpers import (
     rtl_stack,
 )
 from components import ShotScene
-from components.arabic import ar_numeric_expr
+from components.arabic import ar_date_range
 from components.badges import bignum, fit_arabic_text
 from components.layout import (
     accent_rule as _accent_rule,
@@ -590,8 +590,8 @@ class S97SignatureLaw2012(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "signing.jpg",
-            darken=0.58,
-            tint=0.44,
+            darken=0.28,
+            tint=0.46,
             blur=5,
             scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.54)),
             z_index=-10,
@@ -600,23 +600,27 @@ class S97SignatureLaw2012(ShotScene):
         hdr = g.header_zone("قانون نام سنين", accent=GOLD, title_size=62)
 
         _, gap_unit = ESIGN_LAW_GAP_YEARS_AR.split(" ", 1)
-        hero_num = _counter_num(13, num_decimal_places=0, size=96, color=GOLD)
+        hero_num = _counter_num(13, num_decimal_places=0, size=96, color=C.GOLD_LIGHT)
         hero_unit = ar(gap_unit, size=38, color=CREAM)
         hero_top = rtl_row(hero_num, hero_unit, buff=0.18, aligned_edge=DOWN)
-        hero_sub = ar("قانون بلا تعليمات", size=38, color=C.TEXT_SOFT)
+        hero_sub = ar("قانون بلا تعليمات", size=38, color=CREAM)
         right_hero = rtl_stack(hero_top, hero_sub, buff=0.14, aligned_edge=RIGHT)
 
         divider = _v_divider(height=2.0, color=GOLD, opacity=0.48)
-        n_ttl = fit_arabic_text("التوقيع الإلكتروني", max_width=5.40, size=38, color=CORAL, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        n_ttl = fit_arabic_text("التوقيع الإلكتروني", max_width=5.40, size=38, color="#FFD6DE", bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         n_body = ar_paragraph("أُقر عام 2012 وبقي معلّقاً بلا تعليمات تنفيذية", max_width=5.40, size=38, color=CREAM)
         note_col = rtl_stack(_accent_rule(1.5, CORAL), n_ttl, n_body, buff=0.16, aligned_edge=RIGHT)
         top_split = rtl_row(right_hero, divider, note_col, buff=0.34)
 
+        span_start, span_end = [
+            part.strip()
+            for part in ESIGN_LAW_SPAN_AR.replace("—", "–").replace("-", "–").split("–", 1)
+        ]
         bar = progress_bar_rtl(
             "فترة الانتظار",
             1.0,
-            value_text=ar_numeric_expr(ESIGN_LAW_SPAN_AR),
-            color=CORAL,
+            value_text=ar_date_range(span_start, span_end),
+            color="#FFD6DE",
             width=10.8,
             height=0.26,
             label_size=38,
