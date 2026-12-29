@@ -409,7 +409,7 @@ def _decree_vs_law_diagram():
     )
     pivot_base.next_to(pivot_tri, DOWN, buff=0.0)
     pivot = VGroup(pivot_tri, pivot_base)
-    beam = Line(LEFT * 1.08, RIGHT * 1.08, color=GOLD, stroke_width=3.8)
+    beam = Line(LEFT * 1.08, RIGHT * 1.08, color=GOLD, stroke_width=2.4)
     right_pan = Dot(point=beam.get_right(), radius=0.085, color=GOLD)
     left_pan = Dot(point=beam.get_left(), radius=0.085, color=CORAL)
     scale_arm = VGroup(beam, right_pan, left_pan)
@@ -439,8 +439,8 @@ def _decree_vs_law_diagram():
         dash_length=0.10,
     )
     law_slot = VGroup(book_outline, book_spine)
-    slash_a = Line([-0.26, 0.26, 0.0], [0.26, -0.26, 0.0], color=CORAL, stroke_width=4.6)
-    slash_b = Line([-0.26, -0.26, 0.0], [0.26, 0.26, 0.0], color=CORAL, stroke_width=4.6)
+    slash_a = Line([-0.26, 0.26, 0.0], [0.26, -0.26, 0.0], color=CORAL, stroke_width=2.8)
+    slash_b = Line([-0.26, -0.26, 0.0], [0.26, 0.26, 0.0], color=CORAL, stroke_width=2.8)
     warning_x = VGroup(slash_a, slash_b).next_to(book_outline.get_center() + LEFT * 0.14, ORIGIN, buff=0)
     missing_law = VGroup(law_slot, warning_x)
 
@@ -930,7 +930,7 @@ class S02NoLaw(ShotScene):
         ).align_to(bar_76_track, RIGHT)
         bar_76 = VGroup(bar_76_track, bar_76_fill)
 
-        rule = divider(color=GOLD, width=6.80, stroke_width=3.5, opacity=0.85)
+        rule = divider(color=GOLD, width=6.80, stroke_width=2.0, opacity=0.85)
 
         gap_right = _portrait_ar_line(
             "بلا قانون خاص",
@@ -1946,7 +1946,7 @@ class S08FourGoals(ShotScene):
             start_angle=0.15 * PI,
             angle=0.70 * PI,
             color=teal_hi,
-            stroke_width=4.0,
+            stroke_width=2.6,
             stroke_opacity=0.86,
         )
         bio_sil = VGroup(bio_head, bio_shoulders).arrange(DOWN, buff=0.05)
@@ -2077,7 +2077,7 @@ class S08FourGoals(ShotScene):
             bar_tops.append(top_pt)
 
         # Smooth glowing coral/gold upward trend curve
-        trend_halo = VMobject(color=gold_c, stroke_width=6.5, stroke_opacity=0.24)
+        trend_halo = VMobject(color=gold_c, stroke_width=2.6, stroke_opacity=0.24)
         trend_halo.set_points_smoothly(bar_tops)
         trend_curve = VMobject(color=C.GOLD_LIGHT, stroke_width=2.6, stroke_opacity=0.98)
         trend_curve.set_points_smoothly(bar_tops)

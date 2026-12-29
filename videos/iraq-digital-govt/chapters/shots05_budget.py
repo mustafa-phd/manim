@@ -289,8 +289,8 @@ class S32OilShare(ShotScene):
         oil_gauge = radial_gauge_3d(
             OIL_REVENUE_SHARE_PERCENT / 100.0,
             outer_radius=1.78,
-            inner_radius=1.48,
-            depth=0.22,
+            inner_radius=1.62,
+            depth=0.14,
             color=GOLD,
             track_color=TEAL,
             center_label=f"{OIL_REVENUE_SHARE_PERCENT}%",
@@ -318,8 +318,8 @@ class S32OilShare(ShotScene):
             num_m = bignum(num_txt, size=50, color=col, weight="NORMAL")
             lbl_m = fit_arabic_text(lbl_txt, max_width=4.95, size=38, color=CREAM, max_lines=1, strict_single_line=True, weight="Regular")
             top = rtl_row(num_m, lbl_m, buff=0.22)
-            track = RoundedRectangle(corner_radius=0.05, width=5.6, height=0.14, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
-            fill = RoundedRectangle(corner_radius=0.05, width=max(0.45, 5.6 * frac), height=0.14, fill_color=col, fill_opacity=0.95, stroke_width=0)
+            track = RoundedRectangle(corner_radius=0.05, width=5.6, height=0.09, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
+            fill = RoundedRectangle(corner_radius=0.05, width=max(0.45, 5.6 * frac), height=0.09, fill_color=col, fill_opacity=0.95, stroke_width=0)
             fill.align_to(track, RIGHT)
             flow_ln = Line(fill.get_right() + LEFT * 0.05, fill.get_left() + RIGHT * 0.05, stroke_opacity=0)
             pkts = _attach_flow_packets(self, flow_ln, color=CREAM, count=2, radius=0.045, speed=0.65)
@@ -452,8 +452,8 @@ class S33NonOilTotal(ShotScene):
             ],
             max_value=100.0,
             width=11.10,
-            bar_height=0.14,
-            depth=0.12,
+            bar_height=0.10,
+            depth=0.08,
             row_buff=0.30,
             label_size=28,
             value_weight="NORMAL",
@@ -520,8 +520,8 @@ class S33bHalfOilDay(ShotScene):
 
         # Concrete Visual Object on RIGHT: 24-Hour Oil Export Clock Dial
         dial_bg = Circle(radius=1.08, fill_color=_SURFACE_DARK, fill_opacity=0.92, stroke_color=GOLD, stroke_width=2.0)
-        half_arc = Arc(radius=0.88, start_angle=math.pi / 2.0, angle=-math.pi, stroke_color=TEAL, stroke_width=3.6, stroke_opacity=0.88)
-        tax_arc = Arc(radius=0.88, start_angle=math.pi / 2.0, angle=-math.pi * (84.0 / 114.0), stroke_color=SKY, stroke_width=3.6, stroke_opacity=0.95)
+        half_arc = Arc(radius=0.88, start_angle=math.pi / 2.0, angle=-math.pi, stroke_color=TEAL, stroke_width=2.4, stroke_opacity=0.88)
+        tax_arc = Arc(radius=0.88, start_angle=math.pi / 2.0, angle=-math.pi * (84.0 / 114.0), stroke_color=SKY, stroke_width=2.4, stroke_opacity=0.95)
         ticks = VGroup()
         for h in range(12):
             ang = math.pi / 2.0 - h * (2.0 * math.pi / 12.0)
@@ -557,8 +557,8 @@ class S33bHalfOilDay(ShotScene):
             ],
             max_value=228.0,
             width=8.25,
-            bar_height=0.14,
-            depth=0.12,
+            bar_height=0.10,
+            depth=0.08,
             row_buff=0.28,
             label_size=38,
             value_weight="NORMAL",
@@ -577,7 +577,7 @@ class S33bHalfOilDay(ShotScene):
             max_lines=1,
             strict_single_line=True,
         )
-        takeaway = rtl_row(_accent_rail(0.56, CORAL, width=0.09), t_lbl, buff=0.24)
+        takeaway = rtl_row(_accent_rail(0.56, CORAL, width=0.045), t_lbl, buff=0.24)
         body = rtl_stack(main_row, takeaway, buff=0.34, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
@@ -668,7 +668,7 @@ class S34CustomsAlone(ShotScene):
 
         # Crane boom & cables suspending c_lift
         boom_y = c_lift.get_top()[1] + 0.48
-        boom = Line([quay.get_left()[0], boom_y, 0], [quay.get_right()[0], boom_y, 0], color=GOLD, stroke_width=4.8)
+        boom = Line([quay.get_left()[0], boom_y, 0], [quay.get_right()[0], boom_y, 0], color=GOLD, stroke_width=2.8)
         trolley = RoundedRectangle(
             corner_radius=0.04, width=0.52, height=0.15, fill_color=CREAM, fill_opacity=0.92, stroke_width=0
         ).next_to([c_lift.get_x(), boom_y - 0.075, 0], ORIGIN, buff=0)
@@ -783,8 +783,8 @@ class S35FarFromSecond(ShotScene):
             ],
             max_value=float(customs_m),
             width=11.10,
-            bar_height=0.14,
-            depth=0.12,
+            bar_height=0.10,
+            depth=0.08,
             row_buff=0.16,
             label_size=34,
             value_weight="NORMAL",
@@ -883,15 +883,15 @@ class S36WhyMinistry(ShotScene):
         # Tilted beam (heavier on LEFT = "ليس الثاني")
         beam_l = fulcrum.get_center() + LEFT * 0.56 + DOWN * 0.16
         beam_r = fulcrum.get_center() + RIGHT * 0.56 + UP * 0.16
-        beam = Line(beam_l, beam_r, color=GOLD, stroke_width=4.0)
+        beam = Line(beam_l, beam_r, color=GOLD, stroke_width=2.6)
         pan_l = VGroup(
             Line(beam_l, beam_l + DOWN * 0.48, color=CORAL, stroke_width=2.0),
-            Arc(radius=0.22, start_angle=math.pi, angle=math.pi, stroke_color=CORAL, stroke_width=3.6).next_to(beam_l + DOWN * 0.54, ORIGIN, buff=0),
+            Arc(radius=0.22, start_angle=math.pi, angle=math.pi, stroke_color=CORAL, stroke_width=2.4).next_to(beam_l + DOWN * 0.54, ORIGIN, buff=0),
             Dot(beam_l + DOWN * 0.48, radius=0.085, color=CORAL),
         )
         pan_r = VGroup(
             Line(beam_r, beam_r + DOWN * 0.48, color=TEAL, stroke_width=2.0),
-            Arc(radius=0.22, start_angle=math.pi, angle=math.pi, stroke_color=TEAL, stroke_width=3.6).next_to(beam_r + DOWN * 0.54, ORIGIN, buff=0),
+            Arc(radius=0.22, start_angle=math.pi, angle=math.pi, stroke_color=TEAL, stroke_width=2.4).next_to(beam_r + DOWN * 0.54, ORIGIN, buff=0),
             Dot(beam_r + DOWN * 0.48, radius=0.072, color=TEAL),
         )
         beam_assembly = VGroup(beam, pan_l, pan_r)

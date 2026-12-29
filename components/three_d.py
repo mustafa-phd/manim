@@ -168,7 +168,7 @@ def radial_gauge_3d(
     fraction,
     outer_radius=None,
     inner_radius=None,
-    depth=0.22,
+    depth=0.14,
     color=None,
     track_color=None,
     center_label=None,
@@ -188,11 +188,11 @@ def radial_gauge_3d(
     strict primary readout > secondary subtitle typography, and optional `size='hero' | 'compact'` presets."""
     preset = str(size).strip().lower() if size is not None else None
     if preset == "compact":
-        default_outer, default_inner, default_lbl = 1.15, 0.94, 46
+        default_outer, default_inner, default_lbl = 1.15, 1.01, 46
     elif preset == "hero":
-        default_outer, default_inner, default_lbl = 1.85, 1.55, 64
+        default_outer, default_inner, default_lbl = 1.85, 1.67, 64
     else:
-        default_outer, default_inner, default_lbl = 1.65, 1.37, 52
+        default_outer, default_inner, default_lbl = 1.65, 1.49, 52
 
     outer_radius = float(default_outer if outer_radius is None else outer_radius)
     inner_radius = float(default_inner if inner_radius is None else inner_radius)
@@ -242,9 +242,9 @@ def radial_gauge_3d(
         else:
             track = VGroup()
         active_arc = _extruded_arc_3d(
-            inner_r=inner_radius - 0.01,
-            outer_r=outer_radius + 0.01,
-            depth=depth * 1.08,
+            inner_r=inner_radius - 0.003,
+            outer_r=outer_radius + 0.003,
+            depth=depth * 1.05,
             start_angle=math.pi / 2.0,
             angle=sweep,
             color=arc_color,
@@ -322,8 +322,8 @@ def plinth_3d(
     width: float = 2.65,
     color: str = C.GOLD,
     *,
-    height: float = 0.14,
-    depth: float = 0.40,
+    height: float = 0.07,
+    depth: float = 0.22,
     fill_opacity: float = 0.90,
     tilt_deg=(18, 0),
 ):

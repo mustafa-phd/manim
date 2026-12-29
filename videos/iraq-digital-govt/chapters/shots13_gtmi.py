@@ -217,8 +217,8 @@ class S102GtmiRecall(ShotScene):
             ],
             max_value=100.0,
             width=4.90,
-            bar_height=0.14,
-            depth=0.12,
+            bar_height=0.10,
+            depth=0.08,
             row_buff=0.18,
             label_size=38,
             label_weight="Regular",
@@ -279,7 +279,7 @@ class S102bCore60(ShotScene):
             label_size=38,
             label_weight="Regular",
         )
-        g_plinth = plinth_3d(2.45, SKY, depth=0.42, fill_opacity=0.88)
+        g_plinth = plinth_3d(2.45, SKY, height=0.07, depth=0.22, fill_opacity=0.88)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
         divider = _v_divider(height=3.8, color=SKY, opacity=0.48)
 
@@ -291,8 +291,8 @@ class S102bCore60(ShotScene):
             ],
             max_value=100.0,
             width=6.45,
-            bar_height=0.14,
-            depth=0.12,
+            bar_height=0.10,
+            depth=0.08,
             row_buff=0.24,
             label_size=38,
             label_weight="Regular",
@@ -360,12 +360,12 @@ class S103Services64(ShotScene):
             value_text="63.9 / 100",
             color=C.TEAL_LIGHT,
             width=10.8,
-            height=0.14,
-            depth=0.12,
+            height=0.10,
+            depth=0.08,
             label_size=38,
             label_weight="Regular",
         )
-        tick_line = _mark_lint_ignore(Line(UP * 0.24, DOWN * 0.24, color=GOLD, stroke_width=3.8))
+        tick_line = _mark_lint_ignore(Line(UP * 0.24, DOWN * 0.24, color=GOLD, stroke_width=2.4))
         tick_lbl = ar(f"متوسط العراق {GTMI_1DP}", size=SIZE.body, color=C.GOLD_LIGHT, weight="NORMAL")
         bench_note = rtl_row(tick_line, tick_lbl, buff=0.14)
 
@@ -433,7 +433,7 @@ class S104Enablers36(ShotScene):
             label_size=38,
             label_weight="Regular",
         )
-        g_plinth = plinth_3d(2.45, VIOLET, depth=0.42, fill_opacity=0.88)
+        g_plinth = plinth_3d(2.45, VIOLET, height=0.07, depth=0.22, fill_opacity=0.88)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
         divider = _v_divider(height=3.8, color=VIOLET, opacity=0.48)
 
@@ -449,19 +449,19 @@ class S104Enablers36(ShotScene):
         )
         r1 = rtl_stack(
             _editorial_line("الاستراتيجية", VIOLET, max_width=5.80, size=SIZE.body, color=CREAM),
-            _mini_meter(0.38, VIOLET, width=5.35, height=0.13),
+            _mini_meter(0.38, VIOLET, width=5.35, height=0.09),
             buff=0.10,
             aligned_edge=RIGHT,
         )
         r2 = rtl_stack(
             _editorial_line("القوانين والمهارات", SKY, max_width=5.80, size=SIZE.body, color=CREAM),
-            _mini_meter(0.35, SKY, width=5.35, height=0.13),
+            _mini_meter(0.35, SKY, width=5.35, height=0.09),
             buff=0.10,
             aligned_edge=RIGHT,
         )
         r3 = rtl_stack(
             _editorial_line("الابتكار الحكومي", GOLD, max_width=5.80, size=SIZE.body, color=CREAM),
-            _mini_meter(0.32, GOLD, width=5.35, height=0.13),
+            _mini_meter(0.32, GOLD, width=5.35, height=0.09),
             buff=0.10,
             aligned_edge=RIGHT,
         )
@@ -524,7 +524,7 @@ class S105Engagement25(ShotScene):
             label_size=38,
             label_weight="Regular",
         )
-        g_plinth = plinth_3d(2.55, CORAL, depth=0.42, fill_opacity=0.88)
+        g_plinth = plinth_3d(2.55, CORAL, height=0.07, depth=0.22, fill_opacity=0.88)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
         divider = _v_divider(height=3.8, color=CORAL, opacity=0.48)
 
@@ -540,19 +540,19 @@ class S105Engagement25(ShotScene):
         )
         p1 = rtl_stack(
             _editorial_line("التغذية الراجعة", CORAL, max_width=5.40, size=SIZE.body, color=C.TEXT_SOFT),
-            _mini_meter(0.22, CORAL, width=5.00, height=0.13),
+            _mini_meter(0.22, CORAL, width=5.00, height=0.09),
             buff=0.10,
             aligned_edge=RIGHT,
         )
         p2 = rtl_stack(
             _editorial_line("البيانات المفتوحة", GOLD, max_width=5.40, size=SIZE.body, color=C.TEXT_SOFT),
-            _mini_meter(0.25, GOLD, width=5.00, height=0.13),
+            _mini_meter(0.25, GOLD, width=5.00, height=0.09),
             buff=0.10,
             aligned_edge=RIGHT,
         )
         p3 = rtl_stack(
             _editorial_line("الحكومة المفتوحة", SKY, max_width=5.40, size=SIZE.body, color=C.TEXT_SOFT),
-            _mini_meter(0.28, SKY, width=5.00, height=0.13),
+            _mini_meter(0.28, SKY, width=5.00, height=0.09),
             buff=0.10,
             aligned_edge=RIGHT,
         )
@@ -625,8 +625,8 @@ class S106CoreAndTotal(ShotScene):
             ],
             max_value=100.0,
             width=4.90,
-            bar_height=0.14,
-            depth=0.12,
+            bar_height=0.10,
+            depth=0.08,
             row_buff=0.18,
             label_size=38,
             label_weight="Regular",
@@ -682,8 +682,8 @@ class S107RealProblem(ShotScene):
             ],
             max_value=100.0,
             width=4.75,
-            bar_height=0.14,
-            depth=0.12,
+            bar_height=0.10,
+            depth=0.08,
             row_buff=0.18,
             label_size=38,
             label_weight="Regular",
@@ -769,8 +769,8 @@ class S108SaudiJordan(ShotScene):
             ],
             max_value=100.0,
             width=10.8,
-            bar_height=0.14,
-            depth=0.12,
+            bar_height=0.10,
+            depth=0.08,
             row_buff=0.14,
             label_size=38,
             label_weight="Regular",
@@ -952,7 +952,7 @@ class S110Benchmark(ShotScene):
             label_size=38,
             label_weight="Regular",
         )
-        g_plinth = plinth_3d(2.55, GOLD, depth=0.42, fill_opacity=0.88)
+        g_plinth = plinth_3d(2.55, GOLD, height=0.07, depth=0.22, fill_opacity=0.88)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
         divider = _v_divider(height=3.8, color=GOLD, opacity=0.48)
 
@@ -968,19 +968,19 @@ class S110Benchmark(ShotScene):
         )
         t1 = rtl_stack(
             _editorial_line("حساب شفاف", GOLD, max_width=5.15, size=SIZE.body, color=C.TEXT_SOFT),
-            _mini_meter(0.75, GOLD, width=4.75, height=0.13),
+            _mini_meter(0.75, GOLD, width=4.75, height=0.09),
             buff=0.10,
             aligned_edge=RIGHT,
         )
         t2 = rtl_stack(
             _editorial_line("قانون واضح", TEAL, max_width=5.15, size=SIZE.body, color=C.TEXT_SOFT),
-            _mini_meter(0.75, TEAL, width=4.75, height=0.13),
+            _mini_meter(0.75, TEAL, width=4.75, height=0.09),
             buff=0.10,
             aligned_edge=RIGHT,
         )
         t3 = rtl_stack(
             _editorial_line("معاملة بالموبايل", VIOLET, max_width=5.15, size=SIZE.body, color=C.TEXT_SOFT),
-            _mini_meter(0.75, VIOLET, width=4.75, height=0.13),
+            _mini_meter(0.75, VIOLET, width=4.75, height=0.09),
             buff=0.10,
             aligned_edge=RIGHT,
         )

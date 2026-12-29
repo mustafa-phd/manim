@@ -313,14 +313,14 @@ def progress_bar_rtl(
     color=C.GOLD,
     track_color=C.TRACK_DARK,
     width=6.8,
-    height=0.14,
+    height=0.10,
     label_size=SIZE.body,
     label_weight="Regular",
     label_color=None,
     label_max_width=None,
     value_size=None,
     value_weight="NORMAL",
-    depth=0.12,
+    depth=0.08,
     tilt_deg=18,
     bg=C.BG,
 ):
@@ -378,8 +378,8 @@ def progress_bar_rtl(
         strict_single_line=True,
     )
     eff_w = max(float(width), float(lbl.width) + val_reserve)
-    bar_h = max(0.10, float(height))
-    bar_d = max(0.08, float(depth))
+    bar_h = max(0.07, float(height))
+    bar_d = max(0.06, float(depth))
 
     track_op = 0.96
     fill_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_fill, 0.98, bg=bg)
@@ -537,7 +537,7 @@ def bar_chart_rtl(
     *,
     max_value=None,
     width=8.6,
-    bar_height=0.14,
+    bar_height=0.10,
     row_buff=0.34,
     label_size=SIZE.body,
     label_weight="Regular",
@@ -548,7 +548,7 @@ def bar_chart_rtl(
     is_percent=False,
     show_scale_axis=False,
     track_color=C.TRACK_DARK,
-    depth=0.12,
+    depth=0.08,
     tilt_deg=18,
     bg=C.BG,
 ):
@@ -645,7 +645,7 @@ def gauge_rtl(
     value_text=None,
     is_percent=True,
     radius=1.45,
-    stroke_width=14.0,
+    stroke_width=10.0,
     color=C.GOLD,
     track_color=None,
     value_size=68,
@@ -654,7 +654,7 @@ def gauge_rtl(
     label_weight="Regular",
     label_color=None,
     label_max_width=None,
-    depth=0.20,
+    depth=0.14,
     tilt_deg=18,
     bg=C.BG,
 ):
@@ -665,14 +665,14 @@ def gauge_rtl(
     eff_lbl_color = C.CREAM if label_color is None else label_color
 
     outer_r = float(radius)
-    ring_thickness = max(0.16, min(outer_r * 0.22, float(stroke_width) / 76.0))
+    ring_thickness = max(0.11, min(outer_r * 0.14, float(stroke_width) / 84.0))
     inner_r = max(0.45, outer_r - ring_thickness)
 
     g3d = radial_gauge_3d(
         frac,
         outer_radius=outer_r,
         inner_radius=inner_r,
-        depth=max(0.14, float(depth)),
+        depth=max(0.10, float(depth)),
         color=color,
         track_color=track_color,
         center_label=None,
@@ -703,9 +703,9 @@ def gauge_rtl(
         if use_pct
         else bignum(val_str, size=val_pt, color=val_fg, bg=bg, weight=eff_val_weight)
     )
-    # Tighten inner aperture clearance (<= 1.38 * inner_r width, <= 0.85 * inner_r height)
+    # Tighten inner aperture clearance (<= 1.20 * inner_r width, <= 0.82 * inner_r height)
     # without an overly high 38pt clamp so 5-char strings like '43.6%' sit cleanly inside the ring.
-    max_inner_w = inner_r * 1.30
+    max_inner_w = inner_r * 1.20
     max_inner_h = inner_r * 0.82
     _fit_mob(val_mob, max_width=max_inner_w, min_font_size=MIN_FONT_SIZE)
     if float(val_mob.width) > max_inner_w and float(val_mob.width) > 1e-6:
@@ -784,12 +784,12 @@ def speedometer_gauge(
         default_r, default_val_pt, default_lbl_pt = 1.85, 66, SIZE.body
 
     outer_r = float(radius) if radius is not None else float(default_r)
-    arc_thickness = max(0.13, min(0.24, outer_r * 0.13))
+    arc_thickness = max(0.10, min(0.16, outer_r * 0.09))
     inner_r = max(0.45, outer_r - arc_thickness)
-    hub_r = max(0.09, min(0.17, outer_r * 0.095))
+    hub_r = max(0.075, min(0.13, outer_r * 0.075))
     needle_len = inner_r * 0.92
     tail_len = hub_r * 0.85
-    needle_half_w = max(0.030, outer_r * 0.032)
+    needle_half_w = max(0.024, outer_r * 0.024)
 
     span_deg = max(180.0, min(220.0, float(arc_span_deg)))
     start_deg = 90.0 + span_deg / 2.0
@@ -815,7 +815,7 @@ def speedometer_gauge(
         fill_color=safe_track,
         fill_opacity=0.94,
         stroke_color=C.BORDER,
-        stroke_width=1.4,
+        stroke_width=1.1,
         stroke_opacity=0.55,
     )
 
@@ -877,7 +877,7 @@ def speedometer_gauge(
                     p0,
                     p1,
                     color=C.CREAM if is_major else C.BORDER,
-                    stroke_width=1.8 if is_major else 1.1,
+                    stroke_width=1.5 if is_major else 0.95,
                     stroke_opacity=0.92 if is_major else 0.65,
                 )
             )
@@ -887,7 +887,7 @@ def speedometer_gauge(
         fill_color=C.SURFACE_ELEVATED,
         fill_opacity=1.0,
         stroke_color=safe_arc_color,
-        stroke_width=2.0,
+        stroke_width=1.6,
     )
     hub_inner = Circle(
         radius=hub_r * 0.46,

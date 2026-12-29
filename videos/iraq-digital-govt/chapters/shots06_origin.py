@@ -213,8 +213,8 @@ class S38Overlap(ShotScene):
         # Track 1: Adviser term (from right up to 9/2025 endpoint)
         t1_lbl = ar_title("مستشارية الدراجي", size=28, color=C.TEXT_SOFT, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         t1_date = ar_title("← حتى 9/2025", size=28, color=C.TEAL_LIGHT, max_width=4.2, alignment="LEFT", max_lines=1, strict_single_line=True, weight="NORMAL")
-        t1_bg = RoundedRectangle(corner_radius=0.06, width=track_w, height=0.18, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
-        t1_fill = RoundedRectangle(corner_radius=0.06, width=track_w * 0.72, height=0.18, fill_color=TEAL, fill_opacity=0.92, stroke_width=0)
+        t1_bg = RoundedRectangle(corner_radius=0.04, width=track_w, height=0.10, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
+        t1_fill = RoundedRectangle(corner_radius=0.04, width=track_w * 0.72, height=0.10, fill_color=TEAL, fill_opacity=0.92, stroke_width=0)
         t1_fill.align_to(t1_bg, RIGHT)
         t1_end_dot = Dot(radius=0.07, color=TEAL, fill_opacity=1.0).next_to(t1_fill.get_left(), ORIGIN, buff=0)
         t1_head = VGroup(t1_lbl, t1_date)
@@ -226,8 +226,8 @@ class S38Overlap(ShotScene):
         # Track 2: Ministry discussions (starts ~5/2025 at right endpoint and continues leftward)
         t2_lbl = ar_title("نقاش الوزارة (تقديراً)", size=28, color=C.TEXT_SOFT, max_width=5.6, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         t2_date = ar_title("← من 5/2025", size=28, color=C.GOLD_LIGHT, max_width=4.2, alignment="LEFT", max_lines=1, strict_single_line=True, weight="NORMAL")
-        t2_bg = RoundedRectangle(corner_radius=0.06, width=track_w, height=0.18, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
-        t2_fill = RoundedRectangle(corner_radius=0.06, width=track_w * 0.68, height=0.18, fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
+        t2_bg = RoundedRectangle(corner_radius=0.04, width=track_w, height=0.10, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
+        t2_fill = RoundedRectangle(corner_radius=0.04, width=track_w * 0.68, height=0.10, fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
         t2_fill.align_to(t2_bg, LEFT)
         t2_start_dot = Dot(radius=0.07, color=GOLD, fill_opacity=1.0).next_to(t2_fill.get_right(), ORIGIN, buff=0)
         t2_head = VGroup(t2_lbl, t2_date)
@@ -279,7 +279,7 @@ class S38Overlap(ShotScene):
         ov_mid = ar_title("إلى", size=28, color=C.TEXT_SOFT, max_width=1.0, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         ov_n2 = bignum("5", size=62, color=C.GOLD_LIGHT)
         ov_unit = ar_title("أشهر تداخل زمني مشترك", size=28, color=CREAM, max_width=6.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
-        callout = rtl_row(_ch06_accent_rail(0.92, GOLD, width=0.10), ov_pre, ov_n1, ov_mid, ov_n2, ov_unit, buff=0.20)
+        callout = rtl_row(_ch06_accent_rail(0.92, GOLD, width=0.045), ov_pre, ov_n1, ov_mid, ov_n2, ov_unit, buff=0.20)
         callout_wrap = VGroup(_ch06_hairline(11.10, GOLD, 0.40), callout).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
         body = VGroup(VGroup(ov_band, ov_ticks, tracks, scan_beam), callout_wrap).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
@@ -368,7 +368,7 @@ class S39Study133(ShotScene):
             max_lines=1,
             strict_single_line=True,
         )
-        stamp = rtl_row(_ch06_accent_rail(0.44, CORAL, width=0.08), stamp_txt, buff=0.14)
+        stamp = rtl_row(_ch06_accent_rail(0.44, CORAL, width=0.045), stamp_txt, buff=0.14)
         r_text = rtl_stack(r_hero, _ch06_hairline(2.90, GOLD, 0.50), r_b1, r_b2, stamp, buff=0.24, aligned_edge=RIGHT)
         dossier_prop = rtl_row(dossier_obj, r_text, buff=0.30, aligned_edge=ORIGIN)
 
@@ -694,14 +694,14 @@ class S42VoteFirstMinister(ShotScene):
         )
 
         date_title = _ar_scaled("15 تشرين الأول 2026", size=26, color=CREAM, max_width=6.2, alignment="RIGHT")
-        date_row = rtl_row(_ch06_accent_rail(0.42, TEAL, width=0.07), date_title, buff=0.16)
+        date_row = rtl_row(_ch06_accent_rail(0.42, TEAL, width=0.045), date_title, buff=0.16)
 
         p1 = _bullet_scaled("تصويت مجلس النواب على الكابينة الجديدة", GOLD, max_width=7.1, size=24)
         p2 = _bullet_scaled("تأسيس أول حقيبة مستقلة للاقتصاد الرقمي", TEAL, max_width=7.1, size=24)
 
         # Confidence status bar
-        conf_track = RoundedRectangle(corner_radius=0.05, width=6.6, height=0.14, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
-        conf_fill = RoundedRectangle(corner_radius=0.05, width=5.20, height=0.14, fill_color=TEAL, fill_opacity=0.94, stroke_width=0).align_to(conf_track, RIGHT)
+        conf_track = RoundedRectangle(corner_radius=0.04, width=6.6, height=0.09, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
+        conf_fill = RoundedRectangle(corner_radius=0.04, width=5.20, height=0.09, fill_color=TEAL, fill_opacity=0.94, stroke_width=0).align_to(conf_track, RIGHT)
         conf_ln = Line(conf_fill.get_right() + LEFT * 0.05, conf_fill.get_left() + RIGHT * 0.05, stroke_opacity=0)
         conf_pkts = _ch06_attach_flow_packets(self, conf_ln, color=GOLD, count=2, radius=0.042, speed=0.55)
         conf_bar = VGroup(conf_track, conf_fill, conf_ln, conf_pkts)

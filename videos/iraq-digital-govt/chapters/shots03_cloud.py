@@ -388,7 +388,7 @@ class S18CloudPromise(ShotScene):
             erbil_node.get_center(),
             color=gold_c,
             buff=0.20,
-            stroke_width=3.8,
+            stroke_width=2.4,
             max_tip_length_to_length_ratio=0.22,
         )
         s_mid_l = Arrow(
@@ -396,7 +396,7 @@ class S18CloudPromise(ShotScene):
             baghdad_node.get_center(),
             color=gold_c,
             buff=0.34,
-            stroke_width=3.8,
+            stroke_width=2.4,
             max_tip_length_to_length_ratio=0.18,
         )
         s_bot_l = Arrow(
@@ -404,7 +404,7 @@ class S18CloudPromise(ShotScene):
             basra_node.get_center(),
             color=gold_c,
             buff=0.22,
-            stroke_width=3.6,
+            stroke_width=2.4,
             max_tip_length_to_length_ratio=0.20,
         )
         streams = VGroup(s_top_l, s_mid_l, s_bot_l)
@@ -649,7 +649,7 @@ class S19bGoogleCommerce(ShotScene):
             nodes[0].get_center(),
             nodes[-1].get_center(),
             color=ui_color(C.BORDER, C.BG),
-            stroke_width=3.6,
+            stroke_width=2.4,
             stroke_opacity=0.75,
         )
         tl = VGroup(rail, stack)
