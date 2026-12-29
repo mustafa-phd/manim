@@ -73,6 +73,7 @@ from components.layout import (
     hairline as _hairline,
     orbital_telemetry_ring as _orbital_telemetry_ring,
     rel_offset as _offset,
+    split_columns,
     takeaway_strip as _takeaway_strip,
 )
 from components.three_d import radial_gauge_3d
@@ -330,7 +331,7 @@ class S32OilShare(ShotScene):
         breakdown = rtl_stack(sec_hdr, _hairline(5.6, GOLD, 0.42), oil_block, nonoil_block, buff=0.28, aligned_edge=RIGHT)
         left_zone = rtl_row(_accent_rail(float(breakdown.height), GOLD, width=0.08), breakdown, buff=0.26, aligned_edge=UP)
 
-        split = rtl_row(gauge_unit, left_zone, buff=0.52)
+        split = split_columns(gauge_unit, left_zone, buff=0.52, align_y_target=oil_gauge.ring)
         grid.place_in_body(split, header_mob=hdr, gap=0.16)
 
         def go(scene):
