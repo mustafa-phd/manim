@@ -462,9 +462,9 @@
     "transparent": false
   },
   "stamp_office": {
-    "query": "rubber stamp official office desk",
+    "query": "modern institutional cabinet conference hall interior architecture",
     "context_ar": "ختم القرار الرسمي 590 مقابل 950",
-    "motif": "documents",
+    "motif": "office",
     "accent": "CORAL",
     "transparent": false
   },
@@ -1050,9 +1050,9 @@
     "transparent": false
   },
   "s93_digital_transform_hub": {
-    "query": "modern digital transformation server hall",
+    "query": "Baghdad Tigris institutional ministry buildings twilight architecture",
     "context_ar": "توزّع التحول الرقمي والذكاء الاصطناعي والأمن السيبراني سابقاً",
-    "motif": "servers",
+    "motif": "city",
     "accent": "TEAL",
     "transparent": false
   },

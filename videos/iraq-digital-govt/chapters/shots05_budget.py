@@ -25,14 +25,20 @@ from manim import (
     UP,
     Arc,
     Circle,
+    Circumscribe,
     DashedLine,
     Dot,
+    Flash,
     Group,
+    Indicate,
+    LaggedStart,
     Line,
     Polygon,
     Rectangle,
     RoundedRectangle,
+    ShowPassingFlash,
     VGroup,
+    Wiggle,
 )
 
 from chapters._helpers import (
@@ -228,6 +234,12 @@ class S31Accounts2025(ShotScene):
         _attach_pulse_glow(self, live_ring, base_op=0.55, amp=0.35, freq=3.2)
         _attach_float(self, terminal, amp=0.032, freq=1.3)
 
+        def go(scene):
+            scene.play(
+                Indicate(terminal, color=GOLD, scale_factor=1.04, run_time=0.85),
+                Flash(live_ring.get_center(), color=TEAL, line_length=0.16, flash_radius=0.22, run_time=0.55),
+            )
+
         cine(
             self,
             plate_mob,
@@ -236,6 +248,7 @@ class S31Accounts2025(ShotScene):
                 (terminal, "zoom", "s31.hero"),
                 (secondary, "up", "s31.unit"),
             ],
+            motion=go,
         )
 
 
@@ -317,6 +330,12 @@ class S32OilShare(ShotScene):
         _attach_spin(self, orbit_ring, rate=0.35)
         _attach_float(self, oil_gauge, amp=0.03, freq=1.4)
 
+        def go(scene):
+            scene.play(
+                Flash(oil_gauge.get_center(), color=GOLD, line_length=0.22, flash_radius=1.15, run_time=0.65),
+                Indicate(left_zone, color=TEAL, scale_factor=1.03, run_time=0.85),
+            )
+
         cine(
             self,
             plate_mob,
@@ -325,6 +344,7 @@ class S32OilShare(ShotScene):
                 (gauge_unit, "grow", "s32.centre"),
                 (left_zone, "up", "s32.leader"),
             ],
+            motion=go,
         )
 
 
@@ -406,6 +426,17 @@ class S33NonOilTotal(ShotScene):
         body = rtl_stack(top_console, _hairline(11.10, TEAL, 0.35), shares_chart, buff=0.34, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.20)
 
+        def go(scene):
+            scene.play(
+                ShowPassingFlash(bridge_grp.copy().set_stroke(GOLD, width=5.0), time_width=0.45, run_time=0.95),
+                LaggedStart(
+                    Indicate(primary_node, color=TEAL, scale_factor=1.05),
+                    Indicate(secondary_node, color=GOLD, scale_factor=1.05),
+                    lag_ratio=0.22,
+                    run_time=0.95,
+                ),
+            )
+
         cine(
             self,
             plate_mob,
@@ -416,6 +447,7 @@ class S33NonOilTotal(ShotScene):
                 (secondary_node, "zoom", "s33.approx"),
                 (shares_chart, "up", "s33.customs"),
             ],
+            motion=go,
         )
 
 
@@ -485,6 +517,16 @@ class S33bHalfOilDay(ShotScene):
             hand.add_updater(lambda m, dt: m.rotate(-0.65 * dt, about_point=pivot.get_center()))
         _attach_float(self, clock_dial, amp=0.03, freq=1.5)
 
+        def go(scene):
+            scene.play(
+                Flash(clock_dial.get_center(), color=GOLD, line_length=0.20, flash_radius=0.95, run_time=0.60),
+                LaggedStart(
+                    *[Indicate(r, color=GOLD, scale_factor=1.03) for r in chart.rows],
+                    lag_ratio=0.16,
+                    run_time=0.90,
+                ),
+            )
+
         cine(
             self,
             plate_mob,
@@ -496,6 +538,7 @@ class S33bHalfOilDay(ShotScene):
                 (chart.rows[2], "right", "s33b.tax"),
                 (takeaway, "up", "s33b.half"),
             ],
+            motion=go,
         )
         _play_cta_beat(
             self,
@@ -565,6 +608,12 @@ class S34CustomsAlone(ShotScene):
 
         _attach_float(self, lifted_assembly, amp=0.06, freq=1.6)
 
+        def go(scene):
+            scene.play(
+                Wiggle(lifted_assembly, scale_value=1.05, rotation_angle=0.03, n_wiggles=2, run_time=0.95),
+                Indicate(metrics_col, color=GOLD, scale_factor=1.04, run_time=0.85),
+            )
+
         cine(
             self,
             plate_mob,
@@ -575,6 +624,7 @@ class S34CustomsAlone(ShotScene):
                 (metrics_col, "zoom", "s34.approx"),
                 (threshold_note, "up", "s34.quay_gold"),
             ],
+            motion=go,
         )
 
 
@@ -588,12 +638,12 @@ class S35FarFromSecond(ShotScene):
         plate_mob = CH05_PLATES.plate2(
             "s35_digital_vs_oil_gap.jpg",
             focus=(0.5, 0.45),
-            darken=0.46,
-            tint=0.36,
+            darken=0.28,
+            tint=0.42,
             sat=0.58,
             blur=3.2,
-            scrims=(("top", 0.86, 0.48), ("bottom", 0.90, 0.52)),
-            glow=(0.72, 0.35, (240, 180, 41), 26),
+            scrims=(("top", 0.88, 0.48), ("bottom", 0.92, 0.52), ("left", 0.88, 0.45)),
+            glow=(0.72, 0.35, (240, 180, 41), 20),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
@@ -605,13 +655,13 @@ class S35FarFromSecond(ShotScene):
         customs_m = int(CUSTOMS_REVENUE_USD_FLOOR_BILLIONS * 1000)
         chart = bar_chart_rtl(
             [
-                ("كمارك 2025 (أكثر من)", customs_m, f"${CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}B", GOLD),
-                ("توفير منقول (ليس إيراداً)", 150, "$150M", TEAL),
+                ("كمارك 2025 (أكثر من)", customs_m, f"${CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}B", C.GOLD_LIGHT),
+                ("توفير منقول (ليس إيراداً)", 150, "$150M", C.TEAL_LIGHT),
                 (
                     f"ضريبة افتراضية (هامش {ar_numeric_expr('10%')})",
                     PROFIT_TAX_LOW_MILLIONS,
                     f"${PROFIT_TAX_LOW_MILLIONS}M",
-                    SKY,
+                    "#B8E6FF",
                 ),
             ],
             max_value=float(customs_m),
@@ -622,7 +672,7 @@ class S35FarFromSecond(ShotScene):
         )
 
         # Concrete Visual Object: Animated Fiscal Gap Caliper measuring the 21x chasm
-        caliper_y = float(chart.get_bottom()[1]) - 0.40
+        caliper_y = float(chart.get_bottom()[1]) - 0.34
         cal_left = float(chart.get_left()[0]) + 0.10
         cal_right = float(chart.get_right()[0]) - 0.60
         mid_x = (cal_left + cal_right) / 2.0
@@ -632,16 +682,23 @@ class S35FarFromSecond(ShotScene):
         cal_path_r = Line([cal_right, caliper_y, 0], [mid_x + 1.45, caliper_y, 0], stroke_opacity=0)
         tick_l = Line([cal_left, caliper_y - 0.12, 0], [cal_left, caliper_y + 0.12, 0], color=GOLD, stroke_width=3.2)
         tick_r = Line([cal_right, caliper_y - 0.12, 0], [cal_right, caliper_y + 0.12, 0], color=SKY, stroke_width=3.2)
-        gap_badge = RoundedRectangle(corner_radius=0.12, width=2.50, height=0.56, fill_color=_SURFACE_DARK, fill_opacity=0.95, stroke_color=CORAL, stroke_width=2.2)
+        gap_badge = RoundedRectangle(corner_radius=0.12, width=2.50, height=0.52, fill_color=_SURFACE_DARK, fill_opacity=0.95, stroke_color=CORAL, stroke_width=2.2)
         gap_badge.next_to([mid_x, caliper_y, 0], ORIGIN, buff=0)
-        gap_lbl = bignum("21×", size=38, color=CORAL).next_to(gap_badge, ORIGIN, buff=0)
+        gap_lbl = bignum("21×", size=38, color=CREAM).next_to(gap_badge, ORIGIN, buff=0)
         pkts_l = _attach_flow_packets(self, cal_path_l, color=CORAL, count=2, radius=0.055, speed=0.55)
         pkts_r = _attach_flow_packets(self, cal_path_r, color=CORAL, count=2, radius=0.055, speed=0.55)
         caliper = VGroup(cal_line_l, cal_line_r, cal_path_l, cal_path_r, tick_l, tick_r, pkts_l, pkts_r, gap_badge, gap_lbl)
 
         note = _takeaway_strip("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=11.10)
-        body = rtl_stack(Group(chart, caliper), note, buff=0.12, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.10)
+        body = rtl_stack(Group(chart, caliper), note, buff=0.10, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.30)
+
+        def go(scene):
+            scene.play(
+                ShowPassingFlash(cal_line_l.copy().set_stroke(GOLD, width=5.0), time_width=0.45, run_time=0.85),
+                ShowPassingFlash(cal_line_r.copy().set_stroke(GOLD, width=5.0), time_width=0.45, run_time=0.85),
+                Indicate(gap_badge, color=CORAL, scale_factor=1.10, run_time=0.85),
+            )
 
         cine(
             self,
@@ -654,6 +711,7 @@ class S35FarFromSecond(ShotScene):
                 (caliper, "create", "s35.tax"),
                 (note, "up", "s35.tower_lab"),
             ],
+            motion=go,
         )
         _play_cta_beat(
             self,
@@ -737,6 +795,12 @@ class S36WhyMinistry(ShotScene):
 
         _attach_sway(self, beam_assembly, max_angle=0.06, freq=1.6)
 
+        def go(scene):
+            scene.play(
+                Wiggle(scale_prop, scale_value=1.05, rotation_angle=0.04, n_wiggles=2, run_time=0.90),
+                Circumscribe(verdict, color=GOLD, fade_out=True, run_time=0.85),
+            )
+
         cine(
             self,
             plate_mob,
@@ -747,4 +811,5 @@ class S36WhyMinistry(ShotScene):
                 (left_col, "up", "s36.not_second"),
                 (verdict, "up", "s36.not_second"),
             ],
+            motion=go,
         )

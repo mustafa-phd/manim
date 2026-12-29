@@ -20,12 +20,18 @@ from manim import (
     RIGHT,
     UP,
     Circle,
+    Circumscribe,
     DashedLine,
     Dot,
+    Flash,
+    Indicate,
+    LaggedStart,
     Line,
     Rectangle,
     RoundedRectangle,
+    ShowPassingFlash,
     VGroup,
+    Wiggle,
 )
 
 from chapters._helpers import (
@@ -173,6 +179,16 @@ class S37Timeline(ShotScene):
             _ch06_attach_pulse_glow(self, halo, base_op=0.52, amp=0.28, freq=2.2, phase=idx * 0.8)
             node_halos.add(halo)
 
+        def go(scene):
+            scene.play(
+                ShowPassingFlash(pulse_line.copy().set_stroke(GOLD, width=5.5), time_width=0.45, run_time=0.95),
+                LaggedStart(
+                    *[Indicate(nd, color=GOLD, scale_factor=1.18) for nd in tl.nodes],
+                    lag_ratio=0.16,
+                    run_time=0.95,
+                ),
+            )
+
         cine(
             self,
             plate_mob,
@@ -184,6 +200,7 @@ class S37Timeline(ShotScene):
                 (VGroup(node_halos[2], tl.nodes[2], tl.labels[2]), "up", "s37.jun"),
                 (VGroup(node_halos[3], tl.nodes[3], tl.labels[3]), "up", "s37.oct"),
             ],
+            motion=go,
         )
 
 
@@ -283,6 +300,12 @@ class S38Overlap(ShotScene):
         _ch06_attach_scan_line(self, scan_beam, axis="x", span=ov_w - 0.35, speed=1.45)
         _ch06_attach_pulse_glow(self, ov_band, base_op=0.65, amp=0.25, freq=2.0)
 
+        def go(scene):
+            scene.play(
+                Indicate(ov_band, color=GOLD, scale_factor=1.06, run_time=0.85),
+                Circumscribe(callout_wrap, color=GOLD, fade_out=True, run_time=0.90),
+            )
+
         cine(
             self,
             plate_mob,
@@ -292,6 +315,7 @@ class S38Overlap(ShotScene):
                 (track2, "right", "s38.idea"),
                 (VGroup(ov_band, ov_ticks, scan_beam, callout_wrap), "zoom", "s38.badge"),
             ],
+            motion=go,
         )
 
 
@@ -447,6 +471,12 @@ class S39Study133(ShotScene):
         _ch06_attach_pulse_glow(self, stamp_box, base_op=0.75, amp=0.22, freq=2.6)
         _ch06_attach_float(self, folder_prop, amp=0.032, freq=1.4, phase=1.2)
 
+        def go(scene):
+            scene.play(
+                Indicate(stamp_box, color=CORAL, scale_factor=1.08, run_time=0.85),
+                Flash(dossier_prop.get_center(), color=GOLD, line_length=0.20, flash_radius=1.10, run_time=0.60),
+            )
+
         cine(
             self,
             plate_mob,
@@ -455,6 +485,7 @@ class S39Study133(ShotScene):
                 (folder_prop, "right", "s39.feasibility"),
                 (dossier_prop, "zoom", "s39.hero"),
             ],
+            motion=go,
         )
 
 
@@ -556,6 +587,17 @@ class S40TwoStories(ShotScene):
 
         _ch06_attach_pulse_glow(self, vs_txt, base_op=0.84, amp=0.14, freq=2.4)
 
+        def go(scene):
+            scene.play(
+                Wiggle(vs_txt, scale_value=1.12, rotation_angle=0.05, n_wiggles=2, run_time=0.85),
+                LaggedStart(
+                    Indicate(r_note, color=TEAL, scale_factor=1.04),
+                    Indicate(l_note, color=GOLD, scale_factor=1.04),
+                    lag_ratio=0.20,
+                    run_time=0.90,
+                ),
+            )
+
         cine(
             self,
             plate_mob,
@@ -567,6 +609,7 @@ class S40TwoStories(ShotScene):
                 (tamimi_p, "grow", "s40.left_words"),
                 (l_note, "up", "s40.left_words"),
             ],
+            motion=go,
         )
 
 
@@ -628,6 +671,12 @@ class S41BothExplain(ShotScene):
         _ch06_attach_pulse_glow(self, core_halo, base_op=0.72, amp=0.24, freq=2.6)
         _ch06_attach_float(self, venn_prop, amp=0.035, freq=1.4)
 
+        def go(scene):
+            scene.play(
+                Flash(core_halo.get_center(), color=GOLD, line_length=0.20, flash_radius=0.80, run_time=0.60),
+                Indicate(venn_prop, color=GOLD, scale_factor=1.05, run_time=0.85),
+            )
+
         cine(
             self,
             plate_mob,
@@ -638,6 +687,7 @@ class S41BothExplain(ShotScene):
                 (left_col, "up", "s41.left"),
                 (bottom, "up", "s41.left"),
             ],
+            motion=go,
         )
         _play_rehook_beat(
             self,
@@ -712,6 +762,12 @@ class S42VoteFirstMinister(ShotScene):
         )
         hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.64)
 
+        def go(scene):
+            scene.play(
+                Indicate(date_row, color=GOLD, scale_factor=1.05, run_time=0.80),
+                Indicate(conf_bar, color=TEAL, scale_factor=1.04, run_time=0.80),
+            )
+
         cine(
             self,
             plate_mob,
@@ -721,6 +777,7 @@ class S42VoteFirstMinister(ShotScene):
                 (VGroup(speaker_lbl, date_row), "grow", "s42.box"),
                 (VGroup(p1, p2, conf_bar), "up", "s42.box"),
             ],
+            motion=go,
         )
 
 
@@ -798,6 +855,18 @@ class S43CvMinistries(ShotScene):
         spine_line = Line(d1.get_center(), d3.get_center(), color=GOLD, stroke_width=2.6, stroke_opacity=0.62)
         spine_pkts = _ch06_attach_flow_packets(self, spine_line, color=TEAL, count=2, radius=0.048, speed=0.48)
 
+        def go(scene):
+            scene.play(
+                ShowPassingFlash(spine_line.copy().set_stroke(GOLD, width=5.0), time_width=0.45, run_time=0.90),
+                LaggedStart(
+                    Indicate(row1, color=GOLD, scale_factor=1.03),
+                    Indicate(row2, color=TEAL, scale_factor=1.03),
+                    Indicate(row3, color=SKY, scale_factor=1.03),
+                    lag_ratio=0.18,
+                    run_time=0.95,
+                ),
+            )
+
         cine(
             self,
             plate_mob,
@@ -810,6 +879,7 @@ class S43CvMinistries(ShotScene):
                 (row2, "right", "s43.reconstruction"),
                 (row3, "right", "s43.industry"),
             ],
+            motion=go,
         )
 
 
@@ -896,6 +966,12 @@ class S44CvVerdict(ShotScene):
 
         _ch06_attach_pulse_glow(self, dig_tag, base_op=0.80, amp=0.18, freq=2.8)
 
+        def go(scene):
+            scene.play(
+                Indicate(dig_tag, color=CORAL, scale_factor=1.08, run_time=0.80),
+                Indicate(meters, color=GOLD, scale_factor=1.04, run_time=0.85),
+            )
+
         cine(
             self,
             plate_mob,
@@ -907,4 +983,5 @@ class S44CvVerdict(ShotScene):
                 (p2, "up", "s44.adviser"),
                 (meters, "grow", "s44.adviser"),
             ],
+            motion=go,
         )

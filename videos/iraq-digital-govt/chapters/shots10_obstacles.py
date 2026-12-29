@@ -258,8 +258,10 @@ class S77AppBreaksDayOne(ShotScene):
         layout = rtl_row(phone_ui, left_col, buff=0.58)
         grid.place_in_body(layout, header_mob=hdr, gap=0.60)
 
-        def go(scene):
+        def pre_go(scene):
             play_rehook_beat(scene, cue_key="rehook.ch10_peak_payoff")
+
+        def go(scene):
             r_edge = mini_fill.get_right()[0]
             w_final = mini_fill.width
             scene.play(
@@ -273,7 +275,7 @@ class S77AppBreaksDayOne(ShotScene):
                 Indicate(err_badge, color=CORAL, scale_factor=1.12, run_time=0.95),
             )
 
-        cine(self, p, None, [hdr, phone_ui, left_col], motion=go)
+        cine(self, p, None, [hdr, phone_ui, left_col], pre_motion=pre_go, motion=go)
 
 
 class S78ThreeObstacles(ShotScene):
@@ -849,41 +851,53 @@ class S81eAlternatives(ShotScene):
         )
 
         intl_range = f"{ar_numeric_expr('2%')}–{ar_numeric_expr('2.75%')}"
-        mini_range = f"{ar_numeric_expr('2%')}–{ar_numeric_expr('6%')}"
+        mini_range = f"{ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')}"
 
-        def _channel_col(
+        def _channel_row(
             heading: str,
-            lines: list[str],
+            rate_lines: list[str],
             accent: str,
             bar_frac: float,
-            max_w: float,
             *,
             logo_file: str,
             allow_latin: bool = False,
         ) -> tuple[Group, Prism]:
-            logo_mob = _product_logo(logo_file, height=0.68)
-            h_mob = ar_title(heading, size=38, color=accent, max_width=max_w, alignment="RIGHT", strict_single_line=True, allow_latin=allow_latin)
-            bar_w = max_w - 0.18
-            track = Prism(dimensions=[bar_w, 0.22, 0.14], fill_color=PANEL_ALT, fill_opacity=0.95, stroke_width=0)
+            logo_mob = _product_logo(logo_file, height=0.58)
+            h_mob = ar_title(heading, size=40, color=accent, max_width=4.65, alignment="RIGHT", strict_single_line=True, allow_latin=allow_latin)
+            brand_grp = rtl_row(logo_mob, h_mob, buff=0.22)
+
+            bar_w = 4.65
+            track = Prism(dimensions=[bar_w, 0.18, 0.12], fill_color=PANEL_ALT, fill_opacity=0.95, stroke_width=0)
             track.set_shade_in_3d(False)
-            fill = Prism(dimensions=[max(0.28, bar_w * bar_frac), 0.22, 0.20], fill_color=accent, fill_opacity=0.96, stroke_width=0)
+            fill = Prism(dimensions=[max(0.26, bar_w * bar_frac), 0.18, 0.18], fill_color=accent, fill_opacity=0.96, stroke_width=0)
             fill.set_shade_in_3d(False).align_to(track, RIGHT).match_y(track)
             bar_grp = VGroup(track, fill)
-            items = [
-                ar_title(txt, size=38, color=CREAM, max_width=max_w, alignment="RIGHT", strict_single_line=True)
-                for txt in lines
+
+            right_inner = rtl_stack(brand_grp, bar_grp, buff=0.14, aligned_edge=RIGHT)
+            brand_slot = Rectangle(width=5.45, height=1.02, fill_opacity=0, stroke_opacity=0)
+            right_inner.align_to(brand_slot, RIGHT).match_y(brand_slot)
+            right_cell = Group(brand_slot, right_inner)
+
+            rate_mobs = [
+                ar_title(txt, size=38, color=CREAM, max_width=4.45, alignment="RIGHT", strict_single_line=True)
+                for txt in rate_lines
             ]
-            return rtl_stack(logo_mob, h_mob, bar_grp, *items, buff=0.18, aligned_edge=RIGHT), fill
+            rate_inner = rtl_stack(*rate_mobs, buff=0.08, aligned_edge=RIGHT)
+            rate_slot = Rectangle(width=4.45, height=1.02, fill_opacity=0, stroke_opacity=0)
+            rate_inner.align_to(rate_slot, RIGHT).match_y(rate_slot)
+            left_cell = Group(rate_slot, rate_inner)
 
-        c1, b1 = _channel_col("الدفع بواسطة كي", [f"محلي: {ar_numeric_expr('1%')}", f"دولي: {intl_range}"], C.TEAL_LIGHT, 0.48, 4.62, logo_file="qi.svg")
-        c2, b2 = _channel_col("محفظة كي", [f"كي: {ar_numeric_expr('0%')}", f"محلي: {ar_numeric_expr('0.5%')}"], C.GOLD_LIGHT, 0.14, 2.88, logo_file="qi.svg")
-        c3, b3 = _channel_col("SuperQi", [f"بوابة: {ar_numeric_expr('1%')}", f"زائد {mini_range}"], "#B8E6FF", 0.92, 3.22, logo_file="superqi.png", allow_latin=True)
+            vsep = _ch10_hairline(height=0.96)
+            return rtl_row(right_cell, vsep, left_cell, buff=0.38), fill
 
-        h_div = max(c1.height, c2.height, c3.height) + 0.14
-        d1 = _ch10_hairline(height=h_div)
-        d2 = _ch10_hairline(height=h_div)
-        row = rtl_row(c1, d1, c2, d2, c3, buff=0.15, aligned_edge=UP)
-        grid.place_in_body(row, header_mob=hdr, gap=0.65)
+        r1, b1 = _channel_row("الدفع بواسطة كي", [f"محلي: {ar_numeric_expr('1%')}", f"دولي: {intl_range}"], C.TEAL_LIGHT, 0.48, logo_file="qi.svg")
+        r2, b2 = _channel_row("محفظة كي", [f"كي: {ar_numeric_expr('0%')}", f"محلي: {ar_numeric_expr('0.5%')}"], C.GOLD_LIGHT, 0.14, logo_file="qi.svg")
+        r3, b3 = _channel_row("SuperQi", [f"بوابة: {ar_numeric_expr('1%')}", f"منصة: {mini_range}"], "#B8E6FF", 0.92, logo_file="superqi.png", allow_latin=True)
+
+        h1 = divider(color=GOLD, width=10.65, stroke_width=1.8, opacity=0.36)
+        h2 = divider(color=GOLD, width=10.65, stroke_width=1.8, opacity=0.36)
+        table = rtl_stack(r1, h1, r2, h2, r3, buff=0.14, aligned_edge=RIGHT)
+        grid.place_in_body(table, header_mob=hdr, gap=0.28)
 
         def go(scene):
             anims = []
@@ -900,7 +914,7 @@ class S81eAlternatives(ShotScene):
                 )
             scene.play(LaggedStart(*anims, lag_ratio=0.20, run_time=1.35))
 
-        cine(self, p, None, [hdr, c1, d1, c2, d2, c3], motion=go)
+        cine(self, p, None, [hdr, r1, h1, r2, h2, r3], motion=go)
 
 
 class S82EcommerceSystem(ShotScene):
@@ -917,10 +931,10 @@ class S82EcommerceSystem(ShotScene):
 
         # Top E-Commerce Storefront Browser Bar with Official WooCommerce & Shopify Brand Vector Logos
         store_bar = RoundedRectangle(corner_radius=0.14, width=10.80, height=0.84, fill_color=PANEL_BG, fill_opacity=0.94, stroke_color=TEAL, stroke_width=2.6)
-        stores_lbl = ar_title("متاجر:", size=38, color=TEAL, max_width=2.2, alignment="RIGHT", strict_single_line=True)
+        stores_lbl = ar_title("متاجر:", size=38, color=C.TEAL_LIGHT, max_width=2.2, alignment="RIGHT", strict_single_line=True)
         woo_lbl = ar_title("WooCommerce", size=38, color=CREAM, max_width=4.2, alignment="LEFT", strict_single_line=True, allow_latin=True)
         woo_lockup = _brand_lockup(_product_logo("woocommerce.svg"), woo_lbl, rtl=False, buff=0.14)
-        dot_sep = ar("·", size=38, color=HAIRLINE)
+        dot_sep = ar("·", size=38, color=CREAM)
         shop_lbl = ar_title("Shopify", size=38, color=CREAM, max_width=2.8, alignment="LEFT", strict_single_line=True, allow_latin=True)
         shop_logo = _fa_brand_logo("shopify", "#95BF47", height=max(0.42, float(shop_lbl.height) * 1.33), bg_color=PANEL_BG)
         shop_lockup = _brand_lockup(shop_logo, shop_lbl, rtl=False, buff=0.14)
@@ -929,25 +943,26 @@ class S82EcommerceSystem(ShotScene):
 
         # 4 Connected Regulatory Circuit Modules (2x2)
         mod_specs = [
-            ("التراخيص", "ضوابط التاجر", GREEN),
-            ("المستهلك", "ضوابط الحماية", SKY),
-            ("البيانات", "ضوابط قطاعية", VIOLET),
-            ("الضريبة", "غير منشورة", CORAL),
+            ("التراخيص", "ضوابط التاجر", GREEN, "#86EFAC"),
+            ("المستهلك", "ضوابط الحماية", SKY, "#B8E6FF"),
+            ("البيانات", "ضوابط قطاعية", VIOLET, "#E2D9FF"),
+            ("الضريبة", "غير منشورة", CORAL, "#FFD1D9"),
         ]
         modules = []
-        for title_txt, desc_txt, col in mod_specs:
-            box = RoundedRectangle(corner_radius=0.14, width=5.15, height=1.28, fill_color=PANEL_BG, fill_opacity=0.90, stroke_color=col, stroke_width=2.6)
-            t_mob = ar_title(title_txt, size=38, color=col, max_width=4.4, alignment="RIGHT", strict_single_line=True)
+        for title_txt, desc_txt, border_col, txt_col in mod_specs:
+            box = RoundedRectangle(corner_radius=0.14, width=5.15, height=1.52, fill_color=PANEL_BG, fill_opacity=0.90, stroke_color=border_col, stroke_width=2.6)
+            t_mob = ar_title(title_txt, size=38, color=txt_col, max_width=4.4, alignment="RIGHT", strict_single_line=True)
             d_mob = ar_title(desc_txt, size=38, color=CREAM, max_width=4.4, alignment="RIGHT", strict_single_line=True)
-            col_in = rtl_stack(t_mob, d_mob, buff=0.08, aligned_edge=RIGHT).match_x(box).match_y(box)
+            col_in = rtl_stack(t_mob, d_mob, buff=0.12, aligned_edge=RIGHT)
+            col_in.next_to(box.get_right() + LEFT * 0.34 + DOWN * 0.04, LEFT, buff=0)
             modules.append(VGroup(box, col_in))
 
         row_top = rtl_row(modules[0], modules[1], buff=0.38)
         row_bot = rtl_row(modules[2], modules[3], buff=0.38)
-        mod_grid = VGroup(row_top, row_bot).arrange(DOWN, buff=0.20)
+        mod_grid = VGroup(row_top, row_bot).arrange(DOWN, buff=0.18)
 
-        body = VGroup(store_hub, mod_grid).arrange(DOWN, buff=0.22)
-        grid.place_in_body(body, header_mob=hdr, gap=0.60)
+        body = VGroup(store_hub, mod_grid).arrange(DOWN, buff=0.20)
+        grid.place_in_body(body, header_mob=hdr, gap=0.44)
 
         # Glowing circuit traces from Store Hub down to both columns
         trace_r = Line([modules[0].get_center()[0], store_bar.get_bottom()[1], 0], [modules[0].get_center()[0], row_top.get_top()[1], 0], color=TEAL, stroke_width=3.5)

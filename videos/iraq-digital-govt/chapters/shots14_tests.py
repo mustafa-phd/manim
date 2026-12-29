@@ -87,7 +87,6 @@ from components.tokens import C, EASE
 from pipeline.common import (
     CORAL,
     GOLD,
-    HEADLINE_MAX_WIDTH,
     SKY,
     TEAL,
     VIOLET,
@@ -481,14 +480,14 @@ class S114HundredDayPlan(ShotScene):
                 aligned_edge=RIGHT,
             )
 
-        s1_date = fit_arabic_text("18 تشرين الثاني", max_width=4.15, size=38, color=C.GOLD_LIGHT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        s1_sub = fit_arabic_text("البرلمان · 2026", max_width=4.15, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        s1_date = fit_arabic_text("18 تشرين الثاني 2026", max_width=5.55, size=38, color=C.GOLD_LIGHT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        s1_sub = fit_arabic_text("قرار البرلمان", max_width=5.55, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         s1 = rtl_stack(s1_date, s1_sub, buff=0.14, aligned_edge=RIGHT)
-        s2 = _mile_lbl(HUNDRED_DAY_PLAN_AR, "من بدئها", "#FFC8D4", 2.35, 38)
-        s3 = _mile_lbl("الشرط", "إعلان النتائج", "#B8E6FF", 3.05, 38)
+        s2 = _mile_lbl(HUNDRED_DAY_PLAN_AR, "من بدئها", "#FFC8D4", 2.45, 38)
+        s3 = _mile_lbl("الشرط", "إعلان النتائج", "#B8E6FF", 3.15, 38)
         d1 = _v_divider(height=1.7, color=GOLD, opacity=0.45)
         d2 = _v_divider(height=1.7, color=SKY, opacity=0.45)
-        labels = rtl_row(s1, d1, s2, d2, s3, buff=0.36, aligned_edge=UP)
+        labels = rtl_row(s1, d1, s2, d2, s3, buff=0.14, aligned_edge=UP)
 
         body = Group(track_grp, labels).arrange(DOWN, buff=0.38)
         g.place_in_body(body, header_mob=hdr, gap=0.48)
@@ -1340,55 +1339,144 @@ class S124EndBridge(ShotScene):
     def build(self):
         p = CH11_PLATES.plate(
             "s124_end_bridge_science_story.jpg",
-            darken=0.50,
+            darken=0.46,
             tint=0.44,
             scrims=(("top", 0.94, 0.54), ("bottom", 0.88, 0.48)),
             z_index=-10,
         )
 
-        promise_main = fit_width(big("نختبر المعاملة من الموبايل، أمامكم", size=58, color=CREAM), 9.4)
-        promise_main.to_edge(UP, buff=0.76)
+        # Top RTL headline spanning the upper safe band (y ~ +2.82)
+        promise_main = fit_width(big("نختبر المعاملة من الموبايل، أمامكم", size=54, color=CREAM), 10.6)
+        promise_main.to_edge(UP, buff=0.80)
         promise_main.align_to([5.69, 0, 0], RIGHT)
         clamp_safe(promise_main)
 
-        r_txt = fit_arabic_text("اختبار عملي", max_width=3.80, size=38, color=TEAL, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        right_plaque = _icon_text_inline("phone-fill", r_txt, TEAL, buff=0.18, bg=C.BG)
+        # RIGHT (Primary RTL focal object): Dark-mode Mobile & Ur Portal Live Test Preview
+        # Positioned strictly above y = -0.95 so 100% clear of YOUTUBE_ENDSCREEN_SAFE_ZONES
+        phone_w, phone_h = 3.30, 2.95
+        phone_shell = RoundedRectangle(
+            corner_radius=0.22,
+            width=phone_w,
+            height=phone_h,
+            fill_color="#12092B",
+            fill_opacity=0.96,
+            stroke_color=TEAL,
+            stroke_width=3.2,
+        )
+        phone_notch = RoundedRectangle(
+            corner_radius=0.05,
+            width=0.78,
+            height=0.10,
+            fill_color="#070312",
+            fill_opacity=1.0,
+            stroke_width=0,
+        ).next_to(phone_shell.get_top() + DOWN * 0.10, DOWN, buff=0)
 
-        l_txt = fit_arabic_text("اشتركوا", max_width=3.40, size=38, color=GOLD, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        left_plaque = _icon_text_inline("bell-fill", l_txt, GOLD, buff=0.18, bg=C.BG)
+        ur_logo_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "ur_portal.png"
+        ur_logo_phone = ImageMobject(str(ur_logo_path))
+        ur_logo_phone.scale_to_fit_height(0.54)
+        ur_logo_phone.lint_ignore = True
 
-        bridge_arrow = _mark_lint_ignore(Arrow(RIGHT * 0.55, LEFT * 0.55, buff=0, color=GOLD, stroke_width=4.5))
-        plaques_row = rtl_row(right_plaque, bridge_arrow, left_plaque, buff=0.42)
-        fit_width(plaques_row, HEADLINE_MAX_WIDTH)
-        plaques_row.next_to(promise_main, DOWN, buff=0.52)
-        plaques_row.align_to([5.69, 0, 0], RIGHT)
-        clamp_safe(plaques_row)
+        def _step_row(txt: str, col: str) -> VGroup:
+            dot = Dot(radius=0.065, color=col)
+            lbl = fit_arabic_text(
+                txt,
+                max_width=2.80,
+                size=38,
+                color=CREAM,
+                bg="#12092B",
+                max_lines=1,
+                aligned_edge=RIGHT,
+                strict_single_line=True,
+            )
+            return rtl_row(dot, lbl, buff=0.14)
 
-        sep = _h_divider(width=9.2, color=TEAL, opacity=0.45)
-        sep.next_to(plaques_row, DOWN, buff=0.34)
-        sep.align_to([5.69, 0, 0], RIGHT)
+        st1 = _step_row("عراق باس", TEAL)
+        st2 = _step_row("المستمسك", GOLD)
+        st3 = _step_row("الإنجاز", SKY)
 
-        promise_sub_txt = fit_arabic_text(
-            "بوابة أور وعراق باس خطوة بخطوة",
-            max_width=9.40,
-            size=38,
-            color=C.TEAL_LIGHT,
-            bg=C.BG,
+        prog_track = Rectangle(width=2.85, height=0.12, fill_color="#24164A", fill_opacity=0.95, stroke_width=0)
+        prog_fill = Rectangle(width=2.00, height=0.12, fill_color=TEAL, fill_opacity=0.96, stroke_width=0)
+        prog_fill.align_to(prog_track, RIGHT).match_y(prog_track)
+        prog_bar = VGroup(prog_track, prog_fill)
+
+        steps_col = Group(st1, st2, st3, prog_bar).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
+        phone_inner = Group(ur_logo_phone, steps_col).arrange(DOWN, buff=0.12)
+        phone_inner.next_to(phone_shell.get_center() + DOWN * 0.02, UP * 0, buff=0)
+        right_plaque = Group(phone_shell, phone_notch, phone_inner)
+
+        # LEFT (Secondary RTL): Structured Next-Episode Bridge Card + Action Row
+        card_w, card_h = 7.25, 2.95
+        bridge_card = RoundedRectangle(
+            corner_radius=0.18,
+            width=card_w,
+            height=card_h,
+            fill_color="#160B35",
+            fill_opacity=0.92,
+            stroke_color=GOLD,
+            stroke_width=2.6,
+        )
+        card_accent = Rectangle(
+            width=card_w,
+            height=0.10,
+            fill_color=GOLD,
+            fill_opacity=0.88,
+            stroke_width=0,
+        ).align_to(bridge_card, UP)
+
+        next_ep_lbl = fit_arabic_text(
+            "الحلقة القادمة",
+            max_width=6.55,
+            size=40,
+            color=C.GOLD_LIGHT,
+            bg="#160B35",
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        ur_logo_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "ur_portal.png"
-        ur_logo = ImageMobject(str(ur_logo_path))
-        ur_logo.scale_to_fit_height(paired_icon_height(promise_sub_txt, min_height=0.42))
-        ur_logo.lint_ignore = True
-        promise_sub = Group(promise_sub_txt, ur_logo).arrange(RIGHT, buff=0.22)
-        promise_sub.next_to(sep, DOWN, buff=0.24)
-        promise_sub.align_to([5.69, 0, 0], RIGHT)
-        clamp_safe(promise_sub)
 
-        promise_group = Group(promise_main, Group(sep, promise_sub))
-        foreground = [promise_group, right_plaque, left_plaque, bridge_arrow]
+        promise_sub_txt = fit_arabic_text(
+            "بوابة أور وعراق باس",
+            max_width=5.65,
+            size=38,
+            color=C.TEAL_LIGHT,
+            bg="#160B35",
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        ur_logo = ImageMobject(str(ur_logo_path))
+        ur_logo.scale_to_fit_height(paired_icon_height(promise_sub_txt, min_height=0.44, max_height=0.52))
+        ur_logo.lint_ignore = True
+        promise_sub = Group(promise_sub_txt, ur_logo).arrange(RIGHT, buff=0.16)
+
+        sep = _h_divider(width=6.45, color=TEAL, opacity=0.48)
+
+        act_r_txt = fit_arabic_text("تجربة حية", max_width=2.60, size=38, color=C.TEAL_LIGHT, bg="#160B35", max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        act_r = _icon_text_inline("phone-fill", act_r_txt, TEAL, buff=0.14, bg="#160B35")
+        bridge_arrow = _mark_lint_ignore(Arrow(RIGHT * 0.28, LEFT * 0.28, buff=0, color=GOLD, stroke_width=4.0))
+        act_l_txt = fit_arabic_text("اشتركوا", max_width=2.20, size=38, color=C.GOLD_LIGHT, bg="#160B35", max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        act_l = _icon_text_inline("bell-fill", act_l_txt, GOLD, buff=0.14, bg="#160B35")
+        action_row = rtl_row(act_r, bridge_arrow, act_l, buff=0.16)
+
+        card_inner = Group(next_ep_lbl, promise_sub, sep, action_row).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        card_inner.next_to(bridge_card.get_right() + LEFT * 0.26 + DOWN * 0.05, LEFT, buff=0)
+        left_plaque = Group(bridge_card, card_accent, card_inner)
+        left_plaque.bridge_arrow = bridge_arrow
+
+        # Compose RIGHT focal mobile preview + LEFT bridge card cleanly above y = -0.95
+        main_band = rtl_row(right_plaque, left_plaque, buff=0.28)
+        main_band.next_to(promise_main, DOWN, buff=0.30)
+        main_band.align_to([5.69, 0, 0], RIGHT)
+        if main_band.get_bottom()[1] < -0.90:
+            main_band.next_to(
+                [main_band.get_center()[0], -0.90, 0],
+                UP,
+                buff=0,
+            )
+        clamp_safe(main_band)
+
+        foreground = [promise_main, right_plaque, left_plaque]
         return p, foreground
 
     @staticmethod
@@ -1397,8 +1485,8 @@ class S124EndBridge(ShotScene):
         word-aligned WriteRTL on the primary promise and flat 2D HUD locking."""
         from components.arabic import pop_in, write_rtl
 
-        promise_group, right_plaque, left_plaque, bridge_arrow = foreground
-        promise_main, promise_sub = promise_group[0], promise_group[1]
+        promise_main, right_plaque, left_plaque = foreground
+        bridge_arrow = getattr(left_plaque, "bridge_arrow", left_plaque)
         active_duration = 0.0
 
         word_ts = _bridge_word_timestamps(
@@ -1406,19 +1494,17 @@ class S124EndBridge(ShotScene):
         )
         scene.play(
             write_rtl(promise_main, word_timestamps=word_ts, total_duration=0.75),
-            pop_in(promise_sub, shift=UP * 0.24),
             p.animate.scale(1 / 1.03),
             run_time=0.75,
             rate_func=EASE.enter,
         )
         active_duration += 0.75
 
-        scene.play(pop_in(right_plaque, shift=UP * 0.22), run_time=0.65, rate_func=EASE.enter)
+        scene.play(pop_in(right_plaque, shift=LEFT * 0.22), run_time=0.65, rate_func=EASE.enter)
         active_duration += 0.65
 
         scene.play(
             pop_in(left_plaque, shift=UP * 0.22),
-            pop_in(bridge_arrow, shift=DOWN * 0.16),
             run_time=0.65,
             rate_func=EASE.enter,
         )
@@ -1456,7 +1542,7 @@ class S124EndBridge(ShotScene):
             beat_fn()
             active_duration += beat_rt
 
-        _lock_2d_hud(scene, p, promise_group)
+        _lock_2d_hud(scene, p, promise_main)
         return active_duration
 
     def construct(self):

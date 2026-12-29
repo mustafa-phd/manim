@@ -39,6 +39,7 @@ from manim import (
     Circle,
     Circumscribe,
     Create,
+    CubicBezier,
     Cylinder,
     DashedLine,
     DashedVMobject,
@@ -78,7 +79,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import _ar_single_line, pop_in
-from components.badges import build_inline_metric_unit, divider, fit_arabic_text, paired_icon_height
+from components.badges import build_inline_metric_unit, divider, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.layout import direct_icon
 from components.shot_helpers import cine, kb_wait
@@ -692,7 +693,7 @@ class S01Hook(ShotScene):
             lock_2d_hud(scene, plate)
 
             cue_times = getattr(scene, "cue_times", {})
-            frame1_rt = scene.dur("s01.plate", cap=0.55) if "s01.plate" in cue_times else 0.55
+            frame1_rt = scene.dur("s01.plate", cap=0.50) if "s01.plate" in cue_times else 0.50
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
                 GrowFromCenter(hub.medallion),
@@ -1672,34 +1673,114 @@ class S07NameShrink(ShotScene):
 
 
 class S08PaperMaze(ShotScene):
-    """Uncluttered 4-goal summary pairing عراق باس with its crisp uncircled biometric
-    digital-ID emblem and aligning all 4 icon-label rows atomically on a single horizontal
-    line at 1.33x text height within 80% safe width."""
+    """4-pillar concrete visual hub anchored to a central Ministry node on the right
+    (RTL primary-on-right) with four bespoke concrete visual modules inside 80% safe canvas."""
 
     @staticmethod
-    def _iraq_pass_emblem(target_h: float) -> Group:
-        """High-resolution uncircled Iraq Pass digital-ID mark (rounded dark-teal ID card
-        with gold biometric fingerprint emblem and status bar)."""
+    def _id_card_prop(height: float = 0.62) -> VGroup:
+        """Concrete digital-ID card preview for IraqPass (rounded dark-teal ID card with gold chip & biometric bars)."""
+        w = height * 1.48
         card = RoundedRectangle(
-            width=target_h * 1.06,
-            height=target_h,
-            corner_radius=0.12,
+            width=w,
+            height=height,
+            corner_radius=0.09,
             fill_color="#0D2B38",
             fill_opacity=0.98,
             stroke_color=TEAL,
-            stroke_width=2.8,
+            stroke_width=2.4,
         )
-        fp = direct_icon("fingerprint", GOLD, height=target_h * 0.62, bg="#0D2B38")
-        bar = Rectangle(
-            width=target_h * 0.56,
-            height=0.055,
-            fill_color=TEAL,
-            fill_opacity=0.95,
+        chip = RoundedRectangle(
+            width=w * 0.24,
+            height=height * 0.34,
+            corner_radius=0.03,
+            fill_color=GOLD,
+            fill_opacity=0.92,
             stroke_width=0,
+        ).next_to(card.get_right() + LEFT * 0.10 + UP * 0.06, LEFT, buff=0)
+        l1 = Rectangle(width=w * 0.44, height=0.055, fill_color=C.CREAM, fill_opacity=0.92, stroke_width=0)
+        l2 = Rectangle(width=w * 0.32, height=0.045, fill_color=TEAL, fill_opacity=0.88, stroke_width=0)
+        bars = VGroup(l1, l2).arrange(DOWN, buff=0.06, aligned_edge=RIGHT)
+        bars.next_to(card.get_left() + RIGHT * 0.10, RIGHT, buff=0)
+        return VGroup(card, chip, bars)
+
+    @staticmethod
+    def _revenue_bars_prop(height: float = 0.62) -> VGroup:
+        """Concrete non-oil revenue ascending bar graphic."""
+        w = height * 1.48
+        frame = RoundedRectangle(
+            width=w,
+            height=height,
+            corner_radius=0.09,
+            fill_color="#241038",
+            fill_opacity=0.96,
+            stroke_color=CORAL,
+            stroke_width=2.4,
         )
-        inner_mark = Group(fp, bar).arrange(DOWN, buff=0.05)
-        inner_mark.next_to(card, ORIGIN, buff=0)
-        return Group(card, inner_mark)
+        b1 = Rectangle(width=0.14, height=height * 0.28, fill_color=SKY, fill_opacity=0.85, stroke_width=0)
+        b2 = Rectangle(width=0.14, height=height * 0.46, fill_color=GOLD, fill_opacity=0.90, stroke_width=0)
+        b3 = Rectangle(width=0.14, height=height * 0.66, fill_color=CORAL, fill_opacity=0.98, stroke_width=0)
+        bars = VGroup(b1, b2, b3).arrange(RIGHT, buff=0.08, aligned_edge=DOWN)
+        bars.next_to(frame.get_bottom() + UP * 0.10, UP, buff=0)
+        return VGroup(frame, bars)
+
+    @staticmethod
+    def _cashless_terminal_prop(height: float = 0.62) -> VGroup:
+        """Concrete cashless POS terminal indicator with contactless NFC arcs."""
+        w = height * 1.48
+        frame = RoundedRectangle(
+            width=w,
+            height=height,
+            corner_radius=0.09,
+            fill_color="#231838",
+            fill_opacity=0.96,
+            stroke_color=GOLD,
+            stroke_width=2.4,
+        )
+        screen = RoundedRectangle(
+            width=w * 0.38,
+            height=height * 0.56,
+            corner_radius=0.04,
+            fill_color="#0D2B38",
+            fill_opacity=0.96,
+            stroke_color=GOLD,
+            stroke_width=1.6,
+        ).next_to(frame.get_right() + LEFT * 0.10, LEFT, buff=0)
+        arcs = VGroup(
+            Arc(radius=0.09, start_angle=-math.pi * 0.35, angle=math.pi * 0.70, color=GOLD, stroke_width=2.2),
+            Arc(radius=0.17, start_angle=-math.pi * 0.35, angle=math.pi * 0.70, color=TEAL, stroke_width=2.2),
+        )
+        arcs.next_to(frame.get_left() + RIGHT * 0.14, RIGHT, buff=0)
+        return VGroup(frame, screen, arcs)
+
+    @staticmethod
+    def _server_stack_prop(height: float = 0.62) -> VGroup:
+        """Concrete local cloud 3-tier server rack stack with glowing SKY status LEDs."""
+        w = height * 1.48
+        frame = RoundedRectangle(
+            width=w,
+            height=height,
+            corner_radius=0.09,
+            fill_color="#121B3A",
+            fill_opacity=0.96,
+            stroke_color=SKY,
+            stroke_width=2.4,
+        )
+        blades = VGroup()
+        for col in (SKY, TEAL, SKY):
+            blade = RoundedRectangle(
+                width=w * 0.74,
+                height=height * 0.19,
+                corner_radius=0.03,
+                fill_color="#1F2E5C",
+                fill_opacity=0.95,
+                stroke_color=SKY,
+                stroke_width=1.2,
+            )
+            led = Dot(radius=0.032, color=col).next_to(blade.get_right() + LEFT * 0.06, LEFT, buff=0)
+            blades.add(VGroup(blade, led))
+        blades.arrange(DOWN, buff=0.055)
+        blades.match_x(frame).match_y(frame)
+        return VGroup(frame, blades)
 
     def build(self):
         plate = _plate("ch08_10/archive_shelves.jpg", darken=0.40, tint=0.32)
@@ -1710,54 +1791,145 @@ class S08PaperMaze(ShotScene):
             title_size=52,
         )
 
-        def _atomic_row(text: str, accent: str, icon_name: str | None = None, *, is_iraq_pass: bool = False) -> Group:
+        # RIGHT (Primary RTL focal object): Central Ministry 4-Pillar Hub
+        hub_box = RoundedRectangle(
+            width=2.55,
+            height=3.95,
+            corner_radius=0.20,
+            fill_color="#160B35",
+            fill_opacity=0.94,
+            stroke_color=GOLD,
+            stroke_width=3.2,
+        )
+        hub_top_bar = Rectangle(
+            width=2.55,
+            height=0.22,
+            fill_color=GOLD,
+            fill_opacity=0.88,
+            stroke_width=0,
+        ).align_to(hub_box, UP)
+        hub_ring = Circle(
+            radius=0.68,
+            color=GOLD,
+            fill_color="#0D1F34",
+            fill_opacity=0.96,
+            stroke_width=3.0,
+        )
+        hub_orbit = Arc(
+            radius=0.82,
+            start_angle=0.25,
+            angle=math.pi * 1.45,
+            color=TEAL,
+            stroke_width=2.4,
+            stroke_opacity=0.85,
+        )
+        hub_num = fit_arabic_text("4", max_width=1.2, size=56, color=C.GOLD_LIGHT, bg="#0D1F34", max_lines=1, strict_single_line=True)
+        hub_num.match_x(hub_ring).match_y(hub_ring)
+        hub_crest = VGroup(hub_orbit, hub_ring, hub_num)
+        hub_t1 = fit_arabic_text(
+            "الوزارة",
+            max_width=2.30,
+            size=40,
+            color=C.CREAM,
+            bg="#160B35",
+            max_lines=1,
+            aligned_edge=ORIGIN,
+            strict_single_line=True,
+        )
+        hub_t2 = fit_arabic_text(
+            "4 ركائز",
+            max_width=2.30,
+            size=38,
+            color=C.GOLD_LIGHT,
+            bg="#160B35",
+            max_lines=1,
+            aligned_edge=ORIGIN,
+            strict_single_line=True,
+        )
+        hub_inner = VGroup(hub_crest, hub_t1, hub_t2).arrange(DOWN, buff=0.18)
+        hub_inner.next_to(hub_box.get_center() + DOWN * 0.06, ORIGIN, buff=0)
+        hub_node = VGroup(hub_box, hub_top_bar, hub_inner)
+
+        # LEFT: 4 Concrete Visual Modules (ID card, revenue bars, POS terminal, server stack)
+        def _pillar_module(prop: VGroup, text: str, accent: str) -> VGroup:
             lbl = fit_arabic_text(
                 text,
-                max_width=9.60,
-                size=44,
+                max_width=6.35,
+                size=38,
                 color=C.CREAM,
-                bg=C.BG,
+                bg="#160B35",
                 max_lines=1,
                 aligned_edge=RIGHT,
                 strict_single_line=True,
             )
-            ic_h = paired_icon_height(lbl, min_height=0.58, max_height=0.84)
-            if is_iraq_pass:
-                ic = self._iraq_pass_emblem(ic_h)
-            else:
-                ic = direct_icon(icon_name or "check-square-fill", accent, height=ic_h, bg=C.BG)
-            return rtl_row(ic, lbl, buff=0.32)
+            inner = rtl_row(prop, lbl, buff=0.22)
+            panel = RoundedRectangle(
+                width=7.85,
+                height=0.88,
+                corner_radius=0.14,
+                fill_color="#160B35",
+                fill_opacity=0.90,
+                stroke_color=accent,
+                stroke_width=2.4,
+            )
+            inner.next_to(panel.get_right() + LEFT * 0.22, LEFT, buff=0).match_y(panel)
+            return VGroup(panel, inner)
 
-        g1 = _atomic_row("عراق باس — تطبيق موحد للخدمات", TEAL, is_iraq_pass=True)
-        g2 = _atomic_row("إيرادات جديدة خارج النفط", CORAL, "cash-stack")
-        g3 = _atomic_row("تقليل الكاش نحو صفر نقد", GOLD, "wallet-fill")
-        g4 = _atomic_row("توطين البيانات في السحابة", SKY, "cloud-fill")
+        g1 = _pillar_module(self._id_card_prop(), "عراق باس الموحّد", TEAL)
+        g2 = _pillar_module(self._revenue_bars_prop(), "إيرادات خارج النفط", CORAL)
+        g3 = _pillar_module(self._cashless_terminal_prop(), "تقليل الكاش تدريجياً", GOLD)
+        g4 = _pillar_module(self._server_stack_prop(), "توطين البيانات سحابياً", SKY)
 
-        rows_stack = rtl_stack(g1, g2, g3, g4, buff=0.42, aligned_edge=RIGHT)
-        grid.place_in_body(rows_stack, header_mob=hdr, gap=0.44)
-        return plate, hdr, (g1, g2, g3, g4)
+        modules_stack = VGroup(g1, g2, g3, g4).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+        composition = rtl_row(hub_node, modules_stack, buff=0.58, aligned_edge=ORIGIN)
+        grid.place_in_body(composition, header_mob=hdr, gap=0.38)
+
+        # Glowing conduits linking the central Ministry Hub to all 4 concrete modules
+        conduits = VGroup()
+        for mod, col in ((g1, TEAL), (g2, CORAL), (g3, GOLD), (g4, SKY)):
+            p0 = RIGHT * float(hub_box.get_left()[0]) + UP * float(mod.get_y() * 0.45 + hub_box.get_y() * 0.55)
+            p1 = mod.get_right()
+            c1 = p0 + LEFT * 0.26
+            c2 = p1 + RIGHT * 0.26
+            conduits.add(CubicBezier(p0, c1, c2, p1, color=col, stroke_width=2.8, stroke_opacity=0.85))
+
+        return plate, hdr, (hub_node, conduits, g1, g2, g3, g4)
 
     def construct(self):
-        plate, hdr, (g1, g2, g3, g4) = self.build()
-        chunks = [hdr, g1, g2, g3, g4]
+        plate, hdr, (hub_node, conduits, g1, g2, g3, g4) = self.build()
+        chunks = [hdr, hub_node, conduits, g1, g2, g3, g4]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s08.citizen")
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
-                pop_in(g1, shift=UP * 0.14),
-                pop_in(g2, shift=UP * 0.14),
+                pop_in(hub_node, shift=LEFT * 0.20),
+                LaggedStart(*[Create(c) for c in conduits[:2]], lag_ratio=0.15),
+                pop_in(g1, shift=LEFT * 0.18),
+                pop_in(g2, shift=LEFT * 0.18),
                 plate.animate.scale(1.04),
                 run_time=scene.dur("s08.citizen", cap=1.0),
             )
             kb_wait(scene, plate, "s08.path")
             scene.play(
-                pop_in(g3, shift=UP * 0.14),
-                pop_in(g4, shift=UP * 0.14),
+                LaggedStart(*[Create(c) for c in conduits[2:]], lag_ratio=0.15),
+                pop_in(g3, shift=LEFT * 0.18),
+                pop_in(g4, shift=LEFT * 0.18),
                 run_time=scene.dur("s08.path", cap=1.1),
                 rate_func=ease_out_cubic,
             )
             kb_wait(scene, plate, "s08.door")
+            scene.play(
+                LaggedStart(
+                    *[ShowPassingFlash(c.copy().set_stroke(GOLD, width=5.0), time_width=0.45) for c in conduits],
+                    lag_ratio=0.14,
+                ),
+                LaggedStart(
+                    *[Indicate(m, scale_factor=1.04, color=GOLD) for m in (g1, g2, g3, g4)],
+                    lag_ratio=0.14,
+                ),
+                run_time=scene.dur("s08.door", cap=1.1),
+            )
             lock_2d_hud(scene, plate, *chunks)
             store_shot(scene, Group(plate, *chunks))
 

@@ -52,7 +52,6 @@ from chapters._helpers import (
     ar_title,
     ch08_plate as plate,
     cine_graph_hud as cine,
-    decree_chip,
     rtl_grid,
     rtl_row,
     rtl_stack,
@@ -156,7 +155,7 @@ class S54NotFromZero(ShotScene):
         # RIGHT: Animated RTL Institutional Convergence Network (5 source nodes -> Ministry Hub)
         hub_outer = Circle(radius=0.90, color=GOLD, fill_color=PANEL_BG, fill_opacity=0.92, stroke_width=3.5)
         hub_orbit = Arc(radius=1.02, start_angle=0.2, angle=math.pi * 1.45, color=TEAL, stroke_width=2.6, stroke_opacity=0.80)
-        hub_lbl = ar_title("الوزارة", size=38, color=GOLD, max_width=1.80, alignment="CENTER", strict_single_line=True)
+        hub_lbl = ar_title("الوزارة", size=38, color=C.GOLD_LIGHT, max_width=1.80, alignment="CENTER", strict_single_line=True)
         hub_lbl.match_x(hub_outer).match_y(hub_outer)
         hub = VGroup(hub_orbit, hub_outer, hub_lbl)
 
@@ -195,23 +194,27 @@ class S54NotFromZero(ShotScene):
 
         # LEFT: 3 Concrete Metric Pedestals (5 جهات | 7 مجالات | ؟ شركة) + Decree footer
         def _pedestal(val_str: str, lbl_str: str, accent: str, numeric_val: int | None = None) -> VGroup:
-            bar_base = Prism(dimensions=[1.12, 0.16, 0.16], fill_color=accent, fill_opacity=0.95, stroke_width=0)
+            bar_base = Prism(dimensions=[1.04, 0.16, 0.16], fill_color=accent, fill_opacity=0.95, stroke_width=0)
             bar_base.set_shade_in_3d(False)
             if numeric_val is not None:
-                num_mob = DecimalNumber(numeric_val, num_decimal_places=0, color=accent, font_size=58, mob_class=Text)
+                num_mob = DecimalNumber(numeric_val, num_decimal_places=0, color=accent, font_size=56, mob_class=Text)
                 num_mob._final_value = numeric_val
             else:
-                num_mob = ar(val_str, size=58, color=accent)
-            lbl_mob = ar_title(lbl_str, size=38, color=CREAM, max_width=2.00, alignment="CENTER", strict_single_line=True)
-            return VGroup(num_mob, bar_base, lbl_mob).arrange(DOWN, buff=0.12)
+                num_mob = ar(val_str, size=56, color=accent)
+            lbl_mob = ar_title(lbl_str, size=38, color=CREAM, max_width=1.80, alignment="CENTER", strict_single_line=True)
+            return VGroup(num_mob, bar_base, lbl_mob).arrange(DOWN, buff=0.14)
 
         p1 = _pedestal("5", "جهات", SKY, numeric_val=5)
         p2 = _pedestal("7", "مجالات", TEAL, numeric_val=7)
         p3 = _pedestal("؟", "شركة", CORAL, numeric_val=None)
-        ped_row = rtl_row(p1, p2, p3, buff=0.16, aligned_edge=DOWN)
+        ped_row = rtl_row(p1, p2, p3, buff=0.42, aligned_edge=DOWN)
 
-        decree = decree_chip(size=38, num_size=42)
-        source_note = ar_title("ضم 5 جهات قائمة", size=38, color=SKY, max_width=4.6, alignment="RIGHT", strict_single_line=True)
+        decree = rtl_row(
+            ar("قرار", size=38, color=CREAM),
+            ar("590", size=42, color=C.GOLD_LIGHT),
+            buff=0.26,
+        )
+        source_note = ar_title("ضم 5 جهات قائمة", size=38, color="#B8E6FF", max_width=4.6, alignment="RIGHT", strict_single_line=True)
         footer_row = rtl_stack(source_note, decree, buff=0.14, aligned_edge=RIGHT)
         left_panel = VGroup(ped_row, divider(color=GOLD, width=4.6, stroke_width=2.2, opacity=0.55), footer_row).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
 
@@ -608,12 +611,12 @@ class S59WhereFrom(ShotScene):
 
 
 class S60BuiltOnTransferred(ShotScene):
-    """Animated Interlocking Toothed Mechanical Gears (جهات قائمة vs مدموجة؟)."""
+    """Animated Interlocking Toothed Mechanical Gears (جهات قائمة vs مدموجة؟) over Baghdad institutional plate."""
 
     RETIRED_LEGACY_PLATES = ("servers_corridor.jpg",)
 
     def construct(self):
-        p = plate("ch11_14/s93_digital_transform_hub.jpg", darken=0.44, tint=0.46)
+        p = plate("ch11_14/s93_digital_transform_hub.jpg", darken=0.46, tint=0.44)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "دائرة وحدها لو مدموجة؟",
@@ -622,26 +625,42 @@ class S60BuiltOnTransferred(ShotScene):
         )
 
         # Center-top Interlocking Mechanical Gears Assembly
-        gear_r = _make_gear(radius=0.88, teeth=10, color=VIOLET, inner_radius=0.32)
-        gear_l = _make_gear(radius=0.74, teeth=8, color=GOLD, inner_radius=0.26)
-        gear_l.next_to(gear_r, LEFT, buff=-0.08)
+        gear_r = _make_gear(radius=0.72, teeth=10, color=VIOLET, inner_radius=0.26)
+        gear_l = _make_gear(radius=0.60, teeth=8, color=GOLD, inner_radius=0.22)
+        gear_l.next_to(gear_r, LEFT, buff=-0.06)
         gear_l.rotate(math.pi / 8.0)
         gears_assembly = VGroup(gear_r, gear_l)
 
-        # RIGHT & LEFT crisp labels anchored beneath their corresponding gears
-        r_head = ar_title("جهات قائمة", size=40, color="#E2D9FF", max_width=4.9, alignment="RIGHT", strict_single_line=True)
-        r_body = ar_paragraph("الذكاء والأمن بملاكات مستقلة", max_width=4.9, size=38, color=CREAM, alignment="RIGHT", line_buff=0.16)
-        r_col = rtl_stack(r_head, r_body, buff=0.14, aligned_edge=RIGHT)
+        # RIGHT & LEFT structured glass comparison cards anchored beneath their corresponding gears
+        def _status_card(title: str, body_txt: str, title_col: str, border_col: str) -> VGroup:
+            box = RoundedRectangle(
+                corner_radius=0.16,
+                width=5.15,
+                height=2.42,
+                fill_color=PANEL_BG,
+                fill_opacity=0.92,
+                stroke_color=border_col,
+                stroke_width=2.6,
+            )
+            top_strip = Rectangle(
+                width=5.15,
+                height=0.10,
+                fill_color=border_col,
+                fill_opacity=0.85,
+                stroke_width=0,
+            ).align_to(box, UP)
+            t_mob = ar_title(title, size=40, color=title_col, max_width=4.65, alignment="RIGHT", strict_single_line=True)
+            b_mob = ar_paragraph(body_txt, max_width=4.65, size=38, color=CREAM, alignment="RIGHT", line_buff=0.14)
+            inner = rtl_stack(t_mob, b_mob, buff=0.16, aligned_edge=RIGHT)
+            inner.next_to(box.get_right() + LEFT * 0.24 + DOWN * 0.06, LEFT, buff=0)
+            return VGroup(box, top_strip, inner)
 
-        l_head = ar_title("مدموجة؟", size=40, color=C.GOLD_LIGHT, max_width=4.9, alignment="RIGHT", strict_single_line=True)
-        l_body = ar_paragraph("البيانات والابتكار بهيكل غير منشور", max_width=4.9, size=38, color=CREAM, alignment="RIGHT", line_buff=0.16)
-        l_col = rtl_stack(l_head, l_body, buff=0.14, aligned_edge=RIGHT)
+        r_card = _status_card("جهات قائمة", "الذكاء والأمن بملاكات مستقلة", "#E2D9FF", VIOLET)
+        l_card = _status_card("مدموجة؟", "البيانات والابتكار بهيكل غير منشور", C.GOLD_LIGHT, GOLD)
+        cards_row = rtl_row(r_card, l_card, buff=0.42, aligned_edge=UP)
 
-        vdiv = _ch08_hairline(height=1.65)
-        labels_row = rtl_row(r_col, vdiv, l_col, buff=0.48, aligned_edge=UP)
-
-        body = VGroup(gears_assembly, labels_row).arrange(DOWN, buff=0.34)
-        grid.place_in_body(body, header_mob=hdr, gap=0.60)
+        body = VGroup(gears_assembly, cards_row).arrange(DOWN, buff=0.28)
+        grid.place_in_body(body, header_mob=hdr, gap=0.30)
 
         def go(scene):
             scene.play(
@@ -649,9 +668,9 @@ class S60BuiltOnTransferred(ShotScene):
                 Rotate(gear_l, angle=-math.pi * 1.0, about_point=gear_l.get_center(), run_time=1.5, rate_func=EASE.standard),
                 Indicate(gear_l, color=CORAL, scale_factor=1.08, run_time=1.0),
             )
-            scene.play(_pulse_seq((r_col, l_col), scale=1.05, run_time=0.85))
+            scene.play(_pulse_seq((r_card, l_card), scale=1.04, run_time=0.85))
 
-        cine(self, p, None, [hdr, gears_assembly, labels_row], motion=go)
+        cine(self, p, None, [hdr, gears_assembly, cards_row], motion=go)
 
 
 class S61ToolsExisted(ShotScene):

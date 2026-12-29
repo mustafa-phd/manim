@@ -1028,7 +1028,7 @@ def test_wave32c_offline_qc_gates_and_episode_facts_caveat_helper(tmp_path: Path
     assert qc_local._audit_caption_compiler_dry_run(REPO_ROOT, ep_dir, label, loc)["ok"] is True
     assert qc_local._audit_script_manifest_parity(ep_dir, label, loc)["ok"] is True
     drv_live = qc_local._audit_driver_word_cues(ep_dir, label)
-    assert drv_live["ok"] is True and drv_live["checked_anchors"] == 403
+    assert drv_live["ok"] is True and drv_live["checked_anchors"] == 405
     assert qc_local._audit_title_en_parity(ep_dir, label)["ok"] is True
 
     # 2. Inject drift into a synthetic copy and verify deterministic failures
@@ -1939,6 +1939,28 @@ def test_lint_frame_foreground_line_over_arabic_text_and_strikethrough_guard():
     clear_line = Line(txt_ref.get_left(), txt_ref.get_right(), stroke_width=3.0).next_to(txt_ref, DOWN, buff=0.45)
     v_clear = _run_lint_with_line(clear_line)
     assert not any(v["kind"] == "text_element_collision" for v in v_clear), v_clear
+
+
+def test_qc_editorial_guard_flags_latin_question_mark_adjacent_to_arabic():
+    """Wave 3B-1: _scan_editorial_and_bidi_text flags Latin '?' adjacent to Arabic copy while allowing '؟' and URLs."""
+    from pipeline import qc_local
+
+    # 1. Latin '???' adjacent to Arabic currency -> flagged
+    v_redacted = qc_local._scan_editorial_and_bidi_text("S53.py", "???  د.ع", line_no=10)
+    assert any("Latin '?'" in v for v in v_redacted), v_redacted
+
+    # 2. Trailing Latin '?' after Arabic question -> flagged
+    v_trail = qc_local._scan_editorial_and_bidi_text("S01.py", "هل هذا صحيح?", line_no=20)
+    assert any("Latin '?'" in v for v in v_trail), v_trail
+
+    # 3. Arabic question marks '؟' -> allowed
+    v_ar = qc_local._scan_editorial_and_bidi_text("S53.py", "؟؟؟  د.ع", line_no=10)
+    assert not any("Latin '?'" in v for v in v_ar), v_ar
+
+    # 4. URL query string with '?' alongside Arabic -> allowed
+    v_url = qc_local._scan_editorial_and_bidi_text("S02.py", "المصدر https://example.com/doc?id=590&lang=ar", line_no=30)
+    assert not any("Latin '?'" in v for v in v_url), v_url
+
 
 
 
