@@ -1964,7 +1964,7 @@ def test_metadata_seo_limits_editorial_policy_and_per_clip_freshness(tmp_path: P
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     syn_meta_ep = tmp_path / "videos" / "iraq-digital-govt"
     (syn_meta_ep / "captions").mkdir(parents=True)
-    for f in ("metadata_seo.md", "sources_config.json"):
+    for f in ("metadata_seo.md", "sources_config.json", "engagement_kit.md"):
         shutil.copy2(ep_dir / f, syn_meta_ep / f)
     for f in ("captions.ar.srt", "captions.en.srt"):
         shutil.copy2(ep_dir / "captions" / f, syn_meta_ep / "captions" / f)
@@ -1972,12 +1972,47 @@ def test_metadata_seo_limits_editorial_policy_and_per_clip_freshness(tmp_path: P
 
     orig_meta = (syn_meta_ep / "metadata_seo.md").read_text(encoding="utf-8")
     ch3_ts = json.loads((ep_dir / "sources_config.json").read_text(encoding="utf-8"))["canonical_chapters"][2][0]
-    bloated_meta = "وزارة الاقتصاد الرقمي والحوكمة\n" + orig_meta.replace("### المصادر", ("\n- https://example.org/extra-source-padding-line\n" * 120) + "\n### المصادر", 1).replace(f"`{ch3_ts}`", "`03:20`", 1)
+    bloated_meta = (
+        "وزارة الاقتصاد الرقمي والحوكمة\n"
+        + orig_meta.replace(
+            "المصادر الموثّقة",
+            ("\n- https://example.org/extra-source-padding-line\n" * 120) + "\nالمصادر الموثّقة",
+            1,
+        ).replace(f"\n{ch3_ts} ", "\n03:20 ", 1)
+    )
     (syn_meta_ep / "metadata_seo.md").write_text(bloated_meta, encoding="utf-8")
     (syn_meta_ep / "captions" / "captions.en.srt").write_text((syn_meta_ep / "captions" / "captions.en.srt").read_text(encoding="utf-8").replace("today's test.", "today's test…", 1), encoding="utf-8")
     bad_meta = qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])
     bad_meta_str = "\n".join(bad_meta["violations"])
     assert bad_meta["ok"] is False and all(t in bad_meta_str for t in ("5000", "وزارة الاقتصاد الرقمي والحوكمة", "ellipsis", "drifts from captions.ar.srt"))
+
+    # Negative YouTube paste-readiness regression checks: backticked timestamps/URLs, ###, **bold**, > blockquote, missing hashtags
+    reg_meta = (
+        orig_meta
+        .replace("\n00:00 المقدمة", "\n- `00:00` المقدمة", 1)
+        .replace("https://stripe.com/global", "`https://stripe.com/global`", 1)
+        .replace("\nالفصول الزمنية (Chapters)", "\n### الفصول الزمنية (Chapters)", 1)
+        .replace("*أبرز الجهات", "**أبرز الجهات", 1)
+        .replace("في الحلقة:*", "في الحلقة:**", 1)
+        .replace("معاملتك وفلوسك", "> معاملتك وفلوسك", 1)
+        .replace("#الفرقدي_العراقي", "", 1)
+    )
+    (syn_meta_ep / "metadata_seo.md").write_text(reg_meta, encoding="utf-8")
+    reg_res = qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])
+    reg_str = "\n".join(reg_res["violations"])
+    assert reg_res["ok"] is False
+    for expected_tok in ("backticked timestamp", "legacy bulleted chapter", "backticked URL", "raw Markdown heading", "**bold**", "blockquote", "missing required YouTube hashtag"):
+        assert expected_tok in reg_str, f"Expected {expected_tok!r} in {reg_str}"
+    # Restore clean metadata_seo.md and verify pinned comment drift is caught
+    (syn_meta_ep / "metadata_seo.md").write_text(orig_meta, encoding="utf-8")
+    (syn_meta_ep / "captions" / "captions.en.srt").write_text((ep_dir / "captions" / "captions.en.srt").read_text(encoding="utf-8"), encoding="utf-8")
+    (syn_meta_ep / "engagement_kit.md").write_text(
+        (ep_dir / "engagement_kit.md").read_text(encoding="utf-8").replace("https://almasalah.com/archives/145291", "`https://almasalah.com/archives/145291`", 1),
+        encoding="utf-8",
+    )
+    pin_res = qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])
+    pin_str = "\n".join(pin_res["violations"])
+    assert pin_res["ok"] is False and "backticked URL" in pin_str and "does not match metadata_seo.md Section 4" in pin_str
 
     ed_ep = tmp_path / "videos" / "ed_demo"
     (ed_ep / "chapters").mkdir(parents=True)
@@ -3604,6 +3639,13 @@ def test_sources_lint_unregistered_url_and_pending_qa_leak(tmp_path: Path):
         manifest=str(ep_dir / "localization_manifest.json"),
         log=None,
         strict_log=False,
+    )
+    assert st.cmd_lint(args) == 1
+
+    # Also verify sources_tool.cmd_lint rejects backticked URLs / legacy backticked chapters in metadata_seo.md
+    meta_copy.write_text(
+        meta_text.replace("https://stripe.com/global", "`https://stripe.com/global`", 1),
+        encoding="utf-8",
     )
     assert st.cmd_lint(args) == 1
 
