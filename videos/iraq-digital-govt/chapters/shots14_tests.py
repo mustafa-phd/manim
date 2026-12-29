@@ -1234,12 +1234,12 @@ class S119RealTransaction(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("اختبار واحد يكفي", accent=TEAL, title_size=62)
 
-        # Realistic tall ~9:19.5 smartphone mockup (h/w = 4.16 / 2.08 = 2.00)
-        ur_logo_phone = load_product_logo("ur_portal.png", height=0.42)
+        # RIGHT (Primary / Hero in RTL): Commanding tall ~9:19.5 smartphone mockup atop 3D plinth
+        ur_logo_phone = load_product_logo("ur_portal.png", height=0.46)
         ur_logo_phone.lint_ignore = True
         phone = smartphone_mockup(
-            width=2.24,
-            height=4.56,
+            width=2.44,
+            height=4.98,
             accent=C.TEAL_LIGHT,
             status_color=TEAL,
             icon_name="file-earmark-check-fill",
@@ -1251,17 +1251,17 @@ class S119RealTransaction(ShotScene):
             show_status_chrome=True,
             bar_values=((0.86, C.TEAL_LIGHT), (0.62, GOLD), (0.45, C.SKY_LIGHT)),
         )
-        phone_plinth = plinth_3d(2.16, TEAL)
-        left_col = Group(phone, phone_plinth).arrange(DOWN, buff=0.12)
-        divider = _v_divider(height=4.3, color=TEAL, opacity=0.48)
+        phone_plinth = plinth_3d(2.60, TEAL)
+        right_col = Group(phone, phone_plinth).arrange(DOWN, buff=0.10)
+        divider = _v_divider(height=4.7, color=TEAL, opacity=0.48)
 
         def _step_row(num_str: str, text: str, col: str) -> Group:
-            n = bignum(num_str, size=48, color=col, bg=C.BG)
-            bar = _mark_lint_ignore(Rectangle(width=0.06, height=0.48, fill_color=col, fill_opacity=0.88, stroke_width=0))
+            n = bignum(num_str, size=52, color=col, bg=C.BG)
+            bar = _mark_lint_ignore(Rectangle(width=0.07, height=0.52, fill_color=col, fill_opacity=0.88, stroke_width=0))
             t = fit_arabic_text(
                 text,
-                max_width=6.05,
-                size=SIZE.body,
+                max_width=6.60,
+                size=42,
                 weight="Regular",
                 color=CREAM,
                 bg=C.BG,
@@ -1269,20 +1269,20 @@ class S119RealTransaction(ShotScene):
                 aligned_edge=RIGHT,
                 strict_single_line=True,
             )
-            return rtl_row(n, bar, t, buff=0.18)
+            return rtl_row(n, bar, t, buff=0.22)
 
         r1 = _step_row("1", "نختار معاملة منكم", C.TEAL_LIGHT)
         r2 = _step_row("2", "نعلنها قبل الاختبار", C.GOLD_LIGHT)
         r3 = _step_row("3", "ننجزها بلا ورق", "#B8E6FF")
-        steps = rtl_stack(r1, r2, r3, buff=0.50, aligned_edge=RIGHT)
+        steps = rtl_stack(r1, r2, r3, buff=0.56, aligned_edge=RIGHT)
 
-        body = rtl_row(steps, divider, left_col, buff=0.54)
-        g.place_in_body(body, header_mob=hdr, gap=0.30)
+        body = rtl_row(right_col, divider, steps, buff=1.45)
+        g.place_in_body(body, header_mob=hdr, gap=0.24)
         cine(
             self,
             p,
             hdr,
-            [(r1, "rise"), (r2, "rise"), (r3, "pop"), (divider, "fade"), (left_col, "grow")],
+            [(right_col, "grow"), (divider, "fade"), (r1, "rise"), (r2, "rise"), (r3, "pop")],
             fg_motion=[
                 ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
                 ("pulse", phone_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),

@@ -167,10 +167,10 @@ class S77AppBreaksDayOne(ShotScene):
             title_size=60,
         )
 
-        # LEFT: Unified tall ~9:19.5 Smartphone Mockup with Real Upload Photo + Qualitative Interrupted Badge
+        # RIGHT (Primary / Hero in RTL): Commanding tall ~9:19.5 Smartphone Mockup with Real Upload Photo + Interrupted Badge
         phone_photo = card(
             "ch08_10/phone_upload_crop.jpg",
-            width=1.74,
+            width=1.84,
             ratio=0.72,
             darken=0.92,
             tint=0.08,
@@ -178,8 +178,8 @@ class S77AppBreaksDayOne(ShotScene):
         )
         phone_photo.lint_ignore = True
         phone_ui = smartphone_mockup(
-            width=2.30,
-            height=4.72,
+            width=2.44,
+            height=4.98,
             accent=CORAL,
             status_color=CORAL,
             badge_text="انقطاع",
@@ -192,21 +192,21 @@ class S77AppBreaksDayOne(ShotScene):
             show_bars=False,
             show_scan_arc=False,
             show_status_chrome=True,
-            badge_size=36,
+            badge_size=38,
         )
 
-        # RIGHT (Primary / Beginning in RTL): Qualitative Stalled Upload Telemetry + Narrative + Progress Bar
+        # LEFT (Secondary): Qualitative Stalled Upload Telemetry + Narrative + Progress Bar
         stall_lbl = ar_title(
             "توقّف الرفع",
             size=SIZE.h1,
             color="#FFD6DE",
-            max_width=6.2,
+            max_width=6.8,
             alignment="RIGHT",
             strict_single_line=True,
         )
         body_txt = ar_paragraph(
             "ترفع مستمسكاتك فينقطع\nالاتصال بمنتصف المعاملة",
-            max_width=6.60,
+            max_width=7.20,
             size=SIZE.body,
             weight="NORMAL",
             color=CREAM,
@@ -219,15 +219,15 @@ class S77AppBreaksDayOne(ShotScene):
             value_text="متوقّف",
             is_percent=False,
             color=CORAL,
-            width=6.60,
+            width=7.20,
             height=0.18,
             label_size=SIZE.body,
         )
         pbar.value_mob.set_color("#FFD6DE")
-        right_col = Group(stall_lbl, body_txt, pbar).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
+        left_col = Group(stall_lbl, body_txt, pbar).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
 
-        layout = rtl_row(right_col, phone_ui, buff=0.58, aligned_edge=ORIGIN)
-        grid.place_in_body(layout, header_mob=hdr, gap=0.56)
+        layout = rtl_row(phone_ui, left_col, buff=0.78, aligned_edge=ORIGIN)
+        grid.place_in_body(layout, header_mob=hdr, gap=0.34)
 
         attach_pulse_glow(self, phone_ui.bio_ring, base_op=0.55, amp=0.25, freq=2.4)
 
@@ -245,7 +245,7 @@ class S77AppBreaksDayOne(ShotScene):
             self,
             p,
             hdr,
-            [right_col, phone_ui],
+            [phone_ui, left_col],
             pre_motion=pre_go,
             motion=go,
             place_head=False,

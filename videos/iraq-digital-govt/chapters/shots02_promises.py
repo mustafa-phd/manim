@@ -236,11 +236,12 @@ class S09IraqPass(ShotScene):
             title_size=54,
         )
         phone = iraq_pass_phone(
-            width=2.36,
-            height=4.85,
+            width=2.48,
+            height=5.06,
             accent=TEAL,
             status_color=TEAL,
-            title_text=None,
+            title_text="عراق باس",
+            title_size=34,
             sub_text=None,
             emblem_text="؟",
             show_scan_arc=False,
@@ -259,9 +260,9 @@ class S09IraqPass(ShotScene):
                 ("بلا قائمة خدمات", CORAL),
             ],
             accent=TEAL,
-            width=5.35,
-            heading_size=44,
-            body_size=28,
+            width=7.10,
+            heading_size=48,
+            body_size=30,
         )
         no_date_pill = _build_no_date_callout()
         left_col = rtl_stack(context, no_date_pill, buff=0.42, aligned_edge=RIGHT)
@@ -269,7 +270,7 @@ class S09IraqPass(ShotScene):
         grid.split(
             phone,
             left_col,
-            buff=0.52,
+            buff=0.88,
             header_mob=hdr,
             gap=0.18,
             equalize_heights=False,
@@ -462,9 +463,9 @@ class S10UrExisting(ShotScene):
                 ("بلا نقل صريح", CORAL),
             ],
             accent=GOLD,
-            width=5.80,
-            heading_size=44,
-            body_size=28,
+            width=7.10,
+            heading_size=48,
+            body_size=30,
         )
         grid.split(
             phone,
@@ -953,6 +954,8 @@ class S13SameName(ShotScene):
             height=4.52,
             accent=TEAL,
             status_color=TEAL,
+            title_text="عراق باس",
+            title_size=28,
             badge_text="2026",
             emblem_text="؟",
             show_scan_arc=False,
