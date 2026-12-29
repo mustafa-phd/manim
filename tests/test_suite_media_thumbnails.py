@@ -943,6 +943,10 @@ def test_rebuilt_multidomain_fetchers_allowlist_and_api_contracts(monkeypatch):
                          "locations": [{"url": "https://iiif.wellcomecollection.org/image/V0012345/info.json", "license": {"label": "CC-BY 4.0"}}],
                          "thumbnail": {"url": "https://iiif.wellcomecollection.org/image/V0012345/full/300,/0/default.jpg"}}]
         },
+        "iiif.wellcomecollection.org/image/V0012345/info.json": {
+            "width": 4800,
+            "height": 3200,
+        },
         "archive.org/advancedsearch.php": {
             "response": {"docs": [{"identifier": "baghdad-skyline-pd", "title": "Baghdad skyline archive photo",
                                    "description": "Public domain Baghdad view", "creator": "Archivist",
@@ -966,6 +970,7 @@ def test_rebuilt_multidomain_fetchers_allowlist_and_api_contracts(monkeypatch):
     ):
         cands = fn("Baghdad", allowed, timeout=5)
         assert len(cands) == 1 and cands[0]["source_domain"] == expected_domain
+        assert cands[0]["dimensions_known"] is True
         assert media_selector.is_url_allowed(cands[0]["url"], allowed) and "/services/img/" not in cands[0]["url"]
         assert fn("Baghdad", set(), timeout=5) == []
 
@@ -977,6 +982,259 @@ def test_rebuilt_multidomain_fetchers_allowlist_and_api_contracts(monkeypatch):
     combined = media_selector.fetch_multidomain_4k_candidates("Baghdad", allowed, timeout=5)
     assert {"archive.org", "iiif.wellcomecollection.org"} <= {c["source_domain"] for c in combined}
     assert combined[0]["source_domain"] == "archive.org"
+
+
+def _make_jpeg_bytes(width: int, height: int) -> bytes:
+    """Create a minimal valid JPEG header payload with exact SOF0 raster dimensions (stdlib-only)."""
+    import struct
+
+    app0 = b"\xff\xe0" + struct.pack(">H", 16) + b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+    sof0_body = struct.pack(">BHHB", 8, height, width, 3) + b"\x01\x11\x00\x02\x11\x00\x03\x11\x00"
+    sof0 = b"\xff\xc0" + struct.pack(">H", len(sof0_body) + 2) + sof0_body
+    return b"\xff\xd8" + app0 + sof0 + b"\xff\xd9"
+
+
+def test_archive_org_strict_license_whitelist_and_real_dimensions(monkeypatch):
+    """Wave 37C-1: Archive.org drops missing/unknown/CC-NC/CC-ND licenses and resolves real dims via metadata or Range probe."""
+    allowed = media_selector.load_allowed_domains()
+
+    # Direct whitelist matrix
+    assert media_selector._classify_archive_org_license("https://creativecommons.org/publicdomain/zero/1.0/") == "CC0 Public Domain"
+    assert media_selector._classify_archive_org_license("http://creativecommons.org/publicdomain/mark/1.0/") == "Public Domain"
+    assert media_selector._classify_archive_org_license("https://creativecommons.org/licenses/by/4.0/") == "CC-BY"
+    assert media_selector._classify_archive_org_license("https://creativecommons.org/licenses/by-sa/3.0/") == "CC-BY-SA"
+    for bad_lic in (
+        None,
+        "",
+        "   ",
+        "https://creativecommons.org/licenses/by-nc/4.0/",
+        "https://creativecommons.org/licenses/by-nd/4.0/",
+        "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "https://creativecommons.org/licenses/by-nc-nd/4.0/",
+        "https://rightsstatements.org/vocab/InC/1.0/",
+        "https://evil.example/publicdomain/zero/1.0/",
+    ):
+        assert media_selector._classify_archive_org_license(bad_lic) is None
+
+    jpeg_4k = _make_jpeg_bytes(4096, 2304)[: media_selector.HEADER_PROBE_MAX_BYTES]
+    seen_urls: list[tuple[str, dict | None, int | None]] = []
+
+    docs = [
+        {"identifier": "ok-ccby-meta", "title": "Baghdad bridge CC-BY", "licenseurl": "https://creativecommons.org/licenses/by/4.0/"},
+        {"identifier": "ok-bysa-probe", "title": "Baghdad skyline BY-SA", "licenseurl": "https://creativecommons.org/licenses/by-sa/4.0/"},
+        {"identifier": "drop-empty-lic", "title": "Senate Title Card", "licenseurl": ""},
+        {"identifier": "drop-nc-lic", "title": "Non-commercial photo", "licenseurl": "https://creativecommons.org/licenses/by-nc/4.0/"},
+        {"identifier": "drop-nd-lic", "title": "No-derivatives photo", "licenseurl": "https://creativecommons.org/licenses/by-nd/4.0/"},
+        {"identifier": "drop-unknown-dims", "title": "Unverified dims photo", "licenseurl": "https://creativecommons.org/publicdomain/mark/1.0/"},
+    ]
+    meta_map = {
+        "ok-ccby-meta": {"server": "dn710907.ca.archive.org", "files": [{"name": "bridge.jpg", "size": "2000000", "width": "5120", "height": "2880"}]},
+        "ok-bysa-probe": {"server": "dn710907.ca.archive.org", "files": [{"name": "skyline.jpg", "size": "2500000"}]},
+        "drop-unknown-dims": {"server": "dn710907.ca.archive.org", "files": [{"name": "corrupt.jpg", "size": "1500000"}]},
+    }
+
+    def _fake_get(url, _allowed, **kw):
+        seen_urls.append((url, kw.get("headers"), kw.get("max_bytes")))
+        if "archive.org/advancedsearch.php" in url:
+            return type("_R", (), {"status_code": 200, "json": lambda self: {"response": {"docs": docs}}})()
+        for ident, payload in meta_map.items():
+            if f"/metadata/{ident}" in url:
+                return type("_R", (), {"status_code": 200, "json": lambda self, p=payload: p})()
+        if "/download/ok-bysa-probe/skyline.jpg" in url:
+            return type("_R", (), {
+                "status_code": 206,
+                "headers": {"Content-Type": "image/jpeg"},
+                "_bounded_content": jpeg_4k,
+                "content": jpeg_4k,
+            })()
+        if "/download/drop-unknown-dims/corrupt.jpg" in url:
+            return type("_R", (), {"status_code": 206, "headers": {"Content-Type": "image/jpeg"}, "_bounded_content": b"not-an-image", "content": b"not-an-image"})()
+        return type("_R", (), {"status_code": 404, "json": lambda self: {}, "content": b""})()
+
+    monkeypatch.setattr(media_selector, "_safe_http_get", _fake_get)
+    cands = media_selector.fetch_archive_org_candidates("Baghdad", allowed, timeout=5)
+    by_url = {c["url"]: c for c in cands}
+
+    assert len(cands) == 2
+    assert all(c["dimensions_known"] is True for c in cands)
+    assert by_url["https://archive.org/download/ok-ccby-meta/bridge.jpg"]["license"] == "CC-BY"
+    assert (by_url["https://archive.org/download/ok-ccby-meta/bridge.jpg"]["width"], by_url["https://archive.org/download/ok-ccby-meta/bridge.jpg"]["height"]) == (5120, 2880)
+    assert by_url["https://archive.org/download/ok-bysa-probe/skyline.jpg"]["license"] == "CC-BY-SA"
+    assert (by_url["https://archive.org/download/ok-bysa-probe/skyline.jpg"]["width"], by_url["https://archive.org/download/ok-bysa-probe/skyline.jpg"]["height"]) == (4096, 2304)
+
+    # Rejected-license items must be dropped before fetching /metadata/{ident}
+    fetched_meta_urls = [u for u, _, _ in seen_urls if "/metadata/" in u]
+    assert not any(bad in u for u in fetched_meta_urls for bad in ("drop-empty-lic", "drop-nc-lic", "drop-nd-lic"))
+    # Range header probe must be bounded to HEADER_PROBE_MAX_BYTES (64 KiB)
+    probe_calls = [(hdrs, cap) for u, hdrs, cap in seen_urls if "/download/ok-bysa-probe/skyline.jpg" in u]
+    assert len(probe_calls) == 1
+    assert probe_calls[0][0]["Range"] == f"bytes=0-{media_selector.HEADER_PROBE_MAX_BYTES - 1}"
+    assert probe_calls[0][1] == media_selector.HEADER_PROBE_MAX_BYTES
+
+
+def test_wellcome_iiif_info_json_real_dimensions(monkeypatch):
+    """Wave 37C-1: Wellcome queries IIIF info.json for real dims, rejects sub-4K/portrait/missing info.json."""
+    allowed = media_selector.load_allowed_domains()
+    search_payload = {
+        "results": [
+            {
+                "id": "w-4k-ok",
+                "source": {"title": "Baghdad observatory panorama"},
+                "locations": [{"url": "https://iiif.wellcomecollection.org/image/V0001/info.json", "license": {"label": "CC-BY 4.0"}}],
+            },
+            {
+                "id": "w-sub4k",
+                "source": {"title": "Small archival scan"},
+                "locations": [{"url": "https://iiif.wellcomecollection.org/image/V0002/info.json", "license": {"label": "CC-BY 4.0"}}],
+            },
+            {
+                "id": "w-portrait",
+                "source": {"title": "Vertical manuscript page"},
+                "locations": [{"url": "https://iiif.wellcomecollection.org/image/V0003/info.json", "license": {"label": "Public Domain Mark"}}],
+            },
+            {
+                "id": "w-missing-info",
+                "source": {"title": "Broken IIIF item"},
+                "locations": [{"url": "https://iiif.wellcomecollection.org/image/V0004/info.json", "license": {"label": "CC0"}}],
+            },
+        ]
+    }
+    info_map = {
+        "/image/V0001/info.json": {"width": 5200, "height": 3400},
+        "/image/V0002/info.json": {"width": 2400, "height": 1600},
+        "/image/V0003/info.json": {"width": 3900, "height": 5400},
+    }
+
+    def _fake_get(url, _allowed, **_kw):
+        if "api.wellcomecollection.org/catalogue/v2/images" in url:
+            return type("_R", (), {"status_code": 200, "json": lambda self: search_payload})()
+        for key, body in info_map.items():
+            if key in url:
+                return type("_R", (), {"status_code": 200, "json": lambda self, b=body: b})()
+        return type("_R", (), {"status_code": 404, "json": lambda self: {}})()
+
+    monkeypatch.setattr(media_selector, "_safe_http_get", _fake_get)
+    cands = media_selector.fetch_wellcome_candidates("Baghdad", allowed, timeout=5)
+    assert len(cands) == 1
+    assert cands[0]["url"] == "https://iiif.wellcomecollection.org/image/V0001/full/max/0/default.jpg"
+    assert (cands[0]["width"], cands[0]["height"]) == (5200, 3400)
+    assert cands[0]["dimensions_known"] is True
+
+
+def test_nasa_strict_real_dimensions_and_header_probe(monkeypatch):
+    """Wave 37C-1: NASA resolves dims from metadata.json or bounded header probe and drops unknown-dim items."""
+    allowed = media_selector.load_allowed_domains()
+    jpeg_4k = _make_jpeg_bytes(4200, 2400)[: media_selector.HEADER_PROBE_MAX_BYTES]
+
+    search_payload = {
+        "collection": {
+            "items": [
+                {
+                    "href": "https://images-assets.nasa.gov/image/NASA001/collection.json",
+                    "data": [{"nasa_id": "NASA001", "title": "Baghdad from orbit metadata", "description": "Satellite view"}],
+                },
+                {
+                    "href": "https://images-assets.nasa.gov/image/NASA002/collection.json",
+                    "data": [{"nasa_id": "NASA002", "title": "Baghdad from orbit probed", "description": "Satellite view"}],
+                },
+                {
+                    "href": "https://images-assets.nasa.gov/image/NASA003/collection.json",
+                    "data": [{"nasa_id": "NASA003", "title": "Baghdad unknown dims", "description": "Satellite view"}],
+                },
+            ]
+        }
+    }
+    json_map = {
+        "images-api.nasa.gov/search": search_payload,
+        "/NASA001/collection.json": [
+            "https://images-assets.nasa.gov/image/NASA001/NASA001~orig.jpg",
+            "https://images-assets.nasa.gov/image/NASA001/metadata.json",
+        ],
+        "/NASA001/metadata.json": {"File:ImageWidth": 4608, "File:ImageHeight": 2592},
+        "/NASA002/collection.json": [
+            "https://images-assets.nasa.gov/image/NASA002/NASA002~orig.jpg",
+            "https://images-assets.nasa.gov/image/NASA002/metadata.json",
+        ],
+        "/NASA002/metadata.json": {},
+        "/NASA003/collection.json": [
+            "https://images-assets.nasa.gov/image/NASA003/NASA003~orig.jpg",
+            "https://images-assets.nasa.gov/image/NASA003/metadata.json",
+        ],
+        "/NASA003/metadata.json": {},
+    }
+
+    def _fake_get(url, _allowed, **_kw):
+        for key, body in json_map.items():
+            if key in url:
+                return type("_R", (), {"status_code": 200, "json": lambda self, b=body: b})()
+        if "NASA002~orig.jpg" in url:
+            return type("_R", (), {"status_code": 206, "headers": {"Content-Type": "image/jpeg"}, "_bounded_content": jpeg_4k, "content": jpeg_4k})()
+        return type("_R", (), {"status_code": 404, "json": lambda self: {}, "content": b""})()
+
+    monkeypatch.setattr(media_selector, "_safe_http_get", _fake_get)
+    cands = media_selector.fetch_nasa_candidates("Baghdad", allowed, timeout=5)
+    by_url = {c["url"]: c for c in cands}
+
+    assert len(cands) == 2
+    assert all(c["dimensions_known"] is True for c in cands)
+    assert (by_url["https://images-assets.nasa.gov/image/NASA001/NASA001~orig.jpg"]["width"], by_url["https://images-assets.nasa.gov/image/NASA001/NASA001~orig.jpg"]["height"]) == (4608, 2592)
+    assert (by_url["https://images-assets.nasa.gov/image/NASA002/NASA002~orig.jpg"]["width"], by_url["https://images-assets.nasa.gov/image/NASA002/NASA002~orig.jpg"]["height"]) == (4200, 2400)
+
+
+def test_openverse_token_gate_and_429_fast_fail(monkeypatch):
+    """Wave 37C-1: Openverse is skipped with 0 HTTP calls when token unset and fails fast on 429 with max_retries=0 when set."""
+    import types
+
+    allowed = media_selector.load_allowed_domains()
+    monkeypatch.delenv("OPENVERSE_ACCESS_TOKEN", raising=False)
+
+    # 1. Token unset -> zero HTTP requests in fetch_openverse_candidates
+    http_calls: list[str] = []
+    monkeypatch.setattr(media_selector, "_safe_http_get", lambda url, *_a, **_kw: http_calls.append(url))
+    assert media_selector.fetch_openverse_candidates("Baghdad", allowed, timeout=5) == []
+    assert http_calls == []
+
+    # 2. Token unset -> omitted from fetch_multidomain_4k_candidates and smoke_test_media_providers
+    ov_invocations: list[str] = []
+    monkeypatch.setattr(media_selector, "fetch_openverse_candidates", lambda q, *_a, **_kw: ov_invocations.append(q) or [])
+    for fn_name in ("fetch_wikimedia_candidates", "fetch_loc_candidates", "fetch_nasa_candidates", "fetch_wellcome_candidates", "fetch_archive_org_candidates"):
+        monkeypatch.setattr(media_selector, fn_name, lambda *_a, **_kw: [])
+    media_selector.fetch_multidomain_4k_candidates("Baghdad", allowed, timeout=5)
+    assert ov_invocations == []
+    smoke_no_tok = media_selector.smoke_test_media_providers("Baghdad", timeout=5)
+    assert "openverse" not in {p["provider"] for p in smoke_no_tok["providers"]}
+
+    # 3. Token set -> included in fetch_multidomain_4k_candidates and smoke_test_media_providers
+    monkeypatch.setenv("OPENVERSE_ACCESS_TOKEN", "test-ov-token-123")
+    media_selector.fetch_multidomain_4k_candidates("Baghdad", allowed, timeout=5)
+    assert "Baghdad" in ov_invocations
+    smoke_with_tok = media_selector.smoke_test_media_providers("Baghdad", timeout=5)
+    assert "openverse" in {p["provider"] for p in smoke_with_tok["providers"]}
+    monkeypatch.undo()
+
+    # 4. Token set + HTTP 429 -> Bearer auth sent, max_retries=0, zero retry sleeps, single attempt
+    monkeypatch.setenv("OPENVERSE_ACCESS_TOKEN", "test-ov-token-123")
+    sleep_calls: list[float] = []
+    req_attempts: list[dict] = []
+
+    def _fake_resolve(url, _allowed, resolve_dns=True):
+        return url, ("93.184.216.34",), ()
+
+    def _fake_requests_get(url, **kw):
+        req_attempts.append({"url": url, "headers": kw.get("headers") or {}})
+        return type("_R429", (), {"status_code": 429, "headers": {"Retry-After": "10"}, "content": b"", "close": lambda self: None})()
+
+    fake_requests = types.ModuleType("requests")
+    fake_requests.api = types.SimpleNamespace(get=object())
+    fake_requests.get = _fake_requests_get
+    monkeypatch.setitem(sys.modules, "requests", fake_requests)
+    monkeypatch.setattr(media_selector, "resolve_and_validate_remote_url", _fake_resolve)
+    monkeypatch.setattr(media_selector.time, "sleep", lambda s: sleep_calls.append(s))
+
+    assert media_selector.fetch_openverse_candidates("Baghdad", allowed, timeout=5) == []
+    assert len(req_attempts) == 1
+    assert req_attempts[0]["headers"].get("Authorization") == "Bearer test-ov-token-123"
+    assert sleep_calls == []
 
 
 def test_resolve_aesthetic_background_persists_screening_telemetry_and_propagates_8k(
