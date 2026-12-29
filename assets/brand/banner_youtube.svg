@@ -9,89 +9,82 @@
   aria-labelledby="bannerTitle bannerDesc"
 >
   <title id="bannerTitle">الفرقدي العراقي — بانر يوتيوب الرسمي</title>
-  <desc id="bannerDesc">نصب المستقبل: جدارية تقنية تمتد من اللوح المسماري في بلاد الرافدين إلى عصر الفضاء والمستقبل، مصممة بأبعاد يوتيوب الرسمية 2560×1440.</desc>
+  <desc id="bannerDesc">نصب المستقبل: جدارية تقنية تمتد من اللوح المسماري في بلاد الرافدين إلى عصر الفضاء والمستقبل، مصممة بأبعاد يوتيوب الرسمية 2560×1440 ومناطق أمان متعددة الأجهزة.</desc>
 
   <defs>
-    <!-- Deep Space AAA Background Gradient -->
+    <!-- Deep Space Background Gradient -->
     <radialGradient id="cosmosBg" cx="50%" cy="45%" r="75%" fx="30%" fy="30%">
       <stop offset="0%" stop-color="#1E0446" />
       <stop offset="50%" stop-color="#12002B" />
       <stop offset="100%" stop-color="#060010" />
     </radialGradient>
 
-    <!-- Monument Wall Gradient (YouTube Desktop Strip y=508..932) -->
+    <!-- Monument Wall Gradient -->
     <linearGradient id="monumentWall" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#21034A" />
-      <stop offset="48%" stop-color="#150030" />
+      <stop offset="0%" stop-color="#1D0342" />
+      <stop offset="50%" stop-color="#150030" />
       <stop offset="100%" stop-color="#0B001C" />
     </linearGradient>
 
-    <!-- High-Contrast WCAG AAA Hero Nameplate Gradient -->
+    <!-- High-Contrast Hero Nameplate Gradient -->
     <linearGradient id="heroPlate" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#110029" />
-      <stop offset="100%" stop-color="#080014" />
+      <stop offset="100%" stop-color="#0B001C" />
     </linearGradient>
 
-    <!-- 3D Faceted Indigo Relief Gradients -->
+    <!-- Dual WCAG 2.2 + APCA Compliant Relief Gradients (C.VIOLET #C6B4FC / #A78BFA on #0E0020) -->
     <linearGradient id="reliefLit" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#7C3AED" />
-      <stop offset="55%" stop-color="#4B0082" />
-      <stop offset="100%" stop-color="#2E0052" />
+      <stop offset="0%" stop-color="#C6B4FC" />
+      <stop offset="100%" stop-color="#A78BFA" />
     </linearGradient>
 
     <linearGradient id="reliefShade" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#4B0082" />
-      <stop offset="100%" stop-color="#1F003A" />
+      <stop offset="0%" stop-color="#A78BFA" />
+      <stop offset="100%" stop-color="#B5A6D4" />
     </linearGradient>
 
-    <!-- Metallic Neon-Indigo Rim Gradient -->
+    <!-- High-Contrast Lavender Rim Gradient -->
     <linearGradient id="indigoRim" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#E9D5FF" />
-      <stop offset="45%" stop-color="#A06BFF" />
-      <stop offset="100%" stop-color="#6D28D9" />
+      <stop offset="0%" stop-color="#E6DEFF" />
+      <stop offset="50%" stop-color="#C6B4FC" />
+      <stop offset="100%" stop-color="#B5A6D4" />
     </linearGradient>
 
-    <!-- Horizontal Plinth & Cornice Beam -->
+    <!-- Horizontal Plinth Beam -->
     <linearGradient id="plinthBeam" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#4C1D95" />
-      <stop offset="18%" stop-color="#A06BFF" />
-      <stop offset="50%" stop-color="#F3E8FF" />
-      <stop offset="82%" stop-color="#A06BFF" />
-      <stop offset="100%" stop-color="#4C1D95" />
+      <stop offset="0%" stop-color="#A78BFA" />
+      <stop offset="50%" stop-color="#E6DEFF" />
+      <stop offset="100%" stop-color="#A78BFA" />
     </linearGradient>
 
     <!-- Orbit Trail Gradient -->
     <linearGradient id="orbitArcGrad" x1="100%" y1="0%" x2="0%" y2="0%">
-      <stop offset="0%" stop-color="#1D4ED8" stop-opacity="0.1" />
-      <stop offset="45%" stop-color="#3B82F6" stop-opacity="0.55" />
-      <stop offset="85%" stop-color="#60A5FA" stop-opacity="0.85" />
-      <stop offset="100%" stop-color="#93C5FD" stop-opacity="0.95" />
+      <stop offset="0%" stop-color="#80C7EE" stop-opacity="0.25" />
+      <stop offset="60%" stop-color="#80C7EE" stop-opacity="0.75" />
+      <stop offset="100%" stop-color="#7DD3FC" stop-opacity="0.95" />
     </linearGradient>
 
-    <!-- Guiding Star Ambient Halo -->
+    <!-- Guiding Star Halo & Green Orb Glow -->
     <radialGradient id="starHalo" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#A06BFF" stop-opacity="0.42" />
-      <stop offset="50%" stop-color="#3B82F6" stop-opacity="0.14" />
+      <stop offset="0%" stop-color="#C6B4FC" stop-opacity="0.38" />
+      <stop offset="55%" stop-color="#80C7EE" stop-opacity="0.14" />
       <stop offset="100%" stop-color="#12002B" stop-opacity="0" />
     </radialGradient>
 
     <radialGradient id="greenOrbGlow" cx="50%" cy="50%" r="50%">
       <stop offset="0%" stop-color="#4ADE80" stop-opacity="0.55" />
-      <stop offset="60%" stop-color="#22C55E" stop-opacity="0.20" />
-      <stop offset="100%" stop-color="#22C55E" stop-opacity="0" />
+      <stop offset="60%" stop-color="#4ADE80" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#4ADE80" stop-opacity="0" />
     </radialGradient>
 
-    <!-- Reusable 5-Pointed Geometric Star Symbol (Unit Radius = 100) -->
-    <g id="fivePointStarAAA">
+    <!-- Reusable 5-Pointed Geometric Guiding Star Symbols (Unit Radius = 100) -->
+    <g id="fivePointStarMain">
       <polygon
         points="0,-100 22.45,-30.90 95.11,-30.90 36.33,11.80 58.78,80.90 0,38.20 -58.78,80.90 -36.33,11.80 -95.11,-30.90 -22.45,-30.90"
-        fill="#A06BFF"
+        fill="#C6B4FC"
       />
-      <polygon points="0,0 0,-100 22.45,-30.90" fill="#E9D5FF" opacity="0.65" />
-      <polygon points="0,0 95.11,-30.90 36.33,11.80" fill="#D8B4FE" opacity="0.45" />
-      <polygon points="0,0 58.78,80.90 0,38.20" fill="#6D28D9" opacity="0.45" />
-      <polygon points="0,0 -58.78,80.90 -36.33,11.80" fill="#5B21B6" opacity="0.55" />
-      <polygon points="0,0 -95.11,-30.90 -22.45,-30.90" fill="#DDD6FE" opacity="0.5" />
+      <polygon points="0,0 0,-100 22.45,-30.90" fill="#E6DEFF" opacity="0.75" />
+      <polygon points="0,0 58.78,80.90 0,38.20" fill="#A78BFA" opacity="0.65" />
       <polygon
         points="0,-48 10.78,-14.83 45.65,-14.83 17.44,5.66 28.21,38.83 0,18.34 -28.21,38.83 -17.44,5.66 -45.65,-14.83 -10.78,-14.83"
         fill="#F5F2FF"
@@ -101,509 +94,336 @@
     <g id="fivePointStarCompanion">
       <polygon
         points="0,-100 22.45,-30.90 95.11,-30.90 36.33,11.80 58.78,80.90 0,38.20 -58.78,80.90 -36.33,11.80 -95.11,-30.90 -22.45,-30.90"
-        fill="#3B82F6"
+        fill="#80C7EE"
       />
-      <polygon points="0,0 0,-100 22.45,-30.90" fill="#BFDBFE" opacity="0.65" />
-      <polygon points="0,0 95.11,-30.90 36.33,11.80" fill="#93C5FD" opacity="0.45" />
-      <polygon points="0,0 -58.78,80.90 -36.33,11.80" fill="#1D4ED8" opacity="0.55" />
+      <polygon points="0,0 0,-100 22.45,-30.90" fill="#7DD3FC" opacity="0.75" />
       <polygon
         points="0,-46 10.33,-14.21 43.75,-14.21 16.71,5.43 27.04,37.21 0,17.57 -27.04,37.21 -16.71,5.43 -43.75,-14.21 -10.33,-14.21"
-        fill="#E0F2FE"
+        fill="#F5F2FF"
       />
     </g>
   </defs>
 
-  <!-- ================================================================= -->
-  <!-- BASE CANVAS (2560 x 1440 - YouTube Channel Banner Size)           -->
-  <!-- ================================================================= -->
+  <!-- BASE CANVAS (2560 x 1440) -->
   <rect width="2560" height="1440" fill="#12002B" />
   <rect width="2560" height="1440" fill="url(#cosmosBg)" />
 
-  <!-- ================================================================= -->
-  <!-- 1. SKY (Deep Space Starfield, Orbit Trajectory & 5-Pointed Stars) -->
-  <!-- ================================================================= -->
+  <!-- 1. SKY & GUIDING STARS ("الفرقدان") -->
   <g id="sky">
-    <!-- Subtle Cosmic Grid Arcs in Upper & Lower TV Areas -->
-    <ellipse cx="1280" cy="1550" rx="1480" ry="480" fill="none" stroke="#3B82F6" stroke-width="2" opacity="0.12" />
-    <ellipse cx="1280" cy="-110" rx="1480" ry="480" fill="none" stroke="#A06BFF" stroke-width="2" opacity="0.12" />
-
-    <!-- Starfield (~120 stars outside safe area) -->
     <g fill="#F5F2FF">
-      <circle cx="85" cy="70" r="2.5" opacity="0.30" />
-      <circle cx="155" cy="135" r="3.5" opacity="0.45" />
-      <circle cx="110" cy="255" r="2" opacity="0.20" />
-      <circle cx="70" cy="380" r="3" opacity="0.35" />
-      <circle cx="180" cy="445" r="2.5" opacity="0.25" />
-      <circle cx="230" cy="80" r="4" opacity="0.40" />
-      <circle cx="265" cy="360" r="2" opacity="0.22" />
-      <circle cx="325" cy="455" r="3" opacity="0.32" />
-      <circle cx="395" cy="65" r="2.5" opacity="0.28" />
-      <circle cx="430" cy="300" r="3.5" opacity="0.38" />
-      <circle cx="380" cy="415" r="2" opacity="0.20" />
-      <circle cx="510" cy="75" r="3" opacity="0.35" />
-      <circle cx="555" cy="255" r="4" opacity="0.45" />
-      <circle cx="535" cy="390" r="2.5" opacity="0.25" />
-      <circle cx="610" cy="140" r="3" opacity="0.30" />
-      <circle cx="645" cy="325" r="2" opacity="0.20" />
-      <circle cx="625" cy="450" r="3.5" opacity="0.38" />
-      <circle cx="475" cy="470" r="2" opacity="0.18" />
-
-      <circle cx="720" cy="85" r="3" opacity="0.36" />
-      <circle cx="765" cy="215" r="2" opacity="0.20" />
-      <circle cx="705" cy="355" r="3.5" opacity="0.34" />
-      <circle cx="800" cy="440" r="2.5" opacity="0.25" />
-      <circle cx="855" cy="120" r="3" opacity="0.30" />
-      <circle cx="890" cy="290" r="4.5" opacity="0.48" />
-      <circle cx="930" cy="70" r="2" opacity="0.18" />
-      <circle cx="975" cy="395" r="3" opacity="0.32" />
-      <circle cx="1020" cy="180" r="2.5" opacity="0.25" />
-      <circle cx="1070" cy="315" r="3.5" opacity="0.40" />
-      <circle cx="1115" cy="95" r="3" opacity="0.35" />
-      <circle cx="1160" cy="440" r="2" opacity="0.20" />
-      <circle cx="1205" cy="230" r="3.5" opacity="0.38" />
-      <circle cx="1255" cy="75" r="4" opacity="0.45" />
-      <circle cx="1300" cy="360" r="2.5" opacity="0.24" />
-      <circle cx="1350" cy="155" r="3" opacity="0.30" />
-      <circle cx="1405" cy="430" r="2" opacity="0.20" />
-      <circle cx="1455" cy="100" r="3.5" opacity="0.42" />
-      <circle cx="1500" cy="270" r="2.5" opacity="0.28" />
-      <circle cx="1550" cy="390" r="3.5" opacity="0.36" />
-      <circle cx="1605" cy="135" r="2" opacity="0.18" />
-      <circle cx="1655" cy="305" r="4" opacity="0.44" />
-      <circle cx="1710" cy="80" r="3" opacity="0.32" />
-      <circle cx="1755" cy="445" r="2.5" opacity="0.25" />
-      <circle cx="1815" cy="200" r="3.5" opacity="0.40" />
-      <circle cx="1865" cy="355" r="2" opacity="0.22" />
-
-      <circle cx="1930" cy="110" r="3.5" opacity="0.42" />
-      <circle cx="1975" cy="285" r="2.5" opacity="0.25" />
-      <circle cx="1950" cy="430" r="3" opacity="0.35" />
-      <circle cx="2035" cy="70" r="2" opacity="0.20" />
-      <circle cx="2080" cy="195" r="4" opacity="0.48" />
-      <circle cx="2055" cy="370" r="3" opacity="0.30" />
-      <circle cx="2140" cy="460" r="2" opacity="0.18" />
-      <circle cx="2175" cy="120" r="3.5" opacity="0.38" />
-      <circle cx="2225" cy="280" r="2.5" opacity="0.26" />
-      <circle cx="2270" cy="415" r="3.5" opacity="0.40" />
-      <circle cx="2320" cy="90" r="3" opacity="0.32" />
-      <circle cx="2365" cy="220" r="2" opacity="0.20" />
-      <circle cx="2400" cy="350" r="4" opacity="0.45" />
-      <circle cx="2450" cy="145" r="3" opacity="0.35" />
-      <circle cx="2505" cy="70" r="2.5" opacity="0.25" />
-      <circle cx="2515" cy="265" r="3.5" opacity="0.40" />
-      <circle cx="2480" cy="440" r="2" opacity="0.22" />
-
-      <!-- Bottom Cosmos Stars (y > 950) -->
-      <circle cx="90" cy="990" r="3" opacity="0.35" />
-      <circle cx="155" cy="1125" r="2" opacity="0.20" />
-      <circle cx="105" cy="1285" r="4" opacity="0.42" />
-      <circle cx="205" cy="1385" r="2.5" opacity="0.25" />
-      <circle cx="245" cy="1035" r="3.5" opacity="0.38" />
-      <circle cx="295" cy="1215" r="2" opacity="0.18" />
-      <circle cx="350" cy="1345" r="3.5" opacity="0.38" />
-      <circle cx="405" cy="970" r="2.5" opacity="0.28" />
-      <circle cx="455" cy="1150" r="3" opacity="0.32" />
-      <circle cx="500" cy="1300" r="2" opacity="0.20" />
-      <circle cx="565" cy="1025" r="4" opacity="0.45" />
-      <circle cx="620" cy="1195" r="3" opacity="0.34" />
-      <circle cx="590" cy="1390" r="2.5" opacity="0.25" />
-      <circle cx="685" cy="980" r="2" opacity="0.20" />
-      <circle cx="740" cy="1115" r="3.5" opacity="0.36" />
-      <circle cx="785" cy="1275" r="3.5" opacity="0.40" />
-      <circle cx="845" cy="1010" r="2.5" opacity="0.26" />
-      <circle cx="900" cy="1185" r="3" opacity="0.30" />
-      <circle cx="870" cy="1370" r="2" opacity="0.18" />
-      <circle cx="965" cy="1070" r="4" opacity="0.44" />
-      <circle cx="1025" cy="1245" r="2.5" opacity="0.25" />
-      <circle cx="1080" cy="965" r="3" opacity="0.35" />
-      <circle cx="1135" cy="1140" r="2" opacity="0.20" />
-      <circle cx="1190" cy="1335" r="3.5" opacity="0.38" />
-      <circle cx="1245" cy="1030" r="3.5" opacity="0.38" />
-      <circle cx="1305" cy="1210" r="2.5" opacity="0.24" />
-      <circle cx="1360" cy="1385" r="3" opacity="0.32" />
-      <circle cx="1420" cy="990" r="2" opacity="0.18" />
-      <circle cx="1475" cy="1155" r="4" opacity="0.45" />
-      <circle cx="1530" cy="1305" r="3" opacity="0.34" />
-      <circle cx="1595" cy="1045" r="2.5" opacity="0.26" />
-      <circle cx="1650" cy="1225" r="3.5" opacity="0.38" />
-      <circle cx="1715" cy="975" r="3.5" opacity="0.40" />
-      <circle cx="1770" cy="1130" r="2" opacity="0.20" />
-      <circle cx="1825" cy="1290" r="3" opacity="0.30" />
-      <circle cx="1890" cy="1020" r="2.5" opacity="0.25" />
-      <circle cx="1950" cy="1190" r="3.5" opacity="0.42" />
-      <circle cx="2015" cy="995" r="3" opacity="0.32" />
-      <circle cx="2075" cy="1145" r="2" opacity="0.20" />
-      <circle cx="2140" cy="1270" r="3.5" opacity="0.36" />
-      <circle cx="2205" cy="1035" r="4" opacity="0.44" />
-      <circle cx="2275" cy="1200" r="2.5" opacity="0.25" />
-      <circle cx="2350" cy="980" r="3" opacity="0.34" />
-      <circle cx="2425" cy="1120" r="3.5" opacity="0.38" />
-      <circle cx="2495" cy="1010" r="2" opacity="0.20" />
+      <circle cx="2218.4" cy="143.5" r="2.0" opacity="0.35" />
+      <circle cx="735.7" cy="1088.4" r="2.4" opacity="0.28" />
+      <circle cx="573.7" cy="410.7" r="1.6" opacity="0.44" />
+      <circle cx="1446.1" cy="1393.4" r="2.8" opacity="0.22" />
+      <circle cx="197.5" cy="312.7" r="3.0" opacity="0.37" />
+      <circle cx="1839.5" cy="1256.4" r="2.0" opacity="0.21" />
+      <circle cx="452.7" cy="162.5" r="3.0" opacity="0.39" />
+      <circle cx="1088.8" cy="1099.2" r="2.2" opacity="0.40" />
+      <circle cx="896.7" cy="289.4" r="3.5" opacity="0.21" />
+      <circle cx="487.4" cy="1285.0" r="3.4" opacity="0.30" />
+      <circle cx="138.9" cy="217.2" r="2.9" opacity="0.42" />
+      <circle cx="778.0" cy="1288.4" r="1.8" opacity="0.21" />
+      <circle cx="1448.6" cy="283.9" r="2.4" opacity="0.31" />
+      <circle cx="2108.5" cy="1159.4" r="3.5" opacity="0.44" />
+      <circle cx="1159.9" cy="255.3" r="1.9" opacity="0.44" />
+      <circle cx="1417.9" cy="1018.4" r="1.6" opacity="0.20" />
+      <circle cx="2115.0" cy="438.9" r="3.4" opacity="0.26" />
+      <circle cx="368.1" cy="1396.3" r="2.0" opacity="0.32" />
+      <circle cx="2380.3" cy="394.2" r="2.0" opacity="0.31" />
+      <circle cx="1517.8" cy="1285.1" r="2.7" opacity="0.45" />
+      <circle cx="553.7" cy="457.9" r="2.9" opacity="0.25" />
+      <circle cx="547.2" cy="1398.3" r="3.0" opacity="0.45" />
+      <circle cx="1389.1" cy="459.1" r="2.3" opacity="0.23" />
+      <circle cx="1740.5" cy="1039.1" r="1.9" opacity="0.36" />
+      <circle cx="1182.5" cy="121.4" r="3.2" opacity="0.33" />
+      <circle cx="2054.8" cy="1315.1" r="2.5" opacity="0.20" />
+      <circle cx="866.1" cy="48.4" r="2.1" opacity="0.22" />
+      <circle cx="285.0" cy="962.4" r="2.8" opacity="0.20" />
+      <circle cx="2496.2" cy="274.1" r="2.6" opacity="0.19" />
+      <circle cx="510.8" cy="1092.6" r="3.0" opacity="0.36" />
+      <circle cx="2512.1" cy="284.6" r="2.1" opacity="0.19" />
+      <circle cx="2324.2" cy="1270.7" r="1.9" opacity="0.19" />
+      <circle cx="2124.8" cy="445.4" r="2.9" opacity="0.46" />
+      <circle cx="824.7" cy="1071.2" r="2.4" opacity="0.41" />
+      <circle cx="1913.3" cy="164.1" r="3.5" opacity="0.38" />
+      <circle cx="1729.9" cy="1292.8" r="2.2" opacity="0.32" />
+      <circle cx="540.9" cy="221.4" r="3.1" opacity="0.46" />
+      <circle cx="267.9" cy="1413.4" r="1.7" opacity="0.25" />
+      <circle cx="1919.5" cy="309.7" r="3.6" opacity="0.40" />
+      <circle cx="599.5" cy="975.9" r="2.9" opacity="0.32" />
+      <circle cx="73.8" cy="337.2" r="2.5" opacity="0.26" />
+      <circle cx="1838.6" cy="1107.8" r="3.5" opacity="0.34" />
+      <circle cx="1187.7" cy="461.5" r="1.6" opacity="0.29" />
+      <circle cx="1693.3" cy="1057.9" r="1.7" opacity="0.34" />
+      <circle cx="223.4" cy="436.8" r="1.8" opacity="0.36" />
+      <circle cx="1829.4" cy="1162.6" r="3.5" opacity="0.43" />
+      <circle cx="1526.0" cy="386.9" r="2.5" opacity="0.30" />
+      <circle cx="661.0" cy="1136.6" r="3.4" opacity="0.46" />
+      <circle cx="2452.3" cy="213.7" r="2.5" opacity="0.20" />
+      <circle cx="1152.5" cy="1328.2" r="2.6" opacity="0.30" />
+      <circle cx="1036.5" cy="259.4" r="3.5" opacity="0.34" />
+      <circle cx="1389.9" cy="990.3" r="1.9" opacity="0.28" />
+      <circle cx="297.8" cy="106.9" r="1.9" opacity="0.32" />
+      <circle cx="2018.1" cy="1059.3" r="2.3" opacity="0.20" />
+      <circle cx="1726.2" cy="351.7" r="2.5" opacity="0.33" />
+      <circle cx="497.3" cy="1299.7" r="2.9" opacity="0.28" />
+      <circle cx="1152.5" cy="148.4" r="2.9" opacity="0.32" />
+      <circle cx="1333.4" cy="1175.4" r="1.7" opacity="0.43" />
+      <circle cx="1397.2" cy="367.1" r="3.4" opacity="0.48" />
+      <circle cx="2481.9" cy="1342.4" r="3.2" opacity="0.42" />
+      <circle cx="256.8" cy="407.1" r="2.8" opacity="0.44" />
+      <circle cx="1676.5" cy="1219.9" r="3.4" opacity="0.25" />
+      <circle cx="295.5" cy="299.4" r="3.5" opacity="0.39" />
+      <circle cx="1203.5" cy="1270.8" r="2.8" opacity="0.38" />
+      <circle cx="2307.2" cy="74.4" r="3.2" opacity="0.26" />
+      <circle cx="1703.9" cy="1227.8" r="2.1" opacity="0.28" />
+      <circle cx="1547.3" cy="410.5" r="3.4" opacity="0.38" />
+      <circle cx="653.2" cy="1121.8" r="3.0" opacity="0.19" />
+      <circle cx="989.1" cy="266.7" r="3.0" opacity="0.45" />
+      <circle cx="695.9" cy="1184.8" r="3.4" opacity="0.46" />
+      <circle cx="2309.6" cy="355.5" r="2.6" opacity="0.26" />
+      <circle cx="2276.6" cy="1414.1" r="3.4" opacity="0.48" />
     </g>
-
-    <!-- Sweeping Orbit Arc Across Upper Sky (Ending near the 5-Pointed Guiding Star) -->
-    <path
-      d="M 2560 465 Q 1400 70 355 215"
-      fill="none"
-      stroke="#3B82F6"
-      stroke-width="16"
-      opacity="0.12"
-    />
-    <path
-      d="M 2560 465 Q 1400 70 355 215"
-      fill="none"
-      stroke="url(#orbitArcGrad)"
-      stroke-width="6"
-      stroke-linecap="round"
-    />
-    <!-- Satellite Nodes on Sky Orbit -->
-    <circle cx="1560" cy="235" r="6" fill="#60A5FA" opacity="0.75" />
-    <circle cx="910" cy="182" r="8" fill="#22C55E" />
-
-    <!-- Ambient Glow Behind the Two 5-Pointed Stars ("الفرقدان") -->
-    <circle cx="300" cy="210" r="160" fill="url(#starHalo)" />
-
-    <!-- Companion 5-Pointed Star (at 455, 155) -->
-    <use href="#fivePointStarCompanion" transform="translate(455, 155) scale(0.38)" />
-
-    <!-- Main Guiding 5-Pointed Star (at 300, 210) -->
-    <use href="#fivePointStarAAA" transform="translate(300, 210) scale(0.76)" />
+    <path d="M 2300 430 Q 1340 150 450 255" fill="none" stroke="url(#orbitArcGrad)" stroke-width="5" stroke-linecap="round" />
+    <circle cx="1540.0" cy="232.0" r="6.0" fill="#80C7EE" />
+    <circle cx="940.0" cy="202.0" r="8.0" fill="#4ADE80" />
   </g>
 
-  <!-- ================================================================= -->
-  <!-- 2. THE FRIEZE (YouTube Banner Safe Band y=508..932 & 8 Reliefs)   -->
-  <!-- ================================================================= -->
+  <!-- 2. THE FRIEZE (Monument Wall, Hero Nameplate & 8 Relief Metopes) -->
   <g id="frieze">
-    <!-- Monument Wall Band (Aligned with Official YouTube 423px Banner Strip y=508.5..931.5) -->
-    <rect x="0" y="508" width="2560" height="424" fill="#180036" />
-    <rect x="0" y="508" width="2560" height="424" fill="url(#monumentWall)" />
+    <rect x="0" y="508.5" width="2560" height="423.0" fill="url(#monumentWall)" />
+    <rect x="0" y="508.5" width="2560" height="4" fill="#B5A6D4" opacity="0.70" />
+    <rect x="0" y="927.5" width="2560" height="4" fill="#B5A6D4" opacity="0.50" />
 
-    <!-- Top & Bottom Architectural Cornice Moulding of the Monument Wall -->
-    <rect x="0" y="508" width="2560" height="6" fill="#4B0082" />
-    <rect x="0" y="514" width="2560" height="2" fill="#A06BFF" opacity="0.65" />
-    <rect x="0" y="926" width="2560" height="6" fill="#070012" />
-    <rect x="0" y="924" width="2560" height="2" fill="#4B0082" opacity="0.7" />
+    <!-- Guiding Stars ("الفرقدان") inside Safe Zone -->
+    <g id="guidingStars">
+      <circle cx="368.0" cy="260.0" r="130.0" fill="url(#starHalo)" />
+      <use id="starCompanion" href="#fivePointStarCompanion" transform="translate(496.0, 212.0) scale(0.34)" />
+      <use id="starMain" href="#fivePointStarMain" transform="translate(368.0, 260.0) scale(0.66)" />
+    </g>
 
-    <!-- Subtle Secondary Orbit Arc Inside the Banner Strip -->
-    <path
-      d="M 2480 715 Q 1280 485 285 605"
-      fill="none"
-      stroke="#3B82F6"
-      stroke-width="3"
-      stroke-dasharray="12 10"
-      opacity="0.32"
-    />
-
-    <!-- Two Refined 5-Pointed Guiding Stars Inside the Left Banner Strip -->
-    <use href="#fivePointStarCompanion" transform="translate(455, 575) scale(0.22)" />
-    <use href="#fivePointStarAAA" transform="translate(355, 600) scale(0.36)" />
-
-    <!-- =============================================================== -->
-    <!-- UPPER MONUMENT SANCTUARY: High-Contrast Hero Nameplate          -->
-    <!-- Strictly inside Safe Area x=662..1898, y=551..889               -->
-    <!-- =============================================================== -->
-    <g>
-      <!-- Stepped Ziggurat Wing Buttresses Flanking the Nameplate -->
-      <polygon points="690,564 740,564 722,716 672,716" fill="#2A0559" stroke="#6D28D9" stroke-width="3" />
-      <polygon points="1870,564 1820,564 1838,716 1888,716" fill="#2A0559" stroke="#6D28D9" stroke-width="3" />
-      <polygon points="718,556 768,556 750,716 700,716" fill="#3B0764" stroke="#A06BFF" stroke-width="3" />
-      <polygon points="1842,556 1792,556 1810,716 1860,716" fill="#3B0764" stroke="#A06BFF" stroke-width="3" />
-
-      <!-- Obsidian-Indigo Central Stepped Sanctuary Plate (y=552..716, inside safe zone y>=551) -->
+    <!-- Hero Nameplate Sanctuary -->
+    <g id="heroNameplate">
       <polygon
-        points="755,552 1805,552 1828,716 732,716"
+        points="686.0,536.0 734.0,536.0 718.0,654.0 670.0,654.0"
+        fill="#241047"
+        stroke="#B5A6D4"
+        stroke-width="3"
+      />
+      <polygon
+        points="1874.0,536.0 1826.0,536.0 1842.0,654.0 1890.0,654.0"
+        fill="#241047"
+        stroke="#B5A6D4"
+        stroke-width="3"
+      />
+      <polygon
+        points="760.0,524.0 1800.0,524.0 1818.0,654.0 742.0,654.0"
         fill="url(#heroPlate)"
         stroke="url(#indigoRim)"
-        stroke-width="6"
+        stroke-width="5"
         stroke-linejoin="round"
       />
-      <!-- Inner Precision Geometric Frame -->
       <polygon
-        points="770,562 1790,562 1810,705 750,705"
+        points="774.0,534.0 1786.0,534.0 1802.0,644.0 758.0,644.0"
         fill="none"
-        stroke="#3B82F6"
+        stroke="#80C7EE"
         stroke-width="2"
-        opacity="0.55"
+        opacity="0.60"
       />
-      <!-- Corner Accent Nodes -->
-      <circle cx="778" cy="572" r="4" fill="#A06BFF" />
-      <circle cx="1782" cy="572" r="4" fill="#A06BFF" />
-      <circle cx="760" cy="695" r="4" fill="#3B82F6" />
-      <circle cx="1800" cy="695" r="4" fill="#3B82F6" />
     </g>
 
-    <!-- Horizontal Architectural Divider Between Upper Sanctuary & Lower Relief Frieze (at Center y=720) -->
-    <rect x="0" y="716" width="2560" height="6" fill="#2E0059" />
-    <line x1="200" y1="719" x2="2360" y2="719" stroke="#A06BFF" stroke-width="2" opacity="0.55" />
-
-    <!-- =============================================================== -->
-    <!-- LOWER MONUMENT GALLERY: 8 Sculpted Relief Metopes (y=732..878)  -->
-    <!-- =============================================================== -->
-    <g fill="#0E0020" stroke="#3B0764" stroke-width="3">
-      <rect x="2270" y="732" width="220" height="146" rx="8" />
-      <rect x="1956" y="732" width="220" height="146" rx="8" />
-      <rect x="1642" y="732" width="220" height="146" rx="8" />
-      <rect x="1328" y="732" width="220" height="146" rx="8" />
-      <rect x="1012" y="732" width="220" height="146" rx="8" />
-      <rect x="698" y="732" width="220" height="146" rx="8" />
-      <rect x="384" y="732" width="220" height="146" rx="8" />
-      <rect x="70" y="732" width="220" height="146" rx="8" />
+    <!-- 8 Sculpted Relief Metopes (Strictly Inside Safe Zone) -->
+    <g id="metopeFrames" fill="#0E0020" stroke="#B5A6D4" stroke-width="3">
+      <rect x="1859.00" y="738.00" width="172.00" height="154.00" rx="8" />
+      <rect x="1669.00" y="738.00" width="172.00" height="154.00" rx="8" />
+      <rect x="1479.00" y="738.00" width="172.00" height="154.00" rx="8" />
+      <rect x="1289.00" y="738.00" width="172.00" height="154.00" rx="8" />
+      <rect x="1099.00" y="738.00" width="172.00" height="154.00" rx="8" />
+      <rect x="909.00" y="738.00" width="172.00" height="154.00" rx="8" />
+      <rect x="719.00" y="738.00" width="172.00" height="154.00" rx="8" />
+      <rect x="529.00" y="738.00" width="172.00" height="154.00" rx="8" />
     </g>
 
-    <!-- RELIEF 1 (Far Right, x=2380): Mesopotamian Cuneiform Tablet (اللوح المسماري) -->
-    <g transform="translate(2380, 805)">
-      <rect
-        x="-64"
-        y="-54"
-        width="128"
-        height="108"
-        rx="10"
-        fill="url(#reliefLit)"
-        stroke="url(#indigoRim)"
-        stroke-width="7"
-      />
-      <rect x="-50" y="-40" width="100" height="80" rx="5" fill="#1F003A" stroke="#7C3AED" stroke-width="2" />
-      <g fill="#A06BFF">
-        <polygon points="-38,-28 -22,-28 -30,-12" />
-        <polygon points="-8,-28 8,-28 0,-12" />
-        <polygon points="22,-28 38,-28 30,-12" />
-        <polygon points="-38,-5 -22,-5 -30,11" />
-        <polygon points="-8,-5 8,-5 0,11" />
-        <polygon points="22,-5 38,-5 30,11" />
-        <polygon points="-38,18 -22,18 -30,34" />
-        <polygon points="-8,18 8,18 0,34" />
-        <polygon points="22,18 38,18 30,34" />
+    <g id="reliefIcons">
+      <g id="relief1_cuneiform" transform="translate(1945.00, 815.00) scale(0.9200)">
+        <rect x="-56" y="-44" width="112" height="88" rx="10" fill="url(#reliefLit)" stroke="url(#indigoRim)" stroke-width="6" />
+        <rect x="-42" y="-32" width="84" height="64" rx="5" fill="#0E0020" stroke="#B5A6D4" stroke-width="2.5" />
+        <g fill="#E6DEFF">
+          <polygon points="-32,-22 -18,-22 -25,-8" />
+          <polygon points="-7,-22 7,-22 0,-8" />
+          <polygon points="18,-22 32,-22 25,-8" />
+          <polygon points="-32,-2 -18,-2 -25,12" />
+          <polygon points="-7,-2 7,-2 0,12" />
+          <polygon points="18,-2 32,-2 25,12" />
+          <polygon points="-32,16 -18,16 -25,28" />
+          <polygon points="-7,16 7,16 0,28" />
+          <polygon points="18,16 32,16 25,28" />
+        </g>
+      </g>
+      <g id="relief2_book" transform="translate(1755.00, 815.00) scale(0.9200)">
+        <polygon points="0,-34 -62,-44 -62,32 0,42" fill="url(#reliefLit)" stroke="url(#indigoRim)" stroke-width="6" stroke-linejoin="round" />
+        <polygon points="0,-34 62,-44 62,32 0,42" fill="url(#reliefShade)" stroke="url(#indigoRim)" stroke-width="6" stroke-linejoin="round" />
+        <line x1="0" y1="-34" x2="0" y2="44" stroke="#E6DEFF" stroke-width="6" stroke-linecap="round" />
+        <line x1="-46" y1="-20" x2="-14" y2="-15" stroke="#0E0020" stroke-width="5" stroke-linecap="round" />
+        <line x1="-46" y1="-4" x2="-14" y2="1" stroke="#0E0020" stroke-width="5" stroke-linecap="round" />
+        <line x1="-46" y1="12" x2="-14" y2="17" stroke="#0E0020" stroke-width="5" stroke-linecap="round" />
+        <line x1="14" y1="-15" x2="46" y2="-20" stroke="#0E0020" stroke-width="5" stroke-linecap="round" />
+        <line x1="14" y1="1" x2="46" y2="-4" stroke="#0E0020" stroke-width="5" stroke-linecap="round" />
+        <line x1="14" y1="17" x2="46" y2="12" stroke="#0E0020" stroke-width="5" stroke-linecap="round" />
+      </g>
+      <g id="relief3_radio" transform="translate(1565.00, 815.00) scale(0.9200)">
+        <polygon points="0,-34 -34,46 34,46" fill="url(#reliefLit)" stroke="url(#indigoRim)" stroke-width="6" stroke-linejoin="round" />
+        <line x1="-15" y1="2" x2="15" y2="2" stroke="#0E0020" stroke-width="5" stroke-linecap="round" />
+        <line x1="-24" y1="24" x2="24" y2="24" stroke="#0E0020" stroke-width="5" stroke-linecap="round" />
+        <circle cx="0" cy="-40" r="11" fill="#80C7EE" stroke="#F5F2FF" stroke-width="3" />
+        <line x1="-20" y1="-48" x2="-34" y2="-56" stroke="#80C7EE" stroke-width="5.5" stroke-linecap="round" />
+        <line x1="20" y1="-48" x2="34" y2="-56" stroke="#80C7EE" stroke-width="5.5" stroke-linecap="round" />
+        <line x1="-22" y1="-34" x2="-38" y2="-34" stroke="#7DD3FC" stroke-width="5.5" stroke-linecap="round" />
+        <line x1="22" y1="-34" x2="38" y2="-34" stroke="#7DD3FC" stroke-width="5.5" stroke-linecap="round" />
+      </g>
+      <g id="relief4_computer" transform="translate(1375.00, 815.00) scale(0.9200)">
+        <rect x="-58" y="-42" width="116" height="74" rx="9" fill="url(#reliefLit)" stroke="url(#indigoRim)" stroke-width="6" />
+        <rect x="-44" y="-30" width="88" height="50" rx="4" fill="#0E0020" />
+        <line x1="-32" y1="-14" x2="-6" y2="-14" stroke="#E6DEFF" stroke-width="5" stroke-linecap="round" />
+        <line x1="-32" y1="0" x2="22" y2="0" stroke="#80C7EE" stroke-width="5" stroke-linecap="round" />
+        <line x1="-32" y1="14" x2="8" y2="14" stroke="#4ADE80" stroke-width="5" stroke-linecap="round" />
+        <polygon points="-12,32 12,32 18,50 -18,50" fill="url(#reliefShade)" stroke="url(#indigoRim)" stroke-width="4" />
+        <line x1="-36" y1="50" x2="36" y2="50" stroke="#E6DEFF" stroke-width="6" stroke-linecap="round" />
+      </g>
+      <g id="relief5_network" transform="translate(1185.00, 815.00) scale(0.9200)">
+        <line x1="0" y1="-2" x2="-46" y2="-30" stroke="#80C7EE" stroke-width="6.5" stroke-linecap="round" />
+        <line x1="0" y1="-2" x2="46" y2="-30" stroke="#80C7EE" stroke-width="6.5" stroke-linecap="round" />
+        <line x1="0" y1="-2" x2="-44" y2="28" stroke="#80C7EE" stroke-width="6.5" stroke-linecap="round" />
+        <line x1="0" y1="-2" x2="44" y2="28" stroke="#80C7EE" stroke-width="6.5" stroke-linecap="round" />
+        <line x1="0" y1="-2" x2="0" y2="48" stroke="#C6B4FC" stroke-width="6" stroke-linecap="round" />
+        <circle cx="-46" cy="-30" r="11" fill="#80C7EE" stroke="#F5F2FF" stroke-width="3" />
+        <circle cx="46" cy="-30" r="11" fill="#80C7EE" stroke="#F5F2FF" stroke-width="3" />
+        <circle cx="-44" cy="28" r="11" fill="#80C7EE" stroke="#F5F2FF" stroke-width="3" />
+        <circle cx="44" cy="28" r="11" fill="#80C7EE" stroke="#F5F2FF" stroke-width="3" />
+        <circle cx="0" cy="-2" r="17" fill="url(#reliefLit)" stroke="#E6DEFF" stroke-width="5" />
+        <circle cx="0" cy="-2" r="7" fill="#0E0020" />
+      </g>
+      <g id="relief6_telecom5g" transform="translate(995.00, 815.00) scale(0.9200)">
+        <polygon points="-16,48 0,10 16,48" fill="url(#reliefLit)" stroke="url(#indigoRim)" stroke-width="5.5" stroke-linejoin="round" />
+        <line x1="0" y1="-24" x2="0" y2="48" stroke="url(#indigoRim)" stroke-width="7.5" stroke-linecap="round" />
+        <line x1="-24" y1="48" x2="24" y2="48" stroke="#E6DEFF" stroke-width="6" stroke-linecap="round" />
+        <path d="M -16 -37 A 18 18 0 0 0 -16 -11" fill="none" stroke="#4ADE80" stroke-width="5.5" stroke-linecap="round" />
+        <path d="M 16 -37 A 18 18 0 0 1 16 -11" fill="none" stroke="#4ADE80" stroke-width="5.5" stroke-linecap="round" />
+        <path d="M -28 -45 A 32 32 0 0 0 -28 -3" fill="none" stroke="#80C7EE" stroke-width="5.5" stroke-linecap="round" />
+        <path d="M 28 -45 A 32 32 0 0 1 28 -3" fill="none" stroke="#80C7EE" stroke-width="5.5" stroke-linecap="round" />
+        <path d="M -40 -53 A 46 46 0 0 0 -40 5" fill="none" stroke="#C6B4FC" stroke-width="5.5" stroke-linecap="round" />
+        <path d="M 40 -53 A 46 46 0 0 1 40 5" fill="none" stroke="#C6B4FC" stroke-width="5.5" stroke-linecap="round" />
+        <circle cx="0" cy="-24" r="10" fill="#4ADE80" stroke="#F5F2FF" stroke-width="2.5" />
+      </g>
+      <g id="relief7_satellite" transform="translate(805.00, 815.00) scale(0.9200)">
+        <line x1="-68" y1="-4" x2="68" y2="-4" stroke="#E6DEFF" stroke-width="6.5" />
+        <rect x="-72" y="-24" width="42" height="40" rx="4" fill="url(#reliefLit)" stroke="url(#indigoRim)" stroke-width="5" />
+        <line x1="-51" y1="-24" x2="-51" y2="16" stroke="#0E0020" stroke-width="3.5" />
+        <rect x="30" y="-24" width="42" height="40" rx="4" fill="url(#reliefShade)" stroke="url(#indigoRim)" stroke-width="5" />
+        <line x1="51" y1="-24" x2="51" y2="16" stroke="#0E0020" stroke-width="3.5" />
+        <rect x="-22" y="-32" width="44" height="56" rx="6" fill="url(#reliefLit)" stroke="#E6DEFF" stroke-width="5.5" />
+        <circle cx="0" cy="-4" r="9" fill="#80C7EE" stroke="#F5F2FF" stroke-width="2.5" />
+        <path d="M -18 32 Q 0 46 18 32" fill="none" stroke="#80C7EE" stroke-width="5" stroke-linecap="round" />
+        <line x1="0" y1="38" x2="0" y2="52" stroke="#80C7EE" stroke-width="5" stroke-linecap="round" />
+      </g>
+      <g id="relief8_future_human" transform="translate(615.00, 815.00) scale(0.9200)">
+        <circle cx="38" cy="-38" r="34" fill="url(#greenOrbGlow)" />
+        <path d="M 18 2 L 36 -18" fill="none" stroke="#E6DEFF" stroke-width="8" stroke-linecap="round" />
+        <path d="M -18 2 L -30 32" fill="none" stroke="#C6B4FC" stroke-width="8" stroke-linecap="round" />
+        <circle cx="38" cy="-38" r="18" fill="#4ADE80" stroke="#F5F2FF" stroke-width="3" />
+        <circle cx="33" cy="-43" r="4.5" fill="#DCFCE7" />
+        <polygon points="-20,-2 20,-2 30,54 -30,54" fill="url(#reliefLit)" stroke="url(#indigoRim)" stroke-width="5.5" stroke-linejoin="round" />
+        <polygon points="0,8 9,20 0,32 -9,20" fill="#80C7EE" />
+        <circle cx="0" cy="-24" r="14" fill="#F5F2FF" />
       </g>
     </g>
 
-    <!-- RELIEF 2 (x=2066): Open Book / Printing Era (الكتاب والطباعة) -->
-    <g transform="translate(2066, 808)">
-      <polygon
-        points="0,-38 -74,-50 -74,36 0,48"
-        fill="url(#reliefLit)"
-        stroke="url(#indigoRim)"
-        stroke-width="7"
-        stroke-linejoin="round"
-      />
-      <polygon
-        points="0,-38 74,-50 74,36 0,48"
-        fill="url(#reliefShade)"
-        stroke="url(#indigoRim)"
-        stroke-width="7"
-        stroke-linejoin="round"
-      />
-      <line x1="0" y1="-38" x2="0" y2="50" stroke="#E9D5FF" stroke-width="7" stroke-linecap="round" />
-      <line x1="-54" y1="-24" x2="-18" y2="-18" stroke="#D8B4FE" stroke-width="5" stroke-linecap="round" />
-      <line x1="-54" y1="-5" x2="-18" y2="1" stroke="#D8B4FE" stroke-width="5" stroke-linecap="round" />
-      <line x1="-54" y1="14" x2="-18" y2="20" stroke="#D8B4FE" stroke-width="5" stroke-linecap="round" />
-      <line x1="18" y1="-18" x2="54" y2="-24" stroke="#A06BFF" stroke-width="5" stroke-linecap="round" />
-      <line x1="18" y1="1" x2="54" y2="-5" stroke="#A06BFF" stroke-width="5" stroke-linecap="round" />
-      <line x1="18" y1="20" x2="54" y2="14" stroke="#A06BFF" stroke-width="5" stroke-linecap="round" />
-    </g>
-
-    <!-- RELIEF 3 (x=1752): Broadcast Radio Tower (برج البث الإذاعي) -->
-    <g transform="translate(1752, 812)">
-      <polygon
-        points="0,-42 -42,64 42,64"
-        fill="url(#reliefLit)"
-        stroke="url(#indigoRim)"
-        stroke-width="7"
-        stroke-linejoin="round"
-      />
-      <line x1="-18" y1="0" x2="18" y2="0" stroke="#D8B4FE" stroke-width="6" stroke-linecap="round" />
-      <line x1="-30" y1="32" x2="30" y2="32" stroke="#D8B4FE" stroke-width="6" stroke-linecap="round" />
-      <line x1="-18" y1="0" x2="30" y2="32" stroke="#A06BFF" stroke-width="4" opacity="0.7" />
-      <line x1="18" y1="0" x2="-30" y2="32" stroke="#A06BFF" stroke-width="4" opacity="0.7" />
-      <circle cx="0" cy="-48" r="12" fill="#3B82F6" stroke="#BFDBFE" stroke-width="3" />
-      <line x1="-22" y1="-60" x2="-35" y2="-69" stroke="#3B82F6" stroke-width="6" stroke-linecap="round" />
-      <line x1="22" y1="-60" x2="35" y2="-69" stroke="#3B82F6" stroke-width="6" stroke-linecap="round" />
-      <line x1="-26" y1="-42" x2="-40" y2="-42" stroke="#60A5FA" stroke-width="6" stroke-linecap="round" />
-      <line x1="26" y1="-42" x2="40" y2="-42" stroke="#60A5FA" stroke-width="6" stroke-linecap="round" />
-    </g>
-
-    <!-- RELIEF 4 (x=1438): Computing Terminal (الحاسوب) -->
-    <g transform="translate(1438, 806)">
-      <rect
-        x="-72"
-        y="-50"
-        width="144"
-        height="92"
-        rx="9"
-        fill="url(#reliefLit)"
-        stroke="url(#indigoRim)"
-        stroke-width="7"
-      />
-      <rect x="-56" y="-35" width="112" height="62" rx="4" fill="#A06BFF" fill-opacity="0.25" />
-      <line x1="-42" y1="-16" x2="-10" y2="-16" stroke="#E9D5FF" stroke-width="5" stroke-linecap="round" />
-      <line x1="-42" y1="0" x2="24" y2="0" stroke="#3B82F6" stroke-width="5" stroke-linecap="round" />
-      <line x1="-42" y1="16" x2="6" y2="16" stroke="#A06BFF" stroke-width="5" stroke-linecap="round" />
-      <polygon points="-14,42 14,42 22,68 -22,68" fill="#4B0082" stroke="#A06BFF" stroke-width="6" />
-      <line x1="-44" y1="68" x2="44" y2="68" stroke="#E9D5FF" stroke-width="7" stroke-linecap="round" />
-    </g>
-
-    <!-- RELIEF 5 (x=1122): Digital Network Hub (الشبكة الرقمية) -->
-    <g transform="translate(1122, 806)">
-      <line x1="0" y1="-4" x2="-58" y2="-36" stroke="#3B82F6" stroke-width="8" stroke-linecap="round" />
-      <line x1="0" y1="-4" x2="58" y2="-36" stroke="#3B82F6" stroke-width="8" stroke-linecap="round" />
-      <line x1="0" y1="-4" x2="-54" y2="34" stroke="#3B82F6" stroke-width="8" stroke-linecap="round" />
-      <line x1="0" y1="-4" x2="54" y2="34" stroke="#3B82F6" stroke-width="8" stroke-linecap="round" />
-      <line x1="0" y1="-4" x2="0" y2="68" stroke="#A06BFF" stroke-width="7" stroke-linecap="round" />
-      <circle cx="-58" cy="-36" r="13" fill="#3B82F6" stroke="#93C5FD" stroke-width="3" />
-      <circle cx="58" cy="-36" r="13" fill="#3B82F6" stroke="#93C5FD" stroke-width="3" />
-      <circle cx="-54" cy="34" r="13" fill="#3B82F6" stroke="#93C5FD" stroke-width="3" />
-      <circle cx="54" cy="34" r="13" fill="#3B82F6" stroke="#93C5FD" stroke-width="3" />
-      <circle cx="0" cy="-4" r="19" fill="#4B0082" stroke="#E9D5FF" stroke-width="6" />
-      <circle cx="0" cy="-4" r="9" fill="#A06BFF" />
-    </g>
-
-    <!-- RELIEF 6 (x=808): 5G Telecom Mast (Slim vertical mast, green top dot, 3 ascending signal arcs per side) -->
-    <g transform="translate(808, 812)">
-      <polygon
-        points="-18,64 0,16 18,64"
-        fill="url(#reliefLit)"
-        stroke="url(#indigoRim)"
-        stroke-width="6"
-        stroke-linejoin="round"
-      />
-      <line x1="0" y1="-32" x2="0" y2="64" stroke="url(#indigoRim)" stroke-width="9" stroke-linecap="round" />
-      <line x1="-26" y1="64" x2="26" y2="64" stroke="#E9D5FF" stroke-width="7" stroke-linecap="round" />
-      <!-- 3 Ascending Signal Arcs on Each Side -->
-      <path d="M -18 -47 A 22 22 0 0 0 -18 -17" fill="none" stroke="#4ADE80" stroke-width="6" stroke-linecap="round" />
-      <path d="M 18 -47 A 22 22 0 0 1 18 -17" fill="none" stroke="#4ADE80" stroke-width="6" stroke-linecap="round" />
-      <path d="M -31 -57 A 38 38 0 0 0 -31 -7" fill="none" stroke="#22C55E" stroke-width="6.5" stroke-linecap="round" />
-      <path d="M 31 -57 A 38 38 0 0 1 31 -7" fill="none" stroke="#22C55E" stroke-width="6.5" stroke-linecap="round" />
-      <path d="M -44 -67 A 54 54 0 0 0 -44 3" fill="none" stroke="#A06BFF" stroke-width="7" stroke-linecap="round" />
-      <path d="M 44 -67 A 54 54 0 0 1 44 3" fill="none" stroke="#A06BFF" stroke-width="7" stroke-linecap="round" />
-      <circle cx="0" cy="-32" r="12" fill="#22C55E" stroke="#86EFAC" stroke-width="3" />
-    </g>
-
-    <!-- RELIEF 7 (x=494): Orbital Satellite (القمر الصناعي) -->
-    <g transform="translate(494, 800)">
-      <line x1="-92" y1="-4" x2="92" y2="-4" stroke="#A06BFF" stroke-width="8" />
-      <rect
-        x="-96"
-        y="-28"
-        width="56"
-        height="48"
-        rx="4"
-        fill="url(#reliefLit)"
-        stroke="url(#indigoRim)"
-        stroke-width="6"
-      />
-      <line x1="-68" y1="-28" x2="-68" y2="20" stroke="#A06BFF" stroke-width="4" />
-      <rect
-        x="40"
-        y="-28"
-        width="56"
-        height="48"
-        rx="4"
-        fill="url(#reliefShade)"
-        stroke="url(#indigoRim)"
-        stroke-width="6"
-      />
-      <line x1="68" y1="-28" x2="68" y2="20" stroke="#A06BFF" stroke-width="4" />
-      <rect
-        x="-28"
-        y="-40"
-        width="56"
-        height="72"
-        rx="7"
-        fill="url(#reliefLit)"
-        stroke="#E9D5FF"
-        stroke-width="7"
-      />
-      <circle cx="0" cy="-4" r="10" fill="#3B82F6" stroke="#BFDBFE" stroke-width="2" />
-      <path d="M -22 44 Q 0 64 22 44" fill="none" stroke="#A06BFF" stroke-width="6" stroke-linecap="round" />
-      <line x1="0" y1="54" x2="0" y2="76" stroke="#A06BFF" stroke-width="6" stroke-linecap="round" />
-    </g>
-
-    <!-- RELIEF 8 (Far Left, x=180): The Future Human Figure Holding the Green Orb -->
-    <g transform="translate(180, 802)">
-      <circle cx="52" cy="-58" r="56" fill="url(#greenOrbGlow)" />
-      <circle cx="52" cy="-58" r="40" fill="#22C55E" fill-opacity="0.25" />
-      <path d="M 24 0 L 50 -28" fill="none" stroke="#E9D5FF" stroke-width="10" stroke-linecap="round" />
-      <path d="M -24 0 L -40 42" fill="none" stroke="#A06BFF" stroke-width="10" stroke-linecap="round" />
-      <circle cx="52" cy="-58" r="24" fill="#22C55E" stroke="#86EFAC" stroke-width="4" />
-      <circle cx="45" cy="-65" r="6" fill="#DCFCE7" opacity="0.85" />
-      <polygon
-        points="-26,-4 26,-4 40,78 -40,78"
-        fill="url(#reliefLit)"
-        stroke="url(#indigoRim)"
-        stroke-width="7"
-        stroke-linejoin="round"
-      />
-      <polygon points="0,8 12,24 0,40 -12,24" fill="#3B82F6" opacity="0.85" />
-      <circle cx="0" cy="-32" r="18" fill="#F5F2FF" />
-    </g>
-
-    <!-- THE PLINTH (Full-Width Monument Base at y=882, height 7, inside y<=889) -->
-    <rect x="0" y="882" width="2560" height="10" fill="#A06BFF" />
-    <rect x="0" y="882" width="2560" height="5" fill="url(#plinthBeam)" />
-
-    <!-- Era Station Markers Along the Plinth -->
-    <g fill="#22C55E">
-      <circle cx="2380" cy="887" r="4" />
-      <circle cx="2066" cy="887" r="4" />
-      <circle cx="1752" cy="887" r="4" />
-      <circle cx="1438" cy="887" r="4" />
-      <circle cx="1122" cy="887" r="4" />
-      <circle cx="808" cy="887" r="4" />
-      <circle cx="494" cy="887" r="4" />
-      <circle cx="180" cy="887" r="5" />
+    <!-- Monument Plinth & Era Station Markers -->
+    <rect x="529.0" y="902.0" width="1502.0" height="8" rx="4" fill="url(#plinthBeam)" />
+    <g id="stationMarkers" fill="#4ADE80">
+      <circle cx="1945.00" cy="906.00" r="4.5" />
+      <circle cx="1755.00" cy="906.00" r="4.5" />
+      <circle cx="1565.00" cy="906.00" r="4.5" />
+      <circle cx="1375.00" cy="906.00" r="4.5" />
+      <circle cx="1185.00" cy="906.00" r="4.5" />
+      <circle cx="995.00" cy="906.00" r="4.5" />
+      <circle cx="805.00" cy="906.00" r="4.5" />
+      <circle cx="615.00" cy="906.00" r="4.5" />
     </g>
   </g>
 
-  <!-- ================================================================= -->
-  <!-- 3. TEXTS (Strictly Inside Safe Rectangle x=662..1898, y=551..889) -->
-  <!-- ================================================================= -->
-  <g id="texts">
-    <!-- Subtle 3D Architectural Extrusion Behind Channel Title -->
-    <text
-      x="1283"
-      y="659"
-      text-anchor="middle"
-      direction="rtl"
-      font-family="'Noto Kufi Arabic'"
-      font-weight="900"
-      font-size="110"
-      fill="#3B0764"
-      aria-hidden="true"
-    >الفرقدي العراقي</text>
-
-    <!-- Hero Channel Name: Centred at x=1280, spans x≈764..1796, y≈570..688 (100% inside x 662-1898, y 551-889) -->
-    <text
-      x="1280"
-      y="654"
-      text-anchor="middle"
-      direction="rtl"
-      font-family="'Noto Kufi Arabic'"
-      font-weight="900"
-      font-size="110"
-      fill="#F5F2FF"
-    >الفرقدي العراقي</text>
-
-    <!-- Bottom-Right Publishing Schedule Pill -->
-    <g>
+  <!-- 3. OUTLINED ARABIC TYPOGRAPHY (Self-Contained Vector Paths) -->
+  <g id="outlinedTypography">
+    <g id="heroTitleExtrusion" fill="#3B0764" data-bbox="884.92,534.21,1681.08,651.79" aria-hidden="true">
+      <path d="M905.71 626.21Q899.08 626.21 894.44 623.36Q889.79 620.51 887.35 615.91Q884.92 611.31 884.92 606.06Q884.92 601.74 885.65 596.96Q886.39 592.17 887.68 587.48H903.13Q902.30 591.16 901.89 594.66Q901.48 598.15 901.48 601.10Q901.48 604.32 902.35 606.94Q903.22 609.56 905.48 611.08Q907.73 612.60 911.78 612.60H928.52Q930.92 612.60 933.12 612.32Q935.33 612.04 936.76 611.45Q938.18 610.85 938.18 609.84Q938.18 608.64 936.85 607.77Q935.52 606.89 932.39 605.97Q924.75 603.67 921.81 599.67Q918.86 595.67 918.86 590.98Q918.86 588.03 919.55 585.46Q920.24 582.88 922.08 580.12Q924.57 576.35 928.39 573.27Q932.20 570.18 936.30 568.34Q940.39 566.50 943.70 566.50Q945.54 566.50 947.20 566.92Q948.86 567.33 950.05 567.88Q953.73 569.54 956.22 572.53Q958.70 575.52 961.83 579.94Q963.85 582.79 965.46 585.00Q967.07 587.20 967.90 587.94Q969.74 589.69 971.86 590.10Q973.97 590.52 975.72 590.52H976.18Q976.64 590.52 976.64 590.88V603.67Q976.64 604.13 976.18 604.13H975.72Q970.84 604.13 967.72 603.72Q964.59 603.30 962.43 602.06Q960.26 600.82 958.06 598.52Q957.14 597.51 955.99 595.90Q954.84 594.29 953.00 591.71Q950.97 588.77 949.27 586.74Q947.57 584.72 946.37 583.80Q945.18 582.79 944.26 582.33Q943.34 581.87 942.05 581.87Q940.85 581.87 939.15 582.88Q937.45 583.89 936.16 585.36Q934.87 586.84 934.87 588.12Q934.87 591.53 941.31 594.10Q944.07 595.21 946.10 596.22Q948.12 597.23 949.59 598.24Q952.72 600.45 954.01 603.12Q955.30 605.79 955.30 609.28Q955.30 626.21 927.05 626.21ZM909.02 648.11Q905.71 648.11 903.96 645.99Q902.21 643.88 902.21 640.75Q902.21 637.53 903.96 635.46Q905.71 633.39 909.02 633.39Q912.24 633.39 913.99 635.37Q915.74 637.34 915.74 640.75Q915.74 644.15 913.90 646.13Q912.06 648.11 909.02 648.11ZM927.24 648.11Q924.11 648.11 922.27 646.08Q920.43 644.06 920.43 640.75Q920.43 637.34 922.27 635.37Q924.11 633.39 927.24 633.39Q930.36 633.39 932.16 635.32Q933.95 637.25 933.95 640.75Q933.95 644.15 932.07 646.13Q930.18 648.11 927.24 648.11Z" />
+      <path d="M1001.39 550.59Q998.08 550.59 996.33 548.47Q994.58 546.36 994.58 543.23Q994.58 540.01 996.33 537.94Q998.08 535.87 1001.39 535.87Q1004.61 535.87 1006.36 537.85Q1008.10 539.82 1008.10 543.23Q1008.10 546.63 1006.26 548.61Q1004.42 550.59 1001.39 550.59ZM1019.60 550.59Q1016.48 550.59 1014.64 548.56Q1012.80 546.54 1012.80 543.23Q1012.80 539.82 1014.64 537.85Q1016.48 535.87 1019.60 535.87Q1022.73 535.87 1024.53 537.80Q1026.32 539.73 1026.32 543.23Q1026.32 546.63 1024.43 548.61Q1022.55 550.59 1019.60 550.59ZM975.26 604.13Q974.80 604.13 974.80 603.67V590.88Q974.80 590.52 975.26 590.52H988.97Q986.39 588.86 984.55 585.59Q982.71 582.33 982.71 578.46Q982.71 572.30 986.12 567.70Q989.52 563.10 996.01 560.52Q1002.49 557.95 1011.69 557.95H1030.92V604.13ZM1011.23 590.52H1013.53V571.56H1011.97Q1006.54 571.56 1003.23 573.86Q999.92 576.16 999.92 580.86Q999.92 583.98 1001.62 586.15Q1003.32 588.31 1005.90 589.41Q1008.47 590.52 1011.23 590.52Z" />
+      <path d="M1047.94 534.21H1065.33V604.13H1047.94Z" />
+      <path d="M1113.90 604.13V605.14Q1113.90 611.77 1110.91 616.97Q1107.92 622.16 1102.54 625.15Q1097.16 628.14 1089.98 628.14Q1085.75 628.14 1081.29 626.86Q1076.83 625.57 1071.58 622.07L1077.75 609.01Q1083.18 612.14 1087.41 612.14Q1091.27 612.14 1093.76 609.65Q1096.24 607.17 1096.24 603.76V557.95H1113.90V590.52H1126.23Q1126.69 590.52 1126.69 590.88V603.67Q1126.69 604.13 1126.23 604.13Z" />
+      <path d="M1172.05 604.13Q1164.87 604.13 1159.86 602.52Q1154.84 600.91 1152.08 599.35Q1147.94 601.56 1143.71 602.84Q1139.48 604.13 1134.42 604.13H1125.31Q1124.85 604.13 1124.85 603.67V590.88Q1124.85 590.52 1125.31 590.52H1130.83Q1133.96 590.52 1136.44 590.10Q1138.93 589.69 1140.40 589.23Q1138.93 588.03 1137.69 586.42Q1136.44 584.81 1135.16 582.70Q1132.58 578.28 1130.51 573.04Q1128.44 567.79 1127.61 562.82Q1131.57 559.88 1136.31 557.81Q1141.04 555.74 1146.01 554.64Q1150.98 553.53 1155.30 553.53Q1162.66 553.53 1168.51 554.59Q1174.35 555.65 1179.78 558.22Q1179.78 565.03 1178.07 571.06Q1176.37 577.08 1173.29 581.82Q1170.21 586.56 1166.07 589.41Q1166.99 589.78 1168.74 590.15Q1170.48 590.52 1173.70 590.52H1182.44Q1182.90 590.52 1182.90 590.88V603.67Q1182.90 604.13 1182.44 604.13ZM1154.11 583.16Q1157.79 580.21 1160.23 576.39Q1162.66 572.58 1163.03 567.79Q1160.18 567.15 1155.95 567.15Q1153.74 567.15 1151.49 567.52Q1149.23 567.88 1147.58 568.39Q1145.92 568.90 1145.37 569.36Q1146.75 573.59 1148.96 577.31Q1151.16 581.04 1154.11 583.16Z" />
+      <path d="M1181.52 604.13Q1181.06 604.13 1181.06 603.67V590.88Q1181.06 590.52 1181.52 590.52H1192.56V534.21H1209.95V604.13Z" />
+      <path d="M1228.35 534.21H1245.74V604.13H1228.35Z" />
+      <path d="M1310.69 626.21Q1305.17 626.21 1301.03 623.36Q1296.89 620.51 1294.55 615.91Q1292.20 611.31 1292.20 606.06Q1292.20 601.74 1292.94 596.96Q1293.67 592.17 1294.96 587.48H1310.23Q1309.22 591.25 1308.90 594.38Q1308.58 597.51 1308.58 600.36Q1308.58 605.42 1311.01 609.01Q1313.45 612.60 1319.06 612.60H1333.51Q1340.41 612.60 1343.31 611.72Q1346.20 610.85 1346.20 608.92Q1346.20 607.90 1345.33 606.85Q1344.46 605.79 1343.44 605.14Q1342.52 604.50 1340.32 603.03Q1338.11 601.56 1334.89 599.53Q1330.29 596.59 1327.76 594.38Q1325.23 592.17 1324.22 590.15Q1323.20 588.12 1323.20 585.73Q1323.20 580.40 1328.63 572.85Q1332.31 567.88 1336.82 564.25Q1341.33 560.62 1346.11 558.59Q1350.90 556.57 1355.22 556.57Q1357.24 556.57 1359.31 557.58Q1361.38 558.59 1365.43 561.35L1359.36 573.96Q1357.34 572.67 1355.68 571.75Q1354.02 570.83 1352.74 570.83Q1351.82 570.83 1350.39 571.43Q1348.96 572.02 1346.85 573.50Q1342.89 576.07 1340.55 578.69Q1338.20 581.32 1338.20 582.88Q1338.20 584.26 1339.81 585.87Q1341.42 587.48 1343.49 588.86Q1345.56 590.24 1346.76 591.07Q1348.32 592.08 1349.98 593.23Q1351.63 594.38 1354.12 596.22Q1358.99 599.90 1361.25 602.75Q1363.50 605.60 1363.50 609.10Q1363.50 618.02 1355.86 622.12Q1348.23 626.21 1333.69 626.21ZM1318.14 651.79Q1314.83 651.79 1313.08 649.67Q1311.34 647.56 1311.34 644.43Q1311.34 641.21 1313.08 639.14Q1314.83 637.07 1318.14 637.07Q1321.36 637.07 1323.11 639.05Q1324.86 641.02 1324.86 644.43Q1324.86 647.83 1323.02 649.81Q1321.18 651.79 1318.14 651.79ZM1336.36 651.79Q1333.23 651.79 1331.39 649.76Q1329.55 647.74 1329.55 644.43Q1329.55 641.02 1331.39 639.05Q1333.23 637.07 1336.36 637.07Q1339.49 637.07 1341.28 639.00Q1343.08 640.93 1343.08 644.43Q1343.08 647.83 1341.19 649.81Q1339.30 651.79 1336.36 651.79Z" />
+      <path d="M1374.26 590.52H1405.08Q1403.80 585.73 1402.14 582.14Q1400.48 578.56 1398.74 576.07Q1396.53 572.94 1392.57 569.82Q1388.62 566.69 1382.91 563.93L1391.56 549.30Q1400.67 552.70 1406.83 558.78Q1413.00 564.85 1416.86 572.90Q1420.72 580.95 1422.84 590.52H1436.09Q1436.55 590.52 1436.55 590.88V603.67Q1436.55 604.13 1436.09 604.13H1374.26Z" />
+      <path d="M1461.30 550.59Q1457.98 550.59 1456.24 548.47Q1454.49 546.36 1454.49 543.23Q1454.49 540.01 1456.24 537.94Q1457.98 535.87 1461.30 535.87Q1464.52 535.87 1466.26 537.85Q1468.01 539.82 1468.01 543.23Q1468.01 546.63 1466.17 548.61Q1464.33 550.59 1461.30 550.59ZM1479.51 550.59Q1476.38 550.59 1474.54 548.56Q1472.70 546.54 1472.70 543.23Q1472.70 539.82 1474.54 537.85Q1476.38 535.87 1479.51 535.87Q1482.64 535.87 1484.43 537.80Q1486.23 539.73 1486.23 543.23Q1486.23 546.63 1484.34 548.61Q1482.46 550.59 1479.51 550.59ZM1435.17 604.13Q1434.71 604.13 1434.71 603.67V590.88Q1434.71 590.52 1435.17 590.52H1448.88Q1446.30 588.86 1444.46 585.59Q1442.62 582.33 1442.62 578.46Q1442.62 572.30 1446.02 567.70Q1449.43 563.10 1455.91 560.52Q1462.40 557.95 1471.60 557.95H1490.83V604.13ZM1471.14 590.52H1473.44V571.56H1471.88Q1466.45 571.56 1463.14 573.86Q1459.82 576.16 1459.82 580.86Q1459.82 583.98 1461.53 586.15Q1463.23 588.31 1465.80 589.41Q1468.38 590.52 1471.14 590.52Z" />
+      <path d="M1538.02 604.13V605.14Q1538.02 611.77 1535.03 616.97Q1532.04 622.16 1526.66 625.15Q1521.28 628.14 1514.10 628.14Q1509.87 628.14 1505.41 626.86Q1500.95 625.57 1495.70 622.07L1501.87 609.01Q1507.30 612.14 1511.53 612.14Q1515.39 612.14 1517.88 609.65Q1520.36 607.17 1520.36 603.76V557.95H1538.02V590.52H1550.35Q1550.81 590.52 1550.81 590.88V603.67Q1550.81 604.13 1550.35 604.13Z" />
+      <path d="M1587.15 551.05Q1583.84 551.05 1581.86 548.89Q1579.88 546.72 1579.88 543.23Q1579.88 539.55 1581.77 537.48Q1583.66 535.41 1587.15 535.41Q1590.46 535.41 1592.40 537.43Q1594.33 539.46 1594.33 543.23Q1594.33 546.91 1592.35 548.98Q1590.37 551.05 1587.15 551.05ZM1617.79 590.52Q1618.25 590.52 1618.25 590.79V603.58Q1618.25 604.13 1617.79 604.13H1549.43Q1548.97 604.13 1548.97 603.67V590.88Q1548.97 590.52 1549.43 590.52L1563.14 590.42Q1560.56 588.77 1558.72 585.50Q1556.88 582.24 1556.88 578.37Q1556.88 572.21 1560.29 567.61Q1563.69 563.01 1570.18 560.43Q1576.66 557.86 1585.86 557.86H1605.09V590.52ZM1587.70 590.42V571.47H1586.14Q1580.71 571.47 1577.40 573.77Q1574.09 576.07 1574.09 580.76Q1574.09 583.89 1575.79 586.05Q1577.49 588.22 1580.07 589.32Q1582.64 590.42 1585.40 590.42Z" />
+      <path d="M1616.87 604.13Q1616.41 604.13 1616.41 603.67V590.88Q1616.41 590.52 1616.87 590.52H1627.91V534.21H1645.30V604.13Z" />
+      <path d="M1663.70 534.21H1681.08V604.13H1663.70Z" />
+    </g>
+    <g id="heroTitleText" fill="#F5F2FF" data-bbox="881.92,530.21,1678.08,647.79" role="group" aria-label="الفرقدي العراقي">
+      <path d="M902.71 622.21Q896.08 622.21 891.44 619.36Q886.79 616.51 884.35 611.91Q881.92 607.31 881.92 602.06Q881.92 597.74 882.65 592.96Q883.39 588.17 884.68 583.48H900.13Q899.30 587.16 898.89 590.66Q898.48 594.15 898.48 597.10Q898.48 600.32 899.35 602.94Q900.22 605.56 902.48 607.08Q904.73 608.60 908.78 608.60H925.52Q927.92 608.60 930.12 608.32Q932.33 608.04 933.76 607.45Q935.18 606.85 935.18 605.84Q935.18 604.64 933.85 603.77Q932.52 602.89 929.39 601.97Q921.75 599.67 918.81 595.67Q915.86 591.67 915.86 586.98Q915.86 584.03 916.55 581.46Q917.24 578.88 919.08 576.12Q921.57 572.35 925.39 569.27Q929.20 566.18 933.30 564.34Q937.39 562.50 940.70 562.50Q942.54 562.50 944.20 562.92Q945.86 563.33 947.05 563.88Q950.73 565.54 953.22 568.53Q955.70 571.52 958.83 575.94Q960.85 578.79 962.46 581.00Q964.07 583.20 964.90 583.94Q966.74 585.69 968.86 586.10Q970.97 586.52 972.72 586.52H973.18Q973.64 586.52 973.64 586.88V599.67Q973.64 600.13 973.18 600.13H972.72Q967.84 600.13 964.72 599.72Q961.59 599.30 959.43 598.06Q957.26 596.82 955.06 594.52Q954.14 593.51 952.99 591.90Q951.84 590.29 950.00 587.71Q947.97 584.77 946.27 582.74Q944.57 580.72 943.37 579.80Q942.18 578.79 941.26 578.33Q940.34 577.87 939.05 577.87Q937.85 577.87 936.15 578.88Q934.45 579.89 933.16 581.36Q931.87 582.84 931.87 584.12Q931.87 587.53 938.31 590.10Q941.07 591.21 943.10 592.22Q945.12 593.23 946.59 594.24Q949.72 596.45 951.01 599.12Q952.30 601.79 952.30 605.28Q952.30 622.21 924.05 622.21ZM906.02 644.11Q902.71 644.11 900.96 641.99Q899.21 639.88 899.21 636.75Q899.21 633.53 900.96 631.46Q902.71 629.39 906.02 629.39Q909.24 629.39 910.99 631.37Q912.74 633.34 912.74 636.75Q912.74 640.15 910.90 642.13Q909.06 644.11 906.02 644.11ZM924.24 644.11Q921.11 644.11 919.27 642.08Q917.43 640.06 917.43 636.75Q917.43 633.34 919.27 631.37Q921.11 629.39 924.24 629.39Q927.36 629.39 929.16 631.32Q930.95 633.25 930.95 636.75Q930.95 640.15 929.07 642.13Q927.18 644.11 924.24 644.11Z" />
+      <path d="M998.39 546.59Q995.08 546.59 993.33 544.47Q991.58 542.36 991.58 539.23Q991.58 536.01 993.33 533.94Q995.08 531.87 998.39 531.87Q1001.61 531.87 1003.36 533.85Q1005.10 535.82 1005.10 539.23Q1005.10 542.63 1003.26 544.61Q1001.42 546.59 998.39 546.59ZM1016.60 546.59Q1013.48 546.59 1011.64 544.56Q1009.80 542.54 1009.80 539.23Q1009.80 535.82 1011.64 533.85Q1013.48 531.87 1016.60 531.87Q1019.73 531.87 1021.53 533.80Q1023.32 535.73 1023.32 539.23Q1023.32 542.63 1021.43 544.61Q1019.55 546.59 1016.60 546.59ZM972.26 600.13Q971.80 600.13 971.80 599.67V586.88Q971.80 586.52 972.26 586.52H985.97Q983.39 584.86 981.55 581.59Q979.71 578.33 979.71 574.46Q979.71 568.30 983.12 563.70Q986.52 559.10 993.01 556.52Q999.49 553.95 1008.69 553.95H1027.92V600.13ZM1008.23 586.52H1010.53V567.56H1008.97Q1003.54 567.56 1000.23 569.86Q996.92 572.16 996.92 576.86Q996.92 579.98 998.62 582.15Q1000.32 584.31 1002.90 585.41Q1005.47 586.52 1008.23 586.52Z" />
+      <path d="M1044.94 530.21H1062.33V600.13H1044.94Z" />
+      <path d="M1110.90 600.13V601.14Q1110.90 607.77 1107.91 612.97Q1104.92 618.16 1099.54 621.15Q1094.16 624.14 1086.98 624.14Q1082.75 624.14 1078.29 622.86Q1073.83 621.57 1068.58 618.07L1074.75 605.01Q1080.18 608.14 1084.41 608.14Q1088.27 608.14 1090.76 605.65Q1093.24 603.17 1093.24 599.76V553.95H1110.90V586.52H1123.23Q1123.69 586.52 1123.69 586.88V599.67Q1123.69 600.13 1123.23 600.13Z" />
+      <path d="M1169.05 600.13Q1161.87 600.13 1156.86 598.52Q1151.84 596.91 1149.08 595.35Q1144.94 597.56 1140.71 598.84Q1136.48 600.13 1131.42 600.13H1122.31Q1121.85 600.13 1121.85 599.67V586.88Q1121.85 586.52 1122.31 586.52H1127.83Q1130.96 586.52 1133.44 586.10Q1135.93 585.69 1137.40 585.23Q1135.93 584.03 1134.69 582.42Q1133.44 580.81 1132.16 578.70Q1129.58 574.28 1127.51 569.04Q1125.44 563.79 1124.61 558.82Q1128.57 555.88 1133.31 553.81Q1138.04 551.74 1143.01 550.64Q1147.98 549.53 1152.30 549.53Q1159.66 549.53 1165.51 550.59Q1171.35 551.65 1176.78 554.22Q1176.78 561.03 1175.07 567.06Q1173.37 573.08 1170.29 577.82Q1167.21 582.56 1163.07 585.41Q1163.99 585.78 1165.74 586.15Q1167.48 586.52 1170.70 586.52H1179.44Q1179.90 586.52 1179.90 586.88V599.67Q1179.90 600.13 1179.44 600.13ZM1151.11 579.16Q1154.79 576.21 1157.23 572.39Q1159.66 568.58 1160.03 563.79Q1157.18 563.15 1152.95 563.15Q1150.74 563.15 1148.49 563.52Q1146.23 563.88 1144.58 564.39Q1142.92 564.90 1142.37 565.36Q1143.75 569.59 1145.96 573.31Q1148.16 577.04 1151.11 579.16Z" />
+      <path d="M1178.52 600.13Q1178.06 600.13 1178.06 599.67V586.88Q1178.06 586.52 1178.52 586.52H1189.56V530.21H1206.95V600.13Z" />
+      <path d="M1225.35 530.21H1242.74V600.13H1225.35Z" />
+      <path d="M1307.69 622.21Q1302.17 622.21 1298.03 619.36Q1293.89 616.51 1291.55 611.91Q1289.20 607.31 1289.20 602.06Q1289.20 597.74 1289.94 592.96Q1290.67 588.17 1291.96 583.48H1307.23Q1306.22 587.25 1305.90 590.38Q1305.58 593.51 1305.58 596.36Q1305.58 601.42 1308.01 605.01Q1310.45 608.60 1316.06 608.60H1330.51Q1337.41 608.60 1340.31 607.72Q1343.20 606.85 1343.20 604.92Q1343.20 603.90 1342.33 602.85Q1341.46 601.79 1340.44 601.14Q1339.52 600.50 1337.32 599.03Q1335.11 597.56 1331.89 595.53Q1327.29 592.59 1324.76 590.38Q1322.23 588.17 1321.22 586.15Q1320.20 584.12 1320.20 581.73Q1320.20 576.40 1325.63 568.85Q1329.31 563.88 1333.82 560.25Q1338.33 556.62 1343.11 554.59Q1347.90 552.57 1352.22 552.57Q1354.24 552.57 1356.31 553.58Q1358.38 554.59 1362.43 557.35L1356.36 569.96Q1354.34 568.67 1352.68 567.75Q1351.02 566.83 1349.74 566.83Q1348.82 566.83 1347.39 567.43Q1345.96 568.02 1343.85 569.50Q1339.89 572.07 1337.55 574.69Q1335.20 577.32 1335.20 578.88Q1335.20 580.26 1336.81 581.87Q1338.42 583.48 1340.49 584.86Q1342.56 586.24 1343.76 587.07Q1345.32 588.08 1346.98 589.23Q1348.63 590.38 1351.12 592.22Q1355.99 595.90 1358.25 598.75Q1360.50 601.60 1360.50 605.10Q1360.50 614.02 1352.86 618.12Q1345.23 622.21 1330.69 622.21ZM1315.14 647.79Q1311.83 647.79 1310.08 645.67Q1308.34 643.56 1308.34 640.43Q1308.34 637.21 1310.08 635.14Q1311.83 633.07 1315.14 633.07Q1318.36 633.07 1320.11 635.05Q1321.86 637.02 1321.86 640.43Q1321.86 643.83 1320.02 645.81Q1318.18 647.79 1315.14 647.79ZM1333.36 647.79Q1330.23 647.79 1328.39 645.76Q1326.55 643.74 1326.55 640.43Q1326.55 637.02 1328.39 635.05Q1330.23 633.07 1333.36 633.07Q1336.49 633.07 1338.28 635.00Q1340.08 636.93 1340.08 640.43Q1340.08 643.83 1338.19 645.81Q1336.30 647.79 1333.36 647.79Z" />
+      <path d="M1371.26 586.52H1402.08Q1400.80 581.73 1399.14 578.14Q1397.48 574.56 1395.74 572.07Q1393.53 568.94 1389.57 565.82Q1385.62 562.69 1379.91 559.93L1388.56 545.30Q1397.67 548.70 1403.83 554.78Q1410.00 560.85 1413.86 568.90Q1417.72 576.95 1419.84 586.52H1433.09Q1433.55 586.52 1433.55 586.88V599.67Q1433.55 600.13 1433.09 600.13H1371.26Z" />
+      <path d="M1458.30 546.59Q1454.98 546.59 1453.24 544.47Q1451.49 542.36 1451.49 539.23Q1451.49 536.01 1453.24 533.94Q1454.98 531.87 1458.30 531.87Q1461.52 531.87 1463.26 533.85Q1465.01 535.82 1465.01 539.23Q1465.01 542.63 1463.17 544.61Q1461.33 546.59 1458.30 546.59ZM1476.51 546.59Q1473.38 546.59 1471.54 544.56Q1469.70 542.54 1469.70 539.23Q1469.70 535.82 1471.54 533.85Q1473.38 531.87 1476.51 531.87Q1479.64 531.87 1481.43 533.80Q1483.23 535.73 1483.23 539.23Q1483.23 542.63 1481.34 544.61Q1479.46 546.59 1476.51 546.59ZM1432.17 600.13Q1431.71 600.13 1431.71 599.67V586.88Q1431.71 586.52 1432.17 586.52H1445.88Q1443.30 584.86 1441.46 581.59Q1439.62 578.33 1439.62 574.46Q1439.62 568.30 1443.02 563.70Q1446.43 559.10 1452.91 556.52Q1459.40 553.95 1468.60 553.95H1487.83V600.13ZM1468.14 586.52H1470.44V567.56H1468.88Q1463.45 567.56 1460.14 569.86Q1456.82 572.16 1456.82 576.86Q1456.82 579.98 1458.53 582.15Q1460.23 584.31 1462.80 585.41Q1465.38 586.52 1468.14 586.52Z" />
+      <path d="M1535.02 600.13V601.14Q1535.02 607.77 1532.03 612.97Q1529.04 618.16 1523.66 621.15Q1518.28 624.14 1511.10 624.14Q1506.87 624.14 1502.41 622.86Q1497.95 621.57 1492.70 618.07L1498.87 605.01Q1504.30 608.14 1508.53 608.14Q1512.39 608.14 1514.88 605.65Q1517.36 603.17 1517.36 599.76V553.95H1535.02V586.52H1547.35Q1547.81 586.52 1547.81 586.88V599.67Q1547.81 600.13 1547.35 600.13Z" />
+      <path d="M1584.15 547.05Q1580.84 547.05 1578.86 544.89Q1576.88 542.72 1576.88 539.23Q1576.88 535.55 1578.77 533.48Q1580.66 531.41 1584.15 531.41Q1587.46 531.41 1589.40 533.43Q1591.33 535.46 1591.33 539.23Q1591.33 542.91 1589.35 544.98Q1587.37 547.05 1584.15 547.05ZM1614.79 586.52Q1615.25 586.52 1615.25 586.79V599.58Q1615.25 600.13 1614.79 600.13H1546.43Q1545.97 600.13 1545.97 599.67V586.88Q1545.97 586.52 1546.43 586.52L1560.14 586.42Q1557.56 584.77 1555.72 581.50Q1553.88 578.24 1553.88 574.37Q1553.88 568.21 1557.29 563.61Q1560.69 559.01 1567.18 556.43Q1573.66 553.86 1582.86 553.86H1602.09V586.52ZM1584.70 586.42V567.47H1583.14Q1577.71 567.47 1574.40 569.77Q1571.09 572.07 1571.09 576.76Q1571.09 579.89 1572.79 582.05Q1574.49 584.22 1577.07 585.32Q1579.64 586.42 1582.40 586.42Z" />
+      <path d="M1613.87 600.13Q1613.41 600.13 1613.41 599.67V586.88Q1613.41 586.52 1613.87 586.52H1624.91V530.21H1642.30V600.13Z" />
+      <path d="M1660.70 530.21H1678.08V600.13H1660.70Z" />
+    </g>
+    <g id="schedulePill">
       <rect
-        x="1775"
-        y="1312"
-        width="665"
-        height="78"
+        x="970.00"
+        y="666.00"
+        width="620.00"
+        height="56.00"
         rx="14"
         fill="#090016"
-        stroke="#22C55E"
+        stroke="#4ADE80"
         stroke-width="3"
       />
-      <circle cx="2405" cy="1351" r="9" fill="#22C55E" />
-      <text
-        x="2380"
-        y="1366"
-        text-anchor="end"
-        font-family="'Noto Kufi Arabic'"
-        font-weight="700"
-        font-size="42"
-        fill="#4ADE80"
-      >فيديو جديد: الثلاثاء والسبت</text>
+      <circle cx="1560.00" cy="694.00" r="8" fill="#4ADE80" />
+      <g id="schedulePillText" fill="#4ADE80" data-bbox="1035.13,675.62,1480.87,712.38" role="group" aria-label="فيديو جديد: الثلاثاء والسبت">
+        <path d="M1044.11 687.76Q1043.09 687.76 1042.49 687.12Q1041.90 686.48 1041.90 685.39Q1041.90 684.26 1042.49 683.64Q1043.09 683.01 1044.11 683.01Q1045.13 683.01 1045.71 683.64Q1046.29 684.26 1046.29 685.39Q1046.29 686.51 1045.69 687.14Q1045.10 687.76 1044.11 687.76ZM1049.72 687.76Q1048.70 687.76 1048.10 687.12Q1047.51 686.48 1047.51 685.39Q1047.51 684.26 1048.10 683.64Q1048.70 683.01 1049.72 683.01Q1050.74 683.01 1051.32 683.64Q1051.90 684.26 1051.90 685.39Q1051.90 686.48 1051.30 687.12Q1050.71 687.76 1049.72 687.76ZM1041.70 704.13Q1038.67 704.13 1036.90 702.37Q1035.13 700.60 1035.13 697.50Q1035.13 696.24 1035.43 694.84Q1035.73 693.44 1036.19 692.45H1040.55Q1040.05 694.59 1040.05 696.77Q1040.05 698.29 1040.91 699.23Q1041.77 700.17 1043.15 700.17H1053.88V687.80H1058.80V700.17H1063.09Q1063.25 700.17 1063.25 700.30V703.97Q1063.25 704.13 1063.09 704.13Z" />
+        <path d="M1062.76 704.13Q1062.59 704.13 1062.59 703.97V700.30Q1062.59 700.17 1062.76 700.17H1066.88V687.80H1071.80V700.17H1076.09Q1076.25 700.17 1076.25 700.30V703.97Q1076.25 704.13 1076.09 704.13ZM1069.22 712.38Q1068.20 712.38 1067.61 711.74Q1067.01 711.09 1067.01 710.00Q1067.01 708.92 1067.59 708.27Q1068.17 707.63 1069.22 707.63Q1070.25 707.63 1070.82 708.26Q1071.40 708.88 1071.40 710.00Q1071.40 711.09 1070.81 711.74Q1070.21 712.38 1069.22 712.38Z" />
+        <path d="M1099.39 704.13Q1096.58 704.13 1094.20 701.66Q1092.36 704.13 1088.69 704.13H1075.76Q1075.59 704.13 1075.59 703.97V700.30Q1075.59 700.17 1075.76 700.17H1079.88V690.37H1084.80V700.17H1087.60Q1089.25 700.17 1090.01 699.26Q1090.77 698.36 1090.77 696.34V690.37H1095.69V696.74Q1095.69 697.53 1095.59 698.22Q1096.42 699.31 1097.21 699.74Q1098.00 700.17 1099.29 700.17H1101.33V687.80H1106.25V700.17H1110.54Q1110.70 700.17 1110.70 700.30V703.97Q1110.70 704.13 1110.54 704.13Z" />
+        <path d="M1110.21 704.13Q1110.04 704.13 1110.04 703.97V700.30Q1110.04 700.17 1110.21 700.17H1114.33V679.05H1119.25V704.13Z" />
+        <path d="M1125.85 679.05H1130.77V704.13H1125.85Z" />
+        <path d="M1143.24 712.05Q1141.00 712.05 1139.36 711.70Q1137.73 711.36 1136.21 710.47L1138.13 706.87Q1139.48 707.56 1140.67 707.84Q1141.86 708.12 1143.14 708.12Q1145.02 708.12 1146.03 707.10Q1147.04 706.08 1147.04 704.30V704.13H1143.77Q1140.24 704.13 1138.34 702.13Q1136.44 700.14 1136.44 696.44Q1136.44 693.64 1137.81 691.71Q1139.18 689.78 1141.56 688.79Q1143.94 687.80 1146.94 687.80H1151.95V704.23Q1151.95 707.99 1149.68 710.02Q1147.40 712.05 1143.24 712.05ZM1147.04 700.17V691.76H1145.98Q1143.87 691.76 1142.68 692.94Q1141.49 694.13 1141.49 696.31Q1141.49 700.17 1144.76 700.17Z" />
+        <path d="M1168.12 701.26Q1169.91 700.80 1171.26 700.60Q1170.20 699.97 1169.58 698.80Q1168.95 697.63 1168.95 696.21Q1168.95 694.13 1170.07 692.61Q1171.03 691.33 1172.69 690.62Q1174.36 689.91 1176.57 689.91Q1178.02 689.91 1179.25 690.17Q1180.47 690.44 1181.23 690.87L1180.24 694.56Q1179.01 693.87 1177.10 693.87Q1175.58 693.87 1174.66 694.61Q1173.73 695.35 1173.73 696.97Q1173.73 697.96 1174.26 698.72Q1174.79 699.48 1175.62 699.84L1176.37 699.74Q1177.03 699.64 1178.07 699.51Q1179.11 699.38 1180.15 699.26Q1181.19 699.15 1181.85 699.12V703.11Q1180.70 703.11 1178.90 703.26Q1177.10 703.40 1175.09 703.65Q1173.07 703.90 1171.23 704.16Q1169.38 704.43 1168.12 704.69Z" />
+        <path d="M1195.68 700.17Q1195.84 700.17 1195.84 700.30V703.97Q1195.84 704.13 1195.68 704.13H1186.64V679.05H1191.55V700.17Z" />
+        <path d="M1203.60 679.64Q1202.81 679.64 1202.26 679.15Q1201.72 678.65 1201.72 677.63Q1201.72 676.58 1202.26 676.10Q1202.81 675.62 1203.60 675.62Q1204.46 675.62 1204.97 676.15Q1205.48 676.67 1205.48 677.63Q1205.48 678.52 1204.97 679.08Q1204.46 679.64 1203.60 679.64ZM1200.79 684.96Q1199.77 684.96 1199.18 684.31Q1198.58 683.67 1198.58 682.58Q1198.58 681.46 1199.18 680.83Q1199.77 680.21 1200.79 680.21Q1201.82 680.21 1202.39 680.83Q1202.97 681.46 1202.97 682.58Q1202.97 683.67 1202.38 684.31Q1201.78 684.96 1200.79 684.96ZM1206.40 684.96Q1205.38 684.96 1204.79 684.31Q1204.19 683.67 1204.19 682.58Q1204.19 681.46 1204.77 680.83Q1205.35 680.21 1206.40 680.21Q1207.39 680.21 1207.99 680.83Q1208.58 681.46 1208.58 682.58Q1208.58 683.67 1207.99 684.31Q1207.39 684.96 1206.40 684.96ZM1195.35 704.13Q1195.18 704.13 1195.18 703.97V700.30Q1195.18 700.17 1195.35 700.17H1201.12V687.80H1206.04V704.13Z" />
+        <path d="M1233.73 700.17Q1233.89 700.17 1233.89 700.30V703.97Q1233.89 704.13 1233.73 704.13H1210.33V700.17H1216.30L1212.05 683.51H1217.20L1221.12 700.17H1224.52V679.05H1229.44V700.17Z" />
+        <path d="M1240.66 679.64Q1239.87 679.64 1239.32 679.15Q1238.78 678.65 1238.78 677.63Q1238.78 676.58 1239.32 676.10Q1239.87 675.62 1240.66 675.62Q1241.52 675.62 1242.03 676.15Q1242.54 676.67 1242.54 677.63Q1242.54 678.52 1242.03 679.08Q1241.52 679.64 1240.66 679.64ZM1237.85 684.96Q1236.83 684.96 1236.24 684.31Q1235.64 683.67 1235.64 682.58Q1235.64 681.46 1236.24 680.83Q1236.83 680.21 1237.85 680.21Q1238.88 680.21 1239.45 680.83Q1240.03 681.46 1240.03 682.58Q1240.03 683.67 1239.44 684.31Q1238.84 684.96 1237.85 684.96ZM1243.46 684.96Q1242.44 684.96 1241.85 684.31Q1241.25 683.67 1241.25 682.58Q1241.25 681.46 1241.83 680.83Q1242.41 680.21 1243.46 680.21Q1244.45 680.21 1245.05 680.83Q1245.64 681.46 1245.64 682.58Q1245.64 683.67 1245.05 684.31Q1244.45 684.96 1243.46 684.96ZM1233.40 704.13Q1233.23 704.13 1233.23 703.97V700.30Q1233.23 700.17 1233.40 700.17H1238.51V687.80H1243.43V700.17H1248.38Q1248.55 700.17 1248.55 700.30V703.97Q1248.55 704.13 1248.38 704.13Z" />
+        <path d="M1248.05 704.13Q1247.89 704.13 1247.89 703.97V700.30Q1247.89 700.17 1248.05 700.17H1252.18V679.05H1257.09V704.13Z" />
+        <path d="M1263.69 679.05H1268.61V704.13H1263.69Z" />
+        <path d="M 1290.64 685.90 L 1295.42 685.90 L 1295.42 690.68 L 1290.64 690.68 Z" />
+        <path d="M 1290.64 697.12 L 1295.42 697.12 L 1295.42 701.90 L 1290.64 701.90 Z" />
+        <path d="M1304.41 700.17H1315.44Q1314.74 697.13 1313.79 695.25Q1312.80 693.37 1311.30 692.00Q1309.79 690.63 1307.62 689.74L1309.46 685.12Q1313.82 686.87 1316.48 690.50Q1319.13 694.13 1320.39 700.17H1324.71Q1324.87 700.17 1324.87 700.30V703.97Q1324.87 704.13 1324.71 704.13H1304.41Z" />
+        <path d="M1324.38 704.13Q1324.21 704.13 1324.21 703.97V700.30Q1324.21 700.17 1324.38 700.17H1330.15V687.80H1335.07V704.13ZM1327.05 712.38Q1326.03 712.38 1325.44 711.74Q1324.84 711.09 1324.84 710.00Q1324.84 708.92 1325.44 708.27Q1326.03 707.63 1327.05 707.63Q1328.08 707.63 1328.65 708.26Q1329.23 708.88 1329.23 710.00Q1329.23 711.13 1328.64 711.75Q1328.04 712.38 1327.05 712.38ZM1332.66 712.38Q1331.64 712.38 1331.05 711.74Q1330.45 711.09 1330.45 710.00Q1330.45 708.92 1331.05 708.27Q1331.64 707.63 1332.66 707.63Q1333.69 707.63 1334.26 708.27Q1334.84 708.92 1334.84 710.00Q1334.84 711.09 1334.25 711.74Q1333.65 712.38 1332.66 712.38Z" />
+        <path d="M1339.36 700.17H1350.38Q1349.69 697.13 1348.73 695.25Q1347.74 693.37 1346.24 692.00Q1344.74 690.63 1342.56 689.74L1344.41 685.12Q1348.77 686.87 1351.42 690.50Q1354.08 694.13 1355.33 700.17H1359.66Q1359.82 700.17 1359.82 700.30V703.97Q1359.82 704.13 1359.66 704.13H1339.36Z" />
+        <path d="M1359.33 704.13Q1359.16 704.13 1359.16 703.97V700.30Q1359.16 700.17 1359.33 700.17L1372.63 700.14Q1371.34 698.98 1370.65 695.45Q1370.18 693.21 1369.31 692.32Q1368.43 691.43 1366.69 691.43Q1365.53 691.43 1364.51 691.72Q1363.48 692.02 1362.30 692.68L1360.81 689.05Q1363.75 687.47 1367.71 687.47Q1369.49 687.47 1370.81 687.86Q1372.66 688.46 1373.75 689.89Q1374.84 691.33 1375.27 693.83Q1376.12 698.75 1377.58 700.17V704.13ZM1367.35 712.38Q1366.32 712.38 1365.73 711.74Q1365.13 711.09 1365.13 710.00Q1365.13 708.92 1365.71 708.27Q1366.29 707.63 1367.35 707.63Q1368.37 707.63 1368.95 708.26Q1369.52 708.88 1369.52 710.00Q1369.52 711.09 1368.93 711.74Q1368.34 712.38 1367.35 712.38Z" />
+        <path d="M1400.11 712.05Q1397.87 712.05 1396.24 711.70Q1394.60 711.36 1393.09 710.47L1395.00 706.87Q1396.35 707.56 1397.54 707.84Q1398.73 708.12 1400.02 708.12Q1401.90 708.12 1402.90 707.15Q1403.91 706.18 1403.91 704.73V704.13H1400.64Q1397.11 704.13 1395.21 702.13Q1393.32 700.14 1393.32 696.44Q1393.32 693.64 1394.69 691.71Q1396.06 689.78 1398.43 688.79Q1400.81 687.80 1403.81 687.80H1408.83V700.17H1412.95Q1413.12 700.17 1413.12 700.30V703.97Q1413.12 704.13 1412.95 704.13H1408.83V704.73Q1408.79 708.06 1406.52 710.05Q1404.24 712.05 1400.11 712.05ZM1403.91 700.17V691.76H1402.85Q1400.74 691.76 1399.55 692.94Q1398.37 694.13 1398.37 696.31Q1398.37 700.17 1401.63 700.17Z" />
+        <path d="M1412.62 704.13Q1412.46 704.13 1412.46 703.97V700.30Q1412.46 700.17 1412.62 700.17H1418.40V687.80H1423.31V704.13ZM1415.29 712.38Q1414.27 712.38 1413.68 711.74Q1413.08 711.09 1413.08 710.00Q1413.08 708.92 1413.68 708.27Q1414.27 707.63 1415.29 707.63Q1416.32 707.63 1416.89 708.26Q1417.47 708.88 1417.47 710.00Q1417.47 711.13 1416.88 711.75Q1416.28 712.38 1415.29 712.38ZM1420.90 712.38Q1419.88 712.38 1419.29 711.74Q1418.69 711.09 1418.69 710.00Q1418.69 708.92 1419.29 708.27Q1419.88 707.63 1420.90 707.63Q1421.93 707.63 1422.51 708.27Q1423.08 708.92 1423.08 710.00Q1423.08 711.09 1422.49 711.74Q1421.89 712.38 1420.90 712.38Z" />
+        <path d="M1427.60 700.17H1438.63Q1437.93 697.13 1436.98 695.25Q1435.99 693.37 1434.48 692.00Q1432.98 690.63 1430.80 689.74L1432.65 685.12Q1437.01 686.87 1439.66 690.50Q1442.32 694.13 1443.58 700.17H1447.90Q1448.06 700.17 1448.06 700.30V703.97Q1448.06 704.13 1447.90 704.13H1427.60Z" />
+        <path d="M1447.57 704.13Q1447.40 704.13 1447.40 703.97V700.30Q1447.40 700.17 1447.57 700.17H1452.68V687.80H1457.60V700.17H1462.55Q1462.72 700.17 1462.72 700.30V703.97Q1462.72 704.13 1462.55 704.13ZM1451.99 712.38Q1450.97 712.38 1450.37 711.74Q1449.78 711.09 1449.78 710.00Q1449.78 708.92 1450.37 708.27Q1450.97 707.63 1451.99 707.63Q1453.01 707.63 1453.59 708.26Q1454.17 708.88 1454.17 710.00Q1454.17 711.13 1453.57 711.75Q1452.98 712.38 1451.99 712.38ZM1457.60 712.38Q1456.58 712.38 1455.98 711.74Q1455.39 711.09 1455.39 710.00Q1455.39 708.92 1455.98 708.27Q1456.58 707.63 1457.60 707.63Q1458.62 707.63 1459.20 708.27Q1459.78 708.92 1459.78 710.00Q1459.78 711.09 1459.18 711.74Q1458.59 712.38 1457.60 712.38Z" />
+        <path d="M1474.63 684.96Q1473.61 684.96 1473.01 684.31Q1472.42 683.67 1472.42 682.58Q1472.42 681.46 1472.99 680.83Q1473.57 680.21 1474.63 680.21Q1475.65 680.21 1476.23 680.83Q1476.81 681.46 1476.81 682.58Q1476.81 683.67 1476.21 684.31Q1475.62 684.96 1474.63 684.96ZM1462.22 704.13Q1462.06 704.13 1462.06 703.97V700.30Q1462.06 700.17 1462.22 700.17H1466.94Q1465.36 698.29 1465.36 695.81Q1465.36 692.12 1467.90 689.96Q1470.44 687.80 1474.99 687.80H1480.87V704.13ZM1475.02 700.17H1475.95V691.76H1475.09Q1472.85 691.76 1471.63 692.86Q1470.40 693.97 1470.40 696.08Q1470.40 698.03 1471.59 699.10Q1472.78 700.17 1475.02 700.17Z" />
+      </g>
     </g>
   </g>
 </svg>

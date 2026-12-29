@@ -32,6 +32,7 @@ manim-audio = "pipeline.audio_master:main"
 manim-media = "pipeline.media_selector:main"
 manim-publish = "pipeline.localization_and_publish:main"
 manim-thumbnails = "pipeline.thumbnail_gen:main"
+manim-brand = "pipeline.brand_assets:main"
 manim-new-episode = "pipeline.episode:new_episode_main"
 
 [tool.setuptools.packages.find]

@@ -2620,6 +2620,129 @@ def test_wave31a_perceptual_qc_c2pa_and_unified_export_profiles(tmp_path: Path, 
     assert qc_local.inspect_c2pa_provenance_readiness(clean_png, policy="require")["ok"] is False
 
 
+# ---------------------------------------------------------------------------
+# Channel Branding Assets, Safe Zones, Contrast, SVG Hygiene & sRGB PNG QC
+# ---------------------------------------------------------------------------
+
+def test_channel_branding_full_qc_gate_and_wiring():
+    """Verify rebuilt channel brand SVGs, sRGB PNG masters, Makefile/pyproject/CI wiring, and 7-dimension QC."""
+    pytest.importorskip("PIL.Image")
+    from pipeline import brand_assets
+
+    report = brand_assets.brand_run_qc(REPO_ROOT / "assets" / "brand")
+    assert report["ok"] is True, f"Channel branding QC failed: {report['violations']}"
+
+    # 1. Zero unused <defs>, zero live <text>, zero font-family across all brand SVGs
+    for svg_name in brand_assets.BRAND_SVG_FILES:
+        hyg = report["hygiene"][svg_name]
+        assert hyg["ok"] is True, hyg["violations"]
+        assert hyg["unused_defs"] == []
+        assert hyg["live_text_count"] == 0
+
+    # 2. Multi-device safe zones (YouTube mobile + TV 10% EBU R95, Facebook native 1640x924)
+    assert report["safe_zones"]["youtube"]["ok"] is True
+    assert report["safe_zones"]["facebook"]["ok"] is True
+    fb_raw = (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
+    assert "scale(0.640625)" not in fb_raw
+
+    # 3. Avatar circular-crop radial occupancy (<= 85%), vertical offset (<= 3%), and strokes (>= 24px)
+    av = report["avatar_geometry"]
+    assert av["ok"] is True, av["violations"]
+    assert av["radial_occupancy_pct"] <= 85.0
+    assert av["vertical_offset_pct"] <= 3.0
+    assert av["min_stroke_px"] is not None and av["min_stroke_px"] >= 24.0
+
+    # 4. Dual WCAG 2.2 + APCA contrast (including YouTube Dark #0F0F0F and Facebook Dark #18191A)
+    assert report["contrast"]["ok"] is True, report["contrast"]["violations"]
+    pair_map = {p["pair"]: p for p in report["contrast"]["pairs"]}
+    assert pair_map["avatar_perimeter_on_youtube_dark"]["ok"] is True
+    assert pair_map["avatar_perimeter_on_facebook_dark"]["ok"] is True
+
+    # 5. All 4 sRGB ICC-profile-embedded PNG masters exist with exact dimensions
+    masters = report["png_masters"]
+    assert masters["ok"] is True, masters["violations"]
+    assert masters["files"]["logo_avatar_1080.png"]["size"] == [1080, 1080]
+    assert masters["files"]["banner_youtube.png"]["size"] == [2560, 1440]
+    assert masters["files"]["banner_facebook.png"]["size"] == [1640, 924]
+    assert masters["files"]["logo_nobg.png"]["size"] == [1080, 1080]
+    assert masters["files"]["logo_nobg.png"]["mode"] == "RGBA"
+    for fname in ("logo_avatar_1080.png", "banner_youtube.png", "banner_facebook.png", "logo_nobg.png"):
+        assert masters["files"][fname]["icc_bytes"] > 0
+
+    # 6. CLI wiring in Makefile, pyproject.toml, and .github/workflows/ci.yml
+    makefile_src = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    assert "brand-assets:" in makefile_src and "qc-brand:" in makefile_src
+    pyproject_src = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'manim-brand = "pipeline.brand_assets:main"' in pyproject_src
+    ci_src = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "pipeline/brand_assets.py --qc" in ci_src
+
+
+def test_channel_branding_negative_injections_and_headless_safety(tmp_path: Path):
+    """Negative-injection tests verifying branding QC catches regressions and imports cleanly without manim."""
+    pil_img = pytest.importorskip("PIL.Image")
+    from pipeline import brand_assets
+
+    # 1. Headless import check (must never import manim at module import time)
+    code = (
+        "import sys\n"
+        "sys.modules['manim'] = None\n"
+        "import pipeline.brand_assets as ba\n"
+        "assert callable(ba.brand_run_qc)\n"
+    )
+    res = subprocess.run([sys.executable, "-c", code], cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr
+
+    # 2. Live <text>, font-family, unused <defs>, and forbidden Arabic characters fail hygiene
+    bad_svg = tmp_path / "banner_facebook.svg"
+    bad_svg.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 924">'
+        '<defs><radialGradient id="orphanGrad"><stop offset="0%" stop-color="#fff"/></radialGradient></defs>'
+        '<g transform="translate(0, 0.75) scale(0.640625)">'
+        '<text font-family="Noto Kufi Arabic">پ غوغل</text>'
+        "</g></svg>",
+        encoding="utf-8",
+    )
+    hyg = brand_assets.brand_audit_svg_hygiene(bad_svg)
+    assert hyg["ok"] is False
+    joined = " | ".join(hyg["violations"])
+    assert "Unused <defs>" in joined
+    assert "live <text>" in joined
+    assert "font-family" in joined
+    assert "non-standard Arabic" in joined
+    assert "transliteration" in joined
+    assert "scale(0.640625)" in joined
+
+    # 3. Sub-pixel stroke (< 24px) fails avatar geometry gate
+    thin_logo = tmp_path / "logo_final.svg"
+    thin_logo.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080">'
+        '<circle cx="540" cy="540" r="200" fill="none" stroke="#fff" stroke-width="4" />'
+        "</svg>",
+        encoding="utf-8",
+    )
+    thin_nobg = tmp_path / "logo_nobg.svg"
+    thin_nobg.write_text(thin_logo.read_text(encoding="utf-8"), encoding="utf-8")
+    # Also inject a full-bleed opaque PNG to trigger radial occupancy > 85%
+    full_png = tmp_path / "logo_nobg.png"
+    pil_img.new("RGBA", (1080, 1080), (200, 180, 250, 255)).save(full_png)
+    av_bad = brand_assets.brand_audit_avatar_geometry_and_strokes(thin_logo, thin_nobg, full_png)
+    assert av_bad["ok"] is False
+    assert any("stroke-width=4.0px" in v for v in av_bad["violations"])
+    assert any("radial occupancy" in v for v in av_bad["violations"])
+
+    # 4. Untagged PNG (missing sRGB ICC profile) & wrong dimensions fail masters check
+    pil_img.new("RGB", (512, 512), (18, 0, 43)).save(tmp_path / "logo_avatar_1080.png")
+    masters_bad = brand_assets.brand_audit_png_masters_and_downscale(tmp_path)
+    assert masters_bad["ok"] is False
+    assert any("expected 1080x1080" in v for v in masters_bad["violations"])
+    assert any("missing embedded sRGB ICC profile" in v for v in masters_bad["violations"])
+
+    # 5. CLI --qc returns non-zero on non-compliant directory
+    assert brand_assets.main(["--brand-dir", str(tmp_path), "--qc", "--json"]) == 1
+
+
+
 
 
 
