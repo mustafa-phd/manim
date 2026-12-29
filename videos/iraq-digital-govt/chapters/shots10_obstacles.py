@@ -167,7 +167,7 @@ class S77AppBreaksDayOne(ShotScene):
             title_size=60,
         )
 
-        # RIGHT: Unified tall ~9:19.5 Smartphone Mockup with Real Upload Photo + Qualitative Interrupted Badge
+        # LEFT: Unified tall ~9:19.5 Smartphone Mockup with Real Upload Photo + Qualitative Interrupted Badge
         phone_ui = smartphone_mockup(
             width=2.12,
             height=4.26,
@@ -194,7 +194,7 @@ class S77AppBreaksDayOne(ShotScene):
         phone_photo.next_to(phone_ui.badge_mob, DOWN, buff=0.16).match_x(phone_ui.screen)
         phone_ui.add(phone_photo)
 
-        # LEFT: Qualitative Stalled Upload Telemetry + Narrative + Full-width 3D Progress Bar
+        # RIGHT (Primary / Beginning in RTL): Qualitative Stalled Upload Telemetry + Narrative + Progress Bar
         stall_lbl = ar_title(
             "توقّف الرفع",
             size=SIZE.h1,
@@ -223,9 +223,9 @@ class S77AppBreaksDayOne(ShotScene):
             label_size=SIZE.body,
         )
         pbar.value_mob.set_color("#FFD6DE")
-        left_col = Group(stall_lbl, body_txt, pbar).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
+        right_col = Group(stall_lbl, body_txt, pbar).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
 
-        layout = rtl_row(phone_ui, left_col, buff=0.58, aligned_edge=ORIGIN)
+        layout = rtl_row(right_col, phone_ui, buff=0.58, aligned_edge=ORIGIN)
         grid.place_in_body(layout, header_mob=hdr, gap=0.56)
 
         attach_pulse_glow(self, phone_ui.bio_ring, base_op=0.55, amp=0.25, freq=2.4)
@@ -244,7 +244,7 @@ class S77AppBreaksDayOne(ShotScene):
             self,
             p,
             hdr,
-            [phone_ui, left_col],
+            [right_col, phone_ui],
             pre_motion=pre_go,
             motion=go,
             place_head=False,

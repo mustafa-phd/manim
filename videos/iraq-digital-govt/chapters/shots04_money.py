@@ -517,28 +517,36 @@ class S23AppTaxLaw(ShotScene):
         gold_c = ui_color(GOLD, C.BG)
         coral_c = ui_color(CORAL, C.BG)
 
-        # RIGHT (Primary): Tall ~9:19.5 uncircled smartphone mockup + flush-top boxless RTL ministry claims
+        # RIGHT (Primary): Flush-top boxless RTL ministry claims leading before tall ~9:19.5 smartphone mockup
         r_phone = smartphone_mockup(
             width=1.72,
             height=3.68,
             accent=GOLD,
             status_color=GOLD,
-            title_text="تطبيقات",
-            sub_text="ضرائب ورسوم",
+            title_text=None,
+            sub_text=None,
             icon_name="phone-fill",
             show_qr=False,
             show_chip=False,
-            show_bars=True,
-            bar_values=((0.85, GOLD), (0.62, CORAL)),
-            title_size=24,
-            sub_size=20,
+            show_bars=False,
+            show_app_grid=True,
+            app_icons=(
+                ("cart-fill", GOLD),
+                ("credit-card-2-front-fill", TEAL),
+                ("receipt-cutoff", CORAL),
+                ("bank2", C.SKY_LIGHT),
+                ("wallet2", GOLD),
+                ("megaphone-fill", CORAL),
+            ),
+            show_dock=True,
+            show_status_chrome=True,
         )
         r_head = _ch04_lbl("توجّه الوزارة", max_width=3.85, color=C.GOLD_LIGHT, size=34, alignment="RIGHT")
         r_bar = Line(ORIGIN, LEFT * 3.10, color=gold_c, stroke_width=2.6, stroke_opacity=0.85)
         r_b1 = _bullet("ضرائب تطبيقات", GOLD, 3.85, size=28)
         r_b2 = _bullet("رسوم عالمية", GOLD, 3.85, size=28)
         r_text = rtl_stack(r_head, r_bar, r_b1, r_b2, buff=0.26, aligned_edge=RIGHT)
-        right_group = rtl_row(r_phone, r_text, buff=0.32, aligned_edge=ORIGIN)
+        right_group = rtl_row(r_text, r_phone, buff=0.32, aligned_edge=ORIGIN)
 
         # CENTER: Split vertical divider with generous breathing room around uncircled stop-shield
         div_top = v_divider(height=1.28, color=CORAL, stroke_width=2.0, opacity=0.48)
