@@ -1086,6 +1086,19 @@ def test_rebuilt_hd_clips_structural_and_logo_clearance(pil_image):
 
     ch01_src = (CHAPTERS_DIR / "shots01_opening.py").read_text(encoding="utf-8")
     assert ch01_src.count("LOGO_CLEAR_LEFT_X") >= 2
+    import ast
+    import json
+
+    ch01_tree = ast.parse(ch01_src, filename="shots01_opening.py")
+    s06_node = next(n for n in ch01_tree.body if isinstance(n, ast.ClassDef) and n.name == "S06Title")
+    s06_src = ast.get_source_segment(ch01_src, s06_node) or ""
+    for forbidden in ("load_icon", "load_brand_icon", "load_product_logo", "assets/icons", "clay_tablet", "digital_core"):
+        assert forbidden not in s06_src, f"S06Title must not contain icon/box construct {forbidden!r}"
+    assert "وزارة الاقتصاد الرقمي" in s06_src and "حيث بدأت الكتابة، تبدأ الدولة الرقمية" in s06_src
+    assert "weight=BOLD" in s06_src and "weight=NORMAL" not in s06_src
+    manifest_records = json.loads((REPO_ROOT / "assets" / "media_manifest.json").read_text(encoding="utf-8"))
+    cpu_rec = next(r for r in manifest_records if r["path"] == "cpu_processor.jpg")
+    assert "prolific_pl-2303hx" not in cpu_rec["source_url"].lower()
     ch09_src = (CHAPTERS_DIR / "shots09_science.py").read_text(encoding="utf-8")
     assert "size=SIZE.headline" in ch09_src and "chart_unit" in ch09_src
     for fname in ("shots12_supporters.py", "shots13_gtmi.py"):
@@ -1345,6 +1358,44 @@ def test_s05_gtmi_no_iraq_sublabel_and_math_layout():
                     f"{first_arg.value} country header must use BOLD/SEMIBOLD weight, got {weight_kw!r}"
                 )
     assert seen_peer_headers == {"السعودية", "الأردن"}
+
+
+def test_ch01_s07_no_onscreen_within_naming_phrase_and_narration_intact():
+    """Guard against 'ضمن التسمية' appearing on screen in S07NameShrink or any chapter shot."""
+    forbidden_onscreen = "ضمن التسمية"
+    for shot_path in SHOT_FILES:
+        tree = ast.parse(shot_path.read_text(encoding="utf-8"), filename=str(shot_path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                assert forbidden_onscreen not in node.value, (
+                    f"{shot_path.name}:L{node.lineno} must not display {forbidden_onscreen!r} on screen"
+                )
+
+    ch01_tree = ast.parse((CHAPTERS_DIR / "shots01_opening.py").read_text(encoding="utf-8"))
+    s07_cls = next(
+        n for n in ch01_tree.body if isinstance(n, ast.ClassDef) and n.name == "S07NameShrink"
+    )
+    s07_strings = [
+        node.value
+        for node in ast.walk(s07_cls)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    ]
+    assert "علوم وتكنولوجيا" in s07_strings, "S07NameShrink must keep 'علوم وتكنولوجيا' on screen"
+
+    # Main title (header_zone) and section-dividing headers (parl_head, site_head) must stay BOLD
+    for node in ast.walk(s07_cls):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "ar_title":
+            w_kw = next((kw for kw in node.keywords if kw.arg == "weight"), None)
+            assert w_kw is not None and isinstance(w_kw.value, ast.Name) and w_kw.value.id in {"BOLD", "SEMIBOLD"}, (
+                f"S07NameShrink:L{node.lineno} section-dividing title must explicitly preserve BOLD/SEMIBOLD weight"
+            )
+
+    # Spoken narration and cues must remain untouched
+    script = (EPISODE_DIR / "script-round36.txt").read_text(encoding="utf-8")
+    assert "الاقتصاد الرقمي والحوكمة والعلوم والتكنولوجيا" in script
+    drivers_src = DRIVERS_FILE.read_text(encoding="utf-8")
+    assert "('s07.keep', 'الاقتصاد الرقمي والحوكمة'" in drivers_src
+    assert "('s07.drop1', 'والعلوم'" in drivers_src
 
 
 

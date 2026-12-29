@@ -9,7 +9,7 @@
       <style xml:id="defaultStyle"
              tts:fontFamily="&quot;Inter&quot;, &quot;Segoe UI&quot;, &quot;Roboto&quot;, Arial, sans-serif"
              tts:color="#F4F6FA"
-             tts:backgroundColor="rgba(10, 14, 24, 0.85)"
+             tts:backgroundColor="rgba(10, 14, 24, 217)"
              tts:textAlign="center"
              tts:direction="ltr"
              tts:unicodeBidi="normal"/>
