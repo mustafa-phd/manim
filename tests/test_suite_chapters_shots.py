@@ -1134,6 +1134,77 @@ def test_cbi_official_rate_1510_and_boxless_s21b_rebuild(pil_image):
         assert im.size == (1280, 720)
 
 
+@pytest.mark.requires_manim
+def test_wave32b1_bidi_primitives_decimal_font_and_manifest_plates():
+    """Wave 32B-1: BiDi-immune VGroup ranges/signs, Noto Kufi DecimalNumber, 38pt floor,
+    Ch01-Ch07 width/size bounds, and blocked off-subject Wikimedia filenames."""
+    import json
+    from components.arabic import AR_FONT, MIN_FONT_SIZE, ar_decimal_number, ar_numeric_markup
+    from components.badges import bignum
+    from components.layout import counter_num
+
+    # 1. BiDi-immune numeric ranges: start strictly on RIGHT, end strictly on LEFT
+    for expr in ("2.4–2.6", "2.4-2.6", "4–5", "4-5"):
+        rng = bignum(expr, size=48)
+        assert hasattr(rng, "start_mob") and hasattr(rng, "sep_mob") and hasattr(rng, "end_mob")
+        assert rng.start_mob.get_center()[0] > rng.sep_mob.get_center()[0] > rng.end_mob.get_center()[0], (
+            f"RTL range {expr!r} must place start on RIGHT and end on LEFT"
+        )
+
+    # 2. BiDi-immune signed numerals: sign strictly on RIGHT of digits, away from Arabic units on LEFT
+    for expr in ("+25", "+75", "+1.8", "-10"):
+        sgn = bignum(expr, size=48)
+        assert hasattr(sgn, "sign_mob") and hasattr(sgn, "value_mob")
+        assert sgn.sign_mob.get_center()[0] > sgn.value_mob.get_center()[0], (
+            f"RTL signed numeral {expr!r} must place sign on RIGHT of digits"
+        )
+
+    # 3. 38pt mobile legibility floor enforced by default
+    small_num = ar_numeric_markup("25", size=24)
+    assert small_num._effective_font_size >= MIN_FONT_SIZE
+    small_big = bignum("25", size=24)
+    assert small_big._effective_font_size >= MIN_FONT_SIZE
+
+    # 4. Canonical ar_decimal_number() and counter_num() bind Noto Kufi Arabic across value updates
+    dn1 = ar_decimal_number(42, size=48)
+    dn2 = counter_num(100, size=48)
+    for dn in (dn1, dn2):
+        assert len(dn.submobjects) > 0
+        assert all(getattr(m, "font", None) == AR_FONT for m in dn.submobjects)
+        dn.set_value(88)
+        assert all(getattr(m, "font", None) == AR_FONT for m in dn.submobjects)
+
+    # 5. Blocked off-subject / branded / upside-down Wikimedia filenames must never reappear
+    manifest_text = (REPO_ROOT / "assets" / "media_manifest.json").read_text(encoding="utf-8")
+    for blocked in (
+        "Nvidia_Jetson_Orin_NX_on_a_motherboard_Computex_2025.jpg",
+        "Tower_Bridge_London_Feb_2006.jpg",
+        "Lords_Chamber_(State_Opening_2023).jpg",
+        "Centre_de_donnees_MTL8-S_-_2025-04-09_-_01.jpg",
+    ):
+        assert blocked not in manifest_text, f"Blocked off-subject plate {blocked!r} found in media_manifest.json"
+    entries = json.loads(manifest_text)
+    assert all(e.get("content_sha256") for e in entries)
+
+    # 6. Ch01-Ch07 AST checks: zero sub-38pt bignum calls and zero max_width > 10.4 on _pill_badge/ar_title
+    for ch_path in sorted(CHAPTERS_DIR.glob("shots0[1-7]*.py")):
+        tree = ast.parse(ch_path.read_text(encoding="utf-8"), filename=ch_path.name)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            fn = node.func.id if isinstance(node.func, ast.Name) else (
+                node.func.attr if isinstance(node.func, ast.Attribute) else ""
+            )
+            if fn in ("bignum", "shot_bignum"):
+                for kw in node.keywords:
+                    if kw.arg == "size" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)):
+                        assert kw.value.value >= MIN_FONT_SIZE, f"{ch_path.name}:L{node.lineno} {fn} size={kw.value.value} < {MIN_FONT_SIZE}"
+            if fn in ("_pill_badge", "ar_title"):
+                for kw in node.keywords:
+                    if kw.arg == "max_width" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)):
+                        assert kw.value.value <= 10.4 + 1e-6, f"{ch_path.name}:L{node.lineno} {fn} max_width={kw.value.value} > 10.4"
+
+
 @pytest.mark.requires_pil
 def test_ch08_ch14_decimal_font_width_caps_and_tall_phones(pil_image):
     """Verify Ch08–14 DecimalNumber uses AR_FONT, max_width<=10.4, bignum>=38, tall phones & HD clips."""
@@ -1213,13 +1284,3 @@ def test_ch08_ch14_decimal_font_width_caps_and_tall_phones(pil_image):
         assert clip_path.is_file(), f"Missing HD clip {clip_name}"
         with pil_image.open(clip_path) as im:
             assert im.size == (1280, 720), f"{clip_name} size {im.size} != (1280, 720)"
-
-
-
-
-
-
-
-
-
-

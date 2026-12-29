@@ -695,7 +695,7 @@ def ar_numeric_markup(
     size=MIN_FONT_SIZE,
     color=C.TEXT,
     *,
-    enforce_min_size=False,
+    enforce_min_size=True,
     normalize_digits=True,
     **kw,
 ):
@@ -726,6 +726,7 @@ def ar_decimal_number(
     size: int = 62,
     color: str = C.GOLD,
     weight=None,
+    **kw,
 ):
     """Canonical LaTeX-free DecimalNumber backed by bold Noto Kufi Arabic `Text`."""
     from manim import BOLD, DecimalNumber, Text
@@ -734,7 +735,7 @@ def ar_decimal_number(
     for _k in [k for k, m in string_to_mob_map.items() if getattr(m, "font", None) != AR_FONT]:
         del string_to_mob_map[_k]
 
-    eff_size = max(int(size), int(MIN_FONT_SIZE))
+    eff_size = max(float(size), float(MIN_FONT_SIZE))
     eff_weight = BOLD if weight is None else weight
     eff_color = _NUMERIC_TITLE_ACCENT_LIFT.get(str(color).strip().upper(), color) if color is not None else color
 
@@ -751,6 +752,7 @@ def ar_decimal_number(
         font_size=eff_size,
         color=eff_color,
         mob_class=_KufiDecimalText,
+        **kw,
     )
     dn.font = AR_FONT
     dn._final_value = value
