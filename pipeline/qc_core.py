@@ -22,6 +22,7 @@ try:
     from pipeline.common import (
         CANONICAL_EXPORT_PROFILES,
         EXPORT_PROFILE_ALIASES,
+        _atomic_write_text,
         _safe_ffmpeg_io_path,
         parse_frame_rate,
         probe,
@@ -36,6 +37,7 @@ except ImportError:
     from common import (
         CANONICAL_EXPORT_PROFILES,
         EXPORT_PROFILE_ALIASES,
+        _atomic_write_text,
         _safe_ffmpeg_io_path,
         parse_frame_rate,
         probe,
@@ -1732,15 +1734,13 @@ def main():
     result = {"file": str(a.file), "standard": a.standard, "status": status, "facts": facts,
               "findings": [{"level": l, "text": t} for l, t in findings]}
     json_out = Path(a.json)
-    json_out.parent.mkdir(parents=True, exist_ok=True)
-    json_out.write_text(json.dumps(result, ensure_ascii=False, indent=1))
+    _atomic_write_text(json_out, json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     lines = [f"# QC report: {Path(a.file).name}", "", f"**Status: {status}**  (standard: {a.standard})", "", "## Facts"]
     lines += [f"- {k}: {val}" for k, val in facts.items()]
     lines += ["", "## Findings"] + ([f"- **{l}** {t}" for l, t in findings] or ["- none"])
     lines += ["", "Visual audit still required: view 1 frame/s at full resolution (`--frames`)."]
     report_out = Path(a.report)
-    report_out.parent.mkdir(parents=True, exist_ok=True)
-    report_out.write_text("\n".join(lines) + "\n")
+    _atomic_write_text(report_out, "\n".join(lines) + "\n", encoding="utf-8")
     print(json.dumps({"status": status, "findings": result["findings"]}, ensure_ascii=False, indent=1))
     sys.exit(1 if status == "FAIL" else 0)
 

@@ -65,7 +65,7 @@ from chapters._helpers import (
     rtl_row,
     rtl_stack,
 )
-from components import ShotScene
+from components import AR_FONT, ShotScene
 from components.arabic import ar
 from components.badges import divider
 from components.charts import animate_speedometer_gauge, speedometer_gauge
@@ -215,7 +215,17 @@ class S54NotFromZero(ShotScene):
             bar_base.set_shade_in_3d(False)
             _apply_level_tilt(bar_base, 10)
             if numeric_val is not None:
-                num_mob = DecimalNumber(numeric_val, num_decimal_places=0, color=accent, font_size=64, mob_class=partial(Text, font="Noto Kufi Arabic"))
+                from manim.mobject.text.numbers import string_to_mob_map
+
+                for _k in [k for k, m in string_to_mob_map.items() if getattr(m, "font", None) != AR_FONT]:
+                    del string_to_mob_map[_k]
+                num_mob = DecimalNumber(
+                    numeric_val,
+                    num_decimal_places=0,
+                    color=accent,
+                    font_size=64,
+                    mob_class=partial(Text, font=AR_FONT, weight="BOLD"),
+                )
                 num_mob._final_value = numeric_val
             else:
                 num_mob = ar(val_str, size=64, color=accent)

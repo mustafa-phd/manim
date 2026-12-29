@@ -38,6 +38,7 @@ from components.tokens import (
     SMPTE_SAFE_RATIO,
     SMPTE_ST_2046_1_ACTION_SAFE,
     enforce_typography_hierarchy,
+    safe_open_image,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -95,7 +96,7 @@ class LayoutOverflowError(ValueError):
 def _trim_transparent_png(src_png, dst_png, pad=12):
     """Crop transparent margins around non-transparent pixels and write atomically."""
     dst = Path(dst_png)
-    with Image.open(src_png) as opened:
+    with safe_open_image(src_png) as opened:
         img = opened.convert("RGBA")
     bbox = img.getbbox()
     if bbox:
@@ -399,7 +400,7 @@ def _rasterize_logo_layers() -> dict | None:
         if not _rasterize_svg_to_png(sat_svg_p, sat_raw, size=_LOGO_SAT_RENDER_SIZE):
             return None
 
-        with Image.open(full_raw) as im_full:
+        with safe_open_image(full_raw) as im_full:
             full_rgba = im_full.convert("RGBA")
             bbox = full_rgba.getbbox()
             if not bbox:
@@ -411,11 +412,11 @@ def _rasterize_logo_layers() -> dict | None:
             y1 = min(full_rgba.height, bbox[3] + pad)
             render_w = full_rgba.width
 
-        with Image.open(back_raw) as im_b:
+        with safe_open_image(back_raw) as im_b:
             _atomic_write_png(im_b.convert("RGBA").crop((x0, y0, x1, y1)), LOGO_BACK_ARC_PNG)
-        with Image.open(zig_raw) as im_z:
+        with safe_open_image(zig_raw) as im_z:
             _atomic_write_png(im_z.convert("RGBA").crop((x0, y0, x1, y1)), LOGO_ZIGGURAT_FRONT_PNG)
-        with Image.open(sat_raw) as im_s:
+        with safe_open_image(sat_raw) as im_s:
             _atomic_write_png(im_s.convert("RGBA"), LOGO_SATELLITE_PNG)
 
         meta = {

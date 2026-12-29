@@ -59,7 +59,7 @@ from chapters._helpers import (
     rtl_row,
     rtl_stack,
 )
-from components import ShotScene
+from components import AR_FONT, ShotScene
 from components.arabic import ar
 from components.badges import divider
 from components.charts import animate_speedometer_gauge, speedometer_gauge
@@ -83,6 +83,24 @@ A = "ch08_10/"
 CREAM = C.CREAM
 SOFT = C.TEXT_SOFT
 HAIRLINE = "#B8A6D9"
+
+
+def _kufi_decimal(value: float, *, color: str, font_size: int, group_with_commas: bool = False) -> DecimalNumber:
+    """Create a DecimalNumber rendered in Noto Kufi Arabic Bold (evicting non-Kufi glyph cache entries)."""
+    from manim.mobject.text.numbers import string_to_mob_map
+
+    for _k in [k for k, m in string_to_mob_map.items() if getattr(m, "font", None) != AR_FONT]:
+        del string_to_mob_map[_k]
+    dn = DecimalNumber(
+        value,
+        num_decimal_places=0,
+        group_with_commas=group_with_commas,
+        color=color,
+        font_size=font_size,
+        mob_class=partial(Text, font=AR_FONT, weight="BOLD"),
+    )
+    dn._final_value = value
+    return dn
 PANEL_BG = "#160C2E"
 PANEL_ALT = "#1E113D"
 
@@ -294,8 +312,7 @@ class S68Merged2015(ShotScene):
         )
 
         # LEFT: Live Transfer Counter + 3D RTL Workforce Transfer Bar + Official Decree Seal
-        hero_num = DecimalNumber(RESEARCH_AUTHORITY_STAFF_2015_APPROX, num_decimal_places=0, group_with_commas=True, color=GOLD, font_size=64, mob_class=partial(Text, font="Noto Kufi Arabic"))
-        hero_num._final_value = RESEARCH_AUTHORITY_STAFF_2015_APPROX
+        hero_num = _kufi_decimal(RESEARCH_AUTHORITY_STAFF_2015_APPROX, color=GOLD, font_size=64, group_with_commas=True)
         hero_lbl = ar_title("موظف للتعليم العالي", size=38, color=CREAM, max_width=6.2, alignment="RIGHT", strict_single_line=True)
         top_stat = rtl_stack(hero_num, hero_lbl, buff=0.10, aligned_edge=RIGHT)
 
@@ -345,8 +362,7 @@ class S69NineYears(ShotScene):
         right_anchor = VGroup(r_yr, r_lbl).arrange(DOWN, buff=0.12)
 
         # Center Monumental Live Counter: 9 سنين بلا قانون
-        c_num = DecimalNumber(9, num_decimal_places=0, color=C.GOLD_LIGHT, font_size=102, mob_class=partial(Text, font="Noto Kufi Arabic"))
-        c_num._final_value = 9
+        c_num = _kufi_decimal(9, color=C.GOLD_LIGHT, font_size=102)
         c_unit = ar_title("سنين بلا قانون", size=38, color=CREAM, max_width=4.4, alignment="CENTER", strict_single_line=True)
         center_gap = VGroup(c_num, c_unit).arrange(DOWN, buff=0.08)
 

@@ -25,29 +25,25 @@ from collections.abc import Collection, Iterator, Mapping, Sequence
 from fractions import Fraction
 from pathlib import Path
 
+from components.tokens import (
+    CHROMIUM_SVG_ISOLATION_ARGS as CHROMIUM_SVG_ISOLATION_ARGS,
+    MAX_IMAGE_PIXELS as MAX_IMAGE_PIXELS,
+    OfflineModeError as OfflineModeError,
+    _atomic_write_bytes as _atomic_write_bytes,
+    _atomic_write_text as _atomic_write_text,
+    _precheck_png_pixel_cap as _precheck_png_pixel_cap,
+    enforce_pillow_pixel_cap as enforce_pillow_pixel_cap,
+    is_offline_mode as is_offline_mode,
+    require_online as require_online,
+    safe_open_image as safe_open_image,
+)
+
 DEFAULT_FFPROBE_TIMEOUT = 30.0
 DEFAULT_FFMPEG_TIMEOUT = 300.0
-MAX_IMAGE_PIXELS = 64_000_000  # 64 MP decompression-bomb cap (8000x8000)
 
 # Strict FFmpeg protocol prefix detector (e.g. http://, concat:, pipe:, subfile:, crypto:, data:)
 # Ignores single-letter Windows drive prefixes like C:\ or C:/
 _FFMPEG_PROTOCOL_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]{1,31}):")
-
-# Strict headless Chromium flags blocking ALL network including localhost/loopback
-CHROMIUM_SVG_ISOLATION_ARGS: tuple[str, ...] = (
-    "--no-sandbox",
-    "--disable-gpu",
-    "--disable-javascript",
-    "--disable-extensions",
-    "--disable-background-networking",
-    "--disable-default-apps",
-    "--disable-sync",
-    "--metrics-recording-only",
-    "--no-first-run",
-    "--proxy-server=http://0.0.0.0:1",
-    "--proxy-bypass-list=",
-    "--host-resolver-rules=MAP * ~NOTFOUND, MAP localhost ~NOTFOUND, MAP 127.0.0.1 ~NOTFOUND, MAP [::1] ~NOTFOUND",
-)
 
 
 # Canonical YouTube-compatible TTML 1.0 timed-text constants (shared across captions, mastering & QC)
@@ -307,58 +303,60 @@ def _sanitize_svg_markup_common(svg_text: str, *, reject_dtd: bool = True) -> st
 sanitize_svg_markup = _sanitize_svg_markup_common
 
 
-def enforce_pillow_pixel_cap(image_mod=None, *, max_pixels: int = MAX_IMAGE_PIXELS) -> int:
-    """Enforce the canonical 64 MP Pillow ``MAX_IMAGE_PIXELS`` cap consistently."""
-    cap = int(max_pixels)
-    if cap <= 0:
-        raise ValueError(f"max_pixels must be positive, got {max_pixels!r}")
-    if image_mod is None:
-        from PIL import Image as image_mod  # type: ignore[no-redef]
-    image_mod.MAX_IMAGE_PIXELS = cap
-    return cap
+def rasterize_svg_chromium(
+    svg_path: str | Path,
+    out_png: str | Path,
+    *,
+    width: int = 1024,
+    height: int = 1024,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+    chromium_bin: str | None = None,
+) -> Path:
+    """Strictly validate/sanitize a local SVG, rasterize via isolated headless Chromium, and write atomically."""
+    src = Path(svg_path).resolve()
+    if not src.is_file():
+        raise FileNotFoundError(f"SVG source not found: {src}")
 
+    from components.icons import validate_and_sanitize_svg_strict
 
-def _precheck_png_pixel_cap(path: str | Path, cap: int) -> None:
-    """Reject oversized PNG decompression bombs via pure-stdlib IHDR parsing before Pillow loads."""
-    if not isinstance(path, (str, os.PathLike)):
-        return
-    p = Path(path)
-    if not p.is_file():
-        return
-    with p.open("rb") as fh:
-        hdr = fh.read(24)
-    if len(hdr) >= 24 and hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
-        w, h = struct.unpack(">II", hdr[16:24])
-        if w <= 0 or h <= 0 or (w * h) > cap:
-            raise ValueError(
-                f"Image exceeds max pixel cap ({w}x{h} = {w * h:,} px > {cap:,} px): {path}"
-            )
+    raw_svg = src.read_text(encoding="utf-8")
+    validated = validate_and_sanitize_svg_strict(raw_svg)
+    sanitized_svg = sanitize_svg_markup(validated, reject_dtd=True)
 
+    chrome = (
+        chromium_bin
+        or shutil.which("google-chrome")
+        or shutil.which("chromium")
+        or shutil.which("chromium-browser")
+    )
+    if not chrome:
+        raise RuntimeError("Headless Chromium binary not found on PATH")
 
-def safe_open_image(path: str | Path, *, max_pixels: int = MAX_IMAGE_PIXELS, formats=None):
-    """Open a raster image via Pillow with strict 64 MP ``MAX_IMAGE_PIXELS`` cap enforcement."""
-    cap = int(max_pixels)
-    if cap <= 0:
-        raise ValueError(f"max_pixels must be positive, got {max_pixels!r}")
-    _precheck_png_pixel_cap(path, cap)
-
-    from PIL import Image
-
-    enforce_pillow_pixel_cap(Image, max_pixels=cap)
-    kwargs = {"formats": list(formats)} if formats is not None else {}
+    dest = Path(out_png)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_svg_path: Path | None = None
     try:
-        im = Image.open(path, **kwargs)
-    except Image.DecompressionBombError as exc:
-        raise ValueError(
-            f"Image exceeds max pixel cap (> {cap:,} px decompression bomb): {path}"
-        ) from exc
-    if im.width <= 0 or im.height <= 0 or (im.width * im.height) > cap:
-        w, h = im.width, im.height
-        im.close()
-        raise ValueError(
-            f"Image exceeds max pixel cap ({w}x{h} = {w * h:,} px > {cap:,} px): {path}"
-        )
-    return im
+        with tempfile.TemporaryDirectory(prefix="chromium_svg_") as tmp_dir:
+            tmp_dir_p = Path(tmp_dir)
+            tmp_svg_path = (tmp_dir_p / "sanitized.svg").resolve()
+            tmp_svg_path.write_text(sanitized_svg, encoding="utf-8")
+            tmp_png = tmp_dir_p / "render.png"
+            cmd = [
+                chrome,
+                "--headless=new",
+                *CHROMIUM_SVG_ISOLATION_ARGS,
+                f"--window-size={int(width)},{int(height)}",
+                "--default-background-color=00000000",
+                f"--screenshot={tmp_png}",
+                tmp_svg_path.as_uri(),
+            ]
+            run_subprocess(cmd, check=True, timeout=timeout)
+            if not tmp_png.is_file() or tmp_png.stat().st_size == 0:
+                raise RuntimeError(f"Headless Chromium produced no PNG output for {src}")
+            return _atomic_copy_file(tmp_png, dest)
+    finally:
+        if tmp_svg_path is not None:
+            tmp_svg_path.unlink(missing_ok=True)
 
 
 def _safe_ffmpeg_io_path(
@@ -672,51 +670,6 @@ def probe(
     return st
 
 
-def _atomic_write_text(path: str | Path, content: str, encoding: str = "utf-8") -> Path:
-    """Atomically write text via same-directory temp file + `os.replace`."""
-    dest = Path(path)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding=encoding, dir=str(dest.parent),
-            prefix=f".{dest.name}.", suffix=".tmp", delete=False,
-        ) as fh:
-            fh.write(content)
-            fh.flush()
-            os.fsync(fh.fileno())
-            tmp_path = Path(fh.name)
-        os.replace(tmp_path, dest)
-        tmp_path = None
-    finally:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
-    return dest
-
-
-def _atomic_write_bytes(path: str | Path, data: bytes) -> int:
-    """Atomically write binary bytes via same-directory temp file + fsync + `os.replace`."""
-    dest = Path(path)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="wb", dir=str(dest.parent),
-            prefix=f".{dest.name}.", suffix=".tmp", delete=False,
-        ) as fh:
-            fh.write(data)
-            fh.flush()
-            os.fsync(fh.fileno())
-            tmp_path = Path(fh.name)
-        os.chmod(tmp_path, 0o644)
-        os.replace(tmp_path, dest)
-        tmp_path = None
-        return len(data)
-    finally:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
-
-
 def _atomic_copy_file(src: str | Path, dst: str | Path) -> Path:
     """Atomically copy `src` to `dst` via same-directory temp file + `os.replace`."""
     src_p, dst_p = Path(src), Path(dst)
@@ -786,6 +739,7 @@ __all__ = sorted({
     "DEFAULT_FFPROBE_TIMEOUT",
     "EXPORT_PROFILE_ALIASES",
     "MAX_IMAGE_PIXELS",
+    "OfflineModeError",
     "TTML_1_0_NAMESPACE",
     "TTML_1_0_PARAMETER_NAMESPACE",
     "TTML_1_0_STYLING_NAMESPACE",
@@ -798,10 +752,13 @@ __all__ = sorted({
     "_atomic_write_text",
     "_safe_ffmpeg_io_path",
     "enforce_pillow_pixel_cap",
+    "is_offline_mode",
     "parse_frame_rate",
     "probe",
     "probe_media",
+    "rasterize_svg_chromium",
     "read_png_dimensions",
+    "require_online",
     "resolve_export_profile_name",
     "run",
     "run_subprocess",
