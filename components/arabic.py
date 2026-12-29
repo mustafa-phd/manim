@@ -1031,6 +1031,63 @@ def _prevent_stranded_trailing_token(lines: list[str]) -> list[str]:
     return out
 
 
+_MANIM_WEIGHT_TO_KUFI = {
+    "THIN": "Thin",
+    "ULTRALIGHT": "ExtraLight",
+    "EXTRALIGHT": "ExtraLight",
+    "LIGHT": "Light",
+    "NORMAL": "Regular",
+    "REGULAR": "Regular",
+    "MEDIUM": "Medium",
+    "SEMIBOLD": "SemiBold",
+    "BOLD": "Bold",
+    "ULTRABOLD": "ExtraBold",
+    "EXTRABOLD": "ExtraBold",
+    "HEAVY": "Black",
+    "BLACK": "Black",
+}
+
+
+def _kufi_weight_name(weight) -> str:
+    raw = str(weight or "Bold").strip()
+    if raw in _KUFI_WEIGHT_FILES:
+        return raw
+    return _MANIM_WEIGHT_TO_KUFI.get(raw.upper(), "Bold")
+
+
+@lru_cache(maxsize=4096)
+def _measure_arabic_line_width(
+    text: str,
+    effective_size: float,
+    weight_name: str = "Bold",
+    keep_diacritics: bool = False,
+) -> float:
+    """Fast O(1)-cached Arabic line width estimator in Manim scene units.
+
+    Uses PIL ImageFont + libraqm (HarfBuzz/FriBidi) shaping scaled by 1/72.0
+    (matching Manim MarkupText's 72-DPI Pango point-to-unit ratio) so paragraph
+    wrapping avoids rendering temporary MarkupText probes on every word.
+    """
+    shown = str(text) if keep_diacritics else _DIACRITICS.sub("", str(text))
+    if not shown.strip():
+        return 0.0
+    size_f = float(effective_size)
+    pil_size = max(12, int(round(size_f)))
+    try:
+        from PIL import features as _pil_features
+
+        font = load_kufi_pil_font(pil_size, weight=weight_name)
+        if _pil_features.check("raqm"):
+            px = float(font.getlength(shown, direction="rtl", language="ar"))
+        else:
+            px = float(font.getlength(shown))
+        return px * (size_f / float(pil_size)) / 72.0
+    except Exception:
+        # Headless fallback when PIL/font file is unavailable
+        units = sum(0.28 if ch.isspace() else 0.52 for ch in shown)
+        return units * (size_f / 72.0)
+
+
 def ar_paragraph(
     text,
     max_width=SAFE_CONTENT_WIDTH,
@@ -1049,9 +1106,10 @@ def ar_paragraph(
 ):
     """Right-aligned-by-default multi-line Arabic paragraph utilizing full available `max_width`.
 
-    Packs words greedily to full `max_width` by default (preventing narrow 50% column wraps
-    with 35–45% empty left void), prevents lone wrapped percentages from stranding on line 2,
-    and records `_is_ar_multiline` + `_line_height` for paired icon sizing.
+    Packs words greedily to full `max_width` using cached PIL/HarfBuzz width measurement
+    (performing at most one Pango/Cairo render per final assembled line), prevents lone
+    wrapped percentages from stranding on line 2, and records `_is_ar_multiline` +
+    `_line_height` for paired icon sizing.
     """
     from manim import DOWN, VGroup
     from components.layout import LayoutOverflowError, fit as _fit_mob
@@ -1087,28 +1145,51 @@ def ar_paragraph(
         normalize_digits=True,
         isolate_bidi=True,
     )
-    probe = _ar_single_line(
-        prepared,
-        effective_size,
-        color,
-        allow_latin,
-        keep_diacritics,
-        kw,
-    )
-    if max_width is None or max_width <= 0 or probe.width <= max_width:
-        return probe
-
-    # Avoid premature wraps stranding an orphan word when slight font fit >= MIN_FONT_SIZE fits 1 line
-    if (
-        prefer_full_width
-        and effective_size > MIN_FONT_SIZE
-        and probe.width <= float(max_width) * 1.10
-        and probe.width * (float(MIN_FONT_SIZE) / effective_size) <= float(max_width)
-    ):
-        return _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
-
+    weight_name = _kufi_weight_name(kw.get("weight", "Bold"))
     words = [w for w in re.split(r"[ \t\r\n]+", prepared) if w]
+
+    def _est_w(candidate: str) -> float:
+        return _measure_arabic_line_width(candidate, effective_size, weight_name, keep_diacritics)
+
+    probe = None
+    skip_probe = (
+        max_width is not None
+        and float(max_width) > 0
+        and len(words) >= 2
+        and int(max_lines) >= 2
+        and _est_w(prepared) > float(max_width) * 1.12
+    )
+    if not skip_probe:
+        probe = _ar_single_line(
+            prepared,
+            effective_size,
+            color,
+            allow_latin,
+            keep_diacritics,
+            kw,
+        )
+        if max_width is None or max_width <= 0 or probe.width <= max_width:
+            return probe
+
+        # Avoid premature wraps stranding an orphan word when slight font fit >= MIN_FONT_SIZE fits 1 line
+        if (
+            prefer_full_width
+            and effective_size > MIN_FONT_SIZE
+            and probe.width <= float(max_width) * 1.10
+            and probe.width * (float(MIN_FONT_SIZE) / effective_size) <= float(max_width)
+        ):
+            return _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
+
     if len(words) < 2 or max_lines < 2:
+        if probe is None:
+            probe = _ar_single_line(
+                prepared,
+                effective_size,
+                color,
+                allow_latin,
+                keep_diacritics,
+                kw,
+            )
         fitted = _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
         if strict_single_line and int(max_lines) == 1 and (
             getattr(fitted, "_fit_clamped", False)
@@ -1144,6 +1225,8 @@ def ar_paragraph(
         grp._line_height = max(float(m.height) for m in mobs) if mobs else float(grp.height)
         return grp
 
+    wrap_limit = float(max_width) * 0.99
+
     if prefer_full_width:
         # Clean greedy full-width packing fills wide RTL cards cleanly without 35-45% empty left void.
         # Strip edge middots if a break lands on a middot separator.
@@ -1157,8 +1240,7 @@ def ar_paragraph(
                 cur_clause = ""
                 for cl in clauses:
                     cand = f"{cur_clause}\u00a0{sep}\u00a0{cl}" if cur_clause else cl
-                    cand_mob = _ar_single_line(cand, effective_size, color, allow_latin, keep_diacritics, kw)
-                    if cur_clause and cand_mob.width > float(max_width) + 1e-6 and len(packed_clauses) < int(max_lines) - 1:
+                    if cur_clause and _est_w(cand) > wrap_limit and len(packed_clauses) < int(max_lines) - 1:
                         packed_clauses.append(cur_clause)
                         cur_clause = cl
                     else:
@@ -1174,8 +1256,7 @@ def ar_paragraph(
         cur_words: list[str] = []
         for word in pack_words:
             cand = " ".join([*cur_words, word]) if cur_words else word
-            cand_mob = _ar_single_line(cand, effective_size, color, allow_latin, keep_diacritics, kw)
-            if cur_words and cand_mob.width > float(max_width) + 1e-6 and len(packed_lines) < int(max_lines) - 1:
+            if cur_words and _est_w(cand) > wrap_limit and len(packed_lines) < int(max_lines) - 1:
                 packed_lines.append(" ".join(cur_words))
                 cur_words = [word]
             else:
@@ -1192,19 +1273,30 @@ def ar_paragraph(
                 fitted._line_height = max(float(s.height) for s in fitted.submobjects)
             return fitted
 
-    best_grp = None
     limit = min(int(max_lines), len(words))
+    chosen_wrapped: list[str] | None = None
     for n_lines in range(2, limit + 1):
         wrapped = _prevent_stranded_trailing_token(split_arabic_lines(prepared, n_lines))
-        grp = _assemble_multiline(wrapped)
-        best_grp = grp
-        if grp.width <= max_width + 1e-6:
+        chosen_wrapped = wrapped
+        if max((_est_w(ln) for ln in wrapped), default=0.0) <= wrap_limit:
+            break
+    if chosen_wrapped is not None:
+        grp = _assemble_multiline(chosen_wrapped)
+        if grp.width <= float(max_width) + 1e-6:
             return grp
-    if best_grp is not None:
-        fitted = _fit_mob(best_grp, max_width=max_width, min_font_size=MIN_FONT_SIZE)
+        fitted = _fit_mob(grp, max_width=max_width, min_font_size=MIN_FONT_SIZE)
         if fitted.submobjects:
             fitted._line_height = max(float(s.height) for s in fitted.submobjects)
         return fitted
+    if probe is None:
+        probe = _ar_single_line(
+            prepared,
+            effective_size,
+            color,
+            allow_latin,
+            keep_diacritics,
+            kw,
+        )
     return _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
 
 

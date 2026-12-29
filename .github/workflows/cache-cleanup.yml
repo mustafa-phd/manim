@@ -3,16 +3,18 @@ name: Cache Cleanup
 on:
   pull_request:
     types: [closed]
+  schedule:
+    - cron: '0 3 * * *'
   workflow_dispatch:
     inputs:
       purge_stale:
         description: 'Purge stale closed-PR caches and orphaned pip caches on main (keeps active main .venv cache)'
         required: false
-        default: false
+        default: true
         type: boolean
 
 concurrency:
-  group: cache-cleanup-${{ github.event.pull_request.number || github.run_id }}
+  group: cache-cleanup-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'sweep' }}
   cancel-in-progress: false
 
 permissions:
@@ -25,6 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     if: >-
+      github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch' ||
       github.event.pull_request.head.repo.full_name == github.repository
     steps:
@@ -114,8 +117,8 @@ jobs:
             exit 0
           fi
 
-          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
-            if [ "${PURGE_STALE:-false}" != "true" ]; then
+          if [ "${EVENT_NAME}" = "schedule" ] || [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            if [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${PURGE_STALE:-true}" != "true" ]; then
               echo "workflow_dispatch invoked with purge_stale='${PURGE_STALE:-false}'; skipping stale cache purge."
               print_cache_usage
               exit 0

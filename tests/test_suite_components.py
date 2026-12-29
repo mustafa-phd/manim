@@ -19,7 +19,7 @@ import types
 import pytest
 
 _HAS_MANIM = importlib.util.find_spec("manim") is not None
-_requires_manim = pytest.mark.skipif(not _HAS_MANIM, reason="manim not installed")
+_requires_manim = pytest.mark.requires_manim
 
 import components  # noqa: E402
 from components.arabic import ar_numeric_expr, auto_isolate_bidi  # noqa: E402
@@ -693,17 +693,17 @@ def test_wcag30_working_draft_fluent_apca_hierarchy_and_cognitive_budget():
 # ---------------------------------------------------------------------------
 
 
-def test_wave_a4b_chromium_ssrf_flags_svg_rejection_atomic_cache_and_64mp_cap(tmp_path: Path, monkeypatch):
-    """Wave A4b: zero localhost bypass in Chromium flags, strict SVG rejection, atomic PNG write, 64MP cap."""
+def test_chromium_ssrf_flags_svg_rejection_atomic_cache_and_64mp_cap(tmp_path: Path, monkeypatch):
+    """Verify zero localhost bypass in Chromium flags, strict SVG rejection, atomic PNG write, and 64MP cap."""
     import os
     from components import realmedia
 
     # 1. Chromium SSRF isolation flags: dead proxy + <-loopback>, zero EXCLUDE localhost
-    args = realmedia._CHROMIUM_NETWORK_ISOLATION_ARGS
+    args = realmedia.CHROMIUM_SVG_ISOLATION_ARGS
     assert "--proxy-server=http://127.0.0.1:0" in args
     assert "--proxy-bypass-list=<-loopback>" in args
     assert all("EXCLUDE localhost" not in a for a in args)
-    assert "--host-resolver-rules=MAP * ~NOTFOUND" in args
+    assert any(a.startswith("--host-resolver-rules=MAP * ~NOTFOUND") for a in args)
 
     # 2. Strict SVG pre-raster validation rejects DTD, ENTITY, <script>, and external http/https/file refs
     bad_svgs = [
@@ -769,22 +769,22 @@ def test_wave_a4b_chromium_ssrf_flags_svg_rejection_atomic_cache_and_64mp_cap(tm
         class _FakeBombImage:
             size = (10000, 7000)  # 70MP > 64MP
 
-            def __enter__(self):
-                return self
+            def close(self):
+                pass
 
-            def __exit__(self, *exc):
-                return False
+            def load(self):  # pragma: no cover - must never be reached
+                raise AssertionError("Decompression bomb should be rejected before load()")
 
             def convert(self, mode):  # pragma: no cover - must never be reached
                 raise AssertionError("Decompression bomb should be rejected before convert()")
 
         monkeypatch.setattr(realmedia.Image, "open", lambda _p: _FakeBombImage())
-        with pytest.raises(Image.DecompressionBombError):
+        with pytest.raises((ValueError, Image.DecompressionBombError)):
             realmedia._open_image_safe(small_img, "RGB")
 
 
 @_requires_manim
-def test_wave_a4b_apca_frame_linter_enforcement():
+def test_apca_frame_linter_enforcement():
     """Wave A4b: FrameLinter enforces WCAG 3.0 APCA (Lc >= 60 large headings, Lc >= 75 body text)."""
     from manim import ORIGIN
     from components.arabic import ar
@@ -834,7 +834,7 @@ def test_wave_a4b_apca_frame_linter_enforcement():
 
 
 @_requires_manim
-def test_wave_a4b_uncircled_icon_discipline_and_centerline_alignment():
+def test_uncircled_icon_discipline_and_centerline_alignment():
     """Wave A4b: icons default to circle=False (no Circle wrapper) and align 1.33x on exact horizontal centerline."""
     from manim import ORIGIN, Circle
     from components.badges import (
@@ -877,7 +877,7 @@ def test_wave_a4b_uncircled_icon_discipline_and_centerline_alignment():
 
 
 @_requires_manim
-def test_wave_a4b_safe_margins_and_plate_hud_teardown():
+def test_safe_margins_and_plate_hud_teardown():
     """Wave A4b / 4A-1: exact 10% safe margins (5.69/3.20/-3.20/11.38) and zero HUD leak across shot transitions."""
     from components.layout import SAFE_Y_BOTTOM, crossfade_plate, store_shot
     from components.shot_helpers import (
@@ -946,14 +946,12 @@ def test_wave_a4b_safe_margins_and_plate_hud_teardown():
     assert sc._logo_mob in sc.fixed_in_frame
 
 
-def test_wave_a4b_shared_boxless_editorial_helpers_and_pruned_exports():
-    """Wave A4b: shared boxless editorial helpers live in components.layout & components, and dead exports are pruned."""
+@_requires_manim
+def test_shared_boxless_editorial_helpers_and_pruned_exports():
+    """Verify shared boxless editorial helpers live in components.layout & components, and dead exports are pruned."""
     assert "apca_contrast_rgb" not in components._EXPORT_MAP
     for sym in ("mark_lint_ignore", "v_divider", "h_divider", "accent_rule", "editorial_line", "bottom_strip"):
         assert sym in components._EXPORT_MAP
-
-    if not _HAS_MANIM:
-        return
 
     from manim import Rectangle
     from components import (
@@ -992,7 +990,7 @@ def test_wave_a4b_shared_boxless_editorial_helpers_and_pruned_exports():
 
 
 @_requires_manim
-def test_wave1b_consolidated_ch02_ch10_layout_helpers():
+def test_consolidated_ch02_ch10_layout_helpers():
     """Wave 1B: shared Ch02-Ch10 editorial, motion, scaled-label, and portrait helpers in components.layout."""
     from types import SimpleNamespace
     from manim import LEFT, RIGHT, UP, Circle, Line, Rectangle
@@ -1070,7 +1068,7 @@ def test_wave1b_consolidated_ch02_ch10_layout_helpers():
 
 
 @_requires_manim
-def test_wave4a1_fg_motion_lifecycle_compound_pct_ranges_and_speedometer_zero():
+def test_fg_motion_lifecycle_compound_pct_ranges_and_speedometer_zero():
     """Wave 4A-1: foreground motion updater cleanup, compound % ranges, and speedometer 0% alignment."""
     from types import SimpleNamespace
     from manim import LEFT, RIGHT, Circle, Line, Rectangle
@@ -1172,7 +1170,7 @@ def test_wave4a1_fg_motion_lifecycle_compound_pct_ranges_and_speedometer_zero():
 
 
 @_requires_manim
-def test_wave31d_smartphone_mockup_and_panel_contracts():
+def test_smartphone_mockup_and_panel_contracts():
     """Wave 31D: unified tall smartphone_mockup() (height >= 1.8*width, episode-agnostic) & opt-in panel()."""
     import sys
 
@@ -1217,70 +1215,47 @@ def test_wave31d_smartphone_mockup_and_panel_contracts():
     assert abs(row[0].height - row[1].height) < 1e-2
 
 
-def test_wave31d_zero_dead_exports_in_components_and_chapter_helpers():
-    """Wave 31D: deleted dead APIs stay gone; every _EXPORT_MAP and _helpers.__all__ entry is live."""
+def _ast_module_defined_names(py_path: Path) -> set[str]:
     import ast
 
-    import components
+    tree = ast.parse(py_path.read_text(encoding="utf-8"), str(py_path))
+    names: set[str] = set()
 
+    def _visit(stmts: list[ast.stmt]) -> None:
+        for node in stmts:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                names.add(node.name)
+            elif isinstance(node, ast.Assign):
+                for target in node.targets:
+                    for sub in ast.walk(target):
+                        if isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Store):
+                            names.add(sub.id)
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                names.add(node.target.id)
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                for alias in node.names:
+                    names.add(alias.asname or alias.name.split(".")[0])
+            elif isinstance(node, (ast.If, ast.Try, ast.With, ast.For)):
+                _visit(node.body)
+                _visit(getattr(node, "orelse", []))
+                _visit(getattr(node, "finalbody", []))
+                for handler in getattr(node, "handlers", []):
+                    _visit(handler.body)
+
+    _visit(tree.body)
+    return names
+
+
+def test_zero_dead_exports_in_components():
+    """Verify deleted dead component APIs stay gone while runtime-live symbols remain intact."""
     repo_root = Path(__file__).resolve().parents[1]
     components_dir = repo_root / "components"
-
-    def _module_defined_names(py_path: Path) -> set[str]:
-        tree = ast.parse(py_path.read_text(encoding="utf-8"), str(py_path))
-        names: set[str] = set()
-
-        def _visit(stmts: list[ast.stmt]) -> None:
-            for node in stmts:
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                    names.add(node.name)
-                elif isinstance(node, ast.Assign):
-                    for target in node.targets:
-                        for sub in ast.walk(target):
-                            if isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Store):
-                                names.add(sub.id)
-                elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-                    names.add(node.target.id)
-                elif isinstance(node, (ast.Import, ast.ImportFrom)):
-                    for alias in node.names:
-                        names.add(alias.asname or alias.name.split(".")[0])
-                elif isinstance(node, (ast.If, ast.Try, ast.With, ast.For)):
-                    _visit(node.body)
-                    _visit(getattr(node, "orelse", []))
-                    _visit(getattr(node, "finalbody", []))
-                    for handler in getattr(node, "handlers", []):
-                        _visit(handler.body)
-
-        _visit(tree.body)
-        return names
-
-    def _parse_dunder_all(py_path: Path) -> list[str]:
-        tree = ast.parse(py_path.read_text(encoding="utf-8"), str(py_path))
-        for node in tree.body:
-            if isinstance(node, ast.Assign) and any(
-                isinstance(t, ast.Name) and t.id == "__all__" for t in node.targets
-            ):
-                val = ast.literal_eval(node.value)
-                assert isinstance(val, (list, tuple))
-                return list(val)
-            if (
-                isinstance(node, ast.AnnAssign)
-                and isinstance(node.target, ast.Name)
-                and node.target.id == "__all__"
-                and node.value is not None
-            ):
-                val = ast.literal_eval(node.value)
-                assert isinstance(val, (list, tuple))
-                return list(val)
-        raise AssertionError(f"Missing __all__ in {py_path}")
-
     target_modules = ("arabic", "badges", "cards", "layout", "plates", "realmedia", "shot_helpers")
     module_names = {
-        mod_name: _module_defined_names(components_dir / f"{mod_name}.py")
+        mod_name: _ast_module_defined_names(components_dir / f"{mod_name}.py")
         for mod_name in target_modules
     }
 
-    # Deleted dead APIs must not exist on their former modules
     deleted = (
         ("cards", ("glass_card", "info_card", "stat_card", "compare_card", "comparison_columns", "framed_labeled_photo")),
         ("badges", ("icon", "status_chip", "institutional_seal", "bottom_note", "icon_label_block", "icon_label_list")),
@@ -1296,18 +1271,34 @@ def test_wave31d_zero_dead_exports_in_components_and_chapter_helpers():
             assert name not in defined, f"Dead API components.{mod_name}.{name} should be deleted"
             assert name not in components._EXPORT_MAP, f"Dead API {name!r} still in components._EXPORT_MAP"
 
-    # Runtime-live symbols reached via lazy imports / inheritance MUST remain intact
     for sym in ("framed_portrait", "framed_portrait_pair", "enforce_uniform_portrait_dimensions"):
         assert sym in module_names["realmedia"], f"Runtime-live symbol components.realmedia.{sym} missing"
     for sym in ("rounded_mask", "shadow_layer", "assemble_rgba"):
         assert sym in module_names["plates"], f"Runtime-live symbol components.plates.{sym} missing"
     assert "uniform_fit" in module_names["layout"], "Runtime-live symbol components.layout.uniform_fit missing"
 
-    # Every chapters._helpers.__all__ entry must be actively imported by at least one chapter file
+
+def test_zero_dead_exports_in_chapter_helpers():
+    """Verify every chapters._helpers.__all__ entry is actively imported by at least one chapter file."""
+    import ast
+
+    repo_root = Path(__file__).resolve().parents[1]
     ep_dir = repo_root / "videos" / "iraq-digital-govt"
     helpers_path = ep_dir / "chapters" / "_helpers.py"
-    helpers_defined = _module_defined_names(helpers_path)
-    helpers_all = _parse_dunder_all(helpers_path)
+    helpers_defined = _ast_module_defined_names(helpers_path)
+
+    tree = ast.parse(helpers_path.read_text(encoding="utf-8"), str(helpers_path))
+    helpers_all: list[str] | None = None
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "__all__" for t in node.targets
+        ):
+            helpers_all = list(ast.literal_eval(node.value))
+            break
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == "__all__":
+            helpers_all = list(ast.literal_eval(node.value))
+            break
+    assert helpers_all is not None, f"Missing __all__ in {helpers_path}"
 
     for dead_ch in ("decree_chip", "portrait_card_rtl", "_place_caption_safe"):
         assert dead_ch not in helpers_defined, f"Dead API chapters._helpers.{dead_ch} should be deleted"
@@ -1315,8 +1306,8 @@ def test_wave31d_zero_dead_exports_in_components_and_chapter_helpers():
 
     chapter_imports: set[str] = set()
     for ch_file in sorted((ep_dir / "chapters").glob("shots*.py")):
-        tree = ast.parse(ch_file.read_text(encoding="utf-8"), str(ch_file))
-        for node in ast.walk(tree):
+        ch_tree = ast.parse(ch_file.read_text(encoding="utf-8"), str(ch_file))
+        for node in ast.walk(ch_tree):
             if isinstance(node, ast.ImportFrom) and node.module == "chapters._helpers":
                 for alias in node.names:
                     chapter_imports.add(alias.name)
@@ -1324,20 +1315,13 @@ def test_wave31d_zero_dead_exports_in_components_and_chapter_helpers():
     assert not unused_helper_exports, f"Unused chapters._helpers.__all__ exports: {sorted(unused_helper_exports)}"
 
 
-@_requires_manim
-def test_wave31d_cine_fg_motion_lifecycle_and_safe_default_motion():
-    """Wave 31D: fg_motion updaters execute across frames before cleanup in all 5 cine modes + safe auto-motion."""
-    from manim import Circle, Line, Rectangle
-
-    from components.arabic import ar_title
-    from components.shot_helpers import _discover_default_fg_motion_targets, cine
+def _make_stepping_plate_scene(plate, *, animate_mode: bool = True):
+    from manim import Circle
 
     class _SteppingPlateScene:
-        def __init__(self, plate, *, animate_mode: bool = True):
-            from types import SimpleNamespace
-
+        def __init__(self):
             self.animate_mode = animate_mode
-            self.camera = SimpleNamespace(background_color=None)
+            self.camera = types.SimpleNamespace(background_color=None)
             self._logo_mob = Circle(radius=0.1)
             self._logo_mob._is_brand_logo = True
             self.mobjects = [plate]
@@ -1389,10 +1373,18 @@ def test_wave31d_cine_fg_motion_lifecycle_and_safe_default_motion():
         def wait_remaining(self, _shot_id, min_pad=0.0):
             self._step_updaters(dt=0.05, steps=2)
 
-    # 1. Explicit fg_motion executes across frames during play/hold and clears cleanly in all 5 modes
+    return _SteppingPlateScene()
+
+
+@_requires_manim
+def test_cine_explicit_fg_motion_lifecycle_all_modes():
+    """Verify explicit fg_motion updaters execute across frames before cleanup in all 5 cine modes."""
+    from manim import Circle, Rectangle
+    from components.shot_helpers import cine
+
     for mode in ("show", "cued", "graph", "linear", "custom"):
         plate = Rectangle(width=14.22, height=8.0)
-        sc = _SteppingPlateScene(plate, animate_mode=True)
+        sc = _make_stepping_plate_scene(plate, animate_mode=True)
         orb = Circle(radius=0.45)
         y0 = float(orb.get_center()[1])
         if mode == "show":
@@ -1413,7 +1405,14 @@ def test_wave31d_cine_fg_motion_lifecycle_and_safe_default_motion():
         assert len(orb.updaters) == 0, f"Mode {mode!r} leaked updaters after completion"
         assert not getattr(sc, "_fg_motion_entries", [])
 
-    # 2. Safe automatic default non-text motion discovery skips text, plates, logos, and thin dividers
+
+@_requires_manim
+def test_cine_safe_default_motion_discovery_and_override():
+    """Verify safe auto-motion discovery skips text/plates/logos/dividers, runs by default, and respects overrides."""
+    from manim import Circle, Line, Rectangle
+    from components.arabic import ar_title
+    from components.shot_helpers import _discover_default_fg_motion_targets, cine
+
     plate = Rectangle(width=14.22, height=8.0)
     logo = Circle(radius=0.35)
     logo._is_brand_logo = True
@@ -1421,58 +1420,39 @@ def test_wave31d_cine_fg_motion_lifecycle_and_safe_default_motion():
     divider = Line([-4.0, 0.0, 0.0], [4.0, 0.0, 0.0])
     hero_orb = Circle(radius=0.55)
     targets = _discover_default_fg_motion_targets(
-        _SteppingPlateScene(plate), [plate, logo, txt, divider, hero_orb], plate_mob=plate
+        _make_stepping_plate_scene(plate), [plate, logo, txt, divider, hero_orb], plate_mob=plate
     )
     assert targets == [hero_orb]
 
-    # Automatic default motion runs when fg_motion is None in animate_mode=True and cleans up after hold
-    sc_auto = _SteppingPlateScene(plate, animate_mode=True)
+    sc_auto = _make_stepping_plate_scene(plate, animate_mode=True)
     orb_auto = Circle(radius=0.50)
     y_auto0 = float(orb_auto.get_center()[1])
     cine(sc_auto, plate, None, [(orb_auto, "pop")], mode="linear", hold=0.4, fg_motion=None)
-    assert sc_auto.updater_ticks > 0
-    assert float(orb_auto.get_center()[1]) != y_auto0
-    assert len(orb_auto.updaters) == 0
+    assert sc_auto.updater_ticks > 0 and float(orb_auto.get_center()[1]) != y_auto0 and len(orb_auto.updaters) == 0
 
-    # Explicit fg_motion overrides default with zero duplicate updaters
-    sc_override = _SteppingPlateScene(plate, animate_mode=True)
+    sc_override = _make_stepping_plate_scene(plate, animate_mode=True)
     orb_ov = Circle(radius=0.50)
     peak_updaters = {"count": 0}
-    orig_play = sc_override.play
-    orig_wait = sc_override.wait
-
-    def _track_play(*anims, **kw):
-        peak_updaters["count"] = max(peak_updaters["count"], len(orb_ov.updaters))
-        orig_play(*anims, **kw)
-
-    def _track_wait(dur=0.1):
-        peak_updaters["count"] = max(peak_updaters["count"], len(orb_ov.updaters))
-        orig_wait(dur)
-
-    sc_override.play = _track_play
-    sc_override.wait = _track_wait
+    orig_play, orig_wait = sc_override.play, sc_override.wait
+    sc_override.play = lambda *a, **kw: (peak_updaters.__setitem__("count", max(peak_updaters["count"], len(orb_ov.updaters))), orig_play(*a, **kw))
+    sc_override.wait = lambda dur=0.1: (peak_updaters.__setitem__("count", max(peak_updaters["count"], len(orb_ov.updaters))), orig_wait(dur))
     cine(sc_override, plate, None, [(orb_ov, "pop")], mode="linear", hold=0.4, fg_motion=[("float", orb_ov)])
-    assert peak_updaters["count"] == 1
-    assert len(orb_ov.updaters) == 0
+    assert peak_updaters["count"] == 1 and len(orb_ov.updaters) == 0
 
-    # animate_mode=False attaches zero updaters
-    sc_static = _SteppingPlateScene(plate, animate_mode=False)
+    sc_static = _make_stepping_plate_scene(plate, animate_mode=False)
     orb_static = Circle(radius=0.50)
     cine(sc_static, plate, None, [(orb_static, "pop")], mode="linear", hold=0.4, fg_motion=None)
-    assert sc_static.updater_ticks == 0
-    assert len(orb_static.updaters) == 0
+    assert sc_static.updater_ticks == 0 and len(orb_static.updaters) == 0
 
 
 @_requires_manim
-def test_wave31d_kinetic_rtl_header_reveals_and_word_timestamps(monkeypatch):
-    """Wave 31D: RTLGrid.header_zone preserves .source_text; reveal_text dispatches write_rtl vs pop_in & forwards word_timestamps."""
+def test_rtl_header_zone_and_reveal_text_dispatch(monkeypatch):
+    """Verify RTLGrid.header_zone preserves .source_text and reveal_text dispatches write_rtl vs pop_in."""
     from manim import Circle, Line, Rectangle, VGroup
-
-    from components import shot_helpers as sh_mod
+    from components import layout as layout_mod
     from components.arabic import ar_title
     from components.layout import RTLGrid, accent_rail, reveal_text, rtl_row
 
-    # 1. RTLGrid.header_zone preserves .source_text and tags text vs accent children
     grid = RTLGrid()
     hdr = grid.header_zone("التحول الرقمي", subtitle="خطة وطنية", kicker="الفصل الأول")
     assert "التحول الرقمي" in getattr(hdr, "source_text", "")
@@ -1481,7 +1461,6 @@ def test_wave31d_kinetic_rtl_header_reveals_and_word_timestamps(monkeypatch):
     assert getattr(hdr.subtitle_mob, "_is_header_text", False) is True
     assert getattr(hdr.kicker_mob, "_is_header_text", False) is True
 
-    # 2. reveal_text dispatches write_rtl for text parts and pop_in for non-text accents across header shapes
     events: list[tuple[str, object]] = []
 
     def _fake_write_rtl(mob, run_time=0.9, word_timestamps=None, total_duration=None, **_kw):
@@ -1492,8 +1471,6 @@ def test_wave31d_kinetic_rtl_header_reveals_and_word_timestamps(monkeypatch):
         events.append(("pop_in", None))
         return ("POP", mob, run_time)
 
-    from components import layout as layout_mod
-
     monkeypatch.setattr(layout_mod, "write_rtl", _fake_write_rtl)
     monkeypatch.setattr(layout_mod, "pop_in", _fake_pop_in)
     monkeypatch.setattr("components.arabic.write_rtl", _fake_write_rtl)
@@ -1501,28 +1478,16 @@ def test_wave31d_kinetic_rtl_header_reveals_and_word_timestamps(monkeypatch):
 
     class _RecScene:
         animate_mode = True
-
-        def __init__(self):
-            self.played = []
-
-        def add(self, *_m):
-            pass
-
-        def play(self, *anims, **_kw):
-            self.played.append(anims)
+        def __init__(self): self.played = []
+        def add(self, *_m): pass
+        def play(self, *anims, **_kw): self.played.append(anims)
 
     plate = Rectangle(width=14.22, height=8.0)
-
-    # 1-part Arabic header with explicit word_timestamps
-    events.clear()
     sc1 = _RecScene()
-    single_hdr = ar_title("عنوان مفرد", size=46, max_width=8.0)
     ts_sample = [(0.0, 0.35), (0.35, 0.75)]
-    reveal_text(sc1, single_hdr, run_time=0.8, plate_mob=plate, word_timestamps=ts_sample)
-    assert events == [("write_rtl", ts_sample)]
-    assert len(sc1.played) == 1 and len(sc1.played[0]) >= 2  # text anim + Ken Burns plate drift
+    reveal_text(sc1, ar_title("عنوان مفرد", size=46, max_width=8.0), run_time=0.8, plate_mob=plate, word_timestamps=ts_sample)
+    assert events == [("write_rtl", ts_sample)] and len(sc1.played) == 1 and len(sc1.played[0]) >= 2
 
-    # 2-part horizontal header (accent rail + Arabic text)
     events.clear()
     sc2 = _RecScene()
     accent_hdr = rtl_row(accent_rail(0.65, C.GOLD), ar_title("عنوان بفاصل", size=44, max_width=7.5), buff=0.22)
@@ -1530,60 +1495,38 @@ def test_wave31d_kinetic_rtl_header_reveals_and_word_timestamps(monkeypatch):
     kinds = [k for k, _ in events]
     assert "write_rtl" in kinds and "pop_in" in kinds
 
-    # Pure non-text VGroup falls back cleanly to pop_in
     events.clear()
-    sc3 = _RecScene()
-    non_text = VGroup(Circle(radius=0.3), Line([-1, 0, 0], [1, 0, 0]))
-    reveal_text(sc3, non_text, run_time=0.5, plate_mob=plate)
+    reveal_text(_RecScene(), VGroup(Circle(radius=0.3), Line([-1, 0, 0], [1, 0, 0])), run_time=0.5, plate_mob=plate)
     assert events == [("pop_in", None)]
 
-    # 3. _cine_show, _cine_graph, and _cine_linear forward word_timestamps into reveal_text
+
+@_requires_manim
+def test_cine_modes_forward_word_timestamps_to_reveal_text(monkeypatch):
+    """Verify cine show, graph, and linear modes forward resolved word_timestamps into reveal_text."""
+    from manim import Circle, Rectangle
+    from components import shot_helpers as sh_mod
+    from components.arabic import ar_title
+
     captured_ts = []
-
-    def _spy_reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
-        captured_ts.append((run_time, word_timestamps))
-
-    monkeypatch.setattr(sh_mod, "reveal_text", _spy_reveal_text)
+    monkeypatch.setattr(sh_mod, "reveal_text", lambda _sc, _m, run_time=0.9, plate_mob=None, word_timestamps=None: captured_ts.append((run_time, word_timestamps)))
+    monkeypatch.setattr(sh_mod, "cue_word_timestamps", lambda *_a, **_kw: [("التحول", 0.0, 0.3), ("الرقمي", 0.3, 0.7)])
 
     class _CueScene:
         animate_mode = True
-
         def __init__(self):
-            from types import SimpleNamespace
-
-            self.camera = SimpleNamespace(background_color=None)
+            self.camera = types.SimpleNamespace(background_color=None)
             self._logo_mob = Circle(radius=0.1)
             self._logo_mob._is_brand_logo = True
             self.mobjects = []
-
-        def bring_to_front(self, *_m):
-            pass
-
-        def add(self, *_m):
-            pass
-
-        def remove(self, *_m):
-            pass
-
-        def play(self, *_a, **_kw):
-            pass
-
-        def wait(self, *_a, **_kw):
-            pass
-
-        def wait_to(self, *_a, **_kw):
-            pass
-
-        def wait_remaining(self, *_a, **_kw):
-            pass
-
-        def cue_time(self, cue):
-            return 0.2 if cue == "h1" else 1.1
-
-        def word_timestamps_in(self, _s, _e):
-            return [("التحول", 0.2, 0.5), ("الرقمي", 0.5, 0.9)]
-
-    monkeypatch.setattr(sh_mod, "cue_word_timestamps", lambda *_a, **_kw: [("التحول", 0.0, 0.3), ("الرقمي", 0.3, 0.7)])
+        def bring_to_front(self, *_m): pass
+        def add(self, *_m): pass
+        def remove(self, *_m): pass
+        def play(self, *_a, **_kw): pass
+        def wait(self, *_a, **_kw): pass
+        def wait_to(self, *_a, **_kw): pass
+        def wait_remaining(self, *_a, **_kw): pass
+        def cue_time(self, cue): return 0.2 if cue == "h1" else 1.1
+        def word_timestamps_in(self, _s, _e): return [("التحول", 0.2, 0.5), ("الرقمي", 0.5, 0.9)]
 
     for mode in ("show", "graph", "linear"):
         captured_ts.clear()
@@ -1601,12 +1544,11 @@ def test_wave31d_kinetic_rtl_header_reveals_and_word_timestamps(monkeypatch):
         assert captured_ts[0][1] is not None and len(captured_ts[0][1]) == 2
 
 
+@_requires_manim
 def test_ziggurat_logo_satellite_orbits_continuously():
     """The emerald satellite circle in the persistent Ziggurat logo orbits smoothly and continuously
     along the tilted elliptical ring, occluding behind the Ziggurat on the rear arc, and is never
     stripped by clear_fg_motion()."""
-    if not _HAS_MANIM:
-        pytest.skip("manim required")
     import numpy as np
     from components.layout import ensure_logo, header
     from components.shot_helpers import clear_fg_motion
@@ -1658,6 +1600,79 @@ def test_ziggurat_logo_satellite_orbits_continuously():
         ensure_logo(sc)
         clear_fg_motion(sc, logo)
         assert len(logo.updaters) >= 1
+
+
+@_requires_manim
+def test_ar_paragraph_cached_width_renders_at_most_once_per_final_line(monkeypatch):
+    """Verify ar_paragraph wraps using cached width measurement without per-word Pango/Cairo probes."""
+    from components import arabic
+
+    calls: list[str] = []
+    orig_single = arabic._ar_single_line
+
+    def _spy_single(text, *args, **kwargs):
+        calls.append(text)
+        return orig_single(text, *args, **kwargs)
+
+    monkeypatch.setattr(arabic, "_ar_single_line", _spy_single)
+    arabic._measure_arabic_line_width.cache_clear()
+
+    long_ar = (
+        "تواجه المعاملات الرقمية في العراق ثلاثة عوائق عملية مترابطة تبدأ بالتحقق الورقي "
+        "وتمر بغياب بوابات الدفع الدولية وتنتهي بانعدام آلية فض النزاعات."
+    )
+    mob = arabic.ar_paragraph(long_ar, max_width=8.5, size=38, max_lines=6)
+    final_lines = [ln for ln in mob.source_text.splitlines() if ln.strip()]
+    assert len(final_lines) >= 2
+    assert len(calls) <= len(final_lines), (
+        f"Expected <= {len(final_lines)} Pango renders (1 per final line), got {len(calls)}: {calls}"
+    )
+    assert mob.width <= 8.5 + 1e-3
+
+
+@pytest.mark.requires_manim
+@pytest.mark.requires_numpy
+def test_logo_sha256_cache_and_plate_cache_version_quality_determinism(tmp_path: Path, monkeypatch, pil_image):
+    """Verify SHA-256 content-hashed logo cache and PLATE_CACHE_VER / quality in plate cache keys."""
+    import hashlib
+    from components import layout, plates
+
+    # 1. Logo PNG cache key is SHA-256(svg_bytes + size), not mtime-based
+    svg_a = tmp_path / "logo.svg"
+    svg_a.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#fff"/></svg>', encoding="utf-8")
+    cache_dir = tmp_path / "logo_cache"
+    monkeypatch.setattr(layout, "LOGO_SVG", svg_a)
+    monkeypatch.setattr(layout, "LOGO_CACHE_DIR", cache_dir)
+    monkeypatch.setattr(layout, "LOGO_BUNDLED_PNG", tmp_path / "missing_bundled.png")
+
+    def _fake_rast(_src, dst, size=600):
+        pil_image.new("RGBA", (32, 32), (240, 180, 41, 255)).save(dst)
+        return True
+
+    monkeypatch.setattr(layout, "_rasterize_svg_to_png", _fake_rast)
+    png1 = layout._rasterize_logo_png()
+    digest1 = hashlib.sha256(svg_a.read_bytes() + f"|{layout._LOGO_RENDER_SIZE}".encode()).hexdigest()[:16]
+    assert png1 is not None and digest1 in png1.name
+
+    # Mutating SVG bytes invalidates the cache deterministically even with identical mtime
+    svg_a.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="12" fill="#0f0"/></svg>', encoding="utf-8")
+    png2 = layout._rasterize_logo_png()
+    assert png2 is not None and png2 != png1
+
+    # 2. Plate cache keys include PLATE_CACHE_VER (realmedia) and quality (plates)
+    rm_src = (Path(__file__).resolve().parents[1] / "components" / "realmedia.py").read_text(encoding="utf-8")
+    assert "PLATE_CACHE_VER" in rm_src
+    pl_src = (Path(__file__).resolve().parents[1] / "components" / "plates.py").read_text(encoding="utf-8")
+    assert "quality=quality" in pl_src
+    src_plate = tmp_path / "assets" / "ch01" / "demo.jpg"
+    src_plate.parent.mkdir(parents=True, exist_ok=True)
+    pil_image.new("RGB", (640, 360), (20, 40, 80)).save(src_plate)
+    engine = plates.ChapterPlateEngine("ch01", cache_subdir="plate_cache", real_root=tmp_path / "assets", offline=True)
+    p_hi = engine.render_plate_to_cache("demo.jpg", quality=92, target_size=(320, 180))
+    p_lo = engine.render_plate_to_cache("demo.jpg", quality=75, target_size=(320, 180))
+    assert p_hi != p_lo and p_hi.is_file() and p_lo.is_file()
+    assert plates.PLATE_CACHE_VER
+
 
 
 

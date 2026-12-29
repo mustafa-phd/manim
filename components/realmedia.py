@@ -28,6 +28,7 @@ except ImportError:  # pragma: no cover - optional in bare headless environments
 from components.icons import validate_and_sanitize_svg_strict
 from components.plates import (
     INDIGO_RGB as INDIGO,
+    PLATE_CACHE_VER,
     _is_valid_cached_file,
     _remote_photo_fetch_enabled,
     assemble_rgba as _assemble,
@@ -520,7 +521,7 @@ def _try_browser_svg_rasterizers(sanitized_markup: str, out_png: Path, size: int
         from playwright.sync_api import sync_playwright
         timeout_ms = int(timeout * 1000)
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True, args=list(_CHROMIUM_NETWORK_ISOLATION_ARGS))
+            browser = p.chromium.launch(headless=True, args=list(CHROMIUM_SVG_ISOLATION_ARGS))
             try:
                 context = browser.new_context(
                     viewport={"width": size, "height": size}, java_script_enabled=False, offline=True,
@@ -546,8 +547,8 @@ def _try_browser_svg_rasterizers(sanitized_markup: str, out_png: Path, size: int
             tmp_html_path = Path(tmp_html.name).resolve()
         res = subprocess.run(
             [
-                chrome_bin, "--headless", *_CHROMIUM_NETWORK_ISOLATION_ARGS,
-                "--disable-javascript", "--default-background-color=00000000",
+                chrome_bin, "--headless", *CHROMIUM_SVG_ISOLATION_ARGS,
+                "--default-background-color=00000000",
                 f"--window-size={size},{size}", f"--screenshot={out_png}", tmp_html_path.as_uri(),
             ],
             capture_output=True, check=False, timeout=timeout,
@@ -654,7 +655,7 @@ def render_bg_plate(
     norm_name = str(name).strip().replace("\\", "/")
     key = _cache_key(
         f"bg4k_{Path(name).stem}",
-        (w, h, norm_name, darken, tint, tuple(scrims)),
+        (PLATE_CACHE_VER, w, h, norm_name, darken, tint, tuple(scrims)),
         source_path=src_path,
     ) + ".jpg"
     out = _graded_path(key)
@@ -683,7 +684,7 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
     norm_name = str(name).strip().replace("\\", "/")
     key = _cache_key(
         f"card_{Path(name).stem}",
-        (norm_name, 1100, ratio, radius, darken, tint, tuple(rim), tilt),
+        (PLATE_CACHE_VER, norm_name, 1100, ratio, radius, darken, tint, tuple(rim), tilt),
         source_path=src_path,
     ) + ".png"
     out = _graded_path(key)
@@ -701,7 +702,7 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
 
 def render_glow_plate(color=(240, 180, 41), alpha=110, size=900, blur=40):
     """Headless vectorized radial light pool generator; returns cached file Path."""
-    key = _cache_key("glow", (tuple(color), alpha, size, blur)) + ".png"
+    key = _cache_key("glow", (PLATE_CACHE_VER, tuple(color), alpha, size, blur)) + ".png"
     out = _graded_path(key)
     if not _is_valid_cached_file(out):
         img = make_radial_glow_image(color=color, alpha=alpha, size=size, blur=blur)
@@ -730,7 +731,7 @@ def split(
     w, h = _resolve_plate_resolution(target_size)
     key = _cache_key(
         f"split4k_{Path(right_name).stem}_{Path(left_name).stem}",
-        (w, h, str(right_name), str(left_name), darken, tint, seam, blur, half),
+        (PLATE_CACHE_VER, w, h, str(right_name), str(left_name), darken, tint, seam, blur, half),
         source_path=(r_src, l_src),
     ) + ".jpg"
     out = _graded_path(key)

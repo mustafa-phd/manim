@@ -2,7 +2,7 @@
 """Zero-dependency Python 3 stdlib tool for the Shuhra editorial source catalog.
 
 Commands:
-  migrate            Import legacy plan/مصادر.md + video/verification-round36.md into plan/sources.json
+  migrate            Import legacy plan/مصادر.md + episode verification log into plan/sources.json
   generate-markdown  Deterministically render plan/مصادر.md from plan/sources.json
   export-youtube     Export verified citations only as YouTube-ready Arabic lines
   lint               Validate schema, normalization, uniqueness, markdown sync, and log coverage
@@ -34,15 +34,54 @@ except ImportError:  # pragma: no cover - standalone stdlib fallback
         slug = str(episode or DEFAULT_EPISODE_SLUG).strip()
         return pathlib.Path(repo_root) / "videos" / slug
 
+def load_episode_verification_config(
+    episode: str | pathlib.Path | None = None,
+    *,
+    repo_root: pathlib.Path = REPO_ROOT,
+) -> dict[str, Any]:
+    """Load episode-scoped verification settings from videos/<episode>/episode.json."""
+    ep_dir = resolve_episode_dir(episode, repo_root=repo_root)
+    ep_json = ep_dir / "episode.json"
+    if not ep_json.is_file():
+        return {}
+    try:
+        data = json.loads(ep_json.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    ver = data.get("verification") if isinstance(data, dict) else None
+    return ver if isinstance(ver, dict) else {}
+
+
+def load_episode_sources_config(
+    episode: str | pathlib.Path | None = None,
+    *,
+    repo_root: pathlib.Path = REPO_ROOT,
+) -> dict[str, Any]:
+    """Load episode-scoped editorial source tables from videos/<episode>/sources_config.json."""
+    ep_dir = resolve_episode_dir(episode, repo_root=repo_root)
+    cfg_path = ep_dir / "sources_config.json"
+    if not cfg_path.is_file():
+        return {}
+    try:
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 DEFAULT_EPISODE_DIR = resolve_episode_dir(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT)
+_DEFAULT_VERIFICATION_CFG: dict[str, Any] = load_episode_verification_config(
+    DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT
+)
+_DEFAULT_LOG_FILENAME = str(_DEFAULT_VERIFICATION_CFG.get("log_filename") or "verification.md")
 DEFAULT_SCHEMA = PLAN_DIR / "sources.schema.json"
 DEFAULT_CATALOG = PLAN_DIR / "sources.json"
 DEFAULT_MARKDOWN = PLAN_DIR / "مصادر.md"
-DEFAULT_LOG = DEFAULT_EPISODE_DIR / "verification-round36.md"
+DEFAULT_LOG = DEFAULT_EPISODE_DIR / _DEFAULT_LOG_FILENAME
 DEFAULT_METADATA = DEFAULT_EPISODE_DIR / "metadata_seo.md"
 DEFAULT_AR_SRT = DEFAULT_EPISODE_DIR / "captions" / "captions.ar.srt"
 DEFAULT_LOCALIZATION_MANIFEST = DEFAULT_EPISODE_DIR / "localization_manifest.json"
-CANONICAL_VERIFICATION_LOG_REL = f"videos/{DEFAULT_EPISODE_SLUG}/verification-round36.md"
+CANONICAL_VERIFICATION_LOG_REL = f"videos/{DEFAULT_EPISODE_SLUG}/{_DEFAULT_LOG_FILENAME}"
 VERIFIED_SOURCES_SECTION_RE = re.compile(
     r"### المصادر الموثّقة(?:\s*\([^)\n]+\))?(.*?)(?=\n---\n|\n## |\Z)",
     re.S,
@@ -51,15 +90,17 @@ VERIFIED_SOURCES_SECTION_RE = re.compile(
 CATALOG_UPDATED_AT = "2026-12-26"
 DEFAULT_SCHEMA_CHECK_TIMEOUT = 60
 
-UNRESOLVED_ITEM_NUMBERS: frozenset[int] = frozenset({141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 278})
-UNRESOLVED_CATEGORY_B_NUMBERS: frozenset[int] = frozenset({141, 142, 143, 144, 146, 147, 148, 149, 150, 278})
+UNRESOLVED_ITEM_NUMBERS: frozenset[int] = frozenset(
+    int(n) for n in _DEFAULT_VERIFICATION_CFG.get("unresolved_item_numbers", ())
+)
+UNRESOLVED_CATEGORY_B_NUMBERS: frozenset[int] = frozenset(
+    int(n) for n in _DEFAULT_VERIFICATION_CFG.get("unresolved_category_b_numbers", ())
+)
+SINGLE_SOURCE_PENDING_NUMBERS: frozenset[int] = frozenset(
+    int(n) for n in _DEFAULT_VERIFICATION_CFG.get("single_source_pending_numbers", ())
+)
 UNRESOLVED_VERIFICATION_REFS: frozenset[str] = frozenset(
-    ref
-    for n in UNRESOLVED_CATEGORY_B_NUMBERS
-    for ref in (
-        f"{CANONICAL_VERIFICATION_LOG_REL}#item-{n}",
-        f"video/verification-round36.md#item-{n}",
-    )
+    f"{CANONICAL_VERIFICATION_LOG_REL}#item-{n}" for n in UNRESOLVED_CATEGORY_B_NUMBERS
 )
 
 # Strict QA/audit-log leak patterns forbidden in viewer-facing copy (export-youtube, مصادر.md, metadata_seo.md)
@@ -73,13 +114,14 @@ QA_LEAK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 # Category B unverified claim assertions forbidden as verified facts in metadata_seo.md
-METADATA_FORBIDDEN_CAT_B_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("item-142 (603 services on 24 May 2025)", re.compile(r"603\s+خدمة|24\s+أيار\s+2025|552/455")),
-    ("item-143 (3-month law promise as fact)", re.compile(r"وعد\s+(?:الوزير\s+)?ب(?:إعداد\s+)?مسودة\s+قانون\s+(?:الوزارة\s+)?خلال\s+(?:ثلاثة|3)\s+أشهر")),
-    ("item-146 (published text of Decision 590)", re.compile(r"نص\s+قرار\s+مجلس\s+الوزراء\s+590|نقل\s+الشركة\s+العامة\s+لنظم\s+المعلومات\s+بملاكاتها\s+دون\s+أصولها")),
-    ("item-147 (133-page feasibility study)", re.compile(r"133\s+صفحة")),
-    ("item-148 (4,000 staff / case 261 as fact)", re.compile(r"4[،,]?000\s+موظف\s+وباحث|قضية\s+261/اتحادية/2026")),
-    ("item-149 (verified full text of Gazette 4818)", re.compile(r"تثبت\s+.*العدد\s+4818")),
+_RAW_FORBIDDEN_CAT_B_PATTERNS = (
+    load_episode_sources_config(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT).get("metadata_forbidden_cat_b_patterns")
+    or _DEFAULT_VERIFICATION_CFG.get("metadata_forbidden_cat_b_patterns")
+    or ()
+)
+METADATA_FORBIDDEN_CAT_B_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    (str(label), re.compile(str(pattern)))
+    for label, pattern in _RAW_FORBIDDEN_CAT_B_PATTERNS
 )
 
 
@@ -291,23 +333,6 @@ def is_unresolved_ref(ref: str | None) -> bool:
         return False
     return ref.strip() in UNRESOLVED_VERIFICATION_REFS
 
-
-
-def load_episode_sources_config(
-    episode: str | pathlib.Path | None = None,
-    *,
-    repo_root: pathlib.Path = REPO_ROOT,
-) -> dict[str, Any]:
-    """Load episode-scoped editorial source tables from videos/<episode>/sources_config.json."""
-    ep_dir = resolve_episode_dir(episode, repo_root=repo_root)
-    cfg_path = ep_dir / "sources_config.json"
-    if not cfg_path.is_file():
-        return {}
-    try:
-        data = json.loads(cfg_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    return data if isinstance(data, dict) else {}
 
 
 _EP_SOURCES_CFG: dict[str, Any] = load_episode_sources_config(DEFAULT_EPISODE_SLUG)
@@ -557,6 +582,8 @@ def parse_verification_log(
     log_path: pathlib.Path,
     *,
     verification_log_rel: str | None = None,
+    unresolved_cat_b_numbers: frozenset[int] | set[int] | None = None,
+    single_source_pending_numbers: frozenset[int] | set[int] | None = None,
 ) -> tuple[dict[int, dict[str, Any]], dict[str, list[dict[str, Any]]]]:
     """Parse numbered items and build a domain -> list of citation dicts index."""
     log_rel = verification_log_rel or _verification_log_ref(log_path)
@@ -565,7 +592,16 @@ def parse_verification_log(
     items: dict[int, dict[str, Any]] = {}
     domain_citations: dict[str, list[dict[str, Any]]] = {}
 
-    unresolved_item_nums = {141, 142, 143, 144, 146, 147, 148, 149, 150}
+    pending_nums = (
+        SINGLE_SOURCE_PENDING_NUMBERS
+        if single_source_pending_numbers is None
+        else frozenset(int(n) for n in single_source_pending_numbers)
+    )
+    unresolved_item_nums = (
+        (UNRESOLVED_CATEGORY_B_NUMBERS - pending_nums)
+        if unresolved_cat_b_numbers is None
+        else (frozenset(int(n) for n in unresolved_cat_b_numbers) - pending_nums)
+    )
 
     for m in item_pattern.finditer(text):
         num = int(m.group(1))
@@ -584,7 +620,7 @@ def parse_verification_log(
 
         if num in unresolved_item_nums:
             cit_status = "unresolved_category_b"
-        elif num == 278:
+        elif num in pending_nums:
             cit_status = "single_source_pending"
         else:
             cit_status = "verified"
@@ -765,7 +801,7 @@ def build_catalog(
         else:
             inst_name = f"{dom} ({BEAT_LABELS_AR[beat]})"
 
-        # Collect matching citations from verification-round36.md (exact host or subdomain when not a separate record)
+        # Collect matching citations from the episode verification log (exact host or subdomain when not a separate record)
         cits: list[dict[str, Any]] = []
         seen_cit_keys: set[tuple[str, str]] = set()
         for host, host_cits in domain_citations.items():
@@ -1049,8 +1085,12 @@ def scan_log_domains(log_path: pathlib.Path) -> set[str]:
 
 
 def cmd_migrate(args: argparse.Namespace) -> int:
+    ep_slug = getattr(args, "episode", None) or DEFAULT_EPISODE_SLUG
+    ep_dir = resolve_episode_dir(ep_slug, repo_root=REPO_ROOT)
+    ep_ver_cfg = load_episode_verification_config(ep_slug, repo_root=REPO_ROOT)
+    log_name = str(ep_ver_cfg.get("log_filename") or "verification.md")
     source_md = pathlib.Path(args.input_md)
-    log_path = pathlib.Path(args.log)
+    log_path = pathlib.Path(args.log) if args.log else (ep_dir / log_name)
     out_json = pathlib.Path(args.output)
 
     md_text = source_md.read_text(encoding="utf-8")
@@ -1843,7 +1883,12 @@ def cmd_lint(args: argparse.Namespace) -> int:
         errors.append(f"Markdown file not found: {md_path}")
 
     # 4. Validate metadata_seo.md verified sources (deep URLs, zero QA leaks, zero Category B facts)
-    meta_path = pathlib.Path(args.metadata) if getattr(args, "metadata", None) else DEFAULT_METADATA
+    ep_slug = getattr(args, "episode", None) or DEFAULT_EPISODE_SLUG
+    ep_dir = resolve_episode_dir(ep_slug, repo_root=REPO_ROOT)
+    ep_meta = ep_dir / "metadata_seo.md"
+    ep_ar_srt = ep_dir / "captions" / "captions.ar.srt"
+    ep_loc_manifest = ep_dir / "localization_manifest.json"
+    meta_path = pathlib.Path(args.metadata) if getattr(args, "metadata", None) else ep_meta
     if meta_path.exists():
         meta_text = meta_path.read_text(encoding="utf-8")
         m_leaks = find_export_audit_leaks(meta_text)
@@ -1900,11 +1945,11 @@ def cmd_lint(args: argparse.Namespace) -> int:
         # 4b. Validate chapter-timestamp sync with canonical chapters, SRT timeline, and localization manifest
         srt_arg = getattr(args, "srt", None)
         manifest_arg = getattr(args, "manifest", None)
-        srt_path = pathlib.Path(srt_arg) if srt_arg else (DEFAULT_AR_SRT if DEFAULT_AR_SRT.exists() else None)
+        srt_path = pathlib.Path(srt_arg) if srt_arg else (ep_ar_srt if ep_ar_srt.exists() else None)
         manifest_path = (
             pathlib.Path(manifest_arg)
             if manifest_arg
-            else (DEFAULT_LOCALIZATION_MANIFEST if DEFAULT_LOCALIZATION_MANIFEST.exists() else None)
+            else (ep_loc_manifest if ep_loc_manifest.exists() else None)
         )
         errors.extend(
             validate_chapter_sync(
@@ -1949,8 +1994,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_mig = sub.add_parser("migrate", help="One-time migration from legacy مصادر.md and verification log")
+    p_mig.add_argument("--episode", default=DEFAULT_EPISODE_SLUG, help="Episode slug under videos/<slug>")
     p_mig.add_argument("--input-md", default=str(DEFAULT_MARKDOWN), help="Path to legacy مصادر.md")
-    p_mig.add_argument("--log", default=str(DEFAULT_LOG), help="Path to verification-round36.md")
+    p_mig.add_argument("--log", default=None, help="Path to episode verification log (defaults to episode.json verification.log_filename)")
     p_mig.add_argument("--output", default=str(DEFAULT_CATALOG), help="Output path for sources.json")
     p_mig.set_defaults(func=cmd_migrate)
 
@@ -1988,10 +2034,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_ch.set_defaults(func=cmd_sync_chapters)
 
     p_lint = sub.add_parser("lint", help="Validate schema, normalization, sync, chapter timeline, and optional verification log")
+    p_lint.add_argument("--episode", default=DEFAULT_EPISODE_SLUG, help="Episode slug under videos/<slug>")
     p_lint.add_argument("--schema", default=str(DEFAULT_SCHEMA), help="Path to sources.schema.json")
     p_lint.add_argument("--catalog", default=str(DEFAULT_CATALOG), help="Path to sources.json")
     p_lint.add_argument("--markdown", default=str(DEFAULT_MARKDOWN), help="Path to مصادر.md")
-    p_lint.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to videos/<episode>/metadata_seo.md")
+    p_lint.add_argument("--metadata", default=None, help="Path to videos/<episode>/metadata_seo.md")
     p_lint.add_argument("--srt", default=None, help="Optional SRT path for chapter-vs-caption timeline check")
     p_lint.add_argument("--manifest", default=None, help="Optional localization_manifest.json path for 1:1 chapter sync check")
     p_lint.add_argument("--log", default=None, help="Optional verification log to scan for missed domains")
