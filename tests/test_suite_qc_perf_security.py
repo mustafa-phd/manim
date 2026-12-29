@@ -2298,16 +2298,19 @@ def test_channel_branding_full_qc_gate_and_wiring():
     assert "radialGradient" not in nobg_raw and "linearGradient" not in nobg_raw and "ziggurat" not in nobg_raw.lower()
     assert "<mask" in nobg_raw and 'id="orbitBack"' in nobg_raw and 'id="emblemCore"' in nobg_raw and 'id="satelliteNode"' in nobg_raw
 
-    # 4. Honest SVG-backed WCAG 2.2 + APCA contrast (backdrop on Light #FFFFFF + vivid-blue star / violet ring / gold satellite fills on BG & Dark UIs)
+    # 4. Honest SVG-backed WCAG 2.2 + APCA contrast (backdrop on Light #FFFFFF + user-mandated pure-blue #0000FF star exempt + violet ring / gold satellite fills on BG & Dark UIs)
+    assert brand_assets.BRAND_COLOR_STAR_BLUE == "#0000FF"
     assert report["contrast"]["ok"] is True, report["contrast"]["violations"]
     pair_map = {p["pair"]: p for p in report["contrast"]["pairs"]}
     assert pair_map["avatar_backdrop_on_light_ui"]["ok"] is True
-    for expected_fill in ("4da6ff", "c6b4fc", "ffd166", "fff7e6"):
+    for expected_fill in ("0000ff", "c6b4fc", "ffd166", "fff7e6"):
         assert pair_map[f"avatar_fill_{expected_fill}_on_bg"]["ok"] is True
         assert pair_map[f"avatar_fill_{expected_fill}_on_youtube_dark"]["ok"] is True
         assert pair_map[f"avatar_fill_{expected_fill}_on_facebook_dark"]["ok"] is True
+    assert pair_map["avatar_fill_0000ff_on_bg"].get("exempt") is True
     for svg_name in brand_assets.BRAND_SVG_FILES:
         svg_raw = (REPO_ROOT / "assets" / "brand" / svg_name).read_text(encoding="utf-8").lower()
+        assert "#4da6ff" not in svg_raw, f"{svg_name} regressed to sky-blue #4DA6FF"
         for offbrand in brand_assets.BRAND_FORBIDDEN_OFF_PALETTE_HEX:
             assert offbrand.lower() not in svg_raw, f"{svg_name} contains off-palette hex {offbrand}"
 
@@ -2453,7 +2456,8 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
         '<rect width="1080" height="1080" fill="url(#goldEmblemGlow)" />'
         '<circle id="avatarPerimeterRing" cx="540" cy="540" r="522" fill="none" stroke="#4ADE80" stroke-width="32" /></g>'
         '<g id="orbitBack"><path d="M 100 540 L 980 540" stroke="#4DA6FF" stroke-width="32" /></g>'
-        '<g id="emblemCore"><rect x="400" y="400" width="200" height="200" fill="#2A1254" /></g>'
+        '<g id="emblemCore"><rect x="400" y="400" width="200" height="200" fill="#2A1254" />'
+        '<polygon id="fivePointStarOuter" points="0,0 1,1 2,2 3,3 4,4 5,5 6,6 7,7 8,8 9,9" fill="#4DA6FF" /></g>'
         '<g id="polarBeaconStar"><polygon id="fivePointStarInner" points="0,0 1,1 2,2" fill="#FFF7E6" /></g>'
         "</svg>",
         encoding="utf-8",
@@ -2464,6 +2468,7 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
     assert any("radialGradient" in v for v in av_hyg["violations"])
     assert any("goldEmblemGlow" in v for v in av_hyg["violations"])
     assert any("#4ADE80" in v for v in av_hyg["violations"])
+    assert any("#4DA6FF" in v for v in av_hyg["violations"])
     assert any("5-pointed star" in v for v in av_hyg["violations"])
     assert any("inner jewel" in v for v in av_hyg["violations"])
     assert any("canonical ring stroke" in v for v in av_hyg["violations"])

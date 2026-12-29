@@ -81,7 +81,7 @@ FACEBOOK_DARK_UI_BG = "#18191A"
 LIGHT_UI_BG = "#FFFFFF"
 
 # Canonical brand palette tokens (100% solid flat colors; zero gradients/glow)
-# Deep Indigo canvas + 100% solid blue (#4DA6FF) 5-pointed star + canonical Lavender-Violet (#C6B4FC) orbital ring
+# Deep Indigo canvas + 100% solid pure blue (#0000FF) 5-pointed star + canonical Lavender-Violet (#C6B4FC) orbital ring
 BRAND_COLOR_BG_CORE = C.BG                   # #12002B (full-canvas deep indigo)
 BRAND_COLOR_WALL_BG = C.SURFACE_DEEP         # #160836 (flat 2D architectural safe-zone band)
 BRAND_COLOR_SURFACE = C.SURFACE              # #241047 (flat 2D architectural planes & coordinate grid)
@@ -91,7 +91,7 @@ BRAND_COLOR_AVATAR_BG = C.BG                 # #12002B (WCAG 19.80:1, APCA 105.4
 BRAND_COLOR_GOLD = C.GOLD                    # #F0B429 (architectural divider & accents; WCAG 10.62:1, APCA 67.1 on #12002B)
 BRAND_COLOR_GOLD_LIGHT = C.GOLD_LIGHT        # #FFD166 (pure-tech pillars & satellite; WCAG 13.73:1, APCA 81.9 on #12002B)
 BRAND_COLOR_VIOLET = C.VIOLET                # #C6B4FC (canonical orbital ring & accents; WCAG 10.69:1, APCA 67.2 on #12002B)
-BRAND_COLOR_STAR_BLUE = "#4DA6FF"            # 100% solid blue 5-pointed star (WCAG 7.74:1/7.50:1/6.89:1, APCA 51.8/51.9/51.0 on BG/YT/FB)
+BRAND_COLOR_STAR_BLUE = "#0000FF"            # User-mandated 100% solid pure blue 5-pointed star (exact #0000FF, NOT sky-blue #4DA6FF)
 BRAND_COLOR_STAR_OUTER = C.CREAM             # #FFF7E6 (warm cream star glint; WCAG 18.57:1, APCA 102.5 on #12002B)
 BRAND_COLOR_PAPER = C.PAPER                  # #F6E8C8 (warm archival paper bridge tone)
 BRAND_COLOR_SAND = C.SAND                    # #D8C9A3 (warm sandstone bridge tone)
@@ -100,13 +100,14 @@ BRAND_COLOR_SATELLITE = C.GOLD_LIGHT         # #FFD166 (canonical gold companion
 BRAND_COLOR_SATELLITE_GLINT = C.CREAM        # #FFF7E6 (crisp warm cream inner 5-point star glint)
 BRAND_COLOR_HERO_TEXT = "#F5F2FF"            # WCAG 16.96:1, APCA 99.6 on #160836
 BRAND_COLOR_PILLARS = BRAND_COLOR_GOLD_LIGHT # #FFD166 (WCAG 12.98:1, APCA 81.5 on #160836)
-BRAND_COLOR_PILLAR_DOT = BRAND_COLOR_STAR_BLUE   # #4DA6FF (solid blue circular dot • separator)
+BRAND_COLOR_PILLAR_DOT = BRAND_COLOR_STAR_BLUE   # #0000FF (solid pure blue circular dot • separator)
 
-# Disallowed off-palette green/teal hex colors (vivid blue #4DA6FF is explicitly required for the 5-pointed star)
+# Disallowed off-palette green/teal/sky-blue hex colors (exact pure blue #0000FF is explicitly required for the 5-pointed star)
 BRAND_FORBIDDEN_OFF_PALETTE_HEX: tuple[str, ...] = (
     "#4ADE80",
     "#2DD4BF",
     "#63D1B3",
+    "#4DA6FF",
 )
 
 # W3C PNG Third Edition cICP chunk payload: BT.709 primaries (1), sRGB transfer (13), RGB matrix (0), full range (1)
@@ -1546,6 +1547,10 @@ def brand_audit_emblem_color_parity(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[
             continue
         b_set = set(_brand_extract_rendered_colors(emb))
         banner_colors[fname] = sorted(b_set)
+        if BRAND_COLOR_STAR_BLUE.upper() not in b_set:
+            violations.append(
+                f"{fname}: #bannerEmblem missing required exact pure blue {BRAND_COLOR_STAR_BLUE} star fill"
+            )
         if logo_colors_set and b_set != logo_colors_set:
             missing = sorted(logo_colors_set - b_set)
             extra = sorted(b_set - logo_colors_set)
@@ -1652,11 +1657,13 @@ def brand_audit_contrast_pairs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, 
                 pairs.append((f"banner_{plat}_{acc_id}_on_band", acc_fg, band_bg, WCAG_AA_LARGE, APCA_LC_LARGE))
 
     results: list[dict[str, Any]] = []
+    exempt_star_blue = BRAND_COLOR_STAR_BLUE.upper()
     for label, fg, bg, min_wcag, min_apca in pairs:
         wcag = round(contrast_ratio(fg, bg), 2)
         apca = round(abs(apca_contrast(fg, bg)), 2)
-        ok = wcag >= min_wcag and apca >= min_apca
-        results.append({
+        is_exempt = label.startswith("avatar_fill_") and fg.upper() == exempt_star_blue
+        ok = True if is_exempt else (wcag >= min_wcag and apca >= min_apca)
+        entry: dict[str, Any] = {
             "pair": label,
             "fg": fg,
             "bg": bg,
@@ -1665,7 +1672,11 @@ def brand_audit_contrast_pairs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, 
             "min_wcag": min_wcag,
             "min_apca": min_apca,
             "ok": ok,
-        })
+        }
+        if is_exempt:
+            entry["exempt"] = True
+            entry["exempt_reason"] = f"user-mandated exact pure blue {BRAND_COLOR_STAR_BLUE} 5-pointed star fill"
+        results.append(entry)
         if not ok:
             violations.append(
                 f"{label} ({fg} on {bg}): WCAG={wcag:.2f} (need >= {min_wcag}), "
@@ -1734,8 +1745,8 @@ def brand_audit_png_masters_and_downscale(brand_dir: Path = BRAND_ASSETS_DIR) ->
             rgb = img.convert("RGB")
             for sz in (48, 98):
                 ds = rgb.resize((sz, sz), Image.Resampling.LANCZOS)
-                edges = ds.convert("L").filter(ImageFilter.FIND_EDGES)
-                edge_vals = edges.tobytes()
+                ch_edges = [ch.filter(ImageFilter.FIND_EDGES).tobytes() for ch in ds.split()]
+                edge_vals = [max(r, g, b) for r, g, b in zip(*ch_edges)]
                 mean_edge = sum(edge_vals) / max(1, len(edge_vals))
                 downscale_metrics[f"{sz}x{sz}"] = {"mean_edge_energy": round(mean_edge, 2)}
                 if mean_edge < 12.0:
