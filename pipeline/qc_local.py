@@ -37,6 +37,13 @@ if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 try:
+    from components.tokens import (
+        APCA_LC_BODY as _TOKENS_APCA_LC_BODY,
+        APCA_LC_FLUENT_BODY as _TOKENS_APCA_LC_FLUENT_BODY,
+        APCA_LC_LARGE as _TOKENS_APCA_LC_LARGE,
+        HEADLINE_MAX_WIDTH as _TOKENS_HEADLINE_MAX_WIDTH,
+        MIN_FONT_SIZE as _TOKENS_MIN_FONT_SIZE,
+    )
     from pipeline.audio_master import escape_ffmpeg_filter_path
     from pipeline.captions import (
         parse_subtitles as _parse_subtitles_canonical,
@@ -90,6 +97,13 @@ try:
         scan_editorial_policy_text,
     )
 except ImportError:
+    from components.tokens import (  # type: ignore[no-redef]
+        APCA_LC_BODY as _TOKENS_APCA_LC_BODY,
+        APCA_LC_FLUENT_BODY as _TOKENS_APCA_LC_FLUENT_BODY,
+        APCA_LC_LARGE as _TOKENS_APCA_LC_LARGE,
+        HEADLINE_MAX_WIDTH as _TOKENS_HEADLINE_MAX_WIDTH,
+        MIN_FONT_SIZE as _TOKENS_MIN_FONT_SIZE,
+    )
     from audio_master import escape_ffmpeg_filter_path  # type: ignore[no-redef]
     from captions import (  # type: ignore[no-redef]
         parse_subtitles as _parse_subtitles_canonical,
@@ -145,9 +159,10 @@ except ImportError:
 
 EPISODE_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
 
-# Canonical 4 domain test suites
+# Canonical 5 domain test suites
 ROOT_TEST_SUITES = (
     "tests/test_suite_chapters_shots.py",
+    "tests/test_suite_components.py",
     "tests/test_suite_media_thumbnails.py",
     "tests/test_suite_pipeline_build.py",
     "tests/test_suite_qc_perf_security.py",
@@ -189,6 +204,26 @@ STRICT_8K_NATIVE_WIDTH = 7680
 STRICT_8K_NATIVE_HEIGHT = 4320
 
 _AST_PARSE_CACHE: dict[tuple[str, int, int], ast.AST] = {}
+_ICON_STEMS_CACHE: dict[tuple[str, int], frozenset[str]] = {}
+_INVERT_MASK_LUT: tuple[int, ...] = tuple(255 if i == 0 else 0 for i in range(256))
+
+
+def _get_available_icon_stems(icons_dir: Path) -> frozenset[str] | None:
+    """Return cached set of SVG icon stems under `icons_dir` (scans 36k+ SVGs at most once per run)."""
+    if not icons_dir.is_dir():
+        return None
+    resolved = str(icons_dir.resolve())
+    try:
+        mtime_ns = icons_dir.stat().st_mtime_ns
+    except OSError:
+        mtime_ns = 0
+    cache_key = (resolved, mtime_ns)
+    cached = _ICON_STEMS_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    stems = frozenset(p.stem for p in icons_dir.rglob("*.svg"))
+    _ICON_STEMS_CACHE[cache_key] = stems
+    return stems
 
 
 def _parse_ast_cached(py_path, filename=None):
@@ -240,10 +275,10 @@ SDR_VMAF_HD_MODEL = "vmaf_v0.6.1.json"
 DEFAULT_XPSNR_MIN_DB = 40.0
 DEFAULT_SSIMULACRA2_MIN_SCORE = 80.0
 DEFAULT_PERCEPTUAL_SSIM_MIN_SCORE = 0.92
-APCA_FLUENT_BODY_MIN_LC = 75.0
-APCA_BODY_MIN_LC = 60.0
-APCA_HEADING_MIN_LC = 60.0
-APCA_LARGE_TITLE_MIN_LC = 45.0
+APCA_FLUENT_BODY_MIN_LC = _TOKENS_APCA_LC_FLUENT_BODY
+APCA_BODY_MIN_LC = _TOKENS_APCA_LC_BODY
+APCA_HEADING_MIN_LC = _TOKENS_APCA_LC_BODY
+APCA_LARGE_TITLE_MIN_LC = _TOKENS_APCA_LC_LARGE
 APCA_FLUENT_BODY_TOKENS = ("TEXT", "CREAM")
 APCA_BODY_TOKENS = ("TEXT", "TEXT_MUTED", "CREAM")
 APCA_LARGE_TITLE_TOKENS = ("ACCENT", "WARN", "GOOD", "BAD", "DANGER_LIGHT")
@@ -1374,7 +1409,31 @@ def _compute_visual_qc_metrics_pil(
     color_peak_threshold,
     edge_threshold,
 ):
-    """Compute foreground mask ratio function and interior/grid contrast metrics via Pillow."""
+    """Compute foreground mask ratio function and interior/grid contrast metrics.
+
+    Uses vectorized NumPy arrays when available and falls back to precomputed Pillow LUTs
+    (avoiding per-cell Python lambda callbacks in `Image.point`).
+    """
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+
+    if np is not None:
+        return _compute_visual_qc_metrics_numpy(
+            im,
+            np,
+            w=w,
+            h=h,
+            mx=mx,
+            my=my,
+            cw=cw,
+            ch=ch,
+            bright_luma_threshold=bright_luma_threshold,
+            color_peak_threshold=color_peak_threshold,
+            edge_threshold=edge_threshold,
+        )
+
     from PIL import ImageStat as _PILImageStat
 
     fg_mask = _build_visual_qc_foreground_mask(
@@ -1383,6 +1442,7 @@ def _compute_visual_qc_metrics_pil(
         color_peak_threshold=color_peak_threshold,
         edge_threshold=edge_threshold,
     )
+    inv_fg_mask = fg_mask.point(_INVERT_MASK_LUT)
 
     def _mask_ratio(box):
         x0, y0, x1, y1 = box
@@ -1402,8 +1462,9 @@ def _compute_visual_qc_metrics_pil(
     inner_box = (mx, my, max(mx + 1, w - mx), max(my + 1, h - my))
     inner_gray_im = full_gray.crop(inner_box)
     inner_fg_im = fg_mask.crop(inner_box)
+    inner_bg_im = inv_fg_mask.crop(inner_box)
     fg_hist = inner_gray_im.histogram(mask=inner_fg_im)
-    bg_hist = inner_gray_im.histogram(mask=inner_fg_im.point(lambda v: 0 if v else 255))
+    bg_hist = inner_gray_im.histogram(mask=inner_bg_im)
     fg_cnt = sum(fg_hist)
     bg_cnt = sum(bg_hist)
     if fg_cnt > 0 and bg_cnt > 0:
@@ -1437,7 +1498,7 @@ def _compute_visual_qc_metrics_pil(
             if 0.08 <= cr <= 0.85:
                 cg = full_gray.crop(cbox)
                 fh = cg.histogram(mask=cell_fg)
-                bh = cg.histogram(mask=cell_fg.point(lambda v: 0 if v else 255))
+                bh = cg.histogram(mask=inv_fg_mask.crop(cbox))
                 fc, bc = sum(fh), sum(bh)
                 if fc > 0 and bc > 0:
                     fm = sum(i * n for i, n in enumerate(fh)) / fc
@@ -1709,11 +1770,9 @@ def _is_lint_ignored_line_expr(node) -> bool:
     return False
 
 
-def _audit_chapter_conduit_and_lint_ignore_ast(tree, rel: str) -> list[str]:
-    """Flag tight vertical conduit/line clearances (`next_to(..., DOWN, buff < 0.16)`) against
-    text/pillar mobjects and lint-ignored foreground divider/conduit primitives placed directly
-    adjacent to Arabic text or pillar mobjects."""
-    violations: list[str] = []
+class _ConduitLintIgnoreVisitor(ast.NodeVisitor):
+    """Single-pass AST visitor auditing tight vertical conduit clearances and lint-ignore bypasses."""
+
     _LINE_NAME_TOKENS = ("line", "ln", "stem", "conduit", "divider", "bus", "strip", "bottom", "redact", "scan")
     _NON_TEXT_TARGET_EXACT = frozenset({
         "bar", "rect", "box", "card", "cover", "frame", "sheet", "panel",
@@ -1725,74 +1784,64 @@ def _audit_chapter_conduit_and_lint_ignore_ast(tree, rel: str) -> list[str]:
         "col", "pillar", "txt", "text", "lbl", "label", "title", "head",
         "sub", "bullet", "dropped", "c_lines", "lines", "strip", "stack", "row",
     )
+    _TEXT_CREATOR_CALLS = frozenset({
+        "ar", "ar_title", "fit_arabic_text", "_node_pillar",
+        "_bottom_strip", "_editorial_list", "_editorial_line",
+        "_bullet", "_bullet_line", "_ch04_lbl", "_ch06_bullet_line",
+        "rtl_stack", "rtl_row",
+    })
+    _TEXT_TARGET_CALLS = frozenset({
+        "ar", "ar_title", "fit_arabic_text", "_node_pillar", "_bottom_strip", "rtl_stack", "rtl_row",
+    })
+    _SHAPE_ONLY_CALLS = frozenset({
+        "RoundedRectangle", "Rectangle", "Circle", "Polygon", "Prism", "Square",
+    })
 
-    def _is_text_or_pillar_target(arg_node, text_vars, line_vars) -> bool:
+    def __init__(self, rel: str):
+        self.rel = rel
+        self.violations: list[str] = []
+        self._scopes: list[dict[str, object]] = []
+
+    def _is_text_or_pillar_target(self, arg_node, text_vars: set[str], line_vars: set[str]) -> bool:
         if isinstance(arg_node, ast.Name):
             low = arg_node.id.lower()
-            if low in _NON_TEXT_TARGET_EXACT or low.startswith(_NON_TEXT_TARGET_PREFIXES):
+            if low in self._NON_TEXT_TARGET_EXACT or low.startswith(self._NON_TEXT_TARGET_PREFIXES):
                 return False
             if arg_node.id in text_vars or arg_node.id in line_vars:
                 return True
-            return any(tok in low for tok in _TEXT_PILLAR_TOKENS)
+            return any(tok in low for tok in self._TEXT_PILLAR_TOKENS)
         if isinstance(arg_node, ast.Subscript) and isinstance(arg_node.value, ast.Name):
-            return _is_text_or_pillar_target(arg_node.value, text_vars, line_vars)
+            return self._is_text_or_pillar_target(arg_node.value, text_vars, line_vars)
         if isinstance(arg_node, ast.Call):
-            cname = _call_func_name(arg_node) or ""
-            return cname in ("ar", "ar_title", "fit_arabic_text", "_node_pillar", "_bottom_strip", "rtl_stack", "rtl_row")
+            return (_call_func_name(arg_node) or "") in self._TEXT_TARGET_CALLS
         return False
 
-    def _inspect_scope(scope_node):
-        line_vars: set[str] = set()
-        lint_ignored_line_vars: set[str] = set()
-        text_vars: set[str] = set()
-        shape_only_vars: set[str] = set()
+    def _visit_function(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        scope: dict[str, object] = {
+            "line_vars": set(),
+            "lint_ignored_line_vars": set(),
+            "text_vars": set(),
+            "shape_only_vars": set(),
+            "next_to_calls": [],
+        }
+        self._scopes.append(scope)
+        try:
+            self.generic_visit(node)
+        finally:
+            self._scopes.pop()
 
-        for node in ast.walk(scope_node):
-            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-                var_name = node.targets[0].id
-                val = node.value
-                if _is_lint_ignored_line_expr(val):
-                    line_vars.add(var_name)
-                    lint_ignored_line_vars.add(var_name)
-                elif _is_line_primitive_expr(val):
-                    line_vars.add(var_name)
-                elif isinstance(val, ast.Call):
-                    cname = _call_func_name(val) or ""
-                    if cname in (
-                        "ar", "ar_title", "fit_arabic_text", "_node_pillar",
-                        "_bottom_strip", "_editorial_list", "_editorial_line",
-                        "_bullet", "_bullet_line", "_ch04_lbl", "_ch06_bullet_line",
-                        "rtl_stack", "rtl_row",
-                    ):
-                        text_vars.add(var_name)
-                    elif cname in ("RoundedRectangle", "Rectangle", "Circle", "Polygon", "Prism", "Square"):
-                        shape_only_vars.add(var_name)
-            elif isinstance(node, ast.Call):
-                cname = _call_func_name(node)
-                if cname in ("_mark_lint_ignore", "mark_lint_ignore") and node.args:
-                    arg0 = node.args[0]
-                    if isinstance(arg0, ast.Name) and arg0.id in line_vars:
-                        lint_ignored_line_vars.add(arg0.id)
-                elif (
-                    isinstance(node.func, ast.Attribute)
-                    and node.func.attr == "add"
-                    and isinstance(node.func.value, ast.Name)
-                ):
-                    if any(isinstance(a, ast.Name) and a.id in line_vars for a in node.args):
-                        line_vars.add(node.func.value.id)
-                    elif node.args and all(isinstance(a, ast.Name) and a.id in shape_only_vars for a in node.args):
-                        shape_only_vars.add(node.func.value.id)
+        line_vars: set[str] = scope["line_vars"]  # type: ignore[assignment]
+        lint_ignored_line_vars: set[str] = scope["lint_ignored_line_vars"]  # type: ignore[assignment]
+        text_vars: set[str] = scope["text_vars"]  # type: ignore[assignment]
+        shape_only_vars: set[str] = scope["shape_only_vars"]  # type: ignore[assignment]
+        next_to_calls: list[ast.Call] = scope["next_to_calls"]  # type: ignore[assignment]
 
-        for node in ast.walk(scope_node):
-            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "next_to"):
-                continue
-            if not node.args:
-                continue
-            recv = node.func.value
-            target = node.args[0]
-            dir_node = node.args[1] if len(node.args) >= 2 else None
-            buff_node = node.args[2] if len(node.args) >= 3 else None
-            for kw in node.keywords:
+        for call_node in next_to_calls:
+            recv = call_node.func.value  # type: ignore[attr-defined]
+            target = call_node.args[0]
+            dir_node = call_node.args[1] if len(call_node.args) >= 2 else None
+            buff_node = call_node.args[2] if len(call_node.args) >= 3 else None
+            for kw in call_node.keywords:
                 if kw.arg == "direction":
                     dir_node = kw.value
                 elif kw.arg == "buff":
@@ -1814,29 +1863,80 @@ def _audit_chapter_conduit_and_lint_ignore_ast(tree, rel: str) -> list[str]:
                 or (isinstance(recv, ast.Name) and recv.id in line_vars)
                 or (
                     isinstance(recv, ast.Name)
-                    and any(tok in recv.id.lower() for tok in _LINE_NAME_TOKENS)
+                    and any(tok in recv.id.lower() for tok in self._LINE_NAME_TOKENS)
                     and recv.id.lower() not in ("base", "baseline")
                 )
             )
-            target_is_text_or_pillar = _is_text_or_pillar_target(target, text_vars, line_vars)
+            target_is_text_or_pillar = self._is_text_or_pillar_target(target, text_vars, line_vars)
 
             if dir_name == "DOWN" and buff_val is not None and buff_val < 0.16 - 1e-9:
                 if recv_is_line and target_is_text_or_pillar:
-                    violations.append(
-                        f"{rel}:{node.lineno}: tight vertical conduit/line clearance "
+                    self.violations.append(
+                        f"{self.rel}:{call_node.lineno}: tight vertical conduit/line clearance "
                         f"(next_to(..., DOWN, buff={buff_val}) < 0.16 against text/pillar; use buff >= 0.16)"
                     )
 
             if recv_is_lint_ignored_line and target_is_text_or_pillar:
-                violations.append(
-                    f"{rel}:{node.lineno}: lint-ignored foreground divider/conduit primitive placed "
+                self.violations.append(
+                    f"{self.rel}:{call_node.lineno}: lint-ignored foreground divider/conduit primitive placed "
                     f"adjacent to Arabic text/pillar via .next_to() (remove _mark_lint_ignore bypass)"
                 )
 
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            _inspect_scope(node)
-    return violations
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        self._visit_function(node)
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        self._visit_function(node)
+
+    def visit_Assign(self, node: ast.Assign) -> None:
+        if self._scopes and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            scope = self._scopes[-1]
+            var_name = node.targets[0].id
+            val = node.value
+            if _is_lint_ignored_line_expr(val):
+                scope["line_vars"].add(var_name)  # type: ignore[union-attr]
+                scope["lint_ignored_line_vars"].add(var_name)  # type: ignore[union-attr]
+            elif _is_line_primitive_expr(val):
+                scope["line_vars"].add(var_name)  # type: ignore[union-attr]
+            elif isinstance(val, ast.Call):
+                cname = _call_func_name(val) or ""
+                if cname in self._TEXT_CREATOR_CALLS:
+                    scope["text_vars"].add(var_name)  # type: ignore[union-attr]
+                elif cname in self._SHAPE_ONLY_CALLS:
+                    scope["shape_only_vars"].add(var_name)  # type: ignore[union-attr]
+        self.generic_visit(node)
+
+    def visit_Call(self, node: ast.Call) -> None:
+        if self._scopes:
+            scope = self._scopes[-1]
+            cname = _call_func_name(node)
+            if cname in ("_mark_lint_ignore", "mark_lint_ignore") and node.args:
+                arg0 = node.args[0]
+                if isinstance(arg0, ast.Name) and arg0.id in scope["line_vars"]:  # type: ignore[operator]
+                    scope["lint_ignored_line_vars"].add(arg0.id)  # type: ignore[union-attr]
+            elif (
+                isinstance(node.func, ast.Attribute)
+                and node.func.attr == "add"
+                and isinstance(node.func.value, ast.Name)
+            ):
+                if any(isinstance(a, ast.Name) and a.id in scope["line_vars"] for a in node.args):  # type: ignore[operator]
+                    scope["line_vars"].add(node.func.value.id)  # type: ignore[union-attr]
+                elif node.args and all(
+                    isinstance(a, ast.Name) and a.id in scope["shape_only_vars"] for a in node.args  # type: ignore[operator]
+                ):
+                    scope["shape_only_vars"].add(node.func.value.id)  # type: ignore[union-attr]
+            elif isinstance(node.func, ast.Attribute) and node.func.attr == "next_to" and node.args:
+                scope["next_to_calls"].append(node)  # type: ignore[union-attr]
+        self.generic_visit(node)
+
+
+def _audit_chapter_conduit_and_lint_ignore_ast(tree, rel: str) -> list[str]:
+    """Flag tight vertical conduit/line clearances (`next_to(..., DOWN, buff < 0.16)`) against
+    text/pillar mobjects and lint-ignored foreground divider/conduit primitives placed directly
+    adjacent to Arabic text or pillar mobjects."""
+    visitor = _ConduitLintIgnoreVisitor(rel)
+    visitor.visit(tree)
+    return visitor.violations
 
 
 def _audit_proportional_bar_clamp_ast(tree, rel: str) -> list[str]:
@@ -1947,11 +2047,7 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
     scene_inheritance_violations = []
     layout_icon_violations = []
     icons_dir = root / "assets" / "icons"
-    available_icons = (
-        {p.stem for p in icons_dir.rglob("*.svg")}
-        if icons_dir.is_dir()
-        else None
-    )
+    available_icons = _get_available_icon_stems(icons_dir)
 
     # 1. Raw Text() / MarkupText() bypass scan outside components/arabic.py
     rtl_scan_files = []
@@ -1992,6 +2088,94 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
                         f"{rel}:{node.lineno}: raw {fn_name}() bypass outside components/arabic.py "
                         "(use components.arabic.ar / big / sub)"
                     )
+                if fn_name == "DecimalNumber":
+                    for kw in node.keywords:
+                        if kw.arg != "mob_class":
+                            continue
+                        mc = kw.value
+                        mc_name = (
+                            mc.id
+                            if isinstance(mc, ast.Name)
+                            else (mc.attr if isinstance(mc, ast.Attribute) else None)
+                        )
+                        if mc_name == "Text":
+                            has_kufi_font = any(
+                                k.arg == "font"
+                                and (
+                                    (isinstance(k.value, ast.Constant) and k.value.value == "Noto Kufi Arabic")
+                                    or (isinstance(k.value, ast.Name) and k.value.id in ("FONT", "AR_FONT"))
+                                )
+                                for k in node.keywords
+                            )
+                            if not has_kufi_font:
+                                layout_icon_violations.append(
+                                    f"{rel}:{node.lineno}: DecimalNumber(..., mob_class=Text) missing "
+                                    "Noto Kufi Arabic font (use counter_num() or mob_class=partial(Text, font=FONT))"
+                                )
+                        elif isinstance(mc, ast.Call):
+                            p_fn = mc.func
+                            p_name = (
+                                p_fn.id
+                                if isinstance(p_fn, ast.Name)
+                                else (p_fn.attr if isinstance(p_fn, ast.Attribute) else None)
+                            )
+                            if p_name == "partial" and mc.args:
+                                a0 = mc.args[0]
+                                a0_name = (
+                                    a0.id
+                                    if isinstance(a0, ast.Name)
+                                    else (a0.attr if isinstance(a0, ast.Attribute) else None)
+                                )
+                                if a0_name == "Text":
+                                    has_kufi_font = any(
+                                        k.arg == "font"
+                                        and (
+                                            (isinstance(k.value, ast.Constant) and k.value.value == "Noto Kufi Arabic")
+                                            or (isinstance(k.value, ast.Name) and k.value.id in ("FONT", "AR_FONT"))
+                                        )
+                                        for k in mc.keywords
+                                    )
+                                    if not has_kufi_font:
+                                        layout_icon_violations.append(
+                                            f"{rel}:{node.lineno}: DecimalNumber(..., mob_class=partial(Text, ...)) "
+                                            "missing Noto Kufi Arabic font"
+                                        )
+                for kw in node.keywords:
+                    if kw.arg == "max_width":
+                        mw_val = None
+                        if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)) and not isinstance(kw.value.value, bool):
+                            mw_val = float(kw.value.value)
+                        elif (
+                            isinstance(kw.value, ast.UnaryOp)
+                            and isinstance(kw.value.op, (ast.UAdd, ast.USub))
+                            and isinstance(kw.value.operand, ast.Constant)
+                            and isinstance(kw.value.operand.value, (int, float))
+                            and not isinstance(kw.value.operand.value, bool)
+                        ):
+                            mw_val = float(kw.value.operand.value) * (-1.0 if isinstance(kw.value.op, ast.USub) else 1.0)
+                        if mw_val is not None and mw_val > float(_TOKENS_HEADLINE_MAX_WIDTH) + 1e-9:
+                            layout_icon_violations.append(
+                                f"{rel}:{node.lineno}: max_width={mw_val:g} exceeds {_TOKENS_HEADLINE_MAX_WIDTH:g} "
+                                "(exact 10% safe-margin budget)"
+                            )
+                if fn_name == "bignum":
+                    sz_node = None
+                    for kw in node.keywords:
+                        if kw.arg == "size":
+                            sz_node = kw.value
+                            break
+                    if sz_node is None and len(node.args) >= 2:
+                        sz_node = node.args[1]
+                    if (
+                        isinstance(sz_node, ast.Constant)
+                        and isinstance(sz_node.value, (int, float))
+                        and not isinstance(sz_node.value, bool)
+                        and float(sz_node.value) < float(_TOKENS_MIN_FONT_SIZE)
+                    ):
+                        layout_icon_violations.append(
+                            f"{rel}:{node.lineno}: bignum() size={sz_node.value:g} < {_TOKENS_MIN_FONT_SIZE}pt "
+                            "mobile typography floor"
+                        )
 
     # 2 & 3. Chapter BiDi/numeral consistency & Scene inheritance coverage
     scene_classes_total = 0
@@ -2278,7 +2462,7 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
         ep_dir / "sources_config.json",
     ]
     plugin = load_episode_plugin(ep_dir.name, repo_root=root, required=False)
-    script_name = plugin.script_filename if plugin is not None else "script-round36.txt"
+    script_name = plugin.script_filename if plugin is not None else "script.txt"
     canonical_script = ep_dir / script_name
     if canonical_script.is_file() and canonical_script not in text_targets:
         text_targets.insert(0, canonical_script)
@@ -2341,37 +2525,16 @@ def _hex_to_rgb_tuple(hex_color):
 
 
 def apca_contrast_lc(fg_hex, bg_hex):
-    """Compute WCAG 3.0 APCA-W3 (0.0.98G-4g) perceptual lightness contrast (Lc).
+    """Compute WCAG 3.0 APCA-W3 (0.0.98G-4g) perceptual lightness contrast (Lc) via canonical components.tokens.
 
     Returns a signed value in roughly [-108, +106]:
     - Positive Lc: dark text on light background (normal polarity)
     - Negative Lc: light text on dark background (reverse polarity)
     Compare ``abs(Lc) >= 60.0`` for body text and ``abs(Lc) >= 45.0`` for large titles.
     """
-    fr, fg, fb = _hex_to_rgb_tuple(fg_hex)
-    br, bg, bb = _hex_to_rgb_tuple(bg_hex)
+    from components import tokens as theme
 
-    def _y_srgb(r, g, b):
-        return (
-            0.2126729 * ((r / 255.0) ** 2.4)
-            + 0.7151522 * ((g / 255.0) ** 2.4)
-            + 0.0721750 * ((b / 255.0) ** 2.4)
-        )
-
-    yt = _y_srgb(fr, fg, fb)
-    yb = _y_srgb(br, bg, bb)
-    blk_thrs, blk_clmp = 0.022, 1.414
-    if yt < blk_thrs:
-        yt += (blk_thrs - yt) ** blk_clmp
-    if yb < blk_thrs:
-        yb += (blk_thrs - yb) ** blk_clmp
-    if abs(yb - yt) < 0.0005:
-        return 0.0
-    if yb > yt:
-        sapc = ((yb ** 0.56) - (yt ** 0.57)) * 1.14
-        return 0.0 if sapc < 0.1 else round((sapc - 0.027) * 100.0, 2)
-    sapc = ((yb ** 0.65) - (yt ** 0.62)) * 1.14
-    return 0.0 if sapc > -0.1 else round((sapc + 0.027) * 100.0, 2)
+    return round(theme.apca_contrast(fg_hex, bg_hex), 2)
 
 
 def apca_ok(fg_hex, bg_hex, *, large_title=False, heading=False, fluent_body=False, min_lc=None):
@@ -2391,41 +2554,21 @@ def apca_ok(fg_hex, bg_hex, *, large_title=False, heading=False, fluent_body=Fal
 
 
 def validate_apca_contrast_pairs(palette=None):
-    """Enforce WCAG 3.0 APCA perceptual contrast (|Lc| >= 75 fluent body, >= 60 body/headings/data)
-    across the canonical theme palette alongside WCAG 2.2 AA/AAA (>= 4.5:1 normal, >= 3.0:1 large)."""
+    """Enforce the unified normative dual contrast contract (WCAG 3.0 APCA |Lc| >= 60 body / >= 45 large
+    AND WCAG 2.2 AA/AAA >= 4.5:1 normal / >= 3.0:1 large) shared with ``components.tokens.validate_all_apca_pairs``."""
     from components import tokens as theme
 
-    pal = theme.C if palette is None else palette
-    results = []
-    bad = []
-    for fg_name, bg_name, is_ui in theme.ALL_WCAG_PAIRS:
-        if is_ui or not (hasattr(pal, fg_name) and hasattr(pal, bg_name)):
-            continue
-        fg_hex, bg_hex = getattr(pal, fg_name), getattr(pal, bg_name)
-        if fg_name in APCA_FLUENT_BODY_TOKENS:
-            min_lc = APCA_FLUENT_BODY_MIN_LC
-        elif fg_name in APCA_BODY_TOKENS:
-            min_lc = APCA_BODY_MIN_LC
-        elif fg_name in APCA_LARGE_TITLE_TOKENS and bg_name in APCA_PRIMARY_BACKGROUNDS:
-            min_lc = APCA_HEADING_MIN_LC
-        else:
-            continue
-        lc = apca_contrast_lc(fg_hex, bg_hex)
-        results.append((fg_name, bg_name, lc, min_lc))
-        if abs(lc) < min_lc:
-            bad.append(f"{fg_name} on {bg_name}: |Lc|={abs(lc):.2f} (< {min_lc:.1f})")
-    for bg_name in APCA_PRIMARY_BACKGROUNDS:
-        if not hasattr(pal, bg_name):
-            continue
-        bg_hex = getattr(pal, bg_name)
-        for idx, col in enumerate(getattr(pal, "DATA", ())):
-            lc = apca_contrast_lc(col, bg_hex)
-            results.append((f"DATA[{idx}]", bg_name, lc, APCA_HEADING_MIN_LC))
-            if abs(lc) < APCA_HEADING_MIN_LC:
-                bad.append(f"DATA[{idx}] ({col}) on {bg_name}: |Lc|={abs(lc):.2f} (< {APCA_HEADING_MIN_LC:.1f})")
-    if bad:
-        raise ValueError("APCA contrast failures: " + "; ".join(bad))
-    return results
+    try:
+        raw_pairs = theme.validate_all_apca_pairs(palette=palette)
+    except ValueError as exc:
+        msg = str(exc)
+        if msg.startswith("APCA/WCAG contrast failures: "):
+            msg = "APCA contrast failures: " + msg[len("APCA/WCAG contrast failures: "):]
+        raise ValueError(msg) from exc
+    return [
+        (fg_name, bg_name, round(float(lc), 2), APCA_LARGE_TITLE_MIN_LC if is_large else APCA_BODY_MIN_LC)
+        for fg_name, bg_name, lc, is_large in raw_pairs
+    ]
 
 
 def validate_ttml_xml(xml_text, *, require_rtl_marks=True):
@@ -2800,12 +2943,42 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
 
     ttml_checked = 0
     captions_dir = ep_dir / "captions"
-    if captions_dir.is_dir():
+    required_ttml_tracks = (("ar", "captions.ar.ttml", True), ("en", "captions.en.ttml", False))
+    checked_ttml_names: set[str] = set()
+    if not captions_dir.is_dir():
+        violations.append("missing captions/ directory for required AR + EN TTML 1.0 tracks")
+    else:
+        for lang_code, fname, req_rtl in required_ttml_tracks:
+            ttml_file = captions_dir / fname
+            if not ttml_file.is_file():
+                violations.append(f"missing required TTML 1.0 caption track: {fname}")
+                continue
+            ttml_rep = validate_ttml_xml(ttml_file.read_text(encoding="utf-8"), require_rtl_marks=req_rtl)
+            ttml_checked += 1
+            checked_ttml_names.add(fname)
+            if not ttml_rep.get("ok"):
+                violations.extend(f"{fname}: {v}" for v in (ttml_rep.get("violations") or []))
+            else:
+                doc_lang = str(ttml_rep.get("language") or "").strip().lower()
+                if not doc_lang.startswith(lang_code):
+                    violations.append(f"{fname}: expected xml:lang='{lang_code}', got {doc_lang!r}")
+                srt_file = captions_dir / f"captions.{lang_code}.srt"
+                if srt_file.is_file():
+                    srt_cues = _parse_subtitles_canonical(srt_file.read_text(encoding="utf-8"))
+                    if ttml_rep.get("cue_count") != len(srt_cues):
+                        violations.append(
+                            f"{fname}: TTML 1.0 cue count ({ttml_rep.get('cue_count')}) != "
+                            f"{srt_file.name} cue count ({len(srt_cues)})"
+                        )
         for ttml_file in sorted(captions_dir.glob("*.ttml")):
+            if ttml_file.name in checked_ttml_names:
+                continue
             ttml_rep = validate_ttml_xml(ttml_file.read_text(encoding="utf-8"))
             ttml_checked += 1
             if not ttml_rep.get("ok"):
                 violations.extend(f"{ttml_file.name}: {v}" for v in (ttml_rep.get("violations") or []))
+    if ttml_checked == 0:
+        violations.append("no valid TTML 1.0 caption files checked (ttml_files_checked == 0)")
 
     ok = not violations
     return {
@@ -3284,33 +3457,61 @@ def check_core_and_smoke(
     }
 
 
+def _detect_headless_environment() -> dict[str, object]:
+    """Inspect runtime binaries/display to distinguish headless sandbox skips from real code failures."""
+    has_ffmpeg = bool(shutil.which("ffmpeg"))
+    has_ffprobe = bool(shutil.which("ffprobe"))
+    has_display = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    missing_binaries = [
+        name for name, ok in (("ffmpeg", has_ffmpeg), ("ffprobe", has_ffprobe)) if not ok
+    ]
+    return {
+        "headless": not has_display or bool(missing_binaries),
+        "has_ffmpeg": has_ffmpeg,
+        "has_ffprobe": has_ffprobe,
+        "has_display": has_display,
+        "missing_binaries": missing_binaries,
+    }
+
+
 def compute_quality_score(check_results, weights=QUALITY_WEIGHTS):
     """Compute deterministic 0..100 quality score and structured breakdown from check results."""
     by_name = {c["name"]: c for c in check_results}
     breakdown = []
+    skipped_checks = []
     total_score = 0
     max_score = sum(weights.values())
 
     for name, max_pts in weights.items():
         rec = by_name.get(name, {"ok": False, "detail": "check did not run"})
         ok = bool(rec.get("ok"))
+        env_skipped = bool(rec.get("environment_skipped")) or int(rec.get("skipped_count") or 0) > 0
         if "points_override" in rec and rec["points_override"] is not None:
             pts = max(0, min(max_pts, int(rec["points_override"])))
         else:
             pts = max_pts if ok else 0
         total_score += pts
-        breakdown.append({
+        entry = {
             "name": name,
             "points": pts,
             "max_points": max_pts,
             "ok": ok,
             "detail": rec.get("detail", ""),
-        })
+        }
+        if env_skipped:
+            entry["environment_skipped"] = True
+            entry["skipped_count"] = int(rec.get("skipped_count") or 0)
+            skipped_checks.append(name)
+        breakdown.append(entry)
 
+    env_info = _detect_headless_environment()
     return {
         "score": total_score,
         "max_score": max_score,
         "passed": total_score == max_score,
+        "headless_mode": bool(env_info["headless"]),
+        "headless_environment": env_info,
+        "skipped_checks": skipped_checks,
         "breakdown": breakdown,
     }
 
@@ -3324,10 +3525,25 @@ def format_quality_score_report(report):
         "-" * 72,
     ]
     for item in report["breakdown"]:
-        tag = "PASS" if item["ok"] else "FAIL"
+        if item["ok"]:
+            tag = "PASS"
+        elif item.get("environment_skipped"):
+            tag = "SKIP"
+        else:
+            tag = "FAIL"
         lines.append(
             f"  [{tag}] {item['name']:18s} {item['points']:2d}/{item['max_points']:2d}  {item['detail']}"
         )
+    env_info = report.get("headless_environment") or {}
+    missing_bins = env_info.get("missing_binaries") or []
+    skipped_checks = report.get("skipped_checks") or []
+    if missing_bins or skipped_checks:
+        note_parts = []
+        if missing_bins:
+            note_parts.append(f"missing binaries: {', '.join(missing_bins)}")
+        if skipped_checks:
+            note_parts.append(f"environment-skipped checks: {', '.join(skipped_checks)}")
+        lines.append(f"  [HEADLESS] {'; '.join(note_parts)}")
     lines.append("-" * 72)
     return "\n".join(lines)
 
@@ -3805,8 +4021,8 @@ def format_clips_audit_report(audit):
 
 
 def _laplacian_variance_pil(gray_im) -> float:
-    """Compute exact 3x3 discrete Laplacian variance on a grayscale PIL image without NumPy."""
-    from PIL import Image
+    """Compute exact 3x3 discrete Laplacian variance on a grayscale PIL image (vectorized NumPy + Pillow fallback)."""
+    from PIL import Image, ImageFilter, ImageStat
 
     w, h = gray_im.size
     if w < 3 or h < 3:
@@ -3818,23 +4034,30 @@ def _laplacian_variance_pil(gray_im) -> float:
             Image.Resampling.BILINEAR,
         )
         w, h = gray_im.size
-    px = gray_im.tobytes()
-    n = 0
-    s = 0.0
-    s2 = 0.0
-    for y in range(1, h - 1):
-        row = y * w
-        up = row - w
-        dn = row + w
-        for x in range(1, w - 1):
-            val = px[up + x] + px[dn + x] + px[row + x - 1] + px[row + x + 1] - 4 * px[row + x]
-            s += val
-            s2 += val * val
-            n += 1
-    if n == 0:
-        return 0.0
-    mean = s / n
-    return max(0.0, (s2 / n) - (mean * mean))
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+    if np is not None:
+        arr = np.asarray(gray_im, dtype=np.int32)
+        lap = (
+            arr[:-2, 1:-1]
+            + arr[2:, 1:-1]
+            + arr[1:-1, :-2]
+            + arr[1:-1, 2:]
+            - 4 * arr[1:-1, 1:-1]
+        )
+        return max(0.0, float(np.var(lap)))
+    # Pure-Pillow C-backed convolution fallback (scale=8, offset=128 prevents [-1020, 1020] clipping)
+    kernel = ImageFilter.Kernel(
+        (3, 3),
+        (0, 1, 0, 1, -4, 1, 0, 1, 0),
+        scale=8,
+        offset=128,
+    )
+    filtered = gray_im.filter(kernel).crop((1, 1, w - 1, h - 1))
+    var_scaled = float(ImageStat.Stat(filtered).var[0])
+    return max(0.0, var_scaled * 64.0)
 
 
 def audit_portraits(
@@ -4568,6 +4791,8 @@ def _validate_manifest_entry_resolution_and_caps(
     max_image_bytes,
     byte_fields,
     violations,
+    warn_min_aspect_ratio=None,
+    warnings_out=None,
 ):
     """Validate native dimensions, 4K/8K flags, and pixel/byte caps for a single manifest entry."""
     sw = _safe_int(entry.get("source_width"))
@@ -4588,11 +4813,19 @@ def _validate_manifest_entry_resolution_and_caps(
                 f"{label}: native source resolution {sw}x{sh} below floor {min_source_width}x{min_source_height} "
                 f"(upscaled plate={entry.get('width')}x{entry.get('height')})"
             )
-        if min_aspect_ratio is not None and sw > 0 and sh > 0:
+        if sw > 0 and sh > 0:
             ar_ratio = float(sw) / float(sh)
-            if ar_ratio < float(min_aspect_ratio):
+            if min_aspect_ratio is not None and ar_ratio < float(min_aspect_ratio):
                 violations.append(
                     f"{label}: native source aspect ratio {ar_ratio:.2f} ({sw}x{sh}) below landscape floor {float(min_aspect_ratio):.2f}"
+                )
+            elif (
+                warn_min_aspect_ratio is not None
+                and warnings_out is not None
+                and ar_ratio < float(warn_min_aspect_ratio)
+            ):
+                warnings_out.append(
+                    f"{label}: native source aspect ratio {ar_ratio:.2f} ({sw}x{sh}) below landscape floor {float(warn_min_aspect_ratio):.2f}"
                 )
 
     is_8k = bool(entry.get("is_8k"))
@@ -4827,6 +5060,7 @@ def check_media_manifest_native_resolution(
     min_source_width=MIN_MANIFEST_NATIVE_WIDTH,
     min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
     min_aspect_ratio=1.25,
+    warn_min_aspect_ratio=None,
     require_source_dims=False,
     require_provenance=False,
     require_screening_passed=True,
@@ -4889,6 +5123,7 @@ def check_media_manifest_native_resolution(
     byte_fields = ("file_size", "size_bytes", "source_bytes", "bytes", "content_length")
 
     violations: list[str] = []
+    warnings: list[str] = []
     native_dims_count = 0
     seen_urls: dict[str, str] = {}
     root_resolved = root.resolve()
@@ -4910,6 +5145,8 @@ def check_media_manifest_native_resolution(
             max_image_bytes=MAX_IMAGE_BYTES,
             byte_fields=byte_fields,
             violations=violations,
+            warn_min_aspect_ratio=warn_min_aspect_ratio,
+            warnings_out=warnings,
         ):
             native_dims_count += 1
         _validate_manifest_entry_provenance_and_editorial(
@@ -4929,13 +5166,16 @@ def check_media_manifest_native_resolution(
 
     _audit_manifest_series_reuse(entries, violations, max_series_reuse=2)
     _check_portrait_registry_files(root, episode, violations)
-    return {
+    res = {
         "ok": not violations,
-        "status": "PASS" if not violations else "FAIL",
+        "status": "FAIL" if violations else ("WARN" if warnings else "PASS"),
         "checked_count": len(entries),
         "native_dims_count": native_dims_count,
         "violations": violations,
     }
+    if warnings:
+        res["warnings"] = warnings
+    return res
 
 
 def discover_pytest_command():
@@ -6248,7 +6488,7 @@ def _audit_caption_compiler_dry_run(root, ep_dir, deliver_label, loc_mod):
 
 
 def _audit_script_manifest_parity(ep_dir, deliver_label, loc_mod):
-    """Audit script_segments.json <-> script-round36.txt parity, evergreen rules, and absence of script_ar_iq_v1.md."""
+    """Audit script_segments.json <-> canonical script parity, evergreen rules, and absence of script_ar_iq_v1.md."""
     violations = []
     dup_mirror = ep_dir / "script_ar_iq_v1.md"
     if dup_mirror.exists():
@@ -6265,7 +6505,7 @@ def _audit_script_manifest_parity(ep_dir, deliver_label, loc_mod):
         }
 
     plugin = load_episode_plugin(ep_dir.name, repo_root=ep_dir.parent.parent, required=False)
-    script_name = plugin.script_filename if plugin is not None else "script-round36.txt"
+    script_name = plugin.script_filename if plugin is not None else "script.txt"
     script_path = ep_dir / script_name
 
     try:
@@ -6342,7 +6582,7 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
         return {"ok": True, "status": "SKIPPED_MISSING", "checked_anchors": 0, "violations": []}
 
     plugin = load_episode_plugin(ep_dir.name, repo_root=ep_dir.parent.parent, required=False)
-    script_name = plugin.script_filename if plugin is not None else "script-round36.txt"
+    script_name = plugin.script_filename if plugin is not None else "script.txt"
     script_path = ep_dir / script_name
     if not script_path.is_file():
         return {
@@ -6692,6 +6932,8 @@ def check_live_delivery_readiness(
     strict_sync=False,
     precomputed_clips_audit=None,
     precomputed_freshness_audit=None,
+    precomputed_standards_readiness=None,
+    precomputed_editorial_bidi_hygiene=None,
 ):
     """Offline audit of live episode delivery (`videos/<episode>/`) and `plan/` artifacts on disk."""
     src_mod, loc_mod = _load_delivery_modules(root_dir)
@@ -6744,7 +6986,7 @@ def check_live_delivery_readiness(
     static_ast_res = audit_static_scene_and_rtl_ast(episode_dir=ep_dir, repo_root=root)
 
     eff_strict_sync = bool(strict_sync or strict_previews)
-    # Default mode enforces strict 8K native floor, screening_passed, provenance, and portraits as HARD failures.
+    # Single-pass manifest resolution audit with dual hard/warning thresholds
     manifest_res = check_media_manifest_native_resolution(
         repo_root=root,
         episode=ep_dir.name,
@@ -6752,24 +6994,9 @@ def check_live_delivery_readiness(
         min_source_width=MIN_MANIFEST_NATIVE_WIDTH,
         min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
         min_aspect_ratio=1.25 if strict_previews else None,
+        warn_min_aspect_ratio=None if strict_previews else 1.25,
         require_screening_passed=True,
     )
-    if not strict_previews:
-        strict_manifest = check_media_manifest_native_resolution(
-            repo_root=root,
-            episode=ep_dir.name,
-            require_provenance=True,
-            min_source_width=MIN_MANIFEST_NATIVE_WIDTH,
-            min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
-            min_aspect_ratio=1.25,
-            require_screening_passed=True,
-        )
-        hard_set = set(manifest_res.get("violations") or [])
-        extra_warns = [v for v in (strict_manifest.get("violations") or []) if v not in hard_set]
-        if extra_warns:
-            manifest_res["warnings"] = extra_warns
-            if manifest_res["ok"]:
-                manifest_res["status"] = "WARN"
 
     portraits_res = audit_portraits(episode=ep_dir.name, repo_root=root)
     freshness_res = (
@@ -6818,9 +7045,17 @@ def check_live_delivery_readiness(
         "upload_8k60_checklist": check_8k60_upload_checklist_parity(ep_dir),
         "visual_qc_heuristics": _wrap_preview_audit(vis_qc_res, strict=strict_previews),
         "static_ast_scene_rtl": {**static_ast_res, "status": "PASS" if static_ast_res["ok"] else "FAIL"},
-        "editorial_bidi_hygiene": audit_episode_editorial_and_bidi_hygiene(episode_dir=ep_dir, repo_root=root),
+        "editorial_bidi_hygiene": (
+            dict(precomputed_editorial_bidi_hygiene)
+            if precomputed_editorial_bidi_hygiene is not None
+            else audit_episode_editorial_and_bidi_hygiene(episode_dir=ep_dir, repo_root=root)
+        ),
         "episode_facts_caveats": check_episode_facts_caveats(ep_dir, repo_root=root),
-        "standards_readiness": check_standards_readiness(episode_dir=ep_dir, repo_root=root),
+        "standards_readiness": (
+            dict(precomputed_standards_readiness)
+            if precomputed_standards_readiness is not None
+            else check_standards_readiness(episode_dir=ep_dir, repo_root=root)
+        ),
         "caption_compiler_dry_run": _audit_caption_compiler_dry_run(root, ep_dir, deliver_label, loc_mod),
         "script_manifest_parity": _audit_script_manifest_parity(ep_dir, deliver_label, loc_mod),
         "driver_word_cues": _audit_driver_word_cues(ep_dir, deliver_label),
@@ -7312,6 +7547,8 @@ def main(argv=None):
         episode_dir=ep_dir,
         precomputed_clips_audit=cached_clips_audit,
         precomputed_freshness_audit=cached_freshness_audit,
+        precomputed_standards_readiness=report.get("standards_readiness"),
+        precomputed_editorial_bidi_hygiene=report.get("editorial_bidi_hygiene"),
     )
     print(format_live_delivery_report(live_audit))
 

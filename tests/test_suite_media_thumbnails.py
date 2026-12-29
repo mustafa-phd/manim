@@ -124,10 +124,8 @@ def test_thumbnail_backdrop_falls_back_to_modeg_bg_without_cover_plates():
     assert spec.include_logo is False
 
 
+@pytest.mark.requires_pil
 def test_thumbnail_spec_validation_terminology_and_word_budget():
-    pil_features = pytest.importorskip("PIL.features")
-    if not pil_features.check("raqm"):
-        pytest.skip("Pillow RAQM not available")
 
     spec = thumbnail_gen.build_canonical_cover_spec()
     spec.validate()
@@ -152,7 +150,7 @@ def test_thumbnail_spec_validation_terminology_and_word_budget():
         bad_logo.validate()
 
 
-def test_shipped_variant_b_covers_intact_and_two_cover_rule(tmp_path: Path):
+def test_shipped_variant_b_covers_intact_and_two_cover_rule(tmp_path: Path, pil_image, np_mod):
     yt_4k = THUMBS_DIR / "youtube_4k.png"
     yt_jpg = THUMBS_DIR / "youtube_upload.jpg"
     fb_1080 = THUMBS_DIR / "facebook_1080p.png"
@@ -171,8 +169,8 @@ def test_shipped_variant_b_covers_intact_and_two_cover_rule(tmp_path: Path):
     spec_yt = thumbnail_gen.build_canonical_cover_spec(profile="youtube-4k")
     assert spec_yt.upload_output_path is None
 
-    pil_img = pytest.importorskip("PIL.Image")
-    np = pytest.importorskip("numpy")
+    pil_img = pil_image
+    np = np_mod
     with pil_img.open(yt_4k) as im:
         assert im.size == (3840, 2160)
     assert yt_4k.stat().st_size <= 2_097_152
@@ -245,12 +243,8 @@ def test_shipped_variant_b_covers_intact_and_two_cover_rule(tmp_path: Path):
 
 
 @pytest.mark.parametrize("scale,width,height", [(1.0, 3840, 2160), (0.5, 1920, 1080)])
-def test_typography_engine_shared_baseline_at_4k_and_1080p(scale: float, width: int, height: int):
-    pil_features = pytest.importorskip("PIL.features")
-    if not pil_features.check("raqm"):
-        pytest.skip("Pillow RAQM not available")
-    pil_img = pytest.importorskip("PIL.Image")
-    pil_draw = pytest.importorskip("PIL.ImageDraw")
+def test_typography_engine_shared_baseline_at_4k_and_1080p(scale: float, width: int, height: int, pil_image, pil_draw):
+    pil_img = pil_image
 
     engine = thumbnail_gen.ArabicCoverTypographyEngine(thumbnail_gen.resolve_noto_kufi_bold())
     probe = pil_draw.Draw(pil_img.new("RGBA", (width, height)))
@@ -296,8 +290,8 @@ def test_typography_engine_shared_baseline_at_4k_and_1080p(scale: float, width: 
 # 4. Official Portraits Inventory
 # ---------------------------------------------------------------------------
 
-def test_official_portraits_inventory_present_and_high_res():
-    pil_img = pytest.importorskip("PIL.Image")
+def test_official_portraits_inventory_present_and_high_res(pil_image):
+    pil_img = pil_image
     for key, filename in EXPECTED_PORTRAITS.items():
         p = PEOPLE_DIR / filename
         assert p.is_file(), f"Missing portrait for {key}: {p}"
@@ -310,8 +304,10 @@ def test_official_portraits_inventory_present_and_high_res():
 # 5. Wave 25H: Canonical Plate Engine, Pillow Fallback, Resolution Floor & SVG Parity
 # ---------------------------------------------------------------------------
 
-def test_canonical_plate_engine_pillow_fallback_cache_keys_and_offline(tmp_path: Path, monkeypatch):
-    pil_img = pytest.importorskip("PIL.Image")
+@pytest.mark.requires_manim
+@pytest.mark.requires_numpy
+def test_canonical_plate_engine_pillow_fallback_cache_keys_and_offline(tmp_path: Path, monkeypatch, pil_image):
+    pil_img = pil_image
     from components import plates, shot_helpers
 
     assert shot_helpers.ChapterPlateEngine is plates.ChapterPlateEngine
@@ -357,8 +353,8 @@ def test_canonical_plate_engine_pillow_fallback_cache_keys_and_offline(tmp_path:
     assert plates.resolve_plate_resolution(respect_manim_config=True) == (7680, 4320)
 
 
-def test_media_selector_rejects_undersized_400x250_cached_thumbnail(tmp_path: Path, monkeypatch):
-    pil_img = pytest.importorskip("PIL.Image")
+def test_media_selector_rejects_undersized_400x250_cached_thumbnail(tmp_path: Path, monkeypatch, pil_image):
+    pil_img = pil_image
     tiny_rel = "ch01/tiny_thumb_wave25h.jpg"
     fake_real = tmp_path / "assets" / "real"
     tiny_dest = fake_real / tiny_rel
@@ -396,6 +392,41 @@ def test_is_native_8k_and_download_caps_preserved():
     assert media_selector.is_metadata_clean("Porcelanosa Bank Doors", "") is False
 
 
+def _make_preflight_test_entries() -> list[dict]:
+    return [
+        {
+            "path": "cap.jpg", "source_type": "remote", "source_category": "real_photo",
+            "source_domain": "upload.wikimedia.org", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Cap.jpg",
+            "width": 3840, "height": 2160, "source_width": 12288, "source_height": 8192,
+            "is_4k": True, "is_8k": True, "attribution": "Wikimedia Commons (Cap.jpg)",
+        },
+        {
+            "path": "contradict.jpg", "source_type": "remote", "source_category": "real_photo",
+            "source_domain": "upload.wikimedia.org", "source_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Sub.jpg/1920px-Sub.jpg",
+            "width": 3840, "height": 2160, "source_width": 2880, "source_height": 1515,
+            "is_4k": False, "is_8k": True, "attribution": "Wikimedia Commons (Sub.jpg)",
+        },
+        {
+            "path": "porc.jpg", "source_type": "remote", "source_category": "real_photo",
+            "source_domain": "upload.wikimedia.org", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Porc.jpg",
+            "width": 3840, "height": 2160, "source_width": 4608, "source_height": 3456,
+            "is_4k": True, "is_8k": False, "attribution": "Wikimedia Commons (File:Porcelanosa Bank Doors.jpg)",
+        },
+        {
+            "path": "dup.jpg", "source_type": "remote", "source_category": "real_photo",
+            "source_domain": "upload.wikimedia.org", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Porc.jpg",
+            "width": 3840, "height": 2160, "source_width": 5184, "source_height": 3456,
+            "is_4k": True, "is_8k": False, "attribution": "Wikimedia Commons (Clean.jpg)",
+        },
+        {
+            "path": "unused.jpg", "source_type": "remote", "source_category": "real_photo",
+            "source_domain": "upload.wikimedia.org", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a4/Unused.jpg",
+            "width": 3840, "height": 2160, "source_width": 4000, "source_height": 2667,
+            "is_4k": True, "is_8k": False, "attribution": "Wikimedia Commons (Unused.jpg)",
+        },
+    ]
+
+
 def test_preflight_media_manifest_detects_caps_flags_porcelanosa_unused_and_live_drift(
     tmp_path: Path, monkeypatch
 ):
@@ -405,79 +436,7 @@ def test_preflight_media_manifest_detects_caps_flags_porcelanosa_unused_and_live
         (real_dir / name).write_bytes(b"\xff\xd8\xff\xd9")
 
     manifest_file = tmp_path / "media_manifest.json"
-    entries = [
-        {
-            "path": "cap.jpg",
-            "source_type": "remote",
-            "source_category": "real_photo",
-            "source_domain": "upload.wikimedia.org",
-            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Cap.jpg",
-            "width": 3840,
-            "height": 2160,
-            "source_width": 12288,
-            "source_height": 8192,
-            "is_4k": True,
-            "is_8k": True,
-            "attribution": "Wikimedia Commons (Cap.jpg)",
-        },
-        {
-            "path": "contradict.jpg",
-            "source_type": "remote",
-            "source_category": "real_photo",
-            "source_domain": "upload.wikimedia.org",
-            "source_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Sub.jpg/1920px-Sub.jpg",
-            "width": 3840,
-            "height": 2160,
-            "source_width": 2880,
-            "source_height": 1515,
-            "is_4k": False,
-            "is_8k": True,
-            "attribution": "Wikimedia Commons (Sub.jpg)",
-        },
-        {
-            "path": "porc.jpg",
-            "source_type": "remote",
-            "source_category": "real_photo",
-            "source_domain": "upload.wikimedia.org",
-            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Porc.jpg",
-            "width": 3840,
-            "height": 2160,
-            "source_width": 4608,
-            "source_height": 3456,
-            "is_4k": True,
-            "is_8k": False,
-            "attribution": "Wikimedia Commons (File:Porcelanosa Bank Doors.jpg)",
-        },
-        {
-            "path": "dup.jpg",
-            "source_type": "remote",
-            "source_category": "real_photo",
-            "source_domain": "upload.wikimedia.org",
-            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Porc.jpg",
-            "width": 3840,
-            "height": 2160,
-            "source_width": 5184,
-            "source_height": 3456,
-            "is_4k": True,
-            "is_8k": False,
-            "attribution": "Wikimedia Commons (Clean.jpg)",
-        },
-        {
-            "path": "unused.jpg",
-            "source_type": "remote",
-            "source_category": "real_photo",
-            "source_domain": "upload.wikimedia.org",
-            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a4/Unused.jpg",
-            "width": 3840,
-            "height": 2160,
-            "source_width": 4000,
-            "source_height": 2667,
-            "is_4k": True,
-            "is_8k": False,
-            "attribution": "Wikimedia Commons (Unused.jpg)",
-        },
-    ]
-    manifest_file.write_text(json.dumps(entries), encoding="utf-8")
+    manifest_file.write_text(json.dumps(_make_preflight_test_entries()), encoding="utf-8")
 
     monkeypatch.setattr(
         media_selector,
@@ -495,13 +454,9 @@ def test_preflight_media_manifest_detects_caps_flags_porcelanosa_unused_and_live
     )
 
     rep = media_selector.preflight_media_manifest(
-        manifest_path=manifest_file,
-        real_dir=real_dir,
-        verify_live=True,
-        check_unused=True,
+        manifest_path=manifest_file, real_dir=real_dir, verify_live=True, check_unused=True,
     )
-    assert rep["metadata_valid"] is False
-    assert rep["ready_for_real_4k"] is False
+    assert rep["metadata_valid"] is False and rep["ready_for_real_4k"] is False
     assert "cap.jpg" in rep["cap_violation_paths"]
     assert "contradict.jpg" in rep["flag_contradiction_paths"]
     assert "contradict.jpg" in rep["false_8k_paths"]
@@ -513,90 +468,65 @@ def test_preflight_media_manifest_detects_caps_flags_porcelanosa_unused_and_live
     assert "unused.jpg" in rep["live_error_paths"]
 
 
-def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
+def test_committed_media_manifest_schema_and_preflight_integrity():
     rep = media_selector.preflight_media_manifest(verify_live=False, check_unused=False)
-    assert rep["manifest_exists"] is True
-    assert rep["metadata_valid"] is True, f"Manifest metadata violations: {rep}"
+    assert rep["manifest_exists"] is True and rep["metadata_valid"] is True, f"Manifest metadata violations: {rep}"
     assert rep["schema_uniform"] is True, f"Manifest schema not uniform: {rep}"
-    assert rep["legacy_field_paths"] == []
-    assert rep["schema_drift_paths"] == []
-    assert rep["false_4k_paths"] == []
-    assert rep["false_8k_paths"] == []
-    assert rep["flag_contradiction_paths"] == []
-    assert rep["cap_violation_paths"] == []
-    assert rep["denylist_violation_paths"] == []
-    assert rep["duplicate_url_paths"] == []
-    assert rep["thumb_url_paths"] == []
+    for key in (
+        "legacy_field_paths", "schema_drift_paths", "false_4k_paths", "false_8k_paths",
+        "flag_contradiction_paths", "cap_violation_paths", "denylist_violation_paths",
+        "duplicate_url_paths", "thumb_url_paths",
+    ):
+        assert rep[key] == [], f"Unexpected {key}: {rep[key]}"
     assert rep["sub_8k_count"] == rep["total_assets"] - rep["native_8k_count"]
     rep_unused = media_selector.preflight_media_manifest(verify_live=False, check_unused=True)
-    assert rep_unused["unused_paths"] == [], (
-        f"Unexpected unused manifest paths: {rep_unused['unused_paths']}"
-    )
+    assert rep_unused["unused_paths"] == [], f"Unexpected unused manifest paths: {rep_unused['unused_paths']}"
 
-    # Authentic 2:1 Central Bank of Iraq dinar banknote scans are 2840x1419..3830x1979 (above 1600x900 floor)
     iraqi_dinar_banknote_paths = {
         "ch02_04/wallet_coins.jpg",
         "ch02_04/iraqi_dinar_bundles_crop.jpg",
         "ch02_04/s21b_dinar_exchange_rate.jpg",
         "ch11_14/s101_central_bank_monetary.jpg",
     }
-    assert set(rep["sub_4k_paths"]).issubset(iraqi_dinar_banknote_paths), (
-        f"Unexpected sub-4K paths outside Iraqi dinar banknotes: {rep['sub_4k_paths']}"
-    )
+    assert set(rep["sub_4k_paths"]).issubset(iraqi_dinar_banknote_paths), f"Unexpected sub-4K: {rep['sub_4k_paths']}"
     assert rep["native_4k_count"] == rep["total_assets"] - len(rep["sub_4k_paths"])
 
     records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
     assert len(records) == 148
-    # Wave 2D: 1 identical 36-key canonical schema across all entries, zero legacy 4K fields
     key_sets = {tuple(sorted(r.keys())) for r in records}
-    assert len(key_sets) == 1, f"Schema key drift detected across manifest: {len(key_sets)} distinct key-sets"
-    assert next(iter(key_sets)) == tuple(sorted(media_selector.CANONICAL_MANIFEST_KEYS))
+    assert len(key_sets) == 1 and next(iter(key_sets)) == tuple(sorted(media_selector.CANONICAL_MANIFEST_KEYS))
     for r in records:
         assert not any(k in r for k in ("width", "height", "is_4k")), f"Legacy 4K field in {r['path']}"
-        assert r["plate_width"] == 7680 and r["plate_height"] == 4320
-        assert r["resolution"] == "7680x4320"
+        assert r["plate_width"] == 7680 and r["plate_height"] == 4320 and r["resolution"] == "7680x4320"
+
+
+def test_committed_media_manifest_landscape_composite_and_denylist_integrity():
+    records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
     by_path = {r["path"]: r for r in records}
     allowed_domains = media_selector.load_allowed_domains()
 
-    # Wave 34C-2: every manifest asset must be landscape (>= 1.25), and both cuneiform.jpg + cpu_processor.jpg
-    # must be verified >=4K landscape plates ready for Wave 34D blended composite framing.
-    non_landscape = [
-        r["path"] for r in records
-        if int(r["source_width"]) / max(1, int(r["source_height"])) < 1.25
-    ]
+    non_landscape = [r["path"] for r in records if int(r["source_width"]) / max(1, int(r["source_height"])) < 1.25]
     assert non_landscape == [], f"Non-landscape manifest assets (AR < 1.25): {non_landscape}"
     for composite_plate in ("cuneiform.jpg", "cpu_processor.jpg"):
-        assert composite_plate in by_path, f"Missing required composite plate: {composite_plate}"
         c_rec = by_path[composite_plate]
-        assert int(c_rec["source_width"]) >= 3840 and int(c_rec["source_height"]) >= 2160
-        assert "is_4k" not in c_rec
+        assert int(c_rec["source_width"]) >= 3840 and int(c_rec["source_height"]) >= 2160 and "is_4k" not in c_rec
         assert int(c_rec["source_width"]) / int(c_rec["source_height"]) >= 1.25
 
     for kept in ("s03_pocket_baghdad_tigris.jpg", "baghdad_clean.jpg"):
         assert kept in by_path
-    for pruned in (
-        "ch02_04/s16_digital_dinar_coin.jpg",
-        "ch08_10/bank.jpg",
-        "ch11_14/mutanabbi.jpg",
-        "iraqi_dinar_bundles_crop.jpg",
-        "ch02_04/delivery_boxes.jpg",
-    ):
+    for pruned in ("ch02_04/s16_digital_dinar_coin.jpg", "ch08_10/bank.jpg", "ch11_14/mutanabbi.jpg", "iraqi_dinar_bundles_crop.jpg", "ch02_04/delivery_boxes.jpg"):
         assert pruned not in by_path
 
-    # Wave 29B: all active replaced/upgraded entries must have 8K plate specs, allowlisted HTTPS URLs,
-    # and zero foreign-currency, CERN, DELL, Russian-bank, medical-clinic, lion-motorcycle, or dark-void URLs.
+    iraqi_dinar_banknote_paths = {
+        "ch02_04/wallet_coins.jpg", "ch02_04/iraqi_dinar_bundles_crop.jpg",
+        "ch02_04/s21b_dinar_exchange_rate.jpg", "ch11_14/s101_central_bank_monetary.jpg",
+    }
     rebuilt_paths = {
-        *iraqi_dinar_banknote_paths,
-        "ch08_10/datacenter2.jpg",
-        "ch08_10/s81d_local_card_sale.jpg",
-        "ch11_14/s92b_data_governance_controls.jpg",
-        "ch08_10/s78_internet_legacy_training.jpg",
-        "ch11_14/s106_gtmi_core_and_total.jpg",
-        "ch11_14/s93_digital_transform_hub.jpg",
-        "ch08_10/office_night_fix.jpg",
-        "ch08_10/s69_nine_years_limbo.jpg",
-        "ch11_14/s99_market_esignature_activation.jpg",
-        "ch11_14/s105_citizen_engagement_25.jpg",
+        *iraqi_dinar_banknote_paths, "ch08_10/datacenter2.jpg", "ch08_10/s81d_local_card_sale.jpg",
+        "ch11_14/s92b_data_governance_controls.jpg", "ch08_10/s78_internet_legacy_training.jpg",
+        "ch11_14/s106_gtmi_core_and_total.jpg", "ch11_14/s93_digital_transform_hub.jpg",
+        "ch08_10/office_night_fix.jpg", "ch08_10/s69_nine_years_limbo.jpg",
+        "ch11_14/s99_market_esignature_activation.jpg", "ch11_14/s105_citizen_engagement_25.jpg",
         "ch08_10/univ_gate_baghdad.jpg",
     }
     forbidden_fragments = (
@@ -609,7 +539,7 @@ def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
         rec = by_path[p]
         url = rec["source_url"]
         assert media_selector.is_url_allowed(url, allowed_domains), f"Disallowed URL for {p}: {url}"
-        assert rec["plate_width"] == 7680 and rec["plate_height"] == 4320, f"Non-8K plate for {p}"
+        assert rec["plate_width"] == 7680 and rec["plate_height"] == 4320
         assert int(rec["source_width"]) >= 1600 and int(rec["source_height"]) >= 900
         low_url = url.lower()
         for bad in forbidden_fragments:
@@ -618,7 +548,9 @@ def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
             assert "central bank of iraq" in rec["attribution"].lower()
 
 
-def test_wave30h_official_2x3_portraits_and_kufam_cover_font(tmp_path: Path):
+@pytest.mark.requires_manim
+@pytest.mark.requires_pil
+def test_official_2x3_portraits_and_kufam_cover_font(tmp_path: Path):
     """Wave 30H: exact 2:3 portrait framing alignment and configurable Kufam cover font."""
     from components.realmedia import (
         DEFAULT_PORTRAIT_HEIGHT,
@@ -667,7 +599,6 @@ def test_wave30h_official_2x3_portraits_and_kufam_cover_font(tmp_path: Path):
         == thumbnail_gen.REQUIRED_FONT_FAMILY
     )
 
-    pytest.importorskip("manim")
     from PIL import Image
 
     from components.cards import equalize_card_heights
@@ -693,7 +624,7 @@ def test_wave30h_official_2x3_portraits_and_kufam_cover_font(tmp_path: Path):
     assert abs((c_b.width / c_b.height) - (2.0 / 3.0)) < 0.02
 
 
-def test_wave32a_manifest_lock_military_domain_and_ocr_screening(tmp_path: Path, monkeypatch):
+def test_manifest_lock_military_domain_and_ocr_screening(tmp_path: Path, monkeypatch):
     """Wave 32A: manifest-lock fail-fast, military domain removal, and foreign-script OCR screening."""
     from pipeline import media_selector
 
@@ -735,7 +666,7 @@ def test_wave32a_manifest_lock_military_domain_and_ocr_screening(tmp_path: Path,
     assert "pay by qi" not in media_selector.APPROVED_ENGLISH_PHRASES
 
 
-def test_wave34h_canonical_arabic_title_permanently_locked():
+def test_canonical_arabic_title_permanently_locked():
     """Wave 34H: permanently lock the canonical Arabic video title across all episode metadata files."""
     import importlib
 
@@ -797,7 +728,7 @@ def _make_canonical_entry(
     })
 
 
-def test_wave2d_preflight_strict_8k_gate_and_schema_uniformity(tmp_path: Path):
+def test_preflight_strict_8k_gate_and_schema_uniformity(tmp_path: Path):
     real_dir = tmp_path / "real"
     (real_dir / "ch02_04").mkdir(parents=True)
     (real_dir / "ch05_07").mkdir(parents=True)
@@ -880,7 +811,7 @@ def test_wave2d_preflight_strict_8k_gate_and_schema_uniformity(tmp_path: Path):
     assert len(rep_drifted["schema_drift_paths"]) == 1
 
 
-def test_wave2d_hydrate_local_assets_sha256_containment_and_allowlist(tmp_path: Path, monkeypatch):
+def test_hydrate_local_assets_sha256_containment_and_allowlist(tmp_path: Path, monkeypatch):
     import hashlib
 
     real_dir = tmp_path / "real"
@@ -950,7 +881,7 @@ def test_wave2d_hydrate_local_assets_sha256_containment_and_allowlist(tmp_path: 
     assert rep2["hydrated"] == 0
 
 
-def test_wave2d_upgrade_chapter_to_8k_enforces_8k_floor_and_atomic_update(tmp_path: Path, monkeypatch):
+def test_upgrade_chapter_to_8k_enforces_8k_floor_and_atomic_update(tmp_path: Path, monkeypatch):
     real_dir = tmp_path / "real"
     (real_dir / "ch02_04").mkdir(parents=True)
     (real_dir / "ch05_07").mkdir(parents=True)
@@ -1032,7 +963,7 @@ def test_wave2d_upgrade_chapter_to_8k_enforces_8k_floor_and_atomic_update(tmp_pa
     assert len({tuple(sorted(r.keys())) for r in updated}) == 1
 
 
-def test_wave2d_media_selector_subprocess_and_dead_helper_hygiene():
+def test_media_selector_subprocess_and_dead_helper_hygiene():
     import ast
     import inspect
 
@@ -1051,15 +982,13 @@ def test_wave2d_media_selector_subprocess_and_dead_helper_hygiene():
     assert preflight_loc < 150, f"preflight_media_manifest must stay <150 LOC, got {preflight_loc}"
 
 
-def test_wave3b2_8k_scoring_wikimedia_search_fallback_and_propagation(monkeypatch):
-    """Wave 3B-2: Native 8K outranks 4K/5K without 4800px cap, Wikimedia uses filew:>7679 with fallback, and min dims propagate."""
+def test_8k_scoring_and_wikimedia_search_fallback(monkeypatch):
+    """Verify native 8K outranks 4K/5K without 4800px cap and Wikimedia uses filew:>7679 with fallback."""
     score_4k = media_selector._score_candidate(3840, 2160, "CC-BY-SA 4.0")
     score_5k = media_selector._score_candidate(4800, 2700, "CC-BY-SA 4.0")
     score_8k = media_selector._score_candidate(7680, 4320, "CC-BY-SA 4.0")
     score_8k_plus = media_selector._score_candidate(8192, 4608, "CC-BY-SA 4.0")
-    assert score_5k > score_4k > 0
-    assert score_8k > score_5k + 5.0
-    assert score_8k_plus > score_8k
+    assert score_5k > score_4k > 0 and score_8k > score_5k + 5.0 and score_8k_plus > score_8k
     assert media_selector._score_candidate(4096, 2304, "CC0", min_width=7680, min_height=4320) == -1.0
 
     allowed = media_selector.load_allowed_domains()
@@ -1067,47 +996,35 @@ def test_wave3b2_8k_scoring_wikimedia_search_fallback_and_propagation(monkeypatc
 
     class _FakeResp:
         def __init__(self, payload, status_code=200):
-            self._payload = payload
-            self.status_code = status_code
-
+            self._payload, self.status_code = payload, status_code
         def json(self):
             return self._payload
 
+    def _wm_page(pid, fname, w, h, url):
+        return {
+            "query": {"pages": {pid: {
+                "title": f"File:{fname}",
+                "imageinfo": [{
+                    "mime": "image/jpeg", "width": w, "height": h, "url": url,
+                    "extmetadata": {
+                        "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                        "Artist": {"value": "Photographer"},
+                        "ImageDescription": {"value": "Baghdad skyline view"},
+                        "Categories": {"value": "Baghdad"},
+                    },
+                }],
+            }}}
+        }
+
     def _fake_wm_get_8k_hit(_url, _allowed, *, params=None, **_kw):
         seen_params.append(dict(params or {}))
-        return _FakeResp({
-            "query": {
-                "pages": {
-                    "1": {
-                        "title": "File:Baghdad_skyline_8k.jpg",
-                        "imageinfo": [{
-                            "mime": "image/jpeg",
-                            "width": 8000,
-                            "height": 4500,
-                            "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_skyline_8k.jpg",
-                            "extmetadata": {
-                                "LicenseShortName": {"value": "CC BY-SA 4.0"},
-                                "Artist": {"value": "Photographer"},
-                                "ImageDescription": {"value": "Baghdad skyline panorama"},
-                                "Categories": {"value": "Baghdad"},
-                            },
-                        }],
-                    }
-                }
-            }
-        })
+        return _FakeResp(_wm_page("1", "Baghdad_skyline_8k.jpg", 8000, 4500, "https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_skyline_8k.jpg"))
 
     monkeypatch.setattr(media_selector, "_safe_http_get", _fake_wm_get_8k_hit)
-    hits_8k = media_selector.fetch_wikimedia_candidates(
-        "Baghdad skyline", allowed, min_width=7680, min_height=4320
-    )
-    assert len(hits_8k) == 1
-    assert hits_8k[0]["is_8k"] is True
-    assert hits_8k[0]["width"] == 8000
-    assert "filew:>7679" in seen_params[0]["gsrsearch"]
-    assert seen_params[0]["gsrlimit"] >= 30
+    hits_8k = media_selector.fetch_wikimedia_candidates("Baghdad skyline", allowed, min_width=7680, min_height=4320)
+    assert len(hits_8k) == 1 and hits_8k[0]["is_8k"] is True and hits_8k[0]["width"] == 8000
+    assert "filew:>7679" in seen_params[0]["gsrsearch"] and seen_params[0]["gsrlimit"] >= 30
 
-    # Fallback when 8K-filtered search returns zero hits
     seen_params.clear()
     call_idx = {"n": 0}
 
@@ -1116,125 +1033,59 @@ def test_wave3b2_8k_scoring_wikimedia_search_fallback_and_propagation(monkeypatc
         call_idx["n"] += 1
         if call_idx["n"] == 1:
             return _FakeResp({"query": {"pages": {}}})
-        return _FakeResp({
-            "query": {
-                "pages": {
-                    "2": {
-                        "title": "File:Baghdad_skyline_4k.jpg",
-                        "imageinfo": [{
-                            "mime": "image/jpeg",
-                            "width": 4096,
-                            "height": 2304,
-                            "url": "https://upload.wikimedia.org/wikipedia/commons/b/b2/Baghdad_skyline_4k.jpg",
-                            "extmetadata": {
-                                "LicenseShortName": {"value": "CC BY-SA 4.0"},
-                                "Artist": {"value": "Photographer"},
-                                "ImageDescription": {"value": "Baghdad skyline view"},
-                                "Categories": {"value": "Baghdad"},
-                            },
-                        }],
-                    }
-                }
-            }
-        })
+        return _FakeResp(_wm_page("2", "Baghdad_skyline_4k.jpg", 4096, 2304, "https://upload.wikimedia.org/wikipedia/commons/b/b2/Baghdad_skyline_4k.jpg"))
 
     monkeypatch.setattr(media_selector, "_safe_http_get", _fake_wm_get_fallback)
-    fb_hits = media_selector.fetch_wikimedia_candidates(
-        "Baghdad skyline", allowed, min_width=7680, min_height=4320
-    )
-    assert len(seen_params) == 2
-    assert "filew:>7679" in seen_params[0]["gsrsearch"]
-    assert "filew:>" not in seen_params[1]["gsrsearch"]
-    assert len(fb_hits) == 1
-    assert fb_hits[0]["is_4k"] is True
-    assert fb_hits[0]["is_8k"] is False
+    fb_hits = media_selector.fetch_wikimedia_candidates("Baghdad skyline", allowed, min_width=7680, min_height=4320)
+    assert len(seen_params) == 2 and "filew:>7679" in seen_params[0]["gsrsearch"] and "filew:>" not in seen_params[1]["gsrsearch"]
+    assert len(fb_hits) == 1 and fb_hits[0]["is_4k"] is True and fb_hits[0]["is_8k"] is False
 
-    # Verify fetch_multidomain_4k_candidates ranks native 8K strictly above 4K and propagates min_width/min_height
+
+def test_multidomain_8k_ranking_and_min_dim_propagation(monkeypatch):
+    """Verify fetch_multidomain_4k_candidates ranks native 8K above 4K and propagates min_width/min_height."""
+    allowed = media_selector.load_allowed_domains()
     captured_wm_dims: list[tuple[int, int]] = []
 
     def _stub_wm(_q, _allowed, timeout=8, min_width=3840, min_height=2160):
         captured_wm_dims.append((min_width, min_height))
+        base = {
+            "source_domain": "upload.wikimedia.org", "license": "CC0", "attribution": "Test",
+            "title": "Baghdad skyline", "description": "Baghdad skyline", "categories": "Baghdad", "is_4k": True,
+        }
         return [
-            {
-                "url": "https://upload.wikimedia.org/wikipedia/commons/c/c1/Baghdad_skyline_4k.jpg",
-                "source_domain": "upload.wikimedia.org",
-                "license": "CC0",
-                "attribution": "Test",
-                "title": "Baghdad skyline",
-                "description": "Baghdad skyline",
-                "categories": "Baghdad",
-                "width": 4096,
-                "height": 2304,
-                "is_4k": True,
-                "is_8k": False,
-            },
-            {
-                "url": "https://upload.wikimedia.org/wikipedia/commons/c/c2/Baghdad_skyline_8k.jpg",
-                "source_domain": "upload.wikimedia.org",
-                "license": "CC0",
-                "attribution": "Test",
-                "title": "Baghdad skyline",
-                "description": "Baghdad skyline",
-                "categories": "Baghdad",
-                "width": 7680,
-                "height": 4320,
-                "is_4k": True,
-                "is_8k": True,
-            },
+            {**base, "url": "https://upload.wikimedia.org/wikipedia/commons/c/c1/Baghdad_skyline_4k.jpg", "width": 4096, "height": 2304, "is_8k": False},
+            {**base, "url": "https://upload.wikimedia.org/wikipedia/commons/c/c2/Baghdad_skyline_8k.jpg", "width": 7680, "height": 4320, "is_8k": True},
         ]
 
     monkeypatch.setattr(media_selector, "fetch_wikimedia_candidates", _stub_wm)
     for fn_name in (
-        "fetch_openverse_candidates",
-        "fetch_loc_candidates",
-        "fetch_nasa_candidates",
-        "fetch_metmuseum_candidates",
-        "fetch_wellcome_candidates",
-        "fetch_archive_org_candidates",
+        "fetch_openverse_candidates", "fetch_loc_candidates", "fetch_nasa_candidates",
+        "fetch_metmuseum_candidates", "fetch_wellcome_candidates", "fetch_archive_org_candidates",
     ):
         monkeypatch.setattr(media_selector, fn_name, lambda *_a, **_kw: [])
 
     ranked_all = media_selector.fetch_multidomain_4k_candidates("Baghdad skyline", allowed)
-    assert len(ranked_all) == 2
-    assert ranked_all[0]["is_8k"] is True
-    assert ranked_all[0]["width"] == 7680
+    assert len(ranked_all) == 2 and ranked_all[0]["is_8k"] is True and ranked_all[0]["width"] == 7680
 
     ranked_8k_only = media_selector.fetch_multidomain_4k_candidates(
         "Baghdad skyline", allowed, min_width=7680, min_height=4320
     )
-    assert captured_wm_dims[-1] == (7680, 4320)
-    assert len(ranked_8k_only) == 1
-    assert ranked_8k_only[0]["is_8k"] is True
+    assert captured_wm_dims[-1] == (7680, 4320) and len(ranked_8k_only) == 1 and ranked_8k_only[0]["is_8k"] is True
 
 
-def test_wave31b_rebuilt_multidomain_fetchers_and_allowlist_contract(monkeypatch):
-    """Wave 31B: Rebuilt Met, Wellcome IIIF, and Archive.org fetchers use real APIs and broken fetchers are deleted."""
+def test_rebuilt_multidomain_fetchers_allowlist_and_api_contracts(monkeypatch):
+    """Verify Met, Wellcome IIIF, and Archive.org fetchers use real APIs and broken fetchers are deleted."""
     allowed = media_selector.load_allowed_domains()
-
-    # Broken/non-API fetchers must be deleted and their domains removed from allowlist
-    for deleted_fn in (
-        "fetch_stocksnap_candidates",
-        "fetch_noaa_candidates",
-        "fetch_usgs_candidates",
-        "fetch_nypl_candidates",
-    ):
-        assert not hasattr(media_selector, deleted_fn), f"Broken fetcher {deleted_fn} must be removed"
+    for deleted_fn in ("fetch_stocksnap_candidates", "fetch_noaa_candidates", "fetch_usgs_candidates", "fetch_nypl_candidates"):
+        assert not hasattr(media_selector, deleted_fn)
     for removed_host in ("stocksnap.io", "www.noaa.gov", "www.usgs.gov", "digitalcollections.nypl.org"):
-        assert removed_host not in allowed, f"Dead host {removed_host} must be removed from allowlist"
-    for required_host in (
-        "collectionapi.metmuseum.org",
-        "images.metmuseum.org",
-        "api.wellcomecollection.org",
-        "iiif.wellcomecollection.org",
-        "archive.org",
-    ):
-        assert required_host in allowed, f"Required API/image host {required_host} missing from allowlist"
+        assert removed_host not in allowed
+    for required_host in ("collectionapi.metmuseum.org", "images.metmuseum.org", "api.wellcomecollection.org", "iiif.wellcomecollection.org", "archive.org"):
+        assert required_host in allowed
 
     class _FakeResp:
         def __init__(self, payload, status_code=200):
-            self._payload = payload
-            self.status_code = status_code
-
+            self._payload, self.status_code = payload, status_code
         def json(self):
             return self._payload
 
@@ -1243,42 +1094,26 @@ def test_wave31b_rebuilt_multidomain_fetchers_and_allowlist_contract(monkeypatch
             return _FakeResp({"objectIDs": [42]})
         if "collectionapi.metmuseum.org/public/collection/v1/objects/42" in url:
             return _FakeResp({
-                "isPublicDomain": True,
-                "primaryImage": "https://images.metmuseum.org/CRDImages/an/original/baghdad_tablet.jpg",
-                "title": "Mesopotamian cuneiform tablet",
-                "artistDisplayName": "Ancient Scribe",
-                "department": "Ancient Near Eastern Art",
-                "width": 4000,
-                "height": 2600,
+                "isPublicDomain": True, "primaryImage": "https://images.metmuseum.org/CRDImages/an/original/baghdad_tablet.jpg",
+                "title": "Mesopotamian cuneiform tablet", "artistDisplayName": "Ancient Scribe",
+                "department": "Ancient Near Eastern Art", "width": 4000, "height": 2600,
             })
         if "api.wellcomecollection.org/catalogue/v2/images" in url:
             return _FakeResp({
                 "results": [{
                     "id": "w123",
-                    "source": {
-                        "title": "Baghdad medical research archive",
-                        "contributors": [{"agent": {"label": "Wellcome Archivist"}}],
-                    },
-                    "locations": [{
-                        "url": "https://iiif.wellcomecollection.org/image/V0012345/info.json",
-                        "license": {"label": "CC-BY 4.0"},
-                    }],
-                    "thumbnail": {
-                        "url": "https://iiif.wellcomecollection.org/image/V0012345/full/300,/0/default.jpg",
-                    },
+                    "source": {"title": "Baghdad medical research archive", "contributors": [{"agent": {"label": "Wellcome Archivist"}}]},
+                    "locations": [{"url": "https://iiif.wellcomecollection.org/image/V0012345/info.json", "license": {"label": "CC-BY 4.0"}}],
+                    "thumbnail": {"url": "https://iiif.wellcomecollection.org/image/V0012345/full/300,/0/default.jpg"},
                 }]
             })
         if "archive.org/advancedsearch.php" in url:
             return _FakeResp({
-                "response": {
-                    "docs": [{
-                        "identifier": "baghdad-skyline-pd",
-                        "title": "Baghdad skyline archive photo",
-                        "description": "Public domain Baghdad view",
-                        "creator": "Archivist",
-                        "licenseurl": "https://creativecommons.org/publicdomain/zero/1.0/",
-                    }]
-                }
+                "response": {"docs": [{
+                    "identifier": "baghdad-skyline-pd", "title": "Baghdad skyline archive photo",
+                    "description": "Public domain Baghdad view", "creator": "Archivist",
+                    "licenseurl": "https://creativecommons.org/publicdomain/zero/1.0/",
+                }]}
             })
         if "archive.org/metadata/baghdad-skyline-pd" in url:
             return _FakeResp({
@@ -1290,45 +1125,27 @@ def test_wave31b_rebuilt_multidomain_fetchers_and_allowlist_contract(monkeypatch
         return _FakeResp({}, status_code=404)
 
     monkeypatch.setattr(media_selector, "_safe_http_get", _fake_http_get)
-
-    fetchers = [
+    for fn, expected_domain in (
         (media_selector.fetch_metmuseum_candidates, "images.metmuseum.org"),
         (media_selector.fetch_wellcome_candidates, "iiif.wellcomecollection.org"),
         (media_selector.fetch_archive_org_candidates, "archive.org"),
-    ]
-    for fn, expected_domain in fetchers:
+    ):
         cands = fn("Baghdad", allowed, timeout=5)
-        assert len(cands) == 1, f"{fn.__name__} returned {cands}"
-        assert cands[0]["source_domain"] == expected_domain
-        assert media_selector.is_url_allowed(cands[0]["url"], allowed)
-        assert "/services/img/" not in cands[0]["url"]
-        # Disallowed allowlist must return empty list
+        assert len(cands) == 1 and cands[0]["source_domain"] == expected_domain
+        assert media_selector.is_url_allowed(cands[0]["url"], allowed) and "/services/img/" not in cands[0]["url"]
         assert fn("Baghdad", set(), timeout=5) == []
 
-    # Wellcome must emit IIIF full/max URL; Archive.org must emit /download/ URL
-    w_cand = media_selector.fetch_wellcome_candidates("Baghdad", allowed, timeout=5)[0]
-    assert w_cand["url"].endswith("/full/max/0/default.jpg")
-    a_cand = media_selector.fetch_archive_org_candidates("Baghdad", allowed, timeout=5)[0]
-    assert a_cand["url"] == "https://archive.org/download/baghdad-skyline-pd/baghdad_skyline_full.jpg"
+    assert media_selector.fetch_wellcome_candidates("Baghdad", allowed, timeout=5)[0]["url"].endswith("/full/max/0/default.jpg")
+    assert media_selector.fetch_archive_org_candidates("Baghdad", allowed, timeout=5)[0]["url"] == "https://archive.org/download/baghdad-skyline-pd/baghdad_skyline_full.jpg"
 
-    # Verify wiring in fetch_multidomain_4k_candidates returns candidates from the rebuilt domains
-    for existing_fn in (
-        "fetch_wikimedia_candidates",
-        "fetch_openverse_candidates",
-        "fetch_loc_candidates",
-        "fetch_nasa_candidates",
-    ):
+    for existing_fn in ("fetch_wikimedia_candidates", "fetch_openverse_candidates", "fetch_loc_candidates", "fetch_nasa_candidates"):
         monkeypatch.setattr(media_selector, existing_fn, lambda *_a, **_kw: [])
-
     combined = media_selector.fetch_multidomain_4k_candidates("Baghdad", allowed, timeout=5)
-    found_domains = {c["source_domain"] for c in combined}
-    assert "archive.org" in found_domains
-    assert "images.metmuseum.org" in found_domains
-    assert "iiif.wellcomecollection.org" in found_domains
-    assert combined[0]["source_domain"] == "archive.org"  # 7680x4320 native 8K ranks first
+    assert {"archive.org", "images.metmuseum.org", "iiif.wellcomecollection.org"}.issubset({c["source_domain"] for c in combined})
+    assert combined[0]["source_domain"] == "archive.org"
 
 
-def test_wave3b2_resolve_aesthetic_background_persists_screening_telemetry_and_propagates_8k(
+def test_resolve_aesthetic_background_persists_screening_telemetry_and_propagates_8k(
     tmp_path: Path, monkeypatch
 ):
     """Wave 3B-2: resolve_aesthetic_background persists non-empty screening_method/notes and forwards min_width/min_height."""
@@ -1393,7 +1210,7 @@ def test_wave3b2_resolve_aesthetic_background_persists_screening_telemetry_and_p
     assert "ocr_used=False" in notes_h
 
 
-def test_wave3b2_root_alias_unmasked_and_shot_photo_diversity_audit(tmp_path: Path, monkeypatch):
+def test_root_alias_unmasked_and_shot_photo_diversity_audit(tmp_path: Path, monkeypatch):
     """Wave 3B-2: Unused root manifest entry is not masked by subdir basename, and audit_shot_photo_diversity tracks reuse."""
     real_dir = tmp_path / "real"
     (real_dir / "ch02_04").mkdir(parents=True)
@@ -1460,7 +1277,7 @@ def test_wave3b2_root_alias_unmasked_and_shot_photo_diversity_audit(tmp_path: Pa
     assert div_ok["passed"] is True
 
 
-def test_wave3b2_preflight_unhydrated_checkout_and_manifest_only_mode(tmp_path: Path, monkeypatch):
+def test_preflight_unhydrated_checkout_and_manifest_only_mode(tmp_path: Path, monkeypatch):
     """Wave 3B-2: --preflight cleanly separates manifest validity from local disk hydration via --manifest-only."""
     missing_real_dir = tmp_path / "nonexistent_real"
     manifest_file = tmp_path / "media_manifest.json"
@@ -1524,7 +1341,7 @@ def test_wave3b2_preflight_unhydrated_checkout_and_manifest_only_mode(tmp_path: 
     media_selector.main()
 
 
-def test_wave3c_photo_diversity_gate_zero_cross_chapter_and_headless_wikimedia(monkeypatch):
+def test_photo_diversity_gate_zero_cross_chapter_and_headless_wikimedia(monkeypatch):
     """Wave 3C: Episode achieves >=95% unique photo diversity with 0 cross-chapter reuse, and Wikimedia search works headless without requests."""
     div = media_selector.audit_shot_photo_diversity(min_diversity_ratio=0.95)
     assert div["unique_photo_diversity_ratio"] >= 0.95, f"Diversity below 95%: {div}"
@@ -1577,7 +1394,7 @@ def test_wave3c_photo_diversity_gate_zero_cross_chapter_and_headless_wikimedia(m
     assert hits[0]["width"] == 5000
 
 
-def test_wave4a2_cultural_signage_screening_ch12_replacements_and_native_8k_manifest():
+def test_cultural_signage_screening_ch12_replacements_and_native_8k_manifest():
     """Wave 31B: Cultural/signage denylist & OCR hardening, schema v3, Ch12 replacements, and 148-entry remediated manifest."""
     assert media_selector.SCREENING_SCHEMA_VERSION == 3
 
@@ -1662,7 +1479,7 @@ def test_wave4a2_cultural_signage_screening_ch12_replacements_and_native_8k_mani
     assert rep["photo_diversity"]["unique_photo_diversity_ratio"] >= 0.95
 
 
-def test_wave31b_discover_referenced_assets_classdef_only(tmp_path: Path, monkeypatch):
+def test_discover_referenced_assets_classdef_only(tmp_path: Path, monkeypatch):
     """Wave 31B: discover_referenced_assets() scopes to ast.ClassDef only, ignoring uncalled module-level legacy stubs."""
     ep_dir = tmp_path / "videos" / "test-ep"
     ch_dir = ep_dir / "chapters"
@@ -1683,7 +1500,7 @@ def test_wave31b_discover_referenced_assets_classdef_only(tmp_path: Path, monkey
     assert "ch02_04/dead_plate_2.jpg" not in refs
 
 
-def test_wave31b_provenance_ban_automated_and_empty_screening_method(tmp_path: Path):
+def test_provenance_ban_automated_and_empty_screening_method(tmp_path: Path):
     """Wave 31B: Both preflight_media_manifest and qc_local ban visual_verified=True with automated_* or empty screening_method."""
     import pipeline.qc_local as qc_local
 
@@ -1724,7 +1541,7 @@ def test_wave31b_provenance_ban_automated_and_empty_screening_method(tmp_path: P
     assert any("empty_bad.jpg" in v for v in qc_rep["violations"])
 
 
-def test_wave31b_geographic_and_editorial_denylist_hardening():
+def test_geographic_and_editorial_denylist_hardening():
     """Wave 31B: Geographic mismatch check rejects foreign cities on Iraqi/MENA queries and expanded denylist blocks bad scenes."""
     # Expanded editorial denylist
     for bad_meta in (
@@ -1760,7 +1577,7 @@ def test_wave31b_geographic_and_editorial_denylist_hardening():
         ), f"Unexpected reasons: {res['rejection_reasons']}"
 
 
-def test_wave31b_same_series_wikimedia_reuse_limit(tmp_path: Path):
+def test_same_series_wikimedia_reuse_limit(tmp_path: Path):
     """Wave 31B: qc_local flags >2 plates sharing the same Wikimedia Commons photo series stem."""
     import pipeline.qc_local as qc_local
 
