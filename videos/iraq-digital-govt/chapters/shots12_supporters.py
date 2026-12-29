@@ -28,6 +28,7 @@ from manim import (
     LaggedStart,
     Line,
     MoveAlongPath,
+    Prism,
     Rectangle,
     RoundedRectangle,
     ShowPassingFlash,
@@ -49,7 +50,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_date_range
-from components.badges import bignum, fit_arabic_text
+from components.badges import fit_arabic_text
 from components.layout import (
     accent_rule as _accent_rule,
     bottom_strip as _bottom_strip,
@@ -62,7 +63,12 @@ from components.layout import (
     play_live_beats as _play_live_beats,
     v_divider as _v_divider,
 )
-from components.shot_helpers import _hdr_kw, play_rehook_beat as _play_rehook_beat
+from components.shot_helpers import (
+    _hdr_kw,
+    attach_fg_flow_packets,
+    play_rehook_beat as _play_rehook_beat,
+)
+from components.three_d import _apply_tilt, frame_3d_safe, radial_gauge_3d
 from components.tokens import C, EASE
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
 
@@ -117,10 +123,10 @@ def _node_pillar(
     return col
 
 
-def _build_gazette_doc(*, width: float = 4.60, height: float = 3.15, accent: str = TEAL) -> Group:
-    """Official gazette ('الوقائع العراقية') decree document mockup with pure typographic/hairline craft (no icons)."""
+def _build_gazette_doc(*, width: float = 5.35, height: float = 2.95, accent: str = TEAL) -> Group:
+    """Official gazette ('الوقائع العراقية') decree document mockup with unambiguous Arabic RTL regulation order."""
     sheet = RoundedRectangle(
-        corner_radius=0.12,
+        corner_radius=0.14,
         width=width,
         height=height,
         fill_color=C.SURFACE_DEEP,
@@ -128,15 +134,16 @@ def _build_gazette_doc(*, width: float = 4.60, height: float = 3.15, accent: str
         stroke_color=accent,
         stroke_width=2.8,
     )
+    inner_w = width - 0.64
     masthead_bar = Rectangle(
-        width=width - 0.36,
+        width=inner_w,
         height=0.07,
         fill_color=GOLD,
         fill_opacity=0.92,
         stroke_width=0,
     )
     masthead_sub_bar = Rectangle(
-        width=width - 0.36,
+        width=inner_w,
         height=0.025,
         fill_color=GOLD,
         fill_opacity=0.45,
@@ -145,9 +152,9 @@ def _build_gazette_doc(*, width: float = 4.60, height: float = 3.15, accent: str
     masthead_rules = VGroup(masthead_bar, masthead_sub_bar).arrange(DOWN, buff=0.05)
     masthead = fit_arabic_text(
         "الوقائع العراقية",
-        max_width=width - 0.50,
+        max_width=inner_w,
         size=38,
-        color=GOLD,
+        color=C.GOLD_LIGHT,
         bg=C.SURFACE_DEEP,
         max_lines=1,
         aligned_edge=RIGHT,
@@ -156,8 +163,8 @@ def _build_gazette_doc(*, width: float = 4.60, height: float = 3.15, accent: str
     ruled = VGroup(
         *[
             Line(
-                LEFT * (width * 0.38),
-                RIGHT * (width * 0.38),
+                LEFT * (inner_w * 0.48),
+                RIGHT * (inner_w * 0.48),
                 color=C.BORDER,
                 stroke_width=2.2,
                 stroke_opacity=0.55,
@@ -166,27 +173,27 @@ def _build_gazette_doc(*, width: float = 4.60, height: float = 3.15, accent: str
         ]
     ).arrange(DOWN, buff=0.22)
 
-    decree_tag = fit_arabic_text(
-        "تعليمات",
-        max_width=2.15,
+    decree_bar = Rectangle(
+        width=0.065,
+        height=0.48,
+        fill_color=GOLD,
+        fill_opacity=0.92,
+        stroke_width=0,
+    )
+    decree_lbl = fit_arabic_text(
+        "رقم 1 لسنة 2025",
+        max_width=inner_w - 0.24,
         size=38,
-        color=C.TEXT_SOFT,
+        color=C.TEAL_LIGHT,
         bg=C.SURFACE_DEEP,
         max_lines=1,
         aligned_edge=RIGHT,
         strict_single_line=True,
     )
-    decree_bar = Rectangle(
-        width=0.055,
-        height=0.48,
-        fill_color=GOLD,
-        fill_opacity=0.90,
-        stroke_width=0,
-    )
-    decree_lbl = bignum("1 / 2025", size=42, color=accent, bg=C.SURFACE_DEEP)
-    stamp_row = rtl_row(decree_tag, decree_bar, decree_lbl, buff=0.14)
+    stamp_row = rtl_row(decree_bar, decree_lbl, buff=0.16)
 
-    inner = rtl_stack(masthead, masthead_rules, ruled, stamp_row, buff=0.18, aligned_edge=RIGHT)
+    inner = rtl_stack(masthead, masthead_rules, ruled, stamp_row, buff=0.20, aligned_edge=RIGHT)
+    inner.match_x(sheet).match_y(sheet)
     _mark_lint_ignore(sheet)
     _mark_lint_ignore(masthead_rules)
     _mark_lint_ignore(ruled)
@@ -196,6 +203,60 @@ def _build_gazette_doc(*, width: float = 4.60, height: float = 3.15, accent: str
     doc.sheet = sheet
     doc.stamp = decree_lbl
     return doc
+
+
+def _build_vacant_chair_3d(accent: str = SKY) -> Group:
+    """Extruded true-3D vacant ministerial cabinet chair on a stepped institutional plinth."""
+    plinth = Prism(dimensions=[1.95, 0.18, 1.35], fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
+    seat = Prism(dimensions=[1.12, 0.16, 0.96], fill_color=accent, fill_opacity=0.92, stroke_width=0)
+    backrest = Prism(dimensions=[1.12, 0.98, 0.16], fill_color=accent, fill_opacity=0.96, stroke_width=0)
+    arm_r = Prism(dimensions=[0.14, 0.44, 0.88], fill_color=C.SURFACE, fill_opacity=0.96, stroke_width=0)
+    arm_l = Prism(dimensions=[0.14, 0.44, 0.88], fill_color=C.SURFACE, fill_opacity=0.96, stroke_width=0)
+    pedestal = Prism(dimensions=[0.24, 0.46, 0.24], fill_color=GOLD, fill_opacity=0.90, stroke_width=0)
+
+    pedestal.next_to(plinth, UP, buff=0.0)
+    seat.next_to(pedestal, UP, buff=0.0)
+    backrest.next_to(seat, UP, buff=0.0)
+    arm_r.next_to(seat, RIGHT, buff=-0.04).align_to(seat, DOWN)
+    arm_l.next_to(seat, LEFT, buff=-0.04).align_to(seat, DOWN)
+
+    chair_3d = Group(plinth, pedestal, seat, backrest, arm_r, arm_l)
+    for m in chair_3d:
+        m.set_shade_in_3d(False)
+    _apply_tilt(chair_3d, (16, -22))
+    frame_3d_safe(chair_3d)
+    _mark_lint_ignore(chair_3d)
+    return chair_3d
+
+
+def _build_broken_link_3d(accent: str = CORAL) -> Group:
+    """Extruded true-3D disconnected ministry server blocks with live sparking cable break."""
+    node_r = Prism(dimensions=[0.62, 0.96, 0.50], fill_color=TEAL, fill_opacity=0.94, stroke_width=0)
+    node_l = Prism(dimensions=[0.62, 0.96, 0.50], fill_color=SKY, fill_opacity=0.94, stroke_width=0)
+    base_r = Prism(dimensions=[0.78, 0.14, 0.62], fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
+    base_l = Prism(dimensions=[0.78, 0.14, 0.62], fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
+    base_r.next_to(node_r, DOWN, buff=0.0)
+    base_l.next_to(node_l, DOWN, buff=0.0)
+    blk_r = Group(base_r, node_r)
+    blk_l = Group(base_l, node_l)
+    for m in (*blk_r, *blk_l):
+        m.set_shade_in_3d(False)
+    _apply_tilt(blk_r, (14, -18))
+    _apply_tilt(blk_l, (14, 18))
+
+    cab_r = _mark_lint_ignore(Line(LEFT * 0.34, RIGHT * 0.34, color=accent, stroke_width=5.0))
+    cab_l = _mark_lint_ignore(Line(LEFT * 0.34, RIGHT * 0.34, color=accent, stroke_width=5.0))
+    spark = _mark_lint_ignore(
+        VGroup(
+            Line([-0.22, -0.22, 0.0], [0.22, 0.22, 0.0], color=accent, stroke_width=4.8),
+            Line([-0.22, 0.22, 0.0], [0.22, -0.22, 0.0], color=accent, stroke_width=4.8),
+            Dot(radius=0.09, color=GOLD),
+        )
+    )
+    rig = rtl_row(blk_r, cab_r, spark, cab_l, blk_l, buff=0.10)
+    frame_3d_safe(rig)
+    rig.spark = spark
+    return rig
 
 
 # ================================================================ chapter 12
@@ -344,59 +405,87 @@ class S93bAhmedKazem(ShotScene):
 
 
 class S94NoMinisterNoBudget(ShotScene):
-    """Animated 3-slot institutional dashboard: empty minister seat, 0 budget meter, and broken link cables."""
+    """Concrete 3D institutional organigram: 3D vacant ministerial seat, 3D 0% budget dial & sparking broken cables."""
 
     def construct(self):
         p = CH11_PLATES.plate(
             "s94_no_minister_no_budget.jpg",
-            darken=0.42,
-            tint=0.46,
+            darken=0.74,
+            tint=0.62,
             focus=(0.5, 0.36),
             zoom=1.20,
             blur=3,
-            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.54)),
+            scrims=(("top", 0.94, 0.50), ("bottom", 0.94, 0.60)),
             z_index=-10,
         )
         g = rtl_grid()
         hdr = g.header_zone("توزيع يشتت المسؤولية", accent=CORAL, title_size=62)
 
-        # Slot 1: Vacant Minister Seat (direct 1.33x icon inline with title, no circle wrapper)
-        c1_rule = _accent_rule(1.4, SKY)
-        c1_ttl = fit_arabic_text("بلا وزير", max_width=2.45, size=38, color=SKY, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        c1_head = _icon_text_inline("person-x-fill", c1_ttl, SKY, buff=0.18, bg=C.BG)
-        c1_sub = fit_arabic_text("بلا تمثيل", max_width=3.20, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        c1 = rtl_stack(c1_rule, c1_head, c1_sub, buff=0.22, aligned_edge=RIGHT)
-
-        # Slot 2: Zero Budget Meter
-        zero_num = _counter_num(0, num_decimal_places=0, size=68, color=GOLD)
-        zero_meter = _mini_meter(0.05, GOLD, width=2.85, height=0.16)
-        c2_ttl = fit_arabic_text("بلا ميزانية", max_width=3.25, size=38, color=GOLD, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        c2_sub = fit_arabic_text("بلا تمويل", max_width=3.25, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        c2 = Group(zero_num, zero_meter, c2_ttl, c2_sub).arrange(DOWN, buff=0.14)
-
-        # Slot 3: Broken Link Cables with geometric break cross (no circle icon badge)
-        cab_r = _mark_lint_ignore(Line(LEFT * 0.48, RIGHT * 0.48, color=CORAL, stroke_width=5.0))
-        cab_l = _mark_lint_ignore(Line(LEFT * 0.48, RIGHT * 0.48, color=CORAL, stroke_width=5.0))
-        spark = _mark_lint_ignore(
-            VGroup(
-                Line([-0.18, -0.18, 0.0], [0.18, 0.18, 0.0], color=CORAL, stroke_width=4.5),
-                Line([-0.18, 0.18, 0.0], [0.18, -0.18, 0.0], color=CORAL, stroke_width=4.5),
-            )
+        # RIGHT (Primary): 3D vacant ministerial cabinet chair + flat 2D Arabic labels
+        chair_3d = _build_vacant_chair_3d(SKY)
+        c1_ttl = fit_arabic_text(
+            "بلا وزير", max_width=3.20, size=40, color="#B8E6FF", bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
-        cables = rtl_row(cab_r, spark, cab_l, buff=0.16)
-        c3_ttl = fit_arabic_text("يصعب الربط", max_width=3.35, size=38, color=CORAL, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        c3_sub = fit_arabic_text("بلا تكامل", max_width=3.35, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        c3 = Group(cables, c3_ttl, c3_sub).arrange(DOWN, buff=0.22)
+        c1_sub = fit_arabic_text(
+            "بلا تمثيل", max_width=3.20, size=38, color=CREAM, bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
+        )
+        c1 = Group(chair_3d, c1_ttl, c1_sub).arrange(DOWN, buff=0.22)
 
-        d1 = _v_divider(height=3.2, color=C.BORDER, opacity=0.48)
-        d2 = _v_divider(height=3.2, color=C.BORDER, opacity=0.48)
-        row = rtl_row(c1, d1, c2, d2, c3, buff=0.26)
-        g.place_in_body(row, header_mob=hdr, gap=0.42)
+        # CENTER: True-3D zero-filled budget dial (`radial_gauge_3d`) + flat 2D labels
+        budget_dial = radial_gauge_3d(
+            0.0,
+            outer_radius=1.06,
+            inner_radius=0.74,
+            depth=0.34,
+            color=C.GOLD_LIGHT,
+            center_label="0%",
+            label_size=46,
+            tilt_deg=(16, 0),
+        )
+        c2_ttl = fit_arabic_text(
+            "بلا ميزانية", max_width=3.20, size=40, color=C.GOLD_LIGHT, bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
+        )
+        c2_sub = fit_arabic_text(
+            "بلا تمويل", max_width=3.20, size=38, color=CREAM, bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
+        )
+        c2 = Group(budget_dial, c2_ttl, c2_sub).arrange(DOWN, buff=0.20)
+
+        # LEFT: Extruded 3D disconnected server/agency blocks + live sparking cable break
+        link_rig = _build_broken_link_3d(CORAL)
+        c3_ttl = fit_arabic_text(
+            "يصعب الربط", max_width=3.20, size=40, color="#FFD6DE", bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
+        )
+        c3_sub = fit_arabic_text(
+            "بلا تكامل", max_width=3.20, size=38, color=CREAM, bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
+        )
+        c3 = Group(link_rig, c3_ttl, c3_sub).arrange(DOWN, buff=0.22)
+
+        d1 = _v_divider(height=3.6, color=C.BORDER, opacity=0.48)
+        d2 = _v_divider(height=3.6, color=C.BORDER, opacity=0.48)
+        row = rtl_row(c1, d1, c2, d2, c3, buff=0.34, aligned_edge=DOWN)
+        bottom = _bottom_strip(
+            "تشتيت الصلاحية يعطّل التحول الرقمي",
+            "#FFD6DE",
+            width=10.8,
+            size=38,
+        )
+        body = Group(row, bottom).arrange(DOWN, buff=0.34)
+        g.place_in_body(body, header_mob=hdr, gap=0.32)
         cine(
             self,
             p,
             hdr,
-            [(c1, "pop"), (d1, "fade"), (c2, "pop"), (d2, "fade"), (c3, "pop")],
+            [(c1, "pop"), (d1, "fade"), (c2, "pop"), (d2, "fade"), (c3, "pop"), (bottom, "rise")],
+            fg_motion=[
+                ("float", chair_3d, {"amp": 0.04, "freq": 1.5}),
+                ("pulse", link_rig.spark, {"base_opacity": 0.55, "amp": 0.35, "freq": 2.6, "scale_amp": 0.06}),
+            ],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -405,9 +494,9 @@ class S94NoMinisterNoBudget(ShotScene):
             lambda: [
                 (
                     [
-                        Wiggle(c1_head.icon_mob, scale_value=1.12, rotation_angle=0.06, n_wiggles=3),
-                        Indicate(zero_num, scale_factor=1.18, color=GOLD),
-                        Wiggle(spark, scale_value=1.16, rotation_angle=0.08, n_wiggles=3),
+                        Wiggle(chair_3d, scale_value=1.06, rotation_angle=0.04, n_wiggles=2),
+                        Indicate(budget_dial.value_mob, scale_factor=1.14, color=GOLD),
+                        Wiggle(link_rig.spark, scale_value=1.18, rotation_angle=0.08, n_wiggles=3),
                     ],
                     1.15,
                     EASE.expressive,
@@ -641,38 +730,45 @@ class S97SignatureLaw2012(ShotScene):
 
 
 class S98Instructions2025(ShotScene):
-    """Animated official gazette ('الوقائع العراقية') decree document with stamp vs ghosted absent ministry."""
+    """Animated official gazette ('الوقائع العراقية') decree with clean RTL numbering vs absent ministry."""
 
     def construct(self):
         p = CH11_PLATES.plate(
             "ch08_10/baghdad_arches_fix2.jpg",
-            darken=0.58,
-            tint=0.44,
+            darken=0.72,
+            tint=0.60,
             blur=3,
-            scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.54)),
+            scrims=(("top", 0.92, 0.48), ("bottom", 0.92, 0.58)),
             z_index=-10,
         )
         g = rtl_grid()
         hdr = g.header_zone("منو أصدر التعليمات؟", accent=TEAL, title_size=62)
 
-        # RIGHT: Official Gazette Decree Document + Stamp
-        gazette = _build_gazette_doc(width=5.00, height=2.82, accent=TEAL)
-        r_cap = fit_arabic_text("الاتصالات · أيار 2025", max_width=5.00, size=38, color=TEAL, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        right_col = rtl_stack(gazette, r_cap, buff=0.14, aligned_edge=RIGHT)
+        # RIGHT (Primary): Official Gazette Decree Document on 3D seal plinth + crisp single-line caption
+        gazette = _build_gazette_doc(width=5.35, height=2.95, accent=TEAL)
+        gazette_plinth = Prism(dimensions=[4.80, 0.14, 0.40], fill_color=TEAL, fill_opacity=0.88, stroke_width=0)
+        gazette_plinth.set_shade_in_3d(False)
+        _apply_tilt(gazette_plinth, (18, 0))
+        _mark_lint_ignore(gazette_plinth)
+        r_cap = fit_arabic_text(
+            "تعليمات · أيار 2025", max_width=5.35, size=38, color=C.TEAL_LIGHT, bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
+        )
+        right_col = rtl_stack(gazette, gazette_plinth, r_cap, buff=0.18, aligned_edge=RIGHT)
 
-        divider = _v_divider(height=3.4, color=TEAL, opacity=0.48)
+        divider = _v_divider(height=3.8, color=TEAL, opacity=0.48)
 
-        # LEFT: Documentary absence frame (pure date/hairline typographic craft, zero icons)
+        # LEFT (Secondary): Documentary absence frame with generous padding & crisp single-line facts
         ghost_box = _mark_lint_ignore(
             RoundedRectangle(
-                corner_radius=0.12,
-                width=4.45,
-                height=1.18,
+                corner_radius=0.14,
+                width=4.65,
+                height=1.24,
                 fill_color=C.SURFACE_DEEP,
-                fill_opacity=0.68,
+                fill_opacity=0.78,
                 stroke_color=CORAL,
-                stroke_width=2.2,
-                stroke_opacity=0.75,
+                stroke_width=2.4,
+                stroke_opacity=0.82,
             )
         )
         ghost_bar = _mark_lint_ignore(
@@ -680,28 +776,36 @@ class S98Instructions2025(ShotScene):
         )
         ghost_lbl = fit_arabic_text(
             "غير موجودة",
-            max_width=3.85,
+            max_width=3.65,
             size=38,
-            color=CORAL,
+            color=CREAM,
             bg=C.SURFACE_DEEP,
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
         ghost_row = rtl_row(ghost_bar, ghost_lbl, buff=0.20)
+        ghost_row.match_x(ghost_box).match_y(ghost_box)
         ghost_viz = Group(ghost_box, ghost_row)
 
-        l_ttl = fit_arabic_text("الوزارة الجديدة", max_width=4.45, size=38, color=CORAL, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        l_body = ar_paragraph("لم تكن موجودة وقت صدور التعليمات", max_width=4.45, size=38, color=CREAM)
-        left_col = rtl_stack(ghost_viz, l_ttl, l_body, buff=0.20, aligned_edge=RIGHT)
+        l_ttl = fit_arabic_text(
+            "الوزارة الجديدة", max_width=4.65, size=40, color="#FFC8D4", bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
+        )
+        l_pt1 = _editorial_line("لم تكن قائمة", CORAL, max_width=4.65, size=38)
+        l_pt2 = _editorial_line("سبقت التأسيس", GOLD, max_width=4.65, size=38)
+        left_col = rtl_stack(ghost_viz, l_ttl, l_pt1, l_pt2, buff=0.22, aligned_edge=RIGHT)
 
-        cols = rtl_row(right_col, divider, left_col, buff=0.58, aligned_edge=UP)
-        g.place_in_body(cols, header_mob=hdr, gap=0.44)
+        cols = rtl_row(right_col, divider, left_col, buff=0.60, aligned_edge=UP)
+        g.place_in_body(cols, header_mob=hdr, gap=0.40)
         cine(
             self,
             p,
             hdr,
             [(right_col, "pop"), (divider, "fade"), (left_col, "rise")],
+            fg_motion=[
+                ("pulse", gazette_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
+            ],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -710,7 +814,7 @@ class S98Instructions2025(ShotScene):
             lambda: [
                 (
                     [
-                        Indicate(gazette.stamp, scale_factor=1.18, color=GOLD),
+                        Indicate(gazette.stamp, scale_factor=1.12, color=GOLD),
                         Indicate(ghost_lbl, scale_factor=1.08, color=CORAL),
                     ],
                     1.05,
@@ -721,7 +825,7 @@ class S98Instructions2025(ShotScene):
 
 
 class S99MarketActivation(ShotScene):
-    """Animated market-activation growth curve & supply-demand node diagram."""
+    """Animated market-activation curve on 3D plinth vs extruded 3D legislation pillar with generous divider padding."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -735,19 +839,26 @@ class S99MarketActivation(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("التشريع وحده ما يكفي", accent=GOLD, title_size=60)
 
-        # RIGHT: Legislation Supply Column (clean hairline rule + meter, no icon badge)
-        r_ttl = fit_arabic_text("التشريع", max_width=4.80, size=38, color=C.TEAL_LIGHT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        r_body = ar_paragraph("قانون التوقيع موجود والتعليمات نُشرت 2025", max_width=4.80, size=38, color=CREAM)
-        r_meter = _mini_meter(1.0, TEAL, width=4.60, height=0.14)
-        right_col = rtl_stack(_accent_rule(1.5, TEAL), r_ttl, r_meter, r_body, buff=0.22, aligned_edge=RIGHT)
+        # RIGHT (Primary): 3D Legislation Pillar + single-line status facts
+        leg_3d = Prism(dimensions=[4.30, 0.26, 0.44], fill_color=TEAL, fill_opacity=0.92, stroke_width=0)
+        leg_3d.set_shade_in_3d(False)
+        _apply_tilt(leg_3d, (16, -10))
+        _mark_lint_ignore(leg_3d)
+        r_ttl = fit_arabic_text(
+            "التشريع", max_width=4.45, size=42, color=C.TEAL_LIGHT, bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
+        )
+        r_meter = _mini_meter(1.0, TEAL, width=4.35, height=0.14)
+        r_pt1 = _editorial_line("القانون موجود", TEAL, max_width=4.65, size=38)
+        r_pt2 = _editorial_line("تعليمات 2025", SKY, max_width=4.65, size=38)
+        right_col = rtl_stack(leg_3d, r_ttl, r_meter, r_pt1, r_pt2, buff=0.24, aligned_edge=RIGHT)
 
-        divider = _v_divider(height=3.6, color=GOLD, opacity=0.48)
+        divider = _v_divider(height=3.8, color=GOLD, opacity=0.48)
 
-        # LEFT: Market Adoption Curve Diagram (axes + stalled/unknown dashed curve, no floating circle icon)
-        axis_h = _mark_lint_ignore(Line(LEFT * 2.1, RIGHT * 2.1, color=C.BORDER, stroke_width=2.4))
-        axis_v = _mark_lint_ignore(Line(DOWN * 0.72, UP * 0.72, color=C.BORDER, stroke_width=2.4))
-        axis_v.align_to(axis_h, RIGHT)
-        axis_v.align_to(axis_h, DOWN)
+        # LEFT (Secondary): Market Adoption Curve Diagram on 3D axis plinth + live flow packets
+        axis_h = _mark_lint_ignore(Line(LEFT * 2.05, RIGHT * 2.05, color=C.BORDER, stroke_width=2.6))
+        axis_v = _mark_lint_ignore(Line(DOWN * 0.68, UP * 0.68, color=C.BORDER, stroke_width=2.6))
+        axis_v.align_to(axis_h, RIGHT).align_to(axis_h, DOWN)
         flat_curve = _mark_lint_ignore(
             DashedLine(
                 axis_h.get_right() + UP * 0.28,
@@ -757,21 +868,39 @@ class S99MarketActivation(ShotScene):
                 dash_length=0.18,
             )
         )
-        curve_dot = _mark_lint_ignore(Dot(flat_curve.get_end(), radius=0.11, color=GOLD))
-        curve_dot.set_stroke(CORAL, width=3.0)
-        chart_viz = Group(axis_h, axis_v, flat_curve, curve_dot)
+        curve_flow_path = _mark_lint_ignore(
+            Line(
+                axis_h.get_right() + UP * 0.28,
+                axis_h.get_left() + UP * 0.44,
+                stroke_opacity=0,
+            )
+        )
+        curve_pkts = attach_fg_flow_packets(self, curve_flow_path, color=GOLD, count=3, radius=0.065, speed=0.45)
+        chart_base = Prism(dimensions=[4.20, 0.14, 0.36], fill_color=C.SURFACE_DEEP, fill_opacity=0.95, stroke_width=0)
+        chart_base.set_shade_in_3d(False)
+        _apply_tilt(chart_base, (18, 0))
+        chart_base.next_to(axis_h, DOWN, buff=0.08)
+        _mark_lint_ignore(chart_base)
+        chart_viz = Group(chart_base, axis_h, axis_v, flat_curve, curve_flow_path, curve_pkts)
 
-        l_ttl = fit_arabic_text("السوق؟", max_width=4.95, size=38, color="#FFC8D4", bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        l_body = ar_paragraph("الاستخدام غير معلوم والمعيار بالتطبيق", max_width=4.95, size=38, color=CREAM)
-        left_col = rtl_stack(chart_viz, l_ttl, l_body, buff=0.18, aligned_edge=RIGHT)
+        l_ttl = fit_arabic_text(
+            "السوق؟", max_width=4.65, size=42, color="#FFC8D4", bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
+        )
+        l_pt1 = _editorial_line("أثره غير معلوم", CORAL, max_width=4.65, size=38)
+        l_pt2 = _editorial_line("العبرة بالتطبيق", GOLD, max_width=4.65, size=38)
+        left_col = rtl_stack(chart_viz, l_ttl, l_pt1, l_pt2, buff=0.22, aligned_edge=RIGHT)
 
-        cols = rtl_row(right_col, divider, left_col, buff=0.38, aligned_edge=UP)
-        g.place_in_body(cols, header_mob=hdr, gap=0.44)
+        cols = rtl_row(right_col, divider, left_col, buff=0.60, aligned_edge=UP)
+        g.place_in_body(cols, header_mob=hdr, gap=0.40)
         cine(
             self,
             p,
             hdr,
             [(right_col, "rise"), (divider, "fade"), (left_col, "pop")],
+            fg_motion=[
+                ("float", leg_3d, {"amp": 0.035, "freq": 1.5}),
+            ],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -780,8 +909,8 @@ class S99MarketActivation(ShotScene):
             lambda: [
                 (
                     [
-                        MoveAlongPath(curve_dot, flat_curve),
                         Indicate(r_meter, scale_factor=1.06, color=TEAL),
+                        ShowPassingFlash(flat_curve.copy().set_color(GOLD), time_width=0.5),
                     ],
                     1.15,
                     EASE.expressive,

@@ -22,6 +22,7 @@ from manim import (
     LaggedStart,
     Line,
     MoveAlongPath,
+    Prism,
     RegularPolygon,
     ShowPassingFlash,
     Wiggle,
@@ -54,6 +55,7 @@ from components.layout import (
     v_divider as _v_divider,
 )
 from components.shot_helpers import _hdr_kw, play_rehook_beat as _play_rehook_beat
+from components.three_d import _apply_tilt
 from components.tokens import C, EASE
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
@@ -69,6 +71,15 @@ play_rehook_beat = partial(
     icon_name="exclamation-triangle-fill",
     bottom_buff=1.55,
 )
+
+
+def _gauge_plinth_3d(color: str, *, width: float = 2.65) -> Prism:
+    """Extruded true-3D dark-mode gauge base plinth (flat-shaded, zero wireframe stroke)."""
+    plinth = Prism(dimensions=[width, 0.14, 0.42], fill_color=color, fill_opacity=0.88, stroke_width=0)
+    plinth.set_shade_in_3d(False)
+    _apply_tilt(plinth, (18, 0))
+    _mark_lint_ignore(plinth)
+    return plinth
 
 
 def _stat_meter_col(
@@ -177,16 +188,16 @@ class S102GtmiRecall(ShotScene):
 
 
 class S102bCore60(ShotScene):
-    """Large animated 60.5 speedometer gauge on RIGHT + live 60.5 vs 46.4 comparative bars & server diagram on LEFT."""
+    """Animated 60.5 speedometer gauge on 3D plinth (RIGHT) + comparative bars & crisp single-line facts (LEFT)."""
 
     def construct(self):
         p = CH11_PLATES.plate(
             "calculator.jpg",
-            darken=0.58,
-            tint=0.44,
+            darken=0.72,
+            tint=0.60,
             blur=4,
             focus=(0.42, 0.48),
-            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.54)),
+            scrims=(("top", 0.92, 0.48), ("bottom", 0.92, 0.58)),
             z_index=-10,
         )
         g = rtl_grid()
@@ -194,43 +205,44 @@ class S102bCore60(ShotScene):
 
         g_mob = speedometer_gauge(
             60.48,
-            "نقطة من 100",
+            "من 100",
             max_value=100.0,
             value_text="60.5",
             is_percent=False,
-            radius=1.54,
+            radius=1.38,
             size="hero",
             color=SKY,
-            value_size=68,
+            value_size=64,
             label_size=38,
         )
-        divider = _v_divider(height=3.5, color=SKY, opacity=0.48)
+        g_plinth = _gauge_plinth_3d(SKY, width=2.55)
+        right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
+        divider = _v_divider(height=3.8, color=SKY, opacity=0.48)
 
         comp_bars = bar_chart_rtl(
             [
-                ("الأنظمة الأساسية", 60.48, "60.5", SKY),
-                ("متوسط العراق", GTMI_IRAQ_SCORE, GTMI_1DP, GOLD),
+                ("الأنظمة الأساسية", 60.48, "60.5", "#B8E6FF"),
+                ("متوسط العراق", GTMI_IRAQ_SCORE, GTMI_1DP, C.GOLD_LIGHT),
             ],
             max_value=100.0,
-            width=6.00,
+            width=5.40,
             bar_height=0.24,
-            row_buff=0.22,
+            row_buff=0.24,
             label_size=38,
         )
-        insight = ar_paragraph(
-            "البنية التحتية والواجهات موجودة وتعمل فعلاً",
-            max_width=6.00,
-            size=38,
-            color=CREAM,
-        )
-        left_col = rtl_stack(comp_bars, insight, buff=0.34, aligned_edge=RIGHT)
-        body = rtl_row(g_mob, divider, left_col, buff=0.34)
+        pt1 = _editorial_line("البنية تعمل فعلاً", SKY, max_width=5.60, size=38)
+        pt2 = _editorial_line("أعلى من المتوسط", GOLD, max_width=5.60, size=38)
+        left_col = rtl_stack(comp_bars, pt1, pt2, buff=0.28, aligned_edge=RIGHT)
+        body = rtl_row(right_col, divider, left_col, buff=0.60)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,
             p,
             hdr,
-            [(g_mob, "pop"), (divider, "fade")] + [(r, "rise") for r in comp_bars.rows] + [(insight, "rise")],
+            [(right_col, "pop"), (divider, "fade")] + [(r, "rise") for r in comp_bars.rows] + [(pt1, "rise"), (pt2, "rise")],
+            fg_motion=[
+                ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
+            ],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -312,7 +324,7 @@ class S103Services64(ShotScene):
 
 
 class S104Enablers36(ShotScene):
-    """Large animated 36.3 speedometer gauge on RIGHT + 5-enabler capability bars on LEFT."""
+    """Animated 36.3 speedometer gauge on 3D plinth (RIGHT) + 5-enabler capability bars with generous padding (LEFT)."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -329,54 +341,59 @@ class S104Enablers36(ShotScene):
 
         g_mob = speedometer_gauge(
             36.31,
-            "نقطة من 100",
+            "من 100",
             max_value=100.0,
             value_text="36.3",
             is_percent=False,
-            radius=1.32,
+            radius=1.34,
             size="hero",
             color=VIOLET,
             value_size=62,
             label_size=38,
         )
-        divider = _v_divider(height=3.6, color=VIOLET, opacity=0.48)
+        g_plinth = _gauge_plinth_3d(VIOLET, width=2.45)
+        right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
+        divider = _v_divider(height=3.8, color=VIOLET, opacity=0.48)
 
         lead = fit_arabic_text(
             "خمسة ممكنات",
-            max_width=7.25,
-            size=38,
-            color=VIOLET,
+            max_width=5.80,
+            size=40,
+            color="#E2D9FF",
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
         r1 = rtl_stack(
-            _editorial_line("الاستراتيجية · المؤسسات", VIOLET, max_width=7.25, size=38),
-            _mini_meter(0.38, VIOLET, width=6.60, height=0.12),
-            buff=0.08,
+            _editorial_line("الاستراتيجية", VIOLET, max_width=5.80, size=38),
+            _mini_meter(0.38, VIOLET, width=5.35, height=0.13),
+            buff=0.10,
             aligned_edge=RIGHT,
         )
         r2 = rtl_stack(
-            _editorial_line("القوانين · المهارات", SKY, max_width=7.25, size=38),
-            _mini_meter(0.35, SKY, width=6.60, height=0.12),
-            buff=0.08,
+            _editorial_line("القوانين والمهارات", SKY, max_width=5.80, size=38),
+            _mini_meter(0.35, SKY, width=5.35, height=0.13),
+            buff=0.10,
             aligned_edge=RIGHT,
         )
         r3 = rtl_stack(
-            _editorial_line("الابتكار الحكومي", GOLD, max_width=7.25, size=38),
-            _mini_meter(0.32, GOLD, width=6.60, height=0.12),
-            buff=0.08,
+            _editorial_line("الابتكار الحكومي", GOLD, max_width=5.80, size=38),
+            _mini_meter(0.32, GOLD, width=5.35, height=0.13),
+            buff=0.10,
             aligned_edge=RIGHT,
         )
-        left_col = rtl_stack(lead, r1, r2, r3, buff=0.24, aligned_edge=RIGHT)
-        body = rtl_row(g_mob, divider, left_col, buff=0.18)
+        left_col = rtl_stack(lead, r1, r2, r3, buff=0.26, aligned_edge=RIGHT)
+        body = rtl_row(right_col, divider, left_col, buff=0.60)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
             p,
             hdr,
-            [(g_mob, "pop"), (divider, "fade"), (lead, "rise"), (r1, "rise"), (r2, "rise"), (r3, "rise")],
+            [(right_col, "pop"), (divider, "fade"), (lead, "rise"), (r1, "rise"), (r2, "rise"), (r3, "rise")],
+            fg_motion=[
+                ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
+            ],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -396,7 +413,7 @@ class S104Enablers36(ShotScene):
 
 
 class S105Engagement25(ShotScene):
-    """Large animated 25.0 speedometer gauge on RIGHT + 3-channel citizen participation meters on LEFT."""
+    """Animated 25.0 speedometer gauge on 3D plinth (RIGHT) + 3-channel citizen participation meters (LEFT)."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -413,54 +430,59 @@ class S105Engagement25(ShotScene):
 
         g_mob = speedometer_gauge(
             25.04,
-            "نقطة من 100",
+            "من 100",
             max_value=100.0,
             value_text="25.0",
             is_percent=False,
-            radius=1.62,
+            radius=1.38,
             size="hero",
             color=CORAL,
-            value_size=68,
+            value_size=64,
             label_size=38,
         )
-        divider = _v_divider(height=3.6, color=CORAL, opacity=0.48)
+        g_plinth = _gauge_plinth_3d(CORAL, width=2.55)
+        right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
+        divider = _v_divider(height=3.8, color=CORAL, opacity=0.48)
 
         lead = fit_arabic_text(
             "غياب المواطن",
-            max_width=5.80,
-            size=38,
-            color=CORAL,
+            max_width=5.40,
+            size=40,
+            color="#FFC8D4",
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
         p1 = rtl_stack(
-            _editorial_line("التغذية الراجعة", CORAL, max_width=5.80, size=38),
-            _mini_meter(0.22, CORAL, width=5.40, height=0.12),
-            buff=0.08,
+            _editorial_line("التغذية الراجعة", CORAL, max_width=5.40, size=38),
+            _mini_meter(0.22, CORAL, width=5.00, height=0.13),
+            buff=0.10,
             aligned_edge=RIGHT,
         )
         p2 = rtl_stack(
-            _editorial_line("البيانات المفتوحة", GOLD, max_width=5.80, size=38),
-            _mini_meter(0.25, GOLD, width=5.40, height=0.12),
-            buff=0.08,
+            _editorial_line("البيانات المفتوحة", GOLD, max_width=5.40, size=38),
+            _mini_meter(0.25, GOLD, width=5.00, height=0.13),
+            buff=0.10,
             aligned_edge=RIGHT,
         )
         p3 = rtl_stack(
-            _editorial_line("الحكومة المفتوحة", SKY, max_width=5.80, size=38),
-            _mini_meter(0.28, SKY, width=5.40, height=0.12),
-            buff=0.08,
+            _editorial_line("الحكومة المفتوحة", SKY, max_width=5.40, size=38),
+            _mini_meter(0.28, SKY, width=5.00, height=0.13),
+            buff=0.10,
             aligned_edge=RIGHT,
         )
-        left_col = rtl_stack(lead, p1, p2, p3, buff=0.24, aligned_edge=RIGHT)
-        body = rtl_row(g_mob, divider, left_col, buff=0.40)
+        left_col = rtl_stack(lead, p1, p2, p3, buff=0.26, aligned_edge=RIGHT)
+        body = rtl_row(right_col, divider, left_col, buff=0.60)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
             p,
             hdr,
-            [(g_mob, "pop"), (divider, "fade"), (lead, "rise"), (p1, "rise"), (p2, "rise"), (p3, "rise")],
+            [(right_col, "pop"), (divider, "fade"), (lead, "rise"), (p1, "rise"), (p2, "rise"), (p3, "rise")],
+            fg_motion=[
+                ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
+            ],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -763,7 +785,7 @@ class S109JordanOneEntity(ShotScene):
 
 
 class S110Benchmark(ShotScene):
-    """Large animated 46.4 baseline gauge on RIGHT + 3-test target marker meters on LEFT."""
+    """Animated 46.4 baseline gauge on 3D plinth (RIGHT) + 3-test target marker meters with generous padding (LEFT)."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -779,44 +801,49 @@ class S110Benchmark(ShotScene):
 
         g_mob = speedometer_gauge(
             GTMI_IRAQ_SCORE,
-            "أساس 2025 · من 100",
+            "أساس 2025",
             max_value=100.0,
             value_text=GTMI_1DP,
             is_percent=False,
-            radius=1.58,
+            radius=1.38,
             size="hero",
             color=GOLD,
-            value_size=68,
+            value_size=64,
             label_size=38,
         )
-        divider = _v_divider(height=3.6, color=GOLD, opacity=0.48)
+        g_plinth = _gauge_plinth_3d(GOLD, width=2.55)
+        right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
+        divider = _v_divider(height=3.8, color=GOLD, opacity=0.48)
 
         t1 = rtl_stack(
-            _editorial_line("حساب شفاف", GOLD, max_width=5.55, size=38),
-            _mini_meter(0.75, GOLD, width=5.15, height=0.12),
-            buff=0.08,
+            _editorial_line("حساب شفاف", GOLD, max_width=5.15, size=38),
+            _mini_meter(0.75, GOLD, width=4.75, height=0.13),
+            buff=0.10,
             aligned_edge=RIGHT,
         )
         t2 = rtl_stack(
-            _editorial_line("قانون واضح", TEAL, max_width=5.55, size=38),
-            _mini_meter(0.75, TEAL, width=5.15, height=0.12),
-            buff=0.08,
+            _editorial_line("قانون واضح", TEAL, max_width=5.15, size=38),
+            _mini_meter(0.75, TEAL, width=4.75, height=0.13),
+            buff=0.10,
             aligned_edge=RIGHT,
         )
         t3 = rtl_stack(
-            _editorial_line("معاملة بالموبايل", VIOLET, max_width=5.55, size=38),
-            _mini_meter(0.75, VIOLET, width=5.15, height=0.12),
-            buff=0.08,
+            _editorial_line("معاملة بالموبايل", VIOLET, max_width=5.15, size=38),
+            _mini_meter(0.75, VIOLET, width=4.75, height=0.13),
+            buff=0.10,
             aligned_edge=RIGHT,
         )
-        tests_col = rtl_stack(t1, t2, t3, buff=0.34, aligned_edge=RIGHT)
-        body = rtl_row(g_mob, divider, tests_col, buff=0.42)
+        tests_col = rtl_stack(t1, t2, t3, buff=0.36, aligned_edge=RIGHT)
+        body = rtl_row(right_col, divider, tests_col, buff=0.60)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,
             p,
             hdr,
-            [(g_mob, "pop"), (divider, "fade"), (t1, "rise"), (t2, "rise"), (t3, "rise")],
+            [(right_col, "pop"), (divider, "fade"), (t1, "rise"), (t2, "rise"), (t3, "rise")],
+            fg_motion=[
+                ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
+            ],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
