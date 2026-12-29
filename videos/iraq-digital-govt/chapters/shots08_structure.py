@@ -45,7 +45,6 @@ from manim import (
     MoveAlongPath,
     Polygon,
     Prism,
-    Rectangle,
     Rotate,
     RoundedRectangle,
     ShowPassingFlash,
@@ -329,10 +328,10 @@ class S55SevenDirectorates(ShotScene):
         hub_bg = Circle(radius=0.82, color=GOLD, fill_color=PANEL_BG, fill_opacity=0.98, stroke_width=3.0)
         hub_core = Circle(arc_center=hub_bg.get_center(), radius=0.26, color=GOLD, fill_color=GOLD, fill_opacity=0.90, stroke_width=0)
         wheel_ring = VGroup(orbit_ring, wheel_arcs, wheel_nodes, hub_bg, hub_core).scale(0.84)
-        wheel_lbl = ar_title(f"{MINISTRY_FIELDS_COUNT_AR} مجالات", size=SIZE.card_title, color=CREAM, max_width=3.6, alignment="CENTER", strict_single_line=True)
-        wheel = VGroup(wheel_ring, wheel_lbl).arrange(DOWN, buff=0.16)
+        wheel_lbl = ar_title(f"{MINISTRY_FIELDS_COUNT_AR} مجالات", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=3.6, alignment="CENTER", strict_single_line=True)
+        wheel = VGroup(wheel_ring, wheel_lbl).arrange(DOWN, buff=0.20)
 
-        # LEFT: 3 Stepped 3D Architectural Pillars with crisp group labels
+        # LEFT: 3 Stepped 3D Architectural Pillars with crisp accented group labels & lighter secondary copy
         pillar_rows = VGroup()
         pillar_prisms = []
         _label_colors = {TEAL: C.TEAL_LIGHT, SKY: "#B8E6FF", CORAL: "#FFD6DE"}
@@ -341,13 +340,13 @@ class S55SevenDirectorates(ShotScene):
             prism = Prism(dimensions=[bar_w, 0.30, 0.24], fill_color=col, fill_opacity=0.94, stroke_width=0)
             prism.set_shade_in_3d(False)
             pillar_prisms.append(prism)
-            h_lbl = ar_title(name, size=SIZE.card_title, color=CREAM, max_width=2.6, alignment="RIGHT", strict_single_line=True)
+            h_lbl = ar_title(name, size=SIZE.card_title, color=_label_colors[col], max_width=2.6, alignment="RIGHT", strict_single_line=True)
             item_str = " · ".join(items)
-            i_lbl = ar_title(item_str, size=SIZE.body, color=CREAM, max_width=5.8, alignment="RIGHT", strict_single_line=True)
+            i_lbl = ar_title(item_str, size=SIZE.body, color=CREAM, max_width=5.8, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
             top_line = rtl_row(h_lbl, prism, buff=0.28)
-            block = rtl_stack(top_line, i_lbl, buff=0.14, aligned_edge=RIGHT)
+            block = rtl_stack(top_line, i_lbl, buff=0.18, aligned_edge=RIGHT)
             pillar_rows.add(block)
-        pillar_rows.arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
+        pillar_rows.arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
 
         vdiv = _ch08_hairline(height=max(wheel.height, pillar_rows.height))
         layout = rtl_row(wheel, vdiv, pillar_rows, buff=0.44, aligned_edge=UP)
@@ -404,8 +403,9 @@ class S56TheCompany(ShotScene):
             fill_color=PANEL_BG, fill_opacity=0.95, stroke_color=TEAL, stroke_width=1.6,
         )
         top_controls = VGroup(win_dots, url_pill).arrange(RIGHT, buff=0.95)
-        top_bar = Rectangle(
-            width=4.93,
+        top_bar = RoundedRectangle(
+            corner_radius=0.12,
+            width=4.75,
             height=0.44,
             fill_color=PANEL_ALT,
             fill_opacity=0.98,
@@ -422,17 +422,17 @@ class S56TheCompany(ShotScene):
             tint=0.06,
             rim=(240, 180, 41),
         )
-        photo.next_to(top_strip, DOWN, buff=0.16).match_x(top_bar)
+        photo.next_to(top_strip, DOWN, buff=0.18).match_x(top_bar)
         win_content = Group(top_strip, photo)
         win_frame = RoundedRectangle(
             corner_radius=0.18,
             width=4.95,
-            height=3.65,
+            height=3.75,
             fill_color=PANEL_BG,
             fill_opacity=0.92,
             stroke_color=GOLD,
             stroke_width=2.8,
-        ).match_x(top_bar).align_to(top_bar, UP)
+        ).match_x(win_content).match_y(win_content)
         scan_line = Line(
             photo.get_left() + RIGHT * 0.16,
             photo.get_right() + LEFT * 0.16,
@@ -452,14 +452,14 @@ class S56TheCompany(ShotScene):
             pipe_path = Line(np.array([0.0, 0.0, 0.0]), LEFT * 1.55, stroke_opacity=0.0)
             pipe = VGroup(pipe_vis, pipe_path)
             q_txt = ar("؟", size=48, color="#FFC8D4")
-            lbl = ar_title(label_txt, size=38, color=CREAM, max_width=2.6, alignment="RIGHT", strict_single_line=True)
+            lbl = ar_title(label_txt, size=SIZE.body, color=CREAM, max_width=2.6, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
             row = rtl_row(lbl, pipe, q_txt, buff=0.20, aligned_edge=ORIGIN)
             rows.add(row)
             pipe_lines.add(pipe_path)
             pdot = Dot(point=pipe_path.point_from_proportion(0.5), radius=0.07, color=GOLD)
             packet_dots.add(pdot)
-        rows.arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
-        bp_note = ar_title("بلا جدول نقل", size=38, color=SOFT, max_width=5.1, alignment="RIGHT", strict_single_line=True)
+        rows.arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
+        bp_note = ar_title("بلا جدول نقل", size=SIZE.body, color=SOFT, max_width=5.1, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         blueprint_col = VGroup(bp_head, divider(color=CORAL, width=4.9, stroke_width=2.6, opacity=0.75), rows, bp_note).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
         layout = rtl_row(portal_window, blueprint_col, buff=0.52, aligned_edge=UP)
@@ -541,13 +541,14 @@ class S57TransferScope(ShotScene):
             yoke_bar.next_to(yoke_ring, DOWN, buff=0.04)
             yoke = VGroup(yoke_ring, yoke_bar)
 
-            head = ar_title(title_txt, size=SIZE.card_title, color=CREAM, max_width=3.6, alignment="CENTER", strict_single_line=True)
-            sub = ar_title(sub_txt, size=SIZE.body, color=CREAM, max_width=4.2, alignment="CENTER", strict_single_line=True)
+            head_col = C.GOLD_LIGHT if accent == GOLD else "#FFD6DE"
+            head = ar_title(title_txt, size=SIZE.card_title, color=head_col, max_width=3.6, alignment="CENTER", strict_single_line=True)
+            sub = ar_title(sub_txt, size=SIZE.body, color=CREAM, max_width=4.2, alignment="CENTER", strict_single_line=True, weight="NORMAL")
             plate_3d = Prism(dimensions=[3.40, 0.18, 0.22], fill_color=accent, fill_opacity=0.94, stroke_width=0)
             plate_3d.set_shade_in_3d(False)
             _apply_level_tilt(plate_3d, 10)
 
-            txt_stack = VGroup(head, sub).arrange(DOWN, buff=0.14)
+            txt_stack = VGroup(head, sub).arrange(DOWN, buff=0.18)
             pan_grp = VGroup(yoke, txt_stack, plate_3d).arrange(DOWN, buff=0.22)
             pan_grp.anchor = yoke_ring
             return pan_grp, yoke_ring
@@ -613,7 +614,7 @@ class S57TransferScope(ShotScene):
 
 
 class S59WhereFrom(ShotScene):
-    """Bespoke 3D Multi-Ministry Routing Hub (RIGHT) with animated conduits feeding from 5 source entities (LEFT)."""
+    """3D Multi-Ministry Routing Hub (RIGHT) with exact row-aligned horizontal conduits from 5 source entities (LEFT)."""
 
     def construct(self):
         p = plate("ch11_14/baghdad_skyline.jpg", darken=0.42, tint=0.52)
@@ -624,61 +625,117 @@ class S59WhereFrom(ShotScene):
             title_size=SIZE.headline,
         )
 
-        # RIGHT (Primary): 3D Multi-Ministry Routing Hub with stacked level-tilted Prism plinths & orbital telemetry ring
-        base_plinth = Prism(dimensions=[3.45, 0.28, 0.42], fill_color=PANEL_ALT, fill_opacity=0.96, stroke_width=0)
+        # RIGHT (Primary): 3D Multi-Ministry Routing Hub with stacked level-tilted Prism plinths & orbital ring
+        base_plinth = Prism(dimensions=[3.35, 0.26, 0.40], fill_color=PANEL_ALT, fill_opacity=0.96, stroke_width=0)
         base_plinth.set_shade_in_3d(False)
         _apply_level_tilt(base_plinth, 14)
 
-        mid_core = Prism(dimensions=[2.75, 0.26, 0.34], fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
+        mid_core = Prism(dimensions=[2.65, 0.24, 0.32], fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
         mid_core.set_shade_in_3d(False)
         _apply_level_tilt(mid_core, 14)
 
-        top_cap = Prism(dimensions=[2.05, 0.20, 0.26], fill_color=TEAL, fill_opacity=0.92, stroke_width=0)
+        top_cap = Prism(dimensions=[1.95, 0.18, 0.24], fill_color=TEAL, fill_opacity=0.92, stroke_width=0)
         top_cap.set_shade_in_3d(False)
         _apply_level_tilt(top_cap, 14)
 
         hub_tower = VGroup(top_cap, mid_core, base_plinth).arrange(DOWN, buff=0.10)
-        hub_ring = orbital_telemetry_ring(radius=1.18, color=GOLD, accent=TEAL)
-        hub_title = ar_title("الوزارة الجديدة", size=SIZE.subhead, color=C.GOLD_LIGHT, max_width=4.2, alignment="CENTER", strict_single_line=True)
-        hub_sub = ar_title(f"{MERGED_ENTITIES_COUNT_AR} جهات منقولة", size=SIZE.body, color=SOFT, max_width=4.2, alignment="CENTER", strict_single_line=True)
-        hub_caveat = ar_title(MERGED_ENTITIES_CAVEAT_AR, size=SIZE.body, color=C.GOLD_LIGHT, max_width=4.2, alignment="CENTER", strict_single_line=True)
+        hub_ring = orbital_telemetry_ring(radius=1.14, color=GOLD, accent=TEAL)
         hub_ring_grp = VGroup(hub_ring, hub_tower)
         hub_tower.match_x(hub_ring).match_y(hub_ring)
-        hub_assembly = VGroup(hub_ring_grp, hub_title, hub_sub, hub_caveat).arrange(DOWN, buff=0.14)
+
+        hub_title = ar_title(
+            "الوزارة الجديدة",
+            size=SIZE.card_title,
+            color=C.GOLD_LIGHT,
+            max_width=4.1,
+            alignment="CENTER",
+            strict_single_line=True,
+        )
+        hub_sub = ar_title(
+            f"{MERGED_ENTITIES_COUNT_AR} جهات منقولة",
+            size=SIZE.body,
+            color=CREAM,
+            max_width=4.1,
+            alignment="CENTER",
+            strict_single_line=True,
+            weight="NORMAL",
+        )
+        hub_caveat = ar_title(
+            MERGED_ENTITIES_CAVEAT_AR,
+            size=SIZE.body,
+            color=C.GOLD_LIGHT,
+            max_width=4.1,
+            alignment="CENTER",
+            strict_single_line=True,
+            weight="NORMAL",
+        )
+        hub_assembly = VGroup(hub_ring_grp, hub_title, hub_sub, hub_caveat).arrange(DOWN, buff=0.18)
         frame_3d_safe(hub_assembly)
 
-        # LEFT (Secondary): Clean boxless 2-group institutional routing list (Primary group titles > Secondary entity lines)
-        def _source_group(title: str, items: list[str], accent: str) -> tuple[VGroup, list[VGroup]]:
-            t_mob = ar_title(title, size=SIZE.card_title, color=CREAM, max_width=5.6, alignment="RIGHT", strict_single_line=True)
+        # LEFT (Secondary): Clean boxless 2-group institutional routing list
+        # Accented bolder group headers (46pt Bold) > smaller lighter-weight (28pt Normal <= 2/3) agency rows
+        def _source_group(title: str, items: list[str], accent: str, title_col: str) -> tuple[VGroup, list[VGroup]]:
+            t_mob = ar_title(
+                title,
+                size=SIZE.card_title,
+                color=title_col,
+                max_width=5.3,
+                alignment="RIGHT",
+                strict_single_line=True,
+            )
             rows = [
-                ar_title(txt, size=SIZE.body, color=CREAM, max_width=5.4, alignment="RIGHT", strict_single_line=True)
+                ar_title(
+                    txt,
+                    size=SIZE.body,
+                    color=CREAM,
+                    max_width=5.1,
+                    alignment="RIGHT",
+                    strict_single_line=True,
+                    weight="NORMAL",
+                )
                 for txt in items
             ]
-            stack = rtl_stack(t_mob, *rows, buff=0.08, aligned_edge=RIGHT)
-            bar = _accent_bar(stack.height + 0.06, accent, stroke_width=5.0)
+            stack = rtl_stack(t_mob, *rows, buff=0.14, aligned_edge=RIGHT)
+            bar = _accent_bar(stack.height + 0.08, accent, stroke_width=5.0)
             return rtl_row(bar, stack, buff=0.22, aligned_edge=UP), rows
 
-        pmo_grp, pmo_rows = _source_group("رئاسة الوزراء", ["التحول الرقمي", "الذكاء الاصطناعي", "الأمن السيبراني"], TEAL)
-        other_grp, other_rows = _source_group("الأمن والتعليم", ["البيانات الجغرافية", "البحث العلمي"], GOLD)
-        sources_col = rtl_stack(pmo_grp, other_grp, buff=0.22, aligned_edge=RIGHT)
-
-        # CENTER: Animated routing conduits bridging sources -> 3D Ministry Hub
-        conduit_tracks = VGroup()
+        pmo_grp, pmo_rows = _source_group(
+            "رئاسة الوزراء",
+            ["التحول الرقمي", "الذكاء الاصطناعي", "الأمن السيبراني"],
+            TEAL,
+            C.TEAL_LIGHT,
+        )
+        other_grp, other_rows = _source_group(
+            "الأمن والتعليم",
+            ["البيانات الجغرافية", "البحث العلمي"],
+            GOLD,
+            C.GOLD_LIGHT,
+        )
+        sources_col = rtl_stack(pmo_grp, other_grp, buff=0.34, aligned_edge=RIGHT)
+        all_rows = [*pmo_rows, *other_rows]
         conduit_colors = (TEAL, TEAL, TEAL, GOLD, GOLD)
-        for col in conduit_colors:
-            ln = Line(LEFT * 0.72, RIGHT * 0.72, color=col, stroke_width=3.2, stroke_opacity=0.82)
-            conduit_tracks.add(ln)
-        conduit_tracks.arrange(DOWN, buff=0.52)
 
-        body = rtl_row(hub_assembly, conduit_tracks, sources_col, buff=0.32)
-        grid.place_in_body(body, header_mob=hdr, gap=0.36)
+        # Placeholder horizontal conduit slot between hub (RIGHT) and sources (LEFT)
+        conduit_tracks = VGroup(*[
+            Line(LEFT * 0.72, RIGHT * 0.72, color=col, stroke_width=3.2, stroke_opacity=0.84)
+            for col in conduit_colors
+        ])
+        conduit_tracks.arrange(DOWN, buff=0.42)
 
-        # Wire live flow packets + continuous float/pulse updaters after final placement
+        body = rtl_row(hub_assembly, conduit_tracks, sources_col, buff=0.34)
+        grid.place_in_body(body, header_mob=hdr, gap=0.38)
+
+        # Snap every horizontal routing conduit to the EXACT row-center y of its source agency row
+        x_left_end = float(sources_col.get_right()[0]) + 0.14
+        x_right_end = float(hub_assembly.get_left()[0]) - 0.14
         flow_pkts = VGroup()
-        for ln, col in zip(conduit_tracks, conduit_colors):
+        for ln, row_m, col in zip(conduit_tracks, all_rows, conduit_colors):
+            ry = float(row_m.get_center()[1])
+            ln.put_start_and_end_on([x_left_end, ry, 0.0], [x_right_end, ry, 0.0])
             pkts = attach_flow_packets(self, ln, color=col, count=2, radius=0.055, speed=0.55)
             flow_pkts.add(pkts)
-        attach_float(self, hub_ring_grp, amp=0.045, freq=1.6)
+
+        attach_float(self, hub_ring_grp, amp=0.04, freq=1.6)
         attach_spin(self, hub_ring, rate=0.42)
         attach_pulse_glow(self, hub_ring[0], base_op=0.45, amp=0.25, freq=2.2)
 
@@ -690,7 +747,7 @@ class S59WhereFrom(ShotScene):
                     run_time=1.25,
                 ),
                 LaggedStart(
-                    *[Indicate(r, color=GOLD, scale_factor=1.05) for r in (*pmo_rows, *other_rows)],
+                    *[Indicate(r, color=GOLD, scale_factor=1.05) for r in all_rows],
                     lag_ratio=0.10,
                     run_time=1.25,
                 ),
@@ -712,7 +769,7 @@ class S59WhereFrom(ShotScene):
 
 
 class S60StandaloneOrMerged(ShotScene):
-    """Animated Interlocking Toothed Mechanical Gears (جهات قائمة vs مدموجة؟) over Baghdad institutional plate."""
+    """Animated Interlocking Toothed Mechanical Gears over Clean Boxless Split Columns (جهات قائمة vs مدموجة؟)."""
 
     def construct(self):
         p = plate("ch11_14/s93_digital_transform_hub.jpg", darken=0.46, tint=0.44)
@@ -720,46 +777,59 @@ class S60StandaloneOrMerged(ShotScene):
         hdr = grid.header_zone(
             "دائرة وحدها لو مدموجة؟",
             accent=GOLD,
-            title_size=60,
+            title_size=SIZE.headline,
         )
 
         # Center-top Interlocking Mechanical Gears Assembly
-        gear_r = _make_gear(radius=0.72, teeth=10, color=VIOLET, inner_radius=0.26)
-        gear_l = _make_gear(radius=0.60, teeth=8, color=GOLD, inner_radius=0.22)
+        gear_r = _make_gear(radius=0.76, teeth=10, color=VIOLET, inner_radius=0.28)
+        gear_l = _make_gear(radius=0.64, teeth=8, color=GOLD, inner_radius=0.24)
         gear_l.next_to(gear_r, LEFT, buff=-0.06)
         gear_l.rotate(math.pi / 8.0)
         gears_assembly = VGroup(gear_r, gear_l)
 
-        # RIGHT & LEFT structured glass comparison cards anchored beneath their corresponding gears
-        def _status_card(title: str, body_txt: str, title_col: str, border_col: str) -> VGroup:
-            box = RoundedRectangle(
-                corner_radius=0.16,
-                width=5.15,
-                height=2.42,
-                fill_color=PANEL_BG,
-                fill_opacity=0.92,
-                stroke_color=border_col,
-                stroke_width=2.6,
+        # Clean boxless split columns (zero RoundedRectangle cards or sharp top_strip bleed)
+        def _split_col(title: str, line1: str, line2: str, title_col: str, accent: str) -> VGroup:
+            t_mob = ar_title(
+                title,
+                size=SIZE.card_title,
+                color=title_col,
+                max_width=4.80,
+                alignment="RIGHT",
+                strict_single_line=True,
             )
-            top_strip = Rectangle(
-                width=5.15,
-                height=0.10,
-                fill_color=border_col,
-                fill_opacity=0.85,
-                stroke_width=0,
-            ).align_to(box, UP)
-            t_mob = ar_title(title, size=SIZE.card_title, color=title_col, max_width=4.65, alignment="RIGHT", strict_single_line=True)
-            b_mob = ar_paragraph(body_txt, max_width=4.65, size=SIZE.body, color=CREAM, alignment="RIGHT", line_buff=0.14)
-            inner = rtl_stack(t_mob, b_mob, buff=0.16, aligned_edge=RIGHT)
-            inner.next_to(box.get_right() + LEFT * 0.24 + DOWN * 0.06, LEFT, buff=0)
-            return VGroup(box, top_strip, inner)
+            rule = divider(color=accent, width=4.60, stroke_width=2.6, opacity=0.80)
+            b1 = ar_title(
+                line1,
+                size=SIZE.body,
+                color=CREAM,
+                max_width=4.80,
+                alignment="RIGHT",
+                strict_single_line=True,
+                weight="NORMAL",
+            )
+            b2 = ar_title(
+                line2,
+                size=SIZE.body,
+                color=SOFT,
+                max_width=4.80,
+                alignment="RIGHT",
+                strict_single_line=True,
+                weight="NORMAL",
+            )
+            txt = rtl_stack(t_mob, rule, b1, b2, buff=0.22, aligned_edge=RIGHT)
+            bar = _accent_bar(txt.height, accent, stroke_width=5.0)
+            return rtl_row(bar, txt, buff=0.22, aligned_edge=UP)
 
-        r_card = _status_card("جهات قائمة", "الذكاء والأمن بملاكات مستقلة", "#E2D9FF", VIOLET)
-        l_card = _status_card("مدموجة؟", "البيانات والابتكار بهيكل غير منشور", C.GOLD_LIGHT, GOLD)
-        cards_row = rtl_row(r_card, l_card, buff=0.42, aligned_edge=UP)
+        r_col = _split_col("جهات قائمة", "الذكاء والأمن السيبراني", "بملاكات وهياكل مستقلة", "#E2D9FF", VIOLET)
+        l_col = _split_col("مدموجة؟", "البيانات والابتكار", "بهيكل غير منشور بعد", C.GOLD_LIGHT, GOLD)
+        vdiv = _ch08_hairline(height=max(r_col.height, l_col.height) + 0.10)
+        cols_row = rtl_row(r_col, vdiv, l_col, buff=0.38, aligned_edge=UP)
 
-        body = VGroup(gears_assembly, cards_row).arrange(DOWN, buff=0.28)
-        grid.place_in_body(body, header_mob=hdr, gap=0.30)
+        body = VGroup(gears_assembly, cols_row).arrange(DOWN, buff=0.36)
+        grid.place_in_body(body, header_mob=hdr, gap=0.36)
+
+        attach_spin(self, gear_r, rate=0.45)
+        attach_spin(self, gear_l, rate=-0.56)
 
         def go(scene):
             scene.play(
@@ -767,13 +837,13 @@ class S60StandaloneOrMerged(ShotScene):
                 Rotate(gear_l, angle=-math.pi * 1.0, about_point=gear_l.get_center(), run_time=1.5, rate_func=EASE.standard),
                 Indicate(gear_l, color=CORAL, scale_factor=1.08, run_time=1.0),
             )
-            scene.play(_pulse_seq((r_card, l_card), scale=1.04, run_time=0.85))
+            scene.play(_pulse_seq((r_col, l_col), scale=1.04, run_time=0.85))
 
         cine(
             self,
             p,
             hdr,
-            [gears_assembly, cards_row],
+            [gears_assembly, cols_row],
             motion=go,
             place_head=False,
             fg_motion=[("float", gears_assembly, {"amp": 0.03, "freq": 1.5})],
@@ -872,7 +942,7 @@ class S61ToolsExisted(ShotScene):
 
 
 class S62NameShrunk(ShotScene):
-    """Boxless Open Parliament Decree Column (RIGHT) vs Browser Chrome Column (LEFT) with centered redaction bar."""
+    """Equalized-Masthead Open Parliament Decree Column (RIGHT) vs Browser Chrome Column (LEFT) with flush-top baselines."""
 
     def construct(self):
         p = plate("s62_ministry_name_shrunk.jpg", darken=0.44, tint=0.52)
@@ -883,31 +953,46 @@ class S62NameShrunk(ShotScene):
             title_size=SIZE.headline,
         )
 
-        # RIGHT (Primary): Open Parliament Decree Column with 3D gold masthead bar (zero cramped outer border)
-        r_masthead = Prism(dimensions=[4.90, 0.18, 0.16], fill_color=GOLD, fill_opacity=0.94, stroke_width=0)
-        r_masthead.set_shade_in_3d(False)
-        _apply_level_tilt(r_masthead, 10)
+        col_w = 4.90
+        top_bar_h = 0.42
+
+        # RIGHT (Primary): Open Parliament Decree Column with equalized 0.42-height gold masthead strip
+        r_masthead_bg = RoundedRectangle(
+            corner_radius=0.10,
+            width=col_w,
+            height=top_bar_h,
+            fill_color="#2A1C46",
+            fill_opacity=0.94,
+            stroke_color=GOLD,
+            stroke_width=1.8,
+        )
+        r_seal_bar = Prism(dimensions=[col_w - 0.50, 0.14, 0.12], fill_color=GOLD, fill_opacity=0.94, stroke_width=0)
+        r_seal_bar.set_shade_in_3d(False)
+        _apply_level_tilt(r_seal_bar, 10)
+        r_seal_bar.match_x(r_masthead_bg).match_y(r_masthead_bg)
+        r_masthead = VGroup(r_masthead_bg, r_seal_bar)
+
         r_head = ar_title(
             "قرار البرلمان",
-            size=SIZE.h1,
+            size=SIZE.card_title,
             color=C.GOLD_LIGHT,
-            max_width=4.90,
+            max_width=col_w,
             alignment="RIGHT",
             strict_single_line=True,
         )
-        r_rule = divider(color=GOLD, width=4.90, stroke_width=2.2, opacity=0.65)
-        r_l1 = ar_title("الاقتصاد الرقمي", size=SIZE.body, color=CREAM, max_width=4.90, alignment="RIGHT", strict_single_line=True)
-        r_l2 = ar_title("والعلوم والتكنولوجيا", size=SIZE.body, color="#8DF9EA", max_width=5.35, alignment="RIGHT", strict_single_line=True)
-        r_status_bar = _accent_bar(0.46, TEAL, stroke_width=5.0)
-        r_badge_lbl = ar_title("الاسم الكامل", size=SIZE.body, color=C.TEAL_LIGHT, max_width=4.2, alignment="RIGHT", strict_single_line=True)
+        r_rule = divider(color=GOLD, width=col_w, stroke_width=2.2, opacity=0.65)
+        r_l1 = ar_title("الاقتصاد الرقمي", size=SIZE.body, color=CREAM, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
+        r_l2 = ar_title("والعلوم والتكنولوجيا", size=SIZE.body, color="#8DF9EA", max_width=5.15, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
+        r_status_bar = _accent_bar(0.42, TEAL, stroke_width=5.0)
+        r_badge_lbl = ar_title("الاسم الكامل", size=SIZE.body, color=C.TEAL_LIGHT, max_width=4.2, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         r_badge = rtl_row(r_status_bar, r_badge_lbl, buff=0.18)
-        decree_doc = rtl_stack(r_masthead, r_head, r_rule, r_l1, r_l2, r_badge, buff=0.24, aligned_edge=RIGHT)
+        decree_doc = rtl_stack(r_masthead, r_head, r_rule, r_l1, r_l2, r_badge, buff=0.26, aligned_edge=RIGHT)
 
-        # LEFT (Secondary): Open Website Browser Chrome Header Strip + Redacted Title (generous padding, zero clipping)
+        # LEFT (Secondary): Website Browser Chrome Header Strip (identical 0.42 height) + Redacted Title
         l_chrome = RoundedRectangle(
             corner_radius=0.10,
-            width=4.90,
-            height=0.42,
+            width=col_w,
+            height=top_bar_h,
             fill_color="#2A164A",
             fill_opacity=0.94,
             stroke_color=CORAL,
@@ -933,38 +1018,38 @@ class S62NameShrunk(ShotScene):
 
         l_head = ar_title(
             "الموقع الرسمي",
-            size=SIZE.subhead,
+            size=SIZE.card_title,
             color="#FFD6DE",
-            max_width=4.90,
+            max_width=col_w,
             alignment="RIGHT",
             strict_single_line=True,
         )
-        l_rule = divider(color=CORAL, width=4.90, stroke_width=2.2, opacity=0.65)
-        l_l1 = ar_title("الاقتصاد الرقمي", size=SIZE.body, color=CREAM, max_width=4.90, alignment="RIGHT", strict_single_line=True)
-        l_dropped = ar_title("والعلوم والتكنولوجيا", size=SIZE.body, color=SOFT, max_width=5.35, alignment="RIGHT", strict_single_line=True)
+        l_rule = divider(color=CORAL, width=col_w, stroke_width=2.2, opacity=0.65)
+        l_l1 = ar_title("الاقتصاد الرقمي", size=SIZE.body, color=CREAM, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
+        l_dropped = ar_title("والعلوم والتكنولوجيا", size=SIZE.body, color=SOFT, max_width=5.15, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
 
         # Centered horizontal redaction strike-through bar across vertical midpoint of dropped phrase
         redact_bar = Line(
             l_dropped.get_left() + LEFT * 0.06,
             l_dropped.get_right() + RIGHT * 0.06,
             color=CORAL,
-            stroke_width=6.0,
+            stroke_width=5.5,
         ).next_to(l_dropped, ORIGIN, buff=0)
         redact_bar.intentional_strikethrough = True
         l_dropped_grp = VGroup(l_dropped, redact_bar)
 
-        stamp_bar = _accent_bar(0.46, CORAL, stroke_width=5.0)
-        stamp_lbl = ar_title("بدون العلوم", size=SIZE.body, color="#FFD6DE", max_width=4.2, alignment="RIGHT", strict_single_line=True)
+        stamp_bar = _accent_bar(0.42, CORAL, stroke_width=5.0)
+        stamp_lbl = ar_title("بدون العلوم", size=SIZE.body, color="#FFD6DE", max_width=4.2, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         stamp = rtl_row(stamp_bar, stamp_lbl, buff=0.18)
 
-        browser_doc = rtl_stack(browser_bar, l_head, l_rule, l_l1, l_dropped_grp, stamp, buff=0.24, aligned_edge=RIGHT)
+        browser_doc = rtl_stack(browser_bar, l_head, l_rule, l_l1, l_dropped_grp, stamp, buff=0.26, aligned_edge=RIGHT)
 
-        vdiv = _ch08_hairline(height=max(decree_doc.height, browser_doc.height) + 0.12)
-        comp = rtl_row(decree_doc, vdiv, browser_doc, buff=0.34, aligned_edge=UP)
+        vdiv = _ch08_hairline(height=max(decree_doc.height, browser_doc.height) + 0.10)
+        comp = rtl_row(decree_doc, vdiv, browser_doc, buff=0.38, aligned_edge=UP)
         grid.place_in_body(comp, header_mob=hdr, gap=0.46)
 
-        attach_float(self, r_masthead, amp=0.025, freq=1.6)
-        attach_pulse_glow(self, redact_bar, base_op=0.88, amp=0.12, freq=2.4)
+        attach_pulse_glow(self, r_seal_bar, base_op=0.80, amp=0.18, freq=2.0)
+        attach_pulse_glow(self, redact_bar, base_op=0.85, amp=0.15, freq=2.4)
 
         def go(scene):
             scene.play(
@@ -1008,14 +1093,15 @@ class S65NotCosmetic(ShotScene):
             alignment="RIGHT",
             strict_single_line=True,
         )
-        hero_lbl = ar_title("موظف وباحث", size=38, color=CREAM, max_width=4.80, alignment="RIGHT", strict_single_line=True)
+        hero_lbl = ar_title("موظف وباحث", size=SIZE.body, color=CREAM, max_width=4.80, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         hero_caveat = ar_title(
             RESEARCH_AUTHORITY_STAFF_CAVEAT_AR,
-            size=38,
+            size=SIZE.body,
             color=C.GOLD_LIGHT,
             max_width=5.45,
             alignment="RIGHT",
             strict_single_line=True,
+            weight="NORMAL",
         )
         wf_nodes = VGroup()
         for _r in range(4):
@@ -1025,10 +1111,10 @@ class S65NotCosmetic(ShotScene):
             ]).arrange(LEFT, buff=0.22)
             wf_nodes.add(row_dots)
         wf_nodes.arrange(DOWN, buff=0.18)
-        right_unit = rtl_stack(hero_num, hero_lbl, hero_caveat, wf_nodes, buff=0.16, aligned_edge=RIGHT)
+        right_unit = rtl_stack(hero_num, hero_lbl, hero_caveat, wf_nodes, buff=0.18, aligned_edge=RIGHT)
 
         # LEFT: Severed Institutional Link Schematic + Explanation
-        l_head = ar_title("أهمية الاسم", size=SIZE.card_title, color=CREAM, max_width=5.2, alignment="RIGHT", strict_single_line=True)
+        l_head = ar_title("أهمية الاسم", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=5.2, alignment="RIGHT", strict_single_line=True)
         n_staff = Circle(radius=0.16, color=GOLD, fill_color=GOLD, fill_opacity=0.95, stroke_width=0)
         seg_r = Line(RIGHT * 1.4, RIGHT * 0.25, color=GOLD, stroke_width=4.0)
         gap_q = ar("؟", size=42, color=CREAM)
@@ -1038,10 +1124,11 @@ class S65NotCosmetic(ShotScene):
         l_body = ar_paragraph(
             f"يربط {RESEARCH_AUTHORITY_STAFF_AR} باحث بالوزارة واختفى بلا تفسير",
             max_width=4.95,
-            size=38,
+            size=SIZE.body,
             color=CREAM,
             alignment="RIGHT",
-            line_buff=0.18,
+            line_buff=0.20,
+            weight="NORMAL",
         )
         left_unit = rtl_stack(l_head, link_diag, l_body, buff=0.22, aligned_edge=RIGHT)
 

@@ -51,7 +51,7 @@ from manim.animation.numbers import ChangeDecimalToValue
 
 from chapters._helpers import (
     CH11_PLATES,
-    ar,
+    ar_title,
     cine_linear_hud as cine,
     cue_word_timestamps as _cue_word_timestamps,
     fit_width,
@@ -86,7 +86,7 @@ from components.shot_helpers import (
     play_rehook_beat as _play_rehook_beat,
     shot_big as big,
 )
-from components.three_d import _apply_tilt, frame_3d_safe, plinth_3d
+from components.three_d import _apply_tilt, dossier_3d, frame_3d_safe, plinth_3d
 from components.tokens import C, EASE, SIZE
 from pipeline.common import (
     CORAL,
@@ -115,39 +115,6 @@ def _bridge_word_timestamps(scene, text: str, run_time: float):
     if not any(k.startswith("s124.") for k in cue_times):
         return None
     return _cue_word_timestamps(scene, text, None, run_time)
-
-
-def _dossier_3d(width: float, height: float, accent: str) -> Group:
-    """Extruded true-3D legislative draft folio / document dossier with spine & clause lines."""
-    cover = Prism(dimensions=[width, height, 0.28], fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
-    spine = Prism(dimensions=[0.18, height, 0.32], fill_color=accent, fill_opacity=0.96, stroke_width=0)
-    spine.align_to(cover, RIGHT)
-    seal = Cylinder(radius=min(0.24, width * 0.15), height=0.14, fill_color=GOLD, fill_opacity=0.96, stroke_width=0)
-    seal.align_to(cover, DOWN).align_to(cover, LEFT)
-    folio = Group(cover, spine, seal)
-    for m in folio:
-        m.set_shade_in_3d(False)
-    _apply_tilt(folio, (14, -18))
-    frame_3d_safe(folio)
-    lines = VGroup(
-        *[
-            Line(
-                LEFT * (width * 0.28),
-                RIGHT * (width * 0.24),
-                color=accent,
-                stroke_width=2.6,
-                stroke_opacity=0.80,
-            )
-            for _ in range(3)
-        ]
-    ).arrange(DOWN, buff=0.16)
-    lines.match_x(cover).next_to(seal, UP, buff=0.18)
-    _mark_lint_ignore(folio)
-    _mark_lint_ignore(lines)
-    grp = Group(folio, lines)
-    grp.seal = seal
-    grp.folio = folio
-    return grp
 
 
 def _station_monolith_3d(width: float, height: float, accent: str) -> Group:
@@ -243,31 +210,31 @@ def _instrument_col(
     desc: str,
     accent: str,
     *,
+    title_color: str | None = None,
     max_width: float = 3.35,
 ) -> Group:
-    """Numbered test instrument column with inline 1.33x direct icon + single-line title & subtitle."""
-    num = bignum(num_str, size=56, color=accent, bg=C.BG)
+    """Numbered test instrument column with inline 1.33x direct icon + single-line accented title & subtitle."""
+    num = bignum(num_str, size=56, color=title_color or accent, bg=C.BG)
     rule = _accent_rule(min(1.4, max_width * 0.42), accent)
     top = rtl_row(num, rule, buff=0.20)
     ttl = fit_arabic_text(
         title,
         max_width=max(1.8, max_width - 0.80),
         size=SIZE.card_title,
-        color=CREAM,
+        color=title_color or accent,
         bg=C.BG,
         max_lines=1,
         aligned_edge=RIGHT,
         strict_single_line=True,
     )
     ttl_row = _icon_text_inline(icon_name, ttl, accent, buff=0.18, bg=C.BG)
-    sub = fit_arabic_text(
+    sub = ar_title(
         desc,
-        max_width=max_width,
         size=SIZE.body,
-        color=C.TEXT_SOFT,
-        bg=C.BG,
-        max_lines=1,
-        aligned_edge=RIGHT,
+        weight="NORMAL",
+        color=CREAM,
+        max_width=max_width,
+        alignment="RIGHT",
         strict_single_line=True,
     )
     col = rtl_stack(top, ttl_row, sub, buff=0.22, aligned_edge=RIGHT)
@@ -276,39 +243,59 @@ def _instrument_col(
 
 
 def _build_calendar_card(day_num: str, month_ar: str, weekday_ar: str, accent: str) -> Group:
-    """Concrete flip-calendar page mockup with header strip, ring bindings, big date & weekday."""
+    """Concrete flip-calendar page mockup with inset header band (zero overflow), big date & weekday."""
+    top_bar = RoundedRectangle(
+        corner_radius=0.12,
+        width=3.55,
+        height=0.58,
+        fill_color=accent,
+        fill_opacity=0.26,
+        stroke_width=0,
+    )
+    mo = ar_title(
+        month_ar,
+        size=SIZE.body,
+        weight="NORMAL",
+        color=CREAM,
+        max_width=3.20,
+        alignment="CENTER",
+        strict_single_line=True,
+    )
+    mo.match_x(top_bar).match_y(top_bar)
+    header_band = Group(top_bar, mo)
+
+    num = bignum(day_num, size=82, color=accent, bg=C.SURFACE_DEEP)
+    wd = ar_title(
+        weekday_ar,
+        size=SIZE.body,
+        weight="NORMAL",
+        color=accent,
+        max_width=3.30,
+        alignment="CENTER",
+        strict_single_line=True,
+    )
+    body_band = Group(num, wd).arrange(DOWN, buff=0.12)
+    cal_inner = Group(header_band, body_band).arrange(DOWN, buff=0.18)
+
     body = RoundedRectangle(
         corner_radius=0.18,
         width=3.85,
-        height=2.35,
+        height=max(2.58, float(cal_inner.height) + 0.30),
         fill_color=C.SURFACE_DEEP,
         fill_opacity=0.96,
         stroke_color=accent,
         stroke_width=3.0,
-    )
-    top_bar = RoundedRectangle(
-        corner_radius=0.14,
-        width=3.85,
-        height=0.56,
-        fill_color=accent,
-        fill_opacity=0.24,
-        stroke_width=0,
-    )
-    top_bar.align_to(body, UP)
-    mo = fit_arabic_text(month_ar, max_width=3.40, size=38, color=CREAM, bg=C.SURFACE_DEEP, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-    mo.align_to(top_bar, UP)
-    num = bignum(day_num, size=82, color=accent, bg=C.SURFACE_DEEP)
-    wd = fit_arabic_text(weekday_ar, max_width=3.40, size=38, color=accent, bg=C.SURFACE_DEEP, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-    inner = Group(mo, num, wd).arrange(DOWN, buff=0.10)
+    ).match_x(cal_inner).match_y(cal_inner)
+
     _mark_lint_ignore(body)
     _mark_lint_ignore(top_bar)
-    card = Group(body, top_bar, inner)
+    card = Group(body, cal_inner)
     card.num = num
     return card
 
 
 def _build_balance_scale(tilt_rad: float = -0.10) -> Group:
-    """Concrete geometric financial balance scale (fulcrum pillar, tilting beam, two pans)."""
+    """Concrete geometric financial balance scale (fulcrum pillar, tilting beam, suspension cords & two pans)."""
     base = RoundedRectangle(
         corner_radius=0.04,
         width=1.40,
@@ -319,7 +306,7 @@ def _build_balance_scale(tilt_rad: float = -0.10) -> Group:
     )
     pillar = Rectangle(
         width=0.12,
-        height=0.90,
+        height=0.96,
         fill_color=GOLD,
         fill_opacity=0.92,
         stroke_width=0,
@@ -331,10 +318,17 @@ def _build_balance_scale(tilt_rad: float = -0.10) -> Group:
     beam = Line(LEFT * 2.15, RIGHT * 2.15, color=GOLD, stroke_width=5.0)
     beam.align_to(pivot, UP)
     pan_r = Arc(radius=0.42, start_angle=math.pi, angle=math.pi, color=CORAL, stroke_width=4.0)
-    pan_r.next_to(beam.get_right(), DOWN, buff=0.18)
+    pan_r.next_to(beam.get_right(), DOWN, buff=0.34)
     pan_l = Arc(radius=0.42, start_angle=math.pi, angle=math.pi, color=VIOLET, stroke_width=4.0)
-    pan_l.next_to(beam.get_left(), DOWN, buff=0.18)
-    arm_grp = VGroup(beam, pan_r, pan_l)
+    pan_l.next_to(beam.get_left(), DOWN, buff=0.34)
+
+    # Visible triangular suspension cords connecting beam tips to pan rims
+    cord_r1 = Line(beam.get_right(), pan_r.get_left(), color=GOLD, stroke_width=2.2, stroke_opacity=0.88)
+    cord_r2 = Line(beam.get_right(), pan_r.get_right(), color=GOLD, stroke_width=2.2, stroke_opacity=0.88)
+    cord_l1 = Line(beam.get_left(), pan_l.get_left(), color=GOLD, stroke_width=2.2, stroke_opacity=0.88)
+    cord_l2 = Line(beam.get_left(), pan_l.get_right(), color=GOLD, stroke_width=2.2, stroke_opacity=0.88)
+
+    arm_grp = VGroup(beam, cord_r1, cord_r2, cord_l1, cord_l2, pan_r, pan_l)
     arm_grp.rotate(tilt_rad, about_point=pivot.get_center())
 
     scale_mob = _mark_lint_ignore(Group(base, pillar, arm_grp, pivot))
@@ -359,9 +353,9 @@ class S111ThreeTests(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("ثلاثة اختبارات عملية", accent=GOLD, title_size=62)
 
-        c1_core = _instrument_col("1", "calculator-fill", "الحساب", "كشف الكلفة", GOLD, max_width=3.50)
-        c2_core = _instrument_col("2", "book-fill", "القانون", "نشر المسودة", TEAL, max_width=3.50)
-        c3_core = _instrument_col("3", "phone-fill", "الموبايل", "بلا ورق", VIOLET, max_width=3.10)
+        c1_core = _instrument_col("1", "calculator-fill", "الحساب", "كشف الكلفة", GOLD, title_color=C.GOLD_LIGHT, max_width=3.50)
+        c2_core = _instrument_col("2", "book-fill", "القانون", "نشر المسودة", TEAL, title_color=C.TEAL_LIGHT, max_width=3.50)
+        c3_core = _instrument_col("3", "phone-fill", "الموبايل", "بلا ورق", VIOLET, title_color=C.TEXT_LAVENDER, max_width=3.10)
         p1 = plinth_3d(2.85, GOLD)
         p2 = plinth_3d(2.85, TEAL)
         p3 = plinth_3d(2.70, VIOLET)
@@ -427,24 +421,42 @@ class S112FeasibilityStudy(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("الدراسة والجدوى: وثيقتان؟", accent=GOLD, title_size=60)
 
-        # RIGHT: 3D 133-page study dossier + crisp single-line status
-        r_doc = _dossier_3d(1.65, 1.35, TEAL)
+        # RIGHT: Shared 1:1.414 Portrait 3D 133-page study dossier + crisp single-line status
+        r_doc = dossier_3d(
+            width=1.34,
+            cover_color=C.SURFACE_DEEP,
+            page_color=C.CREAM,
+            accent=TEAL,
+            clause_lines=4,
+            tilt_deg=(16, -22),
+            bg=C.BG,
+        )
+        _mark_lint_ignore(r_doc)
         r_ttl = fit_arabic_text(
             f"دراسة {FEASIBILITY_STUDY_PAGES_AR}", max_width=4.65, size=SIZE.card_title, color=C.TEAL_LIGHT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
-        r_sub = _editorial_line("بلا نص منشور", CORAL, max_width=4.65, size=SIZE.body, color=C.TEXT_SOFT)
+        r_sub = _editorial_line("بلا نص منشور", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
         right_col = rtl_stack(r_doc, r_ttl, r_sub, buff=0.22, aligned_edge=RIGHT)
 
         divider = _v_divider(height=3.4, color=C.BORDER, opacity=0.48)
 
-        # LEFT: 3D June 2026 feasibility dossier + crisp single-line status
-        l_doc = _dossier_3d(1.65, 1.35, CORAL)
+        # LEFT: Shared 1:1.414 Portrait 3D June 2026 feasibility dossier + crisp single-line status
+        l_doc = dossier_3d(
+            width=1.34,
+            cover_color=C.SURFACE_DEEP,
+            page_color=C.CREAM,
+            accent=CORAL,
+            clause_lines=4,
+            tilt_deg=(16, -22),
+            bg=C.BG,
+        )
+        _mark_lint_ignore(l_doc)
         l_ttl = fit_arabic_text(
             "جدوى حزيران 2026", max_width=4.65, size=SIZE.card_title, color="#FFD6DE", bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
-        l_sub = _editorial_line("بلا كلفة معلنة", CORAL, max_width=4.65, size=SIZE.body, color=C.TEXT_SOFT)
+        l_sub = _editorial_line("بلا كلفة معلنة", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
         left_col = rtl_stack(l_doc, l_ttl, l_sub, buff=0.22, aligned_edge=RIGHT)
 
         top_row = rtl_row(right_col, divider, left_col, buff=0.52, aligned_edge=UP)
@@ -452,10 +464,10 @@ class S112FeasibilityStudy(ShotScene):
             "المطلوب: المسودة · الكلفة · الجدوى",
             C.GOLD_LIGHT,
             width=10.8,
-            size=38,
+            size=SIZE.body,
         )
-        body = rtl_stack(top_row, bottom, buff=0.36, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.36)
+        body = rtl_stack(top_row, bottom, buff=0.32, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.34)
         cine(
             self,
             p,
@@ -473,8 +485,8 @@ class S112FeasibilityStudy(ShotScene):
             lambda: [
                 (
                     [
-                        Indicate(r_doc.seal, scale_factor=1.18, color=TEAL),
-                        Wiggle(l_doc.seal, scale_value=1.14, rotation_angle=0.06, n_wiggles=3),
+                        Indicate(r_doc.header_bar, scale_factor=1.12, color=TEAL),
+                        Wiggle(l_doc.header_bar, scale_value=1.10, rotation_angle=0.04, n_wiggles=2),
                     ],
                     1.05,
                     EASE.expressive,
@@ -507,55 +519,57 @@ class S113DraftDeadline(ShotScene):
         clock_dial = Group(clock_ring, clock_arc, clock_hand, clock_pivot)
 
         num = _counter_num(3, num_decimal_places=0, size=72, color=GOLD)
-        unit = ar("أشهر", size=38, color=CREAM)
+        unit = ar_title("أشهر", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=2.2, alignment="RIGHT", strict_single_line=True)
         hero_top = rtl_row(num, unit, buff=0.14, aligned_edge=DOWN)
-        hero_sub = ar("غير ملزمة", size=38, color="#FFD6DE")
-        right_hero = rtl_stack(clock_dial, hero_top, hero_sub, buff=0.10, aligned_edge=RIGHT)
+        hero_sub = ar_title("غير ملزمة", size=SIZE.body, weight="NORMAL", color="#FFD6DE", max_width=2.8, alignment="RIGHT", strict_single_line=True)
+        right_hero = rtl_stack(clock_dial, hero_top, hero_sub, buff=0.12, aligned_edge=RIGHT)
 
         divider = _v_divider(height=2.2, color=GOLD, opacity=0.48)
         q_title = fit_arabic_text(
             "أين نص المسودة وموعدها؟",
             max_width=7.25,
             size=SIZE.card_title,
-            color=CREAM,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
-        q_sub = fit_arabic_text(
-            "وعد سياسي بلا جدول نافذ",
-            max_width=7.25,
-            size=SIZE.body,
-            color=CREAM,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
-        q_caveat = fit_arabic_text(
-            DRAFT_LAW_DEADLINE_CAVEAT_AR,
-            max_width=7.25,
-            size=38,
             color=C.GOLD_LIGHT,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        left_q = rtl_stack(q_title, _accent_rule(1.5, CORAL), q_sub, q_caveat, buff=0.14, aligned_edge=RIGHT)
-        top_row = rtl_row(right_hero, divider, left_q, buff=0.24, aligned_edge=UP)
+        q_sub = ar_title(
+            "وعد سياسي بلا جدول نافذ",
+            size=SIZE.body,
+            weight="NORMAL",
+            color=CREAM,
+            max_width=7.25,
+            alignment="RIGHT",
+            strict_single_line=True,
+        )
+        q_caveat = ar_title(
+            DRAFT_LAW_DEADLINE_CAVEAT_AR,
+            size=SIZE.body,
+            weight="NORMAL",
+            color="#FFD6DE",
+            max_width=7.25,
+            alignment="RIGHT",
+            strict_single_line=True,
+        )
+        left_q = rtl_stack(q_title, _accent_rule(1.5, CORAL), q_sub, q_caveat, buff=0.18, aligned_edge=RIGHT)
+        top_row = rtl_row(right_hero, divider, left_q, buff=0.28, aligned_edge=UP)
 
         published_bar = progress_bar_rtl(
             "المنشور من المسودة",
             0.0,
             value_text="0%",
             is_percent=True,
-            color="#FFD6DE",
+            color=CORAL,
             width=10.8,
             height=0.26,
-            label_size=38,
+            label_size=SIZE.body,
         )
+        if getattr(published_bar, "fill", None) is not None:
+            published_bar.fill.set_opacity(0.0)
+        if getattr(published_bar, "value_mob", None) is not None:
+            published_bar.value_mob.set_color("#FFD6DE")
         body = rtl_stack(top_row, published_bar, buff=0.34, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.32)
         cine(
@@ -695,7 +709,7 @@ class S115DraftMustSettle(ShotScene):
             _apply_tilt(blk, (14, -18))
             _mark_lint_ignore(blk)
             t = fit_arabic_text(ttl, max_width=3.35, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-            s = fit_arabic_text(sub, max_width=3.35, size=SIZE.body, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+            s = ar_title(sub, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.35, alignment="RIGHT", strict_single_line=True)
             return rtl_row(blk, rtl_stack(t, s, buff=0.10, aligned_edge=RIGHT), buff=0.14)
 
         # RIGHT column: 2 agency pillar blocks
@@ -703,13 +717,27 @@ class S115DraftMustSettle(ShotScene):
         c3 = _agency_pillar_3d("هيئة الإعلام", "التنظيم", "#E2D9FF")
         right_agencies = rtl_stack(c1, c3, buff=0.52, aligned_edge=RIGHT)
 
-        # CENTER: Extruded 3D legislative draft folio with clause checkpoints & ratification seal
-        law_folio = _dossier_3d(1.50, 2.15, GOLD)
-        folio_cap = fit_arabic_text(
-            "المسودة", max_width=2.20, size=38, color=C.GOLD_LIGHT, bg=C.BG,
-            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
+        # CENTER: Shared 1:1.414 Portrait 3D legislative draft folio
+        law_folio = dossier_3d(
+            width=1.48,
+            cover_color=C.SURFACE_DEEP,
+            page_color=C.CREAM,
+            accent=GOLD,
+            clause_lines=4,
+            tilt_deg=(16, -20),
+            bg=C.BG,
         )
-        center_hub = Group(law_folio, folio_cap).arrange(DOWN, buff=0.18)
+        _mark_lint_ignore(law_folio)
+        folio_cap = ar_title(
+            "المسودة",
+            size=SIZE.body,
+            weight="NORMAL",
+            color=C.GOLD_LIGHT,
+            max_width=2.40,
+            alignment="CENTER",
+            strict_single_line=True,
+        )
+        center_hub = Group(law_folio, folio_cap).arrange(DOWN, buff=0.16)
 
         # LEFT column: 2 agency pillar blocks
         c2 = _agency_pillar_3d("المركزي", "المدفوعات", C.TEAL_LIGHT)
@@ -729,10 +757,10 @@ class S115DraftMustSettle(ShotScene):
             "حسم الصلاحيات يمنع التضارب بين الجهات",
             C.GOLD_LIGHT,
             width=10.8,
-            size=38,
+            size=SIZE.body,
         )
-        body = Group(main_row, bottom).arrange(DOWN, buff=0.38)
-        g.place_in_body(body, header_mob=hdr, gap=0.36)
+        body = Group(main_row, bottom).arrange(DOWN, buff=0.34)
+        g.place_in_body(body, header_mob=hdr, gap=0.34)
         cine(
             self,
             p,
@@ -740,7 +768,7 @@ class S115DraftMustSettle(ShotScene):
             [(center_hub, "grow"), (right_agencies, "pop"), (link_r, "create"), (left_agencies, "pop"), (link_l, "create"), (bottom, "rise")],
             fg_motion=[
                 ("float", law_folio, {"amp": 0.04, "freq": 1.5}),
-                ("pulse", law_folio.seal, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2}),
+                ("pulse", law_folio.header_bar, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2}),
             ],
             **_hdr_kw(g, hdr),
         )
@@ -750,7 +778,7 @@ class S115DraftMustSettle(ShotScene):
             lambda: [
                 (
                     [
-                        Indicate(law_folio.seal, scale_factor=1.22, color=GOLD),
+                        Indicate(law_folio.header_bar, scale_factor=1.14, color=GOLD),
                         ShowPassingFlash(conduit_r.copy().set_color(CREAM), time_width=0.5),
                         ShowPassingFlash(conduit_l.copy().set_color(CREAM), time_width=0.5),
                     ],
@@ -853,8 +881,17 @@ class S117PrepareNotPublish(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("المسودة: وين الدليل؟", accent=GOLD, title_size=62)
 
-        # RIGHT (Primary): 3D Sealed Draft Dossier + clear Primary > Secondary hierarchy
-        r_dossier = _dossier_3d(1.70, 1.44, TEAL)
+        # RIGHT (Primary): Shared 1:1.414 Portrait 3D Sealed Draft Dossier + clear Primary > Secondary hierarchy
+        r_dossier = dossier_3d(
+            width=1.32,
+            cover_color=C.SURFACE_DEEP,
+            page_color=C.CREAM,
+            accent=TEAL,
+            clause_lines=4,
+            tilt_deg=(16, -20),
+            bg=C.BG,
+        )
+        _mark_lint_ignore(r_dossier)
         r_ttl = fit_arabic_text(
             "بلا إعلان إعداد",
             max_width=4.85,
@@ -912,7 +949,7 @@ class S117PrepareNotPublish(ShotScene):
             lambda: [
                 (
                     [
-                        Indicate(r_dossier.seal, scale_factor=1.18, color=TEAL),
+                        Indicate(r_dossier.header_bar, scale_factor=1.14, color=TEAL),
                         Wiggle(l_cabinet.lock, scale_value=1.16, rotation_angle=0.06, n_wiggles=3),
                     ],
                     1.05,
@@ -1012,58 +1049,55 @@ class S118TransparentAccount(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("اختبار الحساب الشفاف", accent=GOLD, title_size=62)
 
-        # TOP BAND: Unified $150M Financial Ledger Card (RIGHT: single-line Cairo 150 مليون دولار + subtitle, LEFT: 3 breakdown bars)
+        # TOP BAND: Boxless $150M Financial Ledger (RIGHT: single-line Cairo 150 مليون دولار + subtitle, LEFT: 3 breakdown bars)
         savings_metric = fit_arabic_text(
             REPORTED_SAVINGS_AR,
             max_width=5.40,
-            size=48,
+            size=SIZE.h1,
             color="#FFE082",
-            bg=C.SURFACE_DEEP,
+            bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        lead = fit_arabic_text(
+        lead = ar_title(
             "بلا منهجية منشورة",
-            max_width=5.40,
-            size=38,
+            size=SIZE.body,
+            weight="NORMAL",
             color="#FFD6DE",
-            bg=C.SURFACE_DEEP,
-            max_lines=1,
-            aligned_edge=RIGHT,
+            max_width=5.40,
+            alignment="RIGHT",
             strict_single_line=True,
         )
-        ledger_text = rtl_stack(savings_metric, lead, buff=0.14, aligned_edge=RIGHT)
-        b1 = _mini_meter(0.85, GOLD, width=4.35, height=0.20)
-        b2 = _mini_meter(0.52, SKY, width=4.35, height=0.20)
-        b3 = _mini_meter(0.18, CORAL, width=4.35, height=0.20)
-        ledger_bars = rtl_stack(b1, b2, b3, buff=0.22, aligned_edge=RIGHT)
-        divider = _v_divider(height=1.55, color=GOLD, opacity=0.48)
-        ledger_inner = rtl_row(ledger_text, divider, ledger_bars, buff=0.38)
-        ledger_bg = _mark_lint_ignore(
+        ledger_text = rtl_stack(savings_metric, lead, buff=0.16, aligned_edge=RIGHT)
+        ledger_rail = _mark_lint_ignore(
             RoundedRectangle(
-                corner_radius=0.18,
-                width=11.00,
-                height=max(2.05, float(ledger_inner.height) + 0.52),
-                fill_color=C.SURFACE_DEEP,
+                corner_radius=0.04,
+                width=0.09,
+                height=max(1.30, float(ledger_text.height)),
+                fill_color=GOLD,
                 fill_opacity=0.95,
-                stroke_color=GOLD,
-                stroke_width=2.8,
+                stroke_width=0,
             )
         )
-        ledger_inner.match_x(ledger_bg).match_y(ledger_bg)
-        ledger = Group(ledger_bg, ledger_inner)
+        ledger_right = rtl_row(ledger_rail, ledger_text, buff=0.20)
+        b1 = _mini_meter(0.85, GOLD, width=4.45, height=0.20)
+        b2 = _mini_meter(0.52, SKY, width=4.45, height=0.20)
+        b3 = _mini_meter(0.18, CORAL, width=4.45, height=0.20)
+        ledger_bars = rtl_stack(b1, b2, b3, buff=0.24, aligned_edge=RIGHT)
+        divider = _v_divider(height=1.55, color=GOLD, opacity=0.48)
+        ledger = rtl_row(ledger_right, divider, ledger_bars, buff=0.42)
+        ledger_sep = _h_divider(width=10.8, color=GOLD, opacity=0.42)
 
         # BOTTOM BAND: 3 Sharp Single-Line Audit Questions with crisp right-edge accent rules
         def _compact_q(text: str, accent: str) -> Group:
-            lbl = fit_arabic_text(
+            lbl = ar_title(
                 text,
-                max_width=10.40,
-                size=38,
+                size=SIZE.body,
+                weight="NORMAL",
                 color=CREAM,
-                bg=C.BG,
-                max_lines=1,
-                aligned_edge=RIGHT,
+                max_width=10.40,
+                alignment="RIGHT",
                 strict_single_line=True,
             )
             bar = _mark_lint_ignore(
@@ -1083,15 +1117,15 @@ class S118TransparentAccount(ShotScene):
         q1 = _compact_q("ما تعريف الثانية بعد النفط؟", GOLD)
         q2 = _compact_q("سنوي أم مرة واحدة؟", SKY)
         q3 = _compact_q("أين كشف المنهجية؟", CORAL)
-        questions = rtl_stack(q1, q2, q3, buff=0.28, aligned_edge=RIGHT)
+        questions = rtl_stack(q1, q2, q3, buff=0.30, aligned_edge=RIGHT)
 
-        body = rtl_stack(ledger, questions, buff=0.38, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.34)
+        body = rtl_stack(ledger, ledger_sep, questions, buff=0.32, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,
             p,
             hdr,
-            [(ledger, "grow"), (q1, "rise"), (q2, "rise"), (q3, "pop")],
+            [(ledger, "grow"), (ledger_sep, "fade"), (q1, "rise"), (q2, "rise"), (q3, "pop")],
             fg_motion=[("float", ledger, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
         )
@@ -1342,10 +1376,19 @@ class S121DocumentedFollowUp(ShotScene):
         hdr = g.header_zone("موعد المتابعة بالوثائق", accent=GOLD, title_size=62)
 
         def _dossier_col(t: str, s: str, col: str, mw: float) -> Group:
-            doc = _dossier_3d(1.60, 1.38, col)
+            doc = dossier_3d(
+                width=1.24,
+                cover_color=C.SURFACE_DEEP,
+                page_color=C.CREAM,
+                accent=col,
+                clause_lines=4,
+                tilt_deg=(16, -20),
+                bg=C.BG,
+            )
+            _mark_lint_ignore(doc)
             ttl = fit_arabic_text(t, max_width=mw, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-            sub = fit_arabic_text(s, max_width=mw, size=SIZE.body, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-            col_grp = Group(doc, ttl, sub).arrange(DOWN, buff=0.18)
+            sub = ar_title(s, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=mw, alignment="RIGHT", strict_single_line=True)
+            col_grp = Group(doc, ttl, sub).arrange(DOWN, buff=0.16)
             col_grp.doc = doc
             return col_grp
 
@@ -1388,9 +1431,9 @@ class S121DocumentedFollowUp(ShotScene):
                 (
                     [
                         LaggedStart(
-                            Indicate(m1.doc.seal, scale_factor=1.18, color=GOLD),
-                            Indicate(m2.doc.seal, scale_factor=1.18, color=SKY),
-                            Indicate(m3.doc.seal, scale_factor=1.18, color=TEAL),
+                            Indicate(m1.doc.header_bar, scale_factor=1.14, color=GOLD),
+                            Indicate(m2.doc.header_bar, scale_factor=1.14, color=SKY),
+                            Indicate(m3.doc.header_bar, scale_factor=1.14, color=TEAL),
                             lag_ratio=0.22,
                         ),
                     ],
@@ -1632,30 +1675,30 @@ class S123Year2015(ShotScene):
         hdr = g.header_zone("سابقة دمج العلوم", accent=CORAL, title_size=62)
 
         def _hist_col(num_str: str, label: str, col: str, *, max_w: float = 3.1, is_num: bool = True) -> Group:
-            plinth = plinth_3d(min(2.2, max_w - 0.35), col)
             pri = (
                 bignum(num_str, size=54, color=col, bg=C.BG)
                 if is_num
                 else fit_arabic_text(num_str, max_width=max_w, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
             )
-            lbl = fit_arabic_text(label, max_width=max_w, size=SIZE.body, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-            return rtl_stack(plinth, pri, lbl, buff=0.18, aligned_edge=RIGHT)
+            lbl = ar_title(label, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=max_w, alignment="RIGHT", strict_single_line=True)
+            plinth = plinth_3d(min(2.2, max_w - 0.35), col)
+            return rtl_stack(pri, lbl, plinth, buff=0.16, aligned_edge=RIGHT)
 
         c1 = _hist_col(SCIENCE_MERGER_YEAR_AR, "دمج العلوم", "#FFD6DE", max_w=2.95, is_num=True)
         c2 = _hist_col(RESEARCH_AUTHORITY_STAFF_2015_AR, "موظف تحولوا", C.GOLD_LIGHT, max_w=3.55, is_num=True)
         c3 = _hist_col(SCIENCE_NO_LAW_YEARS_AR, "بلا غطاء قانوني", "#FFD6DE", max_w=4.00, is_num=False)
         d1 = _v_divider(height=2.2, color=C.BORDER, opacity=0.48)
         d2 = _v_divider(height=2.2, color=C.BORDER, opacity=0.48)
-        row = rtl_row(c1, d1, c2, d2, c3, buff=0.24, aligned_edge=UP)
+        row = rtl_row(c1, d1, c2, d2, c3, buff=0.24, aligned_edge=DOWN)
 
         gap_bar = progress_bar_rtl(
             "فجوة بلا قانون",
             1.0,
-            value_text=ar_date_range("2015", "2024"),
+            value_text=ar_date_range(SCIENCE_MERGER_YEAR_AR, "2024"),
             color="#FFC8D4",
             width=10.6,
             height=0.28,
-            label_size=38,
+            label_size=SIZE.body,
         )
         bridge_path = _mark_lint_ignore(Line(gap_bar.track.get_right(), gap_bar.track.get_left(), stroke_opacity=0))
         bridge_pkts = attach_fg_flow_packets(self, bridge_path, color=GOLD, count=3, radius=0.075, speed=0.44)
@@ -1796,15 +1839,15 @@ class S124EndBridge(ShotScene):
             strict_single_line=True,
         )
 
-        promise_sub_txt = fit_arabic_text(
-            "بوابة أور وعراق باس",
-            max_width=7.40,
+        promise_sub_txt = ar_title(
+            "بوابة أور و IraqPass",
             size=SIZE.body,
+            weight="NORMAL",
             color=C.TEAL_LIGHT,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
+            max_width=7.40,
+            alignment="RIGHT",
             strict_single_line=True,
+            allow_latin=True,
         )
         ur_logo = ImageMobject(str(ur_logo_path))
         ur_logo.scale_to_fit_height(paired_icon_height(promise_sub_txt, min_height=0.42, max_height=0.48))
@@ -1813,15 +1856,15 @@ class S124EndBridge(ShotScene):
 
         sep = _h_divider(width=8.00, color=TEAL, opacity=0.48)
 
-        act_r_txt = fit_arabic_text("اختبار عملي", max_width=3.40, size=SIZE.body, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        act_r_txt = ar_title("اختبار عملي", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.40, alignment="RIGHT", strict_single_line=True)
         act_r = _icon_text_inline("phone-fill", act_r_txt, TEAL, buff=0.14, bg=C.BG)
         bridge_arrow = _mark_lint_ignore(Arrow(RIGHT * 0.26, LEFT * 0.26, buff=0, color=GOLD, stroke_width=4.2))
-        act_l_txt = fit_arabic_text("اشترك الآن", max_width=3.20, size=SIZE.body, color="#FDE68A", bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        act_l_txt = ar_title("اشترك الآن", size=SIZE.body, weight="NORMAL", color="#FDE68A", max_width=3.20, alignment="RIGHT", strict_single_line=True)
         act_l = _icon_text_inline("bell-fill", act_l_txt, GOLD, buff=0.14, bg=C.BG)
         action_row = rtl_row(act_r, bridge_arrow, act_l, buff=0.20)
 
         end_cue = _editorial_line("الحلقة المقترحة بالأسفل", GOLD, max_width=8.00, size=SIZE.body, color=CREAM)
-        left_plaque = rtl_stack(next_ep_lbl, promise_sub, sep, action_row, end_cue, buff=0.12, aligned_edge=RIGHT)
+        left_plaque = rtl_stack(next_ep_lbl, promise_sub, sep, action_row, end_cue, buff=0.22, aligned_edge=RIGHT)
         left_plaque.bridge_arrow = bridge_arrow
 
         # Compose tall phone (RIGHT) + divider + open bridge block (LEFT) strictly above y = -0.92
