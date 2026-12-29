@@ -497,7 +497,7 @@ class S24SocialAds(ShotScene):
 
     def construct(self):
         plate_mob = _ch04_plate(
-            "ch11_14/baghdad_view_crop.jpg",
+            "s24_social_ads_skyline_dusk.jpg",
             darken=0.36,
             tint=0.28,
             focus=(0.50, 0.45),

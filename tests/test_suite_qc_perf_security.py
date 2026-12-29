@@ -1962,6 +1962,106 @@ def test_qc_editorial_guard_flags_latin_question_mark_adjacent_to_arabic():
     assert not any("Latin '?'" in v for v in v_url), v_url
 
 
+def test_wave3c_hardened_audit_portraits_and_delivery_diversity_gate(tmp_path: Path):
+    """Wave 3C: audit_portraits() rejects face-ROI blur, top-10% horizontal seams, mirrored top padding, and lower-torso smudges while passing all 12 shipped portraits."""
+    import importlib.util
+
+    from pipeline import qc_local
+
+    # 1. All 12 shipped portraits in assets/people/ pass hardened audit_portraits()
+    #    (runs both in full Pillow env and headless stdlib IHDR fallback env)
+    shipped = qc_local.audit_portraits(episode="iraq-digital-govt", repo_root=REPO_ROOT)
+    assert shipped["ok"] is True, shipped["violations"]
+    assert shipped["status"] == "PASS"
+    assert shipped["checked_count"] == 12
+
+    # 2-5. Pixel-level synthetic defect fixtures (when Pillow is available)
+    if importlib.util.find_spec("PIL") is not None:
+        from PIL import Image, ImageDraw
+
+        def _make_clean_portrait(path: Path) -> Image.Image:
+            # 256x384 (2:3) textured synthetic portrait with sharp face-ROI edges and natural asymmetric top
+            im = Image.new("RGB", (256, 384), (70, 75, 85))
+            draw = ImageDraw.Draw(im)
+            # Asymmetric textured background in top 15%
+            for x in range(0, 256, 8):
+                shade = 60 + (x * 19) % 45
+                draw.line([(x, 0), (x + 12, 60)], fill=(shade, shade + 4, shade + 8), width=3)
+            # Sharp high-contrast facial features inside upper-center ROI (x: 56..200, y: 46..215)
+            draw.ellipse((74, 58, 182, 198), fill=(190, 150, 130), outline=(40, 30, 25), width=3)
+            draw.ellipse((96, 102, 118, 118), fill=(25, 25, 25))
+            draw.ellipse((138, 102, 160, 118), fill=(25, 25, 25))
+            draw.line([(104, 158), (152, 158)], fill=(60, 30, 30), width=4)
+            for y in range(66, 190, 10):
+                draw.line([(84, y), (172, y + 3)], fill=(120 + (y % 50), 90, 80), width=2)
+            # Natural varied torso texture (non-zero dy)
+            for y in range(240, 384, 6):
+                for x in range(0, 256, 10):
+                    c = 35 + ((x + y * 3) % 30)
+                    draw.rectangle((x, y, x + 5, y + 3), fill=(c, c + 3, c + 8))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            im.save(path, "PNG")
+            return im
+
+        def _audit_single(name: str, im: Image.Image) -> dict:
+            root = tmp_path / name
+            ep_cfg = root / "videos" / qc_local.DEFAULT_EPISODE_SLUG / "episode_config.py"
+            ep_cfg.parent.mkdir(parents=True, exist_ok=True)
+            ep_cfg.write_text(f'PORTRAIT_REGISTRY = {{"s": "{name}.png"}}\n', encoding="utf-8")
+            p = root / "assets" / "people" / f"{name}.png"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            im.save(p, "PNG")
+            return qc_local.audit_portraits(repo_root=root)
+
+        # Baseline synthetic clean portrait passes
+        clean_im = _make_clean_portrait(tmp_path / "clean_base.png")
+        res_clean = _audit_single("clean", clean_im)
+        assert res_clean["ok"] is True, res_clean["violations"]
+
+        # 2. Blurry face-ROI fixture fails
+        blurry_im = clean_im.copy()
+        draw_b = ImageDraw.Draw(blurry_im)
+        draw_b.rectangle((50, 40, 206, 220), fill=(140, 120, 110))
+        res_blur = _audit_single("blurry_roi", blurry_im)
+        assert res_blur["ok"] is False
+        assert any("face-ROI sharpness" in v for v in res_blur["violations"]), res_blur["violations"]
+
+        # 3. Top-10% horizontal seam step discontinuity fails
+        seam_im = clean_im.copy()
+        draw_s = ImageDraw.Draw(seam_im)
+        draw_s.rectangle((0, 0, 255, 38), fill=(245, 245, 245))
+        draw_s.rectangle((0, 39, 255, 45), fill=(30, 30, 30))
+        res_seam = _audit_single("top_seam", seam_im)
+        assert res_seam["ok"] is False
+        assert any("top-15% horizontal seam" in v for v in res_seam["violations"]), res_seam["violations"]
+
+        # 4. Top-15% synthetic mirrored padding seam fails
+        mir_im = clean_im.copy()
+        left_band = mir_im.crop((0, 0, 128, 36))
+        mir_im.paste(left_band.transpose(Image.Transpose.FLIP_LEFT_RIGHT), (128, 0))
+        res_mir = _audit_single("mirrored_top", mir_im)
+        assert res_mir["ok"] is False
+        assert any("mirrored padding seam" in v for v in res_mir["violations"]), res_mir["violations"]
+
+        # 5. Localized lower-torso/lapel vertical smudge fails
+        smudge_im = clean_im.copy()
+        sm_draw = ImageDraw.Draw(smudge_im)
+        for x in range(48, 64):
+            c = 200 if x % 2 == 0 else 20
+            sm_draw.line([(x, 250), (x, 383)], fill=(c, c, c))
+        res_smudge = _audit_single("lapel_smudge", smudge_im)
+        assert res_smudge["ok"] is False
+        assert any("lower-torso/lapel vertical smudge" in v for v in res_smudge["violations"]), res_smudge["violations"]
+
+    # 6. Hard shot_photo_diversity delivery gate is wired into live delivery readiness audit
+    delivery = qc_local.check_live_delivery_readiness(root_dir=REPO_ROOT, require_clips=True)
+    assert "shot_photo_diversity" in delivery["checks"]
+    assert delivery["checks"]["shot_photo_diversity"]["ok"] is True
+    assert delivery["checks"]["shot_photo_diversity"]["unique_photo_diversity_ratio"] >= 0.95
+    assert delivery["checks"]["shot_photo_diversity"]["cross_chapter_reuse_count"] == 0
+
+
+
 
 
 

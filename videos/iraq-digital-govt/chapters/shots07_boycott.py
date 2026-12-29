@@ -919,7 +919,7 @@ class S53PostsBeforeBudget(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "ch11_14/s118_transparent_savings_audit.jpg",
+            "s53_budget_modern_office.jpg",
             focus=(0.5, 0.5),
             darken=0.22,
             tint=0.40,
@@ -1150,7 +1150,7 @@ class S53ETwoBudgetDates(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "ch08_10/baghdad_arches_fix2.jpg",
+            "s53e_budget_dates_baghdad_view.jpg",
             focus=(0.50, 0.48),
             darken=0.22,
             tint=0.38,
@@ -1321,7 +1321,7 @@ class S53CArticle19Retain80(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "ch11_14/s122_final_verdict_no_law.jpg",
+            "s53c_article19_court_hall.jpg",
             focus=(0.5, 0.5),
             darken=0.22,
             tint=0.40,

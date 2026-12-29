@@ -202,13 +202,6 @@ def _build_gazette_doc(*, width: float = 4.60, height: float = 3.15, accent: str
 class S93ScatteredFields(ShotScene):
     """Animated 3-pillar institutional network converging with live packet pulses into PMO 2025."""
 
-    RETIRED_LEGACY_PLATES = (
-        "s93_digital_transform_hub.jpg",
-        "ch08_10/robot_gripper_helium7.jpg",
-        "ch08_10/ethernet_fix2.jpg",
-        "baghdad_view_crop.jpg",
-    )
-
     def construct(self):
         p = CH11_PLATES.plate(
             "pexels_7968067.jpg",
@@ -280,8 +273,6 @@ class S93ScatteredFields(ShotScene):
 
 class S93bAhmedKazem(ShotScene):
     """Commanding 2:3 portrait of Ahmed Kazem on RIGHT + animated authority/org checklist diagram on LEFT."""
-
-    RETIRED_LEGACY_PLATES = ("ch05_07/newspapers.jpg",)
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -355,12 +346,6 @@ class S93bAhmedKazem(ShotScene):
 class S94NoMinisterNoBudget(ShotScene):
     """Animated 3-slot institutional dashboard: empty minister seat, 0 budget meter, and broken link cables."""
 
-    RETIRED_LEGACY_PLATES = (
-        "s94_cabinet_table_chair.jpg",
-        "iraqi_dinar_bundles_s101.jpg",
-        "cables.jpg",
-    )
-
     def construct(self):
         p = CH11_PLATES.plate(
             "s94_no_minister_no_budget.jpg",
@@ -433,8 +418,6 @@ class S94NoMinisterNoBudget(ShotScene):
 
 class S95MinisterSolved(ShotScene):
     """Commanding 2:3 portrait of Mohammed al-Darraji on RIGHT + animated 3-indicator status dashboard on LEFT."""
-
-    RETIRED_LEGACY_PLATES = ("s94_cabinet_table_chair.jpg",)
 
     def construct(self):
         p = CH11_PLATES.bleed(
@@ -660,8 +643,6 @@ class S97SignatureLaw2012(ShotScene):
 class S98Instructions2025(ShotScene):
     """Animated official gazette ('الوقائع العراقية') decree document with stamp vs ghosted absent ministry."""
 
-    RETIRED_LEGACY_PLATES = ("s98_esignature_instructions_2025.jpg",)
-
     def construct(self):
         p = CH11_PLATES.plate(
             "ch08_10/baghdad_arches_fix2.jpg",
@@ -868,12 +849,6 @@ class S100CompetitorNotUnifier(ShotScene):
 
 class S101PowersUnsettled(ShotScene):
     """Animated 3-column jurisdictional Venn/boundary map showing contested overlaps."""
-
-    RETIRED_LEGACY_PLATES = (
-        "s101_powers_unsettled_triad.jpg",
-        "telecom_mast_sunset.jpg",
-        "pexels_7968067.jpg",
-    )
 
     def construct(self):
         p = CH11_PLATES.plate(

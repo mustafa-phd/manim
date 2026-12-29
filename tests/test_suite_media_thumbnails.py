@@ -528,8 +528,7 @@ def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
     assert rep["thumb_url_paths"] == []
     assert rep["sub_8k_count"] == rep["total_assets"] - rep["native_8k_count"]
     rep_unused = media_selector.preflight_media_manifest(verify_live=False, check_unused=True)
-    pre_staged_wave34d_paths = {"cpu_processor.jpg", "iraqi_dinar_bundles_crop.jpg"}
-    assert set(rep_unused["unused_paths"]).issubset(pre_staged_wave34d_paths), (
+    assert rep_unused["unused_paths"] == [], (
         f"Unexpected unused manifest paths: {rep_unused['unused_paths']}"
     )
 
@@ -538,9 +537,7 @@ def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
         "ch02_04/wallet_coins.jpg",
         "ch02_04/iraqi_dinar_bundles_crop.jpg",
         "ch02_04/s21b_dinar_exchange_rate.jpg",
-        "ch11_14/iraqi_dinar_bundles_s101.jpg",
         "ch11_14/s101_central_bank_monetary.jpg",
-        "iraqi_dinar_bundles_crop.jpg",
     }
     assert set(rep["sub_4k_paths"]).issubset(iraqi_dinar_banknote_paths), (
         f"Unexpected sub-4K paths outside Iraqi dinar banknotes: {rep['sub_4k_paths']}"
@@ -548,8 +545,8 @@ def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
     assert rep["native_4k_count"] == rep["total_assets"] - len(rep["sub_4k_paths"])
 
     records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
-    assert len(records) == 161
-    # Wave 2D: 1 identical 36-key canonical schema across all 161 entries, zero legacy 4K fields
+    assert len(records) == 158
+    # Wave 2D: 1 identical 36-key canonical schema across all entries, zero legacy 4K fields
     key_sets = {tuple(sorted(r.keys())) for r in records}
     assert len(key_sets) == 1, f"Schema key drift detected across manifest: {len(key_sets)} distinct key-sets"
     assert next(iter(key_sets)) == tuple(sorted(media_selector.CANONICAL_MANIFEST_KEYS))
@@ -574,12 +571,18 @@ def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
         assert "is_4k" not in c_rec
         assert int(c_rec["source_width"]) / int(c_rec["source_height"]) >= 1.25
 
-    for kept in ("ch02_04/delivery_boxes.jpg", "iraqi_dinar_bundles_crop.jpg", "baghdad_clean.jpg"):
+    for kept in ("s03_pocket_baghdad_tigris.jpg", "baghdad_clean.jpg"):
         assert kept in by_path
-    for pruned in ("ch02_04/s16_digital_dinar_coin.jpg", "ch08_10/bank.jpg", "ch11_14/mutanabbi.jpg"):
+    for pruned in (
+        "ch02_04/s16_digital_dinar_coin.jpg",
+        "ch08_10/bank.jpg",
+        "ch11_14/mutanabbi.jpg",
+        "iraqi_dinar_bundles_crop.jpg",
+        "ch02_04/delivery_boxes.jpg",
+    ):
         assert pruned not in by_path
 
-    # Wave 29B: all 19 replaced/upgraded entries must have 8K plate specs, allowlisted HTTPS URLs,
+    # Wave 29B: all active replaced/upgraded entries must have 8K plate specs, allowlisted HTTPS URLs,
     # and zero foreign-currency, CERN, DELL, Russian-bank, medical-clinic, lion-motorcycle, or dark-void URLs.
     rebuilt_paths = {
         *iraqi_dinar_banknote_paths,
@@ -587,11 +590,9 @@ def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
         "ch08_10/s81d_local_card_sale.jpg",
         "ch11_14/s92b_data_governance_controls.jpg",
         "ch08_10/s78_internet_legacy_training.jpg",
-        "ch11_14/s101_powers_unsettled_triad.jpg",
         "ch11_14/s106_gtmi_core_and_total.jpg",
         "ch11_14/s93_digital_transform_hub.jpg",
         "ch08_10/office_night_fix.jpg",
-        "ch08_10/empty_office.jpg",
         "ch08_10/s69_nine_years_limbo.jpg",
         "ch11_14/s99_market_esignature_activation.jpg",
         "ch11_14/s105_citizen_engagement_25.jpg",
@@ -1532,6 +1533,60 @@ def test_wave3b2_preflight_unhydrated_checkout_and_manifest_only_mode(tmp_path: 
         ],
     )
     media_selector.main()
+
+
+def test_wave3c_photo_diversity_gate_zero_cross_chapter_and_headless_wikimedia(monkeypatch):
+    """Wave 3C: Episode achieves >=95% unique photo diversity with 0 cross-chapter reuse, and Wikimedia search works headless without requests."""
+    div = media_selector.audit_shot_photo_diversity(min_diversity_ratio=0.95)
+    assert div["unique_photo_diversity_ratio"] >= 0.95, f"Diversity below 95%: {div}"
+    assert div["cross_chapter_reuse_count"] == 0, f"Cross-chapter reuse found: {div['cross_chapter_reused_photos']}"
+    assert div["passed"] is True
+
+    rep = media_selector.preflight_media_manifest(verify_live=False, check_unused=True, manifest_only=True)
+    assert rep["metadata_valid"] is True
+    assert rep["unused_paths"] == []
+    assert rep["diversity_passed"] is True
+    assert rep["photo_diversity"]["cross_chapter_reuse_count"] == 0
+
+    # Verify S03Pocket no longer uses the UN Conference Room XIX plate (ch02_04/delivery_boxes.jpg)
+    s01_src = (REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "shots01_opening.py").read_text(encoding="utf-8")
+    assert "delivery_boxes.jpg" not in s01_src
+    assert "s03_pocket_baghdad_tigris.jpg" in s01_src
+
+    # Verify fetch_wikimedia_candidates works when _safe_http_get is monkeypatched even if requests is absent
+    monkeypatch.setitem(sys.modules, "requests", None)
+
+    class _Resp:
+        status_code = 200
+
+        def json(self):
+            return {
+                "query": {
+                    "pages": {
+                        "1": {
+                            "title": "File:Baghdad_tigris_headless.jpg",
+                            "imageinfo": [{
+                                "mime": "image/jpeg",
+                                "width": 5000,
+                                "height": 3000,
+                                "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_tigris_headless.jpg",
+                                "extmetadata": {
+                                    "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                                    "Artist": {"value": "Photographer"},
+                                    "ImageDescription": {"value": "Baghdad Tigris river skyline"},
+                                    "Categories": {"value": "Baghdad"},
+                                },
+                            }],
+                        }
+                    }
+                }
+            }
+
+    monkeypatch.setattr(media_selector, "_safe_http_get", lambda *a, **k: _Resp())
+    hits = media_selector.fetch_wikimedia_candidates("Baghdad Tigris", media_selector.load_allowed_domains())
+    assert len(hits) == 1
+    assert hits[0]["width"] == 5000
+
 
 
 

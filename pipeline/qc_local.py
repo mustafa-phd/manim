@@ -3586,6 +3586,39 @@ def format_clips_audit_report(audit):
     return "\n".join(lines)
 
 
+def _laplacian_variance_pil(gray_im) -> float:
+    """Compute exact 3x3 discrete Laplacian variance on a grayscale PIL image without NumPy."""
+    from PIL import Image
+
+    w, h = gray_im.size
+    if w < 3 or h < 3:
+        return 0.0
+    if max(w, h) > 160:
+        scale = 160.0 / float(max(w, h))
+        gray_im = gray_im.resize(
+            (max(3, int(w * scale)), max(3, int(h * scale))),
+            Image.Resampling.BILINEAR,
+        )
+        w, h = gray_im.size
+    px = gray_im.tobytes()
+    n = 0
+    s = 0.0
+    s2 = 0.0
+    for y in range(1, h - 1):
+        row = y * w
+        up = row - w
+        dn = row + w
+        for x in range(1, w - 1):
+            val = px[up + x] + px[dn + x] + px[row + x - 1] + px[row + x + 1] - 4 * px[row + x]
+            s += val
+            s2 += val * val
+            n += 1
+    if n == 0:
+        return 0.0
+    mean = s / n
+    return max(0.0, (s2 / n) - (mean * mean))
+
+
 def audit_portraits(
     episode=None,
     *,
@@ -3594,12 +3627,17 @@ def audit_portraits(
     min_aspect=0.62,
     max_aspect=0.72,
     min_edge_std=2.0,
+    min_face_roi_edge_std=9.0,
+    min_face_roi_lap_var=30.0,
+    max_top15_row_step=18.0,
 ):
-    """Audit registered portraits in `assets/people/` for existence, 2:3 geometry, sharpness, and top-edge smear.
+    """Audit registered portraits in `assets/people/` for existence, 2:3 geometry, face-ROI sharpness, top-15% seams, and lapel smudging.
 
     Geometry checks work in headless sandboxes without Pillow via stdlib PNG IHDR parsing.
-    When Pillow is installed, also checks edge sharpness (`FIND_EDGES` stddev) and top-6%
-    vertical clamp-smear artifacts.
+    When Pillow is installed, also checks global and upper-center face-ROI sharpness
+    (`FIND_EDGES` stddev + Laplacian variance), top-6% vertical clamp-smear, top-15%
+    horizontal seam / mirrored-padding discontinuities, and localized lower-torso/lapel
+    vertical smudge anomalies.
     """
     root = Path(repo_root)
     ep_slug = str(episode).strip() if episode else DEFAULT_EPISODE_SLUG
@@ -3648,17 +3686,34 @@ def audit_portraits(
             )
         if has_pil:
             try:
-                from PIL import ImageChops, ImageFilter, ImageStat
+                from PIL import Image, ImageChops, ImageFilter, ImageStat
 
                 with safe_open_image(ppath) as raw_im:
                     rgb = raw_im.convert("RGB")
                     gray = rgb.convert("L")
+                    gw, gh = gray.size
                     edge_std = float(ImageStat.Stat(gray.filter(ImageFilter.FIND_EDGES)).stddev[0])
                     if edge_std < float(min_edge_std):
                         violations.append(
                             f"assets/people/{fname_str}: blurry/corrupted portrait "
                             f"(edge_std={edge_std:.2f} < {min_edge_std:.2f})"
                         )
+
+                    # Upper-center face-ROI sharpness check (FIND_EDGES stddev + Laplacian variance)
+                    fx0, fx1 = int(gw * 0.22), int(gw * 0.78)
+                    fy0, fy1 = int(gh * 0.12), int(gh * 0.56)
+                    if fx1 - fx0 >= 8 and fy1 - fy0 >= 8:
+                        roi = gray.crop((fx0, fy0, fx1, fy1))
+                        roi_edge_std = float(ImageStat.Stat(roi.filter(ImageFilter.FIND_EDGES)).stddev[0])
+                        roi_lap_var = _laplacian_variance_pil(roi)
+                        if roi_edge_std < float(min_face_roi_edge_std) or roi_lap_var < float(min_face_roi_lap_var):
+                            violations.append(
+                                f"assets/people/{fname_str}: face-ROI sharpness below formal headshot floor "
+                                f"(roi_edge_std={roi_edge_std:.2f} < {min_face_roi_edge_std:.2f} or "
+                                f"roi_lap_var={roi_lap_var:.2f} < {min_face_roi_lap_var:.2f})"
+                            )
+
+                    # Top-6% vertical clamp-smear check
                     band_h = max(4, int(rgb.height * 0.06))
                     top = rgb.crop((0, 0, rgb.width, band_h))
                     if top.width > 1 and top.height > 1:
@@ -3683,6 +3738,79 @@ def audit_portraits(
                                 f"assets/people/{fname_str}: top-edge vertical clamp-smear detected "
                                 f"(top_dx={dx:.2f}, top_dy={dy:.4f})"
                             )
+
+                    # Top-15% horizontal seam step discontinuity + synthetic mirrored padding check
+                    top15_h = max(8, int(gh * 0.15))
+                    if gw > 8 and top15_h > 4:
+                        top15_g = gray.crop((0, 0, gw, top15_h))
+                        px = top15_g.tobytes()
+                        row_means = [sum(px[y * gw : (y + 1) * gw]) / float(gw) for y in range(top15_h)]
+                        max_step = max(
+                            (abs(row_means[y] - row_means[y - 1]) for y in range(1, top15_h)),
+                            default=0.0,
+                        )
+                        if max_step > float(max_top15_row_step):
+                            violations.append(
+                                f"assets/people/{fname_str}: top-15% horizontal seam discontinuity detected "
+                                f"(max_row_step={max_step:.2f} > {max_top15_row_step:.2f})"
+                            )
+                        top7_h = max(8, int(gh * 0.07))
+                        top7_g = gray.crop((0, 0, gw, top7_h))
+                        top7_dx = float(
+                            ImageStat.Stat(
+                                ImageChops.difference(
+                                    top7_g.crop((1, 0, gw, top7_h)),
+                                    top7_g.crop((0, 0, gw - 1, top7_h)),
+                                )
+                            ).mean[0]
+                        )
+                        half_w = gw // 2
+                        if half_w > 4 and top7_dx > 0.4:
+                            left_h = top7_g.crop((0, 0, half_w, top7_h))
+                            right_h = top7_g.crop((gw - half_w, 0, gw, top7_h)).transpose(
+                                Image.Transpose.FLIP_LEFT_RIGHT
+                            )
+                            lr_diff = float(ImageStat.Stat(ImageChops.difference(left_h, right_h)).mean[0])
+                            if lr_diff < 0.5:
+                                violations.append(
+                                    f"assets/people/{fname_str}: top-15% synthetic mirrored padding seam detected "
+                                    f"(lr_diff={lr_diff:.3f}, top7_dx={top7_dx:.2f})"
+                                )
+
+                    # Localized lower-torso / lapel vertical smudge anomaly detection
+                    ty0, ty1 = int(gh * 0.68), int(gh * 0.98)
+                    if gw >= 32 and ty1 - ty0 >= 16:
+                        torso = gray.crop((0, ty0, gw, ty1))
+                        tw, th = torso.size
+                        sw = max(8, tw // 16)
+                        for strip_idx in range(1, 15):
+                            x0 = strip_idx * sw
+                            x1 = min(tw, (strip_idx + 1) * sw)
+                            if x1 - x0 <= 2:
+                                continue
+                            st = torso.crop((x0, 0, x1, th))
+                            sdx = float(
+                                ImageStat.Stat(
+                                    ImageChops.difference(
+                                        st.crop((1, 0, st.width, st.height)),
+                                        st.crop((0, 0, st.width - 1, st.height)),
+                                    )
+                                ).mean[0]
+                            )
+                            sdy = float(
+                                ImageStat.Stat(
+                                    ImageChops.difference(
+                                        st.crop((0, 1, st.width, st.height)),
+                                        st.crop((0, 0, st.width, st.height - 1)),
+                                    )
+                                ).mean[0]
+                            )
+                            if sdx > 4.0 and sdy < 0.15:
+                                violations.append(
+                                    f"assets/people/{fname_str}: localized lower-torso/lapel vertical smudge detected "
+                                    f"(strip={strip_idx}, dx={sdx:.2f}, dy={sdy:.3f})"
+                                )
+                                break
             except Exception as exc:
                 violations.append(f"assets/people/{fname_str}: portrait pixel audit failed ({exc})")
 
@@ -5740,6 +5868,27 @@ def check_live_delivery_readiness(
     portraits_res = audit_portraits(episode=ep_dir.name, repo_root=root)
     freshness_res = check_clip_freshness(episode_dir=ep_dir, repo_root=root, strict=strict_previews)
 
+    # Hard shot-level photo diversity & zero cross-chapter borrow gate
+    from pipeline import media_selector as _ms_div
+
+    div_audit = _ms_div.audit_shot_photo_diversity(episode=ep_dir.name, repo_root=root, min_diversity_ratio=0.90)
+    div_violations: list[str] = []
+    if float(div_audit.get("unique_photo_diversity_ratio", 1.0)) < 0.90:
+        div_violations.append(
+            f"unique_photo_diversity_ratio={div_audit['unique_photo_diversity_ratio']:.4f} < 0.90 "
+            f"({div_audit['unique_photos']}/{div_audit['total_photo_usages']})"
+        )
+    for rel_path, info in sorted((div_audit.get("cross_chapter_reused_photos") or {}).items()):
+        div_violations.append(
+            f"cross-chapter photo reuse: {rel_path} referenced in {', '.join(info.get('shots') or [])}"
+        )
+    diversity_res = {
+        **div_audit,
+        "ok": not div_violations,
+        "status": "PASS" if not div_violations else "FAIL",
+        "violations": div_violations,
+    }
+
     checks = {
         "no_root_dist_dir": {"ok": not root_dist_violations, "violations": root_dist_violations},
         "thumbnails_manifest": thumb_res,
@@ -5752,6 +5901,7 @@ def check_live_delivery_readiness(
         "shot_previews_hd": _wrap_preview_audit(preview_res, strict=strict_previews, force_fail=has_legacy_imgs),
         "clips_hd": clips_res,
         "media_manifest_native": manifest_res,
+        "shot_photo_diversity": diversity_res,
         "portraits": portraits_res,
         "clip_freshness": freshness_res,
         "youtube_thumb_upload_limit": _audit_youtube_thumb_upload_limit(root, ep_dir, thumb_data),

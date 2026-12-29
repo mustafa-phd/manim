@@ -760,10 +760,10 @@ class S02NoLaw(ShotScene):
     `76 قرار نيابي` with proportional animated bars, paired with concrete animated stacked
     ministerial decrees, stamping official seal, tilting balance beam, and dashed hollow law gap."""
 
-    PRIMARY_PLATE = "ch11_14/s113_draft_three_month_deadline.jpg"
+    PRIMARY_PLATE = "s02_nolaw_supreme_court.jpg"
 
     def build(self):
-        plate = _plate(S02NoLaw.PRIMARY_PLATE, darken=0.38, tint=0.28)
+        plate = _plate(S02NoLaw.PRIMARY_PLATE, darken=0.20, tint=0.35)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "شنو سند الوزارة القانوني؟",
@@ -795,9 +795,9 @@ class S02NoLaw(ShotScene):
         secondary_metric, _v2, _u2 = build_inline_metric_unit(
             "76",
             unit="قرار نيابي",
-            value_size=50,
+            value_size=52,
             unit_size=38,
-            value_color=SKY,
+            value_color=C.TEAL_LIGHT,
             unit_color=C.TEXT_SOFT,
             max_width=7.10,
             buff=0.34,
@@ -819,7 +819,7 @@ class S02NoLaw(ShotScene):
             "بلا قانون خاص",
             max_width=3.65,
             size=38,
-            color=CORAL,
+            color=C.GOLD_LIGHT,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
@@ -830,7 +830,7 @@ class S02NoLaw(ShotScene):
             "بلا كلفة معلنة",
             max_width=3.65,
             size=38,
-            color=CORAL,
+            color=C.GOLD_LIGHT,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
@@ -948,7 +948,7 @@ class S03Pocket(ShotScene):
     RTL editorial typography hierarchy, wide title separation, and an animated cost-vs-service
     balance indicator over a serious institutional hall background."""
 
-    PRIMARY_PLATE = "ch02_04/delivery_boxes.jpg"
+    PRIMARY_PLATE = "s03_pocket_baghdad_tigris.jpg"
 
     def build(self):
         plate = _plate(S03Pocket.PRIMARY_PLATE, darken=0.36, tint=0.28)
@@ -981,7 +981,7 @@ class S03Pocket(ShotScene):
         speaker_role = _portrait_ar_line(
             "نائبة ووزيرة اتصالات سابقة",
             size=24,
-            color=GOLD,
+            color=C.GOLD_LIGHT,
             max_width=col_w,
         )
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10, aligned_edge=RIGHT)
@@ -1089,10 +1089,10 @@ class S04Dollar(ShotScene):
     height, refined RTL editorial hierarchy with wide title separation, and concrete animated
     oil-to-digital revenue transition chart over the Central Bank of Iraq tower Baghdad plate."""
 
-    PRIMARY_PLATE = "ch08_10/s81d_local_card_sale.jpg"
+    PRIMARY_PLATE = "s04_dollar_baghdad_kadhemiya.jpg"
 
     def build(self):
-        plate = _plate(S04Dollar.PRIMARY_PLATE, darken=0.34, tint=0.26)
+        plate = _plate(S04Dollar.PRIMARY_PLATE, darken=0.26, tint=0.32)
         grid = rtl_grid()
 
         portrait = framed_portrait_clean(
@@ -1122,7 +1122,7 @@ class S04Dollar(ShotScene):
         speaker_role = _portrait_ar_line(
             "وزير الاقتصاد الرقمي",
             size=24,
-            color=GOLD,
+            color=C.GOLD_LIGHT,
             max_width=col_w,
         )
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10, aligned_edge=RIGHT)
@@ -1230,7 +1230,7 @@ class S05Gtmi(ShotScene):
     positioned to the RIGHT of each dial in RTL."""
 
     def build(self):
-        plate = _plate("ch11_14/datacenter.jpg", darken=0.40, tint=0.28)
+        plate = _plate("s05_gtmi_datacenter_racks.jpg", darken=0.28, tint=0.32)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "مؤشر النضج الرقمي: العراق وجيرانه",
@@ -1259,7 +1259,7 @@ class S05Gtmi(ShotScene):
             size="compact",
             radius=1.28,
             arc_span_deg=200.0,
-            color=GREEN,
+            color=C.TEAL_LIGHT,
             value_size=48,
             label_size=42,
             label_position="right",
@@ -1274,7 +1274,7 @@ class S05Gtmi(ShotScene):
             size="compact",
             radius=1.28,
             arc_span_deg=200.0,
-            color=SKY,
+            color=C.TEXT_LAVENDER,
             value_size=48,
             label_size=42,
             label_position="right",

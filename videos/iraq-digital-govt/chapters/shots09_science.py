@@ -103,8 +103,6 @@ def _official_seal(radius: float = 0.42, color: str = GOLD) -> VGroup:
 class S66NoExplanation(ShotScene):
     """Official Gazette Decree Document with animated laser scanline & magnifying '?' lens + flatline silence meter."""
 
-    RETIRED_LEGACY_PLATES = ("empty_office.jpg",)
-
     def construct(self):
         p = plate("ch11_14/s112_draft_law_signing.jpg", darken=0.38, tint=0.50)
         grid = rtl_grid()
@@ -267,7 +265,7 @@ class S68Merged2015(ShotScene):
     """Large 2:3 Haider al-Abadi portrait + Animated Workforce Transfer Bar & Official Decree Seal."""
 
     def construct(self):
-        p = plate("ch05_07/antar_square.jpg", darken=0.40, tint=0.48)
+        p = plate("s68_merged2015_science_lab.jpg", darken=0.28, tint=0.52)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "دمج 2015 بالتعليم العالي",
@@ -296,13 +294,13 @@ class S68Merged2015(ShotScene):
             0.92,
             value_text="2015",
             is_percent=False,
-            color=SKY,
+            color=C.TEAL_LIGHT,
             width=6.15,
             height=0.18,
             label_size=38,
         )
 
-        name_line = ar_title("حيدر العبادي", size=38, color=SKY, max_width=5.8, alignment="RIGHT", strict_single_line=True)
+        name_line = ar_title("حيدر العبادي", size=38, color=C.TEAL_LIGHT, max_width=5.8, alignment="RIGHT", strict_single_line=True)
         sub_line = ar_title("إلغاء الوزارة 2016", size=38, color=CREAM, max_width=5.8, alignment="RIGHT", strict_single_line=True)
         speaker_info = rtl_stack(name_line, sub_line, buff=0.08, aligned_edge=RIGHT)
 
