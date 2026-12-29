@@ -37,6 +37,13 @@ if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 try:
+    from components.tokens import (
+        APCA_LC_BODY as _TOKENS_APCA_LC_BODY,
+        APCA_LC_FLUENT_BODY as _TOKENS_APCA_LC_FLUENT_BODY,
+        APCA_LC_LARGE as _TOKENS_APCA_LC_LARGE,
+        HEADLINE_MAX_WIDTH as _TOKENS_HEADLINE_MAX_WIDTH,
+        MIN_FONT_SIZE as _TOKENS_MIN_FONT_SIZE,
+    )
     from pipeline.audio_master import escape_ffmpeg_filter_path
     from pipeline.captions import (
         parse_subtitles as _parse_subtitles_canonical,
@@ -90,6 +97,13 @@ try:
         scan_editorial_policy_text,
     )
 except ImportError:
+    from components.tokens import (  # type: ignore[no-redef]
+        APCA_LC_BODY as _TOKENS_APCA_LC_BODY,
+        APCA_LC_FLUENT_BODY as _TOKENS_APCA_LC_FLUENT_BODY,
+        APCA_LC_LARGE as _TOKENS_APCA_LC_LARGE,
+        HEADLINE_MAX_WIDTH as _TOKENS_HEADLINE_MAX_WIDTH,
+        MIN_FONT_SIZE as _TOKENS_MIN_FONT_SIZE,
+    )
     from audio_master import escape_ffmpeg_filter_path  # type: ignore[no-redef]
     from captions import (  # type: ignore[no-redef]
         parse_subtitles as _parse_subtitles_canonical,
@@ -261,10 +275,10 @@ SDR_VMAF_HD_MODEL = "vmaf_v0.6.1.json"
 DEFAULT_XPSNR_MIN_DB = 40.0
 DEFAULT_SSIMULACRA2_MIN_SCORE = 80.0
 DEFAULT_PERCEPTUAL_SSIM_MIN_SCORE = 0.92
-APCA_FLUENT_BODY_MIN_LC = 75.0
-APCA_BODY_MIN_LC = 60.0
-APCA_HEADING_MIN_LC = 60.0
-APCA_LARGE_TITLE_MIN_LC = 45.0
+APCA_FLUENT_BODY_MIN_LC = _TOKENS_APCA_LC_FLUENT_BODY
+APCA_BODY_MIN_LC = _TOKENS_APCA_LC_BODY
+APCA_HEADING_MIN_LC = _TOKENS_APCA_LC_BODY
+APCA_LARGE_TITLE_MIN_LC = _TOKENS_APCA_LC_LARGE
 APCA_FLUENT_BODY_TOKENS = ("TEXT", "CREAM")
 APCA_BODY_TOKENS = ("TEXT", "TEXT_MUTED", "CREAM")
 APCA_LARGE_TITLE_TOKENS = ("ACCENT", "WARN", "GOOD", "BAD", "DANGER_LIGHT")
@@ -2074,6 +2088,94 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
                         f"{rel}:{node.lineno}: raw {fn_name}() bypass outside components/arabic.py "
                         "(use components.arabic.ar / big / sub)"
                     )
+                if fn_name == "DecimalNumber":
+                    for kw in node.keywords:
+                        if kw.arg != "mob_class":
+                            continue
+                        mc = kw.value
+                        mc_name = (
+                            mc.id
+                            if isinstance(mc, ast.Name)
+                            else (mc.attr if isinstance(mc, ast.Attribute) else None)
+                        )
+                        if mc_name == "Text":
+                            has_kufi_font = any(
+                                k.arg == "font"
+                                and (
+                                    (isinstance(k.value, ast.Constant) and k.value.value == "Noto Kufi Arabic")
+                                    or (isinstance(k.value, ast.Name) and k.value.id in ("FONT", "AR_FONT"))
+                                )
+                                for k in node.keywords
+                            )
+                            if not has_kufi_font:
+                                layout_icon_violations.append(
+                                    f"{rel}:{node.lineno}: DecimalNumber(..., mob_class=Text) missing "
+                                    "Noto Kufi Arabic font (use counter_num() or mob_class=partial(Text, font=FONT))"
+                                )
+                        elif isinstance(mc, ast.Call):
+                            p_fn = mc.func
+                            p_name = (
+                                p_fn.id
+                                if isinstance(p_fn, ast.Name)
+                                else (p_fn.attr if isinstance(p_fn, ast.Attribute) else None)
+                            )
+                            if p_name == "partial" and mc.args:
+                                a0 = mc.args[0]
+                                a0_name = (
+                                    a0.id
+                                    if isinstance(a0, ast.Name)
+                                    else (a0.attr if isinstance(a0, ast.Attribute) else None)
+                                )
+                                if a0_name == "Text":
+                                    has_kufi_font = any(
+                                        k.arg == "font"
+                                        and (
+                                            (isinstance(k.value, ast.Constant) and k.value.value == "Noto Kufi Arabic")
+                                            or (isinstance(k.value, ast.Name) and k.value.id in ("FONT", "AR_FONT"))
+                                        )
+                                        for k in mc.keywords
+                                    )
+                                    if not has_kufi_font:
+                                        layout_icon_violations.append(
+                                            f"{rel}:{node.lineno}: DecimalNumber(..., mob_class=partial(Text, ...)) "
+                                            "missing Noto Kufi Arabic font"
+                                        )
+                for kw in node.keywords:
+                    if kw.arg == "max_width":
+                        mw_val = None
+                        if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)) and not isinstance(kw.value.value, bool):
+                            mw_val = float(kw.value.value)
+                        elif (
+                            isinstance(kw.value, ast.UnaryOp)
+                            and isinstance(kw.value.op, (ast.UAdd, ast.USub))
+                            and isinstance(kw.value.operand, ast.Constant)
+                            and isinstance(kw.value.operand.value, (int, float))
+                            and not isinstance(kw.value.operand.value, bool)
+                        ):
+                            mw_val = float(kw.value.operand.value) * (-1.0 if isinstance(kw.value.op, ast.USub) else 1.0)
+                        if mw_val is not None and mw_val > float(_TOKENS_HEADLINE_MAX_WIDTH) + 1e-9:
+                            layout_icon_violations.append(
+                                f"{rel}:{node.lineno}: max_width={mw_val:g} exceeds {_TOKENS_HEADLINE_MAX_WIDTH:g} "
+                                "(exact 10% safe-margin budget)"
+                            )
+                if fn_name == "bignum":
+                    sz_node = None
+                    for kw in node.keywords:
+                        if kw.arg == "size":
+                            sz_node = kw.value
+                            break
+                    if sz_node is None and len(node.args) >= 2:
+                        sz_node = node.args[1]
+                    if (
+                        isinstance(sz_node, ast.Constant)
+                        and isinstance(sz_node.value, (int, float))
+                        and not isinstance(sz_node.value, bool)
+                        and float(sz_node.value) < float(_TOKENS_MIN_FONT_SIZE)
+                    ):
+                        layout_icon_violations.append(
+                            f"{rel}:{node.lineno}: bignum() size={sz_node.value:g} < {_TOKENS_MIN_FONT_SIZE}pt "
+                            "mobile typography floor"
+                        )
 
     # 2 & 3. Chapter BiDi/numeral consistency & Scene inheritance coverage
     scene_classes_total = 0
@@ -2423,37 +2525,16 @@ def _hex_to_rgb_tuple(hex_color):
 
 
 def apca_contrast_lc(fg_hex, bg_hex):
-    """Compute WCAG 3.0 APCA-W3 (0.0.98G-4g) perceptual lightness contrast (Lc).
+    """Compute WCAG 3.0 APCA-W3 (0.0.98G-4g) perceptual lightness contrast (Lc) via canonical components.tokens.
 
     Returns a signed value in roughly [-108, +106]:
     - Positive Lc: dark text on light background (normal polarity)
     - Negative Lc: light text on dark background (reverse polarity)
     Compare ``abs(Lc) >= 60.0`` for body text and ``abs(Lc) >= 45.0`` for large titles.
     """
-    fr, fg, fb = _hex_to_rgb_tuple(fg_hex)
-    br, bg, bb = _hex_to_rgb_tuple(bg_hex)
+    from components import tokens as theme
 
-    def _y_srgb(r, g, b):
-        return (
-            0.2126729 * ((r / 255.0) ** 2.4)
-            + 0.7151522 * ((g / 255.0) ** 2.4)
-            + 0.0721750 * ((b / 255.0) ** 2.4)
-        )
-
-    yt = _y_srgb(fr, fg, fb)
-    yb = _y_srgb(br, bg, bb)
-    blk_thrs, blk_clmp = 0.022, 1.414
-    if yt < blk_thrs:
-        yt += (blk_thrs - yt) ** blk_clmp
-    if yb < blk_thrs:
-        yb += (blk_thrs - yb) ** blk_clmp
-    if abs(yb - yt) < 0.0005:
-        return 0.0
-    if yb > yt:
-        sapc = ((yb ** 0.56) - (yt ** 0.57)) * 1.14
-        return 0.0 if sapc < 0.1 else round((sapc - 0.027) * 100.0, 2)
-    sapc = ((yb ** 0.65) - (yt ** 0.62)) * 1.14
-    return 0.0 if sapc > -0.1 else round((sapc + 0.027) * 100.0, 2)
+    return round(theme.apca_contrast(fg_hex, bg_hex), 2)
 
 
 def apca_ok(fg_hex, bg_hex, *, large_title=False, heading=False, fluent_body=False, min_lc=None):
@@ -2473,41 +2554,21 @@ def apca_ok(fg_hex, bg_hex, *, large_title=False, heading=False, fluent_body=Fal
 
 
 def validate_apca_contrast_pairs(palette=None):
-    """Enforce WCAG 3.0 APCA perceptual contrast (|Lc| >= 75 fluent body, >= 60 body/headings/data)
-    across the canonical theme palette alongside WCAG 2.2 AA/AAA (>= 4.5:1 normal, >= 3.0:1 large)."""
+    """Enforce the unified normative dual contrast contract (WCAG 3.0 APCA |Lc| >= 60 body / >= 45 large
+    AND WCAG 2.2 AA/AAA >= 4.5:1 normal / >= 3.0:1 large) shared with ``components.tokens.validate_all_apca_pairs``."""
     from components import tokens as theme
 
-    pal = theme.C if palette is None else palette
-    results = []
-    bad = []
-    for fg_name, bg_name, is_ui in theme.ALL_WCAG_PAIRS:
-        if is_ui or not (hasattr(pal, fg_name) and hasattr(pal, bg_name)):
-            continue
-        fg_hex, bg_hex = getattr(pal, fg_name), getattr(pal, bg_name)
-        if fg_name in APCA_FLUENT_BODY_TOKENS:
-            min_lc = APCA_FLUENT_BODY_MIN_LC
-        elif fg_name in APCA_BODY_TOKENS:
-            min_lc = APCA_BODY_MIN_LC
-        elif fg_name in APCA_LARGE_TITLE_TOKENS and bg_name in APCA_PRIMARY_BACKGROUNDS:
-            min_lc = APCA_HEADING_MIN_LC
-        else:
-            continue
-        lc = apca_contrast_lc(fg_hex, bg_hex)
-        results.append((fg_name, bg_name, lc, min_lc))
-        if abs(lc) < min_lc:
-            bad.append(f"{fg_name} on {bg_name}: |Lc|={abs(lc):.2f} (< {min_lc:.1f})")
-    for bg_name in APCA_PRIMARY_BACKGROUNDS:
-        if not hasattr(pal, bg_name):
-            continue
-        bg_hex = getattr(pal, bg_name)
-        for idx, col in enumerate(getattr(pal, "DATA", ())):
-            lc = apca_contrast_lc(col, bg_hex)
-            results.append((f"DATA[{idx}]", bg_name, lc, APCA_HEADING_MIN_LC))
-            if abs(lc) < APCA_HEADING_MIN_LC:
-                bad.append(f"DATA[{idx}] ({col}) on {bg_name}: |Lc|={abs(lc):.2f} (< {APCA_HEADING_MIN_LC:.1f})")
-    if bad:
-        raise ValueError("APCA contrast failures: " + "; ".join(bad))
-    return results
+    try:
+        raw_pairs = theme.validate_all_apca_pairs(palette=palette)
+    except ValueError as exc:
+        msg = str(exc)
+        if msg.startswith("APCA/WCAG contrast failures: "):
+            msg = "APCA contrast failures: " + msg[len("APCA/WCAG contrast failures: "):]
+        raise ValueError(msg) from exc
+    return [
+        (fg_name, bg_name, round(float(lc), 2), APCA_LARGE_TITLE_MIN_LC if is_large else APCA_BODY_MIN_LC)
+        for fg_name, bg_name, lc, is_large in raw_pairs
+    ]
 
 
 def validate_ttml_xml(xml_text, *, require_rtl_marks=True):
@@ -2882,12 +2943,42 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
 
     ttml_checked = 0
     captions_dir = ep_dir / "captions"
-    if captions_dir.is_dir():
+    required_ttml_tracks = (("ar", "captions.ar.ttml", True), ("en", "captions.en.ttml", False))
+    checked_ttml_names: set[str] = set()
+    if not captions_dir.is_dir():
+        violations.append("missing captions/ directory for required AR + EN TTML 1.0 tracks")
+    else:
+        for lang_code, fname, req_rtl in required_ttml_tracks:
+            ttml_file = captions_dir / fname
+            if not ttml_file.is_file():
+                violations.append(f"missing required TTML 1.0 caption track: {fname}")
+                continue
+            ttml_rep = validate_ttml_xml(ttml_file.read_text(encoding="utf-8"), require_rtl_marks=req_rtl)
+            ttml_checked += 1
+            checked_ttml_names.add(fname)
+            if not ttml_rep.get("ok"):
+                violations.extend(f"{fname}: {v}" for v in (ttml_rep.get("violations") or []))
+            else:
+                doc_lang = str(ttml_rep.get("language") or "").strip().lower()
+                if not doc_lang.startswith(lang_code):
+                    violations.append(f"{fname}: expected xml:lang='{lang_code}', got {doc_lang!r}")
+                srt_file = captions_dir / f"captions.{lang_code}.srt"
+                if srt_file.is_file():
+                    srt_cues = _parse_subtitles_canonical(srt_file.read_text(encoding="utf-8"))
+                    if ttml_rep.get("cue_count") != len(srt_cues):
+                        violations.append(
+                            f"{fname}: TTML 1.0 cue count ({ttml_rep.get('cue_count')}) != "
+                            f"{srt_file.name} cue count ({len(srt_cues)})"
+                        )
         for ttml_file in sorted(captions_dir.glob("*.ttml")):
+            if ttml_file.name in checked_ttml_names:
+                continue
             ttml_rep = validate_ttml_xml(ttml_file.read_text(encoding="utf-8"))
             ttml_checked += 1
             if not ttml_rep.get("ok"):
                 violations.extend(f"{ttml_file.name}: {v}" for v in (ttml_rep.get("violations") or []))
+    if ttml_checked == 0:
+        violations.append("no valid TTML 1.0 caption files checked (ttml_files_checked == 0)")
 
     ok = not violations
     return {

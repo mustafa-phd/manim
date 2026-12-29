@@ -785,13 +785,14 @@ def test_chromium_ssrf_flags_svg_rejection_atomic_cache_and_64mp_cap(tmp_path: P
 
 @_requires_manim
 def test_apca_frame_linter_enforcement():
-    """Wave A4b: FrameLinter enforces WCAG 3.0 APCA (Lc >= 60 large headings, Lc >= 75 body text)."""
+    """Wave 32C: FrameLinter enforces unified WCAG 3.0 APCA (Lc >= 45 large, Lc >= 60 body) + WCAG 2.2 AA."""
     from manim import ORIGIN
     from components.arabic import ar
     from components.sync import APCA_BODY_MIN_LC, APCA_LARGE_MIN_LC, FrameLinter
+    from components.tokens import APCA_LC_BODY, APCA_LC_LARGE, contrast_ok
 
-    assert APCA_LARGE_MIN_LC == 60.0
-    assert APCA_BODY_MIN_LC == 75.0
+    assert APCA_LARGE_MIN_LC == APCA_LC_LARGE == 45.0
+    assert APCA_BODY_MIN_LC == APCA_LC_BODY == 60.0
 
     class _HeadlessLinter(FrameLinter):
         def __init__(self, mobjects, bg_color=C.BG):
@@ -808,29 +809,33 @@ def test_apca_frame_linter_enforcement():
             if not hasattr(self, "_layout_violations"):
                 self._layout_violations = []
 
-    # 1. #00B383 on C.BG passes WCAG 2.2 AA (7.33:1) but fails APCA (|Lc| ~ 49.7 < 60 large / < 75 body)
-    low_apca_heading = ar("عنوان اختباري", size=56, color="#00B383").move_to(ORIGIN)
-    v_heading = _HeadlessLinter([low_apca_heading]).lint_frame(strict=False, require_logo=False)
-    lc_hits = [v for v in v_heading if v["kind"] == "low_contrast"]
+    # 1. #00B383 on C.BG passes WCAG 2.2 AA (7.33:1) & APCA large (|Lc| ~ 49.7 >= 45),
+    #    but fails APCA body (|Lc| ~ 49.7 < 60)
+    ok_large = ar("عنوان اختباري", size=56, color="#00B383").move_to(ORIGIN)
+    v_large = _HeadlessLinter([ok_large]).lint_frame(strict=False, require_logo=False)
+    assert not [v for v in v_large if v["kind"] == "low_contrast"]
+
+    low_apca_body = ar("نص اختباري", size=40, color="#00B383").move_to(ORIGIN)
+    v_body = _HeadlessLinter([low_apca_body]).lint_frame(strict=False, require_logo=False)
+    lc_hits = [v for v in v_body if v["kind"] == "low_contrast"]
     assert len(lc_hits) == 1
     assert "APCA" in lc_hits[0]["detail"]
     assert lc_hits[0]["required_apca_lc"] == 60.0
 
-    # 2. C.ACCENT (#80C7EE) on C.BG has |Lc| ~ 68: passes large heading (>= 60) but fails body (< 75)
-    accent_heading = ar("عنوان بارز", size=56, color=C.ACCENT).move_to(ORIGIN)
-    v_acc_large = _HeadlessLinter([accent_heading]).lint_frame(strict=False, require_logo=False)
-    assert not [v for v in v_acc_large if v["kind"] == "low_contrast"]
+    # 2. #009B72 on C.BG passes WCAG 2.2 AA large (>= 3.0:1) but fails APCA large (|Lc| < 45)
+    low_apca_large = ar("عنوان منخفض", size=56, color="#009B72").move_to(ORIGIN)
+    v_low_large = _HeadlessLinter([low_apca_large]).lint_frame(strict=False, require_logo=False)
+    large_hits = [v for v in v_low_large if v["kind"] == "low_contrast"]
+    assert len(large_hits) == 1
+    assert "APCA" in large_hits[0]["detail"]
+    assert large_hits[0]["required_apca_lc"] == 45.0
 
-    accent_body = ar("نص فرعي", size=40, color=C.ACCENT).move_to(ORIGIN)
-    v_acc_body = _HeadlessLinter([accent_body]).lint_frame(strict=False, require_logo=False)
-    body_lc_hits = [v for v in v_acc_body if v["kind"] == "low_contrast"]
-    assert len(body_lc_hits) == 1
-    assert body_lc_hits[0]["required_apca_lc"] == 75.0
-
-    # 3. High-contrast C.CREAM body text passes both WCAG 2.2 AA and APCA (|Lc| > 95 >= 75)
-    cream_body = ar("نص واضح ومقروء", size=40, color=C.CREAM).move_to(ORIGIN)
-    v_clean = _HeadlessLinter([cream_body]).lint_frame(strict=False, require_logo=False)
-    assert not [v for v in v_clean if v["kind"] == "low_contrast"]
+    # 3. Semantic tokens in C (ACCENT, WARN, GOOD, BAD, CREAM) pass BOTH tokens.contrast_ok and FrameLinter
+    for tok_hex in (C.ACCENT, C.WARN, C.GOOD, C.BAD, C.CREAM):
+        assert contrast_ok(tok_hex, C.BG, large=False) is True
+        mob = ar("نص متسق", size=40, color=tok_hex).move_to(ORIGIN)
+        v_tok = _HeadlessLinter([mob]).lint_frame(strict=False, require_logo=False)
+        assert not [v for v in v_tok if v["kind"] == "low_contrast"], tok_hex
 
 
 @_requires_manim
