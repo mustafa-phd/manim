@@ -160,6 +160,14 @@ BRAND_SVG_FILES: tuple[str, ...] = (
     "banner_facebook.svg",
 )
 
+# YouTube Studio upload byte-size caps (enforced during branding QC)
+YOUTUBE_BANNER_MAX_BYTES = 6 * 1024 * 1024  # 6 MB YouTube Studio channel banner cap
+YOUTUBE_AVATAR_MAX_BYTES = 4 * 1024 * 1024  # 4 MB YouTube Studio channel avatar cap
+BRAND_PNG_MAX_BYTES: dict[str, int] = {
+    "banner_youtube.png": YOUTUBE_BANNER_MAX_BYTES,
+    "logo_avatar_1080.png": YOUTUBE_AVATAR_MAX_BYTES,
+}
+
 BRAND_SUBPROCESS_TIMEOUT = 60
 
 # ---------------------------------------------------------------------------
@@ -1118,25 +1126,6 @@ def _brand_local_tag(tag: str) -> str:
     return tag.split("}", 1)[-1] if "}" in tag else tag
 
 
-def _brand_parse_float_attr(elem: ET.Element, name: str, default: float = 0.0) -> float:
-    val = elem.attrib.get(name)
-    if val is None:
-        return default
-    try:
-        return float(str(val).strip().rstrip("px"))
-    except ValueError:
-        return default
-
-
-def _brand_parse_points_bbox(points_str: str) -> tuple[float, float, float, float] | None:
-    nums = [float(x) for x in re.findall(r"[-+]?\d*\.?\d+", points_str)]
-    if len(nums) < 4:
-        return None
-    xs = nums[0::2]
-    ys = nums[1::2]
-    return min(xs), min(ys), max(xs), max(ys)
-
-
 def _brand_parse_use_star_bbox(use_elem: ET.Element, unit_radius: float = 100.0) -> tuple[float, float, float, float] | None:
     tr = use_elem.attrib.get("transform", "")
     m_tr = re.search(r"translate\(\s*([-+]?\d*\.?\d+)\s*[,\s]\s*([-+]?\d*\.?\d+)\s*\)", tr)
@@ -1834,10 +1823,20 @@ def brand_audit_png_masters_and_downscale(brand_dir: Path = BRAND_ASSETS_DIR) ->
         if expect_alpha and mode != "RGBA":
             violations.append(f"{png_name}: expected RGBA transparency, got {mode}")
             f_ok = False
+        size_bytes = png_path.stat().st_size
+        max_bytes = BRAND_PNG_MAX_BYTES.get(png_name)
+        if max_bytes is not None and size_bytes > max_bytes:
+            violations.append(
+                f"{png_name}: file size {size_bytes:,} bytes ({size_bytes / (1024 * 1024):.2f} MB) "
+                f"exceeds YouTube Studio cap of {max_bytes:,} bytes ({max_bytes // (1024 * 1024)} MB)"
+            )
+            f_ok = False
         files_report[png_name] = {
             "ok": f_ok,
             "size": [w, h],
             "mode": mode,
+            "size_bytes": size_bytes,
+            "max_bytes": max_bytes,
             "icc_bytes": icc_bytes,
             "cicp_srgb": has_cicp,
         }

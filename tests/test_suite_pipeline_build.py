@@ -894,13 +894,9 @@ def test_tts_stems_voice_pcm_cli_and_mla_stereo_wav(tmp_path: Path, monkeypatch:
     assert mla_res["two_pass_loudnorm"] is True and any(str(stereo_wav) in c for c in mla_cmds)
 
 
+@pytest.mark.requires_ffmpeg
 def test_live_ffmpeg_silence_and_dubbing_stems_duration(tmp_path: Path):
     """When ffmpeg/ffprobe are installed, live finalize handles silence and stems preserve exact 4.0s duration."""
-    import shutil
-
-    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
-        pytest.skip("ffmpeg/ffprobe required")
-
     voice_wav, sfx_wav = tmp_path / "voice.wav", tmp_path / "whoosh.wav"
     _write_test_wav(voice_wav, channels=1, rate=24000, seconds=1.0, silent=True)
     audio_master.synthesize_sfx_wav("transition", sfx_wav, sample_rate=48000)
@@ -2068,12 +2064,12 @@ def test_gemini_tts_cli_parser_and_main_forwarding_parity(tmp_path: Path, monkey
     assert (captured_synth["max_chunk_chars"], captured_synth["timeout"], captured_synth["max_retries"], captured_synth["checkpoint_dir"]) == (1200, 45.5, 5, ckpt_dir)
 
 
-def test_wave34e_alignment_manifest_words_chapter_build_dir_and_sfx_roundtrip(tmp_path: Path):
+@pytest.mark.requires_numpy
+def test_alignment_manifest_words_chapter_build_dir_and_sfx_roundtrip(tmp_path: Path):
     """Manifest embeds per-chapter words; ChapterDriver.build_dir points to build/; SFX timeline round-trips."""
     import json
     import sys
 
-    pytest.importorskip("numpy")
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     if str(ep_dir) not in sys.path:
         sys.path.insert(0, str(ep_dir))
@@ -2268,7 +2264,7 @@ def test_caption_hygiene_and_ttml10_safe_margin_guards():
     assert qc_local.validate_ttml_xml(bad_margin, require_rtl_marks=True)["ok"] is False
 
 
-def test_wave36_png_cicp_helpers_and_build_video_clip_save(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image):
+def test_png_cicp_helpers_and_build_video_clip_save(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image):
     """Verify W3C PNG cICP stdlib helpers, brand_assets deduplication, build_video clip saves, and QC enforcement."""
     import struct
     import zlib

@@ -1141,8 +1141,20 @@ class ChapterHashContext:
     align_manifests_raw: dict[Path, bytes | None] = field(default_factory=dict)
 
 
+def _visual_asset_dep_files(root: Path) -> list[Path]:
+    """Return sorted visual asset dependency files under ``assets/brand/``, ``assets/people/``, and ``assets/icons/``."""
+    deps: list[Path] = []
+    for sub in ("brand", "people", "icons"):
+        asset_dir = root / "assets" / sub
+        if asset_dir.is_dir():
+            for p in sorted(asset_dir.rglob("*")):
+                if p.is_file() and not p.name.startswith("."):
+                    deps.append(p)
+    return deps
+
+
 def _shared_chapter_dep_files(root: Path, ep_dir: Path) -> list[Path]:
-    """Return the ordered list of shared Python modules hashed into every chapter build."""
+    """Return the ordered list of shared Python modules and visual assets hashed into every chapter build."""
     comp_dir = root / "components"
     component_files = (
         sorted(p for p in comp_dir.glob("*.py") if p.is_file())
@@ -1156,6 +1168,7 @@ def _shared_chapter_dep_files(root: Path, ep_dir: Path) -> list[Path]:
         ep_dir / "episode_facts.py",
         root / "pipeline" / "common.py",
         *component_files,
+        *_visual_asset_dep_files(root),
     ]
 
 
@@ -2597,20 +2610,40 @@ def _is_exact_hd_png(path: Path, expected_size: tuple[int, int] = (PREVIEW_PNG_W
 
 
 def _clip_source_digest(chapter_path: Path, repo_root: Path) -> str:
-    """Return a deterministic SHA-256 hex digest of `chapter_path` and shared `components/*.py`."""
+    """Return a deterministic SHA-256 hex digest of `chapter_path`, episode/chapter helpers,
+    shared `components/*.py`, and visual assets (`assets/brand/*`, `assets/people/*`, `assets/icons/*`)."""
+    root = Path(repo_root)
     h = hashlib.sha256()
-    if chapter_path.is_file():
-        h.update(chapter_path.name.encode("utf-8"))
-        h.update(b"\x00")
-        h.update(chapter_path.read_bytes())
-        h.update(b"\x00")
-    comp_dir = Path(repo_root) / "components"
+
+    def _hash_file(p: Path, label: str) -> None:
+        if p.is_file():
+            h.update(label.encode("utf-8"))
+            h.update(b"\x00")
+            h.update(p.read_bytes())
+            h.update(b"\x00")
+
+    _hash_file(chapter_path, chapter_path.name)
+    ep_dir = chapter_path.parent.parent
+    for ep_dep in (
+        chapter_path.parent / "_helpers.py",
+        ep_dir / "episode_config.py",
+        ep_dir / "episode_facts.py",
+    ):
+        try:
+            rel_lbl = ep_dep.relative_to(root).as_posix()
+        except ValueError:
+            rel_lbl = ep_dep.name
+        _hash_file(ep_dep, rel_lbl)
+    comp_dir = root / "components"
     if comp_dir.is_dir():
         for cf in sorted(comp_dir.glob("*.py")):
-            h.update(cf.name.encode("utf-8"))
-            h.update(b"\x00")
-            h.update(cf.read_bytes())
-            h.update(b"\x00")
+            _hash_file(cf, cf.name)
+    for asset_file in _visual_asset_dep_files(root):
+        try:
+            rel_lbl = asset_file.relative_to(root).as_posix()
+        except ValueError:
+            rel_lbl = asset_file.name
+        _hash_file(asset_file, rel_lbl)
     return h.hexdigest()
 
 

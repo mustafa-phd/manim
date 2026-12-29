@@ -1737,7 +1737,7 @@ def test_bidi_numeric_ranges_signs_floor_and_decimal_font():
 
 
 @pytest.mark.requires_manim
-def test_wave34e_fg_motion_composite_subtree_and_loud_zero_target_error():
+def test_fg_motion_composite_subtree_and_loud_zero_target_error():
     """Composite graphics animate non-text visual subtrees while text/logo stay static; zero-target fg_motion raises."""
     import types
     from manim import Circle, RoundedRectangle, Text, VGroup
@@ -1779,7 +1779,7 @@ def test_wave34e_fg_motion_composite_subtree_and_loud_zero_target_error():
 
 
 @pytest.mark.requires_manim
-def test_wave34e_asr_word_sync_precedence_and_sfx_build_dir(tmp_path: Path):
+def test_asr_word_sync_precedence_and_sfx_build_dir(tmp_path: Path):
     """cue_word_timestamps/reveal_text prefer real ASR words; _cine_graph has no Dot placeholder; SFX uses self.build_dir."""
     import inspect
     import json
@@ -1854,7 +1854,7 @@ def test_wave34e_asr_word_sync_precedence_and_sfx_build_dir(tmp_path: Path):
     _ = write_rtl
 
 
-def test_wave34f1_typography_bidi_3d_episode_facts_and_brand_copy():
+def test_typography_bidi_3d_episode_facts_and_brand_copy():
     """Headless-safe Wave 34F-1 verification: <=2/3 typography scale, lighter body weights,
     WCAG 3.0/2.2 contrast, BiDi order, zero-fill bar, boxless smartphone_mockup, 3D exports,
     canonical episode facts, and Commercis copy alignment."""
@@ -2141,7 +2141,7 @@ def test_badges_bidi_numeric_parser_ranges_inequalities_signs_and_percents(monke
             assert pct_mob.digits_mob.get_center()[0] < pct_mob.mark_mob.get_center()[0]
 
 
-def test_wave34f3_tokens_dual_wcag_and_three_d_natural_proportions():
+def test_tokens_dual_wcag_and_three_d_natural_proportions():
     """Verify tokens.py dual WCAG 2.2 AA/AAA + WCAG 3.0 APCA & <= 2/3 scale, plus three_d.py natural proportions."""
     import ast
     import math

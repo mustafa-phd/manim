@@ -28,7 +28,6 @@ import json
 from pathlib import Path
 import re
 import subprocess
-import xml.etree.ElementTree as ET
 
 try:
     from pipeline.episode import (
@@ -53,7 +52,6 @@ try:
         MAX_CAPTION_DUR_S,
         MIN_CAPTION_DUR_S,
         MIN_CAPTION_GAP_S,
-        TTML_1_0_NAMESPACE,
         TTML_1_0_PARAMETER_NAMESPACE,
         TTML_1_0_STYLING_NAMESPACE,
         WCAG_BG_HEADROOM_DB,
@@ -87,7 +85,6 @@ except ImportError:
         MAX_CAPTION_DUR_S,
         MIN_CAPTION_DUR_S,
         MIN_CAPTION_GAP_S,
-        TTML_1_0_NAMESPACE,
         TTML_1_0_PARAMETER_NAMESPACE,
         TTML_1_0_STYLING_NAMESPACE,
         WCAG_BG_HEADROOM_DB,
@@ -1253,50 +1250,22 @@ def validate_ttml_track(
     expected_direction: str,
     reference_cues: Sequence[SubtitleCue] | None = None,
 ) -> list[str]:
-    """Validate a W3C TTML 1.0 XML caption track for namespaces, xml:lang, tts:direction,
-    and cue-count/timing parity against SRT reference cues."""
-    errors: list[str] = []
+    """Validate a W3C TTML 1.0 XML caption track via canonical ``captions.validate_ttml_xml``
+    (encoding-safe for UTF-8/UTF-16/UTF-32 and malformed bytes) plus optional SRT cue parity."""
     if not ttml_path.is_file():
         return [f"Missing TTML 1.0 track: {ttml_path}"]
 
-    raw_xml = ttml_path.read_text(encoding="utf-8")
-    if "<!DOCTYPE" in raw_xml.upper() or "<!ENTITY" in raw_xml.upper():
-        return [f"{ttml_path.name}: unsafe XML DOCTYPE/ENTITY declaration rejected."]
-
-    try:
-        root = ET.fromstring(raw_xml)
-    except ET.ParseError as exc:
-        return [f"{ttml_path.name}: invalid XML ({exc})."]
-
-    expected_root_tag = f"{{{TTML_1_0_NAMESPACE}}}tt"
-    if root.tag != expected_root_tag:
-        errors.append(
-            f"{ttml_path.name}: root element must be {expected_root_tag!r}, got {root.tag!r}."
-        )
-
-    actual_lang = str(root.attrib.get(_XML_LANG_ATTR) or "").strip().lower()
-    exp_lang = expected_language.strip().lower()
-    if not actual_lang or (actual_lang != exp_lang and not actual_lang.startswith(f"{exp_lang}-")):
-        errors.append(
-            f"{ttml_path.name}: xml:lang must match {expected_language!r}, got {actual_lang!r}."
-        )
-
-    time_base = str(root.attrib.get(_TTP_TIMEBASE_ATTR) or "").strip().lower()
-    if time_base != "media":
-        errors.append(
-            f"{ttml_path.name}: ttp:timeBase must be 'media' (namespace {TTML_1_0_PARAMETER_NAMESPACE}), got {time_base!r}."
-        )
-
-    for style_err in _canonical_captions.validate_ttml_styles(
-        root,
-        lang=actual_lang,
+    rep = _canonical_captions.validate_ttml_xml(
+        ttml_path,
+        require_rtl_marks=False,
+        require_time_base=True,
+        expected_language=expected_language,
         expected_direction=expected_direction,
-    ):
-        errors.append(f"{ttml_path.name}: {style_err}")
-
-    p_nodes = root.findall(f".//{{{TTML_1_0_NAMESPACE}}}body//{{{TTML_1_0_NAMESPACE}}}p")
+        check_regions=False,
+    )
+    errors: list[str] = [f"{ttml_path.name}: {v}" for v in rep["violations"]]
+    p_nodes = rep["p_elements"]
     if not p_nodes:
-        errors.append(f"{ttml_path.name}: contains 0 TTML <p> cues.")
         return errors
 
     if reference_cues is not None:

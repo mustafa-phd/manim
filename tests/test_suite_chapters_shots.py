@@ -133,18 +133,20 @@ def test_3d_prism_zero_stroke_and_level_base_plinths():
     _assert_level(tl_h.rail, "timeline_nodes_rtl.rail")
 
 
-def test_all_140_canonical_hd_clips_present_and_1280x720(pil_image):
+def test_all_140_canonical_hd_clips_present_and_1280x720():
+    from pipeline.common import read_png_dimensions
+
     assert CLIPS_DIR.is_dir()
     assert not (EPISODE_DIR / "Clips").exists()
     pngs = sorted(CLIPS_DIR.glob("*.png"))
     assert len(pngs) == 140, f"Expected 140 HD clips PNGs, found {len(pngs)}"
 
     for p in (pngs[0], pngs[len(pngs) // 2], pngs[-1]):
-        with pil_image.open(p) as im:
-            assert im.size == (1280, 720), f"{p.name} is {im.size}, expected 1280x720"
+        dims = read_png_dimensions(p)
+        assert dims == (1280, 720), f"{p.name} is {dims}, expected 1280x720"
 
 
-def test_evergreen_script_round36_clean():
+def test_evergreen_script_clean():
     script = (EPISODE_DIR / "script-round36.txt").read_text(encoding="utf-8")
     assert FORBIDDEN_GOOGLE_AR not in script
     assert _BANNED_DISCLAIMER not in script
@@ -665,9 +667,10 @@ def test_single_line_overflow_inline_metrics_and_panel_parity():
     assert abs(row[0].height - row[1].height) < 1e-3
 
 
-def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(pil_image):
+def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass():
     """Verify the 5 rebuilt shots pass HD clip audit, static AST audit, and RTL/clearance structural invariants."""
     from pipeline import qc_local
+    from pipeline.common import read_png_dimensions
 
     rebuilt_clips = (
         "ch04_S26MarketReality.png",
@@ -679,8 +682,8 @@ def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(pil_image):
     for fname in rebuilt_clips:
         p = CLIPS_DIR / fname
         assert p.is_file(), f"Missing rebuilt HD clip: {fname}"
-        with pil_image.open(p) as im:
-            assert im.size == (1280, 720), f"{fname} expected 1280x720, got {im.size}"
+        dims = read_png_dimensions(p)
+        assert dims == (1280, 720), f"{fname} expected 1280x720, got {dims}"
 
     clips_res = qc_local.audit_clips_directory(repo_root=REPO_ROOT)
     assert clips_res["ok"] is True and clips_res["checked_count"] == 140
@@ -981,9 +984,10 @@ def test_ch12_ch13_ch14_motion_and_3d_primitives():
         assert three_d_hits > 0, f"{fname} must instantiate non-zero true 3D primitives ({sorted(three_d_tokens)})"
 
 
-def test_cbi_official_rate_1510_and_boxless_s21b_rebuild(pil_image):
+def test_cbi_official_rate_1510_and_boxless_s21b_rebuild():
     """Verify CBI 1,510 official selling rate (Oct 7, 2026), 2025-only 1,310 preservation, and boxless S21b rebuild."""
     import episode_facts as ef
+    from pipeline.common import read_png_dimensions
 
     assert ef.CBI_OFFICIAL_RATE_IQD == 1510
     assert ef.CBI_OFFICIAL_RATE_AR == "1,510"
@@ -1009,8 +1013,7 @@ def test_cbi_official_rate_1510_and_boxless_s21b_rebuild(pil_image):
 
     clip_path = CLIPS_DIR / "ch04_S21bDinarConversion.png"
     assert clip_path.is_file()
-    with pil_image.open(clip_path) as im:
-        assert im.size == (1280, 720)
+    assert read_png_dimensions(clip_path) == (1280, 720)
 
 
 def test_ch01_ch07_bignum_floor_and_title_width_ast():
@@ -1135,7 +1138,7 @@ def test_rebuilt_hd_clips_structural_and_logo_clearance(pil_image):
             assert qc["logo_clearance_ratio"] <= VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO
 
 
-def test_wave34e_per_shot_continuous_motion_and_rtl_headers_ast():
+def test_per_shot_continuous_motion_and_rtl_headers_ast():
     """Enforce zero head=None bypasses across all 58 Ch02-04/Ch08-10 shots and explicit continuous motion across shots."""
     import ast
     import re
@@ -1215,12 +1218,12 @@ def test_wave34e_per_shot_continuous_motion_and_rtl_headers_ast():
     assert not missing_motion, f"Shots missing explicit continuous hold motion: {missing_motion}"
 
 
-def test_wave34e_real_timeline_pacing_zero_deserts():
+@pytest.mark.requires_numpy
+def test_real_timeline_pacing_zero_deserts():
     """Real-timeline alignment against script_segments.json has 100% match, 0 inversions, and 0 gaps/tails > 8.0s."""
     import json
     import sys
 
-    pytest.importorskip("numpy")
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     if str(ep_dir) not in sys.path:
         sys.path.insert(0, str(ep_dir))
@@ -1295,7 +1298,7 @@ def test_wave34e_real_timeline_pacing_zero_deserts():
     assert not tails_gt_8, f"Aligned chapter-tail gaps > 8.0s: {tails_gt_8}"
 
 
-def test_wave34f3_all_14_chapters_ast_facts_hygiene_and_pct_value():
+def test_all_14_chapters_ast_facts_hygiene_and_pct_value():
     """All 14 live chapters pass extended Wave 34F-3 AST, episode_facts, editorial/BiDi, and pct_value contracts."""
     from pipeline import qc_local
 
