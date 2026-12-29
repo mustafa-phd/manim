@@ -589,6 +589,8 @@ class S11Counting(ShotScene):
         )
         callout = Group(paper_gauge, date_chip).arrange(DOWN, buff=0.30)
         # RTL primary-on-right: large hero 43.6% donut gauge on RIGHT, breakdown bar chart on LEFT
+        # Center the two left indicators vertically against the circular dial itself (`paper_gauge.ring`),
+        # NOT the combined gauge+caption+date block.
         grid.split(
             callout,
             chart,
@@ -597,6 +599,7 @@ class S11Counting(ShotScene):
             gap=0.18,
             equalize_heights=False,
             enforce_hierarchy=False,
+            align_y_target=paper_gauge.ring,
         )
         def _s11_motion(scene):
             attach_fg_pulse(scene, chart.rows[0], base_opacity=0.88, amp=0.10, freq=1.8)
@@ -628,8 +631,9 @@ class S11Counting(ShotScene):
 
 class S12Total1048(ShotScene):
     """1,048 total Ur Portal services — boxless concrete visual rebuild pairing an archival
-    paper-forms stack (RIGHT) and illuminated digital portal tablet (LEFT) above a sleek
-    proportional split bar and RTL KPI equation (457 + 591 = 1,048)."""
+    paper-forms stack (RIGHT), illuminated digital portal tablet (CENTER), and unified
+    golden services catalog emblem (LEFT) above a sleek proportional split bar and RTL KPI
+    equation (457 + 591 = 1,048)."""
 
     lint_frame = _ch02_lint_frame
 
@@ -645,12 +649,12 @@ class S12Total1048(ShotScene):
         teal_c = ui_color(TEAL, C.BG)
         gold_c = ui_color(GOLD, C.BG)
 
-        # Concrete Visual 1 (RIGHT): Layered archival paper forms stack with coral seal stripe
+        # Concrete Visual 1 (RIGHT): Layered archival paper forms stack (total height = 1.56)
         sheet_b = rel_offset(
             RoundedRectangle(
                 corner_radius=0.07,
                 width=1.68,
-                height=1.56,
+                height=1.48,
                 fill_color="#231426",
                 fill_opacity=0.90,
                 stroke_color=coral_c,
@@ -663,7 +667,7 @@ class S12Total1048(ShotScene):
             RoundedRectangle(
                 corner_radius=0.07,
                 width=1.68,
-                height=1.56,
+                height=1.48,
                 fill_color="#2B1630",
                 fill_opacity=0.94,
                 stroke_color=coral_c,
@@ -675,7 +679,7 @@ class S12Total1048(ShotScene):
         sheet_f = RoundedRectangle(
             corner_radius=0.07,
             width=1.68,
-            height=1.56,
+            height=1.48,
             fill_color=C.SURFACE_DEEP,
             fill_opacity=0.97,
             stroke_color="#FFD6DE",
@@ -688,7 +692,7 @@ class S12Total1048(ShotScene):
             fill_color="#FFD6DE",
             fill_opacity=0.90,
             stroke_width=0,
-        ).next_to(sheet_f.get_top() + DOWN * 0.24, ORIGIN, buff=0)
+        ).next_to(sheet_f.get_top() + DOWN * 0.22, ORIGIN, buff=0)
         sheet_lines = VGroup(
             *[
                 Line(
@@ -700,16 +704,16 @@ class S12Total1048(ShotScene):
                 )
                 for idx in range(4)
             ]
-        ).arrange(DOWN, buff=0.16, aligned_edge=RIGHT).next_to(sheet_f.get_center() + DOWN * 0.04, ORIGIN, buff=0)
-        stamp_ring = Dot(radius=0.12, color=coral_c, fill_opacity=0.85).next_to(
-            sheet_f.get_bottom() + UP * 0.24 + LEFT * 0.44,
+        ).arrange(DOWN, buff=0.14, aligned_edge=RIGHT).next_to(sheet_f.get_center() + DOWN * 0.03, ORIGIN, buff=0)
+        stamp_ring = Dot(radius=0.11, color=coral_c, fill_opacity=0.85).next_to(
+            sheet_f.get_bottom() + UP * 0.22 + LEFT * 0.44,
             ORIGIN,
             buff=0,
         )
         paper_obj = VGroup(sheet_b, sheet_m, sheet_f, sheet_hdr, sheet_lines, stamp_ring)
         mark_lint_ignore(paper_obj)
 
-        # Concrete Visual 2 (LEFT): Sleek digital e-portal tablet screen with 2x3 illuminated service tiles
+        # Concrete Visual 2 (CENTER): Sleek digital e-portal tablet screen (height = 1.56)
         tab_bezel = RoundedRectangle(
             corner_radius=0.14,
             width=2.28,
@@ -744,6 +748,56 @@ class S12Total1048(ShotScene):
         elec_obj = VGroup(tab_bezel, tab_bar, tab_tiles)
         mark_lint_ignore(elec_obj)
 
+        # Concrete Visual 3 (LEFT): Unified golden services catalog emblem (height = 1.56, uncircled)
+        tot_frame = RoundedRectangle(
+            corner_radius=0.14,
+            width=1.96,
+            height=1.56,
+            fill_color="#241C0A",
+            fill_opacity=0.97,
+            stroke_color=C.GOLD_LIGHT,
+            stroke_width=2.4,
+        )
+        tot_bar = RoundedRectangle(
+            corner_radius=0.03,
+            width=1.56,
+            height=0.08,
+            fill_color=C.GOLD_LIGHT,
+            fill_opacity=0.90,
+            stroke_width=0,
+        ).next_to(tot_frame.get_top() + DOWN * 0.20, ORIGIN, buff=0)
+        tot_icon = load_icon(
+            "layers-fill",
+            pack="bootstrap",
+            color=C.GOLD_LIGHT,
+            height=0.66,
+        ).next_to(tot_frame.get_center() + UP * 0.02, ORIGIN, buff=0)
+        mini_gap = 0.06
+        mini_usable = 1.36 - mini_gap
+        mini_pa_w = mini_usable * (457.0 / 1048.0)
+        mini_el_w = mini_usable - mini_pa_w
+        tot_mini_bar = rtl_row(
+            RoundedRectangle(
+                corner_radius=0.04,
+                width=mini_pa_w,
+                height=0.10,
+                fill_color="#FFD6DE",
+                fill_opacity=0.94,
+                stroke_width=0,
+            ),
+            RoundedRectangle(
+                corner_radius=0.04,
+                width=mini_el_w,
+                height=0.10,
+                fill_color=C.TEAL_LIGHT,
+                fill_opacity=0.94,
+                stroke_width=0,
+            ),
+            buff=mini_gap,
+        ).next_to(tot_frame.get_bottom() + UP * 0.22, ORIGIN, buff=0)
+        total_obj = VGroup(tot_frame, tot_bar, tot_icon, tot_mini_bar)
+        mark_lint_ignore(total_obj)
+
         # Sleek thin proportional RTL split bar (no oversized pill boxes)
         total_w = 10.60
         bar_gap = 0.14
@@ -770,7 +824,7 @@ class S12Total1048(ShotScene):
 
         # Boxless typographic KPI equation strip in RTL order:
         # RIGHT: 457 ورقي  +  CENTER: 591 إلكتروني  =  LEFT: 1,048 الإجمالي
-        def _kpi_stat(val: str, lbl: str, accent: str, num_col: str, visual=None) -> VGroup:
+        def _kpi_stat(val: str, lbl: str, accent: str, num_col: str, visual) -> VGroup:
             c = ui_color(accent, C.BG)
             rule = Line(ORIGIN, LEFT * 2.15, color=c, stroke_width=3.8, stroke_opacity=0.90)
             v = shot_bignum(val, size=56, color=num_col)
@@ -781,16 +835,18 @@ class S12Total1048(ShotScene):
                 fit_s = 2.90 / float(t.width)
                 t.scale(fit_s)
                 t._effective_font_size *= fit_s
-            parts = [visual, rule, v, t] if visual is not None else [rule, v, t]
-            return centered_stack(*parts, buff=0.14)
+            return centered_stack(visual, rule, v, t, buff=0.14)
 
         k_pa = _kpi_stat("457", "ورقي", CORAL, "#FFD6DE", visual=paper_obj)
         k_el = _kpi_stat("591", "إلكتروني", TEAL, C.TEAL_LIGHT, visual=elec_obj)
-        k_tot = _kpi_stat("1,048", "الإجمالي", GOLD, C.GOLD_LIGHT)
+        k_tot = _kpi_stat("1,048", "الإجمالي", GOLD, C.GOLD_LIGHT, visual=total_obj)
         plus_op = shot_bignum("+", size=44, color=C.CREAM)
         eq_op = shot_bignum("=", size=44, color=C.GOLD_LIGHT)
 
-        kpi_row = rtl_row(k_pa, plus_op, k_el, eq_op, k_tot, buff=0.46, aligned_edge=DOWN)
+        kpi_row = rtl_row(k_pa, plus_op, k_el, eq_op, k_tot, buff=0.46, aligned_edge=UP)
+        # Lock Arabic labels onto the same horizontal axis regardless of comma descender in 1,048
+        k_tot[-1].match_y(k_el[-1])
+        k_pa[-1].match_y(k_el[-1])
         plus_op.match_y(k_el[-2])
         eq_op.match_y(k_el[-2])
 
@@ -810,12 +866,13 @@ class S12Total1048(ShotScene):
         def _s12_motion(scene):
             attach_fg_float(scene, paper_obj, amp=0.03, freq=1.4, phase=0.0)
             attach_fg_float(scene, elec_obj, amp=0.03, freq=1.4, phase=1.4)
+            attach_fg_float(scene, total_obj, amp=0.03, freq=1.4, phase=2.8)
             attach_fg_pulse(scene, meter, base_opacity=0.90, amp=0.08, freq=2.0)
             scene.play(
                 LaggedStart(
                     Indicate(paper_obj, scale_factor=1.06, color=coral_c),
                     Indicate(elec_obj, scale_factor=1.06, color=teal_c),
-                    Indicate(k_tot, scale_factor=1.06, color=gold_c),
+                    Indicate(total_obj, scale_factor=1.06, color=gold_c),
                     lag_ratio=0.28,
                 ),
                 Circumscribe(caveat_bar, color=coral_c, fade_out=False),
@@ -872,7 +929,7 @@ class S13SameName(ShotScene):
 
         # RIGHT (Primary / Beginning in RTL): Boxless editorial text blocks for both apps
         notes_2026 = _editorial_context(
-            "IraqPass 2026",
+            "عراق باس 2026",
             [("تطبيق موحد", TEAL), ("بلا موعد", CORAL)],
             accent=TEAL,
             width=4.85,
@@ -890,13 +947,22 @@ class S13SameName(ShotScene):
         right_notes = rtl_stack(notes_2026, notes_2021, buff=0.34, aligned_edge=RIGHT)
 
         # LEFT (Secondary / Following in RTL): Twin realistic tall ~9:19.5 smartphones + collision hub
+        from components.icons import load_sanitized_svg_mobject
+
+        health_logo_path = Path(__file__).resolve().parents[3] / "assets" / "icons" / "iraqpass_health_2021.svg"
+        health_logo = load_sanitized_svg_mobject(health_logo_path)
+        health_logo.set_fill(text_color(C.CREAM, C.BG_DEEP), opacity=1.0).set_stroke(width=0)
+        health_logo.scale_to_fit_width(1.50)
+        mark_lint_ignore(health_logo)
+
         phone_2026 = smartphone_mockup(
             width=2.14,
             height=4.52,
             accent=TEAL,
             status_color=TEAL,
             badge_text="2026",
-            icon_name="fingerprint",
+            emblem_text="؟",
+            show_scan_arc=False,
             show_qr=False,
             show_chip=False,
             show_bars=True,
@@ -909,7 +975,8 @@ class S13SameName(ShotScene):
             accent=GOLD,
             status_color=GOLD,
             badge_text="2021",
-            icon_name="file-medical-fill",
+            emblem_mob=health_logo,
+            show_scan_arc=False,
             show_qr=False,
             show_chip=False,
             show_bars=True,
