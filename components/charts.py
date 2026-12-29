@@ -308,7 +308,7 @@ def progress_bar_rtl(
     the secondary bar label. Supports explicit `label_weight`, `label_size`, `label_color`,
     and `label_max_width` for secondary Regular-weight labels.
     """
-    clamped = max(0.01, min(1.0, float(frac)))
+    clamped = max(0.0, min(1.0, float(frac)))
     use_secondary_lbl = label_weight is not None or float(label_size) < float(MIN_FONT_SIZE)
     if use_secondary_lbl:
         lbl_pt = max(20, int(label_size))
@@ -367,17 +367,20 @@ def progress_bar_rtl(
         stroke_width=0,
     )
     track.set_shade_in_3d(False)
-    fill_w = max(0.06, eff_w * clamped)
-    fill = Prism(
-        dimensions=[fill_w, bar_h * 0.96, bar_d],
-        fill_color=safe_fill,
-        fill_opacity=fill_op,
-        stroke_width=0,
-    )
-    fill.set_shade_in_3d(False)
-    fill.align_to(track, RIGHT).set_y(track.get_center()[1])
-
-    bar_grp = VGroup(track, fill)
+    if clamped <= 1e-4:
+        fill = VGroup()
+        bar_grp = VGroup(track)
+    else:
+        fill_w = max(0.06, eff_w * clamped)
+        fill = Prism(
+            dimensions=[fill_w, bar_h * 0.96, bar_d],
+            fill_color=safe_fill,
+            fill_opacity=fill_op,
+            stroke_width=0,
+        )
+        fill.set_shade_in_3d(False)
+        fill.align_to(track, RIGHT).set_y(track.get_center()[1])
+        bar_grp = VGroup(track, fill)
     _apply_level_tilt(bar_grp, tilt_deg)
 
     front_z = bar_grp.get_z() + bar_grp.depth / 2.0 + 0.06
@@ -557,7 +560,7 @@ def bar_chart_rtl(
     rows = [
         progress_bar_rtl(
             lbl,
-            max(0.01, min(1.0, val / scale_max)),
+            max(0.0, min(1.0, val / scale_max)),
             value_text=vtxt,
             is_percent=is_percent,
             color=col,

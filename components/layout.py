@@ -1667,7 +1667,7 @@ def animate_bar_chart_growth(chart, *, run_time: float = 1.15):
     anims = []
     for row in getattr(chart, "rows", ()):
         fill = getattr(row, "fill", None)
-        if fill is None:
+        if fill is None or len(fill) == 0 or float(getattr(fill, "width", 0.0)) <= 1e-4:
             continue
         target_w = max(float(fill.width), 0.04)
         right_edge = fill.get_right().copy()
@@ -1793,10 +1793,9 @@ def smartphone_mockup(
         ui_sections.append(top_bar)
 
     ring_r = min(0.42, inner_max_w * 0.24)
-    outer_ring = Circle(radius=ring_r, color=accent, stroke_width=2.4, stroke_opacity=0.55)
     scan_arc = Arc(radius=ring_r, start_angle=0.3, angle=2.2, color=C.GOLD, stroke_width=3.8)
-    icon_mob = direct_icon(icon_name, accent, height=ring_r * 1.12, bg=C.BG_DEEP)
-    bio_ring = Group(outer_ring, scan_arc, icon_mob)
+    icon_mob = direct_icon(icon_name, accent, height=ring_r * 1.18, bg=C.BG_DEEP)
+    bio_ring = Group(scan_arc, icon_mob)
     ui_sections.append(bio_ring)
 
     badge_mob = None
@@ -1896,7 +1895,7 @@ def smartphone_mockup(
         inner_stack.scale_to_fit_height(inner_avail_h)
     inner_stack.move_to([0.0, (inner_top_y + inner_bot_y) / 2.0, 0.0])
 
-    for m in (bezel, screen, status_pill, outer_ring, scan_arc, qr_grp, home_bar):
+    for m in (bezel, screen, status_pill, scan_arc, qr_grp, home_bar):
         mark_lint_ignore(m)
     if chip_grp is not None:
         mark_lint_ignore(chip_grp)
