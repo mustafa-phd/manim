@@ -53,7 +53,6 @@ from chapters._helpers import (
     bar_chart_rtl,
     chapter_plate,
     framed_portrait_clean,
-    pct_value,
     play_pill_rehook as _play_rehook_beat,
     progress_bar_rtl,
     rtl_grid,
@@ -67,6 +66,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_numeric_expr, ar_title
+from components.badges import bignum as _ch04_bignum, pct_num as _ch04_pct_num
 from components.icons import load_brand_icon, load_icon
 from components.layout import v_divider
 from components.layout import (
@@ -163,22 +163,46 @@ class S21TradeJump(ShotScene):
             ],
             max_value=6.0,
             width=11.20,
-            bar_height=0.26,
-            row_buff=0.14,
+            bar_height=0.14,
+            depth=0.12,
+            row_buff=0.22,
             label_size=38,
+            value_size=44,
+            value_weight="NORMAL",
         )
         for _row in chart.rows:
             if getattr(_row, "value_mob", None) is not None:
                 _row.value_mob.set_color(C.CREAM)
-        alert_pill = _pill_badge(
+        gold_c = ui_color(GOLD, C.BG)
+        alert_lbl = _ch04_lbl(
             "ثلاثة تقديرات بلا منهجية منشورة",
-            icon_name="exclamation-triangle-fill",
-            accent=GOLD,
-            max_width=10.4,
-            height=0.84,
+            max_width=9.45,
+            color=C.CREAM,
+            size=38,
+            alignment="RIGHT",
+            weight="NORMAL",
         )
-        body = rtl_stack(chart, alert_pill, buff=0.22, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.16)
+        alert_ico = load_icon(
+            "exclamation-triangle-fill",
+            pack="bootstrap",
+            color=gold_c,
+            height=max(0.42, float(alert_lbl.height) * 1.25),
+        )
+        alert_inner = rtl_row(alert_ico, alert_lbl, buff=0.18)
+        alert_pill_w = max(float(alert_inner.width) + 0.64, min(10.4, float(alert_inner.width) + 0.72))
+        alert_pill_h = max(0.80, float(alert_inner.height) + 0.24)
+        alert_bg = RoundedRectangle(
+            corner_radius=alert_pill_h / 2,
+            width=alert_pill_w,
+            height=alert_pill_h,
+            fill_color="#14102C",
+            fill_opacity=0.94,
+            stroke_color=gold_c,
+            stroke_width=1.6,
+        )
+        alert_pill = VGroup(alert_bg, alert_inner)
+        body = rtl_stack(chart, alert_pill, buff=0.26, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.18)
         def _s21_motion(scene):
             attach_fg_pulse(scene, alert_pill[0], base_opacity=0.90, amp=0.08, freq=2.0)
             scene.play(
@@ -311,10 +335,10 @@ class S21bDinarConversion(ShotScene):
             num_color: str,
             icon_height: float = 0.88,
         ) -> VGroup:
-            """Boxless currency column: concrete visual object + bold hero number + <=2/3 lighter unit + 3D plinth."""
+            """Boxless currency column: concrete visual object + sleek hero number + <=2/3 lighter unit + 3D plinth."""
             col = ui_color(accent, C.BG)
             ico = visual_mob.scale_to_fit_height(icon_height)
-            hero = shot_bignum(hero_str, size=72, color=num_color)
+            hero = _ch04_bignum(hero_str, size=68, color=num_color, weight="NORMAL")
             unit = ar_title(
                 unit_str,
                 size=28,
@@ -328,7 +352,7 @@ class S21bDinarConversion(ShotScene):
             content_w = max(float(hero.width), float(unit.width))
             plinth_w = max(1.80, min(2.85, content_w * 0.92))
             plinth = Prism(
-                dimensions=[plinth_w, 0.08, 0.16],
+                dimensions=[plinth_w, 0.06, 0.12],
                 fill_color=col,
                 fill_opacity=0.88,
                 stroke_width=0,
@@ -350,7 +374,7 @@ class S21bDinarConversion(ShotScene):
             num_color="#FFD6DE",
             icon_height=0.88,
         )
-        op_div = shot_bignum("÷", size=54, color=C.CREAM)
+        op_div = _ch04_bignum("÷", size=50, color=C.CREAM, weight="NORMAL")
         c_rate = _open_currency_col(
             _cbi_facade(),
             CBI_OFFICIAL_RATE_AR,
@@ -358,7 +382,7 @@ class S21bDinarConversion(ShotScene):
             accent=TEAL,
             num_color=C.TEAL_LIGHT,
         )
-        op_eq = shot_bignum("=", size=54, color=C.CREAM)
+        op_eq = _ch04_bignum("=", size=50, color=C.CREAM, weight="NORMAL")
         c_usd = _open_currency_col(
             _usd_coin(),
             DINAR_CONVERSION_USD_AR,
@@ -391,9 +415,9 @@ class S21bDinarConversion(ShotScene):
             [float(c_usd.get_right()[0]), 0.0, 0.0],
             buff=0.0,
             color=gold_c,
-            stroke_width=2.4,
+            stroke_width=1.8,
             stroke_opacity=0.62,
-            max_tip_length_to_length_ratio=0.035,
+            max_tip_length_to_length_ratio=0.032,
         )
         flow_rail.next_to(pipe, DOWN, buff=0.30)
 
@@ -514,18 +538,20 @@ class S22OutsideTax(ShotScene):
 
         # CENTER: Bypassed Tax-Gate Shield + Live Data Flow Conduit
         bypass_node = load_icon("shield-fill-exclamation", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.74)
-        a_top = Arrow(ORIGIN, LEFT * 1.65, buff=0.04, color=sky_c, stroke_width=3.8, max_tip_length_to_length_ratio=0.22)
-        a_bot = DashedLine(ORIGIN, LEFT * 1.65, color=coral_c, stroke_width=3.2, dash_length=0.12)
+        a_top = Arrow(ORIGIN, LEFT * 1.65, buff=0.04, color=sky_c, stroke_width=2.6, max_tip_length_to_length_ratio=0.20)
+        a_bot = DashedLine(ORIGIN, LEFT * 1.65, color=coral_c, stroke_width=2.2, dash_length=0.12)
         center_bridge = VGroup(a_top, bypass_node, a_bot).arrange(DOWN, buff=0.26)
 
         # LEFT (Secondary): Empty 3D Zero-Filled Tax Meter (0% collected)
         tax_gauge = radial_gauge_3d(
             0.0,
             outer_radius=1.18,
-            inner_radius=0.84,
+            inner_radius=0.98,
+            depth=0.22,
             center_label="0%",
             subtitle="خارج التحصيل",
             color=CORAL,
+            value_weight="NORMAL",
             tilt_deg=(16, 0),
         )
         for _m in tax_gauge.get_family():
@@ -1262,7 +1288,7 @@ class S28SalesNotProfit(ShotScene):
             size=46,
             alignment="RIGHT",
         )
-        gross_bar = Prism(dimensions=[col_w - 0.15, 0.34, 0.20], fill_color=gold_c, fill_opacity=0.92, stroke_width=0)
+        gross_bar = Prism(dimensions=[col_w - 0.15, 0.20, 0.14], fill_color=gold_c, fill_opacity=0.92, stroke_width=0)
         gross_bar.set_shade_in_3d(False)
         r_head = _ch04_scaled_lbl(
             "حجم المبيعات 100%",
@@ -1281,7 +1307,7 @@ class S28SalesNotProfit(ShotScene):
             weight="NORMAL",
         )
         r_stack = rtl_stack(sales_hero, gross_bar, r_head, r_b1, buff=0.32, aligned_edge=RIGHT)
-        r_col = rtl_row(_accent_rail(float(r_stack.height), gold_c, width=0.09), r_stack, buff=0.22, aligned_edge=UP)
+        r_col = rtl_row(_accent_rail(float(r_stack.height), gold_c, width=0.07), r_stack, buff=0.22, aligned_edge=UP)
 
         # CENTER: Clean directional funnel arrow with continuous live flow packets
         funnel_arr = Arrow(
@@ -1289,13 +1315,13 @@ class S28SalesNotProfit(ShotScene):
             LEFT * 0.86,
             buff=0.04,
             color=teal_c,
-            stroke_width=4.4,
-            max_tip_length_to_length_ratio=0.30,
+            stroke_width=3.0,
+            max_tip_length_to_length_ratio=0.26,
         )
 
         # LEFT (Secondary): Boxless 20% Net Profit Slice + 15% Corporate Tax Column
         tax_hero = rtl_row(
-            pct_value(CORPORATE_TAX_RATE_PERCENT, size=48, color=C.TEAL_LIGHT),
+            _ch04_pct_num(str(CORPORATE_TAX_RATE_PERCENT), size=46, color=C.TEAL_LIGHT, weight="NORMAL"),
             _ch04_scaled_lbl(
                 "ضريبة أرباح",
                 max_width=2.85,
@@ -1307,15 +1333,15 @@ class S28SalesNotProfit(ShotScene):
             buff=0.20,
         )
         slice_track = RoundedRectangle(
-            corner_radius=0.09,
+            corner_radius=0.06,
             width=col_w - 0.15,
-            height=0.34,
+            height=0.20,
             fill_color="#1A2636",
             fill_opacity=0.90,
             stroke_color=teal_c,
-            stroke_width=1.6,
+            stroke_width=1.3,
         )
-        slice_fill = Prism(dimensions=[(col_w - 0.15) * 0.20, 0.30, 0.20], fill_color=teal_c, fill_opacity=0.96, stroke_width=0)
+        slice_fill = Prism(dimensions=[(col_w - 0.15) * 0.20, 0.18, 0.14], fill_color=teal_c, fill_opacity=0.96, stroke_width=0)
         slice_fill.set_shade_in_3d(False)
         slice_fill.align_to(slice_track, RIGHT).match_y(slice_track)
         slice_bar = VGroup(slice_track, slice_fill)
@@ -1337,7 +1363,7 @@ class S28SalesNotProfit(ShotScene):
             weight="NORMAL",
         )
         l_stack = rtl_stack(tax_hero, slice_bar, l_head, l_b1, buff=0.32, aligned_edge=RIGHT)
-        l_col = rtl_row(_accent_rail(float(l_stack.height), teal_c, width=0.09), l_stack, buff=0.22, aligned_edge=UP)
+        l_col = rtl_row(_accent_rail(float(l_stack.height), teal_c, width=0.07), l_stack, buff=0.22, aligned_edge=UP)
 
         row = rtl_row(r_col, funnel_arr, l_col, buff=0.34, aligned_edge=UP)
         _rel_offset(funnel_arr, UP * (float(gross_bar.get_center()[1]) - float(funnel_arr.get_center()[1])))
@@ -1405,9 +1431,12 @@ class S29TheMath(ShotScene):
             ],
             max_value=float(IMPOSSIBLE_TAX_CEILING_MILLIONS),
             width=11.20,
-            bar_height=0.26,
-            row_buff=0.16,
+            bar_height=0.14,
+            depth=0.12,
+            row_buff=0.22,
             label_size=38,
+            value_size=44,
+            value_weight="NORMAL",
         )
         for _row in bars.rows:
             if getattr(_row, "value_mob", None) is not None:
@@ -1419,6 +1448,7 @@ class S29TheMath(ShotScene):
             max_width=10.4,
             height=0.82,
         )
+        formula_pill[0].set_stroke(width=1.6)
         body = rtl_stack(bars, formula_pill, buff=0.20, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.16)
         def _s29_motion(scene):
@@ -1478,11 +1508,13 @@ class S29bImpossible840(ShotScene):
         gauge = radial_gauge_3d(
             pct_of_b / 100.0,
             outer_radius=1.42,
-            inner_radius=1.00,
+            inner_radius=1.18,
+            depth=0.22,
             center_label=f"{pct_of_b}%",
             subtitle="من المليار",
-            label_size=56,
+            label_size=54,
             subtitle_size=38,
+            value_weight="NORMAL",
             color=GOLD,
             tilt_deg=(16, 0),
         )
@@ -1495,8 +1527,11 @@ class S29bImpossible840(ShotScene):
             value_text=f"{IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون دولار",
             color=GOLD,
             width=6.95,
-            height=0.34,
+            height=0.15,
+            depth=0.12,
             label_size=38,
+            value_size=44,
+            value_weight="NORMAL",
         )
         if getattr(pbar, "value_mob", None) is not None:
             pbar.value_mob.set_color(C.CREAM)

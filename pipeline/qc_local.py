@@ -6177,7 +6177,15 @@ def _git_dirty_rel_paths(target_dirs, repo_root, *, timeout=10.0) -> set[str]:
 
 
 _NON_RENDER_COMPONENT_FILES = frozenset({"__init__.py", "sync.py", "cues.py"})
-_ADVISORY_COMPONENT_FILES = frozenset({"arabic.py", "layout.py", "plates.py", "realmedia.py"})
+_ADVISORY_COMPONENT_FILES = frozenset({
+    "arabic.py",
+    "badges.py",
+    "charts.py",
+    "layout.py",
+    "plates.py",
+    "realmedia.py",
+    "three_d.py",
+})
 
 
 def _freshness_index_chapter_tree(tree: ast.AST) -> dict:

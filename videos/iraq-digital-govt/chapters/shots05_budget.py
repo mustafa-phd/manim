@@ -65,7 +65,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_numeric_expr
-from components.badges import bignum
+from components.badges import bignum, fit_arabic_text
 from components.layout import (
     accent_rail as _accent_rail,
     attach_flow_packets as _attach_flow_packets,
@@ -288,14 +288,15 @@ class S32OilShare(ShotScene):
         oil_gauge = radial_gauge_3d(
             OIL_REVENUE_SHARE_PERCENT / 100.0,
             outer_radius=1.78,
-            inner_radius=1.24,
-            depth=0.36,
+            inner_radius=1.48,
+            depth=0.22,
             color=GOLD,
             track_color=TEAL,
             center_label=f"{OIL_REVENUE_SHARE_PERCENT}%",
             subtitle="حصة النفط 2025",
-            label_size=64,
+            label_size=62,
             subtitle_size=38,
+            value_weight="NORMAL",
             tilt_deg=(18.0, 0.0),
         )
         orbit_ring = _orbital_telemetry_ring(radius=1.84, color=GOLD, accent=TEAL).next_to(oil_gauge.get_center() + UP * 0.44, ORIGIN, buff=0)
@@ -313,11 +314,11 @@ class S32OilShare(ShotScene):
         )
 
         def _flow_metric(num_txt: str, lbl_txt: str, frac: float, col: str) -> tuple[VGroup, Line]:
-            num_m = bignum(num_txt, size=54, color=col)
-            lbl_m = ar_title(lbl_txt, size=38, color=CREAM, max_width=4.95, alignment="RIGHT", max_lines=1, strict_single_line=True)
+            num_m = bignum(num_txt, size=50, color=col, weight="NORMAL")
+            lbl_m = fit_arabic_text(lbl_txt, max_width=4.95, size=38, color=CREAM, max_lines=1, strict_single_line=True, weight="Regular")
             top = rtl_row(num_m, lbl_m, buff=0.22)
-            track = RoundedRectangle(corner_radius=0.07, width=5.6, height=0.20, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
-            fill = RoundedRectangle(corner_radius=0.07, width=max(0.45, 5.6 * frac), height=0.20, fill_color=col, fill_opacity=0.95, stroke_width=0)
+            track = RoundedRectangle(corner_radius=0.05, width=5.6, height=0.14, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
+            fill = RoundedRectangle(corner_radius=0.05, width=max(0.45, 5.6 * frac), height=0.14, fill_color=col, fill_opacity=0.95, stroke_width=0)
             fill.align_to(track, RIGHT)
             flow_ln = Line(fill.get_right() + LEFT * 0.05, fill.get_left() + RIGHT * 0.05, stroke_opacity=0)
             pkts = _attach_flow_packets(self, flow_ln, color=CREAM, count=2, radius=0.045, speed=0.65)
@@ -450,9 +451,11 @@ class S33NonOilTotal(ShotScene):
             ],
             max_value=100.0,
             width=11.10,
-            bar_height=0.26,
+            bar_height=0.14,
+            depth=0.12,
             row_buff=0.30,
             label_size=28,
+            value_weight="NORMAL",
             is_percent=True,
         )
         for _row in shares_chart.rows:
@@ -515,9 +518,9 @@ class S33bHalfOilDay(ShotScene):
         )
 
         # Concrete Visual Object on RIGHT: 24-Hour Oil Export Clock Dial
-        dial_bg = Circle(radius=1.08, fill_color=_SURFACE_DARK, fill_opacity=0.92, stroke_color=GOLD, stroke_width=2.8)
-        half_arc = Arc(radius=0.88, start_angle=math.pi / 2.0, angle=-math.pi, stroke_color=TEAL, stroke_width=7.5, stroke_opacity=0.88)
-        tax_arc = Arc(radius=0.88, start_angle=math.pi / 2.0, angle=-math.pi * (84.0 / 114.0), stroke_color=SKY, stroke_width=7.5, stroke_opacity=0.95)
+        dial_bg = Circle(radius=1.08, fill_color=_SURFACE_DARK, fill_opacity=0.92, stroke_color=GOLD, stroke_width=2.0)
+        half_arc = Arc(radius=0.88, start_angle=math.pi / 2.0, angle=-math.pi, stroke_color=TEAL, stroke_width=4.8, stroke_opacity=0.88)
+        tax_arc = Arc(radius=0.88, start_angle=math.pi / 2.0, angle=-math.pi * (84.0 / 114.0), stroke_color=SKY, stroke_width=4.8, stroke_opacity=0.95)
         ticks = VGroup()
         for h in range(12):
             ang = math.pi / 2.0 - h * (2.0 * math.pi / 12.0)
@@ -553,9 +556,11 @@ class S33bHalfOilDay(ShotScene):
             ],
             max_value=228.0,
             width=8.25,
-            bar_height=0.20,
-            row_buff=0.26,
+            bar_height=0.14,
+            depth=0.12,
+            row_buff=0.28,
             label_size=38,
+            value_weight="NORMAL",
         )
         for _row in chart.rows:
             if getattr(_row, "value_mob", None) is not None:
@@ -777,9 +782,11 @@ class S35FarFromSecond(ShotScene):
             ],
             max_value=float(customs_m),
             width=11.10,
-            bar_height=0.18,
-            row_buff=0.12,
+            bar_height=0.14,
+            depth=0.12,
+            row_buff=0.16,
             label_size=34,
+            value_weight="NORMAL",
         )
 
         # Concrete Visual Object: Boxless Animated Fiscal Gap Caliper measuring the 21x chasm
