@@ -2811,9 +2811,14 @@ def test_channel_branding_hero_title_font_weight_guard(tmp_path: Path, monkeypat
     assert any("Hero title weight regression" in v for v in thin_res["violations"])
 
     # 2b. Negative-injection test: Regular-weight #editorialPillarsText Alif path (stem/height=0.1435) fails QC
+    def _thin_alif_repl(m: re.Match[str]) -> str:
+        y0, x1, y1 = float(m.group(2)), float(m.group(3)), float(m.group(4))
+        thin_x0 = round(x1 - abs(y1 - y0) * 0.1435, 2)
+        return f"{m.group(1)}M{thin_x0:.2f} {y0:.2f}H{x1:.2f}V{y1:.2f}H{thin_x0:.2f}Z{m.group(5)}"
+
     thin_pillars_text, p_count = re.subn(
-        r'(<path\s+d=")M1079\.\d{2} 499\.54H1086\.00V531\.46H1079\.\d{2}Z(")',
-        r"\g<1>M1081.42 499.54H1086.00V531.46H1081.42Z\2",
+        r'(<path\s+d=")M1079\.\d{2} (\d+\.\d{2})H(1086\.00)V(\d+\.\d{2})H1079\.\d{2}Z(")',
+        _thin_alif_repl,
         fb_src,
         count=1,
     )
@@ -2932,6 +2937,83 @@ def test_channel_branding_hero_title_font_weight_guard(tmp_path: Path, monkeypat
         assert calls.get("hb_variations") == {"wght": 900.0}
         assert calls.get("instancer_limits") == {"wght": 900.0}
     arabic_mod.resolve_kufi_font_path.cache_clear()
+
+
+def test_channel_branding_banner_pillar_baseline_and_dot_alignment(tmp_path: Path):
+    """Verify channel-aligned banner pillars share one baseline and centered .pillarDot circles, and drift fails QC."""
+    import importlib.util
+    import re
+    from pipeline import brand_assets
+
+    # 1. Verify channel-aligned pillar labels (no legacy off-topic or forbidden non-tech terms)
+    assert len(brand_assets.BRAND_PILLARS_AR) == 3
+    for old_off_topic in ("الذكاء الاصطناعي", "البرمجة", "الأمن السيبراني"):
+        assert old_off_topic not in brand_assets.BRAND_PILLARS_AR
+    for forbidden in brand_assets.BRAND_FORBIDDEN_BANNER_TOPICS_AR:
+        assert forbidden not in brand_assets.BRAND_PILLARS_LABEL_AR
+
+    # 2. Positive checks on canonical YouTube and Facebook banner SVGs
+    for plat, fname in (("youtube", "banner_youtube.svg"), ("facebook", "banner_facebook.svg")):
+        res = brand_assets.brand_audit_banner_safe_zones(REPO_ROOT / "assets" / "brand" / fname, plat)
+        assert res["ok"] is True, (plat, res["violations"])
+        align = res["pillars_alignment"]
+        assert len(align["pillar_baselines"]) == 3
+        assert align["baseline_drift_px"] is not None
+        assert align["baseline_drift_px"] <= brand_assets.BANNER_PILLARS_MAX_BASELINE_DRIFT_PX, (plat, align)
+        assert align["max_dot_offset_px"] is not None
+        assert align["max_dot_offset_px"] <= brand_assets.BANNER_PILLARS_MAX_DOT_OFFSET_PX, (plat, align)
+
+    fb_src = (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
+
+    # 3. Negative-injection test: shift all Alif paths in the last pillar down by +3.5px -> baseline drift fails QC
+    parts = fb_src.split('class="pillarDot"')
+    assert len(parts) == 3
+
+    def _shift_alif_down(m: re.Match[str]) -> str:
+        x0, y0, x1, y1, x2 = (float(m.group(i)) for i in range(2, 7))
+        return f"{m.group(1)}M{x0:.2f} {y0 + 3.5:.2f}H{x1:.2f}V{y1 + 3.5:.2f}H{x2:.2f}Z{m.group(7)}"
+
+    alif_pat = r'(<path\s+d=")M(\d+\.\d{2}) (\d+\.\d{2})H(\d+\.\d{2})V(\d+\.\d{2})H(\d+\.\d{2})Z(")'
+    drifted_last, d_count = re.subn(alif_pat, _shift_alif_down, parts[2])
+    assert d_count >= 1
+    drifted_fb = tmp_path / "banner_facebook_drifted.svg"
+    drifted_fb.write_text('class="pillarDot"'.join([parts[0], parts[1], drifted_last]), encoding="utf-8")
+    drifted_res = brand_assets.brand_audit_banner_safe_zones(drifted_fb, "facebook")
+    assert drifted_res["ok"] is False
+    assert drifted_res["pillars_alignment"]["baseline_drift_px"] >= 3.0
+    assert any("Pillar baseline drift" in v for v in drifted_res["violations"])
+
+    # 4. Negative-injection test: shift .pillarDot circles downward by +6.5px -> dot misalignment fails QC
+    low_dot_svg, dot_count = re.subn(
+        r'(<circle\s+class="pillarDot"\s+cx="[^"]+"\s+cy=")([^"]+)(")',
+        lambda m: f"{m.group(1)}{float(m.group(2)) + 6.5:.2f}{m.group(3)}",
+        fb_src,
+    )
+    assert dot_count == 2
+    low_dot_fb = tmp_path / "banner_facebook_low_dot.svg"
+    low_dot_fb.write_text(low_dot_svg, encoding="utf-8")
+    low_dot_res = brand_assets.brand_audit_banner_safe_zones(low_dot_fb, "facebook")
+    assert low_dot_res["ok"] is False
+    assert low_dot_res["pillars_alignment"]["max_dot_offset_px"] >= 6.0
+    assert any("Pillar dot misalignment" in v for v in low_dot_res["violations"])
+
+    # 5. Negative-injection test: missing vertical Alif in a pillar group fails loudly instead of silently skipping
+    no_alif_last, rm_count = re.subn(alif_pat, "", parts[2])
+    assert rm_count >= 1
+    no_alif_fb = tmp_path / "banner_facebook_no_alif.svg"
+    no_alif_fb.write_text('class="pillarDot"'.join([parts[0], parts[1], no_alif_last]), encoding="utf-8")
+    no_alif_res = brand_assets.brand_audit_banner_safe_zones(no_alif_fb, "facebook")
+    assert no_alif_res["ok"] is False
+    assert any("Pillar baseline audit failed" in v for v in no_alif_res["violations"])
+
+    # 6. Direct baseline_y unit check on brand_shape_arabic_to_svg_paths (when shaping deps are installed)
+    if importlib.util.find_spec("uharfbuzz") and importlib.util.find_spec("fontTools"):
+        p_a, _ = brand_assets.brand_shape_arabic_to_svg_paths("الدفع الإلكتروني", font_weight="Bold", font_size=42.0, baseline_y=500.0)
+        p_b, _ = brand_assets.brand_shape_arabic_to_svg_paths("المنصات", font_weight="Bold", font_size=42.0, baseline_y=500.0)
+        y_bots_a = [r[3] for d in p_a if (r := brand_assets._brand_parse_alif_rect(d)) is not None]
+        y_bots_b = [r[3] for d in p_b if (r := brand_assets._brand_parse_alif_rect(d)) is not None]
+        assert y_bots_a and y_bots_b
+        assert abs(y_bots_a[0] - y_bots_b[0]) <= 0.05
 
 
 def test_final_sweep_smartphone_decimal_bignum_width_and_hierarchy_ast_guards(tmp_path):

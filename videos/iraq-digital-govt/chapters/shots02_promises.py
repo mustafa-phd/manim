@@ -248,6 +248,17 @@ class S09IraqPass(ShotScene):
             show_chip=False,
             show_bars=False,
             show_app_grid=True,
+            app_icons=(
+                ("grid-fill", C.TEAL),
+                ("passport-fill", C.SKY_LIGHT),
+                ("wallet2", C.GOLD),
+                ("heart-pulse-fill", C.CORAL),
+                ("person-vcard-fill", C.TEAL_LIGHT),
+                ("file-earmark-text-fill", C.GOLD_LIGHT),
+                ("building-fill", C.SKY_LIGHT),
+                ("qr-code-scan", C.TEAL),
+                ("gear-fill", C.CREAM),
+            ),
             show_dock=True,
             show_status_chrome=True,
         )
@@ -277,8 +288,9 @@ class S09IraqPass(ShotScene):
         )
         def _s09_motion(scene):
             attach_fg_float(scene, phone, amp=0.04, freq=1.4)
+            attach_fg_pulse(scene, phone.bio_ring, base_opacity=0.90, amp=0.10, freq=2.0, scale_amp=0.05)
             scene.play(
-                Indicate(phone.bio_ring, scale_factor=1.10, color=ui_color(GOLD, C.BG)),
+                Indicate(phone.bio_ring, scale_factor=1.12, color=ui_color(GOLD, C.BG)),
                 run_time=1.3,
                 rate_func=EASE.expressive,
             )
