@@ -415,22 +415,50 @@ def test_escape_ffmpeg_filter_path_and_8k60_checklist_parity(tmp_path: Path):
 
 
 def test_workflows_and_headless_pytest_collection():
-    ci_yml = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    assert "ruff check" in ci_yml and "pytest" in ci_yml and "--audit-clips" in ci_yml
-    assert "workflow_dispatch:" in ci_yml and "plan/" in ci_yml
-    assert "actions/cache@" in ci_yml and "actions/checkout@v4" not in ci_yml and "actions/setup-python@v5" not in ci_yml
-    # Verify Node 24-compatible pinned action releases (off deprecated Node 20 pins)
-    assert "# v4.2.2" not in ci_yml and "# v5.6.0" not in ci_yml and "# v4.2.3" not in ci_yml
-    assert "# v6." in ci_yml and "# v5." in ci_yml
-    import re as _re
-    for uses_ref in _re.findall(r"uses:\s*([^\s#]+)", ci_yml):
-        assert _re.search(r"@[0-9a-f]{40}$", uses_ref), f"Unpinned GitHub Action in ci.yml: {uses_ref}"
+    assert not (REPO_ROOT / ".github" / "workflows" / "ci.yml").exists(), "ci.yml must be removed"
 
     im_yml = (REPO_ROOT / ".github" / "workflows" / "instant-merge.yml").read_text(encoding="utf-8")
-    assert "concurrency:" in im_yml
-    assert "checks: read" in im_yml and "actions: write" in im_yml
-    assert "wait_for_ci_checks" in im_yml and "gh workflow run ci.yml" in im_yml
-    assert 'try_merge "--admin"' not in im_yml
+    assert "concurrency:" in im_yml and "cancel-in-progress: false" in im_yml
+    assert "-pr-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}" in im_yml
+    assert "branches: [main]" in im_yml and "github.event.pull_request.base.ref == 'main'" in im_yml
+    assert "contents: write" in im_yml and "pull-requests: write" in im_yml and "actions: write" in im_yml
+    assert "checks: read" not in im_yml
+    for forbidden in (
+        "ci.yml",
+        "wait_for_ci_checks",
+        "warm_main_ci_cache",
+        "dispatch_ci_after_behind_update",
+        "workflow_run",
+        "check-runs",
+        'try_merge "--admin"',
+    ):
+        assert forbidden not in im_yml, f"Forbidden CI/legacy reference in instant-merge.yml: {forbidden}"
+    for required in (
+        "update-branch",
+        '"BEHIND"',
+        "--squash",
+        "--merge",
+        "--rebase",
+        "--delete-branch",
+        "cleanup_pr_caches",
+        '"MERGED"',
+        '"CLOSED"',
+        "is_draft",
+        '"CONFLICTING"',
+    ):
+        assert required in im_yml, f"Missing instant-merge capability in instant-merge.yml: {required}"
+
+    # Verify embedded bash script syntax with `bash -n`
+    run_script = im_yml.split("run: |\n", 1)[1]
+    script_lines = [line[10:] if line.startswith("          ") else line for line in run_script.splitlines()]
+    bash_check = subprocess.run(
+        ["bash", "-n"],
+        input="\n".join(script_lines) + "\n",
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert bash_check.returncode == 0, bash_check.stderr
 
     code = (
         "import sys, pytest\n"
@@ -1126,9 +1154,10 @@ def test_wave33a_pipeline_security_audio_qc_and_sources(tmp_path):
     from pipeline import audio_master, build_video, captions, common, episode, media_selector
     from plan import sources_tool
 
-    # 1. CI warmup passes explicit --repo "${{ github.repository }}"
+    # 1. Pure instant-merge workflow: no ci.yml file and no gh workflow run dispatches
+    assert not (REPO_ROOT / ".github" / "workflows" / "ci.yml").exists()
     wf_text = (REPO_ROOT / ".github" / "workflows" / "instant-merge.yml").read_text(encoding="utf-8")
-    assert 'gh workflow run ci.yml --repo "${{ github.repository }}" --ref "$target_ref"' in wf_text
+    assert "ci.yml" not in wf_text and "gh workflow run" not in wf_text
 
     # 2. FFmpeg protocol whitelist + Chromium localhost/loopback isolation + atomic logo cache write
     for bad_uri in ("http://127.0.0.1/x.mp4", "https://example.com/a.wav", "concat:/etc/passwd", "pipe:0"):
@@ -1310,14 +1339,12 @@ def test_wave34a_headless_qc_security_portraits_freshness_and_ci(tmp_path: Path,
         package_delivery._safe_ffprobe_path("http://127.0.0.1/evil.mp4")
     assert any(a.startswith("--host-resolver-rules=MAP * ~NOTFOUND") for a in common.CHROMIUM_SVG_ISOLATION_ARGS)
 
-    # 7. CI workflows: no redundant pip cache in ci.yml; instant-merge scoped to main without premature warmup
-    ci_yml = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    assert "cache: pip" not in ci_yml
+    # 7. Workflows: ci.yml removed; instant-merge scoped to main with no CI waiting or warmup
+    assert not (REPO_ROOT / ".github" / "workflows" / "ci.yml").exists()
     im_yml = (REPO_ROOT / ".github" / "workflows" / "instant-merge.yml").read_text(encoding="utf-8")
     assert "branches: [main]" in im_yml
     assert "github.event.pull_request.base.ref == 'main'" in im_yml
-    auto_block = im_yml.split('if try_merge "--auto"; then', 1)[1].split("fi", 1)[0]
-    assert "warm_main_ci_cache" not in auto_block
+    assert "warm_main_ci_cache" not in im_yml and "wait_for_ci_checks" not in im_yml
 
 
 def test_wave34g2_perceptual_qc_vmaf_ssimulacra2_apca_safe_zones_and_sc147(tmp_path, monkeypatch):
@@ -2822,13 +2849,11 @@ def test_channel_branding_full_qc_gate_and_wiring():
     for fname in ("logo_avatar_1080.png", "banner_youtube.png", "banner_facebook.png", "logo_nobg.png"):
         assert masters["files"][fname]["icc_bytes"] > 0
 
-    # 6. CLI wiring in Makefile, pyproject.toml, and .github/workflows/ci.yml
+    # 6. CLI wiring in Makefile and pyproject.toml
     makefile_src = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
     assert "brand-assets:" in makefile_src and "qc-brand:" in makefile_src
     pyproject_src = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert 'manim-brand = "pipeline.brand_assets:main"' in pyproject_src
-    ci_src = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    assert "pipeline/brand_assets.py --qc" in ci_src
 
 
 def test_channel_branding_negative_injections_and_headless_safety(tmp_path: Path):
