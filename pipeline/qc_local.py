@@ -4719,6 +4719,10 @@ def _git_dirty_rel_paths(target_dirs, repo_root, *, timeout=10.0) -> set[str]:
     return dirty
 
 
+_NON_RENDER_COMPONENT_FILES = frozenset({"__init__.py", "sync.py", "cues.py"})
+_ADVISORY_COMPONENT_FILES = frozenset({"arabic.py", "layout.py", "plates.py", "realmedia.py"})
+
+
 def check_clip_freshness(
     episode_dir=None,
     *,
@@ -4727,7 +4731,15 @@ def check_clip_freshness(
     mtime_slack_s=60.0,
 ):
     """Per-clip / per-chapter freshness gate comparing EACH rendered clip PNG individually
-    against its owning `chapters/shotsXX_*.py` module and shared `components/*.py` files.
+    against its owning `chapters/shotsXX_*.py` module and truly global visual/rendering
+    `components/*.py` files.
+
+    Non-rendering/linter/sync modules (`sync.py`, `cues.py`, `__init__.py`) are excluded so
+    linter-only edits never force 140-clip bulk rebuilds. Targeted helper/infrastructure
+    modules (`arabic.py`, `layout.py`, `plates.py`, `realmedia.py`) emit an advisory warning
+    rather than hard-failing every untouched clip, while per-chapter freshness (`shotsXX_*.py`)
+    and global visual component modules (`shot_helpers.py`, `tokens.py`, `badges.py`, `cards.py`,
+    `charts.py`, `icons.py`, `three_d.py`) remain strict hard gates.
 
     Uses per-file git commit timestamps (`git log`) when available, overriding with working-tree
     `mtime` for locally modified/untracked files and falling back to filesystem `mtime` when
@@ -4784,7 +4796,15 @@ def check_clip_freshness(
             m = _CHAPTER_FILE_NUM_RE.match(cf.name)
             if m:
                 chapter_map[m.group(1).zfill(2)] = cf
-    comp_files = sorted(comp_dir.glob("*.py")) if comp_dir.is_dir() else []
+    all_comp_files = sorted(comp_dir.glob("*.py")) if comp_dir.is_dir() else []
+    strict_comp_files = [
+        cf for cf in all_comp_files
+        if cf.name not in _NON_RENDER_COMPONENT_FILES and cf.name not in _ADVISORY_COMPONENT_FILES
+    ]
+    advisory_comp_files = [
+        cf for cf in all_comp_files
+        if cf.name in _ADVISORY_COMPONENT_FILES
+    ]
 
     git_ts_map = _git_batch_commit_timestamps([clips_dir, chapters_dir, comp_dir], root)
     use_git = git_ts_map is not None and any(_rel_posix(p) in git_ts_map for p in pngs)
@@ -4805,10 +4825,16 @@ def check_clip_freshness(
             return None, False
 
     newest_comp: tuple[str, float, bool] | None = None
-    for cf in comp_files:
+    for cf in strict_comp_files:
         cts, c_from_git = _effective_ts(cf)
         if cts is not None and (newest_comp is None or cts > newest_comp[1]):
             newest_comp = (_rel_posix(cf), cts, c_from_git)
+
+    advisory_comp_ts: list[tuple[str, float, bool]] = []
+    for cf in advisory_comp_files:
+        cts, c_from_git = _effective_ts(cf)
+        if cts is not None:
+            advisory_comp_ts.append((_rel_posix(cf), cts, c_from_git))
 
     chapter_ts_cache: dict[str, tuple[str, float, bool]] = {}
     for ch_key, cf in chapter_map.items():
@@ -4827,6 +4853,7 @@ def check_clip_freshness(
     stale_clips: list[str] = []
     stale_shot_names: list[str] = []
     seen_shots: set[str] = set()
+    advisory_newer_counts: dict[str, tuple[int, str]] = {}
 
     for png in pngs:
         clip_ts, _clip_from_git = _effective_ts(png)
@@ -4852,6 +4879,12 @@ def check_clip_freshness(
                 kind = "git commit" if comp_git else "mtime"
                 reasons.append(f"{comp_rel} {kind} is newer than {png.name} by {int(delta)}s")
 
+        for adv_rel, adv_ts, adv_git in advisory_comp_ts:
+            if (adv_ts - clip_ts) > slack:
+                kind = "git commit" if adv_git else "mtime"
+                prev_cnt, _ = advisory_newer_counts.get(adv_rel, (0, kind))
+                advisory_newer_counts[adv_rel] = (prev_cnt + 1, kind)
+
         if reasons:
             stale_clips.append(png.name)
             if shot_name not in seen_shots:
@@ -4860,6 +4893,12 @@ def check_clip_freshness(
             stale_msgs.append(
                 f"{png.name} ({shot_name}): {'; '.join(reasons)} (re-render with --shots {shot_name})"
             )
+
+    advisory_warnings = [
+        f"advisory: {adv_rel} {kind} is newer than {cnt} clip(s) "
+        "(re-render only affected shots with --shots <changed_only> if visual output changed)"
+        for adv_rel, (cnt, kind) in sorted(advisory_newer_counts.items())
+    ]
 
     rerender_cmd = (
         f"python3 pipeline/build_video.py --export-clips --shots {','.join(stale_shot_names)}"
@@ -4878,7 +4917,7 @@ def check_clip_freshness(
             "stale_shot_names": stale_shot_names,
             "stale_files": stale_msgs,
             "rerender_cmd": rerender_cmd,
-            "warnings": [],
+            "warnings": advisory_warnings,
             "violations": stale_msgs,
         }
     return {
@@ -4891,7 +4930,7 @@ def check_clip_freshness(
         "stale_shot_names": stale_shot_names,
         "stale_files": stale_msgs,
         "rerender_cmd": rerender_cmd,
-        "warnings": stale_msgs,
+        "warnings": [*stale_msgs, *advisory_warnings],
         "violations": [],
     }
 
