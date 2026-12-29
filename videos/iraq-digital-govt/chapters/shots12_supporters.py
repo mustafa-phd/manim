@@ -867,7 +867,7 @@ class S97SignatureLaw2012(ShotScene):
             strict_single_line=True,
         )
         dial_col = Group(elapsed_dial, dial_unit).arrange(DOWN, buff=0.14)
-        right_visual = rtl_row(ledger, dial_col, buff=0.34, aligned_edge=DOWN)
+        right_visual = rtl_row(ledger, dial_col, buff=0.56, aligned_edge=DOWN)
 
         divider = _v_divider(height=2.6, color=GOLD, opacity=0.48)
 

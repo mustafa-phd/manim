@@ -72,7 +72,6 @@ from components.layout import (
     editorial_line as _editorial_line,
     h_divider as _h_divider,
     icon_text_inline as _icon_text_inline,
-    iraq_pass_phone as _build_iraq_pass_phone,
     mark_lint_ignore as _mark_lint_ignore,
     mini_meter as _mini_meter,
     play_live_beats as _play_live_beats,
@@ -1074,7 +1073,7 @@ class S118TransparentAccount(ShotScene):
 
 
 class S119RealTransaction(ShotScene):
-    """Realistic smartphone UI on 3D plinth (RIGHT) + live 3-step citizen transaction flow with generous divider padding."""
+    """Realistic tall ~9:19.5 smartphone UI on 3D plinth (RIGHT) + live 3-step citizen transaction flow."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -1089,17 +1088,125 @@ class S119RealTransaction(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("اختبار واحد يكفي", accent=TEAL, title_size=62)
 
-        phone = _build_iraq_pass_phone(
-            width=3.24,
-            height=3.85,
-            accent=C.TEAL_LIGHT,
-            status_color=TEAL,
-            title_text="عراق باس",
-            show_qr=True,
+        # Realistic tall ~9:19.5 smartphone mockup (h/w = 4.16 / 2.08 = 2.00)
+        phone_w, phone_h = 2.08, 4.16
+        bezel = _mark_lint_ignore(
+            RoundedRectangle(
+                corner_radius=0.28,
+                width=phone_w,
+                height=phone_h,
+                fill_color=C.SURFACE_DEEP,
+                fill_opacity=0.98,
+                stroke_color=C.TEAL_LIGHT,
+                stroke_width=3.2,
+            )
         )
-        phone_plinth = _plinth_3d(3.05, TEAL)
+        screen = _mark_lint_ignore(
+            RoundedRectangle(
+                corner_radius=0.20,
+                width=phone_w - 0.20,
+                height=phone_h - 0.22,
+                fill_color=C.BG_DEEP,
+                fill_opacity=0.98,
+                stroke_color=C.BORDER,
+                stroke_width=1.2,
+            )
+        )
+        notch = _mark_lint_ignore(
+            RoundedRectangle(
+                corner_radius=0.05,
+                width=phone_w * 0.32,
+                height=0.09,
+                fill_color=C.SURFACE_DEEP,
+                fill_opacity=1.0,
+                stroke_color=C.BORDER,
+                stroke_width=0.9,
+            )
+        )
+        notch.next_to(screen.get_top() + DOWN * 0.06, DOWN, buff=0)
+
+        chip = RoundedRectangle(
+            corner_radius=0.05,
+            width=0.38,
+            height=0.26,
+            fill_color=GOLD,
+            fill_opacity=0.92,
+            stroke_color=CREAM,
+            stroke_width=1.2,
+        )
+        chip_grp = _mark_lint_ignore(
+            VGroup(
+                chip,
+                Line(LEFT * 0.14, RIGHT * 0.14, color=C.BG_DEEP, stroke_width=1.4),
+                Line(UP * 0.09, DOWN * 0.09, color=C.BG_DEEP, stroke_width=1.4),
+            )
+        )
+        verified = _direct_icon("patch-check-fill", TEAL, height=0.28, bg=C.BG_DEEP)
+        top_bar = rtl_row(chip_grp, verified, buff=0.44)
+        top_bar.next_to(notch, DOWN, buff=0.18)
+
+        outer_ring = _mark_lint_ignore(Circle(radius=0.48, color=C.TEAL_LIGHT, stroke_width=2.6, stroke_opacity=0.58))
+        scan_arc = _mark_lint_ignore(Arc(radius=0.48, start_angle=0.3, angle=2.2, color=GOLD, stroke_width=4.0))
+        bio_ic = _direct_icon("fingerprint", C.TEAL_LIGHT, height=0.54, bg=C.BG_DEEP)
+        bio_ring = Group(outer_ring, scan_arc, bio_ic)
+        bio_ring.next_to(top_bar, DOWN, buff=0.22)
+
+        ur_logo_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "ur_portal.png"
+        ur_logo_phone = ImageMobject(str(ur_logo_path))
+        ur_logo_phone.scale_to_fit_height(0.42)
+        ur_logo_phone.lint_ignore = True
+        ur_logo_phone.next_to(bio_ring, DOWN, buff=0.22).match_x(screen)
+
+        qr_cells = VGroup()
+        for row_vals in ((1, 1, 0, 1), (1, 0, 1, 0), (0, 1, 1, 1), (1, 0, 1, 1)):
+            for val in row_vals:
+                qr_cells.add(
+                    Rectangle(
+                        width=0.09,
+                        height=0.09,
+                        fill_color=CREAM if val else C.SURFACE_ELEVATED,
+                        fill_opacity=0.95 if val else 0.40,
+                        stroke_width=0,
+                    )
+                )
+        qr_cells.arrange_in_grid(rows=4, cols=4, buff=0.025)
+        qr_frame = RoundedRectangle(
+            corner_radius=0.05,
+            width=qr_cells.width + 0.12,
+            height=qr_cells.height + 0.12,
+            fill_color=C.SURFACE,
+            fill_opacity=0.90,
+            stroke_color=C.TEAL_LIGHT,
+            stroke_width=1.4,
+        )
+        qr_grp = _mark_lint_ignore(VGroup(qr_frame, qr_cells))
+        bars = _mark_lint_ignore(
+            VGroup(
+                _mini_meter(0.86, C.TEAL_LIGHT, width=0.92, height=0.09),
+                _mini_meter(0.62, GOLD, width=0.92, height=0.09),
+                _mini_meter(0.45, C.SKY_LIGHT, width=0.92, height=0.09),
+            ).arrange(DOWN, buff=0.11, aligned_edge=RIGHT)
+        )
+        bottom_ui = rtl_row(qr_grp, bars, buff=0.12)
+        bottom_ui.next_to(ur_logo_phone, DOWN, buff=0.24)
+
+        home_bar = _mark_lint_ignore(
+            RoundedRectangle(
+                corner_radius=0.03,
+                width=phone_w * 0.34,
+                height=0.055,
+                fill_color=C.BORDER,
+                fill_opacity=0.85,
+                stroke_width=0,
+            )
+        )
+        home_bar.next_to(screen.get_bottom() + UP * 0.12, UP, buff=0)
+
+        phone = Group(bezel, screen, notch, top_bar, bio_ring, ur_logo_phone, bottom_ui, home_bar)
+        phone.scan_arc = scan_arc
+        phone_plinth = _plinth_3d(2.02, TEAL)
         right_col = Group(phone, phone_plinth).arrange(DOWN, buff=0.12)
-        divider = _v_divider(height=3.8, color=TEAL, opacity=0.48)
+        divider = _v_divider(height=4.0, color=TEAL, opacity=0.48)
 
         def _step_row(num_str: str, text: str, col: str) -> Group:
             n = bignum(num_str, size=48, color=col, bg=C.BG)
