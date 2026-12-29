@@ -529,6 +529,14 @@ class S90OneRoofOneApp(ShotScene):
             height=4.20,
             accent=TEAL,
             status_color=TEAL,
+            title_text=None,
+            sub_text=None,
+            show_qr=False,
+            show_chip=False,
+            show_bars=False,
+            show_app_grid=True,
+            show_dock=True,
+            show_status_chrome=True,
         )
 
         # CENTER: 3 animated stream feed connectors into the phone
@@ -591,7 +599,7 @@ class S90OneRoofOneApp(ShotScene):
                 ),
                 (
                     [
-                        Indicate(phone.verified, scale_factor=1.18, color=GOLD),
+                        Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD),
                         Rotate(phone.scan_arc, angle=math.pi * 0.75),
                     ],
                     0.90,
@@ -623,7 +631,14 @@ class S91AppWithoutLaw(ShotScene):
             height=3.72,
             accent=C.TEAL_LIGHT,
             status_color=TEAL,
+            title_text=None,
+            sub_text=None,
             show_qr=False,
+            show_chip=False,
+            show_bars=False,
+            show_app_grid=True,
+            show_dock=True,
+            show_status_chrome=True,
         )
         r_ttl = fit_arabic_text(
             "تطبيق موعود",
