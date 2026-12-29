@@ -9,136 +9,63 @@
   aria-labelledby="logoTitle logoDesc"
 >
   <title id="logoTitle">شعار قناة الفرقدي العراقي (خلفية شفافة)</title>
-  <desc id="logoDesc">شعار الفرقدي العراقي بخلفية شفافة: زقورة بلاد الرافدين المنحوتة بمنظور أيزومتري ثلاثي الأبعاد يعلوها نجم الفرقد القطبي ويحيط بها مدار سماوي صاعد وقمر أخضر زمردي.</desc>
-  <defs>
-    <!-- Top Terrace Alabaster-Lavender Plane (First stop = C.TEXT_LAVENDER #E6DEFF) -->
-    <linearGradient id="zigTopPlane" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#F5F2FF" />
-      <stop offset="55%" stop-color="#E6DEFF" />
-      <stop offset="100%" stop-color="#C6B4FC" />
-    </linearGradient>
+  <desc id="logoDesc">شعار الفرقدي العراقي بخلفية شفافة: زقورة معمارية هندسية مسطحة ثنائية الأبعاد يعلوها نجم الفرقد القطبي ويحيط بها مدار سماوي صاعد وقمر أخضر زمردي.</desc>
 
-    <!-- Sunlit Left Architectural Wall (First stop = C.VIOLET #C6B4FC) -->
-    <linearGradient id="zigLeftWall" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#C6B4FC" />
-      <stop offset="52%" stop-color="#B79DFB" />
-      <stop offset="100%" stop-color="#A78BFA" />
-    </linearGradient>
-
-    <!-- Sculpted Right Shadowed Wall (Deep Royal Amethyst, high chiaroscuro depth) -->
-    <linearGradient id="zigRightWall" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#7C5CE6" />
-      <stop offset="55%" stop-color="#5B35C9" />
-      <stop offset="100%" stop-color="#43209E" />
-    </linearGradient>
-
-    <!-- Sanctuary Digital Light-Core Gradient (Sky Cyan -> Luminous Ice) -->
-    <linearGradient id="portalGlow" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#F5F2FF" />
-      <stop offset="45%" stop-color="#7DD3FC" />
-      <stop offset="100%" stop-color="#4ADE80" />
-    </linearGradient>
-
-    <!-- Ascending Orbital Trajectory Gradients (Endpoint-matched for seamless continuous loop) -->
-    <linearGradient id="orbitBackGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#38BDF8" />
-      <stop offset="50%" stop-color="#80C7EE" />
-      <stop offset="100%" stop-color="#7DD3FC" />
-    </linearGradient>
-
-    <linearGradient id="orbitFrontGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#38BDF8" />
-      <stop offset="50%" stop-color="#BAE6FD" />
-      <stop offset="100%" stop-color="#7DD3FC" />
-    </linearGradient>
-
-    <!-- Companion Farqad Emerald Orbital Core Gradient (First stop = C.GREEN #4ADE80) -->
-    <radialGradient id="satGrad" cx="34%" cy="30%" r="70%">
-      <stop offset="0%" stop-color="#4ADE80" />
-      <stop offset="52%" stop-color="#22C55E" />
-      <stop offset="100%" stop-color="#059669" />
-    </radialGradient>
-  </defs>
-
-  <!-- 2. ASCENDING ORBIT RING: BACK ARC (Passes BEHIND the Upper Ziggurat & Polar Star) -->
+  <!-- 2. ASCENDING 2D ORBIT RING: BACK ARC (Passes behind the upper Ziggurat) -->
   <g id="orbitBack">
     <path
-      d="M 161.71 684.84 A 408 130 -22 0 1 918.29 379.16"
+      d="M 163.56 716.09 A 406 130 -22 0 1 916.44 411.91"
       fill="none"
-      stroke="url(#orbitBackGrad)"
+      stroke="#7DD3FC"
       stroke-width="28"
       stroke-linecap="round"
     />
   </g>
 
-  <!-- 3. SCULPTURAL 3/4 ISOMETRIC MESOPOTAMIAN ZIGGURAT MONOLITH -->
+  <!-- 3. PURE 2D FLAT ARCHITECTURAL MESOPOTAMIAN ZIGGURAT SILHOUETTE -->
   <g id="zigguratTier1">
-    <polygon points="252.48,608.00 540.00,774.00 540.00,916.00 228.23,736.00" fill="url(#zigLeftWall)" />
-    <polygon points="540.00,774.00 827.52,608.00 851.77,736.00 540.00,916.00" fill="url(#zigRightWall)" />
-    <polygon points="540.00,442.00 827.52,608.00 540.00,774.00 252.48,608.00" fill="url(#zigTopPlane)" />
-    <polygon points="545.20,771.00 540.00,774.00 534.80,771.00 534.80,913.00 540.00,916.00 545.20,913.00" fill="#F5F2FF" opacity="0.72" />
-    <!-- Grand Mesopotamian Sanctuary Portal & Digital Core -->
-    <polygon points="352.26,699.69 434.40,747.11 427.76,851.20 340.47,800.80" fill="#12002B" />
-    <polygon points="375.58,730.19 408.17,749.01 401.26,835.90 366.97,816.10" fill="url(#portalGlow)" />
-    <!-- Sculpted Stone-Relief Buttresses -->
-    <polygon points="790.60,652.03 752.72,673.90 765.47,768.79 805.62,745.60" fill="#12002B" opacity="0.26" />
-    <polygon points="706.10,700.82 665.30,724.38 672.81,822.28 716.05,797.32" fill="#12002B" opacity="0.26" />
-    <polygon points="618.68,751.30 580.80,773.17 583.24,874.00 623.39,850.81" fill="#12002B" opacity="0.26" />
+    <path d="M 304.00 678.00 H 776.00 L 802.00 884.00 H 616.00 V 732.00 H 464.00 V 884.00 H 278.00 Z" fill="#B197FC" />
+    <!-- Luminous 2D Pointed Digital Obelisk Beacon inside the Grand Sanctuary Portal -->
+    <polygon points="540.00,756.00 566.00,788.00 566.00,884.00 514.00,884.00 514.00,788.00" fill="#7DD3FC" />
   </g>
 
   <g id="zigguratTier2">
-    <polygon points="339.08,488.00 540.00,604.00 540.00,736.00 318.30,608.00" fill="url(#zigLeftWall)" />
-    <polygon points="540.00,604.00 740.92,488.00 761.70,608.00 540.00,736.00" fill="url(#zigRightWall)" />
-    <polygon points="540.00,372.00 740.92,488.00 540.00,604.00 339.08,488.00" fill="url(#zigTopPlane)" />
-    <polygon points="545.20,601.00 540.00,604.00 534.80,601.00 534.80,733.00 540.00,736.00 545.20,733.00" fill="#F5F2FF" opacity="0.78" />
-    <polygon points="374.56,529.60 403.16,546.11 393.41,632.89 362.78,615.20" fill="#F5F2FF" opacity="0.18" />
-    <polygon points="472.60,586.21 501.19,602.72 498.43,693.52 467.80,675.83" fill="#F5F2FF" opacity="0.18" />
-    <polygon points="699.31,533.14 664.59,553.19 673.46,640.46 710.66,618.99" fill="#12002B" opacity="0.26" />
-    <polygon points="619.65,579.13 584.93,599.18 588.13,689.73 625.33,668.26" fill="#12002B" opacity="0.26" />
+    <polygon points="366.00,510.00 506.00,510.00 506.00,654.00 340.00,654.00" fill="#C6B4FC" />
+    <polygon points="574.00,510.00 714.00,510.00 740.00,654.00 574.00,654.00" fill="#C6B4FC" />
   </g>
 
   <g id="zigguratTier3">
-    <polygon points="422.22,380.00 540.00,448.00 540.00,566.00 404.90,488.00" fill="url(#zigLeftWall)" />
-    <polygon points="540.00,448.00 657.78,380.00 675.10,488.00 540.00,566.00" fill="url(#zigRightWall)" />
-    <polygon points="540.00,312.00 657.78,380.00 540.00,448.00 422.22,380.00" fill="url(#zigTopPlane)" />
-    <polygon points="545.20,445.00 540.00,448.00 534.80,445.00 534.80,563.00 540.00,566.00 545.20,563.00" fill="#F5F2FF" opacity="0.86" />
-    <polygon points="540.00,344.00 602.35,380.00 540.00,416.00 477.65,380.00" fill="#12002B" opacity="0.24" />
-    <polygon points="464.61,430.44 493.80,447.28 489.58,520.37 457.74,501.99" fill="#12002B" />
-    <polygon points="472.36,444.35 484.66,451.45 480.92,505.93 467.79,498.35" fill="#F5F2FF" />
+    <path d="M 454.00 372.00 H 626.00 L 648.00 486.00 H 566.00 V 418.00 H 514.00 V 486.00 H 432.00 Z" fill="#E6DEFF" />
   </g>
 
-  <!-- 4. CROWNING POLAR BEACON STAR ("الفرقد الأكبر" — Primary Guiding Star) -->
+  <!-- 4. CROWNING 2D POLAR BEACON STAR ("الفرقد الأكبر" — Primary Guiding Star) -->
   <g id="polarBeaconStar">
-    <polygon points="540.00,230.00 540.00,160.00 524.00,214.00 484.00,230.00" fill="#F5F2FF" />
-    <polygon points="540.00,230.00 540.00,160.00 556.00,214.00 596.00,230.00" fill="#7DD3FC" />
-    <polygon points="540.00,230.00 596.00,230.00 556.00,246.00 540.00,300.00" fill="#C6B4FC" />
-    <polygon points="540.00,230.00 540.00,300.00 524.00,246.00 484.00,230.00" fill="#E6DEFF" />
+    <polygon points="540.00,194.00 557.00,249.00 602.00,266.00 557.00,283.00 540.00,338.00 523.00,283.00 478.00,266.00 523.00,249.00" fill="#F5F2FF" />
+    <polygon points="540.00,238.00 548.00,258.00 564.00,266.00 548.00,274.00 540.00,294.00 532.00,274.00 516.00,266.00 532.00,258.00" fill="#7DD3FC" />
   </g>
 
-  <!-- 5. ASCENDING ORBIT RING: FRONT ARC (Sweeps IN FRONT OF the Lower Monolith) -->
+  <!-- 5. ASCENDING 2D ORBIT RING: FRONT ARC (Sweeps cleanly across lower Ziggurat) -->
   <g id="orbitFront">
     <path
-      d="M 837.81 512.53 A 408 130 -22 0 1 253.61 726.11"
+      d="M 726.17 618.78 A 406 130 -22 0 1 313.54 756.36"
       fill="none"
       stroke="#12002B"
-      stroke-width="48"
-      stroke-opacity="0.92"
+      stroke-width="50"
       stroke-linecap="round"
     />
     <path
-      d="M 918.29 379.16 A 408 130 -22 0 1 161.71 684.84"
+      d="M 916.44 411.91 A 406 130 -22 0 1 163.56 716.09"
       fill="none"
-      stroke="url(#orbitFrontGrad)"
+      stroke="#7DD3FC"
       stroke-width="32"
       stroke-linecap="round"
     />
   </g>
 
-  <!-- 6. COMPANION FARQAD ORBITAL CORE ("الفرقد الثاني" — Orbiting Emerald Satellite Node) -->
-  <g id="satelliteNode" transform="translate(837.81, 512.53)">
-    <circle cx="0" cy="0" r="56" fill="#12002B" />
-    <circle cx="0" cy="0" r="42" fill="url(#satGrad)" />
-    <!-- Faceted inner 4-point star glint echoing the Polar Beacon Star -->
-    <polygon points="0,-24 7,-7 24,0 7,7 0,24 -7,7 -24,0 -7,-7" fill="#ECFDF5" opacity="0.92" />
+  <!-- 6. COMPANION FARQAD ORBITAL NODE ("الفرقد الثاني" — Flat 2D Emerald Satellite) -->
+  <g id="satelliteNode" transform="translate(852.33, 531.63)">
+    <circle cx="0" cy="0" r="54" fill="#12002B" />
+    <circle cx="0" cy="0" r="42" fill="#4ADE80" />
+    <polygon points="0.00,-24.00 7.00,-7.00 24.00,0.00 7.00,7.00 0.00,24.00 -7.00,7.00 -24.00,0.00 -7.00,-7.00" fill="#ECFDF5" />
   </g>
 </svg>
