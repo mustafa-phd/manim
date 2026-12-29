@@ -1021,7 +1021,6 @@ class S62NameShrunk(ShotScene):
         r_badge_lbl = ar_title("الاسم الكامل", size=SIZE.body, color=C.TEAL_LIGHT, max_width=4.0, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         r_badge = rtl_row(r_status_bar, r_badge_lbl, buff=0.18)
         r_text = rtl_stack(r_head, r_rule, r_l1, r_l2, r_badge, buff=0.20, aligned_edge=RIGHT)
-        decree_doc = centered_stack(decree_3d, r_text, buff=0.22)
 
         # LEFT (Secondary): Concrete Browser Window Frame (matching height of decree_3d) + Redacted Title
         browser_h = float(decree_3d.height)
@@ -1092,11 +1091,27 @@ class S62NameShrunk(ShotScene):
         stamp = rtl_row(stamp_bar, stamp_lbl, buff=0.18)
 
         l_text = rtl_stack(l_head, l_rule, l_l1, l_dropped_grp, stamp, buff=0.20, aligned_edge=RIGHT)
-        browser_doc = centered_stack(browser_mockup, l_text, buff=0.22)
 
-        vdiv = _ch08_hairline(height=max(decree_doc.height, browser_doc.height) + 0.10)
-        comp = split_columns(decree_doc, browser_doc, buff=0.46, aligned_edge=UP, divider=vdiv)
+        vdiv = _ch08_hairline(height=max(decree_3d.height, browser_mockup.height) + max(r_text.height, l_text.height) + 0.32)
+        icon_gap = 0.72
+        col_gap = 0.46
+        decree_3d.next_to(vdiv, RIGHT, buff=icon_gap)
+        browser_mockup.next_to(vdiv, LEFT, buff=icon_gap)
+        icon_row = Group(decree_3d, browser_mockup)
+        icon_row.align_to(vdiv, UP)
+
+        r_text.next_to(vdiv, RIGHT, buff=col_gap)
+        l_text.next_to(vdiv, LEFT, buff=col_gap)
+        r_text.next_to(icon_row, DOWN, buff=0.24, coor_mask=[0, 1, 0])
+        l_text.next_to(icon_row, DOWN, buff=0.24, coor_mask=[0, 1, 0])
+
+        decree_doc = Group(decree_3d, r_text)
+        browser_doc = Group(browser_mockup, l_text)
+        comp = Group(decree_doc, vdiv, browser_doc)
         grid.place_in_body(comp, header_mob=hdr, gap=0.34)
+        self.divider = vdiv
+        self.right_icon = decree_3d
+        self.left_icon = browser_mockup
 
         attach_pulse_glow(self, redact_bar, base_op=0.85, amp=0.15, freq=2.4)
 
