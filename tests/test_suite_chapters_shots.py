@@ -204,7 +204,7 @@ def test_rtl_arabic_multiline_alignment_and_list_helpers():
     pytest.importorskip("manim")
     from components.arabic import ar, ar_bullets, ar_lines, ar_numbered_list, ar_paragraph
     from components.badges import fit_arabic_text, icon_label_block
-    from components.layout import MOBILE_CAPTION_FLOOR_Y, SAFE_X, SAFE_Y, place_rtl, rtl_stack
+    from components.layout import SAFE_X, SAFE_Y, SAFE_Y_BOTTOM, place_rtl, rtl_stack
 
     # 1. Multi-line ar() defaults to RIGHT alignment (not Pango LTR left)
     ml = ar("السطر الأول أطول بكثير من الثاني\nقصير", size=40)
@@ -249,7 +249,7 @@ def test_rtl_arabic_multiline_alignment_and_list_helpers():
     assert stack.get_right()[0] <= SAFE_X + 1e-3
     assert stack.get_left()[0] >= -SAFE_X - 1e-3
     assert stack.get_top()[1] <= SAFE_Y + 1e-3
-    assert stack.get_bottom()[1] >= MOBILE_CAPTION_FLOOR_Y - 1e-3
+    assert stack.get_bottom()[1] >= SAFE_Y_BOTTOM - 1e-3
 
 
 def test_rich_rtl_infographic_helpers_and_chapter_exports():
@@ -265,7 +265,8 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
 
     # Verify typography scale tiers & exports on chapters._helpers
     assert _helpers.SIZE.hero_kpi > _helpers.SIZE.headline > _helpers.SIZE.subhead >= _helpers.SIZE.body >= 38
-    assert _helpers.MOBILE_CAPTION_FLOOR_Y == -2.55
+    assert _helpers.SAFE_Y_BOTTOM == -3.20
+    assert _helpers._CAPTION_FLOOR_Y == -3.20
 
     # Glass card, comparison columns, KPI badge, progress bar, timeline nodes
     gc = _helpers.glass_card(
@@ -360,7 +361,7 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
         header_mob=hdr,
     )
     assert g2.get_top()[1] < hdr.get_bottom()[1]
-    assert g2.get_bottom()[1] >= _helpers.MOBILE_CAPTION_FLOOR_Y - 1e-2
+    assert g2.get_bottom()[1] >= _helpers.SAFE_Y_BOTTOM - 1e-2
     assert g2.get_right()[0] <= _helpers.SAFE_X + 1e-2
     assert g2.get_left()[0] >= -_helpers.SAFE_X - 1e-2
 

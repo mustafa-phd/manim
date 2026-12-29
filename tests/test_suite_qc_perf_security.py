@@ -345,13 +345,20 @@ def test_headless_visual_qc_catches_edge_clipping_and_caption_intrusion(tmp_path
     r_clip = qc_local.check_rendered_png_visual_qc(p_clip)
     assert r_clip["ok"] is False and any("bottom-2%" in v for v in r_clip["violations"])
 
-    # 5. Bottom-15% mobile caption-band intrusion (above bottom 10%) caught
+    # 5. Bottom-10% safe margin band: y in [616, 644] (above bottom 10%) is safe; y in [652, 680] is caught
+    p_safe_low = tmp_path / "safe_above_bottom10.png"
+    im_safe_low = pil_img.new("RGB", (1280, 720), (18, 0, 43))
+    pil_draw.Draw(im_safe_low).rectangle((320, 616, 960, 644), fill=(248, 250, 252))
+    im_safe_low.save(p_safe_low)
+    r_safe_low = qc_local.check_rendered_png_visual_qc(p_safe_low)
+    assert r_safe_low["ok"] is True, r_safe_low["violations"]
+
     p_cap = tmp_path / "caption_band.png"
     im_cap = pil_img.new("RGB", (1280, 720), (18, 0, 43))
-    pil_draw.Draw(im_cap).rectangle((320, 616, 960, 644), fill=(248, 250, 252))
+    pil_draw.Draw(im_cap).rectangle((320, 652, 960, 680), fill=(248, 250, 252))
     im_cap.save(p_cap)
     r_cap = qc_local.check_rendered_png_visual_qc(p_cap)
-    assert r_cap["ok"] is False and any("bottom-15%" in v for v in r_cap["violations"])
+    assert r_cap["ok"] is False and any("caption" in v for v in r_cap["violations"])
 
 
 def test_static_ast_scene_inheritance_rtl_and_bidi_numeral_gate(tmp_path: Path):
@@ -591,19 +598,22 @@ def test_smpte_clamp_row_equalization_and_shot_scene_strict_lint():
     from manim import DOWN, RIGHT, Group, Rectangle, ThreeDScene
     from components.cards import comparison_columns, glass_card
     from components.layout import (
-        MOBILE_CAPTION_FLOOR_Y,
         SAFE_X,
         SAFE_Y,
+        SAFE_Y_BOTTOM,
         LayoutOverflowError,
         RTLGrid,
         clamp_safe,
     )
     from components.sync import LayoutLintError, ShotScene, SyncedChapterScene
+    from pipeline import qc_local
 
-    # 1. clamp_safe defaults bottom floor to MOBILE_CAPTION_FLOOR_Y (-2.55)
+    # 1. clamp_safe defaults bottom floor to SAFE_Y_BOTTOM (-3.20) and local QC enforces 0.10
+    assert SAFE_Y_BOTTOM == -3.20
+    assert qc_local.VISUAL_QC_BOTTOM_CAPTION_FRAC == 0.10
     low_box = Rectangle(width=2.0, height=1.0).move_to([0.0, -3.5, 0.0])
     clamp_safe(low_box)
-    assert low_box.get_bottom()[1] >= MOBILE_CAPTION_FLOOR_Y - 1e-3
+    assert low_box.get_bottom()[1] >= SAFE_Y_BOTTOM - 1e-3
     assert low_box.get_top()[1] <= SAFE_Y + 1e-3
 
     # 2. Hard SMPTE enforcement raises LayoutOverflowError when MIN_FONT_SIZE prevents shrinking
@@ -619,8 +629,8 @@ def test_smpte_clamp_row_equalization_and_shot_scene_strict_lint():
         grid.place_in_body(wide_cards.copy())
 
     tall_stack = Group(
-        glass_card("بطاقة أولى", body="سطر أول من المحتوى", width=4.8, min_height=3.2),
-        glass_card("بطاقة ثانية", body="سطر ثاني من المحتوى", width=4.8, min_height=3.2),
+        glass_card("بطاقة أولى", body="سطر أول من المحتوى", width=4.8, min_height=3.8),
+        glass_card("بطاقة ثانية", body="سطر ثاني من المحتوى", width=4.8, min_height=3.8),
     ).arrange(DOWN, buff=0.4)
     with pytest.raises(LayoutOverflowError):
         clamp_safe(tall_stack)
@@ -639,7 +649,7 @@ def test_smpte_clamp_row_equalization_and_shot_scene_strict_lint():
     assert abs(float(c_a.shell.bg.height) - float(c_b.shell.bg.height)) < 1e-2
     assert abs(float(c_c.shell.bg.height) - float(c_d.shell.bg.height)) < 1e-2
     assert g2.get_right()[0] <= SAFE_X + 1e-2 and g2.get_left()[0] >= -SAFE_X - 1e-2
-    assert g2.get_bottom()[1] >= MOBILE_CAPTION_FLOOR_Y - 1e-2
+    assert g2.get_bottom()[1] >= SAFE_Y_BOTTOM - 1e-2
 
     pair = comparison_columns("اليمين", "اليسار", right_body="قصير", left_body="وصف أطول يمتد على أكثر من سطرين للمقارنة")
     assert abs(float(pair.right_col.shell.bg.height) - float(pair.left_col.shell.bg.height)) < 1e-2

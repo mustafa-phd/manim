@@ -132,7 +132,7 @@ APCA_LARGE_MIN_LC = APCA_LC_BODY          # 60.0 (WCAG 3.0 APCA floor for large 
 APCA_BODY_MIN_LC = APCA_LC_FLUENT_BODY    # 75.0 (WCAG 3.0 APCA floor for body text < 52pt)
 OVERLAP_AREA_THRESHOLD = 0.05
 MIN_TEXT_CLEARANCE = 0.04
-CAPTION_ZONE_Y_16_9 = SAFE_Y_BOTTOM  # -2.80 (bottom 15% YouTube closed-caption zone, WCAG 2.2 SC 1.2.2)
+CAPTION_ZONE_Y_16_9 = SAFE_Y_BOTTOM  # -3.20 (exact 10% bottom safe margin derived from SAFE_Y_DEFAULT)
 STRUCTURAL_VIOLATION_KINDS = frozenset({
     "outside_smpte_safe",
     "text_overlap",

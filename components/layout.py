@@ -26,8 +26,9 @@ from components.tokens import (
     EBU_R95_TITLE_SAFE_RATIO,
     HEADLINE_MAX_WIDTH,
     MIN_FONT_SIZE,
-    MOBILE_CAPTION_FLOOR_Y,
     SAFE_CONTENT_WIDTH,
+    SAFE_X_DEFAULT,
+    SAFE_Y_DEFAULT,
     SAFE_ZONES,
     SCALE_HIERARCHY,
     SIDE_MARGIN,
@@ -42,16 +43,14 @@ LOGO_BUNDLED_PNG = REPO_ROOT / "assets" / "brand" / "logo_nobg.png"
 LOGO_CACHE_DIR = REPO_ROOT / "assets" / "real" / "graded"
 LOGO = LOGO_CACHE_DIR / "logo_nobg_trimmed.png"
 
-# 80% EBU R95 / SMPTE ST 2046-1 title-safe bounds on 16:9 frame (14.2222 x 8.0 -> ±5.69, top +3.20;
-# 10% side margins = 1.42 each side, 80% safe content width = 11.38) plus YouTube bottom-15%
-# closed-caption safe zone (1.20 units from -4.0 -> y >= -2.80)
+# 80% EBU R95 / SMPTE ST 2046-1 title-safe bounds on 16:9 frame (14.2222 x 8.0 -> ±5.69, ±3.20;
+# exact 10% margins on all four sides: 1.42 left/right, 0.80 top/bottom -> 80% safe width 11.38)
 _FRAME_HALF_W = (16.0 * 8.0 / 9.0) / 2.0
 _FRAME_HALF_H = 8.0 / 2.0
-CAPTION_SAFE_RATIO = 0.15
-SAFE_X = round(_FRAME_HALF_W * EBU_R95_TITLE_SAFE_RATIO, 2)
-SAFE_Y = round(_FRAME_HALF_H * EBU_R95_TITLE_SAFE_RATIO, 2)
+SAFE_X = SAFE_X_DEFAULT
+SAFE_Y = SAFE_Y_DEFAULT
 SAFE_Y_TOP = SAFE_Y
-SAFE_Y_BOTTOM = round(-(_FRAME_HALF_H - (2.0 * _FRAME_HALF_H * CAPTION_SAFE_RATIO)), 2)
+SAFE_Y_BOTTOM = -SAFE_Y
 
 _LOGO_RENDER_SIZE = 1440
 _MTIME_TOLERANCE_SEC = 2.0
@@ -365,12 +364,12 @@ def place_rtl(
     *,
     x_right=SAFE_X,
     top_y=None,
-    bottom_floor=MOBILE_CAPTION_FLOOR_Y,
+    bottom_floor=SAFE_Y_BOTTOM,
     max_width=None,
     max_height=None,
 ):
-    """Position an Arabic RTL block flush to `x_right` inside SMPTE title-safe bounds
-    and strictly above the bottom-15% mobile caption zone (`y >= -2.55`)."""
+    """Position an Arabic RTL block flush to `x_right` inside exact 10% SMPTE title-safe bounds
+    (`x in [-5.69, +5.69]`, `y in [-3.20, +3.20]`)."""
     eff_max_w = min(float(max_width), 2.0 * SAFE_X) if max_width is not None else 2.0 * SAFE_X
     avail_h = max(0.5, float(SAFE_Y if top_y is None else min(float(top_y), SAFE_Y)) - float(bottom_floor))
     eff_max_h = min(float(max_height), avail_h) if max_height is not None else avail_h
@@ -394,8 +393,8 @@ def place_rtl(
 
 
 class RTLGrid:
-    """Clean, mobile-first 16:9 RTL composition grid bounded by SMPTE safe margins
-    and YouTube's bottom-15% caption zone (`y >= MOBILE_CAPTION_FLOOR_Y`).
+    """Clean, mobile-first 16:9 RTL composition grid bounded by exact 10% SMPTE safe margins
+    (`x in [-5.69, +5.69]`, `y in [-3.20, +3.20]`).
 
     Automatically reserves top-left clearance for the persistent brand logo so
     chapter rebuild waves compose uncluttered, right-aligned shots with zero
@@ -410,7 +409,7 @@ class RTLGrid:
         *,
         safe_x: float = SAFE_X,
         safe_y_top: float = SAFE_Y,
-        bottom_floor: float = MOBILE_CAPTION_FLOOR_Y,
+        bottom_floor: float = SAFE_Y_BOTTOM,
     ):
         self.safe_x = float(safe_x)
         self.safe_y_top = float(safe_y_top)
@@ -512,7 +511,7 @@ class RTLGrid:
     ):
         """Fit and position ``mob`` strictly inside the safe body zone.
 
-        Bottom safe-zone protection (``y >= self.bottom_floor``, i.e. ``MOBILE_CAPTION_FLOOR_Y``)
+        Bottom safe-zone protection (``y >= self.bottom_floor``, i.e. ``SAFE_Y_BOTTOM = -3.20``)
         is NEVER overridden by a trailing top shift. When content exceeds the available vertical
         span at ``MIN_FONT_SIZE``, cleanly compacts header gap and card vertical padding first;
         if it still cannot fit and ``strict=True``, raises ``LayoutOverflowError``.
@@ -578,7 +577,7 @@ class RTLGrid:
         if mob.get_left()[0] < x0:
             mob.shift(RIGHT * (x0 - mob.get_left()[0]))
 
-        # Clamp top FIRST, then bottom LAST so y >= MOBILE_CAPTION_FLOOR_Y is NEVER overridden
+        # Clamp top FIRST, then bottom LAST so y >= self.bottom_floor (-3.20) is NEVER overridden
         if mob.get_top()[1] > y1_eff:
             mob.shift(DOWN * (mob.get_top()[1] - y1_eff))
         if mob.get_bottom()[1] < y0:
@@ -795,7 +794,7 @@ def rtl_grid(
     *,
     safe_x: float = SAFE_X,
     safe_y_top: float = SAFE_Y,
-    bottom_floor: float = MOBILE_CAPTION_FLOOR_Y,
+    bottom_floor: float = SAFE_Y_BOTTOM,
 ) -> RTLGrid:
     """Factory returning a configured SMPTE/caption-safe `RTLGrid`."""
     return RTLGrid(safe_x=safe_x, safe_y_top=safe_y_top, bottom_floor=bottom_floor)
@@ -847,7 +846,7 @@ def fit(mob, max_width=HEADLINE_MAX_WIDTH, min_font_size=MIN_FONT_SIZE):
 
 def clamp_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y, safe_y_bottom=None, *, strict=True):
     """Clamp mob strictly inside horizontal |x|<=safe_x and vertical [safe_y_bottom, safe_y]
-    (defaulting bottom to MOBILE_CAPTION_FLOOR_Y=-2.55 for mobile closed captions).
+    (defaulting bottom to -abs(safe_y) = -3.20 for exact 10% margins on all four sides).
 
     Attempts proportional `fit()` while respecting the 38pt mobile floor and compacts
     excess card vertical padding before failing. When `strict=True` (default) and content
@@ -856,11 +855,7 @@ def clamp_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y, safe_y_bottom=None, *, strict=
     """
     sx = abs(float(safe_x))
     y_top = float(safe_y)
-    y_bottom = (
-        float(safe_y_bottom)
-        if safe_y_bottom is not None
-        else max(float(MOBILE_CAPTION_FLOOR_Y), -abs(y_top))
-    )
+    y_bottom = float(safe_y_bottom) if safe_y_bottom is not None else -abs(y_top)
     max_safe_w = 2.0 * sx
     max_safe_h = y_top - y_bottom
 
@@ -1694,7 +1689,7 @@ def layout_portrait_shot(
 
 __all__ = [
     "REPO_ROOT", "LOGO_SVG", "LOGO_BUNDLED_PNG", "LOGO_CACHE_DIR", "LOGO",
-    "CAPTION_SAFE_RATIO", "MOBILE_CAPTION_FLOOR_Y", "SAFE_X", "SAFE_Y", "SAFE_Y_TOP", "SAFE_Y_BOTTOM",
+    "SAFE_X", "SAFE_Y", "SAFE_Y_TOP", "SAFE_Y_BOTTOM",
     "SAFE_CONTENT_WIDTH", "SIDE_MARGIN", "SAFE_ZONES",
     "EBU_R95_TITLE_SAFE_RATIO", "EBU_R95_SIDE_MARGIN_RATIO", "SMPTE_ST_2046_1_ACTION_SAFE",
     "HEADLINE_MAX_WIDTH", "MIN_FONT_SIZE", "SMPTE_SAFE_RATIO",

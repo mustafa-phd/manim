@@ -10,6 +10,7 @@ animations and strict >=38pt mobile typography.
 from __future__ import annotations
 
 from functools import partial
+from pathlib import Path
 
 from episode_facts import CASH_OUTSIDE_BANKS_PERCENT
 from manim import (
@@ -26,6 +27,7 @@ from manim import (
     DashedLine,
     Dot,
     Group,
+    ImageMobject,
     Indicate,
     LaggedStart,
     LaggedStartMap,
@@ -431,7 +433,7 @@ class S09IraqPass(ShotScene):
 # ------------------------------------------------------------------ S10
 
 
-def _build_ur_portal_diagram() -> VGroup:
+def _build_ur_portal_diagram() -> Group:
     """Animated Ur Portal (2021) browser window connected to 2025 Ministry Data Node."""
     gold_c = ui_color(GOLD, C.BG)
     teal_c = ui_color(TEAL, C.BG)
@@ -440,7 +442,7 @@ def _build_ur_portal_diagram() -> VGroup:
     # Browser Window Frame (Ur Portal 2021)
     win = RoundedRectangle(
         corner_radius=0.18,
-        width=3.55,
+        width=4.05,
         height=3.60,
         fill_color="#13102B",
         fill_opacity=0.96,
@@ -449,7 +451,7 @@ def _build_ur_portal_diagram() -> VGroup:
     )
     top_bar = RoundedRectangle(
         corner_radius=0.10,
-        width=3.38,
+        width=3.87,
         height=0.42,
         fill_color="#211B46",
         fill_opacity=0.98,
@@ -476,18 +478,16 @@ def _build_ur_portal_diagram() -> VGroup:
     )
     url_bar.align_to(top_bar, RIGHT).next_to(top_bar.get_right(), LEFT, buff=0.16)
 
-    # Inside browser: unboxed institutional Ur Portal emblem (1.33x inline height) + 2021 + uncircled service icons
-    ur_title = _ch02_lbl("بوابة أور", max_width=2.45, color=GOLD, size=40, alignment="RIGHT")
-    ur_emblem = load_icon(
-        "landmark",
-        pack="fa_pro",
-        style="duotone",
-        color=ui_color(GOLD, C.BG),
-        height=max(0.42, float(ur_title.height) * 1.33),
-        bg="#13102B",
-        duotone=True,
-    )
-    ur_header = rtl_row(ur_emblem, ur_title, buff=0.14)
+    # Inside browser: official Ur Portal logo (1.33x paired text height, vertically centered, uncircled) + 2021
+    from components.icons import paired_icon_height
+
+    ur_title = _ch02_lbl("بوابة أور", max_width=2.35, color=C.GOLD_LIGHT, size=38, alignment="RIGHT")
+    ur_logo_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "ur_portal.png"
+    ur_emblem = ImageMobject(str(ur_logo_path))
+    ur_emblem.scale_to_fit_height(paired_icon_height(ur_title, min_height=0.44, max_height=0.56))
+    ur_emblem.lint_ignore = True
+    ur_header = Group(ur_title, ur_emblem).arrange(RIGHT, buff=0.14)
+    ur_emblem.match_y(ur_title)
     ur_yr = shot_bignum("2021", size=54, color=text_color(GOLD, C.BG))
 
     p_icons = VGroup(
@@ -500,14 +500,14 @@ def _build_ur_portal_diagram() -> VGroup:
         RoundedRectangle(corner_radius=0.04, width=2.45, height=0.10, fill_color=gold_c, fill_opacity=0.62, stroke_width=0),
     ).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
 
-    win_content = VGroup(ur_header, ur_yr, p_icons, p_bars).arrange(DOWN, buff=0.20)
+    win_content = Group(ur_header, ur_yr, p_icons, p_bars).arrange(DOWN, buff=0.20)
     win_content.next_to(top_bar, DOWN, buff=0.24)
-    browser = VGroup(win, top_bar, dots, url_bar, win_content)
+    browser = Group(win, top_bar, dots, url_bar, win_content)
 
     # 2025 Ministry Target Node on LEFT of browser
     node_bg = RoundedRectangle(
         corner_radius=0.18,
-        width=1.95,
+        width=1.82,
         height=2.85,
         fill_color="#13253F",
         fill_opacity=0.96,
@@ -515,7 +515,7 @@ def _build_ur_portal_diagram() -> VGroup:
         stroke_width=2.6,
     )
     n_ic = _ch02_icon("server", TEAL, height=0.64)
-    n_yr = shot_bignum("2025", size=44, color=text_color(TEAL, C.BG))
+    n_yr = shot_bignum("2025", size=44, color=C.TEAL_LIGHT)
     n_dots = VGroup(
         Dot(radius=0.06, color=teal_c),
         Dot(radius=0.06, color=gold_c),
@@ -524,7 +524,7 @@ def _build_ur_portal_diagram() -> VGroup:
     n_in = VGroup(n_ic, n_yr, n_dots).arrange(DOWN, buff=0.24).align_to(node_bg, ORIGIN)
     target_node = VGroup(node_bg, n_in)
 
-    pair = rtl_row(browser, target_node, buff=0.52)
+    pair = rtl_row(browser, target_node, buff=0.34)
 
     arrow_top = Arrow(
         browser.get_left() + UP * 0.45,
@@ -543,7 +543,7 @@ def _build_ur_portal_diagram() -> VGroup:
     )
     packet_dot = Dot(radius=0.085, color=gold_c, fill_opacity=1.0).next_to(arrow_top, UP, buff=0.04)
 
-    full = VGroup(pair, arrow_top, arrow_bot, packet_dot)
+    full = Group(pair, arrow_top, arrow_bot, packet_dot)
     full.browser = browser
     full.target_node = target_node
     full.arrow_top = arrow_top
@@ -557,7 +557,7 @@ class S10UrExisting(ShotScene):
     """Ur Portal existing since 2021 — browser & 2025 data-transfer visual diagram."""
 
     def construct(self):
-        plate_mob = _ch02_plate("ziggurat.jpg", darken=0.36, tint=0.26, focus=(0.45, 0.48))
+        plate_mob = _ch02_plate("ziggurat.jpg", darken=0.28, tint=0.32, focus=(0.45, 0.48))
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الوزارة ما تبدي من الصفر",
@@ -573,14 +573,14 @@ class S10UrExisting(ShotScene):
                 ("بلا نقل صريح", CORAL),
             ],
             accent=GOLD,
-            width=4.85,
+            width=4.68,
             heading_size=40,
             body_size=38,
         )
         grid.split(
             diagram,
             context,
-            buff=0.40,
+            buff=0.32,
             header_mob=hdr,
             gap=0.20,
             equalize_heights=False,

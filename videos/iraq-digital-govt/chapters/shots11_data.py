@@ -19,7 +19,6 @@ from manim import (
     LEFT,
     RIGHT,
     UP,
-    Arc,
     Arrow,
     Circle,
     DashedLine,
@@ -30,6 +29,7 @@ from manim import (
     Line,
     MoveAlongPath,
     Polygon,
+    Rectangle,
     Rotate,
     RoundedRectangle,
     ShowPassingFlash,
@@ -188,15 +188,38 @@ class S87SensitiveTransfer(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("بيانات حساسة بتطبيق واحد", accent=CORAL, title_size=58)
 
-        # RIGHT: Central Data Vault (concentric security rings + vault icon + live counter)
-        vault_outer = _mark_lint_ignore(
-            Circle(radius=1.22, fill_color=C.SURFACE_DEEP, fill_opacity=0.92, stroke_color=CORAL, stroke_width=3.2)
+        # RIGHT: Central Data Vault (clean uncircled architectural vault chassis + direct database-fill icon)
+        vault_chassis = _mark_lint_ignore(
+            RoundedRectangle(
+                corner_radius=0.22,
+                width=2.36,
+                height=2.24,
+                fill_color=C.SURFACE_DEEP,
+                fill_opacity=0.94,
+                stroke_color=CORAL,
+                stroke_width=2.8,
+            )
         )
-        vault_dash = _mark_lint_ignore(
-            Arc(radius=1.38, start_angle=0.2, angle=4.6, color=GOLD, stroke_width=3.2)
+        vault_rail = _mark_lint_ignore(
+            Rectangle(
+                width=2.36,
+                height=0.11,
+                fill_color=GOLD,
+                fill_opacity=0.92,
+                stroke_width=0,
+            ).align_to(vault_chassis, UP)
         )
-        vault_ic = _direct_icon("database-fill", CORAL, height=0.92, bg=C.SURFACE_DEEP)
-        vault_core = Group(vault_outer, vault_dash, vault_ic)
+        vault_ic = _direct_icon("database-fill", CORAL, height=1.02, bg=C.SURFACE_DEEP)
+        vault_leds = _mark_lint_ignore(
+            VGroup(
+                Dot(radius=0.065, color=TEAL),
+                Dot(radius=0.065, color=SKY),
+                Dot(radius=0.065, color=GOLD),
+            ).arrange(RIGHT, buff=0.18)
+        )
+        vault_inner = Group(vault_ic, vault_leds).arrange(DOWN, buff=0.26)
+        vault_inner.next_to(vault_rail, DOWN, buff=0.34)
+        vault_core = Group(vault_chassis, vault_rail, vault_inner)
 
         count_num = _counter_num(3, num_decimal_places=0, size=62, color=CORAL)
         count_lbl = ar("مسارات", size=38, color=CREAM)
@@ -250,7 +273,7 @@ class S87SensitiveTransfer(ShotScene):
                 (
                     [
                         ChangeDecimalToValue(count_num, 3),
-                        Rotate(vault_dash, angle=math.pi * 0.75),
+                        ShowPassingFlash(vault_rail.copy().set_color(CREAM), time_width=0.5),
                         LaggedStart(
                             *[MoveAlongPath(packets[i], pipes[i][0]) for i in range(3)],
                             lag_ratio=0.20,
@@ -262,7 +285,7 @@ class S87SensitiveTransfer(ShotScene):
                 (
                     [
                         Indicate(vault_ic, scale_factor=1.14, color=GOLD),
-                        Rotate(vault_dash, angle=math.pi * 0.5),
+                        Indicate(vault_leds, scale_factor=1.18, color=CREAM),
                         LaggedStart(
                             *[ShowPassingFlash(pipes[i][0].copy().set_color(CREAM), time_width=0.45) for i in range(3)],
                             lag_ratio=0.15,

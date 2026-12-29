@@ -40,10 +40,10 @@ from components.charts import (
 )
 from components.icons import load_sanitized_svg_mobject, sanitize_svg_markup
 from components.layout import (
-    MOBILE_CAPTION_FLOOR_Y,
     RTLGrid,
     SAFE_X,
     SAFE_Y,
+    SAFE_Y_BOTTOM,
     place_rtl,
     rtl_grid,
     rtl_row,
@@ -285,7 +285,7 @@ def portrait_card_rtl(
     return card
 
 
-_CAPTION_FLOOR_Y = MOBILE_CAPTION_FLOOR_Y
+_CAPTION_FLOOR_Y = SAFE_Y_BOTTOM
 
 
 def _place_caption_safe(
@@ -294,10 +294,10 @@ def _place_caption_safe(
     max_width=10.6,
     max_height=4.35,
     edge=None,
-    bottom_buff=CAPTION_SAFE_BOTTOM_BUFF + 0.25,
+    bottom_buff=CAPTION_SAFE_BOTTOM_BUFF,
 ):
-    """Fit and position foreground content inside SMPTE 10% margins and above the
-    bottom-15% closed-caption zone (y >= -2.52 > -2.55)."""
+    """Fit and position foreground content inside exact 10% SMPTE margins
+    (`x in [-5.69, +5.69]`, `y in [-3.20, +3.20]`)."""
     from manim import DOWN, LEFT, RIGHT, UP
 
     if mob.width > max_width:
@@ -328,7 +328,7 @@ __all__ = [
     "iraq_map_mob",
     "decree_chip",
     "CAPTION_SAFE_BOTTOM_BUFF",
-    "MOBILE_CAPTION_FLOOR_Y",
+    "SAFE_Y_BOTTOM",
     "SMPTE_SAFE_EDGE_BUFF",
     "SIZE",
     "SP",

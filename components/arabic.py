@@ -180,6 +180,11 @@ _BINARY_OP_SPACE_RE = re.compile(
     r"(?<=[^\s%(•<>≥≤])\s*(>=|<=|!=|==|[+\-–—×÷=←→/≥≤><])\s*(?=[+-]?[\d%٪$€£¥A-Za-z])"
 )
 _PCT_ISOLATED_TOKEN_RE = re.compile(r"^[\u2066-\u2069]*[+-]?%\d+(?:[.,]\d+)*[\u2066-\u2069]*$")
+_PCT_RANGE_RE = re.compile(
+    r"^[\u2066-\u2069]*(?P<first>[+-]?%\d+(?:[.,]\d+)*)[\u2066-\u2069]*"
+    r"[\s\u00a0]*(?P<sep>[-–—])[\s\u00a0]*"
+    r"[\u2066-\u2069]*(?P<second>[+-]?%\d+(?:[.,]\d+)*)[\u2066-\u2069]*$"
+)
 
 
 def _normalize_percent_tokens(text: str) -> str:
@@ -333,6 +338,14 @@ def ar_numeric_expr(
     else:
         raw = _MULTI_PERCENT_RE.sub(lambda m: m.group(0)[0], raw)
     raw = _canonicalize_unary_plus(raw)
+    if normalize_percent:
+        pct_range = _PCT_RANGE_RE.match(raw)
+        if pct_range is not None:
+            first_iso = bidi_isolate(pct_range.group("first"), direction="LTR")
+            second_iso = bidi_isolate(pct_range.group("second"), direction="LTR")
+            sep = pct_range.group("sep")
+            glue = "\u00a0" if bind_spaces else " "
+            return bidi_isolate(f"{first_iso}{glue}{sep}{glue}{second_iso}", direction="RTL")
     if bind_spaces:
         # Bind prefix inequality operators (>= 10%, < 5,000) without splitting >= or <=
         raw = _PREFIX_CMP_SPACE_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}\u00a0", raw)

@@ -660,7 +660,7 @@ def speedometer_gauge(
     arc_thickness = max(0.20, min(0.36, outer_r * 0.19))
     inner_r = max(0.45, outer_r - arc_thickness)
     hub_r = max(0.11, min(0.22, outer_r * 0.12))
-    needle_len = inner_r * 0.88
+    needle_len = inner_r * 0.92
     tail_len = hub_r * 0.85
     needle_half_w = max(0.042, outer_r * 0.042)
 
@@ -797,14 +797,15 @@ def speedometer_gauge(
 
     overhang_rad = math.radians(max(0.0, (span_deg - 180.0) / 2.0))
     lowest_arc_y = -outer_r * math.sin(overhang_rad)
-    safe_readout_top_y = min(-hub_r - 0.16, lowest_arc_y - 0.10)
+    safe_readout_top_y = min(-hub_r - 0.20, lowest_arc_y - 0.16)
     readout.move_to([0.0, safe_readout_top_y - float(readout.height) / 2.0, 0.0])
 
     lbl_mob = None
+    lbl_pad = None
     lbl_text = "" if label is None else str(label).strip()
     if lbl_text:
         lbl_pos = str(label_position or "below").strip().lower()
-        lbl_max_w = max(2.6, outer_r * 2.25) if lbl_pos != "right" else max(2.2, outer_r * 2.10)
+        lbl_max_w = max(2.4, outer_r * 2.20) if lbl_pos != "right" else max(2.2, outer_r * 2.10)
         lbl_mob = fit_arabic_text(
             lbl_text,
             max_width=lbl_max_w,
@@ -820,12 +821,24 @@ def speedometer_gauge(
             lbl_mob.next_to(dial_ref, RIGHT, buff=float(label_buff))
             lbl_mob.set_y(float(dial_ref.get_center()[1]))
         else:
-            lbl_mob.next_to(readout, DOWN, buff=0.14)
+            below_buff = max(0.18, float(label_buff) * 0.70)
+            lbl_mob.next_to(readout, DOWN, buff=below_buff)
             lbl_mob.set_x(0.0)
+            pad_half_w = max(outer_r + 0.16, float(lbl_mob.width) / 2.0 + 0.18)
+            lbl_y = float(lbl_mob.get_center()[1])
+            lbl_pad = Line(
+                np.array([-pad_half_w, lbl_y, 0.0]),
+                np.array([pad_half_w, lbl_y, 0.0]),
+                stroke_opacity=0.0,
+                stroke_width=0.0,
+            )
+            lbl_pad.lint_ignore = True
 
     parts = [track_arc, active_arc, ticks_grp, needle, hub_grp, readout]
     if lbl_mob is not None:
         parts.append(lbl_mob)
+    if lbl_pad is not None:
+        parts.append(lbl_pad)
     gauge = Group(*parts)
     tracker = ValueTracker(init_frac)
 
@@ -862,6 +875,9 @@ def speedometer_gauge(
     gauge.label_mob = lbl_mob
     gauge.tracker = tracker
     gauge.arc_span_deg = span_deg
+    gauge.start_angle_rad = start_rad
+    gauge.zero_angle_rad = start_rad
+    gauge.span_rad = span_rad
     gauge.max_value = max_v
     gauge.target_value = float(value)
     gauge.target_fraction = target_frac

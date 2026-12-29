@@ -255,7 +255,7 @@ IMSC1_1_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1.1/text"
 IMSC1_LEGACY_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1/text"
 IMSC1_TEXT_PROFILE_URI = IMSC1_2_TEXT_PROFILE_URI
 VISUAL_QC_BOTTOM_CLIP_FRAC = 0.02
-VISUAL_QC_BOTTOM_CAPTION_FRAC = 0.15
+VISUAL_QC_BOTTOM_CAPTION_FRAC = 0.10
 VISUAL_QC_LOGO_EXCLUDE_X_FRAC = 0.14
 VISUAL_QC_LOGO_EXCLUDE_Y_FRAC = 0.14
 VISUAL_QC_LUMA_THRESHOLD = 190
@@ -1395,7 +1395,7 @@ def _evaluate_png_visual_qc(
     mx = max(1, int(w * VISUAL_QC_SMPTE_MARGIN_FRAC))
     my = max(1, int(h * VISUAL_QC_SMPTE_MARGIN_FRAC))
     b2 = max(1, int(h * VISUAL_QC_BOTTOM_CLIP_FRAC))
-    b15_top = max(0, min(h - 1, int(h * (1.0 - VISUAL_QC_BOTTOM_CAPTION_FRAC))))
+    b10_top = max(0, min(h - 1, int(h * (1.0 - VISUAL_QC_BOTTOM_CAPTION_FRAC))))
     logo_x = min(w - 1, max(0, int(w * VISUAL_QC_LOGO_EXCLUDE_X_FRAC)))
     logo_y = min(h - 1, max(0, int(h * VISUAL_QC_LOGO_EXCLUDE_Y_FRAC)))
     cw = max(1, max(1, w - 2 * mx) // 6)
@@ -1449,7 +1449,7 @@ def _evaluate_png_visual_qc(
     worst_smpte_side = max(smpte_ratios, key=smpte_ratios.get)
     worst_smpte_ratio = smpte_ratios[worst_smpte_side]
     bottom_clip_ratio = _mask_ratio((0, max(0, h - b2), w, h))
-    bottom_caption_ratio = _mask_ratio((mx, b15_top, max(mx + 1, w - mx), h))
+    bottom_caption_ratio = _mask_ratio((mx, b10_top, max(mx + 1, w - mx), h))
     interior_fg_ratio = _mask_ratio((mx, my, max(mx + 1, w - mx), max(my + 1, h - my)))
 
     violations = _collect_visual_qc_violations(
