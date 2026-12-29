@@ -468,16 +468,16 @@ class S94NoMinisterNoBudget(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("توزيع يشتت المسؤولية", accent=CORAL, title_size=62)
+        hdr = g.header_zone("قبل الوزارة: تشكيلات 2025", accent=CORAL, title_size=62)
 
         # RIGHT (Primary): 3D vacant ministerial cabinet chair + flat 2D Arabic labels
         chair_3d = _build_vacant_chair_3d(SKY)
         c1_ttl = fit_arabic_text(
-            "بلا وزير", max_width=3.20, size=SIZE.card_title, color="#B8E6FF", bg=C.BG,
+            "بلا وزير حينها", max_width=3.20, size=SIZE.card_title, color="#B8E6FF", bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         c1_sub = fit_arabic_text(
-            "بلا تمثيل", max_width=3.20, size=SIZE.body, weight="Regular", color=C.TEXT_SOFT, bg=C.BG,
+            "قبل تعيين الدراجي", max_width=3.20, size=SIZE.body, weight="Regular", color=C.TEXT_SOFT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         c1 = centered_stack(chair_3d, c1_ttl, c1_sub, buff=0.22)
@@ -498,7 +498,7 @@ class S94NoMinisterNoBudget(ShotScene):
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         c2_sub = fit_arabic_text(
-            "بلا تمويل", max_width=3.20, size=SIZE.body, weight="Regular", color=C.TEXT_SOFT, bg=C.BG,
+            "ضمن المكتب", max_width=3.20, size=SIZE.body, weight="Regular", color=C.TEXT_SOFT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         c2 = centered_stack(budget_dial, c2_ttl, c2_sub, buff=0.20)
@@ -519,7 +519,7 @@ class S94NoMinisterNoBudget(ShotScene):
         d2 = _v_divider(height=3.6, color=C.BORDER, opacity=0.48)
         row = rtl_row(c1, d1, c2, d2, c3, buff=0.34, aligned_edge=DOWN)
         bottom = _bottom_strip(
-            "تشتيت الصلاحية يعطّل التحول الرقمي",
+            "قبل تأسيس الوزارة وتعيين الوزير محمد الدراجي — 2026",
             "#FFD6DE",
             width=10.8,
             size=SIZE.body,
