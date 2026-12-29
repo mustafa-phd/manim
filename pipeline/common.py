@@ -22,6 +22,7 @@ import sys
 import tempfile
 import threading
 import time
+import zlib
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from fractions import Fraction
 from pathlib import Path
@@ -433,6 +434,111 @@ def _sanitize_svg_markup_common(svg_text: str, *, reject_dtd: bool = True) -> st
 sanitize_svg_markup = _sanitize_svg_markup_common
 
 
+# W3C PNG Third Edition (REC 24 June 2025, Section 11.3.2.6) sRGB cICP chunk payload:
+# ITU-T H.273 primaries=1 (BT.709/sRGB), transfer=13 (sRGB), matrix=0 (RGB), full_range=1.
+_PNG_SIGNATURE: bytes = b"\x89PNG\r\n\x1a\n"
+PNG_CICP_SRGB_PAYLOAD: bytes = b"\x01\x0d\x00\x01"
+
+
+def read_png_cicp_bytes(data: bytes) -> bytes | None:
+    """Return the raw 4-byte W3C PNG Third Edition ``cICP`` chunk payload from PNG bytes, or None."""
+    if not isinstance(data, (bytes, bytearray, memoryview)):
+        return None
+    raw = bytes(data)
+    if len(raw) < 8 or raw[:8] != _PNG_SIGNATURE:
+        return None
+    pos = 8
+    n = len(raw)
+    while pos + 12 <= n:
+        length = struct.unpack(">I", raw[pos : pos + 4])[0]
+        ctype = raw[pos + 4 : pos + 8]
+        data_end = pos + 8 + length
+        crc_end = data_end + 4
+        if crc_end > n:
+            return None
+        if ctype == b"cICP":
+            payload = raw[pos + 8 : data_end]
+            stored_crc = struct.unpack(">I", raw[data_end:crc_end])[0]
+            calc_crc = zlib.crc32(ctype + payload) & 0xFFFFFFFF
+            if len(payload) != 4 or stored_crc != calc_crc:
+                return None
+            return payload
+        if ctype == b"IEND":
+            break
+        pos = crc_end
+    return None
+
+
+def read_png_cicp(png_path: str | Path) -> bytes | None:
+    """Return the raw 4-byte W3C PNG Third Edition ``cICP`` chunk payload from a PNG file, or None."""
+    p = Path(png_path)
+    if not p.is_file():
+        return None
+    return read_png_cicp_bytes(p.read_bytes())
+
+
+def has_srgb_cicp(png_path: str | Path) -> bool:
+    """Return True iff ``png_path`` carries a valid W3C PNG Third Edition sRGB ``cICP`` chunk."""
+    return read_png_cicp(png_path) == PNG_CICP_SRGB_PAYLOAD
+
+
+def inject_png_cicp_bytes(
+    data: bytes,
+    cicp_payload: bytes = PNG_CICP_SRGB_PAYLOAD,
+) -> bytes:
+    """Return PNG bytes with a W3C PNG Third Edition ``cICP`` chunk placed right after ``IHDR``.
+
+    Idempotent: strips any prior ``cICP`` chunks before inserting the new chunk with a valid CRC32.
+    Fails closed on malformed PNG signatures, truncated chunks, missing ``IHDR``, or invalid payload length.
+    """
+    if not isinstance(cicp_payload, (bytes, bytearray)) or len(cicp_payload) != 4:
+        raise ValueError(f"cICP payload must be exactly 4 bytes, got {len(cicp_payload) if isinstance(cicp_payload, (bytes, bytearray)) else type(cicp_payload).__name__}")
+    raw = bytes(data)
+    if len(raw) < 8 or raw[:8] != _PNG_SIGNATURE:
+        raise ValueError("Invalid PNG signature")
+    payload_b = bytes(cicp_payload)
+    crc = zlib.crc32(b"cICP" + payload_b) & 0xFFFFFFFF
+    cicp_chunk = struct.pack(">I", 4) + b"cICP" + payload_b + struct.pack(">I", crc)
+
+    out = bytearray(_PNG_SIGNATURE)
+    pos = 8
+    n = len(raw)
+    inserted = False
+    saw_iend = False
+    while pos + 12 <= n:
+        length = struct.unpack(">I", raw[pos : pos + 4])[0]
+        ctype = raw[pos + 4 : pos + 8]
+        chunk_end = pos + 12 + length
+        if chunk_end > n:
+            raise ValueError(f"Truncated PNG chunk {ctype!r}")
+        if ctype == b"cICP":
+            pos = chunk_end
+            continue
+        out.extend(raw[pos:chunk_end])
+        if ctype == b"IHDR" and not inserted:
+            out.extend(cicp_chunk)
+            inserted = True
+        pos = chunk_end
+        if ctype == b"IEND":
+            saw_iend = True
+            break
+    if not inserted:
+        raise ValueError("Missing IHDR chunk in PNG stream")
+    if not saw_iend:
+        raise ValueError("Missing IEND chunk in PNG stream")
+    return bytes(out)
+
+
+def inject_png_cicp(
+    png_path: str | Path,
+    cicp_payload: bytes = PNG_CICP_SRGB_PAYLOAD,
+) -> Path:
+    """Atomically inject (or replace) a W3C PNG Third Edition ``cICP`` chunk immediately after ``IHDR``."""
+    p = Path(png_path)
+    updated = inject_png_cicp_bytes(p.read_bytes(), cicp_payload=cicp_payload)
+    return _atomic_write_bytes(p, updated)
+
+
 def _srgb_icc_bytes() -> bytes:
     """Return canonical ITU-R BT.709 sRGB ICC profile bytes via Pillow ImageCms."""
     from PIL import ImageCms
@@ -566,6 +672,7 @@ def rasterize_svg(
             icc_bytes = _srgb_icc_bytes()
             tmp_final = (tmp_dir_p / "final.png").resolve()
             out_img.save(tmp_final, format="PNG", icc_profile=icc_bytes, optimize=True)
+            inject_png_cicp(tmp_final, PNG_CICP_SRGB_PAYLOAD)
         return _atomic_copy_file(tmp_final, dest)
 
 
@@ -978,6 +1085,7 @@ __all__ = sorted({
     "MIN_MANIFEST_NATIVE_HEIGHT",
     "MIN_MANIFEST_NATIVE_WIDTH",
     "OfflineModeError",
+    "PNG_CICP_SRGB_PAYLOAD",
     "STRICT_8K_NATIVE_HEIGHT",
     "STRICT_8K_NATIVE_WIDTH",
     "TTML_1_0_NAMESPACE",
@@ -994,6 +1102,9 @@ __all__ = sorted({
     "_atomic_write_text",
     "_safe_ffmpeg_io_path",
     "enforce_pillow_pixel_cap",
+    "has_srgb_cicp",
+    "inject_png_cicp",
+    "inject_png_cicp_bytes",
     "is_offline_mode",
     "parse_ast_cached",
     "parse_frame_rate",
@@ -1001,6 +1112,8 @@ __all__ = sorted({
     "probe_media",
     "project_export_profile",
     "rasterize_svg",
+    "read_png_cicp",
+    "read_png_cicp_bytes",
     "read_png_dimensions",
     "require_online",
     "resolve_export_profile",

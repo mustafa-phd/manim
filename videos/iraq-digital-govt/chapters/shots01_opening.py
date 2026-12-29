@@ -1256,11 +1256,18 @@ class S04SecondAfterOil(ShotScene):
 
 class S05Gtmi(ShotScene):
     """World Bank GTMI 2025 benchmark via full-frame live animated speedometer gauges:
-    commanding Iraq hero gauge (46.4) with bold single-line 'العراق' label on RIGHT,
-    paired with canonical Saudi Arabia (99.64) and Jordan (91.40) gauges stacked on LEFT."""
+    commanding Iraq hero gauge (46.4, zero text beneath it) anchored at the far right 10%
+    safe margin, paired with canonical Saudi Arabia (99.64) and Jordan (91.40) gauges
+    anchored at the far left 10% safe margin with exact equal vertical distribution."""
 
     def build(self):
-        plate = _plate("s05_gtmi_datacenter_racks.jpg", darken=0.28, tint=0.32)
+        plate = _ROOT_PLATES.plate(
+            "s05_gtmi_datacenter_racks.jpg",
+            darken=0.58,
+            tint=0.45,
+            blur=8,
+            scrims=(("top", 0.90, 0.46), ("bottom", 0.90, 0.52)),
+        )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "مؤشر النضج الرقمي: العراق وجيرانه",
@@ -1268,6 +1275,11 @@ class S05Gtmi(ShotScene):
             title_size=50,
         )
 
+        body_gap = 0.24
+        _x0, _x1, y0, y1 = grid.body_bounds(header_mob=hdr, gap=body_gap)
+        body_h = y1 - y0
+
+        # Hero Iraq gauge (far right, 10% safe margin) — zero 'العراق' label beneath/inside it
         iraq_gauge = speedometer_gauge(
             GTMI_IRAQ_SCORE,
             label=None,
@@ -1275,28 +1287,19 @@ class S05Gtmi(ShotScene):
             value_text=f"{GTMI_IRAQ_SCORE:.1f}",
             is_percent=False,
             size="hero",
-            radius=2.12,
+            radius=2.22,
             arc_span_deg=210.0,
             color=GOLD,
-            value_size=74,
+            value_size=76,
         )
-        iraq_lbl = _portrait_ar_line(
-            "العراق",
-            size=44,
-            color=C.GOLD_LIGHT,
-            max_width=3.60,
-            bg=C.BG,
-            weight=BOLD,
-        )
-        iraq_block = Group(iraq_gauge, iraq_lbl).arrange(DOWN, buff=0.16)
 
-        # Identical neighbor gauge geometry stacked in the exact same vertical column
+        # Identical neighbor gauge geometry anchored at far left & mathematically distributed vertically
         neighbor_cfg = {
             "label": None,
             "max_value": 100.0,
             "is_percent": False,
             "size": "compact",
-            "radius": 1.24,
+            "radius": 1.22,
             "arc_span_deg": 200.0,
             "value_size": 46,
             "value_weight": NORMAL,
@@ -1313,54 +1316,45 @@ class S05Gtmi(ShotScene):
             color=C.TEXT_LAVENDER,
             **neighbor_cfg,
         )
-        gauges_col = Group(saudi_gauge, jordan_gauge).arrange(DOWN, buff=0.32)
+
+        # Exact equal vertical distribution: top_gap == middle_gap == bottom_gap inside safe body height
+        peer_v_gap = max(0.32, (body_h - float(saudi_gauge.height) - float(jordan_gauge.height)) / 3.0)
+        gauges_col = Group(saudi_gauge, jordan_gauge).arrange(DOWN, buff=peer_v_gap)
 
         saudi_lbl = _portrait_ar_line(
             "السعودية",
-            size=28,
+            size=38,
             color=C.CREAM,
-            max_width=2.40,
+            max_width=2.60,
             bg=C.BG,
-            weight=NORMAL,
+            weight=BOLD,
         )
         jordan_lbl = _portrait_ar_line(
             "الأردن",
-            size=28,
+            size=38,
             color=C.CREAM,
-            max_width=2.40,
+            max_width=2.60,
             bg=C.BG,
-            weight=NORMAL,
+            weight=BOLD,
         )
-        saudi_lbl.next_to(saudi_gauge, RIGHT, buff=0.32)
-        jordan_lbl.next_to(jordan_gauge, RIGHT, buff=0.32)
+        saudi_lbl.next_to(saudi_gauge, RIGHT, buff=0.42)
+        jordan_lbl.next_to(jordan_gauge, RIGHT, buff=0.42)
         jordan_lbl.match_x(saudi_lbl)
 
         left_col = Group(gauges_col, saudi_lbl, jordan_lbl)
-        split = grid.split(
-            iraq_block,
-            left_col,
-            buff=0.52,
-            header_mob=hdr,
-            gap=0.14,
-            equalize_heights=False,
-            enforce_hierarchy=False,
-        )
-        return plate, hdr, (iraq_gauge, iraq_lbl, saudi_gauge, jordan_gauge, saudi_lbl, jordan_lbl, split)
-
-    def lint_frame(self, *args, **kwargs):
-        kwargs.setdefault("min_font_size", 22.0)
-        return super().lint_frame(*args, **kwargs)
+        grid.place_in_body(iraq_gauge, header_mob=hdr, gap=body_gap, align="RIGHT", valign="CENTER")
+        grid.place_in_body(left_col, header_mob=hdr, gap=body_gap, align="LEFT", valign="CENTER")
+        return plate, hdr, (iraq_gauge, saudi_gauge, jordan_gauge, saudi_lbl, jordan_lbl)
 
     def construct(self):
-        plate, hdr, (iraq_gauge, iraq_lbl, saudi_gauge, jordan_gauge, saudi_lbl, jordan_lbl, _split) = self.build()
-        chunks = [hdr, iraq_gauge, iraq_lbl, saudi_gauge, jordan_gauge, saudi_lbl, jordan_lbl]
+        plate, hdr, (iraq_gauge, saudi_gauge, jordan_gauge, saudi_lbl, jordan_lbl) = self.build()
+        chunks = [hdr, iraq_gauge, saudi_gauge, jordan_gauge, saudi_lbl, jordan_lbl]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s05.iraq.name")
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
                 pop_in(iraq_gauge, shift=UP * 0.14),
-                pop_in(iraq_lbl, shift=UP * 0.10),
                 LaggedStart(*[Indicate(t, scale_factor=1.30, color=GOLD) for t in iraq_gauge.ticks], lag_ratio=0.06),
                 plate.animate.scale(1.03),
                 run_time=min(0.85, max(0.65, scene.dur("s05.iraq.name"))),
