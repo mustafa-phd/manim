@@ -747,7 +747,14 @@ class S12Total1048(ShotScene):
             c = ui_color(accent, C.BG)
             rule = Line(ORIGIN, LEFT * 2.15, color=c, stroke_width=4.0, stroke_opacity=0.90)
             v = shot_bignum(val, size=58, color=num_col)
-            t = _ch02_secondary_lbl(lbl, max_width=2.90, color=C.CREAM, size=28)
+            # Column/section headers stay BOLD per typography rule (only descriptive body text is Regular)
+            t = _ar_core(lbl, size=38.0, color=text_color(C.CREAM, C.BG), weight="BOLD")
+            t.scale(30.0 / 38.0)
+            t._effective_font_size = 30.0
+            if t.width > 2.90:
+                fit = 2.90 / float(t.width)
+                t.scale(fit)
+                t._effective_font_size *= fit
             return VGroup(rule, v, t).arrange(DOWN, buff=0.14)
 
         k_pa = _kpi_stat("457", "ورقي", CORAL, "#FFD6DE")
