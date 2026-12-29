@@ -371,11 +371,12 @@ def num(text, size=44, color=C.TEXT, bg=C.BG):
     return _compose_bidi_numeric(s, size=eff_size, safe_color=safe_color, bg=bg)
 
 
-def big(text, size=84, color=CREAM, shadow=False, bg=None, alignment="RIGHT"):
+def big(text, size=84, color=CREAM, shadow=False, bg=None, alignment="RIGHT", weight=None):
     """Primary Arabic display label at full brightness (right-aligned by default for multi-line)."""
     safe_color = _text_color(color, bg) if bg is not None else color
     allow = any(ch.isdigit() for ch in text)
-    return ar(text, size=size, color=safe_color, allow_latin=allow, alignment=alignment)
+    kw = {"weight": weight} if weight is not None else {}
+    return ar(text, size=size, color=safe_color, allow_latin=allow, alignment=alignment, **kw)
 
 
 def bignum(text, size=200, color=GOLD, shadow=False, bg=C.BG):
@@ -648,6 +649,7 @@ def fit_arabic_text(
     min_font_size=MIN_FONT_SIZE,
     aligned_edge=RIGHT,
     strict_single_line=False,
+    weight=None,
 ):
     """Render Arabic text fitting `max_width` without ever crushing below `min_font_size` (38pt).
 
@@ -659,7 +661,7 @@ def fit_arabic_text(
     if strict_single_line and int(max_lines) == 1 and "\n" in raw:
         raise LayoutOverflowError(f"Single-line text cannot contain newlines: {raw!r}")
     safe_size = max(int(min_font_size), int(size))
-    mob = big(raw, size=safe_size, color=color, bg=bg)
+    mob = big(raw, size=safe_size, color=color, bg=bg, weight=weight)
     if max_width is None or max_width <= 0 or mob.width <= max_width:
         return mob
     min_scale = float(min_font_size) / float(safe_size)
@@ -672,7 +674,7 @@ def fit_arabic_text(
         best_grp = None
         for n_lines in range(2, min(max_lines, len(words)) + 1):
             lines = _split_arabic_lines(raw, n_lines)
-            grp = VGroup(*[big(ln, size=line_pt, color=color, bg=bg) for ln in lines]).arrange(
+            grp = VGroup(*[big(ln, size=line_pt, color=color, bg=bg, weight=weight) for ln in lines]).arrange(
                 DOWN, buff=buff, aligned_edge=aligned_edge
             )
             grp._base_font_size = line_pt
@@ -699,8 +701,8 @@ def fit_arabic_text(
     return fitted
 
 
-def headline(text, size=52, color=C.TEXT, max_width=HEADLINE_MAX_WIDTH, aligned_edge=RIGHT):
-    """Single-line Arabic headline capped at HEADLINE_MAX_WIDTH (10.4) to clear top-left logo."""
+def headline(text, size=52, color=C.TEXT, max_width=HEADLINE_MAX_WIDTH, aligned_edge=RIGHT, weight="Bold"):
+    """Single-line bold Arabic headline capped at HEADLINE_MAX_WIDTH (10.4) to clear top-left logo."""
     safe_color = _text_color(color, C.BG)
     return fit_arabic_text(
         text,
@@ -711,6 +713,7 @@ def headline(text, size=52, color=C.TEXT, max_width=HEADLINE_MAX_WIDTH, aligned_
         max_lines=1,
         aligned_edge=aligned_edge,
         strict_single_line=True,
+        weight=weight,
     )
 
 

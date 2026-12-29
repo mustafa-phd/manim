@@ -187,7 +187,7 @@ class S54NotFromZero(ShotScene):
             node_bg = Circle(radius=0.14, color=col, fill_color=PANEL_ALT, fill_opacity=0.95, stroke_width=2.6)
             node_core = Dot(point=node_bg.get_center(), radius=0.055, color=col)
             nd = VGroup(node_bg, node_core)
-            n_lbl = ar_title(name, size=SIZE.body, color=CREAM, max_width=1.95, alignment="RIGHT", strict_single_line=True)
+            n_lbl = ar_title(name, size=SIZE.body, color=CREAM, max_width=1.95, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
             sat_rows.add(rtl_row(n_lbl, nd, buff=0.14))
             sat_dots.append((nd, col))
         sat_rows.arrange(DOWN, buff=0.16, aligned_edge=LEFT)
@@ -216,7 +216,7 @@ class S54NotFromZero(ShotScene):
                 num_mob = _counter_num(numeric_val, num_decimal_places=0, size=64, color=accent)
             else:
                 num_mob = ar(val_str, size=64, color=accent)
-            lbl_mob = ar_title(lbl_str, size=SIZE.body, color=SOFT, max_width=1.80, alignment="CENTER", strict_single_line=True)
+            lbl_mob = ar_title(lbl_str, size=SIZE.body, color=SOFT, max_width=1.80, alignment="CENTER", strict_single_line=True, weight="NORMAL")
             return VGroup(num_mob, bar_base, lbl_mob).arrange(DOWN, buff=0.16)
 
         p1 = _pedestal(MERGED_ENTITIES_COUNT_AR, "جهات", SKY, numeric_val=MERGED_ENTITIES_COUNT)
@@ -237,6 +237,7 @@ class S54NotFromZero(ShotScene):
             max_width=4.6,
             alignment="RIGHT",
             strict_single_line=True,
+            weight="NORMAL",
         )
         footer_row = rtl_stack(decree, caveat_note, buff=0.14, aligned_edge=RIGHT)
         left_panel = VGroup(ped_row, divider(color=GOLD, width=4.6, stroke_width=2.2, opacity=0.55), footer_row).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
@@ -893,7 +894,7 @@ class S61ToolsExisted(ShotScene):
             Line(RIGHT * 1.4 + DOWN * 0.24, LEFT * 0.1, color=TEAL, stroke_width=3.2),
         )
         r_head = ar_title("تكامل", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=5.25, alignment="RIGHT", strict_single_line=True)
-        r_body = ar_title("أدوار واضحة وموحدة", max_width=5.25, size=SIZE.body, color=CREAM, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        r_body = ar_title("أدوار واضحة وموحدة", max_width=5.25, size=SIZE.body, color=CREAM, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         right_col = rtl_stack(r_head, c_lines, r_body, buff=0.18, aligned_edge=RIGHT)
 
         # LEFT: Clashing Opposing Arrows (ازدواجية) — consistent CORAL arrow colors
@@ -901,7 +902,7 @@ class S61ToolsExisted(ShotScene):
         clash_l = Arrow(LEFT * 1.35 + DOWN * 0.14, RIGHT * 0.20 + DOWN * 0.14, color=CORAL, stroke_width=3.6, buff=0)
         clash_grp = VGroup(clash_r, clash_l)
         l_head = ar_title("ازدواجية", size=SIZE.card_title, color="#FFC8D4", max_width=5.25, alignment="RIGHT", strict_single_line=True)
-        l_body = ar_title("تضارب مهام وعزلة", max_width=5.25, size=SIZE.body, color=CREAM, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        l_body = ar_title("تضارب مهام وعزلة", max_width=5.25, size=SIZE.body, color=CREAM, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         left_col = rtl_stack(l_head, clash_grp, l_body, buff=0.18, aligned_edge=RIGHT)
 
         vdiv = _ch08_hairline(height=2.15)

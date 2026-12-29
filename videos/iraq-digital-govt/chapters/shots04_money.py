@@ -25,6 +25,7 @@ from episode_facts import (
     REPORTED_SAVINGS_SHORT_AR,
 )
 from manim import (
+    BOLD,
     DOWN,
     LEFT,
     ORIGIN,
@@ -435,7 +436,7 @@ class S22OutsideTax(ShotScene):
         rack_plinth.set_shade_in_3d(False)
         rack_plinth.next_to(blades, DOWN, buff=0.06)
         r_title = _ch04_lbl("تشغيل خارجي", max_width=4.05, color=C.CREAM, size=40, alignment="CENTER")
-        r_sub = _ch04_lbl("بلا تمثيل محلي", max_width=4.05, color=C.CREAM, size=38, alignment="CENTER")
+        r_sub = _ch04_lbl("بلا تمثيل محلي", max_width=4.05, color=C.CREAM, size=38, alignment="CENTER", weight="NORMAL")
         r_unit = VGroup(r_title, blades, rack_plinth, r_sub).arrange(DOWN, buff=0.22)
 
         # CENTER: Bypassed Tax-Gate Shield + Live Data Flow Conduit
@@ -457,7 +458,7 @@ class S22OutsideTax(ShotScene):
         for _m in tax_gauge.get_family():
             if hasattr(_m, "text"):
                 _m.set_color(C.CREAM)
-        l_sub = _ch04_lbl("مو معفية قانوناً", max_width=4.05, color=C.CREAM, size=38, alignment="CENTER")
+        l_sub = _ch04_lbl("مو معفية قانوناً", max_width=4.05, color=C.CREAM, size=38, alignment="CENTER", weight="NORMAL")
         l_unit = VGroup(tax_gauge, l_sub).arrange(DOWN, buff=0.22)
 
         row = rtl_row(r_unit, center_bridge, l_unit, buff=0.38)
@@ -626,6 +627,7 @@ class S24SocialAds(ShotScene):
             color=C.TEXT,
             size=38,
             alignment="RIGHT",
+            weight=BOLD,
         )
         title_bar = Line(ORIGIN, LEFT * 2.40, color=coral_c, stroke_width=3.6, stroke_opacity=0.92)
         title_block = rtl_stack(title_mob, title_bar, buff=0.14, aligned_edge=RIGHT)
@@ -655,7 +657,7 @@ class S24SocialAds(ShotScene):
             load_brand_icon("instagram", "#FF6B9D", height=0.38, bg="#161230"),
             load_brand_icon("tiktok", "#25F4EE", height=0.38, bg="#161230"),
         ).arrange(LEFT, buff=0.38)
-        src_t1 = _ch04_scaled_lbl("إعلانات المنصات", max_width=2.68, color=C.GOLD_LIGHT, size=23, alignment="CENTER")
+        src_t1 = _ch04_scaled_lbl("إعلانات المنصات", max_width=2.68, color=C.GOLD_LIGHT, size=23, alignment="CENTER", weight=BOLD)
         src_t2 = _ch04_scaled_lbl("تمويل داخل العراق", max_width=2.68, color=C.CREAM, size=20, alignment="CENTER")
         src_in = VGroup(brand_logos, src_t1, src_t2).arrange(DOWN, buff=0.12)
         src_node = VGroup(src_bg, src_in)
@@ -679,7 +681,7 @@ class S24SocialAds(ShotScene):
             stroke_width=2.4,
         )
         offshore_bar = Line(ORIGIN, LEFT * 1.25, color=coral_c, stroke_width=3.4, stroke_opacity=0.92)
-        offshore_t1 = _ch04_scaled_lbl("خارج العراق", max_width=2.64, color=C.CREAM, size=23, alignment="CENTER")
+        offshore_t1 = _ch04_scaled_lbl("خارج العراق", max_width=2.64, color=C.CREAM, size=23, alignment="CENTER", weight=BOLD)
         offshore_t2 = _ch04_scaled_lbl("بلا مكاتب محلية", max_width=2.64, color=C.CREAM, size=20, alignment="CENTER")
         offshore_in = VGroup(offshore_bar, offshore_t1, offshore_t2).arrange(DOWN, buff=0.14)
         offshore = VGroup(offshore_bg, offshore_in)
@@ -1054,6 +1056,7 @@ class S27SavingClaim(ShotScene):
             color=C.TEXT,
             size=38,
             alignment="RIGHT",
+            weight=BOLD,
         )
         title_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=3.6, stroke_opacity=0.92)
         title_block = rtl_stack(title_mob, title_bar, buff=0.14, aligned_edge=RIGHT)
@@ -1081,7 +1084,7 @@ class S27SavingClaim(ShotScene):
         save_bar = Line(ORIGIN, LEFT * 1.25, color=gold_c, stroke_width=3.4, stroke_opacity=0.92)
         save_in = VGroup(
             save_bar,
-            _ch04_scaled_lbl("توفير إداري", max_width=2.56, color=C.GOLD_LIGHT, size=25, alignment="CENTER"),
+            _ch04_scaled_lbl("توفير إداري", max_width=2.56, color=C.GOLD_LIGHT, size=25, alignment="CENTER", weight=BOLD),
             _ch04_scaled_lbl("خفض نفقات", max_width=2.56, color=C.CREAM, size=21, alignment="CENTER"),
         ).arrange(DOWN, buff=0.14)
         save_chip = VGroup(save_bg, save_in)
@@ -1100,7 +1103,7 @@ class S27SavingClaim(ShotScene):
         rev_bar = Line(ORIGIN, LEFT * 1.25, color=coral_c, stroke_width=3.4, stroke_opacity=0.92)
         rev_in = VGroup(
             rev_bar,
-            _ch04_scaled_lbl("إيراد جديد", max_width=2.56, color=C.CREAM, size=25, alignment="CENTER"),
+            _ch04_scaled_lbl("إيراد جديد", max_width=2.56, color=C.CREAM, size=25, alignment="CENTER", weight=BOLD),
             _ch04_scaled_lbl("دخل للخزينة", max_width=2.56, color=C.CREAM, size=21, alignment="CENTER"),
         ).arrange(DOWN, buff=0.14)
         rev_chip = VGroup(rev_bg, rev_in)
@@ -1192,6 +1195,7 @@ class S28SalesNotProfit(ShotScene):
             color=C.CREAM,
             size=32,
             alignment="RIGHT",
+            weight=BOLD,
         )
         r_b1 = _ch04_scaled_lbl(
             "تداول لا يساوي ربحاً",
@@ -1247,6 +1251,7 @@ class S28SalesNotProfit(ShotScene):
             color=C.CREAM,
             size=32,
             alignment="RIGHT",
+            weight=BOLD,
         )
         l_b1 = _ch04_scaled_lbl(
             f"هامش من {ar_numeric_expr('10%')} إلى {ar_numeric_expr('20%')}",
@@ -1432,14 +1437,12 @@ class S29bImpossible840(ShotScene):
         short_rail = _accent_rail(max(0.56, float(short_lbl.height) + 0.06), coral_c, width=0.09)
         short_callout = rtl_row(short_rail, short_lbl, buff=0.22, aligned_edge=UP)
 
-        sub_lbl = ar_title(
+        sub_lbl = _ch04_lbl(
             f"بفرض {ar_numeric_expr('100%')} ربحاً صافياً",
-            size=38,
-            color=C.CREAM,
             max_width=6.60,
+            color=C.CREAM,
+            size=38,
             alignment="RIGHT",
-            max_lines=1,
-            strict_single_line=True,
             weight="NORMAL",
         )
         left_col = rtl_stack(pbar, short_callout, sub_lbl, buff=0.44, aligned_edge=RIGHT)

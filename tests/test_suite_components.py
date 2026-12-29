@@ -2161,3 +2161,25 @@ def test_wave34f3_tokens_dual_wcag_and_three_d_natural_proportions():
     assert abs(math.sqrt(2.0) - 1.41421356) < 1e-5
     assert abs((85.60 / 53.98) - 1.5857725) < 1e-5
 
+
+@pytest.mark.requires_manim
+def test_bold_titles_subheadings_and_lighter_body_weights():
+    """Main titles & section headings default to Bold even at 34–38pt, while body/bullets stay lighter."""
+    from components.arabic import ar_title
+    from components.badges import headline
+    from components.layout import bullet_line, scaled_ar_label, scaled_bullet_line
+
+    def _weights(mob) -> list[str]:
+        return [str(getattr(m, "weight")).upper() for m in mob.get_family() if getattr(m, "weight", None)]
+
+    assert _weights(ar_title("عنوان قسم", size=34, max_width=5.0)) == ["BOLD"]
+    assert _weights(ar_title("عنوان فرعي", size=38, max_width=5.0)) == ["BOLD"]
+    assert _weights(ar_title("ملاحظة فرعية", size=28, max_width=5.0, weight="NORMAL")) == ["NORMAL"]
+    assert _weights(headline("عنوان رئيسي", size=38)) == ["BOLD"]
+    assert _weights(bullet_line("نقطة وصفية", C.TEAL, max_width=5.0)) == ["NORMAL"]
+    assert _weights(scaled_bullet_line("نقطة مصغرة", C.GOLD, max_width=5.0, size=24)) == ["NORMAL"]
+    assert _weights(scaled_ar_label("عنوان فرعي", max_width=4.0, size=32, weight="Bold")) == ["BOLD"]
+    assert _weights(scaled_ar_label("نص ثانوي", max_width=4.0, size=24)) == ["NORMAL"]
+
+
+

@@ -566,7 +566,7 @@ class S71FourThousand(ShotScene):
         chart_cols = rtl_row(col_2015, col_2026, buff=0.18, aligned_edge=DOWN)
         baseline = Line(chart_cols.get_left() + LEFT * 0.08, chart_cols.get_right() + RIGHT * 0.08, color=HAIRLINE, stroke_width=3.0)
         baseline.next_to(bar_2015, DOWN, buff=0.04).match_x(chart_cols)
-        chart_unit = ar_title("موظف وباحث", size=SIZE.body, color=C.GOLD_LIGHT, max_width=4.4, alignment="CENTER", strict_single_line=True)
+        chart_unit = ar_title("موظف وباحث", size=SIZE.body, color=C.GOLD_LIGHT, max_width=4.4, alignment="CENTER", strict_single_line=True, weight="NORMAL")
         chart_unit.next_to(chart_cols, DOWN, buff=0.18).match_x(chart_cols)
         chart_grp = VGroup(chart_cols, baseline, chart_unit)
 
@@ -859,8 +859,8 @@ class S74CourtCase(ShotScene):
         scale_grp = VGroup(pillar, base, beam, cords_r, cords_l, pivot, pan_r, pan_l)
 
         # Bottom crisp boxless legal split (Secondary copy at SIZE.body)
-        r_note = ar_title("طعن بلا رقم منشور", max_width=5.2, size=SIZE.body, color=CREAM, alignment="RIGHT", strict_single_line=True)
-        l_note = ar_title("قرار يغيّر قانوناً؟", max_width=5.2, size=SIZE.body, color=C.GOLD_LIGHT, alignment="RIGHT", strict_single_line=True)
+        r_note = ar_title("طعن بلا رقم منشور", max_width=5.2, size=SIZE.body, color=CREAM, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
+        l_note = ar_title("قرار يغيّر قانوناً؟", max_width=5.2, size=SIZE.body, color=C.GOLD_LIGHT, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         vdiv = _ch09_hairline(height=0.85)
         notes_row = rtl_row(r_note, vdiv, l_note, buff=0.36)
 
