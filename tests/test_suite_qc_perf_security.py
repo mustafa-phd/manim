@@ -2354,7 +2354,8 @@ def test_channel_branding_full_qc_gate_and_wiring():
     assert report["contrast"]["ok"] is True, report["contrast"]["violations"]
     pair_map = {p["pair"]: p for p in report["contrast"]["pairs"]}
     assert pair_map["avatar_backdrop_on_light_ui"]["ok"] is True
-    for expected_fill in ("f0b429", "ffd166", "f6e8c8", "fff7e6", "e6deff", "7dd3fc", "4da6ff"):
+    assert brand_assets.BRAND_COLOR_ORBIT_RING == brand_assets.BRAND_COLOR_RIM
+    for expected_fill in ("f0b429", "d09b8a", "a78bfa", "fff7e6", "7dd3fc", "4da6ff"):
         assert pair_map[f"avatar_fill_{expected_fill}_on_bg"]["ok"] is True
         assert pair_map[f"avatar_fill_{expected_fill}_on_youtube_dark"]["ok"] is True
         assert pair_map[f"avatar_fill_{expected_fill}_on_facebook_dark"]["ok"] is True

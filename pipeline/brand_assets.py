@@ -71,10 +71,11 @@ BRAND_COLOR_WALL_BG = "#1B063B"             # Flat 2D architectural banner safe-
 BRAND_COLOR_BORDER = C.BORDER               # #B5A6D4 (banner rules)
 BRAND_COLOR_AVATAR_BG = C.BG                # #12002B (WCAG 19.80:1, APCA 107.4 on #FFFFFF)
 BRAND_COLOR_TIER1 = C.GOLD                  # #F0B429 (canonical secondary gold; WCAG 10.62:1, APCA 67.1 on #12002B)
-BRAND_COLOR_RELIEF_LIT = C.GOLD_LIGHT       # #FFD166 (WCAG 13.73:1, APCA 81.9 on #12002B)
-BRAND_COLOR_RIM = C.PAPER                   # #F6E8C8 (WCAG 16.31:1, APCA 93.1 on #12002B)
+BRAND_COLOR_RELIEF_LIT = "#D09B8A"          # Luminous warm gold-to-indigo bridge (WCAG 8.24:1, APCA 54.3 on #12002B)
+BRAND_COLOR_RIM = "#A78BFA"                 # Luminous indigo summit (WCAG 7.28:1, APCA 48.9 on #12002B)
+BRAND_COLOR_GOLD_GLOW = C.GOLD_LIGHT        # #FFD166 (inner stop for secondary gold radial glow behind emblem)
 BRAND_COLOR_STAR_OUTER = C.CREAM            # #FFF7E6 (WCAG 18.57:1, APCA 102.5 on #12002B)
-BRAND_COLOR_ORBIT_RING = C.TEXT_LAVENDER    # #E6DEFF (luminous lavender-silver orbit ring; WCAG 15.33:1, APCA 88.9 on #12002B)
+BRAND_COLOR_ORBIT_RING = BRAND_COLOR_RIM    # #A78BFA (matches Tier 3 summit; WCAG 7.28:1, APCA 48.9 on #12002B)
 BRAND_COLOR_ORBIT = C.ACCENT                # #80C7EE
 BRAND_COLOR_ORBIT_LIGHT = C.SKY_LIGHT       # #7DD3FC (WCAG 11.88:1, APCA 73.2 on #12002B)
 BRAND_COLOR_SATELLITE = "#4DA6FF"           # Vivid royal blue node (WCAG 7.74:1, APCA 51.8 on #12002B; APCA 49.7 on #FFFFFF)
@@ -418,9 +419,9 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
         else "شعار قناة الفرقدي العراقي"
     )
     desc_text = (
-        "شعار الفرقدي العراقي بخلفية شفافة: زقورة معمارية هندسية مسطحة ثنائية الأبعاد باللون الذهبي الثانوي يعلوها نجم الفرقد القطبي ويحيط بها مدار فضي-خزامي صاعد وكرة زرقاء."
+        "شعار الفرقدي العراقي بخلفية شفافة: زقورة معمارية هندسية مسطحة ثنائية الأبعاد بتدرج من الذهبي الثانوي إلى النيلي يعلوها نجم الفرقد القطبي ويحيط بها مدار نيلي صاعد بلون الصف الأخير وكرة زرقاء."
         if transparent
-        else "شعار الفرقدي العراقي: زقورة معمارية هندسية مسطحة ثنائية الأبعاد باللون الذهبي الثانوي يعلوها نجم الفرقد القطبي ويحيط بها مدار فضي-خزامي صاعد وكرة زرقاء مع توهج ذهبي ثانوي ناعم على خلفية نيلية داكنة."
+        else "شعار الفرقدي العراقي: زقورة معمارية هندسية مسطحة ثنائية الأبعاد بتدرج من الذهبي الثانوي إلى النيلي يعلوها نجم الفرقد القطبي ويحيط بها مدار نيلي صاعد بلون الصف الأخير وكرة زرقاء مع توهج ذهبي ثانوي ناعم على خلفية نيلية داكنة."
     )
     glow_defs = ""
     bg_layer = ""
@@ -428,7 +429,7 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
         glow_defs = f"""
     <!-- Soft Secondary Gold Radial Glow behind the Ziggurat Emblem -->
     <radialGradient id="goldEmblemGlow" cx="50%" cy="52%" r="48%" fx="50%" fy="52%">
-      <stop offset="0%" stop-color="{BRAND_COLOR_RELIEF_LIT}" stop-opacity="0.34" />
+      <stop offset="0%" stop-color="{BRAND_COLOR_GOLD_GLOW}" stop-opacity="0.34" />
       <stop offset="36%" stop-color="{BRAND_COLOR_TIER1}" stop-opacity="0.20" />
       <stop offset="68%" stop-color="{BRAND_COLOR_TIER1}" stop-opacity="0.06" />
       <stop offset="100%" stop-color="{BRAND_COLOR_AVATAR_BG}" stop-opacity="0" />
