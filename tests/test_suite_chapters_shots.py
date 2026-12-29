@@ -1284,3 +1284,99 @@ def test_ch08_ch14_decimal_font_width_caps_and_tall_phones(pil_image):
         assert clip_path.is_file(), f"Missing HD clip {clip_name}"
         with pil_image.open(clip_path) as im:
             assert im.size == (1280, 720), f"{clip_name} size {im.size} != (1280, 720)"
+
+
+@pytest.mark.requires_pil
+def test_wave33a2_rebuilt_clips_plates_and_qc_guards(pil_image, tmp_path):
+    """Wave 33A-2 regression: 3 clean plates, 8 rebuilt HD clips, ar_paragraph AST guard, and 24px logo clearance guard."""
+    import json
+
+    from pipeline.qc_local import (
+        VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO,
+        _audit_smartphone_and_typography_ast,
+        _evaluate_png_visual_qc,
+    )
+
+    # 1. Replaced text-bearing plates in assets/media_manifest.json
+    manifest_text = (REPO_ROOT / "assets" / "media_manifest.json").read_text(encoding="utf-8")
+    for legacy_text_plate in (
+        "Grafikplatine-11_hg.jpg",
+        "Microchip_24LC512-9701.jpg",
+        "European_style_folders_dossiers.jpg",
+    ):
+        assert legacy_text_plate not in manifest_text, f"Legacy text-bearing plate {legacy_text_plate!r} still in manifest"
+    by_path = {e["path"]: e for e in json.loads(manifest_text)}
+    for plate_path in ("cpu_processor.jpg", "ch02_04/s09_iraq_pass_microchip.jpg", "ch05_07/documents.jpg"):
+        rec = by_path[plate_path]
+        assert rec["plate_width"] == 7680 and rec["plate_height"] == 4320
+        assert int(rec["source_width"]) >= 3840 and int(rec["source_height"]) >= 2160
+        assert rec["content_sha256"] and rec["visual_verified"] is True
+
+    # 2. Structural checks on rebuilt shots
+    ch01_src = (CHAPTERS_DIR / "shots01_opening.py").read_text(encoding="utf-8")
+    assert ch01_src.count("LOGO_CLEAR_LEFT_X") >= 2, "S03ExpansionCost & S04SecondAfterOil must bound titles via LOGO_CLEAR_LEFT_X"
+    ch09_src = (CHAPTERS_DIR / "shots09_science.py").read_text(encoding="utf-8")
+    assert "size=SIZE.headline" in ch09_src and "chart_unit" in ch09_src
+    for fname in ("shots12_supporters.py", "shots13_gtmi.py"):
+        src = (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
+        assert "ar_paragraph(" not in src, f"{fname} must not use ar_paragraph() for short subtitles"
+
+    # 3. All 8 re-rendered HD clips pass visual QC including 24px top-left logo clearance
+    rebuilt_clips = (
+        "ch01_S03ExpansionCost.png",
+        "ch01_S04SecondAfterOil.png",
+        "ch01_S06Title.png",
+        "ch02_S09IraqPass.png",
+        "ch07_S53DTax20CancelledVs10.png",
+        "ch09_S71FourThousand.png",
+        "ch12_S96DedicatedMinistry.png",
+        "ch13_S107RealProblem.png",
+    )
+    for clip_name in rebuilt_clips:
+        clip_path = CLIPS_DIR / clip_name
+        assert clip_path.is_file(), f"Missing rebuilt HD clip {clip_name}"
+        with pil_image.open(clip_path) as im:
+            assert im.size == (1280, 720), f"{clip_name} size {im.size} != (1280, 720)"
+            qc = _evaluate_png_visual_qc(im, clip_path)
+            assert qc["ok"], f"{clip_name} failed visual QC: {qc['violations']}"
+            assert qc["logo_clearance_ratio"] <= VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO
+
+    # 4. AST guard catches short ar_paragraph(..., max_lines=2) subtitles and passes single-line fit_arabic_text
+    bad_ast = ast.parse(
+        'r_body = ar_paragraph("تكامل وتوحيد المنصات", max_width=4.45, size=38, max_lines=2)\n'
+    )
+    bad_viols = _audit_smartphone_and_typography_ast(bad_ast, "synthetic_ch.py", is_chapter=True)
+    assert any("ar_paragraph" in v and "max_lines=2" in v for v in bad_viols), f"Expected AST violation, got {bad_viols}"
+
+    good_ast = ast.parse(
+        'r_body = fit_arabic_text("تكامل المنصات", max_width=4.70, size=38, max_lines=1, strict_single_line=True)\n'
+    )
+    assert _audit_smartphone_and_typography_ast(good_ast, "synthetic_ch.py", is_chapter=True) == []
+
+    # 5. Pixel guard rejects foreground text pixels entering the 24px HD buffer around top-left logo
+    frame_bad = pil_image.new("RGB", (1280, 720), (14, 6, 32))
+    # Draw normal interior content so frame is not flagged as blank
+    for y in range(280, 420):
+        for x in range(420, 960):
+            frame_bad.putpixel((x, y), (244, 240, 232))
+    # Inject bright text pixels inside the 24px clearance buffer right of the top-left logo (x in [144..165], y in [80..124])
+    for y in range(80, 124):
+        for x in range(144, 165):
+            frame_bad.putpixel((x, y), (244, 240, 232))
+    bad_png = tmp_path / "logo_breach.png"
+    frame_bad.save(bad_png)
+    with pil_image.open(bad_png) as im:
+        res_bad = _evaluate_png_visual_qc(im, bad_png)
+    assert not res_bad["ok"] and any("logo 24px safe-box clearance breach" in v for v in res_bad["violations"])
+
+    frame_ok = pil_image.new("RGB", (1280, 720), (14, 6, 32))
+    for y in range(280, 420):
+        for x in range(420, 960):
+            frame_ok.putpixel((x, y), (244, 240, 232))
+    ok_png = tmp_path / "logo_clean.png"
+    frame_ok.save(ok_png)
+    with pil_image.open(ok_png) as im:
+        res_ok = _evaluate_png_visual_qc(im, ok_png)
+    assert res_ok["logo_clearance_ratio"] == 0.0
+    assert not any("logo 24px safe-box clearance breach" in v for v in res_ok["violations"])
+

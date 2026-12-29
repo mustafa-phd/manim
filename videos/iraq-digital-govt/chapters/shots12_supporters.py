@@ -39,7 +39,6 @@ from manim import (
 from chapters._helpers import (
     CH11_PLATES,
     ar,
-    ar_paragraph,
     cine_linear_hud as cine,
     framed_portrait_clean,
     progress_bar_rtl,
@@ -736,15 +735,12 @@ class S96DedicatedMinistry(ShotScene):
         bridge_viz = rtl_row(min_a, VGroup(bridge_line, bridge_arc, bridge_pkt, bridge_flow), min_b, buff=0.18)
 
         r_ttl = fit_arabic_text(
-            "ربط البيانات", max_width=4.45, size=SIZE.h1, color=C.TEAL_LIGHT, bg=C.BG,
+            "ربط البيانات", max_width=4.70, size=SIZE.headline, color=C.TEAL_LIGHT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
-        r_body = ar_paragraph(
-            "تكامل وتوحيد المنصات",
-            max_width=4.45,
-            size=SIZE.body,
-            color=CREAM,
-            max_lines=2,
+        r_body = fit_arabic_text(
+            "تكامل المنصات", max_width=4.70, size=SIZE.body, color=CREAM, bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         right_col = rtl_stack(bridge_viz, r_ttl, r_body, buff=0.28, aligned_edge=RIGHT)
 
@@ -770,15 +766,12 @@ class S96DedicatedMinistry(ShotScene):
         bp_viz = Group(bp_frame, bp_inner)
 
         l_ttl = fit_arabic_text(
-            "التشريعات", max_width=4.45, size=SIZE.h1, color="#E2D9FF", bg=C.BG,
+            "التشريعات", max_width=4.70, size=SIZE.headline, color="#E2D9FF", bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
-        l_body = ar_paragraph(
-            "تحديث القوانين واللوائح",
-            max_width=4.45,
-            size=SIZE.body,
-            color=CREAM,
-            max_lines=2,
+        l_body = fit_arabic_text(
+            "تحديث القوانين", max_width=4.70, size=SIZE.body, color=CREAM, bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         left_col = rtl_stack(bp_viz, l_ttl, l_body, buff=0.28, aligned_edge=RIGHT)
 

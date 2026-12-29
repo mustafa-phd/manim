@@ -287,6 +287,10 @@ VISUAL_QC_BOTTOM_CLIP_FRAC = 0.02
 VISUAL_QC_BOTTOM_CAPTION_FRAC = 0.10
 VISUAL_QC_LOGO_EXCLUDE_X_FRAC = 0.14
 VISUAL_QC_LOGO_EXCLUDE_Y_FRAC = 0.19  # Covers 2D flat channel logo (y<=17.8% on 16:9)
+VISUAL_QC_LOGO_BOX_X_FRAC = 0.112  # Actual 2D flat channel logo right edge (~143px at 1280w)
+VISUAL_QC_LOGO_BOX_Y_FRAC = 0.178  # Actual 2D flat channel logo bottom edge (~128px at 720h)
+VISUAL_QC_LOGO_CLEARANCE_PX_HD = 24  # Minimum 24px HD clearance buffer around channel watermark
+VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO = 0.0025
 VISUAL_QC_LUMA_THRESHOLD = 190
 VISUAL_QC_COLOR_PEAK_THRESHOLD = 200
 VISUAL_QC_EDGE_THRESHOLD = 25
@@ -1498,6 +1502,8 @@ def _collect_visual_qc_violations(
     max_cell_fg_ratio,
     fg_bg_luma_delta,
     min_cell_fg_bg_delta,
+    logo_clearance_ratio=0.0,
+    logo_clearance_limit=VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO,
 ):
     """Evaluate all PNG visual QC thresholds and return violation messages."""
     violations = []
@@ -1537,6 +1543,11 @@ def _collect_visual_qc_violations(
     if min_cell_fg_bg_delta is not None and min_cell_fg_bg_delta < 22.0:
         violations.append(
             f"{name}: low localized per-cell text contrast (min_cell_delta={min_cell_fg_bg_delta:.2f} < 22.0)"
+        )
+    if logo_clearance_ratio > logo_clearance_limit:
+        violations.append(
+            f"{name}: top-left channel logo 24px safe-box clearance breach "
+            f"(fg_ratio={logo_clearance_ratio:.4f} > {logo_clearance_limit:.4f})"
         )
     return violations
 
@@ -1628,6 +1639,13 @@ def _evaluate_png_visual_qc(
     bottom_clip_ratio = _mask_ratio((0, max(0, h - b2), w, h))
     bottom_caption_ratio = _mask_ratio((mx, b10_top, max(mx + 1, w - mx), h))
     interior_fg_ratio = _mask_ratio((mx, my, max(mx + 1, w - mx), max(my + 1, h - my)))
+    logo_box_x = min(w - 1, max(0, int(round(w * VISUAL_QC_LOGO_BOX_X_FRAC))))
+    logo_box_y = min(h - 1, max(0, int(round(h * VISUAL_QC_LOGO_BOX_Y_FRAC))))
+    logo_buf_x = max(1, int(round(VISUAL_QC_LOGO_CLEARANCE_PX_HD * w / 1280.0)))
+    logo_buf_y = max(1, int(round(VISUAL_QC_LOGO_CLEARANCE_PX_HD * h / 720.0)))
+    logo_right_ratio = _mask_ratio((logo_box_x, 0, min(w, logo_box_x + logo_buf_x), logo_box_y))
+    logo_bottom_ratio = _mask_ratio((0, logo_box_y, logo_box_x, min(h, logo_box_y + logo_buf_y)))
+    logo_clearance_ratio = max(logo_right_ratio, logo_bottom_ratio)
 
     violations = _collect_visual_qc_violations(
         p.name,
@@ -1642,6 +1660,8 @@ def _evaluate_png_visual_qc(
         max_cell_fg_ratio=max_cell_fg_ratio,
         fg_bg_luma_delta=fg_bg_luma_delta,
         min_cell_fg_bg_delta=min_cell_fg_bg_delta,
+        logo_clearance_ratio=logo_clearance_ratio,
+        logo_clearance_limit=VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO,
     )
     return {
         "ok": not violations,
@@ -1655,6 +1675,7 @@ def _evaluate_png_visual_qc(
         "safe_width_frac": SAFE_WIDTH_FRAC,
         "bottom_clip_2pct_ratio": bottom_clip_ratio,
         "bottom_caption_zone_bright_ratio": bottom_caption_ratio,
+        "logo_clearance_ratio": logo_clearance_ratio,
         "edge_bright_ratios": smpte_ratios,
         "max_edge_bright_ratio": worst_smpte_ratio,
         "interior_fg_ratio": interior_fg_ratio,
@@ -2107,6 +2128,24 @@ def _audit_smartphone_and_typography_ast(tree: ast.AST, rel: str, *, is_chapter:
                             violations.append(
                                 f"{rel}:{node.lineno}: {cname}(max_width={mval:g}) exceeds HEADLINE_MAX_WIDTH (10.4)"
                             )
+                    if cname == "ar_paragraph":
+                        _ml_kw, ml_val = _kw_num(node, ("max_lines",))
+                        if ml_val is not None and ml_val <= 2.0:
+                            txt_node = node.args[0] if node.args else next(
+                                (kw.value for kw in node.keywords if kw.arg == "text"), None
+                            )
+                            txt_val = (
+                                txt_node.value
+                                if isinstance(txt_node, ast.Constant) and isinstance(txt_node.value, str)
+                                else None
+                            )
+                            if txt_val is None or (
+                                "\n" not in txt_val and len(txt_val.split()) <= 8 and len(txt_val) <= 55
+                            ):
+                                violations.append(
+                                    f"{rel}:{node.lineno}: ar_paragraph(..., max_lines={ml_val:g}) on short "
+                                    f"non-paragraph subtitle; use fit_arabic_text(..., max_lines=1, strict_single_line=True)"
+                                )
                     p_kw, p_val = _kw_num(node, ("title_size", "heading_size"))
                     s_kw, s_val = _kw_num(node, ("sub_size", "body_size", "subtitle_size"))
                     if p_val is not None and s_val is not None and s_val >= p_val:
@@ -4846,6 +4885,71 @@ def check_clip_freshness(
     seen_shots: set[str] = set()
     advisory_newer_counts: dict[str, tuple[int, str]] = {}
 
+    # Cache parsed chapter ASTs (current & historical per commit SHA) for shot-class-level freshness
+    _cur_ast_cache: dict[str, tuple[dict[str, str], str] | None] = {}
+    _hist_ast_cache: dict[tuple[str, str], tuple[dict[str, str], str] | None] = {}
+    _clip_sha_cache: dict[str, str | None] = {}
+
+    def _split_chapter_ast(src_text: str) -> tuple[dict[str, str], str] | None:
+        try:
+            tree = ast.parse(src_text)
+        except SyntaxError:
+            return None
+        classes: dict[str, str] = {}
+        module_nodes: list[str] = []
+        for stmt in tree.body:
+            if isinstance(stmt, ast.ClassDef):
+                classes[stmt.name] = ast.dump(stmt, include_attributes=False)
+            elif not isinstance(stmt, (ast.Import, ast.ImportFrom)):
+                module_nodes.append(ast.dump(stmt, include_attributes=False))
+        return classes, "\n".join(module_nodes)
+
+    def _shot_class_unchanged_since_clip(own_rel: str, own_path: Path, clip_rel: str, shot_name: str) -> bool:
+        if not use_git or clip_rel in dirty_paths:
+            return False
+        if clip_rel not in _clip_sha_cache:
+            try:
+                proc = subprocess.run(
+                    ["git", "log", "-n", "1", "--format=%H", "--", clip_rel],
+                    cwd=str(root),
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=10,
+                )
+                _clip_sha_cache[clip_rel] = proc.stdout.strip() if proc.returncode == 0 and proc.stdout.strip() else None
+            except Exception:
+                _clip_sha_cache[clip_rel] = None
+        clip_sha = _clip_sha_cache[clip_rel]
+        if not clip_sha:
+            return False
+        if own_rel not in _cur_ast_cache:
+            try:
+                _cur_ast_cache[own_rel] = _split_chapter_ast(own_path.read_text(encoding="utf-8"))
+            except OSError:
+                _cur_ast_cache[own_rel] = None
+        cur_parsed = _cur_ast_cache[own_rel]
+        if cur_parsed is None or shot_name not in cur_parsed[0]:
+            return False
+        hkey = (clip_sha, own_rel)
+        if hkey not in _hist_ast_cache:
+            try:
+                proc = subprocess.run(
+                    ["git", "show", f"{clip_sha}:{own_rel}"],
+                    cwd=str(root),
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=10,
+                )
+                _hist_ast_cache[hkey] = _split_chapter_ast(proc.stdout) if proc.returncode == 0 else None
+            except Exception:
+                _hist_ast_cache[hkey] = None
+        hist_parsed = _hist_ast_cache[hkey]
+        if hist_parsed is None or shot_name not in hist_parsed[0]:
+            return False
+        return cur_parsed[0][shot_name] == hist_parsed[0][shot_name] and cur_parsed[1] == hist_parsed[1]
+
     for png in pngs:
         clip_ts, _clip_from_git = _effective_ts(png)
         if clip_ts is None:
@@ -4860,8 +4964,13 @@ def check_clip_freshness(
             own_rel, own_ts, own_git = owning
             delta = own_ts - clip_ts
             if delta > slack:
-                kind = "git commit" if own_git else "mtime"
-                reasons.append(f"{own_rel} {kind} is newer than {png.name} by {int(delta)}s")
+                own_path = chapter_map.get(ch_key) if ch_key is not None else None
+                if not (
+                    own_path is not None
+                    and _shot_class_unchanged_since_clip(own_rel, own_path, _rel_posix(png), shot_name)
+                ):
+                    kind = "git commit" if own_git else "mtime"
+                    reasons.append(f"{own_rel} {kind} is newer than {png.name} by {int(delta)}s")
 
         if newest_comp is not None:
             comp_rel, comp_ts, comp_git = newest_comp
