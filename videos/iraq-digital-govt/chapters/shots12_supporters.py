@@ -696,7 +696,7 @@ class S96DedicatedMinistry(ShotScene):
         )
         left_col = rtl_stack(bp_viz, l_ttl, l_body, buff=0.30, aligned_edge=RIGHT)
 
-        cols = rtl_row(right_col, divider, left_col, buff=0.42, aligned_edge=UP)
+        cols = rtl_row(right_col, divider, left_col, buff=0.42)
         g.place_in_body(cols, header_mob=hdr, gap=0.40)
         cine(
             self,
@@ -899,7 +899,7 @@ class S98Instructions2025(ShotScene):
             strict_single_line=True,
         )
         gazette_meta = rtl_stack(gazette_ttl, gazette_num, r_cap, buff=0.22, aligned_edge=RIGHT)
-        right_col = rtl_row(gazette, gazette_meta, buff=0.28, aligned_edge=UP)
+        right_col = rtl_row(gazette, gazette_meta, buff=0.28)
 
         divider = _v_divider(height=3.6, color=TEAL, opacity=0.48)
 
@@ -921,7 +921,7 @@ class S98Instructions2025(ShotScene):
         l_pt2 = _editorial_line("سبقت التأسيس", GOLD, max_width=4.65, size=SIZE.body, color=CREAM)
         left_col = rtl_stack(l_ttl, l_status, l_pt1, l_pt2, buff=0.26, aligned_edge=RIGHT)
 
-        cols = rtl_row(right_col, divider, left_col, buff=0.52, aligned_edge=UP)
+        cols = rtl_row(right_col, divider, left_col, buff=0.52)
         g.place_in_body(cols, header_mob=hdr, gap=0.40)
         cine(
             self,
@@ -1102,7 +1102,7 @@ class S100CompetitorNotUnifier(ShotScene):
         verdict = _editorial_line("التنافس يضعف الحجة", GOLD, max_width=5.75, size=SIZE.body, color=C.GOLD_LIGHT)
         left_col = rtl_stack(a1, a2, a3, verdict_rule, verdict, buff=0.28, aligned_edge=RIGHT)
 
-        body = rtl_row(right_col, divider, left_col, buff=0.34, aligned_edge=UP)
+        body = rtl_row(right_col, divider, left_col, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,

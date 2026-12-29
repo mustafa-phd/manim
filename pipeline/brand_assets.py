@@ -125,6 +125,10 @@ YT_TV_SAFE = (256.0, 144.0, 2304.0, 1296.0)      # 10% EBU R95 / SMPTE ST 2046-1
 FB_CANVAS = (1640, 924)
 FB_SAFE = (180.0, 150.0, 1460.0, 774.0)
 
+# Banner safe-zone horizontal breathing-room & left-right balance guards
+BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT = 2.0
+BANNER_SAFE_MAX_HORIZONTAL_ASYMMETRY_PCT = 1.5
+
 AVATAR_CANVAS = (1080, 1080)
 AVATAR_RADIUS = 540.0
 AVATAR_MAX_RADIAL_OCCUPANCY_PCT = 85.0
@@ -759,12 +763,12 @@ def _brand_banner_platform_spec(platform: str) -> dict[str, Any]:
             ),
             "band_y": 150.0, "band_h": 624.0,
             "wing_left_x1": 172.0, "wing_right_x0": 1468.0,
-            "emblem_cx": 1308.0, "emblem_cy": 462.0, "emblem_scale": 0.365,
-            "divider_x": 1138.0, "divider_y0": 342.0, "divider_y1": 582.0,
-            "text_right_edge": 1106.0,
+            "emblem_cx": 1282.0, "emblem_cy": 462.0, "emblem_scale": 0.35,
+            "divider_x": 1118.0, "divider_y0": 342.0, "divider_y1": 582.0,
+            "text_right_edge": 1086.0,
             "hero_font_size": 98.0, "hero_cy": 414.0,
             "pillars_font_size": 42.0, "pillars_cy": 524.0,
-            "pillar_sep_gap": 42.0,
+            "pillar_sep_gap": 34.0,
             "star_main_cfg": (254.0, 224.0, 30.0, 12.5),
             "star_comp_cfg": (322.0, 196.0, 17.0, 7.2),
         }
@@ -1377,11 +1381,57 @@ def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, An
         elif not _brand_bbox_inside(bb, stars_safe):
             violations.append(f"Guiding star #{star_id} bbox {bb} outside safe zone {stars_safe}")
 
+    # 5. Horizontal safe-zone inset margin & left-right symmetry for critical lockup union
+    horizontal_balance: dict[str, float] = {}
+    lockup_bboxes = [
+        bb
+        for bb in (emblem_bb, text_bboxes.get("heroTitleText"), text_bboxes.get("editorialPillarsText"))
+        if bb is not None
+    ]
+    if len(lockup_bboxes) == 3:
+        safe_w = primary_safe[2] - primary_safe[0]
+        union_x0 = min(bb[0] for bb in lockup_bboxes)
+        union_x1 = max(bb[2] for bb in lockup_bboxes)
+        left_inset = union_x0 - primary_safe[0]
+        right_inset = primary_safe[2] - union_x1
+        asymmetry = abs(left_inset - right_inset)
+        min_inset_px = safe_w * (BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT / 100.0)
+        max_asym_px = safe_w * (BANNER_SAFE_MAX_HORIZONTAL_ASYMMETRY_PCT / 100.0)
+        horizontal_balance = {
+            "safe_width_px": round(safe_w, 2),
+            "union_x0": round(union_x0, 2),
+            "union_x1": round(union_x1, 2),
+            "left_inset_px": round(left_inset, 2),
+            "right_inset_px": round(right_inset, 2),
+            "left_inset_pct": round((left_inset / safe_w) * 100.0, 2),
+            "right_inset_pct": round((right_inset / safe_w) * 100.0, 2),
+            "asymmetry_px": round(asymmetry, 2),
+            "asymmetry_pct": round((asymmetry / safe_w) * 100.0, 2),
+            "min_inset_px": round(min_inset_px, 2),
+            "max_asymmetry_px": round(max_asym_px, 2),
+        }
+        if left_inset < min_inset_px:
+            violations.append(
+                f"Safe-zone left horizontal inset {left_inset:.2f}px ({left_inset / safe_w * 100.0:.2f}%) "
+                f"< {min_inset_px:.2f}px ({BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT:.1f}% of {safe_w:.0f}px safe width)"
+            )
+        if right_inset < min_inset_px:
+            violations.append(
+                f"Safe-zone right horizontal inset {right_inset:.2f}px ({right_inset / safe_w * 100.0:.2f}%) "
+                f"< {min_inset_px:.2f}px ({BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT:.1f}% of {safe_w:.0f}px safe width)"
+            )
+        if asymmetry > max_asym_px:
+            violations.append(
+                f"Safe-zone horizontal asymmetry {asymmetry:.2f}px ({asymmetry / safe_w * 100.0:.2f}%) "
+                f"> {max_asym_px:.2f}px ({BANNER_SAFE_MAX_HORIZONTAL_ASYMMETRY_PCT:.1f}% of {safe_w:.0f}px safe width)"
+            )
+
     return {
         "ok": len(violations) == 0,
         "platform": platform,
         "file": svg_path.name,
         "mobile_legibility_360px": mobile_legibility,
+        "horizontal_balance": horizontal_balance,
         "violations": violations,
     }
 

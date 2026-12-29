@@ -2533,6 +2533,51 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
     assert any("360px mobile glyph height" in v for v in yt_safe["violations"])
 
 
+def test_channel_branding_banner_safe_zone_horizontal_inset_and_symmetry(tmp_path: Path):
+    """Verify both banners pass safe-zone horizontal inset & symmetry checks and edge-crowding fails QC."""
+    import re
+    from pipeline import brand_assets
+
+    # 1. Positive checks on canonical YouTube and Facebook banner SVGs
+    yt_safe = brand_assets.brand_audit_banner_safe_zones(
+        REPO_ROOT / "assets" / "brand" / "banner_youtube.svg", "youtube",
+    )
+    fb_safe = brand_assets.brand_audit_banner_safe_zones(
+        REPO_ROOT / "assets" / "brand" / "banner_facebook.svg", "facebook",
+    )
+    assert yt_safe["ok"] is True, yt_safe["violations"]
+    assert fb_safe["ok"] is True, fb_safe["violations"]
+
+    for plat, res in (("youtube", yt_safe), ("facebook", fb_safe)):
+        bal = res["horizontal_balance"]
+        assert bal["left_inset_pct"] >= brand_assets.BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT, (plat, bal)
+        assert bal["right_inset_pct"] >= brand_assets.BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT, (plat, bal)
+        assert bal["asymmetry_pct"] <= brand_assets.BANNER_SAFE_MAX_HORIZONTAL_ASYMMETRY_PCT, (plat, bal)
+
+    fb_bal = fb_safe["horizontal_balance"]
+    assert fb_bal["left_inset_px"] >= 32.0, fb_bal
+    assert fb_bal["right_inset_px"] >= 32.0, fb_bal
+    assert fb_bal["asymmetry_px"] < 10.0, fb_bal
+
+    # 2. Negative-injection test: shift #bannerEmblem within 6px of FB_SAFE[2] (1460.0 -> x1=1454.00)
+    fb_src = (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
+    crowded_svg_text, count = re.subn(
+        r'(<g\s+id="bannerEmblem"\s+data-bbox=")[^"]+(")',
+        r"\g<1>1162.00,352.50,1454.00,571.50\2",
+        fb_src,
+        count=1,
+    )
+    assert count == 1
+    crowded_fb = tmp_path / "banner_facebook.svg"
+    crowded_fb.write_text(crowded_svg_text, encoding="utf-8")
+
+    crowded_res = brand_assets.brand_audit_banner_safe_zones(crowded_fb, "facebook")
+    assert crowded_res["ok"] is False
+    assert crowded_res["horizontal_balance"]["right_inset_px"] == 6.0
+    assert any("right horizontal inset" in v for v in crowded_res["violations"])
+    assert any("horizontal asymmetry" in v for v in crowded_res["violations"])
+
+
 def test_final_sweep_smartphone_decimal_bignum_width_and_hierarchy_ast_guards(tmp_path):
     """Automated AST QC guards catch squat smartphones, raw DecimalNumber, sub-38pt bignum,
     max_width > 10.4, and inverted primary/secondary typography hierarchy."""
