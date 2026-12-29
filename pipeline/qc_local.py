@@ -9065,9 +9065,106 @@ def _audit_script_manifest_parity(ep_dir, deliver_label, loc_mod):
     }
 
 
+def _norm_driver_shot_prefix(cls_name: str) -> str | None:
+    """Normalize a shot class name (e.g. S01Hook, S53EBudget, S81d2Small) to its cue prefix ('1', '53e', '81d2')."""
+    m = re.match(r"^S(\d+)(?:([a-z]\d*)(?=[A-Z]|$)|([A-Z])(?=[A-Z]))?", cls_name)
+    if not m:
+        return None
+    return f"{int(m.group(1))}{(m.group(2) or m.group(3) or '').lower()}"
+
+
+def _norm_driver_cue_prefix(cue_id: str) -> str | None:
+    """Normalize a cue key (e.g. s01.plate, S53e.vote) to its shot prefix ('1', '53e'), or None for non-shot keys."""
+    m = re.match(r"^[sS](\d+)([a-z0-9]*)[.:]", cue_id)
+    if not m:
+        return None
+    return f"{int(m.group(1))}{m.group(2).lower()}"
+
+
+def _extract_chapter_shot_prefixes(tree: ast.Module) -> dict[int, list[str]]:
+    """Extract normalized ChapterXX.SHOTS shot-prefix lists from a drivers.py AST."""
+    chapter_shot_prefixes: dict[int, list[str]] = {}
+    for node in tree.body:
+        if not isinstance(node, ast.ClassDef):
+            continue
+        m_cls = re.match(r"^Chapter(\d+)$", node.name)
+        if not m_cls:
+            continue
+        ch_num = int(m_cls.group(1))
+        for stmt in node.body:
+            if not isinstance(stmt, ast.Assign):
+                continue
+            for tgt in stmt.targets:
+                if isinstance(tgt, ast.Name) and tgt.id == "SHOTS" and isinstance(stmt.value, (ast.Tuple, ast.List)):
+                    prefs = []
+                    for elt in stmt.value.elts:
+                        name = elt.attr if isinstance(elt, ast.Attribute) else (elt.id if isinstance(elt, ast.Name) else "")
+                        pref = _norm_driver_shot_prefix(name)
+                        if pref is not None:
+                            prefs.append(pref)
+                    if prefs:
+                        chapter_shot_prefixes[ch_num] = prefs
+    return chapter_shot_prefixes
+
+
+def _audit_chapter_cue_structure(
+    valid_cues: list[tuple[str, str, float]],
+    target_id: str,
+    ch_num: int,
+    chapter_shot_prefixes: dict[int, list[str]],
+    deliver_label: str,
+    max_consecutive_filler: int = 4,
+) -> list[str]:
+    """Verify shot-prefix contiguity, SHOTS order parity, and consecutive filler lead/beat cue cap for one chapter."""
+    violations: list[str] = []
+    seen_prefixes: set[str] = set()
+    cue_prefix_runs: list[str] = []
+    prev_prefix: str | None = None
+    consec_filler = 0
+    filler_run_start = ""
+    filler_flagged = False
+    for cue_id, _phrase, _prov_t in valid_cues:
+        pref = _norm_driver_cue_prefix(cue_id)
+        if pref is not None and pref != prev_prefix:
+            if pref in seen_prefixes:
+                violations.append(
+                    f"{deliver_label}/chapters/drivers.py {target_id}[{cue_id!r}] interleaved shot prefix "
+                    f"'s{pref}' reappears after 's{prev_prefix}'"
+                )
+            seen_prefixes.add(pref)
+            cue_prefix_runs.append(pref)
+            prev_prefix = pref
+
+        if re.search(r"[.:](?:lead|beat)\d+$", cue_id, re.IGNORECASE):
+            if consec_filler == 0:
+                filler_run_start = cue_id
+                filler_flagged = False
+            consec_filler += 1
+            if consec_filler > max_consecutive_filler and not filler_flagged:
+                violations.append(
+                    f"{deliver_label}/chapters/drivers.py {target_id}[{filler_run_start!r}..{cue_id!r}] "
+                    f"exceeds consecutive filler lead/beat cue cap ({consec_filler} > {max_consecutive_filler})"
+                )
+                filler_flagged = True
+        else:
+            consec_filler = 0
+            filler_run_start = ""
+            filler_flagged = False
+
+    if ch_num in chapter_shot_prefixes and cue_prefix_runs:
+        expected_runs = chapter_shot_prefixes[ch_num]
+        if cue_prefix_runs != expected_runs:
+            violations.append(
+                f"{deliver_label}/chapters/drivers.py {target_id} shot-prefix order {cue_prefix_runs} "
+                f"does not match Chapter{ch_num:02d}.SHOTS order {expected_runs}"
+            )
+    return violations
+
+
 def _audit_driver_word_cues(ep_dir, deliver_label):
-    """Verify every CH01_WORD_CUES..CH14_WORD_CUES anchor phrase in chapters/drivers.py exists in canonical script
-    AND aligns cleanly in spoken order within its chapter's narration in script_segments.json."""
+    """Verify every CH01_WORD_CUES..CH14_WORD_CUES anchor phrase in chapters/drivers.py exists in canonical script,
+    aligns cleanly in spoken order within its chapter's narration in script_segments.json, maintains shot-prefix
+    contiguity matching ChapterXX.SHOTS order, and caps consecutive filler cues and single-shot token spans."""
     violations = []
     drivers_path = ep_dir / "chapters" / "drivers.py"
     if not drivers_path.is_file():
@@ -9105,7 +9202,10 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
         except ImportError:
             align_fn = None
 
+    max_single_shot_token_span = 125
     tree = _parse_ast_cached(drivers_path, filename=str(drivers_path))
+    chapter_shot_prefixes = _extract_chapter_shot_prefixes(tree)
+
     checked = 0
     for node in tree.body:
         if not isinstance(node, ast.Assign):
@@ -9133,7 +9233,11 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
                         f"{deliver_label}/chapters/drivers.py {target.id}[{cue_id!r}] phrase {phrase!r} not found in {script_name}"
                     )
 
-            # Chapter-scoped alignment & spoken-order verification against script_segments.json
+            violations.extend(
+                _audit_chapter_cue_structure(valid_cues, target.id, ch_num, chapter_shot_prefixes, deliver_label)
+            )
+
+            # Chapter-scoped alignment, spoken-order, and single-shot token span verification against script_segments.json
             if align_fn is not None and ch_num in segments_by_ch and valid_cues:
                 ch_text = " ".join(str(s.get("ar") or "") for s in segments_by_ch[ch_num])
                 tokens = ch_text.split()
@@ -9141,6 +9245,7 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
                 aligned = align_fn(valid_cues, words, chapter_span=(0.0, float(len(tokens))))
                 prev_start = -1.0
                 prev_cid = ""
+                shot_token_bounds: dict[str, list[float]] = {}
                 for cue_id, phrase, _prov_t in valid_cues:
                     entry = aligned.get(cue_id) or {}
                     if not entry.get("matched"):
@@ -9157,6 +9262,18 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
                         )
                     prev_start = cur_start
                     prev_cid = cue_id
+                    pref = _norm_driver_cue_prefix(cue_id)
+                    if pref is not None:
+                        shot_token_bounds.setdefault(pref, []).append(cur_start)
+
+                for pref, starts in shot_token_bounds.items():
+                    if len(starts) >= 2:
+                        span_toks = max(starts) - min(starts)
+                        if span_toks > max_single_shot_token_span:
+                            violations.append(
+                                f"{deliver_label}/chapters/drivers.py {target.id} shot 's{pref}' spans "
+                                f"{span_toks:.0f} tokens (> {max_single_shot_token_span} token cap)"
+                            )
 
     return {
         "ok": not violations,

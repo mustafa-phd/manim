@@ -616,11 +616,13 @@ class S23AppTaxLaw(ShotScene):
             show_dock=True,
             show_status_chrome=True,
         )
-        r_head = _ch04_lbl("توجّه الوزارة", max_width=3.20, color=C.GOLD_LIGHT, size=42, alignment="RIGHT", weight="BOLD")
+        r_icon = load_icon("building-fill", pack="bootstrap", color=gold_c, height=0.44)
+        r_head = _ch04_lbl("توجّه الوزارة", max_width=2.95, color=C.GOLD_LIGHT, size=42, alignment="RIGHT", weight="BOLD")
+        r_hdr_row = rtl_row(r_icon, r_head, buff=0.16)
         r_bar = Line(ORIGIN, LEFT * 2.90, color=gold_c, stroke_width=2.6, stroke_opacity=0.85)
         r_b1 = _ch04_scaled_bullet("ضرائب تطبيقات", GOLD, 3.20, size=27, weight="NORMAL")
         r_b2 = _ch04_scaled_bullet("رسوم عالمية", GOLD, 3.20, size=27, weight="NORMAL")
-        r_text = rtl_stack(r_head, r_bar, r_b1, r_b2, buff=0.30, aligned_edge=RIGHT)
+        r_text = rtl_stack(r_hdr_row, r_bar, r_b1, r_b2, buff=0.30, aligned_edge=RIGHT)
         right_group = rtl_row(r_text, r_phone, buff=0.30, aligned_edge=ORIGIN)
 
         # CENTER: Full-height split vertical divider with generous breathing room around uncircled stop-shield
@@ -749,19 +751,23 @@ class S24SocialAds(ShotScene):
 
         offshore_bg = RoundedRectangle(
             corner_radius=0.16,
-            width=2.86,
+            width=2.94,
             height=1.60,
             fill_color="#241024",
             fill_opacity=0.95,
             stroke_color=coral_c,
             stroke_width=2.4,
         )
-        offshore_bar = Line(ORIGIN, LEFT * 1.25, color=coral_c, stroke_width=3.4, stroke_opacity=0.92)
-        offshore_t1 = _ch04_scaled_lbl("خارج العراق", max_width=2.64, color=C.CREAM, size=23, alignment="CENTER", weight=BOLD)
-        offshore_t2 = _ch04_scaled_lbl("بلا مكاتب محلية", max_width=2.64, color=C.CREAM, size=20, alignment="CENTER")
-        offshore_in = VGroup(offshore_bar, offshore_t1, offshore_t2).arrange(DOWN, buff=0.14)
+        offshore_ic = load_icon("globe2", pack="bootstrap", color=coral_c, height=0.38)
+        offshore_t1 = _ch04_scaled_lbl("خارج العراق", max_width=2.68, color=C.CREAM, size=23, alignment="CENTER", weight=BOLD)
+        offshore_t2 = _ch04_scaled_lbl("بلا مكاتب محلية", max_width=2.68, color=C.CREAM, size=20, alignment="CENTER")
+        offshore_in = VGroup(offshore_ic, offshore_t1, offshore_t2).arrange(DOWN, buff=0.12)
         offshore = VGroup(offshore_bg, offshore_in)
         ad_strip = rtl_row(src_node, out_arr, offshore, buff=0.16)
+        # Lock matching top icons and text rows onto identical horizontal baselines (relational)
+        offshore_ic.align_to(brand_logos, UP)
+        offshore_t1.align_to(src_t1, DOWN)
+        offshore_t2.align_to(src_t2, DOWN)
 
         rule = Line(ORIGIN, LEFT * info_w, color=coral_c, stroke_width=2.0, stroke_opacity=0.68)
         b1 = _ch04_scaled_bullet("المنصات تعمل بلا مكاتب رسمية محلية", CORAL, info_w, size=24)

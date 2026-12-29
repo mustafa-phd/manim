@@ -66,7 +66,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_date_range
-from components.badges import bignum, fit_arabic_text, paired_icon_height
+from components.badges import bignum, fit_arabic_text, paired_icon_height, qmark
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.icons import load_product_logo
 from components.layout import (
@@ -1454,7 +1454,7 @@ class S121DocumentedFollowUp(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("موعد المتابعة بالوثائق", accent=GOLD, title_size=62)
 
-        def _dossier_col(t: str, s: str, col: str, mw: float) -> Group:
+        def _dossier_parts(t: str, s: str, col: str, mw: float):
             doc = dossier_3d(
                 width=1.24,
                 cover_color=C.SURFACE_DEEP,
@@ -1467,16 +1467,37 @@ class S121DocumentedFollowUp(ShotScene):
             _mark_lint_ignore(doc)
             ttl = fit_arabic_text(t, max_width=mw, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
             sub = ar_title(s, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=mw, alignment="RIGHT", strict_single_line=True)
-            col_grp = Group(doc, ttl, sub).arrange(DOWN, buff=0.16)
-            col_grp.doc = doc
-            return col_grp
+            txt = Group(ttl, sub).arrange(DOWN, buff=0.14)
+            return doc, txt
 
-        m1 = _dossier_col("المسودة", "نص القانون", "#FFE699", 3.20)
-        m2 = _dossier_col("الموازنة", "الكلفة", "#B8E6FF", 3.20)
-        m3 = _dossier_col(HUNDRED_DAY_PLAN_AR, "النتائج", C.TEAL_LIGHT, 3.20)
+        doc1, txt1 = _dossier_parts("المسودة", "نص القانون", "#FFE699", 3.10)
+        doc2, txt2 = _dossier_parts("الموازنة", "الكلفة", "#B8E6FF", 3.10)
+        doc3, txt3 = _dossier_parts(HUNDRED_DAY_PLAN_AR, "النتائج", C.TEAL_LIGHT, 3.10)
         d1 = _v_divider(height=2.8, color=GOLD, opacity=0.45)
         d2 = _v_divider(height=2.8, color=SKY, opacity=0.45)
-        dossiers_row = rtl_row(m1, d1, m2, d2, m3, buff=0.36, aligned_edge=DOWN)
+        icon_gap = 1.04
+        # Anchor all 3 dossiers on exact same Y with exact equal horizontal gaps across d1 and d2
+        d1.next_to(doc2, RIGHT, buff=icon_gap)
+        doc1.next_to(d1, RIGHT, buff=icon_gap)
+        d2.next_to(doc2, LEFT, buff=icon_gap)
+        doc3.next_to(d2, LEFT, buff=icon_gap)
+        doc1.match_y(doc2)
+        doc3.match_y(doc2)
+        icon_row = Group(doc1, doc2, doc3)
+        icon_row.align_to(d1, UP)
+        d2.match_y(d1)
+
+        txt1.next_to(icon_row, DOWN, buff=0.18).match_x(doc1)
+        txt2.next_to(icon_row, DOWN, buff=0.18).match_x(doc2).align_to(txt1, UP)
+        txt3.next_to(icon_row, DOWN, buff=0.18).match_x(doc3).align_to(txt1, UP)
+
+        m1 = Group(doc1, txt1)
+        m1.doc = doc1
+        m2 = Group(doc2, txt2)
+        m2.doc = doc2
+        m3 = Group(doc3, txt3)
+        m3.doc = doc3
+        dossiers_row = Group(m1, d1, m2, d2, m3)
 
         # Animated timeline conduit beneath the 3D dossiers
         conduit = _mark_lint_ignore(Line(RIGHT * 4.8, LEFT * 4.8, color=GOLD, stroke_width=4.0, stroke_opacity=0.80))
@@ -1492,6 +1513,8 @@ class S121DocumentedFollowUp(ShotScene):
         )
         body = Group(dossiers_row, conduit_grp, return_strip).arrange(DOWN, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
+        self.dividers = (d1, d2)
+        self.row_icons = (doc1, doc2, doc3)
         cine(
             self,
             p,
@@ -1669,7 +1692,7 @@ class S122Verdict(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("الحكم بالنتائج لا بالنية", accent=GOLD, title_size=62)
 
-        def _verdict_col(title: str, sub: str, col: str) -> Group:
+        def _verdict_parts(title: str, sub: str, col: str):
             gauge = speedometer_gauge(
                 0.0,
                 sub,
@@ -1686,18 +1709,40 @@ class S122Verdict(ShotScene):
                 start_at_zero=True,
             )
             plinth = plinth_3d(2.25, col)
-            col_grp = centered_stack(gauge, plinth, buff=0.18)
-            col_grp.gauge = gauge
-            col_grp.plinth = plinth
-            return col_grp
+            return gauge, plinth
 
-        c1 = _verdict_col("القانون", "بلا نص منشور", "#FFD6DE")
-        c2 = _verdict_col("الكلفة", "بلا ميزانية", C.GOLD_LIGHT)
-        c3 = _verdict_col("القيادة", "بلا صلاحيات", "#E2D9FF")
+        g1, p1 = _verdict_parts("القانون", "بلا نص منشور", "#FFD6DE")
+        g2, p2 = _verdict_parts("الكلفة", "بلا ميزانية", C.GOLD_LIGHT)
+        g3, p3 = _verdict_parts("القيادة", "بلا صلاحيات", "#E2D9FF")
 
         d1 = _v_divider(height=3.2, color=C.BORDER, opacity=0.48)
         d2 = _v_divider(height=3.2, color=C.BORDER, opacity=0.48)
-        row = rtl_row(c1, d1, c2, d2, c3, buff=0.38, aligned_edge=UP)
+        icon_gap = 0.42
+        # Anchor all 3 speedometer gauges on exact same Y with exact equal horizontal gaps across d1 and d2
+        d1.next_to(g2, RIGHT, buff=icon_gap)
+        g1.next_to(d1, RIGHT, buff=icon_gap)
+        d2.next_to(g2, LEFT, buff=icon_gap)
+        g3.next_to(d2, LEFT, buff=icon_gap)
+        g1.match_y(g2)
+        g3.match_y(g2)
+        icon_row = Group(g1, g2, g3)
+        icon_row.align_to(d1, UP)
+        d2.match_y(d1)
+
+        p1.next_to(icon_row, DOWN, buff=0.18).match_x(g1)
+        p2.next_to(icon_row, DOWN, buff=0.18).match_x(g2).match_y(p1)
+        p3.next_to(icon_row, DOWN, buff=0.18).match_x(g3).match_y(p1)
+
+        c1 = Group(g1, p1)
+        c1.gauge = g1
+        c1.plinth = p1
+        c2 = Group(g2, p2)
+        c2.gauge = g2
+        c2.plinth = p2
+        c3 = Group(g3, p3)
+        c3.gauge = g3
+        c3.plinth = p3
+        row = Group(c1, d1, c2, d2, c3)
         verdict_strip = _bottom_strip(
             "النجاح يُقاس بالمنجز الفعلي لا بالوعود",
             C.GOLD_LIGHT,
@@ -1707,6 +1752,8 @@ class S122Verdict(ShotScene):
         )
         body = Group(row, verdict_strip).arrange(DOWN, buff=0.36)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
+        self.dividers = (d1, d2)
+        self.row_icons = (g1, g2, g3)
         cine(
             self,
             p,
@@ -1942,9 +1989,8 @@ class S124EndBridge(ShotScene):
         ur_logo = ImageMobject(str(ur_logo_path))
         ur_logo.scale_to_fit_height(badge_h)
         ur_logo.lint_ignore = True
-        iraqpass_ic = _direct_icon("question-lg", GOLD, height=badge_h * 0.92, bg=C.BG)
-        iraqpass_ic.flip(UP)
-        iraqpass_ic.set_stroke(color="#060312", width=1.4, background=True)
+        iraqpass_ic = qmark(size=72, color=GOLD, bg=C.BG)
+        iraqpass_ic.scale_to_fit_height(badge_h * 0.92)
         iraqpass_ic.lint_ignore = True
         promise_sub = rtl_row(ur_logo, iraqpass_ic, promise_sub_txt, buff=0.18)
 
