@@ -668,13 +668,13 @@ def run_preflight(
         apca_pairs = theme_mod.validate_all_apca_pairs()
         checks.append({
             "name": "theme:wcag_palette", "required": True, "ok": True,
-            "detail": f"WCAG 2.2 AA/AAA normative gate passed ({len(pairs)} WCAG pairs verified; {len(apca_pairs)} advisory APCA pairs reported)",
+            "detail": f"WCAG 2.2 AA/AAA + WCAG 3.0 APCA gate passed ({len(pairs)} WCAG pairs, {len(apca_pairs)} APCA pairs verified)",
             "fix": "",
         })
     except Exception as exc:
         checks.append({
             "name": "theme:wcag_palette", "required": True, "ok": False, "detail": str(exc),
-            "fix": "Run `python3 -c 'from components.tokens import validate_all_wcag_pairs; validate_all_wcag_pairs()'` and fix failing WCAG 2.2 contrast tokens",
+            "fix": "Run `python3 -c 'from components.tokens import validate_all_wcag_pairs, validate_all_apca_pairs; validate_all_wcag_pairs(); validate_all_apca_pairs()'` and fix failing WCAG 2.2 / WCAG 3.0 APCA contrast tokens",
         })
 
     ep_dir = resolve_episode_dir(episode, repo_root=root)

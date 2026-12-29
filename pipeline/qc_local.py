@@ -241,11 +241,10 @@ APCA_BODY_TOKENS = ("TEXT", "TEXT_MUTED", "CREAM")
 APCA_LARGE_TITLE_TOKENS = ("ACCENT", "WARN", "GOOD", "BAD", "DANGER_LIGHT")
 APCA_PRIMARY_BACKGROUNDS = ("BG", "SURFACE")
 WCAG_30_STANDARDS = {
-    "spec": "W3C WCAG 2.2 AA/AAA",
-    "paired_baseline": "W3C WCAG 2.2 AA",
-    "normative_contrast_method": "WCAG 2.2 Relative Luminance Ratio (>= 4.5:1 normal, >= 3.0:1 large/UI, >= 7.0:1 AAA)",
-    "advisory_contrast_method": "APCA-W3 (0.0.98G-4g, advisory telemetry only)",
-    "apca_advisory_only": True,
+    "spec": "W3C WCAG 3.0 Working Draft",
+    "paired_baseline": "W3C WCAG 2.2 AA/AAA",
+    "normative_standards": ("W3C WCAG 2.2 AA/AAA", "W3C WCAG 3.0 Working Draft (APCA-W3)"),
+    "contrast_method": "WCAG 2.2 Relative Luminance Ratio (>= 4.5:1 normal, >= 3.0:1 large/UI, >= 7.0:1 AAA) + APCA-W3 (0.0.98G-4g)",
     "apca_fluent_body_min_lc": APCA_FLUENT_BODY_MIN_LC,
     "apca_body_min_lc": APCA_BODY_MIN_LC,
     "apca_large_title_min_lc": APCA_LARGE_TITLE_MIN_LC,
@@ -2263,8 +2262,8 @@ def apca_contrast_lc(fg_hex, bg_hex):
 
 
 def apca_ok(fg_hex, bg_hex, *, large_title=False, heading=False, fluent_body=False, min_lc=None):
-    """Return True when ``abs(apca_contrast_lc(fg_hex, bg_hex))`` meets the advisory APCA threshold
-    (|Lc| >= 75 fluent body, >= 60 body/headings, >= 45 large display titles). Advisory telemetry only."""
+    """Return True when ``abs(apca_contrast_lc(fg_hex, bg_hex))`` meets the enforced WCAG 3.0 APCA threshold
+    (|Lc| >= 75 fluent body, >= 60 body/headings, >= 45 large display titles)."""
     if min_lc is not None:
         threshold = float(min_lc)
     elif fluent_body:
@@ -2279,15 +2278,13 @@ def apca_ok(fg_hex, bg_hex, *, large_title=False, heading=False, fluent_body=Fal
 
 
 def validate_apca_contrast_pairs(palette=None):
-    """Compute advisory APCA perceptual contrast Lc values across the canonical theme palette.
-
-    WCAG 2.2 AA/AAA is the sole normative contrast standard; APCA is strictly advisory and
-    never fails or raises on APCA threshold misses.
-    """
+    """Enforce WCAG 3.0 APCA perceptual contrast (|Lc| >= 75 fluent body, >= 60 body/headings/data)
+    across the canonical theme palette alongside WCAG 2.2 AA/AAA (>= 4.5:1 normal, >= 3.0:1 large)."""
     from components import tokens as theme
 
     pal = theme.C if palette is None else palette
     results = []
+    bad = []
     for fg_name, bg_name, is_ui in theme.ALL_WCAG_PAIRS:
         if is_ui or not (hasattr(pal, fg_name) and hasattr(pal, bg_name)):
             continue
@@ -2302,6 +2299,8 @@ def validate_apca_contrast_pairs(palette=None):
             continue
         lc = apca_contrast_lc(fg_hex, bg_hex)
         results.append((fg_name, bg_name, lc, min_lc))
+        if abs(lc) < min_lc:
+            bad.append(f"{fg_name} on {bg_name}: |Lc|={abs(lc):.2f} (< {min_lc:.1f})")
     for bg_name in APCA_PRIMARY_BACKGROUNDS:
         if not hasattr(pal, bg_name):
             continue
@@ -2309,6 +2308,10 @@ def validate_apca_contrast_pairs(palette=None):
         for idx, col in enumerate(getattr(pal, "DATA", ())):
             lc = apca_contrast_lc(col, bg_hex)
             results.append((f"DATA[{idx}]", bg_name, lc, APCA_HEADING_MIN_LC))
+            if abs(lc) < APCA_HEADING_MIN_LC:
+                bad.append(f"DATA[{idx}] ({col}) on {bg_name}: |Lc|={abs(lc):.2f} (< {APCA_HEADING_MIN_LC:.1f})")
+    if bad:
+        raise ValueError("APCA contrast failures: " + "; ".join(bad))
     return results
 
 
@@ -2380,18 +2383,16 @@ def validate_ttml_xml(xml_text, *, require_rtl_marks=True):
 
 
 def check_wcag_30_compliance():
-    """Verify normative W3C WCAG 2.2 AA/AAA contrast, Primary > Secondary typography hierarchy,
-    cognitive complexity budget, and EBU R95 10% safe zones, with advisory-only APCA telemetry."""
+    """Verify full W3C WCAG 3.0 (APCA) compliance enforced alongside W3C WCAG 2.2 AA/AAA:
+    WCAG 2.2 relative luminance (>= 4.5:1 normal, >= 3.0:1 large/UI), APCA perceptual contrast
+    (|Lc| >= 75 fluent body / >= 60 body & headings / >= 45 large titles), Primary > Secondary
+    typography hierarchy, cognitive complexity budget, and EBU R95 10% safe zones."""
     from components import tokens as theme
 
     violations = []
-    advisory_warnings = []
     wcag_pairs = theme.validate_all_wcag_pairs()
+    theme.validate_all_apca_pairs()
     apca_pairs = validate_apca_contrast_pairs()
-
-    for fg_name, bg_name, lc, min_lc in apca_pairs:
-        if abs(lc) < min_lc:
-            advisory_warnings.append(f"advisory APCA {fg_name} on {bg_name}: |Lc|={abs(lc):.2f} (< {min_lc:.1f})")
 
     fluent_checked = 0
     for fg_name in APCA_FLUENT_BODY_TOKENS:
@@ -2401,7 +2402,7 @@ def check_wcag_30_compliance():
             fluent_checked += 1
             if not apca_ok(fg_hex, bg_hex, fluent_body=True):
                 lc = apca_contrast_lc(fg_hex, bg_hex)
-                advisory_warnings.append(f"advisory APCA fluent body {fg_name} on BG: |Lc|={abs(lc):.2f} (< {APCA_FLUENT_BODY_MIN_LC:.1f})")
+                violations.append(f"fluent body {fg_name} on BG: |Lc|={abs(lc):.2f} (< {APCA_FLUENT_BODY_MIN_LC:.1f})")
 
     hier_checks = [
         theme.validate_wcag30_hierarchy(theme.SIZE.headline, theme.SIZE.subhead, focal_groups=2),
@@ -2418,22 +2419,20 @@ def check_wcag_30_compliance():
 
     ok = len(violations) == 0
     return {
-        "name": "wcag_2_2_compliance",
+        "name": "wcag_3_0_compliance",
         "ok": ok,
         "standard": WCAG_30_STANDARDS["spec"],
         "paired_baseline": WCAG_30_STANDARDS["paired_baseline"],
-        "apca_advisory_only": True,
         "wcag_2_2_pairs": len(wcag_pairs),
         "apca_pairs": len(apca_pairs),
         "fluent_body_pairs": fluent_checked,
-        "apca_advisory_warnings": advisory_warnings,
         "cognitive_budget": dict(WCAG_30_COGNITIVE_BUDGET),
         "violations": violations,
         "detail": (
-            f"WCAG 2.2 AA/AAA normative gate passed "
-            f"({len(wcag_pairs)} WCAG pairs verified; {len(apca_pairs)} advisory APCA pairs reported)"
+            f"WCAG 2.2 AA/AAA + WCAG 3.0 APCA gate passed "
+            f"({len(wcag_pairs)} WCAG pairs, {len(apca_pairs)} APCA pairs, {fluent_checked} fluent >= 75 Lc)"
             if ok
-            else "WCAG 2.2 compliance failed: " + "; ".join(violations)
+            else "WCAG 2.2 + WCAG 3.0 compliance failed: " + "; ".join(violations)
         ),
     }
 
@@ -2606,39 +2605,39 @@ def inspect_audio_codec_readiness(probe_payload=None, *, platform="youtube", tim
 
 
 def check_wcag_contrast():
-    """Verify normative WCAG 2.2 AA/AAA contrast (>= 4.5:1 normal, >= 3.0:1 large/UI, >= 7.0:1 AAA)
-    with advisory-only APCA telemetry."""
+    """Enforce BOTH WCAG 2.2 AA/AAA (>= 4.5:1 normal, >= 3.0:1 large/UI, >= 7.0:1 AAA)
+    AND WCAG 3.0 APCA (|Lc| >= 75 fluent body, >= 60 body/headings, >= 45 large titles)."""
     try:
-        w22 = check_wcag_30_compliance()
-        if not w22["ok"]:
+        w30 = check_wcag_30_compliance()
+        if not w30["ok"]:
             return {
                 "name": "wcag_contrast",
                 "ok": False,
-                "detail": w22["detail"],
-                "wcag_3_0": w22,
+                "detail": w30["detail"],
+                "wcag_3_0": w30,
             }
         return {
             "name": "wcag_contrast",
             "ok": True,
             "detail": (
-                f"WCAG 2.2 AA/AAA normative gate passed "
-                f"({w22['wcag_2_2_pairs']} WCAG pairs verified; {w22['apca_pairs']} advisory APCA pairs reported)"
+                f"WCAG 2.2 AA/AAA + WCAG 3.0 APCA gate passed "
+                f"({w30['wcag_2_2_pairs']} WCAG pairs, {w30['apca_pairs']} APCA pairs verified)"
             ),
-            "main_pairs": w22["wcag_2_2_pairs"],
-            "apca_pairs": w22["apca_pairs"],
-            "wcag_3_0": w22,
+            "main_pairs": w30["wcag_2_2_pairs"],
+            "apca_pairs": w30["apca_pairs"],
+            "wcag_3_0": w30,
         }
     except Exception as exc:
         return {
             "name": "wcag_contrast",
             "ok": False,
-            "detail": f"WCAG 2.2 AA/AAA normative contrast gate failed: {exc}",
+            "detail": f"WCAG 2.2 + WCAG 3.0 APCA contrast gate failed: {exc}",
         }
 
 
 def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
     """Invoke all 5 broadcast/accessibility standards checks plus C2PA provenance readiness:
-    1. ``check_wcag_30_compliance`` (normative WCAG 2.2 AA/AAA + advisory APCA + hierarchy + EBU R95)
+    1. ``check_wcag_30_compliance`` (WCAG 2.2 AA/AAA + WCAG 3.0 APCA + hierarchy + EBU R95)
     2. ``inspect_color_management_readiness`` (8-bit SDR ITU-R BT.709 color pipeline)
     3. ``detect_experimental_video_codecs`` (HEVC Main libx265 / VVC / H.264)
     4. ``inspect_experimental_image_format`` (lossless PNG enforcement on clips/ and thumbnails/)
@@ -2651,7 +2650,7 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
 
     wcag_res = check_wcag_30_compliance()
     if not wcag_res.get("ok"):
-        violations.extend(wcag_res.get("violations") or [wcag_res.get("detail", "WCAG 2.2 failed")])
+        violations.extend(wcag_res.get("violations") or [wcag_res.get("detail", "WCAG 2.2 + WCAG 3.0 failed")])
 
     color_mgmt = inspect_color_management_readiness()
     if not color_mgmt.get("ok"):
