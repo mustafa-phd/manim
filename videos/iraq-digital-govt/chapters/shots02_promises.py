@@ -249,6 +249,17 @@ class S09IraqPass(ShotScene):
             show_chip=False,
             show_bars=False,
             show_app_grid=True,
+            app_icons=(
+                ("grid-fill", C.TEAL),
+                ("passport-fill", C.SKY_LIGHT),
+                ("wallet2", C.GOLD),
+                ("heart-pulse-fill", C.CORAL),
+                ("person-vcard-fill", C.TEAL_LIGHT),
+                ("file-earmark-text-fill", C.GOLD_LIGHT),
+                ("building-fill", C.SKY_LIGHT),
+                ("qr-code-scan", C.TEAL),
+                ("gear-fill", C.CREAM),
+            ),
             show_dock=True,
             show_status_chrome=True,
         )
@@ -278,8 +289,9 @@ class S09IraqPass(ShotScene):
         )
         def _s09_motion(scene):
             attach_fg_float(scene, phone, amp=0.04, freq=1.4)
+            attach_fg_pulse(scene, phone.bio_ring, base_opacity=0.90, amp=0.10, freq=2.0, scale_amp=0.05)
             scene.play(
-                Indicate(phone.bio_ring, scale_factor=1.10, color=ui_color(GOLD, C.BG)),
+                Indicate(phone.bio_ring, scale_factor=1.12, color=ui_color(GOLD, C.BG)),
                 run_time=1.3,
                 rate_func=EASE.expressive,
             )
@@ -1104,11 +1116,21 @@ def _build_merge_vs_silo_diagram() -> Group:
     # RIGHT (Primary): Unified Gateway — Ur Portal + Iraq Pass (?) converging via symmetric TEAL arrows
     r_hdr_txt = _ch02_lbl("خيار التوحيد", max_width=col_w, color=C.TEAL_LIGHT, size=44, alignment="RIGHT", weight="BOLD")
     r_hdr_rule = Line(ORIGIN, LEFT * col_w, color=teal_c, stroke_width=3.6, stroke_opacity=0.90)
-    r_hdr = rtl_stack(r_hdr_txt, r_hdr_rule, buff=0.14, aligned_edge=RIGHT)
+
+    # LEFT (Secondary): Duplicated Silos — Ur Portal separated from Iraq Pass (?) by uncircled X + parallel dashed silos
+    l_hdr_txt = _ch02_lbl("خيار التكرار", max_width=col_w, color="#FFD6DE", size=44, alignment="RIGHT", weight="BOLD")
+    l_hdr_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.6, stroke_opacity=0.90)
+
+    s_ur = _ur_entity(coral_c)
+    s_ip = _qmark_entity(coral_c)
+    x_ic = load_icon("x-lg", pack="bootstrap", color=coral_c, height=0.40)
+    x_ic.lint_ignore = True
+    l_top_nodes = _align_entity_pair(s_ip, s_ur, mid_glyph=x_ic, buff=0.38)
 
     n_ur = _ur_entity(teal_c)
     n_ip = _qmark_entity(teal_c)
-    r_top_nodes = _align_entity_pair(n_ip, n_ur, buff=0.98)
+    pair_span = float(s_ur.get_left()[0] - s_ip.get_right()[0])
+    r_top_nodes = _align_entity_pair(n_ip, n_ur, buff=pair_span)
 
     n_hub_lbl = _ch02_secondary_lbl("بوابة واحدة", max_width=col_w - 0.65, color=C.GOLD_LIGHT, size=28)
     n_hub_ic = load_icon(
@@ -1123,10 +1145,47 @@ def _build_merge_vs_silo_diagram() -> Group:
     n_hub = VGroup(n_hub_row, n_hub_rule).arrange(DOWN, buff=0.14)
     n_hub_row.match_x(n_hub_rule)
 
-    r_in = Group(r_hdr, r_top_nodes, n_hub).arrange(DOWN, buff=0.82)
-    r_hdr.align_to(r_in, RIGHT)
-    n_hub.align_to(r_in, RIGHT)
-    r_top_nodes.match_x(r_hdr)
+    s_out_lbl = _ch02_secondary_lbl("تشتيت المواطن", max_width=col_w, color=C.CREAM, size=28)
+    s_out_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.0, stroke_opacity=0.88)
+
+    # Anchor opposing entity rows, paired headings, and outcome rows directly against the center divider
+    col_gap = 0.58
+    icon_gap = col_gap + max(0.0, (col_w - float(r_top_nodes.width)) * 0.5)
+    divider = Line(
+        UP * 2.2,
+        DOWN * 2.2,
+        color=C.CREAM,
+        stroke_width=3.0,
+        stroke_opacity=0.72,
+    )
+
+    r_top_nodes.next_to(divider, RIGHT, buff=icon_gap)
+    l_top_nodes.next_to(divider, LEFT, buff=icon_gap)
+    l_top_nodes.match_y(r_top_nodes)
+    icon_row = Group(r_top_nodes, l_top_nodes)
+    icon_row.match_y(divider)
+
+    # Shared header rule baseline above the icon row with flush title tops
+    y_ref_hdr_rule = Line(LEFT * 0.01, RIGHT * 0.01, stroke_opacity=0).next_to(icon_row, UP, buff=0.82)
+    r_hdr_rule.next_to(divider, RIGHT, buff=col_gap).match_y(y_ref_hdr_rule)
+    l_hdr_rule.next_to(divider, LEFT, buff=col_gap).match_y(y_ref_hdr_rule)
+    taller_hdr = r_hdr_txt if float(r_hdr_txt.height) >= float(l_hdr_txt.height) else l_hdr_txt
+    shorter_hdr = l_hdr_txt if taller_hdr is r_hdr_txt else r_hdr_txt
+    taller_rule = r_hdr_rule if taller_hdr is r_hdr_txt else l_hdr_rule
+    shorter_rule = l_hdr_rule if taller_hdr is r_hdr_txt else r_hdr_rule
+    taller_hdr.next_to(taller_rule, UP, buff=0.14).align_to(taller_rule, RIGHT)
+    shorter_hdr.align_to(taller_hdr, UP).align_to(shorter_rule, RIGHT)
+    r_hdr = VGroup(r_hdr_txt, r_hdr_rule)
+    l_hdr = VGroup(l_hdr_txt, l_hdr_rule)
+
+    # Shared bottom outcome baseline below the icon row
+    y_ref_bot = Line(LEFT * 0.01, RIGHT * 0.01, stroke_opacity=0).next_to(icon_row, DOWN, buff=0.82)
+    n_hub.next_to(divider, RIGHT, buff=col_gap).align_to(y_ref_bot, UP)
+    s_out_rule.next_to(divider, LEFT, buff=col_gap).match_y(n_hub_rule)
+    s_out_lbl.match_x(s_out_rule).match_y(n_hub_lbl)
+    s_out = VGroup(s_out_lbl, s_out_rule)
+
+    # Converging TEAL arrows (RIGHT) and parallel dashed CORAL silos (LEFT)
     r_target_y = float(n_hub_row.get_top()[1]) + 0.14
     r_target_x = float(n_hub_row.get_center()[0])
     a_r1 = Arrow(
@@ -1145,30 +1204,7 @@ def _build_merge_vs_silo_diagram() -> Group:
         stroke_width=4.0,
         tip_length=0.22,
     )
-    right_panel = Group(r_in, a_r1, a_r2)
 
-    # LEFT (Secondary): Duplicated Silos — Ur Portal separated from Iraq Pass (?) by uncircled X + parallel dashed silos
-    l_hdr_txt = _ch02_lbl("خيار التكرار", max_width=col_w, color="#FFD6DE", size=44, alignment="RIGHT", weight="BOLD")
-    l_hdr_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.6, stroke_opacity=0.90)
-    l_hdr = rtl_stack(l_hdr_txt, l_hdr_rule, buff=0.14, aligned_edge=RIGHT)
-
-    s_ur = _ur_entity(coral_c)
-    s_ip = _qmark_entity(coral_c)
-    x_ic = load_icon("x-lg", pack="bootstrap", color=coral_c, height=0.40)
-    x_ic.lint_ignore = True
-    l_top_nodes = _align_entity_pair(s_ip, s_ur, mid_glyph=x_ic, buff=0.38)
-
-    s_out_lbl = _ch02_secondary_lbl("تشتيت المواطن", max_width=col_w, color=C.CREAM, size=28)
-    s_out_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.0, stroke_opacity=0.88)
-    s_out = VGroup(s_out_lbl, s_out_rule).arrange(DOWN, buff=0.14)
-    s_out_lbl.match_x(s_out_rule)
-
-    l_in = Group(l_hdr, l_top_nodes, s_out).arrange(DOWN, buff=0.82)
-    l_hdr.align_to(l_in, RIGHT)
-    s_out.align_to(l_in, RIGHT)
-    l_top_nodes.match_x(l_hdr)
-    # Match vertical position of outcome rows across both columns for crisp horizontal symmetry
-    s_out.match_y(n_hub)
     l_target_y = float(s_out_lbl.get_top()[1]) + 0.14
     s_ur_x = float(s_ur.get_center()[0])
     s_ip_x = float(s_ip.get_center()[0])
@@ -1186,21 +1222,22 @@ def _build_merge_vs_silo_diagram() -> Group:
         stroke_width=3.6,
         dash_length=0.11,
     )
-    left_panel = Group(l_in, d_l1, d_l2)
 
-    # Crisp vertical divider aligned strictly flush with the top (`aligned_edge=UP`) of both column titles
-    div_h = max(float(right_panel.height), float(left_panel.height))
-    divider = Line(
-        UP * (div_h * 0.5),
-        DOWN * (div_h * 0.5),
-        color=C.CREAM,
-        stroke_width=3.0,
-        stroke_opacity=0.72,
+    right_panel = Group(r_hdr, r_top_nodes, n_hub, a_r1, a_r2)
+    left_panel = Group(l_hdr, l_top_nodes, s_out, d_l1, d_l2)
+    div_top = max(float(right_panel.get_top()[1]), float(left_panel.get_top()[1]))
+    div_bot = min(float(right_panel.get_bottom()[1]), float(left_panel.get_bottom()[1]))
+    divider.put_start_and_end_on(
+        RIGHT * float(divider.get_x()) + UP * div_top,
+        RIGHT * float(divider.get_x()) + UP * div_bot,
     )
-    pair = rtl_row(right_panel, divider, left_panel, buff=0.58, aligned_edge=UP)
+
+    pair = Group(right_panel, divider, left_panel)
     pair.right_panel = right_panel
     pair.divider = divider
     pair.left_panel = left_panel
+    pair.right_icon = r_top_nodes
+    pair.left_icon = l_top_nodes
     pair.merge_arrows = VGroup(a_r1, a_r2)
     pair.silo_lines = VGroup(d_l1, d_l2)
     pair.right_qmark = n_ip.emblem
@@ -1238,6 +1275,9 @@ class S14UnifyOrRepeat(ShotScene):
         )
         diagram = _build_merge_vs_silo_diagram()
         grid.place_in_body(diagram, header_mob=hdr, gap=0.24)
+        self.divider = diagram.divider
+        self.right_icon = diagram.right_icon
+        self.left_icon = diagram.left_icon
         def _s14_motion(scene):
             attach_fg_float(scene, diagram.right_qmark, amp=0.035, freq=1.5)
             attach_fg_float(scene, diagram.left_qmark, amp=0.03, freq=1.5, phase=1.2)

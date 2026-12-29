@@ -2008,12 +2008,13 @@ def test_manifest_utm_stripping_and_zero_tracking_urls():
 
 
 def test_wave39_off_subject_plates_replaced_and_8k_coverage_upgraded():
-    """Wave 39: 11 flagged off-subject shots use verified native 8K plates and manifest reaches >=80% native 8K."""
+    """Wave 39B: 11 flagged shots use verified subject-matched native 8K plates and reverted off-subject URLs are banned."""
     manifest_text = media_selector.MANIFEST_JSON.read_text(encoding="utf-8")
     records = json.loads(manifest_text)
     by_path = {r["path"]: r for r in records}
 
     banned_off_subject_urls = (
+        # Original 11 off-subject legacy plates
         "Ancient_Borsippa_City.jpg",
         "Ziad_Zukkari_-_Baghdad_Door-_Raqa_Historical_Market.jpg",
         "Al-Ridwani_Mosque_Prayer_Hall_Mosul.jpg",
@@ -2025,9 +2026,40 @@ def test_wave39_off_subject_plates_replaced_and_8k_coverage_upgraded():
         "Bazaar_in_Kirkuk%27s_city_center_01.jpg",
         "Paying_with_a_Credit_Card_%2828886645201%29.jpg",
         "%D8%B3%D9%88%D9%82_%D8%A7%D9%84%D8%B5%D9%81%D8%A7%D9%81%D9%8A%D8%B1_%283%29.jpg",
+        # PR #449 off-subject / foreign-landmark swaps reverted or replaced in Wave 39B
+        "Control_Room_of_LIGO_at_Hanford",
+        "Xiaomi_Redmi_Note_10_Pro.jpg",
+        "Al_Ukhaidir_Fortress_Karbala.jpg",
+        "%D8%AA%D9%84_%D9%86%D8%A7%D8%AF%D8%B1_%D8%A7%D9%84%D8%A3%D8%AB%D8%B1%D9%8A",
+        "Dewan_Tun_Canselor",
+        "Congressional_Plaza_Container_Store_Rockville_MD",
+        "Haji_Shariatullah_Bazaar",
+        "Fukuoka_Art_Museum",
+        "Wasserstadtbr%C3%BCcke_Berlin",
+        "Karamyshevsky_bridge_and_lock_at_night",
+        "Akademkniga_bookshop_01.jpg",
+        "Kahramanmara%C5%9F_Bazaar_2024_8217.jpg",
+        "Signing_ceremony_for_Affordable_Homes_Act",
+        "NASA_astronaut_Jonny_Kim",
+        "Zhivopisny_Bridge_02.jpg",
+        "2017_Constitution_of_Thailand_Manuscript_02.jpg",
+        "Old_Parliament_House_in_Adelaide",
+        "Person_capturing_a_sunset_on_a_smartphone.jpg",
+        "Part_of_an_IKEA_bookshelf_with_popular_fiction_etc.jpg",
+        "Am486dx2-66",
+        "Zamek_Prezydenta_RP",
+        "Hol_w_Zamku_Prezydenta_RP",
+        "Pal%C3%A1cio_da_Inconfid%C3%AAncia",
+        "IA_Financial_Group_headquarters_in_Quebec_City.jpg",
+        "Financial_District_Oct_2026_109.jpg",
+        "Financial_District_Oct_2026_110.jpg",
+        "Oukitel_WP6_phone.jpg",
+        "Easton_Utilities_Fiber_Optic_Cable_Work_Demonstration",
+        "District_Server_Station%2C_Kushtia.jpg",
+        "Regional_Server_Station%2C_Faridpur.jpg",
     )
     for banned in banned_off_subject_urls:
-        assert banned not in manifest_text, f"Off-subject legacy plate {banned!r} still present in media_manifest.json"
+        assert banned not in manifest_text, f"Off-subject plate {banned!r} still present in media_manifest.json"
 
     flagged_paths = (
         "s04_dollar_central_bank_baghdad.jpg",
@@ -2051,7 +2083,7 @@ def test_wave39_off_subject_plates_replaced_and_8k_coverage_upgraded():
         assert rec.get("content_sha256") and not str(rec.get("screening_method", "")).startswith("automated_")
 
     native_8k_count = sum(1 for r in records if r.get("is_8k") is True)
-    assert native_8k_count >= 120, f"Expected >=120/148 native 8K plates after Wave 39 upgrade, got {native_8k_count}/{len(records)}"
+    assert native_8k_count == 89, f"Expected 89/148 verified subject-matched native 8K plates after Wave 39B cleanup, got {native_8k_count}/{len(records)}"
 
 
 

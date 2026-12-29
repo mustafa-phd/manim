@@ -3177,7 +3177,192 @@ def test_wave38a_mla_wcag_separation_sfx_bus_limiter_and_empty_timeline(tmp_path
         check=True,
         timeout=60,
     )
-    assert audio_master._probe_mla_dub_alignment_gain_db(silent_dub, target_lufs=-14.0) == 0.0
+    assert audio_master.probe_voice_alignment_gain_db(silent_dub, target_lufs=-14.0) == 0.0
+
+
+def test_tension_ducking_drivers_sub_drop_staged_filters_and_script_cleanup(tmp_path: Path):
+    """All 126 drivers.py cues match 99 tension cues (12 sub_drop), stay <= 5.0s, stage volume filters, and clean up temp scripts."""
+    import ast
+    import re
+
+    assert "sub_drop" in audio_master.TENSION_SFX_PRESETS
+    drivers_src = (REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "drivers.py").read_text(encoding="utf-8")
+    tree = ast.parse(drivers_src)
+    events: list[dict[str, object]] = []
+    chapter_offset = 0.0
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef) and node.name.startswith("Chapter"):
+            ch_events: list[dict[str, object]] = []
+            for item in node.body:
+                if isinstance(item, ast.FunctionDef) and item.name == "cue_chapter_sfx":
+                    for sub in ast.walk(item):
+                        if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute) and sub.func.attr == "cue_sound":
+                            preset = ast.literal_eval(sub.args[0])
+                            t_val = 0.0
+                            for kw in sub.keywords:
+                                if kw.arg == "at":
+                                    if isinstance(kw.value, ast.Call) and len(kw.value.args) >= 2:
+                                        t_val = float(ast.literal_eval(kw.value.args[1]))
+                                    elif isinstance(kw.value, ast.Constant):
+                                        t_val = float(kw.value.value)
+                            ch_events.append({"preset": preset, "t": chapter_offset + t_val})
+            if ch_events:
+                chapter_offset = max(float(e["t"]) for e in ch_events) + 5.0
+                events.extend(ch_events)
+
+    assert len(events) == 126
+    matched = [
+        e for e in events
+        if audio_master._normalize_preset_key(str(e["preset"])) in (audio_master.TENSION_SFX_PRESETS | audio_master._TENSION_IMPACT_PRESETS)
+    ]
+    sub_drops = [e for e in matched if audio_master._normalize_preset_key(str(e["preset"])) == "sub_drop"]
+    assert len(matched) == 99 and len(sub_drops) == 12
+
+    filt = audio_master.build_tension_ducking_filter(events, base_db=-26.0, wcag_ceiling_db=-23.5)
+    assert filt.count("volume='") >= 5
+    spans = [float(b) - float(a) for a, b in re.findall(r"between\(t,([\d.]+),([\d.]+)\)", filt)]
+    assert spans and max(spans) <= 5.0
+    max_mods = [float(m) for m in re.findall(r"min\(([\d.]+),1\.0", filt)]
+    assert max_mods and all(m > 1.33 for m in max_mods)
+
+    # Verify temporary -filter_complex_script creation and guaranteed cleanup on success and error
+    big_cmd = ["ffmpeg", "-i", "in.wav", "-filter_complex", filt, str(tmp_path / "out.wav")]
+    script_path: Path | None = None
+    with audio_master.ffmpeg_filter_script_cmd(big_cmd, max_inline_chars=128) as exec_cmd:
+        assert "-filter_complex_script" in exec_cmd and "-filter_complex" not in exec_cmd
+        script_path = Path(exec_cmd[exec_cmd.index("-filter_complex_script") + 1])
+        assert script_path.is_file() and script_path.read_text(encoding="utf-8") == filt
+    assert script_path is not None and not script_path.exists()
+
+    err_script: Path | None = None
+    with pytest.raises(RuntimeError, match="boom"):
+        with audio_master.ffmpeg_filter_script_cmd(big_cmd, max_inline_chars=128) as exec_cmd:
+            err_script = Path(exec_cmd[exec_cmd.index("-filter_complex_script") + 1])
+            assert err_script.is_file()
+            raise RuntimeError("boom")
+    assert err_script is not None and not err_script.exists()
+
+
+@pytest.mark.requires_ffmpeg
+def test_unified_swell_headroom_parity_across_mix_profile_and_me_exports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Unified swell headroom preserves max_mod > 1.0 (~1.3335) across dynamic mix, profile mix, finalize, and M&E stems."""
+    import re
+    from types import SimpleNamespace
+
+    voice_wav = tmp_path / "voice.wav"
+    music_wav = tmp_path / "music.wav"
+    sfx_riser = tmp_path / "riser.wav"
+    sfx_sub = tmp_path / "sub_drop.wav"
+    for path, freq in ((voice_wav, 440), (music_wav, 220), (sfx_riser, 660), (sfx_sub, 80)):
+        subprocess.run(
+            ["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=f={freq}:r=48000:d=2.5",
+             "-af", "aformat=channel_layouts=stereo", "-c:a", "pcm_s24le", str(path)],
+            check=True, timeout=60,
+        )
+    cues = [
+        {"t": 0.4, "file": str(sfx_riser), "preset": "tension_riser", "gain_db": -20.0},
+        {"t": 1.6, "file": str(sfx_sub), "preset": "sub_drop", "gain_db": -20.5},
+    ]
+
+    eff_db, per_stem_db, ceil_db = audio_master.resolve_music_headroom_db(has_sfx=True, tension_events=cues)
+    assert (eff_db, per_stem_db, ceil_db) == (-26.0, -23.5, -20.0)
+
+    # 1. build_dynamic_ducked_mix_cmd default (no legacy -22.0 clamp) preserves max_mod ~ 1.3335
+    dyn_cmd = audio_master.build_dynamic_ducked_mix_cmd(
+        voice_wav, tmp_path / "dyn.wav", duration=2.5, music_path=music_wav, sounds=cues,
+    )
+    dyn_fc = dyn_cmd[dyn_cmd.index("-filter_complex") + 1]
+    dyn_mods = [float(m) for m in re.findall(r"min\(([\d.]+),1\.0", dyn_fc)]
+    assert dyn_mods and dyn_mods[0] > 1.33 and "alimiter=limit=0.1000" in dyn_fc
+
+    # 2. _prepare_profile_audio_mix forwards resolved swell headroom (-26.0 dB)
+    captured_profile_kw: list[dict] = []
+    orig_builder = audio_master.build_dynamic_ducked_mix_cmd
+    with monkeypatch.context() as mp:
+        mp.setattr(build_video, "_load_profile_mix_sounds", lambda *_a, **_kw: cues)
+        mp.setattr(audio_master, "probe_media_duration", lambda *_a, **_kw: 2.5)
+        mp.setattr(audio_master, "build_dynamic_ducked_mix_cmd", lambda *a, **kw: (captured_profile_kw.append(dict(kw)) or orig_builder(*a, **kw)))
+        args = SimpleNamespace(voice=str(voice_wav), music=str(music_wav), voice_pcm=False, tts_mastering=False, keep_intermediates=True)
+        ctx = {"ep_build_dir": tmp_path, "temp_intermediates": []}
+        out_mix = build_video._prepare_profile_audio_mix(args, ctx, tmp_path / "ref.mp4", None, None, "prof")
+    assert out_mix.is_file() and captured_profile_kw and captured_profile_kw[0]["music_db"] == -26.0
+
+    # 3. export_dubbing_stems & _render_me_stem preserve swell headroom and WCAG <= -20 dB ceiling
+    stems_dir = tmp_path / "stems"
+    stem_res = audio_master.export_dubbing_stems(
+        voice_wav, stems_dir, sounds=cues, music_path=music_wav, duration=2.5, base_dir=tmp_path,
+    )
+    assert stem_res["manifest"]["spec"]["ducking_headroom_db"] == -26.0
+    me_vol = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-i", str(stems_dir / "me_stem_48khz.wav"), "-af", "volumedetect", "-f", "null", "-"],
+        capture_output=True, text=True, check=True, timeout=60,
+    )
+    m_max = re.search(r"max_volume:\s*(-?\d+(?:\.\d+)?)\s*dB", me_vol.stderr)
+    assert m_max is not None and float(m_max.group(1)) <= -19.8
+
+
+@pytest.mark.requires_ffmpeg
+def test_voice_gain_staging_aac_true_peak_and_quiet_wcag_separation(tmp_path: Path):
+    """Pre-dynamics voice alignment + -1.5 dBTP AAC headroom keep transient AAC <= -1.0 dBTP and quiet voice >= 20 dB WCAG."""
+    from pipeline import qc_core
+
+    # 1. Filter structure: alignment runs after deesser and BEFORE acompressor + -3.0 dBFS safety limiter
+    tts_chain = audio_master.build_tts_mastering_filter(voice_align_db=6.0, include_loudnorm=False)
+    assert tts_chain.index("deesser=") < tts_chain.index("volume=6.00dB") < tts_chain.index("acompressor=") < tts_chain.index("alimiter=limit=0.7079")
+    p2_aac = " ".join(audio_master.build_normalise_pass2_cmd(
+        tmp_path / "in.wav", tmp_path / "out.wav", -14.0, -1.0,
+        {"input_i": -14.0, "input_tp": -3.0, "input_lra": 5.0, "input_thresh": -24.0, "target_offset": 0.0},
+        aac_headroom=True,
+    ))
+    p2_wav = " ".join(audio_master.build_normalise_pass2_cmd(
+        tmp_path / "in.wav", tmp_path / "out.wav", -14.0, -1.0,
+        {"input_i": -14.0, "input_tp": -3.0, "input_lra": 5.0, "input_thresh": -24.0, "target_offset": 0.0},
+        aac_headroom=False,
+    ))
+    assert "TP=-1.5" in p2_aac and audio_master.AAC_PEAK_LIMITER_FILTER in p2_aac
+    assert "TP=-1.0" in p2_wav and audio_master.AAC_PEAK_LIMITER_FILTER not in p2_wav
+
+    # 2. Transient-rich 15s 24 kHz speech -> MLA (solo & M&E) and master_gemini_tts_wav (AAC vs WAV)
+    speech_wav = tmp_path / "transient_speech_24k.wav"
+    me_wav = tmp_path / "me_stem.wav"
+    subprocess.run([
+        "ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i",
+        "aevalsrc=exprs='0.85*sin(2*PI*240*t)*exp(-mod(t,0.5)*14)+0.45*sin(2*PI*1800*t)*lt(mod(t,0.5),0.025)+0.15*sin(2*PI*520*t)*lt(mod(t,0.5),0.32)':s=24000:d=15",
+        "-c:a", "pcm_s16le", "-ar", "24000", "-ac", "1", str(speech_wav),
+    ], check=True, timeout=60)
+    subprocess.run([
+        "ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=220:r=48000:d=15",
+        "-af", "volume=-24dB,aformat=channel_layouts=stereo", "-c:a", "pcm_s24le", str(me_wav),
+    ], check=True, timeout=60)
+
+    for mode_name, me_arg in (("solo", None), ("me", me_wav)):
+        out_m4a = tmp_path / f"mla_{mode_name}.m4a"
+        rep = audio_master.export_mla_audio_track(speech_wav, out_m4a, dub_lang="en", me_stem_path=me_arg, tts_mastering=True)
+        assert float(rep["pass1_measured"]["input_tp"]) <= -2.8
+        qc = qc_core.measure_loudness(out_m4a)
+        assert qc["within_tp"] is True and qc["within_target"] is True and float(qc["true_peak_dbtp"]) <= -1.0
+
+    tts_aac, tts_wav = tmp_path / "tts.m4a", tmp_path / "tts.wav"
+    audio_master.master_gemini_tts_wav(speech_wav, tts_aac, output_format="aac")
+    audio_master.master_gemini_tts_wav(speech_wav, tts_wav, output_format="wav")
+    qc_aac, qc_wav = qc_core.measure_loudness(tts_aac), qc_core.measure_loudness(tts_wav)
+    assert qc_aac["within_tp"] is True and float(qc_aac["true_peak_dbtp"]) <= -1.0
+    assert qc_wav["within_tp"] is True and float(qc_wav["true_peak_dbtp"]) <= -1.0
+
+    # 3. Quiet -32 dBFS voice against -1 dBFS music at -22 dB achieves >= 20 dB WCAG separation
+    quiet_v, loud_m, vid, fin_mp4 = tmp_path / "qv.wav", tmp_path / "lm.wav", tmp_path / "v.mp4", tmp_path / "fin.mp4"
+    subprocess.run(["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=500:r=48000:d=4", "-af", "volume=-32dB,aformat=channel_layouts=stereo", "-c:a", "pcm_s24le", str(quiet_v)], check=True, timeout=60)
+    subprocess.run(["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=220:r=48000:d=4", "-af", "volume=-1dB,aformat=channel_layouts=stereo", "-c:a", "pcm_s24le", str(loud_m)], check=True, timeout=60)
+    subprocess.run(["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=320x180:r=30:d=4", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(vid)], check=True, timeout=60)
+    audio_master.finalize_master(vid, quiet_v, fin_mp4, music_path=loud_m, music_db=-22.0, codec="h264", preset="ultrafast", auto_discover_timeline=False, tension_ducking=True)
+    def _band(freq: float) -> float:
+        p = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(fin_mp4), "-vn", "-af", f"atrim=0.5:3.5,asetpts=PTS-STARTPTS,bandpass=f={freq}:w=40,ebur128=framelog=quiet", "-f", "null", "-"], capture_output=True, text=True, check=True, timeout=60)
+        val = audio_master._parse_ebur128_integrated_lufs(p.stderr)
+        assert val is not None
+        return val
+    assert (_band(500.0) - _band(220.0)) >= 20.0
+    assert qc_core.measure_loudness(fin_mp4)["within_tp"] is True
+
 
 
 

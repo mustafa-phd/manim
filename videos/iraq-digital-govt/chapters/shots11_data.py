@@ -493,6 +493,17 @@ class S90OneRoofOneApp(ShotScene):
             show_chip=False,
             show_bars=False,
             show_app_grid=True,
+            app_icons=(
+                ("grid-fill", C.TEAL),
+                ("passport-fill", C.SKY_LIGHT),
+                ("wallet2", C.GOLD),
+                ("heart-pulse-fill", C.CORAL),
+                ("person-vcard-fill", C.TEAL_LIGHT),
+                ("file-earmark-text-fill", C.GOLD_LIGHT),
+                ("building-fill", C.SKY_LIGHT),
+                ("qr-code-scan", C.TEAL),
+                ("gear-fill", C.CREAM),
+            ),
             show_dock=True,
             show_status_chrome=True,
         )
@@ -540,6 +551,7 @@ class S90OneRoofOneApp(ShotScene):
             [(phone_rig, "grow"), (feed_stack, "create"), (ip_lbl, "pop")] + [(r, "rise") for r in points.rows],
             fg_motion=[
                 ("float", phone, {"amp": 0.03, "freq": 1.5}),
+                ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
                 ("pulse", feed_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
             ],
             **_hdr_kw(g, hdr),
@@ -551,6 +563,7 @@ class S90OneRoofOneApp(ShotScene):
             lambda: [
                 (
                     [
+                        Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD),
                         LaggedStart(*[MoveAlongPath(pkts[i], conduits[i]) for i in range(3)], lag_ratio=0.18),
                     ],
                     1.20,
@@ -558,7 +571,7 @@ class S90OneRoofOneApp(ShotScene):
                 ),
                 (
                     [
-                        Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD),
+                        Indicate(phone.bio_ring, scale_factor=1.10, color=TEAL),
                     ],
                     0.90,
                     EASE.standard,
@@ -645,10 +658,13 @@ class S91AppWithoutLaw(ShotScene):
         l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=6.80, size=42)
         left_col = rtl_stack(book, l_ttl, l1, l2, buff=0.24, aligned_edge=RIGHT)
 
-        # CENTER: Clean contrast divider spanning the full 80% safe canvas with zero empty right gap
+        # CENTER: Clean contrast divider spanning the full 80% safe canvas with exact symmetric gaps
         vs_div = _v_divider(height=max(right_col.height, left_col.height), color=CORAL, opacity=0.55)
         body = split_columns(right_col, left_col, buff=1.35, aligned_edge=ORIGIN, divider=vs_div)
         g.place_in_body(body, header_mob=hdr, gap=0.22)
+        self.divider = vs_div
+        self.right_icon = right_col
+        self.left_icon = left_col
         cine(
             self,
             p,
