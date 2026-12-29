@@ -257,7 +257,10 @@ def test_media_manifest_resolution_pixel_and_byte_caps(tmp_path: Path):
     bad_sub4k = _run_manifest_check(tmp_path, [_base_manifest_entry(source_width=1920, source_height=1080, is_4k=False, is_8k=False)])
     assert bad_sub4k["ok"] is False and any("3840x2160" in v for v in bad_sub4k["violations"])
 
-    bad_px = _run_manifest_check(tmp_path, [_base_manifest_entry(source_width=10000, source_height=7000)])
+    ok_dslr = _run_manifest_check(tmp_path, [_base_manifest_entry(source_width=10000, source_height=6667)])
+    assert ok_dslr["ok"] is True, ok_dslr["violations"]
+
+    bad_px = _run_manifest_check(tmp_path, [_base_manifest_entry(source_width=12000, source_height=11000)])
     assert bad_px["ok"] is False and any("MAX_IMAGE_PIXELS" in v for v in bad_px["violations"])
 
     bad_bytes = _run_manifest_check(tmp_path, [_base_manifest_entry(size_bytes=MAX_IMAGE_BYTES + 1)])
@@ -2529,16 +2532,16 @@ def test_rasterize_svg_atomic_replace_and_64mp_bomb_guard(tmp_path: Path, monkey
     assert replace_calls[0][1] == out_png.resolve() and replace_calls[0][0].parent == out_png.resolve().parent
     assert not replace_calls[0][0].exists()
 
-    assert realmedia.MAX_IMAGE_PIXELS == 64_000_000
+    assert realmedia.MAX_IMAGE_PIXELS == 120_000_000
     if realmedia.Image is not None:
         img_mod = realmedia.Image
-        assert img_mod.MAX_IMAGE_PIXELS == 64_000_000
+        assert img_mod.MAX_IMAGE_PIXELS == 120_000_000
         small_img = tmp_path / "small.png"
         img_mod.new("RGB", (64, 64), (18, 0, 43)).save(small_img)
         assert realmedia._open_image_safe(small_img, "RGB").size == (64, 64)
 
         class _FakeBombImage:
-            size = (10000, 7000)
+            size = (12000, 11000)
             def close(self): pass
             def load(self): raise AssertionError("Decompression bomb should be rejected before load()")
             def convert(self, mode): raise AssertionError("Decompression bomb should be rejected before convert()")
@@ -2609,19 +2612,19 @@ def test_product_logo_containment_and_iraq_map_svg_sanitization(tmp_path: Path, 
 @pytest.mark.requires_numpy
 @pytest.mark.requires_pil
 def test_64mp_decompression_bomb_cap_across_all_image_loaders(tmp_path: Path):
-    """72.25 MP (8500x8500) PNG is rejected before full decode across all pipeline/component image loaders."""
+    """132 MP (12000x11000) PNG is rejected before full decode across all pipeline/component image loaders."""
     import struct
     from components import layout, plates, realmedia
     from pipeline import media_selector
 
     real_dir = tmp_path / "real"
     real_dir.mkdir(parents=True)
-    bomb_png = real_dir / "bomb_72mp.png"
-    ihdr = struct.pack(">IIBBBBB", 8500, 8500, 8, 2, 0, 0, 0)
+    bomb_png = real_dir / "bomb_132mp.png"
+    ihdr = struct.pack(">IIBBBBB", 12000, 11000, 8, 2, 0, 0, 0)
     bomb_png.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + b"\x00\x00\x00\x00")
 
     with pytest.raises(ValueError, match="max pixel cap"):
-        plates.open_asset_rgb(real_dir, "real", "bomb_72mp.png", allow_remote=False)
+        plates.open_asset_rgb(real_dir, "real", "bomb_132mp.png", allow_remote=False)
     with pytest.raises(ValueError, match="max pixel cap"):
         plates.make_photo_card(bomb_png, tmp_path / "card_out.jpg", 4.0, 2.5)
     with pytest.raises((ValueError, realmedia.Image.DecompressionBombError), match="max pixel cap"):
@@ -2651,7 +2654,7 @@ def test_manim_offline_env_and_gemini_tts_opener_hardening(tmp_path: Path, monke
     assert common.is_offline_mode() is True
     allowed = {"commons.wikimedia.org", "api.openverse.org", "www.loc.gov", "images-api.nasa.gov",
                "pixabay.com", "api.pexels.com", "api.unsplash.com", "api.si.edu",
-               "collectionapi.metmuseum.org", "api.wellcomecollection.org", "archive.org"}
+               "api.wellcomecollection.org", "archive.org"}
     for fn, args in [
         (media_selector._safe_ai_http_request, ("GET", "https://api.openai.com/v1/models")),
         (media_selector._safe_http_get, ("https://commons.wikimedia.org/w/api.php", allowed)),
@@ -2665,7 +2668,6 @@ def test_manim_offline_env_and_gemini_tts_opener_hardening(tmp_path: Path, monke
         (media_selector.fetch_unsplash_candidates, ("baghdad", allowed)),
         (media_selector.fetch_nasa_candidates, ("baghdad", allowed)),
         (media_selector.fetch_smithsonian_candidates, ("baghdad", allowed)),
-        (media_selector.fetch_metmuseum_candidates, ("baghdad", allowed)),
         (media_selector.fetch_wellcome_candidates, ("baghdad", allowed)),
         (media_selector.fetch_archive_org_candidates, ("baghdad", allowed)),
         (media_selector.fetch_multidomain_4k_candidates, ("baghdad", allowed)),
@@ -2951,4 +2953,90 @@ def test_episode_editorial_rules_data_driven_not_hardcoded(tmp_path):
     )
     res = qc_local._audit_metadata_seo(ep_dir, "videos/generic-episode", [])
     assert not any("non-canonical term" in v for v in res["violations"])
+
+
+def test_manifest_progressive_8k_ratio_screening_flags_and_disk_ocr_gate(
+    tmp_path: Path, monkeypatch, pil_image
+):
+    """Verify min_native_8k_ratio gate, non-empty screening_flags rejection, and on-disk OCR screening."""
+    import hashlib
+    import json
+    from pipeline import media_selector
+
+    assert qc_local.MAX_IMAGE_PIXELS == 120_000_000
+    assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO >= 0.44
+
+    entries = [
+        _base_manifest_entry(path="a8k.jpg", source_width=7680, source_height=4320, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/A8k.jpg"),
+        _base_manifest_entry(path="b4k.jpg", source_width=4096, source_height=2304, is_8k=False, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/B4k.jpg"),
+    ]
+    mpath = tmp_path / "m.json"
+    mpath.write_text(json.dumps(entries), encoding="utf-8")
+
+    ok_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path, min_native_8k_ratio=0.44)
+    assert ok_res["ok"] is True and ok_res["native_8k_count"] == 1 and ok_res["native_8k_ratio"] == 0.5
+
+    low_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path, min_native_8k_ratio=0.60)
+    assert low_res["ok"] is False and any("min_native_8k_ratio" in v for v in low_res["violations"])
+
+    flagged = [_base_manifest_entry(path="flagged.jpg", screening_flags=["ocr_watermark:dci"])]
+    mpath.write_text(json.dumps(flagged), encoding="utf-8")
+    flag_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path)
+    assert flag_res["ok"] is False and any("screening_flags" in v for v in flag_res["violations"])
+
+    disk_img = tmp_path / "assets" / "real" / "ocr_bad.jpg"
+    disk_img.parent.mkdir(parents=True, exist_ok=True)
+    pil_image.new("RGB", (64, 36), (10, 20, 30)).save(disk_img, "JPEG")
+    sha = hashlib.sha256(disk_img.read_bytes()).hexdigest()
+    mpath.write_text(json.dumps([_base_manifest_entry(path="ocr_bad.jpg", content_sha256=sha)]), encoding="utf-8")
+    monkeypatch.setattr(media_selector, "screen_image_for_watermarks_and_logos", lambda _p: {"passed": False, "flags": ["ocr_watermark:winter quilt"]})
+    ocr_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path)
+    assert ocr_res["ok"] is False and any("on-disk OCR/watermark" in v for v in ocr_res["violations"])
+
+
+def test_audit_portraits_default_metadata_self_ref_url_and_shot_layout_parity(
+    tmp_path: Path, clean_synthetic_portrait
+):
+    """Verify audit_portraits defaults require_metadata=True, rejects self-referential URLs, and enforces shot layout parity."""
+    import hashlib
+    import json
+
+    root = tmp_path / "p_repo"
+    ep_dir = root / "videos" / qc_local.DEFAULT_EPISODE_SLUG
+    (ep_dir / "chapters").mkdir(parents=True)
+    (ep_dir / "episode_config.py").write_text('PORTRAIT_REGISTRY = {"s": "speaker.png"}\n', encoding="utf-8")
+    p = root / "assets" / "people" / "speaker.png"
+    p.parent.mkdir(parents=True)
+    clean_synthetic_portrait.save(p, "PNG")
+
+    res_missing = qc_local.audit_portraits(repo_root=root)
+    assert res_missing["ok"] is False and any("portraits_metadata.json" in v for v in res_missing["violations"])
+
+    sha = hashlib.sha256(p.read_bytes()).hexdigest()
+    meta_path = root / "assets" / "people" / "portraits_metadata.json"
+    meta_path.write_text(json.dumps({"portraits": {"speaker.png": {
+        "sha256": sha, "capture_type": "formal_headshot", "pose": "composed_non_speaking",
+        "source_url": "https://github.com/mustafa-phd/manim/blob/main/assets/people/speaker.png",
+    }}}), encoding="utf-8")
+    res_selfref = qc_local.audit_portraits(repo_root=root)
+    assert res_selfref["ok"] is False and any("self-referential" in v for v in res_selfref["violations"])
+
+    meta_path.write_text(json.dumps({"portraits": {"speaker.png": {
+        "sha256": sha, "capture_type": "formal_headshot", "pose": "composed_non_speaking",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Speaker.jpg",
+    }}}), encoding="utf-8")
+    (ep_dir / "chapters" / "shots01_bad.py").write_text(
+        "def _boxless_portrait(): pass\n"
+        "class S01Bad:\n"
+        "    def construct(self):\n"
+        "        _boxless_portrait()\n"
+        "        framed_portrait_clean('speaker.png', height=4.14)\n",
+        encoding="utf-8",
+    )
+    res_warn = qc_local.audit_portraits(repo_root=root, strict_shot_layout=False)
+    assert res_warn["ok"] is True and len(res_warn.get("warnings", [])) >= 3
+    res_strict = qc_local.audit_portraits(repo_root=root, strict_shot_layout=True)
+    assert res_strict["ok"] is False
+    joined = "\n".join(res_strict["violations"])
+    assert "_boxless_portrait" in joined and "height=4.14" in joined
 

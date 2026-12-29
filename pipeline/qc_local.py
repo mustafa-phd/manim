@@ -55,6 +55,7 @@ try:
         DEFAULT_QC_FFMPEG_TIMEOUT,
         EXPORT_PROFILE_ALIASES,
         MAX_CAPTION_DUR_S,
+        MAX_IMAGE_PIXELS as MAX_IMAGE_PIXELS,
         MIN_CAPTION_DUR_S,
         MIN_CAPTION_GAP_S,
         MIN_MANIFEST_NATIVE_HEIGHT,
@@ -127,6 +128,7 @@ except ImportError:
         DEFAULT_QC_FFMPEG_TIMEOUT,
         EXPORT_PROFILE_ALIASES,
         MAX_CAPTION_DUR_S,
+        MAX_IMAGE_PIXELS as MAX_IMAGE_PIXELS,
         MIN_CAPTION_DUR_S,
         MIN_CAPTION_GAP_S,
         MIN_MANIFEST_NATIVE_HEIGHT,
@@ -216,6 +218,11 @@ MAX_YT_THUMBNAIL_BYTES = 2 * 1024 * 1024  # YouTube Studio 2 MB thumbnail upload
 MAX_CHAPTER_TITLE_WORDS = 4
 MAX_CHAPTER_TITLE_CHARS = 30
 EXPECTED_PREVIEW_SIZE = (1280, 720)
+MIN_MANIFEST_NATIVE_8K_RATIO = 0.44  # Phase 1 progressive native-8K coverage floor (target >=44% native 8K)
+_SELF_REFERENTIAL_REPO_PATTERNS = (
+    "github.com/mustafa-phd/manim",
+    "raw.githubusercontent.com/mustafa-phd/manim",
+)
 
 _ICON_STEMS_CACHE: dict[tuple[str, int], frozenset[str]] = {}
 _INVERT_MASK_LUT: tuple[int, ...] = tuple(255 if i == 0 else 0 for i in range(256))
@@ -4296,6 +4303,17 @@ def _portrait_validate_provenance(ppath, fname_str, metadata_entries):
         violations.append(
             f"assets/people/{fname_str}: missing source_url in portraits_metadata.json"
         )
+    else:
+        url_low = source_url.lower()
+        if not (url_low.startswith("https://") or url_low.startswith("http://")):
+            violations.append(
+                f"assets/people/{fname_str}: invalid non-HTTP(S) source_url={source_url!r}"
+            )
+        elif any(pat in url_low for pat in _SELF_REFERENTIAL_REPO_PATTERNS):
+            violations.append(
+                f"assets/people/{fname_str}: self-referential repository source_url is forbidden "
+                f"({source_url!r}; must cite external primary media source)"
+            )
     return violations
 
 
@@ -4314,17 +4332,24 @@ def _portrait_audit_sharpness_and_seams(
 
     violations: list[str] = []
     gw, gh = gray.size
-    edge_std = float(ImageStat.Stat(gray.filter(ImageFilter.FIND_EDGES)).stddev[0])
+    # Evaluate sharpness without upscale inflation: downsample large portraits to <=512x768,
+    # and never upscale smaller images.
+    if gw > 512 or gh > 768:
+        sharp_gray = gray.resize((min(gw, 512), min(gh, 768)), Image.Resampling.LANCZOS)
+    else:
+        sharp_gray = gray
+    sgw, sgh = sharp_gray.size
+    edge_std = float(ImageStat.Stat(sharp_gray.filter(ImageFilter.FIND_EDGES)).stddev[0])
     if edge_std < float(min_edge_std):
         violations.append(
             f"assets/people/{fname_str}: blurry/corrupted portrait "
             f"(edge_std={edge_std:.2f} < {min_edge_std:.2f})"
         )
 
-    fx0, fx1 = int(gw * 0.22), int(gw * 0.78)
-    fy0, fy1 = int(gh * 0.12), int(gh * 0.56)
+    fx0, fx1 = int(sgw * 0.22), int(sgw * 0.78)
+    fy0, fy1 = int(sgh * 0.12), int(sgh * 0.56)
     if fx1 - fx0 >= 8 and fy1 - fy0 >= 8:
-        roi = gray.crop((fx0, fy0, fx1, fy1))
+        roi = sharp_gray.crop((fx0, fy0, fx1, fy1))
         roi_edge_std = float(ImageStat.Stat(roi.filter(ImageFilter.FIND_EDGES)).stddev[0])
         roi_lap_var = _laplacian_variance_pil(roi)
         if roi_edge_std < float(min_face_roi_edge_std) or roi_lap_var < float(min_face_roi_lap_var):
@@ -4568,6 +4593,51 @@ def _portrait_audit_halo_backdrop_and_framing(
     return face_h_ratio, violations
 
 
+def _audit_portrait_shots_layout(episode_dir, *, min_single_speaker_height=4.8):
+    """Audit episode chapter scripts for forbidden borderless portrait helpers and single-speaker height parity."""
+    chapters_dir = Path(episode_dir) / "chapters"
+    if not chapters_dir.is_dir():
+        return []
+    layout_violations: list[str] = []
+    for py_path in sorted(chapters_dir.glob("*.py")):
+        try:
+            tree = _parse_ast_cached(py_path)
+        except Exception:
+            continue
+        rel = py_path.name
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef) and node.name == "_boxless_portrait":
+                layout_violations.append(
+                    f"{rel}:{node.lineno}: forbidden borderless portrait helper `_boxless_portrait` defined"
+                )
+            elif isinstance(node, ast.Call):
+                fn = node.func
+                fn_name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else "")
+                if fn_name == "_boxless_portrait":
+                    layout_violations.append(
+                        f"{rel}:{node.lineno}: forbidden borderless portrait helper `_boxless_portrait` called"
+                    )
+        for cls in [n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)]:
+            portrait_calls = []
+            for sub in ast.walk(cls):
+                if isinstance(sub, ast.Call):
+                    fn = sub.func
+                    fn_name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else "")
+                    if fn_name == "framed_portrait_clean":
+                        portrait_calls.append(sub)
+            if len(portrait_calls) == 1:
+                call = portrait_calls[0]
+                for kw in call.keywords:
+                    if kw.arg == "height" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)):
+                        h_val = float(kw.value.value)
+                        if h_val < float(min_single_speaker_height):
+                            layout_violations.append(
+                                f"{rel}:{call.lineno} ({cls.name}): single-speaker portrait height={h_val:.2f} "
+                                f"< {float(min_single_speaker_height):.2f} scene units"
+                            )
+    return layout_violations
+
+
 def audit_portraits(
     episode=None,
     *,
@@ -4583,7 +4653,9 @@ def audit_portraits(
     max_backdrop_chroma_std=55.0,
     min_face_height_ratio=0.14,
     max_face_height_ratio=0.72,
-    require_metadata=False,
+    require_metadata=True,
+    strict_shot_layout=False,
+    min_single_speaker_height=4.8,
 ):
     """Audit registered portraits in `assets/people/` for existence, 2:3 geometry, face-ROI sharpness, top-15% seams, lapel smudging, cutout halos, backdrop chroma streaks, framing consistency, and provenance metadata.
 
@@ -4691,12 +4763,27 @@ def audit_portraits(
                         f"(face_h_ratio={ratio:.3f} vs median={median_ratio:.3f}, ratio={rel:.2f}x)"
                     )
 
-    return {
+    layout_warnings: list[str] = []
+    ep_dir = root / "videos" / ep_slug
+    if ep_dir.is_dir():
+        layout_hits = _audit_portrait_shots_layout(
+            ep_dir,
+            min_single_speaker_height=min_single_speaker_height,
+        )
+        if strict_shot_layout:
+            violations.extend(layout_hits)
+        else:
+            layout_warnings.extend(layout_hits)
+
+    res = {
         "ok": not violations,
         "status": "PASS" if not violations else "FAIL",
         "checked_count": len(checked),
         "violations": violations,
     }
+    if layout_warnings:
+        res["warnings"] = layout_warnings
+    return res
 
 
 def _git_last_commit_timestamp(path, repo_root, *, timeout=5.0):
@@ -5279,6 +5366,8 @@ def _validate_manifest_entry_provenance_and_editorial(
     editorial_denylist_substrings,
     editorial_denylist_regexes,
     violations,
+    check_disk_ocr=True,
+    screen_image_fn=None,
 ):
     """Validate URL hygiene, provenance/SHA-256, Arabic spelling, and editorial denylist for a manifest entry."""
     import hashlib
@@ -5301,6 +5390,13 @@ def _validate_manifest_entry_provenance_and_editorial(
     sp_val = entry.get("screening_passed")
     if sp_val is False and require_screening_passed:
         violations.append(f"{label}: screening_passed=False (rejected asset in manifest)")
+    flags_raw = entry.get("screening_flags")
+    if require_screening_passed and isinstance(flags_raw, list):
+        non_empty_flags = [str(f).strip() for f in flags_raw if str(f).strip()]
+        if non_empty_flags:
+            violations.append(
+                f"{label}: non-empty screening_flags={non_empty_flags!r} in manifest"
+            )
     _audit_manifest_visual_verification(
         entry, label, require_provenance=require_provenance, violations=violations
     )
@@ -5328,6 +5424,18 @@ def _validate_manifest_entry_provenance_and_editorial(
                     violations.append(
                         f"{label}: on-disk SHA-256 mismatch (manifest={sha_str[:12]}..., disk={actual_sha[:12]}...)"
                     )
+                if check_disk_ocr and callable(screen_image_fn):
+                    try:
+                        ocr_res = screen_image_fn(str(resolved))
+                        if isinstance(ocr_res, dict) and (
+                            ocr_res.get("passed") is False or bool(ocr_res.get("flags"))
+                        ):
+                            violations.append(
+                                f"{label}: on-disk OCR/watermark screening failed "
+                                f"(flags={ocr_res.get('flags')!r})"
+                            )
+                    except Exception:
+                        pass
                 break
 
     subj_raw = entry.get("subject_tag")
@@ -5407,11 +5515,13 @@ def check_media_manifest_native_resolution(
     require_source_dims=False,
     require_provenance=False,
     require_screening_passed=True,
+    min_native_8k_ratio=None,
+    check_disk_ocr=True,
     episode=None,
 ):
     """Validate `assets/media_manifest.json` native resolutions, 4K/8K flags, pixel/byte caps,
     URL hygiene, provenance (`visual_verified`, `content_sha256`, `subject_tag`),
-    Arabic spelling, editorial denylist, and `PORTRAIT_REGISTRY` file coverage."""
+    Arabic spelling, editorial denylist, progressive native-8K coverage, and `PORTRAIT_REGISTRY` file coverage."""
     try:
         from pipeline.media_selector import (
             BLOCKED_MILITARY_DOMAINS,
@@ -5419,6 +5529,7 @@ def check_media_manifest_native_resolution(
             EDITORIAL_DENYLIST_SUBSTRINGS,
             MAX_IMAGE_BYTES,
             MAX_IMAGE_PIXELS,
+            screen_image_for_watermarks_and_logos,
         )
     except ImportError:
         from media_selector import (  # type: ignore[no-redef]
@@ -5427,36 +5538,20 @@ def check_media_manifest_native_resolution(
             EDITORIAL_DENYLIST_SUBSTRINGS,
             MAX_IMAGE_BYTES,
             MAX_IMAGE_PIXELS,
+            screen_image_for_watermarks_and_logos,
         )
 
     root = Path(repo_root)
     mpath = Path(manifest_path) if manifest_path is not None else (root / "assets" / "media_manifest.json")
+    base_empty = {"checked_count": 0, "native_dims_count": 0, "native_8k_count": 0, "native_8k_ratio": 0.0}
     if not mpath.is_file():
-        return {
-            "ok": True,
-            "status": "SKIPPED_MISSING",
-            "checked_count": 0,
-            "native_dims_count": 0,
-            "violations": [],
-        }
+        return {"ok": True, "status": "SKIPPED_MISSING", **base_empty, "violations": []}
     try:
         entries = json.loads(mpath.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
-        return {
-            "ok": False,
-            "status": "FAIL",
-            "checked_count": 0,
-            "native_dims_count": 0,
-            "violations": [f"Invalid JSON in {mpath.name}: {exc}"],
-        }
+        return {"ok": False, "status": "FAIL", **base_empty, "violations": [f"Invalid JSON in {mpath.name}: {exc}"]}
     if not isinstance(entries, list):
-        return {
-            "ok": False,
-            "status": "FAIL",
-            "checked_count": 0,
-            "native_dims_count": 0,
-            "violations": [f"{mpath.name}: expected JSON list of asset entries"],
-        }
+        return {"ok": False, "status": "FAIL", **base_empty, "violations": [f"{mpath.name}: expected JSON list of asset entries"]}
 
     editorial_fields = (
         "path", "source_url", "query", "attribution", "context_ar", "title",
@@ -5468,6 +5563,7 @@ def check_media_manifest_native_resolution(
     violations: list[str] = []
     warnings: list[str] = []
     native_dims_count = 0
+    native_8k_count = 0
     seen_urls: dict[str, str] = {}
     root_resolved = root.resolve()
 
@@ -5492,6 +5588,16 @@ def check_media_manifest_native_resolution(
             warnings_out=warnings,
         ):
             native_dims_count += 1
+        sw = _common_safe_int(entry.get("source_width"))
+        sh = _common_safe_int(entry.get("source_height"))
+        if (
+            sw is not None
+            and sh is not None
+            and sw >= STRICT_8K_NATIVE_WIDTH
+            and sh >= STRICT_8K_NATIVE_HEIGHT
+            and entry.get("is_8k") is not False
+        ):
+            native_8k_count += 1
         _validate_manifest_entry_provenance_and_editorial(
             entry,
             label,
@@ -5505,6 +5611,15 @@ def check_media_manifest_native_resolution(
             editorial_denylist_substrings=EDITORIAL_DENYLIST_SUBSTRINGS,
             editorial_denylist_regexes=EDITORIAL_DENYLIST_REGEXES,
             violations=violations,
+            check_disk_ocr=check_disk_ocr,
+            screen_image_fn=screen_image_for_watermarks_and_logos,
+        )
+
+    native_8k_ratio = (float(native_8k_count) / float(len(entries))) if entries else 0.0
+    if min_native_8k_ratio is not None and entries and native_8k_ratio < float(min_native_8k_ratio):
+        violations.append(
+            f"manifest native 8K coverage {native_8k_count}/{len(entries)} "
+            f"({native_8k_ratio:.1%}) below min_native_8k_ratio ({float(min_native_8k_ratio):.1%})"
         )
 
     _audit_manifest_series_reuse(entries, violations, max_series_reuse=2)
@@ -5514,6 +5629,8 @@ def check_media_manifest_native_resolution(
         "status": "FAIL" if violations else ("WARN" if warnings else "PASS"),
         "checked_count": len(entries),
         "native_dims_count": native_dims_count,
+        "native_8k_count": native_8k_count,
+        "native_8k_ratio": round(native_8k_ratio, 4),
         "violations": violations,
     }
     if warnings:
@@ -7385,6 +7502,7 @@ def check_live_delivery_readiness(
         min_aspect_ratio=1.25 if strict_previews else None,
         warn_min_aspect_ratio=None if strict_previews else 1.25,
         require_screening_passed=True,
+        min_native_8k_ratio=MIN_MANIFEST_NATIVE_8K_RATIO,
     )
     portraits_res = audit_portraits(episode=ep_dir.name, repo_root=root)
     freshness_res = (
