@@ -27,7 +27,6 @@ from manim import (
     Indicate,
     LaggedStart,
     Line,
-    Rectangle,
     RoundedRectangle,
     ShowPassingFlash,
     VGroup,
@@ -55,7 +54,6 @@ from components.arabic import ar_date_range
 from components.badges import bignum
 from components.layout import (
     accent_rail as _ch06_accent_rail,
-    attach_float as _ch06_attach_float,
     attach_flow_packets as _ch06_attach_flow_packets,
     attach_pulse_glow as _ch06_attach_pulse_glow,
     attach_scan_line as _ch06_attach_scan_line,
@@ -149,27 +147,13 @@ class S37Timeline(ShotScene):
         )
         grid.place_in_body(tl, header_mob=hdr, gap=0.26)
 
-        # Glowing chronological signal rail + breathing halos around each milestone node
+        # Clean chronological signal line for beat flash (no overlapping halos/packets on 3D nodes)
         rail_y = float(tl.rail.get_center()[1])
         pulse_line = Line(
             [float(tl.rail.get_right()[0]) - 0.15, rail_y, 0],
             [float(tl.rail.get_left()[0]) + 0.15, rail_y, 0],
             stroke_opacity=0,
         )
-        rail_packets = _ch06_attach_flow_packets(self, pulse_line, color=GOLD, count=4, radius=0.075, speed=0.42)
-        node_halos = VGroup()
-        colors = (GOLD, TEAL, SKY, CORAL)
-        for idx, node in enumerate(tl.nodes):
-            halo = Circle(
-                radius=0.24,
-                stroke_color=colors[idx % len(colors)],
-                stroke_width=2.2,
-                stroke_opacity=0.55,
-                fill_color=colors[idx % len(colors)],
-                fill_opacity=0.14,
-            ).next_to(node.get_center(), ORIGIN, buff=0)
-            _ch06_attach_pulse_glow(self, halo, base_op=0.52, amp=0.28, freq=2.2, phase=idx * 0.8)
-            node_halos.add(halo)
 
         def go(scene):
             scene.play(
@@ -186,13 +170,19 @@ class S37Timeline(ShotScene):
             plate_mob,
             [
                 (hdr, "right", "s37.road"),
-                (VGroup(tl.rail, pulse_line, rail_packets), "create", "s37.road"),
-                (VGroup(node_halos[0], tl.nodes[0], tl.labels[0]), "up", "s37.apr"),
-                (VGroup(node_halos[1], tl.nodes[1], tl.labels[1]), "up", "s37.sep"),
-                (VGroup(node_halos[2], tl.nodes[2], tl.labels[2]), "up", "s37.jun"),
-                (VGroup(node_halos[3], tl.nodes[3], tl.labels[3]), "up", "s37.oct"),
+                (VGroup(tl.rail, pulse_line), "create", "s37.road"),
+                (VGroup(tl.nodes[0], tl.labels[0]), "up", "s37.apr"),
+                (VGroup(tl.nodes[1], tl.labels[1]), "up", "s37.sep"),
+                (VGroup(tl.nodes[2], tl.labels[2]), "up", "s37.jun"),
+                (VGroup(tl.nodes[3], tl.labels[3]), "up", "s37.oct"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", tl.nodes[0], {"amp": 0.025, "freq": 1.4, "phase": 0.0}),
+                ("float", tl.nodes[1], {"amp": 0.025, "freq": 1.4, "phase": 0.8}),
+                ("float", tl.nodes[2], {"amp": 0.025, "freq": 1.4, "phase": 1.6}),
+                ("float", tl.nodes[3], {"amp": 0.025, "freq": 1.4, "phase": 2.4}),
+            ],
         )
 
 
@@ -296,7 +286,6 @@ class S38Overlap(ShotScene):
         grid.place_in_body(body, header_mob=hdr, gap=0.18)
 
         _ch06_attach_scan_line(self, scan_beam, axis="x", span=ov_w - 0.35, speed=1.45)
-        _ch06_attach_pulse_glow(self, ov_band, base_op=0.65, amp=0.25, freq=2.0)
 
         def go(scene):
             scene.play(
@@ -314,6 +303,9 @@ class S38Overlap(ShotScene):
                 (VGroup(ov_band, ov_ticks, scan_beam, callout_wrap), "zoom", "s38.badge"),
             ],
             motion=go,
+            fg_motion=[
+                ("pulse", ov_band, {"base_op": 0.65, "amp": 0.25, "freq": 2.0}),
+            ],
         )
 
 
@@ -367,27 +359,17 @@ class S39Study133(ShotScene):
         )
         r_b1 = _ch06_bullet_line("بلا نص منشور", CORAL, max_width=3.20, size=28)
         r_b2 = _ch06_bullet_line("النشر للتحقق", GOLD, max_width=3.20, size=28)
-        stamp_box = RoundedRectangle(
-            corner_radius=0.08,
-            width=2.35,
-            height=0.58,
-            fill_color="#3A1025",
-            fill_opacity=0.92,
-            stroke_color=CORAL,
-            stroke_width=2.2,
-        )
         stamp_txt = ar_title(
             "غير منشور",
-            size=28,
-            color=CREAM,
-            max_width=2.15,
-            alignment="CENTER",
+            size=30,
+            color=CORAL,
+            max_width=2.60,
+            alignment="RIGHT",
             max_lines=1,
             strict_single_line=True,
-            weight="NORMAL",
-        ).next_to(stamp_box, ORIGIN, buff=0)
-        stamp = VGroup(stamp_box, stamp_txt)
-        r_text = rtl_stack(r_hero, _ch06_hairline(2.90, GOLD, 0.50), r_b1, r_b2, stamp, buff=0.22, aligned_edge=RIGHT)
+        )
+        stamp = rtl_row(_ch06_accent_rail(0.44, CORAL, width=0.08), stamp_txt, buff=0.14)
+        r_text = rtl_stack(r_hero, _ch06_hairline(2.90, GOLD, 0.50), r_b1, r_b2, stamp, buff=0.24, aligned_edge=RIGHT)
         dossier_prop = rtl_row(dossier_obj, r_text, buff=0.30, aligned_edge=ORIGIN)
 
         # LEFT (Secondary): Portrait-ratio (1:1.414) Folder with right-aligned top tab + boxless RTL metadata
@@ -432,6 +414,7 @@ class S39Study133(ShotScene):
         split = rtl_row(dossier_prop, folder_prop, buff=0.52, aligned_edge=ORIGIN)
         grid.place_in_body(split, header_mob=hdr, gap=0.26)
 
+        # Invisible alignment anchors (no stray visible line cutting across the 3D dossier face)
         scan_track = Line(
             [dossier_obj.get_right()[0] - 0.25, dossier_obj.get_top()[1] - 0.35, 0],
             [dossier_obj.get_right()[0] - 0.25, dossier_obj.get_bottom()[1] + 0.35, 0],
@@ -439,22 +422,16 @@ class S39Study133(ShotScene):
             stroke_opacity=0.0,
         )
         dossier_scan = Line(
-            [dossier_obj.get_left()[0] + 0.20, dossier_obj.get_center()[1], 0],
-            [dossier_obj.get_right()[0] - 0.20, dossier_obj.get_center()[1], 0],
-            color=GOLD,
-            stroke_width=2.0,
-            stroke_opacity=0.65,
+            [dossier_obj.get_left()[0] + 0.20, dossier_obj.get_bottom()[1] - 0.08, 0],
+            [dossier_obj.get_right()[0] - 0.20, dossier_obj.get_bottom()[1] - 0.08, 0],
+            stroke_width=0,
+            stroke_opacity=0.0,
         )
         dossier_prop.add(scan_track, dossier_scan)
 
-        _ch06_attach_float(self, dossier_obj, amp=0.03, freq=1.4, phase=0.0)
-        _ch06_attach_pulse_glow(self, stamp_box, base_op=0.75, amp=0.22, freq=2.6)
-        _ch06_attach_float(self, folder_icon, amp=0.03, freq=1.4, phase=1.2)
-        _ch06_attach_pulse_glow(self, dossier_scan, base_op=0.55, amp=0.30, freq=2.2)
-
         def go(scene):
             scene.play(
-                Indicate(stamp_box, color=CORAL, scale_factor=1.08, run_time=0.85),
+                Indicate(stamp, color=CORAL, scale_factor=1.08, run_time=0.85),
                 Flash(dossier_obj.get_center(), color=GOLD, line_length=0.20, flash_radius=1.00, run_time=0.60),
             )
 
@@ -467,6 +444,10 @@ class S39Study133(ShotScene):
                 (dossier_prop, "zoom", "s39.hero"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", dossier_obj, {"amp": 0.03, "freq": 1.4, "phase": 0.0}),
+                ("float", folder_icon, {"amp": 0.03, "freq": 1.4, "phase": 1.2}),
+            ],
         )
 
 
@@ -491,23 +472,12 @@ class S40TwoStories(ShotScene):
         )
         grid = rtl_grid()
 
-        # Crisp smaller Main Title at top-right, clearing top-left logo
-        title_mob = _ar_scaled(
+        # Crisp BOLD Main Title at top-right, clearing top-left logo
+        hdr = grid.header_zone(
             "روايتان لتأسيس الوزارة",
-            size=38,
-            color=CREAM,
-            max_width=grid.safe_x - grid.LOGO_CLEAR_LEFT_X,
-            alignment="RIGHT",
+            accent=GOLD,
+            title_size=46,
         )
-        title_rule = Rectangle(
-            width=min(2.4, float(title_mob.width) * 0.40),
-            height=0.055,
-            fill_color=GOLD,
-            fill_opacity=0.92,
-            stroke_width=0,
-        )
-        hdr = rtl_stack(title_mob, title_rule, buff=0.10, aligned_edge=RIGHT)
-        hdr.next_to([grid.safe_x - hdr.width / 2.0, grid.safe_y_top - hdr.height / 2.0, 0.0], ORIGIN, buff=0)
 
         # Substantially enlarged uniform 2:3 portraits (height=3.90, width=2.60)
         darraji_p, tamimi_p = portrait_pair_uniform(
@@ -591,6 +561,10 @@ class S40TwoStories(ShotScene):
                 (l_note, "up", "s40.left_words"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", r_wave, {"amp": 0.025, "freq": 1.6, "phase": 0.0}),
+                ("float", l_wave, {"amp": 0.025, "freq": 1.6, "phase": 1.4}),
+            ],
         )
 
 
@@ -649,9 +623,6 @@ class S41BothExplain(ShotScene):
         body = rtl_stack(split, bottom, buff=0.34, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.20)
 
-        _ch06_attach_pulse_glow(self, core_halo, base_op=0.72, amp=0.24, freq=2.6)
-        _ch06_attach_float(self, venn_prop, amp=0.035, freq=1.4)
-
         def go(scene):
             scene.play(
                 Flash(core_halo.get_center(), color=GOLD, line_length=0.20, flash_radius=0.80, run_time=0.60),
@@ -669,6 +640,10 @@ class S41BothExplain(ShotScene):
                 (bottom, "up", "s41.left"),
             ],
             motion=go,
+            fg_motion=[
+                ("float", venn_prop, {"amp": 0.035, "freq": 1.4}),
+                ("pulse", core_halo, {"base_op": 0.72, "amp": 0.24, "freq": 2.6}),
+            ],
         )
         _play_rehook_beat(
             self,
@@ -725,8 +700,8 @@ class S42VoteFirstMinister(ShotScene):
         p2 = _bullet_scaled("تأسيس أول حقيبة مستقلة للاقتصاد الرقمي", TEAL, max_width=7.1, size=24)
 
         # Confidence status bar
-        conf_track = RoundedRectangle(corner_radius=0.06, width=6.6, height=0.15, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
-        conf_fill = RoundedRectangle(corner_radius=0.06, width=5.20, height=0.15, fill_color=TEAL, fill_opacity=0.94, stroke_width=0).align_to(conf_track, RIGHT)
+        conf_track = RoundedRectangle(corner_radius=0.06, width=6.6, height=0.18, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
+        conf_fill = RoundedRectangle(corner_radius=0.06, width=5.20, height=0.18, fill_color=TEAL, fill_opacity=0.94, stroke_width=0).align_to(conf_track, RIGHT)
         conf_ln = Line(conf_fill.get_right() + LEFT * 0.05, conf_fill.get_left() + RIGHT * 0.05, stroke_opacity=0)
         conf_pkts = _ch06_attach_flow_packets(self, conf_ln, color=GOLD, count=2, radius=0.042, speed=0.55)
         conf_bar = VGroup(conf_track, conf_fill, conf_ln, conf_pkts)
@@ -759,6 +734,9 @@ class S42VoteFirstMinister(ShotScene):
                 (VGroup(p1, p2, conf_bar), "up", "s42.box"),
             ],
             motion=go,
+            fg_motion=[
+                ("pulse", conf_fill, {"base_op": 0.88, "amp": 0.10, "freq": 2.2}),
+            ],
         )
 
 
@@ -863,6 +841,11 @@ class S43CvMinistries(ShotScene):
                 (row3, "right", "s43.industry"),
             ],
             motion=go,
+            fg_motion=[
+                ("pulse", d1, {"base_op": 0.85, "amp": 0.15, "freq": 2.2, "phase": 0.0}),
+                ("pulse", d2, {"base_op": 0.85, "amp": 0.15, "freq": 2.2, "phase": 0.8}),
+                ("pulse", d3, {"base_op": 0.85, "amp": 0.15, "freq": 2.2, "phase": 1.6}),
+            ],
         )
 
 
@@ -908,7 +891,7 @@ class S44CvVerdict(ShotScene):
         p2 = _bullet_scaled(f"مستشار فني لرئيس الوزراء ({ALDARRAJI_ADVISOR_TENURE_AR})", TEAL, max_width=7.1, size=24)
 
         # Concrete Visual Object: Dual Readiness Meter (Ministerial Experience vs Digital Transformation)
-        def _meter_row(label: str, frac: float, col: str, tag: str) -> tuple[VGroup, VGroup]:
+        def _meter_row(label: str, frac: float, col: str, tag: str) -> tuple[VGroup, VGroup, VGroup]:
             lbl = _ar_scaled(label, size=24, color=CREAM, max_width=2.8, alignment="RIGHT")
             tr = RoundedRectangle(
                 corner_radius=0.05,
@@ -928,11 +911,12 @@ class S44CvVerdict(ShotScene):
                 fill_opacity=0.95,
                 stroke_width=0,
             ).align_to(tr, RIGHT)
+            bar_grp = VGroup(tr, fl)
             tg = _ar_scaled(tag, size=24, color=C.GOLD_LIGHT if col == GOLD else CREAM, max_width=1.1, alignment="CENTER")
-            return rtl_row(lbl, VGroup(tr, fl), tg, buff=0.18), tg
+            return rtl_row(lbl, bar_grp, tg, buff=0.18), tg, bar_grp
 
-        m_exp, _ = _meter_row("خبرة وزارية", 0.85, GOLD, "عالية")
-        m_dig, dig_tag = _meter_row("ملف التحول الرقمي", 0.22, CORAL, "؟")
+        m_exp, _, m_exp_bar = _meter_row("خبرة وزارية", 0.85, GOLD, "عالية")
+        m_dig, dig_tag, m_dig_bar = _meter_row("ملف التحول الرقمي", 0.22, CORAL, "؟")
         meters = rtl_stack(m_exp, m_dig, buff=0.24, aligned_edge=RIGHT)
 
         hl_top = _ch06_hairline(6.8, GOLD, 0.45)
@@ -969,4 +953,8 @@ class S44CvVerdict(ShotScene):
                 (meters, "grow", "s44.adviser"),
             ],
             motion=go,
+            fg_motion=[
+                ("pulse", m_exp_bar, {"base_op": 0.90, "amp": 0.10, "freq": 2.0}),
+                ("pulse", m_dig_bar, {"base_op": 0.85, "amp": 0.15, "freq": 2.6}),
+            ],
         )

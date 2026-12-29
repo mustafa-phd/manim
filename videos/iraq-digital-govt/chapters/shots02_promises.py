@@ -43,7 +43,6 @@ from manim import (
 
 from chapters._helpers import (
     CH02_PLATES,
-    ar_title,
     bar_chart_rtl,
     chapter_plate as _ch02_plate,
     framed_portrait_clean,
@@ -64,10 +63,17 @@ from components.arabic import ar as _ar_core
 from components.icons import load_icon
 from components.layout import (
     ar_single_label as _ch02_lbl,
+    centered_stack,
     mark_lint_ignore,
+    rel_offset,
     scaled_ar_label,
 )
-from components.shot_helpers import attach_fg_float, attach_fg_flow_packets, attach_fg_pulse
+from components.shot_helpers import (
+    attach_fg_float,
+    attach_fg_flow_packets,
+    attach_fg_orbit,
+    attach_fg_pulse,
+)
 from components.tokens import C, EASE, text_color, ui_color
 from pipeline.common import CORAL, GOLD, TEAL
 
@@ -133,7 +139,12 @@ def _editorial_context(
     """
     col = ui_color(accent, C.BG)
     inner_w = width - 0.34
-    head_mob = _ch02_lbl(heading, max_width=inner_w, color=C.GOLD_LIGHT, size=heading_size, alignment="RIGHT")
+    if str(heading).strip().isascii():
+        head_mob = shot_bignum(str(heading).strip(), size=heading_size, color=C.GOLD_LIGHT)
+        if float(head_mob.width) > inner_w:
+            head_mob.scale_to_fit_width(inner_w)
+    else:
+        head_mob = _ch02_lbl(heading, max_width=inner_w, color=C.GOLD_LIGHT, size=heading_size, alignment="RIGHT")
     rule = Line(ORIGIN, LEFT * inner_w, color=col, stroke_width=3.0, stroke_opacity=0.82)
     eff_body = min(int(body_size), int(heading_size * 2 // 3))
     parts = [head_mob, rule]
@@ -190,71 +201,6 @@ def _boxless_callout(
     return row
 
 
-def _boxless_portrait(
-    person_key: str,
-    width: float = 3.60,
-    height: float = 5.40,
-    *,
-    radius: int = 40,
-    focus: tuple[float, float] = (0.50, 0.20),
-) -> ImageMobject:
-    """Render an aspect-locked 2:3 person portrait with soft rounded corners and drop shadow — zero border/frame."""
-    from PIL import Image, ImageEnhance, ImageFilter, ImageOps
-
-    from components.plates import _is_valid_cached_file
-    from components.realmedia import (
-        _atomic_save,
-        _cache_key,
-        _compute_aspect_locked_portrait_geometry,
-        _graded_path,
-        _open_image_safe,
-        _rounded_mask,
-        _shadow_layer,
-        resolve_portrait_dimensions,
-        resolve_portrait_path,
-    )
-
-    eff_w, eff_h = resolve_portrait_dimensions(width, height)
-    src_path = resolve_portrait_path(person_key)
-    px_w, px_h, pad_x, pad_y, canvas_w, canvas_h = _compute_aspect_locked_portrait_geometry(eff_w, eff_h)
-    key = (
-        _cache_key(
-            "portrait_boxless_v1",
-            (src_path.name, round(eff_w, 3), round(eff_h, 3), int(radius), focus),
-            source_path=src_path,
-        )
-        + ".png"
-    )
-    out = _graded_path(key)
-    if not _is_valid_cached_file(out):
-        src = _open_image_safe(src_path, "RGB")
-        img = ImageOps.fit(src, (px_w, px_h), Image.Resampling.LANCZOS, centering=focus)
-        img = ImageEnhance.Color(img).enhance(1.04)
-        img = ImageEnhance.Contrast(img).enhance(1.04)
-        img = img.filter(ImageFilter.UnsharpMask(radius=1.5, percent=115, threshold=2))
-
-        canvas = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
-        mask = _rounded_mask(px_w, px_h, radius)
-        shadow = _shadow_layer(px_w, px_h, radius, blur=22, alpha=170)
-        shadow_x = min(canvas_w - px_w, max(0, pad_x + 10))
-        shadow_y = min(canvas_h - px_h, max(0, pad_y + 16))
-        canvas.alpha_composite(shadow, (shadow_x, shadow_y))
-
-        photo = img.convert("RGBA")
-        photo.putalpha(mask)
-        canvas.alpha_composite(photo, (pad_x, pad_y))
-        _atomic_save(canvas, out)
-
-    mob = ImageMobject(str(out))
-    mob.scale_to_fit_width(eff_w)
-    mob.portrait_width = eff_w
-    mob.portrait_height = eff_h
-    mob.portrait_aspect_ratio = eff_w / eff_h
-    mob.portrait_source = str(src_path)
-    mob.portrait_plate_path = str(out)
-    return mob
-
-
 def _build_no_date_callout() -> VGroup:
     """Boxless coral «بلا موعد» callout placed cleanly outside the smartphone in the LEFT column."""
     return _boxless_callout(
@@ -286,11 +232,16 @@ class S09IraqPass(ShotScene):
             focus=(0.50, 0.50),
         ).scale(1.65)
         grid = rtl_grid()
-        hdr = grid.header_zone(
-            "عراق باس",
-            accent=TEAL,
-            title_size=50,
+        title_mob = shot_bignum("IraqPass", size=50, color=text_color(C.TEXT, C.BG))
+        rule_mob = Line(
+            ORIGIN,
+            LEFT * min(float(title_mob.width), 3.60),
+            color=ui_color(TEAL, C.BG),
+            stroke_width=4.0,
+            stroke_opacity=0.92,
         )
+        hdr = rtl_stack(title_mob, rule_mob, buff=0.14, aligned_edge=RIGHT)
+        hdr.next_to([grid.safe_x - float(hdr.width) / 2.0, grid.safe_y_top - float(hdr.height) / 2.0, 0.0], ORIGIN, buff=0)
         phone = iraq_pass_phone(
             width=2.36,
             height=4.85,
@@ -329,6 +280,22 @@ class S09IraqPass(ShotScene):
             equalize_heights=False,
             enforce_hierarchy=False,
         )
+        def _s09_motion(scene):
+            attach_fg_float(scene, phone, amp=0.04, freq=1.4)
+            attach_fg_orbit(scene, phone.scan_arc, rate=0.65)
+            scene.play(
+                Rotate(phone.scan_arc, angle=PI),
+                Indicate(phone.bio_ring, scale_factor=1.08, color=ui_color(GOLD, C.BG)),
+                run_time=1.3,
+                rate_func=EASE.expressive,
+            )
+            scene.play(
+                Circumscribe(no_date_pill, color=ui_color(CORAL, C.BG), fade_out=False),
+                LaggedStartMap(Indicate, phone.app_tiles, scale_factor=1.10, color=ui_color(TEAL, C.BG), lag_ratio=0.06),
+                run_time=1.0,
+                rate_func=EASE.standard,
+            )
+
         show(
             self,
             "S09",
@@ -341,24 +308,8 @@ class S09IraqPass(ShotScene):
             ],
             place_head=False,
             head_cue="الاستعداد",
-            fg_motion=[
-                ("float", phone, {"amp": 0.04, "freq": 1.4}),
-                ("orbit", phone.scan_arc, {"rate": 0.65}),
-            ],
+            fg_motion=_s09_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                Rotate(phone.scan_arc, angle=PI),
-                Indicate(phone.bio_ring, scale_factor=1.08, color=ui_color(GOLD, C.BG)),
-                run_time=1.3,
-                rate_func=EASE.expressive,
-            )
-            self.play(
-                Circumscribe(no_date_pill, color=ui_color(CORAL, C.BG), fade_out=False),
-                LaggedStartMap(Indicate, phone.app_tiles, scale_factor=1.10, color=ui_color(TEAL, C.BG), lag_ratio=0.06),
-                run_time=1.0,
-                rate_func=EASE.standard,
-            )
 
 
 # ------------------------------------------------------------------ S10
@@ -531,6 +482,27 @@ class S10UrExisting(ShotScene):
             equalize_heights=False,
             enforce_hierarchy=False,
         )
+        def _s10_motion(scene):
+            attach_fg_float(scene, phone, amp=0.04, freq=1.4)
+            attach_fg_pulse(scene, phone.app_tiles[0], base_opacity=0.88, amp=0.12, freq=2.0)
+            attach_fg_pulse(scene, phone.app_tiles[4], base_opacity=0.88, amp=0.12, freq=2.0, phase=1.4)
+            scene.play(
+                LaggedStartMap(
+                    Indicate,
+                    phone.app_tiles,
+                    scale_factor=1.14,
+                    color=ui_color(GOLD, C.BG),
+                    lag_ratio=0.14,
+                ),
+                run_time=1.2,
+                rate_func=EASE.expressive,
+            )
+            scene.play(
+                Indicate(phone.ur_name, scale_factor=1.08, color=ui_color(TEAL, C.BG)),
+                run_time=0.7,
+                rate_func=EASE.standard,
+            )
+
         show(
             self,
             "S10",
@@ -543,29 +515,8 @@ class S10UrExisting(ShotScene):
             ],
             place_head=False,
             head_cue="وقبله",
-            fg_motion=[
-                ("float", phone, {"amp": 0.04, "freq": 1.4}),
-                ("pulse", phone.app_tiles[0], {"base_opacity": 0.88, "amp": 0.12, "freq": 2.0}),
-                ("pulse", phone.app_tiles[4], {"base_opacity": 0.88, "amp": 0.12, "freq": 2.0, "phase": 1.4}),
-            ],
+            fg_motion=_s10_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                LaggedStartMap(
-                    Indicate,
-                    phone.app_tiles,
-                    scale_factor=1.14,
-                    color=ui_color(GOLD, C.BG),
-                    lag_ratio=0.14,
-                ),
-                run_time=1.2,
-                rate_func=EASE.expressive,
-            )
-            self.play(
-                Indicate(phone.ur_name, scale_factor=1.08, color=ui_color(TEAL, C.BG)),
-                run_time=0.7,
-                rate_func=EASE.standard,
-            )
 
 
 # ------------------------------------------------------------------ S11
@@ -647,6 +598,16 @@ class S11Counting(ShotScene):
             equalize_heights=False,
             enforce_hierarchy=False,
         )
+        def _s11_motion(scene):
+            attach_fg_pulse(scene, chart.rows[0], base_opacity=0.88, amp=0.10, freq=1.8)
+            attach_fg_pulse(scene, chart.rows[1], base_opacity=0.86, amp=0.10, freq=1.8, phase=1.2)
+            scene.play(
+                Indicate(chart.rows[1], scale_factor=1.05, color=ui_color(CORAL, C.BG)),
+                Circumscribe(date_chip, color=ui_color(GOLD, C.BG), fade_out=False),
+                run_time=1.0,
+                rate_func=EASE.expressive,
+            )
+
         show(
             self,
             "S11",
@@ -658,30 +619,22 @@ class S11Counting(ShotScene):
             ],
             place_head=False,
             head_cue="إلكترونية",
-            fg_motion=[
-                ("pulse", chart.rows[0], {"base_opacity": 0.88, "amp": 0.10, "freq": 1.8}),
-                ("pulse", chart.rows[1], {"base_opacity": 0.86, "amp": 0.10, "freq": 1.8, "phase": 1.2}),
-            ],
+            fg_motion=_s11_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                Indicate(chart.rows[1], scale_factor=1.05, color=ui_color(CORAL, C.BG)),
-                Circumscribe(date_chip, color=ui_color(GOLD, C.BG), fade_out=False),
-                run_time=1.0,
-                rate_func=EASE.expressive,
-            )
 
 
 # ------------------------------------------------------------------ S12
 
 
 class S12Total1048(ShotScene):
-    """1,048 total Ur Portal services — RTL breakdown (Paper + Electronic = Total)."""
+    """1,048 total Ur Portal services — boxless concrete visual rebuild pairing an archival
+    paper-forms stack (RIGHT) and illuminated digital portal tablet (LEFT) above a sleek
+    proportional split bar and RTL KPI equation (457 + 591 = 1,048)."""
 
     lint_frame = _ch02_lint_frame
 
     def construct(self):
-        plate_mob = _ch02_plate("s12_ur_portal_1048.jpg", darken=0.28, tint=0.30, blur=2)
+        plate_mob = _ch02_plate("s12_ur_portal_1048.jpg", darken=0.30, tint=0.30, blur=2)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "خدمات بوابة أور المعلنة",
@@ -692,81 +645,154 @@ class S12Total1048(ShotScene):
         teal_c = ui_color(TEAL, C.BG)
         gold_c = ui_color(GOLD, C.BG)
 
-        # Full-width proportional segmented breakdown bar in RTL order:
-        # Paper (457 / 1,048) on RIGHT -> Electronic (591 / 1,048) on LEFT,
-        # visually aligned with the RTL KPI equation below (Paper + Electronic = Total).
-        total_w = 10.80
-        bar_gap = 0.12
+        # Concrete Visual 1 (RIGHT): Layered archival paper forms stack with coral seal stripe
+        sheet_b = rel_offset(
+            RoundedRectangle(
+                corner_radius=0.07,
+                width=1.68,
+                height=1.56,
+                fill_color="#231426",
+                fill_opacity=0.90,
+                stroke_color=coral_c,
+                stroke_width=1.5,
+                stroke_opacity=0.55,
+            ),
+            LEFT * 0.12 + DOWN * 0.08,
+        )
+        sheet_m = rel_offset(
+            RoundedRectangle(
+                corner_radius=0.07,
+                width=1.68,
+                height=1.56,
+                fill_color="#2B1630",
+                fill_opacity=0.94,
+                stroke_color=coral_c,
+                stroke_width=1.8,
+                stroke_opacity=0.72,
+            ),
+            LEFT * 0.06 + DOWN * 0.04,
+        )
+        sheet_f = RoundedRectangle(
+            corner_radius=0.07,
+            width=1.68,
+            height=1.56,
+            fill_color=C.SURFACE_DEEP,
+            fill_opacity=0.97,
+            stroke_color="#FFD6DE",
+            stroke_width=2.2,
+        )
+        sheet_hdr = RoundedRectangle(
+            corner_radius=0.03,
+            width=1.22,
+            height=0.09,
+            fill_color="#FFD6DE",
+            fill_opacity=0.90,
+            stroke_width=0,
+        ).next_to(sheet_f.get_top() + DOWN * 0.24, ORIGIN, buff=0)
+        sheet_lines = VGroup(
+            *[
+                Line(
+                    LEFT * (0.56 - idx * 0.06),
+                    RIGHT * 0.56,
+                    color=C.CREAM,
+                    stroke_width=2.0,
+                    stroke_opacity=0.70 - idx * 0.12,
+                )
+                for idx in range(4)
+            ]
+        ).arrange(DOWN, buff=0.16, aligned_edge=RIGHT).next_to(sheet_f.get_center() + DOWN * 0.04, ORIGIN, buff=0)
+        stamp_ring = Dot(radius=0.12, color=coral_c, fill_opacity=0.85).next_to(
+            sheet_f.get_bottom() + UP * 0.24 + LEFT * 0.44,
+            ORIGIN,
+            buff=0,
+        )
+        paper_obj = VGroup(sheet_b, sheet_m, sheet_f, sheet_hdr, sheet_lines, stamp_ring)
+        mark_lint_ignore(paper_obj)
+
+        # Concrete Visual 2 (LEFT): Sleek digital e-portal tablet screen with 2x3 illuminated service tiles
+        tab_bezel = RoundedRectangle(
+            corner_radius=0.14,
+            width=2.28,
+            height=1.56,
+            fill_color=C.SURFACE_DEEP,
+            fill_opacity=0.97,
+            stroke_color=C.TEAL_LIGHT,
+            stroke_width=2.4,
+        )
+        tab_bar = RoundedRectangle(
+            corner_radius=0.03,
+            width=1.92,
+            height=0.08,
+            fill_color=C.TEAL_LIGHT,
+            fill_opacity=0.88,
+            stroke_width=0,
+        ).next_to(tab_bezel.get_top() + DOWN * 0.20, ORIGIN, buff=0)
+        tab_tiles = VGroup(
+            *[
+                RoundedRectangle(
+                    corner_radius=0.05,
+                    width=0.52,
+                    height=0.38,
+                    fill_color="#12313F" if idx % 2 == 0 else "#182848",
+                    fill_opacity=0.95,
+                    stroke_color=C.TEAL_LIGHT if idx % 2 == 0 else gold_c,
+                    stroke_width=1.5,
+                )
+                for idx in range(6)
+            ]
+        ).arrange_in_grid(rows=2, cols=3, buff=0.12).next_to(tab_bezel.get_center() + DOWN * 0.08, ORIGIN, buff=0)
+        elec_obj = VGroup(tab_bezel, tab_bar, tab_tiles)
+        mark_lint_ignore(elec_obj)
+
+        # Sleek thin proportional RTL split bar (no oversized pill boxes)
+        total_w = 10.60
+        bar_gap = 0.14
         usable_w = total_w - bar_gap
         paper_w = usable_w * (457.0 / 1048.0)
         elec_w = usable_w - paper_w
-        bar_h = 0.88
-
         seg_paper = RoundedRectangle(
-            corner_radius=0.12,
+            corner_radius=0.09,
             width=paper_w,
-            height=bar_h,
+            height=0.22,
             fill_color="#FFD6DE",
-            fill_opacity=1.0,
-            stroke_color=C.CREAM,
-            stroke_width=1.6,
+            fill_opacity=0.95,
+            stroke_width=0,
         )
         seg_elec = RoundedRectangle(
-            corner_radius=0.12,
+            corner_radius=0.09,
             width=elec_w,
-            height=bar_h,
+            height=0.22,
             fill_color=C.TEAL_LIGHT,
-            fill_opacity=1.0,
-            stroke_color=C.CREAM,
-            stroke_width=1.6,
+            fill_opacity=0.95,
+            stroke_width=0,
         )
-        paper_txt = ar_title(
-            "457 ورقي",
-            size=38,
-            color="#06030D",
-            max_width=paper_w - 0.30,
-            alignment="CENTER",
-            max_lines=1,
-            strict_single_line=True,
-        ).align_to(seg_paper, ORIGIN)
-        elec_txt = ar_title(
-            "591 إلكتروني",
-            size=38,
-            color="#06030D",
-            max_width=elec_w - 0.30,
-            alignment="CENTER",
-            max_lines=1,
-            strict_single_line=True,
-        ).align_to(seg_elec, ORIGIN)
-        paper_grp = VGroup(seg_paper, paper_txt)
-        elec_grp = VGroup(seg_elec, elec_txt)
-        meter = rtl_row(paper_grp, elec_grp, buff=bar_gap)
+        meter = rtl_row(seg_paper, seg_elec, buff=bar_gap)
 
-        # Clean boxless typographic KPI equation strip in RTL order:
+        # Boxless typographic KPI equation strip in RTL order:
         # RIGHT: 457 ورقي  +  CENTER: 591 إلكتروني  =  LEFT: 1,048 الإجمالي
-        def _kpi_stat(val: str, lbl: str, accent: str, num_col: str) -> VGroup:
+        def _kpi_stat(val: str, lbl: str, accent: str, num_col: str, visual=None) -> VGroup:
             c = ui_color(accent, C.BG)
-            rule = Line(ORIGIN, LEFT * 2.15, color=c, stroke_width=4.0, stroke_opacity=0.90)
-            v = shot_bignum(val, size=58, color=num_col)
-            # Column/section headers stay BOLD per typography rule (only descriptive body text is Regular)
+            rule = Line(ORIGIN, LEFT * 2.15, color=c, stroke_width=3.8, stroke_opacity=0.90)
+            v = shot_bignum(val, size=56, color=num_col)
             t = _ar_core(lbl, size=38.0, color=text_color(C.CREAM, C.BG), weight="BOLD")
             t.scale(30.0 / 38.0)
             t._effective_font_size = 30.0
             if t.width > 2.90:
-                fit = 2.90 / float(t.width)
-                t.scale(fit)
-                t._effective_font_size *= fit
-            return VGroup(rule, v, t).arrange(DOWN, buff=0.14)
+                fit_s = 2.90 / float(t.width)
+                t.scale(fit_s)
+                t._effective_font_size *= fit_s
+            parts = [visual, rule, v, t] if visual is not None else [rule, v, t]
+            return centered_stack(*parts, buff=0.14)
 
-        k_pa = _kpi_stat("457", "ورقي", CORAL, "#FFD6DE")
-        k_el = _kpi_stat("591", "إلكتروني", TEAL, C.TEAL_LIGHT)
+        k_pa = _kpi_stat("457", "ورقي", CORAL, "#FFD6DE", visual=paper_obj)
+        k_el = _kpi_stat("591", "إلكتروني", TEAL, C.TEAL_LIGHT, visual=elec_obj)
         k_tot = _kpi_stat("1,048", "الإجمالي", GOLD, C.GOLD_LIGHT)
         plus_op = shot_bignum("+", size=44, color=C.CREAM)
         eq_op = shot_bignum("=", size=44, color=C.GOLD_LIGHT)
 
-        kpi_row = rtl_row(k_pa, plus_op, k_el, eq_op, k_tot, buff=0.54, aligned_edge=UP)
-        plus_op.match_y(k_el[1])
-        eq_op.match_y(k_el[1])
+        kpi_row = rtl_row(k_pa, plus_op, k_el, eq_op, k_tot, buff=0.46, aligned_edge=DOWN)
+        plus_op.match_y(k_el[-2])
+        eq_op.match_y(k_el[-2])
 
         caveat_bar = _boxless_callout(
             "إعلان نيسان 2025 — مو عدد اليوم",
@@ -778,8 +804,25 @@ class S12Total1048(ShotScene):
             underline=False,
             secondary=True,
         )
-        body = VGroup(meter, kpi_row, caveat_bar).arrange(DOWN, buff=0.44)
-        grid.place_in_body(body, header_mob=hdr, gap=0.20)
+        body = centered_stack(kpi_row, meter, caveat_bar, buff=0.34)
+        grid.place_in_body(body, header_mob=hdr, gap=0.18)
+
+        def _s12_motion(scene):
+            attach_fg_float(scene, paper_obj, amp=0.03, freq=1.4, phase=0.0)
+            attach_fg_float(scene, elec_obj, amp=0.03, freq=1.4, phase=1.4)
+            attach_fg_pulse(scene, meter, base_opacity=0.90, amp=0.08, freq=2.0)
+            scene.play(
+                LaggedStart(
+                    Indicate(paper_obj, scale_factor=1.06, color=coral_c),
+                    Indicate(elec_obj, scale_factor=1.06, color=teal_c),
+                    Indicate(k_tot, scale_factor=1.06, color=gold_c),
+                    lag_ratio=0.28,
+                ),
+                Circumscribe(caveat_bar, color=coral_c, fade_out=False),
+                run_time=1.2,
+                rate_func=EASE.expressive,
+            )
+
         show(
             self,
             "S12",
@@ -792,22 +835,8 @@ class S12Total1048(ShotScene):
             ],
             place_head=False,
             head_cue="نيسان",
-            fg_motion=[
-                ("pulse", meter, {"base_opacity": 0.90, "amp": 0.08, "freq": 2.0}),
-            ],
+            fg_motion=_s12_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                LaggedStart(
-                    Indicate(paper_grp, scale_factor=1.04, color=coral_c),
-                    Indicate(elec_grp, scale_factor=1.04, color=teal_c),
-                    Indicate(k_tot, scale_factor=1.05, color=gold_c),
-                    lag_ratio=0.30,
-                ),
-                Circumscribe(caveat_bar, color=coral_c, fade_out=False),
-                run_time=1.2,
-                rate_func=EASE.expressive,
-            )
 
 
 # ------------------------------------------------------------------ S13
@@ -843,7 +872,7 @@ class S13SameName(ShotScene):
 
         # RIGHT (Primary / Beginning in RTL): Boxless editorial text blocks for both apps
         notes_2026 = _editorial_context(
-            "عراق باس 2026",
+            "IraqPass 2026",
             [("تطبيق موحد", TEAL), ("بلا موعد", CORAL)],
             accent=TEAL,
             width=4.85,
@@ -912,6 +941,13 @@ class S13SameName(ShotScene):
             p_r = attach_fg_flow_packets(scene, beam_r, color=TEAL, count=2, radius=0.055, speed=0.65)
             p_l = attach_fg_flow_packets(scene, beam_l, color=GOLD, count=2, radius=0.055, speed=0.65)
             scene.add(p_r, p_l)
+            scene.play(
+                ShowPassingFlash(beam_r.copy().set_color(col_c), time_width=0.5),
+                ShowPassingFlash(beam_l.copy().set_color(col_c), time_width=0.5),
+                Indicate(hub, scale_factor=1.22, color=col_c),
+                run_time=1.1,
+                rate_func=EASE.expressive,
+            )
             return [p_r, p_l]
 
         show(
@@ -929,14 +965,6 @@ class S13SameName(ShotScene):
             head_cue="الاسم",
             fg_motion=_s13_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                ShowPassingFlash(beam_r.copy().set_color(col_c), time_width=0.5),
-                ShowPassingFlash(beam_l.copy().set_color(col_c), time_width=0.5),
-                Indicate(hub, scale_factor=1.22, color=col_c),
-                run_time=1.1,
-                rate_func=EASE.expressive,
-            )
 
 
 # ------------------------------------------------------------------ S14
@@ -946,7 +974,7 @@ def _build_merge_vs_silo_diagram() -> Group:
     """Boxless RTL architectural comparison: Unified Gateway (RIGHT) vs Duplicated Silos (LEFT).
 
     Pairs a crisply proportioned official Ur Portal logo («بوابة أور») with a boxless, uncircled
-    vector question-mark emblem + name («عراق باس», which has no official logo), symmetric
+    vector question-mark emblem + name («IraqPass», which has no official logo), symmetric
     converging TEAL arrows on the right, parallel separated CORAL dashed silos on the left, and
     a top-aligned crisp vertical divider line.
     """
@@ -963,7 +991,7 @@ def _build_merge_vs_silo_diagram() -> Group:
         t_col = text_color(C.CREAM, C.BG)
         base_pt = 38.0
         target_pt = max(20.0, float(size))
-        mob = _ar_core(str(text).strip(), size=base_pt, color=t_col, weight=BOLD)
+        mob = _ar_core(str(text).strip(), size=base_pt, color=t_col, weight=BOLD, allow_latin=str(text).strip().isascii())
         scale_ratio = target_pt / base_pt
         if scale_ratio < 1.0:
             mob.scale(scale_ratio)
@@ -992,7 +1020,7 @@ def _build_merge_vs_silo_diagram() -> Group:
         q_fg.flip(UP)
         q_fg.set_stroke(color="#060312", width=1.6, background=True)
         q_fg.lint_ignore = True
-        ip_cap = _entity_title("عراق باس", max_width=1.75, size=27)
+        ip_cap = _entity_title("IraqPass", max_width=1.75, size=27)
         ip_bar = Line(LEFT * 0.64, RIGHT * 0.64, color=accent_col, stroke_width=2.6, stroke_opacity=0.85)
         grp = Group(q_fg, ip_cap, ip_bar).arrange(DOWN, buff=0.14)
         grp.emblem = q_fg
@@ -1147,6 +1175,27 @@ class S14UnifyOrRepeat(ShotScene):
         )
         diagram = _build_merge_vs_silo_diagram()
         grid.place_in_body(diagram, header_mob=hdr, gap=0.24)
+        def _s14_motion(scene):
+            attach_fg_float(scene, diagram.right_qmark, amp=0.035, freq=1.5)
+            attach_fg_float(scene, diagram.left_qmark, amp=0.03, freq=1.5, phase=1.2)
+            p0 = attach_fg_flow_packets(scene, diagram.merge_arrows[0], color=TEAL, count=2, radius=0.05, speed=0.65)
+            p1 = attach_fg_flow_packets(scene, diagram.merge_arrows[1], color=TEAL, count=2, radius=0.05, speed=0.65)
+            attach_fg_pulse(scene, diagram.x_ic, base_opacity=0.85, amp=0.15, freq=2.2, scale_amp=0.06)
+            scene.add(p0, p1)
+            scene.play(
+                ShowPassingFlash(diagram.merge_arrows.copy().set_color(ui_color(TEAL, C.BG)), time_width=0.5),
+                Indicate(diagram.n_hub, scale_factor=1.08, color=ui_color(TEAL, C.BG)),
+                run_time=1.0,
+                rate_func=EASE.expressive,
+            )
+            scene.play(
+                Indicate(diagram.x_ic, scale_factor=1.25, color=ui_color(CORAL, C.BG)),
+                ShowPassingFlash(diagram.silo_lines.copy().set_color(ui_color(CORAL, C.BG)), time_width=0.45),
+                run_time=0.85,
+                rate_func=EASE.standard,
+            )
+            return [p0, p1]
+
         show(
             self,
             "S14",
@@ -1160,27 +1209,8 @@ class S14UnifyOrRepeat(ShotScene):
             ],
             place_head=False,
             head_cue="فالاختبار",
-            fg_motion=[
-                ("float", diagram.right_qmark, {"amp": 0.035, "freq": 1.5}),
-                ("float", diagram.left_qmark, {"amp": 0.03, "freq": 1.5, "phase": 1.2}),
-                ("flow", diagram.merge_arrows[0], {"color": TEAL, "count": 2, "radius": 0.05, "speed": 0.65}),
-                ("flow", diagram.merge_arrows[1], {"color": TEAL, "count": 2, "radius": 0.05, "speed": 0.65}),
-                ("pulse", diagram.x_ic, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2, "scale_amp": 0.06}),
-            ],
+            fg_motion=_s14_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                ShowPassingFlash(diagram.merge_arrows.copy().set_color(ui_color(TEAL, C.BG)), time_width=0.5),
-                Indicate(diagram.n_hub, scale_factor=1.08, color=ui_color(TEAL, C.BG)),
-                run_time=1.0,
-                rate_func=EASE.expressive,
-            )
-            self.play(
-                Indicate(diagram.x_ic, scale_factor=1.25, color=ui_color(CORAL, C.BG)),
-                ShowPassingFlash(diagram.silo_lines.copy().set_color(ui_color(CORAL, C.BG)), time_width=0.45),
-                run_time=0.85,
-                rate_func=EASE.standard,
-            )
         _play_rehook_beat(
             self,
             "rehook.ch02_zero_cash",
@@ -1373,6 +1403,22 @@ class S15ZeroCash(ShotScene):
         # Balanced 3-part RTL staging: [POS (RIGHT) | Center Text | Card + 0% Meter (LEFT)]
         stage = rtl_row(pos_vis.terminal, context, pos_vis.card_unit, buff=0.52)
         grid.place_in_body(stage, header_mob=hdr, gap=0.20)
+        def _s15_motion(scene):
+            attach_fg_float(scene, pos_vis.card, amp=0.04, freq=1.6)
+            attach_fg_pulse(scene, pos_vis.waves, base_opacity=0.78, amp=0.20, freq=2.2)
+            scene.play(
+                pos_vis.card.animate.shift(RIGHT * 0.16),
+                LaggedStartMap(Indicate, pos_vis.waves, scale_factor=1.22, color=ui_color(GOLD, C.BG), lag_ratio=0.18),
+                run_time=0.95,
+                rate_func=EASE.expressive,
+            )
+            scene.play(
+                pos_vis.card.animate.shift(LEFT * 0.16),
+                Indicate(pos_vis.m_fill, scale_factor=1.18, color=ui_color(TEAL, C.BG)),
+                run_time=0.75,
+                rate_func=EASE.standard,
+            )
+
         show(
             self,
             "S15",
@@ -1386,24 +1432,8 @@ class S15ZeroCash(ShotScene):
             ],
             place_head=False,
             head_cue="الهدف",
-            fg_motion=[
-                ("float", pos_vis.card, {"amp": 0.04, "freq": 1.6}),
-                ("pulse", pos_vis.waves, {"base_opacity": 0.78, "amp": 0.20, "freq": 2.2}),
-            ],
+            fg_motion=_s15_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                pos_vis.card.animate.shift(RIGHT * 0.16),
-                LaggedStartMap(Indicate, pos_vis.waves, scale_factor=1.22, color=ui_color(GOLD, C.BG), lag_ratio=0.18),
-                run_time=0.95,
-                rate_func=EASE.expressive,
-            )
-            self.play(
-                pos_vis.card.animate.shift(LEFT * 0.16),
-                Indicate(pos_vis.m_fill, scale_factor=1.18, color=ui_color(TEAL, C.BG)),
-                run_time=0.75,
-                rate_func=EASE.standard,
-            )
 
 
 # ------------------------------------------------------------------ S16
@@ -1499,6 +1529,17 @@ class S16DigitalDinar(ShotScene):
         composition = rtl_row(portrait, left_col, buff=0.52)
         grid.place_in_body(composition, header_mob=None, strict=True)
 
+        def _s16_motion(scene):
+            pkts = attach_fg_flow_packets(scene, ledger_arrow, color=GOLD, count=2, radius=0.05, speed=0.65)
+            scene.add(pkts)
+            scene.play(
+                Indicate(cbi_node, scale_factor=1.06, color=gold_c),
+                ShowPassingFlash(ledger_arrow.copy().set_color(teal_c), time_width=0.5),
+                run_time=1.0,
+                rate_func=EASE.expressive,
+            )
+            return pkts
+
         show(
             self,
             "S16",
@@ -1512,17 +1553,8 @@ class S16DigitalDinar(ShotScene):
             ],
             place_head=False,
             head_cue="تقني",
-            fg_motion=[
-                ("flow", ledger_arrow, {"color": GOLD, "count": 2, "radius": 0.05, "speed": 0.65}),
-            ],
+            fg_motion=_s16_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                Indicate(cbi_node, scale_factor=1.06, color=gold_c),
-                ShowPassingFlash(ledger_arrow.copy().set_color(teal_c), time_width=0.5),
-                run_time=1.0,
-                rate_func=EASE.expressive,
-            )
 
 
 # ------------------------------------------------------------------ S17
@@ -1591,6 +1623,15 @@ class S17Cash94(ShotScene):
         )
         left_col = rtl_stack(bars, cash_icons, caveat, buff=0.30, aligned_edge=RIGHT)
         grid.split(gauge, left_col, buff=0.42, header_mob=hdr, gap=0.18, equalize_heights=False, enforce_hierarchy=False)
+        def _s17_motion(scene):
+            attach_fg_float(scene, gauge, amp=0.03, freq=1.4)
+            attach_fg_pulse(scene, cash_icons, base_opacity=0.88, amp=0.10, freq=2.0)
+            scene.play(
+                LaggedStartMap(Indicate, cash_icons[:-1], scale_factor=1.18, color=ui_color(CORAL, C.BG), lag_ratio=0.07),
+                run_time=1.1,
+                rate_func=EASE.expressive,
+            )
+
         show(
             self,
             "S17",
@@ -1606,17 +1647,8 @@ class S17Cash94(ShotScene):
             ],
             place_head=False,
             head_cue="أيلول",
-            fg_motion=[
-                ("float", gauge, {"amp": 0.03, "freq": 1.4}),
-                ("pulse", cash_icons, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0}),
-            ],
+            fg_motion=_s17_motion,
         )
-        if getattr(self, "animate_mode", False):
-            self.play(
-                LaggedStartMap(Indicate, cash_icons[:-1], scale_factor=1.18, color=ui_color(CORAL, C.BG), lag_ratio=0.07),
-                run_time=1.1,
-                rate_func=EASE.expressive,
-            )
 
 
 __all__ = [

@@ -44,6 +44,7 @@ from episode_facts import (
 )
 from manim import (
     BOLD,
+    DL,
     DOWN,
     LEFT,
     NORMAL,
@@ -97,7 +98,7 @@ from components import ShotScene
 from components.arabic import _ar_single_line, pop_in
 from components.badges import build_inline_metric_unit, divider
 from components.charts import animate_speedometer_gauge, speedometer_gauge
-from components.layout import rel_offset as _rel_offset, reveal_text
+from components.layout import rel_offset, rel_offset as _rel_offset, reveal_text
 from components.shot_helpers import (
     attach_fg_float,
     attach_fg_flow_packets,
@@ -105,7 +106,7 @@ from components.shot_helpers import (
     cine,
     kb_wait,
 )
-from components.tokens import C, SAFE_CONTENT_WIDTH, text_color as _text_color, ui_color as _ui_color
+from components.tokens import C, safe_open_image, SAFE_CONTENT_WIDTH, text_color as _text_color, ui_color as _ui_color
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, ensure_logo, store_shot
 
 _plate = partial(chapter_plate, engine=None)
@@ -131,7 +132,7 @@ def _portrait_ar_line(
         raw,
         float(size),
         fg,
-        allow_latin=False,
+        allow_latin=raw.isascii(),
         keep_diacritics=False,
         kw={"weight": weight},
     )
@@ -190,7 +191,7 @@ def _ministry_emblem(height: float = 4.45) -> ImageMobject:
     if not _MODEG_EMBLEM_PATH.is_file():
         raise FileNotFoundError(f"Official ministry emblem not found: {_MODEG_EMBLEM_PATH}")
 
-    src = Image.open(_MODEG_EMBLEM_PATH).convert("RGB")
+    src = safe_open_image(_MODEG_EMBLEM_PATH).convert("RGB")
     arr = np.asarray(src)
     # Locate the exact bounding box of the non-white emblem artwork
     mask = np.any(arr < 245, axis=2)
@@ -266,65 +267,158 @@ def _digital_progress_bar(width: float = 6.90):
 
 def _decree_vs_law_diagram():
     """Concrete animated visual diagram for S02NoLaw:
-    stacked ministerial decree folios with stamping official seal (top),
-    tilting executive-heavy balance beam (middle), and dashed hollow missing-law
-    statutory gap with warning cross (bottom)."""
-    sheets = VGroup()
-    for idx in range(4):
-        shade = GOLD if idx == 0 else C.BORDER
-        sheet = RoundedRectangle(
-            width=2.12,
-            height=0.30,
-            corner_radius=0.05,
-            fill_color=C.SURFACE_ELEVATED if idx == 0 else C.SURFACE,
-            fill_opacity=0.95 - idx * 0.08,
-            stroke_color=shade,
-            stroke_width=2.4 if idx == 0 else 1.7,
-        )
-        stroke_line = Line(
-            LEFT * 0.62,
-            RIGHT * 0.52,
-            color=GOLD if idx == 0 else C.TEXT_SOFT,
-            stroke_width=2.0,
-            stroke_opacity=0.85,
-        )
-        sheets.add(VGroup(sheet, stroke_line))
-    sheets.arrange(DOWN, buff=0.055)
+    layered ministerial decree folio with embossed wax seal & ribbon tails (top),
+    tilting executive-heavy balance beam on brass fulcrum (middle), and dashed hollow
+    missing statute-book silhouette with warning cross (bottom)."""
+    # Top: Realistic ministerial decree dossier with stacked paper edges + embossed seal
+    folio_shadow = rel_offset(
+        RoundedRectangle(
+            width=2.16,
+            height=1.12,
+            corner_radius=0.07,
+            fill_color="#05030B",
+            fill_opacity=0.65,
+            stroke_width=0,
+        ),
+        RIGHT * 0.08 + DOWN * 0.08,
+    )
+    page_edge_2 = rel_offset(
+        RoundedRectangle(
+            width=2.10,
+            height=1.06,
+            corner_radius=0.06,
+            fill_color="#231942",
+            fill_opacity=0.92,
+            stroke_color=C.BORDER,
+            stroke_width=1.4,
+        ),
+        RIGHT * 0.05 + DOWN * 0.05,
+    )
+    page_edge_1 = rel_offset(
+        RoundedRectangle(
+            width=2.10,
+            height=1.06,
+            corner_radius=0.06,
+            fill_color="#2A1F4D",
+            fill_opacity=0.95,
+            stroke_color=C.BORDER,
+            stroke_width=1.5,
+        ),
+        RIGHT * 0.025 + DOWN * 0.025,
+    )
+    cover = RoundedRectangle(
+        width=2.12,
+        height=1.08,
+        corner_radius=0.07,
+        fill_color=C.SURFACE_ELEVATED,
+        fill_opacity=0.98,
+        stroke_color=GOLD,
+        stroke_width=2.4,
+    )
+    spine = rel_offset(
+        RoundedRectangle(
+            width=0.18,
+            height=1.06,
+            corner_radius=0.03,
+            fill_color=GOLD,
+            fill_opacity=0.88,
+            stroke_width=0,
+        ).align_to(cover, RIGHT),
+        LEFT * 0.02,
+    )
+    header_bar = RoundedRectangle(
+        width=1.24,
+        height=0.08,
+        corner_radius=0.03,
+        fill_color=GOLD,
+        fill_opacity=0.92,
+        stroke_width=0,
+    ).next_to(cover.get_center() + UP * 0.24 + LEFT * 0.14, ORIGIN, buff=0)
+    line_1 = Line(LEFT * 0.68, RIGHT * 0.34, color=C.CREAM, stroke_width=2.0, stroke_opacity=0.82).next_to(
+        cover.get_center() + UP * 0.02 + LEFT * 0.14,
+        ORIGIN,
+        buff=0,
+    )
+    line_2 = Line(LEFT * 0.56, RIGHT * 0.34, color=C.TEXT_SOFT, stroke_width=1.8, stroke_opacity=0.68).next_to(
+        cover.get_center() + DOWN * 0.18 + LEFT * 0.14,
+        ORIGIN,
+        buff=0,
+    )
+    sheets = VGroup(
+        VGroup(folio_shadow, page_edge_2),
+        VGroup(page_edge_1),
+        VGroup(cover, spine, header_bar, line_1, line_2),
+    )
 
+    # Embossed official wax seal with twin ribbon tails
+    ribbon_l = Polygon(
+        [-0.12, -0.14, 0.0],
+        [-0.20, -0.46, 0.0],
+        [-0.08, -0.38, 0.0],
+        [-0.02, -0.46, 0.0],
+        [-0.02, -0.14, 0.0],
+        fill_color=CORAL,
+        fill_opacity=0.86,
+        stroke_width=0,
+    )
+    ribbon_r = Polygon(
+        [0.02, -0.14, 0.0],
+        [0.02, -0.46, 0.0],
+        [0.08, -0.38, 0.0],
+        [0.20, -0.46, 0.0],
+        [0.12, -0.14, 0.0],
+        fill_color=GOLD,
+        fill_opacity=0.86,
+        stroke_width=0,
+    )
     seal_outer = RegularPolygon(
-        n=8,
-        radius=0.25,
+        n=12,
+        radius=0.26,
         color=GOLD,
         fill_color=C.SURFACE_ELEVATED,
         fill_opacity=0.98,
-        stroke_width=2.8,
+        stroke_width=2.6,
     )
-    seal_inner = Circle(radius=0.125, color=GOLD, fill_color=GOLD, fill_opacity=0.30, stroke_width=1.9)
-    seal_dot = Dot(radius=0.04, color=GOLD)
-    seal = VGroup(seal_outer, seal_inner, seal_dot).next_to(sheets[0], LEFT, buff=-0.16)
+    seal_inner = Circle(radius=0.14, color=GOLD, fill_color=GOLD, fill_opacity=0.32, stroke_width=1.8)
+    seal_dot = Dot(radius=0.045, color=C.GOLD_LIGHT)
+    seal = VGroup(ribbon_l, ribbon_r, seal_outer, seal_inner, seal_dot).next_to(
+        cover.get_corner(DL) + RIGHT * 0.24 + UP * 0.16,
+        ORIGIN,
+        buff=0,
+    )
     seal.lint_ignore = True
     decree_stack = VGroup(sheets, seal)
 
     # Tilting scale bar showing executive decree weight vs empty statutory side
-    pivot = Polygon(
-        [0.0, 0.18, 0.0],
-        [-0.18, -0.12, 0.0],
-        [0.18, -0.12, 0.0],
-        color=GOLD,
+    pivot_base = RoundedRectangle(
+        width=0.58,
+        height=0.08,
+        corner_radius=0.03,
         fill_color=GOLD,
         fill_opacity=0.85,
+        stroke_width=0,
+    )
+    pivot_tri = Polygon(
+        [0.0, 0.22, 0.0],
+        [-0.18, -0.08, 0.0],
+        [0.18, -0.08, 0.0],
+        color=GOLD,
+        fill_color=GOLD,
+        fill_opacity=0.90,
         stroke_width=1.4,
     )
-    beam = Line(LEFT * 1.06, RIGHT * 1.06, color=GOLD, stroke_width=3.6)
-    right_pan = Dot(point=beam.get_right(), radius=0.08, color=GOLD)
-    left_pan = Dot(point=beam.get_left(), radius=0.08, color=CORAL)
+    pivot_base.next_to(pivot_tri, DOWN, buff=0.0)
+    pivot = VGroup(pivot_tri, pivot_base)
+    beam = Line(LEFT * 1.08, RIGHT * 1.08, color=GOLD, stroke_width=3.8)
+    right_pan = Dot(point=beam.get_right(), radius=0.085, color=GOLD)
+    left_pan = Dot(point=beam.get_left(), radius=0.085, color=CORAL)
     scale_arm = VGroup(beam, right_pan, left_pan)
-    scale_arm.next_to(pivot, UP, buff=0.02)
+    scale_arm.next_to(pivot_tri, UP, buff=0.02)
     scale_grp = VGroup(scale_arm, pivot)
 
-    # Dashed hollow statutory law slot (~1.62:1 golden-ratio plaque) with clean uncircled 45-degree X
-    connector = DashedLine(UP * 0.20, DOWN * 0.20, color=CORAL, stroke_width=2.4, dash_length=0.08)
-    law_slot = DashedVMobject(
+    # Dashed hollow statutory law-book outline with spine rib & clean uncircled 45-degree X
+    connector = DashedLine(UP * 0.18, DOWN * 0.18, color=CORAL, stroke_width=2.4, dash_length=0.08)
+    book_outline = DashedVMobject(
         RoundedRectangle(
             width=1.96,
             height=1.18,
@@ -336,9 +430,18 @@ def _decree_vs_law_diagram():
         num_dashes=24,
         dashed_ratio=0.58,
     )
+    book_spine = DashedLine(
+        book_outline.get_top() + RIGHT * 0.66 + DOWN * 0.08,
+        book_outline.get_bottom() + RIGHT * 0.66 + UP * 0.08,
+        color=CORAL,
+        stroke_width=2.0,
+        stroke_opacity=0.68,
+        dash_length=0.10,
+    )
+    law_slot = VGroup(book_outline, book_spine)
     slash_a = Line([-0.26, 0.26, 0.0], [0.26, -0.26, 0.0], color=CORAL, stroke_width=4.6)
     slash_b = Line([-0.26, -0.26, 0.0], [0.26, 0.26, 0.0], color=CORAL, stroke_width=4.6)
-    warning_x = VGroup(slash_a, slash_b)
+    warning_x = VGroup(slash_a, slash_b).next_to(book_outline.get_center() + LEFT * 0.14, ORIGIN, buff=0)
     missing_law = VGroup(law_slot, warning_x)
 
     diagram = VGroup(decree_stack, scale_grp, connector, missing_law).arrange(DOWN, buff=0.16)
@@ -1287,7 +1390,7 @@ class S04SecondAfterOil(ShotScene):
 
 class S05Gtmi(ShotScene):
     """World Bank GTMI 2025 benchmark via full-frame live animated speedometer gauges:
-    commanding Iraq hero gauge (46.4, zero text beneath it) anchored at the far right 10%
+    commanding Iraq hero gauge (46.42, zero text beneath it) anchored at the far right 10%
     safe margin, paired with canonical Saudi Arabia (99.64) and Jordan (91.40) gauges
     anchored at the far left 10% safe margin with exact equal vertical distribution."""
 
@@ -1315,7 +1418,7 @@ class S05Gtmi(ShotScene):
             GTMI_IRAQ_SCORE,
             label=None,
             max_value=100.0,
-            value_text=f"{GTMI_IRAQ_SCORE:.1f}",
+            value_text=f"{GTMI_IRAQ_SCORE:.2f}",
             is_percent=False,
             size="hero",
             radius=2.22,
@@ -1786,14 +1889,27 @@ class S08FourGoals(ShotScene):
 
     @staticmethod
     def _visual_iraq_pass_id() -> VGroup:
-        """Column 1 (عراق باس): ISO 1.586:1 dark obsidian-teal biometric digital-ID credential
-        with gold EMV chip, architectural biometric portrait frame, luminous data lines, and
-        optical MRZ barcode strip."""
+        """Column 1 (IraqPass): ISO 1.586:1 dark obsidian-teal biometric digital-ID credential
+        with 3D drop-shadow rim, gold EMV chip, architectural biometric portrait frame, luminous
+        data lines, and optical MRZ barcode strip."""
         teal_c = _ui_color(TEAL, C.BG)
         teal_hi = C.TEAL_LIGHT
         gold_c = _ui_color(GOLD, C.BG)
 
-        # Exact ISO/IEC 7810 ID-1 proportion (2.16 x 1.36 -> 1.588:1)
+        # Exact ISO/IEC 7810 ID-1 proportion (2.16 x 1.36 -> 1.588:1) with subtle 3D depth rim
+        card_depth = rel_offset(
+            RoundedRectangle(
+                width=2.16,
+                height=1.36,
+                corner_radius=0.11,
+                fill_color="#071324",
+                fill_opacity=0.88,
+                stroke_color=teal_c,
+                stroke_width=1.0,
+                stroke_opacity=0.40,
+            ),
+            RIGHT * 0.06 + DOWN * 0.06,
+        )
         card = RoundedRectangle(
             width=2.16,
             height=1.36,
@@ -1882,7 +1998,7 @@ class S08FourGoals(ShotScene):
         mrz_bars.next_to(card.get_bottom(), UP, buff=0.11).match_x(card)
 
         glow_target = VGroup(top_bar, chip)
-        vis = VGroup(card, top_bar, mid_row, mrz_bars)
+        vis = VGroup(card_depth, card, top_bar, mid_row, mrz_bars)
         S08FourGoals._mark_decorative(vis)
         vis.glow_target = glow_target
         return vis
@@ -2201,7 +2317,7 @@ class S08FourGoals(ShotScene):
         )
         sub = _portrait_ar_line(
             subtitle,
-            size=24,
+            size=26,
             color=C.CREAM,
             max_width=col_width,
             bg=C.BG,
@@ -2226,7 +2342,7 @@ class S08FourGoals(ShotScene):
         # 4 equal RTL columns (1 → 2 → 3 → 4 from RIGHT to LEFT) within 80% safe width (11.38)
         col_w = 2.54
         specs = (
-            ("1", "عراق باس", "هوية موحّدة", TEAL, C.TEAL_LIGHT, self._visual_iraq_pass_id),
+            ("1", "IraqPass", "هوية موحّدة", TEAL, C.TEAL_LIGHT, self._visual_iraq_pass_id),
             ("2", "خارج النفط", "إيرادات بديلة", CORAL, "#FFC4D2", self._visual_non_oil_chart),
             ("3", "تقليل الكاش", "دفع إلكتروني", GOLD, C.GOLD_LIGHT, self._visual_contactless_card),
             ("4", "سحابة وطنية", "توطين البيانات", SKY, "#B8E6FF", self._visual_sovereign_cloud),
