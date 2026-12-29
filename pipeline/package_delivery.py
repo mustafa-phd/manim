@@ -233,52 +233,85 @@ def strip_c2pa_metadata(
         _atomic_write_bytes(dst, bytes(out))
         return stripped
 
-    if ext in {".mp4", ".mov", ".m4v", ".m4a", ".avif"}:
-        raw = src.read_bytes()
-        n = len(raw)
-        out = bytearray()
-        pos = 0
-        stripped = False
-        while pos + 8 <= n:
-            size, box_type = struct.unpack(">I4s", raw[pos:pos + 8])
-            data_start = pos + 8
-            if size == 1 and pos + 16 <= n:
-                size = struct.unpack(">Q", raw[pos + 8:pos + 16])[0]
-                data_start = pos + 16
-            elif size == 0:
-                size = n - pos
-            if size < (data_start - pos) or pos + size > n:
-                out.extend(raw[pos:])
-                break
-            box_end = pos + size
-            is_c2pa_box = (
-                (box_type == b"uuid" and raw[data_start:data_start + 16] == C2PA_JUMBF_UUID)
-                or (box_type == b"jumb" and b"c2pa" in raw[data_start:min(box_end, data_start + 256)].lower())
+    if ext in {".mp4", ".mov", ".m4v", ".m4a"}:
+        ffmpeg_bin = shutil.which("ffmpeg")
+        if not ffmpeg_bin:
+            raise RuntimeError(
+                "ffmpeg not found on PATH: install FFmpeg to strip C2PA metadata from MP4/MOV deliverables"
             )
-            if is_c2pa_box:
-                stripped = True
-            else:
-                out.extend(raw[pos:box_end])
-            pos = box_end
-        _atomic_write_bytes(dst, bytes(out))
-        # If ffmpeg is available and this is a video/audio MP4/MOV, verify/remux cleanly if needed
-        if stripped and ext in {".mp4", ".mov", ".m4v", ".m4a"} and shutil.which("ffmpeg"):
-            with tempfile.TemporaryDirectory(prefix="c2pa_clean_", dir=str(dst.parent)) as tmp_dir:
-                tmp_remux = Path(tmp_dir) / f"remux{dst.suffix}"
-                proc = run_subprocess(
-                    [
-                        "ffmpeg", "-hide_banner", "-v", "error", "-y",
-                        "-i", _safe_ffprobe_path(dst),
-                        "-c", "copy", "-map_metadata", "-1",
-                        "-movflags", "+faststart",
-                        _safe_ffprobe_path(tmp_remux),
-                    ],
-                    check=False,
-                    timeout=timeout,
+        ffprobe_bin = ensure_ffprobe()
+        scan = inspect_c2pa_jumbf(src)
+        if not scan["has_c2pa"]:
+            if src.resolve() != dst.resolve():
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+            return False
+
+        safe_src = _safe_ffprobe_path(src)
+        probe_proc = run_subprocess(
+            [
+                ffprobe_bin,
+                "-v", "error",
+                "-show_entries", "stream=index:stream_tags=language",
+                "-of", "json",
+                "-i", safe_src,
+            ],
+            check=True,
+            on_error="raise",
+            timeout=timeout,
+        )
+        probe_payload = json.loads(probe_proc.stdout or "{}")
+        lang_args: list[str] = []
+        for stream in probe_payload.get("streams") or []:
+            if not isinstance(stream, dict):
+                continue
+            idx = stream.get("index")
+            tags = stream.get("tags") if isinstance(stream.get("tags"), dict) else {}
+            lang = str(tags.get("language") or "").strip()
+            if isinstance(idx, int) and lang:
+                lang_args.extend([f"-metadata:s:{idx}", f"language={lang}"])
+
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="c2pa_clean_", dir=str(dst.parent)) as tmp_dir:
+            tmp_remux = Path(tmp_dir) / f"remux{dst.suffix}"
+            safe_tmp = _safe_ffprobe_path(tmp_remux)
+            run_subprocess(
+                [
+                    ffmpeg_bin, "-hide_banner", "-v", "error", "-y",
+                    "-i", safe_src,
+                    "-map", "0",
+                    "-c", "copy",
+                    "-map_metadata", "-1",
+                    *lang_args,
+                    "-use_editlist", "0",
+                    "-movflags", "+faststart+negative_cts_offsets",
+                    safe_tmp,
+                ],
+                check=True,
+                on_error="raise",
+                timeout=timeout,
+            )
+            if not tmp_remux.is_file() or tmp_remux.stat().st_size == 0:
+                raise RuntimeError(f"FFmpeg C2PA remux produced no output for {src.name}")
+
+            post_scan = inspect_c2pa_jumbf(tmp_remux)
+            if post_scan["has_c2pa"]:
+                raise RuntimeError(
+                    f"C2PA JUMBF markers persisted after FFmpeg remux of {src.name}: {post_scan['markers']}"
                 )
-                if proc.returncode == 0 and tmp_remux.is_file():
-                    os.replace(tmp_remux, dst)
-        return stripped
+
+            run_subprocess(
+                [
+                    ffmpeg_bin, "-hide_banner", "-v", "error", "-xerror",
+                    "-i", safe_tmp,
+                    "-f", "null", "-",
+                ],
+                check=True,
+                on_error="raise",
+                timeout=timeout,
+            )
+            os.replace(tmp_remux, dst)
+        return True
 
     shutil.copy2(src, dst)
     return False

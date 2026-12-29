@@ -334,24 +334,154 @@ def _decode_mdhd_language(fh: BinaryIO, data_start: int, box_end: int) -> str | 
     return "und"
 
 
+_ALLOWED_MOOV_ILST_KEYS: frozenset[bytes] = frozenset({b"\xa9too"})
+_STRUCTURAL_META_BOXES: frozenset[bytes] = frozenset({b"hdlr", b"free", b"skip"})
+
+
+def _format_box_tag(raw_tag: bytes) -> str:
+    """Format a 4-byte ISO BMFF box/atom type for diagnostic reporting."""
+    return raw_tag.decode("latin-1", errors="replace")
+
+
+def _inspect_ilst_box(
+    fh: BinaryIO,
+    ilst_ds: int,
+    ilst_end: int,
+    *,
+    prefix: str,
+    allow_encoder_too: bool,
+) -> list[str]:
+    """Streamingly inspect an ISO BMFF ``ilst`` container for leaked metadata keys."""
+    leaked: list[str] = []
+    saw_child = False
+    for item_type, _ibs, _ids, _iend in iter_boxes(fh, ilst_ds, ilst_end):
+        saw_child = True
+        if allow_encoder_too and item_type in _ALLOWED_MOOV_ILST_KEYS:
+            continue
+        leaked.append(f"{prefix}/{_format_box_tag(item_type)}")
+    if not saw_child and ilst_end > ilst_ds:
+        leaked.append(prefix)
+    return leaked
+
+
+def _inspect_meta_box(
+    fh: BinaryIO,
+    meta_ds: int,
+    meta_end: int,
+    *,
+    prefix: str,
+    allow_encoder_too: bool,
+) -> list[str]:
+    """Streamingly inspect an ISO BMFF ``meta`` FullBox (skipping its 4-byte version/flags header)."""
+    meta_path = f"{prefix}/meta" if prefix else "meta"
+    payload_len = meta_end - meta_ds
+    if payload_len <= 0:
+        return []
+    if payload_len < 4:
+        return [meta_path]
+
+    child_start = meta_ds + 4
+    if child_start >= meta_end:
+        return []
+
+    leaked: list[str] = []
+    saw_child = False
+    for child_type, _cbs, c_ds, c_end in iter_boxes(fh, child_start, meta_end):
+        saw_child = True
+        if child_type in _STRUCTURAL_META_BOXES:
+            continue
+        if child_type == b"ilst":
+            leaked.extend(
+                _inspect_ilst_box(
+                    fh,
+                    c_ds,
+                    c_end,
+                    prefix=f"{meta_path}/ilst",
+                    allow_encoder_too=allow_encoder_too,
+                )
+            )
+        elif child_type == b"keys":
+            # QuickTime/ISO metadata key table; actual tag values live in sibling `ilst`,
+            # but flag if non-empty and top-level/strict inspection disallows metadata.
+            if not allow_encoder_too and c_end > c_ds:
+                leaked.append(f"{meta_path}/keys")
+        elif c_end > c_ds:
+            tag = _format_box_tag(child_type)
+            leaked.append(meta_path if child_type == b"\x00\x00\x00\x00" else f"{meta_path}/{tag}")
+    if not saw_child and meta_end > child_start:
+        leaked.append(meta_path)
+    return leaked
+
+
+def _inspect_moov_udta_box(fh: BinaryIO, udta_ds: int, udta_end: int) -> list[str]:
+    """Streamingly inspect ``moov/udta`` allowing empty containers and FFmpeg's default ``©too`` tag."""
+    if udta_end <= udta_ds:
+        return []
+    leaked: list[str] = []
+    saw_child = False
+    for child_type, _cbs, c_ds, c_end in iter_boxes(fh, udta_ds, udta_end):
+        saw_child = True
+        if child_type in (b"free", b"skip"):
+            continue
+        if child_type == b"meta":
+            leaked.extend(
+                _inspect_meta_box(
+                    fh,
+                    c_ds,
+                    c_end,
+                    prefix="moov/udta",
+                    allow_encoder_too=True,
+                )
+            )
+        else:
+            tag = _format_box_tag(child_type)
+            leaked.append("moov/udta" if child_type == b"\x00\x00\x00\x00" else f"moov/udta/{tag}")
+    if not saw_child and udta_end > udta_ds:
+        leaked.append("moov/udta")
+    return leaked
+
+
 def _inspect_moov_metadata_and_languages(
     fh: BinaryIO,
     moov_data_start: int,
     moov_end: int,
 ) -> tuple[dict[str, str], list[str]]:
     """Streamingly extract ``mdhd`` ISO 639-2/T languages per handler (``vide``/``soun``)
-    and detect leaked container metadata atoms (``udta``/``meta``) inside ``moov``."""
+    and detect leaked container metadata tags inside ``moov`` in O(1) memory."""
     track_languages: dict[str, str] = {}
     metadata_atoms: list[str] = []
     for box_type, _bs, child_ds, child_end in iter_boxes(fh, moov_data_start, moov_end):
-        if box_type in (b"udta", b"meta"):
-            metadata_atoms.append(f"moov/{box_type.decode('ascii')}")
+        if box_type == b"udta":
+            metadata_atoms.extend(_inspect_moov_udta_box(fh, child_ds, child_end))
+            continue
+        if box_type == b"meta":
+            metadata_atoms.extend(
+                _inspect_meta_box(
+                    fh,
+                    child_ds,
+                    child_end,
+                    prefix="moov",
+                    allow_encoder_too=True,
+                )
+            )
             continue
         if box_type != b"trak":
             continue
         for t_type, _tbs, t_ds, t_end in iter_boxes(fh, child_ds, child_end):
-            if t_type in (b"udta", b"meta"):
-                metadata_atoms.append(f"moov/trak/{t_type.decode('ascii')}")
+            if t_type == b"udta":
+                if t_end > t_ds:
+                    metadata_atoms.append("moov/trak/udta")
+                continue
+            if t_type == b"meta":
+                if t_end > t_ds:
+                    trak_leaks = _inspect_meta_box(
+                        fh,
+                        t_ds,
+                        t_end,
+                        prefix="moov/trak",
+                        allow_encoder_too=False,
+                    )
+                    metadata_atoms.extend(trak_leaks or ["moov/trak/meta"])
                 continue
             if t_type != b"mdia":
                 continue
@@ -372,7 +502,7 @@ def _inspect_moov_metadata_and_languages(
 
 def inspect_mp4_stream(fh: BinaryIO) -> dict:
     """Inspect an open seekable binary stream for ``moov``/``mdat`` ordering, ``elst``,
-    ``colr``/``nclx``, per-track ``mdhd`` language tags, and leaked ``udta``/``meta`` atoms."""
+    ``colr``/``nclx``, per-track ``mdhd`` language tags, and leaked ``udta``/``meta``/``ilst`` metadata."""
     fh.seek(0, os.SEEK_END)
     file_size = fh.tell()
 
@@ -400,8 +530,19 @@ def inspect_mp4_stream(fh: BinaryIO) -> dict:
         elif box_type == b"mdat":
             if mdat_offset is None:
                 mdat_offset = box_start
-        elif box_type in (b"udta", b"meta"):
-            metadata_atoms.append(box_type.decode("ascii"))
+        elif box_type == b"udta":
+            if box_end > data_start:
+                metadata_atoms.append("udta")
+        elif box_type == b"meta":
+            if box_end > data_start:
+                top_leaks = _inspect_meta_box(
+                    fh,
+                    data_start,
+                    box_end,
+                    prefix="",
+                    allow_encoder_too=False,
+                )
+                metadata_atoms.extend(top_leaks or ["meta"])
 
     fast_start = moov_offset is not None and mdat_offset is not None and moov_offset < mdat_offset
     colr_bt709_limited = bool(
@@ -1827,9 +1968,13 @@ def opening_frame_uniform(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
 
 
 def mp4_facts(path):
-    """Inspect MP4/MOV container atoms via streaming seeks (O(1) memory, safe for multi-GB 4K60 files)."""
-    atoms = inspect_mp4(path)
-    return {"edit_list": atoms["edit_list"], "fast_start": atoms["fast_start"]}
+    """Inspect MP4/MOV container atoms via streaming seeks (O(1) memory, safe for multi-GB 8K60 files).
+
+    Returns the complete 12-key dictionary from ``inspect_mp4(path)`` so ``qc_core.main()``
+    enforces ``container_colr_bt709``, ``container_track_languages``, and
+    ``container_clean_metadata`` identically to ``verify_master_export``.
+    """
+    return inspect_mp4(path)
 
 
 def evaluate_timeline(tl):
