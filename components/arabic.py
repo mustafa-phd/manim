@@ -693,8 +693,9 @@ def ar_numeric_markup(
     effective_size = max(float(size), float(MIN_FONT_SIZE)) if enforce_min_size else float(size)
     raw = unicodedata.normalize("NFC", str(text))
     shown = normalize_numerals(raw) if normalize_digits else raw
-    weight = kw.pop("weight", BOLD)
-    mob = MarkupText(escape(shown), font=AR_FONT, weight=weight, font_size=effective_size, color=color, **kw)
+    kw_copy = dict(kw)
+    weight = kw_copy.pop("weight", BOLD)
+    mob = MarkupText(escape(shown), font=AR_FONT, weight=weight, font_size=effective_size, color=color, **kw_copy)
     mob.source_text = shown
     mob._base_font_size = effective_size
     mob._effective_font_size = effective_size

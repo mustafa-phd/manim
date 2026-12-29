@@ -2017,6 +2017,109 @@ def test_iraq_digital_govt_en_srt_vtt_caption_parity():
     assert srt_cue_count == vtt_cue_count == 403
 
 
+def test_wave31e_b_cadence_bufsize_editorial_drivers_and_chapter_sync(tmp_path: Path):
+    """Wave 31E-B: bufsize parity, engagement grammar, unified editorial policy, drivers extraction, and chapter sync."""
+    import json
+    import shutil
+
+    from pipeline import audio_master, build_video, localization_and_publish as loc
+    from plan import sources_tool
+
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+
+    # 1. Cadence bufsize matches audio_master.EXPORT_PROFILES and drift fails both validate_kit and verify_mla_packaging
+    cadence_src = ep_dir / "analytics_cadence.json"
+    cadence_data = json.loads(cadence_src.read_text(encoding="utf-8"))
+    expected_bufsize = audio_master.EXPORT_PROFILES["youtube-8k60"]["bufsize"]
+    assert (
+        cadence_data["publishing_cadence"]["long_form"]["export_profiles"]["youtube-8k60"]["bufsize"]
+        == expected_bufsize
+        == "600M"
+    )
+
+    drifted_cadence = json.loads(json.dumps(cadence_data))
+    drifted_cadence["publishing_cadence"]["long_form"]["export_profiles"]["youtube-8k60"]["bufsize"] = "300M"
+    drifted_path = tmp_path / "analytics_cadence_drifted.json"
+    drifted_path.write_text(json.dumps(drifted_cadence, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    kit_drift = loc.validate_kit(
+        cadence_path=drifted_path,
+        engagement_path=ep_dir / "engagement_kit.md",
+    )
+    assert kit_drift["passed"] is False
+    assert any("bufsize" in v for v in kit_drift["errors"]), kit_drift["errors"]
+
+    mla_drift = loc.verify_mla_packaging(
+        manifest_path=ep_dir / "localization_manifest.json",
+        cadence_path=drifted_path,
+    )
+    assert mla_drift["passed"] is False
+    assert any("bufsize" in v for v in mla_drift["errors"]), mla_drift["errors"]
+
+    # 2. Engagement kit Arabic grammar fix ('حلقة مستقلة مخصصة')
+    eng_txt = (ep_dir / "engagement_kit.md").read_text(encoding="utf-8")
+    assert "حلقة مستقلة مخصصة" in eng_txt
+    assert "حلقة مستقلة مخصص " not in eng_txt
+
+    # 3. Unified editorial policy via enforce_approved_arabic_terminology & _scan_forbidden_strings
+    clean_sample = "شركة كوميرس البريطانية وخدمات كوكل و Stripe و PayPal"
+    assert loc.enforce_approved_arabic_terminology(clean_sample) == clean_sample
+    assert loc._scan_forbidden_strings(clean_sample, "test") == []
+    bad_sample = "دفع عبر سترايب وباي بال مع سوبر كي ومنصة ووكوميرس وPayPal — Iraq's future is on the line"
+    with pytest.raises(ValueError):
+        loc.enforce_approved_arabic_terminology(bad_sample)
+    bad_hits = loc._scan_forbidden_strings(bad_sample, "test")
+    joined_bad = "\n".join(bad_hits)
+    assert "سترايب" in joined_bad or "brand transliteration" in joined_bad.lower()
+    assert "WooCommerce" in joined_bad
+    assert "وPayPal" in joined_bad or "joined" in joined_bad.lower()
+    assert "on the line" in joined_bad or "doom" in joined_bad.lower()
+
+    # 4. Headless _extract_chapter_word_cues resolves all 14 chapters (405 cues total) from consolidated drivers.py
+    drivers_path = ep_dir / "chapters" / "drivers.py"
+    total_extracted = 0
+    for ch_num in range(1, 15):
+        cues = build_video._extract_chapter_word_cues(drivers_path, ch_num=ch_num)
+        assert len(cues) > 0, f"CH{ch_num:02d}_WORD_CUES extracted empty"
+        total_extracted += len(cues)
+    assert total_extracted == 405
+
+    # 5. sync_chapters_to_files updates sources_config.json, metadata_seo.md, and all 3 fields in localization_manifest.json
+    tmp_ep = tmp_path / "iraq-digital-govt"
+    tmp_ep.mkdir()
+    for fname in ("sources_config.json", "metadata_seo.md", "localization_manifest.json"):
+        shutil.copy2(ep_dir / fname, tmp_ep / fname)
+    canonical_chapters = tuple(
+        (str(item[0]), str(item[1]))
+        for item in json.loads((ep_dir / "sources_config.json").read_text(encoding="utf-8"))["canonical_chapters"]
+    )
+    ch3_ts = canonical_chapters[2][0]
+    # Introduce a deliberate timestamp drift in metadata_seo.md and localization_manifest.json
+    meta_copy = (tmp_ep / "metadata_seo.md").read_text(encoding="utf-8").replace(f"`{ch3_ts}`", "`03:20`", 1)
+    (tmp_ep / "metadata_seo.md").write_text(meta_copy, encoding="utf-8")
+    man_copy = json.loads((tmp_ep / "localization_manifest.json").read_text(encoding="utf-8"))
+    man_copy["chapters_en"][2]["timestamp"] = "03:20"
+    man_copy["chapters_en_text"] = man_copy["chapters_en_text"].replace(f"{ch3_ts} ", "03:20 ", 1)
+    (tmp_ep / "localization_manifest.json").write_text(
+        json.dumps(man_copy, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+    sources_tool.sync_chapters_to_files(
+        tmp_ep / "metadata_seo.md",
+        manifest_path=tmp_ep / "localization_manifest.json",
+        chapters=canonical_chapters,
+        sources_config_path=tmp_ep / "sources_config.json",
+    )
+    synced_meta = (tmp_ep / "metadata_seo.md").read_text(encoding="utf-8")
+    assert f"`{ch3_ts}`" in synced_meta and "`03:20`" not in synced_meta
+    synced_man = json.loads((tmp_ep / "localization_manifest.json").read_text(encoding="utf-8"))
+    assert synced_man["chapters"][2]["timestamp"] == ch3_ts
+    assert synced_man["chapters_en"][2]["timestamp"] == ch3_ts
+    assert f"{ch3_ts} " in synced_man["chapters_en_text"]
+    assert "03:20 " not in synced_man["chapters_en_text"]
+
+
+
 
 
 
