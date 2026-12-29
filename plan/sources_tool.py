@@ -535,8 +535,31 @@ def classify_beat_and_tier(domain: str, raw_type: str = "") -> tuple[str, str]:
     return "iraqi-media", "tier_3_secondary_media"
 
 
-def parse_verification_log(log_path: pathlib.Path) -> tuple[dict[int, dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+def _verification_log_ref(
+    log_path: pathlib.Path | None = None,
+    *,
+    episode_slug: str | None = None,
+) -> str:
+    """Resolve repo-relative POSIX verification log path from log_path or episode_slug."""
+    if log_path is not None:
+        try:
+            return log_path.resolve().relative_to(REPO_ROOT.resolve()).as_posix()
+        except ValueError:
+            if episode_slug:
+                return f"videos/{episode_slug}/{log_path.name}"
+            return CANONICAL_VERIFICATION_LOG_REL
+    if episode_slug:
+        return f"videos/{episode_slug}/{DEFAULT_LOG.name}"
+    return CANONICAL_VERIFICATION_LOG_REL
+
+
+def parse_verification_log(
+    log_path: pathlib.Path,
+    *,
+    verification_log_rel: str | None = None,
+) -> tuple[dict[int, dict[str, Any]], dict[str, list[dict[str, Any]]]]:
     """Parse numbered items and build a domain -> list of citation dicts index."""
+    log_rel = verification_log_rel or _verification_log_ref(log_path)
     text = log_path.read_text(encoding="utf-8")
     item_pattern = re.compile(r"^(\d+)\.\s+\*\*(.*?)\*\*(.*?)(?=^\d+\.\s+\*\*|^## |\Z)", re.M | re.S)
     items: dict[int, dict[str, Any]] = {}
@@ -577,7 +600,7 @@ def parse_verification_log(log_path: pathlib.Path) -> tuple[dict[int, dict[str, 
                     "url": u,
                     "status": effective_status,
                     "video_slug": "digital-economy-ministry",
-                    "verification_ref": f"videos/iraq-digital-govt/verification-round36.md#item-{num}",
+                    "verification_ref": f"{log_rel}#item-{num}",
                     "verified_at": "2026-12-17",
                 }
             )
@@ -675,9 +698,15 @@ def parse_legacy_markdown(md_text: str) -> tuple[list[dict[str, Any]], dict[str,
     return records, stats
 
 
-def build_catalog(md_text: str, log_path: pathlib.Path) -> tuple[dict[str, Any], dict[str, int]]:
+def build_catalog(
+    md_text: str,
+    log_path: pathlib.Path,
+    *,
+    verification_log_rel: str | None = None,
+) -> tuple[dict[str, Any], dict[str, int]]:
+    log_rel = verification_log_rel or _verification_log_ref(log_path)
     raw_records, stats = parse_legacy_markdown(md_text)
-    log_items, domain_citations = parse_verification_log(log_path)
+    log_items, domain_citations = parse_verification_log(log_path, verification_log_rel=log_rel)
 
     merged: dict[str, dict[str, Any]] = {}
     aliases_by_target: dict[str, set[str]] = {"facebook.com": {"fb.com"}}
@@ -755,7 +784,7 @@ def build_catalog(md_text: str, log_path: pathlib.Path) -> tuple[dict[str, Any],
                     "url": "https://stripe.com/global",
                     "status": "verified",
                     "video_slug": "digital-economy-ministry",
-                    "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-64",
+                    "verification_ref": f"{log_rel}#item-64",
                     "verified_at": "2026-12-17",
                 }
             )
@@ -766,9 +795,9 @@ def build_catalog(md_text: str, log_path: pathlib.Path) -> tuple[dict[str, Any],
             if c.get("verification_ref"):
                 ver_refs.add(c["verification_ref"])
         for m_item in re.finditer(r"بند(?:ا|َي)?\s+(\d+)(?:\s+و(\d+))?", rec.get("raw_usage", "")):
-            ver_refs.add(f"videos/iraq-digital-govt/verification-round36.md#item-{m_item.group(1)}")
+            ver_refs.add(f"{log_rel}#item-{m_item.group(1)}")
             if m_item.group(2):
-                ver_refs.add(f"videos/iraq-digital-govt/verification-round36.md#item-{m_item.group(2)}")
+                ver_refs.add(f"{log_rel}#item-{m_item.group(2)}")
 
         # Determine status, primary_url, proof_summary_ar
         verified_cits = [c for c in cits if c["status"] == "verified"]

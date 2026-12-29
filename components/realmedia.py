@@ -49,15 +49,11 @@ from components.arabic import (
 )
 from components.icons import sanitize_svg_markup
 from components.plates import (
-    ChapterPlateEngine as ChapterPlateEngine,
-    DEFAULT_H as DEFAULT_H,
-    DEFAULT_W as DEFAULT_W,
     INDIGO_RGB as INDIGO,
     _is_valid_cached_file,
     _remote_photo_fetch_enabled,
     assemble_rgba as _assemble,
     atomic_save_image as _atomic_save,
-    atomic_save_image as atomic_save_image,
     cache_key as _cache_key,
     clear_fingerprint_cache as clear_asset_hash_cache,
     fingerprint_cache_info as asset_hash_cache_info,
