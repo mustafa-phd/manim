@@ -17,12 +17,14 @@ from functools import partial
 from episode_facts import (
     CABINET_DECISION_AR,
     CITED_DECISION_AR,
+    MERGED_ENTITIES_CAVEAT_AR,
     MINISTRY_STAFF_GROWTH_AR,
     MINISTRY_STAFF_GROWTH_TARGET,
     MINISTRY_STAFF_START_AR,
     MINISTRY_STAFF_START_TARGET,
     RESEARCH_AUTHORITY_STAFF_APPROX,
     RESEARCH_AUTHORITY_STAFF_AR,
+    RESEARCH_AUTHORITY_STAFF_CAVEAT_AR,
 )
 from manim import (
     DOWN,
@@ -35,7 +37,6 @@ from manim import (
     DashedLine,
     Dot,
     Flash,
-    Group,
     Indicate,
     Intersection,
     LaggedStart,
@@ -56,6 +57,7 @@ from chapters._helpers import (
     rtl_grid,
     rtl_row,
     rtl_stack,
+    smartphone_mockup,
     timeline_nodes_rtl,
 )
 from chapters._helpers import (
@@ -75,11 +77,9 @@ from components.layout import (
     attach_scan_line as _ch07_attach_scan_line,
     attach_spin as _ch07_attach_spin,
     bullet_line as _ch07_bullet_line,
-    direct_icon as _ch07_direct_icon,
     hairline as _ch07_hairline,
     layout_portrait_shot as _ch07_layout_portrait_shot,
     orbital_telemetry_ring as _ch07_orbital_telemetry_ring,
-    rel_offset as _ch07_offset,
     scaled_ar_label as _scaled_ar_label,
     scaled_bullet_line as _ch07_bullet_scaled,
     takeaway_strip as _ch07_takeaway_strip,
@@ -818,7 +818,7 @@ class S51SecondFormula(ShotScene):
 
 
 class S52Number950vs590(ShotScene):
-    """Dual Official Cabinet Decree Documents (950 vs 590) with animated digit-swap bridge."""
+    """Boxless-first Cabinet Decree Comparison (950 vs 590) with unpublished caveats and digit-swap bridge."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -837,7 +837,7 @@ class S52Number950vs590(ShotScene):
             title_size=48,
         )
 
-        def _decree_doc(num_txt: str, sub1: str, sub2: str, col: str) -> VGroup:
+        def _decree_doc(num_txt: str, sub1: str, sub2: str, col: str, sub2_col: str | None = None) -> VGroup:
             sheet = RoundedRectangle(
                 corner_radius=0.14,
                 width=5.00,
@@ -849,27 +849,33 @@ class S52Number950vs590(ShotScene):
             )
             header_band = _ch07_rounded_header(sheet, height=0.32, color=col, opacity=0.28)
             head_row = rtl_row(
-                ar_title("قرار", size=40, color=CREAM, max_width=1.6, alignment="RIGHT", max_lines=1, strict_single_line=True),
+                ar_title(
+                    "قرار",
+                    size=40,
+                    color=CREAM,
+                    max_width=1.55,
+                    alignment="RIGHT",
+                    max_lines=1,
+                    strict_single_line=True,
+                ),
                 bignum(num_txt, size=62, color=col),
                 buff=0.20,
             )
             b1 = _ch07_bullet_line(sub1, col, max_width=4.45, size=38)
-            b2 = _ch07_bullet_line(sub2, col, max_width=4.45, size=38)
+            b2 = _ch07_bullet_line(sub2, sub2_col or col, max_width=4.45, size=38)
             content = rtl_stack(head_row, _ch07_hairline(4.3, col, 0.45), b1, b2, buff=0.22, aligned_edge=RIGHT).next_to(
                 sheet.get_center() + DOWN * 0.12, ORIGIN, buff=0
             )
             return VGroup(sheet, header_band, content)
 
         doc_950 = _decree_doc(CITED_DECISION_AR, "قول الياسري", "غير منشور", CORAL)
-        doc_590 = _decree_doc(CABINET_DECISION_AR, "القرار المتداول", "سند الوزارة", TEAL)
+        doc_590 = _decree_doc(CABINET_DECISION_AR, "القرار المتداول", MERGED_ENTITIES_CAVEAT_AR, TEAL, GOLD)
 
-        # Clean uncircled digit-swap bridge in center (no circle wrapper)
         swap_txt = bignum("⇄", size=48, color=CREAM)
-
-        split = rtl_row(doc_950, swap_txt, doc_590, buff=0.22)
+        split = rtl_row(doc_950, swap_txt, doc_590, buff=0.28)
         clash = _ch07_takeaway_strip("خطأ استشهاد أم وثيقة أخرى لم تُنشر؟", GOLD, width=11.10)
-        body = rtl_stack(split, clash, buff=0.28, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.16)
+        body = rtl_stack(split, clash, buff=0.34, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
         _ch07_attach_pulse_glow(self, swap_txt, base_op=0.84, amp=0.14, freq=2.8)
         _ch07_attach_float(self, doc_950, amp=0.025, freq=1.4)
@@ -893,7 +899,7 @@ class S52Number950vs590(ShotScene):
                 (hdr, "right", "s52.question"),
                 (doc_950, "right", "s52.cited"),
                 (swap_txt, "pop", "s52.clash"),
-                (doc_590, "right", "s52.published"),
+                (doc_590, "right", "s52.circulated"),
                 (clash, "up", "s52.clash"),
             ],
             motion=go,
@@ -904,7 +910,7 @@ class S52Number950vs590(ShotScene):
 
 
 class S52bStaff300to600(ShotScene):
-    """Honest full-width RTL bars + Proportional Workforce Block Scale Strip (3 vs 6 vs 40 blocks)."""
+    """Honest full-width RTL bars + Category B staff caveat + Proportional Workforce Block Scale Strip."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -937,8 +943,8 @@ class S52bStaff300to600(ShotScene):
             ],
             max_value=float(RESEARCH_AUTHORITY_STAFF_APPROX),
             width=11.10,
-            bar_height=0.18,
-            row_buff=0.10,
+            bar_height=0.17,
+            row_buff=0.08,
             label_size=38,
         )
 
@@ -946,14 +952,23 @@ class S52bStaff300to600(ShotScene):
         blocks = VGroup()
         for i in range(40):
             col = SKY if i < 3 else (GOLD if i < 6 else TEAL)
-            b = RoundedRectangle(corner_radius=0.03, width=0.20, height=0.22, fill_color=col, fill_opacity=0.92, stroke_width=0)
+            b = RoundedRectangle(corner_radius=0.03, width=0.20, height=0.20, fill_color=col, fill_opacity=0.92, stroke_width=0)
             b.next_to([(19.5 - i) * 0.275, 0, 0], ORIGIN, buff=0)
             blocks.add(b)
         blocks.next_to([0, 0, 0], ORIGIN, buff=0)
 
+        staff_caveat = ar_title(
+            f"تقدير الهيئة: {RESEARCH_AUTHORITY_STAFF_CAVEAT_AR}",
+            size=38,
+            color="#FBE08B",
+            max_width=11.10,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+        )
         q_note = _ch07_takeaway_strip("مركز الوزارة أم مع المنقولين؟", CORAL, width=11.10)
-        body = rtl_stack(bars, blocks, q_note, buff=0.12, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.30)
+        body = rtl_stack(bars, staff_caveat, blocks, q_note, buff=0.10, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.20)
 
         _ch07_attach_float(self, blocks, amp=0.025, freq=1.8)
         for idx, blk in enumerate(blocks[:6]):
@@ -966,6 +981,7 @@ class S52bStaff300to600(ShotScene):
                     lag_ratio=0.10,
                     run_time=0.90,
                 ),
+                Indicate(staff_caveat, color=GOLD, scale_factor=1.03, run_time=0.85),
                 Indicate(q_note, color=CORAL, scale_factor=1.03, run_time=0.85),
             )
 
@@ -977,6 +993,7 @@ class S52bStaff300to600(ShotScene):
                 (bars.rows[0], "right", "s52b.start300"),
                 (bars.rows[1], "right", "s52b.to600"),
                 (bars.rows[2], "right", "s52b.staff4000"),
+                (staff_caveat, "right", "s52b.staff4000"),
                 (blocks, "grow", "s52b.staff4000"),
                 (q_note, "up", "s52b.question"),
             ],
@@ -1076,77 +1093,6 @@ class S53PostsBeforeBudget(ShotScene):
         )
 
 
-def _ch07_clean_phone(
-    *,
-    accent: str,
-    badge_text: str,
-    title_text: str,
-    sub_text: str = "",
-    icon_name: str,
-    width: float = 1.76,
-    height: float = 3.55,
-) -> Group:
-    """Realistic tall ~9:19.5 vector smartphone mockup with sleek bezel, dynamic island,
-    generous horizontal inner screen padding, and crisp single-line Arabic labels."""
-    bezel = RoundedRectangle(
-        corner_radius=0.28,
-        width=width,
-        height=height,
-        fill_color="#0D071E",
-        fill_opacity=0.98,
-        stroke_color=accent,
-        stroke_width=2.8,
-    )
-    screen = RoundedRectangle(
-        corner_radius=0.21,
-        width=width - 0.14,
-        height=height - 0.16,
-        fill_color=C.BG_DEEP,
-        fill_opacity=0.98,
-        stroke_color=C.BORDER,
-        stroke_width=1.2,
-    )
-    # Sleek Dynamic Island pill inset cleanly below top screen edge
-    island = RoundedRectangle(
-        corner_radius=0.055,
-        width=width * 0.34,
-        height=0.11,
-        fill_color="#080412",
-        fill_opacity=1.0,
-        stroke_color=C.BORDER,
-        stroke_width=0.9,
-    ).align_to(screen, UP)
-    _ch07_offset(island, DOWN * 0.11)
-
-    # Generous horizontal inner screen padding (0.24 on each side of phone -> 0.17 inside screen edge)
-    inner_max_w = max(0.90, width - 0.48)
-    ic = _ch07_direct_icon(icon_name, accent, height=0.46, bg=C.BG_DEEP)
-    metric = bignum(badge_text, size=34, color=accent, bg=C.BG_DEEP)
-    if float(metric.width) > inner_max_w:
-        metric.scale_to_fit_width(inner_max_w)
-    ttl = _ch07_ar_scaled(title_text, size=22, color=CREAM, max_width=inner_max_w, alignment="CENTER")
-    items = [ic, metric, ttl]
-    if sub_text:
-        sub = _ch07_ar_scaled(sub_text, size=20, color=C.TEXT_SOFT, max_width=inner_max_w, alignment="CENTER")
-        items.append(sub)
-    content = Group(*items).arrange(DOWN, buff=0.20)
-    content.next_to(screen.get_center() + DOWN * 0.04, ORIGIN, buff=0)
-
-    home_bar = RoundedRectangle(
-        corner_radius=0.03,
-        width=width * 0.36,
-        height=0.05,
-        fill_color=C.BORDER,
-        fill_opacity=0.85,
-        stroke_width=0,
-    ).align_to(screen, DOWN)
-    _ch07_offset(home_bar, UP * 0.12)
-
-    phone = Group(bezel, screen, island, content, home_bar)
-    phone.lint_ignore = True
-    return phone
-
-
 # ------------------------------------------------------------------ S53B
 
 
@@ -1186,7 +1132,7 @@ class S53BBudgetTax10(ShotScene):
         title_mob = _ch07_ar_scaled("ضريبة النقال والإنترنت", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
         speaker_name = _ch07_ar_scaled("نبيل المرسومي — خبير اقتصادي", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT")
 
-        phone = _ch07_clean_phone(
+        phone = smartphone_mockup(
             accent=TEAL,
             badge_text="10%",
             title_text="نقال وإنترنت",
@@ -1194,6 +1140,12 @@ class S53BBudgetTax10(ShotScene):
             icon_name="phone-fill",
             width=1.76,
             height=3.55,
+            show_qr=False,
+            show_chip=False,
+            show_bars=False,
+            title_size=24,
+            sub_size=22,
+            badge_size=36,
         )
 
         tax_row = rtl_row(
@@ -1368,7 +1320,7 @@ class S53FCelebrityAdFees(ShotScene):
         title_mob = _ch07_ar_scaled("رسوم إعلانات المشاهير", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
         speaker_name = _ch07_ar_scaled("نبيل المرسومي — خبير اقتصادي", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT")
 
-        phone = _ch07_clean_phone(
+        phone = smartphone_mockup(
             accent=CORAL,
             badge_text="غير معلنة",
             title_text="إعلان ممول",
@@ -1376,6 +1328,12 @@ class S53FCelebrityAdFees(ShotScene):
             icon_name="megaphone-fill",
             width=1.78,
             height=3.55,
+            show_qr=False,
+            show_chip=False,
+            show_bars=False,
+            title_size=24,
+            sub_size=22,
+            badge_size=32,
         )
 
         hero_row = rtl_row(

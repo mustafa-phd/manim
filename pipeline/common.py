@@ -745,9 +745,9 @@ _LAZY_EXPORTS: dict[str, str] = {
         for k in (
             "CORAL", "FA", "GOLD", "GREEN", "SKY", "TEAL", "VIOLET",
             "_flatten", "big", "bignum",
-            "bottom_note", "deep_icon", "divider", "headline", "icon",
+            "deep_icon", "divider", "headline",
             "label_plate", "num", "pct_mark", "pct_num",
-            "pill", "qmark", "status_chip",
+            "pill", "qmark",
         )
     },
     "WordCuedScene": "components.sync",

@@ -2,8 +2,8 @@
 
 Centralizes HUD locking, word-cued choreography wrappers, SMPTE/caption-safe
 re-hook & CTA beats, BiDi-immune percentage helpers, mobile-safe width fitting,
-and uniform framed people portraits so `shots01_*.py`..`shots14_*.py` carry zero
-duplicated boilerplate.
+IraqPass smartphone defaults, and uniform framed people portraits so
+`shots01_*.py`..`shots14_*.py` carry zero duplicated boilerplate.
 """
 from __future__ import annotations
 
@@ -13,24 +13,7 @@ from pathlib import Path
 import re
 import tempfile
 
-from components.arabic import (
-    ar,
-    ar_bullets,
-    ar_lines,
-    ar_numbered_list,
-    ar_paragraph,
-    ar_stat,
-    ar_text,
-    ar_title,
-)
-from components.badges import icon_label_block, icon_label_list, kpi_badge
-from components.cards import (
-    comparison_columns,
-    equalize_card_heights,
-    glass_card,
-    info_card,
-    stat_card,
-)
+from components.arabic import ar, ar_paragraph, ar_title
 from components.charts import (
     bar_chart_rtl,
     gauge_rtl,
@@ -39,34 +22,22 @@ from components.charts import (
     timeline_nodes_rtl,
 )
 from components.icons import load_sanitized_svg_mobject, sanitize_svg_markup
-from components.layout import (
-    RTLGrid,
-    SAFE_X,
-    SAFE_Y,
-    SAFE_Y_BOTTOM,
-    place_rtl,
-    rtl_grid,
-    rtl_row,
-    rtl_stack,
-)
+from components.layout import rtl_grid, rtl_row, rtl_stack, smartphone_mockup
 from components.plates import _is_valid_cached_file
 from components.realmedia import bg as _bg
 from components.shot_helpers import (
-    CAPTION_SAFE_BOTTOM_BUFF,
     REAL_ROOT,
-    SMPTE_TOP_BUFF as SMPTE_SAFE_EDGE_BUFF,
     ChapterPlateEngine,
     cine as _cine,
     cine_linear_hud,
     cue_word_timestamps as _cue_word_timestamps,
     lock_2d_hud as _lock_2d_hud,
-    play_rehook_beat,
-    shot_big,
+    play_rehook_beat as _play_rehook_beat,
     shot_bignum,
     show_shot as _show_shot,
 )
+from components.tokens import C
 from pipeline.common import GOLD, TEAL, fit, pct_num
-from components.tokens import C, SIZE, SP, TYPOGRAPHY_TIERS
 
 # Episode-specific 4K chapter plate engines for iraq-digital-govt
 CH02_PLATES = ChapterPlateEngine("ch02_04", cache_subdir="graded", center_mode=False)
@@ -157,12 +128,27 @@ def iraq_map_mob(height: float = 3.4, fill: str = TEAL, stroke: str = GOLD):
     return mob
 
 
-def decree_chip(size: int = 46, num_size: int = 80):
-    """Iraq Cabinet Decision 590 badge for iraq-digital-govt."""
-    return rtl_row(
-        shot_big("قرار", size=size, color=C.CREAM),
-        shot_bignum("590", size=num_size, color=GOLD),
-        buff=0.26,
+def iraq_pass_phone(
+    *,
+    width: float = 2.08,
+    height: float = 4.18,
+    accent: str = C.TEAL,
+    status_color: str = C.TEAL,
+    title_text: str = "عراق باس",
+    sub_text: str | None = "هوية رقمية",
+    show_qr: bool = True,
+    **kwargs,
+):
+    """Thin episode-specific wrapper supplying IraqPass defaults to `components.layout.smartphone_mockup()`."""
+    return smartphone_mockup(
+        width=width,
+        height=height,
+        accent=accent,
+        status_color=status_color,
+        title_text=title_text,
+        sub_text=sub_text,
+        show_qr=show_qr,
+        **kwargs,
     )
 
 
@@ -171,7 +157,7 @@ show_cued = partial(_show_shot, lock_hud=True)
 cine_cued_hud = partial(_cine, mode="cued")
 cine_graph_hud = partial(_cine, mode="graph")
 cue_word_timestamps = partial(_cue_word_timestamps, relative=True)
-play_pill_rehook = partial(play_rehook_beat, style="pill")
+play_pill_rehook = partial(_play_rehook_beat, style="pill")
 
 
 def fit_width(mob, max_w: float):
@@ -230,133 +216,23 @@ def portrait_pair_uniform(
     return pair
 
 
-def portrait_card_rtl(
-    person_key: str,
-    name: str,
-    role: str | None = None,
-    *,
-    width: float = 2.6,
-    height: float = 3.9,
-    border: str = GOLD,
-    border_width: int = 10,
-    focus: tuple[float, float] = (0.5, 0.22),
-):
-    """Uniform bordered person portrait paired with a crisp right-aligned Arabic name/role caption block."""
-    from manim import DOWN, RIGHT, Group
-    from components.badges import fit_arabic_text
-
-    portrait = framed_portrait_clean(
-        person_key,
-        width=width,
-        height=height,
-        border=border,
-        border_width=border_width,
-        focus=focus,
-    )
-    cap_parts = [
-        fit_arabic_text(
-            str(name),
-            max_width=max(2.4, width + 0.4),
-            size=40,
-            color=C.CREAM,
-            bg=C.BG,
-            max_lines=2,
-            aligned_edge=RIGHT,
-        )
-    ]
-    if role:
-        cap_parts.append(
-            fit_arabic_text(
-                str(role),
-                max_width=max(2.4, width + 0.4),
-                size=38,
-                color=C.TEXT_SOFT,
-                bg=C.BG,
-                max_lines=2,
-                aligned_edge=RIGHT,
-            )
-        )
-    caption = rtl_stack(*cap_parts, buff=0.10, aligned_edge=RIGHT)
-    caption.next_to(portrait, DOWN, buff=0.22)
-    caption.align_to(portrait, RIGHT)
-    card = Group(portrait, caption)
-    card.portrait = portrait
-    card.caption = caption
-    return card
-
-
-_CAPTION_FLOOR_Y = SAFE_Y_BOTTOM
-
-
-def _place_caption_safe(
-    mob,
-    *,
-    max_width=10.6,
-    max_height=4.35,
-    edge=None,
-    bottom_buff=CAPTION_SAFE_BOTTOM_BUFF,
-):
-    """Fit and position foreground content inside exact 10% SMPTE margins
-    (`x in [-5.69, +5.69]`, `y in [-3.20, +3.20]`)."""
-    from manim import DOWN, LEFT, RIGHT, UP
-
-    if mob.width > max_width:
-        mob.scale_to_fit_width(max_width)
-    if mob.height > max_height:
-        mob.scale_to_fit_height(max_height)
-    if edge is not None:
-        mob.to_corner(DOWN + edge, buff=bottom_buff)
-    else:
-        mob.set_x(0.0).to_edge(DOWN, buff=bottom_buff)
-    if mob.get_left()[0] < -SAFE_X:
-        mob.shift(RIGHT * (-SAFE_X - mob.get_left()[0]))
-    if mob.get_right()[0] > SAFE_X:
-        mob.shift(LEFT * (mob.get_right()[0] - SAFE_X))
-    if mob.get_bottom()[1] < _CAPTION_FLOOR_Y:
-        mob.shift(UP * (_CAPTION_FLOOR_Y - mob.get_bottom()[1]))
-    if mob.get_top()[1] > SAFE_Y:
-        mob.shift(DOWN * (mob.get_top()[1] - SAFE_Y))
-    return mob
-
-
 __all__ = [
     "CH02_PLATES",
     "CH05_PLATES",
     "CH11_PLATES",
+    "ChapterPlateEngine",
     "chapter_plate",
     "ch08_plate",
     "iraq_map_mob",
-    "decree_chip",
-    "CAPTION_SAFE_BOTTOM_BUFF",
-    "SAFE_Y_BOTTOM",
-    "SMPTE_SAFE_EDGE_BUFF",
-    "SIZE",
-    "SP",
-    "TYPOGRAPHY_TIERS",
-    "_CAPTION_FLOOR_Y",
-    "_place_caption_safe",
+    "iraq_pass_phone",
+    "smartphone_mockup",
     "ar",
-    "ar_text",
-    "ar_lines",
     "ar_paragraph",
     "ar_title",
-    "ar_bullets",
-    "ar_numbered_list",
-    "ar_stat",
     "rtl_row",
     "rtl_stack",
-    "place_rtl",
-    "RTLGrid",
     "rtl_grid",
-    "glass_card",
-    "info_card",
-    "stat_card",
-    "comparison_columns",
-    "equalize_card_heights",
-    "kpi_badge",
     "kpi_row_rtl",
-    "icon_label_block",
-    "icon_label_list",
     "progress_bar_rtl",
     "bar_chart_rtl",
     "gauge_rtl",
@@ -369,9 +245,8 @@ __all__ = [
     "fit_width",
     "cue_word_timestamps",
     "play_pill_rehook",
-    "play_rehook_beat",
+    "shot_bignum",
     "pct_value",
     "framed_portrait_clean",
     "portrait_pair_uniform",
-    "portrait_card_rtl",
 ]

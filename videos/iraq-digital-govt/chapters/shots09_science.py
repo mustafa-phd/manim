@@ -15,8 +15,11 @@ import math
 
 import numpy as np
 from episode_facts import (
+    RESEARCH_AUTHORITY_STAFF_2015_APPROX,
     RESEARCH_AUTHORITY_STAFF_2015_AR,
     RESEARCH_AUTHORITY_STAFF_AR,
+    RESEARCH_AUTHORITY_STAFF_CAVEAT_AR,
+    SCIENCE_MERGER_YEAR_AR,
 )
 from manim import (
     DOWN,
@@ -172,7 +175,7 @@ class S66NoExplanation(ShotScene):
         )
         left_unit = rtl_stack(l_head, flatline, l_body, buff=0.26, aligned_edge=RIGHT)
 
-        comp = rtl_row(gazette_prop, left_unit, buff=0.52)
+        comp = rtl_row(gazette_prop, left_unit, buff=0.52, aligned_edge=UP)
         grid.place_in_body(comp, header_mob=hdr, gap=0.60)
 
         def go(scene):
@@ -210,7 +213,7 @@ class S67Founded2003(ShotScene):
 
         milestones = [
             ("2003", "تأسيس الوزارة", GOLD),
-            ("2015", "دمج بالتعليم العالي", SKY),
+            (SCIENCE_MERGER_YEAR_AR, "دمج بالتعليم العالي", SKY),
             ("2026", "نقل واختفاء الاسم", CORAL),
         ]
         nodes: list[VGroup] = []
@@ -276,7 +279,7 @@ class S68Merged2015(ShotScene):
         p = plate("s68_merged2015_science_lab.jpg", darken=0.28, tint=0.52)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "دمج 2015 بالتعليم العالي",
+            f"دمج {SCIENCE_MERGER_YEAR_AR} بالتعليم العالي",
             accent=SKY,
             title_size=60,
         )
@@ -291,16 +294,15 @@ class S68Merged2015(ShotScene):
         )
 
         # LEFT: Live Transfer Counter + 3D RTL Workforce Transfer Bar + Official Decree Seal
-        _ = RESEARCH_AUTHORITY_STAFF_2015_AR
-        hero_num = DecimalNumber(11000, num_decimal_places=0, group_with_commas=True, color=GOLD, font_size=64, mob_class=Text)
-        hero_num._final_value = 11000
+        hero_num = DecimalNumber(RESEARCH_AUTHORITY_STAFF_2015_APPROX, num_decimal_places=0, group_with_commas=True, color=GOLD, font_size=64, mob_class=Text)
+        hero_num._final_value = RESEARCH_AUTHORITY_STAFF_2015_APPROX
         hero_lbl = ar_title("موظف للتعليم العالي", size=38, color=CREAM, max_width=6.2, alignment="RIGHT", strict_single_line=True)
         top_stat = rtl_stack(hero_num, hero_lbl, buff=0.10, aligned_edge=RIGHT)
 
         transfer_bar = progress_bar_rtl(
             "نقل الملاكات",
             0.92,
-            value_text="2015",
+            value_text=SCIENCE_MERGER_YEAR_AR,
             is_percent=False,
             color=C.TEAL_LIGHT,
             width=6.15,
@@ -329,7 +331,7 @@ class S69NineYears(ShotScene):
     """Animated 9-Year Gap Bridge Timeline with 9 Discrete Year-Marker Pillars & Live Counter."""
 
     def construct(self):
-        p = plate("s69_nine_years_limbo.jpg", darken=0.42, tint=0.48)
+        p = plate("s69_nine_years_limbo.jpg", darken=0.72, tint=0.52)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "نحو تسع سنين بلا قانون",
@@ -338,18 +340,18 @@ class S69NineYears(ShotScene):
         )
 
         # Right Anchor: 2015 الدمج
-        r_yr = ar("2015", size=58, color=CORAL)
+        r_yr = ar(SCIENCE_MERGER_YEAR_AR, size=58, color="#FFD6DE")
         r_lbl = ar_title("الدمج", size=38, color=CREAM, max_width=2.4, alignment="CENTER", strict_single_line=True)
         right_anchor = VGroup(r_yr, r_lbl).arrange(DOWN, buff=0.12)
 
         # Center Monumental Live Counter: 9 سنين بلا قانون
-        c_num = DecimalNumber(9, num_decimal_places=0, color=GOLD, font_size=102, mob_class=Text)
+        c_num = DecimalNumber(9, num_decimal_places=0, color=C.GOLD_LIGHT, font_size=102, mob_class=Text)
         c_num._final_value = 9
-        c_unit = ar_title("سنين بلا قانون", size=38, color=GOLD, max_width=4.4, alignment="CENTER", strict_single_line=True)
+        c_unit = ar_title("سنين بلا قانون", size=38, color=CREAM, max_width=4.4, alignment="CENTER", strict_single_line=True)
         center_gap = VGroup(c_num, c_unit).arrange(DOWN, buff=0.08)
 
         # Left Anchor: 2024 القانون
-        l_yr = ar("2024", size=58, color=TEAL)
+        l_yr = ar("2024", size=58, color=C.TEAL_LIGHT)
         l_lbl = ar_title("القانون", size=38, color=CREAM, max_width=2.4, alignment="CENTER", strict_single_line=True)
         left_anchor = VGroup(l_yr, l_lbl).arrange(DOWN, buff=0.12)
 
@@ -420,18 +422,18 @@ class S70Law17(ShotScene):
 
         # LEFT: Two 3D Rising Legislative Pillars
         def _pillar_item(num: str, title: str, desc: str, col: str) -> tuple[VGroup, Prism]:
-            prism = Prism(dimensions=[0.30, 1.18, 0.24], fill_color=col, fill_opacity=0.95, stroke_width=0)
-            prism.set_shade_in_3d(False)
             h_mob = ar_title(f"{num} · {title}", size=SIZE.card_title, color=CREAM, max_width=5.4, alignment="RIGHT", strict_single_line=True)
             d_mob = ar_paragraph(desc, max_width=5.4, size=SIZE.body, color=CREAM, alignment="RIGHT", line_buff=0.14)
             txt = rtl_stack(h_mob, d_mob, buff=0.12, aligned_edge=RIGHT)
-            return rtl_row(prism, txt, buff=0.26), prism
+            prism = Prism(dimensions=[0.30, txt.height, 0.24], fill_color=col, fill_opacity=0.95, stroke_width=0)
+            prism.set_shade_in_3d(False)
+            return rtl_row(prism, txt, buff=0.26, aligned_edge=UP), prism
 
         item1, p1 = _pillar_item("1", "تثبيت الدمج", "حسم الدمج بالتعليم العالي رسمياً", TEAL)
         item2, p2 = _pillar_item("2", "هيئة البحث", "تأسيس هيئة البحث بالتعليم العالي", SKY)
         pillars_col = rtl_stack(item1, item2, buff=0.36, aligned_edge=RIGHT)
 
-        comp = rtl_row(law_book, pillars_col, buff=0.52)
+        comp = rtl_row(law_book, pillars_col, buff=0.52, aligned_edge=UP)
         grid.place_in_body(comp, header_mob=hdr, gap=0.60)
 
         def go(scene):
@@ -449,7 +451,7 @@ class S71FourThousand(ShotScene):
     """Animated Comparative Dual-Column 3D Bar Chart (11,000 vs ~4,000) with Live Gap Bracket."""
 
     def construct(self):
-        p = plate("s71_four_thousand_researchers.jpg", darken=0.44, tint=0.48)
+        p = plate("s71_four_thousand_researchers.jpg", darken=0.62, tint=0.48)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "هيئة البحث لم تستقر بعد",
@@ -460,8 +462,8 @@ class S71FourThousand(ShotScene):
         # RIGHT: Comparative 3D Dual-Column Bar Chart (2015: 11,000 vs 2026: حوالي 4,000)
         bar_2015 = Prism(dimensions=[1.25, 2.55, 0.34], fill_color=SKY, fill_opacity=0.92, stroke_width=0)
         bar_2015.set_shade_in_3d(False)
-        val_2015 = ar("11,000", size=SIZE.subhead, color=CREAM)
-        yr_2015 = ar("2015", size=SIZE.body, color=CREAM)
+        val_2015 = ar(RESEARCH_AUTHORITY_STAFF_2015_AR, size=SIZE.subhead, color=CREAM)
+        yr_2015 = ar(SCIENCE_MERGER_YEAR_AR, size=SIZE.body, color=CREAM)
         col_2015 = VGroup(val_2015, bar_2015, yr_2015).arrange(DOWN, buff=0.14)
 
         bar_2026 = Prism(dimensions=[1.25, 1.05, 0.34], fill_color=GOLD, fill_opacity=0.95, stroke_width=0)
@@ -479,7 +481,7 @@ class S71FourThousand(ShotScene):
         l_head = ar_title("ملاحظة منهجية", size=SIZE.card_title, color=CREAM, max_width=4.4, alignment="RIGHT", strict_single_line=True)
         l_sub = ar_title("موظف وباحث", size=38, color=C.GOLD_LIGHT, max_width=4.4, alignment="RIGHT", strict_single_line=True)
         l_body = ar_paragraph(
-            "إحصاءان لسنتين مختلفتين بلا جدول ملاك منشور",
+            f"إحصاءان لسنتين مختلفتين {RESEARCH_AUTHORITY_STAFF_CAVEAT_AR}",
             max_width=4.3,
             size=38,
             color=CREAM,
@@ -488,8 +490,8 @@ class S71FourThousand(ShotScene):
         )
         left_unit = rtl_stack(l_head, divider(color=SKY, width=4.1, stroke_width=2.4, opacity=0.7), l_sub, l_body, buff=0.20, aligned_edge=RIGHT)
 
-        vdiv = _ch09_hairline(height=3.40)
-        comp = rtl_row(chart_grp, vdiv, left_unit, buff=0.30)
+        vdiv = _ch09_hairline(height=max(chart_grp.height, left_unit.height))
+        comp = rtl_row(chart_grp, vdiv, left_unit, buff=0.30, aligned_edge=UP)
         grid.place_in_body(comp, header_mob=hdr, gap=0.60)
 
         def go(scene):
@@ -583,8 +585,8 @@ class S72Protests(ShotScene):
 
         left_unit = Group(reason_blk, divider(color=CORAL, width=5.20, stroke_width=2.0, opacity=0.55), fear_blk).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
 
-        vdiv = _ch09_hairline(height=3.65)
-        comp = rtl_row(right_rig, vdiv, left_unit, buff=0.44)
+        vdiv = _ch09_hairline(height=max(right_rig.height, left_unit.height))
+        comp = rtl_row(right_rig, vdiv, left_unit, buff=0.44, aligned_edge=UP)
         grid.place_in_body(comp, header_mob=hdr, gap=0.44)
 
         attach_float(self, doc_stack, amp=0.04, freq=1.6)
@@ -647,6 +649,7 @@ class S73PmGuarantee(ShotScene):
         )
         left_unit = Group(d_head, d_rule, d_body, binding_bar).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
         grid.speaker_split(right_unit, left_unit, buff=0.56, header_mob=hdr, gap=0.60)
+        left_unit.align_to(portrait, UP)
 
         def go(scene):
             scene.play(
