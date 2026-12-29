@@ -780,7 +780,7 @@ def build_catalog(
         if dom == "stripe.com" and not cits:
             cits.append(
                 {
-                    "claim_ar": "قائمة البلدان المدعومة في سترايب (stripe.com/global) تؤكد أن العراق غير مدرج كبلد تاجر مدعوم.",
+                    "claim_ar": "قائمة البلدان المدعومة في Stripe (stripe.com/global) تؤكد أن العراق غير مدرج كبلد تاجر مدعوم.",
                     "url": "https://stripe.com/global",
                     "status": "verified",
                     "video_slug": "digital-economy-ministry",
@@ -1106,8 +1106,47 @@ def iter_publishable_youtube_citations(
     return rows
 
 
+MAX_YOUTUBE_DESCRIPTION_CHARS = 5000
+_PRIMARY_DESCRIPTION_SOURCE_DOMAINS: tuple[str, ...] = (
+    "worldbank.org",
+    "modeg.gov.iq",
+    "ina.iq",
+    "baidarcenter.org",
+    "alsabaah.iq",
+    "bayancenter.org",
+    "deloitte.com",
+    "moj.gov.iq",
+    "stripe.com",
+    "qi.iq",
+)
+_SECTION3_RE = re.compile(
+    r"^##\s*3\..*?(?=^##\s*4\.|^---\s*$|\Z)",
+    flags=re.MULTILINE | re.DOTALL,
+)
+
+
+def strip_markdown_for_youtube(text: str) -> str:
+    """Strip Markdown formatting markers to measure plain-text YouTube Studio description length."""
+    s = re.sub(r"^#{1,6}\s*", "", text, flags=re.MULTILINE)
+    s = re.sub(r"^>\s?", "", s, flags=re.MULTILINE)
+    s = s.replace("**", "").replace("`", "")
+    return s.strip()
+
+
+def extract_section3_youtube_description(meta_text: str) -> str:
+    """Extract the full Section 3 YouTube description block (through Section 4 or horizontal rule)."""
+    m = _SECTION3_RE.search(meta_text)
+    return m.group(0).strip() if m else ""
+
+
 def render_metadata_sources_block(catalog: dict[str, Any]) -> str:
-    """Deterministically compile the verified institutional sources block for metadata_seo.md."""
+    """Deterministically compile the two-tier verified institutional sources block for metadata_seo.md.
+
+    Validates all 24 curated specs against `plan/sources.json`, then emits a concise primary
+    institutional sources tier plus a canonical reference to the full 24-source index in
+    `plan/مصادر.md` and the pinned comment so Section 3 stays strictly <= 5,000 characters
+    both raw and Markdown-stripped.
+    """
     verified_urls: dict[str, set[str]] = {}
     for src in catalog["sources"]:
         if src["status"] != "verified":
@@ -1116,7 +1155,7 @@ def render_metadata_sources_block(catalog: dict[str, Any]) -> str:
             if cit["status"] == "verified" and not is_bare_homepage_url(cit.get("url")):
                 verified_urls.setdefault(src["domain"], set()).add(cit["url"])
 
-    lines = ["### المصادر الموثّقة (كل رابط وما يثبته تحديداً)"]
+    validated_specs: list[tuple[str, str, str, str]] = []
     for domain, url, label, desc in METADATA_CURATED_SPECS:
         clean_url = strip_tracking_params(url)
         if is_generic_index_url(clean_url):
@@ -1130,7 +1169,23 @@ def render_metadata_sources_block(catalog: dict[str, Any]) -> str:
         leaks = find_export_audit_leaks(desc)
         if leaks:
             raise ValueError(f"Curated metadata description contains QA leak ({leaks}): {desc}")
-        lines.append(f"- **{label}:** `{clean_url}` — {desc}")
+        validated_specs.append((domain, clean_url, label, desc))
+
+    seen_primary: set[str] = set()
+    primary_specs: list[tuple[str, str, str, str]] = []
+    for spec in validated_specs:
+        dom = spec[0]
+        if dom in _PRIMARY_DESCRIPTION_SOURCE_DOMAINS and dom not in seen_primary:
+            seen_primary.add(dom)
+            primary_specs.append(spec)
+
+    lines = ["### المصادر الموثّقة (المصادر المؤسسية الأساسية)"]
+    for _domain, clean_url, label, _desc in primary_specs:
+        lines.append(f"- **{label}:** `{clean_url}`")
+    lines.append(
+        f"- **الفهرس الكامل للمصادر ({len(validated_specs)} مصدراً موثّقاً):** "
+        "جميع الروابط والوثائق التفصيلية منشورة في `plan/مصادر.md` وفي التعليق المثبّت."
+    )
     lines.append(
         "- **التراخيص البصرية:** جميع الصور والرموز المستخدمة في الحلقة مرخّصة تجارياً "
         "أو متاحة للاستخدام المفتوح وفق سياسات مصادرها الأصلية."
@@ -1377,6 +1432,28 @@ def validate_chapter_sync(
                         errors.append(
                             f"{manifest_path}: chapter {idx} title_ar drift vs {meta_path}"
                         )
+            m_chapters_en = manifest.get("chapters_en", [])
+            if isinstance(m_chapters_en, list) and m_chapters_en:
+                if len(m_chapters_en) != len(chapters):
+                    errors.append(
+                        f"{manifest_path}: chapters_en count ({len(m_chapters_en)}) != {meta_path} ({len(chapters)})"
+                    )
+                else:
+                    for idx, (mce, mdc) in enumerate(zip(m_chapters_en, chapters), start=1):
+                        if mce.get("timestamp") != mdc["timestamp"] or mce.get("start_seconds") != mdc["start_seconds"]:
+                            errors.append(
+                                f"{manifest_path}: chapters_en[{idx}] timestamp drift "
+                                f"({mce.get('timestamp')}/{mce.get('start_seconds')}s) vs "
+                                f"{meta_path} ({mdc['timestamp']}/{mdc['start_seconds']}s)"
+                            )
+                expected_en_text = "\n".join(
+                    f"{c.get('timestamp', '')} {c.get('title', '')}".strip()
+                    for c in m_chapters_en
+                    if isinstance(c, dict)
+                )
+                actual_en_text = str(manifest.get("chapters_en_text") or "").strip()
+                if expected_en_text and actual_en_text != expected_en_text:
+                    errors.append(f"{manifest_path}: chapters_en_text is out of sync with chapters_en")
             if srt_end_str is not None:
                 cap_sync = manifest.get("captions_sync", {})
                 if isinstance(cap_sync, dict) and cap_sync.get("last_timestamp"):
@@ -1389,14 +1466,77 @@ def validate_chapter_sync(
     return errors
 
 
+def _verify_chapter_title_parity(
+    meta_path: pathlib.Path,
+    chapters: tuple[tuple[str, str], ...],
+    en_titles_by_idx: dict[int, str],
+) -> None:
+    """Verify 1:1 chapter title parity against episode.json and episode_config.py when present."""
+    ep_dir = meta_path.parent
+    ep_json_path = ep_dir / "episode.json"
+    if ep_json_path.is_file():
+        ep_data = json.loads(ep_json_path.read_text(encoding="utf-8"))
+        ep_chapters = ep_data.get("chapters") or []
+        if ep_chapters:
+            if len(ep_chapters) != len(chapters):
+                raise ValueError(
+                    f"Chapter count mismatch: syncing {len(chapters)} chapters vs "
+                    f"{len(ep_chapters)} in {ep_json_path}"
+                )
+            for idx, ((_ts, title_ar), ep_ch) in enumerate(zip(chapters, ep_chapters), start=1):
+                exp_ar = str(ep_ch.get("title_ar") or "").strip()
+                exp_en = str(ep_ch.get("title_en") or "").strip()
+                if exp_ar and title_ar != exp_ar:
+                    raise ValueError(
+                        f"Chapter {idx:02d} Arabic title drift vs {ep_json_path}: {title_ar!r} != {exp_ar!r}"
+                    )
+                if exp_en and en_titles_by_idx.get(idx) and en_titles_by_idx[idx] != exp_en:
+                    raise ValueError(
+                        f"Chapter {idx:02d} English title drift vs {ep_json_path}: "
+                        f"{en_titles_by_idx[idx]!r} != {exp_en!r}"
+                    )
+                if exp_en and idx not in en_titles_by_idx:
+                    en_titles_by_idx[idx] = exp_en
+
+    ep_cfg_path = ep_dir / "episode_config.py"
+    if ep_cfg_path.is_file():
+        try:
+            from pipeline.episode import load_episode_config
+
+            ep_cfg = load_episode_config(ep_dir.name, required=False)
+        except Exception:
+            ep_cfg = None
+        if ep_cfg is not None:
+            cfg_ar = tuple(getattr(ep_cfg, "CHAPTER_TITLES_AR", ()))
+            cfg_en = tuple(getattr(ep_cfg, "CHAPTER_TITLES_EN", ()))
+            if cfg_ar and len(cfg_ar) == len(chapters):
+                for idx, ((_ts, title_ar), exp_ar) in enumerate(zip(chapters, cfg_ar), start=1):
+                    if title_ar != exp_ar:
+                        raise ValueError(
+                            f"Chapter {idx:02d} Arabic title drift vs {ep_cfg_path}: {title_ar!r} != {exp_ar!r}"
+                        )
+            if cfg_en and len(cfg_en) == len(chapters):
+                for idx, exp_en in enumerate(cfg_en, start=1):
+                    if en_titles_by_idx.get(idx) and en_titles_by_idx[idx] != exp_en:
+                        raise ValueError(
+                            f"Chapter {idx:02d} English title drift vs {ep_cfg_path}: "
+                            f"{en_titles_by_idx[idx]!r} != {exp_en!r}"
+                        )
+                    if exp_en and idx not in en_titles_by_idx:
+                        en_titles_by_idx[idx] = exp_en
+
+
 def sync_chapters_to_files(
     meta_path: pathlib.Path,
     srt_path: pathlib.Path | None = None,
     manifest_path: pathlib.Path | None = None,
     chapters_txt_path: pathlib.Path | None = None,
     chapters: tuple[tuple[str, str], ...] = CANONICAL_CHAPTERS,
+    sources_config_path: pathlib.Path | None = None,
 ) -> list[dict[str, Any]]:
-    """Deterministically sync canonical chapters into metadata_seo.md, localization_manifest.json, and chapters.txt."""
+    """Deterministically sync canonical chapters into sources_config.json, metadata_seo.md,
+    localization_manifest.json (`chapters`, `chapters_en`, `chapters_en_text`), and chapters.txt,
+    verifying 1:1 title parity against episode.json and episode_config.py."""
     if srt_path is not None and srt_path.exists():
         srt_end_sec, srt_end_str = parse_srt_end_seconds(srt_path)
         last_sec = parse_timestamp_mmss(chapters[-1][0])
@@ -1407,6 +1547,25 @@ def sync_chapters_to_files(
             )
     else:
         srt_end_str = None
+
+    anchor_en_by_idx: dict[int, str] = {
+        int(ch_idx): str(title_en)
+        for ch_idx, _title_ar, title_en, _pat in CHAPTER_CUE_ANCHORS
+    }
+    _verify_chapter_title_parity(meta_path, chapters, anchor_en_by_idx)
+
+    eff_sources_cfg = sources_config_path
+    if eff_sources_cfg is None:
+        cand = meta_path.parent / "sources_config.json"
+        if cand.is_file():
+            eff_sources_cfg = cand
+    if eff_sources_cfg is not None and eff_sources_cfg.is_file():
+        cfg_data = json.loads(eff_sources_cfg.read_text(encoding="utf-8"))
+        cfg_data["canonical_chapters"] = [[ts_str, title_ar] for ts_str, title_ar in chapters]
+        eff_sources_cfg.write_text(
+            json.dumps(cfg_data, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
 
     block = render_metadata_chapters_block(chapters)
     meta_text = meta_path.read_text(encoding="utf-8")
@@ -1437,12 +1596,26 @@ def sync_chapters_to_files(
             if isinstance(c, dict)
         }
         synced_manifest_chapters: list[dict[str, Any]] = []
+        synced_chapters_en: list[dict[str, Any]] = []
         for entry in structured:
             item = dict(entry)
-            if existing_en.get(entry["index"]):
-                item["title_en"] = existing_en[entry["index"]]
+            en_title = existing_en.get(entry["index"]) or anchor_en_by_idx.get(entry["index"])
+            if en_title:
+                item["title_en"] = en_title
             synced_manifest_chapters.append(item)
+            synced_chapters_en.append(
+                {
+                    "index": entry["index"],
+                    "timestamp": entry["timestamp"],
+                    "start_seconds": entry["start_seconds"],
+                    "title": en_title or entry["title_ar"],
+                }
+            )
         manifest["chapters"] = synced_manifest_chapters
+        manifest["chapters_en"] = synced_chapters_en
+        manifest["chapters_en_text"] = "\n".join(
+            f"{c['timestamp']} {c['title']}" for c in synced_chapters_en
+        )
         if srt_end_str is not None and isinstance(manifest.get("captions_sync"), dict):
             manifest["captions_sync"]["last_timestamp"] = srt_end_str
         manifest_path.write_text(
@@ -1701,6 +1874,17 @@ def cmd_lint(args: argparse.Namespace) -> int:
                     errors.append(f"{meta_path}: referral tracking parameter in verified sources: {clean_u}")
                 if has_unencoded_non_ascii(clean_u):
                     errors.append(f"{meta_path}: unencoded non-ASCII URL in verified sources: {clean_u}")
+
+        sec3_raw = extract_section3_youtube_description(meta_text)
+        sec3_stripped = strip_markdown_for_youtube(sec3_raw)
+        if len(sec3_raw) > MAX_YOUTUBE_DESCRIPTION_CHARS:
+            errors.append(
+                f"{meta_path}: Section 3 raw length ({len(sec3_raw)} chars) > {MAX_YOUTUBE_DESCRIPTION_CHARS} YouTube limit"
+            )
+        if len(sec3_stripped) > MAX_YOUTUBE_DESCRIPTION_CHARS:
+            errors.append(
+                f"{meta_path}: Section 3 stripped length ({len(sec3_stripped)} chars) > {MAX_YOUTUBE_DESCRIPTION_CHARS} YouTube limit"
+            )
 
         # 4b. Validate chapter-timestamp sync with canonical chapters, SRT timeline, and localization manifest
         srt_arg = getattr(args, "srt", None)

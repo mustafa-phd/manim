@@ -401,16 +401,6 @@ def load_allowed_domains(path=DOMAINS_JSON):
     return domains
 
 
-def load_allowed_domains_json(path=DOMAINS_JSON):
-    """Load structured allowlist metadata from assets/image-source-domains.json."""
-    p = Path(path)
-    if not p.is_file():
-        return []
-    payload = json.loads(p.read_text(encoding="utf-8"))
-    entries = payload.get("domains") if isinstance(payload, dict) else payload
-    return [e for e in (entries or []) if isinstance(e, dict) and e.get("host")]
-
-
 def _is_ip_blocked(ip_val):
     """Return True if an IPv4/IPv6 address is non-global (blocks CGNAT 100.64.0.0/10,
     private, loopback, link-local, multicast, reserved, unspecified, and IPv4-mapped equivalents)."""

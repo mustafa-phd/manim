@@ -1066,6 +1066,40 @@ def test_wave4b1_ch02_ch04_motion_3d_and_chart_accuracy():
     assert "max(0.08," not in deduction_src, "_deduction_split_bar must not clamp fee widths with max(0.08, ...)"
 
 
+def test_cbi_official_rate_1510_and_boxless_s21b_rebuild():
+    """Verify CBI 1,510 official selling rate (Oct 7, 2026), 2025-only 1,310 preservation, and boxless S21b rebuild."""
+    import episode_facts as ef
+
+    pil_img = pytest.importorskip("PIL.Image")
+
+    assert ef.CBI_OFFICIAL_RATE_IQD == 1510
+    assert ef.CBI_OFFICIAL_RATE_AR == "1,510"
+    assert ef.CBI_OFFICIAL_RATE_2025_IQD == 1310
+    assert ef.CBI_OFFICIAL_RATE_2025_AR == "1,310"
+    assert ef.DINAR_CONVERSION_USD_MILLIONS == 3.7
+    assert ef.DINAR_CONVERSION_USD_AR == "3.7"
+
+    s04_src = (CHAPTERS_DIR / "shots04_money.py").read_text(encoding="utf-8")
+    tree04 = ast.parse(s04_src, filename="shots04_money.py")
+    s21b_cls = next(n for n in tree04.body if isinstance(n, ast.ClassDef) and n.name == "S21bDinarConversion")
+    s21b_src = ast.get_source_segment(s04_src, s21b_cls) or ""
+    assert "CBI_OFFICIAL_RATE_AR" in s21b_src
+    assert "DINAR_CONVERSION_USD_AR" in s21b_src
+    assert "_node_card(" not in s21b_src, "S21bDinarConversion must be boxless (no _node_card)"
+    assert "_pill_badge(" not in s21b_src, "S21bDinarConversion must be boxless (no _pill_badge)"
+    assert "content_w" in s21b_src and "icon_height=" in s21b_src
+    assert "1,310" not in s21b_src and "4.3" not in s21b_src
+
+    # Chapter 5 historical 2025 fiscal-year actuals must retain 1,310
+    s05_src = (CHAPTERS_DIR / "shots05_budget.py").read_text(encoding="utf-8")
+    assert '"1,310"' in s05_src
+
+    clip_path = CLIPS_DIR / "ch04_S21bDinarConversion.png"
+    assert clip_path.is_file()
+    with pil_img.open(clip_path) as im:
+        assert im.size == (1280, 720)
+
+
 
 
 
