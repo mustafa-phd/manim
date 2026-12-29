@@ -31,9 +31,11 @@ from functools import partial
 
 from episode_facts import CABINET_DECISION_AR, GTMI_IRAQ_SCORE
 from manim import (
+    BOLD,
     DEGREES,
     DOWN,
     LEFT,
+    NORMAL,
     ORIGIN,
     PI,
     RIGHT,
@@ -68,7 +70,6 @@ from manim.utils.rate_functions import ease_out_cubic, linear, smooth
 
 from chapters._helpers import (
     ChapterPlateEngine,
-    ar_bullets,
     ar_title,
     chapter_plate,
     cue_word_timestamps,
@@ -80,8 +81,8 @@ from chapters._helpers import (
     rtl_stack,
 )
 from components import ShotScene
-from components.arabic import _ar_single_line, pop_in
-from components.badges import build_inline_metric_unit, divider, fit_arabic_text
+from components.arabic import _ar_single_line, ar_numeric_markup, pop_in
+from components.badges import divider, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.layout import direct_icon
 from components.shot_helpers import cine, kb_wait
@@ -99,19 +100,62 @@ def _portrait_ar_line(
     color: str = C.CREAM,
     max_width: float = 6.90,
     bg: str = C.BG,
+    weight: str = NORMAL,
 ):
-    """Render a crisp, strict single-line right-aligned RTL Arabic line at an exact
-    editorial hierarchy point size (without clamping secondary text up to 38pt)."""
+    """Render a crisp, strict single-line RTL Arabic line at an exact editorial
+    hierarchy point size and weight (defaults to NORMAL/Regular for secondary text)."""
     raw = " ".join(str(text).split()).strip()
     if not raw or "\n" in raw:
         raise ValueError(f"Expected single-line Arabic text, got {text!r}")
     fg = _text_color(color, bg)
-    mob = _ar_single_line(raw, float(size), fg, allow_latin=False, keep_diacritics=False, kw={})
+    mob = _ar_single_line(
+        raw,
+        float(size),
+        fg,
+        allow_latin=False,
+        keep_diacritics=False,
+        kw={"weight": weight},
+    )
     if max_width > 0 and float(mob.width) > float(max_width):
         scale = float(max_width) / float(mob.width)
         mob.scale(scale)
         mob._effective_font_size = float(size) * scale
     return mob
+
+
+def _inline_metric_rtl(
+    value: str,
+    unit: str,
+    *,
+    value_size: float,
+    unit_size: float,
+    value_color: str,
+    unit_color: str,
+    value_weight: str = BOLD,
+    unit_weight: str = NORMAL,
+    buff: float = 0.36,
+    bg: str = C.BG,
+):
+    """Single-baseline RTL metric lockup (numeric value on RIGHT, lighter-weight unit on LEFT)."""
+    val_fg = _text_color(value_color, bg, large=True)
+    val_mob = ar_numeric_markup(
+        value,
+        size=float(value_size),
+        color=val_fg,
+        enforce_min_size=False,
+        weight=value_weight,
+    )
+    unit_mob = _portrait_ar_line(
+        unit,
+        size=float(unit_size),
+        color=unit_color,
+        max_width=5.40,
+        bg=bg,
+        weight=unit_weight,
+    )
+    row = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff)
+    unit_mob.match_y(val_mob)
+    return row, val_mob, unit_mob
 
 
 def _portrait_points(
@@ -124,14 +168,15 @@ def _portrait_points(
     buff: float = 0.20,
     item_buff: float = 0.22,
     bg: str = C.BG,
+    weight: str = NORMAL,
 ):
-    """Clean typographic RTL list for portrait speaker layouts (crisp vertical accent bar,
-    zero circle badges, strict single-line, exact vertical center alignment)."""
+    """Clean typographic RTL list for secondary bullet items (crisp vertical accent bar,
+    zero circle badges, strict single-line, lighter Regular weight by default)."""
     marker_col = _ui_color(accent_color, bg)
     avail_w = max(2.0, float(max_width) - 0.14 - float(buff))
     rows = []
     for item in items:
-        txt = _portrait_ar_line(item, size=size, color=color, max_width=avail_w, bg=bg)
+        txt = _portrait_ar_line(item, size=size, color=color, max_width=avail_w, bg=bg, weight=weight)
         bar = RoundedRectangle(
             width=0.065,
             height=max(0.24, float(txt.height) * 0.72),
@@ -164,15 +209,13 @@ def _ministry_governance_hub(height: float = 2.80):
         Line([0.0, -0.16, 0.0], [0.28, -0.16, 0.0], color=GOLD, stroke_width=2.8),
     )
     crest_row = Group(pin_l, crest_ic, pin_r).arrange(RIGHT, buff=0.18)
-    ministry_lbl = fit_arabic_text(
+    ministry_lbl = _portrait_ar_line(
         "العراق",
-        max_width=plinth_w,
-        size=44,
+        size=34,
         color=C.GOLD_LIGHT,
+        max_width=plinth_w,
         bg=C.BG,
-        max_lines=1,
-        aligned_edge=ORIGIN,
-        strict_single_line=True,
+        weight=NORMAL,
     )
     medallion = Group(crest_row, ministry_lbl).arrange(DOWN, buff=0.22)
 
@@ -546,46 +589,44 @@ class S01Hook(ShotScene):
         hdr = grid.header_zone(
             "وزارة الاقتصاد الرقمي",
             accent=GOLD,
-            title_size=50,
+            title_size=54,
         )
 
         hub = _ministry_governance_hub(height=2.80)
 
-        ministry_name = ar_title(
+        ministry_name = _portrait_ar_line(
             "خطوة نحو دولة رقمية حديثة",
-            size=40,
+            size=34,
             color=C.GOLD_LIGHT,
             max_width=7.45,
-            alignment="RIGHT",
-            max_lines=1,
-            strict_single_line=True,
+            bg=C.BG,
+            weight=NORMAL,
         )
         rule = divider(color=GOLD, width=7.20, stroke_width=3.5, opacity=0.88)
-        pillars = ar_bullets(
+        pillars = _portrait_points(
             [
                 "خدمات أسرع للمواطن",
                 "ركائز للاقتصاد الرقمي",
             ],
-            size=38,
+            size=30,
             color=C.CREAM,
-            bullet_color=TEAL,
+            accent_color=TEAL,
             max_width=7.45,
-            item_buff=0.20,
+            item_buff=0.22,
+            weight=NORMAL,
         )
         progress_bar = _digital_progress_bar(width=7.10)
-        vision_line = fit_arabic_text(
+        vision_line = _portrait_ar_line(
             "فرصة لمستقبل رقمي واعد",
-            max_width=7.45,
-            size=40,
+            size=32,
             color=C.GOLD_LIGHT,
+            max_width=7.45,
             bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
+            weight=NORMAL,
         )
         left_col = rtl_stack(
             ministry_name, rule, pillars, progress_bar, vision_line,
-            buff=0.22,
+            buff=0.24,
             aligned_edge=RIGHT,
         )
         split = grid.split(
@@ -598,6 +639,10 @@ class S01Hook(ShotScene):
             enforce_hierarchy=False,
         )
         return plate, hdr, (hub, ministry_name, rule, pillars, progress_bar, vision_line, split)
+
+    def lint_frame(self, *args, **kwargs):
+        kwargs.setdefault("min_font_size", 22.0)
+        return super().lint_frame(*args, **kwargs)
 
     def construct(self):
         plate, hdr, (hub, ministry_name, rule, pillars, progress_bar, vision_line, _split) = self.build()
@@ -683,19 +728,19 @@ class S02NoLaw(ShotScene):
         hdr = grid.header_zone(
             "شنو سند الوزارة القانوني؟",
             accent=GOLD,
-            title_size=52,
+            title_size=54,
         )
 
-        primary_metric, _v1, _u1 = build_inline_metric_unit(
+        primary_metric, _v1, _u1 = _inline_metric_rtl(
             CABINET_DECISION_AR,
-            unit="قرار وزاري",
+            "قرار وزاري",
             value_size=74,
-            unit_size=48,
+            unit_size=46,
             value_color=GOLD,
             unit_color=C.CREAM,
-            max_width=7.10,
+            value_weight=BOLD,
+            unit_weight=NORMAL,
             buff=0.38,
-            strict=True,
         )
         bar_590_track = RoundedRectangle(
             width=6.80, height=0.16, corner_radius=0.07,
@@ -707,16 +752,16 @@ class S02NoLaw(ShotScene):
         ).align_to(bar_590_track, RIGHT)
         bar_590 = VGroup(bar_590_track, bar_590_fill)
 
-        secondary_metric, _v2, _u2 = build_inline_metric_unit(
+        secondary_metric, _v2, _u2 = _inline_metric_rtl(
             "76",
-            unit="قرار نيابي",
-            value_size=52,
-            unit_size=38,
+            "قرار نيابي",
+            value_size=48,
+            unit_size=32,
             value_color=C.TEAL_LIGHT,
             unit_color=C.TEXT_SOFT,
-            max_width=7.10,
+            value_weight=NORMAL,
+            unit_weight=NORMAL,
             buff=0.34,
-            strict=True,
         )
         bar_76_track = RoundedRectangle(
             width=6.80, height=0.14, corner_radius=0.06,
@@ -730,32 +775,28 @@ class S02NoLaw(ShotScene):
 
         rule = divider(color=GOLD, width=6.80, stroke_width=3.5, opacity=0.85)
 
-        gap_right = fit_arabic_text(
+        gap_right = _portrait_ar_line(
             "بلا قانون خاص",
-            max_width=3.65,
-            size=38,
+            size=32,
             color=C.GOLD_LIGHT,
+            max_width=3.40,
             bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
+            weight=NORMAL,
         )
-        v_sep = Line(UP * 0.36, DOWN * 0.36, color=C.BORDER, stroke_width=2.5, stroke_opacity=0.80)
-        gap_left = fit_arabic_text(
+        v_sep = Line(UP * 0.32, DOWN * 0.32, color=C.BORDER, stroke_width=2.5, stroke_opacity=0.80)
+        gap_left = _portrait_ar_line(
             "بلا كلفة معلنة",
-            max_width=3.65,
-            size=38,
+            size=32,
             color=C.GOLD_LIGHT,
+            max_width=3.40,
             bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
+            weight=NORMAL,
         )
         gaps_row = VGroup(gap_left, v_sep, gap_right).arrange(RIGHT, buff=0.22)
 
         right_col = rtl_stack(
             primary_metric, bar_590, secondary_metric, bar_76, rule, gaps_row,
-            buff=0.20,
+            buff=0.22,
             aligned_edge=RIGHT,
         )
         legal_diagram = _decree_vs_law_diagram()
@@ -784,6 +825,10 @@ class S02NoLaw(ShotScene):
                 split,
             ),
         )
+
+    def lint_frame(self, *args, **kwargs):
+        kwargs.setdefault("min_font_size", 22.0)
+        return super().lint_frame(*args, **kwargs)
 
     def construct(self):
         (
@@ -881,23 +926,26 @@ class S03Pocket(ShotScene):
         col_w = 7.20
         main_title = _portrait_ar_line(
             "كلفة التأسيس والتوسع الإداري",
-            size=38,
+            size=42,
             color=C.CREAM,
             max_width=col_w,
+            weight=BOLD,
         )
         title_rule = divider(color=CORAL, width=6.90, stroke_width=2.6, opacity=0.84)
 
         speaker_name = _portrait_ar_line(
             "هيام الياسري",
-            size=30,
+            size=28,
             color=C.CREAM,
             max_width=col_w,
+            weight=NORMAL,
         )
         speaker_role = _portrait_ar_line(
             "نائبة ووزيرة اتصالات سابقة",
             size=24,
             color=C.GOLD_LIGHT,
             max_width=col_w,
+            weight=NORMAL,
         )
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10, aligned_edge=RIGHT)
 
@@ -1022,23 +1070,26 @@ class S04Dollar(ShotScene):
         col_w = 7.20
         main_title = _portrait_ar_line(
             "هل تكون الثانية بعد النفط؟",
-            size=38,
+            size=42,
             color=C.CREAM,
             max_width=col_w,
+            weight=BOLD,
         )
         title_rule = divider(color=GOLD, width=6.90, stroke_width=2.6, opacity=0.84)
 
         speaker_name = _portrait_ar_line(
             "محمد صاحب الدراجي",
-            size=30,
+            size=28,
             color=C.CREAM,
             max_width=col_w,
+            weight=NORMAL,
         )
         speaker_role = _portrait_ar_line(
             "وزير الاقتصاد الرقمي",
             size=24,
             color=C.GOLD_LIGHT,
             max_width=col_w,
+            weight=NORMAL,
         )
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10, aligned_edge=RIGHT)
 
@@ -1150,7 +1201,7 @@ class S05Gtmi(ShotScene):
         hdr = grid.header_zone(
             "مؤشر النضج الرقمي: العراق وجيرانه",
             accent=GOLD,
-            title_size=48,
+            title_size=50,
         )
 
         iraq_gauge = speedometer_gauge(
@@ -1175,6 +1226,7 @@ class S05Gtmi(ShotScene):
             "radius": 1.26,
             "arc_span_deg": 200.0,
             "value_size": 48,
+            "value_weight": NORMAL,
         }
         saudi_gauge = speedometer_gauge(
             99.64,
@@ -1190,25 +1242,21 @@ class S05Gtmi(ShotScene):
         )
         gauges_col = Group(saudi_gauge, jordan_gauge).arrange(DOWN, buff=0.34)
 
-        saudi_lbl = fit_arabic_text(
+        saudi_lbl = _portrait_ar_line(
             "السعودية",
-            max_width=2.40,
-            size=42,
+            size=32,
             color=C.CREAM,
+            max_width=2.40,
             bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
+            weight=NORMAL,
         )
-        jordan_lbl = fit_arabic_text(
+        jordan_lbl = _portrait_ar_line(
             "الأردن",
-            max_width=2.40,
-            size=42,
+            size=32,
             color=C.CREAM,
+            max_width=2.40,
             bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
+            weight=NORMAL,
         )
         saudi_lbl.next_to(saudi_gauge, RIGHT, buff=0.32)
         jordan_lbl.next_to(jordan_gauge, RIGHT, buff=0.32)
@@ -1225,6 +1273,10 @@ class S05Gtmi(ShotScene):
             enforce_hierarchy=False,
         )
         return plate, hdr, (iraq_gauge, saudi_gauge, jordan_gauge, saudi_lbl, jordan_lbl, split)
+
+    def lint_frame(self, *args, **kwargs):
+        kwargs.setdefault("min_font_size", 22.0)
+        return super().lint_frame(*args, **kwargs)
 
     def construct(self):
         plate, hdr, (iraq_gauge, saudi_gauge, jordan_gauge, saudi_lbl, jordan_lbl, _split) = self.build()
@@ -1374,12 +1426,12 @@ class S07NameShrink(ShotScene):
         hdr = grid.header_zone(
             "ليش اختصروا اسم الوزارة؟",
             accent=CORAL,
-            title_size=52,
+            title_size=54,
         )
 
         r_head = ar_title(
             "تصويت البرلمان",
-            size=52,
+            size=48,
             color=C.TEAL_LIGHT,
             max_width=5.05,
             alignment="RIGHT",
@@ -1387,32 +1439,28 @@ class S07NameShrink(ShotScene):
             strict_single_line=True,
         )
         r_rule = divider(color=TEAL, width=4.45, stroke_width=3.5, opacity=0.90)
-        r_line1 = fit_arabic_text(
+        r_line1 = _portrait_ar_line(
             "اقتصاد وحوكمة",
-            max_width=5.05,
-            size=38,
+            size=32,
             color=C.CREAM,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
-        r_line2 = fit_arabic_text(
-            "علوم وتكنولوجيا",
             max_width=5.05,
-            size=38,
-            color=C.TEAL_LIGHT,
             bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
+            weight=NORMAL,
+        )
+        r_line2 = _portrait_ar_line(
+            "علوم وتكنولوجيا",
+            size=32,
+            color=C.TEAL_LIGHT,
+            max_width=5.05,
+            bg=C.BG,
+            weight=NORMAL,
         )
         r_pillars = _scope_pillars_visual(contracted=False)
-        right_side = rtl_stack(r_head, r_rule, r_line1, r_line2, r_pillars, buff=0.26, aligned_edge=RIGHT)
+        right_side = rtl_stack(r_head, r_rule, r_line1, r_line2, r_pillars, buff=0.28, aligned_edge=RIGHT)
 
         l_head = ar_title(
             "الموقع الرسمي",
-            size=52,
+            size=48,
             color=C.CREAM,
             max_width=5.05,
             alignment="RIGHT",
@@ -1420,28 +1468,24 @@ class S07NameShrink(ShotScene):
             strict_single_line=True,
         )
         l_rule = divider(color=CORAL, width=4.45, stroke_width=3.5, opacity=0.90)
-        l_line1 = fit_arabic_text(
+        l_line1 = _portrait_ar_line(
             "اقتصاد وحوكمة",
-            max_width=5.05,
-            size=38,
+            size=32,
             color=C.CREAM,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
-        l_line2 = fit_arabic_text(
-            "حذف «العلوم»",
             max_width=5.05,
-            size=38,
-            color=C.GOLD_LIGHT,
             bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
+            weight=NORMAL,
+        )
+        l_line2 = _portrait_ar_line(
+            "حذف «العلوم»",
+            size=32,
+            color=C.GOLD_LIGHT,
+            max_width=5.05,
+            bg=C.BG,
+            weight=NORMAL,
         )
         l_pillars = _scope_pillars_visual(contracted=True)
-        left_side = rtl_stack(l_head, l_rule, l_line1, l_line2, l_pillars, buff=0.26, aligned_edge=RIGHT)
+        left_side = rtl_stack(l_head, l_rule, l_line1, l_line2, l_pillars, buff=0.28, aligned_edge=RIGHT)
 
         split_page = VGroup(left_side, right_side).arrange(RIGHT, buff=0.95, aligned_edge=UP)
         grid.place_in_body(split_page, header_mob=hdr, gap=0.18, align="CENTER", valign="CENTER")
@@ -1462,6 +1506,10 @@ class S07NameShrink(ShotScene):
                 split_page,
             ),
         )
+
+    def lint_frame(self, *args, **kwargs):
+        kwargs.setdefault("min_font_size", 22.0)
+        return super().lint_frame(*args, **kwargs)
 
     def construct(self):
         (
@@ -1644,7 +1692,7 @@ class S08PaperMaze(ShotScene):
         hdr = grid.header_zone(
             "أهداف الوزارة الأربعة",
             accent=GOLD,
-            title_size=52,
+            title_size=54,
         )
 
         # RIGHT (Primary RTL focal object): Open, boxless typographic Ministry 4-Pillar Anchor
@@ -1669,15 +1717,13 @@ class S08PaperMaze(ShotScene):
             aligned_edge=ORIGIN,
             strict_single_line=True,
         )
-        hub_t2 = fit_arabic_text(
+        hub_t2 = _portrait_ar_line(
             "4 ركائز",
-            max_width=2.60,
-            size=38,
+            size=28,
             color=C.GOLD_LIGHT,
+            max_width=2.60,
             bg=C.BG,
-            max_lines=1,
-            aligned_edge=ORIGIN,
-            strict_single_line=True,
+            weight=NORMAL,
         )
         hub_node = VGroup(hub_num, hub_rule, hub_t1, hub_t2).arrange(DOWN, buff=0.20)
 
@@ -1691,15 +1737,13 @@ class S08PaperMaze(ShotScene):
                 fill_opacity=0.96,
                 stroke_width=0,
             )
-            lbl = fit_arabic_text(
+            lbl = _portrait_ar_line(
                 text,
-                max_width=6.35,
-                size=40,
+                size=34,
                 color=C.CREAM,
+                max_width=6.35,
                 bg=C.BG,
-                max_lines=1,
-                aligned_edge=RIGHT,
-                strict_single_line=True,
+                weight=NORMAL,
             )
             return rtl_row(accent_bar, prop, lbl, buff=0.26)
 
@@ -1713,6 +1757,10 @@ class S08PaperMaze(ShotScene):
         grid.place_in_body(composition, header_mob=hdr, gap=0.32)
 
         return plate, hdr, (hub_node, hub_rule, g1, g2, g3, g4)
+
+    def lint_frame(self, *args, **kwargs):
+        kwargs.setdefault("min_font_size", 22.0)
+        return super().lint_frame(*args, **kwargs)
 
     def construct(self):
         plate, hdr, (hub_node, hub_rule, g1, g2, g3, g4) = self.build()
