@@ -597,8 +597,8 @@ class S91AppWithoutLaw(ShotScene):
 
         # RIGHT: Unified tall (~9:19.5) IraqPass smartphone mockup atop 3D pedestal plinth
         phone = _build_iraq_pass_phone(
-            width=2.04,
-            height=4.16,
+            width=1.34,
+            height=2.72,
             accent=C.TEAL_LIGHT,
             status_color=TEAL,
             title_text=None,
@@ -623,16 +623,18 @@ class S91AppWithoutLaw(ShotScene):
             show_dock=True,
             show_status_chrome=True,
         )
-        phone_plinth = plinth_3d(2.38, TEAL, height=0.14, depth=0.42, tilt_deg=(16, 0))
+        phone_plinth = plinth_3d(2.10, TEAL, height=0.14, depth=0.42, tilt_deg=(16, 0))
+        phone_unit = _centered_stack(phone, phone_plinth, buff=0.12)
         r_ttl = ar_title(
             "عراق باس",
             size=SIZE.card_title,
             color=C.TEAL_LIGHT,
             max_width=3.80,
-            alignment="CENTER",
+            alignment="RIGHT",
             strict_single_line=True,
         )
-        right_col = _centered_stack(phone, phone_plinth, r_ttl, buff=0.14)
+        r_sub = _editorial_line("تطبيق خدمات موحّد", TEAL, max_width=4.60, size=SIZE.body)
+        r_text = rtl_stack(r_ttl, r_sub, buff=0.20, aligned_edge=RIGHT)
 
         # LEFT: Concrete true-3D unwritten legal statute dossier + missing shield + crisp single-line facts
         statute_doc = dossier_3d(
@@ -660,14 +662,31 @@ class S91AppWithoutLaw(ShotScene):
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        l1 = _editorial_line("بلا قانون بيانات نافذ", CORAL, max_width=5.65, size=SIZE.body)
-        l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=5.65, size=SIZE.body)
-        left_col = rtl_stack(book, l_ttl, l1, l2, buff=0.20, aligned_edge=RIGHT)
+        l1 = _editorial_line("بلا قانون بيانات نافذ", CORAL, max_width=5.10, size=SIZE.body)
+        l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=5.10, size=SIZE.body)
+        l_text = rtl_stack(l_ttl, l1, l2, buff=0.18, aligned_edge=RIGHT)
 
-        # CENTER: Clean contrast divider vertically centered with both columns
-        vs_div = _v_divider(height=max(right_col.height, left_col.height), color=CORAL, opacity=0.55)
-        body = split_columns(right_col, left_col, buff=0.56, aligned_edge=ORIGIN, divider=vs_div)
-        g.place_in_body(body, header_mob=hdr, gap=0.32)
+        # CENTER: Clean contrast divider with paired icons on exact same Y and equal horizontal gap
+        icon_gap = 0.56
+        col_gap = 0.52
+        vs_div = _v_divider(height=max(phone_unit.height, book.height) + max(r_text.height, l_text.height) + 0.34, color=CORAL, opacity=0.55)
+        phone_unit.next_to(vs_div, RIGHT, buff=icon_gap)
+        book.next_to(vs_div, LEFT, buff=icon_gap)
+        book.match_y(phone_unit)
+        icon_row = Group(phone_unit, book)
+        icon_row.align_to(vs_div, UP)
+
+        y_ref_txt = Line(LEFT * 0.01, RIGHT * 0.01, stroke_opacity=0).next_to(icon_row, DOWN, buff=0.22)
+        r_text.next_to(vs_div, RIGHT, buff=col_gap).align_to(y_ref_txt, UP)
+        l_text.next_to(vs_div, LEFT, buff=col_gap).align_to(y_ref_txt, UP)
+
+        right_col = Group(phone_unit, r_text)
+        left_col = Group(book, l_text)
+        body = Group(right_col, vs_div, left_col)
+        g.place_in_body(body, header_mob=hdr, gap=0.24)
+        self.divider = vs_div
+        self.right_icon = phone_unit
+        self.left_icon = book
         cine(
             self,
             p,

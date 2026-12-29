@@ -1577,15 +1577,32 @@ def test_rebuilt_chapter_drivers_semantic_order_and_keys():
 
 @pytest.mark.requires_manim
 def test_split_divider_icon_row_and_gap_symmetry(monkeypatch, tmp_path):
-    """Verify ch03_S20CloudQuestion and swept split-divider shots share exact icon Y and divider gaps."""
+    """Verify all 18 split-divider and 3-column divider shots share exact icon Y and divider gaps."""
     import manim
     from PIL import Image
 
     from chapters.shots03_cloud import S19CloudExists, S20CloudQuestion
-    from chapters.shots08_structure import S62NameShrunk
+    from chapters.shots07_boycott import S51CountingUnits
+    from chapters.shots08_structure import S62NameShrunk, S65NotCosmetic
     from chapters.shots09_science import S76ResearchFuture
-    from chapters.shots12_supporters import S96DedicatedMinistry, S99MarketActivation
-    from chapters.shots14_tests import S112FeasibilityStudy, S117PrepareNotPublish
+    from chapters.shots10_obstacles import (
+        S78ThreeObstacles,
+        S80GatewaysUnavailable,
+        S81dLocal,
+        S83NoDisputeMechanism,
+    )
+    from chapters.shots11_data import S91AppWithoutLaw
+    from chapters.shots12_supporters import (
+        S94NoMinisterNoBudget,
+        S96DedicatedMinistry,
+        S99MarketActivation,
+    )
+    from chapters.shots14_tests import (
+        S112FeasibilityStudy,
+        S117PrepareNotPublish,
+        S121DocumentedFollowUp,
+        S122Verdict,
+    )
     from components import plates as _plates, realmedia as _realmedia
 
     dummy_png = tmp_path / "dummy_plate.png"
@@ -1608,15 +1625,27 @@ def test_split_divider_icon_row_and_gap_symmetry(monkeypatch, tmp_path):
     monkeypatch.setattr(_plates, "open_asset_rgb", _safe_open)
     monkeypatch.setattr(_realmedia, "render_bg_plate", _safe_bg)
 
-    shots = (
+    two_col_shots = (
         S19CloudExists,
         S20CloudQuestion,
+        S51CountingUnits,
         S62NameShrunk,
+        S65NotCosmetic,
         S76ResearchFuture,
+        S80GatewaysUnavailable,
+        S81dLocal,
+        S83NoDisputeMechanism,
+        S91AppWithoutLaw,
         S96DedicatedMinistry,
         S99MarketActivation,
         S112FeasibilityStudy,
         S117PrepareNotPublish,
+    )
+    three_col_shots = (
+        S78ThreeObstacles,
+        S94NoMinisterNoBudget,
+        S121DocumentedFollowUp,
+        S122Verdict,
     )
     cfg = {
         "dry_run": True,
@@ -1626,17 +1655,23 @@ def test_split_divider_icon_row_and_gap_symmetry(monkeypatch, tmp_path):
         "verbosity": "ERROR",
     }
     with manim.tempconfig(cfg):
-        for cls in shots:
+        for cls in two_col_shots:
             sc = cls()
             sc.construct()
             div, r_ic, l_ic = sc.divider, sc.right_icon, sc.left_icon
-            y_diff = abs(r_ic.get_y() - l_ic.get_y())
-            gap_right = r_ic.get_left()[0] - div.get_x()
-            gap_left = div.get_x() - l_ic.get_right()[0]
-            assert y_diff < 1e-3, f"{cls.__name__} icon Y mismatch: {y_diff:.6f}"
-            assert abs(gap_right - gap_left) < 1e-3, (
-                f"{cls.__name__} divider gap mismatch: right={gap_right:.4f} vs left={gap_left:.4f}"
-            )
+            assert abs(r_ic.get_y() - l_ic.get_y()) < 1e-3, f"{cls.__name__} icon Y mismatch"
+            gap_r = r_ic.get_left()[0] - div.get_right()[0]
+            gap_l = div.get_left()[0] - l_ic.get_right()[0]
+            assert abs(gap_r - gap_l) < 1e-3, f"{cls.__name__} gap mismatch: {gap_r:.4f} vs {gap_l:.4f}"
+        for cls in three_col_shots:
+            sc = cls()
+            sc.construct()
+            d1, d2 = sc.dividers
+            i1, i2, i3 = sc.row_icons
+            assert abs(i1.get_y() - i2.get_y()) < 1e-3 and abs(i2.get_y() - i3.get_y()) < 1e-3, f"{cls.__name__} Y"
+            g1r, g1l = i1.get_left()[0] - d1.get_right()[0], d1.get_left()[0] - i2.get_right()[0]
+            g2r, g2l = i2.get_left()[0] - d2.get_right()[0], d2.get_left()[0] - i3.get_right()[0]
+            assert max(abs(g1r - g1l), abs(g2r - g2l), abs(g1r - g2r)) < 1e-3, f"{cls.__name__} gaps"
 
 
 

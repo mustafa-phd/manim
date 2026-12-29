@@ -1178,7 +1178,7 @@ class S65NotCosmetic(ShotScene):
             strict_single_line=True,
             weight="NORMAL",
         )
-        right_unit = rtl_stack(workforce_3d, hero_line, hero_caveat, buff=0.24, aligned_edge=RIGHT)
+        r_text = rtl_stack(hero_line, hero_caveat, buff=0.22, aligned_edge=RIGHT)
 
         # LEFT: Concrete 3D Severed Institutional Bridge + Explanation
         l_head = ar_title("أهمية الاسم", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=4.75, alignment="RIGHT", strict_single_line=True)
@@ -1201,11 +1201,29 @@ class S65NotCosmetic(ShotScene):
             line_buff=0.20,
             weight="NORMAL",
         )
-        left_unit = rtl_stack(l_head, link_diag, l_body, buff=0.26, aligned_edge=RIGHT)
+        l_text = rtl_stack(l_head, l_body, buff=0.22, aligned_edge=RIGHT)
 
-        vdiv = _ch08_hairline(height=max(right_unit.height, left_unit.height) + 0.10)
-        comp = split_columns(right_unit, left_unit, buff=0.52, aligned_edge=ORIGIN, divider=vdiv)
-        grid.place_in_body(comp, header_mob=hdr, gap=0.46)
+        # Center vertical divider with paired visual icons on exact same Y and equal horizontal gap
+        icon_gap = 0.56
+        col_gap = 0.52
+        vdiv = _ch08_hairline(height=max(workforce_3d.height, link_diag.height) + max(r_text.height, l_text.height) + 0.44)
+        workforce_3d.next_to(vdiv, RIGHT, buff=icon_gap)
+        link_diag.next_to(vdiv, LEFT, buff=icon_gap)
+        link_diag.match_y(workforce_3d)
+        icon_row = VGroup(workforce_3d, link_diag)
+        icon_row.align_to(vdiv, UP)
+
+        y_ref_txt = Line(LEFT * 0.01, RIGHT * 0.01, stroke_opacity=0).next_to(icon_row, DOWN, buff=0.34)
+        r_text.next_to(vdiv, RIGHT, buff=col_gap).align_to(y_ref_txt, UP)
+        l_text.next_to(vdiv, LEFT, buff=col_gap).align_to(y_ref_txt, UP)
+
+        right_unit = VGroup(workforce_3d, r_text)
+        left_unit = VGroup(link_diag, l_text)
+        comp = VGroup(right_unit, vdiv, left_unit)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.44)
+        self.divider = vdiv
+        self.right_icon = workforce_3d
+        self.left_icon = link_diag
 
         def go(scene):
             p_dot = Dot(point=seg_r.get_start(), radius=0.08, color=GOLD)
