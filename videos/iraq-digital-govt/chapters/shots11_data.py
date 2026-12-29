@@ -560,47 +560,47 @@ class S91DraftOnly(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s91_privacy_law_draft_only.jpg",
-            darken=0.44,
-            tint=0.44,
+            darken=0.72,
+            tint=0.62,
             blur=3,
             focus=(0.45, 0.50),
-            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.54)),
+            scrims=(("top", 0.92, 0.48), ("bottom", 0.92, 0.58)),
             z_index=-10,
         )
         g = rtl_grid()
         hdr = g.header_zone("تطبيق موعود… قانون غائب", accent=CORAL, title_size=60)
 
-        # RIGHT: Concrete Iraq Pass smartphone mockup + crisp single-line label
+        # RIGHT: Concrete Iraq Pass smartphone mockup with generous inner bezel padding + single-line label
         phone = _build_iraq_pass_phone(
-            width=2.92,
-            height=3.45,
-            accent=TEAL,
+            width=3.28,
+            height=3.65,
+            accent=C.TEAL_LIGHT,
             status_color=TEAL,
             title_text="عراق باس",
             show_qr=False,
         )
         r_ttl = fit_arabic_text(
             "تطبيق موعود",
-            max_width=4.20,
+            max_width=3.80,
             size=38,
-            color=TEAL,
+            color=CREAM,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        right_col = rtl_stack(phone, r_ttl, buff=0.16, aligned_edge=RIGHT)
+        right_col = rtl_stack(phone, r_ttl, buff=0.22, aligned_edge=RIGHT)
 
-        # CENTER: Clean contrast divider
-        vs_div = _v_divider(height=3.4, color=CORAL, opacity=0.55)
+        # CENTER: Clean contrast divider with generous horizontal breathing room
+        vs_div = _v_divider(height=3.8, color=CORAL, opacity=0.55)
 
-        # LEFT: Concrete empty/unwritten legal statute book + missing shield + single-line facts
-        book = _build_empty_statute_book(width=3.55, height=2.20, accent=CORAL)
+        # LEFT: Concrete empty/unwritten legal statute book + missing shield + crisp single-line facts
+        book = _build_empty_statute_book(width=3.75, height=2.25, accent=CORAL)
         l_ttl = fit_arabic_text(
             "قانون غائب",
-            max_width=5.45,
+            max_width=5.10,
             size=38,
-            color=CORAL,
+            color=CREAM,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
@@ -608,15 +608,19 @@ class S91DraftOnly(ShotScene):
         )
         l1 = _editorial_line("بلا قانون بيانات نافذ", CORAL, max_width=5.65, size=38)
         l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=5.65, size=38)
-        left_col = rtl_stack(book, l_ttl, l1, l2, buff=0.14, aligned_edge=RIGHT)
+        left_col = rtl_stack(book, l_ttl, l1, l2, buff=0.20, aligned_edge=RIGHT)
 
-        body = rtl_row(right_col, vs_div, left_col, buff=0.34)
-        g.place_in_body(body, header_mob=hdr, gap=0.34)
+        body = rtl_row(right_col, vs_div, left_col, buff=0.58)
+        g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,
             p,
             hdr,
             [(right_col, "grow"), (vs_div, "fade"), (left_col, "rise")],
+            fg_motion=[
+                ("orbit", phone.scan_arc, {"rate": 0.65}),
+                ("float", book.missing_shield, {"amp": 0.035, "freq": 1.6}),
+            ],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
