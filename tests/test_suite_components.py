@@ -2059,7 +2059,7 @@ def test_badges_bidi_numeric_parser_ranges_inequalities_signs_and_percents(monke
         fake_layout = types.ModuleType("components.layout")
         fake_layout.LayoutOverflowError = RuntimeError
         fake_layout.fit = lambda m, **_kw: m
-        fake_layout.centered_stack = lambda *items, buff=0.22: _FakeGroup(*items).arrange(
+        fake_layout.centered_stack = lambda *items, buff=0.22, **_kw: _FakeGroup(*items).arrange(
             fake_manim.DOWN, buff=buff
         )
         monkeypatch.setitem(sys.modules, "components.layout", fake_layout)

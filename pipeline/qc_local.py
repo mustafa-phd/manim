@@ -6761,10 +6761,11 @@ def _audit_manifest_series_reuse(entries, violations, *, max_series_reuse: int =
             )
 
 
-def _validate_manifest_entry_sha_and_disk_ocr(
+def _validate_manifest_entry_sha256_and_disk_ocr(
     entry,
     label,
     *,
+    rel_path_raw,
     root,
     root_resolved,
     require_provenance,
@@ -6772,10 +6773,8 @@ def _validate_manifest_entry_sha_and_disk_ocr(
     screen_image_fn,
     violations,
 ):
-    """Validate content_sha256 format/on-disk digest and run optional on-disk OCR/watermark screening."""
+    """Validate content_sha256 digest format, on-disk hash match, and optional OCR/watermark screening."""
     import hashlib
-
-    rel_path_raw = str(entry.get("path") or "").strip()
     sha_raw = entry.get("content_sha256")
     sha_str = str(sha_raw).strip().lower() if sha_raw is not None else ""
     if sha_raw is not None and not re.fullmatch(r"[0-9a-f]{64}", sha_str):
@@ -6830,6 +6829,46 @@ def _validate_manifest_entry_sha_and_disk_ocr(
                             )
                 break
 
+def _validate_manifest_entry_subject_and_geo_coherence(entry, label, violations):
+    """Enforce subject & geographic coherence guards on a manifest entry."""
+    try:
+        import pipeline.media_selector as _ms_coh
+    except ImportError:
+        import media_selector as _ms_coh  # type: ignore[no-redef]
+    from urllib.parse import unquote as _unquote_coh
+
+    query_text = str(entry.get("query") or "")
+    ctx_text = f"{query_text} {entry.get('context_ar') or ''}"
+    q_tokens = _ms_coh._tokenize_semantic(ctx_text, include_arabic=True)
+    en_q_tokens = _ms_coh._tokenize_semantic(query_text, include_arabic=False)
+    cand_raw = _unquote_coh(f"{entry.get('source_url') or ''} {entry.get('attribution') or ''} {entry.get('title') or ''}")
+    cand_low = cand_raw.lower()
+    cand_tokens = _ms_coh._tokenize_semantic(cand_raw, include_arabic=True)
+    sw_c = _common_safe_int(entry.get("source_width")) or 0
+    sh_c = _common_safe_int(entry.get("source_height")) or 0
+    ar_c = (float(sw_c) / float(sh_c)) if (sw_c > 0 and sh_c > 0) else 0.0
+    if not (en_q_tokens & _ms_coh.ORBITAL_SPACE_QUERY_TOKENS):
+        if (
+            ar_c >= _ms_coh.MAX_NON_ORBITAL_ASPECT
+            or bool(cand_tokens & _ms_coh.EQUIRECTANGULAR_PANORAMA_TOKENS)
+            or bool(re.search(r"(?:^|[^0-9])360(?:[^0-9]|$)", cand_low))
+            or ("panorama" in cand_low and ar_c >= 1.85)
+        ):
+            violations.append(
+                f"{label}: equirectangular/360 panorama forbidden on non-orbital scene (aspect={ar_c:.2f})"
+            )
+    if (en_q_tokens & _ms_coh.SERVER_TECH_QUERY_TOKENS) and (
+        bool(cand_tokens & _ms_coh.VINTAGE_HARDWARE_TOKENS)
+        or any(tok in cand_low for tok in ("solder_side", "ide_plus", "via486", "ultra2_scsi", "robotron", "goldstar", "matrox"))
+    ):
+        violations.append(
+            f"{label}: vintage 1980s-90s hardware board forbidden on modern tech/datacenter query"
+        )
+    foreign_hits = (cand_tokens & _ms_coh.FOREIGN_CITY_LANDMARK_TOKENS) - q_tokens
+    if (q_tokens & _ms_coh.MENA_GEO_TOKENS) and foreign_hits:
+        violations.append(
+            f"{label}: foreign city/landmark mismatch ({sorted(foreign_hits)[0]!r}) on Iraqi/MENA scene"
+        )
 
 def _validate_manifest_entry_editorial_and_coherence(
     entry,
@@ -6880,44 +6919,7 @@ def _validate_manifest_entry_editorial_and_coherence(
                 )
                 break
 
-    try:
-        import pipeline.media_selector as _ms_coh
-    except ImportError:
-        import media_selector as _ms_coh  # type: ignore[no-redef]
-    from urllib.parse import unquote as _unquote_coh
-
-    query_text = str(entry.get("query") or "")
-    ctx_text = f"{query_text} {entry.get('context_ar') or ''}"
-    q_tokens = _ms_coh._tokenize_semantic(ctx_text, include_arabic=True)
-    en_q_tokens = _ms_coh._tokenize_semantic(query_text, include_arabic=False)
-    cand_raw = _unquote_coh(f"{entry.get('source_url') or ''} {entry.get('attribution') or ''} {entry.get('title') or ''}")
-    cand_low = cand_raw.lower()
-    cand_tokens = _ms_coh._tokenize_semantic(cand_raw, include_arabic=True)
-    sw_c = _common_safe_int(entry.get("source_width")) or 0
-    sh_c = _common_safe_int(entry.get("source_height")) or 0
-    ar_c = (float(sw_c) / float(sh_c)) if (sw_c > 0 and sh_c > 0) else 0.0
-    if not (en_q_tokens & _ms_coh.ORBITAL_SPACE_QUERY_TOKENS):
-        if (
-            ar_c >= _ms_coh.MAX_NON_ORBITAL_ASPECT
-            or bool(cand_tokens & _ms_coh.EQUIRECTANGULAR_PANORAMA_TOKENS)
-            or bool(re.search(r"(?:^|[^0-9])360(?:[^0-9]|$)", cand_low))
-            or ("panorama" in cand_low and ar_c >= 1.85)
-        ):
-            violations.append(
-                f"{label}: equirectangular/360 panorama forbidden on non-orbital scene (aspect={ar_c:.2f})"
-            )
-    if (en_q_tokens & _ms_coh.SERVER_TECH_QUERY_TOKENS) and (
-        bool(cand_tokens & _ms_coh.VINTAGE_HARDWARE_TOKENS)
-        or any(tok in cand_low for tok in ("solder_side", "ide_plus", "via486", "ultra2_scsi", "robotron", "goldstar", "matrox"))
-    ):
-        violations.append(
-            f"{label}: vintage 1980s-90s hardware board forbidden on modern tech/datacenter query"
-        )
-    foreign_hits = (cand_tokens & _ms_coh.FOREIGN_CITY_LANDMARK_TOKENS) - q_tokens
-    if (q_tokens & _ms_coh.MENA_GEO_TOKENS) and foreign_hits:
-        violations.append(
-            f"{label}: foreign city/landmark mismatch ({sorted(foreign_hits)[0]!r}) on Iraqi/MENA scene"
-        )
+    _validate_manifest_entry_subject_and_geo_coherence(entry, label, violations)
 
 
 def _validate_manifest_entry_provenance_and_editorial(
@@ -6938,6 +6940,7 @@ def _validate_manifest_entry_provenance_and_editorial(
     screen_image_fn=None,
 ):
     """Validate URL hygiene, provenance/SHA-256, Arabic spelling, and editorial denylist for a manifest entry."""
+    rel_path_raw = str(entry.get("path") or "").strip()
     src_url = str(entry.get("source_url") or "").strip()
     src_domain = str(entry.get("source_domain") or "").strip().lower()
     if src_domain in blocked_military_domains or any(d in src_url.lower() for d in blocked_military_domains):
@@ -6965,9 +6968,10 @@ def _validate_manifest_entry_provenance_and_editorial(
     _audit_manifest_visual_verification(
         entry, label, require_provenance=require_provenance, violations=violations
     )
-    _validate_manifest_entry_sha_and_disk_ocr(
+    _validate_manifest_entry_sha256_and_disk_ocr(
         entry,
         label,
+        rel_path_raw=rel_path_raw,
         root=root,
         root_resolved=root_resolved,
         require_provenance=require_provenance,

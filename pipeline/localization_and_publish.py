@@ -2007,6 +2007,10 @@ def verify_master_export(
             fixes.append("Remux with `-movflags +faststart+negative_cts_offsets` so the `moov` atom precedes `mdat`.")
         elif v_msg.startswith("container_no_edit_list"):
             fixes.append("Remux with `-use_editlist 0` to eliminate MP4 `elst` edit lists.")
+        elif v_msg.startswith("container_clean_metadata"):
+            fixes.append("Remux with `-map_metadata -1` to strip leaked MP4 container metadata tags.")
+        elif v_msg.startswith("container_track_languages"):
+            fixes.append("Remux with `-metadata:s:v:0 language=ara -metadata:s:a:0 language=ara` to set Arabic ISO 639-2 track language tags.")
         elif v_msg.startswith("gop_interval"):
             fixes.append("Encode with closed 2-second GOP (`-g 120 -keyint_min 120 -sc_threshold 0 -flags +cgop`).")
         elif v_msg.startswith("pix_fmt"):

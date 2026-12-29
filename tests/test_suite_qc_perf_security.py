@@ -2338,9 +2338,12 @@ def test_channel_branding_full_qc_gate_and_wiring():
 
     # 4. Honest SVG-backed WCAG 2.2 + APCA contrast (backdrop on Light #FFFFFF + user-mandated pure-blue #0000FF star exempt + violet ring / gold satellite fills on BG & Dark UIs)
     assert brand_assets.BRAND_COLOR_STAR_BLUE == "#0000FF"
+    assert brand_assets.BRAND_COLOR_PILLAR_DOT != brand_assets.BRAND_COLOR_STAR_BLUE
     assert report["contrast"]["ok"] is True, report["contrast"]["violations"]
     pair_map = {p["pair"]: p for p in report["contrast"]["pairs"]}
     assert pair_map["avatar_backdrop_on_light_ui"]["ok"] is True
+    assert pair_map["banner_youtube_pillar_dot_on_band"]["ok"] is True
+    assert pair_map["banner_facebook_pillar_dot_on_band"]["ok"] is True
     for expected_fill in ("0000ff", "c6b4fc", "ffd166", "fff7e6"):
         assert pair_map[f"avatar_fill_{expected_fill}_on_bg"]["ok"] is True
         assert pair_map[f"avatar_fill_{expected_fill}_on_youtube_dark"]["ok"] is True
@@ -2516,13 +2519,16 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
             '<rect id="bannerBand" width="100" height="100" fill="#160836" />'
             '<g id="bannerEmblem"><rect width="10" height="10" fill="#F0B429" /></g>'
             '<g id="heroTitleText" fill="#F5F2FF" />'
-            '<g id="editorialPillarsText" fill="#FFD166" />'
+            '<g id="editorialPillarsText" fill="#FFD166">'
+            '<circle class="pillarDot" cx="50" cy="50" r="6" fill="#0000FF" /></g>'
             "</svg>",
             encoding="utf-8",
         )
     contrast_bad = brand_assets.brand_audit_contrast_pairs(tmp_path)
     assert contrast_bad["ok"] is False
     assert any("avatar_fill_2a1254_on_bg" in v for v in contrast_bad["violations"])
+    assert any("banner_youtube_pillar_dot_on_band" in v for v in contrast_bad["violations"])
+    assert any("banner_facebook_pillar_dot_on_band" in v for v in contrast_bad["violations"])
 
     # 1b. Emblem color parity catches drift between logo_final.svg and banner #bannerEmblem
     parity_bad = brand_assets.brand_audit_emblem_color_parity(tmp_path)
@@ -2657,6 +2663,11 @@ def test_channel_branding_hero_title_font_weight_guard(tmp_path: Path, monkeypat
         assert res["ok"] is True, (plat, res["violations"])
         ratio = res["hero_title_width_height_ratio"]
         assert ratio is not None and ratio >= brand_assets.BANNER_HERO_TITLE_MIN_WIDTH_HEIGHT_RATIO, (plat, ratio)
+        stem_ratio = res["pillars_stem_height_ratio"]
+        assert stem_ratio is not None and stem_ratio >= brand_assets.BANNER_PILLARS_MIN_STEM_HEIGHT_RATIO, (
+            plat,
+            stem_ratio,
+        )
 
     # 2. Negative-injection test: Regular-weight #heroTitleText bbox (698.64x117.60 -> ratio 5.941) fails QC
     fb_src = (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
@@ -2673,6 +2684,21 @@ def test_channel_branding_hero_title_font_weight_guard(tmp_path: Path, monkeypat
     assert thin_res["ok"] is False
     assert thin_res["hero_title_width_height_ratio"] == 5.941
     assert any("Hero title weight regression" in v for v in thin_res["violations"])
+
+    # 2b. Negative-injection test: Regular-weight #editorialPillarsText Alif path (stem/height=0.1435) fails QC
+    thin_pillars_text, p_count = re.subn(
+        r'(<path\s+d=")M1079\.74 499\.54H1086\.00V531\.46H1079\.74Z(")',
+        r"\g<1>M1081.42 499.54H1086.00V531.46H1081.42Z\2",
+        fb_src,
+        count=1,
+    )
+    assert p_count == 1
+    thin_pillars_fb = tmp_path / "banner_facebook_thin_pillars.svg"
+    thin_pillars_fb.write_text(thin_pillars_text, encoding="utf-8")
+    thin_pillars_res = brand_assets.brand_audit_banner_safe_zones(thin_pillars_fb, "facebook")
+    assert thin_pillars_res["ok"] is False
+    assert thin_pillars_res["pillars_stem_height_ratio"] == 0.1435
+    assert any("Pillar weight regression" in v for v in thin_pillars_res["violations"])
 
     # 3. Portable font resolution guards against Regular-weight degradation (never silently skips on non-Debian hosts)
     reg_src, _reg_is_real = _resolve_or_synth_kufi_font(arabic_mod, "Regular", tmp_path, 400)
