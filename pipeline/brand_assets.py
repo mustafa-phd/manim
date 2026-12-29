@@ -1469,8 +1469,6 @@ def brand_audit_avatar_geometry_and_strokes(
     logo_nobg_png: Path,
 ) -> dict[str, Any]:
     """Validate avatar stroke widths (>= 24px), circular-crop radial occupancy (<= 85%), and vertical offset (<= 3%)."""
-    from PIL import Image
-
     violations: list[str] = []
     min_stroke_seen = float("inf")
 
@@ -1501,6 +1499,8 @@ def brand_audit_avatar_geometry_and_strokes(
     if not logo_nobg_png.is_file():
         violations.append(f"Missing {logo_nobg_png}")
     else:
+        from PIL import Image
+
         with Image.open(logo_nobg_png) as img:
             rgba = img.convert("RGBA")
             w, h = rgba.size
@@ -1592,8 +1592,6 @@ def brand_audit_contrast_pairs() -> dict[str, Any]:
 
 def brand_audit_png_masters_and_downscale(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Any]:
     """Verify all 4 PNG masters exist with exact dimensions, sRGB ICC profiles, and crisp downscale legibility."""
-    from PIL import Image, ImageFilter
-
     violations: list[str] = []
     files_report: dict[str, Any] = {}
 
@@ -1603,6 +1601,8 @@ def brand_audit_png_masters_and_downscale(brand_dir: Path = BRAND_ASSETS_DIR) ->
             violations.append(f"Missing PNG master: {png_name}")
             files_report[png_name] = {"ok": False, "exists": False}
             continue
+        from PIL import Image
+
         with Image.open(png_path) as img:
             w, h = img.size
             mode = img.mode
@@ -1629,6 +1629,8 @@ def brand_audit_png_masters_and_downscale(brand_dir: Path = BRAND_ASSETS_DIR) ->
     downscale_metrics: dict[str, Any] = {}
     avatar_png = brand_dir / "logo_avatar_1080.png"
     if avatar_png.is_file():
+        from PIL import Image, ImageFilter
+
         with Image.open(avatar_png) as img:
             rgb = img.convert("RGB")
             for sz in (48, 98):
