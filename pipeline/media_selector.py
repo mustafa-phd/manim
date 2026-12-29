@@ -32,7 +32,6 @@ import re
 import shutil
 import site
 import socket
-import subprocess
 import sys
 import tempfile
 import threading
@@ -45,10 +44,10 @@ if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 try:
-    from pipeline.common import safe_open_image
+    from pipeline.common import run_subprocess, safe_open_image
     from pipeline.episode import REPO_ROOT, resolve_episode_dir
 except ImportError:
-    from common import safe_open_image  # type: ignore[no-redef]
+    from common import run_subprocess, safe_open_image  # type: ignore[no-redef]
     from episode import REPO_ROOT, resolve_episode_dir
 
 try:
@@ -122,7 +121,7 @@ OCR_FORBIDDEN_RE = re.compile(
 
 # Approved English technical, payment-gateway, and brand terms permitted in Arabic video frames
 APPROVED_ENGLISH_PHRASES = (
-    "pay by qi",
+    "الدفع بواسطة كي",
     "qi gateway",
     "swiftpay iq",
 )
@@ -395,26 +394,6 @@ def load_allowed_domains_json(path=DOMAINS_JSON):
     payload = json.loads(p.read_text(encoding="utf-8"))
     entries = payload.get("domains") if isinstance(payload, dict) else payload
     return [e for e in (entries or []) if isinstance(e, dict) and e.get("host")]
-
-
-def validate_domain_allowlist_sync(json_path=DOMAINS_JSON):
-    """Validate that assets/image-source-domains.json has valid, unique, commercial-safe HTTPS hosts."""
-    json_entries = load_allowed_domains_json(json_path)
-    json_hosts = {str(e.get("host") or "").strip().lower() for e in json_entries if e.get("host")}
-    invalid_entries = [
-        str(e.get("host") or "")
-        for e in json_entries
-        if not str(e.get("origin") or "").startswith("https://")
-        or urlparse(str(e.get("origin") or "")).netloc.lower() != str(e.get("host") or "").strip().lower()
-        or not e.get("license")
-        or e.get("commercial_safe") is not True
-    ]
-    ok = bool(json_hosts) and len(json_hosts) == len(json_entries) and not invalid_entries
-    return {
-        "ok": ok,
-        "json_count": len(json_hosts),
-        "invalid_entries": invalid_entries,
-    }
 
 
 def _is_ip_blocked(ip_val):
@@ -2049,12 +2028,10 @@ def _get_tesseract_langs() -> str:
         _TESSERACT_LANGS_CACHE = "eng"
         return _TESSERACT_LANGS_CACHE
     try:
-        proc = subprocess.run(
+        proc = run_subprocess(
             [tesseract_bin, "--list-langs"],
-            capture_output=True,
-            text=True,
-            timeout=5,
             check=False,
+            timeout=5,
         )
         installed = {line.strip().lower() for line in (proc.stdout or "").splitlines() if line.strip()}
         wanted = [code for code in ("eng", "rus", "heb") if code in installed]
@@ -2178,12 +2155,10 @@ def _ocr_extract_text(crops, timeout=10, langs=None):
             tmp_path = Path(tmp_name)
             try:
                 variant.save(tmp_path)
-                proc = subprocess.run(
+                proc = run_subprocess(
                     [tesseract_bin, str(tmp_path), "stdout", "-l", lang_arg, "--psm", "6"],
-                    capture_output=True,
-                    text=True,
-                    timeout=timeout,
                     check=False,
+                    timeout=timeout,
                 )
                 if proc.returncode == 0 and proc.stdout and proc.stdout.strip():
                     chunks.append(proc.stdout.strip())
@@ -3721,18 +3696,22 @@ def generate_ai_4k_plate(
                 "is_error": False,
                 "license": "AI Generated Institutional 4K Plate (Alfarqadi Studio)",
                 "attribution": f"Alfarqadi AI 4K Plate ({motif})",
-                "width": width,
-                "height": height,
                 "plate_width": width,
                 "plate_height": height,
+                "source_width": width,
+                "source_height": height,
                 "resolution": f"{width}x{height}",
-                "is_4k": _is_native_4k(width, height),
+                "is_8k": _is_native_8k(width, height),
                 "semantic_score": AI_4K_PLATE_SEMANTIC_SCORE,
                 "ai_fallback": True,
                 "provider_used": True,
                 "screening_passed": verdict["passed"],
                 "screening_score": verdict["score"],
                 "screening_flags": verdict["flags"],
+                "screening_method": "",
+                "screening_notes": "",
+                "scrim_color": REAL_PHOTO_SCRIM_HEX,
+                "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
                 "fallback_used": True,
                 "fallback_reason": "ai_4k_plate_provider",
                 "fallback_errors": [],
@@ -3742,7 +3721,8 @@ def generate_ai_4k_plate(
             logger.warning("AI 4K plate provider failed for %s (%s); falling back to deterministic 4K plate", rel_path, provider_error)
 
     w, h = generate_cinematic_plate(rel_path, dest_path, width=width, height=height)
-    is_4k = _is_native_4k(w, h)
+    plate_w = w if is_transparent else DEFAULT_W
+    plate_h = h if is_transparent else DEFAULT_H
     return {
         "path": str(rel_path),
         "query": effective_prompt,
@@ -3757,18 +3737,22 @@ def generate_ai_4k_plate(
         "is_error": False,
         "license": "CC0 / Original Procedural Plate (#12002B)",
         "attribution": f"Alfarqadi Studio Procedural Plate ({motif})",
-        "width": w,
-        "height": h,
-        "plate_width": w if is_transparent else DEFAULT_W,
-        "plate_height": h if is_transparent else DEFAULT_H,
-        "resolution": f"{w}x{h}",
-        "is_4k": is_4k,
+        "plate_width": plate_w,
+        "plate_height": plate_h,
+        "source_width": w,
+        "source_height": h,
+        "resolution": f"{plate_w}x{plate_h}",
+        "is_8k": _is_native_8k(w, h),
         "semantic_score": PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE,
         "ai_fallback": True,
         "provider_used": False,
         "screening_passed": True,
         "screening_score": 1.0,
         "screening_flags": [],
+        "screening_method": "",
+        "screening_notes": "",
+        "scrim_color": REAL_PHOTO_SCRIM_HEX,
+        "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
         "fallback_used": True,
         "fallback_reason": provider_error or ("transparent_foreground_asset" if is_transparent else "deterministic_4k_plate"),
         "fallback_errors": ([{"stage": "ai_provider", "url": "", "error_type": "AIProviderError", "reason": provider_error}] if provider_error else []),
@@ -3909,7 +3893,6 @@ def generate_indigo_backdrop_plate(
     else:
         _atomic_save_pil(img, dest_path, quality=94)
 
-    is_4k = _is_native_4k(width, height)
     return {
         "path": str(rel_path),
         "query": effective_prompt,
@@ -3925,17 +3908,21 @@ def generate_indigo_backdrop_plate(
         "is_error": False,
         "license": f"CC0 / Alfarqadi Deep Indigo Backdrop ({background_color})",
         "attribution": f"Alfarqadi Studio Deep Indigo Backdrop ({background_color})",
-        "width": width,
-        "height": height,
         "plate_width": width,
         "plate_height": height,
+        "source_width": width,
+        "source_height": height,
         "resolution": f"{width}x{height}",
-        "is_4k": is_4k,
+        "is_8k": _is_native_8k(width, height),
         "semantic_score": INDIGO_BACKDROP_SEMANTIC_SCORE,
         "ai_fallback": False,
         "screening_passed": True,
         "screening_score": 1.0,
         "screening_flags": [],
+        "screening_method": "",
+        "screening_notes": "",
+        "scrim_color": REAL_PHOTO_SCRIM_HEX,
+        "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
         "fallback_used": bool(fallback_used),
         "fallback_reason": reason,
         "fallback_errors": [],
@@ -4074,19 +4061,21 @@ def resolve_aesthetic_background(
                     "is_error": False,
                     "license": cand["license"],
                     "attribution": cand["attribution"],
-                    "width": w,
-                    "height": h,
                     "source_width": w,
                     "source_height": h,
                     "plate_width": DEFAULT_W,
                     "plate_height": DEFAULT_H,
-                    "resolution": f"{w}x{h}",
-                    "is_4k": _is_native_4k(w, h),
+                    "resolution": f"{DEFAULT_W}x{DEFAULT_H}",
+                    "is_8k": _is_native_8k(w, h),
                     "semantic_score": actual_eval["score"] if actual_eval["score"] > 0 else cand.get("semantic_score", 0.0),
                     "ai_fallback": False,
                     "screening_passed": verdict["passed"],
                     "screening_score": verdict["score"],
                     "screening_flags": verdict["flags"],
+                    "screening_method": "",
+                    "screening_notes": "",
+                    "scrim_color": REAL_PHOTO_SCRIM_HEX,
+                    "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
                     "fallback_used": False,
                     "fallback_reason": "",
                     "fallback_errors": [],
@@ -4173,10 +4162,141 @@ def resolve_aesthetic_background(
 REAL_PHOTO_SCRIM_HEX = "#060914"
 REAL_PHOTO_SCRIM_OPACITY = 0.45
 
+LEGACY_MANIFEST_FIELDS = frozenset({"width", "height", "is_4k"})
+
+CANONICAL_MANIFEST_KEYS: tuple[str, ...] = (
+    "path",
+    "query",
+    "context_ar",
+    "source_type",
+    "source_category",
+    "source_domain",
+    "source_url",
+    "license",
+    "attribution",
+    "plate_width",
+    "plate_height",
+    "resolution",
+    "semantic_score",
+    "ai_fallback",
+    "screening_passed",
+    "screening_score",
+    "screening_flags",
+    "screening_method",
+    "screening_notes",
+    "shots",
+    "background_color",
+    "aesthetic_tier",
+    "aesthetic_harmonious",
+    "is_error",
+    "fallback_used",
+    "fallback_reason",
+    "scrim_color",
+    "scrim_opacity",
+    "source_width",
+    "source_height",
+    "is_8k",
+    "file_size",
+    "content_sha256",
+    "screening_schema_version",
+    "visual_verified",
+    "subject_tag",
+)
+
+
+def normalize_manifest_entry(rec: dict) -> dict:
+    """Return a single canonical 36-key manifest entry with legacy 4K fields removed and zero key drift."""
+    src_w = int(rec.get("source_width") or rec.get("width") or 0)
+    src_h = int(rec.get("source_height") or rec.get("height") or 0)
+    plate_w = int(rec.get("plate_width") or DEFAULT_W)
+    plate_h = int(rec.get("plate_height") or DEFAULT_H)
+    normalized = {
+        "path": str(rec.get("path") or "").strip(),
+        "query": str(rec.get("query") or ""),
+        "context_ar": str(rec.get("context_ar") or ""),
+        "source_type": str(rec.get("source_type") or ""),
+        "source_category": str(rec.get("source_category") or ""),
+        "source_domain": str(rec.get("source_domain") or ""),
+        "source_url": str(rec.get("source_url") or ""),
+        "license": str(rec.get("license") or ""),
+        "attribution": str(rec.get("attribution") or ""),
+        "plate_width": plate_w,
+        "plate_height": plate_h,
+        "resolution": f"{plate_w}x{plate_h}",
+        "semantic_score": float(rec.get("semantic_score") or 0.0),
+        "ai_fallback": bool(rec.get("ai_fallback", False)),
+        "screening_passed": bool(rec.get("screening_passed", True)),
+        "screening_score": float(rec.get("screening_score") if rec.get("screening_score") is not None else 1.0),
+        "screening_flags": list(rec.get("screening_flags") or []),
+        "screening_method": str(rec.get("screening_method") or ""),
+        "screening_notes": str(rec.get("screening_notes") or ""),
+        "shots": list(rec.get("shots") or []),
+        "background_color": str(rec.get("background_color") or REAL_PHOTO_SCRIM_HEX),
+        "aesthetic_tier": int(rec.get("aesthetic_tier") if rec.get("aesthetic_tier") is not None else 1),
+        "aesthetic_harmonious": bool(rec.get("aesthetic_harmonious", True)),
+        "is_error": bool(rec.get("is_error", False)),
+        "fallback_used": bool(rec.get("fallback_used", False)),
+        "fallback_reason": str(rec.get("fallback_reason") or ""),
+        "scrim_color": str(rec.get("scrim_color") or REAL_PHOTO_SCRIM_HEX),
+        "scrim_opacity": float(
+            rec.get("scrim_opacity") if rec.get("scrim_opacity") is not None else REAL_PHOTO_SCRIM_OPACITY
+        ),
+        "source_width": src_w,
+        "source_height": src_h,
+        "is_8k": _is_native_8k(src_w, src_h),
+        "file_size": int(rec.get("file_size") or 0),
+        "content_sha256": str(rec.get("content_sha256") or ""),
+        "screening_schema_version": int(rec.get("screening_schema_version") or SCREENING_SCHEMA_VERSION),
+        "visual_verified": bool(rec.get("visual_verified", False)),
+        "subject_tag": str(rec.get("subject_tag") or ""),
+    }
+    return normalized
+
+
+def _atomic_write_manifest(records: list[dict], manifest_path: Path = MANIFEST_JSON) -> Path:
+    """Atomically write normalized manifest records to ``manifest_path`` via temp file + ``os.replace``."""
+    dest = Path(manifest_path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    normalized = [normalize_manifest_entry(r) for r in records]
+    payload = json.dumps(normalized, ensure_ascii=False, indent=2) + "\n"
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(dest.parent),
+        prefix=f".{dest.stem}.",
+        suffix=".tmp.json",
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(payload)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, dest)
+    except Exception:
+        try:
+            Path(tmp_name).unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    return dest
+
+
+def _matches_chapter_prefix(rel_path: str, chapter: str | None) -> bool:
+    """Return True when ``rel_path`` belongs to the requested chapter prefix (or ``chapter`` is empty)."""
+    if not chapter:
+        return True
+    prefix = str(chapter).strip().strip("/")
+    if not prefix:
+        return True
+    norm = str(rel_path or "").strip().lstrip("/")
+    if prefix.lower() == "root":
+        return "/" not in norm
+    return norm.startswith(f"{prefix}/") or norm == prefix
+
 
 _MANIFEST_REUSE_FIELDS = (
-    "width",
-    "height",
+    "source_width",
+    "source_height",
+    "plate_width",
+    "plate_height",
     "source_category",
     "aesthetic_tier",
     "ai_fallback",
@@ -4240,7 +4360,11 @@ def _can_reuse_manifest_record(rec: dict | None, file_size: int, content_sha256:
     for field in _MANIFEST_REUSE_FIELDS:
         if field not in rec or rec[field] is None:
             return False
-    return isinstance(rec.get("width"), int) and isinstance(rec.get("height"), int) and isinstance(rec.get("screening_flags"), list)
+    return (
+        isinstance(rec.get("source_width"), int)
+        and isinstance(rec.get("source_height"), int)
+        and isinstance(rec.get("screening_flags"), list)
+    )
 
 
 def classify_cached_asset_category(
@@ -4315,7 +4439,7 @@ def _resolve_cached_asset(
     idx = manifest_index if manifest_index is not None else _load_manifest_index()
     cached_rec = idx.get(norm_rel)
     if _can_reuse_manifest_record(cached_rec, file_size, content_sha256):
-        w, h = int(cached_rec["width"]), int(cached_rec["height"])
+        w, h = int(cached_rec["source_width"]), int(cached_rec["source_height"])
         src_cat = cached_rec["source_category"]
         tier = cached_rec["aesthetic_tier"]
         is_ai_fb = bool(cached_rec["ai_fallback"])
@@ -4382,20 +4506,19 @@ def _resolve_cached_asset(
         "is_error": False,
         "license": str(cached_rec.get("license") or "Existing verified asset") if is_manifest_pinned_match else "Existing verified asset",
         "attribution": str(cached_rec.get("attribution") or "Cached in assets/real/") if is_manifest_pinned_match else "Cached in assets/real/",
-        "width": w,
-        "height": h,
         "source_width": src_w,
         "source_height": src_h,
         "plate_width": w if is_transparent else DEFAULT_W,
         "plate_height": h if is_transparent else DEFAULT_H,
-        "resolution": f"{w}x{h}",
-        "is_4k": _is_native_4k(src_w, src_h),
+        "resolution": f"{w if is_transparent else DEFAULT_W}x{h if is_transparent else DEFAULT_H}",
         "is_8k": _is_native_8k(src_w, src_h),
         "semantic_score": float(cached_rec.get("semantic_score", 0.9)) if is_manifest_pinned_match else (PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE),
         "ai_fallback": is_ai_fb,
         "screening_passed": screening_passed,
         "screening_score": screening_score,
         "screening_flags": screening_flags,
+        "screening_method": str(cached_rec.get("screening_method") or "") if is_manifest_pinned_match else "",
+        "screening_notes": str(cached_rec.get("screening_notes") or "") if is_manifest_pinned_match else "",
         "content_sha256": content_sha256,
         "file_size": file_size,
         "screening_schema_version": SCREENING_SCHEMA_VERSION,
@@ -4457,10 +4580,14 @@ def _reuse_sibling_cache(
     src_w = int(meta.get("source_width") or w)
     src_h = int(meta.get("source_height") or h)
     meta["path"] = norm_rel
-    meta["width"], meta["height"] = w, h
+    meta.pop("width", None)
+    meta.pop("height", None)
+    meta.pop("is_4k", None)
     meta["source_width"], meta["source_height"] = src_w, src_h
-    meta["resolution"] = f"{w}x{h}"
-    meta["is_4k"] = _is_native_4k(src_w, src_h)
+    plate_w = int(meta.get("plate_width") or DEFAULT_W)
+    plate_h = int(meta.get("plate_height") or DEFAULT_H)
+    meta["plate_width"], meta["plate_height"] = plate_w, plate_h
+    meta["resolution"] = f"{plate_w}x{plate_h}"
     meta["is_8k"] = _is_native_8k(src_w, src_h)
     return meta
 
@@ -4556,20 +4683,21 @@ def _try_fetch_direct_remote(
             "is_error": False,
             "license": license_name,
             "attribution": attribution,
-            "width": w,
-            "height": h,
             "source_width": w,
             "source_height": h,
             "plate_width": DEFAULT_W,
             "plate_height": DEFAULT_H,
-            "resolution": f"{w}x{h}",
-            "is_4k": _is_native_4k(w, h),
+            "resolution": f"{DEFAULT_W}x{DEFAULT_H}",
             "is_8k": _is_native_8k(w, h),
             "semantic_score": max(0.75, rel_eval["score"]),
             "ai_fallback": False,
             "screening_passed": verdict["passed"],
             "screening_score": verdict["score"],
             "screening_flags": verdict["flags"],
+            "screening_method": "",
+            "screening_notes": "",
+            "scrim_color": REAL_PHOTO_SCRIM_HEX,
+            "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
             "content_sha256": actual_sha256,
             "file_size": file_size,
             "screening_schema_version": SCREENING_SCHEMA_VERSION,
@@ -4879,23 +5007,7 @@ def resolve_all_assets(
     records = [results_by_rel[rel_path] for rel_path, _shots in ordered_items]
 
     if write_manifest:
-        MANIFEST_JSON.parent.mkdir(parents=True, exist_ok=True)
-        payload = json.dumps(records, ensure_ascii=False, indent=2)
-        fd, tmp_name = tempfile.mkstemp(
-            dir=str(MANIFEST_JSON.parent),
-            prefix=f".{MANIFEST_JSON.stem}.",
-            suffix=".tmp.json",
-        )
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write(payload)
-            os.replace(tmp_name, MANIFEST_JSON)
-        except Exception:
-            try:
-                Path(tmp_name).unlink(missing_ok=True)
-            except OSError:
-                pass
-            raise
+        _atomic_write_manifest(records, MANIFEST_JSON)
     return records
 
 
@@ -5056,6 +5168,203 @@ def _fetch_live_manifest_metadata(
     return results
 
 
+def _empty_preflight_report(
+    *,
+    verify_live: bool = False,
+    strict_8k: bool = False,
+    chapter: str | None = None,
+) -> dict:
+    """Return a canonical empty preflight report when the manifest file is missing."""
+    return {
+        "manifest_exists": False,
+        "chapter": chapter or "",
+        "total_assets": 0,
+        "real_photo_count": 0,
+        "procedural_fallback_count": 0,
+        "indigo_fallback_count": 0,
+        "transparent_fg_count": 0,
+        "native_4k_count": 0,
+        "native_8k_count": 0,
+        "sub_4k_count": 0,
+        "sub_4k_paths": [],
+        "sub_8k_count": 0,
+        "sub_8k_paths": [],
+        "false_4k_paths": [],
+        "false_8k_paths": [],
+        "flag_contradiction_paths": [],
+        "cap_violation_paths": [],
+        "denylist_violation_paths": [],
+        "duplicate_url_paths": [],
+        "thumb_url_paths": [],
+        "invalid_url_paths": [],
+        "path_containment_violation_paths": [],
+        "unused_paths": [],
+        "dimension_drift_paths": [],
+        "live_error_paths": [],
+        "legacy_field_paths": [],
+        "schema_drift_paths": [],
+        "schema_uniform": False,
+        "source_domains": {},
+        "domain_diversity_count": 0,
+        "missing_files": [],
+        "fallback_paths": [],
+        "verify_live": bool(verify_live),
+        "strict_8k": bool(strict_8k),
+        "strict_8k_passed": False,
+        "metadata_valid": False,
+        "ready_for_real_4k": False,
+        "ready_for_native_8k": False,
+    }
+
+
+def _audit_manifest_schema(records: list[dict]) -> dict:
+    """Check manifest records for legacy 4K fields (`width`, `height`, `is_4k`) and key-set drift."""
+    legacy_field_paths: list[str] = []
+    key_counts: dict[tuple[str, ...], int] = {}
+    record_keys: list[tuple[str, tuple[str, ...]]] = []
+
+    for idx, rec in enumerate(records):
+        if not isinstance(rec, dict):
+            continue
+        rel = str(rec.get("path") or f"entry[{idx}]").strip()
+        if any(k in rec for k in LEGACY_MANIFEST_FIELDS):
+            legacy_field_paths.append(rel)
+        ks = tuple(sorted(rec.keys()))
+        key_counts[ks] = key_counts.get(ks, 0) + 1
+        record_keys.append((rel, ks))
+
+    schema_drift_paths: list[str] = []
+    if len(key_counts) > 1:
+        dominant_ks = max(key_counts.items(), key=lambda kv: kv[1])[0]
+        schema_drift_paths = [rel for rel, ks in record_keys if ks != dominant_ks]
+
+    return {
+        "schema_uniform": bool(records) and not legacy_field_paths and not schema_drift_paths,
+        "legacy_field_paths": legacy_field_paths,
+        "schema_drift_paths": schema_drift_paths,
+    }
+
+
+def _audit_single_manifest_record(
+    rec: dict,
+    *,
+    rdir: Path,
+    allowed_domains: set[str],
+    live_meta: dict[str, dict],
+    verify_live: bool,
+    check_unused: bool,
+    referenced_paths: set[str],
+    referenced_basenames: set[str],
+    seen_urls: dict[str, str],
+    state: dict,
+) -> None:
+    """Audit a single manifest record and accumulate counters and violations into ``state``."""
+    rel = str(rec.get("path") or "").strip()
+    if not rel:
+        return
+    _q, _ar, _motif, _acc, is_transparent = _theme_for(rel)
+    try:
+        _norm_rel, disk_path = _resolve_contained_manifest_path(rdir, rel)
+    except ValueError:
+        state["path_containment_violation_paths"].append(rel)
+        state["missing_files"].append(rel)
+        disk_path = None
+    if disk_path is not None and (not disk_path.is_file() or disk_path.stat().st_size == 0):
+        state["missing_files"].append(rel)
+
+    src_type = str(rec.get("source_type") or "").strip().lower()
+    src_cat = str(rec.get("source_category") or "").strip().lower()
+    src_domain = str(rec.get("source_domain") or "").strip().lower()
+    src_url = str(rec.get("source_url") or "").strip()
+    if src_domain:
+        state["source_domains"][src_domain] = state["source_domains"].get(src_domain, 0) + 1
+
+    if src_url:
+        if not is_url_allowed(src_url, allowed_domains) or is_blacklisted_media_url(src_url):
+            state["invalid_url_paths"].append(rel)
+        if src_url in seen_urls:
+            state["duplicate_url_paths"].append(rel)
+        else:
+            seen_urls[src_url] = rel
+        if "/thumb/" in src_url.lower():
+            state["thumb_url_paths"].append(rel)
+
+    legacy_w = int(rec.get("width") or 0)
+    legacy_h = int(rec.get("height") or 0)
+    plate_w = int(rec.get("plate_width") or legacy_w or 0)
+    plate_h = int(rec.get("plate_height") or legacy_h or 0)
+    sw_raw = rec.get("source_width")
+    sh_raw = rec.get("source_height")
+    has_native_dims = sw_raw is not None and sh_raw is not None
+    eff_w = int(sw_raw or 0) if has_native_dims else legacy_w
+    eff_h = int(sh_raw or 0) if has_native_dims else legacy_h
+
+    live = live_meta.get(rel) if verify_live else None
+    if live is not None:
+        if not live.get("ok"):
+            state["live_error_paths"].append(rel)
+        else:
+            lw, lh, lsz = live.get("width"), live.get("height"), live.get("size")
+            if lw and lh and (int(lw) != eff_w or int(lh) != eff_h):
+                state["dimension_drift_paths"].append(rel)
+            if lsz is not None and int(lsz) > MAX_IMAGE_BYTES:
+                state["cap_violation_paths"].append(rel)
+            if lw and lh and int(lw) * int(lh) > MAX_IMAGE_PIXELS and rel not in state["cap_violation_paths"]:
+                state["cap_violation_paths"].append(rel)
+
+    if eff_w * eff_h > MAX_IMAGE_PIXELS and rel not in state["cap_violation_paths"]:
+        state["cap_violation_paths"].append(rel)
+    declared_bytes = rec.get("source_bytes") if rec.get("source_bytes") is not None else rec.get("file_size")
+    if declared_bytes is not None and int(declared_bytes) > MAX_IMAGE_BYTES and rel not in state["cap_violation_paths"]:
+        state["cap_violation_paths"].append(rel)
+
+    if not is_metadata_clean(
+        title=str(rec.get("attribution") or ""),
+        description=str(rec.get("query") or ""),
+        license_name=str(rec.get("license") or ""),
+        url=src_url,
+    ):
+        state["denylist_violation_paths"].append(rel)
+
+    actual_4k = _is_native_4k(eff_w, eff_h)
+    actual_8k = _is_native_8k(eff_w, eff_h)
+    declared_4k = rec.get("is_4k")
+    declared_8k = rec.get("is_8k")
+    if declared_4k is False and declared_8k is True:
+        state["flag_contradiction_paths"].append(rel)
+    if declared_4k is not None and bool(declared_4k) != actual_4k:
+        state["false_4k_paths"].append(rel)
+    if declared_8k is not None and bool(declared_8k) != actual_8k:
+        state["false_8k_paths"].append(rel)
+
+    is_downscaled_thumb = "/thumb/" in src_url.lower() or "1920px-" in src_url.lower()
+    plate_ok_4k = (plate_w == 0 and plate_h == 0) or _is_native_4k(plate_w, plate_h)
+    if actual_4k and plate_ok_4k and not is_downscaled_thumb and declared_4k is not False:
+        state["native_4k_count"] += 1
+    elif not is_transparent:
+        state["sub_4k_paths"].append(rel)
+    if actual_8k and not is_downscaled_thumb:
+        state["native_8k_count"] += 1
+    elif not is_transparent:
+        state["sub_8k_paths"].append(rel)
+
+    if check_unused:
+        is_root_alias = "/" not in rel and rel in referenced_basenames
+        if rel not in referenced_paths and not is_root_alias:
+            state["unused_paths"].append(rel)
+
+    if is_transparent:
+        state["transparent_fg_count"] += 1
+    elif src_type in ("indigo_backdrop", "deep_indigo") or src_cat in ("indigo_backdrop", "deep_indigo"):
+        state["indigo_fallback_count"] += 1
+        state["fallback_paths"].append(rel)
+    elif src_type in ("remote", "real_photo") or src_cat == "real_photo":
+        state["real_photo_count"] += 1
+    else:
+        state["procedural_fallback_count"] += 1
+        state["fallback_paths"].append(rel)
+
+
 def preflight_media_manifest(
     manifest_path: Path | None = None,
     real_dir: Path | None = None,
@@ -5063,54 +5372,27 @@ def preflight_media_manifest(
     verify_live: bool = False,
     check_unused: bool = True,
     live_timeout: int = 15,
+    strict_8k: bool = False,
+    chapter: str | None = None,
 ) -> dict:
-    """Honest preflight audit of `assets/media_manifest.json` against disk files, caps, denylist, and 4K/8K truthfulness.
+    """Honest preflight audit of `assets/media_manifest.json` against schema, disk files, caps, denylist, and 4K/8K truthfulness.
 
-    Validates real photographs vs fallbacks, strict directory containment (with symlink rejection),
-    missing disk files, chapter-prefixed manifest keys, HTTPS allowlisted URLs, truthful `is_4k`
-    and `is_8k` flags, `MAX_IMAGE_PIXELS` (64 MP) and `MAX_IMAGE_BYTES` (25 MiB) caps,
-    commercial/editorial denylist screening (including Porcelanosa), duplicate or `/thumb/` URLs,
-    unreferenced entries, and optional live Wikimedia Commons `imageinfo` / SSRF-guarded HTTP HEAD.
+    In non-strict mode (`strict_8k=False`), validates uniform schema (zero legacy 4K `width`/`height`/`is_4k`
+    fields, zero key drift), local plate presence, caps, and editorial rules while reporting `sub_8k_count`.
+    With `strict_8k=True`, fails (`strict_8k_passed=False`, `ready_for_native_8k=False`) if any non-transparent
+    entry has `source_width < 7680` or `source_height < 4320`.
     """
     mpath = Path(manifest_path) if manifest_path is not None else MANIFEST_JSON
     rdir = Path(real_dir) if real_dir is not None else REAL_DIR
 
     if not mpath.is_file():
-        return {
-            "manifest_exists": False,
-            "total_assets": 0,
-            "real_photo_count": 0,
-            "procedural_fallback_count": 0,
-            "indigo_fallback_count": 0,
-            "transparent_fg_count": 0,
-            "native_4k_count": 0,
-            "native_8k_count": 0,
-            "sub_4k_count": 0,
-            "sub_4k_paths": [],
-            "false_4k_paths": [],
-            "false_8k_paths": [],
-            "flag_contradiction_paths": [],
-            "cap_violation_paths": [],
-            "denylist_violation_paths": [],
-            "duplicate_url_paths": [],
-            "thumb_url_paths": [],
-            "invalid_url_paths": [],
-            "path_containment_violation_paths": [],
-            "unused_paths": [],
-            "dimension_drift_paths": [],
-            "live_error_paths": [],
-            "source_domains": {},
-            "domain_diversity_count": 0,
-            "missing_files": [],
-            "fallback_paths": [],
-            "verify_live": bool(verify_live),
-            "metadata_valid": False,
-            "ready_for_real_4k": False,
-        }
+        return _empty_preflight_report(verify_live=verify_live, strict_8k=strict_8k, chapter=chapter)
 
     raw = json.loads(mpath.read_text(encoding="utf-8"))
-    records = _normalize_manifest_records(raw)
+    all_records = _normalize_manifest_records(raw)
+    records = [r for r in all_records if _matches_chapter_prefix(str(r.get("path") or ""), chapter)]
     allowed_domains = load_allowed_domains()
+    schema_audit = _audit_manifest_schema(records)
 
     live_meta = _fetch_live_manifest_metadata(records, timeout=live_timeout) if verify_live else {}
     referenced_paths: set[str] = set()
@@ -5120,194 +5402,408 @@ def preflight_media_manifest(
         referenced_paths = set(discovered.keys())
         referenced_basenames = {Path(p).name for p in referenced_paths}
 
-    real_photo_count = 0
-    procedural_fallback_count = 0
-    indigo_fallback_count = 0
-    transparent_fg_count = 0
-    native_4k_count = 0
-    native_8k_count = 0
-    sub_4k_paths: list[str] = []
-    false_4k_paths: list[str] = []
-    false_8k_paths: list[str] = []
-    flag_contradiction_paths: list[str] = []
-    cap_violation_paths: list[str] = []
-    denylist_violation_paths: list[str] = []
-    duplicate_url_paths: list[str] = []
-    thumb_url_paths: list[str] = []
-    invalid_url_paths: list[str] = []
-    path_containment_violation_paths: list[str] = []
-    unused_paths: list[str] = []
-    dimension_drift_paths: list[str] = []
-    live_error_paths: list[str] = []
-    source_domains: dict[str, int] = {}
-    missing_files: list[str] = []
-    fallback_paths: list[str] = []
+    state: dict = {
+        "real_photo_count": 0,
+        "procedural_fallback_count": 0,
+        "indigo_fallback_count": 0,
+        "transparent_fg_count": 0,
+        "native_4k_count": 0,
+        "native_8k_count": 0,
+        "sub_4k_paths": [],
+        "sub_8k_paths": [],
+        "false_4k_paths": [],
+        "false_8k_paths": [],
+        "flag_contradiction_paths": [],
+        "cap_violation_paths": [],
+        "denylist_violation_paths": [],
+        "duplicate_url_paths": [],
+        "thumb_url_paths": [],
+        "invalid_url_paths": [],
+        "path_containment_violation_paths": [],
+        "unused_paths": [],
+        "dimension_drift_paths": [],
+        "live_error_paths": [],
+        "source_domains": {},
+        "missing_files": [],
+        "fallback_paths": [],
+    }
     seen_urls: dict[str, str] = {}
 
     for rec in records:
-        if not isinstance(rec, dict):
-            continue
-        rel = str(rec.get("path") or "").strip()
-        if not rel:
-            continue
-        _q, _ar, _motif, _acc, is_transparent = _theme_for(rel)
-        try:
-            _norm_rel, disk_path = _resolve_contained_manifest_path(rdir, rel)
-        except ValueError:
-            path_containment_violation_paths.append(rel)
-            missing_files.append(rel)
-            disk_path = None
-        if disk_path is not None and (not disk_path.is_file() or disk_path.stat().st_size == 0):
-            missing_files.append(rel)
-
-        src_type = str(rec.get("source_type") or "").strip().lower()
-        src_cat = str(rec.get("source_category") or "").strip().lower()
-        src_domain = str(rec.get("source_domain") or "").strip().lower()
-        src_url = str(rec.get("source_url") or "").strip()
-        if src_domain:
-            source_domains[src_domain] = source_domains.get(src_domain, 0) + 1
-
-        if src_url:
-            if not is_url_allowed(src_url, allowed_domains) or is_blacklisted_media_url(src_url):
-                invalid_url_paths.append(rel)
-            if src_url in seen_urls:
-                duplicate_url_paths.append(rel)
-            else:
-                seen_urls[src_url] = rel
-            if "/thumb/" in src_url.lower():
-                thumb_url_paths.append(rel)
-
-        w = int(rec.get("width") or 0)
-        h = int(rec.get("height") or 0)
-        sw_raw = rec.get("source_width")
-        sh_raw = rec.get("source_height")
-        has_native_dims = sw_raw is not None and sh_raw is not None
-        eff_w = int(sw_raw or 0) if has_native_dims else w
-        eff_h = int(sh_raw or 0) if has_native_dims else h
-
-        # Live metadata audit (dimensions, HTTP 200, byte cap)
-        live = live_meta.get(rel) if verify_live else None
-        if live is not None:
-            if not live.get("ok"):
-                live_error_paths.append(rel)
-            else:
-                lw = live.get("width")
-                lh = live.get("height")
-                lsz = live.get("size")
-                if lw and lh and (int(lw) != eff_w or int(lh) != eff_h):
-                    dimension_drift_paths.append(rel)
-                if lsz is not None and int(lsz) > MAX_IMAGE_BYTES:
-                    cap_violation_paths.append(rel)
-                if lw and lh and int(lw) * int(lh) > MAX_IMAGE_PIXELS and rel not in cap_violation_paths:
-                    cap_violation_paths.append(rel)
-
-        if eff_w * eff_h > MAX_IMAGE_PIXELS and rel not in cap_violation_paths:
-            cap_violation_paths.append(rel)
-        declared_bytes = rec.get("source_bytes")
-        if declared_bytes is not None and int(declared_bytes) > MAX_IMAGE_BYTES and rel not in cap_violation_paths:
-            cap_violation_paths.append(rel)
-
-        if not is_metadata_clean(
-            title=str(rec.get("attribution") or ""),
-            description=str(rec.get("query") or ""),
-            license_name=str(rec.get("license") or ""),
-            url=src_url,
-        ):
-            denylist_violation_paths.append(rel)
-
-        actual_4k = _is_native_4k(eff_w, eff_h)
-        actual_8k = _is_native_8k(eff_w, eff_h)
-        declared_4k = rec.get("is_4k")
-        declared_8k = rec.get("is_8k")
-        if declared_4k is False and declared_8k is True:
-            flag_contradiction_paths.append(rel)
-        if declared_4k is not None and bool(declared_4k) != actual_4k:
-            false_4k_paths.append(rel)
-        if declared_8k is not None and bool(declared_8k) != actual_8k:
-            false_8k_paths.append(rel)
-
-        is_downscaled_thumb = "/thumb/" in src_url.lower() or "1920px-" in src_url.lower()
-        is_truly_4k = (
-            _is_native_4k(w, h)
-            and actual_4k
-            and not is_downscaled_thumb
-            and declared_4k is not False
-        )
-        if is_truly_4k:
-            native_4k_count += 1
-        elif not is_transparent:
-            sub_4k_paths.append(rel)
-        if actual_8k and not is_downscaled_thumb:
-            native_8k_count += 1
-
-        if check_unused:
-            is_root_alias = "/" not in rel and rel in referenced_basenames
-            if rel not in referenced_paths and not is_root_alias:
-                unused_paths.append(rel)
-
-        if is_transparent:
-            transparent_fg_count += 1
-        elif src_type in ("indigo_backdrop", "deep_indigo") or src_cat in ("indigo_backdrop", "deep_indigo"):
-            indigo_fallback_count += 1
-            fallback_paths.append(rel)
-        elif src_type in ("remote", "real_photo") or src_cat == "real_photo":
-            real_photo_count += 1
-        else:
-            procedural_fallback_count += 1
-            fallback_paths.append(rel)
+        if isinstance(rec, dict):
+            _audit_single_manifest_record(
+                rec,
+                rdir=rdir,
+                allowed_domains=allowed_domains,
+                live_meta=live_meta,
+                verify_live=verify_live,
+                check_unused=check_unused,
+                referenced_paths=referenced_paths,
+                referenced_basenames=referenced_basenames,
+                seen_urls=seen_urls,
+                state=state,
+            )
 
     metadata_valid = (
         len(records) > 0
-        and len(false_4k_paths) == 0
-        and len(false_8k_paths) == 0
-        and len(flag_contradiction_paths) == 0
-        and len(cap_violation_paths) == 0
-        and len(denylist_violation_paths) == 0
-        and len(duplicate_url_paths) == 0
-        and len(thumb_url_paths) == 0
-        and len(invalid_url_paths) == 0
-        and len(path_containment_violation_paths) == 0
-        and len(unused_paths) == 0
-        and len(dimension_drift_paths) == 0
-        and len(live_error_paths) == 0
+        and schema_audit["schema_uniform"]
+        and not state["false_4k_paths"]
+        and not state["false_8k_paths"]
+        and not state["flag_contradiction_paths"]
+        and not state["cap_violation_paths"]
+        and not state["denylist_violation_paths"]
+        and not state["duplicate_url_paths"]
+        and not state["thumb_url_paths"]
+        and not state["invalid_url_paths"]
+        and not state["path_containment_violation_paths"]
+        and not state["unused_paths"]
+        and not state["dimension_drift_paths"]
+        and not state["live_error_paths"]
     )
     ready_for_real_4k = (
         metadata_valid
-        and len(missing_files) == 0
-        and len(fallback_paths) == 0
-        and len(sub_4k_paths) == 0
-        and real_photo_count > 0
+        and not state["missing_files"]
+        and not state["fallback_paths"]
+        and not state["sub_4k_paths"]
+        and state["real_photo_count"] > 0
+    )
+    strict_8k_passed = metadata_valid and not state["sub_8k_paths"] and not state["false_8k_paths"]
+    ready_for_native_8k = (
+        strict_8k_passed
+        and not state["missing_files"]
+        and not state["fallback_paths"]
+        and state["real_photo_count"] > 0
     )
     return {
         "manifest_exists": True,
+        "chapter": chapter or "",
         "total_assets": len(records),
-        "real_photo_count": real_photo_count,
-        "procedural_fallback_count": procedural_fallback_count,
-        "indigo_fallback_count": indigo_fallback_count,
-        "transparent_fg_count": transparent_fg_count,
-        "native_4k_count": native_4k_count,
-        "native_8k_count": native_8k_count,
-        "sub_4k_count": len(sub_4k_paths),
-        "sub_4k_paths": sub_4k_paths,
-        "false_4k_paths": false_4k_paths,
-        "false_8k_paths": false_8k_paths,
-        "flag_contradiction_paths": flag_contradiction_paths,
-        "cap_violation_paths": cap_violation_paths,
-        "denylist_violation_paths": denylist_violation_paths,
-        "duplicate_url_paths": duplicate_url_paths,
-        "thumb_url_paths": thumb_url_paths,
-        "invalid_url_paths": invalid_url_paths,
-        "path_containment_violation_paths": path_containment_violation_paths,
-        "unused_paths": unused_paths,
-        "dimension_drift_paths": dimension_drift_paths,
-        "live_error_paths": live_error_paths,
-        "source_domains": source_domains,
-        "domain_diversity_count": len(source_domains),
-        "missing_files": missing_files,
-        "fallback_paths": fallback_paths,
+        **state,
+        "sub_4k_count": len(state["sub_4k_paths"]),
+        "sub_8k_count": len(state["sub_8k_paths"]),
+        "domain_diversity_count": len(state["source_domains"]),
+        "schema_uniform": schema_audit["schema_uniform"],
+        "legacy_field_paths": schema_audit["legacy_field_paths"],
+        "schema_drift_paths": schema_audit["schema_drift_paths"],
         "verify_live": bool(verify_live),
+        "strict_8k": bool(strict_8k),
+        "strict_8k_passed": strict_8k_passed,
         "metadata_valid": metadata_valid,
         "ready_for_real_4k": ready_for_real_4k,
+        "ready_for_native_8k": ready_for_native_8k,
+    }
+
+
+def _hydrate_single_entry(
+    rec: dict,
+    *,
+    rdir: Path,
+    allowed_domains: set[str],
+    timeout: int,
+) -> tuple[str, str, str]:
+    """Hydrate one manifest-pinned entry into ``rdir`` with containment and SHA-256 checks.
+
+    Returns ``(rel_path, status, detail)`` where status is one of:
+    ``already_present``, ``hydrated``, ``containment_violation``, ``invalid_url``,
+    ``sha256_mismatch``, ``download_error``.
+    """
+    rel = str(rec.get("path") or "").strip()
+    try:
+        norm_rel, dest = _resolve_contained_manifest_path(rdir, rel)
+    except ValueError as exc:
+        return rel, "containment_violation", str(exc)
+
+    expected_sha = str(rec.get("content_sha256") or "").strip().lower()
+    if dest.is_file() and dest.stat().st_size > 0:
+        fsize, actual_sha = _compute_file_sha256_and_size(dest)
+        if fsize <= MAX_IMAGE_BYTES and (not expected_sha or actual_sha.lower() == expected_sha):
+            return norm_rel, "already_present", ""
+
+    src_url = str(rec.get("source_url") or "").strip()
+    host = urlparse(src_url).netloc.lower() if src_url else ""
+    if (
+        not src_url.startswith("https://")
+        or host in BLOCKED_MILITARY_DOMAINS
+        or not is_url_allowed(src_url, allowed_domains)
+        or is_blacklisted_media_url(src_url)
+    ):
+        return norm_rel, "invalid_url", f"Disallowed or invalid URL: {src_url!r}"
+
+    src_w = int(rec.get("source_width") or MIN_MANIFEST_NATIVE_WIDTH)
+    src_h = int(rec.get("source_height") or MIN_MANIFEST_NATIVE_HEIGHT)
+    min_w = min(MIN_MANIFEST_NATIVE_WIDTH, max(1600, src_w))
+    min_h = min(MIN_MANIFEST_NATIVE_HEIGHT, max(900, src_h))
+    try:
+        download_verified_image(
+            src_url,
+            dest,
+            allowed_domains,
+            timeout=timeout,
+            screen=False,
+            min_width=min_w,
+            min_height=min_h,
+            min_aspect=MIN_REMOTE_ASPECT,
+        )
+        fsize, actual_sha = _compute_file_sha256_and_size(dest)
+        if fsize > MAX_IMAGE_BYTES:
+            dest.unlink(missing_ok=True)
+            return norm_rel, "download_error", f"Downloaded size {fsize:,} exceeds MAX_IMAGE_BYTES"
+        if expected_sha and actual_sha.lower() != expected_sha:
+            dest.unlink(missing_ok=True)
+            return (
+                norm_rel,
+                "sha256_mismatch",
+                f"expected {expected_sha}, got {actual_sha}",
+            )
+        return norm_rel, "hydrated", ""
+    except Exception as exc:
+        return norm_rel, "download_error", f"{type(exc).__name__}: {exc}"
+
+
+def hydrate_local_assets(
+    manifest_path: Path | None = None,
+    real_dir: Path | None = None,
+    *,
+    workers: int | None = None,
+    normalize_manifest: bool = True,
+    timeout: int = 20,
+    chapter: str | None = None,
+) -> dict:
+    """Download all manifest-pinned URLs into ``assets/real/`` with SHA-256 & containment verification."""
+    mpath = Path(manifest_path) if manifest_path is not None else MANIFEST_JSON
+    rdir = Path(real_dir) if real_dir is not None else REAL_DIR
+    if not mpath.is_file():
+        return {
+            "ok": False,
+            "manifest_exists": False,
+            "manifest_normalized": False,
+            "total": 0,
+            "hydrated": 0,
+            "already_present": 0,
+            "failed": 0,
+            "failed_paths": [],
+            "containment_violations": [],
+            "invalid_url_paths": [],
+            "sha256_mismatches": [],
+            "errors": {str(mpath): "Manifest file not found"},
+        }
+
+    raw = json.loads(mpath.read_text(encoding="utf-8"))
+    all_records = _normalize_manifest_records(raw)
+    manifest_normalized = False
+    if normalize_manifest:
+        schema_audit = _audit_manifest_schema(all_records)
+        if not schema_audit["schema_uniform"]:
+            _atomic_write_manifest(all_records, mpath)
+            all_records = [normalize_manifest_entry(r) for r in all_records]
+            manifest_normalized = True
+
+    records = [r for r in all_records if _matches_chapter_prefix(str(r.get("path") or ""), chapter)]
+    allowed_domains = load_allowed_domains()
+    rdir.mkdir(parents=True, exist_ok=True)
+
+    eff_workers = (
+        DEFAULT_RESOLVE_WORKERS
+        if workers is None
+        else max(1, min(int(workers), MAX_RESOLVE_WORKERS))
+    )
+
+    def _run_one(rec: dict) -> tuple[str, str, str]:
+        return _hydrate_single_entry(rec, rdir=rdir, allowed_domains=allowed_domains, timeout=timeout)
+
+    if eff_workers <= 1 or len(records) <= 1:
+        outcomes = [_run_one(rec) for rec in records]
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=eff_workers) as pool:
+            outcomes = list(pool.map(_run_one, records))
+
+    hydrated = 0
+    already_present = 0
+    failed_paths: list[str] = []
+    containment_violations: list[str] = []
+    invalid_url_paths: list[str] = []
+    sha256_mismatches: list[str] = []
+    errors: dict[str, str] = {}
+
+    for rel, status, detail in outcomes:
+        if status == "hydrated":
+            hydrated += 1
+        elif status == "already_present":
+            already_present += 1
+        else:
+            failed_paths.append(rel)
+            errors[rel] = detail
+            if status == "containment_violation":
+                containment_violations.append(rel)
+            elif status == "invalid_url":
+                invalid_url_paths.append(rel)
+            elif status == "sha256_mismatch":
+                sha256_mismatches.append(rel)
+
+    return {
+        "ok": len(failed_paths) == 0,
+        "manifest_exists": True,
+        "manifest_normalized": manifest_normalized,
+        "chapter": chapter or "",
+        "total": len(records),
+        "hydrated": hydrated,
+        "already_present": already_present,
+        "failed": len(failed_paths),
+        "failed_paths": failed_paths,
+        "containment_violations": containment_violations,
+        "invalid_url_paths": invalid_url_paths,
+        "sha256_mismatches": sha256_mismatches,
+        "errors": errors,
+    }
+
+
+def upgrade_chapter_to_8k(
+    chapter: str,
+    manifest_path: Path | None = None,
+    real_dir: Path | None = None,
+    *,
+    dry_run: bool = False,
+    timeout: int = 15,
+    check_aesthetic_harmony: bool = True,
+    strict_8k: bool = False,
+) -> dict:
+    """Upgrade sub-8K entries (`is_8k: false`) in a single chapter prefix to native >=7680x4320 photos."""
+    chapter_prefix = str(chapter or "").strip().strip("/")
+    if not chapter_prefix:
+        raise ValueError("--chapter prefix is required for --upgrade-8k")
+
+    mpath = Path(manifest_path) if manifest_path is not None else MANIFEST_JSON
+    rdir = Path(real_dir) if real_dir is not None else REAL_DIR
+    if not mpath.is_file():
+        raise FileNotFoundError(f"Manifest not found: {mpath}")
+
+    raw = json.loads(mpath.read_text(encoding="utf-8"))
+    records = [normalize_manifest_entry(r) for r in _normalize_manifest_records(raw)]
+    allowed_domains = load_allowed_domains()
+    used_urls: set[str] = {str(r.get("source_url") or "").strip() for r in records if r.get("source_url")}
+
+    matched_indices = [
+        idx for idx, rec in enumerate(records)
+        if _matches_chapter_prefix(str(rec.get("path") or ""), chapter_prefix)
+    ]
+    already_8k_count = 0
+    upgraded_paths: list[str] = []
+    remaining_sub_8k_paths: list[str] = []
+    errors: dict[str, str] = {}
+    manifest_dirty = False
+
+    for idx in matched_indices:
+        rec = records[idx]
+        rel = str(rec.get("path") or "").strip()
+        _q, _ar, _motif, _acc, is_transparent = _theme_for(rel)
+        if is_transparent:
+            continue
+        sw = int(rec.get("source_width") or 0)
+        sh = int(rec.get("source_height") or 0)
+        if bool(rec.get("is_8k")) and _is_native_8k(sw, sh):
+            already_8k_count += 1
+            continue
+        if dry_run:
+            remaining_sub_8k_paths.append(rel)
+            continue
+
+        try:
+            norm_rel, dest = _resolve_contained_manifest_path(rdir, rel)
+        except ValueError as exc:
+            remaining_sub_8k_paths.append(rel)
+            errors[rel] = str(exc)
+            continue
+
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp_dest = dest.parent / f".{dest.stem}.upgrade8k.{os.getpid()}{dest.suffix or '.jpg'}"
+        try:
+            meta = resolve_aesthetic_background(
+                norm_rel,
+                tmp_dest,
+                fetch_remote=True,
+                allowed_domains=allowed_domains,
+                used_urls=used_urls,
+                timeout=timeout,
+                strict=False,
+                check_aesthetic_harmony=check_aesthetic_harmony,
+                min_width=NATIVE_8K_WIDTH,
+                min_height=NATIVE_8K_HEIGHT,
+                min_aspect=MIN_REMOTE_ASPECT,
+                remote_source_type="remote",
+                allow_procedural_fallback=False,
+            )
+            new_w = int(meta.get("source_width") or 0)
+            new_h = int(meta.get("source_height") or 0)
+            is_valid_8k = (
+                meta.get("source_type") in ("remote", "real_photo")
+                and _is_native_8k(new_w, new_h)
+                and tmp_dest.is_file()
+                and tmp_dest.stat().st_size > 0
+                and tmp_dest.stat().st_size <= MAX_IMAGE_BYTES
+            )
+            if not is_valid_8k:
+                tmp_dest.unlink(missing_ok=True)
+                remaining_sub_8k_paths.append(norm_rel)
+                errors[norm_rel] = (
+                    f"No verified >={NATIVE_8K_WIDTH}x{NATIVE_8K_HEIGHT} photo found "
+                    f"(got {meta.get('source_type')} {new_w}x{new_h})"
+                )
+                continue
+
+            os.replace(tmp_dest, dest)
+            file_size, content_sha256 = _compute_file_sha256_and_size(dest)
+            updated = normalize_manifest_entry({
+                **rec,
+                **meta,
+                "path": norm_rel,
+                "shots": rec.get("shots") or [],
+                "subject_tag": rec.get("subject_tag") or "",
+                "source_width": new_w,
+                "source_height": new_h,
+                "plate_width": DEFAULT_W,
+                "plate_height": DEFAULT_H,
+                "resolution": f"{DEFAULT_W}x{DEFAULT_H}",
+                "is_8k": True,
+                "file_size": file_size,
+                "content_sha256": content_sha256,
+                "screening_schema_version": SCREENING_SCHEMA_VERSION,
+                "visual_verified": False,
+            })
+            records[idx] = updated
+            manifest_dirty = True
+            upgraded_paths.append(norm_rel)
+        except Exception as exc:
+            tmp_dest.unlink(missing_ok=True)
+            remaining_sub_8k_paths.append(rel)
+            errors[rel] = f"{type(exc).__name__}: {exc}"
+
+    if manifest_dirty:
+        _atomic_write_manifest(records, mpath)
+
+    strict_report = (
+        preflight_media_manifest(
+            manifest_path=mpath,
+            real_dir=rdir,
+            verify_live=False,
+            check_unused=False,
+            strict_8k=True,
+            chapter=chapter_prefix,
+        )
+        if strict_8k
+        else None
+    )
+    strict_ok = bool(strict_report["strict_8k_passed"]) if strict_report is not None else (len(remaining_sub_8k_paths) == 0)
+    return {
+        "chapter": chapter_prefix,
+        "dry_run": bool(dry_run),
+        "matched_count": len(matched_indices),
+        "already_8k_count": already_8k_count,
+        "upgraded_count": len(upgraded_paths),
+        "upgraded_paths": upgraded_paths,
+        "remaining_sub_8k_count": len(remaining_sub_8k_paths),
+        "remaining_sub_8k_paths": remaining_sub_8k_paths,
+        "errors": errors,
+        "strict_8k_passed": strict_ok,
     }
 
 
@@ -5317,6 +5813,32 @@ def main():
     parser.add_argument("--offline", action="store_true", help="Use procedural cinematic fallback without network calls.")
     parser.add_argument("--write-manifest", action="store_true", help="Write assets/media_manifest.json.")
     parser.add_argument("--preflight", action="store_true", help="Audit assets/media_manifest.json for missing/fallback photos.")
+    parser.add_argument(
+        "--hydrate-local",
+        action="store_true",
+        help="Normalize manifest schema and download all manifest-pinned URLs into assets/real/ with SHA-256 verification.",
+    )
+    parser.add_argument(
+        "--upgrade-8k",
+        action="store_true",
+        help="Upgrade sub-8K entries (is_8k: false) in --chapter to verified >=7680x4320 native photographs.",
+    )
+    parser.add_argument(
+        "--chapter",
+        type=str,
+        default=None,
+        help="Chapter prefix filter (e.g. ch02_04, ch05_07, ch08_10, ch11_14, root) for --upgrade-8k, --hydrate-local, or --preflight.",
+    )
+    parser.add_argument(
+        "--strict-8k",
+        action="store_true",
+        help="With --preflight or --upgrade-8k, fail if any non-transparent entry has source_width < 7680 or source_height < 4320.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="With --upgrade-8k, list sub-8K entries in --chapter without downloading or writing files.",
+    )
     parser.add_argument(
         "--verify-live",
         action="store_true",
@@ -5331,13 +5853,13 @@ def main():
         "--manifest",
         type=str,
         default=None,
-        help="Optional manifest JSON path for --preflight (default: assets/media_manifest.json).",
+        help="Optional manifest JSON path for --preflight/--hydrate-local/--upgrade-8k (default: assets/media_manifest.json).",
     )
     parser.add_argument(
         "--real-dir",
         type=str,
         default=None,
-        help="Optional real assets directory for --preflight (default: assets/real).",
+        help="Optional real assets directory for --preflight/--hydrate-local/--upgrade-8k (default: assets/real).",
     )
     parser.add_argument(
         "--workers",
@@ -5351,22 +5873,58 @@ def main():
         help="Explicitly allow unpinned multi-domain curation search when a manifest entry is missing or fails.",
     )
     args = parser.parse_args()
-    if args.preflight:
-        report = preflight_media_manifest(
-            manifest_path=Path(args.manifest) if args.manifest else None,
-            real_dir=Path(args.real_dir) if args.real_dir else None,
-            verify_live=bool(args.verify_live),
-            check_unused=not bool(args.no_check_unused),
+    mpath = Path(args.manifest) if args.manifest else None
+    rdir = Path(args.real_dir) if args.real_dir else None
+
+    if args.hydrate_local:
+        report = hydrate_local_assets(
+            manifest_path=mpath,
+            real_dir=rdir,
+            workers=args.workers,
+            chapter=args.chapter,
         )
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        if (
-            not report.get("manifest_exists")
-            or report.get("missing_files")
-            or not report.get("metadata_valid")
-            or not report.get("ready_for_real_4k")
-        ):
+        if not report.get("ok"):
             sys.exit(1)
         return
+
+    if args.upgrade_8k:
+        if not args.chapter:
+            parser.error("--upgrade-8k requires --chapter <prefix>")
+        report = upgrade_chapter_to_8k(
+            args.chapter,
+            manifest_path=mpath,
+            real_dir=rdir,
+            dry_run=bool(args.dry_run),
+            strict_8k=bool(args.strict_8k),
+        )
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        if args.strict_8k and not report.get("strict_8k_passed"):
+            sys.exit(1)
+        return
+
+    if args.preflight:
+        report = preflight_media_manifest(
+            manifest_path=mpath,
+            real_dir=rdir,
+            verify_live=bool(args.verify_live),
+            check_unused=not bool(args.no_check_unused),
+            strict_8k=bool(args.strict_8k),
+            chapter=args.chapter,
+        )
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        failed = (
+            not report.get("manifest_exists")
+            or bool(report.get("missing_files"))
+            or not report.get("metadata_valid")
+            or not report.get("ready_for_real_4k")
+        )
+        if args.strict_8k:
+            failed = failed or not report.get("strict_8k_passed") or not report.get("ready_for_native_8k")
+        if failed:
+            sys.exit(1)
+        return
+
     if args.resolve or args.write_manifest:
         records = resolve_all_assets(
             fetch_remote=not args.offline,
