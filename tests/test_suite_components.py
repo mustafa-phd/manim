@@ -1404,7 +1404,7 @@ def test_cine_modes_forward_word_timestamps_to_reveal_text(monkeypatch):
 
 @pytest.mark.requires_manim
 def test_channel_logo_satellite_orbits_continuously():
-    """The blue companion Farqad beacon in the persistent channel logo orbits smoothly and continuously
+    """The companion Farqad satellite beacon in the persistent channel logo orbits smoothly and continuously
     along the tilted elliptical ring, occluding behind the emblem on the rear arc, and is never
     stripped by clear_fg_motion()."""
     import numpy as np

@@ -60,17 +60,17 @@ _LOGO_RENDER_SIZE = 1440
 _MTIME_TOLERANCE_SEC = 2.0
 DEFAULT_SUBPROCESS_TIMEOUT = 30
 
-# Exact orbital geometry of the Champagne Gold companion Farqad beacon in assets/brand/logo_nobg.svg
-# (viewBox 0 0 1080 1080, ascending ellipse centered at (540, 540), rx=412, ry=118, tilted -26°).
+# Exact orbital geometry of the companion Farqad satellite node in assets/brand/logo_nobg.svg
+# (viewBox 0 0 1080 1080, ascending blue ellipse centered at (540, 540), rx=408, ry=148, tilted -24°).
 _LOGO_SVG_VIEWBOX = 1080.0
 _LOGO_SAT_VIEWBOX = 200.0
 _LOGO_SAT_RENDER_SIZE = 256
 _LOGO_ORBIT_CX = 540.0
 _LOGO_ORBIT_CY = 540.0
-_LOGO_ORBIT_RX = 412.0
-_LOGO_ORBIT_RY = 118.0
-_LOGO_ORBIT_ROT_RAD = math.radians(-26.0)
-_LOGO_ORBIT_START_THETA_RAD = math.radians(30.0)
+_LOGO_ORBIT_RX = 408.0
+_LOGO_ORBIT_RY = 148.0
+_LOGO_ORBIT_ROT_RAD = math.radians(-24.0)
+_LOGO_ORBIT_START_THETA_RAD = math.radians(38.0)
 _COS_ROT = math.cos(_LOGO_ORBIT_ROT_RAD)
 _SIN_ROT = math.sin(_LOGO_ORBIT_ROT_RAD)
 _LOGO_ORBIT_START_X = round(
@@ -251,7 +251,7 @@ def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str] | None:
     """Split assets/brand/logo_nobg.svg into 3 standalone SVGs preserving all masks:
     1) back_arc_svg (rear orbit arc behind the upper compass-diamond frame)
     2) emblem_front_svg (2D flat compass-diamond emblem + primary Farqad star + front orbit arc)
-    3) satellite_svg (blue companion Farqad beacon centered in a 200x200 viewBox).
+    3) satellite_svg (companion Farqad satellite beacon centered in a 200x200 viewBox).
     """
     svg_text = sanitize_svg_markup(svg_text, reject_dtd=True)
     ET.register_namespace("", "http://www.w3.org/2000/svg")
@@ -337,7 +337,7 @@ def _rasterize_logo_layers() -> dict | None:
     """Rasterize and cache the 3 aligned transparent PNG layers of assets/brand/logo_nobg.svg.
 
     Returns a dict with paths (`back_arc`, `emblem_front`, `satellite`) and exact
-    crop/viewBox metadata so the blue companion Farqad beacon aligns pixel-for-pixel with
+    crop/viewBox metadata so the companion Farqad satellite beacon aligns pixel-for-pixel with
     the orbital ring, or None if SVG layer rasterization is unavailable.
     """
     if not LOGO_SVG.exists():
@@ -470,7 +470,7 @@ def _attach_logo_satellite_orbit(
     *,
     period: float = _LOGO_ORBIT_PERIOD_SEC,
 ):
-    """Attach a continuous occluded elliptical orbital updater to the channel logo's blue Farqad beacon."""
+    """Attach a continuous occluded elliptical orbital updater to the channel logo's companion Farqad beacon."""
     crop_box = meta["crop_box"]
     render_size = float(meta["render_size"])
     svg_viewbox = float(meta.get("svg_viewbox", _LOGO_SVG_VIEWBOX))
@@ -521,8 +521,8 @@ def _attach_logo_satellite_orbit(
 def header(chip_text=None, *, animated: bool = True):
     """Persistent top-left channel logo (width 1.32, z_index 1000) from assets/brand/logo_nobg.svg.
 
-    Renders the 2D flat Compass-Diamond emblem with a continuously orbiting blue companion
-    Farqad beacon along its tilted elliptical ring (passing in front on the front arc and
+    Renders the 2D flat Compass-Diamond emblem with a continuously orbiting gold companion
+    Farqad beacon along its tilted violet elliptical ring (passing in front on the front arc and
     behind the upper compass frame on the back arc). Never placed on thumbnails; `chip_text`
     is accepted and ignored for compatibility.
     """

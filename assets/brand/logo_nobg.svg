@@ -9,14 +9,14 @@
   aria-labelledby="logoTitle logoDesc"
 >
   <title id="logoTitle">شعار قناة الفرقدي العراقي (خلفية شفافة)</title>
-  <desc id="logoDesc">شعار الفرقدي العراقي بخلفية شفافة: ختم أسطرلاب هندسي مسطح ثنائي الأبعاد باللون الذهبي السيادي يتوسطه نجم الفرقد القطبي ويدور حوله مدار فضي لافندر يحمل الفرقد الثاني الذهبي.</desc>
+  <desc id="logoDesc">شعار الفرقدي العراقي بخلفية شفافة: نجمة خماسية هندسية مسطحة ثنائية الأبعاد باللون الذهبي والكريمي تحيط بها حلقة مدارية زرقاء تماماً.</desc>
 
   <defs>
     <!-- True SVG Alpha Knockout Masks (zero opaque collar fills/strokes, zero gradients) -->
     <mask id="orbitKnockoutMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1080" height="1080">
       <rect x="0" y="0" width="1080" height="1080" fill="#FFFFFF" />
       <path
-        d="M 913.01 367.23 A 412 118 -26 0 1 174.21 727.57"
+        d="M 917.48 394.48 A 408 148 -24 0 1 175.61 719.17"
         fill="none"
         stroke="#000000"
         stroke-width="64"
@@ -25,47 +25,45 @@
     </mask>
     <mask id="satelliteKnockoutMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1080" height="1080">
       <rect x="0" y="0" width="1080" height="1080" fill="#FFFFFF" />
-      <circle cx="886.56" cy="436.62" r="60" fill="#000000" />
+      <circle cx="870.77" cy="492.47" r="58" fill="#000000" />
     </mask>
   </defs>
 
-  <!-- 2. PRECISION 2D MERIDIAN ORBIT: BACK ARC (Canonical Lavender-Silver Bridge) -->
-  <g id="orbitBack" mask="url(#satelliteKnockoutMask)">
+  <!-- 2. COMPLETELY BLUE 2D ORBIT RING: BACK ARC (Passes behind the 5-pointed star) -->
+  <g id="orbitBack">
     <path
-      d="M 169.70 720.61 A 412 118 -26 0 1 910.30 359.39"
+      d="M 167.27 705.95 A 408 148 -24 0 1 912.73 374.05"
       fill="none"
-      stroke="#B5A6D4"
-      stroke-width="30"
-      stroke-linecap="round"
-    />
-  </g>
-
-  <!-- 3. SOVEREIGN GOLD ASTROLABE SEAL (2 Precision-Milled Circular Arc Blades, Zero Pyramids) -->
-  <g id="emblemCore" mask="url(#orbitKnockoutMask)">
-    <path d="M 197.88 575.96 A 344.00 344.00 0 0 1 787.45 301.04 L 731.34 355.22 A 266.00 266.00 0 0 0 275.46 567.80 Z" fill="#F0B429" />
-    <path d="M 882.12 504.04 A 344.00 344.00 0 0 1 292.55 778.96 L 348.66 724.78 A 266.00 266.00 0 0 0 804.54 512.20 Z" fill="#F0B429" />
-  </g>
-
-  <!-- 4. PRIMARY 2D POLAR BEACON STAR ("الفرقد الأكبر" — Warm Ivory & Sovereign Gold Core) -->
-  <g id="polarBeaconStar">
-    <polygon points="540.00,312.00 584.00,496.00 744.00,540.00 584.00,584.00 540.00,768.00 496.00,584.00 336.00,540.00 496.00,496.00" fill="#FFF7E6" />
-    <polygon points="540.00,502.00 578.00,540.00 540.00,578.00 502.00,540.00" fill="#F0B429" />
-  </g>
-
-  <!-- 5. PRECISION 2D MERIDIAN ORBIT: FRONT ARC (True alpha gap around companion star node) -->
-  <g id="orbitFront" mask="url(#satelliteKnockoutMask)">
-    <path
-      d="M 910.30 359.39 A 412 118 -26 0 1 169.70 720.61"
-      fill="none"
-      stroke="#B5A6D4"
+      stroke="#4DA6FF"
       stroke-width="32"
       stroke-linecap="round"
     />
   </g>
 
-  <!-- 6. COMPANION FARQAD BEACON ("الفرقد الثاني" — Luminous Champagne Gold & Warm Ivory Star) -->
-  <g id="satelliteNode" transform="translate(886.56, 436.62)">
-    <circle cx="0" cy="0" r="44" fill="#FFD166" />
-    <polygon points="0.00,-23.00 6.50,-6.50 23.00,0.00 6.50,6.50 0.00,23.00 -6.50,6.50 -23.00,0.00 -6.50,-6.50" fill="#FFF7E6" />
+  <!-- 3. ICONIC 5-POINTED STAR OUTER BODY (Pure 2D Flat Sovereign Gold) -->
+  <g id="emblemCore" mask="url(#orbitKnockoutMask)">
+    <polygon id="fivePointStarOuter" points="540.00,266.00 609.36,466.54 821.51,470.53 652.22,598.46 713.98,801.47 540.00,680.00 366.02,801.47 427.78,598.46 258.49,470.53 470.64,466.54" fill="#F0B429" />
+  </g>
+
+  <!-- 4. ICONIC 5-POINTED STAR INNER CORE (Pure 2D Flat Warm Cream) -->
+  <g id="polarBeaconStar" mask="url(#orbitKnockoutMask)">
+    <polygon id="fivePointStarInner" points="540.00,406.00 577.62,510.22 688.36,513.79 600.87,581.78 631.69,688.21 540.00,626.00 448.31,688.21 479.13,581.78 391.64,513.79 502.38,510.22" fill="#FFF7E6" />
+  </g>
+
+  <!-- 5. COMPLETELY BLUE 2D ORBIT RING: FRONT ARC (True alpha gap around companion node) -->
+  <g id="orbitFront" mask="url(#satelliteKnockoutMask)">
+    <path
+      d="M 912.73 374.05 A 408 148 -24 0 1 167.27 705.95"
+      fill="none"
+      stroke="#4DA6FF"
+      stroke-width="36"
+      stroke-linecap="round"
+    />
+  </g>
+
+  <!-- 6. COMPANION ORBITAL NODE (Solid Blue Sphere & Warm Cream 5-Point Star Glint) -->
+  <g id="satelliteNode" transform="translate(870.77, 492.47)">
+    <circle cx="0" cy="0" r="44" fill="#4DA6FF" />
+    <polygon points="0.00,-24.00 5.88,-8.09 22.83,-7.42 9.51,3.09 14.11,19.42 0.00,10.00 -14.11,19.42 -9.51,3.09 -22.83,-7.42 -5.88,-8.09" fill="#FFF7E6" />
   </g>
 </svg>

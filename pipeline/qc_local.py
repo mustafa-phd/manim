@@ -7774,6 +7774,26 @@ def _audit_c2pa_and_ssimulacra2_gates(ep_dir, *, c2pa_policy, reference_clips_di
     return c2pa_audit_summary, ssimulacra2_summary
 
 
+def check_channel_branding(*, repo_root=REPO_ROOT):
+    """Run the channel branding QC gate (palette, flat 2D hygiene, parity, iCCP+cICP) for make qc."""
+    from pipeline.brand_assets import brand_run_qc
+
+    brand_dir = Path(repo_root) / "assets" / "brand"
+    report = brand_run_qc(brand_dir)
+    violations = list(report.get("violations") or [])
+    return {
+        "name": "channel_branding",
+        "ok": bool(report.get("ok")),
+        "violations": violations,
+        "detail": (
+            "Channel branding QC passed (flat 2D SVGs, emblem parity, iCCP+cICP PNGs)"
+            if report.get("ok")
+            else f"{len(violations)} channel branding violation(s): {'; '.join(violations[:3])}"
+        ),
+        "report": report,
+    }
+
+
 def evaluate_quality_gate(
     *,
     env,
@@ -7795,6 +7815,7 @@ def evaluate_quality_gate(
     clips_and_covers_res = check_clips_and_covers(episode_dir=ep_dir, repo_root=root)
     standards_res = check_standards_readiness(episode_dir=ep_dir, repo_root=root)
     editorial_res = audit_episode_editorial_and_bidi_hygiene(episode_dir=ep_dir, repo_root=root)
+    brand_res = check_channel_branding(repo_root=root)
     contract_res = check_episode_contract(episode_dir=ep_dir, repo_root=root)
     c2pa_audit_summary, ssimulacra2_summary = _audit_c2pa_and_ssimulacra2_gates(
         ep_dir,
@@ -7802,8 +7823,12 @@ def evaluate_quality_gate(
         reference_clips_dir=reference_clips_dir,
     )
 
-    if not standards_res["ok"] or not editorial_res["ok"]:
-        extra_errs = list(standards_res.get("violations") or []) + list(editorial_res.get("violations") or [])
+    if not standards_res["ok"] or not editorial_res["ok"] or not brand_res["ok"]:
+        extra_errs = (
+            list(standards_res.get("violations") or [])
+            + list(editorial_res.get("violations") or [])
+            + list(brand_res.get("violations") or [])
+        )
         contract_res = {
             **contract_res,
             "ok": False,
@@ -7878,6 +7903,7 @@ def evaluate_quality_gate(
     rep = compute_quality_score(checks)
     rep["standards_readiness"] = standards_res
     rep["editorial_bidi_hygiene"] = editorial_res
+    rep["brand_assets_qc"] = brand_res
     rep["c2pa_provenance_audit"] = c2pa_audit_summary
     rep["ssimulacra2_audit"] = ssimulacra2_summary
     rep["_clips_audit"] = clips_and_covers_res.get("clips_audit")
