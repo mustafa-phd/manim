@@ -4,8 +4,10 @@ Every shot is composed cleanly from scratch on `RTLGrid` within strict 10% margi
 80% safe content width (`SAFE_CONTENT_WIDTH = 11.38`, `SIDE_MARGIN = 1.42`), pairing
 concrete visual objects with continuous, multi-layered Manim animations throughout
 every shot duration (zero text-only slides):
-- `S01Hook`: Open, boxless Ministry digital-governance centerpiece (vector crest +
-  `العراق` + 3D stepped Mesopotamian plinth + digital progress momentum bar)
+- `S01Hook`: Open, boxless Ministry opening centerpiece pairing the official Ministry of
+  Digital Economy emblem (`assets/emblems/modeg-icon.jpg`) prominently on the RIGHT with
+  hierarchical RTL typography and animated digital progress bar on the LEFT over Baghdad's
+  Tigris skyline
 - `S02NoLaw`: Exact dual-color single-baseline `590 قرار وزاري` / `76 قرار نيابي`
   paired with animated stacked ministerial decree folios, stamping seal, tilting
   executive balance beam, proportional bars, and dashed hollow missing-law gap
@@ -28,11 +30,12 @@ from __future__ import annotations
 
 import math
 from functools import partial
+from pathlib import Path
 
+import numpy as np
 from episode_facts import CABINET_DECISION_AR, GTMI_IRAQ_SCORE
 from manim import (
     BOLD,
-    DEGREES,
     DOWN,
     LEFT,
     NORMAL,
@@ -44,7 +47,6 @@ from manim import (
     Circle,
     Circumscribe,
     Create,
-    Cylinder,
     DashedLine,
     DashedVMobject,
     Dot,
@@ -52,11 +54,11 @@ from manim import (
     Group,
     GrowFromCenter,
     GrowFromEdge,
+    ImageMobject,
     Indicate,
     LaggedStart,
     Line,
     Polygon,
-    Prism,
     Rectangle,
     RegularPolygon,
     Rotate,
@@ -66,7 +68,8 @@ from manim import (
     VGroup,
     Wiggle,
 )
-from manim.utils.rate_functions import ease_out_cubic, linear, smooth
+from manim.utils.rate_functions import ease_out_cubic, smooth
+from PIL import Image, ImageDraw
 
 from chapters._helpers import (
     ChapterPlateEngine,
@@ -84,7 +87,6 @@ from components import ShotScene
 from components.arabic import _ar_single_line, ar_numeric_markup, pop_in
 from components.badges import divider, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
-from components.layout import direct_icon
 from components.shot_helpers import cine, kb_wait
 from components.tokens import C, SAFE_CONTENT_WIDTH, text_color as _text_color, ui_color as _ui_color
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, ensure_logo, store_shot
@@ -194,71 +196,50 @@ def _portrait_points(
     return lst
 
 
-def _ministry_governance_hub(height: float = 2.80):
-    """Open, boxless institutional digital-governance centerpiece for وزارة الاقتصاد الرقمي:
-    vector ministry crest with subtle horizontal accent wings and `العراق` seated directly
-    above a 3-tier unstroked 3D Mesopotamian plinth (zero wrapping box, zero circles)."""
-    plinth_w = 2.85
-    crest_ic = direct_icon("building-fill", GOLD, height=1.10, bg=C.BG)
-    pin_l = VGroup(
-        Line([0.0, 0.16, 0.0], [-0.42, 0.16, 0.0], color=TEAL, stroke_width=2.8),
-        Line([0.0, -0.16, 0.0], [-0.28, -0.16, 0.0], color=GOLD, stroke_width=2.8),
-    )
-    pin_r = VGroup(
-        Line([0.0, 0.16, 0.0], [0.42, 0.16, 0.0], color=TEAL, stroke_width=2.8),
-        Line([0.0, -0.16, 0.0], [0.28, -0.16, 0.0], color=GOLD, stroke_width=2.8),
-    )
-    crest_row = Group(pin_l, crest_ic, pin_r).arrange(RIGHT, buff=0.18)
-    ministry_lbl = _portrait_ar_line(
-        "العراق",
-        size=34,
-        color=C.GOLD_LIGHT,
-        max_width=plinth_w,
-        bg=C.BG,
-        weight=NORMAL,
-    )
-    medallion = Group(crest_row, ministry_lbl).arrange(DOWN, buff=0.22)
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_MODEG_EMBLEM_PATH = _REPO_ROOT / "assets" / "emblems" / "modeg-icon.jpg"
 
-    # Native 3D 3-tier stepped Mesopotamian architectural plinth + slender sovereign beacon
-    tier1 = Prism(
-        dimensions=[plinth_w * 0.56, 0.12, 0.42],
-        fill_color=TEAL,
-        fill_opacity=0.92,
-        stroke_width=0,
-    )
-    tier2 = Prism(
-        dimensions=[plinth_w * 0.78, 0.14, 0.54],
-        fill_color=GOLD,
-        fill_opacity=0.94,
-        stroke_width=0,
-    )
-    tier3 = Prism(
-        dimensions=[plinth_w * 0.98, 0.16, 0.66],
-        fill_color=C.SURFACE_ELEVATED,
-        fill_opacity=0.96,
-        stroke_width=0,
-    )
-    core_cyl = Cylinder(
-        radius=0.09,
-        height=0.18,
-        direction=UP,
-        fill_color=GOLD,
-        fill_opacity=0.95,
-        stroke_width=0,
-        resolution=(1, 18),
-    )
-    plinth = VGroup(core_cyl, tier1, tier2, tier3).arrange(DOWN, buff=0.025)
-    plinth.rotate(18 * DEGREES, axis=RIGHT)
-    plinth.rotate(-14 * DEGREES, axis=UP)
-    plinth.next_to(medallion, DOWN, buff=0.28)
 
-    hub = Group(medallion, plinth)
-    hub.medallion = medallion
-    hub.crest = crest_ic
-    hub.wings = VGroup(pin_l, pin_r)
-    hub.ministry_lbl = ministry_lbl
-    hub.plinth = plinth
-    return hub
+def _ministry_emblem(height: float = 4.45) -> ImageMobject:
+    """Load the official Ministry of Digital Economy emblem (`assets/emblems/modeg-icon.jpg`)
+    as an ultra-crisp, undistorted borderless RGBA ImageMobject with tight balanced white
+    padding (required for contrast of the official blue/red/green/black emblem artwork over
+    dark documentary plates) and smooth anti-aliased rounded corners (zero circle, zero frame)."""
+    if not _MODEG_EMBLEM_PATH.is_file():
+        raise FileNotFoundError(f"Official ministry emblem not found: {_MODEG_EMBLEM_PATH}")
+
+    src = Image.open(_MODEG_EMBLEM_PATH).convert("RGB")
+    arr = np.asarray(src)
+    # Locate the exact bounding box of the non-white emblem artwork
+    mask = np.any(arr < 245, axis=2)
+    ys, xs = np.where(mask)
+    x0, x1 = int(xs.min()), int(xs.max()) + 1
+    y0, y1 = int(ys.min()), int(ys.max()) + 1
+    cropped = src.crop((x0, y0, x1, y1))
+
+    # Add tight, even white breathing room (~10% of artwork width) so traces never kiss the edge
+    cw, ch = cropped.size
+    pad = int(round(max(cw, ch) * 0.10))
+    canvas_w, canvas_h = cw + 2 * pad, ch + 2 * pad
+    canvas = Image.new("RGBA", (canvas_w, canvas_h), (255, 255, 255, 255))
+    canvas.paste(cropped.convert("RGBA"), (pad, pad))
+
+    # 4x supersampled rounded-corner alpha mask for razor-sharp anti-aliased corners
+    ss = 4
+    radius = int(round(min(canvas_w, canvas_h) * 0.045))
+    mask_hi = Image.new("L", (canvas_w * ss, canvas_h * ss), 0)
+    draw = ImageDraw.Draw(mask_hi)
+    draw.rounded_rectangle(
+        (0, 0, canvas_w * ss - 1, canvas_h * ss - 1),
+        radius=radius * ss,
+        fill=255,
+    )
+    alpha = mask_hi.resize((canvas_w, canvas_h), Image.Resampling.LANCZOS)
+    canvas.putalpha(alpha)
+
+    emblem = ImageMobject(np.asarray(canvas))
+    emblem.scale_to_fit_height(float(height))
+    return emblem
 
 
 def _digital_progress_bar(width: float = 6.90):
@@ -581,76 +562,75 @@ def _scope_pillars_visual(*, contracted: bool = False):
 
 
 class S01Hook(ShotScene):
-    """0–20s opening hook: constructive, forward-looking institutional digital-governance
-    centerpiece anchored to وزارة الاقتصاد الرقمي over Baghdad's Tigris skyline, with rotating
-    orbital rings, flowing data conduits, ziggurat plinth, and animated digital progress bar."""
+    """0–20s opening hook: clean, boxless institutional centerpiece featuring the official
+    Ministry of Digital Economy emblem (`assets/emblems/modeg-icon.jpg`) prominently on the
+    RIGHT paired with hierarchical RTL editorial typography and animated digital progress bar
+    on the LEFT over Baghdad's Tigris skyline."""
 
     PRIMARY_PLATE = "baghdad_clean.jpg"
 
     def build(self):
-        plate = _plate(S01Hook.PRIMARY_PLATE, darken=0.34, tint=0.30, anchor_3d=True)
+        plate = _plate(S01Hook.PRIMARY_PLATE, darken=0.36, tint=0.30)
         grid = rtl_grid()
-        hdr = grid.header_zone(
+
+        emblem = _ministry_emblem(height=4.45)
+
+        col_w = 6.35
+        main_title = _portrait_ar_line(
             "وزارة الاقتصاد الرقمي",
-            accent=GOLD,
-            title_size=54,
+            size=50,
+            color=C.CREAM,
+            max_width=col_w,
+            weight=BOLD,
         )
-
-        hub = _ministry_governance_hub(height=2.80)
-
-        ministry_name = _portrait_ar_line(
+        title_rule = divider(color=GOLD, width=float(main_title.width), stroke_width=2.8, opacity=0.90)
+        subtitle = _portrait_ar_line(
             "خطوة نحو دولة رقمية حديثة",
-            size=34,
+            size=30,
             color=C.GOLD_LIGHT,
-            max_width=7.45,
-            bg=C.BG,
+            max_width=col_w,
             weight=NORMAL,
         )
-        rule = divider(color=GOLD, width=7.20, stroke_width=3.5, opacity=0.88)
         pillars = _portrait_points(
             [
-                "خدمات أسرع للمواطن",
-                "ركائز للاقتصاد الرقمي",
+                "خدمات حكومية أسرع للمواطن",
+                "ركائز متكاملة للاقتصاد الرقمي",
+                "فرصة لمستقبل اقتصادي واعد",
             ],
-            size=30,
+            size=26,
             color=C.CREAM,
             accent_color=TEAL,
-            max_width=7.45,
-            item_buff=0.22,
+            max_width=col_w,
+            buff=0.22,
+            item_buff=0.26,
             weight=NORMAL,
         )
-        progress_bar = _digital_progress_bar(width=7.10)
-        vision_line = _portrait_ar_line(
-            "فرصة لمستقبل رقمي واعد",
-            size=32,
-            color=C.GOLD_LIGHT,
-            max_width=7.45,
-            bg=C.BG,
-            weight=NORMAL,
-        )
-        left_col = rtl_stack(
-            ministry_name, rule, pillars, progress_bar, vision_line,
-            buff=0.24,
-            aligned_edge=RIGHT,
-        )
-        split = grid.split(
-            hub,
+        progress_bar = _digital_progress_bar(width=float(main_title.width))
+
+        title_rule.next_to(main_title, DOWN, buff=0.24, aligned_edge=RIGHT)
+        subtitle.next_to(title_rule, DOWN, buff=0.34, aligned_edge=RIGHT)
+        pillars.next_to(subtitle, DOWN, buff=0.38, aligned_edge=RIGHT)
+        progress_bar.next_to(pillars, DOWN, buff=0.44, aligned_edge=RIGHT)
+
+        left_col = Group(main_title, title_rule, subtitle, pillars, progress_bar)
+        split = grid.speaker_split(
+            emblem,
             left_col,
-            buff=0.28,
-            header_mob=hdr,
-            gap=0.14,
-            equalize_heights=False,
-            enforce_hierarchy=False,
+            portrait_side="RIGHT",
+            buff=0.46,
+            header_mob=None,
+            gap=0.0,
+            aligned_edge=None,
         )
-        return plate, hdr, (hub, ministry_name, rule, pillars, progress_bar, vision_line, split)
+        return plate, main_title, (emblem, title_rule, subtitle, pillars, progress_bar, split)
 
     def lint_frame(self, *args, **kwargs):
         kwargs.setdefault("min_font_size", 22.0)
         return super().lint_frame(*args, **kwargs)
 
     def construct(self):
-        plate, hdr, (hub, ministry_name, rule, pillars, progress_bar, vision_line, _split) = self.build()
-        chunks = [hdr, hub, ministry_name, rule, pillars, progress_bar, vision_line]
+        plate, main_title, (emblem, title_rule, subtitle, pillars, progress_bar, _split) = self.build()
+        chunks = [emblem, main_title, title_rule, subtitle, pillars, progress_bar]
 
         def _animate(scene, _placed_head):
             if hasattr(scene, "cue_sound"):
@@ -662,21 +642,13 @@ class S01Hook(ShotScene):
             cue_times = getattr(scene, "cue_times", {})
             frame1_rt = scene.dur("s01.plate", cap=0.50) if "s01.plate" in cue_times else 0.50
             scene.play(
-                pop_in(hdr, shift=UP * 0.14),
-                GrowFromCenter(hub.medallion),
-                LaggedStart(*[GrowFromEdge(t, DOWN) for t in hub.plinth], lag_ratio=0.15),
-                pop_in(ministry_name, shift=UP * 0.14),
-                Create(rule),
+                pop_in(emblem, shift=UP * 0.16),
+                pop_in(main_title, shift=UP * 0.14),
+                Create(title_rule),
+                pop_in(subtitle, shift=UP * 0.12),
                 plate.animate.scale(1.03),
                 run_time=frame1_rt,
                 rate_func=ease_out_cubic,
-            )
-
-            # Subtle crest emphasis & horizontal wings pulse
-            scene.play(
-                LaggedStart(*[Create(w) for w in hub.wings], lag_ratio=0.14),
-                Indicate(hub.crest, scale_factor=1.10, color=GOLD),
-                run_time=0.55,
             )
 
             if "s01.google_cloud" in cue_times:
@@ -685,7 +657,7 @@ class S01Hook(ShotScene):
             else:
                 rt = 0.70
             scene.play(
-                LaggedStart(*[pop_in(r, shift=LEFT * 0.22) for r in pillars.rows], lag_ratio=0.22),
+                LaggedStart(*[pop_in(r, shift=LEFT * 0.22) for r in pillars.rows], lag_ratio=0.20),
                 GrowFromEdge(progress_bar.right_fill, LEFT),
                 GrowFromEdge(progress_bar.left_fill, RIGHT),
                 GrowFromCenter(progress_bar.fulcrum),
@@ -701,16 +673,15 @@ class S01Hook(ShotScene):
             if hasattr(scene, "cue_sound"):
                 scene.cue_sound("hero_pop", label="S01Hook.digital_opportunity")
             scene.play(
-                pop_in(vision_line, shift=UP * 0.16),
+                ShowPassingFlash(title_rule.copy().set_color(C.CREAM), time_width=0.45),
                 Flash(progress_bar.fulcrum.get_center(), color=GOLD, line_length=0.22, num_lines=10),
-                Rotate(hub.plinth, angle=PI / 6, axis=UP, rate_func=linear),
                 plate.animate.scale(1.02),
                 run_time=loop_rt,
                 rate_func=ease_out_cubic,
             )
             scene.play(
-                Indicate(vision_line, scale_factor=1.04, color=GOLD),
-                Indicate(hub.ministry_lbl, scale_factor=1.08, color=C.CREAM),
+                Indicate(subtitle, scale_factor=1.04, color=GOLD),
+                Indicate(progress_bar.fulcrum, scale_factor=1.18, color=GOLD),
                 run_time=0.55,
             )
             lock_2d_hud(scene, *chunks)
