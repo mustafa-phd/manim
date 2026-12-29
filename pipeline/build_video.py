@@ -3452,12 +3452,27 @@ def _prepare_profile_audio_mix(
         tmp_mix_wav.parent.mkdir(parents=True, exist_ok=True)
         try:
             dur = audio_master.probe_media_duration(ref_video)
+            eff_music_db, _, _ = audio_master.resolve_music_headroom_db(
+                requested_music_db=getattr(args, "music_db", None),
+                has_sfx=(bool(args.music) and bool(profile_sounds)),
+                tension_events=profile_sounds if args.music else None,
+            )
+            voice_align_db = audio_master.probe_voice_alignment_gain_db(
+                args.voice,
+                target_lufs=float(audio_master.LOUDNESS_TARGETS["youtube"]["lufs"]),
+                tts_mastering=bool(args.tts_mastering),
+                voice_pcm=bool(args.voice_pcm),
+                timeout=DEFAULT_FFMPEG_TIMEOUT,
+            )
             mix_cmd = audio_master.build_dynamic_ducked_mix_cmd(
                 args.voice, tmp_mix_wav, duration=dur, music_path=args.music, sounds=profile_sounds,
+                music_db=eff_music_db,
+                voice_align_db=voice_align_db,
                 voice_pcm=bool(args.voice_pcm),
                 tts_mastering=bool(args.tts_mastering),
             )
-            run_subprocess(mix_cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=DEFAULT_FFMPEG_TIMEOUT)
+            with audio_master.ffmpeg_filter_script_cmd(mix_cmd) as exec_cmd:
+                run_subprocess(exec_cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=DEFAULT_FFMPEG_TIMEOUT)
         except Exception:
             tmp_mix_wav.unlink(missing_ok=True)
             raise
