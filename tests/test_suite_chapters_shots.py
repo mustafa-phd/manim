@@ -1676,5 +1676,114 @@ def test_split_divider_icon_row_and_gap_symmetry(monkeypatch, tmp_path):
             assert max(abs(g1r - g1l), abs(g2r - g2l), abs(g1r - g2r)) < 1e-3, f"{cls.__name__} gaps"
 
 
+def test_wave43a_drivers_outro_focus_kwargs_and_14_chapter_push_budget_simulation():
+    """Wave 43A: verify simplified outro_focus_kwargs tail clamping and zero cue-budget theft
+    across all 14 chapter drivers and all 63 CAMERA_FOCUS_PUSHES entries."""
+    import math
+
+    src = DRIVERS_FILE.read_text(encoding="utf-8")
+    tree = ast.parse(src, filename=str(DRIVERS_FILE))
+
+    # 1. Verify outro_focus_kwargs binds chapter tail via next_shot_end (no budget-disable fallback on tight tails)
+    base_cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "ChapterDriver")
+    outro_fn = next(n for n in base_cls.body if isinstance(n, ast.FunctionDef) and n.name == "outro_focus_kwargs")
+    outro_src = ast.get_source_segment(src, outro_fn) or ""
+    assert 'cfg["next_shot_end"]' in outro_src
+    assert 'cfg["max_budget"]' not in outro_src
+
+    # 2. Extract all 14 chapters' SHOTS, CAMERA_FOCUS_PUSHES, and WORD_CUES
+    word_cues: dict[int, list[tuple[str, str, float]]] = {}
+    chapters: dict[int, dict] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for t in node.targets:
+                m = re.match(r"^CH(\d+)_WORD_CUES$", t.id) if isinstance(t, ast.Name) else None
+                if m:
+                    word_cues[int(m.group(1))] = list(ast.literal_eval(node.value))
+        elif isinstance(node, ast.ClassDef):
+            m = re.match(r"^Chapter(\d+)$", node.name)
+            if not m:
+                continue
+            ch_num = int(m.group(1))
+            ch_info: dict = {"shots": [], "pushes": {}}
+            for stmt in node.body:
+                if not isinstance(stmt, ast.Assign):
+                    continue
+                for t in stmt.targets:
+                    if isinstance(t, ast.Name) and t.id == "SHOTS":
+                        ch_info["shots"] = [
+                            e.attr if isinstance(e, ast.Attribute) else e.id for e in stmt.value.elts
+                        ]
+                    elif isinstance(t, ast.Name) and t.id == "CAMERA_FOCUS_PUSHES":
+                        for k_node, v_node in zip(stmt.value.keys, stmt.value.values):
+                            sname = k_node.value
+                            rt = 0.65
+                            restore = True
+                            if isinstance(v_node, ast.Call):
+                                if len(v_node.args) >= 4 and isinstance(v_node.args[3], ast.Constant):
+                                    rt = float(v_node.args[3].value)
+                                for kw in v_node.keywords:
+                                    if kw.arg == "run_time" and isinstance(kw.value, ast.Constant):
+                                        rt = float(kw.value.value)
+                                    elif kw.arg == "restore" and isinstance(kw.value, ast.Constant):
+                                        restore = bool(kw.value.value)
+                            ch_info["pushes"][sname] = {"run_time": rt, "restore": restore}
+            chapters[ch_num] = ch_info
+
+    assert len(chapters) == 14
+    total_pushes = sum(len(info["pushes"]) for info in chapters.values())
+    assert total_pushes == 63
+
+    # 3. Verify every configured push shot routes through cine() and stays strictly within shot boundaries
+    shot_sources: dict[str, str] = {}
+    for p in sorted(CHAPTERS_DIR.glob("shots*.py")):
+        s_text = p.read_text(encoding="utf-8")
+        for n in ast.parse(s_text, filename=p.name).body:
+            if isinstance(n, ast.ClassDef):
+                shot_sources[n.name] = ast.get_source_segment(s_text, n) or ""
+
+    dt = 1.0 / 30.0
+    cine_tokens = ("cine(", "show_cued(", "show(", "cine_graph_hud(", "cine_linear(", "show_shot(", "cine_cued(", "cine_graph(")
+    for ch_num, info in sorted(chapters.items()):
+        cues = sorted(((k, float(t)) for k, _p, t in word_cues[ch_num]), key=lambda kv: kv[1])
+        for sname, spec in info["pushes"].items():
+            assert sname in info["shots"], f"Ch{ch_num:02d}: push shot {sname} missing from SHOTS"
+            assert any(tok in shot_sources.get(sname, "") for tok in cine_tokens), (
+                f"Ch{ch_num:02d}: push shot {sname} does not route through cine()"
+            )
+            # Simulate shot-local budget resolution against the next shot's cue boundary
+            m_pref = re.match(r"^([sS]\d+[a-z]?)", sname)
+            assert m_pref is not None
+            pref = m_pref.group(1).lower()
+            shot_cue_times = [t for k, t in cues if k.lower().startswith((f"{pref}.", f"{pref}:"))]
+            if not shot_cue_times:
+                continue
+            shot_last_t = max(shot_cue_times)
+            next_shot_cues = [t for k, t in cues if t > shot_last_t + 1e-6 and not k.lower().startswith((f"{pref}.", f"{pref}:"))]
+            if not next_shot_cues:
+                continue
+            next_shot_end = min(next_shot_cues)
+            avail = max(0.0, next_shot_end - shot_last_t)
+            budget_frames = int(math.floor((avail + 1e-9) / dt))
+            req_rt = max(dt, float(spec["run_time"]))
+            req_rest = max(dt, req_rt * 0.75) if spec["restore"] else 0.0
+            req_total = req_rt + req_rest
+            if budget_frames < (2 if spec["restore"] else 1):
+                elapsed = 0.0
+            elif req_total > budget_frames * dt + 1e-9:
+                if spec["restore"]:
+                    pf = max(1, min(budget_frames - 1, int(math.floor(budget_frames * (req_rt / req_total)))))
+                    rf = budget_frames - pf
+                    elapsed = (pf + rf) * dt
+                else:
+                    elapsed = budget_frames * dt
+            else:
+                elapsed = req_total
+            assert shot_last_t + elapsed <= next_shot_end + 1e-6, (
+                f"Ch{ch_num:02d} {sname}: push overran next_shot_end ({shot_last_t + elapsed:.4f} > {next_shot_end:.4f})"
+            )
+
+
+
 
 

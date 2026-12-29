@@ -1700,7 +1700,7 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
         self._late_cues = []
         self._fixed_hud_mobjects = []
         self._camera_focus_history = []
-        self._camera_dirty = False
+        self._active_shot_focus_push = None
         self._static_hold_breaks = []
         self._active_word_timestamps = []
         self._consumed_cues = set()
@@ -2358,16 +2358,20 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                 protected.append(mob)
         return self.register_fixed_hud(*protected)
 
-    def _remaining_cue_budget(self) -> float | None:
-        """Return remaining seconds before the next narration cue (or chapter end)
-        so `camera_focus_push` never adds unbudgeted runtime past narration cues."""
+    def _remaining_cue_budget(self, *, next_shot_end: float | None = None) -> float | None:
+        """Return remaining seconds before the active shot's `next_shot_end` boundary
+        (or next narration cue / chapter end) so `camera_focus_push` never steals time
+        from the next shot or adds unbudgeted runtime."""
         now = float(self.now)
         dt = self.frame
         candidates: list[float] = []
-        for _k, t in getattr(self, "_ordered", ()):
-            if float(t) > now + 1e-6:
-                candidates.append(float(t) - now)
-                break
+        if next_shot_end is not None:
+            candidates.append(max(0.0, float(next_shot_end) - now))
+        else:
+            for _k, t in getattr(self, "_ordered", ()):
+                if float(t) > now + 1e-6:
+                    candidates.append(float(t) - now)
+                    break
         target_dur = self.compensated_target_duration()
         if target_dur is not None:
             rem_chapter = (float(self.t0) + float(target_dur)) - now
@@ -2390,30 +2394,271 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
     ) -> tuple[float, float, bool, bool]:
         """Clamp camera push/restore durations to whole frames within `available_budget`."""
         dt = self.frame
-        rt = requested_rt
-        restore_rt = requested_restore_rt
+        rt = max(dt, float(requested_rt))
         do_restore = bool(restore)
+        restore_rt = max(dt, float(requested_restore_rt)) if do_restore else 0.0
         budget_clamped = False
         if available_budget is None:
             return rt, restore_rt, do_restore, budget_clamped
 
-        budget_frames = int(math.floor((available_budget + 1e-9) / dt))
+        budget_frames = int(math.floor((max(0.0, float(available_budget)) + 1e-9) / dt))
         max_allowed = budget_frames * dt
-        requested_total = requested_rt + requested_restore_rt
+        requested_total = rt + restore_rt
         if max_allowed < dt:
+            return 0.0, 0.0, False, True
+        if do_restore and budget_frames < 2:
             return 0.0, 0.0, False, True
         if requested_total > max_allowed + 1e-9:
             budget_clamped = True
             if do_restore:
-                if budget_frames >= 2:
-                    push_frames = max(1, int(math.floor(budget_frames * (1.0 / 1.75))))
-                    rest_frames = max(1, budget_frames - push_frames)
-                    if push_frames + rest_frames > budget_frames:
-                        push_frames = max(1, budget_frames - rest_frames)
-                    return push_frames * dt, rest_frames * dt, True, True
-                return 0.0, 0.0, False, True
+                ratio = rt / max(requested_total, 1e-9)
+                push_frames = max(1, min(budget_frames - 1, int(math.floor(budget_frames * ratio))))
+                rest_frames = max(1, budget_frames - push_frames)
+                if push_frames + rest_frames > budget_frames:
+                    push_frames = max(1, budget_frames - rest_frames)
+                return push_frames * dt, rest_frames * dt, True, True
             return max_allowed, 0.0, False, True
         return rt, restore_rt, do_restore, budget_clamped
+
+    def _collect_logo_ids(self) -> set[int]:
+        """Return object IDs for `_logo_mob` and any `_is_brand_logo` mobjects (and descendants)."""
+        logo_ids: set[int] = set()
+        logo = getattr(self, "_logo_mob", None)
+        if logo is not None:
+            logo_ids.add(id(logo))
+            if hasattr(logo, "get_family"):
+                for m in logo.get_family():
+                    logo_ids.add(id(m))
+        for mob in list(getattr(self, "mobjects", ())):
+            if getattr(mob, "_is_brand_logo", False) or getattr(mob, "z_index", 0) >= 1000:
+                logo_ids.add(id(mob))
+                if hasattr(mob, "get_family"):
+                    for m in mob.get_family():
+                        logo_ids.add(id(m))
+        return logo_ids
+
+    def _is_bg_plate_mobject(self, mob, *, plate_mob=None) -> bool:
+        """Return True if `mob` is a 2D full-bleed background plate layer."""
+        if mob is None:
+            return False
+        if plate_mob is not None and mob is plate_mob:
+            return True
+        if mob is getattr(self, "_active_plate", None):
+            return True
+        if getattr(mob, "_is_2d_plate", False) or getattr(mob, "z_index", 0) < 0:
+            return True
+        if not _is_text_mobject(mob) and getattr(mob, "z_index", 0) <= 0:
+            try:
+                if float(mob.width) >= 12.5 and float(mob.height) >= 7.0:
+                    return True
+            except Exception:
+                pass
+        return False
+
+    def _classify_camera_push_layers(
+        self,
+        *,
+        plate_mob=None,
+        fg_mobs=None,
+        target=None,
+    ) -> tuple[bool, list, list]:
+        """Classify active non-logo scene mobjects into `(is_3d_scene, bg_mobs, fg_list)`.
+
+        Uses `_contains_3d_geometry` across active non-logo, non-plate mobjects to dispatch
+        3D shots to `move_camera` and 2D-only shots to synchronized 2D parallax motion.
+        """
+        logo_ids = self._collect_logo_ids()
+        bg_mobs: list = []
+        bg_ids: set[int] = set()
+
+        def _add_bg(m) -> None:
+            if m is None or id(m) in logo_ids or id(m) in bg_ids:
+                return
+            bg_mobs.append(m)
+            bg_ids.add(id(m))
+            if hasattr(m, "get_family"):
+                for child in m.get_family():
+                    bg_ids.add(id(child))
+
+        if plate_mob is not None:
+            _add_bg(plate_mob)
+
+        scene_mobs = list(getattr(self, "mobjects", ()))
+        for mob in scene_mobs:
+            if id(mob) in logo_ids or id(mob) in bg_ids:
+                continue
+            if self._is_bg_plate_mobject(mob, plate_mob=plate_mob):
+                _add_bg(mob)
+
+        fg_candidates: list = []
+        seen_fg: set[int] = set()
+
+        def _add_fg(m) -> None:
+            if m is None or id(m) in logo_ids or id(m) in bg_ids or id(m) in seen_fg:
+                return
+            seen_fg.add(id(m))
+            fg_candidates.append(m)
+
+        for mob in scene_mobs:
+            _add_fg(mob)
+        if fg_mobs is not None:
+            for mob in fg_mobs:
+                _add_fg(mob)
+        if target is not None:
+            _add_fg(target)
+
+        # Deduplicate descendants so no child mobject is scaled twice during 2D parallax
+        descendant_ids: set[int] = set()
+        for mob in fg_candidates:
+            if hasattr(mob, "get_family"):
+                for child in mob.get_family():
+                    if child is not mob:
+                        descendant_ids.add(id(child))
+        fg_list = [m for m in fg_candidates if id(m) not in descendant_ids]
+
+        is_3d_scene = any(self._contains_3d_geometry(m) for m in fg_list)
+        if not is_3d_scene and target is not None and id(target) not in logo_ids:
+            is_3d_scene = self._contains_3d_geometry(target)
+        return is_3d_scene, bg_mobs, fg_list
+
+    def _compute_2d_parallax_transform(
+        self,
+        clamped: dict,
+        bg_mobs: list,
+        fg_mobs: list,
+    ) -> dict:
+        """Compute distinct-depth 2D parallax scale/shift parameters clamped dynamically
+        against `SMPTE_SAFE_BOUNDS` (10% safe margins) and top-left logo clearance."""
+        zoom_req = float(clamped.get("zoom", 1.06))
+        dz = zoom_req - 1.0
+        if abs(dz) < 1e-4 and (clamped.get("phi_deg") or clamped.get("theta_deg") or clamped.get("frame_center")):
+            dz = 0.05
+
+        # Distinct depth ratios: background plate pushes stronger than foreground content
+        bg_scale = max(1.0, 1.0 + (dz if dz >= 0.0 else abs(dz) * 0.5))
+        fg_scale_req = 1.0 + dz * 0.55
+
+        frame_center = clamped.get("frame_center")
+        if frame_center is not None:
+            base_dx = -float(frame_center[0]) * 0.35
+            base_dy = -float(frame_center[1]) * 0.35
+        else:
+            theta_deg = float(clamped.get("theta_deg") or 0.0)
+            phi_deg = float(clamped.get("phi_deg") or 0.0)
+            base_dx = max(-0.18, min(0.18, (theta_deg / 25.0) * 0.14))
+            base_dy = max(-0.10, min(0.10, (phi_deg / 30.0) * 0.06))
+
+        # Keep full-bleed background plate edges covered after shift
+        max_bg_dx = max(0.0, (bg_scale - 1.0) * 5.0)
+        max_bg_dy = max(0.0, (bg_scale - 1.0) * 3.0)
+        bg_dx = max(-max_bg_dx, min(max_bg_dx, base_dx))
+        bg_dy = max(-max_bg_dy, min(max_bg_dy, base_dy))
+
+        fg_dx_req = base_dx * 0.45
+        fg_dy_req = base_dy * 0.45
+
+        bounds = getattr(self, "lint_bounds", SMPTE_SAFE_BOUNDS) or SMPTE_SAFE_BOUNDS
+        min_x, max_x, min_y, max_y = (float(bounds[0]), float(bounds[1]), float(bounds[2]), float(bounds[3]))
+        eps = 0.02
+
+        boxes: list[tuple[float, float, float, float]] = []
+        for mob in fg_mobs:
+            try:
+                w = float(mob.width)
+                h = float(mob.height)
+                if w <= 1e-4 and h <= 1e-4:
+                    continue
+                op = getattr(mob, "get_fill_opacity", None)
+                st_op = getattr(mob, "get_stroke_opacity", None)
+                if callable(op) and callable(st_op):
+                    if float(op()) <= 0.01 and float(st_op()) <= 0.01 and not getattr(mob, "submobjects", None):
+                        continue
+                boxes.append((
+                    float(mob.get_left()[0]),
+                    float(mob.get_right()[0]),
+                    float(mob.get_bottom()[1]),
+                    float(mob.get_top()[1]),
+                ))
+            except Exception:
+                continue
+
+        if not boxes:
+            return {
+                "bg_scale": bg_scale,
+                "bg_shift": np.array([bg_dx, bg_dy, 0.0]),
+                "fg_scale": 1.0,
+                "fg_shift": np.array([0.0, 0.0, 0.0]),
+                "fg_pivot": np.array([0.0, 0.0, 0.0]),
+                "smpte_clamped": False,
+            }
+
+        fg_l = min(b[0] for b in boxes)
+        fg_r = max(b[1] for b in boxes)
+        fg_b = min(b[2] for b in boxes)
+        fg_t = max(b[3] for b in boxes)
+        cx = 0.5 * (fg_l + fg_r)
+        cy = 0.5 * (fg_b + fg_t)
+        hx_l = max(0.0, cx - fg_l)
+        hx_r = max(0.0, fg_r - cx)
+        hy_b = max(0.0, cy - fg_b)
+        hy_t = max(0.0, fg_t - cy)
+
+        smpte_clamped = False
+        if fg_scale_req > 1.0:
+            s_max = fg_scale_req
+            room_l = max(0.0, cx - (min_x + eps))
+            room_r = max(0.0, (max_x - eps) - cx)
+            room_b = max(0.0, cy - (min_y + eps))
+            room_t = max(0.0, (max_y - eps) - cy)
+            for h_ext, room in ((hx_l, room_l), (hx_r, room_r), (hy_b, room_b), (hy_t, room_t)):
+                if h_ext > 1e-6:
+                    s_max = min(s_max, room / h_ext)
+            fg_scale = max(1.0, min(fg_scale_req, s_max))
+            if fg_scale < fg_scale_req - 1e-4:
+                smpte_clamped = True
+        else:
+            fg_scale = fg_scale_req
+
+        sl = cx - fg_scale * hx_l
+        sr = cx + fg_scale * hx_r
+        sb = cy - fg_scale * hy_b
+        st = cy + fg_scale * hy_t
+
+        lo_x = min(0.0, (min_x + eps) - sl)
+        hi_x = max(0.0, (max_x - eps) - sr)
+        lo_y = min(0.0, (min_y + eps) - sb)
+        hi_y = max(0.0, (max_y - eps) - st)
+        fg_dx = max(lo_x, min(hi_x, fg_dx_req))
+        fg_dy = max(lo_y, min(hi_y, fg_dy_req))
+        if abs(fg_dx - fg_dx_req) > 1e-4 or abs(fg_dy - fg_dy_req) > 1e-4:
+            smpte_clamped = True
+
+        # Ensure scaled/shifted foreground mobjects do not intrude into top-left logo clearance box
+        logo_max_x = LOGO_CLEARANCE_MAX_X_16_9 + eps
+        logo_min_y = LOGO_CLEARANCE_MIN_Y_16_9 - eps
+        for bl, _br, _bb, bt in boxes:
+            already_in_logo = (bl < logo_max_x) and (bt > logo_min_y)
+            if already_in_logo:
+                continue
+            nl = cx + fg_scale * (bl - cx) + fg_dx
+            nt = cy + fg_scale * (bt - cy) + fg_dy
+            if nl < logo_max_x and nt > logo_min_y:
+                fg_dx = max(0.0, fg_dx)
+                fg_dy = min(0.0, fg_dy)
+                nl2 = cx + fg_scale * (bl - cx) + fg_dx
+                nt2 = cy + fg_scale * (bt - cy) + fg_dy
+                if nl2 < logo_max_x and nt2 > logo_min_y:
+                    fg_scale = 1.0
+                smpte_clamped = True
+
+        return {
+            "bg_scale": bg_scale,
+            "bg_shift": np.array([bg_dx, bg_dy, 0.0]),
+            "fg_scale": fg_scale,
+            "fg_shift": np.array([fg_dx, fg_dy, 0.0]),
+            "fg_pivot": np.array([cx, cy, 0.0]),
+            "smpte_clamped": smpte_clamped,
+        }
 
     def _execute_camera_push(
         self,
@@ -2424,28 +2669,25 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
         restore_rt: float,
         restore: bool,
         do_restore: bool,
-    ) -> tuple[str, float]:
-        """Dispatch the camera push animation across 3D, moving-2D, or target-zoom modes."""
+        plate_mob=None,
+        fg_mobs=None,
+    ) -> tuple[str, float, dict]:
+        """Dispatch the camera push cleanly to 3D `move_camera` or synchronized 2D parallax."""
         dt = self.frame
-        mode = "noop"
-        elapsed_s = 0.0
         if rt < dt:
-            mode = "budget_skipped"
-            if not restore and hasattr(self, "set_camera_orientation"):
-                orient_kw = {"zoom": clamped["zoom"]}
-                if clamped["phi_deg"] is not None:
-                    orient_kw["phi"] = math.radians(clamped["phi_deg"])
-                if clamped["theta_deg"] is not None:
-                    orient_kw["theta"] = math.radians(clamped["theta_deg"])
-                if clamped["frame_center"] is not None:
-                    orient_kw["frame_center"] = clamped["frame_center"]
-                try:
-                    self.set_camera_orientation(**orient_kw)
-                    mode = "instant_zero_drift"
-                except Exception:
-                    pass
-        elif hasattr(self, "move_camera"):
-            mode = "three_d_camera"
+            return "budget_skipped", 0.0, {}
+
+        is_3d_scene, bg_mobs, fg_list = self._classify_camera_push_layers(
+            plate_mob=plate_mob,
+            fg_mobs=fg_mobs,
+            target=target,
+        )
+
+        elapsed_s = 0.0
+        if is_3d_scene and hasattr(self, "move_camera"):
+            self.auto_protect_2d_hud_and_plates(
+                exclude=target if (target is not None and self._contains_3d_geometry(target)) else None
+            )
             cam = getattr(self, "camera", None)
             prev_phi = getattr(cam, "get_phi", lambda: 0.0)() if cam is not None else 0.0
             prev_theta = getattr(cam, "get_theta", lambda: -math.pi / 2.0)() if cam is not None else -math.pi / 2.0
@@ -2477,23 +2719,62 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                     restore_kw["theta"] = prev_theta
                 self.move_camera(**restore_kw)
                 elapsed_s += restore_rt
-        elif hasattr(getattr(self, "camera", None), "frame"):
-            mode = "moving_camera_2d"
-            cam_frame = self.camera.frame
-            if clamped["zoom"] != 1.0:
-                self.play(cam_frame.animate.scale(1.0 / clamped["zoom"]), run_time=rt, rate_func=EASE.standard)
-                elapsed_s += rt
-                if do_restore and restore_rt >= dt:
-                    self.play(cam_frame.animate.scale(clamped["zoom"]), run_time=restore_rt, rate_func=EASE.exit)
-                    elapsed_s += restore_rt
-        elif target is not None and not self._is_fixed_hud(target) and clamped["zoom"] != 1.0:
-            mode = "target_focal_push"
-            self.play(target.animate.scale(clamped["zoom"]), run_time=rt, rate_func=EASE.standard)
-            elapsed_s += rt
-            if do_restore and restore_rt >= dt:
-                self.play(target.animate.scale(1.0 / clamped["zoom"]), run_time=restore_rt, rate_func=EASE.exit)
-                elapsed_s += restore_rt
-        return mode, elapsed_s
+            return "three_d_camera", elapsed_s, {
+                "bg_scale": 1.0,
+                "fg_scale": 1.0,
+                "bg_count": len(bg_mobs),
+                "fg_count": len(fg_list),
+                "smpte_clamped": False,
+            }
+
+        # 2D-only shot: synchronized 2D parallax push (background plate + non-logo foreground)
+        if not bg_mobs and not fg_list:
+            return "noop", 0.0, {"bg_count": 0, "fg_count": 0, "smpte_clamped": False}
+
+        px = self._compute_2d_parallax_transform(clamped, bg_mobs, fg_list)
+        bg_scale = float(px["bg_scale"])
+        bg_shift = px["bg_shift"]
+        fg_scale = float(px["fg_scale"])
+        fg_shift = px["fg_shift"]
+        fg_pivot = px["fg_pivot"]
+        origin = np.array([0.0, 0.0, 0.0])
+
+        push_anims = []
+        restore_anims = []
+        bg_active = (abs(bg_scale - 1.0) > 1e-4) or (float(np.linalg.norm(bg_shift)) > 1e-4)
+        fg_active = (abs(fg_scale - 1.0) > 1e-4) or (float(np.linalg.norm(fg_shift)) > 1e-4)
+
+        if bg_active:
+            for bg in bg_mobs:
+                push_anims.append(bg.animate.scale(bg_scale, about_point=origin).shift(bg_shift))
+                restore_anims.append(bg.animate.shift(-bg_shift).scale(1.0 / bg_scale, about_point=origin))
+        if fg_active:
+            for fg in fg_list:
+                push_anims.append(fg.animate.scale(fg_scale, about_point=fg_pivot).shift(fg_shift))
+                restore_anims.append(fg.animate.shift(-fg_shift).scale(1.0 / fg_scale, about_point=fg_pivot))
+
+        if not push_anims:
+            return "noop", 0.0, {
+                "bg_scale": round(bg_scale, 4),
+                "fg_scale": round(fg_scale, 4),
+                "bg_count": len(bg_mobs),
+                "fg_count": len(fg_list),
+                "smpte_clamped": bool(px["smpte_clamped"]),
+            }
+
+        self.play(*push_anims, run_time=rt, rate_func=EASE.standard)
+        elapsed_s += rt
+        if do_restore and restore_rt >= dt and restore_anims:
+            self.play(*restore_anims, run_time=restore_rt, rate_func=EASE.exit)
+            elapsed_s += restore_rt
+
+        return "2d_parallax_push", elapsed_s, {
+            "bg_scale": round(bg_scale, 4),
+            "fg_scale": round(fg_scale, 4),
+            "bg_count": len(bg_mobs),
+            "fg_count": len(fg_list),
+            "smpte_clamped": bool(px["smpte_clamped"]),
+        }
 
     def camera_focus_push(
         self,
@@ -2507,20 +2788,23 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
         label: str | None = None,
         respect_cue_budget: bool = True,
         max_budget: float | None = None,
+        next_shot_end: float | None = None,
+        plate_mob=None,
+        fg_mobs=None,
     ) -> dict:
-        """Apply a smooth, clamped, strictly time-budgeted 3D camera focus push
-        compatible with `ThreeDScene` and 2D `Scene`.
+        """Apply a smooth, clamped, strictly time-budgeted 2D or 3D camera focus push.
 
-        - Automatically locks all 2D background plates, Arabic HUD text, and the
-          persistent top-left logo via `register_fixed_hud` / `add_fixed_in_frame_mobjects`
-          so 2D plates and Arabic text NEVER tilt or skew.
-        - Strictly respects the remaining narration cue window (`_remaining_cue_budget()`
-          or `max_budget`) so camera pushes NEVER add unbudgeted runtime or cause audio drift.
+        - Classifies active non-logo scene mobjects via `_contains_3d_geometry`:
+          - 3D shots: protects 2D plates, images, Arabic HUD text, and `_logo_mob` via
+            `auto_protect_2d_hud_and_plates` before running clamped `move_camera` push/restore.
+          - 2D-only shots: skips `move_camera` and runs a synchronized 2D parallax push on
+            background plate(s) and non-logo foreground content at distinct depth ratios,
+            dynamically clamped against `SMPTE_SAFE_BOUNDS` (10% safe margins), keeping
+            `_logo_mob` stationary, and smoothly restoring both layers to `1.0x`.
+        - Strictly respects the shot's `next_shot_end` boundary (`_remaining_cue_budget`
+          or `max_budget`) so pushes never steal cue time from the next shot.
         """
         self._ensure_sync_state()
-        self.auto_protect_2d_hud_and_plates(
-            exclude=target if (target is not None and self._contains_3d_geometry(target)) else None
-        )
 
         if frame_center is None and target is not None and hasattr(target, "get_center"):
             c = target.get_center()
@@ -2539,23 +2823,22 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
         available_budget = (
             max(0.0, float(max_budget))
             if max_budget is not None
-            else (self._remaining_cue_budget() if respect_cue_budget else None)
+            else (self._remaining_cue_budget(next_shot_end=next_shot_end) if respect_cue_budget else None)
         )
         rt, restore_rt, do_restore, budget_clamped = self._resolve_camera_budget(
             requested_rt, requested_restore_rt, restore, available_budget
         )
-        mode, elapsed_s = self._execute_camera_push(
+        mode, elapsed_s, meta = self._execute_camera_push(
             clamped,
             target=target,
             rt=rt,
             restore_rt=restore_rt,
             restore=restore,
             do_restore=do_restore,
+            plate_mob=plate_mob,
+            fg_mobs=fg_mobs,
         )
 
-        self._camera_dirty = bool(
-            (not do_restore) and mode in ("three_d_camera", "instant_zero_drift")
-        )
         record = {
             "time": round(self.now, 3),
             "mode": mode,
@@ -2568,6 +2851,7 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
             "budget_s": None if available_budget is None else round(available_budget, 4),
             "elapsed_s": round(elapsed_s, 4),
             "budget_clamped": budget_clamped,
+            **meta,
         }
         self._camera_focus_history.append(record)
         return record
@@ -2637,28 +2921,25 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                         label=f"{shots[idx - 1].__name__}->{cls.__name__}",
                     )
                     self._sweep_leaked_mobjects(preserve_prev_group=True)
-                    if getattr(self, "_camera_dirty", False) and hasattr(self, "set_camera_orientation"):
-                        try:
-                            self.set_camera_orientation(
-                                phi=0.0,
-                                theta=-math.pi / 2.0,
-                                zoom=1.0,
-                                frame_center=[0.0, 0.0, 0.0],
-                            )
-                        except Exception:
-                            pass
-                        self._camera_dirty = False
 
                 had_build = hasattr(self, "build")
                 old_build = getattr(self, "build", None) if had_build else None
                 prev_shot_name = getattr(self, "_current_shot_name", None)
+                prev_focus_push = getattr(self, "_active_shot_focus_push", None)
                 self._current_shot_name = cls.__name__
+                push_spec = focus_map.get(cls.__name__)
+                self._active_shot_focus_push = (
+                    {**push_spec, "label": push_spec.get("label") or cls.__name__}
+                    if push_spec
+                    else None
+                )
                 if hasattr(cls, "build") and callable(getattr(cls, "build")):
                     self.build = lambda _cls=cls: _cls.build(self)
                 try:
                     cls.construct(self)
                 finally:
                     self._current_shot_name = prev_shot_name
+                    self._active_shot_focus_push = prev_focus_push
                     if had_build:
                         self.build = old_build
                     elif hasattr(self, "build"):
@@ -2671,20 +2952,6 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                         if m is not logo:
                             self.remove(m)
                     self._prev_shot_group = None
-
-                # Optional time-budgeted 3D camera focus push (0s drift, auto-protects 2D plates/HUD)
-                push_spec = focus_map.get(cls.__name__)
-                if push_spec:
-                    self.camera_focus_push(
-                        zoom=push_spec.get("zoom", 1.06),
-                        phi_deg=push_spec.get("phi_deg"),
-                        theta_deg=push_spec.get("theta_deg"),
-                        frame_center=push_spec.get("frame_center"),
-                        run_time=push_spec.get("run_time", 0.65),
-                        restore=push_spec.get("restore", False),
-                        label=cls.__name__,
-                        respect_cue_budget=True,
-                    )
 
                 if self.lint_enabled:
                     self.lint_frame()

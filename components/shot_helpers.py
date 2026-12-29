@@ -957,9 +957,63 @@ def _run_budgeted_micro_beats(
     return played
 
 
-def _bounded_kinetic_hold(scene, plate_mob, hold: float, *, next_shot_end: float | None = None) -> None:
-    """Execute `kinetic_hold` capped to remaining time before `next_shot_end` when known."""
-    req = max(0.0, float(hold))
+def _run_in_shot_camera_focus_push(
+    scene,
+    plate_mob,
+    fg_mobs=None,
+    *,
+    next_shot_end: float | None = None,
+    allow_defer: bool = False,
+) -> float:
+    """Execute the active shot's configured `CAMERA_FOCUS_PUSHES` beat inside the shot's
+    own hold window (before `clear_fg_motion` and `store_shot`), strictly bounded by `next_shot_end`."""
+    push_spec = getattr(scene, "_active_shot_focus_push", None)
+    if not push_spec or not hasattr(scene, "camera_focus_push"):
+        return 0.0
+
+    dt = float(getattr(scene, "frame", 1.0 / 30.0))
+    do_restore = bool(push_spec.get("restore", True))
+    min_needed = (2.0 * dt) if do_restore else dt
+    if allow_defer and next_shot_end is not None:
+        rem = float(next_shot_end) - _scene_now(scene)
+        if rem < min_needed - 1e-6:
+            return 0.0
+
+    scene._active_shot_focus_push = None
+    record = scene.camera_focus_push(
+        zoom=push_spec.get("zoom", 1.06),
+        phi_deg=push_spec.get("phi_deg"),
+        theta_deg=push_spec.get("theta_deg"),
+        frame_center=push_spec.get("frame_center"),
+        run_time=push_spec.get("run_time", 0.65),
+        restore=do_restore,
+        label=push_spec.get("label") or getattr(scene, "_current_shot_name", ""),
+        respect_cue_budget=True,
+        next_shot_end=next_shot_end,
+        plate_mob=plate_mob,
+        fg_mobs=fg_mobs,
+    )
+    return float(record.get("elapsed_s", 0.0)) if isinstance(record, dict) else 0.0
+
+
+def _bounded_kinetic_hold(
+    scene,
+    plate_mob,
+    hold: float,
+    *,
+    next_shot_end: float | None = None,
+    fg_mobs=None,
+) -> None:
+    """Execute any active in-shot camera focus push and remaining `kinetic_hold`
+    strictly capped to remaining time before `next_shot_end` when known."""
+    elapsed = _run_in_shot_camera_focus_push(
+        scene,
+        plate_mob,
+        fg_mobs=fg_mobs,
+        next_shot_end=next_shot_end,
+        allow_defer=False,
+    )
+    req = max(0.0, float(hold) - elapsed)
     if req <= 1e-4:
         return
     if next_shot_end is not None:
@@ -1046,9 +1100,10 @@ def _cine_show(
                 remaining.append((k, float(v)))
         remaining.sort(key=lambda kv: kv[1])
         _run_budgeted_micro_beats(scene, remaining, mobs, plate_mob, consumed_local, next_shot_end=next_end)
-    _bounded_kinetic_hold(scene, plate_mob, hold, next_shot_end=next_end)
+    fg_items = [*([head] if head is not None else []), *mobs]
+    _bounded_kinetic_hold(scene, plate_mob, hold, next_shot_end=next_end, fg_mobs=fg_items)
     clear_fg_motion(scene, *mobs)
-    store_shot(scene, Group(plate_mob, *([head] if head is not None else []), *mobs))
+    store_shot(scene, Group(plate_mob, *fg_items))
     if lock_hud:
         lock_2d_hud(scene, plate_mob, head)
 
@@ -1191,7 +1246,7 @@ def _cine_cued(scene, plate_mob, items: list, *, motion=None, motion_cue: str | 
         ]
         extra.sort(key=lambda kv: kv[1])
         _run_budgeted_micro_beats(scene, extra, mobs, plate_mob, consumed_cued, next_shot_end=next_end)
-    _bounded_kinetic_hold(scene, plate_mob, 0.9, next_shot_end=next_end)
+    _bounded_kinetic_hold(scene, plate_mob, 0.9, next_shot_end=next_end, fg_mobs=mobs)
     clear_fg_motion(scene, *mobs)
     store_shot(scene, Group(plate_mob, *mobs))
 
@@ -1314,9 +1369,10 @@ def _cine_graph(
     next_end = _next_shot_boundary(scene, consumed, shot_prefixes=graph_prefixes)
     remaining_graph = [(ck, ct) for ck, ct in shot_cues[cue_idx:] if ck not in consumed]
     _run_budgeted_micro_beats(scene, remaining_graph, all_chunks, plate_mob, consumed, next_shot_end=next_end)
-    _bounded_kinetic_hold(scene, plate_mob, 1.4, next_shot_end=next_end)
+    fg_items = [*([head] if head is not None else []), *all_chunks]
+    _bounded_kinetic_hold(scene, plate_mob, 1.4, next_shot_end=next_end, fg_mobs=fg_items)
     clear_fg_motion(scene, *all_chunks)
-    store_shot(scene, Group(plate_mob, *([head] if head is not None else []), *all_chunks))
+    store_shot(scene, Group(plate_mob, *fg_items))
 
 
 def _cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
@@ -1429,7 +1485,8 @@ def _cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
     next_end = _next_shot_boundary(scene, consumed, shot_prefixes=linear_prefixes)
     remaining_linear = [(ck, ct) for ck, ct in shot_cues[cue_idx:] if ck not in consumed]
     _run_budgeted_micro_beats(scene, remaining_linear, fg_candidates, plate_mob, consumed, next_shot_end=next_end)
-    _bounded_kinetic_hold(scene, plate_mob, hold, next_shot_end=next_end)
+    fg_items = [m for m in on_screen if m is not plate_mob]
+    _bounded_kinetic_hold(scene, plate_mob, hold, next_shot_end=next_end, fg_mobs=fg_items)
     clear_fg_motion(scene, *on_screen)
     store_shot(scene, Group(*on_screen))
 
@@ -1504,6 +1561,7 @@ def _cine_custom(
             consumed_custom = set()
             scene._consumed_cues = consumed_custom
         prefix = end_cue.split(".", 1)[0] + "." if "." in str(end_cue) else ""
+        hard_end = float(cue_times[end_cue]) if end_cue in cue_times else None
         if prefix and end_cue in cue_times:
             end_t = float(cue_times[end_cue])
             hard_end = _next_shot_boundary(scene, consumed_custom, shot_prefixes=(prefix,), hard_end=end_t)
@@ -1525,14 +1583,41 @@ def _cine_custom(
                 consumed_custom,
                 next_shot_end=hard_end,
             )
+        custom_fg = [placed_head, *all_chunks]
+        _run_in_shot_camera_focus_push(
+            scene,
+            plate_mob,
+            fg_mobs=custom_fg,
+            next_shot_end=hard_end,
+            allow_defer=True,
+        )
         kb_wait(scene, plate_mob, end_cue)
+        if getattr(scene, "_active_shot_focus_push", None):
+            post_end = _next_shot_boundary(
+                scene,
+                consumed_custom,
+                shot_prefixes=(prefix,) if prefix else (),
+            )
+            _run_in_shot_camera_focus_push(
+                scene,
+                plate_mob,
+                fg_mobs=custom_fg,
+                next_shot_end=post_end,
+                allow_defer=False,
+            )
         clear_fg_motion(scene, *all_chunks)
         store_shot(scene, Group(plate_mob, placed_head, *all_chunks))
     else:
         custom_consumed = getattr(scene, "_consumed_cues", set())
         custom_prefixes = (begin_cue.split(".", 1)[0] + ".",) if (begin_cue and "." in str(begin_cue)) else ()
         next_end = _next_shot_boundary(scene, custom_consumed, shot_prefixes=custom_prefixes)
-        _bounded_kinetic_hold(scene, plate_mob, 0.85, next_shot_end=next_end)
+        _bounded_kinetic_hold(
+            scene,
+            plate_mob,
+            0.85,
+            next_shot_end=next_end,
+            fg_mobs=[placed_head, *all_chunks],
+        )
         clear_fg_motion(scene, *all_chunks)
         store_shot(scene, Group(plate_mob, placed_head, *all_chunks))
 
