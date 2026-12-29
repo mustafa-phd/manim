@@ -1009,32 +1009,104 @@ def _map_chapter_sfx_cue(
     total_dur: float,
     chapter_is_global: bool,
     sfx_dir: str | Path,
+    warnings_out: list[dict] | None = None,
 ) -> dict:
-    """Resolve one chapter SFX event to master timeline coordinates and asset path."""
-    in_span = (ch_off - 1.0) <= raw_t <= (ch_off + ch_dur + 1.0)
-    cue_explicit_global = (
+    """Resolve one chapter SFX event to master timeline coordinates and asset path.
+
+    Prefers explicit per-event `local_t` / `global_t` fields first and safely clamps
+    chapter-boundary overruns to `[ch_off, min(total_dur, ch_off + ch_dur)]`, recording
+    structured diagnostic warnings instead of raising unrecoverable `ValueError` crashes.
+    """
+    ch_lo = max(0.0, float(ch_off))
+    ch_hi = min(float(total_dur), float(ch_off) + max(0.0, float(ch_dur)))
+
+    def _record_clamp(orig_t: float, clamped_master: float, clamped_local: float, reason: str) -> None:
+        if warnings_out is not None:
+            warnings_out.append({
+                "chapter": ch_id,
+                "label": str(ev.get("label") or ev.get("preset") or ""),
+                "raw_t": round(float(orig_t), 4),
+                "clamped_master_t": round(float(clamped_master), 4),
+                "clamped_local_t": round(float(clamped_local), 4),
+                "chapter_span": [round(ch_lo, 4), round(ch_hi, 4)],
+                "reason": reason,
+            })
+
+    def _parse_finite_ts(val, label: str) -> float:
+        try:
+            f = float(val)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Invalid {label}: must be finite, got {val!r}") from exc
+        if not math.isfinite(f):
+            raise ValueError(f"Invalid {label}: must be finite, got {val!r}")
+        return f
+
+    has_local = ev.get("local_t") is not None
+    has_global = ev.get("global_t") is not None
+    ev_explicit_global = (
         bool(ev.get("is_global"))
         or bool(ev.get("global_timestamps"))
         or str(ev.get("timestamp_mode") or "").strip().lower() == "global"
-        or ("local_t" in ev and in_span)
     )
-    if chapter_is_global or cue_explicit_global:
-        if not in_span:
-            raise ValueError(
-                f"Global SFX cue at t={raw_t}s in {ch_id} outside chapter span "
-                f"[{ch_off:.2f}s, {ch_off + ch_dur:.2f}s]"
-            )
-        local_t = max(0.0, raw_t - ch_off)
-        master_t = round(min(total_dur, max(0.0, raw_t)), 4)
-    elif raw_t > ch_dur + 0.5:
-        if idx > 0 and in_span:
-            local_t = max(0.0, raw_t - ch_off)
-            master_t = round(min(total_dur, max(0.0, raw_t)), 4)
+
+    if has_local and has_global:
+        ev_local = _parse_finite_ts(ev["local_t"], label=f"{ch_id}.local_t")
+        ev_global = _parse_finite_ts(ev["global_t"], label=f"{ch_id}.global_t")
+        global_in_span = (ch_lo - 1.0) <= ev_global <= (ch_hi + 1.0)
+        if global_in_span:
+            clamped_master = min(ch_hi, max(ch_lo, ev_global))
+            clamped_local = min(ch_dur, max(0.0, clamped_master - ch_off))
+            if abs(clamped_master - ev_global) > 1e-4:
+                _record_clamp(ev_global, clamped_master, clamped_local, "global_t_boundary_clamp")
+            master_t = round(clamped_master, 4)
+            local_t = clamped_local
         else:
-            raise ValueError(f"SFX cue at t={raw_t}s in {ch_id} exceeds chapter duration {ch_dur}s")
+            clamped_local = min(ch_dur, max(0.0, ev_local))
+            clamped_master = min(ch_hi, max(ch_lo, ch_off + clamped_local))
+            if abs(clamped_local - ev_local) > 1e-4:
+                _record_clamp(ev_local, clamped_master, clamped_local, "local_t_boundary_clamp")
+            master_t = round(clamped_master, 4)
+            local_t = clamped_local
+    elif has_global and (chapter_is_global or ev_explicit_global):
+        ev_global = _parse_finite_ts(ev["global_t"], label=f"{ch_id}.global_t")
+        clamped_master = min(ch_hi, max(ch_lo, ev_global))
+        clamped_local = min(ch_dur, max(0.0, clamped_master - ch_off))
+        if abs(clamped_master - ev_global) > 1e-4:
+            _record_clamp(ev_global, clamped_master, clamped_local, "global_t_boundary_clamp")
+        master_t = round(clamped_master, 4)
+        local_t = clamped_local
+    elif has_local and not (chapter_is_global or ev_explicit_global):
+        ev_local = _parse_finite_ts(ev["local_t"], label=f"{ch_id}.local_t")
+        clamped_local = min(ch_dur, max(0.0, ev_local))
+        clamped_master = min(ch_hi, max(ch_lo, ch_off + clamped_local))
+        if abs(clamped_local - ev_local) > 1e-4:
+            _record_clamp(ev_local, clamped_master, clamped_local, "local_t_boundary_clamp")
+        master_t = round(clamped_master, 4)
+        local_t = clamped_local
     else:
-        local_t = raw_t
-        master_t = round(min(total_dur, ch_off + local_t), 4)
+        in_span = (ch_lo - 1.0) <= raw_t <= (ch_hi + 1.0)
+        cue_explicit_global = ev_explicit_global or (has_local and in_span)
+        if chapter_is_global or cue_explicit_global:
+            clamped_master = min(ch_hi, max(ch_lo, raw_t))
+            clamped_local = min(ch_dur, max(0.0, clamped_master - ch_off))
+            if abs(clamped_master - raw_t) > 1e-4:
+                _record_clamp(raw_t, clamped_master, clamped_local, "global_cue_boundary_clamp")
+            master_t = round(clamped_master, 4)
+            local_t = clamped_local
+        elif raw_t > ch_dur + 0.5 and idx > 0 and in_span:
+            clamped_master = min(ch_hi, max(ch_lo, raw_t))
+            clamped_local = min(ch_dur, max(0.0, clamped_master - ch_off))
+            if abs(clamped_master - raw_t) > 1e-4:
+                _record_clamp(raw_t, clamped_master, clamped_local, "inferred_global_boundary_clamp")
+            master_t = round(clamped_master, 4)
+            local_t = clamped_local
+        else:
+            clamped_local = min(ch_dur, max(0.0, raw_t))
+            clamped_master = min(ch_hi, max(ch_lo, ch_off + clamped_local))
+            if abs(clamped_local - raw_t) > 1e-4:
+                _record_clamp(raw_t, clamped_master, clamped_local, "local_cue_boundary_clamp")
+            master_t = round(clamped_master, 4)
+            local_t = clamped_local
 
     preset_name = ev.get("preset", "transition")
     preset = SFX_PRESETS.get(preset_name, SFX_PRESETS["transition"])
@@ -1093,6 +1165,7 @@ def merge_chapter_sfx_timelines(
     merged_events: list[dict] = []
     merged_layout_issues: list[object] = []
     merged_late_cues: list[object] = []
+    clamped_warnings: list[dict] = []
     chapter_summary: list[dict] = []
 
     for idx, ch in enumerate(chapters):
@@ -1143,6 +1216,7 @@ def merge_chapter_sfx_timelines(
                 _map_chapter_sfx_cue(
                     ev, raw_t, idx=idx, ch_id=ch_id, ch_dur=ch_dur, ch_off=ch_off,
                     total_dur=total_dur, chapter_is_global=chapter_is_global, sfx_dir=sfx_dir,
+                    warnings_out=clamped_warnings,
                 )
             )
 
@@ -1178,6 +1252,7 @@ def merge_chapter_sfx_timelines(
     payload["chapters"] = chapter_summary
     payload["layout_issues"] = merged_layout_issues
     payload["late_cues"] = merged_late_cues
+    payload["clamped_warnings"] = clamped_warnings
     _atomic_write_text(out_file, json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     return payload, out_file
 
@@ -1277,54 +1352,31 @@ def escape_ffmpeg_filter_path(path: str | Path) -> str:
 
 
 def probe_media_duration(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> float:
-    """Probe media duration in seconds via ffprobe with an explicit timeout."""
+    """Probe media duration in seconds via shared ``ffprobe_field`` helper."""
+    from pipeline.common import ffprobe_field
+
     safe_media = _guard_media_path(media_path, label="media_path")
-    res = run_subprocess(
-        [
-            "ffprobe", "-v", "error",
-            "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            "--", safe_media,
-        ],
-        check=True,
-        on_error="raise",
-        timeout=timeout,
-    )
-    return float(res.stdout.strip())
+    return float(ffprobe_field(safe_media, "format=duration", timeout=timeout, check=True, runner=run_subprocess))
 
 
 def probe_video_color_space(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> str:
-    """Probe the primary video stream color_space via ffprobe (returns lowercased tag or '')."""
+    """Probe the primary video stream color_space via shared ``ffprobe_field`` helper."""
+    from pipeline.common import ffprobe_field
+
     safe_media = _guard_media_path(media_path, label="media_path")
-    res = run_subprocess(
-        [
-            "ffprobe", "-v", "error",
-            "-select_streams", "v:0",
-            "-show_entries", "stream=color_space",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            "--", safe_media,
-        ],
-        check=False,
-        timeout=timeout,
-    )
-    return (res.stdout or "").strip().lower()
+    return ffprobe_field(
+        safe_media, "stream=color_space", select_streams="v:0", timeout=timeout, check=False, runner=run_subprocess
+    ).lower()
 
 
 def probe_video_color_range(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> str:
-    """Probe the primary video stream color_range via ffprobe (returns lowercased tag or '')."""
+    """Probe the primary video stream color_range via shared ``ffprobe_field`` helper."""
+    from pipeline.common import ffprobe_field
+
     safe_media = _guard_media_path(media_path, label="media_path")
-    res = run_subprocess(
-        [
-            "ffprobe", "-v", "error",
-            "-select_streams", "v:0",
-            "-show_entries", "stream=color_range",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            "--", safe_media,
-        ],
-        check=False,
-        timeout=timeout,
-    )
-    return (res.stdout or "").strip().lower()
+    return ffprobe_field(
+        safe_media, "stream=color_range", select_streams="v:0", timeout=timeout, check=False, runner=run_subprocess
+    ).lower()
 
 
 def _resolve_input_color_range(input_color_range: str | None) -> str:
@@ -1401,22 +1453,21 @@ def probe_audio_stream(
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> dict[str, object]:
     """Probe primary audio stream metadata (`codec_name`, `sample_rate`, `channels`,
-    `bit_depth`, `duration`) via ffprobe with an explicit timeout."""
+    `bit_depth`, `duration`) via shared ``ffprobe_json`` helper."""
+    from pipeline.common import ffprobe_json
+
     safe_media = _guard_media_path(media_path, label="media_path")
-    res = run_subprocess(
-        [
-            "ffprobe", "-v", "error",
-            "-select_streams", "a:0",
-            "-show_entries", "stream=codec_name,sample_rate,channels,bits_per_raw_sample,bits_per_sample,duration",
-            "-show_entries", "format=duration",
-            "-of", "json",
-            "--", safe_media,
-        ],
-        check=True,
-        on_error="raise",
+    payload = ffprobe_json(
+        safe_media,
+        select_streams="a:0",
+        entries=(
+            "stream=codec_name,sample_rate,channels,bits_per_raw_sample,bits_per_sample,duration",
+            "format=duration",
+        ),
         timeout=timeout,
+        check=True,
+        runner=run_subprocess,
     )
-    payload = json.loads(res.stdout or "{}")
     streams = payload.get("streams") or []
     if not streams:
         raise RuntimeError(f"No audio stream found in {media_path}")
@@ -3431,7 +3482,7 @@ def detect_youtube_audio_codec_readiness(
 ) -> dict[str, object]:
     """Report 2026 YouTube verified audio codec readiness: locked `AAC-LC 48 kHz` stereo
     (384 kbps) baseline alongside verified YouTube `Opus` (`libopus`) and `Eclipsa Audio`
-    (`AOMedia IAMF v2.0.0`) readiness without requiring multichannel stems."""
+    (`AOMedia IAMF v1.0.0 / v1.1.0`) readiness without requiring multichannel stems."""
     has_aac = False
     has_opus = False
     has_iamf = False
@@ -4675,21 +4726,13 @@ def probe_video_field_order(
     video_path: str | Path,
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> str:
-    """Return the ffprobe `field_order` of stream `v:0` (e.g. `'progressive'`, `'tt'`, `'bb'`, or `''`)."""
+    """Return the ffprobe `field_order` of stream `v:0` via shared ``ffprobe_field`` helper."""
+    from pipeline.common import ffprobe_field
+
     safe_video = _guard_media_path(video_path, label="video_path")
-    res = run_subprocess(
-        [
-            "ffprobe", "-v", "error",
-            "-select_streams", "v:0",
-            "-show_entries", "stream=field_order",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            safe_video,
-        ],
-        check=True,
-        on_error="raise",
-        timeout=timeout,
-    )
-    return (res.stdout or "").strip().lower()
+    return ffprobe_field(
+        safe_video, "stream=field_order", select_streams="v:0", timeout=timeout, check=True, runner=run_subprocess
+    ).lower()
 
 
 def _is_interlaced_field_order(field_order: str | None) -> bool:
@@ -4719,25 +4762,18 @@ def probe_has_audio_stream(
     media_path: str | Path,
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> bool:
-    """Return True if `media_path` contains at least one audio stream via ffprobe."""
+    """Return True if `media_path` contains at least one audio stream via shared ``ffprobe_json``."""
+    from pipeline.common import ffprobe_json
+
     safe_media = _guard_media_path(media_path, label="media_path")
-    res = run_subprocess(
-        [
-            "ffprobe", "-v", "error",
-            "-select_streams", "a",
-            "-show_entries", "stream=index",
-            "-of", "json",
-            safe_media,
-        ],
-        check=False,
+    payload = ffprobe_json(
+        safe_media,
+        select_streams="a",
+        entries=("stream=index",),
         timeout=timeout,
+        check=False,
+        runner=run_subprocess,
     )
-    if res.returncode != 0:
-        return True
-    try:
-        payload = json.loads(res.stdout or "{}")
-    except json.JSONDecodeError:
-        return True
     streams = payload.get("streams")
     if isinstance(streams, list):
         return len(streams) > 0
@@ -5030,25 +5066,19 @@ def probe_video_stream_duration(
     video_path: str | Path,
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> float | None:
-    """Probe the exact video stream (`v:0`) duration in seconds via ffprobe, falling back to format duration."""
+    """Probe the exact video stream (`v:0`) duration in seconds via shared ``ffprobe_json``."""
+    from pipeline.common import ffprobe_json
+
     safe_video = _guard_media_path(video_path, label="video_path")
-    res = run_subprocess(
-        [
-            "ffprobe", "-v", "error",
-            "-select_streams", "v:0",
-            "-show_entries", "stream=duration:format=duration",
-            "-of", "json",
-            "--",
-            safe_video,
-        ],
-        check=False,
+    payload = ffprobe_json(
+        safe_video,
+        select_streams="v:0",
+        entries=("stream=duration:format=duration",),
         timeout=timeout,
+        check=False,
+        runner=run_subprocess,
     )
-    if res.returncode != 0:
-        return None
-    try:
-        payload = json.loads(res.stdout or "{}")
-    except json.JSONDecodeError:
+    if not payload:
         return None
     streams = payload.get("streams") or []
     fmt = payload.get("format") or {}

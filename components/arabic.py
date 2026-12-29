@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import unicodedata
@@ -44,6 +45,65 @@ _KUFI_WEIGHT_FILES = {
     "Black": "NotoKufiArabic-Black.ttf",
 }
 _FONT_SUBDIRS = ("", "truetype/noto", "opentype/noto", "noto")
+_KUFI_MIN_BOLD_WEIGHT_CLASS = 700
+_KUFI_BOLD_WEIGHT_NAMES = frozenset({"Bold", "ExtraBold", "Black"})
+_KUFI_BOLD_FALLBACK_CHAIN: dict[str, tuple[str, ...]] = {
+    "Black": ("Black", "ExtraBold", "Bold"),
+    "ExtraBold": ("ExtraBold", "Bold"),
+    "Bold": ("Bold",),
+}
+_KUFI_NON_BOLD_STEM_TOKENS = ("thin", "extralight", "light", "regular", "medium", "semibold")
+_SFNT_MAGIC = (b"\x00\x01\x00\x00", b"OTTO", b"true", b"typ1")
+
+
+def _inspect_sfnt_weight(font_path: Path) -> tuple[int | None, bool]:
+    """Read OS/2 ``usWeightClass`` and variable-font ``fvar`` presence using pure stdlib.
+
+    Returns ``(us_weight_class, is_variable)``. Non-SFNT files (e.g. unit-test stubs)
+    return ``(None, False)``.
+    """
+    try:
+        with font_path.open("rb") as fh:
+            header = fh.read(12)
+            if len(header) < 12 or header[:4] not in _SFNT_MAGIC:
+                return None, False
+            num_tables = struct.unpack(">H", header[4:6])[0]
+            directory = fh.read(num_tables * 16)
+            if len(directory) < num_tables * 16:
+                return None, False
+            is_variable = False
+            os2_offset: int | None = None
+            os2_length = 0
+            for idx in range(num_tables):
+                rec = directory[idx * 16 : (idx + 1) * 16]
+                tag = rec[:4]
+                if tag == b"fvar":
+                    is_variable = True
+                elif tag == b"OS/2":
+                    os2_offset, os2_length = struct.unpack(">II", rec[8:16])
+            us_weight: int | None = None
+            if os2_offset is not None and os2_length >= 6:
+                fh.seek(os2_offset + 4)
+                raw_w = fh.read(2)
+                if len(raw_w) == 2:
+                    us_weight = struct.unpack(">H", raw_w)[0]
+            return us_weight, is_variable
+    except OSError:
+        return None, False
+
+
+def _is_acceptable_kufi_weight(font_path: Path, requested_weight: str) -> bool:
+    """Return False when a static font resolved for Bold/ExtraBold/Black is thinner than Bold (< 700)."""
+    if requested_weight not in _KUFI_BOLD_WEIGHT_NAMES:
+        return True
+    us_weight, is_variable = _inspect_sfnt_weight(font_path)
+    if is_variable:
+        return True
+    if us_weight is not None:
+        return us_weight >= _KUFI_MIN_BOLD_WEIGHT_CLASS
+    # Non-SFNT stub (e.g. unit test placeholder): reject obviously non-bold filenames.
+    stem_tokens = re.sub(r"[^a-z0-9]+", " ", font_path.stem.lower()).split()
+    return not any(tok in _KUFI_NON_BOLD_STEM_TOKENS for tok in stem_tokens)
 
 
 def _safe_home_dir() -> Path | None:
@@ -117,29 +177,47 @@ def resolve_kufi_font_path(weight: str = "Bold") -> str:
         return str(override_path)
 
     fname = _KUFI_WEIGHT_FILES.get(weight, f"NotoKufiArabic-{weight}.ttf")
-    candidate_names = (fname, fname[:-4] + ".otf", "NotoKufiArabic-VariableFont_wght.ttf")
-    for base_dir in _portable_font_dirs():
+    weight_chain = _KUFI_BOLD_FALLBACK_CHAIN.get(weight, (weight,))
+    font_dirs = _portable_font_dirs()
+
+    # 1. Search static weight files in descending preference order (e.g. Black -> ExtraBold -> Bold)
+    for cand_weight in weight_chain:
+        cand_fname = _KUFI_WEIGHT_FILES.get(cand_weight, f"NotoKufiArabic-{cand_weight}.ttf")
+        static_names = (cand_fname, cand_fname[:-4] + ".otf")
+        for base_dir in font_dirs:
+            for sub in _FONT_SUBDIRS:
+                search_dir = base_dir / sub if sub else base_dir
+                for cand_name in static_names:
+                    p = search_dir / cand_name
+                    if p.is_file() and _is_acceptable_kufi_weight(p, weight):
+                        return str(p)
+
+    # 2. Fall back to VariableFont_wght.ttf if installed (can be instanced to the exact requested weight)
+    for base_dir in font_dirs:
         for sub in _FONT_SUBDIRS:
             search_dir = base_dir / sub if sub else base_dir
-            for cand_name in candidate_names:
-                p = search_dir / cand_name
-                if p.is_file():
-                    return str(p)
+            var_p = search_dir / "NotoKufiArabic-VariableFont_wght.ttf"
+            if var_p.is_file():
+                return str(var_p)
 
+    # 3. Fontconfig fallback: try each weight in chain, rejecting static fonts thinner than Bold (< 700)
     if shutil.which("fc-match"):
-        query = f"{AR_FONT}:style={weight}"
-        res = subprocess.run(
-            ["fc-match", "-f", "%{file}\n%{family}", "--", query],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=DEFAULT_FONT_MATCH_TIMEOUT,
-        )
-        lines = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
-        if len(lines) >= 2 and AR_FONT.lower() in lines[1].lower() and Path(lines[0]).is_file():
-            return lines[0]
+        for cand_weight in weight_chain:
+            query = f"{AR_FONT}:style={cand_weight}"
+            res = subprocess.run(
+                ["fc-match", "-f", "%{file}\n%{family}", "--", query],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=DEFAULT_FONT_MATCH_TIMEOUT,
+            )
+            lines = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
+            if len(lines) >= 2 and AR_FONT.lower() in lines[1].lower():
+                matched_path = Path(lines[0])
+                if matched_path.is_file() and _is_acceptable_kufi_weight(matched_path, weight):
+                    return lines[0]
     raise FileNotFoundError(
-        f"Noto Kufi Arabic font file ({fname}) not found in system font directories or fontconfig."
+        f"Noto Kufi Arabic font file ({fname}) meeting weight {weight!r} not found in system font directories or fontconfig."
     )
 
 
@@ -1316,13 +1394,17 @@ def ar_title(
     strict_single_line=True,
     **kw,
 ):
-    """Mobile-first single-line Arabic chapter/shot headline (right-aligned by default).
+    """Mobile-first single-line Arabic chapter/shot title or section-dividing heading (right-aligned by default).
 
-    Defaults to `max_lines=1` and raises `LayoutOverflowError` if the title cannot fit
-    within `max_width` without dropping below `MIN_FONT_SIZE` (38pt).
+    Defaults to `weight="Bold"` (so both main titles and secondary/section-dividing titles stay bold
+    even below 40pt) and `max_lines=1`, raising `LayoutOverflowError` if the title cannot fit
+    within `max_width` without dropping below `MIN_FONT_SIZE`.
     """
     if color is not None:
         color = _NUMERIC_TITLE_ACCENT_LIFT.get(str(color).strip().upper(), color)
+    kw_copy = dict(kw)
+    if kw_copy.get("weight") is None:
+        kw_copy["weight"] = "Bold"
     return ar_paragraph(
         text,
         max_width=max_width,
@@ -1334,7 +1416,7 @@ def ar_title(
         max_lines=max_lines,
         allow_latin=allow_latin,
         strict_single_line=bool(strict_single_line and int(max_lines) == 1),
-        **kw,
+        **kw_copy,
     )
 
 
@@ -1529,11 +1611,21 @@ def _normalize_word_timestamps(word_timestamps, total_duration=None):
         filled.append((s, e))
     t_min = min(s for s, _ in filled)
     t_max = max(e for _, e in filled)
-    span = float(total_duration) if (total_duration is not None and total_duration > 0) else (t_max - t_min)
+    spoken_span = t_max - t_min
+    if total_duration is not None and float(total_duration) > 0:
+        dur = float(total_duration)
+        if t_min >= 0.0 and t_max <= dur + 1e-6:
+            origin = 0.0
+            span = dur
+        else:
+            origin = t_min
+            span = max(spoken_span, dur)
+    else:
+        origin = t_min
+        span = spoken_span
     if span <= 1e-6:
         step = 1.0 / len(filled)
         return [(i * step, (i + 1) * step) for i in range(len(filled))]
-    origin = 0.0 if (total_duration is not None and t_min >= 0.0 and t_max <= total_duration + 1e-6) else t_min
     windows = []
     for s, e in filled:
         a0 = max(0.0, min(1.0, (s - origin) / span))

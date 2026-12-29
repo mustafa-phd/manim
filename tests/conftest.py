@@ -39,6 +39,11 @@ def _has_raqm() -> bool:
 
 
 @lru_cache(maxsize=2)
+def _has_ffmpeg() -> bool:
+    return bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
+
+
+@lru_cache(maxsize=2)
 def _has_ffmpeg_libx265() -> bool:
     if not shutil.which("ffmpeg"):
         return False
@@ -61,6 +66,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "requires_pil: skip test when Pillow (PIL) is unavailable")
     config.addinivalue_line("markers", "requires_raqm: skip test when Pillow libraqm shaping is unavailable")
     config.addinivalue_line("markers", "requires_numpy: skip test when NumPy is unavailable")
+    config.addinivalue_line("markers", "requires_ffmpeg: skip test when ffmpeg/ffprobe are unavailable")
     config.addinivalue_line("markers", "requires_ffmpeg_libx265: skip test when ffmpeg+libx265 is unavailable")
 
 
@@ -74,6 +80,8 @@ def pytest_runtest_setup(item):
         pytest.skip("Pillow RAQM not available")
     if item.get_closest_marker("requires_numpy") and not _has_module("numpy"):
         pytest.skip("NumPy required")
+    if item.get_closest_marker("requires_ffmpeg") and not _has_ffmpeg():
+        pytest.skip("ffmpeg/ffprobe required")
     if item.get_closest_marker("requires_ffmpeg_libx265") and not _has_ffmpeg_libx265():
         pytest.skip("FFmpeg with libx265 required")
 

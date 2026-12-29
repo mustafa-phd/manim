@@ -768,12 +768,29 @@ def reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
 
     from components.arabic import get_active_word_timestamps, resolve_word_timestamps_for_text
 
+    def _entry_bounds(entry):
+        if isinstance(entry, dict):
+            s = float(entry["start"])
+            e = float(entry.get("end", s))
+            return s, max(s, e)
+        if isinstance(entry, (tuple, list)) and len(entry) >= 2:
+            s, e = float(entry[0]), float(entry[1])
+            return s, max(s, e)
+        s = float(entry)
+        return s, s
+
+    def _ts_span(ts_list) -> float:
+        if not ts_list:
+            return 0.0
+        bounds = [_entry_bounds(e) for e in ts_list]
+        return max(0.0, max(e for _, e in bounds) - min(s for s, _ in bounds))
+
     active_asr = get_active_word_timestamps()
     total_rt = max(0.2, float(run_time))
     if len(text_parts) == 1:
         child = text_parts[0]
         child_ts = word_timestamps
-        if active_asr:
+        if not child_ts and active_asr:
             child_src = getattr(child, "source_text", None) or getattr(child, "text", None)
             asr_matched = resolve_word_timestamps_for_text(child_src)
             if asr_matched:
@@ -784,17 +801,72 @@ def reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
         _play_with_drift(*anims, rt=total_rt)
         return
 
-    weights = [
-        max(1, len(str(getattr(m, "source_text", None) or getattr(m, "text", None) or "x").strip()))
+    part_sources = [
+        str(getattr(m, "source_text", None) or getattr(m, "text", None) or "").strip()
         for m in text_parts
     ]
+    word_counts = [max(1, len(src.split())) for src in part_sources]
+    per_part_ts: list = [None] * len(text_parts)
+
+    if word_timestamps:
+        ts_seq = list(word_timestamps)
+        n_ts = len(ts_seq)
+        n_parts = len(text_parts)
+        anchor_start = _entry_bounds(ts_seq[0])[0]
+        if n_ts >= n_parts:
+            if n_ts == sum(word_counts):
+                cursor = 0
+                for idx, wc in enumerate(word_counts):
+                    per_part_ts[idx] = ts_seq[cursor:cursor + wc]
+                    cursor += wc
+            else:
+                total_wc = float(sum(word_counts))
+                cursor = 0
+                acc = 0.0
+                for idx, wc in enumerate(word_counts):
+                    acc += wc
+                    if idx == n_parts - 1:
+                        end_idx = n_ts
+                    else:
+                        end_idx = max(cursor + 1, min(n_ts - (n_parts - 1 - idx), round(n_ts * acc / total_wc)))
+                    per_part_ts[idx] = ts_seq[cursor:end_idx]
+                    cursor = end_idx
+        else:
+            cursor_t = anchor_start
+            for idx, src in enumerate(part_sources):
+                matched = (
+                    resolve_word_timestamps_for_text(src, words=active_asr, start_time=cursor_t)
+                    if active_asr and src
+                    else None
+                )
+                if matched:
+                    per_part_ts[idx] = matched
+                    cursor_t = max(_entry_bounds(e)[1] for e in matched)
+                elif idx == 0:
+                    per_part_ts[idx] = ts_seq
+    elif active_asr:
+        cursor_t = None
+        for idx, src in enumerate(part_sources):
+            if not src:
+                continue
+            matched = resolve_word_timestamps_for_text(src, words=active_asr, start_time=cursor_t)
+            if matched:
+                per_part_ts[idx] = matched
+                cursor_t = max(_entry_bounds(e)[1] for e in matched)
+
+    char_weights = [max(1, len(src)) for src in part_sources]
+    asr_spans = [_ts_span(ts) for ts in per_part_ts]
+    if any(sp > 1e-4 for sp in asr_spans):
+        matched_chars = sum(cw for cw, sp in zip(char_weights, asr_spans) if sp > 1e-4)
+        matched_time = sum(sp for sp in asr_spans if sp > 1e-4)
+        sec_per_char = matched_time / max(1.0, float(matched_chars))
+        weights = [sp if sp > 1e-4 else (cw * sec_per_char) for cw, sp in zip(char_weights, asr_spans)]
+    else:
+        weights = [float(cw) for cw in char_weights]
+
     total_w = float(sum(weights))
     allocated = [total_rt * (w / total_w) for w in weights]
-    for idx, (child, child_rt) in enumerate(zip(text_parts, allocated)):
-        child_ts = None
-        if active_asr:
-            child_src = getattr(child, "source_text", None) or getattr(child, "text", None)
-            child_ts = resolve_word_timestamps_for_text(child_src)
+    for idx, (child, child_ts, child_rt) in enumerate(zip(text_parts, per_part_ts, allocated)):
         anims = [write_rtl(child, word_timestamps=child_ts, total_duration=child_rt)]
         if idx == 0 and accent_parts:
             for acc in accent_parts:
@@ -817,6 +889,18 @@ def rtl_stack(*items, buff=0.24, aligned_edge=RIGHT):
 
     cls = VGroup if all(isinstance(it, VMobject) for it in items) else Group
     return cls(*items).arrange(DOWN, buff=buff, aligned_edge=aligned_edge)
+
+
+def centered_stack(*items, buff=0.22):
+    """Vertical stack horizontally centered (`aligned_edge=ORIGIN`) by default.
+
+    Ideal for stacking a visual (e.g., `smartphone_mockup`, badge, or emblem) directly
+    above a wider caption so the visual is always centered over the caption.
+    """
+    from manim import Group, VMobject
+
+    cls = VGroup if all(isinstance(it, VMobject) for it in items) else Group
+    return cls(*items).arrange(DOWN, buff=buff, aligned_edge=ORIGIN)
 
 
 def place_rtl(
@@ -1079,7 +1163,7 @@ class RTLGrid:
         buff: float = 0.45,
         header_mob=None,
         gap: float = 0.28,
-        aligned_edge=UP,
+        aligned_edge=ORIGIN,
         equalize_heights: bool = True,
         max_height: float | None = None,
         strict: bool = True,
@@ -1669,8 +1753,45 @@ def counter_num(
     )
 
 
-def play_live_beats(scene, plate_mob, beats):
-    """Play multi-layered continuous Manim animations when `scene.animate_mode` is True.
+def _derive_live_beats_budget(scene) -> float | None:
+    """Derive remaining time budget for `play_live_beats` from `scene.cue_times` and chapter duration."""
+    now_val = getattr(scene, "now", None)
+    now = float(now_val) if isinstance(now_val, (int, float)) else float(getattr(scene, "time", 0.0))
+    bounds: list[float] = []
+
+    t0 = float(getattr(scene, "t0", 0.0) or 0.0)
+    target_dur = None
+    if hasattr(scene, "compensated_target_duration"):
+        try:
+            target_dur = scene.compensated_target_duration()
+        except Exception:
+            target_dur = None
+    if target_dur is None:
+        raw_dur = getattr(scene, "audio_duration", None)
+        if isinstance(raw_dur, (int, float)) and raw_dur > 0:
+            target_dur = float(raw_dur)
+    if target_dur is not None:
+        bounds.append((t0 + float(target_dur)) - now)
+
+    cue_times = getattr(scene, "cue_times", None) or {}
+    if cue_times:
+        consumed = getattr(scene, "_consumed_cues", None) or set()
+        future_cues = [
+            float(t)
+            for k, t in cue_times.items()
+            if k not in consumed and float(t) > now + 1e-4
+        ]
+        if future_cues:
+            bounds.append(min(future_cues) - now)
+
+    if not bounds:
+        return None
+    return max(0.0, min(bounds))
+
+
+def play_live_beats(scene, plate_mob, beats, *, max_budget: float | None = None, min_beat_rt: float = 0.25):
+    """Play multi-layered continuous Manim animations when `scene.animate_mode` is True,
+    strictly respecting the remaining shot/chapter time budget.
 
     `beats` may be a zero-arg callable returning `list[tuple[list, float, object]]`
     (so animation factories like `animate_speedometer_gauge` never mutate static-frame
@@ -1679,13 +1800,44 @@ def play_live_beats(scene, plate_mob, beats):
     if not getattr(scene, "animate_mode", False):
         return
     resolved = beats() if callable(beats) else beats
+    valid_beats = []
     for anims, rt, rf in resolved:
         valid = [a for a in anims if a is not None]
-        if not valid:
-            continue
+        if valid:
+            valid_beats.append((valid, max(0.05, float(rt)), rf))
+    if not valid_beats:
+        return
+
+    budget = float(max_budget) if max_budget is not None else _derive_live_beats_budget(scene)
+    if budget is not None:
+        floor_rt = max(0.05, float(min_beat_rt))
+        if budget < floor_rt:
+            return
+        total_req = sum(rt for _, rt, _ in valid_beats)
+        if total_req > budget + 1e-6:
+            scale = budget / total_req
+            if all(rt * scale >= floor_rt for _, rt, _ in valid_beats):
+                valid_beats = [(anims, rt * scale, rf) for anims, rt, rf in valid_beats]
+            else:
+                kept = list(valid_beats)
+                while len(kept) > 1:
+                    kept.pop()
+                    kept_req = sum(rt for _, rt, _ in kept)
+                    if kept_req <= budget + 1e-6:
+                        break
+                    k_scale = budget / kept_req
+                    if all(rt * k_scale >= floor_rt for _, rt, _ in kept):
+                        kept = [(anims, rt * k_scale, rf) for anims, rt, rf in kept]
+                        break
+                if len(kept) == 1 and kept[0][1] > budget:
+                    kept = [(kept[0][0], budget, kept[0][2])]
+                valid_beats = kept
+
+    for valid, rt, rf in valid_beats:
+        anims_to_play = list(valid)
         if plate_mob is not None:
-            valid.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, float(rt))))
-        scene.play(*valid, run_time=float(rt), rate_func=rf)
+            anims_to_play.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, float(rt))))
+        scene.play(*anims_to_play, run_time=float(rt), rate_func=rf)
 
 
 def animate_bar_chart_growth(chart, *, run_time: float = 1.15):
@@ -1720,6 +1872,7 @@ def smartphone_mockup(
     sub_text: str | None = None,
     badge_text: str | None = None,
     icon_name: str = "fingerprint",
+    emblem_text: str | None = None,
     extra_content=None,
     show_qr: bool = True,
     show_chip: bool = True,
@@ -1730,11 +1883,17 @@ def smartphone_mockup(
     dock_icons: tuple[tuple[str, str], ...] | None = None,
     show_status_chrome: bool = False,
     show_bio_header: bool = True,
+    show_scan_arc: bool = True,
     bar_values: tuple[tuple[float, str], ...] | None = None,
     custom_bars=None,
     title_size: int = 28,
     sub_size: int = 22,
     badge_size: int = 34,
+    caption_text: str | None = None,
+    caption_color: str | None = None,
+    caption_size: int = 42,
+    caption_max_width: float = 3.80,
+    caption_buff: float = 0.22,
     lint_ignore_text: bool = True,
 ):
     """Episode-agnostic tall modern smartphone vector mockup (`~9:19.5`, strictly `height >= 1.8 * width`).
@@ -1744,7 +1903,7 @@ def smartphone_mockup(
     `.app_tiles`, `.dock`, and `.status_chrome` attributes.
     """
     from manim import Arc, Circle, Dot, RoundedRectangle
-    from components.badges import bignum
+    from components.badges import bignum, qmark
     from components.tokens import ui_color
 
     eff_h = max(2.8, float(height))
@@ -1832,7 +1991,6 @@ def smartphone_mockup(
     inner_max_w = max(1.1, scr_w - 0.24)
     inner_top_y = float(island.get_bottom()[1]) - 0.12
     inner_bot_y = float(home_bar.get_top()[1]) + 0.12
-    inner_avail_h = max(1.4, inner_top_y - inner_bot_y)
 
     ui_sections: list = []
 
@@ -1857,8 +2015,28 @@ def smartphone_mockup(
 
     ring_r = min(0.32 if show_app_grid else 0.42, inner_max_w * (0.18 if show_app_grid else 0.24))
     scan_arc = Arc(radius=ring_r, start_angle=0.3, angle=2.2, color=C.GOLD, stroke_width=3.6 if show_app_grid else 3.8)
-    icon_mob = direct_icon(icon_name, accent, height=ring_r * 1.18, bg=C.BG_DEEP)
-    bio_ring = Group(scan_arc, icon_mob)
+    if emblem_text is not None:
+        if emblem_text in ("؟", "arabic-question"):
+            icon_mob = qmark(size=120, color=accent, bg=C.BG_DEEP)
+            icon_mob.scale_to_fit_height(ring_r * 1.62)
+        else:
+            icon_mob = scaled_ar_label(
+                str(emblem_text),
+                size=44,
+                color=accent,
+                max_width=inner_max_w * 0.65,
+                alignment="CENTER",
+                bg=C.BG_DEEP,
+                fit_via_scale=True,
+            )
+        mark_lint_ignore(icon_mob)
+    else:
+        icon_mob = direct_icon(icon_name, accent, height=ring_r * 1.18, bg=C.BG_DEEP)
+    if show_scan_arc:
+        bio_ring = Group(scan_arc, icon_mob)
+    else:
+        scan_arc.set_stroke(opacity=0.0)
+        bio_ring = Group(icon_mob)
     if show_bio_header:
         ui_sections.append(bio_ring)
 
@@ -1879,6 +2057,7 @@ def smartphone_mockup(
             alignment="CENTER",
             bg=C.BG_DEEP,
             fit_via_scale=True,
+            weight="Bold",
         )
         ui_sections.append(title_mob)
 
@@ -1892,6 +2071,7 @@ def smartphone_mockup(
             alignment="CENTER",
             bg=C.BG_DEEP,
             fit_via_scale=True,
+            weight="NORMAL",
         )
         ui_sections.append(sub_mob)
 
@@ -1995,6 +2175,7 @@ def smartphone_mockup(
         ui_sections.append(bars)
 
     dock_grp = Group()
+    content_bot_y = inner_bot_y
     if show_dock:
         default_dock: tuple[tuple[str, str], ...] = (
             ("house-door-fill", accent),
@@ -2003,7 +2184,7 @@ def smartphone_mockup(
             ("shield-check", C.TEAL_LIGHT),
         )
         d_specs = dock_icons if dock_icons is not None else default_dock
-        dock_h = min(0.50, inner_max_w * 0.26)
+        dock_h = min(0.48, inner_max_w * 0.25)
         dock_bg = RoundedRectangle(
             corner_radius=dock_h * 0.34,
             width=inner_max_w,
@@ -2019,14 +2200,18 @@ def smartphone_mockup(
         if float(d_row.width) > inner_max_w - 0.24:
             d_row.scale_to_fit_width(inner_max_w - 0.24)
         dock_grp = Group(dock_bg, d_row)
-        ui_sections.append(dock_grp)
+        # Anchor bottom navigation dock cleanly right above the home indicator bar
+        dock_grp.move_to([0.0, float(home_bar.get_top()[1]) + 0.08 + float(dock_grp.height) / 2.0, 0.0])
+        content_bot_y = float(dock_grp.get_top()[1]) + 0.14
 
-    inner_stack = Group(*ui_sections).arrange(DOWN, buff=0.14 if show_app_grid else 0.15)
-    if float(inner_stack.width) > inner_max_w:
-        inner_stack.scale_to_fit_width(inner_max_w)
-    if float(inner_stack.height) > inner_avail_h:
-        inner_stack.scale_to_fit_height(inner_avail_h)
-    inner_stack.move_to([0.0, (inner_top_y + inner_bot_y) / 2.0, 0.0])
+    content_avail_h = max(1.2, inner_top_y - content_bot_y)
+    inner_stack = Group(*ui_sections).arrange(DOWN, buff=0.14 if show_app_grid else 0.15) if ui_sections else Group()
+    if len(inner_stack) > 0:
+        if float(inner_stack.width) > inner_max_w:
+            inner_stack.scale_to_fit_width(inner_max_w)
+        if float(inner_stack.height) > content_avail_h:
+            inner_stack.scale_to_fit_height(content_avail_h)
+        inner_stack.move_to([0.0, (inner_top_y + content_bot_y) / 2.0, 0.0])
 
     for m in (bezel, screen, status_pill, scan_arc, qr_grp, home_bar, app_tiles_grp, dock_grp, status_chrome):
         mark_lint_ignore(m)
@@ -2037,7 +2222,28 @@ def smartphone_mockup(
             if tm is not None:
                 mark_lint_ignore(tm)
 
-    phone = Group(bezel, screen, status_pill, inner_stack, home_bar)
+    phone_body = Group(bezel, screen, status_pill, inner_stack, dock_grp, home_bar) if show_dock else Group(bezel, screen, status_pill, inner_stack, home_bar)
+    if target_height is not None:
+        phone_body.scale_to_fit_height(float(target_height))
+
+    caption_mob = None
+    if caption_text:
+        from components.badges import fit_arabic_text
+
+        caption_mob = fit_arabic_text(
+            str(caption_text),
+            max_width=float(caption_max_width),
+            size=int(caption_size),
+            color=accent if caption_color is None else caption_color,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=ORIGIN,
+            strict_single_line=True,
+        )
+        phone = centered_stack(phone_body, caption_mob, buff=float(caption_buff))
+    else:
+        phone = phone_body
+
     phone.bezel = bezel
     phone.screen = screen
     phone.scan_arc = scan_arc
@@ -2049,12 +2255,11 @@ def smartphone_mockup(
     phone.title_mob = title_mob
     phone.sub_mob = sub_mob
     phone.badge_mob = badge_mob
+    phone.caption_mob = caption_mob
     phone.extra_content = extra_content
     phone.app_tiles = app_tiles_grp
     phone.dock = dock_grp
     phone.status_chrome = status_chrome
-    if target_height is not None:
-        phone.scale_to_fit_height(float(target_height))
     return phone
 
 
@@ -2114,15 +2319,15 @@ def scaled_ar_label(
     allow_latin: bool = False,
 ) -> VGroup:
     """Single-line RTL Arabic label scaled cleanly for primary/secondary hierarchy."""
-    from components.arabic import ar, ar_title
+    from components.arabic import _default_kufi_weight, ar, ar_title
     from components.tokens import text_color as _text_color
 
-    kw = {"weight": weight} if weight is not None else {}
+    eff_weight = weight if weight is not None else _default_kufi_weight(size)
     if fit_via_scale:
         base_pt = max(MIN_FONT_SIZE, int(size))
         mob = ar(
             text, size=base_pt, color=_text_color(color, bg),
-            allow_latin=allow_latin, **kw,
+            allow_latin=allow_latin, weight=eff_weight,
         )
         if float(size) < float(base_pt):
             mob.scale(float(size) / float(base_pt))
@@ -2136,7 +2341,7 @@ def scaled_ar_label(
     lbl = ar_title(
         text, size=base, color=_text_color(color, bg), max_width=max_width / scale_ratio,
         alignment=alignment, max_lines=1, strict_single_line=True,
-        allow_latin=allow_latin, **kw,
+        allow_latin=allow_latin, weight=eff_weight,
     )
     if scale_ratio < 1.0:
         lbl.scale(scale_ratio)
@@ -2155,14 +2360,14 @@ def bullet_line(
     bg: str = C.BG,
     weight: str | None = None,
 ) -> VGroup:
-    """Strictly single-line RTL editorial bullet with crisp color dot (zero wrap)."""
+    """Strictly single-line RTL editorial bullet with crisp color dot (lighter Regular weight by default)."""
     from manim import Dot
     from components.arabic import ar_title
     from components.tokens import text_color as _text_color, ui_color as _ui_color
 
     col = _ui_color(accent, bg) if use_ui_color else accent
     dot = Dot(radius=dot_radius, color=col, fill_opacity=0.95)
-    kw = {"weight": weight} if weight is not None else {}
+    eff_weight = weight if weight is not None else "NORMAL"
     lbl = ar_title(
         text,
         size=max(MIN_FONT_SIZE, int(size)) if use_ui_color else size,
@@ -2171,7 +2376,7 @@ def bullet_line(
         alignment="RIGHT",
         max_lines=1,
         strict_single_line=True,
-        **kw,
+        weight=eff_weight,
     )
     return rtl_row(dot, lbl, buff=0.18)
 
@@ -2191,14 +2396,15 @@ def scaled_bullet_line(
     color: str = C.CREAM,
     weight: str | None = None,
 ) -> VGroup:
-    """Refined single-line RTL editorial bullet with proportional dot marker and optional weight."""
+    """Refined single-line RTL editorial bullet with proportional dot marker (lighter Regular weight by default)."""
     from manim import Dot
     from components.tokens import ui_color as _ui_color
 
     dot = Dot(radius=dot_radius, color=_ui_color(accent, bg) if use_ui_color else accent, fill_opacity=0.95)
+    eff_weight = weight if weight is not None else "NORMAL"
     lbl = scaled_ar_label(
         text, size=size, color=color, max_width=max_width - text_pad,
-        alignment="RIGHT", bg=bg, fit_via_scale=fit_via_scale, weight=weight,
+        alignment="RIGHT", bg=bg, fit_via_scale=fit_via_scale, weight=eff_weight,
     )
     return rtl_row(dot, lbl, buff=buff)
 
@@ -2383,7 +2589,7 @@ __all__ = [
     "DEFAULT_SUBPROCESS_TIMEOUT", "sanitize_svg_markup",
     "_rasterize_svg_to_png", "_strip_svg_gradients", "_load_flat_logo_svg",
     "_rasterize_logo_png", "header", "ensure_logo", "crossfade_plate",
-    "transition_plate", "store_shot", "reveal_text", "rtl_row", "rtl_stack", "place_rtl",
+    "transition_plate", "store_shot", "reveal_text", "rtl_row", "rtl_stack", "centered_stack", "place_rtl",
     "RTLGrid", "rtl_grid", "LayoutOverflowError",
     "fit",
     "clamp_safe", "uniform_fit",

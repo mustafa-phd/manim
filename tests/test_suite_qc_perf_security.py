@@ -1096,7 +1096,7 @@ def test_headless_png_fallback_portraits_freshness_and_aspect_ratio(tmp_path: Pa
     rec = qc_local._inspect_clip_png_single_pass(clip_png, check_flat_background=True, check_visual_qc=True)
     assert (rec["width"], rec["height"]) == (1280, 720) and rec["visual_qc"] is None
 
-    assert qc_local.audit_portraits(repo_root=REPO_ROOT)["ok"] is True
+    assert qc_local.audit_portraits(repo_root=REPO_ROOT, strict_shot_layout=False)["ok"] is True
     ep_cfg = tmp_path / "videos" / qc_local.DEFAULT_EPISODE_SLUG / "episode_config.py"
     ep_cfg.parent.mkdir(parents=True, exist_ok=True)
     ep_cfg.write_text('PORTRAIT_REGISTRY = {"bad": "bad_landscape.png"}\n', encoding="utf-8")
@@ -1691,7 +1691,7 @@ def test_qc_editorial_guard_flags_latin_question_mark_adjacent_to_arabic():
 
 def test_shipped_portraits_audit_and_delivery_diversity_gate():
     """All 12 shipped portraits pass hardened audit_portraits() and live delivery diversity gate."""
-    shipped = qc_local.audit_portraits(episode="iraq-digital-govt", repo_root=REPO_ROOT)
+    shipped = qc_local.audit_portraits(episode="iraq-digital-govt", repo_root=REPO_ROOT, strict_shot_layout=False)
     assert shipped["ok"] is True, shipped["violations"]
     assert shipped["status"] == "PASS" and shipped["checked_count"] == 12
 
@@ -1831,7 +1831,9 @@ def test_formal_portraits_qc_rejects_halo_chroma_framing_and_bad_metadata(
     import hashlib
     import json
 
-    shipped = qc_local.audit_portraits(episode="iraq-digital-govt", repo_root=REPO_ROOT, require_metadata=True)
+    shipped = qc_local.audit_portraits(
+        episode="iraq-digital-govt", repo_root=REPO_ROOT, require_metadata=True, strict_shot_layout=False
+    )
     assert shipped["ok"] is True and shipped["checked_count"] == 12
     meta_path = REPO_ROOT / "assets" / "people" / "portraits_metadata.json"
     assert meta_path.is_file() and len(json.loads(meta_path.read_text(encoding="utf-8"))["portraits"]) == 12
@@ -1964,7 +1966,7 @@ def test_metadata_seo_limits_editorial_policy_and_per_clip_freshness(tmp_path: P
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     syn_meta_ep = tmp_path / "videos" / "iraq-digital-govt"
     (syn_meta_ep / "captions").mkdir(parents=True)
-    for f in ("metadata_seo.md", "sources_config.json"):
+    for f in ("metadata_seo.md", "sources_config.json", "engagement_kit.md"):
         shutil.copy2(ep_dir / f, syn_meta_ep / f)
     for f in ("captions.ar.srt", "captions.en.srt"):
         shutil.copy2(ep_dir / "captions" / f, syn_meta_ep / "captions" / f)
@@ -1972,12 +1974,47 @@ def test_metadata_seo_limits_editorial_policy_and_per_clip_freshness(tmp_path: P
 
     orig_meta = (syn_meta_ep / "metadata_seo.md").read_text(encoding="utf-8")
     ch3_ts = json.loads((ep_dir / "sources_config.json").read_text(encoding="utf-8"))["canonical_chapters"][2][0]
-    bloated_meta = "وزارة الاقتصاد الرقمي والحوكمة\n" + orig_meta.replace("### المصادر", ("\n- https://example.org/extra-source-padding-line\n" * 120) + "\n### المصادر", 1).replace(f"`{ch3_ts}`", "`03:20`", 1)
+    bloated_meta = (
+        "وزارة الاقتصاد الرقمي والحوكمة\n"
+        + orig_meta.replace(
+            "المصادر الموثّقة",
+            ("\n- https://example.org/extra-source-padding-line\n" * 120) + "\nالمصادر الموثّقة",
+            1,
+        ).replace(f"\n{ch3_ts} ", "\n03:20 ", 1)
+    )
     (syn_meta_ep / "metadata_seo.md").write_text(bloated_meta, encoding="utf-8")
     (syn_meta_ep / "captions" / "captions.en.srt").write_text((syn_meta_ep / "captions" / "captions.en.srt").read_text(encoding="utf-8").replace("today's test.", "today's test…", 1), encoding="utf-8")
     bad_meta = qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])
     bad_meta_str = "\n".join(bad_meta["violations"])
     assert bad_meta["ok"] is False and all(t in bad_meta_str for t in ("5000", "وزارة الاقتصاد الرقمي والحوكمة", "ellipsis", "drifts from captions.ar.srt"))
+
+    # Negative YouTube paste-readiness regression checks: backticked timestamps/URLs, ###, **bold**, > blockquote, missing hashtags
+    reg_meta = (
+        orig_meta
+        .replace("\n00:00 المقدمة", "\n- `00:00` المقدمة", 1)
+        .replace("https://stripe.com/global", "`https://stripe.com/global`", 1)
+        .replace("\nالفصول الزمنية (Chapters)", "\n### الفصول الزمنية (Chapters)", 1)
+        .replace("*أبرز الجهات", "**أبرز الجهات", 1)
+        .replace("في الحلقة:*", "في الحلقة:**", 1)
+        .replace("معاملتك وفلوسك", "> معاملتك وفلوسك", 1)
+        .replace("#الفرقدي_العراقي", "", 1)
+    )
+    (syn_meta_ep / "metadata_seo.md").write_text(reg_meta, encoding="utf-8")
+    reg_res = qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])
+    reg_str = "\n".join(reg_res["violations"])
+    assert reg_res["ok"] is False
+    for expected_tok in ("backticked timestamp", "legacy bulleted chapter", "backticked URL", "raw Markdown heading", "**bold**", "blockquote", "missing required YouTube hashtag"):
+        assert expected_tok in reg_str, f"Expected {expected_tok!r} in {reg_str}"
+    # Restore clean metadata_seo.md and verify pinned comment drift is caught
+    (syn_meta_ep / "metadata_seo.md").write_text(orig_meta, encoding="utf-8")
+    (syn_meta_ep / "captions" / "captions.en.srt").write_text((ep_dir / "captions" / "captions.en.srt").read_text(encoding="utf-8"), encoding="utf-8")
+    (syn_meta_ep / "engagement_kit.md").write_text(
+        (ep_dir / "engagement_kit.md").read_text(encoding="utf-8").replace("https://almasalah.com/archives/145291", "`https://almasalah.com/archives/145291`", 1),
+        encoding="utf-8",
+    )
+    pin_res = qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])
+    pin_str = "\n".join(pin_res["violations"])
+    assert pin_res["ok"] is False and "backticked URL" in pin_str and "does not match metadata_seo.md Section 4" in pin_str
 
     ed_ep = tmp_path / "videos" / "ed_demo"
     (ed_ep / "chapters").mkdir(parents=True)
@@ -2533,6 +2570,199 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
     assert any("360px mobile glyph height" in v for v in yt_safe["violations"])
 
 
+def test_channel_branding_banner_safe_zone_horizontal_inset_and_symmetry(tmp_path: Path):
+    """Verify both banners pass safe-zone horizontal inset & symmetry checks and edge-crowding fails QC."""
+    import re
+    from pipeline import brand_assets
+
+    # 1. Positive checks on canonical YouTube and Facebook banner SVGs
+    yt_safe = brand_assets.brand_audit_banner_safe_zones(
+        REPO_ROOT / "assets" / "brand" / "banner_youtube.svg", "youtube",
+    )
+    fb_safe = brand_assets.brand_audit_banner_safe_zones(
+        REPO_ROOT / "assets" / "brand" / "banner_facebook.svg", "facebook",
+    )
+    assert yt_safe["ok"] is True, yt_safe["violations"]
+    assert fb_safe["ok"] is True, fb_safe["violations"]
+
+    for plat, res in (("youtube", yt_safe), ("facebook", fb_safe)):
+        bal = res["horizontal_balance"]
+        assert bal["left_inset_pct"] >= brand_assets.BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT, (plat, bal)
+        assert bal["right_inset_pct"] >= brand_assets.BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT, (plat, bal)
+        assert bal["asymmetry_pct"] <= brand_assets.BANNER_SAFE_MAX_HORIZONTAL_ASYMMETRY_PCT, (plat, bal)
+
+    fb_bal = fb_safe["horizontal_balance"]
+    assert fb_bal["left_inset_px"] >= 32.0, fb_bal
+    assert fb_bal["right_inset_px"] >= 32.0, fb_bal
+    assert fb_bal["asymmetry_px"] < 10.0, fb_bal
+
+    # 2. Negative-injection test: shift #bannerEmblem within 6px of FB_SAFE[2] (1460.0 -> x1=1454.00)
+    fb_src = (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
+    crowded_svg_text, count = re.subn(
+        r'(<g\s+id="bannerEmblem"\s+data-bbox=")[^"]+(")',
+        r"\g<1>1162.00,352.50,1454.00,571.50\2",
+        fb_src,
+        count=1,
+    )
+    assert count == 1
+    crowded_fb = tmp_path / "banner_facebook.svg"
+    crowded_fb.write_text(crowded_svg_text, encoding="utf-8")
+
+    crowded_res = brand_assets.brand_audit_banner_safe_zones(crowded_fb, "facebook")
+    assert crowded_res["ok"] is False
+    assert crowded_res["horizontal_balance"]["right_inset_px"] == 6.0
+    assert any("right horizontal inset" in v for v in crowded_res["violations"])
+    assert any("horizontal asymmetry" in v for v in crowded_res["violations"])
+
+
+def test_channel_branding_hero_title_font_weight_guard(tmp_path: Path, monkeypatch):
+    """Ensure Black/Bold Arabic font resolution never silently degrades to Regular and banner hero titles stay Black/Bold."""
+    import re
+    import shutil
+    from types import SimpleNamespace
+
+    from components import arabic as arabic_mod
+    from pipeline import brand_assets
+
+    # 1. Canonical banners must pass hero title width/height weight ratio (>= 6.35; Regular=5.94, Bold=6.44, Black=6.77)
+    for plat, fname in (("youtube", "banner_youtube.svg"), ("facebook", "banner_facebook.svg")):
+        res = brand_assets.brand_audit_banner_safe_zones(REPO_ROOT / "assets" / "brand" / fname, plat)
+        assert res["ok"] is True, (plat, res["violations"])
+        ratio = res["hero_title_width_height_ratio"]
+        assert ratio is not None and ratio >= brand_assets.BANNER_HERO_TITLE_MIN_WIDTH_HEIGHT_RATIO, (plat, ratio)
+
+    # 2. Negative-injection test: Regular-weight #heroTitleText bbox (698.64x117.60 -> ratio 5.941) fails QC
+    fb_src = (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
+    thin_svg_text, count = re.subn(
+        r'(<g\s+id="heroTitleText"[^>]*data-bbox=")[^"]+(")',
+        r"\g<1>387.36,355.20,1086.00,472.80\2",
+        fb_src,
+        count=1,
+    )
+    assert count == 1
+    thin_fb = tmp_path / "banner_facebook.svg"
+    thin_fb.write_text(thin_svg_text, encoding="utf-8")
+    thin_res = brand_assets.brand_audit_banner_safe_zones(thin_fb, "facebook")
+    assert thin_res["ok"] is False
+    assert thin_res["hero_title_width_height_ratio"] == 5.941
+    assert any("Hero title weight regression" in v for v in thin_res["violations"])
+
+    # 3. Font resolution guards against Regular-weight degradation (requires real NotoKufiArabic Regular/Bold TTFs if installed)
+    reg_candidates = [
+        Path("/usr/share/fonts/truetype/noto/NotoKufiArabic-Regular.ttf"),
+        REPO_ROOT / "assets" / "fonts" / "NotoKufiArabic-Regular.ttf",
+    ]
+    bold_candidates = [
+        Path("/usr/share/fonts/truetype/noto/NotoKufiArabic-Bold.ttf"),
+        REPO_ROOT / "assets" / "fonts" / "NotoKufiArabic-Bold.ttf",
+    ]
+    reg_src = next((p for p in reg_candidates if p.is_file()), None)
+    bold_src = next((p for p in bold_candidates if p.is_file()), None)
+
+    if reg_src is not None:
+        reg_w, reg_var = arabic_mod._inspect_sfnt_weight(reg_src)
+        assert reg_w == 400 and reg_var is False
+
+        # 3a. NOTO_KUFI_FONT_PATH pointing to Regular must be rejected by _brand_find_kufi_font("Black")
+        arabic_mod.resolve_kufi_font_path.cache_clear()
+        monkeypatch.setenv("NOTO_KUFI_FONT_PATH", str(reg_src))
+        with pytest.raises(ValueError, match="usWeightClass=400 < 700"):
+            brand_assets._brand_find_kufi_font("Black")
+        monkeypatch.delenv("NOTO_KUFI_FONT_PATH", raising=False)
+
+        # 3b. Font dir with ONLY Regular + fc-match returning Regular for Black/ExtraBold/Bold must fail loudly
+        only_reg_dir = tmp_path / "only_reg"
+        only_reg_dir.mkdir()
+        only_reg = only_reg_dir / "NotoKufiArabic-Regular.ttf"
+        shutil.copy2(reg_src, only_reg)
+        monkeypatch.setattr(arabic_mod, "_portable_font_dirs", lambda: [only_reg_dir])
+        monkeypatch.setattr(arabic_mod.shutil, "which", lambda _cmd: "/usr/bin/fc-match")
+        monkeypatch.setattr(
+            arabic_mod.subprocess,
+            "run",
+            lambda *_a, **_kw: SimpleNamespace(stdout=f"{only_reg}\nNoto Kufi Arabic\n", returncode=0),
+        )
+        arabic_mod.resolve_kufi_font_path.cache_clear()
+        with pytest.raises(FileNotFoundError):
+            arabic_mod.resolve_kufi_font_path("Black")
+        arabic_mod.resolve_kufi_font_path.cache_clear()
+
+        # 3c. When fc-match returns Regular for Black/ExtraBold and Bold for Bold, resolve_kufi_font_path("Black")
+        #     rejects Regular and falls back cleanly to Bold (usWeightClass=700 >= 700)
+        if bold_src is not None:
+            bold_w, bold_var = arabic_mod._inspect_sfnt_weight(bold_src)
+            assert bold_w == 700 and bold_var is False
+
+            empty_dir = tmp_path / "empty_fonts"
+            empty_dir.mkdir()
+            monkeypatch.setattr(arabic_mod, "_portable_font_dirs", lambda: [empty_dir])
+
+            def _fake_fc_match(cmd, **_kw):
+                query = cmd[-1]
+                if query.endswith("style=Bold"):
+                    return SimpleNamespace(stdout=f"{bold_src}\nNoto Kufi Arabic\n", returncode=0)
+                return SimpleNamespace(stdout=f"{only_reg}\nNoto Kufi Arabic\n", returncode=0)
+
+            monkeypatch.setattr(arabic_mod.subprocess, "run", _fake_fc_match)
+            arabic_mod.resolve_kufi_font_path.cache_clear()
+            resolved = Path(arabic_mod.resolve_kufi_font_path("Black"))
+            assert resolved == bold_src
+            res_w, _ = arabic_mod._inspect_sfnt_weight(resolved)
+            assert res_w is not None and res_w >= 700
+            arabic_mod.resolve_kufi_font_path.cache_clear()
+
+            # 3d. VariableFont wght instancing + HarfBuzz set_variations path (when uharfbuzz + fontTools are installed)
+            import importlib.util
+
+            if importlib.util.find_spec("uharfbuzz") and importlib.util.find_spec("fontTools"):
+                import fontTools.varLib.instancer as ft_instancer
+                import uharfbuzz as hb
+                from fontTools.ttLib import TTFont
+
+                calls: dict[str, object] = {}
+
+                class _FakeAxis:
+                    axisTag = "wght"
+                    minValue = 100.0
+                    maxValue = 900.0
+
+                class _FakeFvar:
+                    axes = [_FakeAxis()]
+
+                orig_ttfont = TTFont
+
+                def _ttfont_with_fvar(*args, **kwargs):
+                    font = orig_ttfont(*args, **kwargs)
+                    font["fvar"] = _FakeFvar()
+                    return font
+
+                def _fake_instantiate(font, axis_limits, inplace=False):
+                    calls["instancer_limits"] = dict(axis_limits)
+                    del font["fvar"]
+                    return font
+
+                orig_hb_font = hb.Font
+
+                class _SpyHbFont(orig_hb_font):
+                    def set_variations(self, variations):
+                        calls["hb_variations"] = dict(variations)
+
+                monkeypatch.setattr("fontTools.ttLib.TTFont", _ttfont_with_fvar)
+                monkeypatch.setattr(ft_instancer, "instantiateVariableFont", _fake_instantiate)
+                monkeypatch.setattr(hb, "Font", _SpyHbFont)
+                monkeypatch.setattr(brand_assets, "_brand_find_kufi_font", lambda _w: bold_src)
+
+                paths, bbox = brand_assets.brand_shape_arabic_to_svg_paths(
+                    brand_assets.BRAND_CHANNEL_TITLE_AR,
+                    font_weight="Black",
+                    font_size=98.0,
+                )
+                assert len(paths) > 0 and bbox[2] > bbox[0]
+                assert calls.get("hb_variations") == {"wght": 900.0}
+                assert calls.get("instancer_limits") == {"wght": 900.0}
+        arabic_mod.resolve_kufi_font_path.cache_clear()
+
+
 def test_final_sweep_smartphone_decimal_bignum_width_and_hierarchy_ast_guards(tmp_path):
     """Automated AST QC guards catch squat smartphones, raw DecimalNumber, sub-38pt bignum,
     max_width > 10.4, and inverted primary/secondary typography hierarchy."""
@@ -2556,7 +2786,10 @@ class S99Bad(ShotScene):
         wide_title = ar_title("عنوان طويل", max_width=10.8)
         wide_pill = _pill_badge("شريط واسع", max_width=11.2)
         inverted = _editorial_context("عنوان", [], heading_size=36, body_size=40)
-        return phone_chassis, squat_call, raw_dn, tiny_num, wide_title, wide_pill, inverted
+        thin_hdr = _editorial_context("عنوان", [], heading_size=44, title_weight="NORMAL")
+        thin_hl = headline("عنوان رئيسي", weight="NORMAL")
+        thin_sub = ar_title("عنوان فرعي", size=38, weight="NORMAL")
+        return phone_chassis, squat_call, raw_dn, tiny_num, wide_title, wide_pill, inverted, thin_hdr, thin_hl, thin_sub
 """
     tree = ast.parse(bad_src, filename="shots99_bad.py")
     hits = qc_local._audit_smartphone_and_typography_ast(tree, "shots99_bad.py", is_chapter=True)
@@ -2566,6 +2799,9 @@ class S99Bad(ShotScene):
     assert any("ar_title(max_width=10.8)" in h for h in hits), hits
     assert any("_pill_badge(max_width=11.2)" in h for h in hits), hits
     assert any("secondary typography (body_size=40)" in h for h in hits), hits
+    assert any("title weight title_weight='NORMAL'" in h for h in hits), hits
+    assert any("headline(weight='NORMAL')" in h for h in hits), hits
+    assert any("ar_title(size=38, weight='NORMAL')" in h for h in hits), hits
 
     # Verify raw DecimalNumber bypass is caught by audit_static_scene_and_rtl_ast()
     ep_dir = tmp_path / "videos" / "demo"
@@ -3289,15 +3525,15 @@ def test_audit_portraits_default_metadata_self_ref_url_and_shot_layout_parity(
     )
     res_warn = qc_local.audit_portraits(repo_root=root, strict_shot_layout=False)
     assert res_warn["ok"] is True and len(res_warn.get("warnings", [])) >= 3
-    res_strict = qc_local.audit_portraits(repo_root=root, strict_shot_layout=True)
-    assert res_strict["ok"] is False
-    joined = "\n".join(res_strict["violations"])
+    res_default_strict = qc_local.audit_portraits(repo_root=root)
+    assert res_default_strict["ok"] is False
+    joined = "\n".join(res_default_strict["violations"])
     assert "_boxless_portrait" in joined and "height=4.14" in joined
 
 
 @pytest.mark.requires_pil
-def test_image_bomb_ttml_encoding_font_portability_and_ast_guard(tmp_path, monkeypatch):
-    """Verify 120 MP cap, BOM-aware TTML DTD/NUL guard, portable Kufi font resolution, and raw Image.open AST guard."""
+def test_image_bomb_120mp_cap_in_media_selector_and_brand_assets(tmp_path):
+    """Verify 120 MP decompression-bomb cap in media_selector and brand_assets."""
     import struct
     import zlib
     from pipeline import brand_assets, media_selector
@@ -3317,6 +3553,11 @@ def test_image_bomb_ttml_encoding_font_portability_and_ast_guard(tmp_path, monke
         (tmp_path / name).write_bytes(_make_fake_png_header(12000, 12000))
     with pytest.raises(ValueError):
         brand_assets.brand_audit_png_masters_and_downscale(tmp_path)
+
+
+def test_ttml_encoding_font_portability_and_raw_image_open_ast_guard(tmp_path, monkeypatch):
+    """Pure-Python headless checks: BOM-aware TTML DTD/NUL guard, portable Kufi font resolution, and raw Image.open AST guard."""
+    from pipeline import brand_assets
 
     valid_ttml = '<tt xmlns="http://www.w3.org/ns/ttml" xml:lang="en"><body><div><p begin="00:00:00.000" end="00:00:02.000">Valid cue</p></div></body></tt>'
     assert qc_local.validate_ttml_xml(valid_ttml.encode("utf-8"))["ok"] is True
@@ -3351,7 +3592,7 @@ def test_image_bomb_ttml_encoding_font_portability_and_ast_guard(tmp_path, monke
     (fake_repo / "pipeline").mkdir(parents=True)
     (fake_repo / "pipeline" / "bad_open.py").write_text("from PIL import Image\ndef f(p):\n    return Image.open(p)\n", encoding="utf-8")
     bad_ast = qc_local.audit_static_scene_and_rtl_ast(repo_root=fake_repo)
-    assert bad_ast["ok"] is False and any("raw Image.open" in v for v in bad_ast["violations"])
+    assert bad_ast["ok"] is False and any("raw Image.open() bypasses 120 MP cap" in v for v in bad_ast["violations"])
 
 
 @pytest.mark.requires_pil
@@ -3562,8 +3803,15 @@ def test_sources_lint_unregistered_url_and_pending_qa_leak(tmp_path: Path):
     )
     assert st.cmd_lint(args) == 1
 
+    # Also verify sources_tool.cmd_lint rejects backticked URLs / legacy backticked chapters in metadata_seo.md
+    meta_copy.write_text(
+        meta_text.replace("https://stripe.com/global", "`https://stripe.com/global`", 1),
+        encoding="utf-8",
+    )
+    assert st.cmd_lint(args) == 1
 
-def test_wave34f3_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
+
+def test_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
     """Wave 34F-3 regression suite: positive rejection of all new AST/hygiene/facts guards + 0 live violations."""
     import ast
 
@@ -3708,7 +3956,7 @@ def test_wave34f3_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
     assert "WCAG 2.2 AA" in w30["detail"] and "AAA typography" in w30["detail"] and "WCAG 3.0 APCA" in w30["detail"]
 
 
-def test_wave36_freshness_graph_and_logo_palette_drift_guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image, pil_draw):
+def test_freshness_graph_and_logo_palette_drift_guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image, pil_draw):
     """Verify Wave 36 freshness dependencies (brand, people, manifest, helpers, facts, multi-comp) and logo palette drift guard."""
     import builtins
     import os
@@ -3830,7 +4078,7 @@ def test_wave36_freshness_graph_and_logo_palette_drift_guard(tmp_path: Path, mon
     assert any("legacy emerald" in r for r in pal_pil["reasons"])
 
 
-def test_wave36_qc_bugfixes_fstring_ast_and_frame_linter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image):
+def test_qc_bugfixes_fstring_ast_and_frame_linter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image):
     """Verify Wave 36 QC bug fixes (PIL+NumPy args, color_trc, multi-subcommand CLI), f-string AST scan, and FrameLinter hardening."""
     import json
 
@@ -4163,6 +4411,204 @@ def test_manifest_coherence_panorama_vintage_query_parity_and_ocr_error_guards(
     assert ocr_err["ok"] is False and any("screening error" in v for v in ocr_err["violations"])
 
 
+def test_security_manifest_url_ttml_encoding_and_scoped_image_open_guard(tmp_path: Path):
+    """Unified manifest URL guard rejects userinfo, non-443 ports, and backslashes; TTML validator is
+    canonical and encoding-safe; raw Image.open exemption is strictly line-scoped."""
+    from pipeline import captions, localization_and_publish as lp
+
+    # 1. Strict manifest URL security guard parity with media_selector.is_url_allowed
+    allowed = {"upload.wikimedia.org"}
+    for bad_url in (
+        "https://user:pass@upload.wikimedia.org/a.jpg",
+        "https://upload.wikimedia.org:8443/a.jpg",
+        "https://upload.wikimedia.org\\evil.jpg",
+    ):
+        viols: list[str] = []
+        qc_local._qc_check_manifest_entry_allowlist_and_8k({"source_url": bad_url}, "e", allowed, viols)
+        assert viols, f"Expected strict URL guard to reject {bad_url!r}"
+    ok_viols: list[str] = []
+    qc_local._qc_check_manifest_entry_allowlist_and_8k(
+        {"source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Ok.jpg"}, "e", allowed, ok_viols
+    )
+    assert not ok_viols
+
+    # 2. Single canonical TTML 1.0 validator + encoding-safe validate_ttml_track (UTF-16 & malformed bytes)
+    assert qc_local.validate_ttml_xml is captions.validate_ttml_xml
+    utf16_ttml = tmp_path / "utf16.ttml"
+    xml_body = (
+        '<tt xmlns="http://www.w3.org/ns/ttml" '
+        'xmlns:ttp="http://www.w3.org/ns/ttml#parameter" '
+        'xmlns:tts="http://www.w3.org/ns/ttml#styling" '
+        'ttp:timeBase="media" xml:lang="en">'
+        '<head><styling><style xml:id="s1" tts:direction="ltr" tts:unicodeBidi="normal"/></styling></head>'
+        '<body><div><p begin="00:00:00.000" end="00:00:02.000">Hello</p></div></body></tt>'
+    )
+    utf16_ttml.write_bytes(xml_body.encode("utf-16"))
+    assert lp.validate_ttml_track(utf16_ttml, expected_language="en", expected_direction="ltr") == []
+
+    bad_enc = tmp_path / "bad_enc.ttml"
+    bad_enc.write_bytes(b"\xff\xfe\x00")
+    errs = lp.validate_ttml_track(bad_enc, expected_language="en", expected_direction="ltr")
+    assert errs and any("invalid XML encoding" in e for e in errs)
+
+    # 3. Line-scoped shots01_opening.py exemption catches raw Image.open on any other line
+    fake_repo = tmp_path / "scoped_repo"
+    ch = fake_repo / "videos" / "iraq-digital-govt" / "chapters" / "shots01_opening.py"
+    ch.parent.mkdir(parents=True)
+    ch.write_text("from PIL import Image\ndef bad():\n    return Image.open('x.png')\n", encoding="utf-8")
+    ast_res = qc_local.audit_static_scene_and_rtl_ast(
+        episode_dir=fake_repo / "videos" / "iraq-digital-govt", repo_root=fake_repo
+    )
+    assert ast_res["ok"] is False and any("120 MP cap" in v for v in ast_res["violations"])
 
 
+def test_qc_main_gates_exit_on_live_audit_and_includes_live_audit_in_score_json(tmp_path: Path, monkeypatch):
+    """Default qc_local.main() exits non-zero when live_audit fails and embeds live_audit in --score-json."""
+    import json
 
+    score_out = tmp_path / "score.json"
+    monkeypatch.setattr(
+        qc_local,
+        "evaluate_quality_gate",
+        lambda **_kw: {"score": 100, "passed": True, "categories": []},
+    )
+    monkeypatch.setattr(qc_local, "format_quality_score_report", lambda _r: "100/100")
+    monkeypatch.setattr(
+        qc_local,
+        "check_live_delivery_readiness",
+        lambda **_kw: {"ok": False, "violations": ["portraits: 6 layout violations"], "checks": {}},
+    )
+    monkeypatch.setattr(qc_local, "format_live_delivery_report", lambda _a: "LIVE FAIL")
+
+    with pytest.raises(SystemExit) as exc_info:
+        qc_local.main(["--score-json", str(score_out)])
+    assert exc_info.value.code == 1
+    written = json.loads(score_out.read_text(encoding="utf-8"))
+    assert "live_audit" in written and written["live_audit"]["ok"] is False
+
+
+def test_build_and_clip_caches_track_visual_assets_and_episode_deps(tmp_path: Path):
+    """_shared_chapter_dep_files and _clip_source_digest track assets/brand, assets/people, assets/icons,
+    episode_config.py, episode_facts.py, and chapters/_helpers.py."""
+    from pipeline import build_video
+
+    ep_dir = tmp_path / "videos" / "demo"
+    (ep_dir / "chapters").mkdir(parents=True)
+    ch_file = ep_dir / "chapters" / "shots01_intro.py"
+    ch_file.write_text("class S01: pass\n", encoding="utf-8")
+    helpers = ep_dir / "chapters" / "_helpers.py"
+    helpers.write_text("H = 1\n", encoding="utf-8")
+    ep_cfg = ep_dir / "episode_config.py"
+    ep_cfg.write_text("CFG = 1\n", encoding="utf-8")
+    ep_facts = ep_dir / "episode_facts.py"
+    ep_facts.write_text("FACTS = 1\n", encoding="utf-8")
+    brand_logo = tmp_path / "assets" / "brand" / "logo_nobg.png"
+    brand_logo.parent.mkdir(parents=True)
+    brand_logo.write_bytes(b"v1")
+    portrait = tmp_path / "assets" / "people" / "p1.png"
+    portrait.parent.mkdir(parents=True)
+    portrait.write_bytes(b"p1")
+    icon = tmp_path / "assets" / "icons" / "ic.svg"
+    icon.parent.mkdir(parents=True)
+    icon.write_text("<svg/>", encoding="utf-8")
+
+    shared = set(build_video._shared_chapter_dep_files(tmp_path, ep_dir))
+    assert brand_logo in shared and portrait in shared and icon in shared
+
+    d0 = build_video._clip_source_digest(ch_file, tmp_path)
+    for target, new_content in (
+        (brand_logo, b"v2"),
+        (portrait, b"p2"),
+        (icon, "<svg id='2'/>"),
+        (helpers, "H = 2\n"),
+        (ep_cfg, "CFG = 2\n"),
+        (ep_facts, "FACTS = 2\n"),
+    ):
+        if isinstance(new_content, bytes):
+            target.write_bytes(new_content)
+        else:
+            target.write_text(new_content, encoding="utf-8")
+        d_new = build_video._clip_source_digest(ch_file, tmp_path)
+        assert d_new != d0, f"Digest failed to invalidate on {target.name} change"
+        d0 = d_new
+
+
+def test_branding_size_caps_and_eclipsa_iamf_standard(tmp_path: Path, monkeypatch):
+    """brand_assets enforces YouTube 6 MB banner and 4 MB avatar byte caps; Eclipsa IAMF uses v1.0.0 / v1.1.0."""
+    import struct
+    import zlib
+    from pipeline import audio_master, brand_assets
+
+    assert brand_assets.YOUTUBE_BANNER_MAX_BYTES == 6 * 1024 * 1024
+    assert brand_assets.YOUTUBE_AVATAR_MAX_BYTES == 4 * 1024 * 1024
+    assert audio_master.ECLIPSA_AUDIO_STANDARD == "AOMedia IAMF v1.0.0 / v1.1.0"
+
+    monkeypatch.setattr(audio_master, "detect_youtube_audio_codec_readiness", lambda **_kw: (_ for _ in ()).throw(FileNotFoundError("no ffmpeg")))
+    codec_rep = qc_local.inspect_audio_codec_readiness()
+    assert codec_rep["eclipsa_audio_standard"] == "AOMedia IAMF v1.0.0 / v1.1.0"
+    assert "v2.0.0" not in codec_rep["eclipsa_audio_standard"]
+
+    # Oversized banner (> 6 MB) & avatar (> 4 MB) must fail brand_audit_png_masters_and_downscale (headless PNG IHDR path)
+    monkeypatch.setattr(brand_assets, "_brand_has_pil", lambda: False)
+
+    def _make_png(w: int, h: int, pad_bytes: int, *, alpha: bool = False) -> bytes:
+        ctype = 6 if alpha else 2
+        ihdr = struct.pack(">IIBBBBB", w, h, 8, ctype, 0, 0, 0)
+        iccp = b"sRGB\x00\x00" + zlib.compress(b"x" * 16)
+        cicp = bytes(brand_assets.BRAND_PNG_CICP_SRGB)
+
+        def _chunk(tag: bytes, data: bytes) -> bytes:
+            return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+        return (
+            b"\x89PNG\r\n\x1a\n"
+            + _chunk(b"IHDR", ihdr)
+            + _chunk(b"iCCP", iccp)
+            + _chunk(b"cICP", cicp)
+            + _chunk(b"tEXt", b"pad\x00" + b"a" * pad_bytes)
+            + _chunk(b"IEND", b"")
+        )
+
+    (tmp_path / "logo_avatar_1080.png").write_bytes(_make_png(1080, 1080, 4 * 1024 * 1024 + 1024))
+    (tmp_path / "banner_youtube.png").write_bytes(_make_png(2560, 1440, 6 * 1024 * 1024 + 1024))
+    (tmp_path / "banner_facebook.png").write_bytes(_make_png(1640, 924, 16))
+    (tmp_path / "logo_nobg.png").write_bytes(_make_png(1080, 1080, 16, alpha=True))
+
+    res = brand_assets.brand_audit_png_masters_and_downscale(tmp_path)
+    assert res["ok"] is False
+    joined = "\n".join(res["violations"])
+    assert "logo_avatar_1080.png" in joined and "4 MB" in joined
+    assert "banner_youtube.png" in joined and "6 MB" in joined
+
+
+def test_wave37d_check_retention_pacing_tail_hold_and_beat_cluster_audits(tmp_path: Path):
+    """Wave 37D: check_retention_pacing validates real 14-chapter tail holds <= 8.0s and catches synthetic regressions."""
+    from pipeline import qc_local
+
+    # 1. Real repository passes with <= 8.0s tail hold across all 14 chapters
+    res = qc_local.check_retention_pacing()
+    assert res["ok"] is True, f"Expected passing retention pacing, got: {res.get('violations')}"
+    tail_holds = res["chapter_tail_holds"]
+    assert len(tail_holds) == 14
+    assert max(tail_holds.values()) <= 8.0
+
+    # 2. Synthetic mis-ordered and overrunning .beat* cluster is caught by _audit_word_cues_beat_clusters
+    bad_drivers = tmp_path / "drivers.py"
+    bad_drivers.write_text(
+        "CH01_WORD_CUES = [\n"
+        "    ('s01.head', 'بداية', 0.0),\n"
+        "    ('s01.beat2', 'ثاني', 1.0),\n"
+        "    ('s01.beat1', 'أول', 1.2),\n"
+        "    ('s01.beat3', 'ثالث', 3.5),\n"
+        "    ('s02.head', 'التالي', 3.0),\n"
+        "]\n",
+        encoding="utf-8",
+    )
+    beat_checked, beat_viols = qc_local._audit_word_cues_beat_clusters(bad_drivers)
+    assert beat_checked >= 1
+    assert beat_viols, "Expected synthetic mis-ordered/overrunning beat cluster to produce violations"
+
+    # 3. Tight max_tail_hold threshold on real repo flags chapters exceeding the threshold
+    strict_res = qc_local.check_retention_pacing(max_tail_hold=1.0)
+    assert strict_res["ok"] is False
+    assert any("tail hold" in v.lower() for v in strict_res["violations"])

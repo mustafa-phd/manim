@@ -25,6 +25,7 @@ from episode_facts import (
     REPORTED_SAVINGS_SHORT_AR,
 )
 from manim import (
+    BOLD,
     DOWN,
     LEFT,
     ORIGIN,
@@ -435,7 +436,7 @@ class S22OutsideTax(ShotScene):
         rack_plinth.set_shade_in_3d(False)
         rack_plinth.next_to(blades, DOWN, buff=0.06)
         r_title = _ch04_lbl("تشغيل خارجي", max_width=4.05, color=C.CREAM, size=40, alignment="CENTER")
-        r_sub = _ch04_lbl("بلا تمثيل محلي", max_width=4.05, color=C.CREAM, size=38, alignment="CENTER")
+        r_sub = _ch04_lbl("بلا تمثيل محلي", max_width=4.05, color=C.CREAM, size=38, alignment="CENTER", weight="NORMAL")
         r_unit = VGroup(r_title, blades, rack_plinth, r_sub).arrange(DOWN, buff=0.22)
 
         # CENTER: Bypassed Tax-Gate Shield + Live Data Flow Conduit
@@ -457,7 +458,7 @@ class S22OutsideTax(ShotScene):
         for _m in tax_gauge.get_family():
             if hasattr(_m, "text"):
                 _m.set_color(C.CREAM)
-        l_sub = _ch04_lbl("مو معفية قانوناً", max_width=4.05, color=C.CREAM, size=38, alignment="CENTER")
+        l_sub = _ch04_lbl("مو معفية قانوناً", max_width=4.05, color=C.CREAM, size=38, alignment="CENTER", weight="NORMAL")
         l_unit = VGroup(tax_gauge, l_sub).arrange(DOWN, buff=0.22)
 
         row = rtl_row(r_unit, center_bridge, l_unit, buff=0.38)
@@ -498,8 +499,9 @@ class S22OutsideTax(ShotScene):
 
 
 class S23AppTaxLaw(ShotScene):
-    """Concrete 3D Smartphone App-Fee Mockup (RIGHT) confronting Constitutional Law (LEFT)
-    with flush-top RTL alignment, generous divider spacing, and <= 2/3 lighter secondary text."""
+    """Ground-up rebuild: Commanding ~9:19.5 Smartphone App-Tax Mockup (RIGHT) with crisp uncircled
+    Arabic ؟ emblem & bottom-anchored nav dock confronting Constitutional Law (LEFT) with bold
+    section headings and lighter <= 2/3 single-line bullets inside 10% safe margins."""
 
     def construct(self):
         plate_mob = _ch04_plate(
@@ -517,15 +519,16 @@ class S23AppTaxLaw(ShotScene):
         gold_c = ui_color(GOLD, C.BG)
         coral_c = ui_color(CORAL, C.BG)
 
-        # RIGHT (Primary): Flush-top boxless RTL ministry claims leading before tall ~9:19.5 smartphone mockup
+        # RIGHT (Primary): Boxless RTL ministry claims leading before commanding ~9:19.5 smartphone with Arabic ؟ emblem & bottom-anchored dock
         r_phone = smartphone_mockup(
-            width=1.72,
-            height=3.68,
+            width=2.24,
+            height=4.84,
             accent=GOLD,
             status_color=GOLD,
             title_text=None,
             sub_text=None,
-            icon_name="phone-fill",
+            emblem_text="؟",
+            show_scan_arc=False,
             show_qr=False,
             show_chip=False,
             show_bars=False,
@@ -541,29 +544,29 @@ class S23AppTaxLaw(ShotScene):
             show_dock=True,
             show_status_chrome=True,
         )
-        r_head = _ch04_lbl("توجّه الوزارة", max_width=3.85, color=C.GOLD_LIGHT, size=34, alignment="RIGHT")
-        r_bar = Line(ORIGIN, LEFT * 3.10, color=gold_c, stroke_width=2.6, stroke_opacity=0.85)
-        r_b1 = _bullet("ضرائب تطبيقات", GOLD, 3.85, size=28)
-        r_b2 = _bullet("رسوم عالمية", GOLD, 3.85, size=28)
-        r_text = rtl_stack(r_head, r_bar, r_b1, r_b2, buff=0.26, aligned_edge=RIGHT)
-        right_group = rtl_row(r_text, r_phone, buff=0.32, aligned_edge=UP)
+        r_head = _ch04_lbl("توجّه الوزارة", max_width=3.20, color=C.GOLD_LIGHT, size=42, alignment="RIGHT", weight="BOLD")
+        r_bar = Line(ORIGIN, LEFT * 2.90, color=gold_c, stroke_width=2.6, stroke_opacity=0.85)
+        r_b1 = _ch04_scaled_bullet("ضرائب تطبيقات", GOLD, 3.20, size=27, weight="NORMAL")
+        r_b2 = _ch04_scaled_bullet("رسوم عالمية", GOLD, 3.20, size=27, weight="NORMAL")
+        r_text = rtl_stack(r_head, r_bar, r_b1, r_b2, buff=0.30, aligned_edge=RIGHT)
+        right_group = rtl_row(r_text, r_phone, buff=0.30, aligned_edge=ORIGIN)
 
-        # CENTER: Split vertical divider with generous breathing room around uncircled stop-shield
-        div_top = v_divider(height=1.28, color=CORAL, stroke_width=2.0, opacity=0.48)
-        stop_badge = load_icon("shield-lock-fill", pack="bootstrap", color=coral_c, height=0.58)
-        div_bot = v_divider(height=1.28, color=CORAL, stroke_width=2.0, opacity=0.48)
-        center_div = Group(div_top, stop_badge, div_bot).arrange(DOWN, buff=0.26)
+        # CENTER: Full-height split vertical divider with generous breathing room around uncircled stop-shield
+        div_top = v_divider(height=1.74, color=CORAL, stroke_width=2.0, opacity=0.48)
+        stop_badge = load_icon("shield-lock-fill", pack="bootstrap", color=coral_c, height=0.62)
+        div_bot = v_divider(height=1.74, color=CORAL, stroke_width=2.0, opacity=0.48)
+        center_div = Group(div_top, stop_badge, div_bot).arrange(DOWN, buff=0.28)
 
-        # LEFT (Secondary): Flush-top open boxless RTL Constitutional Law column
-        l_icon = load_icon("book-fill", pack="bootstrap", color=coral_c, height=0.42)
-        l_head = _ch04_lbl("نص الدستور", max_width=3.40, color="#FFD6DE", size=34, alignment="RIGHT")
+        # LEFT (Secondary): Open boxless RTL Constitutional Law column vertically centered
+        l_icon = load_icon("book-fill", pack="bootstrap", color=coral_c, height=0.44)
+        l_head = _ch04_lbl("نص الدستور", max_width=2.95, color="#FFD6DE", size=42, alignment="RIGHT", weight="BOLD")
         l_hdr_row = rtl_row(l_icon, l_head, buff=0.16)
-        l_bar = Line(ORIGIN, LEFT * 3.10, color=coral_c, stroke_width=2.6, stroke_opacity=0.85)
-        l_b1 = _bullet("بقانون فقط", CORAL, 3.85, size=28)
-        l_b2 = _bullet("بلا قيمة مضافة", CORAL, 3.85, size=28)
-        l_folio = rtl_stack(l_hdr_row, l_bar, l_b1, l_b2, buff=0.26, aligned_edge=RIGHT)
+        l_bar = Line(ORIGIN, LEFT * 2.90, color=coral_c, stroke_width=2.6, stroke_opacity=0.85)
+        l_b1 = _ch04_scaled_bullet("بقانون فقط", CORAL, 3.20, size=27, weight="NORMAL")
+        l_b2 = _ch04_scaled_bullet("بلا قيمة مضافة", CORAL, 3.20, size=27, weight="NORMAL")
+        l_folio = rtl_stack(l_hdr_row, l_bar, l_b1, l_b2, buff=0.30, aligned_edge=RIGHT)
 
-        row = rtl_row(right_group, center_div, l_folio, buff=0.42, aligned_edge=UP)
+        row = rtl_row(right_group, center_div, l_folio, buff=0.34, aligned_edge=ORIGIN)
         grid.place_in_body(row, header_mob=hdr, gap=0.24)
         show(
             self,
@@ -579,11 +582,13 @@ class S23AppTaxLaw(ShotScene):
             head_cue="فرض",
             fg_motion=[
                 ("float", r_phone, {"amp": 0.03, "freq": 1.6}),
+                ("pulse", r_phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
                 ("pulse", stop_badge, {"base_opacity": 0.88, "amp": 0.12, "freq": 2.2, "scale_amp": 0.05}),
             ],
         )
         if getattr(self, "animate_mode", False):
             self.play(
+                Indicate(r_phone.bio_ring, scale_factor=1.14, color=gold_c),
                 Indicate(stop_badge, scale_factor=1.22, color=coral_c),
                 Circumscribe(l_folio, color=coral_c, fade_out=False),
                 run_time=1.1,
@@ -626,6 +631,7 @@ class S24SocialAds(ShotScene):
             color=C.TEXT,
             size=38,
             alignment="RIGHT",
+            weight=BOLD,
         )
         title_bar = Line(ORIGIN, LEFT * 2.40, color=coral_c, stroke_width=3.6, stroke_opacity=0.92)
         title_block = rtl_stack(title_mob, title_bar, buff=0.14, aligned_edge=RIGHT)
@@ -655,7 +661,7 @@ class S24SocialAds(ShotScene):
             load_brand_icon("instagram", "#FF6B9D", height=0.38, bg="#161230"),
             load_brand_icon("tiktok", "#25F4EE", height=0.38, bg="#161230"),
         ).arrange(LEFT, buff=0.38)
-        src_t1 = _ch04_scaled_lbl("إعلانات المنصات", max_width=2.68, color=C.GOLD_LIGHT, size=23, alignment="CENTER")
+        src_t1 = _ch04_scaled_lbl("إعلانات المنصات", max_width=2.68, color=C.GOLD_LIGHT, size=23, alignment="CENTER", weight=BOLD)
         src_t2 = _ch04_scaled_lbl("تمويل داخل العراق", max_width=2.68, color=C.CREAM, size=20, alignment="CENTER")
         src_in = VGroup(brand_logos, src_t1, src_t2).arrange(DOWN, buff=0.12)
         src_node = VGroup(src_bg, src_in)
@@ -679,7 +685,7 @@ class S24SocialAds(ShotScene):
             stroke_width=2.4,
         )
         offshore_bar = Line(ORIGIN, LEFT * 1.25, color=coral_c, stroke_width=3.4, stroke_opacity=0.92)
-        offshore_t1 = _ch04_scaled_lbl("خارج العراق", max_width=2.64, color=C.CREAM, size=23, alignment="CENTER")
+        offshore_t1 = _ch04_scaled_lbl("خارج العراق", max_width=2.64, color=C.CREAM, size=23, alignment="CENTER", weight=BOLD)
         offshore_t2 = _ch04_scaled_lbl("بلا مكاتب محلية", max_width=2.64, color=C.CREAM, size=20, alignment="CENTER")
         offshore_in = VGroup(offshore_bar, offshore_t1, offshore_t2).arrange(DOWN, buff=0.14)
         offshore = VGroup(offshore_bg, offshore_in)
@@ -1054,6 +1060,7 @@ class S27SavingClaim(ShotScene):
             color=C.TEXT,
             size=38,
             alignment="RIGHT",
+            weight=BOLD,
         )
         title_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=3.6, stroke_opacity=0.92)
         title_block = rtl_stack(title_mob, title_bar, buff=0.14, aligned_edge=RIGHT)
@@ -1081,7 +1088,7 @@ class S27SavingClaim(ShotScene):
         save_bar = Line(ORIGIN, LEFT * 1.25, color=gold_c, stroke_width=3.4, stroke_opacity=0.92)
         save_in = VGroup(
             save_bar,
-            _ch04_scaled_lbl("توفير إداري", max_width=2.56, color=C.GOLD_LIGHT, size=25, alignment="CENTER"),
+            _ch04_scaled_lbl("توفير إداري", max_width=2.56, color=C.GOLD_LIGHT, size=25, alignment="CENTER", weight=BOLD),
             _ch04_scaled_lbl("خفض نفقات", max_width=2.56, color=C.CREAM, size=21, alignment="CENTER"),
         ).arrange(DOWN, buff=0.14)
         save_chip = VGroup(save_bg, save_in)
@@ -1100,7 +1107,7 @@ class S27SavingClaim(ShotScene):
         rev_bar = Line(ORIGIN, LEFT * 1.25, color=coral_c, stroke_width=3.4, stroke_opacity=0.92)
         rev_in = VGroup(
             rev_bar,
-            _ch04_scaled_lbl("إيراد جديد", max_width=2.56, color=C.CREAM, size=25, alignment="CENTER"),
+            _ch04_scaled_lbl("إيراد جديد", max_width=2.56, color=C.CREAM, size=25, alignment="CENTER", weight=BOLD),
             _ch04_scaled_lbl("دخل للخزينة", max_width=2.56, color=C.CREAM, size=21, alignment="CENTER"),
         ).arrange(DOWN, buff=0.14)
         rev_chip = VGroup(rev_bg, rev_in)
@@ -1192,6 +1199,7 @@ class S28SalesNotProfit(ShotScene):
             color=C.CREAM,
             size=32,
             alignment="RIGHT",
+            weight=BOLD,
         )
         r_b1 = _ch04_scaled_lbl(
             "تداول لا يساوي ربحاً",
@@ -1247,6 +1255,7 @@ class S28SalesNotProfit(ShotScene):
             color=C.CREAM,
             size=32,
             alignment="RIGHT",
+            weight=BOLD,
         )
         l_b1 = _ch04_scaled_lbl(
             f"هامش من {ar_numeric_expr('10%')} إلى {ar_numeric_expr('20%')}",
@@ -1432,14 +1441,12 @@ class S29bImpossible840(ShotScene):
         short_rail = _accent_rail(max(0.56, float(short_lbl.height) + 0.06), coral_c, width=0.09)
         short_callout = rtl_row(short_rail, short_lbl, buff=0.22, aligned_edge=UP)
 
-        sub_lbl = ar_title(
+        sub_lbl = _ch04_lbl(
             f"بفرض {ar_numeric_expr('100%')} ربحاً صافياً",
-            size=38,
-            color=C.CREAM,
             max_width=6.60,
+            color=C.CREAM,
+            size=38,
             alignment="RIGHT",
-            max_lines=1,
-            strict_single_line=True,
             weight="NORMAL",
         )
         left_col = rtl_stack(pbar, short_callout, sub_lbl, buff=0.44, aligned_edge=RIGHT)

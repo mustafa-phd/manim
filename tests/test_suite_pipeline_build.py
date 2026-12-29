@@ -526,12 +526,15 @@ def test_audio_mastering_silent_loudnorm_and_short_stem_padding(tmp_path: Path, 
 
 
 def test_build_video_cli_chapters_two_cover_and_makefile(tmp_path: Path):
-    # 1. Canonical 14 concise Arabic chapter titles match metadata_seo.md
+    # 1. Canonical 14 concise Arabic chapter titles match metadata_seo.md (plain MM:SS Title format)
     seo_text = (EPISODE_DIR / "metadata_seo.md").read_text(encoding="utf-8")
-    seo_titles = re.findall(r"^-\s+`\d{2}:\d{2}`\s+(.+)$", seo_text, flags=re.MULTILINE)
+    seo_titles = re.findall(r"^\d{2}:\d{2}\s+(.+)$", seo_text, flags=re.MULTILINE)
     assert len(seo_titles) == 14
     ep_titles = [ch.title_ar for ch in episode.load_episode_plugin("iraq-digital-govt", repo_root=REPO_ROOT).chapters]
     assert ep_titles == seo_titles
+    # Legacy backtick-bullet chapter syntax must be completely absent and rejected by parser
+    assert not re.search(r"^\s*-\s+`\d{1,2}:\d{2}", seo_text, flags=re.MULTILINE)
+    assert episode.parse_chapters_from_markdown("الفصول الزمنية (Chapters)\n- `00:00` المقدمة\n") == []
 
     # 2. Strict two-cover rule in discover_default_package_files (ignores youtube_upload.jpg / extras)
     ep_dir = tmp_path / "videos" / "demo-ep"
@@ -891,13 +894,9 @@ def test_tts_stems_voice_pcm_cli_and_mla_stereo_wav(tmp_path: Path, monkeypatch:
     assert mla_res["two_pass_loudnorm"] is True and any(str(stereo_wav) in c for c in mla_cmds)
 
 
+@pytest.mark.requires_ffmpeg
 def test_live_ffmpeg_silence_and_dubbing_stems_duration(tmp_path: Path):
     """When ffmpeg/ffprobe are installed, live finalize handles silence and stems preserve exact 4.0s duration."""
-    import shutil
-
-    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
-        pytest.skip("ffmpeg/ffprobe required")
-
     voice_wav, sfx_wav = tmp_path / "voice.wav", tmp_path / "whoosh.wav"
     _write_test_wav(voice_wav, channels=1, rate=24000, seconds=1.0, silent=True)
     audio_master.synthesize_sfx_wav("transition", sfx_wav, sample_rate=48000)
@@ -1625,7 +1624,7 @@ def test_drivers_word_cues_extraction_and_chapter_timestamp_sync(tmp_path: Path)
     )
     ch3_ts = canonical_chapters[2][0]
     (tmp_ep / "metadata_seo.md").write_text(
-        (tmp_ep / "metadata_seo.md").read_text(encoding="utf-8").replace(f"`{ch3_ts}`", "`03:20`", 1), encoding="utf-8"
+        (tmp_ep / "metadata_seo.md").read_text(encoding="utf-8").replace(f"\n{ch3_ts} ", "\n03:20 ", 1), encoding="utf-8"
     )
     man_copy = json.loads((tmp_ep / "localization_manifest.json").read_text(encoding="utf-8"))
     man_copy["chapters_en"][2]["timestamp"] = "03:20"
@@ -1637,7 +1636,12 @@ def test_drivers_word_cues_extraction_and_chapter_timestamp_sync(tmp_path: Path)
         chapters=canonical_chapters, sources_config_path=tmp_ep / "sources_config.json",
     )
     synced_meta = (tmp_ep / "metadata_seo.md").read_text(encoding="utf-8")
-    assert f"`{ch3_ts}`" in synced_meta and "`03:20`" not in synced_meta
+    assert f"\n{ch3_ts} " in synced_meta and "\n03:20 " not in synced_meta
+    assert f"- `{ch3_ts}`" not in synced_meta
+    # Verify render_metadata_sources_block emits clean unbackticked URLs with no Markdown bold or repo paths
+    live_cat = json.loads((REPO_ROOT / "plan" / "sources.json").read_text(encoding="utf-8"))
+    src_block = sources_tool.render_metadata_sources_block(live_cat)
+    assert "###" not in src_block and "**" not in src_block and "`https://" not in src_block and "plan/مصادر.md" not in src_block
     synced_man = json.loads((tmp_ep / "localization_manifest.json").read_text(encoding="utf-8"))
     assert synced_man["chapters"][2]["timestamp"] == ch3_ts and synced_man["chapters_en"][2]["timestamp"] == ch3_ts
     assert f"{ch3_ts} " in synced_man["chapters_en_text"] and "03:20 " not in synced_man["chapters_en_text"]
@@ -2060,12 +2064,12 @@ def test_gemini_tts_cli_parser_and_main_forwarding_parity(tmp_path: Path, monkey
     assert (captured_synth["max_chunk_chars"], captured_synth["timeout"], captured_synth["max_retries"], captured_synth["checkpoint_dir"]) == (1200, 45.5, 5, ckpt_dir)
 
 
-def test_wave34e_alignment_manifest_words_chapter_build_dir_and_sfx_roundtrip(tmp_path: Path):
+@pytest.mark.requires_numpy
+def test_alignment_manifest_words_chapter_build_dir_and_sfx_roundtrip(tmp_path: Path):
     """Manifest embeds per-chapter words; ChapterDriver.build_dir points to build/; SFX timeline round-trips."""
     import json
     import sys
 
-    pytest.importorskip("numpy")
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     if str(ep_dir) not in sys.path:
         sys.path.insert(0, str(ep_dir))
@@ -2260,7 +2264,7 @@ def test_caption_hygiene_and_ttml10_safe_margin_guards():
     assert qc_local.validate_ttml_xml(bad_margin, require_rtl_marks=True)["ok"] is False
 
 
-def test_wave36_png_cicp_helpers_and_build_video_clip_save(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image):
+def test_png_cicp_helpers_and_build_video_clip_save(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image):
     """Verify W3C PNG cICP stdlib helpers, brand_assets deduplication, build_video clip saves, and QC enforcement."""
     import struct
     import zlib
@@ -2589,6 +2593,56 @@ def test_ttml10_integer_alpha_canonical_validator_and_release_packaging_parity(t
     assert not (tmp_path / "out.ar.ttml").exists()
     cli_ns = lp.build_cli().parse_args([])
     assert cli_ns.ar_ttml is None and cli_ns.en_ttml is None
+
+
+def test_wave37d_merge_chapter_sfx_timelines_all_14_chapters_clamps_safely(tmp_path: Path):
+    """Wave 37D: merge_chapter_sfx_timelines handles mixed local/global and boundary-overrunning SFX across all 14 chapters."""
+    from pipeline import audio_master
+
+    sfx_dir = tmp_path / "sfx"
+    sfx_dir.mkdir(parents=True, exist_ok=True)
+    chapter_specs = []
+    xfade_dur = 0.45
+
+    for idx in range(14):
+        ch = f"CH{idx + 1:02d}"
+        t0 = max(0.0, idx * (30.0 - xfade_dur))
+        # Include normal global event, local event, pre-chapter negative overrun, and post-chapter overrun
+        pre_t = max(0.0, round(t0 - 1.25, 4))
+        events = [
+            {"t": round(t0 + 2.5, 4), "local_t": 2.5, "global_t": round(t0 + 2.5, 4), "is_global": True, "preset": "whoosh"},
+            {"t": 12.0, "local_t": 12.0, "global_t": round(t0 + 12.0, 4), "is_global": False, "preset": "tick"},
+            {"t": pre_t, "local_t": round(pre_t - t0, 4), "global_t": pre_t, "is_global": True, "preset": "whoosh"},
+            {"t": round(t0 + 34.5, 4), "local_t": 34.5, "global_t": round(t0 + 34.5, 4), "is_global": True, "preset": "whoosh"},
+        ]
+        tl_path = sfx_dir / f"sfx-{ch.lower()}.timeline.json"
+        payload = {
+            "chapter": ch,
+            "t0": t0,
+            "global_timestamps": t0 > 0,
+            "sounds": events,
+        }
+        tl_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        chapter_specs.append({"chapter_id": ch, "duration": 30.0, "timeline_path": tl_path})
+
+    merged_out = tmp_path / "merged.sfx.json"
+    res, out_file = audio_master.merge_chapter_sfx_timelines(
+        chapters=chapter_specs,
+        xfade_dur=xfade_dur,
+        sfx_dir=sfx_dir,
+        out_path=merged_out,
+        ensure_assets=False,
+    )
+    assert out_file == merged_out and merged_out.is_file()
+    sounds = res.get("sounds", res.get("events", []))
+    assert len(sounds) == 14 * 4
+    assert len(res["clamped_warnings"]) == 27, "Expected 13 pre-chapter + 14 post-chapter clamped_warnings"
+    total_dur = 14 * 30.0 - 13 * xfade_dur
+    for ev in sounds:
+        assert 0.0 <= float(ev["t"]) <= total_dur + 1e-6
+    for w in res["clamped_warnings"]:
+        assert {"chapter", "raw_t", "clamped_master_t", "clamped_local_t", "reason"}.issubset(w.keys())
+
 
 
 

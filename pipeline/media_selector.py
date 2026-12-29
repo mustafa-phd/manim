@@ -1221,7 +1221,7 @@ def decode_validated_image_bytes(payload: bytes, *, source: str = "remote image"
     - Strict ``MAX_IMAGE_BYTES`` byte cap
     - Explicit SVG/XML rejection
     - Magic-byte signature check matching ``ALLOWED_PIL_FORMATS`` only
-    - 64 MP decompression-bomb pixel cap (``MAX_IMAGE_PIXELS``) before ``opened.load()``
+    - 120 MP decompression-bomb pixel cap (``MAX_IMAGE_PIXELS``) before ``opened.load()``
     """
     if not isinstance(payload, (bytes, bytearray, memoryview)) or not payload:
         raise ValueError(f"Empty or invalid image payload: {source}")

@@ -384,6 +384,7 @@ class S111ThreeTests(ShotScene):
                 ("float", c3_core.ic, {"amp": 0.035, "freq": 1.5, "phase": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -478,6 +479,7 @@ class S112FeasibilityStudy(ShotScene):
                 ("float", l_doc, {"amp": 0.035, "freq": 1.5, "phase": 1.4}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -554,7 +556,7 @@ class S113DraftDeadline(ShotScene):
             strict_single_line=True,
         )
         left_q = rtl_stack(q_title, _accent_rule(1.5, CORAL), q_sub, q_caveat, buff=0.18, aligned_edge=RIGHT)
-        top_row = rtl_row(right_hero, divider, left_q, buff=0.28, aligned_edge=UP)
+        top_row = rtl_row(right_hero, divider, left_q, buff=0.28)
 
         published_bar = progress_bar_rtl(
             "المنشور من المسودة",
@@ -579,6 +581,7 @@ class S113DraftDeadline(ShotScene):
             [(right_hero, "pop"), (divider, "fade"), (left_q, "rise"), (published_bar, "rise")],
             fg_motion=[("float", right_hero, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -666,6 +669,7 @@ class S114HundredDayPlan(ShotScene):
                 ("pulse", n3, {"base_opacity": 0.72, "amp": 0.22, "freq": 2.0, "phase": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -771,6 +775,7 @@ class S115DraftMustSettle(ShotScene):
                 ("pulse", law_folio.header_bar, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -836,7 +841,7 @@ class S116DataAndResearchers(ShotScene):
         i3 = _editorial_line("ضمان حقوق الباحثين", GOLD, max_width=6.20, size=SIZE.body, color=CREAM)
         items = rtl_stack(sec_hdr, i1, i2, i3, buff=0.34, aligned_edge=RIGHT)
 
-        body = rtl_row(right_col, divider, items, buff=0.46, aligned_edge=UP)
+        body = rtl_row(right_col, divider, items, buff=0.46)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,
@@ -848,6 +853,7 @@ class S116DataAndResearchers(ShotScene):
                 ("pulse", vault_rig.ring_outer, {"base_opacity": 0.48, "amp": 0.30, "freq": 2.2}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -942,6 +948,7 @@ class S117PrepareNotPublish(ShotScene):
                 ("pulse", l_cabinet.lock, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1012,6 +1019,7 @@ class S117bHundredDayRequirements(ShotScene):
                 ("pulse", m3.cap, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.0, "phase": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1128,6 +1136,7 @@ class S118TransparentAccount(ShotScene):
             [(ledger, "grow"), (ledger_sep, "fade"), (q1, "rise"), (q2, "rise"), (q3, "pop")],
             fg_motion=[("float", ledger, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1165,20 +1174,22 @@ class S119RealTransaction(ShotScene):
         ur_logo_phone = load_product_logo("ur_portal.png", height=0.42)
         ur_logo_phone.lint_ignore = True
         phone = smartphone_mockup(
-            width=2.08,
-            height=4.16,
+            width=2.24,
+            height=4.56,
             accent=C.TEAL_LIGHT,
             status_color=TEAL,
-            icon_name="fingerprint",
+            icon_name="file-earmark-check-fill",
             extra_content=ur_logo_phone,
             show_qr=True,
             show_chip=True,
             show_bars=True,
+            show_scan_arc=False,
+            show_status_chrome=True,
             bar_values=((0.86, C.TEAL_LIGHT), (0.62, GOLD), (0.45, C.SKY_LIGHT)),
         )
-        phone_plinth = plinth_3d(2.02, TEAL)
+        phone_plinth = plinth_3d(2.16, TEAL)
         left_col = Group(phone, phone_plinth).arrange(DOWN, buff=0.12)
-        divider = _v_divider(height=4.0, color=TEAL, opacity=0.48)
+        divider = _v_divider(height=4.3, color=TEAL, opacity=0.48)
 
         def _step_row(num_str: str, text: str, col: str) -> Group:
             n = bignum(num_str, size=48, color=col, bg=C.BG)
@@ -1200,18 +1211,19 @@ class S119RealTransaction(ShotScene):
         r3 = _step_row("3", "ننجزها بلا ورق", "#B8E6FF")
         steps = rtl_stack(r1, r2, r3, buff=0.50, aligned_edge=RIGHT)
 
-        body = rtl_row(steps, divider, left_col, buff=0.54, aligned_edge=UP)
-        g.place_in_body(body, header_mob=hdr, gap=0.36)
+        body = rtl_row(steps, divider, left_col, buff=0.54)
+        g.place_in_body(body, header_mob=hdr, gap=0.30)
         cine(
             self,
             p,
             hdr,
             [(r1, "rise"), (r2, "rise"), (r3, "pop"), (divider, "fade"), (left_col, "grow")],
             fg_motion=[
-                ("orbit", phone.scan_arc, {"rate": 0.65}),
+                ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
                 ("pulse", phone_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1219,7 +1231,7 @@ class S119RealTransaction(ShotScene):
             lambda: [
                 (
                     [
-                        Rotate(phone.scan_arc, angle=math.pi),
+                        Indicate(phone.bio_ring, scale_factor=1.12, color=GOLD),
                         LaggedStart(
                             Indicate(r1, scale_factor=1.04, color=TEAL),
                             Indicate(r2, scale_factor=1.04, color=GOLD),
@@ -1330,7 +1342,7 @@ class S120CommentsQuestion(ShotScene):
         cta2 = _editorial_line("نختبرها بالموبايل", TEAL, max_width=4.95, size=SIZE.body, color=CREAM)
         left_col = rtl_stack(primary_q, cta1, cta2, buff=0.30, aligned_edge=RIGHT)
 
-        body = rtl_row(thread_mockup, divider, left_col, buff=0.44, aligned_edge=UP)
+        body = rtl_row(thread_mockup, divider, left_col, buff=0.44)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -1342,6 +1354,7 @@ class S120CommentsQuestion(ShotScene):
                 ("pulse", cm1.highlight, {"base_opacity": 0.45, "amp": 0.35, "freq": 2.4}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1423,6 +1436,7 @@ class S121DocumentedFollowUp(ShotScene):
                 ("float", m3.doc, {"amp": 0.035, "freq": 1.5, "phase": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1483,6 +1497,7 @@ class S121aBudgetVotePostponed(ShotScene):
                 ("float", cal_29, {"amp": 0.025, "freq": 1.4, "phase": 1.4}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1550,6 +1565,7 @@ class S121bWhoPaysWhoBenefits(ShotScene):
                 ("orbit", scale_mob.beam, {"oscillate_amp": 0.08, "freq": 1.6, "about_point": scale_mob.pivot.get_center()}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1631,6 +1647,7 @@ class S122Verdict(ShotScene):
                 ("pulse", c3.plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0, "phase": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -1712,6 +1729,7 @@ class S123Year2015(ShotScene):
             hdr,
             [(c1, "pop"), (d1, "fade"), (c2, "pop"), (d2, "fade"), (c3, "pop"), (gap_grp, "rise")],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,

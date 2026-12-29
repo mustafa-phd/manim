@@ -133,18 +133,20 @@ def test_3d_prism_zero_stroke_and_level_base_plinths():
     _assert_level(tl_h.rail, "timeline_nodes_rtl.rail")
 
 
-def test_all_140_canonical_hd_clips_present_and_1280x720(pil_image):
+def test_all_140_canonical_hd_clips_present_and_1280x720():
+    from pipeline.common import read_png_dimensions
+
     assert CLIPS_DIR.is_dir()
     assert not (EPISODE_DIR / "Clips").exists()
     pngs = sorted(CLIPS_DIR.glob("*.png"))
     assert len(pngs) == 140, f"Expected 140 HD clips PNGs, found {len(pngs)}"
 
     for p in (pngs[0], pngs[len(pngs) // 2], pngs[-1]):
-        with pil_image.open(p) as im:
-            assert im.size == (1280, 720), f"{p.name} is {im.size}, expected 1280x720"
+        dims = read_png_dimensions(p)
+        assert dims == (1280, 720), f"{p.name} is {dims}, expected 1280x720"
 
 
-def test_evergreen_script_round36_clean():
+def test_evergreen_script_clean():
     script = (EPISODE_DIR / "script-round36.txt").read_text(encoding="utf-8")
     assert FORBIDDEN_GOOGLE_AR not in script
     assert _BANNED_DISCLAIMER not in script
@@ -665,9 +667,10 @@ def test_single_line_overflow_inline_metrics_and_panel_parity():
     assert abs(row[0].height - row[1].height) < 1e-3
 
 
-def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(pil_image):
+def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass():
     """Verify the 5 rebuilt shots pass HD clip audit, static AST audit, and RTL/clearance structural invariants."""
     from pipeline import qc_local
+    from pipeline.common import read_png_dimensions
 
     rebuilt_clips = (
         "ch04_S26MarketReality.png",
@@ -679,8 +682,8 @@ def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(pil_image):
     for fname in rebuilt_clips:
         p = CLIPS_DIR / fname
         assert p.is_file(), f"Missing rebuilt HD clip: {fname}"
-        with pil_image.open(p) as im:
-            assert im.size == (1280, 720), f"{fname} expected 1280x720, got {im.size}"
+        dims = read_png_dimensions(p)
+        assert dims == (1280, 720), f"{fname} expected 1280x720, got {dims}"
 
     clips_res = qc_local.audit_clips_directory(repo_root=REPO_ROOT)
     assert clips_res["ok"] is True and clips_res["checked_count"] == 140
@@ -981,9 +984,10 @@ def test_ch12_ch13_ch14_motion_and_3d_primitives():
         assert three_d_hits > 0, f"{fname} must instantiate non-zero true 3D primitives ({sorted(three_d_tokens)})"
 
 
-def test_cbi_official_rate_1510_and_boxless_s21b_rebuild(pil_image):
+def test_cbi_official_rate_1510_and_boxless_s21b_rebuild():
     """Verify CBI 1,510 official selling rate (Oct 7, 2026), 2025-only 1,310 preservation, and boxless S21b rebuild."""
     import episode_facts as ef
+    from pipeline.common import read_png_dimensions
 
     assert ef.CBI_OFFICIAL_RATE_IQD == 1510
     assert ef.CBI_OFFICIAL_RATE_AR == "1,510"
@@ -1009,8 +1013,7 @@ def test_cbi_official_rate_1510_and_boxless_s21b_rebuild(pil_image):
 
     clip_path = CLIPS_DIR / "ch04_S21bDinarConversion.png"
     assert clip_path.is_file()
-    with pil_image.open(clip_path) as im:
-        assert im.size == (1280, 720)
+    assert read_png_dimensions(clip_path) == (1280, 720)
 
 
 def test_ch01_ch07_bignum_floor_and_title_width_ast():
@@ -1135,7 +1138,7 @@ def test_rebuilt_hd_clips_structural_and_logo_clearance(pil_image):
             assert qc["logo_clearance_ratio"] <= VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO
 
 
-def test_wave34e_per_shot_continuous_motion_and_rtl_headers_ast():
+def test_per_shot_continuous_motion_and_rtl_headers_ast():
     """Enforce zero head=None bypasses across all 58 Ch02-04/Ch08-10 shots and explicit continuous motion across shots."""
     import ast
     import re
@@ -1215,12 +1218,12 @@ def test_wave34e_per_shot_continuous_motion_and_rtl_headers_ast():
     assert not missing_motion, f"Shots missing explicit continuous hold motion: {missing_motion}"
 
 
-def test_wave34e_real_timeline_pacing_zero_deserts():
+@pytest.mark.requires_numpy
+def test_real_timeline_pacing_zero_deserts():
     """Real-timeline alignment against script_segments.json has 100% match, 0 inversions, and 0 gaps/tails > 8.0s."""
     import json
     import sys
 
-    pytest.importorskip("numpy")
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     if str(ep_dir) not in sys.path:
         sys.path.insert(0, str(ep_dir))
@@ -1295,7 +1298,7 @@ def test_wave34e_real_timeline_pacing_zero_deserts():
     assert not tails_gt_8, f"Aligned chapter-tail gaps > 8.0s: {tails_gt_8}"
 
 
-def test_wave34f3_all_14_chapters_ast_facts_hygiene_and_pct_value():
+def test_all_14_chapters_ast_facts_hygiene_and_pct_value():
     """All 14 live chapters pass extended Wave 34F-3 AST, episode_facts, editorial/BiDi, and pct_value contracts."""
     from pipeline import qc_local
 
@@ -1396,6 +1399,114 @@ def test_ch01_s07_no_onscreen_within_naming_phrase_and_narration_intact():
     drivers_src = DRIVERS_FILE.read_text(encoding="utf-8")
     assert "('s07.keep', 'الاقتصاد الرقمي والحوكمة'" in drivers_src
     assert "('s07.drop1', 'والعلوم'" in drivers_src
+
+
+def test_wave37d_all_140_shots_use_write_rtl_and_no_redundant_hold():
+    """Wave 37D: enforce 140/140 shots route headlines via WriteRTL/reveal_text and Ch11-Ch14 live-beat shots pass hold=0.0."""
+    # 1. All 8 opening shots in shots01_opening.py must call reveal_text with cue_word_timestamps
+    ch01_path = CHAPTERS_DIR / "shots01_opening.py"
+    ch01_tree = ast.parse(ch01_path.read_text(encoding="utf-8"), filename=str(ch01_path))
+    opening_classes = [n for n in ch01_tree.body if isinstance(n, ast.ClassDef) and n.name.startswith("S0")]
+    assert len(opening_classes) == 8, f"Expected 8 opening shot classes, got {len(opening_classes)}"
+    for cls in opening_classes:
+        call_names = {
+            (n.func.id if isinstance(n.func, ast.Name) else n.func.attr)
+            for n in ast.walk(cls)
+            if isinstance(n, ast.Call) and isinstance(n.func, (ast.Name, ast.Attribute))
+        }
+        assert "reveal_text" in call_names, f"{cls.name} in shots01_opening.py must call reveal_text"
+        assert "cue_word_timestamps" in call_names, f"{cls.name} in shots01_opening.py must pass cue_word_timestamps"
+
+    # 2. All 140 shots across shots01..shots14 accounted for, and every Ch11-Ch14 shot that calls
+    #    _play_live_beats immediately after cine(...) must pass hold=0.0.
+    total_shots = 0
+    ch11_14_live_beat_shots = 0
+    for shot_path in SHOT_FILES:
+        src = shot_path.read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=str(shot_path))
+        shot_classes = [
+            n for n in tree.body
+            if isinstance(n, ast.ClassDef) and re.match(r"^S\d+", n.name)
+        ]
+        total_shots += len(shot_classes)
+        if shot_path.name in {"shots11_data.py", "shots12_supporters.py", "shots13_gtmi.py", "shots14_tests.py"}:
+            for cls in shot_classes:
+                cls_src = ast.get_source_segment(src, cls) or ""
+                if "_play_live_beats(" not in cls_src:
+                    continue
+                cine_calls = [
+                    n for n in ast.walk(cls)
+                    if isinstance(n, ast.Call)
+                    and ((isinstance(n.func, ast.Name) and n.func.id == "cine")
+                         or (isinstance(n.func, ast.Attribute) and n.func.attr == "cine"))
+                ]
+                assert cine_calls, f"{shot_path.name}:{cls.name} calls _play_live_beats without cine()"
+                for call in cine_calls:
+                    hold_kw = next((kw for kw in call.keywords if kw.arg == "hold"), None)
+                    assert (
+                        hold_kw is not None
+                        and isinstance(hold_kw.value, ast.Constant)
+                        and float(hold_kw.value.value) == 0.0
+                    ), f"{shot_path.name}:{cls.name}:L{call.lineno} must pass hold=0.0 before _play_live_beats()"
+                ch11_14_live_beat_shots += 1
+    assert total_shots == 140, f"Expected 140 total shot classes, found {total_shots}"
+    assert ch11_14_live_beat_shots == 43, f"Expected 43 Ch11-Ch14 live-beat shots, found {ch11_14_live_beat_shots}"
+
+
+def test_wave37d_drivers_beat_clusters_monotonic_and_tail_holds_bounded():
+    """Wave 37D: verify drivers.py beat clusters are monotonic/non-overrunning and all 14 chapter tail holds <= 8.0s."""
+    from pipeline import qc_local
+
+    # 1. Pure-AST check of CH01_WORD_CUES..CH14_WORD_CUES beat clusters in drivers.py
+    tree = ast.parse(DRIVERS_FILE.read_text(encoding="utf-8"), filename=str(DRIVERS_FILE))
+    word_cues: dict[str, list] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if (
+                    isinstance(target, ast.Name)
+                    and target.id.endswith("_WORD_CUES")
+                    and isinstance(node.value, (ast.List, ast.Tuple))
+                ):
+                    ch_name = target.id.removesuffix("_WORD_CUES")
+                    word_cues[ch_name] = ast.literal_eval(node.value)
+    assert len(word_cues) == 14, f"Expected 14 chapter *_WORD_CUES lists, got {len(word_cues)}"
+
+    beat_re = re.compile(r"^(.+?[.:]beat)(\d+)$")
+    beat_violations: list[str] = []
+    for ch, cues in word_cues.items():
+        by_prefix: dict[str, list[tuple[int, float, str]]] = {}
+        for idx, entry in enumerate(cues):
+            key, _phrase, ts = entry[0], entry[1], float(entry[2])
+            m = beat_re.match(key)
+            if m:
+                by_prefix.setdefault(m.group(1), []).append((int(m.group(2)), ts, key))
+                # Ensure beat does not overrun the next non-beat cue in the same chapter
+                if idx + 1 < len(cues):
+                    next_key, _, next_ts = cues[idx + 1][0], cues[idx + 1][1], float(cues[idx + 1][2])
+                    if not beat_re.match(next_key) and ts >= next_ts:
+                        beat_violations.append(f"{ch}:{key}({ts}) >= {next_key}({next_ts})")
+        for prefix, items in by_prefix.items():
+            for i in range(1, len(items)):
+                prev_n, prev_t, prev_k = items[i - 1]
+                cur_n, cur_t, cur_k = items[i]
+                if cur_n <= prev_n:
+                    beat_violations.append(f"{ch}:{prefix} index out of order: {prev_k} -> {cur_k}")
+                if cur_t - prev_t < 0.40 - 1e-6:
+                    beat_violations.append(f"{ch}:{prefix} spacing < 0.40s: {prev_k}({prev_t}) -> {cur_k}({cur_t})")
+    assert not beat_violations, f"Beat cluster violations: {beat_violations}"
+
+    # 2. Full qc_local pacing + driver word-cue alignment checks
+    pacing = qc_local.check_retention_pacing()
+    assert pacing["ok"] is True, f"check_retention_pacing failed: {pacing.get('violations')}"
+    tail_holds = pacing.get("chapter_tail_holds") or {}
+    assert len(tail_holds) == 14
+    for ch, hold_s in tail_holds.items():
+        assert hold_s <= 8.0, f"{ch} tail hold {hold_s:.3f}s exceeds 8.0s"
+
+    audit = qc_local._audit_driver_word_cues(EPISODE_DIR, "iraq-digital-govt")
+    assert audit["ok"] is True and not audit.get("violations"), f"_audit_driver_word_cues failed: {audit}"
+
 
 
 

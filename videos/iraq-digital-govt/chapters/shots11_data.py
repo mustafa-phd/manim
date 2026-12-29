@@ -21,6 +21,7 @@ from episode_facts import (
 from manim import (
     DOWN,
     LEFT,
+    ORIGIN,
     RIGHT,
     UP,
     Arrow,
@@ -57,6 +58,7 @@ from components import ShotScene
 from components.badges import bignum, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.layout import (
+    centered_stack as _centered_stack,
     counter_num as _counter_num,
     direct_icon as _direct_icon,
     editorial_line as _editorial_line,
@@ -298,6 +300,7 @@ class S87SensitiveTransfer(ShotScene):
                 ("pulse", pipes_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -381,6 +384,7 @@ class S88FearNotTransfer(ShotScene):
             [(law_gauge, "pop"), (divider, "fade"), (pt1, "rise"), (pt2, "rise")],
             fg_motion=[("float", law_gauge, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -469,7 +473,7 @@ class S89WhoSeesData(ShotScene):
             item_buff=0.52,
         )
         divider = _v_divider(height=max(eye_diagram.height, q_list.height), color=GOLD, opacity=0.50)
-        body = rtl_row(eye_diagram, divider, q_list, buff=0.44, aligned_edge=UP)
+        body = rtl_row(eye_diagram, divider, q_list, buff=0.44)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -478,6 +482,7 @@ class S89WhoSeesData(ShotScene):
             [(eye_diagram, "grow"), (divider, "fade")] + [(r, "rise") for r in q_list.rows],
             fg_motion=[("float", eye_diagram, {"amp": 0.03, "freq": 1.45})],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -525,8 +530,8 @@ class S90OneRoofOneApp(ShotScene):
 
         # LEFT: Unified tall (~9:19.5) Iraq Pass smartphone UI mockup
         phone = _build_iraq_pass_phone(
-            width=2.12,
-            height=4.20,
+            width=2.30,
+            height=4.76,
             accent=TEAL,
             status_color=TEAL,
             title_text=None,
@@ -584,6 +589,7 @@ class S90OneRoofOneApp(ShotScene):
                 ("pulse", feed_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -625,18 +631,31 @@ class S91AppWithoutLaw(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("تطبيق موعود… قانون غائب", accent=CORAL, title_size=60)
 
-        # RIGHT: Unified tall (~9:19.5) Iraq Pass smartphone mockup + single-line label
+        # RIGHT: Unified tall (~9:19.5) promised-app smartphone mockup with Arabic ؟ emblem (not a password/biometric app)
         phone = _build_iraq_pass_phone(
-            width=1.92,
-            height=3.72,
+            width=2.16,
+            height=4.44,
             accent=C.TEAL_LIGHT,
             status_color=TEAL,
             title_text=None,
             sub_text=None,
+            emblem_text="؟",
+            show_scan_arc=False,
             show_qr=False,
             show_chip=False,
             show_bars=False,
             show_app_grid=True,
+            app_icons=(
+                ("grid-fill", C.TEAL),
+                ("passport-fill", C.SKY_LIGHT),
+                ("wallet2", C.GOLD),
+                ("heart-pulse-fill", C.CORAL),
+                ("person-vcard-fill", C.TEAL_LIGHT),
+                ("file-earmark-text-fill", C.GOLD_LIGHT),
+                ("building-fill", C.SKY_LIGHT),
+                ("qr-code-scan", C.TEAL),
+                ("gear-fill", C.CREAM),
+            ),
             show_dock=True,
             show_status_chrome=True,
         )
@@ -647,10 +666,10 @@ class S91AppWithoutLaw(ShotScene):
             color=C.TEAL_LIGHT,
             bg=C.BG,
             max_lines=1,
-            aligned_edge=RIGHT,
+            aligned_edge=ORIGIN,
             strict_single_line=True,
         )
-        right_col = rtl_stack(phone, r_ttl, buff=0.22, aligned_edge=RIGHT)
+        right_col = _centered_stack(phone, r_ttl, buff=0.22)
 
         # LEFT: Concrete empty/unwritten legal statute book + missing shield + crisp single-line facts
         book = _build_empty_statute_book(width=3.75, height=2.25, accent=CORAL)
@@ -668,9 +687,9 @@ class S91AppWithoutLaw(ShotScene):
         l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=5.65, size=SIZE.body)
         left_col = rtl_stack(book, l_ttl, l1, l2, buff=0.20, aligned_edge=RIGHT)
 
-        # CENTER: Clean contrast divider flush with top of both columns
+        # CENTER: Clean contrast divider vertically centered with both columns
         vs_div = _v_divider(height=max(right_col.height, left_col.height), color=CORAL, opacity=0.55)
-        body = rtl_row(right_col, vs_div, left_col, buff=0.58, aligned_edge=UP)
+        body = rtl_row(right_col, vs_div, left_col, buff=0.58, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,
@@ -678,10 +697,11 @@ class S91AppWithoutLaw(ShotScene):
             hdr,
             [(right_col, "grow"), (vs_div, "fade"), (left_col, "rise")],
             fg_motion=[
-                ("orbit", phone.scan_arc, {"rate": 0.65}),
+                ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
                 ("float", book.missing_shield, {"amp": 0.035, "freq": 1.6}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -689,7 +709,7 @@ class S91AppWithoutLaw(ShotScene):
             lambda: [
                 (
                     [
-                        Rotate(phone.scan_arc, angle=math.pi),
+                        Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD),
                         Wiggle(book.missing_shield, scale_value=1.14, rotation_angle=0.08, n_wiggles=3),
                     ],
                     1.15,
@@ -750,7 +770,7 @@ class S92NoDate(ShotScene):
         law_bar_grp = Group(law_bar, stall_dot)
         left_col = rtl_stack(readout_top, readout_sub, law_bar_grp, buff=0.28, aligned_edge=RIGHT)
         divider = _v_divider(height=max(deadline_gauge.height, left_col.height), color=CORAL, opacity=0.45)
-        body = rtl_row(deadline_gauge, divider, left_col, buff=0.40, aligned_edge=UP)
+        body = rtl_row(deadline_gauge, divider, left_col, buff=0.40)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,
@@ -759,6 +779,7 @@ class S92NoDate(ShotScene):
             [(deadline_gauge, "grow"), (divider, "fade"), (readout_top, "pop"), (readout_sub, "rise"), (law_bar_grp, "rise")],
             fg_motion=[("float", deadline_gauge, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
@@ -840,7 +861,7 @@ class S92bDataGovernance(ShotScene):
         left_block = rtl_row(divider, left_col, buff=0.34, aligned_edge=UP)
 
         g.speaker_split(chair, left_block, buff=0.34, header_mob=hdr, gap=0.14)
-        left_block.align_to(chair_portrait, UP)
+        left_block.match_y(chair_portrait)
         cine(
             self,
             p,
@@ -851,6 +872,7 @@ class S92bDataGovernance(ShotScene):
                 ("pulse", n3[0], {"base_opacity": 0.78, "amp": 0.20, "freq": 2.2}),
             ],
             **_hdr_kw(g, hdr),
+            hold=0.0,
         )
         _play_live_beats(
             self,
