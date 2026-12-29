@@ -46,7 +46,7 @@
 
   <!-- 3. ICONIC 5-POINTED STAR (100% Solid Pure 2D Flat Vivid Blue, Zero Inner Jewel) -->
   <g id="emblemCore" mask="url(#orbitKnockoutMask)">
-    <polygon id="fivePointStarOuter" points="540.00,266.00 609.36,466.54 821.51,470.53 652.22,598.46 713.98,801.47 540.00,680.00 366.02,801.47 427.78,598.46 258.49,470.53 470.64,466.54" fill="#4DA6FF" />
+    <polygon id="fivePointStarOuter" points="540.00,266.00 609.36,466.54 821.51,470.53 652.22,598.46 713.98,801.47 540.00,680.00 366.02,801.47 427.78,598.46 258.49,470.53 470.64,466.54" fill="#0000FF" />
   </g>
 
   <!-- 4. CANONICAL LAVENDER-VIOLET 2D ORBIT RING: FRONT ARC (True alpha gap around companion node) -->

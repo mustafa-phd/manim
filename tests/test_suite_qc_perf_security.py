@@ -199,6 +199,8 @@ def test_audit_clips_directory_rejects_flat_fallback_background(tmp_path: Path, 
         ))
     buf = bytes(row_bytes) * 720
     pil_img.frombytes("RGB", (1280, 720), buf).save(clip_path)
+    from pipeline.common import inject_png_cicp
+    inject_png_cicp(clip_path)
     ok_res = qc_local.audit_clips_directory(episode_dir=ep_dir, repo_root=tmp_path)
     assert ok_res["ok"] is True
     assert ok_res["flat_background_files"] == []
@@ -317,14 +319,14 @@ def test_headless_visual_qc_catches_edge_clipping_and_caption_intrusion(tmp_path
     clean_res = qc_local.audit_rendered_pngs([clean])["results"][0]["visual_qc"]
     assert clean_res["ok"] is True, clean_res["violations"]
 
-    # 2. Bright white frame fails 10% SMPTE margins, bottom-2% clipping, and bottom-15% caption band
+    # 2. Bright white frame fails 10% SMPTE margins, bottom-2% clipping, and bottom-10% caption band
     bright = tmp_path / "bright.png"
     pil_img.new("RGB", (1280, 720), (255, 255, 255)).save(bright)
     res = qc_local.audit_rendered_pngs([bright])["results"][0]["visual_qc"]
     assert res["ok"] is False
     assert any("10% SMPTE" in v for v in res["violations"])
     assert any("bottom-2%" in v for v in res["violations"])
-    assert any("bottom-15%" in v for v in res["violations"])
+    assert any("bottom-10%" in v for v in res["violations"])
 
     # 3. 10% SMPTE breach on each side (left, right, top, bottom) is caught
     side_rects = {
@@ -2296,16 +2298,19 @@ def test_channel_branding_full_qc_gate_and_wiring():
     assert "radialGradient" not in nobg_raw and "linearGradient" not in nobg_raw and "ziggurat" not in nobg_raw.lower()
     assert "<mask" in nobg_raw and 'id="orbitBack"' in nobg_raw and 'id="emblemCore"' in nobg_raw and 'id="satelliteNode"' in nobg_raw
 
-    # 4. Honest SVG-backed WCAG 2.2 + APCA contrast (backdrop on Light #FFFFFF + vivid-blue star / violet ring / gold satellite fills on BG & Dark UIs)
+    # 4. Honest SVG-backed WCAG 2.2 + APCA contrast (backdrop on Light #FFFFFF + user-mandated pure-blue #0000FF star exempt + violet ring / gold satellite fills on BG & Dark UIs)
+    assert brand_assets.BRAND_COLOR_STAR_BLUE == "#0000FF"
     assert report["contrast"]["ok"] is True, report["contrast"]["violations"]
     pair_map = {p["pair"]: p for p in report["contrast"]["pairs"]}
     assert pair_map["avatar_backdrop_on_light_ui"]["ok"] is True
-    for expected_fill in ("4da6ff", "c6b4fc", "ffd166", "fff7e6"):
+    for expected_fill in ("0000ff", "c6b4fc", "ffd166", "fff7e6"):
         assert pair_map[f"avatar_fill_{expected_fill}_on_bg"]["ok"] is True
         assert pair_map[f"avatar_fill_{expected_fill}_on_youtube_dark"]["ok"] is True
         assert pair_map[f"avatar_fill_{expected_fill}_on_facebook_dark"]["ok"] is True
+    assert pair_map["avatar_fill_0000ff_on_bg"].get("exempt") is True
     for svg_name in brand_assets.BRAND_SVG_FILES:
         svg_raw = (REPO_ROOT / "assets" / "brand" / svg_name).read_text(encoding="utf-8").lower()
+        assert "#4da6ff" not in svg_raw, f"{svg_name} regressed to sky-blue #4DA6FF"
         for offbrand in brand_assets.BRAND_FORBIDDEN_OFF_PALETTE_HEX:
             assert offbrand.lower() not in svg_raw, f"{svg_name} contains off-palette hex {offbrand}"
 
@@ -2451,7 +2456,8 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
         '<rect width="1080" height="1080" fill="url(#goldEmblemGlow)" />'
         '<circle id="avatarPerimeterRing" cx="540" cy="540" r="522" fill="none" stroke="#4ADE80" stroke-width="32" /></g>'
         '<g id="orbitBack"><path d="M 100 540 L 980 540" stroke="#4DA6FF" stroke-width="32" /></g>'
-        '<g id="emblemCore"><rect x="400" y="400" width="200" height="200" fill="#2A1254" /></g>'
+        '<g id="emblemCore"><rect x="400" y="400" width="200" height="200" fill="#2A1254" />'
+        '<polygon id="fivePointStarOuter" points="0,0 1,1 2,2 3,3 4,4 5,5 6,6 7,7 8,8 9,9" fill="#4DA6FF" /></g>'
         '<g id="polarBeaconStar"><polygon id="fivePointStarInner" points="0,0 1,1 2,2" fill="#FFF7E6" /></g>'
         "</svg>",
         encoding="utf-8",
@@ -2462,6 +2468,7 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
     assert any("radialGradient" in v for v in av_hyg["violations"])
     assert any("goldEmblemGlow" in v for v in av_hyg["violations"])
     assert any("#4ADE80" in v for v in av_hyg["violations"])
+    assert any("#4DA6FF" in v for v in av_hyg["violations"])
     assert any("5-pointed star" in v for v in av_hyg["violations"])
     assert any("inner jewel" in v for v in av_hyg["violations"])
     assert any("canonical ring stroke" in v for v in av_hyg["violations"])
@@ -3699,5 +3706,332 @@ def test_wave34f3_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
     assert w30["wcag_2_2_aaa_pairs"] >= 80
     assert w30["apca_pairs"] >= 40
     assert "WCAG 2.2 AA" in w30["detail"] and "AAA typography" in w30["detail"] and "WCAG 3.0 APCA" in w30["detail"]
+
+
+def test_wave36_freshness_graph_and_logo_palette_drift_guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image, pil_draw):
+    """Verify Wave 36 freshness dependencies (brand, people, manifest, helpers, facts, multi-comp) and logo palette drift guard."""
+    import builtins
+    import os
+
+    root = tmp_path
+    ep_dir = root / "videos" / "demo"
+    ch_dir = ep_dir / "chapters"
+    clips_dir = ep_dir / "clips"
+    comp_dir = root / "components"
+    brand_dir = root / "assets" / "brand"
+    people_dir = root / "assets" / "people"
+    for d in (ch_dir, clips_dir, comp_dir, brand_dir, people_dir):
+        d.mkdir(parents=True)
+
+    # Create reference logo PNG with blue + gold pixels (0 emerald)
+    ref_logo = brand_dir / "logo_nobg.png"
+    ref_im = pil_image.new("RGBA", (100, 100), (0, 0, 0, 0))
+    ref_draw = pil_draw.Draw(ref_im)
+    ref_draw.rectangle((10, 10, 80, 80), fill=(77, 166, 255, 255))  # blue
+    ref_draw.rectangle((80, 10, 92, 30), fill=(255, 209, 102, 255))  # gold
+    ref_im.save(ref_logo)
+    logo_svg = brand_dir / "logo_nobg.svg"
+    logo_svg.write_text("<svg/>", encoding="utf-8")
+    portrait = people_dir / "portrait.jpg"
+    portrait.write_bytes(b"jpg")
+    manifest = root / "assets" / "media_manifest.json"
+    manifest.write_text("{}", encoding="utf-8")
+    helpers_py = ch_dir / "_helpers.py"
+    helpers_py.write_text("X = 1\n", encoding="utf-8")
+    facts_py = ep_dir / "episode_facts.py"
+    facts_py.write_text("FACT = 1\n", encoding="utf-8")
+    ch01_py = ch_dir / "shots01_demo.py"
+    ch01_py.write_text("class S01Demo:\n    pass\n", encoding="utf-8")
+    tokens_py = comp_dir / "tokens.py"
+    tokens_py.write_text("T = 1\n", encoding="utf-8")
+    cards_py = comp_dir / "cards.py"
+    cards_py.write_text("C = 1\n", encoding="utf-8")
+    layout_py = comp_dir / "layout.py"
+    layout_py.write_text("L = 1\n", encoding="utf-8")
+    sync_py = comp_dir / "sync.py"
+    sync_py.write_text("S = 1\n", encoding="utf-8")
+
+    def _make_clip(path: Path, *, legacy_emerald: bool = False):
+        im = pil_image.new("RGB", (1280, 720), (18, 0, 43))
+        d = pil_draw.Draw(im)
+        if legacy_emerald:
+            d.rectangle((20, 20, 70, 70), fill=(16, 185, 129))  # legacy emerald, no gold/blue
+        else:
+            d.rectangle((20, 20, 70, 70), fill=(77, 166, 255))  # current blue
+            d.rectangle((72, 20, 86, 36), fill=(255, 209, 102))  # current gold
+        im.save(path)
+
+    clip_path = clips_dir / "ch01_S01Demo.png"
+    _make_clip(clip_path, legacy_emerald=False)
+
+    base_t = 1_700_000_000.0
+    all_deps = [ref_logo, logo_svg, portrait, manifest, helpers_py, facts_py, ch01_py, tokens_py, cards_py, layout_py, sync_py]
+    for p in all_deps:
+        os.utime(p, (base_t, base_t))
+    os.utime(clip_path, (base_t + 200.0, base_t + 200.0))
+
+    # Baseline clean pass
+    clean = qc_local.check_clip_freshness(episode_dir=ep_dir, repo_root=root, mtime_slack_s=10.0)
+    assert clean["ok"] is True and clean["violations"] == []
+
+    # Each strict Wave 36 dependency invalidates freshness individually
+    for dep in (ref_logo, logo_svg, portrait, manifest, helpers_py, facts_py):
+        os.utime(dep, (base_t + 400.0, base_t + 400.0))
+        res = qc_local.check_clip_freshness(episode_dir=ep_dir, repo_root=root, mtime_slack_s=10.0)
+        assert res["ok"] is False, f"Expected {dep.name} to trigger freshness failure"
+        assert dep.name in "\n".join(res["violations"])
+        os.utime(dep, (base_t, base_t))
+
+    # Multiple modified strict components are ALL reported together (not masked by single newest)
+    os.utime(tokens_py, (base_t + 400.0, base_t + 400.0))
+    os.utime(cards_py, (base_t + 500.0, base_t + 500.0))
+    multi = qc_local.check_clip_freshness(episode_dir=ep_dir, repo_root=root, mtime_slack_s=10.0)
+    joined_multi = "\n".join(multi["violations"])
+    assert multi["ok"] is False
+    assert "components/tokens.py" in joined_multi and "components/cards.py" in joined_multi
+    os.utime(tokens_py, (base_t, base_t))
+    os.utime(cards_py, (base_t, base_t))
+
+    # layout.py is advisory-only; sync.py is excluded
+    os.utime(layout_py, (base_t + 400.0, base_t + 400.0))
+    os.utime(sync_py, (base_t + 400.0, base_t + 400.0))
+    adv = qc_local.check_clip_freshness(episode_dir=ep_dir, repo_root=root, mtime_slack_s=10.0)
+    assert adv["ok"] is True
+    assert any("components/layout.py" in w for w in adv["warnings"])
+    assert not any("components/sync.py" in w for w in adv["warnings"])
+    os.utime(layout_py, (base_t, base_t))
+    os.utime(sync_py, (base_t, base_t))
+
+    # Logo palette drift guard: legacy emerald watermark fails even when clip mtime is newer (NumPy + pure-PIL fallback)
+    _make_clip(clip_path, legacy_emerald=True)
+    os.utime(clip_path, (base_t + 600.0, base_t + 600.0))
+    drift = qc_local.check_clip_freshness(episode_dir=ep_dir, repo_root=root, mtime_slack_s=10.0)
+    assert drift["ok"] is False
+    assert any("palette drift" in v and "legacy emerald" in v for v in drift["violations"])
+
+    with pil_image.open(clip_path) as drift_im:
+        vqc_drift = qc_local._evaluate_png_visual_qc(
+            drift_im, clip_path, check_logo_palette=True, logo_reference_path=ref_logo
+        )
+    assert vqc_drift["ok"] is False
+    assert any("palette drift" in v for v in vqc_drift["violations"])
+
+    real_import = builtins.__import__
+
+    def _no_numpy(name, *args, **kwargs):
+        if name == "numpy" or name.startswith("numpy."):
+            raise ImportError("numpy unavailable")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", _no_numpy)
+    with pil_image.open(clip_path) as bad_im:
+        pal_pil = qc_local._evaluate_top_left_logo_palette(bad_im, logo_reference_path=ref_logo)
+    assert pal_pil is not None and pal_pil["ok"] is False
+    assert any("legacy emerald" in r for r in pal_pil["reasons"])
+
+
+def test_wave36_qc_bugfixes_fstring_ast_and_frame_linter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image):
+    """Verify Wave 36 QC bug fixes (PIL+NumPy args, color_trc, multi-subcommand CLI), f-string AST scan, and FrameLinter hardening."""
+    import json
+
+    # 1. _compute_visual_qc_metrics_pil works with NumPy path (and returns valid metrics)
+    im = pil_image.new("RGB", (160, 90), (18, 0, 43))
+    fg_fn, max_cell_fg, fg_bg_delta, tonal_std, min_cell_delta = qc_local._compute_visual_qc_metrics_pil(
+        im,
+        w=160,
+        h=90,
+        mx=16,
+        my=9,
+        cw=21,
+        ch=18,
+        bright_luma_threshold=140.0,
+        color_peak_threshold=165.0,
+        edge_threshold=28.0,
+    )
+    assert callable(fg_fn) and max_cell_fg == 0.0 and fg_bg_delta is None and tonal_std == 0.0 and min_cell_delta is None
+
+    # 2. inspect_color_management_readiness reports "bt709" for both profiles
+    cm = qc_local.inspect_color_management_readiness()
+    assert cm["ok"] is True
+    for prof_name in ("youtube-8k60", "facebook-1080p60"):
+        assert cm["profiles"][prof_name]["color_transfer"] == "bt709"
+
+    # 3. _run_qc_subcommands runs ALL requested flags, writes --score-json, and exits non-zero when any fails
+    score_out = tmp_path / "score.json"
+    calls: list[str] = []
+    monkeypatch.setattr(
+        qc_local,
+        "audit_clips_directory",
+        lambda **_kw: (calls.append("clips") or {"ok": True, "status": "PASS", "violations": [], "visual_qc": {"ok": True, "violations": []}}),
+    )
+    monkeypatch.setattr(qc_local, "check_clip_freshness", lambda **_kw: {"ok": True, "status": "PASS", "violations": []})
+    monkeypatch.setattr(qc_local, "format_clips_audit_report", lambda _r: "clips-ok")
+    monkeypatch.setattr(
+        qc_local,
+        "check_live_delivery_readiness",
+        lambda **_kw: (calls.append("deliver") or {"ok": False, "status": "FAIL", "violations": ["x"]}),
+    )
+    monkeypatch.setattr(qc_local, "format_live_delivery_report", lambda _r: "deliver-fail")
+    with pytest.raises(SystemExit) as exc:
+        qc_local.main(["--audit-clips", "--audit-deliver", "--score-json", str(score_out)])
+    assert exc.value.code == 1
+    assert calls == ["clips", "deliver"]
+    assert score_out.is_file()
+    payload = json.loads(score_out.read_text(encoding="utf-8"))
+    assert payload["ok"] is False and set(payload["subcommands"].keys()) == {"audit_clips", "audit_deliver"}
+
+    # 4. _ast_scan_chapter_literals_and_icons inspects ast.JoinedStr f-strings
+    syn_ep = tmp_path / "videos" / "syn-fstr"
+    (syn_ep / "chapters").mkdir(parents=True)
+    (syn_ep / "chapters" / "shots01_fstr.py").write_text(
+        'class S01Fstr(ShotScene):\n    def construct(self):\n        x = 1\n        t = ar_title(f"نسبة الإنجاز {x} ٩٥%")\n',
+        encoding="utf-8",
+    )
+    fstr_res = qc_local.audit_static_scene_and_rtl_ast(episode_dir=syn_ep, repo_root=tmp_path)
+    assert fstr_res["ok"] is False
+    assert any("Eastern Arabic numerals" in v for v in fstr_res["violations"])
+
+    # 5. FrameLinter hardening: explicit lint_error on unexpected exceptions, logo_clearance_collision, bottom-10% label
+    from components.sync import FrameLinter
+
+    class _BadTextMob:
+        z_index = 10
+        width = 1.0
+        height = 0.5
+        color = "#FFFFFF"
+
+        def get_fill_color(self):
+            return "#FFFFFF"
+
+        def get_color(self):
+            return "#FFFFFF"
+
+        def get_fill_opacity(self):
+            return 1.0
+
+        def get_center(self):
+            return [0.0, 0.0, 0.0]
+
+    class _LowCaptionMob:
+        z_index = 10
+        width = 2.0
+        height = 0.55
+
+        def get_left(self):
+            return [-1.0, -3.7, 0.0]
+
+        def get_right(self):
+            return [1.0, -3.7, 0.0]
+
+        def get_bottom(self):
+            return [0.0, -3.85, 0.0]
+
+        def get_top(self):
+            return [0.0, -3.3, 0.0]
+
+        def get_center(self):
+            return [0.0, -3.55, 0.0]
+
+        def get_fill_opacity(self):
+            return 1.0
+
+        def get_stroke_opacity(self):
+            return 1.0
+
+    class _LogoStripIntruder:
+        z_index = 10
+        width = 0.5
+        height = 0.5
+
+        def get_left(self):
+            return [-5.50, 3.30, 0.0]
+
+        def get_right(self):
+            return [-5.00, 3.30, 0.0]
+
+        def get_bottom(self):
+            return [-5.25, 3.00, 0.0]
+
+        def get_top(self):
+            return [-5.25, 3.50, 0.0]
+
+        def get_fill_opacity(self):
+            return 1.0
+
+        def get_stroke_opacity(self):
+            return 1.0
+
+    class _BrokenObstacle:
+        z_index = 10
+
+        def get_left(self):
+            raise RuntimeError("boom-caption-bounds")
+
+    linter = FrameLinter()
+    linter.mobjects = []
+    recorded: list[tuple[str, str]] = []
+
+    def _record(kind: str, _mob, _label: str, detail: str, **_kw):
+        recorded.append((kind, detail))
+
+    # Unexpected error surfaced as lint_error in _lint_text_mobjects
+    import components.sync as _sync_mod
+
+    def _boom_contrast(*_a, **_kw):
+        raise RuntimeError("boom-text-contrast")
+
+    monkeypatch.setattr(_sync_mod, "contrast_ratio", _boom_contrast)
+    bad_t = _BadTextMob()
+    linter._lint_text_mobjects(
+        [bad_t],
+        {id(bad_t): id(bad_t)},
+        set(),
+        eff_min_pt=12.0,
+        min_opacity=0.2,
+        check_contrast=True,
+        check_caption_zone=False,
+        caption_zone_y=None,
+        base_bg="#12002B",
+        photo_cache=[],
+        shape_cache=[],
+        cached_bbox=lambda _m: (-1.0, 1.0, -0.5, 0.5),
+        record=_record,
+    )
+    assert any(k == "lint_error" and "boom-text-contrast" in d for k, d in recorded)
+
+    # Unexpected error surfaced as lint_error in _lint_caption_obstacles
+    recorded.clear()
+    broken_obs = _BrokenObstacle()
+    linter._lint_caption_obstacles(
+        [(broken_obs, id(broken_obs), set(), False)],
+        set(),
+        set(),
+        caption_zone_y=None,
+        record=_record,
+    )
+    assert any(k == "lint_error" and "boom-caption-bounds" in d for k, d in recorded)
+
+    # Caption band violation uses bottom-10% (not bottom-15%)
+    recorded.clear()
+    low_obs = _LowCaptionMob()
+    linter._lint_caption_obstacles(
+        [(low_obs, id(low_obs), set(), False)],
+        set(),
+        set(),
+        caption_zone_y=None,
+        record=_record,
+    )
+    assert any("bottom-10%" in d and "bottom-15%" not in d for _k, d in recorded)
+
+    # Top-left 24px logo clearance strip catches intruder
+    recorded.clear()
+    intruder = _LogoStripIntruder()
+    linter._lint_logo_clearance(
+        [],
+        [(intruder, id(intruder), set(), False)],
+        record=_record,
+    )
+    assert any(k == "logo_clearance_collision" for k, _d in recorded)
+
 
 
