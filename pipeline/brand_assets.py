@@ -96,6 +96,14 @@ AVATAR_MAX_RADIAL_OCCUPANCY_PCT = 85.0
 AVATAR_MAX_VERTICAL_OFFSET_PCT = 3.0
 AVATAR_MIN_STROKE_PX = 24.0
 
+# Canonical ascending orbital trajectory for the channel emblem (shared with components/layout.py)
+AVATAR_ORBIT_CX = 540.0
+AVATAR_ORBIT_CY = 564.0
+AVATAR_ORBIT_RX = 406.0
+AVATAR_ORBIT_RY = 130.0
+AVATAR_ORBIT_ROT_DEG = -22.0
+AVATAR_ORBIT_START_THETA_DEG = 42.0
+
 BRAND_PNG_SPECS: tuple[tuple[str, str, int, int, bool], ...] = (
     ("logo_final.svg", "logo_avatar_1080.png", 1080, 1080, False),
     ("banner_youtube.svg", "banner_youtube.png", 2560, 1440, False),
@@ -324,30 +332,126 @@ def _brand_orbit_point(cx: float, cy: float, rx: float, ry: float, rot_deg: floa
     return round(x, 2), round(y, 2)
 
 
+AVATAR_ORBIT_START_X, AVATAR_ORBIT_START_Y = _brand_orbit_point(
+    AVATAR_ORBIT_CX,
+    AVATAR_ORBIT_CY,
+    AVATAR_ORBIT_RX,
+    AVATAR_ORBIT_RY,
+    AVATAR_ORBIT_ROT_DEG,
+    AVATAR_ORBIT_START_THETA_DEG,
+)
+
+
+def _pts_str(pts: list[tuple[float, float]]) -> str:
+    """Format a sequence of 2D points for an SVG ``polygon`` points attribute."""
+    return " ".join(f"{x:.2f},{y:.2f}" for x, y in pts)
+
+
+def _polar_star_points(
+    cx: float,
+    cy: float,
+    *,
+    rx: float,
+    ry: float,
+    waist: float,
+) -> str:
+    """Return a crisp flat 2D 4-point Polar Star polygon centered on ``(cx, cy)``."""
+    return _pts_str([
+        (cx, cy - ry),
+        (cx + waist, cy - waist),
+        (cx + rx, cy),
+        (cx + waist, cy + waist),
+        (cx, cy + ry),
+        (cx - waist, cy + waist),
+        (cx - rx, cy),
+        (cx - waist, cy - waist),
+    ])
+
+
 def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
     """Compile ``logo_final.svg`` or ``logo_nobg.svg`` (1080x1080) cleanly from scratch.
 
-    Design invariants:
-    - Full-bleed square radial gradient on ``logo_final.svg`` transitioning from deep
-      indigo core ``#12002B`` to luminous violet perimeter ``#B5A6D4`` (WCAG >= 7.3:1,
-      APCA |Lc| >= 53 against both YouTube Dark ``#0F0F0F`` and Facebook Dark ``#18191A``).
-    - Zero decorative circle frame.
-    - All emblem geometry optically centered on ``(540, 540)`` inside 80%–82% of the
-      540px inscribed circle radius (<= 442px).
-    - Every retained stroke is >= 26px–36px wide (crisp >= 1.15px at 48x48, >= 2.35px
-      at 98x98, zero sub-pixel hairlines).
-    - Zero unused ``<defs>`` (``bgGlow`` omitted completely in ``logo_nobg.svg``).
-    - Full compatibility with ``components/layout.py`` (``_strip_svg_gradients`` and
-      ``_split_logo_svg_layers``).
+    Pure 2D flat geometric institutional emblem for "الفرقدي العراقي" (Al-Farqadi Al-Iraqi):
+    - Symmetrical front-facing 3-tier battered architectural Mesopotamian Ziggurat silhouette
+      with crisp negative-space horizontal terrace reveal channels, a unified central
+      processional axis channel, and a grand Sanctuary Portal housing a pointed sky-cyan
+      digital obelisk beacon.
+    - Twin guiding polar stars ("الفرقدان"): a razor-sharp flat 2D 4-point Polar Beacon Star
+      crowning the summit terrace, paired with a sleek flat 2D ascending orbital arc
+      (``#orbitBack`` / ``#orbitFront``) and emerald-mint satellite node (``#satelliteNode``).
+    - Zero 3D perspective, zero isometric projection, zero extruded side walls, zero cast
+      shadows or bevels, zero blurry radial fog vignette, and zero decorative outer circle frame.
+    - Clean flat 2D sovereign cosmic-violet backdrop (``C.SURFACE_ELEVATED`` ``#37196B``) on
+      ``logo_final.svg`` separating cleanly from YouTube Dark (``#0F0F0F``), Facebook Dark
+      (``#18191A``), and Light (``#FFFFFF``) UIs.
+    - Optically centered on ``(540, 540)`` (<= 2% vertical offset) within 76%–82% circular-crop
+      radial occupancy, every stroke >= 28px (zero hairlines), zero unused ``<defs>``, and
+      100% compatible with ``components/layout.py`` 3-layer orbit animation.
     """
-    cx, cy = 540.0, 540.0
-    # Orbit ellipse: rx=406, ry=116, tilted 16 deg -> max radial distance with 34px stroke
-    # is ~406 + 17 = 423px (78.3%..81.5% including satellite glow), optically centered at (540, 540).
-    rx, ry, rot_deg = 406.0, 116.0, 16.0
-    lx, ly = _brand_orbit_point(cx, cy, rx, ry, rot_deg, 180.0)
-    rx_pt, ry_pt = _brand_orbit_point(cx, cy, rx, ry, rot_deg, 0.0)
-    # Satellite node at ~4 o'clock on the front arc (theta = 52 deg)
-    sx, sy = _brand_orbit_point(cx, cy, rx, ry, rot_deg, 52.0)
+    cx = 540.0
+    bg_flat = C.SURFACE_ELEVATED  # #37196B — deliberate flat 2D sovereign cosmic-violet field
+    cutout_color = BRAND_COLOR_BG_CORE if transparent else bg_flat
+
+    # Ascending 2D orbital ellipse (-22 deg): radial occupancy ~79% of 540px radius
+    ocx, ocy = AVATAR_ORBIT_CX, AVATAR_ORBIT_CY
+    rx, ry, rot_deg = AVATAR_ORBIT_RX, AVATAR_ORBIT_RY, AVATAR_ORBIT_ROT_DEG
+    lx, ly = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 180.0)
+    rx_pt, ry_pt = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 0.0)
+    # Trimmed flat knockout strictly where the front arc crosses over the Ziggurat silhouette
+    cut_start_x, cut_start_y = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 68.0)
+    cut_end_x, cut_end_y = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 134.0)
+    # Companion Farqad emerald orbital node on front-right ascending arc (theta = 42 deg)
+    sx, sy = AVATAR_ORBIT_START_X, AVATAR_ORBIT_START_Y
+
+    # ------------------------------------------------------------------
+    # Pure 2D Front-Elevation Architectural Ziggurat (y = 372 .. 884)
+    # Stately battered Mesopotamian profile + unified central Sanctuary axis
+    # ------------------------------------------------------------------
+
+    # Tier 3 — Summit Crown Sanctuary (y = 372..486): crisp battered parapet & zenith sanctuary arch
+    tier3_path = (
+        "M 454.00 372.00 H 626.00 L 648.00 486.00 H 566.00 "
+        "V 418.00 H 514.00 V 486.00 H 432.00 Z"
+    )
+
+    # Tier 2 — Middle Architectural Terrace (y = 510..654, 24px negative-space reveal channel)
+    # Split cleanly around the central ceremonial axis (x = 506..574) into two swept monumental wings
+    tier2_left = _pts_str([
+        (366.0, 510.0),
+        (506.0, 510.0),
+        (506.0, 654.0),
+        (340.0, 654.0),
+    ])
+    tier2_right = _pts_str([
+        (574.0, 510.0),
+        (714.0, 510.0),
+        (740.0, 654.0),
+        (574.0, 654.0),
+    ])
+
+    # Tier 1 — Monumental Foundation (y = 678..884, 24px negative-space reveal channel)
+    # Grand Sanctuary Gateway (x = 464..616, y = 732..884) with stepped architectural portal lintel
+    tier1_path = (
+        "M 304.00 678.00 H 776.00 L 802.00 884.00 H 616.00 "
+        "V 732.00 H 464.00 V 884.00 H 278.00 Z"
+    )
+
+    # Pointed Digital Obelisk Beacon rising inside the Grand Sanctuary Gateway
+    portal_obelisk_pts = _pts_str([
+        (cx, 756.0),
+        (566.0, 788.0),
+        (566.0, 884.0),
+        (514.0, 884.0),
+        (514.0, 788.0),
+    ])
+
+    # Crowning 2D Polar Beacon Star ("الفرقد الأكبر") centered at (540, 266): y = 194..338
+    # Vertical span: 194 .. 884 -> optical midpoint 539.0 (0.09% offset from 540.0)
+    star_outer_pts = _polar_star_points(cx, 266.0, rx=62.0, ry=72.0, waist=17.0)
+    star_core_pts = _polar_star_points(cx, 266.0, rx=24.0, ry=28.0, waist=8.0)
+
+    # Inner 4-point star glint inside companion satellite node
+    sat_star_pts = _polar_star_points(0.0, 0.0, rx=24.0, ry=24.0, waist=7.0)
 
     title_text = (
         "شعار قناة الفرقدي العراقي (خلفية شفافة)"
@@ -355,32 +459,19 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
         else "شعار قناة الفرقدي العراقي"
     )
     desc_text = (
-        "شعار الفرقدي العراقي بخلفية شفافة: زقورة بلاد الرافدين بثلاث درجات بنفسجية مضيئة، يحيط بها مدار سماوي وقمر صناعي أخضر زمردي."
+        "شعار الفرقدي العراقي بخلفية شفافة: زقورة معمارية هندسية مسطحة ثنائية الأبعاد يعلوها نجم الفرقد القطبي ويحيط بها مدار سماوي صاعد وقمر أخضر زمردي."
         if transparent
-        else "شعار الفرقدي العراقي: زقورة بلاد الرافدين بثلاث درجات بنفسجية مضيئة، يحيط بها مدار سماوي وقمر صناعي أخضر زمردي على خلفية نيلية داكنة ذات محيط بنفسجي مضيء."
+        else "شعار الفرقدي العراقي: زقورة معمارية هندسية مسطحة ثنائية الأبعاد يعلوها نجم الفرقد القطبي ويحيط بها مدار سماوي صاعد وقمر أخضر زمردي على خلفية كونية بنفسجية مسطحة."
     )
 
-    bg_defs = ""
     bg_layer = ""
     if not transparent:
-        bg_defs = f"""
-    <!-- Full-bleed Square Background Gradient (Deep Indigo Core -> Luminous Violet Perimeter) -->
-    <radialGradient id="bgGlow" cx="50%" cy="50%" r="54%" fx="50%" fy="50%">
-      <stop offset="0%" stop-color="{BRAND_COLOR_BG_CORE}" />
-      <stop offset="56%" stop-color="{BRAND_COLOR_BG_CORE}" />
-      <stop offset="82%" stop-color="#6D4EC9" />
-      <stop offset="94%" stop-color="{BRAND_COLOR_BORDER}" />
-      <stop offset="100%" stop-color="{BRAND_COLOR_BORDER}" />
-    </radialGradient>"""
-        bg_layer = """
-  <!-- 1. FULL-BLEED SQUARE BACKGROUND (No decorative circle frame) -->
-  <rect width="1080" height="1080" fill="url(#bgGlow)" />"""
+        bg_layer = f"""
+  <!-- 1. CLEAN FLAT 2D SOVEREIGN COSMIC-VIOLET BACKDROP (Zero vignette, zero shards, zero frame) -->
+  <g id="flatBackdrop">
+    <rect width="1080" height="1080" fill="{bg_flat}" />
+  </g>"""
 
-    # Ziggurat 3 stepped tiers centered symmetrically around (540, 540):
-    # Top y=338, Bottom y=742 -> vertical midpoint = 540.0!
-    # Tier 3 (Summit): y=338..472 (h=134)
-    # Tier 2 (Middle): y=472..606 (h=134)
-    # Tier 1 (Bottom): y=606..742 (h=136)
     return f"""<svg
   xmlns="http://www.w3.org/2000/svg"
   viewBox="0 0 1080 1080"
@@ -392,146 +483,64 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
   aria-labelledby="logoTitle logoDesc"
 >
   <title id="logoTitle">{title_text}</title>
-  <desc id="logoDesc">{desc_text}</desc>
-  <defs>{bg_defs}
-    <!-- Ziggurat Sunlit Body Gradient (First stop = C.VIOLET #C6B4FC for _strip_svg_gradients) -->
-    <linearGradient id="zigMain" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="{BRAND_COLOR_RELIEF_LIT}" />
-      <stop offset="55%" stop-color="#B79DFB" />
-      <stop offset="100%" stop-color="{BRAND_COLOR_RELIEF_SHADE}" />
-    </linearGradient>
+  <desc id="logoDesc">{desc_text}</desc>{bg_layer}
 
-    <!-- Ziggurat Left Sunlit Facet -->
-    <linearGradient id="zigLeftFacet" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="{BRAND_COLOR_RIM}" />
-      <stop offset="100%" stop-color="{BRAND_COLOR_RELIEF_LIT}" />
-    </linearGradient>
-
-    <!-- Ziggurat Right Shadowed Facet (WCAG 7.28:1, APCA 48.9 on #12002B) -->
-    <linearGradient id="zigRightFacet" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="{BRAND_COLOR_RELIEF_SHADE}" />
-      <stop offset="100%" stop-color="#9B7CF6" />
-    </linearGradient>
-
-    <!-- Ziggurat Central Monumental Buttress -->
-    <linearGradient id="zigCenterButtress" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="{BRAND_COLOR_RIM}" />
-      <stop offset="48%" stop-color="{BRAND_COLOR_RELIEF_LIT}" />
-      <stop offset="100%" stop-color="{BRAND_COLOR_RELIEF_SHADE}" />
-    </linearGradient>
-
-    <!-- Ziggurat Rim Stroke Gradient (C.TEXT_LAVENDER #E6DEFF) -->
-    <linearGradient id="zigStroke" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="{BRAND_COLOR_RIM}" />
-      <stop offset="55%" stop-color="{BRAND_COLOR_RELIEF_LIT}" />
-      <stop offset="100%" stop-color="{BRAND_COLOR_BORDER}" />
-    </linearGradient>
-
-    <!-- Orbit Ring Gradients (C.ACCENT #80C7EE & C.SKY_LIGHT #7DD3FC) -->
-    <linearGradient id="orbitFrontGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="{BRAND_COLOR_ORBIT}" />
-      <stop offset="50%" stop-color="{BRAND_COLOR_ORBIT_LIGHT}" />
-      <stop offset="100%" stop-color="{BRAND_COLOR_ORBIT}" />
-    </linearGradient>
-
-    <linearGradient id="orbitBackGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="{BRAND_COLOR_ORBIT}" />
-      <stop offset="50%" stop-color="{BRAND_COLOR_ORBIT_LIGHT}" />
-      <stop offset="100%" stop-color="{BRAND_COLOR_ORBIT}" />
-    </linearGradient>
-
-    <!-- Emerald Satellite Gradient (C.GREEN #4ADE80) -->
-    <radialGradient id="satGrad" cx="35%" cy="32%" r="68%">
-      <stop offset="0%" stop-color="{BRAND_COLOR_GREEN}" />
-      <stop offset="55%" stop-color="{BRAND_COLOR_GREEN}" />
-      <stop offset="100%" stop-color="#22C55E" />
-    </radialGradient>
-  </defs>{bg_layer}
-
-  <!-- 2. ORBIT RING: BACK ARC (Passes BEHIND the Top Tier) -->
+  <!-- 2. ASCENDING 2D ORBIT RING: BACK ARC (Passes behind the upper Ziggurat) -->
   <g id="orbitBack">
     <path
       d="M {lx:.2f} {ly:.2f} A {rx:.0f} {ry:.0f} {rot_deg:.0f} 0 1 {rx_pt:.2f} {ry_pt:.2f}"
       fill="none"
-      stroke="url(#orbitBackGrad)"
-      stroke-width="30"
+      stroke="{BRAND_COLOR_ORBIT_LIGHT}"
+      stroke-width="28"
       stroke-linecap="round"
     />
   </g>
 
-  <!-- 3. MESOPOTAMIAN ZIGGURAT (3 Stepped Sloped Tiers, Bold >= 26px Structural Strokes) -->
+  <!-- 3. PURE 2D FLAT ARCHITECTURAL MESOPOTAMIAN ZIGGURAT SILHOUETTE -->
   <g id="zigguratTier1">
-    <polygon points="268,606 812,606 844,742 236,742" fill="url(#zigMain)" />
-    <polygon points="268,606 456,606 446,742 236,742" fill="url(#zigLeftFacet)" opacity="0.72" />
-    <polygon points="624,606 812,606 844,742 634,742" fill="url(#zigRightFacet)" opacity="0.88" />
-    <polygon points="456,606 624,606 634,742 446,742" fill="url(#zigCenterButtress)" />
-    <polygon points="326,646 398,646 390,742 314,742" fill="{BRAND_COLOR_BG_CORE}" opacity="0.65" />
-    <polygon points="682,646 754,646 766,742 690,742" fill="{BRAND_COLOR_BG_CORE}" opacity="0.65" />
-    <polygon
-      points="268,606 812,606 844,742 236,742"
-      fill="none"
-      stroke="url(#zigStroke)"
-      stroke-width="26"
-      stroke-linejoin="round"
-    />
+    <path d="{tier1_path}" fill="#B197FC" />
+    <!-- Luminous 2D Pointed Digital Obelisk Beacon inside the Grand Sanctuary Portal -->
+    <polygon points="{portal_obelisk_pts}" fill="{BRAND_COLOR_ORBIT_LIGHT}" />
   </g>
 
   <g id="zigguratTier2">
-    <polygon points="348,472 732,472 762,606 318,606" fill="url(#zigMain)" />
-    <polygon points="348,472 472,472 462,606 318,606" fill="url(#zigLeftFacet)" opacity="0.72" />
-    <polygon points="608,472 732,472 762,606 618,606" fill="url(#zigRightFacet)" opacity="0.88" />
-    <polygon points="472,472 608,472 618,606 462,606" fill="url(#zigCenterButtress)" />
-    <polygon points="388,512 436,512 430,606 378,606" fill="{BRAND_COLOR_BG_CORE}" opacity="0.60" />
-    <polygon points="644,512 692,512 702,606 650,606" fill="{BRAND_COLOR_BG_CORE}" opacity="0.60" />
-    <polygon
-      points="348,472 732,472 762,606 318,606"
-      fill="none"
-      stroke="url(#zigStroke)"
-      stroke-width="26"
-      stroke-linejoin="round"
-    />
+    <polygon points="{tier2_left}" fill="{BRAND_COLOR_RELIEF_LIT}" />
+    <polygon points="{tier2_right}" fill="{BRAND_COLOR_RELIEF_LIT}" />
   </g>
 
   <g id="zigguratTier3">
-    <polygon points="428,338 652,338 680,472 400,472" fill="url(#zigMain)" />
-    <polygon points="428,338 494,338 484,472 400,472" fill="url(#zigLeftFacet)" opacity="0.78" />
-    <polygon points="586,338 652,338 680,472 596,472" fill="url(#zigRightFacet)" opacity="0.88" />
-    <polygon points="494,338 586,338 596,472 484,472" fill="url(#zigCenterButtress)" />
-    <polygon points="520,374 560,374 564,448 516,448" fill="{BRAND_COLOR_BG_CORE}" />
-    <polygon points="530,384 550,384 552,440 528,440" fill="{BRAND_COLOR_HERO_TEXT}" />
-    <polygon
-      points="428,338 652,338 680,472 400,472"
-      fill="none"
-      stroke="url(#zigStroke)"
-      stroke-width="26"
-      stroke-linejoin="round"
-    />
+    <path d="{tier3_path}" fill="{BRAND_COLOR_RIM}" />
   </g>
 
-  <!-- 4. ORBIT RING: FRONT ARC (Passes IN FRONT OF the Lower Two Tiers) -->
+  <!-- 4. CROWNING 2D POLAR BEACON STAR ("الفرقد الأكبر" — Primary Guiding Star) -->
+  <g id="polarBeaconStar">
+    <polygon points="{star_outer_pts}" fill="{BRAND_COLOR_HERO_TEXT}" />
+    <polygon points="{star_core_pts}" fill="{BRAND_COLOR_ORBIT_LIGHT}" />
+  </g>
+
+  <!-- 5. ASCENDING 2D ORBIT RING: FRONT ARC (Sweeps cleanly across lower Ziggurat) -->
   <g id="orbitFront">
     <path
-      d="M {rx_pt:.2f} {ry_pt:.2f} A {rx:.0f} {ry:.0f} {rot_deg:.0f} 0 1 {lx:.2f} {ly:.2f}"
+      d="M {cut_start_x:.2f} {cut_start_y:.2f} A {rx:.0f} {ry:.0f} {rot_deg:.0f} 0 1 {cut_end_x:.2f} {cut_end_y:.2f}"
       fill="none"
-      stroke="{BRAND_COLOR_BG_CORE}"
+      stroke="{cutout_color}"
       stroke-width="50"
-      stroke-opacity="0.88"
-      stroke-linecap="butt"
+      stroke-linecap="round"
     />
     <path
       d="M {rx_pt:.2f} {ry_pt:.2f} A {rx:.0f} {ry:.0f} {rot_deg:.0f} 0 1 {lx:.2f} {ly:.2f}"
       fill="none"
-      stroke="url(#orbitFrontGrad)"
-      stroke-width="34"
+      stroke="{BRAND_COLOR_ORBIT_LIGHT}"
+      stroke-width="32"
       stroke-linecap="round"
     />
   </g>
 
-  <!-- 5. SATELLITE NODE (4 o'clock position on Front Arc) -->
+  <!-- 6. COMPANION FARQAD ORBITAL NODE ("الفرقد الثاني" — Flat 2D Emerald Satellite) -->
   <g id="satelliteNode" transform="translate({sx:.2f}, {sy:.2f})">
-    <circle cx="0" cy="0" r="60" fill="{BRAND_COLOR_BG_CORE}" />
-    <circle cx="0" cy="0" r="44" fill="url(#satGrad)" />
-    <ellipse cx="-12" cy="-12" rx="13" ry="8" transform="rotate(-30 -12 -12)" fill="#DCFCE7" opacity="0.90" />
+    <circle cx="0" cy="0" r="54" fill="{cutout_color}" />
+    <circle cx="0" cy="0" r="42" fill="{BRAND_COLOR_GREEN}" />
+    <polygon points="{sat_star_pts}" fill="#ECFDF5" />
   </g>
 </svg>
 """
@@ -1037,16 +1046,29 @@ def _brand_atomic_write_text(path: Path, content: str) -> Path:
     return path
 
 
-def brand_compile_all_svgs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Path]:
-    """Compile all 4 canonical channel brand SVGs cleanly from scratch."""
+def brand_compile_avatar_svgs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Path]:
+    """Deterministically compile ``logo_final.svg`` and ``logo_nobg.svg`` (zero font dependency)."""
     outputs = {
         "logo_final.svg": brand_compile_avatar_svg(transparent=False),
         "logo_nobg.svg": brand_compile_avatar_svg(transparent=True),
-        "banner_youtube.svg": brand_compile_banner_svg("youtube"),
-        "banner_facebook.svg": brand_compile_banner_svg("facebook"),
     }
     written: dict[str, Path] = {}
     for fname, svg_markup in outputs.items():
+        sanitize_svg_markup(svg_markup, reject_dtd=True)
+        dest = brand_dir / fname
+        _brand_atomic_write_text(dest, svg_markup)
+        written[fname] = dest
+    return written
+
+
+def brand_compile_all_svgs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Path]:
+    """Compile all 4 canonical channel brand SVGs cleanly from scratch."""
+    written = brand_compile_avatar_svgs(brand_dir)
+    banner_outputs = {
+        "banner_youtube.svg": brand_compile_banner_svg("youtube"),
+        "banner_facebook.svg": brand_compile_banner_svg("facebook"),
+    }
+    for fname, svg_markup in banner_outputs.items():
         # Verify sanitizer accepts our generated SVG cleanly
         sanitize_svg_markup(svg_markup, reject_dtd=True)
         dest = brand_dir / fname
@@ -1732,6 +1754,11 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"[brand-assets] Compiled SVG: {name} -> {path}")
 
     if do_export:
+        if not do_compile:
+            written = brand_compile_avatar_svgs(args.brand_dir)
+            if not args.json:
+                for name, path in written.items():
+                    print(f"[brand-assets] Compiled SVG: {name} -> {path}")
         exported = brand_export_all_pngs(args.brand_dir)
         if not args.json:
             for name, path in exported.items():
