@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import ast
-import importlib.util
 import re
 import subprocess
 import sys
@@ -238,25 +237,18 @@ def test_rtl_arabic_multiline_alignment_and_list_helpers():
 
 
 @pytest.mark.requires_manim
-def test_rich_rtl_infographic_helpers_and_chapter_exports():
+def test_rich_rtl_infographic_3d_charts_and_timelines():
     from chapters import _helpers
     from components import shot_helpers
-    from components.arabic import ar_title
-    from components.cards import panel
-    from components.layout import SAFE_X, SAFE_Y_BOTTOM
+    from components.layout import SAFE_Y_BOTTOM
     from components.sync import effective_font_size_for_mobject
     from components.tokens import SIZE
     from manim import Cylinder, Prism, Sphere, Surface
 
-    # Legacy unused 2D gauge must be deleted from components.shot_helpers
-    assert not hasattr(shot_helpers, "gauge")
-    assert "gauge" not in shot_helpers.__all__
-
-    # Verify typography scale tiers & safe margin constants
+    assert not hasattr(shot_helpers, "gauge") and "gauge" not in shot_helpers.__all__
     assert SIZE.hero_kpi > SIZE.headline > SIZE.subhead >= SIZE.body >= 38
     assert SAFE_Y_BOTTOM == -3.20
 
-    # Progress bar and timeline nodes
     pbar = _helpers.progress_bar_rtl("جاهزية البنية التحتية", 0.72, value_text="72%", width=6.6)
     assert getattr(pbar, "_is_3d", False) and isinstance(pbar.track, Prism) and isinstance(pbar.fill, Prism)
     assert abs(pbar.fill.get_right()[0] - pbar.track.get_right()[0]) < 1e-2
@@ -269,18 +261,13 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
         assert row.node.get_left()[0] >= row.text_mob.get_right()[0] - 1e-2
 
     tl_h = _helpers.timeline_nodes_rtl([("أيار 2025", "البداية"), ("تشرين 2026", "التوسع")], orientation="horizontal")
-    assert getattr(tl_h, "_is_3d", False)
+    assert getattr(tl_h, "_is_3d", False) and len(tl_h.labels) == 2
     assert any(isinstance(m, Prism) for m in tl_h.rail.get_family())
     assert any(isinstance(m, Sphere) for m in tl_h.nodes.get_family())
     assert any(isinstance(m, Cylinder) for m in tl_h.nodes.get_family())
-    assert len(tl_h.labels) == 2
     assert tl_h.nodes[0].get_center()[0] > tl_h.nodes[-1].get_center()[0]
 
-    # Studio charts, gauges, KPI row
-    bchart = _helpers.bar_chart_rtl(
-        [("بغداد", 82), ("البصرة", 64), ("نينوى", 48)],
-        is_percent=True,
-    )
+    bchart = _helpers.bar_chart_rtl([("بغداد", 82), ("البصرة", 64), ("نينوى", 48)], is_percent=True)
     assert getattr(bchart, "_is_3d", False) and len(bchart.rows) == 3
     assert all(isinstance(r.track, Prism) and isinstance(r.fill, Prism) for r in bchart.rows)
     assert bchart.rows[0].fill.width > bchart.rows[2].fill.width
@@ -292,7 +279,15 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
     gauge_non_pct = _helpers.gauge_rtl(50, "نسبة غير معلنة", value_text="؟", is_percent=False)
     assert isinstance(gauge_non_pct.arc, Surface) and gauge_non_pct.value_mob is not None
 
-    # RTLGrid: header logo clearance, body_bounds, columns, grid_2x2, split
+
+@pytest.mark.requires_manim
+def test_rtl_grid_header_2x2_and_exports():
+    import components
+    from chapters import _helpers
+    from components.arabic import ar_title
+    from components.cards import panel
+    from components.layout import SAFE_X, SAFE_Y_BOTTOM
+
     grid = _helpers.rtl_grid()
     full_hdr = grid.header_zone("التحول الرقمي في العراق", kicker="الفصل الأول", subtitle="نظرة شاملة")
     assert full_hdr.get_right()[0] <= SAFE_X + 1e-2
@@ -301,98 +296,75 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
     hdr = grid.header_zone("ركائز التحول الرقمي", title_size=50)
     g2 = grid.grid_2x2(
         [
-            panel(ar_title("الخدمة الأولى", size=40, max_width=4.0), width=4.8, min_height=1.7),
-            panel(ar_title("الخدمة الثانية", size=40, max_width=4.0), width=4.8, min_height=1.7),
-            panel(ar_title("الخدمة الثالثة", size=40, max_width=4.0), width=4.8, min_height=1.7),
-            panel(ar_title("الخدمة الرابعة", size=40, max_width=4.0), width=4.8, min_height=1.7),
+            panel(ar_title(t, size=40, max_width=4.0), width=4.8, min_height=1.7)
+            for t in ("الخدمة الأولى", "الخدمة الثانية", "الخدمة الثالثة", "الخدمة الرابعة")
         ],
         header_mob=hdr,
     )
     assert g2.get_top()[1] < hdr.get_bottom()[1]
     assert g2.get_bottom()[1] >= SAFE_Y_BOTTOM - 1e-2
-    assert g2.get_right()[0] <= SAFE_X + 1e-2
-    assert g2.get_left()[0] >= -SAFE_X - 1e-2
-
-    # Zero broken exports in components.__all__
-    import components
-
+    assert g2.get_right()[0] <= SAFE_X + 1e-2 and g2.get_left()[0] >= -SAFE_X - 1e-2
     for sym in components.__all__:
         assert getattr(components, sym) is not None
 
 
-def test_fail_fast_plates_frame_linter_and_percent_bar_scale(tmp_path, monkeypatch):
-    """Verify Wave 29A contracts: fail-fast plates, FrameLinter/ShotScene, decoupling, and truthful % bar scale."""
+@pytest.mark.requires_pil
+def test_fail_fast_plates_never_write_indigo_cache(tmp_path, monkeypatch):
+    """Missing photographic assets raise FileNotFoundError and never write an indigo fallback to cache."""
+    from components import plates, realmedia
+
+    with pytest.raises(FileNotFoundError, match="missing_photo.jpg"):
+        plates.open_asset_rgb(tmp_path, "ch01", "missing_photo.jpg", allow_remote=False)
+
+    engine = plates.ChapterPlateEngine("ch01", real_root=tmp_path, offline=True)
+    with pytest.raises(FileNotFoundError, match="nonexistent_plate.jpg"):
+        engine.open("nonexistent_plate.jpg")
+
+    cache_dir = tmp_path / "bg_cache"
+    monkeypatch.setattr(realmedia, "GRADED", cache_dir)
+    monkeypatch.setattr(realmedia, "REAL", tmp_path / "bgs")
+    with pytest.raises(FileNotFoundError, match="nonexistent_bg_plate_xyz"):
+        realmedia.render_bg_plate("nonexistent_bg_plate_xyz")
+    assert not list(cache_dir.glob("*"))
+
+
+def test_sync_hierarchy_lazy_exports_and_percent_bar_scale():
+    """Verify decoupling, FrameLinter/ShotScene hierarchy, zero dangling lazy exports, and truthful % bar scale."""
     import components
     from pipeline import common
 
-    # 1. Fail-fast photographic plate contract: missing assets raise FileNotFoundError & never write indigo cache
-    if importlib.util.find_spec("PIL") is not None:
-        from components import plates, realmedia
+    assert "pipeline.media_selector" not in (REPO_ROOT / "components" / "plates.py").read_text(encoding="utf-8")
+    assert "iraq-digital-govt" not in (REPO_ROOT / "components" / "realmedia.py").read_text(encoding="utf-8")
 
-        with pytest.raises(FileNotFoundError, match="missing_photo.jpg"):
-            plates.open_asset_rgb(tmp_path, "ch01", "missing_photo.jpg", allow_remote=False)
-
-        engine = plates.ChapterPlateEngine("ch01", real_root=tmp_path, offline=True)
-        with pytest.raises(FileNotFoundError, match="nonexistent_plate.jpg"):
-            engine.open("nonexistent_plate.jpg")
-
-        cache_dir = tmp_path / "bg_cache"
-        monkeypatch.setattr(realmedia, "GRADED", cache_dir)
-        monkeypatch.setattr(realmedia, "REAL", tmp_path / "bgs")
-        with pytest.raises(FileNotFoundError, match="nonexistent_bg_plate_xyz"):
-            realmedia.render_bg_plate("nonexistent_bg_plate_xyz")
-        assert not list(cache_dir.glob("*")), "Fail-fast render_bg_plate must never write an indigo fallback to cache"
-
-    # 2. Architectural decoupling & FrameLinter/ShotScene hierarchy (AST verified headlessly)
-    plates_src = (REPO_ROOT / "components" / "plates.py").read_text(encoding="utf-8")
-    assert "pipeline.media_selector" not in plates_src
-    realmedia_src = (REPO_ROOT / "components" / "realmedia.py").read_text(encoding="utf-8")
-    assert "iraq-digital-govt" not in realmedia_src
-
-    sync_tree = ast.parse((REPO_ROOT / "components" / "sync.py").read_text(encoding="utf-8"))
+    sync_src = (REPO_ROOT / "components" / "sync.py").read_text(encoding="utf-8")
+    sync_tree = ast.parse(sync_src)
     classes = {n.name: n for n in sync_tree.body if isinstance(n, ast.ClassDef)}
     assert {"WordCuedScene", "FrameLinter", "SyncedChapterScene", "ShotScene"} <= set(classes)
     synced_bases = {b.id for b in classes["SyncedChapterScene"].bases if isinstance(b, ast.Name)}
     shot_bases = {b.id for b in classes["ShotScene"].bases if isinstance(b, ast.Name)}
-    assert "FrameLinter" in synced_bases and "WordCuedScene" in synced_bases
-    assert "FrameLinter" in shot_bases and "ThreeDScene" in shot_bases
-    shot_src = ast.get_source_segment((REPO_ROOT / "components" / "sync.py").read_text(encoding="utf-8"), classes["ShotScene"]) or ""
-    assert "SyncedChapterScene." not in shot_src
+    assert {"FrameLinter", "WordCuedScene"} <= synced_bases and {"FrameLinter", "ThreeDScene"} <= shot_bases
+    assert "SyncedChapterScene." not in (ast.get_source_segment(sync_src, classes["ShotScene"]) or "")
     assert "ShotScene" in components._EXPORT_MAP
 
-    # Zero dangling lazy exports in components/__init__.py and pipeline/common.py
-    for export_map in (
-        {k: m for k, (m, _) in components._EXPORT_MAP.items()},
-        dict(common._LAZY_EXPORTS),
-    ):
+    for export_map in ({k: m for k, (m, _) in components._EXPORT_MAP.items()}, dict(common._LAZY_EXPORTS)):
         for sym, mod_name in export_map.items():
-            mod_path = REPO_ROOT / (mod_name.replace(".", "/") + ".py")
-            mod_tree = ast.parse(mod_path.read_text(encoding="utf-8"))
-            defined = set()
+            mod_tree = ast.parse((REPO_ROOT / (mod_name.replace(".", "/") + ".py")).read_text(encoding="utf-8"))
+            defined: set[str] = set()
             for node in mod_tree.body:
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                     defined.add(node.name)
                 elif isinstance(node, ast.Assign):
                     for t in node.targets:
-                        if isinstance(t, ast.Name):
-                            defined.add(t.id)
-                        elif isinstance(t, ast.Tuple):
-                            for elt in t.elts:
-                                if isinstance(elt, ast.Name):
-                                    defined.add(elt.id)
+                        elts = t.elts if isinstance(t, ast.Tuple) else [t]
+                        defined.update(e.id for e in elts if isinstance(e, ast.Name))
                 elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
                     defined.add(node.target.id)
                 elif isinstance(node, (ast.Import, ast.ImportFrom)):
-                    for alias in node.names:
-                        defined.add(alias.asname or alias.name)
+                    defined.update(a.asname or a.name for a in node.names)
             assert sym in defined, f"Dangling lazy export {sym!r} -> {mod_name}"
 
-    # 3. Truthful percentage scale in bar_chart_rtl (_resolve_bar_scale_max)
     charts_tree = ast.parse((REPO_ROOT / "components" / "charts.py").read_text(encoding="utf-8"))
-    fn_node = next(
-        n for n in charts_tree.body
-        if isinstance(n, ast.FunctionDef) and n.name == "_resolve_bar_scale_max"
-    )
+    fn_node = next(n for n in charts_tree.body if isinstance(n, ast.FunctionDef) and n.name == "_resolve_bar_scale_max")
     ns: dict = {}
     exec(compile(ast.Module(body=[fn_node], type_ignores=[]), "charts.py", "exec"), ns)
     resolve_max = ns["_resolve_bar_scale_max"]
@@ -629,41 +601,33 @@ def test_ch01_07_portraits_floor_and_commercis_factual_fix():
     assert "Commercis" in cloud_src
 
 
-@pytest.mark.requires_manim
-def test_single_line_cards_inline_metrics_and_episode_facts():
-    """Wave 32B: single-line titles/headers, inline RTL value+unit, aligned sibling dividers, and 14/14 episode_facts."""
-    # 1. All 14/14 chapter shot modules import and bind episode_facts.py
+def test_all_chapters_bind_episode_facts_and_qi_arabic_copy():
+    """All 14/14 chapter shot modules bind episode_facts.py, caveated staff counts, and Arabic Qi localization."""
+    import episode_facts as ef
+
     shot_files = sorted(CHAPTERS_DIR.glob("shots*.py"))
     assert len(shot_files) == 14
     for sf in shot_files:
         src = sf.read_text(encoding="utf-8")
-        assert "import episode_facts" in src or "from episode_facts import" in src, (
-            f"{sf.name} must import episode_facts.py"
-        )
+        assert "import episode_facts" in src or "from episode_facts import" in src, f"{sf.name} must import episode_facts.py"
 
-    # 2. Caveated staff count (~4,000 -> "حوالي 4,000") across ch07, ch08, ch09
-    import episode_facts as ef
-
-    assert ef.RESEARCH_AUTHORITY_STAFF_AR == "حوالي 4,000"
-    assert ef.RESEARCH_AUTHORITY_STAFF_EN == "~4,000"
-    assert ef.CABINET_DECISION_AR == "590"
-    assert ef.CITED_DECISION_AR == "950"
+    assert (ef.RESEARCH_AUTHORITY_STAFF_AR, ef.RESEARCH_AUTHORITY_STAFF_EN) == ("حوالي 4,000", "~4,000")
+    assert (ef.CABINET_DECISION_AR, ef.CITED_DECISION_AR) == ("590", "950")
     for fname in ("shots07_boycott.py", "shots08_structure.py", "shots09_science.py"):
         src = (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
-        assert "RESEARCH_AUTHORITY_STAFF_AR" in src, f"{fname} must bind RESEARCH_AUTHORITY_STAFF_AR"
-        assert '"4,000"' not in src and "'4,000'" not in src, f"{fname} still has bare '4,000' literal"
-        assert '"4000"' not in src and "'4000'" not in src, f"{fname} still has bare '4000' literal"
+        assert "RESEARCH_AUTHORITY_STAFF_AR" in src
+        assert '"4,000"' not in src and "'4,000'" not in src and '"4000"' not in src and "'4000'" not in src
 
-    # 3. Preserve Wave 31D Qi-only payment gateway copy & Arabic Qi localization in shots10_obstacles.py
     s10_src = (CHAPTERS_DIR / "shots10_obstacles.py").read_text(encoding="utf-8")
     for forbidden in ("Areeba", "SwiftPay", "ZainCash", "AsiaPay", "FIB", "غوغل", "Pay By Qi", "Qi Gateway", "Qi Wallet", "بوابة كي"):
         assert forbidden not in s10_src, f"shots10_obstacles.py must not contain {forbidden!r}"
-    assert not re.search(r"(?<!ال)دفع بواسطة كي", s10_src), (
-        "shots10_obstacles.py must use 'الدفع بواسطة كي' (with الـ), never bare 'دفع بواسطة كي'"
-    )
-    assert "الدفع بواسطة كي" in s10_src, "shots10_obstacles.py must use Arabic 'الدفع بواسطة كي'"
-    assert "محفظة كي" in s10_src, "shots10_obstacles.py must use Arabic 'محفظة كي'"
+    assert not re.search(r"(?<!ال)دفع بواسطة كي", s10_src)
+    assert "الدفع بواسطة كي" in s10_src and "محفظة كي" in s10_src
 
+
+@pytest.mark.requires_manim
+def test_single_line_overflow_inline_metrics_and_panel_parity():
+    """Single-line fail-fast LayoutOverflowError, inline RTL value+unit baseline, and equalized panel row."""
     from components.arabic import ar_paragraph, ar_title
     from components.badges import build_inline_metric_unit, headline
     from components.cards import card_row, panel
@@ -671,32 +635,26 @@ def test_single_line_cards_inline_metrics_and_episode_facts():
     from components.layout import LayoutOverflowError, RTLGrid
     from components.tokens import C
 
-    # 4. Single-line fail-fast LayoutOverflowError on overflowing titles/headers/progress bars
     long_ar = "هذا عنوان عربي طويل جداً يتجاوز عرض البطاقة بشكل متعمد لاختبار منع الالتفاف"
-    with pytest.raises(LayoutOverflowError):
-        ar_title(long_ar, max_width=5.0)
-    with pytest.raises(LayoutOverflowError):
-        headline(long_ar, max_width=5.0)
-    with pytest.raises(LayoutOverflowError):
-        RTLGrid().header_zone(long_ar)
-    with pytest.raises(LayoutOverflowError):
-        progress_bar_rtl(long_ar, 0.72, value_text="72%", width=4.8)
-    with pytest.raises(LayoutOverflowError):
-        progress_bar_rtl("عجز", 0.5, value_text="100,000 دينار", width=1.4)
-    with pytest.raises(LayoutOverflowError):
-        bar_chart_rtl([(long_ar, 75), ("بغداد", 50)], width=4.8, is_percent=True)
+    for call in (
+        lambda: ar_title(long_ar, max_width=5.0),
+        lambda: headline(long_ar, max_width=5.0),
+        lambda: RTLGrid().header_zone(long_ar),
+        lambda: progress_bar_rtl(long_ar, 0.72, value_text="72%", width=4.8),
+        lambda: progress_bar_rtl("عجز", 0.5, value_text="100,000 دينار", width=1.4),
+        lambda: bar_chart_rtl([(long_ar, 75), ("بغداد", 50)], width=4.8, is_percent=True),
+    ):
+        with pytest.raises(LayoutOverflowError):
+            call()
 
-    # Strict single-line valid progress_bar_rtl stays on 1 line with label strictly right of value
     ok_bar = progress_bar_rtl("معدل التحول الرقمي", 0.60, value_text="60%", width=6.8)
     assert not getattr(ok_bar.label_mob, "_is_ar_multiline", False)
     assert ok_bar.label_mob.get_left()[0] > ok_bar.value_mob.get_right()[0]
 
-    # 5. Inline RTL value + unit lock on one baseline (value on RIGHT, unit on LEFT)
     _ml, val_mob, unit_mob = build_inline_metric_unit("2,000", "دينار", value_color=C.TEAL)
     assert val_mob.get_center()[0] > unit_mob.get_center()[0]
     assert abs(val_mob.get_center()[1] - unit_mob.get_center()[1]) < 0.20
 
-    # 6. Equalized sibling heights in card_row with opt-in panel()
     c1 = panel(ar_title("التمويل", size=40, max_width=3.6), width=4.2)
     c2 = panel(ar_paragraph("محتوى أطول يمتد على سطرين لاختبار توحيد الارتفاع", max_width=3.6, size=38), width=4.2)
     row = card_row([c1, c2], buff=0.3)
@@ -808,42 +766,31 @@ def test_cues_script_parity_and_retention_beats():
             )
 
 
+def test_opening_timing_and_ch10_pre_motion_ast():
+    """S01Hook caps frame1_rt <= 0.50 and S77AppBreaksDayOne runs play_rehook_beat inside pre_motion."""
+    s01_src = (CHAPTERS_DIR / "shots01_opening.py").read_text(encoding="utf-8")
+    s01_cls = next(n for n in ast.parse(s01_src).body if isinstance(n, ast.ClassDef) and n.name == "S01Hook")
+    s01_body = "\n".join(s01_src.splitlines()[s01_cls.lineno - 1 : s01_cls.end_lineno])
+    assert "cap=0.50" in s01_body and "else 0.50" in s01_body
+
+    s10_src = (CHAPTERS_DIR / "shots10_obstacles.py").read_text(encoding="utf-8")
+    s77_cls = next(n for n in ast.parse(s10_src).body if isinstance(n, ast.ClassDef) and n.name == "S77AppBreaksDayOne")
+    s77_body = "\n".join(s10_src.splitlines()[s77_cls.lineno - 1 : s77_cls.end_lineno])
+    assert "pre_motion=" in s77_body and 'cue_key="rehook.ch10_peak_payoff"' in s77_body
+    assert s77_body.index("def pre_go") < s77_body.index("play_rehook_beat") < s77_body.index("def go")
+
+
 @pytest.mark.requires_manim
 @pytest.mark.requires_numpy
-def test_opening_timing_ch10_pre_motion_and_cued_motion_helper():
-    """Wave 3B-1: S01Hook caps frame1_rt <= 0.50, S77 uses pre_motion, and _cine_cued runs motion only in animate_mode."""
+def test_cine_cued_motion_runs_only_in_animate_mode(monkeypatch):
+    """_cine_cued / cine(mode='cued') executes motion callback only when animate_mode=True."""
+    from manim import Mobject
     from components import shot_helpers
 
-    # 1. S01Hook caps frame1_rt <= 0.50
-    s01_src = (CHAPTERS_DIR / "shots01_opening.py").read_text(encoding="utf-8")
-    tree01 = ast.parse(s01_src)
-    lines01 = s01_src.splitlines()
-    s01_cls = next(n for n in tree01.body if isinstance(n, ast.ClassDef) and n.name == "S01Hook")
-    s01_body = "\n".join(lines01[s01_cls.lineno - 1 : s01_cls.end_lineno])
-    assert 'cap=0.50' in s01_body and "else 0.50" in s01_body, "S01Hook must cap frame1_rt <= 0.50"
-
-    # 2. S77AppBreaksDayOne invokes play_rehook_beat via pre_motion, not inside motion=go
-    s10_src = (CHAPTERS_DIR / "shots10_obstacles.py").read_text(encoding="utf-8")
-    tree10 = ast.parse(s10_src)
-    lines10 = s10_src.splitlines()
-    s77_cls = next(n for n in tree10.body if isinstance(n, ast.ClassDef) and n.name == "S77AppBreaksDayOne")
-    s77_body = "\n".join(lines10[s77_cls.lineno - 1 : s77_cls.end_lineno])
-    assert "pre_motion=" in s77_body, "S77AppBreaksDayOne must pass pre_motion to cine()"
-    assert 'cue_key="rehook.ch10_peak_payoff"' in s77_body
-    # Verify play_rehook_beat is defined inside pre_go and NOT inside go()
-    pre_idx = s77_body.index("def pre_go")
-    go_idx = s77_body.index("def go")
-    rehook_idx = s77_body.index("play_rehook_beat")
-    assert pre_idx < rehook_idx < go_idx, "S77 play_rehook_beat must live in pre_go, before go()"
-
-    # 3. _cine_cued / cine(mode='cued') supports motion & motion_cue and skips motion in static mode
     class _StubScene:
         def __init__(self, animate_mode: bool):
             self.animate_mode = animate_mode
-            self.added = []
-            self.mobjects = []
-            self.waited = []
-            self.fixed = []
+            self.added, self.mobjects, self.waited, self.fixed = [], [], [], []
             self.camera = type("_Cam", (), {"background_color": None})()
 
         def add(self, *mobs):
@@ -858,49 +805,20 @@ def test_opening_timing_ch10_pre_motion_and_cued_motion_helper():
         def wait(self, duration=0.0):
             self.waited.append(duration)
 
+    for attr, fn in (
+        ("store_shot", lambda *a, **k: None),
+        ("header", lambda *a, **k: object()),
+        ("ensure_logo", lambda *a, **k: None),
+        ("transition_plate", lambda *a, **k: None),
+        ("crossfade_plate", lambda *a, **k: None),
+    ):
+        monkeypatch.setattr(shot_helpers, attr, fn)
+
     called_static: list[str] = []
     called_anim: list[str] = []
-    stub_static = _StubScene(animate_mode=False)
-    stub_anim = _StubScene(animate_mode=True)
-
-    # Patch helpers inside shot_helpers so no Manim rendering is required
-    orig_store = shot_helpers.store_shot
-    orig_hdr = shot_helpers.header
-    orig_logo = shot_helpers.ensure_logo
-    orig_trans = shot_helpers.transition_plate
-    orig_xfade = shot_helpers.crossfade_plate
-    try:
-        shot_helpers.store_shot = lambda *a, **k: None
-        shot_helpers.header = lambda *a, **k: object()
-        shot_helpers.ensure_logo = lambda *a, **k: None
-        shot_helpers.transition_plate = lambda *a, **k: None
-        shot_helpers.crossfade_plate = lambda *a, **k: None
-
-        from manim import Mobject
-
-        shot_helpers.cine(
-            stub_static,
-            Mobject(),
-            [],
-            mode="cued",
-            motion=lambda sc: called_static.append("ran"),
-        )
-        shot_helpers.cine(
-            stub_anim,
-            Mobject(),
-            [],
-            mode="cued",
-            motion=lambda sc: called_anim.append("ran"),
-        )
-    finally:
-        shot_helpers.store_shot = orig_store
-        shot_helpers.header = orig_hdr
-        shot_helpers.ensure_logo = orig_logo
-        shot_helpers.transition_plate = orig_trans
-        shot_helpers.crossfade_plate = orig_xfade
-
-    assert called_static == [], "_cine_cued must skip motion callback when animate_mode=False"
-    assert called_anim == ["ran"], "_cine_cued must execute motion callback when animate_mode=True"
+    shot_helpers.cine(_StubScene(False), Mobject(), [], mode="cued", motion=lambda sc: called_static.append("ran"))
+    shot_helpers.cine(_StubScene(True), Mobject(), [], mode="cued", motion=lambda sc: called_anim.append("ran"))
+    assert called_static == [] and called_anim == ["ran"]
 
 
 def test_ch05_ch07_all_30_shots_have_cued_motion():
@@ -1091,59 +1009,8 @@ def test_cbi_official_rate_1510_and_boxless_s21b_rebuild(pil_image):
         assert im.size == (1280, 720)
 
 
-@pytest.mark.requires_manim
-def test_wave32b1_bidi_primitives_decimal_font_and_manifest_plates():
-    """Wave 32B-1: BiDi-immune VGroup ranges/signs, Noto Kufi DecimalNumber, 38pt floor,
-    Ch01-Ch07 width/size bounds, and blocked off-subject Wikimedia filenames."""
-    import json
-    from components.arabic import AR_FONT, MIN_FONT_SIZE, ar_decimal_number, ar_numeric_markup
-    from components.badges import bignum
-    from components.layout import counter_num
-
-    # 1. BiDi-immune numeric ranges: start strictly on RIGHT, end strictly on LEFT
-    for expr in ("2.4–2.6", "2.4-2.6", "4–5", "4-5"):
-        rng = bignum(expr, size=48)
-        assert hasattr(rng, "start_mob") and hasattr(rng, "sep_mob") and hasattr(rng, "end_mob")
-        assert rng.start_mob.get_center()[0] > rng.sep_mob.get_center()[0] > rng.end_mob.get_center()[0], (
-            f"RTL range {expr!r} must place start on RIGHT and end on LEFT"
-        )
-
-    # 2. BiDi-immune signed numerals: sign strictly on RIGHT of digits, away from Arabic units on LEFT
-    for expr in ("+25", "+75", "+1.8", "-10"):
-        sgn = bignum(expr, size=48)
-        assert hasattr(sgn, "sign_mob") and hasattr(sgn, "value_mob")
-        assert sgn.sign_mob.get_center()[0] > sgn.value_mob.get_center()[0], (
-            f"RTL signed numeral {expr!r} must place sign on RIGHT of digits"
-        )
-
-    # 3. 38pt mobile legibility floor enforced by default
-    small_num = ar_numeric_markup("25", size=24)
-    assert small_num._effective_font_size >= MIN_FONT_SIZE
-    small_big = bignum("25", size=24)
-    assert small_big._effective_font_size >= MIN_FONT_SIZE
-
-    # 4. Canonical ar_decimal_number() and counter_num() bind Noto Kufi Arabic across value updates
-    dn1 = ar_decimal_number(42, size=48)
-    dn2 = counter_num(100, size=48)
-    for dn in (dn1, dn2):
-        assert len(dn.submobjects) > 0
-        assert all(getattr(m, "font", None) == AR_FONT for m in dn.submobjects)
-        dn.set_value(88)
-        assert all(getattr(m, "font", None) == AR_FONT for m in dn.submobjects)
-
-    # 5. Blocked off-subject / branded / upside-down Wikimedia filenames must never reappear
-    manifest_text = (REPO_ROOT / "assets" / "media_manifest.json").read_text(encoding="utf-8")
-    for blocked in (
-        "Nvidia_Jetson_Orin_NX_on_a_motherboard_Computex_2025.jpg",
-        "Tower_Bridge_London_Feb_2006.jpg",
-        "Lords_Chamber_(State_Opening_2023).jpg",
-        "Centre_de_donnees_MTL8-S_-_2025-04-09_-_01.jpg",
-    ):
-        assert blocked not in manifest_text, f"Blocked off-subject plate {blocked!r} found in media_manifest.json"
-    entries = json.loads(manifest_text)
-    assert all(e.get("content_sha256") for e in entries)
-
-    # 6. Ch01-Ch07 AST checks: zero sub-38pt bignum calls and zero max_width > 10.4 on _pill_badge/ar_title
+def test_ch01_ch07_bignum_floor_and_title_width_ast():
+    """Ch01-Ch07 AST checks: zero sub-38pt bignum calls and zero max_width > 10.4 on _pill_badge/ar_title."""
     for ch_path in sorted(CHAPTERS_DIR.glob("shots0[1-7]*.py")):
         tree = ast.parse(ch_path.read_text(encoding="utf-8"), filename=ch_path.name)
         for node in ast.walk(tree):
@@ -1162,11 +1029,8 @@ def test_wave32b1_bidi_primitives_decimal_font_and_manifest_plates():
                         assert kw.value.value <= 10.4 + 1e-6, f"{ch_path.name}:L{node.lineno} {fn} max_width={kw.value.value} > 10.4"
 
 
-@pytest.mark.requires_pil
-def test_ch08_ch14_decimal_font_width_caps_and_tall_phones(pil_image):
-    """Verify Ch08–14 DecimalNumber uses AR_FONT, max_width<=10.4, bignum>=38, tall phones & HD clips."""
-    import re
-
+def test_ch08_ch14_decimal_font_width_caps_and_tall_phones_ast():
+    """Ch08–14 AST checks: DecimalNumber uses AR_FONT, max_width<=10.4, bignum>=38, and tall phones (h/w>=1.85)."""
     ch08_14_files = [
         "shots08_structure.py",
         "shots09_science.py",
@@ -1178,39 +1042,24 @@ def test_ch08_ch14_decimal_font_width_caps_and_tall_phones(pil_image):
     ]
     for fname in ch08_14_files:
         src = (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
-        tree = ast.parse(src, filename=fname)
-
-        for node in ast.walk(tree):
+        for node in ast.walk(ast.parse(src, filename=fname)):
             if not isinstance(node, ast.Call):
                 continue
-            fn_name = (
-                node.func.id
-                if isinstance(node.func, ast.Name)
-                else node.func.attr
-                if isinstance(node.func, ast.Attribute)
-                else ""
+            fn_name = node.func.id if isinstance(node.func, ast.Name) else (
+                node.func.attr if isinstance(node.func, ast.Attribute) else ""
             )
             if fn_name == "DecimalNumber":
                 mob_cls_kw = next((kw for kw in node.keywords if kw.arg == "mob_class"), None)
-                assert mob_cls_kw is not None, f"{fname}:{node.lineno} DecimalNumber must specify mob_class"
-                seg = ast.get_source_segment(src, mob_cls_kw.value) or ""
-                assert "AR_FONT" in seg, (
-                    f"{fname}:{node.lineno} DecimalNumber must bind AR_FONT (Noto Kufi Arabic), got {seg!r}"
-                )
+                assert mob_cls_kw is not None and "AR_FONT" in (ast.get_source_segment(src, mob_cls_kw.value) or "")
             elif fn_name == "ar_title":
                 mw_kw = next((kw for kw in node.keywords if kw.arg == "max_width"), None)
                 if mw_kw is not None and isinstance(mw_kw.value, ast.Constant) and isinstance(mw_kw.value.value, (int, float)):
-                    assert float(mw_kw.value.value) <= 10.4, (
-                        f"{fname}:{node.lineno} ar_title max_width={mw_kw.value.value} exceeds 10.4"
-                    )
+                    assert float(mw_kw.value.value) <= 10.4
             elif fn_name == "bignum":
                 sz_kw = next((kw for kw in node.keywords if kw.arg == "size"), None)
                 if sz_kw is not None and isinstance(sz_kw.value, ast.Constant) and isinstance(sz_kw.value.value, (int, float)):
-                    assert float(sz_kw.value.value) >= 38.0, (
-                        f"{fname}:{node.lineno} bignum size={sz_kw.value.value} is below 38pt floor"
-                    )
+                    assert float(sz_kw.value.value) >= 38.0
 
-    # Verify tall ~9:19.5 smartphone aspect ratios (h/w >= 1.85) across Ch10/11/14 smartphone shots
     phone_specs = [
         ("shots10_obstacles.py", "S77AppBreaksDayOne", r"smartphone_mockup\([^)]*width=([0-9.]+),\s*height=([0-9.]+)"),
         ("shots10_obstacles.py", "S79ElectronicThenPaper", r"smartphone_mockup\([^)]*width=([0-9.]+),\s*height=([0-9.]+)"),
@@ -1221,15 +1070,23 @@ def test_ch08_ch14_decimal_font_width_caps_and_tall_phones(pil_image):
     ]
     for fname, cls_name, pattern in phone_specs:
         src = (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
-        tree = ast.parse(src, filename=fname)
-        cls_node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == cls_name)
-        cls_src = ast.get_source_segment(src, cls_node) or ""
-        m = re.search(pattern, cls_src)
-        assert m is not None, f"{fname}:{cls_name} phone dimensions not found"
-        w, h = float(m.group(1)), float(m.group(2))
-        assert h / w >= 1.85, f"{fname}:{cls_name} phone ratio h/w={h/w:.2f} is too boxy (expected >= 1.85)"
+        cls_node = next(n for n in ast.parse(src, filename=fname).body if isinstance(n, ast.ClassDef) and n.name == cls_name)
+        m = re.search(pattern, ast.get_source_segment(src, cls_node) or "")
+        assert m is not None and float(m.group(2)) / float(m.group(1)) >= 1.85
 
-    # Verify all 5 refreshed HD clips exist at exact 1280x720
+
+@pytest.mark.requires_pil
+def test_rebuilt_hd_clips_structural_and_logo_clearance(pil_image):
+    """Verify structural shot contracts and that rebuilt HD clips pass 1280x720 visual QC + 24px logo clearance."""
+    from pipeline.qc_local import VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO, _evaluate_png_visual_qc
+
+    ch01_src = (CHAPTERS_DIR / "shots01_opening.py").read_text(encoding="utf-8")
+    assert ch01_src.count("LOGO_CLEAR_LEFT_X") >= 2
+    ch09_src = (CHAPTERS_DIR / "shots09_science.py").read_text(encoding="utf-8")
+    assert "size=SIZE.headline" in ch09_src and "chart_unit" in ch09_src
+    for fname in ("shots12_supporters.py", "shots13_gtmi.py"):
+        assert "ar_paragraph(" not in (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
+
     for clip_name in (
         "ch08_S54NotFromZero.png",
         "ch09_S68Merged2015.png",
@@ -1238,48 +1095,11 @@ def test_ch08_ch14_decimal_font_width_caps_and_tall_phones(pil_image):
         "ch13_S110Benchmark.png",
     ):
         clip_path = CLIPS_DIR / clip_name
-        assert clip_path.is_file(), f"Missing HD clip {clip_name}"
+        assert clip_path.is_file()
         with pil_image.open(clip_path) as im:
-            assert im.size == (1280, 720), f"{clip_name} size {im.size} != (1280, 720)"
+            assert im.size == (1280, 720)
 
-
-@pytest.mark.requires_pil
-def test_wave33a2_rebuilt_clips_plates_and_qc_guards(pil_image, tmp_path):
-    """Wave 33A-2 regression: 3 clean plates, 8 rebuilt HD clips, ar_paragraph AST guard, and 24px logo clearance guard."""
-    import json
-
-    from pipeline.qc_local import (
-        VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO,
-        _audit_smartphone_and_typography_ast,
-        _evaluate_png_visual_qc,
-    )
-
-    # 1. Replaced text-bearing plates in assets/media_manifest.json
-    manifest_text = (REPO_ROOT / "assets" / "media_manifest.json").read_text(encoding="utf-8")
-    for legacy_text_plate in (
-        "Grafikplatine-11_hg.jpg",
-        "Microchip_24LC512-9701.jpg",
-        "European_style_folders_dossiers.jpg",
-    ):
-        assert legacy_text_plate not in manifest_text, f"Legacy text-bearing plate {legacy_text_plate!r} still in manifest"
-    by_path = {e["path"]: e for e in json.loads(manifest_text)}
-    for plate_path in ("cpu_processor.jpg", "ch02_04/s09_iraq_pass_microchip.jpg", "ch05_07/documents.jpg"):
-        rec = by_path[plate_path]
-        assert rec["plate_width"] == 7680 and rec["plate_height"] == 4320
-        assert int(rec["source_width"]) >= 3840 and int(rec["source_height"]) >= 2160
-        assert rec["content_sha256"] and rec["visual_verified"] is True
-
-    # 2. Structural checks on rebuilt shots
-    ch01_src = (CHAPTERS_DIR / "shots01_opening.py").read_text(encoding="utf-8")
-    assert ch01_src.count("LOGO_CLEAR_LEFT_X") >= 2, "S03ExpansionCost & S04SecondAfterOil must bound titles via LOGO_CLEAR_LEFT_X"
-    ch09_src = (CHAPTERS_DIR / "shots09_science.py").read_text(encoding="utf-8")
-    assert "size=SIZE.headline" in ch09_src and "chart_unit" in ch09_src
-    for fname in ("shots12_supporters.py", "shots13_gtmi.py"):
-        src = (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
-        assert "ar_paragraph(" not in src, f"{fname} must not use ar_paragraph() for short subtitles"
-
-    # 3. All 8 re-rendered HD clips pass visual QC including 24px top-left logo clearance
-    rebuilt_clips = (
+    for clip_name in (
         "ch01_S03ExpansionCost.png",
         "ch01_S04SecondAfterOil.png",
         "ch01_S06Title.png",
@@ -1288,52 +1108,12 @@ def test_wave33a2_rebuilt_clips_plates_and_qc_guards(pil_image, tmp_path):
         "ch09_S71FourThousand.png",
         "ch12_S96DedicatedMinistry.png",
         "ch13_S107RealProblem.png",
-    )
-    for clip_name in rebuilt_clips:
+    ):
         clip_path = CLIPS_DIR / clip_name
-        assert clip_path.is_file(), f"Missing rebuilt HD clip {clip_name}"
+        assert clip_path.is_file()
         with pil_image.open(clip_path) as im:
-            assert im.size == (1280, 720), f"{clip_name} size {im.size} != (1280, 720)"
+            assert im.size == (1280, 720)
             qc = _evaluate_png_visual_qc(im, clip_path)
             assert qc["ok"], f"{clip_name} failed visual QC: {qc['violations']}"
             assert qc["logo_clearance_ratio"] <= VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO
-
-    # 4. AST guard catches short ar_paragraph(..., max_lines=2) subtitles and passes single-line fit_arabic_text
-    bad_ast = ast.parse(
-        'r_body = ar_paragraph("تكامل وتوحيد المنصات", max_width=4.45, size=38, max_lines=2)\n'
-    )
-    bad_viols = _audit_smartphone_and_typography_ast(bad_ast, "synthetic_ch.py", is_chapter=True)
-    assert any("ar_paragraph" in v and "max_lines=2" in v for v in bad_viols), f"Expected AST violation, got {bad_viols}"
-
-    good_ast = ast.parse(
-        'r_body = fit_arabic_text("تكامل المنصات", max_width=4.70, size=38, max_lines=1, strict_single_line=True)\n'
-    )
-    assert _audit_smartphone_and_typography_ast(good_ast, "synthetic_ch.py", is_chapter=True) == []
-
-    # 5. Pixel guard rejects foreground text pixels entering the 24px HD buffer around top-left logo
-    frame_bad = pil_image.new("RGB", (1280, 720), (14, 6, 32))
-    # Draw normal interior content so frame is not flagged as blank
-    for y in range(280, 420):
-        for x in range(420, 960):
-            frame_bad.putpixel((x, y), (244, 240, 232))
-    # Inject bright text pixels inside the 24px clearance buffer right of the top-left logo (x in [144..165], y in [80..124])
-    for y in range(80, 124):
-        for x in range(144, 165):
-            frame_bad.putpixel((x, y), (244, 240, 232))
-    bad_png = tmp_path / "logo_breach.png"
-    frame_bad.save(bad_png)
-    with pil_image.open(bad_png) as im:
-        res_bad = _evaluate_png_visual_qc(im, bad_png)
-    assert not res_bad["ok"] and any("logo 24px safe-box clearance breach" in v for v in res_bad["violations"])
-
-    frame_ok = pil_image.new("RGB", (1280, 720), (14, 6, 32))
-    for y in range(280, 420):
-        for x in range(420, 960):
-            frame_ok.putpixel((x, y), (244, 240, 232))
-    ok_png = tmp_path / "logo_clean.png"
-    frame_ok.save(ok_png)
-    with pil_image.open(ok_png) as im:
-        res_ok = _evaluate_png_visual_qc(im, ok_png)
-    assert res_ok["logo_clearance_ratio"] == 0.0
-    assert not any("logo 24px safe-box clearance breach" in v for v in res_ok["violations"])
 

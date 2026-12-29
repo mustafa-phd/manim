@@ -11,19 +11,15 @@ Covers all 5 Wave 34B defect groups:
 """
 from __future__ import annotations
 
-import importlib.util
 import math
 from pathlib import Path
 import types
 
 import pytest
 
-_HAS_MANIM = importlib.util.find_spec("manim") is not None
-_requires_manim = pytest.mark.requires_manim
-
-import components  # noqa: E402
-from components.arabic import ar_numeric_expr, auto_isolate_bidi  # noqa: E402
-from components.tokens import (  # noqa: E402
+import components
+from components.arabic import ar_numeric_expr, auto_isolate_bidi
+from components.tokens import (
     APCA_LC_BODY,
     APCA_LC_FLUENT_BODY,
     APCA_LC_LARGE,
@@ -57,7 +53,7 @@ from components.tokens import (  # noqa: E402
 # ---------------------------------------------------------------------------
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_ar_paragraph_full_width_and_no_stranded_percent_token():
     """ar_paragraph packs lines greedily across available width and never strands a lone % token."""
     from components.arabic import ar_paragraph
@@ -76,7 +72,7 @@ def test_ar_paragraph_full_width_and_no_stranded_percent_token():
         )
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_card_row_and_grid_2x2_sibling_parity():
     """card_row and RTLGrid.grid_2x2 enforce uniform heights across opt-in panel() containers."""
     from components.arabic import ar_paragraph, ar_title
@@ -110,7 +106,7 @@ def test_card_row_and_grid_2x2_sibling_parity():
 # ---------------------------------------------------------------------------
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_paired_icon_height_handles_ar_multiline_and_inner_glyph_scales():
     """paired_icon_height uses single-line height on _is_ar_multiline and icon_badge scales inner glyph to ~1.33x."""
     from components.arabic import ar_paragraph
@@ -138,7 +134,7 @@ def test_paired_icon_height_handles_ar_multiline_and_inner_glyph_scales():
     )
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_circular_icon_badge_never_clips_inner_glyph():
     """Circular icon_badge keeps the inner glyph diagonal strictly inside the circular container."""
     from components.badges import icon_badge
@@ -157,7 +153,7 @@ def test_circular_icon_badge_never_clips_inner_glyph():
 # ---------------------------------------------------------------------------
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_build_inline_metric_unit_keeps_value_and_unit_on_single_line():
     """build_inline_metric_unit keeps large metric values and Arabic units on ONE horizontal baseline."""
     from components.badges import build_inline_metric_unit
@@ -196,7 +192,7 @@ def test_canonical_arabic_bidi_unary_plus_rule():
 # ---------------------------------------------------------------------------
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_radial_gauge_3d_and_progress_bar_dark_track_and_flat_subtitle():
     """radial_gauge_3d and progress_bar_rtl use dark-mode tracks, WCAG AA contrast, and flat subtitles."""
     import numpy as np
@@ -281,7 +277,7 @@ def _make_dummy_plate():
     return plate
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_background_plates_stay_unfrozen_across_animation_helpers():
     """reveal_text, _cine_graph, _cine_linear, and _cine_custom keep background plates drifting."""
     from manim import Rectangle, VGroup
@@ -375,7 +371,7 @@ def test_dead_exports_pruned_and_active_exports_intact():
 # ---------------------------------------------------------------------------
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_dual_color_single_line_inline_metric_and_overrides():
     """Directive 1: build_inline_metric_unit keeps value+unit on 1 RTL line with distinct colors & weights."""
     from components.badges import build_inline_metric_unit
@@ -396,7 +392,7 @@ def test_dual_color_single_line_inline_metric_and_overrides():
     assert guarded.value_color.upper() != guarded.unit_color.upper()
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_atomic_same_line_icon_and_text_alignment():
     """Directive 2: paired icons stay atomically on the exact same horizontal row as their text."""
     from components.badges import big, icon_text_row
@@ -406,16 +402,17 @@ def test_atomic_same_line_icon_and_text_alignment():
     assert abs(row.icon_mob.get_center()[1] - row.text_mob.get_center()[1]) < 0.08
 
 
-def test_card_and_badge_opacity_bump_clamped():
-    """Directive 3: panel/badge/pill opacities are gently increased (+0.08..+0.10) and clamped <= 0.94."""
+def test_resolve_card_opacity_clamped():
+    """Directive 3 (pure-Python): resolve_card_opacity gently bumps opacity and clamps <= 0.94."""
     assert resolve_card_opacity(0.78) == 0.88
     assert resolve_card_opacity(0.82) == 0.90
     assert resolve_card_opacity(0.95) == 0.94
     assert resolve_card_opacity(0.0) == 0.0
 
-    if not _HAS_MANIM:
-        return
 
+@pytest.mark.requires_manim
+def test_card_and_badge_opacity_bump_rendered():
+    """Directive 3 (Manim): panel/badge/pill opacities are bumped and clamped in [0.84, 0.94]."""
     from components.arabic import ar_title
     from components.badges import big, label_plate, pill
     from components.cards import panel
@@ -423,15 +420,11 @@ def test_card_and_badge_opacity_bump_clamped():
     pn = panel(ar_title("الشفافية", size=40, max_width=4.0))
     pl = label_plate(big("بطاقة", size=38))
     pi = pill(big("شارة", size=38), C.GOLD)
-    for op in (
-        pn.fill_opacity,
-        pl[0].get_fill_opacity(),
-        pi[0].get_fill_opacity(),
-    ):
+    for op in (pn.fill_opacity, pl[0].get_fill_opacity(), pi[0].get_fill_opacity()):
         assert 0.84 <= op <= 0.94, f"Expected bumped translucent opacity in [0.84, 0.94], got {op}"
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_single_speaker_portrait_defaults_to_right():
     """Directive 4: single-speaker portrait split places portrait on RIGHT and content on LEFT by default."""
     from manim import Rectangle
@@ -454,7 +447,7 @@ def test_single_speaker_portrait_defaults_to_right():
     assert placed.width <= grid.width + 0.05
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_80_percent_safe_width_and_body_placement():
     """Directive 5: 10% side margins / 80% active width (11.38)."""
     from components.arabic import ar_title
@@ -471,7 +464,7 @@ def test_80_percent_safe_width_and_body_placement():
     assert placed_full.width <= SAFE_CONTENT_WIDTH + 1e-3
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_speedometer_gauge_open_arc_needle_animation_and_sizes():
     """Directive 6: open 180°-220° speedometer_gauge with ticks, moving needle, and hero/compact sizes."""
     from components.charts import animate_speedometer_gauge, speedometer_gauge
@@ -496,7 +489,7 @@ def test_speedometer_gauge_open_arc_needle_animation_and_sizes():
     assert angle_1 < angle_0  # Clockwise sweep from left (0%) toward right (100%)
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_primary_greater_than_secondary_visual_and_typography_hierarchy():
     """Directive 8: strict Primary > Secondary element scale and word/typography hierarchy."""
     from manim import Rectangle
@@ -560,70 +553,56 @@ def test_primary_greater_than_secondary_visual_and_typography_hierarchy():
     assert eff_pt(hero_3d.readout) > eff_pt(hero_3d.subtitle)
 
 
-def test_apca_and_wcag_contrast_enforcement_and_ebu_r95_smpte_safe_zones():
-    """Modern standards: APCA (Lc >= 60 body, >= 45 large) + WCAG 2.2 AA and EBU R95 / SMPTE ST 2046-1."""
-    # 1. APCA-W3 reference polarity & exhaustive palette validation (WCAG 2.2 AA + APCA)
+def test_apca_wcag_contrast_and_safe_zone_tokens():
+    """Pure-Python APCA (Lc >= 60 body, >= 45 large) + WCAG 2.2 AA and EBU R95 / SMPTE ST 2046-1 tokens."""
     assert apca_contrast("#FFFFFF", C.BG) < -100.0
     assert apca_contrast(C.BG, "#FFFFFF") > 95.0
     assert apca_contrast(C.BG, C.BG) == 0.0
+    assert len(validate_all_wcag_pairs()) > 20
+    assert len(validate_all_apca_pairs()) > 20
 
-    wcag_results = validate_all_wcag_pairs()
-    apca_results = validate_all_apca_pairs()
-    assert len(wcag_results) > 20
-    assert len(apca_results) > 20
-
-    # 2. ensure_contrast / text_color / ui_color reject WCAG-only or low-APCA custom colors
-    # #7E72A8 has WCAG ~4.45 on C.BG and APCA |Lc| ~31 (< 60 body, < 45 large)
     fixed_body = text_color("#7E72A8", C.BG, large=False)
-    assert contrast_ok(fixed_body, C.BG, large=False)
-    assert abs(apca_contrast(fixed_body, C.BG)) >= APCA_LC_BODY
-
+    assert contrast_ok(fixed_body, C.BG, large=False) and abs(apca_contrast(fixed_body, C.BG)) >= APCA_LC_BODY
     fixed_title = text_color("#7E72A8", C.BG, large=True)
-    assert contrast_ok(fixed_title, C.BG, large=True)
-    assert abs(apca_contrast(fixed_title, C.BG)) >= APCA_LC_LARGE
-
+    assert contrast_ok(fixed_title, C.BG, large=True) and abs(apca_contrast(fixed_title, C.BG)) >= APCA_LC_LARGE
     fixed_ui = ui_color("#5A4A8A", C.SURFACE)
-    assert contrast_ok(fixed_ui, C.SURFACE, large=True)
-    assert abs(apca_contrast(fixed_ui, C.SURFACE)) >= APCA_LC_LARGE
+    assert contrast_ok(fixed_ui, C.SURFACE, large=True) and abs(apca_contrast(fixed_ui, C.SURFACE)) >= APCA_LC_LARGE
 
-    # Custom color that passes WCAG 2.2 AA (>= 4.5:1) on BG (#00B383 -> 7.33:1) but fails APCA body (|Lc| ~49.7 < 60)
     lifted = ensure_contrast("#00B383", C.BG, large=False)
-    assert lifted != "#00B383"
-    assert apca_contrast_ok(lifted, C.BG, large=False)
-    assert contrast_ratio(lifted, C.BG) >= 4.5
+    assert lifted != "#00B383" and apca_contrast_ok(lifted, C.BG, large=False) and contrast_ratio(lifted, C.BG) >= 4.5
 
-    # 3. Rendered metric, card, and gauge foregrounds meet APCA + WCAG 2.2 AA
-    if _HAS_MANIM:
-        from components.badges import build_inline_metric_unit
-        from components.charts import speedometer_gauge
-        from components.layout import RTLGrid
-        from components.three_d import radial_gauge_3d
-
-        ml, _v, _u = build_inline_metric_unit("590", "قرار وزاري", value_color=C.ACCENT, bg=C.SURFACE_BADGE)
-        assert contrast_ok(ml.value_color, C.SURFACE_BADGE, large=True)
-        assert contrast_ok(ml.unit_color, C.SURFACE_BADGE, large=False)
-
-        sp = speedometer_gauge(72, "العراق", color=C.GOOD, size="hero")
-        assert contrast_ok(sp.readout.get_color().to_hex(), C.BG, large=True)
-        assert contrast_ok(sp.label_mob.get_color().to_hex(), C.BG, large=False)
-
-        g3d = radial_gauge_3d(0.72, subtitle="نسبة الإنجاز", color=C.ACCENT)
-        assert contrast_ok(g3d.readout.get_color().to_hex(), C.SURFACE_CARD, large=False)
-        assert contrast_ok(g3d.subtitle.get_color().to_hex(), C.BG, large=False)
-
-    # 4. EBU R95 / SMPTE ST 2046-1 explicit safe-zone geometry defaults (10% side margins, 80% safe width)
     assert EBU_R95_TITLE_SAFE_RATIO == 0.80
     assert EBU_R95_SIDE_MARGIN_RATIO == 0.10
     assert SMPTE_ST_2046_1_ACTION_SAFE == 0.93
     assert "EBU R95" in SAFE_ZONES.standard and "SMPTE ST 2046-1" in SAFE_ZONES.standard
     assert SAFE_ZONES.safe_content_width == SAFE_CONTENT_WIDTH == 11.38
     assert SAFE_ZONES.side_margin == SIDE_MARGIN == 1.42
-    if _HAS_MANIM:
-        assert abs(RTLGrid().width - SAFE_ZONES.safe_content_width) < 1e-6
     from components import tokens as _tok
 
     for sym in ("apca_contrast", "apca_contrast_ok", "contrast_ok", "validate_all_apca_pairs", "SAFE_ZONES"):
         assert hasattr(_tok, sym)
+
+
+@pytest.mark.requires_manim
+def test_rendered_components_apca_and_safe_zone_width():
+    """Rendered metric, speedometer, 3D gauge foregrounds meet APCA + WCAG 2.2 AA and RTLGrid matches SAFE_ZONES."""
+    from components.badges import build_inline_metric_unit
+    from components.charts import speedometer_gauge
+    from components.layout import RTLGrid
+    from components.three_d import radial_gauge_3d
+
+    ml, _v, _u = build_inline_metric_unit("590", "قرار وزاري", value_color=C.ACCENT, bg=C.SURFACE_BADGE)
+    assert contrast_ok(ml.value_color, C.SURFACE_BADGE, large=True)
+    assert contrast_ok(ml.unit_color, C.SURFACE_BADGE, large=False)
+
+    sp = speedometer_gauge(72, "العراق", color=C.GOOD, size="hero")
+    assert contrast_ok(sp.readout.get_color().to_hex(), C.BG, large=True)
+    assert contrast_ok(sp.label_mob.get_color().to_hex(), C.BG, large=False)
+
+    g3d = radial_gauge_3d(0.72, subtitle="نسبة الإنجاز", color=C.ACCENT)
+    assert contrast_ok(g3d.readout.get_color().to_hex(), C.SURFACE_CARD, large=False)
+    assert contrast_ok(g3d.subtitle.get_color().to_hex(), C.BG, large=False)
+    assert abs(RTLGrid().width - SAFE_ZONES.safe_content_width) < 1e-6
 
 
 def test_wcag30_working_draft_fluent_apca_hierarchy_and_cognitive_budget():
@@ -664,102 +643,12 @@ def test_wcag30_working_draft_fluent_apca_hierarchy_and_cognitive_budget():
 
 
 # ---------------------------------------------------------------------------
-# 7. Wave A4b — Security, Concurrency, APCA FrameLinter, Uncircled Icons,
-#    Strict 10% Safe Margins + HUD Teardown, and Shared Editorial Helpers
+# 7. APCA FrameLinter, Uncircled Icons, Safe Margins + HUD Teardown,
+#    and Shared Editorial Helpers (SVG/Chromium/64MP cap owned by test_suite_qc_perf_security.py)
 # ---------------------------------------------------------------------------
 
 
-def test_chromium_ssrf_flags_svg_rejection_atomic_cache_and_64mp_cap(tmp_path: Path, monkeypatch):
-    """Verify zero localhost bypass in Chromium flags, strict SVG rejection, atomic PNG write, and 64MP cap."""
-    import os
-    from components import realmedia
-
-    # 1. Chromium SSRF isolation flags: dead proxy + <-loopback>, zero EXCLUDE localhost
-    args = realmedia.CHROMIUM_SVG_ISOLATION_ARGS
-    assert "--proxy-server=http://127.0.0.1:0" in args
-    assert "--proxy-bypass-list=<-loopback>" in args
-    assert all("EXCLUDE localhost" not in a for a in args)
-    assert any(a.startswith("--host-resolver-rules=MAP * ~NOTFOUND") for a in args)
-
-    # 2. Strict SVG pre-raster validation rejects DTD, ENTITY, <script>, and external http/https/file refs
-    bad_svgs = [
-        '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg"/>',
-        '<!ENTITY xxe SYSTEM "file:///etc/passwd"><svg xmlns="http://www.w3.org/2000/svg"/>',
-        '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
-        '<svg xmlns="http://www.w3.org/2000/svg"><image href="http://127.0.0.1:8080/secret"/></svg>',
-        '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://evil.example/x.png"/></svg>',
-        '<svg xmlns="http://www.w3.org/2000/svg"><image href="file:///etc/passwd"/></svg>',
-    ]
-    for idx, payload in enumerate(bad_svgs):
-        svg_file = tmp_path / f"bad_{idx}.svg"
-        svg_file.write_text(payload, encoding="utf-8")
-        with pytest.raises(ValueError):
-            realmedia._rasterize_svg_to_png(svg_file, tmp_path / f"bad_{idx}.png", size=64)
-
-    # Valid SVG with standard xmlns="http://www.w3.org/2000/svg" passes validation & writes atomically via os.replace
-    good_svg = tmp_path / "good.svg"
-    good_svg.write_text(
-        '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#F0B429"/></svg>',
-        encoding="utf-8",
-    )
-    out_png = tmp_path / "good.png"
-    replace_calls: list[tuple[Path, Path]] = []
-    real_replace = os.replace
-
-    def _spy_replace(src, dst):
-        replace_calls.append((Path(src), Path(dst)))
-        return real_replace(src, dst)
-
-    def _fake_cli(_tmp_svg: Path, target_tmp_png: Path, _size: int, _timeout: int) -> bool:
-        assert target_tmp_png != out_png, "Rasterizer must write to a sibling temp file, not directly to target"
-        assert target_tmp_png.parent == out_png.parent
-        if realmedia.Image is not None:
-            realmedia.Image.new("RGBA", (32, 32), (240, 180, 41, 255)).save(target_tmp_png)
-        else:
-            target_tmp_png.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 24)
-        return True
-
-    monkeypatch.setattr(realmedia.os, "replace", _spy_replace)
-    monkeypatch.setattr(realmedia, "_try_cli_svg_rasterizers", _fake_cli)
-    monkeypatch.setattr(realmedia, "_try_browser_svg_rasterizers", lambda *a, **k: False)
-    # Force cairosvg branch to fall through to _fake_cli so we deterministically verify temp-file -> os.replace
-    monkeypatch.setitem(__import__("sys").modules, "cairosvg", None)
-
-    assert realmedia._rasterize_svg_to_png(good_svg, out_png, size=64) is True
-    assert out_png.exists() and out_png.stat().st_size > 0
-    assert len(replace_calls) == 1
-    assert replace_calls[0][1] == out_png.resolve()
-    assert replace_calls[0][0].parent == out_png.resolve().parent
-    assert not replace_calls[0][0].exists()
-
-    # 3. 64MP Pillow decompression cap
-    assert realmedia.MAX_IMAGE_PIXELS == 64_000_000
-    if realmedia.Image is not None:
-        Image = realmedia.Image
-        assert Image.MAX_IMAGE_PIXELS == 64_000_000
-        small_img = tmp_path / "small.png"
-        Image.new("RGB", (64, 64), (18, 0, 43)).save(small_img)
-        opened = realmedia._open_image_safe(small_img, "RGB")
-        assert opened.size == (64, 64)
-
-        class _FakeBombImage:
-            size = (10000, 7000)  # 70MP > 64MP
-
-            def close(self):
-                pass
-
-            def load(self):  # pragma: no cover - must never be reached
-                raise AssertionError("Decompression bomb should be rejected before load()")
-
-            def convert(self, mode):  # pragma: no cover - must never be reached
-                raise AssertionError("Decompression bomb should be rejected before convert()")
-
-        monkeypatch.setattr(realmedia.Image, "open", lambda _p: _FakeBombImage())
-        with pytest.raises((ValueError, Image.DecompressionBombError)):
-            realmedia._open_image_safe(small_img, "RGB")
-
-
-@_requires_manim
+@pytest.mark.requires_manim
 def test_apca_frame_linter_enforcement():
     """Wave 32C: FrameLinter enforces unified WCAG 3.0 APCA (Lc >= 45 large, Lc >= 60 body) + WCAG 2.2 AA."""
     from manim import ORIGIN
@@ -814,7 +703,7 @@ def test_apca_frame_linter_enforcement():
         assert not [v for v in v_tok if v["kind"] == "low_contrast"], tok_hex
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_uncircled_icon_discipline_and_centerline_alignment():
     """Wave A4b: icons default to circle=False (no Circle wrapper) and align 1.33x on exact horizontal centerline."""
     from manim import ORIGIN, Circle
@@ -857,9 +746,38 @@ def test_uncircled_icon_discipline_and_centerline_alignment():
     assert abs(aligned.icon_mob.get_center()[1] - aligned.text_mob.get_center()[1]) < 1e-4
 
 
-@_requires_manim
+class _HudTeardownScene(_DummyPlateScene):
+    def __init__(self, plate_mob):
+        super().__init__(plate_mob)
+        self.cue_times = {"rehook": 0.0}
+        self.fixed_in_frame = []
+        self._fixed_hud_mobjects = []
+        self._shot_fixed_hud = ()
+
+    def dur(self, _key, cap=None):
+        return 0.5 if cap is None else min(0.5, cap)
+
+    def add_fixed_in_frame_mobjects(self, *mobs):
+        for m in mobs:
+            if m not in self.fixed_in_frame:
+                self.fixed_in_frame.append(m)
+
+    def remove_fixed_in_frame_mobjects(self, *mobs):
+        for m in mobs:
+            if m in self.fixed_in_frame:
+                self.fixed_in_frame.remove(m)
+
+    def register_fixed_hud(self, *mobs):
+        for m in mobs:
+            if m is not None and m not in self._fixed_hud_mobjects:
+                self._fixed_hud_mobjects.append(m)
+        self.add_fixed_in_frame_mobjects(*mobs)
+
+
+@pytest.mark.requires_manim
 def test_safe_margins_and_plate_hud_teardown():
-    """Wave A4b / 4A-1: exact 10% safe margins (5.69/3.20/-3.20/11.38) and zero HUD leak across shot transitions."""
+    """Exact 10% safe margins (5.69/3.20/-3.20/11.38) and zero HUD leak across shot transitions."""
+    from manim import Group
     from components.layout import SAFE_Y_BOTTOM, crossfade_plate, store_shot
     from components.shot_helpers import (
         CAPTION_SAFE_BOTTOM_BUFF,
@@ -869,65 +787,24 @@ def test_safe_margins_and_plate_hud_teardown():
         play_rehook_beat,
     )
 
-    assert SAFE_X == 5.69
-    assert SAFE_Y == 3.20
-    assert SAFE_Y_BOTTOM == -3.20
-    assert SMPTE_SAFE_WIDTH == 11.38
-    assert CAPTION_SAFE_BOTTOM_BUFF == 0.80
+    assert (SAFE_X, SAFE_Y, SAFE_Y_BOTTOM, SMPTE_SAFE_WIDTH, CAPTION_SAFE_BOTTOM_BUFF) == (5.69, 3.20, -3.20, 11.38, 0.80)
     assert round(-4.0 + CAPTION_SAFE_BOTTOM_BUFF, 2) == -3.20
 
-    class _HudTeardownScene(_DummyPlateScene):
-        def __init__(self, plate_mob):
-            super().__init__(plate_mob)
-            self.cue_times = {"rehook": 0.0}
-            self.fixed_in_frame = []
-            self._fixed_hud_mobjects = []
-            self._shot_fixed_hud = ()
-
-        def dur(self, _key, cap=None):
-            return 0.5 if cap is None else min(0.5, cap)
-
-        def add_fixed_in_frame_mobjects(self, *mobs):
-            for m in mobs:
-                if m not in self.fixed_in_frame:
-                    self.fixed_in_frame.append(m)
-
-        def remove_fixed_in_frame_mobjects(self, *mobs):
-            for m in mobs:
-                if m in self.fixed_in_frame:
-                    self.fixed_in_frame.remove(m)
-
-        def register_fixed_hud(self, *mobs):
-            for m in mobs:
-                if m is not None and m not in self._fixed_hud_mobjects:
-                    self._fixed_hud_mobjects.append(m)
-            self.add_fixed_in_frame_mobjects(*mobs)
-
-    from manim import Group
-
-    plate_a = _make_dummy_plate()
-    plate_b = _make_dummy_plate()
+    plate_a, plate_b = _make_dummy_plate(), _make_dummy_plate()
     sc = _HudTeardownScene(plate_a)
     store_shot(sc, Group(plate_a))
 
     badge = play_rehook_beat(sc, "rehook", "نقطة تحول مهمة", accent=C.GOLD, style="plate", plate_mob=plate_a)
-    assert badge is not None
-    assert badge.get_bottom()[1] >= -3.20 - 1e-3
-    assert badge in sc._prev_shot_group.submobjects
-    assert badge in sc._shot_fixed_hud
-    assert badge in sc.fixed_in_frame
+    assert badge is not None and badge.get_bottom()[1] >= -3.20 - 1e-3
+    assert badge in sc._prev_shot_group.submobjects and badge in sc._shot_fixed_hud and badge in sc.fixed_in_frame
 
-    # Transition to next shot: badge must be torn down from mobjects AND fixed_in_frame while logo stays
     crossfade_plate(sc, plate_b, run_time=0.2)
-    assert badge not in sc.mobjects
-    assert badge not in sc.fixed_in_frame
-    assert badge not in sc._fixed_hud_mobjects
-    assert badge not in sc._shot_fixed_hud
-    assert sc._logo_mob in sc.mobjects
-    assert sc._logo_mob in sc.fixed_in_frame
+    assert badge not in sc.mobjects and badge not in sc.fixed_in_frame
+    assert badge not in sc._fixed_hud_mobjects and badge not in sc._shot_fixed_hud
+    assert sc._logo_mob in sc.mobjects and sc._logo_mob in sc.fixed_in_frame
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_shared_boxless_editorial_helpers_and_pruned_exports():
     """Verify shared boxless editorial helpers live in components.layout & components, and dead exports are pruned."""
     assert "apca_contrast_rgb" not in components._EXPORT_MAP
@@ -970,25 +847,17 @@ def test_shared_boxless_editorial_helpers_and_pruned_exports():
     assert callable(icon_text_row)
 
 
-@_requires_manim
-def test_consolidated_ch02_ch10_layout_helpers():
-    """Wave 1B: shared Ch02-Ch10 editorial, motion, scaled-label, and portrait helpers in components.layout."""
-    from types import SimpleNamespace
-    from manim import LEFT, RIGHT, UP, Circle, Line, Rectangle
+@pytest.mark.requires_manim
+def test_consolidated_editorial_and_label_helpers():
+    """Shared Ch02-Ch10 editorial, hairline, and scaled-label helpers in components.layout."""
+    from manim import UP, Rectangle
     from components.layout import (
         accent_rail,
         ar_single_label,
-        attach_float,
-        attach_flow_packets,
-        attach_pulse_glow,
-        attach_scan_line,
-        attach_spin,
         bullet_line,
         hairline,
-        layout_portrait_shot,
         orbital_telemetry_ring,
         rel_offset,
-        rtl_grid,
         scaled_ar_label,
         scaled_bullet_line,
         takeaway_strip,
@@ -1003,25 +872,33 @@ def test_consolidated_ch02_ch10_layout_helpers():
     rel_offset(box, UP * 0.5)
     assert abs(box.get_center()[1] - 0.5) < 1e-4
 
-    lbl = ar_single_label("التحول الرقمي", max_width=5.0, size=38)
-    assert lbl.width <= 5.05
-    slbl = scaled_ar_label("تفاصيل ثانوية", max_width=4.0, size=24)
-    assert slbl.width <= 4.05
-    slbl_fit = scaled_ar_label("تفاصيل ثانوية طويلة جداً", max_width=2.5, size=24, fit_via_scale=True)
-    assert slbl_fit.width <= 2.55
+    assert ar_single_label("التحول الرقمي", max_width=5.0, size=38).width <= 5.05
+    assert scaled_ar_label("تفاصيل ثانوية", max_width=4.0, size=24).width <= 4.05
+    assert scaled_ar_label("تفاصيل ثانوية طويلة جداً", max_width=2.5, size=24, fit_via_scale=True).width <= 2.55
+    assert bullet_line("نقطة تحريرية واضحة", C.GOLD, max_width=6.0, use_ui_color=True).width <= 6.05
+    assert scaled_bullet_line("نقطة ثانوية", C.TEAL, max_width=5.0, size=24).width <= 5.05
+    assert takeaway_strip("الخلاصة: التنسيق قبل التوسّع", C.GOLD, width=10.8).width <= 10.85
+    assert len(orbital_telemetry_ring(1.2).submobjects) == 4
 
-    bl = bullet_line("نقطة تحريرية واضحة", C.GOLD, max_width=6.0, use_ui_color=True)
-    assert bl.width <= 6.05
-    sbl = scaled_bullet_line("نقطة ثانوية", C.TEAL, max_width=5.0, size=24)
-    assert sbl.width <= 5.05
-    strip = takeaway_strip("الخلاصة: التنسيق قبل التوسّع", C.GOLD, width=10.8)
-    assert strip.width <= 10.85
 
-    ring = orbital_telemetry_ring(1.2)
-    assert len(ring.submobjects) == 4
+@pytest.mark.requires_manim
+def test_consolidated_motion_updaters_and_portrait_layout():
+    """Shared Ch02-Ch10 motion updaters and layout_portrait_shot safe-zone placement."""
+    from types import SimpleNamespace
+    from manim import LEFT, RIGHT, Circle, Line, Rectangle
+    from components.layout import (
+        ar_single_label,
+        attach_float,
+        attach_flow_packets,
+        attach_pulse_glow,
+        attach_scan_line,
+        attach_spin,
+        layout_portrait_shot,
+        rtl_grid,
+        scaled_bullet_line,
+    )
 
-    static_scene = SimpleNamespace(animate_mode=False)
-    anim_scene = SimpleNamespace(animate_mode=True)
+    static_scene, anim_scene = SimpleNamespace(animate_mode=False), SimpleNamespace(animate_mode=True)
     c1 = Circle(radius=0.5)
     attach_float(static_scene, c1)
     assert len(c1.updaters) == 0
@@ -1030,31 +907,48 @@ def test_consolidated_ch02_ch10_layout_helpers():
     attach_spin(anim_scene, c1)
     assert len(c1.updaters) == 3
 
-    ln = Line(LEFT * 2.0, RIGHT * 2.0)
-    pkts = attach_flow_packets(anim_scene, ln, count=3)
-    assert len(pkts) == 3
-    assert all(len(p.updaters) == 1 for p in pkts)
+    pkts = attach_flow_packets(anim_scene, Line(LEFT * 2.0, RIGHT * 2.0), count=3)
+    assert len(pkts) == 3 and all(len(p.updaters) == 1 for p in pkts)
     beam = Line(LEFT * 1.0, RIGHT * 1.0)
     attach_scan_line(anim_scene, beam, axis="y", span=1.2)
     assert len(beam.updaters) == 1
 
     grid = rtl_grid()
     portrait = Rectangle(width=2.6, height=3.9)
-    title_mob = ar_single_label("شخصية رئيسية", max_width=5.0, size=48)
-    sec_block = scaled_bullet_line("تصريح رسمي مختصر", C.GOLD, max_width=5.0, size=24)
-    tg, sb = layout_portrait_shot(grid, portrait, title_mob, sec_block)
+    tg, sb = layout_portrait_shot(
+        grid,
+        portrait,
+        ar_single_label("شخصية رئيسية", max_width=5.0, size=48),
+        scaled_bullet_line("تصريح رسمي مختصر", C.GOLD, max_width=5.0, size=24),
+    )
     assert portrait.get_right()[0] <= grid.safe_x + 0.05
     assert tg.get_left()[0] >= grid.LOGO_CLEAR_LEFT_X - 0.05
     assert sb.get_bottom()[1] >= grid.bottom_floor - 0.05
 
 
-@_requires_manim
-def test_fg_motion_lifecycle_compound_pct_ranges_and_speedometer_zero():
-    """Wave 4A-1: foreground motion updater cleanup, compound % ranges, and speedometer 0% alignment."""
+def test_compound_percent_ranges_bidi():
+    """Pure-Python compound percentage ranges in ar_numeric_expr preserve logical Arabic RTL order."""
+    from components.arabic import _normalize_percent_tokens
+
+    assert _normalize_percent_tokens("10%") == "%10"
+    assert _normalize_percent_tokens("-15%") == "-%15"
+    r1 = ar_numeric_expr("10% - 20%")
+    assert r1 == "\u2067\u2066%10\u2069\u00a0-\u00a0\u2066%20\u2069\u2069"
+    assert ar_numeric_expr(r1) == r1
+    r2 = ar_numeric_expr("2% – 2.75%")
+    assert r2 == "\u2067\u2066%2\u2069\u00a0–\u00a0\u2066%2.75\u2069\u2069"
+    assert ar_numeric_expr(r2) == r2
+    assert ar_numeric_expr("10٪ - 20٪") == r1
+    auto_rng = auto_isolate_bidi("هامش 10% - 20% ربح")
+    assert r1 in auto_rng and auto_isolate_bidi(auto_rng) == auto_rng
+
+
+@pytest.mark.requires_manim
+def test_fg_motion_lifecycle_and_cine_cleanup():
+    """Foreground motion primitives skip static scenes & Arabic text and clear cleanly in cine()."""
     from types import SimpleNamespace
     from manim import LEFT, RIGHT, Circle, Line, Rectangle
-    from components.arabic import _normalize_percent_tokens, ar
-    from components.charts import speedometer_gauge
+    from components.arabic import ar
     from components.shot_helpers import (
         attach_fg_flow_packets,
         attach_fg_float,
@@ -1064,27 +958,8 @@ def test_fg_motion_lifecycle_compound_pct_ranges_and_speedometer_zero():
         clear_fg_motion,
     )
 
-    # 1. Compound percentage ranges in ar_numeric_expr (logical Arabic RTL order, idempotent)
-    assert _normalize_percent_tokens("10%") == "%10"
-    assert _normalize_percent_tokens("-15%") == "-%15"
-    r1 = ar_numeric_expr("10% - 20%")
-    assert r1 == "\u2067\u2066%10\u2069\u00a0-\u00a0\u2066%20\u2069\u2069"
-    assert ar_numeric_expr(r1) == r1
-    r2 = ar_numeric_expr("2% – 2.75%")
-    assert r2 == "\u2067\u2066%2\u2069\u00a0–\u00a0\u2066%2.75\u2069\u2069"
-    assert ar_numeric_expr(r2) == r2
-    r3 = ar_numeric_expr("10٪ - 20٪")
-    assert r3 == r1
-    auto_rng = auto_isolate_bidi("هامش 10% - 20% ربح")
-    assert r1 in auto_rng
-    assert auto_isolate_bidi(auto_rng) == auto_rng
-
-    # 2. Foreground motion primitives: static skip, Arabic text guard, and cine() cleanup before store_shot
-    static_scene = SimpleNamespace(animate_mode=False)
-    anim_scene = SimpleNamespace(animate_mode=True)
-    c_mob = Circle(radius=0.4)
-    txt_mob = ar("نص عربي ثابت", size=40)
-    ln_mob = Line(LEFT * 1.5, RIGHT * 1.5)
+    static_scene, anim_scene = SimpleNamespace(animate_mode=False), SimpleNamespace(animate_mode=True)
+    c_mob, txt_mob, ln_mob = Circle(radius=0.4), ar("نص عربي ثابت", size=40), Line(LEFT * 1.5, RIGHT * 1.5)
 
     assert attach_fg_float(static_scene, c_mob) is None
     assert attach_fg_orbit(static_scene, c_mob) is None
@@ -1092,13 +967,11 @@ def test_fg_motion_lifecycle_compound_pct_ranges_and_speedometer_zero():
     static_pkts = attach_fg_flow_packets(static_scene, ln_mob, count=2)
     assert len(static_pkts) == 2 and all(len(p.updaters) == 0 for p in static_pkts)
 
-    # Arabic text must NEVER receive float/orbit/pulse updaters even in animate_mode=True
     assert attach_fg_float(anim_scene, txt_mob) is None
     assert attach_fg_orbit(anim_scene, txt_mob) is None
     assert attach_fg_pulse(anim_scene, txt_mob) is None
     assert len(txt_mob.updaters) == 0
 
-    # Non-text graphics receive updaters in animate_mode=True and clear cleanly via clear_fg_motion
     assert attach_fg_float(anim_scene, c_mob) is not None
     assert attach_fg_orbit(anim_scene, c_mob, oscillate_amp=0.12) is not None
     assert attach_fg_pulse(anim_scene, c_mob, scale_amp=0.02) is not None
@@ -1107,22 +980,22 @@ def test_fg_motion_lifecycle_compound_pct_ranges_and_speedometer_zero():
     clear_fg_motion(anim_scene, c_mob, live_pkts)
     assert len(c_mob.updaters) == 0 and all(len(p.updaters) == 0 for p in live_pkts)
 
-    # Verify cine(mode="linear", fg_motion=...) and cine(mode="show", fg_motion=...) clear updaters before store_shot
-    plate1 = Rectangle(width=14.2, height=8.0)
+    plate1, orb1 = Rectangle(width=14.2, height=8.0), Circle(radius=0.35)
     sc_lin = _DummyPlateScene(plate1)
-    orb1 = Circle(radius=0.35)
     cine(sc_lin, plate1, None, [(orb1, "pop")], mode="linear", hold=0.25, fg_motion=[("float", orb1), ("pulse", orb1)])
-    assert len(orb1.updaters) == 0
-    assert not getattr(sc_lin, "_fg_motion_entries", [])
+    assert len(orb1.updaters) == 0 and not getattr(sc_lin, "_fg_motion_entries", [])
 
-    plate2 = Rectangle(width=14.2, height=8.0)
+    plate2, orb2 = Rectangle(width=14.2, height=8.0), Circle(radius=0.35)
     sc_show = _DummyPlateScene(plate2)
-    orb2 = Circle(radius=0.35)
     cine(sc_show, plate2, None, [("c1", orb2, "pop")], mode="show", shot_id="S1", fg_motion=[("orbit", orb2)])
-    assert len(orb2.updaters) == 0
-    assert not getattr(sc_show, "_fg_motion_entries", [])
+    assert len(orb2.updaters) == 0 and not getattr(sc_show, "_fg_motion_entries", [])
 
-    # 3. speedometer_gauge zero-resting alignment & divider-safe label padding
+
+@pytest.mark.requires_manim
+def test_speedometer_gauge_zero_resting_alignment():
+    """speedometer_gauge zero-resting alignment & divider-safe label padding."""
+    from components.charts import speedometer_gauge
+
     zero_g = speedometer_gauge(
         0.0,
         "بلا نص منشور",
@@ -1150,7 +1023,7 @@ def test_fg_motion_lifecycle_compound_pct_ranges_and_speedometer_zero():
 # ---------------------------------------------------------------------------
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_smartphone_mockup_and_panel_contracts():
     """Wave 31D: unified tall smartphone_mockup() (height >= 1.8*width, episode-agnostic) & opt-in panel()."""
     import sys
@@ -1359,7 +1232,7 @@ def _make_stepping_plate_scene(plate, *, animate_mode: bool = True):
     return _SteppingPlateScene()
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_cine_explicit_fg_motion_lifecycle_all_modes():
     """Verify explicit fg_motion updaters execute across frames before cleanup in all 5 cine modes."""
     from manim import Circle, Rectangle
@@ -1389,7 +1262,7 @@ def test_cine_explicit_fg_motion_lifecycle_all_modes():
         assert not getattr(sc, "_fg_motion_entries", [])
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_cine_safe_default_motion_discovery_and_override():
     """Verify safe auto-motion discovery skips text/plates/logos/dividers, runs by default, and respects overrides."""
     from manim import Circle, Line, Rectangle
@@ -1428,7 +1301,7 @@ def test_cine_safe_default_motion_discovery_and_override():
     assert sc_static.updater_ticks == 0 and len(orb_static.updaters) == 0
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_rtl_header_zone_and_reveal_text_dispatch(monkeypatch):
     """Verify RTLGrid.header_zone preserves .source_text and reveal_text dispatches write_rtl vs pop_in."""
     from manim import Circle, Line, Rectangle, VGroup
@@ -1483,7 +1356,7 @@ def test_rtl_header_zone_and_reveal_text_dispatch(monkeypatch):
     assert events == [("pop_in", None)]
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_cine_modes_forward_word_timestamps_to_reveal_text(monkeypatch):
     """Verify cine show, graph, and linear modes forward resolved word_timestamps into reveal_text."""
     from manim import Circle, Rectangle
@@ -1527,7 +1400,7 @@ def test_cine_modes_forward_word_timestamps_to_reveal_text(monkeypatch):
         assert captured_ts[0][1] is not None and len(captured_ts[0][1]) == 2
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_ziggurat_logo_satellite_orbits_continuously():
     """The emerald satellite circle in the persistent Ziggurat logo orbits smoothly and continuously
     along the tilted elliptical ring, occluding behind the Ziggurat on the rear arc, and is never
@@ -1585,7 +1458,7 @@ def test_ziggurat_logo_satellite_orbits_continuously():
         assert len(logo.updaters) >= 1
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_final_sweep_bidi_bignum_and_kufi_decimal_counter():
     """BiDi-immune bignum ranges/signs preserve RTL reading order and ar_decimal_number uses Noto Kufi Arabic."""
     from components.arabic import AR_FONT, MIN_FONT_SIZE, ar_decimal_number
@@ -1623,7 +1496,7 @@ def test_final_sweep_bidi_bignum_and_kufi_decimal_counter():
     assert cn._final_value == 9
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_ar_paragraph_cached_width_renders_at_most_once_per_final_line(monkeypatch):
     """Verify ar_paragraph wraps using cached width measurement without per-word Pango/Cairo probes."""
     from components import arabic
@@ -1695,7 +1568,7 @@ def test_logo_sha256_cache_and_plate_cache_version_quality_determinism(tmp_path:
     assert plates.PLATE_CACHE_VER
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_promoted_chart_label_styling_and_plinth_3d():
     """Verify secondary label styling params on RTL charts/gauges and promoted plinth_3d."""
     from components.charts import bar_chart_rtl, gauge_rtl, progress_bar_rtl
@@ -1739,7 +1612,7 @@ def test_promoted_chart_label_styling_and_plinth_3d():
     assert getattr(plinth, "lint_ignore", False) is True
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_promoted_brand_icons_product_logos_and_lockup():
     """Verify promoted load_brand_icon, load_product_logo (with path guard), and brand_lockup."""
     from components.arabic import ar_title
@@ -1775,7 +1648,7 @@ def test_promoted_brand_icons_product_logos_and_lockup():
     assert lk_ltr.width > 0
 
 
-@_requires_manim
+@pytest.mark.requires_manim
 def test_smartphone_mockup_custom_height_extra_content_and_bars():
     """Verify smartphone_mockup supports target_height, extra_content, and custom_bars."""
     from components.arabic import ar_title
@@ -1808,12 +1681,28 @@ def test_smartphone_mockup_custom_height_extra_content_and_bars():
     assert extra in custom.get_family()
 
 
+@pytest.mark.requires_manim
+def test_bidi_numeric_ranges_signs_floor_and_decimal_font():
+    """BiDi-immune VGroup ranges/signs, 38pt legibility floor, and Noto Kufi DecimalNumber binding."""
+    from components.arabic import AR_FONT, MIN_FONT_SIZE, ar_decimal_number, ar_numeric_markup
+    from components.badges import bignum
+    from components.layout import counter_num
 
+    for expr in ("2.4–2.6", "2.4-2.6", "4–5", "4-5"):
+        rng = bignum(expr, size=48)
+        assert hasattr(rng, "start_mob") and hasattr(rng, "sep_mob") and hasattr(rng, "end_mob")
+        assert rng.start_mob.get_center()[0] > rng.sep_mob.get_center()[0] > rng.end_mob.get_center()[0]
 
+    for expr in ("+25", "+75", "+1.8", "-10"):
+        sgn = bignum(expr, size=48)
+        assert hasattr(sgn, "sign_mob") and hasattr(sgn, "value_mob")
+        assert sgn.sign_mob.get_center()[0] > sgn.value_mob.get_center()[0]
 
+    assert ar_numeric_markup("25", size=24)._effective_font_size >= MIN_FONT_SIZE
+    assert bignum("25", size=24)._effective_font_size >= MIN_FONT_SIZE
 
-
-
-
-
-
+    for dn in (ar_decimal_number(42, size=48), counter_num(100, size=48)):
+        assert len(dn.submobjects) > 0
+        assert all(getattr(m, "font", None) == AR_FONT for m in dn.submobjects)
+        dn.set_value(88)
+        assert all(getattr(m, "font", None) == AR_FONT for m in dn.submobjects)

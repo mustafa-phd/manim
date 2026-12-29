@@ -111,3 +111,103 @@ def _restore_manim_frame_config():
         manim_module.config.frame_width = _DEFAULT_FRAME_WIDTH
         manim_module.config.frame_height = _DEFAULT_FRAME_HEIGHT
 
+
+@pytest.fixture
+def clean_synthetic_portrait(pil_image, pil_draw):
+    """Return a clean 256x384 (2:3) synthetic portrait with sharp face-ROI and natural torso texture."""
+    im = pil_image.new("RGB", (256, 384), (70, 75, 85))
+    draw = pil_draw.Draw(im)
+    for x in range(0, 256, 8):
+        shade = 60 + (x * 19) % 45
+        draw.line([(x, 0), (x + 12, 60)], fill=(shade, shade + 4, shade + 8), width=3)
+    draw.ellipse((74, 58, 182, 198), fill=(190, 150, 130), outline=(40, 30, 25), width=3)
+    draw.ellipse((96, 102, 118, 118), fill=(25, 25, 25))
+    draw.ellipse((138, 102, 160, 118), fill=(25, 25, 25))
+    draw.line([(104, 158), (152, 158)], fill=(60, 30, 30), width=4)
+    for y in range(66, 190, 10):
+        draw.line([(84, y), (172, y + 3)], fill=(120 + (y % 50), 90, 80), width=2)
+    for y in range(240, 384, 6):
+        for x in range(0, 256, 10):
+            c = 35 + ((x + y * 3) % 30)
+            draw.rectangle((x, y, x + 5, y + 3), fill=(c, c + 3, c + 8))
+    return im
+
+
+@pytest.fixture
+def audit_single_portrait(tmp_path):
+    """Return a helper that writes a single portrait under an isolated repo root and runs qc_local.audit_portraits."""
+    import json
+
+    from pipeline import qc_local
+
+    def _run(name: str, im, metadata: dict | None = None) -> dict:
+        root = tmp_path / name
+        ep_cfg = root / "videos" / qc_local.DEFAULT_EPISODE_SLUG / "episode_config.py"
+        ep_cfg.parent.mkdir(parents=True, exist_ok=True)
+        ep_cfg.write_text(f'PORTRAIT_REGISTRY = {{"s": "{name}.png"}}\n', encoding="utf-8")
+        p = root / "assets" / "people" / f"{name}.png"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        im.save(p, "PNG")
+        if metadata is not None:
+            (root / "assets" / "people" / "portraits_metadata.json").write_text(
+                json.dumps(metadata), encoding="utf-8"
+            )
+        return qc_local.audit_portraits(repo_root=root)
+
+    return _run
+
+
+@pytest.fixture
+def make_ffprobe_payload():
+    """Return a factory building synthetic ffprobe JSON dicts for export QC tests."""
+
+    def _build(
+        w: int,
+        h: int,
+        level: int,
+        bitrate_bps: int,
+        *,
+        hevc: bool = False,
+        color_transfer: str = "bt709",
+        color_space: str = "bt709",
+        color_primaries: str = "bt709",
+        pix_fmt: str = "yuv420p",
+        profile: str | None = None,
+        color_range: str = "tv",
+        duration: str = "10.0",
+        fps: str = "60/1",
+    ) -> dict:
+        return {
+            "format": {"duration": duration, "bit_rate": str(bitrate_bps)},
+            "streams": [
+                {
+                    "codec_type": "video",
+                    "codec_name": "hevc" if hevc else "h264",
+                    "codec_tag_string": "hvc1" if hevc else "avc1",
+                    "profile": profile or ("Main" if hevc else "High"),
+                    "width": w,
+                    "height": h,
+                    "r_frame_rate": fps,
+                    "level": level,
+                    "field_order": "progressive",
+                    "pix_fmt": pix_fmt,
+                    "color_space": color_space,
+                    "color_primaries": color_primaries,
+                    "color_transfer": color_transfer,
+                    "color_range": color_range,
+                    "duration": duration,
+                    "bit_rate": str(bitrate_bps),
+                },
+                {
+                    "codec_type": "audio",
+                    "codec_name": "aac",
+                    "profile": "LC",
+                    "sample_rate": "48000",
+                    "duration": duration,
+                },
+            ],
+        }
+
+    return _build
+
+
