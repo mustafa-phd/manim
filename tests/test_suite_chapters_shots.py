@@ -1577,10 +1577,11 @@ def test_rebuilt_chapter_drivers_semantic_order_and_keys():
 
 @pytest.mark.requires_manim
 def test_split_divider_icon_row_and_gap_symmetry(monkeypatch, tmp_path):
-    """Verify all 18 split-divider and 3-column divider shots share exact icon Y and divider gaps."""
+    """Verify all 19 split-divider and 3-column divider shots share exact icon Y and divider gaps."""
     import manim
     from PIL import Image
 
+    from chapters.shots02_promises import S14UnifyOrRepeat
     from chapters.shots03_cloud import S19CloudExists, S20CloudQuestion
     from chapters.shots07_boycott import S51CountingUnits
     from chapters.shots08_structure import S62NameShrunk, S65NotCosmetic
@@ -1626,6 +1627,7 @@ def test_split_divider_icon_row_and_gap_symmetry(monkeypatch, tmp_path):
     monkeypatch.setattr(_realmedia, "render_bg_plate", _safe_bg)
 
     two_col_shots = (
+        S14UnifyOrRepeat,
         S19CloudExists,
         S20CloudQuestion,
         S51CountingUnits,
