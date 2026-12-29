@@ -1037,7 +1037,7 @@ class S99MarketActivation(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s99_market_esignature_activation.jpg",
-            darken=0.58,
+            darken=0.46,
             tint=0.44,
             blur=3,
             scrims=(("top", 0.92, 0.46), ("bottom", 0.92, 0.54)),

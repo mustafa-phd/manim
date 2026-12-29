@@ -358,8 +358,8 @@ class S111ThreeTests(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s111_three_practical_tests.jpg",
-            darken=0.58,
-            tint=0.44,
+            darken=0.36,
+            tint=0.48,
             blur=3,
             scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.54)),
             z_index=-10,
@@ -595,7 +595,7 @@ class S114HundredDayPlan(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s114_hundred_day_plan.jpg",
-            darken=0.72,
+            darken=0.38,
             tint=0.60,
             blur=3,
             scrims=(("top", 0.94, 0.50), ("bottom", 0.94, 0.62)),
@@ -1019,52 +1019,86 @@ class S118TransparentAccount(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("اختبار الحساب الشفاف", accent=GOLD, title_size=62)
 
-        # RIGHT: Concrete $150M Financial Ledger Card with live counter & breakdown bars
+        # TOP BAND: Unified $150M Financial Ledger Card (RIGHT: single-line Cairo 150 مليون دولار + subtitle, LEFT: 3 breakdown bars)
+        savings_metric = fit_arabic_text(
+            REPORTED_SAVINGS_AR,
+            max_width=5.40,
+            size=48,
+            color="#FFE082",
+            bg=C.SURFACE_DEEP,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        lead = fit_arabic_text(
+            "بلا منهجية منشورة",
+            max_width=5.40,
+            size=38,
+            color="#FFD6DE",
+            bg=C.SURFACE_DEEP,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        ledger_text = rtl_stack(savings_metric, lead, buff=0.14, aligned_edge=RIGHT)
+        b1 = _mini_meter(0.85, GOLD, width=4.35, height=0.20)
+        b2 = _mini_meter(0.52, SKY, width=4.35, height=0.20)
+        b3 = _mini_meter(0.18, CORAL, width=4.35, height=0.20)
+        ledger_bars = rtl_stack(b1, b2, b3, buff=0.22, aligned_edge=RIGHT)
+        divider = _v_divider(height=1.55, color=GOLD, opacity=0.48)
+        ledger_inner = rtl_row(ledger_text, divider, ledger_bars, buff=0.38)
         ledger_bg = _mark_lint_ignore(
             RoundedRectangle(
-                corner_radius=0.16,
-                width=4.42,
-                height=3.45,
+                corner_radius=0.18,
+                width=11.00,
+                height=max(2.05, float(ledger_inner.height) + 0.52),
                 fill_color=C.SURFACE_DEEP,
                 fill_opacity=0.95,
                 stroke_color=GOLD,
                 stroke_width=2.8,
             )
         )
-        num_150 = _counter_num(150, num_decimal_places=0, size=66, color=GOLD)
-        _, sav_unit = REPORTED_SAVINGS_AR.split(" ", 1)
-        sav_lbl = fit_arabic_text(sav_unit, max_width=4.18, size=38, color=CREAM, bg=C.SURFACE_DEEP, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        b1 = _mini_meter(0.85, GOLD, width=3.75, height=0.16)
-        b2 = _mini_meter(0.52, SKY, width=3.75, height=0.16)
-        b3 = _mini_meter(0.18, CORAL, width=3.75, height=0.16)
-        ledger_inner = rtl_stack(num_150, sav_lbl, b1, b2, b3, buff=0.22, aligned_edge=RIGHT)
+        ledger_inner.match_x(ledger_bg).match_y(ledger_bg)
         ledger = Group(ledger_bg, ledger_inner)
 
-        divider = _v_divider(height=3.5, color=GOLD, opacity=0.48)
+        # BOTTOM BAND: 3 Sharp Single-Line Audit Questions with crisp right-edge accent rules
+        def _compact_q(text: str, accent: str) -> Group:
+            lbl = fit_arabic_text(
+                text,
+                max_width=10.40,
+                size=38,
+                color=CREAM,
+                bg=C.BG,
+                max_lines=1,
+                aligned_edge=RIGHT,
+                strict_single_line=True,
+            )
+            bar = _mark_lint_ignore(
+                RoundedRectangle(
+                    corner_radius=0.04,
+                    width=0.09,
+                    height=max(0.42, float(lbl.height) * 0.92),
+                    fill_color=accent,
+                    fill_opacity=0.95,
+                    stroke_width=0,
+                )
+            )
+            row = rtl_row(bar, lbl, buff=0.18)
+            row.bar = bar
+            return row
 
-        # LEFT: 3 Sharp Audit Questions with crisp right-edge accent rules
-        lead = fit_arabic_text(
-            "بلا منهجية منشورة",
-            max_width=6.20,
-            size=SIZE.card_title,
-            color="#FFD6DE",
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
-        q1 = _editorial_line("ما تعريف الثانية؟", GOLD, max_width=6.20, size=SIZE.body, color=C.TEXT_SOFT)
-        q2 = _editorial_line("سنوي أم مرة واحدة؟", SKY, max_width=6.20, size=SIZE.body, color=C.TEXT_SOFT)
-        q3 = _editorial_line("أين كشف المنهجية؟", CORAL, max_width=6.20, size=SIZE.body, color=C.TEXT_SOFT)
-        questions = rtl_stack(lead, q1, q2, q3, buff=0.32, aligned_edge=RIGHT)
+        q1 = _compact_q("ما تعريف الثانية بعد النفط؟", GOLD)
+        q2 = _compact_q("سنوي أم مرة واحدة؟", SKY)
+        q3 = _compact_q("أين كشف المنهجية؟", CORAL)
+        questions = rtl_stack(q1, q2, q3, buff=0.28, aligned_edge=RIGHT)
 
-        body = rtl_row(ledger, divider, questions, buff=0.24)
-        g.place_in_body(body, header_mob=hdr, gap=0.42)
+        body = rtl_stack(ledger, questions, buff=0.38, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.34)
         cine(
             self,
             p,
             hdr,
-            [(ledger, "grow"), (divider, "fade"), (lead, "rise"), (q1, "rise"), (q2, "rise"), (q3, "pop")],
+            [(ledger, "grow"), (q1, "rise"), (q2, "rise"), (q3, "pop")],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -1073,8 +1107,7 @@ class S118TransparentAccount(ShotScene):
             lambda: [
                 (
                     [
-                        ChangeDecimalToValue(num_150, 150),
-                        Indicate(num_150, scale_factor=1.10, color=GOLD),
+                        Indicate(savings_metric, scale_factor=1.08, color=GOLD),
                         Indicate(q3.bar, scale_factor=1.16, color=CORAL),
                     ],
                     1.15,
@@ -1424,7 +1457,7 @@ class S121bWhoPaysWhoBenefits(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s121b_who_pays_who_benefits.jpg",
-            darken=0.82,
+            darken=0.68,
             tint=0.66,
             blur=3,
             focus=(0.5, 0.5),
@@ -1493,7 +1526,7 @@ class S122Verdict(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s122_final_verdict_no_law.jpg",
-            darken=0.74,
+            darken=0.40,
             tint=0.62,
             blur=4,
             scrims=(("top", 0.96, 0.56), ("bottom", 0.96, 0.64)),

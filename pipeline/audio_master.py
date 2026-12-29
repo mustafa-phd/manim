@@ -58,6 +58,7 @@ try:
         TTML_1_0_VERSION,
         _safe_ffmpeg_io_path,
         probe_media,
+        resolve_export_profile_name,
         run as _run_cmd,
         run_subprocess,
         sha256_file,
@@ -83,6 +84,7 @@ except ImportError:
         TTML_1_0_VERSION,
         _safe_ffmpeg_io_path,
         probe_media,
+        resolve_export_profile_name,
         run as _run_cmd,
         run_subprocess,
         sha256_file,
@@ -136,6 +138,37 @@ def _is_riff_wav_file(path: Path) -> bool:
         return len(hdr) >= 12 and hdr[:4] == b"RIFF" and hdr[8:12] == b"WAVE"
     except OSError:
         return False
+
+
+_CONTAINER_AUDIO_SUFFIXES = frozenset({
+    ".wav", ".m4a", ".mp4", ".flac", ".aac", ".mp3", ".ogg", ".opus", ".webm", ".mkv", ".mov",
+})
+
+
+def _is_raw_pcm_input(path: str | Path, *, voice_pcm: bool = False) -> bool:
+    """Unified raw-PCM detector shared across mastering, mixing, MLA, and profile export.
+
+    Returns True when ``path`` should be ingested as raw headerless 24 kHz 16-bit mono
+    PCM (``s16le``): honors ``voice_pcm=True`` (including ``.wav``-named raw PCM files),
+    recognizes ``.pcm``/``.raw`` suffixes, and never misclassifies valid RIFF/WAVE files.
+    """
+    p = Path(path)
+    if p.is_file() and _is_riff_wav_file(p):
+        return False
+    if bool(voice_pcm) or p.suffix.lower() in {".pcm", ".raw"}:
+        return True
+    if p.is_file() and p.suffix.lower() not in _CONTAINER_AUDIO_SUFFIXES:
+        return True
+    return False
+
+
+def _raw_pcm_ffmpeg_input_args() -> list[str]:
+    """Return explicit FFmpeg input demuxer flags for raw Gemini 3.8 Flash TTS 24 kHz mono PCM."""
+    return [
+        "-f", "s16le",
+        "-ar", str(int(GEMINI_TTS_AUDIO_SPEC["ingest_sample_rate_hz"])),
+        "-ac", str(int(GEMINI_TTS_AUDIO_SPEC["ingest_channels"])),
+    ]
 
 # 48 kHz 24-bit stereo WAV dubbing stem contract (videos/iraq-digital-govt/localization_manifest.json)
 DUBBING_STEM_SAMPLE_RATE = 48000
@@ -1487,18 +1520,7 @@ def _render_dialogue_stem(
     """
     safe_voice = _safe_ffmpeg_io_path(voice_path, label="voice_path")
     safe_out = _safe_ffmpeg_io_path(out_wav, label="out_wav")
-    is_raw_pcm = (
-        bool(voice_pcm) or voice_path.suffix.lower() in {".pcm", ".raw"}
-    ) and not _is_riff_wav_file(voice_path)
-    pcm_in_args = (
-        [
-            "-f", "s16le",
-            "-ar", str(int(GEMINI_TTS_AUDIO_SPEC["ingest_sample_rate_hz"])),
-            "-ac", str(int(GEMINI_TTS_AUDIO_SPEC["ingest_channels"])),
-        ]
-        if is_raw_pcm
-        else []
-    )
+    pcm_in_args = _raw_pcm_ffmpeg_input_args() if _is_raw_pcm_input(voice_path, voice_pcm=voice_pcm) else []
     base_ln = f"loudnorm=I={lufs:.1f}:TP={tp:.1f}:LRA=11"
     resample = _resample_48k_filter(use_soxr=use_soxr)
     dlg_fmt = f"{resample},aformat=sample_fmts=fltp:channel_layouts=stereo"
@@ -1867,16 +1889,7 @@ def build_dynamic_ducked_mix_cmd(
         per_stem_ceiling_db = None
 
     mix_fmt = _mix_format_filter(use_soxr=use_soxr)
-    is_raw_pcm = (bool(voice_pcm) or v_path.suffix.lower() in {".pcm", ".raw"}) and not _is_riff_wav_file(v_path)
-    pcm_input_args = (
-        [
-            "-f", "s16le",
-            "-ar", str(int(GEMINI_TTS_AUDIO_SPEC["ingest_sample_rate_hz"])),
-            "-ac", str(int(GEMINI_TTS_AUDIO_SPEC["ingest_channels"])),
-        ]
-        if is_raw_pcm
-        else []
-    )
+    pcm_input_args = _raw_pcm_ffmpeg_input_args() if _is_raw_pcm_input(v_path, voice_pcm=voice_pcm) else []
     cmd = [
         "ffmpeg", "-hide_banner", "-v", "error", "-y",
         *pcm_input_args,
@@ -2044,10 +2057,7 @@ def _prepare_voice_input(
     validated = _validate_safe_path(voice_path, label=label, base_dir=base_dir)
     if not validated.is_file():
         raise FileNotFoundError(f"Missing {label}: {validated}")
-    is_raw_pcm = (
-        bool(force_pcm) or validated.suffix.lower() in {".pcm", ".raw"}
-    ) and not _is_riff_wav_file(validated)
-    if is_raw_pcm:
+    if _is_raw_pcm_input(validated, voice_pcm=force_pcm):
         wrapped = wrap_gemini_tts_pcm_to_wav(
             validated,
             tmp_dir / out_name,
@@ -2552,7 +2562,7 @@ def export_mla_audio_track(
     tmp_dir: tempfile.TemporaryDirectory[str] | None = None
     effective_dub = Path(dub_voice_path)
     try:
-        if (voice_pcm or effective_dub.suffix.lower() in {".pcm", ".raw"}) and not _is_riff_wav_file(effective_dub):
+        if _is_raw_pcm_input(effective_dub, voice_pcm=voice_pcm):
             tmp_dir = tempfile.TemporaryDirectory(prefix="mla_tts_")
             effective_dub = wrap_gemini_tts_pcm_to_wav(
                 effective_dub,
@@ -2562,9 +2572,12 @@ def export_mla_audio_track(
                 sample_width=int(GEMINI_TTS_AUDIO_SPEC["ingest_bit_depth"]) // 8,
             )
 
-        clip_dur = _probe_audio_duration_safe(effective_dub)
-        can_trim_aac = _should_trim_aac_priming(clip_dur)
-        is_short_clip = clip_dur is not None and clip_dur < MIN_LOUDNORM_DURATION_S
+        dub_dur = _probe_audio_duration_safe(effective_dub)
+        me_dur = _probe_audio_duration_safe(Path(me_stem_path)) if me_stem_path is not None else None
+        probed_durs = [d for d in (dub_dur, me_dur) if d is not None and math.isfinite(d) and d > 0.0]
+        effective_dur = max(probed_durs) if probed_durs else dub_dur
+        can_trim_aac = _should_trim_aac_priming(effective_dur)
+        is_short_clip = effective_dur is not None and effective_dur < MIN_LOUDNORM_DURATION_S
         short_pad_s = LOUDNORM_SHORT_CLIP_PAD_S if is_short_clip else None
 
         # Pass 1: EBU R128 loudness measurement (with inline TTS voice prep if enabled)
@@ -2611,7 +2624,7 @@ def export_mla_audio_track(
             apply_loudnorm=measured is not None,
             trim_aac_priming=can_trim_aac,
             pad_duration_s=short_pad_s if measured is not None else None,
-            trim_duration_s=clip_dur if (is_short_clip and measured is not None) else None,
+            trim_duration_s=effective_dur if (is_short_clip and measured is not None) else None,
         )
         run_subprocess(pass2_cmd, check=True, on_error="raise", timeout=timeout)
     finally:
@@ -2878,6 +2891,7 @@ def build_mix_cmd(
     voice_base_dir: str | Path | None | object = _UNSET_BASE_DIR,
     use_soxr: bool | None = None,
     tts_mastering: bool = False,
+    voice_pcm: bool = False,
     wcag_headroom_db: float | None = WCAG_BG_HEADROOM_DB,
 ) -> list[str]:
     """Build the canonical FFmpeg amix command writing 32-bit float WAV (``pcm_f32le``)
@@ -2890,7 +2904,8 @@ def build_mix_cmd(
         else _validate_safe_path(voice, label="voice")
     )
     resample = _resample_48k_filter(use_soxr=use_soxr)
-    cmd: list[str] = ["ffmpeg", "-y", "-i", _safe_ffmpeg_io_path(voice_s, label="voice")]
+    pcm_in_args = _raw_pcm_ffmpeg_input_args() if _is_raw_pcm_input(voice_s, voice_pcm=voice_pcm) else []
+    cmd: list[str] = ["ffmpeg", "-y", *pcm_in_args, "-i", _safe_ffmpeg_io_path(voice_s, label="voice")]
     graph: list[str] = []
     bg_labels: list[str] = []
 
@@ -3142,7 +3157,7 @@ def _run_finalize_pipeline(
     with tempfile.TemporaryDirectory(prefix="audio_finalize_") as tmp:
         mixed, final_wav = Path(tmp, "mix.wav"), Path(tmp, "final.wav")
         mix_voice_base = eff_voice_base
-        if (voice_pcm or eff_voice.suffix.lower() in {".pcm", ".raw"}) and not _is_riff_wav_file(eff_voice):
+        if _is_raw_pcm_input(eff_voice, voice_pcm=voice_pcm):
             eff_voice = wrap_gemini_tts_pcm_to_wav(eff_voice, Path(tmp, "voice_24k.wav"))
             mix_voice_base = Path(tmp)
         if already_mixed:
@@ -3222,14 +3237,18 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
     SFX, and stems paths.
     """
     standard = str(kwargs.get("standard", "youtube"))
-    codec = str(kwargs.get("codec", "h264"))
+    profile_raw = kwargs.get("profile")
+    profile: str | None = resolve_export_profile_name(str(profile_raw)) if profile_raw is not None else None
+    if "codec" in kwargs and kwargs["codec"] is not None:
+        codec = str(kwargs["codec"])
+    elif profile is not None:
+        codec = str(EXPORT_PROFILES[profile]["codec_name"])
+    else:
+        codec = "h264"
     if standard not in LOUDNESS_TARGETS:
         raise ValueError(f"Unsupported loudness standard: {standard}")
     if codec not in ("h264", "hevc", "prores"):
         raise ValueError(f"Unsupported codec: {codec}")
-    profile = kwargs.get("profile")
-    if profile is not None and profile not in EXPORT_PROFILES:
-        raise ValueError(f"Unsupported export profile: {profile!r}")
 
     timeline_path = kwargs.get("timeline_path")
     if timeline_path is None and kwargs.get("auto_discover_timeline", True):
@@ -3255,7 +3274,7 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
     eff_voice_base_dir: str | Path | None = base_dir
     eff_sounds, eff_music = sounds, music_path
     try:
-        if (voice_pcm_flag or src_voice_path.suffix.lower() in {".pcm", ".raw"}) and not _is_riff_wav_file(src_voice_path):
+        if _is_raw_pcm_input(src_voice_path, voice_pcm=voice_pcm_flag):
             validated_pcm = (
                 validate_contained_path(src_voice_path, base_dir, label="voice")
                 if base_dir is not None
@@ -3469,7 +3488,138 @@ def _read_wav_duration_seconds(path: Path) -> float | None:
 
 
 MAX_GEMINI_TTS_RESPONSE_BYTES = 32 * 1024 * 1024
+DEFAULT_GEMINI_TTS_MAX_CHUNK_CHARS = 3000
 _GEMINI_TTS_ALLOWED_PREFIX = "https://generativelanguage.googleapis.com/"
+_TTS_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?؟؛])\s+")
+
+
+def _split_oversized_tts_text(text: str, max_chunk_chars: int) -> list[str]:
+    """Split an oversized TTS text block on line, sentence, whitespace, or char boundaries."""
+    cleaned = text.strip()
+    if not cleaned:
+        return []
+    if len(cleaned) <= max_chunk_chars:
+        return [cleaned]
+
+    parts: list[str] = []
+    # 1. Split on explicit newlines first
+    for raw_line in cleaned.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if len(line) <= max_chunk_chars:
+            if parts and len(parts[-1]) + 1 + len(line) <= max_chunk_chars:
+                parts[-1] = f"{parts[-1]}\n{line}"
+            else:
+                parts.append(line)
+            continue
+
+        # 2. Split oversized line on sentence boundaries
+        sentences = [s.strip() for s in _TTS_SENTENCE_SPLIT_RE.split(line) if s.strip()]
+        for sent in sentences:
+            if len(sent) <= max_chunk_chars:
+                if parts and len(parts[-1]) + 1 + len(sent) <= max_chunk_chars:
+                    parts[-1] = f"{parts[-1]} {sent}"
+                else:
+                    parts.append(sent)
+                continue
+
+            # 3. Split oversized sentence on whitespace, falling back to hard slices
+            words = sent.split()
+            buf = ""
+            for word in words:
+                if len(word) > max_chunk_chars:
+                    if buf:
+                        parts.append(buf)
+                        buf = ""
+                    for i in range(0, len(word), max_chunk_chars):
+                        parts.append(word[i : i + max_chunk_chars])
+                elif not buf:
+                    buf = word
+                elif len(buf) + 1 + len(word) <= max_chunk_chars:
+                    buf = f"{buf} {word}"
+                else:
+                    parts.append(buf)
+                    buf = word
+            if buf:
+                parts.append(buf)
+    return parts
+
+
+def _partition_gemini_tts_chunks(
+    entries: Sequence[tuple[object, object, str]],
+    max_chunk_chars: int,
+) -> list[dict[str, object]]:
+    """Partition ``(chapter, paragraph, text)`` entries into chapter/paragraph-aligned TTS chunks
+    bounded by ``max_chunk_chars``."""
+    # Group consecutive entries by (chapter, paragraph) without crossing chapter boundaries
+    para_groups: list[tuple[object, object, list[str]]] = []
+    for chapter, paragraph, line in entries:
+        if para_groups and para_groups[-1][0] == chapter and para_groups[-1][1] == paragraph:
+            para_groups[-1][2].append(line)
+        else:
+            para_groups.append((chapter, paragraph, [line]))
+
+    chunks: list[dict[str, object]] = []
+    cur_chapter: object = None
+    cur_lines: list[str] = []
+    cur_chars = 0
+    cur_seg_count = 0
+
+    def _flush() -> None:
+        nonlocal cur_lines, cur_chars, cur_seg_count
+        if cur_lines:
+            chunks.append({
+                "chapter": cur_chapter,
+                "text": "\n".join(cur_lines),
+                "segment_count": cur_seg_count,
+            })
+            cur_lines = []
+            cur_chars = 0
+            cur_seg_count = 0
+
+    for chapter, _paragraph, lines in para_groups:
+        # Never merge across chapter boundaries
+        if cur_lines and chapter != cur_chapter:
+            _flush()
+        cur_chapter = chapter
+
+        para_text = "\n".join(lines)
+        if len(para_text) <= max_chunk_chars:
+            added_len = len(para_text) + (1 if cur_lines else 0)
+            if cur_lines and cur_chars + added_len > max_chunk_chars:
+                _flush()
+                cur_chapter = chapter
+            cur_lines.extend(lines)
+            cur_chars = (cur_chars + 1 + len(para_text)) if cur_chars else len(para_text)
+            cur_seg_count += len(lines)
+            continue
+
+        # Oversized paragraph: flush prior chunk, then pack line-by-line (splitting lines if needed)
+        _flush()
+        cur_chapter = chapter
+        for line in lines:
+            if len(line) <= max_chunk_chars:
+                added_len = len(line) + (1 if cur_lines else 0)
+                if cur_lines and cur_chars + added_len > max_chunk_chars:
+                    _flush()
+                    cur_chapter = chapter
+                cur_lines.append(line)
+                cur_chars = (cur_chars + 1 + len(line)) if cur_chars else len(line)
+                cur_seg_count += 1
+            else:
+                _flush()
+                cur_chapter = chapter
+                sub_parts = _split_oversized_tts_text(line, max_chunk_chars)
+                for sub_idx, sub in enumerate(sub_parts):
+                    chunks.append({
+                        "chapter": chapter,
+                        "text": sub,
+                        "segment_count": 1 if sub_idx == 0 else 0,
+                    })
+
+    _flush()
+    return chunks
 
 
 def synthesize_gemini_tts(
@@ -3486,19 +3636,24 @@ def synthesize_gemini_tts(
     use_soxr: bool | None = None,
     base_dir: str | Path | None = None,
     timeout: float = 60.0,
+    max_chunk_chars: int = DEFAULT_GEMINI_TTS_MAX_CHUNK_CHARS,
     transport=None,
 ) -> dict[str, object]:
     """Synthesize narration audio via Gemini 3.8 Flash TTS (24 kHz 16-bit mono PCM -> WAV),
     optionally mastering to 48 kHz via ``master_gemini_tts_wav`` (``soxr`` + de-esser +
     ``-14 LUFS`` / ``-1.0 dBTP``).
 
-    Accepts either direct ``text`` or ``script_segments_path`` (filtering ``kind == 'narration'``
-    and skipping ``sdh`` entries). Uses stdlib ``urllib.request`` with ``GEMINI_API_KEY``
-    (never required at import time) and supports an injectable ``transport(url, payload, headers, timeout)``
-    callable for deterministic headless unit testing.
+    Partitions ``script_segments_path`` narration lines by ``chapter`` and ``paragraph``
+    boundaries (skipping ``sdh`` entries) and splits oversized groups or raw ``text`` inputs
+    under ``max_chunk_chars`` so each ``generateContent`` request stays safely below
+    ``MAX_GEMINI_TTS_RESPONSE_BYTES`` (32 MiB). Validates 2-byte PCM frame alignment on every
+    chunk response and concatenates all PCM frames gaplessly into one 24 kHz mono WAV.
     """
+    if isinstance(max_chunk_chars, bool) or not isinstance(max_chunk_chars, int) or max_chunk_chars <= 0:
+        raise ValueError(f"max_chunk_chars must be a positive integer, got {max_chunk_chars!r}")
+
     out_path = _validate_safe_path(out_wav, label="out_wav", base_dir=base_dir)
-    narration_lines: list[str] = []
+    narration_entries: list[tuple[object, object, str]] = []
     skipped_sdh = 0
 
     if script_segments_path is not None:
@@ -3517,20 +3672,19 @@ def synthesize_gemini_tts(
                 continue
             line = str(seg.get(lang_key) or "").strip()
             if line:
-                narration_lines.append(line)
+                narration_entries.append((seg.get("chapter"), seg.get("paragraph"), line))
     elif text is not None and str(text).strip():
-        narration_lines.append(str(text).strip())
+        narration_entries.append((None, None, str(text).strip()))
     else:
         raise ValueError("synthesize_gemini_tts requires either non-empty text or script_segments_path")
 
-    if not narration_lines:
+    if not narration_entries:
         raise ValueError("No narration text found to synthesize")
 
     model_slug = str(model or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9._-]+", model_slug):
         raise ValueError(f"Invalid Gemini TTS model identifier: {model!r}")
 
-    prompt_text = "\n".join(narration_lines)
     eff_key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY")
     if transport is None and not eff_key:
         raise RuntimeError(
@@ -3541,59 +3695,75 @@ def synthesize_gemini_tts(
     parsed_url = urllib.parse.urlparse(url)
     if parsed_url.scheme != "https" or parsed_url.netloc != "generativelanguage.googleapis.com":
         raise ValueError(f"Unsafe Gemini TTS endpoint URL: {url!r}")
-    req_payload = {
-        "contents": [{"parts": [{"text": prompt_text}]}],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": {"voiceName": str(voice_name)},
-                }
-            },
-        },
-    }
     headers = {
         "Content-Type": "application/json",
         "x-goog-api-key": str(eff_key or ""),
     }
 
-    if transport is not None:
-        resp_obj = transport(url, req_payload, headers, timeout)
-    else:
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(req_payload).encode("utf-8"),
-            headers=headers,
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            geturl = getattr(resp, "geturl", None)
-            final_url = str(geturl() if callable(geturl) else url)
-            if not final_url.startswith(_GEMINI_TTS_ALLOWED_PREFIX):
-                raise RuntimeError(
-                    f"Unsafe Gemini TTS redirect target URL: {final_url!r}"
-                )
-            raw_body = resp.read(MAX_GEMINI_TTS_RESPONSE_BYTES + 1)
-            if len(raw_body) > MAX_GEMINI_TTS_RESPONSE_BYTES:
-                raise RuntimeError(
-                    f"Gemini TTS response exceeded maximum allowed size "
-                    f"({MAX_GEMINI_TTS_RESPONSE_BYTES} bytes)"
-                )
-            resp_obj = json.loads(raw_body.decode("utf-8"))
-
-    pcm_chunks: list[bytes] = []
-    for cand in (resp_obj or {}).get("candidates") or ():
-        parts = ((cand or {}).get("content") or {}).get("parts") or ()
-        for part in parts:
-            inline = (part or {}).get("inlineData") or (part or {}).get("inline_data") or {}
-            b64_data = inline.get("data")
-            if isinstance(b64_data, str) and b64_data:
-                pcm_chunks.append(base64.b64decode(b64_data))
-    pcm_bytes = b"".join(pcm_chunks)
-    if not pcm_bytes:
-        raise RuntimeError("Gemini TTS response contained no audio inlineData PCM bytes")
-
+    chunks = _partition_gemini_tts_chunks(narration_entries, max_chunk_chars=max_chunk_chars)
     sr_in = int(GEMINI_TTS_AUDIO_SPEC["ingest_sample_rate_hz"])
+    ch_in = int(GEMINI_TTS_AUDIO_SPEC["ingest_channels"])
+    sw_in = int(GEMINI_TTS_AUDIO_SPEC["ingest_bit_depth"]) // 8
+    frame_bytes = ch_in * sw_in
+
+    pcm_parts: list[bytes] = []
+    for chunk_idx, chunk in enumerate(chunks):
+        req_payload = {
+            "contents": [{"parts": [{"text": str(chunk["text"])}]}],
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+                "speechConfig": {
+                    "voiceConfig": {
+                        "prebuiltVoiceConfig": {"voiceName": str(voice_name)},
+                    }
+                },
+            },
+        }
+        if transport is not None:
+            resp_obj = transport(url, req_payload, headers, timeout)
+        else:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(req_payload).encode("utf-8"),
+                headers=headers,
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                geturl = getattr(resp, "geturl", None)
+                final_url = str(geturl() if callable(geturl) else url)
+                if not final_url.startswith(_GEMINI_TTS_ALLOWED_PREFIX):
+                    raise RuntimeError(
+                        f"Unsafe Gemini TTS redirect target URL: {final_url!r}"
+                    )
+                raw_body = resp.read(MAX_GEMINI_TTS_RESPONSE_BYTES + 1)
+                if len(raw_body) > MAX_GEMINI_TTS_RESPONSE_BYTES:
+                    raise RuntimeError(
+                        f"Gemini TTS response exceeded maximum allowed size "
+                        f"({MAX_GEMINI_TTS_RESPONSE_BYTES} bytes)"
+                    )
+                resp_obj = json.loads(raw_body.decode("utf-8"))
+
+        chunk_pcm_list: list[bytes] = []
+        for cand in (resp_obj or {}).get("candidates") or ():
+            parts = ((cand or {}).get("content") or {}).get("parts") or ()
+            for part in parts:
+                inline = (part or {}).get("inlineData") or (part or {}).get("inline_data") or {}
+                b64_data = inline.get("data")
+                if isinstance(b64_data, str) and b64_data:
+                    chunk_pcm_list.append(base64.b64decode(b64_data))
+        chunk_pcm = b"".join(chunk_pcm_list)
+        if not chunk_pcm:
+            raise RuntimeError(
+                f"Gemini TTS chunk {chunk_idx + 1}/{len(chunks)} contained no audio inlineData PCM bytes"
+            )
+        if len(chunk_pcm) % frame_bytes != 0:
+            raise ValueError(
+                f"Gemini TTS chunk {chunk_idx + 1}/{len(chunks)} PCM byte length ({len(chunk_pcm)}) "
+                f"is not aligned to {frame_bytes}-byte frames"
+            )
+        pcm_parts.append(chunk_pcm)
+
+    pcm_bytes = b"".join(pcm_parts)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     master_report: dict[str, object] | None = None
     if master_48k:
@@ -3610,8 +3780,11 @@ def synthesize_gemini_tts(
         "model": model,
         "voice_name": voice_name,
         "language": language,
-        "narration_segments": len(narration_lines),
+        "narration_segments": len(narration_entries),
         "skipped_sdh_segments": skipped_sdh,
+        "chunk_count": len(chunks),
+        "chunk_segment_counts": [int(c["segment_count"]) for c in chunks],
+        "max_chunk_chars": max_chunk_chars,
         "pcm_bytes": len(pcm_bytes),
         "ingest_sample_rate_hz": sr_in,
         "mastered_48k": bool(master_48k),
@@ -3770,18 +3943,20 @@ def master_gemini_tts_wav(
     output_format: str = "wav",
     audio_bitrate: str | None = None,
     use_soxr: bool | None = None,
+    voice_pcm: bool = False,
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> dict[str, object]:
     """Master an uncompressed Gemini 3.8 Flash TTS PCM WAV (or raw 24 kHz 16-bit
-    little-endian `.pcm`/`.raw` file) using two-pass EBU R128 loudness
-    normalization (-14.0 LUFS / <= -1.0 dBTP) and high-precision 48 kHz
-    resampling, writing either 48 kHz 24-bit stereo WAV (`output_format='wav'`)
-    or 48 kHz stereo AAC-LC (`output_format='aac'`)."""
+    little-endian `.pcm`/`.raw` file, or `.wav`-named raw PCM with ``voice_pcm=True``)
+    using two-pass EBU R128 loudness normalization (-14.0 LUFS / <= -1.0 dBTP) and
+    high-precision 48 kHz resampling, writing either 48 kHz 24-bit stereo WAV
+    (`output_format='wav'`) or 48 kHz stereo AAC-LC (`output_format='aac'`)."""
     if standard not in LOUDNESS_TARGETS:
         raise ValueError(f"Unsupported loudness standard: {standard!r}")
     fmt = str(output_format or "wav").strip().lower()
     if fmt not in ("wav", "aac"):
         raise ValueError(f"Unsupported output_format {output_format!r}; expected 'wav' or 'aac'")
+    resolved_profile = resolve_export_profile_name(profile_name) if profile_name is not None else None
 
     src = _validate_safe_path(input_wav, label="input_wav")
     dest = _validate_safe_path(out_path, label="out_path")
@@ -3795,13 +3970,7 @@ def master_gemini_tts_wav(
     tmp_pcm_dir: tempfile.TemporaryDirectory[str] | None = None
     ffmpeg_src = src
     try:
-        is_raw_pcm = src.suffix.lower() in {".pcm", ".raw"}
-        if not is_raw_pcm and src.is_file():
-            with open(src, "rb") as fh:
-                hdr = fh.read(12)
-            if len(hdr) >= 4 and hdr[:4] != b"RIFF" and src.suffix.lower() not in {".wav", ".m4a", ".mp4", ".flac", ".aac", ".mp3", ".ogg"}:
-                is_raw_pcm = True
-        if is_raw_pcm:
+        if _is_raw_pcm_input(src, voice_pcm=voice_pcm):
             tmp_pcm_dir = tempfile.TemporaryDirectory(prefix="gemini_tts_pcm_")
             ffmpeg_src = wrap_gemini_tts_pcm_to_wav(
                 src,
@@ -3875,8 +4044,8 @@ def master_gemini_tts_wav(
             codec = str(GEMINI_TTS_AUDIO_SPEC["delivery_codec"])
             bitrates = GEMINI_TTS_AUDIO_SPEC["delivery_bitrates"]
             default_br = (
-                str(bitrates[profile_name])
-                if (profile_name and isinstance(bitrates, Mapping) and profile_name in bitrates)
+                str(bitrates[resolved_profile])
+                if (resolved_profile and isinstance(bitrates, Mapping) and resolved_profile in bitrates)
                 else "384k"
             )
             bitrate_used = str(audio_bitrate or default_br)
@@ -4218,6 +4387,18 @@ def _build_video_encoder_args(
     """Dispatch canonical SDR ITU-R BT.709 video encoder flags (`libx265`, experimental `libvvenc`, or `libx264`)."""
     v_codec = str(spec.get("video_codec") or "").strip().lower() if spec is not None else ""
     req_codec = str(codec or "").strip().lower()
+    if spec is not None and req_codec:
+        expected_codec = str(spec.get("codec_name") or "").strip().lower()
+        codec_aliases = {
+            "h264": {"h264", "avc", "avc1", "libx264"},
+            "hevc": {"hevc", "h265", "hvc1", "libx265"},
+            "vvc": {"vvc", "h266", "vvc1", "libvvenc"},
+        }
+        allowed = codec_aliases.get(expected_codec, {expected_codec, v_codec})
+        if expected_codec and req_codec not in allowed:
+            raise ValueError(
+                f"Export profile {spec.get('name', '<custom>')!r} requires codec {expected_codec!r}, got {codec!r}"
+            )
     if spec is not None and v_codec == "libvvenc":
         return _build_vvenc_video_args(
             preset=preset,
@@ -4227,7 +4408,7 @@ def _build_video_encoder_args(
             pass_num=pass_num,
             passlogfile=passlogfile,
         )
-    if (spec is not None and v_codec == "libx265") or req_codec in ("hevc", "h265", "libx265"):
+    if (spec is not None and v_codec == "libx265") or (spec is None and req_codec in ("hevc", "h265", "libx265")):
         eff_spec = spec if (spec is not None and v_codec == "libx265") else _default_hevc_bt709_spec()
         return _build_x265_video_args(
             preset=preset,
@@ -4522,9 +4703,10 @@ def build_encode_cmd(
     spec: Mapping[str, object] | None = None
     if profile is not None:
         spec = get_export_profile(profile)
-        expected_codec = str(spec.get("codec_name") or "h264")
-        if codec not in (expected_codec, "h264", "hevc"):
-            raise ValueError(f"--profile {profile!r} requires --codec {expected_codec}, got {codec!r}")
+        expected_codec = str(spec.get("codec_name") or "h264").strip().lower()
+        req_codec = str(codec or "").strip().lower()
+        if req_codec != expected_codec:
+            raise ValueError(f"--profile {spec['name']!r} requires --codec {expected_codec!r}, got {codec!r}")
 
     v_meta = video_info if video_info is not None else (
         {} if (fps is not None or spec is not None) and vf is not None else (probe_media(video).get("video") or {})
@@ -4738,7 +4920,7 @@ def export_for_profile(
     try:
         if has_audio and eff_audio_path is not None:
             a_p = Path(eff_audio_path)
-            is_raw_pcm = (bool(voice_pcm) or a_p.suffix.lower() in {".pcm", ".raw"}) and not _is_riff_wav_file(a_p)
+            is_raw_pcm = _is_raw_pcm_input(a_p, voice_pcm=voice_pcm)
             if tts_mastering or is_raw_pcm:
                 tmp_tts_dir = tempfile.TemporaryDirectory(prefix="export_tts_")
                 if tts_mastering:
@@ -4746,7 +4928,7 @@ def export_for_profile(
                     master_gemini_tts_wav(
                         a_p, mastered_wav, profile_name=str(spec["name"]),
                         standard=str(spec.get("loudness_standard") or "youtube"),
-                        output_format="wav", use_soxr=use_soxr, timeout=timeout,
+                        output_format="wav", use_soxr=use_soxr, voice_pcm=voice_pcm, timeout=timeout,
                     )
                     eff_audio_path, eff_apply_loudnorm, eff_measured = mastered_wav, False, None
                 else:

@@ -674,8 +674,8 @@ class S24SocialAds(ShotScene):
     def construct(self):
         plate_mob = _ch04_plate(
             "s24_social_ads_skyline_dusk.jpg",
-            darken=0.36,
-            tint=0.28,
+            darken=0.22,
+            tint=0.32,
             focus=(0.50, 0.45),
         )
         grid = rtl_grid()
@@ -911,7 +911,7 @@ class S26MarketReality(ShotScene):
         # RIGHT (Primary): Real Iraqi Dinar Bundles Photo Card + Dominant Gold Cash Pill
         dinar_img = photo_card(
             "ch02_04/iraqi_dinar_bundles_crop.jpg",
-            width=4.85,
+            width=4.92,
             ratio=0.62,
             darken=0.92,
         )
@@ -919,7 +919,7 @@ class S26MarketReality(ShotScene):
             "الدفع بالكاش",
             icon_name="cash-stack",
             accent=GOLD,
-            max_width=4.85,
+            max_width=4.92,
             height=0.80,
         )
         dinar_photo = Group(dinar_img, dinar_lbl).arrange(DOWN, buff=0.20)
@@ -941,11 +941,11 @@ class S26MarketReality(ShotScene):
             )
 
         c_phone = _cod_chip("phone-fill", SKY)
-        a1 = Arrow(ORIGIN, LEFT * 0.58, buff=0.04, color=gold_c, stroke_width=3.6, max_tip_length_to_length_ratio=0.30)
+        a1 = Arrow(ORIGIN, LEFT * 0.54, buff=0.04, color=gold_c, stroke_width=3.6, max_tip_length_to_length_ratio=0.30)
         c_truck = _cod_chip("truck", TEAL)
-        a2 = Arrow(ORIGIN, LEFT * 0.58, buff=0.04, color=gold_c, stroke_width=3.6, max_tip_length_to_length_ratio=0.30)
+        a2 = Arrow(ORIGIN, LEFT * 0.54, buff=0.04, color=gold_c, stroke_width=3.6, max_tip_length_to_length_ratio=0.30)
         c_cash = _cod_chip("cash-stack", GOLD)
-        cod_flow = rtl_row(c_phone, a1, c_truck, a2, c_cash, buff=0.14)
+        cod_flow = rtl_row(c_phone, a1, c_truck, a2, c_cash, buff=0.12)
 
         panel_w = 5.20
         p_head = _ch04_lbl("شلون تنجمع؟", max_width=panel_w, color=C.GOLD_LIGHT, size=44)
@@ -958,7 +958,7 @@ class S26MarketReality(ShotScene):
         grid.split(
             dinar_photo,
             supporting_panel,
-            buff=0.38,
+            buff=0.36,
             header_mob=hdr,
             gap=0.22,
             equalize_heights=False,
@@ -1376,14 +1376,6 @@ class S29bImpossible840(ShotScene):
                 run_time=1.1,
                 rate_func=EASE.expressive,
             )
-
-
-def _legacy_ch04_manifest_plates() -> tuple[str, ...]:
-    """Superseded manifest plates retained for parallel-safe manifest integrity."""
-    return (
-        "extra-sources/s24-empty-desk-commons-luca-bravo.jpg",
-        "extra-sources/s27-vault-door-commons-joe-mabel.jpg",
-    )
 
 
 __all__ = [

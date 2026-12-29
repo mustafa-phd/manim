@@ -442,6 +442,11 @@ def parse_args(argv=None):
         help="Verify videos/<episode>/clips/ exists, every PNG is exact HD 1280x720, and report coverage against all declared shot Scenes.",
     )
     parser.add_argument(
+        "--smoke-providers",
+        action="store_true",
+        help="Opt-in local live-smoke check for active API-backed media domain providers (never run in CI).",
+    )
+    parser.add_argument(
         "--require-clips",
         action="store_true",
         help="Fail --audit-dist when videos/<episode>/clips/ is missing, empty, or lacks full Scene coverage.",
@@ -4627,6 +4632,60 @@ def _validate_manifest_entry_resolution_and_caps(
     return has_native_dims
 
 
+def _audit_manifest_visual_verification(entry, label, *, require_provenance, violations):
+    """Reject manifest entries claiming visual_verified=true with empty or automated_* screening_method."""
+    vv_val = entry.get("visual_verified")
+    if vv_val is False or (vv_val is not None and not isinstance(vv_val, bool)):
+        violations.append(f"{label}: visual_verified must be true (got {vv_val!r})")
+    elif require_provenance and vv_val is not True:
+        violations.append(f"{label}: missing required visual_verified=true provenance flag")
+    elif vv_val is True and "screening_method" in entry:
+        sm = str(entry.get("screening_method") or "").strip()
+        sm_low = sm.lower()
+        if not sm or sm_low.startswith("automated_"):
+            violations.append(
+                f"{label}: visual_verified=true is forbidden with screening_method={sm!r} "
+                "(genuine human/visual inspection provenance required)"
+            )
+
+
+def _normalize_wikimedia_series_stem(src_url: str) -> str:
+    """Extract a normalized Wikimedia Commons series stem by stripping trailing sequence numbers/parentheticals."""
+    from urllib.parse import unquote, urlparse
+
+    if not src_url:
+        return ""
+    parsed = urlparse(src_url)
+    if (parsed.hostname or "").lower() != "upload.wikimedia.org":
+        return ""
+    fname = unquote(parsed.path.rsplit("/", 1)[-1])
+    stem = Path(fname).stem.lower()
+    # Strip trailing parentheticals like _(54259098217), _(2), _(03), and trailing _01 / -02 / _2025
+    stem = re.sub(r"[\s_-]*\([^)]*\)\s*$", "", stem)
+    stem = re.sub(r"[\s_-]+(?:img[\s_-]*)?\d{1,6}(?:[\s_-]+\d{1,6})*$", "", stem)
+    stem = re.sub(r"[\s_-]+", "_", stem).strip("_")
+    return stem if len(stem) >= 8 else ""
+
+
+def _audit_manifest_series_reuse(entries, violations, *, max_series_reuse: int = 2):
+    """Flag Wikimedia filename stems recycled across more than `max_series_reuse` unrelated manifest entries."""
+    stem_groups: dict[str, list[str]] = {}
+    for idx, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            continue
+        label = str(entry.get("path") or f"entry[{idx}]")
+        src_url = str(entry.get("source_url") or "").strip()
+        stem = _normalize_wikimedia_series_stem(src_url)
+        if stem:
+            stem_groups.setdefault(stem, []).append(label)
+    for stem, labels in sorted(stem_groups.items()):
+        if len(labels) > max_series_reuse:
+            violations.append(
+                f"same-series reuse limit exceeded ({len(labels)} > {max_series_reuse}) for stem {stem!r}: "
+                + ", ".join(labels[:5])
+            )
+
+
 def _validate_manifest_entry_provenance_and_editorial(
     entry,
     label,
@@ -4663,11 +4722,9 @@ def _validate_manifest_entry_provenance_and_editorial(
     sp_val = entry.get("screening_passed")
     if sp_val is False and require_screening_passed:
         violations.append(f"{label}: screening_passed=False (rejected asset in manifest)")
-    vv_val = entry.get("visual_verified")
-    if vv_val is False or (vv_val is not None and not isinstance(vv_val, bool)):
-        violations.append(f"{label}: visual_verified must be true (got {vv_val!r})")
-    elif require_provenance and vv_val is not True:
-        violations.append(f"{label}: missing required visual_verified=true provenance flag")
+    _audit_manifest_visual_verification(
+        entry, label, require_provenance=require_provenance, violations=violations
+    )
 
     sha_raw = entry.get("content_sha256")
     sha_str = str(sha_raw).strip().lower() if sha_raw is not None else ""
@@ -4718,16 +4775,19 @@ def _validate_manifest_entry_provenance_and_editorial(
         if isinstance(entry.get(fk), str) and str(entry[fk]).strip()
     ]
     if editorial_parts:
-        editorial_text = " ".join(editorial_parts)
+        from urllib.parse import unquote
+
+        editorial_text = unquote(" ".join(editorial_parts))
         editorial_lower = editorial_text.lower()
+        editorial_norm = re.sub(r"[_/\\|-]+", " ", editorial_lower)
         for sub in editorial_denylist_substrings:
-            if sub in editorial_lower:
+            if sub in editorial_lower or sub in editorial_norm:
                 violations.append(
                     f"{label}: editorial denylist term {sub!r} matched in manifest metadata"
                 )
                 break
         for rx in editorial_denylist_regexes:
-            m = rx.search(editorial_text)
+            m = rx.search(editorial_norm)
             if m:
                 violations.append(
                     f"{label}: editorial denylist pattern matched {m.group(0)!r} in manifest metadata"
@@ -4864,6 +4924,7 @@ def check_media_manifest_native_resolution(
             violations=violations,
         )
 
+    _audit_manifest_series_reuse(entries, violations, max_series_reuse=2)
     _check_portrait_registry_files(root, episode, violations)
     return {
         "ok": not violations,
@@ -7118,6 +7179,15 @@ def evaluate_quality_gate(
 def main(argv=None):
     args = parse_args(argv)
     ep_dir = resolve_episode_dir(args.episode, repo_root=REPO_ROOT)
+
+    if getattr(args, "smoke_providers", False):
+        from pipeline.media_selector import smoke_test_media_providers
+
+        smoke_rep = smoke_test_media_providers()
+        print(json.dumps(smoke_rep, ensure_ascii=False, indent=2))
+        if smoke_rep.get("passing_providers", 0) == 0 or not smoke_rep.get("all_api_hosts_allowlisted"):
+            sys.exit(1)
+        return
 
     if args.inspect_export:
         export_results = [

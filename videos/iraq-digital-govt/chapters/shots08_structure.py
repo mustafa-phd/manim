@@ -73,6 +73,7 @@ from components.layout import (
     attach_float,
     attach_flow_packets,
     attach_pulse_glow,
+    attach_spin,
     orbital_telemetry_ring,
     v_hairline as _ch08_hairline,
 )
@@ -645,11 +646,11 @@ class S59WhereFrom(ShotScene):
             pkts = attach_flow_packets(self, ln, color=col, count=2, radius=0.055, speed=0.55)
             flow_pkts.add(pkts)
         attach_float(self, hub_ring_grp, amp=0.045, freq=1.6)
+        attach_spin(self, hub_ring, rate=0.42)
         attach_pulse_glow(self, hub_ring[0], base_op=0.45, amp=0.25, freq=2.2)
 
         def go(scene):
             scene.play(
-                Rotate(hub_ring, angle=math.pi * 0.65, about_point=hub_ring.get_center(), run_time=1.35, rate_func=EASE.standard),
                 LaggedStart(
                     *[ShowPassingFlash(ln.copy().set_stroke(CREAM, width=5.5), time_width=0.45) for ln in conduit_tracks],
                     lag_ratio=0.12,

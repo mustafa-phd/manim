@@ -28,7 +28,7 @@
           "rate_control": "constrained_vbr",
           "supports_two_pass": true,
           "pix_fmt": "yuv420p",
-          "min_bitrate": "80M",
+          "min_bitrate": "2M",
           "target_bitrate": "80M",
           "max_bitrate": "120M",
           "bufsize": "240M",
