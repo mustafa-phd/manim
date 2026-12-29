@@ -2420,6 +2420,70 @@ def test_channel_branding_negative_injections_and_headless_safety(tmp_path: Path
     assert brand_assets.main(["--brand-dir", str(tmp_path), "--qc", "--json"]) == 1
 
 
+def test_final_sweep_smartphone_decimal_bignum_width_and_hierarchy_ast_guards(tmp_path):
+    """Automated AST QC guards catch squat smartphones, raw DecimalNumber, sub-38pt bignum,
+    max_width > 10.4, and inverted primary/secondary typography hierarchy."""
+    import ast
+
+    # 1. Production repository passes all static AST guards with zero violations
+    live = qc_local.audit_static_scene_and_rtl_ast(repo_root=REPO_ROOT)
+    assert live["ok"] is True, live["violations"]
+
+    # 2. Synthetic chapter with every forbidden pattern fails each respective guard
+    bad_src = """
+from manim import DecimalNumber, RoundedRectangle, Text
+from chapters._helpers import ShotScene, ar_title, bignum, smartphone_mockup
+
+class S99Bad(ShotScene):
+    def construct(self):
+        phone_chassis = RoundedRectangle(width=4.72, height=4.45)
+        squat_call = smartphone_mockup(width=3.2, height=3.8)
+        raw_dn = DecimalNumber(9, num_decimal_places=0, mob_class=Text)
+        tiny_num = bignum("+25", size=30)
+        wide_title = ar_title("عنوان طويل", max_width=10.8)
+        wide_pill = _pill_badge("شريط واسع", max_width=11.2)
+        inverted = _editorial_context("عنوان", [], heading_size=36, body_size=40)
+        return phone_chassis, squat_call, raw_dn, tiny_num, wide_title, wide_pill, inverted
+"""
+    tree = ast.parse(bad_src, filename="shots99_bad.py")
+    hits = qc_local._audit_smartphone_and_typography_ast(tree, "shots99_bad.py", is_chapter=True)
+    assert any("squat smartphone frame" in h for h in hits), hits
+    assert any("smartphone_mockup() squat dimensions" in h for h in hits), hits
+    assert any("drops below 38pt" in h for h in hits), hits
+    assert any("ar_title(max_width=10.8)" in h for h in hits), hits
+    assert any("_pill_badge(max_width=11.2)" in h for h in hits), hits
+    assert any("secondary typography (body_size=40)" in h for h in hits), hits
+
+    # Verify raw DecimalNumber bypass is caught by audit_static_scene_and_rtl_ast()
+    ep_dir = tmp_path / "videos" / "demo"
+    ch_dir = ep_dir / "chapters"
+    ch_dir.mkdir(parents=True)
+    (ch_dir / "shots99_bad.py").write_text(bad_src, encoding="utf-8")
+    res = qc_local.audit_static_scene_and_rtl_ast(episode_dir=ep_dir, repo_root=tmp_path)
+    assert res["ok"] is False
+    assert any("DecimalNumber" in v and "Noto Kufi Arabic" in v for v in res["violations"]), res["violations"]
+
+    # 3. Compliant tall phone frame (h/w >= 1.80) and valid typography pass cleanly
+    good_src = """
+from manim import RoundedRectangle
+from chapters._helpers import ShotScene, ar_title, bignum, smartphone_mockup
+
+class S99Good(ShotScene):
+    def construct(self):
+        phone_w, phone_h = 2.08, 4.16
+        phone_shell = RoundedRectangle(width=phone_w, height=phone_h)
+        tall_call = smartphone_mockup(width=2.10, height=4.22)
+        ok_num = bignum("+25", size=38)
+        ok_title = ar_title("عنوان سليم", max_width=10.4)
+        ok_ctx = _editorial_context("عنوان", [], heading_size=44, body_size=28)
+        return phone_shell, tall_call, ok_num, ok_title, ok_ctx
+"""
+    good_hits = qc_local._audit_smartphone_and_typography_ast(
+        ast.parse(good_src, filename="shots99_good.py"), "shots99_good.py", is_chapter=True
+    )
+    assert good_hits == [], good_hits
+
+
 def test_wave32c_apca_alignment_ast_rules_and_ttml_parity(tmp_path: Path):
     """Wave 32C: unified APCA (60/45) + WCAG 2.2 gate, 3 new AST rules, and AR+EN TTML 1.0 parity."""
     import importlib.util
@@ -2552,6 +2616,8 @@ def test_svg_chromium_isolation_and_imagemagick_guards(tmp_path: Path, monkeypat
     assert out_png.is_file() and seen_tmp_paths and not seen_tmp_paths[0].exists()
 
 
+@pytest.mark.requires_manim
+@pytest.mark.requires_numpy
 def test_product_logo_containment_and_iraq_map_svg_sanitization(tmp_path: Path, monkeypatch):
     """Verify _product_logo path containment and iraq_map_mob strict SVG sanitization."""
     import importlib
@@ -2595,6 +2661,9 @@ def test_product_logo_containment_and_iraq_map_svg_sanitization(tmp_path: Path, 
             ch_helpers.iraq_map_mob()
 
 
+@pytest.mark.requires_manim
+@pytest.mark.requires_numpy
+@pytest.mark.requires_pil
 def test_64mp_decompression_bomb_cap_across_all_image_loaders(tmp_path: Path):
     """72.25 MP (8500x8500) PNG is rejected before full decode across all pipeline/component image loaders."""
     import struct
@@ -2688,6 +2757,7 @@ def test_manim_offline_env_and_gemini_tts_opener_hardening(tmp_path: Path, monke
 
 
 @pytest.mark.requires_pil
+@pytest.mark.requires_numpy
 def test_atomic_writes_and_private_temp_dirs_across_hardened_modules(tmp_path: Path, pil_image):
     """Zero non-atomic write_text/write_bytes in hardened modules, private temp dirs, and atomic PNG saves."""
     import ast

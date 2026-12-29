@@ -797,6 +797,7 @@ def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(pil_image):
     assert "buff=0.24" in s93 and "buff=0.22" in s93
 
 
+@pytest.mark.requires_manim
 @pytest.mark.requires_numpy
 def test_cues_script_parity_and_retention_beats():
     """Wave 3B-1: every RETENTION_BEATS key exists in CHxx_WORD_CUES and all phrases match script-round36.txt."""
@@ -850,6 +851,7 @@ def test_cues_script_parity_and_retention_beats():
             )
 
 
+@pytest.mark.requires_manim
 @pytest.mark.requires_numpy
 def test_opening_timing_ch10_pre_motion_and_cued_motion_helper():
     """Wave 3B-1: S01Hook caps frame1_rt <= 0.50, S77 uses pre_motion, and _cine_cued runs motion only in animate_mode."""
@@ -1182,8 +1184,8 @@ def test_ch08_ch14_decimal_font_width_caps_and_tall_phones(pil_image):
 
     # Verify tall ~9:19.5 smartphone aspect ratios (h/w >= 1.85) across Ch10/11/14 smartphone shots
     phone_specs = [
-        ("shots10_obstacles.py", "S77AppBreaksDayOne", r"chassis\s*=\s*RoundedRectangle\([^)]*width=([0-9.]+),\s*height=([0-9.]+)"),
-        ("shots10_obstacles.py", "S79ElectronicThenPaper", r"phone_box\s*=\s*RoundedRectangle\([^)]*width=([0-9.]+),\s*height=([0-9.]+)"),
+        ("shots10_obstacles.py", "S77AppBreaksDayOne", r"smartphone_mockup\([^)]*width=([0-9.]+),\s*height=([0-9.]+)"),
+        ("shots10_obstacles.py", "S79ElectronicThenPaper", r"smartphone_mockup\([^)]*width=([0-9.]+),\s*height=([0-9.]+)"),
         ("shots11_data.py", "S90OneRoofOneApp", r"_build_iraq_pass_phone\(\s*width=([0-9.]+),\s*height=([0-9.]+)"),
         ("shots11_data.py", "S91AppWithoutLaw", r"_build_iraq_pass_phone\(\s*width=([0-9.]+),\s*height=([0-9.]+)"),
         ("shots14_tests.py", "S119RealTransaction", r"phone_w,\s*phone_h\s*=\s*([0-9.]+),\s*([0-9.]+)"),

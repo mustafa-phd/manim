@@ -251,6 +251,8 @@ def icon_badge(
 
 _PCT_TOKEN_RE = re.compile(r"(?:[%٪]\s*[+-]?\d[\d.,]*|[+-]?\d[\d.,]*\s*[%٪]|[%٪])")
 _PURE_PCT_RE = re.compile(r"^\s*(?:[%٪]\s*[+-]?\d[\d.,]*|[+-]?\d[\d.,]*\s*[%٪]|[%٪])\s*$")
+_NUM_RANGE_RE = re.compile(r"^\s*(\d[\d.,]*)\s*([–—\-])\s*(\d[\d.,]*)\s*$")
+_SIGNED_NUM_RE = re.compile(r"^\s*([+-])\s*(\d[\d.,]*)\s*$")
 
 
 def _num_markup(text, size, color):
@@ -258,8 +260,44 @@ def _num_markup(text, size, color):
     return ar_numeric_markup(text, size=size, color=color)
 
 
+def _compose_bidi_numeric(s, size, safe_color):
+    """Render signed numbers (`+25`, `-10`) and numeric ranges (`2.4–2.6`, `4–5`) with
+    explicit BiDi-immune `VGroup` positioning so RTL reading order is never flipped."""
+    m_range = _NUM_RANGE_RE.match(s)
+    if m_range:
+        start_tok, _dash, end_tok = m_range.groups()
+        start_mob = _num_markup(start_tok, size=size, color=safe_color)
+        dash_mob = _num_markup("–", size=size, color=safe_color)
+        end_mob = _num_markup(end_tok, size=size, color=safe_color)
+        buff = max(0.04, min(0.14, size / 720.0))
+        grp = VGroup(end_mob, dash_mob, start_mob).arrange(RIGHT, buff=buff)
+        dash_mob.match_y(start_mob)
+        end_mob.align_to(start_mob, DOWN)
+        grp.source_text = s
+        grp._base_font_size = float(size)
+        grp._effective_font_size = float(size)
+        return grp
+
+    m_signed = _SIGNED_NUM_RE.match(s)
+    if m_signed:
+        sign_tok, digits_tok = m_signed.groups()
+        digits_mob = _num_markup(digits_tok, size=size, color=safe_color)
+        sign_mob = _num_markup(sign_tok, size=size, color=safe_color)
+        buff = max(0.03, min(0.12, size / 820.0))
+        # In Arabic RTL reading right-to-left: sign on the outer RIGHT of digits,
+        # never colliding between the digits and the Arabic unit on the LEFT.
+        grp = VGroup(digits_mob, sign_mob).arrange(RIGHT, buff=buff)
+        sign_mob.match_y(digits_mob)
+        grp.source_text = s
+        grp._base_font_size = float(size)
+        grp._effective_font_size = float(size)
+        return grp
+
+    return _num_markup(s, size=size, color=safe_color)
+
+
 def num(text, size=44, color=C.TEXT, bg=C.BG):
-    """Latin digits/symbols in bold Noto Kufi Arabic via components.arabic; any '%' or '٪' routes through BiDi-immune pct_num()."""
+    """Latin digits/symbols in bold Noto Kufi Arabic via components.arabic; '%', ranges, and signs use BiDi-immune VGroups."""
     safe_color = _text_color(color, bg) if bg is not None else color
     s = normalize_numerals(str(text))
     if "%" in s or "٪" in s:
@@ -270,16 +308,16 @@ def num(text, size=44, color=C.TEXT, bg=C.BG):
         for match in _PCT_TOKEN_RE.finditer(s):
             before = s[pos:match.start()].strip()
             if before:
-                parts.append(_num_markup(before, size=size, color=safe_color))
+                parts.append(_compose_bidi_numeric(before, size=size, safe_color=safe_color))
             parts.append(pct_num(match.group(0), size=size, color=safe_color, bg=bg))
             pos = match.end()
         tail = s[pos:].strip()
         if tail:
-            parts.append(_num_markup(tail, size=size, color=safe_color))
+            parts.append(_compose_bidi_numeric(tail, size=size, safe_color=safe_color))
         if len(parts) == 1:
             return parts[0]
         return VGroup(*parts).arrange(RIGHT, buff=max(0.08, size / 700.0))
-    return _num_markup(s, size=size, color=safe_color)
+    return _compose_bidi_numeric(s, size=size, safe_color=safe_color)
 
 
 def big(text, size=84, color=CREAM, shadow=False, bg=None, alignment="RIGHT"):
@@ -290,12 +328,13 @@ def big(text, size=84, color=CREAM, shadow=False, bg=None, alignment="RIGHT"):
 
 
 def bignum(text, size=200, color=GOLD, shadow=False, bg=C.BG):
-    """Hero numeral with thousands-comma lifted 0.10*height toward baseline (BiDi-safe for %)."""
+    """Hero numeral with MIN_FONT_SIZE floor and BiDi-immune %, range, and sign composition."""
     safe_color = _text_color(color, bg) if bg is not None else color
+    eff_size = max(int(size), int(MIN_FONT_SIZE))
     s = normalize_numerals(str(text))
     if "%" in s or "٪" in s:
-        return num(s, size=size, color=safe_color, bg=bg)
-    mob = num(s, size=size, color=safe_color, bg=bg)
+        return num(s, size=eff_size, color=safe_color, bg=bg)
+    mob = num(s, size=eff_size, color=safe_color, bg=bg)
     if "," in s and len(mob.submobjects) == len(s):
         mob.submobjects[s.index(",")].shift(UP * mob.height * 0.10)
     return mob

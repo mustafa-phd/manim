@@ -11,7 +11,6 @@ import os
 import re
 import tempfile
 import xml.etree.ElementTree as ET
-from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -27,7 +26,6 @@ from components.tokens import (
     EASE,
     EBU_R95_SIDE_MARGIN_RATIO,
     EBU_R95_TITLE_SAFE_RATIO,
-    FONT,
     HEADLINE_MAX_WIDTH,
     MIN_FONT_SIZE,
     SAFE_CONTENT_WIDTH,
@@ -62,24 +60,35 @@ _LOGO_RENDER_SIZE = 1440
 _MTIME_TOLERANCE_SEC = 2.0
 DEFAULT_SUBPROCESS_TIMEOUT = 30
 
-# Exact orbital geometry of the emerald satellite circle in assets/brand/logo_nobg.svg
-# (viewBox 0 0 1080 1080, ellipse centered at (540, 520), rx=440, ry=125, tilted 16°).
+# Exact orbital geometry of the emerald satellite core in assets/brand/logo_nobg.svg
+# (viewBox 0 0 1080 1080, ascending ellipse centered at (540, 532), rx=408, ry=130, tilted -22°).
 _LOGO_SVG_VIEWBOX = 1080.0
 _LOGO_SAT_VIEWBOX = 200.0
 _LOGO_SAT_RENDER_SIZE = 256
 _LOGO_ORBIT_CX = 540.0
-_LOGO_ORBIT_CY = 520.0
-_LOGO_ORBIT_RX = 440.0
-_LOGO_ORBIT_RY = 125.0
-_LOGO_ORBIT_ROT_RAD = math.radians(16.0)
-_LOGO_ORBIT_START_X = 725.4
-_LOGO_ORBIT_START_Y = 686.2
+_LOGO_ORBIT_CY = 532.0
+_LOGO_ORBIT_RX = 408.0
+_LOGO_ORBIT_RY = 130.0
+_LOGO_ORBIT_ROT_RAD = math.radians(-22.0)
+_LOGO_ORBIT_START_THETA_RAD = math.radians(46.0)
+_COS_ROT = math.cos(_LOGO_ORBIT_ROT_RAD)
+_SIN_ROT = math.sin(_LOGO_ORBIT_ROT_RAD)
+_LOGO_ORBIT_START_X = round(
+    _LOGO_ORBIT_CX
+    + _LOGO_ORBIT_RX * math.cos(_LOGO_ORBIT_START_THETA_RAD) * _COS_ROT
+    - _LOGO_ORBIT_RY * math.sin(_LOGO_ORBIT_START_THETA_RAD) * _SIN_ROT,
+    2,
+)
+_LOGO_ORBIT_START_Y = round(
+    _LOGO_ORBIT_CY
+    + _LOGO_ORBIT_RX * math.cos(_LOGO_ORBIT_START_THETA_RAD) * _SIN_ROT
+    + _LOGO_ORBIT_RY * math.sin(_LOGO_ORBIT_START_THETA_RAD) * _COS_ROT,
+    2,
+)
 _LOGO_ORBIT_PERIOD_SEC = 6.0
 
 _DX0 = _LOGO_ORBIT_START_X - _LOGO_ORBIT_CX
 _DY0 = _LOGO_ORBIT_START_Y - _LOGO_ORBIT_CY
-_COS_ROT = math.cos(_LOGO_ORBIT_ROT_RAD)
-_SIN_ROT = math.sin(_LOGO_ORBIT_ROT_RAD)
 _LOGO_ORBIT_THETA0 = math.atan2(
     (-_DX0 * _SIN_ROT + _DY0 * _COS_ROT) / _LOGO_ORBIT_RY,
     (_DX0 * _COS_ROT + _DY0 * _SIN_ROT) / _LOGO_ORBIT_RX,
@@ -1617,21 +1626,20 @@ def counter_num(
     value: float,
     *,
     num_decimal_places: int = 0,
+    group_with_commas: bool = False,
     size: int = 62,
     color: str = C.GOLD,
 ):
-    """LaTeX-free DecimalNumber backed by Pango `Text` for live animated counters."""
-    from manim import DecimalNumber, Text
+    """LaTeX-free DecimalNumber backed by bold Noto Kufi Arabic `Text` for live animated counters."""
+    from components.arabic import ar_decimal_number
 
-    dn = DecimalNumber(
+    return ar_decimal_number(
         value,
         num_decimal_places=num_decimal_places,
-        font_size=size,
+        group_with_commas=group_with_commas,
+        size=size,
         color=color,
-        mob_class=partial(Text, font=FONT),
     )
-    dn._final_value = value
-    return dn
 
 
 def play_live_beats(scene, plate_mob, beats):
