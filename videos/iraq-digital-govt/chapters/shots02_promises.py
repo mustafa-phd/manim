@@ -670,7 +670,7 @@ class S11Counting(ShotScene):
 
 
 class S12Total1048(ShotScene):
-    """1,048 total Ur Portal services — animated proportional segmented bar breakdown."""
+    """1,048 total Ur Portal services — RTL breakdown (Paper + Electronic = Total)."""
 
     lint_frame = _ch02_lint_frame
 
@@ -683,23 +683,19 @@ class S12Total1048(ShotScene):
             title_size=48,
         )
         coral_c = ui_color(CORAL, C.BG)
+        teal_c = ui_color(TEAL, C.BG)
         gold_c = ui_color(GOLD, C.BG)
 
-        # Full-width proportional segmented breakdown bar (591 / 1048 vs 457 / 1048)
+        # Full-width proportional segmented breakdown bar in RTL order:
+        # Paper (457 / 1,048) on RIGHT -> Electronic (591 / 1,048) on LEFT,
+        # visually aligned with the RTL KPI equation below (Paper + Electronic = Total).
         total_w = 10.80
-        elec_w = total_w * (591.0 / 1048.0)
-        paper_w = total_w - elec_w - 0.10
+        bar_gap = 0.12
+        usable_w = total_w - bar_gap
+        paper_w = usable_w * (457.0 / 1048.0)
+        elec_w = usable_w - paper_w
         bar_h = 0.88
 
-        seg_elec = RoundedRectangle(
-            corner_radius=0.12,
-            width=elec_w,
-            height=bar_h,
-            fill_color=C.TEAL_LIGHT,
-            fill_opacity=1.0,
-            stroke_color=C.CREAM,
-            stroke_width=1.6,
-        )
         seg_paper = RoundedRectangle(
             corner_radius=0.12,
             width=paper_w,
@@ -709,15 +705,15 @@ class S12Total1048(ShotScene):
             stroke_color=C.CREAM,
             stroke_width=1.6,
         )
-        elec_txt = ar_title(
-            "591 إلكتروني",
-            size=38,
-            color="#06030D",
-            max_width=elec_w - 0.30,
-            alignment="CENTER",
-            max_lines=1,
-            strict_single_line=True,
-        ).align_to(seg_elec, ORIGIN)
+        seg_elec = RoundedRectangle(
+            corner_radius=0.12,
+            width=elec_w,
+            height=bar_h,
+            fill_color=C.TEAL_LIGHT,
+            fill_opacity=1.0,
+            stroke_color=C.CREAM,
+            stroke_width=1.6,
+        )
         paper_txt = ar_title(
             "457 ورقي",
             size=38,
@@ -727,22 +723,37 @@ class S12Total1048(ShotScene):
             max_lines=1,
             strict_single_line=True,
         ).align_to(seg_paper, ORIGIN)
-        elec_grp = VGroup(seg_elec, elec_txt)
+        elec_txt = ar_title(
+            "591 إلكتروني",
+            size=38,
+            color="#06030D",
+            max_width=elec_w - 0.30,
+            alignment="CENTER",
+            max_lines=1,
+            strict_single_line=True,
+        ).align_to(seg_elec, ORIGIN)
         paper_grp = VGroup(seg_paper, paper_txt)
-        meter = rtl_row(elec_grp, paper_grp, buff=0.10)
+        elec_grp = VGroup(seg_elec, elec_txt)
+        meter = rtl_row(paper_grp, elec_grp, buff=bar_gap)
 
-        # Clean boxless typographic KPI strip below the proportional bar (Bold numbers + <=2/3 Regular labels)
+        # Clean boxless typographic KPI equation strip in RTL order:
+        # RIGHT: 457 ورقي  +  CENTER: 591 إلكتروني  =  LEFT: 1,048 الإجمالي
         def _kpi_stat(val: str, lbl: str, accent: str, num_col: str) -> VGroup:
             c = ui_color(accent, C.BG)
-            rule = Line(ORIGIN, LEFT * 2.10, color=c, stroke_width=4.0, stroke_opacity=0.90)
+            rule = Line(ORIGIN, LEFT * 2.15, color=c, stroke_width=4.0, stroke_opacity=0.90)
             v = shot_bignum(val, size=58, color=num_col)
-            t = _ch02_secondary_lbl(lbl, max_width=3.00, color=C.CREAM, size=28)
+            t = _ch02_secondary_lbl(lbl, max_width=2.90, color=C.CREAM, size=28)
             return VGroup(rule, v, t).arrange(DOWN, buff=0.14)
 
-        k_tot = _kpi_stat("1,048", "الإجمالي", GOLD, C.GOLD_LIGHT)
-        k_el = _kpi_stat("591", "إلكتروني", TEAL, C.TEAL_LIGHT)
         k_pa = _kpi_stat("457", "ورقي", CORAL, "#FFD6DE")
-        kpi_row = rtl_row(k_tot, k_el, k_pa, buff=1.15)
+        k_el = _kpi_stat("591", "إلكتروني", TEAL, C.TEAL_LIGHT)
+        k_tot = _kpi_stat("1,048", "الإجمالي", GOLD, C.GOLD_LIGHT)
+        plus_op = shot_bignum("+", size=44, color=C.CREAM)
+        eq_op = shot_bignum("=", size=44, color=C.GOLD_LIGHT)
+
+        kpi_row = rtl_row(k_pa, plus_op, k_el, eq_op, k_tot, buff=0.54, aligned_edge=UP)
+        plus_op.match_y(k_el[1])
+        eq_op.match_y(k_el[1])
 
         caveat_bar = _boxless_callout(
             "إعلان نيسان 2025 — مو عدد اليوم",
@@ -754,7 +765,7 @@ class S12Total1048(ShotScene):
             underline=False,
             secondary=True,
         )
-        body = VGroup(meter, kpi_row, caveat_bar).arrange(DOWN, buff=0.42)
+        body = VGroup(meter, kpi_row, caveat_bar).arrange(DOWN, buff=0.44)
         grid.place_in_body(body, header_mob=hdr, gap=0.20)
         show(
             self,
@@ -762,8 +773,8 @@ class S12Total1048(ShotScene):
             plate_mob,
             hdr,
             [
-                ("ألف", Group(k_tot, elec_grp), "growx"),
-                ("خدماتها", Group(paper_grp, k_el, k_pa), "growx"),
+                ("ألف", Group(meter, k_tot), "growx"),
+                ("خدماتها", Group(k_pa, plus_op, k_el, eq_op), "growx"),
                 ("اليوم", caveat_bar, "pop"),
             ],
             place_head=False,
@@ -775,9 +786,10 @@ class S12Total1048(ShotScene):
         if getattr(self, "animate_mode", False):
             self.play(
                 LaggedStart(
-                    Indicate(elec_grp, scale_factor=1.04, color=gold_c),
                     Indicate(paper_grp, scale_factor=1.04, color=coral_c),
-                    lag_ratio=0.35,
+                    Indicate(elec_grp, scale_factor=1.04, color=teal_c),
+                    Indicate(k_tot, scale_factor=1.05, color=gold_c),
+                    lag_ratio=0.30,
                 ),
                 Circumscribe(caveat_bar, color=coral_c, fade_out=False),
                 run_time=1.2,
