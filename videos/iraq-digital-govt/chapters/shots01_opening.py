@@ -15,9 +15,10 @@ every shot duration (zero text-only slides):
   institutional typography hierarchy and animated oil-to-digital revenue transition chart on LEFT
 - `S05Gtmi`: Full-frame animated speedometer gauges with igniting ticks, sweeping
   needles, live micro-oscillation, equal-column neighbor gauges, and centered RTL labels
-- `S06Title`: Seamless 8K Louvre cuneiform clay brick (RIGHT) dissolving into a modern 8K
-  silicon AI processor microchip (LEFT) with subtle floating light-stream pulses
-  (zero center vertical or bottom horizontal divider lines) above the bottom safe-margin tagline
+- `S06Title`: Pure, unobstructed seamless 8K Louvre cuneiform clay brick (RIGHT)
+  dissolving into a modern 8K silicon AI processor microchip (LEFT) with zero center
+  vertical divider line, zero bottom horizontal divider line, zero arrows, and zero
+  circles, paired with cinematic Ken Burns push-in and the bottom safe-margin tagline
 - `S07NameShrink`: Box-free split-page with crisp center gold divider AND animated
   4-pillar-to-2-pillar scope-contraction geometry with crossing arrow and ghost slashes
 """
@@ -521,66 +522,6 @@ def _revenue_transition_chart(width: float = 6.50):
     strip.trendline = trendline
     strip.trend_tip = trend_tip
     return strip
-
-
-def _cuneiform_to_digital_flow_layer():
-    """Subtle, cinematic floating luminous transition accents bridging the cuneiform clay
-    tablet (RIGHT) and modern supercomputer architecture (LEFT) on S06Title — strictly zero
-    vertical center divider line, zero horizontal bottom divider line, and zero cluttered
-    cross-frame wires."""
-    wedges = VGroup()
-    sparks = VGroup()
-    nodes = VGroup()
-
-    # Subtle golden cuneiform wedge motes floating gently on the RIGHT clay side
-    for x_r, y_r, col in ((4.25, 1.85, GOLD), (4.80, 0.35, C.GOLD_LIGHT), (3.85, -0.95, GOLD)):
-        w = Polygon(
-            [x_r + 0.16, y_r + 0.075, 0.0],
-            [x_r - 0.08, y_r, 0.0],
-            [x_r + 0.16, y_r - 0.075, 0.0],
-            color=col,
-            fill_color=col,
-            fill_opacity=0.72,
-            stroke_width=0,
-        )
-        wedges.add(w)
-
-    # Soft, delicate floating light-stream embers drifting from RIGHT -> LEFT (short, airy, unobtrusive)
-    for x0, x1, y0, y1, col in (
-        (1.65, -1.65, 1.75, 1.95, GOLD),
-        (1.40, -1.95, 0.40, 0.50, TEAL),
-        (1.55, -1.55, -0.85, -1.05, SKY),
-    ):
-        arc = CubicBezier(
-            [x0, y0, 0.0],
-            [x0 * 0.35, y0 + 0.18, 0.0],
-            [x1 * 0.35, y1 - 0.16, 0.0],
-            [x1, y1, 0.0],
-            color=col,
-            stroke_width=1.8,
-            stroke_opacity=0.40,
-        )
-        sparks.add(arc)
-
-    # Crisp glowing emerald/teal telemetry dots on the LEFT digital architecture side
-    for x_l, y_l, col in ((-4.35, 1.95, TEAL), (-4.90, 0.50, GREEN), (-4.10, -1.05, SKY)):
-        ring = Circle(
-            radius=0.09,
-            color=col,
-            fill_color=col,
-            fill_opacity=0.22,
-            stroke_width=1.8,
-            stroke_opacity=0.75,
-        ).next_to([x_l, y_l, 0.0], ORIGIN, buff=0)
-        core = Dot(point=[x_l, y_l, 0.0], radius=0.038, color=col)
-        nodes.add(VGroup(ring, core))
-
-    layer = VGroup(sparks, wedges, nodes)
-    layer.lint_ignore = True
-    layer.streams = sparks
-    layer.wedges = wedges
-    layer.nodes = nodes
-    return layer
 
 
 def _scope_pillars_visual(*, contracted: bool = False):
@@ -1387,11 +1328,11 @@ class S05Gtmi(ShotScene):
 
 
 class S06Title(ShotScene):
-    """Zero-box seamless 8K documentary composite of an authentic Louvre cuneiform clay brick
-    (RIGHT) dissolving into a modern 8K silicon AI processor microchip on emerald circuitry
-    (LEFT), paired with subtle floating light-stream pulses (zero center vertical divider line
-    and zero bottom horizontal divider line) and the single-line canonical Arabic tagline at the
-    bottom 10% safe margin."""
+    """Pure, unobstructed zero-box seamless 8K documentary composite of an authentic Louvre
+    cuneiform clay brick (RIGHT) dissolving into a modern 8K silicon AI processor microchip
+    on emerald circuitry (LEFT) — strictly zero center vertical divider line, zero bottom
+    horizontal divider line, zero arrows, and zero circles — paired with continuous Ken Burns
+    depth motion and the single-line canonical Arabic tagline at the bottom 10% safe margin."""
 
     def build(self):
         plate = _ROOT_PLATES.split_rel(
@@ -1409,7 +1350,6 @@ class S06Title(ShotScene):
             scrims=(("top", 0.30, 0.16), ("bottom", 0.94, 0.38)),
         )
         grid = rtl_grid()
-        flow_layer = _cuneiform_to_digital_flow_layer()
         tagline = ar_title(
             "حيث بدأت الكتابة، تبدأ الدولة الرقمية",
             size=52,
@@ -1420,55 +1360,31 @@ class S06Title(ShotScene):
             strict_single_line=True,
         )
         grid.place_in_body(tagline, header_mob=None, align="CENTER", valign="BOTTOM")
-        return plate, flow_layer, tagline
+        return plate, tagline
 
     def construct(self):
-        plate, flow_layer, tagline = self.build()
-        chunks = [flow_layer, tagline]
+        plate, tagline = self.build()
+        chunks = [tagline]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s06.clay")
             scene.play(
                 plate.animate.scale(1.04),
-                LaggedStart(*[GrowFromCenter(w) for w in flow_layer.wedges], lag_ratio=0.16),
-                LaggedStart(*[Create(s) for s in flow_layer.streams], lag_ratio=0.16),
                 run_time=scene.dur("s06.clay", cap=1.0),
-                rate_func=ease_out_cubic,
-            )
-            scene.play(
-                LaggedStart(*[GrowFromCenter(n) for n in flow_layer.nodes], lag_ratio=0.14),
-                LaggedStart(
-                    *[Flash(n.get_center(), color=TEAL, line_length=0.20, num_lines=8) for n in flow_layer.nodes],
-                    lag_ratio=0.14,
-                ),
-                run_time=0.65,
                 rate_func=ease_out_cubic,
             )
             kb_wait(scene, plate, "s06.now")
             scene.play(
                 pop_in(tagline, shift=UP * 0.16),
-                LaggedStart(
-                    *[ShowPassingFlash(s.copy().set_color(C.CREAM), time_width=0.45) for s in flow_layer.streams],
-                    lag_ratio=0.14,
-                ),
                 plate.animate.scale(1.03),
                 run_time=scene.dur("s06.now", cap=0.95),
                 rate_func=ease_out_cubic,
             )
             scene.play(
-                LaggedStart(
-                    *[ShowPassingFlash(s.copy().set_color(GOLD), time_width=0.45) for s in flow_layer.streams],
-                    lag_ratio=0.12,
-                ),
-                LaggedStart(
-                    *[Indicate(w, scale_factor=1.18, color=C.GOLD_LIGHT) for w in flow_layer.wedges],
-                    lag_ratio=0.10,
-                ),
-                LaggedStart(
-                    *[Indicate(n, scale_factor=1.18, color=GREEN) for n in flow_layer.nodes],
-                    lag_ratio=0.10,
-                ),
+                Indicate(tagline, scale_factor=1.03, color=C.GOLD_LIGHT),
+                plate.animate.scale(1.02),
                 run_time=0.65,
+                rate_func=smooth,
             )
             lock_2d_hud(scene, plate, *chunks)
             store_shot(scene, Group(plate, *chunks))
