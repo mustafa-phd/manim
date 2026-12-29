@@ -168,6 +168,7 @@ _VIDEO_SAMPLE_ENTRY_TYPES = frozenset({
     b"apch", b"apcn", b"apcs", b"apco", b"ap4h", b"encv",
 })
 DEFAULT_MAX_SPEECH_LRA_LU = 11.0
+DEFAULT_MAX_SHORT_TERM_LUFS = -8.5
 
 
 def iter_boxes(fh: BinaryIO, start: int = 0, end: int | None = None) -> Iterator[tuple[bytes, int, int, int]]:
@@ -302,8 +303,76 @@ def _find_video_colr_in_moov(fh: BinaryIO, moov_data_start: int, moov_end: int) 
     return None
 
 
+def _decode_mdhd_language(fh: BinaryIO, data_start: int, box_end: int) -> str | None:
+    """Decode ISO/IEC 14496-12 ``mdhd`` packed 15-bit ISO 639-2/T language code (O(1) RAM)."""
+    payload_len = box_end - data_start
+    if payload_len < 4:
+        return None
+    fh.seek(data_start)
+    vf = fh.read(4)
+    if len(vf) < 4:
+        return None
+    version = vf[0]
+    if version == 0:
+        lang_off = data_start + 20
+    elif version == 1:
+        lang_off = data_start + 32
+    else:
+        return None
+    if lang_off + 2 > box_end:
+        return None
+    fh.seek(lang_off)
+    raw = fh.read(2)
+    if len(raw) < 2:
+        return None
+    (packed,) = struct.unpack(">H", raw)
+    c1 = (packed >> 10) & 0x1F
+    c2 = (packed >> 5) & 0x1F
+    c3 = packed & 0x1F
+    if 1 <= c1 <= 26 and 1 <= c2 <= 26 and 1 <= c3 <= 26:
+        return chr(c1 + 0x60) + chr(c2 + 0x60) + chr(c3 + 0x60)
+    return "und"
+
+
+def _inspect_moov_metadata_and_languages(
+    fh: BinaryIO,
+    moov_data_start: int,
+    moov_end: int,
+) -> tuple[dict[str, str], list[str]]:
+    """Streamingly extract ``mdhd`` ISO 639-2/T languages per handler (``vide``/``soun``)
+    and detect leaked container metadata atoms (``udta``/``meta``) inside ``moov``."""
+    track_languages: dict[str, str] = {}
+    metadata_atoms: list[str] = []
+    for box_type, _bs, child_ds, child_end in iter_boxes(fh, moov_data_start, moov_end):
+        if box_type in (b"udta", b"meta"):
+            metadata_atoms.append(f"moov/{box_type.decode('ascii')}")
+            continue
+        if box_type != b"trak":
+            continue
+        for t_type, _tbs, t_ds, t_end in iter_boxes(fh, child_ds, child_end):
+            if t_type in (b"udta", b"meta"):
+                metadata_atoms.append(f"moov/trak/{t_type.decode('ascii')}")
+                continue
+            if t_type != b"mdia":
+                continue
+            handler_type: bytes | None = None
+            mdhd_lang: str | None = None
+            for m_type, _mbs, m_ds, m_end in iter_boxes(fh, t_ds, t_end):
+                if m_type == b"hdlr" and m_end - m_ds >= 12:
+                    fh.seek(m_ds + 8)
+                    ht = fh.read(4)
+                    if len(ht) == 4:
+                        handler_type = ht
+                elif m_type == b"mdhd" and mdhd_lang is None:
+                    mdhd_lang = _decode_mdhd_language(fh, m_ds, m_end)
+            if handler_type in (b"vide", b"soun") and mdhd_lang is not None:
+                track_languages.setdefault(handler_type.decode("ascii"), mdhd_lang)
+    return track_languages, metadata_atoms
+
+
 def inspect_mp4_stream(fh: BinaryIO) -> dict:
-    """Inspect an open seekable binary stream for ``moov``/``mdat`` ordering, ``elst``, and ``colr``/``nclx``."""
+    """Inspect an open seekable binary stream for ``moov``/``mdat`` ordering, ``elst``,
+    ``colr``/``nclx``, per-track ``mdhd`` language tags, and leaked ``udta``/``meta`` atoms."""
     fh.seek(0, os.SEEK_END)
     file_size = fh.tell()
 
@@ -311,6 +380,8 @@ def inspect_mp4_stream(fh: BinaryIO) -> dict:
     mdat_offset: int | None = None
     edit_list = False
     colr_info: dict[str, object] | None = None
+    track_languages: dict[str, str] = {}
+    metadata_atoms: list[str] = []
     top_level_boxes: list[str] = []
 
     for box_type, box_start, data_start, box_end in iter_boxes(fh, 0, file_size):
@@ -322,9 +393,15 @@ def inspect_mp4_stream(fh: BinaryIO) -> dict:
                 edit_list = _has_box_in_containers(fh, b"elst", _ELST_CONTAINERS, data_start, box_end)
             if colr_info is None:
                 colr_info = _find_video_colr_in_moov(fh, data_start, box_end)
+            moov_langs, moov_meta = _inspect_moov_metadata_and_languages(fh, data_start, box_end)
+            for k, v in moov_langs.items():
+                track_languages.setdefault(k, v)
+            metadata_atoms.extend(moov_meta)
         elif box_type == b"mdat":
             if mdat_offset is None:
                 mdat_offset = box_start
+        elif box_type in (b"udta", b"meta"):
+            metadata_atoms.append(box_type.decode("ascii"))
 
     fast_start = moov_offset is not None and mdat_offset is not None and moov_offset < mdat_offset
     colr_bt709_limited = bool(
@@ -342,6 +419,11 @@ def inspect_mp4_stream(fh: BinaryIO) -> dict:
         "mdat_offset": mdat_offset,
         "colr": colr_info,
         "colr_bt709_limited": colr_bt709_limited,
+        "track_languages": track_languages,
+        "video_language": track_languages.get("vide"),
+        "audio_language": track_languages.get("soun"),
+        "metadata_atoms": metadata_atoms,
+        "has_leaked_metadata": bool(metadata_atoms),
         "top_level_boxes": top_level_boxes,
     }
 
@@ -392,7 +474,7 @@ def compute_gop_stats_from_packets(packets):
 
 def probe_keyframes(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
     """Run packet-level ffprobe to compute video keyframe indices and max GOP length (frames)."""
-    out = run(
+    proc = run_subprocess(
         [
             "ffprobe",
             "-v",
@@ -406,9 +488,13 @@ def probe_keyframes(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
             "-i",
             _safe_ffmpeg_io_path(path),
         ],
+        check=False,
         timeout=timeout,
-    ).stdout
-    packets = (json.loads(out or "{}")).get("packets") or []
+    )
+    if proc.returncode != 0:
+        stderr_txt = (proc.stderr or "").strip()
+        raise RuntimeError(f"ffprobe exited with code {proc.returncode}: {stderr_txt}")
+    packets = (json.loads(proc.stdout or "{}")).get("packets") or []
     return compute_gop_stats_from_packets(packets)
 
 
@@ -546,6 +632,7 @@ def _check_export_delivery(
     loudness_tolerance_lu,
     true_peak_max_dbtp,
     loudness_max_lra_lu=None,
+    loudness_max_short_term_lufs=None,
     record,
 ):
     """Validate bitrate bounds, GOP, MP4 container atoms, audio stream, A/V parity, and loudness."""
@@ -580,6 +667,8 @@ def _check_export_delivery(
 
     fast_start = edit_list = colr_bt709_limited = None
     colr_info = None
+    track_languages: dict[str, str] | None = None
+    has_leaked_metadata: bool | None = None
     if mp4_info is not None:
         fast_start = bool(mp4_info.get("fast_start"))
         edit_list = bool(mp4_info.get("edit_list"))
@@ -596,6 +685,41 @@ def _check_export_delivery(
             actual=colr_info,
             expected={"colour_type": "nclx", "colour_primaries": 1, "transfer_characteristics": 1, "matrix_coefficients": 1, "full_range_flag": 0},
         )
+        raw_langs = mp4_info.get("track_languages")
+        parsed_langs = dict(raw_langs) if isinstance(raw_langs, Mapping) else {}
+        if mp4_info.get("video_language") is not None and "vide" not in parsed_langs:
+            parsed_langs["vide"] = str(mp4_info["video_language"])
+        if mp4_info.get("audio_language") is not None and "soun" not in parsed_langs:
+            parsed_langs["soun"] = str(mp4_info["audio_language"])
+        if parsed_langs:
+            track_languages = parsed_langs
+            bad_langs = [
+                f"{trk}={lang!r}"
+                for trk, lang in parsed_langs.items()
+                if trk in ("vide", "soun") and str(lang).strip().lower() != "ara"
+            ]
+            ok_langs = not bad_langs
+            record(
+                "container_track_languages",
+                ok_langs,
+                f"container_track_languages: non-Arabic mdhd language tags ({', '.join(bad_langs)}; expected 'ara')"
+                if not ok_langs
+                else f"mdhd track languages={parsed_langs}",
+                actual=parsed_langs,
+                expected={k: "ara" for k in parsed_langs if k in ("vide", "soun")},
+            )
+        if "has_leaked_metadata" in mp4_info or "metadata_atoms" in mp4_info:
+            meta_atoms = list(mp4_info.get("metadata_atoms") or [])
+            has_leaked_metadata = bool(mp4_info.get("has_leaked_metadata")) or bool(meta_atoms)
+            record(
+                "container_clean_metadata",
+                not has_leaked_metadata,
+                f"container_clean_metadata: leaked container metadata atoms detected ({', '.join(meta_atoms) or 'udta/meta'})"
+                if has_leaked_metadata
+                else "no leaked container metadata atoms (udta/meta absent)",
+                actual=meta_atoms,
+                expected=[],
+            )
 
     a_codec = str(au.get("codec_name") or "").strip().lower() if au else ""
     a_profile = str(au.get("profile") or "").strip() if au else ""
@@ -622,38 +746,67 @@ def _check_export_delivery(
         else:
             record("av_duration_parity", False, f"av_duration_parity: missing stream duration (video={vdur!r}, audio={adur!r})", actual=None, expected=f"<= {max_av_drift_s}s")
 
-    lufs = true_peak = lra = None
+    lufs = true_peak = lra = short_term_max = None
+    lra_applicable: bool | None = None
     if loudness_info is not None:
         lufs = safe_float(loudness_info.get("integrated_lufs", loudness_info.get("lufs")))
         true_peak = safe_float(loudness_info.get("true_peak_dbtp", loudness_info.get("true_peak")))
         lra = safe_float(loudness_info.get("lra_lu", loudness_info.get("lra")))
+        short_term_max = safe_float(
+            loudness_info.get("short_term_max_lufs", loudness_info.get("short_term_max"))
+        )
+        lra_applicable = bool(loudness_info.get("lra_applicable", True))
         std_lufs, std_tp, std_tol = STANDARDS.get(standard, STANDARDS["youtube"])
         tgt_lufs = float(std_lufs if loudness_target_lufs is None else loudness_target_lufs)
         tol_lu = float(std_tol if loudness_tolerance_lu is None else loudness_tolerance_lu)
         max_tp = float(std_tp if true_peak_max_dbtp is None else true_peak_max_dbtp)
         max_lra = float(DEFAULT_MAX_SPEECH_LRA_LU if loudness_max_lra_lu is None else loudness_max_lra_lu)
+        max_st = float(
+            DEFAULT_MAX_SHORT_TERM_LUFS
+            if loudness_max_short_term_lufs is None
+            else loudness_max_short_term_lufs
+        )
         bad_loud = []
         if lufs is None or abs(lufs - tgt_lufs) > tol_lu:
             bad_loud.append(f"integrated loudness {lufs} LUFS outside {tgt_lufs} +/- {tol_lu} LUFS")
         if true_peak is None or true_peak > max_tp:
             bad_loud.append(f"true peak {true_peak} dBTP > ceiling {max_tp} dBTP")
-        if lra is not None and lra > max_lra:
+        if lra is not None and lra_applicable and lra > max_lra:
             bad_loud.append(f"loudness range {lra} LU > EBU Tech 3342 speech ceiling {max_lra} LU")
-        ok_detail = f"{lufs:.2f} LUFS / {true_peak:.2f} dBTP" + (f" / LRA {lra:.2f} LU" if lra is not None else "")
+        if short_term_max is not None and short_term_max > max_st:
+            bad_loud.append(f"3s short-term loudness {short_term_max} LUFS > ceiling {max_st} LUFS")
+        ok_detail = (
+            f"{lufs:.2f} LUFS / {true_peak:.2f} dBTP"
+            + (f" / LRA {lra:.2f} LU" if lra is not None else "")
+            + (f" / S_max {short_term_max:.2f} LUFS" if short_term_max is not None else "")
+        )
         record(
             "audio_loudness",
             not bad_loud,
             f"audio_loudness: {'; '.join(bad_loud)}" if bad_loud else ok_detail,
-            actual={"lufs": lufs, "true_peak": true_peak, "lra": lra},
-            expected={"lufs": f"{tgt_lufs} +/- {tol_lu}", "true_peak": f"<= {max_tp}", "lra": f"<= {max_lra}"},
+            actual={
+                "lufs": lufs,
+                "true_peak": true_peak,
+                "lra": lra,
+                "lra_applicable": lra_applicable,
+                "short_term_max_lufs": short_term_max,
+            },
+            expected={
+                "lufs": f"{tgt_lufs} +/- {tol_lu}",
+                "true_peak": f"<= {max_tp}",
+                "lra": f"<= {max_lra}",
+                "short_term_max_lufs": f"<= {max_st}",
+            },
         )
 
     return {
         "max_gop_frames": max_gop_frames, "max_gop_limit_frames": max_gop_limit,
         "fast_start": fast_start, "edit_list": edit_list,
         "colr": colr_info, "colr_bt709_limited": colr_bt709_limited,
+        "track_languages": track_languages, "has_leaked_metadata": has_leaked_metadata,
         "audio_codec": a_codec, "audio_sample_rate": a_sr,
         "lufs": lufs, "true_peak": true_peak, "lra": lra,
+        "lra_applicable": lra_applicable, "short_term_max_lufs": short_term_max,
         "video_duration": vdur, "audio_duration": adur, "av_duration_diff_s": av_diff,
         "video_bitrate_mbps": v_br_mbps,
     }
@@ -676,6 +829,7 @@ def evaluate_export_encoding(
     loudness_tolerance_lu=None,
     true_peak_max_dbtp=None,
     loudness_max_lra_lu=None,
+    loudness_max_short_term_lufs=None,
     require_level=True,
     require_field_order=True,
     require_pix_fmt=True,
@@ -750,6 +904,7 @@ def evaluate_export_encoding(
         loudness_tolerance_lu=loudness_tolerance_lu,
         true_peak_max_dbtp=true_peak_max_dbtp,
         loudness_max_lra_lu=loudness_max_lra_lu,
+        loudness_max_short_term_lufs=loudness_max_short_term_lufs,
         record=record,
     )
     report = {
@@ -763,7 +918,8 @@ def evaluate_export_encoding(
 
 
 def _parse_ebur128_stderr(err):
-    """Parse integrated LUFS, LRA, and True Peak from ffmpeg ebur128=peak=true stderr."""
+    """Parse integrated LUFS, LRA, True Peak, 3s short-term S_max, and EBU Tech 3342 LRA
+    applicability from ffmpeg ``ebur128=peak=true`` stderr."""
     idx = err.rfind("Summary:")
     tail = err[idx:] if idx >= 0 else err
     num = r"(-?[\d.]+|-?inf|nan)"
@@ -772,10 +928,34 @@ def _parse_ebur128_stderr(err):
     m_tp = re.search(r"Peak:\s+" + num + r"\s+dBFS", tail, re.IGNORECASE)
     if not m_i or not m_tp:
         return None
+    frame_matches = re.findall(
+        r"\bt:\s*([\d.]+)\b.*?\bS:\s*" + num + r"\b",
+        err,
+        re.IGNORECASE,
+    )
+    has_frames = bool(frame_matches)
+    t_vals: list[float] = []
+    valid_s_vals: list[float] = []
+    for t_raw, s_raw in frame_matches:
+        t_v = _parse_raw_loudness_float(t_raw)
+        if t_v is not None and math.isfinite(t_v):
+            t_vals.append(t_v)
+        s_v = _parse_raw_loudness_float(s_raw)
+        if s_v is not None and math.isfinite(s_v) and s_v > -70.0:
+            valid_s_vals.append(s_v)
+    duration_s = max(t_vals) if t_vals else None
+    short_term_max = max(valid_s_vals) if valid_s_vals else None
+    lra_applicable = True if not has_frames else (
+        len(valid_s_vals) >= 2 or (duration_s is not None and duration_s >= 4.0)
+    )
     return {
         "lufs": float(m_i.group(1)),
         "lra": float(m_lra.group(1)) if m_lra else 0.0,
         "true_peak": float(m_tp.group(1)),
+        "short_term_max_lufs": short_term_max,
+        "short_term_block_count": len(valid_s_vals) if has_frames else None,
+        "duration_s": duration_s,
+        "lra_applicable": lra_applicable,
     }
 
 
@@ -811,6 +991,7 @@ def measure_loudness(
     tolerance_lu: float | None = None,
     tp_tolerance_db: float = 0.0,
     max_lra_lu: float = DEFAULT_MAX_SPEECH_LRA_LU,
+    max_short_term_lufs: float = DEFAULT_MAX_SHORT_TERM_LUFS,
     timeout: float = DEFAULT_QC_FFMPEG_TIMEOUT,
     include_silence: bool = False,
     silence_d: float = 2.0,
@@ -851,10 +1032,14 @@ def measure_loudness(
     parsed = _parse_ebur128_stderr(err)
     thresh = None
     offset = None
+    short_term_max: float | None = None
+    lra_applicable = True
     if parsed is not None:
         integrated: float | None = parsed["lufs"]
         true_peak: float | None = parsed["true_peak"]
         lra: float | None = parsed["lra"]
+        short_term_max = parsed.get("short_term_max_lufs")
+        lra_applicable = bool(parsed.get("lra_applicable", True))
     else:
         ln_data = _parse_loudnorm_json_stderr(err)
         if ln_data is None:
@@ -863,6 +1048,7 @@ def measure_loudness(
                 "integrated_lufs": float("-inf"),
                 "true_peak_dbtp": float("-inf"),
                 "lra_lu": 0.0,
+                "short_term_max_lufs": None,
                 "lufs": float("-inf"),
                 "true_peak": float("-inf"),
                 "lra": 0.0,
@@ -871,11 +1057,14 @@ def measure_loudness(
                 "target_lufs": target_lufs,
                 "target_tp": target_tp,
                 "max_lra_lu": float(max_lra_lu),
+                "max_short_term_lufs": float(max_short_term_lufs),
+                "lra_applicable": False,
                 "is_silent": True,
                 "finite": False,
                 "within_lufs": False,
                 "within_tp": False,
                 "within_lra": False,
+                "within_short_term": False,
                 "within_target": False,
                 "parsed": False,
             }
@@ -897,7 +1086,12 @@ def measure_loudness(
     is_silent = integrated is None or not math.isfinite(integrated) or integrated <= -70.0
     within_lufs = finite and abs(integrated - target_lufs) <= tol_lu
     within_tp = finite and true_peak <= (target_tp + float(tp_tolerance_db))
-    within_lra = finite and lra <= float(max_lra_lu)
+    within_lra = True if not lra_applicable else (finite and lra <= float(max_lra_lu))
+    within_short_term = (
+        True
+        if short_term_max is None
+        else (math.isfinite(short_term_max) and short_term_max <= float(max_short_term_lufs))
+    )
 
     def _fmt(val: float | None) -> float | None:
         if val is None:
@@ -909,6 +1103,7 @@ def measure_loudness(
         "integrated_lufs": _fmt(integrated),
         "true_peak_dbtp": _fmt(true_peak),
         "lra_lu": _fmt(lra),
+        "short_term_max_lufs": _fmt(short_term_max),
         "lufs": _fmt(integrated),
         "true_peak": _fmt(true_peak),
         "lra": _fmt(lra),
@@ -917,12 +1112,15 @@ def measure_loudness(
         "target_lufs": target_lufs,
         "target_tp": target_tp,
         "max_lra_lu": float(max_lra_lu),
+        "max_short_term_lufs": float(max_short_term_lufs),
+        "lra_applicable": lra_applicable,
         "is_silent": is_silent,
         "finite": finite,
         "within_lufs": within_lufs,
         "within_tp": within_tp,
         "within_lra": within_lra,
-        "within_target": within_lufs and within_tp and within_lra,
+        "within_short_term": within_short_term,
+        "within_target": within_lufs and within_tp and within_lra and within_short_term,
         "parsed": True,
     }
     if include_silence:
