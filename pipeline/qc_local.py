@@ -6268,7 +6268,7 @@ def _audit_title_en_parity(ep_dir, deliver_label):
 
 
 def check_episode_facts_caveats(episode_dir=None, repo_root=REPO_ROOT):
-    """Reusable offline audit helper verifying episode_facts.py adoption and Category B staff caveats in shots*.py."""
+    """Reusable offline audit helper verifying episode_facts.py adoption, Category B caveats, and non-oil revenue accuracy in shots*.py."""
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
     chapters_dir = ep_dir / "chapters"
@@ -6309,9 +6309,14 @@ def check_episode_facts_caveats(episode_dir=None, repo_root=REPO_ROOT):
                 ):
                     docstring_ids.add(id(node.body[0].value))
 
+        # Module-level checks on non-docstring string constants
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstring_ids:
                 val = node.value
+                if val == "s52.published":
+                    violations.append(
+                        f"{sf.name}:{getattr(node, 'lineno', 0)}: misleading 's52.published' beat tag on unpublished Decision 590"
+                    )
                 for m in re.finditer(r"\b4,?000\b", val):
                     prefix = val[max(0, m.start() - 12) : m.start()]
                     if (
@@ -6324,6 +6329,110 @@ def check_episode_facts_caveats(episode_dir=None, repo_root=REPO_ROOT):
                         violations.append(
                             f"{sf.name}:{getattr(node, 'lineno', 0)}: uncaveated Category B '4,000' literal {val!r}"
                         )
+
+        # Per-shot class AST checks for Category B caveats and non-oil revenue drift
+        for cls in tree.body:
+            if not isinstance(cls, ast.ClassDef):
+                continue
+            names: set[str] = set()
+            str_constants: list[tuple[int, str]] = []
+            num_constants: list[tuple[int, int | float]] = []
+            for sub in ast.walk(cls):
+                if isinstance(sub, ast.Name):
+                    names.add(sub.id)
+                elif isinstance(sub, ast.Constant) and id(sub) not in docstring_ids:
+                    if isinstance(sub.value, str):
+                        str_constants.append((getattr(sub, "lineno", cls.lineno), sub.value))
+                    elif isinstance(sub.value, (int, float)) and not isinstance(sub.value, bool):
+                        num_constants.append((getattr(sub, "lineno", cls.lineno), sub.value))
+
+            joined_text = " | ".join(v for _, v in str_constants)
+
+            # 1. Non-oil revenue rounding drift ($11.5B / 11500.0 / 15 trillion IQD)
+            is_non_oil_shot = (
+                "غير النفطية" in joined_text
+                or "NON_OIL_REVENUE_IQD_TRILLIONS" in names
+                or "NON_OIL_REVENUE_USD_BILLIONS" in names
+                or "تريليون دينار" in joined_text
+            )
+            if is_non_oil_shot:
+                for lineno, num in num_constants:
+                    if num in (11.5, 11500.0, 11500):
+                        violations.append(
+                            f"{sf.name}:{lineno} ({cls.name}): hardcoded non-oil revenue drift literal {num!r}; "
+                            "bind NON_OIL_REVENUE_USD_BILLIONS (11.43) from episode_facts.py"
+                        )
+                for lineno, sval in str_constants:
+                    if re.search(r"\b11\.5\b", sval) or re.search(r"\b11,?500(?:\.0)?\b", sval):
+                        violations.append(
+                            f"{sf.name}:{lineno} ({cls.name}): hardcoded non-oil revenue drift string {sval!r}; "
+                            "bind NON_OIL_REVENUE_USD_BILLIONS (11.43) from episode_facts.py"
+                        )
+                    if re.search(r"\b15\s+تريليون", sval) or (sval.strip() == "15" and "تريليون دينار" in joined_text):
+                        violations.append(
+                            f"{sf.name}:{lineno} ({cls.name}): hardcoded '15' trillion IQD non-oil revenue; "
+                            "bind NON_OIL_REVENUE_IQD_TRILLIONS (14.977) from episode_facts.py"
+                        )
+
+            # 2. Category B: Research Authority ~4,000 staff requires unpublished staffing table caveat
+            renders_staff_4000 = (
+                "RESEARCH_AUTHORITY_STAFF_AR" in names
+                or "RESEARCH_AUTHORITY_STAFF_APPROX" in names
+                or "RESEARCH_AUTHORITY_STAFF_EN" in names
+                or bool(re.search(r"\b4,?000\b", joined_text))
+            )
+            if renders_staff_4000:
+                has_staff_caveat = (
+                    "RESEARCH_AUTHORITY_STAFF_CAVEAT_AR" in names
+                    or "RESEARCH_AUTHORITY_STAFF_FULL_AR" in names
+                    or "بلا جدول ملاك منشور" in joined_text
+                )
+                if not has_staff_caveat:
+                    violations.append(
+                        f"{sf.name}:{cls.lineno} ({cls.name}): renders Category B ~4,000 staff claim without "
+                        "RESEARCH_AUTHORITY_STAFF_CAVEAT_AR / 'بلا جدول ملاك منشور'"
+                    )
+
+            # 3. Category B: Decision 590 vs 950 or 5 merged entities requires unpublished decree caveat
+            renders_decree_clash = (
+                ("CITED_DECISION_AR" in names or "950" in joined_text)
+                and ("CABINET_DECISION_AR" in names or "590" in joined_text)
+            )
+            renders_merged_entities = (
+                "MERGED_ENTITIES_COUNT_AR" in names
+                or "MERGED_ENTITIES_COUNT" in names
+                or "MERGED_ENTITIES_FULL_AR" in names
+                or "5 جهات" in joined_text
+                or ("5" in joined_text and ("جهات قائمة" in joined_text or "جهات منقولة" in joined_text))
+            )
+            if renders_decree_clash or renders_merged_entities:
+                has_decree_caveat = (
+                    "MERGED_ENTITIES_CAVEAT_AR" in names
+                    or "MERGED_ENTITIES_FULL_AR" in names
+                    or "قرار غير منشور" in joined_text
+                )
+                if not has_decree_caveat:
+                    violations.append(
+                        f"{sf.name}:{cls.lineno} ({cls.name}): renders Category B Decision 590 / merged entities claim "
+                        "without MERGED_ENTITIES_CAVEAT_AR / 'قرار غير منشور'"
+                    )
+
+            # 4. Category B: 3-month draft law deadline requires unpublished source caveat
+            renders_draft_deadline = (
+                ("مهلة" in joined_text and ("أشهر" in joined_text or "3" in joined_text))
+                or ("مسودة" in joined_text and "أشهر" in joined_text)
+            )
+            if renders_draft_deadline:
+                has_deadline_caveat = (
+                    "DRAFT_LAW_DEADLINE_CAVEAT_AR" in names
+                    or "DRAFT_LAW_DEADLINE_FULL_AR" in names
+                    or "بلا مصدر منشور" in joined_text
+                )
+                if not has_deadline_caveat:
+                    violations.append(
+                        f"{sf.name}:{cls.lineno} ({cls.name}): renders Category B 3-month draft deadline claim "
+                        "without DRAFT_LAW_DEADLINE_CAVEAT_AR / 'بلا مصدر منشور'"
+                    )
 
     return {
         "ok": not violations,

@@ -1415,14 +1415,18 @@ def ar_single_label(
     size: int = 38,
     alignment: str = "RIGHT",
     bg: str = C.BG,
+    weight: str | None = None,
+    allow_latin: bool = False,
 ) -> VGroup:
     """Strict >=38pt single-line RTL Arabic label guaranteed to pass mobile layout-lint."""
     from components.arabic import ar_title
     from components.tokens import text_color as _text_color
 
+    kw = {"weight": weight} if weight is not None else {}
     return ar_title(
         text, size=max(MIN_FONT_SIZE, int(size)), color=_text_color(color, bg),
         max_width=max_width, alignment=alignment, max_lines=1, strict_single_line=True,
+        allow_latin=allow_latin, **kw,
     )
 
 
@@ -1435,14 +1439,21 @@ def scaled_ar_label(
     alignment: str = "RIGHT",
     bg: str = C.BG,
     fit_via_scale: bool = False,
+    weight: str | None = None,
+    allow_latin: bool = False,
 ) -> VGroup:
-    """Single-line RTL Arabic label scaled cleanly for portrait primary/secondary hierarchy."""
+    """Single-line RTL Arabic label scaled cleanly for primary/secondary hierarchy."""
     from components.arabic import ar_title
     from components.tokens import text_color as _text_color
 
+    kw = {"weight": weight} if weight is not None else {}
     if fit_via_scale:
         base_pt = max(MIN_FONT_SIZE, int(size))
-        mob = ar_title(text, size=base_pt, color=color, max_width=24.0, alignment=alignment, max_lines=1, strict_single_line=True)
+        mob = ar_title(
+            text, size=base_pt, color=_text_color(color, bg), max_width=24.0,
+            alignment=alignment, max_lines=1, strict_single_line=True,
+            allow_latin=allow_latin, **kw,
+        )
         if float(size) < float(base_pt):
             mob.scale(float(size) / float(base_pt))
         if mob.width > max_width and mob.width > 0:
@@ -1455,6 +1466,7 @@ def scaled_ar_label(
     lbl = ar_title(
         text, size=base, color=_text_color(color, bg), max_width=max_width / scale_ratio,
         alignment=alignment, max_lines=1, strict_single_line=True,
+        allow_latin=allow_latin, **kw,
     )
     if scale_ratio < 1.0:
         lbl.scale(scale_ratio)
@@ -1471,6 +1483,7 @@ def bullet_line(
     text_pad: float = 0.34,
     use_ui_color: bool = False,
     bg: str = C.BG,
+    weight: str | None = None,
 ) -> VGroup:
     """Strictly single-line RTL editorial bullet with crisp color dot (zero wrap)."""
     from manim import Dot
@@ -1479,6 +1492,7 @@ def bullet_line(
 
     col = _ui_color(accent, bg) if use_ui_color else accent
     dot = Dot(radius=dot_radius, color=col, fill_opacity=0.95)
+    kw = {"weight": weight} if weight is not None else {}
     lbl = ar_title(
         text,
         size=max(MIN_FONT_SIZE, int(size)) if use_ui_color else size,
@@ -1487,6 +1501,7 @@ def bullet_line(
         alignment="RIGHT",
         max_lines=1,
         strict_single_line=True,
+        **kw,
     )
     return rtl_row(dot, lbl, buff=0.18)
 
@@ -1503,15 +1518,17 @@ def scaled_bullet_line(
     use_ui_color: bool = False,
     fit_via_scale: bool = True,
     bg: str = C.BG,
+    color: str = C.CREAM,
+    weight: str | None = None,
 ) -> VGroup:
-    """Refined single-line RTL editorial bullet for portrait shots with proportional dot marker."""
+    """Refined single-line RTL editorial bullet with proportional dot marker and optional weight."""
     from manim import Dot
     from components.tokens import ui_color as _ui_color
 
     dot = Dot(radius=dot_radius, color=_ui_color(accent, bg) if use_ui_color else accent, fill_opacity=0.95)
     lbl = scaled_ar_label(
-        text, size=size, color=C.CREAM, max_width=max_width - text_pad,
-        alignment="RIGHT", bg=bg, fit_via_scale=fit_via_scale,
+        text, size=size, color=color, max_width=max_width - text_pad,
+        alignment="RIGHT", bg=bg, fit_via_scale=fit_via_scale, weight=weight,
     )
     return rtl_row(dot, lbl, buff=buff)
 
