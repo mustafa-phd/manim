@@ -3218,7 +3218,7 @@ def test_manifest_progressive_8k_ratio_screening_flags_and_disk_ocr_gate(
     from pipeline import media_selector
 
     assert qc_local.MAX_IMAGE_PIXELS == 120_000_000
-    assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO >= 0.44
+    assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO >= 0.45
 
     entries = [
         _base_manifest_entry(path="a8k.jpg", source_width=7680, source_height=4320, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/A8k.jpg"),
@@ -4098,6 +4098,70 @@ def test_sources_registry_audit_leaks_stale_notes_and_multi_url_parity(tmp_path:
     missing_url = live_cfg["metadata_curated_specs"][0][1]
     rc_miss, out_miss = _run_lint("missing", live_cat, rendered.replace(missing_url, "https://example.invalid/removed"))
     assert rc_miss == 1 and f"curated source URL missing from مصادر.md: {missing_url}" in out_miss
+
+
+@pytest.mark.requires_pil
+def test_manifest_coherence_panorama_vintage_query_parity_and_ocr_error_guards(
+    tmp_path: Path, monkeypatch, pil_image
+):
+    """Verify panorama, vintage hardware, foreign landmark, theme query parity, and non-silent OCR error guards."""
+    import hashlib
+    import json
+    from pipeline import media_selector
+
+    # 1. score_candidate_relevance rejects 360 panoramas, vintage boards, and foreign landmarks on Iraq
+    pano_ev = media_selector.score_candidate_relevance(
+        "modern ministerial conference boardroom table",
+        {"title": "NOIRLab HQ Conference Room 360 Panorama", "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Room_360.jpg", "width": 12832, "height": 6416, "license": "CC BY 4.0"},
+    )
+    assert pano_ev["accepted"] is False and "equirectangular_panorama" in pano_ev["rejection_reasons"]
+
+    vintage_ev = media_selector.score_candidate_relevance(
+        "modern cloud datacenter server racks aisle",
+        {"title": "Goldstar IDE Plus V3 005 solder side", "url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Goldstar_IDE_Plus_V3_005_solder_side.jpg", "width": 10630, "height": 6500, "license": "CC BY 4.0"},
+    )
+    assert vintage_ev["accepted"] is False and "vintage_hardware_mismatch" in vintage_ev["rejection_reasons"]
+
+    foreign_ev = media_selector.score_candidate_relevance(
+        "Central Bank of Iraq tower Baghdad architecture",
+        {"title": "Mainzerhofstrasse 10 Erfurt 2025", "url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Mainzerhof_Erfurt.jpg", "width": 8257, "height": 5504, "license": "CC BY 4.0"},
+    )
+    assert foreign_ev["accepted"] is False and "geographic_mismatch" in foreign_ev["rejection_reasons"]
+
+    # 2. check_media_manifest_native_resolution rejects all 3 coherence violations + query drift + OCR exceptions
+    ep_dir = tmp_path / "videos" / "iraq-digital-govt"
+    ep_dir.mkdir(parents=True)
+    (ep_dir / "media_themes.json").write_text(json.dumps({"p1": {"query": "Baghdad skyline canonical"}}), encoding="utf-8")
+    mpath = tmp_path / "m.json"
+
+    bad_entries = [
+        _base_manifest_entry(path="p1.jpg", query="Baghdad skyline drifted", source_width=12800, source_height=6400, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Hall_360_Panorama.jpg"),
+        _base_manifest_entry(path="p2.jpg", query="cloud server rack datacenter", source_width=9248, source_height=6944, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Goldstar_gs520_motherboard.jpg"),
+        _base_manifest_entry(path="p3.jpg", query="Baghdad modern institutional architecture", source_width=8257, source_height=5504, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Westhafen_Frankfurt.jpg"),
+    ]
+    mpath.write_text(json.dumps(bad_entries), encoding="utf-8")
+    res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path, episode="iraq-digital-govt")
+    joined = "\n".join(res["violations"])
+    assert res["ok"] is False
+    assert "equirectangular/360 panorama" in joined
+    assert "vintage 1980s-90s hardware board" in joined
+    assert "foreign city/landmark mismatch" in joined
+    assert "media_themes.json query drift" in joined
+
+    # 3. On-disk OCR screening exception is NOT silently swallowed
+    disk_img = tmp_path / "assets" / "real" / "err_plate.jpg"
+    disk_img.parent.mkdir(parents=True, exist_ok=True)
+    pil_image.new("RGB", (64, 36), (10, 20, 30)).save(disk_img, "JPEG")
+    sha = hashlib.sha256(disk_img.read_bytes()).hexdigest()
+    mpath.write_text(json.dumps([_base_manifest_entry(path="err_plate.jpg", content_sha256=sha)]), encoding="utf-8")
+
+    def _boom(_path):
+        raise RuntimeError("tesseract crashed")
+
+    monkeypatch.setattr(media_selector, "screen_image_for_watermarks_and_logos", _boom)
+    ocr_err = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path)
+    assert ocr_err["ok"] is False and any("screening error" in v for v in ocr_err["violations"])
+
 
 
 

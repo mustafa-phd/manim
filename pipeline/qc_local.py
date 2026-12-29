@@ -222,7 +222,7 @@ MAX_YT_THUMBNAIL_BYTES = 2 * 1024 * 1024  # YouTube Studio 2 MB thumbnail upload
 MAX_CHAPTER_TITLE_WORDS = 4
 MAX_CHAPTER_TITLE_CHARS = 30
 EXPECTED_PREVIEW_SIZE = (1280, 720)
-MIN_MANIFEST_NATIVE_8K_RATIO = 0.44  # Phase 1 progressive native-8K coverage floor (target >=44% native 8K)
+MIN_MANIFEST_NATIVE_8K_RATIO = 0.45  # Verified authentic native-8K coverage floor (target >=45% native 8K)
 _SELF_REFERENTIAL_REPO_PATTERNS = (
     "github.com/mustafa-phd/manim",
     "raw.githubusercontent.com/mustafa-phd/manim",
@@ -5437,6 +5437,18 @@ def _portrait_validate_provenance(ppath, fname_str, metadata_entries):
                 f"assets/people/{fname_str}: self-referential repository source_url is forbidden "
                 f"({source_url!r}; must cite external primary media source)"
             )
+    meta_w = _common_safe_int(meta.get("width"))
+    meta_h = _common_safe_int(meta.get("height"))
+    if meta_w is not None or meta_h is not None:
+        try:
+            act_w, act_h = _read_png_dimensions(ppath)
+            if (meta_w is not None and meta_w != act_w) or (meta_h is not None and meta_h != act_h):
+                violations.append(
+                    f"assets/people/{fname_str}: metadata dimensions {meta_w}x{meta_h} "
+                    f"do not match on-disk PNG {act_w}x{act_h}"
+                )
+        except Exception:
+            pass
     return violations
 
 
@@ -6756,8 +6768,15 @@ def _validate_manifest_entry_provenance_and_editorial(
                                 f"{label}: on-disk OCR/watermark screening failed "
                                 f"(flags={ocr_res.get('flags')!r})"
                             )
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        is_tiny_stub = (
+                            type(exc).__name__ == "UnidentifiedImageError"
+                            and resolved.stat().st_size < 512
+                        )
+                        if not is_tiny_stub:
+                            violations.append(
+                                f"{label}: on-disk OCR/watermark screening error ({type(exc).__name__}: {exc})"
+                            )
                 break
 
     subj_raw = entry.get("subject_tag")
@@ -6802,6 +6821,46 @@ def _validate_manifest_entry_provenance_and_editorial(
                     f"{label}: editorial denylist pattern matched {m.group(0)!r} in manifest metadata"
                 )
                 break
+
+    # Subject & geographic coherence guards (equirectangular 360 panoramas, vintage 1980s-90s boards, foreign landmarks on Iraq)
+    try:
+        import pipeline.media_selector as _ms_coh
+    except ImportError:
+        import media_selector as _ms_coh  # type: ignore[no-redef]
+    from urllib.parse import unquote as _unquote_coh
+
+    query_text = str(entry.get("query") or "")
+    ctx_text = f"{query_text} {entry.get('context_ar') or ''}"
+    q_tokens = _ms_coh._tokenize_semantic(ctx_text, include_arabic=True)
+    en_q_tokens = _ms_coh._tokenize_semantic(query_text, include_arabic=False)
+    cand_raw = _unquote_coh(f"{entry.get('source_url') or ''} {entry.get('attribution') or ''} {entry.get('title') or ''}")
+    cand_low = cand_raw.lower()
+    cand_tokens = _ms_coh._tokenize_semantic(cand_raw, include_arabic=True)
+    sw_c = _common_safe_int(entry.get("source_width")) or 0
+    sh_c = _common_safe_int(entry.get("source_height")) or 0
+    ar_c = (float(sw_c) / float(sh_c)) if (sw_c > 0 and sh_c > 0) else 0.0
+    if not (en_q_tokens & _ms_coh.ORBITAL_SPACE_QUERY_TOKENS):
+        if (
+            ar_c >= _ms_coh.MAX_NON_ORBITAL_ASPECT
+            or bool(cand_tokens & _ms_coh.EQUIRECTANGULAR_PANORAMA_TOKENS)
+            or bool(re.search(r"(?:^|[^0-9])360(?:[^0-9]|$)", cand_low))
+            or ("panorama" in cand_low and ar_c >= 1.85)
+        ):
+            violations.append(
+                f"{label}: equirectangular/360 panorama forbidden on non-orbital scene (aspect={ar_c:.2f})"
+            )
+    if (en_q_tokens & _ms_coh.SERVER_TECH_QUERY_TOKENS) and (
+        bool(cand_tokens & _ms_coh.VINTAGE_HARDWARE_TOKENS)
+        or any(tok in cand_low for tok in ("solder_side", "ide_plus", "via486", "ultra2_scsi", "robotron", "goldstar", "matrox"))
+    ):
+        violations.append(
+            f"{label}: vintage 1980s-90s hardware board forbidden on modern tech/datacenter query"
+        )
+    foreign_hits = (cand_tokens & _ms_coh.FOREIGN_CITY_LANDMARK_TOKENS) - q_tokens
+    if (q_tokens & _ms_coh.MENA_GEO_TOKENS) and foreign_hits:
+        violations.append(
+            f"{label}: foreign city/landmark mismatch ({sorted(foreign_hits)[0]!r}) on Iraqi/MENA scene"
+        )
 
 
 def _check_portrait_registry_files(root, episode, violations):
@@ -6894,6 +6953,25 @@ def _audit_manifest_coverage_and_themes(
                 violations.append(
                     f"media_themes.json missing {len(missing)} active manifest stem(s): "
                     + ", ".join(missing[:5])
+                )
+            drifted_queries: list[str] = []
+            for e in entries:
+                if not isinstance(e, dict):
+                    continue
+                p_str = str(e.get("path") or "").strip()
+                if not p_str:
+                    continue
+                stem = Path(p_str).stem
+                t_val = themes_data.get(stem)
+                if isinstance(t_val, dict) and "query" in t_val:
+                    mq = str(e.get("query") or "").strip()
+                    tq = str(t_val.get("query") or "").strip()
+                    if mq != tq:
+                        drifted_queries.append(stem)
+            if drifted_queries:
+                violations.append(
+                    f"media_themes.json query drift on {len(drifted_queries)} stem(s): "
+                    + ", ".join(sorted(drifted_queries)[:5])
                 )
 
 

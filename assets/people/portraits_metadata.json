@@ -39,10 +39,12 @@
       "sha256": "eb9dc96b4ed6ec966555391e45f6353fc87afaf3cfb04db1283b0e6acf7b7fcf"
     },
     "مصطفى الموسوي.png": {
-      "source_url": "https://i.ytimg.com/vi/zleFxlvuXNs/maxresdefault.jpg",
+      "source_url": "https://i.ytimg.com/vi/GhKJdtBSS-Y/maxresdefault.jpg",
       "pose": "composed_non_speaking",
       "capture_type": "formal_headshot",
-      "sha256": "aca1f24e494099c45345f687b10b8dbea7cac08f9813bd3c2d7331380af93a65"
+      "width": 1024,
+      "height": 1536,
+      "sha256": "6030862b0b5f9871e5a37c179ed3970262ea03bb05c992d5fbf9e9c398d4374a"
     },
     "مصطفى سند.png": {
       "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a8/IMG_Mustafa_Jabar_Sanad_Zabin_al-Maryani_in_2026.jpg",
