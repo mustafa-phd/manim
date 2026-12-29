@@ -468,16 +468,16 @@ class S94NoMinisterNoBudget(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("توزيع يشتت المسؤولية", accent=CORAL, title_size=62)
+        hdr = g.header_zone("قبل الوزارة: تشكيلات 2025", accent=CORAL, title_size=62)
 
         # RIGHT (Primary): 3D vacant ministerial cabinet chair + flat 2D Arabic labels
         chair_3d = _build_vacant_chair_3d(SKY)
         c1_ttl = fit_arabic_text(
-            "بلا وزير", max_width=3.20, size=SIZE.card_title, color="#B8E6FF", bg=C.BG,
+            "بلا وزير حينها", max_width=2.65, size=SIZE.card_title, color="#B8E6FF", bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         c1_sub = fit_arabic_text(
-            "بلا تمثيل", max_width=3.20, size=SIZE.body, weight="Regular", color=C.TEXT_SOFT, bg=C.BG,
+            "قبل تعيين الدراجي", max_width=2.65, size=SIZE.body, weight="Regular", color=C.TEXT_SOFT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         c1_txt = centered_stack(c1_ttl, c1_sub, buff=0.18)
@@ -494,11 +494,11 @@ class S94NoMinisterNoBudget(ShotScene):
             tilt_deg=(16, 0),
         )
         c2_ttl = fit_arabic_text(
-            "بلا ميزانية", max_width=3.20, size=SIZE.card_title, color=C.GOLD_LIGHT, bg=C.BG,
+            "بلا ميزانية", max_width=2.65, size=SIZE.card_title, color=C.GOLD_LIGHT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         c2_sub = fit_arabic_text(
-            "بلا تمويل", max_width=3.20, size=SIZE.body, weight="Regular", color=C.TEXT_SOFT, bg=C.BG,
+            "ضمن المكتب", max_width=2.65, size=SIZE.body, weight="Regular", color=C.TEXT_SOFT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         c2_txt = centered_stack(c2_ttl, c2_sub, buff=0.18)
@@ -506,11 +506,11 @@ class S94NoMinisterNoBudget(ShotScene):
         # LEFT: Extruded 3D disconnected server/agency blocks + live sparking cable break
         link_rig = _build_broken_link_3d(CORAL)
         c3_ttl = fit_arabic_text(
-            "يصعب الربط", max_width=3.20, size=SIZE.card_title, color="#FFD6DE", bg=C.BG,
+            "يصعب الربط", max_width=2.65, size=SIZE.card_title, color="#FFD6DE", bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         c3_sub = fit_arabic_text(
-            "بلا تكامل", max_width=3.20, size=SIZE.body, weight="Regular", color=C.TEXT_SOFT, bg=C.BG,
+            "بلا تكامل", max_width=2.65, size=SIZE.body, weight="Regular", color=C.TEXT_SOFT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         c3_txt = centered_stack(c3_ttl, c3_sub, buff=0.18)
@@ -538,7 +538,7 @@ class S94NoMinisterNoBudget(ShotScene):
         c3 = Group(link_rig, c3_txt)
         row = Group(c1, d1, c2, d2, c3)
         bottom = _bottom_strip(
-            "تشتيت الصلاحية يعطّل التحول الرقمي",
+            "قبل تأسيس الوزارة وتعيين الوزير محمد الدراجي — 2026",
             "#FFD6DE",
             width=10.8,
             size=SIZE.body,
