@@ -64,6 +64,8 @@ def _portable_font_dirs() -> list[Path]:
             if entry:
                 dirs.append(Path(entry))
 
+    dirs.append(Path(__file__).resolve().parent.parent / "assets" / "fonts")
+
     home = _safe_home_dir()
     plat = sys.platform.lower()
     if plat.startswith("darwin"):

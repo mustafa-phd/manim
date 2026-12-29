@@ -219,6 +219,7 @@ class S102GtmiRecall(ShotScene):
             p,
             hdr,
             [(g_mob, "pop"), (divider, "fade")] + [(r, "rise") for r in pillars.rows],
+            fg_motion=[("float", g_mob, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -365,6 +366,7 @@ class S103Services64(ShotScene):
             p,
             hdr,
             [(bar, "rise"), (bench_note, "fade"), (sep, "fade"), (s1, "pop"), (d1, "fade"), (s2, "pop"), (d2, "fade"), (s3, "pop")],
+            fg_motion=[("pulse", bar, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9})],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -610,6 +612,7 @@ class S106CoreAndTotal(ShotScene):
             p,
             hdr,
             [(g_mob, "pop"), (divider, "fade")] + [(r, "rise") for r in chart.rows],
+            fg_motion=[("float", g_mob, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -866,7 +869,7 @@ class S109JordanOneEntity(ShotScene):
             [(right_col, "grow"), (divider, "fade"), (old_ttl, "rise"), (old_sub, "rise"), (mid_sep, "fade"), (new_ttl, "pop"), (new_sub, "rise"), (new_sub2, "rise")],
             fg_motion=[
                 ("float", hub_3d.tower, {"amp": 0.035, "freq": 1.5}),
-                ("spin", hub_3d.orbit, {"rate": 0.42}),
+                ("orbit", hub_3d.orbit, {"rate": 0.42}),
                 ("pulse", hub_3d.orbit[0], {"base_opacity": 0.50, "amp": 0.30, "freq": 2.1}),
             ],
             **_hdr_kw(g, hdr),

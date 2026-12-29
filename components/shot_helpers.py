@@ -29,6 +29,7 @@ from manim import (
     Dot,
     Group,
     GrowFromCenter,
+    Indicate,
     LaggedStart,
     MarkupText,
     Rotate,
@@ -40,7 +41,13 @@ from manim import (
 )
 from manim.animation.numbers import ChangeDecimalToValue
 
-from components.arabic import ar, pop_in, write_rtl
+from components.arabic import (
+    ar,
+    get_active_word_timestamps,
+    pop_in,
+    resolve_word_timestamps_for_text,
+    write_rtl,
+)
 from components.badges import (
     GOLD,
     big as _common_big,
@@ -124,19 +131,79 @@ def shot_bignum(text: str, size: int = 180, color: str = GOLD):
 # Continuous Foreground Motion Primitives (Wave 4B Reusable Contract)
 # ---------------------------------------------------------------------------
 
+def _is_fg_text_mobject(mob) -> bool:
+    """Return True if `mob` itself is a 2D text mobject (never animate text)."""
+    if mob is None:
+        return False
+    if isinstance(mob, (Text, MarkupText)):
+        return True
+    if getattr(mob, "_is_ar_multiline", False):
+        return True
+    fs = getattr(mob, "_font_size", None) or getattr(mob, "font_size", None)
+    if isinstance(fs, (int, float)) and fs > 0:
+        return True
+    return False
+
+
 def _contains_arabic_text(mob) -> bool:
     """Return True if `mob` or any descendant is a 2D text mobject (Arabic text must never float/scale)."""
     if mob is None:
         return False
-    for m in mob.get_family():
-        if isinstance(m, (Text, MarkupText)):
-            return True
-        if getattr(m, "_is_ar_multiline", False):
-            return True
-        fs = getattr(m, "_font_size", None) or getattr(m, "font_size", None)
-        if isinstance(fs, (int, float)) and fs > 0:
-            return True
+    return any(_is_fg_text_mobject(m) for m in mob.get_family())
+
+
+def _is_protected_non_motion_mobject(mob, *, excluded_ids: set[int]) -> bool:
+    """Return True if `mob` is a brand logo, background plate, full-canvas frame, or degenerate dot."""
+    if mob is None or id(mob) in excluded_ids or getattr(mob, "_is_brand_logo", False):
+        return True
+    w = float(getattr(mob, "width", 0.0) or 0.0)
+    h = float(getattr(mob, "height", 0.0) or 0.0)
+    if w <= 0.05 and h <= 0.05:
+        return True
+    if (w >= 11.5 and h >= 6.0) or w >= 10.5 or h >= 5.8:
+        return True
     return False
+
+
+def _resolve_fg_motion_targets(mob, scene=None, *, max_depth: int = 6) -> list:
+    """Resolve concrete non-text visual subtrees from `mob` so composite graphics with Arabic
+    labels animate smoothly while every text mobject, brand logo, and background plate stays static."""
+    if mob is None:
+        return []
+    excluded_ids: set[int] = set()
+    if scene is not None:
+        for excl in (getattr(scene, "_logo_mob", None), getattr(scene, "_active_plate", None)):
+            if excl is not None:
+                for m in excl.get_family():
+                    excluded_ids.add(id(m))
+
+    resolved: list = []
+    seen: set[int] = set()
+
+    def _collect(node, depth: int = 0) -> None:
+        if node is None or id(node) in seen or id(node) in excluded_ids:
+            return
+        if _is_fg_text_mobject(node) or getattr(node, "_is_brand_logo", False):
+            return
+        has_protected_descendant = any(
+            id(d) in excluded_ids or getattr(d, "_is_brand_logo", False)
+            for d in node.get_family()
+        )
+        if not _contains_arabic_text(node) and not has_protected_descendant:
+            if not _is_protected_non_motion_mobject(node, excluded_ids=excluded_ids):
+                seen.add(id(node))
+                resolved.append(node)
+                return
+            if depth < max_depth and getattr(node, "submobjects", None):
+                for child in node.submobjects:
+                    _collect(child, depth + 1)
+            return
+        if depth < max_depth and getattr(node, "submobjects", None):
+            for child in node.submobjects:
+                _collect(child, depth + 1)
+
+    _collect(mob, 0)
+    return resolved
 
 
 def _register_fg_updater(scene, mob, updater) -> None:
@@ -157,25 +224,35 @@ def attach_fg_float(
     freq: float = 1.5,
     phase: float = 0.0,
 ):
-    """Attach subtle continuous harmonic vertical float to a non-text foreground graphic.
+    """Attach subtle continuous harmonic vertical float to concrete non-text visual subtrees.
 
-    Skips in static `animate_mode=False` and refuses to attach to any mobject containing
-    2D Arabic text so typography stays razor-sharp and never jitters.
+    Skips in static `animate_mode=False`. When `mob` is a composite graphic containing 2D Arabic
+    text, resolves and animates only its non-text visual subtrees so typography never jitters.
     """
-    if mob is None or not getattr(scene, "animate_mode", False) or _contains_arabic_text(mob):
+    if mob is None or not getattr(scene, "animate_mode", False):
         return None
-    state = {"t": float(phase), "prev_dy": 0.0}
+    targets = _resolve_fg_motion_targets(mob, scene=scene)
+    if not targets:
+        return None
     amp_f = float(amp)
     freq_f = float(freq)
+    phase_f = float(phase)
+    updaters = []
+    for target in targets:
+        state = {"t": phase_f, "prev_dy": 0.0}
 
-    def _upd(m, dt):
-        state["t"] += float(dt) * freq_f
-        dy = amp_f * math.sin(state["t"])
-        m.shift(UP * (dy - state["prev_dy"]))
-        state["prev_dy"] = dy
+        def _make_upd(st):
+            def _upd(m, dt):
+                st["t"] += float(dt) * freq_f
+                dy = amp_f * math.sin(st["t"])
+                m.shift(UP * (dy - st["prev_dy"]))
+                st["prev_dy"] = dy
+            return _upd
 
-    _register_fg_updater(scene, mob, _upd)
-    return _upd
+        upd = _make_upd(state)
+        _register_fg_updater(scene, target, upd)
+        updaters.append(upd)
+    return updaters[0] if len(updaters) == 1 else updaters
 
 
 def attach_fg_flow_packets(
@@ -236,34 +313,48 @@ def attach_fg_orbit(
     about_point=None,
 ):
     """Attach continuous orbital spin (`oscillate_amp == 0`) or harmonic needle/pendulum sway
-    (`oscillate_amp > 0`) to a non-text foreground graphic. Skips in `animate_mode=False`."""
-    if mob is None or not getattr(scene, "animate_mode", False) or _contains_arabic_text(mob):
+    (`oscillate_amp > 0`) to non-text visual subtrees. Skips in `animate_mode=False`."""
+    if mob is None or not getattr(scene, "animate_mode", False):
+        return None
+    targets = _resolve_fg_motion_targets(mob, scene=scene)
+    if not targets:
         return None
     amp_f = float(oscillate_amp)
-    if amp_f > 0.0:
-        state = {"t": float(phase), "prev_ang": 0.0}
-        freq_f = float(freq)
+    freq_f = float(freq)
+    phase_f = float(phase)
+    rate_f = float(rate)
+    pivot = about_point if about_point is not None else (mob.get_center() if len(targets) > 1 else None)
+    updaters = []
+    for target in targets:
+        if amp_f > 0.0:
+            state = {"t": phase_f, "prev_ang": 0.0}
 
-        def _upd(m, dt):
-            state["t"] += float(dt) * freq_f
-            ang = amp_f * math.sin(state["t"])
-            d_ang = ang - state["prev_ang"]
-            if about_point is not None:
-                m.rotate(d_ang, about_point=about_point)
-            else:
-                m.rotate(d_ang)
-            state["prev_ang"] = ang
-    else:
-        rate_f = float(rate)
+            def _make_osc(st, pt):
+                def _upd(m, dt):
+                    st["t"] += float(dt) * freq_f
+                    ang = amp_f * math.sin(st["t"])
+                    d_ang = ang - st["prev_ang"]
+                    if pt is not None:
+                        m.rotate(d_ang, about_point=pt)
+                    else:
+                        m.rotate(d_ang)
+                    st["prev_ang"] = ang
+                return _upd
 
-        def _upd(m, dt):
-            if about_point is not None:
-                m.rotate(rate_f * float(dt), about_point=about_point)
-            else:
-                m.rotate(rate_f * float(dt))
+            upd = _make_osc(state, pivot)
+        else:
+            def _make_spin(pt):
+                def _upd(m, dt):
+                    if pt is not None:
+                        m.rotate(rate_f * float(dt), about_point=pt)
+                    else:
+                        m.rotate(rate_f * float(dt))
+                return _upd
 
-    _register_fg_updater(scene, mob, _upd)
-    return _upd
+            upd = _make_spin(pivot)
+        _register_fg_updater(scene, target, upd)
+        updaters.append(upd)
+    return updaters[0] if len(updaters) == 1 else updaters
 
 
 def attach_fg_pulse(
@@ -278,32 +369,43 @@ def attach_fg_pulse(
 ):
     """Attach rhythmic accent opacity (and optional non-text scale) pulse in `animate_mode=True`.
 
-    Skips in static `animate_mode=False` and refuses to attach to any 2D Arabic text mobject.
+    Skips in static `animate_mode=False`. When `mob` is a composite graphic containing 2D Arabic
+    text, resolves and animates only its non-text visual subtrees so typography never jitters.
     """
-    if mob is None or not getattr(scene, "animate_mode", False) or _contains_arabic_text(mob):
+    if mob is None or not getattr(scene, "animate_mode", False):
         return None
-    state = {"t": float(phase), "prev_scale": 1.0}
+    targets = _resolve_fg_motion_targets(mob, scene=scene)
+    if not targets:
+        return None
     base_f = float(base_opacity)
     amp_f = float(amp)
     freq_f = float(freq)
+    phase_f = float(phase)
     sc_amp = max(0.0, float(scale_amp))
+    updaters = []
+    for target in targets:
+        state = {"t": phase_f, "prev_scale": 1.0}
 
-    def _upd(m, dt):
-        state["t"] += float(dt) * freq_f
-        s = math.sin(state["t"])
-        op = max(0.05, min(0.98, base_f + amp_f * s))
-        if hasattr(m, "set_stroke"):
-            m.set_stroke(opacity=op)
-        if hasattr(m, "get_fill_opacity") and m.get_fill_opacity() > 0.01:
-            m.set_fill(opacity=max(0.05, min(0.95, op * 0.65)))
-        if sc_amp > 0.0:
-            target_scale = 1.0 + sc_amp * s
-            ratio = target_scale / state["prev_scale"]
-            m.scale(ratio)
-            state["prev_scale"] = target_scale
+        def _make_upd(st):
+            def _upd(m, dt):
+                st["t"] += float(dt) * freq_f
+                s = math.sin(st["t"])
+                op = max(0.05, min(0.98, base_f + amp_f * s))
+                if hasattr(m, "set_stroke"):
+                    m.set_stroke(opacity=op)
+                if hasattr(m, "get_fill_opacity") and m.get_fill_opacity() > 0.01:
+                    m.set_fill(opacity=max(0.05, min(0.95, op * 0.65)))
+                if sc_amp > 0.0:
+                    target_scale = 1.0 + sc_amp * s
+                    ratio = target_scale / st["prev_scale"]
+                    m.scale(ratio)
+                    st["prev_scale"] = target_scale
+            return _upd
 
-    _register_fg_updater(scene, mob, _upd)
-    return _upd
+        upd = _make_upd(state)
+        _register_fg_updater(scene, target, upd)
+        updaters.append(upd)
+    return updaters[0] if len(updaters) == 1 else updaters
 
 
 def clear_fg_motion(scene, *mobs) -> None:
@@ -327,10 +429,12 @@ def clear_fg_motion(scene, *mobs) -> None:
 def _apply_fg_motion_specs(scene, fg_motion) -> list:
     """Attach optional `fg_motion` callable or declarative spec list in `animate_mode=True`.
 
-    Returns any newly spawned packet mobjects so the caller can include them in `store_shot`.
+    Raises `ValueError` if an explicit `fg_motion` specification attaches zero updaters so
+    broken motion bindings never fail silently. Returns any newly spawned packet mobjects.
     """
     if fg_motion is None or not getattr(scene, "animate_mode", False):
         return []
+    before_count = len(getattr(scene, "_fg_motion_entries", None) or ())
     spawned: list = []
     if callable(fg_motion):
         res = fg_motion(scene)
@@ -339,23 +443,32 @@ def _apply_fg_motion_specs(scene, fg_motion) -> list:
                 spawned.extend(m for m in res if m is not None)
             else:
                 spawned.append(res)
-        return spawned
-    for spec in fg_motion:
-        if not isinstance(spec, (list, tuple)) or len(spec) < 2:
-            continue
-        kind = str(spec[0]).strip().lower()
-        target = spec[1]
-        opts = dict(spec[2]) if len(spec) > 2 and isinstance(spec[2], dict) else {}
-        if kind == "float":
-            attach_fg_float(scene, target, **opts)
-        elif kind == "flow":
-            pkts = attach_fg_flow_packets(scene, target, **opts)
-            scene.add(pkts)
-            spawned.append(pkts)
-        elif kind == "orbit":
-            attach_fg_orbit(scene, target, **opts)
-        elif kind == "pulse":
-            attach_fg_pulse(scene, target, **opts)
+    else:
+        for spec in fg_motion:
+            if not isinstance(spec, (list, tuple)) or len(spec) < 2:
+                raise ValueError(f"Invalid fg_motion spec {spec!r}; expected (kind, target[, opts])")
+            kind = str(spec[0]).strip().lower()
+            target = spec[1]
+            opts = dict(spec[2]) if len(spec) > 2 and isinstance(spec[2], dict) else {}
+            if kind == "float":
+                attach_fg_float(scene, target, **opts)
+            elif kind == "flow":
+                pkts = attach_fg_flow_packets(scene, target, **opts)
+                scene.add(pkts)
+                spawned.append(pkts)
+            elif kind == "orbit":
+                attach_fg_orbit(scene, target, **opts)
+            elif kind == "pulse":
+                attach_fg_pulse(scene, target, **opts)
+            else:
+                raise ValueError(f"Unknown fg_motion kind {kind!r}; expected float, flow, orbit, or pulse")
+    after_count = len(getattr(scene, "_fg_motion_entries", None) or ())
+    if after_count <= before_count:
+        shot_name = getattr(scene, "_current_shot_name", None) or type(scene).__name__
+        raise ValueError(
+            f"Explicit fg_motion in {shot_name} attached zero foreground updaters "
+            "(all targets were text-only, protected, or empty)"
+        )
     return spawned
 
 
@@ -540,7 +653,7 @@ def _resolve_shot_cues(scene, explicit_cues=None, shot_prefix: str | None = None
     prefix = shot_prefix
     if not prefix:
         shot_name = str(getattr(scene, "_current_shot_name", "") or "")
-        m = re.match(r"^([sS]\d+[a-z]?)", shot_name)
+        m = re.match(r"^([sS]\d+(?:[a-z]\d?)?)", shot_name)
         if m:
             prefix = f"{m.group(1).lower()}."
 
@@ -695,6 +808,36 @@ def _play_cine_step(scene, mob, kind: str) -> None:
         scene.play(pop_in(mob, shift=UP * 0.3), run_time=0.6, rate_func=EASE.enter)
 
 
+def _play_fg_micro_beat(
+    scene,
+    candidates,
+    plate_mob,
+    beat_idx: int = 0,
+    *,
+    run_time: float = 0.42,
+) -> bool:
+    """Trigger a genuine foreground visual micro-pattern interrupt on an aligned pacing cue
+    (never an empty wait and never animating 2D Arabic text or brand logos)."""
+    resolved: list = []
+    seen: set[int] = set()
+    for cand in candidates or ():
+        for tgt in _resolve_fg_motion_targets(cand, scene=scene):
+            if id(tgt) not in seen:
+                seen.add(id(tgt))
+                resolved.append(tgt)
+    rt = max(0.28, min(float(run_time), 0.65))
+    anims = []
+    if resolved:
+        target = resolved[beat_idx % len(resolved)]
+        anims.append(Indicate(target, scale_factor=1.06, color=C.GOLD_LIGHT))
+    if plate_mob is not None and not getattr(plate_mob, "updaters", None):
+        anims.append(plate_mob.animate.scale(1.0 + 0.005 * rt))
+    if anims:
+        scene.play(*anims, run_time=rt, rate_func=EASE.expressive)
+        return True
+    return False
+
+
 def _cine_show(
     scene,
     shot_id: str,
@@ -705,12 +848,16 @@ def _cine_show(
     lock_hud: bool = False,
     fg_motion=None,
     hold: float = 0.85,
+    head_x: float = 0.55,
+    head_max_width: float = HEADLINE_MAX_WIDTH,
+    place_head: bool = True,
+    head_cue: str | None = None,
 ):
     """Internal word-cued strategy for Chapters 2-4 (dispatched by `cine(mode="show")`)."""
     scene.camera.background_color = C.BG
     logo = header()
-    if head is not None:
-        place_headline(head, x=0.55, max_width=HEADLINE_MAX_WIDTH)
+    if head is not None and place_head:
+        place_headline(head, x=head_x, max_width=head_max_width)
     mobs = [m for _, m, _ in steps if m is not None]
     if not getattr(scene, "animate_mode", False):
         scene.add(plate_mob, *mobs, *([head] if head is not None else []), logo)
@@ -725,6 +872,8 @@ def _cine_show(
         key_str = f"{shot_id}:{cue}"
         if key_str in cue_times:
             return key_str, float(cue_times[key_str])
+        if cue in cue_times:
+            return cue, float(cue_times[cue])
         return None, None
 
     def wait_cue(cue):
@@ -738,7 +887,7 @@ def _cine_show(
     crossfade_plate(scene, plate_mob, run_time=0.7)
     plate_mob.add_updater(lambda m, dt: m.scale(1 + 0.006 * dt))
     if head is not None:
-        head_cue_arg = steps[0][0] if steps else shot_id
+        head_cue_arg = head_cue if head_cue is not None else (steps[0][0] if steps else shot_id)
         head_ck = wait_cue(head_cue_arg)
         head_rt = _cue_run_time(scene, head_ck, default=0.8, cap=1.1, minimum=0.35)
         head_ts = cue_word_timestamps(scene, head, head_ck, head_rt)
@@ -752,7 +901,7 @@ def _cine_show(
     spawned = _attach_fg_motion_or_default(scene, fg_motion, mobs, plate_mob=plate_mob, head=head)
     if spawned:
         mobs = [*mobs, *spawned]
-    # Wait through any remaining unconsumed cues belonging to this shot_id while fg_motion runs
+    # Wait through any remaining unconsumed cues belonging to this shot_id with foreground micro-beats
     if shot_id and cue_times:
         prefix = f"{shot_id}:"
         remaining = []
@@ -764,9 +913,10 @@ def _cine_show(
             ):
                 remaining.append((k, float(v)))
         remaining.sort(key=lambda kv: kv[1])
-        for ck, ct in remaining:
+        for beat_i, (ck, ct) in enumerate(remaining):
             if ct > _scene_now(scene):
                 _kinetic_wait_until(scene, plate_mob, ct, cue_key=str(ck))
+            _play_fg_micro_beat(scene, mobs, plate_mob, beat_i)
             consumed_local.add(ck)
     kinetic_hold(scene, plate_mob, hold)
     clear_fg_motion(scene, *mobs)
@@ -854,6 +1004,40 @@ def _cine_cued(scene, plate_mob, items: list, *, motion=None, motion_cue: str | 
     spawned = _attach_fg_motion_or_default(scene, fg_motion, mobs, plate_mob=plate_mob)
     if spawned:
         mobs = [*mobs, *spawned]
+    # Consume any remaining aligned pacing cues belonging to this shot's prefix with foreground micro-beats
+    if cue_times:
+        consumed_cued = getattr(scene, "_consumed_cues", None)
+        if consumed_cued is None:
+            consumed_cued = set()
+            scene._consumed_cues = consumed_cued
+        for _m, _k, c in items:
+            if c:
+                consumed_cued.add(c)
+        if motion_cue:
+            consumed_cued.add(motion_cue)
+        shot_prefixes: set[str] = set()
+        for _m, _k, c in items:
+            if isinstance(c, str) and "." in c:
+                shot_prefixes.add(c.split(".", 1)[0] + ".")
+        if not shot_prefixes:
+            shot_name = str(getattr(scene, "_current_shot_name", "") or "")
+            m_pref = re.match(r"^([sS]\d+(?:[a-z]\d?)?)", shot_name)
+            if m_pref:
+                shot_prefixes.add(f"{m_pref.group(1).lower()}.")
+        if shot_prefixes:
+            extra = [
+                (k, float(v))
+                for k, v in cue_times.items()
+                if isinstance(k, str)
+                and k not in consumed_cued
+                and any(k.startswith(p) for p in shot_prefixes)
+            ]
+            extra.sort(key=lambda kv: kv[1])
+            for beat_i, (ck, ct) in enumerate(extra):
+                if ct > _scene_now(scene):
+                    _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
+                _play_fg_micro_beat(scene, mobs, plate_mob, beat_i)
+                consumed_cued.add(ck)
     kinetic_hold(scene, plate_mob, 0.9)
     clear_fg_motion(scene, *mobs)
     store_shot(scene, Group(plate_mob, *mobs))
@@ -892,18 +1076,22 @@ def _cine_graph(
     shot_prefix: str | None = None,
     pre_motion=None,
     fg_motion=None,
+    head_x: float = 0.55,
+    head_max_width: float = HEADLINE_MAX_WIDTH,
+    place_head: bool = True,
+    head_cue: str | None = None,
 ):
     """Internal diagram/network strategy for Chapters 8-10 (dispatched by `cine(mode="graph")`)."""
     scene.camera.background_color = C.BG
     logo = header()
-    if head is None:
-        head = Dot(radius=0.01).set_opacity(0)
-    place_headline(head, x=0.55, max_width=HEADLINE_MAX_WIDTH)
+    if head is not None and place_head:
+        place_headline(head, x=head_x, max_width=head_max_width)
     if not getattr(scene, "animate_mode", False):
-        scene.add(plate_mob, *chunks, head, logo)
+        scene.add(plate_mob, *chunks, *([head] if head is not None else []), logo)
         return
     _prime_counters(chunks)
     shot_cues = _resolve_shot_cues(scene, explicit_cues=cues, shot_prefix=shot_prefix)
+    cue_times = getattr(scene, "cue_times", None) or {}
     consumed = getattr(scene, "_consumed_cues", set())
     cue_idx = 0
 
@@ -911,9 +1099,16 @@ def _cine_graph(
     if pre_motion is not None:
         with _keep_plate_drifting(plate_mob):
             pre_motion(scene)
-    if head.width > 0.1:
+    if head is not None:
         head_ck = None
-        if cue_idx < len(shot_cues):
+        if head_cue and head_cue in cue_times:
+            _kinetic_wait_until(scene, plate_mob, float(cue_times[head_cue]), cue_key=head_cue)
+            consumed.add(head_cue)
+            head_ck = head_cue
+            head_rt = min(scene.dur(head_cue, cap=1.1), 1.1) if hasattr(scene, "dur") else 0.9
+            if cue_idx < len(shot_cues) and shot_cues[cue_idx][0] == head_cue:
+                cue_idx += 1
+        elif cue_idx < len(shot_cues):
             ck, ct = shot_cues[cue_idx]
             _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
             consumed.add(ck)
@@ -960,14 +1155,18 @@ def _cine_graph(
     spawned = _attach_fg_motion_or_default(scene, fg_motion, all_chunks, plate_mob=plate_mob, head=head)
     if spawned:
         all_chunks.extend(spawned)
+    beat_i = 0
     while cue_idx < len(shot_cues):
         ck, ct = shot_cues[cue_idx]
-        _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
-        consumed.add(ck)
+        if ck not in consumed:
+            _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
+            _play_fg_micro_beat(scene, all_chunks, plate_mob, beat_i)
+            beat_i += 1
+            consumed.add(ck)
         cue_idx += 1
     kinetic_hold(scene, plate_mob, 1.4)
     clear_fg_motion(scene, *all_chunks)
-    store_shot(scene, Group(plate_mob, head, *all_chunks))
+    store_shot(scene, Group(plate_mob, *([head] if head is not None else []), *all_chunks))
 
 
 def _cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
@@ -1074,10 +1273,13 @@ def _cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
     spawned = _attach_fg_motion_or_default(scene, fg_motion, fg_candidates, plate_mob=plate_mob, head=head)
     if spawned:
         on_screen.extend(spawned)
+    beat_i = 0
     while cue_idx < len(shot_cues):
         ck, ct = shot_cues[cue_idx]
         if ck not in consumed:
             _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
+            _play_fg_micro_beat(scene, fg_candidates, plate_mob, beat_i)
+            beat_i += 1
             consumed.add(ck)
         cue_idx += 1
     kinetic_hold(scene, plate_mob, hold)
@@ -1149,6 +1351,28 @@ def _cine_custom(
 
     if end_cue is not None:
         lock_2d_hud(scene, plate_mob, placed_head, *(hud_mobs or ()))
+        cue_times = getattr(scene, "cue_times", None) or {}
+        consumed_custom = getattr(scene, "_consumed_cues", None)
+        if consumed_custom is None:
+            consumed_custom = set()
+            scene._consumed_cues = consumed_custom
+        prefix = end_cue.split(".", 1)[0] + "." if "." in str(end_cue) else ""
+        if prefix and end_cue in cue_times:
+            end_t = float(cue_times[end_cue])
+            mid_cues = [
+                (k, float(v))
+                for k, v in cue_times.items()
+                if isinstance(k, str)
+                and k != end_cue
+                and k not in consumed_custom
+                and k.startswith(prefix)
+                and _scene_now(scene) <= float(v) < end_t
+            ]
+            mid_cues.sort(key=lambda kv: kv[1])
+            for beat_i, (ck, ct) in enumerate(mid_cues):
+                _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
+                _play_fg_micro_beat(scene, all_chunks, plate_mob, beat_i)
+                consumed_custom.add(ck)
         kb_wait(scene, plate_mob, end_cue)
         clear_fg_motion(scene, *all_chunks)
         store_shot(scene, Group(plate_mob, placed_head, *all_chunks))
@@ -1217,16 +1441,53 @@ def cue_word_timestamps(
     *,
     relative: bool = False,
 ):
-    """Build character-weighted per-word `(start, end)` windows for `write_rtl()`.
+    """Build per-word `(start, end)` windows for `write_rtl()`, prioritizing real active ASR
+    forced-alignment word timings before falling back to character-weighted synthetic windows.
 
-    Accepts either a plain Arabic `str` or a mobject carrying `.source_text`.
-    - `relative=False` (default): returns absolute `(start, end)` windows offset by
-      `scene.cue_times[cue_key]`; returns `None` if `cue_key` is absent or `< 2` words exist.
-    - `relative=True`: returns 0.0-based `(start, end)` windows spanning `max(0.35, run_time)`;
-      accepts `cue_key=None` or an active `cue_key` in `scene.cue_times`.
+    Accepts either a plain Arabic `str` or a mobject carrying `.source_text` (or child `.source_text`).
+    - `relative=False` (default): returns absolute `(start, end)` windows; falls back to
+      character-weighted windows offset by `scene.cue_times[cue_key]` when no ASR words match.
+    - `relative=True`: returns 0.0-based `(start, end)` windows spanning `max(0.35, run_time)`
+      when no ASR words match (or 0.0-based relative ASR windows when matched).
     """
     cue_times = getattr(scene, "cue_times", None) or {}
-    src = text_or_mob if isinstance(text_or_mob, str) else (getattr(text_or_mob, "source_text", None) or "")
+    if isinstance(text_or_mob, str):
+        src = text_or_mob
+    else:
+        src = getattr(text_or_mob, "source_text", None) or getattr(text_or_mob, "text", None) or ""
+        if not src and hasattr(text_or_mob, "get_family"):
+            parts = []
+            for m in text_or_mob.get_family():
+                st = getattr(m, "source_text", None)
+                if st and st not in parts:
+                    parts.append(str(st))
+            src = " ".join(parts)
+
+    # 1. Prioritize real active ASR word timestamps around the cue start time
+    active_words = getattr(scene, "_active_word_timestamps", None) or get_active_word_timestamps()
+    if active_words and str(src).strip():
+        start_hint = None
+        if cue_key and cue_key in cue_times:
+            start_hint = float(cue_times[cue_key])
+        else:
+            now_val = getattr(scene, "now", None)
+            if isinstance(now_val, (int, float)):
+                start_hint = float(now_val)
+        matched = resolve_word_timestamps_for_text(
+            str(src),
+            words=active_words,
+            start_time=start_hint,
+        )
+        if matched:
+            if relative:
+                base_t = float(matched[0]["start"])
+                return [
+                    (round(max(0.0, float(w["start"]) - base_t), 4), round(max(0.0, float(w["end"]) - base_t), 4))
+                    for w in matched
+                ]
+            return [(round(float(w["start"]), 4), round(float(w["end"]), 4)) for w in matched]
+
+    # 2. Deterministic character-weighted fallback when no ASR words match
     words = [w for w in str(src).split() if w]
     if relative:
         if not words:
@@ -1319,6 +1580,7 @@ def cine(scene, plate_mob, head_or_items, chunks_or_steps=None, *, mode: str = "
             lock_hud=lock_hud,
             fg_motion=fg_motion,
             hold=hold,
+            **kw,
         )
     elif resolved == "cued":
         _cine_cued(scene, plate_mob, head_or_items, **kw)

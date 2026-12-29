@@ -648,7 +648,8 @@ def _parse_asr_payload(raw_data, chapter_id=None, word_cues=()) -> dict[str, flo
     if "cues" in raw_data and isinstance(raw_data["cues"], dict):
         return _parse_asr_payload(raw_data["cues"], chapter_id=chapter_id, word_cues=word_cues)
 
-    if "words" in raw_data and isinstance(raw_data["words"], list):
+    non_words_keys = [k for k in raw_data if k != "words"]
+    if "words" in raw_data and isinstance(raw_data["words"], list) and not non_words_keys:
         if not word_cues:
             raise ValueError("Alignment payload with 'words' requires non-empty word_cues")
         mapped = align_word_cues_to_words(word_cues, raw_data["words"])
@@ -656,6 +657,8 @@ def _parse_asr_payload(raw_data, chapter_id=None, word_cues=()) -> dict[str, flo
 
     parsed: dict[str, float] = {}
     for key, val in raw_data.items():
+        if key == "words" and isinstance(val, list):
+            continue
         if isinstance(val, dict):
             if "start" not in val:
                 raise ValueError(f"Malformed cue entry for {key!r}: missing 'start' field")

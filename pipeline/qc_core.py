@@ -160,6 +160,14 @@ _LARGE_SIZE_STRUCT = struct.Struct(">Q")
 
 # Container boxes that must be descended into to find edit-list (`elst`) atoms.
 _ELST_CONTAINERS = frozenset({b"moov", b"trak", b"edts"})
+_NCLX_STRUCT = struct.Struct(">HHHB")
+_STSD_HEADER_STRUCT = struct.Struct(">4sI")
+_VISUAL_SAMPLE_ENTRY_FIXED_BYTES = 78
+_VIDEO_SAMPLE_ENTRY_TYPES = frozenset({
+    b"hvc1", b"hev1", b"avc1", b"avc3", b"mp4v", b"vp09", b"av01",
+    b"apch", b"apcn", b"apcs", b"apco", b"ap4h", b"encv",
+})
+DEFAULT_MAX_SPEECH_LRA_LU = 11.0
 
 
 def iter_boxes(fh: BinaryIO, start: int = 0, end: int | None = None) -> Iterator[tuple[bytes, int, int, int]]:
@@ -221,14 +229,88 @@ def _has_box_in_containers(
     return False
 
 
+def _parse_colr_box(fh: BinaryIO, data_start: int, box_end: int) -> dict[str, object] | None:
+    """Parse an ISO BMFF ``colr`` box payload using bounded reads (O(1) RAM)."""
+    payload_len = box_end - data_start
+    if payload_len < 4:
+        return None
+    fh.seek(data_start)
+    colour_type_raw = fh.read(4)
+    if len(colour_type_raw) < 4:
+        return None
+    colour_type = colour_type_raw.decode("latin-1", errors="replace")
+    info: dict[str, object] = {"colour_type": colour_type}
+    if colour_type_raw == b"nclx" and payload_len >= 11:
+        raw_nclx = fh.read(7)
+        if len(raw_nclx) == 7:
+            primaries, transfer, matrix, flags_byte = _NCLX_STRUCT.unpack(raw_nclx)
+            info.update({
+                "colour_primaries": primaries,
+                "transfer_characteristics": transfer,
+                "matrix_coefficients": matrix,
+                "full_range_flag": (flags_byte >> 7) & 1,
+            })
+    return info
+
+
+def _find_video_colr_in_moov(fh: BinaryIO, moov_data_start: int, moov_end: int) -> dict[str, object] | None:
+    """Streamingly traverse ``moov/trak/mdia/minf/stbl/stsd`` video sample entries for ``colr``."""
+    for box_type, _bs, trak_ds, trak_end in iter_boxes(fh, moov_data_start, moov_end):
+        if box_type != b"trak":
+            continue
+        for md_type, _mbs, mdia_ds, mdia_end in iter_boxes(fh, trak_ds, trak_end):
+            if md_type != b"mdia":
+                continue
+            handler_type: bytes | None = None
+            minf_span: tuple[int, int] | None = None
+            for child_type, _cbs, child_ds, child_end in iter_boxes(fh, mdia_ds, mdia_end):
+                if child_type == b"hdlr" and child_end - child_ds >= 12:
+                    fh.seek(child_ds + 8)
+                    ht = fh.read(4)
+                    if len(ht) == 4:
+                        handler_type = ht
+                elif child_type == b"minf":
+                    minf_span = (child_ds, child_end)
+            if minf_span is None or (handler_type is not None and handler_type != b"vide"):
+                continue
+            for mn_type, _mnbs, stbl_ds, stbl_end in iter_boxes(fh, minf_span[0], minf_span[1]):
+                if mn_type != b"stbl":
+                    continue
+                for sb_type, _sbbs, stsd_ds, stsd_end in iter_boxes(fh, stbl_ds, stbl_end):
+                    if sb_type != b"stsd" or stsd_end - stsd_ds < 8:
+                        continue
+                    fh.seek(stsd_ds)
+                    stsd_hdr = fh.read(8)
+                    if len(stsd_hdr) < 8:
+                        continue
+                    _, entry_count = _STSD_HEADER_STRUCT.unpack(stsd_hdr)
+                    seen_entries = 0
+                    for entry_type, _ebs, entry_ds, entry_end in iter_boxes(fh, stsd_ds + 8, stsd_end):
+                        seen_entries += 1
+                        if seen_entries > entry_count and entry_count > 0:
+                            break
+                        if handler_type != b"vide" and entry_type not in _VIDEO_SAMPLE_ENTRY_TYPES:
+                            continue
+                        child_start = entry_ds + _VISUAL_SAMPLE_ENTRY_FIXED_BYTES
+                        if child_start + 8 > entry_end:
+                            continue
+                        for v_child, _vcbs, vc_ds, vc_end in iter_boxes(fh, child_start, entry_end):
+                            if v_child == b"colr":
+                                colr = _parse_colr_box(fh, vc_ds, vc_end)
+                                if colr is not None:
+                                    return colr
+    return None
+
+
 def inspect_mp4_stream(fh: BinaryIO) -> dict:
-    """Inspect an open seekable binary stream for ``moov``/``mdat`` ordering and ``elst`` atoms."""
+    """Inspect an open seekable binary stream for ``moov``/``mdat`` ordering, ``elst``, and ``colr``/``nclx``."""
     fh.seek(0, os.SEEK_END)
     file_size = fh.tell()
 
     moov_offset: int | None = None
     mdat_offset: int | None = None
     edit_list = False
+    colr_info: dict[str, object] | None = None
     top_level_boxes: list[str] = []
 
     for box_type, box_start, data_start, box_end in iter_boxes(fh, 0, file_size):
@@ -238,16 +320,28 @@ def inspect_mp4_stream(fh: BinaryIO) -> dict:
                 moov_offset = box_start
             if not edit_list:
                 edit_list = _has_box_in_containers(fh, b"elst", _ELST_CONTAINERS, data_start, box_end)
+            if colr_info is None:
+                colr_info = _find_video_colr_in_moov(fh, data_start, box_end)
         elif box_type == b"mdat":
             if mdat_offset is None:
                 mdat_offset = box_start
 
     fast_start = moov_offset is not None and mdat_offset is not None and moov_offset < mdat_offset
+    colr_bt709_limited = bool(
+        isinstance(colr_info, dict)
+        and colr_info.get("colour_type") == "nclx"
+        and colr_info.get("colour_primaries") == 1
+        and colr_info.get("transfer_characteristics") == 1
+        and colr_info.get("matrix_coefficients") == 1
+        and colr_info.get("full_range_flag") == 0
+    )
     return {
         "edit_list": edit_list,
         "fast_start": fast_start,
         "moov_offset": moov_offset,
         "mdat_offset": mdat_offset,
+        "colr": colr_info,
+        "colr_bt709_limited": colr_bt709_limited,
         "top_level_boxes": top_level_boxes,
     }
 
@@ -451,6 +545,7 @@ def _check_export_delivery(
     loudness_target_lufs,
     loudness_tolerance_lu,
     true_peak_max_dbtp,
+    loudness_max_lra_lu=None,
     record,
 ):
     """Validate bitrate bounds, GOP, MP4 container atoms, audio stream, A/V parity, and loudness."""
@@ -483,12 +578,24 @@ def _check_export_delivery(
             ok_gop = max_gop_frames is not None and max_gop_frames <= max_gop_limit
             record("gop_interval", ok_gop, f"gop_interval: max keyframe interval {max_gop_frames} frames > {max_gop_limit} frames (2.0s @ {fps:g} fps)" if not ok_gop else f"max_gop_frames={max_gop_frames} <= {max_gop_limit} (2.0s @ {fps:g} fps)", actual=max_gop_frames, expected=max_gop_limit)
 
-    fast_start = edit_list = None
+    fast_start = edit_list = colr_bt709_limited = None
+    colr_info = None
     if mp4_info is not None:
         fast_start = bool(mp4_info.get("fast_start"))
         edit_list = bool(mp4_info.get("edit_list"))
+        colr_info = mp4_info.get("colr")
+        colr_bt709_limited = bool(mp4_info.get("colr_bt709_limited"))
         record("container_fast_start", fast_start, "container_fast_start: moov atom is not before mdat (fast_start=False)" if not fast_start else "moov before mdat (fast_start=True)", actual=fast_start, expected=True)
         record("container_no_edit_list", not edit_list, "container_no_edit_list: MP4 elst edit list present (edit_list=True)" if edit_list else "no MP4 elst edit list (edit_list=False)", actual=edit_list, expected=False)
+        record(
+            "container_colr_bt709",
+            colr_bt709_limited,
+            "container_colr_bt709: missing or non-BT.709-limited MP4 colr/nclx atom (expected nclx 1/1/1 full_range_flag=0)"
+            if not colr_bt709_limited
+            else "MP4 colr/nclx BT.709 limited-range (1/1/1, full_range_flag=0)",
+            actual=colr_info,
+            expected={"colour_type": "nclx", "colour_primaries": 1, "transfer_characteristics": 1, "matrix_coefficients": 1, "full_range_flag": 0},
+        )
 
     a_codec = str(au.get("codec_name") or "").strip().lower() if au else ""
     a_profile = str(au.get("profile") or "").strip() if au else ""
@@ -515,26 +622,38 @@ def _check_export_delivery(
         else:
             record("av_duration_parity", False, f"av_duration_parity: missing stream duration (video={vdur!r}, audio={adur!r})", actual=None, expected=f"<= {max_av_drift_s}s")
 
-    lufs = true_peak = None
+    lufs = true_peak = lra = None
     if loudness_info is not None:
         lufs = safe_float(loudness_info.get("integrated_lufs", loudness_info.get("lufs")))
         true_peak = safe_float(loudness_info.get("true_peak_dbtp", loudness_info.get("true_peak")))
+        lra = safe_float(loudness_info.get("lra_lu", loudness_info.get("lra")))
         std_lufs, std_tp, std_tol = STANDARDS.get(standard, STANDARDS["youtube"])
         tgt_lufs = float(std_lufs if loudness_target_lufs is None else loudness_target_lufs)
         tol_lu = float(std_tol if loudness_tolerance_lu is None else loudness_tolerance_lu)
         max_tp = float(std_tp if true_peak_max_dbtp is None else true_peak_max_dbtp)
+        max_lra = float(DEFAULT_MAX_SPEECH_LRA_LU if loudness_max_lra_lu is None else loudness_max_lra_lu)
         bad_loud = []
         if lufs is None or abs(lufs - tgt_lufs) > tol_lu:
             bad_loud.append(f"integrated loudness {lufs} LUFS outside {tgt_lufs} +/- {tol_lu} LUFS")
         if true_peak is None or true_peak > max_tp:
             bad_loud.append(f"true peak {true_peak} dBTP > ceiling {max_tp} dBTP")
-        record("audio_loudness", not bad_loud, f"audio_loudness: {'; '.join(bad_loud)}" if bad_loud else f"{lufs:.2f} LUFS / {true_peak:.2f} dBTP", actual={"lufs": lufs, "true_peak": true_peak}, expected={"lufs": f"{tgt_lufs} +/- {tol_lu}", "true_peak": f"<= {max_tp}"})
+        if lra is not None and lra > max_lra:
+            bad_loud.append(f"loudness range {lra} LU > EBU Tech 3342 speech ceiling {max_lra} LU")
+        ok_detail = f"{lufs:.2f} LUFS / {true_peak:.2f} dBTP" + (f" / LRA {lra:.2f} LU" if lra is not None else "")
+        record(
+            "audio_loudness",
+            not bad_loud,
+            f"audio_loudness: {'; '.join(bad_loud)}" if bad_loud else ok_detail,
+            actual={"lufs": lufs, "true_peak": true_peak, "lra": lra},
+            expected={"lufs": f"{tgt_lufs} +/- {tol_lu}", "true_peak": f"<= {max_tp}", "lra": f"<= {max_lra}"},
+        )
 
     return {
         "max_gop_frames": max_gop_frames, "max_gop_limit_frames": max_gop_limit,
         "fast_start": fast_start, "edit_list": edit_list,
+        "colr": colr_info, "colr_bt709_limited": colr_bt709_limited,
         "audio_codec": a_codec, "audio_sample_rate": a_sr,
-        "lufs": lufs, "true_peak": true_peak,
+        "lufs": lufs, "true_peak": true_peak, "lra": lra,
         "video_duration": vdur, "audio_duration": adur, "av_duration_diff_s": av_diff,
         "video_bitrate_mbps": v_br_mbps,
     }
@@ -556,6 +675,7 @@ def evaluate_export_encoding(
     loudness_target_lufs=None,
     loudness_tolerance_lu=None,
     true_peak_max_dbtp=None,
+    loudness_max_lra_lu=None,
     require_level=True,
     require_field_order=True,
     require_pix_fmt=True,
@@ -629,6 +749,7 @@ def evaluate_export_encoding(
         loudness_target_lufs=loudness_target_lufs,
         loudness_tolerance_lu=loudness_tolerance_lu,
         true_peak_max_dbtp=true_peak_max_dbtp,
+        loudness_max_lra_lu=loudness_max_lra_lu,
         record=record,
     )
     report = {
@@ -689,6 +810,7 @@ def measure_loudness(
     standard: str = "youtube",
     tolerance_lu: float | None = None,
     tp_tolerance_db: float = 0.0,
+    max_lra_lu: float = DEFAULT_MAX_SPEECH_LRA_LU,
     timeout: float = DEFAULT_QC_FFMPEG_TIMEOUT,
     include_silence: bool = False,
     silence_d: float = 2.0,
@@ -748,10 +870,12 @@ def measure_loudness(
                 "target_offset": None,
                 "target_lufs": target_lufs,
                 "target_tp": target_tp,
+                "max_lra_lu": float(max_lra_lu),
                 "is_silent": True,
                 "finite": False,
                 "within_lufs": False,
                 "within_tp": False,
+                "within_lra": False,
                 "within_target": False,
                 "parsed": False,
             }
@@ -773,6 +897,7 @@ def measure_loudness(
     is_silent = integrated is None or not math.isfinite(integrated) or integrated <= -70.0
     within_lufs = finite and abs(integrated - target_lufs) <= tol_lu
     within_tp = finite and true_peak <= (target_tp + float(tp_tolerance_db))
+    within_lra = finite and lra <= float(max_lra_lu)
 
     def _fmt(val: float | None) -> float | None:
         if val is None:
@@ -791,11 +916,13 @@ def measure_loudness(
         "target_offset": _fmt(offset),
         "target_lufs": target_lufs,
         "target_tp": target_tp,
+        "max_lra_lu": float(max_lra_lu),
         "is_silent": is_silent,
         "finite": finite,
         "within_lufs": within_lufs,
         "within_tp": within_tp,
-        "within_target": within_lufs and within_tp,
+        "within_lra": within_lra,
+        "within_target": within_lufs and within_tp and within_lra,
         "parsed": True,
     }
     if include_silence:

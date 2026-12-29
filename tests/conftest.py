@@ -140,7 +140,9 @@ def audit_single_portrait(tmp_path):
 
     from pipeline import qc_local
 
-    def _run(name: str, im, metadata: dict | None = None) -> dict:
+    def _run(name: str, im, metadata: dict | None = None, **kwargs) -> dict:
+        import hashlib
+
         root = tmp_path / name
         ep_cfg = root / "videos" / qc_local.DEFAULT_EPISODE_SLUG / "episode_config.py"
         ep_cfg.parent.mkdir(parents=True, exist_ok=True)
@@ -148,11 +150,21 @@ def audit_single_portrait(tmp_path):
         p = root / "assets" / "people" / f"{name}.png"
         p.parent.mkdir(parents=True, exist_ok=True)
         im.save(p, "PNG")
-        if metadata is not None:
-            (root / "assets" / "people" / "portraits_metadata.json").write_text(
-                json.dumps(metadata), encoding="utf-8"
-            )
-        return qc_local.audit_portraits(repo_root=root)
+        if metadata is None:
+            metadata = {
+                "portraits": {
+                    f"{name}.png": {
+                        "sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
+                        "capture_type": "formal_headshot",
+                        "pose": "composed_non_speaking",
+                        "source_url": f"https://upload.wikimedia.org/wikipedia/commons/a/a1/{name}.png",
+                    }
+                }
+            }
+        (root / "assets" / "people" / "portraits_metadata.json").write_text(
+            json.dumps(metadata), encoding="utf-8"
+        )
+        return qc_local.audit_portraits(repo_root=root, **kwargs)
 
     return _run
 

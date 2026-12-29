@@ -171,30 +171,6 @@
       "commercial_safe": true
     },
     {
-      "host": "www.metmuseum.org",
-      "origin": "https://www.metmuseum.org",
-      "category": "archive",
-      "role": "web",
-      "license": "CC0 Public Domain",
-      "commercial_safe": true
-    },
-    {
-      "host": "collectionapi.metmuseum.org",
-      "origin": "https://collectionapi.metmuseum.org",
-      "category": "archive",
-      "role": "api",
-      "license": "CC0 Public Domain",
-      "commercial_safe": true
-    },
-    {
-      "host": "images.metmuseum.org",
-      "origin": "https://images.metmuseum.org",
-      "category": "archive",
-      "role": "cdn",
-      "license": "CC0 Public Domain",
-      "commercial_safe": true
-    },
-    {
       "host": "wellcomecollection.org",
       "origin": "https://wellcomecollection.org",
       "category": "archive",
@@ -223,6 +199,22 @@
       "origin": "https://archive.org",
       "category": "archive",
       "role": "web",
+      "license": "Public Domain / CC0 / CC-BY",
+      "commercial_safe": true
+    },
+    {
+      "host": "*.ca.archive.org",
+      "origin": "https://*.ca.archive.org",
+      "category": "archive",
+      "role": "cdn",
+      "license": "Public Domain / CC0 / CC-BY",
+      "commercial_safe": true
+    },
+    {
+      "host": "*.us.archive.org",
+      "origin": "https://*.us.archive.org",
+      "category": "archive",
+      "role": "cdn",
       "license": "Public Domain / CC0 / CC-BY",
       "commercial_safe": true
     }

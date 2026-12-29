@@ -266,7 +266,15 @@ class S54NotFromZero(ShotScene):
                 _pulse_seq((p1, p2, p3), scale=1.08, run_time=0.95),
             )
 
-        cine(self, p, None, [hdr, network_diag, vdiv, left_panel], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [network_diag, vdiv, left_panel],
+            motion=go,
+            place_head=False,
+            fg_motion=[("float", network_diag, {"amp": 0.03, "freq": 1.4})],
+        )
 
 
 class S55SevenDirectorates(ShotScene):
@@ -356,7 +364,15 @@ class S55SevenDirectorates(ShotScene):
             scene.play(_pulse_seq(pillar_rows, scale=1.05, run_time=0.9))
             play_rehook_beat(scene, cue_key="rehook.ch08_turning_point")
 
-        cine(self, p, None, [hdr, wheel, vdiv, pillar_rows], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [wheel, vdiv, pillar_rows],
+            motion=go,
+            place_head=False,
+            fg_motion=[("float", wheel, {"amp": 0.03, "freq": 1.4})],
+        )
 
 
 class S56TheCompany(ShotScene):
@@ -474,7 +490,18 @@ class S56TheCompany(ShotScene):
             )
             scene.play(_pulse_seq(rows, scale=1.06, run_time=0.85))
 
-        cine(self, p, None, [hdr, portal_window, blueprint_col, packet_dots], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [portal_window, blueprint_col, packet_dots],
+            motion=go,
+            place_head=False,
+            fg_motion=[
+                ("float", portal_window, {"amp": 0.03, "freq": 1.4}),
+                ("pulse", packet_dots, {"base_opacity": 0.84, "amp": 0.14, "freq": 2.2}),
+            ],
+        )
 
 
 class S57TransferScope(ShotScene):
@@ -575,7 +602,15 @@ class S57TransferScope(ShotScene):
             scene.play(animate_speedometer_gauge(center_gauge, 50, start_value=78, run_time=0.65))
             _ = tilt
 
-        cine(self, p, None, [hdr, scale_rig, r_pan, center_gauge, l_pan], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [scale_rig, r_pan, center_gauge, l_pan],
+            motion=go,
+            place_head=False,
+            fg_motion=[("float", center_gauge, {"amp": 0.03, "freq": 1.4})],
+        )
 
 
 class S59WhereFrom(ShotScene):
@@ -719,7 +754,18 @@ class S59WhereFrom(ShotScene):
             )
             scene.play(Indicate(hub_title, color=GOLD, scale_factor=1.06, run_time=0.55))
 
-        cine(self, p, None, [hdr, hub_assembly, conduit_tracks, flow_pkts, sources_col], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [hub_assembly, conduit_tracks, flow_pkts, sources_col],
+            motion=go,
+            place_head=False,
+            fg_motion=[
+                ("float", hub_assembly, {"amp": 0.03, "freq": 1.4}),
+                ("pulse", flow_pkts, {"base_opacity": 0.84, "amp": 0.14, "freq": 2.2}),
+            ],
+        )
 
 
 class S60StandaloneOrMerged(ShotScene):
@@ -793,7 +839,15 @@ class S60StandaloneOrMerged(ShotScene):
             )
             scene.play(_pulse_seq((r_col, l_col), scale=1.04, run_time=0.85))
 
-        cine(self, p, None, [hdr, gears_assembly, cols_row], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [gears_assembly, cols_row],
+            motion=go,
+            place_head=False,
+            fg_motion=[("float", gears_assembly, {"amp": 0.03, "freq": 1.5})],
+        )
 
 
 class S61ToolsExisted(ShotScene):
@@ -876,7 +930,15 @@ class S61ToolsExisted(ShotScene):
                 rate_func=EASE.standard,
             )
 
-        cine(self, p, None, [hdr, roof_section, right_col, vdiv, left_col], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [roof_section, right_col, vdiv, left_col],
+            motion=go,
+            place_head=False,
+            fg_motion=[("float", roof_section, {"amp": 0.03, "freq": 1.4})],
+        )
 
 
 class S62NameShrunk(ShotScene):
@@ -999,7 +1061,15 @@ class S62NameShrunk(ShotScene):
                 Indicate(r_head, color=GOLD, scale_factor=1.06, run_time=0.75),
             )
 
-        cine(self, p, None, [hdr, decree_doc, vdiv, browser_doc], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [decree_doc, vdiv, browser_doc],
+            motion=go,
+            place_head=False,
+            fg_motion=[("float", decree_doc, {"amp": 0.03, "freq": 1.4})],
+        )
 
 
 class S65NotCosmetic(ShotScene):
@@ -1078,4 +1148,12 @@ class S65NotCosmetic(ShotScene):
                 Flash(gap_q.get_center(), color=CORAL, line_length=0.20, flash_radius=0.35, run_time=0.55),
             )
 
-        cine(self, p, None, [hdr, right_unit, vdiv, left_unit], motion=go)
+        cine(
+            self,
+            p,
+            hdr,
+            [right_unit, vdiv, left_unit],
+            motion=go,
+            place_head=False,
+            fg_motion=[("float", right_unit, {"amp": 0.03, "freq": 1.4})],
+        )

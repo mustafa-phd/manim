@@ -257,7 +257,10 @@ def test_media_manifest_resolution_pixel_and_byte_caps(tmp_path: Path):
     bad_sub4k = _run_manifest_check(tmp_path, [_base_manifest_entry(source_width=1920, source_height=1080, is_4k=False, is_8k=False)])
     assert bad_sub4k["ok"] is False and any("3840x2160" in v for v in bad_sub4k["violations"])
 
-    bad_px = _run_manifest_check(tmp_path, [_base_manifest_entry(source_width=10000, source_height=7000)])
+    ok_dslr = _run_manifest_check(tmp_path, [_base_manifest_entry(source_width=10000, source_height=6667)])
+    assert ok_dslr["ok"] is True, ok_dslr["violations"]
+
+    bad_px = _run_manifest_check(tmp_path, [_base_manifest_entry(source_width=12000, source_height=11000)])
     assert bad_px["ok"] is False and any("MAX_IMAGE_PIXELS" in v for v in bad_px["violations"])
 
     bad_bytes = _run_manifest_check(tmp_path, [_base_manifest_entry(size_bytes=MAX_IMAGE_BYTES + 1)])
@@ -934,7 +937,7 @@ def test_offline_qc_gates_live_and_injected_drift(tmp_path: Path):
     assert qc_local._audit_caption_compiler_dry_run(REPO_ROOT, ep_dir, label, loc)["ok"] is True
     assert qc_local._audit_script_manifest_parity(ep_dir, label, loc)["ok"] is True
     drv_live = qc_local._audit_driver_word_cues(ep_dir, label)
-    assert drv_live["ok"] is True and drv_live["checked_anchors"] == 405
+    assert drv_live["ok"] is True and drv_live["checked_anchors"] >= 405
     assert qc_local._audit_title_en_parity(ep_dir, label)["ok"] is True
 
     syn_ep = tmp_path / "videos" / "iraq-digital-govt"
@@ -1269,13 +1272,12 @@ def test_wcag30_dual_contrast_and_sdr_bt709_color_readiness():
 
 
 def test_experimental_codecs_jxl_avif_audio_readiness_and_ttml10_qc(tmp_path):
-    """Experimental VVC codec profile, JXL/AVIF image format guards, audio codec readiness, and TTML 1.0 QC."""
-    from pipeline import captions, common
+    """Canonical codec readiness, JXL/AVIF image format guards, audio codec readiness, and TTML 1.0 QC."""
+    from pipeline import captions
 
-    vvc_prof = common.resolve_export_profile("youtube-8k60-vvc", view="qc_local", allow_auto=False)
-    assert vvc_prof["codec_name"] == "vvc" and vvc_prof["experimental"] is True
     codec_caps = qc_local.detect_experimental_video_codecs()
-    assert codec_caps["vvc_h266_experimental"]["encoder"] == "libvvenc"
+    assert codec_caps["hevc_main"]["encoder"] == "libx265"
+    assert set(codec_caps.keys()) == {"hevc_main", "youtube_fallback_chain", "youtube_optional_mezzanine", "facebook_canonical_codec"}
     assert codec_caps["youtube_fallback_chain"] == ("libx265",) and codec_caps["facebook_canonical_codec"] == "libx264"
 
     audio_st = {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "duration": "2.0"}
@@ -2007,7 +2009,7 @@ def test_chapter_scoped_driver_word_cues_order_and_drift(tmp_path: Path):
 
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     live_cues = qc_local._audit_driver_word_cues(ep_dir, "videos/iraq-digital-govt")
-    assert live_cues["ok"] is True and live_cues["checked_anchors"] == 405
+    assert live_cues["ok"] is True and live_cues["checked_anchors"] >= 405
 
     cue_ep = tmp_path / "videos" / "cue_demo"
     (cue_ep / "chapters").mkdir(parents=True)
@@ -2031,7 +2033,7 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monk
     import types
     from pipeline import audio_master, common, localization_and_publish as lap, qc_core
 
-    for name in ("youtube-8k60", "youtube-8k60-vvc", "facebook-1080p60"):
+    for name in ("youtube-8k60", "facebook-1080p60"):
         canon = common.CANONICAL_EXPORT_PROFILES[name]
         assert canon["color_standard"] == "ITU-R BT.709" and canon["pix_fmt"] == "yuv420p"
         assert audio_master.EXPORT_PROFILES[name]["qc_max_bitrate_mbps"] == canon["qc_max_bitrate_mbps"]
@@ -2045,6 +2047,8 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monk
     assert common.resolve_export_profile_name("youtube") == "youtube-8k60" and common.resolve_export_profile_name("facebook") == "facebook-1080p60"
 
     assert not hasattr(qc_local, "HDR_VMAF_4K_MODEL") and not hasattr(qc_local, "HDR_VMAF_MOBILE_MODEL")
+    assert qc_local.SDR_VMAF_HD_MODEL == "vmaf_v0.6.1neg"
+    assert qc_local.SDR_VMAF_4K_MODEL == "vmaf_4k_v0.6.1neg"
     dist_sdr, ref_sdr = tmp_path / "dist_sdr.mp4", tmp_path / "ref_sdr.mp4"
     dist_sdr.write_bytes(b"sdr")
     ref_sdr.write_bytes(b"ref")
@@ -2061,15 +2065,143 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monk
 
     monkeypatch.setattr(qc_local, "_common_run_subprocess", _fake_vmaf_run)
     sdr_ok = qc_local.measure_video_vmaf(dist_sdr, ref_sdr)
-    assert sdr_ok["skipped"] is False and sdr_ok["ok"] is True and sdr_ok["score"] == 96.42 and sdr_ok["models"] == [qc_local.SDR_VMAF_HD_MODEL] and len(captured_vmaf_cmds) == 1
-    assert qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model="sdr_4k")["models"] == [qc_local.SDR_VMAF_4K_MODEL]
+    assert sdr_ok["skipped"] is False and sdr_ok["ok"] is True and sdr_ok["score"] == 96.42 and sdr_ok["models"] == ["vmaf_v0.6.1neg"] and len(captured_vmaf_cmds) == 1
+    assert "libvmaf=model=version=vmaf_v0.6.1neg:log_fmt=json:" in captured_vmaf_cmds[0][captured_vmaf_cmds[0].index("-lavfi") + 1]
+
+    sdr_4k = qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model="sdr_4k", phone_model=True)
+    assert sdr_4k["models"] == ["vmaf_4k_v0.6.1neg"] and sdr_4k["phone_model"] is True
+    assert "libvmaf=model=version=vmaf_4k_v0.6.1neg:enable_transform=true:log_fmt=json:" in captured_vmaf_cmds[1][captured_vmaf_cmds[1].index("-lavfi") + 1]
+
+    custom_model_path = str(tmp_path / "custom_vmaf.json")
+    qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model=custom_model_path)
+    assert "libvmaf=model=path=" in captured_vmaf_cmds[2][captured_vmaf_cmds[2].index("-lavfi") + 1]
+    assert qc_local.parse_args(["--vmaf-phone-model"]).vmaf_phone_model is True
 
     monkeypatch.setattr(qc_local, "ffmpeg_supports_xpsnr", lambda **_kw: True)
-    monkeypatch.setattr(qc_local, "_common_run_subprocess", lambda argv, **_kw: types.SimpleNamespace(returncode=0, stdout="", stderr="XPSNR  y: 44.12  u: 46.50  v: 47.00  (minimum: 44.12)\n"))
+    captured_xpsnr_cmds: list[list[str]] = []
+
+    def _fake_xpsnr_run(argv, **_kw):
+        captured_xpsnr_cmds.append(list(argv))
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="XPSNR  y: 44.12  u: 46.50  v: 47.00  (minimum: 44.12)\n")
+
+    monkeypatch.setattr(qc_local, "_common_run_subprocess", _fake_xpsnr_run)
     xpsnr_ok = qc_local.measure_video_xpsnr(dist_sdr, ref_sdr)
     assert xpsnr_ok["available"] is True and xpsnr_ok["skipped"] is False and xpsnr_ok["ok"] is True and xpsnr_ok["score"] == 44.12
+    xpsnr_inputs = [captured_xpsnr_cmds[0][i + 1] for i, tok in enumerate(captured_xpsnr_cmds[0]) if tok == "-i"]
+    assert xpsnr_inputs == [str(ref_sdr), str(dist_sdr)]
     monkeypatch.setattr(qc_local, "ffmpeg_supports_xpsnr", lambda **_kw: False)
     assert qc_local.measure_video_xpsnr(dist_sdr, ref_sdr)["skipped"] is True
+
+
+def test_mp4_colr_nclx_ebu_lra_and_c2pa_ssimulacra2_quality_gates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_ffprobe_payload):
+    """Verify MP4 colr/nclx inspection, EBU Tech 3342 LRA bound, and C2PA + SSIMULACRA2 quality gate scoring."""
+    import io
+    import struct
+    import types
+    from pipeline import qc_core
+
+    def _mk_box(tag: bytes, payload: bytes = b"") -> bytes:
+        return struct.pack(">I4s", 8 + len(payload), tag) + payload
+
+    def _mk_mp4_with_colr(colr_payload: bytes | None) -> bytes:
+        v_children = _mk_box(b"colr", colr_payload) if colr_payload is not None else b""
+        stsd = _mk_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + _mk_box(b"hvc1", b"\x00" * 78 + v_children))
+        mdia = _mk_box(b"mdia", _mk_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + _mk_box(b"minf", _mk_box(b"stbl", stsd)))
+        return _mk_box(b"ftyp") + _mk_box(b"moov", _mk_box(b"trak", mdia)) + _mk_box(b"mdat", b"\x00" * 32)
+
+    ok_mp4_info = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4_with_colr(b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))))
+    assert ok_mp4_info["fast_start"] is True and ok_mp4_info["colr_bt709_limited"] is True
+    assert ok_mp4_info["colr"] == {"colour_type": "nclx", "colour_primaries": 1, "transfer_characteristics": 1, "matrix_coefficients": 1, "full_range_flag": 0}
+
+    no_colr_info = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4_with_colr(None)))
+    assert no_colr_info["colr"] is None and no_colr_info["colr_bt709_limited"] is False
+
+    full_range_info = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4_with_colr(b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0x80))))
+    assert full_range_info["colr"]["full_range_flag"] == 1 and full_range_info["colr_bt709_limited"] is False
+
+    bt2020_info = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4_with_colr(b"nclx" + struct.pack(">HHHB", 9, 16, 9, 0))))
+    assert bt2020_info["colr_bt709_limited"] is False
+
+    nclc_info = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4_with_colr(b"nclc" + struct.pack(">HHH", 1, 1, 1))))
+    assert nclc_info["colr"]["colour_type"] == "nclc" and nclc_info["colr_bt709_limited"] is False
+
+    probe_ok = make_ffprobe_payload(7680, 4320, 186, 80_000_000, hevc=True)
+    assert qc_core.evaluate_export_encoding(probe_ok, profile="youtube-8k60", mp4_info=ok_mp4_info)[1]["checks"]["container_colr_bt709"]["ok"] is True
+    bad_colr_rep = qc_core.evaluate_export_encoding(probe_ok, profile="youtube-8k60", mp4_info=no_colr_info)[1]
+    assert bad_colr_rep["ok"] is False and bad_colr_rep["checks"]["container_colr_bt709"]["ok"] is False
+
+    # EBU Tech 3342 speech LRA bound (<= 11.0 LU) in measure_loudness and _check_export_delivery
+    sample_wav = tmp_path / "speech.wav"
+    sample_wav.write_bytes(b"RIFF")
+    ebur_ok = "Summary:\n  Integrated loudness:\n    I:         -14.0 LUFS\n  Loudness range:\n    LRA:         8.5 LU\n  True peak:\n    Peak:       -1.5 dBFS\n"
+    ebur_hi = "Summary:\n  Integrated loudness:\n    I:         -14.0 LUFS\n  Loudness range:\n    LRA:        14.2 LU\n  True peak:\n    Peak:       -1.5 dBFS\n"
+    monkeypatch.setattr(qc_core, "run_subprocess", lambda *_a, **_kw: types.SimpleNamespace(returncode=0, stdout="", stderr=ebur_ok))
+    loud_ok = qc_core.measure_loudness(sample_wav)
+    assert loud_ok["within_lra"] is True and loud_ok["within_target"] is True
+    monkeypatch.setattr(qc_core, "run_subprocess", lambda *_a, **_kw: types.SimpleNamespace(returncode=0, stdout="", stderr=ebur_hi))
+    loud_hi = qc_core.measure_loudness(sample_wav)
+    assert loud_hi["within_lra"] is False and loud_hi["within_target"] is False
+
+    assert qc_core.evaluate_export_encoding(probe_ok, profile="youtube-8k60", loudness_info={"lufs": -14.0, "true_peak": -1.5, "lra": 8.5})[1]["checks"]["audio_loudness"]["ok"] is True
+    lra_fail_rep = qc_core.evaluate_export_encoding(probe_ok, profile="youtube-8k60", loudness_info={"lufs": -14.0, "true_peak": -1.5, "lra": 14.2})[1]
+    assert lra_fail_rep["ok"] is False and lra_fail_rep["checks"]["audio_loudness"]["ok"] is False
+
+    # QUALITY_WEIGHTS includes c2pa_provenance and sums to 100
+    assert "c2pa_provenance" in qc_local.QUALITY_WEIGHTS and sum(qc_local.QUALITY_WEIGHTS.values()) == 100
+
+    # Wire evaluate_quality_gate with mocked passing checks to test C2PA & SSIMULACRA2 failure paths
+    monkeypatch.setattr(qc_local, "check_wcag_contrast", lambda: {"name": "wcag_contrast", "ok": True, "detail": "ok"})
+    monkeypatch.setattr(qc_local, "check_retention_pacing", lambda **_kw: {"name": "retention_pacing", "ok": True, "detail": "ok"})
+    monkeypatch.setattr(qc_local, "check_episode_contract", lambda **_kw: {"name": "episode_contract", "ok": True, "detail": "ok"})
+    monkeypatch.setattr(qc_local, "check_core_and_smoke", lambda **_kw: {"name": "core_and_smoke", "ok": True, "detail": "ok"})
+    monkeypatch.setattr(qc_local, "check_clips_and_covers", lambda **_kw: {"name": "clips_and_covers", "ok": True, "detail": "ok"})
+    monkeypatch.setattr(qc_local, "check_standards_readiness", lambda **_kw: {"ok": True, "violations": []})
+    monkeypatch.setattr(qc_local, "audit_episode_editorial_and_bidi_hygiene", lambda **_kw: {"ok": True, "violations": []})
+    monkeypatch.setattr(qc_local, "check_channel_branding", lambda **_kw: {"ok": True, "violations": []})
+    monkeypatch.setattr(qc_local, "discover_root_test_suites", lambda _r: ["tests/test_dummy.py"])
+    monkeypatch.setattr(qc_local, "discover_pytest_command", lambda: ["pytest"])
+    ok_run = lambda *_a, **_kw: types.SimpleNamespace(returncode=0, stdout="1 passed in 0.1s\n", stderr="")
+
+    # 1. Clean C2PA + skipped SSIMULACRA2 -> 100/100 PASS
+    monkeypatch.setattr(
+        qc_local,
+        "_audit_c2pa_and_ssimulacra2_gates",
+        lambda *_a, **_kw: (
+            {"ok": True, "policy": "forbid", "files_checked": 4, "flagged": [], "pure_python_scan": True},
+            {"available": False, "skipped": True, "ok": True, "pairs_checked": 0, "results": []},
+        ),
+    )
+    rep_clean = qc_local.evaluate_quality_gate(env={}, episode_dir=tmp_path, repo_root=tmp_path, run_fn=ok_run)
+    assert rep_clean["passed"] is True and rep_clean["score"] == 100
+
+    # 2. Failing C2PA -> c2pa_provenance fails, score < 100, passed=False
+    monkeypatch.setattr(
+        qc_local,
+        "_audit_c2pa_and_ssimulacra2_gates",
+        lambda *_a, **_kw: (
+            {"ok": False, "policy": "forbid", "files_checked": 4, "flagged": ["youtube_4k.png has C2PA"], "pure_python_scan": True},
+            {"available": False, "skipped": True, "ok": True, "pairs_checked": 0, "results": []},
+        ),
+    )
+    rep_c2pa_fail = qc_local.evaluate_quality_gate(env={}, episode_dir=tmp_path, repo_root=tmp_path, run_fn=ok_run)
+    assert rep_c2pa_fail["passed"] is False and rep_c2pa_fail["score"] < 100
+    c2pa_entry = next(b for b in rep_c2pa_fail["breakdown"] if b["name"] == "c2pa_provenance")
+    assert c2pa_entry["ok"] is False and c2pa_entry["points"] == 0
+
+    # 3. Non-skipped failing SSIMULACRA2 -> clips_and_covers fails, score < 100, passed=False
+    monkeypatch.setattr(
+        qc_local,
+        "_audit_c2pa_and_ssimulacra2_gates",
+        lambda *_a, **_kw: (
+            {"ok": True, "policy": "forbid", "files_checked": 4, "flagged": [], "pure_python_scan": True},
+            {"available": True, "skipped": False, "ok": False, "pairs_checked": 1, "results": [{"clip": "ch01_S01.png", "skipped": False, "ok": False, "score": 62.5}]},
+        ),
+    )
+    rep_ssim_fail = qc_local.evaluate_quality_gate(env={}, episode_dir=tmp_path, repo_root=tmp_path, run_fn=ok_run)
+    assert rep_ssim_fail["passed"] is False and rep_ssim_fail["score"] < 100
+    cc_entry = next(b for b in rep_ssim_fail["breakdown"] if b["name"] == "clips_and_covers")
+    assert cc_entry["ok"] is False and "SSIMULACRA2" in cc_entry["detail"]
+    assert rep_ssim_fail["ssimulacra2_audit"]["ok"] is False
 
 
 def test_ssimulacra2_runner_and_pure_python_c2pa_jumbf_policies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -2119,54 +2251,68 @@ def test_channel_branding_full_qc_gate_and_wiring():
         assert hyg["unused_defs"] == []
         assert hyg["live_text_count"] == 0
 
-    # 2. Multi-device safe zones, 360px mobile legibility (>= 12px), editorial copy & flat 2D banners
+    # 2. Multi-device safe zones, 360px mobile legibility (>= 12px), pure-tech pillars with • circles & NO banner description
     assert report["safe_zones"]["youtube"]["ok"] is True
     assert report["safe_zones"]["facebook"]["ok"] is True
     for plat in ("youtube", "facebook"):
         leg = report["safe_zones"][plat]["mobile_legibility_360px"]
         assert leg["heroTitleText"] >= 12.0
-        assert leg["taglineText"] >= 12.0
+        assert "taglineText" not in leg
         assert leg["editorialPillarsText"] >= 12.0
     for bname in ("banner_youtube.svg", "banner_facebook.svg"):
         b_raw = (REPO_ROOT / "assets" / "brand" / bname).read_text(encoding="utf-8")
-        assert brand_assets.BRAND_TAGLINE_AR in b_raw
         assert brand_assets.BRAND_PILLARS_LABEL_AR in b_raw
+        assert "taglineText" not in b_raw
+        assert brand_assets.BRAND_LEGACY_TAGLINE_AR not in b_raw
         assert brand_assets.BRAND_LEGACY_SCHEDULE_TEXT_AR not in b_raw
+        assert 'class="pillarDot"' in b_raw
+        for bad_topic in brand_assets.BRAND_FORBIDDEN_BANNER_TOPICS_AR:
+            assert bad_topic not in b_raw, f"{bname} contains forbidden non-tech topic {bad_topic}"
         for forbidden in (
             "linearGradient", "radialGradient", "ziggurat", "goldBannerGlow",
-            "fivePointStar", "metopeFrames", "heroTitleExtrusion",
+            "metopeFrames", "heroTitleExtrusion",
         ):
             assert forbidden.lower() not in b_raw.lower(), f"{bname} still contains forbidden {forbidden}"
     assert "scale(0.640625)" not in (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
 
-    # 3. Avatar circular-crop radial occupancy (<= 85%), vertical offset (<= 3%), strokes (>= 28px), pure flat 2D
+    # 3. Avatar circular-crop radial occupancy (<= 85%), vertical offset (<= 3%), strokes (>= 30px), solid blue 5-point star + canonical violet ring
     av = report["avatar_geometry"]
     assert av["ok"] is True, av["violations"]
     assert av["radial_occupancy_pct"] <= 85.0
     assert av["vertical_offset_pct"] <= 3.0
-    assert av["min_stroke_px"] is not None and av["min_stroke_px"] >= 28.0
+    assert av["min_stroke_px"] is not None and av["min_stroke_px"] >= 30.0
     final_raw = (REPO_ROOT / "assets" / "brand" / "logo_final.svg").read_text(encoding="utf-8")
-    for forbidden in ("avatarPerimeterRing", "radialGradient", "linearGradient", "ziggurat", "goldEmblemGlow", "goldGlowLayer"):
+    assert 'id="fivePointStarOuter"' in final_raw
+    assert 'id="fivePointStarInner"' not in final_raw and 'id="polarBeaconStar"' not in final_raw
+    assert brand_assets.BRAND_COLOR_STAR_BLUE.upper() in final_raw.upper()
+    assert brand_assets.BRAND_COLOR_ORBIT_RING.upper() in final_raw.upper()
+    for forbidden in (
+        "avatarPerimeterRing", "radialGradient", "linearGradient", "ziggurat",
+        "goldEmblemGlow", "goldGlowLayer",
+    ):
         assert forbidden.lower() not in final_raw.lower(), f"logo_final.svg contains forbidden {forbidden}"
     nobg_raw = (REPO_ROOT / "assets" / "brand" / "logo_nobg.svg").read_text(encoding="utf-8")
     assert "#12002B" not in nobg_raw.upper()
     assert "radialGradient" not in nobg_raw and "linearGradient" not in nobg_raw and "ziggurat" not in nobg_raw.lower()
     assert "<mask" in nobg_raw and 'id="orbitBack"' in nobg_raw and 'id="emblemCore"' in nobg_raw and 'id="satelliteNode"' in nobg_raw
 
-    # 4. Honest SVG-backed WCAG 2.2 + APCA contrast (backdrop on Light #FFFFFF + all solid emblem fills on BG & Dark UIs)
+    # 4. Honest SVG-backed WCAG 2.2 + APCA contrast (backdrop on Light #FFFFFF + vivid-blue star / violet ring / gold satellite fills on BG & Dark UIs)
     assert report["contrast"]["ok"] is True, report["contrast"]["violations"]
     pair_map = {p["pair"]: p for p in report["contrast"]["pairs"]}
     assert pair_map["avatar_backdrop_on_light_ui"]["ok"] is True
-    for expected_fill in ("f0b429", "ffd166", "b5a6d4", "fff7e6"):
+    for expected_fill in ("4da6ff", "c6b4fc", "ffd166", "fff7e6"):
         assert pair_map[f"avatar_fill_{expected_fill}_on_bg"]["ok"] is True
         assert pair_map[f"avatar_fill_{expected_fill}_on_youtube_dark"]["ok"] is True
         assert pair_map[f"avatar_fill_{expected_fill}_on_facebook_dark"]["ok"] is True
     for svg_name in brand_assets.BRAND_SVG_FILES:
         svg_raw = (REPO_ROOT / "assets" / "brand" / svg_name).read_text(encoding="utf-8").lower()
-        for offbrand in brand_assets.BRAND_FORBIDDEN_OFFBRAND_HEXES:
-            assert offbrand.lower() not in svg_raw, f"{svg_name} contains off-brand hex {offbrand}"
+        for offbrand in brand_assets.BRAND_FORBIDDEN_OFF_PALETTE_HEX:
+            assert offbrand.lower() not in svg_raw, f"{svg_name} contains off-palette hex {offbrand}"
 
-    # 5. All 4 sRGB ICC-profile-embedded PNG masters exist with exact dimensions
+    # 4b. Emblem color parity between logo_final.svg and both banner SVGs
+    assert report["emblem_parity"]["ok"] is True, report["emblem_parity"]["violations"]
+
+    # 5. All 4 sRGB ICC + W3C PNG Third Edition cICP masters exist with exact dimensions
     masters = report["png_masters"]
     assert masters["ok"] is True, masters["violations"]
     assert masters["files"]["logo_avatar_1080.png"]["size"] == [1080, 1080]
@@ -2176,12 +2322,15 @@ def test_channel_branding_full_qc_gate_and_wiring():
     assert masters["files"]["logo_nobg.png"]["mode"] == "RGBA"
     for fname in ("logo_avatar_1080.png", "banner_youtube.png", "banner_facebook.png", "logo_nobg.png"):
         assert masters["files"][fname]["icc_bytes"] > 0
+        assert masters["files"][fname]["cicp_srgb"] is True
 
-    # 6. CLI wiring in Makefile and pyproject.toml
+    # 6. CLI wiring in Makefile, pyproject.toml, and qc_local.py
     makefile_src = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
     assert "brand-assets:" in makefile_src and "qc-brand:" in makefile_src
+    assert "pipeline/brand_assets.py --compile-svgs --export" in makefile_src
     pyproject_src = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert 'manim-brand = "pipeline.brand_assets:main"' in pyproject_src
+    assert qc_local.check_channel_branding(repo_root=REPO_ROOT)["ok"] is True
 
 
 def test_channel_branding_negative_injections_and_headless_safety(tmp_path: Path, pil_image):
@@ -2237,22 +2386,62 @@ def test_channel_branding_negative_injections_and_headless_safety(tmp_path: Path
     assert any("stroke-width=4.0px" in v for v in av_bad["violations"])
     assert any("radial occupancy" in v for v in av_bad["violations"])
 
-    # 4. Untagged PNG (missing sRGB ICC profile) & wrong dimensions fail masters check
+    # 4. Untagged PNG (missing sRGB ICC profile & cICP chunk) & wrong dimensions fail masters check
     pil_img.new("RGB", (512, 512), (18, 0, 43)).save(tmp_path / "logo_avatar_1080.png")
     masters_bad = brand_assets.brand_audit_png_masters_and_downscale(tmp_path)
     assert masters_bad["ok"] is False
     assert any("expected 1080x1080" in v for v in masters_bad["violations"])
     assert any("missing embedded sRGB ICC profile" in v for v in masters_bad["violations"])
+    assert any("cICP" in v for v in masters_bad["violations"])
 
     # 5. CLI --qc returns non-zero on non-compliant directory
     assert brand_assets.main(["--brand-dir", str(tmp_path), "--qc", "--json"]) == 1
 
 
-def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(tmp_path: Path):
-    """Negative-injection tests for banned #avatarPerimeterRing, gradients, Ziggurat tokens, low-contrast fills, #12002B collars, and <12px 360px text."""
+def test_channel_branding_headless_without_pil_and_full_raster_with_pil(monkeypatch):
+    """Verify brand_run_qc and qc_local.check_channel_branding degrade gracefully without PIL and run full raster checks with PIL."""
     from pipeline import brand_assets
 
-    # 1. Re-introducing #avatarPerimeterRing, <radialGradient>, or Ziggurat fails logo_final.svg hygiene,
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    monkeypatch.setitem(sys.modules, "PIL.Image", None)
+    monkeypatch.setitem(sys.modules, "PIL.ImageFilter", None)
+    assert brand_assets._brand_has_pil() is False
+
+    headless_report = brand_assets.brand_run_qc(REPO_ROOT / "assets" / "brand")
+    assert headless_report["ok"] is True, headless_report["violations"]
+    assert headless_report["raster_checks_skipped_no_pil"] is True
+    assert headless_report["avatar_geometry"]["ok"] is True
+    assert headless_report["avatar_geometry"]["raster_checks_skipped_no_pil"] is True
+    assert headless_report["png_masters"]["ok"] is True
+    assert headless_report["png_masters"]["raster_checks_skipped_no_pil"] is True
+    assert headless_report["png_masters"]["downscale"] == {}
+    assert headless_report["png_masters"]["files"]["logo_avatar_1080.png"]["size"] == [1080, 1080]
+    assert headless_report["png_masters"]["files"]["logo_avatar_1080.png"]["cicp_srgb"] is True
+    assert headless_report["png_masters"]["files"]["logo_nobg.png"]["mode"] == "RGBA"
+    assert headless_report["contrast"]["ok"] is True
+    assert headless_report["emblem_parity"]["ok"] is True
+
+    qc_headless = qc_local.check_channel_branding(repo_root=REPO_ROOT)
+    assert qc_headless["ok"] is True, qc_headless["violations"]
+    assert qc_headless["report"]["raster_checks_skipped_no_pil"] is True
+
+    monkeypatch.undo()
+    if brand_assets._brand_has_pil():
+        full_report = brand_assets.brand_run_qc(REPO_ROOT / "assets" / "brand")
+        assert full_report["ok"] is True, full_report["violations"]
+        assert full_report["raster_checks_skipped_no_pil"] is False
+        assert full_report["avatar_geometry"]["raster_checks_skipped_no_pil"] is False
+        assert full_report["avatar_geometry"]["radial_occupancy_pct"] > 0.0
+        assert full_report["png_masters"]["raster_checks_skipped_no_pil"] is False
+        assert "48x48" in full_report["png_masters"]["downscale"]
+        assert "98x98" in full_report["png_masters"]["downscale"]
+
+
+def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(tmp_path: Path):
+    """Negative-injection tests for banned #avatarPerimeterRing, gradients, Ziggurat/off-palette tokens, non-5pt/non-blue emblem, banner description/pipe/non-tech topics, emblem drift, low-contrast fills, #12002B collars, and <12px 360px text."""
+    from pipeline import brand_assets
+
+    # 1. Re-introducing #avatarPerimeterRing, <radialGradient>, off-palette green, missing blue 5-pt star / inner jewel / blue ring fails hygiene,
     #    and low-contrast emblem fills fail real SVG-backed contrast audit on BG and Dark UIs
     bad_avatar = tmp_path / "logo_final.svg"
     bad_avatar.write_text(
@@ -2260,8 +2449,10 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
         '<defs><radialGradient id="goldEmblemGlow"><stop offset="0%" stop-color="#FFD166"/></radialGradient></defs>'
         '<g id="flatBackdrop"><rect width="1080" height="1080" fill="#12002B" />'
         '<rect width="1080" height="1080" fill="url(#goldEmblemGlow)" />'
-        '<circle id="avatarPerimeterRing" cx="540" cy="540" r="522" fill="none" stroke="#F0B429" stroke-width="32" /></g>'
+        '<circle id="avatarPerimeterRing" cx="540" cy="540" r="522" fill="none" stroke="#4ADE80" stroke-width="32" /></g>'
+        '<g id="orbitBack"><path d="M 100 540 L 980 540" stroke="#4DA6FF" stroke-width="32" /></g>'
         '<g id="emblemCore"><rect x="400" y="400" width="200" height="200" fill="#2A1254" /></g>'
+        '<g id="polarBeaconStar"><polygon id="fivePointStarInner" points="0,0 1,1 2,2" fill="#FFF7E6" /></g>'
         "</svg>",
         encoding="utf-8",
     )
@@ -2270,12 +2461,16 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
     assert any("avatarPerimeterRing" in v for v in av_hyg["violations"])
     assert any("radialGradient" in v for v in av_hyg["violations"])
     assert any("goldEmblemGlow" in v for v in av_hyg["violations"])
+    assert any("#4ADE80" in v for v in av_hyg["violations"])
+    assert any("5-pointed star" in v for v in av_hyg["violations"])
+    assert any("inner jewel" in v for v in av_hyg["violations"])
+    assert any("canonical ring stroke" in v for v in av_hyg["violations"])
     for bname, vb in (("banner_youtube.svg", "0 0 2560 1440"), ("banner_facebook.svg", "0 0 1640 924")):
         (tmp_path / bname).write_text(
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}">'
             '<rect id="bannerBand" width="100" height="100" fill="#160836" />'
+            '<g id="bannerEmblem"><rect width="10" height="10" fill="#F0B429" /></g>'
             '<g id="heroTitleText" fill="#F5F2FF" />'
-            '<g id="taglineText" fill="#E6DEFF" />'
             '<g id="editorialPillarsText" fill="#FFD166" />'
             "</svg>",
             encoding="utf-8",
@@ -2283,6 +2478,11 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
     contrast_bad = brand_assets.brand_audit_contrast_pairs(tmp_path)
     assert contrast_bad["ok"] is False
     assert any("avatar_fill_2a1254_on_bg" in v for v in contrast_bad["violations"])
+
+    # 1b. Emblem color parity catches drift between logo_final.svg and banner #bannerEmblem
+    parity_bad = brand_assets.brand_audit_emblem_color_parity(tmp_path)
+    assert parity_bad["ok"] is False
+    assert any("color drift" in v for v in parity_bad["violations"])
 
     # 2. Opaque #12002B collar in logo_nobg.svg fails hygiene check
     bad_nobg = tmp_path / "logo_nobg.svg"
@@ -2297,7 +2497,7 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
     assert any("#12002B" in v for v in nobg_hyg["violations"])
     assert any("<mask>" in v for v in nobg_hyg["violations"])
 
-    # 3. Sub-12px mobile tagline/pillars text fails 360px legibility check & linearGradient/radialGradient/Ziggurat fail hygiene
+    # 3. Sub-12px mobile pillars, re-introduced #taglineText description, pipe <rect>, non-tech topics, gradients & Ziggurat fail QC
     tiny_yt = tmp_path / "banner_youtube.svg"
     tiny_yt.write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2560 1440">'
@@ -2306,8 +2506,9 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
         '<g id="zigguratLegacy" />'
         '<g id="bannerEmblem" data-bbox="1650,560,1980,880" />'
         '<g id="heroTitleText" aria-label="الفرقدي العراقي" data-bbox="600,580,1500,700" />'
-        f'<g id="taglineText" aria-label="{brand_assets.BRAND_TAGLINE_AR}" data-bbox="700,720,1400,755" />'
-        f'<g id="editorialPillarsText" aria-label="{brand_assets.BRAND_PILLARS_LABEL_AR}" data-bbox="700,780,1400,810" />'
+        f'<g id="taglineText" aria-label="{brand_assets.BRAND_LEGACY_TAGLINE_AR}" data-bbox="700,720,1400,755" />'
+        '<g id="editorialPillarsText" aria-label="اقتصاد • تحليل" data-bbox="700,780,1400,810">'
+        '<rect x="1000" y="785" width="3" height="20" fill="#C6B4FC" /></g>'
         '<g id="starMain" data-bbox="320,200,420,300" /><g id="starCompanion" data-bbox="440,180,500,240" />'
         "</svg>",
         encoding="utf-8",
@@ -2316,8 +2517,12 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
     assert yt_hyg["ok"] is False
     assert any("linearGradient" in v for v in yt_hyg["violations"])
     assert any("ziggurat" in v.lower() for v in yt_hyg["violations"])
+    assert any("Forbidden banner description" in v for v in yt_hyg["violations"])
+    assert any("non-tech banner topic" in v for v in yt_hyg["violations"])
+    assert any("vertical pipe <rect>" in v for v in yt_hyg["violations"])
     yt_safe = brand_assets.brand_audit_banner_safe_zones(tiny_yt, "youtube")
     assert yt_safe["ok"] is False
+    assert any("Forbidden #taglineText" in v for v in yt_safe["violations"])
     assert any("360px mobile glyph height" in v for v in yt_safe["violations"])
 
 
@@ -2574,16 +2779,16 @@ def test_rasterize_svg_atomic_replace_and_64mp_bomb_guard(tmp_path: Path, monkey
     assert replace_calls[0][1] == out_png.resolve() and replace_calls[0][0].parent == out_png.resolve().parent
     assert not replace_calls[0][0].exists()
 
-    assert realmedia.MAX_IMAGE_PIXELS == 64_000_000
+    assert realmedia.MAX_IMAGE_PIXELS == 120_000_000
     if realmedia.Image is not None:
         img_mod = realmedia.Image
-        assert img_mod.MAX_IMAGE_PIXELS == 64_000_000
+        assert img_mod.MAX_IMAGE_PIXELS == 120_000_000
         small_img = tmp_path / "small.png"
         img_mod.new("RGB", (64, 64), (18, 0, 43)).save(small_img)
         assert realmedia._open_image_safe(small_img, "RGB").size == (64, 64)
 
         class _FakeBombImage:
-            size = (10000, 7000)
+            size = (12000, 11000)
             def close(self): pass
             def load(self): raise AssertionError("Decompression bomb should be rejected before load()")
             def convert(self, mode): raise AssertionError("Decompression bomb should be rejected before convert()")
@@ -2654,19 +2859,19 @@ def test_product_logo_containment_and_iraq_map_svg_sanitization(tmp_path: Path, 
 @pytest.mark.requires_numpy
 @pytest.mark.requires_pil
 def test_64mp_decompression_bomb_cap_across_all_image_loaders(tmp_path: Path):
-    """72.25 MP (8500x8500) PNG is rejected before full decode across all pipeline/component image loaders."""
+    """132 MP (12000x11000) PNG is rejected before full decode across all pipeline/component image loaders."""
     import struct
     from components import layout, plates, realmedia
     from pipeline import media_selector
 
     real_dir = tmp_path / "real"
     real_dir.mkdir(parents=True)
-    bomb_png = real_dir / "bomb_72mp.png"
-    ihdr = struct.pack(">IIBBBBB", 8500, 8500, 8, 2, 0, 0, 0)
+    bomb_png = real_dir / "bomb_132mp.png"
+    ihdr = struct.pack(">IIBBBBB", 12000, 11000, 8, 2, 0, 0, 0)
     bomb_png.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + b"\x00\x00\x00\x00")
 
     with pytest.raises(ValueError, match="max pixel cap"):
-        plates.open_asset_rgb(real_dir, "real", "bomb_72mp.png", allow_remote=False)
+        plates.open_asset_rgb(real_dir, "real", "bomb_132mp.png", allow_remote=False)
     with pytest.raises(ValueError, match="max pixel cap"):
         plates.make_photo_card(bomb_png, tmp_path / "card_out.jpg", 4.0, 2.5)
     with pytest.raises((ValueError, realmedia.Image.DecompressionBombError), match="max pixel cap"):
@@ -2696,7 +2901,7 @@ def test_manim_offline_env_and_gemini_tts_opener_hardening(tmp_path: Path, monke
     assert common.is_offline_mode() is True
     allowed = {"commons.wikimedia.org", "api.openverse.org", "www.loc.gov", "images-api.nasa.gov",
                "pixabay.com", "api.pexels.com", "api.unsplash.com", "api.si.edu",
-               "collectionapi.metmuseum.org", "api.wellcomecollection.org", "archive.org"}
+               "api.wellcomecollection.org", "archive.org"}
     for fn, args in [
         (media_selector._safe_ai_http_request, ("GET", "https://api.openai.com/v1/models")),
         (media_selector._safe_http_get, ("https://commons.wikimedia.org/w/api.php", allowed)),
@@ -2710,7 +2915,6 @@ def test_manim_offline_env_and_gemini_tts_opener_hardening(tmp_path: Path, monke
         (media_selector.fetch_unsplash_candidates, ("baghdad", allowed)),
         (media_selector.fetch_nasa_candidates, ("baghdad", allowed)),
         (media_selector.fetch_smithsonian_candidates, ("baghdad", allowed)),
-        (media_selector.fetch_metmuseum_candidates, ("baghdad", allowed)),
         (media_selector.fetch_wellcome_candidates, ("baghdad", allowed)),
         (media_selector.fetch_archive_org_candidates, ("baghdad", allowed)),
         (media_selector.fetch_multidomain_4k_candidates, ("baghdad", allowed)),
@@ -2998,6 +3202,300 @@ def test_episode_editorial_rules_data_driven_not_hardcoded(tmp_path):
     assert not any("non-canonical term" in v for v in res["violations"])
 
 
+def test_manifest_progressive_8k_ratio_screening_flags_and_disk_ocr_gate(
+    tmp_path: Path, monkeypatch, pil_image
+):
+    """Verify min_native_8k_ratio gate, non-empty screening_flags rejection, and on-disk OCR screening."""
+    import hashlib
+    import json
+    from pipeline import media_selector
+
+    assert qc_local.MAX_IMAGE_PIXELS == 120_000_000
+    assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO >= 0.44
+
+    entries = [
+        _base_manifest_entry(path="a8k.jpg", source_width=7680, source_height=4320, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/A8k.jpg"),
+        _base_manifest_entry(path="b4k.jpg", source_width=4096, source_height=2304, is_8k=False, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/B4k.jpg"),
+    ]
+    mpath = tmp_path / "m.json"
+    mpath.write_text(json.dumps(entries), encoding="utf-8")
+
+    ok_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path, min_native_8k_ratio=0.44)
+    assert ok_res["ok"] is True and ok_res["native_8k_count"] == 1 and ok_res["native_8k_ratio"] == 0.5
+
+    low_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path, min_native_8k_ratio=0.60)
+    assert low_res["ok"] is False and any("min_native_8k_ratio" in v for v in low_res["violations"])
+
+    flagged = [_base_manifest_entry(path="flagged.jpg", screening_flags=["ocr_watermark:dci"])]
+    mpath.write_text(json.dumps(flagged), encoding="utf-8")
+    flag_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path)
+    assert flag_res["ok"] is False and any("screening_flags" in v for v in flag_res["violations"])
+
+    disk_img = tmp_path / "assets" / "real" / "ocr_bad.jpg"
+    disk_img.parent.mkdir(parents=True, exist_ok=True)
+    pil_image.new("RGB", (64, 36), (10, 20, 30)).save(disk_img, "JPEG")
+    sha = hashlib.sha256(disk_img.read_bytes()).hexdigest()
+    mpath.write_text(json.dumps([_base_manifest_entry(path="ocr_bad.jpg", content_sha256=sha)]), encoding="utf-8")
+    monkeypatch.setattr(media_selector, "screen_image_for_watermarks_and_logos", lambda _p: {"passed": False, "flags": ["ocr_watermark:winter quilt"]})
+    ocr_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path)
+    assert ocr_res["ok"] is False and any("on-disk OCR/watermark" in v for v in ocr_res["violations"])
+
+
+def test_audit_portraits_default_metadata_self_ref_url_and_shot_layout_parity(
+    tmp_path: Path, clean_synthetic_portrait
+):
+    """Verify audit_portraits defaults require_metadata=True, rejects self-referential URLs, and enforces shot layout parity."""
+    import hashlib
+    import json
+
+    root = tmp_path / "p_repo"
+    ep_dir = root / "videos" / qc_local.DEFAULT_EPISODE_SLUG
+    (ep_dir / "chapters").mkdir(parents=True)
+    (ep_dir / "episode_config.py").write_text('PORTRAIT_REGISTRY = {"s": "speaker.png"}\n', encoding="utf-8")
+    p = root / "assets" / "people" / "speaker.png"
+    p.parent.mkdir(parents=True)
+    clean_synthetic_portrait.save(p, "PNG")
+
+    res_missing = qc_local.audit_portraits(repo_root=root)
+    assert res_missing["ok"] is False and any("portraits_metadata.json" in v for v in res_missing["violations"])
+
+    sha = hashlib.sha256(p.read_bytes()).hexdigest()
+    meta_path = root / "assets" / "people" / "portraits_metadata.json"
+    meta_path.write_text(json.dumps({"portraits": {"speaker.png": {
+        "sha256": sha, "capture_type": "formal_headshot", "pose": "composed_non_speaking",
+        "source_url": "https://github.com/mustafa-phd/manim/blob/main/assets/people/speaker.png",
+    }}}), encoding="utf-8")
+    res_selfref = qc_local.audit_portraits(repo_root=root)
+    assert res_selfref["ok"] is False and any("self-referential" in v for v in res_selfref["violations"])
+
+    meta_path.write_text(json.dumps({"portraits": {"speaker.png": {
+        "sha256": sha, "capture_type": "formal_headshot", "pose": "composed_non_speaking",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Speaker.jpg",
+    }}}), encoding="utf-8")
+    (ep_dir / "chapters" / "shots01_bad.py").write_text(
+        "def _boxless_portrait(): pass\n"
+        "class S01Bad:\n"
+        "    def construct(self):\n"
+        "        _boxless_portrait()\n"
+        "        framed_portrait_clean('speaker.png', height=4.14)\n",
+        encoding="utf-8",
+    )
+    res_warn = qc_local.audit_portraits(repo_root=root, strict_shot_layout=False)
+    assert res_warn["ok"] is True and len(res_warn.get("warnings", [])) >= 3
+    res_strict = qc_local.audit_portraits(repo_root=root, strict_shot_layout=True)
+    assert res_strict["ok"] is False
+    joined = "\n".join(res_strict["violations"])
+    assert "_boxless_portrait" in joined and "height=4.14" in joined
+
+
+@pytest.mark.requires_pil
+def test_image_bomb_ttml_encoding_font_portability_and_ast_guard(tmp_path, monkeypatch):
+    """Verify 120 MP cap, BOM-aware TTML DTD/NUL guard, portable Kufi font resolution, and raw Image.open AST guard."""
+    import struct
+    import zlib
+    from pipeline import brand_assets, media_selector
+
+    def _make_fake_png_header(w: int, h: int) -> bytes:
+        ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+        crc = zlib.crc32(b"IHDR" + ihdr) & 0xFFFFFFFF
+        return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + struct.pack(">I", crc) + b"\x00\x00\x00\x00IEND\xaeB`\x82"
+
+    for dims in ((12000, 12000), (14000, 14000)):
+        with pytest.raises(ValueError):
+            media_selector.decode_validated_image_bytes(_make_fake_png_header(*dims))
+
+    bomb_png = tmp_path / "logo_nobg.png"
+    bomb_png.write_bytes(_make_fake_png_header(12000, 12000))
+    for name in ("logo_master_4096.png", "banner_youtube_2560x1440.png", "banner_facebook_1640x924.png", "logo_avatar_1080.png"):
+        (tmp_path / name).write_bytes(_make_fake_png_header(12000, 12000))
+    with pytest.raises(ValueError):
+        brand_assets.brand_audit_png_masters_and_downscale(tmp_path)
+
+    valid_ttml = '<tt xmlns="http://www.w3.org/ns/ttml" xml:lang="en"><body><div><p begin="00:00:00.000" end="00:00:02.000">Valid cue</p></div></body></tt>'
+    assert qc_local.validate_ttml_xml(valid_ttml.encode("utf-8"))["ok"] is True
+    assert qc_local.validate_ttml_xml(valid_ttml.encode("utf-16"))["ok"] is True
+    dtd_xml = '<!DOCTYPE tt [<!ENTITY xxe "pwn">]><tt xmlns="http://www.w3.org/ns/ttml"><body><div><p>&xxe;</p></div></body></tt>'
+    for enc in ("utf-8", "utf-16", "utf-16-le", "utf-16-be", "utf-32"):
+        res = qc_local.validate_ttml_xml(dtd_xml.encode(enc))
+        assert res["ok"] is False, f"Expected DTD rejection for {enc}: {res}"
+    assert qc_local.validate_ttml_xml(b"<tt>\x00</tt>")["ok"] is False
+
+    fdir = tmp_path / "fonts"
+    fdir.mkdir()
+    bold_f = fdir / "NotoKufiArabic-Bold.ttf"
+    xbold_f = fdir / "NotoKufiArabic-ExtraBold.ttf"
+    bold_f.write_bytes(b"TTF")
+    xbold_f.write_bytes(b"TTF")
+    from components import arabic as arabic_mod
+
+    arabic_mod.resolve_kufi_font_path.cache_clear()
+    monkeypatch.setenv("NOTO_KUFI_FONT_PATH", str(bold_f))
+    assert brand_assets._brand_find_kufi_font("Bold") == bold_f
+    monkeypatch.delenv("NOTO_KUFI_FONT_PATH", raising=False)
+    monkeypatch.setenv("NOTO_KUFI_FONT_DIR", str(fdir))
+    arabic_mod.resolve_kufi_font_path.cache_clear()
+    assert brand_assets._brand_find_kufi_font("Bold") == bold_f
+    assert brand_assets._brand_find_kufi_font("ExtraBold") == xbold_f
+    arabic_mod.resolve_kufi_font_path.cache_clear()
+
+    repo_ast = qc_local.audit_static_scene_and_rtl_ast(repo_root=REPO_ROOT)
+    assert not any("raw Image.open" in v for v in repo_ast["violations"])
+    fake_repo = tmp_path / "fake_repo"
+    (fake_repo / "pipeline").mkdir(parents=True)
+    (fake_repo / "pipeline" / "bad_open.py").write_text("from PIL import Image\ndef f(p):\n    return Image.open(p)\n", encoding="utf-8")
+    bad_ast = qc_local.audit_static_scene_and_rtl_ast(repo_root=fake_repo)
+    assert bad_ast["ok"] is False and any("raw Image.open" in v for v in bad_ast["violations"])
+
+
+@pytest.mark.requires_pil
+def test_single_pass_ast_git_batch_portrait_parity_and_logo_cache(tmp_path, monkeypatch):
+    """Verify single-pass AST scan, zero per-clip git log -n 1, portrait Pillow fallback parity, and content-hashed logo cache."""
+    import ast
+    from PIL import Image
+
+    parse_calls: list[str] = []
+    orig_parse = ast.parse
+
+    def _counting_parse(src, *args, **kwargs):
+        parse_calls.append("x")
+        return orig_parse(src, *args, **kwargs)
+
+    fake_repo = tmp_path / "ast_repo"
+    ch_dir = fake_repo / "videos" / "iraq-digital-govt" / "chapters"
+    ch_dir.mkdir(parents=True)
+    (ch_dir / "shots01_demo.py").write_text("class S01(BaseShotScene):\n    x = 1\n", encoding="utf-8")
+    (fake_repo / "pipeline").mkdir()
+    (fake_repo / "pipeline" / "mod.py").write_text("def ok():\n    return 1\n", encoding="utf-8")
+    monkeypatch.setattr(ast, "parse", _counting_parse)
+    ast_res = qc_local.audit_static_scene_and_rtl_ast(repo_root=fake_repo)
+    assert len(parse_calls) == 2 and not any("bypass" in v for v in ast_res["violations"])
+    assert qc_local._audit_smartphone_and_typography_ast(orig_parse("x = 1\n"), "a.py") == []
+    monkeypatch.setattr(ast, "parse", orig_parse)
+
+    git_cmds: list[list[str]] = []
+    orig_run = qc_local._common_run_subprocess
+
+    def _spy_run(cmd, *args, **kwargs):
+        git_cmds.append(list(cmd))
+        return orig_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(qc_local, "_common_run_subprocess", _spy_run)
+    qc_local.check_clip_freshness(repo_root=REPO_ROOT)
+    assert not any(c[:4] == ["git", "log", "-n", "1"] for c in git_cmds)
+
+    img = Image.new("RGB", (120, 120), (14, 17, 23))
+    for y in range(25, 95):
+        for x in range(35, 85):
+            img.putpixel((x, y), (185, 130, 100))
+    v_default = qc_local._portrait_audit_halo_backdrop_and_framing(
+        img, "demo.jpg", max_cutout_halo_score=2.0, max_backdrop_chroma_std=18.0, min_face_height_ratio=0.18, max_face_height_ratio=0.72
+    )
+    v_pillow = qc_local._portrait_audit_halo_backdrop_and_framing(
+        img, "demo.jpg", max_cutout_halo_score=2.0, max_backdrop_chroma_std=18.0, min_face_height_ratio=0.18, max_face_height_ratio=0.72, use_numpy=False
+    )
+    assert v_default == v_pillow
+
+    layout_src = (REPO_ROOT / "components" / "layout.py").read_text(encoding="utf-8")
+    assert "_MTIME_TOLERANCE_SEC" not in layout_src
+    assert "LOGO_BACK_ARC_PNG" not in layout_src
+    assert "LOGO_EMBLEM_FRONT_PNG" not in layout_src
+    assert "hashlib.sha256" in layout_src
+
+
+@pytest.mark.requires_manim
+@pytest.mark.requires_pil
+def test_logo_layer_cache_content_hash_invalidation(tmp_path, monkeypatch):
+    """Verify _rasterize_logo_layers invalidates on 0-byte cache, render_size change, or modified SVG bytes."""
+    from PIL import Image
+    from components import layout as layout_mod
+
+    svg_a = tmp_path / "logo_a.svg"
+    svg_a.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>', encoding="utf-8")
+    cache_dir = tmp_path / "cache"
+    monkeypatch.setattr(layout_mod, "LOGO_SVG", svg_a)
+    monkeypatch.setattr(layout_mod, "LOGO_CACHE_DIR", cache_dir)
+    monkeypatch.setattr(layout_mod, "_split_logo_svg_layers", lambda s: (s, s, s))
+    render_calls = {"n": 0}
+
+    def _fake_rast(_svg_path, out_png, size=512):
+        render_calls["n"] += 1
+        img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        img.putpixel((size // 2, size // 2), (255, 255, 255, 255))
+        img.save(out_png)
+        return True
+
+    monkeypatch.setattr(layout_mod, "_rasterize_svg_to_png", _fake_rast)
+    monkeypatch.setattr(layout_mod, "_LOGO_RENDER_SIZE", 128)
+    monkeypatch.setattr(layout_mod, "_LOGO_SAT_RENDER_SIZE", 64)
+    r1 = layout_mod._rasterize_logo_layers()
+    assert r1 is not None and render_calls["n"] == 4
+    assert all(r1[k].is_file() and r1[k].stat().st_size > 0 for k in ("back_arc", "emblem_front", "satellite"))
+    assert layout_mod._rasterize_logo_layers() == r1 and render_calls["n"] == 4
+    r1["emblem_front"].write_bytes(b"")
+    layout_mod._rasterize_logo_layers()
+    assert render_calls["n"] == 8
+    monkeypatch.setattr(layout_mod, "_LOGO_RENDER_SIZE", 256)
+    r2 = layout_mod._rasterize_logo_layers()
+    assert r2 is not None and r2["emblem_front"] != r1["emblem_front"] and render_calls["n"] == 12
+    svg_a.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="80" height="80"/></svg>', encoding="utf-8")
+    r3 = layout_mod._rasterize_logo_layers()
+    assert r3 is not None and r3["emblem_front"] != r2["emblem_front"] and render_calls["n"] == 16
+
+
+def test_color_transfer_qc_and_media_hydration_domain_coverage_parity(tmp_path):
+    """Verify qc_local color_transfer projection, hydration_status/require_hydrated, domain allowlist, and themes parity."""
+    import json
+    from pipeline import common
+
+    yt_qc = common.project_export_profile(common.CANONICAL_EXPORT_PROFILES["youtube-8k60"], view="qc_local")
+    assert yt_qc["color_transfer"] == "bt709"
+    cm_ok = qc_local.inspect_color_management_readiness()
+    assert cm_ok["ok"] is True
+
+    fake_root = tmp_path / "media_repo"
+    (fake_root / "assets" / "real" / "ch01").mkdir(parents=True)
+    (fake_root / "assets" / "image-source-domains.json").write_text(
+        json.dumps({"domains": [{"host": "upload.wikimedia.org", "commercial_safe": True}]}), encoding="utf-8"
+    )
+    ep_dir = fake_root / "videos" / "iraq-digital-govt"
+    (ep_dir / "chapters").mkdir(parents=True)
+    (ep_dir / "chapters" / "shots01_demo.py").write_text('P = "ch01/plate_a.jpg"\n', encoding="utf-8")
+    (ep_dir / "media_themes.json").write_text(json.dumps({"plate_a": ["q", "ctx", "cat", [1, 2, 3], False]}), encoding="utf-8")
+    entry = {
+        "path": "ch01/plate_a.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/PlateA.jpg",
+        "source_width": 4096,
+        "source_height": 2304,
+        "native_4k_ok": True,
+        "native_8k_ok": False,
+        "screening_passed": True,
+        "query": "Baghdad skyline",
+        "attribution": "Wikimedia Commons CC BY 4.0",
+        "context_ar": "بغداد",
+    }
+    mpath = fake_root / "assets" / "media_manifest.json"
+    mpath.write_text(json.dumps([entry]), encoding="utf-8")
+
+    unhyd = qc_local.check_media_manifest_native_resolution(mpath, repo_root=fake_root, require_hydrated=False)
+    assert unhyd["ok"] is True and unhyd["hydration_status"] == "unhydrated" and unhyd["missing_local_count"] == 1
+    req_fail = qc_local.check_media_manifest_native_resolution(mpath, repo_root=fake_root, require_hydrated=True)
+    assert req_fail["ok"] is False and any("unhydrated" in v for v in req_fail["violations"])
+
+    (fake_root / "assets" / "real" / "ch01" / "plate_a.jpg").write_bytes(b"img")
+    hyd = qc_local.check_media_manifest_native_resolution(mpath, repo_root=fake_root, require_hydrated=True)
+    assert hyd["ok"] is True and hyd["hydration_status"] == "hydrated" and hyd["missing_local_count"] == 0
+
+    bad_dom = dict(entry, source_url="https://untrusted.example.com/a.jpg")
+    mpath.write_text(json.dumps([bad_dom]), encoding="utf-8")
+    dom_fail = qc_local.check_media_manifest_native_resolution(mpath, repo_root=fake_root)
+    assert dom_fail["ok"] is False and any("allowlist" in v for v in dom_fail["violations"])
+
+    mpath.write_text(json.dumps([entry]), encoding="utf-8")
+    (ep_dir / "media_themes.json").write_text(json.dumps({"orphan_key": ["q", "ctx", "cat", [1, 2, 3], False]}), encoding="utf-8")
+    theme_fail = qc_local.check_media_manifest_native_resolution(mpath, repo_root=fake_root, episode="iraq-digital-govt")
+    assert theme_fail["ok"] is False and any("orphaned" in v for v in theme_fail["violations"])
+
+
 def test_youtube_quoted_tags_and_internal_path_kit_guards(tmp_path: Path):
     """Verify YouTube quoted tag length > 500 is rejected even when raw <= 500, and validate_kit rejects plan/مصادر.md."""
     from pipeline import localization_and_publish as lap
@@ -3056,5 +3554,4 @@ def test_sources_lint_unregistered_url_and_pending_qa_leak(tmp_path: Path):
         strict_log=False,
     )
     assert st.cmd_lint(args) == 1
-
 

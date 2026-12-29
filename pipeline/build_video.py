@@ -904,6 +904,18 @@ def build_chapter_alignment_manifest(
         chapter_spans=seg_spans,
     )
     match_summary = summarize_alignment_matches(chapters_payload)
+    # Normalize global word list once for deterministic per-chapter slicing
+    normalized_words = [
+        {
+            "word": str(w.get("word") or w.get("text") or ""),
+            "start": round(float(w["start"]), 4),
+            "end": round(max(float(w["start"]), float(w.get("end", float(w["start"]) + 0.25))), 4),
+        }
+        for w in (words or ())
+        if isinstance(w, dict) and "start" in w
+    ]
+
+    chapters_manifest: dict[str, dict[str, Any]] = {}
     chapter_durations: dict[str, float] = {}
     ordered_ids = list(chapters_payload.keys())
     total_audio_dur = float(ledger.get("audio_duration") or 0.0)
@@ -913,10 +925,6 @@ def build_chapter_alignment_manifest(
     cursor_t = 0.0
     for idx, ch_id in enumerate(ordered_ids):
         aligned = chapters_payload[ch_id]
-        _atomic_write_text(
-            eff_out_dir / f"cues-{ch_id}-asr.json",
-            json.dumps(aligned, ensure_ascii=False, indent=2),
-        )
         ends = [float(v.get("end", v["start"])) for v in aligned.values() if isinstance(v, dict) and "start" in v]
         ch_start = 0.0 if idx == 0 else cursor_t
         if idx + 1 < len(ordered_ids):
@@ -935,6 +943,20 @@ def build_chapter_alignment_manifest(
         chapter_durations[ch_id] = max(0.0, ch_end - ch_start)
         cursor_t = ch_end
 
+        is_last_ch = idx == (len(ordered_ids) - 1)
+        ch_words = [
+            w
+            for w in normalized_words
+            if w["start"] >= (ch_start - 1e-6)
+            and (w["start"] <= ch_end + 1e-6 if is_last_ch else w["start"] < ch_end - 1e-6)
+        ]
+        ch_entry = {**aligned, "words": ch_words}
+        chapters_manifest[ch_id] = ch_entry
+        _atomic_write_text(
+            eff_out_dir / f"cues-{ch_id}-asr.json",
+            json.dumps(ch_entry, ensure_ascii=False, indent=2),
+        )
+
     chapter_timings = compute_chapter_crossfade_schedule(chapter_durations)
     manifest = {
         "episode": ep_slug,
@@ -942,7 +964,7 @@ def build_chapter_alignment_manifest(
         "audio_duration": ledger["audio_duration"],
         "monotonic_cross_chapter": True,
         "match_summary": match_summary,
-        "chapters": chapters_payload,
+        "chapters": chapters_manifest,
         "chapter_timings": chapter_timings,
     }
     manifest_path = _atomic_write_text(
@@ -987,11 +1009,11 @@ def _plate_resolution_for_mode(mode: str, *, profile: str | None = None) -> str:
     """
     m = str(mode or "preview").strip().lower()
     p = str(profile or "").strip().lower()
-    if m in ("8k", "8k60", "youtube-8k60", "youtube-8k60-vvc", "youtube-8k", "youtube", "master-8k"):
+    if m in ("8k", "8k60", "youtube-8k60", "youtube-8k", "youtube", "master-8k"):
         return "8k"
     if p in ("facebook-1080p60", "facebook-1080p", "facebook", "fb"):
         return "1080p"
-    if p in ("youtube-8k60", "youtube-8k60-vvc", "youtube-8k", "youtube-8k-vvc", "youtube", "youtube-hevc", "youtube-h265", "youtube-vvc", "8k", "8k-vvc", "h266"):
+    if p in ("youtube-8k60", "youtube-8k", "youtube", "youtube-hevc", "youtube-h265", "8k"):
         return "8k"
     if m in ("master", "4k", "4k60", "2160p", "master-4k"):
         return "4k"
@@ -3113,14 +3135,14 @@ def _build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--finalize", action="store_true", help="Loudness-normalize & mux voiceover + SFX onto rendered video.")
     parser.add_argument("--dubbing-stems", "--export-stems", dest="export_stems", action="store_true", help="Export 48 kHz 24-bit stereo WAV dubbing stems (dialogue, SFX, M&E).")
     parser.add_argument("--stems-dir", help="Output directory for --dubbing-stems/--export-stems (defaults to --out or videos/<episode>/dubbing_stems).")
-    parser.add_argument("--video", help="Input video for --finalize, --dubbing-stems reference, --localize/--package VP9 check, or --frame.")
+    parser.add_argument("--video", help="Input video for --finalize, --dubbing-stems reference, --localize/--package master verification, or --frame.")
     parser.add_argument("--voice", help="Input Iraqi voiceover WAV/M4A/PCM for --finalize or --dubbing-stems/--export-stems.")
     parser.add_argument("--voice-pcm", action="store_true", help="Treat --voice input as raw Gemini 3.8 Flash TTS 24 kHz 16-bit mono PCM (.pcm/.raw).")
     parser.add_argument("--tts-mastering", action="store_true", help="Apply Gemini 3.8 Flash TTS broadcast voice mastering chain (48 kHz soxr, EQ, deesser, dynamics, 2-pass -14 LUFS).")
     parser.add_argument("--music", help="Optional music bed for --finalize or --dubbing-stems/--export-stems (auto-ducked under voice).")
     parser.add_argument("--timeline", help="Optional SFX timeline JSON for --finalize or --dubbing-stems/--export-stems.")
     parser.add_argument("--standard", choices=["youtube", "ebu", "atsc"], default="youtube", help="Loudness target.")
-    parser.add_argument("--codec", choices=["h264", "hevc", "prores"], default="h264", help="Master codec (h264 BT.709 SDR, hevc H.265 Main BT.709 SDR, or prores 422 HQ mezzanine).")
+    parser.add_argument("--codec", choices=["h264", "hevc", "prores"], default="hevc", help="Master codec (hevc H.265 Main BT.709 SDR, h264 BT.709 SDR, or prores 422 HQ mezzanine).")
     parser.add_argument(
         "--profile",
         choices=(*audio_master.EXPORT_PROFILES.keys(), *audio_master.EXPORT_PROFILE_ALIASES.keys()),

@@ -798,12 +798,12 @@ def _boxes_overlap(a, b, pad: float = 0.0) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Canonical security, offline-mode, Pillow 64 MP cap, and atomic I/O helpers
+# Canonical security, offline-mode, Pillow 120 MP cap, and atomic I/O helpers
 # (Pure-stdlib / lazy PIL so both `components/` and `pipeline/` share one
 # canonical implementation with zero upward imports and zero eager Manim load.)
 # ---------------------------------------------------------------------------
 
-MAX_IMAGE_PIXELS = 64_000_000  # 64 MP decompression-bomb cap (8000x8000)
+MAX_IMAGE_PIXELS = 120_000_000  # 120 MP decompression-bomb cap (supports native 8K 3:2 DSLR photos)
 
 # Strict headless Chromium flags blocking ALL network including localhost/loopback
 CHROMIUM_SVG_ISOLATION_ARGS: tuple[str, ...] = (
