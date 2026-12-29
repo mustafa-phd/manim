@@ -1242,7 +1242,7 @@ class S29bImpossible840(ShotScene):
             IMPOSSIBLE_TAX_CEILING_MILLIONS / 1000.0,
             value_text=f"{IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون",
             color=GOLD,
-            width=6.05,
+            width=6.55,
             height=0.32,
             label_size=38,
         )
@@ -1252,12 +1252,12 @@ class S29bImpossible840(ShotScene):
             f"نقص {shortfall} مليون دولار",
             icon_name=None,
             accent=CORAL,
-            max_width=6.05,
+            max_width=6.55,
             height=0.84,
         )
         sub_lbl = _ch04_lbl(
             f"بفرض {ar_numeric_expr('100%')} ربحاً صافياً",
-            max_width=6.05,
+            max_width=6.55,
             color=C.CREAM,
             size=38,
         )

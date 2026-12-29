@@ -225,15 +225,15 @@ class S102bCore60(ShotScene):
                 ("متوسط العراق", GTMI_IRAQ_SCORE, GTMI_1DP, C.GOLD_LIGHT),
             ],
             max_value=100.0,
-            width=5.40,
+            width=6.15,
             bar_height=0.24,
             row_buff=0.24,
             label_size=38,
         )
-        pt1 = _editorial_line("البنية تعمل فعلاً", SKY, max_width=5.60, size=38)
-        pt2 = _editorial_line("أعلى من المتوسط", GOLD, max_width=5.60, size=38)
+        pt1 = _editorial_line("البنية تعمل فعلاً", SKY, max_width=6.15, size=38)
+        pt2 = _editorial_line("أعلى من المتوسط", GOLD, max_width=6.15, size=38)
         left_col = rtl_stack(comp_bars, pt1, pt2, buff=0.28, aligned_edge=RIGHT)
-        body = rtl_row(right_col, divider, left_col, buff=0.60)
+        body = rtl_row(right_col, divider, left_col, buff=0.48)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,

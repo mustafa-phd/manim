@@ -77,102 +77,32 @@ def test_ar_paragraph_full_width_and_no_stranded_percent_token():
 
 
 @_requires_manim
-def test_glass_card_and_info_card_full_width_dividers():
-    """Card dividers in glass_card and info_card span full inner width (not half-width stubs)."""
-    from components.cards import glass_card, info_card
-    gc = glass_card(
-        "الخدمات",
-        body="تحول إلكتروني شامل للمؤسسات الحكومية وتقليل المعاملات الورقية",
-        width=5.6,
-        icon_name="shield-fill",
-    )
-    gc_div = gc.divider_mob
-    assert gc_div is not None
-    gc_max_inner = 5.6 - 0.72  # 2 * pad_x (0.36)
-    assert gc_div.width >= gc_max_inner * 0.90, (
-        f"glass_card divider is a stub: {gc_div.width:.2f} vs inner {gc_max_inner:.2f}"
-    )
-
-    ic = info_card(
-        "البنية",
-        "تطوير مراكز البيانات الوطنية وربط الوزارات بشبكة آمنة",
-        width=5.2,
-    )
-    ic_div = ic.divider_mob
-    assert ic_div is not None
-    ic_max_inner = 5.2 - 0.64
-    assert ic_div.width >= ic_max_inner * 0.90, (
-        f"info_card divider is a stub: {ic_div.width:.2f} vs inner {ic_max_inner:.2f}"
-    )
-
-
-@_requires_manim
 def test_card_row_and_grid_2x2_sibling_parity():
-    """card_row and RTLGrid.grid_2x2 enforce uniform heights, icon sizing, and divider baselines."""
-    from components.cards import card_row, glass_card
+    """card_row and RTLGrid.grid_2x2 enforce uniform heights across opt-in panel() containers."""
+    from components.arabic import ar_paragraph, ar_title
+    from components.cards import card_row, panel
     from components.layout import RTLGrid
-    c1 = glass_card("الشفافية", body="نص قصير", width=5.2, icon_name="shield-fill")
-    c2 = glass_card(
-        "الكفاءة",
-        body="نص أطول بكثير يشرح كيف يتم اختصار الإجراءات الإدارية والورقية في المؤسسات الحكومية",
+
+    c1 = panel(ar_title("الشفافية", size=40, max_width=4.4), width=5.2)
+    c2 = panel(
+        ar_paragraph("نص أطول بكثير يشرح كيف يتم اختصار الإجراءات الإدارية والورقية في المؤسسات الحكومية", max_width=4.4, size=38),
         width=5.2,
-        icon_name="check-circle-fill",
     )
     row = card_row([c1, c2], buff=0.35)
     assert abs(c1.height - c2.height) < 0.05, f"Row heights mismatch: {c1.height:.2f} vs {c2.height:.2f}"
-    d1 = c1.divider_mob
-    d2 = c2.divider_mob
-    assert d1 is not None and d2 is not None
-    assert abs(d1.get_center()[1] - d2.get_center()[1]) < 0.08, (
-        f"Divider baselines misaligned: {d1.get_center()[1]:.2f} vs {d2.get_center()[1]:.2f}"
-    )
-    i1 = c1.icon_mob
-    i2 = c2.icon_mob
-    assert i1 is not None and i2 is not None
-    assert abs(i1.height - i2.height) < 0.08
     assert row.width > 0
 
     grid = RTLGrid()
     cards_4 = [
-        glass_card("الأمن", body="حماية البيانات", width=5.2, min_height=1.9, height_budget=2.65, icon_name="shield-fill"),
-        glass_card("الربط", body="تكامل البيانات", width=5.2, min_height=1.9, height_budget=2.65, icon_name="globe"),
-        glass_card("السرعة", body="إنجاز فوري", width=5.2, min_height=1.9, height_budget=2.65, icon_name="lightning-fill"),
-        glass_card("الدقة", body="تقليل الأخطاء", width=5.2, min_height=1.9, height_budget=2.65, icon_name="check-circle-fill"),
+        panel(ar_title("حماية البيانات", size=40, max_width=4.4), width=5.2, min_height=1.9),
+        panel(ar_title("تكامل البيانات", size=40, max_width=4.4), width=5.2, min_height=1.9),
+        panel(ar_title("إنجاز فوري", size=40, max_width=4.4), width=5.2, min_height=1.9),
+        panel(ar_title("تقليل الأخطاء", size=40, max_width=4.4), width=5.2, min_height=1.9),
     ]
     g2x2 = grid.grid_2x2(cards_4)
     heights = [c.height for c in cards_4]
     assert max(heights) - min(heights) < 0.06, f"grid_2x2 heights not uniform: {heights}"
     assert g2x2.height <= 5.85
-
-
-@_requires_manim
-def test_framed_labeled_photo_bounded_scrim_and_sibling_parity(tmp_path: Path):
-    """framed_labeled_photo bounds caption/scrim inside photo frame and unifies sibling scrim heights."""
-    from PIL import Image
-    from components.cards import card_row, framed_labeled_photo
-    img_path = tmp_path / "sample_photo.png"
-    Image.new("RGB", (640, 400), (40, 70, 120)).save(img_path)
-
-    p1 = framed_labeled_photo(img_path, "بغداد", width=4.2, height=2.6)
-    p2 = framed_labeled_photo(
-        img_path,
-        "مركز البيانات الوطني في العاصمة بغداد",
-        width=4.2,
-        height=2.6,
-    )
-    for p in (p1, p2):
-        photo = p._framed_photo_spec["photo_ref"]
-        scrim = p.strip
-        assert scrim.width <= photo.width + 0.05
-        assert scrim.height <= photo.height + 0.05
-        assert scrim.get_bottom()[1] >= photo.get_bottom()[1] - 0.06
-
-    card_row([p1, p2], buff=0.4)
-    s1 = p1.strip
-    s2 = p2.strip
-    assert abs(s1.height - s2.height) < 0.05, (
-        f"Sibling photo scrim heights not unified: {s1.height:.2f} vs {s2.height:.2f}"
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -424,14 +354,11 @@ def test_dead_exports_pruned_and_active_exports_intact():
 
     required = {
         "ShotScene",
-        "FrameLinter",
-        "WordCuedScene",
-        "glass_card",
-        "info_card",
+        "panel",
+        "smartphone_mockup",
         "kpi_badge",
         "radial_gauge_3d",
         "progress_bar_rtl",
-        "RTLGrid",
         "ar_paragraph",
         "ar",
         "speedometer_gauge",
@@ -476,28 +403,19 @@ def test_dual_color_single_line_kpi_badge_and_overrides():
 @_requires_manim
 def test_atomic_same_line_icon_and_text_alignment():
     """Directive 2: paired icons stay atomically on the exact same horizontal row as their text."""
-    from manim import ORIGIN
-    from components.badges import kpi_badge, status_chip
-    from components.cards import glass_card, info_card
-    gc = glass_card("التحول الرقمي", body="نص موجز", icon_name="shield-fill", width=5.6)
-    assert gc.icon_mob.get_center()[0] > gc.title_mob.get_center()[0]
-    assert abs(gc.icon_mob.get_center()[1] - gc.title_mob.get_center()[1]) < 0.08
-
-    ic_centered = info_card("الحوكمة", subtitle="خدمة إلكترونية", icon_name="globe", aligned_edge=ORIGIN, width=5.4)
-    assert ic_centered.icon_mob.get_center()[0] > ic_centered.title_mob.get_center()[0]
-    assert abs(ic_centered.icon_mob.get_center()[1] - ic_centered.title_mob.get_center()[1]) < 0.08
+    from components.badges import big, icon_text_row, kpi_badge
 
     kb = kpi_badge("590", "القرارات", unit="قرار", icon_name="check-circle-fill", width=5.6)
     assert kb.icon_mob.get_center()[0] > kb.metric_line.get_center()[0]
     assert abs(kb.icon_mob.get_center()[1] - kb.metric_line.get_center()[1]) < 0.08
 
-    chip = status_chip("نظام فعال", icon_name="check-circle-fill")
-    assert chip.icon_mob.get_center()[0] > chip.text_mob.get_center()[0]
-    assert abs(chip.icon_mob.get_center()[1] - chip.text_mob.get_center()[1]) < 0.08
+    row = icon_text_row("shield-fill", big("التحول الرقمي", size=44), C.GOLD)
+    assert row.icon_mob.get_center()[0] > row.text_mob.get_center()[0]
+    assert abs(row.icon_mob.get_center()[1] - row.text_mob.get_center()[1]) < 0.08
 
 
 def test_card_and_badge_opacity_bump_clamped():
-    """Directive 3: card/badge/pill opacities are gently increased (+0.08..+0.10) and clamped <= 0.94."""
+    """Directive 3: panel/badge/pill opacities are gently increased (+0.08..+0.10) and clamped <= 0.94."""
     assert resolve_card_opacity(0.78) == 0.88
     assert resolve_card_opacity(0.82) == 0.90
     assert resolve_card_opacity(0.95) == 0.94
@@ -506,19 +424,16 @@ def test_card_and_badge_opacity_bump_clamped():
     if not _HAS_MANIM:
         return
 
+    from components.arabic import ar_title
     from components.badges import big, kpi_badge, label_plate, pill
-    from components.cards import glass_card, info_card, stat_card
+    from components.cards import panel
 
-    gc = glass_card("الشفافية", body="نص تجريبي")
-    ic = info_card("الكفاءة", subtitle="نص تجريبي")
-    sc = stat_card("590", "قرارات", unit="قرار")
+    pn = panel(ar_title("الشفافية", size=40, max_width=4.0))
     kb = kpi_badge("590", "قرارات", unit="قرار")
     pl = label_plate(big("بطاقة", size=38))
     pi = pill(big("شارة", size=38), C.GOLD)
     for op in (
-        gc.fill_opacity,
-        ic.fill_opacity,
-        sc.fill_opacity,
+        pn.fill_opacity,
         kb.fill_opacity,
         pl[0].get_fill_opacity(),
         pi[0].get_fill_opacity(),
@@ -530,10 +445,12 @@ def test_card_and_badge_opacity_bump_clamped():
 def test_single_speaker_portrait_defaults_to_right():
     """Directive 4: single-speaker portrait split places portrait on RIGHT and content on LEFT by default."""
     from manim import Rectangle
-    from components.cards import glass_card, speaker_portrait_split
+    from components.arabic import ar_paragraph
+    from components.cards import panel, speaker_portrait_split
     from components.layout import RTLGrid
+
     portrait = Rectangle(width=2.4, height=3.6)
-    quote_card = glass_card("تصريح رسمي", body="العمل مستمر لتطوير الخدمات الرقمية", width=7.2)
+    quote_card = panel(ar_paragraph("العمل مستمر لتطوير الخدمات الرقمية", max_width=6.4, size=38), width=7.2)
     split = speaker_portrait_split(portrait, quote_card)
     assert split.portrait_side == "RIGHT"
     assert portrait.get_center()[0] > quote_card.get_center()[0]
@@ -541,7 +458,7 @@ def test_single_speaker_portrait_defaults_to_right():
 
     grid = RTLGrid()
     p2 = Rectangle(width=2.4, height=3.6)
-    c2 = glass_card("تصريح", body="الخدمات الرقمية في توسع مستمر", width=7.0)
+    c2 = panel(ar_paragraph("الخدمات الرقمية في توسع مستمر", max_width=6.2, size=38), width=7.0)
     placed = grid.speaker_split(p2, c2)
     assert p2.get_center()[0] > c2.get_center()[0]
     assert placed.width <= grid.width + 0.05
@@ -550,14 +467,15 @@ def test_single_speaker_portrait_defaults_to_right():
 @_requires_manim
 def test_80_percent_safe_width_and_single_line_bullets():
     """Directive 5: 10% side margins / 80% active width (11.38) and single-line ar_bullets by default."""
-    from components.arabic import ar_bullets
-    from components.cards import glass_card
+    from components.arabic import ar_bullets, ar_title
+    from components.cards import panel
     from components.layout import RTLGrid
+
     assert abs(SAFE_CONTENT_WIDTH - 11.38) < 0.02
     assert abs(SIDE_MARGIN - 1.42) < 0.02
     assert abs(RTLGrid().width - SAFE_CONTENT_WIDTH) < 0.02
 
-    full = glass_card("نطاق العمل", body="عرض كامل ضمن الهوامش الآمنة", full_width=True)
+    full = panel(ar_title("عرض كامل ضمن الهوامش الآمنة", size=40, max_width=10.4), width=SAFE_CONTENT_WIDTH)
     assert SAFE_CONTENT_WIDTH - 0.12 <= full.width <= SAFE_CONTENT_WIDTH + 1e-3
     placed_full = RTLGrid().place_in_body(full, strict=True)
     assert placed_full.width <= SAFE_CONTENT_WIDTH + 1e-3
@@ -602,41 +520,25 @@ def test_speedometer_gauge_open_arc_needle_animation_and_sizes():
 
 
 @_requires_manim
-def test_no_fake_bullets_on_wrapped_prose_inside_cards():
-    """Directive 7: flowing prose inside glass_card/info_card has ZERO bullet dots; distinct items get 1-line bullets."""
-    from manim import Dot
-    from components.cards import glass_card
-    prose = "تعمل الحكومة على ربط المؤسسات والوزارات عبر شبكة رقمية موحدة تختصر الوقت وتقلل المعاملات الورقية بشكل ملموس"
-    gc_prose = glass_card("ملخص الخطة", paragraph=prose, width=7.2)
-    prose_dots = [m for m in gc_prose.body_mob.get_family() if isinstance(m, Dot)]
-    assert len(prose_dots) == 0, f"Found fake bullet dots on wrapped prose: {len(prose_dots)}"
-
-    # Passing a bare str to bullets= must also route to prose with zero fake bullets
-    gc_str = glass_card("اقتباس", bullets=prose, width=7.2)
-    str_dots = [m for m in gc_str.body_mob.get_family() if isinstance(m, Dot)]
-    assert len(str_dots) == 0
-
-    # Distinct list items get exactly 1 bullet marker per item, each on 1 line
-    gc_list = glass_card(
-        "المتطلبات",
-        items=["تحديث البنية التحتية", "توحيد قواعد البيانات", "تأمين بوابات الدفع"],
-        width=8.6,
-    )
-    assert len(gc_list.body_mob.rows) == 3
-    for row in gc_list.body_mob.rows:
-        assert not getattr(row.text_mob, "_is_ar_multiline", False)
-
-
-@_requires_manim
 def test_primary_greater_than_secondary_visual_and_typography_hierarchy():
     """Directive 8: strict Primary > Secondary element scale and word/typography hierarchy."""
     from manim import Rectangle
-    from components.badges import icon_label_block, kpi_badge
-    from components.cards import glass_card, info_card, speaker_portrait_split
+    from components.arabic import ar_paragraph
+    from components.badges import kpi_badge
+    from components.cards import panel, speaker_portrait_split
     from components.charts import progress_bar_rtl, speedometer_gauge
-    from components.layout import RTLGrid, effective_font_size
-    from components.shot_helpers import mobile_portrait_card
+    from components.layout import RTLGrid
+    from components.sync import effective_font_size_for_mobject
     from components.three_d import radial_gauge_3d
+
+    def eff_pt(mob) -> float:
+        vals = [
+            v for sub in mob.get_family()
+            if (v := effective_font_size_for_mobject(sub)) is not None
+        ]
+        assert vals, f"No text font size found on {mob!r}"
+        return min(vals)
+
     # 1. Visual element scale: default asymmetric split widths, RTLGrid.split, portrait split, hero vs compact gauges
     grid = RTLGrid()
     pri_w, sec_w = grid.split_widths()
@@ -644,13 +546,13 @@ def test_primary_greater_than_secondary_visual_and_typography_hierarchy():
     assert abs((pri_w + sec_w + 0.50) - grid.width) < 0.05
 
     hero_box = Rectangle(width=2.8, height=2.2)
-    detail_card = glass_card("تفاصيل إضافية", body="شرح مختصر للدعم الثانوي", width=5.6)
+    detail_card = panel(ar_paragraph("شرح مختصر للدعم الثانوي", max_width=4.8, size=38), width=5.6)
     split = grid.split(hero_box, detail_card)
     assert split.primary_mob.get_center()[0] > split.secondary_mob.get_center()[0]
     assert split.primary_mob.width > split.secondary_mob.width
 
     small_portrait = Rectangle(width=1.5, height=2.25)
-    bio_card = glass_card("نبذة", body="مسؤول حكومي في قطاع التحول الرقمي", width=5.4)
+    bio_card = panel(ar_paragraph("مسؤول حكومي في قطاع التحول الرقمي", max_width=4.6, size=38), width=5.4)
     p_split = speaker_portrait_split(small_portrait, bio_card)
     assert p_split.portrait_mob.get_center()[0] > p_split.content_mob.get_center()[0]
     assert p_split.portrait_mob.height >= p_split.content_mob.height
@@ -667,33 +569,20 @@ def test_primary_greater_than_secondary_visual_and_typography_hierarchy():
     assert enforce_typography_hierarchy(38, 38) == (42, 38)
     assert enforce_typography_hierarchy(44, 50) == (44, 40)
 
-    gc = glass_card("العنوان الرئيسي", body="نص ثانوي توضيحي", title_size=38, body_size=38)
-    assert effective_font_size(gc.title_mob) > effective_font_size(gc.body_mob)
-
-    ic = info_card("المؤشر الأساسي", subtitle="وصف فرعي", title_size=38, sub_size=42, width=5.4)
-    assert effective_font_size(ic.title_mob) > effective_font_size(ic.body_mob)
-
     kb = kpi_badge("590", "القرارات المنفذة", unit="قرار وزاري", sublabel="خلال عام واحد", width=5.8)
-    assert effective_font_size(kb.value_mob) > effective_font_size(kb.unit_mob)
-    assert effective_font_size(kb.value_mob) > effective_font_size(kb.label_mob)
-    assert effective_font_size(kb.label_mob) > effective_font_size(kb.sublabel_mob)
+    assert eff_pt(kb.value_mob) > eff_pt(kb.unit_mob)
+    assert eff_pt(kb.value_mob) > eff_pt(kb.label_mob)
+    assert eff_pt(kb.label_mob) > eff_pt(kb.sublabel_mob)
 
     hdr = grid.header_zone("عنوان اللقطة", subtitle="تفصيل فرعي", kicker="المحور الأول", title_size=38, sub_size=38)
-    assert effective_font_size(hdr.title_mob) > effective_font_size(hdr.subtitle_mob)
-    assert effective_font_size(hdr.title_mob) > effective_font_size(hdr.kicker_mob)
+    assert eff_pt(hdr.title_mob) > eff_pt(hdr.subtitle_mob)
+    assert eff_pt(hdr.title_mob) > eff_pt(hdr.kicker_mob)
 
     pbar = progress_bar_rtl("نسبة الإنجاز", 0.72, value_text="72%", is_percent=True)
-    assert effective_font_size(pbar.value_mob) > effective_font_size(pbar.label_mob)
+    assert eff_pt(pbar.value_mob) > eff_pt(pbar.label_mob)
 
-    assert effective_font_size(hero_sp.readout) > effective_font_size(hero_sp.label_mob)
-    assert effective_font_size(hero_3d.readout) > effective_font_size(hero_3d.subtitle)
-
-    ilb = icon_label_block("نقطة رئيسية", subtitle="شرح فرعي مختصر", title_size=38, sub_size=38)
-    assert effective_font_size(ilb.title_mob) > effective_font_size(ilb.subtitle_mob)
-
-    import inspect
-    mp_sig = inspect.signature(mobile_portrait_card)
-    assert mp_sig.parameters["name_size"].default > mp_sig.parameters["role_size"].default
+    assert eff_pt(hero_sp.readout) > eff_pt(hero_sp.label_mob)
+    assert eff_pt(hero_3d.readout) > eff_pt(hero_3d.subtitle)
 
 
 def test_apca_and_wcag_contrast_enforcement_and_ebu_r95_smpte_safe_zones():
@@ -952,11 +841,8 @@ def test_wave_a4b_uncircled_icon_discipline_and_centerline_alignment():
         atomic_icon_text_row,
         big,
         deep_icon,
-        icon,
         icon_badge,
-        icon_label_block,
         icon_text_row,
-        institutional_seal,
         safe_deep_icon,
     )
     from components.icons import paired_icon_height
@@ -965,27 +851,18 @@ def test_wave_a4b_uncircled_icon_discipline_and_centerline_alignment():
 
     # 1. Default icon helpers do NOT wrap in Circle
     for ic in (
-        icon("shield-fill", C.GOLD, paired_text=lbl),
         deep_icon("bank", C.TEAL, paired_text=lbl),
         safe_deep_icon("globe", C.ACCENT, C.BG, paired_text=lbl),
     ):
         assert not any(isinstance(m, Circle) for m in ic.get_family())
         assert abs(ic.height - paired_icon_height(lbl)) < 0.08
 
-    # 2. icon_badge, icon_label_block, institutional_seal default to circle=False (zero Circle wrapper)
+    # 2. icon_badge defaults to circle=False (zero Circle wrapper)
     ib_default = icon_badge("shield-fill", C.GOLD, paired_text=lbl)
     assert not isinstance(ib_default.container, Circle)
 
     ib_circle = icon_badge("shield-fill", C.GOLD, paired_text=lbl, circle=True)
     assert isinstance(ib_circle.container, Circle)
-
-    ilb = icon_label_block("الأمن الرقمي", icon_name="shield-fill", accent=C.GOLD)
-    assert not isinstance(ilb.icon_mob.container, Circle)
-    assert abs(ilb.icon_mob.get_center()[1] - ilb.title_mob.get_center()[1]) < 1e-4
-
-    seal = institutional_seal("ختم رسمي", icon_name="building")
-    assert not isinstance(seal.icon_mob.container, Circle)
-    assert abs(seal.icon_mob.get_center()[1] - seal.text_mob.get_center()[1]) < 1e-4
 
     # 3. icon_text_row & atomic_icon_text_row align 1.33x uncircled icon on exact horizontal centerline (aligned_edge=ORIGIN)
     row = icon_text_row("shield-fill", big("تحول رقمي", size=44), C.GOLD)
@@ -1286,6 +1163,386 @@ def test_wave4a1_fg_motion_lifecycle_compound_pct_ranges_and_speedometer_zero():
     assert zero_g.readout.get_top()[1] < zero_g.hub_outer.get_bottom()[1] - 0.10
     assert zero_g.label_mob.get_top()[1] < zero_g.readout.get_bottom()[1] - 0.14
     assert zero_g.width >= zero_g.label_mob.width + 0.30
+
+
+# ---------------------------------------------------------------------------
+# 10. Wave 31D — Tall Smartphone Builder, Panel, Dead-API Pruning,
+#                Motion Lifecycle + Safe Auto-Motion, & Kinetic RTL Headers
+# ---------------------------------------------------------------------------
+
+
+@_requires_manim
+def test_wave31d_smartphone_mockup_and_panel_contracts():
+    """Wave 31D: unified tall smartphone_mockup() (height >= 1.8*width, episode-agnostic) & opt-in panel()."""
+    import sys
+
+    from components.arabic import ar_title
+    from components.cards import card_row, panel
+    from components.layout import smartphone_mockup
+
+    # 1. Default tall smartphone proportions (height / width in [1.9, 2.2]) and episode-agnostic defaults
+    phone = smartphone_mockup()
+    assert phone.height / phone.width >= 1.90
+    assert phone.title_mob is None and phone.sub_mob is None and phone.badge_mob is None
+    assert phone.bezel is not None and phone.screen is not None and phone.scan_arc is not None
+
+    # Even if squat dimensions are passed, smartphone_mockup enforces tall phone aspect ratio (>= 1.8x)
+    squat = smartphone_mockup(width=3.2, height=3.8, title_text="تطبيق رسمي", badge_text="10%", show_qr=True)
+    assert squat.height >= squat.width * 1.80 - 1e-2
+    assert squat.title_mob is not None and squat.badge_mob is not None
+
+    # Zero episode-specific IraqPass Arabic copy inside components/
+    repo_root = Path(__file__).resolve().parents[1]
+    for py_path in sorted((repo_root / "components").glob("*.py")):
+        src = py_path.read_text(encoding="utf-8")
+        assert "عراق باس" not in src, f"Episode-specific Arabic default leaked into {py_path.name}"
+        assert "هوية رقمية" not in src, f"Episode-specific Arabic default leaked into {py_path.name}"
+
+    # Episode thin wrapper supplies IraqPass defaults while preserving tall smartphone aspect ratio
+    ep_dir = str(repo_root / "videos" / "iraq-digital-govt")
+    if ep_dir not in sys.path:
+        sys.path.insert(0, ep_dir)
+    from chapters._helpers import iraq_pass_phone
+
+    ip = iraq_pass_phone()
+    assert ip.height >= ip.width * 1.80 - 1e-2
+    assert ip.title_mob is not None and ip.sub_mob is not None
+
+    # 2. Opt-in panel() container helper: mobile-readable opacity, padding, stroke, and equalization
+    p1 = panel(ar_title("بوابة واحدة", size=40, max_width=3.8), width=4.6, accent=C.TEAL)
+    p2 = panel(ar_title("خدمة رقمية", size=40, max_width=3.8), width=4.6, min_height=2.2, accent=C.GOLD)
+    assert 0.84 <= p1.fill_opacity <= 0.94
+    assert p1.content is not None and p1.shell is not None
+    row = card_row([p1, p2], buff=0.3)
+    assert abs(row[0].height - row[1].height) < 1e-2
+
+
+def test_wave31d_zero_dead_exports_in_components_and_chapter_helpers():
+    """Wave 31D: deleted dead APIs stay gone; every _EXPORT_MAP and _helpers.__all__ entry is live."""
+    import ast
+    import sys
+
+    import components
+    from components import arabic, badges, cards, layout, plates, realmedia, shot_helpers
+
+    # Deleted dead APIs must not exist on their former modules
+    deleted = (
+        (cards, ("glass_card", "info_card", "stat_card", "compare_card", "comparison_columns", "framed_labeled_photo")),
+        (badges, ("icon", "status_chip", "institutional_seal", "bottom_note", "icon_label_block", "icon_label_list")),
+        (arabic, ("ar_role", "ar_numbered_list", "ar_stat")),
+        (layout, ("effective_font_size", "iraq_pass_phone")),
+        (plates, ("get_asset_content_hash", "clear_fingerprint_cache", "fingerprint_cache_info")),
+        (realmedia, ("render_phone_plate", "phone")),
+        (shot_helpers, ("pulse", "mobile_portrait_card")),
+    )
+    for mod, names in deleted:
+        for name in names:
+            assert not hasattr(mod, name), f"Dead API {mod.__name__}.{name} should be deleted"
+            assert name not in components._EXPORT_MAP, f"Dead API {name!r} still in components._EXPORT_MAP"
+
+    # Runtime-live symbols reached via lazy imports / inheritance MUST remain intact
+    for sym in ("framed_portrait", "framed_portrait_pair", "enforce_uniform_portrait_dimensions"):
+        assert hasattr(realmedia, sym)
+    for sym in ("rounded_mask", "shadow_layer", "assemble_rgba"):
+        assert hasattr(plates, sym)
+    assert hasattr(layout, "uniform_fit")
+
+    # Every chapters._helpers.__all__ entry must be actively imported by at least one chapter file
+    ep_dir = Path(__file__).resolve().parents[1] / "videos" / "iraq-digital-govt"
+    if str(ep_dir) not in sys.path:
+        sys.path.insert(0, str(ep_dir))
+    from chapters import _helpers
+
+    for dead_ch in ("decree_chip", "portrait_card_rtl", "_place_caption_safe"):
+        assert not hasattr(_helpers, dead_ch)
+
+    chapter_imports: set[str] = set()
+    for ch_file in sorted((ep_dir / "chapters").glob("shots*.py")):
+        tree = ast.parse(ch_file.read_text(encoding="utf-8"), str(ch_file))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module == "chapters._helpers":
+                for alias in node.names:
+                    chapter_imports.add(alias.name)
+    unused_helper_exports = set(_helpers.__all__) - chapter_imports
+    assert not unused_helper_exports, f"Unused chapters._helpers.__all__ exports: {sorted(unused_helper_exports)}"
+
+
+@_requires_manim
+def test_wave31d_cine_fg_motion_lifecycle_and_safe_default_motion():
+    """Wave 31D: fg_motion updaters execute across frames before cleanup in all 5 cine modes + safe auto-motion."""
+    from manim import Circle, Line, Rectangle
+
+    from components.arabic import ar_title
+    from components.shot_helpers import _discover_default_fg_motion_targets, cine
+
+    class _SteppingPlateScene:
+        def __init__(self, plate, *, animate_mode: bool = True):
+            from types import SimpleNamespace
+
+            self.animate_mode = animate_mode
+            self.camera = SimpleNamespace(background_color=None)
+            self._logo_mob = Circle(radius=0.1)
+            self._logo_mob._is_brand_logo = True
+            self.mobjects = [plate]
+            self._fg_motion_entries = []
+            self.play_calls = []
+            self.wait_calls = []
+            self.updater_ticks = 0
+
+        def bring_to_front(self, *_mobs):
+            pass
+
+        def _step_updaters(self, dt: float = 0.05, steps: int = 3):
+            for _ in range(steps):
+                seen = set()
+                for root in list(self.mobjects):
+                    for m in root.get_family():
+                        if id(m) in seen:
+                            continue
+                        seen.add(id(m))
+                        for upd in list(getattr(m, "updaters", [])):
+                            upd(m, dt)
+                            self.updater_ticks += 1
+
+        def add(self, *mobs):
+            for m in mobs:
+                if m not in self.mobjects:
+                    self.mobjects.append(m)
+
+        def remove(self, *mobs):
+            for m in mobs:
+                if m in self.mobjects:
+                    self.mobjects.remove(m)
+
+        def play(self, *anims, run_time=0.5, **_kw):
+            for a in anims:
+                mob = getattr(a, "mobject", None)
+                if mob is not None and mob not in self.mobjects:
+                    self.mobjects.append(mob)
+            self.play_calls.append((anims, run_time))
+            self._step_updaters(dt=0.05, steps=2)
+
+        def wait(self, duration=0.1):
+            self.wait_calls.append(duration)
+            self._step_updaters(dt=0.05, steps=2)
+
+        def wait_to(self, _cue):
+            self._step_updaters(dt=0.05, steps=2)
+
+        def wait_remaining(self, _shot_id, min_pad=0.0):
+            self._step_updaters(dt=0.05, steps=2)
+
+    # 1. Explicit fg_motion executes across frames during play/hold and clears cleanly in all 5 modes
+    for mode in ("show", "cued", "graph", "linear", "custom"):
+        plate = Rectangle(width=14.22, height=8.0)
+        sc = _SteppingPlateScene(plate, animate_mode=True)
+        orb = Circle(radius=0.45)
+        y0 = float(orb.get_center()[1])
+        if mode == "show":
+            cine(sc, plate, None, [("c1", orb, "pop")], mode="show", shot_id="S1", hold=0.4, fg_motion=[("float", orb)])
+        elif mode == "cued":
+            cine(sc, plate, [(orb, "pop", "c1")], mode="cued", fg_motion=[("float", orb)])
+        elif mode == "graph":
+            cine(sc, plate, None, [orb], mode="graph", fg_motion=[("float", orb)])
+        elif mode == "linear":
+            cine(sc, plate, None, [(orb, "pop")], mode="linear", hold=0.4, fg_motion=[("float", orb)])
+        else:
+            def _custom_fn(scene, _head):
+                scene.add(orb)
+                scene.wait(0.25)
+            cine(sc, plate, None, animate_fn=_custom_fn, mode="custom", fg_motion=[("float", orb)])
+        assert sc.updater_ticks > 0, f"Mode {mode!r} never executed fg_motion updaters before cleanup"
+        assert float(orb.get_center()[1]) != y0, f"Mode {mode!r} did not animate orb position during hold"
+        assert len(orb.updaters) == 0, f"Mode {mode!r} leaked updaters after completion"
+        assert not getattr(sc, "_fg_motion_entries", [])
+
+    # 2. Safe automatic default non-text motion discovery skips text, plates, logos, and thin dividers
+    plate = Rectangle(width=14.22, height=8.0)
+    logo = Circle(radius=0.35)
+    logo._is_brand_logo = True
+    txt = ar_title("عنوان عربي", size=42, max_width=5.0)
+    divider = Line([-4.0, 0.0, 0.0], [4.0, 0.0, 0.0])
+    hero_orb = Circle(radius=0.55)
+    targets = _discover_default_fg_motion_targets(
+        _SteppingPlateScene(plate), [plate, logo, txt, divider, hero_orb], plate_mob=plate
+    )
+    assert targets == [hero_orb]
+
+    # Automatic default motion runs when fg_motion is None in animate_mode=True and cleans up after hold
+    sc_auto = _SteppingPlateScene(plate, animate_mode=True)
+    orb_auto = Circle(radius=0.50)
+    y_auto0 = float(orb_auto.get_center()[1])
+    cine(sc_auto, plate, None, [(orb_auto, "pop")], mode="linear", hold=0.4, fg_motion=None)
+    assert sc_auto.updater_ticks > 0
+    assert float(orb_auto.get_center()[1]) != y_auto0
+    assert len(orb_auto.updaters) == 0
+
+    # Explicit fg_motion overrides default with zero duplicate updaters
+    sc_override = _SteppingPlateScene(plate, animate_mode=True)
+    orb_ov = Circle(radius=0.50)
+    peak_updaters = {"count": 0}
+    orig_play = sc_override.play
+    orig_wait = sc_override.wait
+
+    def _track_play(*anims, **kw):
+        peak_updaters["count"] = max(peak_updaters["count"], len(orb_ov.updaters))
+        orig_play(*anims, **kw)
+
+    def _track_wait(dur=0.1):
+        peak_updaters["count"] = max(peak_updaters["count"], len(orb_ov.updaters))
+        orig_wait(dur)
+
+    sc_override.play = _track_play
+    sc_override.wait = _track_wait
+    cine(sc_override, plate, None, [(orb_ov, "pop")], mode="linear", hold=0.4, fg_motion=[("float", orb_ov)])
+    assert peak_updaters["count"] == 1
+    assert len(orb_ov.updaters) == 0
+
+    # animate_mode=False attaches zero updaters
+    sc_static = _SteppingPlateScene(plate, animate_mode=False)
+    orb_static = Circle(radius=0.50)
+    cine(sc_static, plate, None, [(orb_static, "pop")], mode="linear", hold=0.4, fg_motion=None)
+    assert sc_static.updater_ticks == 0
+    assert len(orb_static.updaters) == 0
+
+
+@_requires_manim
+def test_wave31d_kinetic_rtl_header_reveals_and_word_timestamps(monkeypatch):
+    """Wave 31D: RTLGrid.header_zone preserves .source_text; reveal_text dispatches write_rtl vs pop_in & forwards word_timestamps."""
+    from manim import Circle, Line, Rectangle, VGroup
+
+    from components import shot_helpers as sh_mod
+    from components.arabic import ar_title
+    from components.layout import RTLGrid, accent_rail, reveal_text, rtl_row
+
+    # 1. RTLGrid.header_zone preserves .source_text and tags text vs accent children
+    grid = RTLGrid()
+    hdr = grid.header_zone("التحول الرقمي", subtitle="خطة وطنية", kicker="الفصل الأول")
+    assert "التحول الرقمي" in getattr(hdr, "source_text", "")
+    assert getattr(hdr.title_mob, "source_text", "") == "التحول الرقمي"
+    assert getattr(hdr.title_mob, "_is_header_text", False) is True
+    assert getattr(hdr.subtitle_mob, "_is_header_text", False) is True
+    assert getattr(hdr.kicker_mob, "_is_header_text", False) is True
+
+    # 2. reveal_text dispatches write_rtl for text parts and pop_in for non-text accents across header shapes
+    events: list[tuple[str, object]] = []
+
+    def _fake_write_rtl(mob, run_time=0.9, word_timestamps=None, total_duration=None, **_kw):
+        events.append(("write_rtl", word_timestamps))
+        return ("WRITE", mob, total_duration if total_duration is not None else run_time)
+
+    def _fake_pop_in(mob, run_time=0.35, **_kw):
+        events.append(("pop_in", None))
+        return ("POP", mob, run_time)
+
+    from components import layout as layout_mod
+
+    monkeypatch.setattr(layout_mod, "write_rtl", _fake_write_rtl)
+    monkeypatch.setattr(layout_mod, "pop_in", _fake_pop_in)
+    monkeypatch.setattr("components.arabic.write_rtl", _fake_write_rtl)
+    monkeypatch.setattr("components.arabic.pop_in", _fake_pop_in)
+
+    class _RecScene:
+        animate_mode = True
+
+        def __init__(self):
+            self.played = []
+
+        def add(self, *_m):
+            pass
+
+        def play(self, *anims, **_kw):
+            self.played.append(anims)
+
+    plate = Rectangle(width=14.22, height=8.0)
+
+    # 1-part Arabic header with explicit word_timestamps
+    events.clear()
+    sc1 = _RecScene()
+    single_hdr = ar_title("عنوان مفرد", size=46, max_width=8.0)
+    ts_sample = [(0.0, 0.35), (0.35, 0.75)]
+    reveal_text(sc1, single_hdr, run_time=0.8, plate_mob=plate, word_timestamps=ts_sample)
+    assert events == [("write_rtl", ts_sample)]
+    assert len(sc1.played) == 1 and len(sc1.played[0]) >= 2  # text anim + Ken Burns plate drift
+
+    # 2-part horizontal header (accent rail + Arabic text)
+    events.clear()
+    sc2 = _RecScene()
+    accent_hdr = rtl_row(accent_rail(0.65, C.GOLD), ar_title("عنوان بفاصل", size=44, max_width=7.5), buff=0.22)
+    reveal_text(sc2, accent_hdr, run_time=0.8, plate_mob=plate)
+    kinds = [k for k, _ in events]
+    assert "write_rtl" in kinds and "pop_in" in kinds
+
+    # Pure non-text VGroup falls back cleanly to pop_in
+    events.clear()
+    sc3 = _RecScene()
+    non_text = VGroup(Circle(radius=0.3), Line([-1, 0, 0], [1, 0, 0]))
+    reveal_text(sc3, non_text, run_time=0.5, plate_mob=plate)
+    assert events == [("pop_in", None)]
+
+    # 3. _cine_show, _cine_graph, and _cine_linear forward word_timestamps into reveal_text
+    captured_ts = []
+
+    def _spy_reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
+        captured_ts.append((run_time, word_timestamps))
+
+    monkeypatch.setattr(sh_mod, "reveal_text", _spy_reveal_text)
+
+    class _CueScene:
+        animate_mode = True
+
+        def __init__(self):
+            from types import SimpleNamespace
+
+            self.camera = SimpleNamespace(background_color=None)
+            self._logo_mob = Circle(radius=0.1)
+            self._logo_mob._is_brand_logo = True
+            self.mobjects = []
+
+        def bring_to_front(self, *_m):
+            pass
+
+        def add(self, *_m):
+            pass
+
+        def remove(self, *_m):
+            pass
+
+        def play(self, *_a, **_kw):
+            pass
+
+        def wait(self, *_a, **_kw):
+            pass
+
+        def wait_to(self, *_a, **_kw):
+            pass
+
+        def wait_remaining(self, *_a, **_kw):
+            pass
+
+        def cue_time(self, cue):
+            return 0.2 if cue == "h1" else 1.1
+
+        def word_timestamps_in(self, _s, _e):
+            return [("التحول", 0.2, 0.5), ("الرقمي", 0.5, 0.9)]
+
+    monkeypatch.setattr(sh_mod, "cue_word_timestamps", lambda *_a, **_kw: [("التحول", 0.0, 0.3), ("الرقمي", 0.3, 0.7)])
+
+    for mode in ("show", "graph", "linear"):
+        captured_ts.clear()
+        p_mob = Rectangle(width=14.22, height=8.0)
+        h_mob = ar_title("التحول الرقمي", size=46, max_width=8.0)
+        body_orb = Circle(radius=0.4)
+        sc = _CueScene()
+        if mode == "show":
+            sh_mod.cine(sc, p_mob, h_mob, [("c1", body_orb, "pop")], mode="show", shot_id="S1", hold=0.1)
+        elif mode == "graph":
+            sh_mod.cine(sc, p_mob, h_mob, [body_orb], mode="graph")
+        else:
+            sh_mod.cine(sc, p_mob, h_mob, [(body_orb, "pop")], mode="linear", hold=0.1)
+        assert len(captured_ts) == 1, f"Mode {mode!r} did not call reveal_text"
+        assert captured_ts[0][1] is not None and len(captured_ts[0][1]) == 2
+
 
 
 

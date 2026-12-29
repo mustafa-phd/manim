@@ -219,6 +219,7 @@ def header(chip_text=None):
         logo = _load_flat_logo_svg(LOGO_SVG)
     logo.scale_to_fit_width(1.32).to_corner(UP + LEFT, buff=0.28)
     logo.set_z_index(1000)
+    logo._is_brand_logo = True
     return logo
 
 
@@ -318,8 +319,61 @@ def store_shot(scene, group):
     ensure_logo(scene)
 
 
-def reveal_text(scene, mob, run_time=0.9, plate_mob=None):
-    """RTL headline reveal at full brightness while keeping background plates subtly drifting."""
+def _is_leaf_text_mobject(mob) -> bool:
+    """Return True if `mob` is an atomic text block that `write_rtl()` animates directly."""
+    from manim import MarkupText, Text
+
+    if mob is None:
+        return False
+    if isinstance(mob, (Text, MarkupText)):
+        return True
+    if getattr(mob, "_is_ar_multiline", False) or getattr(mob, "_is_multiline_text", False):
+        return True
+    return False
+
+
+def _collect_reveal_parts(mob) -> tuple[list, list]:
+    """Classify children of `mob` into `(text_children, accent_children)` for semantic reveal."""
+    from manim import Group
+
+    if mob is None:
+        return [], []
+    if _is_leaf_text_mobject(mob):
+        return [mob], []
+    if getattr(mob, "_is_header_text", False):
+        return [mob], []
+    if not isinstance(mob, (VGroup, Group)) or not getattr(mob, "submobjects", None):
+        if getattr(mob, "source_text", None) or getattr(mob, "text", None):
+            return [mob], []
+        return [], [mob]
+
+    text_parts: list = []
+    accent_parts: list = []
+    for child in mob.submobjects:
+        if _is_leaf_text_mobject(child) or getattr(child, "_is_header_text", False):
+            text_parts.append(child)
+        elif isinstance(child, (VGroup, Group)) and getattr(child, "submobjects", None):
+            sub_texts, sub_accents = _collect_reveal_parts(child)
+            if sub_texts:
+                text_parts.extend(sub_texts)
+                accent_parts.extend(sub_accents)
+            else:
+                accent_parts.append(child)
+        elif getattr(child, "source_text", None) or getattr(child, "text", None):
+            text_parts.append(child)
+        else:
+            accent_parts.append(child)
+    return text_parts, accent_parts
+
+
+def reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
+    """Kinetic RTL text reveal at full brightness while keeping background plates subtly drifting.
+
+    Dispatches semantically by child type:
+    - Arabic text children animate right-to-left with `write_rtl(child, word_timestamps=..., total_duration=...)`.
+    - Non-text accent/badge children pair with `pop_in()`.
+    - Pure non-text `VGroup` objects retain `pop_in()`.
+    """
     active_plate = plate_mob if plate_mob is not None else getattr(scene, "_active_plate", None)
 
     def _play_with_drift(*anims, rt: float):
@@ -329,17 +383,41 @@ def reveal_text(scene, mob, run_time=0.9, plate_mob=None):
         else:
             scene.play(*anims, run_time=rt, rate_func=EASE.enter)
 
-    if isinstance(mob, VGroup) and len(mob.submobjects) == 2:
-        a, b = mob.submobjects
-        if abs(a.get_x() - b.get_x()) > 0.3:
-            right, left = (a, b) if a.get_x() > b.get_x() else (b, a)
-            _play_with_drift(write_rtl(right), rt=run_time)
-            _play_with_drift(pop_in(left), rt=0.3)
-            return
-    if isinstance(mob, VGroup):
+    text_parts, accent_parts = _collect_reveal_parts(mob)
+    if not text_parts:
         _play_with_drift(pop_in(mob, shift=UP * 0.18), rt=0.6)
         return
-    _play_with_drift(write_rtl(mob), rt=run_time)
+
+    # Order text parts right-to-left when side-by-side, otherwise top-to-bottom.
+    if len(text_parts) >= 2:
+        xs = [float(m.get_x()) for m in text_parts]
+        ys = [float(m.get_y()) for m in text_parts]
+        if (max(xs) - min(xs)) > 0.3 and (max(ys) - min(ys)) < 0.8:
+            text_parts.sort(key=lambda m: -float(m.get_x()))
+        else:
+            text_parts.sort(key=lambda m: -float(m.get_y()))
+
+    total_rt = max(0.2, float(run_time))
+    if len(text_parts) == 1:
+        anims = [write_rtl(text_parts[0], word_timestamps=word_timestamps, total_duration=total_rt)]
+        for acc in accent_parts:
+            anims.append(pop_in(acc))
+        _play_with_drift(*anims, rt=total_rt)
+        return
+
+    weights = [
+        max(1, len(str(getattr(m, "source_text", None) or getattr(m, "text", None) or "x").strip()))
+        for m in text_parts
+    ]
+    total_w = float(sum(weights))
+    allocated = [total_rt * (w / total_w) for w in weights]
+    for idx, (child, child_rt) in enumerate(zip(text_parts, allocated)):
+        child_ts = word_timestamps if (idx == 0 and word_timestamps is not None and len(text_parts) == 1) else None
+        anims = [write_rtl(child, word_timestamps=child_ts, total_duration=child_rt)]
+        if idx == 0 and accent_parts:
+            for acc in accent_parts:
+                anims.append(pop_in(acc))
+        _play_with_drift(*anims, rt=child_rt)
 
 
 def rtl_row(*items, buff=0.5, aligned_edge=None):
@@ -444,10 +522,12 @@ class RTLGrid:
         title_pt, sub_pt = enforce_typography_hierarchy(title_size, sub_size, min_step=8)
         title_pt, kicker_pt = enforce_typography_hierarchy(title_pt, kicker_size, min_step=8)
         parts = []
+        source_chunks = []
         kicker_mob = None
         if kicker:
+            kicker_str = str(kicker).strip()
             kicker_mob = ar_paragraph(
-                str(kicker),
+                kicker_str,
                 max_width=max_header_w,
                 size=kicker_pt,
                 color=_ui_color(accent, bg),
@@ -455,9 +535,14 @@ class RTLGrid:
                 max_lines=1,
                 strict_single_line=True,
             )
+            kicker_mob._is_header_text = True
+            if not getattr(kicker_mob, "source_text", None):
+                kicker_mob.source_text = kicker_str
             parts.append(kicker_mob)
+            source_chunks.append(kicker_str)
+        title_str = str(title).strip()
         title_mob = ar_title(
-            str(title),
+            title_str,
             size=title_pt,
             color=_text_color(C.TEXT, bg),
             max_width=max_header_w,
@@ -465,18 +550,27 @@ class RTLGrid:
             max_lines=int(max_title_lines),
             strict_single_line=bool(int(max_title_lines) == 1),
         )
+        title_mob._is_header_text = True
+        if not getattr(title_mob, "source_text", None):
+            title_mob.source_text = title_str
         parts.append(title_mob)
+        source_chunks.append(title_str)
         sub_mob = None
         if subtitle:
+            sub_str = str(subtitle).strip()
             sub_mob = ar_paragraph(
-                str(subtitle),
+                sub_str,
                 max_width=max_header_w,
                 size=sub_pt,
                 color=_text_color(C.TEXT_SOFT, bg),
                 alignment="RIGHT",
                 max_lines=2,
             )
+            sub_mob._is_header_text = True
+            if not getattr(sub_mob, "source_text", None):
+                sub_mob.source_text = sub_str
             parts.append(sub_mob)
+            source_chunks.append(sub_str)
         hdr = rtl_stack(*parts, buff=0.10, aligned_edge=RIGHT)
         place_rtl(
             hdr,
@@ -488,6 +582,7 @@ class RTLGrid:
         hdr.title_mob = title_mob
         hdr.subtitle_mob = sub_mob
         hdr.kicker_mob = kicker_mob
+        hdr.source_text = " ".join(c for c in source_chunks if c)
         return hdr
 
     def body_bounds(self, header_mob=None, gap: float = 0.28) -> tuple[float, float, float, float]:
@@ -812,12 +907,6 @@ def _text_descendants(mob):
         if isinstance(fs, (int, float)) and fs > 0:
             out.append((m, float(fs)))
     return out
-
-
-def effective_font_size(mob):
-    """Return the minimum effective font size (pt) among text mobjects in mob, or None."""
-    items = _text_descendants(mob)
-    return min(fs for _, fs in items) if items else None
 
 
 def fit(mob, max_width=HEADLINE_MAX_WIDTH, min_font_size=MIN_FONT_SIZE):
@@ -1239,151 +1328,231 @@ def animate_bar_chart_growth(chart, *, run_time: float = 1.15):
     return LaggedStart(*anims, lag_ratio=0.16)
 
 
-def iraq_pass_phone(
+def smartphone_mockup(
     *,
-    width: float = 2.98,
-    height: float = 4.10,
+    width: float = 2.08,
+    height: float = 4.20,
     accent: str = C.TEAL,
-    status_color: str = C.TEAL,
-    title_text: str = "عراق باس",
-    sub_text: str = "هوية رقمية",
+    status_color: str | None = None,
+    title_text: str | None = None,
+    sub_text: str | None = None,
+    badge_text: str | None = None,
+    icon_name: str = "fingerprint",
     show_qr: bool = True,
+    show_chip: bool = True,
+    show_bars: bool = True,
+    bar_values: tuple[tuple[float, str], ...] | None = None,
+    title_size: int = 28,
+    sub_size: int = 22,
+    badge_size: int = 34,
+    lint_ignore_text: bool = True,
 ):
-    """High-detail Iraq Pass smartphone digital-ID UI mockup with biometric scan ring,
-    gold smart chip, QR matrix, live status bars, and speaker notch."""
-    from manim import Arc, Circle, RoundedRectangle
-    from components.badges import fit_arabic_text
+    """Episode-agnostic tall modern smartphone vector mockup (`~9:19.5`, strictly `height >= 1.8 * width`).
 
+    Supports animated interior UI via exposed `.bezel`, `.screen`, `.scan_arc`, `.bio_ring`,
+    `.icon_mob`, `.qr`, `.bars`, `.verified`, `.title_mob`, `.sub_mob`, and `.badge_mob` attributes.
+    """
+    from manim import Arc, Circle, RoundedRectangle
+    from components.badges import bignum
+
+    eff_h = max(2.8, float(height))
+    eff_w = min(float(width), eff_h / 1.85)
+    eff_status = accent if status_color is None else status_color
+
+    bezel_r = min(0.30, eff_w * 0.145)
     bezel = RoundedRectangle(
-        corner_radius=0.34,
-        width=width,
-        height=height,
+        corner_radius=bezel_r,
+        width=eff_w,
+        height=eff_h,
         fill_color=C.SURFACE_DEEP,
         fill_opacity=0.98,
         stroke_color=accent,
-        stroke_width=3.6,
+        stroke_width=3.4,
     )
+    scr_w = eff_w - 0.18
+    scr_h = eff_h - 0.22
     screen = RoundedRectangle(
-        corner_radius=0.24,
-        width=width - 0.24,
-        height=height - 0.28,
+        corner_radius=max(0.14, bezel_r - 0.08),
+        width=scr_w,
+        height=scr_h,
         fill_color=C.BG_DEEP,
         fill_opacity=0.98,
         stroke_color=C.BORDER,
         stroke_width=1.4,
     )
-    notch = RoundedRectangle(
-        corner_radius=0.06,
-        width=width * 0.34,
-        height=0.11,
+
+    # Dynamic island pill + top status dots
+    island = RoundedRectangle(
+        corner_radius=0.055,
+        width=eff_w * 0.34,
+        height=0.10,
         fill_color=C.SURFACE_DEEP,
         fill_opacity=1.0,
         stroke_color=C.BORDER,
         stroke_width=1.0,
     )
-    notch.align_to(screen, UP)
-
-    chip = RoundedRectangle(
-        corner_radius=0.06,
-        width=0.46,
-        height=0.32,
-        fill_color=C.GOLD,
-        fill_opacity=0.92,
-        stroke_color=C.CREAM,
-        stroke_width=1.4,
-    )
-    chip_h = Line(LEFT * 0.18, RIGHT * 0.18, color=C.BG_DEEP, stroke_width=1.6)
-    chip_v = Line(UP * 0.12, DOWN * 0.12, color=C.BG_DEEP, stroke_width=1.6)
-    chip_grp = VGroup(chip, chip_h, chip_v)
-
-    verified = direct_icon("patch-check-fill", status_color, height=0.34, bg=C.BG_DEEP)
-    compact = (not show_qr) or (height < 3.80)
-    top_bar = rtl_row(chip_grp, verified, buff=0.58)
-    top_bar.next_to(notch, DOWN, buff=0.12 if compact else 0.16)
-
-    ring_r = 0.40 if compact else 0.52
-    outer_ring = Circle(radius=ring_r, color=accent, stroke_width=2.6, stroke_opacity=0.55)
-    scan_arc = Arc(radius=ring_r, start_angle=0.3, angle=2.2, color=C.GOLD, stroke_width=4.2)
-    bio_ic = direct_icon(
-        "fingerprint",
-        accent,
-        height=0.46 if compact else 0.60,
-        bg=C.BG_DEEP,
-    )
-    bio_ring = Group(outer_ring, scan_arc, bio_ic)
-    bio_ring.next_to(top_bar, DOWN, buff=0.10 if compact else 0.16)
-
-    ttl = fit_arabic_text(
-        title_text,
-        max_width=max(2.58, width - 0.34),
-        size=38,
-        color=accent,
-        bg=C.BG_DEEP,
-        max_lines=1,
-        aligned_edge=RIGHT,
-        strict_single_line=True,
-    )
-    ttl.next_to(bio_ring, DOWN, buff=0.10 if compact else 0.14)
-
-    qr_cells = VGroup()
-    pattern = (
-        (1, 1, 0, 1),
-        (1, 0, 1, 0),
-        (0, 1, 1, 1),
-        (1, 0, 1, 1),
-    )
-    for row_vals in pattern:
-        for val in row_vals:
-            qr_cells.add(
-                Rectangle(
-                    width=0.12,
-                    height=0.12,
-                    fill_color=C.CREAM if val else C.SURFACE_ELEVATED,
-                    fill_opacity=0.95 if val else 0.40,
-                    stroke_width=0,
-                )
-            )
-    qr_cells.arrange_in_grid(rows=4, cols=4, buff=0.03)
-    qr_frame = RoundedRectangle(
-        corner_radius=0.06,
-        width=qr_cells.width + 0.14,
-        height=qr_cells.height + 0.14,
-        fill_color=C.SURFACE,
-        fill_opacity=0.90,
-        stroke_color=accent,
-        stroke_width=1.6,
-    )
-    qr_grp = VGroup(qr_frame, qr_cells) if show_qr else VGroup()
-
-    bar1 = mini_meter(0.86, accent, width=1.18, height=0.10)
-    bar2 = mini_meter(0.62, C.GOLD, width=1.18, height=0.10)
-    bar3 = mini_meter(0.45, C.SKY_LIGHT, width=1.18, height=0.10)
-    bars = VGroup(bar1, bar2, bar3).arrange(DOWN, buff=0.08 if compact else 0.12, aligned_edge=RIGHT)
-
-    bottom_ui = rtl_row(qr_grp, bars, buff=0.18) if show_qr else bars
-    bottom_ui.next_to(ttl, DOWN, buff=0.12 if compact else 0.18)
+    island.move_to([0.0, screen.get_top()[1] - 0.13, 0.0])
+    cam_dot = Circle(
+        radius=0.024,
+        fill_color=C.SKY_LIGHT,
+        fill_opacity=0.75,
+        stroke_width=0,
+    ).move_to([island.get_right()[0] - 0.08, island.get_center()[1], 0.0])
+    status_pill = VGroup(island, cam_dot)
 
     home_bar = RoundedRectangle(
-        corner_radius=0.03,
-        width=width * 0.36,
-        height=0.06,
+        corner_radius=0.025,
+        width=eff_w * 0.38,
+        height=0.05,
         fill_color=C.BORDER,
         fill_opacity=0.85,
         stroke_width=0,
     )
-    home_bar.next_to(bottom_ui, DOWN, buff=0.12 if compact else 0.18)
+    home_bar.move_to([0.0, screen.get_bottom()[1] + 0.11, 0.0])
 
-    for m in (bezel, screen, notch, chip_grp, outer_ring, scan_arc, qr_grp, home_bar):
+    inner_max_w = max(1.1, scr_w - 0.24)
+    inner_top_y = float(island.get_bottom()[1]) - 0.12
+    inner_bot_y = float(home_bar.get_top()[1]) + 0.12
+    inner_avail_h = max(1.4, inner_top_y - inner_bot_y)
+
+    ui_sections: list = []
+
+    verified = None
+    chip_grp = None
+    if show_chip:
+        chip = RoundedRectangle(
+            corner_radius=0.05,
+            width=0.38,
+            height=0.26,
+            fill_color=C.GOLD,
+            fill_opacity=0.92,
+            stroke_color=C.CREAM,
+            stroke_width=1.3,
+        )
+        chip_h = Line(LEFT * 0.14, RIGHT * 0.14, color=C.BG_DEEP, stroke_width=1.4)
+        chip_v = Line(UP * 0.09, DOWN * 0.09, color=C.BG_DEEP, stroke_width=1.4)
+        chip_grp = VGroup(chip, chip_h, chip_v)
+        verified = direct_icon("patch-check-fill", eff_status, height=0.28, bg=C.BG_DEEP)
+        top_bar = rtl_row(chip_grp, verified, buff=max(0.24, inner_max_w - chip_grp.width - verified.width - 0.12))
+        ui_sections.append(top_bar)
+
+    ring_r = min(0.42, inner_max_w * 0.24)
+    outer_ring = Circle(radius=ring_r, color=accent, stroke_width=2.4, stroke_opacity=0.55)
+    scan_arc = Arc(radius=ring_r, start_angle=0.3, angle=2.2, color=C.GOLD, stroke_width=3.8)
+    icon_mob = direct_icon(icon_name, accent, height=ring_r * 1.12, bg=C.BG_DEEP)
+    bio_ring = Group(outer_ring, scan_arc, icon_mob)
+    ui_sections.append(bio_ring)
+
+    badge_mob = None
+    if badge_text:
+        badge_mob = bignum(str(badge_text), size=int(badge_size), color=accent, bg=C.BG_DEEP)
+        if float(badge_mob.width) > inner_max_w:
+            badge_mob.scale_to_fit_width(inner_max_w)
+        ui_sections.append(badge_mob)
+
+    title_mob = None
+    if title_text:
+        title_mob = scaled_ar_label(
+            str(title_text),
+            size=int(title_size),
+            color=C.CREAM if badge_text else accent,
+            max_width=inner_max_w,
+            alignment="CENTER",
+            bg=C.BG_DEEP,
+            fit_via_scale=True,
+        )
+        ui_sections.append(title_mob)
+
+    sub_mob = None
+    if sub_text:
+        sub_mob = scaled_ar_label(
+            str(sub_text),
+            size=int(sub_size),
+            color=C.TEXT_SOFT,
+            max_width=inner_max_w,
+            alignment="CENTER",
+            bg=C.BG_DEEP,
+            fit_via_scale=True,
+        )
+        ui_sections.append(sub_mob)
+
+    qr_grp = VGroup()
+    if show_qr:
+        qr_cells = VGroup()
+        pattern = (
+            (1, 1, 0, 1),
+            (1, 0, 1, 0),
+            (0, 1, 1, 1),
+            (1, 0, 1, 1),
+        )
+        cell_sz = min(0.10, inner_max_w * 0.055)
+        for row_vals in pattern:
+            for val in row_vals:
+                qr_cells.add(
+                    Rectangle(
+                        width=cell_sz,
+                        height=cell_sz,
+                        fill_color=C.CREAM if val else C.SURFACE_ELEVATED,
+                        fill_opacity=0.95 if val else 0.40,
+                        stroke_width=0,
+                    )
+                )
+        qr_cells.arrange_in_grid(rows=4, cols=4, buff=0.024)
+        qr_frame = RoundedRectangle(
+            corner_radius=0.05,
+            width=qr_cells.width + 0.10,
+            height=qr_cells.height + 0.10,
+            fill_color=C.SURFACE,
+            fill_opacity=0.90,
+            stroke_color=accent,
+            stroke_width=1.4,
+        )
+        qr_grp = VGroup(qr_frame, qr_cells)
+
+    bars = VGroup()
+    if show_bars:
+        specs = bar_values if bar_values is not None else ((0.86, accent), (0.62, C.GOLD), (0.45, C.SKY_LIGHT))
+        bar_w = max(0.68, inner_max_w - (float(qr_grp.width) + 0.16 if show_qr else 0.12))
+        bars = VGroup(*[mini_meter(frac, col, width=bar_w, height=0.085) for frac, col in specs]).arrange(
+            DOWN, buff=0.08, aligned_edge=RIGHT
+        )
+
+    if show_qr and show_bars:
+        bottom_ui = rtl_row(qr_grp, bars, buff=0.12)
+        ui_sections.append(bottom_ui)
+    elif show_qr:
+        ui_sections.append(qr_grp)
+    elif show_bars:
+        ui_sections.append(bars)
+
+    inner_stack = Group(*ui_sections).arrange(DOWN, buff=0.15)
+    if float(inner_stack.width) > inner_max_w:
+        inner_stack.scale_to_fit_width(inner_max_w)
+    if float(inner_stack.height) > inner_avail_h:
+        inner_stack.scale_to_fit_height(inner_avail_h)
+    inner_stack.move_to([0.0, (inner_top_y + inner_bot_y) / 2.0, 0.0])
+
+    for m in (bezel, screen, status_pill, outer_ring, scan_arc, qr_grp, home_bar):
         mark_lint_ignore(m)
+    if chip_grp is not None:
+        mark_lint_ignore(chip_grp)
+    if lint_ignore_text:
+        for tm in (title_mob, sub_mob, badge_mob):
+            if tm is not None:
+                mark_lint_ignore(tm)
 
-    phone = Group(bezel, screen, notch, top_bar, bio_ring, ttl, bottom_ui, home_bar)
+    phone = Group(bezel, screen, status_pill, inner_stack, home_bar)
     phone.bezel = bezel
     phone.screen = screen
     phone.scan_arc = scan_arc
     phone.bio_ring = bio_ring
+    phone.icon_mob = icon_mob
     phone.qr = qr_grp
     phone.bars = bars
     phone.verified = verified
+    phone.title_mob = title_mob
+    phone.sub_mob = sub_mob
+    phone.badge_mob = badge_mob
     return phone
 
 
@@ -1698,11 +1867,11 @@ __all__ = [
     "_rasterize_logo_png", "header", "ensure_logo", "crossfade_plate",
     "transition_plate", "store_shot", "reveal_text", "rtl_row", "rtl_stack", "place_rtl",
     "RTLGrid", "rtl_grid", "LayoutOverflowError",
-    "effective_font_size", "fit",
+    "fit",
     "clamp_safe", "uniform_fit",
     "mark_lint_ignore", "v_divider", "h_divider", "accent_rule", "editorial_line", "bottom_strip",
     "direct_icon", "icon_text_inline", "mini_meter", "counter_num",
-    "play_live_beats", "animate_bar_chart_growth", "iraq_pass_phone",
+    "play_live_beats", "animate_bar_chart_growth", "smartphone_mockup",
     "accent_rail", "hairline", "v_hairline", "rel_offset",
     "ar_single_label", "scaled_ar_label", "bullet_line", "scaled_bullet_line", "takeaway_strip",
     "attach_float", "attach_pulse_glow", "attach_spin", "attach_flow_packets", "attach_scan_line",

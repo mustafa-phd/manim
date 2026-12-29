@@ -596,7 +596,8 @@ def test_subprocess_timeouts_and_canonical_pipeline_dedup():
 def test_smpte_clamp_row_equalization_and_shot_scene_strict_lint():
     pytest.importorskip("manim")
     from manim import DOWN, RIGHT, Group, Rectangle, ThreeDScene
-    from components.cards import comparison_columns, glass_card
+    from components.arabic import ar_paragraph, ar_title
+    from components.cards import panel
     from components.layout import (
         SAFE_X,
         SAFE_Y,
@@ -604,6 +605,7 @@ def test_smpte_clamp_row_equalization_and_shot_scene_strict_lint():
         LayoutOverflowError,
         RTLGrid,
         clamp_safe,
+        rtl_stack,
     )
     from components.sync import LayoutLintError, ShotScene, SyncedChapterScene
     from pipeline import qc_local
@@ -618,8 +620,8 @@ def test_smpte_clamp_row_equalization_and_shot_scene_strict_lint():
 
     # 2. Hard SMPTE enforcement raises LayoutOverflowError when MIN_FONT_SIZE prevents shrinking
     wide_cards = Group(
-        glass_card("عنوان أول طويل نسبياً", body="تفاصيل البطاقة الأولى", width=6.2, min_height=1.6),
-        glass_card("عنوان ثاني طويل نسبياً", body="تفاصيل البطاقة الثانية", width=6.2, min_height=1.6),
+        panel(ar_title("عنوان أول", size=40, max_width=5.4), width=6.2, min_height=1.6),
+        panel(ar_title("عنوان ثاني", size=40, max_width=5.4), width=6.2, min_height=1.6),
     ).arrange(RIGHT, buff=0.5)
     with pytest.raises(LayoutOverflowError):
         clamp_safe(wide_cards)
@@ -629,30 +631,49 @@ def test_smpte_clamp_row_equalization_and_shot_scene_strict_lint():
         grid.place_in_body(wide_cards.copy())
 
     tall_stack = Group(
-        glass_card("بطاقة أولى", body="سطر أول من المحتوى", width=4.8, min_height=3.8),
-        glass_card("بطاقة ثانية", body="سطر ثاني من المحتوى", width=4.8, min_height=3.8),
+        panel(
+            ar_paragraph(
+                "سطر أول من المحتوى\nسطر ثاني من المحتوى\nسطر ثالث من المحتوى\nسطر رابع من المحتوى\nسطر خامس من المحتوى",
+                max_width=4.6,
+                size=38,
+            ),
+            width=5.4,
+        ),
+        panel(
+            ar_paragraph(
+                "سطر سادس من المحتوى\nسطر سابع من المحتوى\nسطر ثامن من المحتوى\nسطر تاسع من المحتوى\nسطر عاشر من المحتوى",
+                max_width=4.6,
+                size=38,
+            ),
+            width=5.4,
+        ),
     ).arrange(DOWN, buff=0.4)
     with pytest.raises(LayoutOverflowError):
         clamp_safe(tall_stack)
 
-    # 3. Automatic sibling row height equalization across RTLGrid helpers and comparison_columns
-    short_c = glass_card("قصير", body="سطر واحد", width=4.6, min_height=1.6)
-    tall_c = glass_card("طويل", body="هذا وصف أطول يمتد على عدة أسطر لإظهار فرق الارتفاع", width=4.6, min_height=1.6)
+    # 3. Automatic sibling row height equalization across RTLGrid helpers
+    short_c = panel(ar_title("قصير", size=40, max_width=3.8), width=4.6, min_height=1.6)
+    tall_c = panel(
+        rtl_stack(
+            ar_title("طويل", size=40, max_width=3.8),
+            ar_paragraph("هذا وصف أطول يمتد على عدة أسطر لإظهار فرق الارتفاع", max_width=3.8, size=38),
+            buff=0.14,
+        ),
+        width=4.6,
+        min_height=1.6,
+    )
     grid.split(short_c, tall_c)
     assert abs(float(short_c.shell.bg.height) - float(tall_c.shell.bg.height)) < 1e-2
 
-    c_a = glass_card("أ", body="نص قصير", width=5.0, min_height=1.2, title_size=40)
-    c_b = glass_card("ب", body="سطر أول\nسطر ثاني", width=5.0, min_height=1.2, title_size=40)
-    c_c = glass_card("ج", body="نص قصير", width=5.0, min_height=1.2, title_size=40)
-    c_d = glass_card("د", body="سطر أول\nسطر ثاني", width=5.0, min_height=1.2, title_size=40)
+    c_a = panel(ar_title("أ", size=40, max_width=4.2), width=5.0, min_height=1.2)
+    c_b = panel(ar_paragraph("سطر أول\nسطر ثاني", max_width=4.2, size=38), width=5.0, min_height=1.2)
+    c_c = panel(ar_title("ج", size=40, max_width=4.2), width=5.0, min_height=1.2)
+    c_d = panel(ar_paragraph("سطر أول\nسطر ثاني", max_width=4.2, size=38), width=5.0, min_height=1.2)
     g2 = grid.grid_2x2([c_a, c_b, c_c, c_d])
     assert abs(float(c_a.shell.bg.height) - float(c_b.shell.bg.height)) < 1e-2
     assert abs(float(c_c.shell.bg.height) - float(c_d.shell.bg.height)) < 1e-2
     assert g2.get_right()[0] <= SAFE_X + 1e-2 and g2.get_left()[0] >= -SAFE_X - 1e-2
     assert g2.get_bottom()[1] >= SAFE_Y_BOTTOM - 1e-2
-
-    pair = comparison_columns("اليمين", "اليسار", right_body="قصير", left_body="وصف أطول يمتد على أكثر من سطرين للمقارنة")
-    assert abs(float(pair.right_col.shell.bg.height) - float(pair.left_col.shell.bg.height)) < 1e-2
 
     # 4. SyncedChapterScene.strict_lint default & ShotScene construct-time lint on tear_down
     assert SyncedChapterScene.strict_lint is True

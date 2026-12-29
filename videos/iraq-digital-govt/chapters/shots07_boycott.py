@@ -35,7 +35,6 @@ from manim import (
     DashedLine,
     Dot,
     Flash,
-    Group,
     Indicate,
     LaggedStart,
     Line,
@@ -55,6 +54,7 @@ from chapters._helpers import (
     rtl_grid,
     rtl_row,
     rtl_stack,
+    smartphone_mockup,
     timeline_nodes_rtl,
 )
 from chapters._helpers import (
@@ -74,7 +74,6 @@ from components.layout import (
     attach_scan_line as _ch07_attach_scan_line,
     attach_spin as _ch07_attach_spin,
     bullet_line as _ch07_bullet_line,
-    direct_icon as _ch07_direct_icon,
     hairline as _ch07_hairline,
     layout_portrait_shot as _ch07_layout_portrait_shot,
     orbital_telemetry_ring as _ch07_orbital_telemetry_ring,
@@ -993,65 +992,6 @@ class S53PostsBeforeBudget(ShotScene):
         )
 
 
-def _ch07_clean_phone(
-    *,
-    accent: str,
-    badge_text: str,
-    title_text: str,
-    sub_text: str,
-    icon_name: str,
-    width: float = 2.24,
-    height: float = 3.35,
-) -> Group:
-    """Crisp native Manim vector smartphone screen with zero garbled micro-text and zero circular icons."""
-    bezel = RoundedRectangle(
-        corner_radius=0.28,
-        width=width,
-        height=height,
-        fill_color=C.SURFACE_DEEP,
-        fill_opacity=0.98,
-        stroke_color=accent,
-        stroke_width=3.2,
-    )
-    screen = RoundedRectangle(
-        corner_radius=0.20,
-        width=width - 0.18,
-        height=height - 0.22,
-        fill_color=C.BG_DEEP,
-        fill_opacity=0.98,
-        stroke_color=C.BORDER,
-        stroke_width=1.4,
-    )
-    notch = RoundedRectangle(
-        corner_radius=0.05,
-        width=width * 0.34,
-        height=0.09,
-        fill_color=C.SURFACE_DEEP,
-        fill_opacity=1.0,
-        stroke_color=C.BORDER,
-        stroke_width=1.0,
-    ).align_to(screen, UP)
-    ic = _ch07_direct_icon(icon_name, accent, height=0.58, bg=C.BG_DEEP)
-    metric = bignum(badge_text, size=36, color=accent, bg=C.BG_DEEP)
-    if float(metric.width) > width - 0.42:
-        metric.scale_to_fit_width(width - 0.42)
-    ttl = _ch07_ar_scaled(title_text, size=24, color=CREAM, max_width=width - 0.34, alignment="CENTER")
-    sub = _ch07_ar_scaled(sub_text, size=22, color=C.TEXT_SOFT, max_width=width - 0.34, alignment="CENTER")
-    home_bar = RoundedRectangle(
-        corner_radius=0.03,
-        width=width * 0.36,
-        height=0.055,
-        fill_color=C.BORDER,
-        fill_opacity=0.85,
-        stroke_width=0,
-    )
-    inner = Group(ic, metric, ttl, sub, home_bar).arrange(DOWN, buff=0.15)
-    inner.next_to(notch, DOWN, buff=0.14)
-    phone = Group(bezel, screen, notch, inner)
-    phone.lint_ignore = True
-    return phone
-
-
 # ------------------------------------------------------------------ S53B
 
 
@@ -1091,14 +1031,20 @@ class S53BBudgetTax10(ShotScene):
         title_mob = _ch07_ar_scaled("ضريبة النقال والإنترنت", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
         speaker_name = _ch07_ar_scaled("نبيل المرسومي — خبير اقتصادي", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT")
 
-        phone = _ch07_clean_phone(
+        phone = smartphone_mockup(
             accent=TEAL,
             badge_text="10%",
             title_text="ضريبة نقال",
             sub_text="وإنترنت",
             icon_name="phone-fill",
-            width=2.18,
-            height=3.25,
+            width=1.78,
+            height=3.48,
+            show_qr=False,
+            show_chip=False,
+            show_bars=False,
+            title_size=24,
+            sub_size=22,
+            badge_size=36,
         )
 
         tax_row = rtl_row(
@@ -1263,14 +1209,20 @@ class S53FCelebrityAdFees(ShotScene):
         title_mob = _ch07_ar_scaled("رسوم إعلانات المشاهير", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
         speaker_name = _ch07_ar_scaled("نبيل المرسومي — خبير اقتصادي", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT")
 
-        phone = _ch07_clean_phone(
+        phone = smartphone_mockup(
             accent=CORAL,
             badge_text="غير معلنة",
             title_text="إعلان ممول",
             sub_text="بلا نسبة",
             icon_name="megaphone-fill",
-            width=2.36,
-            height=3.25,
+            width=1.78,
+            height=3.48,
+            show_qr=False,
+            show_chip=False,
+            show_bars=False,
+            title_size=24,
+            sub_size=22,
+            badge_size=32,
         )
 
         hero_row = rtl_row(
