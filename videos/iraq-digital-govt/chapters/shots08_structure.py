@@ -463,7 +463,7 @@ class S56TheCompany(ShotScene):
         bp_note = ar_title("بلا جدول نقل", size=SIZE.body, color=SOFT, max_width=5.1, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         blueprint_col = VGroup(bp_head, divider(color=CORAL, width=4.9, stroke_width=2.6, opacity=0.75), rows, bp_note).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
-        layout = rtl_row(portal_window, blueprint_col, buff=0.52, aligned_edge=UP)
+        layout = rtl_row(portal_window, blueprint_col, buff=0.52, aligned_edge=ORIGIN)
         grid.place_in_body(layout, header_mob=hdr, gap=0.60)
         # Re-align scanline & packet dots after grid placement
         scan_line.match_x(photo).match_y(photo)

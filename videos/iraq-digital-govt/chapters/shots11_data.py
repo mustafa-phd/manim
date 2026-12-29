@@ -243,7 +243,7 @@ class S87SensitiveTransfer(ShotScene):
             strict_single_line=True,
         )
         vault_readout = rtl_row(count_num, count_lbl, buff=0.16, aligned_edge=DOWN)
-        vault_col = rtl_stack(vault_core, vault_readout, buff=0.22, aligned_edge=RIGHT)
+        vault_col = _centered_stack(vault_core, vault_readout, buff=0.22)
 
         # CENTER: 3 Animated Pipeline Conduits with continuous glowing data packets
         pipe_colors = (TEAL, SKY, GOLD)
@@ -374,7 +374,7 @@ class S88FearNotTransfer(ShotScene):
 
         left_stack = rtl_stack(pt1, pt2, buff=0.38, aligned_edge=RIGHT)
         divider = _v_divider(height=max(law_gauge.height, left_stack.height), color=GOLD, opacity=0.45)
-        body = rtl_row(law_gauge, divider, left_stack, buff=0.44, aligned_edge=UP)
+        body = rtl_row(law_gauge, divider, left_stack, buff=0.44, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,

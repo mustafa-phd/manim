@@ -802,13 +802,17 @@ def reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
         _play_with_drift(*anims, rt=child_rt)
 
 
-def rtl_row(*items, buff=0.5, aligned_edge=None):
-    """Row read right-to-left: first item lands rightmost."""
+def rtl_row(*items, buff=0.5, aligned_edge=ORIGIN):
+    """Row read right-to-left: first item lands rightmost.
+
+    Defaults to automatic vertical centering (`aligned_edge=ORIGIN`) so shorter
+    elements/columns automatically center vertically against taller siblings.
+    """
     from manim import Group, VMobject
 
-    kw = {"aligned_edge": aligned_edge} if aligned_edge is not None else {}
+    edge = ORIGIN if aligned_edge is None else aligned_edge
     cls = VGroup if all(isinstance(it, VMobject) for it in items) else Group
-    return cls(*reversed(items)).arrange(RIGHT, buff=buff, **kw)
+    return cls(*reversed(items)).arrange(RIGHT, buff=buff, aligned_edge=edge)
 
 
 def rtl_stack(*items, buff=0.24, aligned_edge=RIGHT):
@@ -829,6 +833,33 @@ def centered_stack(*items, buff=0.22):
 
     cls = VGroup if all(isinstance(it, VMobject) for it in items) else Group
     return cls(*items).arrange(DOWN, buff=buff, aligned_edge=ORIGIN)
+
+
+def labeled_visual(visual, label, *, buff: float = 0.22, position: str = "below"):
+    """Pair a visual mobject with a label/caption automatically centered on the X-axis.
+
+    Guarantees `abs(visual.get_x() - label.get_x()) < 1e-3` regardless of whether the
+    caption is wider or narrower than the visual object.
+    """
+    pos = str(position or "below").strip().lower()
+    if pos == "above":
+        grp = centered_stack(label, visual, buff=float(buff))
+    else:
+        grp = centered_stack(visual, label, buff=float(buff))
+    grp.visual = visual
+    grp.label = label
+    return grp
+
+
+def split_columns(*items, buff: float = 0.50, aligned_edge=ORIGIN, divider=None):
+    """Side-by-side RTL columns (index 0 rightmost) automatically vertically centered (`ORIGIN`).
+
+    Optionally inserts `divider` between consecutive columns when provided.
+    """
+    seq = list(items)
+    if divider is not None and len(seq) == 2:
+        seq = [seq[0], divider, seq[1]]
+    return rtl_row(*seq, buff=float(buff), aligned_edge=aligned_edge)
 
 
 def place_rtl(
@@ -1180,7 +1211,7 @@ class RTLGrid:
         buff: float = 0.50,
         header_mob=None,
         gap: float = 0.34,
-        aligned_edge=None,
+        aligned_edge=ORIGIN,
         equalize_heights: bool = True,
         primary_ratio: float | None = None,
         enforce_hierarchy: bool = True,
@@ -1261,7 +1292,7 @@ class RTLGrid:
         buff: float = 0.45,
         header_mob=None,
         gap: float = 0.30,
-        aligned_edge=None,
+        aligned_edge=ORIGIN,
         strict: bool = True,
     ):
         """Single-speaker RTL split placing the person's portrait on the RIGHT by default
@@ -1615,7 +1646,7 @@ def icon_text_inline(
 ):
     """Atomically pair a direct unboxed icon (1.33x text height) on the exact same horizontal line."""
     ic = direct_icon(icon_name, color, paired_text=text_mob, bg=bg)
-    row = rtl_row(ic, text_mob, buff=buff)
+    row = rtl_row(ic, text_mob, buff=buff, aligned_edge=ORIGIN)
     row.icon_mob = ic
     row.text_mob = text_mob
     return row
@@ -2449,7 +2480,7 @@ __all__ = [
     "DEFAULT_SUBPROCESS_TIMEOUT", "sanitize_svg_markup",
     "_rasterize_svg_to_png", "_strip_svg_gradients", "_load_flat_logo_svg",
     "_rasterize_logo_png", "header", "ensure_logo", "crossfade_plate",
-    "transition_plate", "store_shot", "reveal_text", "rtl_row", "rtl_stack", "centered_stack", "place_rtl",
+    "transition_plate", "store_shot", "reveal_text", "rtl_row", "rtl_stack", "centered_stack", "labeled_visual", "split_columns", "place_rtl",
     "RTLGrid", "rtl_grid", "LayoutOverflowError",
     "fit",
     "clamp_safe", "uniform_fit",

@@ -7,7 +7,7 @@ stroke, and padding, alongside `equalize_card_heights`, `card_row`, and
 """
 from __future__ import annotations
 
-from manim import DOWN, LEFT, OUT, RIGHT, UP, Group, Prism, RoundedRectangle, VGroup
+from manim import DOWN, LEFT, ORIGIN, OUT, RIGHT, Group, Prism, RoundedRectangle, VGroup
 
 from components.layout import fit as _fit_mob
 from components.tokens import (
@@ -330,7 +330,7 @@ def equalize_card_heights(cards, target_height=None):
         for c in portraits:
             if hasattr(c, "portrait") and hasattr(c, "caption"):
                 c.caption.next_to(c.portrait, DOWN, buff=0.14)
-                c.caption.align_to(c.portrait, RIGHT)
+                c.caption.set_x(float(c.portrait.get_center()[0]))
 
     return items
 
@@ -367,7 +367,7 @@ def card_row(
     cards,
     *,
     buff=0.40,
-    aligned_edge=UP,
+    aligned_edge=ORIGIN,
     target_height=None,
     rtl=True,
     align_content_top=True,
@@ -423,7 +423,7 @@ def speaker_portrait_split(
     portrait_side: str = "RIGHT",
     buff: float = 0.45,
     max_width: float | None = SAFE_CONTENT_WIDTH,
-    aligned_edge=None,
+    aligned_edge=ORIGIN,
     enforce_hierarchy: bool = True,
 ):
     """Single-speaker RTL split placing the person's portrait on the RIGHT by default

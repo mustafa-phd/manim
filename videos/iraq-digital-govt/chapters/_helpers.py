@@ -22,7 +22,13 @@ from components.icons import (
     sanitize_svg_markup,
     validate_and_sanitize_svg_strict,
 )
-from components.layout import rtl_grid, rtl_row, rtl_stack, smartphone_mockup
+from components.layout import (
+    centered_stack,
+    rtl_grid,
+    rtl_row,
+    rtl_stack,
+    smartphone_mockup,
+)
 from components.plates import _is_valid_cached_file
 from components.realmedia import bg as _bg
 from components.shot_helpers import (
@@ -235,6 +241,7 @@ __all__ = [
     "ar_title",
     "rtl_row",
     "rtl_stack",
+    "centered_stack",
     "rtl_grid",
     "progress_bar_rtl",
     "bar_chart_rtl",
