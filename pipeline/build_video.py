@@ -668,13 +668,13 @@ def run_preflight(
         apca_pairs = theme_mod.validate_all_apca_pairs()
         checks.append({
             "name": "theme:wcag_palette", "required": True, "ok": True,
-            "detail": f"WCAG 2.2 AA + WCAG 3.0 APCA gate passed ({len(pairs)} WCAG pairs, {len(apca_pairs)} APCA pairs verified)",
+            "detail": f"WCAG 2.2 AA/AAA normative gate passed ({len(pairs)} WCAG pairs verified; {len(apca_pairs)} advisory APCA pairs reported)",
             "fix": "",
         })
     except Exception as exc:
         checks.append({
             "name": "theme:wcag_palette", "required": True, "ok": False, "detail": str(exc),
-            "fix": "Run `python3 -c 'from components.tokens import validate_all_wcag_pairs, validate_all_apca_pairs; validate_all_wcag_pairs(); validate_all_apca_pairs()'` and fix failing contrast tokens",
+            "fix": "Run `python3 -c 'from components.tokens import validate_all_wcag_pairs; validate_all_wcag_pairs()'` and fix failing WCAG 2.2 contrast tokens",
         })
 
     ep_dir = resolve_episode_dir(episode, repo_root=root)
@@ -3068,6 +3068,11 @@ def _build_cli_parser() -> argparse.ArgumentParser:
         default=None,
         help="ITU-R BT.2100-3 HDR transfer function for HDR profiles (pq/smpte2084 default or hlg/arib-std-b67).",
     )
+    parser.add_argument(
+        "--aces2-lut",
+        default=None,
+        help="Optional baked ACES 2.0 .cube 3D LUT path applied in floating-point RGB (gbrpf32le) before PQ/BT.2020 conversion.",
+    )
     parser.add_argument("--two-pass", action="store_true", help="Enable true 2-pass Constrained VBR encoding for --profile exports.")
     parser.add_argument(
         "--lossless-intermediates",
@@ -3567,6 +3572,9 @@ def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentPa
     export_kwargs: dict[str, Any] = {"audio_path": resolved_audio}
     if hdr_transfer is not None:
         export_kwargs["hdr_transfer"] = hdr_transfer
+    aces2_lut = getattr(args, "aces2_lut", None)
+    if aces2_lut:
+        export_kwargs["aces2_lut_path"] = aces2_lut
     is_mixed_wav = bool(ctx.get("profile_audio_is_mixed_wav"))
     if args.two_pass:
         export_kwargs["two_pass"] = True
