@@ -75,27 +75,28 @@ FACEBOOK_DARK_UI_BG = "#18191A"
 LIGHT_UI_BG = "#FFFFFF"
 
 # Canonical brand palette tokens (100% solid flat colors; zero gradients/glow)
-# Deep Indigo canvas + Sovereign Gold 5-pointed star + Completely Blue (#4DA6FF) orbital ring
+# Deep Indigo canvas + 100% Solid Blue (#4DA6FF) 5-pointed star + Canonical Violet-Lavender (#C6B4FC) orbital ring
 BRAND_COLOR_BG_CORE = C.BG                   # #12002B (full-canvas deep indigo)
 BRAND_COLOR_WALL_BG = C.SURFACE_DEEP         # #160836 (flat 2D architectural safe-zone band)
 BRAND_COLOR_SURFACE = C.SURFACE              # #241047 (flat 2D architectural planes & coordinate grid)
 BRAND_COLOR_INDIGO = C.INDIGO                # #4B0082 (canonical primary royal indigo)
 BRAND_COLOR_BORDER = C.BORDER                # #B5A6D4 (crisp banner horizontal rules)
 BRAND_COLOR_AVATAR_BG = C.BG                 # #12002B (WCAG 19.80:1, APCA 105.4 on #FFFFFF)
-BRAND_COLOR_GOLD = C.GOLD                    # #F0B429 (5-pointed star outer; WCAG 10.62:1, APCA 67.1 on #12002B)
-BRAND_COLOR_GOLD_LIGHT = C.GOLD_LIGHT        # #FFD166 (pure-tech pillars; WCAG 13.73:1, APCA 81.9 on #12002B)
-BRAND_COLOR_VIOLET = C.VIOLET                # #C6B4FC (architectural accents; WCAG 10.69:1, APCA 67.2 on #12002B)
-BRAND_COLOR_STAR_OUTER = C.CREAM             # #FFF7E6 (5-pointed star inner core; WCAG 18.57:1, APCA 102.5 on #12002B)
+BRAND_COLOR_GOLD = C.GOLD                    # #F0B429 (canonical Sovereign Gold banner accents; WCAG 10.62:1, APCA 67.1 on #12002B)
+BRAND_COLOR_GOLD_LIGHT = C.GOLD_LIGHT        # #FFD166 (pure-tech pillars & satellite node; WCAG 13.73:1, APCA 81.9 on #12002B)
+BRAND_COLOR_VIOLET = C.VIOLET                # #C6B4FC (canonical Violet-Lavender ring & accents; WCAG 10.69:1, APCA 67.2 on #12002B)
+BRAND_COLOR_STAR_OUTER = C.CREAM             # #FFF7E6 (Warm Cream guiding star core & glint; WCAG 18.57:1, APCA 102.5 on #12002B)
+BRAND_COLOR_STAR_BLUE = "#4DA6FF"            # 100% solid blue 5-pointed star (WCAG 7.74:1/7.50:1/6.89:1, APCA 51.8/51.9/51.0 on BG/YT/FB)
 BRAND_COLOR_PAPER = C.PAPER                  # #F6E8C8 (warm archival paper bridge tone)
 BRAND_COLOR_SAND = C.SAND                    # #D8C9A3 (warm sandstone bridge tone)
-BRAND_COLOR_ORBIT_RING = "#4DA6FF"           # Completely blue ring (WCAG 7.74:1/7.50:1/6.89:1, APCA 51.8/51.9/51.0 on BG/YT/FB)
-BRAND_COLOR_SATELLITE = BRAND_COLOR_ORBIT_RING  # #4DA6FF (solid blue companion node matching the ring)
-BRAND_COLOR_SATELLITE_GLINT = C.CREAM        # #FFF7E6 (crisp warm cream inner 5-point star glint)
+BRAND_COLOR_ORBIT_RING = C.VIOLET            # #C6B4FC (canonical Violet-Lavender orbital ring; WCAG 10.69:1, APCA 67.2 on #12002B)
+BRAND_COLOR_SATELLITE = C.GOLD_LIGHT         # #FFD166 (canonical Sovereign Gold Light companion node)
+BRAND_COLOR_SATELLITE_GLINT = C.CREAM        # #FFF7E6 (crisp Warm Cream inner 5-point star glint)
 BRAND_COLOR_HERO_TEXT = "#F5F2FF"            # WCAG 16.96:1, APCA 99.6 on #160836
 BRAND_COLOR_PILLARS = BRAND_COLOR_GOLD_LIGHT # #FFD166 (WCAG 12.98:1, APCA 81.5 on #160836)
-BRAND_COLOR_PILLAR_DOT = BRAND_COLOR_ORBIT_RING  # #4DA6FF (solid blue circular dot • separator)
+BRAND_COLOR_PILLAR_DOT = BRAND_COLOR_ORBIT_RING  # #C6B4FC (canonical Violet-Lavender circular dot • separator)
 
-# Disallowed off-palette green/teal hex colors (blues are explicitly allowed and required for the ring)
+# Disallowed off-palette green/teal hex colors (solid blue #4DA6FF is explicitly required for the 5-pointed star)
 BRAND_FORBIDDEN_OFF_PALETTE_HEX: tuple[str, ...] = (
     "#4ADE80",
     "#2DD4BF",
@@ -369,7 +370,7 @@ def _five_point_star_points(
 
 
 def _brand_avatar_geometry_tokens() -> dict[str, Any]:
-    """Compute pure 2D flat geometric 5-pointed star & completely blue orbital ring for 1080x1080."""
+    """Compute pure 2D flat geometric 100% solid blue 5-pointed star & canonical violet orbital ring for 1080x1080."""
     cx, star_cy = 540.0, 562.0
     ocx, ocy = AVATAR_ORBIT_CX, AVATAR_ORBIT_CY
     rx, ry, rot_deg = AVATAR_ORBIT_RX, AVATAR_ORBIT_RY, AVATAR_ORBIT_ROT_DEG
@@ -385,14 +386,13 @@ def _brand_avatar_geometry_tokens() -> dict[str, Any]:
         "cut_start_x": cut_start_x, "cut_start_y": cut_start_y,
         "cut_end_x": cut_end_x, "cut_end_y": cut_end_y,
         "sx": sx, "sy": sy,
-        "star_outer_pts": _five_point_star_points(cx, star_cy, r_outer=296.0, r_inner=118.0),
-        "star_inner_pts": _five_point_star_points(cx, star_cy, r_outer=156.0, r_inner=64.0),
+        "star_pts": _five_point_star_points(cx, star_cy, r_outer=296.0, r_inner=118.0),
         "sat_star_pts": _five_point_star_points(0.0, 0.0, r_outer=24.0, r_inner=10.0),
     }
 
 
 def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
-    """Compile pure 2D flat geometric 5-pointed star + completely blue ring ``logo_final.svg`` / ``logo_nobg.svg``."""
+    """Compile pure 2D flat geometric 100% solid blue 5-pointed star + canonical violet ring ``logo_final.svg`` / ``logo_nobg.svg``."""
     g = _brand_avatar_geometry_tokens()
     title_text = (
         "شعار قناة الفرقدي العراقي (خلفية شفافة)"
@@ -400,9 +400,9 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
         else "شعار قناة الفرقدي العراقي"
     )
     desc_text = (
-        "شعار الفرقدي العراقي بخلفية شفافة: نجمة خماسية هندسية مسطحة ثنائية الأبعاد باللون الذهبي والكريمي تحيط بها حلقة مدارية زرقاء تماماً."
+        "شعار الفرقدي العراقي بخلفية شفافة: نجمة خماسية هندسية مسطحة ثنائية الأبعاد باللون الأزرق الكامل تحيط بها حلقة مدارية بنفسجية فاتحة."
         if transparent
-        else "شعار الفرقدي العراقي: نجمة خماسية هندسية مسطحة ثنائية الأبعاد باللون الذهبي والكريمي تحيط بها حلقة مدارية زرقاء تماماً على خلفية نيلية داكنة مسطحة."
+        else "شعار الفرقدي العراقي: نجمة خماسية هندسية مسطحة ثنائية الأبعاد باللون الأزرق الكامل تحيط بها حلقة مدارية بنفسجية فاتحة على خلفية نيلية داكنة مسطحة."
     )
     bg_layer = ""
     if not transparent:
@@ -443,7 +443,7 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
     </mask>
   </defs>{bg_layer}
 
-  <!-- 2. COMPLETELY BLUE 2D ORBIT RING: BACK ARC (Passes behind the 5-pointed star) -->
+  <!-- 2. CANONICAL VIOLET-LAVENDER 2D ORBIT RING: BACK ARC (Passes behind the 5-pointed star) -->
   <g id="orbitBack">
     <path
       d="M {g['lx']:.2f} {g['ly']:.2f} A {g['rx']:.0f} {g['ry']:.0f} {g['rot_deg']:.0f} 0 1 {g['rx_pt']:.2f} {g['ry_pt']:.2f}"
@@ -454,17 +454,12 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
     />
   </g>
 
-  <!-- 3. ICONIC 5-POINTED STAR OUTER BODY (Pure 2D Flat Sovereign Gold) -->
+  <!-- 3. ICONIC 5-POINTED STAR (Pure 2D Flat 100% Solid Blue #4DA6FF) -->
   <g id="emblemCore" mask="url(#orbitKnockoutMask)">
-    <polygon id="fivePointStarOuter" points="{g['star_outer_pts']}" fill="{BRAND_COLOR_GOLD}" />
+    <polygon id="fivePointStar" points="{g['star_pts']}" fill="{BRAND_COLOR_STAR_BLUE}" />
   </g>
 
-  <!-- 4. ICONIC 5-POINTED STAR INNER CORE (Pure 2D Flat Warm Cream) -->
-  <g id="polarBeaconStar" mask="url(#orbitKnockoutMask)">
-    <polygon id="fivePointStarInner" points="{g['star_inner_pts']}" fill="{BRAND_COLOR_STAR_OUTER}" />
-  </g>
-
-  <!-- 5. COMPLETELY BLUE 2D ORBIT RING: FRONT ARC (True alpha gap around companion node) -->
+  <!-- 4. CANONICAL VIOLET-LAVENDER 2D ORBIT RING: FRONT ARC (True alpha gap around companion node) -->
   <g id="orbitFront" mask="url(#satelliteKnockoutMask)">
     <path
       d="M {g['rx_pt']:.2f} {g['ry_pt']:.2f} A {g['rx']:.0f} {g['ry']:.0f} {g['rot_deg']:.0f} 0 1 {g['lx']:.2f} {g['ly']:.2f}"
@@ -475,7 +470,7 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
     />
   </g>
 
-  <!-- 6. COMPANION ORBITAL NODE (Solid Blue Sphere & Warm Cream 5-Point Star Glint) -->
+  <!-- 5. COMPANION ORBITAL NODE (Canonical Sovereign Gold Light Sphere & Warm Cream 5-Point Star Glint) -->
   <g id="satelliteNode" transform="translate({g['sx']:.2f}, {g['sy']:.2f})">
     <circle cx="0" cy="0" r="44" fill="{BRAND_COLOR_SATELLITE}" />
     <polygon points="{g['sat_star_pts']}" fill="{BRAND_COLOR_SATELLITE_GLINT}" />
@@ -495,7 +490,7 @@ def _brand_compass_emblem_markup(
     *,
     suffix: str,
 ) -> tuple[str, str, tuple[float, float, float, float]]:
-    """Render the unified pure 2D flat 5-pointed star & completely blue ring emblem in native coordinates.
+    """Render the unified pure 2D flat 100% solid blue 5-pointed star & canonical violet ring emblem in native coordinates.
 
     Returns ``(mask_defs_xml, emblem_group_xml, (x0, y0, x1, y1))`` with zero gradients and zero glows.
     """
@@ -531,8 +526,7 @@ def _brand_compass_emblem_markup(
     mw, mh = round((bb_x1 - bb_x0) + 2.0 * mask_pad, 2), round((bb_y1 - bb_y0) + 2.0 * mask_pad, 2)
 
     star_cx, star_cy = _tx(540.0), _ty(562.0)
-    star_outer = _five_point_star_points(star_cx, star_cy, r_outer=296.0 * scale, r_inner=118.0 * scale)
-    star_inner = _five_point_star_points(star_cx, star_cy, r_outer=156.0 * scale, r_inner=64.0 * scale)
+    star_pts = _five_point_star_points(star_cx, star_cy, r_outer=296.0 * scale, r_inner=118.0 * scale)
     sat_cx, sat_cy = _tx(sx_raw), _ty(sy_raw)
     sat_star = _five_point_star_points(sat_cx, sat_cy, r_outer=24.0 * scale, r_inner=10.0 * scale)
 
@@ -563,8 +557,7 @@ def _brand_compass_emblem_markup(
         stroke-linecap="round"
       />
       <g mask="url(#{mask_orbit_id})">
-        <polygon points="{star_outer}" fill="{BRAND_COLOR_GOLD}" />
-        <polygon points="{star_inner}" fill="{BRAND_COLOR_STAR_OUTER}" />
+        <polygon points="{star_pts}" fill="{BRAND_COLOR_STAR_BLUE}" />
       </g>
       <g mask="url(#{mask_sat_id})">
         <path
@@ -734,7 +727,7 @@ def _brand_banner_platform_spec(platform: str) -> dict[str, Any]:
             "title_id": "bannerTitle", "desc_id": "bannerDesc",
             "title_ar": "الفرقدي العراقي — بانر يوتيوب الرسمي",
             "desc_ar": (
-                "بانر قناة الفرقدي العراقي بهوية هندسية مسطحة ثنائية الأبعاد بدون تدرجات: شعار النجمة الخماسية والحلقة الزرقاء "
+                "بانر قناة الفرقدي العراقي بهوية هندسية مسطحة ثنائية الأبعاد بدون تدرجات: شعار النجمة الخماسية الزرقاء والحلقة البنفسجية "
                 "يميناً وعنوان القناة والأقسام التكنولوجية مفصولة بدوائر يساراً ضمن مناطق أمان يوتيوب 2560×1440."
             ),
             "band_y": 508.5, "band_h": 423.0,
@@ -754,7 +747,7 @@ def _brand_banner_platform_spec(platform: str) -> dict[str, Any]:
             "title_id": "fbCoverTitle", "desc_id": "fbCoverDesc",
             "title_ar": "الفرقدي العراقي — غلاف فيسبوك الرسمي",
             "desc_ar": (
-                "غلاف فيسبوك لقناة الفرقدي العراقي بهوية هندسية مسطحة ثنائية الأبعاد بدون تدرجات: شعار النجمة الخماسية والحلقة الزرقاء "
+                "غلاف فيسبوك لقناة الفرقدي العراقي بهوية هندسية مسطحة ثنائية الأبعاد بدون تدرجات: شعار النجمة الخماسية الزرقاء والحلقة البنفسجية "
                 "يميناً وعنوان القناة والأقسام التكنولوجية مفصولة بدوائر يساراً بإحداثيات أصلية 1640×924."
             ),
             "band_y": 150.0, "band_h": 624.0,
@@ -926,7 +919,7 @@ def brand_compile_banner_svg(platform: str) -> str:
     </g>
   </g>
 
-  <!-- 3. BOXLESS RTL HERO COMPOSITION (5-Pointed Star & Blue Ring Emblem RIGHT, Gold Divider, Title + Pure-Tech Pillars LEFT) -->
+  <!-- 3. BOXLESS RTL HERO COMPOSITION (Solid Blue 5-Pointed Star & Violet Ring Emblem RIGHT, Gold Divider, Title + Pure-Tech Pillars LEFT) -->
   <g id="bannerHero">
 {emblem_group_xml}
     <polygon points="{div_top_cap}" fill="{BRAND_COLOR_GOLD_LIGHT}" />
@@ -1130,19 +1123,26 @@ def _brand_parse_svg_safe(raw: str) -> ET.Element:
 
 
 def _brand_audit_avatar_emblem_spec(root: ET.Element, svg_name: str, violations: list[str]) -> None:
-    """Verify avatar SVGs feature a 5-pointed star (10-vertex polygon) and completely blue orbit ring."""
+    """Verify avatar SVGs feature a 100% solid blue 5-pointed star and canonical violet-lavender orbit ring."""
     by_id = {e.attrib["id"]: e for e in root.iter() if "id" in e.attrib}
     core = by_id.get("emblemCore")
-    has_5pt = False
-    if core is not None:
-        for poly in core.iter():
-            if _brand_local_tag(poly.tag) == "polygon":
-                nums = re.findall(r"[-+]?\d*\.?\d+", poly.attrib.get("points", ""))
-                if len(nums) == 20:
-                    has_5pt = True
-                    break
-    if not has_5pt:
-        violations.append(f"{svg_name}: missing 5-pointed star (10-vertex polygon) in #emblemCore")
+    star_polys = [
+        p for p in (core.iter() if core is not None else ())
+        if _brand_local_tag(p.tag) == "polygon"
+        and len(re.findall(r"[-+]?\d*\.?\d+", p.attrib.get("points", ""))) == 20
+    ]
+    if len(star_polys) != 1:
+        violations.append(
+            f"{svg_name}: expected single 5-pointed star (10-vertex polygon) in #emblemCore (found {len(star_polys)})"
+        )
+    else:
+        star_fill = str(star_polys[0].attrib.get("fill", "")).strip().upper()
+        if star_fill != BRAND_COLOR_STAR_BLUE.upper():
+            violations.append(
+                f"{svg_name}: 5-pointed star must be 100% solid blue {BRAND_COLOR_STAR_BLUE} (got {star_fill or 'none'})"
+            )
+    if "polarBeaconStar" in by_id or "fivePointStarInner" in by_id:
+        violations.append(f"{svg_name}: forbidden two-tone star split (#polarBeaconStar/#fivePointStarInner) found")
     for oid in ("orbitBack", "orbitFront"):
         grp = by_id.get(oid)
         strokes = (
@@ -1152,7 +1152,7 @@ def _brand_audit_avatar_emblem_spec(root: ET.Element, svg_name: str, violations:
         )
         if not strokes or any(s != BRAND_COLOR_ORBIT_RING.upper() for s in strokes):
             violations.append(
-                f"{svg_name}: #{oid} must use solid blue stroke {BRAND_COLOR_ORBIT_RING} (got {strokes})"
+                f"{svg_name}: #{oid} must use canonical violet-lavender stroke {BRAND_COLOR_ORBIT_RING} (got {strokes})"
             )
 
 
@@ -1509,7 +1509,6 @@ def _brand_extract_rendered_colors(elem: ET.Element, *, skip_glint: bool = False
 _BRAND_AVATAR_INTERNAL_GROUPS: tuple[str, ...] = (
     "orbitBack",
     "emblemCore",
-    "polarBeaconStar",
     "orbitFront",
     "satelliteNode",
 )
