@@ -38,7 +38,7 @@ import threading
 import time
 from collections import OrderedDict
 from pathlib import Path
-from urllib.parse import unquote, urljoin, urlparse
+from urllib.parse import quote, unquote, urljoin, urlparse
 
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
@@ -1718,6 +1718,8 @@ def score_candidate_relevance(
     motif="",
     used_urls=None,
     used_paths=None,
+    min_width=MIN_REMOTE_WIDTH,
+    min_height=MIN_REMOTE_HEIGHT,
 ):
     """Weighted semantic shot-to-image scorer & ranker returning a normalized [0.0, 1.0] score.
 
@@ -1762,16 +1764,19 @@ def score_candidate_relevance(
     if not clean:
         rejection_reasons.append("editorial_denylist")
 
-    # 2. Hard resolution & landscape aspect gate (>= 3840x2160 native 4K minimum, aspect >= 1.25)
-    is_4k = (width >= NATIVE_4K_WIDTH and height >= NATIVE_4K_HEIGHT)
+    # 2. Hard resolution & landscape aspect gate (>= min_width x min_height, aspect >= 1.25)
+    is_4k = _is_native_4k(width, height)
+    is_8k = _is_native_8k(width, height)
     aspect = width / max(height, 1) if height > 0 else 0.0
-    if width < MIN_REMOTE_WIDTH or height < MIN_REMOTE_HEIGHT:
+    if width < min_width or height < min_height:
         rejection_reasons.append("below_min_resolution")
         res_score = 0.0
-    elif is_4k:
+    elif is_8k:
         res_score = 1.0
+    elif is_4k:
+        res_score = 0.90
     else:
-        res_score = 0.78
+        res_score = 0.75
 
     if width <= height or aspect < MIN_REMOTE_ASPECT:
         rejection_reasons.append("non_landscape_aspect")
@@ -1875,6 +1880,7 @@ def score_candidate_relevance(
         "score": final_score,
         "accepted": accepted,
         "is_4k": is_4k,
+        "is_8k": is_8k,
         "components": {
             "keyword_overlap": round(keyword_score, 4),
             "resolution_tier": round(res_score, 4),
@@ -2675,9 +2681,133 @@ def _theme_for(rel_path):
     return (stem.replace("_", " ").replace("-", " "), f"لقطة مرتبطة بالملف {stem}", "skyline", GOLD_RGB, rel_path.endswith(".png"))
 
 
-def _score_candidate(width, height, license_name=""):
-    """Rank higher-resolution landscape (>=1600x900, aspect >=1.25) open-license candidates."""
-    if width < MIN_REMOTE_WIDTH or height < MIN_REMOTE_HEIGHT:
+def _build_screening_telemetry(verdict: dict | None) -> tuple[str, str]:
+    """Derive canonical non-empty (screening_method, screening_notes) from a screening verdict."""
+    v = verdict if isinstance(verdict, dict) else {}
+    method = str(v.get("screening_method") or v.get("method") or "").strip()
+    if not method:
+        method = "automated_visual_ocr" if v.get("ocr_used") else "automated_visual_heuristic"
+    notes = str(v.get("screening_notes") or v.get("notes") or "").strip()
+    if not notes:
+        metrics = v.get("metrics") if isinstance(v.get("metrics"), dict) else {}
+        flags = [str(f) for f in (v.get("flags") or []) if f]
+        score = float(v.get("score") if v.get("score") is not None else 1.0)
+        corner_risk = float(metrics.get("corner_risk") or 0.0)
+        diag_risk = float(metrics.get("diag_risk") or 0.0)
+        flags_str = ",".join(flags) if flags else "none"
+        notes = (
+            f"passed={bool(v.get('passed', True))}; score={score:.4f}; "
+            f"ocr_used={bool(v.get('ocr_used'))}; corner_risk={corner_risk:.3f}; "
+            f"diag_risk={diag_risk:.3f}; flags={flags_str}"
+        )
+    return method, notes
+
+
+def audit_shot_photo_diversity(
+    episode: str | Path | None = None,
+    *,
+    repo_root: str | Path = REPO_ROOT,
+    min_diversity_ratio: float = 0.90,
+) -> dict:
+    """Audit shot-level photo reuse across ``videos/<episode>/chapters/shots*.py``.
+
+    Scans every ``shots*.py`` module via AST call-graph analysis (matching
+    ``discover_referenced_assets``) to detect cross-chapter and intra-chapter
+    photo reuse and compute the unique-photo diversity ratio (target >= 90%).
+    """
+    ep_dir = resolve_episode_dir(episode, repo_root=repo_root)
+    chapters_dir = ep_dir / "chapters"
+    real_root = (Path(repo_root) / "assets" / "real").resolve()
+    mod_bases = _module_asset_bases(episode=episode, repo_root=repo_root)
+
+    rm_helpers: dict[str, set[str]] = {}
+    rm_path = Path(repo_root) / "components" / "realmedia.py"
+    if not rm_path.exists():
+        rm_path = Path(repo_root) / "pipeline" / "realmedia.py"
+    if rm_path.exists():
+        rm_tree = ast.parse(rm_path.read_text(encoding="utf-8"), filename=str(rm_path))
+        rm_helpers = _build_helper_asset_map(rm_tree, real_root, real_root)
+
+    shot_files = sorted(chapters_dir.glob("shots*.py")) if chapters_dir.is_dir() else []
+    photo_to_shots: dict[str, list[str]] = {}
+    photo_to_chapters: dict[str, set[str]] = {}
+    chapter_summary: dict[str, dict] = {}
+    total_shots = 0
+    shots_with_photos = 0
+    total_photo_usages = 0
+
+    for fpath in shot_files:
+        fname = fpath.name
+        chapter_name = fpath.stem
+        base = mod_bases.get(fname, real_root)
+        tree = ast.parse(fpath.read_text(encoding="utf-8"), filename=str(fpath))
+        mod_helpers = _build_helper_asset_map(tree, base, real_root, external_helpers=rm_helpers)
+
+        ch_shots = 0
+        ch_usages = 0
+        ch_unique: set[str] = set()
+        for node in tree.body:
+            if not isinstance(node, ast.ClassDef):
+                continue
+            ch_shots += 1
+            total_shots += 1
+            assets = _extract_ast_image_literals(node, base, real_root)
+            for callee in _extract_called_func_names(node):
+                if callee in mod_helpers:
+                    assets |= mod_helpers[callee]
+                if callee in rm_helpers:
+                    assets |= rm_helpers[callee]
+            # Focus on photographic plates (exclude transparent foreground overlays if .png)
+            photos = sorted(a for a in assets if not a.lower().endswith(".png"))
+            if photos:
+                shots_with_photos += 1
+            for rel in photos:
+                ch_usages += 1
+                total_photo_usages += 1
+                ch_unique.add(rel)
+                photo_to_shots.setdefault(rel, []).append(f"{chapter_name}:{node.name}")
+                photo_to_chapters.setdefault(rel, set()).add(chapter_name)
+
+        chapter_summary[chapter_name] = {
+            "shots": ch_shots,
+            "photo_usages": ch_usages,
+            "unique_photos": len(ch_unique),
+        }
+
+    unique_photos = len(photo_to_shots)
+    diversity_ratio = round(unique_photos / total_photo_usages, 4) if total_photo_usages > 0 else 1.0
+    reused_photos = {
+        rel: sorted(shots)
+        for rel, shots in sorted(photo_to_shots.items())
+        if len(shots) > 1
+    }
+    cross_chapter_reused = {
+        rel: {
+            "chapters": sorted(photo_to_chapters[rel]),
+            "shots": sorted(photo_to_shots[rel]),
+        }
+        for rel in sorted(photo_to_chapters)
+        if len(photo_to_chapters[rel]) > 1
+    }
+    return {
+        "episode": ep_dir.name,
+        "total_shots": total_shots,
+        "shots_with_photos": shots_with_photos,
+        "total_photo_usages": total_photo_usages,
+        "unique_photos": unique_photos,
+        "unique_photo_diversity_ratio": diversity_ratio,
+        "min_diversity_ratio": float(min_diversity_ratio),
+        "passed": bool(diversity_ratio >= float(min_diversity_ratio)),
+        "reused_photos": reused_photos,
+        "cross_chapter_reused_photos": cross_chapter_reused,
+        "cross_chapter_reuse_count": len(cross_chapter_reused),
+        "chapter_summary": chapter_summary,
+    }
+
+
+def _score_candidate(width, height, license_name="", *, min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT):
+    """Rank higher-resolution landscape open-license candidates, rewarding native 8K (>=7680x4320) without a 4800px cap."""
+    if width < min_width or height < min_height:
         return -1.0
     if width <= height:
         return -1.0
@@ -2685,58 +2815,17 @@ def _score_candidate(width, height, license_name=""):
     if aspect < MIN_REMOTE_ASPECT:
         return -1.0
     aspect_penalty = abs(aspect - (16.0 / 9.0)) * 2.0
-    res_score = min(width / 1920.0, 2.5) * 3.0
+    res_score = min(width / 1920.0, 6.0) * 3.0
+    native_8k_bonus = 4.0 if _is_native_8k(width, height) else 0.0
     lic = (license_name or "").lower()
     lic_bonus = 1.5 if any(k in lic for k in ("cc0", "public domain", "pd", "cc-by", "cc by")) else 0.2
-    return res_score + lic_bonus - aspect_penalty
+    return res_score + native_8k_bonus + lic_bonus - aspect_penalty
 
 
-def fetch_wikimedia_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
-    """Search Wikimedia Commons and return ranked clean, high-res landscape,
-    semantically verified, allowlisted candidates."""
-    try:
-        import requests  # noqa: F401
-    except ImportError as exc:
-        if raise_on_error:
-            raise RuntimeError(f"requests library unavailable: {exc}") from exc
-        logger.warning("Skipping Wikimedia search (requests unavailable): %s", exc)
-        return []
-    api = "https://commons.wikimedia.org/w/api.php"
-    if not is_url_allowed(api, allowed_domains):
-        msg = f"Wikimedia API domain not in allowlist: {api}"
-        if raise_on_error:
-            raise ValueError(msg)
-        logger.warning(msg)
-        return []
-    params = {
-        "action": "query",
-        "generator": "search",
-        "gsrsearch": f"{query} filetype:bitmap",
-        "gsrnamespace": 6,
-        "gsrlimit": 15,
-        "prop": "imageinfo",
-        "iiprop": "url|size|mime|extmetadata",
-        "iiurlwidth": DEFAULT_W,
-        "format": "json",
-    }
-    headers = {"User-Agent": "AlfarqadiManimPipeline/1.0 (https://github.com/mustafa-phd/manim)"}
-    try:
-        resp = _safe_http_get(api, allowed_domains, params=params, headers=headers, timeout=timeout)
-        if resp.status_code != 200:
-            msg = f"Wikimedia API returned HTTP {resp.status_code} for query={query!r}"
-            if raise_on_error:
-                raise RuntimeError(msg)
-            logger.warning(msg)
-            return []
-        pages = resp.json().get("query", {}).get("pages", {})
-    except Exception as exc:
-        if raise_on_error:
-            raise
-        logger.warning("Wikimedia candidate search failed for %r: %s", query, exc)
-        return []
-
+def _parse_wikimedia_pages(pages, query, allowed_domains, *, min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT):
+    """Parse and rank Wikimedia Commons imageinfo pages against resolution and relevance gates."""
     ranked = []
-    for page in pages.values():
+    for page in (pages or {}).values():
         title = page.get("title", "")
         infos = page.get("imageinfo") or []
         if not infos:
@@ -2749,7 +2838,6 @@ def fetch_wikimedia_candidates(query, allowed_domains, timeout=8, raise_on_error
         orig_h = int(info.get("height") or 0)
         orig_url = (info.get("url") or "").split("?", 1)[0]
         thumb_url = (info.get("thumburl") or "").split("?", 1)[0]
-        # Prioritize native 4K (>= 3840x2160) original asset over downscaled thumbnails
         if (
             orig_w >= NATIVE_4K_WIDTH
             and orig_h >= NATIVE_4K_HEIGHT
@@ -2774,9 +2862,9 @@ def fetch_wikimedia_candidates(query, allowed_domains, timeout=8, raise_on_error
         rel_score = _semantic_relevance_score(query, title=title, description=desc, categories=cats)
         if rel_score <= 0.0:
             continue
-        if orig_w < MIN_REMOTE_WIDTH or orig_h < MIN_REMOTE_HEIGHT:
+        if orig_w < min_width or orig_h < min_height:
             continue
-        sc = _score_candidate(w, h, lic)
+        sc = _score_candidate(w, h, lic, min_width=min_width, min_height=min_height)
         if sc > 0.0:
             ranked.append((sc + rel_score, {
                 "url": url,
@@ -2788,10 +2876,83 @@ def fetch_wikimedia_candidates(query, allowed_domains, timeout=8, raise_on_error
                 "categories": cats,
                 "width": w,
                 "height": h,
-                "is_4k": bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT),
+                "is_4k": _is_native_4k(w, h),
+                "is_8k": _is_native_8k(w, h),
             }))
     ranked.sort(key=lambda item: item[0], reverse=True)
     return [cand for _sc, cand in ranked]
+
+
+def fetch_wikimedia_candidates(
+    query,
+    allowed_domains,
+    timeout=8,
+    raise_on_error=False,
+    *,
+    min_width=MIN_REMOTE_WIDTH,
+    min_height=MIN_REMOTE_HEIGHT,
+):
+    """Search Wikimedia Commons and return ranked clean, high-res landscape,
+    semantically verified, allowlisted candidates.
+
+    When 8K targets (`min_width >= 7680` or `min_height >= 4320`) are requested,
+    issues an 8K-filtered search (`filew:>7679`, higher `gsrlimit`) first and
+    cleanly falls back to a standard high-res search if 8K search yields zero hits.
+    """
+    try:
+        import requests  # noqa: F401
+    except ImportError as exc:
+        if raise_on_error:
+            raise RuntimeError(f"requests library unavailable: {exc}") from exc
+        logger.warning("Skipping Wikimedia search (requests unavailable): %s", exc)
+        return []
+    api = "https://commons.wikimedia.org/w/api.php"
+    if not is_url_allowed(api, allowed_domains):
+        msg = f"Wikimedia API domain not in allowlist: {api}"
+        if raise_on_error:
+            raise ValueError(msg)
+        logger.warning(msg)
+        return []
+
+    headers = {"User-Agent": "AlfarqadiManimPipeline/1.0 (https://github.com/mustafa-phd/manim)"}
+    wants_8k = int(min_width or 0) >= NATIVE_8K_WIDTH or int(min_height or 0) >= NATIVE_8K_HEIGHT
+
+    def _run_search(gsrsearch: str, gsrlimit: int, eff_min_w: int, eff_min_h: int):
+        params = {
+            "action": "query",
+            "generator": "search",
+            "gsrsearch": gsrsearch,
+            "gsrnamespace": 6,
+            "gsrlimit": gsrlimit,
+            "prop": "imageinfo",
+            "iiprop": "url|size|mime|extmetadata",
+            "iiurlwidth": DEFAULT_W,
+            "format": "json",
+        }
+        try:
+            resp = _safe_http_get(api, allowed_domains, params=params, headers=headers, timeout=timeout)
+            if resp.status_code != 200:
+                msg = f"Wikimedia API returned HTTP {resp.status_code} for query={query!r}"
+                if raise_on_error:
+                    raise RuntimeError(msg)
+                logger.warning(msg)
+                return []
+            pages = resp.json().get("query", {}).get("pages", {})
+        except Exception as exc:
+            if raise_on_error:
+                raise
+            logger.warning("Wikimedia candidate search failed for %r: %s", query, exc)
+            return []
+        return _parse_wikimedia_pages(pages, query, allowed_domains, min_width=eff_min_w, min_height=eff_min_h)
+
+    if wants_8k:
+        filew_floor = max(NATIVE_8K_WIDTH - 1, int(min_width) - 1)
+        hits_8k = _run_search(f"{query} filetype:bitmap filew:>{filew_floor}", 30, int(min_width), int(min_height))
+        if hits_8k:
+            return hits_8k
+        return _run_search(f"{query} filetype:bitmap", 25, MIN_REMOTE_WIDTH, MIN_REMOTE_HEIGHT)
+
+    return _run_search(f"{query} filetype:bitmap", 15, int(min_width or MIN_REMOTE_WIDTH), int(min_height or MIN_REMOTE_HEIGHT))
 
 
 def _fetch_api_json(api, allowed_domains, *, label, query, params, headers=None, timeout=8, raise_on_error=False):
@@ -2850,6 +3011,7 @@ def _make_candidate(
         "attribution": attribution, "title": title, "description": description,
         "categories": categories, "width": w, "height": h,
         "dimensions_known": dims_known, "is_4k": is_4k,
+        "is_8k": _is_native_8k(w, h) if dims_known else False,
     }
 
 
@@ -3154,6 +3316,318 @@ def fetch_smithsonian_candidates(query, allowed_domains, timeout=8, raise_on_err
     return out
 
 
+def fetch_stocksnap_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+    """Search StockSnap CC0 photo API (stocksnap.io) for high-res commercial-safe candidates."""
+    q_slug = quote(str(query or "").strip())
+    if not q_slug:
+        return []
+    data = _fetch_api_json(
+        f"https://stocksnap.io/api/search-photos/{q_slug}/relevance/desc/1",
+        allowed_domains,
+        label="StockSnap",
+        query=query,
+        params={},
+        timeout=timeout,
+        raise_on_error=raise_on_error,
+    )
+    items = (data or {}).get("results") or []
+    out = []
+    for item in items[:10]:
+        if not isinstance(item, dict):
+            continue
+        img_id = str(item.get("img_id") or "").strip()
+        raw_url = item.get("url") or item.get("image_url") or (
+            f"https://stocksnap.io/photo/{img_id}" if img_id else ""
+        )
+        tags_raw = item.get("tags") or []
+        tags = " ".join(str(t) for t in tags_raw) if isinstance(tags_raw, list) else str(tags_raw)
+        title = str(item.get("title") or tags or f"StockSnap photo {img_id}").strip()
+        creator = str(item.get("author_name") or item.get("photographer") or "StockSnap Contributor").strip()
+        cand = _make_candidate(
+            raw_url,
+            allowed_domains,
+            w=item.get("img_width") or item.get("width"),
+            h=item.get("img_height") or item.get("height"),
+            license_name="CC0 Public Domain",
+            attribution=f"{creator[:80]} via StockSnap ({title[:80]})",
+            title=title,
+            description=tags,
+            allow_unknown_dims=True,
+        )
+        if cand:
+            out.append(cand)
+    return out
+
+
+def fetch_noaa_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+    """Search NOAA Public Domain media endpoint (www.noaa.gov) for high-res candidates."""
+    data = _fetch_api_json(
+        "https://www.noaa.gov/api/search",
+        allowed_domains,
+        label="NOAA",
+        query=query,
+        params={"q": query, "type": "image", "limit": 10},
+        timeout=timeout,
+        raise_on_error=raise_on_error,
+    )
+    items = (data or {}).get("results") or (data or {}).get("items") or []
+    out = []
+    for item in items[:10]:
+        if not isinstance(item, dict):
+            continue
+        raw_url = item.get("image_url") or item.get("url") or item.get("src") or ""
+        title = str(item.get("title") or item.get("name") or "").strip()
+        desc = str(item.get("description") or item.get("caption") or "").strip()
+        cand = _make_candidate(
+            raw_url,
+            allowed_domains,
+            w=item.get("width"),
+            h=item.get("height"),
+            license_name="Public Domain",
+            attribution=f"NOAA Public Domain ({title[:80]})",
+            title=title,
+            description=desc,
+            allow_unknown_dims=True,
+        )
+        if cand:
+            out.append(cand)
+    return out
+
+
+def fetch_usgs_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+    """Search USGS Public Domain media endpoint (www.usgs.gov) for high-res candidates."""
+    data = _fetch_api_json(
+        "https://www.usgs.gov/media/images/search",
+        allowed_domains,
+        label="USGS",
+        query=query,
+        params={"q": query, "format": "json", "limit": 10},
+        timeout=timeout,
+        raise_on_error=raise_on_error,
+    )
+    items = (data or {}).get("results") or (data or {}).get("items") or []
+    out = []
+    for item in items[:10]:
+        if not isinstance(item, dict):
+            continue
+        raw_url = item.get("large_url") or item.get("image_url") or item.get("url") or ""
+        title = str(item.get("title") or item.get("name") or "").strip()
+        desc = str(item.get("description") or item.get("caption") or "").strip()
+        cand = _make_candidate(
+            raw_url,
+            allowed_domains,
+            w=item.get("width"),
+            h=item.get("height"),
+            license_name="Public Domain",
+            attribution=f"USGS Public Domain ({title[:80]})",
+            title=title,
+            description=desc,
+            allow_unknown_dims=True,
+        )
+        if cand:
+            out.append(cand)
+    return out
+
+
+def fetch_metmuseum_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+    """Search Metropolitan Museum of Art Open Access CC0 collection (www.metmuseum.org)."""
+    data = _fetch_api_json(
+        "https://www.metmuseum.org/api/collection/v1/search",
+        allowed_domains,
+        label="Met Museum",
+        query=query,
+        params={"q": query, "hasImages": "true", "isPublicDomain": "true"},
+        timeout=timeout,
+        raise_on_error=raise_on_error,
+    )
+    if not data:
+        return []
+    objects = list(data.get("results") or data.get("objects") or [])
+    if not objects and isinstance(data.get("objectIDs"), list):
+        for oid in data["objectIDs"][:4]:
+            obj = _fetch_api_json(
+                f"https://www.metmuseum.org/api/collection/v1/objects/{oid}",
+                allowed_domains,
+                label="Met Museum Object",
+                query=str(oid),
+                params={},
+                timeout=timeout,
+                raise_on_error=False,
+            )
+            if isinstance(obj, dict):
+                objects.append(obj)
+    out = []
+    for obj in objects[:10]:
+        if not isinstance(obj, dict):
+            continue
+        if obj.get("isPublicDomain") is False:
+            continue
+        raw_url = obj.get("primaryImage") or obj.get("image_url") or obj.get("url") or ""
+        title = str(obj.get("title") or "").strip()
+        artist = str(obj.get("artistDisplayName") or "Metropolitan Museum of Art").strip()
+        desc = " ".join(
+            str(obj.get(k) or "").strip()
+            for k in ("department", "objectName", "medium", "culture")
+            if obj.get(k)
+        )
+        cand = _make_candidate(
+            raw_url,
+            allowed_domains,
+            w=obj.get("width"),
+            h=obj.get("height"),
+            license_name="CC0 Public Domain",
+            attribution=f"{artist[:80]} via Met Museum Open Access ({title[:80]})",
+            title=title,
+            description=desc,
+            allow_unknown_dims=True,
+        )
+        if cand:
+            out.append(cand)
+    return out
+
+
+def fetch_nypl_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+    """Search NYPL Digital Collections Public Domain endpoint (digitalcollections.nypl.org)."""
+    data = _fetch_api_json(
+        "https://digitalcollections.nypl.org/search/index.json",
+        allowed_domains,
+        label="NYPL Digital Collections",
+        query=query,
+        params={"q": query, "filters[rights]": "pd", "per_page": 10},
+        timeout=timeout,
+        raise_on_error=raise_on_error,
+    )
+    if not data:
+        return []
+    items = (
+        data.get("results")
+        or data.get("items")
+        or ((data.get("nyplAPI") or {}).get("response") or {}).get("result")
+        or []
+    )
+    out = []
+    for item in items[:10]:
+        if not isinstance(item, dict):
+            continue
+        raw_url = item.get("high_res_link") or item.get("image_url") or item.get("url") or ""
+        title = str(item.get("title") or "").strip()
+        desc = str(item.get("description") or item.get("typeOfResource") or "").strip()
+        cand = _make_candidate(
+            raw_url,
+            allowed_domains,
+            w=item.get("width"),
+            h=item.get("height"),
+            license_name="Public Domain",
+            attribution=f"NYPL Digital Collections ({title[:80]})",
+            title=title,
+            description=desc,
+            allow_unknown_dims=True,
+        )
+        if cand:
+            out.append(cand)
+    return out
+
+
+def fetch_wellcome_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+    """Search Wellcome Collection open-license catalogue (wellcomecollection.org)."""
+    data = _fetch_api_json(
+        "https://wellcomecollection.org/api/catalogue/v2/images",
+        allowed_domains,
+        label="Wellcome Collection",
+        query=query,
+        params={"query": query, "locations.license": "cc-by,pdm,cc0", "pageSize": 10},
+        timeout=timeout,
+        raise_on_error=raise_on_error,
+    )
+    items = (data or {}).get("results") or []
+    out = []
+    for item in items[:10]:
+        if not isinstance(item, dict):
+            continue
+        thumb = item.get("thumbnail") if isinstance(item.get("thumbnail"), dict) else {}
+        source = item.get("source") if isinstance(item.get("source"), dict) else {}
+        locations = item.get("locations") if isinstance(item.get("locations"), list) else []
+        loc_url = ""
+        for loc in locations:
+            if isinstance(loc, dict) and isinstance(loc.get("url"), str) and loc.get("url"):
+                loc_url = loc["url"]
+                break
+        raw_url = item.get("url") or loc_url or thumb.get("url") or ""
+        title = str(item.get("title") or source.get("title") or "").strip()
+        desc = str(item.get("description") or source.get("description") or "").strip()
+        lic_obj = thumb.get("license") if isinstance(thumb.get("license"), dict) else {}
+        lic = str(item.get("license") or lic_obj.get("label") or lic_obj.get("id") or "CC-BY 4.0").strip()
+        cand = _make_candidate(
+            raw_url,
+            allowed_domains,
+            w=item.get("width") or thumb.get("width"),
+            h=item.get("height") or thumb.get("height"),
+            license_name=lic,
+            attribution=f"Wellcome Collection ({title[:80]})",
+            title=title,
+            description=desc,
+            allow_unknown_dims=True,
+        )
+        if cand:
+            out.append(cand)
+    return out
+
+
+def fetch_archive_org_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+    """Search Internet Archive Public Domain / CC image search API (archive.org)."""
+    data = _fetch_api_json(
+        "https://archive.org/advancedsearch.php",
+        allowed_domains,
+        label="Archive.org",
+        query=query,
+        params={
+            "q": f"({query}) AND mediatype:image",
+            "fl[]": ["identifier", "title", "description", "creator", "licenseurl"],
+            "rows": 10,
+            "page": 1,
+            "output": "json",
+        },
+        timeout=timeout,
+        raise_on_error=raise_on_error,
+    )
+    docs = ((data or {}).get("response") or {}).get("docs") or []
+    out = []
+    for doc in docs[:10]:
+        if not isinstance(doc, dict):
+            continue
+        ident = str(doc.get("identifier") or "").strip()
+        if not ident and not doc.get("url"):
+            continue
+        raw_url = doc.get("url") or f"https://archive.org/services/img/{ident}"
+        title_raw = doc.get("title") or ident
+        title = str(title_raw[0] if isinstance(title_raw, list) and title_raw else title_raw).strip()
+        desc_raw = doc.get("description") or ""
+        desc = " ".join(str(x) for x in desc_raw) if isinstance(desc_raw, list) else str(desc_raw)
+        creator_raw = doc.get("creator") or "Internet Archive Contributor"
+        creator = str(creator_raw[0] if isinstance(creator_raw, list) and creator_raw else creator_raw).strip()
+        lic_url = str(doc.get("licenseurl") or "").lower()
+        if "zero" in lic_url or "cc0" in lic_url:
+            lic = "CC0 Public Domain"
+        elif "publicdomain" in lic_url or "mark" in lic_url or not lic_url:
+            lic = "Public Domain"
+        else:
+            lic = "CC-BY"
+        cand = _make_candidate(
+            raw_url,
+            allowed_domains,
+            w=doc.get("width"),
+            h=doc.get("height"),
+            license_name=lic,
+            attribution=f"{creator[:80]} via Internet Archive ({title[:80]})",
+            title=title,
+            description=desc.strip(),
+            allow_unknown_dims=True,
+        )
+        if cand:
+            out.append(cand)
+    return out
+
+
 def fetch_multidomain_4k_candidates(
     query,
     allowed_domains=None,
@@ -3165,19 +3639,18 @@ def fetch_multidomain_4k_candidates(
     error_sink=None,
     include_unaccepted=False,
     extra_providers=None,
+    min_width=MIN_REMOTE_WIDTH,
+    min_height=MIN_REMOTE_HEIGHT,
 ):
-    """Deterministic multi-domain 4K real-photograph aggregator & semantic ranker.
+    """Deterministic multi-domain 4K/8K real-photograph aggregator & semantic ranker.
 
-    Queries Wikimedia Commons, Openverse (api.openverse.org), Library of Congress
-    (www.loc.gov), NASA Images API (images-api.nasa.gov), and env-key-configured stock &
-    museum APIs — Pixabay (PIXABAY_API_KEY), Pexels (PEXELS_API_KEY), Unsplash
-    (UNSPLASH_ACCESS_KEY), Smithsonian Open Access (SMITHSONIAN_API_KEY / DATA_GOV_API_KEY)
-    — plus any configured `extra_providers` strictly within `assets/image-source-domains.json`,
-    progressively broadening to concise literal-subject queries when the primary query
-    yields zero accepted real photographs, scores every candidate with
-    `score_candidate_relevance()`, rejects editorially unsafe, abstract/geometric, or
-    semantically mismatched hits, and deterministically sorts by
-    `(accepted, semantic_score, is_4k, width, url)`.
+    Queries all allowlisted open-access providers in `assets/image-source-domains.json`
+    (Wikimedia Commons, Openverse, Library of Congress, NASA Images, StockSnap, NOAA,
+    USGS, Met Museum, NYPL Digital Collections, Wellcome Collection, Internet Archive,
+    plus env-key-configured Pixabay/Pexels/Unsplash/Smithsonian and `extra_providers`),
+    propagates `min_width`/`min_height` (e.g. 7680x4320 for 8K upgrades), scores every
+    candidate with `score_candidate_relevance()`, and deterministically sorts by
+    `(accepted, is_8k, semantic_score, is_4k, width, url)`.
     """
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
     providers = [
@@ -3185,6 +3658,13 @@ def fetch_multidomain_4k_candidates(
         ("openverse_search", "https://api.openverse.org/v1/images/", fetch_openverse_candidates, False),
         ("loc_search", "https://www.loc.gov/photos/", fetch_loc_candidates, False),
         ("nasa_search", "https://images-api.nasa.gov/search", fetch_nasa_candidates, False),
+        ("stocksnap_search", "https://stocksnap.io/api/search-photos/", fetch_stocksnap_candidates, False),
+        ("noaa_search", "https://www.noaa.gov/api/search", fetch_noaa_candidates, False),
+        ("usgs_search", "https://www.usgs.gov/media/images/search", fetch_usgs_candidates, False),
+        ("metmuseum_search", "https://www.metmuseum.org/api/collection/v1/search", fetch_metmuseum_candidates, False),
+        ("nypl_search", "https://digitalcollections.nypl.org/search/index.json", fetch_nypl_candidates, False),
+        ("wellcome_search", "https://wellcomecollection.org/api/catalogue/v2/images", fetch_wellcome_candidates, False),
+        ("archive_org_search", "https://archive.org/advancedsearch.php", fetch_archive_org_candidates, False),
     ]
     if os.environ.get("PIXABAY_API_KEY", "").strip():
         providers.append(("pixabay_search", "https://pixabay.com/api/", fetch_pixabay_candidates, False))
@@ -3198,6 +3678,18 @@ def fetch_multidomain_4k_candidates(
         for stage_name, api_url, fetcher in extra_providers:
             providers.append((stage_name, api_url, fetcher, False))
 
+    def _call_fetcher(fetcher, search_query):
+        try:
+            params = inspect.signature(fetcher).parameters
+        except (TypeError, ValueError):
+            params = {}
+        kwargs = {"timeout": timeout}
+        if "min_width" in params:
+            kwargs["min_width"] = min_width
+        if "min_height" in params:
+            kwargs["min_height"] = min_height
+        return fetcher(search_query, allowed, **kwargs)
+
     def _query_and_score(search_query, seen_urls, record_errors=True):
         active_providers = [
             (stage_name, api_url, fetcher)
@@ -3209,14 +3701,14 @@ def fetch_multidomain_4k_candidates(
             provider_results = []
             for stage_name, api_url, fetcher in active_providers:
                 try:
-                    provider_results.append((stage_name, api_url, fetcher, fetcher(search_query, allowed, timeout=timeout), None))
+                    provider_results.append((stage_name, api_url, fetcher, _call_fetcher(fetcher, search_query), None))
                 except Exception as exc:
                     provider_results.append((stage_name, api_url, fetcher, None, exc))
         else:
             def _invoke_provider(item):
                 stage_name, api_url, fetcher = item
                 try:
-                    return (stage_name, api_url, fetcher, fetcher(search_query, allowed, timeout=timeout), None)
+                    return (stage_name, api_url, fetcher, _call_fetcher(fetcher, search_query), None)
                 except Exception as exc:
                     return (stage_name, api_url, fetcher, None, exc)
 
@@ -3260,6 +3752,8 @@ def fetch_multidomain_4k_candidates(
                 context_ar=context_ar,
                 motif=motif,
                 used_urls=used_urls,
+                min_width=min_width,
+                min_height=min_height,
             )
             if verdict["components"].get("semantic_mismatch"):
                 continue
@@ -3269,8 +3763,9 @@ def fetch_multidomain_4k_candidates(
                 continue
             enriched = dict(cand)
             enriched["semantic_score"] = verdict["score"]
-            # Truthful is_4k: if API omitted dimensions, never claim native 4K pre-download
+            # Truthful is_4k / is_8k: if API omitted dimensions, never claim native 4K/8K pre-download
             enriched["is_4k"] = False if cand.get("dimensions_known") is False else verdict["is_4k"]
+            enriched["is_8k"] = False if cand.get("dimensions_known") is False else verdict["is_8k"]
             enriched["relevance_components"] = verdict["components"]
             enriched["_rel_accepted"] = verdict["accepted"]
             batch.append(enriched)
@@ -3292,6 +3787,7 @@ def fetch_multidomain_4k_candidates(
     scored.sort(
         key=lambda c: (
             1 if c.get("_rel_accepted") else 0,
+            1 if c.get("is_8k") else 0,
             c.get("semantic_score", 0.0),
             1 if c.get("is_4k") else 0,
             int(c.get("width") or 0),
@@ -3998,6 +4494,8 @@ def resolve_aesthetic_background(
             timeout=timeout,
             error_sink=err_list,
             include_unaccepted=include_unaccepted,
+            min_width=min_width,
+            min_height=min_height,
         )
         if not candidates and not err_list:
             err_list.append({
@@ -4046,6 +4544,7 @@ def resolve_aesthetic_background(
                 )
                 if used_urls is not None:
                     used_urls.add(cand["url"])
+                screening_method, screening_notes = _build_screening_telemetry(verdict)
                 return {
                     "path": norm_rel,
                     "query": query,
@@ -4072,8 +4571,8 @@ def resolve_aesthetic_background(
                     "screening_passed": verdict["passed"],
                     "screening_score": verdict["score"],
                     "screening_flags": verdict["flags"],
-                    "screening_method": "",
-                    "screening_notes": "",
+                    "screening_method": screening_method,
+                    "screening_notes": screening_notes,
                     "scrim_color": REAL_PHOTO_SCRIM_HEX,
                     "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
                     "fallback_used": False,
@@ -4668,6 +5167,7 @@ def _try_fetch_direct_remote(
         )
         if used_urls is not None:
             used_urls.add(source_url)
+        screening_method, screening_notes = _build_screening_telemetry(verdict)
         meta = {
             "path": norm_rel,
             "query": query,
@@ -4694,8 +5194,8 @@ def _try_fetch_direct_remote(
             "screening_passed": verdict["passed"],
             "screening_score": verdict["score"],
             "screening_flags": verdict["flags"],
-            "screening_method": "",
-            "screening_notes": "",
+            "screening_method": screening_method,
+            "screening_notes": screening_notes,
             "scrim_color": REAL_PHOTO_SCRIM_HEX,
             "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
             "content_sha256": actual_sha256,
@@ -5173,6 +5673,7 @@ def _empty_preflight_report(
     verify_live: bool = False,
     strict_8k: bool = False,
     chapter: str | None = None,
+    manifest_only: bool = False,
 ) -> dict:
     """Return a canonical empty preflight report when the manifest file is missing."""
     return {
@@ -5207,13 +5708,56 @@ def _empty_preflight_report(
         "source_domains": {},
         "domain_diversity_count": 0,
         "missing_files": [],
+        "missing_files_count": 0,
         "fallback_paths": [],
+        "manifest_only": bool(manifest_only),
+        "local_assets_dir_exists": False,
+        "local_hydrated": False,
+        "local_hydrated_count": 0,
+        "hydration_status": "skipped_manifest_only" if manifest_only else "unhydrated",
         "verify_live": bool(verify_live),
         "strict_8k": bool(strict_8k),
         "strict_8k_passed": False,
         "metadata_valid": False,
+        "manifest_4k_ready": False,
+        "manifest_8k_ready": False,
         "ready_for_real_4k": False,
         "ready_for_native_8k": False,
+    }
+
+
+def _summarize_hydration_status(
+    rdir: Path,
+    total_assets: int,
+    missing_count: int,
+    *,
+    manifest_only: bool,
+) -> dict:
+    """Summarize local disk hydration state independently of manifest schema/provenance validity."""
+    dir_exists = rdir.is_dir()
+    if manifest_only:
+        return {
+            "manifest_only": True,
+            "local_assets_dir_exists": dir_exists,
+            "local_hydrated": False,
+            "local_hydrated_count": 0,
+            "missing_files_count": 0,
+            "hydration_status": "skipped_manifest_only",
+        }
+    hydrated_count = max(0, total_assets - missing_count)
+    if total_assets > 0 and missing_count == 0:
+        status = "hydrated"
+    elif hydrated_count > 0:
+        status = "partially_hydrated"
+    else:
+        status = "unhydrated"
+    return {
+        "manifest_only": False,
+        "local_assets_dir_exists": dir_exists,
+        "local_hydrated": status == "hydrated",
+        "local_hydrated_count": hydrated_count,
+        "missing_files_count": missing_count,
+        "hydration_status": status,
     }
 
 
@@ -5254,9 +5798,9 @@ def _audit_single_manifest_record(
     verify_live: bool,
     check_unused: bool,
     referenced_paths: set[str],
-    referenced_basenames: set[str],
     seen_urls: dict[str, str],
     state: dict,
+    manifest_only: bool = False,
 ) -> None:
     """Audit a single manifest record and accumulate counters and violations into ``state``."""
     rel = str(rec.get("path") or "").strip()
@@ -5267,9 +5811,10 @@ def _audit_single_manifest_record(
         _norm_rel, disk_path = _resolve_contained_manifest_path(rdir, rel)
     except ValueError:
         state["path_containment_violation_paths"].append(rel)
-        state["missing_files"].append(rel)
+        if not manifest_only:
+            state["missing_files"].append(rel)
         disk_path = None
-    if disk_path is not None and (not disk_path.is_file() or disk_path.stat().st_size == 0):
+    if not manifest_only and disk_path is not None and (not disk_path.is_file() or disk_path.stat().st_size == 0):
         state["missing_files"].append(rel)
 
     src_type = str(rec.get("source_type") or "").strip().lower()
@@ -5348,10 +5893,8 @@ def _audit_single_manifest_record(
     elif not is_transparent:
         state["sub_8k_paths"].append(rel)
 
-    if check_unused:
-        is_root_alias = "/" not in rel and rel in referenced_basenames
-        if rel not in referenced_paths and not is_root_alias:
-            state["unused_paths"].append(rel)
+    if check_unused and rel not in referenced_paths:
+        state["unused_paths"].append(rel)
 
     if is_transparent:
         state["transparent_fg_count"] += 1
@@ -5374,19 +5917,23 @@ def preflight_media_manifest(
     live_timeout: int = 15,
     strict_8k: bool = False,
     chapter: str | None = None,
+    manifest_only: bool = False,
 ) -> dict:
     """Honest preflight audit of `assets/media_manifest.json` against schema, disk files, caps, denylist, and 4K/8K truthfulness.
 
-    In non-strict mode (`strict_8k=False`), validates uniform schema (zero legacy 4K `width`/`height`/`is_4k`
-    fields, zero key drift), local plate presence, caps, and editorial rules while reporting `sub_8k_count`.
-    With `strict_8k=True`, fails (`strict_8k_passed=False`, `ready_for_native_8k=False`) if any non-transparent
-    entry has `source_width < 7680` or `source_height < 4320`.
+    Distinguishes manifest-level schema/provenance/dimension validation (`metadata_valid`,
+    `manifest_4k_ready`, `manifest_8k_ready`) from local `assets/real/` disk hydration
+    (`hydration_status`, `local_hydrated`, `missing_files`). Pass `manifest_only=True`
+    on unhydrated CI/clean checkouts to validate manifest integrity without requiring
+    gitignored local plate downloads.
     """
     mpath = Path(manifest_path) if manifest_path is not None else MANIFEST_JSON
     rdir = Path(real_dir) if real_dir is not None else REAL_DIR
 
     if not mpath.is_file():
-        return _empty_preflight_report(verify_live=verify_live, strict_8k=strict_8k, chapter=chapter)
+        return _empty_preflight_report(
+            verify_live=verify_live, strict_8k=strict_8k, chapter=chapter, manifest_only=manifest_only
+        )
 
     raw = json.loads(mpath.read_text(encoding="utf-8"))
     all_records = _normalize_manifest_records(raw)
@@ -5395,12 +5942,7 @@ def preflight_media_manifest(
     schema_audit = _audit_manifest_schema(records)
 
     live_meta = _fetch_live_manifest_metadata(records, timeout=live_timeout) if verify_live else {}
-    referenced_paths: set[str] = set()
-    referenced_basenames: set[str] = set()
-    if check_unused:
-        discovered = discover_referenced_assets()
-        referenced_paths = set(discovered.keys())
-        referenced_basenames = {Path(p).name for p in referenced_paths}
+    referenced_paths: set[str] = set(discover_referenced_assets().keys()) if check_unused else set()
 
     state: dict = {
         "real_photo_count": 0,
@@ -5439,9 +5981,9 @@ def preflight_media_manifest(
                 verify_live=verify_live,
                 check_unused=check_unused,
                 referenced_paths=referenced_paths,
-                referenced_basenames=referenced_basenames,
                 seen_urls=seen_urls,
                 state=state,
+                manifest_only=manifest_only,
             )
 
     metadata_valid = (
@@ -5460,25 +6002,23 @@ def preflight_media_manifest(
         and not state["dimension_drift_paths"]
         and not state["live_error_paths"]
     )
-    ready_for_real_4k = (
+    manifest_4k_ready = (
         metadata_valid
-        and not state["missing_files"]
         and not state["fallback_paths"]
         and not state["sub_4k_paths"]
         and state["real_photo_count"] > 0
     )
     strict_8k_passed = metadata_valid and not state["sub_8k_paths"] and not state["false_8k_paths"]
-    ready_for_native_8k = (
-        strict_8k_passed
-        and not state["missing_files"]
-        and not state["fallback_paths"]
-        and state["real_photo_count"] > 0
+    manifest_8k_ready = strict_8k_passed and not state["fallback_paths"] and state["real_photo_count"] > 0
+    hydration = _summarize_hydration_status(
+        rdir, len(records), len(state["missing_files"]), manifest_only=manifest_only
     )
     return {
         "manifest_exists": True,
         "chapter": chapter or "",
         "total_assets": len(records),
         **state,
+        **hydration,
         "sub_4k_count": len(state["sub_4k_paths"]),
         "sub_8k_count": len(state["sub_8k_paths"]),
         "domain_diversity_count": len(state["source_domains"]),
@@ -5489,8 +6029,10 @@ def preflight_media_manifest(
         "strict_8k": bool(strict_8k),
         "strict_8k_passed": strict_8k_passed,
         "metadata_valid": metadata_valid,
-        "ready_for_real_4k": ready_for_real_4k,
-        "ready_for_native_8k": ready_for_native_8k,
+        "manifest_4k_ready": manifest_4k_ready,
+        "manifest_8k_ready": manifest_8k_ready,
+        "ready_for_real_4k": manifest_4k_ready if manifest_only else (manifest_4k_ready and not state["missing_files"]),
+        "ready_for_native_8k": manifest_8k_ready if manifest_only else (manifest_8k_ready and not state["missing_files"]),
     }
 
 
@@ -5850,6 +6392,11 @@ def main():
         help="With --preflight, skip unused-entry cross-check against episode chapters.",
     )
     parser.add_argument(
+        "--manifest-only",
+        action="store_true",
+        help="With --preflight, validate manifest schema, provenance, caps, and dimensions without requiring local assets/real/ disk hydration.",
+    )
+    parser.add_argument(
         "--manifest",
         type=str,
         default=None,
@@ -5911,16 +6458,26 @@ def main():
             check_unused=not bool(args.no_check_unused),
             strict_8k=bool(args.strict_8k),
             chapter=args.chapter,
+            manifest_only=bool(args.manifest_only),
         )
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        failed = (
-            not report.get("manifest_exists")
-            or bool(report.get("missing_files"))
-            or not report.get("metadata_valid")
-            or not report.get("ready_for_real_4k")
-        )
-        if args.strict_8k:
-            failed = failed or not report.get("strict_8k_passed") or not report.get("ready_for_native_8k")
+        if args.manifest_only:
+            failed = (
+                not report.get("manifest_exists")
+                or not report.get("metadata_valid")
+                or not report.get("manifest_4k_ready")
+            )
+            if args.strict_8k:
+                failed = failed or not report.get("strict_8k_passed") or not report.get("manifest_8k_ready")
+        else:
+            failed = (
+                not report.get("manifest_exists")
+                or bool(report.get("missing_files"))
+                or not report.get("metadata_valid")
+                or not report.get("ready_for_real_4k")
+            )
+            if args.strict_8k:
+                failed = failed or not report.get("strict_8k_passed") or not report.get("ready_for_native_8k")
         if failed:
             sys.exit(1)
         return
