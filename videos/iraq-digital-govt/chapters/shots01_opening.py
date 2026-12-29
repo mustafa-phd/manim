@@ -79,15 +79,14 @@ from chapters._helpers import (
     chapter_plate,
     cue_word_timestamps,
     framed_portrait_clean,
-    kpi_row_rtl,
     lock_2d_hud,
     rtl_grid,
     rtl_row,
     rtl_stack,
 )
 from components import ShotScene
-from components.arabic import _ar_single_line, ar_numeric_markup, pop_in
-from components.badges import divider, fit_arabic_text
+from components.arabic import _ar_single_line, pop_in
+from components.badges import build_inline_metric_unit, divider, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.layout import rel_offset as _rel_offset
 from components.shot_helpers import cine, kb_wait
@@ -126,41 +125,6 @@ def _portrait_ar_line(
         mob.scale(scale)
         mob._effective_font_size = float(size) * scale
     return mob
-
-
-def _inline_metric_rtl(
-    value: str,
-    unit: str,
-    *,
-    value_size: float,
-    unit_size: float,
-    value_color: str,
-    unit_color: str,
-    value_weight: str = BOLD,
-    unit_weight: str = NORMAL,
-    buff: float = 0.36,
-    bg: str = C.BG,
-):
-    """Single-baseline RTL metric lockup (numeric value on RIGHT, lighter-weight unit on LEFT)."""
-    val_fg = _text_color(value_color, bg, large=True)
-    val_mob = ar_numeric_markup(
-        value,
-        size=float(value_size),
-        color=val_fg,
-        enforce_min_size=False,
-        weight=value_weight,
-    )
-    unit_mob = _portrait_ar_line(
-        unit,
-        size=float(unit_size),
-        color=unit_color,
-        max_width=5.40,
-        bg=bg,
-        weight=unit_weight,
-    )
-    row = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff)
-    unit_mob.match_y(val_mob)
-    return row, val_mob, unit_mob
 
 
 def _portrait_points(
@@ -783,7 +747,7 @@ class S02NoLaw(ShotScene):
             title_size=54,
         )
 
-        primary_metric, _v1, _u1 = _inline_metric_rtl(
+        primary_metric, _v1, _u1 = build_inline_metric_unit(
             CABINET_DECISION_AR,
             "قرار وزاري",
             value_size=74,
@@ -792,7 +756,9 @@ class S02NoLaw(ShotScene):
             unit_color=C.CREAM,
             value_weight=BOLD,
             unit_weight=NORMAL,
+            unit_max_width=5.40,
             buff=0.38,
+            enforce_min_size=False,
         )
         bar_590_track = RoundedRectangle(
             width=6.80, height=0.16, corner_radius=0.07,
@@ -804,7 +770,7 @@ class S02NoLaw(ShotScene):
         ).align_to(bar_590_track, RIGHT)
         bar_590 = VGroup(bar_590_track, bar_590_fill)
 
-        secondary_metric, _v2, _u2 = _inline_metric_rtl(
+        secondary_metric, _v2, _u2 = build_inline_metric_unit(
             "76",
             "قرار نيابي",
             value_size=48,
@@ -813,7 +779,9 @@ class S02NoLaw(ShotScene):
             unit_color=C.TEXT_SOFT,
             value_weight=NORMAL,
             unit_weight=NORMAL,
+            unit_max_width=5.40,
             buff=0.34,
+            enforce_min_size=False,
         )
         bar_76_track = RoundedRectangle(
             width=6.80, height=0.14, corner_radius=0.06,
@@ -1932,5 +1900,4 @@ __all__ = [
     "S07NameShrink",
     "S08FourGoals",
     "cue_word_timestamps",
-    "kpi_row_rtl",
 ]

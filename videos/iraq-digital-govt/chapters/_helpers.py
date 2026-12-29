@@ -14,7 +14,6 @@ from components.arabic import ar, ar_paragraph, ar_title
 from components.charts import (
     bar_chart_rtl,
     gauge_rtl,
-    kpi_row_rtl,
     progress_bar_rtl,
     timeline_nodes_rtl,
 )
@@ -237,7 +236,6 @@ __all__ = [
     "rtl_row",
     "rtl_stack",
     "rtl_grid",
-    "kpi_row_rtl",
     "progress_bar_rtl",
     "bar_chart_rtl",
     "gauge_rtl",

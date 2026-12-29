@@ -54,7 +54,7 @@ from components.shot_helpers import (
     attach_fg_flow_packets,
     play_rehook_beat as _play_rehook_beat,
 )
-from components.three_d import _apply_tilt, frame_3d_safe
+from components.three_d import _apply_tilt, frame_3d_safe, plinth_3d
 from components.tokens import C, EASE, SIZE
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
@@ -70,15 +70,6 @@ play_rehook_beat = partial(
     icon_name="exclamation-triangle-fill",
     bottom_buff=1.55,
 )
-
-
-def _gauge_plinth_3d(color: str, *, width: float = 2.65) -> Prism:
-    """Extruded true-3D dark-mode gauge base plinth (flat-shaded, zero wireframe stroke)."""
-    plinth = Prism(dimensions=[width, 0.14, 0.42], fill_color=color, fill_opacity=0.88, stroke_width=0)
-    plinth.set_shade_in_3d(False)
-    _apply_tilt(plinth, (18, 0))
-    _mark_lint_ignore(plinth)
-    return plinth
 
 
 def _stat_meter_col(
@@ -261,7 +252,7 @@ class S102bCore60(ShotScene):
             value_size=64,
             label_size=SIZE.body,
         )
-        g_plinth = _gauge_plinth_3d(SKY, width=2.45)
+        g_plinth = plinth_3d(2.45, SKY, depth=0.42, fill_opacity=0.88)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
         divider = _v_divider(height=3.8, color=SKY, opacity=0.48)
 
@@ -407,7 +398,7 @@ class S104Enablers36(ShotScene):
             value_size=62,
             label_size=38,
         )
-        g_plinth = _gauge_plinth_3d(VIOLET, width=2.45)
+        g_plinth = plinth_3d(2.45, VIOLET, depth=0.42, fill_opacity=0.88)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
         divider = _v_divider(height=3.8, color=VIOLET, opacity=0.48)
 
@@ -496,7 +487,7 @@ class S105Engagement25(ShotScene):
             value_size=64,
             label_size=38,
         )
-        g_plinth = _gauge_plinth_3d(CORAL, width=2.55)
+        g_plinth = plinth_3d(2.55, CORAL, depth=0.42, fill_opacity=0.88)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
         divider = _v_divider(height=3.8, color=CORAL, opacity=0.48)
 
@@ -909,7 +900,7 @@ class S110Benchmark(ShotScene):
             value_size=64,
             label_size=38,
         )
-        g_plinth = _gauge_plinth_3d(GOLD, width=2.55)
+        g_plinth = plinth_3d(2.55, GOLD, depth=0.42, fill_opacity=0.88)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
         divider = _v_divider(height=3.8, color=GOLD, opacity=0.48)
 

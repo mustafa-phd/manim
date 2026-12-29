@@ -158,17 +158,22 @@ def test_circular_icon_badge_never_clips_inner_glyph():
 
 
 @_requires_manim
-def test_kpi_badge_keeps_large_value_and_unit_on_single_line():
-    """kpi_badge keeps large metric values and Arabic units on ONE horizontal baseline."""
-    from components.badges import kpi_badge
-    badge = kpi_badge("400", "الإيرادات الرقمية", unit="مليار دينار", width=5.2)
-    val_mob = badge.value_mob
-    unit_mob = badge.unit_mob
-    assert val_mob is not None and unit_mob is not None
-    assert abs(val_mob.get_center()[1] - unit_mob.get_center()[1]) < max(val_mob.height, unit_mob.height) * 0.45, (
-        f"kpi_badge stacked unit vertically: val_y={val_mob.get_center()[1]:.2f}, unit_y={unit_mob.get_center()[1]:.2f}"
+def test_build_inline_metric_unit_keeps_value_and_unit_on_single_line():
+    """build_inline_metric_unit keeps large metric values and Arabic units on ONE horizontal baseline."""
+    from components.badges import build_inline_metric_unit
+    from manim import DOWN
+
+    line, val_mob, unit_mob = build_inline_metric_unit(
+        "400",
+        "مليار دينار",
+        value_weight="BOLD",
+        unit_weight="NORMAL",
+        aligned_edge=DOWN,
     )
-    assert badge.width <= 5.55
+    assert val_mob is not None and unit_mob is not None
+    assert abs(val_mob.get_bottom()[1] - unit_mob.get_bottom()[1]) < 0.08
+    assert val_mob.get_center()[0] > unit_mob.get_center()[0]
+    assert line.width <= 6.0
 
 
 def test_canonical_arabic_bidi_unary_plus_rule():
@@ -353,20 +358,16 @@ def test_dead_exports_pruned_and_active_exports_intact():
     assert pruned.isdisjoint(components._EXPORT_MAP.keys())
 
     required = {
+        "C",
         "ShotScene",
-        "panel",
-        "smartphone_mockup",
-        "kpi_badge",
-        "radial_gauge_3d",
-        "progress_bar_rtl",
-        "ar_paragraph",
-        "ar",
-        "speedometer_gauge",
-        "animate_speedometer_gauge",
-        "build_inline_metric_unit",
-        "SAFE_CONTENT_WIDTH",
+        "mark_lint_ignore",
+        "v_divider",
+        "h_divider",
+        "accent_rule",
+        "editorial_line",
+        "bottom_strip",
     }
-    assert required <= set(components._EXPORT_MAP.keys())
+    assert set(components._EXPORT_MAP.keys()) == required
 
 
 # ---------------------------------------------------------------------------
@@ -375,39 +376,30 @@ def test_dead_exports_pruned_and_active_exports_intact():
 
 
 @_requires_manim
-def test_dual_color_single_line_kpi_badge_and_overrides():
-    """Directive 1: kpi_badge & build_inline_metric_unit keep value+unit on 1 RTL line with distinct colors."""
-    from components.badges import build_inline_metric_unit, kpi_badge
-    badge = kpi_badge("590", "القرارات المنفذة", unit="قرار وزاري", accent=C.GOLD, width=5.4)
-    assert badge.value_mob is not None and badge.unit_mob is not None
-    assert abs(badge.value_mob.get_center()[1] - badge.unit_mob.get_center()[1]) < 0.08
-    assert badge.value_mob.get_center()[0] > badge.unit_mob.get_center()[0]
-    assert badge.value_color.upper() != badge.unit_color.upper()
+def test_dual_color_single_line_inline_metric_and_overrides():
+    """Directive 1: build_inline_metric_unit keeps value+unit on 1 RTL line with distinct colors & weights."""
+    from components.badges import build_inline_metric_unit
 
-    # Overridable value_color / unit_color and anti-monochrome guard when accent=CREAM
-    custom = kpi_badge(
+    line, val_mob, unit_mob = build_inline_metric_unit(
         "590",
-        "القرارات",
-        unit="قرار وزاري",
+        "قرار وزاري",
         value_color=C.ACCENT,
         unit_color=C.TEXT_SOFT,
-        width=5.4,
     )
-    assert custom.value_color.upper() == C.ACCENT.upper()
-    assert custom.unit_color.upper() == C.TEXT_SOFT.upper()
+    assert abs(val_mob.get_center()[1] - unit_mob.get_center()[1]) < 0.08
+    assert val_mob.get_center()[0] > unit_mob.get_center()[0]
+    assert line.value_color.upper() == C.ACCENT.upper()
+    assert line.unit_color.upper() == C.TEXT_SOFT.upper()
 
-    line, _v, _u = build_inline_metric_unit("590", "قرار وزاري", value_color=C.CREAM, unit_color=None)
-    assert line.value_color.upper() != line.unit_color.upper()
+    # Anti-monochrome guard when value_color=CREAM and unit_color is omitted
+    guarded, _v, _u = build_inline_metric_unit("590", "قرار وزاري", value_color=C.CREAM, unit_color=None)
+    assert guarded.value_color.upper() != guarded.unit_color.upper()
 
 
 @_requires_manim
 def test_atomic_same_line_icon_and_text_alignment():
     """Directive 2: paired icons stay atomically on the exact same horizontal row as their text."""
-    from components.badges import big, icon_text_row, kpi_badge
-
-    kb = kpi_badge("590", "القرارات", unit="قرار", icon_name="check-circle-fill", width=5.6)
-    assert kb.icon_mob.get_center()[0] > kb.metric_line.get_center()[0]
-    assert abs(kb.icon_mob.get_center()[1] - kb.metric_line.get_center()[1]) < 0.08
+    from components.badges import big, icon_text_row
 
     row = icon_text_row("shield-fill", big("التحول الرقمي", size=44), C.GOLD)
     assert row.icon_mob.get_center()[0] > row.text_mob.get_center()[0]
@@ -425,16 +417,14 @@ def test_card_and_badge_opacity_bump_clamped():
         return
 
     from components.arabic import ar_title
-    from components.badges import big, kpi_badge, label_plate, pill
+    from components.badges import big, label_plate, pill
     from components.cards import panel
 
     pn = panel(ar_title("الشفافية", size=40, max_width=4.0))
-    kb = kpi_badge("590", "قرارات", unit="قرار")
     pl = label_plate(big("بطاقة", size=38))
     pi = pill(big("شارة", size=38), C.GOLD)
     for op in (
         pn.fill_opacity,
-        kb.fill_opacity,
         pl[0].get_fill_opacity(),
         pi[0].get_fill_opacity(),
     ):
@@ -465,9 +455,9 @@ def test_single_speaker_portrait_defaults_to_right():
 
 
 @_requires_manim
-def test_80_percent_safe_width_and_single_line_bullets():
-    """Directive 5: 10% side margins / 80% active width (11.38) and single-line ar_bullets by default."""
-    from components.arabic import ar_bullets, ar_title
+def test_80_percent_safe_width_and_body_placement():
+    """Directive 5: 10% side margins / 80% active width (11.38)."""
+    from components.arabic import ar_title
     from components.cards import panel
     from components.layout import RTLGrid
 
@@ -479,19 +469,6 @@ def test_80_percent_safe_width_and_single_line_bullets():
     assert SAFE_CONTENT_WIDTH - 0.12 <= full.width <= SAFE_CONTENT_WIDTH + 1e-3
     placed_full = RTLGrid().place_in_body(full, strict=True)
     assert placed_full.width <= SAFE_CONTENT_WIDTH + 1e-3
-
-    bl = ar_bullets(
-        [
-            "الحساب: تفعيل الهوية الرقمية الموحدة للمواطن",
-            "الدفع: بوابة إلكترونية مرتبطة بالبنك المركزي",
-        ],
-        icon_name="check-circle-fill",
-    )
-    assert bl.width <= SAFE_CONTENT_WIDTH + 0.05
-    for row in bl.rows:
-        assert not getattr(row.text_mob, "_is_ar_multiline", False)
-        assert row.marker.get_center()[0] > row.text_mob.get_center()[0]
-        assert abs(row.marker.get_center()[1] - row.text_mob.get_center()[1]) < 0.08
 
 
 @_requires_manim
@@ -524,7 +501,7 @@ def test_primary_greater_than_secondary_visual_and_typography_hierarchy():
     """Directive 8: strict Primary > Secondary element scale and word/typography hierarchy."""
     from manim import Rectangle
     from components.arabic import ar_paragraph
-    from components.badges import kpi_badge
+    from components.badges import build_inline_metric_unit
     from components.cards import panel, speaker_portrait_split
     from components.charts import progress_bar_rtl, speedometer_gauge
     from components.layout import RTLGrid
@@ -569,10 +546,8 @@ def test_primary_greater_than_secondary_visual_and_typography_hierarchy():
     assert enforce_typography_hierarchy(38, 38) == (42, 38)
     assert enforce_typography_hierarchy(44, 50) == (44, 40)
 
-    kb = kpi_badge("590", "القرارات المنفذة", unit="قرار وزاري", sublabel="خلال عام واحد", width=5.8)
-    assert eff_pt(kb.value_mob) > eff_pt(kb.unit_mob)
-    assert eff_pt(kb.value_mob) > eff_pt(kb.label_mob)
-    assert eff_pt(kb.label_mob) > eff_pt(kb.sublabel_mob)
+    _ml, val_mob, unit_mob = build_inline_metric_unit("590", "قرار وزاري", value_size=56, unit_size=38)
+    assert eff_pt(val_mob) > eff_pt(unit_mob)
 
     hdr = grid.header_zone("عنوان اللقطة", subtitle="تفصيل فرعي", kicker="المحور الأول", title_size=38, sub_size=38)
     assert eff_pt(hdr.title_mob) > eff_pt(hdr.subtitle_mob)
@@ -617,16 +592,16 @@ def test_apca_and_wcag_contrast_enforcement_and_ebu_r95_smpte_safe_zones():
     assert apca_contrast_ok(lifted, C.BG, large=False)
     assert contrast_ratio(lifted, C.BG) >= 4.5
 
-    # 3. Rendered badge, card, and gauge foregrounds meet APCA + WCAG 2.2 AA
+    # 3. Rendered metric, card, and gauge foregrounds meet APCA + WCAG 2.2 AA
     if _HAS_MANIM:
-        from components.badges import kpi_badge
+        from components.badges import build_inline_metric_unit
         from components.charts import speedometer_gauge
         from components.layout import RTLGrid
         from components.three_d import radial_gauge_3d
 
-        kb = kpi_badge("590", "القرارات", unit="قرار وزاري", accent=C.ACCENT, width=5.4)
-        assert contrast_ok(kb.value_color, C.SURFACE_BADGE, large=True)
-        assert contrast_ok(kb.unit_color, C.SURFACE_BADGE, large=False)
+        ml, _v, _u = build_inline_metric_unit("590", "قرار وزاري", value_color=C.ACCENT, bg=C.SURFACE_BADGE)
+        assert contrast_ok(ml.value_color, C.SURFACE_BADGE, large=True)
+        assert contrast_ok(ml.unit_color, C.SURFACE_BADGE, large=False)
 
         sp = speedometer_gauge(72, "العراق", color=C.GOOD, size="hero")
         assert contrast_ok(sp.readout.get_color().to_hex(), C.BG, large=True)
@@ -649,7 +624,6 @@ def test_apca_and_wcag_contrast_enforcement_and_ebu_r95_smpte_safe_zones():
 
     for sym in ("apca_contrast", "apca_contrast_ok", "contrast_ok", "validate_all_apca_pairs", "SAFE_ZONES"):
         assert hasattr(_tok, sym)
-    assert "validate_all_apca_pairs" in components._EXPORT_MAP
 
 
 def test_wcag30_working_draft_fluent_apca_hierarchy_and_cognitive_budget():
@@ -683,8 +657,10 @@ def test_wcag30_working_draft_fluent_apca_hierarchy_and_cognitive_budget():
     assert bad_hier["ok"] is False and any("Primary > Secondary" in v for v in bad_hier["violations"])
     bad_cog = validate_wcag30_hierarchy(SIZE.headline, SIZE.body, focal_groups=5)
     assert bad_cog["ok"] is False and any("cognitive budget" in v for v in bad_cog["violations"])
+    from components import tokens as _tok
+
     for sym in ("WCAG_30_STANDARDS", "WCAG_30_COGNITIVE_BUDGET", "validate_wcag30_hierarchy"):
-        assert sym in components._EXPORT_MAP
+        assert hasattr(_tok, sym)
 
 
 # ---------------------------------------------------------------------------
@@ -1255,7 +1231,7 @@ def test_zero_dead_exports_in_components():
     """Verify deleted dead component APIs stay gone while runtime-live symbols remain intact."""
     repo_root = Path(__file__).resolve().parents[1]
     components_dir = repo_root / "components"
-    target_modules = ("arabic", "badges", "cards", "layout", "plates", "realmedia", "shot_helpers")
+    target_modules = ("arabic", "badges", "cards", "charts", "layout", "plates", "realmedia", "shot_helpers", "tokens")
     module_names = {
         mod_name: _ast_module_defined_names(components_dir / f"{mod_name}.py")
         for mod_name in target_modules
@@ -1263,12 +1239,14 @@ def test_zero_dead_exports_in_components():
 
     deleted = (
         ("cards", ("glass_card", "info_card", "stat_card", "compare_card", "comparison_columns", "framed_labeled_photo")),
-        ("badges", ("icon", "status_chip", "institutional_seal", "bottom_note", "icon_label_block", "icon_label_list")),
-        ("arabic", ("ar_role", "ar_numbered_list", "ar_stat")),
+        ("badges", ("icon", "status_chip", "institutional_seal", "bottom_note", "icon_label_block", "icon_label_list", "kpi_badge")),
+        ("arabic", ("ar_role", "ar_numbered_list", "ar_stat", "ar_text", "ar_bullets")),
+        ("charts", ("kpi_row_rtl",)),
         ("layout", ("effective_font_size", "iraq_pass_phone")),
         ("plates", ("get_asset_content_hash", "clear_fingerprint_cache", "fingerprint_cache_info")),
-        ("realmedia", ("render_phone_plate", "phone")),
-        ("shot_helpers", ("pulse", "mobile_portrait_card")),
+        ("realmedia", ("render_phone_plate", "phone", "glow", "split")),
+        ("shot_helpers", ("pulse", "mobile_portrait_card", "container", "chair")),
+        ("tokens", ("_get_frame_dimensions", "size")),
     )
     for mod_name, names in deleted:
         defined = module_names[mod_name]
@@ -1715,6 +1693,120 @@ def test_logo_sha256_cache_and_plate_cache_version_quality_determinism(tmp_path:
     p_lo = engine.render_plate_to_cache("demo.jpg", quality=75, target_size=(320, 180))
     assert p_hi != p_lo and p_hi.is_file() and p_lo.is_file()
     assert plates.PLATE_CACHE_VER
+
+
+@_requires_manim
+def test_promoted_chart_label_styling_and_plinth_3d():
+    """Verify secondary label styling params on RTL charts/gauges and promoted plinth_3d."""
+    from components.charts import bar_chart_rtl, gauge_rtl, progress_bar_rtl
+    from components.three_d import plinth_3d
+    from manim import Prism
+
+    pbar = progress_bar_rtl(
+        "الخدمات الرقمية",
+        0.65,
+        value_text="65%",
+        label_weight="NORMAL",
+        label_size=38,
+        label_color=C.CREAM,
+        label_max_width=4.0,
+    )
+    assert pbar.label_mob is not None and pbar.value_mob is not None
+
+    bchart = bar_chart_rtl(
+        [("بغداد", 80), ("البصرة", 55)],
+        is_percent=True,
+        label_weight="NORMAL",
+        label_size=38,
+        label_color=C.CREAM,
+        label_max_width=3.6,
+    )
+    assert len(bchart.rows) == 2
+
+    gauge = gauge_rtl(
+        72,
+        "جاهزية البنية",
+        label_weight="NORMAL",
+        label_size=38,
+        label_color=C.CREAM,
+        label_max_width=3.8,
+    )
+    assert gauge.label_mob is not None and gauge.ring is not None
+
+    plinth = plinth_3d(width=2.8, color=C.TEAL, height=0.32, depth=1.6)
+    assert isinstance(plinth, Prism)
+    assert abs(plinth.width - 2.8) < 0.05
+    assert getattr(plinth, "lint_ignore", False) is True
+
+
+@_requires_manim
+def test_promoted_brand_icons_product_logos_and_lockup():
+    """Verify promoted load_brand_icon, load_product_logo (with path guard), and brand_lockup."""
+    from components.arabic import ar_title
+    from components.icons import brand_lockup, load_brand_icon, load_product_logo
+
+    goog = load_brand_icon("google", height=0.52)
+    assert goog.height > 0.45 and getattr(goog, "_is_adapted_icon", False) is True
+
+    shop = load_brand_icon("shopify", "#95BF47", height=0.48, bg=C.SURFACE)
+    assert shop.height > 0.40 and getattr(shop, "_is_adapted_icon", False) is True
+
+    ur = load_product_logo("ur_portal.png", height=0.44)
+    assert ur.height > 0.35 and getattr(ur, "_is_adapted_icon", False) is True
+
+    qi = load_product_logo("qi.svg", height=0.46)
+    assert qi.height > 0.35 and getattr(qi, "_is_adapted_icon", False) is True
+
+    for bad_name in ("../tokens.py", "a/../qi.svg", "/etc/passwd"):
+        with pytest.raises(ValueError):
+            load_product_logo(bad_name)
+
+    lbl_rtl = ar_title("محفظة كي", size=40, max_width=4.0)
+    logo_rtl = load_product_logo("qi.svg")
+    lk_rtl = brand_lockup(logo_rtl, lbl_rtl, rtl=True, buff=0.16)
+    assert logo_rtl.get_center()[0] > lbl_rtl.get_center()[0]
+    assert abs(logo_rtl.get_center()[1] - lbl_rtl.get_center()[1]) < 0.08
+    assert lk_rtl.width > 0
+
+    lbl_ltr = ar_title("WooCommerce", size=38, max_width=4.0, allow_latin=True)
+    logo_ltr = load_product_logo("woocommerce.svg")
+    lk_ltr = brand_lockup(logo_ltr, lbl_ltr, rtl=False, buff=0.14)
+    assert logo_ltr.get_center()[0] < lbl_ltr.get_center()[0]
+    assert lk_ltr.width > 0
+
+
+@_requires_manim
+def test_smartphone_mockup_custom_height_extra_content_and_bars():
+    """Verify smartphone_mockup supports target_height, extra_content, and custom_bars."""
+    from components.arabic import ar_title
+    from components.icons import load_product_logo
+    from components.layout import smartphone_mockup
+    from manim import RoundedRectangle, VGroup
+
+    tall = smartphone_mockup(
+        width=2.12,
+        target_height=4.02,
+        accent=C.TEAL,
+        title_text="تطبيق",
+        extra_content=load_product_logo("ur_portal.png", height=0.42),
+    )
+    assert abs(tall.height - 4.02) < 0.05
+
+    extra = ar_title("خدمة", size=38, max_width=1.8)
+    bars = VGroup(
+        RoundedRectangle(corner_radius=0.04, width=1.4, height=0.10, fill_color=C.TEAL, fill_opacity=0.8, stroke_width=0),
+    )
+    custom = smartphone_mockup(
+        width=2.18,
+        target_height=3.95,
+        accent=C.GOLD,
+        extra_content=extra,
+        custom_bars=bars,
+    )
+    assert abs(custom.height - 3.95) < 0.05
+    assert custom.bars is bars
+    assert extra in custom.get_family()
+
 
 
 

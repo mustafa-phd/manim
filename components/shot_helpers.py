@@ -32,7 +32,6 @@ from manim import (
     LaggedStart,
     MarkupText,
     Rotate,
-    RoundedRectangle,
     Succession,
     Text,
     Transform,
@@ -44,8 +43,6 @@ from manim.animation.numbers import ChangeDecimalToValue
 from components.arabic import ar, pop_in, write_rtl
 from components.badges import (
     GOLD,
-    SKY,
-    TEAL,
     big as _common_big,
     bignum as _common_bignum,
     icon_badge,
@@ -54,7 +51,7 @@ from components.badges import (
     qmark,
 )
 from components.cards import speaker_portrait_split as speaker_portrait_split
-from components.icons import load_icon, paired_icon_height
+from components.icons import paired_icon_height
 from components.layout import (
     HEADLINE_MAX_WIDTH,
     REPO_ROOT,
@@ -77,7 +74,7 @@ from components.plates import (
     PLATE_CACHE_VER as VER,
     ChapterPlateEngine as ChapterPlateEngine,
 )
-from components.tokens import C, EASE, ensure_contrast
+from components.tokens import C, EASE
 
 REAL_ROOT = REPO_ROOT / "assets" / "real"
 W, H = DEFAULT_W, DEFAULT_H
@@ -121,65 +118,6 @@ def shot_big(text: str, size: int = 72, color: str = C.CREAM):
 
 def shot_bignum(text: str, size: int = 180, color: str = GOLD):
     return VGroup(_common_bignum(text, size=size, color=color))
-
-
-def container(width: float = 2.2, height: float = 0.95, color: str = SKY,
-              label: str | None = None, label_color: str = C.CREAM):
-    """Shipping container block backed by bundled `assets/icons/bootstrap/box-seam-fill.svg`."""
-    safe_w = min(float(width), float(SMPTE_SAFE_WIDTH))
-    safe_h = min(float(height), float(SMPTE_SAFE_HEIGHT))
-    safe_color = ensure_contrast(color, C.BG, large=True)
-    svg_box = load_icon(
-        "box-seam-fill",
-        pack="bootstrap",
-        color=safe_color,
-        height=max(0.18, safe_h),
-    )
-    svg_box.stretch_to_fit_width(safe_w)
-    svg_box.stretch_to_fit_height(safe_h)
-    svg_box.set_fill(safe_color, opacity=0.96).set_stroke(C.SHADOW, width=2.0, opacity=0.55)
-    mob = VGroup(svg_box)
-    if label:
-        safe_label_color = ensure_contrast(label_color, safe_color, large=True)
-        lab = _common_big(label, size=40, color=safe_label_color)
-        fit(lab, max(0.4, safe_w - 0.35))
-        lab.move_to(svg_box.get_center())
-        mob.add(lab)
-    return mob
-
-
-def chair(width: float = 0.8, color: str = TEAL, plate_text: str | None = None, squash: float = 1.0):
-    """Office chair icon backed by bundled `assets/icons/fa_pro/regular/chair-office.svg`."""
-    safe_w = min(float(width), float(SMPTE_SAFE_WIDTH))
-    safe_color = ensure_contrast(color, C.BG, large=True)
-    h = min(safe_w * 1.45 * float(squash), float(SMPTE_SAFE_HEIGHT))
-    ic = load_icon(
-        "chair-office",
-        pack="fa_pro",
-        style="regular",
-        color=safe_color,
-        height=max(0.24, h),
-    )
-    ic.scale_to_fit_width(safe_w)
-    if abs(float(squash) - 1.0) > 1e-4:
-        ic.stretch(float(squash), 1)
-    mob = VGroup(ic)
-    if plate_text:
-        plate_mob = RoundedRectangle(
-            corner_radius=0.05,
-            width=safe_w * 0.86,
-            height=max(0.24, h * 0.24),
-            fill_color=C.CREAM,
-            fill_opacity=1,
-            stroke_color=C.SHADOW,
-            stroke_width=2,
-        )
-        plate_mob.move_to([ic.get_center()[0], ic.get_center()[1] + ic.height * 0.16, 0])
-        safe_txt = ensure_contrast(C.SURFACE, C.CREAM, large=True)
-        lab = _common_big(plate_text, size=38, color=safe_txt, shadow=False)
-        fit(lab, max(0.35, safe_w * 0.72)).move_to(plate_mob.get_center())
-        mob.add(plate_mob, lab)
-    return mob
 
 
 # ---------------------------------------------------------------------------
@@ -1565,7 +1503,6 @@ __all__ = [
     "place_headline",
     "ChapterPlateEngine",
     "shot_big", "shot_bignum",
-    "container", "chair",
     "_pulse_seq", "_hdr_kw",
     "attach_fg_float", "attach_fg_flow_packets", "attach_fg_orbit", "attach_fg_pulse", "clear_fg_motion",
     "speaker_portrait_split",

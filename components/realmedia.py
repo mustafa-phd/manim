@@ -710,51 +710,6 @@ def render_glow_plate(color=(240, 180, 41), alpha=110, size=900, blur=40):
     return out
 
 
-def glow(color=(240, 180, 41), width=6.0, alpha=110):
-    """Soft radial light pool behind a hero."""
-    return _plate_mobject(render_glow_plate(color=color, alpha=alpha), width)
-
-
-def split(
-    right_name,
-    left_name,
-    darken=0.72,
-    tint=0.18,
-    seam=0.5,
-    blur=60,
-    half=False,
-    target_size=None,
-):
-    """Two real photos fused full-bleed, soft vertical seam (RTL: first photo on right)."""
-    r_src = _ensure_src_path(right_name)
-    l_src = _ensure_src_path(left_name)
-    w, h = _resolve_plate_resolution(target_size)
-    key = _cache_key(
-        f"split4k_{Path(right_name).stem}_{Path(left_name).stem}",
-        (PLATE_CACHE_VER, w, h, str(right_name), str(left_name), darken, tint, seam, blur, half),
-        source_path=(r_src, l_src),
-    ) + ".jpg"
-    out = _graded_path(key)
-    if not _is_valid_cached_file(out):
-        if half:
-            hw = int(w * seam) + blur * 2
-            r, l = Image.new("RGB", (w, h)), Image.new("RGB", (w, h))
-            r.paste(_grade(_cover(_open(right_name), hw, h), darken, tint), (w - hw, 0))
-            l.paste(_grade(_cover(_open(left_name), hw, h), darken, tint), (0, 0))
-        else:
-            r = _grade(_cover(_open(right_name), w, h), darken, tint)
-            l = _grade(_cover(_open(left_name), w, h), darken, tint)
-        mask_1d = Image.new("L", (w, 1), 0)
-        ImageDraw.Draw(mask_1d).rectangle([int(w * seam), 0, w, 0], fill=255)
-        if blur > 0:
-            mask_1d = mask_1d.filter(ImageFilter.GaussianBlur(blur))
-        mask = mask_1d.resize((w, h), Image.Resampling.NEAREST)
-        img = Image.composite(r, l, mask)
-        img = _finish_plate(img, scrims=(("top", 0.75, 0.4), ("bottom", 0.8, 0.45)), vignette_strength=0.45)
-        _atomic_save(img, out, quality=92)
-    return _plate_mobject(out)
-
-
 __all__ = [
     "DEFAULT_PORTRAIT_HEIGHT",
     "DEFAULT_PORTRAIT_PAIR_HEIGHT",
@@ -775,7 +730,6 @@ __all__ = [
     "enforce_uniform_portrait_dimensions",
     "framed_portrait",
     "framed_portrait_pair",
-    "glow",
     "load_portrait_registry",
     "rasterize_svg_to_png",
     "render_bg_plate",
@@ -783,5 +737,4 @@ __all__ = [
     "render_glow_plate",
     "resolve_portrait_dimensions",
     "resolve_portrait_path",
-    "split",
 ]

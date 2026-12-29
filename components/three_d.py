@@ -14,7 +14,7 @@ also accept `tilt_deg=(rx_deg, ry_deg)` for perspective rendering in a 2D `Scene
 import math
 
 import numpy as np
-from manim import DOWN, OUT, X_AXIS, Y_AXIS, Cylinder, Surface, VGroup
+from manim import DOWN, OUT, X_AXIS, Y_AXIS, Cylinder, Prism, Surface, VGroup
 
 from components.badges import _dark_ui_opacity, big, pct_num
 from components.layout import (
@@ -23,6 +23,7 @@ from components.layout import (
     SAFE_Y,
     _text_descendants,
     fit as _fit_mob,
+    mark_lint_ignore,
 )
 from components.tokens import (
     C,
@@ -303,7 +304,30 @@ def radial_gauge_3d(
     return gauge
 
 
+def plinth_3d(
+    width: float = 2.65,
+    color: str = C.GOLD,
+    *,
+    height: float = 0.14,
+    depth: float = 0.40,
+    fill_opacity: float = 0.90,
+    tilt_deg=(18, 0),
+):
+    """Extruded flat-shaded true-3D pedestal plinth (zero wireframe stroke, lint-ignored)."""
+    plinth = Prism(
+        dimensions=[float(width), float(height), float(depth)],
+        fill_color=color,
+        fill_opacity=float(fill_opacity),
+        stroke_width=0,
+    )
+    plinth.set_shade_in_3d(False)
+    _apply_tilt(plinth, tilt_deg)
+    mark_lint_ignore(plinth)
+    return plinth
+
+
 __all__ = [
     "frame_3d_safe",
+    "plinth_3d",
     "radial_gauge_3d",
 ]

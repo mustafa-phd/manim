@@ -63,7 +63,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_numeric_expr, ar_title
-from components.icons import load_icon
+from components.icons import load_brand_icon, load_icon
 from components.layout import v_divider
 from components.layout import (
     accent_rail as _accent_rail,
@@ -80,24 +80,6 @@ from components.tokens import EASE, C, text_color, ui_color
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 _ch04_plate = partial(chapter_plate, tint=0.30, sat=1.06)
-
-
-def _ch04_icon(name: str, color: str, height: float = 0.50):
-    """Load a crisp Bootstrap SVG icon tinted to the scene's accent palette."""
-    return load_icon(name, color=ui_color(color, C.BG), height=height, pack="bootstrap")
-
-
-def _ch04_brand_icon(name: str, color: str, height: float = 0.40, bg: str = "#161230"):
-    """Load a crisp official brand vector SVG from fa_pro/brands with WCAG-safe brand color."""
-    return load_icon(
-        name,
-        pack="fa_pro",
-        style="brands",
-        color=color,
-        height=height,
-        bg=bg,
-        enforce_wcag=True,
-    )
 
 
 _bullet = partial(_bullet_line, dot_radius=0.075, text_pad=0.34, use_ui_color=True)
@@ -123,7 +105,7 @@ def _pill_badge(
     col = ui_color(accent, C.BG)
     if icon_name:
         lbl = _ch04_lbl(text, max_width=max_width - 0.95, color=C.CREAM, size=38, alignment="RIGHT")
-        ico = _ch04_icon(icon_name, accent, height=max(0.42, float(lbl.height) * 1.33))
+        ico = load_icon(icon_name, pack="bootstrap", color=ui_color(accent, C.BG), height=max(0.42, float(lbl.height) * 1.33))
         inner = rtl_row(ico, lbl, buff=0.18)
     else:
         lbl = _ch04_lbl(text, max_width=max_width - 0.56, color=C.CREAM, size=38, alignment="CENTER")
@@ -252,7 +234,7 @@ class S21bDinarConversion(ShotScene):
         ) -> VGroup:
             """Boxless currency column: unboxed icon + bold hero number + lighter unit + 3D plinth."""
             col = ui_color(accent, C.BG)
-            ico = _ch04_icon(icon_name, accent, height=icon_height)
+            ico = load_icon(icon_name, pack="bootstrap", color=ui_color(accent, C.BG), height=icon_height)
             hero = shot_bignum(hero_str, size=76, color=num_color)
             unit = ar_title(
                 unit_str,
@@ -337,7 +319,7 @@ class S21bDinarConversion(ShotScene):
         flow_rail.next_to(pipe, DOWN, buff=0.34)
 
         # Boxless editorial verdict strip (no rounded pill box, no duplicate hairline)
-        v_icon = _ch04_icon("exclamation-triangle-fill", GOLD, height=0.44)
+        v_icon = load_icon("exclamation-triangle-fill", pack="bootstrap", color=ui_color(GOLD, C.BG), height=0.44)
         v_lbl = ar_title(
             "ثبّتوا العملة قبل حساب الإيرادات",
             size=38,
@@ -451,7 +433,7 @@ class S22OutsideTax(ShotScene):
         r_unit = VGroup(r_title, blades, rack_plinth, r_sub).arrange(DOWN, buff=0.22)
 
         # CENTER: Bypassed Tax-Gate Shield + Live Data Flow Conduit
-        bypass_node = _ch04_icon("shield-fill-exclamation", CORAL, height=0.74)
+        bypass_node = load_icon("shield-fill-exclamation", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.74)
         a_top = Arrow(ORIGIN, LEFT * 1.65, buff=0.04, color=sky_c, stroke_width=3.8, max_tip_length_to_length_ratio=0.22)
         a_bot = DashedLine(ORIGIN, LEFT * 1.65, color=coral_c, stroke_width=3.2, dash_length=0.12)
         center_bridge = VGroup(a_top, bypass_node, a_bot).arrange(DOWN, buff=0.26)
@@ -553,12 +535,12 @@ class S23AppTaxLaw(ShotScene):
 
         # CENTER: Clean vertical divider + uncircled Constitutional Stop-Shield
         mid_div = v_divider(height=3.85, color=CORAL, stroke_width=2.0, opacity=0.45)
-        stop_badge = _ch04_icon("shield-lock-fill", CORAL, height=0.58)
+        stop_badge = load_icon("shield-lock-fill", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.58)
         center_div = Group(mid_div, stop_badge)
         stop_badge.match_x(mid_div).match_y(mid_div)
 
         # LEFT (Secondary): Open boxless RTL Constitutional Law column
-        l_icon = _ch04_icon("book-fill", CORAL, height=0.48)
+        l_icon = load_icon("book-fill", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.48)
         l_head = _ch04_lbl("نص الدستور", max_width=3.60, color="#FFD6DE", size=40, alignment="RIGHT")
         l_hdr_row = rtl_row(l_icon, l_head, buff=0.16)
         l_bar = Line(ORIGIN, LEFT * 3.40, color=coral_c, stroke_width=2.6, stroke_opacity=0.85)
@@ -653,9 +635,9 @@ class S24SocialAds(ShotScene):
             stroke_width=2.4,
         )
         brand_logos = VGroup(
-            _ch04_brand_icon("facebook-f", "#4A9BFF", height=0.38),
-            _ch04_brand_icon("instagram", "#FF6B9D", height=0.38),
-            _ch04_brand_icon("tiktok", "#25F4EE", height=0.38),
+            load_brand_icon("facebook-f", "#4A9BFF", height=0.38, bg="#161230"),
+            load_brand_icon("instagram", "#FF6B9D", height=0.38, bg="#161230"),
+            load_brand_icon("tiktok", "#25F4EE", height=0.38, bg="#161230"),
         ).arrange(LEFT, buff=0.38)
         src_t1 = _ch04_scaled_lbl("إعلانات المنصات", max_width=2.68, color=C.GOLD_LIGHT, size=23, alignment="CENTER")
         src_t2 = _ch04_scaled_lbl("تمويل داخل العراق", max_width=2.68, color=C.CREAM, size=20, alignment="CENTER")
@@ -766,7 +748,7 @@ class S25WhoPays(ShotScene):
         ) -> VGroup:
             """Boxless 3D stage column: unboxed icon + bold step numeral + lighter label + 3D plinth."""
             col = ui_color(accent, C.BG)
-            ico = _ch04_icon(icon_name, accent, height=0.68)
+            ico = load_icon(icon_name, pack="bootstrap", color=ui_color(accent, C.BG), height=0.68)
             num = shot_bignum(step_num, size=62, color=num_color)
             lbl = ar_title(
                 label_text,
@@ -832,7 +814,7 @@ class S25WhoPays(ShotScene):
 
         # Boxless bottom takeaway strip (vertical coral rail + unboxed warning icon + single-line copy)
         rule = Line(ORIGIN, LEFT * 11.10, color=coral_c, stroke_width=1.8, stroke_opacity=0.45)
-        n_ico = _ch04_icon("exclamation-triangle-fill", CORAL, height=0.44)
+        n_ico = load_icon("exclamation-triangle-fill", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.44)
         n_lbl = ar_title(
             "بلا ضمان يمنع انتقال الكلفة للمواطن",
             size=38,
@@ -934,7 +916,7 @@ class S26MarketReality(ShotScene):
                     stroke_color=c,
                     stroke_width=2.2,
                 ),
-                _ch04_icon(ico, col_k, height=0.44),
+                load_icon(ico, pack="bootstrap", color=ui_color(col_k, C.BG), height=0.44),
             )
 
         c_phone = _cod_chip("phone-fill", SKY)

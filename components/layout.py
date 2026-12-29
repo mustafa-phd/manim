@@ -1690,16 +1690,19 @@ def smartphone_mockup(
     *,
     width: float = 2.08,
     height: float = 4.20,
+    target_height: float | None = None,
     accent: str = C.TEAL,
     status_color: str | None = None,
     title_text: str | None = None,
     sub_text: str | None = None,
     badge_text: str | None = None,
     icon_name: str = "fingerprint",
+    extra_content=None,
     show_qr: bool = True,
     show_chip: bool = True,
     show_bars: bool = True,
     bar_values: tuple[tuple[float, str], ...] | None = None,
+    custom_bars=None,
     title_size: int = 28,
     sub_size: int = 22,
     badge_size: int = 34,
@@ -1834,6 +1837,11 @@ def smartphone_mockup(
         )
         ui_sections.append(sub_mob)
 
+    if extra_content is not None:
+        if float(extra_content.width) > inner_max_w and float(extra_content.width) > 1e-6:
+            extra_content.scale_to_fit_width(inner_max_w)
+        ui_sections.append(extra_content)
+
     qr_grp = VGroup()
     if show_qr:
         qr_cells = VGroup()
@@ -1868,19 +1876,22 @@ def smartphone_mockup(
         qr_grp = VGroup(qr_frame, qr_cells)
 
     bars = VGroup()
-    if show_bars:
+    if custom_bars is not None:
+        bars = custom_bars
+    elif show_bars:
         specs = bar_values if bar_values is not None else ((0.86, accent), (0.62, C.GOLD), (0.45, C.SKY_LIGHT))
         bar_w = max(0.68, inner_max_w - (float(qr_grp.width) + 0.16 if show_qr else 0.12))
         bars = VGroup(*[mini_meter(frac, col, width=bar_w, height=0.085) for frac, col in specs]).arrange(
             DOWN, buff=0.08, aligned_edge=RIGHT
         )
 
-    if show_qr and show_bars:
+    has_bars = custom_bars is not None or show_bars
+    if show_qr and has_bars:
         bottom_ui = rtl_row(qr_grp, bars, buff=0.12)
         ui_sections.append(bottom_ui)
     elif show_qr:
         ui_sections.append(qr_grp)
-    elif show_bars:
+    elif has_bars:
         ui_sections.append(bars)
 
     inner_stack = Group(*ui_sections).arrange(DOWN, buff=0.15)
@@ -1911,6 +1922,9 @@ def smartphone_mockup(
     phone.title_mob = title_mob
     phone.sub_mob = sub_mob
     phone.badge_mob = badge_mob
+    phone.extra_content = extra_content
+    if target_height is not None:
+        phone.scale_to_fit_height(float(target_height))
     return phone
 
 

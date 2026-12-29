@@ -201,7 +201,7 @@ def test_components_plates_grading_when_numpy_available(pil_image):
 
 @pytest.mark.requires_manim
 def test_rtl_arabic_multiline_alignment_and_list_helpers():
-    from components.arabic import ar, ar_bullets, ar_lines, ar_paragraph
+    from components.arabic import ar, ar_lines, ar_paragraph
     from components.badges import fit_arabic_text
     from components.layout import SAFE_X, SAFE_Y, SAFE_Y_BOTTOM, place_rtl, rtl_stack
 
@@ -227,14 +227,7 @@ def test_rtl_arabic_multiline_alignment_and_list_helpers():
         rights = [m.get_right()[0] for m in mob.submobjects]
         assert max(rights) - min(rights) < 1e-2, f"Expected right-aligned stack, got rights={rights}"
 
-    # 3. Bullet list puts markers on the RIGHT
-    bullets = ar_bullets(["التحول الرقمي الحكومي", "توحيد الخدمات الإلكترونية"], size=38, max_width=8.0)
-    for row in bullets.rows:
-        assert row.marker.get_left()[0] >= row.text_mob.get_right()[0] - 1e-2
-    marker_rights = [row.marker.get_right()[0] for row in bullets.rows]
-    assert max(marker_rights) - min(marker_rights) < 1e-2
-
-    # 4. rtl_stack defaults to aligned_edge=RIGHT and place_rtl respects SMPTE + caption floor
+    # 3. rtl_stack defaults to aligned_edge=RIGHT and place_rtl respects SMPTE + caption floor
     stack = rtl_stack(ar("سطر طويل جداً في الأعلى", size=40), ar("قصير", size=40))
     assert abs(stack.submobjects[0].get_right()[0] - stack.submobjects[1].get_right()[0]) < 1e-2
     place_rtl(stack, top_y=2.8)
@@ -249,7 +242,6 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
     from chapters import _helpers
     from components import shot_helpers
     from components.arabic import ar_title
-    from components.badges import kpi_badge
     from components.cards import panel
     from components.layout import SAFE_X, SAFE_Y_BOTTOM
     from components.sync import effective_font_size_for_mobject
@@ -264,10 +256,7 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
     assert SIZE.hero_kpi > SIZE.headline > SIZE.subhead >= SIZE.body >= 38
     assert SAFE_Y_BOTTOM == -3.20
 
-    # KPI badge, progress bar, timeline nodes
-    badge = kpi_badge("85%", "الإنجاز الرقمي", width=5.2, icon_name="check-circle-fill")
-    assert badge.accent_bar.get_center()[0] > badge.content.get_center()[0]
-
+    # Progress bar and timeline nodes
     pbar = _helpers.progress_bar_rtl("جاهزية البنية التحتية", 0.72, value_text="72%", width=6.6)
     assert getattr(pbar, "_is_3d", False) and isinstance(pbar.track, Prism) and isinstance(pbar.fill, Prism)
     assert abs(pbar.fill.get_right()[0] - pbar.track.get_right()[0]) < 1e-2
@@ -302,10 +291,6 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
     assert gauge.label_mob.get_top()[1] < gauge.ring.get_bottom()[1]
     gauge_non_pct = _helpers.gauge_rtl(50, "نسبة غير معلنة", value_text="؟", is_percent=False)
     assert isinstance(gauge_non_pct.arc, Surface) and gauge_non_pct.value_mob is not None
-
-    kpis = _helpers.kpi_row_rtl([("85%", "الإنجاز"), ("14", "وزارة"), ("24/7", "توفر")])
-    assert kpis.badges[0].get_center()[0] > kpis.badges[-1].get_center()[0]
-    assert kpis.width <= 11.4
 
     # RTLGrid: header logo clearance, body_bounds, columns, grid_2x2, split
     grid = _helpers.rtl_grid()
@@ -617,20 +602,9 @@ def test_paired_icon_sizing_and_styled_badges():
     assert abs(paired_icon_height(SimpleNamespace(height=1.50), max_height=0.90) - 0.90) < 1e-6
     assert abs(paired_icon_height(None, font_size=48) - ((48.0 / 72.0) * PAIRED_ICON_SCALE)) < 1e-6
 
-    from components.arabic import ar_bullets
-    from components.badges import big, icon_badge, kpi_badge
+    from components.badges import big, icon_badge
     from components.icons import load_icon
     from components.tokens import C
-
-    kb = kpi_badge("85%", "الإنجاز", accent=C.TEAL, icon_name="graph-up-arrow")
-    assert getattr(kb.icon_mob, "_is_styled_icon", False) is True
-    assert kb.icon_mob.height >= kb.value_mob.height * 1.05
-
-    bullets = ar_bullets(["تطوير البوابة الوطنية", "توحيد الدفع الإلكتروني"], icon_name="check-circle-fill")
-    r0 = bullets.rows[0]
-    assert getattr(r0.marker, "_is_styled_icon", False) is True
-    r0_ref_h = float(getattr(r0.text_mob, "_line_height", r0.text_mob.height))
-    assert 1.25 <= (r0.marker.icon_mob.height / r0_ref_h) <= 1.45
 
     sample_lbl = big("اختبار أيقونة", size=44, color=C.CREAM)
     paired_badge = icon_badge("bank", C.GOLD, paired_text=sample_lbl)
@@ -691,13 +665,13 @@ def test_single_line_cards_inline_metrics_and_episode_facts():
     assert "محفظة كي" in s10_src, "shots10_obstacles.py must use Arabic 'محفظة كي'"
 
     from components.arabic import ar_paragraph, ar_title
-    from components.badges import headline, kpi_badge
+    from components.badges import build_inline_metric_unit, headline
     from components.cards import card_row, panel
-    from components.charts import bar_chart_rtl, kpi_row_rtl, progress_bar_rtl
+    from components.charts import bar_chart_rtl, progress_bar_rtl
     from components.layout import LayoutOverflowError, RTLGrid
     from components.tokens import C
 
-    # 4. Single-line fail-fast LayoutOverflowError on overflowing titles/headers/badges/progress bars
+    # 4. Single-line fail-fast LayoutOverflowError on overflowing titles/headers/progress bars
     long_ar = "هذا عنوان عربي طويل جداً يتجاوز عرض البطاقة بشكل متعمد لاختبار منع الالتفاف"
     with pytest.raises(LayoutOverflowError):
         ar_title(long_ar, max_width=5.0)
@@ -705,8 +679,6 @@ def test_single_line_cards_inline_metrics_and_episode_facts():
         headline(long_ar, max_width=5.0)
     with pytest.raises(LayoutOverflowError):
         RTLGrid().header_zone(long_ar)
-    with pytest.raises(LayoutOverflowError):
-        kpi_badge("2,000", long_ar, unit="دينار", width=3.2)
     with pytest.raises(LayoutOverflowError):
         progress_bar_rtl(long_ar, 0.72, value_text="72%", width=4.8)
     with pytest.raises(LayoutOverflowError):
@@ -720,26 +692,11 @@ def test_single_line_cards_inline_metrics_and_episode_facts():
     assert ok_bar.label_mob.get_left()[0] > ok_bar.value_mob.get_right()[0]
 
     # 5. Inline RTL value + unit lock on one baseline (value on RIGHT, unit on LEFT)
-    kb = kpi_badge("2,000", "رسوم محلية", unit="دينار", sublabel="يبقى 98,000", accent=C.TEAL, width=4.8)
-    assert kb.value_mob.get_center()[0] > kb.unit_mob.get_center()[0]
-    assert abs(kb.value_mob.get_center()[1] - kb.unit_mob.get_center()[1]) < 0.20
-    assert kb.label_mob.get_center()[1] < kb.metric_line.get_bottom()[1]
-    assert kb.sublabel_mob is not None
-    assert kb.sublabel_mob.get_center()[1] < kb.label_mob.get_bottom()[1]
+    _ml, val_mob, unit_mob = build_inline_metric_unit("2,000", "دينار", value_color=C.TEAL)
+    assert val_mob.get_center()[0] > unit_mob.get_center()[0]
+    assert abs(val_mob.get_center()[1] - unit_mob.get_center()[1]) < 0.20
 
-    # 6. kpi_row_rtl equalizes sibling icon dimensions and card heights
-    krow = kpi_row_rtl(
-        [
-            {"value": "1,000", "unit": "دينار", "label": "شريحة أولى", "icon_name": "cash-coin", "accent": C.GOLD, "value_size": 40},
-            {"value": "500", "unit": "دينار", "label": "شريحة ثانية", "icon_name": "wallet2", "accent": C.TEAL, "value_size": 40},
-        ],
-        card_width=5.5,
-        max_width=11.3,
-    )
-    assert abs(krow[0].height - krow[1].height) < 1e-3
-    assert abs(krow[0].icon_mob.height - krow[1].icon_mob.height) < 1e-3
-
-    # 7. Equalized sibling heights in card_row with opt-in panel()
+    # 6. Equalized sibling heights in card_row with opt-in panel()
     c1 = panel(ar_title("التمويل", size=40, max_width=3.6), width=4.2)
     c2 = panel(ar_paragraph("محتوى أطول يمتد على سطرين لاختبار توحيد الارتفاع", max_width=3.6, size=38), width=4.2)
     row = card_row([c1, c2], buff=0.3)
@@ -1259,7 +1216,7 @@ def test_ch08_ch14_decimal_font_width_caps_and_tall_phones(pil_image):
         ("shots10_obstacles.py", "S79ElectronicThenPaper", r"smartphone_mockup\([^)]*width=([0-9.]+),\s*height=([0-9.]+)"),
         ("shots11_data.py", "S90OneRoofOneApp", r"_build_iraq_pass_phone\(\s*width=([0-9.]+),\s*height=([0-9.]+)"),
         ("shots11_data.py", "S91AppWithoutLaw", r"_build_iraq_pass_phone\(\s*width=([0-9.]+),\s*height=([0-9.]+)"),
-        ("shots14_tests.py", "S119RealTransaction", r"phone_w,\s*phone_h\s*=\s*([0-9.]+),\s*([0-9.]+)"),
+        ("shots14_tests.py", "S119RealTransaction", r"smartphone_mockup\([^)]*width=([0-9.]+),\s*height=([0-9.]+)"),
         ("shots14_tests.py", "S124EndBridge", r"phone_w,\s*phone_h\s*=\s*([0-9.]+),\s*([0-9.]+)"),
     ]
     for fname, cls_name, pattern in phone_specs:
