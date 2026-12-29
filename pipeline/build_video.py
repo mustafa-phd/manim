@@ -3307,10 +3307,10 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
         if args.two_pass:
             is_x265 = str(profile_spec.get("video_codec") or "").lower() == "libx265"
             pass_stem = "x265_2pass" if is_x265 else "x264_2pass"
-            with tempfile.TemporaryDirectory(prefix=f"ffmpeg_2pass_{args.profile}_") as tmp_2pass_dir:
+            with tempfile.TemporaryDirectory(prefix=f"ffmpeg_2pass_{args.profile}_") as pass_dir:
                 p1, p2 = audio_master.build_export_profile_two_pass_cmds(
                     planned_src, planned_out, args.profile,
-                    passlogfile=Path(tmp_2pass_dir) / pass_stem,
+                    passlogfile=Path(pass_dir) / pass_stem,
                     audio_path=args.voice,
                 )
             plan["export_cmds"], plan["export_cmd"] = [p1, p2], p2

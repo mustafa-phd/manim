@@ -7380,7 +7380,11 @@ def main(argv=None):
             clips_audit["status"] = "FAIL"
         print(format_clips_audit_report(clips_audit))
         if args.score_json and not args.audit_deliver:
-            _atomic_write_text(args.score_json, json.dumps(clips_audit, ensure_ascii=False, indent=2), encoding="utf-8")
+            _atomic_write_text(
+                args.score_json,
+                json.dumps(clips_audit, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
         if not clips_audit["ok"]:
             print(f"\n[CLIPS AUDIT FAILED] {len(clips_audit['violations'])} violation(s) found.")
             sys.exit(1)
@@ -7401,7 +7405,11 @@ def main(argv=None):
         )
         print(format_live_delivery_report(audit))
         if args.score_json:
-            _atomic_write_text(args.score_json, json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8")
+            _atomic_write_text(
+                args.score_json,
+                json.dumps(audit, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
         if not audit["ok"]:
             print(f"\n[DELIVER AUDIT FAILED] {len(audit['violations'])} live delivery violation(s) found.")
             sys.exit(1)
@@ -7454,7 +7462,11 @@ def main(argv=None):
     print(format_live_delivery_report(live_audit))
 
     if args.score_json:
-        _atomic_write_text(args.score_json, json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        _atomic_write_text(
+            args.score_json,
+            json.dumps(report, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
 
     if report["score"] < 100 or not report["passed"]:
         print(f"\n[QC FAILED] Quality gate score {report['score']}/100 < 100.")

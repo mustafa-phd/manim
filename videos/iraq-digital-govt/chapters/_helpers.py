@@ -18,7 +18,11 @@ from components.charts import (
     progress_bar_rtl,
     timeline_nodes_rtl,
 )
-from components.icons import load_sanitized_svg_mobject, sanitize_svg_markup
+from components.icons import (
+    load_sanitized_svg_mobject,
+    sanitize_svg_markup,
+    validate_and_sanitize_svg_strict,
+)
 from components.layout import rtl_grid, rtl_row, rtl_stack, smartphone_mockup
 from components.plates import _is_valid_cached_file
 from components.realmedia import bg as _bg
@@ -97,12 +101,14 @@ def iraq_map_mob(height: float = 3.4, fill: str = TEAL, stroke: str = GOLD):
     src = REAL_ROOT / "extra-sources" / "s18-iraq-map-nordnordwest.svg"
     out = CH02_PLATES.cache_dir / "iraq_only.svg"
     if not _is_valid_cached_file(out):
-        svg = sanitize_svg_markup(src.read_text(encoding="utf-8"), reject_dtd=True)
+        raw_svg = src.read_text(encoding="utf-8")
+        validated = validate_and_sanitize_svg_strict(raw_svg)
+        svg = sanitize_svg_markup(validated, reject_dtd=True)
         m = re.search(r'<path[^>]*fill="#FEFEE9"[^>]*d="([^"]+)"', svg, re.S)
         if m is None:
             m = re.search(r'<path[^>]*d="([^"]+)"[^>]*fill="#FEFEE9"', svg, re.S)
         if m is None:
-            raise ValueError(f"Could not locate Iraq outline path in {src}")
+            raise ValueError(f"Could not isolate Iraq path from SVG: {src}")
         d = m.group(1)
         isolated = sanitize_svg_markup(
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240.172 1263.234">'

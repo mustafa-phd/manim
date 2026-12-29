@@ -12,6 +12,9 @@ This module is strictly headless-safe: importing it NEVER imports `manim` or `nu
 from __future__ import annotations
 
 import math
+import os
+import struct
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -721,84 +724,147 @@ def _boxes_overlap(a, b, pad: float = 0.0) -> bool:
     )
 
 
-# Canonical Chromium SSRF/JS/network isolation flags for headless SVG rasterization
+# ---------------------------------------------------------------------------
+# Canonical security, offline-mode, Pillow 64 MP cap, and atomic I/O helpers
+# (Pure-stdlib / lazy PIL so both `components/` and `pipeline/` share one
+# canonical implementation with zero upward imports and zero eager Manim load.)
+# ---------------------------------------------------------------------------
+
+MAX_IMAGE_PIXELS = 64_000_000  # 64 MP decompression-bomb cap (8000x8000)
+
+# Strict headless Chromium flags blocking ALL network including localhost/loopback
 CHROMIUM_SVG_ISOLATION_ARGS: tuple[str, ...] = (
     "--no-sandbox",
     "--disable-gpu",
-    "--disable-dev-shm-usage",
     "--disable-javascript",
+    "--disable-extensions",
     "--disable-background-networking",
     "--disable-default-apps",
-    "--disable-extensions",
     "--disable-sync",
-    "--disable-translate",
     "--metrics-recording-only",
     "--no-first-run",
     "--proxy-server=http://127.0.0.1:0",
     "--proxy-bypass-list=<-loopback>",
+    "--host-resolver-rules=MAP * ~NOTFOUND",
     "--host-resolver-rules=MAP * ~NOTFOUND, MAP localhost ~NOTFOUND, MAP 127.0.0.1 ~NOTFOUND, MAP [::1] ~NOTFOUND",
 )
 
-MAX_IMAGE_PIXELS = 64_000_000  # 64 MP decompression-bomb guard (8000x8000)
+
+class OfflineModeError(RuntimeError):
+    """Raised when an outbound network operation is attempted while MANIM_OFFLINE is enabled."""
 
 
-def safe_open_image(path, *, max_pixels: int = MAX_IMAGE_PIXELS, formats=None):
-    """Open an image with Pillow after enforcing a strict pre-decode pixel cap (default 64 MP)."""
-    import struct
-    from PIL import Image
+def is_offline_mode() -> bool:
+    """Return True when ``MANIM_OFFLINE`` is set to a truthy value (1/true/yes/on)."""
+    return os.environ.get("MANIM_OFFLINE", "").strip().lower() in {"1", "true", "yes", "on"}
 
+
+def require_online(operation: str = "network request") -> None:
+    """Raise ``OfflineModeError`` immediately if ``MANIM_OFFLINE`` is active."""
+    if is_offline_mode():
+        raise OfflineModeError(
+            f"Offline mode (MANIM_OFFLINE=1) blocks {operation}; no outbound network sockets allowed."
+        )
+
+
+def enforce_pillow_pixel_cap(image_mod=None, *, max_pixels: int = MAX_IMAGE_PIXELS) -> int:
+    """Enforce the canonical 64 MP Pillow ``MAX_IMAGE_PIXELS`` cap consistently."""
     cap = int(max_pixels)
     if cap <= 0:
         raise ValueError(f"max_pixels must be positive, got {max_pixels!r}")
-    p = Path(path)
-    # Fast PNG IHDR pre-check before Pillow touches the file
-    if p.is_file():
-        with p.open("rb") as fh:
-            hdr = fh.read(24)
-        if len(hdr) >= 24 and hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
-            pw, ph = struct.unpack(">II", hdr[16:24])
-            if pw <= 0 or ph <= 0 or (pw * ph) > cap:
-                raise ValueError(
-                    f"Image exceeds max pixel cap ({pw}x{ph} = {pw * ph:,} px > {cap:,} px): {p}"
-                )
+    if image_mod is None:
+        from PIL import Image as image_mod  # type: ignore[no-redef]
+    image_mod.MAX_IMAGE_PIXELS = cap
+    return cap
 
-    prev_max = Image.MAX_IMAGE_PIXELS
-    Image.MAX_IMAGE_PIXELS = cap
+
+def _precheck_png_pixel_cap(path: str | Path, cap: int) -> None:
+    """Reject oversized PNG decompression bombs via pure-stdlib IHDR parsing before Pillow loads."""
+    if not isinstance(path, (str, os.PathLike)):
+        return
+    p = Path(path)
+    if not p.is_file():
+        return
+    with p.open("rb") as fh:
+        hdr = fh.read(24)
+    if len(hdr) >= 24 and hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
+        w, h = struct.unpack(">II", hdr[16:24])
+        if w <= 0 or h <= 0 or (w * h) > cap:
+            raise ValueError(
+                f"Image exceeds max pixel cap ({w}x{h} = {w * h:,} px > {cap:,} px): {path}"
+            )
+
+
+def safe_open_image(path: str | Path, *, max_pixels: int = MAX_IMAGE_PIXELS, formats=None):
+    """Open a raster image via Pillow with strict 64 MP ``MAX_IMAGE_PIXELS`` cap enforcement."""
+    cap = int(max_pixels)
+    if cap <= 0:
+        raise ValueError(f"max_pixels must be positive, got {max_pixels!r}")
+    _precheck_png_pixel_cap(path, cap)
+
+    from PIL import Image
+
+    enforce_pillow_pixel_cap(Image, max_pixels=cap)
     kwargs = {"formats": list(formats)} if formats is not None else {}
     try:
-        try:
-            img = Image.open(p, **kwargs)
-        except Image.DecompressionBombError as exc:
-            raise ValueError(f"Image exceeds max pixel cap ({cap:,} px): {p}") from exc
-        w, h = img.size
-        if w <= 0 or h <= 0 or (w * h) > cap:
-            img.close()
-            raise ValueError(
-                f"Image exceeds max pixel cap ({w}x{h} = {w * h:,} px > {cap:,} px): {p}"
-            )
-        return img
-    finally:
-        Image.MAX_IMAGE_PIXELS = prev_max
+        im = Image.open(path, **kwargs)
+    except Image.DecompressionBombError as exc:
+        raise ValueError(
+            f"Image exceeds max pixel cap (> {cap:,} px decompression bomb): {path}"
+        ) from exc
+    w, h = im.size if hasattr(im, "size") else (im.width, im.height)
+    if w <= 0 or h <= 0 or (int(w) * int(h)) > cap:
+        close_fn = getattr(im, "close", None)
+        if callable(close_fn):
+            close_fn()
+        raise ValueError(
+            f"Image exceeds max pixel cap ({w}x{h} = {int(w) * int(h):,} px > {cap:,} px): {path}"
+        )
+    return im
 
 
-def _atomic_write_text(path, content: str, encoding: str = "utf-8") -> Path:
-    """Atomically write UTF-8 text to path via temp file in the same directory + fsync + os.replace."""
-    import os
-    import tempfile
-
+def _atomic_write_text(path: str | Path, content: str, encoding: str = "utf-8") -> Path:
+    """Atomically write text via same-directory temp file + fsync + ``os.replace``."""
     dest = Path(path)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".tmp", dir=str(dest.parent))
-    tmp_path = Path(tmp_name)
+    tmp_path: Path | None = None
     try:
-        with os.fdopen(fd, "w", encoding=encoding) as fh:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding=encoding, dir=str(dest.parent),
+            prefix=f".{dest.name}.", suffix=".tmp", delete=False,
+        ) as fh:
             fh.write(content)
             fh.flush()
             os.fsync(fh.fileno())
+            tmp_path = Path(fh.name)
         os.replace(tmp_path, dest)
-        return dest
-    except BaseException:
-        tmp_path.unlink(missing_ok=True)
-        raise
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+    return dest
+
+
+def _atomic_write_bytes(path: str | Path, data: bytes) -> int:
+    """Atomically write binary bytes via same-directory temp file + fsync + ``os.replace``."""
+    dest = Path(path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb", dir=str(dest.parent),
+            prefix=f".{dest.name}.", suffix=".tmp", delete=False,
+        ) as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+            tmp_path = Path(fh.name)
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, dest)
+        tmp_path = None
+        return len(data)
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
 
 

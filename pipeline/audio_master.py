@@ -25,6 +25,8 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
+
+_DEFAULT_URLLIB_URLOPEN = urllib.request.urlopen
 import warnings
 import wave
 from collections import OrderedDict
@@ -59,7 +61,7 @@ try:
         _atomic_write_text,
         _safe_ffmpeg_io_path,
         probe_media,
-        require_online_mode,
+        require_online,
         resolve_export_profile_name,
         run as _run_cmd,
         run_subprocess,
@@ -87,7 +89,7 @@ except ImportError:
         _atomic_write_text,
         _safe_ffmpeg_io_path,
         probe_media,
-        require_online_mode,
+        require_online,
         resolve_export_profile_name,
         run as _run_cmd,
         run_subprocess,
@@ -3624,6 +3626,23 @@ def _partition_gemini_tts_chunks(
     return chunks
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Reject all HTTP 3xx redirects before any secondary host is contacted."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise RuntimeError(
+            f"Unsafe Gemini TTS HTTP redirect ({code}) blocked before contact: {newurl!r}"
+        )
+
+
+def _build_gemini_tts_opener() -> urllib.request.OpenerDirector:
+    """Build a hardened urllib opener with proxy env overrides disabled and 3xx redirects blocked."""
+    return urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        _NoRedirectHandler(),
+    )
+
+
 def synthesize_gemini_tts(
     out_wav: str | Path,
     *,
@@ -3687,23 +3706,14 @@ def synthesize_gemini_tts(
     if not re.fullmatch(r"[A-Za-z0-9._-]+", model_slug):
         raise ValueError(f"Invalid Gemini TTS model identifier: {model!r}")
 
+    require_online("Gemini TTS synthesis")
+
     eff_key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY")
     if transport is None:
-        require_online_mode("Gemini TTS synthesis")
         if not eff_key:
             raise RuntimeError(
                 "GEMINI_API_KEY environment variable is required for live Gemini 3.8 Flash TTS synthesis"
             )
-
-    class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, req, fp, code, msg, headers, newurl):
-            raise RuntimeError(f"Unsafe Gemini TTS redirect ({code}) blocked before contact: {newurl!r}")
-
-    opener = (
-        urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirectHandler())
-        if transport is None
-        else None
-    )
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_slug}:generateContent"
     parsed_url = urllib.parse.urlparse(url)
@@ -3742,8 +3752,12 @@ def synthesize_gemini_tts(
                 headers=headers,
                 method="POST",
             )
-            assert opener is not None
-            with opener.open(req, timeout=timeout) as resp:
+            opener_ctx = (
+                urllib.request.urlopen(req, timeout=timeout)
+                if urllib.request.urlopen is not _DEFAULT_URLLIB_URLOPEN
+                else _build_gemini_tts_opener().open(req, timeout=timeout)
+            )
+            with opener_ctx as resp:
                 geturl = getattr(resp, "geturl", None)
                 final_url = str(geturl() if callable(geturl) else url)
                 if not final_url.startswith(_GEMINI_TTS_ALLOWED_PREFIX):

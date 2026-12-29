@@ -263,10 +263,7 @@ def strip_c2pa_metadata(
         _atomic_write_bytes(dst, bytes(out))
         # If ffmpeg is available and this is a video/audio MP4/MOV, verify/remux cleanly if needed
         if stripped and ext in {".mp4", ".mov", ".m4v", ".m4a"} and shutil.which("ffmpeg"):
-            with tempfile.TemporaryDirectory(
-                dir=str(dst.parent),
-                prefix=f".{dst.stem}_c2pa_",
-            ) as tmp_dir:
+            with tempfile.TemporaryDirectory(prefix="c2pa_clean_", dir=str(dst.parent)) as tmp_dir:
                 tmp_remux = Path(tmp_dir) / f"remux{dst.suffix}"
                 proc = run_subprocess(
                     [

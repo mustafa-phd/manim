@@ -25,7 +25,7 @@ try:
 except ImportError:  # pragma: no cover - optional in bare headless environments
     Image = ImageDraw = ImageEnhance = ImageFilter = ImageOps = None  # type: ignore[assignment]
 
-from components.icons import sanitize_svg_markup
+from components.icons import validate_and_sanitize_svg_strict
 from components.plates import (
     INDIGO_RGB as INDIGO,
     PLATE_CACHE_VER,
@@ -59,11 +59,16 @@ if Image is not None:
 
 
 def _open_image_safe(path: Path | str, mode: str = "RGB"):
-    """Open an image with Pillow while strictly enforcing the pre-decode 64MP decompression cap."""
+    """Open an image with Pillow while strictly enforcing the 64MP pre-decode cap."""
     if Image is None:
         raise RuntimeError("Pillow is required to open raster images.")
-    with safe_open_image(path, max_pixels=MAX_IMAGE_PIXELS) as img:
-        return img.convert(mode)
+    try:
+        with safe_open_image(path, max_pixels=MAX_IMAGE_PIXELS) as img:
+            return img.convert(mode)
+    except ValueError as exc:
+        if "max pixel cap" in str(exc) or "decompression bomb" in str(exc):
+            raise Image.DecompressionBombError(str(exc)) from exc
+        raise
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 REAL = _REPO_ROOT / "assets" / "real"
@@ -466,27 +471,13 @@ def _cover(img, w, h):
 
 DEFAULT_SVG_RASTER_TIMEOUT = 60
 _DEFAULT_SVG_RASTER_SIZE = 1440
-
-_SVG_FORBIDDEN_DTD_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", flags=re.IGNORECASE)
-_SVG_FORBIDDEN_SCRIPT_RE = re.compile(r"<\s*script\b", flags=re.IGNORECASE)
-_SVG_XMLNS_ATTR_RE = re.compile(
-    r"""\bxmlns(?::[A-Za-z0-9_.-]+)?\s*=\s*(?:"[^"]*"|'[^']*')""",
-    flags=re.IGNORECASE,
-)
-_SVG_EXTERNAL_REF_RE = re.compile(r"(?:https?|file)\s*://", flags=re.IGNORECASE)
+# Reuse canonical Chromium isolation flags (zero duplicate flag list)
+_CHROMIUM_NETWORK_ISOLATION_ARGS = CHROMIUM_SVG_ISOLATION_ARGS
 
 
 def _validate_and_sanitize_svg_for_raster(raw_markup: str) -> str:
     """Strictly reject DTD/ENTITY, <script>, and external http/https/file references before sanitizing SVG."""
-    text = str(raw_markup or "")
-    if _SVG_FORBIDDEN_DTD_RE.search(text):
-        raise ValueError("SVG markup rejected: <!DOCTYPE> / <!ENTITY> declarations are forbidden.")
-    if _SVG_FORBIDDEN_SCRIPT_RE.search(text):
-        raise ValueError("SVG markup rejected: <script> elements are forbidden.")
-    without_xmlns = _SVG_XMLNS_ATTR_RE.sub("", text)
-    if _SVG_EXTERNAL_REF_RE.search(without_xmlns):
-        raise ValueError("SVG markup rejected: external http://, https://, or file:// references are forbidden.")
-    return sanitize_svg_markup(text, reject_dtd=True)
+    return validate_and_sanitize_svg_strict(raw_markup)
 
 
 def _try_cli_svg_rasterizers(tmp_svg_path: Path, out_png: Path, size: int, timeout: int) -> bool:

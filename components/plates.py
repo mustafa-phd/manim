@@ -20,6 +20,7 @@ from components.tokens import (
     C,
     _manim,
     hex_to_rgb,
+    is_offline_mode,
     safe_open_image,
 )
 
@@ -523,8 +524,7 @@ def _remote_photo_fetch_enabled(fetch_remote: bool | None = None) -> bool:
     caller passes `fetch_remote=True`. Pytest runs also default to offline unless
     `MANIM_FETCH_REMOTE_PHOTOS=1` or `fetch_remote=True` is explicitly requested.
     """
-    offline_flag = os.environ.get("MANIM_OFFLINE", "").strip().lower()
-    if offline_flag in {"1", "true", "yes", "on"}:
+    if is_offline_mode():
         return False
     env_flag = os.environ.get("MANIM_FETCH_REMOTE_PHOTOS", "").strip().lower()
     if env_flag in {"0", "false", "no", "off"}:
@@ -764,8 +764,8 @@ def make_photo_card(src_img, cache_path, width, height, focus=(0.5, 0.5),
     if not _is_valid_cached_file(cache_path):
         resolved_img = src_img() if callable(src_img) else src_img
         if isinstance(resolved_img, (str, Path)):
-            with safe_open_image(resolved_img) as im:
-                resolved_img = im.convert("RGB")
+            with safe_open_image(resolved_img) as _opened_img:
+                resolved_img = _opened_img.convert("RGB")
         px_w = max(400, round(width * px_scale))
         px_h = max(200, round(height * px_scale))
         graded = grade_image(

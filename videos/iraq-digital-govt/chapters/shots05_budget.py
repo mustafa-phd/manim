@@ -228,7 +228,7 @@ class S31ExchangeRate1310(ShotScene):
         sec_line1 = _bullet_line("تحويل للدولار", TEAL, max_width=4.5, size=38)
         sec_line2 = _bullet_line("مقياس موحّد", GOLD, max_width=4.5, size=38)
         sec_stack = rtl_stack(sec_title, _hairline(4.1, TEAL, 0.5), sec_line1, sec_line2, buff=0.34, aligned_edge=RIGHT)
-        secondary = rtl_row(_accent_rail(float(sec_stack.height) + 0.24, TEAL, width=0.09), sec_stack, buff=0.24)
+        secondary = rtl_row(_accent_rail(float(sec_stack.height), TEAL, width=0.09), sec_stack, buff=0.24, aligned_edge=UP)
 
         split = rtl_row(terminal, secondary, buff=0.38)
         grid.place_in_body(split, header_mob=hdr, gap=0.20)
@@ -324,7 +324,7 @@ class S32OilShare(ShotScene):
         nonoil_block, _ = _flow_metric("15", "تريليون · غير النفط", 0.12, TEAL)
 
         breakdown = rtl_stack(sec_hdr, _hairline(5.6, GOLD, 0.42), oil_block, nonoil_block, buff=0.28, aligned_edge=RIGHT)
-        left_zone = rtl_row(_accent_rail(float(breakdown.height) + 0.18, GOLD, width=0.08), breakdown, buff=0.26)
+        left_zone = rtl_row(_accent_rail(float(breakdown.height), GOLD, width=0.08), breakdown, buff=0.26, aligned_edge=UP)
 
         split = rtl_row(gauge_unit, left_zone, buff=0.52)
         grid.place_in_body(split, header_mob=hdr, gap=0.16)
@@ -689,7 +689,7 @@ class S34CustomsAlone(ShotScene):
             buff=0.34,
             aligned_edge=RIGHT,
         )
-        metrics_col = rtl_row(_accent_rail(float(metrics_stack.height) + 0.22, GOLD, width=0.10), metrics_stack, buff=0.28)
+        metrics_col = rtl_row(_accent_rail(float(metrics_stack.height), GOLD, width=0.10), metrics_stack, buff=0.28, aligned_edge=UP)
 
         main_split = rtl_row(crane_scene, metrics_col, buff=0.52)
         threshold_note = _takeaway_strip("العتبة الأولى التي يجب تجاوزها بعد النفط", GOLD, width=11.10)
@@ -869,14 +869,14 @@ class S36WhyMinistry(ShotScene):
         r_b1 = _bullet_line("عائد مفيد", TEAL, max_width=4.05, size=38)
         r_b2 = _bullet_line("يحتاج منهجية", TEAL, max_width=4.05, size=38)
         r_stack = rtl_stack(r_head, _hairline(3.5, TEAL, 0.5), r_b1, r_b2, buff=0.26, aligned_edge=RIGHT)
-        right_col = rtl_row(_accent_rail(float(r_stack.height) + 0.16, TEAL, width=0.10), r_stack, buff=0.14)
+        right_col = rtl_row(_accent_rail(float(r_stack.height), TEAL, width=0.10), r_stack, buff=0.14, aligned_edge=UP)
 
         # Secondary LEFT (CORAL)
         l_head = ar_title("ليس الثاني", size=40, color=CREAM, max_width=4.74, alignment="RIGHT", max_lines=1, strict_single_line=True)
         l_b1 = _bullet_line("أقل من نصف يوم", CORAL, max_width=4.74, size=38)
         l_b2 = _bullet_line("بعيد عن الكمارك", CORAL, max_width=4.74, size=38)
         l_stack = rtl_stack(l_head, _hairline(3.9, CORAL, 0.5), l_b1, l_b2, buff=0.26, aligned_edge=RIGHT)
-        left_col = rtl_row(_accent_rail(float(l_stack.height) + 0.16, CORAL, width=0.09), l_stack, buff=0.14)
+        left_col = rtl_row(_accent_rail(float(l_stack.height), CORAL, width=0.09), l_stack, buff=0.14, aligned_edge=UP)
 
         split = rtl_row(right_col, scale_prop, left_col, buff=0.26)
         verdict = _takeaway_strip("هل تحتاج هذه النتيجة وزارة مستقلة؟", GOLD, width=11.10)

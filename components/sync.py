@@ -53,6 +53,7 @@ from components.tokens import (
     C,
     EASE,
     FONT,
+    _atomic_write_text,
     MIN_FONT_SIZE,
     alpha_composite_hex,
     apca_contrast,
@@ -1946,8 +1947,6 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
             "layout_issues": list(self._layout_violations),
             "late_cues": list(self._late_cues),
         }
-        from components.tokens import _atomic_write_text
-
         _atomic_write_text(out_path, json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         return payload, out_path
 

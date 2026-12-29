@@ -44,10 +44,10 @@ if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 try:
-    from pipeline.common import require_online_mode, run_subprocess, safe_open_image
+    from pipeline.common import require_online, run_subprocess, safe_open_image
     from pipeline.episode import REPO_ROOT, resolve_episode_dir
 except ImportError:
-    from common import require_online_mode, run_subprocess, safe_open_image  # type: ignore[no-redef]
+    from common import require_online, run_subprocess, safe_open_image  # type: ignore[no-redef]
     from episode import REPO_ROOT, resolve_episode_dir
 
 try:
@@ -1071,7 +1071,7 @@ def _safe_ai_http_request(
     """Perform an SSRF-hardened HTTPS GET/POST to an AI endpoint with DNS pinning,
     cross-host redirect credential stripping, redirect SSRF re-validation, and strict
     streaming response byte caps."""
-    require_online_mode("AI HTTP request")
+    require_online(f"AI HTTP {method} {url}")
     import requests
 
     current_method = str(method or "GET").strip().upper()
@@ -1329,7 +1329,7 @@ def _safe_http_get(
     """Perform an HTTPS GET with pooled DNS-pinned connections, per-host concurrency caps,
     429/503 Retry-After backoff, redirect re-validation, Content-Type allowlisting, and
     bounded streaming size caps."""
-    require_online_mode("HTTP GET")
+    require_online(f"HTTP GET {url}")
     import requests
 
     current_url, _ips, pinned_infos = resolve_and_validate_remote_url(
@@ -1427,7 +1427,7 @@ def _safe_http_head(
     max_retries=2,
 ):
     """Perform an HTTPS HEAD with DNS-pinned connections, SSRF validation, and per-hop redirect re-validation."""
-    require_online_mode("HTTP HEAD")
+    require_online(f"HTTP HEAD {url}")
     import requests
 
     current_url, _ips, pinned_infos = resolve_and_validate_remote_url(
@@ -3016,6 +3016,7 @@ def fetch_wikimedia_candidates(
     issues an 8K-filtered search (`filew:>7679`, higher `gsrlimit`) first and
     cleanly falls back to a standard high-res search if 8K search yields zero hits.
     """
+    require_online("Wikimedia candidate search")
     api = "https://commons.wikimedia.org/w/api.php"
     if not is_url_allowed(api, allowed_domains):
         msg = f"Wikimedia API domain not in allowlist: {api}"
@@ -3067,6 +3068,7 @@ def fetch_wikimedia_candidates(
 
 def _fetch_api_json(api, allowed_domains, *, label, query, params, headers=None, timeout=8, raise_on_error=False):
     """Allowlist-checked JSON GET helper shared across stock/museum API fetchers."""
+    require_online(f"{label} candidate search")
     if not is_url_allowed(api, allowed_domains):
         msg = f"{label} API domain not in allowlist: {api}"
         if raise_on_error:
@@ -3243,6 +3245,7 @@ def _build_concrete_fallback_queries(query, context_ar="", motif=""):
 
 def fetch_pixabay_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
     """Search Pixabay commercial-safe photo API (pixabay.com) when PIXABAY_API_KEY is configured."""
+    require_online("Pixabay candidate search")
     api_key = os.environ.get("PIXABAY_API_KEY", "").strip()
     if not api_key:
         return []
@@ -3272,6 +3275,7 @@ def fetch_pixabay_candidates(query, allowed_domains, timeout=8, raise_on_error=F
 
 def fetch_pexels_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
     """Search Pexels commercial-safe photo API (api.pexels.com) when PEXELS_API_KEY is configured."""
+    require_online("Pexels candidate search")
     api_key = os.environ.get("PEXELS_API_KEY", "").strip()
     if not api_key:
         return []
@@ -3302,6 +3306,7 @@ def fetch_pexels_candidates(query, allowed_domains, timeout=8, raise_on_error=Fa
 
 def fetch_unsplash_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
     """Search Unsplash commercial-safe photo API (api.unsplash.com) when UNSPLASH_ACCESS_KEY is configured."""
+    require_online("Unsplash candidate search")
     access_key = os.environ.get("UNSPLASH_ACCESS_KEY", "").strip()
     if not access_key:
         return []
@@ -3399,6 +3404,7 @@ def fetch_nasa_candidates(query, allowed_domains, timeout=8, raise_on_error=Fals
 
 def fetch_smithsonian_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
     """Search Smithsonian Open Access CC0 API (api.si.edu) when SMITHSONIAN_API_KEY / DATA_GOV_API_KEY is set."""
+    require_online("Smithsonian candidate search")
     api_key = os.environ.get("SMITHSONIAN_API_KEY", "").strip() or os.environ.get("DATA_GOV_API_KEY", "").strip()
     if not api_key:
         return []
@@ -3656,6 +3662,7 @@ def fetch_multidomain_4k_candidates(
     scores every candidate with `score_candidate_relevance()`, and deterministically sorts by
     `(accepted, is_8k, semantic_score, is_4k, width, url)`.
     """
+    require_online("multidomain 4K candidate search")
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
     providers = [
         ("wikimedia_search", "https://commons.wikimedia.org/w/api.php", fetch_wikimedia_candidates, True),
@@ -3808,7 +3815,7 @@ def download_verified_image(url, dest_path, allowed_domains, timeout=12,
     allowlist, pixel-bomb cap, and streaming byte cap), optionally crop in-memory, verify
     landscape dimensions, run the pre-acceptance visual/OCR watermark screening gate, and
     save atomically with a single decode."""
-    require_online_mode("verified image download")
+    require_online(f"download verified image {url}")
     headers = {"User-Agent": "AlfarqadiManimPipeline/1.0 (https://github.com/mustafa-phd/manim)"}
     resp = _safe_http_get(
         url,

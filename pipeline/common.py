@@ -26,10 +26,16 @@ from fractions import Fraction
 from pathlib import Path
 
 from components.tokens import (
-    CHROMIUM_SVG_ISOLATION_ARGS,
-    MAX_IMAGE_PIXELS,
-    _atomic_write_text,  # noqa: F401
-    safe_open_image,
+    CHROMIUM_SVG_ISOLATION_ARGS as CHROMIUM_SVG_ISOLATION_ARGS,
+    MAX_IMAGE_PIXELS as MAX_IMAGE_PIXELS,
+    OfflineModeError as OfflineModeError,
+    _atomic_write_bytes as _atomic_write_bytes,
+    _atomic_write_text as _atomic_write_text,
+    _precheck_png_pixel_cap as _precheck_png_pixel_cap,
+    enforce_pillow_pixel_cap as enforce_pillow_pixel_cap,
+    is_offline_mode as is_offline_mode,
+    require_online as require_online,
+    safe_open_image as safe_open_image,
 )
 
 DEFAULT_FFPROBE_TIMEOUT = 30.0
@@ -39,74 +45,6 @@ DEFAULT_FFMPEG_TIMEOUT = 300.0
 # Ignores single-letter Windows drive prefixes like C:\ or C:/
 _FFMPEG_PROTOCOL_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]{1,31}):")
 
-
-def is_offline_mode(env: Mapping[str, str] | None = None) -> bool:
-    """Return True when ``MANIM_OFFLINE`` is enabled (1/true/yes/on)."""
-    src = os.environ if env is None else env
-    return str(src.get("MANIM_OFFLINE", "")).strip().lower() in ("1", "true", "yes", "on")
-
-
-def require_online_mode(operation: str = "network request", *, env: Mapping[str, str] | None = None) -> None:
-    """Raise a clear RuntimeError when ``MANIM_OFFLINE`` is enabled before any outbound socket."""
-    if is_offline_mode(env=env):
-        raise RuntimeError(
-            f"Offline mode (MANIM_OFFLINE=1) blocked outbound {operation}; "
-            "unset MANIM_OFFLINE to permit network access."
-        )
-
-
-def rasterize_svg_chromium(
-    svg_path: str | Path,
-    out_png: str | Path,
-    *,
-    width: int = 1440,
-    height: int = 1440,
-    transparent: bool = True,
-    timeout: float = 60.0,
-    chrome_bin: str | None = None,
-) -> bool:
-    """Sanitize an SVG (rejecting DTD/ENTITY, scripts, external URIs) and rasterize via isolated headless Chromium."""
-    src = Path(svg_path)
-    dst = Path(out_png).resolve()
-    if not src.is_file():
-        raise FileNotFoundError(f"SVG source not found: {src}")
-    sanitized_svg = sanitize_svg_markup(src.read_text(encoding="utf-8"), reject_dtd=True)
-
-    exe = chrome_bin or (
-        shutil.which("google-chrome")
-        or shutil.which("chromium")
-        or shutil.which("chromium-browser")
-    )
-    if not exe:
-        return False
-
-    w = max(1, int(width))
-    h = max(1, int(height))
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=str(dst.parent), prefix=".svg_chromium_") as tmp_dir:
-        tmp_root = Path(tmp_dir)
-        tmp_svg = tmp_root / "input.svg"
-        tmp_png = tmp_root / "output.png"
-        tmp_svg.write_text(sanitized_svg, encoding="utf-8")
-        cmd = [
-            exe,
-            "--headless=new",
-            *CHROMIUM_SVG_ISOLATION_ARGS,
-            f"--window-size={w},{h}",
-            "--hide-scrollbars",
-            f"--screenshot={tmp_png}",
-        ]
-        if transparent:
-            cmd.append("--default-background-color=00000000")
-        cmd.append(tmp_svg.resolve().as_uri())
-        try:
-            res = subprocess.run(cmd, capture_output=True, check=False, timeout=float(timeout))
-        except subprocess.TimeoutExpired:
-            return False
-        if res.returncode == 0 and tmp_png.is_file() and tmp_png.stat().st_size > 0:
-            os.replace(tmp_png, dst)
-            return True
-    return False
 
 
 # Canonical YouTube-compatible TTML 1.0 timed-text constants (shared across captions, mastering & QC)
@@ -366,32 +304,61 @@ def _sanitize_svg_markup_common(svg_text: str, *, reject_dtd: bool = True) -> st
 sanitize_svg_markup = _sanitize_svg_markup_common
 
 
-def enforce_pillow_pixel_cap(image_mod=None, *, max_pixels: int = MAX_IMAGE_PIXELS) -> int:
-    """Enforce the canonical 64 MP Pillow ``MAX_IMAGE_PIXELS`` cap consistently."""
-    cap = int(max_pixels)
-    if cap <= 0:
-        raise ValueError(f"max_pixels must be positive, got {max_pixels!r}")
-    if image_mod is None:
-        from PIL import Image as image_mod  # type: ignore[no-redef]
-    image_mod.MAX_IMAGE_PIXELS = cap
-    return cap
+def rasterize_svg_chromium(
+    svg_path: str | Path,
+    out_png: str | Path,
+    *,
+    width: int = 1024,
+    height: int = 1024,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+    chromium_bin: str | None = None,
+) -> Path:
+    """Strictly validate/sanitize a local SVG, rasterize via isolated headless Chromium, and write atomically."""
+    src = Path(svg_path).resolve()
+    if not src.is_file():
+        raise FileNotFoundError(f"SVG source not found: {src}")
 
+    from components.icons import validate_and_sanitize_svg_strict
 
-def _precheck_png_pixel_cap(path: str | Path, cap: int) -> None:
-    """Reject oversized PNG decompression bombs via pure-stdlib IHDR parsing before Pillow loads."""
-    if not isinstance(path, (str, os.PathLike)):
-        return
-    p = Path(path)
-    if not p.is_file():
-        return
-    with p.open("rb") as fh:
-        hdr = fh.read(24)
-    if len(hdr) >= 24 and hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
-        w, h = struct.unpack(">II", hdr[16:24])
-        if w <= 0 or h <= 0 or (w * h) > cap:
-            raise ValueError(
-                f"Image exceeds max pixel cap ({w}x{h} = {w * h:,} px > {cap:,} px): {path}"
-            )
+    raw_svg = src.read_text(encoding="utf-8")
+    validated = validate_and_sanitize_svg_strict(raw_svg)
+    sanitized_svg = sanitize_svg_markup(validated, reject_dtd=True)
+
+    chrome = (
+        chromium_bin
+        or shutil.which("google-chrome")
+        or shutil.which("chromium")
+        or shutil.which("chromium-browser")
+    )
+    if not chrome:
+        raise RuntimeError("Headless Chromium binary not found on PATH")
+
+    dest = Path(out_png)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_svg_path: Path | None = None
+    try:
+        with tempfile.TemporaryDirectory(prefix="chromium_svg_") as tmp_dir:
+            tmp_dir_p = Path(tmp_dir)
+            tmp_svg_path = (tmp_dir_p / "sanitized.svg").resolve()
+            tmp_svg_path.write_text(sanitized_svg, encoding="utf-8")
+            tmp_png = tmp_dir_p / "render.png"
+            cmd = [
+                chrome,
+                "--headless=new",
+                *CHROMIUM_SVG_ISOLATION_ARGS,
+                f"--window-size={int(width)},{int(height)}",
+                "--default-background-color=00000000",
+                f"--screenshot={tmp_png}",
+                tmp_svg_path.as_uri(),
+            ]
+            run_subprocess(cmd, check=True, timeout=timeout)
+            if not tmp_png.is_file() or tmp_png.stat().st_size == 0:
+                raise RuntimeError(f"Headless Chromium produced no PNG output for {src}")
+            return _atomic_copy_file(tmp_png, dest)
+    finally:
+        if tmp_svg_path is not None:
+            tmp_svg_path.unlink(missing_ok=True)
+
 
 
 def _safe_ffmpeg_io_path(
@@ -705,28 +672,6 @@ def probe(
     return st
 
 
-def _atomic_write_bytes(path: str | Path, data: bytes) -> int:
-    """Atomically write binary bytes via same-directory temp file + fsync + `os.replace`."""
-    dest = Path(path)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="wb", dir=str(dest.parent),
-            prefix=f".{dest.name}.", suffix=".tmp", delete=False,
-        ) as fh:
-            fh.write(data)
-            fh.flush()
-            os.fsync(fh.fileno())
-            tmp_path = Path(fh.name)
-        os.chmod(tmp_path, 0o644)
-        os.replace(tmp_path, dest)
-        tmp_path = None
-        return len(data)
-    finally:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
-
 
 def _atomic_copy_file(src: str | Path, dst: str | Path) -> Path:
     """Atomically copy `src` to `dst` via same-directory temp file + `os.replace`."""
@@ -797,6 +742,7 @@ __all__ = sorted({
     "DEFAULT_FFPROBE_TIMEOUT",
     "EXPORT_PROFILE_ALIASES",
     "MAX_IMAGE_PIXELS",
+    "OfflineModeError",
     "TTML_1_0_NAMESPACE",
     "TTML_1_0_PARAMETER_NAMESPACE",
     "TTML_1_0_STYLING_NAMESPACE",
@@ -815,7 +761,7 @@ __all__ = sorted({
     "probe_media",
     "rasterize_svg_chromium",
     "read_png_dimensions",
-    "require_online_mode",
+    "require_online",
     "resolve_export_profile_name",
     "run",
     "run_subprocess",
