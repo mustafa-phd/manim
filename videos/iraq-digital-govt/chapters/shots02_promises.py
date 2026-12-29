@@ -290,11 +290,14 @@ class S09IraqPass(ShotScene):
             height=4.85,
             accent=TEAL,
             status_color=TEAL,
-            title_text="عراق باس",
-            sub_text="هوية رقمية",
-            show_qr=True,
-            show_chip=True,
-            show_bars=True,
+            title_text=None,
+            sub_text=None,
+            show_qr=False,
+            show_chip=False,
+            show_bars=False,
+            show_app_grid=True,
+            show_dock=True,
+            show_status_chrome=True,
         )
         context = _editorial_context(
             "المعلن والغائب",
@@ -346,7 +349,7 @@ class S09IraqPass(ShotScene):
             )
             self.play(
                 Circumscribe(no_date_pill, color=ui_color(CORAL, C.BG), fade_out=False),
-                Indicate(phone.qr, scale_factor=1.08, color=ui_color(TEAL, C.BG)),
+                LaggedStartMap(Indicate, phone.app_tiles, scale_factor=1.10, color=ui_color(TEAL, C.BG), lag_ratio=0.06),
                 run_time=1.0,
                 rate_func=EASE.standard,
             )
