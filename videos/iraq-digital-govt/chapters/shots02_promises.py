@@ -1521,9 +1521,13 @@ def _build_pos_terminal_visual() -> VGroup:
     m_zero = shot_bignum("0%", size=42, color=C.CREAM)
     meter = VGroup(m_zero, VGroup(m_track, m_zero_mark)).arrange(DOWN, buff=0.14)
 
-    left_side = VGroup(card, meter).arrange(DOWN, buff=0.46)
-    full = rtl_row(terminal, waves, left_side, buff=0.22)
+    left_side = VGroup(card, meter).arrange(DOWN, buff=0.44)
+    waves.next_to(card, RIGHT, buff=0.14)
+    card_unit = VGroup(left_side, waves)
+
+    full = VGroup(terminal, card_unit)
     full.terminal = terminal
+    full.card_unit = card_unit
     full.card = card
     full.waves = waves
     full.meter = meter
@@ -1532,7 +1536,7 @@ def _build_pos_terminal_visual() -> VGroup:
 
 
 class S15ZeroCash(ShotScene):
-    """Goal 2: Zero Cash — animated POS terminal & contactless card tap visual."""
+    """Goal 2: Zero Cash — balanced [POS (RIGHT) | Center Text | Card + 0% Meter (LEFT)] layout."""
 
     lint_frame = _ch02_lint_frame
 
@@ -1558,20 +1562,13 @@ class S15ZeroCash(ShotScene):
                 ("بلا موعد معلن", CORAL),
             ],
             accent=GOLD,
-            width=4.65,
+            width=4.25,
             heading_size=42,
             body_size=27,
         )
-        grid.split(
-            pos_vis,
-            context,
-            buff=0.40,
-            header_mob=hdr,
-            gap=0.20,
-            equalize_heights=False,
-            primary_ratio=0.58,
-            enforce_hierarchy=False,
-        )
+        # Balanced 3-part RTL staging: [POS (RIGHT) | Center Text | Card + 0% Meter (LEFT)]
+        stage = rtl_row(pos_vis.terminal, context, pos_vis.card_unit, buff=0.52)
+        grid.place_in_body(stage, header_mob=hdr, gap=0.20)
         show(
             self,
             "S15",
@@ -1580,7 +1577,7 @@ class S15ZeroCash(ShotScene):
             [
                 ("الهدف", hdr, "rise"),
                 ("صفر", pos_vis.terminal, "pop"),
-                ("نقد", Group(pos_vis.card, pos_vis.waves, pos_vis.meter), "from"),
+                ("نقد", pos_vis.card_unit, "from"),
                 ("بالحرف", context, "rise"),
                 ("تقليل", None, "none"),
             ],
