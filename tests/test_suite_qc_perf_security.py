@@ -445,16 +445,41 @@ def test_workflows_and_headless_pytest_collection():
         assert required in im_yml, f"Missing instant-merge capability in instant-merge.yml: {required}"
 
     # Verify embedded bash script syntax with `bash -n`
-    run_script = im_yml.split("run: |\n", 1)[1]
-    script_lines = [line[10:] if line.startswith("          ") else line for line in run_script.splitlines()]
-    bash_check = subprocess.run(
-        ["bash", "-n"],
-        input="\n".join(script_lines) + "\n",
-        capture_output=True,
-        text=True,
-        timeout=15,
+    for wf_name, wf_text in (("instant-merge.yml", im_yml),):
+        run_script = wf_text.split("run: |\n", 1)[1]
+        script_lines = [line[10:] if line.startswith("          ") else line for line in run_script.splitlines()]
+        bash_check = subprocess.run(
+            ["bash", "-n"], input="\n".join(script_lines) + "\n", capture_output=True, text=True, timeout=15
+        )
+        assert bash_check.returncode == 0, f"{wf_name}: {bash_check.stderr}"
+
+    cc_yml = (REPO_ROOT / ".github" / "workflows" / "cache-cleanup.yml").read_text(encoding="utf-8")
+    for required in (
+        "types: [closed]",
+        "cron: '0 3 * * *'",
+        "workflow_dispatch:",
+        "concurrency:",
+        "cancel-in-progress: false",
+        "flatten_msg()",
+        "is_transient_error()",
+        "run_gh_with_retry()",
+        "failed_count",
+        "print_cache_usage",
+        "treating as clean no-op",
+    ):
+        assert required in cc_yml, f"Missing cache-cleanup capability in cache-cleanup.yml: {required}"
+    for forbidden in ("venv-Linux-py3.12-*", "keeps active main .venv cache", "active main .venv cache"):
+        assert forbidden not in cc_yml, f"Obsolete main venv retention still in cache-cleanup.yml: {forbidden}"
+
+    cc_script = cc_yml.split("run: |\n", 1)[1]
+    cc_lines = [line[10:] if line.startswith("          ") else line for line in cc_script.splitlines()]
+    cc_bash = subprocess.run(
+        ["bash", "-n"], input="\n".join(cc_lines) + "\n", capture_output=True, text=True, timeout=15
     )
-    assert bash_check.returncode == 0, bash_check.stderr
+    assert cc_bash.returncode == 0, cc_bash.stderr
+    for line in cc_lines:
+        if "gh api" in line and not line.lstrip().startswith("#"):
+            assert "run_gh_with_retry gh api" in line, f"Unretried gh api call in cache-cleanup.yml: {line}"
 
     code = (
         "import sys, pytest\n"
