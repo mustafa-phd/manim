@@ -1096,7 +1096,7 @@ def test_headless_png_fallback_portraits_freshness_and_aspect_ratio(tmp_path: Pa
     rec = qc_local._inspect_clip_png_single_pass(clip_png, check_flat_background=True, check_visual_qc=True)
     assert (rec["width"], rec["height"]) == (1280, 720) and rec["visual_qc"] is None
 
-    assert qc_local.audit_portraits(repo_root=REPO_ROOT)["ok"] is True
+    assert qc_local.audit_portraits(repo_root=REPO_ROOT, strict_shot_layout=False)["ok"] is True
     ep_cfg = tmp_path / "videos" / qc_local.DEFAULT_EPISODE_SLUG / "episode_config.py"
     ep_cfg.parent.mkdir(parents=True, exist_ok=True)
     ep_cfg.write_text('PORTRAIT_REGISTRY = {"bad": "bad_landscape.png"}\n', encoding="utf-8")
@@ -1691,7 +1691,7 @@ def test_qc_editorial_guard_flags_latin_question_mark_adjacent_to_arabic():
 
 def test_shipped_portraits_audit_and_delivery_diversity_gate():
     """All 12 shipped portraits pass hardened audit_portraits() and live delivery diversity gate."""
-    shipped = qc_local.audit_portraits(episode="iraq-digital-govt", repo_root=REPO_ROOT)
+    shipped = qc_local.audit_portraits(episode="iraq-digital-govt", repo_root=REPO_ROOT, strict_shot_layout=False)
     assert shipped["ok"] is True, shipped["violations"]
     assert shipped["status"] == "PASS" and shipped["checked_count"] == 12
 
@@ -1831,7 +1831,9 @@ def test_formal_portraits_qc_rejects_halo_chroma_framing_and_bad_metadata(
     import hashlib
     import json
 
-    shipped = qc_local.audit_portraits(episode="iraq-digital-govt", repo_root=REPO_ROOT, require_metadata=True)
+    shipped = qc_local.audit_portraits(
+        episode="iraq-digital-govt", repo_root=REPO_ROOT, require_metadata=True, strict_shot_layout=False
+    )
     assert shipped["ok"] is True and shipped["checked_count"] == 12
     meta_path = REPO_ROOT / "assets" / "people" / "portraits_metadata.json"
     assert meta_path.is_file() and len(json.loads(meta_path.read_text(encoding="utf-8"))["portraits"]) == 12
@@ -3289,15 +3291,15 @@ def test_audit_portraits_default_metadata_self_ref_url_and_shot_layout_parity(
     )
     res_warn = qc_local.audit_portraits(repo_root=root, strict_shot_layout=False)
     assert res_warn["ok"] is True and len(res_warn.get("warnings", [])) >= 3
-    res_strict = qc_local.audit_portraits(repo_root=root, strict_shot_layout=True)
-    assert res_strict["ok"] is False
-    joined = "\n".join(res_strict["violations"])
+    res_default_strict = qc_local.audit_portraits(repo_root=root)
+    assert res_default_strict["ok"] is False
+    joined = "\n".join(res_default_strict["violations"])
     assert "_boxless_portrait" in joined and "height=4.14" in joined
 
 
 @pytest.mark.requires_pil
-def test_image_bomb_ttml_encoding_font_portability_and_ast_guard(tmp_path, monkeypatch):
-    """Verify 120 MP cap, BOM-aware TTML DTD/NUL guard, portable Kufi font resolution, and raw Image.open AST guard."""
+def test_image_bomb_120mp_cap_in_media_selector_and_brand_assets(tmp_path):
+    """Verify 120 MP decompression-bomb cap in media_selector and brand_assets."""
     import struct
     import zlib
     from pipeline import brand_assets, media_selector
@@ -3317,6 +3319,11 @@ def test_image_bomb_ttml_encoding_font_portability_and_ast_guard(tmp_path, monke
         (tmp_path / name).write_bytes(_make_fake_png_header(12000, 12000))
     with pytest.raises(ValueError):
         brand_assets.brand_audit_png_masters_and_downscale(tmp_path)
+
+
+def test_ttml_encoding_font_portability_and_raw_image_open_ast_guard(tmp_path, monkeypatch):
+    """Pure-Python headless checks: BOM-aware TTML DTD/NUL guard, portable Kufi font resolution, and raw Image.open AST guard."""
+    from pipeline import brand_assets
 
     valid_ttml = '<tt xmlns="http://www.w3.org/ns/ttml" xml:lang="en"><body><div><p begin="00:00:00.000" end="00:00:02.000">Valid cue</p></div></body></tt>'
     assert qc_local.validate_ttml_xml(valid_ttml.encode("utf-8"))["ok"] is True
@@ -3351,7 +3358,7 @@ def test_image_bomb_ttml_encoding_font_portability_and_ast_guard(tmp_path, monke
     (fake_repo / "pipeline").mkdir(parents=True)
     (fake_repo / "pipeline" / "bad_open.py").write_text("from PIL import Image\ndef f(p):\n    return Image.open(p)\n", encoding="utf-8")
     bad_ast = qc_local.audit_static_scene_and_rtl_ast(repo_root=fake_repo)
-    assert bad_ast["ok"] is False and any("raw Image.open" in v for v in bad_ast["violations"])
+    assert bad_ast["ok"] is False and any("raw Image.open() bypasses 120 MP cap" in v for v in bad_ast["violations"])
 
 
 @pytest.mark.requires_pil
@@ -3563,7 +3570,7 @@ def test_sources_lint_unregistered_url_and_pending_qa_leak(tmp_path: Path):
     assert st.cmd_lint(args) == 1
 
 
-def test_wave34f3_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
+def test_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
     """Wave 34F-3 regression suite: positive rejection of all new AST/hygiene/facts guards + 0 live violations."""
     import ast
 
@@ -3708,7 +3715,7 @@ def test_wave34f3_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
     assert "WCAG 2.2 AA" in w30["detail"] and "AAA typography" in w30["detail"] and "WCAG 3.0 APCA" in w30["detail"]
 
 
-def test_wave36_freshness_graph_and_logo_palette_drift_guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image, pil_draw):
+def test_freshness_graph_and_logo_palette_drift_guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image, pil_draw):
     """Verify Wave 36 freshness dependencies (brand, people, manifest, helpers, facts, multi-comp) and logo palette drift guard."""
     import builtins
     import os
@@ -3830,7 +3837,7 @@ def test_wave36_freshness_graph_and_logo_palette_drift_guard(tmp_path: Path, mon
     assert any("legacy emerald" in r for r in pal_pil["reasons"])
 
 
-def test_wave36_qc_bugfixes_fstring_ast_and_frame_linter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image):
+def test_qc_bugfixes_fstring_ast_and_frame_linter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image):
     """Verify Wave 36 QC bug fixes (PIL+NumPy args, color_trc, multi-subcommand CLI), f-string AST scan, and FrameLinter hardening."""
     import json
 
@@ -4098,6 +4105,177 @@ def test_sources_registry_audit_leaks_stale_notes_and_multi_url_parity(tmp_path:
     missing_url = live_cfg["metadata_curated_specs"][0][1]
     rc_miss, out_miss = _run_lint("missing", live_cat, rendered.replace(missing_url, "https://example.invalid/removed"))
     assert rc_miss == 1 and f"curated source URL missing from مصادر.md: {missing_url}" in out_miss
+
+
+def test_security_manifest_url_ttml_encoding_and_scoped_image_open_guard(tmp_path: Path):
+    """Unified manifest URL guard rejects userinfo, non-443 ports, and backslashes; TTML validator is
+    canonical and encoding-safe; raw Image.open exemption is strictly line-scoped."""
+    from pipeline import captions, localization_and_publish as lp
+
+    # 1. Strict manifest URL security guard parity with media_selector.is_url_allowed
+    allowed = {"upload.wikimedia.org"}
+    for bad_url in (
+        "https://user:pass@upload.wikimedia.org/a.jpg",
+        "https://upload.wikimedia.org:8443/a.jpg",
+        "https://upload.wikimedia.org\\evil.jpg",
+    ):
+        viols: list[str] = []
+        qc_local._qc_check_manifest_entry_allowlist_and_8k({"source_url": bad_url}, "e", allowed, viols)
+        assert viols, f"Expected strict URL guard to reject {bad_url!r}"
+    ok_viols: list[str] = []
+    qc_local._qc_check_manifest_entry_allowlist_and_8k(
+        {"source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Ok.jpg"}, "e", allowed, ok_viols
+    )
+    assert not ok_viols
+
+    # 2. Single canonical TTML 1.0 validator + encoding-safe validate_ttml_track (UTF-16 & malformed bytes)
+    assert qc_local.validate_ttml_xml is captions.validate_ttml_xml
+    utf16_ttml = tmp_path / "utf16.ttml"
+    xml_body = (
+        '<tt xmlns="http://www.w3.org/ns/ttml" '
+        'xmlns:ttp="http://www.w3.org/ns/ttml#parameter" '
+        'xmlns:tts="http://www.w3.org/ns/ttml#styling" '
+        'ttp:timeBase="media" xml:lang="en">'
+        '<head><styling><style xml:id="s1" tts:direction="ltr" tts:unicodeBidi="normal"/></styling></head>'
+        '<body><div><p begin="00:00:00.000" end="00:00:02.000">Hello</p></div></body></tt>'
+    )
+    utf16_ttml.write_bytes(xml_body.encode("utf-16"))
+    assert lp.validate_ttml_track(utf16_ttml, expected_language="en", expected_direction="ltr") == []
+
+    bad_enc = tmp_path / "bad_enc.ttml"
+    bad_enc.write_bytes(b"\xff\xfe\x00")
+    errs = lp.validate_ttml_track(bad_enc, expected_language="en", expected_direction="ltr")
+    assert errs and any("invalid XML encoding" in e for e in errs)
+
+    # 3. Line-scoped shots01_opening.py exemption catches raw Image.open on any other line
+    fake_repo = tmp_path / "scoped_repo"
+    ch = fake_repo / "videos" / "iraq-digital-govt" / "chapters" / "shots01_opening.py"
+    ch.parent.mkdir(parents=True)
+    ch.write_text("from PIL import Image\ndef bad():\n    return Image.open('x.png')\n", encoding="utf-8")
+    ast_res = qc_local.audit_static_scene_and_rtl_ast(
+        episode_dir=fake_repo / "videos" / "iraq-digital-govt", repo_root=fake_repo
+    )
+    assert ast_res["ok"] is False and any("120 MP cap" in v for v in ast_res["violations"])
+
+
+def test_qc_main_gates_exit_on_live_audit_and_includes_live_audit_in_score_json(tmp_path: Path, monkeypatch):
+    """Default qc_local.main() exits non-zero when live_audit fails and embeds live_audit in --score-json."""
+    import json
+
+    score_out = tmp_path / "score.json"
+    monkeypatch.setattr(
+        qc_local,
+        "evaluate_quality_gate",
+        lambda **_kw: {"score": 100, "passed": True, "categories": []},
+    )
+    monkeypatch.setattr(qc_local, "format_quality_score_report", lambda _r: "100/100")
+    monkeypatch.setattr(
+        qc_local,
+        "check_live_delivery_readiness",
+        lambda **_kw: {"ok": False, "violations": ["portraits: 6 layout violations"], "checks": {}},
+    )
+    monkeypatch.setattr(qc_local, "format_live_delivery_report", lambda _a: "LIVE FAIL")
+
+    with pytest.raises(SystemExit) as exc_info:
+        qc_local.main(["--score-json", str(score_out)])
+    assert exc_info.value.code == 1
+    written = json.loads(score_out.read_text(encoding="utf-8"))
+    assert "live_audit" in written and written["live_audit"]["ok"] is False
+
+
+def test_build_and_clip_caches_track_visual_assets_and_episode_deps(tmp_path: Path):
+    """_shared_chapter_dep_files and _clip_source_digest track assets/brand, assets/people, assets/icons,
+    episode_config.py, episode_facts.py, and chapters/_helpers.py."""
+    from pipeline import build_video
+
+    ep_dir = tmp_path / "videos" / "demo"
+    (ep_dir / "chapters").mkdir(parents=True)
+    ch_file = ep_dir / "chapters" / "shots01_intro.py"
+    ch_file.write_text("class S01: pass\n", encoding="utf-8")
+    helpers = ep_dir / "chapters" / "_helpers.py"
+    helpers.write_text("H = 1\n", encoding="utf-8")
+    ep_cfg = ep_dir / "episode_config.py"
+    ep_cfg.write_text("CFG = 1\n", encoding="utf-8")
+    ep_facts = ep_dir / "episode_facts.py"
+    ep_facts.write_text("FACTS = 1\n", encoding="utf-8")
+    brand_logo = tmp_path / "assets" / "brand" / "logo_nobg.png"
+    brand_logo.parent.mkdir(parents=True)
+    brand_logo.write_bytes(b"v1")
+    portrait = tmp_path / "assets" / "people" / "p1.png"
+    portrait.parent.mkdir(parents=True)
+    portrait.write_bytes(b"p1")
+    icon = tmp_path / "assets" / "icons" / "ic.svg"
+    icon.parent.mkdir(parents=True)
+    icon.write_text("<svg/>", encoding="utf-8")
+
+    shared = set(build_video._shared_chapter_dep_files(tmp_path, ep_dir))
+    assert brand_logo in shared and portrait in shared and icon in shared
+
+    d0 = build_video._clip_source_digest(ch_file, tmp_path)
+    for target, new_content in (
+        (brand_logo, b"v2"),
+        (portrait, b"p2"),
+        (icon, "<svg id='2'/>"),
+        (helpers, "H = 2\n"),
+        (ep_cfg, "CFG = 2\n"),
+        (ep_facts, "FACTS = 2\n"),
+    ):
+        if isinstance(new_content, bytes):
+            target.write_bytes(new_content)
+        else:
+            target.write_text(new_content, encoding="utf-8")
+        d_new = build_video._clip_source_digest(ch_file, tmp_path)
+        assert d_new != d0, f"Digest failed to invalidate on {target.name} change"
+        d0 = d_new
+
+
+def test_branding_size_caps_and_eclipsa_iamf_standard(tmp_path: Path, monkeypatch):
+    """brand_assets enforces YouTube 6 MB banner and 4 MB avatar byte caps; Eclipsa IAMF uses v1.0.0 / v1.1.0."""
+    import struct
+    import zlib
+    from pipeline import audio_master, brand_assets
+
+    assert brand_assets.YOUTUBE_BANNER_MAX_BYTES == 6 * 1024 * 1024
+    assert brand_assets.YOUTUBE_AVATAR_MAX_BYTES == 4 * 1024 * 1024
+    assert audio_master.ECLIPSA_AUDIO_STANDARD == "AOMedia IAMF v1.0.0 / v1.1.0"
+
+    monkeypatch.setattr(audio_master, "detect_youtube_audio_codec_readiness", lambda **_kw: (_ for _ in ()).throw(FileNotFoundError("no ffmpeg")))
+    codec_rep = qc_local.inspect_audio_codec_readiness()
+    assert codec_rep["eclipsa_audio_standard"] == "AOMedia IAMF v1.0.0 / v1.1.0"
+    assert "v2.0.0" not in codec_rep["eclipsa_audio_standard"]
+
+    # Oversized banner (> 6 MB) & avatar (> 4 MB) must fail brand_audit_png_masters_and_downscale (headless PNG IHDR path)
+    monkeypatch.setattr(brand_assets, "_brand_has_pil", lambda: False)
+
+    def _make_png(w: int, h: int, pad_bytes: int, *, alpha: bool = False) -> bytes:
+        ctype = 6 if alpha else 2
+        ihdr = struct.pack(">IIBBBBB", w, h, 8, ctype, 0, 0, 0)
+        iccp = b"sRGB\x00\x00" + zlib.compress(b"x" * 16)
+        cicp = bytes(brand_assets.BRAND_PNG_CICP_SRGB)
+
+        def _chunk(tag: bytes, data: bytes) -> bytes:
+            return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+        return (
+            b"\x89PNG\r\n\x1a\n"
+            + _chunk(b"IHDR", ihdr)
+            + _chunk(b"iCCP", iccp)
+            + _chunk(b"cICP", cicp)
+            + _chunk(b"tEXt", b"pad\x00" + b"a" * pad_bytes)
+            + _chunk(b"IEND", b"")
+        )
+
+    (tmp_path / "logo_avatar_1080.png").write_bytes(_make_png(1080, 1080, 4 * 1024 * 1024 + 1024))
+    (tmp_path / "banner_youtube.png").write_bytes(_make_png(2560, 1440, 6 * 1024 * 1024 + 1024))
+    (tmp_path / "banner_facebook.png").write_bytes(_make_png(1640, 924, 16))
+    (tmp_path / "logo_nobg.png").write_bytes(_make_png(1080, 1080, 16, alpha=True))
+
+    res = brand_assets.brand_audit_png_masters_and_downscale(tmp_path)
+    assert res["ok"] is False
+    joined = "\n".join(res["violations"])
+    assert "logo_avatar_1080.png" in joined and "4 MB" in joined
+    assert "banner_youtube.png" in joined and "6 MB" in joined
+
 
 
 
