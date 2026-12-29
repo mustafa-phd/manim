@@ -797,6 +797,7 @@ def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(pil_image):
     assert "buff=0.24" in s93 and "buff=0.22" in s93
 
 
+@pytest.mark.requires_manim
 @pytest.mark.requires_numpy
 def test_cues_script_parity_and_retention_beats():
     """Wave 3B-1: every RETENTION_BEATS key exists in CHxx_WORD_CUES and all phrases match script-round36.txt."""
@@ -850,6 +851,7 @@ def test_cues_script_parity_and_retention_beats():
             )
 
 
+@pytest.mark.requires_manim
 @pytest.mark.requires_numpy
 def test_opening_timing_ch10_pre_motion_and_cued_motion_helper():
     """Wave 3B-1: S01Hook caps frame1_rt <= 0.50, S77 uses pre_motion, and _cine_cued runs motion only in animate_mode."""

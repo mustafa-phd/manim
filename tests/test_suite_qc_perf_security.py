@@ -2480,6 +2480,8 @@ def test_svg_chromium_isolation_and_imagemagick_guards(tmp_path: Path, monkeypat
     assert out_png.is_file() and seen_tmp_paths and not seen_tmp_paths[0].exists()
 
 
+@pytest.mark.requires_manim
+@pytest.mark.requires_numpy
 def test_product_logo_containment_and_iraq_map_svg_sanitization(tmp_path: Path, monkeypatch):
     """Verify _product_logo path containment and iraq_map_mob strict SVG sanitization."""
     import importlib
@@ -2523,6 +2525,9 @@ def test_product_logo_containment_and_iraq_map_svg_sanitization(tmp_path: Path, 
             ch_helpers.iraq_map_mob()
 
 
+@pytest.mark.requires_manim
+@pytest.mark.requires_numpy
+@pytest.mark.requires_pil
 def test_64mp_decompression_bomb_cap_across_all_image_loaders(tmp_path: Path):
     """72.25 MP (8500x8500) PNG is rejected before full decode across all pipeline/component image loaders."""
     import struct
@@ -2616,6 +2621,7 @@ def test_manim_offline_env_and_gemini_tts_opener_hardening(tmp_path: Path, monke
 
 
 @pytest.mark.requires_pil
+@pytest.mark.requires_numpy
 def test_atomic_writes_and_private_temp_dirs_across_hardened_modules(tmp_path: Path, pil_image):
     """Zero non-atomic write_text/write_bytes in hardened modules, private temp dirs, and atomic PNG saves."""
     import ast

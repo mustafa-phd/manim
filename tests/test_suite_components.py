@@ -1630,6 +1630,8 @@ def test_ar_paragraph_cached_width_renders_at_most_once_per_final_line(monkeypat
     assert mob.width <= 8.5 + 1e-3
 
 
+@pytest.mark.requires_manim
+@pytest.mark.requires_numpy
 def test_logo_sha256_cache_and_plate_cache_version_quality_determinism(tmp_path: Path, monkeypatch, pil_image):
     """Verify SHA-256 content-hashed logo cache and PLATE_CACHE_VER / quality in plate cache keys."""
     import hashlib

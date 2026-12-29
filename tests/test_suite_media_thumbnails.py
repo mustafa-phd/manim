@@ -124,6 +124,7 @@ def test_thumbnail_backdrop_falls_back_to_modeg_bg_without_cover_plates():
     assert spec.include_logo is False
 
 
+@pytest.mark.requires_pil
 def test_thumbnail_spec_validation_terminology_and_word_budget():
 
     spec = thumbnail_gen.build_canonical_cover_spec()
@@ -303,6 +304,8 @@ def test_official_portraits_inventory_present_and_high_res(pil_image):
 # 5. Wave 25H: Canonical Plate Engine, Pillow Fallback, Resolution Floor & SVG Parity
 # ---------------------------------------------------------------------------
 
+@pytest.mark.requires_manim
+@pytest.mark.requires_numpy
 def test_canonical_plate_engine_pillow_fallback_cache_keys_and_offline(tmp_path: Path, monkeypatch, pil_image):
     pil_img = pil_image
     from components import plates, shot_helpers
