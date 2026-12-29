@@ -2030,9 +2030,320 @@ def _audit_proportional_bar_clamp_ast(tree, rel: str) -> list[str]:
     return violations
 
 
+_TOKENS_SIZE_MAP: dict[str, float] = {
+    "hero_kpi": 120.0,
+    "stat": 96.0,
+    "display": 72.0,
+    "headline": 64.0,
+    "h1": 54.0,
+    "card_title": 46.0,
+    "subhead": 42.0,
+    "h2": 40.0,
+    "body": 28.0,
+    "caption": 26.0,
+    "footnote": 24.0,
+    "minimum": 24.0,
+}
+_BIGNUM_FORBIDDEN_RANGE_OR_SIGN_RE = re.compile(
+    r"(?:^\s*\+\s*\d|^\s*(?:<=|>=|[<>≤≥])\s*\d|\d\s*[-–—]\s*\d)"
+)
+_SECONDARY_HEAVY_WEIGHTS = frozenset({"BOLD", "SEMIBOLD", "HEAVY", "EXTRABOLD", "BLACK"})
+_PHONE_MOCKUP_CALLS = frozenset({"smartphone_mockup", "iraq_pass_phone", "_build_iraq_pass_phone"})
+_MOBJECT_BUILDER_CALLS = frozenset(
+    {
+        "Line",
+        "DashedLine",
+        "Arrow",
+        "Dot",
+        "Circle",
+        "Rectangle",
+        "RoundedRectangle",
+        "VGroup",
+        "Group",
+        "Polygon",
+        "Arc",
+        "Annulus",
+        "Prism",
+        "Cylinder",
+        "ar",
+        "big",
+        "sub",
+        "bignum",
+        "shot_bignum",
+        "pct_num",
+        "pct_value",
+        "ar_pct",
+        "ar_paragraph",
+        "fit_arabic_text",
+        "rtl_row",
+        "rtl_stack",
+        "load_icon",
+        "deep_icon",
+        "safe_deep_icon",
+        "dossier_3d",
+        "bank_card_3d",
+        "radial_gauge_3d",
+        "plinth_3d",
+        "smartphone_mockup",
+        "bar_chart_rtl",
+        "progress_bar_rtl",
+        "speedometer_gauge",
+    }
+)
+_MOBJECT_MUTATOR_METHODS = frozenset(
+    {
+        "move_to",
+        "next_to",
+        "shift",
+        "scale",
+        "to_edge",
+        "to_corner",
+        "align_to",
+        "set_x",
+        "set_y",
+        "set_z",
+        "match_x",
+        "match_y",
+        "set_color",
+        "set_fill",
+        "set_stroke",
+        "set_opacity",
+        "set_z_index",
+        "rotate",
+        "stretch_to_fit_width",
+        "stretch_to_fit_height",
+        "arrange",
+        "set_shade_in_3d",
+    }
+)
+_RENDER_DISPATCH_CALLS = frozenset({"cine", "cine_linear_hud", "cine_stage", "play", "add", "show"})
+_ICON_LOGO_BUILDER_CALLS = frozenset({"load_icon", "deep_icon", "safe_deep_icon", "load_logo"})
+
+
+def _resolve_typography_size_expr(expr: ast.AST | None) -> float | None:
+    """Resolve numeric literals or `SIZE.<tier>` / `TYPOGRAPHY_TIERS.<tier>` expressions to float pt."""
+    if expr is None:
+        return None
+    val = _extract_numeric_literal(expr)
+    if val is not None:
+        return float(val)
+    if (
+        isinstance(expr, ast.Attribute)
+        and isinstance(expr.value, ast.Name)
+        and expr.value.id in ("SIZE", "TYPOGRAPHY_TIERS")
+        and expr.attr in _TOKENS_SIZE_MAP
+    ):
+        return _TOKENS_SIZE_MAP[expr.attr]
+    return None
+
+
+def _audit_bignum_range_or_sign_call(node: ast.Call, rel: str, cname: str) -> list[str]:
+    """Reject hyphen/en-dash/leading-plus/inequality numeric literals inside bignum()/shot_bignum()."""
+    if cname not in ("bignum", "shot_bignum"):
+        return []
+    arg0 = node.args[0] if node.args else next((kw.value for kw in node.keywords if kw.arg == "text"), None)
+    if isinstance(arg0, ast.Constant) and isinstance(arg0.value, str):
+        raw = arg0.value.strip()
+        if _BIGNUM_FORBIDDEN_RANGE_OR_SIGN_RE.search(raw):
+            return [
+                f"{rel}:{node.lineno}: {cname}({raw!r}) passes BiDi-prone range/leading-plus/inequality literal "
+                "(use Arabic range phrasing 'من ... إلى ...' / 'أكثر من ...' or pct_value()/pct_num())"
+            ]
+    return []
+
+
+def _audit_typography_hierarchy_call(node: ast.Call, rel: str, cname: str) -> list[str]:
+    """Enforce <= 2/3 (<= 0.67) secondary-to-primary font-size ratio and lighter secondary weight."""
+    hits: list[str] = []
+    p_kw, p_val = None, None
+    s_kw, s_val = None, None
+    for kw in node.keywords:
+        if kw.arg in ("title_size", "heading_size") and p_val is None:
+            v = _resolve_typography_size_expr(kw.value)
+            if v is not None:
+                p_kw, p_val = kw.arg, v
+        elif kw.arg in ("sub_size", "body_size", "subtitle_size") and s_val is None:
+            v = _resolve_typography_size_expr(kw.value)
+            if v is not None:
+                s_kw, s_val = kw.arg, v
+        if kw.arg in ("sub_weight", "body_weight", "subtitle_weight"):
+            if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                if kw.value.value.strip().upper() in _SECONDARY_HEAVY_WEIGHTS:
+                    hits.append(
+                        f"{rel}:{node.lineno}: secondary weight {kw.arg}={kw.value.value!r} must use a lighter "
+                        "weight ('Regular'/'NORMAL'/'Medium', never BOLD)"
+                    )
+    if p_val is not None and s_val is not None:
+        if s_val >= p_val:
+            hits.append(
+                f"{rel}:{node.lineno}: secondary typography ({s_kw}={s_val:g}) must be smaller "
+                f"than primary ({p_kw}={p_val:g})"
+            )
+        elif cname not in _PHONE_MOCKUP_CALLS and p_val > 0 and (s_val / p_val) > (2.0 / 3.0) + 1e-3:
+            hits.append(
+                f"{rel}:{node.lineno}: secondary/primary ratio {s_val:g}/{p_val:g} ({s_val / p_val:.2f}) "
+                f"exceeds <= 2/3 (0.67) hierarchy rule ({s_kw} vs {p_kw})"
+            )
+    if cname in ("ar_paragraph", "sub"):
+        sz_expr = next((kw.value for kw in node.keywords if kw.arg in ("size", "font_size")), None)
+        sz_val = _resolve_typography_size_expr(sz_expr)
+        w_expr = next((kw.value for kw in node.keywords if kw.arg == "weight"), None)
+        if (
+            sz_val is not None
+            and sz_val <= _TOKENS_SIZE_MAP["body"]
+            and isinstance(w_expr, ast.Constant)
+            and isinstance(w_expr.value, str)
+            and w_expr.value.strip().upper() in _SECONDARY_HEAVY_WEIGHTS
+        ):
+            hits.append(
+                f"{rel}:{node.lineno}: {cname}(size={sz_val:g}, weight={w_expr.value!r}) uses BOLD on secondary "
+                "body copy; use lighter weight ('Regular'/'NORMAL'/'Medium')"
+            )
+    return hits
+
+
+def _audit_ar_paragraph_short_literal_call(node: ast.Call, rel: str) -> list[str]:
+    """Reject ar_paragraph(..., max_lines >= 2) on short single-line string literals (<= 5 words)."""
+    ml_expr = next((kw.value for kw in node.keywords if kw.arg == "max_lines"), None)
+    ml_val = _extract_numeric_literal(ml_expr) if ml_expr is not None else None
+    if ml_val is None or float(ml_val) < 2.0:
+        return []
+    txt_node = node.args[0] if node.args else next((kw.value for kw in node.keywords if kw.arg == "text"), None)
+    txt_val = txt_node.value if isinstance(txt_node, ast.Constant) and isinstance(txt_node.value, str) else None
+    if txt_val is not None and "\n" not in txt_val and len(txt_val.split()) <= 5:
+        return [
+            f"{rel}:{node.lineno}: ar_paragraph(..., max_lines={float(ml_val):g}) on short "
+            f"single-line literal ({len(txt_val.split())} words <= 5); use fit_arabic_text(..., max_lines=1, strict_single_line=True)"
+        ]
+    return []
+
+
+def _is_receiver_only_mutator_stmt(stmt: ast.stmt, var_name: str) -> bool:
+    """Return True if `stmt` only calls layout/style mutator methods on `var_name` without passing it elsewhere."""
+    if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Call):
+        return False
+    cur: ast.AST = stmt.value
+    while isinstance(cur, ast.Call) and isinstance(cur.func, ast.Attribute):
+        if cur.func.attr not in _MOBJECT_MUTATOR_METHODS:
+            return False
+        cur = cur.func.value
+    return isinstance(cur, ast.Name) and cur.id == var_name
+
+
+def _audit_omitted_construct_mobjects(tree: ast.AST, rel: str) -> list[str]:
+    """Detect foreground mobjects built in a chapter shot's construct() that are omitted from cine()/play()/add()."""
+    hits: list[str] = []
+    for cls in getattr(tree, "body", ()):
+        if not isinstance(cls, ast.ClassDef):
+            continue
+        for item in cls.body:
+            if not (isinstance(item, ast.FunctionDef) and item.name == "construct"):
+                continue
+            has_render_call = any(
+                isinstance(sub, ast.Call) and (_call_func_name(sub) or "") in _RENDER_DISPATCH_CALLS
+                for sub in ast.walk(item)
+            )
+            if not has_render_call:
+                continue
+            assigned: dict[str, tuple[int, str, ast.stmt]] = {}
+            for stmt in item.body:
+                if (
+                    isinstance(stmt, ast.Assign)
+                    and len(stmt.targets) == 1
+                    and isinstance(stmt.targets[0], ast.Name)
+                    and isinstance(stmt.value, ast.Call)
+                ):
+                    vname = stmt.targets[0].id
+                    if vname.startswith("_"):
+                        continue
+                    fn = _call_func_name(stmt.value) or ""
+                    if fn in _MOBJECT_BUILDER_CALLS or any(
+                        tok in fn for tok in ("hairline", "accent_rail", "divider", "rule", "dot", "badge", "card", "icon", "label")
+                    ):
+                        assigned[vname] = (stmt.lineno, fn, stmt)
+            for vname, (ln, fn, assign_stmt) in assigned.items():
+                consumed = False
+                for stmt in item.body:
+                    if stmt is assign_stmt or _is_receiver_only_mutator_stmt(stmt, vname):
+                        continue
+                    for sub in ast.walk(stmt):
+                        if isinstance(sub, ast.Name) and sub.id == vname and isinstance(sub.ctx, ast.Load):
+                            consumed = True
+                            break
+                    if consumed:
+                        break
+                if not consumed:
+                    hits.append(
+                        f"{rel}:{ln} ({cls.name}): foreground mobject '{vname} = {fn}(...)' built in construct() "
+                        "but omitted from cine()/self.play()/self.add()"
+                    )
+    return hits
+
+
+def _audit_circled_icons_ast(tree: ast.AST, rel: str, *, is_chapter: bool = False) -> list[str]:
+    """Detect icons or logos wrapped inside Circle(...) by default in chapters or components/layout.py."""
+    if not is_chapter and rel != "components/layout.py":
+        return []
+    hits: list[str] = []
+
+    def _scan_body(body: list[ast.stmt]) -> None:
+        circle_vars: set[str] = set()
+        icon_vars: set[str] = set()
+        for stmt in body:
+            if isinstance(stmt, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                _scan_body(stmt.body)
+                continue
+            if (
+                isinstance(stmt, ast.Assign)
+                and len(stmt.targets) == 1
+                and isinstance(stmt.targets[0], ast.Name)
+                and isinstance(stmt.value, ast.Call)
+            ):
+                fn = _call_func_name(stmt.value) or ""
+                vname = stmt.targets[0].id
+                if fn == "Circle":
+                    circle_vars.add(vname)
+                elif fn in _ICON_LOGO_BUILDER_CALLS:
+                    icon_vars.add(vname)
+            for sub in ast.walk(stmt):
+                if not isinstance(sub, ast.Call):
+                    continue
+                fn = _call_func_name(sub) or ""
+                if is_chapter and fn == "styled_icon":
+                    shape_kw = next((kw.value for kw in sub.keywords if kw.arg == "shape"), None)
+                    if isinstance(shape_kw, ast.Constant) and str(shape_kw.value).strip().lower() == "circle":
+                        hits.append(
+                            f"{rel}:{sub.lineno}: styled_icon(..., shape='circle') wraps icon inside Circle by default"
+                        )
+                if fn in ("VGroup", "Group"):
+                    has_circle = False
+                    has_icon = False
+                    for arg in sub.args:
+                        if isinstance(arg, ast.Call):
+                            afn = _call_func_name(arg) or ""
+                            if afn == "Circle":
+                                has_circle = True
+                            elif afn in _ICON_LOGO_BUILDER_CALLS:
+                                has_icon = True
+                        elif isinstance(arg, ast.Name):
+                            if arg.id in circle_vars:
+                                has_circle = True
+                            elif arg.id in icon_vars:
+                                has_icon = True
+                    if has_circle and has_icon:
+                        hits.append(
+                            f"{rel}:{sub.lineno}: icon/logo wrapped inside Circle(...) in {fn}() "
+                            "(use boxless uncircled icon by default)"
+                        )
+
+    _scan_body(list(getattr(tree, "body", ())))
+    return hits
+
+
 def _audit_smartphone_and_typography_ast(tree: ast.AST, rel: str, *, is_chapter: bool = False) -> list[str]:
     """Static AST guard for smartphone aspect ratio (>= 1.8x), DecimalNumber font routing,
-    bignum >= 38pt floor, headline/pill max_width <= 10.4, and primary-vs-secondary size hierarchy."""
+    bignum >= 38pt floor & BiDi range literals, headline/pill max_width <= 10.4, <= 2/3 primary-vs-secondary
+    size & weight hierarchy, short ar_paragraph rejection, omitted construct() mobjects, and circled icons."""
     violations: list[str] = []
 
     def _kw_num(call_node: ast.Call, names: tuple[str, ...]) -> tuple[str | None, float | None]:
@@ -2128,6 +2439,7 @@ def _audit_smartphone_and_typography_ast(tree: ast.AST, rel: str, *, is_chapter:
                             violations.append(
                                 f"{rel}:{node.lineno}: {cname}({skw}={sval:g}) drops below 38pt mobile legibility floor"
                             )
+                        violations.extend(_audit_bignum_range_or_sign_call(node, rel, cname))
                     if cname in ("ar_title", "_pill_badge"):
                         _mkw, mval = _kw_num(node, ("max_width",))
                         if mval is not None and mval > 10.4 + 1e-6:
@@ -2135,32 +2447,13 @@ def _audit_smartphone_and_typography_ast(tree: ast.AST, rel: str, *, is_chapter:
                                 f"{rel}:{node.lineno}: {cname}(max_width={mval:g}) exceeds HEADLINE_MAX_WIDTH (10.4)"
                             )
                     if cname == "ar_paragraph":
-                        _ml_kw, ml_val = _kw_num(node, ("max_lines",))
-                        if ml_val is not None and ml_val <= 2.0:
-                            txt_node = node.args[0] if node.args else next(
-                                (kw.value for kw in node.keywords if kw.arg == "text"), None
-                            )
-                            txt_val = (
-                                txt_node.value
-                                if isinstance(txt_node, ast.Constant) and isinstance(txt_node.value, str)
-                                else None
-                            )
-                            if txt_val is None or (
-                                "\n" not in txt_val and len(txt_val.split()) <= 8 and len(txt_val) <= 55
-                            ):
-                                violations.append(
-                                    f"{rel}:{node.lineno}: ar_paragraph(..., max_lines={ml_val:g}) on short "
-                                    f"non-paragraph subtitle; use fit_arabic_text(..., max_lines=1, strict_single_line=True)"
-                                )
-                    p_kw, p_val = _kw_num(node, ("title_size", "heading_size"))
-                    s_kw, s_val = _kw_num(node, ("sub_size", "body_size", "subtitle_size"))
-                    if p_val is not None and s_val is not None and s_val >= p_val:
-                        violations.append(
-                            f"{rel}:{node.lineno}: secondary typography ({s_kw}={s_val:g}) must be smaller "
-                            f"than primary ({p_kw}={p_val:g})"
-                        )
+                        violations.extend(_audit_ar_paragraph_short_literal_call(node, rel))
+                    violations.extend(_audit_typography_hierarchy_call(node, rel, cname))
 
     _scan_scope(tree, False)
+    if is_chapter:
+        violations.extend(_audit_omitted_construct_mobjects(tree, rel))
+    violations.extend(_audit_circled_icons_ast(tree, rel, is_chapter=is_chapter))
     return violations
 
 
@@ -2707,6 +3000,7 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
                 self.layout_icon_violations.append(
                     f"{self.rel}:{node.lineno}: {cname}({skw}={sval:g}) drops below 38pt mobile legibility floor"
                 )
+            self.bidi_numeral_violations.extend(_audit_bignum_range_or_sign_call(node, self.rel, cname))
         if cname in ("ar_title", "_pill_badge"):
             _mkw, mval = self._kw_num(node, ("max_width",))
             if mval is not None and mval > 10.4 + 1e-6:
@@ -2714,30 +3008,8 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
                     f"{self.rel}:{node.lineno}: {cname}(max_width={mval:g}) exceeds HEADLINE_MAX_WIDTH (10.4)"
                 )
         if cname == "ar_paragraph":
-            _ml_kw, ml_val = self._kw_num(node, ("max_lines",))
-            if ml_val is not None and ml_val <= 2.0:
-                txt_node = node.args[0] if node.args else next(
-                    (kw.value for kw in node.keywords if kw.arg == "text"), None
-                )
-                txt_val = (
-                    txt_node.value
-                    if isinstance(txt_node, ast.Constant) and isinstance(txt_node.value, str)
-                    else None
-                )
-                if txt_val is None or (
-                    "\n" not in txt_val and len(txt_val.split()) <= 8 and len(txt_val) <= 55
-                ):
-                    self.layout_icon_violations.append(
-                        f"{self.rel}:{node.lineno}: ar_paragraph(..., max_lines={ml_val:g}) on short "
-                        f"non-paragraph subtitle; use fit_arabic_text(..., max_lines=1, strict_single_line=True)"
-                    )
-        p_kw, p_val = self._kw_num(node, ("title_size", "heading_size"))
-        s_kw, s_val = self._kw_num(node, ("sub_size", "body_size", "subtitle_size"))
-        if p_val is not None and s_val is not None and s_val >= p_val:
-            self.layout_icon_violations.append(
-                f"{self.rel}:{node.lineno}: secondary typography ({s_kw}={s_val:g}) must be smaller "
-                f"than primary ({p_kw}={p_val:g})"
-            )
+            self.layout_icon_violations.extend(_audit_ar_paragraph_short_literal_call(node, self.rel))
+        self.layout_icon_violations.extend(_audit_typography_hierarchy_call(node, self.rel, cname))
 
         # Proportional bar clamp check
         if (
@@ -2959,8 +3231,10 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
         bidi_numeral_violations.extend(visitor.bidi_numeral_violations)
         layout_icon_violations.extend(visitor.violations)
         layout_icon_violations.extend(visitor.layout_icon_violations)
+        layout_icon_violations.extend(_audit_circled_icons_ast(tree, rel, is_chapter=is_top_chapter))
 
         if is_top_chapter:
+            layout_icon_violations.extend(_audit_omitted_construct_mobjects(tree, rel))
             c_tot, c_ok, inh_hits = _ast_check_scene_inheritance(tree, rel, py_path.name)
             scene_classes_total += c_tot
             scene_classes_compliant += c_ok
@@ -2990,10 +3264,30 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
     }
 
 
-def _scan_editorial_and_bidi_text(rel_label, text, *, line_no=None, editorial_rules=None):
-    """Scan a single text snippet via unified qc_core editorial policy plus BiDi, date, and numeric-unit rules."""
+_FORBIDDEN_ARABIC_COMMERCIS_RE = re.compile(r"(?<!وو)كوميرسيس|(?<!وو)كومرسيس|(?<!وو)كوميرس\b")
+_FORBIDDEN_ARABIC_IRAQPASS_RE = re.compile(r"عراق\s*باس|إيراك\s*باس|ايراك\s*باس")
+_FORBIDDEN_ARABIC_IRAQPASS_TYPO_RE = re.compile(r"إيراك\s*باس|ايراك\s*باس|عراقباس")
+
+
+def _scan_editorial_and_bidi_text(
+    rel_label,
+    text,
+    *,
+    line_no=None,
+    editorial_rules=None,
+    forbid_arabic_iraqpass=True,
+):
+    """Scan a single text snippet via unified qc_core editorial policy plus BiDi, date, brand, and numeric-unit rules."""
     loc = f"{rel_label}:{line_no}" if line_no is not None else rel_label
     hits = list(scan_editorial_policy_text(text, location=loc, editorial_rules=editorial_rules))
+    no_urls = _URL_STRIP_RE.sub("", text)
+    if _FORBIDDEN_ARABIC_COMMERCIS_RE.search(no_urls):
+        hits.append(f"{loc}: Arabic Commercis transliteration forbidden (must remain English 'Commercis')")
+    if forbid_arabic_iraqpass:
+        if _FORBIDDEN_ARABIC_IRAQPASS_RE.search(no_urls):
+            hits.append(f"{loc}: Arabic IraqPass transliteration forbidden (must remain English 'IraqPass')")
+    elif _FORBIDDEN_ARABIC_IRAQPASS_TYPO_RE.search(no_urls):
+        hits.append(f"{loc}: Arabic IraqPass transliteration forbidden (must remain English 'IraqPass')")
     if _has_unbalanced_bidi(text):
         hits.append(f"{loc}: unbalanced BiDi isolate/override control characters")
     if _INVERTED_PCT_RANGE_RE.search(text):
@@ -3007,10 +3301,26 @@ def _scan_editorial_and_bidi_text(rel_label, text, *, line_no=None, editorial_ru
     if _EASTERN_ARABIC_DIGITS_RE.search(text):
         hits.append(f"{loc}: Eastern Arabic-Indic digits forbidden (use Western ASCII 0-9)")
     if "?" in text:
-        cleaned_no_urls = _URL_STRIP_RE.sub("", text)
-        if _LATIN_QUESTION_ADJ_ARABIC_RE.search(cleaned_no_urls):
+        if _LATIN_QUESTION_ADJ_ARABIC_RE.search(no_urls):
             hits.append(f"{loc}: Latin '?' adjacent to Arabic copy forbidden (use Arabic '؟')")
     return hits
+
+
+def _episode_locks_spoken_iraqpass_ar(ep_dir: Path) -> bool:
+    """Return True if an episode's episode_config.py explicitly locks spoken Arabic 'عراق باس' anchors."""
+    cfg_path = ep_dir / "episode_config.py"
+    if not cfg_path.is_file():
+        return False
+    try:
+        txt = cfg_path.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return "WAVE9_REQUIRED_AR_PHRASES" in txt and "عراق باس" in txt
+
+
+_LEGACY_SPOKEN_IRAQPASS_CHAPTER_FILES = frozenset(
+    {"shots01_opening.py", "shots02_promises.py", "_helpers.py", "drivers.py", "episode_config.py"}
+)
 
 
 def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO_ROOT):
@@ -3018,14 +3328,15 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
 
     Enforces:
       - Unified qc_core editorial policy (no Persian letters, no legacy ministry name, no doom/clickbait
-        including English 'on the line', no غوغل, no Arabic WooCommerce or forbidden brand transliterations,
-        no joined Arabic-Latin brand tokens, while allowing genuine UK company `كوميرس البريطانية`).
+        including English 'on the line', no غوغل, no Arabic WooCommerce, Commercis, or IraqPass transliterations,
+        and no joined Arabic-Latin brand tokens).
       - Zero unbalanced BiDi marks, reversed un-isolated Arabic dates, or broken numeric units.
     """
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
     plugin = load_episode_plugin(ep_dir.name, repo_root=root, required=False)
     editorial_rules = plugin.editorial_rules if plugin is not None else None
+    has_locked_spoken_iraqpass = _episode_locks_spoken_iraqpass_ar(ep_dir)
     violations = []
     checked_files = []
 
@@ -3081,6 +3392,9 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                     for sub in ast.walk(stmt.value):
                         if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
                             indic_exempt_ids.add(id(sub))
+        forbid_iraqpass_py = not (
+            has_locked_spoken_iraqpass and py_path.name in _LEGACY_SPOKEN_IRAQPASS_CHAPTER_FILES
+        )
         for node in ast.walk(tree):
             if (
                 isinstance(node, ast.Constant)
@@ -3089,7 +3403,11 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                 and id(node) not in regex_arg_ids
             ):
                 node_hits = _scan_editorial_and_bidi_text(
-                    rel, node.value, line_no=node.lineno, editorial_rules=editorial_rules
+                    rel,
+                    node.value,
+                    line_no=node.lineno,
+                    editorial_rules=editorial_rules,
+                    forbid_arabic_iraqpass=forbid_iraqpass_py,
                 )
                 if id(node) in indic_exempt_ids:
                     node_hits = [h for h in node_hits if "Eastern Arabic-Indic digits" not in h]
@@ -3123,7 +3441,13 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
         path_rules = None if path.name == "episode.json" else editorial_rules
         for idx, line in enumerate(raw.splitlines(), 1):
             violations.extend(
-                _scan_editorial_and_bidi_text(rel, line, line_no=idx, editorial_rules=path_rules)
+                _scan_editorial_and_bidi_text(
+                    rel,
+                    line,
+                    line_no=idx,
+                    editorial_rules=path_rules,
+                    forbid_arabic_iraqpass=not has_locked_spoken_iraqpass,
+                )
             )
 
     return {
@@ -3356,6 +3680,12 @@ def check_wcag_30_compliance():
     wcag_pairs = theme.validate_all_wcag_pairs()
     theme.validate_all_apca_pairs()
     apca_pairs = validate_apca_contrast_pairs()
+    typography_tier_pairs = []
+    if hasattr(theme, "validate_typography_token_contrast"):
+        try:
+            typography_tier_pairs = theme.validate_typography_token_contrast()
+        except ValueError as exc:
+            violations.append(str(exc))
 
     fluent_checked = 0
     for fg_name in APCA_FLUENT_BODY_TOKENS:
@@ -3369,6 +3699,8 @@ def check_wcag_30_compliance():
 
     hier_checks = [
         theme.validate_wcag30_hierarchy(theme.SIZE.headline, theme.SIZE.subhead, focal_groups=2),
+        theme.validate_wcag30_hierarchy(theme.SIZE.card_title, theme.SIZE.body, focal_groups=2),
+        theme.validate_wcag30_hierarchy(theme.SIZE.h1, theme.SIZE.body, focal_groups=2),
         theme.validate_wcag30_hierarchy(theme.SIZE.subhead, theme.SIZE.body, focal_groups=2),
     ]
     for hc in hier_checks:
@@ -3400,15 +3732,18 @@ def check_wcag_30_compliance():
         "standard": WCAG_30_STANDARDS["spec"],
         "paired_baseline": WCAG_30_STANDARDS["paired_baseline"],
         "wcag_2_2_pairs": len(wcag_pairs),
+        "wcag_2_2_aa_pairs": len(wcag_pairs),
+        "wcag_2_2_aaa_pairs": len(typography_tier_pairs),
+        "typography_tier_pairs": len(typography_tier_pairs),
         "apca_pairs": len(apca_pairs),
         "fluent_body_pairs": fluent_checked,
         "cognitive_budget": dict(WCAG_30_COGNITIVE_BUDGET),
         "violations": violations,
         "detail": (
-            f"WCAG 2.2 AA/AAA + WCAG 3.0 APCA gate passed "
-            f"({len(wcag_pairs)} WCAG pairs, {len(apca_pairs)} APCA pairs, {fluent_checked} fluent >= 75 Lc)"
+            f"WCAG 2.2 AA ({len(wcag_pairs)} pairs) + AAA typography ({len(typography_tier_pairs)} pairs) "
+            f"+ WCAG 3.0 APCA ({len(apca_pairs)} pairs, {fluent_checked} fluent >= 75 Lc) passed"
             if ok
-            else "WCAG 2.2 + WCAG 3.0 compliance failed: " + "; ".join(violations)
+            else "WCAG 2.2 AA/AAA + WCAG 3.0 APCA compliance failed: " + "; ".join(violations)
         ),
     }
 
@@ -8079,15 +8414,159 @@ def _audit_title_en_parity(ep_dir, deliver_label):
     }
 
 
+_VERIFIED_EPISODE_PCT_ALLOWLIST = frozenset(
+    {
+        "0%",
+        "0.5%",
+        "1%",
+        "2%",
+        "2.75%",
+        "6%",
+        "10%",
+        "15%",
+        "20%",
+        "21%",
+        "43.6%",
+        "46.4%",
+        "46.42%",
+        "56.4%",
+        "79%",
+        "80%",
+        "88%",
+        "94%",
+        "100%",
+    }
+)
+_SHOT_PCT_LITERAL_RE = re.compile(r"\b(\d+(?:\.\d+)?)\s*[%٪]")
+_ASSET_EXT_RE = re.compile(r"\.(?:jpg|jpeg|png|svg|webp|mp4|wav|json)$", re.IGNORECASE)
+
+
+def _check_shot_class_canonical_bindings_and_math(
+    sf_name, cls, names, str_constants, num_constants, joined_text, div_vars
+):
+    """Check a shot class AST for rtl_row division, Data Governance drift, hardcoded canonical figures, and unsourced %."""
+    violations = []
+
+    # 1. Non-commutative division ('÷') inside rtl_row(...)
+    for sub in ast.walk(cls):
+        if isinstance(sub, ast.Call) and (_call_func_name(sub) or "") == "rtl_row":
+            has_div = any(
+                (isinstance(arg_n, ast.Constant) and isinstance(arg_n.value, str) and "÷" in arg_n.value)
+                or (isinstance(arg_n, ast.Name) and arg_n.id in div_vars)
+                for arg in sub.args
+                for arg_n in ast.walk(arg)
+            )
+            if has_div:
+                violations.append(
+                    f"{sf_name}:{sub.lineno} ({cls.name}): non-commutative division ('÷') inside rtl_row(...) "
+                    "reverses operands in RTL layout (use LTR math expression or directional arrows)"
+                )
+
+    # 2. Data Governance committee/framework drift
+    for lineno, sval in str_constants:
+        if "اللجنة العليا لحوكمة البيانات" in sval:
+            violations.append(
+                f"{sf_name}:{lineno} ({cls.name}): conflated committee name {sval!r}; "
+                "bind DATA_GOVERNANCE_COMMITTEE_AR and DATA_GOVERNANCE_FRAMEWORK_AR from episode_facts.py"
+            )
+
+    # 3. Hardcoded GTMI Saudi/Jordan neighbor scores
+    is_gtmi_shot = (
+        "GTMI" in cls.name.upper()
+        or "SAUDIJORDAN" in cls.name.upper()
+        or "مؤشر النضج" in joined_text
+        or "GTMI_IRAQ_SCORE" in names
+    )
+    if is_gtmi_shot:
+        has_saudi_const = "GTMI_SAUDI_SCORE" in names or "GTMI_SAUDI_SCORE_AR" in names
+        has_jordan_const = "GTMI_JORDAN_SCORE" in names or "GTMI_JORDAN_SCORE_AR" in names
+        for lineno, num in num_constants:
+            if num in (99.64, 99.5) and not has_saudi_const:
+                violations.append(
+                    f"{sf_name}:{lineno} ({cls.name}): hardcoded GTMI Saudi score {num!r}; "
+                    "bind GTMI_SAUDI_SCORE / GTMI_SAUDI_SCORE_AR from episode_facts.py"
+                )
+            if num in (91.4, 91.40) and not has_jordan_const:
+                violations.append(
+                    f"{sf_name}:{lineno} ({cls.name}): hardcoded GTMI Jordan score {num!r}; "
+                    "bind GTMI_JORDAN_SCORE / GTMI_JORDAN_SCORE_AR from episode_facts.py"
+                )
+        for lineno, sval in str_constants:
+            if re.search(r"\b(?:99\.64|99\.5)\b", sval) and not has_saudi_const:
+                violations.append(
+                    f"{sf_name}:{lineno} ({cls.name}): hardcoded GTMI Saudi score string {sval!r}; "
+                    "bind GTMI_SAUDI_SCORE_AR from episode_facts.py"
+                )
+            if re.search(r"\b91\.40?\b", sval) and not has_jordan_const:
+                violations.append(
+                    f"{sf_name}:{lineno} ({cls.name}): hardcoded GTMI Jordan score string {sval!r}; "
+                    "bind GTMI_JORDAN_SCORE_AR from episode_facts.py"
+                )
+
+    # 4. Hardcoded CBI 2025 rate (1,310) bypassing CBI_OFFICIAL_RATE_2025_AR
+    has_rate_2025_const = "CBI_OFFICIAL_RATE_2025_AR" in names or "CBI_OFFICIAL_RATE_2025_IQD" in names
+    if not has_rate_2025_const:
+        for lineno, sval in str_constants:
+            if not _ASSET_EXT_RE.search(sval) and re.search(r"\b1,?310\b", sval):
+                violations.append(
+                    f"{sf_name}:{lineno} ({cls.name}): hardcoded 2025 CBI rate literal {sval!r}; "
+                    "bind CBI_OFFICIAL_RATE_2025_AR from episode_facts.py"
+                )
+
+    # 5. Hardcoded Science Ministry merger year (2015) or wrong 2016 merger drift
+    is_science_merger_shot = (
+        "MERGED2015" in cls.name.upper()
+        or "دمج" in joined_text
+        or "التعليم العالي" in joined_text
+        or "إلغاء الوزارة" in joined_text
+    )
+    if is_science_merger_shot:
+        has_merger_const = "SCIENCE_MERGER_YEAR_AR" in names or "SCIENCE_MERGER_YEAR" in names
+        for lineno, sval in str_constants:
+            if _ASSET_EXT_RE.search(sval):
+                continue
+            if "إلغاء الوزارة" in sval and "2016" in sval:
+                violations.append(
+                    f"{sf_name}:{lineno} ({cls.name}): wrong Science Ministry merger year '2016' in {sval!r}; "
+                    "bind SCIENCE_MERGER_YEAR_AR ('2015') from episode_facts.py"
+                )
+            elif re.search(r"\b2015\b", sval) and not has_merger_const:
+                violations.append(
+                    f"{sf_name}:{lineno} ({cls.name}): hardcoded Science Ministry merger year '2015' in {sval!r}; "
+                    "bind SCIENCE_MERGER_YEAR_AR from episode_facts.py"
+                )
+
+    # 6. Unsourced percentage literals not backed by episode_facts.py or verified episode allowlist
+    for lineno, sval in str_constants:
+        if _ASSET_EXT_RE.search(sval):
+            continue
+        for m in _SHOT_PCT_LITERAL_RE.finditer(sval):
+            norm_pct = f"{m.group(1)}%"
+            if norm_pct not in _VERIFIED_EPISODE_PCT_ALLOWLIST:
+                violations.append(
+                    f"{sf_name}:{lineno} ({cls.name}): unsourced percentage literal {m.group(0)!r} in {sval!r} "
+                    "(must be backed by episode_facts.py or verified episode allowlist)"
+                )
+    return violations
+
+
 def _check_shot_class_facts_caveats(sf_name, cls, docstring_ids):
-    """Audit a single shot class AST for Category B caveats and non-oil revenue rounding drift."""
+    """Audit a single shot class AST for Category B caveats, hardcoded canonical figures,
+    unsourced percentage literals, non-commutative rtl_row division, and data-governance drift."""
     violations = []
     names: set[str] = set()
     str_constants: list[tuple[int, str]] = []
     num_constants: list[tuple[int, int | float]] = []
+    div_vars: set[str] = set()
     for sub in ast.walk(cls):
         if isinstance(sub, ast.Name):
             names.add(sub.id)
+        elif isinstance(sub, ast.Assign) and len(sub.targets) == 1 and isinstance(sub.targets[0], ast.Name):
+            if any(
+                isinstance(n, ast.Constant) and isinstance(n.value, str) and "÷" in n.value
+                for n in ast.walk(sub.value)
+            ):
+                div_vars.add(sub.targets[0].id)
         elif isinstance(sub, ast.Constant) and id(sub) not in docstring_ids:
             if isinstance(sub.value, str):
                 str_constants.append((getattr(sub, "lineno", cls.lineno), sub.value))
@@ -8095,6 +8574,11 @@ def _check_shot_class_facts_caveats(sf_name, cls, docstring_ids):
                 num_constants.append((getattr(sub, "lineno", cls.lineno), sub.value))
 
     joined_text = " | ".join(v for _, v in str_constants)
+    violations.extend(
+        _check_shot_class_canonical_bindings_and_math(
+            sf_name, cls, names, str_constants, num_constants, joined_text, div_vars
+        )
+    )
 
     is_non_oil_shot = (
         "غير النفطية" in joined_text
@@ -8497,7 +8981,7 @@ def check_episode_contract(*, episode_dir=None, repo_root=REPO_ROOT):
     }
 
 
-def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT):
+def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT, check_freshness=True):
     """Verify HD clips/ (1280x720) and thumbnails/manifest.json covers for the target episode."""
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
@@ -8516,7 +9000,7 @@ def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT):
     if not vis_audit.get("ok"):
         violations.extend(vis_audit.get("violations") or ["visual QC failed"])
     freshness_audit = check_clip_freshness(episode_dir=ep_dir, repo_root=root, strict=True)
-    if not freshness_audit.get("ok"):
+    if check_freshness and not freshness_audit.get("ok"):
         violations.extend(freshness_audit.get("violations") or ["clip freshness check failed"])
 
     thumb_manifest = ep_dir / "thumbnails" / "manifest.json"

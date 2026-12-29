@@ -2065,6 +2065,7 @@ def test_wave34e_alignment_manifest_words_chapter_build_dir_and_sfx_roundtrip(tm
     import json
     import sys
 
+    pytest.importorskip("numpy")
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     if str(ep_dir) not in sys.path:
         sys.path.insert(0, str(ep_dir))

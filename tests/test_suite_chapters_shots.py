@@ -1207,6 +1207,7 @@ def test_wave34e_real_timeline_pacing_zero_deserts():
     import json
     import sys
 
+    pytest.importorskip("numpy")
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     if str(ep_dir) not in sys.path:
         sys.path.insert(0, str(ep_dir))
@@ -1279,5 +1280,32 @@ def test_wave34e_real_timeline_pacing_zero_deserts():
     assert not inversions, f"Spoken-order inversions: {inversions}"
     assert not gaps_gt_8, f"Aligned inter-cue gaps > 8.0s: {gaps_gt_8}"
     assert not tails_gt_8, f"Aligned chapter-tail gaps > 8.0s: {tails_gt_8}"
+
+
+def test_wave34f3_all_14_chapters_ast_facts_hygiene_and_pct_value():
+    """All 14 live chapters pass extended Wave 34F-3 AST, episode_facts, editorial/BiDi, and pct_value contracts."""
+    from pipeline import qc_local
+
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    ch_dir = ep_dir / "chapters"
+    shot_files = sorted(ch_dir.glob("shots*.py"))
+    assert len(shot_files) == 14
+
+    # 1. shots13_gtmi.py binds GTMI Saudi & Jordan neighbor scores from episode_facts.py
+    ch13_src = (ch_dir / "shots13_gtmi.py").read_text(encoding="utf-8")
+    for sym in ("GTMI_SAUDI_SCORE", "GTMI_SAUDI_SCORE_AR", "GTMI_JORDAN_SCORE", "GTMI_JORDAN_SCORE_AR"):
+        assert sym in ch13_src, f"shots13_gtmi.py missing {sym} binding"
+
+    # 2. _helpers.pct_value routes percentages through BiDi-immune pct_num()
+    helpers_src = (ch_dir / "_helpers.py").read_text(encoding="utf-8")
+    assert "def pct_value(" in helpers_src and "return pct_num(" in helpers_src
+
+    # 3. Zero violations across all 14 chapter files on all extended Wave 34F-3 gates
+    facts_res = qc_local.check_episode_facts_caveats(ep_dir, repo_root=REPO_ROOT)
+    assert facts_res["ok"] is True and facts_res["checked_files"] == 14, facts_res["violations"]
+    ast_res = qc_local.audit_static_scene_and_rtl_ast(ep_dir, repo_root=REPO_ROOT)
+    assert ast_res["ok"] is True, ast_res["violations"]
+    ed_res = qc_local.audit_episode_editorial_and_bidi_hygiene(ep_dir, repo_root=REPO_ROOT)
+    assert ed_res["ok"] is True, ed_res["violations"]
 
 
