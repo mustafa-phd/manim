@@ -2769,6 +2769,71 @@ def test_qc_local_headless_score_5_suite_registry_and_sources_tool_episode_confi
     assert list(custom_cfg["single_source_pending_numbers"]) == [2]
 
 
+def test_clip_freshness_excludes_linter_and_advisory_components_keeps_strict_per_chapter(tmp_path: Path):
+    """Non-rendering modules (sync.py) are excluded; targeted helpers (layout.py) warn only;
+    per-chapter shotsXX_*.py and global visual components (shot_helpers.py) remain strict."""
+    import os
+    import struct
+
+    repo = tmp_path / "fresh_scope_repo"
+    ep = repo / "videos" / "demo"
+    (ep / "clips").mkdir(parents=True)
+    (ep / "chapters").mkdir(parents=True)
+    (repo / "components").mkdir(parents=True)
+
+    png_bytes = (
+        b"\x89PNG\r\n\x1a\n"
+        + struct.pack(">I", 13)
+        + b"IHDR"
+        + struct.pack(">IIBBBBB", 1280, 720, 8, 2, 0, 0, 0)
+        + b"\x00\x00\x00\x00"
+    )
+    c1 = ep / "clips" / "ch01_S01Alpha.png"
+    c2 = ep / "clips" / "ch02_S09Gamma.png"
+    c1.write_bytes(png_bytes)
+    c2.write_bytes(png_bytes)
+    ch1 = ep / "chapters" / "shots01_alpha.py"
+    ch2 = ep / "chapters" / "shots02_gamma.py"
+    sync_py = repo / "components" / "sync.py"
+    layout_py = repo / "components" / "layout.py"
+    helpers_py = repo / "components" / "shot_helpers.py"
+    for p, txt in (
+        (ch1, "class S01Alpha: pass\n"),
+        (ch2, "class S09Gamma: pass\n"),
+        (sync_py, "LINT = 1\n"),
+        (layout_py, "HELPER = 1\n"),
+        (helpers_py, "STYLE = 1\n"),
+    ):
+        p.write_text(txt, encoding="utf-8")
+
+    base_t = 1_700_000_000
+    for p in (c1, c2, ch1, ch2, sync_py, layout_py, helpers_py):
+        os.utime(p, (base_t, base_t))
+
+    # 1. Editing non-rendering linter module components/sync.py must NOT flag any clip or warn
+    os.utime(sync_py, (base_t + 600, base_t + 600))
+    r_sync = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True)
+    assert r_sync["ok"] is True and r_sync["stale_clips"] == [] and r_sync["warnings"] == []
+
+    # 2. Editing targeted helper module components/layout.py emits advisory warning only (no 140-clip hard fail)
+    os.utime(layout_py, (base_t + 900, base_t + 900))
+    r_layout = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True)
+    assert r_layout["ok"] is True and r_layout["stale_clips"] == []
+    assert any("components/layout.py" in w for w in r_layout["warnings"])
+
+    # 3. Editing chapter shots02_gamma.py strictly fails ONLY ch02_S09Gamma.png (ch01 stays fresh)
+    os.utime(ch2, (base_t + 1200, base_t + 1200))
+    r_ch2 = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True)
+    assert r_ch2["ok"] is False and r_ch2["stale_clips"] == ["ch02_S09Gamma.png"]
+
+    # 4. Editing global visual component shot_helpers.py strictly fails all clips
+    os.utime(ch2, (base_t, base_t))
+    os.utime(helpers_py, (base_t + 1500, base_t + 1500))
+    r_glob = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True)
+    assert r_glob["ok"] is False and set(r_glob["stale_clips"]) == {"ch01_S01Alpha.png", "ch02_S09Gamma.png"}
+
+
+
 
 
 
