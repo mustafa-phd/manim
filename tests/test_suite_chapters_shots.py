@@ -1095,6 +1095,7 @@ def test_rebuilt_hd_clips_structural_and_logo_clearance(pil_image):
     for forbidden in ("load_icon", "load_brand_icon", "load_product_logo", "assets/icons", "clay_tablet", "digital_core"):
         assert forbidden not in s06_src, f"S06Title must not contain icon/box construct {forbidden!r}"
     assert "وزارة الاقتصاد الرقمي" in s06_src and "حيث بدأت الكتابة، تبدأ الدولة الرقمية" in s06_src
+    assert "weight=BOLD" in s06_src and "weight=NORMAL" not in s06_src
     manifest_records = json.loads((REPO_ROOT / "assets" / "media_manifest.json").read_text(encoding="utf-8"))
     cpu_rec = next(r for r in manifest_records if r["path"] == "cpu_processor.jpg")
     assert "prolific_pl-2303hx" not in cpu_rec["source_url"].lower()

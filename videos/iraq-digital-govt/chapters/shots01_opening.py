@@ -1449,7 +1449,7 @@ class S06Title(ShotScene):
             size=30,
             color=C.GOLD_LIGHT,
             max_width=SAFE_CONTENT_WIDTH,
-            weight=NORMAL,
+            weight=BOLD,
         )
         horizon_rail = Line(
             RIGHT * (SAFE_CONTENT_WIDTH * 0.40),
