@@ -61,14 +61,14 @@ _MTIME_TOLERANCE_SEC = 2.0
 DEFAULT_SUBPROCESS_TIMEOUT = 30
 
 # Exact orbital geometry of the companion Farqad satellite node in assets/brand/logo_nobg.svg
-# (viewBox 0 0 1080 1080, ascending ellipse centered at (540, 540), rx=408, ry=136, tilted -24°).
+# (viewBox 0 0 1080 1080, ascending blue ellipse centered at (540, 540), rx=408, ry=148, tilted -24°).
 _LOGO_SVG_VIEWBOX = 1080.0
 _LOGO_SAT_VIEWBOX = 200.0
 _LOGO_SAT_RENDER_SIZE = 256
 _LOGO_ORBIT_CX = 540.0
 _LOGO_ORBIT_CY = 540.0
 _LOGO_ORBIT_RX = 408.0
-_LOGO_ORBIT_RY = 136.0
+_LOGO_ORBIT_RY = 148.0
 _LOGO_ORBIT_ROT_RAD = math.radians(-24.0)
 _LOGO_ORBIT_START_THETA_RAD = math.radians(38.0)
 _COS_ROT = math.cos(_LOGO_ORBIT_ROT_RAD)
