@@ -1660,6 +1660,45 @@ def test_ziggurat_logo_satellite_orbits_continuously():
         assert len(logo.updaters) >= 1
 
 
+@_requires_manim
+def test_final_sweep_bidi_bignum_and_kufi_decimal_counter():
+    """BiDi-immune bignum ranges/signs preserve RTL reading order and ar_decimal_number uses Noto Kufi Arabic."""
+    from components.arabic import AR_FONT, MIN_FONT_SIZE, ar_decimal_number
+    from components.badges import bignum
+    from components.layout import counter_num
+
+    # 1. Numeric ranges place start visually RIGHT of end (RTL reading order: 2.4 -> 2.6, 4 -> 5)
+    rng = bignum("2.4–2.6", size=60)
+    assert len(rng.submobjects) == 3
+    end_mob, _dash_mob, start_mob = rng.submobjects
+    assert start_mob.get_center()[0] > end_mob.get_center()[0]
+
+    rng_ascii = bignum("4-5", size=60)
+    assert len(rng_ascii.submobjects) == 3
+    assert rng_ascii.submobjects[2].get_center()[0] > rng_ascii.submobjects[0].get_center()[0]
+
+    # 2. Signed numbers place '+' visually RIGHT of digits so it never collides with Arabic units on LEFT
+    signed = bignum("+25", size=48)
+    assert len(signed.submobjects) == 2
+    digits_mob, sign_mob = signed.submobjects
+    assert sign_mob.get_center()[0] > digits_mob.get_center()[0]
+
+    # 3. bignum enforces MIN_FONT_SIZE (38pt) floor
+    clamped = bignum("25", size=24)
+    assert clamped._effective_font_size >= MIN_FONT_SIZE
+
+    # 4. ar_decimal_number & counter_num bind Noto Kufi Arabic and enforce MIN_FONT_SIZE
+    dn = ar_decimal_number(4000, num_decimal_places=0, group_with_commas=True, size=30)
+    assert dn.font == AR_FONT
+    assert dn._final_value == 4000
+    assert dn._effective_font_size >= MIN_FONT_SIZE
+
+    cn = counter_num(9, num_decimal_places=0, size=64)
+    assert cn.font == AR_FONT
+    assert cn._final_value == 9
+
+
+
 
 
 

@@ -56,6 +56,7 @@ from chapters._helpers import (
     rtl_row,
     rtl_stack,
     shot_bignum,
+    smartphone_mockup,
 )
 from chapters._helpers import (
     show_cued as show,
@@ -63,6 +64,7 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar_numeric_expr, ar_title
 from components.icons import load_icon
+from components.layout import v_divider
 from components.layout import (
     accent_rail as _accent_rail,
     ar_single_label as _ch04_lbl,
@@ -114,15 +116,15 @@ def _pill_badge(
     *,
     icon_name: str | None = None,
     accent: str,
-    max_width: float = 11.20,
+    max_width: float = 10.40,
     height: float = 0.84,
 ) -> VGroup:
     """High-contrast horizontal alert/takeaway pill with optional 1.33x icon aligned on center_y."""
     col = ui_color(accent, C.BG)
     if icon_name:
-        lbl = _ch04_lbl(text, max_width=max_width - 1.15, color=C.CREAM, size=38, alignment="RIGHT")
+        lbl = _ch04_lbl(text, max_width=max_width - 0.90, color=C.CREAM, size=38, alignment="RIGHT")
         ico = _ch04_icon(icon_name, accent, height=max(0.42, float(lbl.height) * 1.33))
-        inner = rtl_row(ico, lbl, buff=0.22)
+        inner = rtl_row(ico, lbl, buff=0.18)
     else:
         lbl = _ch04_lbl(text, max_width=max_width - 0.56, color=C.CREAM, size=38, alignment="CENTER")
         inner = lbl
@@ -229,7 +231,7 @@ class S21TradeJump(ShotScene):
             "ثلاثة تقديرات بلا منهجية منشورة",
             icon_name="exclamation-triangle-fill",
             accent=GOLD,
-            max_width=11.20,
+            max_width=10.40,
             height=0.84,
         )
         body = rtl_stack(chart, alert_pill, buff=0.22, aligned_edge=RIGHT)
@@ -570,75 +572,45 @@ class S23AppTaxLaw(ShotScene):
         gold_c = ui_color(GOLD, C.BG)
         coral_c = ui_color(CORAL, C.BG)
 
-        # RIGHT (Primary): 3D Smartphone App-Fee Mockup
-        p_chassis = RoundedRectangle(
-            corner_radius=0.32,
-            width=4.72,
-            height=4.45,
-            fill_color="#141428",
-            fill_opacity=0.98,
-            stroke_color=gold_c,
-            stroke_width=3.0,
+        # RIGHT (Primary): Tall ~9:19.5 smartphone mockup + open boxless RTL ministry claims
+        r_phone = smartphone_mockup(
+            width=1.72,
+            height=3.68,
+            accent=GOLD,
+            status_color=GOLD,
+            title_text="تطبيقات",
+            sub_text="ضرائب ورسوم",
+            icon_name="phone-fill",
+            show_qr=False,
+            show_chip=False,
+            show_bars=True,
+            bar_values=((0.85, GOLD), (0.62, CORAL)),
+            title_size=24,
+            sub_size=20,
         )
-        p_plinth = Prism(dimensions=[4.76, 0.14, 0.24], fill_color=gold_c, fill_opacity=0.76, stroke_width=0)
-        p_plinth.set_shade_in_3d(False)
-        p_plinth.next_to(p_chassis, DOWN, buff=0.04)
-        p_screen = RoundedRectangle(
-            corner_radius=0.22,
-            width=4.42,
-            height=4.08,
-            fill_color="#1B1536",
-            fill_opacity=0.98,
-            stroke_color=gold_c,
-            stroke_width=1.4,
-            stroke_opacity=0.65,
-        ).align_to(p_chassis, ORIGIN)
-        p_notch = RoundedRectangle(
-            corner_radius=0.07,
-            width=0.88,
-            height=0.14,
-            fill_color="#05050A",
-            fill_opacity=1.0,
-            stroke_width=0,
-        )
-        p_notch.align_to(p_screen, UP).next_to(p_screen.get_top(), DOWN, buff=0.10)
-        p_icon = _ch04_icon("phone-fill", GOLD, height=0.50)
-        p_head = _ch04_lbl("توجّه الوزارة", max_width=4.15, color=C.GOLD_LIGHT, size=40, alignment="CENTER")
-        p_bar = Line(ORIGIN, LEFT * 3.40, color=gold_c, stroke_width=2.6, stroke_opacity=0.80)
-        r_b1 = _bullet("ضرائب تطبيقات", GOLD, 4.28, size=38)
-        r_b2 = _bullet("رسوم عالمية", GOLD, 4.28, size=38)
-        p_inner = VGroup(p_icon, p_head, p_bar, rtl_stack(r_b1, r_b2, buff=0.20, aligned_edge=RIGHT)).arrange(DOWN, buff=0.20)
-        p_inner.next_to(p_notch, DOWN, buff=0.18)
-        r_phone = VGroup(p_chassis, p_plinth, p_screen, p_notch, p_inner)
+        r_head = _ch04_lbl("توجّه الوزارة", max_width=4.15, color=C.GOLD_LIGHT, size=40, alignment="RIGHT")
+        r_bar = Line(ORIGIN, LEFT * 3.40, color=gold_c, stroke_width=2.6, stroke_opacity=0.85)
+        r_b1 = _bullet("ضرائب تطبيقات", GOLD, 4.25, size=38)
+        r_b2 = _bullet("رسوم عالمية", GOLD, 4.25, size=38)
+        r_text = rtl_stack(r_head, r_bar, r_b1, r_b2, buff=0.22, aligned_edge=RIGHT)
+        right_group = rtl_row(r_phone, r_text, buff=0.22)
 
-        # CENTER: Uncircled Constitutional Stop-Shield
-        stop_badge = _ch04_icon("shield-lock-fill", CORAL, height=0.72)
+        # CENTER: Clean vertical divider + uncircled Constitutional Stop-Shield
+        mid_div = v_divider(height=3.85, color=CORAL, stroke_width=2.0, opacity=0.45)
+        stop_badge = _ch04_icon("shield-lock-fill", CORAL, height=0.58)
+        center_div = Group(mid_div, stop_badge)
+        stop_badge.match_x(mid_div).match_y(mid_div)
 
-        # LEFT (Secondary): Extruded 3D Constitutional Law Folio
-        folio_spine = Prism(dimensions=[0.24, 4.45, 0.30], fill_color=coral_c, fill_opacity=0.92, stroke_width=0)
-        folio_spine.set_shade_in_3d(False)
-        folio_cover = RoundedRectangle(
-            corner_radius=0.16,
-            width=4.54,
-            height=4.45,
-            fill_color="#261024",
-            fill_opacity=0.96,
-            stroke_color=coral_c,
-            stroke_width=2.8,
-        )
-        folio_spine.next_to(folio_cover, RIGHT, buff=0.0)
-        folio_pages = Prism(dimensions=[4.54, 0.14, 0.26], fill_color=C.CREAM, fill_opacity=0.72, stroke_width=0)
-        folio_pages.set_shade_in_3d(False)
-        folio_pages.next_to(folio_cover, DOWN, buff=0.03)
-        l_icon = _ch04_icon("book-fill", CORAL, height=0.50)
-        l_head = _ch04_lbl("نص الدستور", max_width=4.15, color="#FFD6DE", size=40, alignment="CENTER")
-        l_bar = Line(ORIGIN, LEFT * 3.40, color=coral_c, stroke_width=2.6, stroke_opacity=0.80)
-        l_b1 = _bullet("بقانون فقط", CORAL, 4.28, size=38)
-        l_b2 = _bullet("بلا قيمة مضافة", CORAL, 4.28, size=38)
-        l_inner = VGroup(l_icon, l_head, l_bar, rtl_stack(l_b1, l_b2, buff=0.20, aligned_edge=RIGHT)).arrange(DOWN, buff=0.20).align_to(folio_cover, ORIGIN)
-        l_folio = VGroup(folio_spine, folio_cover, folio_pages, l_inner)
+        # LEFT (Secondary): Open boxless RTL Constitutional Law column
+        l_icon = _ch04_icon("book-fill", CORAL, height=0.48)
+        l_head = _ch04_lbl("نص الدستور", max_width=3.60, color="#FFD6DE", size=40, alignment="RIGHT")
+        l_hdr_row = rtl_row(l_icon, l_head, buff=0.16)
+        l_bar = Line(ORIGIN, LEFT * 3.40, color=coral_c, stroke_width=2.6, stroke_opacity=0.85)
+        l_b1 = _bullet("بقانون فقط", CORAL, 4.25, size=38)
+        l_b2 = _bullet("بلا قيمة مضافة", CORAL, 4.25, size=38)
+        l_folio = rtl_stack(l_hdr_row, l_bar, l_b1, l_b2, buff=0.24, aligned_edge=RIGHT)
 
-        row = rtl_row(r_phone, stop_badge, l_folio, buff=0.24)
+        row = rtl_row(right_group, center_div, l_folio, buff=0.22)
         grid.place_in_body(row, header_mob=hdr, gap=0.18)
         show(
             self,
@@ -647,12 +619,12 @@ class S23AppTaxLaw(ShotScene):
             None,
             [
                 ("فرض", hdr, "rise"),
-                ("ضرائب", r_phone, "rise"),
-                ("رسوم", stop_badge, "pop"),
+                ("ضرائب", right_group, "rise"),
+                ("رسوم", center_div, "pop"),
                 ("بقانون", l_folio, "pop"),
             ],
             fg_motion=[
-                ("float", p_plinth, {"amp": 0.02, "freq": 1.6}),
+                ("float", r_phone, {"amp": 0.03, "freq": 1.6}),
                 ("pulse", stop_badge, {"base_opacity": 0.88, "amp": 0.12, "freq": 2.2, "scale_amp": 0.05}),
             ],
         )
@@ -857,7 +829,7 @@ class S25WhoPays(ShotScene):
             "بلا ضمان يمنع انتقال الكلفة للمواطن",
             icon_name="exclamation-triangle-fill",
             accent=CORAL,
-            max_width=11.20,
+            max_width=10.40,
             height=0.84,
         )
         body = rtl_stack(chain, note_pill, buff=0.26, aligned_edge=RIGHT)
@@ -1263,7 +1235,7 @@ class S29TheMath(ShotScene):
             f"ضريبة الأرباح: {PROFIT_TAX_LOW_MILLIONS} إلى {PROFIT_TAX_HIGH_MILLIONS} مليون دولار",
             icon_name="graph-up-arrow",
             accent=TEAL,
-            max_width=11.20,
+            max_width=10.40,
             height=0.82,
         )
         body = rtl_stack(bars, formula_pill, buff=0.20, aligned_edge=RIGHT)

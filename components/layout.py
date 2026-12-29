@@ -1617,21 +1617,20 @@ def counter_num(
     value: float,
     *,
     num_decimal_places: int = 0,
+    group_with_commas: bool = False,
     size: int = 62,
     color: str = C.GOLD,
 ):
-    """LaTeX-free DecimalNumber backed by Pango `Text` for live animated counters."""
-    from manim import DecimalNumber, Text
+    """LaTeX-free DecimalNumber backed by bold Noto Kufi Arabic `Text` for live animated counters."""
+    from components.arabic import ar_decimal_number
 
-    dn = DecimalNumber(
+    return ar_decimal_number(
         value,
         num_decimal_places=num_decimal_places,
-        font_size=size,
+        group_with_commas=group_with_commas,
+        size=size,
         color=color,
-        mob_class=Text,
     )
-    dn._final_value = value
-    return dn
 
 
 def play_live_beats(scene, plate_mob, beats):

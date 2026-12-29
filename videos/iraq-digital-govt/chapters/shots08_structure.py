@@ -36,7 +36,6 @@ from manim import (
     Create,
     CubicBezier,
     DashedLine,
-    DecimalNumber,
     Dot,
     Flash,
     Group,
@@ -50,7 +49,6 @@ from manim import (
     Rotate,
     RoundedRectangle,
     ShowPassingFlash,
-    Text,
     UpdateFromAlphaFunc,
     ValueTracker,
     VGroup,
@@ -68,6 +66,7 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar
 from components.badges import divider
+from components.layout import counter_num as _counter_num
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.layout import (
     attach_float,
@@ -215,8 +214,7 @@ class S54NotFromZero(ShotScene):
             bar_base.set_shade_in_3d(False)
             _apply_level_tilt(bar_base, 10)
             if numeric_val is not None:
-                num_mob = DecimalNumber(numeric_val, num_decimal_places=0, color=accent, font_size=64, mob_class=Text)
-                num_mob._final_value = numeric_val
+                num_mob = _counter_num(numeric_val, num_decimal_places=0, size=64, color=accent)
             else:
                 num_mob = ar(val_str, size=64, color=accent)
             lbl_mob = ar_title(lbl_str, size=SIZE.body, color=SOFT, max_width=1.80, alignment="CENTER", strict_single_line=True)

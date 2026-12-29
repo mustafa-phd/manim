@@ -1906,6 +1906,121 @@ def _audit_proportional_bar_clamp_ast(tree, rel: str) -> list[str]:
     return violations
 
 
+def _audit_smartphone_and_typography_ast(tree: ast.AST, rel: str, *, is_chapter: bool = False) -> list[str]:
+    """Static AST guard for smartphone aspect ratio (>= 1.8x), DecimalNumber font routing,
+    bignum >= 38pt floor, headline/pill max_width <= 10.4, and primary-vs-secondary size hierarchy."""
+    violations: list[str] = []
+
+    def _kw_num(call_node: ast.Call, names: tuple[str, ...]) -> tuple[str | None, float | None]:
+        for kw in call_node.keywords:
+            if kw.arg in names:
+                val = _extract_numeric_literal(kw.value)
+                if val is not None:
+                    return kw.arg, float(val)
+        return None, None
+
+    # Track literal local variable bindings like `phone_w, phone_h = 2.08, 4.16` per function/module scope
+    def _scan_scope(scope_node: ast.AST, in_phone_helper: bool) -> None:
+        num_env: dict[str, float] = {}
+        body = getattr(scope_node, "body", []) or []
+        for stmt in body:
+            if isinstance(stmt, ast.Assign):
+                if (
+                    len(stmt.targets) == 1
+                    and isinstance(stmt.targets[0], ast.Name)
+                ):
+                    val = _extract_numeric_literal(stmt.value)
+                    if val is not None:
+                        num_env[stmt.targets[0].id] = float(val)
+                elif (
+                    len(stmt.targets) == 1
+                    and isinstance(stmt.targets[0], ast.Tuple)
+                    and isinstance(stmt.value, ast.Tuple)
+                    and len(stmt.targets[0].elts) == len(stmt.value.elts)
+                ):
+                    for t_el, v_el in zip(stmt.targets[0].elts, stmt.value.elts, strict=True):
+                        if isinstance(t_el, ast.Name):
+                            val = _extract_numeric_literal(v_el)
+                            if val is not None:
+                                num_env[t_el.id] = float(val)
+
+        def _resolve_num(expr: ast.AST | None) -> float | None:
+            if expr is None:
+                return None
+            lit = _extract_numeric_literal(expr)
+            if lit is not None:
+                return float(lit)
+            if isinstance(expr, ast.Name) and expr.id in num_env:
+                return num_env[expr.id]
+            return None
+
+        for node in ast.walk(scope_node):
+            if node is not scope_node and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                continue
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
+                cname = _call_func_name(node.value) or ""
+                if cname == "RoundedRectangle":
+                    target_names = [
+                        t.id.lower() for t in node.targets if isinstance(t, ast.Name)
+                    ]
+                    is_phone_frame = (
+                        any(
+                            ("phone" in tn and not any(ex in tn for ex in ("photo", "notch", "inner", "logo", "btn", "bar")))
+                            or (in_phone_helper and any(k in tn for k in ("chassis", "bezel", "shell", "frame")))
+                            for tn in target_names
+                        )
+                    )
+                    if is_phone_frame:
+                        w_expr = next((kw.value for kw in node.value.keywords if kw.arg == "width"), None)
+                        h_expr = next((kw.value for kw in node.value.keywords if kw.arg == "height"), None)
+                        w_val, h_val = _resolve_num(w_expr), _resolve_num(h_expr)
+                        if w_val is not None and h_val is not None and w_val > 0 and h_val < 1.8 * w_val - 1e-6:
+                            violations.append(
+                                f"{rel}:{node.lineno}: squat smartphone frame ({w_val:.2f}x{h_val:.2f}, "
+                                f"h/w={h_val / w_val:.2f} < 1.80; use smartphone_mockup() with height >= 1.8*width)"
+                            )
+            if isinstance(node, ast.Call):
+                cname = _call_func_name(node) or ""
+                if cname in ("smartphone_mockup", "iraq_pass_phone", "_build_iraq_pass_phone"):
+                    w_expr = next((kw.value for kw in node.keywords if kw.arg == "width"), None)
+                    h_expr = next((kw.value for kw in node.keywords if kw.arg == "height"), None)
+                    w_val, h_val = _resolve_num(w_expr), _resolve_num(h_expr)
+                    if w_val is not None and h_val is not None and w_val > 0 and h_val < 1.8 * w_val - 1e-6:
+                        violations.append(
+                            f"{rel}:{node.lineno}: {cname}() squat dimensions ({w_val:.2f}x{h_val:.2f}, "
+                            f"h/w={h_val / w_val:.2f} < 1.80)"
+                        )
+                if is_chapter:
+                    if cname in ("bignum", "shot_bignum"):
+                        skw, sval = _kw_num(node, ("size", "font_size"))
+                        if sval is not None and sval < 38.0:
+                            violations.append(
+                                f"{rel}:{node.lineno}: {cname}({skw}={sval:g}) drops below 38pt mobile legibility floor"
+                            )
+                    if cname in ("ar_title", "_pill_badge"):
+                        _mkw, mval = _kw_num(node, ("max_width",))
+                        if mval is not None and mval > 10.4 + 1e-6:
+                            violations.append(
+                                f"{rel}:{node.lineno}: {cname}(max_width={mval:g}) exceeds HEADLINE_MAX_WIDTH (10.4)"
+                            )
+                    p_kw, p_val = _kw_num(node, ("title_size", "heading_size"))
+                    s_kw, s_val = _kw_num(node, ("sub_size", "body_size", "subtitle_size"))
+                    if p_val is not None and s_val is not None and s_val >= p_val:
+                        violations.append(
+                            f"{rel}:{node.lineno}: secondary typography ({s_kw}={s_val:g}) must be smaller "
+                            f"than primary ({p_kw}={p_val:g})"
+                        )
+
+        for child in body:
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                _scan_scope(child, in_phone_helper or ("phone" in child.name.lower()))
+            elif isinstance(child, ast.ClassDef):
+                _scan_scope(child, in_phone_helper)
+
+    _scan_scope(tree, False)
+    return violations
+
+
 def check_safe_margin_bounds(x0, x1, y0, y1, *, label="", tol=1e-2):
     """Enforce exact 10% EBU R95 / SMPTE safe-margin bounds:
     `x in [-5.69, +5.69]` and `y in [-3.20, +3.20]`."""
@@ -1990,6 +2105,14 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
                         f"{rel}:{node.lineno}: raw {fn_name}() bypass outside components/arabic.py "
                         "(use components.arabic.ar / big / sub)"
                     )
+                elif fn_name == "DecimalNumber":
+                    rtl_bypass_violations.append(
+                        f"{rel}:{node.lineno}: raw DecimalNumber() bypass outside components/arabic.py "
+                        "(use components.layout.counter_num / components.arabic.ar_decimal_number)"
+                    )
+        layout_icon_violations.extend(
+            _audit_smartphone_and_typography_ast(tree, rel, is_chapter=False)
+        )
 
     # 2 & 3. Chapter BiDi/numeral consistency & Scene inheritance coverage
     scene_classes_total = 0
@@ -2010,6 +2133,7 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
         doc_ids = _collect_docstring_node_ids(tree)
         layout_icon_violations.extend(_audit_chapter_conduit_and_lint_ignore_ast(tree, rel))
         layout_icon_violations.extend(_audit_proportional_bar_clamp_ast(tree, rel))
+        layout_icon_violations.extend(_audit_smartphone_and_typography_ast(tree, rel, is_chapter=True))
         for node in ast.walk(tree):
             if (
                 isinstance(node, ast.Constant)

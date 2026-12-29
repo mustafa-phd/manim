@@ -68,6 +68,7 @@ from chapters._helpers import (
     rtl_grid,
     rtl_row,
     rtl_stack,
+    smartphone_mockup,
 )
 from components import ShotScene
 from components.arabic import ar, ar_numeric_expr
@@ -202,44 +203,32 @@ class S77AppBreaksDayOne(ShotScene):
             title_size=60,
         )
 
-        # RIGHT: Realistic Smartphone Mockup with Real Photo Preview + Signal-Drop Arcs + Stalled 31% Bar
-        notch = RoundedRectangle(corner_radius=0.06, width=0.72, height=0.12, fill_color="#090414", fill_opacity=1.0, stroke_width=0)
-        wifi_arcs = VGroup(*[
-            Arc(radius=0.14 + 0.11 * i, start_angle=math.pi / 4.0, angle=math.pi / 2.0, color=CORAL, stroke_width=2.8)
-            for i in range(3)
-        ])
-        wifi_x1 = Line(np.array([-0.12, 0.12, 0.0]), np.array([0.12, -0.12, 0.0]), color=GOLD, stroke_width=3.2).match_x(wifi_arcs).match_y(wifi_arcs)
-        wifi_x2 = Line(np.array([0.12, 0.12, 0.0]), np.array([-0.12, -0.12, 0.0]), color=GOLD, stroke_width=3.2).match_x(wifi_arcs).match_y(wifi_arcs)
-        wifi_grp = VGroup(wifi_arcs, wifi_x1, wifi_x2)
-
+        # RIGHT: Unified tall ~9:19.5 Smartphone Mockup with Real Upload Photo + Stalled 31% Telemetry
+        phone_ui = smartphone_mockup(
+            width=2.12,
+            height=4.26,
+            accent=CORAL,
+            status_color=CORAL,
+            badge_text="31%",
+            title_text="",
+            sub_text="",
+            icon_name="wifi-off",
+            show_qr=False,
+            show_chip=False,
+            show_bars=False,
+            badge_size=40,
+        )
         phone_photo = card(
             "ch08_10/phone_upload_crop.jpg",
-            width=1.74,
-            ratio=0.78,
+            width=1.56,
+            ratio=0.72,
             darken=0.92,
             tint=0.08,
             rim=(242, 159, 172),
         )
-        mini_track = Rectangle(width=1.72, height=0.16, fill_color=PANEL_ALT, fill_opacity=1.0, stroke_width=0)
-        mini_fill = Rectangle(width=1.72 * 0.31, height=0.16, fill_color=CORAL, fill_opacity=0.98, stroke_width=0)
-        mini_fill.align_to(mini_track, RIGHT).match_y(mini_track)
-        mini_bar = VGroup(mini_track, mini_fill)
-
-        err_pill = RoundedRectangle(corner_radius=0.10, width=1.72, height=0.38, fill_color=CORAL, fill_opacity=0.22, stroke_color=CORAL, stroke_width=2.4)
-        err_ring = Circle(radius=0.11, color=CORAL, fill_color=CORAL, fill_opacity=0.95, stroke_width=0)
-        err_bars = VGroup(
-            Line(LEFT * 0.40, RIGHT * 0.40, color=CORAL, stroke_width=3.6),
-            Line(LEFT * 0.22, RIGHT * 0.22, color=GOLD, stroke_width=2.6),
-        ).arrange(DOWN, buff=0.07)
-        err_inner = rtl_row(err_ring, err_bars, buff=0.16).match_x(err_pill).match_y(err_pill)
-        err_badge = VGroup(err_pill, err_inner)
-
-        phone_inner = Group(notch, wifi_grp, phone_photo, mini_bar, err_badge).arrange(DOWN, buff=0.18)
-        chassis = RoundedRectangle(
-            corner_radius=0.28, width=2.12, height=4.15,
-            fill_color=PANEL_BG, fill_opacity=0.96, stroke_color=CORAL, stroke_width=3.6,
-        ).match_x(phone_inner).match_y(phone_inner)
-        phone_ui = Group(chassis, phone_inner)
+        phone_photo.lint_ignore = True
+        phone_photo.next_to(phone_ui.badge_mob, DOWN, buff=0.16).match_x(phone_ui.screen)
+        phone_ui.add(phone_photo)
 
         # LEFT: Stalled Upload Telemetry + Narrative + Full-width 3D Progress Bar
         pct_hero = pct_value("31", size=72, color=CREAM)
@@ -273,17 +262,10 @@ class S77AppBreaksDayOne(ShotScene):
             play_rehook_beat(scene, cue_key="rehook.ch10_peak_payoff")
 
         def go(scene):
-            r_edge = mini_fill.get_right()[0]
-            w_final = mini_fill.width
             scene.play(
-                UpdateFromAlphaFunc(
-                    mini_fill,
-                    lambda m, a: m.stretch_to_fit_width(max(0.05, w_final * a)).align_to([r_edge, 0, 0], RIGHT),
-                    run_time=1.05,
-                    rate_func=EASE.enter,
-                ),
-                LaggedStart(*[Indicate(arc, color=GOLD, scale_factor=1.18) for arc in wifi_arcs], lag_ratio=0.18, run_time=1.15),
-                Indicate(err_badge, color=CORAL, scale_factor=1.12, run_time=0.95),
+                Rotate(phone_ui.scan_arc, angle=math.pi, run_time=1.05),
+                Indicate(phone_ui.bio_ring, color=GOLD, scale_factor=1.12, run_time=1.05),
+                Indicate(pbar.fill, color=CORAL, scale_factor=1.06, run_time=0.95),
             )
 
         cine(self, p, None, [hdr, phone_ui, left_col], pre_motion=pre_go, motion=go)
@@ -383,14 +365,21 @@ class S79ElectronicThenPaper(ShotScene):
             title_size=60,
         )
 
-        # RIGHT: Digital Smartphone Screen Node (إلكتروني أولاً) with realistic tall proportions
-        chip = RoundedRectangle(corner_radius=0.06, width=0.58, height=0.46, fill_color=TEAL, fill_opacity=0.25, stroke_color=TEAL, stroke_width=2.4)
-        p_bars = VGroup(*[Line(LEFT * 0.36, RIGHT * 0.36, color=TEAL, stroke_width=2.8) for _ in range(3)]).arrange(DOWN, buff=0.14)
-        phone_in = VGroup(chip, p_bars).arrange(DOWN, buff=0.34)
-        phone_box = RoundedRectangle(corner_radius=0.20, width=1.32, height=2.55, fill_color=PANEL_BG, fill_opacity=0.95, stroke_color=TEAL, stroke_width=3.2).match_x(phone_in).match_y(phone_in)
+        # RIGHT: Unified tall ~9:19.5 Digital Smartphone Node (إلكتروني أولاً)
+        phone_node = smartphone_mockup(
+            width=1.42,
+            height=2.84,
+            accent=TEAL,
+            status_color=TEAL,
+            icon_name="phone-fill",
+            show_qr=False,
+            show_chip=False,
+            show_bars=True,
+            bar_values=((0.82, TEAL), (0.58, SKY)),
+        )
         r_head = ar_title("إلكتروني أولاً", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=3.8, alignment="CENTER", strict_single_line=True)
         r_sub = ar_title("رفع بالموبايل", size=SIZE.body, color=CREAM, max_width=3.6, alignment="CENTER", strict_single_line=True)
-        right_unit = VGroup(VGroup(phone_box, phone_in), r_head, r_sub).arrange(DOWN, buff=0.16)
+        right_unit = Group(phone_node, r_head, r_sub).arrange(DOWN, buff=0.16)
 
         # CENTER: Geared Conveyor Belt + Reversal Arrow
         belt_top = Line(RIGHT * 1.45 + UP * 0.16, LEFT * 1.45 + UP * 0.16, color=GOLD, stroke_width=4.0)
@@ -773,7 +762,7 @@ class S81dLocal(ShotScene):
             f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
             size=SIZE.body,
             color=C.GOLD_LIGHT,
-            max_width=10.8,
+            max_width=10.4,
             alignment="RIGHT",
             strict_single_line=True,
         )
