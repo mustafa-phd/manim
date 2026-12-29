@@ -27,6 +27,7 @@ from episode_facts import (
 from manim import (
     DOWN,
     LEFT,
+    ORIGIN,
     RIGHT,
     UP,
     Arc,
@@ -52,6 +53,7 @@ from manim.animation.numbers import ChangeDecimalToValue
 from chapters._helpers import (
     CH11_PLATES,
     ar_title,
+    centered_stack,
     cine_linear_hud as cine,
     cue_word_timestamps as _cue_word_timestamps,
     fit_width,
@@ -438,7 +440,7 @@ class S112FeasibilityStudy(ShotScene):
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         r_sub = _editorial_line("بلا نص منشور", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
-        right_col = rtl_stack(r_doc, r_ttl, r_sub, buff=0.22, aligned_edge=RIGHT)
+        right_col = centered_stack(r_doc, rtl_stack(r_ttl, r_sub, buff=0.18, aligned_edge=RIGHT), buff=0.22)
 
         divider = _v_divider(height=3.4, color=C.BORDER, opacity=0.48)
 
@@ -458,9 +460,9 @@ class S112FeasibilityStudy(ShotScene):
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         l_sub = _editorial_line("بلا كلفة معلنة", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
-        left_col = rtl_stack(l_doc, l_ttl, l_sub, buff=0.22, aligned_edge=RIGHT)
+        left_col = centered_stack(l_doc, rtl_stack(l_ttl, l_sub, buff=0.18, aligned_edge=RIGHT), buff=0.22)
 
-        top_row = rtl_row(right_col, divider, left_col, buff=0.52, aligned_edge=UP)
+        top_row = rtl_row(right_col, divider, left_col, buff=0.52, aligned_edge=ORIGIN)
         bottom = _bottom_strip(
             "المطلوب: المسودة · الكلفة · الجدوى",
             C.GOLD_LIGHT,
@@ -909,7 +911,7 @@ class S117PrepareNotPublish(ShotScene):
             strict_single_line=True,
         )
         r_sub = _editorial_line("غياب المصدر جواب", TEAL, max_width=4.95, size=SIZE.body, color=CREAM)
-        right_col = rtl_stack(r_dossier, r_ttl, r_sub, buff=0.22, aligned_edge=RIGHT)
+        right_col = centered_stack(r_dossier, rtl_stack(r_ttl, r_sub, buff=0.18, aligned_edge=RIGHT), buff=0.22)
 
         divider = _v_divider(height=3.4, color=GOLD, opacity=0.48)
 
@@ -926,9 +928,9 @@ class S117PrepareNotPublish(ShotScene):
             strict_single_line=True,
         )
         l_sub = _editorial_line("إجراء بلا شفافية", CORAL, max_width=4.95, size=SIZE.body, color=CREAM)
-        left_col = rtl_stack(l_cabinet, l_ttl, l_sub, buff=0.22, aligned_edge=RIGHT)
+        left_col = centered_stack(l_cabinet, rtl_stack(l_ttl, l_sub, buff=0.18, aligned_edge=RIGHT), buff=0.22)
 
-        cols = rtl_row(right_col, divider, left_col, buff=0.40, aligned_edge=DOWN)
+        cols = rtl_row(right_col, divider, left_col, buff=0.40, aligned_edge=ORIGIN)
         bottom = _bottom_strip(
             "النشر العلني معيار الشفافية الحقيقي",
             C.GOLD_LIGHT,
@@ -1886,7 +1888,7 @@ class S124EndBridge(ShotScene):
         left_plaque.bridge_arrow = bridge_arrow
 
         # Compose tall phone (RIGHT) + divider + open bridge block (LEFT) strictly above y = -0.92
-        main_band = rtl_row(right_plaque, divider, left_plaque, buff=0.42, aligned_edge=UP)
+        main_band = rtl_row(right_plaque, divider, left_plaque, buff=0.42, aligned_edge=ORIGIN)
         main_band.next_to(promise_main, DOWN, buff=0.22)
         main_band.align_to([5.69, 0, 0], RIGHT)
         if main_band.get_bottom()[1] < -0.92:

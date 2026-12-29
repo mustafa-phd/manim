@@ -2205,6 +2205,94 @@ def test_bold_titles_subheadings_and_lighter_body_weights():
     assert _weights(scaled_ar_label("نص ثانوي", max_width=4.0, size=24)) == ["NORMAL"]
 
 
+@pytest.mark.requires_manim
+def test_auto_centering_horizontal_and_vertical_helpers():
+    """Verify automatic X-axis (horizontal) and Y-axis (vertical) centering across all shared helpers."""
+    from manim import Line, Rectangle
+    from components.arabic import ar_title
+    from components.badges import big, icon_text_row, labeled_icon
+    from components.cards import card_row
+    from components.charts import gauge_rtl, speedometer_gauge
+    from components.icons import paired_icon_height
+    from components.layout import (
+        centered_stack,
+        icon_text_inline,
+        labeled_visual,
+        rtl_grid,
+        rtl_row,
+        smartphone_mockup,
+        split_columns,
+    )
+    from components.three_d import radial_gauge_3d
+
+    # --- 1. Automatic horizontal (X-axis) centering ---
+    narrow_box = Rectangle(width=1.4, height=2.2)
+    wide_lbl = ar_title("عنوان طويل أسفل الشكل", size=38, max_width=6.0)
+    cs = centered_stack(narrow_box, wide_lbl, buff=0.22)
+    assert abs(float(cs[0].get_center()[0]) - float(cs[1].get_center()[0])) < 1e-3
+
+    lv_below = labeled_visual(Rectangle(width=1.5, height=2.0), ar_title("تسمية أسفل الشكل", size=36, max_width=5.6), position="below")
+    assert abs(float(lv_below.visual.get_center()[0]) - float(lv_below.label.get_center()[0])) < 1e-3
+    assert lv_below.label.get_top()[1] < lv_below.visual.get_bottom()[1]
+
+    lv_above = labeled_visual(Rectangle(width=1.5, height=2.0), ar_title("تسمية أعلى الشكل", size=36, max_width=5.6), position="above")
+    assert abs(float(lv_above.visual.get_center()[0]) - float(lv_above.label.get_center()[0])) < 1e-3
+    assert lv_above.label.get_bottom()[1] > lv_above.visual.get_top()[1]
+
+    phone = smartphone_mockup(width=2.2, height=4.4, caption_text="تطبيق حكومي موعود")
+    assert phone.caption_mob is not None
+    assert abs(float(phone.bezel.get_center()[0]) - float(phone.caption_mob.get_center()[0])) < 1e-3
+
+    li = labeled_icon("shield-fill", ar_title("حماية البيانات", size=36, max_width=5.6), C.GOLD)
+    assert abs(float(li.icon_mob.get_center()[0]) - float(li.label_mob.get_center()[0])) < 1e-3
+
+    g_rtl = gauge_rtl(42, "مؤشر الجاهزية الرقمية الوطني", radius=1.05, color=C.TEAL)
+    assert abs(float(g_rtl.ring.get_center()[0]) - float(g_rtl.label_mob.get_center()[0])) < 1e-3
+
+    sg = speedometer_gauge(55, "مؤشر النضج الرقمي الحكومي", radius=1.05, color=C.GOLD)
+    assert abs(float(sg.track.get_center()[0]) - float(sg.label_mob.get_center()[0])) < 1e-3
+
+    rg3d = radial_gauge_3d(0.60, center_label="60%", subtitle="مؤشر تفصيلي أسفل الدائرة", color=C.TEAL)
+    assert rg3d.subtitle is not None
+    assert abs(float(rg3d.ring.get_center()[0]) - float(rg3d.subtitle.get_center()[0])) < 1e-3
+
+    # --- 2. Automatic vertical (Y-axis) centering ---
+    tall_a, short_b = Rectangle(width=2.4, height=3.8), Rectangle(width=2.2, height=1.2)
+    row = rtl_row(tall_a, short_b, buff=0.5)
+    assert abs(float(row[0].get_center()[1]) - float(row[1].get_center()[1])) < 1e-3
+
+    sc_tall, sc_short = Rectangle(width=2.4, height=3.6), Rectangle(width=2.4, height=1.4)
+    sc_div = Line([0, -1.5, 0], [0, 1.5, 0])
+    sc_grp = split_columns(sc_tall, sc_short, divider=sc_div, buff=0.5)
+    assert abs(float(sc_tall.get_center()[1]) - float(sc_short.get_center()[1])) < 1e-3
+    assert abs(float(sc_tall.get_center()[1]) - float(sc_div.get_center()[1])) < 1e-3
+    assert len(sc_grp) == 3
+
+    grid = rtl_grid()
+    c1, c2 = Rectangle(width=2.2, height=3.4), Rectangle(width=2.2, height=1.3)
+    grid.columns(c1, c2, equalize_heights=False)
+    assert abs(float(c1.get_center()[1]) - float(c2.get_center()[1])) < 1e-3
+
+    s1, s2 = Rectangle(width=2.2, height=3.5), Rectangle(width=2.2, height=1.5)
+    grid.split(s1, s2)
+    assert abs(float(s1.get_center()[1]) - float(s2.get_center()[1])) < 1e-3
+
+    sp1, sp2 = Rectangle(width=2.0, height=3.2), Rectangle(width=3.0, height=1.4)
+    grid.speaker_split(sp1, sp2)
+    assert abs(float(sp1.get_center()[1]) - float(sp2.get_center()[1])) < 1e-3
+
+    cr1, cr2 = Rectangle(width=2.0, height=3.0), Rectangle(width=2.0, height=1.2)
+    card_row([cr1, cr2])
+    assert abs(float(cr1.get_center()[1]) - float(cr2.get_center()[1])) < 1e-3
+
+    ic_inline = icon_text_inline("shield-fill", ar_title("نص سطري", size=38, max_width=4.0), C.TEAL)
+    assert abs(float(ic_inline[0].get_center()[1]) - float(ic_inline[1].get_center()[1])) < 1e-3
+
+    itr = icon_text_row("shield-fill", big("هوية رقمية موحدة", size=40), C.GOLD)
+    assert abs(float(itr.icon_mob.get_center()[1]) - float(itr.text_mob.get_center()[1])) < 1e-3
+    assert abs(itr.icon_mob.height - paired_icon_height(itr.text_mob)) < 0.08
+
+
 def test_wave37d_normalize_word_timestamps_no_clamping():
     """Wave 37D: _normalize_word_timestamps preserves proportional pacing with zero (1.0, 1.0) clamping."""
     from components.arabic import _normalize_word_timestamps
@@ -2354,12 +2442,12 @@ def test_wave37d_reveal_text_cued_live_beats_and_sfx_runtime(monkeypatch):
 
     # play_live_beats respects tight max_budget without overrun
     sc2 = _MockScene()
-    beats = [(("A",), 0.6), (("B",), 0.6), (("C",), 0.6)]
-    layout_mod.play_live_beats(sc2, beats, max_budget=0.9, min_beat_rt=0.25)
+    beats = [(("A",), 0.6, None), (("B",), 0.6, None), (("C",), 0.6, None)]
+    layout_mod.play_live_beats(sc2, plate, beats, max_budget=0.9, min_beat_rt=0.25)
     assert sc2.now - 10.0 <= 0.9 + 1e-6
 
     # _play_fg_micro_beat respects max_budget=0.0 by skipping cleanly
     sc3 = _MockScene()
-    assert sh_mod._play_fg_micro_beat(sc3, [plate], step_idx=0, max_budget=0.0) == 0.0
+    assert sh_mod._play_fg_micro_beat(sc3, [plate], plate, beat_idx=0, max_budget=0.0) is False
 
 

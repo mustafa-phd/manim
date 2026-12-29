@@ -677,6 +677,7 @@ def gauge_rtl(
         strict_single_line=False,
     )
     lbl_mob.next_to(ring_grp, DOWN, buff=0.26)
+    lbl_mob.set_x(float(ring_grp.get_center()[0]))
     lbl_mob.set_z(front_z)
 
     gauge = Group(ring_grp, val_mob, lbl_mob)

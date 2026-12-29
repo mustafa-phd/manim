@@ -24,6 +24,7 @@ from episode_facts import (
 from manim import (
     DOWN,
     LEFT,
+    ORIGIN,
     RIGHT,
     UP,
     Arrow,
@@ -46,6 +47,7 @@ from manim import (
 from chapters._helpers import (
     ar_paragraph,
     ar_title,
+    centered_stack,
     ch08_plate as plate,
     cine_graph_hud as cine,
     framed_portrait_clean,
@@ -515,7 +517,7 @@ class S70Law17(ShotScene):
         pillars_col = rtl_stack(item1, item2, buff=0.48, aligned_edge=RIGHT)
 
         vdiv = _ch09_hairline(height=max(law_unit.height, pillars_col.height))
-        comp = rtl_row(law_unit, vdiv, pillars_col, buff=0.44, aligned_edge=UP)
+        comp = rtl_row(law_unit, vdiv, pillars_col, buff=0.44, aligned_edge=ORIGIN)
         grid.place_in_body(comp, header_mob=hdr, gap=0.48)
 
         attach_pulse_glow(self, seal, base_op=0.80, amp=0.18, freq=2.0)
@@ -689,7 +691,7 @@ class S72Protests(ShotScene):
         left_unit = Group(reason_blk, divider(color=CORAL, width=5.20, stroke_width=2.0, opacity=0.55), fear_blk).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
 
         vdiv = _ch09_hairline(height=max(right_rig.height, left_unit.height))
-        comp = rtl_row(right_rig, vdiv, left_unit, buff=0.44, aligned_edge=UP)
+        comp = rtl_row(right_rig, vdiv, left_unit, buff=0.44, aligned_edge=ORIGIN)
         grid.place_in_body(comp, header_mob=hdr, gap=0.44)
 
         attach_float(self, doc_stack, amp=0.04, freq=1.6)
@@ -928,11 +930,11 @@ class S76ResearchFuture(ShotScene):
         rev_arrow = Arrow(arrow_start, arrow_end, color=GOLD, stroke_width=4.4, buff=0.0)
         trend_track = Line(arrow_start, arrow_end, stroke_opacity=0.0)
         rev_chart = VGroup(rev_bars, rev_arrow, trend_track)
-        r_body = ar_title("مشاريع وإيرادات", size=SIZE.body, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
-        right_unit = rtl_stack(r_head, rev_chart, r_body, buff=0.26, aligned_edge=RIGHT)
+        r_body = ar_title("مشاريع وإيرادات", size=SIZE.body, color=CREAM, max_width=4.8, alignment="CENTER", strict_single_line=True, weight="NORMAL")
+        right_unit = centered_stack(r_head, rev_chart, r_body, buff=0.26)
 
         # LEFT (Secondary): Scientific Research Orbital Atom / Lab Network (التهميش)
-        l_head = ar_title("التهميش", size=SIZE.card_title, color="#FFD6DE", max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        l_head = ar_title("التهميش", size=SIZE.card_title, color="#FFD6DE", max_width=4.8, alignment="CENTER", strict_single_line=True)
         orb1 = Ellipse(width=2.45, height=0.88, color=CORAL, stroke_width=2.8, stroke_opacity=0.78)
         orb2 = Ellipse(width=2.45, height=0.88, color=VIOLET, stroke_width=2.8, stroke_opacity=0.78).rotate(math.pi / 3.0)
         orb3 = Ellipse(width=2.45, height=0.88, color=SKY, stroke_width=2.8, stroke_opacity=0.78).rotate(-math.pi / 3.0)
@@ -940,11 +942,11 @@ class S76ResearchFuture(ShotScene):
         nuc_core = Circle(arc_center=nuc.get_center(), radius=0.11, color=CORAL, fill_color=CORAL, fill_opacity=0.95, stroke_width=0)
         e_dot = Dot(point=orb1.point_from_proportion(0.25), radius=0.08, color=GOLD)
         atom_grp = VGroup(orb1, orb2, orb3, nuc, nuc_core, e_dot).scale(0.84)
-        l_body = ar_title("حصة العلوم غامضة", size=SIZE.body, color=CREAM, max_width=5.2, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
-        left_unit = rtl_stack(l_head, atom_grp, l_body, buff=0.26, aligned_edge=RIGHT)
+        l_body = ar_title("حصة العلوم غامضة", size=SIZE.body, color=CREAM, max_width=5.2, alignment="CENTER", strict_single_line=True, weight="NORMAL")
+        left_unit = centered_stack(l_head, atom_grp, l_body, buff=0.26)
 
         vdiv = _ch09_hairline(height=3.40)
-        comp = rtl_row(right_unit, vdiv, left_unit, buff=0.52, aligned_edge=UP)
+        comp = rtl_row(right_unit, vdiv, left_unit, buff=0.52, aligned_edge=ORIGIN)
         grid.place_in_body(comp, header_mob=hdr, gap=0.46)
 
         trend_pkts = attach_flow_packets(self, trend_track, color=GOLD, count=2, radius=0.055, speed=0.55)

@@ -19,6 +19,7 @@ from episode_facts import (
 from manim import (
     DOWN,
     LEFT,
+    ORIGIN,
     RIGHT,
     UP,
     Cylinder,
@@ -301,7 +302,7 @@ class S102bCore60(ShotScene):
         )
         pt2 = _editorial_line("أعلى من المتوسط العام", GOLD, max_width=6.45, size=SIZE.body, color=C.TEXT_SOFT)
         left_col = rtl_stack(comp_bars, lead, pt2, buff=0.26, aligned_edge=RIGHT)
-        body = rtl_row(right_col, divider, left_col, buff=0.46, aligned_edge=UP)
+        body = rtl_row(right_col, divider, left_col, buff=0.46, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -455,7 +456,7 @@ class S104Enablers36(ShotScene):
             aligned_edge=RIGHT,
         )
         left_col = rtl_stack(lead, r1, r2, r3, buff=0.26, aligned_edge=RIGHT)
-        body = rtl_row(right_col, divider, left_col, buff=0.60, aligned_edge=UP)
+        body = rtl_row(right_col, divider, left_col, buff=0.60, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -545,7 +546,7 @@ class S105Engagement25(ShotScene):
             aligned_edge=RIGHT,
         )
         left_col = rtl_stack(lead, p1, p2, p3, buff=0.26, aligned_edge=RIGHT)
-        body = rtl_row(right_col, divider, left_col, buff=0.60, aligned_edge=UP)
+        body = rtl_row(right_col, divider, left_col, buff=0.60, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -874,7 +875,7 @@ class S109JordanOneEntity(ShotScene):
             aligned_edge=RIGHT,
         )
 
-        row = rtl_row(right_col, divider, left_col, buff=0.36, aligned_edge=UP)
+        row = rtl_row(right_col, divider, left_col, buff=0.36, aligned_edge=ORIGIN)
         g.place_in_body(row, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -965,7 +966,7 @@ class S110Benchmark(ShotScene):
             aligned_edge=RIGHT,
         )
         tests_col = rtl_stack(tests_hdr, t1, t2, t3, buff=0.26, aligned_edge=RIGHT)
-        body = rtl_row(right_col, divider, tests_col, buff=0.60, aligned_edge=UP)
+        body = rtl_row(right_col, divider, tests_col, buff=0.60, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,

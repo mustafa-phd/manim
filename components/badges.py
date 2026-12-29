@@ -16,7 +16,7 @@ from components.arabic import (ar, ar_numeric_markup,
 from components.icons import (ICONS_ROOT, _harmonious_secondary_color,
                               flatten_icon_layers as _flatten,
                               load_icon, paired_icon_height, resolve_icon_path)
-from components.layout import LayoutOverflowError, fit as _fit_mob
+from components.layout import LayoutOverflowError, centered_stack, fit as _fit_mob
 from components.tokens import (C, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE, OPACITY,
                                alpha_composite_hex,
                                enforce_typography_hierarchy,
@@ -510,6 +510,38 @@ def icon_text_row(
     return atomic_icon_text_row(ic, text_mob, buff=buff, aligned_edge=aligned_edge)
 
 
+def labeled_icon(
+    icon_name: str,
+    label_mob,
+    color: str = GOLD,
+    *,
+    icon_height: float = 0.92,
+    buff: float = 0.20,
+    bg: str = C.BG,
+    circle: bool = False,
+    with_badge: bool = False,
+    position: str = "below",
+):
+    """Stack an uncircled/badged icon with a caption automatically centered on the X-axis."""
+    eff_bg = C.BG if bg is None else bg
+    if circle or with_badge:
+        ic = icon_badge(
+            icon_name,
+            color,
+            glyph_height=icon_height,
+            shape="circle" if circle else "rounded",
+            circle=circle,
+            bg=eff_bg,
+        )
+    else:
+        ic = safe_deep_icon(icon_name, color, eff_bg, height=icon_height, max_width=icon_height)
+    pos = str(position or "below").strip().lower()
+    grp = centered_stack(label_mob, ic, buff=buff) if pos == "above" else centered_stack(ic, label_mob, buff=buff)
+    grp.icon_mob = ic
+    grp.label_mob = label_mob
+    return grp
+
+
 def _resolve_distinct_unit_color(val_hex: str, unit_color, bg: str) -> str:
     """Resolve a crisp high-contrast unit colour guaranteed distinct from `val_hex` (never monochrome)."""
     if unit_color is not None:
@@ -770,7 +802,7 @@ __all__ = [
     "SECONDARY", "BRAND_MAP", "FA_MAP",
     "ensure_contrast",
     "deep_icon", "safe_deep_icon", "icon_badge", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
-    "atomic_icon_text_row", "icon_text_row", "build_inline_metric_unit",
+    "atomic_icon_text_row", "icon_text_row", "labeled_icon", "build_inline_metric_unit",
     "fit_arabic_text",
     "headline", "label_plate", "pill",
     "qmark", "divider",
