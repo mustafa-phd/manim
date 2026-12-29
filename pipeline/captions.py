@@ -17,6 +17,8 @@ Source: Netflix Arabic Timed Text Style Guide (partnerhelp.netflixstudios.com, a
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
+from dataclasses import dataclass
 import re
 import sys
 from pathlib import Path
@@ -563,12 +565,94 @@ def parse_subtitles(text: str):
     return cues
 
 
+_SRT_STRICT_TIMING_RE = re.compile(
+    r"^(\d{2}:\d{2}:\d{2},\d{3})\s+-->\s+(\d{2}:\d{2}:\d{2},\d{3})$"
+)
+
+
+@dataclass(frozen=True)
+class SubtitleCue:
+    """Single timed subtitle cue."""
+
+    index: int
+    start_srt: str
+    end_srt: str
+    text: str
+
+    @property
+    def start_vtt(self) -> str:
+        return self.start_srt.replace(",", ".")
+
+    @property
+    def end_vtt(self) -> str:
+        return self.end_srt.replace(",", ".")
+
+
+def parse_srt(srt_text: str) -> list[SubtitleCue]:
+    """Parse SubRip (.srt) text into ordered SubtitleCue records."""
+    normalized = srt_text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    blocks = re.split(r"\n{2,}", normalized.strip())
+    cues: list[SubtitleCue] = []
+    for block in blocks:
+        lines = [ln for ln in block.split("\n") if ln.strip() != ""]
+        if not lines:
+            continue
+        if len(lines) < 3:
+            raise ValueError(f"Malformed SRT cue block: {block!r}")
+        try:
+            idx = int(lines[0].strip())
+        except ValueError as exc:
+            raise ValueError(f"Invalid SRT cue index: {lines[0]!r}") from exc
+        m = _SRT_STRICT_TIMING_RE.match(lines[1].strip())
+        if not m:
+            raise ValueError(f"Invalid SRT timing line at cue {idx}: {lines[1]!r}")
+        payload = "\n".join(lines[2:])
+        cues.append(
+            SubtitleCue(
+                index=idx,
+                start_srt=m.group(1),
+                end_srt=m.group(2),
+                text=payload,
+            )
+        )
+    if not cues:
+        raise ValueError("SRT input contains zero cues.")
+    return cues
+
+
+def format_srt(cues: Sequence[SubtitleCue]) -> str:
+    """Serialize SubtitleCue sequence to canonical SubRip (.srt)."""
+    if not cues:
+        raise ValueError("Cannot format empty cue list to SRT.")
+    out: list[str] = []
+    for cue in cues:
+        out.append(str(cue.index))
+        out.append(f"{cue.start_srt} --> {cue.end_srt}")
+        out.append(cue.text.strip())
+        out.append("")
+    return "\n".join(out)
+
+
 def parse_subtitle_end_seconds(path: str | Path) -> float | None:
     """Return the final cue end time in seconds for an SRT or WebVTT file, or None if empty."""
     cues = parse_subtitles(Path(path).read_text(encoding="utf-8"))
     if not cues:
         return None
     return max(float(c["end"]) for c in cues)
+
+
+def parse_srt_end_seconds_with_count(path: str | Path) -> tuple[int, float]:
+    """Return ``(cue_count, last_cue_end_seconds)`` parsed from an SRT/VTT file."""
+    cues = parse_subtitles(Path(path).read_text(encoding="utf-8"))
+    if not cues:
+        return 0, 0.0
+    return len(cues), round(float(cues[-1]["end"]), 3)
+
+
+def parse_caption_cues(path: str | Path) -> list[tuple[float, float, list[str]]]:
+    """Parse ``(start_s, end_s, lines)`` tuples from an SRT or WebVTT file."""
+    cues = parse_subtitles(Path(path).read_text(encoding="utf-8"))
+    return [(float(c["start"]), float(c["end"]), list(c["lines"])) for c in cues]
 
 
 def validate_file(

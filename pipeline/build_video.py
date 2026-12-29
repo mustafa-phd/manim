@@ -46,7 +46,7 @@ from typing import Any
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
-from pipeline.common import _atomic_copy_file, _atomic_write_text, _safe_ffmpeg_io_path, safe_open_image
+from pipeline.common import _atomic_copy_file, _atomic_write_text, _safe_ffmpeg_io_path, run_subprocess, safe_open_image
 from pipeline.episode import (
     DEFAULT_EPISODE_SLUG,
     DEFAULT_FFMPEG_TIMEOUT,
@@ -483,13 +483,148 @@ def _default_import(name: str) -> Any:
 
 
 def _default_preflight_run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    return run_subprocess(
         cmd,
-        capture_output=True,
-        text=True,
         check=False,
         timeout=DEFAULT_PREFLIGHT_TIMEOUT,
     )
+
+
+def _preflight_check_font(
+    which_fn: Callable[[str], str | None],
+    run_fn: Callable[[list[str]], Any],
+) -> dict[str, Any]:
+    """Verify strict Noto Kufi Arabic (Regular + Bold) availability via fontconfig."""
+    fc_bin = which_fn("fc-list")
+    if not fc_bin:
+        return {
+            "name": "font:Noto Kufi Arabic",
+            "required": True,
+            "ok": False,
+            "detail": "fc-list not found on PATH; cannot verify Noto Kufi Arabic",
+            "fix": "sudo apt-get install -y fontconfig fonts-noto-core && fc-cache -fv",
+        }
+    proc = run_fn(["fc-list", "--", ":", "family", "style"])
+    stdout = getattr(proc, "stdout", "") or ""
+    matching = [ln for ln in stdout.splitlines() if CANONICAL_FONT.lower() in ln.lower()]
+    has_bold = any(re.search(r"style=.*\bBold\b", ln) for ln in matching)
+    if not matching:
+        return {
+            "name": "font:Noto Kufi Arabic",
+            "required": True,
+            "ok": False,
+            "detail": f"{CANONICAL_FONT!r} not found in fontconfig",
+            "fix": "sudo apt-get install -y fonts-noto-core && fc-cache -fv",
+        }
+    if not has_bold:
+        return {
+            "name": "font:Noto Kufi Arabic",
+            "required": True,
+            "ok": False,
+            "detail": f"{CANONICAL_FONT!r} installed, but Bold weight is missing",
+            "fix": "sudo apt-get install -y fonts-noto-core && fc-cache -fv",
+        }
+    return {
+        "name": "font:Noto Kufi Arabic",
+        "required": True,
+        "ok": True,
+        "detail": f"{CANONICAL_FONT} installed with Bold weight ({len(matching)} faces)",
+        "fix": "",
+    }
+
+
+def _preflight_check_manifest_and_assets(ep_dir: Path, root: Path) -> list[dict[str, Any]]:
+    """Verify `assets/media_manifest.json` integrity and presence of referenced 4K photo assets."""
+    ep_manifest = ep_dir / "assets" / "media_manifest.json"
+    manifest_file = ep_manifest if ep_manifest.is_file() else (root / "assets" / "media_manifest.json")
+    manifest_data: list[dict[str, Any]] | None = None
+    out: list[dict[str, Any]] = []
+    if not manifest_file.is_file():
+        out.append({
+            "name": "manifest:assets",
+            "required": True,
+            "ok": False,
+            "detail": f"Missing asset manifest: {manifest_file}",
+            "fix": "Run `python3 pipeline/media_selector.py --resolve --offline --write-manifest`",
+        })
+    else:
+        try:
+            parsed_manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+            if not isinstance(parsed_manifest, list) or not parsed_manifest:
+                raise ValueError("manifest must be a non-empty JSON array")
+            bad_entries = [i for i, e in enumerate(parsed_manifest) if not isinstance(e, dict) or not e.get("path")]
+            if bad_entries:
+                raise ValueError(f"{len(bad_entries)} manifest entries missing 'path'")
+            manifest_data = parsed_manifest
+            out.append({
+                "name": "manifest:assets",
+                "required": True,
+                "ok": True,
+                "detail": f"assets/media_manifest.json valid ({len(manifest_data)} entries)",
+                "fix": "",
+            })
+        except Exception as exc:
+            out.append({
+                "name": "manifest:assets",
+                "required": True,
+                "ok": False,
+                "detail": f"Malformed asset manifest: {exc}",
+                "fix": "Regenerate via `python3 pipeline/media_selector.py --resolve --offline --write-manifest`",
+            })
+
+    if manifest_data is None:
+        out.append({
+            "name": "assets:4k_photos",
+            "required": True,
+            "ok": False,
+            "detail": "Cannot verify 4K photographic assets (asset manifest missing or malformed)",
+            "fix": "Run `python3 pipeline/media_selector.py --resolve --write-manifest`",
+        })
+        return out
+
+    real_dir = manifest_file.parent / "real"
+    real_root_resolved = real_dir.resolve()
+    missing_assets: list[str] = []
+    present_assets = 0
+    for entry in manifest_data:
+        rel_asset = str(entry.get("path", "")).strip()
+        if not rel_asset or "\x00" in rel_asset:
+            missing_assets.append(rel_asset or "<empty>")
+            continue
+        cand_path = (real_dir / rel_asset).resolve()
+        try:
+            cand_path.relative_to(real_root_resolved)
+        except ValueError:
+            missing_assets.append(rel_asset)
+            continue
+        if cand_path.is_file() and cand_path.stat().st_size > 0:
+            present_assets += 1
+        else:
+            missing_assets.append(rel_asset)
+    if missing_assets:
+        sample = ", ".join(missing_assets[:5])
+        suffix = f" (+{len(missing_assets) - 5} more)" if len(missing_assets) > 5 else ""
+        out.append({
+            "name": "assets:4k_photos",
+            "required": True,
+            "ok": False,
+            "detail": (
+                f"Missing {len(missing_assets)}/{len(manifest_data)} required 4K photographic "
+                f"asset(s) under {real_dir.name}/: {sample}{suffix}"
+            ),
+            "fix": "Run `python3 pipeline/media_selector.py --resolve --write-manifest` to fetch missing 4K photographic assets",
+            "missing_count": len(missing_assets),
+            "missing_sample": missing_assets[:10],
+        })
+    else:
+        out.append({
+            "name": "assets:4k_photos",
+            "required": True,
+            "ok": True,
+            "detail": f"All {present_assets} required 4K photographic assets present under assets/real/",
+            "fix": "",
+        })
+    return out
 
 
 def run_preflight(
@@ -506,114 +641,42 @@ def run_preflight(
     root = Path(repo_root)
     vinfo = tuple(version_info if version_info is not None else sys.version_info[:3])
     py_ver = ".".join(str(x) for x in vinfo[:3])
-    checks: list[dict[str, Any]] = []
-
-    # 1. Python version >= 3.11
     py_ok = vinfo[:2] >= MIN_PYTHON
-    checks.append({
+    checks: list[dict[str, Any]] = [{
         "name": "python_version",
         "required": True,
         "ok": py_ok,
         "detail": f"Python {py_ver} (minimum {MIN_PYTHON[0]}.{MIN_PYTHON[1]})",
         "fix": "" if py_ok else f"Install Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ and recreate your environment",
-    })
+    }]
 
-    # 2. Manim availability
     try:
         manim_mod = import_fn("manim")
-        ver = getattr(manim_mod, "__version__", "installed")
-        checks.append({
-            "name": "package:manim",
-            "required": True,
-            "ok": True,
-            "detail": f"manim ({ver})",
-            "fix": "",
-        })
+        checks.append({"name": "package:manim", "required": True, "ok": True, "detail": f"manim ({getattr(manim_mod, '__version__', 'installed')})", "fix": ""})
     except Exception as exc:
-        checks.append({
-            "name": "package:manim",
-            "required": True,
-            "ok": False,
-            "detail": f"missing ({exc})",
-            "fix": 'pip install "manim>=0.22.0,<0.23.0"',
-        })
+        checks.append({"name": "package:manim", "required": True, "ok": False, "detail": f"missing ({exc})", "fix": 'pip install "manim>=0.22.0,<0.23.0"'})
 
-    # 3. ffmpeg & ffprobe binaries
     for binary in ("ffmpeg", "ffprobe"):
         found = which_fn(binary)
-        checks.append({
-            "name": f"binary:{binary}",
-            "required": True,
-            "ok": bool(found),
-            "detail": found if found else f"{binary} not found on PATH",
-            "fix": "" if found else "sudo apt-get install -y ffmpeg",
-        })
+        checks.append({"name": f"binary:{binary}", "required": True, "ok": bool(found), "detail": found if found else f"{binary} not found on PATH", "fix": "" if found else "sudo apt-get install -y ffmpeg"})
 
-    # 4. Strict Noto Kufi Arabic font availability (Regular + Bold)
-    fc_bin = which_fn("fc-list")
-    if not fc_bin:
-        checks.append({
-            "name": "font:Noto Kufi Arabic",
-            "required": True,
-            "ok": False,
-            "detail": "fc-list not found on PATH; cannot verify Noto Kufi Arabic",
-            "fix": "sudo apt-get install -y fontconfig fonts-noto-core && fc-cache -fv",
-        })
-    else:
-        proc = run_fn(["fc-list", "--", ":", "family", "style"])
-        stdout = getattr(proc, "stdout", "") or ""
-        matching = [ln for ln in stdout.splitlines() if CANONICAL_FONT.lower() in ln.lower()]
-        has_bold = any(re.search(r"style=.*\bBold\b", ln) for ln in matching)
-        if not matching:
-            checks.append({
-                "name": "font:Noto Kufi Arabic",
-                "required": True,
-                "ok": False,
-                "detail": f"{CANONICAL_FONT!r} not found in fontconfig",
-                "fix": "sudo apt-get install -y fonts-noto-core && fc-cache -fv",
-            })
-        elif not has_bold:
-            checks.append({
-                "name": "font:Noto Kufi Arabic",
-                "required": True,
-                "ok": False,
-                "detail": f"{CANONICAL_FONT!r} installed, but Bold weight is missing",
-                "fix": "sudo apt-get install -y fonts-noto-core && fc-cache -fv",
-            })
-        else:
-            checks.append({
-                "name": "font:Noto Kufi Arabic",
-                "required": True,
-                "ok": True,
-                "detail": f"{CANONICAL_FONT} installed with Bold weight ({len(matching)} faces)",
-                "fix": "",
-            })
+    checks.append(_preflight_check_font(which_fn, run_fn))
 
-    # 5. WCAG 2.2 AA + WCAG 3.0 APCA palette gate
     try:
         theme_mod = import_fn("components.tokens")
         pairs = theme_mod.validate_all_wcag_pairs()
         apca_pairs = theme_mod.validate_all_apca_pairs()
         checks.append({
-            "name": "theme:wcag_palette",
-            "required": True,
-            "ok": True,
-            "detail": (
-                f"WCAG 2.2 AA + WCAG 3.0 APCA gate passed "
-                f"({len(pairs)} WCAG pairs, {len(apca_pairs)} APCA pairs verified)"
-            ),
+            "name": "theme:wcag_palette", "required": True, "ok": True,
+            "detail": f"WCAG 2.2 AA + WCAG 3.0 APCA gate passed ({len(pairs)} WCAG pairs, {len(apca_pairs)} APCA pairs verified)",
             "fix": "",
         })
     except Exception as exc:
         checks.append({
-            "name": "theme:wcag_palette",
-            "required": True,
-            "ok": False,
-            "detail": str(exc),
+            "name": "theme:wcag_palette", "required": True, "ok": False, "detail": str(exc),
             "fix": "Run `python3 -c 'from components.tokens import validate_all_wcag_pairs, validate_all_apca_pairs; validate_all_wcag_pairs(); validate_all_apca_pairs()'` and fix failing contrast tokens",
         })
 
-    # 6. Canonical script for the selected episode
     ep_dir = resolve_episode_dir(episode, repo_root=root)
     script_file = discover_episode_script(ep_dir, repo_root=root)
     if script_file.is_file() and script_file.stat().st_size > 0:
@@ -622,119 +685,16 @@ def run_preflight(
             script_rel = str(script_file.relative_to(root))
         except ValueError:
             script_rel = str(script_file)
-        checks.append({
-            "name": "script:canonical",
-            "required": True,
-            "ok": True,
-            "detail": f"{script_rel} ({line_count} non-empty paragraphs)",
-            "fix": "",
-        })
+        checks.append({"name": "script:canonical", "required": True, "ok": True, "detail": f"{script_rel} ({line_count} non-empty paragraphs)", "fix": ""})
     else:
-        checks.append({
-            "name": "script:canonical",
-            "required": True,
-            "ok": False,
-            "detail": f"Missing or empty canonical script: {script_file}",
-            "fix": f"Restore {script_file} before building",
-        })
+        checks.append({"name": "script:canonical", "required": True, "ok": False, "detail": f"Missing or empty canonical script: {script_file}", "fix": f"Restore {script_file} before building"})
 
-    # 7. Asset manifest integrity (assets/media_manifest.json) & required 4K photographic assets
-    ep_manifest = ep_dir / "assets" / "media_manifest.json"
-    manifest_file = ep_manifest if ep_manifest.is_file() else (root / "assets" / "media_manifest.json")
-    manifest_data: list[dict[str, Any]] | None = None
-    if not manifest_file.is_file():
-        checks.append({
-            "name": "manifest:assets",
-            "required": True,
-            "ok": False,
-            "detail": f"Missing asset manifest: {manifest_file}",
-            "fix": "Run `python3 pipeline/media_selector.py --resolve --offline --write-manifest`",
-        })
-    else:
-        try:
-            parsed_manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-            if not isinstance(parsed_manifest, list) or not parsed_manifest:
-                raise ValueError("manifest must be a non-empty JSON array")
-            bad_entries = [i for i, e in enumerate(parsed_manifest) if not isinstance(e, dict) or not e.get("path")]
-            if bad_entries:
-                raise ValueError(f"{len(bad_entries)} manifest entries missing 'path'")
-            manifest_data = parsed_manifest
-            checks.append({
-                "name": "manifest:assets",
-                "required": True,
-                "ok": True,
-                "detail": f"assets/media_manifest.json valid ({len(manifest_data)} entries)",
-                "fix": "",
-            })
-        except Exception as exc:
-            checks.append({
-                "name": "manifest:assets",
-                "required": True,
-                "ok": False,
-                "detail": f"Malformed asset manifest: {exc}",
-                "fix": "Regenerate via `python3 pipeline/media_selector.py --resolve --offline --write-manifest`",
-            })
+    checks.extend(_preflight_check_manifest_and_assets(ep_dir, root))
 
-    # 7b. Verify required 4K photographic assets referenced by media_manifest.json exist on disk
-    if manifest_data is None:
-        checks.append({
-            "name": "assets:4k_photos",
-            "required": True,
-            "ok": False,
-            "detail": "Cannot verify 4K photographic assets (asset manifest missing or malformed)",
-            "fix": "Run `python3 pipeline/media_selector.py --resolve --write-manifest`",
-        })
-    else:
-        real_dir = manifest_file.parent / "real"
-        real_root_resolved = real_dir.resolve()
-        missing_assets: list[str] = []
-        present_assets = 0
-        for entry in manifest_data:
-            rel_asset = str(entry.get("path", "")).strip()
-            if not rel_asset or "\x00" in rel_asset:
-                missing_assets.append(rel_asset or "<empty>")
-                continue
-            cand_path = (real_dir / rel_asset).resolve()
-            try:
-                cand_path.relative_to(real_root_resolved)
-            except ValueError:
-                missing_assets.append(rel_asset)
-                continue
-            if cand_path.is_file() and cand_path.stat().st_size > 0:
-                present_assets += 1
-            else:
-                missing_assets.append(rel_asset)
-        if missing_assets:
-            sample = ", ".join(missing_assets[:5])
-            suffix = f" (+{len(missing_assets) - 5} more)" if len(missing_assets) > 5 else ""
-            checks.append({
-                "name": "assets:4k_photos",
-                "required": True,
-                "ok": False,
-                "detail": (
-                    f"Missing {len(missing_assets)}/{len(manifest_data)} required 4K photographic "
-                    f"asset(s) under {real_dir.name}/: {sample}{suffix}"
-                ),
-                "fix": "Run `python3 pipeline/media_selector.py --resolve --write-manifest` to fetch missing 4K photographic assets",
-                "missing_count": len(missing_assets),
-                "missing_sample": missing_assets[:10],
-            })
-        else:
-            checks.append({
-                "name": "assets:4k_photos",
-                "required": True,
-                "ok": True,
-                "detail": f"All {present_assets} required 4K photographic assets present under assets/real/",
-                "fix": "",
-            })
-
-    # 8. Persistent brand logo (assets/brand/logo_nobg.png)
     logo_file = root / "assets" / "brand" / "logo_nobg.png"
     logo_ok = logo_file.is_file() and logo_file.stat().st_size > 0
     checks.append({
-        "name": "brand:logo",
-        "required": True,
-        "ok": logo_ok,
+        "name": "brand:logo", "required": True, "ok": logo_ok,
         "detail": "assets/brand/logo_nobg.png present" if logo_ok else f"Missing persistent logo: {logo_file}",
         "fix": "" if logo_ok else "Restore assets/brand/logo_nobg.png",
     })
@@ -743,11 +703,7 @@ def run_preflight(
     return {
         "status": "PASS" if not required_failures else "FAIL",
         "python": py_ver,
-        "summary": {
-            "total": len(checks),
-            "passed": sum(1 for c in checks if c["ok"]),
-            "required_failures": len(required_failures),
-        },
+        "summary": {"total": len(checks), "passed": sum(1 for c in checks if c["ok"]), "required_failures": len(required_failures)},
         "checks": checks,
     }
 
@@ -1027,180 +983,6 @@ def resolve_aces2_color_transform(
         "ffmpeg_filter": fb_filter,
         "reason": "No baked ACES 2.0 .cube LUT supplied; using ITU-R BT.2100-3 zscale (FFmpeg zscale does not implement ACES 2.0)",
     }
-
-
-def resolve_hdr_dynamic_metadata_plan(
-    profile_name: str = "youtube-8k60",
-    *,
-    dynamic_metadata_path: str | Path | None = None,
-    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
-) -> dict[str, Any]:
-    """Plan verified SMPTE ST 2094-40 (HDR10+ `dhdr10-info`) dynamic HDR metadata injection
-    with graceful SMPTE ST 2086 static metadata fallback when JSON is not supplied."""
-    spec = audio_master.get_export_profile(profile_name)
-    if not bool(spec.get("hdr")):
-        return {
-            "hdr": False,
-            "static_standard": None,
-            "dynamic_standard": None,
-            "dynamic_active": False,
-            "fallback_used": False,
-            "reason": f"SDR profile {spec['name']!r} does not carry HDR mastering metadata",
-        }
-    encoder = str(spec.get("video_codec") or "libx265")
-    encoder_supports_dyn = audio_master.ffmpeg_supports_st2094_40(encoder=encoder, timeout=timeout)
-    meta_file = Path(dynamic_metadata_path) if dynamic_metadata_path is not None else None
-    has_meta_file = bool(meta_file is not None and meta_file.is_file())
-    dynamic_active = encoder_supports_dyn and has_meta_file
-    return {
-        "hdr": True,
-        "profile": spec["name"],
-        "encoder": encoder,
-        "static_standard": "SMPTE ST 2086",
-        "dynamic_standard": audio_master.BT2100_3_DYNAMIC_METADATA_STANDARD,
-        "encoder_supports_st2094_40": encoder_supports_dyn,
-        "dynamic_metadata_path": str(meta_file) if has_meta_file else None,
-        "dynamic_active": dynamic_active,
-        "fallback_used": not dynamic_active,
-        "reason": (
-            f"SMPTE ST 2094-40 (HDR10+ dhdr10-info) dynamic HDR metadata active on {encoder} alongside SMPTE ST 2086"
-            if dynamic_active
-            else f"SMPTE ST 2086 static metadata active (opt-in SMPTE ST 2094-40 inactive: encoder_st2094_40={encoder_supports_dyn}, metadata_file={has_meta_file})"
-        ),
-    }
-
-
-def resolve_experimental_video_codec(
-    profile_name: str = "youtube-8k60",
-    *,
-    prefer_vvc: bool = False,
-    platform_ingest_safe: bool = True,
-    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
-) -> dict[str, Any]:
-    """Resolve video codec with experimental VVC (H.266 / `libvvenc`) readiness and clean
-    fallback to H.265 / HEVC Main 10 (`libx265`) for YouTube 8K60 HDR or H.264 High@L4.2
-    (`libx264`) for Facebook 1080p60 SDR."""
-    spec = audio_master.get_export_profile(profile_name)
-    if not bool(spec.get("hdr")):
-        return {
-            "profile": spec["name"],
-            "selected_codec": str(spec["video_codec"]),
-            "codec_name": str(spec["codec_name"]),
-            "experimental": False,
-            "fallback_used": False,
-            "reason": f"SDR BT.709 profile {spec['name']!r} requires {spec['video_codec']}",
-        }
-    has_vvenc = audio_master.ffmpeg_supports_libvvenc(timeout=timeout)
-    has_hevc = audio_master.ffmpeg_supports_libx265(timeout=timeout)
-    wants_vvc = prefer_vvc or str(spec.get("video_codec")) == "libvvenc"
-    if wants_vvc and not platform_ingest_safe and has_vvenc:
-        return {
-            "profile": "youtube-8k60-vvc",
-            "selected_codec": "libvvenc",
-            "codec_name": "vvc",
-            "experimental": True,
-            "fallback_used": False,
-            "capabilities": {"libvvenc": has_vvenc, "libx265": has_hevc},
-            "reason": "Experimental VVC (H.266 / libvvenc) enabled for BT.2100-3 10-bit HDR",
-        }
-    fb_profile, fb_codec, fb_name = "youtube-8k60", "libx265", "hevc"
-    return {
-        "profile": fb_profile,
-        "selected_codec": fb_codec,
-        "codec_name": fb_name,
-        "experimental": False,
-        "fallback_used": wants_vvc,
-        "optional_mezzanine_codec": "prores_ks",
-        "capabilities": {"libvvenc": has_vvenc, "libx265": has_hevc},
-        "reason": (
-            "YouTube ingest fallback to libx265 (H.265 / HEVC Main 10) — VVC (libvvenc) reserved for "
-            "experimental non-ingest targets"
-            if wants_vvc and platform_ingest_safe
-            else "Selected libx265 (H.265 / HEVC Main 10) as canonical YouTube 8K60 ITU-R BT.2100-3 HDR upload codec"
-        ),
-    }
-
-
-def detect_experimental_image_encoders(
-    *,
-    which_fn: Callable[[str], str | None] = shutil.which,
-    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
-) -> dict[str, Any]:
-    """Detect experimental JPEG XL (`cjxl` / FFmpeg `libjxl`) and AVIF (`avifenc` / FFmpeg `libaom-av1`)
-    encoders while enforcing lossless `PNG` for canonical `clips/` and `thumbnails/`."""
-    cjxl_bin = which_fn("cjxl") if callable(which_fn) else None
-    avifenc_bin = which_fn("avifenc") if callable(which_fn) else None
-    ffmpeg_bin = which_fn("ffmpeg") if callable(which_fn) else None
-    has_ff_jxl = False
-    has_ff_avif = False
-    if ffmpeg_bin:
-        try:
-            proc = subprocess.run(
-                ["ffmpeg", "-hide_banner", "-encoders"],
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=timeout,
-            )
-            combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
-            has_ff_jxl = bool(re.search(r"\blibjxl\b", combined))
-            has_ff_avif = bool(re.search(r"\blibaom-av1\b", combined))
-        except (OSError, subprocess.SubprocessError):
-            has_ff_jxl = False
-            has_ff_avif = False
-    return {
-        "lossless_clips_format": "PNG",
-        "lossless_thumbnails_format": "PNG",
-        "jxl": {
-            "available": bool(cjxl_bin) or has_ff_jxl,
-            "cjxl_path": cjxl_bin,
-            "ffmpeg_libjxl": has_ff_jxl,
-            "preferred_backend": "cjxl" if cjxl_bin else ("ffmpeg:libjxl" if has_ff_jxl else None),
-        },
-        "avif": {
-            "available": bool(avifenc_bin) or has_ff_avif,
-            "avifenc_path": avifenc_bin,
-            "ffmpeg_libaom_av1": has_ff_avif,
-            "preferred_backend": "avifenc" if avifenc_bin else ("ffmpeg:libaom-av1" if has_ff_avif else None),
-        },
-    }
-
-
-def build_experimental_image_export_cmd(
-    src_png: str | Path,
-    out_path: str | Path,
-    *,
-    fmt: str = "jxl",
-    quality: int = 90,
-    which_fn: Callable[[str], str | None] = shutil.which,
-) -> list[str]:
-    """Build an experimental JPEG XL (`jxl`) or `avif` still/plate export command while strictly
-    blocking overwrites inside canonical lossless `clips/` or `thumbnails/` directories."""
-    out_p = Path(out_path)
-    out_parts = {p.lower() for p in out_p.parts}
-    if "clips" in out_parts or "thumbnails" in out_parts:
-        raise ValueError(
-            f"Canonical clips/ and thumbnails/ MUST remain lossless PNG; refusing experimental {fmt!r} export to {out_p}"
-        )
-    f_norm = str(fmt or "jxl").strip().lower()
-    q = max(1, min(100, int(quality)))
-    safe_src = audio_master._safe_ffmpeg_io_path(src_png, label="src_png")
-    safe_out = audio_master._safe_ffmpeg_io_path(out_p, label="out_path")
-    if f_norm == "jxl":
-        cjxl_bin = which_fn("cjxl") if callable(which_fn) else None
-        if cjxl_bin:
-            return [cjxl_bin, safe_src, safe_out, "-q", str(q)]
-        return ["ffmpeg", "-y", "-i", safe_src, "-c:v", "libjxl", "-distance", "1.0", safe_out]
-    if f_norm == "avif":
-        avifenc_bin = which_fn("avifenc") if callable(which_fn) else None
-        if avifenc_bin:
-            return [avifenc_bin, "-q", str(q), safe_src, safe_out]
-        crf = max(0, min(63, int(round((100 - q) * 0.63))))
-        return [
-            "ffmpeg", "-y", "-i", safe_src,
-            "-c:v", "libaom-av1", "-still-picture", "1", "-crf", str(crf), "-b:v", "0", safe_out,
-        ]
-    raise ValueError(f"Unsupported experimental image format {fmt!r}; expected 'jxl' or 'avif'")
 
 
 def _manim_quality_spec(mode: str) -> tuple[str, int]:
@@ -1742,7 +1524,7 @@ def render_chapter(
     cmd.extend([str(src_path), cls_name])
     print(f"[build_video] running: {' '.join(cmd)}")
     try:
-        subprocess.run(cmd, cwd=str(root), env=env, check=True, timeout=timeout)
+        run_subprocess(cmd, cwd=str(root), env=env, check=True, capture_output=False, on_error="raise", timeout=timeout)
         media_root = root / "media"
         rendered = _expected_manim_video_path(
             media_root, fname, cls_name, _manim_quality_dir(mode), ext=out_ext
@@ -2112,8 +1894,7 @@ def build_master_sfx_timeline(
 # Modified-Shot Discovery & Visual Verification (--modified-only)
 # ---------------------------------------------------------------------------
 
-# Canonical AST shot discovery (`discover_shot_classes`, `clear_shot_ast_cache`)
-# is imported from `pipeline.shot_discovery` above.
+# Canonical AST shot discovery (`discover_shot_classes`) is imported from `pipeline.shot_discovery` above.
 
 
 def parse_shot_list(shots):
@@ -2178,11 +1959,10 @@ def parse_git_diff_modified_shots(diff_text, by_file):
 
 
 def _git_run(args, repo_root=REPO_ROOT, timeout=DEFAULT_GIT_TIMEOUT):
-    res = subprocess.run(
+    res = run_subprocess(
         ["git", *args],
         cwd=str(repo_root),
-        capture_output=True,
-        text=True,
+        check=False,
         timeout=timeout,
     )
     return res.returncode, res.stdout
@@ -2332,7 +2112,7 @@ def render_shot(
     env = dict(os.environ)
     if not env.get("MANIM_PLATE_RESOLUTION"):
         env["MANIM_PLATE_RESOLUTION"] = _plate_resolution_for_mode(mode)
-    subprocess.run(cmd, cwd=str(root), env=env, check=True, timeout=timeout)
+    run_subprocess(cmd, cwd=str(root), env=env, check=True, capture_output=False, on_error="raise", timeout=timeout)
     quality_dir = _manim_quality_dir(mode)
     effective_media = Path(media_dir) if media_dir is not None else (root / "media")
     rendered = _expected_manim_video_path(
@@ -2708,7 +2488,7 @@ def inspect_frame(
             if scale_filter:
                 cmd.extend(["-vf", scale_filter])
             cmd.extend(["-frames:v", "1", safe_dest])
-        subprocess.run(cmd, check=True, timeout=timeout)
+        run_subprocess(cmd, check=True, capture_output=False, on_error="raise", timeout=timeout)
         if not dest.is_file() or dest.stat().st_size == 0:
             raise RuntimeError(f"Failed to extract frame {frame_spec!r} from {src}")
 
@@ -2914,7 +2694,7 @@ def export_episode_clips(
                 "--media_dir", str(m_dir),
                 str(src_path), *scene_names,
             ]
-            subprocess.run(cmd, cwd=str(root), env=base_env, check=True, timeout=timeout)
+            run_subprocess(cmd, cwd=str(root), env=base_env, check=True, capture_output=False, on_error="raise", timeout=timeout)
             saved_items: list[tuple[str, Path]] = []
             for cls_name, dest in shot_items:
                 imgs = sorted(m_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
@@ -2998,7 +2778,7 @@ def render_smoke_stills(
                 "--media_dir", str(m_dir),
                 str(REPO_ROOT / fname), cls_name,
             ]
-            subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
+            run_subprocess(cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
             imgs = sorted(m_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
             if not imgs:
                 raise FileNotFoundError(f"Smoke PNG not found for {cls_name}")
@@ -3014,7 +2794,7 @@ def render_smoke_stills(
                 "--media_dir", str(m_dir),
                 str(REPO_ROOT / fname), cls_name,
             ]
-            subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
+            run_subprocess(cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
             imgs = sorted(m_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
             if not imgs:
                 raise FileNotFoundError(f"Smoke PNG not found for {cls_name}")
@@ -3088,7 +2868,7 @@ def run_localization_and_publish(
     if len(cmd) == 2:
         return False
     print(f"[build_video] running localization/publish: {' '.join(cmd)}")
-    subprocess.run(cmd, cwd=str(root), check=True, timeout=timeout)
+    run_subprocess(cmd, cwd=str(root), check=True, capture_output=False, on_error="raise", timeout=timeout)
     return True
 
 
@@ -3582,7 +3362,7 @@ def _prepare_profile_audio_mix(
                 voice_pcm=bool(args.voice_pcm),
                 tts_mastering=bool(args.tts_mastering),
             )
-            subprocess.run(mix_cmd, cwd=str(REPO_ROOT), check=True, timeout=DEFAULT_FFMPEG_TIMEOUT)
+            run_subprocess(mix_cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=DEFAULT_FFMPEG_TIMEOUT)
         except Exception:
             tmp_mix_wav.unlink(missing_ok=True)
             raise

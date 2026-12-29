@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 import json
 from pathlib import Path
 import re
@@ -42,6 +41,8 @@ try:
         resolve_episode_script_path,
     )
     from pipeline import captions as _canonical_captions
+    from pipeline import qc_core as _qc_core
+    from pipeline.captions import SubtitleCue, format_srt, parse_srt
     from pipeline.common import _safe_ffmpeg_io_path, run_subprocess
 except ImportError:
     from episode import (
@@ -55,6 +56,8 @@ except ImportError:
         resolve_episode_script_path,
     )
     import captions as _canonical_captions
+    import qc_core as _qc_core  # type: ignore[no-redef]
+    from captions import SubtitleCue, format_srt, parse_srt  # type: ignore[no-redef]
     from common import _safe_ffmpeg_io_path, run_subprocess
 
 DIST_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
@@ -182,67 +185,7 @@ CHAPTER_TITLES_EN: tuple[str, ...] = tuple(
 )
 
 
-@dataclass(frozen=True)
-class SubtitleCue:
-    """Single timed subtitle cue."""
-
-    index: int
-    start_srt: str
-    end_srt: str
-    text: str
-
-    @property
-    def start_vtt(self) -> str:
-        return self.start_srt.replace(",", ".")
-
-    @property
-    def end_vtt(self) -> str:
-        return self.end_srt.replace(",", ".")
-
-
-def parse_srt(srt_text: str) -> list[SubtitleCue]:
-    """Parse SubRip (.srt) text into ordered SubtitleCue records."""
-    normalized = srt_text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
-    blocks = re.split(r"\n{2,}", normalized.strip())
-    cues: list[SubtitleCue] = []
-    for block in blocks:
-        lines = [ln for ln in block.split("\n") if ln.strip() != ""]
-        if not lines:
-            continue
-        if len(lines) < 3:
-            raise ValueError(f"Malformed SRT cue block: {block!r}")
-        try:
-            idx = int(lines[0].strip())
-        except ValueError as exc:
-            raise ValueError(f"Invalid SRT cue index: {lines[0]!r}") from exc
-        m = _SRT_TIMING_RE.match(lines[1].strip())
-        if not m:
-            raise ValueError(f"Invalid SRT timing line at cue {idx}: {lines[1]!r}")
-        payload = "\n".join(lines[2:])
-        cues.append(
-            SubtitleCue(
-                index=idx,
-                start_srt=m.group(1),
-                end_srt=m.group(2),
-                text=payload,
-            )
-        )
-    if not cues:
-        raise ValueError("SRT input contains zero cues.")
-    return cues
-
-
-def format_srt(cues: Sequence[SubtitleCue]) -> str:
-    """Serialize SubtitleCue sequence to canonical SubRip (.srt)."""
-    if not cues:
-        raise ValueError("Cannot format empty cue list to SRT.")
-    out: list[str] = []
-    for cue in cues:
-        out.append(str(cue.index))
-        out.append(f"{cue.start_srt} --> {cue.end_srt}")
-        out.append(cue.text.strip())
-        out.append("")
-    return "\n".join(out)
+# Canonical SubtitleCue, parse_srt, and format_srt are imported from pipeline.captions above.
 
 
 def format_vtt(
@@ -1766,13 +1709,9 @@ def _measure_audio_loudness_ffmpeg(
     video_path: Path,
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> tuple[float | None, float | None, str | None]:
-    """Delegate loudness measurement to canonical `pipeline.audio_master.measure_loudness`."""
+    """Delegate loudness measurement to canonical `pipeline.qc_core.measure_loudness`."""
     try:
-        from pipeline import audio_master as _am
-    except ImportError:
-        import audio_master as _am  # type: ignore[no-redef]
-    try:
-        res = _am.measure_loudness(video_path, standard="youtube", timeout=timeout)
+        res = _qc_core.measure_loudness(video_path, standard="youtube", timeout=timeout)
     except subprocess.TimeoutExpired:
         return None, None, f"ffmpeg loudness pass timed out after {timeout}s"
     except FileNotFoundError:
@@ -1781,8 +1720,8 @@ def _measure_audio_loudness_ffmpeg(
         return None, None, str(exc)
     lufs = res.get("integrated_lufs")
     tp = res.get("true_peak_dbtp")
-    if lufs is None or tp is None:
-        return None, None, "Unable to parse ffmpeg loudnorm JSON output"
+    if lufs is None or tp is None or not res.get("parsed", True):
+        return None, None, "Unable to parse ffmpeg loudness output"
     return float(lufs), float(tp), None
 
 
@@ -1817,15 +1756,8 @@ def verify_master_export(
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
     measure_loudness: bool = False,
 ) -> dict[str, object]:
-    """Verify canonical 16:9 pre-upload master compliance via `ffprobe`.
-
-    Supports canonical YouTube 8K60 H.265 Main 10 HDR (`7680x4320@60fps`, ITU-R BT.2100-3 PQ/HLG, 48 kHz)
-    and Facebook 1080p60 H.264 SDR (`1920x1080@60fps`, BT.709, 48 kHz).
-    """
+    """Verify canonical 16:9 pre-upload master compliance via canonical `pipeline.qc_core.evaluate_export_encoding`."""
     path = Path(video_path)
-    errors: list[str] = []
-    fixes: list[str] = []
-    checks: dict[str, object] = {}
     norm_profile = str(profile or "auto").strip().lower()
 
     def _fail(err: str, fix: str, chk: dict[str, object] | None = None) -> dict[str, object]:
@@ -1861,114 +1793,29 @@ def verify_master_export(
     if proc.returncode != 0:
         return _fail(f"ffprobe exited with code {proc.returncode}: {proc.stderr.strip()}", "Verify the input file is a valid readable MP4/WebM/MKV media container.", {"ffprobe_exit_code": proc.returncode})
     try:
-        probe = json.loads(proc.stdout)
+        probe_data = json.loads(proc.stdout)
     except json.JSONDecodeError as exc:
         return _fail(f"ffprobe returned malformed JSON: {exc}", "Re-run ffprobe manually to inspect stderr/stdout output.", {"ffprobe_json": False})
 
-    streams = probe.get("streams") or []
-    fmt_tags = (probe.get("format") or {}).get("tags") or {}
+    streams = probe_data.get("streams") or []
+    fmt_tags = (probe_data.get("format") or {}).get("tags") or {}
     video_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
     audio_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
     resolved_profile = norm_profile if norm_profile != "auto" else "youtube-8k60"
-
-    if video_stream is None:
-        errors.append("No video stream found in container.")
-        fixes.append("Mux a 16:9 60fps H.265 Main 10 (8K60 YouTube HDR) or H.264 (1080p60 Facebook SDR) video stream into the master container.")
-    else:
-        codec_name = str(video_stream.get("codec_name") or "").lower()
-        codec_tag = str(video_stream.get("codec_tag_string") or "").lower()
-        width, height = int(video_stream.get("width") or 0), int(video_stream.get("height") or 0)
-        resolved_profile = _resolve_pre_upload_profile(norm_profile, codec_name, codec_tag, width, height)
-        spec = PRE_UPLOAD_PROFILES[resolved_profile]
-        allowed_codecs: tuple[str, ...] = spec["codecs"]  # type: ignore[assignment]
-        expected_w, expected_h = int(spec["width"]), int(spec["height"])  # type: ignore[arg-type]
-
-        codec_ok = codec_name in allowed_codecs or any(codec_tag.startswith(c) for c in allowed_codecs)
-        checks["video_codec"] = {"actual": codec_name or codec_tag, "expected": list(allowed_codecs), "ok": codec_ok}
-        if not codec_ok:
-            errors.append(f"Video codec for {resolved_profile} must be {spec['codec_label']}, got {codec_name or codec_tag!r}.")
-            fixes.append(str(spec["fix_codec"]))
-
-        res_ok = width == expected_w and height == expected_h
-        checks["resolution"] = {"actual": f"{width}x{height}", "expected": f"{expected_w}x{expected_h}", "ok": res_ok}
-        if not res_ok:
-            errors.append(f"Resolution for {resolved_profile} must be {expected_w}x{expected_h}, got {width}x{height}.")
-            fixes.append(str(spec["fix_resolution"]))
-
-        fps = _parse_fps(video_stream.get("avg_frame_rate")) or _parse_fps(video_stream.get("r_frame_rate"))
-        min_fps = float(spec["min_fps"])  # type: ignore[arg-type]
-        fps_ok = fps is not None and fps >= min_fps
-        checks["frame_rate"] = {"actual": round(fps, 3) if fps is not None else None, "min_expected": min_fps, "ok": fps_ok}
-        if not fps_ok:
-            errors.append(f"Frame rate must be >= {min_fps} fps, got {fps}.")
-            fixes.append("Render and mux at 60 fps (`--fps 60` / `-r 60`).")
-
-        cs = str(video_stream.get("color_space") or "").strip().lower()
-        cp = str(video_stream.get("color_primaries") or "").strip().lower()
-        ct = str(video_stream.get("color_transfer") or "").strip().lower()
-        cr = str(video_stream.get("color_range") or "").strip().lower()
-        req_range = "tv"
-        is_hdr_youtube = (
-            resolved_profile == "youtube-8k60"
-            and (
-                codec_name in {"hevc", "h265"}
-                or codec_tag.startswith(("hvc1", "hev1"))
-                or cp == "bt2020"
-            )
+    if video_stream is not None:
+        resolved_profile = _resolve_pre_upload_profile(
+            norm_profile,
+            str(video_stream.get("codec_name") or "").lower(),
+            str(video_stream.get("codec_tag_string") or "").lower(),
+            int(video_stream.get("width") or 0),
+            int(video_stream.get("height") or 0),
         )
-        if is_hdr_youtube:
-            hdr_transfers = tuple(spec.get("hdr_color_transfers") or ("smpte2084", "arib-std-b67"))  # type: ignore[arg-type]
-            color_ok = (
-                cs == str(spec.get("hdr_color_space") or "bt2020nc")
-                and cp == str(spec.get("hdr_color_primaries") or "bt2020")
-                and ct in hdr_transfers
-                and cr == req_range
-            )
-            checks["color_bt2100_3"] = {
-                "color_space": cs or None,
-                "color_primaries": cp or None,
-                "color_transfer": ct or None,
-                "color_range": cr or None,
-                "ok": color_ok,
-            }
-            if not color_ok:
-                errors.append(
-                    f"YouTube 8K60 HDR color metadata must be ITU-R BT.2100-3 "
-                    f"(space='bt2020nc', primaries='bt2020', transfer in {list(hdr_transfers)}, range={req_range!r}), "
-                    f"got space={cs!r}, primaries={cp!r}, transfer={ct!r}, range={cr!r}."
-                )
-                fixes.append("Pass `-colorspace bt2020nc -color_primaries bt2020 -color_trc smpte2084 -color_range tv`.")
-        else:
-            req_color = str(spec["color"])
-            color_ok = cs == req_color and cp == req_color and ct == req_color and cr == req_range
-            checks["color_bt709"] = {
-                "color_space": cs or None,
-                "color_primaries": cp or None,
-                "color_transfer": ct or None,
-                "color_range": cr or None,
-                "ok": color_ok,
-            }
-            if not color_ok:
-                errors.append(
-                    f"Color metadata must be {req_color} (space/primaries/transfer) with color_range={req_range!r}, "
-                    f"got space={cs!r}, primaries={cp!r}, transfer={ct!r}, range={cr!r}."
-                )
-                fixes.append("Pass `-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv`.")
 
-    if audio_stream is None:
-        errors.append("No audio stream found in container.")
-        fixes.append("Mux the 48 kHz mastered audio track (`-ar 48000`) into the container.")
-    else:
-        try:
-            sr = int(audio_stream.get("sample_rate") or 0)
-        except ValueError:
-            sr = 0
-        sr_ok = sr == REQUIRED_AUDIO_SAMPLE_RATE
-        checks["audio_sample_rate"] = {"actual_hz": sr, "expected_hz": REQUIRED_AUDIO_SAMPLE_RATE, "ok": sr_ok}
-        if not sr_ok:
-            errors.append(f"Audio sample rate must be {REQUIRED_AUDIO_SAMPLE_RATE} Hz, got {sr} Hz.")
-            fixes.append("Resample audio master to 48000 Hz (`-ar 48000`).")
-
+    loudness_info: dict[str, object] | None = None
+    errors: list[str] = []
+    fixes: list[str] = []
+    lufs = true_peak = None
+    if audio_stream is not None:
         combined_tags: dict[str, object] = {**fmt_tags, **(audio_stream.get("tags") or {})}
         lufs = _extract_numeric_tag(combined_tags, ("integrated_lufs", "loudness_lufs", "lufs", "r128_track_gain"))
         true_peak = _extract_numeric_tag(combined_tags, ("true_peak_dbtp", "true_peak", "max_true_peak", "peak_dbfs"))
@@ -1980,20 +1827,75 @@ def verify_master_export(
             else:
                 lufs = m_lufs if lufs is None else lufs
                 true_peak = m_tp if true_peak is None else true_peak
+        if lufs is not None or true_peak is not None:
+            loudness_info = {
+                "lufs": lufs if lufs is not None else TARGET_LUFS,
+                "true_peak": true_peak if true_peak is not None else MAX_TRUE_PEAK_DBTP,
+            }
 
-        lufs_ok = lufs is None or abs(lufs - TARGET_LUFS) <= LUFS_TOLERANCE
-        if not lufs_ok and lufs is not None:
-            errors.append(f"Audio integrated loudness {lufs:.2f} LUFS is outside {TARGET_LUFS:.1f} ± {LUFS_TOLERANCE:.1f} LUFS.")
-            fixes.append("Normalize audio to -14.0 LUFS (`loudnorm=I=-14:TP=-1:LRA=11`).")
-        peak_ok = true_peak is None or true_peak <= MAX_TRUE_PEAK_DBTP
-        if not peak_ok and true_peak is not None:
-            errors.append(f"Audio true peak {true_peak:.2f} dBTP exceeds ceiling {MAX_TRUE_PEAK_DBTP:.1f} dBTP.")
-            fixes.append("Apply true-peak limiter at -1.0 dBTP ceiling.")
-        checks["audio_loudness_peak"] = {
-            "integrated_lufs": lufs, "target_lufs": TARGET_LUFS,
-            "true_peak_dbtp": true_peak, "max_true_peak_dbtp": MAX_TRUE_PEAK_DBTP,
-            "ok": lufs_ok and peak_ok,
+    v_codec_lower = str(video_stream.get("codec_name") or "").lower() if video_stream is not None else ""
+    eval_profile = (
+        "youtube-8k60-sdr"
+        if resolved_profile == "youtube-8k60" and v_codec_lower == "h264"
+        else resolved_profile
+    )
+    _, core_report = _qc_core.evaluate_export_encoding(
+        probe_data,
+        profile=eval_profile,
+        loudness_info=loudness_info,
+        check_bitrate=False,
+        require_level=False,
+        require_field_order=False,
+        require_pix_fmt=False,
+        require_video_profile=False,
+        require_av_parity=False,
+        loudness_target_lufs=TARGET_LUFS,
+        loudness_tolerance_lu=LUFS_TOLERANCE,
+        true_peak_max_dbtp=MAX_TRUE_PEAK_DBTP,
+    )
+    core_checks = core_report["checks"]
+    checks: dict[str, object] = dict(core_checks)
+    if "video_resolution" in core_checks:
+        checks["resolution"] = core_checks["video_resolution"]
+    if "video_fps" in core_checks:
+        checks["frame_rate"] = core_checks["video_fps"]
+    color_ok = bool(
+        core_checks.get("color_bt2100_3", core_checks.get("color_bt709", {})).get("ok", True)
+        and core_checks.get("color_range", {}).get("ok", True)
+    )
+    v_color_range = str(video_stream.get("color_range") or "").lower() if video_stream is not None else ""
+    if "color_bt709" not in checks:
+        base_color = dict(core_checks.get("color_bt2100_3") or {})
+        base_color["ok"] = color_ok
+        base_color["color_range"] = v_color_range
+        checks["color_bt709"] = base_color
+    else:
+        checks["color_bt709"] = {
+            **dict(checks["color_bt709"]),
+            "ok": bool(checks["color_bt709"].get("ok", True)) and color_ok,
+            "color_range": v_color_range,
         }
+    if "audio_stream" in core_checks:
+        sr_actual = (core_checks["audio_stream"].get("actual") or {}).get("sample_rate") if isinstance(core_checks["audio_stream"].get("actual"), dict) else None
+        checks["audio_sample_rate"] = {"actual_hz": sr_actual or 0, "expected_hz": REQUIRED_AUDIO_SAMPLE_RATE, "ok": sr_actual == REQUIRED_AUDIO_SAMPLE_RATE}
+    checks["audio_loudness_peak"] = {
+        "integrated_lufs": lufs, "target_lufs": TARGET_LUFS,
+        "true_peak_dbtp": true_peak, "max_true_peak_dbtp": MAX_TRUE_PEAK_DBTP,
+        "ok": core_checks.get("audio_loudness", {}).get("ok", True),
+    }
+
+    for v_msg in core_report["violations"]:
+        errors.append(v_msg)
+        if v_msg.startswith("audio_loudness"):
+            fixes.append("Normalize audio to -14.0 LUFS (`loudnorm=I=-14:TP=-1:LRA=11`).")
+        elif v_msg.startswith("audio_stream"):
+            fixes.append("Mux the 48 kHz AAC-LC mastered audio track (`-ar 48000`) into the container.")
+        elif v_msg.startswith("color_bt2100_3"):
+            fixes.append("Pass `-colorspace bt2020nc -color_primaries bt2020 -color_trc smpte2084 -color_range tv`.")
+        elif v_msg.startswith("color_bt709"):
+            fixes.append("Pass `-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv`.")
+        else:
+            fixes.append(f"Re-encode master to match canonical {resolved_profile} specification.")
 
     return {"passed": not errors, "profile": resolved_profile, "video_path": str(path), "checks": checks, "errors": errors, "actionable_fixes": fixes}
 

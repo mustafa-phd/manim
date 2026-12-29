@@ -20,12 +20,6 @@ _SHOT_AST_CACHE: dict[
 ] = {}
 
 
-def clear_shot_ast_cache() -> None:
-    """Clear the stat-keyed AST shot discovery cache (useful in tests)."""
-    with _SHOT_AST_CACHE_LOCK:
-        _SHOT_AST_CACHE.clear()
-
-
 def is_scene_class(node: ast.AST) -> bool:
     """Return True if an AST ClassDef inherits from a Manim Scene/ThreeDScene base."""
     if not isinstance(node, ast.ClassDef):

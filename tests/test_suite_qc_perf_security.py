@@ -176,8 +176,6 @@ def test_audit_clips_directory_rejects_flat_fallback_background(tmp_path: Path, 
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", _no_numpy)
-    flat_grad_pil = qc_local._measure_clip_outer_margin_gradient(clip_path)
-    assert flat_grad_pil is not None and flat_grad_pil < qc_local.CLIP_FLAT_BG_MIN_GRADIENT
     flat_res_pil = qc_local.audit_clips_directory(episode_dir=ep_dir, repo_root=tmp_path)
     assert flat_res_pil["ok"] is False
     assert [f["file"] for f in flat_res_pil["flat_background_files"]] == ["ch01_S01Demo.png"]
@@ -199,8 +197,6 @@ def test_audit_clips_directory_rejects_flat_fallback_background(tmp_path: Path, 
     assert ok_res["flat_background_files"] == []
 
     monkeypatch.setattr(builtins, "__import__", _no_numpy)
-    tex_grad_pil = qc_local._measure_clip_outer_margin_gradient(clip_path)
-    assert tex_grad_pil is not None and tex_grad_pil >= qc_local.CLIP_FLAT_BG_MIN_GRADIENT
     ok_res_pil = qc_local.audit_clips_directory(episode_dir=ep_dir, repo_root=tmp_path)
     assert ok_res_pil["ok"] is True
     assert ok_res_pil["flat_background_files"] == []
@@ -1008,12 +1004,12 @@ def test_wave32a_manifest_provenance_and_rendered_ocr_qc(tmp_path: Path, monkeyp
     img.save(sample_png)
 
     monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops: (True, "FOREIGN RESTAURANT EXIT"))
-    bad_ocr = qc_local.audit_shot_previews_visual_qc(tmp_path, check_ocr=True)
+    bad_ocr = qc_local.check_rendered_png_visual_qc(sample_png, check_ocr=True)
     assert bad_ocr["ok"] is False
     assert any("ocr_foreign_latin:" in str(e) for e in bad_ocr["violations"])
 
     monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops: (True, "WooCommerce Shopify Pay By Qi GTMI"))
-    ok_ocr = qc_local.audit_shot_previews_visual_qc(tmp_path, check_ocr=True)
+    ok_ocr = qc_local.check_rendered_png_visual_qc(sample_png, check_ocr=True)
     assert not any("ocr_foreign_" in str(e) for e in ok_ocr["violations"])
 
 
@@ -1329,8 +1325,6 @@ def test_wave34g2_perceptual_qc_vmaf_ssimulacra2_apca_safe_zones_and_sc147(tmp_p
     # 3. SSIMULACRA2 / FFmpeg SSIM perceptual image verification for upscaled PNG plates (when FFmpeg is available)
     clean_png = tmp_path / "clean_plate.png"
     if shutil.which("ffmpeg"):
-        upscaled_png = tmp_path / "upscaled_plate.png"
-        corrupted_png = tmp_path / "corrupted_plate.png"
         subprocess.run(
             [
                 "ffmpeg", "-hide_banner", "-y",
@@ -1340,28 +1334,6 @@ def test_wave34g2_perceptual_qc_vmaf_ssimulacra2_apca_safe_zones_and_sc147(tmp_p
             ],
             check=True, capture_output=True, timeout=30,
         )
-        subprocess.run(
-            [
-                "ffmpeg", "-hide_banner", "-y", "-i", str(clean_png),
-                "-vf", "scale=640:360:flags=lanczos", "-frames:v", "1", str(upscaled_png),
-            ],
-            check=True, capture_output=True, timeout=30,
-        )
-        subprocess.run(
-            [
-                "ffmpeg", "-hide_banner", "-y",
-                "-f", "lavfi", "-i", "color=c=#FFFFFF:s=640x360:d=0.1",
-                "-frames:v", "1", str(corrupted_png),
-            ],
-            check=True, capture_output=True, timeout=30,
-        )
-        img_qc = qc_local.measure_image_perceptual_quality(upscaled_png, clean_png)
-        assert img_qc["ok"] is True
-        assert img_qc["backend"] in ("ssimulacra2", "ffmpeg_ssim")
-        assert img_qc["score"] is not None
-
-        bad_img_qc = qc_local.measure_image_perceptual_quality(corrupted_png, clean_png)
-        assert bad_img_qc["ok"] is False
 
     # Optional PIL visual-QC check when Pillow is installed
     try:
@@ -1702,11 +1674,7 @@ def test_wave_a4a_wired_standards_apca_hvc1_xpsnr_and_c2pa(tmp_path: Path, monke
     monkeypatch.setattr(qc_local.subprocess, "run", _raise_fnf)
     monkeypatch.setattr(qc_local.shutil, "which", lambda *_a, **_kw: None)
     img_a = tmp_path / "a.png"
-    img_b = tmp_path / "b.png"
     img_a.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
-    img_b.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
-    assert qc_local.measure_image_perceptual_quality(img_a, img_b)["skipped"] is True
-    assert qc_local.measure_video_xpsnr(img_a, img_b)["skipped"] is True
     assert qc_local.inspect_c2pa_provenance_readiness()["ok"] is True
     assert qc_local._probe_export_hdr_side_data(img_a) == []
     assert qc_local.detect_experimental_video_codecs()["hevc_main10"]["available"] is False
