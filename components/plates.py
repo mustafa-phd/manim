@@ -20,6 +20,8 @@ from components.tokens import (
     C,
     _manim,
     hex_to_rgb,
+    is_offline_mode,
+    safe_open_image,
 )
 
 try:
@@ -402,7 +404,8 @@ def open_asset_rgb(assets_dir, subdir_prefix, name, *, allow_remote: bool | None
         real_root = base.parent
         path, rel = resolve_canonical_asset_path(real_root, subdir_prefix, raw)
         if path.exists():
-            return Image.open(path).convert("RGB")
+            with safe_open_image(path) as im:
+                return im.convert("RGB")
         meta = _ensure_asset_via_resolver(rel, fetch_remote=eff_remote) if eff_remote else None
         path, _ = resolve_canonical_asset_path(real_root, subdir_prefix, raw)
         if _is_procedural_meta(meta):
@@ -415,14 +418,16 @@ def open_asset_rgb(assets_dir, subdir_prefix, name, *, allow_remote: bool | None
                 f"Photographic asset {rel!r} resolved only to a procedural fallback (expected real photo at {path})"
             )
         if path.exists():
-            return Image.open(path).convert("RGB")
+            with safe_open_image(path) as im:
+                return im.convert("RGB")
         raise FileNotFoundError(
             f"Photographic asset not found: {rel!r} (expected at {path})"
         )
 
     path = resolve_contained_asset_path(base, name)
     if path.exists():
-        return Image.open(path).convert("RGB")
+        with safe_open_image(path) as im:
+            return im.convert("RGB")
     rel = f"{subdir_prefix}/{name}" if subdir_prefix else str(name)
     meta = _ensure_asset_via_resolver(rel, fetch_remote=eff_remote) if eff_remote else None
     path = resolve_contained_asset_path(base, name)
@@ -436,7 +441,8 @@ def open_asset_rgb(assets_dir, subdir_prefix, name, *, allow_remote: bool | None
             f"Photographic asset {rel!r} resolved only to a procedural fallback (expected real photo at {path})"
         )
     if path.exists():
-        return Image.open(path).convert("RGB")
+        with safe_open_image(path) as im:
+            return im.convert("RGB")
     raise FileNotFoundError(
         f"Photographic asset not found: {rel!r} (expected at {path})"
     )
@@ -518,8 +524,7 @@ def _remote_photo_fetch_enabled(fetch_remote: bool | None = None) -> bool:
     caller passes `fetch_remote=True`. Pytest runs also default to offline unless
     `MANIM_FETCH_REMOTE_PHOTOS=1` or `fetch_remote=True` is explicitly requested.
     """
-    offline_flag = os.environ.get("MANIM_OFFLINE", "").strip().lower()
-    if offline_flag in {"1", "true", "yes", "on"}:
+    if is_offline_mode():
         return False
     env_flag = os.environ.get("MANIM_FETCH_REMOTE_PHOTOS", "").strip().lower()
     if env_flag in {"0", "false", "no", "off"}:
@@ -759,7 +764,8 @@ def make_photo_card(src_img, cache_path, width, height, focus=(0.5, 0.5),
     if not _is_valid_cached_file(cache_path):
         resolved_img = src_img() if callable(src_img) else src_img
         if isinstance(resolved_img, (str, Path)):
-            resolved_img = Image.open(resolved_img).convert("RGB")
+            with safe_open_image(resolved_img) as _opened_img:
+                resolved_img = _opened_img.convert("RGB")
         px_w = max(400, round(width * px_scale))
         px_h = max(200, round(height * px_scale))
         graded = grade_image(
@@ -1002,7 +1008,8 @@ class ChapterPlateEngine:
         if self.offline:
             src_path = self.resolve_source_path(name)
             if src_path.exists():
-                return Image.open(src_path).convert("RGB")
+                with safe_open_image(src_path) as im:
+                    return im.convert("RGB")
             raise FileNotFoundError(
                 f"Photographic asset not found in offline mode: {name!r} (expected at {src_path})"
             )

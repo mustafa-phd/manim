@@ -1148,12 +1148,12 @@ def _cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
 
 
 def _place_opening_headline(head):
-    """Position a Chapter 01 opening headline preserving optional `head.head_buff`."""
+    """Position a Chapter 01 opening headline strictly inside the 10% top safe margin (`SMPTE_TOP_BUFF`)."""
     if head is None:
         head = Dot(radius=0.01).set_opacity(0)
     if head.width > HEADLINE_MAX_WIDTH:
         head.scale_to_fit_width(HEADLINE_MAX_WIDTH)
-    head.to_edge(UP, buff=getattr(head, "head_buff", 0.42))
+    head.to_edge(UP, buff=max(SMPTE_TOP_BUFF, float(getattr(head, "head_buff", SMPTE_TOP_BUFF))))
     head.align_to(Dot([5.69, 0, 0]), RIGHT)
     return head
 

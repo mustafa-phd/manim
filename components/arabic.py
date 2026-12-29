@@ -729,6 +729,10 @@ def ar_decimal_number(
 ):
     """Canonical LaTeX-free DecimalNumber backed by bold Noto Kufi Arabic `Text`."""
     from manim import BOLD, DecimalNumber, Text
+    from manim.mobject.text.numbers import string_to_mob_map
+
+    for _k in [k for k, m in string_to_mob_map.items() if getattr(m, "font", None) != AR_FONT]:
+        del string_to_mob_map[_k]
 
     eff_size = max(int(size), int(MIN_FONT_SIZE))
     eff_weight = BOLD if weight is None else weight

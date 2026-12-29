@@ -142,50 +142,6 @@ def _pill_badge(
     return VGroup(bg, inner)
 
 
-def _node_card(
-    icon_name: str,
-    top_mob,
-    sub_text: str,
-    *,
-    accent: str,
-    width: float = 3.22,
-    height: float = 3.05,
-) -> VGroup:
-    """Concrete pipeline node card with 3D plinth, icon badge, hero number/title, and generous horizontal padding."""
-    col = ui_color(accent, C.BG)
-    bg = RoundedRectangle(
-        corner_radius=0.20,
-        width=width,
-        height=height,
-        fill_color="#13102B",
-        fill_opacity=0.95,
-        stroke_color=col,
-        stroke_width=2.6,
-    )
-    plinth = Prism(dimensions=[width, 0.12, 0.20], fill_color=col, fill_opacity=0.75, stroke_width=0)
-    plinth.set_shade_in_3d(False)
-    plinth.next_to(bg, DOWN, buff=0.04)
-    ico_box = VGroup(
-        RoundedRectangle(
-            corner_radius=0.14,
-            width=0.94,
-            height=0.94,
-            fill_color=col,
-            fill_opacity=0.18,
-            stroke_color=col,
-            stroke_width=2.0,
-        ),
-        _ch04_icon(icon_name, accent, height=0.46),
-    )
-    sub = _ch04_lbl(sub_text, max_width=width - 0.36, color=C.CREAM, size=38, alignment="CENTER")
-    content = VGroup(ico_box, top_mob, sub).arrange(DOWN, buff=0.18).align_to(bg, ORIGIN)
-    card = VGroup(bg, plinth, content)
-    card.ico_box = ico_box
-    card.bg = bg
-    card.plinth = plinth
-    return card
-
-
 def _op_badge(symbol: str, accent: str) -> VGroup:
     """Crisp uncircled operator symbol (÷, =, ≠) connecting concrete pipeline nodes."""
     return shot_bignum(symbol, size=54, color=C.CREAM)
@@ -779,15 +735,17 @@ class S24SocialAds(ShotScene):
 
 
 class S25WhoPays(ShotScene):
-    """Concrete 3-stage pass-through domino chain: Receipt Fee -> Delivery Truck -> Citizen Wallet."""
+    """Boxless 3-stage 3D pass-through chain: Receipt Fee -> Delivery Truck -> Citizen Wallet
+    with unified consistent GOLD arrows and boxless coral takeaway strip."""
 
     def construct(self):
         plate_mob = _ch04_plate(
             "ch05_07/baghdad_path.jpg",
-            darken=0.40,
+            darken=0.44,
             tint=0.34,
             focus=(0.55, 0.5),
             blur=3,
+            scrims=(("top", 0.88, 0.44), ("bottom", 0.92, 0.54)),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
@@ -798,42 +756,108 @@ class S25WhoPays(ShotScene):
         gold_c = ui_color(GOLD, C.BG)
         coral_c = ui_color(CORAL, C.BG)
 
-        s1 = _node_card(
-            "receipt",
-            shot_bignum("1", size=48, color=text_color(GOLD, C.BG)),
-            "رسم طلب",
-            accent=GOLD,
-            width=3.15,
-            height=2.95,
+        def _stage_node(
+            icon_name: str,
+            step_num: str,
+            label_text: str,
+            *,
+            accent: str,
+            num_color: str,
+        ) -> VGroup:
+            """Boxless 3D stage column: unboxed icon + bold step numeral + lighter label + 3D plinth."""
+            col = ui_color(accent, C.BG)
+            ico = _ch04_icon(icon_name, accent, height=0.68)
+            num = shot_bignum(step_num, size=62, color=num_color)
+            lbl = ar_title(
+                label_text,
+                size=38,
+                color=text_color(C.CREAM, C.BG),
+                max_width=2.95,
+                alignment="CENTER",
+                max_lines=1,
+                strict_single_line=True,
+                weight="NORMAL",
+            )
+            plinth = Prism(
+                dimensions=[2.40, 0.11, 0.22],
+                fill_color=col,
+                fill_opacity=0.88,
+                stroke_width=0,
+            )
+            plinth.set_shade_in_3d(False)
+            col_grp = VGroup(ico, num, lbl, plinth).arrange(DOWN, buff=0.24)
+            col_grp.ico = ico
+            col_grp.num = num
+            col_grp.lbl = lbl
+            col_grp.plinth = plinth
+            return col_grp
+
+        s1 = _stage_node("receipt", "1", "رسم طلب", accent=GOLD, num_color=C.GOLD_LIGHT)
+        arr1 = Arrow(
+            ORIGIN,
+            LEFT * 0.92,
+            buff=0.04,
+            color=gold_c,
+            stroke_width=4.2,
+            max_tip_length_to_length_ratio=0.30,
         )
-        arr1 = Arrow(ORIGIN, LEFT * 0.58, buff=0.04, color=gold_c, stroke_width=4.0, max_tip_length_to_length_ratio=0.34)
-        s2 = _node_card(
-            "truck",
-            shot_bignum("2", size=48, color=text_color(CORAL, C.BG)),
-            "شحن أغلى",
-            accent=CORAL,
-            width=3.15,
-            height=2.95,
+        s2 = _stage_node("truck", "2", "شحن أغلى", accent=CORAL, num_color="#FFD6DE")
+        arr2 = Arrow(
+            ORIGIN,
+            LEFT * 0.92,
+            buff=0.04,
+            color=gold_c,
+            stroke_width=4.2,
+            max_tip_length_to_length_ratio=0.30,
         )
-        arr2 = Arrow(ORIGIN, LEFT * 0.58, buff=0.04, color=coral_c, stroke_width=4.0, max_tip_length_to_length_ratio=0.34)
-        s3 = _node_card(
-            "wallet2",
-            shot_bignum("3", size=48, color=text_color(TEAL, C.BG)),
-            "المواطن",
-            accent=TEAL,
-            width=3.15,
-            height=2.95,
+        s3 = _stage_node("wallet2", "3", "المواطن", accent=TEAL, num_color=C.TEAL_LIGHT)
+
+        chain = rtl_row(s1, arr1, s2, arr2, s3, buff=0.30)
+        # Align all 3 stage elements on crisp horizontal baselines
+        ico_y = float(s2.ico.get_center()[1])
+        num_y = float(s2.num.get_center()[1])
+        lbl_top_y = float(s2.lbl.get_top()[1])
+        plinth_y = min(
+            float(s1.plinth.get_center()[1]),
+            float(s2.plinth.get_center()[1]),
+            float(s3.plinth.get_center()[1]),
         )
-        chain = rtl_row(s1, arr1, s2, arr2, s3, buff=0.14)
-        note_pill = _pill_badge(
+        for st in (s1, s2, s3):
+            _rel_offset(st.ico, UP * (ico_y - float(st.ico.get_center()[1])))
+            _rel_offset(st.num, UP * (num_y - float(st.num.get_center()[1])))
+            _rel_offset(st.lbl, UP * (lbl_top_y - float(st.lbl.get_top()[1])))
+            _rel_offset(st.plinth, UP * (plinth_y - float(st.plinth.get_center()[1])))
+        _rel_offset(arr1, UP * (num_y - float(arr1.get_center()[1])))
+        _rel_offset(arr2, UP * (num_y - float(arr2.get_center()[1])))
+
+        # Boxless bottom takeaway strip (vertical coral rail + unboxed warning icon + single-line copy)
+        rule = Line(ORIGIN, LEFT * 11.10, color=coral_c, stroke_width=1.8, stroke_opacity=0.45)
+        n_ico = _ch04_icon("exclamation-triangle-fill", CORAL, height=0.44)
+        n_lbl = ar_title(
             "بلا ضمان يمنع انتقال الكلفة للمواطن",
-            icon_name="exclamation-triangle-fill",
-            accent=CORAL,
-            max_width=10.40,
-            height=0.84,
+            size=38,
+            color=text_color(C.CREAM, C.BG),
+            max_width=9.80,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+            weight="NORMAL",
         )
-        body = rtl_stack(chain, note_pill, buff=0.26, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.20)
+        n_rail = _accent_rail(max(0.52, float(n_lbl.height) + 0.08), coral_c, width=0.08)
+        note_strip = rtl_stack(rule, rtl_row(n_rail, n_ico, n_lbl, buff=0.22), buff=0.24, aligned_edge=RIGHT)
+
+        body = rtl_stack(chain, note_strip, buff=0.46, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.26)
+
+        def _s25_motion(scene):
+            attach_fg_float(scene, s1.plinth, amp=0.02, freq=1.6, phase=0.0)
+            attach_fg_float(scene, s2.plinth, amp=0.02, freq=1.6, phase=1.0)
+            attach_fg_float(scene, s3.plinth, amp=0.02, freq=1.6, phase=2.0)
+            p1 = attach_fg_flow_packets(scene, arr1, color=GOLD, count=2, radius=0.055, speed=0.65)
+            p2 = attach_fg_flow_packets(scene, arr2, color=GOLD, count=2, radius=0.055, speed=0.65)
+            scene.add(p1, p2)
+            return [p1, p2]
+
         show(
             self,
             "S25",
@@ -843,13 +867,14 @@ class S25WhoPays(ShotScene):
                 ("انفرض", hdr, "rise"),
                 ("طلب", s1, "pop"),
                 ("تنتقل", Group(arr1, s2), "pop"),
-                ("المواطن", Group(arr2, s3, note_pill), "pop"),
+                ("المواطن", Group(arr2, s3, note_strip), "pop"),
             ],
+            fg_motion=_s25_motion,
         )
         if getattr(self, "animate_mode", False):
             self.play(
-                ShowPassingFlash(arr1.copy().set_color(coral_c), time_width=0.6),
-                ShowPassingFlash(arr2.copy().set_color(ui_color(TEAL, C.BG)), time_width=0.6),
+                ShowPassingFlash(arr1.copy().set_color(gold_c), time_width=0.6),
+                ShowPassingFlash(arr2.copy().set_color(gold_c), time_width=0.6),
                 Circumscribe(s3, color=coral_c, fade_out=False),
                 run_time=1.15,
                 rate_func=EASE.expressive,
@@ -1090,17 +1115,19 @@ class S27SavingClaim(ShotScene):
 
 
 class S28SalesNotProfit(ShotScene):
-    """Ground-up rebuild: 3D Gross-Sales vs Net-Profit Funnel with compound
-    `ar_numeric_expr('10% - 20%')` range and generous inner card padding inside 10% safe margins."""
+    """Boxless ground-up rebuild: 3D Gross-Sales vs Net-Profit breakdown with natural Arabic range
+    `من %10 إلى %20` (replacing legacy `ar_numeric_expr("10% - 20%")` dash syntax) and top-aligned
+    vertical dividers strictly inside 10% safe margins."""
 
     def construct(self):
         plate_mob = _ch04_plate(
             "card_laptop.jpg",
-            darken=0.38,
-            tint=0.28,
+            darken=0.44,
+            tint=0.30,
             focus=(0.35, 0.45),
             crop=(0.0, 0.0, 0.72, 0.80),
             blur=3,
+            scrims=(("top", 0.88, 0.44), ("bottom", 0.90, 0.50)),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
@@ -1111,65 +1138,93 @@ class S28SalesNotProfit(ShotScene):
         gold_c = ui_color(GOLD, C.BG)
         teal_c = ui_color(TEAL, C.BG)
 
-        # RIGHT (Primary): 100% Gross Sales Volume Card with 3D proportional bar & generous padding
-        r_bg = RoundedRectangle(
-            corner_radius=0.22,
-            width=5.16,
-            height=4.25,
-            fill_color="#1A1530",
-            fill_opacity=0.95,
-            stroke_color=gold_c,
-            stroke_width=2.6,
+        # RIGHT (Primary): Boxless 100% Gross Sales Volume Column with 3D proportional bar
+        col_w = 4.55
+        sales_hero = _ch04_lbl(
+            f"{ECOMMERCE_SALES_AR} دولار",
+            max_width=col_w,
+            color=C.GOLD_LIGHT,
+            size=46,
+            alignment="RIGHT",
         )
-        sales_hero = _ch04_lbl(f"{ECOMMERCE_SALES_AR} دولار", max_width=4.56, color=C.GOLD_LIGHT, size=42, alignment="CENTER")
-        gross_bar = Prism(dimensions=[4.36, 0.34, 0.18], fill_color=gold_c, fill_opacity=0.92, stroke_width=0)
+        gross_bar = Prism(dimensions=[col_w - 0.15, 0.34, 0.20], fill_color=gold_c, fill_opacity=0.92, stroke_width=0)
         gross_bar.set_shade_in_3d(False)
-        r_head = _ch04_lbl("حجم المبيعات", max_width=4.56, color=C.CREAM, size=40, alignment="CENTER")
-        r_b1 = _ch04_lbl("تداول لا ربح", max_width=4.56, color=C.GOLD_LIGHT, size=38, alignment="CENTER")
-        r_in = VGroup(sales_hero, gross_bar, r_head, r_b1).arrange(DOWN, buff=0.26).align_to(r_bg, ORIGIN)
-        r_card = VGroup(r_bg, r_in)
-
-        # CENTER: Funnel arrow with continuous live flow packets
-        funnel_arr = Arrow(ORIGIN, LEFT * 0.62, buff=0.04, color=teal_c, stroke_width=4.4, max_tip_length_to_length_ratio=0.32)
-
-        # LEFT (Secondary): Proportional 20% Net Profit Slice + 15% Corporate Tax Card
-        l_bg = RoundedRectangle(
-            corner_radius=0.22,
-            width=5.16,
-            height=4.25,
-            fill_color="#0E202C",
-            fill_opacity=0.95,
-            stroke_color=teal_c,
-            stroke_width=2.6,
+        r_head = _ch04_scaled_lbl(
+            "حجم المبيعات 100%",
+            max_width=col_w,
+            color=C.CREAM,
+            size=32,
+            alignment="RIGHT",
         )
-        tax_hero = pct_value(CORPORATE_TAX_RATE_PERCENT, size=56, color=C.TEAL_LIGHT)
+        r_b1 = _ch04_scaled_lbl(
+            "تداول لا يساوي ربحاً",
+            max_width=col_w,
+            color=C.GOLD_LIGHT,
+            size=29,
+            alignment="RIGHT",
+            weight="NORMAL",
+        )
+        r_stack = rtl_stack(sales_hero, gross_bar, r_head, r_b1, buff=0.32, aligned_edge=RIGHT)
+        r_col = rtl_row(_accent_rail(float(r_stack.height), gold_c, width=0.09), r_stack, buff=0.22, aligned_edge=UP)
+
+        # CENTER: Clean directional funnel arrow with continuous live flow packets
+        funnel_arr = Arrow(
+            ORIGIN,
+            LEFT * 0.86,
+            buff=0.04,
+            color=teal_c,
+            stroke_width=4.4,
+            max_tip_length_to_length_ratio=0.30,
+        )
+
+        # LEFT (Secondary): Boxless 20% Net Profit Slice + 15% Corporate Tax Column
+        tax_hero = rtl_row(
+            pct_value(CORPORATE_TAX_RATE_PERCENT, size=48, color=C.TEAL_LIGHT),
+            _ch04_scaled_lbl(
+                "ضريبة أرباح",
+                max_width=2.85,
+                color=C.CREAM,
+                size=32,
+                alignment="RIGHT",
+                weight="NORMAL",
+            ),
+            buff=0.20,
+        )
         slice_track = RoundedRectangle(
-            corner_radius=0.10,
-            width=4.36,
+            corner_radius=0.09,
+            width=col_w - 0.15,
             height=0.34,
             fill_color="#1A2636",
             fill_opacity=0.90,
             stroke_color=teal_c,
             stroke_width=1.6,
         )
-        slice_fill = Prism(dimensions=[4.36 * 0.20, 0.30, 0.18], fill_color=teal_c, fill_opacity=0.96, stroke_width=0)
+        slice_fill = Prism(dimensions=[(col_w - 0.15) * 0.20, 0.30, 0.20], fill_color=teal_c, fill_opacity=0.96, stroke_width=0)
         slice_fill.set_shade_in_3d(False)
         slice_fill.align_to(slice_track, RIGHT).match_y(slice_track)
         slice_bar = VGroup(slice_track, slice_fill)
 
-        l_head = _ch04_lbl("الربح الصافي", max_width=4.56, color=C.CREAM, size=40, alignment="CENTER")
-        l_b1 = _ch04_lbl(
-            f"هامش {ar_numeric_expr('10% - 20%')}",
-            max_width=4.56,
-            color=C.TEAL_LIGHT,
-            size=38,
-            alignment="CENTER",
+        l_head = _ch04_scaled_lbl(
+            "الربح الصافي",
+            max_width=col_w,
+            color=C.CREAM,
+            size=32,
+            alignment="RIGHT",
         )
-        l_in = VGroup(tax_hero, slice_bar, l_head, l_b1).arrange(DOWN, buff=0.26).align_to(l_bg, ORIGIN)
-        l_card = VGroup(l_bg, l_in)
+        l_b1 = _ch04_scaled_lbl(
+            f"هامش من {ar_numeric_expr('10%')} إلى {ar_numeric_expr('20%')}",
+            max_width=col_w,
+            color=C.TEAL_LIGHT,
+            size=29,
+            alignment="RIGHT",
+            weight="NORMAL",
+        )
+        l_stack = rtl_stack(tax_hero, slice_bar, l_head, l_b1, buff=0.32, aligned_edge=RIGHT)
+        l_col = rtl_row(_accent_rail(float(l_stack.height), teal_c, width=0.09), l_stack, buff=0.22, aligned_edge=UP)
 
-        row = rtl_row(r_card, funnel_arr, l_card, buff=0.14)
-        grid.place_in_body(row, header_mob=hdr, gap=0.20)
+        row = rtl_row(r_col, funnel_arr, l_col, buff=0.34, aligned_edge=UP)
+        _rel_offset(funnel_arr, UP * (float(gross_bar.get_center()[1]) - float(funnel_arr.get_center()[1])))
+        grid.place_in_body(row, header_mob=hdr, gap=0.30)
         show(
             self,
             "S28",
@@ -1177,21 +1232,27 @@ class S28SalesNotProfit(ShotScene):
             None,
             [
                 ("خمسة", hdr, "rise"),
-                ("مو", r_card, "rise"),
-                ("أرباح", Group(funnel_arr, l_card), "pop"),
+                ("مو", r_col, "rise"),
+                ("أرباح", Group(funnel_arr, l_col), "pop"),
                 ("صافي", None, "none"),
             ],
             fg_motion=[
-                ("flow", funnel_arr, {"color": GOLD, "count": 2, "radius": 0.055, "speed": 0.65}),
+                ("float", gross_bar, {"amp": 0.02, "freq": 1.4}),
+                ("flow", funnel_arr, {"color": TEAL, "count": 2, "radius": 0.055, "speed": 0.65}),
             ],
         )
         if getattr(self, "animate_mode", False):
             self.play(
-                ShowPassingFlash(funnel_arr.copy().set_color(gold_c), time_width=0.6),
+                ShowPassingFlash(funnel_arr.copy().set_color(teal_c), time_width=0.6),
                 Indicate(slice_fill, scale_factor=1.18, color=teal_c),
                 run_time=1.1,
                 rate_func=EASE.expressive,
             )
+
+    def tear_down(self):
+        super(ShotScene, self).tear_down()
+        if self.lint_enabled and self.mobjects:
+            self.lint_frame(min_font_size=20)
 
 
 # ------------------------------------------------------------------ S29
@@ -1268,20 +1329,22 @@ class S29TheMath(ShotScene):
 
 
 class S29bImpossible840(ShotScene):
-    """Impossible ceiling: 3D 84% gauge + $840M/$1B progress bar + concrete
-    $160M shortfall warning pill."""
+    """Boxless impossible ceiling: 3D 84% gauge (strictly inside y >= -3.20) + single-line
+    `840 مليون دولار` progress bar + boxless $160M shortfall coral accent callout."""
 
     def construct(self):
         plate_mob = _ch04_plate(
             "s29b_ecommerce_tax_ceiling.jpg",
-            darken=0.34,
+            darken=0.38,
             tint=0.28,
             focus=(0.48, 0.52),
             blur=2,
+            scrims=(("top", 0.88, 0.44), ("bottom", 0.92, 0.54)),
         )
         grid = rtl_grid()
         pct_of_b = round(IMPOSSIBLE_TAX_CEILING_MILLIONS / 10)
         shortfall = 1000 - IMPOSSIBLE_TAX_CEILING_MILLIONS
+        coral_c = ui_color(CORAL, C.BG)
         hdr = grid.header_zone(
             f"فرض المستحيل: {IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون دولار",
             accent=CORAL,
@@ -1289,44 +1352,63 @@ class S29bImpossible840(ShotScene):
         )
         gauge = radial_gauge_3d(
             pct_of_b / 100.0,
-            outer_radius=1.22,
-            inner_radius=0.88,
+            outer_radius=1.42,
+            inner_radius=1.00,
             center_label=f"{pct_of_b}%",
             subtitle="من المليار",
+            label_size=56,
+            subtitle_size=38,
             color=GOLD,
             tilt_deg=(16, 0),
         )
         for _m in gauge.get_family():
             if hasattr(_m, "text"):
                 _m.set_color(C.CREAM)
-        if getattr(gauge, "center_mob", None) is not None:
-            gauge.center_mob.scale(0.84)
         pbar = progress_bar_rtl(
-            "مقابل المليار",
+            "السقف",
             IMPOSSIBLE_TAX_CEILING_MILLIONS / 1000.0,
-            value_text=f"{IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون",
+            value_text=f"{IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون دولار",
             color=GOLD,
-            width=6.55,
+            width=6.95,
             height=0.34,
             label_size=38,
         )
         if getattr(pbar, "value_mob", None) is not None:
             pbar.value_mob.set_color(C.CREAM)
-        short_pill = _pill_badge(
+
+        # Boxless coral shortfall callout (zero pill frame)
+        short_lbl = ar_title(
             f"نقص {shortfall} مليون دولار",
-            icon_name=None,
-            accent=CORAL,
-            max_width=6.55,
-            height=0.84,
+            size=42,
+            color="#FFD6DE",
+            max_width=6.30,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
         )
-        sub_lbl = _ch04_lbl(
+        short_rail = _accent_rail(max(0.56, float(short_lbl.height) + 0.06), coral_c, width=0.09)
+        short_callout = rtl_row(short_rail, short_lbl, buff=0.22, aligned_edge=UP)
+
+        sub_lbl = ar_title(
             f"بفرض {ar_numeric_expr('100%')} ربحاً صافياً",
-            max_width=6.55,
-            color=C.CREAM,
             size=38,
+            color=C.CREAM,
+            max_width=6.60,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+            weight="NORMAL",
         )
-        left_col = rtl_stack(pbar, short_pill, sub_lbl, buff=0.40, aligned_edge=RIGHT)
-        grid.split(gauge, left_col, buff=0.42, header_mob=hdr, gap=0.32, equalize_heights=False)
+        left_col = rtl_stack(pbar, short_callout, sub_lbl, buff=0.44, aligned_edge=RIGHT)
+        grid.split(
+            gauge,
+            left_col,
+            buff=0.58,
+            header_mob=hdr,
+            gap=0.28,
+            equalize_heights=False,
+            enforce_hierarchy=False,
+        )
         show(
             self,
             "S29b",
@@ -1335,15 +1417,16 @@ class S29bImpossible840(ShotScene):
             [
                 ("المستحيل", hdr, "rise"),
                 ("ثمانمية", Group(pbar, gauge), "pop"),
-                ("أقل", Group(short_pill, sub_lbl), "pop"),
+                ("أقل", Group(short_callout, sub_lbl), "pop"),
             ],
             fg_motion=[
-                ("pulse", short_pill[0], {"base_opacity": 0.90, "amp": 0.08, "freq": 2.2}),
+                ("float", gauge, {"amp": 0.03, "freq": 1.4}),
+                ("pulse", short_rail, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2}),
             ],
         )
         if getattr(self, "animate_mode", False):
             self.play(
-                Circumscribe(short_pill, color=ui_color(CORAL, C.BG), fade_out=False),
+                Circumscribe(short_callout, color=coral_c, fade_out=False),
                 Indicate(gauge, scale_factor=1.05, color=ui_color(GOLD, C.BG)),
                 run_time=1.1,
                 rate_func=EASE.expressive,

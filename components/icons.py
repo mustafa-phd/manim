@@ -557,6 +557,28 @@ def sanitize_svg_markup(svg_markup: str, *, reject_dtd: bool = True) -> str:
     return ET.tostring(root, encoding="unicode")
 
 
+def validate_and_sanitize_svg_strict(raw_markup: str) -> str:
+    """Strictly reject DTD/ENTITY, <script>, and external http/https/file URIs before sanitizing SVG."""
+    import re
+
+    text = str(raw_markup or "")
+    if not text.strip():
+        raise ValueError("SVG markup must be a non-empty string.")
+    if re.search(r"<!\s*(?:DOCTYPE|ENTITY|ELEMENT|ATTLIST|NOTATION)\b|<\?\s*xml-stylesheet\b", text, flags=re.IGNORECASE):
+        raise ValueError("SVG markup rejected: <!DOCTYPE> / <!ENTITY> declarations are forbidden.")
+    if re.search(r"<\s*(?:[A-Za-z0-9_.-]+:)?script\b", text, flags=re.IGNORECASE):
+        raise ValueError("SVG markup rejected: <script> elements are forbidden.")
+    without_xmlns = re.sub(
+        r"""\bxmlns(?::[A-Za-z0-9_.-]+)?\s*=\s*(?:"[^"]*"|'[^']*')""",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if re.search(r"(?:https?|file)\s*://", without_xmlns, flags=re.IGNORECASE):
+        raise ValueError("SVG markup rejected: external http://, https://, or file:// references are forbidden.")
+    return sanitize_svg_markup(text, reject_dtd=True)
+
+
 @lru_cache(maxsize=512)
 def _load_sanitized_svg_cached(
     svg_path_str: str,
@@ -872,6 +894,7 @@ __all__ = [
     "paired_icon_height",
     "resolve_icon_path",
     "sanitize_svg_markup",
+    "validate_and_sanitize_svg_strict",
     "flatten_icon_layers",
     "load_sanitized_svg_mobject",
     "load_icon_svg_text",

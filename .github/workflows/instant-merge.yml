@@ -134,18 +134,19 @@ jobs:
             done
           }
 
-          state="" is_draft="" mergeable="" merge_state="" head_oid="" is_cross_repo=""
+          state="" is_draft="" mergeable="" merge_state="" head_oid="" head_ref="" is_cross_repo=""
 
           fetch_pr_state() {
             local combined
             if ! run_gh_with_retry gh pr view "$PR_URL" \
-              --json state,isDraft,mergeable,mergeStateStatus,headRefOid,isCrossRepository \
+              --json state,isDraft,mergeable,mergeStateStatus,headRefOid,headRefName,isCrossRepository \
               --jq '[
                 (.state // "UNKNOWN"),
                 (.isDraft // false | tostring),
                 (.mergeable // "UNKNOWN"),
                 (.mergeStateStatus // "UNKNOWN"),
                 (if (.headRefOid // "") == "" then "NONE" else .headRefOid end),
+                (if (.headRefName // "") == "" then "NONE" else .headRefName end),
                 (.isCrossRepository // false | tostring)
               ] | @tsv'; then
               combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
@@ -163,9 +164,12 @@ jobs:
               exit 1
             fi
 
-            IFS=$'\t' read -r state is_draft mergeable merge_state head_oid is_cross_repo <<< "$GH_STDOUT"
+            IFS=$'\t' read -r state is_draft mergeable merge_state head_oid head_ref is_cross_repo <<< "$GH_STDOUT"
             if [ "$head_oid" = "NONE" ]; then
               head_oid=""
+            fi
+            if [ "$head_ref" = "NONE" ]; then
+              head_ref=""
             fi
 
             if [ -z "${HEAD_SHA:-}" ] && [ -n "$head_oid" ]; then
@@ -335,12 +339,58 @@ jobs:
             return 1
           }
 
+          dispatch_ci_after_behind_update() {
+            local sha="$1"
+            local combined existing_checks=""
+
+            if [ "${USING_CUSTOM_TOKEN:-false}" = "true" ]; then
+              echo "Using custom token (AUTO_MERGE_TOKEN); skipping explicit ci.yml dispatch for ${sha} because synchronize event triggers CI."
+              return 0
+            fi
+
+            if run_gh_with_retry gh api "repos/$GITHUB_REPOSITORY/commits/${sha}/check-runs" \
+              --jq '
+                (.check_runs // [])
+                | map(select((.name // "") != "merge" and (.name // "") != "Instant Merge PRs"))
+                | length
+              '; then
+              existing_checks=$(printf '%s' "${GH_STDOUT:-0}" | tr -d '[:space:]')
+              if [[ "$existing_checks" =~ ^[0-9]+$ ]] && [ "$existing_checks" -gt 0 ]; then
+                echo "Found ${existing_checks} existing CI check run(s) for updated commit ${sha}; skipping explicit ci.yml dispatch."
+                return 0
+              fi
+            else
+              combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+              if is_auth_error "$combined"; then
+                fail_auth_error "gh api check-runs ${sha}" "$combined"
+              fi
+              echo "WARNING: Failed to query check runs for ${sha} before explicit CI dispatch (exit=${GH_RC}): $(flatten_msg "$combined"); proceeding with explicit ci.yml dispatch." >&2
+            fi
+
+            if [ -z "${head_ref:-}" ]; then
+              echo "::error title=Missing PR head branch::Cannot dispatch ci.yml for PR #${PR_NUMBER} (${sha}) because headRefName is empty." >&2
+              exit 1
+            fi
+
+            echo "No CI check runs exist for updated commit ${sha} (USING_CUSTOM_TOKEN=${USING_CUSTOM_TOKEN:-false}); explicitly dispatching ci.yml on '${head_ref}'..."
+            if ! run_gh_with_retry gh workflow run ci.yml --repo "${{ github.repository }}" --ref "$head_ref"; then
+              combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+              if is_auth_error "$combined"; then
+                fail_auth_error "gh workflow run ci.yml --ref ${head_ref}" "$combined"
+              fi
+              echo "::error title=Failed to dispatch CI after branch update::Explicit gh workflow run ci.yml --ref '${head_ref}' failed for PR #${PR_NUMBER} (${sha}) (exit=${GH_RC}): $(flatten_msg "$combined")" >&2
+              exit 1
+            fi
+
+            echo "Successfully dispatched ci.yml on '${head_ref}' for updated commit ${sha}."
+          }
+
           wait_for_ci_checks() {
             local sha="$HEAD_SHA"
             local max_polls=60
             local poll_interval=15
             local poll=1
-            local combined summary non_self_total pending_count failed_list
+            local combined non_self_total pending_count failed_list
 
             echo "Waiting for CI checks to pass on PR #${PR_NUMBER} (commit ${sha})..."
             while [ "$poll" -le "$max_polls" ]; do
@@ -403,6 +453,61 @@ jobs:
             exit 1
           }
 
+          cleanup_pr_caches() {
+            local pr_ref="refs/pull/${PR_NUMBER}/merge"
+            local caches="" cache_id cache_ref cache_key cache_size combined
+            local deleted_count=0 freed_bytes=0 failed_count=0 freed_mib
+
+            echo "Listing Actions caches for merged PR #${PR_NUMBER} (${pr_ref})..."
+            if ! run_gh_with_retry gh api --paginate -X GET "repos/$GITHUB_REPOSITORY/actions/caches" \
+              -f "ref=${pr_ref}" \
+              -F "per_page=100" \
+              --jq '.actions_caches[]? | [.id, (.ref // ""), (.key // ""), (.size_in_bytes // 0)] | @tsv'; then
+              combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+              if printf '%s' "$combined" | grep -qiE '(HTTP[[:space:]]+404|(^|[^0-9])404([^0-9]|$)|Not Found)'; then
+                echo "No Actions caches found for '${pr_ref}' (404); treating as clean no-op."
+                return 0
+              fi
+              echo "WARNING: Failed to list Actions caches for '${pr_ref}' (exit=${GH_RC}): $(flatten_msg "$combined"); continuing without failing completed merge." >&2
+              return 0
+            fi
+
+            caches="$GH_STDOUT"
+            if [ -z "$caches" ]; then
+              echo "No Actions caches found for '${pr_ref}'; nothing to delete."
+              return 0
+            fi
+
+            while IFS=$'\t' read -r cache_id cache_ref cache_key cache_size; do
+              [ -z "$cache_id" ] && continue
+              if [[ ! "$cache_id" =~ ^[0-9]+$ ]]; then
+                echo "WARNING: Skipping non-numeric cache ID '${cache_id}' for '${pr_ref}'." >&2
+                failed_count=$(( failed_count + 1 ))
+                continue
+              fi
+
+              if run_gh_with_retry gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/${cache_id}"; then
+                echo "Deleted PR cache id=${cache_id} ref=${cache_ref} key=${cache_key}"
+                deleted_count=$(( deleted_count + 1 ))
+                if [[ "$cache_size" =~ ^[0-9]+$ ]]; then
+                  freed_bytes=$(( freed_bytes + cache_size ))
+                fi
+              else
+                combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+                if printf '%s' "$combined" | grep -qiE '(HTTP[[:space:]]+404|(^|[^0-9])404([^0-9]|$)|Not Found)'; then
+                  echo "PR cache id=${cache_id} ref=${cache_ref} key=${cache_key} already absent (404); treating as clean no-op."
+                else
+                  echo "WARNING: Failed to delete PR cache id=${cache_id} ref=${cache_ref} key=${cache_key} (exit=${GH_RC}): $(flatten_msg "$combined")" >&2
+                  failed_count=$(( failed_count + 1 ))
+                fi
+              fi
+            done <<< "$caches"
+
+            freed_mib=$(awk -v b="$freed_bytes" 'BEGIN { printf "%.1f", b / 1048576 }')
+            echo "Cleaned ${deleted_count} cache(s) for '${pr_ref}' (~${freed_mib} MiB freed, warnings=${failed_count})."
+            return 0
+          }
+
           warm_main_ci_cache() {
             local target_ref="${BASE_REF:-main}"
             local target_git_ref="refs/heads/${target_ref}"
@@ -455,6 +560,7 @@ jobs:
           # CI verification, and mid-flight base-branch advances inside the same workflow run.
           MAX_MERGE_ROUNDS=4
           round=1
+          NEEDS_CI_DISPATCH_SHA=""
           while [ "$round" -le "$MAX_MERGE_ROUNDS" ]; do
             echo "=== Merge round ${round}/${MAX_MERGE_ROUNDS} for PR #${PR_NUMBER} ==="
             poll_mergeability || true
@@ -465,12 +571,16 @@ jobs:
             fi
 
             if [ "$merge_state" = "BEHIND" ]; then
+              prev_head_sha="$HEAD_SHA"
               update_behind_branch_and_poll || true
               # Re-verify state after update attempt
               fetch_pr_state
               check_terminal_or_benign_state
               if [ -n "$head_oid" ]; then
                 HEAD_SHA="$head_oid"
+              fi
+              if [ "$HEAD_SHA" != "$prev_head_sha" ]; then
+                NEEDS_CI_DISPATCH_SHA="$HEAD_SHA"
               fi
               if [ "$merge_state" = "BEHIND" ] && [ "$round" -lt "$MAX_MERGE_ROUNDS" ]; then
                 backoff=$(( round * 5 ))
@@ -481,11 +591,17 @@ jobs:
               fi
             fi
 
+            if [ -n "${NEEDS_CI_DISPATCH_SHA:-}" ] && [ "$NEEDS_CI_DISPATCH_SHA" = "$HEAD_SHA" ]; then
+              dispatch_ci_after_behind_update "$HEAD_SHA"
+              NEEDS_CI_DISPATCH_SHA=""
+            fi
+
             # Never merge red into main: wait for all CI check runs on HEAD_SHA to succeed.
             wait_for_ci_checks
 
             if try_merge ""; then
               echo "PR #${PR_NUMBER} merged successfully on round ${round}."
+              cleanup_pr_caches
               warm_main_ci_cache
               exit 0
             fi
@@ -536,4 +652,5 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          USING_CUSTOM_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN != '' }}
           GH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN || secrets.GITHUB_TOKEN }}
