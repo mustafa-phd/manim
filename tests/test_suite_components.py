@@ -535,9 +535,11 @@ def test_primary_greater_than_secondary_visual_and_typography_hierarchy():
     compact_3d = radial_gauge_3d(0.65, subtitle="مقارنة", size="compact")
     assert hero_3d.ring.width > compact_3d.ring.width * 1.35
 
-    # 2. Word & typography font-size hierarchy (never primary <= secondary)
-    assert enforce_typography_hierarchy(38, 38) == (42, 38)
-    assert enforce_typography_hierarchy(44, 50) == (44, 40)
+    # 2. Word & typography font-size hierarchy (never primary <= secondary, secondary <= 2/3 primary)
+    p1, s1 = enforce_typography_hierarchy(38, 38)
+    assert p1 > s1 and s1 <= p1 * (2.0 / 3.0) + 1e-6
+    p2, s2 = enforce_typography_hierarchy(44, 50)
+    assert p2 > s2 and s2 <= p2 * (2.0 / 3.0) + 1e-6
 
     _ml, val_mob, unit_mob = build_inline_metric_unit("590", "قرار وزاري", value_size=56, unit_size=38)
     assert eff_pt(val_mob) > eff_pt(unit_mob)
@@ -1401,9 +1403,9 @@ def test_cine_modes_forward_word_timestamps_to_reveal_text(monkeypatch):
 
 
 @pytest.mark.requires_manim
-def test_ziggurat_logo_satellite_orbits_continuously():
-    """The emerald satellite circle in the persistent Ziggurat logo orbits smoothly and continuously
-    along the tilted elliptical ring, occluding behind the Ziggurat on the rear arc, and is never
+def test_channel_logo_satellite_orbits_continuously():
+    """The companion Farqad satellite beacon in the persistent channel logo orbits smoothly and continuously
+    along the tilted elliptical ring, occluding behind the emblem on the rear arc, and is never
     stripped by clear_fg_motion()."""
     import numpy as np
     from components.layout import ensure_logo, header
@@ -1418,23 +1420,23 @@ def test_ziggurat_logo_satellite_orbits_continuously():
     if hasattr(logo, "satellite") and hasattr(logo, "_orbit_state"):
         pos0 = logo.satellite.get_center().copy()
         assert logo._orbit_state["in_front"] is True
-        assert logo.satellite.z_index > logo.ziggurat_front.z_index
+        assert logo.satellite.z_index > logo.emblem_front.z_index
 
         # Advance a quarter orbit (~1.5s): satellite must move cleanly along the ellipse
         logo.update(1.5)
         pos1 = logo.satellite.get_center().copy()
         assert np.linalg.norm(pos1 - pos0) > 0.15
 
-        # Advance to the rear half (~3.0s total): satellite passes behind the Ziggurat
+        # Advance to the rear half (~3.0s total): satellite passes behind the emblem
         logo.update(1.5)
         assert logo._orbit_state["in_front"] is False
-        assert logo.satellite.z_index < logo.ziggurat_front.z_index
-        assert logo.submobjects == [logo.back_arc, logo.satellite, logo.ziggurat_front]
+        assert logo.satellite.z_index < logo.emblem_front.z_index
+        assert logo.submobjects == [logo.back_arc, logo.satellite, logo.emblem_front]
 
         # Advance back to front (~6.0s total full revolution): returns cleanly to start position
         logo.update(3.0)
         assert logo._orbit_state["in_front"] is True
-        assert logo.satellite.z_index > logo.ziggurat_front.z_index
+        assert logo.satellite.z_index > logo.emblem_front.z_index
         assert np.linalg.norm(logo.satellite.get_center() - pos0) < 1e-3
 
         # clear_fg_motion must never strip the persistent brand logo's orbital updater
@@ -1465,21 +1467,21 @@ def test_final_sweep_bidi_bignum_and_kufi_decimal_counter():
     from components.badges import bignum
     from components.layout import counter_num
 
-    # 1. Numeric ranges place start visually RIGHT of end (RTL reading order: 2.4 -> 2.6, 4 -> 5)
+    # 1. Numeric ranges place start visually LEFT of end (natural non-reversed order: 2.4 – 2.6, 4 – 5)
     rng = bignum("2.4–2.6", size=60)
     assert len(rng.submobjects) == 3
-    end_mob, _dash_mob, start_mob = rng.submobjects
-    assert start_mob.get_center()[0] > end_mob.get_center()[0]
+    start_mob, _dash_mob, end_mob = rng.submobjects
+    assert start_mob.get_center()[0] < end_mob.get_center()[0]
 
     rng_ascii = bignum("4-5", size=60)
     assert len(rng_ascii.submobjects) == 3
-    assert rng_ascii.submobjects[2].get_center()[0] > rng_ascii.submobjects[0].get_center()[0]
+    assert rng_ascii.submobjects[0].get_center()[0] < rng_ascii.submobjects[2].get_center()[0]
 
-    # 2. Signed numbers place '+' visually RIGHT of digits so it never collides with Arabic units on LEFT
+    # 2. Signed numbers place '+' visually LEFT of digits (+25, never 25+)
     signed = bignum("+25", size=48)
     assert len(signed.submobjects) == 2
-    digits_mob, sign_mob = signed.submobjects
-    assert sign_mob.get_center()[0] > digits_mob.get_center()[0]
+    sign_mob, digits_mob = signed.submobjects
+    assert sign_mob.get_center()[0] < digits_mob.get_center()[0]
 
     # 3. bignum enforces MIN_FONT_SIZE (38pt) floor
     clamped = bignum("25", size=24)
@@ -1688,21 +1690,310 @@ def test_bidi_numeric_ranges_signs_floor_and_decimal_font():
     from components.badges import bignum
     from components.layout import counter_num
 
-    for expr in ("2.4–2.6", "2.4-2.6", "4–5", "4-5"):
+    for expr in ("2.4–2.6", "2.4-2.6", "4–5", "4-5", "10-20%", "2-6%", "10%–20%"):
         rng = bignum(expr, size=48)
         assert hasattr(rng, "start_mob") and hasattr(rng, "sep_mob") and hasattr(rng, "end_mob")
-        assert rng.start_mob.get_center()[0] > rng.sep_mob.get_center()[0] > rng.end_mob.get_center()[0]
+        assert rng.start_mob.get_center()[0] < rng.sep_mob.get_center()[0] < rng.end_mob.get_center()[0]
 
-    for expr in ("+25", "+75", "+1.8", "-10"):
+    for expr in ("+25", "+75", "+1.8", "-10", "<5%", ">10"):
         sgn = bignum(expr, size=48)
         assert hasattr(sgn, "sign_mob") and hasattr(sgn, "value_mob")
-        assert sgn.sign_mob.get_center()[0] > sgn.value_mob.get_center()[0]
+        assert sgn.sign_mob.get_center()[0] < sgn.value_mob.get_center()[0]
+
+    zero_pct = bignum("0%", size=48)
+    assert hasattr(zero_pct, "digits_mob") and hasattr(zero_pct, "mark_mob")
+    assert zero_pct.digits_mob.get_center()[0] < zero_pct.mark_mob.get_center()[0]
 
     assert ar_numeric_markup("25", size=24)._effective_font_size >= MIN_FONT_SIZE
     assert bignum("25", size=24)._effective_font_size >= MIN_FONT_SIZE
-
     for dn in (ar_decimal_number(42, size=48), counter_num(100, size=48)):
         assert len(dn.submobjects) > 0
         assert all(getattr(m, "font", None) == AR_FONT for m in dn.submobjects)
         dn.set_value(88)
         assert all(getattr(m, "font", None) == AR_FONT for m in dn.submobjects)
+
+
+def test_wave34f1_typography_bidi_3d_episode_facts_and_brand_copy():
+    """Headless-safe Wave 34F-1 verification: <=2/3 typography scale, lighter body weights,
+    WCAG 3.0/2.2 contrast, BiDi order, zero-fill bar, boxless smartphone_mockup, 3D exports,
+    canonical episode facts, and Commercis copy alignment."""
+    import ast
+    import math
+    import re
+    import sys
+
+    from components import arabic as ar_mod
+    from components import tokens as tok
+
+    # 1. Global typography scale: secondary tokens strictly <= 2/3 of paired primary headings
+    for sec_name in ("body", "caption", "footnote"):
+        sec_pt = getattr(tok.SIZE, sec_name)
+        assert sec_pt >= tok.MIN_FONT_SIZE
+        for pri_name in ("card_title", "h1", "headline", "subhead"):
+            pri_pt = getattr(tok.SIZE, pri_name)
+            assert sec_pt / pri_pt <= (2.0 / 3.0) + 1e-6, f"{sec_name}({sec_pt}) / {pri_name}({pri_pt}) > 2/3"
+            hier = tok.validate_wcag30_hierarchy(pri_pt, sec_pt, focal_groups=2)
+            assert hier["ok"] is True, hier["violations"]
+
+    # Flat 38pt next to 46pt/52pt is rejected by validate_wcag30_hierarchy
+    assert tok.validate_wcag30_hierarchy(46, 38)["ok"] is False
+    assert tok.validate_wcag30_hierarchy(52, 38)["ok"] is False
+
+    # enforce_typography_hierarchy enforces <= 2/3 ratio
+    pri_e, sec_e = tok.enforce_typography_hierarchy(46, 38)
+    assert sec_e / pri_e <= (2.0 / 3.0) + 1e-6 and pri_e >= sec_e + tok.SCALE_HIERARCHY.min_font_step
+
+    # Lighter body weights via _kufi_weight_name
+    assert ar_mod._kufi_weight_name(None, size=tok.SIZE.body) == "Regular"
+    assert ar_mod._kufi_weight_name(None, size=tok.SIZE.caption) == "Regular"
+    assert ar_mod._kufi_weight_name(None, size=tok.SIZE.footnote) == "Regular"
+    assert ar_mod._kufi_weight_name(None, size=34) == "Medium"
+    assert ar_mod._kufi_weight_name(None, size=tok.SIZE.card_title) == "Bold"
+    assert ar_mod._kufi_weight_name(None, size=tok.SIZE.headline) == "Bold"
+
+    # WCAG 3.0 APCA (|Lc| >= 75 body, >= 60 large) + WCAG 2.2 AA/AAA on all token tiers
+    token_checks = tok.validate_typography_token_contrast()
+    assert len(token_checks) >= 80
+
+    # 2. BiDi numeric order (0% not %0, +1.8 not 1.8+, 2.4–2.6 not 2.6–2.4) and zero-fill progress_bar_rtl
+    repo_root = Path(__file__).resolve().parents[1]
+    badges_src = (repo_root / "components" / "badges.py").read_text(encoding="utf-8")
+    assert "VGroup(start_mob, sep_mob, end_mob).arrange(RIGHT" in badges_src
+    assert "VGroup(sign_mob, val_mob).arrange(RIGHT" in badges_src
+    assert "VGroup(digits, mark).arrange(RIGHT" in badges_src
+
+    charts_src = (repo_root / "components" / "charts.py").read_text(encoding="utf-8")
+    assert "clamped = max(0.0, min(1.0, float(frac)))" in charts_src
+    assert "if clamped <= 1e-4:" in charts_src
+
+    # 3. smartphone_mockup has no outer_ring Circle wrapping icon_mob
+    layout_src = (repo_root / "components" / "layout.py").read_text(encoding="utf-8")
+    layout_tree = ast.parse(layout_src)
+    sm_fn = next(n for n in layout_tree.body if isinstance(n, ast.FunctionDef) and n.name == "smartphone_mockup")
+    sm_src = ast.get_source_segment(layout_src, sm_fn) or ""
+    assert "outer_ring" not in sm_src
+
+    # 4. Shared true-3D dossier_3d (1:1.414) & bank_card_3d (1.586:1) exports
+    td_src = (repo_root / "components" / "three_d.py").read_text(encoding="utf-8")
+    td_tree = ast.parse(td_src)
+    td_defs = {n.name for n in td_tree.body if isinstance(n, ast.FunctionDef)}
+    assert {"dossier_3d", "bank_card_3d"}.issubset(td_defs)
+    assert "A4_PORTRAIT_ASPECT = math.sqrt(2.0)" in td_src
+    assert "ID1_CARD_ASPECT = 85.60 / 53.98" in td_src
+    assert abs(math.sqrt(2.0) - 1.41421356) < 1e-5
+    assert abs((85.60 / 53.98) - 1.5857725) < 1e-5
+
+    # 5. Canonical episode facts exports
+    ep_dir = str(repo_root / "videos" / "iraq-digital-govt")
+    if ep_dir not in sys.path:
+        sys.path.insert(0, ep_dir)
+    import episode_facts as ef
+
+    assert ef.GTMI_SAUDI_SCORE == 99.64 and ef.GTMI_SAUDI_SCORE_AR == "99.64"
+    assert ef.GTMI_JORDAN_SCORE == 91.40 and ef.GTMI_JORDAN_SCORE_AR == "91.40"
+    assert ef.DATA_GOVERNANCE_COMMITTEE_AR == "اللجنة العليا للتحول الرقمي والذكاء الاصطناعي"
+    assert ef.DATA_GOVERNANCE_FRAMEWORK_AR == "الإطار الوطني لحوكمة البيانات"
+    assert ef.ALDARRAJI_ADVISOR_TENURE_AR == "2022–2025"
+
+    # 6. Brand terminology alignment (Commercis, zero non-standard Arabic letters, zero غوغل)
+    copy_files = (
+        repo_root / "videos" / "iraq-digital-govt" / "script-round36.txt",
+        repo_root / "videos" / "iraq-digital-govt" / "verification-round36.md",
+        repo_root / "videos" / "iraq-digital-govt" / "script_segments.json",
+        repo_root / "videos" / "iraq-digital-govt" / "captions" / "captions.ar.srt",
+        repo_root / "videos" / "iraq-digital-govt" / "captions" / "captions.ar.vtt",
+        repo_root / "videos" / "iraq-digital-govt" / "captions" / "captions.ar.ttml",
+    )
+    for cf in copy_files:
+        txt = cf.read_text(encoding="utf-8")
+        assert "Commercis" in txt, f"{cf.name} missing canonical English 'Commercis'"
+        assert not re.search(r"(?<!وو)كوميرسيس|(?<!وو)كومرسيس|(?<!وو)كوميرس\b", txt), f"{cf.name} still has Arabic Commercis transliteration"
+        assert not re.search(r"[پچگژڤ]", txt), f"{cf.name} contains non-standard Arabic letter"
+        assert "غوغل" not in txt, f"{cf.name} contains forbidden 'غوغل'"
+
+
+def test_badges_bidi_numeric_parser_ranges_inequalities_signs_and_percents(monkeypatch):
+    """Headless-safe unit tests for components.badges BiDi numeric parser and visual ordering.
+
+    Covers: 10-20%, 2-6%, 10%–20%, <5%, >10, 2.4–2.6, +25, +1.8, and 0%.
+    """
+    import importlib
+    import sys
+
+    try:
+        import manim  # noqa: F401
+        has_manim = True
+    except ImportError:
+        has_manim = False
+
+    if not has_manim:
+        class _FakeMob:
+            def __init__(self, label="", width=0.6, height=0.5):
+                self.label = label
+                self.source_text = label
+                self.width = float(width)
+                self.height = float(height)
+                self.submobjects = []
+                self._x = 0.0
+                self._y = 0.0
+
+            def get_center(self):
+                return (self._x, self._y, 0.0)
+
+            def move_to(self, pt):
+                self._x, self._y = float(pt[0]), float(pt[1])
+                return self
+
+            def shift(self, vec):
+                self._x += float(vec[0])
+                self._y += float(vec[1])
+                for s in self.submobjects:
+                    s.shift(vec)
+                return self
+
+            def match_y(self, other):
+                dy = other.get_center()[1] - self._y
+                self._y += dy
+                for s in self.submobjects:
+                    s.shift((0.0, dy, 0.0))
+                return self
+
+            def align_to(self, other, edge):
+                self.match_y(other)
+                return self
+
+        class _FakeGroup(_FakeMob):
+            def __init__(self, *mobs):
+                super().__init__(label="", width=0.0, height=0.0)
+                self.submobjects = list(mobs)
+                self._recompute_bounds()
+
+            def _recompute_bounds(self):
+                if not self.submobjects:
+                    self.width = 0.0
+                    self.height = 0.0
+                    self._x = 0.0
+                    self._y = 0.0
+                    return
+                xs_l = [m.get_center()[0] - m.width / 2.0 for m in self.submobjects]
+                xs_r = [m.get_center()[0] + m.width / 2.0 for m in self.submobjects]
+                self.width = max(xs_r) - min(xs_l)
+                self.height = max(m.height for m in self.submobjects)
+                self._x = 0.5 * (min(xs_l) + max(xs_r))
+                self._y = sum(m.get_center()[1] for m in self.submobjects) / len(self.submobjects)
+
+            def arrange(self, direction, buff=0.1, **_kw):
+                cursor = 0.0
+                for m in self.submobjects:
+                    dx = (cursor + m.width / 2.0) - m.get_center()[0]
+                    m.shift((dx, 0.0, 0.0))
+                    cursor += m.width + float(buff)
+                self._recompute_bounds()
+                return self
+
+        fake_manim = types.ModuleType("manim")
+        fake_manim.UP = (0.0, 1.0, 0.0)
+        fake_manim.DOWN = (0.0, -1.0, 0.0)
+        fake_manim.LEFT = (-1.0, 0.0, 0.0)
+        fake_manim.RIGHT = (1.0, 0.0, 0.0)
+        fake_manim.ORIGIN = (0.0, 0.0, 0.0)
+        fake_manim.VGroup = _FakeGroup
+        fake_manim.Group = _FakeGroup
+        fake_manim.Circle = lambda radius=0.1, **_kw: _FakeMob("%o", width=radius * 2, height=radius * 2)
+        fake_manim.Line = lambda start, end, **_kw: _FakeMob("/", width=abs(end[0] - start[0]), height=abs(end[1] - start[1]))
+        fake_manim.RoundedRectangle = lambda width=1.0, height=1.0, **_kw: _FakeMob("rect", width=width, height=height)
+        fake_manim.BOLD = "BOLD"
+        fake_manim.MarkupText = lambda text, **_kw: _FakeMob(text, width=max(0.25, 0.22 * len(str(text))), height=0.5)
+        monkeypatch.setitem(sys.modules, "manim", fake_manim)
+
+        fake_icons = types.ModuleType("components.icons")
+        fake_icons.ICONS_ROOT = Path(".")
+        fake_icons._harmonious_secondary_color = lambda c, bg: c
+        fake_icons.flatten_icon_layers = lambda m: m
+        fake_icons.load_icon = lambda *a, **kw: _FakeMob("icon")
+        fake_icons.paired_icon_height = lambda *a, **kw: 0.5
+        fake_icons.resolve_icon_path = lambda *a, **kw: Path(".")
+        monkeypatch.setitem(sys.modules, "components.icons", fake_icons)
+
+        fake_layout = types.ModuleType("components.layout")
+        fake_layout.LayoutOverflowError = RuntimeError
+        fake_layout.fit = lambda m, **_kw: m
+        monkeypatch.setitem(sys.modules, "components.layout", fake_layout)
+
+        monkeypatch.delitem(sys.modules, "components.badges", raising=False)
+
+    badges = importlib.import_module("components.badges")
+    if not has_manim:
+        monkeypatch.setattr(
+            badges,
+            "ar_numeric_markup",
+            lambda text, size=24, color=None, **_kw: _FakeMob(
+                str(text), width=max(0.25, 0.22 * len(str(text))), height=0.5
+            ),
+        )
+
+    # 1. _PCT_TOKEN_RE must NOT mis-capture '-20%' / '-6%' in percentage ranges as negative tokens
+    assert badges._PCT_TOKEN_RE.findall("10-20%") == ["20%"]
+    assert badges._PCT_TOKEN_RE.findall("2-6%") == ["6%"]
+    assert badges._PCT_TOKEN_RE.findall("10%–20%") == ["10%", "20%"]
+    assert badges._PCT_TOKEN_RE.findall("-20%") == ["-20%"]
+    assert badges._PCT_TOKEN_RE.findall("+15%") == ["+15%"]
+
+    # 2. Standard numeric ranges: 2.4–2.6, 4–5 (start LEFT, sep center, end RIGHT)
+    for expr, exp_start, exp_end in (("2.4–2.6", "2.4", "2.6"), ("4–5", "4", "5")):
+        rng = badges.bignum(expr, size=48)
+        assert hasattr(rng, "start_mob") and hasattr(rng, "sep_mob") and hasattr(rng, "end_mob")
+        assert rng.start_mob.source_text == exp_start
+        assert rng.sep_mob.source_text == "–"
+        assert rng.end_mob.source_text == exp_end
+        assert rng.start_mob.get_center()[0] < rng.sep_mob.get_center()[0] < rng.end_mob.get_center()[0]
+
+    # 3. Percentage ranges: 10-20%, 2-6%, 10%–20% (non-reversed, percent mark RIGHT of digits)
+    for expr, exp_start, exp_end in (
+        ("10-20%", "10", "20%"),
+        ("2-6%", "2", "6%"),
+        ("10%–20%", "10%", "20%"),
+    ):
+        for fn in (badges.num, badges.bignum, badges.pct_num):
+            rng = fn(expr, size=48)
+            assert hasattr(rng, "start_mob") and hasattr(rng, "sep_mob") and hasattr(rng, "end_mob")
+            assert rng.start_mob.source_text == exp_start
+            assert rng.end_mob.source_text == exp_end
+            assert rng.start_mob.get_center()[0] < rng.sep_mob.get_center()[0] < rng.end_mob.get_center()[0]
+            assert hasattr(rng.end_mob, "digits_mob") and hasattr(rng.end_mob, "mark_mob")
+            assert rng.end_mob.digits_mob.get_center()[0] < rng.end_mob.mark_mob.get_center()[0]
+            if "%" in exp_start:
+                assert hasattr(rng.start_mob, "digits_mob") and hasattr(rng.start_mob, "mark_mob")
+                assert rng.start_mob.digits_mob.get_center()[0] < rng.start_mob.mark_mob.get_center()[0]
+
+    # 4. Inequality prefixes: <5%, >10 (prefix LEFT, value RIGHT)
+    for fn in (badges.num, badges.bignum, badges.pct_num):
+        lt5 = fn("<5%", size=48)
+        assert hasattr(lt5, "sign_mob") and hasattr(lt5, "value_mob")
+        assert lt5.sign_mob.source_text == "<"
+        assert lt5.value_mob.source_text == "5%"
+        assert lt5.sign_mob.get_center()[0] < lt5.value_mob.get_center()[0]
+        assert lt5.value_mob.digits_mob.get_center()[0] < lt5.value_mob.mark_mob.get_center()[0]
+
+    for fn in (badges.num, badges.bignum):
+        gt10 = fn(">10", size=48)
+        assert hasattr(gt10, "sign_mob") and hasattr(gt10, "value_mob")
+        assert gt10.sign_mob.source_text == ">"
+        assert gt10.value_mob.source_text == "10"
+        assert gt10.sign_mob.get_center()[0] < gt10.value_mob.get_center()[0]
+
+    # 5. Signed values: +25, +1.8 (sign LEFT, digits RIGHT)
+    for expr, exp_sign, exp_val in (("+25", "+", "25"), ("+1.8", "+", "1.8")):
+        for fn in (badges.num, badges.bignum):
+            sgn = fn(expr, size=48)
+            assert hasattr(sgn, "sign_mob") and hasattr(sgn, "value_mob")
+            assert sgn.sign_mob.source_text == exp_sign
+            assert sgn.value_mob.source_text == exp_val
+            assert sgn.sign_mob.get_center()[0] < sgn.value_mob.get_center()[0]
+
+    # 6. Standard percentage: 0% (digits LEFT, % RIGHT)
+    for fn in (badges.num, badges.bignum, badges.pct_num):
+        zero_pct = fn("0%", size=48)
+        assert hasattr(zero_pct, "digits_mob") and hasattr(zero_pct, "mark_mob")
+        assert zero_pct.source_text == "0%"
+        assert zero_pct.digits_mob.get_center()[0] < zero_pct.mark_mob.get_center()[0]

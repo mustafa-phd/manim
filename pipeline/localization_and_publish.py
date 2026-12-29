@@ -46,6 +46,7 @@ try:
     from pipeline.audio_master import EXPORT_PROFILES
     from pipeline.captions import SubtitleCue, format_srt, parse_srt
     from pipeline.common import (
+        CANONICAL_EXPORT_PROFILES,
         DEFAULT_FFPROBE_TIMEOUT,
         DEFAULT_QC_FFMPEG_TIMEOUT,
         DUBBING_SFX_GAIN_BOUNDS_DB,
@@ -79,6 +80,7 @@ except ImportError:
     from audio_master import EXPORT_PROFILES  # type: ignore[no-redef]
     from captions import SubtitleCue, format_srt, parse_srt  # type: ignore[no-redef]
     from common import (
+        CANONICAL_EXPORT_PROFILES,
         DEFAULT_FFPROBE_TIMEOUT,
         DEFAULT_QC_FFMPEG_TIMEOUT,
         DUBBING_SFX_GAIN_BOUNDS_DB,
@@ -111,12 +113,13 @@ DEFAULT_METADATA_SEO = DIST_DIR / "metadata_seo.md"
 DEFAULT_CADENCE_JSON = DIST_DIR / "analytics_cadence.json"
 DEFAULT_ENGAGEMENT_MD = DIST_DIR / "engagement_kit.md"
 
+_CANONICAL_YT_8K60 = CANONICAL_EXPORT_PROFILES["youtube-8k60"]
 MIN_FPS = 59.94
-REQUIRED_COLOR = "bt709"
-REQUIRED_AUDIO_SAMPLE_RATE = 48000
-TARGET_LUFS = -14.0
-LUFS_TOLERANCE = 1.5
-MAX_TRUE_PEAK_DBTP = -1.0
+REQUIRED_COLOR = str(_CANONICAL_YT_8K60["color_space"])
+REQUIRED_AUDIO_SAMPLE_RATE = int(_CANONICAL_YT_8K60["audio_sample_rate"])
+TARGET_LUFS = float(_CANONICAL_YT_8K60["loudness_lufs"])
+LUFS_TOLERANCE = float(_CANONICAL_YT_8K60["loudness_tolerance_lu"])
+MAX_TRUE_PEAK_DBTP = float(_CANONICAL_YT_8K60["true_peak_dbtp"])
 EN_MAX_CPL = 42
 EN_MAX_LINES = 2
 EN_MAX_CPS = 17.0
@@ -973,6 +976,7 @@ def compile_ar_captions_from_script(
     segments_path: Path | None = None,
     write_script: bool = False,
     episode_slug: str = DEFAULT_EPISODE_SLUG,
+    ar_ttml_path: Path | None = None,
 ) -> dict[str, object]:
     """Compile canonical Arabic SRT & WebVTT deterministically from `script_segments.json`.
 
@@ -1084,6 +1088,48 @@ def compile_ar_captions_from_script(
 
     _atomic_write_text(ar_srt_path, srt_content, encoding="utf-8")
     _atomic_write_text(ar_vtt_path, vtt_content, encoding="utf-8")
+    ar_ttml_path = ar_srt_path.with_suffix(".ttml")
+    if ar_ttml_path.is_file():
+        ar_ttml_cues = [
+            {
+                "start": _srt_ts_to_seconds(c.start_srt),
+                "end": _srt_ts_to_seconds(c.end_srt),
+                "lines": c.text.splitlines(),
+            }
+            for c in sub_cues
+        ]
+        cap_mod.write_ttml(
+            ar_ttml_cues,
+            ar_ttml_path,
+            language="ar",
+            direction="rtl",
+            apply_rtl=True,
+        )
+
+    resolved_ar_ttml = ar_ttml_path if ar_ttml_path is not None else Path(ar_srt_path).with_suffix(".ttml")
+    ar_ttml_cues = [
+        {
+            "start": _srt_ts_to_seconds(c.start_srt),
+            "end": _srt_ts_to_seconds(c.end_srt),
+            "lines": c.text.splitlines(),
+        }
+        for c in sub_cues
+    ]
+    cap_mod.write_ttml(
+        ar_ttml_cues,
+        resolved_ar_ttml,
+        language="ar",
+        direction="rtl",
+        apply_rtl=True,
+    )
+    ttml_errors = validate_ttml_track(
+        resolved_ar_ttml,
+        expected_language="ar",
+        expected_direction="rtl",
+        reference_cues=sub_cues,
+    )
+    if ttml_errors:
+        raise ValueError("Compiled Arabic TTML 1.0 invalid: " + "; ".join(ttml_errors))
 
     return {
         "passed": True,
@@ -1094,6 +1140,7 @@ def compile_ar_captions_from_script(
         "violations": 0,
         "ar_srt": str(ar_srt_path),
         "ar_vtt": str(ar_vtt_path),
+        "ar_ttml": str(resolved_ar_ttml),
     }
 
 
@@ -1697,22 +1744,21 @@ def export_en_captions(
     resolved_ar_ttml = ar_ttml_path if ar_ttml_path is not None else ar_srt_path.with_suffix(".ttml")
     resolved_en_ttml = en_ttml_path if en_ttml_path is not None else en_srt_path.with_suffix(".ttml")
     if en_ttml_path is not None or resolved_en_ttml.is_file() or resolved_ar_ttml.is_file():
-        if en_ttml_path is not None or not resolved_en_ttml.is_file():
-            ttml_cue_dicts = [
-                {
-                    "start": _srt_ts_to_seconds(c.start_srt),
-                    "end": _srt_ts_to_seconds(c.end_srt),
-                    "lines": c.text.splitlines(),
-                }
-                for c in en_cues
-            ]
-            _canonical_captions.write_ttml(
-                ttml_cue_dicts,
-                resolved_en_ttml,
-                language="en",
-                direction="ltr",
-                apply_rtl=False,
-            )
+        ttml_cue_dicts = [
+            {
+                "start": _srt_ts_to_seconds(c.start_srt),
+                "end": _srt_ts_to_seconds(c.end_srt),
+                "lines": c.text.splitlines(),
+            }
+            for c in en_cues
+        ]
+        _canonical_captions.write_ttml(
+            ttml_cue_dicts,
+            resolved_en_ttml,
+            language="en",
+            direction="ltr",
+            apply_rtl=False,
+        )
 
     chapters = (
         parse_chapters_from_metadata_seo(
@@ -1943,6 +1989,11 @@ def verify_master_export(
     except (OSError, subprocess.SubprocessError, json.JSONDecodeError, ValueError):
         keyframe_info = {"total_frames": 0, "keyframe_indices": [], "max_gop_frames": 0}
 
+    prof_bounds = PRE_UPLOAD_PROFILES.get(resolved_profile) or {}
+    prof_target_lufs = float(prof_bounds.get("loudness_lufs", TARGET_LUFS))
+    prof_lufs_tol = float(prof_bounds.get("loudness_tolerance_lu", LUFS_TOLERANCE))
+    prof_max_tp = float(prof_bounds.get("true_peak_dbtp", MAX_TRUE_PEAK_DBTP))
+
     _, core_report = _qc_core.evaluate_export_encoding(
         probe_data,
         profile=resolved_profile,
@@ -1955,9 +2006,9 @@ def verify_master_export(
         require_pix_fmt=True,
         require_video_profile=True,
         require_av_parity=True,
-        loudness_target_lufs=TARGET_LUFS,
-        loudness_tolerance_lu=LUFS_TOLERANCE,
-        true_peak_max_dbtp=MAX_TRUE_PEAK_DBTP,
+        loudness_target_lufs=prof_target_lufs,
+        loudness_tolerance_lu=prof_lufs_tol,
+        true_peak_max_dbtp=prof_max_tp,
     )
     core_checks = core_report["checks"]
     checks: dict[str, object] = dict(core_checks)
@@ -1979,8 +2030,9 @@ def verify_master_export(
         sr_actual = (core_checks["audio_stream"].get("actual") or {}).get("sample_rate") if isinstance(core_checks["audio_stream"].get("actual"), dict) else None
         checks["audio_sample_rate"] = {"actual_hz": sr_actual or 0, "expected_hz": REQUIRED_AUDIO_SAMPLE_RATE, "ok": sr_actual == REQUIRED_AUDIO_SAMPLE_RATE}
     checks["audio_loudness_peak"] = {
-        "integrated_lufs": lufs, "target_lufs": TARGET_LUFS,
-        "true_peak_dbtp": true_peak, "max_true_peak_dbtp": MAX_TRUE_PEAK_DBTP,
+        "integrated_lufs": lufs, "target_lufs": prof_target_lufs,
+        "loudness_tolerance_lu": prof_lufs_tol,
+        "true_peak_dbtp": true_peak, "max_true_peak_dbtp": prof_max_tp,
         "ok": core_checks.get("audio_loudness", {}).get("ok", True),
     }
 
@@ -2076,21 +2128,53 @@ def _scan_forbidden_strings(
     return errors
 
 
+def _resolve_kit_editorial_rules(
+    cadence_path: Path,
+    engagement_path: Path,
+    episode_slug: str | None = None,
+) -> object:
+    """Resolve episode editorial_rules for validate_kit() via episode_slug, parent episode.json, or default."""
+    if episode_slug:
+        plugin = load_episode_plugin(episode_slug, required=False)
+        if plugin is not None:
+            return plugin.editorial_rules
+    for cand_path in (cadence_path, engagement_path):
+        parent = Path(cand_path).parent
+        if (parent / "episode.json").is_file():
+            plugin = load_episode_plugin(parent.name, repo_root=parent.parent.parent, required=False)
+            if plugin is not None:
+                return plugin.editorial_rules
+            plugin = load_episode_plugin(parent.name, required=False)
+            if plugin is not None:
+                return plugin.editorial_rules
+    plugin = load_episode_plugin(DEFAULT_EPISODE_SLUG, required=False)
+    return plugin.editorial_rules if plugin is not None else None
+
+
 def validate_kit(
     cadence_path: Path = DEFAULT_CADENCE_JSON,
     engagement_path: Path = DEFAULT_ENGAGEMENT_MD,
+    *,
+    episode_slug: str | None = None,
 ) -> dict[str, object]:
     """Validate `videos/<episode>/analytics_cadence.json` and `videos/<episode>/engagement_kit.md`, including
-    8K60 publish-gate alignment and the Facebook-to-YouTube cross-platform funnel."""
+    8K60 publish-gate alignment, episode editorial rules, and the Facebook-to-YouTube cross-platform funnel."""
     errors: list[str] = []
     cadence: dict[str, object] = {}
     eng_text = ""
+    editorial_rules = _resolve_kit_editorial_rules(cadence_path, engagement_path, episode_slug=episode_slug)
 
     if not cadence_path.is_file():
         errors.append(f"Missing cadence file: {cadence_path}")
     else:
         raw_cadence = cadence_path.read_text(encoding="utf-8")
-        errors.extend(_scan_forbidden_strings(raw_cadence, cadence_path.name, allow_internal_paths=True))
+        errors.extend(
+            _scan_forbidden_strings(
+                raw_cadence,
+                cadence_path.name,
+                editorial_rules=editorial_rules,
+            )
+        )
         if _TRACKING_PARAM_RE.search(raw_cadence):
             errors.append(f"{cadence_path.name} contains banned tracking query parameters (utm_/fbclid/gclid).")
         try:
@@ -2157,7 +2241,13 @@ def validate_kit(
         errors.append(f"Missing engagement kit file: {engagement_path}")
     else:
         eng_text = engagement_path.read_text(encoding="utf-8")
-        errors.extend(_scan_forbidden_strings(eng_text, engagement_path.name))
+        errors.extend(
+            _scan_forbidden_strings(
+                eng_text,
+                engagement_path.name,
+                editorial_rules=editorial_rules,
+            )
+        )
         required_markers = (
             "Viewer Satisfaction Survey",
             "Pinned Community Follow-Up Prompts",
@@ -2340,6 +2430,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         kit_report = validate_kit(
             cadence_path=args.cadence_json,
             engagement_path=args.engagement_md,
+            episode_slug=args.episode,
         )
         results["validate_kit"] = kit_report
         if not kit_report["passed"]:

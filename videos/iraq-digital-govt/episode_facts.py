@@ -40,6 +40,21 @@ class EpisodeFacts:
     corporate_tax_rate_percent: int = 15
     oil_revenue_share_percent: int = 88
     gtmi_iraq_score: float = 46.42
+    # GTMI neighbor scores (World Bank GTMI — matching S108SaudiJordan & script-round36.txt)
+    gtmi_saudi_score: float = 99.64
+    gtmi_saudi_score_ar: str = "99.64"
+    gtmi_jordan_score: float = 91.40
+    gtmi_jordan_score_ar: str = "91.40"
+
+    # Data Governance committee & approved framework (Dec 17, 2026)
+    data_governance_committee_ar: str = "اللجنة العليا للتحول الرقمي والذكاء الاصطناعي"
+    data_governance_framework_ar: str = "الإطار الوطني لحوكمة البيانات"
+
+    # Al-Darraji technical advisor tenure (Nov 2022 – Sep 2025)
+    aldarraji_advisor_start_year: int = 2022
+    aldarraji_advisor_end_year: int = 2025
+    aldarraji_advisor_tenure_ar: str = "2022–2025"
+    aldarraji_advisor_tenure_full_ar: str = "تشرين الثاني 2022 – أيلول 2025"
     # Customs revenue (2025, canonical script: 2.4–2.6T IQD, > $1.8B)
     customs_revenue_iqd_low_trillions: float = 2.4
     customs_revenue_iqd_high_trillions: float = 2.6
@@ -155,6 +170,16 @@ CASH_OUTSIDE_BANKS_INDIC_AR: str = EPISODE_FACTS.cash_outside_banks_indic_ar
 CORPORATE_TAX_RATE_PERCENT: int = EPISODE_FACTS.corporate_tax_rate_percent
 OIL_REVENUE_SHARE_PERCENT: int = EPISODE_FACTS.oil_revenue_share_percent
 GTMI_IRAQ_SCORE: float = EPISODE_FACTS.gtmi_iraq_score
+GTMI_SAUDI_SCORE: float = EPISODE_FACTS.gtmi_saudi_score
+GTMI_SAUDI_SCORE_AR: str = EPISODE_FACTS.gtmi_saudi_score_ar
+GTMI_JORDAN_SCORE: float = EPISODE_FACTS.gtmi_jordan_score
+GTMI_JORDAN_SCORE_AR: str = EPISODE_FACTS.gtmi_jordan_score_ar
+DATA_GOVERNANCE_COMMITTEE_AR: str = EPISODE_FACTS.data_governance_committee_ar
+DATA_GOVERNANCE_FRAMEWORK_AR: str = EPISODE_FACTS.data_governance_framework_ar
+ALDARRAJI_ADVISOR_START_YEAR: int = EPISODE_FACTS.aldarraji_advisor_start_year
+ALDARRAJI_ADVISOR_END_YEAR: int = EPISODE_FACTS.aldarraji_advisor_end_year
+ALDARRAJI_ADVISOR_TENURE_AR: str = EPISODE_FACTS.aldarraji_advisor_tenure_ar
+ALDARRAJI_ADVISOR_TENURE_FULL_AR: str = EPISODE_FACTS.aldarraji_advisor_tenure_full_ar
 CUSTOMS_REVENUE_IQD_LOW_TRILLIONS: float = EPISODE_FACTS.customs_revenue_iqd_low_trillions
 CUSTOMS_REVENUE_IQD_HIGH_TRILLIONS: float = EPISODE_FACTS.customs_revenue_iqd_high_trillions
 CUSTOMS_REVENUE_IQD_RANGE_AR: str = EPISODE_FACTS.customs_revenue_iqd_range_ar
@@ -243,6 +268,10 @@ def find_stale_figures(text: str) -> list[str]:
 
 
 __all__ = [
+    "ALDARRAJI_ADVISOR_END_YEAR",
+    "ALDARRAJI_ADVISOR_START_YEAR",
+    "ALDARRAJI_ADVISOR_TENURE_AR",
+    "ALDARRAJI_ADVISOR_TENURE_FULL_AR",
     "CABINET_DECISION_AR",
     "CABINET_DECISION_NUMBER",
     "CASH_OUTSIDE_BANKS_AR",
@@ -262,6 +291,8 @@ __all__ = [
     "CUSTOMS_REVENUE_USD_FLOOR_AR",
     "CUSTOMS_REVENUE_USD_FLOOR_BILLIONS",
     "DATA_CENTER_OUTAGE_TARGET_PCT",
+    "DATA_GOVERNANCE_COMMITTEE_AR",
+    "DATA_GOVERNANCE_FRAMEWORK_AR",
     "DINAR_CONVERSION_USD_AR",
     "DINAR_CONVERSION_USD_FULL_AR",
     "DINAR_CONVERSION_USD_MILLIONS",
@@ -279,6 +310,10 @@ __all__ = [
     "FEASIBILITY_STUDY_PAGES_AR",
     "FEASIBILITY_STUDY_PAGES_CAVEATED_AR",
     "GTMI_IRAQ_SCORE",
+    "GTMI_JORDAN_SCORE",
+    "GTMI_JORDAN_SCORE_AR",
+    "GTMI_SAUDI_SCORE",
+    "GTMI_SAUDI_SCORE_AR",
     "HUNDRED_DAY_PLAN_AR",
     "IMPOSSIBLE_TAX_CEILING_AR",
     "IMPOSSIBLE_TAX_CEILING_MILLIONS",

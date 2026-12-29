@@ -492,6 +492,11 @@ def parse_args(argv=None):
         action="store_true",
         help="Fail --audit-clips unless 100%% of declared Scene subclasses in chapters/shots*.py have an HD PNG in clips/.",
     )
+    parser.add_argument(
+        "--require-hydrated",
+        action="store_true",
+        help="Fail --audit-deliver when any remote media manifest plate is missing on disk under assets/real/.",
+    )
     return parser.parse_args(argv)
 
 
@@ -2404,42 +2409,488 @@ def _ast_check_scene_inheritance(tree, rel, filename):
     return total, compliant, violations
 
 
-def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
-    """Static AST audit enforcing RTL-safe text routing, BiDi/numeral hygiene, and Scene base classes.
+_RAW_IMAGE_OPEN_EXEMPT_RELS = frozenset({
+    "components/tokens.py",
+    "pipeline/thumbnail_gen.py",
+    "videos/iraq-digital-govt/chapters/shots01_opening.py",
+})
 
-    Checks:
-      1. Zero raw `Text()` / `MarkupText()` calls outside `components/arabic.py`
-         (`rtl_safe_bounds_violations == 0`).
-      2. BiDi isolation & numeral consistency across chapter files:
-         - Zero unbalanced Unicode BiDi isolate/override control characters.
-         - Zero Eastern Arabic-Indic digits mixed into shot copy (Western ASCII `0-9` standard).
-         - Zero raw forbidden spelling (`\u063a\u0648\u063a\u0644` instead of `كوكل`).
-      3. 100% of standalone shot classes in `chapters/shots*.py` inherit `ShotScene`, and
-         100% of chapter scenes in `chapters/drivers.py` / `anim*.py` inherit `SyncedChapterScene`
-         (directly or via a local `SyncedChapterScene` subclass).
-    """
+
+def _is_raw_image_open_call(node: ast.Call) -> bool:
+    """Return True when an AST Call invokes Pillow's raw `Image.open(...)` or `PIL.Image.open(...)`."""
+    fn = node.func
+    if not (isinstance(fn, ast.Attribute) and fn.attr == "open"):
+        return False
+    recv = fn.value
+    if isinstance(recv, ast.Name) and recv.id == "Image":
+        return True
+    if isinstance(recv, ast.Attribute) and recv.attr == "Image":
+        return True
+    return False
+
+
+class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
+    """Single-pass AST visitor combining RTL bypass, call guards, raw Image.open guard,
+    smartphone/typography rules, and (for chapter files) conduit, clamp, literal, and icon checks."""
+
+    _FRAC_VAR_TOKENS = ("frac", "pct", "percent", "ratio", "fee_frac", "rate", "share")
+    _DEDUCTION_FUNC_TOKENS = ("deduction", "split_bar")
+
+    def __init__(
+        self,
+        rel: str,
+        *,
+        is_chapter: bool,
+        check_rtl: bool,
+        check_image_open: bool,
+        available_icons: set[str] | None = None,
+        editorial_rules=None,
+    ) -> None:
+        super().__init__(rel)
+        self.is_chapter = is_chapter
+        self.check_rtl = check_rtl
+        self.check_image_open = check_image_open
+        self.available_icons = available_icons
+        self.editorial_rules = editorial_rules
+        self.rtl_bypass_violations: list[str] = []
+        self.bidi_numeral_violations: list[str] = []
+        self.layout_icon_violations: list[str] = []
+        self._num_env_stack: list[tuple[dict[str, float], bool]] = []
+        self._fn_depth = 0
+        self._deduction_depth = 0
+        self._stretch_depth = 0
+        self._clamp_seen_lines: set[int] = set()
+        self._doc_node_ids: set[int] = set()
+
+    @staticmethod
+    def _kw_num(call_node: ast.Call, names: tuple[str, ...]) -> tuple[str | None, float | None]:
+        for kw in call_node.keywords:
+            if kw.arg in names:
+                val = _extract_numeric_literal(kw.value)
+                if val is not None:
+                    return kw.arg, float(val)
+        return None, None
+
+    def _is_direct_fraction_expr(self, expr: ast.AST) -> bool:
+        if isinstance(expr, ast.BinOp) and isinstance(expr.op, (ast.Mult, ast.Sub, ast.Add)):
+            return False
+        if isinstance(expr, ast.Name):
+            return any(tok in expr.id.lower() for tok in self._FRAC_VAR_TOKENS)
+        if isinstance(expr, ast.Call):
+            cname = _call_func_name(expr) or ""
+            if cname in ("float", "min"):
+                return any(self._is_direct_fraction_expr(a) for a in expr.args)
+        return False
+
+    def _collect_scope_num_env(self, body: list[ast.stmt]) -> dict[str, float]:
+        num_env: dict[str, float] = {}
+        for stmt in body:
+            if isinstance(stmt, ast.Assign):
+                if len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+                    val = _extract_numeric_literal(stmt.value)
+                    if val is not None:
+                        num_env[stmt.targets[0].id] = float(val)
+                elif (
+                    len(stmt.targets) == 1
+                    and isinstance(stmt.targets[0], ast.Tuple)
+                    and isinstance(stmt.value, ast.Tuple)
+                    and len(stmt.targets[0].elts) == len(stmt.value.elts)
+                ):
+                    for t_el, v_el in zip(stmt.targets[0].elts, stmt.value.elts, strict=True):
+                        if isinstance(t_el, ast.Name):
+                            val = _extract_numeric_literal(v_el)
+                            if val is not None:
+                                num_env[t_el.id] = float(val)
+        return num_env
+
+    def _resolve_num(self, expr: ast.AST | None) -> float | None:
+        if expr is None:
+            return None
+        lit = _extract_numeric_literal(expr)
+        if lit is not None:
+            return float(lit)
+        if isinstance(expr, ast.Name) and self._num_env_stack:
+            num_env = self._num_env_stack[-1][0]
+            if expr.id in num_env:
+                return num_env[expr.id]
+        return None
+
+    def _mark_body_docstring(self, body: list[ast.stmt]) -> None:
+        if (
+            body
+            and isinstance(body[0], ast.Expr)
+            and isinstance(body[0].value, ast.Constant)
+            and isinstance(body[0].value.value, str)
+        ):
+            self._doc_node_ids.add(id(body[0].value))
+
+    def visit_Module(self, node: ast.Module) -> None:
+        self._mark_body_docstring(node.body)
+        self._num_env_stack.append((self._collect_scope_num_env(node.body), False))
+        try:
+            self.generic_visit(node)
+        finally:
+            self._num_env_stack.pop()
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        self._mark_body_docstring(node.body)
+        parent_in_phone = self._num_env_stack[-1][1] if self._num_env_stack else False
+        self._num_env_stack.append((self._collect_scope_num_env(node.body), parent_in_phone))
+        try:
+            self.generic_visit(node)
+        finally:
+            self._num_env_stack.pop()
+
+    def _visit_function(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        self._mark_body_docstring(node.body)
+        parent_in_phone = self._num_env_stack[-1][1] if self._num_env_stack else False
+        in_phone = parent_in_phone or ("phone" in node.name.lower())
+        self._num_env_stack.append((self._collect_scope_num_env(node.body), in_phone))
+
+        is_ded = any(tok in node.name.lower() for tok in self._DEDUCTION_FUNC_TOKENS)
+        self._fn_depth += 1
+        if is_ded:
+            self._deduction_depth += 1
+        try:
+            if self.is_chapter:
+                super()._visit_function(node)
+            else:
+                self.generic_visit(node)
+        finally:
+            self._fn_depth -= 1
+            if is_ded:
+                self._deduction_depth -= 1
+            self._num_env_stack.pop()
+
+    def visit_Assign(self, node: ast.Assign) -> None:
+        if isinstance(node.value, ast.Call):
+            cname = _call_func_name(node.value) or ""
+            if cname == "RoundedRectangle":
+                in_phone_helper = self._num_env_stack[-1][1] if self._num_env_stack else False
+                target_names = [t.id.lower() for t in node.targets if isinstance(t, ast.Name)]
+                is_phone_frame = any(
+                    ("phone" in tn and not any(ex in tn for ex in ("photo", "notch", "inner", "logo", "btn", "bar")))
+                    or (in_phone_helper and any(k in tn for k in ("chassis", "bezel", "shell", "frame")))
+                    for tn in target_names
+                )
+                if is_phone_frame:
+                    w_expr = next((kw.value for kw in node.value.keywords if kw.arg == "width"), None)
+                    h_expr = next((kw.value for kw in node.value.keywords if kw.arg == "height"), None)
+                    w_val, h_val = self._resolve_num(w_expr), self._resolve_num(h_expr)
+                    if w_val is not None and h_val is not None and w_val > 0 and h_val < 1.8 * w_val - 1e-6:
+                        self.layout_icon_violations.append(
+                            f"{self.rel}:{node.lineno}: squat smartphone frame ({w_val:.2f}x{h_val:.2f}, "
+                            f"h/w={h_val / w_val:.2f} < 1.80; use smartphone_mockup() with height >= 1.8*width)"
+                        )
+        if self.is_chapter:
+            super().visit_Assign(node)
+        else:
+            self.generic_visit(node)
+
+    def _check_call_rtl_and_guards(self, node: ast.Call, fn_name: str | None) -> None:
+        if fn_name in ("Text", "MarkupText"):
+            self.rtl_bypass_violations.append(
+                f"{self.rel}:{node.lineno}: raw {fn_name}() bypass outside components/arabic.py "
+                "(use components.arabic.ar / big / sub)"
+            )
+        if fn_name == "DecimalNumber":
+            for kw in node.keywords:
+                if kw.arg != "mob_class":
+                    continue
+                mc = kw.value
+                mc_name = (
+                    mc.id if isinstance(mc, ast.Name) else (mc.attr if isinstance(mc, ast.Attribute) else None)
+                )
+                if mc_name == "Text":
+                    has_kufi = any(
+                        k.arg == "font"
+                        and (
+                            (isinstance(k.value, ast.Constant) and k.value.value == "Noto Kufi Arabic")
+                            or (isinstance(k.value, ast.Name) and k.value.id in ("FONT", "AR_FONT"))
+                        )
+                        for k in node.keywords
+                    )
+                    if not has_kufi:
+                        self.layout_icon_violations.append(
+                            f"{self.rel}:{node.lineno}: DecimalNumber(..., mob_class=Text) missing "
+                            "Noto Kufi Arabic font (use counter_num() or mob_class=partial(Text, font=FONT))"
+                        )
+                elif isinstance(mc, ast.Call):
+                    p_fn = mc.func
+                    p_name = (
+                        p_fn.id if isinstance(p_fn, ast.Name) else (p_fn.attr if isinstance(p_fn, ast.Attribute) else None)
+                    )
+                    if p_name == "partial" and mc.args:
+                        a0 = mc.args[0]
+                        a0_name = (
+                            a0.id if isinstance(a0, ast.Name) else (a0.attr if isinstance(a0, ast.Attribute) else None)
+                        )
+                        if a0_name == "Text":
+                            has_kufi = any(
+                                k.arg == "font"
+                                and (
+                                    (isinstance(k.value, ast.Constant) and k.value.value == "Noto Kufi Arabic")
+                                    or (isinstance(k.value, ast.Name) and k.value.id in ("FONT", "AR_FONT"))
+                                )
+                                for k in mc.keywords
+                            )
+                            if not has_kufi:
+                                self.layout_icon_violations.append(
+                                    f"{self.rel}:{node.lineno}: DecimalNumber(..., mob_class=partial(Text, ...)) "
+                                    "missing Noto Kufi Arabic font"
+                                )
+        for kw in node.keywords:
+            if kw.arg == "max_width":
+                mw_val = _extract_numeric_literal(kw.value)
+                if mw_val is not None and mw_val > float(_TOKENS_HEADLINE_MAX_WIDTH) + 1e-9:
+                    self.layout_icon_violations.append(
+                        f"{self.rel}:{node.lineno}: max_width={mw_val:g} exceeds {_TOKENS_HEADLINE_MAX_WIDTH:g} "
+                        "(exact 10% safe-margin budget)"
+                    )
+        if fn_name == "bignum":
+            sz_node = next((kw.value for kw in node.keywords if kw.arg == "size"), None)
+            if sz_node is None and len(node.args) >= 2:
+                sz_node = node.args[1]
+            if (
+                isinstance(sz_node, ast.Constant)
+                and isinstance(sz_node.value, (int, float))
+                and not isinstance(sz_node.value, bool)
+                and float(sz_node.value) < float(_TOKENS_MIN_FONT_SIZE)
+            ):
+                self.layout_icon_violations.append(
+                    f"{self.rel}:{node.lineno}: bignum() size={sz_node.value:g} < {_TOKENS_MIN_FONT_SIZE}pt "
+                    "mobile typography floor"
+                )
+
+    def _check_call_smartphone_and_chapter(self, node: ast.Call, cname: str) -> None:
+        if cname in ("smartphone_mockup", "iraq_pass_phone", "_build_iraq_pass_phone"):
+            w_expr = next((kw.value for kw in node.keywords if kw.arg == "width"), None)
+            h_expr = next((kw.value for kw in node.keywords if kw.arg == "height"), None)
+            w_val, h_val = self._resolve_num(w_expr), self._resolve_num(h_expr)
+            if w_val is not None and h_val is not None and w_val > 0 and h_val < 1.8 * w_val - 1e-6:
+                self.layout_icon_violations.append(
+                    f"{self.rel}:{node.lineno}: {cname}() squat dimensions ({w_val:.2f}x{h_val:.2f}, "
+                    f"h/w={h_val / w_val:.2f} < 1.80)"
+                )
+        if not self.is_chapter:
+            return
+        if cname in ("bignum", "shot_bignum"):
+            skw, sval = self._kw_num(node, ("size", "font_size"))
+            if sval is not None and sval < 38.0:
+                self.layout_icon_violations.append(
+                    f"{self.rel}:{node.lineno}: {cname}({skw}={sval:g}) drops below 38pt mobile legibility floor"
+                )
+        if cname in ("ar_title", "_pill_badge"):
+            _mkw, mval = self._kw_num(node, ("max_width",))
+            if mval is not None and mval > 10.4 + 1e-6:
+                self.layout_icon_violations.append(
+                    f"{self.rel}:{node.lineno}: {cname}(max_width={mval:g}) exceeds HEADLINE_MAX_WIDTH (10.4)"
+                )
+        if cname == "ar_paragraph":
+            _ml_kw, ml_val = self._kw_num(node, ("max_lines",))
+            if ml_val is not None and ml_val <= 2.0:
+                txt_node = node.args[0] if node.args else next(
+                    (kw.value for kw in node.keywords if kw.arg == "text"), None
+                )
+                txt_val = (
+                    txt_node.value
+                    if isinstance(txt_node, ast.Constant) and isinstance(txt_node.value, str)
+                    else None
+                )
+                if txt_val is None or (
+                    "\n" not in txt_val and len(txt_val.split()) <= 8 and len(txt_val) <= 55
+                ):
+                    self.layout_icon_violations.append(
+                        f"{self.rel}:{node.lineno}: ar_paragraph(..., max_lines={ml_val:g}) on short "
+                        f"non-paragraph subtitle; use fit_arabic_text(..., max_lines=1, strict_single_line=True)"
+                    )
+        p_kw, p_val = self._kw_num(node, ("title_size", "heading_size"))
+        s_kw, s_val = self._kw_num(node, ("sub_size", "body_size", "subtitle_size"))
+        if p_val is not None and s_val is not None and s_val >= p_val:
+            self.layout_icon_violations.append(
+                f"{self.rel}:{node.lineno}: secondary typography ({s_kw}={s_val:g}) must be smaller "
+                f"than primary ({p_kw}={p_val:g})"
+            )
+
+        # Proportional bar clamp check
+        if (
+            self._fn_depth > 0
+            and self._stretch_depth == 0
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "max"
+            and len(node.args) >= 2
+            and node.lineno not in self._clamp_seen_lines
+        ):
+            num_floors = []
+            other_args = []
+            for arg in node.args:
+                val = _extract_numeric_literal(arg)
+                if val is not None:
+                    num_floors.append(val)
+                else:
+                    other_args.append(arg)
+            if num_floors and other_args:
+                floor_val = max(num_floors)
+                clamps_fraction = 0.04 <= floor_val <= 0.25 and any(
+                    self._is_direct_fraction_expr(a) for a in other_args
+                )
+                clamps_deduction_bar = self._deduction_depth > 0 and 0.06 <= floor_val <= 0.15
+                if clamps_fraction or clamps_deduction_bar:
+                    self._clamp_seen_lines.add(node.lineno)
+                    self.layout_icon_violations.append(
+                        f"{self.rel}:{node.lineno}: proportional bar minimum-clamp floor max({floor_val}, ...) "
+                        "forbidden on percentage/fraction deduction bars"
+                    )
+
+        # Chapter rotate + icon checks
+        fn = node.func
+        if isinstance(fn, ast.Attribute) and fn.attr == "rotate":
+            recv = fn.value
+            is_text_call = (
+                isinstance(recv, ast.Call)
+                and isinstance(recv.func, ast.Name)
+                and recv.func.id in ("ar", "big", "sub", "ar_para", "ar_lines")
+            )
+            is_text_var = (
+                isinstance(recv, ast.Name)
+                and any(tok in recv.id.lower() for tok in ("title", "label", "txt", "text", "heading", "caption"))
+            )
+            if is_text_call or is_text_var:
+                self.layout_icon_violations.append(
+                    f"{self.rel}:{node.lineno}: tilted/rotated Arabic text call (.rotate() breaks horizontal RTL legibility)"
+                )
+        if self.available_icons is not None:
+            for kw in node.keywords:
+                if (
+                    kw.arg == "icon_name"
+                    and isinstance(kw.value, ast.Constant)
+                    and isinstance(kw.value.value, str)
+                ):
+                    iname = kw.value.value.strip().removesuffix(".svg")
+                    if iname and iname not in self.available_icons:
+                        self.layout_icon_violations.append(
+                            f"{self.rel}:{node.lineno}: icon_name={iname!r} missing from assets/icons/"
+                        )
+            if (
+                cname in ("load_icon", "deep_icon")
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+            ):
+                iname = node.args[0].value.strip().removesuffix(".svg")
+                if iname and iname not in self.available_icons:
+                    self.layout_icon_violations.append(
+                        f"{self.rel}:{node.lineno}: {cname}({iname!r}) missing from assets/icons/"
+                    )
+
+    def visit_Call(self, node: ast.Call) -> None:
+        fn = node.func
+        fn_name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else None)
+        if self.check_image_open and _is_raw_image_open_call(node):
+            self.layout_icon_violations.append(
+                f"{self.rel}:{node.lineno}: raw Image.open() bypasses 64 MP cap "
+                "(use components.tokens.safe_open_image)"
+            )
+        if self.check_rtl:
+            self._check_call_rtl_and_guards(node, fn_name)
+        self._check_call_smartphone_and_chapter(node, fn_name or "")
+
+        is_stretch = (
+            self.is_chapter
+            and isinstance(fn, ast.Attribute)
+            and fn.attr in ("stretch_to_fit_width", "stretch_to_fit_height")
+        )
+        if is_stretch:
+            self._stretch_depth += 1
+        try:
+            if self.is_chapter:
+                super().visit_Call(node)
+            else:
+                self.generic_visit(node)
+        finally:
+            if is_stretch:
+                self._stretch_depth -= 1
+
+    def visit_Constant(self, node: ast.Constant) -> None:
+        if (
+            self.is_chapter
+            and isinstance(node.value, str)
+            and id(node) not in self._doc_node_ids
+        ):
+            val = node.value
+            self.bidi_numeral_violations.extend(
+                scan_editorial_policy_text(
+                    val,
+                    location=f"{self.rel}:{node.lineno}",
+                    editorial_rules=self.editorial_rules,
+                )
+            )
+            if _has_unbalanced_bidi(val):
+                self.bidi_numeral_violations.append(
+                    f"{self.rel}:{node.lineno}: unbalanced BiDi isolate/override control characters"
+                )
+            if _INVERTED_PCT_RANGE_RE.search(val):
+                self.bidi_numeral_violations.append(
+                    f"{self.rel}:{node.lineno}: inverted compound percentage range (%B-%A) forbidden (use ar_numeric_expr) in {val[:48]!r}"
+                )
+            if _BROKEN_PCT_QUESTION_RE.search(val):
+                self.bidi_numeral_violations.append(
+                    f"{self.rel}:{node.lineno}: broken '% ؟' placeholder token forbidden in {val[:48]!r}"
+                )
+            if _BROKEN_LEADING_PCT_RE.search(val):
+                self.bidi_numeral_violations.append(
+                    f"{self.rel}:{node.lineno}: broken numeric percentage unit (use '88%' not '%88') in {val[:48]!r}"
+                )
+            if _REVERSED_ARABIC_DATE_RE.search(val):
+                self.bidi_numeral_violations.append(
+                    f"{self.rel}:{node.lineno}: un-isolated reversed numeric date in Arabic copy ({val[:48]!r})"
+                )
+            if _EASTERN_ARABIC_DIGITS_RE.search(val):
+                kind = (
+                    "mixed Eastern/Western numerals"
+                    if _WESTERN_ASCII_DIGITS_RE.search(val)
+                    else "non-unified Eastern Arabic numerals (use Western 0-9)"
+                )
+                self.bidi_numeral_violations.append(f"{self.rel}:{node.lineno}: {kind} in {val[:48]!r}")
+            if (
+                "\n" not in val
+                and len(val) > 120
+                and any("\u0600" <= ch <= "\u06ff" for ch in val)
+            ):
+                self.layout_icon_violations.append(
+                    f"{self.rel}:{node.lineno}: unwrapped single-line Arabic copy ({len(val)} chars > 120; wrap or split lines)"
+                )
+
+
+def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
+    """Single-pass static AST audit enforcing RTL-safe text routing, raw Image.open security guard,
+    BiDi/numeral hygiene, smartphone/typography/conduit/clamp rules, and Scene base classes."""
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
     chapters_dir = ep_dir / "chapters"
+    chapters_dir_resolved = chapters_dir.resolve() if chapters_dir.is_dir() else None
     plugin = load_episode_plugin(ep_dir.name, repo_root=root, required=False)
     editorial_rules = plugin.editorial_rules if plugin is not None else None
 
-    rtl_bypass_violations = []
-    bidi_numeral_violations = []
-    scene_inheritance_violations = []
-    layout_icon_violations = []
+    rtl_bypass_violations: list[str] = []
+    bidi_numeral_violations: list[str] = []
+    scene_inheritance_violations: list[str] = []
+    layout_icon_violations: list[str] = []
     available_icons = _get_available_icon_stems(root / "assets" / "icons")
 
-    rtl_scan_files = []
+    scan_files: list[Path] = []
     for sub in ("components", "pipeline"):
         sub_dir = root / sub
         if sub_dir.is_dir():
-            rtl_scan_files.extend(sorted(sub_dir.rglob("*.py")))
+            scan_files.extend(sorted(sub_dir.rglob("*.py")))
     if chapters_dir.is_dir():
-        rtl_scan_files.extend(sorted(chapters_dir.rglob("*.py")))
+        scan_files.extend(sorted(chapters_dir.rglob("*.py")))
 
-    seen_files = set()
-    for py_path in rtl_scan_files:
+    scene_classes_total = 0
+    scene_classes_compliant = 0
+    seen_files: set[Path] = set()
+
+    for py_path in scan_files:
         resolved = py_path.resolve()
         if resolved in seen_files:
             continue
@@ -2448,50 +2899,45 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
             rel = py_path.relative_to(root).as_posix()
         except ValueError:
             rel = py_path.as_posix()
-        if rel == "components/arabic.py":
-            continue
-        try:
-            tree = _parse_ast_cached(py_path, filename=rel)
-        except SyntaxError as exc:
-            rtl_bypass_violations.append(f"{rel}:{exc.lineno or 1}: SyntaxError ({exc.msg})")
-            continue
-        rtl_hits, call_layout_hits = _ast_scan_rtl_and_call_guards(tree, rel)
-        rtl_bypass_violations.extend(rtl_hits)
-        layout_icon_violations.extend(call_layout_hits)
 
-    scene_classes_total = 0
-    scene_classes_compliant = 0
-    chapter_files = sorted(chapters_dir.glob("*.py")) if chapters_dir.is_dir() else []
-
-    for py_path in chapter_files:
-        try:
-            rel = py_path.relative_to(root).as_posix()
-        except ValueError:
-            rel = py_path.as_posix()
-        try:
-            tree = _parse_ast_cached(py_path, filename=rel)
-        except SyntaxError as exc:
-            bidi_numeral_violations.append(f"{rel}:{exc.lineno or 1}: SyntaxError ({exc.msg})")
-            continue
-
-        doc_ids = _collect_docstring_node_ids(tree)
-        layout_icon_violations.extend(_audit_chapter_conduit_and_lint_ignore_ast(tree, rel))
-        layout_icon_violations.extend(_audit_proportional_bar_clamp_ast(tree, rel))
-        layout_icon_violations.extend(_audit_smartphone_and_typography_ast(tree, rel, is_chapter=True))
-        lit_bidi_hits, lit_layout_hits = _ast_scan_chapter_literals_and_icons(
-            tree,
-            rel,
-            doc_ids,
-            available_icons,
-            editorial_rules=editorial_rules,
+        is_top_chapter = (
+            chapters_dir_resolved is not None and resolved.parent == chapters_dir_resolved
         )
-        bidi_numeral_violations.extend(lit_bidi_hits)
-        layout_icon_violations.extend(lit_layout_hits)
+        check_rtl = rel != "components/arabic.py"
+        check_image_open = (
+            rel not in _RAW_IMAGE_OPEN_EXEMPT_RELS
+            and not rel.startswith("tests/")
+            and not py_path.name.startswith("test_")
+        )
 
-        c_tot, c_ok, inh_hits = _ast_check_scene_inheritance(tree, rel, py_path.name)
-        scene_classes_total += c_tot
-        scene_classes_compliant += c_ok
-        scene_inheritance_violations.extend(inh_hits)
+        try:
+            tree = _parse_ast_cached(py_path, filename=rel)
+        except SyntaxError as exc:
+            if check_rtl:
+                rtl_bypass_violations.append(f"{rel}:{exc.lineno or 1}: SyntaxError ({exc.msg})")
+            if is_top_chapter:
+                bidi_numeral_violations.append(f"{rel}:{exc.lineno or 1}: SyntaxError ({exc.msg})")
+            continue
+
+        visitor = _UnifiedStaticAuditVisitor(
+            rel,
+            is_chapter=is_top_chapter,
+            check_rtl=check_rtl,
+            check_image_open=check_image_open,
+            available_icons=available_icons if is_top_chapter else None,
+            editorial_rules=editorial_rules if is_top_chapter else None,
+        )
+        visitor.visit(tree)
+        rtl_bypass_violations.extend(visitor.rtl_bypass_violations)
+        bidi_numeral_violations.extend(visitor.bidi_numeral_violations)
+        layout_icon_violations.extend(visitor.violations)
+        layout_icon_violations.extend(visitor.layout_icon_violations)
+
+        if is_top_chapter:
+            c_tot, c_ok, inh_hits = _ast_check_scene_inheritance(tree, rel, py_path.name)
+            scene_classes_total += c_tot
+            scene_classes_compliant += c_ok
+            scene_inheritance_violations.extend(inh_hits)
 
     coverage_pct = (
         round(100.0 * scene_classes_compliant / scene_classes_total, 2)
@@ -2738,6 +3184,35 @@ def validate_apca_contrast_pairs(palette=None):
     ]
 
 
+def _decode_xml_payload_safe(xml_input) -> str:
+    """Decode str/bytes/bytearray/memoryview XML payloads with BOM-aware UTF-8/UTF-16/UTF-32 handling."""
+    if isinstance(xml_input, (bytes, bytearray, memoryview)):
+        raw = bytes(xml_input)
+        if raw.startswith((b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff")):
+            text = raw.decode("utf-32")
+        elif raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+            text = raw.decode("utf-16")
+        elif raw.startswith(b"\xef\xbb\xbf"):
+            text = raw.decode("utf-8-sig")
+        elif len(raw) >= 4 and raw[0:4] == b"\x00\x00\x00<":
+            text = raw.decode("utf-32-be")
+        elif len(raw) >= 4 and raw[0:4] == b"<\x00\x00\x00":
+            text = raw.decode("utf-32-le")
+        elif len(raw) >= 2 and raw[0:2] == b"\x00<":
+            text = raw.decode("utf-16-be")
+        elif len(raw) >= 2 and raw[0:2] == b"<\x00":
+            text = raw.decode("utf-16-le")
+        else:
+            text = raw.decode("utf-8")
+    elif isinstance(xml_input, str):
+        text = xml_input.lstrip("\ufeff")
+    else:
+        raise ValueError(f"Unsupported TTML payload type: {type(xml_input).__name__}")
+    if "\x00" in text:
+        raise ValueError("embedded NUL byte forbidden in TTML XML")
+    return text
+
+
 def validate_ttml_xml(xml_text, *, require_rtl_marks=True):
     """Validate a YouTube-compatible TTML 1.0 XML timed-text document for XXE safety and RTL BiDi."""
     import xml.etree.ElementTree as ET
@@ -2752,7 +3227,17 @@ def validate_ttml_xml(xml_text, *, require_rtl_marks=True):
     xml_ns = "http://www.w3.org/XML/1998/namespace"
 
     violations = []
-    xml_str = xml_text.decode("utf-8", errors="ignore") if isinstance(xml_text, (bytes, bytearray)) else str(xml_text)
+    try:
+        xml_str = _decode_xml_payload_safe(xml_text)
+    except (UnicodeDecodeError, ValueError) as exc:
+        return {
+            "ok": False,
+            "cue_count": 0,
+            "ttml_version": None,
+            "namespace": None,
+            "violations": [f"invalid XML encoding: {exc}"],
+        }
+
     if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", xml_str, re.IGNORECASE):
         return {
             "ok": False,
@@ -2762,7 +3247,7 @@ def validate_ttml_xml(xml_text, *, require_rtl_marks=True):
             "violations": ["security violation: XML DOCTYPE/ENTITY declarations are forbidden in TTML"],
         }
     try:
-        root = ET.fromstring(xml_text)
+        root = ET.fromstring(xml_str)
     except ET.ParseError as exc:
         return {
             "ok": False,
@@ -2778,12 +3263,40 @@ def validate_ttml_xml(xml_text, *, require_rtl_marks=True):
     if not lang:
         violations.append("missing xml:lang attribute on <tt>")
 
+    styles = root.findall(f".//{{{tt_ns}}}style")
+    for s_el in styles:
+        ub = s_el.attrib.get(f"{{{tts_ns}}}unicodeBidi")
+        if ub == "isolate":
+            violations.append(
+                "TTML 1.0 forbids TTML2-only tts:unicodeBidi='isolate' (use 'embed' or 'bidiOverride' for RTL, 'normal' for LTR)"
+            )
     if lang.lower().startswith(TTML_RTL_LANGUAGES):
-        styles = root.findall(f".//{{{tt_ns}}}style")
         if not any(s.attrib.get(f"{{{tts_ns}}}direction") == "rtl" for s in styles):
             violations.append("RTL language TTML 1.0 missing tts:direction='rtl' style declaration")
-        if not any(s.attrib.get(f"{{{tts_ns}}}unicodeBidi") in ("isolate", "embed", "bidiOverride") for s in styles):
-            violations.append("RTL language TTML 1.0 missing tts:unicodeBidi='isolate' style declaration")
+        if not any(s.attrib.get(f"{{{tts_ns}}}unicodeBidi") in ("embed", "bidiOverride") for s in styles):
+            violations.append("RTL language TTML 1.0 missing TTML 1.0 tts:unicodeBidi='embed' style declaration")
+
+    regions = root.findall(f".//{{{tt_ns}}}region")
+    _pct_pair_re = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)%\s+([0-9]+(?:\.[0-9]+)?)%\s*$")
+    for r_idx, r_el in enumerate(regions, 1):
+        origin_raw = r_el.attrib.get(f"{{{tts_ns}}}origin", "")
+        extent_raw = r_el.attrib.get(f"{{{tts_ns}}}extent", "")
+        if origin_raw and extent_raw:
+            m_o = _pct_pair_re.match(origin_raw)
+            m_e = _pct_pair_re.match(extent_raw)
+            if m_o and m_e:
+                ox, oy = float(m_o.group(1)), float(m_o.group(2))
+                ew, eh = float(m_e.group(1)), float(m_e.group(2))
+                if ox < 10.0 - 1e-6:
+                    violations.append(f"region {r_idx}: tts:origin x={ox:g}% < 10% left safe margin")
+                if ox + ew > 90.0 + 1e-6:
+                    violations.append(
+                        f"region {r_idx}: tts:origin_x + extent_w = {ox + ew:g}% > 90% right safe margin"
+                    )
+                if oy + eh > 90.0 + 1e-6:
+                    violations.append(
+                        f"region {r_idx}: tts:origin_y + extent_h = {oy + eh:g}% > 90% bottom safe margin"
+                    )
 
     cues = root.findall(f".//{{{tt_ns}}}p")
     if not cues:
@@ -2878,12 +3391,14 @@ def inspect_color_management_readiness():
     profiles_checked = {}
     violations = []
     for name in ("youtube-8k60", "facebook-1080p60"):
-        spec = CANONICAL_EXPORT_PROFILES[name]
+        spec = project_export_profile(name, view="qc_local")
+        color_transfer = spec.get("color_transfer")
         ok_prof = (
             spec.get("color_standard") == "ITU-R BT.709"
             and spec.get("color_space") == "bt709"
             and spec.get("color_primaries") == "bt709"
-            and tuple(spec.get("valid_color_transfers") or ()) == ("bt709",)
+            and color_transfer == "bt709"
+            and tuple(spec.get("color_transfers") or ()) == ("bt709",)
             and spec.get("color_range") == "tv"
             and spec.get("pix_fmt") == "yuv420p"
         )
@@ -2892,7 +3407,7 @@ def inspect_color_management_readiness():
             "color_standard": spec.get("color_standard"),
             "color_space": spec.get("color_space"),
             "color_primaries": spec.get("color_primaries"),
-            "color_transfer": spec.get("color_transfer"),
+            "color_transfer": color_transfer,
             "color_range": spec.get("color_range"),
             "pix_fmt": spec.get("pix_fmt"),
         }
@@ -3822,8 +4337,16 @@ def validate_youtube_upload_limits(
         violations.append(
             f"YouTube description length {len(description)} > {MAX_YT_DESCRIPTION_CHARS} chars"
         )
-    if tags and len(tags) > MAX_YT_TAGS_CHARS:
-        violations.append(f"YouTube tags length {len(tags)} > {MAX_YT_TAGS_CHARS} chars")
+    if tags:
+        tag_items = [t.strip() for t in re.split(r"[,،]", str(tags)) if t.strip()]
+        quoted_tags = [f'"{t}"' if any(ch.isspace() for ch in t) else t for t in tag_items]
+        yt_quoted_len = len(",".join(quoted_tags)) if quoted_tags else len(str(tags))
+        if yt_quoted_len > MAX_YT_TAGS_CHARS:
+            violations.append(
+                f"YouTube tags quoted length {yt_quoted_len} > {MAX_YT_TAGS_CHARS} chars (raw {len(tags)})"
+            )
+        elif len(tags) > MAX_YT_TAGS_CHARS:
+            violations.append(f"YouTube tags length {len(tags)} > {MAX_YT_TAGS_CHARS} chars")
     if thumbnail_size_bytes is not None and int(thumbnail_size_bytes) > int(max_thumbnail_bytes):
         size_mb = int(thumbnail_size_bytes) / (1024 * 1024)
         max_mb = int(max_thumbnail_bytes) / (1024 * 1024)
@@ -4457,27 +4980,95 @@ def _portrait_audit_sharpness_and_seams(
     return violations
 
 
-def _portrait_audit_halo_backdrop_and_framing(
-    rgb,
-    fname_str,
-    *,
-    max_cutout_halo_score,
-    max_backdrop_chroma_std,
-    min_face_height_ratio,
-    max_face_height_ratio,
-):
-    """Run scale-invariant 256x384 cutout-halo, backdrop chroma-streak, and face-height framing checks."""
-    from PIL import Image, ImageStat
+def _portrait_compute_metrics_numpy(small_rgb, small_gray, small_w: int, small_h: int):
+    """Vectorized NumPy computation of portrait cutout-halo, backdrop R-B std, and YCbCr skin rows."""
+    import numpy as np
 
-    violations: list[str] = []
-    small_w, small_h = 256, 384
-    small_rgb = rgb.resize((small_w, small_h), Image.Resampling.BILINEAR)
-    small_gray = small_rgb.convert("L")
+    arr_gray = np.asarray(small_gray, dtype=np.float64)
+    tl_std = float(arr_gray[:32, :32].std())
+    tr_std = float(arr_gray[:32, small_w - 32 :].std())
+    bg_corner_std = (tl_std + tr_std) / 2.0
+
+    halo_score = 0.0
+    if bg_corner_std < 22.0:
+        y_r0, y_r1 = int(small_h * 0.14), int(small_h * 0.56)
+        rows = arr_gray[y_r0:y_r1, :]
+        n_scan_rows = int(rows.shape[0])
+        outer_l = rows[:, 2:14].mean(axis=1)
+        outer_r = rows[:, small_w - 14 : small_w - 2].mean(axis=1)
+        inner_c = rows[:, 104:152].mean(axis=1)
+        min_l, max_l = rows[:, 16:100].min(axis=1), rows[:, 16:100].max(axis=1)
+        min_r, max_r = rows[:, 156:240].min(axis=1), rows[:, 156:240].max(axis=1)
+        left_dark_rows = int(((outer_l > 140.0) & ((outer_l - min_l) >= 75.0) & ((inner_c - min_l) >= 35.0)).sum())
+        right_dark_rows = int(((outer_r > 140.0) & ((outer_r - min_r) >= 75.0) & ((inner_c - min_r) >= 35.0)).sum())
+        left_bright_rows = int(((outer_l < 150.0) & ((max_l - outer_l) >= 75.0) & ((max_l - inner_c) >= 35.0)).sum())
+        right_bright_rows = int(((outer_r < 150.0) & ((max_r - outer_r) >= 75.0) & ((max_r - inner_c) >= 35.0)).sum())
+
+        x_c0, x_c1 = int(small_w * 0.32), int(small_w * 0.68)
+        y_in0, y_in1, y_band1 = int(small_h * 0.25), int(small_h * 0.38), int(small_h * 0.24)
+        cols = arr_gray[: int(small_h * 0.45), x_c0:x_c1]
+        n_scan_cols = int(cols.shape[1])
+        outer_t = cols[2:12, :].mean(axis=0)
+        inner_t = cols[y_in0:y_in1, :].mean(axis=0)
+        min_t, max_t = cols[14:y_band1, :].min(axis=0), cols[14:y_band1, :].max(axis=0)
+        top_dark_cols = int(((outer_t > 140.0) & ((outer_t - min_t) >= 75.0) & ((inner_t - min_t) >= 35.0)).sum())
+        top_bright_cols = int(((outer_t < 150.0) & ((max_t - outer_t) >= 75.0) & ((max_t - inner_t) >= 35.0)).sum())
+
+        dark_3side = min(
+            left_dark_rows / float(max(1, n_scan_rows)),
+            right_dark_rows / float(max(1, n_scan_rows)),
+            top_dark_cols / float(max(1, n_scan_cols)),
+        )
+        bright_3side = min(
+            left_bright_rows / float(max(1, n_scan_rows)),
+            right_bright_rows / float(max(1, n_scan_rows)),
+            top_bright_cols / float(max(1, n_scan_cols)),
+        )
+        halo_score = max(dark_3side, bright_3side)
+
+    arr_rgb = np.asarray(small_rgb, dtype=np.float64)
+    rb_diff = arr_rgb[:, :, 0] - arr_rgb[:, :, 2]
+    bands = (
+        rb_diff[: int(small_h * 0.18), :],
+        rb_diff[: int(small_h * 0.55), : int(small_w * 0.16)],
+        rb_diff[: int(small_h * 0.55), int(small_w * 0.84) :],
+    )
+    max_rb_std = max((float(b.std()) for b in bands if b.size > 1), default=0.0)
+
+    bg0 = arr_rgb[:24, :24].mean(axis=(0, 1))
+    bg1 = arr_rgb[:24, small_w - 24 :].mean(axis=(0, 1))
+    bg2 = arr_rgb[:16, int(small_w * 0.38) : int(small_w * 0.62)].mean(axis=(0, 1))
+
+    y_s0, y_s1 = int(small_h * 0.04), int(small_h * 0.85)
+    x_s0, x_s1 = int(small_w * 0.32), int(small_w * 0.68)
+    arr_ycc = np.asarray(small_rgb.convert("YCbCr"), dtype=np.int16)[y_s0:y_s1, x_s0:x_s1]
+    sub_rgb = arr_rgb[y_s0:y_s1, x_s0:x_s1]
+    skin_mask = (
+        (arr_ycc[:, :, 0] > 45)
+        & (arr_ycc[:, :, 1] >= 77)
+        & (arr_ycc[:, :, 1] <= 127)
+        & (arr_ycc[:, :, 2] >= 133)
+        & (arr_ycc[:, :, 2] <= 173)
+    )
+    bg_close = (
+        (np.abs(sub_rgb - bg0).sum(axis=2) < 58.0)
+        | (np.abs(sub_rgb - bg1).sum(axis=2) < 58.0)
+        | (np.abs(sub_rgb - bg2).sum(axis=2) < 58.0)
+    )
+    row_counts = (skin_mask & ~bg_close).sum(axis=1)
+    skin_rows = [y_s0 + int(i) for i in np.flatnonzero(row_counts >= 12)]
+    return bg_corner_std, halo_score, max_rb_std, skin_rows
+
+
+def _portrait_compute_metrics_pillow(small_rgb, small_gray, small_w: int, small_h: int):
+    """Pure-Pillow fallback for portrait cutout-halo, backdrop R-B std, and YCbCr skin rows."""
+    from PIL import ImageStat
+
     sgpx = small_gray.tobytes()
-
     tl_std = float(ImageStat.Stat(small_gray.crop((0, 0, 32, 32))).stddev[0])
     tr_std = float(ImageStat.Stat(small_gray.crop((small_w - 32, 0, small_w, 32))).stddev[0])
     bg_corner_std = (tl_std + tr_std) / 2.0
+    halo_score = 0.0
     if bg_corner_std < 22.0:
         left_dark_rows = right_dark_rows = left_bright_rows = right_bright_rows = n_scan_rows = 0
         for y in range(int(small_h * 0.14), int(small_h * 0.56)):
@@ -4519,11 +5110,6 @@ def _portrait_audit_halo_backdrop_and_framing(
             top_bright_cols / float(max(1, n_scan_cols)),
         )
         halo_score = max(dark_3side, bright_3side)
-        if halo_score >= float(max_cutout_halo_score):
-            violations.append(
-                f"assets/people/{fname_str}: cutout-halo silhouette edge artifact detected "
-                f"(halo_score={halo_score:.2f} >= {max_cutout_halo_score:.2f}, bg_std={bg_corner_std:.1f})"
-            )
 
     backdrop_bands = (
         small_rgb.crop((0, 0, small_w, int(small_h * 0.18))),
@@ -4540,11 +5126,6 @@ def _portrait_audit_halo_backdrop_and_framing(
             mean_rb = sum(diffs) / float(n_bp)
             rb_std = math.sqrt(sum((d - mean_rb) ** 2 for d in diffs) / float(n_bp))
             max_rb_std = max(max_rb_std, rb_std)
-    if max_rb_std > float(max_backdrop_chroma_std):
-        violations.append(
-            f"assets/people/{fname_str}: background chroma-streak variance too high "
-            f"(backdrop_rb_std={max_rb_std:.1f} > {max_backdrop_chroma_std:.1f})"
-        )
 
     bg_samples = (
         ImageStat.Stat(small_rgb.crop((0, 0, 24, 24))).mean,
@@ -4574,6 +5155,49 @@ def _portrait_audit_halo_backdrop_and_framing(
             cnt += 1
         if cnt >= 12:
             skin_rows.append(y)
+    return bg_corner_std, halo_score, max_rb_std, skin_rows
+
+
+def _portrait_audit_halo_backdrop_and_framing(
+    rgb,
+    fname_str,
+    *,
+    max_cutout_halo_score,
+    max_backdrop_chroma_std,
+    min_face_height_ratio,
+    max_face_height_ratio,
+    use_numpy: bool | None = None,
+):
+    """Run scale-invariant 256x384 cutout-halo, backdrop chroma-streak, and face-height framing checks."""
+    from PIL import Image
+
+    violations: list[str] = []
+    small_w, small_h = 256, 384
+    small_rgb = rgb.resize((small_w, small_h), Image.Resampling.BILINEAR)
+    small_gray = small_rgb.convert("L")
+
+    want_np = (importlib.util.find_spec("numpy") is not None) if use_numpy is None else bool(use_numpy)
+    if want_np:
+        bg_corner_std, halo_score, max_rb_std, skin_rows = _portrait_compute_metrics_numpy(
+            small_rgb, small_gray, small_w, small_h
+        )
+    else:
+        bg_corner_std, halo_score, max_rb_std, skin_rows = _portrait_compute_metrics_pillow(
+            small_rgb, small_gray, small_w, small_h
+        )
+
+    if bg_corner_std < 22.0 and halo_score >= float(max_cutout_halo_score):
+        violations.append(
+            f"assets/people/{fname_str}: cutout-halo silhouette edge artifact detected "
+            f"(halo_score={halo_score:.2f} >= {max_cutout_halo_score:.2f}, bg_std={bg_corner_std:.1f})"
+        )
+
+    if max_rb_std > float(max_backdrop_chroma_std):
+        violations.append(
+            f"assets/people/{fname_str}: background chroma-streak variance too high "
+            f"(backdrop_rb_std={max_rb_std:.1f} > {max_backdrop_chroma_std:.1f})"
+        )
+
     best_span = 0
     if skin_rows:
         start = prev = skin_rows[0]
@@ -4821,8 +5445,8 @@ _CHAPTER_FILE_NUM_RE = re.compile(r"^shots(\d+)_.*\.py$", re.IGNORECASE)
 
 
 def _git_batch_commit_timestamps(target_dirs, repo_root, *, timeout=15.0):
-    """Collect most recent git commit timestamp per relative POSIX path under `target_dirs`
-    in a single fast `git log --root --format=COMMIT:%ct --name-only` call."""
+    """Collect most recent git commit timestamp and full commit SHA per relative POSIX path
+    under `target_dirs` in a single fast `git log --root --format=COMMIT:%ct %H --name-only` call."""
     root = Path(repo_root)
     if not (root / ".git").exists():
         return None
@@ -4837,10 +5461,10 @@ def _git_batch_commit_timestamps(target_dirs, repo_root, *, timeout=15.0):
         except ValueError:
             rel_dirs.append(str(p))
     if not rel_dirs:
-        return {}
+        return {}, {}
     try:
         proc = _common_run_subprocess(
-            ["git", "log", "--root", "--format=COMMIT:%ct", "--name-only", "--", *rel_dirs],
+            ["git", "log", "--root", "--format=COMMIT:%ct %H", "--name-only", "--", *rel_dirs],
             cwd=str(root),
             check=False,
             timeout=timeout,
@@ -4850,20 +5474,26 @@ def _git_batch_commit_timestamps(target_dirs, repo_root, *, timeout=15.0):
     if proc.returncode != 0:
         return None
     ts_map: dict[str, int] = {}
+    sha_map: dict[str, str] = {}
     cur_ts: int | None = None
+    cur_sha: str | None = None
     for raw_line in (proc.stdout or "").splitlines():
         line = raw_line.strip()
         if not line:
             continue
         if line.startswith("COMMIT:"):
+            parts = line[7:].strip().split()
             try:
-                cur_ts = int(line[7:].strip())
+                cur_ts = int(parts[0]) if parts else None
             except ValueError:
                 cur_ts = None
+            cur_sha = parts[1] if len(parts) >= 2 else None
             continue
         if cur_ts is not None and line not in ts_map:
             ts_map[line] = cur_ts
-    return ts_map
+            if cur_sha:
+                sha_map[line] = cur_sha
+    return ts_map, sha_map
 
 
 def _git_dirty_rel_paths(target_dirs, repo_root, *, timeout=10.0) -> set[str]:
@@ -5005,7 +5635,9 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
     ]
     advisory_comp_files = [cf for cf in all_comp_files if cf.name in _ADVISORY_COMPONENT_FILES]
 
-    git_ts_map = _git_batch_commit_timestamps([clips_dir, chapters_dir, comp_dir], root)
+    git_batch = _git_batch_commit_timestamps([clips_dir, chapters_dir, comp_dir], root)
+    git_ts_map = git_batch[0] if git_batch is not None else None
+    git_sha_map = git_batch[1] if git_batch is not None else {}
     use_git = git_ts_map is not None and any(rel_posix(p) in git_ts_map for p in pngs)
     dirty_paths = _git_dirty_rel_paths([clips_dir, chapters_dir, comp_dir], root) if use_git else set()
 
@@ -5049,6 +5681,7 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
     return {
         "use_git": use_git,
         "dirty_paths": dirty_paths,
+        "git_sha_map": git_sha_map,
         "effective_ts": _effective_ts,
         "chapter_map": chapter_map,
         "chapter_ts_cache": chapter_ts_cache,
@@ -5124,7 +5757,7 @@ def check_clip_freshness(
     advisory_newer_counts: dict[str, tuple[int, str]] = {}
     cur_ast_cache: dict[str, tuple[dict[str, str], str] | None] = {}
     hist_ast_cache: dict[tuple[str, str], tuple[dict[str, str], str] | None] = {}
-    clip_sha_cache: dict[str, str | None] = {}
+    clip_sha_cache: dict[str, str | None] = dict(deps.get("git_sha_map") or {})
 
     for png in pngs:
         clip_ts, _clip_from_git = _effective_ts(png)
@@ -5504,6 +6137,138 @@ def _check_portrait_registry_files(root, episode, violations):
             )
 
 
+def _resolve_manifest_local_plate(rel_path_raw: str, root: Path, root_resolved: Path) -> Path | None:
+    """Resolve an on-disk local plate for a manifest entry if present and contained within `root`."""
+    if not rel_path_raw or Path(rel_path_raw).is_absolute():
+        return None
+    for cand in (root / "assets" / "real" / rel_path_raw, root / rel_path_raw):
+        try:
+            resolved = cand.resolve()
+            resolved.relative_to(root_resolved)
+        except (OSError, ValueError):
+            continue
+        if resolved.is_file():
+            return resolved
+    return None
+
+
+def _audit_manifest_coverage_and_themes(
+    entries: list[dict],
+    *,
+    root: Path,
+    episode: str | None,
+    discover_referenced_assets_fn,
+    violations: list[str],
+) -> None:
+    """Audit manifest-vs-code asset coverage and `videos/<episode>/media_themes.json` stem parity."""
+    if not episode:
+        return
+    ep_dir = root / "videos" / str(episode).strip()
+    if not ep_dir.is_dir():
+        return
+    manifest_paths = {
+        str(e.get("path") or "").strip()
+        for e in entries
+        if isinstance(e, dict) and str(e.get("path") or "").strip()
+    }
+    manifest_stems = {Path(p).stem for p in manifest_paths}
+
+    # Manifest-vs-code coverage (only when episode chapters exist under this repo_root)
+    if (ep_dir / "chapters").is_dir() and root.resolve() == REPO_ROOT.resolve():
+        try:
+            code_refs = set(discover_referenced_assets_fn(episode))
+        except Exception:
+            code_refs = set()
+        unmanifested = sorted(code_refs - manifest_paths)
+        if unmanifested:
+            violations.append(
+                f"unmanifested code asset references ({len(unmanifested)}): " + ", ".join(unmanifested[:5])
+            )
+
+    themes_path = ep_dir / "media_themes.json"
+    if themes_path.is_file():
+        try:
+            themes_data = json.loads(themes_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            violations.append(f"media_themes.json invalid JSON: {exc}")
+            return
+        if isinstance(themes_data, dict):
+            theme_keys = set(themes_data.keys())
+            orphaned = sorted(theme_keys - manifest_stems)
+            missing = sorted(manifest_stems - theme_keys)
+            if orphaned:
+                violations.append(
+                    f"media_themes.json has {len(orphaned)} orphaned key(s) absent from media_manifest.json: "
+                    + ", ".join(orphaned[:5])
+                )
+            if missing:
+                violations.append(
+                    f"media_themes.json missing {len(missing)} active manifest stem(s): "
+                    + ", ".join(missing[:5])
+                )
+
+
+def _load_media_manifest_entries(mpath: Path):
+    """Load and validate JSON list structure of `media_manifest.json`.
+    Returns `(entries, None)` on success or `(None, early_result_dict)` on missing/invalid file."""
+    base = {
+        "checked_count": 0,
+        "native_dims_count": 0,
+        "native_8k_count": 0,
+        "native_8k_ratio": 0.0,
+        "hydrated_count": 0,
+        "missing_local_count": 0,
+        "hydration_status": "unhydrated",
+    }
+    if not mpath.is_file():
+        return None, {"ok": True, "status": "SKIPPED_MISSING", **base, "violations": []}
+    try:
+        entries = json.loads(mpath.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return None, {"ok": False, "status": "FAIL", **base, "violations": [f"Invalid JSON in {mpath.name}: {exc}"]}
+    if not isinstance(entries, list):
+        return None, {
+            "ok": False,
+            "status": "FAIL",
+            **base,
+            "violations": [f"{mpath.name}: expected JSON list of asset entries"],
+        }
+    return entries, None
+
+
+def _qc_check_manifest_entry_allowlist_and_8k(entry, label, allowed_domains, violations) -> bool:
+    """Validate manifest entry HTTPS allowlist (including `*.domain` wildcards) and return True if native 8K."""
+    from urllib.parse import urlparse
+
+    src_url = str(entry.get("source_url") or "").strip()
+    if src_url and allowed_domains:
+        parsed_url = urlparse(src_url)
+        host = (parsed_url.hostname or "").lower()
+        host_allowed = bool(host) and (
+            host in allowed_domains
+            or any(
+                d.startswith("*.")
+                and len(d) > 2
+                and host.endswith("." + d[2:])
+                and len(host) > len(d[2:]) + 1
+                for d in allowed_domains
+            )
+        )
+        if parsed_url.scheme != "https" or not host_allowed:
+            violations.append(
+                f"{label}: source_url host {host or src_url!r} not in assets/image-source-domains.json allowlist"
+            )
+    sw = _common_safe_int(entry.get("source_width"))
+    sh = _common_safe_int(entry.get("source_height"))
+    return bool(
+        sw is not None
+        and sh is not None
+        and sw >= STRICT_8K_NATIVE_WIDTH
+        and sh >= STRICT_8K_NATIVE_HEIGHT
+        and entry.get("is_8k") is not False
+    )
+
+
 def check_media_manifest_native_resolution(
     manifest_path=None,
     *,
@@ -5517,41 +6282,23 @@ def check_media_manifest_native_resolution(
     require_screening_passed=True,
     min_native_8k_ratio=None,
     check_disk_ocr=True,
+    require_hydrated=False,
     episode=None,
 ):
     """Validate `assets/media_manifest.json` native resolutions, 4K/8K flags, pixel/byte caps,
+    hydration state, HTTPS domain allowlist, manifest-vs-code and `media_themes.json` parity,
     URL hygiene, provenance (`visual_verified`, `content_sha256`, `subject_tag`),
     Arabic spelling, editorial denylist, progressive native-8K coverage, and `PORTRAIT_REGISTRY` file coverage."""
     try:
-        from pipeline.media_selector import (
-            BLOCKED_MILITARY_DOMAINS,
-            EDITORIAL_DENYLIST_REGEXES,
-            EDITORIAL_DENYLIST_SUBSTRINGS,
-            MAX_IMAGE_BYTES,
-            MAX_IMAGE_PIXELS,
-            screen_image_for_watermarks_and_logos,
-        )
+        import pipeline.media_selector as _ms
     except ImportError:
-        from media_selector import (  # type: ignore[no-redef]
-            BLOCKED_MILITARY_DOMAINS,
-            EDITORIAL_DENYLIST_REGEXES,
-            EDITORIAL_DENYLIST_SUBSTRINGS,
-            MAX_IMAGE_BYTES,
-            MAX_IMAGE_PIXELS,
-            screen_image_for_watermarks_and_logos,
-        )
+        import media_selector as _ms  # type: ignore[no-redef]
 
     root = Path(repo_root)
     mpath = Path(manifest_path) if manifest_path is not None else (root / "assets" / "media_manifest.json")
-    base_empty = {"checked_count": 0, "native_dims_count": 0, "native_8k_count": 0, "native_8k_ratio": 0.0}
-    if not mpath.is_file():
-        return {"ok": True, "status": "SKIPPED_MISSING", **base_empty, "violations": []}
-    try:
-        entries = json.loads(mpath.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        return {"ok": False, "status": "FAIL", **base_empty, "violations": [f"Invalid JSON in {mpath.name}: {exc}"]}
-    if not isinstance(entries, list):
-        return {"ok": False, "status": "FAIL", **base_empty, "violations": [f"{mpath.name}: expected JSON list of asset entries"]}
+    entries, early_res = _load_media_manifest_entries(mpath)
+    if early_res is not None:
+        return early_res
 
     editorial_fields = (
         "path", "source_url", "query", "attribution", "context_ar", "title",
@@ -5559,11 +6306,15 @@ def check_media_manifest_native_resolution(
         "source_domain", "caption", "notes",
     )
     byte_fields = ("file_size", "size_bytes", "source_bytes", "bytes", "content_length")
+    domains_json_path = root / "assets" / "image-source-domains.json"
+    allowed_domains = _ms.load_allowed_domains(domains_json_path) if domains_json_path.is_file() else set()
 
     violations: list[str] = []
     warnings: list[str] = []
     native_dims_count = 0
     native_8k_count = 0
+    hydrated_count = 0
+    missing_local_files: list[str] = []
     seen_urls: dict[str, str] = {}
     root_resolved = root.resolve()
 
@@ -5571,6 +6322,16 @@ def check_media_manifest_native_resolution(
         if not isinstance(entry, dict):
             continue
         label = str(entry.get("path") or f"entry[{idx}]")
+        rel_path_raw = str(entry.get("path") or "").strip()
+        if rel_path_raw:
+            if _resolve_manifest_local_plate(rel_path_raw, root, root_resolved) is not None:
+                hydrated_count += 1
+            else:
+                missing_local_files.append(rel_path_raw)
+
+        if _qc_check_manifest_entry_allowlist_and_8k(entry, label, allowed_domains, violations):
+            native_8k_count += 1
+
         if _validate_manifest_entry_resolution_and_caps(
             entry,
             label,
@@ -5580,24 +6341,14 @@ def check_media_manifest_native_resolution(
             min_source_height=min_source_height,
             min_aspect_ratio=min_aspect_ratio,
             require_source_dims=require_source_dims,
-            max_image_pixels=MAX_IMAGE_PIXELS,
-            max_image_bytes=MAX_IMAGE_BYTES,
+            max_image_pixels=_ms.MAX_IMAGE_PIXELS,
+            max_image_bytes=_ms.MAX_IMAGE_BYTES,
             byte_fields=byte_fields,
             violations=violations,
             warn_min_aspect_ratio=warn_min_aspect_ratio,
             warnings_out=warnings,
         ):
             native_dims_count += 1
-        sw = _common_safe_int(entry.get("source_width"))
-        sh = _common_safe_int(entry.get("source_height"))
-        if (
-            sw is not None
-            and sh is not None
-            and sw >= STRICT_8K_NATIVE_WIDTH
-            and sh >= STRICT_8K_NATIVE_HEIGHT
-            and entry.get("is_8k") is not False
-        ):
-            native_8k_count += 1
         _validate_manifest_entry_provenance_and_editorial(
             entry,
             label,
@@ -5606,13 +6357,13 @@ def check_media_manifest_native_resolution(
             seen_urls=seen_urls,
             require_provenance=require_provenance,
             require_screening_passed=require_screening_passed,
-            blocked_military_domains=BLOCKED_MILITARY_DOMAINS,
+            blocked_military_domains=_ms.BLOCKED_MILITARY_DOMAINS,
             editorial_fields=editorial_fields,
-            editorial_denylist_substrings=EDITORIAL_DENYLIST_SUBSTRINGS,
-            editorial_denylist_regexes=EDITORIAL_DENYLIST_REGEXES,
+            editorial_denylist_substrings=_ms.EDITORIAL_DENYLIST_SUBSTRINGS,
+            editorial_denylist_regexes=_ms.EDITORIAL_DENYLIST_REGEXES,
             violations=violations,
             check_disk_ocr=check_disk_ocr,
-            screen_image_fn=screen_image_for_watermarks_and_logos,
+            screen_image_fn=_ms.screen_image_for_watermarks_and_logos,
         )
 
     native_8k_ratio = (float(native_8k_count) / float(len(entries))) if entries else 0.0
@@ -5622,7 +6373,25 @@ def check_media_manifest_native_resolution(
             f"({native_8k_ratio:.1%}) below min_native_8k_ratio ({float(min_native_8k_ratio):.1%})"
         )
 
+    missing_local_count = len(missing_local_files)
+    hydration_status = (
+        "hydrated" if (missing_local_count == 0 and hydrated_count > 0)
+        else ("unhydrated" if hydrated_count == 0 else "partial")
+    )
+    if require_hydrated and missing_local_count > 0:
+        violations.append(
+            f"media manifest is {hydration_status}: {missing_local_count} local plate(s) missing under assets/real/ "
+            f"(first: {', '.join(missing_local_files[:5])})"
+        )
+
     _audit_manifest_series_reuse(entries, violations, max_series_reuse=2)
+    _audit_manifest_coverage_and_themes(
+        entries,
+        root=root,
+        episode=episode,
+        discover_referenced_assets_fn=_ms.discover_referenced_assets,
+        violations=violations,
+    )
     _check_portrait_registry_files(root, episode, violations)
     res = {
         "ok": not violations,
@@ -5631,6 +6400,9 @@ def check_media_manifest_native_resolution(
         "native_dims_count": native_dims_count,
         "native_8k_count": native_8k_count,
         "native_8k_ratio": round(native_8k_ratio, 4),
+        "hydrated_count": hydrated_count,
+        "missing_local_count": missing_local_count,
+        "hydration_status": hydration_status,
         "violations": violations,
     }
     if warnings:
@@ -6505,6 +7277,29 @@ def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
             f"{len(yt_description_stripped)} > {MAX_YT_DESCRIPTION_CHARS} chars"
         )
 
+    sources_cfg_path = deliver_dir / "sources_config.json"
+    if sources_cfg_path.is_file():
+        try:
+            src_cfg = json.loads(sources_cfg_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            src_cfg = {}
+        curated_specs = src_cfg.get("metadata_curated_specs") if isinstance(src_cfg, dict) else None
+        if isinstance(curated_specs, list) and curated_specs:
+            m_sec4_md = re.search(
+                r"^##\s*4\..*?(?=^##\s*5\.|^---\s*$|\Z)",
+                meta_text,
+                flags=re.MULTILINE | re.DOTALL,
+            )
+            sec34_blob = yt_description + "\n" + (m_sec4_md.group(0) if m_sec4_md else "")
+            sec34_urls = {u.rstrip("`.,;:)") for u in re.findall(r"https?://[^\s`\"<>]+", sec34_blob)}
+            for spec in curated_specs:
+                if isinstance(spec, (list, tuple)) and len(spec) >= 2:
+                    spec_u = str(spec[1]).strip()
+                    if spec_u and spec_u not in sec34_urls:
+                        meta_violations.append(
+                            f"{deliver_label}/metadata_seo.md curated source URL missing from Section 3 and Section 4: {spec_u}"
+                        )
+
     editorial_rules = _metadata_resolve_editorial_rules(deliver_dir)
     pre_sec4 = re.split(r"^##\s*4\.", meta_text, maxsplit=1, flags=re.MULTILINE)[0]
     for pat, label, preferred in _iter_episode_term_rules(
@@ -6652,6 +7447,7 @@ def _audit_localization_and_kit(deliver_dir, deliver_label, loc_mod, *, strict_s
     kit_report = loc_mod.validate_kit(
         cadence_path=deliver_dir / "analytics_cadence.json",
         engagement_path=deliver_dir / "engagement_kit.md",
+        episode_slug=deliver_dir.name,
     )
     if not kit_report.get("passed"):
         kit_violations.extend(kit_report.get("errors") or ["validate_kit failed"])
@@ -7046,6 +7842,52 @@ def _audit_script_manifest_parity(ep_dir, deliver_label, loc_mod):
                     f"{deliver_label}/script_segments.json [{seg.get('segment_id')}] uncaveated 4,000 in EN: {en_txt!r}"
                 )
 
+    # Caption hygiene check across AR and EN segment sequences
+    try:
+        from pipeline import captions as cap_mod
+    except ImportError:
+        import captions as cap_mod  # type: ignore[no-redef]
+    segs_list = [s for s in (manifest.get("segments") or []) if isinstance(s, dict)]
+    for lang_key in ("ar", "en"):
+        lang_cues = [{"lines": str(s.get(lang_key) or "").splitlines()} for s in segs_list]
+        for cue_idx, msg in cap_mod.check_caption_hygiene(lang_cues):
+            sid = segs_list[cue_idx - 1].get("segment_id", f"cue#{cue_idx}") if 0 < cue_idx <= len(segs_list) else f"cue#{cue_idx}"
+            violations.append(f"{deliver_label}/script_segments.json [{sid}] ({lang_key}): {msg}")
+
+    # Chapter-boundary start time parity against localization_manifest.json
+    loc_manifest_path = ep_dir / "localization_manifest.json"
+    ar_srt_path = ep_dir / "captions" / "captions.ar.srt"
+    if loc_manifest_path.is_file() and ar_srt_path.is_file() and segs_list:
+        try:
+            loc_data = json.loads(loc_manifest_path.read_text(encoding="utf-8"))
+            ar_cues = _parse_subtitles_canonical(ar_srt_path.read_text(encoding="utf-8"))
+            if isinstance(loc_data, dict) and len(ar_cues) == len(segs_list):
+                first_seg_start_by_ch: dict[int, float] = {}
+                for seg_obj, cue_obj in zip(segs_list, ar_cues):
+                    ch_val = seg_obj.get("chapter")
+                    if ch_val is not None:
+                        ch_int = int(ch_val)
+                        if ch_int not in first_seg_start_by_ch:
+                            first_seg_start_by_ch[ch_int] = float(cue_obj["start"])
+                for ch_entry in loc_data.get("chapters") or []:
+                    if not isinstance(ch_entry, dict):
+                        continue
+                    ch_idx = ch_entry.get("index")
+                    exp_s = ch_entry.get("start_seconds")
+                    if ch_idx is None or exp_s is None:
+                        continue
+                    ch_int = int(ch_idx)
+                    if ch_int in first_seg_start_by_ch:
+                        drift_s = first_seg_start_by_ch[ch_int] - float(exp_s)
+                        if abs(drift_s) > 2.0:
+                            violations.append(
+                                f"{deliver_label}/script_segments.json chapter {ch_int} starts at "
+                                f"{first_seg_start_by_ch[ch_int]:.2f}s vs localization_manifest.json "
+                                f"{float(exp_s):.2f}s (drift {drift_s:+.2f}s > 2.0s)"
+                            )
+        except Exception as exc:
+            violations.append(f"{deliver_label}/localization_manifest.json chapter parity error: {exc}")
+
     return {
         "ok": not violations,
         "status": "PASS" if not violations else "FAIL",
@@ -7438,6 +8280,7 @@ def check_live_delivery_readiness(
     strict_previews=False,
     require_clips=False,
     strict_sync=False,
+    require_hydrated=False,
     precomputed_clips_audit=None,
     precomputed_freshness_audit=None,
     precomputed_standards_readiness=None,
@@ -7503,6 +8346,7 @@ def check_live_delivery_readiness(
         warn_min_aspect_ratio=None if strict_previews else 1.25,
         require_screening_passed=True,
         min_native_8k_ratio=MIN_MANIFEST_NATIVE_8K_RATIO,
+        require_hydrated=bool(require_hydrated),
     )
     portraits_res = audit_portraits(episode=ep_dir.name, repo_root=root)
     freshness_res = (
@@ -7787,6 +8631,26 @@ def _audit_c2pa_and_ssimulacra2_gates(ep_dir, *, c2pa_policy, reference_clips_di
     return c2pa_audit_summary, ssimulacra2_summary
 
 
+def check_channel_branding(*, repo_root=REPO_ROOT):
+    """Run the channel branding QC gate (palette, flat 2D hygiene, parity, iCCP+cICP) for make qc."""
+    from pipeline.brand_assets import brand_run_qc
+
+    brand_dir = Path(repo_root) / "assets" / "brand"
+    report = brand_run_qc(brand_dir)
+    violations = list(report.get("violations") or [])
+    return {
+        "name": "channel_branding",
+        "ok": bool(report.get("ok")),
+        "violations": violations,
+        "detail": (
+            "Channel branding QC passed (flat 2D SVGs, emblem parity, iCCP+cICP PNGs)"
+            if report.get("ok")
+            else f"{len(violations)} channel branding violation(s): {'; '.join(violations[:3])}"
+        ),
+        "report": report,
+    }
+
+
 def evaluate_quality_gate(
     *,
     env,
@@ -7808,6 +8672,7 @@ def evaluate_quality_gate(
     clips_and_covers_res = check_clips_and_covers(episode_dir=ep_dir, repo_root=root)
     standards_res = check_standards_readiness(episode_dir=ep_dir, repo_root=root)
     editorial_res = audit_episode_editorial_and_bidi_hygiene(episode_dir=ep_dir, repo_root=root)
+    brand_res = check_channel_branding(repo_root=root)
     contract_res = check_episode_contract(episode_dir=ep_dir, repo_root=root)
     c2pa_audit_summary, ssimulacra2_summary = _audit_c2pa_and_ssimulacra2_gates(
         ep_dir,
@@ -7815,8 +8680,12 @@ def evaluate_quality_gate(
         reference_clips_dir=reference_clips_dir,
     )
 
-    if not standards_res["ok"] or not editorial_res["ok"]:
-        extra_errs = list(standards_res.get("violations") or []) + list(editorial_res.get("violations") or [])
+    if not standards_res["ok"] or not editorial_res["ok"] or not brand_res["ok"]:
+        extra_errs = (
+            list(standards_res.get("violations") or [])
+            + list(editorial_res.get("violations") or [])
+            + list(brand_res.get("violations") or [])
+        )
         contract_res = {
             **contract_res,
             "ok": False,
@@ -7891,6 +8760,7 @@ def evaluate_quality_gate(
     rep = compute_quality_score(checks)
     rep["standards_readiness"] = standards_res
     rep["editorial_bidi_hygiene"] = editorial_res
+    rep["brand_assets_qc"] = brand_res
     rep["c2pa_provenance_audit"] = c2pa_audit_summary
     rep["ssimulacra2_audit"] = ssimulacra2_summary
     rep["_clips_audit"] = clips_and_covers_res.get("clips_audit")
@@ -7975,6 +8845,7 @@ def _run_qc_subcommands(args, ep_dir):
             require_stems=bool(args.require_stems),
             strict_previews=bool(args.strict_previews),
             require_clips=bool(args.require_clips),
+            require_hydrated=bool(args.require_hydrated),
         )
         print(format_live_delivery_report(audit))
         if args.score_json:
@@ -8035,6 +8906,7 @@ def main(argv=None):
     live_audit = check_live_delivery_readiness(
         root_dir=REPO_ROOT,
         episode_dir=ep_dir,
+        require_hydrated=bool(args.require_hydrated),
         precomputed_clips_audit=cached_clips_audit,
         precomputed_freshness_audit=cached_freshness_audit,
         precomputed_standards_readiness=report.get("standards_readiness"),

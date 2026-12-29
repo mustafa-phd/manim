@@ -1477,6 +1477,28 @@ def test_same_series_wikimedia_reuse_limit(tmp_path: Path):
     assert qc_ok["violations"] == []
 
 
+def test_discover_referenced_assets_excludes_product_logos():
+    """Verify discover_referenced_assets ignores product logos loaded via load_product_logo, logo_file=, or products/."""
+    import ast
+
+    live_refs = media_selector.discover_referenced_assets()
+    assert not any(r.endswith(("ur_portal.png", "superqi.png")) or r.startswith("products/") for r in live_refs)
+
+    tree = ast.parse(
+        'class S01Demo:\n'
+        '    def construct(self):\n'
+        '        a = load_product_logo("ur_portal.png")\n'
+        '        b = smartphone_mockup(logo_file="superqi.png")\n'
+        '        c = load_real_photo("products/custom_brand.png")\n'
+        '        d = load_real_photo("ch02_04/active_plate.jpg")\n'
+    )
+    assets, _callees = media_selector._extract_ast_image_literals_and_calls(
+        tree.body[0], media_selector.REAL_DIR, media_selector.REAL_DIR.resolve()
+    )
+    assert assets == {"ch02_04/active_plate.jpg"}
+
+
+
 
 
 

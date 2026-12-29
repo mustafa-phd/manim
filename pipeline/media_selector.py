@@ -1233,7 +1233,11 @@ def decode_validated_image_bytes(payload: bytes, *, source: str = "remote image"
     if head_lstrip.startswith((b"<svg", b"<?xml", b"<!doctype svg")):
         raise ValueError(f"SVG/XML payloads are forbidden for raster image decoding: {source}")
     expected_fmt = validate_image_magic_bytes(payload)
-    with Image.open(io.BytesIO(payload), formats=list(ALLOWED_PIL_FORMATS)) as opened:
+    with safe_open_image(
+        io.BytesIO(payload),
+        max_pixels=MAX_IMAGE_PIXELS,
+        formats=list(ALLOWED_PIL_FORMATS),
+    ) as opened:
         if opened.format not in ALLOWED_PIL_FORMATS or opened.format != expected_fmt:
             raise ValueError(
                 f"Image format mismatch/disallowed: magic={expected_fmt!r}, pil={opened.format!r}"
@@ -2614,7 +2618,11 @@ def _module_asset_bases(episode=None, repo_root=REPO_ROOT):
 def _resolve_discovered_asset_literal(val, base, real_root):
     """Resolve an image string literal to its canonical POSIX path under assets/real/."""
     val = (val or "").strip()
-    if not val or val in _GENERATED_OUTPUT_FILENAMES or val.startswith(("brand/", "assets/brand/")):
+    if (
+        not val
+        or val in _GENERATED_OUTPUT_FILENAMES
+        or val.startswith(("brand/", "assets/brand/", "products/", "assets/products/"))
+    ):
         return None
     if any(val.startswith(p) for p in ("ch02_04/", "ch05_07/", "ch08_10/", "ch11_14/", "extra-sources/")):
         resolved = (real_root / val).resolve()
@@ -2687,11 +2695,26 @@ class _AssetAndCallVisitor(ast.NodeVisitor):
 
     def visit_BinOp(self, node: ast.BinOp) -> None:
         self.visit(node.left)
-        skip = (
-            isinstance(node.op, ast.Div)
-            and isinstance(node.left, ast.Name)
-            and node.left.id in ("GRADED", "PLATES")
-        )
+        skip = False
+        if isinstance(node.op, ast.Div):
+            if isinstance(node.left, ast.Name) and node.left.id in (
+                "GRADED", "PLATES", "PRODUCTS_DIR", "_PRODUCTS_DIR"
+            ):
+                skip = True
+            elif (
+                isinstance(node.left, ast.Constant)
+                and isinstance(node.left.value, str)
+                and node.left.value.strip().lower() == "products"
+            ):
+                skip = True
+            elif (
+                isinstance(node.left, ast.BinOp)
+                and isinstance(node.left.op, ast.Div)
+                and isinstance(node.left.right, ast.Constant)
+                and isinstance(node.left.right.value, str)
+                and node.left.right.value.strip().lower() == "products"
+            ):
+                skip = True
         prev = self._skip_literals
         if skip:
             self._skip_literals = True
@@ -2701,11 +2724,37 @@ class _AssetAndCallVisitor(ast.NodeVisitor):
             self._skip_literals = prev
 
     def visit_Call(self, node: ast.Call) -> None:
+        callee: str | None = None
         if isinstance(node.func, ast.Name):
-            self.called.add(node.func.id)
+            callee = node.func.id
+            self.called.add(callee)
         elif isinstance(node.func, ast.Attribute):
-            self.called.add(node.func.attr)
-        self.generic_visit(node)
+            callee = node.func.attr
+            self.called.add(callee)
+        self.visit(node.func)
+        if callee == "load_product_logo":
+            prev = self._skip_literals
+            self._skip_literals = True
+            try:
+                for arg in node.args:
+                    self.visit(arg)
+                for kw in node.keywords:
+                    self.visit(kw)
+            finally:
+                self._skip_literals = prev
+            return
+        for arg in node.args:
+            self.visit(arg)
+        for kw in node.keywords:
+            if kw.arg == "logo_file":
+                prev = self._skip_literals
+                self._skip_literals = True
+                try:
+                    self.visit(kw.value)
+                finally:
+                    self._skip_literals = prev
+            else:
+                self.visit(kw)
 
     def visit_Constant(self, node: ast.Constant) -> None:
         if not self._skip_literals and isinstance(node.value, str):
