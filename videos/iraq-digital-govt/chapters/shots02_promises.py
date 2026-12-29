@@ -13,6 +13,7 @@ from pathlib import Path
 
 from episode_facts import CASH_OUTSIDE_BANKS_PERCENT
 from manim import (
+    BOLD,
     DOWN,
     IN,
     LEFT,
@@ -361,8 +362,8 @@ class S09IraqPass(ShotScene):
 
 def _ch02_build_ur_portal_phone() -> Group:
     """Tall realistic ~9:19.5 Ur Portal smartphone (`width=2.36`, `height=4.85`, ratio 2.055)
-    displaying the crisp official Ur Portal logo (uncircled), «بوابة أور» directly underneath,
-    and a 3x2 grid of animated digital e-service app tiles."""
+    displaying the crisp official Ur Portal logo (uncircled), bold «بوابة أور» directly underneath,
+    and a 3x3 grid of animated digital e-service app tiles."""
     gold_c = ui_color(GOLD, C.BG)
 
     eff_w = 2.36
@@ -428,6 +429,7 @@ def _ch02_build_ur_portal_phone() -> Group:
         alignment="CENTER",
         bg=C.BG_DEEP,
         fit_via_scale=True,
+        weight=BOLD,
     )
     brand_rule = Line(
         LEFT * 0.78,
