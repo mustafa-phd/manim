@@ -97,13 +97,6 @@
     "accent": "GOLD",
     "transparent": false
   },
-  "mutanabbi_backs": {
-    "query": "crowd walking street market Baghdad",
-    "context_ar": "المواطنون والموظفون في الشارع العراقي",
-    "motif": "market",
-    "accent": "SKY",
-    "transparent": false
-  },
   "mutanabbi_market": {
     "query": "traditional market street Baghdad Iraq",
     "context_ar": "السوق المحلي وأصحاب المشاريع الصغيرة",
@@ -1299,6 +1292,17 @@
     "context_ar": "جسر الختام نحو قصة إلغاء وزارة العلوم والتكنولوجيا",
     "motif": "skyline",
     "accent": "GOLD",
+    "transparent": false
+  },
+  "s52b_ministry_staff_office": {
+    "query": "modern institutional ministry office interior workspace",
+    "context_ar": "مكاتب إدارية ومؤسساتية حديثة لكوادر الوزارة",
+    "motif": "office",
+    "accent": [
+      240,
+      180,
+      41
+    ],
     "transparent": false
   }
 }

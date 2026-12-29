@@ -720,7 +720,6 @@ class S12Total1048(ShotScene):
             accent=GOLD,
             title_size=48,
         )
-        teal_c = ui_color(TEAL, C.BG)
         coral_c = ui_color(CORAL, C.BG)
         gold_c = ui_color(GOLD, C.BG)
 
@@ -734,8 +733,8 @@ class S12Total1048(ShotScene):
             corner_radius=0.12,
             width=elec_w,
             height=bar_h,
-            fill_color=teal_c,
-            fill_opacity=0.90,
+            fill_color="#80F0E2",
+            fill_opacity=0.96,
             stroke_color=C.CREAM,
             stroke_width=1.8,
         )
@@ -743,15 +742,15 @@ class S12Total1048(ShotScene):
             corner_radius=0.12,
             width=paper_w,
             height=bar_h,
-            fill_color=coral_c,
-            fill_opacity=0.90,
+            fill_color="#FFD0DA",
+            fill_opacity=0.96,
             stroke_color=C.CREAM,
             stroke_width=1.8,
         )
         elec_txt = ar_title(
             "591 إلكتروني",
             size=38,
-            color="#0B0718",
+            color="#080514",
             max_width=elec_w - 0.30,
             alignment="CENTER",
             max_lines=1,
@@ -760,7 +759,7 @@ class S12Total1048(ShotScene):
         paper_txt = ar_title(
             "457 ورقي",
             size=38,
-            color="#0B0718",
+            color="#080514",
             max_width=paper_w - 0.30,
             alignment="CENTER",
             max_lines=1,
@@ -771,7 +770,7 @@ class S12Total1048(ShotScene):
         meter = rtl_row(elec_grp, paper_grp, buff=0.10)
 
         # Clean typographic KPI strip below the proportional bar
-        def _kpi_tile(val: str, lbl: str, accent: str) -> VGroup:
+        def _kpi_tile(val: str, lbl: str, accent: str, val_col: str) -> VGroup:
             c = ui_color(accent, C.BG)
             box = RoundedRectangle(
                 corner_radius=0.16,
@@ -782,14 +781,14 @@ class S12Total1048(ShotScene):
                 stroke_color=c,
                 stroke_width=2.4,
             )
-            v = shot_bignum(val, size=50, color=text_color(c, C.BG))
+            v = shot_bignum(val, size=50, color=val_col)
             t = _ch02_lbl(lbl, max_width=3.10, color=C.CREAM, size=38, alignment="CENTER")
             inner = VGroup(v, t).arrange(DOWN, buff=0.14).align_to(box, ORIGIN)
             return VGroup(box, inner)
 
-        k_tot = _kpi_tile("1,048", "الإجمالي", GOLD)
-        k_el = _kpi_tile("591", "إلكتروني", TEAL)
-        k_pa = _kpi_tile("457", "ورقي", CORAL)
+        k_tot = _kpi_tile("1,048", "الإجمالي", GOLD, "#FFE082")
+        k_el = _kpi_tile("591", "إلكتروني", TEAL, "#5EEAD4")
+        k_pa = _kpi_tile("457", "ورقي", CORAL, "#FFC8D4")
         kpi_row = rtl_row(k_tot, k_el, k_pa, buff=0.30)
 
         caveat_bar = _badge_pill("إعلان نيسان 2025 — مو عدد اليوم", CORAL, width=10.80, height=0.66, size=38)
@@ -1537,14 +1536,6 @@ class S17Cash94(ShotScene):
                 run_time=1.1,
                 rate_func=EASE.expressive,
             )
-
-
-def _legacy_ch02_manifest_plates() -> tuple[str, ...]:
-    """Superseded manifest plates retained for parallel-safe manifest integrity."""
-    return (
-        "ch11_14/baghdad_night.jpg",
-        "ch02_04/fingerprint_macro_crop.jpg",
-    )
 
 
 __all__ = [

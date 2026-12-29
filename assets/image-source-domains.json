@@ -83,14 +83,6 @@
       "commercial_safe": true
     },
     {
-      "host": "stocksnap.io",
-      "origin": "https://stocksnap.io",
-      "category": "stock",
-      "role": "web",
-      "license": "CC0 Public Domain",
-      "commercial_safe": true
-    },
-    {
       "host": "openverse.org",
       "origin": "https://openverse.org",
       "category": "aggregator",
@@ -136,22 +128,6 @@
       "category": "government",
       "role": "api",
       "license": "NASA Public Domain",
-      "commercial_safe": true
-    },
-    {
-      "host": "www.noaa.gov",
-      "origin": "https://www.noaa.gov",
-      "category": "government",
-      "role": "web",
-      "license": "Public Domain",
-      "commercial_safe": true
-    },
-    {
-      "host": "www.usgs.gov",
-      "origin": "https://www.usgs.gov",
-      "category": "government",
-      "role": "web",
-      "license": "Public Domain",
       "commercial_safe": true
     },
     {
@@ -203,6 +179,14 @@
       "commercial_safe": true
     },
     {
+      "host": "collectionapi.metmuseum.org",
+      "origin": "https://collectionapi.metmuseum.org",
+      "category": "archive",
+      "role": "api",
+      "license": "CC0 Public Domain",
+      "commercial_safe": true
+    },
+    {
       "host": "images.metmuseum.org",
       "origin": "https://images.metmuseum.org",
       "category": "archive",
@@ -211,18 +195,26 @@
       "commercial_safe": true
     },
     {
-      "host": "digitalcollections.nypl.org",
-      "origin": "https://digitalcollections.nypl.org",
-      "category": "archive",
-      "role": "web",
-      "license": "Public Domain",
-      "commercial_safe": true
-    },
-    {
       "host": "wellcomecollection.org",
       "origin": "https://wellcomecollection.org",
       "category": "archive",
       "role": "web",
+      "license": "Public Domain / CC-BY 4.0",
+      "commercial_safe": true
+    },
+    {
+      "host": "api.wellcomecollection.org",
+      "origin": "https://api.wellcomecollection.org",
+      "category": "archive",
+      "role": "api",
+      "license": "Public Domain / CC-BY 4.0",
+      "commercial_safe": true
+    },
+    {
+      "host": "iiif.wellcomecollection.org",
+      "origin": "https://iiif.wellcomecollection.org",
+      "category": "archive",
+      "role": "cdn",
       "license": "Public Domain / CC-BY 4.0",
       "commercial_safe": true
     },

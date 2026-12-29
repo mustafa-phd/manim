@@ -435,10 +435,10 @@ class S80GatewaysUnavailable(ShotScene):
         )
 
         # RIGHT: Global Checkout Window with Blocked Stripe & PayPal rows
-        r_title = ar_title("البوابات العالمية", size=38, color=VIOLET, max_width=4.6, alignment="RIGHT", strict_single_line=True)
+        r_title = ar_title("البوابات العالمية", size=38, color="#EDE9FE", max_width=4.6, alignment="RIGHT", strict_single_line=True)
 
         def _blocked_row(brand: str, icon_name: str, brand_color: str) -> VGroup:
-            b_lbl = ar_title(brand, size=38, color=SKY, max_width=2.1, alignment="LEFT", strict_single_line=True, allow_latin=True)
+            b_lbl = ar_title(brand, size=38, color="#BAE6FD", max_width=2.1, alignment="LEFT", strict_single_line=True, allow_latin=True)
             icon_h = max(0.42, float(b_lbl.height) * 1.33)
             b_logo = _fa_brand_logo(icon_name, brand_color, height=icon_h, bg_color=PANEL_ALT)
             brand_grp = VGroup(b_logo, b_lbl).arrange(RIGHT, buff=0.18, aligned_edge=ORIGIN)
@@ -454,11 +454,11 @@ class S80GatewaysUnavailable(ShotScene):
 
         stripe_row = _blocked_row("Stripe", "stripe-s", "#8B86FF")
         paypal_row = _blocked_row("PayPal", "paypal", "#38B6FF")
-        r_status = ar_title("غير مدعومة بالعراق", size=38, color=CORAL, max_width=4.95, alignment="RIGHT", strict_single_line=True)
+        r_status = ar_title("غير مدعومة بالعراق", size=38, color="#FFC8D4", max_width=4.95, alignment="RIGHT", strict_single_line=True)
         r_inner = rtl_stack(r_title, stripe_row, paypal_row, r_status, buff=0.18, aligned_edge=RIGHT)
 
         # LEFT: Active Local Payment Terminal Panel
-        l_title = ar_title("البوابات المحلية", size=38, color=TEAL, max_width=4.2, alignment="RIGHT", strict_single_line=True)
+        l_title = ar_title("البوابات المحلية", size=38, color="#5EEAD4", max_width=4.2, alignment="RIGHT", strict_single_line=True)
         # POS Card Chip + Contactless Signal Wave
         card_body = RoundedRectangle(corner_radius=0.10, width=2.20, height=1.12, fill_color=PANEL_ALT, fill_opacity=0.96, stroke_color=TEAL, stroke_width=2.6)
         gold_chip = RoundedRectangle(corner_radius=0.04, width=0.46, height=0.34, fill_color=GOLD, fill_opacity=0.88, stroke_width=0)
@@ -469,7 +469,7 @@ class S80GatewaysUnavailable(ShotScene):
         card_in = VGroup(sig_arcs, gold_chip).arrange(RIGHT, buff=0.48).match_x(card_body).match_y(card_body)
         pos_card = VGroup(card_body, card_in)
         l_item1 = ar_title("تعمل بعمولة بيع", size=38, color=CREAM, max_width=4.2, alignment="RIGHT", strict_single_line=True)
-        l_item2 = ar_title("مرخصة محلياً", size=38, color=TEAL, max_width=4.2, alignment="RIGHT", strict_single_line=True)
+        l_item2 = ar_title("مرخصة محلياً", size=38, color="#5EEAD4", max_width=4.2, alignment="RIGHT", strict_single_line=True)
         l_inner = rtl_stack(l_title, pos_card, l_item1, l_item2, buff=0.18, aligned_edge=RIGHT)
 
         panel_h = max(r_inner.height, l_inner.height) + 0.64
@@ -1000,12 +1000,12 @@ class S83NoDisputeMechanism(ShotScene):
         )
 
         # RIGHT: Merchant Store Node (التاجر)
-        r_head = ar_title("التاجر", size=38, color=GOLD, max_width=3.4, alignment="CENTER", strict_single_line=True)
+        r_head = ar_title("التاجر", size=38, color="#FFE082", max_width=3.4, alignment="CENTER", strict_single_line=True)
         r_body = ar_paragraph("حماية بلا مسار تحكيم", max_width=3.45, size=38, color=CREAM, alignment="RIGHT", line_buff=0.16)
         r_in = VGroup(r_head, r_body).arrange(DOWN, buff=0.18)
 
         # LEFT: Buyer Wallet Node (المشتري)
-        l_head = ar_title("المشتري", size=38, color=SKY, max_width=3.4, alignment="CENTER", strict_single_line=True)
+        l_head = ar_title("المشتري", size=38, color="#BAE6FD", max_width=3.4, alignment="CENTER", strict_single_line=True)
         l_body = ar_paragraph("استرجاع بآلية غير واضحة", max_width=3.45, size=38, color=CREAM, alignment="RIGHT", line_buff=0.16)
         l_in = VGroup(l_head, l_body).arrange(DOWN, buff=0.18)
 
