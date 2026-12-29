@@ -17,6 +17,7 @@ import argparse
 import ast
 import contextlib
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import importlib
 import importlib.util
 import io
@@ -3630,14 +3631,20 @@ def audit_portraits(
     min_face_roi_edge_std=9.0,
     min_face_roi_lap_var=30.0,
     max_top15_row_step=18.0,
+    max_cutout_halo_score=0.55,
+    max_backdrop_chroma_std=55.0,
+    min_face_height_ratio=0.14,
+    max_face_height_ratio=0.72,
+    require_metadata=False,
 ):
-    """Audit registered portraits in `assets/people/` for existence, 2:3 geometry, face-ROI sharpness, top-15% seams, and lapel smudging.
+    """Audit registered portraits in `assets/people/` for existence, 2:3 geometry, face-ROI sharpness, top-15% seams, lapel smudging, cutout halos, backdrop chroma streaks, framing consistency, and provenance metadata.
 
-    Geometry checks work in headless sandboxes without Pillow via stdlib PNG IHDR parsing.
-    When Pillow is installed, also checks global and upper-center face-ROI sharpness
-    (`FIND_EDGES` stddev + Laplacian variance), top-6% vertical clamp-smear, top-15%
-    horizontal seam / mirrored-padding discontinuities, and localized lower-torso/lapel
-    vertical smudge anomalies.
+    Geometry and provenance metadata checks work in headless sandboxes without Pillow via stdlib
+    PNG IHDR parsing, `json`, and `hashlib`. When Pillow is installed, also checks global and
+    upper-center face-ROI sharpness (`FIND_EDGES` stddev + Laplacian variance), top-6% vertical
+    clamp-smear, top-15% horizontal seam / mirrored-padding discontinuities, localized
+    lower-torso/lapel vertical smudge anomalies, 3-sided silhouette cutout-halo edge-gradient
+    artifacts, upper/side backdrop chroma-streak variance, and face-height framing consistency.
     """
     root = Path(repo_root)
     ep_slug = str(episode).strip() if episode else DEFAULT_EPISODE_SLUG
@@ -3654,6 +3661,27 @@ def audit_portraits(
     has_pil = importlib.util.find_spec("PIL") is not None
     violations: list[str] = []
     checked: set[str] = set()
+    face_height_ratios: dict[str, float] = {}
+
+    metadata_path = people_dir / "portraits_metadata.json"
+    metadata_entries: dict[str, dict] | None = None
+    if metadata_path.is_file():
+        try:
+            raw_meta = json.loads(metadata_path.read_text(encoding="utf-8"))
+            if isinstance(raw_meta, dict) and isinstance(raw_meta.get("portraits"), dict):
+                metadata_entries = raw_meta["portraits"]
+            else:
+                violations.append(
+                    "assets/people/portraits_metadata.json: invalid schema (expected top-level 'portraits' object)"
+                )
+        except Exception as exc:
+            violations.append(
+                f"assets/people/portraits_metadata.json: unreadable JSON metadata ({exc})"
+            )
+    elif require_metadata:
+        violations.append(
+            "assets/people/portraits_metadata.json: missing required portrait provenance manifest"
+        )
 
     for alias, fname in portrait_registry.items():
         fname_str = str(fname or "").strip()
@@ -3669,6 +3697,40 @@ def audit_portraits(
                 f"PORTRAIT_REGISTRY[{alias!r}]: missing portrait file assets/people/{fname_str}"
             )
             continue
+
+        # Provenance metadata validation (when portraits_metadata.json is present)
+        if metadata_entries is not None:
+            meta = metadata_entries.get(fname_str)
+            if not isinstance(meta, dict):
+                violations.append(
+                    f"assets/people/{fname_str}: missing provenance entry in portraits_metadata.json"
+                )
+            else:
+                actual_sha = hashlib.sha256(ppath.read_bytes()).hexdigest()
+                expected_sha = str(meta.get("sha256") or "").strip().lower()
+                if expected_sha != actual_sha:
+                    violations.append(
+                        f"assets/people/{fname_str}: provenance sha256 mismatch "
+                        f"(manifest={expected_sha[:12]!r}, actual={actual_sha[:12]!r})"
+                    )
+                capture_type = str(meta.get("capture_type") or "").strip()
+                if capture_type != "formal_headshot":
+                    violations.append(
+                        f"assets/people/{fname_str}: non-formal portrait capture_type={capture_type!r} "
+                        f"(expected 'formal_headshot')"
+                    )
+                pose = str(meta.get("pose") or "").strip()
+                if pose != "composed_non_speaking":
+                    violations.append(
+                        f"assets/people/{fname_str}: non-composed portrait pose={pose!r} "
+                        f"(expected 'composed_non_speaking')"
+                    )
+                source_url = str(meta.get("source_url") or "").strip()
+                if not source_url:
+                    violations.append(
+                        f"assets/people/{fname_str}: missing source_url in portraits_metadata.json"
+                    )
+
         try:
             w, h = _read_png_dimensions(ppath)
         except Exception as exc:
@@ -3811,8 +3873,163 @@ def audit_portraits(
                                     f"(strip={strip_idx}, dx={sdx:.2f}, dy={sdy:.3f})"
                                 )
                                 break
+
+                    # Scale-invariant 256x384 analysis for cutout-halo, backdrop chroma-streak, and face-height framing
+                    small_w, small_h = 256, 384
+                    small_rgb = rgb.resize((small_w, small_h), Image.Resampling.BILINEAR)
+                    small_gray = small_rgb.convert("L")
+                    sgpx = small_gray.tobytes()
+
+                    # 1. Cutout-halo edge-gradient detection around head-and-shoulders silhouette
+                    tl_std = float(ImageStat.Stat(small_gray.crop((0, 0, 32, 32))).stddev[0])
+                    tr_std = float(ImageStat.Stat(small_gray.crop((small_w - 32, 0, small_w, 32))).stddev[0])
+                    bg_corner_std = (tl_std + tr_std) / 2.0
+                    if bg_corner_std < 22.0:
+                        left_dark_rows = right_dark_rows = 0
+                        left_bright_rows = right_bright_rows = 0
+                        n_scan_rows = 0
+                        for y in range(int(small_h * 0.14), int(small_h * 0.56)):
+                            n_scan_rows += 1
+                            row = sgpx[y * small_w : (y + 1) * small_w]
+                            outer_l = sum(row[2:14]) / 12.0
+                            outer_r = sum(row[small_w - 14 : small_w - 2]) / 12.0
+                            inner_c = sum(row[104:152]) / 48.0
+                            band_l = row[16:100]
+                            band_r = row[156:240]
+                            min_l, max_l = min(band_l), max(band_l)
+                            min_r, max_r = min(band_r), max(band_r)
+                            if outer_l > 140.0 and (outer_l - min_l) >= 75.0 and (inner_c - min_l) >= 35.0:
+                                left_dark_rows += 1
+                            if outer_r > 140.0 and (outer_r - min_r) >= 75.0 and (inner_c - min_r) >= 35.0:
+                                right_dark_rows += 1
+                            if outer_l < 150.0 and (max_l - outer_l) >= 75.0 and (max_l - inner_c) >= 35.0:
+                                left_bright_rows += 1
+                            if outer_r < 150.0 and (max_r - outer_r) >= 75.0 and (max_r - inner_c) >= 35.0:
+                                right_bright_rows += 1
+                        top_dark_cols = top_bright_cols = 0
+                        n_scan_cols = 0
+                        y_in0, y_in1 = int(small_h * 0.25), int(small_h * 0.38)
+                        y_band1 = int(small_h * 0.24)
+                        for x in range(int(small_w * 0.32), int(small_w * 0.68)):
+                            n_scan_cols += 1
+                            col = [sgpx[y * small_w + x] for y in range(0, int(small_h * 0.45))]
+                            outer_t = sum(col[2:12]) / 10.0
+                            inner_t = sum(col[y_in0:y_in1]) / float(max(1, y_in1 - y_in0))
+                            band_t = col[14:y_band1]
+                            min_t, max_t = min(band_t), max(band_t)
+                            if outer_t > 140.0 and (outer_t - min_t) >= 75.0 and (inner_t - min_t) >= 35.0:
+                                top_dark_cols += 1
+                            if outer_t < 150.0 and (max_t - outer_t) >= 75.0 and (max_t - inner_t) >= 35.0:
+                                top_bright_cols += 1
+                        dark_3side = min(
+                            left_dark_rows / float(max(1, n_scan_rows)),
+                            right_dark_rows / float(max(1, n_scan_rows)),
+                            top_dark_cols / float(max(1, n_scan_cols)),
+                        )
+                        bright_3side = min(
+                            left_bright_rows / float(max(1, n_scan_rows)),
+                            right_bright_rows / float(max(1, n_scan_rows)),
+                            top_bright_cols / float(max(1, n_scan_cols)),
+                        )
+                        halo_score = max(dark_3side, bright_3side)
+                        if halo_score >= float(max_cutout_halo_score):
+                            violations.append(
+                                f"assets/people/{fname_str}: cutout-halo silhouette edge artifact detected "
+                                f"(halo_score={halo_score:.2f} >= {max_cutout_halo_score:.2f}, bg_std={bg_corner_std:.1f})"
+                            )
+
+                    # 2. Background chroma-streak variance check in upper & side backdrop bands
+                    backdrop_bands = (
+                        small_rgb.crop((0, 0, small_w, int(small_h * 0.18))),
+                        small_rgb.crop((0, 0, int(small_w * 0.16), int(small_h * 0.55))),
+                        small_rgb.crop((int(small_w * 0.84), 0, small_w, int(small_h * 0.55))),
+                    )
+                    max_rb_std = 0.0
+                    for band in backdrop_bands:
+                        r_bytes = band.getchannel("R").tobytes()
+                        b_bytes = band.getchannel("B").tobytes()
+                        n_bp = len(r_bytes)
+                        if n_bp > 1:
+                            diffs = [rv - bv for rv, bv in zip(r_bytes, b_bytes)]
+                            mean_rb = sum(diffs) / float(n_bp)
+                            var_rb = sum((d - mean_rb) ** 2 for d in diffs) / float(n_bp)
+                            rb_std = math.sqrt(var_rb)
+                            if rb_std > max_rb_std:
+                                max_rb_std = rb_std
+                    if max_rb_std > float(max_backdrop_chroma_std):
+                        violations.append(
+                            f"assets/people/{fname_str}: background chroma-streak variance too high "
+                            f"(backdrop_rb_std={max_rb_std:.1f} > {max_backdrop_chroma_std:.1f})"
+                        )
+
+                    # 3. Face-height framing consistency bounds (background-subtracted central skin span)
+                    bg_samples = (
+                        ImageStat.Stat(small_rgb.crop((0, 0, 24, 24))).mean,
+                        ImageStat.Stat(small_rgb.crop((small_w - 24, 0, small_w, 24))).mean,
+                        ImageStat.Stat(small_rgb.crop((int(small_w * 0.38), 0, int(small_w * 0.62), 16))).mean,
+                    )
+                    ycbcr = small_rgb.convert("YCbCr")
+                    r_b = small_rgb.getchannel("R").tobytes()
+                    g_b = small_rgb.getchannel("G").tobytes()
+                    b_b = small_rgb.getchannel("B").tobytes()
+                    y_b = ycbcr.getchannel("Y").tobytes()
+                    cb_b = ycbcr.getchannel("Cb").tobytes()
+                    cr_b = ycbcr.getchannel("Cr").tobytes()
+                    skin_rows: list[int] = []
+                    x_c0, x_c1 = int(small_w * 0.32), int(small_w * 0.68)
+                    for y in range(int(small_h * 0.04), int(small_h * 0.85)):
+                        cnt = 0
+                        row_off = y * small_w
+                        for x in range(x_c0, x_c1):
+                            idx = row_off + x
+                            rv, gv, bv = r_b[idx], g_b[idx], b_b[idx]
+                            bg_dist = min(
+                                abs(rv - sr) + abs(gv - sg) + abs(bv - sb)
+                                for sr, sg, sb in bg_samples
+                            )
+                            if bg_dist < 58.0:
+                                continue
+                            if y_b[idx] > 45 and 77 <= cb_b[idx] <= 127 and 133 <= cr_b[idx] <= 173:
+                                cnt += 1
+                        if cnt >= 12:
+                            skin_rows.append(y)
+                    best_span = 0
+                    if skin_rows:
+                        start = prev = skin_rows[0]
+                        for r_idx in skin_rows[1:]:
+                            if r_idx - prev <= 16:
+                                prev = r_idx
+                            else:
+                                best_span = max(best_span, prev - start + 1)
+                                start = prev = r_idx
+                        best_span = max(best_span, prev - start + 1)
+                    face_h_ratio = best_span / float(small_h)
+                    face_height_ratios[fname_str] = face_h_ratio
+                    if not (float(min_face_height_ratio) <= face_h_ratio <= float(max_face_height_ratio)):
+                        violations.append(
+                            f"assets/people/{fname_str}: face-height framing out of bounds "
+                            f"(face_h_ratio={face_h_ratio:.3f} outside [{min_face_height_ratio:.2f}, {max_face_height_ratio:.2f}])"
+                        )
             except Exception as exc:
                 violations.append(f"assets/people/{fname_str}: portrait pixel audit failed ({exc})")
+
+    # Registry-wide face-height framing consistency check across multiple portraits
+    if len(face_height_ratios) >= 2:
+        sorted_ratios = sorted(face_height_ratios.values())
+        mid = len(sorted_ratios) // 2
+        median_ratio = (
+            sorted_ratios[mid]
+            if len(sorted_ratios) % 2 == 1
+            else (sorted_ratios[mid - 1] + sorted_ratios[mid]) / 2.0
+        )
+        if median_ratio > 0.0:
+            for fname_str, ratio in sorted(face_height_ratios.items()):
+                rel = ratio / median_ratio
+                if rel < 0.35 or rel > 2.60:
+                    violations.append(
+                        f"assets/people/{fname_str}: face-height framing inconsistent with portrait registry "
+                        f"(face_h_ratio={ratio:.3f} vs median={median_ratio:.3f}, ratio={rel:.2f}x)"
+                    )
 
     return {
         "ok": not violations,

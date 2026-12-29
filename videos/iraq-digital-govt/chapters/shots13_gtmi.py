@@ -209,13 +209,13 @@ class S102bCore60(ShotScene):
             max_value=100.0,
             value_text="60.5",
             is_percent=False,
-            radius=1.38,
+            radius=1.24,
             size="hero",
             color=SKY,
-            value_size=64,
+            value_size=60,
             label_size=38,
         )
-        g_plinth = _gauge_plinth_3d(SKY, width=2.55)
+        g_plinth = _gauge_plinth_3d(SKY, width=2.30)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
         divider = _v_divider(height=3.8, color=SKY, opacity=0.48)
 
@@ -225,16 +225,16 @@ class S102bCore60(ShotScene):
                 ("متوسط العراق", GTMI_IRAQ_SCORE, GTMI_1DP, C.GOLD_LIGHT),
             ],
             max_value=100.0,
-            width=5.40,
-            bar_height=0.24,
-            row_buff=0.24,
+            width=6.40,
+            bar_height=0.26,
+            row_buff=0.26,
             label_size=38,
         )
-        pt1 = _editorial_line("البنية تعمل فعلاً", SKY, max_width=5.60, size=38)
-        pt2 = _editorial_line("أعلى من المتوسط", GOLD, max_width=5.60, size=38)
+        pt1 = _editorial_line("البنية تعمل فعلاً", SKY, max_width=6.40, size=38)
+        pt2 = _editorial_line("أعلى من المتوسط", GOLD, max_width=6.40, size=38)
         left_col = rtl_stack(comp_bars, pt1, pt2, buff=0.28, aligned_edge=RIGHT)
-        body = rtl_row(right_col, divider, left_col, buff=0.60)
-        g.place_in_body(body, header_mob=hdr, gap=0.40)
+        body = rtl_row(right_col, divider, left_col, buff=0.42)
+        g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
             p,
