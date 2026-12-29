@@ -4,8 +4,8 @@ Every shot is composed cleanly from scratch on `RTLGrid` within strict 10% margi
 80% safe content width (`SAFE_CONTENT_WIDTH = 11.38`, `SIDE_MARGIN = 1.42`), pairing
 concrete visual objects with continuous, multi-layered Manim animations throughout
 every shot duration (zero text-only slides):
-- `S01Hook`: Animated Ministry digital-governance hub (MODEG emblem + rotating orbital
-  telemetry rings + live data conduits + ziggurat plinth + digital progress momentum bar)
+- `S01Hook`: Open, boxless Ministry digital-governance centerpiece (vector crest +
+  `العراق` + 3D stepped Mesopotamian plinth + digital progress momentum bar)
 - `S02NoLaw`: Exact dual-color single-baseline `590 قرار وزاري` / `76 قرار نيابي`
   paired with animated stacked ministerial decree folios, stamping seal, tilting
   executive balance beam, proportional bars, and dashed hollow missing-law gap
@@ -19,8 +19,10 @@ every shot duration (zero text-only slides):
   dissolving into a modern 8K silicon AI processor microchip (LEFT) with zero center
   vertical divider line, zero bottom horizontal divider line, zero arrows, and zero
   circles, paired with cinematic Ken Burns push-in and the bottom safe-margin tagline
-- `S07NameShrink`: Box-free split-page with crisp center gold divider AND animated
-  4-pillar-to-2-pillar scope-contraction geometry with crossing arrow and ghost slashes
+- `S07NameShrink`: Open, boxless side-by-side comparison (zero center divider line,
+  zero arrow, zero circles) with animated 4-pillar-to-2-pillar rectangular scope contraction
+- `S08PaperMaze`: Open, boxless 4-pillar Ministry roadmap (bold `4` anchor on RIGHT +
+  4 boxless concrete visual modules on LEFT over darkened archive plate)
 """
 from __future__ import annotations
 
@@ -40,7 +42,6 @@ from manim import (
     Circle,
     Circumscribe,
     Create,
-    CubicBezier,
     Cylinder,
     DashedLine,
     DashedVMobject,
@@ -149,97 +150,47 @@ def _portrait_points(
 
 
 def _ministry_governance_hub(height: float = 2.80):
-    """Crisp, uncircled institutional digital-governance centerpiece for وزارة الاقتصاد الرقمي:
-    beveled dark-indigo architectural plaque with vector ministry crest, orthogonal data
-    conduits with square terminal pads, and a 3-tier unstroked 3D Mesopotamian plinth."""
-    plaque_w = 2.85
-    plaque_h = 2.05
-    inner_frame = RoundedRectangle(
-        width=plaque_w,
-        height=plaque_h,
-        corner_radius=0.20,
-        fill_color=C.SURFACE_DEEP,
-        fill_opacity=0.96,
-        stroke_color=GOLD,
-        stroke_width=3.6,
-    )
-    top_bar = Rectangle(
-        width=plaque_w - 0.50,
-        height=0.07,
-        fill_color=TEAL,
-        fill_opacity=0.92,
-        stroke_width=0,
-    )
-    crest_ic = direct_icon("building-fill", GOLD, height=0.72, bg=C.SURFACE_DEEP)
+    """Open, boxless institutional digital-governance centerpiece for وزارة الاقتصاد الرقمي:
+    vector ministry crest with subtle horizontal accent wings and `العراق` seated directly
+    above a 3-tier unstroked 3D Mesopotamian plinth (zero wrapping box, zero circles)."""
+    plinth_w = 2.85
+    crest_ic = direct_icon("building-fill", GOLD, height=1.10, bg=C.BG)
     pin_l = VGroup(
-        Line([0.0, 0.14, 0.0], [-0.34, 0.14, 0.0], color=TEAL, stroke_width=2.6),
-        Line([0.0, -0.14, 0.0], [-0.24, -0.14, 0.0], color=GOLD, stroke_width=2.6),
+        Line([0.0, 0.16, 0.0], [-0.42, 0.16, 0.0], color=TEAL, stroke_width=2.8),
+        Line([0.0, -0.16, 0.0], [-0.28, -0.16, 0.0], color=GOLD, stroke_width=2.8),
     )
     pin_r = VGroup(
-        Line([0.0, 0.14, 0.0], [0.34, 0.14, 0.0], color=TEAL, stroke_width=2.6),
-        Line([0.0, -0.14, 0.0], [0.24, -0.14, 0.0], color=GOLD, stroke_width=2.6),
+        Line([0.0, 0.16, 0.0], [0.42, 0.16, 0.0], color=TEAL, stroke_width=2.8),
+        Line([0.0, -0.16, 0.0], [0.28, -0.16, 0.0], color=GOLD, stroke_width=2.8),
     )
-    crest_row = Group(pin_l, crest_ic, pin_r).arrange(RIGHT, buff=0.12)
+    crest_row = Group(pin_l, crest_ic, pin_r).arrange(RIGHT, buff=0.18)
     ministry_lbl = fit_arabic_text(
         "العراق",
-        max_width=plaque_w - 0.36,
-        size=38,
+        max_width=plinth_w,
+        size=44,
         color=C.GOLD_LIGHT,
-        bg=C.SURFACE_DEEP,
+        bg=C.BG,
         max_lines=1,
-        aligned_edge=RIGHT,
+        aligned_edge=ORIGIN,
         strict_single_line=True,
     )
-    plaque_content = Group(top_bar, crest_row, ministry_lbl).arrange(DOWN, buff=0.18)
-    plaque_content.next_to(inner_frame, ORIGIN, buff=0)
-    medallion = Group(inner_frame, plaque_content)
-
-    # Orthogonal right-angle data conduits with square terminal pads (strictly uncircled)
-    conduits = VGroup()
-    nodes = VGroup()
-    half_w = plaque_w * 0.50
-    half_h = plaque_h * 0.50
-    for sx, sy, col in (
-        (1.0, 1.0, GOLD),
-        (-1.0, 1.0, TEAL),
-        (1.0, -1.0, TEAL),
-        (-1.0, -1.0, SKY),
-    ):
-        p0 = [sx * half_w, sy * (half_h * 0.55), 0.0]
-        p1 = [sx * (half_w + 0.18), sy * (half_h * 0.55), 0.0]
-        p2 = [sx * (half_w + 0.18), sy * (half_h + 0.16), 0.0]
-        seg1 = Line(p0, p1, color=col, stroke_width=2.8, stroke_opacity=0.90)
-        seg2 = Line(p1, p2, color=col, stroke_width=2.8, stroke_opacity=0.90)
-        pad = RoundedRectangle(
-            width=0.15,
-            height=0.15,
-            corner_radius=0.03,
-            color=col,
-            fill_color=C.SURFACE_ELEVATED,
-            fill_opacity=0.96,
-            stroke_width=2.4,
-        ).next_to(seg2, UP if sy > 0 else DOWN, buff=0.0)
-        conduits.add(VGroup(seg1, seg2))
-        nodes.add(pad)
-
-    conduits.lint_ignore = True
-    nodes.lint_ignore = True
+    medallion = Group(crest_row, ministry_lbl).arrange(DOWN, buff=0.22)
 
     # Native 3D 3-tier stepped Mesopotamian architectural plinth + sovereign cylinder core
     tier1 = Prism(
-        dimensions=[plaque_w * 0.58, 0.16, 0.44],
+        dimensions=[plinth_w * 0.58, 0.16, 0.44],
         fill_color=TEAL,
         fill_opacity=0.92,
         stroke_width=0,
     )
     tier2 = Prism(
-        dimensions=[plaque_w * 0.78, 0.18, 0.56],
+        dimensions=[plinth_w * 0.78, 0.18, 0.56],
         fill_color=GOLD,
         fill_opacity=0.94,
         stroke_width=0,
     )
     tier3 = Prism(
-        dimensions=[plaque_w * 0.98, 0.20, 0.70],
+        dimensions=[plinth_w * 0.98, 0.20, 0.70],
         fill_color=C.SURFACE_ELEVATED,
         fill_opacity=0.96,
         stroke_width=0,
@@ -256,23 +207,21 @@ def _ministry_governance_hub(height: float = 2.80):
     plinth = VGroup(core_cyl, tier1, tier2, tier3).arrange(DOWN, buff=0.03)
     plinth.rotate(20 * DEGREES, axis=RIGHT)
     plinth.rotate(-14 * DEGREES, axis=UP)
-    centerpiece = Group(conduits, nodes, medallion)
-    plinth.next_to(centerpiece, DOWN, buff=0.18)
+    plinth.next_to(medallion, DOWN, buff=0.26)
 
-    hub = Group(centerpiece, plinth)
+    hub = Group(medallion, plinth)
     hub.medallion = medallion
-    hub.inner_frame = inner_frame
     hub.crest = crest_ic
-    hub.conduits = conduits
-    hub.nodes = nodes
+    hub.wings = VGroup(pin_l, pin_r)
+    hub.ministry_lbl = ministry_lbl
     hub.plinth = plinth
     return hub
 
 
 def _digital_progress_bar(width: float = 6.90):
     """Concrete animated visual progress gauge highlighting digital citizen services (TEAL, RIGHT)
-    and national digital economy growth (GREEN, LEFT) around a glowing gold fulcrum."""
-    half_w = (width - 0.56) / 2.0
+    and national digital economy growth (GREEN, LEFT) around a crisp vertical gold fulcrum."""
+    half_w = (width - 0.36) / 2.0
     right_track = RoundedRectangle(
         width=half_w, height=0.20, corner_radius=0.09,
         fill_color=C.SURFACE_ELEVATED, fill_opacity=0.82, stroke_color=TEAL, stroke_width=1.6,
@@ -283,9 +232,13 @@ def _digital_progress_bar(width: float = 6.90):
     ).align_to(right_track, LEFT)
     right_seg = VGroup(right_track, right_fill)
 
-    fulcrum = VGroup(
-        Circle(radius=0.16, color=GOLD, fill_color=C.SURFACE_ELEVATED, fill_opacity=1.0, stroke_width=3.0),
-        Dot(radius=0.06, color=GOLD),
+    fulcrum = RoundedRectangle(
+        width=0.08,
+        height=0.32,
+        corner_radius=0.03,
+        fill_color=GOLD,
+        fill_opacity=1.0,
+        stroke_width=0,
     )
 
     left_track = RoundedRectangle(
@@ -525,47 +478,57 @@ def _revenue_transition_chart(width: float = 6.50):
 
 
 def _scope_pillars_visual(*, contracted: bool = False):
-    """Concrete animated scope-contraction visual metaphor for S07NameShrink:
-    4 glowing connected teal domain nodes (Parliamentary full scope) vs
-    2 active coral nodes + 2 dashed hollow ghost nodes with coral X slashes (Website cut)."""
-    nodes = VGroup()
+    """Concrete animated scope-contraction visual metaphor for S07NameShrink (zero circles):
+    4 solid teal architectural pillars (Parliamentary full scope) vs
+    2 active coral pillars + 2 dashed hollow ghost slots with coral X slashes (Website cut)."""
+    pillars = VGroup()
     ghost_slashes = VGroup()
-    links = VGroup()
     for idx in range(4):
         is_dropped = contracted and idx >= 2
         if is_dropped:
-            ring = DashedVMobject(
-                Circle(radius=0.28, color=CORAL, stroke_width=2.4, stroke_opacity=0.65),
-                num_dashes=10,
+            slot = DashedVMobject(
+                RoundedRectangle(
+                    width=0.62,
+                    height=0.64,
+                    corner_radius=0.08,
+                    color=CORAL,
+                    stroke_width=2.4,
+                    stroke_opacity=0.70,
+                ),
+                num_dashes=12,
                 dashed_ratio=0.55,
             )
             s1 = Line([-0.20, 0.20, 0.0], [0.20, -0.20, 0.0], color=CORAL, stroke_width=3.8)
             s2 = Line([-0.20, -0.20, 0.0], [0.20, 0.20, 0.0], color=CORAL, stroke_width=3.8)
             slash = VGroup(s1, s2)
             ghost_slashes.add(slash)
-            nodes.add(VGroup(ring, slash))
+            pillars.add(VGroup(slot, slash))
         else:
             col = CORAL if contracted else TEAL
-            ring = Circle(
-                radius=0.28, color=col, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.95, stroke_width=3.2,
+            bar = RoundedRectangle(
+                width=0.62,
+                height=0.64,
+                corner_radius=0.08,
+                fill_color=col,
+                fill_opacity=0.92,
+                stroke_width=0,
             )
-            core = Dot(radius=0.11, color=col)
-            nodes.add(VGroup(ring, core))
-    nodes.arrange(LEFT, buff=0.44)
+            pillars.add(bar)
+    pillars.arrange(LEFT, buff=0.30, aligned_edge=DOWN)
 
-    for idx in range(3):
-        p_start = nodes[idx].get_left()
-        p_end = nodes[idx + 1].get_right()
-        if contracted and idx >= 1:
-            lnk = DashedLine(p_start, p_end, color=CORAL, stroke_width=2.2, stroke_opacity=0.55, dash_length=0.08)
-        else:
-            col = CORAL if contracted else TEAL
-            lnk = Line(p_start, p_end, color=col, stroke_width=3.0, stroke_opacity=0.88)
-        links.add(lnk)
+    base_col = CORAL if contracted else TEAL
+    baseline = Line(
+        LEFT * (pillars.width * 0.52),
+        RIGHT * (pillars.width * 0.52),
+        color=base_col,
+        stroke_width=2.4,
+        stroke_opacity=0.82,
+    )
+    baseline.next_to(pillars, DOWN, buff=0.08)
 
-    grp = VGroup(links, nodes)
-    grp.nodes = nodes
-    grp.links = links
+    grp = VGroup(pillars, baseline)
+    grp.pillars = pillars
+    grp.baseline = baseline
     grp.ghost_slashes = ghost_slashes
     return grp
 
@@ -660,12 +623,11 @@ class S01Hook(ShotScene):
                 rate_func=ease_out_cubic,
             )
 
-            # Live data conduits trace outward to square terminal pads
+            # Subtle crest emphasis & horizontal wings pulse
             scene.play(
-                LaggedStart(*[Create(c) for c in hub.conduits], lag_ratio=0.14),
-                LaggedStart(*[GrowFromCenter(n) for n in hub.nodes], lag_ratio=0.14),
+                LaggedStart(*[Create(w) for w in hub.wings], lag_ratio=0.14),
                 Indicate(hub.crest, scale_factor=1.10, color=GOLD),
-                run_time=0.65,
+                run_time=0.55,
             )
 
             if "s01.google_cloud" in cue_times:
@@ -678,7 +640,6 @@ class S01Hook(ShotScene):
                 GrowFromEdge(progress_bar.right_fill, LEFT),
                 GrowFromEdge(progress_bar.left_fill, RIGHT),
                 GrowFromCenter(progress_bar.fulcrum),
-                LaggedStart(*[ShowPassingFlash(c.copy().set_color(C.CREAM), time_width=0.45) for c in hub.conduits], lag_ratio=0.12),
                 run_time=rt,
                 rate_func=ease_out_cubic,
             )
@@ -693,7 +654,6 @@ class S01Hook(ShotScene):
             scene.play(
                 pop_in(vision_line, shift=UP * 0.16),
                 Flash(progress_bar.fulcrum.get_center(), color=GOLD, line_length=0.22, num_lines=10),
-                ShowPassingFlash(hub.inner_frame.copy().set_color(C.CREAM), time_width=0.45),
                 Rotate(hub.plinth, angle=PI / 6, axis=UP, rate_func=linear),
                 plate.animate.scale(1.02),
                 run_time=loop_rt,
@@ -701,7 +661,7 @@ class S01Hook(ShotScene):
             )
             scene.play(
                 Indicate(vision_line, scale_factor=1.04, color=GOLD),
-                LaggedStart(*[Indicate(n, scale_factor=1.22, color=C.CREAM) for n in hub.nodes], lag_ratio=0.10),
+                Indicate(hub.ministry_lbl, scale_factor=1.08, color=C.CREAM),
                 run_time=0.55,
             )
             lock_2d_hud(scene, *chunks)
@@ -1403,12 +1363,13 @@ class S06Title(ShotScene):
 
 
 class S07NameShrink(ShotScene):
-    """Box-free split-page contrast with a crisp center vertical gold divider AND concrete
-    animated scope-contraction geometry: 4 glowing connected parliamentary domain nodes (RIGHT)
-    contracting across the divider into 2 active nodes + 2 crossed-out dashed ghost nodes (LEFT)."""
+    """Open, boxless side-by-side comparison (zero center vertical divider line, zero arrow,
+    zero circles) with animated 4-pillar-to-2-pillar rectangular scope-contraction geometry:
+    4 solid teal parliamentary domain pillars (RIGHT) vs 2 active coral pillars + 2 dashed
+    hollow crossed-out ghost slots (LEFT)."""
 
     def build(self):
-        plate = _plate("ziggurat_first.jpg", darken=0.36, tint=0.28)
+        plate = _plate("ziggurat_first.jpg", darken=0.20, tint=0.36)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ليش اختصروا اسم الوزارة؟",
@@ -1419,7 +1380,7 @@ class S07NameShrink(ShotScene):
         r_head = ar_title(
             "تصويت البرلمان",
             size=52,
-            color=TEAL,
+            color=C.TEAL_LIGHT,
             max_width=5.05,
             alignment="RIGHT",
             max_lines=1,
@@ -1449,22 +1410,10 @@ class S07NameShrink(ShotScene):
         r_pillars = _scope_pillars_visual(contracted=False)
         right_side = rtl_stack(r_head, r_rule, r_line1, r_line2, r_pillars, buff=0.26, aligned_edge=RIGHT)
 
-        v_div = Line(UP * 2.15, DOWN * 2.15, color=GOLD, stroke_width=4.0, stroke_opacity=0.90)
-        arrow_shaft = Line(RIGHT * 0.28, LEFT * 0.28, color=GOLD, stroke_width=3.6)
-        arrow_head = Polygon(
-            [-0.28, 0.0, 0.0],
-            [-0.10, 0.14, 0.0],
-            [-0.10, -0.14, 0.0],
-            color=GOLD, fill_color=GOLD, fill_opacity=0.95, stroke_width=1.0,
-        )
-        center_arrow = VGroup(arrow_shaft, arrow_head)
-        center_arrow.lint_ignore = True
-        center_divider = VGroup(v_div, center_arrow)
-
         l_head = ar_title(
             "الموقع الرسمي",
             size=52,
-            color=CORAL,
+            color=C.CREAM,
             max_width=5.05,
             alignment="RIGHT",
             max_lines=1,
@@ -1485,7 +1434,7 @@ class S07NameShrink(ShotScene):
             "حذف «العلوم»",
             max_width=5.05,
             size=38,
-            color=CORAL,
+            color=C.GOLD_LIGHT,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
@@ -1494,7 +1443,7 @@ class S07NameShrink(ShotScene):
         l_pillars = _scope_pillars_visual(contracted=True)
         left_side = rtl_stack(l_head, l_rule, l_line1, l_line2, l_pillars, buff=0.26, aligned_edge=RIGHT)
 
-        split_page = VGroup(left_side, center_divider, right_side).arrange(RIGHT, buff=0.28)
+        split_page = VGroup(left_side, right_side).arrange(RIGHT, buff=0.95, aligned_edge=UP)
         grid.place_in_body(split_page, header_mob=hdr, gap=0.18, align="CENTER", valign="CENTER")
         return (
             plate,
@@ -1505,8 +1454,6 @@ class S07NameShrink(ShotScene):
                 r_line1,
                 r_line2,
                 r_pillars,
-                v_div,
-                center_arrow,
                 l_head,
                 l_rule,
                 l_line1,
@@ -1526,8 +1473,6 @@ class S07NameShrink(ShotScene):
                 r_line1,
                 r_line2,
                 r_pillars,
-                v_div,
-                center_arrow,
                 l_head,
                 l_rule,
                 l_line1,
@@ -1543,8 +1488,6 @@ class S07NameShrink(ShotScene):
             r_line1,
             r_line2,
             r_pillars,
-            v_div,
-            center_arrow,
             l_head,
             l_rule,
             l_line1,
@@ -1556,26 +1499,23 @@ class S07NameShrink(ShotScene):
             kb_wait(scene, plate, "s07.keep")
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
-                Create(v_div),
                 pop_in(r_head, shift=UP * 0.14),
                 Create(r_rule),
                 pop_in(r_line1, shift=LEFT * 0.16),
                 pop_in(r_line2, shift=LEFT * 0.16),
-                LaggedStart(*[GrowFromCenter(n) for n in r_pillars.nodes], lag_ratio=0.12),
-                LaggedStart(*[Create(lnk) for lnk in r_pillars.links], lag_ratio=0.12),
+                LaggedStart(*[GrowFromEdge(p, DOWN) for p in r_pillars.pillars], lag_ratio=0.12),
+                Create(r_pillars.baseline),
                 run_time=scene.dur("s07.keep", cap=1.0),
                 rate_func=ease_out_cubic,
             )
             kb_wait(scene, plate, "s07.drop1")
             scene.play(
-                GrowFromEdge(center_arrow, RIGHT),
-                ShowPassingFlash(v_div.copy().set_color(C.CREAM), time_width=0.45),
                 pop_in(l_head, shift=UP * 0.14),
                 Create(l_rule),
                 pop_in(l_line1, shift=LEFT * 0.16),
                 pop_in(l_line2, shift=LEFT * 0.16),
-                LaggedStart(*[GrowFromCenter(n) for n in l_pillars.nodes], lag_ratio=0.12),
-                LaggedStart(*[Create(lnk) for lnk in l_pillars.links], lag_ratio=0.12),
+                LaggedStart(*[GrowFromEdge(p, DOWN) for p in l_pillars.pillars], lag_ratio=0.12),
+                Create(l_pillars.baseline),
                 run_time=scene.dur("s07.drop1", cap=0.95),
                 rate_func=ease_out_cubic,
             )
@@ -1586,7 +1526,6 @@ class S07NameShrink(ShotScene):
                     lag_ratio=0.16,
                 ),
                 Circumscribe(l_line2, color=CORAL, fade_out=True),
-                Indicate(center_arrow, scale_factor=1.22, color=GOLD),
                 plate.animate.scale(1.04),
                 run_time=scene.dur("s07.q", cap=0.85),
             )
@@ -1607,8 +1546,9 @@ class S07NameShrink(ShotScene):
 
 
 class S08PaperMaze(ShotScene):
-    """4-pillar concrete visual hub anchored to a central Ministry node on the right
-    (RTL primary-on-right) with four bespoke concrete visual modules inside 80% safe canvas."""
+    """Open, boxless 4-pillar Ministry roadmap anchored to a bold `4` typographic hub on RIGHT
+    (RTL primary-on-right) paired with four boxless concrete visual rows on LEFT over the
+    darkened archive plate (zero wrapping boxes/panels, zero circles)."""
 
     @staticmethod
     def _id_card_prop(height: float = 0.62) -> VGroup:
@@ -1639,23 +1579,15 @@ class S08PaperMaze(ShotScene):
 
     @staticmethod
     def _revenue_bars_prop(height: float = 0.62) -> VGroup:
-        """Concrete non-oil revenue ascending bar graphic."""
+        """Concrete boxless non-oil revenue ascending bar graphic."""
         w = height * 1.48
-        frame = RoundedRectangle(
-            width=w,
-            height=height,
-            corner_radius=0.09,
-            fill_color="#241038",
-            fill_opacity=0.96,
-            stroke_color=CORAL,
-            stroke_width=2.4,
-        )
-        b1 = Rectangle(width=0.14, height=height * 0.28, fill_color=SKY, fill_opacity=0.85, stroke_width=0)
-        b2 = Rectangle(width=0.14, height=height * 0.46, fill_color=GOLD, fill_opacity=0.90, stroke_width=0)
-        b3 = Rectangle(width=0.14, height=height * 0.66, fill_color=CORAL, fill_opacity=0.98, stroke_width=0)
-        bars = VGroup(b1, b2, b3).arrange(RIGHT, buff=0.08, aligned_edge=DOWN)
-        bars.next_to(frame.get_bottom() + UP * 0.10, UP, buff=0)
-        return VGroup(frame, bars)
+        b1 = Rectangle(width=0.18, height=height * 0.34, fill_color=SKY, fill_opacity=0.90, stroke_width=0)
+        b2 = Rectangle(width=0.18, height=height * 0.58, fill_color=GOLD, fill_opacity=0.94, stroke_width=0)
+        b3 = Rectangle(width=0.18, height=height * 0.84, fill_color=CORAL, fill_opacity=0.98, stroke_width=0)
+        bars = VGroup(b1, b2, b3).arrange(RIGHT, buff=0.10, aligned_edge=DOWN)
+        base = Line(LEFT * (w * 0.46), RIGHT * (w * 0.46), color=CORAL, stroke_width=2.4, stroke_opacity=0.88)
+        base.next_to(bars, DOWN, buff=0.05)
+        return VGroup(bars, base)
 
     @staticmethod
     def _cashless_terminal_prop(height: float = 0.62) -> VGroup:
@@ -1690,34 +1622,24 @@ class S08PaperMaze(ShotScene):
     def _server_stack_prop(height: float = 0.62) -> VGroup:
         """Concrete local cloud 3-tier server rack stack with glowing SKY status LEDs."""
         w = height * 1.48
-        frame = RoundedRectangle(
-            width=w,
-            height=height,
-            corner_radius=0.09,
-            fill_color="#121B3A",
-            fill_opacity=0.96,
-            stroke_color=SKY,
-            stroke_width=2.4,
-        )
         blades = VGroup()
         for col in (SKY, TEAL, SKY):
             blade = RoundedRectangle(
-                width=w * 0.74,
-                height=height * 0.19,
-                corner_radius=0.03,
+                width=w * 0.90,
+                height=height * 0.24,
+                corner_radius=0.04,
                 fill_color="#1F2E5C",
-                fill_opacity=0.95,
+                fill_opacity=0.96,
                 stroke_color=SKY,
-                stroke_width=1.2,
+                stroke_width=1.6,
             )
-            led = Dot(radius=0.032, color=col).next_to(blade.get_right() + LEFT * 0.06, LEFT, buff=0)
+            led = Dot(radius=0.036, color=col).next_to(blade.get_right() + LEFT * 0.08, LEFT, buff=0)
             blades.add(VGroup(blade, led))
-        blades.arrange(DOWN, buff=0.055)
-        blades.match_x(frame).match_y(frame)
-        return VGroup(frame, blades)
+        blades.arrange(DOWN, buff=0.065)
+        return blades
 
     def build(self):
-        plate = _plate("ch08_10/archive_shelves.jpg", darken=0.40, tint=0.32)
+        plate = _plate("ch08_10/archive_shelves.jpg", darken=0.28, tint=0.36)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "أهداف الوزارة الأربعة",
@@ -1725,120 +1647,83 @@ class S08PaperMaze(ShotScene):
             title_size=52,
         )
 
-        # RIGHT (Primary RTL focal object): Central Ministry 4-Pillar Hub
-        hub_box = RoundedRectangle(
-            width=2.55,
-            height=3.95,
-            corner_radius=0.20,
-            fill_color="#160B35",
-            fill_opacity=0.94,
-            stroke_color=GOLD,
-            stroke_width=3.2,
+        # RIGHT (Primary RTL focal object): Open, boxless typographic Ministry 4-Pillar Anchor
+        hub_num = fit_arabic_text(
+            "4",
+            max_width=2.40,
+            size=108,
+            color=C.GOLD_LIGHT,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=ORIGIN,
+            strict_single_line=True,
         )
-        hub_top_bar = Rectangle(
-            width=2.55,
-            height=0.22,
-            fill_color=GOLD,
-            fill_opacity=0.88,
-            stroke_width=0,
-        ).align_to(hub_box, UP)
-        hub_ring = Circle(
-            radius=0.68,
-            color=GOLD,
-            fill_color="#0D1F34",
-            fill_opacity=0.96,
-            stroke_width=3.0,
-        )
-        hub_orbit = Arc(
-            radius=0.82,
-            start_angle=0.25,
-            angle=math.pi * 1.45,
-            color=TEAL,
-            stroke_width=2.4,
-            stroke_opacity=0.85,
-        )
-        hub_num = fit_arabic_text("4", max_width=1.2, size=56, color=C.GOLD_LIGHT, bg="#0D1F34", max_lines=1, strict_single_line=True)
-        hub_num.match_x(hub_ring).match_y(hub_ring)
-        hub_crest = VGroup(hub_orbit, hub_ring, hub_num)
+        hub_rule = divider(color=GOLD, width=2.25, stroke_width=3.6, opacity=0.90)
         hub_t1 = fit_arabic_text(
             "الوزارة",
-            max_width=2.30,
-            size=40,
+            max_width=2.60,
+            size=44,
             color=C.CREAM,
-            bg="#160B35",
+            bg=C.BG,
             max_lines=1,
             aligned_edge=ORIGIN,
             strict_single_line=True,
         )
         hub_t2 = fit_arabic_text(
             "4 ركائز",
-            max_width=2.30,
+            max_width=2.60,
             size=38,
             color=C.GOLD_LIGHT,
-            bg="#160B35",
+            bg=C.BG,
             max_lines=1,
             aligned_edge=ORIGIN,
             strict_single_line=True,
         )
-        hub_inner = VGroup(hub_crest, hub_t1, hub_t2).arrange(DOWN, buff=0.18)
-        hub_inner.next_to(hub_box.get_center() + DOWN * 0.06, ORIGIN, buff=0)
-        hub_node = VGroup(hub_box, hub_top_bar, hub_inner)
+        hub_node = VGroup(hub_num, hub_rule, hub_t1, hub_t2).arrange(DOWN, buff=0.20)
 
-        # LEFT: 4 Concrete Visual Modules (ID card, revenue bars, POS terminal, server stack)
+        # LEFT: 4 Open, Boxless Concrete Visual Rows (ID card, revenue bars, POS terminal, server stack)
         def _pillar_module(prop: VGroup, text: str, accent: str) -> VGroup:
+            accent_bar = RoundedRectangle(
+                width=0.08,
+                height=0.58,
+                corner_radius=0.03,
+                fill_color=_ui_color(accent, C.BG),
+                fill_opacity=0.96,
+                stroke_width=0,
+            )
             lbl = fit_arabic_text(
                 text,
                 max_width=6.35,
-                size=38,
+                size=40,
                 color=C.CREAM,
-                bg="#160B35",
+                bg=C.BG,
                 max_lines=1,
                 aligned_edge=RIGHT,
                 strict_single_line=True,
             )
-            inner = rtl_row(prop, lbl, buff=0.22)
-            panel = RoundedRectangle(
-                width=7.85,
-                height=0.88,
-                corner_radius=0.14,
-                fill_color="#160B35",
-                fill_opacity=0.90,
-                stroke_color=accent,
-                stroke_width=2.4,
-            )
-            inner.next_to(panel.get_right() + LEFT * 0.22, LEFT, buff=0).match_y(panel)
-            return VGroup(panel, inner)
+            return rtl_row(accent_bar, prop, lbl, buff=0.26)
 
         g1 = _pillar_module(self._id_card_prop(), "عراق باس الموحّد", TEAL)
         g2 = _pillar_module(self._revenue_bars_prop(), "إيرادات خارج النفط", CORAL)
         g3 = _pillar_module(self._cashless_terminal_prop(), "تقليل الكاش تدريجياً", GOLD)
         g4 = _pillar_module(self._server_stack_prop(), "توطين البيانات سحابياً", SKY)
 
-        modules_stack = VGroup(g1, g2, g3, g4).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
-        composition = rtl_row(hub_node, modules_stack, buff=0.58, aligned_edge=ORIGIN)
-        grid.place_in_body(composition, header_mob=hdr, gap=0.38)
+        modules_stack = VGroup(g1, g2, g3, g4).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
+        composition = rtl_row(hub_node, modules_stack, buff=0.85, aligned_edge=ORIGIN)
+        grid.place_in_body(composition, header_mob=hdr, gap=0.32)
 
-        # Glowing conduits linking the central Ministry Hub to all 4 concrete modules
-        conduits = VGroup()
-        for mod, col in ((g1, TEAL), (g2, CORAL), (g3, GOLD), (g4, SKY)):
-            p0 = RIGHT * float(hub_box.get_left()[0]) + UP * float(mod.get_y() * 0.45 + hub_box.get_y() * 0.55)
-            p1 = mod.get_right()
-            c1 = p0 + LEFT * 0.26
-            c2 = p1 + RIGHT * 0.26
-            conduits.add(CubicBezier(p0, c1, c2, p1, color=col, stroke_width=2.8, stroke_opacity=0.85))
-
-        return plate, hdr, (hub_node, conduits, g1, g2, g3, g4)
+        return plate, hdr, (hub_node, hub_rule, g1, g2, g3, g4)
 
     def construct(self):
-        plate, hdr, (hub_node, conduits, g1, g2, g3, g4) = self.build()
-        chunks = [hdr, hub_node, conduits, g1, g2, g3, g4]
+        plate, hdr, (hub_node, hub_rule, g1, g2, g3, g4) = self.build()
+        chunks = [hdr, hub_node, g1, g2, g3, g4]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s08.citizen")
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
                 pop_in(hub_node, shift=LEFT * 0.20),
-                LaggedStart(*[Create(c) for c in conduits[:2]], lag_ratio=0.15),
+                Create(hub_rule),
                 pop_in(g1, shift=LEFT * 0.18),
                 pop_in(g2, shift=LEFT * 0.18),
                 plate.animate.scale(1.04),
@@ -1846,7 +1731,6 @@ class S08PaperMaze(ShotScene):
             )
             kb_wait(scene, plate, "s08.path")
             scene.play(
-                LaggedStart(*[Create(c) for c in conduits[2:]], lag_ratio=0.15),
                 pop_in(g3, shift=LEFT * 0.18),
                 pop_in(g4, shift=LEFT * 0.18),
                 run_time=scene.dur("s08.path", cap=1.1),
@@ -1855,13 +1739,10 @@ class S08PaperMaze(ShotScene):
             kb_wait(scene, plate, "s08.door")
             scene.play(
                 LaggedStart(
-                    *[ShowPassingFlash(c.copy().set_stroke(GOLD, width=5.0), time_width=0.45) for c in conduits],
-                    lag_ratio=0.14,
-                ),
-                LaggedStart(
                     *[Indicate(m, scale_factor=1.04, color=GOLD) for m in (g1, g2, g3, g4)],
                     lag_ratio=0.14,
                 ),
+                Indicate(hub_node[0], scale_factor=1.08, color=C.GOLD_LIGHT),
                 run_time=scene.dur("s08.door", cap=1.1),
             )
             lock_2d_hud(scene, plate, *chunks)
