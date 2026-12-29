@@ -2447,8 +2447,9 @@ def test_aac_priming_rebuild_mla_path_security_and_cli_parity(tmp_path: Path, mo
     for cmd in (mla_cmd, prof_cmd, enc_cmd):
         joined = " ".join(cmd)
         assert "atrim=start_sample=1024" not in joined
-        assert "-use_editlist" not in cmd
         assert "+faststart+negative_cts_offsets" in joined
+    assert "-use_editlist" not in mla_cmd
+    assert "-use_editlist" in prof_cmd and "-use_editlist" in enc_cmd
 
     vo_cmd = audio_master.build_export_profile_cmd(tmp_path / "v.mp4", tmp_path / "vo.mp4", "youtube-8k60", has_audio=False)
     prores_cmd = audio_master.build_encode_cmd(
@@ -2642,6 +2643,468 @@ def test_wave37d_merge_chapter_sfx_timelines_all_14_chapters_clamps_safely(tmp_p
         assert 0.0 <= float(ev["t"]) <= total_dur + 1e-6
     for w in res["clamped_warnings"]:
         assert {"chapter", "raw_t", "clamped_master_t", "clamped_local_t", "reason"}.issubset(w.keys())
+
+
+def test_wave38a_mp4_hygiene_ilst_inspection_mp4_facts_and_two_pass_finalize(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Wave 38A-1: Real FFmpeg MP4 hygiene, ilst metadata inspection, 12-key mp4_facts parity, and two-pass finalize."""
+    import io
+    import shutil
+    from pipeline import localization_and_publish as loc
+    from pipeline import qc_core
+
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        pytest.skip("ffmpeg/ffprobe required for real-FFmpeg Wave 38A verification")
+
+    src_vid = tmp_path / "src_bt709.mp4"
+    src_wav = tmp_path / "src_voice.wav"
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=60:d=1.0",
+            "-vf", "format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
+            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+            str(src_vid),
+        ],
+        check=True,
+        timeout=60,
+    )
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "sine=f=440:r=48000:d=1.0",
+            "-af", "volume=-16dB,aformat=channel_layouts=stereo",
+            "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
+            str(src_wav),
+        ],
+        check=True,
+        timeout=60,
+    )
+
+    # 1. Real FFmpeg encodes via build_export_profile_cmd and build_encode_cmd pass inspect_mp4 cleanly
+    out_prof = tmp_path / "out_prof_fb.mp4"
+    prof_cmd = audio_master.build_export_profile_cmd(
+        src_vid, out_prof, "facebook-1080p60",
+        audio_path=src_wav, preset="ultrafast",
+        input_color_space="bt709", input_color_range="tv",
+        video_duration=1.0, audio_duration=1.0,
+    )
+    subprocess.run(prof_cmd, check=True, timeout=120)
+    prof_atoms = qc_core.inspect_mp4(out_prof)
+    assert prof_atoms["edit_list"] is False
+    assert prof_atoms["fast_start"] is True
+    assert prof_atoms["colr_bt709_limited"] is True
+    assert prof_atoms["track_languages"] == {"vide": "ara", "soun": "ara"}
+    assert prof_atoms["has_leaked_metadata"] is False
+    assert prof_atoms["metadata_atoms"] == []
+
+    out_enc = tmp_path / "out_enc_fb.mp4"
+    enc_cmd = audio_master.build_encode_cmd(
+        src_vid, src_wav, out_enc, "h264", None, "ultrafast", 1.0,
+        video_info={"r_frame_rate": "60/1", "color_space": "bt709", "color_range": "tv"},
+        profile="facebook-1080p60",
+    )
+    subprocess.run(enc_cmd, check=True, timeout=120)
+    enc_atoms = qc_core.inspect_mp4(out_enc)
+    assert enc_atoms["edit_list"] is False
+    assert enc_atoms["fast_start"] is True
+    assert enc_atoms["colr_bt709_limited"] is True
+    assert enc_atoms["track_languages"] == {"vide": "ara", "soun": "ara"}
+    assert enc_atoms["has_leaked_metadata"] is False
+
+    # 2. Real FFmpeg encode with explicit metadata tags fails container_clean_metadata with exact ilst keys
+    tagged_mp4 = tmp_path / "tagged_leak.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-i", str(out_prof), "-c", "copy",
+            "-metadata", "title=Leak",
+            "-metadata", "comment=Secret",
+            "-metadata:s:v:0", "language=eng",
+            "-metadata:s:a:0", "language=eng",
+            "-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets",
+            str(tagged_mp4),
+        ],
+        check=True,
+        timeout=60,
+    )
+    tagged_atoms = qc_core.inspect_mp4(tagged_mp4)
+    assert tagged_atoms["has_leaked_metadata"] is True
+    assert any("©nam" in atom for atom in tagged_atoms["metadata_atoms"])
+    assert any("©cmt" in atom for atom in tagged_atoms["metadata_atoms"])
+
+    ver_bad = loc.verify_master_export(tagged_mp4, profile="facebook-1080p60", measure_loudness=False)
+    assert ver_bad["passed"] is False
+    assert ver_bad["checks"]["container_clean_metadata"]["ok"] is False
+    assert ver_bad["checks"]["container_track_languages"]["ok"] is False
+    assert any("-map_metadata -1" in fix for fix in ver_bad["actionable_fixes"])
+    assert any("language=ara" in fix for fix in ver_bad["actionable_fixes"])
+
+    # Synthetic O(1) edge cases: empty moov/udta allowed; non-empty trak/udta and top-level meta flagged
+    def _box(tag: bytes, payload: bytes = b"") -> bytes:
+        return struct.pack(">I4s", 8 + len(payload), tag) + payload
+
+    empty_udta_mp4 = _box(b"ftyp") + _box(b"moov", _box(b"udta", b"")) + _box(b"mdat", b"\x00" * 8)
+    assert qc_core.inspect_mp4_stream(io.BytesIO(empty_udta_mp4))["has_leaked_metadata"] is False
+    trak_udta_mp4 = _box(b"ftyp") + _box(b"moov", _box(b"trak", _box(b"udta", b"leak"))) + _box(b"mdat", b"\x00" * 8)
+    assert qc_core.inspect_mp4_stream(io.BytesIO(trak_udta_mp4))["has_leaked_metadata"] is True
+    top_meta_mp4 = (
+        _box(b"ftyp")
+        + _box(b"moov", b"")
+        + _box(b"meta", b"\x00\x00\x00\x00" + _box(b"ilst", _box(b"\xa9nam", b"x")))
+        + _box(b"mdat", b"\x00" * 8)
+    )
+    top_res = qc_core.inspect_mp4_stream(io.BytesIO(top_meta_mp4))
+    assert top_res["has_leaked_metadata"] is True and any("©nam" in a for a in top_res["metadata_atoms"])
+
+    # 3. mp4_facts returns all 12 keys and qc_core.main() enforces metadata & language checks
+    facts_full = qc_core.mp4_facts(out_prof)
+    assert len(facts_full) == 12
+    assert set(facts_full.keys()) == set(prof_atoms.keys())
+
+    qc_json = tmp_path / "qc_tagged.json"
+    qc_md = tmp_path / "qc_tagged.md"
+    monkeypatch.setattr(sys, "argv", ["qc_core.py", str(tagged_mp4), "--json", str(qc_json), "--report", str(qc_md)])
+    with pytest.raises(SystemExit) as exc_info:
+        qc_core.main()
+    assert exc_info.value.code == 1
+    qc_report = json.loads(qc_json.read_text(encoding="utf-8"))
+    fail_texts = [f["text"] for f in qc_report["findings"] if f.get("level") == "FAIL"]
+    assert any("container_clean_metadata" in t for t in fail_texts)
+    assert any("container_track_languages" in t for t in fail_texts)
+
+    # 4. finalize_master two_pass=True executes both passes, cleans passlogs, and rejects prores/crf
+    with pytest.raises(ValueError, match="two_pass"):
+        audio_master.finalize_master(
+            src_vid, src_wav, tmp_path / "bad_prores.mov",
+            codec="prores", two_pass=True, auto_discover_timeline=False, tension_ducking=False,
+        )
+    with pytest.raises(ValueError, match="crf"):
+        audio_master.finalize_master(
+            src_vid, src_wav, tmp_path / "bad_crf.mp4",
+            codec="h264", crf=18, two_pass=True, auto_discover_timeline=False, tension_ducking=False,
+        )
+
+    out_2pass = tmp_path / "final_2pass_fb.mp4"
+    audio_master.finalize_master(
+        src_vid, src_wav, out_2pass,
+        profile="facebook-1080p60", preset="ultrafast", two_pass=True,
+        auto_discover_timeline=False, tension_ducking=False,
+    )
+    assert out_2pass.is_file() and out_2pass.stat().st_size > 0
+    assert not list(tmp_path.glob("*ffmpeg2pass*"))
+    atoms_2p = qc_core.inspect_mp4(out_2pass)
+    assert atoms_2p["edit_list"] is False and atoms_2p["fast_start"] is True
+    assert atoms_2p["colr_bt709_limited"] is True
+    assert atoms_2p["track_languages"] == {"vide": "ara", "soun": "ara"}
+    assert atoms_2p["has_leaked_metadata"] is False
+    ver_ok = loc.verify_master_export(out_2pass, profile="facebook-1080p60", measure_loudness=True)
+    assert ver_ok["checks"]["container_no_edit_list"]["ok"] is True
+    assert ver_ok["checks"]["container_fast_start"]["ok"] is True
+    assert ver_ok["checks"]["container_colr_bt709"]["ok"] is True
+    assert ver_ok["checks"]["container_track_languages"]["ok"] is True
+    assert ver_ok["checks"]["container_clean_metadata"]["ok"] is True
+
+
+def test_wave38a_concat_mixed_timescales_and_ffmpeg_first_c2pa_stripping(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Wave 38A-2: Mixed-timescale chapter concat normalization and FFmpeg-first C2PA MP4 stripping."""
+    import shutil
+    from pipeline import package_delivery, qc_core
+
+    # Verify delivery-mode command generation for YouTube 8K60 and Facebook 1080p60
+    yt_cmd = " ".join(
+        audio_master.build_concat_chapters_cmd(
+            ["ch1.mp4", "ch2.mp4"], "yt_out.mp4", durations=[5.0, 5.0],
+            delivery=True, profile="youtube-8k60",
+        )
+    )
+    for tok in (
+        "[0:v]fps=60,settb=1/60000,setpts=PTS-STARTPTS[vin0]",
+        "[1:v]fps=60,settb=1/60000,setpts=PTS-STARTPTS[vin1]",
+        "libx265", "hvc1", "-map_metadata -1",
+        "-metadata:s:v:0 language=ara", "-use_editlist 0",
+        "+faststart+negative_cts_offsets",
+    ):
+        assert tok in yt_cmd
+
+    fb_cmd = " ".join(
+        audio_master.build_concat_chapters_cmd(
+            ["ch1.mp4", "ch2.mp4"], "fb_out.mp4", durations=[5.0, 5.0],
+            delivery=True, profile="facebook-1080p60",
+        )
+    )
+    for tok in ("libx264", "-level:v 4.2", "-map_metadata -1", "-metadata:s:v:0 language=ara", "-use_editlist 0"):
+        assert tok in fb_cmd
+
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        pytest.skip("ffmpeg/ffprobe required for real-FFmpeg concat and C2PA tests")
+
+    # 1. Mixed-timescale (1/15360 vs 1/60000) chapter crossfade succeeds with exit 0 at 60 fps
+    ch1 = tmp_path / "ch_15360.mp4"
+    ch2 = tmp_path / "ch_60000.mp4"
+    for dest, timescale, color in ((ch1, 15360, "0x102030"), (ch2, 60000, "0x302010")):
+        subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-v", "error", "-y",
+                "-f", "lavfi", "-i", f"color=c={color}:s=320x180:r=60:d=1.2",
+                "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+                "-video_track_timescale", str(timescale),
+                str(dest),
+            ],
+            check=True,
+            timeout=60,
+        )
+    concat_out = tmp_path / "concat_mixed.mp4"
+    audio_master.concat_chapters_mezzanine(
+        [ch1, ch2], concat_out, xfade_dur=0.25, mezzanine_codec="h264_lossless", delivery=False,
+    )
+    assert concat_out.is_file() and concat_out.stat().st_size > 0
+    probe_concat = audio_master.probe_media(concat_out)
+    assert probe_concat["video"]["r_frame_rate"] == "60/1"
+
+    # 2. Build clean compliant MP4 with edit_list=False and ara video+audio languages
+    clean_mp4 = tmp_path / "clean_ara.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=1.0",
+            "-f", "lavfi", "-i", "sine=f=440:r=48000:d=1.0",
+            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+            "-c:a", "aac", "-ar", "48000", "-ac", "2",
+            "-map_metadata", "-1",
+            "-metadata:s:v:0", "language=ara",
+            "-metadata:s:a:0", "language=ara",
+            "-use_editlist", "0",
+            "-movflags", "+faststart+negative_cts_offsets",
+            "-shortest",
+            str(clean_mp4),
+        ],
+        check=True,
+        timeout=60,
+    )
+    raw_clean = bytearray(clean_mp4.read_bytes())
+    c2pa_payload = package_delivery.C2PA_JUMBF_UUID + b"jumb\x00\x00\x00\x10c2pa.manifest"
+    c2pa_box = struct.pack(">I4s", 8 + len(c2pa_payload), b"uuid") + c2pa_payload
+
+    # Helper to shift 32-bit stco chunk offsets inside moov when injecting a box before mdat
+    def _shift_stco_in_bytes(buf: bytearray, delta: int) -> None:
+        pos = 0
+        end = len(buf)
+        containers = {b"moov", b"trak", b"mdia", b"minf", b"stbl"}
+
+        def _walk(s: int, e: int) -> None:
+            p = s
+            while p + 8 <= e:
+                sz, btype = struct.unpack(">I4s", buf[p:p + 8])
+                if sz < 8 or p + sz > e:
+                    break
+                if btype in containers:
+                    _walk(p + 8, p + sz)
+                elif btype == b"stco" and sz >= 16:
+                    count = struct.unpack(">I", buf[p + 12:p + 16])[0]
+                    for i in range(count):
+                        off_pos = p + 16 + i * 4
+                        if off_pos + 4 <= p + sz:
+                            old_off = struct.unpack(">I", buf[off_pos:off_pos + 4])[0]
+                            struct.pack_into(">I", buf, off_pos, old_off + delta)
+                p += sz
+
+        _walk(pos, end)
+
+    # Front-placed C2PA MP4 (uuid box immediately after ftyp, before moov & mdat)
+    ftyp_sz = struct.unpack(">I", raw_clean[:4])[0]
+    front_bytes = bytearray(raw_clean[:ftyp_sz] + c2pa_box + raw_clean[ftyp_sz:])
+    _shift_stco_in_bytes(front_bytes, len(c2pa_box))
+    front_c2pa = tmp_path / "front_c2pa.mp4"
+    front_c2pa.write_bytes(bytes(front_bytes))
+    assert package_delivery.inspect_c2pa_jumbf(front_c2pa)["has_c2pa"] is True
+
+    front_stripped = tmp_path / "front_stripped.mp4"
+    assert package_delivery.strip_c2pa_metadata(front_c2pa, front_stripped) is True
+    assert package_delivery.inspect_c2pa_jumbf(front_stripped)["has_c2pa"] is False
+    dec = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-v", "error", "-xerror", "-i", str(front_stripped), "-f", "null", "-"],
+        capture_output=True, text=True, timeout=60,
+    )
+    assert dec.returncode == 0, dec.stderr
+
+    # EOF-placed C2PA MP4 preserves edit_list=False and ara languages
+    eof_c2pa = tmp_path / "eof_c2pa.mp4"
+    eof_c2pa.write_bytes(bytes(raw_clean) + c2pa_box)
+    assert package_delivery.inspect_c2pa_jumbf(eof_c2pa)["has_c2pa"] is True
+
+    eof_stripped = tmp_path / "eof_stripped.mp4"
+    assert package_delivery.strip_c2pa_metadata(eof_c2pa, eof_stripped) is True
+    assert package_delivery.inspect_c2pa_jumbf(eof_stripped)["has_c2pa"] is False
+    eof_atoms = qc_core.inspect_mp4(eof_stripped)
+    assert eof_atoms["edit_list"] is False
+    assert eof_atoms["fast_start"] is True
+    assert eof_atoms["track_languages"] == {"vide": "ara", "soun": "ara"}
+
+    # Failure atomicity: missing ffmpeg or failed remux raises and leaves no corrupt file at dst_path
+    fail_dst = tmp_path / "should_not_exist.mp4"
+    with monkeypatch.context() as mp:
+        mp.setattr(package_delivery.shutil, "which", lambda _name: None)
+        with pytest.raises(RuntimeError, match="ffmpeg not found"):
+            package_delivery.strip_c2pa_metadata(eof_c2pa, fail_dst)
+    assert not fail_dst.exists()
+
+
+def test_wave38a_mla_wcag_separation_sfx_bus_limiter_and_empty_timeline(tmp_path: Path):
+    """Wave 38A-3: MLA speech-first loudnorm + WCAG sidechain ducking, SFX -20 dBFS limiter, M4A hygiene, empty timeline schema."""
+    import re
+    import shutil
+
+    # 1. merge_chapter_sfx_timelines([]) returns all 8 canonical schema keys
+    empty_payload, empty_out = audio_master.merge_chapter_sfx_timelines(
+        [], xfade_dur=0.45, sfx_dir=tmp_path / "sfx", out_path=tmp_path / "empty_sfx.json", ensure_assets=False,
+    )
+    assert empty_out.is_file()
+    expected_keys = {
+        "sounds", "timestamp_mode", "xfade_dur", "total_duration",
+        "chapters", "layout_issues", "late_cues", "clamped_warnings",
+    }
+    assert expected_keys.issubset(empty_payload.keys())
+    assert empty_payload["sounds"] == []
+    assert empty_payload["timestamp_mode"] == "global"
+    assert empty_payload["xfade_dur"] == 0.45
+    assert empty_payload["total_duration"] == 0.0
+    assert empty_payload["chapters"] == []
+    assert empty_payload["clamped_warnings"] == []
+
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        pytest.skip("ffmpeg/ffprobe required for real-FFmpeg MLA and SFX WCAG tests")
+
+    # 2. _render_sfx_bus_stem caps 5 overlapping -20.0 dB cues at <= -20.0 dBFS
+    cue_wav = tmp_path / "cue_0dbfs.wav"
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "sine=f=1000:r=48000:d=0.6",
+            "-af", "aformat=channel_layouts=stereo",
+            "-c:a", "pcm_s24le", "-ar", "48000", "-ac", "2",
+            str(cue_wav),
+        ],
+        check=True,
+        timeout=60,
+    )
+    sfx_bus_wav = tmp_path / "sfx_bus_overlap.wav"
+    overlapping_cues = [{"t": 0.2, "file": str(cue_wav), "gain_db": -20.0} for _ in range(5)]
+    audio_master._render_sfx_bus_stem(overlapping_cues, sfx_bus_wav, duration=1.5, timeout=60.0)
+    vol_proc = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-i", str(sfx_bus_wav), "-af", "volumedetect", "-f", "null", "-"],
+        capture_output=True, text=True, check=True, timeout=60,
+    )
+    m_max = re.search(r"max_volume:\s*(-?\d+(?:\.\d+)?)\s*dB", vol_proc.stderr)
+    assert m_max is not None, vol_proc.stderr
+    max_vol_db = float(m_max.group(1))
+    assert max_vol_db <= -19.8, f"Expected overlapping SFX bus <= -20.0 dBFS, got {max_vol_db} dBFS"
+
+    # 3. Real FFmpeg MLA export: 6s -26.9 LUFS M&E + 6s dub (3s speech + 3s pause) at -23 LUFS & -41 LUFS
+    me_wav = tmp_path / "me_stem_48khz.wav"
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "sine=f=220:r=48000:d=6.0",
+            "-af", "volume=-24dB,aformat=channel_layouts=stereo",
+            "-metadata", "title=LeakedME",
+            "-c:a", "pcm_s24le", "-ar", "48000", "-ac", "2",
+            str(me_wav),
+        ],
+        check=True,
+        timeout=60,
+    )
+
+    def _measure_segment_lufs_and_tp(path: Path, start_s: float | None = None, end_s: float | None = None) -> tuple[float, float]:
+        af_parts = []
+        if start_s is not None and end_s is not None:
+            af_parts.append(f"atrim={start_s}:{end_s},asetpts=PTS-STARTPTS")
+        af_parts.append("loudnorm=I=-14:TP=-1:LRA=11:print_format=json")
+        p = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-i", str(path), "-vn", "-af", ",".join(af_parts), "-f", "null", "-"],
+            capture_output=True, text=True, check=True, timeout=60,
+        )
+        parsed = audio_master._parse_loudnorm_json(p.stderr)
+        assert isinstance(parsed, dict), p.stderr
+        return float(parsed["input_i"]), float(parsed["input_tp"])
+
+    for label, dub_vol_db in (("normal_23", -20.0), ("quiet_41", -38.0)):
+        dub_wav = tmp_path / f"dub_{label}.wav"
+        subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-v", "error", "-y",
+                "-f", "lavfi", "-i", "sine=f=500:r=24000:d=3.0",
+                "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono:d=3.0",
+                "-filter_complex", f"[0:a]volume={dub_vol_db:.1f}dB[sp];[sp][1:a]concat=n=2:v=0:a=1[out]",
+                "-map", "[out]",
+                "-metadata", "title=LeakedDub", "-metadata", "artist=SecretActor",
+                "-c:a", "pcm_s16le", "-ar", "24000", "-ac", "1",
+                str(dub_wav),
+            ],
+            check=True,
+            timeout=60,
+        )
+        mla_out = tmp_path / f"mla_{label}.m4a"
+        rep = audio_master.export_mla_audio_track(
+            dub_wav, mla_out, dub_lang="en", me_stem_path=me_wav, tts_mastering=True,
+        )
+        assert rep["two_pass_loudnorm"] is True and mla_out.is_file()
+
+        speech_lufs, _ = _measure_segment_lufs_and_tp(mla_out, 0.2, 2.8)
+        pause_lufs, _ = _measure_segment_lufs_and_tp(mla_out, 3.5, 5.8)
+        _, full_tp = _measure_segment_lufs_and_tp(mla_out)
+        assert -15.0 <= speech_lufs <= -13.0, f"{label}: speech_lufs={speech_lufs}"
+        assert full_tp <= -0.95, f"{label}: full_tp={full_tp}"
+        # During speech, M&E is ducked below the already <= -20 dBFS ceiling; even un-ducked pause M&E stays well below speech
+        assert (speech_lufs - pause_lufs) >= 10.0, f"{label}: speech={speech_lufs}, pause={pause_lufs}"
+
+        # Verify zero leaked container metadata while stream language tag remains intact
+        mla_cmd_str = " ".join(
+            audio_master.build_mla_standalone_export_cmd(
+                dub_wav, mla_out, dub_lang="en", me_stem_path=me_wav, tts_mastering=True,
+            )
+        )
+        assert "-map_metadata -1" in mla_cmd_str
+        assert "-metadata:s:a:0 language=eng" in mla_cmd_str
+        assert "-metadata:s:a:0 title=Dub (en)" in mla_cmd_str
+        pr = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format_tags:stream_tags", "-of", "json", str(mla_out)],
+            capture_output=True, text=True, check=True, timeout=30,
+        )
+        meta_j = json.loads(pr.stdout)
+        fmt_tags = meta_j.get("format", {}).get("tags") or {}
+        assert "title" not in fmt_tags and "artist" not in fmt_tags and "comment" not in fmt_tags
+        st_tags = (meta_j.get("streams") or [{}])[0].get("tags") or {}
+        assert st_tags.get("language") == "eng"
+
+    # 4. master_gemini_tts_wav AAC output strips leaked input metadata
+    tagged_tts = tmp_path / "tagged_tts.wav"
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "sine=f=440:r=24000:d=1.0",
+            "-metadata", "title=LeakedTTS", "-metadata", "comment=InternalPrompt",
+            "-c:a", "pcm_s16le", "-ar", "24000", "-ac", "1",
+            str(tagged_tts),
+        ],
+        check=True,
+        timeout=60,
+    )
+    tts_m4a = tmp_path / "mastered_tts.m4a"
+    audio_master.master_gemini_tts_wav(tagged_tts, tts_m4a, output_format="aac")
+    pr_tts = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format_tags", "-of", "json", str(tts_m4a)],
+        capture_output=True, text=True, check=True, timeout=30,
+    )
+    tts_fmt_tags = json.loads(pr_tts.stdout).get("format", {}).get("tags") or {}
+    assert "title" not in tts_fmt_tags and "comment" not in tts_fmt_tags
+
 
 
 
