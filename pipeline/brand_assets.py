@@ -70,14 +70,18 @@ LIGHT_UI_BG = "#FFFFFF"
 # Canonical brand palette tokens (sourced from components/tokens.py)
 BRAND_COLOR_BG_CORE = C.BG                  # #12002B
 BRAND_COLOR_WALL_BG = "#1B063B"             # Flat 2D architectural banner safe-zone band
-BRAND_COLOR_BORDER = C.BORDER               # #B5A6D4 (WCAG >= 7.86:1, APCA >= 56.7 on #0F0F0F/#18191A)
-BRAND_COLOR_AVATAR_BG = C.SURFACE_ELEVATED  # #37196B (WCAG 13.87:1, APCA 99.9 on #FFFFFF)
-BRAND_COLOR_TIER1 = "#B197FC"               # WCAG 5.75:1, APCA 49.8 on #37196B
-BRAND_COLOR_RELIEF_LIT = C.VIOLET           # #C6B4FC (WCAG 7.49:1, APCA 62.9 on #37196B)
-BRAND_COLOR_RIM = C.TEXT_LAVENDER           # #E6DEFF (WCAG 10.74:1, APCA 84.5 on #37196B)
+BRAND_COLOR_BORDER = C.BORDER               # #B5A6D4 (banner rules)
+BRAND_COLOR_AVATAR_BG = C.BG                # #12002B (WCAG 19.80:1, APCA 107.4 on #FFFFFF)
+BRAND_COLOR_AVATAR_RING = C.GOLD            # #F0B429 (WCAG 10.28:1/9.44:1, APCA 67.2/66.4 on #0F0F0F/#18191A)
+BRAND_COLOR_TIER1 = C.GOLD                  # #F0B429 (canonical secondary gold; WCAG 10.62:1, APCA 67.1 on #12002B)
+BRAND_COLOR_RELIEF_LIT = C.GOLD_LIGHT       # #FFD166 (WCAG 13.73:1, APCA 81.9 on #12002B)
+BRAND_COLOR_RIM = C.PAPER                   # #F6E8C8 (WCAG 16.31:1, APCA 93.1 on #12002B)
+BRAND_COLOR_STAR_OUTER = C.CREAM            # #FFF7E6 (WCAG 18.57:1, APCA 102.5 on #12002B)
 BRAND_COLOR_ORBIT = C.ACCENT                # #80C7EE
-BRAND_COLOR_ORBIT_LIGHT = C.SKY_LIGHT       # #7DD3FC (WCAG 8.32:1, APCA 68.9 on #37196B)
-BRAND_COLOR_GREEN = C.GREEN                 # #4ADE80 (WCAG 7.96:1, APCA 66.6 on #37196B)
+BRAND_COLOR_ORBIT_LIGHT = C.SKY_LIGHT       # #7DD3FC (WCAG 11.88:1, APCA 73.2 on #12002B)
+BRAND_COLOR_SATELLITE = "#4DA6FF"           # Vivid royal blue node (WCAG 7.74:1, APCA 51.8 on #12002B; APCA 49.7 on #FFFFFF)
+BRAND_COLOR_SATELLITE_GLINT = "#F0F9FF"     # Crisp ice-white inner 4-point star glint
+BRAND_COLOR_GREEN = C.GREEN                 # #4ADE80 (banner schedule text/dot)
 BRAND_COLOR_HERO_TEXT = "#F5F2FF"           # WCAG 12.57:1, APCA 95.6 on #37196B
 
 # Mobile 360px viewport legibility floor
@@ -380,19 +384,19 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
       digital obelisk beacon.
     - Twin guiding polar stars ("الفرقدان"): a razor-sharp flat 2D 4-point Polar Beacon Star
       crowning the summit terrace, paired with a sleek flat 2D ascending orbital arc
-      (``#orbitBack`` / ``#orbitFront``) and emerald-mint satellite node (``#satelliteNode``).
+      (``#orbitBack`` / ``#orbitFront``) and vibrant blue satellite node (``#satelliteNode``).
     - True SVG ``<mask>`` alpha knockouts on Ziggurat layers and ``#orbitFront`` (zero opaque
       ``#12002B`` cutout collars) preserving 100% compatibility with ``components/layout.py``
       ``_split_logo_svg_layers()`` 3-layer orbit animation.
-    - Clean flat 2D sovereign cosmic-violet backdrop (``#37196B``) framed by a flat 2D
-      circular perimeter ring (``#B5A6D4``, 32px stroke) on ``logo_final.svg`` so the circular
-      crop achieves WCAG 2.2 (>= 3.0:1) + APCA (|Lc| >= 45) contrast against YouTube Dark
+    - Clean flat 2D dark indigo backdrop (``#12002B``) framed by a flat 2D circular gold
+      perimeter ring (``#F0B429``, 32px stroke) on ``logo_final.svg`` so the circular crop
+      achieves WCAG 2.2 (>= 3.0:1) + APCA (|Lc| >= 45) contrast against YouTube Dark
       (``#0F0F0F``), Facebook Dark (``#18191A``), and Light (``#FFFFFF``) UIs.
     - Optically centered on ``(540, 540)`` (<= 3% vertical offset) within <= 85% circular-crop
       radial occupancy, every stroke >= 28px (zero hairlines), and zero unused ``<defs>``.
     """
     cx = 540.0
-    bg_flat = BRAND_COLOR_AVATAR_BG  # #37196B — flat 2D sovereign cosmic-violet field
+    bg_flat = BRAND_COLOR_AVATAR_BG  # #12002B — flat 2D canonical dark indigo field
 
     # Ascending 2D orbital ellipse (-22 deg): radial occupancy ~79% of 540px radius
     ocx, ocy = AVATAR_ORBIT_CX, AVATAR_ORBIT_CY
@@ -402,7 +406,7 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
     # True alpha knockout mask where the front arc crosses over the Ziggurat silhouette
     cut_start_x, cut_start_y = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 68.0)
     cut_end_x, cut_end_y = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 134.0)
-    # Companion Farqad emerald orbital node on front-right ascending arc (theta = 42 deg)
+    # Companion Farqad blue orbital node on front-right ascending arc (theta = 42 deg)
     sx, sy = AVATAR_ORBIT_START_X, AVATAR_ORBIT_START_Y
 
     # ------------------------------------------------------------------
@@ -461,15 +465,15 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
         else "شعار قناة الفرقدي العراقي"
     )
     desc_text = (
-        "شعار الفرقدي العراقي بخلفية شفافة: زقورة معمارية هندسية مسطحة ثنائية الأبعاد يعلوها نجم الفرقد القطبي ويحيط بها مدار سماوي صاعد وقمر أخضر زمردي."
+        "شعار الفرقدي العراقي بخلفية شفافة: زقورة معمارية هندسية مسطحة ثنائية الأبعاد باللون الذهبي الثانوي يعلوها نجم الفرقد القطبي ويحيط بها مدار سماوي صاعد وكرة زرقاء."
         if transparent
-        else "شعار الفرقدي العراقي: زقورة معمارية هندسية مسطحة ثنائية الأبعاد يعلوها نجم الفرقد القطبي ويحيط بها مدار سماوي صاعد وقمر أخضر زمردي على خلفية كونية بنفسجية مسطحة محاطة بإطار دائري متباين."
+        else "شعار الفرقدي العراقي: زقورة معمارية هندسية مسطحة ثنائية الأبعاد باللون الذهبي الثانوي يعلوها نجم الفرقد القطبي ويحيط بها مدار سماوي صاعد وكرة زرقاء على خلفية نيلية داكنة مسطحة محاطة بإطار دائري ذهبي متباين."
     )
 
     bg_layer = ""
     if not transparent:
         bg_layer = f"""
-  <!-- 1. FLAT 2D SOVEREIGN COSMIC-VIOLET BACKDROP & DARK-UI CONTRAST PERIMETER RING -->
+  <!-- 1. FLAT 2D DARK INDIGO BACKDROP & HIGH-CONTRAST GOLD PERIMETER RING -->
   <g id="flatBackdrop">
     <rect width="1080" height="1080" fill="{bg_flat}" />
     <circle
@@ -478,7 +482,7 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
       cy="540"
       r="522"
       fill="none"
-      stroke="{BRAND_COLOR_BORDER}"
+      stroke="{BRAND_COLOR_AVATAR_RING}"
       stroke-width="32"
     />
   </g>"""
@@ -543,7 +547,7 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
 
   <!-- 4. CROWNING 2D POLAR BEACON STAR ("الفرقد الأكبر" — Primary Guiding Star) -->
   <g id="polarBeaconStar">
-    <polygon points="{star_outer_pts}" fill="{BRAND_COLOR_HERO_TEXT}" />
+    <polygon points="{star_outer_pts}" fill="{BRAND_COLOR_STAR_OUTER}" />
     <polygon points="{star_core_pts}" fill="{BRAND_COLOR_ORBIT_LIGHT}" />
   </g>
 
@@ -558,10 +562,10 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
     />
   </g>
 
-  <!-- 6. COMPANION FARQAD ORBITAL NODE ("الفرقد الثاني" — Flat 2D Emerald Satellite) -->
+  <!-- 6. COMPANION FARQAD ORBITAL NODE ("الفرقد الثاني" — Flat 2D Blue Satellite) -->
   <g id="satelliteNode" transform="translate({sx:.2f}, {sy:.2f})">
-    <circle cx="0" cy="0" r="42" fill="{BRAND_COLOR_GREEN}" />
-    <polygon points="{sat_star_pts}" fill="#ECFDF5" />
+    <circle cx="0" cy="0" r="42" fill="{BRAND_COLOR_SATELLITE}" />
+    <polygon points="{sat_star_pts}" fill="{BRAND_COLOR_SATELLITE_GLINT}" />
   </g>
 </svg>
 """
@@ -668,7 +672,7 @@ def _brand_ziggurat_emblem_markup(
         <polygon points="{tier2_right}" fill="{BRAND_COLOR_RELIEF_LIT}" />
       </g>
       <polygon points="{tier3_pts}" fill="{BRAND_COLOR_RIM}" />
-      <polygon points="{star_outer}" fill="{BRAND_COLOR_HERO_TEXT}" />
+      <polygon points="{star_outer}" fill="{BRAND_COLOR_STAR_OUTER}" />
       <polygon points="{star_core}" fill="{BRAND_COLOR_ORBIT_LIGHT}" />
       <g mask="url(#{mask_sat_id})">
         <path
@@ -679,8 +683,8 @@ def _brand_ziggurat_emblem_markup(
           stroke-linecap="round"
         />
       </g>
-      <circle cx="{sat_cx:.2f}" cy="{sat_cy:.2f}" r="{sat_r:.2f}" fill="{BRAND_COLOR_GREEN}" />
-      <polygon points="{sat_star}" fill="#ECFDF5" />
+      <circle cx="{sat_cx:.2f}" cy="{sat_cy:.2f}" r="{sat_r:.2f}" fill="{BRAND_COLOR_SATELLITE}" />
+      <polygon points="{sat_star}" fill="{BRAND_COLOR_SATELLITE_GLINT}" />
     </g>"""
 
     return defs_xml, emblem_xml, bbox
@@ -1460,7 +1464,7 @@ def _brand_extract_rendered_colors(elem: ET.Element, *, skip_glint: bool = True)
             continue
         for attr in ("fill", "stroke"):
             col = _brand_norm_hex(node.attrib.get(attr))
-            if col and (not skip_glint or col != "#ECFDF5") and col not in seen:
+            if col and (not skip_glint or col not in ("#ECFDF5", BRAND_COLOR_SATELLITE_GLINT)) and col not in seen:
                 seen.append(col)
     return seen
 

@@ -2346,7 +2346,7 @@ def test_channel_branding_full_qc_gate_and_wiring():
     assert pair_map["avatar_perimeter_on_youtube_dark"]["ok"] is True
     assert pair_map["avatar_perimeter_on_facebook_dark"]["ok"] is True
     assert pair_map["avatar_backdrop_on_light_ui"]["ok"] is True
-    for expected_fill in ("b197fc", "c6b4fc", "e6deff", "7dd3fc", "4ade80", "f5f2ff"):
+    for expected_fill in ("f0b429", "ffd166", "f6e8c8", "fff7e6", "7dd3fc", "4da6ff"):
         assert pair_map[f"avatar_fill_{expected_fill}_on_bg"]["ok"] is True
 
     # 5. All 4 sRGB ICC-profile-embedded PNG masters exist with exact dimensions
