@@ -1056,7 +1056,7 @@ def test_wave3b1_ch05_ch07_all_30_shots_have_cued_motion():
     assert total_checked == 30
 
 
-def test_wave3b1_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones():
+def test_wave3b1_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monkeypatch):
     """Wave 3B-1: replaced off-subject plates, Arabic '؟؟؟', S81e '2% إلى 6%', and S124EndBridge endscreen clearance."""
     import importlib
     import json
@@ -1086,6 +1086,12 @@ def test_wave3b1_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones():
     if str(ep_dir) not in sys.path:
         sys.path.insert(0, str(ep_dir))
     shots14 = importlib.import_module("chapters.shots14_tests")
+    # Gitignored assets/real/ photos are not checked into CI; stub the background plate only.
+    monkeypatch.setattr(
+        shots14.CH11_PLATES,
+        "plate",
+        lambda *a, **k: shots14.Rectangle(width=14.22, height=8.0),
+    )
     end_scene = shots14.S124EndBridge()
     assert float(end_scene.MIN_ACTIVE_DURATION) >= 6.0
     _plate, foreground = end_scene.build()
