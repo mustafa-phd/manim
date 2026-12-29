@@ -11,17 +11,24 @@ from __future__ import annotations
 import argparse
 import array
 import base64
+import binascii
 import concurrent.futures
 import copy
 import functools
+import hashlib
+import io
 import json
 import math
 import os
+import random
 import re
 import shutil
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -3493,7 +3500,14 @@ def _read_wav_duration_seconds(path: Path) -> float | None:
 
 MAX_GEMINI_TTS_RESPONSE_BYTES = 32 * 1024 * 1024
 DEFAULT_GEMINI_TTS_MAX_CHUNK_CHARS = 3000
+DEFAULT_GEMINI_TTS_MAX_RETRIES = 3
 _GEMINI_TTS_ALLOWED_PREFIX = "https://generativelanguage.googleapis.com/"
+_GEMINI_TTS_RETRYABLE_STATUS_CODES: frozenset[int] = frozenset({429, 500, 502, 503, 504})
+_GEMINI_TTS_MAX_RETRY_AFTER_S = 60.0
+_GEMINI_TTS_BASE_BACKOFF_S = 1.0
+_GEMINI_TTS_MAX_BACKOFF_S = 30.0
+_GEMINI_TTS_WAV_MIMES: frozenset[str] = frozenset({"audio/wav", "audio/x-wav", "audio/wave"})
+_GEMINI_TTS_PCM_MIMES: frozenset[str] = frozenset({"audio/l16", "audio/pcm", "audio/raw"})
 _TTS_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?؟؛])\s+")
 
 
@@ -3643,6 +3657,399 @@ def _build_gemini_tts_opener() -> urllib.request.OpenerDirector:
     )
 
 
+def _parse_gemini_tts_mime_type(mime_type: str | None) -> tuple[str, dict[str, str]]:
+    """Parse an inlineData.mimeType into lowercase media type and parameter dict."""
+    raw = str(mime_type or "").strip()
+    if not raw:
+        return "audio/pcm", {}
+    parts = [p.strip() for p in raw.split(";") if p.strip()]
+    media_type = parts[0].lower()
+    params: dict[str, str] = {}
+    for item in parts[1:]:
+        if "=" in item:
+            k, v = item.split("=", 1)
+            params[k.strip().lower()] = v.strip().strip('"').strip("'").lower()
+    return media_type, params
+
+
+def _resample_pcm_to_target(
+    pcm_bytes: bytes,
+    *,
+    src_rate: int,
+    src_channels: int,
+    target_rate: int,
+    target_channels: int,
+    use_soxr: bool | None = None,
+    timeout: float = DEFAULT_FFMPEG_TIMEOUT,
+) -> bytes:
+    """Resample 16-bit signed little-endian PCM to target_rate/target_channels via FFmpeg
+    (libsoxr when available, else high-precision aresample filter_size=256 fallback)."""
+    soxr_enabled = _resolve_soxr_flag(use_soxr)
+    resample_filter = (
+        f"aresample={target_rate}:resampler=soxr:precision=28:dither_method=triangular"
+        if soxr_enabled
+        else f"aresample={target_rate}:filter_size=256:dither_method=triangular"
+    )
+    cmd = [
+        "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-f",
+        "s16le",
+        "-ar",
+        str(src_rate),
+        "-ac",
+        str(src_channels),
+        "-i",
+        "pipe:0",
+        "-af",
+        resample_filter,
+        "-ac",
+        str(target_channels),
+        "-f",
+        "s16le",
+        "pipe:1",
+    ]
+    proc = subprocess.run(
+        cmd,
+        input=pcm_bytes,
+        capture_output=True,
+        check=False,
+        timeout=timeout,
+    )
+    if proc.returncode != 0:
+        stderr_txt = (proc.stderr or b"").decode("utf-8", errors="replace").strip()
+        raise RuntimeError(
+            f"FFmpeg PCM resampling failed ({src_rate} Hz {src_channels}ch -> "
+            f"{target_rate} Hz {target_channels}ch): {stderr_txt}"
+        )
+    out_pcm = bytes(proc.stdout or b"")
+    target_frame_bytes = target_channels * 2
+    if not out_pcm or len(out_pcm) % target_frame_bytes != 0:
+        raise ValueError(
+            f"Resampled PCM output ({len(out_pcm)} bytes) is empty or not aligned to "
+            f"{target_frame_bytes}-byte frames"
+        )
+    return out_pcm
+
+
+def _decode_and_normalize_gemini_tts_part(
+    raw_bytes: bytes,
+    mime_type: str | None,
+    *,
+    chunk_label: str,
+    target_rate: int,
+    target_channels: int,
+    target_sample_width: int,
+    use_soxr: bool | None = None,
+    timeout: float = DEFAULT_FFMPEG_TIMEOUT,
+) -> tuple[bytes, int]:
+    """Inspect inlineData MIME type and payload bytes, strip RIFF/WAVE headers when present,
+    reject unsupported/compressed formats or malformed containers, and normalize PCM to
+    ``target_rate`` Hz ``target_channels``-channel ``s16le``."""
+    if not raw_bytes:
+        raise ValueError(f"{chunk_label} contains empty audio payload")
+
+    media_type, params = _parse_gemini_tts_mime_type(mime_type)
+    is_wav_mime = media_type in _GEMINI_TTS_WAV_MIMES
+    is_pcm_mime = media_type in _GEMINI_TTS_PCM_MIMES
+    if not (is_wav_mime or is_pcm_mime):
+        raise ValueError(
+            f"{chunk_label} returned unsupported or compressed audio MIME type {mime_type!r}; "
+            f"expected uncompressed audio/wav, audio/L16, or audio/pcm"
+        )
+
+    # Reject compressed container signatures even if mislabeled as PCM/WAV
+    if (
+        raw_bytes[:3] == b"ID3"
+        or raw_bytes[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2")
+        or raw_bytes[:4] in (b"OggS", b"fLaC")
+        or (len(raw_bytes) >= 8 and raw_bytes[4:8] == b"ftyp")
+    ):
+        raise ValueError(
+            f"{chunk_label} payload starts with compressed audio container magic bytes "
+            f"(declared MIME {mime_type!r})"
+        )
+
+    if is_wav_mime or raw_bytes[:4] == b"RIFF":
+        if len(raw_bytes) < 12 or raw_bytes[:4] != b"RIFF" or raw_bytes[8:12] != b"WAVE":
+            raise ValueError(
+                f"{chunk_label} has malformed RIFF/WAVE container header (declared MIME {mime_type!r})"
+            )
+        try:
+            with wave.open(io.BytesIO(raw_bytes), "rb") as wf_in:
+                if wf_in.getcomptype() != "NONE":
+                    raise ValueError(
+                        f"{chunk_label} WAV container is compressed (comptype={wf_in.getcomptype()!r})"
+                    )
+                src_sw = wf_in.getsampwidth()
+                if src_sw != target_sample_width:
+                    raise ValueError(
+                        f"{chunk_label} WAV bit depth must be {target_sample_width * 8}-bit, "
+                        f"got {src_sw * 8}-bit"
+                    )
+                src_channels = wf_in.getnchannels()
+                if src_channels not in (1, 2):
+                    raise ValueError(
+                        f"{chunk_label} WAV channel count must be 1 or 2, got {src_channels}"
+                    )
+                src_rate = wf_in.getframerate()
+                if src_rate <= 0:
+                    raise ValueError(f"{chunk_label} WAV sample rate must be positive, got {src_rate}")
+                nframes = wf_in.getnframes()
+                pcm_frames = wf_in.readframes(nframes)
+        except (wave.Error, EOFError, struct.error) as exc:
+            raise ValueError(f"{chunk_label} has malformed RIFF/WAVE container: {exc}") from exc
+
+        src_frame_bytes = src_channels * src_sw
+        if not pcm_frames:
+            raise ValueError(f"{chunk_label} WAV container contains 0 PCM frames")
+        if len(pcm_frames) % src_frame_bytes != 0:
+            raise ValueError(
+                f"{chunk_label} WAV PCM byte length ({len(pcm_frames)}) is not aligned to "
+                f"{src_frame_bytes}-byte frames"
+            )
+        if src_rate != target_rate or src_channels != target_channels:
+            pcm_frames = _resample_pcm_to_target(
+                pcm_frames,
+                src_rate=src_rate,
+                src_channels=src_channels,
+                target_rate=target_rate,
+                target_channels=target_channels,
+                use_soxr=use_soxr,
+                timeout=timeout,
+            )
+        return pcm_frames, src_rate
+
+    # Uncompressed raw PCM (audio/L16, audio/pcm, audio/raw)
+    codec_param = params.get("codec")
+    if codec_param and codec_param not in ("pcm", "l16", "s16le", "pcm_s16le"):
+        raise ValueError(
+            f"{chunk_label} specifies unsupported PCM codec parameter {codec_param!r} in {mime_type!r}"
+        )
+    bits_param = params.get("bits") or params.get("bit_depth") or params.get("bitdepth")
+    if bits_param is not None:
+        try:
+            bits_val = int(bits_param)
+        except ValueError as exc:
+            raise ValueError(f"{chunk_label} has invalid bit depth parameter {bits_param!r}") from exc
+        if bits_val != target_sample_width * 8:
+            raise ValueError(
+                f"{chunk_label} PCM bit depth must be {target_sample_width * 8}-bit, got {bits_val}-bit"
+            )
+    rate_param = params.get("rate") or params.get("samplerate")
+    if rate_param is not None:
+        try:
+            src_rate = int(rate_param)
+        except ValueError as exc:
+            raise ValueError(f"{chunk_label} has invalid sample rate parameter {rate_param!r}") from exc
+        if src_rate <= 0:
+            raise ValueError(f"{chunk_label} PCM sample rate must be positive, got {src_rate}")
+    else:
+        src_rate = target_rate
+
+    ch_param = params.get("channels") or params.get("channel")
+    if ch_param is not None:
+        try:
+            src_channels = int(ch_param)
+        except ValueError as exc:
+            raise ValueError(f"{chunk_label} has invalid channels parameter {ch_param!r}") from exc
+        if src_channels not in (1, 2):
+            raise ValueError(f"{chunk_label} PCM channel count must be 1 or 2, got {src_channels}")
+    else:
+        src_channels = target_channels
+
+    src_frame_bytes = src_channels * target_sample_width
+    if len(raw_bytes) % src_frame_bytes != 0:
+        raise ValueError(
+            f"{chunk_label} PCM byte length ({len(raw_bytes)}) is not aligned to "
+            f"{src_frame_bytes}-byte frames"
+        )
+
+    pcm_frames = raw_bytes
+    if src_rate != target_rate or src_channels != target_channels:
+        pcm_frames = _resample_pcm_to_target(
+            pcm_frames,
+            src_rate=src_rate,
+            src_channels=src_channels,
+            target_rate=target_rate,
+            target_channels=target_channels,
+            use_soxr=use_soxr,
+            timeout=timeout,
+        )
+    return pcm_frames, src_rate
+
+
+def _parse_retry_after_seconds(headers: object) -> float | None:
+    """Extract and cap a numeric Retry-After header value (in seconds)."""
+    if headers is None:
+        return None
+    raw_val: object = None
+    getter = getattr(headers, "get", None)
+    if callable(getter):
+        raw_val = getter("Retry-After")
+        if raw_val is None:
+            raw_val = getter("retry-after")
+    if raw_val is None and hasattr(headers, "items"):
+        for k, v in headers.items():
+            if str(k).strip().lower() == "retry-after":
+                raw_val = v
+                break
+    if raw_val is None:
+        return None
+    try:
+        secs = float(str(raw_val).strip())
+    except ValueError:
+        return None
+    if not math.isfinite(secs):
+        return None
+    return min(max(0.0, secs), _GEMINI_TTS_MAX_RETRY_AFTER_S)
+
+
+def _compute_tts_retry_delay(attempt: int, *, retry_after: float | None = None) -> float:
+    """Return bounded retry sleep duration (capped Retry-After or exponential backoff + jitter)."""
+    if retry_after is not None:
+        return min(max(0.0, float(retry_after)), _GEMINI_TTS_MAX_RETRY_AFTER_S)
+    base = min(_GEMINI_TTS_BASE_BACKOFF_S * (2 ** max(0, attempt)), _GEMINI_TTS_MAX_BACKOFF_S)
+    jitter = random.uniform(0.0, base * 0.25)
+    return min(base + jitter, _GEMINI_TTS_MAX_BACKOFF_S)
+
+
+def _is_retryable_tts_error(exc: BaseException) -> tuple[bool, float | None]:
+    """Return (is_retryable, retry_after_seconds) for HTTP 429/5xx and transient timeouts."""
+    if isinstance(exc, urllib.error.HTTPError):
+        if int(getattr(exc, "code", 0) or 0) in _GEMINI_TTS_RETRYABLE_STATUS_CODES:
+            return True, _parse_retry_after_seconds(getattr(exc, "headers", None))
+        return False, None
+    if isinstance(exc, (TimeoutError, socket.timeout)):
+        return True, None
+    if isinstance(exc, urllib.error.URLError):
+        reason = getattr(exc, "reason", None)
+        if isinstance(reason, (TimeoutError, socket.timeout)) or "timed out" in str(reason).lower():
+            return True, None
+    return False, None
+
+
+def _request_gemini_tts_chunk(
+    url: str,
+    req_payload: dict[str, object],
+    headers: dict[str, str],
+    *,
+    timeout: float,
+    max_retries: int,
+    transport=None,
+    chunk_label: str,
+) -> tuple[dict[str, object], int]:
+    """Execute one Gemini TTS chunk request with bounded retries and full transport security guards."""
+    retries_used = 0
+    for attempt in range(max_retries + 1):
+        try:
+            if transport is not None:
+                resp_obj = transport(url, req_payload, headers, timeout)
+            else:
+                req = urllib.request.Request(
+                    url,
+                    data=json.dumps(req_payload).encode("utf-8"),
+                    headers=headers,
+                    method="POST",
+                )
+                opener_ctx = (
+                    urllib.request.urlopen(req, timeout=timeout)
+                    if urllib.request.urlopen is not _DEFAULT_URLLIB_URLOPEN
+                    else _build_gemini_tts_opener().open(req, timeout=timeout)
+                )
+                with opener_ctx as resp:
+                    geturl = getattr(resp, "geturl", None)
+                    final_url = str(geturl() if callable(geturl) else url)
+                    if not final_url.startswith(_GEMINI_TTS_ALLOWED_PREFIX):
+                        raise RuntimeError(
+                            f"Unsafe Gemini TTS redirect target URL: {final_url!r}"
+                        )
+                    raw_body = resp.read(MAX_GEMINI_TTS_RESPONSE_BYTES + 1)
+                    if len(raw_body) > MAX_GEMINI_TTS_RESPONSE_BYTES:
+                        raise RuntimeError(
+                            f"Gemini TTS response exceeded maximum allowed size "
+                            f"({MAX_GEMINI_TTS_RESPONSE_BYTES} bytes)"
+                        )
+                    resp_obj = json.loads(raw_body.decode("utf-8"))
+            return resp_obj, retries_used
+        except Exception as exc:
+            retryable, retry_after = _is_retryable_tts_error(exc)
+            if not retryable or attempt >= max_retries:
+                raise
+            delay = _compute_tts_retry_delay(attempt, retry_after=retry_after)
+            retries_used += 1
+            time.sleep(delay)
+    raise RuntimeError(f"{chunk_label} failed unexpectedly after {max_retries} retries")
+
+
+def _gemini_tts_chunk_cache_key(
+    *,
+    model: str,
+    voice_name: str,
+    language: str,
+    text: str,
+) -> str:
+    """Compute a stable SHA-256 digest keying a cached Gemini TTS chunk by model, voice, language, and text."""
+    canonical = json.dumps(
+        {
+            "language": str(language),
+            "model": str(model),
+            "text": str(text),
+            "voice_name": str(voice_name),
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _load_gemini_tts_checkpoint(
+    ckpt_dir: Path,
+    cache_key: str,
+    *,
+    frame_bytes: int,
+    chunk_label: str,
+) -> bytes | None:
+    """Load a cached 24 kHz mono s16le PCM chunk if present, verifying frame alignment."""
+    ckpt_file = ckpt_dir / f"chunk_{cache_key}.pcm"
+    if not ckpt_file.is_file():
+        return None
+    cached = ckpt_file.read_bytes()
+    if not cached or len(cached) % frame_bytes != 0:
+        raise ValueError(
+            f"{chunk_label} checkpoint {ckpt_file.name} is empty or not aligned to "
+            f"{frame_bytes}-byte frames ({len(cached)} bytes)"
+        )
+    return cached
+
+
+def _save_gemini_tts_checkpoint_atomic(
+    ckpt_dir: Path,
+    cache_key: str,
+    pcm_bytes: bytes,
+) -> Path:
+    """Atomically write a normalized 24 kHz mono s16le PCM chunk to checkpoint_dir via temp rename."""
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
+    dest = ckpt_dir / f"chunk_{cache_key}.pcm"
+    fd, tmp_name = tempfile.mkstemp(prefix=f".chunk_{cache_key[:12]}_", suffix=".tmp", dir=str(ckpt_dir))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(pcm_bytes)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, dest)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    return dest
+
+
 def synthesize_gemini_tts(
     out_wav: str | Path,
     *,
@@ -3658,6 +4065,8 @@ def synthesize_gemini_tts(
     base_dir: str | Path | None = None,
     timeout: float = 60.0,
     max_chunk_chars: int = DEFAULT_GEMINI_TTS_MAX_CHUNK_CHARS,
+    max_retries: int = DEFAULT_GEMINI_TTS_MAX_RETRIES,
+    checkpoint_dir: str | Path | None = None,
     transport=None,
 ) -> dict[str, object]:
     """Synthesize narration audio via Gemini 3.8 Flash TTS (24 kHz 16-bit mono PCM -> WAV),
@@ -3665,15 +4074,23 @@ def synthesize_gemini_tts(
     ``-14 LUFS`` / ``-1.0 dBTP``).
 
     Partitions ``script_segments_path`` narration lines by ``chapter`` and ``paragraph``
-    boundaries (skipping ``sdh`` entries) and splits oversized groups or raw ``text`` inputs
-    under ``max_chunk_chars`` so each ``generateContent`` request stays safely below
-    ``MAX_GEMINI_TTS_RESPONSE_BYTES`` (32 MiB). Validates 2-byte PCM frame alignment on every
-    chunk response and concatenates all PCM frames gaplessly into one 24 kHz mono WAV.
+    boundaries (skipping ``sdh`` entries), inspects ``inlineData.mimeType`` on every part,
+    strips RIFF/WAVE headers, resamples non-24 kHz or stereo PCM cleanly via FFmpeg to
+    24000 Hz mono ``s16le``, retries transient HTTP 429/5xx and timeout failures with bounded
+    backoff/``Retry-After``, and optionally resumes from SHA-256 keyed atomic chunk checkpoints.
     """
     if isinstance(max_chunk_chars, bool) or not isinstance(max_chunk_chars, int) or max_chunk_chars <= 0:
         raise ValueError(f"max_chunk_chars must be a positive integer, got {max_chunk_chars!r}")
+    if isinstance(max_retries, bool) or not isinstance(max_retries, int) or max_retries < 0:
+        raise ValueError(f"max_retries must be a non-negative integer, got {max_retries!r}")
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError(f"timeout must be a positive number, got {timeout!r}")
 
     out_path = _validate_safe_path(out_wav, label="out_wav", base_dir=base_dir)
+    ckpt_path: Path | None = None
+    if checkpoint_dir is not None:
+        ckpt_path = _validate_safe_path(checkpoint_dir, label="checkpoint_dir", base_dir=base_dir)
+
     narration_entries: list[tuple[object, object, str]] = []
     skipped_sdh = 0
 
@@ -3731,9 +4148,39 @@ def synthesize_gemini_tts(
     frame_bytes = ch_in * sw_in
 
     pcm_parts: list[bytes] = []
+    normalized_chunk_rates: list[int] = []
+    total_retries = 0
+    checkpoint_hits = 0
+
     for chunk_idx, chunk in enumerate(chunks):
+        chunk_label = f"Gemini TTS chunk {chunk_idx + 1}/{len(chunks)}"
+        chunk_text = str(chunk["text"])
+        cache_key = (
+            _gemini_tts_chunk_cache_key(
+                model=model_slug,
+                voice_name=str(voice_name),
+                language=str(language),
+                text=chunk_text,
+            )
+            if ckpt_path is not None
+            else None
+        )
+
+        if ckpt_path is not None and cache_key is not None:
+            cached_pcm = _load_gemini_tts_checkpoint(
+                ckpt_path,
+                cache_key,
+                frame_bytes=frame_bytes,
+                chunk_label=chunk_label,
+            )
+            if cached_pcm is not None:
+                checkpoint_hits += 1
+                normalized_chunk_rates.append(sr_in)
+                pcm_parts.append(cached_pcm)
+                continue
+
         req_payload = {
-            "contents": [{"parts": [{"text": str(chunk["text"])}]}],
+            "contents": [{"parts": [{"text": chunk_text}]}],
             "generationConfig": {
                 "responseModalities": ["AUDIO"],
                 "speechConfig": {
@@ -3743,53 +4190,58 @@ def synthesize_gemini_tts(
                 },
             },
         }
-        if transport is not None:
-            resp_obj = transport(url, req_payload, headers, timeout)
-        else:
-            req = urllib.request.Request(
-                url,
-                data=json.dumps(req_payload).encode("utf-8"),
-                headers=headers,
-                method="POST",
-            )
-            opener_ctx = (
-                urllib.request.urlopen(req, timeout=timeout)
-                if urllib.request.urlopen is not _DEFAULT_URLLIB_URLOPEN
-                else _build_gemini_tts_opener().open(req, timeout=timeout)
-            )
-            with opener_ctx as resp:
-                geturl = getattr(resp, "geturl", None)
-                final_url = str(geturl() if callable(geturl) else url)
-                if not final_url.startswith(_GEMINI_TTS_ALLOWED_PREFIX):
-                    raise RuntimeError(
-                        f"Unsafe Gemini TTS redirect target URL: {final_url!r}"
-                    )
-                raw_body = resp.read(MAX_GEMINI_TTS_RESPONSE_BYTES + 1)
-                if len(raw_body) > MAX_GEMINI_TTS_RESPONSE_BYTES:
-                    raise RuntimeError(
-                        f"Gemini TTS response exceeded maximum allowed size "
-                        f"({MAX_GEMINI_TTS_RESPONSE_BYTES} bytes)"
-                    )
-                resp_obj = json.loads(raw_body.decode("utf-8"))
+        resp_obj, chunk_retries = _request_gemini_tts_chunk(
+            url,
+            req_payload,
+            headers,
+            timeout=float(timeout),
+            max_retries=max_retries,
+            transport=transport,
+            chunk_label=chunk_label,
+        )
+        total_retries += chunk_retries
 
         chunk_pcm_list: list[bytes] = []
+        chunk_src_rates: list[int] = []
         for cand in (resp_obj or {}).get("candidates") or ():
             parts = ((cand or {}).get("content") or {}).get("parts") or ()
             for part in parts:
                 inline = (part or {}).get("inlineData") or (part or {}).get("inline_data") or {}
                 b64_data = inline.get("data")
                 if isinstance(b64_data, str) and b64_data:
-                    chunk_pcm_list.append(base64.b64decode(b64_data))
+                    part_mime = inline.get("mimeType") or inline.get("mime_type")
+                    try:
+                        raw_part = base64.b64decode(b64_data, validate=True)
+                    except (binascii.Error, ValueError) as exc:
+                        raise ValueError(f"{chunk_label} contains invalid base64 audio data: {exc}") from exc
+                    norm_pcm, src_rate = _decode_and_normalize_gemini_tts_part(
+                        raw_part,
+                        part_mime,
+                        chunk_label=chunk_label,
+                        target_rate=sr_in,
+                        target_channels=ch_in,
+                        target_sample_width=sw_in,
+                        use_soxr=use_soxr,
+                        timeout=float(timeout),
+                    )
+                    chunk_pcm_list.append(norm_pcm)
+                    chunk_src_rates.append(src_rate)
+
         chunk_pcm = b"".join(chunk_pcm_list)
         if not chunk_pcm:
             raise RuntimeError(
-                f"Gemini TTS chunk {chunk_idx + 1}/{len(chunks)} contained no audio inlineData PCM bytes"
+                f"{chunk_label} contained no audio inlineData PCM bytes"
             )
         if len(chunk_pcm) % frame_bytes != 0:
             raise ValueError(
-                f"Gemini TTS chunk {chunk_idx + 1}/{len(chunks)} PCM byte length ({len(chunk_pcm)}) "
+                f"{chunk_label} PCM byte length ({len(chunk_pcm)}) "
                 f"is not aligned to {frame_bytes}-byte frames"
             )
+
+        if ckpt_path is not None and cache_key is not None:
+            _save_gemini_tts_checkpoint_atomic(ckpt_path, cache_key, chunk_pcm)
+
+        normalized_chunk_rates.append(chunk_src_rates[0] if chunk_src_rates else sr_in)
         pcm_parts.append(chunk_pcm)
 
     pcm_bytes = b"".join(pcm_parts)
@@ -3814,6 +4266,11 @@ def synthesize_gemini_tts(
         "chunk_count": len(chunks),
         "chunk_segment_counts": [int(c["segment_count"]) for c in chunks],
         "max_chunk_chars": max_chunk_chars,
+        "max_retries": max_retries,
+        "retry_count": total_retries,
+        "normalized_chunk_rates": normalized_chunk_rates,
+        "checkpoint_hits": checkpoint_hits,
+        "checkpoint_dir": str(ckpt_path) if ckpt_path is not None else None,
         "pcm_bytes": len(pcm_bytes),
         "ingest_sample_rate_hz": sr_in,
         "mastered_48k": bool(master_48k),
@@ -5129,6 +5586,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_tts.add_argument("--profile", choices=tuple(EXPORT_PROFILES.keys()), default=None)
     p_tts.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube")
     p_tts.add_argument("--bitrate", type=str, default=None)
+    p_tts.add_argument("--voice-pcm", action="store_true", help="Treat --input as raw Gemini 3.8 Flash TTS 24 kHz PCM")
 
     p_loud = sub.add_parser("measure-loudness", help="Measure integrated LUFS and true peak (dBTP)")
     p_loud.add_argument("--media", type=Path, required=True, help="Input audio/video media file")
@@ -5161,6 +5619,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_synth.add_argument("--model", type=str, default="gemini-3.8-flash-tts", help="Gemini TTS model ID")
     p_synth.add_argument("--master-48k", action="store_true", help="Master synthesized 24 kHz PCM to 48 kHz -14 LUFS WAV")
     p_synth.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube")
+    p_synth.add_argument("--max-chunk-chars", type=int, default=DEFAULT_GEMINI_TTS_MAX_CHUNK_CHARS, help="Max characters per TTS request chunk")
+    p_synth.add_argument("--timeout", type=float, default=60.0, help="Per-chunk HTTP timeout in seconds")
+    p_synth.add_argument("--max-retries", type=int, default=DEFAULT_GEMINI_TTS_MAX_RETRIES, help="Max retries on HTTP 429/5xx or transient timeout")
+    p_synth.add_argument("--checkpoint-dir", type=Path, default=None, help="Optional directory for SHA-256 keyed atomic chunk checkpoints")
 
     return parser
 
@@ -5199,6 +5661,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             standard=args.standard,
             output_format=args.output_format,
             audio_bitrate=args.bitrate,
+            voice_pcm=bool(getattr(args, "voice_pcm", False)),
         )
         report_json = {k: (str(v) if isinstance(v, Path) else v) for k, v in report.items()}
         print(json.dumps(report_json, indent=2))
@@ -5251,6 +5714,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             model=args.model,
             master_48k=bool(args.master_48k),
             standard=args.standard,
+            max_chunk_chars=args.max_chunk_chars,
+            timeout=args.timeout,
+            max_retries=args.max_retries,
+            checkpoint_dir=args.checkpoint_dir,
         )
         print(json.dumps(report, indent=2, default=str))
         return 0

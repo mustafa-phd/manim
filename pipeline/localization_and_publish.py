@@ -28,6 +28,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import xml.etree.ElementTree as ET
 
 try:
     from pipeline.episode import (
@@ -45,6 +46,9 @@ try:
     from pipeline.captions import SubtitleCue, format_srt, parse_srt
     from pipeline.common import (
         CANONICAL_EXPORT_PROFILES,
+        TTML_1_0_NAMESPACE,
+        TTML_1_0_PARAMETER_NAMESPACE,
+        TTML_1_0_STYLING_NAMESPACE,
         _atomic_write_text,
         _safe_ffmpeg_io_path,
         resolve_export_profile_name,
@@ -66,6 +70,9 @@ except ImportError:
     from captions import SubtitleCue, format_srt, parse_srt  # type: ignore[no-redef]
     from common import (
         CANONICAL_EXPORT_PROFILES,
+        TTML_1_0_NAMESPACE,
+        TTML_1_0_PARAMETER_NAMESPACE,
+        TTML_1_0_STYLING_NAMESPACE,
         _atomic_write_text,
         _safe_ffmpeg_io_path,
         resolve_export_profile_name,
@@ -79,8 +86,10 @@ _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 DEFAULT_CAPTIONS_DIR = DIST_DIR / "captions"
 DEFAULT_AR_SRT = DEFAULT_CAPTIONS_DIR / "captions.ar.srt"
 DEFAULT_AR_VTT = DEFAULT_CAPTIONS_DIR / "captions.ar.vtt"
+DEFAULT_AR_TTML = DEFAULT_CAPTIONS_DIR / "captions.ar.ttml"
 DEFAULT_EN_SRT = DEFAULT_CAPTIONS_DIR / "captions.en.srt"
 DEFAULT_EN_VTT = DEFAULT_CAPTIONS_DIR / "captions.en.vtt"
+DEFAULT_EN_TTML = DEFAULT_CAPTIONS_DIR / "captions.en.ttml"
 DEFAULT_CANONICAL_SCRIPT = resolve_episode_script_path(DEFAULT_EPISODE_SLUG)
 DEFAULT_SCRIPT_SEGMENTS = DIST_DIR / "script_segments.json"
 DEFAULT_LOCALIZATION_MANIFEST = DIST_DIR / "localization_manifest.json"
@@ -151,6 +160,7 @@ _BANNED_DISCLAIMER_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile("مو" + r"\s+" + "بمقي?اس"),
 )
 _FORBIDDEN_LEGACY_FILE = "IMAGE-" + "SOURCES.md"
+_FORBIDDEN_INTERNAL_PATHS: tuple[str, ...] = ("plan/" + "مصادر.md",)
 
 _DEFAULT_EPISODE_CFG = load_episode_config(DEFAULT_EPISODE_SLUG, required=False)
 CANONICAL_PRIMARY_TITLE_AR: str = str(
@@ -1201,6 +1211,105 @@ def build_mla_audio_spec() -> dict[str, object]:
 
 
 _TRACKING_PARAM_RE = re.compile(r"(?:[?&]|\b)(?:utm_[a-z0-9_]+|fbclid|gclid)=", re.IGNORECASE)
+_XML_LANG_ATTR = "{http://www.w3.org/XML/1998/namespace}lang"
+_TTP_TIMEBASE_ATTR = f"{{{TTML_1_0_PARAMETER_NAMESPACE}}}timeBase"
+_TTS_DIRECTION_ATTR = f"{{{TTML_1_0_STYLING_NAMESPACE}}}direction"
+
+
+def _srt_ts_to_seconds(ts_str: str) -> float:
+    """Parse an SRT/TTML timestamp (`HH:MM:SS,mmm` or `HH:MM:SS.mmm`) into seconds."""
+    norm = ts_str.strip().replace(",", ".")
+    hh, mm, ss = norm.split(":")
+    return int(hh) * 3600.0 + int(mm) * 60.0 + float(ss)
+
+
+def validate_ttml_track(
+    ttml_path: Path,
+    *,
+    expected_language: str,
+    expected_direction: str,
+    reference_cues: Sequence[SubtitleCue] | None = None,
+) -> list[str]:
+    """Validate a W3C TTML 1.0 XML caption track for namespaces, xml:lang, tts:direction,
+    and cue-count/timing parity against SRT reference cues."""
+    errors: list[str] = []
+    if not ttml_path.is_file():
+        return [f"Missing TTML 1.0 track: {ttml_path}"]
+
+    raw_xml = ttml_path.read_text(encoding="utf-8")
+    if "<!DOCTYPE" in raw_xml.upper() or "<!ENTITY" in raw_xml.upper():
+        return [f"{ttml_path.name}: unsafe XML DOCTYPE/ENTITY declaration rejected."]
+
+    try:
+        root = ET.fromstring(raw_xml)
+    except ET.ParseError as exc:
+        return [f"{ttml_path.name}: invalid XML ({exc})."]
+
+    expected_root_tag = f"{{{TTML_1_0_NAMESPACE}}}tt"
+    if root.tag != expected_root_tag:
+        errors.append(
+            f"{ttml_path.name}: root element must be {expected_root_tag!r}, got {root.tag!r}."
+        )
+
+    actual_lang = str(root.attrib.get(_XML_LANG_ATTR) or "").strip().lower()
+    exp_lang = expected_language.strip().lower()
+    if not actual_lang or (actual_lang != exp_lang and not actual_lang.startswith(f"{exp_lang}-")):
+        errors.append(
+            f"{ttml_path.name}: xml:lang must match {expected_language!r}, got {actual_lang!r}."
+        )
+
+    time_base = str(root.attrib.get(_TTP_TIMEBASE_ATTR) or "").strip().lower()
+    if time_base != "media":
+        errors.append(
+            f"{ttml_path.name}: ttp:timeBase must be 'media' (namespace {TTML_1_0_PARAMETER_NAMESPACE}), got {time_base!r}."
+        )
+
+    styles = root.findall(f".//{{{TTML_1_0_NAMESPACE}}}style")
+    directions = [
+        str(st.attrib.get(_TTS_DIRECTION_ATTR) or "").strip().lower()
+        for st in styles
+        if _TTS_DIRECTION_ATTR in st.attrib
+    ]
+    exp_dir = expected_direction.strip().lower()
+    if exp_dir not in directions:
+        errors.append(
+            f"{ttml_path.name}: missing <style tts:direction={exp_dir!r}> in styling namespace {TTML_1_0_STYLING_NAMESPACE} (found {directions!r})."
+        )
+
+    p_nodes = root.findall(f".//{{{TTML_1_0_NAMESPACE}}}body//{{{TTML_1_0_NAMESPACE}}}p")
+    if not p_nodes:
+        errors.append(f"{ttml_path.name}: contains 0 TTML <p> cues.")
+        return errors
+
+    if reference_cues is not None:
+        if len(p_nodes) != len(reference_cues):
+            errors.append(
+                f"{ttml_path.name}: cue count mismatch (TTML={len(p_nodes)} vs SRT={len(reference_cues)})."
+            )
+        else:
+            for idx, (p_el, ref_cue) in enumerate(zip(p_nodes, reference_cues), start=1):
+                begin = str(p_el.attrib.get("begin") or "").strip()
+                end = str(p_el.attrib.get("end") or "").strip()
+                exp_begin = ref_cue.start_srt.replace(",", ".")
+                exp_end = ref_cue.end_srt.replace(",", ".")
+                if begin != exp_begin or end != exp_end:
+                    errors.append(
+                        f"{ttml_path.name}: cue {idx} timing mismatch "
+                        f"(TTML {begin}->{end} vs SRT {exp_begin}->{exp_end})."
+                    )
+                    if len(errors) >= 10:
+                        break
+    return errors
+
+
+def _resolve_manifest_track_path(raw_path: object, manifest_path: Path) -> Path:
+    p = Path(str(raw_path))
+    if p.is_absolute():
+        return p
+    repo_candidate = REPO_ROOT / p
+    if repo_candidate.is_file():
+        return repo_candidate
+    return manifest_path.parent / p
 
 
 def verify_mla_packaging(
@@ -1389,6 +1498,38 @@ def verify_mla_packaging(
                 stems_ok = False
         checks["stems_dir_files"] = stems_ok
 
+    caption_tracks = manifest.get("caption_tracks") if isinstance(manifest, Mapping) else None
+    if isinstance(caption_tracks, Mapping) and (
+        caption_tracks.get("ar_ttml") or caption_tracks.get("en_ttml")
+    ):
+        ttml_ok = True
+        for ttml_key, srt_key, exp_lang, exp_dir in (
+            ("ar_ttml", "ar_srt", "ar", "rtl"),
+            ("en_ttml", "en_srt", "en", "ltr"),
+        ):
+            raw_ttml = caption_tracks.get(ttml_key)
+            if not raw_ttml:
+                errors.append(f"localization_manifest.json caption_tracks missing {ttml_key!r}.")
+                ttml_ok = False
+                continue
+            ttml_file = _resolve_manifest_track_path(raw_ttml, manifest_path)
+            ref_cues: list[SubtitleCue] | None = None
+            raw_srt = caption_tracks.get(srt_key)
+            if raw_srt:
+                srt_file = _resolve_manifest_track_path(raw_srt, manifest_path)
+                if srt_file.is_file():
+                    ref_cues = parse_srt(srt_file.read_text(encoding="utf-8"))
+            ttml_errs = validate_ttml_track(
+                ttml_file,
+                expected_language=exp_lang,
+                expected_direction=exp_dir,
+                reference_cues=ref_cues,
+            )
+            if ttml_errs:
+                errors.extend(ttml_errs)
+                ttml_ok = False
+        checks["ttml_1_0_parity"] = ttml_ok
+
     return {
         "passed": len(errors) == 0,
         "manifest_path": str(manifest_path),
@@ -1505,6 +1646,8 @@ def export_en_captions(
     metadata_seo_path: Path = DEFAULT_METADATA_SEO,
     *,
     ar_vtt_path: Path = DEFAULT_AR_VTT,
+    ar_ttml_path: Path | None = None,
+    en_ttml_path: Path | None = None,
     episode_slug: str = DEFAULT_EPISODE_SLUG,
     segments_path: Path | None = None,
 ) -> dict[str, object]:
@@ -1558,6 +1701,26 @@ def export_en_captions(
     _atomic_write_text(en_srt_path, srt_content, encoding="utf-8")
     _atomic_write_text(en_vtt_path, vtt_content, encoding="utf-8")
 
+    resolved_ar_ttml = ar_ttml_path if ar_ttml_path is not None else ar_srt_path.with_suffix(".ttml")
+    resolved_en_ttml = en_ttml_path if en_ttml_path is not None else en_srt_path.with_suffix(".ttml")
+    if en_ttml_path is not None or resolved_en_ttml.is_file() or resolved_ar_ttml.is_file():
+        if en_ttml_path is not None or not resolved_en_ttml.is_file():
+            ttml_cue_dicts = [
+                {
+                    "start": _srt_ts_to_seconds(c.start_srt),
+                    "end": _srt_ts_to_seconds(c.end_srt),
+                    "lines": c.text.splitlines(),
+                }
+                for c in en_cues
+            ]
+            _canonical_captions.write_ttml(
+                ttml_cue_dicts,
+                resolved_en_ttml,
+                language="en",
+                direction="ltr",
+                apply_rtl=False,
+            )
+
     chapters = (
         parse_chapters_from_metadata_seo(
             metadata_seo_path,
@@ -1581,6 +1744,40 @@ def export_en_captions(
         else str(getattr(ep_cfg, "CANONICAL_PRIMARY_TITLE_AR", ""))
     )
 
+    caption_tracks: dict[str, object] = {
+        "ar_srt": str(ar_srt_path.relative_to(REPO_ROOT))
+        if ar_srt_path.is_relative_to(REPO_ROOT)
+        else str(ar_srt_path),
+        "ar_vtt": str(ar_vtt_path.relative_to(REPO_ROOT))
+        if ar_vtt_path.is_relative_to(REPO_ROOT)
+        else str(ar_vtt_path),
+    }
+    if resolved_ar_ttml.is_file():
+        caption_tracks["ar_ttml"] = (
+            str(resolved_ar_ttml.relative_to(REPO_ROOT))
+            if resolved_ar_ttml.is_relative_to(REPO_ROOT)
+            else str(resolved_ar_ttml)
+        )
+    caption_tracks["ar_vtt_headers"] = ["WEBVTT", "Kind: captions", "Language: ar"]
+    caption_tracks["en_srt"] = (
+        str(en_srt_path.relative_to(REPO_ROOT))
+        if en_srt_path.is_relative_to(REPO_ROOT)
+        else str(en_srt_path)
+    )
+    caption_tracks["en_vtt"] = (
+        str(en_vtt_path.relative_to(REPO_ROOT))
+        if en_vtt_path.is_relative_to(REPO_ROOT)
+        else str(en_vtt_path)
+    )
+    if resolved_en_ttml.is_file():
+        caption_tracks["en_ttml"] = (
+            str(resolved_en_ttml.relative_to(REPO_ROOT))
+            if resolved_en_ttml.is_relative_to(REPO_ROOT)
+            else str(resolved_en_ttml)
+        )
+    caption_tracks["en_vtt_headers"] = ["WEBVTT", "Kind: captions", "Language: en"]
+    caption_tracks["cue_count"] = len(en_cues)
+
     manifest: dict[str, object] = {
         "schema_version": "1.0.0",
         "episode_slug": str(getattr(ep_cfg, "EPISODE_SLUG", episode_slug)),
@@ -1597,23 +1794,7 @@ def export_en_captions(
         "chapters_en": chapters_en,
         "chapters_en_text": format_chapters_en_text(chapters),
         "captions_sync": sync_report,
-        "caption_tracks": {
-            "ar_srt": str(ar_srt_path.relative_to(REPO_ROOT))
-            if ar_srt_path.is_relative_to(REPO_ROOT)
-            else str(ar_srt_path),
-            "ar_vtt": str(ar_vtt_path.relative_to(REPO_ROOT))
-            if ar_vtt_path.is_relative_to(REPO_ROOT)
-            else str(ar_vtt_path),
-            "ar_vtt_headers": ["WEBVTT", "Kind: captions", "Language: ar"],
-            "en_srt": str(en_srt_path.relative_to(REPO_ROOT))
-            if en_srt_path.is_relative_to(REPO_ROOT)
-            else str(en_srt_path),
-            "en_vtt": str(en_vtt_path.relative_to(REPO_ROOT))
-            if en_vtt_path.is_relative_to(REPO_ROOT)
-            else str(en_vtt_path),
-            "en_vtt_headers": ["WEBVTT", "Kind: captions", "Language: en"],
-            "cue_count": len(en_cues),
-        },
+        "caption_tracks": caption_tracks,
         "mla_audio_spec": build_mla_audio_spec(),
         "dubbing_me_stem_spec": build_dubbing_me_stem_spec(),
     }
@@ -1867,32 +2048,58 @@ def verify_master_export(
 
 
 def _validate_cadence_profile_bufsize(profiles: Mapping[str, object]) -> list[str]:
-    """Verify every declared cadence export profile bufsize matches EXPORT_PROFILES."""
+    """Verify every declared cadence export profile bufsize, min_bitrate, video_tag, and BT.709 color tags match EXPORT_PROFILES."""
     errors: list[str] = []
+    field_specs: tuple[tuple[str, str, bool], ...] = (
+        ("bufsize", "bufsize", True),
+        ("min_bitrate", "min_bitrate_floor", True),
+        ("video_tag", "video_tag", False),
+        ("color_space", "color_space", False),
+        ("color_primaries", "color_primaries", False),
+        ("color_transfer", "color_trc", False),
+        ("color_range", "color_range", False),
+    )
     for prof_key, prof in profiles.items():
         if prof_key not in EXPORT_PROFILES or not isinstance(prof, Mapping):
             continue
-        expected_buf = str(EXPORT_PROFILES[prof_key].get("bufsize") or "").strip().upper()
-        if not expected_buf:
-            continue
-        actual_raw = prof.get("bufsize")
-        actual_buf = str(actual_raw).strip().upper() if actual_raw is not None else ""
-        if not actual_buf:
-            errors.append(
-                f"Export profile {prof_key!r} missing 'bufsize' (expected {expected_buf!r} per EXPORT_PROFILES)."
-            )
-        elif actual_buf != expected_buf:
-            errors.append(
-                f"Export profile {prof_key!r} bufsize mismatch: got {actual_raw!r}, "
-                f"expected {expected_buf!r} per EXPORT_PROFILES."
-            )
+        canonical = EXPORT_PROFILES[prof_key]
+        for cadence_field, export_field, upper_cmp in field_specs:
+            expected_raw = canonical.get(export_field)
+            if not expected_raw:
+                continue
+            expected_val = str(expected_raw).strip()
+            expected_norm = expected_val.upper() if upper_cmp else expected_val.lower()
+            actual_raw = prof.get(cadence_field)
+            actual_val = str(actual_raw).strip() if actual_raw is not None else ""
+            actual_norm = actual_val.upper() if upper_cmp else actual_val.lower()
+            if not actual_norm:
+                errors.append(
+                    f"Export profile {prof_key!r} missing {cadence_field!r} "
+                    f"(expected {expected_val!r} per EXPORT_PROFILES)."
+                )
+            elif actual_norm != expected_norm:
+                errors.append(
+                    f"Export profile {prof_key!r} {cadence_field} mismatch: got {actual_raw!r}, "
+                    f"expected {expected_val!r} per EXPORT_PROFILES."
+                )
     return errors
 
 
-def _scan_forbidden_strings(text: str, source_label: str) -> list[str]:
+def _scan_forbidden_strings(
+    text: str,
+    source_label: str,
+    *,
+    allow_internal_paths: bool = False,
+) -> list[str]:
     errors: list[str] = []
     if _FORBIDDEN_LEGACY_FILE in text:
         errors.append(f"{source_label} references forbidden legacy file {_FORBIDDEN_LEGACY_FILE!r}.")
+    if not allow_internal_paths:
+        for internal_path in _FORBIDDEN_INTERNAL_PATHS:
+            if internal_path in text:
+                errors.append(
+                    f"{source_label} exposes internal repository path {internal_path!r} in public copy."
+                )
     for pat in _BANNED_DISCLAIMER_PATTERNS:
         if pat.search(text):
             errors.append(f"{source_label} contains a banned scale disclaimer phrase.")
@@ -1915,7 +2122,7 @@ def validate_kit(
         errors.append(f"Missing cadence file: {cadence_path}")
     else:
         raw_cadence = cadence_path.read_text(encoding="utf-8")
-        errors.extend(_scan_forbidden_strings(raw_cadence, cadence_path.name))
+        errors.extend(_scan_forbidden_strings(raw_cadence, cadence_path.name, allow_internal_paths=True))
         if _TRACKING_PARAM_RE.search(raw_cadence):
             errors.append(f"{cadence_path.name} contains banned tracking query parameters (utm_/fbclid/gclid).")
         try:
