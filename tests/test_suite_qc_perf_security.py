@@ -2095,6 +2095,112 @@ def test_wave3c_hardened_audit_portraits_and_delivery_diversity_gate(tmp_path: P
     assert delivery["checks"]["shot_photo_diversity"]["cross_chapter_reuse_count"] == 0
 
 
+def test_wave31e_a_facts_caveats_and_sources_provenance(tmp_path: Path):
+    """Wave 31E-A: AST caveat/drift checks in qc_local and provenance lint rules in sources_tool."""
+    import argparse
+    import io
+    import json
+    from contextlib import redirect_stderr, redirect_stdout
+
+    from pipeline import qc_local
+    from plan import sources_tool
+
+    # 1. Live episode passes check_episode_facts_caveats cleanly across all chapter files
+    live_ep = REPO_ROOT / "videos" / "iraq-digital-govt"
+    live_res = qc_local.check_episode_facts_caveats(live_ep, repo_root=REPO_ROOT)
+    assert live_res["ok"] is True, live_res["violations"]
+    assert live_res["violations"] == []
+    assert live_res["checked_files"] >= 14
+
+    # 2. Synthetic chapter files fail deterministically on each Wave 31E-A violation class
+    syn_ep = tmp_path / "videos" / "syn-ep"
+    ch_dir = syn_ep / "chapters"
+    ch_dir.mkdir(parents=True)
+    (ch_dir / "shots05_budget.py").write_text(
+        (
+            "class S33NonOilTotal:\n"
+            "    def construct(self):\n"
+            "        a = 11.5\n"
+            "        b = 11500.0\n"
+            "        c = '15 تريليون دينار'\n"
+            "        return (a, b, c)\n"
+        ),
+        encoding="utf-8",
+    )
+    (ch_dir / "shots07_boycott.py").write_text(
+        (
+            "class S52Number950vs590:\n"
+            "    def construct(self):\n"
+            "        x = (CITED_DECISION_AR, CABINET_DECISION_AR, 's52.published')\n"
+            "        return x\n"
+            "class S52bStaff300to600:\n"
+            "    def construct(self):\n"
+            "        return RESEARCH_AUTHORITY_STAFF_AR\n"
+        ),
+        encoding="utf-8",
+    )
+    (ch_dir / "shots14_tests.py").write_text(
+        (
+            "class S113DraftDeadline:\n"
+            "    def construct(self):\n"
+            "        return ('مهلة الثلاثة أشهر', '3 أشهر')\n"
+        ),
+        encoding="utf-8",
+    )
+    bad_res = qc_local.check_episode_facts_caveats(syn_ep, repo_root=tmp_path)
+    assert bad_res["ok"] is False
+    joined = "\n".join(bad_res["violations"])
+    assert "NON_OIL_REVENUE_USD_BILLIONS" in joined
+    assert "NON_OIL_REVENUE_IQD_TRILLIONS" in joined
+    assert "s52.published" in joined
+    assert "MERGED_ENTITIES_CAVEAT_AR" in joined
+    assert "RESEARCH_AUTHORITY_STAFF_CAVEAT_AR" in joined
+    assert "DRAFT_LAW_DEADLINE_CAVEAT_AR" in joined
+
+    # 3. sources_tool.cmd_lint rejects discovery_domain with verification_refs + empty citations
+    #    and rejects citation.status == 'discovery_domain' inside verified/unresolved_category_b domains
+    live_data = json.loads((REPO_ROOT / "plan" / "sources.json").read_text(encoding="utf-8"))
+
+    def _mutate_discovery_with_refs(d):
+        entry = next(e for e in d["sources"] if e.get("status") == "discovery_domain")
+        entry["verification_refs"] = ["plan/verification-round36.md"]
+        entry["citations"] = []
+
+    def _mutate_verified_with_discovery_citation(d):
+        entry = next(e for e in d["sources"] if e.get("status") == "verified" and e.get("citations"))
+        entry["citations"][0]["status"] = "discovery_domain"
+
+    for mutation_name, mutate_fn, expected_msg in (
+        (
+            "discovery_domain_with_refs_no_citations",
+            _mutate_discovery_with_refs,
+            "discovery_domain carries verification_refs",
+        ),
+        (
+            "verified_domain_with_discovery_citation",
+            _mutate_verified_with_discovery_citation,
+            "cannot carry status == 'discovery_domain'",
+        ),
+    ):
+        test_json = tmp_path / f"{mutation_name}.json"
+        test_md = tmp_path / f"{mutation_name}.md"
+        payload = json.loads(json.dumps(live_data))
+        mutate_fn(payload)
+        test_json.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        test_md.write_text(sources_tool.render_markdown(payload), encoding="utf-8")
+        lint_args = argparse.Namespace(
+            schema=sources_tool.DEFAULT_SCHEMA,
+            catalog=test_json,
+            markdown=test_md,
+            log=sources_tool.DEFAULT_LOG,
+        )
+        buf = io.StringIO()
+        with redirect_stdout(buf), redirect_stderr(buf):
+            rc = sources_tool.cmd_lint(lint_args)
+        assert rc == 1, f"{mutation_name} unexpectedly passed lint"
+        assert expected_msg in buf.getvalue(), buf.getvalue()
+
+
 def test_wave31e_b_seo_limits_editorial_freshness_and_chapter_cues(tmp_path: Path):
     """Wave 31E-B: Section 3 >5000 overflow, EN ellipsis, editorial brands, per-clip freshness, and chapter-scoped cues."""
     import json
