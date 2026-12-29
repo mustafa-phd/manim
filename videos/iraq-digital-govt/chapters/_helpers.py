@@ -13,7 +13,7 @@ from pathlib import Path
 import re
 import tempfile
 
-from components.arabic import ar, ar_bullets, ar_paragraph, ar_title
+from components.arabic import ar, ar_paragraph, ar_title
 from components.charts import (
     bar_chart_rtl,
     gauge_rtl,
@@ -229,7 +229,6 @@ __all__ = [
     "ar",
     "ar_paragraph",
     "ar_title",
-    "ar_bullets",
     "rtl_row",
     "rtl_stack",
     "rtl_grid",
