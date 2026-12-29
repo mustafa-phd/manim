@@ -240,8 +240,8 @@ def _build_mou_column(
 ) -> VGroup:
     """LEFT (Secondary): Compact, thinner-weight 2026 non-binding MOU portrait A4 sheet (1:1.414)."""
     col = ui_color(accent, C.BG)
-    # Secondary heading: 38pt NORMAL (38/60 = 0.633 <= 2/3 of RIGHT primary)
-    doc_ttl = _ch03_secondary_lbl(title, max_width=width - 0.65, color=title_color, size=38, alignment="RIGHT")
+    # Section-dividing heading: 38pt BOLD so column heading stays bold while body stays lighter
+    doc_ttl = _ch03_primary_lbl(title, max_width=width - 0.65, color=title_color, size=38, alignment="RIGHT")
     doc_ic = load_icon("file-earmark-text-fill", pack="bootstrap", color=ui_color(accent, C.BG), height=0.42)
     top_row = rtl_row(doc_ic, doc_ttl, buff=0.18)
     rule = Line(ORIGIN, LEFT * width, color=col, stroke_width=1.8, stroke_opacity=0.55)
@@ -415,8 +415,8 @@ class S18CloudPromise(ShotScene):
         # Clean vertical divider separating Primary (RIGHT) and Secondary (LEFT)
         divider = _vertical_divider(min(map_col.height, 4.10), color=C.VIOLET, opacity=0.40)
 
-        # LEFT (Secondary): 38pt NORMAL thinner-weight context (38/60 = 0.633 <= 2/3 of primary)
-        col_title = _ch03_secondary_lbl("السحابة والبيانات", max_width=4.35, color=C.CREAM, size=38, alignment="RIGHT")
+        # LEFT section heading: 38pt BOLD (bullets beneath stay NORMAL thinner-weight)
+        col_title = _ch03_primary_lbl("السحابة والبيانات", max_width=4.35, color=C.CREAM, size=38, alignment="RIGHT")
         shield_ic = load_icon("shield-lock-fill", pack="bootstrap", color=ui_color(C.SKY_LIGHT, C.BG), height=0.42)
         top_hdr = rtl_row(shield_ic, col_title, buff=0.18, aligned_edge=UP)
         rule = Line(ORIGIN, LEFT * 4.75, color=violet_c, stroke_width=2.0, stroke_opacity=0.55)

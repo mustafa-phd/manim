@@ -1316,13 +1316,17 @@ def ar_title(
     strict_single_line=True,
     **kw,
 ):
-    """Mobile-first single-line Arabic chapter/shot headline (right-aligned by default).
+    """Mobile-first single-line Arabic chapter/shot title or section-dividing heading (right-aligned by default).
 
-    Defaults to `max_lines=1` and raises `LayoutOverflowError` if the title cannot fit
-    within `max_width` without dropping below `MIN_FONT_SIZE` (38pt).
+    Defaults to `weight="Bold"` (so both main titles and secondary/section-dividing titles stay bold
+    even below 40pt) and `max_lines=1`, raising `LayoutOverflowError` if the title cannot fit
+    within `max_width` without dropping below `MIN_FONT_SIZE`.
     """
     if color is not None:
         color = _NUMERIC_TITLE_ACCENT_LIFT.get(str(color).strip().upper(), color)
+    kw_copy = dict(kw)
+    if kw_copy.get("weight") is None:
+        kw_copy["weight"] = "Bold"
     return ar_paragraph(
         text,
         max_width=max_width,
@@ -1334,7 +1338,7 @@ def ar_title(
         max_lines=max_lines,
         allow_latin=allow_latin,
         strict_single_line=bool(strict_single_line and int(max_lines) == 1),
-        **kw,
+        **kw_copy,
     )
 
 
