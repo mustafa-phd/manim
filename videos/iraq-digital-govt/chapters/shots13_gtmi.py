@@ -290,7 +290,7 @@ class S102bCore60(ShotScene):
         )
         pt2 = _editorial_line("أعلى من المتوسط العام", GOLD, max_width=6.45, size=SIZE.body, color=C.TEXT_SOFT)
         left_col = rtl_stack(comp_bars, lead, pt2, buff=0.26, aligned_edge=RIGHT)
-        body = rtl_row(right_col, divider, left_col, buff=0.46)
+        body = rtl_row(right_col, divider, left_col, buff=0.46, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -441,7 +441,7 @@ class S104Enablers36(ShotScene):
             aligned_edge=RIGHT,
         )
         left_col = rtl_stack(lead, r1, r2, r3, buff=0.26, aligned_edge=RIGHT)
-        body = rtl_row(right_col, divider, left_col, buff=0.60)
+        body = rtl_row(right_col, divider, left_col, buff=0.60, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -530,7 +530,7 @@ class S105Engagement25(ShotScene):
             aligned_edge=RIGHT,
         )
         left_col = rtl_stack(lead, p1, p2, p3, buff=0.26, aligned_edge=RIGHT)
-        body = rtl_row(right_col, divider, left_col, buff=0.60)
+        body = rtl_row(right_col, divider, left_col, buff=0.60, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -675,9 +675,9 @@ class S107RealProblem(ShotScene):
             max_lines=2,
         )
         gap_meter = _mini_meter(0.31, CORAL, width=3.95, height=0.16)
-        left_diag = rtl_stack(_accent_rule(1.5, GOLD), diag_title, gap_meter, diag_body, buff=0.28, aligned_edge=RIGHT)
+        left_diag = rtl_stack(diag_title, _accent_rule(1.5, GOLD), gap_meter, diag_body, buff=0.28, aligned_edge=RIGHT)
 
-        body = rtl_row(chart, divider, left_diag, buff=0.32)
+        body = rtl_row(chart, divider, left_diag, buff=0.32, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,
@@ -850,7 +850,7 @@ class S109JordanOneEntity(ShotScene):
             aligned_edge=RIGHT,
         )
 
-        row = rtl_row(right_col, divider, left_col, buff=0.34)
+        row = rtl_row(right_col, divider, left_col, buff=0.34, aligned_edge=UP)
         g.place_in_body(row, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -940,7 +940,7 @@ class S110Benchmark(ShotScene):
             aligned_edge=RIGHT,
         )
         tests_col = rtl_stack(tests_hdr, t1, t2, t3, buff=0.26, aligned_edge=RIGHT)
-        body = rtl_row(right_col, divider, tests_col, buff=0.60)
+        body = rtl_row(right_col, divider, tests_col, buff=0.60, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,
