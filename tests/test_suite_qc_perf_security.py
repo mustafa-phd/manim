@@ -2952,3 +2952,64 @@ def test_episode_editorial_rules_data_driven_not_hardcoded(tmp_path):
     res = qc_local._audit_metadata_seo(ep_dir, "videos/generic-episode", [])
     assert not any("non-canonical term" in v for v in res["violations"])
 
+
+def test_youtube_quoted_tags_and_internal_path_kit_guards(tmp_path: Path):
+    """Verify YouTube quoted tag length > 500 is rejected even when raw <= 500, and validate_kit rejects plan/مصادر.md."""
+    from pipeline import localization_and_publish as lap
+
+    # 25 multi-word tags of length 18 => raw = 25*18 + 24*2 = 498 <= 500, quoted = 25*20 + 24 = 524 > 500
+    multi_word_tags = ", ".join(f"tagword{i:02d} secondxx" for i in range(25))
+    assert len(multi_word_tags) <= 500
+    violations = qc_local.validate_youtube_upload_limits(tags=multi_word_tags)
+    assert any("quoted length" in v for v in violations)
+
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    cadence_copy = tmp_path / "analytics_cadence.json"
+    cadence_text = (ep_dir / "analytics_cadence.json").read_text(encoding="utf-8")
+    cadence_copy.write_text(cadence_text.replace("pinned comment", "plan/مصادر.md"), encoding="utf-8")
+    kit_res = lap.validate_kit(cadence_path=cadence_copy, engagement_path=ep_dir / "engagement_kit.md")
+    assert kit_res["passed"] is False
+    assert any("plan/مصادر.md" in e for e in kit_res["errors"])
+
+
+def test_sources_lint_unregistered_url_and_pending_qa_leak(tmp_path: Path):
+    """Verify sources_tool.cmd_lint rejects unregistered metadata URLs and QA leaks in single_source_pending citations."""
+    import argparse
+    import json
+    import plan.sources_tool as st
+
+    cat = json.loads((REPO_ROOT / "plan" / "sources.json").read_text(encoding="utf-8"))
+    for src in cat["sources"]:
+        if src["domain"] == "nabd.com":
+            for cit in src["citations"]:
+                if cit["status"] == "single_source_pending":
+                    cit["claim_ar"] = "فحص آلي على script-round36.txt (SHA-256 مطابق)"
+    cat_path = tmp_path / "sources.json"
+    cat_path.write_text(json.dumps(cat, ensure_ascii=False, indent=2), encoding="utf-8")
+    md_path = tmp_path / "مصادر.md"
+    md_path.write_text(st.render_markdown(cat), encoding="utf-8")
+
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    meta_copy = tmp_path / "metadata_seo.md"
+    meta_text = (ep_dir / "metadata_seo.md").read_text(encoding="utf-8")
+    meta_copy.write_text(
+        meta_text.replace(
+            "https://stripe.com/global",
+            "https://example.org/unregistered-source-page",
+        ),
+        encoding="utf-8",
+    )
+    args = argparse.Namespace(
+        catalog=str(cat_path),
+        schema=str(REPO_ROOT / "plan" / "sources.schema.json"),
+        markdown=str(md_path),
+        metadata=str(meta_copy),
+        episode="iraq-digital-govt",
+        srt=str(ep_dir / "captions" / "captions.ar.srt"),
+        manifest=str(ep_dir / "localization_manifest.json"),
+        log=None,
+        strict_log=False,
+    )
+    assert st.cmd_lint(args) == 1
+
+
