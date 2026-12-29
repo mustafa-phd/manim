@@ -95,8 +95,10 @@ captions:
 validate-captions:
 	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.ar.srt --max-cpl 42 --max-cps 20
 	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.ar.vtt --max-cpl 42 --max-cps 20
+	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.ar.ttml --max-cpl 42 --max-cps 20
 	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.en.srt --max-cpl 42 --max-cps 20 --no-rtl-marks
 	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.en.vtt --max-cpl 42 --max-cps 20 --no-rtl-marks
+	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.en.ttml --max-cpl 42 --max-cps 20 --no-rtl-marks
 
 sfx:
 	$(PYTHON) pipeline/build_video.py --sfx-timeline $(if $(EPISODE),--episode $(EPISODE),)
