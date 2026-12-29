@@ -1886,9 +1886,9 @@
       "institution_name": "البنك المركزي العراقي (CBI)",
       "beat": "official-gov",
       "reliability_tier": "tier_1_primary",
-      "status": "discovery_domain",
-      "primary_url": "https://cbi.iq",
-      "proof_summary_ar": "الاستراتيجية الوطنية للشمول المالي 2025–2029 (ملحق التشخيص الوطني 2024): 95% من العراقيين يستخدمون النقد.",
+      "status": "verified",
+      "primary_url": "https://cbi.iq/static/uploads/up/file-179845377962146.xlsx",
+      "proof_summary_ar": "نشرة أسعار الصرف الرسمية 2026 للبنك المركزي العراقي: توثّق سعر البيع الرسمي للمصارف 1,510 دينار/دولار (نافذ منذ 7 تشرين الأول 2026، مقابل 1,310 لسنة 2025 المالية)، بحيث تعادل 5.6 مليار دينار نحو 3.7 مليون دولار فقط.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-dinar",
@@ -1899,12 +1899,12 @@
       ],
       "citations": [
         {
-          "claim_ar": "الاستراتيجية الوطنية للشمول المالي 2025–2029 (ملحق التشخيص الوطني 2024): 95% من العراقيين يستخدمون النقد لجميع نفقاتهم.",
-          "url": "https://cbi.iq",
-          "status": "discovery_domain",
+          "claim_ar": "نشرة أسعار الصرف الرسمية 2026 للبنك المركزي العراقي: توثّق سعر البيع الرسمي للمصارف 1,510 دينار/دولار (نافذ منذ 7 تشرين الأول 2026، مقابل 1,310 لسنة 2025 المالية)، بحيث تعادل 5.6 مليار دينار نحو 3.7 مليون دولار فقط.",
+          "url": "https://cbi.iq/static/uploads/up/file-179845377962146.xlsx",
+          "status": "verified",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-213",
-          "verified_at": "2026-12-17"
+          "verified_at": "2026-12-29"
         }
       ]
     },
@@ -4277,7 +4277,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "مسح أخبار بهذا التشغيل وفحص آلي وسياقي على script-round36.txt (SHA-256 مطابق 3385e06d…، 3,480 كلمة)",
+          "claim_ar": "خبر تشكيل لجنة برئاسة وزارة الاقتصاد الرقمي لتدقيق أعداد المنتسبين ومطابقة بياناتهم مع البطاقة الوطنية الموحدة.",
           "url": "https://nabd.com/s/182341453-85b470/%D9%83%D8%B4%D9%81-%D9%88%D8%B2%D9%8A%D8%B1-%D8%A7%D9%84%D8%AF%D9%88%D9%84%D8%A9-%D9%85%D8%AD%D9%85%D8%AF-%D8%B3%D9%85%D8%B9%D8%A7%D9%86%D8%8C-%D9%81%D9%8A-%D9%85%D9%82%D8%A7%D8%A8%D9%84%D8%A9-%D8%AA%D9%84%D9%81%D8%B2%D9%8A%D9%88%D9%86%D9%8A%D8%A9%D8%8C-%D8%B9%D9%86-%D9%82%D8%B1%D8%A7%D8%B1-%D9%84%D9%85%D8%AC%D9%84%D8%B3-%D8%A7%D9%84%D9%88%D8%B2%D8%B1%D8%A7%D8%A1-%D8%A8%D8%AA%D8%B4%D9%83%D9%8A%D9%84-%D9%84%D8%AC%D9%86%D8%A9-%D8%A8%D8%B1%D8%A6%D8%A7%D8%B3%D8%A9-%D9%88%D8%B2%D8%A7%D8%B1%D8%A9-%D8%A7%D9%84%D8%A7%D9%82%D8%AA%D8%B5%D8%A7%D8%AF-%D8%A7%D9%84%D8%B1%D9%82%D9%85%D9%8A-%D9%84%D8%AA%D8%AF%D9%82%D9%8A%D9%82-%D8%A3%D8%B9%D8%AF%D8%A7%D8%AF-%D8%A7%D9%84%D9%85%D9%86%D8%AA%D8%B3%D8%A8%D9%8A%D9%86-%D9%81%D9%8A-%D8%A7%D9%84%D9%88%D8%B2%D8%A7%D8%B1%D8%A7%D8%AA-%D9%88%D8%A7%D9%84%D8%A3%D8%AC%D9%87%D8%B2%D8%A9-%D8%A7%D9%84%D8%A3%D9%85%D9%86%D9%8A%D8%A9%D8%8C-%D8%A8%D9%85%D8%A7-%D9%81%D9%8A%D9%87%D8%A7-%D8%A7%D9%84%D8%AD%D8%B4%D8%AF-%D8%A7%D9%84%D8%B4%D8%B9%D8%A8%D9%8A-%D9%88%D9%88%D8%B2%D8%A7%D8%B1%D8%AA%D8%A7",
           "status": "single_source_pending",
           "video_slug": "digital-economy-ministry",
