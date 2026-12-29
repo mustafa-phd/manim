@@ -33,7 +33,6 @@ from manim import (
     LaggedStart,
     LaggedStartMap,
     Line,
-    Prism,
     Rectangle,
     RoundedRectangle,
     ShowPassingFlash,
@@ -392,22 +391,22 @@ def _build_iraqpass_phone() -> VGroup:
     )
     app_hdr = VGroup(app_hdr_row, app_rule).arrange(DOWN, buff=0.08)
 
-    # Biometric Digital ID / Passport verification card with live scan beam
+    # Biometric Digital ID / Passport verification card (exact ISO/IEC 7810 ID-1 ~1.586:1) with live scan beam
     id_bg = RoundedRectangle(
-        corner_radius=0.15,
+        corner_radius=0.14,
         width=inner_w,
-        height=1.38,
+        height=1.26,
         fill_color="#0D1B33",
         fill_opacity=0.96,
         stroke_color=teal_c,
         stroke_width=1.9,
     )
-    id_icon = _ch02_icon("fingerprint", GOLD, height=0.58)
+    id_icon = _ch02_icon("fingerprint", GOLD, height=0.54)
     id_bars = VGroup(
-        RoundedRectangle(corner_radius=0.025, width=1.28, height=0.07, fill_color=teal_c, fill_opacity=0.78, stroke_width=0),
-        RoundedRectangle(corner_radius=0.025, width=0.88, height=0.06, fill_color=gold_c, fill_opacity=0.68, stroke_width=0),
-    ).arrange(DOWN, buff=0.07)
-    id_inner = VGroup(id_icon, id_bars).arrange(DOWN, buff=0.14).align_to(id_bg, ORIGIN)
+        RoundedRectangle(corner_radius=0.025, width=1.28, height=0.065, fill_color=teal_c, fill_opacity=0.78, stroke_width=0),
+        RoundedRectangle(corner_radius=0.025, width=0.88, height=0.055, fill_color=gold_c, fill_opacity=0.68, stroke_width=0),
+    ).arrange(DOWN, buff=0.065)
+    id_inner = VGroup(id_icon, id_bars).arrange(DOWN, buff=0.12).align_to(id_bg, ORIGIN)
 
     scan_beam = Line(
         id_bg.get_left() + RIGHT * 0.08,
@@ -416,7 +415,7 @@ def _build_iraqpass_phone() -> VGroup:
         stroke_width=3.0,
         stroke_opacity=0.92,
     )
-    scan_beam.align_to(id_bg, UP).next_to(id_bg.get_top(), DOWN, buff=0.14)
+    scan_beam.align_to(id_bg, UP).next_to(id_bg.get_top(), DOWN, buff=0.12)
     id_card = VGroup(id_bg, id_inner, scan_beam)
 
     # Clean 2x2 crisp SVG service tiles (proportioned for a slender smartphone screen)
@@ -432,7 +431,7 @@ def _build_iraqpass_phone() -> VGroup:
         t_bg = RoundedRectangle(
             corner_radius=0.12,
             width=0.94,
-            height=0.76,
+            height=0.80,
             fill_color="#181336",
             fill_opacity=0.96,
             stroke_color=t_col,
@@ -638,16 +637,16 @@ class S09IraqPass(ShotScene):
 
 
 def _build_ur_portal_diagram() -> Group:
-    """Animated Ur Portal (2021) browser window connected to 2025 Ministry Data Node."""
+    """Animated Ur Portal (2021) widescreen ~16:10 browser window connected to 2025 rackmount Server Unit."""
     gold_c = ui_color(GOLD, C.BG)
     teal_c = ui_color(TEAL, C.BG)
     coral_c = ui_color(CORAL, C.BG)
 
-    # Browser Window Frame (Ur Portal 2021)
+    # True 16:10 widescreen browser window (5.44 x 3.40, ratio 1.600:1)
     win = RoundedRectangle(
         corner_radius=0.18,
-        width=4.05,
-        height=3.60,
+        width=5.44,
+        height=3.40,
         fill_color="#13102B",
         fill_opacity=0.96,
         stroke_color=gold_c,
@@ -655,8 +654,8 @@ def _build_ur_portal_diagram() -> Group:
     )
     top_bar = RoundedRectangle(
         corner_radius=0.10,
-        width=3.87,
-        height=0.42,
+        width=5.26,
+        height=0.38,
         fill_color="#211B46",
         fill_opacity=0.98,
         stroke_width=0,
@@ -664,88 +663,103 @@ def _build_ur_portal_diagram() -> Group:
     top_bar.align_to(win, UP).next_to(win.get_top(), DOWN, buff=0.08)
 
     dots = VGroup(
-        Dot(radius=0.06, color=coral_c),
-        Dot(radius=0.06, color=gold_c),
-        Dot(radius=0.06, color=teal_c),
+        Dot(radius=0.055, color=coral_c),
+        Dot(radius=0.055, color=gold_c),
+        Dot(radius=0.055, color=teal_c),
     ).arrange(RIGHT, buff=0.08)
-    dots.align_to(top_bar, LEFT).next_to(top_bar.get_left(), RIGHT, buff=0.16)
+    dots.align_to(top_bar, LEFT).next_to(top_bar.get_left(), RIGHT, buff=0.18)
 
-    # URL skeleton bar
+    # Realistic widescreen URL address bar
     url_bar = RoundedRectangle(
-        corner_radius=0.06,
-        width=2.25,
-        height=0.16,
+        corner_radius=0.07,
+        width=3.35,
+        height=0.18,
         fill_color="#0D0822",
         fill_opacity=0.95,
         stroke_color=gold_c,
         stroke_width=1.2,
     )
-    url_bar.align_to(top_bar, RIGHT).next_to(top_bar.get_right(), LEFT, buff=0.16)
+    url_bar.align_to(top_bar, RIGHT).next_to(top_bar.get_right(), LEFT, buff=0.18)
 
     # Inside browser: official Ur Portal logo (1.33x paired text height, vertically centered, uncircled) + 2021
     from components.icons import paired_icon_height
 
-    ur_title = _ch02_lbl("بوابة أور", max_width=2.35, color=C.GOLD_LIGHT, size=38, alignment="RIGHT")
+    ur_title = _ch02_lbl("بوابة أور", max_width=2.60, color=C.GOLD_LIGHT, size=38, alignment="RIGHT")
     ur_logo_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "ur_portal.png"
     ur_emblem = ImageMobject(str(ur_logo_path))
     ur_emblem.scale_to_fit_height(paired_icon_height(ur_title, min_height=0.44, max_height=0.56))
     ur_emblem.lint_ignore = True
-    ur_header = Group(ur_title, ur_emblem).arrange(RIGHT, buff=0.14)
+    ur_header = Group(ur_title, ur_emblem).arrange(RIGHT, buff=0.16)
     ur_emblem.match_y(ur_title)
-    ur_yr = shot_bignum("2021", size=54, color=text_color(GOLD, C.BG))
+    ur_yr = shot_bignum("2021", size=50, color=C.GOLD_LIGHT)
 
     p_icons = VGroup(
-        _ch02_icon("building-fill", GOLD, height=0.42),
-        _ch02_icon("hdd-rack-fill", TEAL, height=0.42),
-        _ch02_icon("file-earmark-check-fill", TEAL, height=0.42),
-    ).arrange(LEFT, buff=0.44)
+        _ch02_icon("building-fill", GOLD, height=0.40),
+        _ch02_icon("hdd-rack-fill", TEAL, height=0.40),
+        _ch02_icon("file-earmark-check-fill", TEAL, height=0.40),
+    ).arrange(LEFT, buff=0.62)
     p_bars = VGroup(
-        RoundedRectangle(corner_radius=0.04, width=3.10, height=0.10, fill_color=teal_c, fill_opacity=0.72, stroke_width=0),
-        RoundedRectangle(corner_radius=0.04, width=2.45, height=0.10, fill_color=gold_c, fill_opacity=0.62, stroke_width=0),
-    ).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
+        RoundedRectangle(corner_radius=0.04, width=4.30, height=0.095, fill_color=teal_c, fill_opacity=0.72, stroke_width=0),
+        RoundedRectangle(corner_radius=0.04, width=3.35, height=0.095, fill_color=gold_c, fill_opacity=0.62, stroke_width=0),
+    ).arrange(DOWN, buff=0.09, aligned_edge=RIGHT)
 
-    win_content = Group(ur_header, ur_yr, p_icons, p_bars).arrange(DOWN, buff=0.20)
-    win_content.next_to(top_bar, DOWN, buff=0.24)
+    win_content = Group(ur_header, ur_yr, p_icons, p_bars).arrange(DOWN, buff=0.18)
+    win_content.next_to(top_bar, DOWN, buff=0.22).match_x(win)
     browser = Group(win, top_bar, dots, url_bar, win_content)
 
-    # 2025 Ministry Target Node on LEFT of browser
+    # Realistic 19-inch 2U rackmount server unit below the browser (5.44 x 0.98)
     node_bg = RoundedRectangle(
-        corner_radius=0.18,
-        width=1.82,
-        height=2.85,
+        corner_radius=0.14,
+        width=5.44,
+        height=0.98,
         fill_color="#13253F",
         fill_opacity=0.96,
         stroke_color=teal_c,
-        stroke_width=2.6,
+        stroke_width=2.4,
     )
-    n_ic = _ch02_icon("server", TEAL, height=0.64)
-    n_yr = shot_bignum("2025", size=44, color=C.TEAL_LIGHT)
+    n_ic = _ch02_icon("server", TEAL, height=0.48)
+    n_yr = shot_bignum("2025", size=42, color=C.TEAL_LIGHT)
+    n_vents = VGroup(
+        *[
+            RoundedRectangle(
+                corner_radius=0.025,
+                width=1.40,
+                height=0.075,
+                fill_color="#0A1526",
+                fill_opacity=0.92,
+                stroke_color=teal_c,
+                stroke_width=0.9,
+                stroke_opacity=0.50,
+            )
+            for _ in range(3)
+        ]
+    ).arrange(DOWN, buff=0.09)
     n_dots = VGroup(
-        Dot(radius=0.06, color=teal_c),
-        Dot(radius=0.06, color=gold_c),
-        Dot(radius=0.06, color=teal_c),
+        Dot(radius=0.055, color=teal_c),
+        Dot(radius=0.055, color=gold_c),
+        Dot(radius=0.055, color=teal_c),
     ).arrange(RIGHT, buff=0.12)
-    n_in = VGroup(n_ic, n_yr, n_dots).arrange(DOWN, buff=0.24).align_to(node_bg, ORIGIN)
+    n_in = rtl_row(n_ic, n_yr, n_vents, n_dots, buff=0.38).align_to(node_bg, ORIGIN)
     target_node = VGroup(node_bg, n_in)
 
-    pair = rtl_row(browser, target_node, buff=0.34)
+    pair = Group(browser, target_node).arrange(DOWN, buff=0.48)
 
     arrow_top = Arrow(
-        browser.get_left() + UP * 0.45,
-        target_node.get_right() + UP * 0.45,
+        browser.get_bottom() + RIGHT * 0.72,
+        target_node.get_top() + RIGHT * 0.72,
         color=teal_c,
         buff=0.06,
         stroke_width=4.2,
-        max_tip_length_to_length_ratio=0.28,
+        max_tip_length_to_length_ratio=0.32,
     )
     arrow_bot = DashedLine(
-        browser.get_left() + DOWN * 0.45,
-        target_node.get_right() + DOWN * 0.45,
+        browser.get_bottom() + LEFT * 0.72 + DOWN * 0.04,
+        target_node.get_top() + LEFT * 0.72 + UP * 0.04,
         color=coral_c,
         stroke_width=3.2,
-        dash_length=0.10,
+        dash_length=0.09,
     )
-    packet_dot = Dot(radius=0.085, color=gold_c, fill_opacity=1.0).next_to(arrow_top, UP, buff=0.04)
+    packet_dot = Dot(radius=0.08, color=gold_c, fill_opacity=1.0).next_to(arrow_top, RIGHT, buff=0.10)
 
     full = Group(pair, arrow_top, arrow_bot, packet_dot)
     full.browser = browser
@@ -1374,109 +1388,141 @@ class S14UnifyOrRepeat(ShotScene):
 
 
 def _build_pos_terminal_visual() -> VGroup:
-    """Realistic animated contactless POS payment terminal + smart card + cash-to-zero meter."""
+    """Realistic animated handheld POS payment terminal (~1:2 vertical) + ISO/IEC 7810 ID-1
+    contactless bank card (1.586:1) + cash-to-zero meter."""
     teal_c = ui_color(TEAL, C.BG)
     gold_c = ui_color(GOLD, C.BG)
     coral_c = ui_color(CORAL, C.BG)
 
-    # POS Terminal Body
+    # Sleek realistic handheld POS terminal (2.26 x 4.28, ~1:1.89 vertical proportions)
     body = RoundedRectangle(
-        corner_radius=0.24,
-        width=2.75,
-        height=4.08,
+        corner_radius=0.26,
+        width=2.26,
+        height=4.28,
         fill_color="#181C2E",
         fill_opacity=0.98,
         stroke_color="#6777A8",
-        stroke_width=3.0,
+        stroke_width=2.8,
     )
+    receipt_slot = RoundedRectangle(
+        corner_radius=0.03,
+        width=1.40,
+        height=0.075,
+        fill_color="#090B14",
+        fill_opacity=0.98,
+        stroke_color="#48537A",
+        stroke_width=1.0,
+    )
+    receipt_slot.align_to(body, UP).next_to(body.get_top(), DOWN, buff=0.16)
+
+    # Realistic 16:10 POS OLED screen (1.92 x 1.20, ratio 1.60:1)
     pos_screen = RoundedRectangle(
-        corner_radius=0.14,
-        width=2.34,
-        height=1.62,
+        corner_radius=0.12,
+        width=1.92,
+        height=1.20,
         fill_color="#0D1F33",
         fill_opacity=0.98,
         stroke_color=teal_c,
         stroke_width=2.0,
     )
-    zero_num = shot_bignum("0", size=64, color=text_color(GOLD, C.BG))
-    pos_ic = _ch02_icon("cash-stack", TEAL, height=0.38)
-    scr_in = VGroup(zero_num, pos_ic).arrange(DOWN, buff=0.10)
+    zero_num = shot_bignum("0", size=54, color=C.GOLD_LIGHT)
+    pos_ic = _ch02_icon("cash-stack", TEAL, height=0.34)
+    scr_in = VGroup(zero_num, pos_ic).arrange(DOWN, buff=0.08).align_to(pos_screen, ORIGIN)
     screen_grp = VGroup(pos_screen, scr_in)
-    screen_grp.align_to(body, UP).next_to(body.get_top(), DOWN, buff=0.22)
+    screen_grp.next_to(receipt_slot, DOWN, buff=0.20).match_x(body)
 
-    keys = VGroup(
-        *[
-            RoundedRectangle(
-                corner_radius=0.05,
-                width=0.58,
-                height=0.30,
-                fill_color="#262C47",
-                fill_opacity=0.95,
-                stroke_color="#48537A",
-                stroke_width=1.2,
-            )
-            for _ in range(9)
-        ]
-    ).arrange_in_grid(rows=3, cols=3, buff=0.12)
-    keys.next_to(screen_grp, DOWN, buff=0.28)
+    # Compact realistic 3x4 keypad (9 number keys + Cancel/Clear/OK action row)
+    num_keys = [
+        RoundedRectangle(
+            corner_radius=0.05,
+            width=0.52,
+            height=0.29,
+            fill_color="#262C47",
+            fill_opacity=0.95,
+            stroke_color="#48537A",
+            stroke_width=1.1,
+        )
+        for _ in range(9)
+    ]
+    action_keys = [
+        RoundedRectangle(
+            corner_radius=0.05,
+            width=0.52,
+            height=0.29,
+            fill_color=act_col,
+            fill_opacity=0.90,
+            stroke_width=0,
+        )
+        for act_col in (coral_c, gold_c, teal_c)
+    ]
+    keys = VGroup(*num_keys, *action_keys).arrange_in_grid(rows=4, cols=3, buff=0.14)
+    keys.next_to(screen_grp, DOWN, buff=0.32).match_x(body)
 
-    ok_bar = RoundedRectangle(
-        corner_radius=0.06,
-        width=1.98,
-        height=0.24,
-        fill_color=teal_c,
-        fill_opacity=0.92,
-        stroke_width=0,
+    # Recessed bottom chip-card insertion slot
+    card_slot = RoundedRectangle(
+        corner_radius=0.03,
+        width=1.34,
+        height=0.07,
+        fill_color="#090B14",
+        fill_opacity=0.98,
+        stroke_color=teal_c,
+        stroke_width=1.0,
+        stroke_opacity=0.65,
     )
-    ok_bar.next_to(keys, DOWN, buff=0.16)
-    pos_plinth = Prism(dimensions=[2.78, 0.12, 0.22], fill_color=teal_c, fill_opacity=0.72, stroke_width=0)
-    pos_plinth.set_shade_in_3d(False)
-    pos_plinth.next_to(body, DOWN, buff=0.04)
-    terminal = VGroup(body, pos_plinth, screen_grp, keys, ok_bar)
+    card_slot.align_to(body, DOWN).next_to(body.get_bottom(), UP, buff=0.18).match_x(body)
+    terminal = VGroup(body, receipt_slot, screen_grp, keys, card_slot)
 
-    # Contactless Smart Card + NFC Waves
+    # Exact ISO/IEC 7810 ID-1 contactless bank card (2.54 x 1.60, ratio 1.5875:1 vs ISO 1.586:1)
     card_bg = RoundedRectangle(
-        corner_radius=0.16,
-        width=2.40,
-        height=1.52,
+        corner_radius=0.15,
+        width=2.54,
+        height=1.60,
         fill_color="#1D1642",
         fill_opacity=0.96,
         stroke_color=gold_c,
-        stroke_width=2.6,
+        stroke_width=2.4,
     )
     chip = RoundedRectangle(
         corner_radius=0.05,
-        width=0.46,
-        height=0.36,
+        width=0.40,
+        height=0.30,
         fill_color=gold_c,
         fill_opacity=0.92,
         stroke_width=0,
     )
-    chip.align_to(card_bg, RIGHT).next_to(card_bg.get_right(), LEFT, buff=0.24)
-    card_ic = _ch02_icon("wifi", TEAL, height=0.38)
-    card_ic.align_to(card_bg, LEFT).next_to(card_bg.get_left(), RIGHT, buff=0.24)
+    # Sideways NFC contactless symbol (rotated 90deg clockwise like real bank cards)
+    card_ic = _ch02_icon("wifi", TEAL, height=0.34).rotate(-PI / 2)
+    card_top = rtl_row(chip, card_ic, buff=1.24)
     card_bars = VGroup(
-        RoundedRectangle(corner_radius=0.03, width=1.80, height=0.09, fill_color=C.CREAM, fill_opacity=0.72, stroke_width=0),
-        RoundedRectangle(corner_radius=0.03, width=1.15, height=0.09, fill_color=teal_c, fill_opacity=0.75, stroke_width=0),
-    ).arrange(DOWN, buff=0.08, aligned_edge=RIGHT)
-    card_bars.align_to(card_bg, DOWN).next_to(card_bg.get_bottom(), UP, buff=0.22)
-    card = VGroup(card_bg, chip, card_ic, card_bars)
+        RoundedRectangle(corner_radius=0.03, width=1.94, height=0.09, fill_color=C.CREAM, fill_opacity=0.72, stroke_width=0),
+        RoundedRectangle(corner_radius=0.03, width=1.22, height=0.085, fill_color=teal_c, fill_opacity=0.75, stroke_width=0),
+    ).arrange(DOWN, buff=0.09, aligned_edge=RIGHT)
+    card_inner = VGroup(card_top, card_bars).arrange(DOWN, buff=0.30).align_to(card_bg, ORIGIN)
+    card = VGroup(card_bg, card_inner)
 
     waves = VGroup(
-        Arc(radius=0.28, start_angle=-PI / 3, angle=2 * PI / 3, color=teal_c, stroke_width=3.2),
-        Arc(radius=0.46, start_angle=-PI / 3, angle=2 * PI / 3, color=gold_c, stroke_width=2.6),
-        Arc(radius=0.64, start_angle=-PI / 3, angle=2 * PI / 3, color=teal_c, stroke_width=2.0),
+        Arc(radius=0.26, start_angle=-PI / 3, angle=2 * PI / 3, color=teal_c, stroke_width=3.2),
+        Arc(radius=0.44, start_angle=-PI / 3, angle=2 * PI / 3, color=gold_c, stroke_width=2.6),
+        Arc(radius=0.62, start_angle=-PI / 3, angle=2 * PI / 3, color=teal_c, stroke_width=2.0),
     )
 
     # Cash-to-Zero horizontal gauge bar beneath the card: accurate 0% empty track + zero origin marker
-    m_track = RoundedRectangle(corner_radius=0.08, width=2.40, height=0.28, fill_color="#2A1426", fill_opacity=0.95, stroke_color=coral_c, stroke_width=1.8)
+    m_track = RoundedRectangle(
+        corner_radius=0.08,
+        width=2.54,
+        height=0.28,
+        fill_color="#2A1426",
+        fill_opacity=0.95,
+        stroke_color=coral_c,
+        stroke_width=1.8,
+    )
     m_zero_mark = Rectangle(width=0.07, height=0.38, fill_color=gold_c, fill_opacity=1.0, stroke_width=0)
     m_zero_mark.align_to(m_track, RIGHT).match_y(m_track)
     m_zero = shot_bignum("0%", size=42, color=C.CREAM)
     meter = VGroup(m_zero, VGroup(m_track, m_zero_mark)).arrange(DOWN, buff=0.14)
 
     left_side = VGroup(card, meter).arrange(DOWN, buff=0.46)
-    full = rtl_row(terminal, waves, left_side, buff=0.20)
+    full = rtl_row(terminal, waves, left_side, buff=0.22)
     full.terminal = terminal
     full.card = card
     full.waves = waves
