@@ -2319,24 +2319,35 @@ def test_channel_branding_full_qc_gate_and_wiring():
         assert hyg["unused_defs"] == []
         assert hyg["live_text_count"] == 0
 
-    # 2. Multi-device safe zones (YouTube mobile + TV 10% EBU R95, Facebook native 1640x924)
+    # 2. Multi-device safe zones, 360px mobile legibility (>= 12px), and strict flat 2D banners
     assert report["safe_zones"]["youtube"]["ok"] is True
     assert report["safe_zones"]["facebook"]["ok"] is True
-    fb_raw = (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
-    assert "scale(0.640625)" not in fb_raw
+    assert report["safe_zones"]["youtube"]["mobile_legibility_360px"]["schedulePillText"] >= 12.0
+    assert report["safe_zones"]["facebook"]["mobile_legibility_360px"]["schedulePillText"] >= 12.0
+    for bname in ("banner_youtube.svg", "banner_facebook.svg"):
+        b_raw = (REPO_ROOT / "assets" / "brand" / bname).read_text(encoding="utf-8")
+        for forbidden in ("linearGradient", "radialGradient", "fivePointStar", "metopeFrames", "heroTitleExtrusion"):
+            assert forbidden not in b_raw, f"{bname} still contains forbidden {forbidden}"
+    assert "scale(0.640625)" not in (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
 
-    # 3. Avatar circular-crop radial occupancy (<= 85%), vertical offset (<= 3%), and strokes (>= 24px)
+    # 3. Avatar circular-crop radial occupancy (<= 85%), vertical offset (<= 3%), strokes (>= 24px), true alpha masks
     av = report["avatar_geometry"]
     assert av["ok"] is True, av["violations"]
     assert av["radial_occupancy_pct"] <= 85.0
     assert av["vertical_offset_pct"] <= 3.0
     assert av["min_stroke_px"] is not None and av["min_stroke_px"] >= 24.0
+    nobg_raw = (REPO_ROOT / "assets" / "brand" / "logo_nobg.svg").read_text(encoding="utf-8")
+    assert "#12002B" not in nobg_raw.upper()
+    assert "<mask" in nobg_raw and 'id="orbitBack"' in nobg_raw and 'id="satelliteNode"' in nobg_raw
 
-    # 4. Dual WCAG 2.2 + APCA contrast (including YouTube Dark #0F0F0F and Facebook Dark #18191A)
+    # 4. Honest SVG-backed WCAG 2.2 + APCA contrast (YouTube Dark #0F0F0F, Facebook Dark #18191A, Light #FFFFFF)
     assert report["contrast"]["ok"] is True, report["contrast"]["violations"]
     pair_map = {p["pair"]: p for p in report["contrast"]["pairs"]}
     assert pair_map["avatar_perimeter_on_youtube_dark"]["ok"] is True
     assert pair_map["avatar_perimeter_on_facebook_dark"]["ok"] is True
+    assert pair_map["avatar_backdrop_on_light_ui"]["ok"] is True
+    for expected_fill in ("b197fc", "c6b4fc", "e6deff", "7dd3fc", "4ade80", "f5f2ff"):
+        assert pair_map[f"avatar_fill_{expected_fill}_on_bg"]["ok"] is True
 
     # 5. All 4 sRGB ICC-profile-embedded PNG masters exist with exact dimensions
     masters = report["png_masters"]
@@ -2418,6 +2429,66 @@ def test_channel_branding_negative_injections_and_headless_safety(tmp_path: Path
 
     # 5. CLI --qc returns non-zero on non-compliant directory
     assert brand_assets.main(["--brand-dir", str(tmp_path), "--qc", "--json"]) == 1
+
+
+def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(tmp_path: Path):
+    """Negative-injection tests for unbordered avatar dark-UI contrast, #12002B collars, and <12px 360px text."""
+    from pipeline import brand_assets
+
+    # 1. Unbordered #37196B avatar fails real SVG-backed contrast audit on YouTube Dark & Facebook Dark
+    unbordered = tmp_path / "logo_final.svg"
+    unbordered.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080">'
+        '<g id="flatBackdrop"><rect width="1080" height="1080" fill="#37196B" /></g>'
+        '<g id="zigguratTier1"><rect x="400" y="400" width="200" height="200" fill="#B197FC" /></g>'
+        "</svg>",
+        encoding="utf-8",
+    )
+    for bname, vb in (("banner_youtube.svg", "0 0 2560 1440"), ("banner_facebook.svg", "0 0 1640 924")):
+        (tmp_path / bname).write_text(
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}">'
+            '<rect id="bannerBand" width="100" height="100" fill="#1B063B" />'
+            '<g id="heroTitleText" fill="#F5F2FF" />'
+            '<g id="schedulePillText" fill="#4ADE80" />'
+            "</svg>",
+            encoding="utf-8",
+        )
+    contrast_bad = brand_assets.brand_audit_contrast_pairs(tmp_path)
+    assert contrast_bad["ok"] is False
+    assert any("avatar_perimeter_on_youtube_dark" in v for v in contrast_bad["violations"])
+    assert any("avatar_perimeter_on_facebook_dark" in v for v in contrast_bad["violations"])
+
+    # 2. Opaque #12002B collar in logo_nobg.svg fails hygiene check
+    bad_nobg = tmp_path / "logo_nobg.svg"
+    bad_nobg.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080">'
+        '<g id="satelliteNode" transform="translate(800, 500)"><circle cx="0" cy="0" r="54" fill="#12002B" /></g>'
+        "</svg>",
+        encoding="utf-8",
+    )
+    nobg_hyg = brand_assets.brand_audit_svg_hygiene(bad_nobg)
+    assert nobg_hyg["ok"] is False
+    assert any("#12002B" in v for v in nobg_hyg["violations"])
+    assert any("<mask>" in v for v in nobg_hyg["violations"])
+
+    # 3. Sub-12px mobile schedule text fails 360px legibility check & gradients/5-pt stars fail hygiene
+    tiny_yt = tmp_path / "banner_youtube.svg"
+    tiny_yt.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2560 1440">'
+        '<defs><linearGradient id="g"><stop offset="0%" stop-color="#12002B"/></linearGradient></defs>'
+        '<rect width="2560" height="1440" fill="url(#g)" />'
+        '<g id="bannerEmblem" data-bbox="1650,560,1980,880" />'
+        '<g id="heroTitleText" aria-label="الفرقدي العراقي" data-bbox="600,600,1500,720" />'
+        '<g id="schedulePillText" aria-label="فيديو جديد: الثلاثاء والسبت" data-bbox="700,760,1400,795" />'
+        '<g id="starMain" data-bbox="320,200,420,300" /><g id="starCompanion" data-bbox="440,180,500,240" />'
+        "</svg>",
+        encoding="utf-8",
+    )
+    yt_hyg = brand_assets.brand_audit_svg_hygiene(tiny_yt)
+    assert yt_hyg["ok"] is False and any("gradient" in v.lower() for v in yt_hyg["violations"])
+    yt_safe = brand_assets.brand_audit_banner_safe_zones(tiny_yt, "youtube")
+    assert yt_safe["ok"] is False
+    assert any("360px mobile glyph height" in v for v in yt_safe["violations"])
 
 
 def test_final_sweep_smartphone_decimal_bignum_width_and_hierarchy_ast_guards(tmp_path):
