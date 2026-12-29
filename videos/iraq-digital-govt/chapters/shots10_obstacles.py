@@ -536,14 +536,14 @@ class S81CommissionCap(ShotScene):
         # RIGHT (Primary): Boxless Official Gateway Rate Column strictly contained within column width
         r_head_lbl = ar_title(
             "الدفع بواسطة كي",
-            size=SIZE.card_title,
+            size=40,
             color=C.GOLD_LIGHT,
-            max_width=4.80,
+            max_width=4.65,
             alignment="RIGHT",
             strict_single_line=True,
         )
-        r_head = _brand_lockup(_product_logo("qi.svg"), r_head_lbl, rtl=True, buff=0.14)
-        col_w = max(4.85, float(r_head.width))
+        r_head = _brand_lockup(_product_logo("qi.svg"), r_head_lbl, rtl=True, buff=0.10)
+        col_w = max(4.65, float(r_head.width))
         r_rule = divider(color=GOLD, width=col_w, stroke_width=2.6, opacity=0.75)
 
         rate1 = ar_title(
@@ -570,7 +570,7 @@ class S81CommissionCap(ShotScene):
             color=GOLD,
             stroke_width=5.0,
         )
-        terminal = rtl_row(accent_rule, r_inner, buff=0.18, aligned_edge=UP)
+        terminal = rtl_row(accent_rule, r_inner, buff=0.14, aligned_edge=UP)
 
         # LEFT (Secondary): True-3D Horizontal RTL Bar Chart
         chart = bar_chart_rtl(
@@ -580,7 +580,7 @@ class S81CommissionCap(ShotScene):
                 ("دولي أعلى", 2.75, "2.75%", "#FFC8D4"),
             ],
             max_value=3.5,
-            width=4.72,
+            width=4.70,
             bar_height=0.22,
             row_buff=0.22,
             label_size=SIZE.body,
@@ -589,7 +589,7 @@ class S81CommissionCap(ShotScene):
         )
         # CENTER: Crisp vertical separator flush with top of both columns
         vdiv = _ch10_hairline(height=max(terminal.height, chart.height))
-        layout = rtl_row(terminal, vdiv, chart, buff=0.22, aligned_edge=UP)
+        layout = rtl_row(terminal, vdiv, chart, buff=0.38, aligned_edge=UP)
         grid.place_in_body(layout, header_mob=hdr, gap=0.52)
 
         attach_pulse_glow(self, accent_rule, base_op=0.82, amp=0.16, freq=2.2)

@@ -160,9 +160,9 @@ class S54NotFromZero(ShotScene):
         )
 
         # RIGHT (Primary): Animated RTL Institutional Convergence Network (5 source nodes -> Ministry Hub)
-        hub_outer = Circle(radius=0.98, color=GOLD, fill_color=PANEL_BG, fill_opacity=0.94, stroke_width=3.6)
-        hub_orbit = Arc(radius=1.12, start_angle=0.2, angle=math.pi * 1.45, color=TEAL, stroke_width=2.8, stroke_opacity=0.82)
-        hub_lbl = ar_title("الوزارة", size=SIZE.subhead, color=C.GOLD_LIGHT, max_width=2.10, alignment="CENTER", strict_single_line=True)
+        hub_outer = Circle(radius=1.16, color=GOLD, fill_color=PANEL_BG, fill_opacity=0.94, stroke_width=3.6)
+        hub_orbit = Arc(radius=1.30, start_angle=0.2, angle=math.pi * 1.45, color=TEAL, stroke_width=2.8, stroke_opacity=0.82)
+        hub_lbl = ar_title("الوزارة", size=40, color=C.GOLD_LIGHT, max_width=1.78, alignment="CENTER", strict_single_line=True)
         hub_lbl.match_x(hub_outer).match_y(hub_outer)
         hub = VGroup(hub_orbit, hub_outer, hub_lbl)
 
