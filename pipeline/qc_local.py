@@ -253,7 +253,18 @@ def _get_available_icon_stems(icons_dir: Path) -> frozenset[str] | None:
 REQUIRED_THUMB_BG = "#12002B"
 DEFAULT_INDIGO_BG_RGB = (18, 0, 43)
 _WORD_TOKEN_RE = re.compile(r"[\u0621-\u064A\u0660-\u0669A-Za-z0-9]+")
-_CHAPTER_LINE_RE = re.compile(r"^\s*-\s*`(\d{1,2}:\d{2}(?::\d{2})?)`\s+(.+)$")
+_CHAPTER_LINE_RE = re.compile(r"^(\d{1,2}:\d{2}(?::\d{2})?)\s+(.+)$")
+_YT_BACKTICK_TS_RE = re.compile(r"`\d{1,2}:\d{2}(?::\d{2})?`")
+_YT_BULLET_CHAPTER_RE = re.compile(r"^\s*-\s+`?\d{1,2}:\d{2}(?::\d{2})?`?\s+", re.MULTILINE)
+_YT_BACKTICK_URL_RE = re.compile(r"`https?://[^`\s]+`")
+_YT_MD_HEADING_RE = re.compile(r"^\s*#{2,6}\s+", re.MULTILINE)
+_YT_BOLD_RE = re.compile(r"\*\*[^*\n]+\*\*")
+_YT_BLOCKQUOTE_RE = re.compile(r"^\s*>", re.MULTILINE)
+_YT_HASHTAG_RE = re.compile(r"#[\w\u0621-\u064A]+")
+_YT_PINNED_ENGAGEMENT_RE = re.compile(
+    r"^###\s+التعليق\s+المثبّت\s+على\s+يوتيوب[^\n]*\n(.*?)(?=^###\s+|^##\s+|^---\s*$|\Z)",
+    flags=re.MULTILINE | re.DOTALL,
+)
 _BIDI_CTRL_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 _URL_RE = re.compile(r"https?://[^\s\)\]>»\"'`]+")
 
@@ -4835,7 +4846,11 @@ def _extract_primary_title_and_opening(meta_text):
             title = m_bt.group(1).strip()
 
     opening_lines = []
-    m_sec3 = re.search(r"^##\s*3\..*?(?=^###\s*|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
+    m_sec3 = re.search(
+        r"^##\s*3\..*?(?=^الفصول الزمنية|^###\s*|^##\s*4\.|^---\s*$|\Z)",
+        meta_text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
     if m_sec3:
         for raw_ln in m_sec3.group(0).splitlines()[1:]:
             ln = raw_ln.strip()
@@ -4847,7 +4862,13 @@ def _extract_primary_title_and_opening(meta_text):
                 opening_lines.append(ln)
 
     chapters = []
-    for raw_ln in meta_text.splitlines():
+    m_sec3_full = re.search(
+        r"^##\s*3\..*?(?=^##\s*4\.|^---\s*$|\Z)",
+        meta_text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    chapter_scan_text = m_sec3_full.group(0) if m_sec3_full else meta_text
+    for raw_ln in chapter_scan_text.splitlines():
         m_ch = _CHAPTER_LINE_RE.match(raw_ln)
         if m_ch:
             ts_str = m_ch.group(1)
@@ -7916,6 +7937,93 @@ def _metadata_audit_chapters_and_srt_sync(deliver_dir, deliver_label, chapters):
     return violations
 
 
+def _audit_youtube_paste_readiness(deliver_dir, deliver_label, meta_text):
+    """Enforce plain-text YouTube Studio paste-readiness on Section 3, Section 4, and engagement_kit.md pinned comment."""
+    violations = []
+
+    def _body_after_heading(section_text):
+        lines = section_text.splitlines()
+        return "\n".join(lines[1:]).strip() if len(lines) > 1 else ""
+
+    def _check_block(block_label, body_text):
+        if _YT_BACKTICK_TS_RE.search(body_text):
+            violations.append(
+                f"{deliver_label} {block_label} contains backticked timestamp (must be plain MM:SS Title for YouTube Key Moments)"
+            )
+        if _YT_BULLET_CHAPTER_RE.search(body_text):
+            violations.append(
+                f"{deliver_label} {block_label} contains legacy bulleted chapter line (must start directly with MM:SS)"
+            )
+        if _YT_BACKTICK_URL_RE.search(body_text):
+            violations.append(
+                f"{deliver_label} {block_label} contains backticked URL (breaks YouTube Studio auto-linking)"
+            )
+        if _YT_MD_HEADING_RE.search(body_text):
+            violations.append(
+                f"{deliver_label} {block_label} contains raw Markdown heading (###) inside YouTube copy block"
+            )
+        if _YT_BOLD_RE.search(body_text):
+            violations.append(
+                f"{deliver_label} {block_label} contains raw Markdown **bold** marker inside YouTube copy block"
+            )
+        if _YT_BLOCKQUOTE_RE.search(body_text):
+            violations.append(
+                f"{deliver_label} {block_label} contains leading '>' blockquote inside YouTube copy block"
+            )
+
+    m_sec3 = re.search(
+        r"^##\s*3\..*?(?=^##\s*4\.|^---\s*$|\Z)",
+        meta_text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    sec3_body = _body_after_heading(m_sec3.group(0)) if m_sec3 else ""
+    if sec3_body:
+        _check_block("metadata_seo.md Section 3", sec3_body)
+        sec3_hashtags = _YT_HASHTAG_RE.findall(sec3_body)
+        m_sec5 = re.search(
+            r"^##\s*5\..*?(?=^##\s*\d+\.|^---\s*$|\Z)",
+            meta_text,
+            flags=re.MULTILINE | re.DOTALL,
+        )
+        required_hashtags = []
+        if m_sec5:
+            m_yt_ht = re.search(r"يوتيوب:[^\n`]*`([^`]+)`", m_sec5.group(0))
+            if m_yt_ht:
+                required_hashtags = _YT_HASHTAG_RE.findall(m_yt_ht.group(1))
+        if required_hashtags:
+            missing_ht = [ht for ht in required_hashtags if ht not in sec3_hashtags]
+            if missing_ht:
+                violations.append(
+                    f"{deliver_label}/metadata_seo.md Section 3 missing required YouTube hashtag(s): {', '.join(missing_ht)}"
+                )
+        elif (deliver_dir / "sources_config.json").is_file() and len(sec3_hashtags) < 5:
+            violations.append(
+                f"{deliver_label}/metadata_seo.md Section 3 must include all 5 YouTube hashtags (found {len(sec3_hashtags)})"
+            )
+
+    m_sec4 = re.search(
+        r"^##\s*4\..*?(?=^##\s*5\.|^---\s*$|\Z)",
+        meta_text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    sec4_body = _body_after_heading(m_sec4.group(0)) if m_sec4 else ""
+    if sec4_body:
+        _check_block("metadata_seo.md Section 4", sec4_body)
+
+    eng_path = deliver_dir / "engagement_kit.md"
+    if eng_path.is_file():
+        eng_text = eng_path.read_text(encoding="utf-8")
+        m_eng_pin = _YT_PINNED_ENGAGEMENT_RE.search(eng_text)
+        if m_eng_pin:
+            eng_pin_body = m_eng_pin.group(1).strip()
+            _check_block("engagement_kit.md Section 2 pinned comment", eng_pin_body)
+            if sec4_body and eng_pin_body != sec4_body:
+                violations.append(
+                    f"{deliver_label}/engagement_kit.md Section 2 YouTube pinned comment does not match metadata_seo.md Section 4 verbatim"
+                )
+    return violations
+
+
 def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
     """Audit metadata_seo.md title/opening/chapters, upload limits, thumbnail overlap, and SRT chapter sync."""
     meta_violations = []
@@ -8026,6 +8134,7 @@ def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
                 f"{deliver_label}/metadata_seo.md primary title overlaps Variant A thumbnail tokens: {overlap}"
             )
 
+    meta_violations.extend(_audit_youtube_paste_readiness(deliver_dir, deliver_label, meta_text))
     meta_violations.extend(_metadata_audit_chapters_and_srt_sync(deliver_dir, deliver_label, chapters))
     return {"ok": not meta_violations, "violations": meta_violations}
 
