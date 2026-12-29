@@ -18,16 +18,27 @@ from typing import Any
 
 from components.tokens import _atomic_write_text
 
+try:
+    from pipeline.common import (
+        DEFAULT_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
+        DEFAULT_FFPROBE_TIMEOUT as DEFAULT_FFPROBE_TIMEOUT,
+        DEFAULT_MASTERING_FFMPEG_TIMEOUT as DEFAULT_MASTERING_FFMPEG_TIMEOUT,
+        DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_QC_FFMPEG_TIMEOUT,
+    )
+except ImportError:
+    from common import (  # type: ignore[no-redef]
+        DEFAULT_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
+        DEFAULT_FFPROBE_TIMEOUT as DEFAULT_FFPROBE_TIMEOUT,
+        DEFAULT_MASTERING_FFMPEG_TIMEOUT as DEFAULT_MASTERING_FFMPEG_TIMEOUT,
+        DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_QC_FFMPEG_TIMEOUT,
+    )
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 VIDEOS_DIR = REPO_ROOT / "videos"
 DEFAULT_EPISODE_SLUG = "iraq-digital-govt"
 DEFAULT_EPISODE = DEFAULT_EPISODE_SLUG
 EPISODE_DIR = VIDEOS_DIR / DEFAULT_EPISODE_SLUG
-
-# Canonical FFmpeg / ffprobe timeout constants (seconds) shared across pipeline/
-DEFAULT_FFPROBE_TIMEOUT = 30
-DEFAULT_FFMPEG_TIMEOUT = 600
-DEFAULT_QC_FFMPEG_TIMEOUT = 120
+DIST_DIR = EPISODE_DIR
 
 _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _EPISODE_CONFIG_CACHE: dict[tuple[str, str], ModuleType] = {}
@@ -122,6 +133,30 @@ class EpisodeThumbnailSpec:
 
 
 @dataclass(frozen=True)
+class EpisodeForbiddenTermRule:
+    """Episode-scoped forbidden term regex rule declared in ``episode.json``."""
+
+    pattern: str
+    label: str
+    replacement: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.pattern or not self.pattern.strip():
+            raise ValueError("editorial_rules pattern must be non-empty")
+        re.compile(self.pattern)
+        if not self.label or not self.label.strip():
+            raise ValueError("editorial_rules label must be non-empty")
+
+
+@dataclass(frozen=True)
+class EpisodeEditorialRules:
+    """Optional episode-specific editorial terminology rules loaded from ``episode.json``."""
+
+    forbidden_terms: tuple[EpisodeForbiddenTermRule, ...] = ()
+    metadata_opening_forbidden_terms: tuple[EpisodeForbiddenTermRule, ...] = ()
+
+
+@dataclass(frozen=True)
 class EpisodePlugin:
     """Strict typed plugin contract for any episode under ``videos/<slug>/``."""
 
@@ -147,6 +182,7 @@ class EpisodePlugin:
     thumbnail: EpisodeThumbnailSpec = field(default_factory=EpisodeThumbnailSpec)
     media_asset_bases: Mapping[str, str] = field(default_factory=dict)
     phone_tiles: tuple[str, ...] = ()
+    editorial_rules: EpisodeEditorialRules = field(default_factory=EpisodeEditorialRules)
     schema_version: int = 1
 
     def __post_init__(self) -> None:
@@ -411,6 +447,27 @@ def _parse_episode_plugin_dict(
             )
             media_bases[clean_k] = clean_v
 
+    raw_editorial = data.get("editorial_rules") if isinstance(data.get("editorial_rules"), Mapping) else {}
+
+    def _parse_term_rules(items: Any) -> tuple[EpisodeForbiddenTermRule, ...]:
+        parsed: list[EpisodeForbiddenTermRule] = []
+        for entry in (items or ()):
+            if not isinstance(entry, Mapping):
+                continue
+            pat = str(entry.get("pattern") or "").strip()
+            lbl = str(entry.get("label") or "").strip()
+            repl = str(entry.get("replacement") or "").strip()
+            if pat and lbl:
+                parsed.append(EpisodeForbiddenTermRule(pattern=pat, label=lbl, replacement=repl))
+        return tuple(parsed)
+
+    editorial_rules = EpisodeEditorialRules(
+        forbidden_terms=_parse_term_rules(raw_editorial.get("forbidden_terms")),
+        metadata_opening_forbidden_terms=_parse_term_rules(
+            raw_editorial.get("metadata_opening_forbidden_terms")
+        ),
+    )
+
     return EpisodePlugin(
         slug=slug,
         episode_id=str(data.get("episode_id") or slug).strip(),
@@ -459,6 +516,7 @@ def _parse_episode_plugin_dict(
         thumbnail=thumbnail,
         media_asset_bases=media_bases,
         phone_tiles=tuple(str(x).strip() for x in (data.get("phone_tiles") or ()) if str(x).strip()),
+        editorial_rules=editorial_rules,
         schema_version=int(data.get("schema_version") or 1),
     )
 

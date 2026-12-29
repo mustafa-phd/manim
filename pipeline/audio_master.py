@@ -49,8 +49,9 @@ except ImportError:  # pragma: no cover
 try:
     from pipeline.episode import (
         DEFAULT_EPISODE_SLUG,
-        DEFAULT_FFMPEG_TIMEOUT,
         DEFAULT_FFPROBE_TIMEOUT,
+        DEFAULT_MASTERING_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
+        DIST_DIR,
         REPO_ROOT,
         load_episode_config,
         load_episode_plugin,
@@ -62,12 +63,15 @@ try:
     from pipeline import qc_core as _qc_core
     from pipeline.common import (
         CANONICAL_EXPORT_PROFILES,
+        DUBBING_SFX_GAIN_BOUNDS_DB,
         EXPORT_PROFILE_ALIASES,
         TTML_1_0_NAMESPACE,
         TTML_1_0_VERSION,
+        WCAG_BG_HEADROOM_DB,
         _atomic_write_text,
         _safe_ffmpeg_io_path,
         probe_media,
+        project_export_profile,
         require_online,
         resolve_export_profile_name,
         run as _run_cmd,
@@ -77,8 +81,9 @@ try:
 except ImportError:
     from episode import (
         DEFAULT_EPISODE_SLUG,
-        DEFAULT_FFMPEG_TIMEOUT,
         DEFAULT_FFPROBE_TIMEOUT,
+        DEFAULT_MASTERING_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
+        DIST_DIR,
         REPO_ROOT,
         load_episode_config,
         load_episode_plugin,
@@ -90,12 +95,15 @@ except ImportError:
     import qc_core as _qc_core
     from common import (
         CANONICAL_EXPORT_PROFILES,
+        DUBBING_SFX_GAIN_BOUNDS_DB,
         EXPORT_PROFILE_ALIASES,
         TTML_1_0_NAMESPACE,
         TTML_1_0_VERSION,
+        WCAG_BG_HEADROOM_DB,
         _atomic_write_text,
         _safe_ffmpeg_io_path,
         probe_media,
+        project_export_profile,
         require_online,
         resolve_export_profile_name,
         run as _run_cmd,
@@ -107,9 +115,7 @@ PIPELINE_PACKAGE_SCRIPT = REPO_ROOT / "pipeline" / "package_delivery.py"
 AUDIO_DIR = REPO_ROOT / "audio"
 SFX_DIR = AUDIO_DIR / "sfx"
 BUILD_DIR = REPO_ROOT / "build"
-DIST_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
 DELIVER_DIR = DIST_DIR
-_EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
 
 SCRIPT_PATH = resolve_episode_script_path(DEFAULT_EPISODE_SLUG)
@@ -188,13 +194,11 @@ DUBBING_STEM_SAMPLE_RATE = 48000
 DUBBING_STEM_BIT_DEPTH = 24
 DUBBING_STEM_CHANNELS = 2
 DUBBING_STEM_CODEC = "pcm_s24le"
-# WCAG 2.2 SC 1.4.7 / G56: background audio & SFX at least 20 dB below foreground speech
-WCAG_BG_HEADROOM_DB = -20.0
+# WCAG 2.2 SC 1.4.7 / G56 headroom (WCAG_BG_HEADROOM_DB & DUBBING_SFX_GAIN_BOUNDS_DB imported from pipeline.common)
 # Extra attenuation per stem when combining music + SFX so their sum stays <= -20 dB (not -17 dB)
 WCAG_COMBINED_STEM_OFFSET_DB = -3.5
 WCAG_BG_LIMITER_FILTER = "alimiter=limit=0.1:attack=5:release=50:level=disabled"
 DUBBING_ME_DUCKING_HEADROOM_DB = WCAG_BG_HEADROOM_DB
-DUBBING_SFX_GAIN_BOUNDS_DB = (-22.0, WCAG_BG_HEADROOM_DB)
 # Canonical Arabic caption CPS limit matching pipeline/qc_local.py (MAX_CAPTION_CPS = 17.0)
 CANONICAL_AR_MAX_CPS = 17.0
 # Canonical 32-bit float planar stereo mixing format (48 kHz soxr) & -1.0 dBFS peak limiter (10^(-1/20) ~= 0.8913)
@@ -390,44 +394,10 @@ def _color_flags_for_spec(spec: Mapping[str, object] | None = None) -> list[str]
     return list(BT709_COLOR_FLAGS)
 
 
-# Canonical main 16:9 delivery export profiles derived directly from pipeline.common.CANONICAL_EXPORT_PROFILES
-_MASTERING_PROFILE_DEFAULTS: dict[str, object] = {
-    "scan_type": "progressive",
-    "interlaced": False,
-    "entropy_coding": "cabac",
-    "coder": 1,
-    "rate_control_mode": "constrained_vbr",
-    "supports_two_pass": True,
-    "gop_seconds": 2,
-    "gop_frames": 120,
-    "closed_gop": True,
-    "sc_threshold": 0,
-    "b_frames": 2,
-    "tune": "animation",
-    "aq_mode": 2,
-    "deblock": "1,1",
-    "faststart": True,
-    "audio_codec": "aac",
-    "audio_profile": "aac_low",
-    "audio_channels": 2,
-    "loudness_standard": "youtube",
-}
-
-
-def _derive_mastering_profile(canonical: Mapping[str, object]) -> dict[str, object]:
-    spec: dict[str, object] = dict(_MASTERING_PROFILE_DEFAULTS)
-    for k, v in canonical.items():
-        if k in ("platform_label", "accepted_pre_upload_codecs", "codec_label", "fix_codec", "fix_resolution", "qc_optional_mezzanine_codec", "filename_suffix"):
-            continue
-        spec[k] = list(v) if isinstance(v, tuple) and k == "valid_color_transfers" else v
-    spec["loudness_standard"] = "youtube"
-    spec["default_filename"] = f"{_DEFAULT_OUTPUT_STEM}_{canonical['filename_suffix']}.mp4"
-    return spec
-
-
+# Canonical main 16:9 delivery export profiles projected directly from pipeline.common.CANONICAL_EXPORT_PROFILES
 EXPORT_PROFILES: dict[str, dict[str, object]] = {
-    name: _derive_mastering_profile(spec)
-    for name, spec in CANONICAL_EXPORT_PROFILES.items()
+    name: project_export_profile(name, view="mastering", output_stem=_DEFAULT_OUTPUT_STEM)
+    for name in CANONICAL_EXPORT_PROFILES
 }
 
 # Optimal Gemini 3.8 Flash TTS audio ingest, resampling, broadcast voice clarity,

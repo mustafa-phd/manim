@@ -23,12 +23,10 @@ import argparse
 import io
 import json
 import math
-import os
 import random
 import re
 import shutil
 import site
-import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
@@ -39,7 +37,7 @@ if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 from components.icons import sanitize_svg_markup
-from pipeline.common import CHROMIUM_SVG_ISOLATION_ARGS, safe_open_image
+from pipeline.common import _atomic_write_text, rasterize_svg, run_subprocess
 from components.tokens import (
     APCA_LC_BODY,
     APCA_LC_FLUENT_BODY,
@@ -151,10 +149,8 @@ def _brand_find_kufi_font(weight: str) -> Path:
             return cand
     fc_list = shutil.which("fc-list")
     if fc_list:
-        res = subprocess.run(
+        res = run_subprocess(
             [fc_list, ":family=Noto Kufi Arabic", "file", "style"],
-            capture_output=True,
-            text=True,
             check=False,
             timeout=15,
         )
@@ -374,91 +370,48 @@ def _polar_star_points(
     ])
 
 
-def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
-    """Compile ``logo_final.svg`` or ``logo_nobg.svg`` (1080x1080) cleanly from scratch.
-
-    Pure 2D flat geometric institutional emblem for "الفرقدي العراقي" (Al-Farqadi Al-Iraqi):
-    - Symmetrical front-facing 3-tier battered architectural Mesopotamian Ziggurat silhouette
-      with crisp negative-space horizontal terrace reveal channels, a unified central
-      processional axis channel, and a grand Sanctuary Portal housing a pointed sky-cyan
-      digital obelisk beacon.
-    - Twin guiding polar stars ("الفرقدان"): a razor-sharp flat 2D 4-point Polar Beacon Star
-      crowning the summit terrace, paired with a sleek flat 2D ascending orbital arc
-      (``#orbitBack`` / ``#orbitFront``) and vibrant blue satellite node (``#satelliteNode``).
-    - True SVG ``<mask>`` alpha knockouts on Ziggurat layers and ``#orbitFront`` (zero opaque
-      ``#12002B`` cutout collars) preserving 100% compatibility with ``components/layout.py``
-      ``_split_logo_svg_layers()`` 3-layer orbit animation.
-    - Clean flat 2D dark indigo backdrop (``#12002B``) framed by a flat 2D circular gold
-      perimeter ring (``#F0B429``, 32px stroke) on ``logo_final.svg`` so the circular crop
-      achieves WCAG 2.2 (>= 3.0:1) + APCA (|Lc| >= 45) contrast against YouTube Dark
-      (``#0F0F0F``), Facebook Dark (``#18191A``), and Light (``#FFFFFF``) UIs.
-    - Optically centered on ``(540, 540)`` (<= 3% vertical offset) within <= 85% circular-crop
-      radial occupancy, every stroke >= 28px (zero hairlines), and zero unused ``<defs>``.
-    """
+def _brand_avatar_geometry_tokens() -> dict[str, Any]:
+    """Compute flat 2D Ziggurat, ascending orbit, and twin polar star geometry for the 1080x1080 emblem."""
     cx = 540.0
-    bg_flat = BRAND_COLOR_AVATAR_BG  # #12002B — flat 2D canonical dark indigo field
-
-    # Ascending 2D orbital ellipse (-22 deg): radial occupancy ~79% of 540px radius
     ocx, ocy = AVATAR_ORBIT_CX, AVATAR_ORBIT_CY
     rx, ry, rot_deg = AVATAR_ORBIT_RX, AVATAR_ORBIT_RY, AVATAR_ORBIT_ROT_DEG
     lx, ly = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 180.0)
     rx_pt, ry_pt = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 0.0)
-    # True alpha knockout mask where the front arc crosses over the Ziggurat silhouette
     cut_start_x, cut_start_y = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 68.0)
     cut_end_x, cut_end_y = _brand_orbit_point(ocx, ocy, rx, ry, rot_deg, 134.0)
-    # Companion Farqad blue orbital node on front-right ascending arc (theta = 42 deg)
     sx, sy = AVATAR_ORBIT_START_X, AVATAR_ORBIT_START_Y
 
-    # ------------------------------------------------------------------
-    # Pure 2D Front-Elevation Architectural Ziggurat (y = 372 .. 884)
-    # Stately battered Mesopotamian profile + unified central Sanctuary axis
-    # ------------------------------------------------------------------
-
-    # Tier 3 — Summit Crown Sanctuary (y = 372..486): crisp battered parapet & zenith sanctuary arch
     tier3_path = (
         "M 454.00 372.00 H 626.00 L 648.00 486.00 H 566.00 "
         "V 418.00 H 514.00 V 486.00 H 432.00 Z"
     )
-
-    # Tier 2 — Middle Architectural Terrace (y = 510..654, 24px negative-space reveal channel)
-    # Split cleanly around the central ceremonial axis (x = 506..574) into two swept monumental wings
-    tier2_left = _pts_str([
-        (366.0, 510.0),
-        (506.0, 510.0),
-        (506.0, 654.0),
-        (340.0, 654.0),
-    ])
-    tier2_right = _pts_str([
-        (574.0, 510.0),
-        (714.0, 510.0),
-        (740.0, 654.0),
-        (574.0, 654.0),
-    ])
-
-    # Tier 1 — Monumental Foundation (y = 678..884, 24px negative-space reveal channel)
-    # Grand Sanctuary Gateway (x = 464..616, y = 732..884) with stepped architectural portal lintel
+    tier2_left = _pts_str([(366.0, 510.0), (506.0, 510.0), (506.0, 654.0), (340.0, 654.0)])
+    tier2_right = _pts_str([(574.0, 510.0), (714.0, 510.0), (740.0, 654.0), (574.0, 654.0)])
     tier1_path = (
         "M 304.00 678.00 H 776.00 L 802.00 884.00 H 616.00 "
         "V 732.00 H 464.00 V 884.00 H 278.00 Z"
     )
-
-    # Pointed Digital Obelisk Beacon rising inside the Grand Sanctuary Gateway
     portal_obelisk_pts = _pts_str([
-        (cx, 756.0),
-        (566.0, 788.0),
-        (566.0, 884.0),
-        (514.0, 884.0),
-        (514.0, 788.0),
+        (cx, 756.0), (566.0, 788.0), (566.0, 884.0), (514.0, 884.0), (514.0, 788.0),
     ])
+    return {
+        "rx": rx, "ry": ry, "rot_deg": rot_deg,
+        "lx": lx, "ly": ly, "rx_pt": rx_pt, "ry_pt": ry_pt,
+        "cut_start_x": cut_start_x, "cut_start_y": cut_start_y,
+        "cut_end_x": cut_end_x, "cut_end_y": cut_end_y,
+        "sx": sx, "sy": sy,
+        "tier1_path": tier1_path, "tier2_left": tier2_left,
+        "tier2_right": tier2_right, "tier3_path": tier3_path,
+        "portal_obelisk_pts": portal_obelisk_pts,
+        "star_outer_pts": _polar_star_points(cx, 266.0, rx=62.0, ry=72.0, waist=17.0),
+        "star_core_pts": _polar_star_points(cx, 266.0, rx=24.0, ry=28.0, waist=8.0),
+        "sat_star_pts": _polar_star_points(0.0, 0.0, rx=24.0, ry=24.0, waist=7.0),
+    }
 
-    # Crowning 2D Polar Beacon Star ("الفرقد الأكبر") centered at (540, 266): y = 194..338
-    # Vertical span: 194 .. 884 -> optical midpoint 539.0 (0.09% offset from 540.0)
-    star_outer_pts = _polar_star_points(cx, 266.0, rx=62.0, ry=72.0, waist=17.0)
-    star_core_pts = _polar_star_points(cx, 266.0, rx=24.0, ry=28.0, waist=8.0)
 
-    # Inner 4-point star glint inside companion satellite node
-    sat_star_pts = _polar_star_points(0.0, 0.0, rx=24.0, ry=24.0, waist=7.0)
-
+def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
+    """Compile ``logo_final.svg`` or ``logo_nobg.svg`` (1080x1080) cleanly from scratch."""
+    g = _brand_avatar_geometry_tokens()
     title_text = (
         "شعار قناة الفرقدي العراقي (خلفية شفافة)"
         if transparent
@@ -469,13 +422,12 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
         if transparent
         else "شعار الفرقدي العراقي: زقورة معمارية هندسية مسطحة ثنائية الأبعاد باللون الذهبي الثانوي يعلوها نجم الفرقد القطبي ويحيط بها مدار سماوي صاعد وكرة زرقاء على خلفية نيلية داكنة مسطحة محاطة بإطار دائري ذهبي متباين."
     )
-
     bg_layer = ""
     if not transparent:
         bg_layer = f"""
   <!-- 1. FLAT 2D DARK INDIGO BACKDROP & HIGH-CONTRAST GOLD PERIMETER RING -->
   <g id="flatBackdrop">
-    <rect width="1080" height="1080" fill="{bg_flat}" />
+    <rect width="1080" height="1080" fill="{BRAND_COLOR_AVATAR_BG}" />
     <circle
       id="avatarPerimeterRing"
       cx="540"
@@ -505,7 +457,7 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
     <mask id="orbitKnockoutMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1080" height="1080">
       <rect x="0" y="0" width="1080" height="1080" fill="#FFFFFF" />
       <path
-        d="M {cut_start_x:.2f} {cut_start_y:.2f} A {rx:.0f} {ry:.0f} {rot_deg:.0f} 0 1 {cut_end_x:.2f} {cut_end_y:.2f}"
+        d="M {g['cut_start_x']:.2f} {g['cut_start_y']:.2f} A {g['rx']:.0f} {g['ry']:.0f} {g['rot_deg']:.0f} 0 1 {g['cut_end_x']:.2f} {g['cut_end_y']:.2f}"
         fill="none"
         stroke="#000000"
         stroke-width="50"
@@ -514,14 +466,14 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
     </mask>
     <mask id="satelliteKnockoutMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1080" height="1080">
       <rect x="0" y="0" width="1080" height="1080" fill="#FFFFFF" />
-      <circle cx="{sx:.2f}" cy="{sy:.2f}" r="54" fill="#000000" />
+      <circle cx="{g['sx']:.2f}" cy="{g['sy']:.2f}" r="54" fill="#000000" />
     </mask>
   </defs>{bg_layer}
 
   <!-- 2. ASCENDING 2D ORBIT RING: BACK ARC (Passes behind the upper Ziggurat) -->
   <g id="orbitBack">
     <path
-      d="M {lx:.2f} {ly:.2f} A {rx:.0f} {ry:.0f} {rot_deg:.0f} 0 1 {rx_pt:.2f} {ry_pt:.2f}"
+      d="M {g['lx']:.2f} {g['ly']:.2f} A {g['rx']:.0f} {g['ry']:.0f} {g['rot_deg']:.0f} 0 1 {g['rx_pt']:.2f} {g['ry_pt']:.2f}"
       fill="none"
       stroke="{BRAND_COLOR_ORBIT_LIGHT}"
       stroke-width="28"
@@ -531,30 +483,30 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
 
   <!-- 3. PURE 2D FLAT ARCHITECTURAL MESOPOTAMIAN ZIGGURAT SILHOUETTE -->
   <g id="zigguratTier1" mask="url(#orbitKnockoutMask)">
-    <path d="{tier1_path}" fill="{BRAND_COLOR_TIER1}" />
+    <path d="{g['tier1_path']}" fill="{BRAND_COLOR_TIER1}" />
     <!-- Luminous 2D Pointed Digital Obelisk Beacon inside the Grand Sanctuary Portal -->
-    <polygon points="{portal_obelisk_pts}" fill="{BRAND_COLOR_ORBIT_LIGHT}" />
+    <polygon points="{g['portal_obelisk_pts']}" fill="{BRAND_COLOR_ORBIT_LIGHT}" />
   </g>
 
   <g id="zigguratTier2" mask="url(#orbitKnockoutMask)">
-    <polygon points="{tier2_left}" fill="{BRAND_COLOR_RELIEF_LIT}" />
-    <polygon points="{tier2_right}" fill="{BRAND_COLOR_RELIEF_LIT}" />
+    <polygon points="{g['tier2_left']}" fill="{BRAND_COLOR_RELIEF_LIT}" />
+    <polygon points="{g['tier2_right']}" fill="{BRAND_COLOR_RELIEF_LIT}" />
   </g>
 
   <g id="zigguratTier3">
-    <path d="{tier3_path}" fill="{BRAND_COLOR_RIM}" />
+    <path d="{g['tier3_path']}" fill="{BRAND_COLOR_RIM}" />
   </g>
 
   <!-- 4. CROWNING 2D POLAR BEACON STAR ("الفرقد الأكبر" — Primary Guiding Star) -->
   <g id="polarBeaconStar">
-    <polygon points="{star_outer_pts}" fill="{BRAND_COLOR_STAR_OUTER}" />
-    <polygon points="{star_core_pts}" fill="{BRAND_COLOR_ORBIT_LIGHT}" />
+    <polygon points="{g['star_outer_pts']}" fill="{BRAND_COLOR_STAR_OUTER}" />
+    <polygon points="{g['star_core_pts']}" fill="{BRAND_COLOR_ORBIT_LIGHT}" />
   </g>
 
   <!-- 5. ASCENDING 2D ORBIT RING: FRONT ARC (True alpha gap around satellite node) -->
   <g id="orbitFront" mask="url(#satelliteKnockoutMask)">
     <path
-      d="M {rx_pt:.2f} {ry_pt:.2f} A {rx:.0f} {ry:.0f} {rot_deg:.0f} 0 1 {lx:.2f} {ly:.2f}"
+      d="M {g['rx_pt']:.2f} {g['ry_pt']:.2f} A {g['rx']:.0f} {g['ry']:.0f} {g['rot_deg']:.0f} 0 1 {g['lx']:.2f} {g['ly']:.2f}"
       fill="none"
       stroke="{BRAND_COLOR_ORBIT_LIGHT}"
       stroke-width="32"
@@ -563,9 +515,9 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
   </g>
 
   <!-- 6. COMPANION FARQAD ORBITAL NODE ("الفرقد الثاني" — Flat 2D Blue Satellite) -->
-  <g id="satelliteNode" transform="translate({sx:.2f}, {sy:.2f})">
+  <g id="satelliteNode" transform="translate({g['sx']:.2f}, {g['sy']:.2f})">
     <circle cx="0" cy="0" r="42" fill="{BRAND_COLOR_SATELLITE}" />
-    <polygon points="{sat_star_pts}" fill="{BRAND_COLOR_SATELLITE_GLINT}" />
+    <polygon points="{g['sat_star_pts']}" fill="{BRAND_COLOR_SATELLITE_GLINT}" />
   </g>
 </svg>
 """
@@ -707,120 +659,107 @@ def _brand_starfield_markup(width: int, height: int, band_y0: float, band_y1: fl
     return "\n".join(lines)
 
 
-def brand_compile_banner_svg(platform: str) -> str:
-    """Parametrically compile flat 2D ``banner_youtube.svg`` or ``banner_facebook.svg``.
-
-    Clean ground-up flat 2D Ziggurat + 4-point Polar Star visual identity:
-    - Zero gradients, zero radial glow halos, zero 5-point stars, zero boxed metope frames,
-      and zero title extrusion shadows.
-    - Boxless RTL layout with primary Ziggurat emblem on the RIGHT and HarfBuzz-outlined
-      Arabic typography on the LEFT (zero ``<text>``, zero ``font-family``).
-    - Schedule copy scaled to >= 52px (YouTube) and >= 55px (Facebook) so rendered glyph
-      height stays >= 12px at 360px mobile viewport width inside platform safe zones.
-    """
+def _brand_banner_platform_spec(platform: str) -> dict[str, Any]:
+    """Return parametric canvas, safe-zone band, typography, and star layout config for YouTube or Facebook."""
     plat = platform.strip().lower()
-    if plat not in ("youtube", "facebook"):
-        raise ValueError(f"Unsupported banner platform: {platform!r}")
-
     if plat == "youtube":
-        width, height = YT_CANVAS
-        suffix = "Yt"
-        title_id, desc_id = "bannerTitle", "bannerDesc"
-        title_ar = "الفرقدي العراقي — بانر يوتيوب الرسمي"
-        desc_ar = (
-            "بانر قناة الفرقدي العراقي بهوية هندسية مسطحة ثنائية الأبعاد: شعار الزقورة ونجم الفرقد الرباعي "
-            "يميناً وعنوان القناة وموعد النشر يساراً ضمن مناطق أمان يوتيوب الرسمية 2560×1440."
-        )
-        band_y, band_h = 508.5, 423.0
-        # Primary Ziggurat emblem on RIGHT of 1546x423 mobile safe zone [507, 2053]
-        emblem_cx, emblem_cy, emblem_scale = 1810.0, 720.0, 0.46
-        divider_x, divider_y0, divider_y1 = 1584.0, 588.0, 852.0
-        # Boxless RTL typography on LEFT of divider [540, 1550]
-        hero_font_size = 108.0
-        hero_cx, hero_cy = 1045.0, 668.0
-        schedule_font_size = 56.0       # >= 52px -> ~14.5px glyph height at 360px mobile width
-        schedule_right_edge = 1512.0
-        schedule_cy = 812.0
-        dot_r = 10.0
-        # Flat 2D 4-point guiding Polar Stars inside YouTube TV 10% safe zone [256, 2304]x[144, 1296]
-        star_main_cfg = (376.0, 260.0, 44.0, 52.0, 12.0)
-        star_comp_cfg = (468.0, 212.0, 24.0, 28.0, 7.0)
-    else:
-        width, height = FB_CANVAS
-        suffix = "Fb"
-        title_id, desc_id = "fbCoverTitle", "fbCoverDesc"
-        title_ar = "الفرقدي العراقي — غلاف فيسبوك الرسمي"
-        desc_ar = (
-            "غلاف فيسبوك لقناة الفرقدي العراقي بهوية هندسية مسطحة ثنائية الأبعاد: شعار الزقورة ونجم الفرقد الرباعي "
-            "يميناً وعنوان القناة وموعد النشر يساراً بإحداثيات أصلية 1640×924."
-        )
-        band_y, band_h = 150.0, 624.0
-        # Primary Ziggurat emblem on RIGHT of Facebook safe zone [180, 1460]
-        emblem_cx, emblem_cy, emblem_scale = 1260.0, 462.0, 0.44
-        divider_x, divider_y0, divider_y1 = 1048.0, 334.0, 590.0
-        # Boxless RTL typography on LEFT of divider [204, 1020]
-        hero_font_size = 92.0
-        hero_cx, hero_cy = 612.0, 414.0
-        schedule_font_size = 56.0       # >= 55px -> ~13.7px glyph height at 360px mobile width
-        schedule_right_edge = 1010.0
-        schedule_cy = 536.0
-        dot_r = 9.0
-        # Flat 2D 4-point guiding Polar Stars inside Facebook safe zone [180, 1460]x[150, 774]
-        star_main_cfg = (254.0, 224.0, 32.0, 38.0, 9.0)
-        star_comp_cfg = (324.0, 196.0, 18.0, 21.0, 5.5)
+        return {
+            "width": YT_CANVAS[0], "height": YT_CANVAS[1], "suffix": "Yt",
+            "title_id": "bannerTitle", "desc_id": "bannerDesc",
+            "title_ar": "الفرقدي العراقي — بانر يوتيوب الرسمي",
+            "desc_ar": (
+                "بانر قناة الفرقدي العراقي بهوية هندسية مسطحة ثنائية الأبعاد: شعار الزقورة ونجم الفرقد الرباعي "
+                "يميناً وعنوان القناة وموعد النشر يساراً ضمن مناطق أمان يوتيوب الرسمية 2560×1440."
+            ),
+            "band_y": 508.5, "band_h": 423.0,
+            "emblem_cx": 1810.0, "emblem_cy": 720.0, "emblem_scale": 0.46,
+            "divider_x": 1584.0, "divider_y0": 588.0, "divider_y1": 852.0,
+            "hero_font_size": 108.0, "hero_cx": 1045.0, "hero_cy": 668.0,
+            "schedule_font_size": 56.0, "schedule_right_edge": 1512.0, "schedule_cy": 812.0,
+            "dot_r": 10.0,
+            "star_main_cfg": (376.0, 260.0, 44.0, 52.0, 12.0),
+            "star_comp_cfg": (468.0, 212.0, 24.0, 28.0, 7.0),
+        }
+    if plat == "facebook":
+        return {
+            "width": FB_CANVAS[0], "height": FB_CANVAS[1], "suffix": "Fb",
+            "title_id": "fbCoverTitle", "desc_id": "fbCoverDesc",
+            "title_ar": "الفرقدي العراقي — غلاف فيسبوك الرسمي",
+            "desc_ar": (
+                "غلاف فيسبوك لقناة الفرقدي العراقي بهوية هندسية مسطحة ثنائية الأبعاد: شعار الزقورة ونجم الفرقد الرباعي "
+                "يميناً وعنوان القناة وموعد النشر يساراً بإحداثيات أصلية 1640×924."
+            ),
+            "band_y": 150.0, "band_h": 624.0,
+            "emblem_cx": 1260.0, "emblem_cy": 462.0, "emblem_scale": 0.44,
+            "divider_x": 1048.0, "divider_y0": 334.0, "divider_y1": 590.0,
+            "hero_font_size": 92.0, "hero_cx": 612.0, "hero_cy": 414.0,
+            "schedule_font_size": 56.0, "schedule_right_edge": 1010.0, "schedule_cy": 536.0,
+            "dot_r": 9.0,
+            "star_main_cfg": (254.0, 224.0, 32.0, 38.0, 9.0),
+            "star_comp_cfg": (324.0, 196.0, 18.0, 21.0, 5.5),
+        }
+    raise ValueError(f"Unsupported banner platform: {platform!r}")
 
-    # 1. Unified flat 2D Ziggurat emblem on the RIGHT
-    emblem_defs_xml, emblem_group_xml, _ = _brand_ziggurat_emblem_markup(
-        emblem_cx,
-        emblem_cy,
-        emblem_scale,
-        suffix=suffix,
-    )
 
-    # 2. Outlined Arabic channel title (zero extrusion shadow, zero box)
+def _brand_banner_typography_and_stars(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Build outlined Arabic typography groups and 4-point guiding Polar Star polygon strings."""
     hero_main_svg, _ = _brand_render_outlined_text_group(
         BRAND_CHANNEL_TITLE_AR,
         group_id="heroTitleText",
         fill=BRAND_COLOR_HERO_TEXT,
         font_weight="Black",
-        font_size=hero_font_size,
-        center_x=hero_cx,
-        center_y=hero_cy,
+        font_size=cfg["hero_font_size"],
+        center_x=cfg["hero_cx"],
+        center_y=cfg["hero_cy"],
         aria_hidden=False,
         indent="    ",
     )
-
-    # 3. Boxless RTL schedule copy right-aligned beneath title with leading emerald dot
     _, raw_sched_bb = brand_shape_arabic_to_svg_paths(
         BRAND_SCHEDULE_TEXT_AR,
         font_weight="Bold",
-        font_size=schedule_font_size,
+        font_size=cfg["schedule_font_size"],
         center_x=0.0,
         center_y=0.0,
     )
     sched_w = raw_sched_bb[2] - raw_sched_bb[0]
-    dot_cx = schedule_right_edge - dot_r
+    dot_r = cfg["dot_r"]
+    dot_cx = cfg["schedule_right_edge"] - dot_r
     sched_cx = dot_cx - dot_r - 18.0 - (sched_w / 2.0)
     sched_text_svg, _ = _brand_render_outlined_text_group(
         BRAND_SCHEDULE_TEXT_AR,
         group_id="schedulePillText",
         fill=BRAND_COLOR_GREEN,
         font_weight="Bold",
-        font_size=schedule_font_size,
+        font_size=cfg["schedule_font_size"],
         center_x=sched_cx,
-        center_y=schedule_cy,
+        center_y=cfg["schedule_cy"],
         aria_hidden=False,
         indent="      ",
     )
+    sm_x, sm_y, sm_rx, sm_ry, sm_w = cfg["star_main_cfg"]
+    sc_x, sc_y, sc_rx, sc_ry, sc_w = cfg["star_comp_cfg"]
+    return {
+        "hero_main_svg": hero_main_svg,
+        "dot_cx": dot_cx,
+        "sched_text_svg": sched_text_svg,
+        "sm_bbox": f"{sm_x - sm_rx:.2f},{sm_y - sm_ry:.2f},{sm_x + sm_rx:.2f},{sm_y + sm_ry:.2f}",
+        "sc_bbox": f"{sc_x - sc_rx:.2f},{sc_y - sc_ry:.2f},{sc_x + sc_rx:.2f},{sc_y + sc_ry:.2f}",
+        "star_main_outer": _polar_star_points(sm_x, sm_y, rx=sm_rx, ry=sm_ry, waist=sm_w),
+        "star_main_core": _polar_star_points(sm_x, sm_y, rx=sm_rx * 0.38, ry=sm_ry * 0.38, waist=sm_w * 0.45),
+        "star_comp_outer": _polar_star_points(sc_x, sc_y, rx=sc_rx, ry=sc_ry, waist=sc_w),
+        "star_comp_core": _polar_star_points(sc_x, sc_y, rx=sc_rx * 0.40, ry=sc_ry * 0.40, waist=sc_w * 0.45),
+    }
 
-    # 4. Flat 2D 4-point guiding Polar Stars (zero 5-point stars, zero glow halos)
-    sm_x, sm_y, sm_rx, sm_ry, sm_w = star_main_cfg
-    sc_x, sc_y, sc_rx, sc_ry, sc_w = star_comp_cfg
-    star_main_outer = _polar_star_points(sm_x, sm_y, rx=sm_rx, ry=sm_ry, waist=sm_w)
-    star_main_core = _polar_star_points(sm_x, sm_y, rx=sm_rx * 0.38, ry=sm_ry * 0.38, waist=sm_w * 0.45)
-    star_comp_outer = _polar_star_points(sc_x, sc_y, rx=sc_rx, ry=sc_ry, waist=sc_w)
-    star_comp_core = _polar_star_points(sc_x, sc_y, rx=sc_rx * 0.40, ry=sc_ry * 0.40, waist=sc_w * 0.45)
 
+def brand_compile_banner_svg(platform: str) -> str:
+    """Parametrically compile flat 2D ``banner_youtube.svg`` or ``banner_facebook.svg``."""
+    cfg = _brand_banner_platform_spec(platform)
+    width, height = cfg["width"], cfg["height"]
+    band_y, band_h = cfg["band_y"], cfg["band_h"]
+    emblem_defs_xml, emblem_group_xml, _ = _brand_ziggurat_emblem_markup(
+        cfg["emblem_cx"], cfg["emblem_cy"], cfg["emblem_scale"], suffix=cfg["suffix"],
+    )
+    parts = _brand_banner_typography_and_stars(cfg)
     starfield_svg = _brand_starfield_markup(width, height, band_y, band_y + band_h)
 
     return f"""<svg
@@ -831,10 +770,10 @@ def brand_compile_banner_svg(platform: str) -> str:
   role="img"
   xml:lang="ar"
   lang="ar"
-  aria-labelledby="{title_id} {desc_id}"
+  aria-labelledby="{cfg['title_id']} {cfg['desc_id']}"
 >
-  <title id="{title_id}">{title_ar}</title>
-  <desc id="{desc_id}">{desc_ar}</desc>
+  <title id="{cfg['title_id']}">{cfg['title_ar']}</title>
+  <desc id="{cfg['desc_id']}">{cfg['desc_ar']}</desc>
 
   <defs>
 {emblem_defs_xml}
@@ -851,13 +790,13 @@ def brand_compile_banner_svg(platform: str) -> str:
 
   <!-- 2. GUIDING 4-POINT POLAR STARS ("الفرقدان") INSIDE SAFE ZONE -->
   <g id="guidingStars">
-    <g id="starMain" data-bbox="{sm_x - sm_rx:.2f},{sm_y - sm_ry:.2f},{sm_x + sm_rx:.2f},{sm_y + sm_ry:.2f}">
-      <polygon points="{star_main_outer}" fill="{BRAND_COLOR_HERO_TEXT}" />
-      <polygon points="{star_main_core}" fill="{BRAND_COLOR_ORBIT_LIGHT}" />
+    <g id="starMain" data-bbox="{parts['sm_bbox']}">
+      <polygon points="{parts['star_main_outer']}" fill="{BRAND_COLOR_HERO_TEXT}" />
+      <polygon points="{parts['star_main_core']}" fill="{BRAND_COLOR_ORBIT_LIGHT}" />
     </g>
-    <g id="starCompanion" data-bbox="{sc_x - sc_rx:.2f},{sc_y - sc_ry:.2f},{sc_x + sc_rx:.2f},{sc_y + sc_ry:.2f}">
-      <polygon points="{star_comp_outer}" fill="{BRAND_COLOR_ORBIT_LIGHT}" />
-      <polygon points="{star_comp_core}" fill="{BRAND_COLOR_HERO_TEXT}" />
+    <g id="starCompanion" data-bbox="{parts['sc_bbox']}">
+      <polygon points="{parts['star_comp_outer']}" fill="{BRAND_COLOR_ORBIT_LIGHT}" />
+      <polygon points="{parts['star_comp_core']}" fill="{BRAND_COLOR_HERO_TEXT}" />
     </g>
   </g>
 
@@ -866,10 +805,10 @@ def brand_compile_banner_svg(platform: str) -> str:
 {emblem_group_xml}
     <rect
       id="rtlDivider"
-      x="{divider_x - 2.0:.1f}"
-      y="{divider_y0:.1f}"
+      x="{cfg['divider_x'] - 2.0:.1f}"
+      y="{cfg['divider_y0']:.1f}"
       width="4"
-      height="{divider_y1 - divider_y0:.1f}"
+      height="{cfg['divider_y1'] - cfg['divider_y0']:.1f}"
       rx="2"
       fill="{BRAND_COLOR_ORBIT_LIGHT}"
     />
@@ -877,37 +816,14 @@ def brand_compile_banner_svg(platform: str) -> str:
 
   <!-- 4. OUTLINED ARABIC TYPOGRAPHY (Self-Contained HarfBuzz Vector Paths) -->
   <g id="outlinedTypography">
-{hero_main_svg}
+{parts['hero_main_svg']}
     <g id="scheduleLine">
-      <circle id="scheduleDot" cx="{dot_cx:.2f}" cy="{schedule_cy:.2f}" r="{dot_r:.1f}" fill="{BRAND_COLOR_GREEN}" />
-{sched_text_svg}
+      <circle id="scheduleDot" cx="{parts['dot_cx']:.2f}" cy="{cfg['schedule_cy']:.2f}" r="{cfg['dot_r']:.1f}" fill="{BRAND_COLOR_GREEN}" />
+{parts['sched_text_svg']}
     </g>
   </g>
 </svg>
 """
-
-
-def _brand_atomic_write_text(path: Path, content: str) -> Path:
-    """Atomically write UTF-8 text via sibling temp file + os.replace()."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            dir=path.parent,
-            prefix=f".{path.stem}.",
-            suffix=".tmp.svg",
-            encoding="utf-8",
-            delete=False,
-        ) as fh:
-            fh.write(content)
-            tmp_path = Path(fh.name)
-        os.replace(tmp_path, path)
-        tmp_path = None
-    finally:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
-    return path
 
 
 def brand_compile_avatar_svgs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Path]:
@@ -920,7 +836,7 @@ def brand_compile_avatar_svgs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, P
     for fname, svg_markup in outputs.items():
         sanitize_svg_markup(svg_markup, reject_dtd=True)
         dest = brand_dir / fname
-        _brand_atomic_write_text(dest, svg_markup)
+        _atomic_write_text(dest, svg_markup)
         written[fname] = dest
     return written
 
@@ -936,7 +852,7 @@ def brand_compile_all_svgs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Path
         # Verify sanitizer accepts our generated SVG cleanly
         sanitize_svg_markup(svg_markup, reject_dtd=True)
         dest = brand_dir / fname
-        _brand_atomic_write_text(dest, svg_markup)
+        _atomic_write_text(dest, svg_markup)
         written[fname] = dest
     return written
 
@@ -944,146 +860,6 @@ def brand_compile_all_svgs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Path
 # ---------------------------------------------------------------------------
 # 4. Deterministic sRGB ICC-Embedded PNG Master Exporter
 # ---------------------------------------------------------------------------
-
-def _brand_srgb_icc_bytes() -> bytes:
-    """Return canonical ITU-R BT.709 sRGB ICC profile bytes via Pillow ImageCms."""
-    from PIL import ImageCms
-
-    profile = ImageCms.createProfile("sRGB")
-    return ImageCms.ImageCmsProfile(profile).tobytes()
-
-
-def _brand_rasterize_svg_exact(
-    svg_markup: str,
-    out_png: Path,
-    width: int,
-    height: int,
-    *,
-    transparent: bool = False,
-    timeout: int = BRAND_SUBPROCESS_TIMEOUT,
-) -> Path:
-    """Sanitize SVG markup, rasterize at exact ``(width, height)``, embed sRGB ICC profile, and write atomically."""
-    from PIL import Image
-
-    clean_svg = sanitize_svg_markup(svg_markup, reject_dtd=True)
-    out_png.parent.mkdir(parents=True, exist_ok=True)
-
-    tmp_svg: Path | None = None
-    tmp_raw_png: Path | None = None
-    tmp_final_png: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".svg", encoding="utf-8", delete=False) as fh:
-            fh.write(clean_svg)
-            tmp_svg = Path(fh.name).resolve()
-
-        with tempfile.NamedTemporaryFile(
-            dir=out_png.parent,
-            prefix=f".{out_png.stem}.raw.",
-            suffix=".tmp.png",
-            delete=False,
-        ) as fh:
-            tmp_raw_png = Path(fh.name).resolve()
-
-        rendered = False
-        # 1. Preferred: rsvg-convert (librsvg2-bin — fast, accurate gradients/strokes)
-        rsvg_bin = shutil.which("rsvg-convert")
-        if rsvg_bin and not rendered:
-            res = subprocess.run(
-                [
-                    rsvg_bin,
-                    "-w", str(width),
-                    "-h", str(height),
-                    "-o", str(tmp_raw_png),
-                    "--", str(tmp_svg),
-                ],
-                capture_output=True,
-                check=False,
-                timeout=timeout,
-            )
-            rendered = res.returncode == 0 and tmp_raw_png.exists() and tmp_raw_png.stat().st_size > 0
-
-        # 2. Fallback: cairosvg
-        if not rendered:
-            try:
-                import cairosvg
-
-                cairosvg.svg2png(
-                    bytestring=clean_svg.encode("utf-8"),
-                    write_to=str(tmp_raw_png),
-                    output_width=width,
-                    output_height=height,
-                )
-                rendered = tmp_raw_png.exists() and tmp_raw_png.stat().st_size > 0
-            except Exception:
-                rendered = False
-
-        # 3. Fallback: isolated headless Chromium (JS disabled, offline proxy)
-        if not rendered:
-            chrome_bin = (
-                shutil.which("google-chrome")
-                or shutil.which("chromium")
-                or shutil.which("chromium-browser")
-            )
-            if chrome_bin:
-                tmp_html: Path | None = None
-                try:
-                    html = (
-                        "<!doctype html><html><head><meta charset='utf-8'>"
-                        f"<style>html,body{{margin:0;padding:0;width:{width}px;height:{height}px;"
-                        "overflow:hidden;background:transparent;}</style></head>"
-                        f"<body>{clean_svg}</body></html>"
-                    )
-                    with tempfile.NamedTemporaryFile(mode="w", suffix=".html", encoding="utf-8", delete=False) as hfh:
-                        hfh.write(html)
-                        tmp_html = Path(hfh.name).resolve()
-                    cmd = [
-                        chrome_bin,
-                        "--headless=new",
-                        *CHROMIUM_SVG_ISOLATION_ARGS,
-                        f"--window-size={width},{height}",
-                        "--hide-scrollbars",
-                        f"--screenshot={tmp_raw_png}",
-                    ]
-                    if transparent:
-                        cmd.append("--default-background-color=00000000")
-                    cmd.append(tmp_html.as_uri())
-                    res = subprocess.run(cmd, capture_output=True, check=False, timeout=timeout)
-                    rendered = res.returncode == 0 and tmp_raw_png.exists() and tmp_raw_png.stat().st_size > 0
-                finally:
-                    if tmp_html is not None:
-                        tmp_html.unlink(missing_ok=True)
-
-        if not rendered:
-            raise RuntimeError(
-                f"Failed to rasterize SVG to {out_png.name}: install librsvg2-bin, cairosvg, or chromium."
-            )
-
-        with safe_open_image(tmp_raw_png) as img:
-            if transparent:
-                out_img = img.convert("RGBA")
-            else:
-                out_img = img.convert("RGBA") if img.mode == "RGBA" else img.convert("RGB")
-            if out_img.size != (width, height):
-                out_img = out_img.resize((width, height), Image.Resampling.LANCZOS)
-
-            icc_bytes = _brand_srgb_icc_bytes()
-            with tempfile.NamedTemporaryFile(
-                dir=out_png.parent,
-                prefix=f".{out_png.stem}.",
-                suffix=".tmp.png",
-                delete=False,
-            ) as fh:
-                tmp_final_png = Path(fh.name).resolve()
-            out_img.save(tmp_final_png, format="PNG", icc_profile=icc_bytes, optimize=True)
-
-        os.replace(tmp_final_png, out_png)
-        tmp_final_png = None
-        return out_png
-    finally:
-        for p in (tmp_svg, tmp_raw_png, tmp_final_png):
-            if p is not None:
-                p.unlink(missing_ok=True)
-
 
 def brand_export_all_pngs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Path]:
     """Export all 4 canonical sRGB ICC-profile-embedded PNG masters in ``assets/brand/``."""
@@ -1093,12 +869,14 @@ def brand_export_all_pngs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Path]
         if not svg_path.is_file():
             raise FileNotFoundError(f"Missing brand SVG source: {svg_path}")
         png_path = brand_dir / png_name
-        _brand_rasterize_svg_exact(
-            svg_path.read_text(encoding="utf-8"),
+        rasterize_svg(
+            svg_path,
             png_path,
-            w,
-            h,
+            width=w,
+            height=h,
             transparent=transparent,
+            embed_srgb_icc=True,
+            timeout=BRAND_SUBPROCESS_TIMEOUT,
         )
         exported[png_name] = png_path
     return exported
@@ -1672,10 +1450,8 @@ def brand_audit_png_masters_and_downscale(brand_dir: Path = BRAND_ASSETS_DIR) ->
                         tmp_rt = Path(f2.name)
                     rgb.save(tmp_ref)
                     rt98.save(tmp_rt)
-                    res = subprocess.run(
+                    res = run_subprocess(
                         [s2_bin, str(tmp_ref), str(tmp_rt)],
-                        capture_output=True,
-                        text=True,
                         check=False,
                         timeout=BRAND_SUBPROCESS_TIMEOUT,
                     )

@@ -179,6 +179,22 @@
     "السحابة الوطنية",
     "الهوية الرقمية"
   ],
+  "editorial_rules": {
+    "forbidden_terms": [
+      {
+        "pattern": "وزارة\\s+الحوكمة\\s+والاقتصاد\\s+الرقمي",
+        "label": "legacy ministry name 'وزارة الحوكمة والاقتصاد الرقمي'",
+        "replacement": "وزارة الاقتصاد الرقمي"
+      }
+    ],
+    "metadata_opening_forbidden_terms": [
+      {
+        "pattern": "وزارة\\s+الاقتصاد\\s+الرقمي\\s+والحوكمة",
+        "label": "non-canonical ministry name 'وزارة الاقتصاد الرقمي والحوكمة' in opening/editorial metadata",
+        "replacement": "وزارة الاقتصاد الرقمي"
+      }
+    ]
+  },
   "verification": {
     "log_filename": "verification-round36.md",
     "unresolved_item_numbers": [141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 278],

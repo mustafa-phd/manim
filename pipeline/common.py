@@ -32,15 +32,29 @@ from components.tokens import (
     OfflineModeError as OfflineModeError,
     _atomic_write_bytes as _atomic_write_bytes,
     _atomic_write_text as _atomic_write_text,
-    _precheck_png_pixel_cap as _precheck_png_pixel_cap,
     enforce_pillow_pixel_cap as enforce_pillow_pixel_cap,
     is_offline_mode as is_offline_mode,
     require_online as require_online,
     safe_open_image as safe_open_image,
 )
 
+# Canonical FFmpeg / ffprobe timeout constants (seconds) — single source of truth
 DEFAULT_FFPROBE_TIMEOUT = 30.0
 DEFAULT_FFMPEG_TIMEOUT = 300.0
+DEFAULT_QC_FFMPEG_TIMEOUT = 120.0
+DEFAULT_MASTERING_FFMPEG_TIMEOUT = 600.0
+
+# Canonical caption timing, audio headroom, native media resolution & Arabic diacritic constants
+MIN_CAPTION_DUR_S = 0.833
+MAX_CAPTION_DUR_S = 7.0
+MIN_CAPTION_GAP_S = 0.083
+WCAG_BG_HEADROOM_DB = -20.0
+DUBBING_SFX_GAIN_BOUNDS_DB: tuple[float, float] = (-22.0, WCAG_BG_HEADROOM_DB)
+MIN_MANIFEST_NATIVE_WIDTH = 3840
+MIN_MANIFEST_NATIVE_HEIGHT = 2160
+STRICT_8K_NATIVE_WIDTH = 7680
+STRICT_8K_NATIVE_HEIGHT = 4320
+_ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
 
 # Strict FFmpeg protocol prefix detector (e.g. http://, concat:, pipe:, subfile:, crypto:, data:)
 # Ignores single-letter Windows drive prefixes like C:\ or C:/
@@ -247,6 +261,39 @@ EXPORT_PROFILE_ALIASES: dict[str, str] = {
 }
 
 
+_MASTERING_PROFILE_DEFAULTS: dict[str, object] = {
+    "scan_type": "progressive",
+    "interlaced": False,
+    "entropy_coding": "cabac",
+    "coder": 1,
+    "rate_control_mode": "constrained_vbr",
+    "supports_two_pass": True,
+    "gop_seconds": 2,
+    "gop_frames": 120,
+    "closed_gop": True,
+    "sc_threshold": 0,
+    "b_frames": 2,
+    "tune": "animation",
+    "aq_mode": 2,
+    "deblock": "1,1",
+    "faststart": True,
+    "audio_codec": "aac",
+    "audio_profile": "aac_low",
+    "audio_channels": 2,
+    "loudness_standard": "youtube",
+}
+_MASTERING_OMIT_KEYS = frozenset({
+    "platform_label",
+    "accepted_pre_upload_codecs",
+    "codec_label",
+    "fix_codec",
+    "fix_resolution",
+    "qc_optional_mezzanine_codec",
+    "filename_suffix",
+})
+_PRE_UPLOAD_MIN_FPS = 59.94
+
+
 def resolve_export_profile_name(profile: str) -> str:
     """Resolve an export profile name or alias to its canonical key in ``CANONICAL_EXPORT_PROFILES``."""
     key = str(profile or "").strip().lower()
@@ -255,6 +302,139 @@ def resolve_export_profile_name(profile: str) -> str:
         valid = ", ".join(sorted(CANONICAL_EXPORT_PROFILES.keys()))
         raise ValueError(f"Unsupported export profile {profile!r}; expected one of: {valid}")
     return canonical
+
+
+def project_export_profile(
+    profile: str | Mapping[str, object],
+    *,
+    view: str = "canonical",
+    output_stem: str | None = None,
+) -> dict[str, object]:
+    """Project a canonical export profile into a consumer-specific dictionary view.
+
+    Supported ``view`` values: ``"canonical"``, ``"mastering"``, ``"pre_upload"``,
+    ``"qc_core"``, and ``"qc_local"``.
+    """
+    canonical = (
+        CANONICAL_EXPORT_PROFILES[resolve_export_profile_name(profile)]
+        if isinstance(profile, str)
+        else profile
+    )
+    if view == "canonical":
+        return dict(canonical)
+    if view == "mastering":
+        spec: dict[str, object] = dict(_MASTERING_PROFILE_DEFAULTS)
+        for k, v in canonical.items():
+            if k in _MASTERING_OMIT_KEYS:
+                continue
+            spec[k] = list(v) if isinstance(v, tuple) and k == "valid_color_transfers" else v
+        spec["loudness_standard"] = "youtube"
+        if output_stem:
+            spec["default_filename"] = f"{output_stem}_{canonical['filename_suffix']}.mp4"
+        return spec
+    if view == "pre_upload":
+        return {
+            "name": canonical["name"],
+            "platform": canonical["platform_label"],
+            "width": canonical["width"],
+            "height": canonical["height"],
+            "codecs": canonical["accepted_pre_upload_codecs"],
+            "preferred_codec": canonical["codec_name"],
+            "codec_label": canonical["codec_label"],
+            "min_fps": _PRE_UPLOAD_MIN_FPS,
+            "color": canonical["color_space"],
+            "audio_sample_rate": canonical["audio_sample_rate"],
+            "fix_codec": canonical["fix_codec"],
+            "fix_resolution": canonical["fix_resolution"],
+        }
+    if view == "qc_core":
+        return {
+            "name": canonical["name"],
+            "width": canonical["width"],
+            "height": canonical["height"],
+            "fps": canonical["fps"],
+            "codec_name": canonical["codec_name"],
+            "profile": canonical["ffprobe_profile"],
+            "level": canonical["ffprobe_level"],
+            "pix_fmt": canonical["pix_fmt"],
+            "video_tag": canonical["video_tag"],
+            "color_space": canonical["color_space"],
+            "color_primaries": canonical["color_primaries"],
+            "valid_color_transfers": tuple(canonical["valid_color_transfers"]),
+            "color_range": canonical["color_range"],
+            "min_bitrate_mbps": canonical["qc_min_bitrate_mbps"],
+            "target_bitrate_mbps": canonical["target_bitrate_mbps"],
+            "max_bitrate_mbps": canonical["qc_max_bitrate_mbps"],
+        }
+    if view == "qc_local":
+        prof: dict[str, object] = {
+            "name": canonical["name"],
+            "color_standard": canonical["color_standard"],
+            "codec_name": canonical["codec_name"],
+            "profile": canonical["ffprobe_profile"],
+            "pix_fmt": canonical["pix_fmt"],
+            "color_space": canonical["color_space"],
+            "color_primaries": canonical["color_primaries"],
+            "color_transfers": tuple(canonical["valid_color_transfers"]),
+            "color_range": canonical["color_range"],
+            "width": canonical["width"],
+            "height": canonical["height"],
+            "fps": canonical["fps"],
+            "level": canonical["ffprobe_level"],
+            "min_bitrate_mbps": canonical["qc_min_bitrate_mbps"],
+            "target_bitrate_mbps": canonical["target_bitrate_mbps"],
+            "max_bitrate_mbps": canonical["qc_max_bitrate_mbps"],
+            "audio_sample_rate": canonical["audio_sample_rate"],
+            "loudness_standard": canonical["loudness_standard"],
+            "loudness_lufs": canonical["loudness_lufs"],
+            "loudness_tolerance_lu": canonical["loudness_tolerance_lu"],
+            "true_peak_max_dbtp": canonical["true_peak_dbtp"],
+        }
+        if canonical.get("video_tag"):
+            prof["codec_tag_string"] = canonical["video_tag"]
+        if canonical.get("qc_optional_mezzanine_codec"):
+            prof["optional_mezzanine_codec"] = canonical["qc_optional_mezzanine_codec"]
+        if canonical.get("experimental"):
+            prof["experimental"] = True
+        return prof
+    raise ValueError(f"Unsupported export profile view {view!r}")
+
+
+def resolve_export_profile(
+    profile: str | None = None,
+    *,
+    width: int | None = None,
+    height: int | None = None,
+    view: str = "canonical",
+    output_stem: str | None = None,
+    allow_auto: bool = True,
+    allowed_profiles: Collection[str] | None = None,
+    default_on_auto_miss: str | None = None,
+) -> dict[str, object] | None:
+    """Resolve an explicit or geometry-inferred export profile and return its projected view."""
+    norm = str(profile).strip().lower() if profile is not None else ""
+    if norm and not (allow_auto and norm == "auto"):
+        canonical = resolve_export_profile_name(norm)
+        if allowed_profiles is not None and canonical not in allowed_profiles:
+            supported = ", ".join(sorted(allowed_profiles))
+            raise ValueError(
+                f"Unsupported export profile {profile!r}; expected one of: {supported}"
+            )
+        return project_export_profile(canonical, view=view, output_stem=output_stem)
+
+    if not allow_auto:
+        return None
+    if (width, height) == (STRICT_8K_NATIVE_WIDTH, STRICT_8K_NATIVE_HEIGHT):
+        inferred = "youtube-8k60"
+    elif (width, height) == (1920, 1080):
+        inferred = "facebook-1080p60"
+    else:
+        inferred = default_on_auto_miss
+    if not inferred:
+        return None
+    if allowed_profiles is not None and inferred not in allowed_profiles:
+        return None
+    return project_export_profile(inferred, view=view, output_stem=output_stem)
 
 
 def read_png_dimensions(path: str | Path) -> tuple[int, int]:
@@ -305,60 +485,140 @@ def _sanitize_svg_markup_common(svg_text: str, *, reject_dtd: bool = True) -> st
 sanitize_svg_markup = _sanitize_svg_markup_common
 
 
-def rasterize_svg_chromium(
-    svg_path: str | Path,
+def _srgb_icc_bytes() -> bytes:
+    """Return canonical ITU-R BT.709 sRGB ICC profile bytes via Pillow ImageCms."""
+    from PIL import ImageCms
+
+    return ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+
+
+def rasterize_svg(
+    svg_source: str | Path,
     out_png: str | Path,
     *,
     width: int = 1024,
     height: int = 1024,
+    transparent: bool = False,
+    embed_srgb_icc: bool = False,
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+    backends: Sequence[str] = ("rsvg-convert", "cairosvg", "chromium"),
     chromium_bin: str | None = None,
 ) -> Path:
-    """Strictly validate/sanitize a local SVG, rasterize via isolated headless Chromium, and write atomically."""
-    src = Path(svg_path).resolve()
-    if not src.is_file():
-        raise FileNotFoundError(f"SVG source not found: {src}")
+    """Strictly validate/sanitize SVG (path or markup), rasterize via backend chain, and write atomically.
 
+    Supports ``rsvg-convert``, ``cairosvg``, and isolated headless Chromium (all external commands
+    routed through ``run_subprocess``), with optional exact Lanczos sizing and sRGB ICC embedding.
+    """
     from components.icons import validate_and_sanitize_svg_strict
 
-    raw_svg = src.read_text(encoding="utf-8")
+    if isinstance(svg_source, Path) or (
+        isinstance(svg_source, str) and not svg_source.lstrip().startswith("<")
+    ):
+        src = Path(svg_source).resolve()
+        if not src.is_file():
+            raise FileNotFoundError(f"SVG source not found: {src}")
+        raw_svg = src.read_text(encoding="utf-8")
+        source_label = str(src)
+    else:
+        raw_svg = str(svg_source)
+        source_label = str(out_png)
+
     validated = validate_and_sanitize_svg_strict(raw_svg)
     sanitized_svg = sanitize_svg_markup(validated, reject_dtd=True)
 
-    chrome = (
-        chromium_bin
-        or shutil.which("google-chrome")
-        or shutil.which("chromium")
-        or shutil.which("chromium-browser")
-    )
-    if not chrome:
-        raise RuntimeError("Headless Chromium binary not found on PATH")
-
     dest = Path(out_png)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp_svg_path: Path | None = None
-    try:
-        with tempfile.TemporaryDirectory(prefix="chromium_svg_") as tmp_dir:
-            tmp_dir_p = Path(tmp_dir)
-            tmp_svg_path = (tmp_dir_p / "sanitized.svg").resolve()
-            tmp_svg_path.write_text(sanitized_svg, encoding="utf-8")
-            tmp_png = tmp_dir_p / "render.png"
-            cmd = [
-                chrome,
-                "--headless=new",
-                *CHROMIUM_SVG_ISOLATION_ARGS,
-                f"--window-size={int(width)},{int(height)}",
-                "--default-background-color=00000000",
-                f"--screenshot={tmp_png}",
-                tmp_svg_path.as_uri(),
-            ]
-            run_subprocess(cmd, check=True, timeout=timeout)
-            if not tmp_png.is_file() or tmp_png.stat().st_size == 0:
-                raise RuntimeError(f"Headless Chromium produced no PNG output for {src}")
-            return _atomic_copy_file(tmp_png, dest)
-    finally:
-        if tmp_svg_path is not None:
-            tmp_svg_path.unlink(missing_ok=True)
+    w, h = int(width), int(height)
+
+    with tempfile.TemporaryDirectory(prefix="svg_raster_") as tmp_dir:
+        tmp_dir_p = Path(tmp_dir)
+        tmp_svg = (tmp_dir_p / "sanitized.svg").resolve()
+        tmp_svg.write_text(sanitized_svg, encoding="utf-8")
+        tmp_raw_png = (tmp_dir_p / "render.png").resolve()
+        rendered = False
+
+        for backend in backends:
+            if rendered:
+                break
+            if backend == "rsvg-convert":
+                rsvg_bin = shutil.which("rsvg-convert")
+                if not rsvg_bin:
+                    continue
+                res = run_subprocess(
+                    [rsvg_bin, "-w", str(w), "-h", str(h), "-o", str(tmp_raw_png), "--", str(tmp_svg)],
+                    check=False,
+                    timeout=timeout,
+                    text=False,
+                )
+                rendered = res.returncode == 0 and tmp_raw_png.is_file() and tmp_raw_png.stat().st_size > 0
+            elif backend == "cairosvg":
+                try:
+                    import cairosvg
+
+                    cairosvg.svg2png(
+                        bytestring=sanitized_svg.encode("utf-8"),
+                        write_to=str(tmp_raw_png),
+                        output_width=w,
+                        output_height=h,
+                    )
+                    rendered = tmp_raw_png.is_file() and tmp_raw_png.stat().st_size > 0
+                except Exception:
+                    rendered = False
+            elif backend == "chromium":
+                chrome = (
+                    chromium_bin
+                    or shutil.which("google-chrome")
+                    or shutil.which("chromium")
+                    or shutil.which("chromium-browser")
+                )
+                if not chrome:
+                    continue
+                target_uri = tmp_svg.as_uri()
+                if embed_srgb_icc:
+                    tmp_html = (tmp_dir_p / "render.html").resolve()
+                    tmp_html.write_text(
+                        "<!doctype html><html><head><meta charset='utf-8'>"
+                        f"<style>html,body{{margin:0;padding:0;width:{w}px;height:{h}px;"
+                        "overflow:hidden;background:transparent;}</style></head>"
+                        f"<body>{sanitized_svg}</body></html>",
+                        encoding="utf-8",
+                    )
+                    target_uri = tmp_html.as_uri()
+                cmd = [
+                    chrome,
+                    "--headless=new",
+                    *CHROMIUM_SVG_ISOLATION_ARGS,
+                    f"--window-size={w},{h}",
+                    "--hide-scrollbars",
+                    f"--screenshot={tmp_raw_png}",
+                ]
+                if transparent or not embed_srgb_icc:
+                    cmd.append("--default-background-color=00000000")
+                cmd.append(target_uri)
+                res = run_subprocess(cmd, check=False, timeout=timeout, text=False)
+                rendered = res.returncode == 0 and tmp_raw_png.is_file() and tmp_raw_png.stat().st_size > 0
+
+        if not rendered:
+            raise RuntimeError(
+                f"Failed to rasterize SVG ({source_label}) via backends {tuple(backends)}"
+            )
+
+        if not embed_srgb_icc:
+            return _atomic_copy_file(tmp_raw_png, dest)
+
+        from PIL import Image
+
+        with safe_open_image(tmp_raw_png) as img:
+            if transparent:
+                out_img = img.convert("RGBA")
+            else:
+                out_img = img.convert("RGBA") if img.mode == "RGBA" else img.convert("RGB")
+            if out_img.size != (w, h):
+                out_img = out_img.resize((w, h), Image.Resampling.LANCZOS)
+            icc_bytes = _srgb_icc_bytes()
+            tmp_final = (tmp_dir_p / "final.png").resolve()
+            out_img.save(tmp_final, format="PNG", icc_profile=icc_bytes, optimize=True)
+        return _atomic_copy_file(tmp_final, dest)
 
 
 
@@ -759,9 +1019,19 @@ __all__ = sorted({
     "CHROMIUM_SVG_ISOLATION_ARGS",
     "DEFAULT_FFMPEG_TIMEOUT",
     "DEFAULT_FFPROBE_TIMEOUT",
+    "DEFAULT_MASTERING_FFMPEG_TIMEOUT",
+    "DEFAULT_QC_FFMPEG_TIMEOUT",
+    "DUBBING_SFX_GAIN_BOUNDS_DB",
     "EXPORT_PROFILE_ALIASES",
+    "MAX_CAPTION_DUR_S",
     "MAX_IMAGE_PIXELS",
+    "MIN_CAPTION_DUR_S",
+    "MIN_CAPTION_GAP_S",
+    "MIN_MANIFEST_NATIVE_HEIGHT",
+    "MIN_MANIFEST_NATIVE_WIDTH",
     "OfflineModeError",
+    "STRICT_8K_NATIVE_HEIGHT",
+    "STRICT_8K_NATIVE_WIDTH",
     "TTML_1_0_NAMESPACE",
     "TTML_1_0_PARAMETER_NAMESPACE",
     "TTML_1_0_STYLING_NAMESPACE",
@@ -769,6 +1039,8 @@ __all__ = sorted({
     "TTML_LTR_FONT_FAMILY",
     "TTML_RTL_FONT_FAMILY",
     "TTML_RTL_LANGUAGES",
+    "WCAG_BG_HEADROOM_DB",
+    "_ARABIC_DIACRITICS_RE",
     "_atomic_copy_file",
     "_atomic_write_bytes",
     "_atomic_write_text",
@@ -779,9 +1051,11 @@ __all__ = sorted({
     "parse_frame_rate",
     "probe",
     "probe_media",
-    "rasterize_svg_chromium",
+    "project_export_profile",
+    "rasterize_svg",
     "read_png_dimensions",
     "require_online",
+    "resolve_export_profile",
     "resolve_export_profile_name",
     "run",
     "run_subprocess",

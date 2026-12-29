@@ -51,15 +51,27 @@ try:
     )
     from pipeline.common import (
         CANONICAL_EXPORT_PROFILES,
+        DEFAULT_FFPROBE_TIMEOUT,
+        DEFAULT_QC_FFMPEG_TIMEOUT,
         EXPORT_PROFILE_ALIASES,
+        MAX_CAPTION_DUR_S,
+        MIN_CAPTION_DUR_S,
+        MIN_CAPTION_GAP_S,
+        MIN_MANIFEST_NATIVE_HEIGHT,
+        MIN_MANIFEST_NATIVE_WIDTH,
+        STRICT_8K_NATIVE_HEIGHT,
+        STRICT_8K_NATIVE_WIDTH,
         TTML_1_0_NAMESPACE,
         TTML_1_0_STYLING_NAMESPACE,
         TTML_1_0_VERSION,
         TTML_RTL_LANGUAGES,
+        _ARABIC_DIACRITICS_RE,
         _atomic_write_text,
         parse_ast_cached as _parse_ast_cached,
         parse_frame_rate as _common_parse_frame_rate,
+        project_export_profile,
         read_png_dimensions,
+        resolve_export_profile,
         run_subprocess as _common_run_subprocess,
         safe_float as _common_safe_float,
         safe_int as _common_safe_int,
@@ -67,8 +79,6 @@ try:
     )
     from pipeline.episode import (
         DEFAULT_EPISODE_SLUG,
-        DEFAULT_FFPROBE_TIMEOUT,
-        DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
         REPO_ROOT,
         _resolve_contained_episode_file,
         load_episode_config,
@@ -85,6 +95,7 @@ try:
         _analyze_rgb_frames_numpy as _analyze_rgb_frames_numpy,
         _analyze_rgb_frames_pure as _analyze_rgb_frames_pure,
         _grid_block_slices as _grid_block_slices,
+        _iter_episode_term_rules,
         _resolve_flash_sample_fps as _resolve_flash_sample_fps,
         _safe_ffmpeg_io_path,
         _stream_rgb24_frames as _stream_rgb24_frames,
@@ -112,15 +123,27 @@ except ImportError:
     )
     from common import (  # type: ignore[no-redef]
         CANONICAL_EXPORT_PROFILES,
+        DEFAULT_FFPROBE_TIMEOUT,
+        DEFAULT_QC_FFMPEG_TIMEOUT,
         EXPORT_PROFILE_ALIASES,
+        MAX_CAPTION_DUR_S,
+        MIN_CAPTION_DUR_S,
+        MIN_CAPTION_GAP_S,
+        MIN_MANIFEST_NATIVE_HEIGHT,
+        MIN_MANIFEST_NATIVE_WIDTH,
+        STRICT_8K_NATIVE_HEIGHT,
+        STRICT_8K_NATIVE_WIDTH,
         TTML_1_0_NAMESPACE,
         TTML_1_0_STYLING_NAMESPACE,
         TTML_1_0_VERSION,
         TTML_RTL_LANGUAGES,
+        _ARABIC_DIACRITICS_RE,
         _atomic_write_text,
         parse_ast_cached as _parse_ast_cached,
         parse_frame_rate as _common_parse_frame_rate,
+        project_export_profile,
         read_png_dimensions,
+        resolve_export_profile,
         run_subprocess as _common_run_subprocess,
         safe_float as _common_safe_float,
         safe_int as _common_safe_int,
@@ -128,8 +151,6 @@ except ImportError:
     )
     from episode import (  # type: ignore[no-redef]
         DEFAULT_EPISODE_SLUG,
-        DEFAULT_FFPROBE_TIMEOUT,
-        DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
         REPO_ROOT,
         _resolve_contained_episode_file,
         load_episode_config,
@@ -146,6 +167,7 @@ except ImportError:
         _analyze_rgb_frames_numpy as _analyze_rgb_frames_numpy,
         _analyze_rgb_frames_pure as _analyze_rgb_frames_pure,
         _grid_block_slices as _grid_block_slices,
+        _iter_episode_term_rules,
         _resolve_flash_sample_fps as _resolve_flash_sample_fps,
         _safe_ffmpeg_io_path,
         _stream_rgb24_frames as _stream_rgb24_frames,
@@ -158,8 +180,6 @@ except ImportError:
         measure_loudness as _core_measure_loudness,
         scan_editorial_policy_text,
     )
-
-EPISODE_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
 
 # Canonical 5 domain test suites
 ROOT_TEST_SUITES = (
@@ -196,10 +216,6 @@ MAX_YT_THUMBNAIL_BYTES = 2 * 1024 * 1024  # YouTube Studio 2 MB thumbnail upload
 MAX_CHAPTER_TITLE_WORDS = 4
 MAX_CHAPTER_TITLE_CHARS = 30
 EXPECTED_PREVIEW_SIZE = (1280, 720)
-MIN_MANIFEST_NATIVE_WIDTH = 3840
-MIN_MANIFEST_NATIVE_HEIGHT = 2160
-STRICT_8K_NATIVE_WIDTH = 7680
-STRICT_8K_NATIVE_HEIGHT = 4320
 
 _ICON_STEMS_CACHE: dict[tuple[str, int], frozenset[str]] = {}
 _INVERT_MASK_LUT: tuple[int, ...] = tuple(255 if i == 0 else 0 for i in range(256))
@@ -225,7 +241,6 @@ def _get_available_icon_stems(icons_dir: Path) -> frozenset[str] | None:
 
 REQUIRED_THUMB_BG = "#12002B"
 DEFAULT_INDIGO_BG_RGB = (18, 0, 43)
-_ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
 _WORD_TOKEN_RE = re.compile(r"[\u0621-\u064A\u0660-\u0669A-Za-z0-9]+")
 _CHAPTER_LINE_RE = re.compile(r"^\s*-\s*`(\d{1,2}:\d{2}(?::\d{2})?)`\s+(.+)$")
 _BIDI_CTRL_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
@@ -236,9 +251,6 @@ MAX_CAPTION_CHARS_PER_LINE = 42
 MAX_CAPTION_CPS = 17.0
 MAX_EN_CAPTION_CHARS_PER_LINE = 42
 MAX_EN_CAPTION_CPS = 17.0
-MIN_CAPTION_DUR_S = 0.833
-MAX_CAPTION_DUR_S = 7.0
-MIN_CAPTION_GAP_S = 0.083
 THUMBNAIL_PNG_WORKERS = 4
 VISUAL_QC_SMPTE_MARGIN_FRAC = 0.10
 SAFE_MARGIN_STANDARDS = ("EBU R95", "SMPTE ST 2046-1")
@@ -483,60 +495,15 @@ def parse_args(argv=None):
 MAX_AV_DURATION_DRIFT_S = 0.05
 MAX_GOP_SECONDS = 2.0
 
-def _derive_qc_local_profile(canonical):
-    prof = {
-        "name": canonical["name"],
-        "color_standard": canonical["color_standard"],
-        "codec_name": canonical["codec_name"],
-        "profile": canonical["ffprobe_profile"],
-        "pix_fmt": canonical["pix_fmt"],
-        "color_space": canonical["color_space"],
-        "color_primaries": canonical["color_primaries"],
-        "color_transfers": tuple(canonical["valid_color_transfers"]),
-        "color_range": canonical["color_range"],
-        "width": canonical["width"],
-        "height": canonical["height"],
-        "fps": canonical["fps"],
-        "level": canonical["ffprobe_level"],
-        "min_bitrate_mbps": canonical["qc_min_bitrate_mbps"],
-        "target_bitrate_mbps": canonical["target_bitrate_mbps"],
-        "max_bitrate_mbps": canonical["qc_max_bitrate_mbps"],
-        "audio_sample_rate": canonical["audio_sample_rate"],
-        "loudness_standard": canonical["loudness_standard"],
-        "loudness_lufs": canonical["loudness_lufs"],
-        "loudness_tolerance_lu": canonical["loudness_tolerance_lu"],
-        "true_peak_max_dbtp": canonical["true_peak_dbtp"],
-    }
-    if canonical.get("video_tag"):
-        prof["codec_tag_string"] = canonical["video_tag"]
-    if canonical.get("qc_optional_mezzanine_codec"):
-        prof["optional_mezzanine_codec"] = canonical["qc_optional_mezzanine_codec"]
-    if canonical.get("experimental"):
-        prof["experimental"] = True
-    return prof
-
-
 EXPORT_QC_PROFILES = {
-    name: _derive_qc_local_profile(spec)
-    for name, spec in CANONICAL_EXPORT_PROFILES.items()
+    name: project_export_profile(name, view="qc_local")
+    for name in CANONICAL_EXPORT_PROFILES
 }
 
 EXPORT_QC_PROFILE_ALIASES = {
     **{name: name for name in CANONICAL_EXPORT_PROFILES},
     **EXPORT_PROFILE_ALIASES,
 }
-
-
-def _resolve_export_qc_profile(profile):
-    """Resolve an export QC profile name or alias to its canonical spec dict."""
-    if profile is None:
-        return None
-    key = str(profile).strip().lower()
-    canonical = EXPORT_QC_PROFILE_ALIASES.get(key)
-    if canonical is None:
-        valid = ", ".join(sorted(EXPORT_QC_PROFILES.keys()))
-        raise ValueError(f"Unsupported export QC profile {profile!r}; expected one of: {valid}")
-    return dict(EXPORT_QC_PROFILES[canonical])
 
 
 def _safe_float(raw):
@@ -612,7 +579,7 @@ def _probe_export_keyframes(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
 probe_keyframes = _probe_export_keyframes
 
 
-def measure_audio_loudness_and_silence(video_path, *, silence_d=2.0, timeout=DEFAULT_FFMPEG_TIMEOUT):
+def measure_audio_loudness_and_silence(video_path, *, silence_d=2.0, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
     """Delegate single-pass loudness + silence measurement to canonical `pipeline.qc_core.measure_loudness`."""
     try:
         res = _core_measure_loudness(
@@ -635,7 +602,7 @@ def measure_audio_loudness_and_silence(video_path, *, silence_d=2.0, timeout=DEF
     }
 
 
-def _measure_export_loudness(video_path, timeout=DEFAULT_FFMPEG_TIMEOUT):
+def _measure_export_loudness(video_path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
     """Measure integrated LUFS, LRA, and True Peak (dBTP) via canonical `pipeline.qc_core.measure_loudness`."""
     res = measure_audio_loudness_and_silence(video_path, timeout=timeout)
     return {
@@ -676,7 +643,7 @@ def measure_video_vmaf(
     *,
     min_vmaf=DEFAULT_VMAF_MIN_SCORE,
     model="auto",
-    timeout=DEFAULT_FFMPEG_TIMEOUT,
+    timeout=DEFAULT_QC_FFMPEG_TIMEOUT,
 ):
     """Measure perceptual SDR VMAF score between distorted and reference videos.
 
@@ -797,7 +764,7 @@ def measure_video_xpsnr(
     reference_path,
     *,
     min_xpsnr=DEFAULT_XPSNR_MIN_DB,
-    timeout=DEFAULT_FFMPEG_TIMEOUT,
+    timeout=DEFAULT_QC_FFMPEG_TIMEOUT,
 ):
     """Measure perceptual XPSNR (dB) between distorted and reference videos via FFmpeg's `xpsnr` filter.
 
@@ -1086,7 +1053,7 @@ def evaluate_export_media(
     max_av_drift_s=MAX_AV_DURATION_DRIFT_S,
 ):
     """Evaluate empirical ffprobe, GOP, MP4 atom, loudness, and local media QC checks via canonical `qc_core`."""
-    explicit_spec = _resolve_export_qc_profile(profile)
+    explicit_spec = resolve_export_profile(profile, view="qc_local", allow_auto=False)
     eff_profile = explicit_spec["name"] if explicit_spec is not None else profile
     _, core_report = _core_evaluate_export_encoding(
         probe_payload or {},
@@ -1144,7 +1111,7 @@ def inspect_export_media(
     check_xpsnr=None,
     check_c2pa=True,
     timeout=DEFAULT_FFPROBE_TIMEOUT,
-    loudness_timeout=DEFAULT_FFMPEG_TIMEOUT,
+    loudness_timeout=DEFAULT_QC_FFMPEG_TIMEOUT,
 ):
     """Empirically verify a rendered MP4 export via ffprobe, MP4 atom scan, ebur128,
     WCAG 2.2 SC 2.3.1 flash screening, SDR VMAF, XPSNR, and pure-Python C2PA JUMBF audit."""
@@ -1153,7 +1120,7 @@ def inspect_export_media(
         raise FileNotFoundError(f"Export media file not found: {p}")
 
     # Validate profile early before running external probes
-    _resolve_export_qc_profile(profile)
+    resolve_export_profile(profile, view="qc_local", allow_auto=False)
 
     probe_payload = _probe_export_streams(p, timeout=timeout)
     streams = probe_payload.get("streams") or []
@@ -2174,6 +2141,262 @@ def check_safe_margin_bounds(x0, x1, y0, y1, *, label="", tol=1e-2):
     return {"ok": not violations, "violations": violations}
 
 
+def _ast_scan_rtl_and_call_guards(tree, rel):
+    """Inspect a module AST for raw Text/MarkupText bypasses, DecimalNumber font guards, max_width, and bignum floors."""
+    rtl_bypass_violations = []
+    layout_icon_violations = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        fn = node.func
+        fn_name = (
+            fn.id
+            if isinstance(fn, ast.Name)
+            else (fn.attr if isinstance(fn, ast.Attribute) else None)
+        )
+        if fn_name in ("Text", "MarkupText"):
+            rtl_bypass_violations.append(
+                f"{rel}:{node.lineno}: raw {fn_name}() bypass outside components/arabic.py "
+                "(use components.arabic.ar / big / sub)"
+            )
+        if fn_name == "DecimalNumber":
+            for kw in node.keywords:
+                if kw.arg != "mob_class":
+                    continue
+                mc = kw.value
+                mc_name = (
+                    mc.id
+                    if isinstance(mc, ast.Name)
+                    else (mc.attr if isinstance(mc, ast.Attribute) else None)
+                )
+                if mc_name == "Text":
+                    has_kufi_font = any(
+                        k.arg == "font"
+                        and (
+                            (isinstance(k.value, ast.Constant) and k.value.value == "Noto Kufi Arabic")
+                            or (isinstance(k.value, ast.Name) and k.value.id in ("FONT", "AR_FONT"))
+                        )
+                        for k in node.keywords
+                    )
+                    if not has_kufi_font:
+                        layout_icon_violations.append(
+                            f"{rel}:{node.lineno}: DecimalNumber(..., mob_class=Text) missing "
+                            "Noto Kufi Arabic font (use counter_num() or mob_class=partial(Text, font=FONT))"
+                        )
+                elif isinstance(mc, ast.Call):
+                    p_fn = mc.func
+                    p_name = (
+                        p_fn.id
+                        if isinstance(p_fn, ast.Name)
+                        else (p_fn.attr if isinstance(p_fn, ast.Attribute) else None)
+                    )
+                    if p_name == "partial" and mc.args:
+                        a0 = mc.args[0]
+                        a0_name = (
+                            a0.id
+                            if isinstance(a0, ast.Name)
+                            else (a0.attr if isinstance(a0, ast.Attribute) else None)
+                        )
+                        if a0_name == "Text":
+                            has_kufi_font = any(
+                                k.arg == "font"
+                                and (
+                                    (isinstance(k.value, ast.Constant) and k.value.value == "Noto Kufi Arabic")
+                                    or (isinstance(k.value, ast.Name) and k.value.id in ("FONT", "AR_FONT"))
+                                )
+                                for k in mc.keywords
+                            )
+                            if not has_kufi_font:
+                                layout_icon_violations.append(
+                                    f"{rel}:{node.lineno}: DecimalNumber(..., mob_class=partial(Text, ...)) "
+                                    "missing Noto Kufi Arabic font"
+                                )
+        for kw in node.keywords:
+            if kw.arg == "max_width":
+                mw_val = None
+                if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)) and not isinstance(kw.value.value, bool):
+                    mw_val = float(kw.value.value)
+                elif (
+                    isinstance(kw.value, ast.UnaryOp)
+                    and isinstance(kw.value.op, (ast.UAdd, ast.USub))
+                    and isinstance(kw.value.operand, ast.Constant)
+                    and isinstance(kw.value.operand.value, (int, float))
+                    and not isinstance(kw.value.operand.value, bool)
+                ):
+                    mw_val = float(kw.value.operand.value) * (-1.0 if isinstance(kw.value.op, ast.USub) else 1.0)
+                if mw_val is not None and mw_val > float(_TOKENS_HEADLINE_MAX_WIDTH) + 1e-9:
+                    layout_icon_violations.append(
+                        f"{rel}:{node.lineno}: max_width={mw_val:g} exceeds {_TOKENS_HEADLINE_MAX_WIDTH:g} "
+                        "(exact 10% safe-margin budget)"
+                    )
+        if fn_name == "bignum":
+            sz_node = None
+            for kw in node.keywords:
+                if kw.arg == "size":
+                    sz_node = kw.value
+                    break
+            if sz_node is None and len(node.args) >= 2:
+                sz_node = node.args[1]
+            if (
+                isinstance(sz_node, ast.Constant)
+                and isinstance(sz_node.value, (int, float))
+                and not isinstance(sz_node.value, bool)
+                and float(sz_node.value) < float(_TOKENS_MIN_FONT_SIZE)
+            ):
+                layout_icon_violations.append(
+                    f"{rel}:{node.lineno}: bignum() size={sz_node.value:g} < {_TOKENS_MIN_FONT_SIZE}pt "
+                    "mobile typography floor"
+                )
+    layout_icon_violations.extend(
+        _audit_smartphone_and_typography_ast(tree, rel, is_chapter=False)
+    )
+    return rtl_bypass_violations, layout_icon_violations
+
+
+def _ast_scan_chapter_literals_and_icons(tree, rel, doc_ids, available_icons, *, editorial_rules=None):
+    """Audit chapter string literals for BiDi/editorial/numeral hygiene and call sites for rotated text or missing icons."""
+    bidi_numeral_violations = []
+    layout_icon_violations = []
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and id(node) not in doc_ids
+        ):
+            val = node.value
+            bidi_numeral_violations.extend(
+                scan_editorial_policy_text(
+                    val,
+                    location=f"{rel}:{node.lineno}",
+                    editorial_rules=editorial_rules,
+                )
+            )
+            if _has_unbalanced_bidi(val):
+                bidi_numeral_violations.append(
+                    f"{rel}:{node.lineno}: unbalanced BiDi isolate/override control characters"
+                )
+            if _INVERTED_PCT_RANGE_RE.search(val):
+                bidi_numeral_violations.append(
+                    f"{rel}:{node.lineno}: inverted compound percentage range (%B-%A) forbidden (use ar_numeric_expr) in {val[:48]!r}"
+                )
+            if _BROKEN_PCT_QUESTION_RE.search(val):
+                bidi_numeral_violations.append(
+                    f"{rel}:{node.lineno}: broken '% ؟' placeholder token forbidden in {val[:48]!r}"
+                )
+            if _BROKEN_LEADING_PCT_RE.search(val):
+                bidi_numeral_violations.append(
+                    f"{rel}:{node.lineno}: broken numeric percentage unit (use '88%' not '%88') in {val[:48]!r}"
+                )
+            if _REVERSED_ARABIC_DATE_RE.search(val):
+                bidi_numeral_violations.append(
+                    f"{rel}:{node.lineno}: un-isolated reversed numeric date in Arabic copy ({val[:48]!r})"
+                )
+            if _EASTERN_ARABIC_DIGITS_RE.search(val):
+                kind = (
+                    "mixed Eastern/Western numerals"
+                    if _WESTERN_ASCII_DIGITS_RE.search(val)
+                    else "non-unified Eastern Arabic numerals (use Western 0-9)"
+                )
+                bidi_numeral_violations.append(f"{rel}:{node.lineno}: {kind} in {val[:48]!r}")
+            if (
+                "\n" not in val
+                and len(val) > 120
+                and any("\u0600" <= ch <= "\u06ff" for ch in val)
+            ):
+                layout_icon_violations.append(
+                    f"{rel}:{node.lineno}: unwrapped single-line Arabic copy ({len(val)} chars > 120; wrap or split lines)"
+                )
+        elif isinstance(node, ast.Call):
+            fn = node.func
+            if isinstance(fn, ast.Attribute) and fn.attr == "rotate":
+                recv = fn.value
+                is_text_call = (
+                    isinstance(recv, ast.Call)
+                    and isinstance(recv.func, ast.Name)
+                    and recv.func.id in ("ar", "big", "sub", "ar_para", "ar_lines")
+                )
+                is_text_var = (
+                    isinstance(recv, ast.Name)
+                    and any(tok in recv.id.lower() for tok in ("title", "label", "txt", "text", "heading", "caption"))
+                )
+                if is_text_call or is_text_var:
+                    layout_icon_violations.append(
+                        f"{rel}:{node.lineno}: tilted/rotated Arabic text call (.rotate() breaks horizontal RTL legibility)"
+                    )
+            if available_icons is not None:
+                for kw in node.keywords:
+                    if (
+                        kw.arg == "icon_name"
+                        and isinstance(kw.value, ast.Constant)
+                        and isinstance(kw.value.value, str)
+                    ):
+                        iname = kw.value.value.strip().removesuffix(".svg")
+                        if iname and iname not in available_icons:
+                            layout_icon_violations.append(
+                                f"{rel}:{node.lineno}: icon_name={iname!r} missing from assets/icons/"
+                            )
+                fn_name = (
+                    fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else None)
+                )
+                if (
+                    fn_name in ("load_icon", "deep_icon")
+                    and node.args
+                    and isinstance(node.args[0], ast.Constant)
+                    and isinstance(node.args[0].value, str)
+                ):
+                    iname = node.args[0].value.strip().removesuffix(".svg")
+                    if iname and iname not in available_icons:
+                        layout_icon_violations.append(
+                            f"{rel}:{node.lineno}: {fn_name}({iname!r}) missing from assets/icons/"
+                        )
+    return bidi_numeral_violations, layout_icon_violations
+
+
+def _ast_check_scene_inheritance(tree, rel, filename):
+    """Verify ShotScene and SyncedChapterScene inheritance rules for a chapter file."""
+    total = 0
+    compliant = 0
+    violations = []
+    if filename.startswith("shots"):
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef):
+                total += 1
+                base_names = {
+                    b.id if isinstance(b, ast.Name) else (b.attr if isinstance(b, ast.Attribute) else "")
+                    for b in node.bases
+                }
+                if "ShotScene" in base_names:
+                    compliant += 1
+                else:
+                    violations.append(
+                        f"{rel}:{node.lineno}: shot class {node.name} must inherit ShotScene"
+                    )
+    elif filename == "drivers.py" or filename.startswith("anim"):
+        synced_bases = {"SyncedChapterScene"}
+        class_nodes = [n for n in tree.body if isinstance(n, ast.ClassDef)]
+        changed = True
+        while changed:
+            changed = False
+            for node in class_nodes:
+                base_names = {
+                    b.id if isinstance(b, ast.Name) else (b.attr if isinstance(b, ast.Attribute) else "")
+                    for b in node.bases
+                }
+                if base_names & synced_bases and node.name not in synced_bases:
+                    synced_bases.add(node.name)
+                    changed = True
+        for node in class_nodes:
+            if node.name.startswith(("Chapter", "Synced")):
+                total += 1
+                if node.name in synced_bases:
+                    compliant += 1
+                else:
+                    violations.append(
+                        f"{rel}:{node.lineno}: chapter class {node.name} must inherit SyncedChapterScene"
+                    )
+    return total, compliant, violations
+
+
 def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
     """Static AST audit enforcing RTL-safe text routing, BiDi/numeral hygiene, and Scene base classes.
 
@@ -2191,15 +2414,15 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
     chapters_dir = ep_dir / "chapters"
+    plugin = load_episode_plugin(ep_dir.name, repo_root=root, required=False)
+    editorial_rules = plugin.editorial_rules if plugin is not None else None
 
     rtl_bypass_violations = []
     bidi_numeral_violations = []
     scene_inheritance_violations = []
     layout_icon_violations = []
-    icons_dir = root / "assets" / "icons"
-    available_icons = _get_available_icon_stems(icons_dir)
+    available_icons = _get_available_icon_stems(root / "assets" / "icons")
 
-    # 1. Raw Text() / MarkupText() bypass scan outside components/arabic.py
     rtl_scan_files = []
     for sub in ("components", "pipeline"):
         sub_dir = root / sub
@@ -2225,112 +2448,10 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
         except SyntaxError as exc:
             rtl_bypass_violations.append(f"{rel}:{exc.lineno or 1}: SyntaxError ({exc.msg})")
             continue
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Call):
-                fn = node.func
-                fn_name = (
-                    fn.id
-                    if isinstance(fn, ast.Name)
-                    else (fn.attr if isinstance(fn, ast.Attribute) else None)
-                )
-                if fn_name in ("Text", "MarkupText"):
-                    rtl_bypass_violations.append(
-                        f"{rel}:{node.lineno}: raw {fn_name}() bypass outside components/arabic.py "
-                        "(use components.arabic.ar / big / sub)"
-                    )
-                if fn_name == "DecimalNumber":
-                    for kw in node.keywords:
-                        if kw.arg != "mob_class":
-                            continue
-                        mc = kw.value
-                        mc_name = (
-                            mc.id
-                            if isinstance(mc, ast.Name)
-                            else (mc.attr if isinstance(mc, ast.Attribute) else None)
-                        )
-                        if mc_name == "Text":
-                            has_kufi_font = any(
-                                k.arg == "font"
-                                and (
-                                    (isinstance(k.value, ast.Constant) and k.value.value == "Noto Kufi Arabic")
-                                    or (isinstance(k.value, ast.Name) and k.value.id in ("FONT", "AR_FONT"))
-                                )
-                                for k in node.keywords
-                            )
-                            if not has_kufi_font:
-                                layout_icon_violations.append(
-                                    f"{rel}:{node.lineno}: DecimalNumber(..., mob_class=Text) missing "
-                                    "Noto Kufi Arabic font (use counter_num() or mob_class=partial(Text, font=FONT))"
-                                )
-                        elif isinstance(mc, ast.Call):
-                            p_fn = mc.func
-                            p_name = (
-                                p_fn.id
-                                if isinstance(p_fn, ast.Name)
-                                else (p_fn.attr if isinstance(p_fn, ast.Attribute) else None)
-                            )
-                            if p_name == "partial" and mc.args:
-                                a0 = mc.args[0]
-                                a0_name = (
-                                    a0.id
-                                    if isinstance(a0, ast.Name)
-                                    else (a0.attr if isinstance(a0, ast.Attribute) else None)
-                                )
-                                if a0_name == "Text":
-                                    has_kufi_font = any(
-                                        k.arg == "font"
-                                        and (
-                                            (isinstance(k.value, ast.Constant) and k.value.value == "Noto Kufi Arabic")
-                                            or (isinstance(k.value, ast.Name) and k.value.id in ("FONT", "AR_FONT"))
-                                        )
-                                        for k in mc.keywords
-                                    )
-                                    if not has_kufi_font:
-                                        layout_icon_violations.append(
-                                            f"{rel}:{node.lineno}: DecimalNumber(..., mob_class=partial(Text, ...)) "
-                                            "missing Noto Kufi Arabic font"
-                                        )
-                for kw in node.keywords:
-                    if kw.arg == "max_width":
-                        mw_val = None
-                        if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)) and not isinstance(kw.value.value, bool):
-                            mw_val = float(kw.value.value)
-                        elif (
-                            isinstance(kw.value, ast.UnaryOp)
-                            and isinstance(kw.value.op, (ast.UAdd, ast.USub))
-                            and isinstance(kw.value.operand, ast.Constant)
-                            and isinstance(kw.value.operand.value, (int, float))
-                            and not isinstance(kw.value.operand.value, bool)
-                        ):
-                            mw_val = float(kw.value.operand.value) * (-1.0 if isinstance(kw.value.op, ast.USub) else 1.0)
-                        if mw_val is not None and mw_val > float(_TOKENS_HEADLINE_MAX_WIDTH) + 1e-9:
-                            layout_icon_violations.append(
-                                f"{rel}:{node.lineno}: max_width={mw_val:g} exceeds {_TOKENS_HEADLINE_MAX_WIDTH:g} "
-                                "(exact 10% safe-margin budget)"
-                            )
-                if fn_name == "bignum":
-                    sz_node = None
-                    for kw in node.keywords:
-                        if kw.arg == "size":
-                            sz_node = kw.value
-                            break
-                    if sz_node is None and len(node.args) >= 2:
-                        sz_node = node.args[1]
-                    if (
-                        isinstance(sz_node, ast.Constant)
-                        and isinstance(sz_node.value, (int, float))
-                        and not isinstance(sz_node.value, bool)
-                        and float(sz_node.value) < float(_TOKENS_MIN_FONT_SIZE)
-                    ):
-                        layout_icon_violations.append(
-                            f"{rel}:{node.lineno}: bignum() size={sz_node.value:g} < {_TOKENS_MIN_FONT_SIZE}pt "
-                            "mobile typography floor"
-                        )
-        layout_icon_violations.extend(
-            _audit_smartphone_and_typography_ast(tree, rel, is_chapter=False)
-        )
+        rtl_hits, call_layout_hits = _ast_scan_rtl_and_call_guards(tree, rel)
+        rtl_bypass_violations.extend(rtl_hits)
+        layout_icon_violations.extend(call_layout_hits)
 
-    # 2 & 3. Chapter BiDi/numeral consistency & Scene inheritance coverage
     scene_classes_total = 0
     scene_classes_compliant = 0
     chapter_files = sorted(chapters_dir.glob("*.py")) if chapters_dir.is_dir() else []
@@ -2350,134 +2471,20 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
         layout_icon_violations.extend(_audit_chapter_conduit_and_lint_ignore_ast(tree, rel))
         layout_icon_violations.extend(_audit_proportional_bar_clamp_ast(tree, rel))
         layout_icon_violations.extend(_audit_smartphone_and_typography_ast(tree, rel, is_chapter=True))
-        for node in ast.walk(tree):
-            if (
-                isinstance(node, ast.Constant)
-                and isinstance(node.value, str)
-                and id(node) not in doc_ids
-            ):
-                val = node.value
-                bidi_numeral_violations.extend(
-                    scan_editorial_policy_text(val, location=f"{rel}:{node.lineno}")
-                )
-                if _has_unbalanced_bidi(val):
-                    bidi_numeral_violations.append(
-                        f"{rel}:{node.lineno}: unbalanced BiDi isolate/override control characters"
-                    )
-                if _INVERTED_PCT_RANGE_RE.search(val):
-                    bidi_numeral_violations.append(
-                        f"{rel}:{node.lineno}: inverted compound percentage range (%B-%A) forbidden (use ar_numeric_expr) in {val[:48]!r}"
-                    )
-                if _BROKEN_PCT_QUESTION_RE.search(val):
-                    bidi_numeral_violations.append(
-                        f"{rel}:{node.lineno}: broken '% ؟' placeholder token forbidden in {val[:48]!r}"
-                    )
-                if _BROKEN_LEADING_PCT_RE.search(val):
-                    bidi_numeral_violations.append(
-                        f"{rel}:{node.lineno}: broken numeric percentage unit (use '88%' not '%88') in {val[:48]!r}"
-                    )
-                if _REVERSED_ARABIC_DATE_RE.search(val):
-                    bidi_numeral_violations.append(
-                        f"{rel}:{node.lineno}: un-isolated reversed numeric date in Arabic copy ({val[:48]!r})"
-                    )
-                if _EASTERN_ARABIC_DIGITS_RE.search(val):
-                    kind = (
-                        "mixed Eastern/Western numerals"
-                        if _WESTERN_ASCII_DIGITS_RE.search(val)
-                        else "non-unified Eastern Arabic numerals (use Western 0-9)"
-                    )
-                    bidi_numeral_violations.append(f"{rel}:{node.lineno}: {kind} in {val[:48]!r}")
-                if (
-                    "\n" not in val
-                    and len(val) > 120
-                    and any("\u0600" <= ch <= "\u06ff" for ch in val)
-                ):
-                    layout_icon_violations.append(
-                        f"{rel}:{node.lineno}: unwrapped single-line Arabic copy ({len(val)} chars > 120; wrap or split lines)"
-                    )
-            elif isinstance(node, ast.Call):
-                fn = node.func
-                if isinstance(fn, ast.Attribute) and fn.attr == "rotate":
-                    recv = fn.value
-                    is_text_call = (
-                        isinstance(recv, ast.Call)
-                        and isinstance(recv.func, ast.Name)
-                        and recv.func.id in ("ar", "big", "sub", "ar_para", "ar_lines")
-                    )
-                    is_text_var = (
-                        isinstance(recv, ast.Name)
-                        and any(tok in recv.id.lower() for tok in ("title", "label", "txt", "text", "heading", "caption"))
-                    )
-                    if is_text_call or is_text_var:
-                        layout_icon_violations.append(
-                            f"{rel}:{node.lineno}: tilted/rotated Arabic text call (.rotate() breaks horizontal RTL legibility)"
-                        )
-                if available_icons is not None:
-                    for kw in node.keywords:
-                        if (
-                            kw.arg == "icon_name"
-                            and isinstance(kw.value, ast.Constant)
-                            and isinstance(kw.value.value, str)
-                        ):
-                            iname = kw.value.value.strip().removesuffix(".svg")
-                            if iname and iname not in available_icons:
-                                layout_icon_violations.append(
-                                    f"{rel}:{node.lineno}: icon_name={iname!r} missing from assets/icons/"
-                                )
-                    fn_name = (
-                        fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else None)
-                    )
-                    if (
-                        fn_name in ("load_icon", "deep_icon")
-                        and node.args
-                        and isinstance(node.args[0], ast.Constant)
-                        and isinstance(node.args[0].value, str)
-                    ):
-                        iname = node.args[0].value.strip().removesuffix(".svg")
-                        if iname and iname not in available_icons:
-                            layout_icon_violations.append(
-                                f"{rel}:{node.lineno}: {fn_name}({iname!r}) missing from assets/icons/"
-                            )
+        lit_bidi_hits, lit_layout_hits = _ast_scan_chapter_literals_and_icons(
+            tree,
+            rel,
+            doc_ids,
+            available_icons,
+            editorial_rules=editorial_rules,
+        )
+        bidi_numeral_violations.extend(lit_bidi_hits)
+        layout_icon_violations.extend(lit_layout_hits)
 
-        # 3. Scene inheritance checks
-        if py_path.name.startswith("shots"):
-            for node in tree.body:
-                if isinstance(node, ast.ClassDef):
-                    scene_classes_total += 1
-                    base_names = {
-                        b.id if isinstance(b, ast.Name) else (b.attr if isinstance(b, ast.Attribute) else "")
-                        for b in node.bases
-                    }
-                    if "ShotScene" in base_names:
-                        scene_classes_compliant += 1
-                    else:
-                        scene_inheritance_violations.append(
-                            f"{rel}:{node.lineno}: shot class {node.name} must inherit ShotScene"
-                        )
-        elif py_path.name == "drivers.py" or py_path.name.startswith("anim"):
-            synced_bases = {"SyncedChapterScene"}
-            class_nodes = [n for n in tree.body if isinstance(n, ast.ClassDef)]
-            # Fixed-point pass so Chapter01(ChapterDriver) resolves when ChapterDriver(SyncedChapterScene)
-            changed = True
-            while changed:
-                changed = False
-                for node in class_nodes:
-                    base_names = {
-                        b.id if isinstance(b, ast.Name) else (b.attr if isinstance(b, ast.Attribute) else "")
-                        for b in node.bases
-                    }
-                    if base_names & synced_bases and node.name not in synced_bases:
-                        synced_bases.add(node.name)
-                        changed = True
-            for node in class_nodes:
-                if node.name.startswith(("Chapter", "Synced")):
-                    scene_classes_total += 1
-                    if node.name in synced_bases:
-                        scene_classes_compliant += 1
-                    else:
-                        scene_inheritance_violations.append(
-                            f"{rel}:{node.lineno}: chapter class {node.name} must inherit SyncedChapterScene"
-                        )
+        c_tot, c_ok, inh_hits = _ast_check_scene_inheritance(tree, rel, py_path.name)
+        scene_classes_total += c_tot
+        scene_classes_compliant += c_ok
+        scene_inheritance_violations.extend(inh_hits)
 
     coverage_pct = (
         round(100.0 * scene_classes_compliant / scene_classes_total, 2)
@@ -2503,10 +2510,10 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
     }
 
 
-def _scan_editorial_and_bidi_text(rel_label, text, *, line_no=None):
+def _scan_editorial_and_bidi_text(rel_label, text, *, line_no=None, editorial_rules=None):
     """Scan a single text snippet via unified qc_core editorial policy plus BiDi, date, and numeric-unit rules."""
     loc = f"{rel_label}:{line_no}" if line_no is not None else rel_label
-    hits = list(scan_editorial_policy_text(text, location=loc))
+    hits = list(scan_editorial_policy_text(text, location=loc, editorial_rules=editorial_rules))
     if _has_unbalanced_bidi(text):
         hits.append(f"{loc}: unbalanced BiDi isolate/override control characters")
     if _INVERTED_PCT_RANGE_RE.search(text):
@@ -2537,6 +2544,8 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
     """
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
+    plugin = load_episode_plugin(ep_dir.name, repo_root=root, required=False)
+    editorial_rules = plugin.editorial_rules if plugin is not None else None
     violations = []
     checked_files = []
 
@@ -2599,7 +2608,9 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                 and id(node) not in doc_ids
                 and id(node) not in regex_arg_ids
             ):
-                node_hits = _scan_editorial_and_bidi_text(rel, node.value, line_no=node.lineno)
+                node_hits = _scan_editorial_and_bidi_text(
+                    rel, node.value, line_no=node.lineno, editorial_rules=editorial_rules
+                )
                 if id(node) in indic_exempt_ids:
                     node_hits = [h for h in node_hits if "Eastern Arabic-Indic digits" not in h]
                 violations.extend(node_hits)
@@ -2615,7 +2626,6 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
         ep_dir / "analytics_cadence.json",
         ep_dir / "sources_config.json",
     ]
-    plugin = load_episode_plugin(ep_dir.name, repo_root=root, required=False)
     script_name = plugin.script_filename if plugin is not None else "script.txt"
     canonical_script = ep_dir / script_name
     if canonical_script.is_file() and canonical_script not in text_targets:
@@ -2630,8 +2640,11 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
         rel = _rel(path)
         checked_files.append(rel)
         raw = path.read_text(encoding="utf-8")
+        path_rules = None if path.name == "episode.json" else editorial_rules
         for idx, line in enumerate(raw.splitlines(), 1):
-            violations.extend(_scan_editorial_and_bidi_text(rel, line, line_no=idx))
+            violations.extend(
+                _scan_editorial_and_bidi_text(rel, line, line_no=idx, editorial_rules=path_rules)
+            )
 
     return {
         "ok": not violations,
@@ -3988,6 +4001,56 @@ def _inspect_clip_png_single_pass(
     return rec
 
 
+def _scan_clips_pngs_parallel(
+    pngs,
+    *,
+    expected_size,
+    check_flat_background,
+    include_visual_qc,
+    max_workers=None,
+):
+    """Inspect a batch of clip PNGs in parallel (or serially when workers==1)."""
+    workers = (
+        int(max_workers)
+        if max_workers is not None
+        else max(1, min(8, os.cpu_count() or THUMBNAIL_PNG_WORKERS, len(pngs)))
+    )
+    scanned = {}
+    if workers == 1:
+        for p in pngs:
+            try:
+                scanned[p] = (
+                    _inspect_clip_png_single_pass(
+                        p,
+                        expected_size=expected_size,
+                        check_flat_background=check_flat_background,
+                        check_visual_qc=include_visual_qc,
+                    ),
+                    None,
+                )
+            except Exception as exc:
+                scanned[p] = (None, exc)
+        return scanned
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futs = {
+            pool.submit(
+                _inspect_clip_png_single_pass,
+                p,
+                expected_size=expected_size,
+                check_flat_background=check_flat_background,
+                check_visual_qc=include_visual_qc,
+            ): p
+            for p in pngs
+        }
+        for fut, p in futs.items():
+            try:
+                scanned[p] = (fut.result(), None)
+            except Exception as exc:
+                scanned[p] = (None, exc)
+    return scanned
+
+
 def audit_clips_directory(
     episode_dir=None,
     *,
@@ -4037,40 +4100,13 @@ def audit_clips_directory(
                 f"Canonical HD clips/ directory is empty (0 PNGs): {clips_dir}"
             )
     else:
-        workers = int(max_workers) if max_workers is not None else max(1, min(8, os.cpu_count() or THUMBNAIL_PNG_WORKERS, len(pngs)))
-        scanned = {}
-        if workers == 1:
-            for p in pngs:
-                try:
-                    scanned[p] = (
-                        _inspect_clip_png_single_pass(
-                            p,
-                            expected_size=(exp_w, exp_h),
-                            check_flat_background=check_flat_background,
-                            check_visual_qc=include_visual_qc,
-                        ),
-                        None,
-                    )
-                except Exception as exc:
-                    scanned[p] = (None, exc)
-        else:
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                futs = {
-                    pool.submit(
-                        _inspect_clip_png_single_pass,
-                        p,
-                        expected_size=(exp_w, exp_h),
-                        check_flat_background=check_flat_background,
-                        check_visual_qc=include_visual_qc,
-                    ): p
-                    for p in pngs
-                }
-                for fut, p in futs.items():
-                    try:
-                        scanned[p] = (fut.result(), None)
-                    except Exception as exc:
-                        scanned[p] = (None, exc)
-
+        scanned = _scan_clips_pngs_parallel(
+            pngs,
+            expected_size=(exp_w, exp_h),
+            check_flat_background=check_flat_background,
+            include_visual_qc=include_visual_qc,
+            max_workers=max_workers,
+        )
         for p in pngs:
             matched = _match_clip_png_to_scene(p.stem, declared_set)
             if matched is not None:
@@ -4207,6 +4243,331 @@ def _laplacian_variance_pil(gray_im) -> float:
     return max(0.0, var_scaled * 64.0)
 
 
+def _portrait_load_provenance_manifest(people_dir, *, require_metadata=False):
+    """Load `assets/people/portraits_metadata.json` when present, returning `(entries_or_None, violations)`."""
+    violations: list[str] = []
+    metadata_path = people_dir / "portraits_metadata.json"
+    if metadata_path.is_file():
+        try:
+            raw_meta = json.loads(metadata_path.read_text(encoding="utf-8"))
+            if isinstance(raw_meta, dict) and isinstance(raw_meta.get("portraits"), dict):
+                return raw_meta["portraits"], violations
+            violations.append(
+                "assets/people/portraits_metadata.json: invalid schema (expected top-level 'portraits' object)"
+            )
+        except Exception as exc:
+            violations.append(
+                f"assets/people/portraits_metadata.json: unreadable JSON metadata ({exc})"
+            )
+    elif require_metadata:
+        violations.append(
+            "assets/people/portraits_metadata.json: missing required portrait provenance manifest"
+        )
+    return None, violations
+
+
+def _portrait_validate_provenance(ppath, fname_str, metadata_entries):
+    """Validate SHA-256, capture_type, pose, and source_url for a portrait against provenance metadata."""
+    violations: list[str] = []
+    meta = metadata_entries.get(fname_str)
+    if not isinstance(meta, dict):
+        return [f"assets/people/{fname_str}: missing provenance entry in portraits_metadata.json"]
+    actual_sha = hashlib.sha256(ppath.read_bytes()).hexdigest()
+    expected_sha = str(meta.get("sha256") or "").strip().lower()
+    if expected_sha != actual_sha:
+        violations.append(
+            f"assets/people/{fname_str}: provenance sha256 mismatch "
+            f"(manifest={expected_sha[:12]!r}, actual={actual_sha[:12]!r})"
+        )
+    capture_type = str(meta.get("capture_type") or "").strip()
+    if capture_type != "formal_headshot":
+        violations.append(
+            f"assets/people/{fname_str}: non-formal portrait capture_type={capture_type!r} "
+            f"(expected 'formal_headshot')"
+        )
+    pose = str(meta.get("pose") or "").strip()
+    if pose != "composed_non_speaking":
+        violations.append(
+            f"assets/people/{fname_str}: non-composed portrait pose={pose!r} "
+            f"(expected 'composed_non_speaking')"
+        )
+    source_url = str(meta.get("source_url") or "").strip()
+    if not source_url:
+        violations.append(
+            f"assets/people/{fname_str}: missing source_url in portraits_metadata.json"
+        )
+    return violations
+
+
+def _portrait_audit_sharpness_and_seams(
+    rgb,
+    gray,
+    fname_str,
+    *,
+    min_edge_std,
+    min_face_roi_edge_std,
+    min_face_roi_lap_var,
+    max_top15_row_step,
+):
+    """Check global & face-ROI sharpness, top clamp-smear, top-15% seams, and lapel vertical smudge."""
+    from PIL import Image, ImageChops, ImageFilter, ImageStat
+
+    violations: list[str] = []
+    gw, gh = gray.size
+    edge_std = float(ImageStat.Stat(gray.filter(ImageFilter.FIND_EDGES)).stddev[0])
+    if edge_std < float(min_edge_std):
+        violations.append(
+            f"assets/people/{fname_str}: blurry/corrupted portrait "
+            f"(edge_std={edge_std:.2f} < {min_edge_std:.2f})"
+        )
+
+    fx0, fx1 = int(gw * 0.22), int(gw * 0.78)
+    fy0, fy1 = int(gh * 0.12), int(gh * 0.56)
+    if fx1 - fx0 >= 8 and fy1 - fy0 >= 8:
+        roi = gray.crop((fx0, fy0, fx1, fy1))
+        roi_edge_std = float(ImageStat.Stat(roi.filter(ImageFilter.FIND_EDGES)).stddev[0])
+        roi_lap_var = _laplacian_variance_pil(roi)
+        if roi_edge_std < float(min_face_roi_edge_std) or roi_lap_var < float(min_face_roi_lap_var):
+            violations.append(
+                f"assets/people/{fname_str}: face-ROI sharpness below formal headshot floor "
+                f"(roi_edge_std={roi_edge_std:.2f} < {min_face_roi_edge_std:.2f} or "
+                f"roi_lap_var={roi_lap_var:.2f} < {min_face_roi_lap_var:.2f})"
+            )
+
+    band_h = max(4, int(rgb.height * 0.06))
+    top = rgb.crop((0, 0, rgb.width, band_h))
+    if top.width > 1 and top.height > 1:
+        dx = sum(
+            ImageStat.Stat(
+                ImageChops.difference(
+                    top.crop((1, 0, top.width, top.height)),
+                    top.crop((0, 0, top.width - 1, top.height)),
+                )
+            ).mean
+        ) / 3.0
+        dy = sum(
+            ImageStat.Stat(
+                ImageChops.difference(
+                    top.crop((0, 1, top.width, top.height)),
+                    top.crop((0, 0, top.width, top.height - 1)),
+                )
+            ).mean
+        ) / 3.0
+        if dx > 5.0 and dy < 0.02:
+            violations.append(
+                f"assets/people/{fname_str}: top-edge vertical clamp-smear detected "
+                f"(top_dx={dx:.2f}, top_dy={dy:.4f})"
+            )
+
+    top15_h = max(8, int(gh * 0.15))
+    if gw > 8 and top15_h > 4:
+        top15_g = gray.crop((0, 0, gw, top15_h))
+        px = top15_g.tobytes()
+        row_means = [sum(px[y * gw : (y + 1) * gw]) / float(gw) for y in range(top15_h)]
+        max_step = max(
+            (abs(row_means[y] - row_means[y - 1]) for y in range(1, top15_h)),
+            default=0.0,
+        )
+        if max_step > float(max_top15_row_step):
+            violations.append(
+                f"assets/people/{fname_str}: top-15% horizontal seam discontinuity detected "
+                f"(max_row_step={max_step:.2f} > {max_top15_row_step:.2f})"
+            )
+        top7_h = max(8, int(gh * 0.07))
+        top7_g = gray.crop((0, 0, gw, top7_h))
+        top7_dx = float(
+            ImageStat.Stat(
+                ImageChops.difference(
+                    top7_g.crop((1, 0, gw, top7_h)),
+                    top7_g.crop((0, 0, gw - 1, top7_h)),
+                )
+            ).mean[0]
+        )
+        half_w = gw // 2
+        if half_w > 4 and top7_dx > 0.4:
+            left_h = top7_g.crop((0, 0, half_w, top7_h))
+            right_h = top7_g.crop((gw - half_w, 0, gw, top7_h)).transpose(
+                Image.Transpose.FLIP_LEFT_RIGHT
+            )
+            lr_diff = float(ImageStat.Stat(ImageChops.difference(left_h, right_h)).mean[0])
+            if lr_diff < 0.5:
+                violations.append(
+                    f"assets/people/{fname_str}: top-15% synthetic mirrored padding seam detected "
+                    f"(lr_diff={lr_diff:.3f}, top7_dx={top7_dx:.2f})"
+                )
+
+    ty0, ty1 = int(gh * 0.68), int(gh * 0.98)
+    if gw >= 32 and ty1 - ty0 >= 16:
+        torso = gray.crop((0, ty0, gw, ty1))
+        tw, th = torso.size
+        sw = max(8, tw // 16)
+        for strip_idx in range(1, 15):
+            x0 = strip_idx * sw
+            x1 = min(tw, (strip_idx + 1) * sw)
+            if x1 - x0 <= 2:
+                continue
+            st = torso.crop((x0, 0, x1, th))
+            sdx = float(
+                ImageStat.Stat(
+                    ImageChops.difference(
+                        st.crop((1, 0, st.width, st.height)),
+                        st.crop((0, 0, st.width - 1, st.height)),
+                    )
+                ).mean[0]
+            )
+            sdy = float(
+                ImageStat.Stat(
+                    ImageChops.difference(
+                        st.crop((0, 1, st.width, st.height)),
+                        st.crop((0, 0, st.width, st.height - 1)),
+                    )
+                ).mean[0]
+            )
+            if sdx > 4.0 and sdy < 0.15:
+                violations.append(
+                    f"assets/people/{fname_str}: localized lower-torso/lapel vertical smudge detected "
+                    f"(strip={strip_idx}, dx={sdx:.2f}, dy={sdy:.3f})"
+                )
+                break
+    return violations
+
+
+def _portrait_audit_halo_backdrop_and_framing(
+    rgb,
+    fname_str,
+    *,
+    max_cutout_halo_score,
+    max_backdrop_chroma_std,
+    min_face_height_ratio,
+    max_face_height_ratio,
+):
+    """Run scale-invariant 256x384 cutout-halo, backdrop chroma-streak, and face-height framing checks."""
+    from PIL import Image, ImageStat
+
+    violations: list[str] = []
+    small_w, small_h = 256, 384
+    small_rgb = rgb.resize((small_w, small_h), Image.Resampling.BILINEAR)
+    small_gray = small_rgb.convert("L")
+    sgpx = small_gray.tobytes()
+
+    tl_std = float(ImageStat.Stat(small_gray.crop((0, 0, 32, 32))).stddev[0])
+    tr_std = float(ImageStat.Stat(small_gray.crop((small_w - 32, 0, small_w, 32))).stddev[0])
+    bg_corner_std = (tl_std + tr_std) / 2.0
+    if bg_corner_std < 22.0:
+        left_dark_rows = right_dark_rows = left_bright_rows = right_bright_rows = n_scan_rows = 0
+        for y in range(int(small_h * 0.14), int(small_h * 0.56)):
+            n_scan_rows += 1
+            row = sgpx[y * small_w : (y + 1) * small_w]
+            outer_l = sum(row[2:14]) / 12.0
+            outer_r = sum(row[small_w - 14 : small_w - 2]) / 12.0
+            inner_c = sum(row[104:152]) / 48.0
+            min_l, max_l = min(row[16:100]), max(row[16:100])
+            min_r, max_r = min(row[156:240]), max(row[156:240])
+            if outer_l > 140.0 and (outer_l - min_l) >= 75.0 and (inner_c - min_l) >= 35.0:
+                left_dark_rows += 1
+            if outer_r > 140.0 and (outer_r - min_r) >= 75.0 and (inner_c - min_r) >= 35.0:
+                right_dark_rows += 1
+            if outer_l < 150.0 and (max_l - outer_l) >= 75.0 and (max_l - inner_c) >= 35.0:
+                left_bright_rows += 1
+            if outer_r < 150.0 and (max_r - outer_r) >= 75.0 and (max_r - inner_c) >= 35.0:
+                right_bright_rows += 1
+        top_dark_cols = top_bright_cols = n_scan_cols = 0
+        y_in0, y_in1, y_band1 = int(small_h * 0.25), int(small_h * 0.38), int(small_h * 0.24)
+        for x in range(int(small_w * 0.32), int(small_w * 0.68)):
+            n_scan_cols += 1
+            col = [sgpx[y * small_w + x] for y in range(0, int(small_h * 0.45))]
+            outer_t = sum(col[2:12]) / 10.0
+            inner_t = sum(col[y_in0:y_in1]) / float(max(1, y_in1 - y_in0))
+            min_t, max_t = min(col[14:y_band1]), max(col[14:y_band1])
+            if outer_t > 140.0 and (outer_t - min_t) >= 75.0 and (inner_t - min_t) >= 35.0:
+                top_dark_cols += 1
+            if outer_t < 150.0 and (max_t - outer_t) >= 75.0 and (max_t - inner_t) >= 35.0:
+                top_bright_cols += 1
+        dark_3side = min(
+            left_dark_rows / float(max(1, n_scan_rows)),
+            right_dark_rows / float(max(1, n_scan_rows)),
+            top_dark_cols / float(max(1, n_scan_cols)),
+        )
+        bright_3side = min(
+            left_bright_rows / float(max(1, n_scan_rows)),
+            right_bright_rows / float(max(1, n_scan_rows)),
+            top_bright_cols / float(max(1, n_scan_cols)),
+        )
+        halo_score = max(dark_3side, bright_3side)
+        if halo_score >= float(max_cutout_halo_score):
+            violations.append(
+                f"assets/people/{fname_str}: cutout-halo silhouette edge artifact detected "
+                f"(halo_score={halo_score:.2f} >= {max_cutout_halo_score:.2f}, bg_std={bg_corner_std:.1f})"
+            )
+
+    backdrop_bands = (
+        small_rgb.crop((0, 0, small_w, int(small_h * 0.18))),
+        small_rgb.crop((0, 0, int(small_w * 0.16), int(small_h * 0.55))),
+        small_rgb.crop((int(small_w * 0.84), 0, small_w, int(small_h * 0.55))),
+    )
+    max_rb_std = 0.0
+    for band in backdrop_bands:
+        r_bytes = band.getchannel("R").tobytes()
+        b_bytes = band.getchannel("B").tobytes()
+        n_bp = len(r_bytes)
+        if n_bp > 1:
+            diffs = [rv - bv for rv, bv in zip(r_bytes, b_bytes)]
+            mean_rb = sum(diffs) / float(n_bp)
+            rb_std = math.sqrt(sum((d - mean_rb) ** 2 for d in diffs) / float(n_bp))
+            max_rb_std = max(max_rb_std, rb_std)
+    if max_rb_std > float(max_backdrop_chroma_std):
+        violations.append(
+            f"assets/people/{fname_str}: background chroma-streak variance too high "
+            f"(backdrop_rb_std={max_rb_std:.1f} > {max_backdrop_chroma_std:.1f})"
+        )
+
+    bg_samples = (
+        ImageStat.Stat(small_rgb.crop((0, 0, 24, 24))).mean,
+        ImageStat.Stat(small_rgb.crop((small_w - 24, 0, small_w, 24))).mean,
+        ImageStat.Stat(small_rgb.crop((int(small_w * 0.38), 0, int(small_w * 0.62), 16))).mean,
+    )
+    ycbcr = small_rgb.convert("YCbCr")
+    r_b, g_b, b_b = (small_rgb.getchannel(ch).tobytes() for ch in ("R", "G", "B"))
+    y_b, cb_b, cr_b = (ycbcr.getchannel(ch).tobytes() for ch in ("Y", "Cb", "Cr"))
+    (sr0, sg0, sb0), (sr1, sg1, sb1), (sr2, sg2, sb2) = bg_samples
+    skin_rows: list[int] = []
+    x_c0, x_c1 = int(small_w * 0.32), int(small_w * 0.68)
+    for y in range(int(small_h * 0.04), int(small_h * 0.85)):
+        cnt = 0
+        row_off = y * small_w
+        for x in range(x_c0, x_c1):
+            idx = row_off + x
+            if not (y_b[idx] > 45 and 77 <= cb_b[idx] <= 127 and 133 <= cr_b[idx] <= 173):
+                continue
+            rv, gv, bv = r_b[idx], g_b[idx], b_b[idx]
+            if (
+                abs(rv - sr0) + abs(gv - sg0) + abs(bv - sb0) < 58.0
+                or abs(rv - sr1) + abs(gv - sg1) + abs(bv - sb1) < 58.0
+                or abs(rv - sr2) + abs(gv - sg2) + abs(bv - sb2) < 58.0
+            ):
+                continue
+            cnt += 1
+        if cnt >= 12:
+            skin_rows.append(y)
+    best_span = 0
+    if skin_rows:
+        start = prev = skin_rows[0]
+        for r_idx in skin_rows[1:]:
+            if r_idx - prev <= 16:
+                prev = r_idx
+            else:
+                best_span = max(best_span, prev - start + 1)
+                start = prev = r_idx
+        best_span = max(best_span, prev - start + 1)
+    face_h_ratio = best_span / float(small_h)
+    if not (float(min_face_height_ratio) <= face_h_ratio <= float(max_face_height_ratio)):
+        violations.append(
+            f"assets/people/{fname_str}: face-height framing out of bounds "
+            f"(face_h_ratio={face_h_ratio:.3f} outside [{min_face_height_ratio:.2f}, {max_face_height_ratio:.2f}])"
+        )
+    return face_h_ratio, violations
+
+
 def audit_portraits(
     episode=None,
     *,
@@ -4246,29 +4607,12 @@ def audit_portraits(
 
     people_dir = root / "assets" / "people"
     has_pil = importlib.util.find_spec("PIL") is not None
-    violations: list[str] = []
+    metadata_entries, violations = _portrait_load_provenance_manifest(
+        people_dir,
+        require_metadata=require_metadata,
+    )
     checked: set[str] = set()
     face_height_ratios: dict[str, float] = {}
-
-    metadata_path = people_dir / "portraits_metadata.json"
-    metadata_entries: dict[str, dict] | None = None
-    if metadata_path.is_file():
-        try:
-            raw_meta = json.loads(metadata_path.read_text(encoding="utf-8"))
-            if isinstance(raw_meta, dict) and isinstance(raw_meta.get("portraits"), dict):
-                metadata_entries = raw_meta["portraits"]
-            else:
-                violations.append(
-                    "assets/people/portraits_metadata.json: invalid schema (expected top-level 'portraits' object)"
-                )
-        except Exception as exc:
-            violations.append(
-                f"assets/people/portraits_metadata.json: unreadable JSON metadata ({exc})"
-            )
-    elif require_metadata:
-        violations.append(
-            "assets/people/portraits_metadata.json: missing required portrait provenance manifest"
-        )
 
     for alias, fname in portrait_registry.items():
         fname_str = str(fname or "").strip()
@@ -4284,40 +4628,8 @@ def audit_portraits(
                 f"PORTRAIT_REGISTRY[{alias!r}]: missing portrait file assets/people/{fname_str}"
             )
             continue
-
-        # Provenance metadata validation (when portraits_metadata.json is present)
         if metadata_entries is not None:
-            meta = metadata_entries.get(fname_str)
-            if not isinstance(meta, dict):
-                violations.append(
-                    f"assets/people/{fname_str}: missing provenance entry in portraits_metadata.json"
-                )
-            else:
-                actual_sha = hashlib.sha256(ppath.read_bytes()).hexdigest()
-                expected_sha = str(meta.get("sha256") or "").strip().lower()
-                if expected_sha != actual_sha:
-                    violations.append(
-                        f"assets/people/{fname_str}: provenance sha256 mismatch "
-                        f"(manifest={expected_sha[:12]!r}, actual={actual_sha[:12]!r})"
-                    )
-                capture_type = str(meta.get("capture_type") or "").strip()
-                if capture_type != "formal_headshot":
-                    violations.append(
-                        f"assets/people/{fname_str}: non-formal portrait capture_type={capture_type!r} "
-                        f"(expected 'formal_headshot')"
-                    )
-                pose = str(meta.get("pose") or "").strip()
-                if pose != "composed_non_speaking":
-                    violations.append(
-                        f"assets/people/{fname_str}: non-composed portrait pose={pose!r} "
-                        f"(expected 'composed_non_speaking')"
-                    )
-                source_url = str(meta.get("source_url") or "").strip()
-                if not source_url:
-                    violations.append(
-                        f"assets/people/{fname_str}: missing source_url in portraits_metadata.json"
-                    )
-
+            violations.extend(_portrait_validate_provenance(ppath, fname_str, metadata_entries))
         try:
             w, h = _read_png_dimensions(ppath)
         except Exception as exc:
@@ -4335,274 +4647,33 @@ def audit_portraits(
             )
         if has_pil:
             try:
-                from PIL import Image, ImageChops, ImageFilter, ImageStat
-
                 with safe_open_image(ppath) as raw_im:
                     rgb = raw_im.convert("RGB")
                     gray = rgb.convert("L")
-                    gw, gh = gray.size
-                    edge_std = float(ImageStat.Stat(gray.filter(ImageFilter.FIND_EDGES)).stddev[0])
-                    if edge_std < float(min_edge_std):
-                        violations.append(
-                            f"assets/people/{fname_str}: blurry/corrupted portrait "
-                            f"(edge_std={edge_std:.2f} < {min_edge_std:.2f})"
+                    violations.extend(
+                        _portrait_audit_sharpness_and_seams(
+                            rgb,
+                            gray,
+                            fname_str,
+                            min_edge_std=min_edge_std,
+                            min_face_roi_edge_std=min_face_roi_edge_std,
+                            min_face_roi_lap_var=min_face_roi_lap_var,
+                            max_top15_row_step=max_top15_row_step,
                         )
-
-                    # Upper-center face-ROI sharpness check (FIND_EDGES stddev + Laplacian variance)
-                    fx0, fx1 = int(gw * 0.22), int(gw * 0.78)
-                    fy0, fy1 = int(gh * 0.12), int(gh * 0.56)
-                    if fx1 - fx0 >= 8 and fy1 - fy0 >= 8:
-                        roi = gray.crop((fx0, fy0, fx1, fy1))
-                        roi_edge_std = float(ImageStat.Stat(roi.filter(ImageFilter.FIND_EDGES)).stddev[0])
-                        roi_lap_var = _laplacian_variance_pil(roi)
-                        if roi_edge_std < float(min_face_roi_edge_std) or roi_lap_var < float(min_face_roi_lap_var):
-                            violations.append(
-                                f"assets/people/{fname_str}: face-ROI sharpness below formal headshot floor "
-                                f"(roi_edge_std={roi_edge_std:.2f} < {min_face_roi_edge_std:.2f} or "
-                                f"roi_lap_var={roi_lap_var:.2f} < {min_face_roi_lap_var:.2f})"
-                            )
-
-                    # Top-6% vertical clamp-smear check
-                    band_h = max(4, int(rgb.height * 0.06))
-                    top = rgb.crop((0, 0, rgb.width, band_h))
-                    if top.width > 1 and top.height > 1:
-                        dx = sum(
-                            ImageStat.Stat(
-                                ImageChops.difference(
-                                    top.crop((1, 0, top.width, top.height)),
-                                    top.crop((0, 0, top.width - 1, top.height)),
-                                )
-                            ).mean
-                        ) / 3.0
-                        dy = sum(
-                            ImageStat.Stat(
-                                ImageChops.difference(
-                                    top.crop((0, 1, top.width, top.height)),
-                                    top.crop((0, 0, top.width, top.height - 1)),
-                                )
-                            ).mean
-                        ) / 3.0
-                        if dx > 5.0 and dy < 0.02:
-                            violations.append(
-                                f"assets/people/{fname_str}: top-edge vertical clamp-smear detected "
-                                f"(top_dx={dx:.2f}, top_dy={dy:.4f})"
-                            )
-
-                    # Top-15% horizontal seam step discontinuity + synthetic mirrored padding check
-                    top15_h = max(8, int(gh * 0.15))
-                    if gw > 8 and top15_h > 4:
-                        top15_g = gray.crop((0, 0, gw, top15_h))
-                        px = top15_g.tobytes()
-                        row_means = [sum(px[y * gw : (y + 1) * gw]) / float(gw) for y in range(top15_h)]
-                        max_step = max(
-                            (abs(row_means[y] - row_means[y - 1]) for y in range(1, top15_h)),
-                            default=0.0,
-                        )
-                        if max_step > float(max_top15_row_step):
-                            violations.append(
-                                f"assets/people/{fname_str}: top-15% horizontal seam discontinuity detected "
-                                f"(max_row_step={max_step:.2f} > {max_top15_row_step:.2f})"
-                            )
-                        top7_h = max(8, int(gh * 0.07))
-                        top7_g = gray.crop((0, 0, gw, top7_h))
-                        top7_dx = float(
-                            ImageStat.Stat(
-                                ImageChops.difference(
-                                    top7_g.crop((1, 0, gw, top7_h)),
-                                    top7_g.crop((0, 0, gw - 1, top7_h)),
-                                )
-                            ).mean[0]
-                        )
-                        half_w = gw // 2
-                        if half_w > 4 and top7_dx > 0.4:
-                            left_h = top7_g.crop((0, 0, half_w, top7_h))
-                            right_h = top7_g.crop((gw - half_w, 0, gw, top7_h)).transpose(
-                                Image.Transpose.FLIP_LEFT_RIGHT
-                            )
-                            lr_diff = float(ImageStat.Stat(ImageChops.difference(left_h, right_h)).mean[0])
-                            if lr_diff < 0.5:
-                                violations.append(
-                                    f"assets/people/{fname_str}: top-15% synthetic mirrored padding seam detected "
-                                    f"(lr_diff={lr_diff:.3f}, top7_dx={top7_dx:.2f})"
-                                )
-
-                    # Localized lower-torso / lapel vertical smudge anomaly detection
-                    ty0, ty1 = int(gh * 0.68), int(gh * 0.98)
-                    if gw >= 32 and ty1 - ty0 >= 16:
-                        torso = gray.crop((0, ty0, gw, ty1))
-                        tw, th = torso.size
-                        sw = max(8, tw // 16)
-                        for strip_idx in range(1, 15):
-                            x0 = strip_idx * sw
-                            x1 = min(tw, (strip_idx + 1) * sw)
-                            if x1 - x0 <= 2:
-                                continue
-                            st = torso.crop((x0, 0, x1, th))
-                            sdx = float(
-                                ImageStat.Stat(
-                                    ImageChops.difference(
-                                        st.crop((1, 0, st.width, st.height)),
-                                        st.crop((0, 0, st.width - 1, st.height)),
-                                    )
-                                ).mean[0]
-                            )
-                            sdy = float(
-                                ImageStat.Stat(
-                                    ImageChops.difference(
-                                        st.crop((0, 1, st.width, st.height)),
-                                        st.crop((0, 0, st.width, st.height - 1)),
-                                    )
-                                ).mean[0]
-                            )
-                            if sdx > 4.0 and sdy < 0.15:
-                                violations.append(
-                                    f"assets/people/{fname_str}: localized lower-torso/lapel vertical smudge detected "
-                                    f"(strip={strip_idx}, dx={sdx:.2f}, dy={sdy:.3f})"
-                                )
-                                break
-
-                    # Scale-invariant 256x384 analysis for cutout-halo, backdrop chroma-streak, and face-height framing
-                    small_w, small_h = 256, 384
-                    small_rgb = rgb.resize((small_w, small_h), Image.Resampling.BILINEAR)
-                    small_gray = small_rgb.convert("L")
-                    sgpx = small_gray.tobytes()
-
-                    # 1. Cutout-halo edge-gradient detection around head-and-shoulders silhouette
-                    tl_std = float(ImageStat.Stat(small_gray.crop((0, 0, 32, 32))).stddev[0])
-                    tr_std = float(ImageStat.Stat(small_gray.crop((small_w - 32, 0, small_w, 32))).stddev[0])
-                    bg_corner_std = (tl_std + tr_std) / 2.0
-                    if bg_corner_std < 22.0:
-                        left_dark_rows = right_dark_rows = 0
-                        left_bright_rows = right_bright_rows = 0
-                        n_scan_rows = 0
-                        for y in range(int(small_h * 0.14), int(small_h * 0.56)):
-                            n_scan_rows += 1
-                            row = sgpx[y * small_w : (y + 1) * small_w]
-                            outer_l = sum(row[2:14]) / 12.0
-                            outer_r = sum(row[small_w - 14 : small_w - 2]) / 12.0
-                            inner_c = sum(row[104:152]) / 48.0
-                            band_l = row[16:100]
-                            band_r = row[156:240]
-                            min_l, max_l = min(band_l), max(band_l)
-                            min_r, max_r = min(band_r), max(band_r)
-                            if outer_l > 140.0 and (outer_l - min_l) >= 75.0 and (inner_c - min_l) >= 35.0:
-                                left_dark_rows += 1
-                            if outer_r > 140.0 and (outer_r - min_r) >= 75.0 and (inner_c - min_r) >= 35.0:
-                                right_dark_rows += 1
-                            if outer_l < 150.0 and (max_l - outer_l) >= 75.0 and (max_l - inner_c) >= 35.0:
-                                left_bright_rows += 1
-                            if outer_r < 150.0 and (max_r - outer_r) >= 75.0 and (max_r - inner_c) >= 35.0:
-                                right_bright_rows += 1
-                        top_dark_cols = top_bright_cols = 0
-                        n_scan_cols = 0
-                        y_in0, y_in1 = int(small_h * 0.25), int(small_h * 0.38)
-                        y_band1 = int(small_h * 0.24)
-                        for x in range(int(small_w * 0.32), int(small_w * 0.68)):
-                            n_scan_cols += 1
-                            col = [sgpx[y * small_w + x] for y in range(0, int(small_h * 0.45))]
-                            outer_t = sum(col[2:12]) / 10.0
-                            inner_t = sum(col[y_in0:y_in1]) / float(max(1, y_in1 - y_in0))
-                            band_t = col[14:y_band1]
-                            min_t, max_t = min(band_t), max(band_t)
-                            if outer_t > 140.0 and (outer_t - min_t) >= 75.0 and (inner_t - min_t) >= 35.0:
-                                top_dark_cols += 1
-                            if outer_t < 150.0 and (max_t - outer_t) >= 75.0 and (max_t - inner_t) >= 35.0:
-                                top_bright_cols += 1
-                        dark_3side = min(
-                            left_dark_rows / float(max(1, n_scan_rows)),
-                            right_dark_rows / float(max(1, n_scan_rows)),
-                            top_dark_cols / float(max(1, n_scan_cols)),
-                        )
-                        bright_3side = min(
-                            left_bright_rows / float(max(1, n_scan_rows)),
-                            right_bright_rows / float(max(1, n_scan_rows)),
-                            top_bright_cols / float(max(1, n_scan_cols)),
-                        )
-                        halo_score = max(dark_3side, bright_3side)
-                        if halo_score >= float(max_cutout_halo_score):
-                            violations.append(
-                                f"assets/people/{fname_str}: cutout-halo silhouette edge artifact detected "
-                                f"(halo_score={halo_score:.2f} >= {max_cutout_halo_score:.2f}, bg_std={bg_corner_std:.1f})"
-                            )
-
-                    # 2. Background chroma-streak variance check in upper & side backdrop bands
-                    backdrop_bands = (
-                        small_rgb.crop((0, 0, small_w, int(small_h * 0.18))),
-                        small_rgb.crop((0, 0, int(small_w * 0.16), int(small_h * 0.55))),
-                        small_rgb.crop((int(small_w * 0.84), 0, small_w, int(small_h * 0.55))),
                     )
-                    max_rb_std = 0.0
-                    for band in backdrop_bands:
-                        r_bytes = band.getchannel("R").tobytes()
-                        b_bytes = band.getchannel("B").tobytes()
-                        n_bp = len(r_bytes)
-                        if n_bp > 1:
-                            diffs = [rv - bv for rv, bv in zip(r_bytes, b_bytes)]
-                            mean_rb = sum(diffs) / float(n_bp)
-                            var_rb = sum((d - mean_rb) ** 2 for d in diffs) / float(n_bp)
-                            rb_std = math.sqrt(var_rb)
-                            if rb_std > max_rb_std:
-                                max_rb_std = rb_std
-                    if max_rb_std > float(max_backdrop_chroma_std):
-                        violations.append(
-                            f"assets/people/{fname_str}: background chroma-streak variance too high "
-                            f"(backdrop_rb_std={max_rb_std:.1f} > {max_backdrop_chroma_std:.1f})"
-                        )
-
-                    # 3. Face-height framing consistency bounds (background-subtracted central skin span)
-                    bg_samples = (
-                        ImageStat.Stat(small_rgb.crop((0, 0, 24, 24))).mean,
-                        ImageStat.Stat(small_rgb.crop((small_w - 24, 0, small_w, 24))).mean,
-                        ImageStat.Stat(small_rgb.crop((int(small_w * 0.38), 0, int(small_w * 0.62), 16))).mean,
+                    face_h_ratio, framing_hits = _portrait_audit_halo_backdrop_and_framing(
+                        rgb,
+                        fname_str,
+                        max_cutout_halo_score=max_cutout_halo_score,
+                        max_backdrop_chroma_std=max_backdrop_chroma_std,
+                        min_face_height_ratio=min_face_height_ratio,
+                        max_face_height_ratio=max_face_height_ratio,
                     )
-                    ycbcr = small_rgb.convert("YCbCr")
-                    r_b = small_rgb.getchannel("R").tobytes()
-                    g_b = small_rgb.getchannel("G").tobytes()
-                    b_b = small_rgb.getchannel("B").tobytes()
-                    y_b = ycbcr.getchannel("Y").tobytes()
-                    cb_b = ycbcr.getchannel("Cb").tobytes()
-                    cr_b = ycbcr.getchannel("Cr").tobytes()
-                    (sr0, sg0, sb0), (sr1, sg1, sb1), (sr2, sg2, sb2) = bg_samples
-                    skin_rows: list[int] = []
-                    x_c0, x_c1 = int(small_w * 0.32), int(small_w * 0.68)
-                    for y in range(int(small_h * 0.04), int(small_h * 0.85)):
-                        cnt = 0
-                        row_off = y * small_w
-                        for x in range(x_c0, x_c1):
-                            idx = row_off + x
-                            if not (y_b[idx] > 45 and 77 <= cb_b[idx] <= 127 and 133 <= cr_b[idx] <= 173):
-                                continue
-                            rv, gv, bv = r_b[idx], g_b[idx], b_b[idx]
-                            if (
-                                abs(rv - sr0) + abs(gv - sg0) + abs(bv - sb0) < 58.0
-                                or abs(rv - sr1) + abs(gv - sg1) + abs(bv - sb1) < 58.0
-                                or abs(rv - sr2) + abs(gv - sg2) + abs(bv - sb2) < 58.0
-                            ):
-                                continue
-                            cnt += 1
-                        if cnt >= 12:
-                            skin_rows.append(y)
-                    best_span = 0
-                    if skin_rows:
-                        start = prev = skin_rows[0]
-                        for r_idx in skin_rows[1:]:
-                            if r_idx - prev <= 16:
-                                prev = r_idx
-                            else:
-                                best_span = max(best_span, prev - start + 1)
-                                start = prev = r_idx
-                        best_span = max(best_span, prev - start + 1)
-                    face_h_ratio = best_span / float(small_h)
                     face_height_ratios[fname_str] = face_h_ratio
-                    if not (float(min_face_height_ratio) <= face_h_ratio <= float(max_face_height_ratio)):
-                        violations.append(
-                            f"assets/people/{fname_str}: face-height framing out of bounds "
-                            f"(face_h_ratio={face_h_ratio:.3f} outside [{min_face_height_ratio:.2f}, {max_face_height_ratio:.2f}])"
-                        )
+                    violations.extend(framing_hits)
             except Exception as exc:
                 violations.append(f"assets/people/{fname_str}: portrait pixel audit failed ({exc})")
 
-    # Registry-wide face-height framing consistency check across multiple portraits
     if len(face_height_ratios) >= 2:
         sorted_ratios = sorted(face_height_ratios.values())
         mid = len(sorted_ratios) // 2
@@ -4753,6 +4824,153 @@ _NON_RENDER_COMPONENT_FILES = frozenset({"__init__.py", "sync.py", "cues.py"})
 _ADVISORY_COMPONENT_FILES = frozenset({"arabic.py", "layout.py", "plates.py", "realmedia.py"})
 
 
+def _freshness_split_chapter_ast(src_text: str) -> tuple[dict[str, str], str] | None:
+    """Split a chapter Python module into `{ClassName: ast_dump}` and module-level non-import AST dump."""
+    try:
+        tree = ast.parse(src_text)
+    except SyntaxError:
+        return None
+    classes: dict[str, str] = {}
+    module_nodes: list[str] = []
+    for stmt in tree.body:
+        if isinstance(stmt, ast.ClassDef):
+            classes[stmt.name] = ast.dump(stmt, include_attributes=False)
+        elif not isinstance(stmt, (ast.Import, ast.ImportFrom)):
+            module_nodes.append(ast.dump(stmt, include_attributes=False))
+    return classes, "\n".join(module_nodes)
+
+
+def _freshness_shot_class_unchanged(
+    own_rel: str,
+    own_path: Path,
+    clip_rel: str,
+    shot_name: str,
+    *,
+    root: Path,
+    use_git: bool,
+    dirty_paths: set[str],
+    clip_sha_cache: dict[str, str | None],
+    cur_ast_cache: dict[str, tuple[dict[str, str], str] | None],
+    hist_ast_cache: dict[tuple[str, str], tuple[dict[str, str], str] | None],
+) -> bool:
+    """Return True if `shot_name`'s AST and module-level code are unchanged since `clip_rel`'s last commit."""
+    if not use_git or clip_rel in dirty_paths:
+        return False
+    if clip_rel not in clip_sha_cache:
+        try:
+            proc = _common_run_subprocess(
+                ["git", "log", "-n", "1", "--format=%H", "--", clip_rel],
+                cwd=str(root),
+                check=False,
+                timeout=10.0,
+            )
+            clip_sha_cache[clip_rel] = (
+                proc.stdout.strip() if proc.returncode == 0 and proc.stdout.strip() else None
+            )
+        except Exception:
+            clip_sha_cache[clip_rel] = None
+    clip_sha = clip_sha_cache[clip_rel]
+    if not clip_sha:
+        return False
+    if own_rel not in cur_ast_cache:
+        try:
+            cur_ast_cache[own_rel] = _freshness_split_chapter_ast(own_path.read_text(encoding="utf-8"))
+        except OSError:
+            cur_ast_cache[own_rel] = None
+    cur_parsed = cur_ast_cache[own_rel]
+    if cur_parsed is None or shot_name not in cur_parsed[0]:
+        return False
+    hkey = (clip_sha, own_rel)
+    if hkey not in hist_ast_cache:
+        try:
+            proc = _common_run_subprocess(
+                ["git", "show", f"{clip_sha}:{own_rel}"],
+                cwd=str(root),
+                check=False,
+                timeout=10.0,
+            )
+            hist_ast_cache[hkey] = _freshness_split_chapter_ast(proc.stdout) if proc.returncode == 0 else None
+        except Exception:
+            hist_ast_cache[hkey] = None
+    hist_parsed = hist_ast_cache[hkey]
+    if hist_parsed is None or shot_name not in hist_parsed[0]:
+        return False
+    return cur_parsed[0][shot_name] == hist_parsed[0][shot_name] and cur_parsed[1] == hist_parsed[1]
+
+
+def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: list[Path], rel_posix):
+    """Collect effective git/mtime timestamps for chapter files, strict components, and advisory components."""
+    clips_dir = ep_dir / "clips"
+    chapters_dir = ep_dir / "chapters"
+    comp_dir = root / "components"
+    chapter_map: dict[str, Path] = {}
+    chapter_files: list[Path] = []
+    if chapters_dir.is_dir():
+        for cf in sorted(chapters_dir.glob("shots*.py")):
+            chapter_files.append(cf)
+            m = _CHAPTER_FILE_NUM_RE.match(cf.name)
+            if m:
+                chapter_map[m.group(1).zfill(2)] = cf
+    all_comp_files = sorted(comp_dir.glob("*.py")) if comp_dir.is_dir() else []
+    strict_comp_files = [
+        cf for cf in all_comp_files
+        if cf.name not in _NON_RENDER_COMPONENT_FILES and cf.name not in _ADVISORY_COMPONENT_FILES
+    ]
+    advisory_comp_files = [cf for cf in all_comp_files if cf.name in _ADVISORY_COMPONENT_FILES]
+
+    git_ts_map = _git_batch_commit_timestamps([clips_dir, chapters_dir, comp_dir], root)
+    use_git = git_ts_map is not None and any(rel_posix(p) in git_ts_map for p in pngs)
+    dirty_paths = _git_dirty_rel_paths([clips_dir, chapters_dir, comp_dir], root) if use_git else set()
+
+    def _effective_ts(p: Path) -> tuple[float | None, bool]:
+        rel = rel_posix(p)
+        if use_git and rel not in dirty_paths:
+            gts = git_ts_map.get(rel) if git_ts_map is not None else None
+            if gts is None:
+                gts = _git_last_commit_timestamp(p, root)
+            if gts is not None:
+                return float(gts), True
+        try:
+            return float(p.stat().st_mtime), False
+        except OSError:
+            return None, False
+
+    newest_comp: tuple[str, float, bool] | None = None
+    for cf in strict_comp_files:
+        cts, c_from_git = _effective_ts(cf)
+        if cts is not None and (newest_comp is None or cts > newest_comp[1]):
+            newest_comp = (rel_posix(cf), cts, c_from_git)
+
+    advisory_comp_ts: list[tuple[str, float, bool]] = []
+    for cf in advisory_comp_files:
+        cts, c_from_git = _effective_ts(cf)
+        if cts is not None:
+            advisory_comp_ts.append((rel_posix(cf), cts, c_from_git))
+
+    chapter_ts_cache: dict[str, tuple[str, float, bool]] = {}
+    for ch_key, cf in chapter_map.items():
+        cts, c_from_git = _effective_ts(cf)
+        if cts is not None:
+            chapter_ts_cache[ch_key] = (rel_posix(cf), cts, c_from_git)
+
+    newest_any_chapter: tuple[str, float, bool] | None = None
+    for cf in chapter_files:
+        cts, c_from_git = _effective_ts(cf)
+        if cts is not None and (newest_any_chapter is None or cts > newest_any_chapter[1]):
+            newest_any_chapter = (rel_posix(cf), cts, c_from_git)
+
+    return {
+        "use_git": use_git,
+        "dirty_paths": dirty_paths,
+        "effective_ts": _effective_ts,
+        "chapter_map": chapter_map,
+        "chapter_ts_cache": chapter_ts_cache,
+        "newest_any_chapter": newest_any_chapter,
+        "newest_comp": newest_comp,
+        "advisory_comp_ts": advisory_comp_ts,
+    }
+
+
 def check_clip_freshness(
     episode_dir=None,
     *,
@@ -4779,22 +4997,7 @@ def check_clip_freshness(
     root_res = root.resolve()
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
     clips_dir = ep_dir / "clips"
-    if not clips_dir.is_dir():
-        return {
-            "ok": True,
-            "status": "SKIPPED_MISSING",
-            "source": "none",
-            "checked_clips": 0,
-            "stale_clips": [],
-            "stale_shots": [],
-            "stale_shot_names": [],
-            "stale_files": [],
-            "rerender_cmd": "",
-            "warnings": [],
-            "violations": [],
-        }
-
-    pngs = sorted(clips_dir.glob("*.png"))
+    pngs = sorted(clips_dir.glob("*.png")) if clips_dir.is_dir() else []
     if not pngs:
         return {
             "ok": True,
@@ -4816,67 +5019,15 @@ def check_clip_freshness(
         except ValueError:
             return Path(p).as_posix()
 
-    chapters_dir = ep_dir / "chapters"
-    comp_dir = root / "components"
-    chapter_map: dict[str, Path] = {}
-    chapter_files: list[Path] = []
-    if chapters_dir.is_dir():
-        for cf in sorted(chapters_dir.glob("shots*.py")):
-            chapter_files.append(cf)
-            m = _CHAPTER_FILE_NUM_RE.match(cf.name)
-            if m:
-                chapter_map[m.group(1).zfill(2)] = cf
-    all_comp_files = sorted(comp_dir.glob("*.py")) if comp_dir.is_dir() else []
-    strict_comp_files = [
-        cf for cf in all_comp_files
-        if cf.name not in _NON_RENDER_COMPONENT_FILES and cf.name not in _ADVISORY_COMPONENT_FILES
-    ]
-    advisory_comp_files = [
-        cf for cf in all_comp_files
-        if cf.name in _ADVISORY_COMPONENT_FILES
-    ]
-
-    git_ts_map = _git_batch_commit_timestamps([clips_dir, chapters_dir, comp_dir], root)
-    use_git = git_ts_map is not None and any(_rel_posix(p) in git_ts_map for p in pngs)
-    dirty_paths = _git_dirty_rel_paths([clips_dir, chapters_dir, comp_dir], root) if use_git else set()
-
-    def _effective_ts(p: Path) -> tuple[float | None, bool]:
-        """Return `(timestamp, from_git)` for `p`, honoring local working-tree mtime when dirty."""
-        rel = _rel_posix(p)
-        if use_git and rel not in dirty_paths:
-            gts = git_ts_map.get(rel) if git_ts_map is not None else None
-            if gts is None:
-                gts = _git_last_commit_timestamp(p, root)
-            if gts is not None:
-                return float(gts), True
-        try:
-            return float(p.stat().st_mtime), False
-        except OSError:
-            return None, False
-
-    newest_comp: tuple[str, float, bool] | None = None
-    for cf in strict_comp_files:
-        cts, c_from_git = _effective_ts(cf)
-        if cts is not None and (newest_comp is None or cts > newest_comp[1]):
-            newest_comp = (_rel_posix(cf), cts, c_from_git)
-
-    advisory_comp_ts: list[tuple[str, float, bool]] = []
-    for cf in advisory_comp_files:
-        cts, c_from_git = _effective_ts(cf)
-        if cts is not None:
-            advisory_comp_ts.append((_rel_posix(cf), cts, c_from_git))
-
-    chapter_ts_cache: dict[str, tuple[str, float, bool]] = {}
-    for ch_key, cf in chapter_map.items():
-        cts, c_from_git = _effective_ts(cf)
-        if cts is not None:
-            chapter_ts_cache[ch_key] = (_rel_posix(cf), cts, c_from_git)
-
-    newest_any_chapter: tuple[str, float, bool] | None = None
-    for cf in chapter_files:
-        cts, c_from_git = _effective_ts(cf)
-        if cts is not None and (newest_any_chapter is None or cts > newest_any_chapter[1]):
-            newest_any_chapter = (_rel_posix(cf), cts, c_from_git)
+    deps = _freshness_collect_dependency_timestamps(ep_dir, root, pngs, _rel_posix)
+    use_git = deps["use_git"]
+    dirty_paths = deps["dirty_paths"]
+    _effective_ts = deps["effective_ts"]
+    chapter_map = deps["chapter_map"]
+    chapter_ts_cache = deps["chapter_ts_cache"]
+    newest_any_chapter = deps["newest_any_chapter"]
+    newest_comp = deps["newest_comp"]
+    advisory_comp_ts = deps["advisory_comp_ts"]
 
     slack = float(mtime_slack_s)
     stale_msgs: list[str] = []
@@ -4884,71 +5035,9 @@ def check_clip_freshness(
     stale_shot_names: list[str] = []
     seen_shots: set[str] = set()
     advisory_newer_counts: dict[str, tuple[int, str]] = {}
-
-    # Cache parsed chapter ASTs (current & historical per commit SHA) for shot-class-level freshness
-    _cur_ast_cache: dict[str, tuple[dict[str, str], str] | None] = {}
-    _hist_ast_cache: dict[tuple[str, str], tuple[dict[str, str], str] | None] = {}
-    _clip_sha_cache: dict[str, str | None] = {}
-
-    def _split_chapter_ast(src_text: str) -> tuple[dict[str, str], str] | None:
-        try:
-            tree = ast.parse(src_text)
-        except SyntaxError:
-            return None
-        classes: dict[str, str] = {}
-        module_nodes: list[str] = []
-        for stmt in tree.body:
-            if isinstance(stmt, ast.ClassDef):
-                classes[stmt.name] = ast.dump(stmt, include_attributes=False)
-            elif not isinstance(stmt, (ast.Import, ast.ImportFrom)):
-                module_nodes.append(ast.dump(stmt, include_attributes=False))
-        return classes, "\n".join(module_nodes)
-
-    def _shot_class_unchanged_since_clip(own_rel: str, own_path: Path, clip_rel: str, shot_name: str) -> bool:
-        if not use_git or clip_rel in dirty_paths:
-            return False
-        if clip_rel not in _clip_sha_cache:
-            try:
-                proc = subprocess.run(
-                    ["git", "log", "-n", "1", "--format=%H", "--", clip_rel],
-                    cwd=str(root),
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                    timeout=10,
-                )
-                _clip_sha_cache[clip_rel] = proc.stdout.strip() if proc.returncode == 0 and proc.stdout.strip() else None
-            except Exception:
-                _clip_sha_cache[clip_rel] = None
-        clip_sha = _clip_sha_cache[clip_rel]
-        if not clip_sha:
-            return False
-        if own_rel not in _cur_ast_cache:
-            try:
-                _cur_ast_cache[own_rel] = _split_chapter_ast(own_path.read_text(encoding="utf-8"))
-            except OSError:
-                _cur_ast_cache[own_rel] = None
-        cur_parsed = _cur_ast_cache[own_rel]
-        if cur_parsed is None or shot_name not in cur_parsed[0]:
-            return False
-        hkey = (clip_sha, own_rel)
-        if hkey not in _hist_ast_cache:
-            try:
-                proc = subprocess.run(
-                    ["git", "show", f"{clip_sha}:{own_rel}"],
-                    cwd=str(root),
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                    timeout=10,
-                )
-                _hist_ast_cache[hkey] = _split_chapter_ast(proc.stdout) if proc.returncode == 0 else None
-            except Exception:
-                _hist_ast_cache[hkey] = None
-        hist_parsed = _hist_ast_cache[hkey]
-        if hist_parsed is None or shot_name not in hist_parsed[0]:
-            return False
-        return cur_parsed[0][shot_name] == hist_parsed[0][shot_name] and cur_parsed[1] == hist_parsed[1]
+    cur_ast_cache: dict[str, tuple[dict[str, str], str] | None] = {}
+    hist_ast_cache: dict[tuple[str, str], tuple[dict[str, str], str] | None] = {}
+    clip_sha_cache: dict[str, str | None] = {}
 
     for png in pngs:
         clip_ts, _clip_from_git = _effective_ts(png)
@@ -4967,7 +5056,18 @@ def check_clip_freshness(
                 own_path = chapter_map.get(ch_key) if ch_key is not None else None
                 if not (
                     own_path is not None
-                    and _shot_class_unchanged_since_clip(own_rel, own_path, _rel_posix(png), shot_name)
+                    and _freshness_shot_class_unchanged(
+                        own_rel,
+                        own_path,
+                        _rel_posix(png),
+                        shot_name,
+                        root=root,
+                        use_git=use_git,
+                        dirty_paths=dirty_paths,
+                        clip_sha_cache=clip_sha_cache,
+                        cur_ast_cache=cur_ast_cache,
+                        hist_ast_cache=hist_ast_cache,
+                    )
                 ):
                     kind = "git commit" if own_git else "mtime"
                     reasons.append(f"{own_rel} {kind} is newer than {png.name} by {int(delta)}s")
@@ -4999,30 +5099,15 @@ def check_clip_freshness(
         "(re-render only affected shots with --shots <changed_only> if visual output changed)"
         for adv_rel, (cnt, kind) in sorted(advisory_newer_counts.items())
     ]
-
     rerender_cmd = (
         f"python3 pipeline/build_video.py --export-clips --shots {','.join(stale_shot_names)}"
         if stale_shot_names
         else ""
     )
     freshness_source = "git_log" if use_git else "mtime_fallback"
-    if strict:
-        return {
-            "ok": not stale_msgs,
-            "status": "PASS" if not stale_msgs else "FAIL",
-            "source": freshness_source,
-            "checked_clips": len(pngs),
-            "stale_clips": stale_clips,
-            "stale_shots": list(stale_clips),
-            "stale_shot_names": stale_shot_names,
-            "stale_files": stale_msgs,
-            "rerender_cmd": rerender_cmd,
-            "warnings": advisory_warnings,
-            "violations": stale_msgs,
-        }
     return {
-        "ok": True,
-        "status": "PASS" if not stale_msgs else "WARN",
+        "ok": (not stale_msgs) if strict else True,
+        "status": "PASS" if not stale_msgs else ("FAIL" if strict else "WARN"),
         "source": freshness_source,
         "checked_clips": len(pngs),
         "stale_clips": stale_clips,
@@ -5030,8 +5115,8 @@ def check_clip_freshness(
         "stale_shot_names": stale_shot_names,
         "stale_files": stale_msgs,
         "rerender_cmd": rerender_cmd,
-        "warnings": [*stale_msgs, *advisory_warnings],
-        "violations": [],
+        "warnings": advisory_warnings if strict else [*stale_msgs, *advisory_warnings],
+        "violations": stale_msgs if strict else [],
     }
 
 
@@ -6134,11 +6219,129 @@ def _audit_thumbnails_manifest(root, deliver_dir, deliver_label, plugin):
     return {"ok": not thumb_violations, "violations": thumb_violations}, thumb_data, variant_a_questions
 
 
+def _metadata_resolve_editorial_rules(deliver_dir):
+    """Resolve optional EpisodeEditorialRules from `deliver_dir/episode.json` or repo-root episode manifest."""
+    ep_path = Path(deliver_dir)
+    if (ep_path / "episode.json").is_file():
+        plugin = load_episode_plugin(ep_path.name, repo_root=ep_path.parent.parent, required=False)
+    else:
+        plugin = load_episode_plugin(ep_path.name, repo_root=REPO_ROOT, required=False)
+    return plugin.editorial_rules if plugin is not None else None
+
+
+def _metadata_audit_chapters_and_srt_sync(deliver_dir, deliver_label, chapters):
+    """Validate chapter timestamp ordering, conciseness, SRT duration bounds, and cue anchor zero-drift."""
+    violations = []
+    if not chapters:
+        return [f"{deliver_label}/metadata_seo.md has no chapter timestamps"]
+
+    if chapters[0][1] != 0:
+        violations.append(
+            f"{deliver_label}/metadata_seo.md first chapter must start at 00:00 (got {chapters[0][0]})"
+        )
+    for idx in range(1, len(chapters)):
+        if chapters[idx][1] <= chapters[idx - 1][1]:
+            violations.append(
+                f"{deliver_label}/metadata_seo.md chapter timestamps not strictly monotonic: "
+                f"{chapters[idx - 1][0]} -> {chapters[idx][0]}"
+            )
+    for idx, (ts_str, _, ch_label) in enumerate(chapters, start=1):
+        clean_label = ch_label.strip()
+        word_count = len(clean_label.split())
+        if word_count > MAX_CHAPTER_TITLE_WORDS or len(clean_label) > MAX_CHAPTER_TITLE_CHARS:
+            violations.append(
+                f"{deliver_label}/metadata_seo.md chapter {idx} ({ts_str}) title not concise "
+                f"({word_count} words, {len(clean_label)} chars; max "
+                f"{MAX_CHAPTER_TITLE_WORDS} words / {MAX_CHAPTER_TITLE_CHARS} chars): {clean_label!r}"
+            )
+
+    ar_srt_path = deliver_dir / "captions" / "captions.ar.srt"
+    if not ar_srt_path.is_file():
+        violations.append(f"Missing {deliver_label}/captions/captions.ar.srt for chapter-sync verification")
+        return violations
+
+    ar_cues_parsed = _parse_subtitles_canonical(Path(ar_srt_path).read_text(encoding="utf-8"))
+    srt_end_s = round(float(ar_cues_parsed[-1]["end"]), 3) if ar_cues_parsed else 0.0
+    if not ar_cues_parsed or srt_end_s <= 0.0:
+        violations.append(f"{deliver_label}/captions/captions.ar.srt has no valid timestamped cues")
+        return violations
+
+    over_chapters = [
+        f"{ts} ({sec}s > {srt_end_s:.3f}s)" for ts, sec, _ in chapters if sec > srt_end_s
+    ]
+    if over_chapters:
+        violations.append(
+            f"{deliver_label}/metadata_seo.md chapter(s) exceed captions.ar.srt end ({srt_end_s:.3f}s): "
+            f"{', '.join(over_chapters[:5])}"
+        )
+
+    src_cfg_path = deliver_dir / "sources_config.json"
+    if not src_cfg_path.is_file():
+        return violations
+    try:
+        src_cfg = json.loads(src_cfg_path.read_text(encoding="utf-8"))
+    except Exception:
+        src_cfg = {}
+    anchors_raw = src_cfg.get("chapter_cue_anchors") or []
+    anchor_by_idx: dict[int, str] = {}
+    if isinstance(anchors_raw, list):
+        for item in anchors_raw:
+            if isinstance(item, (list, tuple)) and len(item) >= 4:
+                try:
+                    anchor_by_idx[int(item[0])] = str(item[3]).strip()
+                except (TypeError, ValueError):
+                    continue
+    elif isinstance(anchors_raw, dict):
+        for k, v in anchors_raw.items():
+            m_k = re.match(r"^ch(\d+)$", str(k), flags=re.IGNORECASE)
+            if m_k:
+                anchor_by_idx[int(m_k.group(1))] = str(v).strip()
+    if not anchor_by_idx:
+        return violations
+
+    bidi_strip_re = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+    ar_cue_texts = [
+        (
+            c_idx,
+            float(c["start"]),
+            " ".join(bidi_strip_re.sub("", " ".join(c["lines"])).split()),
+        )
+        for c_idx, c in enumerate(ar_cues_parsed, start=1)
+    ]
+    for idx, (ts_str, ch_sec, _) in enumerate(chapters, start=1):
+        if idx == 1:
+            continue
+        anchor = anchor_by_idx.get(idx, "")
+        if not anchor:
+            continue
+        try:
+            anchor_re = re.compile(anchor)
+        except re.error:
+            anchor_re = re.compile(re.escape(anchor))
+        matched_cue = next(
+            ((c_idx, c_start) for c_idx, c_start, c_txt in ar_cue_texts if anchor_re.search(c_txt)),
+            None,
+        )
+        if matched_cue is None:
+            violations.append(
+                f"{deliver_label}/sources_config.json ch{idx:02d} cue anchor {anchor!r} "
+                "not found in captions.ar.srt"
+            )
+        else:
+            c_idx, c_start = matched_cue
+            expected_sec = int(c_start)
+            if abs(int(ch_sec) - expected_sec) > 0:
+                violations.append(
+                    f"{deliver_label}/metadata_seo.md chapter {idx} ({ts_str} = {ch_sec}s) "
+                    f"drifts from captions.ar.srt cue#{c_idx} ({expected_sec}s)"
+                )
+    return violations
+
+
 def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
     """Audit metadata_seo.md title/opening/chapters, upload limits, thumbnail overlap, and SRT chapter sync."""
     meta_violations = []
     meta_path = deliver_dir / "metadata_seo.md"
-    ar_srt_path = deliver_dir / "captions" / "captions.ar.srt"
 
     for stale_cap in sorted(list(deliver_dir.glob("captions.*.srt")) + list(deliver_dir.glob("captions.*.vtt"))):
         if stale_cap.is_file():
@@ -6171,7 +6374,6 @@ def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
         flags=re.MULTILINE | re.DOTALL,
     )
     yt_description = m_yt_desc.group(0).strip() if m_yt_desc else opening_blob
-    # Strip Markdown formatting for YouTube Studio plain-text length check (both raw and stripped must be <= 5000)
     yt_description_stripped = re.sub(r"^\s*#{1,6}\s+", "", yt_description, flags=re.MULTILINE)
     yt_description_stripped = re.sub(r"\*\*([^*]+)\*\*", r"\1", yt_description_stripped)
     yt_description_stripped = re.sub(r"`([^`]+)`", r"\1", yt_description_stripped).strip()
@@ -6186,15 +6388,18 @@ def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
             f"{len(yt_description_stripped)} > {MAX_YT_DESCRIPTION_CHARS} chars"
         )
 
-    # Enforce canonical ministry name in opening/editorial metadata (before Section 4 contextual copy)
+    editorial_rules = _metadata_resolve_editorial_rules(deliver_dir)
     pre_sec4 = re.split(r"^##\s*4\.", meta_text, maxsplit=1, flags=re.MULTILINE)[0]
-    if re.search(r"وزارة\s+الاقتصاد\s+الرقمي\s+والحوكمة", pre_sec4):
-        meta_violations.append(
-            f"{deliver_label}/metadata_seo.md non-canonical ministry name "
-            "'وزارة الاقتصاد الرقمي والحوكمة' in opening/editorial metadata (use 'وزارة الاقتصاد الرقمي')"
-        )
+    for pat, label, preferred in _iter_episode_term_rules(
+        editorial_rules,
+        field="metadata_opening_forbidden_terms",
+    ):
+        if re.search(pat, pre_sec4):
+            suffix = f" (use {preferred!r})" if preferred else ""
+            meta_violations.append(
+                f"{deliver_label}/metadata_seo.md {label}{suffix}"
+            )
 
-    # Reject mid-clause ellipsis truncation in English captions
     en_srt_path = deliver_dir / "captions" / "captions.en.srt"
     if en_srt_path.is_file():
         en_cues = _parse_subtitles_canonical(Path(en_srt_path).read_text(encoding="utf-8"))
@@ -6220,107 +6425,7 @@ def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
                 f"{deliver_label}/metadata_seo.md primary title overlaps Variant A thumbnail tokens: {overlap}"
             )
 
-    if not chapters:
-        meta_violations.append(f"{deliver_label}/metadata_seo.md has no chapter timestamps")
-    else:
-        if chapters[0][1] != 0:
-            meta_violations.append(
-                f"{deliver_label}/metadata_seo.md first chapter must start at 00:00 (got {chapters[0][0]})"
-            )
-        for idx in range(1, len(chapters)):
-            if chapters[idx][1] <= chapters[idx - 1][1]:
-                meta_violations.append(
-                    f"{deliver_label}/metadata_seo.md chapter timestamps not strictly monotonic: "
-                    f"{chapters[idx - 1][0]} -> {chapters[idx][0]}"
-                )
-        for idx, (ts_str, _, ch_label) in enumerate(chapters, start=1):
-            clean_label = ch_label.strip()
-            word_count = len(clean_label.split())
-            if word_count > MAX_CHAPTER_TITLE_WORDS or len(clean_label) > MAX_CHAPTER_TITLE_CHARS:
-                meta_violations.append(
-                    f"{deliver_label}/metadata_seo.md chapter {idx} ({ts_str}) title not concise "
-                    f"({word_count} words, {len(clean_label)} chars; max "
-                    f"{MAX_CHAPTER_TITLE_WORDS} words / {MAX_CHAPTER_TITLE_CHARS} chars): {clean_label!r}"
-                )
-        if not ar_srt_path.is_file():
-            meta_violations.append(f"Missing {deliver_label}/captions/captions.ar.srt for chapter-sync verification")
-        else:
-            ar_cues_parsed = _parse_subtitles_canonical(Path(ar_srt_path).read_text(encoding="utf-8"))
-            ar_cue_count = len(ar_cues_parsed)
-            srt_end_s = round(float(ar_cues_parsed[-1]["end"]), 3) if ar_cues_parsed else 0.0
-            if ar_cue_count == 0 or srt_end_s <= 0.0:
-                meta_violations.append(f"{deliver_label}/captions/captions.ar.srt has no valid timestamped cues")
-            else:
-                over_chapters = [
-                    f"{ts} ({sec}s > {srt_end_s:.3f}s)" for ts, sec, _ in chapters if sec > srt_end_s
-                ]
-                if over_chapters:
-                    meta_violations.append(
-                        f"{deliver_label}/metadata_seo.md chapter(s) exceed captions.ar.srt end ({srt_end_s:.3f}s): "
-                        f"{', '.join(over_chapters[:5])}"
-                    )
-                # Verify chapter timestamps match SRT cue start anchors from sources_config.json (zero drift)
-                src_cfg_path = deliver_dir / "sources_config.json"
-                if src_cfg_path.is_file():
-                    try:
-                        src_cfg = json.loads(src_cfg_path.read_text(encoding="utf-8"))
-                    except Exception:
-                        src_cfg = {}
-                    anchors_raw = src_cfg.get("chapter_cue_anchors") or []
-                    anchor_by_idx: dict[int, str] = {}
-                    if isinstance(anchors_raw, list):
-                        for item in anchors_raw:
-                            if isinstance(item, (list, tuple)) and len(item) >= 4:
-                                try:
-                                    anchor_by_idx[int(item[0])] = str(item[3]).strip()
-                                except (TypeError, ValueError):
-                                    continue
-                    elif isinstance(anchors_raw, dict):
-                        for k, v in anchors_raw.items():
-                            m_k = re.match(r"^ch(\d+)$", str(k), flags=re.IGNORECASE)
-                            if m_k:
-                                anchor_by_idx[int(m_k.group(1))] = str(v).strip()
-                    if anchor_by_idx:
-                        bidi_strip_re = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
-                        ar_cue_texts = [
-                            (
-                                c_idx,
-                                float(c["start"]),
-                                " ".join(bidi_strip_re.sub("", " ".join(c["lines"])).split()),
-                            )
-                            for c_idx, c in enumerate(ar_cues_parsed, start=1)
-                        ]
-                        for idx, (ts_str, ch_sec, _) in enumerate(chapters, start=1):
-                            if idx == 1:
-                                continue
-                            anchor = anchor_by_idx.get(idx, "")
-                            if not anchor:
-                                continue
-                            try:
-                                anchor_re = re.compile(anchor)
-                            except re.error:
-                                anchor_re = re.compile(re.escape(anchor))
-                            matched_cue = next(
-                                (
-                                    (c_idx, c_start)
-                                    for c_idx, c_start, c_txt in ar_cue_texts
-                                    if anchor_re.search(c_txt)
-                                ),
-                                None,
-                            )
-                            if matched_cue is None:
-                                meta_violations.append(
-                                    f"{deliver_label}/sources_config.json ch{idx:02d} cue anchor {anchor!r} "
-                                    "not found in captions.ar.srt"
-                                )
-                            else:
-                                c_idx, c_start = matched_cue
-                                expected_sec = int(c_start)
-                                if abs(int(ch_sec) - expected_sec) > 0:
-                                    meta_violations.append(
-                                        f"{deliver_label}/metadata_seo.md chapter {idx} ({ts_str} = {ch_sec}s) "
-                                        f"drifts from captions.ar.srt cue#{c_idx} ({expected_sec}s)"
-                                    )
+    meta_violations.extend(_metadata_audit_chapters_and_srt_sync(deliver_dir, deliver_label, chapters))
     return {"ok": not meta_violations, "violations": meta_violations}
 
 
@@ -6993,6 +7098,107 @@ def _audit_title_en_parity(ep_dir, deliver_label):
     }
 
 
+def _check_shot_class_facts_caveats(sf_name, cls, docstring_ids):
+    """Audit a single shot class AST for Category B caveats and non-oil revenue rounding drift."""
+    violations = []
+    names: set[str] = set()
+    str_constants: list[tuple[int, str]] = []
+    num_constants: list[tuple[int, int | float]] = []
+    for sub in ast.walk(cls):
+        if isinstance(sub, ast.Name):
+            names.add(sub.id)
+        elif isinstance(sub, ast.Constant) and id(sub) not in docstring_ids:
+            if isinstance(sub.value, str):
+                str_constants.append((getattr(sub, "lineno", cls.lineno), sub.value))
+            elif isinstance(sub.value, (int, float)) and not isinstance(sub.value, bool):
+                num_constants.append((getattr(sub, "lineno", cls.lineno), sub.value))
+
+    joined_text = " | ".join(v for _, v in str_constants)
+
+    is_non_oil_shot = (
+        "غير النفطية" in joined_text
+        or "NON_OIL_REVENUE_IQD_TRILLIONS" in names
+        or "NON_OIL_REVENUE_USD_BILLIONS" in names
+        or "تريليون دينار" in joined_text
+    )
+    if is_non_oil_shot:
+        for lineno, num in num_constants:
+            if num in (11.5, 11500.0, 11500):
+                violations.append(
+                    f"{sf_name}:{lineno} ({cls.name}): hardcoded non-oil revenue drift literal {num!r}; "
+                    "bind NON_OIL_REVENUE_USD_BILLIONS (11.43) from episode_facts.py"
+                )
+        for lineno, sval in str_constants:
+            if re.search(r"\b11\.5\b", sval) or re.search(r"\b11,?500(?:\.0)?\b", sval):
+                violations.append(
+                    f"{sf_name}:{lineno} ({cls.name}): hardcoded non-oil revenue drift string {sval!r}; "
+                    "bind NON_OIL_REVENUE_USD_BILLIONS (11.43) from episode_facts.py"
+                )
+            if re.search(r"\b15\s+تريليون", sval) or (sval.strip() == "15" and "تريليون دينار" in joined_text):
+                violations.append(
+                    f"{sf_name}:{lineno} ({cls.name}): hardcoded '15' trillion IQD non-oil revenue; "
+                    "bind NON_OIL_REVENUE_IQD_TRILLIONS (14.977) from episode_facts.py"
+                )
+
+    renders_staff_4000 = (
+        "RESEARCH_AUTHORITY_STAFF_AR" in names
+        or "RESEARCH_AUTHORITY_STAFF_APPROX" in names
+        or "RESEARCH_AUTHORITY_STAFF_EN" in names
+        or bool(re.search(r"\b4,?000\b", joined_text))
+    )
+    if renders_staff_4000:
+        has_staff_caveat = (
+            "RESEARCH_AUTHORITY_STAFF_CAVEAT_AR" in names
+            or "RESEARCH_AUTHORITY_STAFF_FULL_AR" in names
+            or "بلا جدول ملاك منشور" in joined_text
+        )
+        if not has_staff_caveat:
+            violations.append(
+                f"{sf_name}:{cls.lineno} ({cls.name}): renders Category B ~4,000 staff claim without "
+                "RESEARCH_AUTHORITY_STAFF_CAVEAT_AR / 'بلا جدول ملاك منشور'"
+            )
+
+    renders_decree_clash = (
+        ("CITED_DECISION_AR" in names or "950" in joined_text)
+        and ("CABINET_DECISION_AR" in names or "590" in joined_text)
+    )
+    renders_merged_entities = (
+        "MERGED_ENTITIES_COUNT_AR" in names
+        or "MERGED_ENTITIES_COUNT" in names
+        or "MERGED_ENTITIES_FULL_AR" in names
+        or "5 جهات" in joined_text
+        or ("5" in joined_text and ("جهات قائمة" in joined_text or "جهات منقولة" in joined_text))
+    )
+    if renders_decree_clash or renders_merged_entities:
+        has_decree_caveat = (
+            "MERGED_ENTITIES_CAVEAT_AR" in names
+            or "MERGED_ENTITIES_FULL_AR" in names
+            or "قرار غير منشور" in joined_text
+        )
+        if not has_decree_caveat:
+            violations.append(
+                f"{sf_name}:{cls.lineno} ({cls.name}): renders Category B Decision 590 / merged entities claim "
+                "without MERGED_ENTITIES_CAVEAT_AR / 'قرار غير منشور'"
+            )
+
+    renders_draft_deadline = (
+        ("مهلة" in joined_text and ("أشهر" in joined_text or "3" in joined_text))
+        or ("مسودة" in joined_text and "أشهر" in joined_text)
+    )
+    if renders_draft_deadline:
+        has_deadline_caveat = (
+            "DRAFT_LAW_DEADLINE_CAVEAT_AR" in names
+            or "DRAFT_LAW_DEADLINE_FULL_AR" in names
+            or "بلا مصدر منشور" in joined_text
+        )
+        if not has_deadline_caveat:
+            violations.append(
+                f"{sf_name}:{cls.lineno} ({cls.name}): renders Category B 3-month draft deadline claim "
+                "without DRAFT_LAW_DEADLINE_CAVEAT_AR / 'بلا مصدر منشور'"
+            )
+    return violations
+
+
 def check_episode_facts_caveats(episode_dir=None, repo_root=REPO_ROOT):
     """Reusable offline audit helper verifying episode_facts.py adoption, Category B caveats, and non-oil revenue accuracy in shots*.py."""
     root = Path(repo_root)
@@ -7035,7 +7241,6 @@ def check_episode_facts_caveats(episode_dir=None, repo_root=REPO_ROOT):
         if not imports_facts:
             violations.append(f"{sf.name}: does not import episode_facts.py")
 
-        # Module-level checks on non-docstring string constants
         for node in non_doc_str_nodes:
             if id(node) in docstring_ids:
                 continue
@@ -7057,109 +7262,9 @@ def check_episode_facts_caveats(episode_dir=None, repo_root=REPO_ROOT):
                         f"{sf.name}:{getattr(node, 'lineno', 0)}: uncaveated Category B '4,000' literal {val!r}"
                     )
 
-        # Per-shot class AST checks for Category B caveats and non-oil revenue drift
         for cls in tree.body:
-            if not isinstance(cls, ast.ClassDef):
-                continue
-            names: set[str] = set()
-            str_constants: list[tuple[int, str]] = []
-            num_constants: list[tuple[int, int | float]] = []
-            for sub in ast.walk(cls):
-                if isinstance(sub, ast.Name):
-                    names.add(sub.id)
-                elif isinstance(sub, ast.Constant) and id(sub) not in docstring_ids:
-                    if isinstance(sub.value, str):
-                        str_constants.append((getattr(sub, "lineno", cls.lineno), sub.value))
-                    elif isinstance(sub.value, (int, float)) and not isinstance(sub.value, bool):
-                        num_constants.append((getattr(sub, "lineno", cls.lineno), sub.value))
-
-            joined_text = " | ".join(v for _, v in str_constants)
-
-            # 1. Non-oil revenue rounding drift ($11.5B / 11500.0 / 15 trillion IQD)
-            is_non_oil_shot = (
-                "غير النفطية" in joined_text
-                or "NON_OIL_REVENUE_IQD_TRILLIONS" in names
-                or "NON_OIL_REVENUE_USD_BILLIONS" in names
-                or "تريليون دينار" in joined_text
-            )
-            if is_non_oil_shot:
-                for lineno, num in num_constants:
-                    if num in (11.5, 11500.0, 11500):
-                        violations.append(
-                            f"{sf.name}:{lineno} ({cls.name}): hardcoded non-oil revenue drift literal {num!r}; "
-                            "bind NON_OIL_REVENUE_USD_BILLIONS (11.43) from episode_facts.py"
-                        )
-                for lineno, sval in str_constants:
-                    if re.search(r"\b11\.5\b", sval) or re.search(r"\b11,?500(?:\.0)?\b", sval):
-                        violations.append(
-                            f"{sf.name}:{lineno} ({cls.name}): hardcoded non-oil revenue drift string {sval!r}; "
-                            "bind NON_OIL_REVENUE_USD_BILLIONS (11.43) from episode_facts.py"
-                        )
-                    if re.search(r"\b15\s+تريليون", sval) or (sval.strip() == "15" and "تريليون دينار" in joined_text):
-                        violations.append(
-                            f"{sf.name}:{lineno} ({cls.name}): hardcoded '15' trillion IQD non-oil revenue; "
-                            "bind NON_OIL_REVENUE_IQD_TRILLIONS (14.977) from episode_facts.py"
-                        )
-
-            # 2. Category B: Research Authority ~4,000 staff requires unpublished staffing table caveat
-            renders_staff_4000 = (
-                "RESEARCH_AUTHORITY_STAFF_AR" in names
-                or "RESEARCH_AUTHORITY_STAFF_APPROX" in names
-                or "RESEARCH_AUTHORITY_STAFF_EN" in names
-                or bool(re.search(r"\b4,?000\b", joined_text))
-            )
-            if renders_staff_4000:
-                has_staff_caveat = (
-                    "RESEARCH_AUTHORITY_STAFF_CAVEAT_AR" in names
-                    or "RESEARCH_AUTHORITY_STAFF_FULL_AR" in names
-                    or "بلا جدول ملاك منشور" in joined_text
-                )
-                if not has_staff_caveat:
-                    violations.append(
-                        f"{sf.name}:{cls.lineno} ({cls.name}): renders Category B ~4,000 staff claim without "
-                        "RESEARCH_AUTHORITY_STAFF_CAVEAT_AR / 'بلا جدول ملاك منشور'"
-                    )
-
-            # 3. Category B: Decision 590 vs 950 or 5 merged entities requires unpublished decree caveat
-            renders_decree_clash = (
-                ("CITED_DECISION_AR" in names or "950" in joined_text)
-                and ("CABINET_DECISION_AR" in names or "590" in joined_text)
-            )
-            renders_merged_entities = (
-                "MERGED_ENTITIES_COUNT_AR" in names
-                or "MERGED_ENTITIES_COUNT" in names
-                or "MERGED_ENTITIES_FULL_AR" in names
-                or "5 جهات" in joined_text
-                or ("5" in joined_text and ("جهات قائمة" in joined_text or "جهات منقولة" in joined_text))
-            )
-            if renders_decree_clash or renders_merged_entities:
-                has_decree_caveat = (
-                    "MERGED_ENTITIES_CAVEAT_AR" in names
-                    or "MERGED_ENTITIES_FULL_AR" in names
-                    or "قرار غير منشور" in joined_text
-                )
-                if not has_decree_caveat:
-                    violations.append(
-                        f"{sf.name}:{cls.lineno} ({cls.name}): renders Category B Decision 590 / merged entities claim "
-                        "without MERGED_ENTITIES_CAVEAT_AR / 'قرار غير منشور'"
-                    )
-
-            # 4. Category B: 3-month draft law deadline requires unpublished source caveat
-            renders_draft_deadline = (
-                ("مهلة" in joined_text and ("أشهر" in joined_text or "3" in joined_text))
-                or ("مسودة" in joined_text and "أشهر" in joined_text)
-            )
-            if renders_draft_deadline:
-                has_deadline_caveat = (
-                    "DRAFT_LAW_DEADLINE_CAVEAT_AR" in names
-                    or "DRAFT_LAW_DEADLINE_FULL_AR" in names
-                    or "بلا مصدر منشور" in joined_text
-                )
-                if not has_deadline_caveat:
-                    violations.append(
-                        f"{sf.name}:{cls.lineno} ({cls.name}): renders Category B 3-month draft deadline claim "
-                        "without DRAFT_LAW_DEADLINE_CAVEAT_AR / 'بلا مصدر منشور'"
-                    )
+            if isinstance(cls, ast.ClassDef):
+                violations.extend(_check_shot_class_facts_caveats(sf.name, cls, docstring_ids))
 
     return {
         "ok": not violations,
@@ -7178,6 +7283,33 @@ def _wrap_preview_audit(res, *, strict, force_fail=False):
         "status": "PASS" if res["ok"] else "WARN",
         "warnings": list(res["violations"]),
         "violations": [],
+    }
+
+
+def _audit_shot_photo_diversity_gate(episode_name, root, *, min_diversity_ratio=0.90):
+    """Run the hard shot-level photo diversity & zero cross-chapter borrow gate."""
+    from pipeline import media_selector as _ms_div
+
+    div_audit = _ms_div.audit_shot_photo_diversity(
+        episode=episode_name,
+        repo_root=root,
+        min_diversity_ratio=min_diversity_ratio,
+    )
+    div_violations: list[str] = []
+    if float(div_audit.get("unique_photo_diversity_ratio", 1.0)) < float(min_diversity_ratio):
+        div_violations.append(
+            f"unique_photo_diversity_ratio={div_audit['unique_photo_diversity_ratio']:.4f} < {min_diversity_ratio:.2f} "
+            f"({div_audit['unique_photos']}/{div_audit['total_photo_usages']})"
+        )
+    for rel_path, info in sorted((div_audit.get("cross_chapter_reused_photos") or {}).items()):
+        div_violations.append(
+            f"cross-chapter photo reuse: {rel_path} referenced in {', '.join(info.get('shots') or [])}"
+        )
+    return {
+        **div_audit,
+        "ok": not div_violations,
+        "status": "PASS" if not div_violations else "FAIL",
+        "violations": div_violations,
     }
 
 
@@ -7213,7 +7345,6 @@ def check_live_delivery_readiness(
         root, ep_dir, deliver_label, plugin
     )
     stems_res, wav_count = _audit_stems_wav(ep_dir, deliver_label, require_stems=require_stems)
-    # Single-pass parallel 140-PNG scan shared across clips_hd, shot_previews_hd, and visual_qc_heuristics
     if precomputed_clips_audit is not None and not require_clips:
         clips_res = dict(precomputed_clips_audit)
     else:
@@ -7245,7 +7376,6 @@ def check_live_delivery_readiness(
     static_ast_res = audit_static_scene_and_rtl_ast(episode_dir=ep_dir, repo_root=root)
 
     eff_strict_sync = bool(strict_sync or strict_previews)
-    # Single-pass manifest resolution audit with dual hard/warning thresholds
     manifest_res = check_media_manifest_native_resolution(
         repo_root=root,
         episode=ep_dir.name,
@@ -7256,34 +7386,13 @@ def check_live_delivery_readiness(
         warn_min_aspect_ratio=None if strict_previews else 1.25,
         require_screening_passed=True,
     )
-
     portraits_res = audit_portraits(episode=ep_dir.name, repo_root=root)
     freshness_res = (
         dict(precomputed_freshness_audit)
         if precomputed_freshness_audit is not None
         else check_clip_freshness(episode_dir=ep_dir, repo_root=root, strict=True)
     )
-
-    # Hard shot-level photo diversity & zero cross-chapter borrow gate
-    from pipeline import media_selector as _ms_div
-
-    div_audit = _ms_div.audit_shot_photo_diversity(episode=ep_dir.name, repo_root=root, min_diversity_ratio=0.90)
-    div_violations: list[str] = []
-    if float(div_audit.get("unique_photo_diversity_ratio", 1.0)) < 0.90:
-        div_violations.append(
-            f"unique_photo_diversity_ratio={div_audit['unique_photo_diversity_ratio']:.4f} < 0.90 "
-            f"({div_audit['unique_photos']}/{div_audit['total_photo_usages']})"
-        )
-    for rel_path, info in sorted((div_audit.get("cross_chapter_reused_photos") or {}).items()):
-        div_violations.append(
-            f"cross-chapter photo reuse: {rel_path} referenced in {', '.join(info.get('shots') or [])}"
-        )
-    diversity_res = {
-        **div_audit,
-        "ok": not div_violations,
-        "status": "PASS" if not div_violations else "FAIL",
-        "violations": div_violations,
-    }
+    diversity_res = _audit_shot_photo_diversity_gate(ep_dir.name, root)
 
     checks = {
         "no_root_dist_dir": {"ok": not root_dist_violations, "violations": root_dist_violations},
@@ -7507,30 +7616,8 @@ def _parse_pytest_counts(output):
     return v_passed, v_skipped
 
 
-def evaluate_quality_gate(
-    *,
-    env,
-    extra_pytest_args=(),
-    shots=None,
-    modified_only=True,
-    all_smoke=False,
-    base_ref=None,
-    flash_videos=(),
-    reference_clips_dir=None,
-    c2pa_policy="forbid",
-    episode_dir=None,
-    repo_root=REPO_ROOT,
-    run_fn=_run_subprocess,
-):
-    """Run all quality gate dimensions and return the deterministic 0-100 score report."""
-    root = Path(repo_root)
-    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
-    clips_and_covers_res = check_clips_and_covers(episode_dir=ep_dir, repo_root=root)
-    standards_res = check_standards_readiness(episode_dir=ep_dir, repo_root=root)
-    editorial_res = audit_episode_editorial_and_bidi_hygiene(episode_dir=ep_dir, repo_root=root)
-    contract_res = check_episode_contract(episode_dir=ep_dir, repo_root=root)
-
-    # Pure-Python headless-safe C2PA provenance audit on episode thumbnails/clips
+def _audit_c2pa_and_ssimulacra2_gates(ep_dir, *, c2pa_policy, reference_clips_dir):
+    """Run pure-Python C2PA provenance audit and optional SSIMULACRA2 reference clip comparison."""
     c2pa_flagged = []
     c2pa_checked = 0
     for sub in ("thumbnails", "clips"):
@@ -7551,7 +7638,6 @@ def evaluate_quality_gate(
         "pure_python_scan": True,
     }
 
-    # Optional SSIMULACRA2 clip comparison against reference PNGs (skips cleanly if binary absent)
     ssimulacra2_summary = {
         "available": bool(ssimulacra2_available()),
         "skipped": True,
@@ -7580,6 +7666,36 @@ def evaluate_quality_gate(
                     "pairs_checked": len(ssim_results),
                     "results": ssim_results,
                 }
+    return c2pa_audit_summary, ssimulacra2_summary
+
+
+def evaluate_quality_gate(
+    *,
+    env,
+    extra_pytest_args=(),
+    shots=None,
+    modified_only=True,
+    all_smoke=False,
+    base_ref=None,
+    flash_videos=(),
+    reference_clips_dir=None,
+    c2pa_policy="forbid",
+    episode_dir=None,
+    repo_root=REPO_ROOT,
+    run_fn=_run_subprocess,
+):
+    """Run all quality gate dimensions and return the deterministic 0-100 score report."""
+    root = Path(repo_root)
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
+    clips_and_covers_res = check_clips_and_covers(episode_dir=ep_dir, repo_root=root)
+    standards_res = check_standards_readiness(episode_dir=ep_dir, repo_root=root)
+    editorial_res = audit_episode_editorial_and_bidi_hygiene(episode_dir=ep_dir, repo_root=root)
+    contract_res = check_episode_contract(episode_dir=ep_dir, repo_root=root)
+    c2pa_audit_summary, ssimulacra2_summary = _audit_c2pa_and_ssimulacra2_gates(
+        ep_dir,
+        c2pa_policy=c2pa_policy,
+        reference_clips_dir=reference_clips_dir,
+    )
 
     if not standards_res["ok"] or not editorial_res["ok"]:
         extra_errs = list(standards_res.get("violations") or []) + list(editorial_res.get("violations") or [])
@@ -7603,7 +7719,6 @@ def evaluate_quality_gate(
         clips_and_covers_res,
     ]
 
-    # Dynamically discover and run ALL root `tests/test_*.py` suites via robust pytest discovery
     root_suites = discover_root_test_suites(root)
     pytest_cmd = discover_pytest_command()
     if pytest_cmd is None:
@@ -7612,56 +7727,48 @@ def evaluate_quality_gate(
             "ok": False,
             "detail": "pytest interpreter not found in current Python environment or PATH",
         })
-        rep = compute_quality_score(checks)
-        rep["standards_readiness"] = standards_res
-        rep["editorial_bidi_hygiene"] = editorial_res
-        rep["c2pa_provenance_audit"] = c2pa_audit_summary
-        rep["ssimulacra2_audit"] = ssimulacra2_summary
-        rep["_clips_audit"] = clips_and_covers_res.get("clips_audit")
-        rep["_freshness_audit"] = clips_and_covers_res.get("freshness_audit")
-        return rep
-
-    unified_cmd = [
-        *pytest_cmd, "-v",
-        *[str(root / suite) for suite in root_suites],
-        *extra_pytest_args,
-    ]
-    res_all = run_fn(
-        unified_cmd,
-        cwd=str(root),
-        env=env,
-        timeout=DEFAULT_PYTEST_TIMEOUT,
-    )
-    root_ok = len(root_suites) > 0 and res_all.returncode == 0
-    pytest_out = str(getattr(res_all, "stdout", "") or "") + "\n" + str(getattr(res_all, "stderr", "") or "")
-    n_passed, n_skipped = _parse_pytest_counts(pytest_out)
-    max_pytest_pts = int(QUALITY_WEIGHTS.get("root_pytest", 30))
-    pts_override = None
-    if root_ok and n_skipped > 0:
-        total_cases = n_passed + n_skipped
-        pts_override = min(max_pytest_pts - 1, max(0, int(round(max_pytest_pts * n_passed / max(1, total_cases)))))
-        root_ok = False
-        detail = f"{n_passed} passed, {n_skipped} skipped ({pts_override}/{max_pytest_pts}; 0 skips required for full credit)"
-    elif root_ok:
-        detail = (
-            f"All {len(root_suites)} root pytest suites passed ({n_passed} passed, 0 skipped)"
-            if n_passed > 0
-            else f"All {len(root_suites)} root pytest suites passed (unified run)"
-        )
     else:
-        detail = (
-            "No root tests/test_*.py suites discovered"
-            if not root_suites
-            else f"Unified pytest exited with code {res_all.returncode}"
+        unified_cmd = [
+            *pytest_cmd, "-v",
+            *[str(root / suite) for suite in root_suites],
+            *extra_pytest_args,
+        ]
+        res_all = run_fn(
+            unified_cmd,
+            cwd=str(root),
+            env=env,
+            timeout=DEFAULT_PYTEST_TIMEOUT,
         )
-    checks.append({
-        "name": "root_pytest",
-        "ok": root_ok,
-        "points_override": pts_override,
-        "passed_count": n_passed,
-        "skipped_count": n_skipped,
-        "detail": detail,
-    })
+        root_ok = len(root_suites) > 0 and res_all.returncode == 0
+        pytest_out = str(getattr(res_all, "stdout", "") or "") + "\n" + str(getattr(res_all, "stderr", "") or "")
+        n_passed, n_skipped = _parse_pytest_counts(pytest_out)
+        max_pytest_pts = int(QUALITY_WEIGHTS.get("root_pytest", 30))
+        pts_override = None
+        if root_ok and n_skipped > 0:
+            total_cases = n_passed + n_skipped
+            pts_override = min(max_pytest_pts - 1, max(0, int(round(max_pytest_pts * n_passed / max(1, total_cases)))))
+            root_ok = False
+            detail = f"{n_passed} passed, {n_skipped} skipped ({pts_override}/{max_pytest_pts}; 0 skips required for full credit)"
+        elif root_ok:
+            detail = (
+                f"All {len(root_suites)} root pytest suites passed ({n_passed} passed, 0 skipped)"
+                if n_passed > 0
+                else f"All {len(root_suites)} root pytest suites passed (unified run)"
+            )
+        else:
+            detail = (
+                "No root tests/test_*.py suites discovered"
+                if not root_suites
+                else f"Unified pytest exited with code {res_all.returncode}"
+            )
+        checks.append({
+            "name": "root_pytest",
+            "ok": root_ok,
+            "points_override": pts_override,
+            "passed_count": n_passed,
+            "skipped_count": n_skipped,
+            "detail": detail,
+        })
 
     rep = compute_quality_score(checks)
     rep["standards_readiness"] = standards_res
@@ -7673,10 +7780,8 @@ def evaluate_quality_gate(
     return rep
 
 
-def main(argv=None):
-    args = parse_args(argv)
-    ep_dir = resolve_episode_dir(args.episode, repo_root=REPO_ROOT)
-
+def _run_qc_subcommands(args, ep_dir):
+    """Execute optional standalone QC CLI modes; return True if execution should stop before full gate."""
     if getattr(args, "smoke_providers", False):
         from pipeline.media_selector import smoke_test_media_providers
 
@@ -7684,7 +7789,7 @@ def main(argv=None):
         print(json.dumps(smoke_rep, ensure_ascii=False, indent=2))
         if smoke_rep.get("passing_providers", 0) == 0 or not smoke_rep.get("all_api_hosts_allowlisted"):
             sys.exit(1)
-        return
+        return True
 
     if args.inspect_export:
         export_results = [
@@ -7702,7 +7807,7 @@ def main(argv=None):
         if not all_ok:
             sys.exit(1)
         if not args.audit_deliver and not args.check_png:
-            return
+            return True
 
     if args.check_png:
         png_audit = audit_rendered_pngs(args.check_png)
@@ -7710,7 +7815,7 @@ def main(argv=None):
         if not png_audit["ok"]:
             sys.exit(1)
         if not args.audit_deliver:
-            return
+            return True
 
     if args.audit_clips:
         print("=" * 72)
@@ -7740,7 +7845,7 @@ def main(argv=None):
             sys.exit(1)
         print("\n[CLIPS AUDIT PASSED] Canonical HD clips/ verified.")
         if not args.audit_deliver:
-            return
+            return True
 
     if args.audit_deliver:
         print("=" * 72)
@@ -7764,6 +7869,15 @@ def main(argv=None):
             print(f"\n[DELIVER AUDIT FAILED] {len(audit['violations'])} live delivery violation(s) found.")
             sys.exit(1)
         print("\n[DELIVER AUDIT PASSED] All live episode delivery & plan/ readiness checks passed.")
+        return True
+
+    return False
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    ep_dir = resolve_episode_dir(args.episode, repo_root=REPO_ROOT)
+    if _run_qc_subcommands(args, ep_dir):
         return
 
     env = build_qc_env(
@@ -7800,7 +7914,6 @@ def main(argv=None):
 
     print(format_quality_score_report(report))
 
-    # Run offline live episode delivery diagnostic summary (hard-gated via --audit-deliver / --audit-dist)
     live_audit = check_live_delivery_readiness(
         root_dir=REPO_ROOT,
         episode_dir=ep_dir,
