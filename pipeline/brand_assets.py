@@ -100,7 +100,7 @@ BRAND_COLOR_SATELLITE = C.GOLD_LIGHT         # #FFD166 (canonical gold companion
 BRAND_COLOR_SATELLITE_GLINT = C.CREAM        # #FFF7E6 (crisp warm cream inner 5-point star glint)
 BRAND_COLOR_HERO_TEXT = "#F5F2FF"            # WCAG 16.96:1, APCA 99.6 on #160836
 BRAND_COLOR_PILLARS = BRAND_COLOR_GOLD_LIGHT # #FFD166 (WCAG 12.98:1, APCA 81.5 on #160836)
-BRAND_COLOR_PILLAR_DOT = BRAND_COLOR_STAR_BLUE   # #0000FF (solid pure blue circular dot • separator)
+BRAND_COLOR_PILLAR_DOT = BRAND_COLOR_VIOLET  # #C6B4FC (high-contrast lavender-violet circular dot • separator; WCAG 10.10:1, APCA 66.87 on #160836)
 
 # Disallowed off-palette green/teal/sky-blue hex colors (exact pure blue #0000FF is explicitly required for the 5-pointed star)
 BRAND_FORBIDDEN_OFF_PALETTE_HEX: tuple[str, ...] = (
@@ -131,6 +131,9 @@ BANNER_SAFE_MAX_HORIZONTAL_ASYMMETRY_PCT = 1.5
 # Hero title «الفرقدي العراقي» minimum width/height ratio guard against Regular-weight degradation
 # (Regular=5.94, Bold=6.44, ExtraBold=6.61, Black=6.77 — scale-invariant across 98px FB & 114px YT)
 BANNER_HERO_TITLE_MIN_WIDTH_HEIGHT_RATIO = 6.35
+# Editorial pillars «الذكاء الاصطناعي • البرمجة • الأمن السيبراني» minimum Alif stem/height ratio guard
+# against Regular-weight degradation (Regular=0.1435, Bold=0.1961 — scale-invariant across 42px FB & 44px YT)
+BANNER_PILLARS_MIN_STEM_HEIGHT_RATIO = 0.175
 
 AVATAR_CANVAS = (1080, 1080)
 AVATAR_RADIUS = 540.0
@@ -1333,6 +1336,87 @@ def _brand_parse_data_bbox(elem: ET.Element | None) -> tuple[float, float, float
     return parts[0], parts[1], parts[2], parts[3]
 
 
+_PILLAR_ALIF_RECT_RE = re.compile(
+    r"^\s*M\s*([-+]?\d*\.?\d+)[,\s]+([-+]?\d*\.?\d+)\s*"
+    r"H\s*([-+]?\d*\.?\d+)\s*"
+    r"V\s*([-+]?\d*\.?\d+)\s*"
+    r"H\s*([-+]?\d*\.?\d+)\s*Z\s*$",
+    re.IGNORECASE,
+)
+
+
+def _brand_measure_pillars_alif_stem_ratio(pillars_grp: ET.Element | None) -> float | None:
+    """Measure the rightmost vertical Alif glyph stem-to-height ratio inside ``#editorialPillarsText``."""
+    if pillars_grp is None:
+        return None
+    best_x1 = float("-inf")
+    best_ratio: float | None = None
+    for elem in pillars_grp.iter():
+        if _brand_local_tag(elem.tag) != "path":
+            continue
+        m = _PILLAR_ALIF_RECT_RE.match(elem.attrib.get("d", ""))
+        if not m:
+            continue
+        x0, y0, x1, y1, x2 = (float(g) for g in m.groups())
+        if abs(x2 - x0) > 0.05:
+            continue
+        w = abs(x1 - x0)
+        h = abs(y1 - y0)
+        if w <= 0.0 or h <= 0.0 or w >= h * 0.5:
+            continue
+        right_x = max(x0, x1)
+        if right_x > best_x1:
+            best_x1 = right_x
+            best_ratio = round(w / h, 4)
+    return best_ratio
+
+
+def _brand_audit_banner_horizontal_balance(
+    primary_safe: tuple[float, float, float, float],
+    lockup_bboxes: list[tuple[float, float, float, float]],
+    violations: list[str],
+) -> dict[str, float]:
+    """Check horizontal safe-zone inset margin & left-right symmetry for critical lockup union."""
+    if len(lockup_bboxes) != 3:
+        return {}
+    safe_w = primary_safe[2] - primary_safe[0]
+    union_x0 = min(bb[0] for bb in lockup_bboxes)
+    union_x1 = max(bb[2] for bb in lockup_bboxes)
+    left_inset = union_x0 - primary_safe[0]
+    right_inset = primary_safe[2] - union_x1
+    asymmetry = abs(left_inset - right_inset)
+    min_inset_px = safe_w * (BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT / 100.0)
+    max_asym_px = safe_w * (BANNER_SAFE_MAX_HORIZONTAL_ASYMMETRY_PCT / 100.0)
+    if left_inset < min_inset_px:
+        violations.append(
+            f"Safe-zone left horizontal inset {left_inset:.2f}px ({left_inset / safe_w * 100.0:.2f}%) "
+            f"< {min_inset_px:.2f}px ({BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT:.1f}% of {safe_w:.0f}px safe width)"
+        )
+    if right_inset < min_inset_px:
+        violations.append(
+            f"Safe-zone right horizontal inset {right_inset:.2f}px ({right_inset / safe_w * 100.0:.2f}%) "
+            f"< {min_inset_px:.2f}px ({BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT:.1f}% of {safe_w:.0f}px safe width)"
+        )
+    if asymmetry > max_asym_px:
+        violations.append(
+            f"Safe-zone horizontal asymmetry {asymmetry:.2f}px ({asymmetry / safe_w * 100.0:.2f}%) "
+            f"> {max_asym_px:.2f}px ({BANNER_SAFE_MAX_HORIZONTAL_ASYMMETRY_PCT:.1f}% of {safe_w:.0f}px safe width)"
+        )
+    return {
+        "safe_width_px": round(safe_w, 2),
+        "union_x0": round(union_x0, 2),
+        "union_x1": round(union_x1, 2),
+        "left_inset_px": round(left_inset, 2),
+        "right_inset_px": round(right_inset, 2),
+        "left_inset_pct": round((left_inset / safe_w) * 100.0, 2),
+        "right_inset_pct": round((right_inset / safe_w) * 100.0, 2),
+        "asymmetry_px": round(asymmetry, 2),
+        "asymmetry_pct": round((asymmetry / safe_w) * 100.0, 2),
+        "min_inset_px": round(min_inset_px, 2),
+        "max_asymmetry_px": round(max_asym_px, 2),
+    }
+
+
 def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, Any]:
     """Verify viewBox, flat-2D RTL safe zones, and 360px mobile glyph legibility (>= 12px)."""
     violations: list[str] = []
@@ -1414,6 +1498,19 @@ def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, An
                     f"Hierarchy violation: #{sec_id} height {sec_bb[3] - sec_bb[1]:.1f}px exceeds 2/3 of #heroTitleText ({title_h:.1f}px)"
                 )
 
+    pillars_grp = by_id.get("editorialPillarsText")
+    pillars_stem_ratio = _brand_measure_pillars_alif_stem_ratio(pillars_grp)
+    if pillars_grp is not None:
+        if pillars_stem_ratio is None:
+            violations.append(
+                "Pillar weight regression: #editorialPillarsText missing vertical Alif glyph path for stem-ratio check"
+            )
+        elif pillars_stem_ratio < BANNER_PILLARS_MIN_STEM_HEIGHT_RATIO:
+            violations.append(
+                f"Pillar weight regression: #editorialPillarsText Alif stem/height ratio {pillars_stem_ratio:.4f} "
+                f"< {BANNER_PILLARS_MIN_STEM_HEIGHT_RATIO:.3f} (indicates Regular weight degradation)"
+            )
+
     # 4. Guiding 4-point Polar Stars inside TV 10% (YouTube) or universal safe zone (Facebook)
     for star_id in ("starMain", "starCompanion"):
         star_el = by_id.get(star_id)
@@ -1427,49 +1524,12 @@ def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, An
             violations.append(f"Guiding star #{star_id} bbox {bb} outside safe zone {stars_safe}")
 
     # 5. Horizontal safe-zone inset margin & left-right symmetry for critical lockup union
-    horizontal_balance: dict[str, float] = {}
     lockup_bboxes = [
         bb
         for bb in (emblem_bb, text_bboxes.get("heroTitleText"), text_bboxes.get("editorialPillarsText"))
         if bb is not None
     ]
-    if len(lockup_bboxes) == 3:
-        safe_w = primary_safe[2] - primary_safe[0]
-        union_x0 = min(bb[0] for bb in lockup_bboxes)
-        union_x1 = max(bb[2] for bb in lockup_bboxes)
-        left_inset = union_x0 - primary_safe[0]
-        right_inset = primary_safe[2] - union_x1
-        asymmetry = abs(left_inset - right_inset)
-        min_inset_px = safe_w * (BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT / 100.0)
-        max_asym_px = safe_w * (BANNER_SAFE_MAX_HORIZONTAL_ASYMMETRY_PCT / 100.0)
-        horizontal_balance = {
-            "safe_width_px": round(safe_w, 2),
-            "union_x0": round(union_x0, 2),
-            "union_x1": round(union_x1, 2),
-            "left_inset_px": round(left_inset, 2),
-            "right_inset_px": round(right_inset, 2),
-            "left_inset_pct": round((left_inset / safe_w) * 100.0, 2),
-            "right_inset_pct": round((right_inset / safe_w) * 100.0, 2),
-            "asymmetry_px": round(asymmetry, 2),
-            "asymmetry_pct": round((asymmetry / safe_w) * 100.0, 2),
-            "min_inset_px": round(min_inset_px, 2),
-            "max_asymmetry_px": round(max_asym_px, 2),
-        }
-        if left_inset < min_inset_px:
-            violations.append(
-                f"Safe-zone left horizontal inset {left_inset:.2f}px ({left_inset / safe_w * 100.0:.2f}%) "
-                f"< {min_inset_px:.2f}px ({BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT:.1f}% of {safe_w:.0f}px safe width)"
-            )
-        if right_inset < min_inset_px:
-            violations.append(
-                f"Safe-zone right horizontal inset {right_inset:.2f}px ({right_inset / safe_w * 100.0:.2f}%) "
-                f"< {min_inset_px:.2f}px ({BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT:.1f}% of {safe_w:.0f}px safe width)"
-            )
-        if asymmetry > max_asym_px:
-            violations.append(
-                f"Safe-zone horizontal asymmetry {asymmetry:.2f}px ({asymmetry / safe_w * 100.0:.2f}%) "
-                f"> {max_asym_px:.2f}px ({BANNER_SAFE_MAX_HORIZONTAL_ASYMMETRY_PCT:.1f}% of {safe_w:.0f}px safe width)"
-            )
+    horizontal_balance = _brand_audit_banner_horizontal_balance(primary_safe, lockup_bboxes, violations)
 
     return {
         "ok": len(violations) == 0,
@@ -1477,6 +1537,7 @@ def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, An
         "file": svg_path.name,
         "mobile_legibility_360px": mobile_legibility,
         "hero_title_width_height_ratio": hero_title_wh_ratio,
+        "pillars_stem_height_ratio": pillars_stem_ratio,
         "horizontal_balance": horizontal_balance,
         "violations": violations,
     }
@@ -1751,6 +1812,30 @@ def brand_audit_contrast_pairs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, 
             acc_fg = _brand_norm_hex(acc_el.attrib.get("fill")) if acc_el is not None else None
             if acc_fg is not None:
                 pairs.append((f"banner_{plat}_{acc_id}_on_band", acc_fg, band_bg, WCAG_AA_LARGE, APCA_LC_LARGE))
+
+        pillar_dots = [
+            elem
+            for elem in b_root.iter()
+            if _brand_local_tag(elem.tag) == "circle"
+            and "pillarDot" in elem.attrib.get("class", "").split()
+        ]
+        if not pillar_dots:
+            violations.append(f"{fname}: missing .pillarDot <circle> separator elements")
+        else:
+            seen_dot_fills: list[str] = []
+            for dot_el in pillar_dots:
+                dot_fg = _brand_norm_hex(dot_el.attrib.get("fill"))
+                if dot_fg is None:
+                    violations.append(f"{fname}: .pillarDot <circle> missing solid hex fill")
+                elif dot_fg not in seen_dot_fills:
+                    seen_dot_fills.append(dot_fg)
+            for dot_idx, dot_fg in enumerate(seen_dot_fills):
+                dot_label = (
+                    f"banner_{plat}_pillar_dot_on_band"
+                    if dot_idx == 0
+                    else f"banner_{plat}_pillar_dot_{dot_fg.lstrip('#').lower()}_on_band"
+                )
+                pairs.append((dot_label, dot_fg, band_bg, WCAG_AA_LARGE, APCA_LC_LARGE))
 
     results: list[dict[str, Any]] = []
     exempt_star_blue = BRAND_COLOR_STAR_BLUE.upper()
