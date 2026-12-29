@@ -1609,6 +1609,7 @@ def editorial_line(
     bar_height: float = 0.48,
     icon_name: str | None = None,
     bg: str = C.BG,
+    weight: str | None = "Regular",
 ) -> Group:
     """Single-line RTL boxless editorial row with a slim right accent bar or uncircled 1.33x icon."""
     from components.badges import fit_arabic_text, icon_text_row
@@ -1624,6 +1625,7 @@ def editorial_line(
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
+            weight=weight,
         )
         row = icon_text_row(icon_name, txt, accent, buff=0.20, bg=bg, circle=False, with_badge=False, aligned_edge=ORIGIN)
         row.bar = row.icon_mob
@@ -1648,6 +1650,7 @@ def editorial_line(
         max_lines=1,
         aligned_edge=RIGHT,
         strict_single_line=True,
+        weight=weight,
     )
     row = rtl_row(marker, txt, buff=0.20, aligned_edge=ORIGIN)
     row.bar = marker
@@ -1662,6 +1665,7 @@ def bottom_strip(
     width: float = 10.8,
     size: int = MIN_FONT_SIZE,
     bg: str = C.BG,
+    weight: str | None = "Regular",
 ) -> Group:
     """Boxless editorial bottom takeaway strip: horizontal hairline + right accent bar + single-line copy."""
     from components.badges import fit_arabic_text
@@ -1679,6 +1683,7 @@ def bottom_strip(
         max_lines=1,
         aligned_edge=RIGHT,
         strict_single_line=True,
+        weight=weight,
     )
     row = rtl_row(bar, txt, buff=0.20, aligned_edge=ORIGIN)
     strip = rtl_stack(rule, row, buff=0.18, aligned_edge=RIGHT)
@@ -2083,8 +2088,9 @@ def smartphone_mockup(
 
     title_mob = None
     if title_text:
+        title_str = str(title_text)
         title_mob = scaled_ar_label(
-            str(title_text),
+            title_str,
             size=int(title_size),
             color=C.CREAM if badge_text else accent,
             max_width=inner_max_w,
@@ -2092,13 +2098,15 @@ def smartphone_mockup(
             bg=C.BG_DEEP,
             fit_via_scale=True,
             weight="Bold",
+            allow_latin=any("A" <= ch <= "Z" or "a" <= ch <= "z" for ch in title_str),
         )
         ui_sections.append(title_mob)
 
     sub_mob = None
     if sub_text:
+        sub_str = str(sub_text)
         sub_mob = scaled_ar_label(
-            str(sub_text),
+            sub_str,
             size=int(sub_size),
             color=C.TEXT_SOFT,
             max_width=inner_max_w,
@@ -2106,6 +2114,7 @@ def smartphone_mockup(
             bg=C.BG_DEEP,
             fit_via_scale=True,
             weight="NORMAL",
+            allow_latin=any("A" <= ch <= "Z" or "a" <= ch <= "z" for ch in sub_str),
         )
         ui_sections.append(sub_mob)
 

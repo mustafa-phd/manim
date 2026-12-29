@@ -17,7 +17,6 @@ from components.tokens import (
     WCAG_AA_LARGE,
     alpha_composite_hex,
     contrast_ratio,
-    resolve_card_opacity,
     safe_ui_opacity as _safe_ui_opacity,
     ui_color as _ui_color,
 )
@@ -99,106 +98,6 @@ def _build_card_shell(
     shell = VGroup(*layers)
     shell.bg = bg
     return shell
-
-
-def panel(
-    *items,
-    width: float | None = None,
-    min_height: float | None = None,
-    pad_x: float = 0.34,
-    pad_y: float = 0.28,
-    fill: str = C.SURFACE,
-    opacity: float | None = None,
-    accent: str | None = None,
-    stroke_color: str | None = None,
-    stroke_width: float = 2.0,
-    stroke_opacity: float = 0.85,
-    corner_radius: float = 0.22,
-    accent_bar: str | None = "none",
-    aligned_edge=RIGHT,
-    buff: float = 0.18,
-    content_align: str = "center",
-):
-    """Lean, opt-in dark-mode container panel for shots that genuinely need grouped framing.
-
-    Standardizes mobile-readable fill opacity (`OPACITY.card` clamped to `[0.78, 0.96]`),
-    corner radius, WCAG-checked border stroke, and symmetric padding without forcing boxes
-    onto boxless editorial layouts.
-    """
-    valid = [m for m in items if m is not None]
-    if not valid:
-        raise ValueError("panel() requires at least one non-None mobject")
-    if len(valid) == 1:
-        content = valid[0]
-    else:
-        content = Group(*valid).arrange(DOWN, buff=float(buff), aligned_edge=aligned_edge)
-
-    eff_op = resolve_card_opacity(0.78 if opacity is None else float(opacity))
-    eff_bg = alpha_composite_hex(fill, C.BG, eff_op)
-    eff_accent = _ui_color(accent if accent is not None else C.BORDER, eff_bg)
-    eff_stroke = _ui_color(stroke_color if stroke_color is not None else eff_accent, eff_bg)
-
-    use_bar = accent_bar is not None and accent_bar != "none"
-    right_pad = float(pad_x) + (0.14 if use_bar else 0.0)
-    left_pad = float(pad_x)
-    nat_w = float(content.width) + right_pad + left_pad
-    eff_w = max(nat_w, float(width)) if width is not None else nat_w
-    nat_h = float(content.height) + 2.0 * float(pad_y)
-    eff_h = max(nat_h, float(min_height)) if min_height is not None else nat_h
-
-    shell = _build_card_shell(
-        eff_w,
-        eff_h,
-        float(corner_radius),
-        fill,
-        eff_op,
-        eff_accent,
-        accent_bar=accent_bar if use_bar else "none",
-        stroke_color=eff_stroke,
-        stroke_width=float(stroke_width),
-        stroke_opacity=float(stroke_opacity),
-    )
-    shell_rect = getattr(shell, "bg", shell)
-    if not hasattr(shell, "bg"):
-        shell.bg = shell_rect
-    is_right = bool(aligned_edge is RIGHT or (hasattr(aligned_edge, "__len__") and float(aligned_edge[0]) > 0.5))
-    cx = (
-        float(shell_rect.get_right()[0]) - right_pad - float(content.width) / 2.0
-        if is_right
-        else float(shell_rect.get_center()[0])
-    )
-    if content_align == "top":
-        top_pad = max(0.24, min(float(pad_y), (eff_h - float(content.height)) / 2.0))
-        cy = float(shell_rect.get_top()[1]) - top_pad - float(content.height) / 2.0
-    else:
-        cy = float(shell_rect.get_center()[1])
-    content.move_to([cx, cy, float(content.get_center()[2])])
-
-    grp = Group(shell, content)
-    grp.shell = shell
-    grp.bg = shell_rect
-    grp.content = content
-    grp.fill_opacity = eff_op
-    grp._panel_spec = {
-        "kind": "panel",
-        "width": eff_w,
-        "height": eff_h,
-        "radius": float(corner_radius),
-        "fill": fill,
-        "opacity": eff_op,
-        "accent": eff_accent,
-        "accent_bar": accent_bar if use_bar else "none",
-        "stroke_color": eff_stroke,
-        "stroke_width": float(stroke_width),
-        "stroke_opacity": float(stroke_opacity),
-        "right_pad": right_pad,
-        "left_pad": left_pad,
-        "top_pad": float(pad_y),
-        "is_right": is_right,
-        "content_align": content_align,
-        "depth_3d": False,
-    }
-    return grp
 
 
 def _get_card_spec(card):
@@ -536,7 +435,6 @@ __all__ = [
     "CARD_MIN_PAD_Y",
     "CARD_DEFAULT_TOP_PAD",
     "CARD_MIN_TOP_PAD",
-    "panel",
     "card_row",
     "speaker_portrait_split",
     "equalize_card_heights",

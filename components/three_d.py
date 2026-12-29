@@ -27,6 +27,7 @@ from components.layout import (
 )
 from components.tokens import (
     C,
+    SIZE,
     WCAG_AA_LARGE,
     apca_contrast_ok,
     contrast_ratio,
@@ -173,7 +174,8 @@ def radial_gauge_3d(
     center_label=None,
     subtitle=None,
     label_size=None,
-    subtitle_size=38,
+    subtitle_size=SIZE.body,
+    subtitle_weight="Regular",
     resolution=(10, 32),
     clockwise=True,
     tilt_deg=None,
@@ -271,8 +273,17 @@ def radial_gauge_3d(
     readout_text = str(center_label) if center_label is not None else str(round(frac * 100))
     readout_color = ensure_contrast(arc_color, core_bg, large=False)
     readout = pct_num(readout_text, size=val_pt, color=readout_color, bg=core_bg)
-    max_inner = inner_radius * 1.55
-    _fit_mob(readout, max_width=max_inner, min_font_size=max(MIN_FONT_SIZE, sub_pt + 4))
+    max_inner_w = inner_radius * 1.38
+    max_inner_h = inner_radius * 0.85
+    _fit_mob(readout, max_width=max_inner_w, min_font_size=MIN_FONT_SIZE)
+    if float(readout.width) > max_inner_w and float(readout.width) > 1e-6:
+        sc_w = max_inner_w / float(readout.width)
+        readout.scale(sc_w)
+        readout._effective_font_size = float(getattr(readout, "_effective_font_size", val_pt)) * sc_w
+    if float(readout.height) > max_inner_h and float(readout.height) > 1e-6:
+        sc_h = max_inner_h / float(readout.height)
+        readout.scale(sc_h)
+        readout._effective_font_size = float(getattr(readout, "_effective_font_size", val_pt)) * sc_h
     readout.move_to([rcx, rcy, front_z])
     readout.set_shade_in_3d(False)
 
@@ -283,6 +294,7 @@ def radial_gauge_3d(
             str(subtitle),
             size=sub_pt,
             color=ensure_contrast(C.CREAM, C.BG),
+            weight="Regular" if subtitle_weight is None else subtitle_weight,
         )
         sub_mob.next_to(ring_grp, DOWN, buff=0.32)
         sub_mob.set_x(rcx)

@@ -74,27 +74,27 @@ def test_ar_paragraph_full_width_and_no_stranded_percent_token():
 
 @pytest.mark.requires_manim
 def test_card_row_and_grid_2x2_sibling_parity():
-    """card_row and RTLGrid.grid_2x2 enforce uniform heights across opt-in panel() containers."""
-    from components.arabic import ar_paragraph, ar_title
-    from components.cards import card_row, panel
+    """card_row and RTLGrid.grid_2x2 enforce uniform heights across card containers."""
+    from manim import Group, Rectangle
+    from components.cards import _build_card_shell, card_row
     from components.layout import RTLGrid
 
-    c1 = panel(ar_title("الشفافية", size=40, max_width=4.4), width=5.2)
-    c2 = panel(
-        ar_paragraph("نص أطول بكثير يشرح كيف يتم اختصار الإجراءات الإدارية والورقية في المؤسسات الحكومية", max_width=4.4, size=38),
-        width=5.2,
-    )
+    def _box(w: float, h: float, accent=C.GOLD):
+        sh = _build_card_shell(w, h, 0.22, C.SURFACE_CARD, 0.90, accent)
+        body = Rectangle(width=w - 0.8, height=max(0.4, h - 0.6)).move_to(sh.get_center())
+        g = Group(sh, body)
+        g.shell, g.content = sh, body
+        g._panel_spec = {"width": w, "height": h, "radius": 0.22, "fill": C.SURFACE_CARD, "opacity": 0.90, "accent": accent, "accent_bar": True, "content_align": "top", "is_right": False, "right_pad": 0.36}
+        return g
+
+    c1 = _box(5.2, 1.4)
+    c2 = _box(5.2, 2.3)
     row = card_row([c1, c2], buff=0.35)
     assert abs(c1.height - c2.height) < 0.05, f"Row heights mismatch: {c1.height:.2f} vs {c2.height:.2f}"
     assert row.width > 0
 
     grid = RTLGrid()
-    cards_4 = [
-        panel(ar_title("حماية البيانات", size=40, max_width=4.4), width=5.2, min_height=1.9),
-        panel(ar_title("تكامل البيانات", size=40, max_width=4.4), width=5.2, min_height=1.9),
-        panel(ar_title("إنجاز فوري", size=40, max_width=4.4), width=5.2, min_height=1.9),
-        panel(ar_title("تقليل الأخطاء", size=40, max_width=4.4), width=5.2, min_height=1.9),
-    ]
+    cards_4 = [_box(5.2, 1.9) for _ in range(4)]
     g2x2 = grid.grid_2x2(cards_4)
     heights = [c.height for c in cards_4]
     assert max(heights) - min(heights) < 0.06, f"grid_2x2 heights not uniform: {heights}"
@@ -173,16 +173,16 @@ def test_build_inline_metric_unit_keeps_value_and_unit_on_single_line():
 
 
 def test_canonical_arabic_bidi_unary_plus_rule():
-    """ar_numeric_expr and auto_isolate_bidi enforce ONE canonical leading-+ rule and preserve binary +."""
+    """ar_numeric_expr and auto_isolate_bidi enforce ONE canonical leading-+ rule and N% format."""
     assert ar_numeric_expr("75+") == "\u2066+75\u2069"
     assert ar_numeric_expr("+75") == "\u2066+75\u2069"
-    assert ar_numeric_expr("15%+") == "\u2066+%15\u2069"
-    assert ar_numeric_expr("+%15") == "\u2066+%15\u2069"
+    assert ar_numeric_expr("15%+") == "\u2066+15%\u2069"
+    assert ar_numeric_expr("+%15") == "\u2066+15%\u2069"
     once = auto_isolate_bidi("أكثر من 75+ خدمة ونمو 15%+ سنوياً")
     twice = auto_isolate_bidi(once)
     assert once == twice
     assert "\u2066+75\u2069" in once
-    assert "\u2066+%15\u2069" in once
+    assert "\u2066+15%\u2069" in once
     binary = auto_isolate_bidi("المجموع 3 + 5 خدمات")
     assert "3" in binary and "5" in binary and "+" in binary
 
@@ -356,12 +356,6 @@ def test_dead_exports_pruned_and_active_exports_intact():
     required = {
         "C",
         "ShotScene",
-        "mark_lint_ignore",
-        "v_divider",
-        "h_divider",
-        "accent_rule",
-        "editorial_line",
-        "bottom_strip",
     }
     assert set(components._EXPORT_MAP.keys()) == required
 
@@ -412,15 +406,12 @@ def test_resolve_card_opacity_clamped():
 
 @pytest.mark.requires_manim
 def test_card_and_badge_opacity_bump_rendered():
-    """Directive 3 (Manim): panel/badge/pill opacities are bumped and clamped in [0.84, 0.94]."""
-    from components.arabic import ar_title
+    """Directive 3 (Manim): badge/pill opacities are bumped and clamped in [0.84, 0.94]."""
     from components.badges import big, label_plate, pill
-    from components.cards import panel
 
-    pn = panel(ar_title("الشفافية", size=40, max_width=4.0))
     pl = label_plate(big("بطاقة", size=38))
     pi = pill(big("شارة", size=38), C.GOLD)
-    for op in (pn.fill_opacity, pl[0].get_fill_opacity(), pi[0].get_fill_opacity()):
+    for op in (pl[0].get_fill_opacity(), pi[0].get_fill_opacity()):
         assert 0.84 <= op <= 0.94, f"Expected bumped translucent opacity in [0.84, 0.94], got {op}"
 
 
@@ -429,19 +420,19 @@ def test_single_speaker_portrait_defaults_to_right():
     """Directive 4: single-speaker portrait split places portrait on RIGHT and content on LEFT by default."""
     from manim import Rectangle
     from components.arabic import ar_paragraph
-    from components.cards import panel, speaker_portrait_split
+    from components.cards import speaker_portrait_split
     from components.layout import RTLGrid
 
     portrait = Rectangle(width=2.4, height=3.6)
-    quote_card = panel(ar_paragraph("العمل مستمر لتطوير الخدمات الرقمية", max_width=6.4, size=38), width=7.2)
-    split = speaker_portrait_split(portrait, quote_card)
+    quote_mob = ar_paragraph("العمل مستمر لتطوير الخدمات الرقمية", max_width=6.4, size=38)
+    split = speaker_portrait_split(portrait, quote_mob)
     assert split.portrait_side == "RIGHT"
-    assert portrait.get_center()[0] > quote_card.get_center()[0]
+    assert portrait.get_center()[0] > quote_mob.get_center()[0]
     assert split.width <= SAFE_CONTENT_WIDTH + 0.05
 
     grid = RTLGrid()
     p2 = Rectangle(width=2.4, height=3.6)
-    c2 = panel(ar_paragraph("الخدمات الرقمية في توسع مستمر", max_width=6.2, size=38), width=7.0)
+    c2 = ar_paragraph("الخدمات الرقمية في توسع مستمر", max_width=6.2, size=38)
     placed = grid.speaker_split(p2, c2)
     assert p2.get_center()[0] > c2.get_center()[0]
     assert placed.width <= grid.width + 0.05
@@ -450,15 +441,14 @@ def test_single_speaker_portrait_defaults_to_right():
 @pytest.mark.requires_manim
 def test_80_percent_safe_width_and_body_placement():
     """Directive 5: 10% side margins / 80% active width (11.38)."""
-    from components.arabic import ar_title
-    from components.cards import panel
+    from manim import Rectangle
     from components.layout import RTLGrid
 
     assert abs(SAFE_CONTENT_WIDTH - 11.38) < 0.02
     assert abs(SIDE_MARGIN - 1.42) < 0.02
     assert abs(RTLGrid().width - SAFE_CONTENT_WIDTH) < 0.02
 
-    full = panel(ar_title("عرض كامل ضمن الهوامش الآمنة", size=40, max_width=10.4), width=SAFE_CONTENT_WIDTH)
+    full = Rectangle(width=SAFE_CONTENT_WIDTH, height=1.8)
     assert SAFE_CONTENT_WIDTH - 0.12 <= full.width <= SAFE_CONTENT_WIDTH + 1e-3
     placed_full = RTLGrid().place_in_body(full, strict=True)
     assert placed_full.width <= SAFE_CONTENT_WIDTH + 1e-3
@@ -495,7 +485,7 @@ def test_primary_greater_than_secondary_visual_and_typography_hierarchy():
     from manim import Rectangle
     from components.arabic import ar_paragraph
     from components.badges import build_inline_metric_unit
-    from components.cards import panel, speaker_portrait_split
+    from components.cards import speaker_portrait_split
     from components.charts import progress_bar_rtl, speedometer_gauge
     from components.layout import RTLGrid
     from components.sync import effective_font_size_for_mobject
@@ -516,14 +506,14 @@ def test_primary_greater_than_secondary_visual_and_typography_hierarchy():
     assert abs((pri_w + sec_w + 0.50) - grid.width) < 0.05
 
     hero_box = Rectangle(width=2.8, height=2.2)
-    detail_card = panel(ar_paragraph("شرح مختصر للدعم الثانوي", max_width=4.8, size=38), width=5.6)
-    split = grid.split(hero_box, detail_card)
+    detail_mob = ar_paragraph("شرح مختصر للدعم الثانوي", max_width=4.8, size=38)
+    split = grid.split(hero_box, detail_mob)
     assert split.primary_mob.get_center()[0] > split.secondary_mob.get_center()[0]
     assert split.primary_mob.width > split.secondary_mob.width
 
     small_portrait = Rectangle(width=1.5, height=2.25)
-    bio_card = panel(ar_paragraph("مسؤول حكومي في قطاع التحول الرقمي", max_width=4.6, size=38), width=5.4)
-    p_split = speaker_portrait_split(small_portrait, bio_card)
+    bio_mob = ar_paragraph("مسؤول حكومي في قطاع التحول الرقمي", max_width=4.6, size=38)
+    p_split = speaker_portrait_split(small_portrait, bio_mob)
     assert p_split.portrait_mob.get_center()[0] > p_split.content_mob.get_center()[0]
     assert p_split.portrait_mob.height >= p_split.content_mob.height
 
@@ -808,13 +798,13 @@ def test_safe_margins_and_plate_hud_teardown():
 
 @pytest.mark.requires_manim
 def test_shared_boxless_editorial_helpers_and_pruned_exports():
-    """Verify shared boxless editorial helpers live in components.layout & components, and dead exports are pruned."""
+    """Verify shared boxless editorial helpers live in components.layout, and unused top-level exports are pruned."""
     assert "apca_contrast_rgb" not in components._EXPORT_MAP
     for sym in ("mark_lint_ignore", "v_divider", "h_divider", "accent_rule", "editorial_line", "bottom_strip"):
-        assert sym in components._EXPORT_MAP
+        assert sym not in components._EXPORT_MAP
 
     from manim import Rectangle
-    from components import (
+    from components.layout import (
         accent_rule,
         bottom_strip,
         editorial_line,
@@ -929,16 +919,16 @@ def test_consolidated_motion_updaters_and_portrait_layout():
 
 
 def test_compound_percent_ranges_bidi():
-    """Pure-Python compound percentage ranges in ar_numeric_expr preserve logical Arabic RTL order."""
+    """Pure-Python compound percentage ranges in ar_numeric_expr preserve canonical N% order in LTR isolates."""
     from components.arabic import _normalize_percent_tokens
 
-    assert _normalize_percent_tokens("10%") == "%10"
-    assert _normalize_percent_tokens("-15%") == "-%15"
+    assert _normalize_percent_tokens("10%") == "10%"
+    assert _normalize_percent_tokens("-15%") == "-15%"
     r1 = ar_numeric_expr("10% - 20%")
-    assert r1 == "\u2067\u2066%10\u2069\u00a0-\u00a0\u2066%20\u2069\u2069"
+    assert r1 == "\u206610%\u00a0-\u00a020%\u2069"
     assert ar_numeric_expr(r1) == r1
     r2 = ar_numeric_expr("2% – 2.75%")
-    assert r2 == "\u2067\u2066%2\u2069\u00a0–\u00a0\u2066%2.75\u2069\u2069"
+    assert r2 == "\u20662%\u00a0–\u00a02.75%\u2069"
     assert ar_numeric_expr(r2) == r2
     assert ar_numeric_expr("10٪ - 20٪") == r1
     auto_rng = auto_isolate_bidi("هامش 10% - 20% ربح")
@@ -1030,10 +1020,12 @@ def test_smartphone_mockup_and_panel_contracts():
     """Wave 31D: unified tall smartphone_mockup() (height >= 1.8*width, episode-agnostic) & opt-in panel()."""
     import sys
 
+    from components import cards as _cards_mod
     from components.arabic import ar_title
-    from components.cards import card_row, panel
+    from components.cards import _build_card_shell, card_row
     from components.layout import centered_stack, rtl_grid, smartphone_mockup
 
+    assert not hasattr(_cards_mod, "panel")
     # 1. Default tall smartphone proportions (height / width in [1.9, 2.2]) and episode-agnostic defaults
     phone = smartphone_mockup()
     assert phone.height / phone.width >= 1.90
@@ -1058,8 +1050,8 @@ def test_smartphone_mockup_and_panel_contracts():
     stacked = centered_stack(phone, wide_lbl, buff=0.22)
     assert abs(float(stacked[0].get_center()[0]) - float(stacked[1].get_center()[0])) < 1e-4
     g = rtl_grid()
-    c_tall = panel(ar_title("عمود طويل", size=40, max_width=3.2), width=3.8, min_height=3.2, accent=C.TEAL)
-    c_short = panel(ar_title("عمود قصير", size=40, max_width=3.2), width=3.8, min_height=1.6, accent=C.GOLD)
+    c_tall = _build_card_shell(3.8, 3.2, 0.22, C.SURFACE_CARD, 0.90, C.TEAL)
+    c_short = _build_card_shell(3.8, 1.6, 0.22, C.SURFACE_CARD, 0.90, C.GOLD)
     cols = g.columns(c_tall, c_short, equalize_heights=False)
     assert abs(float(cols[0].get_center()[1]) - float(cols[1].get_center()[1])) < 1e-4
 
@@ -1085,11 +1077,19 @@ def test_smartphone_mockup_and_panel_contracts():
     assert ip.height >= ip.width * 1.80 - 1e-2
     assert ip.title_mob is not None and ip.sub_mob is not None
 
-    # 2. Opt-in panel() container helper: mobile-readable opacity, padding, stroke, and equalization
-    p1 = panel(ar_title("بوابة واحدة", size=40, max_width=3.8), width=4.6, accent=C.TEAL)
-    p2 = panel(ar_title("خدمة رقمية", size=40, max_width=3.8), width=4.6, min_height=2.2, accent=C.GOLD)
-    assert 0.84 <= p1.fill_opacity <= 0.94
-    assert p1.content is not None and p1.shell is not None
+    # 2. card_row equalizes sibling card heights
+    from manim import Group, Rectangle
+
+    def _box(w: float, h: float, accent):
+        sh = _build_card_shell(w, h, 0.22, C.SURFACE_CARD, 0.90, accent)
+        body = Rectangle(width=w - 0.8, height=max(0.4, h - 0.6)).move_to(sh.get_center())
+        grp = Group(sh, body)
+        grp.shell, grp.content = sh, body
+        grp._panel_spec = {"width": w, "height": h, "radius": 0.22, "fill": C.SURFACE_CARD, "opacity": 0.90, "accent": accent, "accent_bar": True, "content_align": "top", "is_right": False, "right_pad": 0.36}
+        return grp
+
+    p1 = _box(4.6, 1.5, C.TEAL)
+    p2 = _box(4.6, 2.2, C.GOLD)
     row = card_row([p1, p2], buff=0.3)
     assert abs(row[0].height - row[1].height) < 1e-2
 
@@ -2148,13 +2148,20 @@ def test_tokens_dual_wcag_and_three_d_natural_proportions():
 
     from components import tokens as tok
 
-    # 1. Rebuilt SIZE tokens (MIN_FONT_SIZE=24, SIZE.body=28, <= 2/3 secondary-to-primary scale)
+    # 1. Rebuilt SIZE tokens (MIN_FONT_SIZE=24, SIZE.h1=60, SIZE.subhead=40, SIZE.h2=39, SIZE.body=26, <= 2/3 scale)
     assert tok.MIN_FONT_SIZE == 24
-    assert tok.SIZE.body == 28
-    assert tok.SIZE.caption == 26
+    assert not hasattr(tok, "wcag_aaa_ok")
+    assert tok.SIZE.h1 == 60
+    assert tok.SIZE.subhead == 40
+    assert tok.SIZE.h2 == 39
+    assert tok.SIZE.body == 26
+    assert tok.SIZE.caption == 25
     assert tok.SIZE.footnote == 24
     assert abs(tok.SCALE_HIERARCHY.max_secondary_ratio - (2.0 / 3.0)) < 1e-9
-    for pri in (tok.SIZE.headline, tok.SIZE.h1, tok.SIZE.card_title, tok.SIZE.subhead):
+    assert tok.SIZE.subhead / tok.SIZE.h1 <= (2.0 / 3.0) + 1e-6
+    assert tok.SIZE.h2 / tok.SIZE.h1 <= (2.0 / 3.0) + 1e-6
+    assert tok.SIZE.body / tok.SIZE.h2 <= (2.0 / 3.0) + 1e-6
+    for pri in (tok.SIZE.headline, tok.SIZE.h1, tok.SIZE.card_title, tok.SIZE.subhead, tok.SIZE.h2):
         for sec in (tok.SIZE.body, tok.SIZE.caption, tok.SIZE.footnote):
             assert sec / pri <= (2.0 / 3.0) + 1e-6
             assert tok.validate_wcag30_hierarchy(pri, sec, focal_groups=2)["ok"] is True
@@ -2188,9 +2195,11 @@ def test_tokens_dual_wcag_and_three_d_natural_proportions():
 @pytest.mark.requires_manim
 def test_bold_titles_subheadings_and_lighter_body_weights():
     """Main titles & section headings default to Bold even at 34–38pt, while body/bullets stay lighter."""
+    from components import badges as _badges_mod
     from components.arabic import ar_title
-    from components.badges import headline
     from components.layout import bullet_line, scaled_ar_label, scaled_bullet_line
+
+    assert not hasattr(_badges_mod, "headline")
 
     def _weights(mob) -> list[str]:
         return [str(getattr(m, "weight")).upper() for m in mob.get_family() if getattr(m, "weight", None)]
@@ -2198,7 +2207,6 @@ def test_bold_titles_subheadings_and_lighter_body_weights():
     assert _weights(ar_title("عنوان قسم", size=34, max_width=5.0)) == ["BOLD"]
     assert _weights(ar_title("عنوان فرعي", size=38, max_width=5.0)) == ["BOLD"]
     assert _weights(ar_title("ملاحظة فرعية", size=28, max_width=5.0, weight="NORMAL")) == ["NORMAL"]
-    assert _weights(headline("عنوان رئيسي", size=38)) == ["BOLD"]
     assert _weights(bullet_line("نقطة وصفية", C.TEAL, max_width=5.0)) == ["NORMAL"]
     assert _weights(scaled_bullet_line("نقطة مصغرة", C.GOLD, max_width=5.0, size=24)) == ["NORMAL"]
     assert _weights(scaled_ar_label("عنوان فرعي", max_width=4.0, size=32, weight="Bold")) == ["BOLD"]
@@ -2449,5 +2457,54 @@ def test_wave37d_reveal_text_cued_live_beats_and_sfx_runtime(monkeypatch):
     # _play_fg_micro_beat respects max_budget=0.0 by skipping cleanly
     sc3 = _MockScene()
     assert sh_mod._play_fg_micro_beat(sc3, [plate], plate, beat_idx=0, max_budget=0.0) is False
+
+
+@pytest.mark.requires_manim
+def test_secondary_label_weights_gauge_aperture_timeline_clearance_and_iraqpass():
+    """Verify Regular secondary label defaults, gauge_rtl inner clearance, compact 3D timeline clearance, and IraqPass default."""
+    import inspect
+    import sys
+
+    from components.arabic import ar_title
+    from components.charts import bar_chart_rtl, gauge_rtl, progress_bar_rtl, rtl_timeline_3d, speedometer_gauge
+    from components.layout import bottom_strip, editorial_line
+
+    def _weights(mob) -> list[str]:
+        return [str(getattr(m, "weight")).upper() for m in mob.get_family() if getattr(m, "weight", None)]
+
+    # 1. BiDi adjacent isolated percent range merges into one LTR isolate without %N reversal
+    merged = auto_isolate_bidi(f"عمولة {ar_numeric_expr('2%')} – {ar_numeric_expr('2.75%')} لكل عملية")
+    assert "\u20662%\u00a0–\u00a02.75%\u2069" in merged and "%2" not in merged
+
+    # 2. Main titles stay BOLD while secondary labels default to Regular (NORMAL)
+    assert _weights(ar_title("عنوان رئيسي", size=46, max_width=6.0)) == ["BOLD"]
+    assert _weights(editorial_line("تفصيل تحريري", C.GOLD, max_width=5.6).text_mob) == ["NORMAL"]
+    assert _weights(bottom_strip("خلاصة ختامية", C.TEAL, width=10.2).text_mob) == ["NORMAL"]
+    assert _weights(progress_bar_rtl("نسبة الإنجاز", 0.55, value_text="55%", width=6.2).label_mob) == ["NORMAL"]
+    assert _weights(bar_chart_rtl([("بغداد", 65)], width=6.4, is_percent=True).rows[0].label_mob) == ["NORMAL"]
+    assert _weights(speedometer_gauge(42, "العراق", size="compact").label_mob) == ["NORMAL"]
+
+    # 3. gauge_rtl 5-char '43.6%' sits cleanly inside inner aperture without clipping ring
+    g = gauge_rtl(43.6, "مؤشر التجربة", value_text="43.6%", radius=1.25, stroke_width=22.0, color=C.GOLD)
+    inner_r = max(0.45, 1.25 - max(0.24, min(1.25 * 0.34, 22.0 / 72.0)))
+    assert float(g.value_mob.width) <= inner_r * 1.40
+    assert math.hypot(float(g.value_mob.width) / 2.0, float(g.value_mob.height) / 2.0) < inner_r * 0.96
+    assert _weights(g.label_mob) == ["NORMAL"]
+
+    # 4. Compact rtl_timeline_3d keeps nodes cleanly offset above/below rail centerline
+    tl = rtl_timeline_3d([("2023", "بداية"), ("2025", "توسع"), ("2026", "إطلاق")], width=9.0, pillar_height=0.0)
+    rail_y = float(tl.rail.get_center()[1])
+    assert all(abs(float(n.get_center()[1]) - rail_y) >= 0.25 for n in tl.nodes)
+
+    # 5. iraq_pass_phone defaults title_text to 'IraqPass' and renders cleanly
+    ep_dir = str(Path(__file__).resolve().parents[1] / "videos" / "iraq-digital-govt")
+    if ep_dir not in sys.path:
+        sys.path.insert(0, ep_dir)
+    from chapters._helpers import iraq_pass_phone
+
+    assert inspect.signature(iraq_pass_phone).parameters["title_text"].default == "IraqPass"
+    ip = iraq_pass_phone()
+    assert ip.title_mob is not None and ip.sub_mob is not None
+
 
 

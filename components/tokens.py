@@ -149,11 +149,6 @@ def wcag_ok(fg: str, bg: str, large: bool = False) -> bool:
     return contrast_ratio(fg, bg) >= (WCAG_AA_LARGE if large else WCAG_AA_NORMAL)
 
 
-def wcag_aaa_ok(fg: str, bg: str, large: bool = False) -> bool:
-    """Return True if (fg, bg) meets WCAG 2.2 AAA (7.0:1 normal text, 4.5:1 large text)."""
-    return contrast_ratio(fg, bg) >= (WCAG_AAA_LARGE if large else WCAG_AAA_NORMAL)
-
-
 def contrast_ok(fg: str, bg: str, large: bool = False, *, fluent: bool = False) -> bool:
     """Return True if (fg, bg) satisfies BOTH WCAG 2.2 AA and APCA (WCAG 3.0)."""
     return wcag_ok(fg, bg, large=large) and apca_contrast_ok(fg, bg, large=large, fluent=fluent)
@@ -637,12 +632,12 @@ SIZE = SimpleNamespace(
     stat=96,
     display=72,
     headline=64,
-    h1=54,
+    h1=60,
     card_title=46,
-    subhead=42,
-    h2=40,
-    body=28,
-    caption=26,
+    subhead=40,
+    h2=39,
+    body=26,
+    caption=25,
     footnote=24,
     minimum=MIN_FONT_SIZE,
 )
