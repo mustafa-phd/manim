@@ -61,10 +61,15 @@ def test_svg_sanitizer_strips_scripts_event_handlers_and_external_css():
     assert "<rect" in lower
 
     # Verify Chromium network isolation, JS disable, and `--` CLI path guards
+    from components import realmedia as _rm
+    from pipeline import common as _common
+
     rm_src = (REPO_ROOT / "components" / "realmedia.py").read_text(encoding="utf-8")
     assert "java_script_enabled=False" in rm_src and "--disable-javascript" in rm_src
-    assert "--proxy-server=http://127.0.0.1:0" in rm_src
-    assert "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost" in rm_src
+    assert _rm._CHROMIUM_NETWORK_ISOLATION_ARGS is _common.CHROMIUM_SVG_ISOLATION_ARGS
+    assert "--proxy-server=http://127.0.0.1:0" in _rm._CHROMIUM_NETWORK_ISOLATION_ARGS
+    assert "--proxy-bypass-list=<-loopback>" in _rm._CHROMIUM_NETWORK_ISOLATION_ARGS
+    assert "--host-resolver-rules=MAP * ~NOTFOUND" in _rm._CHROMIUM_NETWORK_ISOLATION_ARGS
     assert "offline=True" in rm_src and "route.abort()" in rm_src
     assert '"--", str(tmp_svg_path)' in rm_src
 
@@ -2888,6 +2893,229 @@ def test_channel_branding_negative_injections_and_headless_safety(tmp_path: Path
 
     # 5. CLI --qc returns non-zero on non-compliant directory
     assert brand_assets.main(["--brand-dir", str(tmp_path), "--qc", "--json"]) == 1
+
+
+def test_wave31i_a_pipeline_security_guards(tmp_path: Path, monkeypatch):
+    """Wave 31I-A: hardened SVG/Chromium, 64 MP Pillow cap, MANIM_OFFLINE/TTS opener, and atomic writes."""
+    import ast
+    import base64
+    import importlib
+    import shutil
+    import struct
+    import subprocess
+    import urllib.request
+    from components import layout, plates, realmedia
+    from pipeline import audio_master, build_video, common, media_selector
+
+    # 1. Chromium SVG isolation args: <-loopback>, zero empty/wildcard bypass, shared with realmedia
+    iso = common.CHROMIUM_SVG_ISOLATION_ARGS
+    assert "--proxy-bypass-list=<-loopback>" in iso
+    assert "--proxy-bypass-list=" not in iso
+    assert all(not (a.startswith("--proxy-bypass-list=") and "*" in a) for a in iso)
+    assert realmedia._CHROMIUM_NETWORK_ISOLATION_ARGS is common.CHROMIUM_SVG_ISOLATION_ARGS
+
+    # ImageMagick CLI fallback uses "--" and explicit "svg:" coder prefix
+    im_cmds: list[list[str]] = []
+    monkeypatch.setattr(
+        shutil,
+        "which",
+        lambda name: "/usr/bin/magick" if name == "magick" else None,
+    )
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda cmd, **kw: (im_cmds.append(list(cmd)), subprocess.CompletedProcess(cmd, 1))[1],
+    )
+    realmedia._try_cli_svg_rasterizers(tmp_path / "in.svg", tmp_path / "out.png", 128, 10)
+    assert im_cmds and "--" in im_cmds[0]
+    dd_idx = im_cmds[0].index("--")
+    assert im_cmds[0][dd_idx + 1].startswith("svg:")
+    monkeypatch.undo()
+
+    # 2. Strict SVG rejection (DTD/ENTITY/<script>/external URIs) in rasterize_svg_chromium, _product_logo, iraq_map_mob
+    bad_svgs = [
+        '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg"/>',
+        '<!ENTITY xxe SYSTEM "file:///etc/passwd"><svg xmlns="http://www.w3.org/2000/svg"/>',
+        '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+        '<svg xmlns="http://www.w3.org/2000/svg"><image href="http://127.0.0.1/a.png"/></svg>',
+        '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://evil.example/a.png"/></svg>',
+        '<svg xmlns="http://www.w3.org/2000/svg"><image href="file:///etc/passwd"/></svg>',
+    ]
+    for idx, payload in enumerate(bad_svgs):
+        bad_p = tmp_path / f"evil_{idx}.svg"
+        bad_p.write_text(payload, encoding="utf-8")
+        with pytest.raises(ValueError):
+            common.rasterize_svg_chromium(bad_p, tmp_path / f"evil_{idx}.png", chromium_bin="/bin/true")
+
+    # Valid SVG in rasterize_svg_chromium rasterizes sanitized temp file (not raw input) and cleans it up
+    good_svg = tmp_path / "good.svg"
+    good_svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>', encoding="utf-8")
+    seen_uris: list[str] = []
+    seen_tmp_paths: list[Path] = []
+
+    def _fake_chromium_run(cmd, **kw):
+        uri = str(cmd[-1])
+        seen_uris.append(uri)
+        assert uri != good_svg.resolve().as_uri()
+        tmp_svg_file = Path(uri.removeprefix("file://"))
+        seen_tmp_paths.append(tmp_svg_file)
+        assert tmp_svg_file.is_file()
+        shot_arg = next(a for a in cmd if str(a).startswith("--screenshot="))
+        out_tmp = Path(shot_arg.split("=", 1)[1])
+        out_tmp.write_bytes(b"\x89PNG\r\n\x1a\nFAKEPNG")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(common, "run_subprocess", _fake_chromium_run)
+    out_png = common.rasterize_svg_chromium(good_svg, tmp_path / "good.png", chromium_bin="/usr/bin/chromium")
+    assert out_png.is_file() and seen_uris
+    assert not seen_tmp_paths[0].exists()  # temp file cleaned up in finally
+    monkeypatch.undo()
+
+    # _product_logo path containment & SVG sanitization
+    import sys
+
+    ep_root = str(REPO_ROOT / "videos" / "iraq-digital-govt")
+    if ep_root not in sys.path:
+        sys.path.insert(0, ep_root)
+    shots10 = importlib.import_module("chapters.shots10_obstacles")
+    ch_helpers = importlib.import_module("chapters._helpers")
+
+    with pytest.raises(ValueError):
+        shots10._product_logo("../brand/logo_nobg.svg")
+    with pytest.raises(ValueError):
+        shots10._product_logo("/etc/passwd")
+
+    prod_tmp = tmp_path / "products"
+    prod_tmp.mkdir()
+    monkeypatch.setattr(shots10, "_PRODUCTS_DIR", prod_tmp)
+    for idx, payload in enumerate(bad_svgs):
+        (prod_tmp / f"bad_{idx}.svg").write_text(payload, encoding="utf-8")
+        with pytest.raises(ValueError):
+            shots10._product_logo(f"bad_{idx}.svg")
+    monkeypatch.undo()
+
+    # iraq_map_mob rejects DTD/script/external URIs and writes via _atomic_write_text
+    fake_real = tmp_path / "real"
+    (fake_real / "extra-sources").mkdir(parents=True)
+    fake_cache = tmp_path / "cache"
+    fake_cache.mkdir()
+    monkeypatch.setattr(ch_helpers, "REAL_ROOT", fake_real)
+    monkeypatch.setattr(ch_helpers.CH02_PLATES, "cache_dir", fake_cache)
+    for payload in bad_svgs:
+        (fake_real / "extra-sources" / "s18-iraq-map-nordnordwest.svg").write_text(payload, encoding="utf-8")
+        with pytest.raises(ValueError):
+            ch_helpers.iraq_map_mob()
+    monkeypatch.undo()
+
+    # 3. Synthetic 8500x8500 (72.25 MP) PNG rejected before decode across all loaders
+    bomb_png = tmp_path / "bomb_8500.png"
+    ihdr = struct.pack(">IIBBBBB", 8500, 8500, 8, 2, 0, 0, 0)
+    bomb_png.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + b"\x00\x00\x00\x00")
+
+    with pytest.raises(ValueError, match="max pixel cap"):
+        plates.open_asset_rgb(tmp_path, "", "bomb_8500.png", allow_remote=False)
+    with pytest.raises(ValueError, match="max pixel cap"):
+        plates.make_photo_card(bomb_png, tmp_path / "card_out.jpg", 4.0, 2.5)
+    eng = plates.ChapterPlateEngine("", real_root=tmp_path, cache_subdir="cache", offline=True)
+    with pytest.raises(ValueError, match="max pixel cap"):
+        eng.open("bomb_8500.png")
+    with pytest.raises(ValueError, match="max pixel cap"):
+        layout._trim_transparent_png(bomb_png, tmp_path / "trimmed.png")
+    with pytest.raises(ValueError, match="max pixel cap"):
+        media_selector._prepare_working_rgb_image(bomb_png, 960)
+    with pytest.raises(ValueError, match="max pixel cap"):
+        media_selector.classify_cached_asset_category(bomb_png)
+
+    # 4. MANIM_OFFLINE=1 blocks all media_selector outbound callers & synthesize_gemini_tts without sockets
+    monkeypatch.setenv("MANIM_OFFLINE", "1")
+    allowed = {"commons.wikimedia.org", "api.openverse.org", "www.loc.gov", "images-api.nasa.gov",
+               "pixabay.com", "api.pexels.com", "api.unsplash.com", "api.si.edu",
+               "collectionapi.metmuseum.org", "api.wellcomecollection.org", "archive.org"}
+    for fn, args in [
+        (media_selector._safe_ai_http_request, ("GET", "https://api.openai.com/v1/models")),
+        (media_selector._safe_http_get, ("https://commons.wikimedia.org/w/api.php", allowed)),
+        (media_selector._safe_http_head, ("https://commons.wikimedia.org/w/api.php", allowed)),
+        (media_selector.download_verified_image, ("https://commons.wikimedia.org/a.jpg", tmp_path / "x.jpg", allowed)),
+        (media_selector.fetch_wikimedia_candidates, ("baghdad", allowed)),
+        (media_selector.fetch_openverse_candidates, ("baghdad", allowed)),
+        (media_selector.fetch_loc_candidates, ("baghdad", allowed)),
+        (media_selector.fetch_pixabay_candidates, ("baghdad", allowed)),
+        (media_selector.fetch_pexels_candidates, ("baghdad", allowed)),
+        (media_selector.fetch_unsplash_candidates, ("baghdad", allowed)),
+        (media_selector.fetch_nasa_candidates, ("baghdad", allowed)),
+        (media_selector.fetch_smithsonian_candidates, ("baghdad", allowed)),
+        (media_selector.fetch_metmuseum_candidates, ("baghdad", allowed)),
+        (media_selector.fetch_wellcome_candidates, ("baghdad", allowed)),
+        (media_selector.fetch_archive_org_candidates, ("baghdad", allowed)),
+        (media_selector.fetch_multidomain_4k_candidates, ("baghdad", allowed)),
+    ]:
+        with pytest.raises(common.OfflineModeError):
+            fn(*args)
+
+    with pytest.raises(common.OfflineModeError):
+        audio_master.synthesize_gemini_tts(tmp_path / "tts.wav", text="مرحبا")
+    monkeypatch.delenv("MANIM_OFFLINE", raising=False)
+
+    # 5. Gemini TTS opener disables proxies & blocks 3xx redirects before contact; injectable transport still works
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9999")
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9999")
+    opener = audio_master._build_gemini_tts_opener()
+    assert not any(isinstance(h, urllib.request.ProxyHandler) and h.proxies for h in opener.handlers)
+    redir_handlers = [h for h in opener.handlers if isinstance(h, audio_master._NoRedirectHandler)]
+    assert redir_handlers
+    with pytest.raises(RuntimeError, match="redirect"):
+        redir_handlers[0].redirect_request(
+            urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/x:generateContent"),
+            None, 302, "Found", {}, "https://evil.example/steal",
+        )
+    monkeypatch.delenv("HTTP_PROXY", raising=False)
+    monkeypatch.delenv("HTTPS_PROXY", raising=False)
+
+    pcm_b64 = base64.b64encode(b"\x00\x00" * 240).decode("ascii")
+    res = audio_master.synthesize_gemini_tts(
+        tmp_path / "ok.wav",
+        text="اختبار التوليد الصوتي",
+        transport=lambda url, payload, headers, timeout: {
+            "candidates": [{"content": {"parts": [{"inlineData": {"data": pcm_b64}}]}}]
+        },
+    )
+    assert Path(res["out_wav"]).is_file() and res["chunk_count"] == 1
+
+    # 6. Zero non-atomic write_text/write_bytes in hardened modules & zero predictable temp paths
+    for rel_path in (
+        "components/sync.py",
+        "pipeline/package_delivery.py",
+        "pipeline/audio_master.py",
+        "pipeline/captions.py",
+        "pipeline/localization_and_publish.py",
+        "pipeline/qc_core.py",
+        "pipeline/qc_local.py",
+        "pipeline/align.py",
+    ):
+        tree = ast.parse((REPO_ROOT / rel_path).read_text(encoding="utf-8"), filename=rel_path)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                assert node.func.attr not in ("write_text", "write_bytes"), (
+                    f"Direct {node.func.attr}() found in {rel_path}:{node.lineno}"
+                )
+
+    bv_src = (REPO_ROOT / "pipeline" / "build_video.py").read_text(encoding="utf-8")
+    assert 'f"ffmpeg_2pass_{args.profile}"' not in bv_src
+    assert 'TemporaryDirectory(prefix=f"ffmpeg_2pass_{args.profile}_")' in bv_src
+    pd_src = (REPO_ROOT / "pipeline" / "package_delivery.py").read_text(encoding="utf-8")
+    assert "_c2pa_clean" not in pd_src
+    assert 'TemporaryDirectory(prefix="c2pa_clean_"' in pd_src
+
+    # Verify atomic PNG saves in build_video._apply_layout_overlay and _compute_visual_diff
+    pil_img = pytest.importorskip("PIL.Image")
+    p_a = tmp_path / "a.png"
+    p_b = tmp_path / "b.png"
+    pil_img.new("RGB", (64, 36), (20, 10, 50)).save(p_a)
+    pil_img.new("RGB", (64, 36), (30, 20, 60)).save(p_b)
+    assert build_video._apply_layout_overlay(p_a, tmp_path / "overlay.png").is_file()
+    diff_res = build_video._compute_visual_diff(p_a, p_b, tmp_path / "diff.png")
+    assert Path(diff_res["diff_image"]).is_file()
+
 
 
 
