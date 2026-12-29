@@ -1132,6 +1132,89 @@ def test_cbi_official_rate_1510_and_boxless_s21b_rebuild():
         assert im.size == (1280, 720)
 
 
+def test_wave32b2_ch08_ch14_decimal_font_width_caps_and_tall_phones():
+    """Wave 32B-2: verify Ch08–14 DecimalNumber uses AR_FONT, max_width<=10.4, bignum>=38, tall phones & HD clips."""
+    import re
+
+    pil_img = pytest.importorskip("PIL.Image")
+
+    ch08_14_files = [
+        "shots08_structure.py",
+        "shots09_science.py",
+        "shots10_obstacles.py",
+        "shots11_data.py",
+        "shots12_supporters.py",
+        "shots13_gtmi.py",
+        "shots14_tests.py",
+    ]
+    for fname in ch08_14_files:
+        src = (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=fname)
+
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            fn_name = (
+                node.func.id
+                if isinstance(node.func, ast.Name)
+                else node.func.attr
+                if isinstance(node.func, ast.Attribute)
+                else ""
+            )
+            if fn_name == "DecimalNumber":
+                mob_cls_kw = next((kw for kw in node.keywords if kw.arg == "mob_class"), None)
+                assert mob_cls_kw is not None, f"{fname}:{node.lineno} DecimalNumber must specify mob_class"
+                seg = ast.get_source_segment(src, mob_cls_kw.value) or ""
+                assert "AR_FONT" in seg, (
+                    f"{fname}:{node.lineno} DecimalNumber must bind AR_FONT (Noto Kufi Arabic), got {seg!r}"
+                )
+            elif fn_name == "ar_title":
+                mw_kw = next((kw for kw in node.keywords if kw.arg == "max_width"), None)
+                if mw_kw is not None and isinstance(mw_kw.value, ast.Constant) and isinstance(mw_kw.value.value, (int, float)):
+                    assert float(mw_kw.value.value) <= 10.4, (
+                        f"{fname}:{node.lineno} ar_title max_width={mw_kw.value.value} exceeds 10.4"
+                    )
+            elif fn_name == "bignum":
+                sz_kw = next((kw for kw in node.keywords if kw.arg == "size"), None)
+                if sz_kw is not None and isinstance(sz_kw.value, ast.Constant) and isinstance(sz_kw.value.value, (int, float)):
+                    assert float(sz_kw.value.value) >= 38.0, (
+                        f"{fname}:{node.lineno} bignum size={sz_kw.value.value} is below 38pt floor"
+                    )
+
+    # Verify tall ~9:19.5 smartphone aspect ratios (h/w >= 1.85) across Ch10/11/14 smartphone shots
+    phone_specs = [
+        ("shots10_obstacles.py", "S77AppBreaksDayOne", r"chassis\s*=\s*RoundedRectangle\([^)]*width=([0-9.]+),\s*height=([0-9.]+)"),
+        ("shots10_obstacles.py", "S79ElectronicThenPaper", r"phone_box\s*=\s*RoundedRectangle\([^)]*width=([0-9.]+),\s*height=([0-9.]+)"),
+        ("shots11_data.py", "S90OneRoofOneApp", r"_build_iraq_pass_phone\(\s*width=([0-9.]+),\s*height=([0-9.]+)"),
+        ("shots11_data.py", "S91AppWithoutLaw", r"_build_iraq_pass_phone\(\s*width=([0-9.]+),\s*height=([0-9.]+)"),
+        ("shots14_tests.py", "S119RealTransaction", r"phone_w,\s*phone_h\s*=\s*([0-9.]+),\s*([0-9.]+)"),
+        ("shots14_tests.py", "S124EndBridge", r"phone_w,\s*phone_h\s*=\s*([0-9.]+),\s*([0-9.]+)"),
+    ]
+    for fname, cls_name, pattern in phone_specs:
+        src = (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=fname)
+        cls_node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == cls_name)
+        cls_src = ast.get_source_segment(src, cls_node) or ""
+        m = re.search(pattern, cls_src)
+        assert m is not None, f"{fname}:{cls_name} phone dimensions not found"
+        w, h = float(m.group(1)), float(m.group(2))
+        assert h / w >= 1.85, f"{fname}:{cls_name} phone ratio h/w={h/w:.2f} is too boxy (expected >= 1.85)"
+
+    # Verify all 5 Wave 32B-2 refreshed HD clips exist at exact 1280x720
+    for clip_name in (
+        "ch08_S54NotFromZero.png",
+        "ch09_S68Merged2015.png",
+        "ch09_S69NineYears.png",
+        "ch10_S81dLocal.png",
+        "ch13_S110Benchmark.png",
+    ):
+        clip_path = CLIPS_DIR / clip_name
+        assert clip_path.is_file(), f"Missing HD clip {clip_name}"
+        with pil_img.open(clip_path) as im:
+            assert im.size == (1280, 720), f"{clip_name} size {im.size} != (1280, 720)"
+
+
+
 
 
 
