@@ -186,6 +186,7 @@ MAX_REMOTE_IMAGE_BYTES = MAX_IMAGE_BYTES
 MAX_API_BYTES = 5 * 1024 * 1024
 MAX_IMAGE_PIXELS = 120_000_000  # 120 MP decompression-bomb cap (supports native 8K 3:2 DSLR photos)
 STREAM_CHUNK_BYTES = 65536
+HEADER_PROBE_MAX_BYTES = 65536  # 64 KiB cap for bounded image header-bytes dimension probes
 ALLOWED_IMAGE_CONTENT_TYPES = frozenset({
     "image/jpeg",
     "image/png",
@@ -1320,6 +1321,49 @@ def _read_bounded_response(resp, max_bytes=MAX_REMOTE_IMAGE_BYTES, url="", chunk
     return data
 
 
+def _read_prefix_response(resp, max_bytes=HEADER_PROBE_MAX_BYTES, chunk_size=STREAM_CHUNK_BYTES) -> bytes:
+    """Read at most ``max_bytes`` from an HTTP response stream and close it cleanly.
+
+    Unlike ``_read_bounded_response``, this intentionally allows declared ``Content-Length``
+    values larger than ``max_bytes`` (for example, servers that ignore HTTP ``Range``
+    headers and answer with HTTP 200) while strictly capping bytes read to ``max_bytes``.
+    """
+    limit = max(0, int(max_bytes))
+    if callable(getattr(resp, "iter_content", None)):
+        buf = bytearray()
+        try:
+            read_chunk = max(1, min(int(chunk_size), limit or 1))
+            for chunk in resp.iter_content(chunk_size=read_chunk):
+                if not chunk:
+                    continue
+                remaining = limit - len(buf)
+                if remaining <= 0:
+                    break
+                buf.extend(chunk[:remaining])
+                if len(buf) >= limit:
+                    break
+        finally:
+            close_fn = getattr(resp, "close", None)
+            if callable(close_fn):
+                close_fn()
+        data = bytes(buf)
+    else:
+        try:
+            data = bytes(getattr(resp, "content", b"") or b"")[:limit]
+        finally:
+            close_fn = getattr(resp, "close", None)
+            if callable(close_fn):
+                close_fn()
+
+    try:
+        resp._bounded_content = data
+        if hasattr(resp, "_content"):
+            resp._content = data
+    except Exception:
+        pass
+    return data
+
+
 def _safe_http_get(
     url,
     allowed_domains,
@@ -1333,6 +1377,7 @@ def _safe_http_get(
     max_bytes=MAX_API_BYTES,
     allowed_content_types=None,
     max_retries=2,
+    read_prefix_only=False,
 ):
     """Perform an HTTPS GET with pooled DNS-pinned connections, per-host concurrency caps,
     429/503 Retry-After backoff, redirect re-validation, Content-Type allowlisting, and
@@ -1411,7 +1456,7 @@ def _safe_http_get(
                 current_headers = _strip_sensitive_headers(current_headers)
             current_params = None
             continue
-        if status == 200 and allowed_content_types is not None:
+        if status in (200, 206) and allowed_content_types is not None:
             try:
                 _validate_content_type(resp, allowed_content_types, current_url)
             except Exception:
@@ -1419,7 +1464,10 @@ def _safe_http_get(
                 if callable(close_fn):
                     close_fn()
                 raise
-        _read_bounded_response(resp, max_bytes=max_bytes, url=current_url)
+        if read_prefix_only:
+            _read_prefix_response(resp, max_bytes=max_bytes)
+        else:
+            _read_bounded_response(resp, max_bytes=max_bytes, url=current_url)
         return resp
     raise ValueError(f"Too many redirects (>{max_redirects}) fetching {url}")
 
@@ -1521,8 +1569,19 @@ _RESTRICTED_LICENSE_TOKENS = frozenset({
 })
 
 _RESTRICTED_LICENSE_PHRASES_RE = re.compile(
-    r"\b(?:fair\s+use|all\s+rights?\s+reserved|in\s+copyright|no\s+derivatives?|"
-    r"non[\s-]+commercial|some\s+rights?\s+reserved|rights?\s+managed)\b",
+    r"\b(?:"
+    r"fair\s+use"
+    r"|all\s+rights?\s+reserved"
+    r"|in\s+copyright"
+    r"|no[\s-]+deriv(?:ative)?s?"
+    r"|non[\s-]+commercial"
+    r"|no\s+commercial"
+    r"|non[\s-]+(?:pd|pdm|public[\s-]+domain|cc[\s-]*0|open|free)"
+    r"|not\s+(?:in\s+(?:the\s+)?)?(?:public[\s-]+domain|pd|pdm|cc[\s-]*0|open|free)"
+    r"|out\s+of\s+public[\s-]+domain"
+    r"|some\s+rights?\s+reserved"
+    r"|rights?\s+managed"
+    r")\b",
     re.IGNORECASE,
 )
 
@@ -1538,13 +1597,16 @@ _ALLOWED_OPEN_LICENSE_RE = re.compile(
     re.IGNORECASE,
 )
 
+INTERNAL_AI_PLATE_LICENSE = "CC0 / AI Generated Institutional 4K Plate (Alfarqadi Studio)"
+
 
 def is_commercial_derivative_open_license(license_name) -> bool:
     """Return True strictly for verified commercial-safe & derivative-safe open licenses.
 
-    Uses token-aware matching (never loose substring checks):
+    Uses token-aware and negation-aware matching (never loose substring checks):
     - Allows ONLY: CC0, Public Domain, PDM/PD, CC-BY, CC-BY-SA, Pexels, Pixabay, Unsplash.
-    - Rejects empty strings, NC, ND, BY-ND, CC BY-NC-SA, CC BY-ND, Fair use,
+    - Rejects empty strings, NC, ND, BY-ND, CC BY-NC-SA, CC BY-ND, hyphenated No-Derivs/
+      No-Derivatives clauses, negated Public Domain / Non-PD strings, Fair use,
       All Rights Reserved, In Copyright, Copyrighted, and vague/unverified labels.
     """
     if not isinstance(license_name, str):
@@ -1619,7 +1681,7 @@ ARABIC_TO_ENGLISH_CONCEPTS = {
     "ورقية": ("paper", "document", "folder", "archive"),
     "ورق": ("paper", "document", "folder"),
     "قرار": ("document", "decree", "stamp", "official", "law"),
-    "قانون": ("law", "legal", "document", "gavel", "courthouse"),
+    "قانون": ("law", "legal", "document", "gavel"),
     "قوانين": ("law", "legal", "document", "legislation"),
     "مسودة": ("draft", "document", "legal", "manuscript"),
     "دراسة": ("report", "document", "binder", "archive"),
@@ -3311,8 +3373,6 @@ def fetch_wikimedia_candidates(
     return _run_search(f"{query} filetype:bitmap", 15, int(min_width or MIN_REMOTE_WIDTH), int(min_height or MIN_REMOTE_HEIGHT))
 
 
-HEADER_PROBE_MAX_BYTES = 65536  # 64 KiB cap for bounded image header-bytes dimension probes
-
 _ARCHIVE_ORG_LICENSE_PATTERNS = (
     (re.compile(r"^/publicdomain/zero/\d+(?:\.\d+)?(?:/.*)?$"), "CC0 Public Domain"),
     (re.compile(r"^/publicdomain/mark/\d+(?:\.\d+)?(?:/.*)?$"), "Public Domain"),
@@ -3323,9 +3383,11 @@ _ARCHIVE_ORG_LICENSE_PATTERNS = (
 
 def _safe_positive_int(value) -> int:
     """Safely parse a positive integer from metadata fields, returning 0 on missing/invalid values."""
+    if value is None or isinstance(value, bool):
+        return 0
     try:
         parsed = int(float(str(value).strip()))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 0
     return parsed if parsed > 0 else 0
 
@@ -3445,7 +3507,12 @@ def _probe_remote_image_dimensions(
     timeout=8,
     max_bytes=HEADER_PROBE_MAX_BYTES,
 ) -> tuple[int, int]:
-    """Resolve real raster image dimensions via a bounded HTTP Range header probe on allowlisted domains."""
+    """Resolve real raster image dimensions via a bounded streaming prefix probe on allowlisted domains.
+
+    Sends ``Range: bytes=0-<cap-1>`` and reads at most ``cap`` bytes (<= 64 KiB) on either
+    HTTP 206 or range-ignoring HTTP 200 responses, closing the stream cleanly even when the
+    server's declared ``Content-Length`` exceeds ``cap``.
+    """
     norm_url = str(url or "").strip()
     if norm_url.startswith("http://"):
         norm_url = "https://" + norm_url[len("http://"):]
@@ -3465,12 +3532,11 @@ def _probe_remote_image_dimensions(
             max_bytes=cap,
             allowed_content_types=ALLOWED_IMAGE_CONTENT_TYPES,
             max_retries=0,
+            read_prefix_only=True,
         )
         status = getattr(resp, "status_code", 0)
         if status not in (200, 206):
             return 0, 0
-        if status == 206:
-            _validate_content_type(resp, ALLOWED_IMAGE_CONTENT_TYPES, norm_url)
         payload = getattr(resp, "_bounded_content", None)
         if payload is None:
             payload = getattr(resp, "content", b"")
@@ -3732,8 +3798,8 @@ def fetch_loc_candidates(query, allowed_domains, timeout=8, raise_on_error=False
         url, fw, fh = _extract_loc_image_candidate(item, allowed_domains)
         if not url:
             continue
-        w = int(item.get("width") or fw or 0)
-        h = int(item.get("height") or fh or 0)
+        w = _safe_positive_int(item.get("width")) or _safe_positive_int(fw)
+        h = _safe_positive_int(item.get("height")) or _safe_positive_int(fh)
         if (w <= 0 or h <= 0) and "tile.loc.gov/image-services/iiif/" in url.lower() and "/full/" in url:
             info_url = f"{url.split('/full/', 1)[0]}/info.json"
             info_data = _fetch_api_json(
@@ -3741,8 +3807,8 @@ def fetch_loc_candidates(query, allowed_domains, timeout=8, raise_on_error=False
                 params={}, timeout=timeout, raise_on_error=False,
             )
             if isinstance(info_data, dict):
-                w = int(info_data.get("width") or 0)
-                h = int(info_data.get("height") or 0)
+                w = _safe_positive_int(info_data.get("width"))
+                h = _safe_positive_int(info_data.get("height"))
         if w <= 0 or h <= 0:
             continue
         title = str(item.get("title") or "")
@@ -3803,15 +3869,34 @@ def fetch_pixabay_candidates(query, allowed_domains, timeout=8, raise_on_error=F
         return []
     out = []
     for item in data.get("hits") or []:
+        if not isinstance(item, dict):
+            continue
         tags = str(item.get("tags") or "")
         creator = str(item.get("user") or "Pixabay Contributor")
+        original_url = str(item.get("imageURL") or "").strip()
+        if original_url:
+            url = original_url
+            w = _safe_positive_int(item.get("imageWidth"))
+            h = _safe_positive_int(item.get("imageHeight"))
+            if w <= 0 or h <= 0:
+                w, h = _probe_remote_image_dimensions(url, allowed_domains, timeout=timeout)
+        else:
+            url = str(item.get("fullHDURL") or item.get("largeImageURL") or "").strip()
+            if not url:
+                continue
+            w, h = _probe_remote_image_dimensions(url, allowed_domains, timeout=timeout)
+        if w <= 0 or h <= 0:
+            continue
         cand = _make_candidate(
-            item.get("imageURL") or item.get("fullHDURL") or item.get("largeImageURL"),
+            url,
             allowed_domains,
-            w=item.get("imageWidth") or item.get("webformatWidth"),
-            h=item.get("imageHeight") or item.get("webformatHeight"),
-            license_name="Pixabay License", attribution=f"{creator[:80]} via Pixabay ({tags[:80]})",
-            title=tags or f"Pixabay photo {item.get('id', '')}", description=tags,
+            w=w,
+            h=h,
+            license_name="Pixabay License",
+            attribution=f"{creator[:80]} via Pixabay ({tags[:80]})",
+            title=tags or f"Pixabay photo {item.get('id', '')}",
+            description=tags,
+            allow_unknown_dims=False,
         )
         if cand:
             out.append(cand)
@@ -3834,15 +3919,36 @@ def fetch_pexels_candidates(query, allowed_domains, timeout=8, raise_on_error=Fa
         return []
     out = []
     for item in data.get("photos") or []:
-        src = item.get("src") or {}
+        if not isinstance(item, dict):
+            continue
+        src = item.get("src") if isinstance(item.get("src"), dict) else {}
         alt = str(item.get("alt") or "")
         creator = str(item.get("photographer") or "Pexels Photographer")
         title = alt or f"Pexels photo {item.get('id', '')}"
+        original_url = str(src.get("original") or "").strip()
+        if original_url:
+            url = original_url
+            w = _safe_positive_int(item.get("width"))
+            h = _safe_positive_int(item.get("height"))
+            if w <= 0 or h <= 0:
+                w, h = _probe_remote_image_dimensions(url, allowed_domains, timeout=timeout)
+        else:
+            url = str(src.get("large2x") or src.get("large") or "").strip()
+            if not url:
+                continue
+            w, h = _probe_remote_image_dimensions(url, allowed_domains, timeout=timeout)
+        if w <= 0 or h <= 0:
+            continue
         cand = _make_candidate(
-            src.get("original") or src.get("large2x") or src.get("large"),
-            allowed_domains, w=item.get("width"), h=item.get("height"),
-            license_name="Pexels License", attribution=f"{creator[:80]} via Pexels ({title[:80]})",
-            title=title, description=alt,
+            url,
+            allowed_domains,
+            w=w,
+            h=h,
+            license_name="Pexels License",
+            attribution=f"{creator[:80]} via Pexels ({title[:80]})",
+            title=title,
+            description=alt,
+            allow_unknown_dims=False,
         )
         if cand:
             out.append(cand)
@@ -3986,6 +4092,85 @@ def fetch_nasa_candidates(query, allowed_domains, timeout=8, raise_on_error=Fals
     return [c for c in item_results if c is not None]
 
 
+_SMITHSONIAN_NON_RASTER_EXTS = (
+    ".pdf", ".svg", ".zip", ".mp4", ".mov", ".mp3", ".wav", ".xml", ".json", ".html", ".htm",
+)
+
+
+def _select_smithsonian_media_source(media: dict, allowed_domains) -> tuple[str, int, int]:
+    """Select the highest-resolution allowlisted raster URL and dimensions from a Smithsonian media entry."""
+    best_known: tuple[tuple[int, int, int], str, int, int] | None = None
+    best_probe: tuple[int, str] | None = None
+
+    def _normalize_url(raw_url) -> str:
+        u = str(raw_url or "").strip()
+        if u.startswith("http://"):
+            u = "https://" + u[len("http://"):]
+        if not u or not is_url_allowed(u, allowed_domains):
+            return ""
+        if urlparse(u).path.lower().endswith(_SMITHSONIAN_NON_RASTER_EXTS):
+            return ""
+        return u
+
+    resources = media.get("resources") if isinstance(media.get("resources"), list) else []
+    for res in resources:
+        if not isinstance(res, dict):
+            continue
+        res_url = _normalize_url(res.get("url"))
+        if not res_url:
+            continue
+        label_low = str(res.get("label") or "").lower()
+        path_low = urlparse(res_url).path.lower()
+        is_jpeg_png = int(
+            ("jpeg" in label_low or "jpg" in label_low or "png" in label_low)
+            or path_low.endswith((".jpg", ".jpeg", ".png"))
+        )
+        rw = _safe_positive_int(res.get("width"))
+        rh = _safe_positive_int(res.get("height"))
+        if rw > 0 and rh > 0:
+            meets_floor = int(
+                rw >= MIN_REMOTE_WIDTH
+                and rh >= MIN_REMOTE_HEIGHT
+                and rw > rh
+                and (rw / max(rh, 1)) >= MIN_REMOTE_ASPECT
+            )
+            rank = (meets_floor, rw * rh, is_jpeg_png)
+            if best_known is None or rank > best_known[0]:
+                best_known = (rank, res_url, rw, rh)
+        else:
+            label_pri = (
+                3 if any(k in label_low for k in ("high-resolution", "high resolution", "full-resolution", "full resolution"))
+                else 2 if "screen" in label_low
+                else 0 if "thumb" in label_low
+                else 1
+            )
+            if best_probe is None or label_pri > best_probe[0]:
+                best_probe = (label_pri, res_url)
+
+    content_url = _normalize_url(media.get("content"))
+    if content_url:
+        cw = _safe_positive_int(media.get("width"))
+        ch = _safe_positive_int(media.get("height"))
+        if cw > 0 and ch > 0:
+            meets_floor = int(
+                cw >= MIN_REMOTE_WIDTH
+                and ch >= MIN_REMOTE_HEIGHT
+                and cw > ch
+                and (cw / max(ch, 1)) >= MIN_REMOTE_ASPECT
+            )
+            rank = (meets_floor, cw * ch, 0)
+            if best_known is None or rank > best_known[0]:
+                best_known = (rank, content_url, cw, ch)
+        elif best_probe is None:
+            best_probe = (1, content_url)
+
+    if best_known is not None:
+        return best_known[1], best_known[2], best_known[3]
+    if best_probe is not None:
+        return best_probe[1], 0, 0
+    return "", 0, 0
+
+
 def fetch_smithsonian_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
     """Search Smithsonian Open Access CC0 API (api.si.edu) when SMITHSONIAN_API_KEY / DATA_GOV_API_KEY is set."""
     require_online("Smithsonian candidate search")
@@ -4000,20 +4185,82 @@ def fetch_smithsonian_candidates(query, allowed_domains, timeout=8, raise_on_err
     rows = ((data or {}).get("response") or {}).get("rows") or []
     out = []
     for row in rows:
+        if not isinstance(row, dict):
+            continue
         title = str(row.get("title") or "")
         online_media = (((row.get("content") or {}).get("descriptiveNonRepeating") or {}).get("online_media") or {}).get("media") or []
         for media in online_media:
             if not isinstance(media, dict) or str((media.get("usage") or {}).get("access") or "").strip().upper() != "CC0":
                 continue
+            url, w, h = _select_smithsonian_media_source(media, allowed_domains)
+            if not url:
+                continue
+            if w <= 0 or h <= 0:
+                w, h = _probe_remote_image_dimensions(url, allowed_domains, timeout=timeout)
+            if w <= 0 or h <= 0:
+                continue
             cand = _make_candidate(
-                media.get("content"), allowed_domains, w=media.get("width"), h=media.get("height"),
-                license_name="CC0 Public Domain", attribution=f"Smithsonian Open Access ({title[:80]})",
-                title=title, description=str(media.get("caption") or title), allow_unknown_dims=False,
+                url,
+                allowed_domains,
+                w=w,
+                h=h,
+                license_name="CC0 Public Domain",
+                attribution=f"Smithsonian Open Access ({title[:80]})",
+                title=title,
+                description=str(media.get("caption") or title),
+                allow_unknown_dims=False,
             )
             if cand:
                 out.append(cand)
                 break
     return out
+
+
+def _select_wellcome_iiif_location(locations: list, thumb: dict) -> tuple[str, str, str]:
+    """Scan all Wellcome locations (and thumbnail fallback) for a valid iiif.wellcomecollection.org entry.
+
+    Returns ``(raw_url, info_url, license_name)`` or ``("", "", "")`` when no valid IIIF location exists.
+    """
+    candidates = [loc for loc in locations if isinstance(loc, dict)]
+    if isinstance(thumb, dict) and thumb.get("url"):
+        candidates.append(thumb)
+
+    best: tuple[int, str, str, str] | None = None
+    for entry in candidates:
+        raw_loc = str(entry.get("url") or "").strip()
+        if not raw_loc:
+            continue
+        if raw_loc.startswith("http://"):
+            raw_loc = "https://" + raw_loc[len("http://"):]
+        if (urlparse(raw_loc).hostname or "").lower() != "iiif.wellcomecollection.org":
+            continue
+        if raw_loc.endswith("/info.json"):
+            iiif_base = raw_loc[:-len("/info.json")]
+            info_url = raw_loc
+            raw_url = f"{iiif_base}/full/max/0/default.jpg"
+            pri = 2
+        elif "/full/" in raw_loc:
+            iiif_base = raw_loc.split("/full/", 1)[0]
+            info_url = f"{iiif_base}/info.json"
+            raw_url = f"{iiif_base}/full/max/0/default.jpg"
+            pri = 2
+        else:
+            info_url = ""
+            raw_url = raw_loc
+            pri = 1
+        lic_obj = entry.get("license") if isinstance(entry.get("license"), dict) else {}
+        if not lic_obj and isinstance(thumb, dict) and isinstance(thumb.get("license"), dict):
+            lic_obj = thumb["license"]
+        lic = str(lic_obj.get("label") or lic_obj.get("id") or "").strip()
+        if not lic or not is_commercial_derivative_open_license(lic):
+            continue
+        if best is None or pri > best[0]:
+            best = (pri, raw_url, info_url, lic)
+            if pri == 2:
+                break
+    if best is None:
+        return "", "", ""
+    return best[1], best[2], best[3]
 
 
 def fetch_wellcome_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
@@ -4035,36 +4282,8 @@ def fetch_wellcome_candidates(query, allowed_domains, timeout=8, raise_on_error=
         thumb = item.get("thumbnail") if isinstance(item.get("thumbnail"), dict) else {}
         source = item.get("source") if isinstance(item.get("source"), dict) else {}
         locations = item.get("locations") if isinstance(item.get("locations"), list) else []
-        raw_loc = ""
-        lic_obj: dict = {}
-        for loc in locations:
-            if isinstance(loc, dict) and isinstance(loc.get("url"), str) and loc["url"].strip():
-                raw_loc = loc["url"].strip()
-                if isinstance(loc.get("license"), dict):
-                    lic_obj = loc["license"]
-                break
-        if not raw_loc:
-            raw_loc = str(thumb.get("url") or "").strip()
-        if not lic_obj and isinstance(thumb.get("license"), dict):
-            lic_obj = thumb["license"]
-        if not raw_loc:
-            continue
-        if raw_loc.startswith("http://"):
-            raw_loc = "https://" + raw_loc[len("http://"):]
-
-        # Derive canonical IIIF info.json and full-resolution image URLs on iiif.wellcomecollection.org
-        if raw_loc.endswith("/info.json"):
-            iiif_base = raw_loc[:-len("/info.json")]
-            info_url = raw_loc
-            raw_url = f"{iiif_base}/full/max/0/default.jpg"
-        elif "/full/" in raw_loc:
-            iiif_base = raw_loc.split("/full/", 1)[0]
-            info_url = f"{iiif_base}/info.json"
-            raw_url = f"{iiif_base}/full/max/0/default.jpg"
-        else:
-            info_url = ""
-            raw_url = raw_loc
-        if urlparse(raw_url).hostname != "iiif.wellcomecollection.org":
+        raw_url, info_url, lic = _select_wellcome_iiif_location(locations, thumb)
+        if not raw_url or not lic:
             continue
 
         w = _safe_positive_int(item.get("width"))
@@ -4087,9 +4306,6 @@ def fetch_wellcome_candidates(query, allowed_domains, timeout=8, raise_on_error=
 
         title = str(item.get("title") or source.get("title") or "").strip()
         desc = str(item.get("description") or source.get("description") or "").strip()
-        lic = str(lic_obj.get("label") or lic_obj.get("id") or "").strip()
-        if not lic or not is_commercial_derivative_open_license(lic):
-            continue
         cand = _make_candidate(
             raw_url,
             allowed_domains,
@@ -4364,10 +4580,11 @@ def fetch_multidomain_4k_candidates(
                 if any(c.get("_rel_accepted") for c in scored):
                     break
 
+    band_millipoints = max(1, int(round(SEMANTIC_SCORE_BAND_WIDTH * 1000)))
     scored.sort(
         key=lambda c: (
             1 if c.get("_rel_accepted") else 0,
-            int(math.floor(float(c.get("semantic_score", 0.0)) / SEMANTIC_SCORE_BAND_WIDTH)),
+            int(round(float(c.get("semantic_score", 0.0)) * 1000)) // band_millipoints,
             1 if c.get("is_8k") else 0,
             float(c.get("semantic_score", 0.0)),
             1 if c.get("is_4k") else 0,
@@ -4773,7 +4990,7 @@ def generate_ai_4k_plate(
                 "aesthetic_tier": 2,
                 "aesthetic_harmonious": True,
                 "is_error": False,
-                "license": "AI Generated Institutional 4K Plate (Alfarqadi Studio)",
+                "license": INTERNAL_AI_PLATE_LICENSE,
                 "attribution": f"Alfarqadi AI 4K Plate ({motif})",
                 "plate_width": width,
                 "plate_height": height,
@@ -5862,6 +6079,15 @@ def _try_manifest_remote(
             "reason": f"Manifest URL missing or not allowlisted for {norm_rel!r}: {manifest_url!r}",
         })
         return None
+    manifest_license = str(manifest_rec.get("license") or "").strip()
+    if not manifest_license or not is_commercial_derivative_open_license(manifest_license):
+        fallback_errors.append({
+            "stage": "manifest_lock",
+            "url": manifest_url,
+            "error_type": "InvalidManifestLicense",
+            "reason": f"Manifest license missing or restricted for {norm_rel!r}: {manifest_license!r}",
+        })
+        return None
     return _try_fetch_direct_remote(
         norm_rel,
         dest,
@@ -5870,7 +6096,7 @@ def _try_manifest_remote(
         source_url=manifest_url,
         source_domain=str(manifest_rec.get("source_domain") or urlparse(manifest_url).netloc.lower()),
         attribution=str(manifest_rec.get("attribution") or manifest_rec.get("query") or norm_rel),
-        license_name=str(manifest_rec.get("license") or "CC BY-SA 4.0"),
+        license_name=manifest_license,
         crop_box=None,
         query=query,
         ar_desc=ar_desc,
