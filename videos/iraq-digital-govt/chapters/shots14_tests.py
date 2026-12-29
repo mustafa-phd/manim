@@ -16,6 +16,7 @@ import math
 from pathlib import Path
 
 from episode_facts import (
+    DRAFT_LAW_DEADLINE_CAVEAT_AR,
     FEASIBILITY_STUDY_PAGES_AR,
     HUNDRED_DAY_PLAN_AR,
     REPORTED_SAVINGS_AR,
@@ -51,7 +52,6 @@ from manim.animation.numbers import ChangeDecimalToValue
 from chapters._helpers import (
     CH11_PLATES,
     ar,
-    ar_paragraph,
     cine_linear_hud as cine,
     cue_word_timestamps as _cue_word_timestamps,
     fit_width,
@@ -86,7 +86,7 @@ from components.shot_helpers import (
     shot_big as big,
 )
 from components.three_d import _apply_tilt, frame_3d_safe
-from components.tokens import C, EASE
+from components.tokens import C, EASE, SIZE
 from pipeline.common import (
     CORAL,
     GOLD,
@@ -175,20 +175,73 @@ def _station_monolith_3d(width: float, height: float, accent: str) -> Group:
     return mono
 
 
-def _milestone_dot(accent: str) -> VGroup:
-    """Clean geometric timeline checkpoint node (no circle icon badge)."""
-    return _mark_lint_ignore(
-        VGroup(
-            Circle(
-                radius=0.24,
-                fill_color=C.SURFACE_DEEP,
-                fill_opacity=0.96,
-                stroke_color=accent,
-                stroke_width=3.0,
-            ),
-            Dot(radius=0.10, color=accent),
-        )
+def _build_encrypted_vault_3d(scene, accent: str = TEAL) -> Group:
+    """Extruded true-3D encrypted data vault with glowing dial core, orbital rings & live access packets."""
+    plinth = Prism(dimensions=[2.45, 0.16, 1.35], fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
+    chassis = Prism(dimensions=[1.95, 1.85, 0.72], fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
+    trim = Prism(dimensions=[2.02, 0.14, 0.78], fill_color=accent, fill_opacity=0.92, stroke_width=0)
+    dial = Cylinder(radius=0.52, height=0.20, fill_color=GOLD, fill_opacity=0.94, stroke_width=0)
+    chassis.next_to(plinth, UP, buff=0.0)
+    trim.next_to(chassis, UP, buff=0.0)
+    dial.match_x(chassis).match_y(chassis)
+    vault_3d = Group(plinth, chassis, trim, dial)
+    for m in vault_3d:
+        m.set_shade_in_3d(False)
+    _apply_tilt(vault_3d, (16, 0))
+    frame_3d_safe(vault_3d)
+    _mark_lint_ignore(vault_3d)
+
+    ring_outer = _mark_lint_ignore(
+        Circle(radius=1.38, stroke_color=accent, stroke_width=2.6, stroke_opacity=0.72, fill_opacity=0.0)
     )
+    ring_inner = _mark_lint_ignore(
+        Circle(radius=0.98, stroke_color=GOLD, stroke_width=2.0, stroke_opacity=0.58, fill_opacity=0.0)
+    )
+    ring_outer.match_x(chassis).match_y(chassis)
+    ring_inner.match_x(chassis).match_y(chassis)
+    access_path = _mark_lint_ignore(
+        Line(ring_outer.get_right(), ring_outer.get_left(), stroke_opacity=0)
+    )
+    access_path.match_y(chassis)
+    pkts = attach_fg_flow_packets(scene, access_path, color=GOLD, count=3, radius=0.065, speed=0.50)
+
+    rig = Group(ring_outer, ring_inner, vault_3d, access_path, pkts)
+    rig.vault = vault_3d
+    rig.dial = dial
+    rig.ring_outer = ring_outer
+    return rig
+
+
+def _build_archive_cabinet_3d(accent: str = CORAL) -> Group:
+    """Extruded true-3D locked archive cabinet with 3 drawer bands and padlock cylinder (zero stroke)."""
+    plinth = Prism(dimensions=[2.05, 0.14, 0.95], fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
+    body = Prism(dimensions=[1.68, 1.52, 0.72], fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
+    cap = Prism(dimensions=[1.78, 0.12, 0.78], fill_color=accent, fill_opacity=0.92, stroke_width=0)
+    body.next_to(plinth, UP, buff=0.0)
+    cap.next_to(body, UP, buff=0.0)
+    cabinet = Group(plinth, body, cap)
+    for m in cabinet:
+        m.set_shade_in_3d(False)
+    _apply_tilt(cabinet, (16, 0))
+    frame_3d_safe(cabinet)
+    drawers = VGroup(
+        *[
+            Line(LEFT * 0.56, RIGHT * 0.56, color=accent, stroke_width=3.0, stroke_opacity=0.82)
+            for _ in range(3)
+        ]
+    ).arrange(DOWN, buff=0.26)
+    drawers.match_x(body).match_y(body)
+    lock = Cylinder(radius=0.22, height=0.14, fill_color=GOLD, fill_opacity=0.96, stroke_width=0)
+    lock.set_shade_in_3d(False)
+    _apply_tilt(lock, (16, 0))
+    lock.match_x(body).match_y(body)
+    _mark_lint_ignore(cabinet)
+    _mark_lint_ignore(drawers)
+    _mark_lint_ignore(lock)
+    grp = Group(cabinet, drawers, lock)
+    grp.lock = lock
+    grp.cabinet = cabinet
+    return grp
 
 
 def _instrument_col(
@@ -207,7 +260,7 @@ def _instrument_col(
     ttl = fit_arabic_text(
         title,
         max_width=max(1.8, max_width - 0.80),
-        size=38,
+        size=SIZE.card_title,
         color=CREAM,
         bg=C.BG,
         max_lines=1,
@@ -218,7 +271,7 @@ def _instrument_col(
     sub = fit_arabic_text(
         desc,
         max_width=max_width,
-        size=38,
+        size=SIZE.body,
         color=C.TEXT_SOFT,
         bg=C.BG,
         max_lines=1,
@@ -385,10 +438,10 @@ class S112FeasibilityStudy(ShotScene):
         # RIGHT: 3D 133-page study dossier + crisp single-line status
         r_doc = _dossier_3d(1.65, 1.35, TEAL)
         r_ttl = fit_arabic_text(
-            f"دراسة {FEASIBILITY_STUDY_PAGES_AR}", max_width=4.65, size=38, color=C.TEAL_LIGHT, bg=C.BG,
+            f"دراسة {FEASIBILITY_STUDY_PAGES_AR}", max_width=4.65, size=SIZE.card_title, color=C.TEAL_LIGHT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
-        r_sub = _editorial_line("بلا نص منشور", CORAL, max_width=4.65, size=38)
+        r_sub = _editorial_line("بلا نص منشور", CORAL, max_width=4.65, size=SIZE.body, color=C.TEXT_SOFT)
         right_col = rtl_stack(r_doc, r_ttl, r_sub, buff=0.22, aligned_edge=RIGHT)
 
         divider = _v_divider(height=3.4, color=C.BORDER, opacity=0.48)
@@ -396,10 +449,10 @@ class S112FeasibilityStudy(ShotScene):
         # LEFT: 3D June 2026 feasibility dossier + crisp single-line status
         l_doc = _dossier_3d(1.65, 1.35, CORAL)
         l_ttl = fit_arabic_text(
-            "جدوى حزيران 2026", max_width=4.65, size=38, color="#FFD6DE", bg=C.BG,
+            "جدوى حزيران 2026", max_width=4.65, size=SIZE.card_title, color="#FFD6DE", bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
-        l_sub = _editorial_line("بلا كلفة معلنة", CORAL, max_width=4.65, size=38)
+        l_sub = _editorial_line("بلا كلفة معلنة", CORAL, max_width=4.65, size=SIZE.body, color=C.TEXT_SOFT)
         left_col = rtl_stack(l_doc, l_ttl, l_sub, buff=0.22, aligned_edge=RIGHT)
 
         top_row = rtl_row(right_col, divider, left_col, buff=0.52, aligned_edge=UP)
@@ -444,11 +497,11 @@ class S113DraftDeadline(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s113_draft_three_month_deadline.jpg",
-            darken=0.58,
-            tint=0.44,
+            darken=0.84,
+            tint=0.66,
             focus=(0.62, 0.45),
             blur=6,
-            scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.54)),
+            scrims=(("top", 0.94, 0.48), ("bottom", 0.94, 0.58)),
             z_index=-10,
         )
         g = rtl_grid()
@@ -464,14 +517,14 @@ class S113DraftDeadline(ShotScene):
         num = _counter_num(3, num_decimal_places=0, size=72, color=GOLD)
         unit = ar("أشهر", size=38, color=CREAM)
         hero_top = rtl_row(num, unit, buff=0.14, aligned_edge=DOWN)
-        hero_sub = ar("غير ملزمة", size=38, color=CORAL)
+        hero_sub = ar("غير ملزمة", size=38, color="#FFD6DE")
         right_hero = rtl_stack(clock_dial, hero_top, hero_sub, buff=0.10, aligned_edge=RIGHT)
 
         divider = _v_divider(height=2.2, color=GOLD, opacity=0.48)
         q_title = fit_arabic_text(
             "أين نص المسودة وموعدها؟",
             max_width=7.25,
-            size=38,
+            size=SIZE.card_title,
             color=CREAM,
             bg=C.BG,
             max_lines=1,
@@ -481,14 +534,24 @@ class S113DraftDeadline(ShotScene):
         q_sub = fit_arabic_text(
             "وعد سياسي بلا جدول نافذ",
             max_width=7.25,
-            size=38,
-            color=C.TEXT_SOFT,
+            size=SIZE.body,
+            color=CREAM,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        left_q = rtl_stack(_accent_rule(1.5, CORAL), q_title, q_sub, buff=0.18, aligned_edge=RIGHT)
+        q_caveat = fit_arabic_text(
+            DRAFT_LAW_DEADLINE_CAVEAT_AR,
+            max_width=7.25,
+            size=38,
+            color=C.GOLD_LIGHT,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        left_q = rtl_stack(_accent_rule(1.5, CORAL), q_title, q_sub, q_caveat, buff=0.14, aligned_edge=RIGHT)
         top_row = rtl_row(right_hero, divider, left_q, buff=0.24)
 
         published_bar = progress_bar_rtl(
@@ -496,13 +559,13 @@ class S113DraftDeadline(ShotScene):
             0.0,
             value_text="0%",
             is_percent=True,
-            color=CORAL,
+            color="#FFD6DE",
             width=10.8,
             height=0.26,
             label_size=38,
         )
-        body = rtl_stack(top_row, published_bar, buff=0.40, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.38)
+        body = rtl_stack(top_row, published_bar, buff=0.34, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.32)
         cine(
             self,
             p,
@@ -564,8 +627,8 @@ class S114HundredDayPlan(ShotScene):
 
         def _mile_lbl(t: str, s: str, col: str, mw: float) -> Group:
             return rtl_stack(
-                fit_arabic_text(t, max_width=mw, size=38, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True),
-                fit_arabic_text(s, max_width=mw, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True),
+                fit_arabic_text(t, max_width=mw, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True),
+                fit_arabic_text(s, max_width=mw, size=SIZE.body, color=C.TEXT_SOFT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True),
                 buff=0.16,
                 aligned_edge=RIGHT,
             )
@@ -638,9 +701,9 @@ class S115DraftMustSettle(ShotScene):
             blk.set_shade_in_3d(False)
             _apply_tilt(blk, (14, -18))
             _mark_lint_ignore(blk)
-            t = fit_arabic_text(ttl, max_width=3.55, size=38, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-            s = fit_arabic_text(sub, max_width=3.55, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-            return rtl_row(blk, rtl_stack(t, s, buff=0.08, aligned_edge=RIGHT), buff=0.18)
+            t = fit_arabic_text(ttl, max_width=3.35, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+            s = fit_arabic_text(sub, max_width=3.35, size=SIZE.body, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+            return rtl_row(blk, rtl_stack(t, s, buff=0.10, aligned_edge=RIGHT), buff=0.14)
 
         # RIGHT column: 2 agency pillar blocks
         c1 = _agency_pillar_3d("الاتصالات", "الشبكات", "#B8E6FF")
@@ -668,7 +731,7 @@ class S115DraftMustSettle(ShotScene):
         link_r = Group(conduit_r, pkts_r)
         link_l = Group(conduit_l, pkts_l)
 
-        main_row = rtl_row(right_agencies, link_r, center_hub, link_l, left_agencies, buff=0.16)
+        main_row = rtl_row(right_agencies, link_r, center_hub, link_l, left_agencies, buff=0.10)
         bottom = _bottom_strip(
             "حسم الصلاحيات يمنع التضارب بين الجهات",
             C.GOLD_LIGHT,
@@ -706,54 +769,73 @@ class S115DraftMustSettle(ShotScene):
 
 
 class S116DataAndResearchers(ShotScene):
-    """Direct unboxed citizen data-shield & researcher protection diagram feeding 3 legal safeguard rows."""
+    """3D encrypted data vault with animated access rings/packets on RIGHT + 3 legal safeguard rows on LEFT."""
 
     def construct(self):
         p = CH11_PLATES.plate(
             "pexels_17155842.jpg",
-            darken=0.58,
-            tint=0.44,
-            blur=3,
-            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.54)),
+            darken=0.88,
+            tint=0.70,
+            blur=10,
+            scrims=(("top", 0.94, 0.48), ("bottom", 0.96, 0.58)),
             z_index=-10,
         )
         g = rtl_grid()
         hdr = g.header_zone("حماية بنص قانوني صريح", accent=TEAL, title_size=62)
 
-        # RIGHT: Clean direct unboxed shield glyph + gold accent rule (zero circle wrapper)
-        shield_ic = _direct_icon("shield-lock-fill", TEAL, height=2.15, bg=C.BG)
-        shield_rule = _accent_rule(1.80, GOLD)
-        shield_lbl = fit_arabic_text(
-            "حماية قانونية",
-            max_width=3.45,
-            size=38,
+        # RIGHT (Primary): 3D Encrypted Data Vault with animated access rings & flow packets
+        vault_rig = _build_encrypted_vault_3d(self, TEAL)
+        vault_lbl = fit_arabic_text(
+            "خزنة محمية",
+            max_width=3.80,
+            size=SIZE.card_title,
             color=C.GOLD_LIGHT,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        shield_rig = Group(shield_ic, shield_rule, shield_lbl).arrange(DOWN, buff=0.22)
+        right_col = Group(vault_rig, vault_lbl).arrange(DOWN, buff=0.20)
 
-        divider = _v_divider(height=3.4, color=TEAL, opacity=0.48)
+        divider = _v_divider(height=3.6, color=TEAL, opacity=0.48)
 
-        # LEFT: 3 Single-line Legal Safeguard Rows with crisp right-edge accent rules
-        i1 = _editorial_line("حماية بيانات المواطنين", TEAL, max_width=6.60, size=38)
-        i2 = _editorial_line("ضوابط البيانات الحساسة", CORAL, max_width=6.60, size=38)
-        i3 = _editorial_line("ضمان حقوق الباحثين", GOLD, max_width=6.60, size=38)
-        items = rtl_stack(i1, i2, i3, buff=0.48, aligned_edge=RIGHT)
+        # LEFT (Secondary): Hierarchical Legal Safeguard Rows
+        sec_hdr = fit_arabic_text(
+            "ضمانات النص القانوني",
+            max_width=6.20,
+            size=SIZE.card_title,
+            color=C.TEAL_LIGHT,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        i1 = _editorial_line("حماية بيانات المواطنين", TEAL, max_width=6.20, size=SIZE.body, color=CREAM)
+        i2 = _editorial_line("ضوابط البيانات السرية", CORAL, max_width=6.20, size=SIZE.body, color=CREAM)
+        i3 = _editorial_line("ضمان حقوق الباحثين", GOLD, max_width=6.20, size=SIZE.body, color=CREAM)
+        items = rtl_stack(sec_hdr, i1, i2, i3, buff=0.34, aligned_edge=RIGHT)
 
-        body = rtl_row(shield_rig, divider, items, buff=0.40)
-        g.place_in_body(body, header_mob=hdr, gap=0.44)
-        cine(self, p, hdr, [(shield_rig, "grow"), (divider, "fade"), (i1, "rise"), (i2, "rise"), (i3, "rise")], **_hdr_kw(g, hdr))
+        body = rtl_row(right_col, divider, items, buff=0.46)
+        g.place_in_body(body, header_mob=hdr, gap=0.40)
+        cine(
+            self,
+            p,
+            hdr,
+            [(right_col, "grow"), (divider, "fade"), (sec_hdr, "rise"), (i1, "rise"), (i2, "rise"), (i3, "rise")],
+            fg_motion=[
+                ("float", vault_rig.vault, {"amp": 0.035, "freq": 1.5}),
+                ("pulse", vault_rig.ring_outer, {"base_opacity": 0.48, "amp": 0.30, "freq": 2.2}),
+            ],
+            **_hdr_kw(g, hdr),
+        )
         _play_live_beats(
             self,
             p,
             lambda: [
                 (
                     [
-                        Indicate(shield_ic, scale_factor=1.12, color=GOLD),
-                        Indicate(shield_rule, scale_factor=1.14, color=TEAL),
+                        Indicate(vault_rig.dial, scale_factor=1.18, color=GOLD),
+                        Indicate(i1.bar, scale_factor=1.16, color=TEAL),
                     ],
                     1.15,
                     EASE.expressive,
@@ -763,13 +845,13 @@ class S116DataAndResearchers(ShotScene):
 
 
 class S117PrepareNotPublish(ShotScene):
-    """Animated sealed-envelope vs unpublished-locked-document contrast."""
+    """3D sealed draft dossier (RIGHT) vs 3D locked archive cabinet (LEFT) with full 80% safe framing."""
 
     def construct(self):
         p = CH11_PLATES.plate(
             "s111_test_transparent_account.jpg",
-            darken=0.34,
-            tint=0.46,
+            darken=0.86,
+            tint=0.68,
             blur=3,
             focus=(0.5, 0.45),
             scrims=(("top", 0.94, 0.48), ("bottom", 0.94, 0.58)),
@@ -778,27 +860,57 @@ class S117PrepareNotPublish(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("المسودة: وين الدليل؟", accent=GOLD, title_size=62)
 
-        # RIGHT: Sealed Envelope Column (direct 1.33x inline icon on exact horizontal line)
-        r_ttl = fit_arabic_text("بلا إعلان إعداد", max_width=4.05, size=38, color=C.TEAL_LIGHT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        r_head = _icon_text_inline("envelope-fill", r_ttl, TEAL, buff=0.18, bg=C.BG)
-        r_body = ar_paragraph("غياب مصدر الوعد وبدايته هو وحده جواب واضح", max_width=4.85, size=38, color=CREAM)
-        right_col = rtl_stack(_accent_rule(1.5, TEAL), r_head, r_body, buff=0.22, aligned_edge=RIGHT)
+        # RIGHT (Primary): 3D Sealed Draft Dossier + clear Primary > Secondary hierarchy
+        r_dossier = _dossier_3d(1.70, 1.44, TEAL)
+        r_ttl = fit_arabic_text(
+            "بلا إعلان إعداد",
+            max_width=4.85,
+            size=SIZE.card_title,
+            color=C.TEAL_LIGHT,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        r_sub = _editorial_line("غياب المصدر جواب", TEAL, max_width=4.95, size=SIZE.body, color=CREAM)
+        right_col = rtl_stack(r_dossier, r_ttl, r_sub, buff=0.22, aligned_edge=RIGHT)
 
-        divider = _v_divider(height=3.5, color=GOLD, opacity=0.48)
+        divider = _v_divider(height=3.4, color=GOLD, opacity=0.48)
 
-        # LEFT: Locked Unpublished Document Column (direct 1.33x inline icon on exact horizontal line)
-        l_ttl = fit_arabic_text("انكتبت بلا نشر", max_width=4.05, size=38, color="#FFC8D4", bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        l_head = _icon_text_inline("file-earmark-lock2-fill", l_ttl, CORAL, buff=0.18, bg=C.BG)
-        l_body = ar_paragraph("خطوة إجرائية صارت، بس الشفافية ما تحققت", max_width=4.85, size=38, color=CREAM)
-        left_col = rtl_stack(_accent_rule(1.5, CORAL), l_head, l_body, buff=0.22, aligned_edge=RIGHT)
+        # LEFT (Secondary): 3D Locked Archive Cabinet + clear Primary > Secondary hierarchy
+        l_cabinet = _build_archive_cabinet_3d(CORAL)
+        l_ttl = fit_arabic_text(
+            "انكتبت بلا نشر",
+            max_width=4.85,
+            size=SIZE.card_title,
+            color="#FFE4E9",
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        l_sub = _editorial_line("إجراء بلا شفافية", CORAL, max_width=4.95, size=SIZE.body, color=CREAM)
+        left_col = rtl_stack(l_cabinet, l_ttl, l_sub, buff=0.22, aligned_edge=RIGHT)
 
-        cols = rtl_row(right_col, divider, left_col, buff=0.40, aligned_edge=UP)
-        g.place_in_body(cols, header_mob=hdr, gap=0.42)
+        cols = rtl_row(right_col, divider, left_col, buff=0.40, aligned_edge=DOWN)
+        bottom = _bottom_strip(
+            "النشر العلني معيار الشفافية الحقيقي",
+            C.GOLD_LIGHT,
+            width=10.8,
+            size=SIZE.body,
+        )
+        body = Group(cols, bottom).arrange(DOWN, buff=0.34)
+        g.place_in_body(body, header_mob=hdr, gap=0.34)
         cine(
             self,
             p,
             hdr,
-            [(right_col, "rise"), (divider, "fade"), (left_col, "pop")],
+            [(right_col, "rise"), (divider, "fade"), (left_col, "pop"), (bottom, "rise")],
+            fg_motion=[
+                ("float", r_dossier, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
+                ("float", l_cabinet, {"amp": 0.035, "freq": 1.5, "phase": 1.3}),
+                ("pulse", l_cabinet.lock, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2}),
+            ],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -807,8 +919,8 @@ class S117PrepareNotPublish(ShotScene):
             lambda: [
                 (
                     [
-                        Indicate(r_head.icon_mob, scale_factor=1.14, color=TEAL),
-                        Wiggle(l_head.icon_mob, scale_value=1.14, rotation_angle=0.08, n_wiggles=3),
+                        Indicate(r_dossier.seal, scale_factor=1.18, color=TEAL),
+                        Wiggle(l_cabinet.lock, scale_value=1.16, rotation_angle=0.06, n_wiggles=3),
                     ],
                     1.05,
                     EASE.expressive,
@@ -839,8 +951,8 @@ class S117bHundredDayRequirements(ShotScene):
         m3 = _station_monolith_3d(1.30, 1.75, VIOLET)
 
         def _stage(mono: Group, ttl: str, sub: str, col: str, mw: float) -> Group:
-            t = fit_arabic_text(ttl, max_width=mw, size=40, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-            s = fit_arabic_text(sub, max_width=mw, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+            t = fit_arabic_text(ttl, max_width=mw, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+            s = fit_arabic_text(sub, max_width=mw, size=SIZE.body, color=C.TEXT_SOFT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
             return Group(mono, t, s).arrange(DOWN, buff=0.18)
 
         st1 = _stage(m1, "البداية", "الانطلاق", C.TEAL_LIGHT, 3.15)
@@ -934,16 +1046,16 @@ class S118TransparentAccount(ShotScene):
         lead = fit_arabic_text(
             "بلا منهجية منشورة",
             max_width=6.20,
-            size=38,
+            size=SIZE.card_title,
             color="#FFD6DE",
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        q1 = _editorial_line("ما تعريف الثانية؟", GOLD, max_width=6.20, size=38)
-        q2 = _editorial_line("سنوي أم مرة واحدة؟", SKY, max_width=6.20, size=38)
-        q3 = _editorial_line("أين كشف المنهجية؟", CORAL, max_width=6.20, size=38)
+        q1 = _editorial_line("ما تعريف الثانية؟", GOLD, max_width=6.20, size=SIZE.body, color=C.TEXT_SOFT)
+        q2 = _editorial_line("سنوي أم مرة واحدة؟", SKY, max_width=6.20, size=SIZE.body, color=C.TEXT_SOFT)
+        q3 = _editorial_line("أين كشف المنهجية؟", CORAL, max_width=6.20, size=SIZE.body, color=C.TEXT_SOFT)
         questions = rtl_stack(lead, q1, q2, q3, buff=0.32, aligned_edge=RIGHT)
 
         body = rtl_row(ledger, divider, questions, buff=0.24)
@@ -1055,62 +1167,112 @@ class S119RealTransaction(ShotScene):
 
 
 class S120CommentsQuestion(ShotScene):
-    """Animated comment-box + mobile-test prompt mockup across the 80% safe canvas."""
+    """Interactive viewer comment thread mockup (RIGHT) + primary question & mobile test CTA (LEFT)."""
 
     def construct(self):
         p = CH11_PLATES.plate(
             "extra-sources/s02-s08-paper-bundles-bound-string-pexels-bozo-gunjajevic.jpg",
-            darken=0.60,
-            tint=0.42,
+            darken=0.82,
+            tint=0.62,
             blur=4,
             focus=(0.50, 0.50),
-            scrims=(("top", 0.92, 0.46), ("bottom", 0.92, 0.54)),
+            scrims=(("top", 0.92, 0.46), ("bottom", 0.94, 0.56)),
             z_index=-10,
         )
         g = rtl_grid()
         hdr = g.header_zone("سؤال التعليقات", accent=GOLD, title_size=62)
 
-        # Direct 1.33x inline icon + primary question on exact same horizontal line
+        # RIGHT (Primary): Interactive Viewer Comment Thread Mockup with live pulse highlight
+        thread_shell = _mark_lint_ignore(
+            RoundedRectangle(
+                corner_radius=0.18,
+                width=5.45,
+                height=3.65,
+                fill_color=C.SURFACE_DEEP,
+                fill_opacity=0.95,
+                stroke_color=TEAL,
+                stroke_width=2.6,
+            )
+        )
+        top_bar = _mark_lint_ignore(
+            Rectangle(width=5.45, height=0.10, fill_color=TEAL, fill_opacity=0.90, stroke_width=0)
+        )
+        top_bar.align_to(thread_shell, UP)
+
+        def _comment_row(txt: str, col: str, *, active: bool = False) -> Group:
+            av = _mark_lint_ignore(
+                Circle(radius=0.22, fill_color=col, fill_opacity=0.28, stroke_color=col, stroke_width=2.6)
+            )
+            av_dot = _mark_lint_ignore(Dot(radius=0.07, color=col))
+            av_dot.match_x(av).match_y(av)
+            avatar = VGroup(av, av_dot)
+            lbl = fit_arabic_text(
+                txt,
+                max_width=4.30,
+                size=SIZE.body,
+                color=CREAM if active else C.TEXT_SOFT,
+                bg=C.SURFACE_DEEP,
+                max_lines=1,
+                aligned_edge=RIGHT,
+                strict_single_line=True,
+            )
+            row = rtl_row(avatar, lbl, buff=0.20)
+            if active:
+                hl = _mark_lint_ignore(
+                    RoundedRectangle(
+                        corner_radius=0.12,
+                        width=4.95,
+                        height=0.86,
+                        fill_color=TEAL,
+                        fill_opacity=0.16,
+                        stroke_color=GOLD,
+                        stroke_width=2.2,
+                    )
+                )
+                row.match_x(hl).match_y(hl)
+                grp = Group(hl, row)
+                grp.highlight = hl
+                return grp
+            return row
+
+        cm1 = _comment_row("الجواز والبطاقة", GOLD, active=True)
+        cm2 = _comment_row("إجازة السوق", SKY, active=False)
+        cm3 = _comment_row("التسجيل العقاري", TEAL, active=False)
+        cursor_bar = _mark_lint_ignore(
+            Rectangle(width=4.70, height=0.08, fill_color=GOLD, fill_opacity=0.82, stroke_width=0)
+        )
+        thread_inner = rtl_stack(cm1, cm2, cm3, cursor_bar, buff=0.24, aligned_edge=RIGHT)
+        thread_inner.match_x(thread_shell).match_y(thread_shell)
+        thread_mockup = Group(thread_shell, top_bar, thread_inner)
+
+        divider = _v_divider(height=3.6, color=GOLD, opacity=0.48)
+
+        # LEFT (Secondary): Clear Primary question vs compact secondary mobile-test CTA
         primary_q = fit_arabic_text(
             "أي معاملة تعبتكم؟",
-            max_width=8.60,
-            size=44,
-            color=GOLD,
+            max_width=4.95,
+            size=SIZE.h1,
+            color="#FFF3C4",
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        q_row = _icon_text_inline("chat-dots-fill", primary_q, GOLD, buff=0.24, bg=C.BG)
+        cta1 = _editorial_line("اكتبوها بالتعليقات", GOLD, max_width=4.95, size=SIZE.body, color=CREAM)
+        cta2 = _editorial_line("نختبرها بالموبايل", TEAL, max_width=4.95, size=SIZE.body, color=CREAM)
+        left_col = rtl_stack(_accent_rule(1.8, GOLD), primary_q, cta1, cta2, buff=0.30, aligned_edge=RIGHT)
 
-        # Live comment input bar mockup with direct 1.33x phone glyph
-        box = _mark_lint_ignore(
-            RoundedRectangle(
-                corner_radius=0.18,
-                width=10.6,
-                height=1.75,
-                fill_color=C.SURFACE_DEEP,
-                fill_opacity=0.92,
-                stroke_color=TEAL,
-                stroke_width=2.6,
-            )
-        )
-        sub_cta = ar_paragraph(
-            "اكتبولنا اسمها بالتعليقات، ونختبرها أمامكم بالموبايل",
-            max_width=9.00,
-            size=38,
-            color=CREAM,
-        )
-        input_inner = _icon_text_inline("phone-fill", sub_cta, TEAL, buff=0.22, bg=C.SURFACE_DEEP)
-        comment_box = Group(box, input_inner)
-
-        cta_block = rtl_stack(q_row, comment_box, buff=0.42, aligned_edge=RIGHT)
-        g.place_in_body(cta_block, header_mob=hdr, gap=0.44)
+        body = rtl_row(thread_mockup, divider, left_col, buff=0.44)
+        g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
             p,
             hdr,
-            [(q_row, "pop"), (comment_box, "rise")],
+            [(thread_mockup, "grow"), (divider, "fade"), (primary_q, "pop"), (cta1, "rise"), (cta2, "rise")],
+            fg_motion=[
+                ("float", thread_mockup, {"amp": 0.03, "freq": 1.4}),
+                ("pulse", cm1.highlight, {"base_opacity": 0.45, "amp": 0.35, "freq": 2.4}),
+            ],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -1119,8 +1281,8 @@ class S120CommentsQuestion(ShotScene):
             lambda: [
                 (
                     [
-                        Wiggle(q_row.icon_mob, scale_value=1.14, rotation_angle=0.06, n_wiggles=3),
-                        Indicate(input_inner.icon_mob, scale_factor=1.18, color=TEAL),
+                        Indicate(cm1.highlight, scale_factor=1.04, color=GOLD),
+                        Indicate(cta2.bar, scale_factor=1.18, color=TEAL),
                     ],
                     1.10,
                     EASE.expressive,
@@ -1147,8 +1309,8 @@ class S121SubscribeReturn(ShotScene):
 
         def _dossier_col(t: str, s: str, col: str, mw: float) -> Group:
             doc = _dossier_3d(1.60, 1.38, col)
-            ttl = fit_arabic_text(t, max_width=mw, size=40, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-            sub = fit_arabic_text(s, max_width=mw, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+            ttl = fit_arabic_text(t, max_width=mw, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+            sub = fit_arabic_text(s, max_width=mw, size=SIZE.body, color=C.TEXT_SOFT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
             col_grp = Group(doc, ttl, sub).arrange(DOWN, buff=0.18)
             col_grp.doc = doc
             return col_grp
@@ -1263,8 +1425,8 @@ class S121bWhoPaysWhoBenefits(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s121b_who_pays_who_benefits.jpg",
-            darken=0.72,
-            tint=0.60,
+            darken=0.82,
+            tint=0.66,
             blur=3,
             focus=(0.5, 0.5),
             scrims=(("top", 0.92, 0.48), ("bottom", 0.94, 0.62)),
@@ -1277,16 +1439,16 @@ class S121bWhoPaysWhoBenefits(ShotScene):
         scale_plinth = _plinth_3d(2.20, GOLD)
         scale_rig = Group(scale_mob, scale_plinth).arrange(DOWN, buff=0.06)
 
-        r_ttl = fit_arabic_text("منو يدفع؟", max_width=4.65, size=40, color="#FFC8D4", bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        r1 = _editorial_line("رسوم الخدمات", CORAL, max_width=4.65, size=38)
-        r2 = _editorial_line("كلفة الموازنة", CORAL, max_width=4.65, size=38)
+        r_ttl = fit_arabic_text("منو يدفع؟", max_width=4.65, size=SIZE.card_title, color="#FFC8D4", bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        r1 = _editorial_line("رسوم الخدمات", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
+        r2 = _editorial_line("كلفة الموازنة", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
         right_col = rtl_stack(r_ttl, r1, r2, buff=0.16, aligned_edge=RIGHT)
 
         divider = _v_divider(height=2.1, color=GOLD, opacity=0.50)
 
-        l_ttl = fit_arabic_text("منو يستفيد؟", max_width=4.80, size=40, color="#E2D9FF", bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        l1 = _editorial_line("تشكيلات ومناصب", VIOLET, max_width=4.80, size=38)
-        l2 = _editorial_line("المواطن بالتنفيذ", TEAL, max_width=4.80, size=38)
+        l_ttl = fit_arabic_text("منو يستفيد؟", max_width=4.80, size=SIZE.card_title, color="#E2D9FF", bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        l1 = _editorial_line("تشكيلات ومناصب", VIOLET, max_width=4.80, size=SIZE.body, color=CREAM)
+        l2 = _editorial_line("المواطن بالتنفيذ", TEAL, max_width=4.80, size=SIZE.body, color=CREAM)
         left_col = rtl_stack(l_ttl, l1, l2, buff=0.16, aligned_edge=RIGHT)
 
         cols = rtl_row(right_col, divider, left_col, buff=0.58, aligned_edge=UP)
@@ -1351,8 +1513,8 @@ class S122Verdict(ShotScene):
                 radius=0.86,
                 size="compact",
                 color=col,
-                value_size=38,
-                label_size=38,
+                value_size=SIZE.card_title,
+                label_size=SIZE.body,
                 label_buff=0.34,
                 start_at_zero=True,
             )
@@ -1421,8 +1583,8 @@ class S123Year2015(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s123_year_2015_warning.jpg",
-            darken=0.70,
-            tint=0.58,
+            darken=0.82,
+            tint=0.66,
             blur=3,
             focus=(0.5, 0.45),
             scrims=(("top", 0.92, 0.48), ("bottom", 0.94, 0.60)),
@@ -1436,9 +1598,9 @@ class S123Year2015(ShotScene):
             pri = (
                 bignum(num_str, size=54, color=col, bg=C.BG)
                 if is_num
-                else fit_arabic_text(num_str, max_width=max_w, size=38, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+                else fit_arabic_text(num_str, max_width=max_w, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
             )
-            lbl = fit_arabic_text(label, max_width=max_w, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+            lbl = fit_arabic_text(label, max_width=max_w, size=SIZE.body, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
             return rtl_stack(plinth, pri, lbl, buff=0.18, aligned_edge=RIGHT)
 
         c1 = _hist_col(SCIENCE_MERGER_YEAR_AR, "دمج العلوم", "#FFD6DE", max_w=2.95, is_num=True)
@@ -1516,98 +1678,81 @@ class S124EndBridge(ShotScene):
     def build(self):
         p = CH11_PLATES.plate(
             "s124_end_bridge_science_story.jpg",
-            darken=0.46,
-            tint=0.44,
-            scrims=(("top", 0.94, 0.54), ("bottom", 0.88, 0.48)),
+            darken=0.84,
+            tint=0.66,
+            scrims=(("top", 0.94, 0.54), ("bottom", 0.90, 0.50)),
             z_index=-10,
         )
 
-        # Top RTL headline spanning the upper safe band (y ~ +2.82)
-        promise_main = fit_width(big("نختبر المعاملة من الموبايل، أمامكم", size=54, color=CREAM), 10.6)
+        # Top RTL headline strictly inside 10% top safe margin (y_top = +3.20)
+        promise_main = fit_width(big("نختبر المعاملة من الموبايل، أمامكم", size=SIZE.headline, color=CREAM), 10.8)
         promise_main.to_edge(UP, buff=0.80)
         promise_main.align_to([5.69, 0, 0], RIGHT)
         clamp_safe(promise_main)
 
-        # RIGHT (Primary RTL focal object): Dark-mode Mobile & Ur Portal Live Test Preview
-        # Generous internal card padding (phone_w=3.75, max_width=2.55) so zero text ever touches borders
-        # Positioned strictly above y = -0.95 so 100% clear of YOUTUBE_ENDSCREEN_SAFE_ZONES
-        phone_w, phone_h = 3.85, 2.95
-        phone_shell = RoundedRectangle(
-            corner_radius=0.22,
-            width=phone_w,
-            height=phone_h,
-            fill_color="#12092B",
-            fill_opacity=0.96,
-            stroke_color=TEAL,
-            stroke_width=3.2,
+        # RIGHT (Primary RTL focal object): Realistic tall ~9:19.5 smartphone (h/w = 1.96)
+        # Positioned strictly above y = -0.92 so 100% clear of YOUTUBE_ENDSCREEN_SAFE_ZONES
+        phone_w, phone_h = 1.44, 2.82
+        phone_shell = _mark_lint_ignore(
+            RoundedRectangle(
+                corner_radius=0.19,
+                width=phone_w,
+                height=phone_h,
+                fill_color="#12092B",
+                fill_opacity=0.96,
+                stroke_color=TEAL,
+                stroke_width=3.0,
+            )
         )
-        phone_notch = RoundedRectangle(
-            corner_radius=0.05,
-            width=0.78,
-            height=0.10,
-            fill_color="#070312",
-            fill_opacity=1.0,
-            stroke_width=0,
-        ).next_to(phone_shell.get_top() + DOWN * 0.10, DOWN, buff=0)
+        phone_notch = _mark_lint_ignore(
+            RoundedRectangle(
+                corner_radius=0.04,
+                width=0.44,
+                height=0.065,
+                fill_color="#070312",
+                fill_opacity=1.0,
+                stroke_width=0,
+            ).next_to(phone_shell.get_top() + DOWN * 0.08, DOWN, buff=0)
+        )
 
         ur_logo_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "ur_portal.png"
         ur_logo_phone = ImageMobject(str(ur_logo_path))
-        ur_logo_phone.scale_to_fit_height(0.48)
+        ur_logo_phone.scale_to_fit_height(0.32)
         ur_logo_phone.lint_ignore = True
+        # Explicit generous clearance below phone_notch (zero collision)
+        ur_logo_phone.next_to(phone_notch, DOWN, buff=0.14).match_x(phone_shell)
 
-        def _step_row(txt: str, col: str) -> VGroup:
-            dot = Dot(radius=0.065, color=col)
-            lbl = fit_arabic_text(
-                txt,
-                max_width=3.00,
-                size=38,
-                color=CREAM,
-                bg="#12092B",
-                max_lines=1,
-                aligned_edge=RIGHT,
-                strict_single_line=True,
-            )
-            return rtl_row(dot, lbl, buff=0.14)
+        # Crisp mobile transaction UI tracks inside the tall smartphone screen
+        def _phone_step_bar(frac: float, col: str) -> VGroup:
+            dot = Dot(radius=0.05, color=col)
+            track = Rectangle(width=0.88, height=0.10, fill_color="#24164A", fill_opacity=0.95, stroke_width=0)
+            fill = Rectangle(width=max(0.16, 0.88 * frac), height=0.10, fill_color=col, fill_opacity=0.96, stroke_width=0)
+            fill.align_to(track, RIGHT).match_y(track)
+            bar = VGroup(track, fill)
+            return rtl_row(dot, bar, buff=0.08)
 
-        st1 = _step_row("عراق باس", TEAL)
-        st2 = _step_row("المستمسك", GOLD)
-        st3 = _step_row("الإنجاز", SKY)
-
-        prog_track = Rectangle(width=2.75, height=0.12, fill_color="#24164A", fill_opacity=0.95, stroke_width=0)
-        prog_fill = Rectangle(width=1.95, height=0.12, fill_color=TEAL, fill_opacity=0.96, stroke_width=0)
-        prog_fill.align_to(prog_track, RIGHT).match_y(prog_track)
-        prog_bar = VGroup(prog_track, prog_fill)
-
-        steps_col = Group(st1, st2, st3, prog_bar).arrange(DOWN, buff=0.12, aligned_edge=RIGHT)
-        phone_inner = Group(ur_logo_phone, steps_col).arrange(DOWN, buff=0.14)
-        phone_inner.match_x(phone_shell).match_y(phone_shell)
-        right_plaque = Group(phone_shell, phone_notch, phone_inner)
-
-        # LEFT (Secondary RTL): Structured Next-Episode Bridge Card with generous inner padding
-        card_w, card_h = 7.05, 2.95
-        bridge_card = RoundedRectangle(
-            corner_radius=0.18,
-            width=card_w,
-            height=card_h,
-            fill_color="#160B35",
-            fill_opacity=0.92,
-            stroke_color=GOLD,
-            stroke_width=2.6,
+        ps1 = _mark_lint_ignore(_phone_step_bar(0.95, TEAL))
+        ps2 = _mark_lint_ignore(_phone_step_bar(0.76, GOLD))
+        ps3 = _mark_lint_ignore(_phone_step_bar(0.58, SKY))
+        check_ic = _direct_icon("check-circle-fill", TEAL, height=0.42, bg="#12092B")
+        home_bar = _mark_lint_ignore(
+            RoundedRectangle(corner_radius=0.03, width=0.48, height=0.05, fill_color=C.TEXT_SOFT, fill_opacity=0.72, stroke_width=0)
         )
-        card_accent = Rectangle(
-            width=card_w,
-            height=0.10,
-            fill_color=GOLD,
-            fill_opacity=0.88,
-            stroke_width=0,
-        ).align_to(bridge_card, UP)
+        screen_flow = Group(ps1, ps2, ps3, check_ic).arrange(DOWN, buff=0.15)
+        screen_flow.next_to(ur_logo_phone, DOWN, buff=0.16).match_x(phone_shell)
+        home_bar.next_to(phone_shell.get_bottom() + UP * 0.11, UP, buff=0).match_x(phone_shell)
 
+        right_plaque = Group(phone_shell, phone_notch, ur_logo_phone, screen_flow, home_bar)
+
+        divider = _v_divider(height=2.76, color=GOLD, opacity=0.48)
+
+        # LEFT (Secondary RTL, clean boxless open typography filling the upper/mid safe band)
         next_ep_lbl = fit_arabic_text(
             "الحلقة القادمة",
-            max_width=6.00,
-            size=40,
-            color=C.GOLD_LIGHT,
-            bg="#160B35",
+            max_width=8.40,
+            size=SIZE.card_title,
+            color="#FDE68A",
+            bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
@@ -1615,46 +1760,45 @@ class S124EndBridge(ShotScene):
 
         promise_sub_txt = fit_arabic_text(
             "بوابة أور وعراق باس",
-            max_width=5.55,
-            size=38,
+            max_width=7.40,
+            size=SIZE.body,
             color=C.TEAL_LIGHT,
-            bg="#160B35",
+            bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
         ur_logo = ImageMobject(str(ur_logo_path))
-        ur_logo.scale_to_fit_height(paired_icon_height(promise_sub_txt, min_height=0.42, max_height=0.50))
+        ur_logo.scale_to_fit_height(paired_icon_height(promise_sub_txt, min_height=0.42, max_height=0.48))
         ur_logo.lint_ignore = True
-        promise_sub = Group(promise_sub_txt, ur_logo).arrange(RIGHT, buff=0.16)
+        promise_sub = rtl_row(ur_logo, promise_sub_txt, buff=0.20)
 
-        sep = _h_divider(width=6.05, color=TEAL, opacity=0.48)
+        sep = _h_divider(width=8.00, color=TEAL, opacity=0.48)
 
-        act_r_txt = fit_arabic_text("تجربة حية", max_width=2.65, size=38, color=C.TEAL_LIGHT, bg="#160B35", max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        act_r = _icon_text_inline("phone-fill", act_r_txt, TEAL, buff=0.14, bg="#160B35")
-        bridge_arrow = _mark_lint_ignore(Arrow(RIGHT * 0.26, LEFT * 0.26, buff=0, color=GOLD, stroke_width=4.0))
-        act_l_txt = fit_arabic_text("اشتركوا", max_width=2.30, size=38, color=C.GOLD_LIGHT, bg="#160B35", max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        act_l = _icon_text_inline("bell-fill", act_l_txt, GOLD, buff=0.14, bg="#160B35")
-        action_row = rtl_row(act_r, bridge_arrow, act_l, buff=0.18)
+        act_r_txt = fit_arabic_text("اختبار عملي", max_width=3.40, size=SIZE.body, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        act_r = _icon_text_inline("phone-fill", act_r_txt, TEAL, buff=0.14, bg=C.BG)
+        bridge_arrow = _mark_lint_ignore(Arrow(RIGHT * 0.26, LEFT * 0.26, buff=0, color=GOLD, stroke_width=4.2))
+        act_l_txt = fit_arabic_text("اشترك الآن", max_width=3.20, size=SIZE.body, color="#FDE68A", bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        act_l = _icon_text_inline("bell-fill", act_l_txt, GOLD, buff=0.14, bg=C.BG)
+        action_row = rtl_row(act_r, bridge_arrow, act_l, buff=0.20)
 
-        card_inner = Group(next_ep_lbl, promise_sub, sep, action_row).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
-        card_inner.match_x(bridge_card).match_y(bridge_card)
-        left_plaque = Group(bridge_card, card_accent, card_inner)
+        end_cue = _editorial_line("الحلقة المقترحة بالأسفل", GOLD, max_width=8.00, size=SIZE.body, color=CREAM)
+        left_plaque = rtl_stack(next_ep_lbl, promise_sub, sep, action_row, end_cue, buff=0.12, aligned_edge=RIGHT)
         left_plaque.bridge_arrow = bridge_arrow
 
-        # Compose RIGHT focal mobile preview + LEFT bridge card cleanly above y = -0.95
-        main_band = rtl_row(right_plaque, left_plaque, buff=0.38)
-        main_band.next_to(promise_main, DOWN, buff=0.30)
+        # Compose tall phone (RIGHT) + divider + open bridge block (LEFT) strictly above y = -0.92
+        main_band = rtl_row(right_plaque, divider, left_plaque, buff=0.42)
+        main_band.next_to(promise_main, DOWN, buff=0.22)
         main_band.align_to([5.69, 0, 0], RIGHT)
-        if main_band.get_bottom()[1] < -0.90:
+        if main_band.get_bottom()[1] < -0.92:
             main_band.next_to(
-                [main_band.get_center()[0], -0.90, 0],
+                [main_band.get_center()[0], -0.92, 0],
                 UP,
                 buff=0,
             )
         clamp_safe(main_band)
 
-        foreground = [promise_main, right_plaque, left_plaque]
+        foreground = [promise_main, right_plaque, divider, left_plaque]
         return p, foreground
 
     @staticmethod
@@ -1663,7 +1807,7 @@ class S124EndBridge(ShotScene):
         word-aligned WriteRTL on the primary promise and flat 2D HUD locking."""
         from components.arabic import pop_in, write_rtl
 
-        promise_main, right_plaque, left_plaque = foreground
+        promise_main, right_plaque, divider, left_plaque = foreground
         bridge_arrow = getattr(left_plaque, "bridge_arrow", left_plaque)
         active_duration = 0.0
 
@@ -1678,7 +1822,12 @@ class S124EndBridge(ShotScene):
         )
         active_duration += 0.75
 
-        scene.play(pop_in(right_plaque, shift=LEFT * 0.22), run_time=0.65, rate_func=EASE.enter)
+        scene.play(
+            pop_in(right_plaque, shift=LEFT * 0.22),
+            pop_in(divider, shift=UP * 0.10),
+            run_time=0.65,
+            rate_func=EASE.enter,
+        )
         active_duration += 0.65
 
         scene.play(

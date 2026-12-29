@@ -634,6 +634,7 @@ def speedometer_gauge(
     track_color=_DARK_GAUGE_TRACK,
     needle_color=C.CREAM,
     value_size=None,
+    value_weight=None,
     label_size=None,
     label_position="below",
     label_buff=0.28,
@@ -789,11 +790,16 @@ def speedometer_gauge(
         min_step=8,
     )
 
-    readout = (
-        pct_num(val_str, size=val_pt, color=val_fg, bg=bg)
-        if use_pct
-        else bignum(val_str, size=val_pt, color=val_fg, bg=bg)
-    )
+    if value_weight is not None:
+        from components.arabic import ar_numeric_markup
+
+        readout = ar_numeric_markup(val_str, size=val_pt, color=val_fg, enforce_min_size=False, weight=value_weight)
+    else:
+        readout = (
+            pct_num(val_str, size=val_pt, color=val_fg, bg=bg)
+            if use_pct
+            else bignum(val_str, size=val_pt, color=val_fg, bg=bg)
+        )
     _fit_mob(readout, max_width=outer_r * 1.65, min_font_size=max(MIN_FONT_SIZE, lbl_pt + 4))
 
     overhang_rad = math.radians(max(0.0, (span_deg - 180.0) / 2.0))
