@@ -140,14 +140,17 @@ def _metric_unit_line(num_text: str, unit_text: str, accent: str, *, num_size: i
 
 
 def _deduction_split_bar(fee_frac: float, fee_color: str, width: float = 4.45, height: float = 0.24) -> VGroup:
-    """Visual proportional split bar: TEAL merchant keep portion + accent fee deduction cut."""
-    fee_w = max(0.32, width * max(0.08, min(0.38, fee_frac)))
-    keep_w = max(0.5, width - fee_w - 0.04)
+    """Strictly proportional split bar: TEAL retained-share portion + distinct accent fee slice (zero floor clamp)."""
+    ratio = max(0.0, min(1.0, float(fee_frac)))
+    gap = 0.04 if 0.0 < ratio < 1.0 else 0.0
+    usable = max(0.2, float(width) - gap)
+    fee_w = max(0.025, usable * ratio) if ratio > 0.0 else 0.0
+    keep_w = max(0.05, usable - fee_w)
     keep_bar = Prism(dimensions=[keep_w, height, 0.16], fill_color=TEAL, fill_opacity=0.90, stroke_width=0)
     keep_bar.set_shade_in_3d(False)
-    fee_bar = Prism(dimensions=[fee_w, height, 0.20], fill_color=fee_color, fill_opacity=0.98, stroke_width=0)
+    fee_bar = Prism(dimensions=[max(0.025, fee_w), height, 0.20], fill_color=fee_color, fill_opacity=0.98, stroke_width=0)
     fee_bar.set_shade_in_3d(False)
-    grp = rtl_row(keep_bar, fee_bar, buff=0.04)
+    grp = rtl_row(keep_bar, fee_bar, buff=gap)
     grp.keep_bar = keep_bar
     grp.fee_bar = fee_bar
     return grp
@@ -579,7 +582,7 @@ class S81bSaleEffect(ShotScene):
     """Live 100,000 IQD Payment Calculator & Animated Coin/Dinar Deduction Split Bars."""
 
     def construct(self):
-        p = plate("s81b_international_sale_fee.jpg", darken=0.44, tint=0.48)
+        p = plate("s81b_international_sale_fee.jpg", darken=0.56, tint=0.52)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "أثر العمولة على 100,000 دينار",
@@ -587,18 +590,18 @@ class S81bSaleEffect(ShotScene):
             title_size=58,
         )
 
-        # RIGHT: 2,000 دينار calculator panel with proportional deduction split bar
+        # RIGHT: 2,000 دينار calculator panel with strictly proportional 2% deduction split bar
         r_hero = _metric_unit_line("2,000", "دينار", GOLD, num_size=70, unit_size=38)
-        r_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)}", size=38, color=GOLD, max_width=4.6, alignment="RIGHT", strict_single_line=True)
-        r_bar = _deduction_split_bar(0.14, GOLD, width=4.65, height=0.24)
-        r_rem = ar_title("يبقى 98,000 دينار", size=38, color=TEAL, max_width=4.6, alignment="RIGHT", strict_single_line=True)
+        r_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)}", size=38, color=C.GOLD_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
+        r_bar = _deduction_split_bar(0.02, GOLD, width=4.65, height=0.24)
+        r_rem = ar_title("يبقى 98,000 دينار", size=38, color=C.TEAL_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
         right_col = rtl_stack(r_hero, r_rate, r_bar, r_rem, buff=0.18, aligned_edge=RIGHT)
 
-        # LEFT: 2,750 دينار calculator panel with proportional deduction split bar
+        # LEFT: 2,750 دينار calculator panel with strictly proportional 2.75% deduction split bar
         l_hero = _metric_unit_line("2,750", "دينار", CORAL, num_size=70, unit_size=38)
-        l_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}", size=38, color=CORAL, max_width=4.6, alignment="RIGHT", strict_single_line=True)
-        l_bar = _deduction_split_bar(0.22, CORAL, width=4.65, height=0.24)
-        l_rem = ar_title("يبقى 97,250 دينار", size=38, color=TEAL, max_width=4.6, alignment="RIGHT", strict_single_line=True)
+        l_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}", size=38, color="#FFC8D4", max_width=4.6, alignment="RIGHT", strict_single_line=True)
+        l_bar = _deduction_split_bar(0.0275, CORAL, width=4.65, height=0.24)
+        l_rem = ar_title("يبقى 97,250 دينار", size=38, color=C.TEAL_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
         left_col = rtl_stack(l_hero, l_rate, l_bar, l_rem, buff=0.18, aligned_edge=RIGHT)
 
         vdiv = _ch10_hairline(height=2.85)
@@ -635,30 +638,32 @@ class S81cPlanLimits(ShotScene):
         )
 
         # RIGHT: Gateway Cap Meter Panel («الدفع بواسطة كي»)
-        r_head = ar_title("سقف البوابة", size=38, color=TEAL, max_width=4.65, alignment="RIGHT", strict_single_line=True)
-        r_brand_lbl = ar_title("الدفع بواسطة كي", size=38, color=GOLD, max_width=4.75, alignment="RIGHT", strict_single_line=True)
+        r_head = ar_title("سقف البوابة", size=38, color=C.TEAL_LIGHT, max_width=4.65, alignment="RIGHT", strict_single_line=True)
+        r_brand_lbl = ar_title("الدفع بواسطة كي", size=38, color=C.GOLD_LIGHT, max_width=4.75, alignment="RIGHT", strict_single_line=True)
         r_brand = _brand_lockup(_product_logo("qi.svg"), r_brand_lbl, rtl=True, buff=0.16)
         cap_meter = progress_bar_rtl(
             QI_TXN_CAP_IQD_AR,
-            0.85,
+            0.01,
             value_text="1%",
             is_percent=True,
-            color=TEAL,
+            color=GOLD,
             width=4.50,
             height=0.22,
             label_size=38,
         )
+        if getattr(cap_meter, "value_mob", None) is not None:
+            cap_meter.value_mob.set_color(CREAM)
         r_rate = ar_title(f"محلي: {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)}", size=38, color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
         r_inner = Group(r_head, r_brand, cap_meter, r_rate).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
 
-        # LEFT: Mini-App Frame (SuperQi) with Stacked Fee Layer Bars
+        # LEFT: Mini-App Frame (SuperQi) with Proportional Stacked Fee Layer Bars (1% gateway vs up to 6% platform)
         mini_range = f"{ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')}"
-        l_head = ar_title("تطبيق مصغّر", size=38, color=VIOLET, max_width=4.65, alignment="RIGHT", strict_single_line=True)
-        l_brand_lbl = ar_title("SuperQi", size=38, color=SKY, max_width=4.65, alignment="RIGHT", strict_single_line=True, allow_latin=True)
+        l_head = ar_title("تطبيق مصغّر", size=38, color=C.TEXT_LAVENDER, max_width=4.65, alignment="RIGHT", strict_single_line=True)
+        l_brand_lbl = ar_title("SuperQi", size=38, color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True, allow_latin=True)
         l_brand = _brand_lockup(_product_logo("superqi.png"), l_brand_lbl, rtl=False, buff=0.16)
-        layer_gw = Prism(dimensions=[1.05, 0.22, 0.16], fill_color=TEAL, fill_opacity=0.94, stroke_width=0)
+        layer_gw = Prism(dimensions=[0.62, 0.22, 0.16], fill_color=TEAL, fill_opacity=0.94, stroke_width=0)
         layer_gw.set_shade_in_3d(False)
-        layer_pl = Prism(dimensions=[3.25, 0.22, 0.16], fill_color=VIOLET, fill_opacity=0.94, stroke_width=0)
+        layer_pl = Prism(dimensions=[3.72, 0.22, 0.16], fill_color=VIOLET, fill_opacity=0.94, stroke_width=0)
         layer_pl.set_shade_in_3d(False)
         stack_bar = rtl_row(layer_gw, layer_pl, buff=0.06)
         l_gw = ar_title(f"بوابة: {ar_numeric_expr('1%')}", size=38, color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
@@ -693,7 +698,7 @@ class S81dLocal(ShotScene):
     """Animated Smart Card vs QR Scanner Matrix Deduction Visual («الدفع بواسطة كي · محفظة كي»)."""
 
     def construct(self):
-        p = plate("s81d_local_card_sale.jpg", darken=0.44, tint=0.46)
+        p = plate("s81d_local_card_sale.jpg", darken=0.56, tint=0.50)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ثانياً: المحلي والمحفظة",
@@ -707,12 +712,12 @@ class S81dLocal(ShotScene):
         card_grp = VGroup(card_icon, chip)
         r_hero = _metric_unit_line("1,000", "دينار", TEAL, num_size=68, unit_size=38)
         r_top = rtl_row(card_grp, r_hero, buff=0.24)
-        r_lbl = ar_title("بطاقة محلية", size=38, color=TEAL, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        r_lbl = ar_title("بطاقة محلية", size=38, color=C.TEAL_LIGHT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
         r_rem = ar_title("يبقى 99,000", size=38, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
-        r_bar = _deduction_split_bar(0.12, TEAL, width=4.80, height=0.20)
+        r_bar = _deduction_split_bar(0.01, GOLD, width=4.80, height=0.20)
         right_col = rtl_stack(r_top, r_lbl, r_rem, r_bar, buff=0.12, aligned_edge=RIGHT)
 
-        # LEFT: QR Matrix Graphic + Scanline + 500 دينار + deduction bar
+        # LEFT: QR Matrix Graphic + Scanline + 500 دينار + strictly proportional 0.5% deduction bar
         qr_frame = RoundedRectangle(corner_radius=0.08, width=0.86, height=0.86, fill_color=PANEL_ALT, fill_opacity=0.96, stroke_color=SKY, stroke_width=2.6)
         qr_sq = VGroup(
             Rectangle(width=0.20, height=0.20, fill_color=SKY, fill_opacity=0.95, stroke_width=0),
@@ -724,21 +729,21 @@ class S81dLocal(ShotScene):
         qr_grp = VGroup(qr_frame, qr_sq, qr_scan)
         l_hero = _metric_unit_line("500", "دينار", SKY, num_size=68, unit_size=38)
         l_top = rtl_row(qr_grp, l_hero, buff=0.24)
-        l_lbl = ar_title("بطاقة بالرمز", size=38, color=SKY, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        l_lbl = ar_title("بطاقة بالرمز", size=38, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
         l_rem = ar_title("يبقى 99,500", size=38, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
-        l_bar = _deduction_split_bar(0.08, SKY, width=4.80, height=0.20)
+        l_bar = _deduction_split_bar(0.005, CORAL, width=4.80, height=0.20)
         left_col = rtl_stack(l_top, l_lbl, l_rem, l_bar, buff=0.12, aligned_edge=RIGHT)
 
         vdiv = _ch10_hairline(height=2.45)
         cols = rtl_row(right_col, vdiv, left_col, buff=0.44)
 
         foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
-        foot_l1_txt = ar_title("الدفع بواسطة كي · محفظة كي", size=38, color=TEAL, max_width=10.0, alignment="RIGHT", strict_single_line=True)
+        foot_l1_txt = ar_title("الدفع بواسطة كي · محفظة كي", size=38, color=C.TEAL_LIGHT, max_width=10.0, alignment="RIGHT", strict_single_line=True)
         foot_l1 = _brand_lockup(_product_logo("qi.svg"), foot_l1_txt, rtl=True, buff=0.18)
         foot_l2 = ar_title(
             f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
             size=38,
-            color=GOLD,
+            color=C.GOLD_LIGHT,
             max_width=10.8,
             alignment="RIGHT",
             strict_single_line=True,

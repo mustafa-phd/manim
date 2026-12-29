@@ -1033,6 +1033,8 @@ def _ch07_clean_phone(
     ).align_to(screen, UP)
     ic = _ch07_direct_icon(icon_name, accent, height=0.58, bg=C.BG_DEEP)
     metric = bignum(badge_text, size=36, color=accent, bg=C.BG_DEEP)
+    if float(metric.width) > width - 0.42:
+        metric.scale_to_fit_width(width - 0.42)
     ttl = _ch07_ar_scaled(title_text, size=24, color=CREAM, max_width=width - 0.34, alignment="CENTER")
     sub = _ch07_ar_scaled(sub_text, size=22, color=C.TEXT_SOFT, max_width=width - 0.34, alignment="CENTER")
     home_bar = RoundedRectangle(
@@ -1263,11 +1265,11 @@ class S53FCelebrityAdFees(ShotScene):
 
         phone = _ch07_clean_phone(
             accent=CORAL,
-            badge_text="% ؟",
+            badge_text="غير معلنة",
             title_text="إعلان ممول",
             sub_text="بلا نسبة",
             icon_name="megaphone-fill",
-            width=2.18,
+            width=2.36,
             height=3.25,
         )
 

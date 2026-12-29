@@ -377,30 +377,30 @@ class S33NonOilTotal(ShotScene):
             title_size=48,
         )
 
-        # Concrete Visual Object: Treasury Conversion Bridge (15T IQD -> $11.5B)
+        # Concrete Visual Object: Treasury Conversion Bridge (15T IQD -> 11.5B USD)
         r_box = RoundedRectangle(
-            corner_radius=0.16, width=4.65, height=1.22,
+            corner_radius=0.16, width=4.98, height=1.24,
             fill_color=_SURFACE_DARK, fill_opacity=0.90, stroke_color=TEAL, stroke_width=2.6,
         )
         p_row = rtl_row(
-            bignum("15", size=60, color=TEAL),
-            ar_title("تريليون د.ع", size=38, color=CREAM, max_width=2.9, alignment="RIGHT", max_lines=1, strict_single_line=True),
-            buff=0.18,
+            bignum("15", size=58, color=TEAL),
+            ar_title("تريليون دينار", size=38, color=CREAM, max_width=3.45, alignment="RIGHT", max_lines=1, strict_single_line=True),
+            buff=0.16,
         ).next_to(r_box, ORIGIN, buff=0)
         primary_node = VGroup(r_box, p_row)
 
         l_box = RoundedRectangle(
-            corner_radius=0.16, width=4.75, height=1.22,
+            corner_radius=0.16, width=4.85, height=1.24,
             fill_color=_SURFACE_DARK, fill_opacity=0.90, stroke_color=GOLD, stroke_width=2.6,
         )
         s_row = rtl_row(
-            bignum("$11.5B", size=48, color=GOLD),
-            ar_title("بالدولار", size=38, color=CREAM, max_width=2.1, alignment="RIGHT", max_lines=1, strict_single_line=True),
+            bignum("11.5", size=56, color=GOLD),
+            ar_title("مليار دولار", size=38, color=CREAM, max_width=2.95, alignment="RIGHT", max_lines=1, strict_single_line=True),
             buff=0.16,
         ).next_to(l_box, ORIGIN, buff=0)
         secondary_node = VGroup(l_box, s_row)
 
-        bridge_line = Line(RIGHT * 0.72, LEFT * 0.72, color=GOLD, stroke_width=3.6, stroke_opacity=0.85)
+        bridge_line = Line(RIGHT * 0.52, LEFT * 0.52, color=GOLD, stroke_width=3.6, stroke_opacity=0.85)
         bridge_dot = Circle(radius=0.16, fill_color=_SURFACE_CARD, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.2).next_to(bridge_line.get_center(), ORIGIN, buff=0)
         bridge_grp = VGroup(bridge_line, bridge_dot)
 
@@ -423,6 +423,9 @@ class S33NonOilTotal(ShotScene):
             label_size=38,
             is_percent=True,
         )
+        for _row in shares_chart.rows:
+            if getattr(_row, "value_mob", None) is not None:
+                _row.value_mob.set_color(CREAM)
         body = rtl_stack(top_console, _hairline(11.10, TEAL, 0.35), shares_chart, buff=0.34, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.20)
 
@@ -594,7 +597,7 @@ class S34CustomsAlone(ShotScene):
 
         # Primary + Secondary fiscal readouts on LEFT of crane visual
         iqd_num = bignum(CUSTOMS_REVENUE_IQD_RANGE_AR.split()[0], size=72, color=GOLD)
-        iqd_unit = ar_title("تريليون · كمارك 2025", size=38, color=CREAM, max_width=5.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        iqd_unit = ar_title("تريليون دينار · 2025", size=38, color=CREAM, max_width=5.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
         usd_num = bignum(f"+{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}", size=56, color=TEAL)
         usd_unit = ar_title("مليار دولار", size=38, color=CREAM, max_width=3.6, alignment="RIGHT", max_lines=1, strict_single_line=True)
         usd_row = rtl_row(usd_num, usd_unit, buff=0.22)

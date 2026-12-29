@@ -675,7 +675,7 @@ class S61ToolsExisted(ShotScene):
     """Architectural Roof Truss uniting 5 tool medallions -> Converged Circuit (تكامل) vs Clashing Loops (ازدواجية)."""
 
     def construct(self):
-        p = plate("bridge_night.jpg", darken=0.42, tint=0.48)
+        p = plate("bridge_night.jpg", darken=0.56, tint=0.52)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "أدوات موجودة بسقف واحد",
@@ -692,11 +692,11 @@ class S61ToolsExisted(ShotScene):
         truss = VGroup(rafter_l, rafter_r, roof_beam)
 
         tool_specs = (
-            ("التحول", TEAL),
-            ("الذكاء", VIOLET),
-            ("الأمن", CORAL),
-            ("البيانات", SKY),
-            ("البحث", GOLD),
+            ("التحول", C.TEAL_LIGHT),
+            ("الذكاء", C.TEXT_LAVENDER),
+            ("الأمن", "#FFC8D4"),
+            ("البيانات", CREAM),
+            ("البحث", "#FFF0B8"),
         )
         tool_nodes = []
         for idx, (label, col) in enumerate(tool_specs):
@@ -713,20 +713,20 @@ class S61ToolsExisted(ShotScene):
             Line(RIGHT * 1.4, LEFT * 1.4, color=TEAL, stroke_width=4.0),
             Line(RIGHT * 1.4 + DOWN * 0.24, LEFT * 0.1, color=TEAL, stroke_width=3.2),
         )
-        r_head = ar_title("تكامل", size=40, color=TEAL, max_width=4.6, alignment="RIGHT", strict_single_line=True)
-        r_body = ar_paragraph("أدوار واضحة تحت سقف واحد", max_width=4.7, size=38, color=CREAM, alignment="RIGHT", line_buff=0.14)
-        right_col = rtl_stack(r_head, c_lines, r_body, buff=0.14, aligned_edge=RIGHT)
+        r_head = ar_title("تكامل", size=40, color=C.TEAL_LIGHT, max_width=5.25, alignment="RIGHT", strict_single_line=True)
+        r_body = ar_title("أدوار واضحة وموحدة", max_width=5.25, size=38, color=CREAM, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        right_col = rtl_stack(r_head, c_lines, r_body, buff=0.18, aligned_edge=RIGHT)
 
         # LEFT: Clashing Opposing Arrows (ازدواجية)
         clash_r = Arrow(RIGHT * 1.35 + UP * 0.14, LEFT * 0.20 + UP * 0.14, color=CORAL, stroke_width=3.6, buff=0)
         clash_l = Arrow(LEFT * 1.35 + DOWN * 0.14, RIGHT * 0.20 + DOWN * 0.14, color=GOLD, stroke_width=3.6, buff=0)
         clash_grp = VGroup(clash_r, clash_l)
-        l_head = ar_title("ازدواجية", size=40, color=CORAL, max_width=4.6, alignment="RIGHT", strict_single_line=True)
-        l_body = ar_paragraph("عمل معزول وتضارب مهام", max_width=4.7, size=38, color=CREAM, alignment="RIGHT", line_buff=0.14)
-        left_col = rtl_stack(l_head, clash_grp, l_body, buff=0.14, aligned_edge=RIGHT)
+        l_head = ar_title("ازدواجية", size=40, color="#FFC8D4", max_width=5.25, alignment="RIGHT", strict_single_line=True)
+        l_body = ar_title("تضارب مهام وعزلة", max_width=5.25, size=38, color=CREAM, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        left_col = rtl_stack(l_head, clash_grp, l_body, buff=0.18, aligned_edge=RIGHT)
 
         vdiv = _ch08_hairline(height=2.15)
-        outcomes = rtl_row(right_col, vdiv, left_col, buff=0.48, aligned_edge=UP)
+        outcomes = rtl_row(right_col, vdiv, left_col, buff=0.34, aligned_edge=UP)
 
         body = VGroup(roof_section, outcomes).arrange(DOWN, buff=0.26)
         grid.place_in_body(body, header_mob=hdr, gap=0.60)

@@ -27,13 +27,16 @@ from manim import (
     LEFT,
     ORIGIN,
     RIGHT,
+    UP,
     Arrow,
     Circumscribe,
     DashedLine,
+    Dot,
     Group,
     Indicate,
     LaggedStartMap,
     Line,
+    Prism,
     RoundedRectangle,
     ShowPassingFlash,
     VGroup,
@@ -44,7 +47,6 @@ from chapters._helpers import (
     bar_chart_rtl,
     chapter_plate,
     framed_portrait_clean,
-    gauge_rtl,
     pct_value,
     play_pill_rehook as _play_rehook_beat,
     progress_bar_rtl,
@@ -66,6 +68,8 @@ from components.layout import (
     scaled_bullet_line as _scaled_bullet_line,
 )
 from components.realmedia import card as photo_card
+from components.shot_helpers import attach_fg_float, attach_fg_flow_packets, attach_fg_pulse
+from components.three_d import radial_gauge_3d
 from components.tokens import EASE, C, text_color, ui_color
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
@@ -138,10 +142,10 @@ def _node_card(
     sub_text: str,
     *,
     accent: str,
-    width: float = 3.10,
-    height: float = 3.00,
+    width: float = 3.22,
+    height: float = 3.05,
 ) -> VGroup:
-    """Concrete pipeline node card with icon badge, hero number/title, and label."""
+    """Concrete pipeline node card with 3D plinth, icon badge, hero number/title, and generous horizontal padding."""
     col = ui_color(accent, C.BG)
     bg = RoundedRectangle(
         corner_radius=0.20,
@@ -152,29 +156,33 @@ def _node_card(
         stroke_color=col,
         stroke_width=2.6,
     )
+    plinth = Prism(dimensions=[width, 0.12, 0.20], fill_color=col, fill_opacity=0.75, stroke_width=0)
+    plinth.set_shade_in_3d(False)
+    plinth.next_to(bg, DOWN, buff=0.04)
     ico_box = VGroup(
         RoundedRectangle(
             corner_radius=0.14,
-            width=0.96,
-            height=0.96,
+            width=0.94,
+            height=0.94,
             fill_color=col,
             fill_opacity=0.18,
             stroke_color=col,
             stroke_width=2.0,
         ),
-        _ch04_icon(icon_name, accent, height=0.48),
+        _ch04_icon(icon_name, accent, height=0.46),
     )
-    sub = _ch04_lbl(sub_text, max_width=width - 0.34, color=C.CREAM, size=38, alignment="CENTER")
-    content = VGroup(ico_box, top_mob, sub).arrange(DOWN, buff=0.18)
-    card = VGroup(bg, content)
+    sub = _ch04_lbl(sub_text, max_width=width - 0.36, color=C.CREAM, size=38, alignment="CENTER")
+    content = VGroup(ico_box, top_mob, sub).arrange(DOWN, buff=0.18).align_to(bg, ORIGIN)
+    card = VGroup(bg, plinth, content)
     card.ico_box = ico_box
     card.bg = bg
+    card.plinth = plinth
     return card
 
 
 def _op_badge(symbol: str, accent: str) -> VGroup:
     """Crisp uncircled operator symbol (÷, =, ≠) connecting concrete pipeline nodes."""
-    return shot_bignum(symbol, size=54, color=text_color(accent, C.BG))
+    return shot_bignum(symbol, size=54, color=C.CREAM)
 
 
 # ------------------------------------------------------------------ S21
@@ -194,15 +202,15 @@ class S21TradeJump(ShotScene):
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "تقديرات التجارة الإلكترونية",
+            "تقديرات التجارة (مليار دولار)",
             accent=GOLD,
-            title_size=48,
+            title_size=46,
         )
         chart = bar_chart_rtl(
             [
-                ("تشرين الأول 2026", 4.0, "4.0B", SKY),
-                ("4 تشرين الثاني 2026", 5.5, "5.5B", TEAL),
-                ("23 تشرين الثاني 2026", ECOMMERCE_SALES_BILLIONS, f"{ECOMMERCE_SALES_BILLIONS:.1f}B", GOLD),
+                ("تشرين الأول 2026", 4.0, "4.0 مليار", SKY),
+                ("4 تشرين الثاني 2026", 5.5, "5.5 مليار", TEAL),
+                ("23 تشرين الثاني 2026", ECOMMERCE_SALES_BILLIONS, f"{ECOMMERCE_SALES_BILLIONS:.1f} مليار", GOLD),
             ],
             max_value=6.0,
             width=11.20,
@@ -210,6 +218,9 @@ class S21TradeJump(ShotScene):
             row_buff=0.14,
             label_size=38,
         )
+        for _row in chart.rows:
+            if getattr(_row, "value_mob", None) is not None:
+                _row.value_mob.set_color(C.CREAM)
         alert_pill = _pill_badge(
             "ثلاثة تقديرات بلا منهجية منشورة",
             icon_name="exclamation-triangle-fill",
@@ -228,6 +239,9 @@ class S21TradeJump(ShotScene):
                 ("أربعة", Group(hdr, chart.rows[0]), "rise"),
                 ("خمسة", chart.rows[1], "rise"),
                 ("وستمية", Group(chart.rows[2], alert_pill), "pop"),
+            ],
+            fg_motion=[
+                ("pulse", alert_pill[0], {"base_opacity": 0.90, "amp": 0.08, "freq": 2.0}),
             ],
         )
         if getattr(self, "animate_mode", False):
@@ -261,31 +275,31 @@ class S21bDinarConversion(ShotScene):
         )
         n1 = _node_card(
             "cash-stack",
-            shot_bignum("5.6B", size=50, color=text_color(CORAL, C.BG)),
-            "بالدينار",
+            shot_bignum("5.6", size=50, color="#FFD6DE"),
+            "مليار دينار",
             accent=CORAL,
-            width=3.05,
-            height=2.95,
+            width=3.34,
+            height=3.05,
         )
         op_div = _op_badge("÷", TEAL)
         n2 = _node_card(
             "bank2",
-            shot_bignum("1,310", size=50, color=text_color(TEAL, C.BG)),
+            shot_bignum("1,310", size=48, color=C.TEAL_LIGHT),
             "المركزي",
             accent=TEAL,
-            width=3.05,
-            height=2.95,
+            width=3.34,
+            height=3.05,
         )
         op_eq = _op_badge("=", GOLD)
         n3 = _node_card(
             "currency-dollar",
-            shot_bignum("4.3M", size=50, color=text_color(GOLD, C.BG)),
-            "دولار فقط!",
+            shot_bignum("4.3", size=50, color=C.GOLD_LIGHT),
+            "مليون دولار",
             accent=GOLD,
-            width=3.05,
-            height=2.95,
+            width=3.34,
+            height=3.05,
         )
-        pipe = rtl_row(n1, op_div, n2, op_eq, n3, buff=0.14)
+        pipe = rtl_row(n1, op_div, n2, op_eq, n3, buff=0.10)
         verdict = _pill_badge(
             "ثبّتوا العملة قبل حساب الإيرادات",
             icon_name="exclamation-triangle-fill",
@@ -307,6 +321,11 @@ class S21bDinarConversion(ShotScene):
                 ("يساوي", Group(op_eq, n3), "pop"),
                 ("أربعة", verdict, "rise"),
             ],
+            fg_motion=[
+                ("float", n1.plinth, {"amp": 0.02, "freq": 1.6}),
+                ("float", n2.plinth, {"amp": 0.02, "freq": 1.6, "phase": 1.0}),
+                ("float", n3.plinth, {"amp": 0.02, "freq": 1.6, "phase": 2.0}),
+            ],
         )
         if getattr(self, "animate_mode", False):
             self.play(
@@ -322,8 +341,8 @@ class S21bDinarConversion(ShotScene):
 
 
 class S22OutsideTax(ShotScene):
-    """Concrete cross-border offshore topology: foreign cloud servers -> bypassed
-    tax shield -> outside practical tax collection."""
+    """Concrete 3D cross-border offshore topology: 3D offshore server racks on RIGHT
+    sending live data packets past a bypassed tax gate toward an empty 3D tax meter on LEFT."""
 
     def construct(self):
         plate_mob = CH02_PLATES.plate(
@@ -342,49 +361,77 @@ class S22OutsideTax(ShotScene):
         )
         sky_c = ui_color(SKY, C.BG)
         coral_c = ui_color(CORAL, C.BG)
+        gold_c = ui_color(GOLD, C.BG)
 
-        # RIGHT (Primary): Offshore Cloud / Foreign Data Center Card
-        r_bg = RoundedRectangle(
-            corner_radius=0.22,
-            width=4.78,
-            height=4.00,
-            fill_color="#0E1C2E",
-            fill_opacity=0.95,
-            stroke_color=sky_c,
-            stroke_width=2.6,
-        )
-        r_bar = Line(ORIGIN, LEFT * 2.10, color=sky_c, stroke_width=4.0, stroke_opacity=0.92)
-        r_title = _ch04_lbl("تشغيل خارجي", max_width=4.45, color=SKY, size=42, alignment="CENTER")
-        r_b1 = _bullet("بيانات خارج البلد", SKY, 4.45, size=38)
-        r_b2 = _bullet("بلا تمثيل محلي", SKY, 4.45, size=38)
-        r_in = VGroup(r_bar, r_title, rtl_stack(r_b1, r_b2, buff=0.22, aligned_edge=RIGHT)).arrange(DOWN, buff=0.28)
-        r_card = VGroup(r_bg, r_in)
+        # RIGHT (Primary): 3D Offshore Server Rack Assembly
+        blades = VGroup()
+        for idx in range(3):
+            blade_body = Prism(dimensions=[3.45, 0.48, 0.24], fill_color="#11223A", fill_opacity=0.96, stroke_width=0)
+            blade_body.set_shade_in_3d(False)
+            blade_rim = RoundedRectangle(
+                corner_radius=0.08,
+                width=3.45,
+                height=0.48,
+                fill_opacity=0.0,
+                stroke_color=sky_c,
+                stroke_width=2.0,
+            ).align_to(blade_body, ORIGIN)
+            leds = VGroup(
+                Dot(radius=0.055, color=sky_c),
+                Dot(radius=0.055, color=gold_c if idx == 0 else sky_c),
+                Dot(radius=0.055, color=ui_color(TEAL, C.BG)),
+            ).arrange(RIGHT, buff=0.14)
+            leds.align_to(blade_rim, RIGHT).next_to(blade_rim.get_right(), LEFT, buff=0.22)
+            vent = RoundedRectangle(
+                corner_radius=0.03,
+                width=1.45,
+                height=0.10,
+                fill_color=sky_c,
+                fill_opacity=0.45,
+                stroke_width=0,
+            )
+            vent.align_to(blade_rim, LEFT).next_to(blade_rim.get_left(), RIGHT, buff=0.24)
+            blades.add(VGroup(blade_body, blade_rim, leds, vent))
+        blades.arrange(DOWN, buff=0.14)
+        rack_plinth = Prism(dimensions=[3.65, 0.14, 0.26], fill_color=sky_c, fill_opacity=0.75, stroke_width=0)
+        rack_plinth.set_shade_in_3d(False)
+        rack_plinth.next_to(blades, DOWN, buff=0.06)
+        r_title = _ch04_lbl("تشغيل خارجي", max_width=4.05, color=C.CREAM, size=40, alignment="CENTER")
+        r_sub = _ch04_lbl("بلا تمثيل محلي", max_width=4.05, color=C.CREAM, size=38, alignment="CENTER")
+        r_unit = VGroup(r_title, blades, rack_plinth, r_sub).arrange(DOWN, buff=0.22)
 
-        # CENTER: Uncircled Bypassed Tax-Gate Shield
-        bypass_node = _ch04_icon("shield-fill-exclamation", CORAL, height=0.68)
-        a_top = Arrow(ORIGIN, LEFT * 0.96, buff=0.04, color=sky_c, stroke_width=3.6, max_tip_length_to_length_ratio=0.26)
-        a_bot = DashedLine(ORIGIN, LEFT * 0.96, color=coral_c, stroke_width=3.2, dash_length=0.12)
+        # CENTER: Bypassed Tax-Gate Shield + Live Data Flow Conduit
+        bypass_node = _ch04_icon("shield-fill-exclamation", CORAL, height=0.74)
+        a_top = Arrow(ORIGIN, LEFT * 1.65, buff=0.04, color=sky_c, stroke_width=3.8, max_tip_length_to_length_ratio=0.22)
+        a_bot = DashedLine(ORIGIN, LEFT * 1.65, color=coral_c, stroke_width=3.2, dash_length=0.12)
         center_bridge = VGroup(a_top, bypass_node, a_bot).arrange(DOWN, buff=0.26)
 
-        # LEFT (Secondary): Tax Collection Reality Card
-        l_bg = RoundedRectangle(
-            corner_radius=0.22,
-            width=4.78,
-            height=4.00,
-            fill_color="#241024",
-            fill_opacity=0.95,
-            stroke_color=coral_c,
-            stroke_width=2.6,
+        # LEFT (Secondary): Empty 3D Zero-Filled Tax Meter (0% collected)
+        tax_gauge = radial_gauge_3d(
+            0.0,
+            outer_radius=1.18,
+            inner_radius=0.84,
+            center_label="0%",
+            subtitle="خارج التحصيل",
+            color=CORAL,
+            tilt_deg=(16, 0),
         )
-        l_bar = Line(ORIGIN, LEFT * 2.10, color=coral_c, stroke_width=4.0, stroke_opacity=0.92)
-        l_title = _ch04_lbl("الضريبة", max_width=4.45, color=CORAL, size=42, alignment="CENTER")
-        l_b1 = _bullet("خارج التحصيل", CORAL, 4.45, size=38)
-        l_b2 = _bullet("مو معفية قانوناً", CORAL, 4.45, size=38)
-        l_in = VGroup(l_bar, l_title, rtl_stack(l_b1, l_b2, buff=0.22, aligned_edge=RIGHT)).arrange(DOWN, buff=0.28)
-        l_card = VGroup(l_bg, l_in)
+        for _m in tax_gauge.get_family():
+            if hasattr(_m, "text"):
+                _m.set_color(C.CREAM)
+        l_sub = _ch04_lbl("مو معفية قانوناً", max_width=4.05, color=C.CREAM, size=38, alignment="CENTER")
+        l_unit = VGroup(tax_gauge, l_sub).arrange(DOWN, buff=0.22)
 
-        row = rtl_row(r_card, center_bridge, l_card, buff=0.18)
-        grid.place_in_body(row, header_mob=hdr, gap=0.20)
+        row = rtl_row(r_unit, center_bridge, l_unit, buff=0.38)
+        grid.place_in_body(row, header_mob=hdr, gap=0.18)
+
+        def _s22_motion(scene):
+            attach_fg_float(scene, rack_plinth, amp=0.02, freq=1.5)
+            attach_fg_pulse(scene, bypass_node, base_opacity=0.85, amp=0.15, freq=2.2, scale_amp=0.06)
+            pkts = attach_fg_flow_packets(scene, a_top, color=GOLD, count=3, radius=0.06, speed=0.70)
+            scene.add(pkts)
+            return pkts
+
         show(
             self,
             "S22",
@@ -392,15 +439,16 @@ class S22OutsideTax(ShotScene):
             None,
             [
                 ("عملياتها", hdr, "rise"),
-                ("مراكز", r_card, "rise"),
+                ("مراكز", r_unit, "rise"),
                 ("خارج", center_bridge, "pop"),
-                ("البلاد", l_card, "pop"),
+                ("البلاد", l_unit, "pop"),
                 ("التحصيل", None, "none"),
             ],
+            fg_motion=_s22_motion,
         )
         if getattr(self, "animate_mode", False):
             self.play(
-                ShowPassingFlash(a_top.copy().set_color(ui_color(GOLD, C.BG)), time_width=0.6),
+                ShowPassingFlash(a_top.copy().set_color(gold_c), time_width=0.6),
                 Indicate(bypass_node, scale_factor=1.18, color=coral_c),
                 run_time=1.1,
                 rate_func=EASE.expressive,
@@ -411,7 +459,8 @@ class S22OutsideTax(ShotScene):
 
 
 class S23AppTaxLaw(ShotScene):
-    """Concrete App-Tax Smartphone Mockup vs Constitutional Law Folio."""
+    """Concrete 3D Smartphone App-Fee Mockup (RIGHT) confronting an extruded 3D
+    Constitutional Law Folio (LEFT) across a central stop-shield."""
 
     def construct(self):
         plate_mob = _ch04_plate(
@@ -429,45 +478,76 @@ class S23AppTaxLaw(ShotScene):
         gold_c = ui_color(GOLD, C.BG)
         coral_c = ui_color(CORAL, C.BG)
 
-        # RIGHT (Primary): Ministry Proposal Card
-        r_bg = RoundedRectangle(
-            corner_radius=0.26,
-            width=4.78,
-            height=4.05,
-            fill_color="#1A1530",
-            fill_opacity=0.95,
+        # RIGHT (Primary): 3D Smartphone App-Fee Mockup
+        p_chassis = RoundedRectangle(
+            corner_radius=0.32,
+            width=4.72,
+            height=4.45,
+            fill_color="#141428",
+            fill_opacity=0.98,
             stroke_color=gold_c,
-            stroke_width=2.6,
+            stroke_width=3.0,
         )
-        r_bar = Line(ORIGIN, LEFT * 2.10, color=gold_c, stroke_width=4.0, stroke_opacity=0.92)
-        r_head = _ch04_lbl("توجّه الوزارة", max_width=4.45, color=GOLD, size=42, alignment="CENTER")
-        r_b1 = _bullet("ضرائب تطبيقات", GOLD, 4.45, size=38)
-        r_b2 = _bullet("رسوم عالمية", GOLD, 4.45, size=38)
-        r_in = VGroup(r_bar, r_head, rtl_stack(r_b1, r_b2, buff=0.22, aligned_edge=RIGHT)).arrange(DOWN, buff=0.28)
-        r_card = VGroup(r_bg, r_in)
+        p_plinth = Prism(dimensions=[4.76, 0.14, 0.24], fill_color=gold_c, fill_opacity=0.76, stroke_width=0)
+        p_plinth.set_shade_in_3d(False)
+        p_plinth.next_to(p_chassis, DOWN, buff=0.04)
+        p_screen = RoundedRectangle(
+            corner_radius=0.22,
+            width=4.42,
+            height=4.08,
+            fill_color="#1B1536",
+            fill_opacity=0.98,
+            stroke_color=gold_c,
+            stroke_width=1.4,
+            stroke_opacity=0.65,
+        ).align_to(p_chassis, ORIGIN)
+        p_notch = RoundedRectangle(
+            corner_radius=0.07,
+            width=0.88,
+            height=0.14,
+            fill_color="#05050A",
+            fill_opacity=1.0,
+            stroke_width=0,
+        )
+        p_notch.align_to(p_screen, UP).next_to(p_screen.get_top(), DOWN, buff=0.10)
+        p_icon = _ch04_icon("phone-fill", GOLD, height=0.50)
+        p_head = _ch04_lbl("توجّه الوزارة", max_width=4.15, color=C.GOLD_LIGHT, size=40, alignment="CENTER")
+        p_bar = Line(ORIGIN, LEFT * 3.40, color=gold_c, stroke_width=2.6, stroke_opacity=0.80)
+        r_b1 = _bullet("ضرائب تطبيقات", GOLD, 4.28, size=38)
+        r_b2 = _bullet("رسوم عالمية", GOLD, 4.28, size=38)
+        p_inner = VGroup(p_icon, p_head, p_bar, rtl_stack(r_b1, r_b2, buff=0.20, aligned_edge=RIGHT)).arrange(DOWN, buff=0.20)
+        p_inner.next_to(p_notch, DOWN, buff=0.18)
+        r_phone = VGroup(p_chassis, p_plinth, p_screen, p_notch, p_inner)
 
         # CENTER: Uncircled Constitutional Stop-Shield
         stop_badge = _ch04_icon("shield-lock-fill", CORAL, height=0.72)
 
-        # LEFT (Secondary): Constitutional Law Folio Card
-        l_bg = RoundedRectangle(
-            corner_radius=0.22,
-            width=4.78,
-            height=4.05,
-            fill_color="#241024",
-            fill_opacity=0.95,
+        # LEFT (Secondary): Extruded 3D Constitutional Law Folio
+        folio_spine = Prism(dimensions=[0.24, 4.45, 0.30], fill_color=coral_c, fill_opacity=0.92, stroke_width=0)
+        folio_spine.set_shade_in_3d(False)
+        folio_cover = RoundedRectangle(
+            corner_radius=0.16,
+            width=4.54,
+            height=4.45,
+            fill_color="#261024",
+            fill_opacity=0.96,
             stroke_color=coral_c,
-            stroke_width=2.6,
+            stroke_width=2.8,
         )
-        l_bar = Line(ORIGIN, LEFT * 2.10, color=coral_c, stroke_width=4.0, stroke_opacity=0.92)
-        l_head = _ch04_lbl("نص الدستور", max_width=4.45, color=CORAL, size=42, alignment="CENTER")
-        l_b1 = _bullet("بقانون فقط", CORAL, 4.45, size=38)
-        l_b2 = _bullet("بلا قيمة مضافة", CORAL, 4.45, size=38)
-        l_in = VGroup(l_bar, l_head, rtl_stack(l_b1, l_b2, buff=0.22, aligned_edge=RIGHT)).arrange(DOWN, buff=0.28)
-        l_card = VGroup(l_bg, l_in)
+        folio_spine.next_to(folio_cover, RIGHT, buff=0.0)
+        folio_pages = Prism(dimensions=[4.54, 0.14, 0.26], fill_color=C.CREAM, fill_opacity=0.72, stroke_width=0)
+        folio_pages.set_shade_in_3d(False)
+        folio_pages.next_to(folio_cover, DOWN, buff=0.03)
+        l_icon = _ch04_icon("book-fill", CORAL, height=0.50)
+        l_head = _ch04_lbl("نص الدستور", max_width=4.15, color="#FFD6DE", size=40, alignment="CENTER")
+        l_bar = Line(ORIGIN, LEFT * 3.40, color=coral_c, stroke_width=2.6, stroke_opacity=0.80)
+        l_b1 = _bullet("بقانون فقط", CORAL, 4.28, size=38)
+        l_b2 = _bullet("بلا قيمة مضافة", CORAL, 4.28, size=38)
+        l_inner = VGroup(l_icon, l_head, l_bar, rtl_stack(l_b1, l_b2, buff=0.20, aligned_edge=RIGHT)).arrange(DOWN, buff=0.20).align_to(folio_cover, ORIGIN)
+        l_folio = VGroup(folio_spine, folio_cover, folio_pages, l_inner)
 
-        row = rtl_row(r_card, stop_badge, l_card, buff=0.22)
-        grid.place_in_body(row, header_mob=hdr, gap=0.20)
+        row = rtl_row(r_phone, stop_badge, l_folio, buff=0.24)
+        grid.place_in_body(row, header_mob=hdr, gap=0.18)
         show(
             self,
             "S23",
@@ -475,15 +555,19 @@ class S23AppTaxLaw(ShotScene):
             None,
             [
                 ("فرض", hdr, "rise"),
-                ("ضرائب", r_card, "rise"),
+                ("ضرائب", r_phone, "rise"),
                 ("رسوم", stop_badge, "pop"),
-                ("بقانون", l_card, "pop"),
+                ("بقانون", l_folio, "pop"),
+            ],
+            fg_motion=[
+                ("float", p_plinth, {"amp": 0.02, "freq": 1.6}),
+                ("pulse", stop_badge, {"base_opacity": 0.88, "amp": 0.12, "freq": 2.2, "scale_amp": 0.05}),
             ],
         )
         if getattr(self, "animate_mode", False):
             self.play(
                 Indicate(stop_badge, scale_factor=1.22, color=coral_c),
-                Circumscribe(l_card, color=coral_c, fade_out=False),
+                Circumscribe(l_folio, color=coral_c, fade_out=False),
                 run_time=1.1,
                 rate_func=EASE.expressive,
             )
@@ -841,7 +925,7 @@ class S27SavingClaim(ShotScene):
         # Left editorial column: crisp Main Title (38pt) + wide vertical gap (>=0.62) + smaller secondary block
         info_w = 7.05
         title_mob = _ch04_scaled_lbl(
-            f"{REPORTED_SAVINGS_SHORT_AR}: توفير أم إيراد؟",
+            f"{REPORTED_SAVINGS_SHORT_AR} دولار: توفير؟",
             max_width=6.80,
             color=C.TEXT,
             size=38,
@@ -920,6 +1004,9 @@ class S27SavingClaim(ShotScene):
                 ("مليون", Group(speaker_block, eq_strip), "rise"),
                 ("توفير", Group(rule, bullets_block), "pop"),
             ],
+            fg_motion=[
+                ("pulse", neq_badge, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.2}),
+            ],
         )
         if getattr(self, "animate_mode", False):
             self.play(
@@ -939,8 +1026,8 @@ class S27SavingClaim(ShotScene):
 
 
 class S28SalesNotProfit(ShotScene):
-    """Visual Gross-Sales vs Net-Profit Funnel Diagram: $5.6B full volume
-    narrowing into a 10%-20% net profit slice taxed at 15%."""
+    """Ground-up rebuild: 3D Gross-Sales vs Net-Profit Funnel with compound
+    `ar_numeric_expr('10% - 20%')` range and generous inner card padding inside 10% safe margins."""
 
     def construct(self):
         plate_mob = _ch04_plate(
@@ -953,84 +1040,71 @@ class S28SalesNotProfit(ShotScene):
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
-            f"{ECOMMERCE_SALES_AR} مبيعات… مو أرباح",
+            f"{ECOMMERCE_SALES_AR} دولار مبيعات… مو أرباح",
             accent=CORAL,
-            title_size=48,
+            title_size=46,
         )
         gold_c = ui_color(GOLD, C.BG)
         teal_c = ui_color(TEAL, C.BG)
 
-        # RIGHT (Primary): 100% Gross Sales Volume Card
+        # RIGHT (Primary): 100% Gross Sales Volume Card with 3D proportional bar & generous padding
         r_bg = RoundedRectangle(
             corner_radius=0.22,
-            width=4.85,
-            height=4.05,
+            width=5.16,
+            height=4.25,
             fill_color="#1A1530",
             fill_opacity=0.95,
             stroke_color=gold_c,
             stroke_width=2.6,
         )
-        sales_hero = _ch04_lbl(ECOMMERCE_SALES_AR, max_width=4.40, color=GOLD, size=48, alignment="CENTER")
-        gross_bar = RoundedRectangle(
-            corner_radius=0.10,
-            width=4.25,
-            height=0.36,
-            fill_color=gold_c,
-            fill_opacity=0.88,
-            stroke_width=0,
-        )
-        r_head = _ch04_lbl("حجم المبيعات", max_width=4.50, color=C.CREAM, size=40, alignment="CENTER")
-        r_b1 = _ch04_lbl("تداول لا ربح", max_width=4.50, color=GOLD, size=38, alignment="CENTER")
-        r_in = VGroup(sales_hero, gross_bar, r_head, r_b1).arrange(DOWN, buff=0.24)
+        sales_hero = _ch04_lbl(f"{ECOMMERCE_SALES_AR} دولار", max_width=4.56, color=C.GOLD_LIGHT, size=42, alignment="CENTER")
+        gross_bar = Prism(dimensions=[4.36, 0.34, 0.18], fill_color=gold_c, fill_opacity=0.92, stroke_width=0)
+        gross_bar.set_shade_in_3d(False)
+        r_head = _ch04_lbl("حجم المبيعات", max_width=4.56, color=C.CREAM, size=40, alignment="CENTER")
+        r_b1 = _ch04_lbl("تداول لا ربح", max_width=4.56, color=C.GOLD_LIGHT, size=38, alignment="CENTER")
+        r_in = VGroup(sales_hero, gross_bar, r_head, r_b1).arrange(DOWN, buff=0.26).align_to(r_bg, ORIGIN)
         r_card = VGroup(r_bg, r_in)
 
-        # CENTER: Funnel arrow
-        funnel_arr = Arrow(ORIGIN, LEFT * 0.72, buff=0.04, color=teal_c, stroke_width=4.4, max_tip_length_to_length_ratio=0.30)
+        # CENTER: Funnel arrow with continuous live flow packets
+        funnel_arr = Arrow(ORIGIN, LEFT * 0.62, buff=0.04, color=teal_c, stroke_width=4.4, max_tip_length_to_length_ratio=0.32)
 
-        # LEFT (Secondary): Thin Net Profit Slice + 15% Corporate Tax Card
+        # LEFT (Secondary): Proportional 20% Net Profit Slice + 15% Corporate Tax Card
         l_bg = RoundedRectangle(
             corner_radius=0.22,
-            width=4.85,
-            height=4.05,
+            width=5.16,
+            height=4.25,
             fill_color="#0E202C",
             fill_opacity=0.95,
             stroke_color=teal_c,
             stroke_width=2.6,
         )
-        tax_hero = pct_value(CORPORATE_TAX_RATE_PERCENT, size=56, color=TEAL)
-        # Visual 20% slice inside 100% track
+        tax_hero = pct_value(CORPORATE_TAX_RATE_PERCENT, size=56, color=C.TEAL_LIGHT)
         slice_track = RoundedRectangle(
             corner_radius=0.10,
-            width=4.25,
-            height=0.36,
+            width=4.36,
+            height=0.34,
             fill_color="#1A2636",
             fill_opacity=0.90,
             stroke_color=teal_c,
             stroke_width=1.6,
         )
-        slice_fill = RoundedRectangle(
-            corner_radius=0.09,
-            width=0.88,
-            height=0.32,
-            fill_color=teal_c,
-            fill_opacity=0.95,
-            stroke_width=0,
-        )
-        slice_fill.align_to(slice_track, RIGHT)
+        slice_fill = Prism(dimensions=[4.36 * 0.20, 0.30, 0.18], fill_color=teal_c, fill_opacity=0.96, stroke_width=0)
+        slice_fill.set_shade_in_3d(False)
+        slice_fill.align_to(slice_track, RIGHT).match_y(slice_track)
         slice_bar = VGroup(slice_track, slice_fill)
 
-        l_head = _ch04_lbl("الربح الصافي", max_width=4.50, color=C.CREAM, size=40, alignment="CENTER")
+        l_head = _ch04_lbl("الربح الصافي", max_width=4.56, color=C.CREAM, size=40, alignment="CENTER")
         l_b1 = _ch04_lbl(
-            f"هامش {ar_numeric_expr('10%')}–{ar_numeric_expr('20%')}",
-            max_width=4.50,
-            color=TEAL,
+            f"هامش {ar_numeric_expr('10% - 20%')}",
+            max_width=4.56,
+            color=C.TEAL_LIGHT,
             size=38,
             alignment="CENTER",
         )
-        l_in = VGroup(tax_hero, slice_bar, l_head, l_b1).arrange(DOWN, buff=0.24)
+        l_in = VGroup(tax_hero, slice_bar, l_head, l_b1).arrange(DOWN, buff=0.26).align_to(l_bg, ORIGIN)
         l_card = VGroup(l_bg, l_in)
 
-        row = rtl_row(r_card, funnel_arr, l_card, buff=0.18)
+        row = rtl_row(r_card, funnel_arr, l_card, buff=0.14)
         grid.place_in_body(row, header_mob=hdr, gap=0.20)
         show(
             self,
@@ -1042,6 +1116,9 @@ class S28SalesNotProfit(ShotScene):
                 ("مو", r_card, "rise"),
                 ("أرباح", Group(funnel_arr, l_card), "pop"),
                 ("صافي", None, "none"),
+            ],
+            fg_motion=[
+                ("flow", funnel_arr, {"color": GOLD, "count": 2, "radius": 0.055, "speed": 0.65}),
             ],
         )
         if getattr(self, "animate_mode", False):
@@ -1142,46 +1219,50 @@ class S29bImpossible840(ShotScene):
         pct_of_b = round(IMPOSSIBLE_TAX_CEILING_MILLIONS / 10)
         shortfall = 1000 - IMPOSSIBLE_TAX_CEILING_MILLIONS
         hdr = grid.header_zone(
-            f"فرض المستحيل: {IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون",
+            f"فرض المستحيل: {IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون دولار",
             accent=CORAL,
-            title_size=48,
+            title_size=46,
         )
-        gauge = gauge_rtl(
-            pct_of_b,
-            "من المليار",
-            max_value=100.0,
-            value_text=f"{pct_of_b}%",
-            is_percent=True,
-            radius=1.70,
-            stroke_width=22.0,
+        gauge = radial_gauge_3d(
+            pct_of_b / 100.0,
+            outer_radius=1.18,
+            inner_radius=0.86,
+            center_label=f"{pct_of_b}%",
+            subtitle="من المليار",
             color=GOLD,
-            value_size=56,
-            label_size=38,
+            tilt_deg=(16, 0),
         )
+        for _m in gauge.get_family():
+            if hasattr(_m, "text"):
+                _m.set_color(C.CREAM)
+        if getattr(gauge, "center_mob", None) is not None:
+            gauge.center_mob.scale(0.84)
         pbar = progress_bar_rtl(
-            "مقابل مليار دولار",
+            "مقابل المليار",
             IMPOSSIBLE_TAX_CEILING_MILLIONS / 1000.0,
-            value_text=f"${IMPOSSIBLE_TAX_CEILING_MILLIONS}M",
+            value_text=f"{IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون",
             color=GOLD,
-            width=6.60,
+            width=6.05,
             height=0.32,
             label_size=38,
         )
+        if getattr(pbar, "value_mob", None) is not None:
+            pbar.value_mob.set_color(C.CREAM)
         short_pill = _pill_badge(
-            f"نقص {shortfall} مليون",
-            icon_name="exclamation-triangle-fill",
+            f"نقص {shortfall} مليون دولار",
+            icon_name=None,
             accent=CORAL,
-            max_width=6.60,
+            max_width=6.05,
             height=0.84,
         )
         sub_lbl = _ch04_lbl(
-            f"بفرض {ar_numeric_expr('100%')} أرباحاً صافية",
-            max_width=6.60,
+            f"بفرض {ar_numeric_expr('100%')} ربحاً صافياً",
+            max_width=6.05,
             color=C.CREAM,
             size=38,
         )
         left_col = rtl_stack(pbar, short_pill, sub_lbl, buff=0.26, aligned_edge=RIGHT)
-        grid.split(gauge, left_col, buff=0.48, header_mob=hdr, gap=0.18, equalize_heights=False)
+        grid.split(gauge, left_col, buff=0.22, header_mob=hdr, gap=0.18, equalize_heights=False)
         show(
             self,
             "S29b",
@@ -1191,6 +1272,9 @@ class S29bImpossible840(ShotScene):
                 ("المستحيل", hdr, "rise"),
                 ("ثمانمية", Group(pbar, gauge), "pop"),
                 ("أقل", Group(short_pill, sub_lbl), "pop"),
+            ],
+            fg_motion=[
+                ("pulse", short_pill[0], {"base_opacity": 0.90, "amp": 0.08, "freq": 2.2}),
             ],
         )
         if getattr(self, "animate_mode", False):
