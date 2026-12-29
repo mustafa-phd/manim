@@ -349,7 +349,7 @@ def ensure_contrast(
     require_apca: bool = True,
     fluent: bool = False,
 ) -> str:
-    """Return fg_hex if it satisfies WCAG 2.2 AA (4.5:1 normal, 3.0:1 large) and optional advisory APCA
+    """Return fg_hex if it satisfies BOTH WCAG 2.2 AA (4.5:1 normal, 3.0:1 large) AND WCAG 3.0 APCA
     (|Lc| >= 75 fluent body, >= 60 body, >= 45 large) on bg_hex, otherwise return the highest-contrast
     compliant fallback colour."""
     if wcag_ok(fg_hex, bg_hex, large=large) and (
@@ -564,12 +564,12 @@ def validate_all_wcag_pairs(palette=None):
 
 
 def validate_all_apca_pairs(palette=None):
-    """Evaluate all text, semantic, surface, indigo, danger-text, and data-series pairs against
-    normative WCAG 2.2 AA (>= 4.5:1 normal, >= 3.0:1 large) while reporting advisory APCA Lc values.
+    """Exhaustively validate all text, semantic, surface, indigo, danger-text, and data-series
+    pairs against BOTH WCAG 2.2 AA (>= 4.5:1 normal, >= 3.0:1 large) AND WCAG 3.0 APCA
+    (|Lc| >= 60 body, >= 45 large).
 
-    WCAG 2.2 AA/AAA is the sole normative contrast gate; APCA is strictly advisory and never fails
-    pairs that pass WCAG 2.2. Returns a list of (fg_label, bg_name, lc_value, is_large) tuples.
-    Raises ValueError only if normative WCAG 2.2 contrast fails.
+    Returns a list of (fg_label, bg_name, lc_value, is_large) tuples.
+    Raises ValueError listing every failing pair if either WCAG 2.2 or WCAG 3.0 APCA fails.
     """
     pal = C if palette is None else palette
     text_pairs = WCAG_PALETTE_PAIRS + INDIGO_AND_SURFACE_PAIRS + tuple(
@@ -584,10 +584,10 @@ def validate_all_apca_pairs(palette=None):
         bg_hex = getattr(pal, b)
         lc = apca_contrast(fg_hex, bg_hex)
         results.append((f, b, lc, large))
-        if not wcag_ok(fg_hex, bg_hex, large=large):
-            req = WCAG_AA_LARGE if large else WCAG_AA_NORMAL
+        if not contrast_ok(fg_hex, bg_hex, large=large):
+            req_lc = APCA_LC_LARGE if large else APCA_LC_BODY
             bad.append(
-                f"{f} on {b}: WCAG={contrast_ratio(fg_hex, bg_hex):.2f}:1 (< {req:.1f}:1; advisory |Lc|={abs(lc):.1f})"
+                f"{f} on {b}: |Lc|={abs(lc):.1f} (< {req_lc:.0f}) / WCAG={contrast_ratio(fg_hex, bg_hex):.2f}:1"
             )
     for b in DATA_BACKGROUNDS:
         if not hasattr(pal, b):
@@ -597,13 +597,13 @@ def validate_all_apca_pairs(palette=None):
             lc = apca_contrast(col, bg_hex)
             label = f"DATA[{idx}]"
             results.append((label, b, lc, False))
-            if not wcag_ok(col, bg_hex, large=False):
+            if not contrast_ok(col, bg_hex, large=False):
                 bad.append(
-                    f"{label} ({col}) on {b}: WCAG={contrast_ratio(col, bg_hex):.2f}:1 (< {WCAG_AA_NORMAL:.1f}:1; "
-                    f"advisory |Lc|={abs(lc):.1f})"
+                    f"{label} ({col}) on {b}: |Lc|={abs(lc):.1f} (< {APCA_LC_BODY:.0f}) / "
+                    f"WCAG={contrast_ratio(col, bg_hex):.2f}:1"
                 )
     if bad:
-        raise ValueError("WCAG 2.2 contrast failures: " + "; ".join(bad))
+        raise ValueError("APCA/WCAG contrast failures: " + "; ".join(bad))
     return results
 
 

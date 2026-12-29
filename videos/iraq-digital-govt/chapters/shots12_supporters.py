@@ -327,7 +327,7 @@ def _build_collision_ring_3d(scene) -> Group:
         CurvedArrow(t2.get_left(), t3.get_top(), angle=0.35, color=CORAL, stroke_width=3.4)
     )
     arc_b = _mark_lint_ignore(
-        CurvedArrow(t3.get_bottom(), t1.get_bottom(), angle=0.38, color=GOLD, stroke_width=3.0)
+        CurvedArrow(t3.get_bottom(), t1.get_bottom(), angle=0.38, color=CORAL, stroke_width=3.4)
     )
     flow_ln = _mark_lint_ignore(Line(t1.get_center(), t3.get_center(), stroke_opacity=0))
     pkts = attach_fg_flow_packets(scene, flow_ln, color=GOLD, count=3, radius=0.07, speed=0.52)
@@ -494,7 +494,7 @@ class S93bAhmedKazem(ShotScene):
         m2 = _mini_meter(0.45, GOLD, width=5.80, height=0.14)
 
         text_col = rtl_stack(role_sub, pt1, m1, pt2, m2, buff=0.24, aligned_edge=RIGHT)
-        left_block = rtl_row(divider, text_col, buff=0.34)
+        left_block = rtl_row(divider, text_col, buff=0.34, aligned_edge=UP)
 
         g.speaker_split(speaker, left_block, buff=0.36, header_mob=hdr, gap=0.14)
         cine(
@@ -677,7 +677,7 @@ class S95MinisterSolved(ShotScene):
         b3 = rtl_stack(s3, m3, buff=0.10, aligned_edge=RIGHT)
 
         status_col = rtl_stack(status_hdr, b1, b2, b3, buff=0.22, aligned_edge=RIGHT)
-        left_block = rtl_row(divider, status_col, buff=0.34)
+        left_block = rtl_row(divider, status_col, buff=0.34, aligned_edge=UP)
 
         g.speaker_split(minister, left_block, buff=0.36, header_mob=hdr, gap=0.14)
         cine(
@@ -867,7 +867,7 @@ class S97SignatureLaw2012(ShotScene):
             strict_single_line=True,
         )
         dial_col = Group(elapsed_dial, dial_unit).arrange(DOWN, buff=0.14)
-        right_visual = rtl_row(ledger, dial_col, buff=0.34, aligned_edge=DOWN)
+        right_visual = rtl_row(ledger, dial_col, buff=0.56, aligned_edge=DOWN)
 
         divider = _v_divider(height=2.6, color=GOLD, opacity=0.48)
 
@@ -884,8 +884,8 @@ class S97SignatureLaw2012(ShotScene):
         )
         n_sub = _editorial_line("أُقر عام 2012", GOLD, max_width=4.65, size=SIZE.body, color=CREAM)
         n_sub2 = _editorial_line("بلا تعليمات نافذة", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
-        note_col = rtl_stack(_accent_rule(1.5, CORAL), n_ttl, n_sub, n_sub2, buff=0.20, aligned_edge=RIGHT)
-        top_split = rtl_row(right_visual, divider, note_col, buff=0.36)
+        note_col = rtl_stack(n_ttl, _accent_rule(1.5, CORAL), n_sub, n_sub2, buff=0.20, aligned_edge=RIGHT)
+        top_split = rtl_row(right_visual, divider, note_col, buff=0.36, aligned_edge=UP)
 
         span_start, span_end = [
             part.strip()
@@ -1178,7 +1178,7 @@ class S100CompetitorNotUnifier(ShotScene):
         verdict = _editorial_line("التنافس يضعف الحجة", GOLD, max_width=5.75, size=SIZE.body, color=C.GOLD_LIGHT)
         left_col = rtl_stack(a1, a2, a3, _accent_rule(2.4, GOLD), verdict, buff=0.28, aligned_edge=RIGHT)
 
-        body = rtl_row(right_col, divider, left_col, buff=0.34)
+        body = rtl_row(right_col, divider, left_col, buff=0.34, aligned_edge=UP)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,

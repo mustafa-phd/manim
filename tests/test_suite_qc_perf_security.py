@@ -1424,12 +1424,12 @@ def test_wave34g2_perceptual_qc_vmaf_ssimulacra2_apca_safe_zones_and_sc147(tmp_p
 
 
 def test_wcag30_and_draft_experimental_standards_qc_headless(tmp_path):
-    """Headless-safe QC checks for WCAG 2.2 AA/AAA (with advisory APCA), ACES 2.0,
-    SMPTE ST 2086 static + ST 2094-40 dynamic HDR, VVC QC profile, JXL/AVIF image format guard,
+    """Headless-safe QC checks for WCAG 2.2 AA/AAA + WCAG 3.0 (APCA) enforced together,
+    8-bit SDR ITU-R BT.709 color management, VVC QC profile, JXL/AVIF image format guard,
     Opus/Eclipsa audio readiness, and TTML 1.0 validation."""
     from pipeline import captions
 
-    # 1. WCAG 2.2 AA/AAA normative gate + advisory APCA diagnostics
+    # 1. Enforced dual WCAG 2.2 AA/AAA + WCAG 3.0 (APCA) contrast gate
     from components import tokens as tok
 
     assert tok.APCA_LC_FLUENT_BODY == 75.0
@@ -1443,8 +1443,10 @@ def test_wcag30_and_draft_experimental_standards_qc_headless(tmp_path):
     assert qc_local.apca_ok("#80C7EE", "#12002B", fluent_body=True) is False
     w30 = qc_local.check_wcag_30_compliance()
     assert w30["ok"] is True
-    assert w30["standard"] == "W3C WCAG 2.2 AA/AAA"
-    assert w30["apca_advisory_only"] is True
+    assert w30["standard"] == "W3C WCAG 3.0 Working Draft"
+    assert "WCAG 2.2" in w30["paired_baseline"]
+    assert "apca_advisory_only" not in w30
+    assert "apca_advisory_only" not in qc_local.WCAG_30_STANDARDS
     assert w30["fluent_body_pairs"] >= 2
     assert w30["cognitive_budget"]["max_focal_groups"] == 3
 
@@ -1666,10 +1668,13 @@ def test_wave_a4a_wired_standards_apca_hvc1_xpsnr_and_c2pa(tmp_path: Path, monke
     assert bad_tag["checks"]["video_codec_tag"]["ok"] is False
     assert bad_tag["checks"]["video_xpsnr"]["ok"] is False
 
-    # 3. WCAG 2.2 AA/AAA is the sole normative contrast gate; APCA is advisory-only and never raises
+    # 3. Dual normative enforcement: BOTH WCAG 2.2 AA/AAA AND WCAG 3.0 APCA are strictly enforced together
+    from components import tokens as tok
+
     assert qc_local.apca_ok("#FFFFFF", "#12002B", fluent_body=True) is True
     assert qc_local.apca_ok("#777777", "#12002B", heading=True) is False
     assert qc_local.apca_ok("#999999", "#12002B", fluent_body=True) is False
+    # #00B383 on #12002B passes WCAG 2.2 AA (~7.33:1) but fails WCAG 3.0 APCA (|Lc| ~49.7 < 60/75)
     wcag_pass_apca_miss = SimpleNamespace(
         BG="#12002B", SURFACE="#1A0A35", INDIGO="#221045",
         DANGER="#5A1020", DANGER_DEEP="#3E0814", DANGER_FILL="#5A1020",
@@ -1677,11 +1682,24 @@ def test_wave_a4a_wired_standards_apca_hvc1_xpsnr_and_c2pa(tmp_path: Path, monke
         ACCENT="#00B383", WARN="#00B383", GOOD="#00B383", BAD="#00B383", DANGER_LIGHT="#00B383",
         DATA=("#00B383",),
     )
-    advisory_rows = qc_local.validate_apca_contrast_pairs(palette=wcag_pass_apca_miss)
-    assert isinstance(advisory_rows, list) and len(advisory_rows) > 0
-    assert any(abs(lc) < min_lc for _, _, lc, min_lc in advisory_rows)
+    with pytest.raises(ValueError, match="APCA contrast failures"):
+        qc_local.validate_apca_contrast_pairs(palette=wcag_pass_apca_miss)
+    with pytest.raises(ValueError, match="APCA/WCAG contrast failures"):
+        tok.validate_all_apca_pairs(palette=wcag_pass_apca_miss)
+    # A palette failing WCAG 2.2 AA also still fails validate_all_wcag_pairs (WCAG 2.2 is not replaced)
+    low_wcag_palette = SimpleNamespace(
+        BG="#12002B", SURFACE="#1A0A35", INDIGO="#221045",
+        DANGER="#5A1020", DANGER_DEEP="#3E0814", DANGER_FILL="#5A1020",
+        TEXT="#555555", CREAM="#555555", TEXT_MUTED="#555555",
+        ACCENT="#555555", WARN="#555555", GOOD="#555555", BAD="#555555", DANGER_LIGHT="#555555",
+        TRACK="#333333", BORDER="#333333", DATA=("#555555",),
+    )
+    with pytest.raises(ValueError, match="WCAG contrast failures"):
+        tok.validate_all_wcag_pairs(palette=low_wcag_palette)
     wcag_check = qc_local.check_wcag_contrast()
-    assert wcag_check["ok"] is True and wcag_check["wcag_3_0"]["apca_advisory_only"] is True
+    assert wcag_check["ok"] is True
+    assert wcag_check["main_pairs"] > 0 and wcag_check["apca_pairs"] > 0
+    assert "apca_advisory_only" not in wcag_check["wcag_3_0"]
 
     # 4. Headless resilience: missing ffmpeg/ffprobe/c2patool never crash with FileNotFoundError
     def _raise_fnf(*_a, **_kw):

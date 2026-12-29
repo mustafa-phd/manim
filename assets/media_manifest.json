@@ -1941,7 +1941,7 @@
     "screening_method": "visual_inspection_wave31b",
     "screening_notes": "Wave 31B restored subject-matched pre-c128da38 4K+ plate.",
     "shots": [
-      "S51SecondFormula"
+      "S51CountingUnits"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -2101,7 +2101,7 @@
     "screening_method": "visual_inspection_wave31b",
     "screening_notes": "Wave 31B restored subject-matched pre-c128da38 4K+ plate.",
     "shots": [
-      "S53ETwoBudgetDates"
+      "S53EBudgetSessionDates"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -2261,7 +2261,7 @@
     "screening_method": "visual_inspection_wave31b",
     "screening_notes": "Wave 31B restored subject-matched pre-c128da38 4K+ plate.",
     "shots": [
-      "S08PaperMaze"
+      "S08FourGoals"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -2461,7 +2461,7 @@
     "screening_method": "visual_inspection_wave31b",
     "screening_notes": "Wave 31B restored subject-matched pre-c128da38 4K+ plate.",
     "shots": [
-      "S57StaffWithoutAssets"
+      "S57TransferScope"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -2581,7 +2581,7 @@
     "screening_method": "visual_inspection_wave31b",
     "screening_notes": "Wave 31B restored subject-matched pre-c128da38 4K+ plate.",
     "shots": [
-      "S81cPlanLimits"
+      "S81cGatewayCapMiniApp"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -3181,7 +3181,7 @@
     "screening_method": "visual_inspection_wave31b",
     "screening_notes": "Wave 31B restored subject-matched pre-c128da38 4K+ plate.",
     "shots": [
-      "S81CommissionCap"
+      "S81QiGatewayFees"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -3341,7 +3341,7 @@
     "screening_method": "visual_inspection_wave31b",
     "screening_notes": "Wave 31B subject-matched replacement hydrated & visually verified.",
     "shots": [
-      "S81eAlternatives"
+      "S81eQiMerchantChannels"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -4981,7 +4981,7 @@
     "screening_method": "visual_inspection_wave31b",
     "screening_notes": "Wave 31B subject-matched replacement hydrated & visually verified.",
     "shots": [
-      "S121SubscribeReturn"
+      "S121DocumentedFollowUp"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -5261,7 +5261,7 @@
     "screening_method": "visual_inspection_wave31b",
     "screening_notes": "",
     "shots": [
-      "S91DraftOnly"
+      "S91AppWithoutLaw"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -5341,7 +5341,7 @@
     "screening_method": "visual_inspection_wave31b",
     "screening_notes": "Wave 31B restored subject-matched pre-c128da38 4K+ plate.",
     "shots": [
-      "S60BuiltOnTransferred"
+      "S60StandaloneOrMerged"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -5702,7 +5702,7 @@
     "screening_method": "visual_inspection_wave31b",
     "screening_notes": "Wave 31B subject-matched replacement hydrated & visually verified.",
     "shots": [
-      "S31Accounts2025"
+      "S31ExchangeRate1310"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -5782,7 +5782,7 @@
     "screening_method": "visual_inspection_wave31b",
     "screening_notes": "Verified 8256x5504 clean open-license Wikimedia plate for Wave 3C deduplication (baghdad_cityscape).",
     "shots": [
-      "S03Pocket"
+      "S03ExpansionCost"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,
@@ -5822,7 +5822,7 @@
     "screening_method": "visual_inspection_wave31b",
     "screening_notes": "Wave 31B subject-matched replacement hydrated & visually verified.",
     "shots": [
-      "S04Dollar"
+      "S04SecondAfterOil"
     ],
     "background_color": "#12002B",
     "aesthetic_tier": 1,

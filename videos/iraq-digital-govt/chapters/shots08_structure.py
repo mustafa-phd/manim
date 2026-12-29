@@ -479,7 +479,7 @@ class S56TheCompany(ShotScene):
         cine(self, p, None, [hdr, portal_window, blueprint_col, packet_dots], motion=go)
 
 
-class S57StaffWithoutAssets(ShotScene):
+class S57TransferScope(ShotScene):
     """Animated Mechanical Balance Scale + Live Swinging Uncertainty Speedometer Gauge (chains clear text)."""
 
     def construct(self):
@@ -667,7 +667,7 @@ class S59WhereFrom(ShotScene):
         cine(self, p, None, [hdr, hub_assembly, conduit_tracks, flow_pkts, sources_col], motion=go)
 
 
-class S60BuiltOnTransferred(ShotScene):
+class S60StandaloneOrMerged(ShotScene):
     """Animated Interlocking Toothed Mechanical Gears (جهات قائمة vs مدموجة؟) over Baghdad institutional plate."""
 
     def construct(self):

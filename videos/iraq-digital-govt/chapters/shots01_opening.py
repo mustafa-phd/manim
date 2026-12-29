@@ -11,9 +11,9 @@ every shot duration (zero text-only slides):
 - `S02NoLaw`: Exact dual-color single-baseline `590 قرار وزاري` / `76 قرار نيابي`
   paired with animated stacked ministerial decree folios, stamping seal, tilting
   executive balance beam, proportional bars, and dashed hollow missing-law gap
-- `S03Pocket`: Commanding enlarged 2:3 portrait of Hayam Al-Yasiri on RIGHT + refined
+- `S03ExpansionCost`: Commanding enlarged 2:3 portrait of Hayam Al-Yasiri on RIGHT + refined
   institutional typography hierarchy and animated cost-vs-service balance meter on LEFT
-- `S04Dollar`: Commanding enlarged 2:3 portrait of Mohammed Al-Daraji on RIGHT + refined
+- `S04SecondAfterOil`: Commanding enlarged 2:3 portrait of Mohammed Al-Daraji on RIGHT + refined
   institutional typography hierarchy and animated oil-to-digital revenue transition chart on LEFT
 - `S05Gtmi`: Full-frame animated speedometer gauges with igniting ticks, sweeping
   needles, live micro-oscillation, equal-column neighbor gauges, and centered RTL labels
@@ -23,7 +23,7 @@ every shot duration (zero text-only slides):
   circles, paired with cinematic Ken Burns push-in and the bottom safe-margin tagline
 - `S07NameShrink`: Open, boxless side-by-side comparison (zero center divider line,
   zero arrow, zero circles) with animated 4-pillar-to-2-pillar slender architectural scope contraction
-- `S08PaperMaze`: Open, boxless 4-pillar Ministry roadmap (bold `4` anchor on RIGHT +
+- `S08FourGoals`: Open, boxless 4-pillar Ministry roadmap (bold `4` anchor on RIGHT +
   4 boxless concrete visual modules with natural proportions on LEFT over darkened archive plate)
 """
 from __future__ import annotations
@@ -370,7 +370,7 @@ def _decree_vs_law_diagram():
 
 
 def _cost_vs_service_visual(width: float = 6.50):
-    """Sleek institutional cost-vs-service balance indicator for S03Pocket:
+    """Sleek institutional cost-vs-service balance indicator for S03ExpansionCost:
     3 stepped administrative expansion pillars (RIGHT) -> directional structural flow rail ->
     service-return equilibrium meter (LEFT)."""
     # Administrative expansion pillars (RIGHT side in RTL — natural tall vertical chart bars)
@@ -437,7 +437,7 @@ def _cost_vs_service_visual(width: float = 6.50):
 
 
 def _revenue_transition_chart(width: float = 6.50):
-    """Clean, concrete animated revenue-transition chart for S04Dollar (zero forced/circle icons):
+    """Clean, concrete animated revenue-transition chart for S04SecondAfterOil (zero forced/circle icons):
     dominant oil-revenue baseline pillar (RIGHT) -> directional transition rail ->
     rising 4-step digital economy bar chart with ascending luminous trendline (LEFT)."""
     # Oil baseline pillar on RIGHT (RTL origin — natural tall column proportion, never square)
@@ -877,7 +877,7 @@ class S02NoLaw(ShotScene):
         cine(self, plate, None, chunks, mode="custom", begin_cue="s02.plate", animate_fn=_animate)
 
 
-class S03Pocket(ShotScene):
+class S03ExpansionCost(ShotScene):
     """Administrative expansion & operational cost framing: commanding enlarged 2:3 portrait
     of MP Hayam Al-Yasiri on RIGHT spanning the vertical safe height, paired with a refined
     RTL editorial typography hierarchy, wide title separation, and an animated cost-vs-service
@@ -886,7 +886,7 @@ class S03Pocket(ShotScene):
     PRIMARY_PLATE = "s03_pocket_baghdad_tigris.jpg"
 
     def build(self):
-        plate = _plate(S03Pocket.PRIMARY_PLATE, darken=0.36, tint=0.28)
+        plate = _plate(S03ExpansionCost.PRIMARY_PLATE, darken=0.36, tint=0.28)
         grid = rtl_grid()
 
         portrait = framed_portrait_clean(
@@ -1021,7 +1021,7 @@ class S03Pocket(ShotScene):
         )
 
 
-class S04Dollar(ShotScene):
+class S04SecondAfterOil(ShotScene):
     """Minister's 'second after oil' revenue claim framed by 3 coherent institutional tests:
     commanding enlarged 2:3 portrait of Mohammed Al-Daraji on RIGHT spanning the vertical safe
     height, refined RTL editorial hierarchy with wide title separation, and concrete animated
@@ -1030,7 +1030,7 @@ class S04Dollar(ShotScene):
     PRIMARY_PLATE = "s04_dollar_central_bank_baghdad.jpg"
 
     def build(self):
-        plate = _plate(S04Dollar.PRIMARY_PLATE, darken=0.26, tint=0.32)
+        plate = _plate(S04SecondAfterOil.PRIMARY_PLATE, darken=0.26, tint=0.32)
         grid = rtl_grid()
 
         portrait = framed_portrait_clean(
@@ -1568,7 +1568,7 @@ class S07NameShrink(ShotScene):
         )
 
 
-class S08PaperMaze(ShotScene):
+class S08FourGoals(ShotScene):
     """Open, boxless 4-pillar Ministry roadmap anchored to a bold `4` typographic hub on RIGHT
     (RTL primary-on-right) paired with four boxless concrete visual rows on LEFT over the
     darkened archive plate (zero wrapping boxes/panels, zero circles)."""
@@ -1834,12 +1834,12 @@ class S08PaperMaze(ShotScene):
 __all__ = [
     "S01Hook",
     "S02NoLaw",
-    "S03Pocket",
-    "S04Dollar",
+    "S03ExpansionCost",
+    "S04SecondAfterOil",
     "S05Gtmi",
     "S06Title",
     "S07NameShrink",
-    "S08PaperMaze",
+    "S08FourGoals",
     "cue_word_timestamps",
     "kpi_row_rtl",
 ]
