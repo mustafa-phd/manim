@@ -10,7 +10,6 @@ node framework) with continuous multi-layered Manim animations (`MoveAlongPath`,
 from __future__ import annotations
 
 from functools import partial
-import math
 
 import numpy as np
 from episode_facts import (
@@ -35,7 +34,6 @@ from manim import (
     MoveAlongPath,
     Polygon,
     Prism,
-    Rotate,
     ShowPassingFlash,
     Sphere,
     VGroup,
@@ -488,10 +486,23 @@ class S90OneRoofOneApp(ShotScene):
             status_color=TEAL,
             title_text=None,
             sub_text=None,
+            emblem_text="؟",
+            show_scan_arc=False,
             show_qr=False,
             show_chip=False,
             show_bars=False,
             show_app_grid=True,
+            app_icons=(
+                ("grid-fill", C.TEAL),
+                ("passport-fill", C.SKY_LIGHT),
+                ("wallet2", C.GOLD),
+                ("heart-pulse-fill", C.CORAL),
+                ("person-vcard-fill", C.TEAL_LIGHT),
+                ("file-earmark-text-fill", C.GOLD_LIGHT),
+                ("building-fill", C.SKY_LIGHT),
+                ("qr-code-scan", C.TEAL),
+                ("gear-fill", C.CREAM),
+            ),
             show_dock=True,
             show_status_chrome=True,
         )
@@ -540,6 +551,7 @@ class S90OneRoofOneApp(ShotScene):
             [(ip_lbl, "pop")] + [(r, "rise") for r in points.rows] + [(feed_stack, "create"), (phone_rig, "grow")],
             fg_motion=[
                 ("float", phone, {"amp": 0.03, "freq": 1.5}),
+                ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
                 ("pulse", feed_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
             ],
             **_hdr_kw(g, hdr),
@@ -551,7 +563,7 @@ class S90OneRoofOneApp(ShotScene):
             lambda: [
                 (
                     [
-                        Rotate(phone.scan_arc, angle=math.pi * 1.25),
+                        Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD),
                         LaggedStart(*[MoveAlongPath(pkts[i], conduits[i]) for i in range(3)], lag_ratio=0.18),
                     ],
                     1.20,
@@ -559,8 +571,7 @@ class S90OneRoofOneApp(ShotScene):
                 ),
                 (
                     [
-                        Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD),
-                        Rotate(phone.scan_arc, angle=math.pi * 0.75),
+                        Indicate(phone.bio_ring, scale_factor=1.10, color=TEAL),
                     ],
                     0.90,
                     EASE.standard,

@@ -35,7 +35,6 @@ from manim import (
     Line,
     Prism,
     Rectangle,
-    Rotate,
     RoundedRectangle,
     ShowPassingFlash,
     VGroup,
@@ -71,7 +70,6 @@ from components.layout import (
 from components.shot_helpers import (
     attach_fg_float,
     attach_fg_flow_packets,
-    attach_fg_orbit,
     attach_fg_pulse,
 )
 from components.tokens import C, EASE, text_color, ui_color
@@ -249,10 +247,23 @@ class S09IraqPass(ShotScene):
             status_color=TEAL,
             title_text=None,
             sub_text=None,
+            emblem_text="؟",
+            show_scan_arc=False,
             show_qr=False,
             show_chip=False,
             show_bars=False,
             show_app_grid=True,
+            app_icons=(
+                ("grid-fill", C.TEAL),
+                ("passport-fill", C.SKY_LIGHT),
+                ("wallet2", C.GOLD),
+                ("heart-pulse-fill", C.CORAL),
+                ("person-vcard-fill", C.TEAL_LIGHT),
+                ("file-earmark-text-fill", C.GOLD_LIGHT),
+                ("building-fill", C.SKY_LIGHT),
+                ("qr-code-scan", C.TEAL),
+                ("gear-fill", C.CREAM),
+            ),
             show_dock=True,
             show_status_chrome=True,
         )
@@ -282,10 +293,9 @@ class S09IraqPass(ShotScene):
         )
         def _s09_motion(scene):
             attach_fg_float(scene, phone, amp=0.04, freq=1.4)
-            attach_fg_orbit(scene, phone.scan_arc, rate=0.65)
+            attach_fg_pulse(scene, phone.bio_ring, base_opacity=0.90, amp=0.10, freq=2.0, scale_amp=0.05)
             scene.play(
-                Rotate(phone.scan_arc, angle=PI),
-                Indicate(phone.bio_ring, scale_factor=1.08, color=ui_color(GOLD, C.BG)),
+                Indicate(phone.bio_ring, scale_factor=1.12, color=ui_color(GOLD, C.BG)),
                 run_time=1.3,
                 rate_func=EASE.expressive,
             )
