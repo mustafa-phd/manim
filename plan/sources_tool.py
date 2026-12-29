@@ -26,6 +26,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 try:
+    from components.tokens import _atomic_write_text
     from pipeline.episode import DEFAULT_EPISODE_SLUG, resolve_episode_dir
 except ImportError:  # pragma: no cover - standalone stdlib fallback
     DEFAULT_EPISODE_SLUG = "iraq-digital-govt"
@@ -33,6 +34,10 @@ except ImportError:  # pragma: no cover - standalone stdlib fallback
     def resolve_episode_dir(episode=None, *, repo_root=REPO_ROOT):  # type: ignore[misc]
         slug = str(episode or DEFAULT_EPISODE_SLUG).strip()
         return pathlib.Path(repo_root) / "videos" / slug
+
+    def _atomic_write_text(path: pathlib.Path, content: str, *, encoding: str = "utf-8") -> None:  # type: ignore[misc]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding=encoding)
 
 def load_episode_verification_config(
     episode: str | pathlib.Path | None = None,
@@ -350,11 +355,6 @@ CHAPTER_CUE_ANCHORS: tuple[tuple[int, str, str, str], ...] = tuple(
     (int(idx), str(ar), str(en), str(rx))
     for idx, ar, en, rx in _EP_SOURCES_CFG.get("chapter_cue_anchors", ())
 )
-_raw_ep_meta = _EP_SOURCES_CFG.get("canonical_episode_metadata") or {}
-CANONICAL_EPISODE_METADATA: dict[str, Any] = {
-    k: (tuple(v) if isinstance(v, list) and k.endswith("_pct") else v)
-    for k, v in _raw_ep_meta.items()
-}
 
 UNPRODUCED_FIXED_DATE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("unproduced fixed promise: كانون الثاني 2027", re.compile(r"كانون\s+الثاني\s+2027")),
@@ -1095,8 +1095,8 @@ def cmd_migrate(args: argparse.Namespace) -> int:
 
     md_text = source_md.read_text(encoding="utf-8")
     catalog, report = build_catalog(md_text, log_path)
-    out_json.write_text(
-        json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    _atomic_write_text(
+        out_json, json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
 
     print("Migration complete:")
@@ -1109,7 +1109,7 @@ def cmd_generate_markdown(args: argparse.Namespace) -> int:
     catalog = json.loads(pathlib.Path(args.catalog).read_text(encoding="utf-8"))
     rendered = render_markdown(catalog)
     out_md = pathlib.Path(args.output)
-    out_md.write_text(rendered, encoding="utf-8")
+    _atomic_write_text(out_md, rendered, encoding="utf-8")
     print(f"Generated {out_md} ({len(rendered.splitlines())} lines, {len(catalog['sources'])} domains)")
     return 0
 
@@ -1602,7 +1602,8 @@ def sync_chapters_to_files(
     if eff_sources_cfg is not None and eff_sources_cfg.is_file():
         cfg_data = json.loads(eff_sources_cfg.read_text(encoding="utf-8"))
         cfg_data["canonical_chapters"] = [[ts_str, title_ar] for ts_str, title_ar in chapters]
-        eff_sources_cfg.write_text(
+        _atomic_write_text(
+            eff_sources_cfg,
             json.dumps(cfg_data, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
@@ -1616,7 +1617,7 @@ def sync_chapters_to_files(
     if not pattern.search(meta_text):
         raise ValueError(f"Chapters heading not found in {meta_path}")
     updated_meta = pattern.sub(lambda _: block, meta_text, count=1)
-    meta_path.write_text(updated_meta, encoding="utf-8")
+    _atomic_write_text(meta_path, updated_meta, encoding="utf-8")
 
     structured: list[dict[str, Any]] = [
         {
@@ -1658,14 +1659,15 @@ def sync_chapters_to_files(
         )
         if srt_end_str is not None and isinstance(manifest.get("captions_sync"), dict):
             manifest["captions_sync"]["last_timestamp"] = srt_end_str
-        manifest_path.write_text(
+        _atomic_write_text(
+            manifest_path,
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
 
     if chapters_txt_path is not None:
         chapters_txt_path.parent.mkdir(parents=True, exist_ok=True)
-        chapters_txt_path.write_text(render_chapters_txt(chapters), encoding="utf-8")
+        _atomic_write_text(chapters_txt_path, render_chapters_txt(chapters), encoding="utf-8")
 
     return structured
 
@@ -1718,7 +1720,7 @@ def cmd_sync_metadata(args: argparse.Namespace) -> int:
         ch_block = render_metadata_chapters_block(CANONICAL_CHAPTERS)
         updated = ch_pattern.sub(lambda _: ch_block, updated, count=1)
 
-    meta_path.write_text(updated, encoding="utf-8")
+    _atomic_write_text(meta_path, updated, encoding="utf-8")
     print(
         f"Synced {len(METADATA_CURATED_SPECS)} verified deep institutional sources "
         f"and {len(CANONICAL_CHAPTERS)} canonical chapters into {meta_path}"

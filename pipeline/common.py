@@ -6,6 +6,7 @@ QC/tooling stays fast; Manim-backed `components.*` symbols are resolved lazily v
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import importlib
 import io
@@ -726,6 +727,24 @@ _LAZY_EXPORTS: dict[str, str] = {
 }
 
 
+_AST_PARSE_CACHE: dict[tuple[str, int, int], ast.AST] = {}
+
+
+def parse_ast_cached(py_path: str | Path, filename: str | None = None) -> ast.AST:
+    """Parse a Python source file into an AST, caching by (resolved_path, mtime_ns, size)."""
+    p = Path(py_path)
+    st = p.stat()
+    key = (str(p.resolve()), int(st.st_mtime_ns), int(st.st_size))
+    cached = _AST_PARSE_CACHE.get(key)
+    if cached is not None:
+        return cached
+    tree = ast.parse(p.read_text(encoding="utf-8"), filename=filename or str(p))
+    if len(_AST_PARSE_CACHE) >= 256:
+        _AST_PARSE_CACHE.clear()
+    _AST_PARSE_CACHE[key] = tree
+    return tree
+
+
 def __getattr__(name: str):
     mod_name = _LAZY_EXPORTS.get(name)
     if mod_name is not None:
@@ -756,6 +775,7 @@ __all__ = sorted({
     "_safe_ffmpeg_io_path",
     "enforce_pillow_pixel_cap",
     "is_offline_mode",
+    "parse_ast_cached",
     "parse_frame_rate",
     "probe",
     "probe_media",

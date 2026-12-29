@@ -45,19 +45,6 @@ except ImportError:
         _atomic_write_text,
     )
 
-NON_SPEECH_CUES_AR: tuple[str, ...] = (
-    "[موسيقى تمهيدية]",
-    "[موسيقى هادئة]",
-    "[موسيقى]",
-    "[مؤثر انتقالي]",
-    "[مؤثر صوتي]",
-    "[صوت تنبيه]",
-    "[تنبيه]",
-    "[صوت عداد]",
-    "[تصفيق]",
-    "[صمت]",
-)
-
 WEBVTT_CUE_SETTINGS = "line:85% align:center"
 WEBVTT_STYLE_BLOCK = (
     "STYLE\n"

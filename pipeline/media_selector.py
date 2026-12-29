@@ -44,10 +44,10 @@ if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 try:
-    from pipeline.common import require_online, run_subprocess, safe_open_image
+    from pipeline.common import parse_ast_cached, require_online, run_subprocess, safe_open_image
     from pipeline.episode import REPO_ROOT, resolve_episode_dir
 except ImportError:
-    from common import require_online, run_subprocess, safe_open_image  # type: ignore[no-redef]
+    from common import parse_ast_cached, require_online, run_subprocess, safe_open_image  # type: ignore[no-redef]
     from episode import REPO_ROOT, resolve_episode_dir
 
 try:
@@ -70,26 +70,16 @@ logger = logging.getLogger(__name__)
 
 REAL_DIR = REPO_ROOT / "assets" / "real"
 DOMAINS_JSON = REPO_ROOT / "assets" / "image-source-domains.json"
-DOMAINS_FILE = DOMAINS_JSON
 MANIFEST_JSON = REPO_ROOT / "assets" / "media_manifest.json"
 PIPELINE_USER_AGENT = "AlfarqadiManimPipeline/1.0 (https://github.com/mustafa-phd/manim)"
 
 INDIGO_BG = (18, 0, 43)
 INDIGO_BG_HEX = "#12002B"
-INDIGO_MID = (44, 14, 96)
 GOLD_RGB = (240, 180, 41)
 TEAL_RGB = (45, 212, 191)
 SKY_RGB = (86, 180, 233)
 CORAL_RGB = (251, 113, 133)
 VIOLET_RGB = (167, 139, 250)
-
-# Valid non-error background source types (photographic / verified AI / cached only; no procedural/flat-indigo)
-VALID_BACKGROUND_SOURCE_TYPES = frozenset({
-    "remote",
-    "real_photo",
-    "ai_4k_plate",
-    "cached",
-})
 
 
 # Watermark / corporate-logo / hardware-brand / foreign-banner rejection list
@@ -176,7 +166,6 @@ _APPROVED_PHRASE_RE = re.compile(
     r"\b(?:" + "|".join(re.escape(p) for p in APPROVED_ENGLISH_PHRASES) + r")\b",
     re.IGNORECASE,
 )
-_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 
 # Strict remote photo resolution, streaming size cap & Content-Type gates
 MIN_REMOTE_WIDTH = 3840
@@ -236,8 +225,6 @@ _DISPATCH_INSTALL_LOCK = threading.Lock()
 _TLS_DNS_STATE = threading.local()
 _GETADDRINFO_ORIG = None
 _GETADDRINFO_REFCOUNT = 0
-_CREATE_CONN_ORIG = None
-_CREATE_CONN_REFCOUNT = 0
 
 # Editorial / content safety denylist (blocks extremist/propaganda, military/war,
 # film contact sheets, postage stamps, archival book scans, and off-topic foreign
@@ -2600,22 +2587,6 @@ def _resolve_discovered_asset_literal(val, base, real_root):
     return resolved.relative_to(real_root).as_posix()
 
 
-_MS_AST_PARSE_CACHE: dict[tuple[str, int, int], ast.AST] = {}
-
-
-def _parse_ast_cached_ms(path: Path) -> ast.AST:
-    """Parse a Python file into an AST using a stat-keyed cache."""
-    resolved = str(path.resolve())
-    st = path.stat()
-    cache_key = (resolved, st.st_mtime_ns, st.st_size)
-    cached = _MS_AST_PARSE_CACHE.get(cache_key)
-    if cached is not None:
-        return cached
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    _MS_AST_PARSE_CACHE[cache_key] = tree
-    return tree
-
-
 class _AssetAndCallVisitor(ast.NodeVisitor):
     """Single-pass AST visitor collecting canonical image asset literals and called function names.
 
@@ -2709,19 +2680,6 @@ def _extract_ast_image_literals_and_calls(node, base, real_root) -> tuple[set[st
     return visitor.rels, visitor.called
 
 
-def _extract_ast_image_literals(node, base, real_root):
-    """Extract canonical assets/real/ paths from AST code nodes, skipping docstrings,
-    comments, and generated cache output assignments (`out =`, `key =`, `GRADED /`, `PLATES /`)."""
-    rels, _ = _extract_ast_image_literals_and_calls(node, base, real_root)
-    return rels
-
-
-def _extract_called_func_names(node):
-    """Return set of all function/method names called inside an AST node."""
-    _, called = _extract_ast_image_literals_and_calls(node, REAL_DIR, REAL_DIR.resolve())
-    return called
-
-
 def _build_helper_asset_map(tree, base, real_root, external_helpers=None):
     """Map top-level helper functions in a module to the transitive set of image assets they load."""
     direct = {}
@@ -2761,7 +2719,7 @@ def discover_referenced_assets(episode: str | Path | None = None):
     if not rm_path.exists():
         rm_path = REPO_ROOT / "pipeline" / "realmedia.py"
     if rm_path.exists():
-        rm_tree = _parse_ast_cached_ms(rm_path)
+        rm_tree = parse_ast_cached(rm_path)
         rm_helpers = _build_helper_asset_map(rm_tree, REAL_DIR, real_root)
 
     for fname, base in mod_base.items():
@@ -2775,7 +2733,7 @@ def discover_referenced_assets(episode: str | Path | None = None):
             fpath = REPO_ROOT / fname
         if not fpath.exists():
             continue
-        tree = _parse_ast_cached_ms(fpath)
+        tree = parse_ast_cached(fpath)
         mod_helpers = _build_helper_asset_map(tree, base, real_root, external_helpers=rm_helpers)
 
         for node in tree.body:
@@ -2842,7 +2800,7 @@ def audit_shot_photo_diversity(
     if not rm_path.exists():
         rm_path = Path(repo_root) / "pipeline" / "realmedia.py"
     if rm_path.exists():
-        rm_tree = _parse_ast_cached_ms(rm_path)
+        rm_tree = parse_ast_cached(rm_path)
         rm_helpers = _build_helper_asset_map(rm_tree, real_root, real_root)
 
     shot_files = sorted(chapters_dir.glob("shots*.py")) if chapters_dir.is_dir() else []
@@ -2857,7 +2815,7 @@ def audit_shot_photo_diversity(
         fname = fpath.name
         chapter_name = fpath.stem
         base = mod_bases.get(fname, real_root)
-        tree = _parse_ast_cached_ms(fpath)
+        tree = parse_ast_cached(fpath)
         mod_helpers = _build_helper_asset_map(tree, base, real_root, external_helpers=rm_helpers)
 
         ch_shots = 0
