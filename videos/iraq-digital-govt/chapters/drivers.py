@@ -183,11 +183,11 @@ class Chapter01(ChapterDriver):
     CAMERA_FOCUS_PUSHES = {
         "S02NoLaw": focus(16.0, -10.0, 1.07, 0.65),
         "S05Gtmi": focus(20.0, 12.0, 1.08, 0.70),
-        "S08PaperMaze": focus(18.0, -12.0, 1.07, 0.65),
+        "S08FourGoals": focus(18.0, -12.0, 1.07, 0.65),
     }
     SHOTS = (
-        _s01.S01Hook, _s01.S02NoLaw, _s01.S03Pocket, _s01.S04Dollar,
-        _s01.S05Gtmi, _s01.S06Title, _s01.S07NameShrink, _s01.S08PaperMaze,
+        _s01.S01Hook, _s01.S02NoLaw, _s01.S03ExpansionCost, _s01.S04SecondAfterOil,
+        _s01.S05Gtmi, _s01.S06Title, _s01.S07NameShrink, _s01.S08FourGoals,
     )
     RETENTION_BEATS = (
         ("s01.loop", "ch01.rehook_opening_loop", "opening_hook"),
@@ -202,7 +202,7 @@ class Chapter01(ChapterDriver):
         self.cue_sound("counter_tick", label="ch01.s05_gtmi_score", at=self.cue_at("s05.iraq.value", 23.2))
         self.cue_sound("tension_swell", gain_db=-21.0, label="ch01.tension_name_shrink", at=self.cue_at("s07.drop1", 35.4))
         self.cue_sound("stinger", label="ch01.s07_name_shrink", at=self.cue_at("s07.drop1", 35.4))
-        self.cue_sound("transition", label="ch01.s08_paper_maze_exit", at=self.cue_at("s08.door", 46.0))
+        self.cue_sound("transition", label="ch01.s08_four_goals_exit", at=self.cue_at("s08.door", 46.0))
 
     def construct(self):
         self.run_standard_chapter()
@@ -484,7 +484,7 @@ class Chapter05(ChapterDriver):
         "S35FarFromSecond": focus(22.0, -14.0, 1.09, 0.70),
     }
     SHOTS = (
-        _s05.S32OilShare, _s05.S31Accounts2025, _s05.S33NonOilTotal,
+        _s05.S32OilShare, _s05.S31ExchangeRate1310, _s05.S33NonOilTotal,
         _s05.S33bHalfOilDay, _s05.S34CustomsAlone,
         _s04.S23AppTaxLaw, _s04.S25WhoPays, _s04.S26MarketReality,
         _s04.S27SavingClaim, _s05.S35FarFromSecond,
@@ -679,8 +679,8 @@ class Chapter07(ChapterDriver):
     SHOTS = (
         _s07.S45BoycottBlocs, _s07.S46WhyBoycott, _s07.S47Attendance261,
         _s07.S48BoycottersVsAbsent, _s07.S49QuotaFear, _s07.S50YasiriWarning,
-        _s07.S51SecondFormula, _s07.S52Number950vs590, _s07.S52bStaff300to600,
-        _s07.S53PostsBeforeBudget, _s07.S53ETwoBudgetDates, _s07.S53BBudgetTax10,
+        _s07.S51CountingUnits, _s07.S52Number950vs590, _s07.S52bStaff300to600,
+        _s07.S53PostsBeforeBudget, _s07.S53EBudgetSessionDates, _s07.S53BBudgetTax10,
         _s07.S53FCelebrityAdFees, _s07.S53CArticle19Retain80,
         _s07.S53DTax20CancelledVs10,
     )
@@ -739,7 +739,7 @@ class Chapter08(ChapterDriver):
     }
     SHOTS = (
         _s08.S54NotFromZero, _s08.S55SevenDirectorates, _s08.S56TheCompany,
-        _s08.S57StaffWithoutAssets, _s08.S59WhereFrom, _s08.S60BuiltOnTransferred,
+        _s08.S57TransferScope, _s08.S59WhereFrom, _s08.S60StandaloneOrMerged,
         _s08.S61ToolsExisted, _s08.S62NameShrunk, _s08.S65NotCosmetic,
     )
     RETENTION_BEATS = (
@@ -853,8 +853,8 @@ class Chapter10(ChapterDriver):
     }
     SHOTS = (
         _s10.S77AppBreaksDayOne, _s10.S78ThreeObstacles, _s10.S79ElectronicThenPaper,
-        _s10.S80GatewaysUnavailable, _s10.S81CommissionCap, _s10.S81bSaleEffect,
-        _s10.S81cPlanLimits, _s10.S81dLocal, _s10.S81d2Small, _s10.S81eAlternatives,
+        _s10.S80GatewaysUnavailable, _s10.S81QiGatewayFees, _s10.S81bSaleEffect,
+        _s10.S81cGatewayCapMiniApp, _s10.S81dLocal, _s10.S81d2Small, _s10.S81eQiMerchantChannels,
         _s10.S82EcommerceSystem, _s10.S83NoDisputeMechanism, _s10.S84AiNeedsGround,
         _s10.S85WhoIsResponsible, _s10.S86SameSlogan,
     )
@@ -902,12 +902,12 @@ class Chapter11(ChapterDriver):
         "S87SensitiveTransfer": focus(18.0, -10.0, 1.07, 0.65),
         "S90OneRoofOneApp": focus(20.0, -14.0, 1.08, 0.70),
         "S92bDataGovernance": focus(18.0, 10.0, 1.07, 0.65),
-        "S91DraftOnly": focus(20.0, -12.0, 1.08, 0.70),
+        "S91AppWithoutLaw": focus(20.0, -12.0, 1.08, 0.70),
         "S89WhoSeesData": focus(20.0, 12.0, 1.08, 0.70),
     }
     SHOTS = (
         _s11.S87SensitiveTransfer, _s11.S90OneRoofOneApp, _s11.S88FearNotTransfer,
-        _s11.S92bDataGovernance, _s11.S91DraftOnly, _s11.S92NoDate, _s11.S89WhoSeesData,
+        _s11.S92bDataGovernance, _s11.S91AppWithoutLaw, _s11.S92NoDate, _s11.S89WhoSeesData,
     )
 
     RETENTION_BEATS = (
@@ -1086,7 +1086,7 @@ class Chapter14(ChapterDriver):
         _s14.S115DraftMustSettle, _s14.S116DataAndResearchers,
         _s14.S117PrepareNotPublish, _s14.S117bHundredDayRequirements,
         _s14.S119RealTransaction, _s14.S122Verdict, _s14.S123Year2015,
-        _s14.S121aBudgetVotePostponed, _s14.S121SubscribeReturn,
+        _s14.S121aBudgetVotePostponed, _s14.S121DocumentedFollowUp,
         _s14.S121bWhoPaysWhoBenefits, _s14.S120CommentsQuestion, _s14.S124EndBridge,
     )
 

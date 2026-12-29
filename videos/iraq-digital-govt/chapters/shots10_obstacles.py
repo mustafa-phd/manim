@@ -521,7 +521,7 @@ class S80GatewaysUnavailable(ShotScene):
         cine(self, p, None, [hdr, global_ui, local_ui], motion=go)
 
 
-class S81CommissionCap(ShotScene):
+class S81QiGatewayFees(ShotScene):
     """Official Gateway Rate Column («الدفع بواسطة كي» with crisp Qi logo) + Animated 3D Horizontal Bar Chart."""
 
     def construct(self):
@@ -661,7 +661,7 @@ class S81bSaleEffect(ShotScene):
         cine(self, p, None, [hdr, right_col, vdiv, left_col, footer], motion=go)
 
 
-class S81cPlanLimits(ShotScene):
+class S81cGatewayCapMiniApp(ShotScene):
     """Animated Gateway Cap Meter («الدفع بواسطة كي») vs Mini-App Stacked Fee Frame (SuperQi)."""
 
     def construct(self):
@@ -875,7 +875,7 @@ class S81d2Small(ShotScene):
         cine(self, p, None, [hdr, right_col, vdiv, left_col, footer], motion=go)
 
 
-class S81eAlternatives(ShotScene):
+class S81eQiMerchantChannels(ShotScene):
     """3-Channel Comparative Payment Hardware Dashboard («الدفع بواسطة كي» | «محفظة كي» | SuperQi)."""
 
     def construct(self):

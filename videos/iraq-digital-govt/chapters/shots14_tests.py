@@ -1431,7 +1431,7 @@ class S120CommentsQuestion(ShotScene):
         )
 
 
-class S121SubscribeReturn(ShotScene):
+class S121DocumentedFollowUp(ShotScene):
     """Concrete 3D Rebuild: Three 3D document dossiers connected by an animated timeline conduit anchored to وزارة الاقتصاد الرقمي."""
 
     def construct(self):
@@ -1450,7 +1450,7 @@ class S121SubscribeReturn(ShotScene):
         def _dossier_col(t: str, s: str, col: str, mw: float) -> Group:
             doc = _dossier_3d(1.60, 1.38, col)
             ttl = fit_arabic_text(t, max_width=mw, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-            sub = fit_arabic_text(s, max_width=mw, size=SIZE.body, color=C.TEXT_SOFT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+            sub = fit_arabic_text(s, max_width=mw, size=SIZE.body, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
             col_grp = Group(doc, ttl, sub).arrange(DOWN, buff=0.18)
             col_grp.doc = doc
             return col_grp
