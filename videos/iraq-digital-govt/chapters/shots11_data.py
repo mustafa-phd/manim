@@ -10,7 +10,6 @@ node framework) with continuous multi-layered Manim animations (`MoveAlongPath`,
 from __future__ import annotations
 
 from functools import partial
-import math
 
 import numpy as np
 from episode_facts import (
@@ -35,7 +34,6 @@ from manim import (
     MoveAlongPath,
     Polygon,
     Prism,
-    Rotate,
     ShowPassingFlash,
     Sphere,
     VGroup,
@@ -480,7 +478,7 @@ class S90OneRoofOneApp(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("التطبيق الموحد للهوية", accent=TEAL, title_size=60)
 
-        # LEFT: Unified tall (~9:19.5) IraqPass smartphone UI mockup atop 3D pedestal plinth
+        # LEFT: Unified tall (~9:19.5) عراق باس smartphone UI mockup atop 3D pedestal plinth
         phone = _build_iraq_pass_phone(
             width=2.24,
             height=4.56,
@@ -488,10 +486,23 @@ class S90OneRoofOneApp(ShotScene):
             status_color=TEAL,
             title_text=None,
             sub_text=None,
+            emblem_text="؟",
+            show_scan_arc=False,
             show_qr=False,
             show_chip=False,
             show_bars=False,
             show_app_grid=True,
+            app_icons=(
+                ("grid-fill", C.TEAL),
+                ("passport-fill", C.SKY_LIGHT),
+                ("wallet2", C.GOLD),
+                ("heart-pulse-fill", C.CORAL),
+                ("person-vcard-fill", C.TEAL_LIGHT),
+                ("file-earmark-text-fill", C.GOLD_LIGHT),
+                ("building-fill", C.SKY_LIGHT),
+                ("qr-code-scan", C.TEAL),
+                ("gear-fill", C.CREAM),
+            ),
             show_dock=True,
             show_status_chrome=True,
         )
@@ -510,15 +521,14 @@ class S90OneRoofOneApp(ShotScene):
             pkts.add(pk)
         feed_stack = VGroup(*[VGroup(conduits[i], pkts[i]) for i in range(3)]).arrange(DOWN, buff=0.92)
 
-        # RIGHT (Primary / Beginning in RTL): English IraqPass brand lockup + 3 crisp single-line features
+        # RIGHT (Primary / Beginning in RTL): Arabic عراق باس brand lockup + 3 crisp single-line features
         ip_lbl = ar_title(
-            "IraqPass",
+            "عراق باس",
             size=SIZE.card_title,
             color=C.TEAL_LIGHT,
             max_width=4.20,
             alignment="RIGHT",
             strict_single_line=True,
-            allow_latin=True,
         )
         points = _editorial_list(
             [
@@ -540,6 +550,7 @@ class S90OneRoofOneApp(ShotScene):
             [(ip_lbl, "pop")] + [(r, "rise") for r in points.rows] + [(feed_stack, "create"), (phone_rig, "grow")],
             fg_motion=[
                 ("float", phone, {"amp": 0.03, "freq": 1.5}),
+                ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
                 ("pulse", feed_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
             ],
             **_hdr_kw(g, hdr),
@@ -551,7 +562,7 @@ class S90OneRoofOneApp(ShotScene):
             lambda: [
                 (
                     [
-                        Rotate(phone.scan_arc, angle=math.pi * 1.25),
+                        Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD),
                         LaggedStart(*[MoveAlongPath(pkts[i], conduits[i]) for i in range(3)], lag_ratio=0.18),
                     ],
                     1.20,
@@ -559,8 +570,7 @@ class S90OneRoofOneApp(ShotScene):
                 ),
                 (
                     [
-                        Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD),
-                        Rotate(phone.scan_arc, angle=math.pi * 0.75),
+                        Indicate(phone.bio_ring, scale_factor=1.10, color=TEAL),
                     ],
                     0.90,
                     EASE.standard,
@@ -615,13 +625,12 @@ class S91AppWithoutLaw(ShotScene):
         )
         phone_plinth = plinth_3d(2.38, TEAL, height=0.14, depth=0.42, tilt_deg=(16, 0))
         r_ttl = ar_title(
-            "IraqPass",
+            "عراق باس",
             size=SIZE.card_title,
             color=C.TEAL_LIGHT,
             max_width=3.80,
             alignment="CENTER",
             strict_single_line=True,
-            allow_latin=True,
         )
         right_col = _centered_stack(phone, phone_plinth, r_ttl, buff=0.14)
 

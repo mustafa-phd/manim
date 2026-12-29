@@ -66,7 +66,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_date_range
-from components.badges import bignum, fit_arabic_text, paired_icon_height
+from components.badges import bignum, fit_arabic_text, paired_icon_height, qmark
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.icons import load_product_logo
 from components.layout import (
@@ -1930,20 +1930,20 @@ class S124EndBridge(ShotScene):
         )
 
         promise_sub_txt = ar_title(
-            "بوابة أور و IraqPass",
+            "بوابة أور وعراق باس",
             size=SIZE.body,
             weight="NORMAL",
             color=C.TEAL_LIGHT,
             max_width=6.00,
             alignment="RIGHT",
             strict_single_line=True,
-            allow_latin=True,
         )
         badge_h = paired_icon_height(promise_sub_txt, min_height=0.42, max_height=0.48)
         ur_logo = ImageMobject(str(ur_logo_path))
         ur_logo.scale_to_fit_height(badge_h)
         ur_logo.lint_ignore = True
-        iraqpass_ic = _direct_icon("shield-lock-fill", GOLD, height=badge_h * 0.88, bg=C.BG)
+        iraqpass_ic = qmark(size=72, color=GOLD, bg=C.BG)
+        iraqpass_ic.scale_to_fit_height(badge_h * 0.92)
         iraqpass_ic.lint_ignore = True
         promise_sub = rtl_row(ur_logo, iraqpass_ic, promise_sub_txt, buff=0.18)
 
