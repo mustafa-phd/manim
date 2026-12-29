@@ -17,10 +17,11 @@ every shot duration (zero text-only slides):
   institutional typography hierarchy and animated oil-to-digital revenue transition chart on LEFT
 - `S05Gtmi`: Full-frame animated speedometer gauges with igniting ticks, sweeping
   needles, live micro-oscillation, equal-column neighbor gauges, and centered RTL labels
-- `S06Title`: Pure, unobstructed boxless seamless 8K Louvre cuneiform clay brick (RIGHT)
-  dissolving into a modern 8K silicon AI processor microchip (LEFT) with zero center
-  vertical divider line, zero bottom horizontal divider line, zero arrows, and zero
-  circles, paired with cinematic Ken Burns push-in and the bottom safe-margin tagline
+- `S06Title`: Pure, unobstructed boxless seamless Louvre cuneiform clay brick (RIGHT)
+  dissolving into a dark-blue modern supercomputer corridor (LEFT) with strictly zero
+  icons, zero cartoon boxes, zero center vertical divider, and zero arrows, anchored to
+  «وزارة الاقتصاد الرقمي» and «حيث بدأت الكتابة، تبدأ الدولة الرقمية» with a continuous
+  animated light-pulse horizon rule in the lower 10% safe zone
 - `S07NameShrink`: Open, boxless side-by-side comparison (zero center divider line,
   zero arrow, zero circles) with animated 4-pillar-to-2-pillar slender architectural scope contraction
 - `S08FourGoals`: Open, boxless 4-pillar Ministry roadmap (bold `4` anchor on RIGHT +
@@ -50,6 +51,7 @@ from manim import (
     PI,
     RIGHT,
     UP,
+    Arc,
     Circle,
     Circumscribe,
     Create,
@@ -74,6 +76,7 @@ from manim import (
     ShowPassingFlash,
     UpdateFromAlphaFunc,
     VGroup,
+    VMobject,
     Wiggle,
 )
 from manim.utils.rate_functions import ease_out_cubic, smooth
@@ -1413,155 +1416,83 @@ class S05Gtmi(ShotScene):
 
 
 class S06Title(ShotScene):
-    """Editorial Mesopotamia-to-Digital Bridge: clean cuneiform clay tablet (RIGHT) dissolving into
-    dark cloud-infrastructure server aisle (LEFT) — zero English PCB silkscreen and zero CPU stand —
-    paired with a concrete extruded Clay-to-Digital editorial centerpiece, continuous hold-window
-    telemetry motion, and the canonical single-line tagline at the bottom 10% safe margin."""
+    """Pure, unobstructed Mesopotamia-to-Digital Bridge: authentic Louvre cuneiform clay brick
+    (RIGHT) seamlessly dissolving into a dark-blue modern sovereign supercomputer hall (LEFT) —
+    strictly zero icons, zero cartoon boxes, zero center vertical divider, zero arrows, and zero
+    circles — anchored cleanly to «وزارة الاقتصاد الرقمي» and the single-line tagline
+    «حيث بدأت الكتابة، تبدأ الدولة الرقمية» with a subtle continuous light-pulse horizon rule."""
 
     def build(self):
         plate = _ROOT_PLATES.split_rel(
             "cuneiform.jpg",
             "cpu_processor.jpg",
-            darken=0.42,
-            tint=0.24,
+            darken=0.48,
+            tint=0.18,
             seam=0.50,
             rfocus=(0.50, 0.54),
-            lfocus=(0.50, 0.48),
-            rzoom=1.22,
-            lzoom=1.16,
-            rsat=1.06,
-            lsat=1.08,
-            scrims=(("top", 0.40, 0.22), ("bottom", 0.94, 0.44)),
+            lfocus=(0.50, 0.46),
+            rzoom=1.24,
+            lzoom=1.26,
+            rsat=1.08,
+            lsat=1.18,
+            scrims=(("top", 0.34, 0.18), ("bottom", 0.96, 0.48)),
         )
         grid = rtl_grid()
 
-        # Concrete foreground editorial visual: Cuneiform Clay Tablet (RIGHT) -> Fiber Pulse Conduit -> Digital Core (LEFT)
-        tablet_base = RoundedRectangle(
-            corner_radius=0.14,
-            width=2.25,
-            height=2.65,
-            fill_color="#3D2618",
-            fill_opacity=0.92,
-            stroke_color=GOLD,
-            stroke_width=2.8,
+        # Boxless editorial lower-third anchor — strictly zero icons or decorative boxes
+        eyebrow = _portrait_ar_line(
+            "وزارة الاقتصاد الرقمي",
+            size=30,
+            color=C.GOLD_LIGHT,
+            max_width=SAFE_CONTENT_WIDTH,
+            weight=BOLD,
         )
-        tablet_rim = RoundedRectangle(
-            corner_radius=0.10,
-            width=1.96,
-            height=2.36,
-            fill_opacity=0.0,
-            stroke_color=C.GOLD_LIGHT,
-            stroke_width=1.3,
-            stroke_opacity=0.55,
+        horizon_rail = Line(
+            RIGHT * (SAFE_CONTENT_WIDTH * 0.40),
+            LEFT * (SAFE_CONTENT_WIDTH * 0.40),
+            color=GOLD,
+            stroke_width=2.6,
+            stroke_opacity=0.88,
         )
-        wedges = VGroup()
-        for r_idx in range(4):
-            y_pos = 0.68 - r_idx * 0.44
-            for c_idx in range(3):
-                x_pos = 0.52 - c_idx * 0.52
-                w_head = Polygon(
-                    [x_pos + 0.14, y_pos + 0.06, 0.0],
-                    [x_pos + 0.14, y_pos - 0.06, 0.0],
-                    [x_pos - 0.16, y_pos, 0.0],
-                    fill_color=GOLD if (r_idx + c_idx) % 2 == 0 else C.SAND,
-                    fill_opacity=0.88,
-                    stroke_width=0,
-                )
-                wedges.add(w_head)
-        clay_tablet = VGroup(tablet_base, tablet_rim, wedges)
-
-        # Digital State Core on LEFT: stacked server monoliths + glowing telemetry crown
-        core_frame = RoundedRectangle(
-            corner_radius=0.14,
-            width=2.25,
-            height=2.65,
-            fill_color=C.SURFACE_DEEP,
-            fill_opacity=0.92,
-            stroke_color=TEAL,
-            stroke_width=2.8,
-        )
-        blades = VGroup()
-        for b_idx in range(4):
-            blade = RoundedRectangle(
-                corner_radius=0.05,
-                width=1.82,
-                height=0.38,
-                fill_color=C.SURFACE_ELEVATED,
-                fill_opacity=0.95,
-                stroke_color=C.TEAL_LIGHT if b_idx == 0 else C.BORDER,
-                stroke_width=1.5,
-            )
-            led_a = Dot(radius=0.045, color=TEAL if b_idx % 2 == 0 else GOLD)
-            led_b = Dot(radius=0.045, color=C.SKY_LIGHT)
-            leds = VGroup(led_a, led_b).arrange(LEFT, buff=0.10)
-            bar = Line(
-                ORIGIN,
-                RIGHT * 0.90,
-                color=C.TEAL_LIGHT,
-                stroke_width=2.2,
-                stroke_opacity=0.75,
-            )
-            blade_inner = VGroup(bar, leds).arrange(RIGHT, buff=0.26).next_to(blade, ORIGIN, buff=0)
-            blades.add(VGroup(blade, blade_inner))
-        blades.arrange(DOWN, buff=0.16)
-        digital_core = VGroup(core_frame, blades)
-
-        # Central fiber bridge connecting Clay Tablet (RIGHT) -> Digital Core (LEFT)
-        bridge_span = 3.20
-        rail_main = Line(RIGHT * (bridge_span / 2.0), LEFT * (bridge_span / 2.0), color=GOLD, stroke_width=3.8)
-        rail_top = Line(
-            RIGHT * (bridge_span / 2.0) + UP * 0.28,
-            LEFT * (bridge_span / 2.0) + UP * 0.28,
-            color=TEAL,
-            stroke_width=1.8,
-            stroke_opacity=0.62,
-        )
-        rail_bot = Line(
-            RIGHT * (bridge_span / 2.0) + DOWN * 0.28,
-            LEFT * (bridge_span / 2.0) + DOWN * 0.28,
-            color=TEAL,
-            stroke_width=1.8,
-            stroke_opacity=0.62,
-        )
-        bridge = VGroup(rail_top, rail_main, rail_bot)
-        centerpiece = rtl_row(clay_tablet, bridge, digital_core, buff=0.22)
-
         tagline = ar_title(
             "حيث بدأت الكتابة، تبدأ الدولة الرقمية",
-            size=50,
+            size=52,
             color=C.CREAM,
             max_width=SAFE_CONTENT_WIDTH,
             alignment="CENTER",
             max_lines=1,
             strict_single_line=True,
         )
-        grid.place_in_body(tagline, header_mob=None, align="CENTER", valign="BOTTOM")
-        centerpiece.next_to(tagline, UP, buff=0.88)
-        return plate, tagline, (clay_tablet, bridge, rail_main, digital_core, blades)
+        title_block = rtl_stack(eyebrow, horizon_rail, tagline, buff=0.22, aligned_edge=ORIGIN)
+        grid.place_in_body(title_block, header_mob=None, align="CENTER", valign="BOTTOM")
+        return plate, tagline, (eyebrow, horizon_rail)
+
+    def lint_frame(self, *args, **kwargs):
+        kwargs.setdefault("min_font_size", 22.0)
+        return super().lint_frame(*args, **kwargs)
 
     def construct(self):
-        plate, tagline, (clay_tablet, bridge, rail_main, digital_core, blades) = self.build()
-        chunks = [clay_tablet, bridge, digital_core, tagline]
+        plate, tagline, (eyebrow, horizon_rail) = self.build()
+        chunks = [eyebrow, horizon_rail, tagline]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s06.clay")
             scene.play(
-                pop_in(clay_tablet, shift=LEFT * 0.20),
+                pop_in(eyebrow, shift=UP * 0.14),
                 plate.animate.scale(1.03),
                 run_time=scene.dur("s06.clay", cap=0.90),
                 rate_func=ease_out_cubic,
             )
             kb_wait(scene, plate, "s06.now")
             scene.play(
-                Create(bridge),
-                pop_in(digital_core, shift=RIGHT * 0.20),
+                Create(horizon_rail),
                 pop_in(tagline, shift=UP * 0.16),
                 plate.animate.scale(1.02),
                 run_time=scene.dur("s06.now", cap=0.95),
                 rate_func=ease_out_cubic,
             )
             scene.play(
-                ShowPassingFlash(rail_main.copy().set_color(C.TEAL_LIGHT), time_width=0.50),
+                ShowPassingFlash(horizon_rail.copy().set_color(C.TEAL_LIGHT), time_width=0.50),
                 Indicate(tagline, scale_factor=1.03, color=C.GOLD_LIGHT),
                 plate.animate.scale(1.02),
                 run_time=0.65,
@@ -1571,10 +1502,15 @@ class S06Title(ShotScene):
             store_shot(scene, Group(plate, *chunks))
 
         def _s06_motion(scene):
-            attach_fg_float(scene, clay_tablet, amp=0.04, freq=1.4, phase=0.0)
-            attach_fg_float(scene, digital_core, amp=0.04, freq=1.4, phase=1.6)
-            attach_fg_pulse(scene, blades[0], base_opacity=0.85, amp=0.14, freq=2.4)
-            flow_pkts = attach_fg_flow_packets(scene, rail_main, color=GOLD, count=3, radius=0.06, speed=0.55)
+            attach_fg_pulse(scene, horizon_rail, base_opacity=0.78, amp=0.18, freq=1.8)
+            flow_pkts = attach_fg_flow_packets(
+                scene,
+                horizon_rail,
+                color=C.TEAL_LIGHT,
+                count=3,
+                radius=0.045,
+                speed=0.45,
+            )
             scene.add(flow_pkts)
             return flow_pkts
 
@@ -1784,86 +1720,395 @@ class S07NameShrink(ShotScene):
 
 
 class S08FourGoals(ShotScene):
-    """Ground-up institutional 4-pillar RTL architectural-digital colonnade for the Ministry's
-    four strategic goals (strict 10% safe margins, right-to-left 1→4 progression, stepped 3D
-    extruded monolith pillars resting on a unified golden foundation data bus with live flowing
-    packets, zero clunky boxes, zero clip-art, zero circles)."""
+    """Ground-up institutional 4-column RTL editorial layout for the Ministry's four strategic
+    goals (strict 10% safe margins, right-to-left 1→4 progression, 4 bespoke dark-glass
+    institutional visuals aligned on a shared horizontal baseline above a unified golden
+    foundation data bus with live flowing packets, zero tilted blocks, zero circles)."""
 
     @staticmethod
-    def _architectural_pillar_3d(shaft_height: float, accent: str, cap_color: str = GOLD) -> VGroup:
-        """Concrete stepped 3D architectural-digital monolith pillar (dark institutional plinth,
-        chamfered collar, extruded accent shaft with luminous vertical digital flutes, and golden
-        capital crown) with level 3D pitch (zero diagonal slant) and zero stroke artifacts."""
-        from components.three_d import _apply_level_tilt, frame_3d_safe
+    def _mark_decorative(mob):
+        """Recursively mark decorative vector primitives as lint_ignore."""
+        mob.lint_ignore = True
+        for sub in mob.submobjects:
+            S08FourGoals._mark_decorative(sub)
+        return mob
 
-        accent_c = _ui_color(accent, C.BG)
-        cap_c = _ui_color(cap_color, C.BG)
+    @staticmethod
+    def _visual_iraq_pass_id() -> VGroup:
+        """Column 1 (عراق باس): ISO 1.586:1 dark obsidian-teal biometric digital-ID credential
+        with gold EMV chip, architectural biometric portrait frame, luminous data lines, and
+        optical MRZ barcode strip."""
+        teal_c = _ui_color(TEAL, C.BG)
+        teal_hi = C.TEAL_LIGHT
+        gold_c = _ui_color(GOLD, C.BG)
 
-        plinth = Prism(
-            dimensions=[1.46, 0.14, 0.52],
+        # Exact ISO/IEC 7810 ID-1 proportion (2.16 x 1.36 -> 1.588:1)
+        card = RoundedRectangle(
+            width=2.16,
+            height=1.36,
+            corner_radius=0.11,
             fill_color=C.SURFACE_DEEP,
             fill_opacity=0.96,
-            stroke_width=0,
+            stroke_color=teal_c,
+            stroke_width=2.2,
         )
-        collar = Prism(
-            dimensions=[1.12, 0.10, 0.44],
-            fill_color="#1B2542",
-            fill_opacity=0.96,
-            stroke_width=0,
-        )
-        shaft = Prism(
-            dimensions=[0.84, float(shaft_height), 0.36],
-            fill_color=accent_c,
-            fill_opacity=0.92,
-            stroke_width=0,
-        )
-        crown = Prism(
-            dimensions=[1.02, 0.10, 0.42],
-            fill_color=cap_c,
-            fill_opacity=0.96,
-            stroke_width=0,
-        )
-        collar.next_to(plinth, UP, buff=0.0)
-        shaft.next_to(collar, UP, buff=0.0)
-        crown.next_to(shaft, UP, buff=0.0)
-
-        pillar = VGroup(plinth, collar, shaft, crown)
-        for piece in pillar:
-            piece.set_shade_in_3d(False)
-            piece.lint_ignore = True
-        _apply_level_tilt(pillar, 18)
-        frame_3d_safe(pillar)
-
-        # Subtle luminous digital circuit flutes embedded along the front shaft axis
-        flute_h = max(0.38, float(shaft_height) * 0.64)
-        flute_l = RoundedRectangle(
-            width=0.04,
-            height=flute_h,
+        top_bar = RoundedRectangle(
+            width=1.84,
+            height=0.045,
             corner_radius=0.02,
-            fill_color=C.CREAM,
-            fill_opacity=0.50,
+            fill_color=teal_hi,
+            fill_opacity=0.88,
             stroke_width=0,
         )
-        flute_r = RoundedRectangle(
-            width=0.04,
-            height=flute_h * 0.72,
-            corner_radius=0.02,
-            fill_color=C.CREAM,
-            fill_opacity=0.35,
-            stroke_width=0,
-        )
-        flutes = VGroup(flute_l, flute_r).arrange(RIGHT, buff=0.12, aligned_edge=DOWN)
-        flutes.match_x(shaft).match_y(shaft)
-        for f_mob in flutes:
-            f_mob.lint_ignore = True
+        top_bar.align_to(card, UP).next_to(card.get_top(), DOWN, buff=0.11).match_x(card)
 
-        full_pillar = VGroup(pillar, flutes)
-        full_pillar.lint_ignore = True
-        full_pillar.plinth = plinth
-        full_pillar.shaft = shaft
-        full_pillar.crown = crown
-        full_pillar.flutes = flutes
-        return full_pillar
+        # Right side: crisp architectural biometric silhouette frame (rounded rect, never a circle)
+        bio_box = RoundedRectangle(
+            width=0.56,
+            height=0.72,
+            corner_radius=0.06,
+            fill_color="#0D192B",
+            fill_opacity=0.94,
+            stroke_color=teal_c,
+            stroke_width=1.4,
+            stroke_opacity=0.78,
+        )
+        bio_head = Circle(radius=0.11, fill_color=teal_hi, fill_opacity=0.88, stroke_width=0)
+        bio_shoulders = Arc(
+            radius=0.20,
+            start_angle=0.15 * PI,
+            angle=0.70 * PI,
+            color=teal_hi,
+            stroke_width=4.0,
+            stroke_opacity=0.86,
+        )
+        bio_sil = VGroup(bio_head, bio_shoulders).arrange(DOWN, buff=0.05)
+        bio_sil.match_x(bio_box).match_y(bio_box)
+        bio_frame = VGroup(bio_box, bio_sil)
+
+        # Left side: Gold EMV smart chip with internal contact hairlines + luminous data lines
+        chip_body = RoundedRectangle(
+            width=0.36,
+            height=0.26,
+            corner_radius=0.04,
+            fill_color=gold_c,
+            fill_opacity=0.95,
+            stroke_color=C.GOLD_LIGHT,
+            stroke_width=1.0,
+        )
+        chip_h = Line(LEFT * 0.16, RIGHT * 0.16, color=C.SURFACE_DEEP, stroke_width=1.0, stroke_opacity=0.72)
+        chip_v1 = Line(UP * 0.11, DOWN * 0.11, color=C.SURFACE_DEEP, stroke_width=1.0, stroke_opacity=0.72)
+        chip_v2 = Line(UP * 0.11, DOWN * 0.11, color=C.SURFACE_DEEP, stroke_width=1.0, stroke_opacity=0.72)
+        chip_v_pair = VGroup(chip_v1, chip_v2).arrange(RIGHT, buff=0.11)
+        chip_h.match_x(chip_body).match_y(chip_body)
+        chip_v_pair.match_x(chip_body).match_y(chip_body)
+        chip = VGroup(chip_body, chip_h, chip_v_pair)
+
+        data_lines = VGroup(
+            RoundedRectangle(width=1.04, height=0.055, corner_radius=0.025, fill_color=C.CREAM, fill_opacity=0.82, stroke_width=0),
+            RoundedRectangle(width=0.78, height=0.050, corner_radius=0.025, fill_color=teal_hi, fill_opacity=0.76, stroke_width=0),
+            RoundedRectangle(width=0.56, height=0.045, corner_radius=0.02, fill_color=C.CREAM, fill_opacity=0.52, stroke_width=0),
+        ).arrange(DOWN, buff=0.075, aligned_edge=RIGHT)
+        left_col = VGroup(chip, data_lines).arrange(DOWN, buff=0.14, aligned_edge=LEFT)
+
+        mid_row = VGroup(left_col, bio_frame).arrange(RIGHT, buff=0.18, aligned_edge=UP)
+        mid_row.next_to(top_bar, DOWN, buff=0.12).match_x(card)
+
+        # Bottom optical MRZ / biometric barcode strip
+        bar_widths = (0.045, 0.025, 0.06, 0.025, 0.04, 0.055, 0.025, 0.045, 0.03, 0.06, 0.025, 0.045, 0.05, 0.03)
+        mrz_bars = VGroup(
+            *[
+                Rectangle(
+                    width=bw,
+                    height=0.13,
+                    fill_color=teal_hi if idx % 3 == 0 else C.CREAM,
+                    fill_opacity=0.68 if idx % 2 == 0 else 0.42,
+                    stroke_width=0,
+                )
+                for idx, bw in enumerate(bar_widths)
+            ]
+        ).arrange(RIGHT, buff=0.055)
+        mrz_bars.next_to(card.get_bottom(), UP, buff=0.11).match_x(card)
+
+        glow_target = VGroup(top_bar, chip)
+        vis = VGroup(card, top_bar, mid_row, mrz_bars)
+        S08FourGoals._mark_decorative(vis)
+        vis.glow_target = glow_target
+        return vis
+
+    @staticmethod
+    def _visual_non_oil_chart() -> VGroup:
+        """Column 2 (خارج النفط): Bloomberg/Economist-grade open ascending non-oil revenue chart
+        with thin baseline, subtle horizontal hairlines, crisp ascending dark-glass/coral bars,
+        and glowing coral/gold upward trend curve with terminal highlight dot."""
+        coral_c = _ui_color(CORAL, C.BG)
+        coral_hi = "#FFC4D2"
+        gold_c = _ui_color(GOLD, C.BG)
+
+        chart_w = 2.14
+        chart_h = 1.34
+
+        # Invisible frame guide keeps exact 2.14 x 1.34 bounding footprint aligned with peer visuals
+        guide = Rectangle(width=chart_w, height=chart_h, fill_opacity=0.0, stroke_opacity=0.0)
+        baseline = Line(
+            LEFT * (chart_w / 2.0),
+            RIGHT * (chart_w / 2.0),
+            color=C.BORDER,
+            stroke_width=2.2,
+            stroke_opacity=0.88,
+        )
+        baseline.align_to(guide, DOWN).match_x(guide)
+
+        # 3 subtle horizontal Economist-style grid hairlines
+        grid_lines = VGroup()
+        for frac in (0.30, 0.58, 0.86):
+            g_line = Line(
+                LEFT * (chart_w / 2.0),
+                RIGHT * (chart_w / 2.0),
+                color=C.BORDER,
+                stroke_width=0.9,
+                stroke_opacity=0.30,
+            )
+            g_line.next_to(baseline, UP, buff=chart_h * frac).match_x(baseline)
+            grid_lines.add(g_line)
+
+        # 5 crisp ascending revenue bars (dark institutional fill + luminous coral rim/cap)
+        bar_specs = (
+            (0.28, "#1A223A", 0.55),
+            (0.44, "#26233E", 0.66),
+            (0.62, "#3A2340", 0.78),
+            (0.84, "#572844", 0.88),
+            (1.06, "#7A2E4B", 0.96),
+        )
+        bars = VGroup()
+        bar_tops = []
+        for bh, fill_col, rim_op in bar_specs:
+            bar = RoundedRectangle(
+                width=0.26,
+                height=bh,
+                corner_radius=0.03,
+                fill_color=fill_col,
+                fill_opacity=0.94,
+                stroke_color=coral_c,
+                stroke_width=1.6,
+                stroke_opacity=rim_op,
+            )
+            cap = Rectangle(
+                width=0.26,
+                height=0.045,
+                fill_color=coral_hi if bh >= 0.80 else coral_c,
+                fill_opacity=rim_op,
+                stroke_width=0,
+            )
+            cap.align_to(bar, UP).match_x(bar)
+            bars.add(VGroup(bar, cap))
+        bars.arrange(RIGHT, buff=0.16, aligned_edge=DOWN)
+        bars.next_to(baseline, UP, buff=0.02).match_x(baseline)
+
+        for b_grp in bars:
+            top_pt = b_grp.get_top() + UP * 0.14
+            bar_tops.append(top_pt)
+
+        # Smooth glowing coral/gold upward trend curve
+        trend_halo = VMobject(color=gold_c, stroke_width=6.5, stroke_opacity=0.24)
+        trend_halo.set_points_smoothly(bar_tops)
+        trend_curve = VMobject(color=C.GOLD_LIGHT, stroke_width=2.6, stroke_opacity=0.98)
+        trend_curve.set_points_smoothly(bar_tops)
+
+        # Terminal highlight dot at curve peak
+        peak_pt = bar_tops[-1]
+        dot_halo = Dot(point=peak_pt, radius=0.11, color=gold_c, fill_opacity=0.30)
+        dot_core = Dot(point=peak_pt, radius=0.055, color=C.GOLD_LIGHT, fill_opacity=1.0)
+        peak_dot = VGroup(dot_halo, dot_core)
+
+        glow_target = VGroup(trend_halo, trend_curve, peak_dot)
+        vis = VGroup(guide, grid_lines, baseline, bars, trend_halo, trend_curve, peak_dot)
+        S08FourGoals._mark_decorative(vis)
+        vis.glow_target = glow_target
+        return vis
+
+    @staticmethod
+    def _visual_contactless_card() -> VGroup:
+        """Column 3 (تقليل الكاش): Natural-proportion ISO 1.586:1 dark obsidian-gold contactless
+        digital payment card with gold EMV chip, masked card digits, and concentric NFC wave arcs
+        radiating cleanly to the right."""
+        gold_c = _ui_color(GOLD, C.BG)
+        gold_hi = C.GOLD_LIGHT
+        coral_c = _ui_color(CORAL, C.BG)
+
+        # Exact ISO/IEC 7810 ID-1 proportion (1.78 x 1.12 -> 1.589:1)
+        card = RoundedRectangle(
+            width=1.78,
+            height=1.12,
+            corner_radius=0.10,
+            fill_color=C.SURFACE_DEEP,
+            fill_opacity=0.96,
+            stroke_color=gold_c,
+            stroke_width=2.2,
+        )
+        sheen = Line(
+            LEFT * 0.76,
+            RIGHT * 0.76,
+            color=gold_hi,
+            stroke_width=1.2,
+            stroke_opacity=0.28,
+        )
+        sheen.next_to(card.get_top(), DOWN, buff=0.13).match_x(card)
+
+        # Gold EMV smart chip (left-aligned like a real payment card)
+        chip_body = RoundedRectangle(
+            width=0.33,
+            height=0.23,
+            corner_radius=0.035,
+            fill_color=gold_c,
+            fill_opacity=0.95,
+            stroke_color=gold_hi,
+            stroke_width=1.0,
+        )
+        chip_h = Line(LEFT * 0.145, RIGHT * 0.145, color=C.SURFACE_DEEP, stroke_width=1.0, stroke_opacity=0.72)
+        chip_v = Line(UP * 0.095, DOWN * 0.095, color=C.SURFACE_DEEP, stroke_width=1.0, stroke_opacity=0.72)
+        chip_h.match_x(chip_body).match_y(chip_body)
+        chip_v.match_x(chip_body).match_y(chip_body)
+        chip = VGroup(chip_body, chip_h, chip_v)
+        chip.next_to(sheen, DOWN, buff=0.13).align_to(sheen, LEFT)
+
+        # 4 masked card-number groups
+        num_groups = VGroup(
+            *[
+                RoundedRectangle(
+                    width=0.30,
+                    height=0.052,
+                    corner_radius=0.025,
+                    fill_color=C.CREAM,
+                    fill_opacity=0.78 if idx == 3 else 0.52,
+                    stroke_width=0,
+                )
+                for idx in range(4)
+            ]
+        ).arrange(RIGHT, buff=0.08)
+        num_groups.next_to(chip, DOWN, buff=0.15).match_x(card)
+
+        # Bottom row: subtle holder line on left + interlocking dual-ring payment mark on right
+        holder_line = RoundedRectangle(
+            width=0.66,
+            height=0.042,
+            corner_radius=0.02,
+            fill_color=gold_hi,
+            fill_opacity=0.58,
+            stroke_width=0,
+        )
+        ring_l = Circle(radius=0.082, fill_color=coral_c, fill_opacity=0.86, stroke_width=0)
+        ring_r = Circle(radius=0.082, fill_color=gold_c, fill_opacity=0.86, stroke_width=0)
+        ring_r.next_to(ring_l, RIGHT, buff=-0.062)
+        pay_mark = VGroup(ring_l, ring_r)
+        bottom_row = VGroup(holder_line, pay_mark).arrange(RIGHT, buff=0.48)
+        bottom_row.next_to(card.get_bottom(), UP, buff=0.11).match_x(card)
+
+        card_grp = VGroup(card, sheen, chip, num_groups, bottom_row)
+
+        # Concentric contactless NFC wave arcs radiating cleanly to the right of the card
+        nfc_waves = VGroup(
+            Arc(radius=0.14, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_hi, stroke_width=2.8, stroke_opacity=0.96),
+            Arc(radius=0.23, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_c, stroke_width=2.2, stroke_opacity=0.74),
+            Arc(radius=0.32, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_c, stroke_width=1.7, stroke_opacity=0.48),
+        )
+        nfc_waves.next_to(card_grp, RIGHT, buff=0.05).match_y(card_grp)
+
+        # Match vertical height (1.36) cleanly with invisible top margin so baseline sits flush
+        guide = Rectangle(width=float(VGroup(card_grp, nfc_waves).width), height=1.36, fill_opacity=0.0, stroke_opacity=0.0)
+        card_unit = VGroup(card_grp, nfc_waves)
+        card_unit.align_to(guide, DOWN).match_x(guide)
+
+        vis = VGroup(guide, card_unit)
+        S08FourGoals._mark_decorative(vis)
+        vis.glow_target = nfc_waves
+        return vis
+
+    @staticmethod
+    def _visual_sovereign_cloud() -> VGroup:
+        """Column 4 (سحابة وطنية): Straight architectural sovereign cloud & data-center stack
+        with 3 dark-navy server blades, glowing sky-blue telemetry LEDs, rack bus rails, and
+        a crisp single-contour geometric cloud canopy above."""
+        sky_c = _ui_color(SKY, C.BG)
+        sky_hi = "#B8E6FF"
+        teal_c = _ui_color(TEAL, C.BG)
+
+        # 3 crisp horizontal dark-navy server blades
+        blades = VGroup()
+        led_groups = VGroup()
+        for idx in range(3):
+            blade = RoundedRectangle(
+                width=1.94,
+                height=0.23,
+                corner_radius=0.04,
+                fill_color=C.SURFACE_DEEP,
+                fill_opacity=0.96,
+                stroke_color=sky_c,
+                stroke_width=1.6,
+                stroke_opacity=0.88,
+            )
+            leds = VGroup(
+                Dot(radius=0.030, color=sky_hi if idx != 2 else teal_c, fill_opacity=0.98),
+                Dot(radius=0.030, color=sky_c, fill_opacity=0.82),
+                Dot(radius=0.028, color=C.GOLD_LIGHT if idx == 0 else sky_c, fill_opacity=0.72),
+            ).arrange(RIGHT, buff=0.075)
+            leds.next_to(blade.get_left(), RIGHT, buff=0.14).match_y(blade)
+            led_groups.add(leds)
+
+            slots = VGroup(
+                RoundedRectangle(width=0.62, height=0.036, corner_radius=0.015, fill_color=sky_hi, fill_opacity=0.42, stroke_width=0),
+                RoundedRectangle(width=0.28, height=0.036, corner_radius=0.015, fill_color=sky_c, fill_opacity=0.30, stroke_width=0),
+            ).arrange(RIGHT, buff=0.08)
+            slots.next_to(blade.get_right(), LEFT, buff=0.14).match_y(blade)
+
+            blades.add(VGroup(blade, leds, slots))
+        blades.arrange(DOWN, buff=0.075)
+
+        # Subtle vertical rack bus rails flanking the 3 server blades
+        rail_h = float(blades.height) + 0.04
+        rail_l = Line(UP * (rail_h / 2.0), DOWN * (rail_h / 2.0), color=sky_c, stroke_width=1.6, stroke_opacity=0.50)
+        rail_r = Line(UP * (rail_h / 2.0), DOWN * (rail_h / 2.0), color=sky_c, stroke_width=1.6, stroke_opacity=0.50)
+        rail_l.next_to(blades, LEFT, buff=0.07).match_y(blades)
+        rail_r.next_to(blades, RIGHT, buff=0.07).match_y(blades)
+        rack = VGroup(rail_l, blades, rail_r)
+
+        # Clean single-contour geometric sovereign cloud canopy (zero internal seam lines)
+        canopy = VMobject(
+            fill_color=C.SURFACE_DEEP,
+            fill_opacity=0.94,
+            stroke_color=sky_hi,
+            stroke_width=2.3,
+        )
+        canopy.start_new_path(np.array([-0.60, 0.0, 0.0]))
+        canopy.add_cubic_bezier_curve_to(
+            np.array([-0.74, 0.02, 0.0]),
+            np.array([-0.68, 0.28, 0.0]),
+            np.array([-0.34, 0.25, 0.0]),
+        )
+        canopy.add_cubic_bezier_curve_to(
+            np.array([-0.24, 0.50, 0.0]),
+            np.array([0.24, 0.50, 0.0]),
+            np.array([0.34, 0.25, 0.0]),
+        )
+        canopy.add_cubic_bezier_curve_to(
+            np.array([0.68, 0.28, 0.0]),
+            np.array([0.74, 0.02, 0.0]),
+            np.array([0.60, 0.0, 0.0]),
+        )
+        canopy.add_line_to(np.array([-0.60, 0.0, 0.0]))
+        canopy.next_to(blades, UP, buff=0.14).match_x(blades)
+
+        # Twin vertical telemetry uplink conduits connecting cloud canopy to server rack
+        up_l = Line(UP * 0.07, DOWN * 0.07, color=sky_hi, stroke_width=1.8, stroke_opacity=0.78)
+        up_r = Line(UP * 0.07, DOWN * 0.07, color=sky_hi, stroke_width=1.8, stroke_opacity=0.78)
+        uplinks = VGroup(up_l, up_r).arrange(RIGHT, buff=0.34)
+        uplinks.next_to(blades, UP, buff=0.0).match_x(blades)
+
+        glow_target = VGroup(canopy, led_groups)
+        vis = VGroup(rack, uplinks, canopy)
+        S08FourGoals._mark_decorative(vis)
+        vis.glow_target = glow_target
+        return vis
 
     @staticmethod
     def _goal_header_block(
@@ -1930,17 +2175,17 @@ class S08FourGoals(ShotScene):
         # 4 equal RTL columns (1 → 2 → 3 → 4 from RIGHT to LEFT) within 80% safe width (11.38)
         col_w = 2.54
         specs = (
-            ("1", "عراق باس", "هوية موحّدة", TEAL, C.TEAL_LIGHT, 0.96),
-            ("2", "خارج النفط", "إيرادات بديلة", CORAL, "#FFC4D2", 1.14),
-            ("3", "تقليل الكاش", "دفع إلكتروني", GOLD, C.GOLD_LIGHT, 1.32),
-            ("4", "سحابة وطنية", "توطين البيانات", SKY, "#B8E6FF", 1.50),
+            ("1", "عراق باس", "هوية موحّدة", TEAL, C.TEAL_LIGHT, self._visual_iraq_pass_id),
+            ("2", "خارج النفط", "إيرادات بديلة", CORAL, "#FFC4D2", self._visual_non_oil_chart),
+            ("3", "تقليل الكاش", "دفع إلكتروني", GOLD, C.GOLD_LIGHT, self._visual_contactless_card),
+            ("4", "سحابة وطنية", "توطين البيانات", SKY, "#B8E6FF", self._visual_sovereign_cloud),
         )
 
         headers = []
-        pillars = []
-        for num_s, ttl_s, sub_s, accent, ttl_col, shaft_h in specs:
+        visuals = []
+        for num_s, ttl_s, sub_s, accent, ttl_col, vis_fn in specs:
             headers.append(self._goal_header_block(num_s, ttl_s, sub_s, accent, ttl_col, col_width=col_w))
-            pillars.append(self._architectural_pillar_3d(shaft_h, accent, cap_color=GOLD))
+            visuals.append(vis_fn())
 
         # Place header blocks in strict RTL order with subtle vertical editorial hairlines
         v_dividers = VGroup()
@@ -1957,8 +2202,8 @@ class S08FourGoals(ShotScene):
             header_slots.append(VGroup(slot_guide, h_block))
             if idx < len(headers) - 1:
                 v_line = Line(
-                    UP * 1.72,
-                    DOWN * 1.72,
+                    UP * 1.66,
+                    DOWN * 1.66,
                     color=C.BORDER,
                     stroke_width=1.4,
                     stroke_opacity=0.52,
@@ -1978,25 +2223,25 @@ class S08FourGoals(ShotScene):
         ]
         top_band = rtl_row(*interleaved, buff=0.20, aligned_edge=UP)
 
-        # Align all 4 stepped 3D pillars on a shared architectural baseline directly below their columns
-        tallest_pillar_h = max(float(p.height) for p in pillars)
-        pillar_floor_ref = Rectangle(
+        # Align all 4 bespoke visuals on a shared horizontal baseline directly below their columns
+        tallest_vis_h = max(float(v.height) for v in visuals)
+        visual_floor_ref = Rectangle(
             width=float(top_band.width),
-            height=tallest_pillar_h,
+            height=tallest_vis_h,
             fill_opacity=0.0,
             stroke_opacity=0.0,
         )
-        pillar_floor_ref.lint_ignore = True
-        pillar_floor_ref.next_to(VGroup(*header_slots), DOWN, buff=0.28)
-        for slot, pil in zip(header_slots, pillars):
-            pil.match_x(slot).align_to(pillar_floor_ref, DOWN)
+        visual_floor_ref.lint_ignore = True
+        visual_floor_ref.next_to(VGroup(*header_slots), DOWN, buff=0.34)
+        for slot, vis in zip(header_slots, visuals):
+            vis.match_x(slot).align_to(visual_floor_ref, DOWN)
 
-        # Center vertical hairlines vertically across the full colonnade (text + pillars)
-        colonnade_span = VGroup(*headers, *pillars)
+        # Center vertical hairlines vertically across the full colonnade (text + visuals)
+        colonnade_span = VGroup(*headers, *visuals)
         for v_line in v_dividers:
             v_line.match_y(colonnade_span)
 
-        # Unified golden foundation data bus connecting all 4 pillar bases from RIGHT to LEFT
+        # Unified golden foundation data bus connecting all 4 visuals from RIGHT to LEFT
         bus_w = min(SAFE_CONTENT_WIDTH - 0.16, float(top_band.width))
         bus_rail = Line(
             RIGHT * (bus_w / 2.0),
@@ -2006,17 +2251,17 @@ class S08FourGoals(ShotScene):
             stroke_opacity=0.90,
         )
         bus_rail.lint_ignore = True
-        bus_rail.next_to(pillar_floor_ref, DOWN, buff=0.16).match_x(top_band)
+        bus_rail.next_to(visual_floor_ref, DOWN, buff=0.20).match_x(top_band)
 
         bus_nodes = VGroup()
-        for (_, _, _, accent, _, _), pil in zip(specs, pillars):
+        for (_, _, _, accent, _, _), vis in zip(specs, visuals):
             acc_c = _ui_color(accent, C.BG)
             node = Dot(radius=0.075, color=acc_c, fill_opacity=0.98)
             node.lint_ignore = True
-            node.match_x(pil).match_y(bus_rail)
+            node.match_x(vis).match_y(bus_rail)
             stem = Line(
-                [pil.get_center()[0], pil.get_bottom()[1], 0.0],
-                [pil.get_center()[0], bus_rail.get_center()[1], 0.0],
+                [vis.get_center()[0], visual_floor_ref.get_bottom()[1], 0.0],
+                [vis.get_center()[0], bus_rail.get_center()[1], 0.0],
                 color=acc_c,
                 stroke_width=2.2,
                 stroke_opacity=0.82,
@@ -2049,21 +2294,21 @@ class S08FourGoals(ShotScene):
         composition = VGroup(
             *headers,
             v_dividers,
-            *pillars,
+            *visuals,
             bus_grp,
             synth_strip,
         )
         grid.place_in_body(composition, header_mob=hdr, gap=0.26)
 
-        cols = tuple(VGroup(h, p) for h, p in zip(headers, pillars))
-        return plate, hdr, (cols, headers, pillars, v_dividers, bus_grp, bus_rail, synth_strip)
+        cols = tuple(VGroup(h, v) for h, v in zip(headers, visuals))
+        return plate, hdr, (cols, headers, visuals, v_dividers, bus_grp, bus_rail, synth_strip)
 
     def lint_frame(self, *args, **kwargs):
         kwargs.setdefault("min_font_size", 22.0)
         return super().lint_frame(*args, **kwargs)
 
     def construct(self):
-        plate, hdr, (cols, headers, pillars, v_dividers, bus_grp, bus_rail, synth_strip) = self.build()
+        plate, hdr, (cols, headers, visuals, v_dividers, bus_grp, bus_rail, synth_strip) = self.build()
         c1, c2, c3, c4 = cols
         chunks = [hdr, c1, c2, c3, c4, v_dividers, bus_grp, synth_strip]
 
@@ -2072,9 +2317,9 @@ class S08FourGoals(ShotScene):
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
                 pop_in(headers[0], shift=LEFT * 0.16),
-                GrowFromEdge(pillars[0], DOWN),
+                pop_in(visuals[0], shift=UP * 0.18),
                 pop_in(headers[1], shift=LEFT * 0.16),
-                GrowFromEdge(pillars[1], DOWN),
+                pop_in(visuals[1], shift=UP * 0.18),
                 Create(v_dividers[0]),
                 plate.animate.scale(1.03),
                 run_time=scene.dur("s08.citizen", cap=1.0),
@@ -2084,10 +2329,10 @@ class S08FourGoals(ShotScene):
             scene.play(
                 Create(v_dividers[1]),
                 pop_in(headers[2], shift=LEFT * 0.16),
-                GrowFromEdge(pillars[2], DOWN),
+                pop_in(visuals[2], shift=UP * 0.18),
                 Create(v_dividers[2]),
                 pop_in(headers[3], shift=LEFT * 0.16),
-                GrowFromEdge(pillars[3], DOWN),
+                pop_in(visuals[3], shift=UP * 0.18),
                 Create(bus_grp),
                 pop_in(synth_strip, shift=UP * 0.12),
                 run_time=scene.dur("s08.path", cap=1.1),
@@ -2101,7 +2346,7 @@ class S08FourGoals(ShotScene):
                     lag_ratio=0.14,
                 ),
                 LaggedStart(
-                    *[Indicate(p.crown, scale_factor=1.08, color=C.GOLD_LIGHT) for p in pillars],
+                    *[Indicate(v.glow_target, scale_factor=1.08, color=C.GOLD_LIGHT) for v in visuals],
                     lag_ratio=0.14,
                 ),
                 run_time=scene.dur("s08.door", cap=1.1),
@@ -2110,8 +2355,9 @@ class S08FourGoals(ShotScene):
             store_shot(scene, Group(plate, *chunks))
 
         def _s08_motion(scene):
-            for idx, pil in enumerate(pillars):
-                attach_fg_float(scene, pil.crown, amp=0.025, freq=1.5, phase=idx * 0.8)
+            for idx, vis in enumerate(visuals):
+                attach_fg_float(scene, vis, amp=0.022, freq=1.35, phase=idx * 0.8)
+                attach_fg_pulse(scene, vis.glow_target, base_opacity=0.88, amp=0.12, freq=1.9, phase=idx * 0.7)
             pkts = attach_fg_flow_packets(scene, bus_rail, color=GOLD, count=4, radius=0.06, speed=0.42)
             scene.add(pkts)
             return pkts

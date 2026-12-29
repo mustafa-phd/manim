@@ -524,12 +524,20 @@ class S90OneRoofOneApp(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("التطبيق الموحد للهوية", accent=TEAL, title_size=60)
 
-        # RIGHT: Unified tall (~9:19.5) Iraq Pass smartphone UI mockup
+        # LEFT: Unified tall (~9:19.5) Iraq Pass smartphone UI mockup
         phone = _build_iraq_pass_phone(
             width=2.12,
             height=4.20,
             accent=TEAL,
             status_color=TEAL,
+            title_text=None,
+            sub_text=None,
+            show_qr=False,
+            show_chip=False,
+            show_bars=False,
+            show_app_grid=True,
+            show_dock=True,
+            show_status_chrome=True,
         )
 
         # CENTER: 3 animated stream feed connectors into the phone
@@ -537,14 +545,14 @@ class S90OneRoofOneApp(ShotScene):
         conduits = VGroup()
         pkts = VGroup()
         for col in stream_colors:
-            ln = _mark_lint_ignore(Line(LEFT * 0.36, RIGHT * 0.36, color=col, stroke_width=3.6, stroke_opacity=0.80))
+            ln = _mark_lint_ignore(Line(RIGHT * 0.36, LEFT * 0.36, color=col, stroke_width=3.6, stroke_opacity=0.80))
             pk = _mark_lint_ignore(Dot(ln.get_center(), radius=0.085, color=CREAM))
             pk.set_stroke(col, width=3.0)
             conduits.add(ln)
             pkts.add(pk)
         feed_stack = VGroup(*[VGroup(conduits[i], pkts[i]) for i in range(3)]).arrange(DOWN, buff=0.92)
 
-        # LEFT: IraqPass brand lockup + 3 crisp single-line features with styled icons
+        # RIGHT (Primary / Beginning in RTL): IraqPass brand lockup + 3 crisp single-line features
         ip_lbl = ar_title(
             "IraqPass",
             size=SIZE.card_title,
@@ -564,14 +572,14 @@ class S90OneRoofOneApp(ShotScene):
             size=SIZE.body,
             item_buff=0.40,
         )
-        left_col = rtl_stack(ip_lbl, points, buff=0.28, aligned_edge=RIGHT)
-        body = rtl_row(phone, feed_stack, left_col, buff=0.20)
+        right_col = rtl_stack(ip_lbl, points, buff=0.28, aligned_edge=RIGHT)
+        body = rtl_row(right_col, feed_stack, phone, buff=0.20)
         g.place_in_body(body, header_mob=hdr, gap=0.32)
         cine(
             self,
             p,
             hdr,
-            [(phone, "grow"), (feed_stack, "create"), (ip_lbl, "pop")] + [(r, "rise") for r in points.rows],
+            [(ip_lbl, "pop")] + [(r, "rise") for r in points.rows] + [(feed_stack, "create"), (phone, "grow")],
             fg_motion=[
                 ("float", phone, {"amp": 0.03, "freq": 1.5}),
                 ("pulse", feed_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
@@ -592,7 +600,7 @@ class S90OneRoofOneApp(ShotScene):
                 ),
                 (
                     [
-                        Indicate(phone.verified, scale_factor=1.18, color=GOLD),
+                        Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD),
                         Rotate(phone.scan_arc, angle=math.pi * 0.75),
                     ],
                     0.90,
@@ -624,7 +632,14 @@ class S91AppWithoutLaw(ShotScene):
             height=3.72,
             accent=C.TEAL_LIGHT,
             status_color=TEAL,
+            title_text=None,
+            sub_text=None,
             show_qr=False,
+            show_chip=False,
+            show_bars=False,
+            show_app_grid=True,
+            show_dock=True,
+            show_status_chrome=True,
         )
         r_ttl = fit_arabic_text(
             "تطبيق موعود",
