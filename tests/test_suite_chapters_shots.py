@@ -1331,6 +1331,14 @@ def test_ch01_s07_no_onscreen_within_naming_phrase_and_narration_intact():
     ]
     assert "علوم وتكنولوجيا" in s07_strings, "S07NameShrink must keep 'علوم وتكنولوجيا' on screen"
 
+    # Main title (header_zone) and section-dividing headers (parl_head, site_head) must stay BOLD
+    for node in ast.walk(s07_cls):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "ar_title":
+            w_kw = next((kw for kw in node.keywords if kw.arg == "weight"), None)
+            assert w_kw is not None and isinstance(w_kw.value, ast.Name) and w_kw.value.id in {"BOLD", "SEMIBOLD"}, (
+                f"S07NameShrink:L{node.lineno} section-dividing title must explicitly preserve BOLD/SEMIBOLD weight"
+            )
+
     # Spoken narration and cues must remain untouched
     script = (EPISODE_DIR / "script-round36.txt").read_text(encoding="utf-8")
     assert "الاقتصاد الرقمي والحوكمة والعلوم والتكنولوجيا" in script

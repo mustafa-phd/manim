@@ -2260,3 +2260,97 @@ def test_caption_hygiene_and_ttml10_safe_margin_guards():
     assert qc_local.validate_ttml_xml(bad_margin, require_rtl_marks=True)["ok"] is False
 
 
+def test_wave36_png_cicp_helpers_and_build_video_clip_save(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image):
+    """Verify W3C PNG cICP stdlib helpers, brand_assets deduplication, build_video clip saves, and QC enforcement."""
+    import struct
+    import zlib
+    from pipeline import brand_assets, build_video, common
+
+    raw_png = tmp_path / "raw.png"
+    pil_image.new("RGB", (64, 36), (18, 0, 43)).save(raw_png)
+    raw_bytes = raw_png.read_bytes()
+    assert common.read_png_cicp_bytes(raw_bytes) is None
+    assert common.has_srgb_cicp(raw_png) is False
+
+    # 1. Inject sRGB cICP immediately after IHDR with valid CRC32
+    tagged_bytes = common.inject_png_cicp_bytes(raw_bytes)
+    assert common.read_png_cicp_bytes(tagged_bytes) == common.PNG_CICP_SRGB_PAYLOAD
+    ihdr_len = struct.unpack(">I", tagged_bytes[8:12])[0]
+    after_ihdr = 8 + 12 + ihdr_len
+    chunk_len = struct.unpack(">I", tagged_bytes[after_ihdr : after_ihdr + 4])[0]
+    chunk_type = tagged_bytes[after_ihdr + 4 : after_ihdr + 8]
+    chunk_data = tagged_bytes[after_ihdr + 8 : after_ihdr + 8 + chunk_len]
+    chunk_crc = struct.unpack(">I", tagged_bytes[after_ihdr + 8 + chunk_len : after_ihdr + 12 + chunk_len])[0]
+    assert chunk_type == b"cICP" and chunk_len == 4 and chunk_data == common.PNG_CICP_SRGB_PAYLOAD
+    assert chunk_crc == (zlib.crc32(chunk_type + chunk_data) & 0xFFFFFFFF)
+
+    # 2. Idempotent replacement of existing non-sRGB cICP payload
+    hdr_payload = b"\x09\x10\x00\x01"
+    hdr_bytes = common.inject_png_cicp_bytes(tagged_bytes, cicp_payload=hdr_payload)
+    assert common.read_png_cicp_bytes(hdr_bytes) == hdr_payload
+    replaced = common.inject_png_cicp_bytes(hdr_bytes)
+    assert common.read_png_cicp_bytes(replaced) == common.PNG_CICP_SRGB_PAYLOAD
+    assert replaced.count(b"cICP") == 1
+
+    # 3. Fail-closed on malformed/truncated PNGs
+    for bad in (b"not a png", b"\x89PNG\r\n\x1a\n\x00\x00\x00", tagged_bytes[:20]):
+        with pytest.raises(ValueError):
+            common.inject_png_cicp_bytes(bad)
+
+    # 4. brand_assets delegates to pipeline.common
+    assert brand_assets.BRAND_PNG_CICP_SRGB == common.PNG_CICP_SRGB_PAYLOAD
+    brand_test_png = tmp_path / "brand_test.png"
+    brand_test_png.write_bytes(raw_bytes)
+    brand_assets._brand_inject_png_cicp(brand_test_png)
+    assert brand_assets._brand_read_png_cicp(brand_test_png) == common.PNG_CICP_SRGB_PAYLOAD
+
+    # 5. _atomic_save_exact_hd_png (fast-copy + PIL-resize) and _atomic_save_png_resized always emit sRGB cICP
+    src_hd = tmp_path / "src_hd.png"
+    pil_image.new("RGB", (1280, 720), (22, 8, 44)).save(src_hd)
+    dst_fast = tmp_path / "dst_fast.png"
+    build_video._atomic_save_exact_hd_png(src_hd, dst_fast, (1280, 720))
+    assert common.has_srgb_cicp(dst_fast) is True
+
+    src_small = tmp_path / "src_small.png"
+    pil_image.new("RGB", (640, 360), (22, 8, 44)).save(src_small)
+    dst_resized = tmp_path / "dst_resized.png"
+    build_video._atomic_save_exact_hd_png(src_small, dst_resized, (1280, 720))
+    assert common.has_srgb_cicp(dst_resized) is True
+    with pil_image.open(dst_resized) as im_r:
+        assert im_r.size == (1280, 720)
+
+    dst_direct = tmp_path / "dst_direct.png"
+    build_video._atomic_save_png_resized(src_small, dst_direct, (1280, 720))
+    assert common.has_srgb_cicp(dst_direct) is True
+
+    # 6. audit_clips_directory & audit_rendered_pngs reject untagged clip PNGs (even without PIL)
+    ep_dir = tmp_path / "videos" / "ep"
+    clips_dir = ep_dir / "clips"
+    clips_dir.mkdir(parents=True)
+    untagged_clip = clips_dir / "ch01_S01Untagged.png"
+    pil_image.new("RGB", (1280, 720), (22, 8, 44)).save(untagged_clip)
+
+    res_tagged_req = qc_local.audit_rendered_pngs([untagged_clip], require_cicp=True)
+    assert res_tagged_req["ok"] is False
+    assert any("cICP" in v for v in res_tagged_req["violations"])
+
+    res_clips = qc_local.audit_clips_directory(episode_dir=ep_dir, repo_root=tmp_path)
+    assert res_clips["ok"] is False
+    assert [f["file"] for f in res_clips["missing_cicp_files"]] == ["ch01_S01Untagged.png"]
+
+    import importlib.util
+
+    real_find_spec = importlib.util.find_spec
+
+    def _no_pil_spec(name, *args, **kwargs):
+        if name == "PIL" or name.startswith("PIL."):
+            return None
+        return real_find_spec(name, *args, **kwargs)
+
+    monkeypatch.setattr(importlib.util, "find_spec", _no_pil_spec)
+    res_headless = qc_local.audit_clips_directory(episode_dir=ep_dir, repo_root=tmp_path)
+    assert res_headless["ok"] is False
+    assert [f["file"] for f in res_headless["missing_cicp_files"]] == ["ch01_S01Untagged.png"]
+
+
+

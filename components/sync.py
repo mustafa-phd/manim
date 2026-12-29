@@ -134,12 +134,21 @@ APCA_BODY_MIN_LC = APCA_LC_BODY           # 60.0 (WCAG 3.0 APCA floor for body t
 OVERLAP_AREA_THRESHOLD = 0.05
 MIN_TEXT_CLEARANCE = 0.04
 CAPTION_ZONE_Y_16_9 = SAFE_Y_BOTTOM  # -3.20 (exact 10% bottom safe margin derived from SAFE_Y_DEFAULT)
+# Top-left channel logo 24px HD clearance box (matches pipeline/qc_local.py VISUAL_QC_LOGO_* constants)
+LOGO_BOX_X_FRAC_16_9 = 0.112
+LOGO_BOX_Y_FRAC_16_9 = 0.178
+LOGO_CLEARANCE_PX_HD = 24.0
+LOGO_CLEARANCE_DX_16_9 = (LOGO_CLEARANCE_PX_HD / 1280.0) * (16.0 / 9.0 * 8.0)
+LOGO_CLEARANCE_DY_16_9 = (LOGO_CLEARANCE_PX_HD / 720.0) * 8.0
+LOGO_CLEARANCE_MAX_X_16_9 = -(16.0 / 9.0 * 4.0) + LOGO_BOX_X_FRAC_16_9 * (16.0 / 9.0 * 8.0) + LOGO_CLEARANCE_DX_16_9
+LOGO_CLEARANCE_MIN_Y_16_9 = 4.0 - LOGO_BOX_Y_FRAC_16_9 * 8.0 - LOGO_CLEARANCE_DY_16_9
 STRUCTURAL_VIOLATION_KINDS = frozenset({
     "outside_smpte_safe",
     "text_overlap",
     "text_sticking",
     "text_element_collision",
     "caption_zone_collision",
+    "logo_clearance_collision",
 })
 
 # Safe cinematic bounds for 3D camera focus pushes (prevents clipping & inverted poles)
@@ -918,8 +927,21 @@ class FrameLinter:
                             required_apca_lc=need_lc,
                             photo_backed=photo_backed,
                         )
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.error(
+                        "[layout-lint] unexpected contrast check error for %r: %s: %s",
+                        label,
+                        type(exc).__name__,
+                        exc,
+                    )
+                    record(
+                        "lint_error",
+                        m,
+                        label,
+                        f"Unexpected contrast lint error for {label!r}: {type(exc).__name__}: {exc}",
+                        check="contrast",
+                        error_type=type(exc).__name__,
+                    )
 
             if check_caption_zone or caption_zone_y is not None:
                 if not getattr(m, "is_caption", False) and m_root_id not in caption_root_ids:
@@ -934,15 +956,28 @@ class FrameLinter:
                                 m,
                                 label,
                                 (
-                                    f"{label!r} bottom y={b:.2f} intrudes into bottom-15% "
+                                    f"{label!r} bottom y={b:.2f} intrudes into bottom-10% "
                                     f"caption zone (y < {cap_y:.2f}, WCAG 2.2 SC 1.2.2)"
                                 ),
                                 bottom_y=round(b, 3),
                                 caption_zone_y=round(cap_y, 3),
                                 wcag="WCAG 2.2 SC 1.2.2",
                             )
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.error(
+                            "[layout-lint] unexpected caption-zone check error for %r: %s: %s",
+                            label,
+                            type(exc).__name__,
+                            exc,
+                        )
+                        record(
+                            "lint_error",
+                            m,
+                            label,
+                            f"Unexpected caption-zone lint error for {label!r}: {type(exc).__name__}: {exc}",
+                            check="caption_zone",
+                            error_type=type(exc).__name__,
+                        )
         return caption_flagged_roots
 
     def _lint_caption_obstacles(
@@ -954,7 +989,7 @@ class FrameLinter:
         caption_zone_y: float | None,
         record,
     ) -> None:
-        """Check bottom-15% caption-zone exclusion on foreground cards/panels."""
+        """Check bottom-10% caption-zone exclusion on foreground cards/panels."""
         cap_y = float(CAPTION_ZONE_Y_16_9 if caption_zone_y is None else caption_zone_y)
         for s, s_root, _s_anc, _s_in_group in obstacle_records:
             if (
@@ -965,7 +1000,22 @@ class FrameLinter:
                 continue
             try:
                 _sl, _sr, sb, _st = _bbox(s)
-            except Exception:
+            except Exception as exc:
+                s_label = _describe_mobject(s)
+                logger.error(
+                    "[layout-lint] unexpected caption-obstacle bbox error for %r: %s: %s",
+                    s_label,
+                    type(exc).__name__,
+                    exc,
+                )
+                record(
+                    "lint_error",
+                    s,
+                    s_label,
+                    f"Unexpected caption-obstacle lint error for {s_label!r}: {type(exc).__name__}: {exc}",
+                    check="caption_obstacle",
+                    error_type=type(exc).__name__,
+                )
                 continue
             if sb < cap_y - 1e-3:
                 caption_flagged_roots.add(s_root)
@@ -975,12 +1025,136 @@ class FrameLinter:
                     s,
                     s_label,
                     (
-                        f"Card/element {s_label!r} bottom y={sb:.2f} intrudes into bottom-15% "
+                        f"Card/element {s_label!r} bottom y={sb:.2f} intrudes into bottom-10% "
                         f"caption zone (y < {cap_y:.2f}, WCAG 2.2 SC 1.2.2)"
                     ),
                     bottom_y=round(sb, 3),
                     caption_zone_y=round(cap_y, 3),
                     wcag="WCAG 2.2 SC 1.2.2",
+                )
+
+    def _lint_logo_clearance(
+        self,
+        text_boxes: list,
+        obstacle_records: list,
+        *,
+        record,
+    ) -> None:
+        """Enforce top-left channel logo 24px HD clearance strips matching ``pipeline/qc_local.py``."""
+        half_w = 16.0 / 9.0 * 4.0
+        half_h = 4.0
+        logo_l = -half_w
+        logo_t = half_h
+        logo_r = -half_w + LOGO_BOX_X_FRAC_16_9 * (half_w * 2.0)
+        logo_b = half_h - LOGO_BOX_Y_FRAC_16_9 * (half_h * 2.0)
+
+        logo = getattr(self, "_logo_mob", None)
+        logo_candidates = []
+        if logo is not None and logo in self.mobjects:
+            logo_candidates.append(logo)
+        for m in self.mobjects:
+            if getattr(m, "z_index", 0) >= 1000 and m not in logo_candidates:
+                logo_candidates.append(m)
+        for cand in logo_candidates:
+            try:
+                cl, cr, cb, ct = _bbox(cand)
+                if cl < -4.0 and ct > 2.0 and float(cand.width) > 0.1:
+                    logo_r = cr
+                    logo_b = cb
+                    break
+            except Exception as exc:
+                logger.error(
+                    "[layout-lint] unexpected logo bbox error: %s: %s",
+                    type(exc).__name__,
+                    exc,
+                )
+                record(
+                    "lint_error",
+                    cand,
+                    "assets/brand/logo_nobg.png",
+                    f"Unexpected logo clearance bbox error: {type(exc).__name__}: {exc}",
+                    check="logo_clearance",
+                    error_type=type(exc).__name__,
+                )
+
+        # Two L-shaped protected zones (logo body + right 24px strip, logo body + bottom 24px strip)
+        # matching pipeline/qc_local.py lines 1648-1654.
+        right_zone = (logo_l, logo_r + LOGO_CLEARANCE_DX_16_9, logo_b, logo_t)
+        bottom_zone = (logo_l, logo_r, logo_b - LOGO_CLEARANCE_DY_16_9, logo_t)
+
+        def _intrudes(l: float, r: float, b: float, t: float) -> bool:
+            for zl, zr, zb, zt in (right_zone, bottom_zone):
+                ix, iy, inter, _gx, _gy = _bbox_gap_and_overlap(l, r, b, t, zl, zr, zb, zt)
+                if ix > 1e-3 and iy > 1e-3 and inter > 1e-5:
+                    return True
+            return False
+
+        flagged_roots: set[int] = set()
+        for tm, t_root, _t_anc, tl, tr, tb, tt, _t_area in text_boxes:
+            if t_root in flagged_roots:
+                continue
+            if _intrudes(tl, tr, tb, tt):
+                flagged_roots.add(t_root)
+                t_label = _describe_mobject(tm)
+                record(
+                    "logo_clearance_collision",
+                    tm,
+                    t_label,
+                    (
+                        f"{t_label!r} bbox={[round(tl, 2), round(tr, 2), round(tb, 2), round(tt, 2)]} "
+                        f"intrudes into top-left channel logo 24px clearance box "
+                        f"(logo_r={logo_r:.2f}+dx, logo_b={logo_b:.2f}-dy)"
+                    ),
+                    bbox=[round(tl, 3), round(tr, 3), round(tb, 3), round(tt, 3)],
+                    logo_clearance_box=[
+                        round(logo_l, 3),
+                        round(logo_r + LOGO_CLEARANCE_DX_16_9, 3),
+                        round(logo_b - LOGO_CLEARANCE_DY_16_9, 3),
+                        round(logo_t, 3),
+                    ],
+                )
+
+        for s, s_root, _s_anc, _s_in_group in obstacle_records:
+            if s_root in flagged_roots:
+                continue
+            try:
+                sl, sr, sb, st = _bbox(s)
+            except Exception as exc:
+                s_label = _describe_mobject(s)
+                logger.error(
+                    "[layout-lint] unexpected logo-clearance obstacle bbox error for %r: %s: %s",
+                    s_label,
+                    type(exc).__name__,
+                    exc,
+                )
+                record(
+                    "lint_error",
+                    s,
+                    s_label,
+                    f"Unexpected logo-clearance obstacle lint error for {s_label!r}: {type(exc).__name__}: {exc}",
+                    check="logo_clearance",
+                    error_type=type(exc).__name__,
+                )
+                continue
+            if _intrudes(sl, sr, sb, st):
+                flagged_roots.add(s_root)
+                s_label = _describe_mobject(s)
+                record(
+                    "logo_clearance_collision",
+                    s,
+                    s_label,
+                    (
+                        f"Card/element {s_label!r} bbox={[round(sl, 2), round(sr, 2), round(sb, 2), round(st, 2)]} "
+                        f"intrudes into top-left channel logo 24px clearance box "
+                        f"(logo_r={logo_r:.2f}+dx, logo_b={logo_b:.2f}-dy)"
+                    ),
+                    bbox=[round(sl, 3), round(sr, 3), round(sb, 3), round(st, 3)],
+                    logo_clearance_box=[
+                        round(logo_l, 3),
+                        round(logo_r + LOGO_CLEARANCE_DX_16_9, 3),
+                        round(logo_b - LOGO_CLEARANCE_DY_16_9, 3),
+                        round(logo_t, 3),
+                    ],
                 )
 
     def _lint_text_overlaps(self, text_boxes: list, *, min_text_clearance: float, record) -> None:
@@ -1272,6 +1446,7 @@ class FrameLinter:
         check_element_collisions: bool = True,
         check_caption_zone: bool = True,
         caption_zone_y: float | None = None,
+        check_logo_clearance: bool = True,
         strict: bool | None = None,
     ) -> list[dict]:
         """Run full construct-time layout lint on the active scene frame.
@@ -1386,6 +1561,12 @@ class FrameLinter:
             self._lint_line_text_collisions(
                 text_boxes,
                 targets["foreground_lines"],
+                record=_record,
+            )
+        if check_logo_clearance and (text_boxes or targets["obstacle_records"]):
+            self._lint_logo_clearance(
+                text_boxes,
+                targets["obstacle_records"],
                 record=_record,
             )
         if check_contrast and targets["foreground_icons"]:

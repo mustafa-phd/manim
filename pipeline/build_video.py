@@ -27,6 +27,7 @@ import concurrent.futures
 import hashlib
 import importlib
 import inspect
+import io
 import json
 import logging
 import os
@@ -47,10 +48,14 @@ if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 from pipeline.common import (
+    PNG_CICP_SRGB_PAYLOAD,
     _atomic_copy_file,
+    _atomic_write_bytes,
     _atomic_write_text,
     _safe_ffmpeg_io_path,
+    inject_png_cicp_bytes,
     parse_ast_cached,
+    read_png_cicp,
     run_subprocess,
     safe_open_image,
 )
@@ -2415,36 +2420,23 @@ def _is_repo_shot_images_path(path: Path) -> bool:
 
 
 def _atomic_save_png_resized(src: Path, dest: Path, max_size: tuple[int, int]) -> Path:
-    """Atomically write `src` as an HD-capped PNG (Lanczos downscale only when larger)."""
+    """Atomically write `src` as an HD-capped PNG (Lanczos downscale only when larger) with sRGB cICP."""
     from PIL import Image
 
     max_w, max_h = int(max_size[0]), int(max_size[1])
     with safe_open_image(src) as im:
         if im.width <= max_w and im.height <= max_h and src.suffix.lower() == ".png":
-            return _atomic_copy_file(src, dest)
+            if read_png_cicp(src) == PNG_CICP_SRGB_PAYLOAD:
+                return _atomic_copy_file(src, dest)
+            tagged = inject_png_cicp_bytes(src.read_bytes(), PNG_CICP_SRGB_PAYLOAD)
+            return _atomic_write_bytes(dest, tagged)
         resized = im.copy()
         if resized.width > max_w or resized.height > max_h:
             resized.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path: Path | None = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                mode="wb",
-                dir=str(dest.parent),
-                prefix=f".{dest.name}.",
-                suffix=".tmp",
-                delete=False,
-            ) as fh:
-                resized.save(fh, format="PNG", optimize=True)
-                fh.flush()
-                os.fsync(fh.fileno())
-                tmp_path = Path(fh.name)
-            os.replace(tmp_path, dest)
-            tmp_path = None
-        finally:
-            if tmp_path is not None:
-                tmp_path.unlink(missing_ok=True)
-    return dest
+        buf = io.BytesIO()
+        resized.save(buf, format="PNG", optimize=True)
+    tagged = inject_png_cicp_bytes(buf.getvalue(), PNG_CICP_SRGB_PAYLOAD)
+    return _atomic_write_bytes(dest, tagged)
 
 
 def inspect_frame(
@@ -2629,13 +2621,16 @@ def _atomic_save_exact_hd_png(
     *,
     metadata: dict[str, str] | None = None,
 ) -> Path:
-    """Atomically save `src` to `dest` guaranteed to be exact `(1280, 720)` PNG."""
+    """Atomically save `src` to `dest` guaranteed to be exact `(1280, 720)` PNG with sRGB cICP."""
     from PIL import Image, ImageOps, PngImagePlugin
 
     tw, th = int(target_size[0]), int(target_size[1])
     with safe_open_image(src) as im:
         if im.size == (tw, th) and src.suffix.lower() == ".png" and not metadata:
-            return _atomic_copy_file(src, dest)
+            if read_png_cicp(src) == PNG_CICP_SRGB_PAYLOAD:
+                return _atomic_copy_file(src, dest)
+            tagged = inject_png_cicp_bytes(src.read_bytes(), PNG_CICP_SRGB_PAYLOAD)
+            return _atomic_write_bytes(dest, tagged)
         fitted = (
             im.copy()
             if im.size == (tw, th)
@@ -2646,29 +2641,13 @@ def _atomic_save_exact_hd_png(
             pnginfo = PngImagePlugin.PngInfo()
             for k, v in sorted(metadata.items()):
                 pnginfo.add_text(str(k), str(v))
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path: Path | None = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                mode="wb",
-                dir=str(dest.parent),
-                prefix=f".{dest.name}.",
-                suffix=".tmp",
-                delete=False,
-            ) as fh:
-                save_kw: dict[str, Any] = {"format": "PNG", "optimize": True}
-                if pnginfo is not None:
-                    save_kw["pnginfo"] = pnginfo
-                fitted.save(fh, **save_kw)
-                fh.flush()
-                os.fsync(fh.fileno())
-                tmp_path = Path(fh.name)
-            os.replace(tmp_path, dest)
-            tmp_path = None
-        finally:
-            if tmp_path is not None:
-                tmp_path.unlink(missing_ok=True)
-    return dest
+        buf = io.BytesIO()
+        save_kw: dict[str, Any] = {"format": "PNG", "optimize": True}
+        if pnginfo is not None:
+            save_kw["pnginfo"] = pnginfo
+        fitted.save(buf, **save_kw)
+    tagged = inject_png_cicp_bytes(buf.getvalue(), PNG_CICP_SRGB_PAYLOAD)
+    return _atomic_write_bytes(dest, tagged)
 
 
 def export_episode_clips(
@@ -2719,7 +2698,13 @@ def export_episode_clips(
             "files": [],
         }
 
+    ep_dir = resolve_episode_dir(episode, repo_root=root)
     base_env = dict(os.environ)
+    extra_py_paths = [str(root), str(ep_dir)]
+    existing_py_path = base_env.get("PYTHONPATH", "")
+    if existing_py_path:
+        extra_py_paths.append(existing_py_path)
+    base_env["PYTHONPATH"] = os.pathsep.join(extra_py_paths)
     if plate_resolution and not base_env.get("MANIM_PLATE_RESOLUTION"):
         base_env["MANIM_PLATE_RESOLUTION"] = str(plate_resolution)
 
