@@ -18,7 +18,7 @@ VIDEOS_DIR   ?= videos
 EPISODES_DIR ?= videos
 
 .PHONY: help setup new-episode assets assets-offline captions validate-captions \
-        sfx align thumbnails preflight smoke export-clips audit-clips draft preview master finalize \
+        sfx align thumbnails brand-assets qc-brand preflight smoke export-clips audit-clips draft preview master finalize \
         youtube-8k60 facebook-1080p60 \
         dubbing-stems stems package \
         test test-audio lint compile qc clean
@@ -36,6 +36,8 @@ help:
 	@echo "  sfx               Generate chapter-transition SFX timeline JSON (build/sfx.timeline.json)"
 	@echo "  align             Align voiceover word timestamps (WORDS=words.json [AUDIO_DURATION=s])"
 	@echo "  thumbnails        Render strict two-cover thumbnails (youtube_4k.png + facebook_1080p.png only) into videos/<episode>/thumbnails/"
+	@echo "  brand-assets      Export sRGB ICC-profile-embedded channel branding PNG masters into assets/brand/"
+	@echo "  qc-brand          Run 7-dimension automated channel branding QC gate (safe zones, WCAG+APCA, ICC, SVG hygiene, downscale)"
 	@echo "  smoke             Render 720p smoke stills for modified shots (SHOTS=... ALL_SMOKE=1)"
 	@echo "  export-clips      Render every Manim shot Scene (shots01..shots14) at exact HD (1280x720) PNG into videos/<episode>/clips/ ([CHAPTER=1..14] [SHOTS=...] [WORKERS=4] [RESUME=1] [DRY_RUN=1])"
 	@echo "  audit-clips       Verify videos/<episode>/clips/ exists, every PNG is exact HD 1280x720, and report coverage across all declared shot Scenes"
@@ -104,6 +106,12 @@ align:
 
 thumbnails:
 	$(PYTHON) pipeline/thumbnail_gen.py $(if $(EPISODE),--episode $(EPISODE),)
+
+brand-assets:
+	$(PYTHON) pipeline/brand_assets.py --export
+
+qc-brand:
+	$(PYTHON) pipeline/brand_assets.py --qc
 
 smoke:
 	$(PYTHON) pipeline/build_video.py --smoke $(if $(EPISODE),--episode $(EPISODE),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(ALL_SMOKE),--all-smoke,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
