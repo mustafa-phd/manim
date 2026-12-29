@@ -543,8 +543,8 @@ class S19CloudExists(ShotScene):
 
 class S19bGoogleCommerce(ShotScene):
     """Ground-up rebuild: Dec 13–14, 2026 RTL timeline (كوكل & Commercis) on RIGHT
-    paired with concrete 3D MOU Dossier ≠ Operating Cloud Server Rack model on LEFT
-    and continuous hold-window foreground motion."""
+    with well-proportioned 38pt dates paired with vertically centered 3D MOU Dossier ≠
+    Operating Cloud Server Rack visual and commanding 50pt BOLD «مذكرة تفاهم فقط» on LEFT."""
 
     def construct(self):
         plate_mob = _ch03_plate(
@@ -564,27 +564,27 @@ class S19bGoogleCommerce(ShotScene):
         teal_c = ui_color(TEAL, C.BG)
         coral_c = ui_color(CORAL, C.BG)
 
-        # RIGHT (Primary): Boxless 3-stop RTL Timeline (strict English Commercis, zero transliteration)
+        # RIGHT (Primary): Boxless 3-stop RTL Timeline with compact 38pt dates (strict English Commercis)
         items = [
             ("13 كانون الأول", "لقاء كوكل و Commercis", TEAL, "#7CF5E2", C.CREAM, True),
             ("14 كانون الأول", "مذكرة Commercis فقط", GOLD, C.GOLD_LIGHT, C.CREAM, False),
             ("الواقع اليوم", "لا التزام من كوكل", CORAL, "#FFD6DE", "#FFD6DE", True),
         ]
-        row_w = 6.20
+        row_w = 5.30
         rows = []
         nodes = []
         google_logos = []
         for tag, label, raw_col, tag_fg, lbl_fg, has_google in items:
             col = ui_color(raw_col, C.BG)
-            halo = Circle(radius=0.15, color=col, fill_color=col, fill_opacity=0.24, stroke_width=2.4)
-            core = Circle(radius=0.075, color=col, fill_color=col, fill_opacity=1.0, stroke_width=0)
+            halo = Circle(radius=0.13, color=col, fill_color=col, fill_opacity=0.24, stroke_width=2.2)
+            core = Circle(radius=0.065, color=col, fill_color=col, fill_opacity=1.0, stroke_width=0)
             node = VGroup(halo, core)
 
-            tag_mob = _ch03_primary_lbl(
+            tag_mob = _ch03_secondary_lbl(
                 tag,
                 max_width=row_w,
                 color=tag_fg,
-                size=48,
+                size=38,
                 alignment="RIGHT",
             )
             lbl_max_w = row_w - 0.65 if has_google else row_w
@@ -592,7 +592,7 @@ class S19bGoogleCommerce(ShotScene):
                 auto_isolate_bidi(label, allow_latin=True),
                 max_width=lbl_max_w,
                 color=lbl_fg,
-                size=28,
+                size=38,
                 alignment="RIGHT",
                 allow_latin=True,
             )
@@ -604,25 +604,25 @@ class S19bGoogleCommerce(ShotScene):
                 lbl_line = lbl_mob
 
             txt = rtl_stack(tag_mob, lbl_line, buff=0.10, aligned_edge=RIGHT)
-            row = rtl_row(node, txt, buff=0.22, aligned_edge=UP)
+            row = rtl_row(node, txt, buff=0.20, aligned_edge=UP)
             rows.append(row)
             nodes.append(node)
 
-        stack = rtl_stack(*rows, buff=0.30, aligned_edge=RIGHT)
+        stack = rtl_stack(*rows, buff=0.34, aligned_edge=RIGHT)
         rail = Line(
             nodes[0].get_center(),
             nodes[-1].get_center(),
             color=ui_color(C.BORDER, C.BG),
-            stroke_width=3.8,
+            stroke_width=3.6,
             stroke_opacity=0.75,
         )
         tl = VGroup(rail, stack)
         tl.rail = rail
         tl.rows = rows
 
-        divider = _vertical_divider(min(tl.height, 4.10), color=GOLD, opacity=0.40)
+        divider = _vertical_divider(min(tl.height, 4.15), color=GOLD, opacity=0.40)
 
-        # LEFT (Secondary): Concrete 3D MOU Dossier ≠ Cloud Infrastructure Server Rack Stack
+        # LEFT: Concrete 3D MOU Dossier ≠ Cloud Infrastructure Server Rack + prominent BOLD «مذكرة تفاهم فقط»
         mou_doc = dossier_3d(
             width=1.20,
             accent=GOLD,
@@ -645,11 +645,12 @@ class S19bGoogleCommerce(ShotScene):
         rack_model = VGroup(rack_chassis, rack_blades)
 
         visual_row = rtl_row(mou_doc, neq_sym, rack_model, buff=0.20)
-        vs_lbl1 = _ch03_secondary_lbl("مذكرة تفاهم فقط", max_width=3.80, color=C.GOLD_LIGHT, size=28, alignment="CENTER")
-        vs_lbl2 = _ch03_secondary_lbl("لا مركز بيانات مشتغلاً", max_width=3.80, color="#FFD6DE", size=28, alignment="CENTER")
-        vs_col = Group(visual_row, vs_lbl1, vs_lbl2).arrange(DOWN, buff=0.24)
+        vs_lbl1 = _ch03_primary_lbl("مذكرة تفاهم فقط", max_width=4.65, color=C.GOLD_LIGHT, size=50, alignment="CENTER")
+        vs_lbl2 = _ch03_secondary_lbl("لا مركز بيانات مشتغلاً", max_width=4.65, color="#FFD6DE", size=38, alignment="CENTER")
+        vs_col = Group(visual_row, vs_lbl1, vs_lbl2).arrange(DOWN, buff=0.28)
 
-        composition = rtl_row(tl, divider, vs_col, buff=0.42, aligned_edge=UP)
+        # Vertically center the shorter MOU + icon group against the tall timeline column & divider
+        composition = rtl_row(tl, divider, vs_col, buff=0.44, aligned_edge=ORIGIN)
         grid.place_in_body(composition, header_mob=hdr, gap=0.22)
 
         show(

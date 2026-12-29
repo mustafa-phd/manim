@@ -1724,6 +1724,12 @@ def smartphone_mockup(
     show_qr: bool = True,
     show_chip: bool = True,
     show_bars: bool = True,
+    show_app_grid: bool = False,
+    app_icons: tuple[tuple[str, str], ...] | None = None,
+    show_dock: bool = False,
+    dock_icons: tuple[tuple[str, str], ...] | None = None,
+    show_status_chrome: bool = False,
+    show_bio_header: bool = True,
     bar_values: tuple[tuple[float, str], ...] | None = None,
     custom_bars=None,
     title_size: int = 28,
@@ -1734,10 +1740,12 @@ def smartphone_mockup(
     """Episode-agnostic tall modern smartphone vector mockup (`~9:19.5`, strictly `height >= 1.8 * width`).
 
     Supports animated interior UI via exposed `.bezel`, `.screen`, `.scan_arc`, `.bio_ring`,
-    `.icon_mob`, `.qr`, `.bars`, `.verified`, `.title_mob`, `.sub_mob`, and `.badge_mob` attributes.
+    `.icon_mob`, `.qr`, `.bars`, `.verified`, `.title_mob`, `.sub_mob`, `.badge_mob`,
+    `.app_tiles`, `.dock`, and `.status_chrome` attributes.
     """
-    from manim import Arc, Circle, RoundedRectangle
+    from manim import Arc, Circle, Dot, RoundedRectangle
     from components.badges import bignum
+    from components.tokens import ui_color
 
     eff_h = max(2.8, float(height))
     eff_w = min(float(width), eff_h / 1.85)
@@ -1765,7 +1773,7 @@ def smartphone_mockup(
         stroke_width=1.4,
     )
 
-    # Dynamic island pill + top status dots
+    # Dynamic island pill + optional realistic status bar chrome (signal, wifi, battery — zero text)
     island = RoundedRectangle(
         corner_radius=0.055,
         width=eff_w * 0.34,
@@ -1782,7 +1790,34 @@ def smartphone_mockup(
         fill_opacity=0.75,
         stroke_width=0,
     ).move_to([island.get_right()[0] - 0.08, island.get_center()[1], 0.0])
-    status_pill = VGroup(island, cam_dot)
+    status_chrome = Group()
+    if show_status_chrome:
+        st_h = max(0.068, min(0.092, eff_w * 0.038))
+        side_gap = max(0.18, float(screen.get_right()[0] - island.get_right()[0]) - 0.14)
+        sig_ic = direct_icon("reception-4", C.TEXT_SOFT, height=st_h, bg=C.BG_DEEP)
+        wifi_ic = direct_icon("wifi", C.TEXT_SOFT, height=st_h * 0.96, bg=C.BG_DEEP)
+        batt_ic = direct_icon("battery-full", C.TEAL_LIGHT, height=st_h * 1.08, bg=C.BG_DEEP)
+        right_chrome = Group(wifi_ic, sig_ic).arrange(RIGHT, buff=0.04)
+        if float(right_chrome.width) > side_gap:
+            right_chrome.scale_to_fit_width(side_gap)
+        if float(batt_ic.width) > side_gap * 0.72:
+            batt_ic.scale_to_fit_width(side_gap * 0.72)
+        right_chrome.move_to(
+            [
+                (float(island.get_right()[0]) + float(screen.get_right()[0])) / 2.0 - 0.01,
+                float(island.get_center()[1]),
+                0.0,
+            ]
+        )
+        batt_ic.move_to(
+            [
+                (float(screen.get_left()[0]) + float(island.get_left()[0])) / 2.0 + 0.01,
+                float(island.get_center()[1]),
+                0.0,
+            ]
+        )
+        status_chrome.add(batt_ic, right_chrome)
+    status_pill = Group(island, cam_dot, status_chrome) if show_status_chrome else VGroup(island, cam_dot)
 
     home_bar = RoundedRectangle(
         corner_radius=0.025,
@@ -1820,11 +1855,12 @@ def smartphone_mockup(
         top_bar = rtl_row(chip_grp, verified, buff=max(0.24, inner_max_w - chip_grp.width - verified.width - 0.12))
         ui_sections.append(top_bar)
 
-    ring_r = min(0.42, inner_max_w * 0.24)
-    scan_arc = Arc(radius=ring_r, start_angle=0.3, angle=2.2, color=C.GOLD, stroke_width=3.8)
+    ring_r = min(0.32 if show_app_grid else 0.42, inner_max_w * (0.18 if show_app_grid else 0.24))
+    scan_arc = Arc(radius=ring_r, start_angle=0.3, angle=2.2, color=C.GOLD, stroke_width=3.6 if show_app_grid else 3.8)
     icon_mob = direct_icon(icon_name, accent, height=ring_r * 1.18, bg=C.BG_DEEP)
     bio_ring = Group(scan_arc, icon_mob)
-    ui_sections.append(bio_ring)
+    if show_bio_header:
+        ui_sections.append(bio_ring)
 
     badge_mob = None
     if badge_text:
@@ -1860,6 +1896,48 @@ def smartphone_mockup(
             weight="NORMAL",
         )
         ui_sections.append(sub_mob)
+
+    app_tiles_grp = Group()
+    if show_app_grid:
+        default_apps: tuple[tuple[str, str], ...] = (
+            ("fingerprint", C.TEAL),
+            ("passport-fill", C.SKY_LIGHT),
+            ("wallet2", C.GOLD),
+            ("heart-pulse-fill", C.CORAL),
+            ("person-vcard-fill", C.TEAL_LIGHT),
+            ("file-earmark-text-fill", C.GOLD_LIGHT),
+            ("building-fill", C.SKY_LIGHT),
+            ("qr-code-scan", C.TEAL),
+            ("gear-fill", C.CREAM),
+        )
+        tile_specs = app_icons if app_icons is not None else default_apps
+        cols = 3
+        rows = max(1, (len(tile_specs) + cols - 1) // cols)
+        tile_buff = min(0.13, inner_max_w * 0.068)
+        tile_sz = min(0.54, (inner_max_w - tile_buff * (cols - 1)) / float(cols))
+        tiles = []
+        for ic_name, ic_col in tile_specs:
+            t_col = ui_color(ic_col, C.SURFACE_ELEVATED)
+            tile_bg = RoundedRectangle(
+                corner_radius=tile_sz * 0.24,
+                width=tile_sz,
+                height=tile_sz,
+                fill_color=C.SURFACE_ELEVATED,
+                fill_opacity=0.94,
+                stroke_color=t_col,
+                stroke_width=1.6,
+                stroke_opacity=0.88,
+            )
+            tile_ic = direct_icon(ic_name, t_col, height=tile_sz * 0.54, bg=C.SURFACE_ELEVATED)
+            tile = Group(tile_bg, tile_ic)
+            tiles.append(tile)
+        app_tiles_grp = Group(*tiles).arrange_in_grid(rows=rows, cols=cols, buff=tile_buff)
+        page_dots = VGroup(
+            Dot(radius=0.026, color=C.BORDER, fill_opacity=0.75),
+            Dot(radius=0.032, color=ui_color(accent, C.BG_DEEP), fill_opacity=0.98),
+            Dot(radius=0.026, color=C.BORDER, fill_opacity=0.75),
+        ).arrange(RIGHT, buff=0.08)
+        ui_sections.append(Group(app_tiles_grp, page_dots).arrange(DOWN, buff=0.11))
 
     if extra_content is not None:
         if float(extra_content.width) > inner_max_w and float(extra_content.width) > 1e-6:
@@ -1918,14 +1996,41 @@ def smartphone_mockup(
     elif has_bars:
         ui_sections.append(bars)
 
-    inner_stack = Group(*ui_sections).arrange(DOWN, buff=0.15)
+    dock_grp = Group()
+    if show_dock:
+        default_dock: tuple[tuple[str, str], ...] = (
+            ("house-door-fill", accent),
+            ("search", C.TEXT_SOFT),
+            ("bell-fill", C.GOLD),
+            ("shield-check", C.TEAL_LIGHT),
+        )
+        d_specs = dock_icons if dock_icons is not None else default_dock
+        dock_h = min(0.50, inner_max_w * 0.26)
+        dock_bg = RoundedRectangle(
+            corner_radius=dock_h * 0.34,
+            width=inner_max_w,
+            height=dock_h,
+            fill_color=C.SURFACE,
+            fill_opacity=0.92,
+            stroke_color=C.BORDER,
+            stroke_width=1.2,
+        )
+        d_ic_h = dock_h * 0.50
+        d_items = [direct_icon(ic_name, ui_color(ic_col, C.SURFACE), height=d_ic_h, bg=C.SURFACE) for ic_name, ic_col in d_specs]
+        d_row = Group(*d_items).arrange(RIGHT, buff=max(0.14, (inner_max_w - len(d_items) * d_ic_h - 0.36) / max(1, len(d_items) - 1)))
+        if float(d_row.width) > inner_max_w - 0.24:
+            d_row.scale_to_fit_width(inner_max_w - 0.24)
+        dock_grp = Group(dock_bg, d_row)
+        ui_sections.append(dock_grp)
+
+    inner_stack = Group(*ui_sections).arrange(DOWN, buff=0.14 if show_app_grid else 0.15)
     if float(inner_stack.width) > inner_max_w:
         inner_stack.scale_to_fit_width(inner_max_w)
     if float(inner_stack.height) > inner_avail_h:
         inner_stack.scale_to_fit_height(inner_avail_h)
     inner_stack.move_to([0.0, (inner_top_y + inner_bot_y) / 2.0, 0.0])
 
-    for m in (bezel, screen, status_pill, scan_arc, qr_grp, home_bar):
+    for m in (bezel, screen, status_pill, scan_arc, qr_grp, home_bar, app_tiles_grp, dock_grp, status_chrome):
         mark_lint_ignore(m)
     if chip_grp is not None:
         mark_lint_ignore(chip_grp)
@@ -1947,6 +2052,9 @@ def smartphone_mockup(
     phone.sub_mob = sub_mob
     phone.badge_mob = badge_mob
     phone.extra_content = extra_content
+    phone.app_tiles = app_tiles_grp
+    phone.dock = dock_grp
+    phone.status_chrome = status_chrome
     if target_height is not None:
         phone.scale_to_fit_height(float(target_height))
     return phone

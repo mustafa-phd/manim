@@ -2870,6 +2870,7 @@ def build_localization_cmd(
     episode: str | Path | None = None,
     export_en_captions: bool = True,
     validate_kit: bool = True,
+    validate_mla: bool = True,
     verify_master_video: str | Path | None = None,
 ) -> list[str]:
     """Construct the `pipeline/localization_and_publish.py` invocation command."""
@@ -2880,6 +2881,8 @@ def build_localization_cmd(
         cmd.append("--export-en-captions")
     if validate_kit:
         cmd.append("--validate-kit")
+    if validate_mla:
+        cmd.append("--validate-mla")
     if verify_master_video is not None:
         cmd.extend(["--verify-master", str(verify_master_video)])
     if episode is not None and not _is_default_episode(episode, repo_root=root):
@@ -2889,8 +2892,10 @@ def build_localization_cmd(
             "--episode", slug,
             "--ar-srt", str(ep_dist / "captions" / "captions.ar.srt"),
             "--ar-vtt", str(ep_dist / "captions" / "captions.ar.vtt"),
+            "--ar-ttml", str(ep_dist / "captions" / "captions.ar.ttml"),
             "--en-srt", str(ep_dist / "captions" / "captions.en.srt"),
             "--en-vtt", str(ep_dist / "captions" / "captions.en.vtt"),
+            "--en-ttml", str(ep_dist / "captions" / "captions.en.ttml"),
             "--manifest", str(ep_dist / "localization_manifest.json"),
             "--metadata-seo", str(ep_dist / "metadata_seo.md"),
             "--cadence-json", str(ep_dist / "analytics_cadence.json"),
@@ -2905,6 +2910,7 @@ def run_localization_and_publish(
     episode: str | Path | None = None,
     export_en_captions: bool = True,
     validate_kit: bool = True,
+    validate_mla: bool = True,
     verify_master_video: str | Path | None = None,
     timeout: float = DEFAULT_PACKAGE_TIMEOUT,
 ) -> bool:
@@ -2918,6 +2924,7 @@ def run_localization_and_publish(
         episode=episode,
         export_en_captions=export_en_captions,
         validate_kit=validate_kit,
+        validate_mla=validate_mla,
         verify_master_video=verify_master_video,
     )
     if len(cmd) == 2:
@@ -2979,8 +2986,10 @@ def discover_default_package_files(
     for rel in (
         "captions/captions.ar.srt",
         "captions/captions.ar.vtt",
+        "captions/captions.ar.ttml",
         "captions/captions.en.srt",
         "captions/captions.en.vtt",
+        "captions/captions.en.ttml",
         "metadata_seo.md",
         "localization_manifest.json",
         "analytics_cadence.json",
@@ -3022,6 +3031,7 @@ def run_delivery_packaging(
     qc_json: str | Path | None = None,
     meta: dict[str, str] | None = None,
     run_localization: bool = True,
+    validate_mla: bool = True,
     verify_master_video: str | Path | None = None,
     repo_root: str | Path = REPO_ROOT,
     episode: str | Path | None = None,
@@ -3037,6 +3047,7 @@ def run_delivery_packaging(
             episode=episode,
             export_en_captions=True,
             validate_kit=True,
+            validate_mla=validate_mla,
             verify_master_video=verify_master_video,
             timeout=timeout,
         )
@@ -3344,7 +3355,8 @@ def _handle_prep_stages(args: argparse.Namespace, _parser: argparse.ArgumentPars
     if args.captions:
         ep_script = discover_episode_script(ctx["episode_dir"], repo_root=REPO_ROOT)
         srt, vtt, n_cues, problems = generate_captions(script_path=ep_script, out_dir=ctx["ep_dist_dir"] / "captions")
-        print(f"[build_video] captions: {n_cues} cues -> {srt.name}, {vtt.name} (violations={len(problems)})")
+        ttml = srt.with_suffix(".ttml")
+        print(f"[build_video] captions: {n_cues} cues -> {srt.name}, {vtt.name}, {ttml.name} (violations={len(problems)})")
         if problems:
             for idx, msg in problems[:10]:
                 print(f"  cue {idx}: {msg}")

@@ -4040,4 +4040,71 @@ def test_wave36_qc_bugfixes_fstring_ast_and_frame_linter(tmp_path: Path, monkeyp
     assert any(k == "logo_clearance_collision" for k, _d in recorded)
 
 
+def test_sources_registry_audit_leaks_stale_notes_and_multi_url_parity(tmp_path: Path):
+    """Verify cmd_lint rejects audit-run phrasing, stale urlless_domain_notes, and missing curated URLs in مصادر.md."""
+    import argparse
+    import io
+    import json
+    from contextlib import redirect_stderr, redirect_stdout
+
+    import plan.sources_tool as st
+
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    live_cat = json.loads((REPO_ROOT / "plan" / "sources.json").read_text(encoding="utf-8"))
+    live_cfg = json.loads((ep_dir / "sources_config.json").read_text(encoding="utf-8"))
+
+    # 1. Multi-URL parity: render_markdown emits all 25 curated URLs and deterministic multi-link rows
+    rendered = st.render_markdown(live_cat)
+    assert rendered == st.render_markdown(live_cat)
+    for row in live_cfg["metadata_curated_specs"]:
+        assert row[1] in rendered, f"Curated URL missing from rendered مصادر.md: {row[1]}"
+    assert "[رابط 1](" in rendered and "[رابط 2](" in rendered
+
+    def _run_lint(case_name: str, cat_obj: dict, md_text: str, cfg_obj: dict | None = None) -> tuple[int, str]:
+        case_dir = tmp_path / case_name
+        case_dir.mkdir(parents=True, exist_ok=True)
+        cat_p, md_p, meta_p = case_dir / "sources.json", case_dir / "مصادر.md", case_dir / "metadata_seo.md"
+        cat_p.write_text(json.dumps(cat_obj, ensure_ascii=False, indent=2), encoding="utf-8")
+        md_p.write_text(md_text, encoding="utf-8")
+        meta_p.write_text((ep_dir / "metadata_seo.md").read_text(encoding="utf-8"), encoding="utf-8")
+        if cfg_obj is not None:
+            (case_dir / "sources_config.json").write_text(json.dumps(cfg_obj, ensure_ascii=False, indent=2), encoding="utf-8")
+        args = argparse.Namespace(
+            schema=str(st.DEFAULT_SCHEMA),
+            catalog=str(cat_p),
+            markdown=str(md_p),
+            metadata=str(meta_p),
+            episode="iraq-digital-govt",
+            srt=str(ep_dir / "captions" / "captions.ar.srt"),
+            manifest=str(ep_dir / "localization_manifest.json"),
+            log=None,
+        )
+        buf = io.StringIO()
+        with redirect_stdout(buf), redirect_stderr(buf):
+            rc = st.cmd_lint(args)
+        return rc, buf.getvalue()
+
+    # 2. Audit-run log phrasing rejected in proof_summary_ar AND unresolved_category_b citations
+    cat_audit = json.loads(json.dumps(live_cat))
+    next(s for s in cat_audit["sources"] if s["domain"] == "britannica.com")["proof_summary_ar"] = (
+        "ادعاء لم يكن له مصدر مسجل بالسجل قبل هذا التشغيل"
+    )
+    cat_b_cit = next(c for s in cat_audit["sources"] for c in s.get("citations", []) if c.get("status") == "unresolved_category_b")
+    cat_b_cit["claim_ar"] = "ادعاء قيد التدقيق بعد جولة ثالثة"
+    rc_audit, out_audit = _run_lint("audit", cat_audit, st.render_markdown(cat_audit))
+    assert rc_audit == 1 and "audit-run log phrase" in out_audit and "unresolved_category_b" in out_audit
+
+    # 3. Stale urlless_domain_notes entry for already-verified domain is rejected
+    cfg_stale = json.loads(json.dumps(live_cfg))
+    cfg_stale["urlless_domain_notes"]["cbi.iq"] = ["discovery_domain", "ملاحظة قديمة", []]
+    rc_stale, out_stale = _run_lint("stale", live_cat, rendered, cfg_obj=cfg_stale)
+    assert rc_stale == 1 and "stale urlless_domain_notes entry for already-verified domain: cbi.iq" in out_stale
+
+    # 4. Curated URL missing from مصادر.md is rejected
+    missing_url = live_cfg["metadata_curated_specs"][0][1]
+    rc_miss, out_miss = _run_lint("missing", live_cat, rendered.replace(missing_url, "https://example.invalid/removed"))
+    assert rc_miss == 1 and f"curated source URL missing from مصادر.md: {missing_url}" in out_miss
+
+
+
 
