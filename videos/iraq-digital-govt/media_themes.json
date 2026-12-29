@@ -939,7 +939,7 @@
   },
   "s80_global_payment_gateways": {
     "query": "global night city lights network from space",
-    "context_ar": "بوابات الدفع العالمية مثل سترايب وباي بال غير متوفرة في العراق",
+    "context_ar": "بوابات الدفع العالمية مثل Stripe و PayPal غير متوفرة في العراق",
     "motif": "orbital",
     "accent": "VIOLET",
     "transparent": false

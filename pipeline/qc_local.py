@@ -70,6 +70,7 @@ try:
     from pipeline.qc_core import (
         DEFAULT_FLASH_SAMPLE_FPS as DEFAULT_FLASH_SAMPLE_FPS,
         FLASH_LOCAL_BLOCK_AREA_THRESHOLD as FLASH_LOCAL_BLOCK_AREA_THRESHOLD,
+        FORBIDDEN_GOOGLE_SPELLING_RE as _FORBIDDEN_GOOGLE_SPELLING_RE,
         _SRGB_LIN_LUT as _SRGB_LIN_LUT,
         _analyze_rgb_frames_numpy as _analyze_rgb_frames_numpy,
         _analyze_rgb_frames_pure as _analyze_rgb_frames_pure,
@@ -85,6 +86,7 @@ try:
         inspect_mp4 as _inspect_mp4,
         measure_loudness as _core_measure_loudness,
         probe_frame0_hdr_side_data as _core_probe_frame0_hdr_side_data,
+        scan_editorial_policy_text,
     )
 except ImportError:
     from audio_master import escape_ffmpeg_filter_path  # type: ignore[no-redef]
@@ -121,6 +123,7 @@ except ImportError:
     from qc_core import (  # type: ignore[no-redef]
         DEFAULT_FLASH_SAMPLE_FPS as DEFAULT_FLASH_SAMPLE_FPS,
         FLASH_LOCAL_BLOCK_AREA_THRESHOLD as FLASH_LOCAL_BLOCK_AREA_THRESHOLD,
+        FORBIDDEN_GOOGLE_SPELLING_RE as _FORBIDDEN_GOOGLE_SPELLING_RE,
         _SRGB_LIN_LUT as _SRGB_LIN_LUT,
         _analyze_rgb_frames_numpy as _analyze_rgb_frames_numpy,
         _analyze_rgb_frames_pure as _analyze_rgb_frames_pure,
@@ -136,6 +139,7 @@ except ImportError:
         inspect_mp4 as _inspect_mp4,
         measure_loudness as _core_measure_loudness,
         probe_frame0_hdr_side_data as _core_probe_frame0_hdr_side_data,
+        scan_editorial_policy_text,
     )
 
 EPISODE_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
@@ -278,11 +282,6 @@ VISUAL_QC_MAX_EDGE_BRIGHT_RATIO = VISUAL_QC_MAX_BOTTOM_CLIP_RATIO
 VISUAL_QC_MAX_BOTTOM_CAPTION_BRIGHT_RATIO = VISUAL_QC_MAX_BOTTOM_CAPTION_RATIO
 _EASTERN_ARABIC_DIGITS_RE = re.compile(r"[\u0660-\u0669\u06F0-\u06F9]")
 _WESTERN_ASCII_DIGITS_RE = re.compile(r"[0-9]")
-_FORBIDDEN_GOOGLE_SPELLING_RE = re.compile(r"\u063a\u0648\u063a\u0644")
-_PERSIAN_ARABIC_LETTERS_RE = re.compile(r"[\u067E\u0686\u06AF\u0698\u06A4]")
-_LEGACY_MINISTRY_NAME_RE = re.compile(r"وزارة\s+الحوكمة\s+والاقتصاد\s+الرقمي")
-_DOOM_CLICKBAIT_RE = re.compile(r"على\s+(?:ال)?محك|على\s+هلاك")
-_ARABIC_WOOCOMMERCE_RE = re.compile(r"ووكوميرس|ووكومرس")
 _BROKEN_LEADING_PCT_RE = re.compile(r"(?<![A-Za-z0-9_])%\d+")
 _REVERSED_ARABIC_DATE_RE = re.compile(
     r"(?<=[\u0600-\u06FF]\s)\d{4}/\d{1,2}/\d{1,2}(?=\s[\u0600-\u06FF])"
@@ -1995,26 +1994,9 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
                 and id(node) not in doc_ids
             ):
                 val = node.value
-                if _FORBIDDEN_GOOGLE_SPELLING_RE.search(val):
-                    bidi_numeral_violations.append(
-                        f"{rel}:{node.lineno}: forbidden Arabic spelling (use كوكل instead)"
-                    )
-                if _PERSIAN_ARABIC_LETTERS_RE.search(val):
-                    bidi_numeral_violations.append(
-                        f"{rel}:{node.lineno}: non-standard Persian Arabic letter (پ/چ/گ/ژ/ڤ) in {val[:48]!r}"
-                    )
-                if _LEGACY_MINISTRY_NAME_RE.search(val):
-                    bidi_numeral_violations.append(
-                        f"{rel}:{node.lineno}: legacy ministry name (use وزارة الاقتصاد الرقمي instead)"
-                    )
-                if _DOOM_CLICKBAIT_RE.search(val):
-                    bidi_numeral_violations.append(
-                        f"{rel}:{node.lineno}: doom/clickbait phrasing forbidden ({val[:48]!r})"
-                    )
-                if _ARABIC_WOOCOMMERCE_RE.search(val):
-                    bidi_numeral_violations.append(
-                        f"{rel}:{node.lineno}: Arabic WooCommerce transliteration forbidden (use Latin 'WooCommerce')"
-                    )
+                bidi_numeral_violations.extend(
+                    scan_editorial_policy_text(val, location=f"{rel}:{node.lineno}")
+                )
                 if _has_unbalanced_bidi(val):
                     bidi_numeral_violations.append(
                         f"{rel}:{node.lineno}: unbalanced BiDi isolate/override control characters"
@@ -2151,20 +2133,9 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
 
 
 def _scan_editorial_and_bidi_text(rel_label, text, *, line_no=None):
-    """Scan a single text snippet for Persian Arabic letters, legacy ministry name, doom phrasing,
-    forbidden Google/WooCommerce spellings, unbalanced BiDi, reversed dates, and broken numeric units."""
-    hits = []
+    """Scan a single text snippet via unified qc_core editorial policy plus BiDi, date, and numeric-unit rules."""
     loc = f"{rel_label}:{line_no}" if line_no is not None else rel_label
-    if _PERSIAN_ARABIC_LETTERS_RE.search(text):
-        hits.append(f"{loc}: non-standard Persian Arabic letter (پ/چ/گ/ژ/ڤ)")
-    if _LEGACY_MINISTRY_NAME_RE.search(text):
-        hits.append(f"{loc}: legacy ministry name 'وزارة الحوكمة والاقتصاد الرقمي' (use 'وزارة الاقتصاد الرقمي')")
-    if _DOOM_CLICKBAIT_RE.search(text):
-        hits.append(f"{loc}: doom/clickbait phrasing ('على محك'/'على المحك'/'على هلاك') forbidden")
-    if _FORBIDDEN_GOOGLE_SPELLING_RE.search(text):
-        hits.append(f"{loc}: forbidden 'غوغل' spelling (use 'كوكل' instead)")
-    if _ARABIC_WOOCOMMERCE_RE.search(text):
-        hits.append(f"{loc}: Arabic WooCommerce transliteration forbidden (use Latin 'WooCommerce')")
+    hits = list(scan_editorial_policy_text(text, location=loc))
     if _has_unbalanced_bidi(text):
         hits.append(f"{loc}: unbalanced BiDi isolate/override control characters")
     if _BROKEN_LEADING_PCT_RE.search(text):
@@ -2184,11 +2155,9 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
     """Static AST + text editorial & BiDi gate across episode shots, scripts, captions, SEO, and manifests.
 
     Enforces:
-      - Zero non-standard Persian Arabic letters (`پ`, `چ`, `گ`, `ژ`, `ڤ`).
-      - Zero legacy ministry name (`وزارة الحوكمة والاقتصاد الرقمي`).
-      - Zero doom/clickbait phrasing (`على محك`, `على المحك`, `على هلاك`).
-      - Zero `غوغل` (must be `كوكل`) and zero Arabic transliteration of `WooCommerce`
-        (`ووكوميرس` / `ووكومرس`) while allowing the genuine UK company `كوميرس البريطانية`.
+      - Unified qc_core editorial policy (no Persian letters, no legacy ministry name, no doom/clickbait
+        including English 'on the line', no غوغل, no Arabic WooCommerce or forbidden brand transliterations,
+        no joined Arabic-Latin brand tokens, while allowing genuine UK company `كوميرس البريطانية`).
       - Zero unbalanced BiDi marks, reversed un-isolated Arabic dates, or broken numeric units.
     """
     root = Path(repo_root)
@@ -2202,14 +2171,19 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
         except ValueError:
             return p.as_posix()
 
-    # 1. Python files via AST (chapters/shots*.py + episode_config.py)
+    # 1. Python files via AST (chapters/shots*.py, drivers.py, _helpers.py, episode_facts.py, episode_config.py)
     py_targets = []
     chapters_dir = ep_dir / "chapters"
     if chapters_dir.is_dir():
         py_targets.extend(sorted(chapters_dir.glob("shots*.py")))
-    ep_cfg = ep_dir / "episode_config.py"
-    if ep_cfg.is_file():
-        py_targets.append(ep_cfg)
+        for extra_ch in ("drivers.py", "_helpers.py"):
+            cand = chapters_dir / extra_ch
+            if cand.is_file():
+                py_targets.append(cand)
+    for extra_ep_py in ("episode_facts.py", "episode_config.py"):
+        cand = ep_dir / extra_ep_py
+        if cand.is_file():
+            py_targets.append(cand)
 
     for py_path in py_targets:
         rel = _rel(py_path)
@@ -2221,6 +2195,7 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
             continue
         doc_ids = _collect_docstring_node_ids(tree)
         regex_arg_ids = set()
+        indic_exempt_ids = set()
         if py_path.name == "episode_config.py":
             for call_node in ast.walk(tree):
                 if (
@@ -2231,6 +2206,17 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                     for arg in call_node.args:
                         if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
                             regex_arg_ids.add(id(arg))
+        elif py_path.name == "episode_facts.py":
+            for stmt in ast.walk(tree):
+                if (
+                    isinstance(stmt, ast.AnnAssign)
+                    and isinstance(stmt.target, ast.Name)
+                    and (stmt.target.id == "STALE_FIGURES_FORBIDDEN" or stmt.target.id.endswith("_indic_ar"))
+                    and stmt.value is not None
+                ):
+                    for sub in ast.walk(stmt.value):
+                        if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
+                            indic_exempt_ids.add(id(sub))
         for node in ast.walk(tree):
             if (
                 isinstance(node, ast.Constant)
@@ -2238,16 +2224,27 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                 and id(node) not in doc_ids
                 and id(node) not in regex_arg_ids
             ):
-                violations.extend(_scan_editorial_and_bidi_text(rel, node.value, line_no=node.lineno))
+                node_hits = _scan_editorial_and_bidi_text(rel, node.value, line_no=node.lineno)
+                if id(node) in indic_exempt_ids:
+                    node_hits = [h for h in node_hits if "Eastern Arabic-Indic digits" not in h]
+                violations.extend(node_hits)
 
-    # 2. Structured text/JSON/caption/SEO files
+    # 2. Structured text/JSON/caption/SEO/publishing files
     text_targets = [
         ep_dir / "script_segments.json",
         ep_dir / "metadata_seo.md",
         ep_dir / "episode.json",
         ep_dir / "localization_manifest.json",
         ep_dir / "media_themes.json",
+        ep_dir / "engagement_kit.md",
+        ep_dir / "analytics_cadence.json",
+        ep_dir / "sources_config.json",
     ]
+    plugin = load_episode_plugin(ep_dir.name, repo_root=root, required=False)
+    script_name = plugin.script_filename if plugin is not None else "script-round36.txt"
+    canonical_script = ep_dir / script_name
+    if canonical_script.is_file() and canonical_script not in text_targets:
+        text_targets.insert(0, canonical_script)
     captions_dir = ep_dir / "captions"
     if captions_dir.is_dir():
         text_targets.extend(sorted(captions_dir.glob("captions.*")))
@@ -4006,6 +4003,54 @@ def _git_last_commit_timestamp(path, repo_root, *, timeout=5.0):
         return None
 
 
+def _batch_git_last_commit_timestamps(paths, repo_root, *, timeout=10.0):
+    """Return {repo_rel_posix: unix_ts} for the latest git commit touching each path in a single git log pass."""
+    root = Path(repo_root)
+    if not (root / ".git").exists():
+        return {}
+    root_res = root.resolve()
+    wanted: set[str] = set()
+    dir_scopes: set[str] = set()
+    for p in paths:
+        try:
+            rel = Path(p).resolve().relative_to(root_res).as_posix()
+        except ValueError:
+            continue
+        wanted.add(rel)
+        parent = Path(rel).parent.as_posix()
+        dir_scopes.add(parent if parent and parent != "." else rel)
+    if not wanted:
+        return {}
+    try:
+        proc = _common_run_subprocess(
+            ["git", "log", "--format=__COMMIT__%ct", "--name-only", "--", *sorted(dir_scopes)],
+            cwd=str(root),
+            check=False,
+            timeout=timeout,
+        )
+    except (FileNotFoundError, OSError, subprocess.SubprocessError):
+        return {}
+    if proc.returncode != 0:
+        return {}
+    found: dict[str, int] = {}
+    cur_ts: int | None = None
+    for raw_line in (proc.stdout or "").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.startswith("__COMMIT__"):
+            try:
+                cur_ts = int(line[len("__COMMIT__") :])
+            except ValueError:
+                cur_ts = None
+            continue
+        if cur_ts is not None and line in wanted and line not in found:
+            found[line] = cur_ts
+            if len(found) == len(wanted):
+                break
+    return found
+
+
 def check_clip_freshness(
     episode_dir=None,
     *,
@@ -4013,9 +4058,13 @@ def check_clip_freshness(
     strict=False,
     mtime_slack_s=60.0,
 ):
-    """Detect stale rendered clip PNGs using git commit history (`git log -1 --format=%ct`)
-    with a safe filesystem `mtime` fallback when git history is unavailable."""
+    """Detect stale rendered clip PNGs on a per-clip basis using git commit history with filesystem mtime fallback.
+
+    Maps each clip PNG to its owning chapter module (`shots*.py`) plus shared `components/*.py` so one newly
+    rendered clip cannot mask older stale clips in the same directory.
+    """
     root = Path(repo_root)
+    root_res = root.resolve()
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
     clips_dir = ep_dir / "clips"
     if not clips_dir.is_dir():
@@ -4024,6 +4073,7 @@ def check_clip_freshness(
             "status": "SKIPPED_MISSING",
             "source": "none",
             "stale_files": [],
+            "stale_shots": [],
             "warnings": [],
             "violations": [],
         }
@@ -4035,52 +4085,52 @@ def check_clip_freshness(
             "status": "SKIPPED_MISSING",
             "source": "none",
             "stale_files": [],
+            "stale_shots": [],
             "warnings": [],
             "violations": [],
         }
 
+    def _rel_posix(p):
+        try:
+            return Path(p).resolve().relative_to(root_res).as_posix()
+        except ValueError:
+            return Path(p).name
+
     chapters_dir = ep_dir / "chapters"
     comp_dir = root / "components"
-    src_files = []
+    chapter_files = sorted(chapters_dir.glob("shots*.py")) if chapters_dir.is_dir() else []
+    comp_files = sorted(comp_dir.glob("*.py")) if comp_dir.is_dir() else []
+    all_src_files = [*chapter_files, *comp_files]
+
+    # Map each declared Scene class name to its owning chapter file path
+    scene_to_chapter_file: dict[str, Path] = {}
     if chapters_dir.is_dir():
-        src_files.extend(sorted(chapters_dir.glob("shots*.py")))
-    if comp_dir.is_dir():
-        src_files.extend(sorted(comp_dir.glob("*.py")))
-
-    newest_clip_mtime = max(p.stat().st_mtime for p in pngs)
-    oldest_clip_mtime = min(p.stat().st_mtime for p in pngs)
-    newest_clip_git_ts = _git_last_commit_timestamp(clips_dir, root)
-    use_git = newest_clip_git_ts is not None
-    stale_msgs: list[str] = []
-
-    for sf in src_files:
         try:
-            rel = sf.relative_to(root).as_posix()
-        except ValueError:
-            rel = sf.name
-        if use_git:
-            sf_git_ts = _git_last_commit_timestamp(sf, root)
-            if sf_git_ts is not None:
-                delta = sf_git_ts - newest_clip_git_ts
-                if delta > float(mtime_slack_s):
-                    stale_msgs.append(
-                        f"{rel} git commit is newer than clips/ by {int(delta)}s (re-render affected clips)"
-                    )
-                continue
-        try:
-            sm = sf.stat().st_mtime
-        except OSError:
-            continue
-        if sm - newest_clip_mtime > float(mtime_slack_s):
-            stale_msgs.append(
-                f"{rel} is newer than clips/ by {int(sm - newest_clip_mtime)}s (re-render affected clips)"
-            )
+            try:
+                from pipeline.shot_discovery import discover_shot_classes
+            except ImportError:
+                from shot_discovery import discover_shot_classes  # type: ignore[no-redef]
+            _by_name, by_file = discover_shot_classes(repo_root=root, episode=ep_dir)
+            for rel_fname, entries in by_file.items():
+                mod_path = root / rel_fname
+                if not mod_path.is_file():
+                    mod_path = chapters_dir / Path(rel_fname).name
+                for cls_name, _s_ln, _e_ln in entries:
+                    scene_to_chapter_file[cls_name] = mod_path
+        except Exception:
+            pass
+    declared_set = set(scene_to_chapter_file.keys())
 
-    # Also check git dirty working tree for modified chapter/component files
+    # Batch-fetch git commit timestamps for all clips and source dependencies
+    git_ts_map = _batch_git_last_commit_timestamps([*pngs, *all_src_files], root)
+    use_git = any(_rel_posix(p) in git_ts_map for p in pngs)
+
+    # Identify dirty working-tree files under components/ and chapters/
+    dirty_rels: set[str] = set()
     if (root / ".git").exists():
         try:
             proc = _common_run_subprocess(
-                ["git", "status", "--porcelain", "--", "components", str(chapters_dir)],
+                ["git", "status", "--porcelain", "--", "components", str(chapters_dir), str(clips_dir)],
                 cwd=str(root),
                 check=False,
                 timeout=10,
@@ -4088,15 +4138,64 @@ def check_clip_freshness(
             if proc.returncode == 0:
                 for line in (proc.stdout or "").splitlines():
                     rel_dirty = line[3:].strip() if len(line) > 3 else ""
-                    if not rel_dirty:
-                        continue
-                    dirty_path = root / rel_dirty
-                    if dirty_path.is_file() and dirty_path.stat().st_mtime > oldest_clip_mtime:
-                        msg = f"Uncommitted change in {rel_dirty} may leave clips/ stale"
-                        if msg not in stale_msgs and not any(rel_dirty in m for m in stale_msgs):
-                            stale_msgs.append(msg)
+                    if rel_dirty:
+                        dirty_rels.add(rel_dirty)
         except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
             pass
+
+    def _effective_ts(path: Path) -> float | None:
+        rel = _rel_posix(path)
+        try:
+            mtime = float(path.stat().st_mtime)
+        except OSError:
+            return None
+        if use_git and rel in git_ts_map and rel not in dirty_rels:
+            return float(git_ts_map[rel])
+        if use_git and rel in git_ts_map and rel in dirty_rels:
+            return max(float(git_ts_map[rel]), mtime)
+        return mtime
+
+    src_ts_cache: dict[Path, float] = {}
+    for sf in all_src_files:
+        ts = _effective_ts(sf)
+        if ts is not None:
+            src_ts_cache[sf] = ts
+
+    slack = float(mtime_slack_s)
+    stale_msgs: list[str] = []
+    stale_shots: list[str] = []
+
+    for png in pngs:
+        clip_ts = _effective_ts(png)
+        if clip_ts is None:
+            continue
+        matched_scene = _match_clip_png_to_scene(png.stem, declared_set) if declared_set else None
+        if matched_scene and matched_scene in scene_to_chapter_file:
+            deps = [scene_to_chapter_file[matched_scene], *comp_files]
+        else:
+            deps = all_src_files
+
+        worst_dep = None
+        worst_delta = 0.0
+        for sf in deps:
+            sf_ts = src_ts_cache.get(sf)
+            if sf_ts is None:
+                continue
+            delta = sf_ts - clip_ts
+            if delta > slack and delta > worst_delta:
+                worst_delta = delta
+                worst_dep = sf
+        if worst_dep is not None:
+            dep_rel = _rel_posix(worst_dep)
+            stale_shots.append(png.name)
+            if use_git and dep_rel in git_ts_map:
+                stale_msgs.append(
+                    f"{png.name}: {dep_rel} git commit is newer than clips/ by {int(worst_delta)}s (re-render affected clip)"
+                )
+            else:
+                stale_msgs.append(
+                    f"{png.name} is stale vs {dep_rel} by {int(worst_delta)}s (re-render affected clip)"
+                )
 
     freshness_source = "git_log" if use_git else "mtime_fallback"
     if strict:
@@ -4105,6 +4204,7 @@ def check_clip_freshness(
             "status": "PASS" if not stale_msgs else "FAIL",
             "source": freshness_source,
             "stale_files": stale_msgs,
+            "stale_shots": stale_shots,
             "warnings": [],
             "violations": stale_msgs,
         }
@@ -4113,6 +4213,7 @@ def check_clip_freshness(
         "status": "PASS" if not stale_msgs else "WARN",
         "source": freshness_source,
         "stale_files": stale_msgs,
+        "stale_shots": stale_shots,
         "warnings": stale_msgs,
         "violations": [],
     }
@@ -5236,13 +5337,49 @@ def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
             f"{deliver_label}/metadata_seo.md missing substantive search-intent opening lines in section 3"
         )
     tags_text = _extract_tags_from_metadata(meta_text)
-    m_yt_desc = re.search(r"^##\s*3\..*?(?=^###\s*المصادر|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
+    m_yt_desc = re.search(
+        r"^##\s*3\..*?(?=^##\s*4\.|^---\s*$|\Z)",
+        meta_text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
     yt_description = m_yt_desc.group(0).strip() if m_yt_desc else opening_blob
+    # Strip Markdown formatting for YouTube Studio plain-text length check (both raw and stripped must be <= 5000)
+    yt_description_stripped = re.sub(r"^\s*#{1,6}\s+", "", yt_description, flags=re.MULTILINE)
+    yt_description_stripped = re.sub(r"\*\*([^*]+)\*\*", r"\1", yt_description_stripped)
+    yt_description_stripped = re.sub(r"`([^`]+)`", r"\1", yt_description_stripped).strip()
     for err in validate_youtube_upload_limits(
         title=title, description=yt_description, tags=tags_text, chapters=chapters
     ):
         if not any(err in existing for existing in meta_violations):
             meta_violations.append(f"{deliver_label}/metadata_seo.md {err}")
+    if len(yt_description_stripped) > MAX_YT_DESCRIPTION_CHARS:
+        meta_violations.append(
+            f"{deliver_label}/metadata_seo.md stripped YouTube description length "
+            f"{len(yt_description_stripped)} > {MAX_YT_DESCRIPTION_CHARS} chars"
+        )
+
+    # Enforce canonical ministry name in opening/editorial metadata (before Section 4 contextual copy)
+    pre_sec4 = re.split(r"^##\s*4\.", meta_text, maxsplit=1, flags=re.MULTILINE)[0]
+    if re.search(r"وزارة\s+الاقتصاد\s+الرقمي\s+والحوكمة", pre_sec4):
+        meta_violations.append(
+            f"{deliver_label}/metadata_seo.md non-canonical ministry name "
+            "'وزارة الاقتصاد الرقمي والحوكمة' in opening/editorial metadata (use 'وزارة الاقتصاد الرقمي')"
+        )
+
+    # Reject mid-clause ellipsis truncation in English captions
+    en_srt_path = deliver_dir / "captions" / "captions.en.srt"
+    if en_srt_path.is_file():
+        en_cues = _parse_subtitles_canonical(Path(en_srt_path).read_text(encoding="utf-8"))
+        ellip_cues = [
+            f"cue#{c_idx}"
+            for c_idx, c in enumerate(en_cues, start=1)
+            if "…" in " ".join(c["lines"]) or "..." in " ".join(c["lines"])
+        ]
+        if ellip_cues:
+            meta_violations.append(
+                f"{deliver_label}/captions/captions.en.srt contains mid-clause ellipsis truncation "
+                f"in {len(ellip_cues)} cue(s): {', '.join(ellip_cues[:5])}"
+            )
 
     if title and variant_a_questions:
         title_tokens = _strip_diacritics_tokens(title)
@@ -5294,6 +5431,68 @@ def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
                         f"{deliver_label}/metadata_seo.md chapter(s) exceed captions.ar.srt end ({srt_end_s:.3f}s): "
                         f"{', '.join(over_chapters[:5])}"
                     )
+                # Verify chapter timestamps match SRT cue start anchors from sources_config.json (zero drift)
+                src_cfg_path = deliver_dir / "sources_config.json"
+                if src_cfg_path.is_file():
+                    try:
+                        src_cfg = json.loads(src_cfg_path.read_text(encoding="utf-8"))
+                    except Exception:
+                        src_cfg = {}
+                    anchors_raw = src_cfg.get("chapter_cue_anchors") or []
+                    anchor_by_idx: dict[int, str] = {}
+                    if isinstance(anchors_raw, list):
+                        for item in anchors_raw:
+                            if isinstance(item, (list, tuple)) and len(item) >= 4:
+                                try:
+                                    anchor_by_idx[int(item[0])] = str(item[3]).strip()
+                                except (TypeError, ValueError):
+                                    continue
+                    elif isinstance(anchors_raw, dict):
+                        for k, v in anchors_raw.items():
+                            m_k = re.match(r"^ch(\d+)$", str(k), flags=re.IGNORECASE)
+                            if m_k:
+                                anchor_by_idx[int(m_k.group(1))] = str(v).strip()
+                    if anchor_by_idx:
+                        bidi_strip_re = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+                        ar_cue_texts = [
+                            (
+                                c_idx,
+                                float(c["start"]),
+                                " ".join(bidi_strip_re.sub("", " ".join(c["lines"])).split()),
+                            )
+                            for c_idx, c in enumerate(ar_cues_parsed, start=1)
+                        ]
+                        for idx, (ts_str, ch_sec, _) in enumerate(chapters, start=1):
+                            if idx == 1:
+                                continue
+                            anchor = anchor_by_idx.get(idx, "")
+                            if not anchor:
+                                continue
+                            try:
+                                anchor_re = re.compile(anchor)
+                            except re.error:
+                                anchor_re = re.compile(re.escape(anchor))
+                            matched_cue = next(
+                                (
+                                    (c_idx, c_start)
+                                    for c_idx, c_start, c_txt in ar_cue_texts
+                                    if anchor_re.search(c_txt)
+                                ),
+                                None,
+                            )
+                            if matched_cue is None:
+                                meta_violations.append(
+                                    f"{deliver_label}/sources_config.json ch{idx:02d} cue anchor {anchor!r} "
+                                    "not found in captions.ar.srt"
+                                )
+                            else:
+                                c_idx, c_start = matched_cue
+                                expected_sec = int(c_start)
+                                if abs(int(ch_sec) - expected_sec) > 0:
+                                    meta_violations.append(
+                                        f"{deliver_label}/metadata_seo.md chapter {idx} ({ts_str} = {ch_sec}s) "
+                                        f"drifts from captions.ar.srt cue#{c_idx} ({expected_sec}s)"
+                                    )
     return {"ok": not meta_violations, "violations": meta_violations}
 
 
@@ -5805,7 +6004,8 @@ def _audit_script_manifest_parity(ep_dir, deliver_label, loc_mod):
 
 
 def _audit_driver_word_cues(ep_dir, deliver_label):
-    """Verify every CH01_WORD_CUES..CH14_WORD_CUES anchor phrase in chapters/drivers.py exists in canonical script."""
+    """Verify every CH01_WORD_CUES..CH14_WORD_CUES anchor phrase in chapters/drivers.py exists in canonical script
+    AND aligns cleanly in spoken order within its chapter's narration in script_segments.json."""
     violations = []
     drivers_path = ep_dir / "chapters" / "drivers.py"
     if not drivers_path.is_file():
@@ -5823,27 +6023,78 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
         }
 
     script_text = script_path.read_text(encoding="utf-8")
+
+    # Load chapter-scoped narration from script_segments.json when available
+    segments_by_ch: dict[int, list[dict]] = {}
+    segments_path = ep_dir / "script_segments.json"
+    if segments_path.is_file():
+        try:
+            seg_data = json.loads(segments_path.read_text(encoding="utf-8"))
+            for seg in seg_data.get("segments") or []:
+                if isinstance(seg, dict) and seg.get("chapter") is not None:
+                    segments_by_ch.setdefault(int(seg["chapter"]), []).append(seg)
+        except Exception as exc:
+            violations.append(f"{deliver_label}/script_segments.json parse error: {exc}")
+
+    align_fn = None
+    if segments_by_ch:
+        try:
+            from components.cues import align_word_cues_to_words as align_fn
+        except ImportError:
+            align_fn = None
+
     tree = _parse_ast_cached(drivers_path, filename=str(drivers_path))
     checked = 0
     for node in tree.body:
         if not isinstance(node, ast.Assign):
             continue
         for target in node.targets:
-            if isinstance(target, ast.Name) and re.match(r"^CH\d+_WORD_CUES$", target.id):
-                try:
-                    cues_val = ast.literal_eval(node.value)
-                except Exception as exc:
-                    violations.append(f"{deliver_label}/chapters/drivers.py {target.id} not literal: {exc}")
+            m_ch = re.match(r"^CH(\d+)_WORD_CUES$", target.id) if isinstance(target, ast.Name) else None
+            if not m_ch:
+                continue
+            ch_num = int(m_ch.group(1))
+            try:
+                cues_val = ast.literal_eval(node.value)
+            except Exception as exc:
+                violations.append(f"{deliver_label}/chapters/drivers.py {target.id} not literal: {exc}")
+                continue
+            valid_cues: list[tuple[str, str, float]] = []
+            for item in cues_val:
+                if not isinstance(item, (tuple, list)) or len(item) < 2:
                     continue
-                for item in cues_val:
-                    if not isinstance(item, (tuple, list)) or len(item) < 2:
-                        continue
-                    cue_id, phrase = str(item[0]), str(item[1])
-                    checked += 1
-                    if phrase not in script_text:
+                cue_id, phrase = str(item[0]), str(item[1])
+                prov_t = float(item[2]) if len(item) >= 3 else 0.0
+                valid_cues.append((cue_id, phrase, prov_t))
+                checked += 1
+                if phrase not in script_text:
+                    violations.append(
+                        f"{deliver_label}/chapters/drivers.py {target.id}[{cue_id!r}] phrase {phrase!r} not found in {script_name}"
+                    )
+
+            # Chapter-scoped alignment & spoken-order verification against script_segments.json
+            if align_fn is not None and ch_num in segments_by_ch and valid_cues:
+                ch_text = " ".join(str(s.get("ar") or "") for s in segments_by_ch[ch_num])
+                tokens = ch_text.split()
+                words = [{"word": w, "start": float(i), "end": float(i + 1)} for i, w in enumerate(tokens)]
+                aligned = align_fn(valid_cues, words, chapter_span=(0.0, float(len(tokens))))
+                prev_start = -1.0
+                prev_cid = ""
+                for cue_id, phrase, _prov_t in valid_cues:
+                    entry = aligned.get(cue_id) or {}
+                    if not entry.get("matched"):
                         violations.append(
-                            f"{deliver_label}/chapters/drivers.py {target.id}[{cue_id!r}] phrase {phrase!r} not found in {script_name}"
+                            f"{deliver_label}/chapters/drivers.py {target.id}[{cue_id!r}] phrase {phrase!r} "
+                            f"failed chapter-scoped alignment in ch{ch_num:02d} narration"
                         )
+                        continue
+                    cur_start = float(entry.get("start", 0.0))
+                    if cur_start + 1e-6 < prev_start:
+                        violations.append(
+                            f"{deliver_label}/chapters/drivers.py {target.id}[{cue_id!r}] spoken-order inversion "
+                            f"after {prev_cid!r} (token {cur_start:.0f} < {prev_start:.0f})"
+                        )
+                    prev_start = cur_start
+                    prev_cid = cue_id
 
     return {
         "ok": not violations,
