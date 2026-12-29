@@ -45,6 +45,7 @@ from manim import (
     MoveAlongPath,
     Polygon,
     Prism,
+    Rectangle,
     Rotate,
     RoundedRectangle,
     ShowPassingFlash,
@@ -72,7 +73,10 @@ from components.layout import (
     attach_flow_packets,
     attach_pulse_glow,
     attach_spin,
+    centered_stack,
+    labeled_visual,
     orbital_telemetry_ring,
+    split_columns,
     v_hairline as _ch08_hairline,
 )
 from components.realmedia import bg, card
@@ -80,7 +84,7 @@ from components.shot_helpers import (
     _pulse_seq,
     play_rehook_beat as _play_rehook_beat,
 )
-from components.three_d import _apply_level_tilt, frame_3d_safe
+from components.three_d import _apply_level_tilt, dossier_3d, frame_3d_safe, plinth_3d
 from components.tokens import C, EASE, SIZE
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
 
@@ -716,25 +720,47 @@ class S59WhereFrom(ShotScene):
         all_rows = [*pmo_rows, *other_rows]
         conduit_colors = (TEAL, TEAL, TEAL, GOLD, GOLD)
 
-        # Placeholder horizontal conduit slot between hub (RIGHT) and sources (LEFT)
+        # Placeholder routing slot between hub (RIGHT) and sources (LEFT)
         conduit_tracks = VGroup(*[
             Line(LEFT * 0.72, RIGHT * 0.72, color=col, stroke_width=3.2, stroke_opacity=0.84)
             for col in conduit_colors
         ])
         conduit_tracks.arrange(DOWN, buff=0.42)
 
-        body = rtl_row(hub_assembly, conduit_tracks, sources_col, buff=0.34)
+        body = split_columns(hub_assembly, conduit_tracks, sources_col, buff=0.34, aligned_edge=ORIGIN)
         grid.place_in_body(body, header_mob=hdr, gap=0.38)
 
-        # Snap every horizontal routing conduit to the EXACT row-center y of its source agency row
+        # Route all 5 agency rows cleanly into a vertical collector bus -> single trunk directly into 3D hub_ring_grp
         x_left_end = float(sources_col.get_right()[0]) + 0.14
-        x_right_end = float(hub_assembly.get_left()[0]) - 0.14
+        x_right_end = float(hub_ring_grp.get_left()[0]) - 0.14
+        x_bus = x_left_end + (x_right_end - x_left_end) * 0.52
+        row_ys = [float(row_m.get_center()[1]) for row_m in all_rows]
+        hub_y = float(hub_ring_grp.get_center()[1])
+        bus_top = max(max(row_ys), hub_y)
+        bus_bot = min(min(row_ys), hub_y)
+        collector_bus = Line(
+            [x_bus, bus_top, 0.0],
+            [x_bus, bus_bot, 0.0],
+            color=GOLD,
+            stroke_width=3.6,
+            stroke_opacity=0.85,
+        )
+        main_trunk = Arrow(
+            [x_bus, hub_y, 0.0],
+            [x_right_end, hub_y, 0.0],
+            color=GOLD,
+            stroke_width=4.2,
+            buff=0.0,
+            max_tip_length_to_length_ratio=0.28,
+        )
         flow_pkts = VGroup()
-        for ln, row_m, col in zip(conduit_tracks, all_rows, conduit_colors):
-            ry = float(row_m.get_center()[1])
-            ln.put_start_and_end_on([x_left_end, ry, 0.0], [x_right_end, ry, 0.0])
-            pkts = attach_flow_packets(self, ln, color=col, count=2, radius=0.055, speed=0.55)
+        for ln, ry, col in zip(conduit_tracks, row_ys, conduit_colors):
+            ln.put_start_and_end_on([x_left_end, ry, 0.0], [x_bus, ry, 0.0])
+            pkts = attach_flow_packets(self, ln, color=col, count=1, radius=0.055, speed=0.60)
             flow_pkts.add(pkts)
+        trunk_pkts = attach_flow_packets(self, main_trunk, color=GOLD, count=2, radius=0.06, speed=0.62)
+        flow_pkts.add(trunk_pkts)
+        bus_grp = VGroup(conduit_tracks, collector_bus, main_trunk)
 
         attach_float(self, hub_ring_grp, amp=0.04, freq=1.6)
         attach_spin(self, hub_ring, rate=0.42)
@@ -745,8 +771,10 @@ class S59WhereFrom(ShotScene):
                 LaggedStart(
                     *[ShowPassingFlash(ln.copy().set_stroke(CREAM, width=5.5), time_width=0.45) for ln in conduit_tracks],
                     lag_ratio=0.12,
-                    run_time=1.25,
+                    run_time=1.15,
                 ),
+                ShowPassingFlash(collector_bus.copy().set_stroke(CREAM, width=5.5), time_width=0.45, run_time=1.15),
+                ShowPassingFlash(main_trunk.copy().set_stroke(CREAM, width=6.0), time_width=0.50, run_time=1.15),
                 LaggedStart(
                     *[Indicate(r, color=GOLD, scale_factor=1.05) for r in all_rows],
                     lag_ratio=0.10,
@@ -759,7 +787,7 @@ class S59WhereFrom(ShotScene):
             self,
             p,
             hdr,
-            [hub_assembly, conduit_tracks, flow_pkts, sources_col],
+            [hub_assembly, bus_grp, flow_pkts, sources_col],
             motion=go,
             place_head=False,
             fg_motion=[
@@ -852,7 +880,7 @@ class S60StandaloneOrMerged(ShotScene):
 
 
 class S61ToolsExisted(ShotScene):
-    """Architectural Roof Truss uniting 5 tool medallions -> Converged Circuit (تكامل) vs Clashing Loops (ازدواجية)."""
+    """Concrete 3D Architectural Roof Truss uniting 5 3D tool monoliths -> Converged Circuit (تكامل) vs Clashing Blocks (ازدواجية)."""
 
     def construct(self):
         p = plate("bridge_night.jpg", darken=0.56, tint=0.52)
@@ -863,70 +891,82 @@ class S61ToolsExisted(ShotScene):
             title_size=60,
         )
 
-        # Architectural Roof Truss (pitched gold truss lines over horizontal beam)
-        beam_w = 10.6
-        roof_beam = Line(LEFT * (beam_w / 2.0), RIGHT * (beam_w / 2.0), color=GOLD, stroke_width=4.5)
+        # Concrete 3D Architectural Roof Truss (3D gold beam + pitched rafters)
+        beam_w = 10.4
+        roof_beam = plinth_3d(beam_w, GOLD, height=0.14, depth=0.30, fill_opacity=0.95, tilt_deg=(14, 0))
         apex = UP * 0.56
-        rafter_l = Line(roof_beam.get_left(), apex, color=GOLD, stroke_width=3.2, stroke_opacity=0.85)
-        rafter_r = Line(roof_beam.get_right(), apex, color=GOLD, stroke_width=3.2, stroke_opacity=0.85)
+        rafter_l = Line(roof_beam.get_left() + UP * 0.04, apex, color=GOLD, stroke_width=3.6, stroke_opacity=0.90)
+        rafter_r = Line(roof_beam.get_right() + UP * 0.04, apex, color=GOLD, stroke_width=3.6, stroke_opacity=0.90)
         truss = VGroup(rafter_l, rafter_r, roof_beam)
 
+        # 5 concrete 3D extruded tool monoliths beneath the unified roof
         tool_specs = (
-            ("التحول", C.TEAL_LIGHT),
-            ("الذكاء", C.TEXT_LAVENDER),
-            ("الأمن", "#FFC8D4"),
-            ("البيانات", CREAM),
-            ("البحث", "#FFF0B8"),
+            ("التحول", TEAL, C.TEAL_LIGHT),
+            ("الذكاء", VIOLET, C.TEXT_LAVENDER),
+            ("الأمن", CORAL, "#FFC8D4"),
+            ("البيانات", SKY, CREAM),
+            ("البحث", GOLD, "#FFF0B8"),
         )
         tool_nodes = []
-        for idx, (label, col) in enumerate(tool_specs):
-            if idx > 0:
-                tool_nodes.append(_ch08_hairline(height=0.42, opacity=0.45))
-            lbl = ar_title(label, size=38, color=col, max_width=2.4, alignment="CENTER", strict_single_line=True)
-            tool_nodes.append(lbl)
-        tools_band = rtl_row(*tool_nodes, buff=0.28)
-        roof_section = VGroup(truss, tools_band).arrange(DOWN, buff=0.16)
+        for label, bar_col, txt_col in tool_specs:
+            pillar = Prism(dimensions=[0.66, 0.34, 0.28], fill_color=bar_col, fill_opacity=0.92, stroke_width=0)
+            pillar.set_shade_in_3d(False)
+            _apply_level_tilt(pillar, 14)
+            lbl = ar_title(label, size=SIZE.body, weight="NORMAL", color=txt_col, max_width=1.85, alignment="CENTER", strict_single_line=True)
+            tool_nodes.append(labeled_visual(pillar, lbl, buff=0.10))
+        tools_band = rtl_row(*tool_nodes, buff=0.42, aligned_edge=UP)
+        roof_section = centered_stack(truss, tools_band, buff=0.16)
 
-        # RIGHT: Converged Unified Circuit (تكامل)
+        # RIGHT: Concrete 3D Converged Core & Unified Circuit (تكامل)
+        core_3d = Prism(dimensions=[1.25, 0.34, 0.36], fill_color=TEAL, fill_opacity=0.92, stroke_width=0)
+        core_3d.set_shade_in_3d(False)
+        _apply_level_tilt(core_3d, 14)
         c_lines = VGroup(
-            Line(RIGHT * 1.4 + UP * 0.24, LEFT * 0.1, color=TEAL, stroke_width=3.2),
-            Line(RIGHT * 1.4, LEFT * 1.4, color=TEAL, stroke_width=4.0),
-            Line(RIGHT * 1.4 + DOWN * 0.24, LEFT * 0.1, color=TEAL, stroke_width=3.2),
+            Line(RIGHT * 1.45 + UP * 0.16, RIGHT * 0.65, color=TEAL, stroke_width=3.0),
+            Line(RIGHT * 1.45, LEFT * 1.45, color=C.TEAL_LIGHT, stroke_width=3.8),
+            Line(RIGHT * 1.45 + DOWN * 0.16, RIGHT * 0.65, color=TEAL, stroke_width=3.0),
         )
-        r_head = ar_title("تكامل", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=5.25, alignment="RIGHT", strict_single_line=True)
-        r_body = ar_title("أدوار واضحة وموحدة", max_width=5.25, size=SIZE.body, color=CREAM, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
-        right_col = rtl_stack(r_head, c_lines, r_body, buff=0.18, aligned_edge=RIGHT)
+        r_viz = VGroup(c_lines, core_3d)
+        r_head = ar_title("تكامل", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=4.80, alignment="RIGHT", strict_single_line=True)
+        r_body = ar_title("أدوار واضحة وموحدة", max_width=4.80, size=SIZE.body, color=CREAM, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        right_col = rtl_stack(r_head, r_viz, r_body, buff=0.18, aligned_edge=RIGHT)
 
-        # LEFT: Clashing Opposing Arrows (ازدواجية) — consistent CORAL arrow colors
-        clash_r = Arrow(RIGHT * 1.35 + UP * 0.14, LEFT * 0.20 + UP * 0.14, color=CORAL, stroke_width=3.6, buff=0)
-        clash_l = Arrow(LEFT * 1.35 + DOWN * 0.14, RIGHT * 0.20 + DOWN * 0.14, color=CORAL, stroke_width=3.6, buff=0)
-        clash_grp = VGroup(clash_r, clash_l)
-        l_head = ar_title("ازدواجية", size=SIZE.card_title, color="#FFC8D4", max_width=5.25, alignment="RIGHT", strict_single_line=True)
-        l_body = ar_title("تضارب مهام وعزلة", max_width=5.25, size=SIZE.body, color=CREAM, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        # LEFT: Concrete 3D Clashing Blocks & Opposing Arrows (ازدواجية)
+        blk_r = Prism(dimensions=[0.52, 0.34, 0.32], fill_color=CORAL, fill_opacity=0.90, stroke_width=0)
+        blk_r.set_shade_in_3d(False)
+        _apply_level_tilt(blk_r, 14)
+        blk_l = Prism(dimensions=[0.52, 0.34, 0.32], fill_color="#FF8DA1", fill_opacity=0.90, stroke_width=0)
+        blk_l.set_shade_in_3d(False)
+        _apply_level_tilt(blk_l, 14)
+        clash_r = Arrow(RIGHT * 0.80 + UP * 0.08, LEFT * 0.12 + UP * 0.08, color=CORAL, stroke_width=3.4, buff=0)
+        clash_l = Arrow(LEFT * 0.80 + DOWN * 0.08, RIGHT * 0.12 + DOWN * 0.08, color=CORAL, stroke_width=3.4, buff=0)
+        clash_grp = rtl_row(blk_r, VGroup(clash_r, clash_l), blk_l, buff=0.16)
+        l_head = ar_title("ازدواجية", size=SIZE.card_title, color="#FFC8D4", max_width=4.80, alignment="RIGHT", strict_single_line=True)
+        l_body = ar_title("تضارب مهام وعزلة", max_width=4.80, size=SIZE.body, color=CREAM, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         left_col = rtl_stack(l_head, clash_grp, l_body, buff=0.18, aligned_edge=RIGHT)
 
-        vdiv = _ch08_hairline(height=2.15)
-        outcomes = rtl_row(right_col, vdiv, left_col, buff=0.34, aligned_edge=UP)
+        vdiv = _ch08_hairline(height=max(right_col.height, left_col.height) + 0.10)
+        outcomes = split_columns(right_col, left_col, buff=0.46, aligned_edge=UP, divider=vdiv)
 
-        body = VGroup(roof_section, outcomes).arrange(DOWN, buff=0.26)
-        grid.place_in_body(body, header_mob=hdr, gap=0.60)
+        body = centered_stack(roof_section, outcomes, buff=0.34)
+        grid.place_in_body(body, header_mob=hdr, gap=0.36)
 
         def go(scene):
             scene.play(
                 ShowPassingFlash(rafter_r.copy().set_stroke(CREAM, width=5.5), time_width=0.5, run_time=0.9),
                 ShowPassingFlash(rafter_l.copy().set_stroke(CREAM, width=5.5), time_width=0.5, run_time=0.9),
-                ShowPassingFlash(roof_beam.copy().set_stroke(TEAL, width=6.0), time_width=0.45, run_time=1.0),
+                Indicate(core_3d, color=GOLD, scale_factor=1.08, run_time=0.9),
             )
             scene.play(
                 *[ShowPassingFlash(ln.copy().set_stroke(CREAM, width=5.5), time_width=0.5) for ln in c_lines],
-                clash_r.animate.shift(LEFT * 0.14),
-                clash_l.animate.shift(RIGHT * 0.14),
+                clash_r.animate.shift(LEFT * 0.10),
+                clash_l.animate.shift(RIGHT * 0.10),
                 run_time=0.75,
                 rate_func=EASE.expressive,
             )
             scene.play(
-                clash_r.animate.shift(RIGHT * 0.14),
-                clash_l.animate.shift(LEFT * 0.14),
+                clash_r.animate.shift(RIGHT * 0.10),
+                clash_l.animate.shift(LEFT * 0.10),
                 run_time=0.45,
                 rate_func=EASE.standard,
             )
@@ -938,12 +978,12 @@ class S61ToolsExisted(ShotScene):
             [roof_section, right_col, vdiv, left_col],
             motion=go,
             place_head=False,
-            fg_motion=[("float", roof_section, {"amp": 0.03, "freq": 1.4})],
+            fg_motion=[("float", roof_section, {"amp": 0.025, "freq": 1.4})],
         )
 
 
 class S62NameShrunk(ShotScene):
-    """Equalized-Masthead Open Parliament Decree Column (RIGHT) vs Browser Chrome Column (LEFT) with flush-top baselines."""
+    """Concrete 3D Parliament Decree Dossier (RIGHT) vs Browser Chrome Redaction Mockup (LEFT)."""
 
     def construct(self):
         p = plate("s62_ministry_name_shrunk.jpg", darken=0.44, tint=0.52)
@@ -954,25 +994,18 @@ class S62NameShrunk(ShotScene):
             title_size=SIZE.headline,
         )
 
-        col_w = 4.90
-        top_bar_h = 0.42
+        col_w = 4.80
 
-        # RIGHT (Primary): Open Parliament Decree Column with equalized 0.42-height gold masthead strip
-        r_masthead_bg = RoundedRectangle(
-            corner_radius=0.10,
-            width=col_w,
-            height=top_bar_h,
-            fill_color="#2A1C46",
-            fill_opacity=0.94,
-            stroke_color=GOLD,
-            stroke_width=1.8,
+        # RIGHT (Primary): Concrete 3D ISO A4 Parliament Decree Dossier + Full Name
+        decree_3d = dossier_3d(
+            width=1.22,
+            cover_color=PANEL_ALT,
+            page_color=CREAM,
+            accent=GOLD,
+            clause_lines=4,
+            tilt_deg=(16, -20),
+            bg=C.BG,
         )
-        r_seal_bar = Prism(dimensions=[col_w - 0.50, 0.14, 0.12], fill_color=GOLD, fill_opacity=0.94, stroke_width=0)
-        r_seal_bar.set_shade_in_3d(False)
-        _apply_level_tilt(r_seal_bar, 10)
-        r_seal_bar.match_x(r_masthead_bg).match_y(r_masthead_bg)
-        r_masthead = VGroup(r_masthead_bg, r_seal_bar)
-
         r_head = ar_title(
             "قرار البرلمان",
             size=SIZE.card_title,
@@ -983,39 +1016,54 @@ class S62NameShrunk(ShotScene):
         )
         r_rule = divider(color=GOLD, width=col_w, stroke_width=2.2, opacity=0.65)
         r_l1 = ar_title("الاقتصاد الرقمي", size=SIZE.body, color=CREAM, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
-        r_l2 = ar_title("والعلوم والتكنولوجيا", size=SIZE.body, color="#8DF9EA", max_width=5.15, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
+        r_l2 = ar_title("والعلوم والتكنولوجيا", size=SIZE.body, color="#8DF9EA", max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         r_status_bar = _accent_bar(0.42, TEAL, stroke_width=5.0)
-        r_badge_lbl = ar_title("الاسم الكامل", size=SIZE.body, color=C.TEAL_LIGHT, max_width=4.2, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
+        r_badge_lbl = ar_title("الاسم الكامل", size=SIZE.body, color=C.TEAL_LIGHT, max_width=4.0, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         r_badge = rtl_row(r_status_bar, r_badge_lbl, buff=0.18)
-        decree_doc = rtl_stack(r_masthead, r_head, r_rule, r_l1, r_l2, r_badge, buff=0.26, aligned_edge=RIGHT)
+        r_text = rtl_stack(r_head, r_rule, r_l1, r_l2, r_badge, buff=0.20, aligned_edge=RIGHT)
+        decree_doc = centered_stack(decree_3d, r_text, buff=0.22)
 
-        # LEFT (Secondary): Website Browser Chrome Header Strip (identical 0.42 height) + Redacted Title
-        l_chrome = RoundedRectangle(
-            corner_radius=0.10,
-            width=col_w,
-            height=top_bar_h,
-            fill_color="#2A164A",
-            fill_opacity=0.94,
+        # LEFT (Secondary): Concrete Browser Window Frame (matching height of decree_3d) + Redacted Title
+        browser_h = float(decree_3d.height)
+        l_win = RoundedRectangle(
+            corner_radius=0.12,
+            width=2.85,
+            height=browser_h,
+            fill_color=PANEL_BG,
+            fill_opacity=0.95,
             stroke_color=CORAL,
-            stroke_width=1.8,
+            stroke_width=2.2,
         )
-        l_dots = VGroup(
-            Dot(radius=0.055, color=CORAL),
-            Dot(radius=0.055, color=GOLD),
-            Dot(radius=0.055, color=TEAL),
-        ).arrange(RIGHT, buff=0.10)
-        l_url_pill = RoundedRectangle(
+        l_chrome = RoundedRectangle(
             corner_radius=0.08,
-            width=2.75,
-            height=0.20,
+            width=2.62,
+            height=0.34,
+            fill_color="#2A164A",
+            fill_opacity=0.96,
+            stroke_width=0,
+        ).next_to(l_win.get_top(), DOWN, buff=0.10).match_x(l_win)
+        l_dots = VGroup(
+            Dot(radius=0.05, color=CORAL),
+            Dot(radius=0.05, color=GOLD),
+            Dot(radius=0.05, color=TEAL),
+        ).arrange(RIGHT, buff=0.09).next_to(l_chrome.get_left(), RIGHT, buff=0.14).match_y(l_chrome)
+        l_url_pill = RoundedRectangle(
+            corner_radius=0.06,
+            width=1.60,
+            height=0.16,
             fill_color=PANEL_BG,
             fill_opacity=0.92,
             stroke_color=HAIRLINE,
-            stroke_width=1.2,
+            stroke_width=1.0,
             stroke_opacity=0.45,
-        )
-        l_chrome_inner = VGroup(l_dots, l_url_pill).arrange(RIGHT, buff=0.90).match_x(l_chrome).match_y(l_chrome)
-        browser_bar = VGroup(l_chrome, l_chrome_inner)
+        ).next_to(l_chrome.get_right(), LEFT, buff=0.14).match_y(l_chrome)
+        l_bar1 = Rectangle(width=2.10, height=0.12, fill_color=CREAM, fill_opacity=0.78, stroke_width=0)
+        l_bar2 = Rectangle(width=1.75, height=0.12, fill_color=CORAL, fill_opacity=0.65, stroke_width=0)
+        l_bar_x = Line(l_bar2.get_left() + LEFT * 0.08, l_bar2.get_right() + RIGHT * 0.08, color=CORAL, stroke_width=4.0)
+        l_bar_x.intentional_strikethrough = True
+        l_bars = VGroup(l_bar1, VGroup(l_bar2, l_bar_x)).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        l_bars.next_to(l_chrome, DOWN, buff=0.34).match_x(l_win)
+        browser_mockup = VGroup(l_win, l_chrome, l_dots, l_url_pill, l_bars)
 
         l_head = ar_title(
             "الموقع الرسمي",
@@ -1027,7 +1075,7 @@ class S62NameShrunk(ShotScene):
         )
         l_rule = divider(color=CORAL, width=col_w, stroke_width=2.2, opacity=0.65)
         l_l1 = ar_title("الاقتصاد الرقمي", size=SIZE.body, color=CREAM, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
-        l_dropped = ar_title("والعلوم والتكنولوجيا", size=SIZE.body, color=SOFT, max_width=5.15, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
+        l_dropped = ar_title("والعلوم والتكنولوجيا", size=SIZE.body, color=SOFT, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
 
         # Centered horizontal redaction strike-through bar across vertical midpoint of dropped phrase
         redact_bar = Line(
@@ -1040,16 +1088,16 @@ class S62NameShrunk(ShotScene):
         l_dropped_grp = VGroup(l_dropped, redact_bar)
 
         stamp_bar = _accent_bar(0.42, CORAL, stroke_width=5.0)
-        stamp_lbl = ar_title("بدون العلوم", size=SIZE.body, color="#FFD6DE", max_width=4.2, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
+        stamp_lbl = ar_title("بدون العلوم", size=SIZE.body, color="#FFD6DE", max_width=4.0, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         stamp = rtl_row(stamp_bar, stamp_lbl, buff=0.18)
 
-        browser_doc = rtl_stack(browser_bar, l_head, l_rule, l_l1, l_dropped_grp, stamp, buff=0.26, aligned_edge=RIGHT)
+        l_text = rtl_stack(l_head, l_rule, l_l1, l_dropped_grp, stamp, buff=0.20, aligned_edge=RIGHT)
+        browser_doc = centered_stack(browser_mockup, l_text, buff=0.22)
 
         vdiv = _ch08_hairline(height=max(decree_doc.height, browser_doc.height) + 0.10)
-        comp = rtl_row(decree_doc, vdiv, browser_doc, buff=0.38, aligned_edge=UP)
-        grid.place_in_body(comp, header_mob=hdr, gap=0.46)
+        comp = split_columns(decree_doc, browser_doc, buff=0.46, aligned_edge=UP, divider=vdiv)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.34)
 
-        attach_pulse_glow(self, r_seal_bar, base_op=0.80, amp=0.18, freq=2.0)
         attach_pulse_glow(self, redact_bar, base_op=0.85, amp=0.15, freq=2.4)
 
         def go(scene):
@@ -1059,7 +1107,7 @@ class S62NameShrunk(ShotScene):
             )
             scene.play(
                 Indicate(stamp, color=CORAL, scale_factor=1.10, run_time=0.75),
-                Indicate(r_head, color=GOLD, scale_factor=1.06, run_time=0.75),
+                Indicate(decree_3d.header_bar, color=GOLD, scale_factor=1.10, run_time=0.75),
             )
 
         cine(
@@ -1069,12 +1117,12 @@ class S62NameShrunk(ShotScene):
             [decree_doc, vdiv, browser_doc],
             motion=go,
             place_head=False,
-            fg_motion=[("float", decree_doc, {"amp": 0.03, "freq": 1.4})],
+            fg_motion=[("float", decree_3d, {"amp": 0.03, "freq": 1.4})],
         )
 
 
 class S65NotCosmetic(ShotScene):
-    """Animated Workforce Node Matrix (40 nodes = ~4,000 staff) + Severed Institutional Link."""
+    """Concrete 3D Workforce Monument (~4,000 staff) + Severed 3D Institutional Bridge with generous divider spacing."""
 
     def construct(self):
         p = plate("researcher_fix2.jpg", darken=0.50, tint=0.48)
@@ -1085,63 +1133,69 @@ class S65NotCosmetic(ShotScene):
             title_size=60,
         )
 
-        # RIGHT: Animated Workforce Dot Matrix (8x4 = 32 glowing workforce nodes) + Hero Counter + Category B Caveat
-        hero_num = ar_title(
-            RESEARCH_AUTHORITY_STAFF_AR,
-            size=54,
+        # RIGHT: Concrete 3D Stepped Workforce Monument + Cleanly Formatted 'حوالي 4,000 موظف وباحث'
+        tier_base = plinth_3d(4.10, PANEL_ALT, height=0.18, depth=0.48, fill_opacity=0.96, tilt_deg=(14, 0))
+        pillars_3d = VGroup()
+        for _idx, (ph, col) in enumerate(((0.56, TEAL), (0.76, TEAL), (0.94, GOLD), (1.10, GOLD), (0.94, GOLD), (0.76, TEAL))):
+            pr = Prism(dimensions=[0.46, ph, 0.34], fill_color=col, fill_opacity=0.92, stroke_width=0)
+            pr.set_shade_in_3d(False)
+            _apply_level_tilt(pr, 14)
+            pillars_3d.add(pr)
+        pillars_3d.arrange(LEFT, buff=0.16, aligned_edge=DOWN)
+        pillars_3d.next_to(tier_base, UP, buff=0.04).match_x(tier_base)
+        workforce_3d = VGroup(tier_base, pillars_3d)
+        frame_3d_safe(workforce_3d)
+
+        hero_line = ar_title(
+            f"{RESEARCH_AUTHORITY_STAFF_AR} موظف وباحث",
+            size=SIZE.card_title,
             color=C.GOLD_LIGHT,
-            max_width=4.80,
+            max_width=4.85,
             alignment="RIGHT",
             strict_single_line=True,
         )
-        hero_lbl = ar_title("موظف وباحث", size=SIZE.body, color=CREAM, max_width=4.80, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         hero_caveat = ar_title(
             RESEARCH_AUTHORITY_STAFF_CAVEAT_AR,
             size=SIZE.body,
-            color=C.GOLD_LIGHT,
-            max_width=5.45,
+            color=CREAM,
+            max_width=4.85,
             alignment="RIGHT",
             strict_single_line=True,
             weight="NORMAL",
         )
-        wf_nodes = VGroup()
-        for _r in range(4):
-            row_dots = VGroup(*[
-                Circle(radius=0.10, color=GOLD if (_r < 2) else TEAL, fill_color=GOLD if (_r < 2) else TEAL, fill_opacity=0.88, stroke_width=0)
-                for _c in range(8)
-            ]).arrange(LEFT, buff=0.22)
-            wf_nodes.add(row_dots)
-        wf_nodes.arrange(DOWN, buff=0.18)
-        right_unit = rtl_stack(hero_num, hero_lbl, hero_caveat, wf_nodes, buff=0.18, aligned_edge=RIGHT)
+        right_unit = rtl_stack(workforce_3d, hero_line, hero_caveat, buff=0.24, aligned_edge=RIGHT)
 
-        # LEFT: Severed Institutional Link Schematic + Explanation
-        l_head = ar_title("أهمية الاسم", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=5.2, alignment="RIGHT", strict_single_line=True)
-        n_staff = Circle(radius=0.16, color=GOLD, fill_color=GOLD, fill_opacity=0.95, stroke_width=0)
-        seg_r = Line(RIGHT * 1.4, RIGHT * 0.25, color=GOLD, stroke_width=4.0)
-        gap_q = ar("؟", size=42, color=CREAM)
-        seg_l = DashedLine(LEFT * 0.25, LEFT * 1.4, color=CORAL, stroke_width=3.5)
-        n_min = Circle(radius=0.16, color=CORAL, fill_color=PANEL_BG, fill_opacity=0.95, stroke_width=3.2)
-        link_diag = rtl_row(n_staff, seg_r, gap_q, seg_l, n_min, buff=0.12)
+        # LEFT: Concrete 3D Severed Institutional Bridge + Explanation
+        l_head = ar_title("أهمية الاسم", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=4.75, alignment="RIGHT", strict_single_line=True)
+        pier_r = Prism(dimensions=[0.72, 0.72, 0.36], fill_color=GOLD, fill_opacity=0.94, stroke_width=0)
+        pier_r.set_shade_in_3d(False)
+        _apply_level_tilt(pier_r, 14)
+        pier_l = Prism(dimensions=[0.72, 0.72, 0.36], fill_color=CORAL, fill_opacity=0.92, stroke_width=0)
+        pier_l.set_shade_in_3d(False)
+        _apply_level_tilt(pier_l, 14)
+        seg_r = Line(RIGHT * 0.72, RIGHT * 0.05, color=GOLD, stroke_width=4.0)
+        gap_q = ar("؟", size=44, color=CREAM)
+        seg_l = DashedLine(LEFT * 0.05, LEFT * 0.72, color=CORAL, stroke_width=3.6)
+        link_diag = rtl_row(pier_r, seg_r, gap_q, seg_l, pier_l, buff=0.14)
         l_body = ar_paragraph(
             f"يربط {RESEARCH_AUTHORITY_STAFF_AR} باحث بالوزارة واختفى بلا تفسير",
-            max_width=4.95,
+            max_width=4.75,
             size=SIZE.body,
             color=CREAM,
             alignment="RIGHT",
             line_buff=0.20,
             weight="NORMAL",
         )
-        left_unit = rtl_stack(l_head, link_diag, l_body, buff=0.22, aligned_edge=RIGHT)
+        left_unit = rtl_stack(l_head, link_diag, l_body, buff=0.26, aligned_edge=RIGHT)
 
-        vdiv = _ch08_hairline(height=max(right_unit.height, left_unit.height))
-        comp = rtl_row(right_unit, vdiv, left_unit, buff=0.30, aligned_edge=ORIGIN)
-        grid.place_in_body(comp, header_mob=hdr, gap=0.60)
+        vdiv = _ch08_hairline(height=max(right_unit.height, left_unit.height) + 0.10)
+        comp = split_columns(right_unit, left_unit, buff=0.52, aligned_edge=ORIGIN, divider=vdiv)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.46)
 
         def go(scene):
-            all_dots = [d for row in wf_nodes for d in row]
             p_dot = Dot(point=seg_r.get_start(), radius=0.08, color=GOLD)
             scene.play(
-                LaggedStart(*[Indicate(d, color=CREAM, scale_factor=1.45) for d in all_dots], lag_ratio=0.03, run_time=1.3),
+                LaggedStart(*[Indicate(pr, color=CREAM, scale_factor=1.12) for pr in pillars_3d], lag_ratio=0.10, run_time=1.25),
                 MoveAlongPath(p_dot, seg_r, run_time=0.95, rate_func=EASE.enter),
             )
             scene.play(
@@ -1156,5 +1210,5 @@ class S65NotCosmetic(ShotScene):
             [right_unit, vdiv, left_unit],
             motion=go,
             place_head=False,
-            fg_motion=[("float", right_unit, {"amp": 0.03, "freq": 1.4})],
+            fg_motion=[("float", workforce_3d, {"amp": 0.03, "freq": 1.4})],
         )

@@ -25,7 +25,7 @@ from manim import (
     RIGHT,
     UP,
     Arrow,
-    Circle,
+    Cylinder,
     DashedLine,
     Dot,
     Group,
@@ -34,9 +34,10 @@ from manim import (
     Line,
     MoveAlongPath,
     Polygon,
+    Prism,
     Rotate,
-    RoundedRectangle,
     ShowPassingFlash,
+    Sphere,
     VGroup,
     Wiggle,
 )
@@ -44,7 +45,6 @@ from manim.animation.numbers import ChangeDecimalToValue
 
 from chapters._helpers import (
     CH11_PLATES,
-    ar,
     ar_title,
     cine_linear_hud as cine,
     framed_portrait_clean,
@@ -56,21 +56,29 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.badges import bignum, fit_arabic_text
-from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.layout import (
     centered_stack as _centered_stack,
     counter_num as _counter_num,
     direct_icon as _direct_icon,
     editorial_line as _editorial_line,
+    layout_portrait_shot,
     mark_lint_ignore as _mark_lint_ignore,
     mini_meter as _mini_meter,
     play_live_beats as _play_live_beats,
+    split_columns,
     v_divider as _v_divider,
 )
 from components.shot_helpers import (
     _hdr_kw,
     attach_fg_flow_packets,
     play_rehook_beat as _play_rehook_beat,
+)
+from components.three_d import (
+    _apply_tilt,
+    dossier_3d,
+    frame_3d_safe,
+    plinth_3d,
+    radial_gauge_3d,
 )
 from components.tokens import C, EASE, SIZE
 from pipeline.common import CORAL, GOLD, SKY, TEAL
@@ -113,78 +121,9 @@ def _editorial_list(
     return col
 
 
-def _build_empty_statute_book(
-    *,
-    width: float = 3.25,
-    height: float = 2.55,
-    accent: str = CORAL,
-) -> Group:
-    """Concrete open legal statute book with blank dashed unwritten pages & missing shield badge."""
-    cover = RoundedRectangle(
-        corner_radius=0.14,
-        width=width,
-        height=height,
-        fill_color=C.SURFACE_DEEP,
-        fill_opacity=0.96,
-        stroke_color=accent,
-        stroke_width=2.8,
-    )
-    page_w = (width - 0.36) / 2.0
-    page_h = height - 0.34
-    right_page = RoundedRectangle(
-        corner_radius=0.06,
-        width=page_w,
-        height=page_h,
-        fill_color=C.SURFACE,
-        fill_opacity=0.96,
-        stroke_color=C.BORDER,
-        stroke_width=1.4,
-    )
-    left_page = RoundedRectangle(
-        corner_radius=0.06,
-        width=page_w,
-        height=page_h,
-        fill_color=C.SURFACE,
-        fill_opacity=0.96,
-        stroke_color=C.BORDER,
-        stroke_width=1.4,
-    )
-    spine = Line(UP * (page_h / 2.0), DOWN * (page_h / 2.0), color=accent, stroke_width=3.0)
-    pages = VGroup(left_page, spine, right_page).arrange(RIGHT, buff=0.06)
-
-    # Blank dashed statute lines on right page
-    r_lines = VGroup(
-        *[
-            DashedLine(
-                LEFT * (page_w * 0.34),
-                RIGHT * (page_w * 0.34),
-                color=C.BORDER,
-                stroke_width=2.0,
-                dash_length=0.14,
-            )
-            for _ in range(5)
-        ]
-    ).arrange(DOWN, buff=0.28)
-    r_lines.next_to(spine, RIGHT, buff=0.22)
-
-    # Missing shield emblem directly on left page (no circle wrapper)
-    missing_shield = _direct_icon("shield-slash-fill", accent, height=0.78, bg=C.SURFACE)
-    missing_shield.next_to(spine, LEFT, buff=0.32)
-
-    _mark_lint_ignore(cover)
-    _mark_lint_ignore(pages)
-    _mark_lint_ignore(r_lines)
-
-    book = Group(cover, pages, r_lines, missing_shield)
-    book.cover = cover
-    book.missing_shield = missing_shield
-    book.lines = r_lines
-    return book
-
-
 # ================================================================ chapter 11
 class S87SensitiveTransfer(ShotScene):
-    """Animated 3-stream data pipeline with glowing packets flowing into a central Iraq Pass vault."""
+    """Animated 3-stream data pipeline with glowing packets flowing into a true-3D central data vault."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -198,18 +137,23 @@ class S87SensitiveTransfer(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("بيانات حساسة بتطبيق واحد", accent=CORAL, title_size=58)
 
-        # RIGHT: Central Data Vault (inset rounded rail fixing sharp corner bleed + direct database-fill icon)
-        vault_rail = _mark_lint_ignore(
-            RoundedRectangle(
-                corner_radius=0.06,
-                width=2.04,
-                height=0.11,
-                fill_color=GOLD,
-                fill_opacity=0.92,
-                stroke_width=0,
-            )
-        )
-        vault_ic = _direct_icon("database-fill", CORAL, height=1.02, bg=C.SURFACE_DEEP)
+        # RIGHT: True-3D Extruded Data Vault (Prism chassis + gold cap + Cylinder core dial + plinth)
+        vault_plinth = plinth_3d(2.60, CORAL, height=0.16, depth=1.10, tilt_deg=(16, 0))
+        vault_chassis = Prism(dimensions=[2.12, 1.86, 0.80], fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
+        vault_rail = Prism(dimensions=[2.20, 0.14, 0.86], fill_color=GOLD, fill_opacity=0.95, stroke_width=0)
+        vault_dial = Cylinder(radius=0.50, height=0.20, fill_color=CORAL, fill_opacity=0.92, stroke_width=0)
+        vault_chassis.next_to(vault_plinth, UP, buff=0.0)
+        vault_rail.next_to(vault_chassis, UP, buff=0.0)
+        vault_dial.match_x(vault_chassis).match_y(vault_chassis)
+        vault_3d = Group(vault_plinth, vault_chassis, vault_rail, vault_dial)
+        for m in vault_3d:
+            m.set_shade_in_3d(False)
+        _apply_tilt(vault_3d, (16, -12))
+        frame_3d_safe(vault_3d)
+        _mark_lint_ignore(vault_3d)
+
+        vault_ic = _direct_icon("database-fill", CREAM, height=0.64, bg=C.SURFACE_DEEP)
+        vault_ic.match_x(vault_dial).match_y(vault_dial)
         vault_leds = _mark_lint_ignore(
             VGroup(
                 Dot(radius=0.065, color=TEAL),
@@ -217,20 +161,8 @@ class S87SensitiveTransfer(ShotScene):
                 Dot(radius=0.065, color=GOLD),
             ).arrange(RIGHT, buff=0.18)
         )
-        vault_inner = Group(vault_ic, vault_leds).arrange(DOWN, buff=0.24)
-        vault_stack = Group(vault_rail, vault_inner).arrange(DOWN, buff=0.26)
-        vault_chassis = _mark_lint_ignore(
-            RoundedRectangle(
-                corner_radius=0.22,
-                width=2.36,
-                height=max(2.24, float(vault_stack.height) + 0.40),
-                fill_color=C.SURFACE_DEEP,
-                fill_opacity=0.94,
-                stroke_color=CORAL,
-                stroke_width=2.8,
-            ).match_x(vault_stack).match_y(vault_stack)
-        )
-        vault_core = Group(vault_chassis, vault_stack)
+        vault_leds.next_to(vault_plinth, DOWN, buff=0.14).match_x(vault_3d)
+        vault_core = Group(vault_3d, vault_ic, vault_leds)
 
         count_num = _counter_num(3, num_decimal_places=0, size=62, color=CORAL)
         count_lbl = ar_title(
@@ -243,7 +175,7 @@ class S87SensitiveTransfer(ShotScene):
             strict_single_line=True,
         )
         vault_readout = rtl_row(count_num, count_lbl, buff=0.16, aligned_edge=DOWN)
-        vault_col = _centered_stack(vault_core, vault_readout, buff=0.22)
+        vault_col = _centered_stack(vault_core, vault_readout, buff=0.20)
 
         # CENTER: 3 Animated Pipeline Conduits with continuous glowing data packets
         pipe_colors = (TEAL, SKY, GOLD)
@@ -335,7 +267,7 @@ class S87SensitiveTransfer(ShotScene):
 
 
 class S88FearNotTransfer(ShotScene):
-    """Large animated circular 0% security gauge with rotating radar sweep & lock indicator."""
+    """True-3D 0% general-law protection radial gauge atop 3D plinth + sectoral vs general-law status meters."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -349,18 +281,22 @@ class S88FearNotTransfer(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("مو النقل… الحماية", accent=GOLD, title_size=62)
 
-        # RIGHT: Clean 0% general-law protection gauge (no overlapping outer ring or stray wedge)
-        law_gauge = speedometer_gauge(
+        # RIGHT: True-3D extruded 0% general-law protection gauge atop 3D plinth
+        law_gauge = radial_gauge_3d(
             0.0,
-            "قانون عام",
-            value_text=DATA_CENTER_OUTAGE_TARGET_PCT,
-            is_percent=False,
-            radius=1.62,
-            size="hero",
+            outer_radius=1.50,
+            inner_radius=1.06,
+            depth=0.38,
             color=CORAL,
-            value_size=68,
-            label_size=38,
+            center_label=DATA_CENTER_OUTAGE_TARGET_PCT,
+            subtitle="قانون عام",
+            label_size=56,
+            subtitle_size=SIZE.body,
+            subtitle_weight="Regular",
+            tilt_deg=(16, 0),
         )
+        gauge_plinth = plinth_3d(2.65, CORAL, height=0.14, depth=0.44, tilt_deg=(16, 0))
+        right_rig = _centered_stack(law_gauge, gauge_plinth, buff=0.14)
 
         # LEFT: Concrete security-status meters (sectoral partial vs general law 0%)
         sec_title = _editorial_line("ضوابط قطاعية", TEAL, max_width=5.75, size=SIZE.card_title, color=C.TEAL_LIGHT)
@@ -374,15 +310,15 @@ class S88FearNotTransfer(ShotScene):
         pt2 = rtl_stack(gen_title, gen_meter, gen_sub, buff=0.16, aligned_edge=RIGHT)
 
         left_stack = rtl_stack(pt1, pt2, buff=0.38, aligned_edge=RIGHT)
-        divider = _v_divider(height=max(law_gauge.height, left_stack.height), color=GOLD, opacity=0.45)
-        body = rtl_row(law_gauge, divider, left_stack, buff=0.44, aligned_edge=ORIGIN)
+        divider = _v_divider(height=max(right_rig.height, left_stack.height), color=GOLD, opacity=0.45)
+        body = split_columns(right_rig, left_stack, buff=0.48, aligned_edge=ORIGIN, divider=divider)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
             p,
             hdr,
-            [(law_gauge, "pop"), (divider, "fade"), (pt1, "rise"), (pt2, "rise")],
-            fg_motion=[("float", law_gauge, {"amp": 0.03, "freq": 1.4})],
+            [(right_rig, "pop"), (divider, "fade"), (pt1, "rise"), (pt2, "rise")],
+            fg_motion=[("float", right_rig, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -392,7 +328,7 @@ class S88FearNotTransfer(ShotScene):
             lambda: [
                 (
                     [
-                        Indicate(law_gauge.hub_outer, scale_factor=1.18, color=CORAL),
+                        Indicate(law_gauge.readout, scale_factor=1.14, color=CORAL),
                         Indicate(sec_title.bar, scale_factor=1.18, color=TEAL),
                     ],
                     1.15,
@@ -400,7 +336,7 @@ class S88FearNotTransfer(ShotScene):
                 ),
                 (
                     [
-                        Indicate(law_gauge.needle, scale_factor=1.08, color=GOLD),
+                        Indicate(gauge_plinth, scale_factor=1.06, color=GOLD),
                         Indicate(gen_title.bar, scale_factor=1.18, color=CORAL),
                     ],
                     0.95,
@@ -411,7 +347,7 @@ class S88FearNotTransfer(ShotScene):
 
 
 class S89WhoSeesData(ShotScene):
-    """Balanced atmospheric CCTV plate + focal surveillance eye-beam diagram on RIGHT & oversight questions on LEFT."""
+    """Boxless concrete 3D optical surveillance lens & 3D database tower on RIGHT + oversight questions on LEFT."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -431,35 +367,51 @@ class S89WhoSeesData(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("منو يحمي بياناتنا؟", accent=GOLD, title_size=58)
 
-        # RIGHT (Primary): Focal Surveillance Eye-Beam Access Diagram inside crisp dark instrument frame
-        eye_frame = RoundedRectangle(
-            corner_radius=0.18,
-            width=3.55,
-            height=4.15,
-            fill_color=C.SURFACE_DEEP,
-            fill_opacity=0.88,
-            stroke_color=CORAL,
-            stroke_width=2.4,
+        # RIGHT (Primary): Boxless Concrete 3D Optical Surveillance Lens + Scan Cone + 3D Database Cylinder Stack
+        lens_bezel = Cylinder(radius=0.54, height=0.22, fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
+        lens_iris = Sphere(radius=0.34, fill_color=CORAL, fill_opacity=0.94, stroke_width=0, resolution=(10, 14))
+        lens_pupil = Sphere(radius=0.14, fill_color=GOLD, fill_opacity=0.98, stroke_width=0, resolution=(8, 10))
+        lens_grp = Group(lens_bezel, lens_iris, lens_pupil)
+        for m in lens_grp:
+            m.set_shade_in_3d(False)
+        _apply_tilt(lens_grp, (18, 0))
+        frame_3d_safe(lens_grp)
+        _mark_lint_ignore(lens_grp)
+
+        beam_cone = _mark_lint_ignore(
+            Polygon(
+                [0.0, 0.72, 0.0],
+                [-1.12, -0.72, 0.0],
+                [1.12, -0.72, 0.0],
+                fill_color=CORAL,
+                fill_opacity=0.22,
+                stroke_color=CORAL,
+                stroke_width=1.8,
+                stroke_opacity=0.72,
+            )
         )
-        eye_node = _direct_icon("eye-fill", CORAL, height=0.76, bg=C.SURFACE_DEEP)
-        db_node = _direct_icon("database-fill", GOLD, height=0.76, bg=C.SURFACE_DEEP)
-        beam_cone = Polygon(
-            [0.0, 0.82, 0.0],
-            [-1.02, -0.82, 0.0],
-            [1.02, -0.82, 0.0],
-            fill_color=CORAL,
-            fill_opacity=0.22,
-            stroke_color=CORAL,
-            stroke_width=1.8,
-            stroke_opacity=0.70,
-        )
-        scan_line = Line(UP * 0.76, DOWN * 0.76, color=GOLD, stroke_width=3.0)
-        probe_dot = Dot(np.array([0.0, 0.0, 0.0]), radius=0.10, color=CREAM)
+        scan_line = _mark_lint_ignore(Line(UP * 0.68, DOWN * 0.68, color=GOLD, stroke_width=3.0))
+        probe_dot = _mark_lint_ignore(Dot(np.array([0.0, 0.0, 0.0]), radius=0.10, color=CREAM))
         probe_dot.set_stroke(CORAL, width=3.0)
         beam_mid = VGroup(beam_cone, scan_line, probe_dot)
-        eye_core = Group(eye_node, beam_mid, db_node).arrange(DOWN, buff=0.16)
-        eye_core.match_x(eye_frame).match_y(eye_frame)
-        eye_diagram = Group(eye_frame, eye_core)
+
+        # 3-tier stacked 3D database cylinder tower atop plinth
+        db_plinth = plinth_3d(2.35, GOLD, height=0.14, depth=0.65, tilt_deg=(16, 0))
+        db_drums = Group()
+        for col in (GOLD, SKY, TEAL):
+            drum = Cylinder(radius=0.72, height=0.24, fill_color=col, fill_opacity=0.92, stroke_width=0)
+            drum.set_shade_in_3d(False)
+            _apply_tilt(drum, (22, 0))
+            db_drums.add(drum)
+        db_drums.arrange(UP, buff=0.06)
+        db_drums.next_to(db_plinth, UP, buff=0.02).match_x(db_plinth)
+        db_tower = Group(db_plinth, db_drums)
+        frame_3d_safe(db_tower)
+        _mark_lint_ignore(db_tower)
+
+        eye_diagram = _centered_stack(lens_grp, beam_mid, db_tower, buff=0.10)
+        if eye_diagram.height > 3.95:
+            eye_diagram.scale_to_fit_height(3.95)
 
         # LEFT (Secondary): 3 sharp oversight questions with crisp right-edge accent rules
         q_list = _editorial_list(
@@ -468,19 +420,19 @@ class S89WhoSeesData(ShotScene):
                 ("ليش يطّلع عليها؟", SKY),
                 ("منو يتحاسب إذا تسربت؟", CORAL),
             ],
-            max_width=6.80,
-            size=38,
+            max_width=6.60,
+            size=SIZE.body,
             item_buff=0.52,
         )
         divider = _v_divider(height=max(eye_diagram.height, q_list.height), color=GOLD, opacity=0.50)
-        body = rtl_row(eye_diagram, divider, q_list, buff=0.44)
-        g.place_in_body(body, header_mob=hdr, gap=0.38)
+        body = rtl_row(eye_diagram, divider, q_list, buff=0.48)
+        g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,
             p,
             hdr,
             [(eye_diagram, "grow"), (divider, "fade")] + [(r, "rise") for r in q_list.rows],
-            fg_motion=[("float", eye_diagram, {"amp": 0.03, "freq": 1.45})],
+            fg_motion=[("float", lens_grp, {"amp": 0.03, "freq": 1.45})],
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -491,14 +443,14 @@ class S89WhoSeesData(ShotScene):
                 (
                     [
                         MoveAlongPath(probe_dot, scan_line),
-                        Indicate(eye_node, scale_factor=1.14, color=CORAL),
+                        Indicate(lens_iris, scale_factor=1.14, color=CORAL),
                     ],
                     1.10,
                     EASE.expressive,
                 ),
                 (
                     [
-                        Indicate(db_node, scale_factor=1.12, color=GOLD),
+                        Indicate(db_drums, scale_factor=1.08, color=GOLD),
                         Wiggle(beam_cone, scale_value=1.06, rotation_angle=0.04, n_wiggles=2),
                     ],
                     0.95,
@@ -528,10 +480,10 @@ class S90OneRoofOneApp(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("التطبيق الموحد للهوية", accent=TEAL, title_size=60)
 
-        # LEFT: Unified tall (~9:19.5) Iraq Pass smartphone UI mockup
+        # LEFT: Unified tall (~9:19.5) IraqPass smartphone UI mockup atop 3D pedestal plinth
         phone = _build_iraq_pass_phone(
-            width=2.30,
-            height=4.76,
+            width=2.24,
+            height=4.56,
             accent=TEAL,
             status_color=TEAL,
             title_text=None,
@@ -543,6 +495,8 @@ class S90OneRoofOneApp(ShotScene):
             show_dock=True,
             show_status_chrome=True,
         )
+        phone_plinth = plinth_3d(2.55, TEAL, height=0.14, depth=0.44, tilt_deg=(16, 0))
+        phone_rig = _centered_stack(phone, phone_plinth, buff=0.10)
 
         # CENTER: 3 animated stream feed connectors into the phone
         stream_colors = (TEAL, SKY, CORAL)
@@ -556,7 +510,7 @@ class S90OneRoofOneApp(ShotScene):
             pkts.add(pk)
         feed_stack = VGroup(*[VGroup(conduits[i], pkts[i]) for i in range(3)]).arrange(DOWN, buff=0.92)
 
-        # RIGHT (Primary / Beginning in RTL): IraqPass brand lockup + 3 crisp single-line features
+        # RIGHT (Primary / Beginning in RTL): English IraqPass brand lockup + 3 crisp single-line features
         ip_lbl = ar_title(
             "IraqPass",
             size=SIZE.card_title,
@@ -577,13 +531,13 @@ class S90OneRoofOneApp(ShotScene):
             item_buff=0.40,
         )
         right_col = rtl_stack(ip_lbl, points, buff=0.28, aligned_edge=RIGHT)
-        body = rtl_row(right_col, feed_stack, phone, buff=0.20)
-        g.place_in_body(body, header_mob=hdr, gap=0.32)
+        body = rtl_row(right_col, feed_stack, phone_rig, buff=0.22)
+        g.place_in_body(body, header_mob=hdr, gap=0.28)
         cine(
             self,
             p,
             hdr,
-            [(ip_lbl, "pop")] + [(r, "rise") for r in points.rows] + [(feed_stack, "create"), (phone, "grow")],
+            [(ip_lbl, "pop")] + [(r, "rise") for r in points.rows] + [(feed_stack, "create"), (phone_rig, "grow")],
             fg_motion=[
                 ("float", phone, {"amp": 0.03, "freq": 1.5}),
                 ("pulse", feed_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
@@ -616,7 +570,7 @@ class S90OneRoofOneApp(ShotScene):
 
 
 class S91AppWithoutLaw(ShotScene):
-    """Animated realistic smartphone mockup on RIGHT vs empty unwritten legal statute book + missing shield on LEFT."""
+    """Animated IraqPass smartphone on 3D plinth (RIGHT) vs true-3D unwritten statute dossier + missing shield (LEFT)."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -631,10 +585,10 @@ class S91AppWithoutLaw(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("تطبيق موعود… قانون غائب", accent=CORAL, title_size=60)
 
-        # RIGHT: Unified tall (~9:19.5) promised-app smartphone mockup with Arabic ؟ emblem (not a password/biometric app)
+        # RIGHT: Unified tall (~9:19.5) IraqPass smartphone mockup atop 3D pedestal plinth
         phone = _build_iraq_pass_phone(
-            width=2.16,
-            height=4.44,
+            width=2.04,
+            height=4.16,
             accent=C.TEAL_LIGHT,
             status_color=TEAL,
             title_text=None,
@@ -659,20 +613,34 @@ class S91AppWithoutLaw(ShotScene):
             show_dock=True,
             show_status_chrome=True,
         )
-        r_ttl = fit_arabic_text(
-            "تطبيق موعود",
-            max_width=3.80,
+        phone_plinth = plinth_3d(2.38, TEAL, height=0.14, depth=0.42, tilt_deg=(16, 0))
+        r_ttl = ar_title(
+            "IraqPass",
             size=SIZE.card_title,
             color=C.TEAL_LIGHT,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=ORIGIN,
+            max_width=3.80,
+            alignment="CENTER",
             strict_single_line=True,
+            allow_latin=True,
         )
-        right_col = _centered_stack(phone, r_ttl, buff=0.22)
+        right_col = _centered_stack(phone, phone_plinth, r_ttl, buff=0.14)
 
-        # LEFT: Concrete empty/unwritten legal statute book + missing shield + crisp single-line facts
-        book = _build_empty_statute_book(width=3.75, height=2.25, accent=CORAL)
+        # LEFT: Concrete true-3D unwritten legal statute dossier + missing shield + crisp single-line facts
+        statute_doc = dossier_3d(
+            width=1.46,
+            cover_color=C.SURFACE_DEEP,
+            page_color=C.CREAM,
+            accent=CORAL,
+            clause_lines=4,
+            tilt_deg=(16, -20),
+            bg=C.BG,
+        )
+        _mark_lint_ignore(statute_doc)
+        missing_shield = _direct_icon("shield-slash-fill", CORAL, height=0.88, bg=C.BG)
+        book_plinth = plinth_3d(3.10, CORAL, height=0.14, depth=0.44, tilt_deg=(16, 0))
+        book_top = rtl_row(statute_doc, missing_shield, buff=0.42)
+        book = _centered_stack(book_top, book_plinth, buff=0.12)
+
         l_ttl = fit_arabic_text(
             "قانون غائب",
             max_width=5.10,
@@ -689,8 +657,8 @@ class S91AppWithoutLaw(ShotScene):
 
         # CENTER: Clean contrast divider vertically centered with both columns
         vs_div = _v_divider(height=max(right_col.height, left_col.height), color=CORAL, opacity=0.55)
-        body = rtl_row(right_col, vs_div, left_col, buff=0.58, aligned_edge=ORIGIN)
-        g.place_in_body(body, header_mob=hdr, gap=0.36)
+        body = split_columns(right_col, left_col, buff=0.56, aligned_edge=ORIGIN, divider=vs_div)
+        g.place_in_body(body, header_mob=hdr, gap=0.32)
         cine(
             self,
             p,
@@ -698,7 +666,7 @@ class S91AppWithoutLaw(ShotScene):
             [(right_col, "grow"), (vs_div, "fade"), (left_col, "rise")],
             fg_motion=[
                 ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
-                ("float", book.missing_shield, {"amp": 0.035, "freq": 1.6}),
+                ("float", missing_shield, {"amp": 0.035, "freq": 1.6}),
             ],
             **_hdr_kw(g, hdr),
             hold=0.0,
@@ -710,7 +678,7 @@ class S91AppWithoutLaw(ShotScene):
                 (
                     [
                         Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD),
-                        Wiggle(book.missing_shield, scale_value=1.14, rotation_angle=0.08, n_wiggles=3),
+                        Wiggle(missing_shield, scale_value=1.14, rotation_angle=0.08, n_wiggles=3),
                     ],
                     1.15,
                     EASE.expressive,
@@ -721,7 +689,7 @@ class S91AppWithoutLaw(ShotScene):
 
 
 class S92NoDate(ShotScene):
-    """Large animated 0% legislation gauge on RIGHT + live stalled progress track & calendar indicator on LEFT."""
+    """True-3D 0% legislation gauge atop 3D plinth (RIGHT) + live stalled progress track (LEFT)."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -736,18 +704,21 @@ class S92NoDate(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("شوكت تبدي الحماية؟", accent=CORAL, title_size=62)
 
-        deadline_gauge = speedometer_gauge(
+        deadline_gauge = radial_gauge_3d(
             0.0,
-            "الإقرار الآن",
-            value_text=DATA_CENTER_OUTAGE_TARGET_PCT,
-            is_percent=False,
-            radius=1.68,
-            size="hero",
+            outer_radius=1.52,
+            inner_radius=1.08,
+            depth=0.38,
             color=CORAL,
-            value_size=70,
-            label_size=38,
+            center_label=DATA_CENTER_OUTAGE_TARGET_PCT,
+            subtitle="الإقرار الآن",
+            label_size=58,
+            subtitle_size=SIZE.body,
+            subtitle_weight="Regular",
+            tilt_deg=(16, 0),
         )
-        deadline_gauge.value_mob.set_color(CREAM)
+        gauge_plinth = plinth_3d(2.70, CORAL, height=0.14, depth=0.44, tilt_deg=(16, 0))
+        right_rig = _centered_stack(deadline_gauge, gauge_plinth, buff=0.14)
 
         zero_num = bignum("0", size=84, color="#FFD6DE", bg=C.BG)
         zero_unit = ar_title("موعد معلن", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.2, alignment="RIGHT", strict_single_line=True)
@@ -762,6 +733,7 @@ class S92NoDate(ShotScene):
             width=5.80,
             height=0.26,
             label_size=SIZE.body,
+            label_weight="Regular",
         )
         if getattr(law_bar, "value_mob", None) is not None:
             law_bar.value_mob.set_color("#FFD6DE")
@@ -769,15 +741,15 @@ class S92NoDate(ShotScene):
         stall_dot.set_stroke(CREAM, width=2.4)
         law_bar_grp = Group(law_bar, stall_dot)
         left_col = rtl_stack(readout_top, readout_sub, law_bar_grp, buff=0.28, aligned_edge=RIGHT)
-        divider = _v_divider(height=max(deadline_gauge.height, left_col.height), color=CORAL, opacity=0.45)
-        body = rtl_row(deadline_gauge, divider, left_col, buff=0.40)
+        divider = _v_divider(height=max(right_rig.height, left_col.height), color=CORAL, opacity=0.45)
+        body = split_columns(right_rig, left_col, buff=0.44, aligned_edge=ORIGIN, divider=divider)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,
             p,
             hdr,
-            [(deadline_gauge, "grow"), (divider, "fade"), (readout_top, "pop"), (readout_sub, "rise"), (law_bar_grp, "rise")],
-            fg_motion=[("float", deadline_gauge, {"amp": 0.03, "freq": 1.4})],
+            [(right_rig, "grow"), (divider, "fade"), (readout_top, "pop"), (readout_sub, "rise"), (law_bar_grp, "rise")],
+            fg_motion=[("float", right_rig, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -787,18 +759,18 @@ class S92NoDate(ShotScene):
             lambda: [
                 (
                     [
-                        animate_speedometer_gauge(deadline_gauge, 12.0, start_value=0.0, run_time=0.55),
+                        Indicate(deadline_gauge.readout, scale_factor=1.14, color=CORAL),
                         Indicate(zero_num, scale_factor=1.14, color=CORAL),
                     ],
-                    0.55,
+                    0.75,
                     EASE.enter,
                 ),
                 (
                     [
-                        animate_speedometer_gauge(deadline_gauge, 0.0, start_value=12.0, run_time=0.65),
+                        Indicate(gauge_plinth, scale_factor=1.06, color=GOLD),
                         Indicate(stall_dot, scale_factor=1.35, color=GOLD),
                     ],
-                    0.65,
+                    0.75,
                     EASE.expressive,
                 ),
             ],
@@ -806,7 +778,7 @@ class S92NoDate(ShotScene):
 
 
 class S92bDataGovernance(ShotScene):
-    """Commanding 2:3 portrait of Ali al-Zaidi on RIGHT + animated governance framework diagram & date seal on LEFT."""
+    """Commanding 2:3 Ali al-Zaidi portrait (>= 4.80) on RIGHT + 3D governance node framework & date seal on LEFT."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -820,58 +792,65 @@ class S92bDataGovernance(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone(DATA_GOVERNANCE_COMMITTEE_AR, accent=GOLD, title_size=SIZE.headline)
 
-        # RIGHT: Large 2:3 portrait of Ali al-Zaidi (height=4.40, width=2.933)
+        # RIGHT: Commanding 2:3 portrait of Ali al-Zaidi (height=5.04 >= 4.80, width=3.36)
         chair_portrait = framed_portrait_clean(
             "علي الزيدي.png",
-            width=2.933,
-            height=4.40,
+            width=3.36,
+            height=5.04,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.22),
         )
-        chair_caption = ar("علي الزيدي", size=SIZE.body, color=C.GOLD_LIGHT)
-        chair = Group(chair_portrait, chair_caption).arrange(DOWN, buff=0.06)
+        chair_caption = ar_title("علي الزيدي", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=3.40, alignment="CENTER", strict_single_line=True)
+        chair = _centered_stack(chair_portrait, chair_caption, buff=0.10)
 
-        # LEFT: Official Date Header + Clean Geometric 3-Node Governance Flow + Crisp Editorial Lines
+        title_mob = fit_arabic_text(
+            DATA_GOVERNANCE_COMMITTEE_AR,
+            max_width=6.60,
+            size=SIZE.h1,
+            color=CREAM,
+            bg=C.BG,
+            max_lines=2,
+            aligned_edge=RIGHT,
+            strict_single_line=False,
+        )
+
+        # LEFT: Official Date Header + True-3D 3-Cylinder Governance Flow atop 3D Plinth + Crisp Editorial Lines
         date_seal = _editorial_line("17 كانون الأول 2026", GOLD, max_width=6.35, size=SIZE.card_title, color=C.GOLD_LIGHT)
 
-        def _gov_node(col: str) -> VGroup:
-            return _mark_lint_ignore(
-                VGroup(
-                    Circle(radius=0.22, fill_color=C.SURFACE_DEEP, fill_opacity=0.95, stroke_color=col, stroke_width=2.6),
-                    Dot(radius=0.09, color=col),
-                )
-            )
+        def _gov_node_3d(col: str) -> Cylinder:
+            cyl = Cylinder(radius=0.26, height=0.20, fill_color=col, fill_opacity=0.95, stroke_width=0)
+            cyl.set_shade_in_3d(False)
+            _apply_tilt(cyl, (24, 0))
+            _mark_lint_ignore(cyl)
+            return cyl
 
-        n1 = _gov_node(GOLD)
-        n2 = _gov_node(SKY)
-        n3 = _gov_node(CORAL)
-        l12 = _mark_lint_ignore(Line(LEFT * 0.90, RIGHT * 0.90, color=GOLD, stroke_width=3.0))
-        l23 = _mark_lint_ignore(DashedLine(LEFT * 0.90, RIGHT * 0.90, color=CORAL, stroke_width=3.0, dash_length=0.14))
+        n1 = _gov_node_3d(GOLD)
+        n2 = _gov_node_3d(SKY)
+        n3 = _gov_node_3d(CORAL)
+        l12 = _mark_lint_ignore(Line(LEFT * 0.85, RIGHT * 0.85, color=GOLD, stroke_width=3.2))
+        l23 = _mark_lint_ignore(DashedLine(LEFT * 0.85, RIGHT * 0.85, color=CORAL, stroke_width=3.2, dash_length=0.14))
         gov_pkt = _mark_lint_ignore(Dot(l12.get_center(), radius=0.08, color=CREAM))
         gov_pkt.set_stroke(GOLD, width=2.5)
-        gov_diagram = rtl_row(n1, VGroup(l12, gov_pkt), n2, l23, n3, buff=0.12)
+        gov_row = rtl_row(n1, VGroup(l12, gov_pkt), n2, l23, n3, buff=0.14)
+        gov_plinth = plinth_3d(5.20, GOLD, height=0.10, depth=0.32, fill_opacity=0.72, tilt_deg=(16, 0))
+        gov_diagram = _centered_stack(gov_row, gov_plinth, buff=0.10)
 
         pt1 = _editorial_line(DATA_GOVERNANCE_FRAMEWORK_AR, SKY, max_width=6.35, size=SIZE.body, color=CREAM)
         pt2 = _editorial_line("إطار إداري… بلا قانون عام", CORAL, max_width=6.35, size=SIZE.body, color="#FFD6DE")
         left_col = rtl_stack(date_seal, gov_diagram, pt1, pt2, buff=0.30, aligned_edge=RIGHT)
-        divider = _v_divider(height=left_col.height, color=GOLD, opacity=0.45)
-        left_block = rtl_row(divider, left_col, buff=0.34, aligned_edge=UP)
 
-        g.speaker_split(chair, left_block, buff=0.34, header_mob=hdr, gap=0.14)
-        left_block.match_y(chair_portrait)
+        hdr, left_col = layout_portrait_shot(g, chair, title_mob, left_col, accent=GOLD, portrait_gap=0.52, title_gap=0.52)
         cine(
             self,
             p,
-            hdr,
-            [(chair_portrait, "grow"), (chair_caption, "rise"), (divider, "fade"), (date_seal, "pop"), (gov_diagram, "create"), (pt1, "rise"), (pt2, "rise")],
+            None,
+            [(hdr, "rise"), (chair_portrait, "grow"), (chair_caption, "rise"), (date_seal, "pop"), (gov_diagram, "create"), (pt1, "rise"), (pt2, "rise")],
             fg_motion=[
                 ("float", gov_diagram, {"amp": 0.03, "freq": 1.6}),
-                ("pulse", n3[0], {"base_opacity": 0.78, "amp": 0.20, "freq": 2.2}),
+                ("pulse", n3, {"base_opacity": 0.78, "amp": 0.20, "freq": 2.2}),
             ],
-            **_hdr_kw(g, hdr),
             hold=0.0,
         )
         _play_live_beats(

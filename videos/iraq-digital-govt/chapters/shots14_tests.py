@@ -77,9 +77,10 @@ from components.layout import (
     editorial_line as _editorial_line,
     h_divider as _h_divider,
     icon_text_inline as _icon_text_inline,
+    labeled_visual,
     mark_lint_ignore as _mark_lint_ignore,
-    mini_meter as _mini_meter,
     play_live_beats as _play_live_beats,
+    split_columns,
     v_divider as _v_divider,
 )
 from components.shot_helpers import (
@@ -371,7 +372,8 @@ class S111ThreeTests(ShotScene):
             "معايير قابلة للقياس قبل الحكم النهائي",
             C.GOLD_LIGHT,
             width=10.8,
-            size=38,
+            size=SIZE.body,
+            weight="Regular",
         )
         body = Group(row, bottom).arrange(DOWN, buff=0.42)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
@@ -468,6 +470,7 @@ class S112FeasibilityStudy(ShotScene):
             C.GOLD_LIGHT,
             width=10.8,
             size=SIZE.body,
+            weight="Regular",
         )
         body = rtl_stack(top_row, bottom, buff=0.32, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
@@ -569,6 +572,7 @@ class S113DraftDeadline(ShotScene):
             width=10.8,
             height=0.26,
             label_size=SIZE.body,
+            label_weight="Regular",
         )
         if getattr(published_bar, "fill", None) is not None:
             published_bar.fill.set_opacity(0.0)
@@ -616,14 +620,22 @@ class S114HundredDayPlan(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("خطة المئة يوم وحدها", accent=SKY, title_size=62)
 
-        # Extruded 3D milestone track rail + 3 cylindrical station beacons + live flowing packets
-        rail_3d = Prism(dimensions=[9.8, 0.16, 0.36], fill_color=SKY, fill_opacity=0.86, stroke_width=0)
-        rail_3d.set_shade_in_3d(False)
-        _apply_tilt(rail_3d, (16, 0))
-        _mark_lint_ignore(rail_3d)
-        flow_ln = _mark_lint_ignore(Line(RIGHT * 4.7, LEFT * 4.7, stroke_opacity=0))
-        pkts = attach_fg_flow_packets(self, flow_ln, color=GOLD, count=3, radius=0.07, speed=0.42)
+        def _mile_lbl(t: str, s: str, col: str, mw: float) -> Group:
+            return rtl_stack(
+                fit_arabic_text(t, max_width=mw, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True),
+                fit_arabic_text(s, max_width=mw, size=SIZE.body, weight="Regular", color=C.TEXT_SOFT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True),
+                buff=0.16,
+                aligned_edge=RIGHT,
+            )
 
+        s1 = _mile_lbl("15 تشرين الأول 2026", "قرار البرلمان", C.GOLD_LIGHT, 4.90)
+        s2 = _mile_lbl(HUNDRED_DAY_PLAN_AR, "من بدئها", "#FFC8D4", 2.55)
+        s3 = _mile_lbl("الشرط", "إعلان النتائج", "#B8E6FF", 3.15)
+        d1 = _v_divider(height=1.8, color=GOLD, opacity=0.45)
+        d2 = _v_divider(height=1.8, color=SKY, opacity=0.45)
+        labels = rtl_row(s1, d1, s2, d2, s3, buff=0.28, aligned_edge=UP)
+
+        # Extruded 3D milestone track rail + 3 cylindrical station beacons aligned directly over each column
         def _cyl_node(accent: str) -> Cylinder:
             c = Cylinder(radius=0.28, height=0.22, fill_color=accent, fill_opacity=0.96, stroke_width=0)
             c.set_shade_in_3d(False)
@@ -634,31 +646,32 @@ class S114HundredDayPlan(ShotScene):
         n1 = _cyl_node(GOLD)
         n2 = _cyl_node(CORAL)
         n3 = _cyl_node(SKY)
-        nodes_row = rtl_row(n1, n2, n3, buff=3.65)
+        n1.match_x(s1)
+        n2.match_x(s2)
+        n3.match_x(s3)
+        rail_span = max(8.8, float(n1.get_x() - n3.get_x()) + 1.10)
+        rail_3d = Prism(dimensions=[rail_span, 0.16, 0.36], fill_color=SKY, fill_opacity=0.86, stroke_width=0)
+        rail_3d.set_shade_in_3d(False)
+        _apply_tilt(rail_3d, (16, 0))
+        _mark_lint_ignore(rail_3d)
+        rail_3d.match_x(Group(n1, n3)).match_y(n2)
+        for nd in (n1, n2, n3):
+            nd.match_y(rail_3d)
+        flow_ln = _mark_lint_ignore(Line([float(n1.get_x()), 0.0, 0.0], [float(n3.get_x()), 0.0, 0.0], stroke_opacity=0))
+        pkts = attach_fg_flow_packets(self, flow_ln, color=GOLD, count=3, radius=0.07, speed=0.42)
+        nodes_row = Group(n1, n2, n3)
         track_grp = Group(rail_3d, flow_ln, nodes_row, pkts)
-
-        def _mile_lbl(t: str, s: str, col: str, mw: float) -> Group:
-            return rtl_stack(
-                fit_arabic_text(t, max_width=mw, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True),
-                fit_arabic_text(s, max_width=mw, size=SIZE.body, color=C.TEXT_SOFT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True),
-                buff=0.16,
-                aligned_edge=RIGHT,
-            )
-
-        s1 = _mile_lbl("تشرين الثاني 2026", "قرار البرلمان", C.GOLD_LIGHT, 4.90)
-        s2 = _mile_lbl(HUNDRED_DAY_PLAN_AR, "من بدئها", "#FFC8D4", 2.55)
-        s3 = _mile_lbl("الشرط", "إعلان النتائج", "#B8E6FF", 3.15)
-        d1 = _v_divider(height=1.8, color=GOLD, opacity=0.45)
-        d2 = _v_divider(height=1.8, color=SKY, opacity=0.45)
-        labels = rtl_row(s1, d1, s2, d2, s3, buff=0.28, aligned_edge=UP)
+        track_grp.next_to(labels, UP, buff=0.46)
 
         bottom = _bottom_strip(
             "الالتزام يبدأ بموعد البداية ونشر النتائج",
             "#B8E6FF",
             width=10.8,
-            size=38,
+            size=SIZE.body,
+            weight="Regular",
         )
-        body = Group(track_grp, labels, bottom).arrange(DOWN, buff=0.42)
+        bottom.next_to(labels, DOWN, buff=0.42).match_x(labels)
+        body = Group(track_grp, labels, bottom)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
@@ -764,6 +777,7 @@ class S115DraftMustSettle(ShotScene):
             C.GOLD_LIGHT,
             width=10.8,
             size=SIZE.body,
+            weight="Regular",
         )
         body = Group(main_row, bottom).arrange(DOWN, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
@@ -936,6 +950,7 @@ class S117PrepareNotPublish(ShotScene):
             C.GOLD_LIGHT,
             width=10.8,
             size=SIZE.body,
+            weight="Regular",
         )
         body = Group(cols, bottom).arrange(DOWN, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
@@ -991,15 +1006,18 @@ class S117bHundredDayRequirements(ShotScene):
 
         def _stage(mono: Group, ttl: str, sub: str, col: str, mw: float) -> Group:
             t = fit_arabic_text(ttl, max_width=mw, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-            s = fit_arabic_text(sub, max_width=mw, size=SIZE.body, color=C.TEXT_SOFT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-            return Group(mono, t, s).arrange(DOWN, buff=0.18)
+            s = fit_arabic_text(sub, max_width=mw, size=SIZE.body, weight="Regular", color=C.TEXT_SOFT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+            return centered_stack(mono, t, s, buff=0.18)
 
         st1 = _stage(m1, "البداية", "الانطلاق", C.TEAL_LIGHT, 3.15)
         st2 = _stage(m2, "النهاية", "الختام", C.GOLD_LIGHT, 3.15)
         st3 = _stage(m3, "النتائج", "أرقام معلنة", "#E2D9FF", 3.30)
-        a1 = _mark_lint_ignore(Arrow(RIGHT * 0.42, LEFT * 0.42, buff=0, color=GOLD, stroke_width=4.2))
-        a2 = _mark_lint_ignore(Arrow(RIGHT * 0.42, LEFT * 0.42, buff=0, color=GOLD, stroke_width=4.2))
-        stations_row = rtl_row(st1, a1, st2, a2, st3, buff=0.22, aligned_edge=DOWN)
+        stages_only = rtl_row(st1, st2, st3, buff=1.18, aligned_edge=DOWN)
+        a1 = _mark_lint_ignore(Arrow(RIGHT * 0.44, LEFT * 0.44, buff=0, color=GOLD, stroke_width=4.2))
+        a2 = _mark_lint_ignore(Arrow(RIGHT * 0.44, LEFT * 0.44, buff=0, color=GOLD, stroke_width=4.2))
+        a1.match_x(Group(m1, m2)).match_y(m1)
+        a2.match_x(Group(m2, m3)).match_y(m2)
+        stations_row = Group(stages_only, a1, a2)
 
         # Operational dashboard 3D base rail with continuous live progress packets
         dash_rail = plinth_3d(10.6, SKY, height=0.16, depth=0.40)
@@ -1059,7 +1077,7 @@ class S118TransparentAccount(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("اختبار الحساب الشفاف", accent=GOLD, title_size=62)
 
-        # TOP BAND: Boxless $150M Financial Ledger (RIGHT: single-line Cairo 150 مليون دولار + subtitle, LEFT: 3 breakdown bars)
+        # TOP BAND: Concrete 3D $150M Financial Ledger (RIGHT: single-line Cairo 150 مليون دولار + subtitle, LEFT: 3D extruded ledger bars atop plinth)
         savings_metric = fit_arabic_text(
             REPORTED_SAVINGS_AR,
             max_width=5.40,
@@ -1091,12 +1109,22 @@ class S118TransparentAccount(ShotScene):
             )
         )
         ledger_right = rtl_row(ledger_rail, ledger_text, buff=0.20)
-        b1 = _mini_meter(0.85, GOLD, width=4.45, height=0.20)
-        b2 = _mini_meter(0.52, SKY, width=4.45, height=0.20)
-        b3 = _mini_meter(0.18, CORAL, width=4.45, height=0.20)
-        ledger_bars = rtl_stack(b1, b2, b3, buff=0.24, aligned_edge=RIGHT)
-        divider = _v_divider(height=1.55, color=GOLD, opacity=0.48)
-        ledger = rtl_row(ledger_right, divider, ledger_bars, buff=0.42)
+
+        bar_base = plinth_3d(4.35, GOLD, height=0.14, depth=0.40, fill_opacity=0.90)
+        b_col1 = Prism(dimensions=[0.66, 1.38, 0.42], fill_color=GOLD, fill_opacity=0.94, stroke_width=0)
+        b_col2 = Prism(dimensions=[0.66, 0.92, 0.42], fill_color=SKY, fill_opacity=0.94, stroke_width=0)
+        b_col3 = Prism(dimensions=[0.66, 0.46, 0.42], fill_color=CORAL, fill_opacity=0.94, stroke_width=0)
+        for m in (b_col1, b_col2, b_col3):
+            m.set_shade_in_3d(False)
+            _apply_tilt(m, (16, -16))
+            _mark_lint_ignore(m)
+        bars_3d = rtl_row(b_col1, b_col2, b_col3, buff=0.44, aligned_edge=DOWN)
+        bars_3d.next_to(bar_base, UP, buff=0.02).match_x(bar_base)
+        ledger_bars = Group(bar_base, bars_3d)
+        frame_3d_safe(ledger_bars)
+
+        divider = _v_divider(height=1.75, color=GOLD, opacity=0.48)
+        ledger = split_columns(ledger_right, ledger_bars, divider=divider, buff=0.46)
         ledger_sep = _h_divider(width=10.8, color=GOLD, opacity=0.42)
 
         # BOTTOM BAND: 3 Sharp Single-Line Audit Questions with crisp right-edge accent rules
@@ -1199,7 +1227,8 @@ class S119RealTransaction(ShotScene):
             t = fit_arabic_text(
                 text,
                 max_width=6.05,
-                size=38,
+                size=SIZE.body,
+                weight="Regular",
                 color=CREAM,
                 bg=C.BG,
                 max_lines=1,
@@ -1292,6 +1321,7 @@ class S120CommentsQuestion(ShotScene):
                 txt,
                 max_width=4.30,
                 size=SIZE.body,
+                weight="Regular",
                 color=CREAM if active else C.TEXT_SOFT,
                 bg=C.SURFACE_DEEP,
                 max_lines=1,
@@ -1423,7 +1453,8 @@ class S121DocumentedFollowUp(ShotScene):
             "متابعة بالوثائق لوزارة الاقتصاد الرقمي",
             C.GOLD_LIGHT,
             width=10.8,
-            size=38,
+            size=SIZE.body,
+            weight="Regular",
         )
         body = Group(dossiers_row, conduit_grp, return_strip).arrange(DOWN, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
@@ -1461,7 +1492,7 @@ class S121DocumentedFollowUp(ShotScene):
 
 
 class S121aBudgetVotePostponed(ShotScene):
-    """Animated calendar flip (26 → 29 كانون الأول) with parliamentary vote status indicator."""
+    """Animated calendar flip (26 → 29 كانون الأول) with Cabinet (مجلس الوزراء) 2027 budget approval status."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -1482,10 +1513,11 @@ class S121aBudgetVotePostponed(ShotScene):
 
         dates_row = rtl_row(cal_26, shift_arrow, cal_29, buff=0.46)
         status_note = _bottom_strip(
-            "تأجيل التصويت بانتظار الحسم البرلماني",
+            "تأجيل تصويت مجلس الوزراء لإقرار وإحالة المسودة",
             "#B8E6FE",
             width=10.8,
-            size=38,
+            size=SIZE.body,
+            weight="Regular",
         )
         body = rtl_stack(dates_row, status_note, buff=0.38, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
@@ -1554,7 +1586,8 @@ class S121bWhoPaysWhoBenefits(ShotScene):
             "المعيار: الحساب · القانون · الموبايل",
             C.GOLD_LIGHT,
             width=10.8,
-            size=38,
+            size=SIZE.body,
+            weight="Regular",
         )
         body = Group(scale_rig, cols, condition_strip).arrange(DOWN, buff=0.26)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
@@ -1614,11 +1647,12 @@ class S122Verdict(ShotScene):
                 color=col,
                 value_size=SIZE.card_title,
                 label_size=SIZE.body,
-                label_buff=0.34,
+                label_weight="Regular",
+                label_buff=0.42,
                 start_at_zero=True,
             )
-            plinth = plinth_3d(2.15, col)
-            col_grp = Group(gauge, plinth).arrange(DOWN, buff=0.16)
+            plinth = plinth_3d(2.25, col)
+            col_grp = centered_stack(gauge, plinth, buff=0.18)
             col_grp.gauge = gauge
             col_grp.plinth = plinth
             return col_grp
@@ -1629,12 +1663,13 @@ class S122Verdict(ShotScene):
 
         d1 = _v_divider(height=3.2, color=C.BORDER, opacity=0.48)
         d2 = _v_divider(height=3.2, color=C.BORDER, opacity=0.48)
-        row = rtl_row(c1, d1, c2, d2, c3, buff=0.36, aligned_edge=DOWN)
+        row = rtl_row(c1, d1, c2, d2, c3, buff=0.38, aligned_edge=UP)
         verdict_strip = _bottom_strip(
             "النجاح يُقاس بالمنجز الفعلي لا بالوعود",
             C.GOLD_LIGHT,
             width=10.8,
-            size=38,
+            size=SIZE.body,
+            weight="Regular",
         )
         body = Group(row, verdict_strip).arrange(DOWN, buff=0.36)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
@@ -1693,22 +1728,22 @@ class S123Year2015(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("سابقة دمج العلوم", accent=CORAL, title_size=62)
 
-        def _hist_col(num_str: str, label: str, col: str, *, max_w: float = 3.1, is_num: bool = True) -> Group:
+        def _hist_col(num_str: str, label: str, col: str, *, max_w: float = 3.1, is_num: bool = True, pier_h: float = 0.72) -> Group:
+            pier = _station_monolith_3d(0.76, pier_h, col)
             pri = (
                 bignum(num_str, size=54, color=col, bg=C.BG)
                 if is_num
                 else fit_arabic_text(num_str, max_width=max_w, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
             )
             lbl = ar_title(label, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=max_w, alignment="RIGHT", strict_single_line=True)
-            plinth = plinth_3d(min(2.2, max_w - 0.35), col)
-            return rtl_stack(pri, lbl, plinth, buff=0.16, aligned_edge=RIGHT)
+            return labeled_visual(pier, rtl_stack(pri, lbl, buff=0.12, aligned_edge=RIGHT), buff=0.16)
 
-        c1 = _hist_col(SCIENCE_MERGER_YEAR_AR, "دمج العلوم", "#FFD6DE", max_w=2.95, is_num=True)
-        c2 = _hist_col(RESEARCH_AUTHORITY_STAFF_2015_AR, "موظف تحولوا", C.GOLD_LIGHT, max_w=3.55, is_num=True)
-        c3 = _hist_col(SCIENCE_NO_LAW_YEARS_AR, "بلا غطاء قانوني", "#FFD6DE", max_w=4.00, is_num=False)
-        d1 = _v_divider(height=2.2, color=C.BORDER, opacity=0.48)
-        d2 = _v_divider(height=2.2, color=C.BORDER, opacity=0.48)
-        row = rtl_row(c1, d1, c2, d2, c3, buff=0.24, aligned_edge=DOWN)
+        c1 = _hist_col(SCIENCE_MERGER_YEAR_AR, "دمج العلوم", "#FFD6DE", max_w=2.95, is_num=True, pier_h=0.68)
+        c2 = _hist_col(RESEARCH_AUTHORITY_STAFF_2015_AR, "موظف تحولوا", C.GOLD_LIGHT, max_w=3.55, is_num=True, pier_h=0.92)
+        c3 = _hist_col(SCIENCE_NO_LAW_YEARS_AR, "بلا غطاء قانوني", "#FFD6DE", max_w=4.00, is_num=False, pier_h=0.52)
+        d1 = _v_divider(height=2.6, color=C.BORDER, opacity=0.48)
+        d2 = _v_divider(height=2.6, color=C.BORDER, opacity=0.48)
+        row = rtl_row(c1, d1, c2, d2, c3, buff=0.28, aligned_edge=DOWN)
 
         gap_bar = progress_bar_rtl(
             "فجوة بلا قانون",
@@ -1718,6 +1753,7 @@ class S123Year2015(ShotScene):
             width=10.6,
             height=0.28,
             label_size=SIZE.body,
+            label_weight="Regular",
         )
         bridge_path = _mark_lint_ignore(Line(gap_bar.track.get_right(), gap_bar.track.get_left(), stroke_opacity=0))
         bridge_pkts = attach_fg_flow_packets(self, bridge_path, color=GOLD, count=3, radius=0.075, speed=0.44)
@@ -1864,15 +1900,18 @@ class S124EndBridge(ShotScene):
             size=SIZE.body,
             weight="NORMAL",
             color=C.TEAL_LIGHT,
-            max_width=7.40,
+            max_width=6.00,
             alignment="RIGHT",
             strict_single_line=True,
             allow_latin=True,
         )
+        badge_h = paired_icon_height(promise_sub_txt, min_height=0.42, max_height=0.48)
         ur_logo = ImageMobject(str(ur_logo_path))
-        ur_logo.scale_to_fit_height(paired_icon_height(promise_sub_txt, min_height=0.42, max_height=0.48))
+        ur_logo.scale_to_fit_height(badge_h)
         ur_logo.lint_ignore = True
-        promise_sub = rtl_row(ur_logo, promise_sub_txt, buff=0.20)
+        iraqpass_ic = _direct_icon("shield-lock-fill", GOLD, height=badge_h * 0.88, bg=C.BG)
+        iraqpass_ic.lint_ignore = True
+        promise_sub = rtl_row(ur_logo, iraqpass_ic, promise_sub_txt, buff=0.18)
 
         sep = _h_divider(width=8.00, color=TEAL, opacity=0.48)
 
