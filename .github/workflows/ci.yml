@@ -75,6 +75,9 @@ jobs:
       - name: Run pytest unit & audit suites
         run: python3 -m pytest tests/ -q
 
+      - name: Audit channel branding assets & QC gate
+        run: python3 pipeline/brand_assets.py --qc
+
       - name: Audit canonical HD clips/ (140/140)
         run: python3 pipeline/qc_local.py --audit-clips
 
