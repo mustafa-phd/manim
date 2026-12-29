@@ -738,7 +738,14 @@ class S92NoDate(ShotScene):
         law_bar_grp = Group(law_bar, stall_dot)
         left_col = rtl_stack(readout_top, readout_sub, law_bar_grp, buff=0.28, aligned_edge=RIGHT)
         divider = _v_divider(height=max(right_rig.height, left_col.height), color=CORAL, opacity=0.45)
-        body = split_columns(right_rig, left_col, buff=0.44, aligned_edge=ORIGIN, divider=divider)
+        body = split_columns(
+            right_rig,
+            left_col,
+            buff=0.44,
+            aligned_edge=ORIGIN,
+            divider=divider,
+            align_y_target=deadline_gauge.ring,
+        )
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,

@@ -96,8 +96,9 @@ BRAND_COLOR_STAR_OUTER = C.CREAM             # #FFF7E6 (warm cream star glint; W
 BRAND_COLOR_PAPER = C.PAPER                  # #F6E8C8 (warm archival paper bridge tone)
 BRAND_COLOR_SAND = C.SAND                    # #D8C9A3 (warm sandstone bridge tone)
 BRAND_COLOR_ORBIT_RING = C.VIOLET            # #C6B4FC (canonical lavender-violet ring kept as-is)
+BRAND_COLOR_STAR_STROKE = BRAND_COLOR_VIOLET # #C6B4FC (canonical secondary-color border/stroke on 5-pointed star)
 BRAND_COLOR_SATELLITE = C.GOLD_LIGHT         # #FFD166 (canonical gold companion orbital node)
-BRAND_COLOR_SATELLITE_GLINT = C.CREAM        # #FFF7E6 (crisp warm cream inner 5-point star glint)
+BRAND_COLOR_SATELLITE_GLINT = BRAND_COLOR_STAR_BLUE  # #0000FF (user-mandated pure blue 5-point star inside orbital ring circle; WCAG 5.96:1, APCA 62.49 on #FFD166)
 BRAND_COLOR_HERO_TEXT = "#F5F2FF"            # WCAG 16.96:1, APCA 99.6 on #160836
 BRAND_COLOR_PILLARS = BRAND_COLOR_GOLD_LIGHT # #FFD166 (WCAG 12.98:1, APCA 81.5 on #160836)
 BRAND_COLOR_PILLAR_DOT = BRAND_COLOR_VIOLET  # #C6B4FC (high-contrast lavender-violet circular dot • separator; WCAG 10.10:1, APCA 66.87 on #160836)
@@ -140,6 +141,7 @@ AVATAR_RADIUS = 540.0
 AVATAR_MAX_RADIAL_OCCUPANCY_PCT = 85.0
 AVATAR_MAX_VERTICAL_OFFSET_PCT = 3.0
 AVATAR_MIN_STROKE_PX = 30.0
+AVATAR_STAR_STROKE_WIDTH = 32.0  # Drawn with paint-order="stroke fill" (16px crisp outer border around full-size blue star)
 
 # Canonical ascending orbital trajectory for the channel emblem (shared with components/layout.py)
 AVATAR_ORBIT_CX = 540.0
@@ -523,9 +525,17 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
     />
   </g>
 
-  <!-- 3. ICONIC 5-POINTED STAR (100% Solid Pure 2D Flat Vivid Blue, Zero Inner Jewel) -->
+  <!-- 3. ICONIC 5-POINTED STAR (100% Solid Pure 2D Flat Vivid Blue with Canonical Secondary-Color Border) -->
   <g id="emblemCore" mask="url(#orbitKnockoutMask)">
-    <polygon id="fivePointStarOuter" points="{g['star_outer_pts']}" fill="{BRAND_COLOR_STAR_BLUE}" />
+    <polygon
+      id="fivePointStarOuter"
+      points="{g['star_outer_pts']}"
+      fill="{BRAND_COLOR_STAR_BLUE}"
+      stroke="{BRAND_COLOR_STAR_STROKE}"
+      stroke-width="{AVATAR_STAR_STROKE_WIDTH:.0f}"
+      stroke-linejoin="round"
+      paint-order="stroke fill"
+    />
   </g>
 
   <!-- 4. CANONICAL LAVENDER-VIOLET 2D ORBIT RING: FRONT ARC (True alpha gap around companion node) -->
@@ -539,10 +549,10 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
     />
   </g>
 
-  <!-- 5. COMPANION ORBITAL NODE (Canonical Gold Light Sphere & Warm Cream 5-Point Star Glint) -->
+  <!-- 5. COMPANION ORBITAL NODE (Canonical Gold Light Sphere & Pure Blue 5-Point Star) -->
   <g id="satelliteNode" transform="translate({g['sx']:.2f}, {g['sy']:.2f})">
     <circle cx="0" cy="0" r="44" fill="{BRAND_COLOR_SATELLITE}" />
-    <polygon points="{g['sat_star_pts']}" fill="{BRAND_COLOR_SATELLITE_GLINT}" />
+    <polygon id="satelliteStar" points="{g['sat_star_pts']}" fill="{BRAND_COLOR_SATELLITE_GLINT}" />
   </g>
 </svg>
 """
@@ -582,6 +592,7 @@ def _brand_compass_emblem_markup(
     sw_back = round(32.0 * scale, 2)
     sw_front = round(36.0 * scale, 2)
     sw_cut = round(64.0 * scale, 2)
+    sw_star = round(AVATAR_STAR_STROKE_WIDTH * scale, 2)
     sat_r = round(44.0 * scale, 2)
     sat_cut_r = round(58.0 * scale, 2)
 
@@ -626,7 +637,14 @@ def _brand_compass_emblem_markup(
         stroke-linecap="round"
       />
       <g mask="url(#{mask_orbit_id})">
-        <polygon points="{star_outer}" fill="{BRAND_COLOR_STAR_BLUE}" />
+        <polygon
+          points="{star_outer}"
+          fill="{BRAND_COLOR_STAR_BLUE}"
+          stroke="{BRAND_COLOR_STAR_STROKE}"
+          stroke-width="{sw_star:.2f}"
+          stroke-linejoin="round"
+          paint-order="stroke fill"
+        />
       </g>
       <g mask="url(#{mask_sat_id})">
         <path
@@ -1158,17 +1176,26 @@ def _brand_parse_svg_safe(raw: str) -> ET.Element:
 
 
 def _brand_audit_avatar_emblem_spec(root: ET.Element, svg_name: str, violations: list[str]) -> None:
-    """Verify avatar SVGs feature a 100% solid blue 5-pointed star (no inner jewel) and canonical violet orbit ring."""
+    """Verify avatar SVGs feature a pure blue 5-pointed star with #C6B4FC stroke, violet orbit ring, and blue companion star."""
     by_id = {e.attrib["id"]: e for e in root.iter() if "id" in e.attrib}
     core = by_id.get("emblemCore")
     has_blue_5pt = False
+    has_star_stroke = False
     if core is not None:
         polys = [p for p in core.iter() if _brand_local_tag(p.tag) == "polygon"]
         for poly in polys:
             nums = re.findall(r"[-+]?\d*\.?\d+", poly.attrib.get("points", ""))
             fill_col = str(poly.attrib.get("fill", "")).strip().upper()
+            stroke_col = str(poly.attrib.get("stroke", "")).strip().upper()
+            sw_raw = poly.attrib.get("stroke-width")
             if len(nums) == 20 and fill_col == BRAND_COLOR_STAR_BLUE.upper():
                 has_blue_5pt = True
+                if stroke_col == BRAND_COLOR_STAR_STROKE.upper() and sw_raw is not None:
+                    try:
+                        if float(str(sw_raw).strip().rstrip("px")) > 0.0:
+                            has_star_stroke = True
+                    except ValueError:
+                        pass
             elif fill_col != BRAND_COLOR_STAR_BLUE.upper():
                 violations.append(
                     f"{svg_name}: #emblemCore polygon must be 100% solid blue {BRAND_COLOR_STAR_BLUE} (got {fill_col})"
@@ -1176,6 +1203,10 @@ def _brand_audit_avatar_emblem_spec(root: ET.Element, svg_name: str, violations:
     if not has_blue_5pt:
         violations.append(
             f"{svg_name}: missing 100% solid blue ({BRAND_COLOR_STAR_BLUE}) 5-pointed star (10-vertex polygon) in #emblemCore"
+        )
+    elif not has_star_stroke:
+        violations.append(
+            f"{svg_name}: #emblemCore 5-pointed star missing required secondary-color stroke {BRAND_COLOR_STAR_STROKE}"
         )
     if "polarBeaconStar" in by_id or "fivePointStarInner" in by_id:
         violations.append(f"{svg_name}: forbidden inner jewel (#polarBeaconStar/#fivePointStarInner) breaking solid blue star")
@@ -1190,6 +1221,20 @@ def _brand_audit_avatar_emblem_spec(root: ET.Element, svg_name: str, violations:
             violations.append(
                 f"{svg_name}: #{oid} must keep canonical ring stroke {BRAND_COLOR_ORBIT_RING} (got {strokes})"
             )
+    sat_grp = by_id.get("satelliteNode")
+    has_blue_sat_star = False
+    if sat_grp is not None:
+        for poly in sat_grp.iter():
+            if _brand_local_tag(poly.tag) != "polygon":
+                continue
+            nums = re.findall(r"[-+]?\d*\.?\d+", poly.attrib.get("points", ""))
+            fill_col = str(poly.attrib.get("fill", "")).strip().upper()
+            if len(nums) == 20 and fill_col == BRAND_COLOR_STAR_BLUE.upper():
+                has_blue_sat_star = True
+    if not has_blue_sat_star:
+        violations.append(
+            f"{svg_name}: #satelliteNode missing pure blue ({BRAND_COLOR_STAR_BLUE}) 5-pointed companion star"
+        )
 
 
 def brand_audit_svg_hygiene(svg_path: Path) -> dict[str, Any]:
@@ -1708,6 +1753,27 @@ def brand_audit_emblem_color_parity(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[
             violations.append(
                 f"{fname}: #bannerEmblem missing required exact pure blue {BRAND_COLOR_STAR_BLUE} star fill"
             )
+        emb_polys = [p for p in emb.iter() if _brand_local_tag(p.tag) == "polygon"]
+        has_stroked_main_star = False
+        has_blue_companion_star = False
+        for poly in emb_polys:
+            nums = re.findall(r"[-+]?\d*\.?\d+", poly.attrib.get("points", ""))
+            if len(nums) != 20:
+                continue
+            p_fill = str(poly.attrib.get("fill", "")).strip().upper()
+            p_stroke = str(poly.attrib.get("stroke", "")).strip().upper()
+            if p_fill == BRAND_COLOR_STAR_BLUE.upper() and p_stroke == BRAND_COLOR_STAR_STROKE.upper():
+                has_stroked_main_star = True
+            elif p_fill == BRAND_COLOR_STAR_BLUE.upper() and not p_stroke:
+                has_blue_companion_star = True
+        if not has_stroked_main_star:
+            violations.append(
+                f"{fname}: #bannerEmblem 5-pointed star missing {BRAND_COLOR_STAR_BLUE} fill + {BRAND_COLOR_STAR_STROKE} stroke"
+            )
+        if not has_blue_companion_star:
+            violations.append(
+                f"{fname}: #bannerEmblem missing pure blue ({BRAND_COLOR_STAR_BLUE}) companion star inside orbital ring circle"
+            )
         if logo_colors_set and b_set != logo_colors_set:
             missing = sorted(logo_colors_set - b_set)
             extra = sorted(b_set - logo_colors_set)
@@ -1775,6 +1841,15 @@ def brand_audit_contrast_pairs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, 
                     pairs.append((f"avatar_fill_{slug}_on_bg", col, av_bg, WCAG_AA_LARGE, APCA_LC_LARGE))
                     pairs.append((f"avatar_fill_{slug}_on_youtube_dark", col, YOUTUBE_DARK_UI_BG, WCAG_AA_LARGE, APCA_LC_LARGE))
                     pairs.append((f"avatar_fill_{slug}_on_facebook_dark", col, FACEBOOK_DARK_UI_BG, WCAG_AA_LARGE, APCA_LC_LARGE))
+
+                sat_grp = av_by_id.get("satelliteNode")
+                if sat_grp is not None:
+                    sat_circle = next((n for n in sat_grp.iter() if _brand_local_tag(n.tag) == "circle"), None)
+                    sat_poly = next((n for n in sat_grp.iter() if _brand_local_tag(n.tag) == "polygon"), None)
+                    sat_bg = _brand_norm_hex(sat_circle.attrib.get("fill")) if sat_circle is not None else None
+                    sat_fg = _brand_norm_hex(sat_poly.attrib.get("fill")) if sat_poly is not None else None
+                    if sat_fg and sat_bg:
+                        pairs.append(("avatar_satellite_star_on_circle", sat_fg, sat_bg, WCAG_AA_LARGE, APCA_LC_LARGE))
 
     # 2. Banner SVGs (banner_youtube.svg & banner_facebook.svg): actual rendered band, title, schedule, rule/divider
     for plat, fname in (("youtube", "banner_youtube.svg"), ("facebook", "banner_facebook.svg")):

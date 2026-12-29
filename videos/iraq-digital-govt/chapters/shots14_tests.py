@@ -442,7 +442,7 @@ class S112FeasibilityStudy(ShotScene):
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         r_sub = _editorial_line("بلا نص منشور", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
-        right_col = centered_stack(r_doc, rtl_stack(r_ttl, r_sub, buff=0.18, aligned_edge=RIGHT), buff=0.22)
+        r_text = rtl_stack(r_ttl, r_sub, buff=0.18, aligned_edge=RIGHT)
 
         divider = _v_divider(height=3.4, color=C.BORDER, opacity=0.48)
 
@@ -462,9 +462,23 @@ class S112FeasibilityStudy(ShotScene):
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         l_sub = _editorial_line("بلا كلفة معلنة", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
-        left_col = centered_stack(l_doc, rtl_stack(l_ttl, l_sub, buff=0.18, aligned_edge=RIGHT), buff=0.22)
+        l_text = rtl_stack(l_ttl, l_sub, buff=0.18, aligned_edge=RIGHT)
 
-        top_row = rtl_row(right_col, divider, left_col, buff=0.52, aligned_edge=ORIGIN)
+        icon_gap = 1.45
+        col_gap = 0.52
+        r_doc.next_to(divider, RIGHT, buff=icon_gap)
+        l_doc.next_to(divider, LEFT, buff=icon_gap)
+        icon_row = Group(r_doc, l_doc)
+        icon_row.align_to(divider, UP)
+
+        r_text.next_to(divider, RIGHT, buff=col_gap)
+        l_text.next_to(divider, LEFT, buff=col_gap)
+        r_text.next_to(icon_row, DOWN, buff=0.22, coor_mask=[0, 1, 0])
+        l_text.next_to(icon_row, DOWN, buff=0.22, coor_mask=[0, 1, 0])
+
+        right_col = Group(r_doc, r_text)
+        left_col = Group(l_doc, l_text)
+        top_row = Group(right_col, divider, left_col)
         bottom = _bottom_strip(
             "المطلوب: المسودة · الكلفة · الجدوى",
             C.GOLD_LIGHT,
@@ -474,6 +488,9 @@ class S112FeasibilityStudy(ShotScene):
         )
         body = rtl_stack(top_row, bottom, buff=0.32, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
+        self.divider = divider
+        self.right_icon = r_doc
+        self.left_icon = l_doc
         cine(
             self,
             p,
@@ -925,7 +942,7 @@ class S117PrepareNotPublish(ShotScene):
             strict_single_line=True,
         )
         r_sub = _editorial_line("غياب المصدر جواب", TEAL, max_width=4.95, size=SIZE.body, color=CREAM)
-        right_col = centered_stack(r_dossier, rtl_stack(r_ttl, r_sub, buff=0.18, aligned_edge=RIGHT), buff=0.22)
+        r_text = rtl_stack(r_ttl, r_sub, buff=0.18, aligned_edge=RIGHT)
 
         divider = _v_divider(height=3.4, color=GOLD, opacity=0.48)
 
@@ -942,9 +959,23 @@ class S117PrepareNotPublish(ShotScene):
             strict_single_line=True,
         )
         l_sub = _editorial_line("إجراء بلا شفافية", CORAL, max_width=4.95, size=SIZE.body, color=CREAM)
-        left_col = centered_stack(l_cabinet, rtl_stack(l_ttl, l_sub, buff=0.18, aligned_edge=RIGHT), buff=0.22)
+        l_text = rtl_stack(l_ttl, l_sub, buff=0.18, aligned_edge=RIGHT)
 
-        cols = rtl_row(right_col, divider, left_col, buff=0.40, aligned_edge=ORIGIN)
+        icon_gap = 1.25
+        col_gap = 0.44
+        r_dossier.next_to(divider, RIGHT, buff=icon_gap)
+        l_cabinet.next_to(divider, LEFT, buff=icon_gap)
+        icon_row = Group(r_dossier, l_cabinet)
+        icon_row.align_to(divider, UP)
+
+        r_text.next_to(divider, RIGHT, buff=col_gap)
+        l_text.next_to(divider, LEFT, buff=col_gap)
+        r_text.next_to(icon_row, DOWN, buff=0.22, coor_mask=[0, 1, 0])
+        l_text.next_to(icon_row, DOWN, buff=0.22, coor_mask=[0, 1, 0])
+
+        right_col = Group(r_dossier, r_text)
+        left_col = Group(l_cabinet, l_text)
+        cols = Group(right_col, divider, left_col)
         bottom = _bottom_strip(
             "النشر العلني معيار الشفافية الحقيقي",
             C.GOLD_LIGHT,
@@ -954,6 +985,9 @@ class S117PrepareNotPublish(ShotScene):
         )
         body = Group(cols, bottom).arrange(DOWN, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
+        self.divider = divider
+        self.right_icon = r_dossier
+        self.left_icon = l_cabinet
         cine(
             self,
             p,
