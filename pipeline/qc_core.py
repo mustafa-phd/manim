@@ -21,33 +21,37 @@ from typing import BinaryIO
 try:
     from pipeline.common import (
         CANONICAL_EXPORT_PROFILES,
+        DEFAULT_QC_FFMPEG_TIMEOUT,
         EXPORT_PROFILE_ALIASES,
         _atomic_write_text,
         _safe_ffmpeg_io_path,
         parse_frame_rate,
         probe,
+        project_export_profile,
+        resolve_export_profile,
         run,
         run_subprocess as run_subprocess,
         safe_float,
         safe_int,
         stream_subprocess_chunks,
     )
-    from pipeline.episode import DEFAULT_QC_FFMPEG_TIMEOUT
 except ImportError:
     from common import (
         CANONICAL_EXPORT_PROFILES,
+        DEFAULT_QC_FFMPEG_TIMEOUT,
         EXPORT_PROFILE_ALIASES,
         _atomic_write_text,
         _safe_ffmpeg_io_path,
         parse_frame_rate,
         probe,
+        project_export_profile,
+        resolve_export_profile,
         run,
         run_subprocess as run_subprocess,
         safe_float,
         safe_int,
         stream_subprocess_chunks,
     )
-    from episode import DEFAULT_QC_FFMPEG_TIMEOUT
 
 
 # ---------------------------------------------------------------------------
@@ -57,7 +61,6 @@ _EDITORIAL_URL_STRIP_RE = re.compile(r"https?://\S+")
 _EDITORIAL_BIDI_STRIP_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 
 PERSIAN_ARABIC_LETTERS_RE = re.compile(r"[\u067E\u0686\u06AF\u0698\u06A4]")
-LEGACY_MINISTRY_NAME_RE = re.compile(r"وزارة\s+الحوكمة\s+والاقتصاد\s+الرقمي")
 FORBIDDEN_GOOGLE_SPELLING_RE = re.compile(r"\u063a\u0648\u063a\u0644")
 ARABIC_WOOCOMMERCE_RE = re.compile(r"ووكوميرس|ووكومرس")
 DOOM_CLICKBAIT_RE = re.compile(
@@ -74,12 +77,39 @@ JOINED_ARABIC_LATIN_BRAND_RE = re.compile(
 )
 
 
-def scan_editorial_policy_text(text: str, *, location: str = "") -> list[str]:
-    """Scan a text snippet against the single authoritative editorial & brand policy.
+def _iter_episode_term_rules(editorial_rules: object, field: str = "forbidden_terms"):
+    """Yield ``(pattern, label, replacement)`` triples from an ``EpisodeEditorialRules`` or mapping."""
+    if editorial_rules is None:
+        return
+    raw_rules = (
+        editorial_rules.get(field)
+        if isinstance(editorial_rules, Mapping)
+        else getattr(editorial_rules, field, ())
+    )
+    for rule in (raw_rules or ()):
+        if isinstance(rule, Mapping):
+            pat = str(rule.get("pattern") or "").strip()
+            lbl = str(rule.get("label") or "").strip()
+            repl = str(rule.get("replacement") or "").strip()
+        else:
+            pat = str(getattr(rule, "pattern", "") or "").strip()
+            lbl = str(getattr(rule, "label", "") or "").strip()
+            repl = str(getattr(rule, "replacement", "") or "").strip()
+        if pat and lbl:
+            yield pat, lbl, repl
+
+
+def scan_editorial_policy_text(
+    text: str,
+    *,
+    location: str = "",
+    editorial_rules: object = None,
+) -> list[str]:
+    """Scan a text snippet against global channel editorial rules plus optional episode rules.
 
     Enforces:
       - Standard Arabic letters only (no پ/چ/گ/ژ/ڤ).
-      - Canonical ministry name (no legacy 'وزارة الحوكمة والاقتصاد الرقمي').
+      - Optional episode-scoped forbidden terms declared in ``videos/<slug>/episode.json``.
       - Constructive framing (no Arabic/English doom phrases).
       - Approved Google spelling ('كوكل', never 'غوغل' outside URLs).
       - English WooCommerce spelling (no 'ووكوميرس'/'ووكومرس'; preserves UK Commercis 'كوميرس البريطانية').
@@ -94,8 +124,10 @@ def scan_editorial_policy_text(text: str, *, location: str = "") -> list[str]:
     m_char = PERSIAN_ARABIC_LETTERS_RE.search(text)
     if m_char:
         hits.append(f"{prefix}non-standard Persian Arabic letter {m_char.group(0)!r} (پ/چ/گ/ژ/ڤ)")
-    if LEGACY_MINISTRY_NAME_RE.search(text):
-        hits.append(f"{prefix}legacy ministry name 'وزارة الحوكمة والاقتصاد الرقمي' (use 'وزارة الاقتصاد الرقمي')")
+    for pat, lbl, repl in _iter_episode_term_rules(editorial_rules, "forbidden_terms"):
+        if re.search(pat, text):
+            suffix = f" (use '{repl}')" if repl else ""
+            hits.append(f"{prefix}{lbl}{suffix}")
     m_doom = DOOM_CLICKBAIT_RE.search(text)
     if m_doom:
         hits.append(
@@ -238,9 +270,6 @@ STANDARDS = {  # name: (integrated LUFS, true-peak ceiling dBTP, tolerance LU)
 }
 
 
-DEFAULT_FFMPEG_TIMEOUT = DEFAULT_QC_FFMPEG_TIMEOUT
-
-
 def compute_gop_stats_from_packets(packets):
     """Compute total frame count, keyframe indices, and max GOP length from ffprobe packets."""
     total_frames = len(packets)
@@ -267,7 +296,7 @@ def compute_gop_stats_from_packets(packets):
     }
 
 
-def probe_keyframes(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
+def probe_keyframes(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
     """Run packet-level ffprobe to compute video keyframe indices and max GOP length (frames)."""
     out = run(
         [
@@ -289,30 +318,9 @@ def probe_keyframes(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
     return compute_gop_stats_from_packets(packets)
 
 
-def _derive_qc_core_profile(canonical: Mapping[str, object]) -> dict[str, object]:
-    return {
-        "name": canonical["name"],
-        "width": canonical["width"],
-        "height": canonical["height"],
-        "fps": canonical["fps"],
-        "codec_name": canonical["codec_name"],
-        "profile": canonical["ffprobe_profile"],
-        "level": canonical["ffprobe_level"],
-        "pix_fmt": canonical["pix_fmt"],
-        "video_tag": canonical["video_tag"],
-        "color_space": canonical["color_space"],
-        "color_primaries": canonical["color_primaries"],
-        "valid_color_transfers": tuple(canonical["valid_color_transfers"]),
-        "color_range": canonical["color_range"],
-        "min_bitrate_mbps": canonical["qc_min_bitrate_mbps"],
-        "target_bitrate_mbps": canonical["target_bitrate_mbps"],
-        "max_bitrate_mbps": canonical["qc_max_bitrate_mbps"],
-    }
-
-
 _CANONICAL_QC_CORE_PROFILES = {
-    name: _derive_qc_core_profile(spec)
-    for name, spec in CANONICAL_EXPORT_PROFILES.items()
+    name: project_export_profile(name, view="qc_core")
+    for name in CANONICAL_EXPORT_PROFILES
 }
 EXPORT_PROFILES_QC = {
     **_CANONICAL_QC_CORE_PROFILES,
@@ -322,23 +330,6 @@ EXPORT_PROFILES_QC = {
         if target in _CANONICAL_QC_CORE_PROFILES
     },
 }
-
-
-def _resolve_export_spec(profile, v):
-    """Resolve explicit or auto-inferred export profile spec from `EXPORT_PROFILES_QC`."""
-    norm = str(profile).strip().lower() if profile is not None else ""
-    if norm and norm != "auto":
-        spec = EXPORT_PROFILES_QC.get(norm)
-        if spec is None:
-            return None, f"export_profile: unsupported profile {profile!r}"
-        return spec, None
-    width = safe_int(v.get("width"))
-    height = safe_int(v.get("height"))
-    if (width, height) == (7680, 4320):
-        return EXPORT_PROFILES_QC["youtube-8k60"], None
-    if (width, height) == (1920, 1080):
-        return EXPORT_PROFILES_QC["facebook-1080p60"], None
-    return None, None
 
 
 def _check_export_video(
@@ -596,9 +587,22 @@ def evaluate_export_encoding(
         if not ok:
             violations.append(detail)
 
-    spec, spec_err = _resolve_export_spec(profile, v)
-    if spec_err is not None:
-        record("export_profile", False, spec_err, actual=profile, expected=sorted(EXPORT_PROFILES_QC))
+    spec = None
+    try:
+        spec = resolve_export_profile(
+            profile,
+            width=safe_int(v.get("width")),
+            height=safe_int(v.get("height")),
+            view="qc_core",
+        )
+    except ValueError:
+        record(
+            "export_profile",
+            False,
+            f"export_profile: unsupported profile {profile!r}",
+            actual=profile,
+            expected=sorted(EXPORT_PROFILES_QC),
+        )
 
     video_metrics, fps = _check_export_video(
         v,
@@ -685,7 +689,7 @@ def measure_loudness(
     standard: str = "youtube",
     tolerance_lu: float | None = None,
     tp_tolerance_db: float = 0.0,
-    timeout: float = DEFAULT_FFMPEG_TIMEOUT,
+    timeout: float = DEFAULT_QC_FFMPEG_TIMEOUT,
     include_silence: bool = False,
     silence_d: float = 2.0,
 ) -> dict[str, object]:
@@ -800,7 +804,7 @@ def measure_loudness(
     return res
 
 
-def loudness(path, timeout: float = DEFAULT_FFMPEG_TIMEOUT):
+def loudness(path, timeout: float = DEFAULT_QC_FFMPEG_TIMEOUT):
     """Return ``{"lufs", "lra", "true_peak"}`` from canonical `measure_loudness`."""
     res = measure_loudness(path, timeout=timeout)
     if not res.get("parsed"):
@@ -1293,7 +1297,7 @@ def analyze_rgb_frames(
     return result
 
 
-def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, height=90, timeout=DEFAULT_FFMPEG_TIMEOUT):
+def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, height=90, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
     """Yield raw RGB24 frames from ffmpeg in O(1) memory with an enforced wall-clock deadline."""
     frame_bytes = width * height * 3
     cmd = [
@@ -1319,7 +1323,7 @@ def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, h
     )
 
 
-def flash_screen(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, max_transitions_per_s=6, width=160, height=90, timeout=DEFAULT_FFMPEG_TIMEOUT):
+def flash_screen(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, max_transitions_per_s=6, width=160, height=90, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
     """Streaming WCAG 2.2 SC 2.3.1 general-luminance + saturated-red flash screener."""
     eff_fps = _resolve_flash_sample_fps(sample_fps=sample_fps)
     return analyze_rgb_frames(
@@ -1415,7 +1419,7 @@ def run_video_inspection_single_pass(
     max_transitions_per_s=6,
     width=160,
     height=90,
-    timeout=DEFAULT_FFMPEG_TIMEOUT,
+    timeout=DEFAULT_QC_FFMPEG_TIMEOUT,
     include_loudness=False,
     frames_dir=None,
 ):
@@ -1481,7 +1485,7 @@ def run_video_inspection_single_pass(
     }
 
 
-def opening_frame_uniform(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
+def opening_frame_uniform(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
     """True when frame 0 is one flat colour (an empty opening). Brand marks or background motion make it non-uniform."""
     raw = run_subprocess(
         ["ffmpeg", "-v", "error", "-i", _safe_ffmpeg_io_path(path), "-frames:v", "1", "-vf", "scale=160:90,format=gray",

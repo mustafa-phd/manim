@@ -1392,9 +1392,9 @@ def test_wcag30_dual_contrast_and_sdr_bt709_color_readiness():
 
 def test_experimental_codecs_jxl_avif_audio_readiness_and_ttml10_qc(tmp_path):
     """Experimental VVC codec profile, JXL/AVIF image format guards, audio codec readiness, and TTML 1.0 QC."""
-    from pipeline import captions
+    from pipeline import captions, common
 
-    vvc_prof = qc_local._resolve_export_qc_profile("youtube-8k60-vvc")
+    vvc_prof = common.resolve_export_profile("youtube-8k60-vvc", view="qc_local", allow_auto=False)
     assert vvc_prof["codec_name"] == "vvc" and vvc_prof["experimental"] is True
     codec_caps = qc_local.detect_experimental_video_codecs()
     assert codec_caps["vvc_h266_experimental"]["encoder"] == "libvvenc"
@@ -1579,6 +1579,12 @@ def test_editorial_bidi_hygiene_and_pytest_skip_rate_parsing(tmp_path: Path):
     syn_ep = tmp_path / "videos" / "demo"
     (syn_ep / "chapters").mkdir(parents=True)
     (syn_ep / "captions").mkdir(parents=True)
+    (syn_ep / "episode.json").write_text(
+        '{"slug": "demo", "title_ar": "حلقة تجريبية", "chapters": [], '
+        '"editorial_rules": {"forbidden_terms": [{"pattern": "وزارة\\\\s+الحوكمة\\\\s+والاقتصاد\\\\s+الرقمي", '
+        '"label": "legacy ministry name \'وزارة الحوكمة والاقتصاد الرقمي\'", "replacement": "وزارة الاقتصاد الرقمي"}]}}',
+        encoding="utf-8",
+    )
     (syn_ep / "chapters" / "shots01_ok.py").write_text('class S01Ok(ShotScene):\n    LABEL = "شركة كوميرس البريطانية وخدمات كوكل و WooCommerce بنسبة 88%"\n', encoding="utf-8")
     assert qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ep, repo_root=tmp_path)["ok"] is True
 
@@ -2666,7 +2672,7 @@ def test_svg_chromium_isolation_and_imagemagick_guards(tmp_path: Path, monkeypat
         bad_p = tmp_path / f"evil_{idx}.svg"
         bad_p.write_text(payload, encoding="utf-8")
         with pytest.raises(ValueError):
-            common.rasterize_svg_chromium(bad_p, tmp_path / f"evil_{idx}.png", chromium_bin="/bin/true")
+            common.rasterize_svg(bad_p, tmp_path / f"evil_{idx}.png", backends=("chromium",), chromium_bin="/bin/true")
 
     good_svg = tmp_path / "good.svg"
     good_svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>', encoding="utf-8")
@@ -2683,7 +2689,7 @@ def test_svg_chromium_isolation_and_imagemagick_guards(tmp_path: Path, monkeypat
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
     monkeypatch.setattr(common, "run_subprocess", _fake_chromium_run)
-    out_png = common.rasterize_svg_chromium(good_svg, tmp_path / "good.png", chromium_bin="/usr/bin/chromium")
+    out_png = common.rasterize_svg(good_svg, tmp_path / "good.png", backends=("chromium",), chromium_bin="/usr/bin/chromium")
     assert out_png.is_file() and seen_tmp_paths and not seen_tmp_paths[0].exists()
 
 
@@ -3022,3 +3028,72 @@ def test_brand_assets_xml_xxe_rejection_and_shared_ast_cache(tmp_path):
     bad_tree = ast.parse(bad_src, filename="bad_shot.py")
     assert qc_local._audit_proportional_bar_clamp_ast(bad_tree, "bad_shot.py")
     assert qc_local._audit_smartphone_and_typography_ast(bad_tree, "bad_shot.py", is_chapter=True)
+
+
+def test_pipeline_primitives_consolidation_and_god_function_cap():
+    """Verify canonical primitives in common.py, zero legacy wrappers in brand_assets.py, and <150 LOC cap."""
+    import ast
+    from pipeline import brand_assets, common
+
+    assert hasattr(common, "rasterize_svg") and not hasattr(common, "rasterize_svg_chromium")
+    assert hasattr(common, "project_export_profile") and hasattr(common, "resolve_export_profile")
+    assert not hasattr(brand_assets, "_brand_atomic_write_text")
+    assert not hasattr(brand_assets, "_brand_rasterize_svg_exact")
+
+    brand_src = (REPO_ROOT / "pipeline" / "brand_assets.py").read_text(encoding="utf-8")
+    assert "subprocess.run(" not in brand_src
+    for fname in ("pipeline/brand_assets.py", "pipeline/qc_local.py"):
+        tree = ast.parse((REPO_ROOT / fname).read_text(encoding="utf-8"))
+        oversized = [
+            (n.name, n.end_lineno - n.lineno + 1)
+            for n in ast.walk(tree)
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and (n.end_lineno - n.lineno + 1) >= 150
+        ]
+        assert oversized == [], f"Oversized functions in {fname}: {oversized}"
+
+    for view in ("mastering", "pre_upload", "qc_core", "qc_local"):
+        prof = common.resolve_export_profile("youtube-8k60", view=view, allow_auto=False)
+        assert prof["name"] == "youtube-8k60"
+
+
+def test_episode_editorial_rules_data_driven_not_hardcoded(tmp_path):
+    """Verify ministry naming rules live in episode.json rather than hardcoded in qc_core.py / qc_local.py."""
+    import json
+    from pipeline import episode, qc_core
+
+    for fname in ("pipeline/qc_core.py", "pipeline/qc_local.py"):
+        src = (REPO_ROOT / fname).read_text(encoding="utf-8")
+        assert "وزارة\\s+الحوكمة" not in src and "وزارة الحوكمة والاقتصاد الرقمي" not in src
+        assert "وزارة\\s+الاقتصاد\\s+الرقمي\\s+والحوكمة" not in src
+
+    iraq_plugin = episode.load_episode_plugin("iraq-digital-govt", repo_root=REPO_ROOT)
+    assert iraq_plugin is not None and iraq_plugin.editorial_rules.forbidden_terms
+    assert qc_core.scan_editorial_policy_text(
+        "أعلنت وزارة الحوكمة والاقتصاد الرقمي عن مبادرة جديدة",
+        editorial_rules=iraq_plugin.editorial_rules,
+    )
+    assert qc_core.scan_editorial_policy_text(
+        "أعلنت وزارة الحوكمة والاقتصاد الرقمي عن مبادرة جديدة",
+        editorial_rules=None,
+    ) == []
+
+    ep_dir = tmp_path / "videos" / "generic-episode"
+    ep_dir.mkdir(parents=True)
+    (ep_dir / "episode.json").write_text(
+        json.dumps({"slug": "generic-episode", "title_ar": "حلقة عامة", "chapters": []}),
+        encoding="utf-8",
+    )
+    (ep_dir / "metadata_seo.md").write_text(
+        "## 1. Title\n- **العنوان الأساسي:** تجربة عامة لوزارة الاقتصاد الرقمي والحوكمة\n"
+        "## 3. Description\nوصف تفصيلي كافٍ للاختبار يتجاوز أربعين حرفاً بوضوح تام.\n"
+        "00:00 المقدمة\n",
+        encoding="utf-8",
+    )
+    (ep_dir / "captions").mkdir()
+    (ep_dir / "captions" / "captions.ar.srt").write_text(
+        "1\n00:00:00,000 --> 00:00:05,000\nالمقدمة\n",
+        encoding="utf-8",
+    )
+    res = qc_local._audit_metadata_seo(ep_dir, "videos/generic-episode", [])
+    assert not any("non-canonical term" in v for v in res["violations"])
+

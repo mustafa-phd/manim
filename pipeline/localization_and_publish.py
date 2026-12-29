@@ -33,10 +33,11 @@ import xml.etree.ElementTree as ET
 try:
     from pipeline.episode import (
         DEFAULT_EPISODE_SLUG,
-        DEFAULT_FFPROBE_TIMEOUT as _BASE_FFPROBE_TIMEOUT,
-        DEFAULT_QC_FFMPEG_TIMEOUT as _BASE_QC_FFMPEG_TIMEOUT,
+        DIST_DIR,
         REPO_ROOT,
+        _EPISODE_SLUG_RE,
         load_episode_config,
+        load_episode_plugin,
         parse_chapters_from_markdown,
         resolve_episode_script_path,
     )
@@ -45,22 +46,31 @@ try:
     from pipeline.audio_master import EXPORT_PROFILES
     from pipeline.captions import SubtitleCue, format_srt, parse_srt
     from pipeline.common import (
-        CANONICAL_EXPORT_PROFILES,
+        DEFAULT_FFPROBE_TIMEOUT,
+        DEFAULT_QC_FFMPEG_TIMEOUT,
+        DUBBING_SFX_GAIN_BOUNDS_DB,
+        MAX_CAPTION_DUR_S,
+        MIN_CAPTION_DUR_S,
+        MIN_CAPTION_GAP_S,
         TTML_1_0_NAMESPACE,
         TTML_1_0_PARAMETER_NAMESPACE,
         TTML_1_0_STYLING_NAMESPACE,
+        WCAG_BG_HEADROOM_DB,
         _atomic_write_text,
         _safe_ffmpeg_io_path,
+        project_export_profile,
+        resolve_export_profile,
         resolve_export_profile_name,
         run_subprocess,
     )
 except ImportError:
     from episode import (
         DEFAULT_EPISODE_SLUG,
-        DEFAULT_FFPROBE_TIMEOUT as _BASE_FFPROBE_TIMEOUT,
-        DEFAULT_QC_FFMPEG_TIMEOUT as _BASE_QC_FFMPEG_TIMEOUT,
+        DIST_DIR,
         REPO_ROOT,
+        _EPISODE_SLUG_RE,
         load_episode_config,
+        load_episode_plugin,
         parse_chapters_from_markdown,
         resolve_episode_script_path,
     )
@@ -69,19 +79,23 @@ except ImportError:
     from audio_master import EXPORT_PROFILES  # type: ignore[no-redef]
     from captions import SubtitleCue, format_srt, parse_srt  # type: ignore[no-redef]
     from common import (
-        CANONICAL_EXPORT_PROFILES,
+        DEFAULT_FFPROBE_TIMEOUT,
+        DEFAULT_QC_FFMPEG_TIMEOUT,
+        DUBBING_SFX_GAIN_BOUNDS_DB,
+        MAX_CAPTION_DUR_S,
+        MIN_CAPTION_DUR_S,
+        MIN_CAPTION_GAP_S,
         TTML_1_0_NAMESPACE,
         TTML_1_0_PARAMETER_NAMESPACE,
         TTML_1_0_STYLING_NAMESPACE,
+        WCAG_BG_HEADROOM_DB,
         _atomic_write_text,
         _safe_ffmpeg_io_path,
+        project_export_profile,
+        resolve_export_profile,
         resolve_export_profile_name,
         run_subprocess,
     )
-
-DIST_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
-_EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
-
 
 DEFAULT_CAPTIONS_DIR = DIST_DIR / "captions"
 DEFAULT_AR_SRT = DEFAULT_CAPTIONS_DIR / "captions.ar.srt"
@@ -97,44 +111,20 @@ DEFAULT_METADATA_SEO = DIST_DIR / "metadata_seo.md"
 DEFAULT_CADENCE_JSON = DIST_DIR / "analytics_cadence.json"
 DEFAULT_ENGAGEMENT_MD = DIST_DIR / "engagement_kit.md"
 
-DEFAULT_FFPROBE_TIMEOUT = float(_BASE_FFPROBE_TIMEOUT)
-DEFAULT_FFMPEG_TIMEOUT = float(_BASE_QC_FFMPEG_TIMEOUT)
-
 MIN_FPS = 59.94
 REQUIRED_COLOR = "bt709"
 REQUIRED_AUDIO_SAMPLE_RATE = 48000
 TARGET_LUFS = -14.0
 LUFS_TOLERANCE = 1.5
 MAX_TRUE_PEAK_DBTP = -1.0
-WCAG_BG_HEADROOM_DB = -20.0
-DUBBING_SFX_GAIN_BOUNDS_DB = (-22.0, WCAG_BG_HEADROOM_DB)
 EN_MAX_CPL = 42
 EN_MAX_LINES = 2
 EN_MAX_CPS = 17.0
 AR_MAX_CPS = 17.0
-MIN_CAPTION_DUR_S = 0.833
-MAX_CAPTION_DUR_S = 7.0
-MIN_CAPTION_GAP_S = 0.083
 
-# Canonical 16:9 pre-upload verification profiles derived directly from pipeline.common.CANONICAL_EXPORT_PROFILES
-def _derive_pre_upload_profile(canonical: Mapping[str, object]) -> dict[str, object]:
-    return {
-        "platform": canonical["platform_label"],
-        "width": canonical["width"],
-        "height": canonical["height"],
-        "codecs": canonical["accepted_pre_upload_codecs"],
-        "preferred_codec": canonical["codec_name"],
-        "codec_label": canonical["codec_label"],
-        "min_fps": MIN_FPS,
-        "color": REQUIRED_COLOR,
-        "audio_sample_rate": canonical["audio_sample_rate"],
-        "fix_codec": canonical["fix_codec"],
-        "fix_resolution": canonical["fix_resolution"],
-    }
-
-
+# Canonical 16:9 pre-upload verification profiles projected directly from pipeline.common.CANONICAL_EXPORT_PROFILES
 PRE_UPLOAD_PROFILES: dict[str, dict[str, object]] = {
-    name: _derive_pre_upload_profile(CANONICAL_EXPORT_PROFILES[name])
+    name: project_export_profile(name, view="pre_upload")
     for name in ("youtube-8k60", "facebook-1080p60")
 }
 # Main 16:9 long-form caption & localization configuration.
@@ -394,9 +384,12 @@ _EN_COMPRESSION_RULES: tuple[tuple[str, str], ...] = (
 _AR_NORM_PUNCT_RE = re.compile(r"[^\w\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\d]+")
 
 
-def enforce_approved_arabic_terminology(text: str) -> str:
+def enforce_approved_arabic_terminology(text: str, *, episode: str | None = None) -> str:
     """Enforce the unified editorial & brand policy from `pipeline.qc_core`."""
-    hits = _qc_core.scan_editorial_policy_text(text)
+    plugin = load_episode_plugin(episode or DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT, required=False)
+    hits = _qc_core.scan_editorial_policy_text(
+        text, editorial_rules=plugin.editorial_rules if plugin is not None else None
+    )
     if hits:
         raise ValueError(hits[0])
     return text
@@ -1822,7 +1815,7 @@ def _extract_numeric_tag(
 
 def _measure_audio_loudness_ffmpeg(
     video_path: Path,
-    timeout: float = DEFAULT_FFMPEG_TIMEOUT,
+    timeout: float = DEFAULT_QC_FFMPEG_TIMEOUT,
 ) -> tuple[float | None, float | None, str | None]:
     """Delegate loudness measurement to canonical `pipeline.qc_core.measure_loudness`."""
     try:
@@ -1838,39 +1831,6 @@ def _measure_audio_loudness_ffmpeg(
     if lufs is None or tp is None or not res.get("parsed", True):
         return None, None, "Unable to parse ffmpeg loudness output"
     return float(lufs), float(tp), None
-
-
-def _resolve_pre_upload_profile(
-    profile: str,
-    codec_name: str,
-    codec_tag: str,
-    width: int,
-    height: int,
-) -> str:
-    """Resolve explicit (including canonical aliases) or auto-detected 16:9 master export profile."""
-    norm = str(profile or "auto").strip().lower()
-    if norm != "auto":
-        try:
-            canonical = resolve_export_profile_name(norm)
-        except ValueError as exc:
-            supported = ", ".join(sorted(PRE_UPLOAD_PROFILES))
-            raise ValueError(
-                f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {supported})"
-            ) from exc
-        if canonical not in PRE_UPLOAD_PROFILES:
-            supported = ", ".join(sorted(PRE_UPLOAD_PROFILES))
-            raise ValueError(
-                f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {supported})"
-            )
-        return canonical
-
-    is_hevc = codec_name in {"hevc", "h265", "hvc1", "hev1"} or codec_tag.startswith(("hvc1", "hev1", "hevc"))
-    is_h264 = codec_name in {"h264", "avc", "avc1"} or codec_tag.startswith(("avc1", "h264"))
-    if (is_hevc or is_h264) and (width, height) == (7680, 4320):
-        return "youtube-8k60"
-    if (is_h264 or is_hevc) and (width, height) == (1920, 1080):
-        return "facebook-1080p60"
-    return "youtube-8k60"
 
 
 def verify_master_export(
@@ -1940,13 +1900,16 @@ def verify_master_export(
     audio_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
     resolved_profile = norm_profile if norm_profile != "auto" else "youtube-8k60"
     if video_stream is not None:
-        resolved_profile = _resolve_pre_upload_profile(
+        resolved_spec = resolve_export_profile(
             norm_profile,
-            str(video_stream.get("codec_name") or "").lower(),
-            str(video_stream.get("codec_tag_string") or "").lower(),
-            int(video_stream.get("width") or 0),
-            int(video_stream.get("height") or 0),
+            width=int(video_stream.get("width") or 0),
+            height=int(video_stream.get("height") or 0),
+            view="pre_upload",
+            allowed_profiles=PRE_UPLOAD_PROFILES,
+            default_on_auto_miss="youtube-8k60",
         )
+        if resolved_spec is not None:
+            resolved_profile = str(resolved_spec["name"])
 
     loudness_info: dict[str, object] | None = None
     errors: list[str] = []
@@ -1957,7 +1920,7 @@ def verify_master_export(
         lufs = _extract_numeric_tag(combined_tags, ("integrated_lufs", "loudness_lufs", "lufs", "r128_track_gain"))
         true_peak = _extract_numeric_tag(combined_tags, ("true_peak_dbtp", "true_peak", "max_true_peak", "peak_dbfs"))
         if measure_loudness and (lufs is None or true_peak is None):
-            m_lufs, m_tp, m_err = _measure_audio_loudness_ffmpeg(path, timeout=DEFAULT_FFMPEG_TIMEOUT)
+            m_lufs, m_tp, m_err = _measure_audio_loudness_ffmpeg(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT)
             if m_err:
                 errors.append(f"Audio loudness measurement failed: {m_err}")
                 fixes.append("Run two-pass `loudnorm=I=-14:TP=-1:LRA=11` via `audio_master.py`.")
@@ -2090,6 +2053,7 @@ def _scan_forbidden_strings(
     source_label: str,
     *,
     allow_internal_paths: bool = False,
+    editorial_rules: object = None,
 ) -> list[str]:
     errors: list[str] = []
     if _FORBIDDEN_LEGACY_FILE in text:
@@ -2104,7 +2068,11 @@ def _scan_forbidden_strings(
         if pat.search(text):
             errors.append(f"{source_label} contains a banned scale disclaimer phrase.")
             break
-    errors.extend(_qc_core.scan_editorial_policy_text(text, location=source_label))
+    errors.extend(
+        _qc_core.scan_editorial_policy_text(
+            text, location=source_label, editorial_rules=editorial_rules
+        )
+    )
     return errors
 
 
