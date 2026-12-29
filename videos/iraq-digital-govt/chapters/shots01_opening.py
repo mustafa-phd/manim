@@ -50,7 +50,6 @@ from manim import (
     PI,
     RIGHT,
     UP,
-    Arc,
     Circle,
     Circumscribe,
     Create,
@@ -93,7 +92,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import _ar_single_line, pop_in
-from components.badges import build_inline_metric_unit, divider, fit_arabic_text
+from components.badges import build_inline_metric_unit, divider
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.layout import rel_offset as _rel_offset
 from components.shot_helpers import (
@@ -1785,140 +1784,142 @@ class S07NameShrink(ShotScene):
 
 
 class S08FourGoals(ShotScene):
-    """Open, boxless 4-pillar Ministry roadmap anchored to a bold `4` typographic hub on RIGHT
-    (RTL primary-on-right) paired with four boxless concrete visual rows on LEFT over the
-    darkened archive plate (zero wrapping boxes/panels, zero circles)."""
+    """Ground-up institutional 4-pillar RTL architectural-digital colonnade for the Ministry's
+    four strategic goals (strict 10% safe margins, right-to-left 1→4 progression, stepped 3D
+    extruded monolith pillars resting on a unified golden foundation data bus with live flowing
+    packets, zero clunky boxes, zero clip-art, zero circles)."""
 
     @staticmethod
-    def _id_card_prop(height: float = 0.58) -> VGroup:
-        """Concrete digital-ID card preview for IraqPass (exact ISO/IEC 7810 ID-1 1.586:1 ratio
-        with proportional EMV gold chip and biometric data lines)."""
-        w = height * 1.586
-        card = RoundedRectangle(
-            width=w,
-            height=height,
-            corner_radius=0.07,
-            fill_color="#0D2B38",
-            fill_opacity=0.98,
-            stroke_color=TEAL,
-            stroke_width=2.2,
-        )
-        chip = RoundedRectangle(
-            width=w * 0.19,
-            height=height * 0.28,
-            corner_radius=0.025,
-            fill_color=GOLD,
-            fill_opacity=0.94,
-            stroke_width=0,
-        ).next_to(card.get_right() + LEFT * 0.10 + UP * 0.05, LEFT, buff=0)
-        l1 = Rectangle(width=w * 0.44, height=0.05, fill_color=C.CREAM, fill_opacity=0.92, stroke_width=0)
-        l2 = Rectangle(width=w * 0.30, height=0.04, fill_color=TEAL, fill_opacity=0.88, stroke_width=0)
-        bars = VGroup(l1, l2).arrange(DOWN, buff=0.055, aligned_edge=RIGHT)
-        bars.next_to(card.get_left() + RIGHT * 0.10, RIGHT, buff=0)
-        return VGroup(card, chip, bars)
+    def _architectural_pillar_3d(shaft_height: float, accent: str, cap_color: str = GOLD) -> VGroup:
+        """Concrete stepped 3D architectural-digital monolith pillar (dark institutional plinth,
+        chamfered collar, extruded accent shaft with luminous vertical digital flutes, and golden
+        capital crown) with level 3D pitch (zero diagonal slant) and zero stroke artifacts."""
+        from components.three_d import _apply_level_tilt, frame_3d_safe
 
-    @staticmethod
-    def _revenue_bars_prop(height: float = 0.64) -> VGroup:
-        """Concrete boxless non-oil revenue ascending bar graphic with natural tall bar proportions."""
-        b1 = RoundedRectangle(
-            width=0.14, height=height * 0.38, corner_radius=0.03,
-            fill_color=SKY, fill_opacity=0.92, stroke_width=0,
-        )
-        b2 = RoundedRectangle(
-            width=0.14, height=height * 0.64, corner_radius=0.03,
-            fill_color=GOLD, fill_opacity=0.95, stroke_width=0,
-        )
-        b3 = RoundedRectangle(
-            width=0.14, height=height * 0.92, corner_radius=0.03,
-            fill_color=CORAL, fill_opacity=0.98, stroke_width=0,
-        )
-        bars = VGroup(b1, b2, b3).arrange(RIGHT, buff=0.09, aligned_edge=DOWN)
-        base = Line(
-            LEFT * (bars.width * 0.58),
-            RIGHT * (bars.width * 0.58),
-            color=CORAL, stroke_width=2.2, stroke_opacity=0.88,
-        )
-        base.next_to(bars, DOWN, buff=0.05)
-        return VGroup(bars, base)
+        accent_c = _ui_color(accent, C.BG)
+        cap_c = _ui_color(cap_color, C.BG)
 
-    @staticmethod
-    def _cashless_terminal_prop(height: float = 0.70) -> VGroup:
-        """Realistic vertical handheld POS payment terminal (~1:1.58 portrait ratio)
-        with upper display screen, contactless NFC waves, and clean 3x2 keypad."""
-        w = height * 0.63
-        body = RoundedRectangle(
-            width=w,
-            height=height,
-            corner_radius=0.07,
-            fill_color="#231838",
+        plinth = Prism(
+            dimensions=[1.46, 0.14, 0.52],
+            fill_color=C.SURFACE_DEEP,
             fill_opacity=0.96,
-            stroke_color=GOLD,
-            stroke_width=2.2,
+            stroke_width=0,
         )
-        screen = RoundedRectangle(
-            width=w * 0.78,
-            height=height * 0.42,
-            corner_radius=0.04,
-            fill_color="#0D2B38",
-            fill_opacity=0.98,
-            stroke_color=TEAL,
-            stroke_width=1.4,
+        collar = Prism(
+            dimensions=[1.12, 0.10, 0.44],
+            fill_color="#1B2542",
+            fill_opacity=0.96,
+            stroke_width=0,
         )
-        screen.next_to(body.get_top() + DOWN * 0.06, DOWN, buff=0)
-        arcs = VGroup(
-            Arc(radius=0.055, start_angle=-math.pi * 0.35, angle=math.pi * 0.70, color=GOLD, stroke_width=2.0),
-            Arc(radius=0.105, start_angle=-math.pi * 0.35, angle=math.pi * 0.70, color=TEAL, stroke_width=2.0),
+        shaft = Prism(
+            dimensions=[0.84, float(shaft_height), 0.36],
+            fill_color=accent_c,
+            fill_opacity=0.92,
+            stroke_width=0,
         )
-        arcs.next_to(screen.get_center() + LEFT * 0.05, RIGHT, buff=0)
-        keys = VGroup()
-        for _ in range(2):
-            krow = VGroup(
-                *[
-                    RoundedRectangle(
-                        width=0.075,
-                        height=0.045,
-                        corner_radius=0.015,
-                        fill_color=GOLD,
-                        fill_opacity=0.72,
-                        stroke_width=0,
-                    )
-                    for _ in range(3)
-                ]
-            ).arrange(RIGHT, buff=0.04)
-            keys.add(krow)
-        keys.arrange(DOWN, buff=0.045)
-        keys.next_to(screen, DOWN, buff=0.075)
-        return VGroup(body, screen, arcs, keys)
+        crown = Prism(
+            dimensions=[1.02, 0.10, 0.42],
+            fill_color=cap_c,
+            fill_opacity=0.96,
+            stroke_width=0,
+        )
+        collar.next_to(plinth, UP, buff=0.0)
+        shaft.next_to(collar, UP, buff=0.0)
+        crown.next_to(shaft, UP, buff=0.0)
+
+        pillar = VGroup(plinth, collar, shaft, crown)
+        for piece in pillar:
+            piece.set_shade_in_3d(False)
+            piece.lint_ignore = True
+        _apply_level_tilt(pillar, 18)
+        frame_3d_safe(pillar)
+
+        # Subtle luminous digital circuit flutes embedded along the front shaft axis
+        flute_h = max(0.38, float(shaft_height) * 0.64)
+        flute_l = RoundedRectangle(
+            width=0.04,
+            height=flute_h,
+            corner_radius=0.02,
+            fill_color=C.CREAM,
+            fill_opacity=0.50,
+            stroke_width=0,
+        )
+        flute_r = RoundedRectangle(
+            width=0.04,
+            height=flute_h * 0.72,
+            corner_radius=0.02,
+            fill_color=C.CREAM,
+            fill_opacity=0.35,
+            stroke_width=0,
+        )
+        flutes = VGroup(flute_l, flute_r).arrange(RIGHT, buff=0.12, aligned_edge=DOWN)
+        flutes.match_x(shaft).match_y(shaft)
+        for f_mob in flutes:
+            f_mob.lint_ignore = True
+
+        full_pillar = VGroup(pillar, flutes)
+        full_pillar.lint_ignore = True
+        full_pillar.plinth = plinth
+        full_pillar.shaft = shaft
+        full_pillar.crown = crown
+        full_pillar.flutes = flutes
+        return full_pillar
 
     @staticmethod
-    def _server_stack_prop(height: float = 0.62) -> VGroup:
-        """Concrete local cloud 3-tier 1U server rack stack with status LEDs and drive-bay accents."""
-        w = height * 1.48
-        blades = VGroup()
-        for col in (SKY, TEAL, SKY):
-            blade = RoundedRectangle(
-                width=w * 0.92,
-                height=height * 0.23,
-                corner_radius=0.035,
-                fill_color="#1F2E5C",
-                fill_opacity=0.96,
-                stroke_color=SKY,
-                stroke_width=1.5,
-            )
-            led = Dot(radius=0.032, color=col).next_to(blade.get_right() + LEFT * 0.08, LEFT, buff=0)
-            bay = Rectangle(
-                width=w * 0.34,
-                height=0.032,
-                fill_color=SKY,
-                fill_opacity=0.45,
-                stroke_width=0,
-            ).next_to(blade.get_left() + RIGHT * 0.09, RIGHT, buff=0)
-            blades.add(VGroup(blade, led, bay))
-        blades.arrange(DOWN, buff=0.065)
-        return blades
+    def _goal_header_block(
+        num_str: str,
+        title: str,
+        subtitle: str,
+        accent: str,
+        title_color: str,
+        col_width: float = 2.48,
+    ) -> VGroup:
+        """Boxless RTL editorial column header: bold numeral + horizontal accent hairline,
+        single-line Bold primary heading, and <=2/3 Regular-weight secondary descriptor."""
+        num = _portrait_ar_line(
+            num_str,
+            size=48,
+            color=title_color,
+            max_width=0.62,
+            bg=C.BG,
+            weight=BOLD,
+        )
+        rule_w = max(1.10, float(col_width) - float(num.width) - 0.18)
+        rule = Line(
+            RIGHT * (rule_w / 2.0),
+            LEFT * (rule_w / 2.0),
+            color=_ui_color(accent, C.BG),
+            stroke_width=3.2,
+            stroke_opacity=0.92,
+        )
+        rule.lint_ignore = True
+        top_row = rtl_row(num, rule, buff=0.18)
+
+        ttl = _portrait_ar_line(
+            title,
+            size=38,
+            color=title_color,
+            max_width=col_width,
+            bg=C.BG,
+            weight=BOLD,
+        )
+        sub = _portrait_ar_line(
+            subtitle,
+            size=24,
+            color=C.CREAM,
+            max_width=col_width,
+            bg=C.BG,
+            weight=NORMAL,
+        )
+        block = rtl_stack(top_row, ttl, sub, buff=0.16, aligned_edge=RIGHT)
+        block.num = num
+        block.rule = rule
+        block.ttl = ttl
+        block.sub = sub
+        return block
 
     def build(self):
-        plate = _plate("ch08_10/archive_shelves.jpg", darken=0.28, tint=0.36)
+        plate = _plate("ch08_10/archive_shelves.jpg", darken=0.22, tint=0.38)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "أهداف الوزارة الأربعة",
@@ -1926,113 +1927,194 @@ class S08FourGoals(ShotScene):
             title_size=54,
         )
 
-        # RIGHT (Primary RTL focal object): Open, boxless typographic Ministry 4-Pillar Anchor
-        hub_num = fit_arabic_text(
-            "4",
-            max_width=2.40,
-            size=108,
-            color=C.GOLD_LIGHT,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=ORIGIN,
-            strict_single_line=True,
+        # 4 equal RTL columns (1 → 2 → 3 → 4 from RIGHT to LEFT) within 80% safe width (11.38)
+        col_w = 2.54
+        specs = (
+            ("1", "عراق باس", "هوية موحّدة", TEAL, C.TEAL_LIGHT, 0.96),
+            ("2", "خارج النفط", "إيرادات بديلة", CORAL, "#FFC4D2", 1.14),
+            ("3", "تقليل الكاش", "دفع إلكتروني", GOLD, C.GOLD_LIGHT, 1.32),
+            ("4", "سحابة وطنية", "توطين البيانات", SKY, "#B8E6FF", 1.50),
         )
-        hub_rule = divider(color=GOLD, width=2.25, stroke_width=3.6, opacity=0.90)
-        hub_t1 = fit_arabic_text(
-            "الوزارة",
-            max_width=2.60,
-            size=44,
-            color=C.CREAM,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=ORIGIN,
-            strict_single_line=True,
+
+        headers = []
+        pillars = []
+        for num_s, ttl_s, sub_s, accent, ttl_col, shaft_h in specs:
+            headers.append(self._goal_header_block(num_s, ttl_s, sub_s, accent, ttl_col, col_width=col_w))
+            pillars.append(self._architectural_pillar_3d(shaft_h, accent, cap_color=GOLD))
+
+        # Place header blocks in strict RTL order with subtle vertical editorial hairlines
+        v_dividers = VGroup()
+        header_slots = []
+        for idx, h_block in enumerate(headers):
+            slot_guide = Rectangle(
+                width=col_w,
+                height=max(float(b.height) for b in headers),
+                fill_opacity=0.0,
+                stroke_opacity=0.0,
+            )
+            slot_guide.lint_ignore = True
+            h_block.align_to(slot_guide, UP).align_to(slot_guide, RIGHT)
+            header_slots.append(VGroup(slot_guide, h_block))
+            if idx < len(headers) - 1:
+                v_line = Line(
+                    UP * 1.72,
+                    DOWN * 1.72,
+                    color=C.BORDER,
+                    stroke_width=1.4,
+                    stroke_opacity=0.52,
+                )
+                v_line.lint_ignore = True
+                v_dividers.add(v_line)
+
+        # Assemble RTL row: slot0 (RIGHT) | div0 | slot1 | div1 | slot2 | div2 | slot3 (LEFT)
+        interleaved = [
+            header_slots[0],
+            v_dividers[0],
+            header_slots[1],
+            v_dividers[1],
+            header_slots[2],
+            v_dividers[2],
+            header_slots[3],
+        ]
+        top_band = rtl_row(*interleaved, buff=0.20, aligned_edge=UP)
+
+        # Align all 4 stepped 3D pillars on a shared architectural baseline directly below their columns
+        tallest_pillar_h = max(float(p.height) for p in pillars)
+        pillar_floor_ref = Rectangle(
+            width=float(top_band.width),
+            height=tallest_pillar_h,
+            fill_opacity=0.0,
+            stroke_opacity=0.0,
         )
-        hub_t2 = _portrait_ar_line(
-            "4 ركائز",
-            size=28,
+        pillar_floor_ref.lint_ignore = True
+        pillar_floor_ref.next_to(VGroup(*header_slots), DOWN, buff=0.28)
+        for slot, pil in zip(header_slots, pillars):
+            pil.match_x(slot).align_to(pillar_floor_ref, DOWN)
+
+        # Center vertical hairlines vertically across the full colonnade (text + pillars)
+        colonnade_span = VGroup(*headers, *pillars)
+        for v_line in v_dividers:
+            v_line.match_y(colonnade_span)
+
+        # Unified golden foundation data bus connecting all 4 pillar bases from RIGHT to LEFT
+        bus_w = min(SAFE_CONTENT_WIDTH - 0.16, float(top_band.width))
+        bus_rail = Line(
+            RIGHT * (bus_w / 2.0),
+            LEFT * (bus_w / 2.0),
+            color=_ui_color(GOLD, C.BG),
+            stroke_width=3.2,
+            stroke_opacity=0.90,
+        )
+        bus_rail.lint_ignore = True
+        bus_rail.next_to(pillar_floor_ref, DOWN, buff=0.16).match_x(top_band)
+
+        bus_nodes = VGroup()
+        for (_, _, _, accent, _, _), pil in zip(specs, pillars):
+            acc_c = _ui_color(accent, C.BG)
+            node = Dot(radius=0.075, color=acc_c, fill_opacity=0.98)
+            node.lint_ignore = True
+            node.match_x(pil).match_y(bus_rail)
+            stem = Line(
+                [pil.get_center()[0], pil.get_bottom()[1], 0.0],
+                [pil.get_center()[0], bus_rail.get_center()[1], 0.0],
+                color=acc_c,
+                stroke_width=2.2,
+                stroke_opacity=0.82,
+            )
+            stem.lint_ignore = True
+            bus_nodes.add(VGroup(stem, node))
+        bus_grp = VGroup(bus_rail, bus_nodes)
+
+        # Bottom boxless RTL synthesis strip
+        synth_txt = _portrait_ar_line(
+            "أربع ركائز متكاملة لبناء الدولة الرقمية الحديثة",
+            size=24,
             color=C.GOLD_LIGHT,
-            max_width=2.60,
+            max_width=SAFE_CONTENT_WIDTH - 0.40,
             bg=C.BG,
             weight=NORMAL,
         )
-        hub_node = VGroup(hub_num, hub_rule, hub_t1, hub_t2).arrange(DOWN, buff=0.20)
+        synth_bar = RoundedRectangle(
+            width=0.07,
+            height=max(0.28, float(synth_txt.height) * 0.85),
+            corner_radius=0.03,
+            fill_color=_ui_color(GOLD, C.BG),
+            fill_opacity=0.96,
+            stroke_width=0,
+        )
+        synth_bar.lint_ignore = True
+        synth_strip = rtl_row(synth_bar, synth_txt, buff=0.20)
+        synth_strip.next_to(bus_grp, DOWN, buff=0.26).align_to(bus_rail, RIGHT)
 
-        # LEFT: 4 Open, Boxless Concrete Visual Rows (ID card, revenue bars, vertical POS terminal, server stack)
-        def _pillar_module(prop: VGroup, text: str, accent: str) -> VGroup:
-            accent_bar = RoundedRectangle(
-                width=0.075,
-                height=0.58,
-                corner_radius=0.03,
-                fill_color=_ui_color(accent, C.BG),
-                fill_opacity=0.96,
-                stroke_width=0,
-            )
-            lbl = _portrait_ar_line(
-                text,
-                size=34,
-                color=C.CREAM,
-                max_width=6.35,
-                bg=C.BG,
-                weight=NORMAL,
-            )
-            row = rtl_row(accent_bar, prop, lbl, buff=0.26)
-            row.accent_bar = accent_bar
-            row.prop = prop
-            row.lbl = lbl
-            return row
+        composition = VGroup(
+            *headers,
+            v_dividers,
+            *pillars,
+            bus_grp,
+            synth_strip,
+        )
+        grid.place_in_body(composition, header_mob=hdr, gap=0.26)
 
-        g1 = _pillar_module(self._id_card_prop(), "عراق باس الموحّد", TEAL)
-        g2 = _pillar_module(self._revenue_bars_prop(), "إيرادات خارج النفط", CORAL)
-        g3 = _pillar_module(self._cashless_terminal_prop(), "تقليل الكاش تدريجياً", GOLD)
-        g4 = _pillar_module(self._server_stack_prop(), "توطين البيانات سحابياً", SKY)
-
-        modules_stack = VGroup(g1, g2, g3, g4).arrange(DOWN, buff=0.32, aligned_edge=RIGHT)
-        for row in (g2, g3, g4):
-            row.prop.match_x(g1.prop)
-            row.lbl.align_to(g1.lbl, RIGHT)
-        composition = rtl_row(hub_node, modules_stack, buff=0.85, aligned_edge=ORIGIN)
-        grid.place_in_body(composition, header_mob=hdr, gap=0.32)
-
-        return plate, hdr, (hub_node, hub_rule, g1, g2, g3, g4)
+        cols = tuple(VGroup(h, p) for h, p in zip(headers, pillars))
+        return plate, hdr, (cols, headers, pillars, v_dividers, bus_grp, bus_rail, synth_strip)
 
     def lint_frame(self, *args, **kwargs):
         kwargs.setdefault("min_font_size", 22.0)
         return super().lint_frame(*args, **kwargs)
 
     def construct(self):
-        plate, hdr, (hub_node, hub_rule, g1, g2, g3, g4) = self.build()
-        chunks = [hdr, hub_node, g1, g2, g3, g4]
+        plate, hdr, (cols, headers, pillars, v_dividers, bus_grp, bus_rail, synth_strip) = self.build()
+        c1, c2, c3, c4 = cols
+        chunks = [hdr, c1, c2, c3, c4, v_dividers, bus_grp, synth_strip]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s08.citizen")
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
-                pop_in(hub_node, shift=LEFT * 0.20),
-                Create(hub_rule),
-                pop_in(g1, shift=LEFT * 0.18),
-                pop_in(g2, shift=LEFT * 0.18),
-                plate.animate.scale(1.04),
+                pop_in(headers[0], shift=LEFT * 0.16),
+                GrowFromEdge(pillars[0], DOWN),
+                pop_in(headers[1], shift=LEFT * 0.16),
+                GrowFromEdge(pillars[1], DOWN),
+                Create(v_dividers[0]),
+                plate.animate.scale(1.03),
                 run_time=scene.dur("s08.citizen", cap=1.0),
+                rate_func=ease_out_cubic,
             )
             kb_wait(scene, plate, "s08.path")
             scene.play(
-                pop_in(g3, shift=LEFT * 0.18),
-                pop_in(g4, shift=LEFT * 0.18),
+                Create(v_dividers[1]),
+                pop_in(headers[2], shift=LEFT * 0.16),
+                GrowFromEdge(pillars[2], DOWN),
+                Create(v_dividers[2]),
+                pop_in(headers[3], shift=LEFT * 0.16),
+                GrowFromEdge(pillars[3], DOWN),
+                Create(bus_grp),
+                pop_in(synth_strip, shift=UP * 0.12),
                 run_time=scene.dur("s08.path", cap=1.1),
                 rate_func=ease_out_cubic,
             )
             kb_wait(scene, plate, "s08.door")
             scene.play(
+                ShowPassingFlash(bus_rail.copy().set_color(C.CREAM), time_width=0.45),
                 LaggedStart(
-                    *[Indicate(m, scale_factor=1.04, color=GOLD) for m in (g1, g2, g3, g4)],
+                    *[Indicate(h.num, scale_factor=1.10, color=GOLD) for h in headers],
                     lag_ratio=0.14,
                 ),
-                Indicate(hub_node[0], scale_factor=1.08, color=C.GOLD_LIGHT),
+                LaggedStart(
+                    *[Indicate(p.crown, scale_factor=1.08, color=C.GOLD_LIGHT) for p in pillars],
+                    lag_ratio=0.14,
+                ),
                 run_time=scene.dur("s08.door", cap=1.1),
             )
             lock_2d_hud(scene, plate, *chunks)
             store_shot(scene, Group(plate, *chunks))
+
+        def _s08_motion(scene):
+            for idx, pil in enumerate(pillars):
+                attach_fg_float(scene, pil.crown, amp=0.025, freq=1.5, phase=idx * 0.8)
+            pkts = attach_fg_flow_packets(scene, bus_rail, color=GOLD, count=4, radius=0.06, speed=0.42)
+            scene.add(pkts)
+            return pkts
 
         cine(
             self,
@@ -2044,9 +2126,7 @@ class S08FourGoals(ShotScene):
             end_cue="s08.out",
             animate_fn=_animate,
             hud_mobs=chunks,
-            fg_motion=[
-                ("float", hub_node, {"amp": 0.03, "freq": 1.4}),
-            ],
+            fg_motion=_s08_motion,
         )
 
 
