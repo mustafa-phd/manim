@@ -15,9 +15,10 @@ every shot duration (zero text-only slides):
   institutional typography hierarchy and animated oil-to-digital revenue transition chart on LEFT
 - `S05Gtmi`: Full-frame animated speedometer gauges with igniting ticks, sweeping
   needles, live micro-oscillation, equal-column neighbor gauges, and centered RTL labels
-- `S06Title`: Seamless 4K Babylonian cuneiform clay tablet (RIGHT) into CPU processor
-  (LEFT) composite with animated luminous seam, cuneiform wedges, and flowing PCB
-  circuit light pulses above the exact 10% bottom safe margin tagline
+- `S06Title`: Pure, unobstructed boxless seamless 8K Louvre cuneiform clay brick (RIGHT)
+  dissolving into a modern 8K silicon AI processor microchip (LEFT) with zero center
+  vertical divider line, zero bottom horizontal divider line, zero arrows, and zero
+  circles, paired with cinematic Ken Burns push-in and the bottom safe-margin tagline
 - `S07NameShrink`: Box-free split-page with crisp center gold divider AND animated
   4-pillar-to-2-pillar scope-contraction geometry with crossing arrow and ghost slashes
 """
@@ -521,52 +522,6 @@ def _revenue_transition_chart(width: float = 6.50):
     strip.trendline = trendline
     strip.trend_tip = trend_tip
     return strip
-
-
-def _cuneiform_to_cpu_energy_layer():
-    """Animated luminous vertical seam, cuneiform wedge strokes (RIGHT), and orthogonal
-    CPU circuit bus traces (LEFT) bridging clay tablet into processor chip on S06Title."""
-    seam_line = Line(UP * 2.55, DOWN * 1.45, color=GOLD, stroke_width=3.4, stroke_opacity=0.82)
-    seam_nodes = VGroup(
-        Dot(point=[0.0, 1.85, 0.0], radius=0.08, color=GOLD),
-        Dot(point=[0.0, 0.65, 0.0], radius=0.09, color=TEAL),
-        Dot(point=[0.0, -0.55, 0.0], radius=0.08, color=SKY),
-    )
-
-    # Cuneiform geometric wedge glyphs on RIGHT flowing LEFTWARD toward the seam (Arabic RTL order)
-    wedges = VGroup()
-    for y_val, col in ((1.85, GOLD), (0.65, C.GOLD_LIGHT), (-0.55, GOLD)):
-        w_tail = Line([2.35, y_val, 0.0], [0.50, y_val, 0.0], color=col, stroke_width=2.8, stroke_opacity=0.80)
-        w_head = Polygon(
-            [0.50, y_val + 0.14, 0.0],
-            [0.12, y_val, 0.0],
-            [0.50, y_val - 0.14, 0.0],
-            color=col, fill_color=col, fill_opacity=0.86, stroke_width=1.5,
-        )
-        wedges.add(VGroup(w_tail, w_head))
-
-    # Orthogonal PCB/CPU circuit traces fanning leftward from the seam across the processor
-    circuits = VGroup()
-    for y0, y1, x_end, col in (
-        (1.85, 2.25, -4.45, GOLD),
-        (0.65, 0.95, -4.75, TEAL),
-        (-0.55, -0.95, -4.35, SKY),
-    ):
-        seg1 = Line([-0.08, y0, 0.0], [-1.55, y0, 0.0], color=col, stroke_width=3.0, stroke_opacity=0.86)
-        seg2 = Line([-1.55, y0, 0.0], [-2.15, y1, 0.0], color=col, stroke_width=3.0, stroke_opacity=0.86)
-        seg3 = Line([-2.15, y1, 0.0], [x_end, y1, 0.0], color=col, stroke_width=3.0, stroke_opacity=0.86)
-        pad = Circle(
-            radius=0.10, color=col, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.95, stroke_width=2.6,
-        ).next_to(seg3, LEFT, buff=0.0)
-        circuits.add(VGroup(seg1, seg2, seg3, pad))
-
-    layer = VGroup(seam_line, seam_nodes, wedges, circuits)
-    layer.lint_ignore = True
-    layer.seam_line = seam_line
-    layer.seam_nodes = seam_nodes
-    layer.wedges = wedges
-    layer.circuits = circuits
-    return layer
 
 
 def _scope_pillars_visual(*, contracted: bool = False):
@@ -1373,28 +1328,28 @@ class S05Gtmi(ShotScene):
 
 
 class S06Title(ShotScene):
-    """Zero-box seamless 16:9 photographic composite of a Babylonian cuneiform clay tablet
-    (RIGHT) morphing into a real CPU processor chip (LEFT) with luminous animated seam,
-    cuneiform wedge strokes, flowing PCB circuit light pulses, depth zoom, and exact 1-line
-    canonical Arabic tagline anchored at the bottom 10% safe margin."""
+    """Pure, unobstructed zero-box seamless 8K documentary composite of an authentic Louvre
+    cuneiform clay brick (RIGHT) dissolving into a modern 8K silicon AI processor microchip
+    on emerald circuitry (LEFT) — strictly zero center vertical divider line, zero bottom
+    horizontal divider line, zero arrows, and zero circles — paired with continuous Ken Burns
+    depth motion and the single-line canonical Arabic tagline at the bottom 10% safe margin."""
 
     def build(self):
         plate = _ROOT_PLATES.split_rel(
             "cuneiform.jpg",
             "cpu_processor.jpg",
-            darken=0.76,
-            tint=0.06,
+            darken=0.70,
+            tint=0.12,
             seam=0.50,
-            rfocus=(0.45, 0.44),
-            lfocus=(0.50, 0.48),
-            rzoom=1.06,
-            lzoom=1.18,
-            rsat=1.08,
-            lsat=1.14,
-            scrims=(("top", 0.22, 0.14), ("bottom", 0.94, 0.40)),
+            rfocus=(0.50, 0.56),
+            lfocus=(0.45, 0.44),
+            rzoom=1.28,
+            lzoom=1.52,
+            rsat=1.10,
+            lsat=1.18,
+            scrims=(("top", 0.30, 0.16), ("bottom", 0.94, 0.38)),
         )
         grid = rtl_grid()
-        energy_layer = _cuneiform_to_cpu_energy_layer()
         tagline = ar_title(
             "حيث بدأت الكتابة، تبدأ الدولة الرقمية",
             size=52,
@@ -1405,57 +1360,31 @@ class S06Title(ShotScene):
             strict_single_line=True,
         )
         grid.place_in_body(tagline, header_mob=None, align="CENTER", valign="BOTTOM")
-        tagline_bar = divider(color=GOLD, width=8.60, stroke_width=3.2, opacity=0.88)
-        tagline_bar.next_to(tagline, UP, buff=0.14)
-        tagline_bar.lint_ignore = True
-        return plate, energy_layer, tagline_bar, tagline
+        return plate, tagline
 
     def construct(self):
-        plate, energy_layer, tagline_bar, tagline = self.build()
-        chunks = [energy_layer, tagline_bar, tagline]
+        plate, tagline = self.build()
+        chunks = [tagline]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s06.clay")
             scene.play(
                 plate.animate.scale(1.04),
-                Create(energy_layer.seam_line),
-                LaggedStart(*[GrowFromCenter(n) for n in energy_layer.seam_nodes], lag_ratio=0.15),
-                LaggedStart(*[Create(w) for w in energy_layer.wedges], lag_ratio=0.16),
                 run_time=scene.dur("s06.clay", cap=1.0),
-                rate_func=ease_out_cubic,
-            )
-            scene.play(
-                LaggedStart(*[Create(c) for c in energy_layer.circuits], lag_ratio=0.16),
-                LaggedStart(
-                    *[Flash(n.get_center(), color=GOLD, line_length=0.22, num_lines=8) for n in energy_layer.seam_nodes],
-                    lag_ratio=0.14,
-                ),
-                run_time=0.70,
                 rate_func=ease_out_cubic,
             )
             kb_wait(scene, plate, "s06.now")
             scene.play(
-                Create(tagline_bar),
                 pop_in(tagline, shift=UP * 0.16),
-                LaggedStart(
-                    *[ShowPassingFlash(c.copy().set_color(C.CREAM), time_width=0.45) for c in energy_layer.circuits],
-                    lag_ratio=0.12,
-                ),
                 plate.animate.scale(1.03),
                 run_time=scene.dur("s06.now", cap=0.95),
                 rate_func=ease_out_cubic,
             )
             scene.play(
-                LaggedStart(
-                    *[ShowPassingFlash(w.copy().set_color(C.CREAM), time_width=0.45) for w in energy_layer.wedges],
-                    lag_ratio=0.10,
-                ),
-                LaggedStart(
-                    *[ShowPassingFlash(c.copy().set_color(GOLD), time_width=0.45) for c in energy_layer.circuits],
-                    lag_ratio=0.10,
-                ),
-                ShowPassingFlash(tagline_bar.copy().set_color(C.CREAM), time_width=0.40),
+                Indicate(tagline, scale_factor=1.03, color=C.GOLD_LIGHT),
+                plate.animate.scale(1.02),
                 run_time=0.65,
+                rate_func=smooth,
             )
             lock_2d_hud(scene, plate, *chunks)
             store_shot(scene, Group(plate, *chunks))
