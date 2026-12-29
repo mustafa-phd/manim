@@ -225,7 +225,7 @@ class S77AppBreaksDayOne(ShotScene):
         pbar.value_mob.set_color("#FFD6DE")
         left_col = Group(stall_lbl, body_txt, pbar).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
 
-        layout = rtl_row(phone_ui, left_col, buff=0.58, aligned_edge=UP)
+        layout = rtl_row(phone_ui, left_col, buff=0.58, aligned_edge=ORIGIN)
         grid.place_in_body(layout, header_mob=hdr, gap=0.56)
 
         attach_pulse_glow(self, phone_ui.bio_ring, base_op=0.55, amp=0.25, freq=2.4)
@@ -421,7 +421,7 @@ class S79ElectronicThenPaper(ShotScene):
         l_sub = ar_title("ازدواجية العمل", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.85, alignment="CENTER", strict_single_line=True)
         left_unit = VGroup(VGroup(paper_back, paper_front, paper_in), l_head, l_sub).arrange(DOWN, buff=0.16)
 
-        diagram = rtl_row(right_unit, conveyor, left_unit, buff=0.28, aligned_edge=UP)
+        diagram = rtl_row(right_unit, conveyor, left_unit, buff=0.28, aligned_edge=ORIGIN)
         grid.place_in_body(diagram, header_mob=hdr, gap=0.60)
 
         def go(scene):
@@ -654,9 +654,9 @@ class S81QiGatewayFees(ShotScene):
         # Keep scale-axis tick labels ('0%', '3.5%') above the 0.280 mobile readability floor
         for tick in chart.submobjects[-1].submobjects:
             tick.scale(1.22)
-        # CENTER: Crisp vertical separator flush with top of both columns
+        # CENTER: Crisp vertical separator with shorter column vertically centered
         vdiv = _ch10_hairline(height=max(terminal.height, chart.height))
-        layout = rtl_row(terminal, vdiv, chart, buff=0.30, aligned_edge=UP)
+        layout = rtl_row(terminal, vdiv, chart, buff=0.30, aligned_edge=ORIGIN)
         grid.place_in_body(layout, header_mob=hdr, gap=0.52)
 
         attach_pulse_glow(self, accent_rule, base_op=0.82, amp=0.16, freq=2.2)

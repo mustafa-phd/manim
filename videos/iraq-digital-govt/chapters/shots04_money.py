@@ -538,7 +538,7 @@ class S23AppTaxLaw(ShotScene):
         r_b1 = _bullet("ضرائب تطبيقات", GOLD, 3.85, size=28)
         r_b2 = _bullet("رسوم عالمية", GOLD, 3.85, size=28)
         r_text = rtl_stack(r_head, r_bar, r_b1, r_b2, buff=0.26, aligned_edge=RIGHT)
-        right_group = rtl_row(r_phone, r_text, buff=0.32, aligned_edge=UP)
+        right_group = rtl_row(r_phone, r_text, buff=0.32, aligned_edge=ORIGIN)
 
         # CENTER: Split vertical divider with generous breathing room around uncircled stop-shield
         div_top = v_divider(height=1.28, color=CORAL, stroke_width=2.0, opacity=0.48)
@@ -555,7 +555,7 @@ class S23AppTaxLaw(ShotScene):
         l_b2 = _bullet("بلا قيمة مضافة", CORAL, 3.85, size=28)
         l_folio = rtl_stack(l_hdr_row, l_bar, l_b1, l_b2, buff=0.26, aligned_edge=RIGHT)
 
-        row = rtl_row(right_group, center_div, l_folio, buff=0.42, aligned_edge=UP)
+        row = rtl_row(right_group, center_div, l_folio, buff=0.42, aligned_edge=ORIGIN)
         grid.place_in_body(row, header_mob=hdr, gap=0.24)
         show(
             self,

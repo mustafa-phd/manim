@@ -1200,7 +1200,7 @@ class S119RealTransaction(ShotScene):
         r3 = _step_row("3", "ننجزها بلا ورق", "#B8E6FF")
         steps = rtl_stack(r1, r2, r3, buff=0.50, aligned_edge=RIGHT)
 
-        body = rtl_row(right_col, divider, steps, buff=0.54, aligned_edge=UP)
+        body = rtl_row(right_col, divider, steps, buff=0.54)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         cine(
             self,
@@ -1330,7 +1330,7 @@ class S120CommentsQuestion(ShotScene):
         cta2 = _editorial_line("نختبرها بالموبايل", TEAL, max_width=4.95, size=SIZE.body, color=CREAM)
         left_col = rtl_stack(primary_q, cta1, cta2, buff=0.30, aligned_edge=RIGHT)
 
-        body = rtl_row(thread_mockup, divider, left_col, buff=0.44, aligned_edge=UP)
+        body = rtl_row(thread_mockup, divider, left_col, buff=0.44)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
