@@ -1032,13 +1032,36 @@ def test_smartphone_mockup_and_panel_contracts():
 
     from components.arabic import ar_title
     from components.cards import card_row, panel
-    from components.layout import smartphone_mockup
+    from components.layout import centered_stack, rtl_grid, smartphone_mockup
 
     # 1. Default tall smartphone proportions (height / width in [1.9, 2.2]) and episode-agnostic defaults
     phone = smartphone_mockup()
     assert phone.height / phone.width >= 1.90
     assert phone.title_mob is None and phone.sub_mob is None and phone.badge_mob is None
+    assert phone.caption_mob is None
     assert phone.bezel is not None and phone.screen is not None and phone.scan_arc is not None
+
+    # Bottom-anchored navigation dock, crisp uncircled Arabic ؟ emblem, & auto-centered wide caption
+    q_phone = smartphone_mockup(
+        width=2.30, height=4.88, emblem_text="؟", show_scan_arc=False, show_qr=False,
+        show_chip=False, show_bars=False, show_app_grid=True, show_dock=True,
+        caption_text="تطبيق حكومي موعود",
+    )
+    assert q_phone.dock is not None and len(q_phone.dock) > 0
+    assert float(q_phone.dock.get_bottom()[1] - q_phone.screen.get_bottom()[1]) < 0.35
+    assert q_phone.scan_arc is not None and q_phone.icon_mob is not None
+    assert q_phone.caption_mob is not None
+    assert abs(float(q_phone.bezel.get_center()[0]) - float(q_phone.caption_mob.get_center()[0])) < 1e-4
+
+    # centered_stack strictly centers a narrow visual over a wider caption; columns() vertically centers by default
+    wide_lbl = ar_title("عنوان طويل أسفل الهاتف", size=42, max_width=5.2)
+    stacked = centered_stack(phone, wide_lbl, buff=0.22)
+    assert abs(float(stacked[0].get_center()[0]) - float(stacked[1].get_center()[0])) < 1e-4
+    g = rtl_grid()
+    c_tall = panel(ar_title("عمود طويل", size=40, max_width=3.2), width=3.8, min_height=3.2, accent=C.TEAL)
+    c_short = panel(ar_title("عمود قصير", size=40, max_width=3.2), width=3.8, min_height=1.6, accent=C.GOLD)
+    cols = g.columns(c_tall, c_short, equalize_heights=False)
+    assert abs(float(cols[0].get_center()[1]) - float(cols[1].get_center()[1])) < 1e-4
 
     # Even if squat dimensions are passed, smartphone_mockup enforces tall phone aspect ratio (>= 1.8x)
     squat = smartphone_mockup(width=3.2, height=3.8, title_text="تطبيق رسمي", badge_text="10%", show_qr=True)
@@ -1714,7 +1737,7 @@ def test_bidi_numeric_ranges_signs_floor_and_decimal_font():
 
 
 @pytest.mark.requires_manim
-def test_wave34e_fg_motion_composite_subtree_and_loud_zero_target_error():
+def test_fg_motion_composite_subtree_and_loud_zero_target_error():
     """Composite graphics animate non-text visual subtrees while text/logo stay static; zero-target fg_motion raises."""
     import types
     from manim import Circle, RoundedRectangle, Text, VGroup
@@ -1756,7 +1779,7 @@ def test_wave34e_fg_motion_composite_subtree_and_loud_zero_target_error():
 
 
 @pytest.mark.requires_manim
-def test_wave34e_asr_word_sync_precedence_and_sfx_build_dir(tmp_path: Path):
+def test_asr_word_sync_precedence_and_sfx_build_dir(tmp_path: Path):
     """cue_word_timestamps/reveal_text prefer real ASR words; _cine_graph has no Dot placeholder; SFX uses self.build_dir."""
     import inspect
     import json
@@ -1831,7 +1854,7 @@ def test_wave34e_asr_word_sync_precedence_and_sfx_build_dir(tmp_path: Path):
     _ = write_rtl
 
 
-def test_wave34f1_typography_bidi_3d_episode_facts_and_brand_copy():
+def test_typography_bidi_3d_episode_facts_and_brand_copy():
     """Headless-safe Wave 34F-1 verification: <=2/3 typography scale, lighter body weights,
     WCAG 3.0/2.2 contrast, BiDi order, zero-fill bar, boxless smartphone_mockup, 3D exports,
     canonical episode facts, and Commercis copy alignment."""
@@ -2118,7 +2141,7 @@ def test_badges_bidi_numeric_parser_ranges_inequalities_signs_and_percents(monke
             assert pct_mob.digits_mob.get_center()[0] < pct_mob.mark_mob.get_center()[0]
 
 
-def test_wave34f3_tokens_dual_wcag_and_three_d_natural_proportions():
+def test_tokens_dual_wcag_and_three_d_natural_proportions():
     """Verify tokens.py dual WCAG 2.2 AA/AAA + WCAG 3.0 APCA & <= 2/3 scale, plus three_d.py natural proportions."""
     import ast
     import math
@@ -2160,6 +2183,26 @@ def test_wave34f3_tokens_dual_wcag_and_three_d_natural_proportions():
     assert "_apply_tilt" in card_src
     assert abs(math.sqrt(2.0) - 1.41421356) < 1e-5
     assert abs((85.60 / 53.98) - 1.5857725) < 1e-5
+
+
+@pytest.mark.requires_manim
+def test_bold_titles_subheadings_and_lighter_body_weights():
+    """Main titles & section headings default to Bold even at 34–38pt, while body/bullets stay lighter."""
+    from components.arabic import ar_title
+    from components.badges import headline
+    from components.layout import bullet_line, scaled_ar_label, scaled_bullet_line
+
+    def _weights(mob) -> list[str]:
+        return [str(getattr(m, "weight")).upper() for m in mob.get_family() if getattr(m, "weight", None)]
+
+    assert _weights(ar_title("عنوان قسم", size=34, max_width=5.0)) == ["BOLD"]
+    assert _weights(ar_title("عنوان فرعي", size=38, max_width=5.0)) == ["BOLD"]
+    assert _weights(ar_title("ملاحظة فرعية", size=28, max_width=5.0, weight="NORMAL")) == ["NORMAL"]
+    assert _weights(headline("عنوان رئيسي", size=38)) == ["BOLD"]
+    assert _weights(bullet_line("نقطة وصفية", C.TEAL, max_width=5.0)) == ["NORMAL"]
+    assert _weights(scaled_bullet_line("نقطة مصغرة", C.GOLD, max_width=5.0, size=24)) == ["NORMAL"]
+    assert _weights(scaled_ar_label("عنوان فرعي", max_width=4.0, size=32, weight="Bold")) == ["BOLD"]
+    assert _weights(scaled_ar_label("نص ثانوي", max_width=4.0, size=24)) == ["NORMAL"]
 
 
 def test_wave37d_normalize_word_timestamps_no_clamping():

@@ -1352,54 +1352,31 @@ def escape_ffmpeg_filter_path(path: str | Path) -> str:
 
 
 def probe_media_duration(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> float:
-    """Probe media duration in seconds via ffprobe with an explicit timeout."""
+    """Probe media duration in seconds via shared ``ffprobe_field`` helper."""
+    from pipeline.common import ffprobe_field
+
     safe_media = _guard_media_path(media_path, label="media_path")
-    res = run_subprocess(
-        [
-            "ffprobe", "-v", "error",
-            "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            "--", safe_media,
-        ],
-        check=True,
-        on_error="raise",
-        timeout=timeout,
-    )
-    return float(res.stdout.strip())
+    return float(ffprobe_field(safe_media, "format=duration", timeout=timeout, check=True, runner=run_subprocess))
 
 
 def probe_video_color_space(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> str:
-    """Probe the primary video stream color_space via ffprobe (returns lowercased tag or '')."""
+    """Probe the primary video stream color_space via shared ``ffprobe_field`` helper."""
+    from pipeline.common import ffprobe_field
+
     safe_media = _guard_media_path(media_path, label="media_path")
-    res = run_subprocess(
-        [
-            "ffprobe", "-v", "error",
-            "-select_streams", "v:0",
-            "-show_entries", "stream=color_space",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            "--", safe_media,
-        ],
-        check=False,
-        timeout=timeout,
-    )
-    return (res.stdout or "").strip().lower()
+    return ffprobe_field(
+        safe_media, "stream=color_space", select_streams="v:0", timeout=timeout, check=False, runner=run_subprocess
+    ).lower()
 
 
 def probe_video_color_range(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> str:
-    """Probe the primary video stream color_range via ffprobe (returns lowercased tag or '')."""
+    """Probe the primary video stream color_range via shared ``ffprobe_field`` helper."""
+    from pipeline.common import ffprobe_field
+
     safe_media = _guard_media_path(media_path, label="media_path")
-    res = run_subprocess(
-        [
-            "ffprobe", "-v", "error",
-            "-select_streams", "v:0",
-            "-show_entries", "stream=color_range",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            "--", safe_media,
-        ],
-        check=False,
-        timeout=timeout,
-    )
-    return (res.stdout or "").strip().lower()
+    return ffprobe_field(
+        safe_media, "stream=color_range", select_streams="v:0", timeout=timeout, check=False, runner=run_subprocess
+    ).lower()
 
 
 def _resolve_input_color_range(input_color_range: str | None) -> str:
@@ -1476,22 +1453,21 @@ def probe_audio_stream(
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> dict[str, object]:
     """Probe primary audio stream metadata (`codec_name`, `sample_rate`, `channels`,
-    `bit_depth`, `duration`) via ffprobe with an explicit timeout."""
+    `bit_depth`, `duration`) via shared ``ffprobe_json`` helper."""
+    from pipeline.common import ffprobe_json
+
     safe_media = _guard_media_path(media_path, label="media_path")
-    res = run_subprocess(
-        [
-            "ffprobe", "-v", "error",
-            "-select_streams", "a:0",
-            "-show_entries", "stream=codec_name,sample_rate,channels,bits_per_raw_sample,bits_per_sample,duration",
-            "-show_entries", "format=duration",
-            "-of", "json",
-            "--", safe_media,
-        ],
-        check=True,
-        on_error="raise",
+    payload = ffprobe_json(
+        safe_media,
+        select_streams="a:0",
+        entries=(
+            "stream=codec_name,sample_rate,channels,bits_per_raw_sample,bits_per_sample,duration",
+            "format=duration",
+        ),
         timeout=timeout,
+        check=True,
+        runner=run_subprocess,
     )
-    payload = json.loads(res.stdout or "{}")
     streams = payload.get("streams") or []
     if not streams:
         raise RuntimeError(f"No audio stream found in {media_path}")
@@ -3506,7 +3482,7 @@ def detect_youtube_audio_codec_readiness(
 ) -> dict[str, object]:
     """Report 2026 YouTube verified audio codec readiness: locked `AAC-LC 48 kHz` stereo
     (384 kbps) baseline alongside verified YouTube `Opus` (`libopus`) and `Eclipsa Audio`
-    (`AOMedia IAMF v2.0.0`) readiness without requiring multichannel stems."""
+    (`AOMedia IAMF v1.0.0 / v1.1.0`) readiness without requiring multichannel stems."""
     has_aac = False
     has_opus = False
     has_iamf = False
@@ -4750,21 +4726,13 @@ def probe_video_field_order(
     video_path: str | Path,
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> str:
-    """Return the ffprobe `field_order` of stream `v:0` (e.g. `'progressive'`, `'tt'`, `'bb'`, or `''`)."""
+    """Return the ffprobe `field_order` of stream `v:0` via shared ``ffprobe_field`` helper."""
+    from pipeline.common import ffprobe_field
+
     safe_video = _guard_media_path(video_path, label="video_path")
-    res = run_subprocess(
-        [
-            "ffprobe", "-v", "error",
-            "-select_streams", "v:0",
-            "-show_entries", "stream=field_order",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            safe_video,
-        ],
-        check=True,
-        on_error="raise",
-        timeout=timeout,
-    )
-    return (res.stdout or "").strip().lower()
+    return ffprobe_field(
+        safe_video, "stream=field_order", select_streams="v:0", timeout=timeout, check=True, runner=run_subprocess
+    ).lower()
 
 
 def _is_interlaced_field_order(field_order: str | None) -> bool:
@@ -4794,25 +4762,18 @@ def probe_has_audio_stream(
     media_path: str | Path,
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> bool:
-    """Return True if `media_path` contains at least one audio stream via ffprobe."""
+    """Return True if `media_path` contains at least one audio stream via shared ``ffprobe_json``."""
+    from pipeline.common import ffprobe_json
+
     safe_media = _guard_media_path(media_path, label="media_path")
-    res = run_subprocess(
-        [
-            "ffprobe", "-v", "error",
-            "-select_streams", "a",
-            "-show_entries", "stream=index",
-            "-of", "json",
-            safe_media,
-        ],
-        check=False,
+    payload = ffprobe_json(
+        safe_media,
+        select_streams="a",
+        entries=("stream=index",),
         timeout=timeout,
+        check=False,
+        runner=run_subprocess,
     )
-    if res.returncode != 0:
-        return True
-    try:
-        payload = json.loads(res.stdout or "{}")
-    except json.JSONDecodeError:
-        return True
     streams = payload.get("streams")
     if isinstance(streams, list):
         return len(streams) > 0
@@ -5105,25 +5066,19 @@ def probe_video_stream_duration(
     video_path: str | Path,
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> float | None:
-    """Probe the exact video stream (`v:0`) duration in seconds via ffprobe, falling back to format duration."""
+    """Probe the exact video stream (`v:0`) duration in seconds via shared ``ffprobe_json``."""
+    from pipeline.common import ffprobe_json
+
     safe_video = _guard_media_path(video_path, label="video_path")
-    res = run_subprocess(
-        [
-            "ffprobe", "-v", "error",
-            "-select_streams", "v:0",
-            "-show_entries", "stream=duration:format=duration",
-            "-of", "json",
-            "--",
-            safe_video,
-        ],
-        check=False,
+    payload = ffprobe_json(
+        safe_video,
+        select_streams="v:0",
+        entries=("stream=duration:format=duration",),
         timeout=timeout,
+        check=False,
+        runner=run_subprocess,
     )
-    if res.returncode != 0:
-        return None
-    try:
-        payload = json.loads(res.stdout or "{}")
-    except json.JSONDecodeError:
+    if not payload:
         return None
     streams = payload.get("streams") or []
     fmt = payload.get("format") or {}

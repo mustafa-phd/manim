@@ -88,8 +88,12 @@ DEFAULT_AR_SRT = DEFAULT_EPISODE_DIR / "captions" / "captions.ar.srt"
 DEFAULT_LOCALIZATION_MANIFEST = DEFAULT_EPISODE_DIR / "localization_manifest.json"
 CANONICAL_VERIFICATION_LOG_REL = f"videos/{DEFAULT_EPISODE_SLUG}/{_DEFAULT_LOG_FILENAME}"
 VERIFIED_SOURCES_SECTION_RE = re.compile(
-    r"### المصادر الموثّقة(?:\s*\([^)\n]+\))?(.*?)(?=\n---\n|\n## |\Z)",
-    re.S,
+    r"^المصادر الموثّقة(?:\s*\([^)\n]+\))?(.*?)(?=\n\n#[^\s#]|\n#[^\s#]|\n---\s*$|\n## |\Z)",
+    flags=re.MULTILINE | re.DOTALL,
+)
+_CHAPTERS_SECTION_RE = re.compile(
+    r"^الفصول الزمنية \(Chapters\)(.*?)(?=\n\nالمصادر الموثّقة|\nالمصادر الموثّقة|\n---\s*$|\n## |\Z)",
+    flags=re.MULTILINE | re.DOTALL,
 )
 
 CATALOG_UPDATED_AT = "2026-12-26"
@@ -368,7 +372,18 @@ _BIDI_STRIP_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 _SRT_CUE_END_RE = re.compile(
     r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})"
 )
-_CHAPTER_LINE_RE = re.compile(r"-\s+`(\d{2}:\d{2}(?::\d{2})?)`\s+(.+)")
+_CHAPTER_LINE_RE = re.compile(r"^(\d{1,2}:\d{2}(?::\d{2})?)\s+(.+)$", re.MULTILINE)
+_YT_BACKTICK_TS_RE = re.compile(r"`\d{1,2}:\d{2}(?::\d{2})?`")
+_YT_BULLET_CHAPTER_RE = re.compile(r"^\s*-\s+`?\d{1,2}:\d{2}(?::\d{2})?`?\s+", re.MULTILINE)
+_YT_BACKTICK_URL_RE = re.compile(r"`https?://[^`\s]+`")
+_YT_MD_HEADING_RE = re.compile(r"^\s*#{2,6}\s+", re.MULTILINE)
+_YT_BOLD_RE = re.compile(r"\*\*[^*\n]+\*\*")
+_YT_BLOCKQUOTE_RE = re.compile(r"^\s*>", re.MULTILINE)
+_YT_HASHTAG_RE = re.compile(r"#[\w\u0621-\u064A]+")
+_YT_PINNED_ENGAGEMENT_RE = re.compile(
+    r"^###\s+التعليق\s+المثبّت\s+على\s+يوتيوب[^\n]*\n(.*?)(?=^###\s+|^##\s+|^---\s*$|\Z)",
+    flags=re.MULTILINE | re.DOTALL,
+)
 
 DOMAIN_RE = re.compile(
     r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
@@ -1258,15 +1273,15 @@ def render_metadata_sources_block(catalog: dict[str, Any]) -> str:
             seen_primary.add(dom)
             primary_specs.append(spec)
 
-    lines = ["### المصادر الموثّقة (المصادر المؤسسية الأساسية)"]
+    lines = ["المصادر الموثّقة (المصادر المؤسسية الأساسية)"]
     for _domain, clean_url, label, _desc in primary_specs:
-        lines.append(f"- **{label}:** `{clean_url}`")
+        lines.append(f"- {label}: {clean_url}")
     lines.append(
-        f"- **الفهرس الكامل للمصادر ({len(validated_specs)} مصدراً موثّقاً):** "
-        "جميع الروابط والوثائق التفصيلية منشورة في `plan/مصادر.md` وفي التعليق المثبّت."
+        f"- الفهرس الكامل للمصادر ({len(validated_specs)} مصدراً موثّقاً): "
+        "جميع الروابط والوثائق التفصيلية منشورة في هذا الوصف وفي التعليق المثبّت."
     )
     lines.append(
-        "- **التراخيص البصرية:** جميع الصور والرموز المستخدمة في الحلقة مرخّصة تجارياً "
+        "- التراخيص البصرية: جميع الصور والرموز المستخدمة في الحلقة مرخّصة تجارياً "
         "أو متاحة للاستخدام المفتوح وفق سياسات مصادرها الأصلية."
     )
     return "\n".join(lines)
@@ -1379,14 +1394,14 @@ def resolve_chapters_from_srt(
 
 
 def extract_chapters_from_metadata(meta_text: str) -> list[dict[str, Any]]:
-    """Extract chapter entries (`MM:SS` & `HH:MM:SS`) from the `### الفصول الزمنية (Chapters)` section of metadata_seo.md."""
+    """Extract plain YouTube chapter entries (`MM:SS` & `HH:MM:SS`) from `الفصول الزمنية (Chapters)` in metadata_seo.md."""
     try:
         from pipeline.episode import parse_chapters_from_markdown
 
         return parse_chapters_from_markdown(meta_text)
     except ImportError:
         pass
-    m_sec = re.search(r"### الفصول الزمنية \(Chapters\)(.*?)(?=\n### |\n---\n|\n## |\Z)", meta_text, re.S)
+    m_sec = _CHAPTERS_SECTION_RE.search(meta_text)
     if not m_sec:
         return []
     chapters: list[dict[str, Any]] = []
@@ -1408,10 +1423,10 @@ def extract_chapters_from_metadata(meta_text: str) -> list[dict[str, Any]]:
 def render_metadata_chapters_block(
     chapters: tuple[tuple[str, str], ...] = CANONICAL_CHAPTERS,
 ) -> str:
-    """Deterministically render the `### الفصول الزمنية (Chapters)` Markdown block."""
-    lines = ["### الفصول الزمنية (Chapters)"]
+    """Deterministically render the plain-text YouTube `الفصول الزمنية (Chapters)` block."""
+    lines = ["الفصول الزمنية (Chapters)"]
     for ts_str, title_ar in chapters:
-        lines.append(f"- `{ts_str}` {title_ar}")
+        lines.append(f"{ts_str} {title_ar}")
     return "\n".join(lines)
 
 
@@ -1436,7 +1451,7 @@ def validate_chapter_sync(
     meta_text = meta_path.read_text(encoding="utf-8")
     chapters = extract_chapters_from_metadata(meta_text)
     if not chapters:
-        return [f"{meta_path}: missing or empty `### الفصول الزمنية (Chapters)` section"]
+        return [f"{meta_path}: missing or empty `الفصول الزمنية (Chapters)` section"]
 
     if len(chapters) != len(expected_chapters):
         errors.append(
@@ -1649,13 +1664,9 @@ def sync_chapters_to_files(
 
     block = render_metadata_chapters_block(chapters)
     meta_text = meta_path.read_text(encoding="utf-8")
-    pattern = re.compile(
-        r"### الفصول الزمنية \(Chapters\).*?(?=\n\n### |\n### |\n---\n|\n## |\Z)",
-        re.S,
-    )
-    if not pattern.search(meta_text):
+    if not _CHAPTERS_SECTION_RE.search(meta_text):
         raise ValueError(f"Chapters heading not found in {meta_path}")
-    updated_meta = pattern.sub(lambda _: block, meta_text, count=1)
+    updated_meta = _CHAPTERS_SECTION_RE.sub(lambda _: block, meta_text, count=1)
     _atomic_write_text(meta_path, updated_meta, encoding="utf-8")
 
     structured: list[dict[str, Any]] = [
@@ -1751,13 +1762,9 @@ def cmd_sync_metadata(args: argparse.Namespace) -> int:
         return 1
     updated = VERIFIED_SOURCES_SECTION_RE.sub(lambda _: block, text, count=1)
 
-    ch_pattern = re.compile(
-        r"### الفصول الزمنية \(Chapters\).*?(?=\n\n### |\n### |\n---\n|\n## |\Z)",
-        re.S,
-    )
-    if ch_pattern.search(updated):
+    if _CHAPTERS_SECTION_RE.search(updated):
         ch_block = render_metadata_chapters_block(CANONICAL_CHAPTERS)
-        updated = ch_pattern.sub(lambda _: ch_block, updated, count=1)
+        updated = _CHAPTERS_SECTION_RE.sub(lambda _: ch_block, updated, count=1)
 
     _atomic_write_text(meta_path, updated, encoding="utf-8")
     print(
@@ -2071,6 +2078,64 @@ def cmd_lint(args: argparse.Namespace) -> int:
             errors.append(
                 f"{meta_path}: Section 3 stripped length ({len(sec3_stripped)} chars) > {MAX_YOUTUBE_DESCRIPTION_CHARS} YouTube limit"
             )
+
+        # 4a. Strict YouTube paste-readiness guard (Section 3, Section 4, engagement_kit.md pinned comment)
+        def _yt_body(sec_text: str) -> str:
+            s_lines = sec_text.splitlines()
+            return "\n".join(s_lines[1:]).strip() if len(s_lines) > 1 else ""
+
+        def _check_yt_paste_block(label: str, body_text: str) -> None:
+            if _YT_BACKTICK_TS_RE.search(body_text):
+                errors.append(f"{label}: contains backticked chapter timestamp (must be plain MM:SS Title)")
+            if _YT_BULLET_CHAPTER_RE.search(body_text):
+                errors.append(f"{label}: contains legacy bulleted chapter line (must start directly with MM:SS)")
+            if _YT_BACKTICK_URL_RE.search(body_text):
+                errors.append(f"{label}: contains backticked URL (breaks YouTube Studio auto-linking)")
+            if _YT_MD_HEADING_RE.search(body_text):
+                errors.append(f"{label}: contains raw Markdown heading (###) inside YouTube copy block")
+            if _YT_BOLD_RE.search(body_text):
+                errors.append(f"{label}: contains raw Markdown **bold** marker inside YouTube copy block")
+            if _YT_BLOCKQUOTE_RE.search(body_text):
+                errors.append(f"{label}: contains leading '>' blockquote inside YouTube copy block")
+
+        sec3_body = _yt_body(sec3_raw)
+        if sec3_body:
+            _check_yt_paste_block(f"{meta_path} (Section 3)", sec3_body)
+            sec3_hashtags = _YT_HASHTAG_RE.findall(sec3_body)
+            m_sec5 = re.search(
+                r"^##\s*5\..*?(?=^##\s*\d+\.|^---\s*$|\Z)",
+                meta_text,
+                flags=re.MULTILINE | re.DOTALL,
+            )
+            required_hashtags: list[str] = []
+            if m_sec5:
+                m_yt_ht = re.search(r"يوتيوب:[^\n`]*`([^`]+)`", m_sec5.group(0))
+                if m_yt_ht:
+                    required_hashtags = _YT_HASHTAG_RE.findall(m_yt_ht.group(1))
+            if required_hashtags:
+                missing_ht = [ht for ht in required_hashtags if ht not in sec3_hashtags]
+                if missing_ht:
+                    errors.append(
+                        f"{meta_path}: Section 3 missing required YouTube hashtag(s): {', '.join(missing_ht)}"
+                    )
+            elif len(sec3_hashtags) < 5:
+                errors.append(
+                    f"{meta_path}: Section 3 must include all 5 YouTube hashtags (found {len(sec3_hashtags)})"
+                )
+
+        sec4_body = _yt_body(m_sec4.group(0)) if m_sec4 else ""
+        if sec4_body:
+            _check_yt_paste_block(f"{meta_path} (Section 4)", sec4_body)
+
+        if engagement_path.exists():
+            m_eng_pin = _YT_PINNED_ENGAGEMENT_RE.search(eng_text)
+            if m_eng_pin:
+                eng_pin_body = m_eng_pin.group(1).strip()
+                _check_yt_paste_block(f"{engagement_path} (Section 2 pinned comment)", eng_pin_body)
+                if sec4_body and eng_pin_body != sec4_body:
+                    errors.append(
+                        f"{engagement_path}: Section 2 YouTube pinned comment does not match {meta_path} Section 4 verbatim"
+                    )
 
         # 4b. Validate chapter-timestamp sync with canonical chapters, SRT timeline, and localization manifest
         srt_arg = getattr(args, "srt", None)

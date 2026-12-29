@@ -940,18 +940,65 @@ def run(
     return run_subprocess(cmd, check=check, timeout=timeout, stderr_tail=stderr_tail)
 
 
+def ffprobe_field(
+    path: str | Path,
+    entries: str,
+    *,
+    select_streams: str | None = None,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+    check: bool = True,
+    runner=None,
+) -> str:
+    """Query a single scalar field via ``ffprobe`` with bounded timeout and safe path handling."""
+    cmd: list[object] = ["ffprobe", "-v", "error"]
+    if select_streams:
+        cmd.extend(["-select_streams", select_streams])
+    cmd.extend([
+        "-show_entries", entries,
+        "-of", "default=noprint_wrappers=1:nokey=1",
+        "--", _safe_ffmpeg_io_path(path, label="probe path"),
+    ])
+    exec_fn = runner or run_subprocess
+    res = exec_fn(cmd, check=check, on_error="raise", timeout=timeout)
+    return (res.stdout or "").strip()
+
+
+def ffprobe_json(
+    path: str | Path,
+    *,
+    entries: Sequence[str] | None = None,
+    select_streams: str | None = None,
+    show_streams: bool = False,
+    show_format: bool = False,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+    check: bool = True,
+    runner=None,
+) -> dict[str, object]:
+    """Query structured JSON metadata via ``ffprobe`` with bounded timeout and safe path handling."""
+    cmd: list[object] = ["ffprobe", "-v", "error"]
+    if select_streams:
+        cmd.extend(["-select_streams", select_streams])
+    if show_streams:
+        cmd.append("-show_streams")
+    if show_format:
+        cmd.append("-show_format")
+    for entry in (entries or ()):
+        cmd.extend(["-show_entries", entry])
+    cmd.extend(["-of", "json", "--", _safe_ffmpeg_io_path(path, label="probe path")])
+    exec_fn = runner or run_subprocess
+    res = exec_fn(cmd, check=check, on_error="raise", timeout=timeout)
+    if not check and getattr(res, "returncode", 0) != 0:
+        return {}
+    try:
+        parsed = json.loads(res.stdout or "{}")
+        return parsed if isinstance(parsed, dict) else {}
+    except json.JSONDecodeError:
+        return {}
+
+
 def probe_media(path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> dict[str, object]:
     """Run a SINGLE consolidated `ffprobe` call returning format and video/audio stream metadata."""
-    out = run(
-        [
-            "ffprobe", "-v", "error",
-            "-show_format", "-show_streams",
-            "-of", "json",
-            "-i", _safe_ffmpeg_io_path(path, label="probe path"),
-        ],
-        timeout=timeout,
-    ).stdout
-    payload = json.loads(out or "{}")
+    payload = ffprobe_json(path, show_format=True, show_streams=True, timeout=timeout)
     streams = payload.get("streams") or []
     fmt = payload.get("format") or {}
     video_stream = next((s for s in streams if s.get("codec_type") == "video"), None)

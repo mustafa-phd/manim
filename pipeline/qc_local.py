@@ -63,10 +63,6 @@ try:
         PNG_CICP_SRGB_PAYLOAD,
         STRICT_8K_NATIVE_HEIGHT,
         STRICT_8K_NATIVE_WIDTH,
-        TTML_1_0_NAMESPACE,
-        TTML_1_0_STYLING_NAMESPACE,
-        TTML_1_0_VERSION,
-        TTML_RTL_LANGUAGES,
         _ARABIC_DIACRITICS_RE,
         _atomic_write_text,
         parse_ast_cached as _parse_ast_cached,
@@ -138,10 +134,6 @@ except ImportError:
         PNG_CICP_SRGB_PAYLOAD,
         STRICT_8K_NATIVE_HEIGHT,
         STRICT_8K_NATIVE_WIDTH,
-        TTML_1_0_NAMESPACE,
-        TTML_1_0_STYLING_NAMESPACE,
-        TTML_1_0_VERSION,
-        TTML_RTL_LANGUAGES,
         _ARABIC_DIACRITICS_RE,
         _atomic_write_text,
         parse_ast_cached as _parse_ast_cached,
@@ -253,7 +245,18 @@ def _get_available_icon_stems(icons_dir: Path) -> frozenset[str] | None:
 REQUIRED_THUMB_BG = "#12002B"
 DEFAULT_INDIGO_BG_RGB = (18, 0, 43)
 _WORD_TOKEN_RE = re.compile(r"[\u0621-\u064A\u0660-\u0669A-Za-z0-9]+")
-_CHAPTER_LINE_RE = re.compile(r"^\s*-\s*`(\d{1,2}:\d{2}(?::\d{2})?)`\s+(.+)$")
+_CHAPTER_LINE_RE = re.compile(r"^(\d{1,2}:\d{2}(?::\d{2})?)\s+(.+)$")
+_YT_BACKTICK_TS_RE = re.compile(r"`\d{1,2}:\d{2}(?::\d{2})?`")
+_YT_BULLET_CHAPTER_RE = re.compile(r"^\s*-\s+`?\d{1,2}:\d{2}(?::\d{2})?`?\s+", re.MULTILINE)
+_YT_BACKTICK_URL_RE = re.compile(r"`https?://[^`\s]+`")
+_YT_MD_HEADING_RE = re.compile(r"^\s*#{2,6}\s+", re.MULTILINE)
+_YT_BOLD_RE = re.compile(r"\*\*[^*\n]+\*\*")
+_YT_BLOCKQUOTE_RE = re.compile(r"^\s*>", re.MULTILINE)
+_YT_HASHTAG_RE = re.compile(r"#[\w\u0621-\u064A]+")
+_YT_PINNED_ENGAGEMENT_RE = re.compile(
+    r"^###\s+التعليق\s+المثبّت\s+على\s+يوتيوب[^\n]*\n(.*?)(?=^###\s+|^##\s+|^---\s*$|\Z)",
+    flags=re.MULTILINE | re.DOTALL,
+)
 _BIDI_CTRL_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 _URL_RE = re.compile(r"https?://[^\s\)\]>»\"'`]+")
 
@@ -537,28 +540,22 @@ def _safe_int(raw):
 
 
 def _probe_export_streams(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
-    """Run ffprobe to retrieve format + video/audio stream metadata as JSON."""
+    """Run ffprobe to retrieve format + video/audio stream metadata as JSON via shared ``ffprobe_json``."""
+    from pipeline.common import ffprobe_json
+
     try:
-        res = _common_run_subprocess(
-            [
-                "ffprobe",
-                "-v",
-                "error",
-                "-show_streams",
-                "-show_format",
-                "-of",
-                "json",
-                "-i",
-                _safe_ffmpeg_io_path(video_path),
-            ],
-            check=False,
+        return ffprobe_json(
+            video_path,
+            show_streams=True,
+            show_format=True,
             timeout=timeout,
+            check=True,
+            runner=_common_run_subprocess,
         )
     except FileNotFoundError as exc:
         raise RuntimeError(f"ffprobe binary not found on PATH while probing {video_path}") from exc
-    if res.returncode != 0:
-        raise RuntimeError(f"ffprobe stream probe failed for {video_path}: {(res.stderr or '').strip()}")
-    return json.loads(res.stdout or "{}")
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError(f"ffprobe stream probe failed for {video_path}: {(exc.stderr or '').strip()}") from exc
 
 
 def _probe_export_keyframes(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
@@ -2099,15 +2096,6 @@ class _ConduitLintIgnoreVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
 
-def _audit_chapter_conduit_and_lint_ignore_ast(tree, rel: str) -> list[str]:
-    """Flag tight vertical conduit/line clearances (`next_to(..., DOWN, buff < 0.16)`) against
-    text/pillar mobjects and lint-ignored foreground divider/conduit primitives placed directly
-    adjacent to Arabic text or pillar mobjects."""
-    visitor = _ConduitLintIgnoreVisitor(rel)
-    visitor.visit(tree)
-    return visitor.violations
-
-
 def _audit_proportional_bar_clamp_ast(tree, rel: str) -> list[str]:
     """Reject hardcoded minimum floor clamps (e.g. `max(0.08, ...)` on `fee_frac` / `ratio`)
     in deduction and proportional percentage bars so tiny percentages (0.5%-2.75%) cannot
@@ -2319,8 +2307,20 @@ def _audit_bignum_range_or_sign_call(node: ast.Call, rel: str, cname: str) -> li
     return []
 
 
+_TITLE_LIGHT_WEIGHTS = frozenset({"THIN", "ULTRALIGHT", "EXTRALIGHT", "LIGHT", "NORMAL", "REGULAR"})
+
+
+def _extract_weight_token(expr: ast.AST | None) -> str | None:
+    """Extract an uppercase weight token from a string literal or Manim constant name (`NORMAL`/`BOLD`)."""
+    if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+        return expr.value.strip().upper()
+    if isinstance(expr, ast.Name):
+        return expr.id.strip().upper()
+    return None
+
+
 def _audit_typography_hierarchy_call(node: ast.Call, rel: str, cname: str) -> list[str]:
-    """Enforce <= 2/3 (<= 0.67) secondary-to-primary font-size ratio and lighter secondary weight."""
+    """Enforce <= 2/3 (<= 0.67) secondary-to-primary font-size ratio, BOLD titles/headings, and lighter body text."""
     hits: list[str] = []
     p_kw, p_val = None, None
     s_kw, s_val = None, None
@@ -2334,12 +2334,19 @@ def _audit_typography_hierarchy_call(node: ast.Call, rel: str, cname: str) -> li
             if v is not None:
                 s_kw, s_val = kw.arg, v
         if kw.arg in ("sub_weight", "body_weight", "subtitle_weight"):
-            if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
-                if kw.value.value.strip().upper() in _SECONDARY_HEAVY_WEIGHTS:
-                    hits.append(
-                        f"{rel}:{node.lineno}: secondary weight {kw.arg}={kw.value.value!r} must use a lighter "
-                        "weight ('Regular'/'NORMAL'/'Medium', never BOLD)"
-                    )
+            w_tok = _extract_weight_token(kw.value)
+            if w_tok in _SECONDARY_HEAVY_WEIGHTS:
+                hits.append(
+                    f"{rel}:{node.lineno}: secondary weight {kw.arg}={w_tok!r} must use a lighter "
+                    "weight ('Regular'/'NORMAL'/'Medium', never BOLD)"
+                )
+        elif kw.arg in ("title_weight", "heading_weight", "header_weight"):
+            w_tok = _extract_weight_token(kw.value)
+            if w_tok in _TITLE_LIGHT_WEIGHTS:
+                hits.append(
+                    f"{rel}:{node.lineno}: title weight {kw.arg}={w_tok!r} must be BOLD/SEMIBOLD "
+                    "(never NORMAL/Regular/Light on main or section-dividing titles)"
+                )
     if p_val is not None and s_val is not None:
         if s_val >= p_val:
             hits.append(
@@ -2354,17 +2361,21 @@ def _audit_typography_hierarchy_call(node: ast.Call, rel: str, cname: str) -> li
     if cname in ("ar_paragraph", "sub"):
         sz_expr = next((kw.value for kw in node.keywords if kw.arg in ("size", "font_size")), None)
         sz_val = _resolve_typography_size_expr(sz_expr)
-        w_expr = next((kw.value for kw in node.keywords if kw.arg == "weight"), None)
-        if (
-            sz_val is not None
-            and sz_val <= _TOKENS_SIZE_MAP["body"]
-            and isinstance(w_expr, ast.Constant)
-            and isinstance(w_expr.value, str)
-            and w_expr.value.strip().upper() in _SECONDARY_HEAVY_WEIGHTS
-        ):
+        w_tok = _extract_weight_token(next((kw.value for kw in node.keywords if kw.arg == "weight"), None))
+        if sz_val is not None and sz_val <= _TOKENS_SIZE_MAP["body"] and w_tok in _SECONDARY_HEAVY_WEIGHTS:
             hits.append(
-                f"{rel}:{node.lineno}: {cname}(size={sz_val:g}, weight={w_expr.value!r}) uses BOLD on secondary "
+                f"{rel}:{node.lineno}: {cname}(size={sz_val:g}, weight={w_tok!r}) uses BOLD on secondary "
                 "body copy; use lighter weight ('Regular'/'NORMAL'/'Medium')"
+            )
+    if cname in ("headline", "ar_title"):
+        sz_expr = next((kw.value for kw in node.keywords if kw.arg in ("size", "font_size")), None)
+        sz_val = _resolve_typography_size_expr(sz_expr)
+        w_tok = _extract_weight_token(next((kw.value for kw in node.keywords if kw.arg == "weight"), None))
+        if w_tok in _TITLE_LIGHT_WEIGHTS and (cname == "headline" or sz_val is None or sz_val >= 34.0):
+            sz_desc = f"size={sz_val:g}, " if sz_val is not None else ""
+            hits.append(
+                f"{rel}:{node.lineno}: {cname}({sz_desc}weight={w_tok!r}) strips BOLD from a title/heading; "
+                "main and section-dividing titles must use BOLD/SEMIBOLD"
             )
     return hits
 
@@ -2640,234 +2651,6 @@ def check_safe_margin_bounds(x0, x1, y0, y1, *, label="", tol=1e-2):
     return {"ok": not violations, "violations": violations}
 
 
-def _ast_scan_rtl_and_call_guards(tree, rel):
-    """Inspect a module AST for raw Text/MarkupText bypasses, DecimalNumber font guards, max_width, and bignum floors."""
-    rtl_bypass_violations = []
-    layout_icon_violations = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        fn = node.func
-        fn_name = (
-            fn.id
-            if isinstance(fn, ast.Name)
-            else (fn.attr if isinstance(fn, ast.Attribute) else None)
-        )
-        if fn_name in ("Text", "MarkupText"):
-            rtl_bypass_violations.append(
-                f"{rel}:{node.lineno}: raw {fn_name}() bypass outside components/arabic.py "
-                "(use components.arabic.ar / big / sub)"
-            )
-        if fn_name == "DecimalNumber":
-            for kw in node.keywords:
-                if kw.arg != "mob_class":
-                    continue
-                mc = kw.value
-                mc_name = (
-                    mc.id
-                    if isinstance(mc, ast.Name)
-                    else (mc.attr if isinstance(mc, ast.Attribute) else None)
-                )
-                if mc_name == "Text":
-                    has_kufi_font = any(
-                        k.arg == "font"
-                        and (
-                            (isinstance(k.value, ast.Constant) and k.value.value == "Noto Kufi Arabic")
-                            or (isinstance(k.value, ast.Name) and k.value.id in ("FONT", "AR_FONT"))
-                        )
-                        for k in node.keywords
-                    )
-                    if not has_kufi_font:
-                        layout_icon_violations.append(
-                            f"{rel}:{node.lineno}: DecimalNumber(..., mob_class=Text) missing "
-                            "Noto Kufi Arabic font (use counter_num() or mob_class=partial(Text, font=FONT))"
-                        )
-                elif isinstance(mc, ast.Call):
-                    p_fn = mc.func
-                    p_name = (
-                        p_fn.id
-                        if isinstance(p_fn, ast.Name)
-                        else (p_fn.attr if isinstance(p_fn, ast.Attribute) else None)
-                    )
-                    if p_name == "partial" and mc.args:
-                        a0 = mc.args[0]
-                        a0_name = (
-                            a0.id
-                            if isinstance(a0, ast.Name)
-                            else (a0.attr if isinstance(a0, ast.Attribute) else None)
-                        )
-                        if a0_name == "Text":
-                            has_kufi_font = any(
-                                k.arg == "font"
-                                and (
-                                    (isinstance(k.value, ast.Constant) and k.value.value == "Noto Kufi Arabic")
-                                    or (isinstance(k.value, ast.Name) and k.value.id in ("FONT", "AR_FONT"))
-                                )
-                                for k in mc.keywords
-                            )
-                            if not has_kufi_font:
-                                layout_icon_violations.append(
-                                    f"{rel}:{node.lineno}: DecimalNumber(..., mob_class=partial(Text, ...)) "
-                                    "missing Noto Kufi Arabic font"
-                                )
-        for kw in node.keywords:
-            if kw.arg == "max_width":
-                mw_val = None
-                if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)) and not isinstance(kw.value.value, bool):
-                    mw_val = float(kw.value.value)
-                elif (
-                    isinstance(kw.value, ast.UnaryOp)
-                    and isinstance(kw.value.op, (ast.UAdd, ast.USub))
-                    and isinstance(kw.value.operand, ast.Constant)
-                    and isinstance(kw.value.operand.value, (int, float))
-                    and not isinstance(kw.value.operand.value, bool)
-                ):
-                    mw_val = float(kw.value.operand.value) * (-1.0 if isinstance(kw.value.op, ast.USub) else 1.0)
-                if mw_val is not None and mw_val > float(_TOKENS_HEADLINE_MAX_WIDTH) + 1e-9:
-                    layout_icon_violations.append(
-                        f"{rel}:{node.lineno}: max_width={mw_val:g} exceeds {_TOKENS_HEADLINE_MAX_WIDTH:g} "
-                        "(exact 10% safe-margin budget)"
-                    )
-        if fn_name == "bignum":
-            sz_node = None
-            for kw in node.keywords:
-                if kw.arg == "size":
-                    sz_node = kw.value
-                    break
-            if sz_node is None and len(node.args) >= 2:
-                sz_node = node.args[1]
-            if (
-                isinstance(sz_node, ast.Constant)
-                and isinstance(sz_node.value, (int, float))
-                and not isinstance(sz_node.value, bool)
-                and float(sz_node.value) < float(_TOKENS_MIN_FONT_SIZE)
-            ):
-                layout_icon_violations.append(
-                    f"{rel}:{node.lineno}: bignum() size={sz_node.value:g} < {_TOKENS_MIN_FONT_SIZE}pt "
-                    "mobile typography floor"
-                )
-    layout_icon_violations.extend(
-        _audit_smartphone_and_typography_ast(tree, rel, is_chapter=False)
-    )
-    return rtl_bypass_violations, layout_icon_violations
-
-
-def _ast_scan_chapter_literals_and_icons(tree, rel, doc_ids, available_icons, *, editorial_rules=None):
-    """Audit chapter string literals & f-strings for BiDi/editorial/numeral hygiene and call sites for rotated text or missing icons."""
-    bidi_numeral_violations = []
-    layout_icon_violations = []
-
-    joined_const_ids: set[int] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.JoinedStr):
-            for part in node.values:
-                if isinstance(part, ast.Constant) and isinstance(part.value, str):
-                    joined_const_ids.add(id(part))
-
-    def _scan_text_value(val: str, lineno: int) -> None:
-        bidi_numeral_violations.extend(
-            scan_editorial_policy_text(
-                val,
-                location=f"{rel}:{lineno}",
-                editorial_rules=editorial_rules,
-            )
-        )
-        if _has_unbalanced_bidi(val):
-            bidi_numeral_violations.append(
-                f"{rel}:{lineno}: unbalanced BiDi isolate/override control characters"
-            )
-        if _INVERTED_PCT_RANGE_RE.search(val):
-            bidi_numeral_violations.append(
-                f"{rel}:{lineno}: inverted compound percentage range (%B-%A) forbidden (use ar_numeric_expr) in {val[:48]!r}"
-            )
-        if _BROKEN_PCT_QUESTION_RE.search(val):
-            bidi_numeral_violations.append(
-                f"{rel}:{lineno}: broken '% ؟' placeholder token forbidden in {val[:48]!r}"
-            )
-        if _BROKEN_LEADING_PCT_RE.search(val):
-            bidi_numeral_violations.append(
-                f"{rel}:{lineno}: broken numeric percentage unit (use '88%' not '%88') in {val[:48]!r}"
-            )
-        if _REVERSED_ARABIC_DATE_RE.search(val):
-            bidi_numeral_violations.append(
-                f"{rel}:{lineno}: un-isolated reversed numeric date in Arabic copy ({val[:48]!r})"
-            )
-        if _EASTERN_ARABIC_DIGITS_RE.search(val):
-            kind = (
-                "mixed Eastern/Western numerals"
-                if _WESTERN_ASCII_DIGITS_RE.search(val)
-                else "non-unified Eastern Arabic numerals (use Western 0-9)"
-            )
-            bidi_numeral_violations.append(f"{rel}:{lineno}: {kind} in {val[:48]!r}")
-        if (
-            "\n" not in val
-            and len(val) > 120
-            and any("\u0600" <= ch <= "\u06ff" for ch in val)
-        ):
-            layout_icon_violations.append(
-                f"{rel}:{lineno}: unwrapped single-line Arabic copy ({len(val)} chars > 120; wrap or split lines)"
-            )
-
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Constant)
-            and isinstance(node.value, str)
-            and id(node) not in doc_ids
-            and id(node) not in joined_const_ids
-        ):
-            _scan_text_value(node.value, node.lineno)
-        elif isinstance(node, ast.JoinedStr):
-            reconstructed = "".join(
-                part.value if (isinstance(part, ast.Constant) and isinstance(part.value, str)) else "0"
-                for part in node.values
-            )
-            _scan_text_value(reconstructed, node.lineno)
-        elif isinstance(node, ast.Call):
-            fn = node.func
-            if isinstance(fn, ast.Attribute) and fn.attr == "rotate":
-                recv = fn.value
-                is_text_call = (
-                    isinstance(recv, ast.Call)
-                    and isinstance(recv.func, ast.Name)
-                    and recv.func.id in ("ar", "big", "sub", "ar_para", "ar_lines")
-                )
-                is_text_var = (
-                    isinstance(recv, ast.Name)
-                    and any(tok in recv.id.lower() for tok in ("title", "label", "txt", "text", "heading", "caption"))
-                )
-                if is_text_call or is_text_var:
-                    layout_icon_violations.append(
-                        f"{rel}:{node.lineno}: tilted/rotated Arabic text call (.rotate() breaks horizontal RTL legibility)"
-                    )
-            if available_icons is not None:
-                for kw in node.keywords:
-                    if (
-                        kw.arg == "icon_name"
-                        and isinstance(kw.value, ast.Constant)
-                        and isinstance(kw.value.value, str)
-                    ):
-                        iname = kw.value.value.strip().removesuffix(".svg")
-                        if iname and iname not in available_icons:
-                            layout_icon_violations.append(
-                                f"{rel}:{node.lineno}: icon_name={iname!r} missing from assets/icons/"
-                            )
-                fn_name = (
-                    fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else None)
-                )
-                if (
-                    fn_name in ("load_icon", "deep_icon")
-                    and node.args
-                    and isinstance(node.args[0], ast.Constant)
-                    and isinstance(node.args[0].value, str)
-                ):
-                    iname = node.args[0].value.strip().removesuffix(".svg")
-                    if iname and iname not in available_icons:
-                        layout_icon_violations.append(
-                            f"{rel}:{node.lineno}: {fn_name}({iname!r}) missing from assets/icons/"
-                        )
-    return bidi_numeral_violations, layout_icon_violations
-
-
 def _ast_check_scene_inheritance(tree, rel, filename):
     """Verify ShotScene and SyncedChapterScene inheritance rules for a chapter file."""
     total = 0
@@ -2916,7 +2699,10 @@ def _ast_check_scene_inheritance(tree, rel, filename):
 _RAW_IMAGE_OPEN_EXEMPT_RELS = frozenset({
     "components/tokens.py",
     "pipeline/thumbnail_gen.py",
-    "videos/iraq-digital-govt/chapters/shots01_opening.py",
+})
+# Line-scoped legacy exemption for shots01_opening.py pending sibling-wave migration to safe_open_image
+_RAW_IMAGE_OPEN_EXEMPT_LINES = frozenset({
+    ("videos/iraq-digital-govt/chapters/shots01_opening.py", 193),
 })
 
 
@@ -3269,9 +3055,13 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
     def visit_Call(self, node: ast.Call) -> None:
         fn = node.func
         fn_name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else None)
-        if self.check_image_open and _is_raw_image_open_call(node):
+        if (
+            self.check_image_open
+            and _is_raw_image_open_call(node)
+            and (self.rel, node.lineno) not in _RAW_IMAGE_OPEN_EXEMPT_LINES
+        ):
             self.layout_icon_violations.append(
-                f"{self.rel}:{node.lineno}: raw Image.open() bypasses 64 MP cap "
+                f"{self.rel}:{node.lineno}: raw Image.open() bypasses {MAX_IMAGE_PIXELS // 1_000_000} MP cap "
                 "(use components.tokens.safe_open_image)"
             )
         if self.check_rtl:
@@ -3729,138 +3519,10 @@ def validate_apca_contrast_pairs(palette=None):
     ]
 
 
-def _decode_xml_payload_safe(xml_input) -> str:
-    """Decode str/bytes/bytearray/memoryview XML payloads with BOM-aware UTF-8/UTF-16/UTF-32 handling."""
-    if isinstance(xml_input, (bytes, bytearray, memoryview)):
-        raw = bytes(xml_input)
-        if raw.startswith((b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff")):
-            text = raw.decode("utf-32")
-        elif raw.startswith((b"\xff\xfe", b"\xfe\xff")):
-            text = raw.decode("utf-16")
-        elif raw.startswith(b"\xef\xbb\xbf"):
-            text = raw.decode("utf-8-sig")
-        elif len(raw) >= 4 and raw[0:4] == b"\x00\x00\x00<":
-            text = raw.decode("utf-32-be")
-        elif len(raw) >= 4 and raw[0:4] == b"<\x00\x00\x00":
-            text = raw.decode("utf-32-le")
-        elif len(raw) >= 2 and raw[0:2] == b"\x00<":
-            text = raw.decode("utf-16-be")
-        elif len(raw) >= 2 and raw[0:2] == b"<\x00":
-            text = raw.decode("utf-16-le")
-        else:
-            text = raw.decode("utf-8")
-    elif isinstance(xml_input, str):
-        text = xml_input.lstrip("\ufeff")
-    else:
-        raise ValueError(f"Unsupported TTML payload type: {type(xml_input).__name__}")
-    if "\x00" in text:
-        raise ValueError("embedded NUL byte forbidden in TTML XML")
-    return text
-
-
-def validate_ttml_xml(xml_text, *, require_rtl_marks=True):
-    """Validate a YouTube-compatible TTML 1.0 XML timed-text document for XXE safety and RTL BiDi."""
-    import xml.etree.ElementTree as ET
-
-    try:
-        from pipeline.captions import contains_arabic, has_valid_rtl_marks
-    except ImportError:
-        from captions import contains_arabic, has_valid_rtl_marks  # type: ignore[no-redef]
-
-    tt_ns = TTML_1_0_NAMESPACE
-    tts_ns = TTML_1_0_STYLING_NAMESPACE
-    xml_ns = "http://www.w3.org/XML/1998/namespace"
-
-    violations = []
-    try:
-        xml_str = _decode_xml_payload_safe(xml_text)
-    except (UnicodeDecodeError, ValueError) as exc:
-        return {
-            "ok": False,
-            "cue_count": 0,
-            "ttml_version": None,
-            "namespace": None,
-            "violations": [f"invalid XML encoding: {exc}"],
-        }
-
-    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", xml_str, re.IGNORECASE):
-        return {
-            "ok": False,
-            "cue_count": 0,
-            "ttml_version": None,
-            "namespace": None,
-            "violations": ["security violation: XML DOCTYPE/ENTITY declarations are forbidden in TTML"],
-        }
-    try:
-        root = ET.fromstring(xml_str)
-    except ET.ParseError as exc:
-        return {
-            "ok": False,
-            "cue_count": 0,
-            "ttml_version": None,
-            "namespace": None,
-            "violations": [f"invalid XML: {exc}"],
-        }
-
-    if root.tag != f"{{{tt_ns}}}tt":
-        violations.append(f"root element must be TTML 1.0 <tt>, got {root.tag!r}")
-    lang = root.attrib.get(f"{{{xml_ns}}}lang", "").strip()
-    if not lang:
-        violations.append("missing xml:lang attribute on <tt>")
-
-    styles = root.findall(f".//{{{tt_ns}}}style")
-    for s_el in styles:
-        ub = s_el.attrib.get(f"{{{tts_ns}}}unicodeBidi")
-        if ub == "isolate":
-            violations.append(
-                "TTML 1.0 forbids TTML2-only tts:unicodeBidi='isolate' (use 'embed' or 'bidiOverride' for RTL, 'normal' for LTR)"
-            )
-    if lang.lower().startswith(TTML_RTL_LANGUAGES):
-        if not any(s.attrib.get(f"{{{tts_ns}}}direction") == "rtl" for s in styles):
-            violations.append("RTL language TTML 1.0 missing tts:direction='rtl' style declaration")
-        if not any(s.attrib.get(f"{{{tts_ns}}}unicodeBidi") in ("embed", "bidiOverride") for s in styles):
-            violations.append("RTL language TTML 1.0 missing TTML 1.0 tts:unicodeBidi='embed' style declaration")
-
-    regions = root.findall(f".//{{{tt_ns}}}region")
-    _pct_pair_re = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)%\s+([0-9]+(?:\.[0-9]+)?)%\s*$")
-    for r_idx, r_el in enumerate(regions, 1):
-        origin_raw = r_el.attrib.get(f"{{{tts_ns}}}origin", "")
-        extent_raw = r_el.attrib.get(f"{{{tts_ns}}}extent", "")
-        if origin_raw and extent_raw:
-            m_o = _pct_pair_re.match(origin_raw)
-            m_e = _pct_pair_re.match(extent_raw)
-            if m_o and m_e:
-                ox, oy = float(m_o.group(1)), float(m_o.group(2))
-                ew, eh = float(m_e.group(1)), float(m_e.group(2))
-                if ox < 10.0 - 1e-6:
-                    violations.append(f"region {r_idx}: tts:origin x={ox:g}% < 10% left safe margin")
-                if ox + ew > 90.0 + 1e-6:
-                    violations.append(
-                        f"region {r_idx}: tts:origin_x + extent_w = {ox + ew:g}% > 90% right safe margin"
-                    )
-                if oy + eh > 90.0 + 1e-6:
-                    violations.append(
-                        f"region {r_idx}: tts:origin_y + extent_h = {oy + eh:g}% > 90% bottom safe margin"
-                    )
-
-    cues = root.findall(f".//{{{tt_ns}}}p")
-    if not cues:
-        violations.append("TTML 1.0 document contains zero <p> cue elements")
-    for idx, p_el in enumerate(cues, 1):
-        if not p_el.attrib.get("begin") or not p_el.attrib.get("end"):
-            violations.append(f"cue {idx}: missing begin/end attributes")
-        text = "".join(p_el.itertext())
-        if require_rtl_marks and contains_arabic(text) and not has_valid_rtl_marks(text):
-            violations.append(f"cue {idx}: Arabic cue missing valid RTL BiDi marks/isolates")
-
-    return {
-        "ok": len(violations) == 0,
-        "ttml_version": TTML_1_0_VERSION if root.tag == f"{{{tt_ns}}}tt" else None,
-        "namespace": tt_ns if root.tag == f"{{{tt_ns}}}tt" else None,
-        "language": lang,
-        "cue_count": len(cues),
-        "violations": violations,
-    }
+try:
+    from pipeline.captions import validate_ttml_xml as validate_ttml_xml
+except ImportError:
+    from captions import validate_ttml_xml as validate_ttml_xml  # type: ignore[no-redef]
 
 
 def check_wcag_30_compliance():
@@ -4042,12 +3704,13 @@ def inspect_experimental_image_format(image_path):
 
 def inspect_audio_codec_readiness(probe_payload=None, *, platform="youtube", timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Verify mandatory `AAC-LC 48 kHz` for YouTube/Facebook delivery while reporting verified
-    YouTube `Opus` and `Eclipsa Audio` (`AOMedia IAMF v2.0.0`) readiness."""
+    YouTube `Opus` and `Eclipsa Audio` (`AOMedia IAMF v1.0.0 / v1.1.0`) readiness."""
     try:
         from pipeline import audio_master as am_mod
     except ImportError:
         import audio_master as am_mod  # type: ignore[no-redef]
 
+    eclipsa_std = am_mod.ECLIPSA_AUDIO_STANDARD
     try:
         yt_readiness = am_mod.detect_youtube_audio_codec_readiness(timeout=timeout)
     except (FileNotFoundError, OSError, subprocess.SubprocessError):
@@ -4055,7 +3718,7 @@ def inspect_audio_codec_readiness(probe_payload=None, *, platform="youtube", tim
             "canonical_delivery_codec": "AAC-LC 48 kHz",
             "aac_lc_available": False,
             "opus_available": False,
-            "eclipsa_audio_standard": "AOMedia IAMF v2.0.0",
+            "eclipsa_audio_standard": eclipsa_std,
             "eclipsa_iamf_muxer_available": False,
             "youtube_verified_codecs": ("AAC-LC", "Opus", "Eclipsa Audio"),
         }
@@ -4066,7 +3729,7 @@ def inspect_audio_codec_readiness(probe_payload=None, *, platform="youtube", tim
             "platform": plat,
             "mandatory_delivery_codec": "AAC-LC 48 kHz",
             "opus_available": bool(yt_readiness.get("opus_available")),
-            "eclipsa_audio_standard": yt_readiness.get("eclipsa_audio_standard", "AOMedia IAMF v2.0.0"),
+            "eclipsa_audio_standard": yt_readiness.get("eclipsa_audio_standard", eclipsa_std),
             "eclipsa_iamf_muxer_available": bool(yt_readiness.get("eclipsa_iamf_muxer_available")),
             "youtube_audio_readiness": yt_readiness,
         }
@@ -4100,7 +3763,7 @@ def inspect_audio_codec_readiness(probe_payload=None, *, platform="youtube", tim
         "is_opus": is_opus,
         "is_eclipsa_audio": is_eclipsa,
         "opus_available": bool(yt_readiness.get("opus_available")),
-        "eclipsa_audio_standard": yt_readiness.get("eclipsa_audio_standard", "AOMedia IAMF v2.0.0"),
+        "eclipsa_audio_standard": yt_readiness.get("eclipsa_audio_standard", eclipsa_std),
         "eclipsa_iamf_muxer_available": bool(yt_readiness.get("eclipsa_iamf_muxer_available")),
         "youtube_audio_readiness": yt_readiness,
         "violations": violations,
@@ -4187,7 +3850,7 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
             if not ttml_file.is_file():
                 violations.append(f"missing required TTML 1.0 caption track: {fname}")
                 continue
-            ttml_rep = validate_ttml_xml(ttml_file.read_text(encoding="utf-8"), require_rtl_marks=req_rtl)
+            ttml_rep = validate_ttml_xml(ttml_file, require_rtl_marks=req_rtl)
             ttml_checked += 1
             checked_ttml_names.add(fname)
             if not ttml_rep.get("ok"):
@@ -4207,7 +3870,7 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
         for ttml_file in sorted(captions_dir.glob("*.ttml")):
             if ttml_file.name in checked_ttml_names:
                 continue
-            ttml_rep = validate_ttml_xml(ttml_file.read_text(encoding="utf-8"))
+            ttml_rep = validate_ttml_xml(ttml_file)
             ttml_checked += 1
             if not ttml_rep.get("ok"):
                 violations.extend(f"{ttml_file.name}: {v}" for v in (ttml_rep.get("violations") or []))
@@ -5027,7 +4690,11 @@ def _extract_primary_title_and_opening(meta_text):
             title = m_bt.group(1).strip()
 
     opening_lines = []
-    m_sec3 = re.search(r"^##\s*3\..*?(?=^###\s*|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
+    m_sec3 = re.search(
+        r"^##\s*3\..*?(?=^الفصول الزمنية|^###\s*|^##\s*4\.|^---\s*$|\Z)",
+        meta_text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
     if m_sec3:
         for raw_ln in m_sec3.group(0).splitlines()[1:]:
             ln = raw_ln.strip()
@@ -5039,7 +4706,13 @@ def _extract_primary_title_and_opening(meta_text):
                 opening_lines.append(ln)
 
     chapters = []
-    for raw_ln in meta_text.splitlines():
+    m_sec3_full = re.search(
+        r"^##\s*3\..*?(?=^##\s*4\.|^---\s*$|\Z)",
+        meta_text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    chapter_scan_text = m_sec3_full.group(0) if m_sec3_full else meta_text
+    for raw_ln in chapter_scan_text.splitlines():
         m_ch = _CHAPTER_LINE_RE.match(raw_ln)
         if m_ch:
             ts_str = m_ch.group(1)
@@ -6070,7 +5743,7 @@ def audit_portraits(
     min_face_height_ratio=0.14,
     max_face_height_ratio=0.72,
     require_metadata=True,
-    strict_shot_layout=False,
+    strict_shot_layout=True,
     min_single_speaker_height=4.8,
 ):
     """Audit registered portraits in `assets/people/` for existence, 2:3 geometry, face-ROI sharpness, top-15% seams, lapel smudging, cutout halos, backdrop chroma streaks, framing consistency, and provenance metadata.
@@ -6425,6 +6098,7 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
     people_dir = root / "assets" / "people"
     media_manifest = root / "assets" / "media_manifest.json"
     chapter_helpers = chapters_dir / "_helpers.py"
+    episode_config = ep_dir / "episode_config.py"
     episode_facts = ep_dir / "episode_facts.py"
 
     chapter_map: dict[str, Path] = {}
@@ -6456,10 +6130,12 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
         strict_global_files.append(media_manifest)
     if chapter_helpers.is_file():
         strict_global_files.append(chapter_helpers)
+    if episode_config.is_file():
+        strict_global_files.append(episode_config)
     if episode_facts.is_file():
         strict_global_files.append(episode_facts)
 
-    git_targets = [clips_dir, chapters_dir, comp_dir, brand_dir, people_dir, media_manifest, episode_facts]
+    git_targets = [clips_dir, chapters_dir, comp_dir, brand_dir, people_dir, media_manifest, episode_config, episode_facts]
     git_batch = _git_batch_commit_timestamps(git_targets, root)
     git_ts_map = git_batch[0] if git_batch is not None else None
     git_sha_map = git_batch[1] if git_batch is not None else {}
@@ -7118,26 +6794,20 @@ def _load_media_manifest_entries(mpath: Path):
 
 
 def _qc_check_manifest_entry_allowlist_and_8k(entry, label, allowed_domains, violations) -> bool:
-    """Validate manifest entry HTTPS allowlist (including `*.domain` wildcards) and return True if native 8K."""
-    from urllib.parse import urlparse
+    """Validate manifest entry URL via canonical ``media_selector.is_url_allowed`` (HTTPS-only,
+    allowlist + wildcards, rejects userinfo/credentials, non-443 ports, backslashes, control chars,
+    and literal IPs) and return True if native 8K."""
+    try:
+        from pipeline import media_selector as _ms
+    except ImportError:
+        import media_selector as _ms  # type: ignore[no-redef]
 
     src_url = str(entry.get("source_url") or "").strip()
     if src_url and allowed_domains:
-        parsed_url = urlparse(src_url)
-        host = (parsed_url.hostname or "").lower()
-        host_allowed = bool(host) and (
-            host in allowed_domains
-            or any(
-                d.startswith("*.")
-                and len(d) > 2
-                and host.endswith("." + d[2:])
-                and len(host) > len(d[2:]) + 1
-                for d in allowed_domains
-            )
-        )
-        if parsed_url.scheme != "https" or not host_allowed:
+        if not _ms.is_url_allowed(src_url, allowed_domains=allowed_domains):
             violations.append(
-                f"{label}: source_url host {host or src_url!r} not in assets/image-source-domains.json allowlist"
+                f"{label}: source_url {src_url!r} rejected by strict HTTPS allowlist/security guard "
+                "(requires https://, allowlisted host, default port 443, no userinfo/backslashes/literal IPs)"
             )
     sw = _common_safe_int(entry.get("source_width"))
     sh = _common_safe_int(entry.get("source_height"))
@@ -7343,24 +7013,22 @@ def discover_pytest_command():
 
 
 def _probe_wav_stem_spec(wav_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
-    """Probe a WAV stem with ffprobe (explicit timeout=) and return stream metadata."""
+    """Probe a WAV stem via shared ``ffprobe_json`` helper and return stream metadata."""
+    from pipeline.common import ffprobe_json
+
     try:
-        res = _common_run_subprocess(
-            [
-                "ffprobe", "-v", "error",
-                "-select_streams", "a:0",
-                "-show_entries", "stream=codec_name,sample_rate,channels,bits_per_raw_sample,bits_per_sample",
-                "-of", "json",
-                "-i", _safe_ffmpeg_io_path(wav_path),
-            ],
-            check=False,
+        payload = ffprobe_json(
+            wav_path,
+            select_streams="a:0",
+            entries=("stream=codec_name,sample_rate,channels,bits_per_raw_sample,bits_per_sample",),
             timeout=timeout,
+            check=True,
+            runner=_common_run_subprocess,
         )
     except FileNotFoundError as exc:
         raise RuntimeError(f"ffprobe binary not found on PATH while probing {wav_path.name}") from exc
-    if res.returncode != 0:
-        raise RuntimeError(f"ffprobe failed on {wav_path.name}: {(res.stderr or '').strip()}")
-    payload = json.loads(res.stdout or "{}")
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError(f"ffprobe failed on {wav_path.name}: {(exc.stderr or '').strip()}") from exc
     streams = payload.get("streams") or []
     if not streams:
         raise RuntimeError(f"No audio stream found in {wav_path.name}")
@@ -8108,6 +7776,93 @@ def _metadata_audit_chapters_and_srt_sync(deliver_dir, deliver_label, chapters):
     return violations
 
 
+def _audit_youtube_paste_readiness(deliver_dir, deliver_label, meta_text):
+    """Enforce plain-text YouTube Studio paste-readiness on Section 3, Section 4, and engagement_kit.md pinned comment."""
+    violations = []
+
+    def _body_after_heading(section_text):
+        lines = section_text.splitlines()
+        return "\n".join(lines[1:]).strip() if len(lines) > 1 else ""
+
+    def _check_block(block_label, body_text):
+        if _YT_BACKTICK_TS_RE.search(body_text):
+            violations.append(
+                f"{deliver_label} {block_label} contains backticked timestamp (must be plain MM:SS Title for YouTube Key Moments)"
+            )
+        if _YT_BULLET_CHAPTER_RE.search(body_text):
+            violations.append(
+                f"{deliver_label} {block_label} contains legacy bulleted chapter line (must start directly with MM:SS)"
+            )
+        if _YT_BACKTICK_URL_RE.search(body_text):
+            violations.append(
+                f"{deliver_label} {block_label} contains backticked URL (breaks YouTube Studio auto-linking)"
+            )
+        if _YT_MD_HEADING_RE.search(body_text):
+            violations.append(
+                f"{deliver_label} {block_label} contains raw Markdown heading (###) inside YouTube copy block"
+            )
+        if _YT_BOLD_RE.search(body_text):
+            violations.append(
+                f"{deliver_label} {block_label} contains raw Markdown **bold** marker inside YouTube copy block"
+            )
+        if _YT_BLOCKQUOTE_RE.search(body_text):
+            violations.append(
+                f"{deliver_label} {block_label} contains leading '>' blockquote inside YouTube copy block"
+            )
+
+    m_sec3 = re.search(
+        r"^##\s*3\..*?(?=^##\s*4\.|^---\s*$|\Z)",
+        meta_text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    sec3_body = _body_after_heading(m_sec3.group(0)) if m_sec3 else ""
+    if sec3_body:
+        _check_block("metadata_seo.md Section 3", sec3_body)
+        sec3_hashtags = _YT_HASHTAG_RE.findall(sec3_body)
+        m_sec5 = re.search(
+            r"^##\s*5\..*?(?=^##\s*\d+\.|^---\s*$|\Z)",
+            meta_text,
+            flags=re.MULTILINE | re.DOTALL,
+        )
+        required_hashtags = []
+        if m_sec5:
+            m_yt_ht = re.search(r"يوتيوب:[^\n`]*`([^`]+)`", m_sec5.group(0))
+            if m_yt_ht:
+                required_hashtags = _YT_HASHTAG_RE.findall(m_yt_ht.group(1))
+        if required_hashtags:
+            missing_ht = [ht for ht in required_hashtags if ht not in sec3_hashtags]
+            if missing_ht:
+                violations.append(
+                    f"{deliver_label}/metadata_seo.md Section 3 missing required YouTube hashtag(s): {', '.join(missing_ht)}"
+                )
+        elif (deliver_dir / "sources_config.json").is_file() and len(sec3_hashtags) < 5:
+            violations.append(
+                f"{deliver_label}/metadata_seo.md Section 3 must include all 5 YouTube hashtags (found {len(sec3_hashtags)})"
+            )
+
+    m_sec4 = re.search(
+        r"^##\s*4\..*?(?=^##\s*5\.|^---\s*$|\Z)",
+        meta_text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    sec4_body = _body_after_heading(m_sec4.group(0)) if m_sec4 else ""
+    if sec4_body:
+        _check_block("metadata_seo.md Section 4", sec4_body)
+
+    eng_path = deliver_dir / "engagement_kit.md"
+    if eng_path.is_file():
+        eng_text = eng_path.read_text(encoding="utf-8")
+        m_eng_pin = _YT_PINNED_ENGAGEMENT_RE.search(eng_text)
+        if m_eng_pin:
+            eng_pin_body = m_eng_pin.group(1).strip()
+            _check_block("engagement_kit.md Section 2 pinned comment", eng_pin_body)
+            if sec4_body and eng_pin_body != sec4_body:
+                violations.append(
+                    f"{deliver_label}/engagement_kit.md Section 2 YouTube pinned comment does not match metadata_seo.md Section 4 verbatim"
+                )
+    return violations
+
+
 def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
     """Audit metadata_seo.md title/opening/chapters, upload limits, thumbnail overlap, and SRT chapter sync."""
     meta_violations = []
@@ -8218,6 +7973,7 @@ def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
                 f"{deliver_label}/metadata_seo.md primary title overlaps Variant A thumbnail tokens: {overlap}"
             )
 
+    meta_violations.extend(_audit_youtube_paste_readiness(deliver_dir, deliver_label, meta_text))
     meta_violations.extend(_metadata_audit_chapters_and_srt_sync(deliver_dir, deliver_label, chapters))
     return {"ok": not meta_violations, "violations": meta_violations}
 
@@ -10004,6 +9760,7 @@ def main(argv=None):
         precomputed_editorial_bidi_hygiene=report.get("editorial_bidi_hygiene"),
     )
     print(format_live_delivery_report(live_audit))
+    report["live_audit"] = live_audit
 
     if args.score_json:
         _atomic_write_text(
@@ -10012,12 +9769,18 @@ def main(argv=None):
             encoding="utf-8",
         )
 
-    if report["score"] < 100 or not report["passed"]:
-        print(f"\n[QC FAILED] Quality gate score {report['score']}/100 < 100.")
+    if report["score"] < 100 or not report["passed"] or not live_audit.get("ok"):
+        if report["score"] < 100 or not report["passed"]:
+            print(f"\n[QC FAILED] Quality gate score {report['score']}/100 < 100.")
+        if not live_audit.get("ok"):
+            print(
+                f"\n[QC FAILED] Live delivery readiness audit failed "
+                f"({len(live_audit.get('violations') or [])} violation(s))."
+            )
         sys.exit(1)
 
     n_root = len(discover_root_test_suites(REPO_ROOT))
-    print(f"\n[QC PASSED] 100/100 Quality Gate verified ({n_root} root suites + episode contract).")
+    print(f"\n[QC PASSED] 100/100 Quality Gate + Live Delivery verified ({n_root} root suites + episode contract).")
 
 
 if __name__ == "__main__":

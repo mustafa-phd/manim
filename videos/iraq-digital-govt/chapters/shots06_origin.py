@@ -388,7 +388,7 @@ class S39Study133(ShotScene):
         ).next_to(stamp_box, ORIGIN, buff=0)
         stamp = VGroup(stamp_box, stamp_txt)
         r_text = rtl_stack(r_hero, _ch06_hairline(2.90, GOLD, 0.50), r_b1, r_b2, stamp, buff=0.22, aligned_edge=RIGHT)
-        dossier_prop = rtl_row(dossier_obj, r_text, buff=0.30, aligned_edge=UP)
+        dossier_prop = rtl_row(dossier_obj, r_text, buff=0.30, aligned_edge=ORIGIN)
 
         # LEFT (Secondary): Portrait-ratio (1:1.414) Folder with right-aligned top tab + boxless RTL metadata
         folder_w = 2.00
@@ -427,9 +427,9 @@ class S39Study133(ShotScene):
         l_b1 = _ch06_bullet_line("دراسة حكومية", TEAL, max_width=3.00, size=28)
         l_b2 = _ch06_bullet_line("جهة متخصصة", GOLD, max_width=3.00, size=28)
         f_content = rtl_stack(l_hero, _ch06_hairline(2.75, TEAL, 0.50), l_b1, l_b2, buff=0.24, aligned_edge=RIGHT)
-        folder_prop = rtl_row(folder_icon, f_content, buff=0.28, aligned_edge=UP)
+        folder_prop = rtl_row(folder_icon, f_content, buff=0.28, aligned_edge=ORIGIN)
 
-        split = rtl_row(dossier_prop, folder_prop, buff=0.52, aligned_edge=UP)
+        split = rtl_row(dossier_prop, folder_prop, buff=0.52, aligned_edge=ORIGIN)
         grid.place_in_body(split, header_mob=hdr, gap=0.26)
 
         scan_track = Line(

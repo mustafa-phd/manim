@@ -1044,7 +1044,7 @@ class S53PostsBeforeBudget(ShotScene):
         redact_grp = VGroup(redact_bar, redact_lbl)
         r_sub = ar_title("جدول الكلفة غير منشور", size=28, color=C.TEXT_SOFT, max_width=3.60, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         r_meta = rtl_stack(r_hero, _ch07_hairline(3.40, GOLD, 0.48), redact_grp, r_sub, buff=0.24, aligned_edge=RIGHT)
-        ledger_prop = rtl_row(ledger_doc, r_meta, buff=0.30, aligned_edge=UP)
+        ledger_prop = rtl_row(ledger_doc, r_meta, buff=0.30, aligned_edge=ORIGIN)
 
         # Secondary LEFT (Boxless CORAL 3 single-line bullets, <= 2/3 lighter secondary text)
         l_head = ar_title("كلفة مجهولة", size=34, color="#FFD6DE", max_width=4.20, alignment="RIGHT", max_lines=1, strict_single_line=True)
@@ -1054,7 +1054,7 @@ class S53PostsBeforeBudget(ShotScene):
         l_stack = rtl_stack(l_head, _ch07_hairline(3.90, CORAL, 0.48), l_b1, l_b2, l_b3, buff=0.26, aligned_edge=RIGHT)
         secondary = rtl_row(_ch07_accent_rail(float(l_stack.height), CORAL, width=0.09), l_stack, buff=0.24, aligned_edge=UP)
 
-        split = rtl_row(ledger_prop, secondary, buff=0.48, aligned_edge=UP)
+        split = rtl_row(ledger_prop, secondary, buff=0.48, aligned_edge=ORIGIN)
         grid.place_in_body(split, header_mob=hdr, gap=0.24)
 
         _ch07_attach_float(self, ledger_doc, amp=0.03, freq=1.4)
@@ -1120,8 +1120,8 @@ class S53BBudgetTax10(ShotScene):
             focus=(0.50, 0.26),
         )
 
-        title_mob = _ch07_ar_scaled("ضريبة النقال والإنترنت", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
-        speaker_name = _ch07_ar_scaled("نبيل المرسومي — خبير اقتصادي", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT")
+        title_mob = _ch07_ar_scaled("ضريبة النقال والإنترنت", size=38, color=CREAM, max_width=5.4, alignment="RIGHT", weight="BOLD")
+        speaker_name = _ch07_ar_scaled("نبيل المرسومي — خبير اقتصادي", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT", weight="SEMIBOLD")
 
         phone = smartphone_mockup(
             accent=TEAL,
@@ -1142,11 +1142,11 @@ class S53BBudgetTax10(ShotScene):
         tax_row = rtl_row(
             _ch07_accent_rail(0.50, TEAL, width=0.07),
             pct_value("10%", size=38, color="#8DF9EA"),
-            _ch07_ar_scaled("نقال وإنترنت", size=24, color=CREAM, max_width=2.8, alignment="RIGHT"),
+            _ch07_ar_scaled("نقال وإنترنت", size=26, color=CREAM, max_width=2.8, alignment="RIGHT", weight="SEMIBOLD"),
             buff=0.14,
         )
-        b1 = _ch07_bullet_scaled("ضمن مسودة موازنة 2027", GOLD, max_width=4.85, size=23)
-        b2 = _ch07_bullet_scaled("هل يفرض عبئاً جديداً؟", CORAL, max_width=4.85, size=23)
+        b1 = _ch07_bullet_scaled("ضمن مسودة موازنة 2027", GOLD, max_width=4.85, size=23, weight="NORMAL")
+        b2 = _ch07_bullet_scaled("هل يفرض عبئاً جديداً؟", CORAL, max_width=4.85, size=23, weight="NORMAL")
         text_col = rtl_stack(tax_row, b1, b2, buff=0.28, aligned_edge=RIGHT)
 
         lower_split = rtl_row(text_col, phone, buff=0.44)
@@ -1309,8 +1309,8 @@ class S53FCelebrityAdFees(ShotScene):
             focus=(0.50, 0.26),
         )
 
-        title_mob = _ch07_ar_scaled("رسوم إعلانات المشاهير", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
-        speaker_name = _ch07_ar_scaled("نبيل المرسومي — خبير اقتصادي", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT")
+        title_mob = _ch07_ar_scaled("رسوم إعلانات المشاهير", size=38, color=CREAM, max_width=5.4, alignment="RIGHT", weight="BOLD")
+        speaker_name = _ch07_ar_scaled("نبيل المرسومي — خبير اقتصادي", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT", weight="SEMIBOLD")
 
         phone = smartphone_mockup(
             accent=CORAL,
@@ -1330,11 +1330,11 @@ class S53FCelebrityAdFees(ShotScene):
 
         hero_row = rtl_row(
             _ch07_accent_rail(0.48, CORAL, width=0.07),
-            _ch07_ar_scaled("بلا نسبة منشورة", size=30, color="#FFD6DE", max_width=4.55, alignment="RIGHT"),
+            _ch07_ar_scaled("بلا نسبة منشورة", size=30, color="#FFD6DE", max_width=4.55, alignment="RIGHT", weight="BOLD"),
             buff=0.14,
         )
-        l_b1 = _ch07_bullet_scaled("رسوم مقترحة على الإعلانات", GOLD, max_width=4.85, size=23)
-        l_b2 = _ch07_bullet_scaled("مسودة بلا رقم منشور", CREAM, max_width=4.85, size=23)
+        l_b1 = _ch07_bullet_scaled("رسوم مقترحة على الإعلانات", GOLD, max_width=4.85, size=23, weight="NORMAL")
+        l_b2 = _ch07_bullet_scaled("مسودة بلا رقم منشور", CREAM, max_width=4.85, size=23, weight="NORMAL")
         text_col = rtl_stack(hero_row, l_b1, l_b2, buff=0.28, aligned_edge=RIGHT)
 
         lower_split = rtl_row(text_col, phone, buff=0.44)

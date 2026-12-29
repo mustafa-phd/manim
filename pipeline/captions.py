@@ -830,8 +830,6 @@ def validate_ttml_styles(
             errors.append(
                 f"TTML_DIRECTION: missing <style tts:direction={exp_dir!r}> (found {directions!r})"
             )
-    elif not directions:
-        errors.append("TTML_DIRECTION: missing tts:direction style attribute")
     elif is_rtl and "rtl" not in directions:
         errors.append(f"TTML_DIRECTION: RTL language {lang!r} requires tts:direction='rtl'")
 
@@ -859,11 +857,153 @@ def validate_ttml_styles(
                     "(expected 'normal', 'embed', or 'bidiOverride')"
                 )
 
-    if is_rtl and bidi_values and not any(v in ("embed", "bidiOverride") for v in bidi_values):
+    if is_rtl and not any(v in ("embed", "bidiOverride") for v in bidi_values):
         errors.append(
             f"TTML_UNICODE_BIDI: RTL track requires tts:unicodeBidi='embed' or 'bidiOverride' (got {bidi_values!r})"
         )
     return errors
+
+
+_TTML_REGION_PCT_PAIR_RE = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)%\s+([0-9]+(?:\.[0-9]+)?)%\s*$")
+TTML_1_0_VERSION = "TTML 1.0"
+
+
+def _decode_ttml_input_safe(xml_input: str | bytes | bytearray | Path) -> str:
+    """Decode a TTML XML payload from ``Path``, ``bytes``, ``bytearray``, or ``str`` safely."""
+    if isinstance(xml_input, Path):
+        return _decode_ttml_bytes_safe(xml_input.read_bytes())
+    if isinstance(xml_input, (bytes, bytearray)):
+        return _decode_ttml_bytes_safe(bytes(xml_input))
+    if isinstance(xml_input, str):
+        if "\x00" in xml_input:
+            raise ValueError("TTML payload contains embedded NUL bytes")
+        return xml_input
+    raise ValueError(f"Unsupported TTML payload type: {type(xml_input).__name__}")
+
+
+def validate_ttml_xml(
+    xml_input: str | bytes | bytearray | Path,
+    *,
+    require_rtl_marks: bool = True,
+    require_time_base: bool = False,
+    expected_language: str | None = None,
+    expected_direction: str | None = None,
+    check_regions: bool = True,
+    parse_cues: bool = False,
+) -> dict:
+    """Canonical W3C TTML 1.0 XML validator shared across captions, publishing, and QC.
+
+    Handles ``Path``, ``bytes``, ``bytearray``, or ``str`` with BOM-aware UTF-8/UTF-16/UTF-32
+    decoding, rejects embedded NULs and ``<!DOCTYPE`` / ``<!ENTITY`` XXE declarations, and
+    validates root namespace, ``xml:lang``, ``ttp:timeBase``, TTML 1.0 styles, 10% safe-margin
+    regions, and ``<p>`` cue timing + RTL BiDi marks.
+    """
+    import xml.etree.ElementTree as ET
+
+    def _fail(msg: str) -> dict:
+        return {
+            "ok": False,
+            "ttml_version": None,
+            "namespace": None,
+            "language": "",
+            "cue_count": 0,
+            "cues": [],
+            "p_elements": [],
+            "violations": [msg],
+        }
+
+    try:
+        xml_str = _decode_ttml_input_safe(xml_input)
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        return _fail(f"invalid XML encoding: {exc}")
+
+    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", xml_str, re.IGNORECASE):
+        return _fail("security violation: XML DOCTYPE/ENTITY declarations are forbidden in TTML")
+
+    try:
+        root = ET.fromstring(xml_str)
+    except ET.ParseError as exc:
+        return _fail(f"invalid XML: {exc}")
+
+    violations: list[str] = []
+    expected_root = f"{{{_TTML_1_0_NS}}}tt"
+    if root.tag != expected_root:
+        violations.append(f"root element must be TTML 1.0 <tt>, got {root.tag!r}")
+
+    lang = str(root.attrib.get(f"{{{_XML_NS}}}lang") or "").strip()
+    if not lang:
+        violations.append("missing xml:lang attribute on <tt>")
+    elif expected_language:
+        exp_lang = expected_language.strip().lower()
+        actual_lang = lang.lower()
+        if actual_lang != exp_lang and not actual_lang.startswith(f"{exp_lang}-"):
+            violations.append(f"xml:lang must match {expected_language!r}, got {actual_lang!r}")
+
+    if require_time_base:
+        time_base = str(root.attrib.get(f"{{{_TTML_1_0_TTP_NS}}}timeBase") or "").strip().lower()
+        if time_base != "media":
+            violations.append(
+                f"TTML_TIMEBASE: expected ttp:timeBase='media' (namespace {_TTML_1_0_TTP_NS}), got {time_base!r}"
+            )
+
+    violations.extend(
+        validate_ttml_styles(root, lang=lang, expected_direction=expected_direction)
+    )
+
+    if check_regions:
+        for r_idx, r_el in enumerate(root.findall(f".//{{{_TTML_1_0_NS}}}region"), 1):
+            origin_raw = r_el.attrib.get(f"{{{_TTML_1_0_TTS_NS}}}origin", "")
+            extent_raw = r_el.attrib.get(f"{{{_TTML_1_0_TTS_NS}}}extent", "")
+            if origin_raw and extent_raw:
+                m_o = _TTML_REGION_PCT_PAIR_RE.match(origin_raw)
+                m_e = _TTML_REGION_PCT_PAIR_RE.match(extent_raw)
+                if m_o and m_e:
+                    ox, oy = float(m_o.group(1)), float(m_o.group(2))
+                    ew, eh = float(m_e.group(1)), float(m_e.group(2))
+                    if ox < 10.0 - 1e-6:
+                        violations.append(f"region {r_idx}: tts:origin x={ox:g}% < 10% left safe margin")
+                    if ox + ew > 90.0 + 1e-6:
+                        violations.append(
+                            f"region {r_idx}: tts:origin_x + extent_w = {ox + ew:g}% > 90% right safe margin"
+                        )
+                    if oy + eh > 90.0 + 1e-6:
+                        violations.append(
+                            f"region {r_idx}: tts:origin_y + extent_h = {oy + eh:g}% > 90% bottom safe margin"
+                        )
+
+    p_elements = root.findall(f".//{{{_TTML_1_0_NS}}}p")
+    parsed_cues: list[dict] = []
+    if not p_elements:
+        violations.append("TTML 1.0 document contains zero <p> cue elements")
+    for idx, p_el in enumerate(p_elements, 1):
+        begin_raw = p_el.attrib.get("begin")
+        end_raw = p_el.attrib.get("end")
+        if not begin_raw or not end_raw:
+            violations.append(f"cue {idx}: missing begin/end attributes")
+            continue
+        if parse_cues:
+            try:
+                start_s = _parse_ttml_clock_seconds(begin_raw)
+                end_s = _parse_ttml_clock_seconds(end_raw)
+            except ValueError as exc:
+                violations.append(f"cue {idx}: TTML_CUE_TIMING: {exc}")
+                continue
+            parsed_cues.append({"start": start_s, "end": end_s, "lines": _extract_ttml_p_lines(p_el)})
+        if require_rtl_marks:
+            text = "".join(p_el.itertext())
+            if contains_arabic(text) and not has_valid_rtl_marks(text):
+                violations.append(f"cue {idx}: Arabic cue missing valid RTL BiDi marks/isolates")
+
+    return {
+        "ok": len(violations) == 0,
+        "ttml_version": TTML_1_0_VERSION if root.tag == expected_root else None,
+        "namespace": _TTML_1_0_NS if root.tag == expected_root else None,
+        "language": lang,
+        "cue_count": len(p_elements),
+        "cues": parsed_cues,
+        "p_elements": p_elements,
+        "violations": violations,
+    }
 
 
 def _validate_ttml_file(
@@ -877,55 +1017,17 @@ def _validate_ttml_file(
     require_rtl_marks=True,
     check_line_end=True,
 ):
-    """Safely parse and validate a W3C TTML 1.0 XML caption file."""
-    import xml.etree.ElementTree as ET
-
-    problems: list[tuple[int, str]] = []
-    try:
-        xml_text = _decode_ttml_bytes_safe(path.read_bytes())
-    except (OSError, UnicodeDecodeError, ValueError) as exc:
-        return [], [(0, f"TTML_DECODE_ERROR: {exc}")]
-
-    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", xml_text, re.IGNORECASE):
-        return [], [(0, "TTML_SECURITY: XML DOCTYPE/ENTITY declarations are forbidden")]
-
-    try:
-        root = ET.fromstring(xml_text)
-    except ET.ParseError as exc:
-        return [], [(0, f"TTML_XML_ERROR: {exc}")]
-
-    expected_root = f"{{{_TTML_1_0_NS}}}tt"
-    if root.tag != expected_root:
-        problems.append((0, f"TTML_ROOT: expected {expected_root}, got {root.tag}"))
-
-    time_base = str(root.attrib.get(f"{{{_TTML_1_0_TTP_NS}}}timeBase") or "").strip().lower()
-    if time_base != "media":
-        problems.append((0, f"TTML_TIMEBASE: expected ttp:timeBase='media', got {time_base!r}"))
-
-    lang = str(root.attrib.get(f"{{{_XML_NS}}}lang") or "").strip()
-    if not lang:
-        problems.append((0, "TTML_LANG: missing xml:lang attribute on <tt>"))
-
-    for style_err in validate_ttml_styles(root, lang=lang):
-        problems.append((0, style_err))
-
-    cues: list[dict] = []
-    for idx, p_el in enumerate(root.findall(f".//{{{_TTML_1_0_NS}}}p"), 1):
-        begin_raw = p_el.attrib.get("begin")
-        end_raw = p_el.attrib.get("end")
-        if not begin_raw or not end_raw:
-            problems.append((idx, "TTML_CUE_TIMING: missing begin or end attribute"))
-            continue
-        try:
-            start_s = _parse_ttml_clock_seconds(begin_raw)
-            end_s = _parse_ttml_clock_seconds(end_raw)
-        except ValueError as exc:
-            problems.append((idx, f"TTML_CUE_TIMING: {exc}"))
-            continue
-        cues.append({"start": start_s, "end": end_s, "lines": _extract_ttml_p_lines(p_el)})
-
+    """Safely parse and validate a W3C TTML 1.0 XML caption file via canonical ``validate_ttml_xml``."""
+    rep = validate_ttml_xml(
+        path,
+        require_rtl_marks=False,
+        require_time_base=True,
+        check_regions=False,
+        parse_cues=True,
+    )
+    problems: list[tuple[int, str]] = [(0, v) for v in rep["violations"]]
+    cues: list[dict] = rep["cues"]
     if not cues:
-        problems.append((0, "TTML_EMPTY: document contains zero <p> cue elements"))
         return cues, problems
 
     problems.extend(

@@ -38,7 +38,7 @@ from typing import Any
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
-from components.arabic import resolve_kufi_font_path
+from components.arabic import _inspect_sfnt_weight, resolve_kufi_font_path
 from components.icons import sanitize_svg_markup
 from pipeline.common import (
     PNG_CICP_SRGB_PAYLOAD,
@@ -125,6 +125,13 @@ YT_TV_SAFE = (256.0, 144.0, 2304.0, 1296.0)      # 10% EBU R95 / SMPTE ST 2046-1
 FB_CANVAS = (1640, 924)
 FB_SAFE = (180.0, 150.0, 1460.0, 774.0)
 
+# Banner safe-zone horizontal breathing-room & left-right balance guards
+BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT = 2.0
+BANNER_SAFE_MAX_HORIZONTAL_ASYMMETRY_PCT = 1.5
+# Hero title «الفرقدي العراقي» minimum width/height ratio guard against Regular-weight degradation
+# (Regular=5.94, Bold=6.44, ExtraBold=6.61, Black=6.77 — scale-invariant across 98px FB & 114px YT)
+BANNER_HERO_TITLE_MIN_WIDTH_HEIGHT_RATIO = 6.35
+
 AVATAR_CANVAS = (1080, 1080)
 AVATAR_RADIUS = 540.0
 AVATAR_MAX_RADIAL_OCCUPANCY_PCT = 85.0
@@ -153,16 +160,34 @@ BRAND_SVG_FILES: tuple[str, ...] = (
     "banner_facebook.svg",
 )
 
+# YouTube Studio upload byte-size caps (enforced during branding QC)
+YOUTUBE_BANNER_MAX_BYTES = 6 * 1024 * 1024  # 6 MB YouTube Studio channel banner cap
+YOUTUBE_AVATAR_MAX_BYTES = 4 * 1024 * 1024  # 4 MB YouTube Studio channel avatar cap
+BRAND_PNG_MAX_BYTES: dict[str, int] = {
+    "banner_youtube.png": YOUTUBE_BANNER_MAX_BYTES,
+    "logo_avatar_1080.png": YOUTUBE_AVATAR_MAX_BYTES,
+}
+
 BRAND_SUBPROCESS_TIMEOUT = 60
 
 # ---------------------------------------------------------------------------
 # 1. Arabic Font Resolution & HarfBuzz RTL Path Outlining
 # ---------------------------------------------------------------------------
 
+_KUFI_WEIGHT_WGHT_AXIS: dict[str, int] = {
+    "black": 900,
+    "extrabold": 800,
+    "bold": 700,
+    "semibold": 600,
+    "medium": 500,
+    "regular": 400,
+}
+
+
 def _brand_find_kufi_font(weight: str) -> Path:
     """Locate Noto Kufi Arabic TTF font for the requested weight via portable cross-platform resolution."""
     weight_norm = weight.strip().lower()
-    if weight_norm not in ("black", "extrabold", "bold", "semibold", "medium", "regular"):
+    if weight_norm not in _KUFI_WEIGHT_WGHT_AXIS:
         raise ValueError(f"Unsupported Noto Kufi Arabic weight: {weight!r}")
     cap = {
         "black": "Black",
@@ -172,7 +197,15 @@ def _brand_find_kufi_font(weight: str) -> Path:
         "medium": "Medium",
         "regular": "Regular",
     }[weight_norm]
-    return Path(resolve_kufi_font_path(cap))
+    font_path = Path(resolve_kufi_font_path(cap))
+    if weight_norm in ("black", "extrabold", "bold"):
+        us_weight, is_var = _inspect_sfnt_weight(font_path)
+        if not is_var and us_weight is not None and us_weight < 700:
+            raise ValueError(
+                f"Resolved Noto Kufi Arabic font {font_path.name!r} has OS/2 usWeightClass={us_weight} < 700 "
+                f"for requested weight {cap!r} (refusing to silently degrade to Regular)"
+            )
+    return font_path
 
 
 def brand_shape_arabic_to_svg_paths(
@@ -193,14 +226,41 @@ def brand_shape_arabic_to_svg_paths(
     from fontTools.pens.transformPen import TransformPen
     from fontTools.ttLib import TTFont
 
+    weight_norm = font_weight.strip().lower()
+    target_wght = _KUFI_WEIGHT_WGHT_AXIS.get(weight_norm)
+    if target_wght is None:
+        raise ValueError(f"Unsupported Noto Kufi Arabic weight: {font_weight!r}")
+
     font_path = _brand_find_kufi_font(font_weight)
     font_bytes = font_path.read_bytes()
 
+    tt_font = TTFont(io.BytesIO(font_bytes))
     hb_blob = hb.Blob(font_bytes)
     hb_face = hb.Face(hb_blob)
     hb_font = hb.Font(hb_face)
     upem = hb_face.upem
     hb_font.scale = (upem, upem)
+
+    if "fvar" in tt_font:
+        wght_axis = next((ax for ax in tt_font["fvar"].axes if ax.axisTag == "wght"), None)
+        if wght_axis is not None:
+            if weight_norm in ("black", "extrabold", "bold") and wght_axis.maxValue < 700:
+                raise ValueError(
+                    f"Variable font {font_path.name!r} max wght={wght_axis.maxValue} < 700 "
+                    f"for requested weight {font_weight!r}"
+                )
+            clamped_wght = max(float(wght_axis.minValue), min(float(wght_axis.maxValue), float(target_wght)))
+            hb_font.set_variations({"wght": clamped_wght})
+            from fontTools.varLib.instancer import instantiateVariableFont
+
+            tt_font = instantiateVariableFont(tt_font, {"wght": clamped_wght}, inplace=False)
+    elif weight_norm in ("black", "extrabold", "bold") and "OS/2" in tt_font:
+        us_weight = int(tt_font["OS/2"].usWeightClass)
+        if us_weight < 700:
+            raise ValueError(
+                f"Static font {font_path.name!r} has OS/2 usWeightClass={us_weight} < 700 "
+                f"for requested weight {font_weight!r} (refusing to render thin hero/bold text)"
+            )
 
     buf = hb.Buffer()
     buf.add_str(text)
@@ -209,7 +269,6 @@ def brand_shape_arabic_to_svg_paths(
     buf.language = "ar"
     hb.shape(hb_font, buf)
 
-    tt_font = TTFont(io.BytesIO(font_bytes))
     glyph_set = tt_font.getGlyphSet()
     scale = float(font_size) / float(upem)
 
@@ -759,12 +818,12 @@ def _brand_banner_platform_spec(platform: str) -> dict[str, Any]:
             ),
             "band_y": 150.0, "band_h": 624.0,
             "wing_left_x1": 172.0, "wing_right_x0": 1468.0,
-            "emblem_cx": 1308.0, "emblem_cy": 462.0, "emblem_scale": 0.365,
-            "divider_x": 1138.0, "divider_y0": 342.0, "divider_y1": 582.0,
-            "text_right_edge": 1106.0,
+            "emblem_cx": 1282.0, "emblem_cy": 462.0, "emblem_scale": 0.35,
+            "divider_x": 1118.0, "divider_y0": 342.0, "divider_y1": 582.0,
+            "text_right_edge": 1086.0,
             "hero_font_size": 98.0, "hero_cy": 414.0,
             "pillars_font_size": 42.0, "pillars_cy": 524.0,
-            "pillar_sep_gap": 42.0,
+            "pillar_sep_gap": 34.0,
             "star_main_cfg": (254.0, 224.0, 30.0, 12.5),
             "star_comp_cfg": (322.0, 196.0, 17.0, 7.2),
         }
@@ -1067,25 +1126,6 @@ def _brand_local_tag(tag: str) -> str:
     return tag.split("}", 1)[-1] if "}" in tag else tag
 
 
-def _brand_parse_float_attr(elem: ET.Element, name: str, default: float = 0.0) -> float:
-    val = elem.attrib.get(name)
-    if val is None:
-        return default
-    try:
-        return float(str(val).strip().rstrip("px"))
-    except ValueError:
-        return default
-
-
-def _brand_parse_points_bbox(points_str: str) -> tuple[float, float, float, float] | None:
-    nums = [float(x) for x in re.findall(r"[-+]?\d*\.?\d+", points_str)]
-    if len(nums) < 4:
-        return None
-    xs = nums[0::2]
-    ys = nums[1::2]
-    return min(xs), min(ys), max(xs), max(ys)
-
-
 def _brand_parse_use_star_bbox(use_elem: ET.Element, unit_radius: float = 100.0) -> tuple[float, float, float, float] | None:
     tr = use_elem.attrib.get("transform", "")
     m_tr = re.search(r"translate\(\s*([-+]?\d*\.?\d+)\s*[,\s]\s*([-+]?\d*\.?\d+)\s*\)", tr)
@@ -1356,8 +1396,17 @@ def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, An
             violations.append(
                 f"RTL layout violation: #bannerEmblem cx={emblem_cx:.1f} must be right of #heroTitleText cx={title_cx:.1f}"
             )
+    hero_title_wh_ratio: float | None = None
     if title_bb is not None:
+        title_w = title_bb[2] - title_bb[0]
         title_h = title_bb[3] - title_bb[1]
+        if title_h > 0.0:
+            hero_title_wh_ratio = round(title_w / title_h, 3)
+            if hero_title_wh_ratio < BANNER_HERO_TITLE_MIN_WIDTH_HEIGHT_RATIO:
+                violations.append(
+                    f"Hero title weight regression: #heroTitleText width/height ratio {hero_title_wh_ratio:.3f} "
+                    f"< {BANNER_HERO_TITLE_MIN_WIDTH_HEIGHT_RATIO:.2f} (indicates Regular weight degradation)"
+                )
         for sec_id in ("editorialPillarsText",):
             sec_bb = text_bboxes.get(sec_id)
             if sec_bb is not None and (sec_bb[3] - sec_bb[1]) > title_h * 0.67:
@@ -1377,11 +1426,58 @@ def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, An
         elif not _brand_bbox_inside(bb, stars_safe):
             violations.append(f"Guiding star #{star_id} bbox {bb} outside safe zone {stars_safe}")
 
+    # 5. Horizontal safe-zone inset margin & left-right symmetry for critical lockup union
+    horizontal_balance: dict[str, float] = {}
+    lockup_bboxes = [
+        bb
+        for bb in (emblem_bb, text_bboxes.get("heroTitleText"), text_bboxes.get("editorialPillarsText"))
+        if bb is not None
+    ]
+    if len(lockup_bboxes) == 3:
+        safe_w = primary_safe[2] - primary_safe[0]
+        union_x0 = min(bb[0] for bb in lockup_bboxes)
+        union_x1 = max(bb[2] for bb in lockup_bboxes)
+        left_inset = union_x0 - primary_safe[0]
+        right_inset = primary_safe[2] - union_x1
+        asymmetry = abs(left_inset - right_inset)
+        min_inset_px = safe_w * (BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT / 100.0)
+        max_asym_px = safe_w * (BANNER_SAFE_MAX_HORIZONTAL_ASYMMETRY_PCT / 100.0)
+        horizontal_balance = {
+            "safe_width_px": round(safe_w, 2),
+            "union_x0": round(union_x0, 2),
+            "union_x1": round(union_x1, 2),
+            "left_inset_px": round(left_inset, 2),
+            "right_inset_px": round(right_inset, 2),
+            "left_inset_pct": round((left_inset / safe_w) * 100.0, 2),
+            "right_inset_pct": round((right_inset / safe_w) * 100.0, 2),
+            "asymmetry_px": round(asymmetry, 2),
+            "asymmetry_pct": round((asymmetry / safe_w) * 100.0, 2),
+            "min_inset_px": round(min_inset_px, 2),
+            "max_asymmetry_px": round(max_asym_px, 2),
+        }
+        if left_inset < min_inset_px:
+            violations.append(
+                f"Safe-zone left horizontal inset {left_inset:.2f}px ({left_inset / safe_w * 100.0:.2f}%) "
+                f"< {min_inset_px:.2f}px ({BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT:.1f}% of {safe_w:.0f}px safe width)"
+            )
+        if right_inset < min_inset_px:
+            violations.append(
+                f"Safe-zone right horizontal inset {right_inset:.2f}px ({right_inset / safe_w * 100.0:.2f}%) "
+                f"< {min_inset_px:.2f}px ({BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT:.1f}% of {safe_w:.0f}px safe width)"
+            )
+        if asymmetry > max_asym_px:
+            violations.append(
+                f"Safe-zone horizontal asymmetry {asymmetry:.2f}px ({asymmetry / safe_w * 100.0:.2f}%) "
+                f"> {max_asym_px:.2f}px ({BANNER_SAFE_MAX_HORIZONTAL_ASYMMETRY_PCT:.1f}% of {safe_w:.0f}px safe width)"
+            )
+
     return {
         "ok": len(violations) == 0,
         "platform": platform,
         "file": svg_path.name,
         "mobile_legibility_360px": mobile_legibility,
+        "hero_title_width_height_ratio": hero_title_wh_ratio,
+        "horizontal_balance": horizontal_balance,
         "violations": violations,
     }
 
@@ -1727,10 +1823,20 @@ def brand_audit_png_masters_and_downscale(brand_dir: Path = BRAND_ASSETS_DIR) ->
         if expect_alpha and mode != "RGBA":
             violations.append(f"{png_name}: expected RGBA transparency, got {mode}")
             f_ok = False
+        size_bytes = png_path.stat().st_size
+        max_bytes = BRAND_PNG_MAX_BYTES.get(png_name)
+        if max_bytes is not None and size_bytes > max_bytes:
+            violations.append(
+                f"{png_name}: file size {size_bytes:,} bytes ({size_bytes / (1024 * 1024):.2f} MB) "
+                f"exceeds YouTube Studio cap of {max_bytes:,} bytes ({max_bytes // (1024 * 1024)} MB)"
+            )
+            f_ok = False
         files_report[png_name] = {
             "ok": f_ok,
             "size": [w, h],
             "mode": mode,
+            "size_bytes": size_bytes,
+            "max_bytes": max_bytes,
             "icc_bytes": icc_bytes,
             "cicp_srgb": has_cicp,
         }
