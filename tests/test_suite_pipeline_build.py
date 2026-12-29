@@ -437,25 +437,25 @@ def test_wave30b_export_profile_qc_constrained_vbr_and_delivery_concat():
         level: int,
         bitrate_mbps: float,
         *,
-        hdr: bool = False,
+        hevc: bool = False,
         color_transfer: str | None = None,
         color_range: str = "tv",
         a_dur: float = 60.01,
     ):
-        trc = color_transfer or ("smpte2084" if hdr else "bt709")
+        trc = color_transfer or "bt709"
         return {
             "streams": [
                 {
                     "codec_type": "video",
-                    "codec_name": "hevc" if hdr else "h264",
-                    "codec_tag_string": "hvc1" if hdr else "avc1",
-                    "profile": "Main 10" if hdr else "High",
+                    "codec_name": "hevc" if hevc else "h264",
+                    "codec_tag_string": "hvc1" if hevc else "avc1",
+                    "profile": "Main" if hevc else "High",
                     "level": level,
                     "width": width, "height": height, "avg_frame_rate": "60/1", "r_frame_rate": "60/1",
-                    "pix_fmt": "yuv420p10le" if hdr else "yuv420p",
+                    "pix_fmt": "yuv420p",
                     "field_order": "progressive", "color_range": color_range,
-                    "color_space": "bt2020nc" if hdr else "bt709",
-                    "color_primaries": "bt2020" if hdr else "bt709",
+                    "color_space": "bt709",
+                    "color_primaries": "bt709",
                     "color_transfer": trc,
                     "bit_rate": str(int(bitrate_mbps * 1_000_000)), "duration": "60.0",
                 },
@@ -472,48 +472,36 @@ def test_wave30b_export_profile_qc_constrained_vbr_and_delivery_concat():
     ok_container = {"fast_start": True, "edit_list": False}
     ok_keyframes = {"max_gop_frames": 120, "keyframe_indices": [0, 120, 240]}
     _, res_8k = qc_core.evaluate_export_encoding(
-        _mk_probe(7680, 4320, 186, 12.0, hdr=True), profile="youtube-8k60",
+        _mk_probe(7680, 4320, 186, 12.0, hevc=True), profile="youtube-8k60",
         keyframe_info=ok_keyframes, container_info=ok_container,
     )
-    assert res_8k["ok"], f"Expected clean low-bitrate 8K60 BT.2100-3 HDR encode to pass: {res_8k['violations']}"
-
-    _, res_8k_hlg = qc_core.evaluate_export_encoding(
-        _mk_probe(7680, 4320, 186, 12.0, hdr=True, color_transfer="arib-std-b67"), profile="youtube-8k60",
-        keyframe_info=ok_keyframes, container_info=ok_container,
-    )
-    assert res_8k_hlg["ok"], f"Expected 8K60 BT.2100-3 HLG encode to pass: {res_8k_hlg['violations']}"
-
-    _, res_8k_sdr = qc_core.evaluate_export_encoding(
-        _mk_probe(7680, 4320, 62, 12.0, hdr=False), profile="youtube-8k60-sdr",
-        keyframe_info=ok_keyframes, container_info=ok_container,
-    )
-    assert res_8k_sdr["ok"], f"Expected optional 8K60 SDR fallback encode to pass: {res_8k_sdr['violations']}"
+    assert res_8k["ok"], f"Expected clean low-bitrate 8K60 BT.709 SDR HEVC encode to pass: {res_8k['violations']}"
 
     _, res_1080 = qc_core.evaluate_export_encoding(
-        _mk_probe(1920, 1080, 42, 3.0, hdr=False), profile="facebook-1080p60",
+        _mk_probe(1920, 1080, 42, 3.0, hevc=False), profile="facebook-1080p60",
         keyframe_info=ok_keyframes, container_info=ok_container,
     )
     assert res_1080["ok"], f"Expected clean low-bitrate 1080p60 SDR encode to pass: {res_1080['violations']}"
 
-    # Corrupted/under-floor (<2 Mbps for 8K60), over-ceiling (>330 Mbps), pc color_range, or A/V drift must FAIL
-    _, res_160 = qc_core.evaluate_export_encoding(
-        _mk_probe(7680, 4320, 186, 160.0, hdr=True), profile="youtube-8k60",
+    # Corrupted/under-floor (<2 Mbps for 8K60), over-ceiling (>132 Mbps), pc color_range, or A/V drift must FAIL
+    _, res_120 = qc_core.evaluate_export_encoding(
+        _mk_probe(7680, 4320, 186, 120.0, hevc=True), profile="youtube-8k60",
         keyframe_info=ok_keyframes, container_info=ok_container,
     )
-    assert res_160["ok"], f"Expected 160 Mbps 8K60 HDR encode to pass 2026 330 Mbps ceiling: {res_160['violations']}"
-    assert not qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 0.4, hdr=True), profile="youtube-8k60")[1]["ok"]
-    assert not qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 350.0, hdr=True), profile="youtube-8k60")[1]["ok"]
+    assert res_120["ok"], f"Expected 120 Mbps 8K60 SDR encode to pass 132 Mbps ceiling: {res_120['violations']}"
+    assert not qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 0.4, hevc=True), profile="youtube-8k60")[1]["ok"]
+    assert not qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 150.0, hevc=True), profile="youtube-8k60")[1]["ok"]
     # Missing codec_tag_string must FAIL strict hvc1 enforcement on youtube-8k60
-    no_tag_probe = _mk_probe(7680, 4320, 186, 12.0, hdr=True)
+    no_tag_probe = _mk_probe(7680, 4320, 186, 12.0, hevc=True)
     no_tag_probe["streams"][0].pop("codec_tag_string", None)
     _, res_no_tag = qc_core.evaluate_export_encoding(
         no_tag_probe, profile="youtube-8k60", keyframe_info=ok_keyframes, container_info=ok_container,
     )
     assert not res_no_tag["ok"] and any("video_tag" in v for v in res_no_tag["violations"])
 
-    _, res_pc = qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 12.0, hdr=True, color_range="pc"), profile="youtube-8k60")
+    _, res_pc = qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 12.0, hevc=True, color_range="pc"), profile="youtube-8k60")
     assert not res_pc["ok"] and any("color_range" in v for v in res_pc["violations"])
-    _, res_drift = qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 12.0, hdr=True, a_dur=62.02), profile="youtube-8k60")
+    _, res_drift = qc_core.evaluate_export_encoding(_mk_probe(7680, 4320, 186, 12.0, hevc=True, a_dur=62.02), profile="youtube-8k60")
     assert not res_drift["ok"] and any("av_parity" in v or "duration" in v for v in res_drift["violations"])
 
     # Export command ALWAYS includes -shortest when audio is muxed, even with explicit video_duration
@@ -1166,20 +1154,23 @@ def test_wave34g_bt709_color_range_concat_qc_and_publish_enforcement(
     assert any("in_range=full:out_color_matrix=bt709:out_range=tv" in str(a) for a in captured_cmd)
 
     # 2. qc_local.evaluate_export_media fails on missing, unknown, and pc color_range (only 'tv' passes)
-    def _mk_probe(color_range, *, hdr: bool = False):
+    def _mk_probe(color_range, *, hevc: bool = True):
         v_stream = {
             "codec_type": "video",
-            "codec_name": "hevc" if hdr else "h264",
-            "codec_tag_string": "hvc1" if hdr else "avc1",
-            "profile": "Main 10" if hdr else "High",
-            "level": 186 if hdr else 62,
-            "width": 7680, "height": 4320, "r_frame_rate": "60/1", "avg_frame_rate": "60/1",
-            "pix_fmt": "yuv420p10le" if hdr else "yuv420p",
+            "codec_name": "hevc" if hevc else "h264",
+            "codec_tag_string": "hvc1" if hevc else "avc1",
+            "profile": "Main" if hevc else "High",
+            "level": 186 if hevc else 42,
+            "width": 7680 if hevc else 1920,
+            "height": 4320 if hevc else 1080,
+            "r_frame_rate": "60/1", "avg_frame_rate": "60/1",
+            "pix_fmt": "yuv420p",
             "field_order": "progressive",
-            "color_space": "bt2020nc" if hdr else "bt709",
-            "color_primaries": "bt2020" if hdr else "bt709",
-            "color_transfer": "smpte2084" if hdr else "bt709",
-            "bit_rate": "25000000", "duration": "60.0",
+            "color_space": "bt709",
+            "color_primaries": "bt709",
+            "color_transfer": "bt709",
+            "bit_rate": "25000000" if hevc else "10000000",
+            "duration": "60.0",
         }
         if color_range is not None:
             v_stream["color_range"] = color_range
@@ -1188,19 +1179,19 @@ def test_wave34g_bt709_color_range_concat_qc_and_publish_enforcement(
                 v_stream,
                 {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "duration": "60.0"},
             ],
-            "format": {"duration": "60.0", "bit_rate": "25400000"},
+            "format": {"duration": "60.0", "bit_rate": "25400000" if hevc else "10256000"},
         }
 
     for bad_cr in (None, "", "unknown", "pc"):
-        res_hdr = qc_local.evaluate_export_media(_mk_probe(bad_cr, hdr=True), profile="youtube-8k60")
-        assert res_hdr["ok"] is False, f"evaluate_export_media must reject HDR color_range={bad_cr!r}"
-        assert res_hdr["checks"]["color_range"]["ok"] is False
-        res_sdr = qc_local.evaluate_export_media(_mk_probe(bad_cr, hdr=False), profile="youtube-8k60-sdr")
-        assert res_sdr["ok"] is False and res_sdr["checks"]["color_range"]["ok"] is False
-    ok_hdr = qc_local.evaluate_export_media(_mk_probe("tv", hdr=True), profile="youtube-8k60")
-    assert ok_hdr["ok"] is True and ok_hdr["checks"]["color_range"]["ok"] is True and ok_hdr["checks"]["color_bt2100_3"]["ok"] is True
-    ok_sdr = qc_local.evaluate_export_media(_mk_probe("tv", hdr=False), profile="youtube-8k60-sdr")
-    assert ok_sdr["ok"] is True and ok_sdr["checks"]["color_range"]["ok"] is True
+        res_yt = qc_local.evaluate_export_media(_mk_probe(bad_cr, hevc=True), profile="youtube-8k60")
+        assert res_yt["ok"] is False, f"evaluate_export_media must reject YouTube SDR color_range={bad_cr!r}"
+        assert res_yt["checks"]["color_range"]["ok"] is False
+        res_fb = qc_local.evaluate_export_media(_mk_probe(bad_cr, hevc=False), profile="facebook-1080p60")
+        assert res_fb["ok"] is False and res_fb["checks"]["color_range"]["ok"] is False
+    ok_yt = qc_local.evaluate_export_media(_mk_probe("tv", hevc=True), profile="youtube-8k60")
+    assert ok_yt["ok"] is True and ok_yt["checks"]["color_range"]["ok"] is True and ok_yt["checks"]["color_bt709"]["ok"] is True
+    ok_fb = qc_local.evaluate_export_media(_mk_probe("tv", hevc=False), profile="facebook-1080p60")
+    assert ok_fb["ok"] is True and ok_fb["checks"]["color_range"]["ok"] is True and ok_fb["checks"]["color_bt709"]["ok"] is True
 
     # 3. localization_and_publish.verify_master_export fails on missing, unknown, and pc color_range
     dummy_mp4 = tmp_path / "master_8k.mp4"
@@ -1225,67 +1216,58 @@ def test_wave34g_bt709_color_range_concat_qc_and_publish_enforcement(
 def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """Wave 34G-2: ITU-R BT.2100-3 HDR mastering (zscale + 10-bit libx265) vs Facebook BT.709 SDR."""
-    # 1. Profile contract: YouTube 8K60 defaults to ITU-R BT.2100-3 HDR; Facebook 1080p60 stays SDR BT.709
-    yt_pq = audio_master.get_export_profile("youtube-8k60")
-    assert yt_pq["color_standard"] == "ITU-R BT.2100-3"
-    assert yt_pq["hdr"] is True
-    assert yt_pq["video_codec"] == "libx265"
-    assert yt_pq["pix_fmt"] == "yuv420p10le"
-    assert yt_pq["color_primaries"] == "bt2020"
-    assert yt_pq["color_space"] == "bt2020nc"
-    assert yt_pq["color_trc"] == "smpte2084"
-    assert yt_pq["color_range"] == "tv"
-
-    yt_hlg = audio_master.get_export_profile("youtube-8k60", hdr_transfer="hlg")
-    assert yt_hlg["color_trc"] == "arib-std-b67"
+    """Standardized 8-bit SDR ITU-R BT.709 mastering (HEVC Main libx265 for YouTube 8K60 & H.264 High@L4.2 for Facebook 1080p60)
+    with empirical FFmpeg encode + ffprobe + QC verification and zero HDR10/BT.2100-3/zscale/tonemap leakage."""
+    # 1. Profile contract: both YouTube 8K60 and Facebook 1080p60 are 8-bit SDR ITU-R BT.709
+    yt_sdr = audio_master.get_export_profile("youtube-8k60")
+    assert yt_sdr["color_standard"] == "ITU-R BT.709"
+    assert yt_sdr["video_codec"] == "libx265"
+    assert yt_sdr["video_profile"] == "main"
+    assert yt_sdr["ffprobe_profile"] == "Main"
+    assert yt_sdr["pix_fmt"] == "yuv420p"
+    assert yt_sdr["video_tag"] == "hvc1"
+    assert yt_sdr["color_primaries"] == "bt709"
+    assert yt_sdr["color_space"] == "bt709"
+    assert yt_sdr["color_trc"] == "bt709"
+    assert yt_sdr["color_range"] == "tv"
+    assert "hdr" not in yt_sdr
 
     fb = audio_master.get_export_profile("facebook-1080p60")
-    assert fb["hdr"] is False and fb["video_codec"] == "libx264" and fb["pix_fmt"] == "yuv420p"
+    assert fb["video_codec"] == "libx264" and fb["pix_fmt"] == "yuv420p" and fb["video_tag"] == "avc1"
     assert fb["color_primaries"] == "bt709" and fb["color_space"] == "bt709" and fb["color_trc"] == "bt709"
 
-    # 2. Genuine zscale color-managed command (PQ & HLG) — never fake metadata re-tagging
-    cmd_pq = audio_master.build_export_profile_cmd(
-        "in.mp4", "out_hdr.mp4", "youtube-8k60",
+    # 2. Clean SDR BT.709 export command — zero zscale/tonemap/HDR10/ST 2086 flags
+    cmd_yt = audio_master.build_export_profile_cmd(
+        "in.mp4", "out_yt.mp4", "youtube-8k60",
         input_color_space="bt709", input_color_range="pc",
     )
-    vf_pq = cmd_pq[cmd_pq.index("-vf") + 1]
-    assert "zscale=" in vf_pq and "rin=full" in vf_pq and "p=bt2020:t=smpte2084:m=bt2020nc:r=limited:c=topleft:npl=203" in vf_pq
-    assert "format=yuv420p10le" in vf_pq
-    assert cmd_pq[cmd_pq.index("-c:v") + 1] == "libx265"
-    assert cmd_pq[cmd_pq.index("-profile:v") + 1] == "main10"
-    assert cmd_pq[cmd_pq.index("-tag:v") + 1] == "hvc1"
-    x265_pq = cmd_pq[cmd_pq.index("-x265-params") + 1]
-    assert "hdr10=1" in x265_pq and "master-display=" in x265_pq and "max-cll=" in x265_pq
-    assert "chromaloc=2" in x265_pq and "aud=1" in x265_pq
-    assert "colorprim=bt2020" in x265_pq and "transfer=smpte2084" in x265_pq and "colormatrix=bt2020nc" in x265_pq
+    vf_yt = cmd_yt[cmd_yt.index("-vf") + 1]
+    assert "zscale=" not in vf_yt and "tonemap=" not in vf_yt
+    assert "out_color_matrix=bt709:out_range=tv" in vf_yt and "in_range=full" in vf_yt
+    assert "format=yuv420p" in vf_yt
+    assert cmd_yt[cmd_yt.index("-c:v") + 1] == "libx265"
+    assert cmd_yt[cmd_yt.index("-profile:v") + 1] == "main"
+    assert cmd_yt[cmd_yt.index("-tag:v") + 1] == "hvc1"
+    x265_yt = cmd_yt[cmd_yt.index("-x265-params") + 1]
+    assert "colorprim=bt709" in x265_yt and "transfer=bt709" in x265_yt and "colormatrix=bt709" in x265_yt
+    assert "range=limited" in x265_yt and "aud=1" in x265_yt
+    for forbidden in ("hdr10=1", "master-display=", "max-cll=", "dhdr10-info=", "bt2020", "smpte2084"):
+        assert forbidden not in x265_yt
 
-    cmd_hlg = audio_master.build_export_profile_cmd(
-        "in.mp4", "out_hlg.mp4", "youtube-8k60", hdr_transfer="hlg",
-        input_color_space="bt709", input_color_range="tv",
-    )
-    vf_hlg = cmd_hlg[cmd_hlg.index("-vf") + 1]
-    assert "zscale=" in vf_hlg and "t=arib-std-b67" in vf_hlg
-    x265_hlg = cmd_hlg[cmd_hlg.index("-x265-params") + 1]
-    assert "transfer=arib-std-b67" in x265_hlg and "hdr10=1" not in x265_hlg
-
-    # 3. Refuse fake metadata re-tagging if zscale or libx265 is missing
+    # 3. Refuse encode if libx265 is missing; verify HDR helpers are completely removed
+    for removed_fn in ("ffmpeg_supports_zscale", "ffmpeg_supports_tonemap", "BT2100_3_STANDARD", "ACES_2_0_STANDARD"):
+        assert not hasattr(audio_master, removed_fn)
     dummy_in = tmp_path / "in.mp4"
     dummy_in.write_bytes(b"mp4")
     with monkeypatch.context() as mp:
-        mp.setattr(audio_master, "ffmpeg_supports_zscale", lambda **_kw: False)
-        with pytest.raises(RuntimeError, match="zscale"):
-            audio_master.export_for_profile(dummy_in, tmp_path / "no_zscale.mp4", "youtube-8k60")
-    with monkeypatch.context() as mp:
-        mp.setattr(audio_master, "ffmpeg_supports_zscale", lambda **_kw: True)
         mp.setattr(audio_master, "ffmpeg_supports_libx265", lambda **_kw: False)
         with pytest.raises(RuntimeError, match="libx265"):
             audio_master.export_for_profile(dummy_in, tmp_path / "no_x265.mp4", "youtube-8k60")
 
-    # 4. Empirical 1-second FFmpeg encode + ffprobe verification (BT.2100-3 PQ, BT.2100-3 HLG, Facebook BT.709 SDR)
+    # 4. Empirical 1-second FFmpeg encode + ffprobe verification (YouTube HEVC Main SDR BT.709 & Facebook H.264 SDR BT.709)
     import shutil
-    if not (shutil.which("ffmpeg") and shutil.which("ffprobe") and audio_master.ffmpeg_supports_zscale() and audio_master.ffmpeg_supports_libx265()):
-        pytest.skip("FFmpeg with zscale + libx265 required for empirical HDR encode verification")
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe") and audio_master.ffmpeg_supports_libx265()):
+        pytest.skip("FFmpeg with libx265 required for empirical SDR HEVC encode verification")
 
     def _run_ffmpeg(cmd: list[str], *, timeout: int = 60) -> None:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
@@ -1304,93 +1286,59 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
         timeout=30,
     )
 
-    # Encode 1s BT.2100-3 PQ (scaled to 320x180 for fast test speed while exercising exact zscale + libx265 pipeline)
-    vf_hdr_pq = audio_master._build_video_filter_chain(
-        width=320, height=180, fps=60, pix_fmt="yuv420p10le",
-        input_color_space="bt709", input_color_range="tv", hdr=True, target_color_trc="smpte2084",
+    # Encode 1s YouTube HEVC Main 8-bit SDR BT.709 (scaled to 320x180 for fast test speed)
+    vf_yt_emp = audio_master._build_video_filter_chain(
+        width=320, height=180, fps=60, pix_fmt="yuv420p", input_color_range="tv",
     )
-    out_pq = tmp_path / "out_bt2100_pq.mp4"
-    v_args_pq = audio_master._build_x265_video_args(preset="ultrafast", gop_frames=120, spec=yt_pq, crf=28)
+    out_yt = tmp_path / "out_yt_bt709_hevc.mp4"
+    v_args_yt = audio_master._build_x265_video_args(preset="ultrafast", gop_frames=120, spec=yt_sdr, crf=28)
     _run_ffmpeg(
         [
             "ffmpeg", "-hide_banner", "-y", "-i", str(src_sdr),
-            "-vf", vf_hdr_pq, *v_args_pq, "-pix_fmt", "yuv420p10le", *audio_master.BT2100_3_PQ_COLOR_FLAGS,
+            "-vf", vf_yt_emp, *v_args_yt, "-pix_fmt", "yuv420p", *audio_master.BT709_COLOR_FLAGS,
             "-c:a", "aac", "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
-            "-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets", "-shortest", str(out_pq),
+            "-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets", "-shortest", str(out_yt),
         ],
         timeout=60,
     )
-    probe_pq = json.loads(
+    probe_yt = json.loads(
         subprocess.check_output(
-            ["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(out_pq)],
+            ["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(out_yt)],
             text=True, timeout=15,
         )
     )
-    v_pq = next(s for s in probe_pq["streams"] if s["codec_type"] == "video")
-    assert v_pq["codec_name"] == "hevc"
-    assert v_pq["profile"] == "Main 10"
-    assert v_pq["pix_fmt"] == "yuv420p10le"
-    assert v_pq["color_primaries"] == "bt2020"
-    assert v_pq["color_space"] == "bt2020nc"
-    assert v_pq["color_transfer"] == "smpte2084"
-    assert v_pq["color_range"] == "tv"
-    assert v_pq["field_order"] == "progressive"
-
-    # Verify SMPTE ST 2086 static mastering display & content light level SEI metadata on PQ bitstream
-    from pipeline import qc_core
-    hdr_side_data = qc_core.probe_frame0_hdr_side_data(out_pq)
-    sd_types = [str(s.get("side_data_type") or "").lower() for s in hdr_side_data]
-    assert any("mastering display" in t for t in sd_types)
-    assert any("content light level" in t for t in sd_types)
+    v_yt = next(s for s in probe_yt["streams"] if s["codec_type"] == "video")
+    assert v_yt["codec_name"] == "hevc"
+    assert v_yt["codec_tag_string"] == "hvc1"
+    assert v_yt["profile"] == "Main"
+    assert v_yt["pix_fmt"] == "yuv420p"
+    assert v_yt["color_primaries"] == "bt709"
+    assert v_yt["color_space"] == "bt709"
+    assert v_yt["color_transfer"] == "bt709"
+    assert v_yt["color_range"] == "tv"
+    assert v_yt["field_order"] == "progressive"
 
     # Verify explicit optimal stack & excluded standards (IMF SMPTE ST 2067-204 & ADM ITU-R BS.2076-3 excluded)
     assert "SMPTE ST 2067-204" in audio_master.EXCLUDED_DELIVERY_STANDARDS
     assert "ITU-R BS.2076-3" in audio_master.EXCLUDED_DELIVERY_STANDARDS
-    assert audio_master.OPTIMAL_MASTERING_STACK["youtube_8k60"]["static_metadata_standard"] == "SMPTE ST 2086"
+    assert audio_master.OPTIMAL_MASTERING_STACK["youtube_8k60"]["color_standard"] == "ITU-R BT.709"
+    assert audio_master.OPTIMAL_MASTERING_STACK["youtube_8k60"]["profile"] == "Main"
+    assert audio_master.OPTIMAL_MASTERING_STACK["youtube_8k60"]["pix_fmt"] == "yuv420p"
     assert audio_master.OPTIMAL_MASTERING_STACK["audio"]["loudness_lufs"] == -14.0
     assert audio_master.OPTIMAL_MASTERING_STACK["audio"]["true_peak_dbtp"] == -1.0
     assert audio_master.DUBBING_STEM_SAMPLE_RATE == 48000 and audio_master.DUBBING_STEM_BIT_DEPTH == 24
 
-    # Encode 1s BT.2100-3 HLG
-    vf_hdr_hlg = audio_master._build_video_filter_chain(
-        width=320, height=180, fps=60, pix_fmt="yuv420p10le",
-        input_color_space="bt709", input_color_range="tv", hdr=True, target_color_trc="arib-std-b67",
+    # Encode 1s Facebook H.264 High@L4.2 8-bit SDR BT.709 directly (no HDR tone-mapping)
+    vf_fb = audio_master._build_video_filter_chain(
+        width=320, height=180, fps=60, pix_fmt="yuv420p", input_color_range="tv",
     )
-    out_hlg = tmp_path / "out_bt2100_hlg.mp4"
-    v_args_hlg = audio_master._build_x265_video_args(preset="ultrafast", gop_frames=120, spec=yt_hlg, crf=28)
-    _run_ffmpeg(
-        [
-            "ffmpeg", "-hide_banner", "-y", "-i", str(src_sdr),
-            "-vf", vf_hdr_hlg, *v_args_hlg, "-pix_fmt", "yuv420p10le", *audio_master.BT2100_3_HLG_COLOR_FLAGS,
-            "-c:a", "aac", "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
-            "-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets", "-shortest", str(out_hlg),
-        ],
-        timeout=60,
-    )
-    probe_hlg = json.loads(
-        subprocess.check_output(
-            ["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(out_hlg)],
-            text=True, timeout=15,
-        )
-    )
-    v_hlg = next(s for s in probe_hlg["streams"] if s["codec_type"] == "video")
-    assert v_hlg["codec_name"] == "hevc" and v_hlg["profile"] == "Main 10" and v_hlg["pix_fmt"] == "yuv420p10le"
-    assert v_hlg["color_primaries"] == "bt2020" and v_hlg["color_space"] == "bt2020nc"
-    assert v_hlg["color_transfer"] == "arib-std-b67" and v_hlg["color_range"] == "tv"
-
-    # Derive 1s Facebook BT.709 8-bit SDR directly from the BT.2100-3 PQ HDR master via color-managed tonemap
-    vf_fb_tonemap = audio_master._build_video_filter_chain(
-        width=320, height=180, fps=60, pix_fmt="yuv420p",
-        input_color_space="bt2020nc", input_color_primaries="bt2020",
-        input_color_transfer="smpte2084", input_color_range="tv", hdr=False,
-    )
-    assert "zscale=" in vf_fb_tonemap and "tonemap=tonemap=hable" in vf_fb_tonemap and "t=bt709:m=bt709:r=limited" in vf_fb_tonemap
-    out_fb = tmp_path / "out_fb_sdr_tonemapped.mp4"
+    assert "zscale=" not in vf_fb and "tonemap=" not in vf_fb
+    out_fb = tmp_path / "out_fb_sdr.mp4"
     v_args_fb = audio_master._build_x264_video_args(preset="veryfast", gop_frames=120, spec=fb, crf=24)
     _run_ffmpeg(
         [
-            "ffmpeg", "-hide_banner", "-y", "-i", str(out_pq),
-            "-vf", vf_fb_tonemap, *v_args_fb, "-pix_fmt", "yuv420p", *audio_master.BT709_COLOR_FLAGS,
+            "ffmpeg", "-hide_banner", "-y", "-i", str(src_sdr),
+            "-vf", vf_fb, *v_args_fb, "-pix_fmt", "yuv420p", *audio_master.BT709_COLOR_FLAGS,
             "-c:a", "aac", "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
             "-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets", "-shortest", str(out_fb),
         ],
@@ -1404,6 +1352,7 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
     )
     v_fb = next(s for s in probe_fb["streams"] if s["codec_type"] == "video")
     assert v_fb["codec_name"] == "h264"
+    assert v_fb["codec_tag_string"] == "avc1"
     assert v_fb["profile"] == "High"
     assert v_fb["level"] == 42
     assert v_fb["pix_fmt"] == "yuv420p"
@@ -1413,17 +1362,19 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
     assert v_fb["color_range"] == "tv"
     assert v_fb["field_order"] == "progressive"
 
-    # End-to-end QC verification on the empirical PQ HDR and tone-mapped Facebook SDR bitstreams
+    # End-to-end QC verification on the empirical YouTube HEVC SDR and Facebook H.264 SDR bitstreams
     from pipeline import qc_local
-    pq_sd = qc_local._probe_export_hdr_side_data(out_pq)
-    qc_pq = qc_local.evaluate_export_media(probe_pq, hdr_side_data=pq_sd, profile="youtube", check_bitrate=False)
-    assert qc_pq["checks"]["pix_fmt"]["ok"] is True
-    assert qc_pq["checks"]["color_bt2100_3"]["ok"] is True
-    assert qc_pq["checks"]["color_range"]["ok"] is True
-    assert qc_pq["checks"]["hdr_smpte_st_2086"]["ok"] is True
+    qc_yt = qc_local.evaluate_export_media(probe_yt, profile="youtube", check_bitrate=False)
+    assert qc_yt["checks"]["video_codec"]["ok"] is True
+    assert qc_yt["checks"]["video_codec_tag"]["ok"] is True
+    assert qc_yt["checks"]["video_profile"]["ok"] is True
+    assert qc_yt["checks"]["pix_fmt"]["ok"] is True
+    assert qc_yt["checks"]["color_bt709"]["ok"] is True
+    assert qc_yt["checks"]["color_range"]["ok"] is True
 
     qc_fb = qc_local.evaluate_export_media(probe_fb, profile="facebook", check_bitrate=False)
     assert qc_fb["checks"]["video_codec"]["ok"] is True
+    assert qc_fb["checks"]["video_codec_tag"]["ok"] is True
     assert qc_fb["checks"]["video_profile"]["ok"] is True
     assert qc_fb["checks"]["video_level"]["ok"] is True
     assert qc_fb["checks"]["pix_fmt"]["ok"] is True
@@ -1432,8 +1383,8 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
 
 
 def test_wave34g2_modern_production_standards_hevc_ttml_and_stack(tmp_path):
-    """Verify Wave 34G-2/34I/31A modern production standards: H.265 / HEVC Main 10 (libx265)
-    BT.2100-3 HDR for YouTube 8K60 upload, H.264 High@L4.2 for Facebook 1080p60 SDR,
+    """Verify standardized production standards: H.265 / HEVC Main (libx265)
+    BT.709 SDR for YouTube 8K60 upload, H.264 High@L4.2 for Facebook 1080p60 SDR,
     expanded OPTIMAL_MASTERING_STACK, and YouTube-compatible TTML 1.0 readiness."""
     from pipeline import build_video, captions, qc_local
 
@@ -1465,13 +1416,13 @@ def test_wave34g2_modern_production_standards_hevc_ttml_and_stack(tmp_path):
     assert stack["captions"]["ttml_ready"] is True
     assert stack["captions"]["ttml_version"] == "TTML 1.0"
 
-    # 2. Canonical YouTube 8K60 H.265/HEVC Main 10 profile + unsupported codec rejection
+    # 2. Canonical YouTube 8K60 H.265/HEVC Main SDR BT.709 profile + unsupported codec rejection
     hevc_spec = audio_master.get_export_profile("youtube-8k60")
     assert hevc_spec["video_codec"] == "libx265"
     assert hevc_spec["codec_name"] == "hevc"
     assert hevc_spec["video_tag"] == "hvc1"
-    assert hevc_spec["pix_fmt"] == "yuv420p10le"
-    assert hevc_spec["color_standard"] == audio_master.BT2100_3_STANDARD
+    assert hevc_spec["pix_fmt"] == "yuv420p"
+    assert hevc_spec["color_standard"] == "ITU-R BT.709"
     assert audio_master.get_export_profile("youtube-h265")["name"] == "youtube-8k60"
     assert build_video._plate_resolution_for_mode("preview", profile="youtube-8k60") == "8k"
     with pytest.raises(ValueError, match="Unsupported video_codec"):
@@ -1485,10 +1436,12 @@ def test_wave34g2_modern_production_standards_hevc_ttml_and_stack(tmp_path):
     )
     cmd_hevc_str = " ".join(cmd_hevc)
     assert "-c:v libx265" in cmd_hevc_str
+    assert "-profile:v main" in cmd_hevc_str
     assert "-tag:v hvc1" in cmd_hevc_str
-    assert "master-display=" in cmd_hevc_str
-    assert "max-cll=1000,400" in cmd_hevc_str
-    assert "zscale=" in cmd_hevc_str
+    assert "-colorspace bt709" in cmd_hevc_str
+    assert "master-display=" not in cmd_hevc_str
+    assert "max-cll=" not in cmd_hevc_str
+    assert "zscale=" not in cmd_hevc_str
 
     # 3. Canonical Facebook 1080p60 SDR H.264 High@L4.2 profile
     fb_spec = audio_master.get_export_profile("facebook-1080p60")
@@ -1503,7 +1456,7 @@ def test_wave34g2_modern_production_standards_hevc_ttml_and_stack(tmp_path):
         has_audio=False, input_color_space="bt709", input_color_range="tv",
     )
     cmd_fb_str = " ".join(cmd_fb)
-    assert "-c:v libx264" in cmd_fb_str
+    assert "-c:v libx264" in cmd_fb_str and "-tag:v avc1" in cmd_fb_str
 
     # 4. YouTube-compatible TTML 1.0 XML readiness with explicit RTL BiDi isolates & language-aware fonts
     cues = [
@@ -1529,15 +1482,15 @@ def test_wave34g2_modern_production_standards_hevc_ttml_and_stack(tmp_path):
 
 
 def test_draft_and_experimental_nextgen_media_standards_headless(tmp_path, monkeypatch):
-    """Headless-safe regression tests for ACES 2.0 / BT.2100-3 zscale labeling, SMPTE ST 2094-40,
-    VVC (H.266 / libvvenc), JXL/AVIF experimental still formats (keeping PNG for clips/thumbnails),
+    """Headless-safe regression tests for standardized SDR BT.709 stack, VVC (H.266 / libvvenc),
+    JXL/AVIF experimental still formats (keeping PNG for clips/thumbnails),
     YouTube Opus / Eclipsa Audio readiness (keeping AAC-LC 48 kHz baseline), and W3C TTML 1.0."""
     from pipeline import build_video, captions, qc_local
 
-    # 1. Upgraded OPTIMAL_MASTERING_STACK covers verified 2026 standards
+    # 1. OPTIMAL_MASTERING_STACK covers standardized SDR BT.709 + experimental VVC/JXL/AVIF + TTML 1.0
     stack = audio_master.OPTIMAL_MASTERING_STACK
-    assert "ACES 2.0" in stack["youtube_8k60"]["color_management_target"]
-    assert stack["youtube_8k60"]["dynamic_metadata_standard"] == "SMPTE ST 2094-40"
+    assert stack["youtube_8k60"]["color_standard"] == "ITU-R BT.709"
+    assert stack["youtube_8k60"]["pix_fmt"] == "yuv420p"
     assert stack["youtube_8k60"]["codec_vvc_experimental"] == "libvvenc"
     assert stack["images"]["clips_format"] == "PNG"
     assert stack["images"]["thumbnails_format"] == "PNG"
@@ -1550,33 +1503,13 @@ def test_draft_and_experimental_nextgen_media_standards_headless(tmp_path, monke
     assert stack["captions"]["ttml_version"] == "TTML 1.0"
     assert stack["captions"]["ttml_namespace"] == "http://www.w3.org/ns/ttml"
 
-    # 2. ACES 2.0 Output Transform hook + honestly labeled zscale BT.2100-3 PQ / BT.709 SDR fallback
-    aces_hdr_fb = build_video.resolve_aces2_color_transform(target="hdr_pq")
-    assert aces_hdr_fb["standard"] == "ACES 2.0 Output Transform"
-    assert aces_hdr_fb["active_transform"] == "ITU-R BT.2100-3 zscale"
-    assert aces_hdr_fb["is_aces2_active"] is False
-    assert aces_hdr_fb["fallback_used"] is True
-    assert "zscale=" in aces_hdr_fb["ffmpeg_filter"] and "smpte2084" in aces_hdr_fb["ffmpeg_filter"]
-    aces_sdr_fb = build_video.resolve_aces2_color_transform(target="sdr_bt709")
-    assert aces_sdr_fb["fallback_used"] is True
-    assert "tonemap=tonemap=hable" in aces_sdr_fb["ffmpeg_filter"]
-    fake_lut = tmp_path / "aces2_output.cube"
-    fake_lut.write_text("# ACES 2.0 LUT placeholder\n", encoding="utf-8")
-    aces_lut = build_video.resolve_aces2_color_transform(target="hdr_pq", aces2_lut_path=fake_lut)
-    assert aces_lut["fallback_used"] is False and aces_lut["backend"] == "lut3d_aces2"
-    assert aces_lut["is_aces2_active"] is True
+    # 2. ACES 2.0 / HDR10 hooks are completely removed from build_video
+    assert not hasattr(build_video, "resolve_aces2_color_transform")
 
-    # 3. SMPTE ST 2094-40 dynamic HDR metadata x265 argument wiring
-    dyn_json = tmp_path / "hdr10plus_st2094_40.json"
-    dyn_json.write_text("{}", encoding="utf-8")
-    x265_spec = audio_master.get_export_profile("youtube-8k60")
-    x265_spec["hdr_dynamic_metadata_file"] = str(dyn_json)
-    x265_args = audio_master._build_x265_video_args(preset="slow", gop_frames=120, spec=x265_spec)
-    assert any("dhdr10-info=" in tok for tok in x265_args)
-
-    # 4. VVC (H.266 / libvvenc) experimental profile readiness
+    # 3. VVC (H.266 / libvvenc) experimental SDR BT.709 profile readiness
     vvc_spec = audio_master.get_export_profile("youtube-8k60-vvc")
     assert vvc_spec["video_codec"] == "libvvenc" and vvc_spec["codec_name"] == "vvc" and vvc_spec["experimental"] is True
+    assert vvc_spec["color_standard"] == "ITU-R BT.709" and vvc_spec["pix_fmt"] == "yuv420p"
     assert vvc_spec["fallback_profile"] == "youtube-8k60"
     assert vvc_spec["fallback_codecs"] == ("libx265",)
     assert audio_master.get_export_profile("youtube-8k60", video_codec="vvc")["name"] == "youtube-8k60-vvc"
@@ -1587,17 +1520,17 @@ def test_draft_and_experimental_nextgen_media_standards_headless(tmp_path, monke
     )
     assert "-c:v" in cmd_vvc and cmd_vvc[cmd_vvc.index("-c:v") + 1] == "libvvenc"
 
-    # 4b. localization_and_publish.verify_master_export accepts HEVC Main 10 YouTube 8K60 HDR and rejects unsupported codecs
+    # 4. localization_and_publish.verify_master_export accepts HEVC Main YouTube 8K60 SDR BT.709 and rejects unsupported codecs
     dummy_media = tmp_path / "master.mp4"
     dummy_media.write_bytes(b"mp4")
     yt_hevc_probe = {
         "streams": [
             {
                 "codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1",
-                "profile": "Main 10", "width": 7680, "height": 4320,
+                "profile": "Main", "width": 7680, "height": 4320,
                 "r_frame_rate": "60/1", "avg_frame_rate": "60/1",
-                "color_space": "bt2020nc", "color_primaries": "bt2020",
-                "color_transfer": "smpte2084", "color_range": "tv",
+                "color_space": "bt709", "color_primaries": "bt709",
+                "color_transfer": "bt709", "color_range": "tv",
             },
             {"codec_type": "audio", "codec_name": "aac", "sample_rate": "48000"},
         ],
@@ -1609,7 +1542,7 @@ def test_draft_and_experimental_nextgen_media_standards_headless(tmp_path, monke
     )
     rep_yt_hevc = lap.verify_master_export(dummy_media, profile="auto")
     assert rep_yt_hevc["passed"] is True and rep_yt_hevc["profile"] == "youtube-8k60"
-    assert rep_yt_hevc["checks"]["color_bt2100_3"]["ok"] is True
+    assert rep_yt_hevc["checks"]["color_bt709"]["ok"] is True
 
     yt_av1_probe = {
         "streams": [
@@ -1617,8 +1550,8 @@ def test_draft_and_experimental_nextgen_media_standards_headless(tmp_path, monke
                 "codec_type": "video", "codec_name": "av1", "codec_tag_string": "av01",
                 "profile": "Main", "width": 7680, "height": 4320,
                 "r_frame_rate": "60/1", "avg_frame_rate": "60/1",
-                "color_space": "bt2020nc", "color_primaries": "bt2020",
-                "color_transfer": "smpte2084", "color_range": "tv",
+                "color_space": "bt709", "color_primaries": "bt709",
+                "color_transfer": "bt709", "color_range": "tv",
             },
             {"codec_type": "audio", "codec_name": "aac", "sample_rate": "48000"},
         ],
@@ -1651,96 +1584,75 @@ def test_draft_and_experimental_nextgen_media_standards_headless(tmp_path, monke
 
 
 def test_wave_a1_hevc_8k60_hdr_c2pa_and_tts_audio_mastering(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Consolidated Wave A1 regression suite: HEVC Main 10 BT.2100-3 finalize/encode routing,
-    2026 bitrates & LUT wiring, qc_core HDR/SDR enforcement, verify-master flag, C2PA JUMBF
-    inspection/stripping, raw PCM dubbing stems + tts_mastering, single-bed ducking & WCAG
-    headroom in build_mix_cmd, and Gemini 3.8 Flash TTS synthesis."""
+    """Consolidated Wave A1 regression suite: HEVC Main BT.709 SDR finalize/encode routing,
+    SDR bitrates, qc_core SDR enforcement, verify-master flag, C2PA JUMBF inspection/stripping,
+    raw PCM dubbing stems + tts_mastering, single-bed ducking & WCAG headroom in build_mix_cmd,
+    and Gemini 3.8 Flash TTS synthesis."""
     import base64
     import struct
     import wave
 
     from pipeline import build_video, package_delivery, qc_core
 
-    # 1. HEVC Main 10 BT.2100-3 routing across build_encode_cmd, _build_x265_video_args, CLI
+    # 1. HEVC Main BT.709 SDR routing across build_encode_cmd, _build_x265_video_args, CLI
     monkeypatch.setattr(audio_master, "probe_media", lambda *_a, **_kw: {"video": {"fps": 60.0}})
     enc_cmd = audio_master.build_encode_cmd(
         tmp_path / "in.mp4", tmp_path / "audio.wav", tmp_path / "enc_hevc.mp4",
         "hevc", 16, "slow", 10.0, profile=None,
     )
     enc_str = " ".join(enc_cmd)
-    assert "-c:v libx265" in enc_str and "-profile:v main10" in enc_str and "-tag:v hvc1" in enc_str
-    assert "-pix_fmt yuv420p10le" in enc_str and "-color_primaries bt2020" in enc_str
-    assert "-color_trc smpte2084" in enc_str and "-tune animation" in enc_str
-    assert "deblock=1,1" in enc_str and "hdr10=1" in enc_str and "master-display=" in enc_str and "max-cll=" in enc_str
-    assert "chromaloc=2" in enc_str and "aud=1" in enc_str
+    assert "-c:v libx265" in enc_str and "-profile:v main" in enc_str and "-tag:v hvc1" in enc_str
+    assert "-pix_fmt yuv420p" in enc_str and "-color_primaries bt709" in enc_str
+    assert "-color_trc bt709" in enc_str and "-tune animation" in enc_str
+    assert "deblock=1,1" in enc_str and "aud=1" in enc_str
+    for forbidden in ("hdr10=1", "master-display=", "max-cll=", "main10", "yuv420p10le", "bt2020", "smpte2084"):
+        assert forbidden not in enc_str
 
     parser = audio_master.build_arg_parser()
     fin_args = parser.parse_args(["finalize", "--video", "in.mp4", "--voice", "a.wav", "--out", "out.mp4", "--codec", "hevc"])
     assert fin_args.codec == "hevc"
 
-    # 2. 2026 YouTube 8K60 HDR (150/300/600M) & SDR (120/240/480M) bitrates + baked ACES 2.0 .cube LUT
-    yt_hdr = audio_master.EXPORT_PROFILES["youtube-8k60"]
-    assert (yt_hdr["video_bitrate"], yt_hdr["maxrate"], yt_hdr["bufsize"]) == ("150M", "300M", "600M")
-    assert yt_hdr["qc_max_bitrate_mbps"] == 330.0
-    yt_sdr = audio_master.EXPORT_PROFILES["youtube-8k60-sdr"]
-    assert (yt_sdr["video_bitrate"], yt_sdr["maxrate"], yt_sdr["bufsize"]) == ("120M", "240M", "480M")
-    assert yt_sdr["qc_max_bitrate_mbps"] == 264.0
+    # 2. YouTube 8K60 SDR (80/120/240M, QC max 132 Mbps) & no legacy youtube-8k60-sdr or --aces2-lut / --hdr-transfer flags
+    yt_sdr = audio_master.EXPORT_PROFILES["youtube-8k60"]
+    assert (yt_sdr["video_bitrate"], yt_sdr["maxrate"], yt_sdr["bufsize"]) == ("80M", "120M", "240M")
+    assert yt_sdr["qc_max_bitrate_mbps"] == 132.0
+    assert "youtube-8k60-sdr" not in audio_master.EXPORT_PROFILES
 
-    cube_lut = tmp_path / "aces2_hdr10.cube"
-    cube_lut.write_text("LUT_3D_SIZE 2\n", encoding="utf-8")
-    lut_cmd = audio_master.build_export_profile_cmd(
-        tmp_path / "in.mp4", tmp_path / "out_lut.mp4", "youtube-8k60",
-        has_audio=False, aces2_lut_path=cube_lut,
-    )
-    vf_lut = lut_cmd[lut_cmd.index("-vf") + 1]
-    assert "lut3d=" in vf_lut and "interp=tetrahedral" in vf_lut
-    assert "format=gbrpf32le" in vf_lut
-    assert vf_lut.index("format=gbrpf32le") < vf_lut.index("lut3d=") < vf_lut.index("t=smpte2084")
+    bv_src = (REPO_ROOT / "pipeline" / "build_video.py").read_text(encoding="utf-8")
+    assert "--aces2-lut" not in bv_src and "--hdr-transfer" not in bv_src
 
-    # 2b. build_video exposes --aces2-lut CLI flag and forwards it to export_for_profile
-    bv_parser = build_video.build_cli() if hasattr(build_video, "build_cli") else None
-    if bv_parser is not None:
-        bv_args = bv_parser.parse_args(["--aces2-lut", str(cube_lut)])
-        assert bv_args.aces2_lut == str(cube_lut)
-    else:
-        bv_src = (REPO_ROOT / "pipeline" / "build_video.py").read_text(encoding="utf-8")
-        assert '"--aces2-lut"' in bv_src and '"aces2_lut_path"' in bv_src
-
-    # 3. qc_core.evaluate_export_encoding: HEVC Main 10 L6.2 hvc1 + ST 2086 passes; hev1/H.264/BT.709/no ST 2086 fail; Facebook SDR passes
+    # 3. qc_core.evaluate_export_encoding: HEVC Main L6.2 hvc1 BT.709 SDR passes; hev1/BT.2020/10-bit fail; Facebook SDR passes
     ok_hevc_probe = {
         "streams": [
             {
                 "codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1",
-                "profile": "Main 10", "level": 186, "pix_fmt": "yuv420p10le",
+                "profile": "Main", "level": 186, "pix_fmt": "yuv420p",
                 "field_order": "progressive",
                 "width": 7680, "height": 4320, "r_frame_rate": "60/1", "avg_frame_rate": "60/1",
-                "color_space": "bt2020nc", "color_primaries": "bt2020",
-                "color_transfer": "smpte2084", "color_range": "tv",
-                "bit_rate": str(150_000_000), "duration": "10.0",
+                "color_space": "bt709", "color_primaries": "bt709",
+                "color_transfer": "bt709", "color_range": "tv",
+                "bit_rate": str(80_000_000), "duration": "10.0",
             },
             {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "bit_rate": "384000", "duration": "10.0"},
         ],
-        "format": {"duration": "10.0", "bit_rate": str(150_384_000)},
+        "format": {"duration": "10.0", "bit_rate": str(80_384_000)},
     }
-    st2086_sd = [
-        {"side_data_type": "Mastering display metadata", "red_x": "34000/50000"},
-        {"side_data_type": "Content light level metadata", "max_content": 1000, "max_average": 400},
-    ]
     ok_vid = ok_hevc_probe["streams"][0]
     ok_au = ok_hevc_probe["streams"][1]
-    _, rep_ok = qc_core.evaluate_export_encoding("youtube-8k60", ok_vid, ok_au, hdr_side_data=st2086_sd)
-    assert rep_ok["ok"] is True, f"Unexpected errors for compliant HEVC 8K60 HDR: {rep_ok['violations']}"
+    _, rep_ok = qc_core.evaluate_export_encoding("youtube-8k60", ok_vid, ok_au)
+    assert rep_ok["ok"] is True, f"Unexpected errors for compliant HEVC 8K60 SDR: {rep_ok['violations']}"
 
     bad_tag_vid = {**ok_vid, "codec_tag_string": "hev1"}
-    _, rep_tag = qc_core.evaluate_export_encoding("youtube-8k60", bad_tag_vid, ok_au, hdr_side_data=st2086_sd)
+    _, rep_tag = qc_core.evaluate_export_encoding("youtube-8k60", bad_tag_vid, ok_au)
     assert rep_tag["ok"] is False
 
-    bad_bt709_vid = {**ok_vid, "color_primaries": "bt709"}
-    _, rep_bt709 = qc_core.evaluate_export_encoding("youtube-8k60", bad_bt709_vid, ok_au, hdr_side_data=st2086_sd)
-    assert rep_bt709["ok"] is False
+    bad_bt2020_vid = {**ok_vid, "color_primaries": "bt2020", "color_space": "bt2020nc", "color_transfer": "smpte2084"}
+    _, rep_bt2020 = qc_core.evaluate_export_encoding("youtube-8k60", bad_bt2020_vid, ok_au)
+    assert rep_bt2020["ok"] is False
 
-    _, rep_no_sd = qc_core.evaluate_export_encoding("youtube-8k60", ok_vid, ok_au, hdr_side_data=[])
-    assert rep_no_sd["ok"] is False
+    bad_10bit_vid = {**ok_vid, "profile": "Main 10", "pix_fmt": "yuv420p10le"}
+    _, rep_10bit = qc_core.evaluate_export_encoding("youtube-8k60", bad_10bit_vid, ok_au)
+    assert rep_10bit["ok"] is False
 
     ok_fb_vid = {
         "codec_type": "video", "codec_name": "h264", "codec_tag_string": "avc1",
@@ -1753,20 +1665,20 @@ def test_wave_a1_hevc_8k60_hdr_c2pa_and_tts_audio_mastering(tmp_path: Path, monk
     _, rep_fb = qc_core.evaluate_export_encoding("facebook-1080p60", ok_fb_vid, ok_au)
     assert rep_fb["ok"] is True, f"Unexpected errors for Facebook 1080p60 SDR: {rep_fb['violations']}"
 
-    # 4. qc_core.evaluate_export_encoding reports hdr_smpte_st_2086, closed_gop_2s, container_faststart, container_no_editlist
+    # 4. qc_core.evaluate_export_encoding reports color_bt709, gop_interval, container_fast_start, container_no_edit_list
     assert not hasattr(audio_master, "verify_export_profile")
+    assert not hasattr(qc_core, "probe_frame0_hdr_side_data")
     _, ver_res = qc_core.evaluate_export_encoding(
         ok_hevc_probe,
         profile="youtube-8k60",
-        hdr_side_data=st2086_sd,
         keyframe_info={"keyframe_indices": [0, 120, 240], "max_gop_frames": 120, "keyframe_count": 3},
         container_info={"fast_start": True, "edit_list": False},
     )
     assert ver_res["ok"] is True, f"evaluate_export_encoding violations: {ver_res['violations']}"
-    for key in ("hdr_smpte_st_2086", "gop_interval", "container_fast_start", "container_no_edit_list"):
+    for key in ("color_bt709", "gop_interval", "container_fast_start", "container_no_edit_list"):
         assert ver_res["checks"][key]["ok"] is True
 
-    # 5. build_video uses --verify-master (legacy verify_vp9_4k60 / --verify-vp9 purged) & canonical 8K60 checklist key + 600M bufsize
+    # 5. build_video uses --verify-master (legacy verify_vp9_4k60 / --verify-vp9 purged) & canonical 8K60 checklist key + 240M bufsize
     from pipeline import localization_and_publish as _loc_pub
 
     loc_cmd = build_video.build_localization_cmd(
@@ -1778,7 +1690,7 @@ def test_wave_a1_hevc_8k60_hdr_c2pa_and_tts_audio_mastering(tmp_path: Path, monk
     cadence_data = json.loads((REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json").read_text(encoding="utf-8"))
     assert "private_upload_8k60_checklist" in cadence_data
     assert "private_upload_vp9_8k60_checklist" not in cadence_data
-    assert cadence_data["publishing_cadence"]["long_form"]["export_profiles"]["youtube-8k60"]["bufsize"] == "600M"
+    assert cadence_data["publishing_cadence"]["long_form"]["export_profiles"]["youtube-8k60"]["bufsize"] == "240M"
 
     # 6. package_delivery C2PA JUMBF inspection, stripping (default) vs preserve, and manifest c2pa_audit
     png_c2pa = tmp_path / "frame_c2pa.png"
@@ -2034,7 +1946,7 @@ def test_wave31e_b_cadence_bufsize_editorial_drivers_and_chapter_sync(tmp_path: 
     assert (
         cadence_data["publishing_cadence"]["long_form"]["export_profiles"]["youtube-8k60"]["bufsize"]
         == expected_bufsize
-        == "600M"
+        == "240M"
     )
 
     drifted_cadence = json.loads(json.dumps(cadence_data))

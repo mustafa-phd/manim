@@ -55,6 +55,7 @@ from chapters._helpers import (
     cine_linear_hud as cine,
     cue_word_timestamps as _cue_word_timestamps,
     fit_width,
+    iraq_pass_phone as _build_iraq_pass_phone,
     lock_2d_hud as _lock_2d_hud,
     progress_bar_rtl,
     rtl_grid,
@@ -73,7 +74,6 @@ from components.layout import (
     editorial_line as _editorial_line,
     h_divider as _h_divider,
     icon_text_inline as _icon_text_inline,
-    iraq_pass_phone as _build_iraq_pass_phone,
     mark_lint_ignore as _mark_lint_ignore,
     mini_meter as _mini_meter,
     play_live_beats as _play_live_beats,
@@ -1101,14 +1101,13 @@ class S119RealTransaction(ShotScene):
         hdr = g.header_zone("اختبار واحد يكفي", accent=TEAL, title_size=62)
 
         phone = _build_iraq_pass_phone(
-            width=3.24,
-            height=3.85,
+            width=2.04,
+            height=4.04,
             accent=C.TEAL_LIGHT,
             status_color=TEAL,
-            title_text="عراق باس",
             show_qr=True,
         )
-        phone_plinth = _plinth_3d(3.05, TEAL)
+        phone_plinth = _plinth_3d(2.35, TEAL)
         right_col = Group(phone, phone_plinth).arrange(DOWN, buff=0.12)
         divider = _v_divider(height=3.8, color=TEAL, opacity=0.48)
 

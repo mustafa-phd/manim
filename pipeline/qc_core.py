@@ -12,7 +12,6 @@ import math
 import os
 import re
 import struct
-import subprocess
 import sys
 from collections.abc import Iterator, Mapping
 from fractions import Fraction
@@ -288,42 +287,6 @@ def probe_keyframes(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
     return compute_gop_stats_from_packets(packets)
 
 
-def probe_frame0_hdr_side_data(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
-    """Probe frame-0 HDR SEI side data (SMPTE ST 2086 Mastering Display & Content Light Level)."""
-    try:
-        proc = run_subprocess(
-            [
-                "ffprobe",
-                "-v",
-                "error",
-                "-select_streams",
-                "v:0",
-                "-show_frames",
-                "-read_intervals",
-                "%+#1",
-                "-of",
-                "json",
-                "-i",
-                _safe_ffmpeg_io_path(path),
-            ],
-            check=False,
-            timeout=timeout,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return []
-    if proc.returncode != 0:
-        return []
-    try:
-        payload = json.loads(proc.stdout or "{}")
-    except json.JSONDecodeError:
-        return []
-    frames = payload.get("frames") or []
-    return list(frames[0].get("side_data_list") or []) if frames else []
-
-
-_probe_frame0_hdr_side_data = probe_frame0_hdr_side_data
-
-
 def _derive_qc_core_profile(canonical: Mapping[str, object]) -> dict[str, object]:
     return {
         "name": canonical["name"],
@@ -335,7 +298,6 @@ def _derive_qc_core_profile(canonical: Mapping[str, object]) -> dict[str, object
         "level": canonical["ffprobe_level"],
         "pix_fmt": canonical["pix_fmt"],
         "video_tag": canonical["video_tag"],
-        "hdr": canonical["hdr"],
         "color_space": canonical["color_space"],
         "color_primaries": canonical["color_primaries"],
         "valid_color_transfers": tuple(canonical["valid_color_transfers"]),
@@ -370,9 +332,8 @@ def _resolve_export_spec(profile, v):
         return spec, None
     width = safe_int(v.get("width"))
     height = safe_int(v.get("height"))
-    codec = str(v.get("codec_name") or "").strip().lower()
     if (width, height) == (7680, 4320):
-        return EXPORT_PROFILES_QC["youtube-8k60-sdr" if codec == "h264" else "youtube-8k60"], None
+        return EXPORT_PROFILES_QC["youtube-8k60"], None
     if (width, height) == (1920, 1080):
         return EXPORT_PROFILES_QC["facebook-1080p60"], None
     return None, None
@@ -382,33 +343,31 @@ def _check_export_video(
     v,
     spec,
     *,
-    hdr_side_data,
     require_level,
     require_field_order,
     require_pix_fmt,
     require_video_profile,
     record,
 ):
-    """Validate video codec, tag, profile, level, geometry, fps, scan, pix_fmt, and HDR/SDR color."""
+    """Validate video codec, tag, profile, level, geometry, fps, scan, pix_fmt, and SDR BT.709 color."""
     v_codec = str(v.get("codec_name") or "").strip().lower()
     if spec is not None:
         exp_codec = str(spec["codec_name"])
         exp_profile = str(spec["profile"])
         exp_pix = str(spec["pix_fmt"])
         exp_tag = spec.get("video_tag")
-        is_hdr = bool(spec["hdr"])
         exp_space = str(spec["color_space"])
         exp_prim = str(spec["color_primaries"])
         valid_trcs = tuple(spec["valid_color_transfers"])
         exp_range = str(spec["color_range"])
     elif v_codec == "hevc":
-        exp_codec, exp_profile, exp_pix, exp_tag, is_hdr = "hevc", "Main 10", "yuv420p10le", "hvc1", True
-        exp_space, exp_prim, valid_trcs, exp_range = "bt2020nc", "bt2020", ("smpte2084", "arib-std-b67"), "tv"
+        exp_codec, exp_profile, exp_pix, exp_tag = "hevc", "Main", "yuv420p", "hvc1"
+        exp_space, exp_prim, valid_trcs, exp_range = "bt709", "bt709", ("bt709",), "tv"
     else:
-        exp_codec, exp_profile, exp_pix, exp_tag, is_hdr = "h264", "High", "yuv420p", None, False
+        exp_codec, exp_profile, exp_pix, exp_tag = "h264", "High", "yuv420p", None
         exp_space, exp_prim, valid_trcs, exp_range = "bt709", "bt709", ("bt709",), "tv"
 
-    color_std = "ITU-R BT.2100-3" if is_hdr else "ITU-R BT.709"
+    color_std = "ITU-R BT.709"
     if not v:
         record("video_codec", False, f"video_codec: missing video stream (expected codec_name={exp_codec!r})", actual=None, expected=exp_codec)
     else:
@@ -461,18 +420,16 @@ def _check_export_video(
     c_trc = str(v.get("color_transfer") or "").strip().lower()
     c_range = str(v.get("color_range") or "").strip().lower()
     color_actual = {"color_space": c_space, "color_primaries": c_prim, "color_transfer": c_trc}
-    if is_hdr:
-        ok_col = c_space == exp_space and c_prim == exp_prim and c_trc in valid_trcs
-        record("color_bt2100_3", ok_col, f"color_bt2100_3: ({v.get('color_space')}, {v.get('color_primaries')}, {v.get('color_transfer')}) != ({exp_space!r}, {exp_prim!r}, {valid_trcs!r})" if not ok_col else f"ITU-R BT.2100-3 HDR ({c_space}/{c_prim}/{c_trc})", actual=color_actual, expected={"color_space": exp_space, "color_primaries": exp_prim, "color_transfer": list(valid_trcs)})
-        if c_trc == "smpte2084" and (hdr_side_data is not None or "side_data_list" in v):
-            sd_types = {str(item.get("side_data_type") or "").strip().lower() for item in [*(v.get("side_data_list") or []), *(hdr_side_data or [])] if isinstance(item, Mapping)}
-            has_md, has_cll = "mastering display metadata" in sd_types, "content light level metadata" in sd_types
-            record("hdr_smpte_st_2086", has_md and has_cll, "SMPTE ST 2086 Mastering Display & Content Light Level metadata present" if (has_md and has_cll) else f"hdr_smpte_st_2086: missing SMPTE ST 2086 metadata (mastering_display={has_md}, content_light_level={has_cll})", actual={"mastering_display": has_md, "content_light_level": has_cll}, expected={"mastering_display": True, "content_light_level": True})
-            has_40 = any(tok in t for t in sd_types for tok in ("2094-40", "hdr10+", "dynamic hdr plus"))
-            record("hdr_smpte_st_2094_40", True, "SMPTE ST 2094-40 dynamic HDR metadata present" if has_40 else "SMPTE ST 2094-40 absent; SMPTE ST 2086 active", actual={"present": has_40, "standard": "SMPTE ST 2094-40"}, expected="optional (SMPTE ST 2086 static fallback)")
-    else:
-        ok_col = (c_space, c_prim, c_trc) == (exp_space, exp_prim, valid_trcs[0])
-        record("color_bt709", ok_col, f"color_bt709: ({v.get('color_space')}, {v.get('color_primaries')}, {v.get('color_transfer')}) != ('bt709', 'bt709', 'bt709')" if not ok_col else "color_space/color_primaries/color_transfer='bt709'", actual=color_actual, expected={"color_space": exp_space, "color_primaries": exp_prim, "color_transfer": valid_trcs[0]})
+    ok_col = (c_space, c_prim, c_trc) == (exp_space, exp_prim, valid_trcs[0])
+    record(
+        "color_bt709",
+        ok_col,
+        f"color_bt709: ({v.get('color_space')}, {v.get('color_primaries')}, {v.get('color_transfer')}) != ('bt709', 'bt709', 'bt709')"
+        if not ok_col
+        else "color_space/color_primaries/color_transfer='bt709'",
+        actual=color_actual,
+        expected={"color_space": exp_space, "color_primaries": exp_prim, "color_transfer": valid_trcs[0]},
+    )
 
     ok_range = c_range == exp_range
     record("color_range", ok_range, f"color_range: color_range={c_range!r} (expected {exp_range!r} limited {color_std})" if not ok_range else f"color_range={exp_range!r} (limited {color_std})", actual=c_range or None, expected=exp_range)
@@ -599,7 +556,6 @@ def evaluate_export_encoding(
     container_info=None,
     keyframe_info=None,
     loudness_info=None,
-    hdr_side_data=None,
     profile=None,
     standard="youtube",
     check_bitrate=True,
@@ -645,7 +601,6 @@ def evaluate_export_encoding(
     video_metrics, fps = _check_export_video(
         v,
         spec,
-        hdr_side_data=hdr_side_data,
         require_level=require_level,
         require_field_order=require_field_order,
         require_pix_fmt=require_pix_fmt,
@@ -1635,9 +1590,9 @@ def main():
         "--profile",
         "--export-profile",
         dest="export_profile",
-        choices=("youtube-8k60", "youtube", "youtube-8k60-sdr", "facebook-1080p60", "facebook"),
+        choices=("youtube-8k60", "youtube", "facebook-1080p60", "facebook"),
         default=None,
-        help="Optional export profile for strict HEVC/H.264 level, HDR/SDR color, & VBR bitrate verification.",
+        help="Optional export profile for strict HEVC/H.264 level, SDR ITU-R BT.709 color, & VBR bitrate verification.",
     )
     a.add_argument("--timeline", help="*.timeline.json from SyncedScene")
     a.add_argument("--frames", help="directory for 1 frame/s full-resolution JPEGs")
@@ -1709,12 +1664,6 @@ def main():
     if ld:
         facts["loudness"] = ld
 
-    hdr_side_data = None
-    prof_spec = EXPORT_PROFILES_QC.get(str(a.export_profile).strip().lower()) if a.export_profile else None
-    is_hdr_eval = bool(prof_spec["hdr"]) if prof_spec is not None else (str((v or {}).get("codec_name") or "").lower() == "hevc")
-    if v and is_hdr_eval and probe is _DEFAULT_PROBE:
-        hdr_side_data = _probe_frame0_hdr_side_data(a.file)
-
     export_issues, export_report = evaluate_export_encoding(
         fmt,
         v,
@@ -1722,7 +1671,6 @@ def main():
         mp4_info=mp4_info,
         keyframe_info=keyframe_info,
         loudness_info=ld,
-        hdr_side_data=hdr_side_data,
         profile=a.export_profile,
         standard=a.standard,
         check_bitrate=bool(a.export_profile),

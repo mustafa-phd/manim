@@ -250,23 +250,6 @@ def _hash_file_cached(
     return h.hexdigest()
 
 
-def get_asset_content_hash(path: Path | str) -> str:
-    """Return SHA-256 hex digest for `path` using the bounded 5-tuple stat-keyed LRU cache."""
-    p = Path(path)
-    st = p.stat()
-    return _hash_file_cached(str(p.resolve()), st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino)
-
-
-def clear_fingerprint_cache() -> None:
-    """Clear the in-process source file SHA-256 fingerprint cache."""
-    _hash_file_cached.cache_clear()
-
-
-def fingerprint_cache_info():
-    """Return `CacheInfo(hits, misses, maxsize, currsize)` for the source file hash cache."""
-    return _hash_file_cached.cache_info()
-
-
 def _source_fingerprint(source_path):
     """Return a deterministic content-based fingerprint (size, sha256) for a source file.
 
@@ -1636,37 +1619,6 @@ class ChapterPlateEngine:
             canvas = canvas.rotate(tilt, resample=Image.Resampling.BICUBIC, expand=True)
         return self.obj_mob(canvas, key, width)
 
-    def phone_obj(
-        self,
-        width: float = 3.4,
-        top: tuple[int, int, int] = (20, 90, 92),
-        bottom: tuple[int, int, int] = (16, 10, 62),
-        rim: tuple[int, int, int] = (45, 212, 191),
-        dots: bool = True,
-        tilt: float = 0,
-        screen_title: str | None = "الخدمات الرقمية",
-        screen_subtitle: str | None = "بوابة الخدمات",
-        photo_path: str | Path | None = None,
-    ):
-        """Realistic 3D hardware smartphone delegated to the unified PIL renderer in `components.realmedia`."""
-        from components.realmedia import render_phone_plate
-
-        out = render_phone_plate(
-            tilt=tilt,
-            top=top,
-            bottom=bottom,
-            rim=rim,
-            dots=dots,
-            show_cta=False,
-            photo_path=photo_path,
-            screen_title=screen_title,
-            screen_subtitle=screen_subtitle,
-            cache_dir=self.cache_dir,
-        )
-        mob = _manim().ImageMobject(str(out))
-        mob.scale_to_fit_width(width)
-        return mob
-
 
 __all__ = [
     "INDIGO_RGB", "DARK_VIGNETTE_RGB", "SCRIM_RGB", "SHADOW_HEX",
@@ -1674,7 +1626,6 @@ __all__ = [
     "CANONICAL_ASSET_PREFIXES",
     "register_asset_resolver", "composite_radial_glow", "make_radial_glow_image",
     "get_frame_dimensions", "plate_resolution_for_frame", "resolve_plate_resolution",
-    "clear_fingerprint_cache",
     "resolve_contained_asset_path", "resolve_canonical_asset_path",
     "atomic_save_image", "fast_gaussian_blur", "open_asset_rgb", "cache_key", "cover_crop", "grade_image",
     "vignette_image", "scrim_image", "finish_plate_image",

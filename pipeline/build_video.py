@@ -980,11 +980,11 @@ def _plate_resolution_for_mode(mode: str, *, profile: str | None = None) -> str:
     """
     m = str(mode or "preview").strip().lower()
     p = str(profile or "").strip().lower()
-    if m in ("8k", "8k60", "youtube-8k60", "youtube-8k60-hdr", "youtube-8k60-vvc", "youtube-8k60-sdr", "youtube-8k", "youtube", "master-8k"):
+    if m in ("8k", "8k60", "youtube-8k60", "youtube-8k60-vvc", "youtube-8k", "youtube", "master-8k"):
         return "8k"
     if p in ("facebook-1080p60", "facebook-1080p", "facebook", "fb"):
         return "1080p"
-    if p in ("youtube-8k60", "youtube-8k60-hdr", "youtube-8k60-vvc", "youtube-8k60-sdr", "youtube-8k", "youtube-8k-vvc", "youtube-8k-sdr", "youtube", "youtube-hdr", "youtube-hevc", "youtube-h265", "youtube-vvc", "youtube-sdr", "8k", "8k-vvc", "8k-sdr", "vvc-hdr", "h266"):
+    if p in ("youtube-8k60", "youtube-8k60-vvc", "youtube-8k", "youtube-8k-vvc", "youtube", "youtube-hevc", "youtube-h265", "youtube-vvc", "8k", "8k-vvc", "h266"):
         return "8k"
     if m in ("master", "4k", "4k60", "2160p", "master-4k"):
         return "4k"
@@ -993,81 +993,6 @@ def _plate_resolution_for_mode(mode: str, *, profile: str | None = None) -> str:
     if m in ("draft", "480p"):
         return "480p"
     return "720p"
-
-
-def resolve_aces2_color_transform(
-    *,
-    target: str = "hdr_pq",
-    ocio_config: str | Path | None = None,
-    aces2_lut_path: str | Path | None = None,
-) -> dict[str, Any]:
-    """Resolve optional baked ACES 2.0 `.cube` LUT (`lut3d=file='...':interp=tetrahedral`)
-    or accurately labeled `ITU-R BT.2100-3 zscale` / BT.709 SDR tone-mapping when no ACES 2.0 LUT is supplied."""
-    tgt = str(target or "hdr_pq").strip().lower()
-    if tgt not in {"hdr_pq", "hdr_hlg", "sdr_bt709"}:
-        raise ValueError(f"Unsupported ACES 2.0 color target {target!r}; expected hdr_pq, hdr_hlg, or sdr_bt709")
-
-    lut_file = Path(aces2_lut_path) if aces2_lut_path is not None else None
-    if lut_file is not None and lut_file.is_file():
-        esc_lut = audio_master.escape_ffmpeg_filter_path(lut_file)
-        return {
-            "standard": audio_master.ACES_2_0_STANDARD,
-            "drt": audio_master.ACES_2_0_DRT,
-            "active_transform": f"{audio_master.ACES_2_0_STANDARD} (.cube 3D LUT)",
-            "is_aces2_active": True,
-            "target": tgt,
-            "backend": "lut3d_aces2",
-            "fallback_used": False,
-            "lut_path": str(lut_file),
-            "ffmpeg_filter": f"lut3d=file='{esc_lut}':interp=tetrahedral",
-            "reason": "Baked ACES 2.0 Output Transform .cube 3D LUT active via lut3d tetrahedral interpolation",
-        }
-
-    cfg_path = Path(ocio_config) if ocio_config is not None else None
-    ocio_available = False
-    try:
-        import importlib.util
-        ocio_available = importlib.util.find_spec("PyOpenColorIO") is not None
-    except Exception:
-        ocio_available = False
-
-    if ocio_available and cfg_path is not None and cfg_path.is_file():
-        return {
-            "standard": audio_master.ACES_2_0_STANDARD,
-            "drt": audio_master.ACES_2_0_DRT,
-            "active_transform": f"{audio_master.ACES_2_0_STANDARD} (OpenColorIO)",
-            "is_aces2_active": True,
-            "target": tgt,
-            "backend": "ocio_aces2",
-            "fallback_used": False,
-            "ocio_config": str(cfg_path),
-            "ffmpeg_filter": None,
-            "reason": "OpenColorIO ACES 2.0 Output Transform config active",
-        }
-
-    if tgt == "sdr_bt709":
-        fb_filter = audio_master._build_hdr_to_bt709_tonemap_filter(
-            width=1920, height=1080, fps=60, pix_fmt="yuv420p",
-            input_color_space="bt2020nc", input_color_primaries="bt2020",
-            input_color_transfer="smpte2084", input_color_range="tv",
-        )
-    else:
-        trc = "arib-std-b67" if tgt == "hdr_hlg" else "smpte2084"
-        fb_filter = audio_master._build_bt2100_3_zscale_filter(
-            width=7680, height=4320, fps=60, pix_fmt="yuv420p10le", target_trc=trc,
-        )
-    return {
-        "standard": audio_master.ACES_2_0_STANDARD,
-        "drt": audio_master.ACES_2_0_DRT,
-        "active_transform": "ITU-R BT.2100-3 zscale",
-        "is_aces2_active": False,
-        "target": tgt,
-        "backend": "zscale_bt2100_3",
-        "fallback_used": True,
-        "ocio_available": ocio_available,
-        "ffmpeg_filter": fb_filter,
-        "reason": "No baked ACES 2.0 .cube LUT supplied; using ITU-R BT.2100-3 zscale (FFmpeg zscale does not implement ACES 2.0)",
-    }
 
 
 def _manim_quality_spec(mode: str) -> tuple[str, int]:
@@ -3182,23 +3107,12 @@ def _build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--music", help="Optional music bed for --finalize or --dubbing-stems/--export-stems (auto-ducked under voice).")
     parser.add_argument("--timeline", help="Optional SFX timeline JSON for --finalize or --dubbing-stems/--export-stems.")
     parser.add_argument("--standard", choices=["youtube", "ebu", "atsc"], default="youtube", help="Loudness target.")
-    parser.add_argument("--codec", choices=["h264", "hevc", "prores"], default="h264", help="Master codec (h264 BT.709 SDR, hevc H.265 Main 10 BT.2100-3 HDR, or prores 422 HQ mezzanine).")
+    parser.add_argument("--codec", choices=["h264", "hevc", "prores"], default="h264", help="Master codec (h264 BT.709 SDR, hevc H.265 Main BT.709 SDR, or prores 422 HQ mezzanine).")
     parser.add_argument(
         "--profile",
         choices=(*audio_master.EXPORT_PROFILES.keys(), *audio_master.EXPORT_PROFILE_ALIASES.keys()),
         default=None,
-        help="Canonical main 16:9 export profile (youtube-8k60 [BT.2100-3 HDR], youtube-8k60-sdr [BT.709 SDR], or facebook-1080p60 [BT.709 SDR]).",
-    )
-    parser.add_argument(
-        "--hdr-transfer",
-        choices=["pq", "hlg", "smpte2084", "arib-std-b67"],
-        default=None,
-        help="ITU-R BT.2100-3 HDR transfer function for HDR profiles (pq/smpte2084 default or hlg/arib-std-b67).",
-    )
-    parser.add_argument(
-        "--aces2-lut",
-        default=None,
-        help="Optional baked ACES 2.0 .cube 3D LUT path applied in floating-point RGB (gbrpf32le) before PQ/BT.2020 conversion.",
+        help="Canonical main 16:9 SDR ITU-R BT.709 export profile (youtube-8k60 [HEVC Main] or facebook-1080p60 [H.264 High@L4.2]).",
     )
     parser.add_argument("--two-pass", action="store_true", help="Enable true 2-pass Constrained VBR encoding for --profile exports.")
     parser.add_argument(
@@ -3366,9 +3280,8 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
             plan["render_commands"] = smoke_cmds
 
     if args.profile:
-        hdr_transfer = getattr(args, "hdr_transfer", None)
         try:
-            profile_spec = audio_master.get_export_profile(args.profile, hdr_transfer=hdr_transfer)
+            profile_spec = audio_master.get_export_profile(args.profile)
         except ValueError as exc:
             parser.error(str(exc))
         if (args.master or args.render_8k) and not args.video:
@@ -3386,18 +3299,17 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
         planned_out = Path(args.out) if args.out else (ctx["ep_dist_dir"] / str(profile_spec["default_filename"]))
         plan.update({"export_profile": profile_spec, "export_source": str(planned_src), "export_out": str(planned_out)})
         if args.two_pass:
-            pass_stem = "x265_2pass" if bool(profile_spec.get("hdr")) else "x264_2pass"
+            is_x265 = str(profile_spec.get("video_codec") or "").lower() == "libx265"
+            pass_stem = "x265_2pass" if is_x265 else "x264_2pass"
             p1, p2 = audio_master.build_export_profile_two_pass_cmds(
                 planned_src, planned_out, args.profile,
                 passlogfile=Path(tempfile.gettempdir()) / f"ffmpeg_2pass_{args.profile}" / pass_stem,
                 audio_path=args.voice,
-                hdr_transfer=hdr_transfer,
             )
             plan["export_cmds"], plan["export_cmd"] = [p1, p2], p2
         else:
             plan["export_cmd"] = audio_master.build_export_profile_cmd(
                 planned_src, planned_out, args.profile, audio_path=args.voice,
-                hdr_transfer=hdr_transfer,
             )
     print(json.dumps(plan, ensure_ascii=False, indent=2))
 
@@ -3676,9 +3588,8 @@ def _handle_finalize_and_stems(args: argparse.Namespace, parser: argparse.Argume
 def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentParser, ctx: dict[str, Any]) -> None:
     if not args.profile:
         return
-    hdr_transfer = getattr(args, "hdr_transfer", None)
     try:
-        profile_spec = audio_master.get_export_profile(args.profile, hdr_transfer=hdr_transfer)
+        profile_spec = audio_master.get_export_profile(args.profile)
     except ValueError as exc:
         parser.error(str(exc))
     default_master = ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_master.mp4"
@@ -3697,11 +3608,6 @@ def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentPa
         else (ctx["profile_audio_override"] if ctx["profile_audio_override"] is not None else args.voice)
     )
     export_kwargs: dict[str, Any] = {"audio_path": resolved_audio}
-    if hdr_transfer is not None:
-        export_kwargs["hdr_transfer"] = hdr_transfer
-    aces2_lut = getattr(args, "aces2_lut", None)
-    if aces2_lut:
-        export_kwargs["aces2_lut_path"] = aces2_lut
     is_mixed_wav = bool(ctx.get("profile_audio_is_mixed_wav"))
     if args.two_pass:
         export_kwargs["two_pass"] = True
