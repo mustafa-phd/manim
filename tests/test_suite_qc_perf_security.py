@@ -2613,6 +2613,154 @@ def test_channel_branding_banner_safe_zone_horizontal_inset_and_symmetry(tmp_pat
     assert any("horizontal asymmetry" in v for v in crowded_res["violations"])
 
 
+def test_channel_branding_hero_title_font_weight_guard(tmp_path: Path, monkeypatch):
+    """Ensure Black/Bold Arabic font resolution never silently degrades to Regular and banner hero titles stay Black/Bold."""
+    import re
+    import shutil
+    from types import SimpleNamespace
+
+    from components import arabic as arabic_mod
+    from pipeline import brand_assets
+
+    # 1. Canonical banners must pass hero title width/height weight ratio (>= 6.35; Regular=5.94, Bold=6.44, Black=6.77)
+    for plat, fname in (("youtube", "banner_youtube.svg"), ("facebook", "banner_facebook.svg")):
+        res = brand_assets.brand_audit_banner_safe_zones(REPO_ROOT / "assets" / "brand" / fname, plat)
+        assert res["ok"] is True, (plat, res["violations"])
+        ratio = res["hero_title_width_height_ratio"]
+        assert ratio is not None and ratio >= brand_assets.BANNER_HERO_TITLE_MIN_WIDTH_HEIGHT_RATIO, (plat, ratio)
+
+    # 2. Negative-injection test: Regular-weight #heroTitleText bbox (698.64x117.60 -> ratio 5.941) fails QC
+    fb_src = (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
+    thin_svg_text, count = re.subn(
+        r'(<g\s+id="heroTitleText"[^>]*data-bbox=")[^"]+(")',
+        r"\g<1>387.36,355.20,1086.00,472.80\2",
+        fb_src,
+        count=1,
+    )
+    assert count == 1
+    thin_fb = tmp_path / "banner_facebook.svg"
+    thin_fb.write_text(thin_svg_text, encoding="utf-8")
+    thin_res = brand_assets.brand_audit_banner_safe_zones(thin_fb, "facebook")
+    assert thin_res["ok"] is False
+    assert thin_res["hero_title_width_height_ratio"] == 5.941
+    assert any("Hero title weight regression" in v for v in thin_res["violations"])
+
+    # 3. Font resolution guards against Regular-weight degradation (requires real NotoKufiArabic Regular/Bold TTFs if installed)
+    reg_candidates = [
+        Path("/usr/share/fonts/truetype/noto/NotoKufiArabic-Regular.ttf"),
+        REPO_ROOT / "assets" / "fonts" / "NotoKufiArabic-Regular.ttf",
+    ]
+    bold_candidates = [
+        Path("/usr/share/fonts/truetype/noto/NotoKufiArabic-Bold.ttf"),
+        REPO_ROOT / "assets" / "fonts" / "NotoKufiArabic-Bold.ttf",
+    ]
+    reg_src = next((p for p in reg_candidates if p.is_file()), None)
+    bold_src = next((p for p in bold_candidates if p.is_file()), None)
+
+    if reg_src is not None:
+        reg_w, reg_var = arabic_mod._inspect_sfnt_weight(reg_src)
+        assert reg_w == 400 and reg_var is False
+
+        # 3a. NOTO_KUFI_FONT_PATH pointing to Regular must be rejected by _brand_find_kufi_font("Black")
+        arabic_mod.resolve_kufi_font_path.cache_clear()
+        monkeypatch.setenv("NOTO_KUFI_FONT_PATH", str(reg_src))
+        with pytest.raises(ValueError, match="usWeightClass=400 < 700"):
+            brand_assets._brand_find_kufi_font("Black")
+        monkeypatch.delenv("NOTO_KUFI_FONT_PATH", raising=False)
+
+        # 3b. Font dir with ONLY Regular + fc-match returning Regular for Black/ExtraBold/Bold must fail loudly
+        only_reg_dir = tmp_path / "only_reg"
+        only_reg_dir.mkdir()
+        only_reg = only_reg_dir / "NotoKufiArabic-Regular.ttf"
+        shutil.copy2(reg_src, only_reg)
+        monkeypatch.setattr(arabic_mod, "_portable_font_dirs", lambda: [only_reg_dir])
+        monkeypatch.setattr(arabic_mod.shutil, "which", lambda _cmd: "/usr/bin/fc-match")
+        monkeypatch.setattr(
+            arabic_mod.subprocess,
+            "run",
+            lambda *_a, **_kw: SimpleNamespace(stdout=f"{only_reg}\nNoto Kufi Arabic\n", returncode=0),
+        )
+        arabic_mod.resolve_kufi_font_path.cache_clear()
+        with pytest.raises(FileNotFoundError):
+            arabic_mod.resolve_kufi_font_path("Black")
+        arabic_mod.resolve_kufi_font_path.cache_clear()
+
+        # 3c. When fc-match returns Regular for Black/ExtraBold and Bold for Bold, resolve_kufi_font_path("Black")
+        #     rejects Regular and falls back cleanly to Bold (usWeightClass=700 >= 700)
+        if bold_src is not None:
+            bold_w, bold_var = arabic_mod._inspect_sfnt_weight(bold_src)
+            assert bold_w == 700 and bold_var is False
+
+            empty_dir = tmp_path / "empty_fonts"
+            empty_dir.mkdir()
+            monkeypatch.setattr(arabic_mod, "_portable_font_dirs", lambda: [empty_dir])
+
+            def _fake_fc_match(cmd, **_kw):
+                query = cmd[-1]
+                if query.endswith("style=Bold"):
+                    return SimpleNamespace(stdout=f"{bold_src}\nNoto Kufi Arabic\n", returncode=0)
+                return SimpleNamespace(stdout=f"{only_reg}\nNoto Kufi Arabic\n", returncode=0)
+
+            monkeypatch.setattr(arabic_mod.subprocess, "run", _fake_fc_match)
+            arabic_mod.resolve_kufi_font_path.cache_clear()
+            resolved = Path(arabic_mod.resolve_kufi_font_path("Black"))
+            assert resolved == bold_src
+            res_w, _ = arabic_mod._inspect_sfnt_weight(resolved)
+            assert res_w is not None and res_w >= 700
+            arabic_mod.resolve_kufi_font_path.cache_clear()
+
+            # 3d. VariableFont wght instancing + HarfBuzz set_variations path (when uharfbuzz + fontTools are installed)
+            import importlib.util
+
+            if importlib.util.find_spec("uharfbuzz") and importlib.util.find_spec("fontTools"):
+                import fontTools.varLib.instancer as ft_instancer
+                import uharfbuzz as hb
+                from fontTools.ttLib import TTFont
+
+                calls: dict[str, object] = {}
+
+                class _FakeAxis:
+                    axisTag = "wght"
+                    minValue = 100.0
+                    maxValue = 900.0
+
+                class _FakeFvar:
+                    axes = [_FakeAxis()]
+
+                orig_ttfont = TTFont
+
+                def _ttfont_with_fvar(*args, **kwargs):
+                    font = orig_ttfont(*args, **kwargs)
+                    font["fvar"] = _FakeFvar()
+                    return font
+
+                def _fake_instantiate(font, axis_limits, inplace=False):
+                    calls["instancer_limits"] = dict(axis_limits)
+                    del font["fvar"]
+                    return font
+
+                orig_hb_font = hb.Font
+
+                class _SpyHbFont(orig_hb_font):
+                    def set_variations(self, variations):
+                        calls["hb_variations"] = dict(variations)
+
+                monkeypatch.setattr("fontTools.ttLib.TTFont", _ttfont_with_fvar)
+                monkeypatch.setattr(ft_instancer, "instantiateVariableFont", _fake_instantiate)
+                monkeypatch.setattr(hb, "Font", _SpyHbFont)
+                monkeypatch.setattr(brand_assets, "_brand_find_kufi_font", lambda _w: bold_src)
+
+                paths, bbox = brand_assets.brand_shape_arabic_to_svg_paths(
+                    brand_assets.BRAND_CHANNEL_TITLE_AR,
+                    font_weight="Black",
+                    font_size=98.0,
+                )
+                assert len(paths) > 0 and bbox[2] > bbox[0]
+                assert calls.get("hb_variations") == {"wght": 900.0}
+                assert calls.get("instancer_limits") == {"wght": 900.0}
+        arabic_mod.resolve_kufi_font_path.cache_clear()
+
+
 def test_final_sweep_smartphone_decimal_bignum_width_and_hierarchy_ast_guards(tmp_path):
     """Automated AST QC guards catch squat smartphones, raw DecimalNumber, sub-38pt bignum,
     max_width > 10.4, and inverted primary/secondary typography hierarchy."""

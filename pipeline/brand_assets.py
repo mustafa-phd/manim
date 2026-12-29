@@ -38,7 +38,7 @@ from typing import Any
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
-from components.arabic import resolve_kufi_font_path
+from components.arabic import _inspect_sfnt_weight, resolve_kufi_font_path
 from components.icons import sanitize_svg_markup
 from pipeline.common import (
     PNG_CICP_SRGB_PAYLOAD,
@@ -128,6 +128,9 @@ FB_SAFE = (180.0, 150.0, 1460.0, 774.0)
 # Banner safe-zone horizontal breathing-room & left-right balance guards
 BANNER_SAFE_MIN_HORIZONTAL_INSET_PCT = 2.0
 BANNER_SAFE_MAX_HORIZONTAL_ASYMMETRY_PCT = 1.5
+# Hero title «الفرقدي العراقي» minimum width/height ratio guard against Regular-weight degradation
+# (Regular=5.94, Bold=6.44, ExtraBold=6.61, Black=6.77 — scale-invariant across 98px FB & 114px YT)
+BANNER_HERO_TITLE_MIN_WIDTH_HEIGHT_RATIO = 6.35
 
 AVATAR_CANVAS = (1080, 1080)
 AVATAR_RADIUS = 540.0
@@ -163,10 +166,20 @@ BRAND_SUBPROCESS_TIMEOUT = 60
 # 1. Arabic Font Resolution & HarfBuzz RTL Path Outlining
 # ---------------------------------------------------------------------------
 
+_KUFI_WEIGHT_WGHT_AXIS: dict[str, int] = {
+    "black": 900,
+    "extrabold": 800,
+    "bold": 700,
+    "semibold": 600,
+    "medium": 500,
+    "regular": 400,
+}
+
+
 def _brand_find_kufi_font(weight: str) -> Path:
     """Locate Noto Kufi Arabic TTF font for the requested weight via portable cross-platform resolution."""
     weight_norm = weight.strip().lower()
-    if weight_norm not in ("black", "extrabold", "bold", "semibold", "medium", "regular"):
+    if weight_norm not in _KUFI_WEIGHT_WGHT_AXIS:
         raise ValueError(f"Unsupported Noto Kufi Arabic weight: {weight!r}")
     cap = {
         "black": "Black",
@@ -176,7 +189,15 @@ def _brand_find_kufi_font(weight: str) -> Path:
         "medium": "Medium",
         "regular": "Regular",
     }[weight_norm]
-    return Path(resolve_kufi_font_path(cap))
+    font_path = Path(resolve_kufi_font_path(cap))
+    if weight_norm in ("black", "extrabold", "bold"):
+        us_weight, is_var = _inspect_sfnt_weight(font_path)
+        if not is_var and us_weight is not None and us_weight < 700:
+            raise ValueError(
+                f"Resolved Noto Kufi Arabic font {font_path.name!r} has OS/2 usWeightClass={us_weight} < 700 "
+                f"for requested weight {cap!r} (refusing to silently degrade to Regular)"
+            )
+    return font_path
 
 
 def brand_shape_arabic_to_svg_paths(
@@ -197,14 +218,41 @@ def brand_shape_arabic_to_svg_paths(
     from fontTools.pens.transformPen import TransformPen
     from fontTools.ttLib import TTFont
 
+    weight_norm = font_weight.strip().lower()
+    target_wght = _KUFI_WEIGHT_WGHT_AXIS.get(weight_norm)
+    if target_wght is None:
+        raise ValueError(f"Unsupported Noto Kufi Arabic weight: {font_weight!r}")
+
     font_path = _brand_find_kufi_font(font_weight)
     font_bytes = font_path.read_bytes()
 
+    tt_font = TTFont(io.BytesIO(font_bytes))
     hb_blob = hb.Blob(font_bytes)
     hb_face = hb.Face(hb_blob)
     hb_font = hb.Font(hb_face)
     upem = hb_face.upem
     hb_font.scale = (upem, upem)
+
+    if "fvar" in tt_font:
+        wght_axis = next((ax for ax in tt_font["fvar"].axes if ax.axisTag == "wght"), None)
+        if wght_axis is not None:
+            if weight_norm in ("black", "extrabold", "bold") and wght_axis.maxValue < 700:
+                raise ValueError(
+                    f"Variable font {font_path.name!r} max wght={wght_axis.maxValue} < 700 "
+                    f"for requested weight {font_weight!r}"
+                )
+            clamped_wght = max(float(wght_axis.minValue), min(float(wght_axis.maxValue), float(target_wght)))
+            hb_font.set_variations({"wght": clamped_wght})
+            from fontTools.varLib.instancer import instantiateVariableFont
+
+            tt_font = instantiateVariableFont(tt_font, {"wght": clamped_wght}, inplace=False)
+    elif weight_norm in ("black", "extrabold", "bold") and "OS/2" in tt_font:
+        us_weight = int(tt_font["OS/2"].usWeightClass)
+        if us_weight < 700:
+            raise ValueError(
+                f"Static font {font_path.name!r} has OS/2 usWeightClass={us_weight} < 700 "
+                f"for requested weight {font_weight!r} (refusing to render thin hero/bold text)"
+            )
 
     buf = hb.Buffer()
     buf.add_str(text)
@@ -213,7 +261,6 @@ def brand_shape_arabic_to_svg_paths(
     buf.language = "ar"
     hb.shape(hb_font, buf)
 
-    tt_font = TTFont(io.BytesIO(font_bytes))
     glyph_set = tt_font.getGlyphSet()
     scale = float(font_size) / float(upem)
 
@@ -1360,8 +1407,17 @@ def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, An
             violations.append(
                 f"RTL layout violation: #bannerEmblem cx={emblem_cx:.1f} must be right of #heroTitleText cx={title_cx:.1f}"
             )
+    hero_title_wh_ratio: float | None = None
     if title_bb is not None:
+        title_w = title_bb[2] - title_bb[0]
         title_h = title_bb[3] - title_bb[1]
+        if title_h > 0.0:
+            hero_title_wh_ratio = round(title_w / title_h, 3)
+            if hero_title_wh_ratio < BANNER_HERO_TITLE_MIN_WIDTH_HEIGHT_RATIO:
+                violations.append(
+                    f"Hero title weight regression: #heroTitleText width/height ratio {hero_title_wh_ratio:.3f} "
+                    f"< {BANNER_HERO_TITLE_MIN_WIDTH_HEIGHT_RATIO:.2f} (indicates Regular weight degradation)"
+                )
         for sec_id in ("editorialPillarsText",):
             sec_bb = text_bboxes.get(sec_id)
             if sec_bb is not None and (sec_bb[3] - sec_bb[1]) > title_h * 0.67:
@@ -1431,6 +1487,7 @@ def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, An
         "platform": platform,
         "file": svg_path.name,
         "mobile_legibility_360px": mobile_legibility,
+        "hero_title_width_height_ratio": hero_title_wh_ratio,
         "horizontal_balance": horizontal_balance,
         "violations": violations,
     }
