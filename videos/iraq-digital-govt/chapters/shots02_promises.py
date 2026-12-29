@@ -929,66 +929,96 @@ class S13SameName(ShotScene):
 
 
 def _build_merge_vs_silo_diagram() -> Group:
-    """Boxless RTL architectural comparison: Unified Gateway (RIGHT) vs Duplicated Silos (LEFT)
-    with realistic tall ~9:19.5 smartphones (`smartphone_mockup()`), Ur Portal visual, unified
-    consistent arrow colors, and a top-aligned crisp vertical divider line."""
+    """Boxless RTL architectural comparison: Unified Gateway (RIGHT) vs Duplicated Silos (LEFT).
+
+    Pairs a crisply proportioned official Ur Portal logo («بوابة أور») with a boxless, uncircled
+    vector question-mark emblem + name («عراق باس», which has no official logo), symmetric
+    converging TEAL arrows on the right, parallel separated CORAL dashed silos on the left, and
+    a top-aligned crisp vertical divider line.
+    """
+    from components.icons import paired_icon_height
+
     teal_c = ui_color(TEAL, C.BG)
     gold_c = ui_color(GOLD, C.BG)
     coral_c = ui_color(CORAL, C.BG)
-    col_w = 4.55
-
+    col_w = 4.65
     ur_logo_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "ur_portal.png"
 
-    def _ur_visual(accent_col: str) -> Group:
+    def _ur_entity(accent_col: str) -> Group:
         ur_emblem = ImageMobject(str(ur_logo_path))
-        ur_emblem.scale_to_fit_height(1.12)
+        ur_emblem.scale_to_fit_height(0.50)
         ur_emblem.lint_ignore = True
-        ur_cap = _ch02_secondary_lbl("بوابة أور", max_width=1.65, color=C.CREAM, size=24)
-        ur_bar = Line(LEFT * 0.62, RIGHT * 0.62, color=accent_col, stroke_width=2.4, stroke_opacity=0.82)
-        return Group(ur_emblem, ur_cap, ur_bar).arrange(DOWN, buff=0.10)
+        ur_cap = _ch02_secondary_lbl("بوابة أور", max_width=1.65, color=C.CREAM, size=26)
+        ur_bar = Line(LEFT * 0.64, RIGHT * 0.64, color=accent_col, stroke_width=2.6, stroke_opacity=0.85)
+        grp = Group(ur_emblem, ur_cap, ur_bar).arrange(DOWN, buff=0.14)
+        grp.emblem = ur_emblem
+        grp.cap = ur_cap
+        grp.bar = ur_bar
+        return grp
 
-    # RIGHT (Primary): Unified Gateway — tall smartphone + Ur Portal converging via unified TEAL arrows
+    def _qmark_entity(accent_col: str) -> Group:
+        # Boxless, uncircled crisp Arabic vector question-mark emblem for an entity with no official logo
+        q_fg = load_icon("question-lg", pack="bootstrap", color=accent_col, height=0.74)
+        q_fg.flip(UP)
+        q_fg.set_stroke(color="#060312", width=1.6, background=True)
+        q_fg.lint_ignore = True
+        ip_cap = _ch02_secondary_lbl("عراق باس", max_width=1.65, color=C.CREAM, size=26)
+        ip_bar = Line(LEFT * 0.64, RIGHT * 0.64, color=accent_col, stroke_width=2.6, stroke_opacity=0.85)
+        grp = Group(q_fg, ip_cap, ip_bar).arrange(DOWN, buff=0.14)
+        grp.emblem = q_fg
+        grp.cap = ip_cap
+        grp.bar = ip_bar
+        return grp
+
+    def _align_entity_pair(left_ent: Group, right_ent: Group, mid_glyph=None, *, buff: float = 0.92) -> Group:
+        # Align entity baselines (labels + hairlines) and vertically center the two emblems on a shared axis
+        items = [left_ent, right_ent] if mid_glyph is None else [left_ent, mid_glyph, right_ent]
+        row = Group(*items).arrange(RIGHT, buff=buff, aligned_edge=DOWN)
+        # Keep label baselines flush while aligning emblem centers horizontally
+        right_ent.emblem.match_y(left_ent.emblem)
+        if mid_glyph is not None:
+            mid_glyph.match_y(left_ent.emblem)
+        return row
+
+    # RIGHT (Primary): Unified Gateway — Ur Portal + Iraq Pass (?) converging via symmetric TEAL arrows
     r_hdr_txt = _ch02_lbl("خيار التوحيد", max_width=col_w, color=C.TEAL_LIGHT, size=44, alignment="RIGHT")
     r_hdr_rule = Line(ORIGIN, LEFT * col_w, color=teal_c, stroke_width=3.6, stroke_opacity=0.90)
     r_hdr = rtl_stack(r_hdr_txt, r_hdr_rule, buff=0.14, aligned_edge=RIGHT)
 
-    n_ur = _ur_visual(teal_c)
-    n_ip = smartphone_mockup(
-        width=1.40,
-        height=2.88,
-        target_height=1.76,
-        accent=TEAL,
-        icon_name="fingerprint",
-        show_qr=False,
-        show_chip=True,
-        show_bars=True,
+    n_ur = _ur_entity(teal_c)
+    n_ip = _qmark_entity(teal_c)
+    r_top_nodes = _align_entity_pair(n_ip, n_ur, buff=0.98)
+
+    n_hub_lbl = _ch02_secondary_lbl("بوابة واحدة", max_width=col_w - 0.65, color=C.GOLD_LIGHT, size=29)
+    n_hub_ic = load_icon(
+        "check-circle-fill",
+        pack="bootstrap",
+        color=teal_c,
+        height=paired_icon_height(n_hub_lbl, min_height=0.38, max_height=0.46),
     )
-    r_top_nodes = Group(n_ip, n_ur).arrange(RIGHT, buff=1.18)
-    n_ur.match_y(n_ip)
-
-    n_hub_lbl = _ch02_secondary_lbl("بوابة واحدة", max_width=col_w - 0.54, color=C.GOLD_LIGHT, size=29)
-    n_hub_ic = load_icon("check-circle-fill", pack="bootstrap", color=ui_color(TEAL, C.BG), height=0.38)
     n_hub_row = rtl_row(n_hub_ic, n_hub_lbl, buff=0.16)
+    n_hub_ic.match_y(n_hub_lbl)
     n_hub_rule = Line(ORIGIN, LEFT * col_w, color=gold_c, stroke_width=3.0, stroke_opacity=0.88)
-    n_hub = rtl_stack(n_hub_row, n_hub_rule, buff=0.12, aligned_edge=RIGHT)
+    n_hub = VGroup(n_hub_row, n_hub_rule).arrange(DOWN, buff=0.14)
+    n_hub_row.match_x(n_hub_rule)
 
-    r_in = Group(r_hdr, r_top_nodes, n_hub).arrange(DOWN, buff=0.58)
+    r_in = Group(r_hdr, r_top_nodes, n_hub).arrange(DOWN, buff=0.82)
     r_hdr.align_to(r_in, RIGHT)
     n_hub.align_to(r_in, RIGHT)
     r_top_nodes.match_x(r_hdr)
     r_target_y = float(n_hub_row.get_top()[1]) + 0.14
     r_target_x = float(n_hub_row.get_center()[0])
     a_r1 = Arrow(
-        n_ur.get_bottom() + DOWN * 0.04,
-        RIGHT * (r_target_x + 0.36) + UP * r_target_y,
+        n_ur.get_bottom() + DOWN * 0.06,
+        RIGHT * (r_target_x + 0.34) + UP * r_target_y,
         color=teal_c,
         buff=0.06,
         stroke_width=4.0,
         tip_length=0.22,
     )
     a_r2 = Arrow(
-        n_ip.get_bottom() + DOWN * 0.04,
-        RIGHT * (r_target_x - 0.36) + UP * r_target_y,
+        n_ip.get_bottom() + DOWN * 0.06,
+        RIGHT * (r_target_x - 0.34) + UP * r_target_y,
         color=teal_c,
         buff=0.06,
         stroke_width=4.0,
@@ -996,50 +1026,44 @@ def _build_merge_vs_silo_diagram() -> Group:
     )
     right_panel = Group(r_in, a_r1, a_r2)
 
-    # LEFT (Secondary): Duplicated Silos — tall coral smartphone separated from Ur Portal by X
+    # LEFT (Secondary): Duplicated Silos — Ur Portal separated from Iraq Pass (?) by uncircled X + parallel dashed silos
     l_hdr_txt = _ch02_lbl("خيار التكرار", max_width=col_w, color="#FFD6DE", size=44, alignment="RIGHT")
     l_hdr_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.6, stroke_opacity=0.90)
     l_hdr = rtl_stack(l_hdr_txt, l_hdr_rule, buff=0.14, aligned_edge=RIGHT)
 
-    s_ur = _ur_visual(coral_c)
-    x_ic = load_icon("x-circle-fill", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.50)
-    s_ip = smartphone_mockup(
-        width=1.40,
-        height=2.88,
-        target_height=1.76,
-        accent=CORAL,
-        icon_name="fingerprint",
-        show_qr=False,
-        show_chip=True,
-        show_bars=True,
-    )
-    l_top_nodes = Group(s_ip, x_ic, s_ur).arrange(RIGHT, buff=0.44)
-    s_ur.match_y(s_ip)
-    x_ic.match_y(s_ip)
+    s_ur = _ur_entity(coral_c)
+    s_ip = _qmark_entity(coral_c)
+    x_ic = load_icon("x-lg", pack="bootstrap", color=coral_c, height=0.40)
+    x_ic.lint_ignore = True
+    l_top_nodes = _align_entity_pair(s_ip, s_ur, mid_glyph=x_ic, buff=0.38)
 
     s_out_lbl = _ch02_secondary_lbl("تشتيت المواطن", max_width=col_w, color=C.CREAM, size=29)
     s_out_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.0, stroke_opacity=0.88)
-    s_out = rtl_stack(s_out_lbl, s_out_rule, buff=0.12, aligned_edge=RIGHT)
+    s_out = VGroup(s_out_lbl, s_out_rule).arrange(DOWN, buff=0.14)
+    s_out_lbl.match_x(s_out_rule)
 
-    l_in = Group(l_hdr, l_top_nodes, s_out).arrange(DOWN, buff=0.58)
+    l_in = Group(l_hdr, l_top_nodes, s_out).arrange(DOWN, buff=0.82)
     l_hdr.align_to(l_in, RIGHT)
     s_out.align_to(l_in, RIGHT)
     l_top_nodes.match_x(l_hdr)
+    # Match vertical position of outcome rows across both columns for crisp horizontal symmetry
+    s_out.match_y(n_hub)
     l_target_y = float(s_out_lbl.get_top()[1]) + 0.14
-    l_target_x = float(s_out_lbl.get_center()[0])
+    s_ur_x = float(s_ur.get_center()[0])
+    s_ip_x = float(s_ip.get_center()[0])
     d_l1 = DashedLine(
-        s_ur.get_bottom() + DOWN * 0.06,
-        RIGHT * (l_target_x + 0.42) + UP * l_target_y,
+        RIGHT * s_ur_x + UP * (float(s_ur.get_bottom()[1]) - 0.08),
+        RIGHT * s_ur_x + UP * l_target_y,
         color=coral_c,
         stroke_width=3.6,
-        dash_length=0.12,
+        dash_length=0.11,
     )
     d_l2 = DashedLine(
-        s_ip.get_bottom() + DOWN * 0.06,
-        RIGHT * (l_target_x - 0.42) + UP * l_target_y,
+        RIGHT * s_ip_x + UP * (float(s_ip.get_bottom()[1]) - 0.08),
+        RIGHT * s_ip_x + UP * l_target_y,
         color=coral_c,
         stroke_width=3.6,
-        dash_length=0.12,
+        dash_length=0.11,
     )
     left_panel = Group(l_in, d_l1, d_l2)
 
@@ -1052,13 +1076,14 @@ def _build_merge_vs_silo_diagram() -> Group:
         stroke_width=3.0,
         stroke_opacity=0.72,
     )
-    pair = rtl_row(right_panel, divider, left_panel, buff=0.62, aligned_edge=UP)
+    pair = rtl_row(right_panel, divider, left_panel, buff=0.58, aligned_edge=UP)
     pair.right_panel = right_panel
     pair.divider = divider
     pair.left_panel = left_panel
     pair.merge_arrows = VGroup(a_r1, a_r2)
     pair.silo_lines = VGroup(d_l1, d_l2)
-    pair.right_phone = n_ip
+    pair.right_qmark = n_ip.emblem
+    pair.left_qmark = s_ip.emblem
     pair.x_ic = x_ic
     pair.n_hub = n_hub
     return pair
@@ -1066,7 +1091,7 @@ def _build_merge_vs_silo_diagram() -> Group:
 
 class S14UnifyOrRepeat(ShotScene):
     """Decision fork: boxless unified gateway (RIGHT) vs duplicated silos (LEFT)
-    with realistic tall ~9:19.5 smartphones, unified TEAL arrows, and top-aligned vertical divider."""
+    comparing a crisply scaled Ur Portal logo against Iraq Pass's boxless question-mark emblem."""
 
     lint_frame = _ch02_lint_frame
 
@@ -1091,7 +1116,7 @@ class S14UnifyOrRepeat(ShotScene):
             title_size=48,
         )
         diagram = _build_merge_vs_silo_diagram()
-        grid.place_in_body(diagram, header_mob=hdr, gap=0.20)
+        grid.place_in_body(diagram, header_mob=hdr, gap=0.24)
         show(
             self,
             "S14",
@@ -1106,10 +1131,11 @@ class S14UnifyOrRepeat(ShotScene):
             place_head=False,
             head_cue="فالاختبار",
             fg_motion=[
-                ("float", diagram.right_phone, {"amp": 0.03, "freq": 1.5}),
+                ("float", diagram.right_qmark, {"amp": 0.035, "freq": 1.5}),
+                ("float", diagram.left_qmark, {"amp": 0.03, "freq": 1.5, "phase": 1.2}),
                 ("flow", diagram.merge_arrows[0], {"color": TEAL, "count": 2, "radius": 0.05, "speed": 0.65}),
                 ("flow", diagram.merge_arrows[1], {"color": TEAL, "count": 2, "radius": 0.05, "speed": 0.65}),
-                ("pulse", diagram.x_ic, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2, "scale_amp": 0.05}),
+                ("pulse", diagram.x_ic, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2, "scale_amp": 0.06}),
             ],
         )
         if getattr(self, "animate_mode", False):
