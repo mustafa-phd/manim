@@ -312,14 +312,12 @@ OPTIMAL_MASTERING_STACK: dict[str, object] = {
         "pix_fmt": "yuv420p",
         "bit_depth": 8,
         "preferred_codecs": ("hevc",),
-        "experimental_codecs": ("vvc",),
         "upload_codec": "hevc",
         "upload_encoder": "libx265",
         "codec": "hevc",
         "codec_hevc": "libx265",
         "video_tag": "hvc1",
         "optional_mezzanine_codec": "prores_ks (Apple ProRes 422 HQ)",
-        "codec_vvc_experimental": "libvvenc",
         "profile": "Main",
         "level": "6.2",
         "bitrate_mbps_range": (80, 120),
@@ -3307,7 +3305,7 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
     elif profile is not None:
         codec = str(EXPORT_PROFILES[profile]["codec_name"])
     else:
-        codec = "h264"
+        codec = "hevc"
     if standard not in LOUDNESS_TARGETS:
         raise ValueError(f"Unsupported loudness standard: {standard}")
     if codec not in ("h264", "hevc", "prores"):
@@ -3432,12 +3430,6 @@ def ffmpeg_supports_libx265(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     """Return True if the installed FFmpeg build includes the `libx265` HEVC encoder
     for 8-bit SDR ITU-R BT.709 HEVC Main encoding."""
     return _ffmpeg_has_feature(["-encoders"], r"\blibx265\b", timeout=timeout)
-
-
-def ffmpeg_supports_libvvenc(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
-    """Return True if the installed FFmpeg build includes the experimental `libvvenc`
-    VVC (H.266) encoder for SDR ITU-R BT.709 encoding."""
-    return _ffmpeg_has_feature(["-encoders"], r"\blibvvenc\b", timeout=timeout)
 
 
 def detect_youtube_audio_codec_readiness(
@@ -4730,18 +4722,13 @@ def get_export_profile(
     video_codec: str | None = None,
 ) -> dict[str, object]:
     """Return a deep copy of a canonical main 16:9 SDR ITU-R BT.709 export profile specification
-    (`youtube-8k60` [H.265 / HEVC Main], `youtube-8k60-vvc` [experimental VVC],
-    or `facebook-1080p60` [H.264 High@L4.2])."""
+    (`youtube-8k60` [H.265 / HEVC Main] or `facebook-1080p60` [H.264 High@L4.2])."""
     key = str(profile_name or "").strip().lower()
     canonical = EXPORT_PROFILE_ALIASES.get(key, key)
     if canonical in EXPORT_PROFILES:
         if video_codec is not None:
             vc = str(video_codec).strip().lower()
-            if vc in {"hevc", "h265", "libx265"} and canonical == "youtube-8k60-vvc":
-                canonical = "youtube-8k60"
-            elif vc in {"vvc", "h266", "libvvenc"} and canonical == "youtube-8k60":
-                canonical = "youtube-8k60-vvc"
-            elif vc not in {"hevc", "h265", "libx265", "vvc", "h266", "libvvenc", "h264", "libx264"}:
+            if vc not in {"hevc", "h265", "libx265", "h264", "libx264"}:
                 raise ValueError(f"Unsupported video_codec override {video_codec!r}")
         return copy.deepcopy(EXPORT_PROFILES[canonical])
     supported = ", ".join(EXPORT_PROFILES.keys())
@@ -4885,6 +4872,7 @@ def _build_x265_video_args(
         "transfer=bt709",
         "colormatrix=bt709",
         "range=limited",
+        "chromaloc=0",
         "open-gop=0",
         "scenecut=0",
         f"keyint={gop_frames}",
@@ -4922,47 +4910,6 @@ def _build_x265_video_args(
     ]
 
 
-def _build_vvenc_video_args(
-    *,
-    preset: str,
-    gop_frames: int,
-    spec: Mapping[str, object],
-    crf: int | float | str | None = None,
-    pass_num: int | None = None,
-    passlogfile: str | Path | None = None,
-) -> list[str]:
-    """Build experimental `libvvenc` (VVC / H.266 Main) SDR ITU-R BT.709 encoder flags."""
-    vvc_preset = str(preset or "medium").strip().lower()
-    if vvc_preset not in {"faster", "fast", "medium", "slow", "slower"}:
-        vvc_preset = "medium"
-    vvenc_items = [
-        "colorprim=bt709",
-        "transfer=bt709",
-        "colormatrix=bt709",
-    ]
-    if pass_num is not None:
-        safe_stats = _safe_ffmpeg_io_path(passlogfile, label="passlogfile").replace(":", "\\:")
-        vvenc_items.extend([f"pass={int(pass_num)}", f"rcstatsfile={safe_stats}.log"])
-    rate_args = (
-        ["-qp", str(int(round(float(crf))))]
-        if crf is not None
-        else [
-            "-b:v", str(spec["video_bitrate"]),
-            "-maxrate", str(spec["maxrate"]),
-            "-bufsize", str(spec["bufsize"]),
-        ]
-    )
-    return [
-        "-c:v", "libvvenc",
-        "-preset", vvc_preset,
-        "-tag:v", str(spec.get("video_tag") or "vvc1"),
-        "-r", str(int(spec["fps"])),
-        "-g", str(gop_frames),
-        "-vvenc-params", ":".join(vvenc_items),
-        *rate_args,
-    ]
-
-
 def _default_hevc_bt709_spec(*, fps: int | None = None) -> dict[str, object]:
     """Return explicit SDR ITU-R BT.709 HEVC Main defaults for profile-free `codec='hevc'` encodes."""
     base = EXPORT_PROFILES["youtube-8k60"]
@@ -4997,7 +4944,7 @@ def _build_video_encoder_args(
     pass_num: int | None = None,
     passlogfile: str | Path | None = None,
 ) -> list[str]:
-    """Dispatch canonical SDR ITU-R BT.709 video encoder flags (`libx265`, experimental `libvvenc`, or `libx264`)."""
+    """Dispatch canonical SDR ITU-R BT.709 video encoder flags (`libx265` or `libx264`)."""
     v_codec = str(spec.get("video_codec") or "").strip().lower() if spec is not None else ""
     req_codec = str(codec or "").strip().lower()
     if spec is not None and req_codec:
@@ -5005,22 +4952,12 @@ def _build_video_encoder_args(
         codec_aliases = {
             "h264": {"h264", "avc", "avc1", "libx264"},
             "hevc": {"hevc", "h265", "hvc1", "libx265"},
-            "vvc": {"vvc", "h266", "vvc1", "libvvenc"},
         }
         allowed = codec_aliases.get(expected_codec, {expected_codec, v_codec})
         if expected_codec and req_codec not in allowed:
             raise ValueError(
                 f"Export profile {spec.get('name', '<custom>')!r} requires codec {expected_codec!r}, got {codec!r}"
             )
-    if spec is not None and v_codec == "libvvenc":
-        return _build_vvenc_video_args(
-            preset=preset,
-            gop_frames=gop_frames,
-            spec=spec,
-            crf=crf,
-            pass_num=pass_num,
-            passlogfile=passlogfile,
-        )
     if (spec is not None and v_codec == "libx265") or (spec is None and req_codec in ("hevc", "h265", "libx265")):
         eff_spec = spec if (spec is not None and v_codec == "libx265") else _default_hevc_bt709_spec()
         return _build_x265_video_args(
@@ -5213,7 +5150,7 @@ def build_export_profile_cmd(
     audio_duration: float | None = None,
 ) -> list[str]:
     """Construct the canonical FFmpeg command for a 16:9 SDR ITU-R BT.709 export profile
-    (`youtube-8k60`, `youtube-8k60-vvc`, or `facebook-1080p60`)."""
+    (`youtube-8k60` or `facebook-1080p60`)."""
     if pass_num is not None and pass_num not in (1, 2):
         raise ValueError(f"pass_num must be 1, 2, or None, got {pass_num!r}")
     if pass_num is not None and passlogfile is None:
@@ -5439,13 +5376,7 @@ def _validate_profile_ffmpeg_capabilities(
 ) -> None:
     """Verify FFmpeg supports the required video encoder for an export profile."""
     req_codec = str(spec.get("video_codec") or "").strip().lower()
-    if req_codec == "libvvenc":
-        if not ffmpeg_supports_libvvenc(timeout=probe_timeout):
-            raise RuntimeError(
-                f"Experimental VVC (H.266) profile {spec['name']!r} requires FFmpeg with `libvvenc`; "
-                "fall back to `youtube-8k60` (libx265 H.265 / HEVC Main)."
-            )
-    elif req_codec == "libx265":
+    if req_codec == "libx265":
         if not ffmpeg_supports_libx265(timeout=probe_timeout):
             raise RuntimeError(
                 f"Profile {spec['name']!r} requires FFmpeg with `libx265` for HEVC Main SDR encoding."
@@ -5510,7 +5441,7 @@ def export_for_profile(
     probe_timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> Path:
     """Export a video using a canonical main 16:9 SDR ITU-R BT.709 profile
-    (`youtube-8k60`, `youtube-8k60-vvc`, or `facebook-1080p60`), with true two-pass linear
+    (`youtube-8k60` or `facebook-1080p60`), with true two-pass linear
     loudnorm (`-14 LUFS`, `-1.0 dBTP`), exact video-stream duration parity (`-shortest` +
     `apad`/`atrim`), clean silent mezzanine handling (`-an`), optional true 2-pass VBR
     (`two_pass=True`), or capped CRF-VBV."""
@@ -5727,7 +5658,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_fin.add_argument("--music", type=Path, default=None, help="Optional music bed audio file")
     p_fin.add_argument("--music-db", type=float, default=-26.0, help="Music bed level in dB")
     p_fin.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube")
-    p_fin.add_argument("--codec", choices=("h264", "hevc", "prores"), default="h264", help="Output video codec (h264, hevc, or prores)")
+    p_fin.add_argument("--codec", choices=("h264", "hevc", "prores"), default=None, help="Output video codec (default: profile codec, or hevc when no profile is specified)")
     p_fin.add_argument("--crf", type=int, default=16, help="H.264/HEVC CRF quality target (default: 16)")
     p_fin.add_argument("--preset", type=str, default="slow", help="x264/x265 encoder preset (default: slow)")
     p_fin.add_argument("--tolerance-frames", type=int, default=14, help="A/V duration parity tolerance in frames")
@@ -5908,7 +5839,7 @@ __all__ = [
     "generate_captions_for_profile",
     "escape_ffmpeg_filter_path",
     "probe_media_duration", "probe_video_stream_duration", "probe_audio_stream", "probe_video_color_space", "probe_video_color_range", "probe_video_field_order", "probe_has_audio_stream", "export_dubbing_stems",
-    "ffmpeg_supports_soxr", "ffmpeg_supports_libx265", "ffmpeg_supports_libvvenc", "detect_youtube_audio_codec_readiness", "build_tts_mastering_filter", "wrap_gemini_tts_pcm_to_wav", "master_gemini_tts_wav", "synthesize_gemini_tts",
+    "ffmpeg_supports_soxr", "ffmpeg_supports_libx265", "detect_youtube_audio_codec_readiness", "build_tts_mastering_filter", "wrap_gemini_tts_pcm_to_wav", "master_gemini_tts_wav", "synthesize_gemini_tts",
     "build_concat_chapters_cmd", "concat_chapters_mezzanine",
     "validate_contained_path", "validate_gain_db",
     "build_mix_cmd", "build_normalise_pass2_cmd", "build_encode_cmd",
