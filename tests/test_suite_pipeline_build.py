@@ -3441,6 +3441,145 @@ def test_verify_master_export_default_loudness_fail_closed_and_short_term_propag
     assert seen_flags == [True, True, False]
 
 
+def test_voice_alignment_parity_in_voice_only_finalize_and_dialogue_stem(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Voice-only _run_finalize_pipeline and _render_dialogue_stem apply pre-dynamics alignment gain when tts_mastering=True."""
+    vid = tmp_path / "in.mp4"
+    voice = tmp_path / "quiet_tts.wav"
+    vid.write_bytes(b"mp4")
+    _write_test_wav(voice, channels=1, rate=24000, seconds=1.0, silent=False)
+
+    fake_ebur128 = "  Summary:\n    Integrated loudness:\n      I:         -25.0 LUFS\n"
+    fake_ln_json = json.dumps({
+        "input_i": "-14.2", "input_tp": "-3.1", "input_lra": "4.8",
+        "input_thresh": "-24.5", "target_offset": "0.2",
+    })
+
+    # 1. Voice-only _run_finalize_pipeline (music_path=None, sounds=[], tts_mastering=True)
+    fin_cmds: list[list[str]] = []
+
+    def _fake_fin_run(argv, **_kw):
+        cmd = [str(a) for a in argv]
+        fin_cmds.append(cmd)
+        stderr = fake_ebur128 if any("ebur128" in a for a in cmd) else fake_ln_json
+        return subprocess.CompletedProcess(cmd, 0, stdout="2.0\n", stderr=stderr)
+
+    monkeypatch.setattr(audio_master.subprocess, "run", _fake_fin_run)
+    monkeypatch.setattr(audio_master, "_run_cmd", lambda argv, **_kw: _fake_fin_run(argv))
+    monkeypatch.setattr(
+        audio_master, "probe_media",
+        lambda *_a, **_kw: {
+            "duration": 2.0, "pix_fmt": "yuv420p", "color_space": "bt709",
+            "video": {"r_frame_rate": "60/1", "color_space": "bt709", "color_range": "tv", "pix_fmt": "yuv420p"},
+        },
+    )
+    monkeypatch.setattr(audio_master, "ffmpeg_supports_soxr", lambda *_a, **_kw: False)
+
+    audio_master._run_finalize_pipeline(
+        vid, voice, tmp_path / "voice_only.mp4",
+        sounds=[], music_path=None, music_db=-26.0, standard="youtube",
+        codec="h264", crf=16, preset="ultrafast", profile=None,
+        voice_pcm=False, tts_mastering=True, base_dir=tmp_path, timeout=30.0,
+    )
+    assert any(any("ebur128" in a for a in c) for c in fin_cmds)
+    mix_fg = next(c[c.index("-filter_complex") + 1] for c in fin_cmds if "-filter_complex" in c)
+    assert mix_fg.index("deesser=") < mix_fg.index("volume=11.00dB") < mix_fg.index("acompressor=") < mix_fg.index("alimiter=limit=0.7079")
+
+    # 2. _render_dialogue_stem with tts_mastering=True probes alignment before dynamics in both passes
+    stem_cmds: list[list[str]] = []
+
+    def _fake_stem_run(argv, **_kw):
+        cmd = [str(a) for a in argv]
+        stem_cmds.append(cmd)
+        stderr = fake_ebur128 if any("ebur128" in a for a in cmd) else fake_ln_json
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr=stderr)
+
+    monkeypatch.setattr(audio_master.subprocess, "run", _fake_stem_run)
+    audio_master._render_dialogue_stem(
+        voice, tmp_path / "dialogue_tts.wav",
+        duration=2.0, lufs=-14.0, tp=-1.0, timeout=30.0, use_soxr=False, tts_mastering=True,
+    )
+    assert len(stem_cmds) == 3
+    assert any("ebur128" in a for a in stem_cmds[0])
+    for pass_cmd in stem_cmds[1:]:
+        af = pass_cmd[pass_cmd.index("-af") + 1]
+        assert af.index("deesser=") < af.index("volume=11.00dB") < af.index("acompressor=") < af.index("alimiter=limit=0.7079")
+
+
+def test_profile_export_aac_true_peak_headroom_and_post_loudnorm_limiter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Profile exports enforce -1.5 dBTP headroom and AAC_PEAK_LIMITER_FILTER across loudnorm, fallback, and TTS paths."""
+    measured = {
+        "input_i": "-16.0", "input_tp": "-2.0", "input_lra": "5.5",
+        "input_thresh": "-26.2", "target_offset": "0.1",
+    }
+
+    # 1. Direct _build_export_audio_filter & build_export_profile_cmd checks (youtube-8k60 & facebook-1080p60)
+    for prof in ("youtube-8k60", "facebook-1080p60"):
+        cmd_ln = audio_master.build_export_profile_cmd(
+            "in.mp4", f"out_{prof}.mp4", prof, audio_path="voice.wav",
+            use_soxr=False, measured_loudnorm=measured, video_duration=4.0,
+        )
+        af_ln = cmd_ln[cmd_ln.index("-af") + 1]
+        assert "TP=-1.5" in af_ln and "TP=-1.0" not in af_ln
+        assert af_ln.index("loudnorm=") < af_ln.index(audio_master.AAC_PEAK_LIMITER_FILTER)
+
+        cmd_fb = audio_master.build_export_profile_cmd(
+            "in.mp4", f"out_fb_{prof}.mp4", prof, audio_path="voice.wav",
+            use_soxr=False, measured_loudnorm=None, video_duration=4.0,
+        )
+        af_fb = cmd_fb[cmd_fb.index("-af") + 1]
+        assert audio_master.AAC_PEAK_LIMITER_FILTER in af_fb and audio_master.PEAK_LIMITER_FILTER not in af_fb
+
+        cmd_noln = audio_master.build_export_profile_cmd(
+            "in.mp4", f"out_noln_{prof}.mp4", prof, audio_path="voice.wav",
+            use_soxr=False, apply_loudnorm=False, video_duration=4.0,
+        )
+        assert audio_master.AAC_PEAK_LIMITER_FILTER in cmd_noln[cmd_noln.index("-af") + 1]
+
+    af_pcm, _ = audio_master._build_export_audio_filter(
+        apply_loudnorm=True, lufs=-14.0, tp=-1.0, use_soxr=False,
+        measured_loudnorm=measured, loudnorm_pad_duration_s=None,
+        audio_duration=4.0, video_duration=4.0, aac_headroom=False,
+    )
+    assert "TP=-1.0" in af_pcm and audio_master.AAC_PEAK_LIMITER_FILTER not in af_pcm
+
+    # 2. export_for_profile passes -1.5 dBTP to Pass-1 loudnorm and aac_headroom=True to TTS mastering
+    vid, aud = tmp_path / "in.mp4", tmp_path / "tts.wav"
+    vid.write_bytes(b"mp4")
+    _write_test_wav(aud, channels=1, rate=24000, seconds=2.0, silent=False)
+    fake_json = json.dumps(measured)
+    seen_cmds: list[list[str]] = []
+
+    monkeypatch.setattr(audio_master, "ffmpeg_supports_libx265", lambda **_kw: True)
+    monkeypatch.setattr(audio_master, "ffmpeg_supports_soxr", lambda **_kw: False)
+    monkeypatch.setattr(audio_master, "probe_video_color_space", lambda *_a, **_kw: "bt709")
+    monkeypatch.setattr(audio_master, "probe_video_field_order", lambda *_a, **_kw: "progressive")
+    monkeypatch.setattr(audio_master, "_probe_audio_duration_safe", lambda *_a, **_kw: 2.0)
+    monkeypatch.setattr(
+        audio_master, "probe_media",
+        lambda *_a, **_kw: {"duration": 2.0, "video": {"color_space": "bt709", "color_range": "tv", "field_order": "progressive"}, "audio": {"codec_name": "aac"}},
+    )
+    monkeypatch.setattr(
+        audio_master.subprocess, "run",
+        lambda argv, **_kw: (seen_cmds.append([str(x) for x in argv]) or subprocess.CompletedProcess(argv, 0, stdout="2.0\n", stderr=fake_json)),
+    )
+
+    for prof in ("youtube-8k60", "facebook-1080p60"):
+        seen_cmds.clear()
+        audio_master.export_for_profile(vid, tmp_path / f"std_{prof}.mp4", prof, audio_path=aud, tts_mastering=False)
+        ln_afs = [c[c.index("-af") + 1] for c in seen_cmds if "-af" in c and "loudnorm=" in c[c.index("-af") + 1]]
+        assert len(ln_afs) == 2 and all("TP=-1.5" in af for af in ln_afs)
+        assert audio_master.AAC_PEAK_LIMITER_FILTER in ln_afs[1]
+
+        seen_cmds.clear()
+        audio_master.export_for_profile(vid, tmp_path / f"tts_{prof}.mp4", prof, audio_path=aud, tts_mastering=True)
+        tts_ln_afs = [c[c.index("-af") + 1] for c in seen_cmds if "-af" in c and "loudnorm=" in c[c.index("-af") + 1]]
+        assert len(tts_ln_afs) == 2 and all("TP=-1.5" in af for af in tts_ln_afs)
+        assert audio_master.AAC_PEAK_LIMITER_FILTER in tts_ln_afs[1]
+        final_af = seen_cmds[-1][seen_cmds[-1].index("-af") + 1]
+        assert audio_master.AAC_PEAK_LIMITER_FILTER in final_af
+
+
+
 
 
 
