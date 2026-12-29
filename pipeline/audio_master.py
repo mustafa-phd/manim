@@ -213,6 +213,17 @@ PREMIX_SAFETY_LIMITER_FILTER = "alimiter=limit=0.7079:attack=5:release=50:level=
 # Lossy AAC-LC delivery true-peak headroom (-1.5 dBTP, 10^(-1.5/20) ~= 0.8414) to prevent inter-sample overshoot
 AAC_TRUE_PEAK_HEADROOM_DB = -1.5
 AAC_PEAK_LIMITER_FILTER = "alimiter=limit=0.8414:attack=5:release=50:level=disabled"
+
+
+def _effective_true_peak_dbtp(true_peak_dbtp: float, *, aac_headroom: bool) -> float:
+    """Return effective loudnorm true-peak ceiling, clamping to `-1.5 dBTP` for AAC-LC delivery."""
+    tp = float(true_peak_dbtp)
+    return min(tp, AAC_TRUE_PEAK_HEADROOM_DB) if aac_headroom else tp
+
+
+def _profile_uses_aac_headroom(spec: Mapping[str, object]) -> bool:
+    """Return True when an export profile encodes audio with lossy AAC-LC."""
+    return str(spec.get("audio_codec") or "").strip().lower() == "aac"
 DEFAULT_TENSION_SWELL_DB = 2.5
 DEFAULT_TENSION_SEGMENTS_PER_STAGE = 20
 MAX_INLINE_FILTER_COMPLEX_CHARS = 16384
@@ -1580,14 +1591,7 @@ def _render_dialogue_stem(
     safe_voice = _safe_ffmpeg_io_path(voice_path, label="voice_path")
     safe_out = _safe_ffmpeg_io_path(out_wav, label="out_wav")
     pcm_in_args = _raw_pcm_ffmpeg_input_args() if _is_raw_pcm_input(voice_path, voice_pcm=voice_pcm) else []
-    base_ln = f"loudnorm=I={lufs:.1f}:TP={tp:.1f}:LRA=11"
-    resample = _resample_48k_filter(use_soxr=use_soxr)
-    dlg_fmt = f"{resample},aformat=sample_fmts=fltp:channel_layouts=stereo"
-    pre_chain = (
-        build_tts_mastering_filter(use_soxr=use_soxr, include_loudnorm=False)
-        if tts_mastering
-        else dlg_fmt
-    )
+    dlg_fmt = _mix_format_filter(use_soxr=use_soxr)
     trim_stage = f"atrim=0:{duration:.6f},asetpts=PTS-STARTPTS"
 
     # Pad short stems (< 3.0s) before Pass-1 measurement so loudnorm fills its
@@ -1596,12 +1600,37 @@ def _render_dialogue_stem(
     pad_target_s = max(duration, LOUDNORM_SHORT_STEM_PAD_S) if needs_pad else None
     pad_stage = f",apad=whole_dur={pad_target_s:.6f}" if pad_target_s is not None else ""
 
+    voice_align_db = (
+        probe_voice_alignment_gain_db(
+            voice_path,
+            target_lufs=lufs,
+            use_soxr=use_soxr,
+            tts_mastering=True,
+            voice_pcm=voice_pcm,
+            pad_duration_s=pad_target_s,
+            timeout=timeout,
+        )
+        if tts_mastering
+        else 0.0
+    )
+    pre_chain = _build_voice_prep_chain(
+        use_soxr=use_soxr,
+        tts_mastering=tts_mastering,
+        voice_align_db=voice_align_db,
+    )
+    pass1_ln = _build_loudnorm_filter(
+        target_lufs=lufs,
+        true_peak_dbtp=tp,
+        lra=11,
+        print_format="json",
+    )
+
     pass1 = run_subprocess(
         [
             "ffmpeg", "-hide_banner", "-y", "-vn",
             *pcm_in_args,
             "-i", safe_voice,
-            "-af", f"{pre_chain},{trim_stage}{pad_stage},{base_ln}:print_format=json",
+            "-af", f"{pre_chain},{trim_stage}{pad_stage},{pass1_ln}",
             "-f", "null", "-",
         ],
         check=True,
@@ -1609,27 +1638,14 @@ def _render_dialogue_stem(
         timeout=timeout,
     )
     cand = _parse_loudnorm_json(pass1.stderr or "")
-    measured = None
-    if isinstance(cand, dict):
-        try:
-            vals = [
-                float(cand[k])
-                for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
-            ]
-            if all(math.isfinite(v) for v in vals):
-                measured = cand
-        except (ValueError, KeyError, TypeError):
-            measured = None
+    measured = cand if _is_valid_loudnorm_stats(cand) else None
 
     if measured is not None:
-        ln_filter = (
-            f"{base_ln}"
-            f":measured_I={measured['input_i']}"
-            f":measured_TP={measured['input_tp']}"
-            f":measured_LRA={measured['input_lra']}"
-            f":measured_thresh={measured['input_thresh']}"
-            f":offset={measured['target_offset']}"
-            f":linear=true"
+        ln_filter = _build_loudnorm_filter(
+            target_lufs=lufs,
+            true_peak_dbtp=tp,
+            lra=11,
+            measured_loudnorm=measured,
         )
         af = (
             f"{pre_chain},"
@@ -2655,7 +2671,7 @@ def build_mla_standalone_export_cmd(
     out_p = Path(os.devnull) if pass1_only else _validate_safe_path(out_path, label="out_path")
 
     lufs = float(target["lufs"])
-    eff_tp = min(float(target["tp"]), AAC_TRUE_PEAK_HEADROOM_DB)
+    eff_tp = _effective_true_peak_dbtp(float(target["tp"]), aac_headroom=True)
     lra = float(MLA_AUDIO_SPEC["loudness_lra"])
     resample = _resample_48k_filter(use_soxr=use_soxr)
     mix_fmt = f"{resample},aformat=sample_fmts=fltp:channel_layouts=stereo"
@@ -3283,7 +3299,7 @@ def build_normalise_pass2_cmd(
     When ``aac_headroom=True`` (lossy AAC-LC delivery), targets ``min(tp, -1.5 dBTP)`` and
     appends ``AAC_PEAK_LIMITER_FILTER`` (``0.8414``) so post-AAC decoded peaks stay ``<= -1.0 dBTP``."""
     resample = _resample_48k_filter(use_soxr=use_soxr)
-    eff_tp = min(float(tp), AAC_TRUE_PEAK_HEADROOM_DB) if aac_headroom else float(tp)
+    eff_tp = _effective_true_peak_dbtp(tp, aac_headroom=aac_headroom)
     stages: list[str] = []
     if pad_duration_s is not None and pad_duration_s > 0.0:
         stages.append(f"apad=whole_dur={float(pad_duration_s):.6f}")
@@ -3321,7 +3337,7 @@ def _normalise_mix_wav_in_process(
     aac_headroom: bool = False,
 ) -> None:
     """Execute 2-pass linear loudnorm from ``src`` to 48 kHz ``pcm_f32le`` ``dst``."""
-    eff_tp = min(float(tp), AAC_TRUE_PEAK_HEADROOM_DB) if aac_headroom else float(tp)
+    eff_tp = _effective_true_peak_dbtp(tp, aac_headroom=aac_headroom)
     measured = _measure_loudnorm_pass1(src, target_lufs=lufs, true_peak_dbtp=eff_tp, timeout=timeout)
     if measured is not None:
         _run_cmd(
@@ -3503,9 +3519,10 @@ def _run_finalize_pipeline(
                     tts_mastering=tts_mastering,
                     voice_pcm=False,
                     base_dir=mix_voice_base,
+                    pad_duration_s=LOUDNORM_SHORT_CLIP_PAD_S if vdur < MIN_LOUDNORM_DURATION_S else None,
                     timeout=timeout,
                 )
-                if (music_path is not None or bool(sounds))
+                if (music_path is not None or bool(sounds) or tts_mastering)
                 else 0.0
             )
             mix_cmd = build_mix_cmd(
@@ -4807,7 +4824,7 @@ def build_tts_mastering_filter(
         PREMIX_SAFETY_LIMITER_FILTER,
     ])
     if include_loudnorm:
-        eff_tp = min(float(true_peak_dbtp), AAC_TRUE_PEAK_HEADROOM_DB) if aac_headroom else float(true_peak_dbtp)
+        eff_tp = _effective_true_peak_dbtp(true_peak_dbtp, aac_headroom=aac_headroom)
         if pad_duration_s is not None and pad_duration_s > 0.0:
             stages.append(f"apad=whole_dur={float(pad_duration_s):.6f}")
         stages.append(
@@ -4922,6 +4939,7 @@ def master_gemini_tts_wav(
     use_soxr: bool | None = None,
     voice_pcm: bool = False,
     language: str = "ara",
+    aac_headroom: bool | None = None,
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> dict[str, object]:
     """Master an uncompressed Gemini 3.8 Flash TTS PCM WAV (or raw 24 kHz 16-bit
@@ -4944,8 +4962,8 @@ def master_gemini_tts_wav(
     target = LOUDNESS_TARGETS[standard]
     target_lufs = float(target["lufs"])
     target_tp = float(target["tp"])
-    is_aac = fmt == "aac"
-    eff_tp = min(target_tp, AAC_TRUE_PEAK_HEADROOM_DB) if is_aac else target_tp
+    use_aac_headroom = (fmt == "aac") if aac_headroom is None else bool(aac_headroom)
+    eff_tp = _effective_true_peak_dbtp(target_tp, aac_headroom=use_aac_headroom)
     soxr_enabled = _resolve_soxr_flag(use_soxr)
 
     tmp_pcm_dir: tempfile.TemporaryDirectory[str] | None = None
@@ -4981,7 +4999,7 @@ def master_gemini_tts_wav(
             include_loudnorm=True,
             print_format="json",
             pad_duration_s=short_pad_s,
-            aac_headroom=is_aac,
+            aac_headroom=use_aac_headroom,
         )
         safe_ffmpeg_src = _safe_ffmpeg_io_path(ffmpeg_src, label="input_wav")
         safe_dest = _safe_ffmpeg_io_path(dest, label="out_path")
@@ -5011,7 +5029,7 @@ def master_gemini_tts_wav(
             true_peak_dbtp=eff_tp,
             include_loudnorm=use_linear_loudnorm,
             pad_duration_s=short_pad_s if use_linear_loudnorm else None,
-            aac_headroom=is_aac,
+            aac_headroom=use_aac_headroom,
         )
         if is_short_clip and use_linear_loudnorm and clip_duration_s is not None:
             pass2_af = f"{pass2_af},atrim=0:{clip_duration_s:.6f},asetpts=PTS-STARTPTS"
@@ -5467,28 +5485,35 @@ def _build_export_audio_filter(
     loudnorm_pad_duration_s: float | None,
     audio_duration: float | None,
     video_duration: float | None,
+    aac_headroom: bool = True,
 ) -> tuple[str, list[str]]:
-    """Build canonical 48 kHz audio filter chain (2-pass loudnorm, AAC priming trim, video-duration pad,
-    and mandatory `-shortest` to eliminate container A/V drift)."""
+    """Build canonical 48 kHz audio filter chain (2-pass loudnorm with `-1.5 dBTP` AAC-LC
+    headroom and post-loudnorm peak limiting, video-duration pad/trim, and mandatory `-shortest`)."""
     af_stages: list[str] = []
     resample = _resample_48k_filter(use_soxr=use_soxr)
+    eff_tp = _effective_true_peak_dbtp(tp, aac_headroom=aac_headroom)
+    fallback_limiter = AAC_PEAK_LIMITER_FILTER if aac_headroom else PEAK_LIMITER_FILTER
     if apply_loudnorm:
         if measured_loudnorm is not None:
             ln = _build_loudnorm_filter(
                 target_lufs=lufs,
-                true_peak_dbtp=tp,
+                true_peak_dbtp=eff_tp,
                 measured_loudnorm=measured_loudnorm,
             )
             af_stages.append(resample)
             if loudnorm_pad_duration_s is not None and loudnorm_pad_duration_s > 0.0:
                 af_stages.append(f"apad=whole_dur={float(loudnorm_pad_duration_s):.6f}")
             af_stages.extend([ln, resample])
+            if aac_headroom:
+                af_stages.append(AAC_PEAK_LIMITER_FILTER)
             if loudnorm_pad_duration_s is not None and audio_duration is not None and audio_duration > 0.0:
                 af_stages.extend([f"atrim=0:{float(audio_duration):.6f}", "asetpts=PTS-STARTPTS"])
         else:
-            af_stages.extend([resample, PEAK_LIMITER_FILTER])
+            af_stages.extend([resample, fallback_limiter])
     else:
         af_stages.append(resample)
+        if aac_headroom:
+            af_stages.append(AAC_PEAK_LIMITER_FILTER)
 
     if video_duration is not None:
         vdur = float(video_duration)
@@ -5609,6 +5634,7 @@ def build_export_profile_cmd(
         loudnorm_pad_duration_s=loudnorm_pad_duration_s,
         audio_duration=audio_duration,
         video_duration=video_duration,
+        aac_headroom=_profile_uses_aac_headroom(spec),
     )
     return cmd + [
         "-af", af_chain,
@@ -5853,6 +5879,8 @@ def export_for_profile(
         video_path, audio_path=audio_path, probe_timeout=probe_timeout,
     )
 
+    aac_headroom = _profile_uses_aac_headroom(spec)
+    eff_tp = _effective_true_peak_dbtp(float(spec["true_peak_dbtp"]), aac_headroom=aac_headroom)
     tmp_tts_dir: tempfile.TemporaryDirectory[str] | None = None
     eff_audio_path = audio_path
     eff_apply_loudnorm = bool(apply_loudnorm)
@@ -5868,7 +5896,8 @@ def export_for_profile(
                     master_gemini_tts_wav(
                         a_p, mastered_wav, profile_name=str(spec["name"]),
                         standard=str(spec.get("loudness_standard") or "youtube"),
-                        output_format="wav", use_soxr=use_soxr, voice_pcm=voice_pcm, timeout=timeout,
+                        output_format="wav", use_soxr=use_soxr, voice_pcm=voice_pcm,
+                        aac_headroom=aac_headroom, timeout=timeout,
                     )
                     eff_audio_path, eff_apply_loudnorm, eff_measured = mastered_wav, False, None
                 else:
@@ -5897,14 +5926,14 @@ def export_for_profile(
             try:
                 eff_measured = _measure_loudnorm_pass1(
                     audio_src, target_lufs=float(spec["loudness_lufs"]),
-                    true_peak_dbtp=float(spec["true_peak_dbtp"]),
+                    true_peak_dbtp=eff_tp,
                     pad_duration_s=short_pad_s, timeout=timeout,
                 )
                 if eff_measured is None and short_pad_s is None and eff_audio_dur is not None:
                     short_pad_s = LOUDNORM_SHORT_CLIP_PAD_S
                     eff_measured = _measure_loudnorm_pass1(
                         audio_src, target_lufs=float(spec["loudness_lufs"]),
-                        true_peak_dbtp=float(spec["true_peak_dbtp"]),
+                        true_peak_dbtp=eff_tp,
                         pad_duration_s=short_pad_s, timeout=timeout,
                     )
             except TypeError:
