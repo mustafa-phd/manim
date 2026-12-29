@@ -531,9 +531,9 @@ class S40TwoStories(ShotScene):
         )
 
         # Right half: Mohammed al-Darraji + smaller refined labels & live broadcast waveform
-        r_name = _ar_scaled("محمد الدراجي", size=27, color=C.TEAL_LIGHT, max_width=2.55, alignment="RIGHT")
-        r_tag = _ar_scaled("الرواية الأولى", size=22, color=C.TEAL_LIGHT, max_width=2.55, alignment="RIGHT")
-        r_text = _ar_scaled("تحضير سنة ونصف", size=22, color=CREAM, max_width=2.55, alignment="RIGHT")
+        r_name = _ar_scaled("محمد الدراجي", size=28, color=C.TEAL_LIGHT, max_width=2.55, alignment="RIGHT")
+        r_tag = _ar_scaled("الرواية الأولى", size=24, color=C.TEAL_LIGHT, max_width=2.55, alignment="RIGHT")
+        r_text = _ar_scaled("تحضير سنة ونصف", size=24, color=CREAM, max_width=2.90, alignment="RIGHT")
         r_wave = _audio_waveform(self, TEAL, width=2.25, bars=9, phase_offset=0.0)
         r_note = rtl_stack(
             r_name,
@@ -547,15 +547,15 @@ class S40TwoStories(ShotScene):
         right_half = rtl_row(darraji_p, r_note, buff=0.16)
 
         # Central Arabic conflict divider (clean uncircled typography between vertical rails)
-        sep_top = _ch06_accent_rail(1.45, GOLD, width=0.035).set_fill(opacity=0.55)
-        vs_txt = _ar_scaled("مقابل", size=22, color=C.GOLD_LIGHT, max_width=0.90, alignment="CENTER")
-        sep_bot = _ch06_accent_rail(1.45, GOLD, width=0.035).set_fill(opacity=0.55)
+        sep_top = _ch06_accent_rail(1.40, GOLD, width=0.035).set_fill(opacity=0.55)
+        vs_txt = ar_title("مقابل", size=38, color=C.GOLD_LIGHT, max_width=1.65, alignment="CENTER", max_lines=1, strict_single_line=True)
+        sep_bot = _ch06_accent_rail(1.40, GOLD, width=0.035).set_fill(opacity=0.55)
         sep = VGroup(sep_top, vs_txt, sep_bot).arrange(DOWN, buff=0.14)
 
         # Left half: Riyad al-Tamimi + smaller refined labels & live broadcast waveform
-        l_name = _ar_scaled("رياض التميمي", size=27, color=C.TEXT_LAVENDER, max_width=2.55, alignment="RIGHT")
-        l_tag = _ar_scaled("الرواية الثانية", size=22, color=C.TEXT_LAVENDER, max_width=2.55, alignment="RIGHT")
-        l_text = _ar_scaled("حصة خدمات", size=22, color=CREAM, max_width=2.55, alignment="RIGHT")
+        l_name = _ar_scaled("رياض التميمي", size=28, color=C.TEXT_LAVENDER, max_width=2.55, alignment="RIGHT")
+        l_tag = _ar_scaled("الرواية الثانية", size=24, color=C.TEXT_LAVENDER, max_width=2.55, alignment="RIGHT")
+        l_text = _ar_scaled("حصة خدمات", size=24, color=CREAM, max_width=2.55, alignment="RIGHT")
         l_wave = _audio_waveform(self, VIOLET, width=2.25, bars=9, phase_offset=1.7)
         l_note = rtl_stack(
             l_name,
@@ -568,7 +568,7 @@ class S40TwoStories(ShotScene):
         )
         left_half = rtl_row(tamimi_p, l_note, buff=0.16)
 
-        split = rtl_row(right_half, sep, left_half, buff=0.16)
+        split = rtl_row(right_half, sep, left_half, buff=0.14)
         # Wide vertical gap (>= 0.60) below Main Title while staying strictly inside safe margins
         y_top_body = float(hdr.get_bottom()[1]) - 0.62
         avail_h = max(1.0, y_top_body - grid.bottom_floor)
@@ -815,12 +815,12 @@ class S43CvMinistries(ShotScene):
         def _cv_station(year_txt: str, role_txt: str, accent: str) -> tuple[VGroup, Dot]:
             node_dot = Dot(radius=0.085, color=accent)
             y_mob = bignum(year_txt, size=38, color=accent)
-            if float(y_mob.width) > 2.35:
-                y_mob.scale_to_fit_width(2.35)
+            if float(y_mob.width) > 2.05:
+                y_mob.scale_to_fit_width(2.05)
             y_pill = RoundedRectangle(
                 corner_radius=0.07,
-                width=max(2.10, float(y_mob.width) + 0.30),
-                height=max(0.56, float(y_mob.height) + 0.18),
+                width=max(2.15, float(y_mob.width) + 0.24),
+                height=max(0.56, float(y_mob.height) + 0.16),
                 fill_color=_SURFACE_CARD,
                 fill_opacity=0.92,
                 stroke_color=accent,
@@ -828,8 +828,8 @@ class S43CvMinistries(ShotScene):
             )
             y_mob.next_to(y_pill, ORIGIN, buff=0)
             y_badge = VGroup(y_pill, y_mob)
-            r_mob = _ar_scaled(role_txt, size=24, color=CREAM, max_width=4.35, alignment="RIGHT")
-            row = rtl_row(node_dot, y_badge, r_mob, buff=0.16)
+            r_mob = _ar_scaled(role_txt, size=24, color=CREAM, max_width=4.65, alignment="RIGHT")
+            row = rtl_row(node_dot, y_badge, r_mob, buff=0.14)
             return row, node_dot
 
         row1, d1 = _cv_station("2001", "ماجستير تقنية — لندن", TEAL)

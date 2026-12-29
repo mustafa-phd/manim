@@ -722,36 +722,42 @@ def ar_decimal_number(
     value: float,
     *,
     num_decimal_places: int = 0,
+    group_with_commas: bool = False,
     size: int = 62,
     color: str = C.GOLD,
     weight=None,
     **kw,
 ):
-    """Canonical LaTeX-free DecimalNumber bound to bold Noto Kufi Arabic Text glyphs."""
+    """Canonical LaTeX-free DecimalNumber backed by bold Noto Kufi Arabic `Text`."""
     from manim import BOLD, DecimalNumber, Text
+    from manim.mobject.text.numbers import string_to_mob_map
+
+    for _k in [k for k, m in string_to_mob_map.items() if getattr(m, "font", None) != AR_FONT]:
+        del string_to_mob_map[_k]
 
     eff_size = max(float(size), float(MIN_FONT_SIZE))
     eff_weight = BOLD if weight is None else weight
-    if color is not None:
-        color = _NUMERIC_TITLE_ACCENT_LIFT.get(str(color).strip().upper(), color)
+    eff_color = _NUMERIC_TITLE_ACCENT_LIFT.get(str(color).strip().upper(), color) if color is not None else color
 
     class _KufiDecimalText(Text):
-        def __init__(self, text, **text_kw):
-            text_kw.setdefault("font", AR_FONT)
-            text_kw.setdefault("weight", eff_weight)
-            super().__init__(text, **text_kw)
+        def __init__(self, text_str, **kwargs):
+            kwargs.setdefault("font", AR_FONT)
+            kwargs.setdefault("weight", eff_weight)
+            super().__init__(text_str, **kwargs)
 
     dn = DecimalNumber(
         value,
         num_decimal_places=num_decimal_places,
+        group_with_commas=group_with_commas,
         font_size=eff_size,
-        color=color,
+        color=eff_color,
         mob_class=_KufiDecimalText,
         **kw,
     )
+    dn.font = AR_FONT
     dn._final_value = value
-    dn._base_font_size = eff_size
-    dn._effective_font_size = eff_size
+    dn._base_font_size = float(eff_size)
+    dn._effective_font_size = float(eff_size)
     return dn
 
 

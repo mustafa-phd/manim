@@ -276,10 +276,14 @@ def _bidi_range_group(start: str, sep: str, end: str, *, size: float, color: str
     end_mob = _lift_thousands_comma(_num_markup(end, size=size, color=color), end)
     buff = max(0.05, min(0.14, float(start_mob.height) * 0.14))
     grp = VGroup(end_mob, sep_mob, start_mob).arrange(RIGHT, buff=buff)
+    sep_mob.match_y(start_mob)
+    end_mob.align_to(start_mob, DOWN)
     grp.start_mob = start_mob
     grp.sep_mob = sep_mob
     grp.end_mob = end_mob
     grp.source_text = f"{start}{sep}{end}"
+    grp._base_font_size = float(size)
+    grp._effective_font_size = float(size)
     return grp
 
 
@@ -289,14 +293,33 @@ def _bidi_signed_group(sign: str, value: str, *, size: float, color: str) -> VGr
     sign_mob = _num_markup(sign, size=size, color=color)
     buff = max(0.04, min(0.12, float(val_mob.height) * 0.10))
     grp = VGroup(val_mob, sign_mob).arrange(RIGHT, buff=buff)
+    sign_mob.match_y(val_mob)
     grp.sign_mob = sign_mob
     grp.value_mob = val_mob
     grp.source_text = f"{sign}{value}"
+    grp._base_font_size = float(size)
+    grp._effective_font_size = float(size)
     return grp
 
 
+def _compose_bidi_numeric(s, size, safe_color):
+    """Render signed numbers (`+25`, `-10`) and numeric ranges (`2.4–2.6`, `4–5`) with
+    explicit BiDi-immune `VGroup` positioning so RTL reading order is never flipped."""
+    eff_size = max(float(size), float(MIN_FONT_SIZE))
+    m_range = _RANGE_NUM_RE.match(s)
+    if m_range:
+        return _bidi_range_group(m_range.group(1), m_range.group(2), m_range.group(3), size=eff_size, color=safe_color)
+    m_signed = _SIGNED_NUM_RE.match(s)
+    if m_signed:
+        return _bidi_signed_group(m_signed.group(1), m_signed.group(2), size=eff_size, color=safe_color)
+    m_trail = _TRAILING_SIGN_RE.match(s)
+    if m_trail:
+        return _bidi_signed_group(m_trail.group(2), m_trail.group(1), size=eff_size, color=safe_color)
+    return _num_markup(s, size=eff_size, color=safe_color)
+
+
 def num(text, size=44, color=C.TEXT, bg=C.BG):
-    """Latin digits/symbols in bold Noto Kufi Arabic via components.arabic with BiDi-immune %, ranges, and signs."""
+    """Latin digits/symbols in bold Noto Kufi Arabic via components.arabic; '%', ranges, and signs use BiDi-immune VGroups."""
     safe_color = _text_color(color, bg) if bg is not None else color
     eff_size = max(float(size), float(MIN_FONT_SIZE))
     s = normalize_numerals(str(text)).strip()
@@ -308,25 +331,16 @@ def num(text, size=44, color=C.TEXT, bg=C.BG):
         for match in _PCT_TOKEN_RE.finditer(s):
             before = s[pos:match.start()].strip()
             if before:
-                parts.append(_num_markup(before, size=eff_size, color=safe_color))
+                parts.append(_compose_bidi_numeric(before, size=eff_size, safe_color=safe_color))
             parts.append(pct_num(match.group(0), size=eff_size, color=safe_color, bg=bg))
             pos = match.end()
         tail = s[pos:].strip()
         if tail:
-            parts.append(_num_markup(tail, size=eff_size, color=safe_color))
+            parts.append(_compose_bidi_numeric(tail, size=eff_size, safe_color=safe_color))
         if len(parts) == 1:
             return parts[0]
         return VGroup(*parts).arrange(RIGHT, buff=max(0.08, eff_size / 700.0))
-    m_range = _RANGE_NUM_RE.match(s)
-    if m_range:
-        return _bidi_range_group(m_range.group(1), m_range.group(2), m_range.group(3), size=eff_size, color=safe_color)
-    m_signed = _SIGNED_NUM_RE.match(s)
-    if m_signed:
-        return _bidi_signed_group(m_signed.group(1), m_signed.group(2), size=eff_size, color=safe_color)
-    m_trail = _TRAILING_SIGN_RE.match(s)
-    if m_trail:
-        return _bidi_signed_group(m_trail.group(2), m_trail.group(1), size=eff_size, color=safe_color)
-    return _num_markup(s, size=eff_size, color=safe_color)
+    return _compose_bidi_numeric(s, size=eff_size, safe_color=safe_color)
 
 
 def big(text, size=84, color=CREAM, shadow=False, bg=None, alignment="RIGHT"):

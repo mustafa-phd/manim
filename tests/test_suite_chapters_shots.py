@@ -1255,8 +1255,8 @@ def test_ch08_ch14_decimal_font_width_caps_and_tall_phones(pil_image):
 
     # Verify tall ~9:19.5 smartphone aspect ratios (h/w >= 1.85) across Ch10/11/14 smartphone shots
     phone_specs = [
-        ("shots10_obstacles.py", "S77AppBreaksDayOne", r"chassis\s*=\s*RoundedRectangle\([^)]*width=([0-9.]+),\s*height=([0-9.]+)"),
-        ("shots10_obstacles.py", "S79ElectronicThenPaper", r"phone_box\s*=\s*RoundedRectangle\([^)]*width=([0-9.]+),\s*height=([0-9.]+)"),
+        ("shots10_obstacles.py", "S77AppBreaksDayOne", r"smartphone_mockup\([^)]*width=([0-9.]+),\s*height=([0-9.]+)"),
+        ("shots10_obstacles.py", "S79ElectronicThenPaper", r"smartphone_mockup\([^)]*width=([0-9.]+),\s*height=([0-9.]+)"),
         ("shots11_data.py", "S90OneRoofOneApp", r"_build_iraq_pass_phone\(\s*width=([0-9.]+),\s*height=([0-9.]+)"),
         ("shots11_data.py", "S91AppWithoutLaw", r"_build_iraq_pass_phone\(\s*width=([0-9.]+),\s*height=([0-9.]+)"),
         ("shots14_tests.py", "S119RealTransaction", r"phone_w,\s*phone_h\s*=\s*([0-9.]+),\s*([0-9.]+)"),
