@@ -1525,5 +1525,70 @@ def test_wave37d_drivers_beat_clusters_monotonic_and_tail_holds_bounded():
     assert audit["ok"] is True and not audit.get("violations"), f"_audit_driver_word_cues failed: {audit}"
 
 
+@pytest.mark.requires_manim
+def test_split_divider_icon_row_and_gap_symmetry(monkeypatch, tmp_path):
+    """Verify ch03_S20CloudQuestion and swept split-divider shots share exact icon Y and divider gaps."""
+    import manim
+    from PIL import Image
+
+    from chapters.shots03_cloud import S19CloudExists, S20CloudQuestion
+    from chapters.shots08_structure import S62NameShrunk
+    from chapters.shots09_science import S76ResearchFuture
+    from chapters.shots12_supporters import S96DedicatedMinistry, S99MarketActivation
+    from chapters.shots14_tests import S112FeasibilityStudy, S117PrepareNotPublish
+    from components import plates as _plates, realmedia as _realmedia
+
+    dummy_png = tmp_path / "dummy_plate.png"
+    Image.new("RGB", (640, 360), (14, 18, 38)).save(dummy_png)
+    real_open = _plates.open_asset_rgb
+    real_bg = _realmedia.render_bg_plate
+
+    def _safe_open(rel_path, *args, **kwargs):
+        try:
+            return real_open(rel_path, *args, **kwargs)
+        except FileNotFoundError:
+            return Image.new("RGB", (640, 360), (14, 18, 38))
+
+    def _safe_bg(name, *args, **kwargs):
+        try:
+            return real_bg(name, *args, **kwargs)
+        except FileNotFoundError:
+            return str(dummy_png)
+
+    monkeypatch.setattr(_plates, "open_asset_rgb", _safe_open)
+    monkeypatch.setattr(_realmedia, "render_bg_plate", _safe_bg)
+
+    shots = (
+        S19CloudExists,
+        S20CloudQuestion,
+        S62NameShrunk,
+        S76ResearchFuture,
+        S96DedicatedMinistry,
+        S99MarketActivation,
+        S112FeasibilityStudy,
+        S117PrepareNotPublish,
+    )
+    cfg = {
+        "dry_run": True,
+        "write_to_movie": False,
+        "save_last_frame": False,
+        "disable_caching": True,
+        "verbosity": "ERROR",
+    }
+    with manim.tempconfig(cfg):
+        for cls in shots:
+            sc = cls()
+            sc.construct()
+            div, r_ic, l_ic = sc.divider, sc.right_icon, sc.left_icon
+            y_diff = abs(r_ic.get_y() - l_ic.get_y())
+            gap_right = r_ic.get_left()[0] - div.get_x()
+            gap_left = div.get_x() - l_ic.get_right()[0]
+            assert y_diff < 1e-3, f"{cls.__name__} icon Y mismatch: {y_diff:.6f}"
+            assert abs(gap_right - gap_left) < 1e-3, (
+                f"{cls.__name__} divider gap mismatch: right={gap_right:.4f} vs left={gap_left:.4f}"
+            )
+
+
+
 
 
