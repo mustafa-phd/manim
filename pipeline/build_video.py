@@ -904,6 +904,18 @@ def build_chapter_alignment_manifest(
         chapter_spans=seg_spans,
     )
     match_summary = summarize_alignment_matches(chapters_payload)
+    # Normalize global word list once for deterministic per-chapter slicing
+    normalized_words = [
+        {
+            "word": str(w.get("word") or w.get("text") or ""),
+            "start": round(float(w["start"]), 4),
+            "end": round(max(float(w["start"]), float(w.get("end", float(w["start"]) + 0.25))), 4),
+        }
+        for w in (words or ())
+        if isinstance(w, dict) and "start" in w
+    ]
+
+    chapters_manifest: dict[str, dict[str, Any]] = {}
     chapter_durations: dict[str, float] = {}
     ordered_ids = list(chapters_payload.keys())
     total_audio_dur = float(ledger.get("audio_duration") or 0.0)
@@ -913,10 +925,6 @@ def build_chapter_alignment_manifest(
     cursor_t = 0.0
     for idx, ch_id in enumerate(ordered_ids):
         aligned = chapters_payload[ch_id]
-        _atomic_write_text(
-            eff_out_dir / f"cues-{ch_id}-asr.json",
-            json.dumps(aligned, ensure_ascii=False, indent=2),
-        )
         ends = [float(v.get("end", v["start"])) for v in aligned.values() if isinstance(v, dict) and "start" in v]
         ch_start = 0.0 if idx == 0 else cursor_t
         if idx + 1 < len(ordered_ids):
@@ -935,6 +943,20 @@ def build_chapter_alignment_manifest(
         chapter_durations[ch_id] = max(0.0, ch_end - ch_start)
         cursor_t = ch_end
 
+        is_last_ch = idx == (len(ordered_ids) - 1)
+        ch_words = [
+            w
+            for w in normalized_words
+            if w["start"] >= (ch_start - 1e-6)
+            and (w["start"] <= ch_end + 1e-6 if is_last_ch else w["start"] < ch_end - 1e-6)
+        ]
+        ch_entry = {**aligned, "words": ch_words}
+        chapters_manifest[ch_id] = ch_entry
+        _atomic_write_text(
+            eff_out_dir / f"cues-{ch_id}-asr.json",
+            json.dumps(ch_entry, ensure_ascii=False, indent=2),
+        )
+
     chapter_timings = compute_chapter_crossfade_schedule(chapter_durations)
     manifest = {
         "episode": ep_slug,
@@ -942,7 +964,7 @@ def build_chapter_alignment_manifest(
         "audio_duration": ledger["audio_duration"],
         "monotonic_cross_chapter": True,
         "match_summary": match_summary,
-        "chapters": chapters_payload,
+        "chapters": chapters_manifest,
         "chapter_timings": chapter_timings,
     }
     manifest_path = _atomic_write_text(

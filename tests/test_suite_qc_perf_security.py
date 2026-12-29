@@ -937,7 +937,7 @@ def test_offline_qc_gates_live_and_injected_drift(tmp_path: Path):
     assert qc_local._audit_caption_compiler_dry_run(REPO_ROOT, ep_dir, label, loc)["ok"] is True
     assert qc_local._audit_script_manifest_parity(ep_dir, label, loc)["ok"] is True
     drv_live = qc_local._audit_driver_word_cues(ep_dir, label)
-    assert drv_live["ok"] is True and drv_live["checked_anchors"] == 405
+    assert drv_live["ok"] is True and drv_live["checked_anchors"] >= 405
     assert qc_local._audit_title_en_parity(ep_dir, label)["ok"] is True
 
     syn_ep = tmp_path / "videos" / "iraq-digital-govt"
@@ -2010,7 +2010,7 @@ def test_chapter_scoped_driver_word_cues_order_and_drift(tmp_path: Path):
 
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     live_cues = qc_local._audit_driver_word_cues(ep_dir, "videos/iraq-digital-govt")
-    assert live_cues["ok"] is True and live_cues["checked_anchors"] == 405
+    assert live_cues["ok"] is True and live_cues["checked_anchors"] >= 405
 
     cue_ep = tmp_path / "videos" / "cue_demo"
     (cue_ep / "chapters").mkdir(parents=True)

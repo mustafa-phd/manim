@@ -563,6 +563,7 @@ class S113DraftDeadline(ShotScene):
             p,
             hdr,
             [(right_hero, "pop"), (divider, "fade"), (left_q, "rise"), (published_bar, "rise")],
+            fg_motion=[("float", right_hero, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -1091,6 +1092,7 @@ class S118TransparentAccount(ShotScene):
             p,
             hdr,
             [(ledger, "grow"), (q1, "rise"), (q2, "rise"), (q3, "pop")],
+            fg_motion=[("float", ledger, {"amp": 0.03, "freq": 1.4})],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -1433,6 +1435,10 @@ class S121aBudgetVotePostponed(ShotScene):
             p,
             hdr,
             [(cal_26, "rise"), (shift_arrow, "pop"), (cal_29, "pop"), (status_note, "rise")],
+            fg_motion=[
+                ("float", cal_26, {"amp": 0.025, "freq": 1.4}),
+                ("float", cal_29, {"amp": 0.025, "freq": 1.4, "phase": 1.4}),
+            ],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -1897,9 +1903,13 @@ class S124EndBridge(ShotScene):
                 rate_func=EASE.standard,
             )),
         )
+        from components.shot_helpers import attach_fg_float, clear_fg_motion
+
+        attach_fg_float(scene, right_plaque, amp=0.025, freq=1.4)
         for beat_rt, beat_fn in ambient_beats:
             beat_fn()
             active_duration += beat_rt
+        clear_fg_motion(scene, *foreground)
 
         _lock_2d_hud(scene, p, promise_main)
         return active_duration

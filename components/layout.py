@@ -766,9 +766,19 @@ def reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
         else:
             text_parts.sort(key=lambda m: -float(m.get_y()))
 
+    from components.arabic import get_active_word_timestamps, resolve_word_timestamps_for_text
+
+    active_asr = get_active_word_timestamps()
     total_rt = max(0.2, float(run_time))
     if len(text_parts) == 1:
-        anims = [write_rtl(text_parts[0], word_timestamps=word_timestamps, total_duration=total_rt)]
+        child = text_parts[0]
+        child_ts = word_timestamps
+        if active_asr:
+            child_src = getattr(child, "source_text", None) or getattr(child, "text", None)
+            asr_matched = resolve_word_timestamps_for_text(child_src)
+            if asr_matched:
+                child_ts = asr_matched
+        anims = [write_rtl(child, word_timestamps=child_ts, total_duration=total_rt)]
         for acc in accent_parts:
             anims.append(pop_in(acc))
         _play_with_drift(*anims, rt=total_rt)
@@ -781,7 +791,10 @@ def reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
     total_w = float(sum(weights))
     allocated = [total_rt * (w / total_w) for w in weights]
     for idx, (child, child_rt) in enumerate(zip(text_parts, allocated)):
-        child_ts = word_timestamps if (idx == 0 and word_timestamps is not None and len(text_parts) == 1) else None
+        child_ts = None
+        if active_asr:
+            child_src = getattr(child, "source_text", None) or getattr(child, "text", None)
+            child_ts = resolve_word_timestamps_for_text(child_src)
         anims = [write_rtl(child, word_timestamps=child_ts, total_duration=child_rt)]
         if idx == 0 and accent_parts:
             for acc in accent_parts:
