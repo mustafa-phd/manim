@@ -39,6 +39,7 @@ from typing import Any
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
+from components.arabic import resolve_kufi_font_path
 from components.icons import sanitize_svg_markup
 from pipeline.common import _atomic_write_text, rasterize_svg, run_subprocess
 from components.tokens import (
@@ -50,6 +51,7 @@ from components.tokens import (
     C,
     apca_contrast,
     contrast_ratio,
+    safe_open_image,
 )
 
 BRAND_REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -150,7 +152,7 @@ BRAND_SUBPROCESS_TIMEOUT = 60
 # ---------------------------------------------------------------------------
 
 def _brand_find_kufi_font(weight: str) -> Path:
-    """Locate Noto Kufi Arabic TTF font for the requested weight."""
+    """Locate Noto Kufi Arabic TTF font for the requested weight via portable cross-platform resolution."""
     weight_norm = weight.strip().lower()
     if weight_norm not in ("black", "extrabold", "bold", "semibold", "medium", "regular"):
         raise ValueError(f"Unsupported Noto Kufi Arabic weight: {weight!r}")
@@ -162,30 +164,7 @@ def _brand_find_kufi_font(weight: str) -> Path:
         "medium": "Medium",
         "regular": "Regular",
     }[weight_norm]
-    candidates = [
-        Path(f"/usr/share/fonts/truetype/noto/NotoKufiArabic-{cap}.ttf"),
-        Path(f"/usr/local/share/fonts/NotoKufiArabic-{cap}.ttf"),
-        BRAND_REPO_ROOT / "assets" / "fonts" / f"NotoKufiArabic-{cap}.ttf",
-    ]
-    for cand in candidates:
-        if cand.is_file():
-            return cand
-    fc_list = shutil.which("fc-list")
-    if fc_list:
-        res = run_subprocess(
-            [fc_list, ":family=Noto Kufi Arabic", "file", "style"],
-            check=False,
-            timeout=15,
-        )
-        if res.returncode == 0:
-            for line in res.stdout.splitlines():
-                if cap.lower() in line.lower():
-                    fpath = Path(line.split(":", 1)[0].strip())
-                    if fpath.is_file():
-                        return fpath
-    raise FileNotFoundError(
-        f"NotoKufiArabic-{cap}.ttf not found. Install fonts-noto-core / fonts-noto-extra."
-    )
+    return Path(resolve_kufi_font_path(cap))
 
 
 def brand_shape_arabic_to_svg_paths(
@@ -1450,9 +1429,7 @@ def brand_audit_avatar_geometry_and_strokes(
     if not logo_nobg_png.is_file():
         violations.append(f"Missing {logo_nobg_png}")
     else:
-        from PIL import Image
-
-        with Image.open(logo_nobg_png) as img:
+        with safe_open_image(logo_nobg_png) as img:
             rgba = img.convert("RGBA")
             w, h = rgba.size
             alpha = rgba.getchannel("A")
@@ -1715,9 +1692,7 @@ def brand_audit_png_masters_and_downscale(brand_dir: Path = BRAND_ASSETS_DIR) ->
             violations.append(f"Missing PNG master: {png_name}")
             files_report[png_name] = {"ok": False, "exists": False}
             continue
-        from PIL import Image
-
-        with Image.open(png_path) as img:
+        with safe_open_image(png_path) as img:
             w, h = img.size
             mode = img.mode
             icc = img.info.get("icc_profile") or b""
@@ -1754,7 +1729,7 @@ def brand_audit_png_masters_and_downscale(brand_dir: Path = BRAND_ASSETS_DIR) ->
     if avatar_png.is_file():
         from PIL import Image, ImageFilter
 
-        with Image.open(avatar_png) as img:
+        with safe_open_image(avatar_png) as img:
             rgb = img.convert("RGB")
             for sz in (48, 98):
                 ds = rgb.resize((sz, sz), Image.Resampling.LANCZOS)

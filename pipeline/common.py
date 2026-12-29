@@ -344,6 +344,9 @@ def project_export_profile(
             "min_fps": _PRE_UPLOAD_MIN_FPS,
             "color": canonical["color_space"],
             "audio_sample_rate": canonical["audio_sample_rate"],
+            "loudness_lufs": canonical["loudness_lufs"],
+            "loudness_tolerance_lu": canonical["loudness_tolerance_lu"],
+            "true_peak_dbtp": canonical["true_peak_dbtp"],
             "fix_codec": canonical["fix_codec"],
             "fix_resolution": canonical["fix_resolution"],
         }
@@ -375,6 +378,7 @@ def project_export_profile(
             "pix_fmt": canonical["pix_fmt"],
             "color_space": canonical["color_space"],
             "color_primaries": canonical["color_primaries"],
+            "color_transfer": canonical["color_trc"],
             "color_transfers": tuple(canonical["valid_color_transfers"]),
             "color_range": canonical["color_range"],
             "width": canonical["width"],
