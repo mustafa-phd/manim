@@ -1200,7 +1200,7 @@
         {
           "claim_ar": "تغطية إخبارية لمناقشات مشروع موازنة 2027 في مجلس الوزراء العراقي.",
           "url": "https://altaakhi.net/2026/12/312154/",
-          "status": "discovery_domain",
+          "status": "verified",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-159",
           "verified_at": "2026-12-17"
@@ -1515,7 +1515,7 @@
         {
           "claim_ar": "تقارير إخبارية إقليمية مرجعية حول التحول الرقمي والتشريعات الاقتصادية.",
           "url": "https://arabifactshub.com/ar/news/list/91/37",
-          "status": "discovery_domain",
+          "status": "verified",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-153",
           "verified_at": "2026-12-17"
@@ -1897,7 +1897,16 @@
       "verification_refs": [
         "videos/iraq-digital-govt/verification-round36.md#item-213"
       ],
-      "citations": []
+      "citations": [
+        {
+          "claim_ar": "الاستراتيجية الوطنية للشمول المالي 2025–2029 (ملحق التشخيص الوطني 2024): 95% من العراقيين يستخدمون النقد لجميع نفقاتهم.",
+          "url": "https://cbi.iq",
+          "status": "discovery_domain",
+          "video_slug": "digital-economy-ministry",
+          "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-213",
+          "verified_at": "2026-12-17"
+        }
+      ]
     },
     {
       "domain": "channel8.com",
@@ -1987,7 +1996,16 @@
         "videos/iraq-digital-govt/verification-round36.md#item-179",
         "videos/iraq-digital-govt/verification-round36.md#item-280"
       ],
-      "citations": []
+      "citations": [
+        {
+          "claim_ar": "تأييد نص المادة 28/أولاً من دستور العراق 2005 بعدم فرض الضرائب والرسوم أو تعديلها أو جبايتها إلا بقانون.",
+          "url": "https://constituteproject.org",
+          "status": "discovery_domain",
+          "video_slug": "digital-economy-ministry",
+          "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-179",
+          "verified_at": "2026-12-17"
+        }
+      ]
     },
     {
       "domain": "dangikurdistan.krd",
@@ -2209,7 +2227,16 @@
       "verification_refs": [
         "videos/iraq-digital-govt/verification-round36.md#item-169"
       ],
-      "citations": []
+      "citations": [
+        {
+          "claim_ar": "مرجع مقارن لهوامش ربح التجارة الإلكترونية للمقارنة القطاعية ضمن تدقيق فرضية 10%–20%.",
+          "url": "https://eightx.co",
+          "status": "discovery_domain",
+          "video_slug": "digital-economy-ministry",
+          "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-169",
+          "verified_at": "2026-12-17"
+        }
+      ]
     },
     {
       "domain": "erembusiness.com",
@@ -2442,7 +2469,16 @@
       "verification_refs": [
         "videos/iraq-digital-govt/verification-round36.md#item-169"
       ],
-      "citations": []
+      "citations": [
+        {
+          "claim_ar": "مرجع مقارن لهوامش ربح التجارة الإلكترونية للمقارنة القطاعية ضمن تدقيق فرضية 10%–20%.",
+          "url": "https://finaloop.com",
+          "status": "discovery_domain",
+          "video_slug": "digital-economy-ministry",
+          "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-169",
+          "verified_at": "2026-12-17"
+        }
+      ]
     },
     {
       "domain": "gbd.gov.jo",
@@ -2664,7 +2700,7 @@
         {
           "claim_ar": "توقيع مذكرة تعاون بين وزارة الاقتصاد الرقمي والحوكمة وشركة كوميرسيس (Commercis) للسحابة الوطنية ومركز البيانات وتدريب الكوادر العراقية (14 كانون الأول 2026).",
           "url": "https://iaict.iq/en/news/147",
-          "status": "discovery_domain",
+          "status": "verified",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-209",
           "verified_at": "2026-12-17"
@@ -3150,7 +3186,16 @@
       "verification_refs": [
         "videos/iraq-digital-govt/verification-round36.md#item-179"
       ],
-      "citations": []
+      "citations": [
+        {
+          "claim_ar": "نص الدستور العراقي (المادة 28/أولاً) في موقع الهيئة الوطنية للاستثمار بشأن عدم فرض الضرائب والرسوم إلا بقانون.",
+          "url": "https://investpromo.gov.iq",
+          "status": "discovery_domain",
+          "video_slug": "digital-economy-ministry",
+          "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-179",
+          "verified_at": "2026-12-17"
+        }
+      ]
     },
     {
       "domain": "iraq24hd.com",
@@ -3729,7 +3774,7 @@
         {
           "claim_ar": "تغطية إخبارية لمناقشات مشروع موازنة 2027 في مجلس الوزراء العراقي.",
           "url": "https://www.kurdistantv.net/english/news/1146540",
-          "status": "discovery_domain",
+          "status": "verified",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-159",
           "verified_at": "2026-12-17"
@@ -3885,7 +3930,16 @@
       "verification_refs": [
         "videos/iraq-digital-govt/verification-round36.md#item-159"
       ],
-      "citations": []
+      "citations": [
+        {
+          "claim_ar": "مرجع رصد التغطيات الإخبارية لجلسات مجلس الوزراء حول مشروع موازنة 2027.",
+          "url": "https://marsad.app",
+          "status": "discovery_domain",
+          "video_slug": "digital-economy-ministry",
+          "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-159",
+          "verified_at": "2026-12-17"
+        }
+      ]
     },
     {
       "domain": "mawaidi.app",
@@ -4061,7 +4115,16 @@
       "verification_refs": [
         "videos/iraq-digital-govt/verification-round36.md#item-280"
       ],
-      "citations": []
+      "citations": [
+        {
+          "claim_ar": "تقارير وزارة المالية العراقية (In-Year 2025) وحسابات الدولة والإيرادات غير النفطية (14.977 تريليون دينار).",
+          "url": "https://mof.gov.iq",
+          "status": "discovery_domain",
+          "video_slug": "digital-economy-ministry",
+          "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-280",
+          "verified_at": "2026-12-17"
+        }
+      ]
     },
     {
       "domain": "moj.gov.iq",
@@ -4666,7 +4729,7 @@
         {
           "claim_ar": "تغطية إخبارية لمناقشات مشروع موازنة 2027 في مجلس الوزراء العراقي.",
           "url": "https://www.pukmedia.com/EN/Details/83767",
-          "status": "discovery_domain",
+          "status": "verified",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-159",
           "verified_at": "2026-12-17"
@@ -4806,7 +4869,7 @@
         {
           "claim_ar": "تغطية إخبارية لمناقشات مشروع موازنة 2027 في مجلس الوزراء العراقي.",
           "url": "https://www.rudaw.net/english/categories/iraq/1080625/iraq-cabinet-defers-2027-budget-votes-amid-disagreements-with-erbil",
-          "status": "discovery_domain",
+          "status": "verified",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-159",
           "verified_at": "2026-12-17"
@@ -4890,7 +4953,16 @@
       "verification_refs": [
         "videos/iraq-digital-govt/verification-round36.md#item-170"
       ],
-      "citations": []
+      "citations": [
+        {
+          "claim_ar": "مرجع اقتصادي للتحليل المالي والتجارة الإلكترونية مسجل ضمن مراجعة التدقيق.",
+          "url": "https://sandoog.net",
+          "status": "discovery_domain",
+          "video_slug": "digital-economy-ministry",
+          "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-170",
+          "verified_at": "2026-12-17"
+        }
+      ]
     },
     {
       "domain": "saoutalaqila.tv",
@@ -4926,7 +4998,7 @@
         {
           "claim_ar": "تقارير إخبارية إقليمية مرجعية حول التحول الرقمي والتشريعات الاقتصادية.",
           "url": "https://saudigazette.com.sa/article/139492",
-          "status": "discovery_domain",
+          "status": "verified",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-153",
           "verified_at": "2026-12-17"
@@ -5353,7 +5425,7 @@
         {
           "claim_ar": "تغطيات تقنية وإخبارية حول مبادرات التحول الرقمي في العراق.",
           "url": "https://tele.garden/ar/telegram/channel/nnc101",
-          "status": "discovery_domain",
+          "status": "verified",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-209",
           "verified_at": "2026-12-17"
