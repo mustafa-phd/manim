@@ -77,29 +77,29 @@ from components.layout import (
     attach_flow_packets,
     attach_pulse_glow,
     attach_scan_line,
+    centered_stack,
+    split_columns,
     v_hairline as _ch10_hairline,
 )
 from components.realmedia import bg, card, enforce_uniform_portrait_dimensions
 from components.shot_helpers import (
     _pulse_seq,
     play_rehook_beat as _play_rehook_beat,
-    shot_big as big,
 )
 from components.three_d import _apply_level_tilt, bank_card_3d, frame_3d_safe
 from components.tokens import C, EASE, SIZE
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
-
-_PRODUCTS_DIR = Path(__file__).resolve().parents[3] / "assets" / "products"
-
-
-def _product_logo(filename: str, height: float = 0.44):
-    return load_product_logo(filename, height=height, products_dir=_PRODUCTS_DIR)
 
 CREAM = C.CREAM
 SOFT = C.TEXT_SOFT
 HAIRLINE = "#B8A6D9"
 PANEL_BG = "#160C2E"
 PANEL_ALT = "#1E113D"
+_PRODUCTS_DIR = Path(__file__).resolve().parents[3] / "assets" / "products"
+
+
+def _product_logo(filename: str, height: float = 0.44):
+    return load_product_logo(filename, height=height, products_dir=_PRODUCTS_DIR)
 
 play_rehook_beat = partial(
     _play_rehook_beat,
@@ -600,17 +600,17 @@ class S81QiGatewayFees(ShotScene):
             title_size=SIZE.headline,
         )
 
-        # RIGHT (Primary): Boxless Official Gateway Rate Column strictly contained within column width
+        # RIGHT (Primary): Boxless Official Gateway Rate Column with generous breathing room around Qi lockup & dividers
         r_head_lbl = ar_title(
             "الدفع بواسطة كي",
-            size=40,
+            size=38,
             color=C.GOLD_LIGHT,
-            max_width=4.65,
+            max_width=4.15,
             alignment="RIGHT",
             strict_single_line=True,
         )
-        r_head = brand_lockup(load_product_logo("qi.svg"), r_head_lbl, rtl=True, buff=0.10)
-        col_w = max(4.65, float(r_head.width))
+        r_head = brand_lockup(load_product_logo("qi.svg", height=0.50), r_head_lbl, rtl=True, buff=0.18)
+        col_w = max(4.35, float(r_head.width))
         r_rule = divider(color=GOLD, width=col_w, stroke_width=2.6, opacity=0.75)
 
         rate1 = ar_title(
@@ -622,7 +622,7 @@ class S81QiGatewayFees(ShotScene):
             strict_single_line=True,
             weight="NORMAL",
         )
-        intl_range = f"{ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)} – {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}"
+        intl_range = f"{ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)} إلى {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}"
         rate2 = ar_title(
             f"دولي: {intl_range}",
             size=SIZE.body,
@@ -639,7 +639,7 @@ class S81QiGatewayFees(ShotScene):
             color=GOLD,
             stroke_width=5.0,
         )
-        terminal = rtl_row(accent_rule, r_inner, buff=0.14, aligned_edge=UP)
+        terminal = rtl_row(accent_rule, r_inner, buff=0.26, aligned_edge=UP)
 
         # LEFT (Secondary): True-3D Horizontal RTL Bar Chart
         chart = bar_chart_rtl(
@@ -649,19 +649,20 @@ class S81QiGatewayFees(ShotScene):
                 ("دولي أعلى", 2.75, QI_INTL_COMMISSION_HIGH_PCT, "#FFC8D4"),
             ],
             max_value=3.5,
-            width=4.45,
+            width=4.35,
             bar_height=0.22,
             row_buff=0.22,
-            label_size=36,
+            label_size=SIZE.body,
+            label_weight="Regular",
             is_percent=True,
             show_scale_axis=True,
         )
         # Keep scale-axis tick labels ('0%', '3.5%') above the 0.280 mobile readability floor
         for tick in chart.submobjects[-1].submobjects:
             tick.scale(1.22)
-        # CENTER: Crisp vertical separator with shorter column vertically centered
+        # CENTER: Crisp vertical separator with generous breathing room on both sides
         vdiv = _ch10_hairline(height=max(terminal.height, chart.height))
-        layout = rtl_row(terminal, vdiv, chart, buff=0.30, aligned_edge=ORIGIN)
+        layout = split_columns(terminal, chart, buff=0.50, aligned_edge=ORIGIN, divider=vdiv)
         grid.place_in_body(layout, header_mob=hdr, gap=0.52)
 
         attach_pulse_glow(self, accent_rule, base_op=0.82, amp=0.16, freq=2.2)
@@ -708,28 +709,28 @@ class S81bSaleEffect(ShotScene):
 
         # RIGHT: 2,000 دينار calculator panel with strictly proportional 2% deduction split bar
         r_hero, _, _ = build_inline_metric_unit(
-            "2,000", "دينار", value_size=70, unit_size=38, value_color=GOLD, unit_color=CREAM, aligned_edge=DOWN, buff=0.18
+            "2,000", "دينار", value_size=70, unit_size=SIZE.body, value_color=GOLD, unit_color=CREAM, aligned_edge=DOWN, buff=0.18
         )
-        r_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)}", size=38, color=C.GOLD_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
+        r_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)}", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
         r_bar = _deduction_split_bar(0.02, GOLD, width=4.65, height=0.24)
-        r_rem = ar_title("يبقى 98,000 دينار", size=38, color=C.TEAL_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
-        right_col = rtl_stack(r_hero, r_rate, r_bar, r_rem, buff=0.18, aligned_edge=RIGHT)
+        r_rem = ar_title("يبقى 98,000 دينار", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
+        right_col = rtl_stack(r_hero, r_rate, r_bar, r_rem, buff=0.20, aligned_edge=RIGHT)
 
         # LEFT: 2,750 دينار calculator panel with strictly proportional 2.75% deduction split bar
         l_hero, _, _ = build_inline_metric_unit(
-            "2,750", "دينار", value_size=70, unit_size=38, value_color=CORAL, unit_color=CREAM, aligned_edge=DOWN, buff=0.18
+            "2,750", "دينار", value_size=70, unit_size=SIZE.body, value_color=CORAL, unit_color=CREAM, aligned_edge=DOWN, buff=0.18
         )
-        l_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}", size=38, color="#FFC8D4", max_width=4.6, alignment="RIGHT", strict_single_line=True)
+        l_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}", size=SIZE.body, weight="NORMAL", color="#FFC8D4", max_width=4.6, alignment="RIGHT", strict_single_line=True)
         l_bar = _deduction_split_bar(0.0275, CORAL, width=4.65, height=0.24)
-        l_rem = ar_title("يبقى 97,250 دينار", size=38, color=C.TEAL_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
-        left_col = rtl_stack(l_hero, l_rate, l_bar, l_rem, buff=0.18, aligned_edge=RIGHT)
+        l_rem = ar_title("يبقى 97,250 دينار", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
+        left_col = rtl_stack(l_hero, l_rate, l_bar, l_rem, buff=0.20, aligned_edge=RIGHT)
 
         vdiv = _ch10_hairline(height=2.85)
-        cols = rtl_row(right_col, vdiv, left_col, buff=0.52)
+        cols = split_columns(right_col, left_col, buff=0.52, aligned_edge=ORIGIN, divider=vdiv)
 
         foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
-        setup_lbl = big("التنصيب والربط: مجاناً · بلا اشتراك معلن", size=38, color=C.TEAL_LIGHT)
-        setup_note = brand_lockup(load_product_logo("qi.svg"), setup_lbl, rtl=True, buff=0.18)
+        setup_lbl = ar_title("التنصيب والربط: مجاناً · بلا اشتراك معلن", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=9.6, alignment="RIGHT", strict_single_line=True)
+        setup_note = brand_lockup(load_product_logo("qi.svg", height=0.48), setup_lbl, rtl=True, buff=0.22)
         footer = Group(foot_rule, setup_note).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
 
         body = Group(cols, footer).arrange(DOWN, buff=0.34)
@@ -770,8 +771,8 @@ class S81cGatewayCapMiniApp(ShotScene):
 
         # RIGHT: Gateway Cap Meter Panel («الدفع بواسطة كي»)
         r_head = ar_title("سقف البوابة", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=4.65, alignment="RIGHT", strict_single_line=True)
-        r_brand_lbl = ar_title("الدفع بواسطة كي", size=38, color=C.GOLD_LIGHT, max_width=4.75, alignment="RIGHT", strict_single_line=True)
-        r_brand = brand_lockup(load_product_logo("qi.svg"), r_brand_lbl, rtl=True, buff=0.16)
+        r_brand_lbl = ar_title("الدفع بواسطة كي", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=4.20, alignment="RIGHT", strict_single_line=True)
+        r_brand = brand_lockup(load_product_logo("qi.svg", height=0.48), r_brand_lbl, rtl=True, buff=0.20)
         cap_meter = progress_bar_rtl(
             QI_TXN_CAP_IQD_AR,
             0.01,
@@ -780,32 +781,33 @@ class S81cGatewayCapMiniApp(ShotScene):
             color=GOLD,
             width=4.50,
             height=0.22,
-            label_size=38,
+            label_size=SIZE.body,
+            label_weight="Regular",
         )
         if getattr(cap_meter, "value_mob", None) is not None:
             cap_meter.value_mob.set_color(CREAM)
-        r_rate = ar_title(f"محلي: {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)}", size=38, color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
-        r_inner = Group(r_head, r_brand, cap_meter, r_rate).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        r_rate = ar_title(f"محلي: {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)}", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
+        r_inner = Group(r_head, r_brand, cap_meter, r_rate).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
         r_rail = Line(UP * (r_inner.height / 2.0), DOWN * (r_inner.height / 2.0), color=TEAL, stroke_width=5.0)
-        right_unit = rtl_row(r_rail, r_inner, buff=0.18, aligned_edge=UP)
+        right_unit = rtl_row(r_rail, r_inner, buff=0.26, aligned_edge=UP)
 
         # LEFT: Mini-App Column (SuperQi) with Proportional Stacked Fee Layer Bars (1% gateway vs up to 6% platform)
         mini_range = f"{ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')}"
         l_head = ar_title("تطبيق مصغّر", size=SIZE.card_title, color=C.TEXT_LAVENDER, max_width=4.65, alignment="RIGHT", strict_single_line=True)
-        l_brand_lbl = ar_title("SuperQi", size=38, color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True, allow_latin=True)
-        l_brand = brand_lockup(load_product_logo("superqi.png"), l_brand_lbl, rtl=False, buff=0.16)
+        l_brand_lbl = ar_title("SuperQi", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.20, alignment="RIGHT", strict_single_line=True, allow_latin=True)
+        l_brand = brand_lockup(load_product_logo("superqi.png", height=0.48), l_brand_lbl, rtl=False, buff=0.20)
         layer_gw = Prism(dimensions=[0.62, 0.22, 0.16], fill_color=TEAL, fill_opacity=0.94, stroke_width=0)
         layer_gw.set_shade_in_3d(False)
         layer_pl = Prism(dimensions=[3.72, 0.22, 0.16], fill_color=VIOLET, fill_opacity=0.94, stroke_width=0)
         layer_pl.set_shade_in_3d(False)
         stack_bar = rtl_row(layer_gw, layer_pl, buff=0.06)
-        l_gw = ar_title(f"بوابة: {ar_numeric_expr('1%')}", size=38, color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
-        l_plat = ar_title(f"منصة: {mini_range}", size=38, color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
-        l_inner = Group(l_head, l_brand, stack_bar, l_gw, l_plat).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+        l_gw = ar_title(f"بوابة: {ar_numeric_expr('1%')}", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
+        l_plat = ar_title(f"منصة: {mini_range}", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
+        l_inner = Group(l_head, l_brand, stack_bar, l_gw, l_plat).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
         l_rail = Line(UP * (l_inner.height / 2.0), DOWN * (l_inner.height / 2.0), color=VIOLET, stroke_width=5.0)
-        left_unit = rtl_row(l_rail, l_inner, buff=0.18, aligned_edge=UP)
+        left_unit = rtl_row(l_rail, l_inner, buff=0.26, aligned_edge=UP)
 
-        comp = rtl_row(right_unit, left_unit, buff=0.72, aligned_edge=UP)
+        comp = split_columns(right_unit, left_unit, buff=0.72, aligned_edge=UP)
         grid.place_in_body(comp, header_mob=hdr, gap=0.56)
 
         def go(scene):
@@ -874,11 +876,11 @@ class S81dLocal(ShotScene):
         left_col = rtl_stack(l_top, l_lbl, l_rem, l_bar, buff=0.14, aligned_edge=RIGHT)
 
         vdiv = _ch10_hairline(height=2.65)
-        cols = rtl_row(right_col, vdiv, left_col, buff=0.44)
+        cols = split_columns(right_col, left_col, buff=0.50, aligned_edge=ORIGIN, divider=vdiv)
 
         foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
-        foot_l1_txt = ar_title("الدفع بواسطة كي · محفظة كي", size=SIZE.body, color=C.TEAL_LIGHT, max_width=10.0, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
-        foot_l1 = brand_lockup(load_product_logo("qi.svg"), foot_l1_txt, rtl=True, buff=0.18)
+        foot_l1_txt = ar_title("الدفع بواسطة كي · محفظة كي", size=SIZE.body, color=C.TEAL_LIGHT, max_width=9.6, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
+        foot_l1 = brand_lockup(load_product_logo("qi.svg", height=0.48), foot_l1_txt, rtl=True, buff=0.22)
         foot_l2 = ar_title(
             f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
             size=SIZE.body,
@@ -1054,7 +1056,7 @@ class S81eQiMerchantChannels(ShotScene):
             title_size=62,
         )
 
-        intl_range = f"{ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)}–{ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}"
+        intl_range = f"{ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)} إلى {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}"
         mini_range = f"{ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')}"
 
         def _channel_row(
@@ -1066,9 +1068,9 @@ class S81eQiMerchantChannels(ShotScene):
             logo_file: str,
             allow_latin: bool = False,
         ) -> tuple[Group, Prism]:
-            logo_mob = load_product_logo(logo_file, height=0.58)
-            h_mob = ar_title(heading, size=SIZE.card_title, color=accent, max_width=4.65, alignment="RIGHT", strict_single_line=True, allow_latin=allow_latin)
-            brand_grp = rtl_row(logo_mob, h_mob, buff=0.22)
+            logo_mob = load_product_logo(logo_file, height=0.54)
+            h_mob = ar_title(heading, size=SIZE.card_title, color=accent, max_width=4.35, alignment="RIGHT", strict_single_line=True, allow_latin=allow_latin)
+            brand_grp = rtl_row(logo_mob, h_mob, buff=0.24)
 
             bar_w = 4.65
             track = Prism(dimensions=[bar_w, 0.18, 0.12], fill_color=PANEL_ALT, fill_opacity=0.95, stroke_width=0)
@@ -1092,7 +1094,7 @@ class S81eQiMerchantChannels(ShotScene):
             left_cell = Group(rate_slot, rate_inner)
 
             vsep = _ch10_hairline(height=0.96)
-            return rtl_row(right_cell, vsep, left_cell, buff=0.38), fill
+            return split_columns(right_cell, left_cell, buff=0.46, aligned_edge=ORIGIN, divider=vsep), fill
 
         r1, b1 = _channel_row("الدفع بواسطة كي", [f"محلي: {ar_numeric_expr('1%')}", f"دولي: {intl_range}"], C.TEAL_LIGHT, 0.48, logo_file="qi.svg")
         r2, b2 = _channel_row("محفظة كي", [f"كي: {ar_numeric_expr('0%')}", f"محلي: {ar_numeric_expr('0.5%')}"], C.GOLD_LIGHT, 0.14, logo_file="qi.svg")
@@ -1172,9 +1174,9 @@ class S82EcommerceSystem(ShotScene):
         chrome_in = VGroup(dots, url_pill).arrange(RIGHT, buff=0.66).match_x(chrome_bar).match_y(chrome_bar)
         chrome_unit = VGroup(chrome_bar, chrome_in)
 
-        woo_lbl = ar_title("WooCommerce", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.15, alignment="LEFT", strict_single_line=True, allow_latin=True)
+        woo_lbl = ar_title("WooCommerce", size=SIZE.card_title, color=CREAM, max_width=4.20, alignment="LEFT", strict_single_line=True, allow_latin=True)
         woo_lockup = brand_lockup(load_product_logo("woocommerce.svg"), woo_lbl, rtl=False, buff=0.14)
-        shop_lbl = ar_title("Shopify", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=2.80, alignment="LEFT", strict_single_line=True, allow_latin=True)
+        shop_lbl = ar_title("Shopify", size=SIZE.card_title, color=CREAM, max_width=3.00, alignment="LEFT", strict_single_line=True, allow_latin=True)
         shop_logo = load_brand_icon("shopify", "#95BF47", height=max(0.42, float(shop_lbl.height) * 1.33), bg=PANEL_BG)
         shop_lockup = brand_lockup(shop_logo, shop_lbl, rtl=False, buff=0.14)
 
@@ -1509,27 +1511,27 @@ class S86SameSlogan(ShotScene):
 
         sanad_portrait = framed_portrait_clean(
             "مصطفى سند.png",
-            width=2.76,
-            height=4.14,
+            width=3.20,
+            height=4.80,
             border=SKY,
             border_width=10,
             focus=(0.5, 0.22),
         )
         darraji_portrait = framed_portrait_clean(
             "محمد صاحب الدراجي.png",
-            width=2.76,
-            height=4.14,
+            width=3.20,
+            height=4.80,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.22),
         )
         enforce_uniform_portrait_dimensions(
-            [sanad_portrait, darraji_portrait], width=2.76, height=4.14
+            [sanad_portrait, darraji_portrait], width=3.20, height=4.80
         )
-        sanad_label = ar_title("مصطفى سند", size=38, color=CREAM, max_width=3.6, alignment="CENTER", strict_single_line=True)
-        darraji_label = ar_title("محمد الدراجي", size=38, color=C.GOLD_LIGHT, max_width=3.6, alignment="CENTER", strict_single_line=True)
-        sanad_unit = Group(sanad_portrait, sanad_label).arrange(DOWN, buff=0.08)
-        darraji_unit = Group(darraji_portrait, darraji_label).arrange(DOWN, buff=0.08)
+        sanad_label = ar_title("مصطفى سند", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.4, alignment="CENTER", strict_single_line=True)
+        darraji_label = ar_title("محمد الدراجي", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=3.4, alignment="CENTER", strict_single_line=True)
+        sanad_unit = centered_stack(sanad_portrait, sanad_label, buff=0.10)
+        darraji_unit = centered_stack(darraji_portrait, darraji_label, buff=0.10)
 
         # CENTER: Animated Slogan Soundwave / Frequency Spectrum Bars
         bar_heights = (0.45, 0.95, 1.45, 0.85, 1.65, 0.85, 1.45, 0.95, 0.45)
@@ -1539,12 +1541,12 @@ class S86SameSlogan(ShotScene):
             wb = RoundedRectangle(corner_radius=0.05, width=0.12, height=bh, fill_color=col, fill_opacity=0.92, stroke_width=0)
             wave_bars.add(wb)
         wave_bars.arrange(RIGHT, buff=0.10)
-        slogan_lbl = ar_title("نفس الشعار", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=3.4, alignment="CENTER", strict_single_line=True)
-        center_wave = VGroup(wave_bars, slogan_lbl).arrange(DOWN, buff=0.28)
+        slogan_lbl = ar_title("نفس الشعار", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=3.2, alignment="CENTER", strict_single_line=True)
+        center_wave = centered_stack(wave_bars, slogan_lbl, buff=0.26)
 
-        pair = rtl_row(sanad_unit, center_wave, darraji_unit, buff=0.34, aligned_edge=UP)
+        pair = rtl_row(sanad_unit, center_wave, darraji_unit, buff=0.42, aligned_edge=UP)
         center_wave.match_y(sanad_portrait)
-        grid.place_in_body(pair, header_mob=hdr, gap=0.60)
+        grid.place_in_body(pair, header_mob=hdr, gap=0.26)
 
         def go(scene):
             base_h = [b.height for b in wave_bars]

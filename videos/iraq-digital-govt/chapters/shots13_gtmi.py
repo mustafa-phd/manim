@@ -109,6 +109,7 @@ def _stat_meter_col(
         secondary,
         max_width=max_width,
         size=SIZE.body,
+        weight="Regular",
         color=C.TEXT_SOFT,
         bg=C.BG,
         max_lines=1,
@@ -204,6 +205,7 @@ class S102GtmiRecall(ShotScene):
             color=GOLD,
             value_size=66,
             label_size=38,
+            label_weight="Regular",
         )
         divider = _v_divider(height=3.6, color=GOLD, opacity=0.48)
         pillars = bar_chart_rtl(
@@ -218,6 +220,7 @@ class S102GtmiRecall(ShotScene):
             bar_height=0.20,
             row_buff=0.16,
             label_size=38,
+            label_weight="Regular",
         )
         body = rtl_row(g_mob, divider, pillars, buff=0.38)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
@@ -272,7 +275,8 @@ class S102bCore60(ShotScene):
             size="hero",
             color=SKY,
             value_size=64,
-            label_size=SIZE.body,
+            label_size=38,
+            label_weight="Regular",
         )
         g_plinth = plinth_3d(2.45, SKY, depth=0.42, fill_opacity=0.88)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
@@ -288,7 +292,8 @@ class S102bCore60(ShotScene):
             width=6.45,
             bar_height=0.22,
             row_buff=0.24,
-            label_size=SIZE.body,
+            label_size=38,
+            label_weight="Regular",
         )
         lead = fit_arabic_text(
             "البنية التقنية تعمل فعلاً",
@@ -355,9 +360,10 @@ class S103Services64(ShotScene):
             width=10.8,
             height=0.36,
             label_size=38,
+            label_weight="Regular",
         )
         tick_line = _mark_lint_ignore(Line(UP * 0.24, DOWN * 0.24, color=GOLD, stroke_width=3.8))
-        tick_lbl = ar(f"متوسط العراق {GTMI_1DP}", size=38, color=C.GOLD_LIGHT)
+        tick_lbl = ar(f"متوسط العراق {GTMI_1DP}", size=SIZE.body, color=C.GOLD_LIGHT, weight="NORMAL")
         bench_note = rtl_row(tick_line, tick_lbl, buff=0.14)
 
         sep = _h_divider(width=11.0, color=C.BORDER, opacity=0.42)
@@ -422,6 +428,7 @@ class S104Enablers36(ShotScene):
             color=VIOLET,
             value_size=62,
             label_size=38,
+            label_weight="Regular",
         )
         g_plinth = plinth_3d(2.45, VIOLET, depth=0.42, fill_opacity=0.88)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
@@ -512,6 +519,7 @@ class S105Engagement25(ShotScene):
             color=CORAL,
             value_size=64,
             label_size=38,
+            label_weight="Regular",
         )
         g_plinth = plinth_3d(2.55, CORAL, depth=0.42, fill_opacity=0.88)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
@@ -602,6 +610,7 @@ class S106CoreAndTotal(ShotScene):
             color=GOLD,
             value_size=62,
             label_size=38,
+            label_weight="Regular",
         )
         divider = _v_divider(height=3.6, color=GOLD, opacity=0.48)
         chart = bar_chart_rtl(
@@ -616,6 +625,7 @@ class S106CoreAndTotal(ShotScene):
             bar_height=0.20,
             row_buff=0.16,
             label_size=38,
+            label_weight="Regular",
         )
         body = rtl_row(g_mob, divider, chart, buff=0.38)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
@@ -671,6 +681,7 @@ class S107RealProblem(ShotScene):
             bar_height=0.20,
             row_buff=0.16,
             label_size=38,
+            label_weight="Regular",
         )
         chart.rows[0].set_opacity(0.38)
         chart.rows[1].set_opacity(0.38)
@@ -756,19 +767,20 @@ class S108SaudiJordan(ShotScene):
             bar_height=0.20,
             row_buff=0.10,
             label_size=38,
+            label_weight="Regular",
         )
         sep = _h_divider(width=10.8, color=C.BORDER, opacity=0.45)
 
         saudi_plus = _signed_delta_mob("+", "53.2", "#86EFAC", size=SIZE.h1)
-        saudi_unit = ar("نقطة", size=SIZE.body, color=CREAM)
+        saudi_unit = ar("نقطة", size=38, color=CREAM, weight="NORMAL")
         saudi_top = rtl_row(saudi_plus, saudi_unit, buff=0.22, aligned_edge=DOWN)
-        saudi_lbl = ar("فارق السعودية", size=SIZE.body, color=CREAM)
+        saudi_lbl = ar("فارق السعودية", size=38, color=CREAM, weight="NORMAL")
         saudi_gap = rtl_stack(saudi_top, saudi_lbl, buff=0.10, aligned_edge=RIGHT)
 
         jordan_plus = _signed_delta_mob("+", "45.0", "#BAE6FD", size=SIZE.h1)
-        jordan_unit = ar("نقطة", size=SIZE.body, color=CREAM)
+        jordan_unit = ar("نقطة", size=38, color=CREAM, weight="NORMAL")
         jordan_top = rtl_row(jordan_plus, jordan_unit, buff=0.22, aligned_edge=DOWN)
-        jordan_lbl = ar("فارق الأردن", size=SIZE.body, color=CREAM)
+        jordan_lbl = ar("فارق الأردن", size=38, color=CREAM, weight="NORMAL")
         jordan_gap = rtl_stack(jordan_top, jordan_lbl, buff=0.10, aligned_edge=RIGHT)
 
         v_div = _v_divider(height=1.25, color=C.BORDER, opacity=0.48)
@@ -932,6 +944,7 @@ class S110Benchmark(ShotScene):
             color=GOLD,
             value_size=64,
             label_size=38,
+            label_weight="Regular",
         )
         g_plinth = plinth_3d(2.55, GOLD, depth=0.42, fill_opacity=0.88)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
