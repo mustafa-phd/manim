@@ -1837,6 +1837,111 @@ def test_wave_1a_security_ttml_dtd_and_gemini_tts_model_validation(tmp_path: Pat
     assert called is False
 
 
+def test_ast_guard_flags_tight_conduit_clearance_and_lint_ignore_bypass(tmp_path: Path):
+    """Static AST guard rejects tight DOWN conduit buff < 0.16 and _mark_lint_ignore conduits adjacent to text/pillars."""
+    # 1. Production repository passes with zero violations
+    repo_res = qc_local.audit_static_scene_and_rtl_ast(repo_root=REPO_ROOT)
+    assert repo_res["ok"] is True, f"Unexpected AST violations: {repo_res['violations']}"
+
+    # 2. Synthetic chapter with tight vertical clearance (buff=0.06 < 0.16) fails
+    ep_tight = tmp_path / "ep_tight"
+    ch_tight = ep_tight / "chapters"
+    ch_tight.mkdir(parents=True)
+    (ch_tight / "shots01_demo.py").write_text(
+        "class S01Demo(ShotScene):\n"
+        "    def construct(self):\n"
+        "        p1 = _node_pillar('cpu-fill', 'الذكاء', 'البيانات', '#FFFFFF')\n"
+        "        v_ln = Line(UP * 0.3, DOWN * 0.3)\n"
+        "        v_ln.next_to(p1, DOWN, buff=0.06)\n",
+        encoding="utf-8",
+    )
+    tight_res = qc_local.audit_static_scene_and_rtl_ast(episode_dir=ep_tight, repo_root=tmp_path)
+    assert tight_res["ok"] is False
+    assert any("tight vertical conduit/line clearance" in v for v in tight_res["violations"])
+
+    # 3. Synthetic chapter with lint-ignored foreground conduit adjacent to Arabic text/pillar fails
+    ep_ign = tmp_path / "ep_ign"
+    ch_ign = ep_ign / "chapters"
+    ch_ign.mkdir(parents=True)
+    (ch_ign / "shots02_demo.py").write_text(
+        "class S02Demo(ShotScene):\n"
+        "    def construct(self):\n"
+        "        col_mob = ar('المنصات')\n"
+        "        v_ln = _mark_lint_ignore(Line(UP * 0.3, DOWN * 0.3))\n"
+        "        v_ln.next_to(col_mob, DOWN, buff=0.24)\n",
+        encoding="utf-8",
+    )
+    ign_res = qc_local.audit_static_scene_and_rtl_ast(episode_dir=ep_ign, repo_root=tmp_path)
+    assert ign_res["ok"] is False
+    assert any("lint-ignored foreground divider/conduit" in v for v in ign_res["violations"])
+
+    # 4. Clean conduit with buff >= 0.20 and zero _mark_lint_ignore passes
+    ep_ok = tmp_path / "ep_ok"
+    ch_ok = ep_ok / "chapters"
+    ch_ok.mkdir(parents=True)
+    (ch_ok / "shots03_demo.py").write_text(
+        "class S03Demo(ShotScene):\n"
+        "    def construct(self):\n"
+        "        p1 = _node_pillar('cpu-fill', 'الذكاء', 'البيانات', '#FFFFFF')\n"
+        "        v_ln = Line(UP * 0.3, DOWN * 0.3)\n"
+        "        v_ln.next_to(p1, DOWN, buff=0.24)\n",
+        encoding="utf-8",
+    )
+    ok_res = qc_local.audit_static_scene_and_rtl_ast(episode_dir=ep_ok, repo_root=tmp_path)
+    assert ok_res["ok"] is True, ok_res["violations"]
+
+
+def test_lint_frame_foreground_line_over_arabic_text_and_strikethrough_guard():
+    """lint_frame flags untagged or off-center foreground lines crossing Arabic text while allowing centered strike-throughs."""
+    pytest.importorskip("manim")
+    from manim import DOWN, LEFT, ORIGIN, RIGHT, Line
+
+    from components.arabic import ar
+    from components.sync import ShotScene
+
+    def _run_lint_with_line(line_mob, *, txt_text="بلا نص منشور"):
+        sc = ShotScene()
+        sc.require_logo_lint = False
+        sc.strict_lint = False
+        sc.strict_structural_lint = False
+        txt = ar(txt_text, size=42)
+        sc.add(txt, line_mob)
+        return sc.lint_frame(require_logo=False, check_contrast=False, strict=False)
+
+    # 1. Untagged foreground scan line intersecting Arabic text -> flagged
+    txt_ref = ar("بلا نص منشور", size=42)
+    bad_scan = Line(txt_ref.get_left() + LEFT * 0.2, txt_ref.get_right() + RIGHT * 0.2, stroke_width=3.0)
+    v_bad = _run_lint_with_line(bad_scan)
+    assert any(v["kind"] == "text_element_collision" and v.get("element_type") == "Line" for v in v_bad)
+
+    # 2. Tagged intentional_strikethrough centered on target Arabic text vertical midpoint -> allowed
+    txt_strike = ar("والعلوم والتكنولوجيا", size=42)
+    good_strike = Line(
+        txt_strike.get_left() + LEFT * 0.1,
+        txt_strike.get_right() + RIGHT * 0.1,
+        stroke_width=5.0,
+    ).next_to(txt_strike, ORIGIN, buff=0)
+    good_strike.intentional_strikethrough = True
+    v_good = _run_lint_with_line(good_strike, txt_text="والعلوم والتكنولوجيا")
+    assert not any(v["kind"] == "text_element_collision" for v in v_good), v_good
+
+    # 3. Tagged intentional_strikethrough off-center near descenders -> flagged
+    off_center = Line(
+        txt_strike.get_left() + LEFT * 0.1,
+        txt_strike.get_right() + RIGHT * 0.1,
+        stroke_width=5.0,
+    ).shift(DOWN * (txt_strike.height * 0.45))
+    off_center.intentional_strikethrough = True
+    v_off = _run_lint_with_line(off_center, txt_text="والعلوم والتكنولوجيا")
+    assert any(v["kind"] == "text_element_collision" and "off-center" in v["detail"] for v in v_off)
+
+    # 4. Line placed cleanly clear of text -> allowed
+    clear_line = Line(txt_ref.get_left(), txt_ref.get_right(), stroke_width=3.0).next_to(txt_ref, DOWN, buff=0.45)
+    v_clear = _run_lint_with_line(clear_line)
+    assert not any(v["kind"] == "text_element_collision" for v in v_clear), v_clear
+
+
+
 
 
 

@@ -353,55 +353,70 @@ class S88FearNotTransfer(ShotScene):
 
 
 class S89WhoSeesData(ShotScene):
-    """Atmospheric CCTV left bleed + animated surveillance eye-beam data-access diagram."""
+    """Balanced atmospheric CCTV plate + focal surveillance eye-beam diagram on RIGHT & oversight questions on LEFT."""
 
     def construct(self):
-        p = CH11_PLATES.bleed(
+        p = CH11_PLATES.plate(
             "cctv.jpg",
-            side="left",
-            frac=0.44,
-            darken=0.50,
-            tint=0.40,
+            darken=0.52,
+            tint=0.44,
+            blur=3.2,
+            focus=(0.25, 0.50),
+            scrims=(
+                ("right", 0.90, 0.56),
+                ("left", 0.88, 0.52),
+                ("top", 0.88, 0.44),
+                ("bottom", 0.90, 0.48),
+            ),
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("منو يحمي بياناتنا؟", accent=GOLD, title_size=62)
+        hdr = g.header_zone("منو يحمي بياناتنا؟", accent=GOLD, title_size=58)
 
-        # LEFT-OF-CENTER: Animated Surveillance Eye-Beam Access Diagram (direct unboxed glyphs)
-        eye_node = _direct_icon("eye-fill", CORAL, height=0.72, bg=C.BG)
-        db_node = _direct_icon("database-fill", GOLD, height=0.72, bg=C.BG)
-        beam_cone = _mark_lint_ignore(
-            Polygon(
-                [0.0, 0.78, 0.0],
-                [-0.95, -0.78, 0.0],
-                [0.95, -0.78, 0.0],
-                fill_color=CORAL,
-                fill_opacity=0.22,
-                stroke_color=CORAL,
-                stroke_width=1.8,
-                stroke_opacity=0.65,
-            )
+        # RIGHT (Primary): Focal Surveillance Eye-Beam Access Diagram inside crisp dark instrument frame
+        eye_frame = RoundedRectangle(
+            corner_radius=0.18,
+            width=3.55,
+            height=4.15,
+            fill_color=C.SURFACE_DEEP,
+            fill_opacity=0.88,
+            stroke_color=CORAL,
+            stroke_width=2.4,
         )
-        scan_line = _mark_lint_ignore(Line(UP * 0.72, DOWN * 0.72, color=GOLD, stroke_width=2.8))
-        probe_dot = _mark_lint_ignore(Dot(np.array([0.0, 0.0, 0.0]), radius=0.10, color=CREAM))
+        eye_node = _direct_icon("eye-fill", CORAL, height=0.76, bg=C.SURFACE_DEEP)
+        db_node = _direct_icon("database-fill", GOLD, height=0.76, bg=C.SURFACE_DEEP)
+        beam_cone = Polygon(
+            [0.0, 0.82, 0.0],
+            [-1.02, -0.82, 0.0],
+            [1.02, -0.82, 0.0],
+            fill_color=CORAL,
+            fill_opacity=0.22,
+            stroke_color=CORAL,
+            stroke_width=1.8,
+            stroke_opacity=0.70,
+        )
+        scan_line = Line(UP * 0.76, DOWN * 0.76, color=GOLD, stroke_width=3.0)
+        probe_dot = Dot(np.array([0.0, 0.0, 0.0]), radius=0.10, color=CREAM)
         probe_dot.set_stroke(CORAL, width=3.0)
         beam_mid = VGroup(beam_cone, scan_line, probe_dot)
-        eye_diagram = Group(eye_node, beam_mid, db_node).arrange(DOWN, buff=0.12)
+        eye_core = Group(eye_node, beam_mid, db_node).arrange(DOWN, buff=0.16)
+        eye_core.match_x(eye_frame).match_y(eye_frame)
+        eye_diagram = Group(eye_frame, eye_core)
 
-        # RIGHT: 3 sharp oversight questions with crisp right-edge accent rules
+        # LEFT (Secondary): 3 sharp oversight questions with crisp right-edge accent rules
         q_list = _editorial_list(
             [
                 ("منو يطّلع على البيانات؟", GOLD),
                 ("ليش يطّلع عليها؟", SKY),
                 ("منو يتحاسب إذا تسربت؟", CORAL),
             ],
-            max_width=7.10,
+            max_width=6.80,
             size=38,
-            item_buff=0.48,
+            item_buff=0.52,
         )
-        divider = _v_divider(height=3.5, color=GOLD, opacity=0.45)
-        body = rtl_row(q_list, divider, eye_diagram, buff=0.38)
-        g.place_in_body(body, header_mob=hdr, gap=0.42)
+        divider = _v_divider(height=3.9, color=GOLD, opacity=0.50)
+        body = rtl_row(eye_diagram, divider, q_list, buff=0.44)
+        g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
             p,

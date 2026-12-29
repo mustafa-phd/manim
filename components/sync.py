@@ -33,9 +33,9 @@ if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 import numpy as np
-from manim import (Cube, Cylinder, DecimalNumber, ImageMobject, Line3D,
-                   MarkupText, MathTex, Paragraph, Prism, Sphere, Surface,
-                   SVGMobject, Tex, Text, ThreeDScene, Torus, config)
+from manim import (Cube, Cylinder, DashedLine, DecimalNumber, ImageMobject,
+                   Line, Line3D, MarkupText, MathTex, Paragraph, Prism, Sphere,
+                   Surface, SVGMobject, Tex, Text, ThreeDScene, Torus, config)
 
 from components.arabic import active_word_timestamps, set_active_word_timestamps
 
@@ -287,6 +287,39 @@ def _is_obstacle_shape(mob) -> bool:
     if fill_op < 0.15 and (min(w, h) < 0.08 or (w * h) < 0.08):
         return False
     return (w * h) >= 0.04
+
+
+def _is_foreground_line(mob) -> bool:
+    """Return True if `mob` is a visible foreground Line/DashedLine primitive
+    (e.g. scan line, redaction bar, or conduit stem) subject to text-overlap linting."""
+    if not isinstance(mob, (Line, DashedLine)):
+        return False
+    if getattr(mob, "lint_ignore", False) or getattr(mob, "z_index", 0) < 0:
+        return False
+    try:
+        if hasattr(mob, "has_points") and not mob.has_points() and not getattr(mob, "submobjects", None):
+            return False
+        w, h = float(mob.width), float(mob.height)
+    except Exception:
+        return False
+    if w >= 12.5 or h >= 7.0:
+        return False
+    if math.hypot(w, h) < 0.15:
+        return False
+    try:
+        stroke_op = float(getattr(mob, "get_stroke_opacity", lambda: getattr(mob, "stroke_opacity", 0.0))() or 0.0)
+        if stroke_op < 0.25 and isinstance(mob, DashedLine) and getattr(mob, "submobjects", None):
+            stroke_op = max(
+                float(getattr(sub, "get_stroke_opacity", lambda: getattr(sub, "stroke_opacity", 0.0))() or 0.0)
+                for sub in mob.submobjects
+            )
+    except Exception:
+        stroke_op = 0.0
+    return stroke_op >= 0.25
+
+
+def _has_arabic_text(label: str) -> bool:
+    return any("\u0600" <= ch <= "\u06ff" for ch in str(label))
 
 
 def _bbox(mob) -> tuple[float, float, float, float]:
@@ -684,6 +717,8 @@ class FrameLinter:
         """Collect active foreground texts, shapes, photo plates, icons, and obstacles."""
         texts, text_records, shapes = [], [], []
         photo_plates, foreground_images, foreground_icons, obstacle_records = [], [], [], []
+        foreground_lines = []
+        foreground_line_ids: set[int] = set()
         caption_root_ids: set[int] = set()
         logo = getattr(self, "_logo_mob", None)
 
@@ -731,6 +766,9 @@ class FrameLinter:
                 else:
                     if isinstance(m, SVGMobject):
                         foreground_icons.append(m)
+                    if _is_foreground_line(m) and not (set(ancestors) & foreground_line_ids):
+                        foreground_lines.append((m, root_id, ancestors))
+                        foreground_line_ids.add(id(m))
                     try:
                         if m.has_points() and float(getattr(m, "fill_opacity", 0.0) or 0.0) > 0.0:
                             shapes.append(m)
@@ -745,6 +783,7 @@ class FrameLinter:
             "photo_plates": photo_plates,
             "foreground_images": foreground_images,
             "foreground_icons": foreground_icons,
+            "foreground_lines": foreground_lines,
             "obstacle_records": obstacle_records,
             "caption_root_ids": caption_root_ids,
         }
@@ -1091,6 +1130,80 @@ class FrameLinter:
                             element_type="ImageMobject",
                         )
 
+    def _lint_line_text_collisions(
+        self,
+        text_boxes: list,
+        foreground_lines: list,
+        *,
+        record,
+    ) -> None:
+        """Detect foreground scan/redaction lines intersecting active Arabic text bounding boxes.
+
+        Explicitly tagged horizontal strike-through lines (`intentional_strikethrough = True`)
+        are permitted only when centered on the target Arabic text's vertical midpoint.
+        """
+        if not text_boxes or not foreground_lines:
+            return
+        line_pad = 0.015
+        for lm, _l_root, l_anc in foreground_lines:
+            try:
+                ll, lr, lb, lt = _bbox(lm)
+            except Exception:
+                continue
+            l_name = type(lm).__name__
+            l_z = getattr(lm, "z_index", 0)
+            is_strike = bool(getattr(lm, "intentional_strikethrough", False))
+            line_w = max(0.0, lr - ll)
+            line_h = max(0.0, lt - lb)
+            line_cy = (lb + lt) / 2.0
+            for tm, _t_root, t_anc, tl, tr, tb, tt, _t_area in text_boxes:
+                if lm is tm or id(lm) in t_anc or id(tm) in l_anc:
+                    continue
+                if l_z < getattr(tm, "z_index", 0):
+                    continue
+                t_label = _describe_mobject(tm)
+                if not _has_arabic_text(t_label):
+                    continue
+                ix, iy, _inter, _gx, _gy = _bbox_gap_and_overlap(
+                    tl, tr, tb, tt,
+                    ll - line_pad, lr + line_pad, lb - line_pad, lt + line_pad,
+                )
+                if ix <= 1e-3 or iy <= 1e-3:
+                    continue
+                text_cy = (tb + tt) / 2.0
+                text_h = max(tt - tb, 1e-4)
+                center_tol = max(0.08, 0.25 * text_h)
+                if is_strike:
+                    if line_w >= line_h and abs(line_cy - text_cy) <= center_tol:
+                        continue
+                    record(
+                        "text_element_collision",
+                        tm,
+                        f"{t_label} <-> {l_name}",
+                        (
+                            f"Intentional strike-through {l_name} (y={line_cy:.2f}) is off-center from "
+                            f"Arabic text {t_label!r} vertical midpoint (y={text_cy:.2f}, tol={center_tol:.2f})"
+                        ),
+                        text_bbox=[round(tl, 3), round(tr, 3), round(tb, 3), round(tt, 3)],
+                        element_bbox=[round(ll, 3), round(lr, 3), round(lb, 3), round(lt, 3)],
+                        element_type=l_name,
+                    )
+                else:
+                    record(
+                        "text_element_collision",
+                        tm,
+                        f"{t_label} <-> {l_name}",
+                        (
+                            f"Foreground {l_name} bbox={[round(ll, 2), round(lr, 2), round(lb, 2), round(lt, 2)]} "
+                            f"intersects active Arabic text {t_label!r} "
+                            f"bbox={[round(tl, 2), round(tr, 2), round(tb, 2), round(tt, 2)]} "
+                            "(render behind text, use a dedicated track, or tag intentional_strikethrough=True)"
+                        ),
+                        text_bbox=[round(tl, 3), round(tr, 3), round(tb, 3), round(tt, 3)],
+                        element_bbox=[round(ll, 3), round(lr, 3), round(lb, 3), round(lt, 3)],
+                        element_type=l_name,
+                    )
+
     def _lint_raw_icons(
         self,
         foreground_icons: list,
@@ -1267,6 +1380,11 @@ class FrameLinter:
                 text_boxes,
                 targets["obstacle_records"],
                 targets["foreground_images"],
+                record=_record,
+            )
+            self._lint_line_text_collisions(
+                text_boxes,
+                targets["foreground_lines"],
                 record=_record,
             )
         if check_contrast and targets["foreground_icons"]:

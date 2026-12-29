@@ -712,13 +712,13 @@ class S25WhoPays(ShotScene):
 
 
 class S26MarketReality(ShotScene):
-    """Concrete Social-to-COD delivery flow paired with real Iraqi dinar photo card."""
+    """Primary Iraqi dinar cash card on RIGHT paired with COD delivery flow & bullets on LEFT."""
 
     def construct(self):
         plate_mob = _ch04_plate(
             "kirkuk_bazaar2.jpg",
-            darken=0.38,
-            tint=0.34,
+            darken=0.26,
+            tint=0.42,
             focus=(0.42, 0.6),
             blur=4,
             crop=(0.0, 0.34, 1.0, 1.0),
@@ -727,51 +727,67 @@ class S26MarketReality(ShotScene):
         hdr = grid.header_zone(
             "بيع السوشال بالكاش",
             accent=GOLD,
-            title_size=48,
+            title_size=54,
         )
         gold_c = ui_color(GOLD, C.BG)
         teal_c = ui_color(TEAL, C.BG)
 
-        # RIGHT (Primary): Concrete COD icon pipeline + editorial bullets
-        def _cod_chip(ico: str, col_k: str) -> VGroup:
-            c = ui_color(col_k, C.BG)
-            return VGroup(
-                RoundedRectangle(corner_radius=0.14, width=0.92, height=0.92, fill_color=c, fill_opacity=0.18, stroke_color=c, stroke_width=2.2),
-                _ch04_icon(ico, col_k, height=0.46),
-            )
-
-        c_phone = _cod_chip("phone-fill", SKY)
-        a1 = Arrow(ORIGIN, LEFT * 0.65, buff=0.04, color=gold_c, stroke_width=3.6, max_tip_length_to_length_ratio=0.30)
-        c_truck = _cod_chip("truck", TEAL)
-        a2 = Arrow(ORIGIN, LEFT * 0.65, buff=0.04, color=gold_c, stroke_width=3.6, max_tip_length_to_length_ratio=0.30)
-        c_cash = _cod_chip("cash-stack", GOLD)
-        cod_flow = rtl_row(c_phone, a1, c_truck, a2, c_cash, buff=0.16)
-
-        panel_w = 6.00
-        p_head = _ch04_lbl("شلون تنجمع؟", max_width=panel_w, color=GOLD, size=42)
-        p_rule = Line(ORIGIN, LEFT * panel_w, color=gold_c, stroke_width=2.8, stroke_opacity=0.80)
-        b1 = _bullet("دفع عند الاستلام", GOLD, panel_w, size=38)
-        b2 = _bullet("بلا آلية جباية", CORAL, panel_w, size=38)
-        b3 = _bullet("صفحات غير مسجلة", GOLD, panel_w, size=38)
-        right_panel = rtl_stack(cod_flow, p_head, p_rule, b1, b2, b3, buff=0.18, aligned_edge=RIGHT)
-
-        # LEFT (Secondary): Real Iraqi Dinar Bundles Photo Card + Gold Pill
+        # RIGHT (Primary): Real Iraqi Dinar Bundles Photo Card + Dominant Gold Cash Pill
         dinar_img = photo_card(
             "ch02_04/iraqi_dinar_bundles_crop.jpg",
-            width=4.35,
-            ratio=0.66,
+            width=5.15,
+            ratio=0.62,
             darken=0.92,
         )
         dinar_lbl = _pill_badge(
             "الدفع بالكاش",
-            icon_name=None,
+            icon_name="cash-stack",
             accent=GOLD,
-            max_width=4.65,
-            height=0.78,
+            max_width=5.15,
+            height=0.80,
         )
-        dinar_photo = Group(dinar_img, dinar_lbl).arrange(DOWN, buff=0.18)
+        dinar_photo = Group(dinar_img, dinar_lbl).arrange(DOWN, buff=0.20)
 
-        grid.split(right_panel, dinar_photo, buff=0.42, header_mob=hdr, gap=0.18, equalize_heights=False)
+        # LEFT (Secondary): Concrete COD icon pipeline + supporting editorial bullets
+        def _cod_chip(ico: str, col_k: str) -> VGroup:
+            c = ui_color(col_k, C.BG)
+            return VGroup(
+                RoundedRectangle(
+                    corner_radius=0.14,
+                    width=0.88,
+                    height=0.88,
+                    fill_color=c,
+                    fill_opacity=0.18,
+                    stroke_color=c,
+                    stroke_width=2.2,
+                ),
+                _ch04_icon(ico, col_k, height=0.44),
+            )
+
+        c_phone = _cod_chip("phone-fill", SKY)
+        a1 = Arrow(ORIGIN, LEFT * 0.58, buff=0.04, color=gold_c, stroke_width=3.6, max_tip_length_to_length_ratio=0.30)
+        c_truck = _cod_chip("truck", TEAL)
+        a2 = Arrow(ORIGIN, LEFT * 0.58, buff=0.04, color=gold_c, stroke_width=3.6, max_tip_length_to_length_ratio=0.30)
+        c_cash = _cod_chip("cash-stack", GOLD)
+        cod_flow = rtl_row(c_phone, a1, c_truck, a2, c_cash, buff=0.14)
+
+        panel_w = 5.45
+        p_head = _ch04_lbl("شلون تنجمع؟", max_width=panel_w, color=C.GOLD_LIGHT, size=44)
+        p_rule = Line(ORIGIN, LEFT * panel_w, color=gold_c, stroke_width=2.8, stroke_opacity=0.80)
+        b1 = _bullet("دفع عند الاستلام", GOLD, panel_w, size=38)
+        b2 = _bullet("بلا آلية جباية", CORAL, panel_w, size=38)
+        b3 = _bullet("صفحات غير مسجلة", GOLD, panel_w, size=38)
+        supporting_panel = rtl_stack(cod_flow, p_head, p_rule, b1, b2, b3, buff=0.18, aligned_edge=RIGHT)
+
+        grid.split(
+            dinar_photo,
+            supporting_panel,
+            buff=0.45,
+            header_mob=hdr,
+            gap=0.22,
+            equalize_heights=False,
+            primary_ratio=0.52,
+        )
         show(
             self,
             "S26",
@@ -779,8 +795,8 @@ class S26MarketReality(ShotScene):
             None,
             [
                 ("بائع", hdr, "rise"),
-                ("ياخذ", right_panel, "rise"),
-                ("دفع", dinar_photo, "pop"),
+                ("ياخذ", dinar_photo, "pop"),
+                ("دفع", supporting_panel, "rise"),
                 ("الاستلام", None, "none"),
             ],
         )

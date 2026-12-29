@@ -220,20 +220,20 @@ class S93ScatteredFields(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("حجة المؤيدين: ملفات مبعثرة", accent=GOLD, title_size=58)
+        hdr = g.header_zone("حجة المؤيدين: ملفات مبعثرة", accent=GOLD, title_size=56)
 
-        p1 = _node_pillar("diagram-3-fill", "التحول", "المنصات", C.TEAL_LIGHT, max_width=3.20, title_size=38)
-        p2 = _node_pillar("cpu-fill", "الذكاء", "البيانات", "#E2D9FF", max_width=3.20, title_size=38)
-        p3 = _node_pillar("shield-lock-fill", "الأمن", "الحماية", "#B8E6FF", max_width=3.20, title_size=38)
-        pillars = rtl_row(p1, p2, p3, buff=1.80, aligned_edge=UP)
+        p1 = _node_pillar("diagram-3-fill", "التحول", "المنصات", C.TEAL_LIGHT, max_width=3.20, title_size=40)
+        p2 = _node_pillar("cpu-fill", "الذكاء", "البيانات", "#E2D9FF", max_width=3.20, title_size=40)
+        p3 = _node_pillar("shield-lock-fill", "الأمن", "الحماية", "#B8E6FF", max_width=3.20, title_size=40)
+        pillars = rtl_row(p1, p2, p3, buff=1.55, aligned_edge=UP)
 
-        # Converging vertical conduits + horizontal bus bar + live glowing packets
+        # Converging vertical conduits with generous vertical clearance (buff >= 0.24) and zero lint_ignore bypasses
         c_lines = VGroup()
         pkts = VGroup()
         for col_mob, col in ((p1, TEAL), (p2, VIOLET), (p3, SKY)):
-            v_ln = _mark_lint_ignore(Line(UP * 0.34, DOWN * 0.34, color=col, stroke_width=3.4, stroke_opacity=0.85))
-            v_ln.next_to(col_mob, DOWN, buff=0.06)
-            pk = _mark_lint_ignore(Dot(v_ln.get_center(), radius=0.085, color=CREAM))
+            v_ln = Line(UP * 0.28, DOWN * 0.28, color=col, stroke_width=3.4, stroke_opacity=0.88)
+            v_ln.next_to(pillars, DOWN, buff=0.24).match_x(col_mob)
+            pk = Dot(v_ln.get_center(), radius=0.085, color=CREAM)
             pk.set_stroke(col, width=3.0)
             c_lines.add(v_ln)
             pkts.add(pk)
@@ -244,9 +244,9 @@ class S93ScatteredFields(ShotScene):
             width=10.8,
             size=38,
         )
-        bottom.next_to(c_lines, DOWN, buff=0.06)
+        bottom.next_to(c_lines, DOWN, buff=0.22)
         body = Group(pillars, c_lines, pkts, bottom)
-        g.place_in_body(body, header_mob=hdr, gap=0.42)
+        g.place_in_body(body, header_mob=hdr, gap=0.32)
         cine(
             self,
             p,
