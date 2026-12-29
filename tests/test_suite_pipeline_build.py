@@ -2439,6 +2439,7 @@ def test_aac_priming_rebuild_mla_path_security_and_cli_parity(tmp_path: Path, mo
     assert "RLI" in audio_master.OPTIMAL_MASTERING_STACK["captions"]["bidi_isolates"]
 
     mla_cmd = audio_master.build_mla_standalone_export_cmd(tmp_path / "dub.wav", tmp_path / "dub.m4a", dub_lang="en")
+    mla_raw_aac_cmd = audio_master.build_mla_standalone_export_cmd(tmp_path / "dub.wav", tmp_path / "dub.aac", dub_lang="en")
     prof_cmd = audio_master.build_export_profile_cmd(tmp_path / "v.mp4", tmp_path / "o.mp4", "youtube-8k60", audio_path=tmp_path / "a.wav")
     enc_cmd = audio_master.build_encode_cmd(
         tmp_path / "v.mp4", tmp_path / "a.wav", tmp_path / "o.mp4", "hevc", 16, "slow", 10.0,
@@ -2448,8 +2449,8 @@ def test_aac_priming_rebuild_mla_path_security_and_cli_parity(tmp_path: Path, mo
         joined = " ".join(cmd)
         assert "atrim=start_sample=1024" not in joined
         assert "+faststart+negative_cts_offsets" in joined
-    assert "-use_editlist" not in mla_cmd
-    assert "-use_editlist" in prof_cmd and "-use_editlist" in enc_cmd
+        assert "-use_editlist" in cmd
+    assert "-use_editlist" not in mla_raw_aac_cmd and "-movflags" not in mla_raw_aac_cmd
 
     vo_cmd = audio_master.build_export_profile_cmd(tmp_path / "v.mp4", tmp_path / "vo.mp4", "youtube-8k60", has_audio=False)
     prores_cmd = audio_master.build_encode_cmd(
@@ -2467,6 +2468,10 @@ def test_aac_priming_rebuild_mla_path_security_and_cli_parity(tmp_path: Path, mo
     parser = audio_master.build_arg_parser()
     mla_ns = parser.parse_args(["export-mla", "--voice", "v.wav", "--episode", "custom-ep"])
     assert mla_ns.episode == "custom-ep"
+    tts_ns_default = parser.parse_args(["master-tts", "--input", "v.wav", "--out", "o.m4a", "--format", "aac"])
+    assert tts_ns_default.language == "ara"
+    tts_ns_fr = parser.parse_args(["master-tts", "--input", "v.wav", "--out", "o.m4a", "--format", "aac", "--language", "fr"])
+    assert tts_ns_fr.language == "fr"
     loud_ns = parser.parse_args(["measure-loudness", "--media", "clip.wav", "--max-lra", "14.0"])
     assert loud_ns.max_lra == 14.0
 
@@ -2474,6 +2479,11 @@ def test_aac_priming_rebuild_mla_path_security_and_cli_parity(tmp_path: Path, mo
     monkeypatch.setattr(audio_master, "measure_loudness", lambda m, **kw: captured.update(kw) or {"within_target": True})
     assert audio_master.main(["measure-loudness", "--media", "clip.wav", "--max-lra", "14.5"]) == 0
     assert captured["max_lra_lu"] == 14.5
+
+    captured_tts: dict[str, object] = {}
+    monkeypatch.setattr(audio_master, "master_gemini_tts_wav", lambda *a, **kw: captured_tts.update(kw) or {"out_path": Path("o.m4a"), "iso_639_2": "fra"})
+    assert audio_master.main(["master-tts", "--input", "v.wav", "--out", "o.m4a", "--format", "aac", "--language", "fr"]) == 0
+    assert captured_tts["language"] == "fr"
 
 
 def test_probe_keyframes_runtime_error_short_term_smax_duration_lra_and_publish_lra(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -3034,6 +3044,18 @@ def test_wave38a_mla_wcag_separation_sfx_bus_limiter_and_empty_timeline(tmp_path
         assert isinstance(parsed, dict), p.stderr
         return float(parsed["input_i"]), float(parsed["input_tp"])
 
+    from pipeline import qc_core
+
+    def _measure_band_lufs(path: Path, freq_hz: float, start_s: float, end_s: float) -> float:
+        af = f"atrim={start_s}:{end_s},asetpts=PTS-STARTPTS,bandpass=f={freq_hz}:w=40,ebur128=framelog=quiet"
+        p = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-i", str(path), "-vn", "-af", af, "-f", "null", "-"],
+            capture_output=True, text=True, check=True, timeout=60,
+        )
+        val = audio_master._parse_ebur128_integrated_lufs(p.stderr)
+        assert val is not None, p.stderr
+        return val
+
     for label, dub_vol_db in (("normal_23", -20.0), ("quiet_41", -38.0)):
         dub_wav = tmp_path / f"dub_{label}.wav"
         subprocess.run(
@@ -3055,21 +3077,39 @@ def test_wave38a_mla_wcag_separation_sfx_bus_limiter_and_empty_timeline(tmp_path
             dub_wav, mla_out, dub_lang="en", me_stem_path=me_wav, tts_mastering=True,
         )
         assert rep["two_pass_loudnorm"] is True and mla_out.is_file()
+        assert rep["iso_639_2"] == "eng"
 
-        speech_lufs, _ = _measure_segment_lufs_and_tp(mla_out, 0.2, 2.8)
-        pause_lufs, _ = _measure_segment_lufs_and_tp(mla_out, 3.5, 5.8)
-        _, full_tp = _measure_segment_lufs_and_tp(mla_out)
-        assert -15.0 <= speech_lufs <= -13.0, f"{label}: speech_lufs={speech_lufs}"
-        assert full_tp <= -0.95, f"{label}: full_tp={full_tp}"
-        # During speech, M&E is ducked below the already <= -20 dBFS ceiling; even un-ducked pause M&E stays well below speech
-        assert (speech_lufs - pause_lufs) >= 10.0, f"{label}: speech={speech_lufs}, pause={pause_lufs}"
+        full_lufs, full_tp = _measure_segment_lufs_and_tp(mla_out)
+        speech_band_lufs = _measure_band_lufs(mla_out, 500.0, 0.3, 2.7)
+        ducked_me_band_lufs = _measure_band_lufs(mla_out, 220.0, 0.3, 2.7)
+        wcag_sep_db = speech_band_lufs - ducked_me_band_lufs
+        assert -15.0 <= full_lufs <= -13.0, f"{label}: full_lufs={full_lufs}"
+        assert full_tp <= -1.0, f"{label}: full_tp={full_tp}"
+        assert wcag_sep_db >= 20.0, (
+            f"{label}: wcag_sep_db={wcag_sep_db:.2f} (speech={speech_band_lufs:.2f}, ducked_me={ducked_me_band_lufs:.2f})"
+        )
 
-        # Verify zero leaked container metadata while stream language tag remains intact
+        # Verify zero MP4 edit lists, faststart, explicit ISO 639-2 language tag, and zero leaked metadata
+        mla_facts = qc_core.mp4_facts(mla_out)
+        assert mla_facts["edit_list"] is False, f"{label}: {mla_facts}"
+        assert mla_facts["fast_start"] is True, f"{label}: {mla_facts}"
+        assert mla_facts["audio_language"] == "eng", f"{label}: {mla_facts}"
+
+        mla_p1 = " ".join(
+            audio_master.build_mla_standalone_export_cmd(
+                dub_wav, mla_out, dub_lang="en", me_stem_path=me_wav, tts_mastering=True,
+                voice_align_db=float(rep["voice_align_db"]), pass1_only=True,
+            )
+        )
         mla_cmd_str = " ".join(
             audio_master.build_mla_standalone_export_cmd(
                 dub_wav, mla_out, dub_lang="en", me_stem_path=me_wav, tts_mastering=True,
+                voice_align_db=float(rep["voice_align_db"]),
             )
         )
+        assert "[mixed]" in mla_p1 and "sidechaincompress" in mla_p1 and audio_master.WCAG_BG_LIMITER_FILTER in mla_p1
+        assert "[mixed]" in mla_cmd_str and mla_cmd_str.count("loudnorm=") == 1
+        assert "-use_editlist 0" in mla_cmd_str
         assert "-map_metadata -1" in mla_cmd_str
         assert "-metadata:s:a:0 language=eng" in mla_cmd_str
         assert "-metadata:s:a:0 title=Dub (en)" in mla_cmd_str
@@ -3083,7 +3123,7 @@ def test_wave38a_mla_wcag_separation_sfx_bus_limiter_and_empty_timeline(tmp_path
         st_tags = (meta_j.get("streams") or [{}])[0].get("tags") or {}
         assert st_tags.get("language") == "eng"
 
-    # 4. master_gemini_tts_wav AAC output strips leaked input metadata
+    # 4. master_gemini_tts_wav AAC M4A output: zero edit lists, faststart, explicit language tag, zero leaked metadata
     tagged_tts = tmp_path / "tagged_tts.wav"
     subprocess.run(
         [
@@ -3097,13 +3137,47 @@ def test_wave38a_mla_wcag_separation_sfx_bus_limiter_and_empty_timeline(tmp_path
         timeout=60,
     )
     tts_m4a = tmp_path / "mastered_tts.m4a"
-    audio_master.master_gemini_tts_wav(tagged_tts, tts_m4a, output_format="aac")
+    tts_rep = audio_master.master_gemini_tts_wav(tagged_tts, tts_m4a, output_format="aac")
+    assert tts_rep["iso_639_2"] == "ara"
+    tts_facts = qc_core.mp4_facts(tts_m4a)
+    assert tts_facts["edit_list"] is False
+    assert tts_facts["fast_start"] is True
+    assert tts_facts["audio_language"] == "ara"
     pr_tts = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format_tags", "-of", "json", str(tts_m4a)],
+        ["ffprobe", "-v", "error", "-show_entries", "format_tags:stream_tags", "-of", "json", str(tts_m4a)],
         capture_output=True, text=True, check=True, timeout=30,
     )
-    tts_fmt_tags = json.loads(pr_tts.stdout).get("format", {}).get("tags") or {}
+    tts_meta_j = json.loads(pr_tts.stdout)
+    tts_fmt_tags = tts_meta_j.get("format", {}).get("tags") or {}
     assert "title" not in tts_fmt_tags and "comment" not in tts_fmt_tags
+    assert ((tts_meta_j.get("streams") or [{}])[0].get("tags") or {}).get("language") == "ara"
+
+    # Custom language tag on master_gemini_tts_wav M4A output
+    tts_fr_m4a = tmp_path / "mastered_tts_fr.m4a"
+    tts_fr_rep = audio_master.master_gemini_tts_wav(tagged_tts, tts_fr_m4a, output_format="aac", language="fr")
+    assert tts_fr_rep["iso_639_2"] == "fra"
+    tts_fr_facts = qc_core.mp4_facts(tts_fr_m4a)
+    assert tts_fr_facts["edit_list"] is False and tts_fr_facts["fast_start"] is True
+    assert tts_fr_facts["audio_language"] == "fra"
+
+    # Raw ADTS .aac output from master_gemini_tts_wav succeeds without MP4 muxer flags
+    tts_raw_aac = tmp_path / "mastered_tts_raw.aac"
+    tts_raw_rep = audio_master.master_gemini_tts_wav(tagged_tts, tts_raw_aac, output_format="aac", language="en")
+    assert tts_raw_rep["iso_639_2"] == "eng" and tts_raw_aac.is_file() and tts_raw_aac.stat().st_size > 0
+
+    # Silent dub voice returns 0.0 dB pre-mix alignment gain (never +36 dB)
+    silent_dub = tmp_path / "silent_dub.wav"
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono:d=1.0",
+            "-c:a", "pcm_s16le", "-ar", "24000", "-ac", "1",
+            str(silent_dub),
+        ],
+        check=True,
+        timeout=60,
+    )
+    assert audio_master._probe_mla_dub_alignment_gain_db(silent_dub, target_lufs=-14.0) == 0.0
 
 
 

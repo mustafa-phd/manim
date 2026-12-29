@@ -2448,6 +2448,70 @@ def _normalize_mla_lang(dub_lang: str) -> tuple[str, str]:
     return bcp47, iso2
 
 
+MLA_PREMIX_GAIN_MIN_DB = -30.0
+MLA_PREMIX_GAIN_MAX_DB = 36.0
+_EBUR128_SILENCE_FLOOR_LUFS = -69.9
+
+
+def _parse_ebur128_integrated_lufs(stderr_text: str) -> float | None:
+    """Extract integrated loudness (``I: <val> LUFS``) from FFmpeg ``ebur128`` stderr.
+
+    Returns ``None`` for missing, non-finite, or digital-silence (<= -69.9 LUFS) outputs.
+    """
+    err = stderr_text or ""
+    idx = err.rfind("Summary:")
+    tail = err[idx:] if idx >= 0 else err
+    match = re.search(r"I:\s+(-?[\d.]+|-?inf|nan)\s+LUFS", tail, re.IGNORECASE)
+    if not match:
+        return None
+    try:
+        val = float(match.group(1))
+    except ValueError:
+        return None
+    if not math.isfinite(val) or val <= _EBUR128_SILENCE_FLOOR_LUFS:
+        return None
+    return val
+
+
+def _probe_mla_dub_alignment_gain_db(
+    dub_voice_path: str | Path,
+    *,
+    target_lufs: float,
+    use_soxr: bool | None = None,
+    tts_mastering: bool = False,
+    pad_duration_s: float | None = None,
+    timeout: float = DEFAULT_FFMPEG_TIMEOUT,
+) -> float:
+    """Probe prepared dub voice integrated loudness via ``ebur128`` (no dynamic processing)
+    and return a bounded linear gain in ``[-30.0, +36.0] dB`` (or ``0.0 dB`` for silent/unmeasurable
+    inputs) to bring speech to ``target_lufs`` before sidechain ducking."""
+    dub_p = _validate_safe_path(dub_voice_path, label="dub_voice_path")
+    resample = _resample_48k_filter(use_soxr=use_soxr)
+    mix_fmt = f"{resample},aformat=sample_fmts=fltp:channel_layouts=stereo"
+    dub_prep = (
+        build_tts_mastering_filter(use_soxr=use_soxr, include_loudnorm=False)
+        if tts_mastering
+        else mix_fmt
+    )
+    af_parts = [dub_prep]
+    if pad_duration_s is not None and pad_duration_s > 0.0:
+        af_parts.append(f"apad=whole_dur={float(pad_duration_s):.6f}")
+    af_parts.append("ebur128=framelog=quiet")
+    cmd = [
+        "ffmpeg", "-hide_banner", "-y",
+        "-i", _safe_ffmpeg_io_path(dub_p, label="dub_voice_path"),
+        "-vn", "-af", ",".join(af_parts),
+        "-f", "null", "-",
+    ]
+    proc = run_subprocess(cmd, check=True, on_error="raise", timeout=timeout)
+    measured_i = _parse_ebur128_integrated_lufs(proc.stderr or "")
+    if measured_i is None:
+        return 0.0
+    raw_gain = float(target_lufs) - measured_i
+    clamped = max(MLA_PREMIX_GAIN_MIN_DB, min(MLA_PREMIX_GAIN_MAX_DB, raw_gain))
+    return round(clamped, 2)
+
+
 def build_mla_standalone_export_cmd(
     dub_voice_path: str | Path,
     out_path: str | Path,
@@ -2456,6 +2520,7 @@ def build_mla_standalone_export_cmd(
     me_stem_path: str | Path | None = None,
     standard: str = "youtube",
     me_gain_db: float = 0.0,
+    voice_align_db: float = 0.0,
     audio_bitrate: str = "256k",
     use_soxr: bool | None = None,
     tts_mastering: bool = False,
@@ -2466,13 +2531,17 @@ def build_mla_standalone_export_cmd(
     trim_duration_s: float | None = None,
 ) -> list[str]:
     """Build an FFmpeg command for standalone YouTube Studio Multi-Language Audio (MLA)
-    track export with a single two-pass `-14.0 LUFS` / `-1.0 dBTP` loudness normalization
-    (never double-normalized when `tts_mastering=True`) and `AAC-LC 48 kHz` stereo output."""
+    track export with pre-mix linear voice alignment before sidechain ducking and a single
+    two-pass linear `-14.0 LUFS` / `-1.0 dBTP` loudness normalization on the post-ducking
+    mixed bus (`AAC-LC 48 kHz` stereo, zero MP4 edit lists)."""
     if standard not in LOUDNESS_TARGETS:
         raise ValueError(f"Unsupported loudness standard {standard!r}")
     bcp47, iso2 = _normalize_mla_lang(dub_lang)
     target = LOUDNESS_TARGETS[standard]
     gain = _validate_gain_db(me_gain_db, label="me_gain_db")
+    if isinstance(voice_align_db, bool) or not isinstance(voice_align_db, (int, float)) or not math.isfinite(float(voice_align_db)):
+        raise ValueError(f"voice_align_db must be a finite number, got {voice_align_db!r}")
+    align_db = max(MLA_PREMIX_GAIN_MIN_DB, min(MLA_PREMIX_GAIN_MAX_DB, float(voice_align_db)))
     dub_p = _validate_safe_path(dub_voice_path, label="dub_voice_path")
     me_p = _validate_safe_path(me_stem_path, label="me_stem_path") if me_stem_path is not None else None
     out_p = Path(os.devnull) if pass1_only else _validate_safe_path(out_path, label="out_path")
@@ -2512,41 +2581,48 @@ def build_mla_standalone_export_cmd(
         else []
     )
 
-    cmd: list[str] = ["ffmpeg", "-hide_banner", "-y", "-i", _safe_ffmpeg_io_path(dub_p, label="dub_voice_path")]
-    if pass1_only:
-        # Pass 1 always measures ONLY the prepared dub voice (never pre-mixed dub+M&E).
-        af_parts = [dub_prep, *pad_stages]
-        if ln is not None:
-            af_parts.append(ln)
-        cmd.extend(["-vn", "-af", ",".join(af_parts), "-f", "null", "-"])
-        return cmd
+    dub_stages = [dub_prep]
+    if abs(align_db) >= 0.005:
+        dub_stages.append(f"volume={align_db:.2f}dB")
+    dub_chain = ",".join(dub_stages)
 
+    cmd: list[str] = ["ffmpeg", "-hide_banner", "-y", "-i", _safe_ffmpeg_io_path(dub_p, label="dub_voice_path")]
     if me_p is not None:
         cmd.extend(["-i", _safe_ffmpeg_io_path(me_p, label="me_stem_path")])
-        dub_stages = [dub_prep, *pad_stages]
-        if ln is not None:
-            dub_stages.append(ln)
-            dub_stages.append(mix_fmt)
-        elif not tts_mastering:
-            dub_stages.append(PEAK_LIMITER_FILTER)
-        dub_chain = ",".join(dub_stages)
-        post_parts = [PEAK_LIMITER_FILTER, mix_fmt, *trim_back_stages]
+        post_parts: list[str] = [*pad_stages]
+        if pass1_only:
+            if ln is not None:
+                post_parts.append(ln)
+        else:
+            if ln is not None:
+                post_parts.extend([ln, mix_fmt, PEAK_LIMITER_FILTER])
+            else:
+                post_parts.extend([PEAK_LIMITER_FILTER, mix_fmt])
+            post_parts.extend(trim_back_stages)
         post_mix = ",".join(post_parts)
         filt = (
             f"[0:a]{dub_chain},asplit=2[vfg][vkey_raw];"
             "[vkey_raw]apad[vkey];"
             f"[1:a]{mix_fmt},volume={gain:.2f}dB,{WCAG_BG_LIMITER_FILTER}[me];"
             "[me][vkey]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[me_duck];"
-            f"[vfg][me_duck]amix=inputs=2:duration=longest:normalize=0,{post_mix}[outa]"
+            "[vfg][me_duck]amix=inputs=2:duration=longest:normalize=0[mixed];"
+            f"[mixed]{post_mix}[outa]"
         )
         cmd.extend(["-vn", "-filter_complex", filt, "-map", "[outa]"])
+        if pass1_only:
+            cmd.extend(["-f", "null", "-"])
+            return cmd
     else:
-        af_parts = [dub_prep, *pad_stages]
+        af_parts = [dub_chain, *pad_stages]
+        if pass1_only:
+            if ln is not None:
+                af_parts.append(ln)
+            cmd.extend(["-vn", "-af", ",".join(af_parts), "-f", "null", "-"])
+            return cmd
         if ln is not None:
-            af_parts.append(ln)
-        elif not tts_mastering:
-            af_parts.append(PEAK_LIMITER_FILTER)
-        af_parts.append(mix_fmt)
+            af_parts.extend([ln, mix_fmt, PEAK_LIMITER_FILTER])
+        else:
+            af_parts.extend([PEAK_LIMITER_FILTER, mix_fmt])
         af_parts.extend(trim_back_stages)
         cmd.extend(["-vn", "-af", ",".join(af_parts)])
 
@@ -2561,7 +2637,7 @@ def build_mla_standalone_export_cmd(
         "-metadata:s:a:0", f"title=Dub ({bcp47})",
     ])
     if out_p.suffix.lower() != ".aac":
-        cmd.extend(["-movflags", "+faststart+negative_cts_offsets"])
+        cmd.extend(["-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets"])
     cmd.append(_safe_ffmpeg_io_path(out_p, label="out_path"))
     return cmd
 
@@ -2581,9 +2657,9 @@ def export_mla_audio_track(
     episode_slug: str = DEFAULT_EPISODE_SLUG,
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> dict[str, object]:
-    """Export a standalone YouTube Studio Multi-Language Audio (MLA) track using exactly
-    two EBU R128 loudnorm passes total (measurement + linear application to `-14.0 LUFS`
-    / `-1.0 dBTP`), never four, even when `tts_mastering=True`."""
+    """Export a standalone YouTube Studio Multi-Language Audio (MLA) track using a lightweight
+    pre-mix ``ebur128`` speech alignment probe and a single two-pass linear EBU R128 loudnorm
+    stage on the post-ducking mixed bus (`-14.0 LUFS` / `<= -1.0 dBTP`)."""
     bcp47, iso2 = _normalize_mla_lang(dub_lang)
     target = LOUDNESS_TARGETS[standard] if standard in LOUDNESS_TARGETS else None
     if target is None:
@@ -2598,6 +2674,7 @@ def export_mla_audio_track(
     soxr_enabled = _resolve_soxr_flag(use_soxr)
     tmp_dir: tempfile.TemporaryDirectory[str] | None = None
     effective_dub = Path(dub_voice_path)
+    voice_align_db = 0.0
     try:
         if _is_raw_pcm_input(effective_dub, voice_pcm=voice_pcm):
             tmp_dir = tempfile.TemporaryDirectory(prefix="mla_tts_")
@@ -2616,8 +2693,19 @@ def export_mla_audio_track(
         dub_is_short = dub_dur is not None and dub_dur < MIN_LOUDNORM_DURATION_S
         out_is_short = effective_dur is not None and effective_dur < MIN_LOUDNORM_DURATION_S
         dub_pad_s = LOUDNORM_SHORT_CLIP_PAD_S if dub_is_short else None
+        mix_pad_s = LOUDNORM_SHORT_CLIP_PAD_S if out_is_short else None
 
-        # Pass 1: EBU R128 loudness measurement on prepared dub voice alone
+        if me_stem_path is not None:
+            voice_align_db = _probe_mla_dub_alignment_gain_db(
+                effective_dub,
+                target_lufs=float(target["lufs"]),
+                use_soxr=soxr_enabled,
+                tts_mastering=bool(tts_mastering),
+                pad_duration_s=dub_pad_s,
+                timeout=timeout,
+            )
+
+        # Pass 1: EBU R128 loudness measurement on the post-ducking mixed bus (or solo dub)
         pass1_cmd = build_mla_standalone_export_cmd(
             effective_dub,
             dest,
@@ -2625,27 +2713,18 @@ def export_mla_audio_track(
             me_stem_path=me_stem_path,
             standard=standard,
             me_gain_db=me_gain_db,
+            voice_align_db=voice_align_db,
             audio_bitrate=audio_bitrate,
             use_soxr=soxr_enabled,
             tts_mastering=bool(tts_mastering),
             pass1_only=True,
-            pad_duration_s=dub_pad_s,
+            pad_duration_s=mix_pad_s,
         )
         p1 = run_subprocess(pass1_cmd, check=True, on_error="raise", timeout=timeout)
-        measured: dict[str, object] | None = None
         cand = _parse_loudnorm_json(p1.stderr or "")
-        if isinstance(cand, dict):
-            try:
-                vals = [
-                    float(cand[k])
-                    for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
-                ]
-                if all(math.isfinite(v) for v in vals):
-                    measured = cand
-            except (ValueError, KeyError, TypeError):
-                measured = None
+        measured: dict[str, object] | None = cand if _is_valid_loudnorm_stats(cand) else None
 
-        # Pass 2: Linear dub loudnorm + WCAG sidechain M&E ducking + AAC-LC encode (2 loudnorm passes total)
+        # Pass 2: Identical post-ducking mixed graph + single linear loudnorm + peak limiter + AAC-LC encode
         pass2_cmd = build_mla_standalone_export_cmd(
             effective_dub,
             dest,
@@ -2653,13 +2732,14 @@ def export_mla_audio_track(
             me_stem_path=me_stem_path,
             standard=standard,
             me_gain_db=me_gain_db,
+            voice_align_db=voice_align_db,
             audio_bitrate=audio_bitrate,
             use_soxr=soxr_enabled,
             tts_mastering=bool(tts_mastering),
             measured_loudnorm=measured,
             pass1_only=False,
             apply_loudnorm=measured is not None,
-            pad_duration_s=dub_pad_s if measured is not None else None,
+            pad_duration_s=mix_pad_s if measured is not None else None,
             trim_duration_s=effective_dur if (out_is_short and measured is not None) else None,
         )
         run_subprocess(pass2_cmd, check=True, on_error="raise", timeout=timeout)
@@ -2678,6 +2758,7 @@ def export_mla_audio_track(
         "channels": DUBBING_STEM_CHANNELS,
         "target_lufs": float(target["lufs"]),
         "true_peak_dbtp": float(target["tp"]),
+        "voice_align_db": voice_align_db,
         "two_pass_loudnorm": measured is not None,
         "pass1_measured": measured,
         "used_me_stem": me_stem_path is not None,
@@ -4648,6 +4729,7 @@ def master_gemini_tts_wav(
     audio_bitrate: str | None = None,
     use_soxr: bool | None = None,
     voice_pcm: bool = False,
+    language: str = "ara",
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> dict[str, object]:
     """Master an uncompressed Gemini 3.8 Flash TTS PCM WAV (or raw 24 kHz 16-bit
@@ -4660,6 +4742,7 @@ def master_gemini_tts_wav(
     fmt = str(output_format or "wav").strip().lower()
     if fmt not in ("wav", "aac"):
         raise ValueError(f"Unsupported output_format {output_format!r}; expected 'wav' or 'aac'")
+    _, iso2 = _normalize_mla_lang(language)
     resolved_profile = resolve_export_profile_name(profile_name) if profile_name is not None else None
 
     src = _validate_safe_path(input_wav, label="input_wav")
@@ -4759,9 +4842,11 @@ def master_gemini_tts_wav(
                 "-ac", str(DUBBING_STEM_CHANNELS),
                 "-map_metadata", "-1",
             ])
-            # Only emit MP4/MOV muxer flags for container outputs (.m4a/.mp4/.mov), never raw ADTS .aac
+            # Only emit MP4/MOV muxer & stream language flags for container outputs (.m4a/.mp4/.mov), never raw ADTS .aac
             if dest.suffix.lower() != ".aac":
                 cmd.extend([
+                    "-metadata:s:a:0", f"language={iso2}",
+                    "-use_editlist", "0",
                     "-movflags", "+faststart+negative_cts_offsets",
                 ])
             cmd.append(safe_dest)
@@ -4773,6 +4858,7 @@ def master_gemini_tts_wav(
 
     return {
         "out_path": dest,
+        "iso_639_2": iso2,
         "used_soxr": soxr_enabled,
         "output_format": fmt,
         "codec": codec,
@@ -5750,6 +5836,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_tts.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube")
     p_tts.add_argument("--bitrate", type=str, default=None)
     p_tts.add_argument("--voice-pcm", action="store_true", help="Treat --input as raw Gemini 3.8 Flash TTS 24 kHz PCM")
+    p_tts.add_argument("--language", type=str, default="ara", help="ISO-639 audio stream language tag for AAC/M4A outputs (default: ara)")
 
     p_loud = sub.add_parser("measure-loudness", help="Measure integrated LUFS and true peak (dBTP)")
     p_loud.add_argument("--media", type=Path, required=True, help="Input audio/video media file")
@@ -5826,6 +5913,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             output_format=args.output_format,
             audio_bitrate=args.bitrate,
             voice_pcm=bool(getattr(args, "voice_pcm", False)),
+            language=str(getattr(args, "language", "ara")),
         )
         report_json = {k: (str(v) if isinstance(v, Path) else v) for k, v in report.items()}
         print(json.dumps(report_json, indent=2))
