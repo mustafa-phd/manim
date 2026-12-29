@@ -2342,18 +2342,22 @@ def test_channel_branding_full_qc_gate_and_wiring():
     assert av["radial_occupancy_pct"] <= 85.0
     assert av["vertical_offset_pct"] <= 3.0
     assert av["min_stroke_px"] is not None and av["min_stroke_px"] >= 24.0
+    final_raw = (REPO_ROOT / "assets" / "brand" / "logo_final.svg").read_text(encoding="utf-8")
+    assert "avatarPerimeterRing" not in final_raw
+    assert "radialGradient" in final_raw and 'id="goldEmblemGlow"' in final_raw
     nobg_raw = (REPO_ROOT / "assets" / "brand" / "logo_nobg.svg").read_text(encoding="utf-8")
     assert "#12002B" not in nobg_raw.upper()
+    assert "radialGradient" not in nobg_raw
     assert "<mask" in nobg_raw and 'id="orbitBack"' in nobg_raw and 'id="satelliteNode"' in nobg_raw
 
-    # 4. Honest SVG-backed WCAG 2.2 + APCA contrast (YouTube Dark #0F0F0F, Facebook Dark #18191A, Light #FFFFFF)
+    # 4. Honest SVG-backed WCAG 2.2 + APCA contrast (backdrop on Light #FFFFFF + all emblem fills on BG & Dark UIs)
     assert report["contrast"]["ok"] is True, report["contrast"]["violations"]
     pair_map = {p["pair"]: p for p in report["contrast"]["pairs"]}
-    assert pair_map["avatar_perimeter_on_youtube_dark"]["ok"] is True
-    assert pair_map["avatar_perimeter_on_facebook_dark"]["ok"] is True
     assert pair_map["avatar_backdrop_on_light_ui"]["ok"] is True
-    for expected_fill in ("f0b429", "ffd166", "f6e8c8", "fff7e6", "7dd3fc", "4da6ff"):
+    for expected_fill in ("f0b429", "ffd166", "f6e8c8", "fff7e6", "e6deff", "7dd3fc", "4da6ff"):
         assert pair_map[f"avatar_fill_{expected_fill}_on_bg"]["ok"] is True
+        assert pair_map[f"avatar_fill_{expected_fill}_on_youtube_dark"]["ok"] is True
+        assert pair_map[f"avatar_fill_{expected_fill}_on_facebook_dark"]["ok"] is True
 
     # 5. All 4 sRGB ICC-profile-embedded PNG masters exist with exact dimensions
     masters = report["png_masters"]
@@ -2438,18 +2442,24 @@ def test_channel_branding_negative_injections_and_headless_safety(tmp_path: Path
 
 
 def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(tmp_path: Path):
-    """Negative-injection tests for unbordered avatar dark-UI contrast, #12002B collars, and <12px 360px text."""
+    """Negative-injection tests for banned #avatarPerimeterRing, low-contrast emblem fills, #12002B collars, and <12px 360px text."""
     from pipeline import brand_assets
 
-    # 1. Unbordered #37196B avatar fails real SVG-backed contrast audit on YouTube Dark & Facebook Dark
-    unbordered = tmp_path / "logo_final.svg"
-    unbordered.write_text(
+    # 1. Re-introducing #avatarPerimeterRing or omitting radialGradient fails logo_final.svg hygiene,
+    #    and low-contrast emblem fills fail real SVG-backed contrast audit on BG and Dark UIs
+    bad_avatar = tmp_path / "logo_final.svg"
+    bad_avatar.write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080">'
-        '<g id="flatBackdrop"><rect width="1080" height="1080" fill="#37196B" /></g>'
-        '<g id="zigguratTier1"><rect x="400" y="400" width="200" height="200" fill="#B197FC" /></g>'
+        '<g id="flatBackdrop"><rect width="1080" height="1080" fill="#12002B" />'
+        '<circle id="avatarPerimeterRing" cx="540" cy="540" r="522" fill="none" stroke="#F0B429" stroke-width="32" /></g>'
+        '<g id="zigguratTier1"><rect x="400" y="400" width="200" height="200" fill="#2A1254" /></g>'
         "</svg>",
         encoding="utf-8",
     )
+    av_hyg = brand_assets.brand_audit_svg_hygiene(bad_avatar)
+    assert av_hyg["ok"] is False
+    assert any("avatarPerimeterRing" in v for v in av_hyg["violations"])
+    assert any("radialGradient" in v for v in av_hyg["violations"])
     for bname, vb in (("banner_youtube.svg", "0 0 2560 1440"), ("banner_facebook.svg", "0 0 1640 924")):
         (tmp_path / bname).write_text(
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}">'
@@ -2461,8 +2471,7 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
         )
     contrast_bad = brand_assets.brand_audit_contrast_pairs(tmp_path)
     assert contrast_bad["ok"] is False
-    assert any("avatar_perimeter_on_youtube_dark" in v for v in contrast_bad["violations"])
-    assert any("avatar_perimeter_on_facebook_dark" in v for v in contrast_bad["violations"])
+    assert any("avatar_fill_2a1254_on_bg" in v for v in contrast_bad["violations"])
 
     # 2. Opaque #12002B collar in logo_nobg.svg fails hygiene check
     bad_nobg = tmp_path / "logo_nobg.svg"
