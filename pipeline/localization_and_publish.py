@@ -1088,23 +1088,6 @@ def compile_ar_captions_from_script(
 
     _atomic_write_text(ar_srt_path, srt_content, encoding="utf-8")
     _atomic_write_text(ar_vtt_path, vtt_content, encoding="utf-8")
-    ar_ttml_path = ar_srt_path.with_suffix(".ttml")
-    if ar_ttml_path.is_file():
-        ar_ttml_cues = [
-            {
-                "start": _srt_ts_to_seconds(c.start_srt),
-                "end": _srt_ts_to_seconds(c.end_srt),
-                "lines": c.text.splitlines(),
-            }
-            for c in sub_cues
-        ]
-        cap_mod.write_ttml(
-            ar_ttml_cues,
-            ar_ttml_path,
-            language="ar",
-            direction="rtl",
-            apply_rtl=True,
-        )
 
     resolved_ar_ttml = ar_ttml_path if ar_ttml_path is not None else Path(ar_srt_path).with_suffix(".ttml")
     ar_ttml_cues = [
@@ -1304,17 +1287,12 @@ def validate_ttml_track(
             f"{ttml_path.name}: ttp:timeBase must be 'media' (namespace {TTML_1_0_PARAMETER_NAMESPACE}), got {time_base!r}."
         )
 
-    styles = root.findall(f".//{{{TTML_1_0_NAMESPACE}}}style")
-    directions = [
-        str(st.attrib.get(_TTS_DIRECTION_ATTR) or "").strip().lower()
-        for st in styles
-        if _TTS_DIRECTION_ATTR in st.attrib
-    ]
-    exp_dir = expected_direction.strip().lower()
-    if exp_dir not in directions:
-        errors.append(
-            f"{ttml_path.name}: missing <style tts:direction={exp_dir!r}> in styling namespace {TTML_1_0_STYLING_NAMESPACE} (found {directions!r})."
-        )
+    for style_err in _canonical_captions.validate_ttml_styles(
+        root,
+        lang=actual_lang,
+        expected_direction=expected_direction,
+    ):
+        errors.append(f"{ttml_path.name}: {style_err}")
 
     p_nodes = root.findall(f".//{{{TTML_1_0_NAMESPACE}}}body//{{{TTML_1_0_NAMESPACE}}}p")
     if not p_nodes:
@@ -1862,21 +1840,22 @@ def _extract_numeric_tag(
 def _measure_audio_loudness_ffmpeg(
     video_path: Path,
     timeout: float = DEFAULT_QC_FFMPEG_TIMEOUT,
-) -> tuple[float | None, float | None, str | None]:
+) -> tuple[float | None, float | None, float | None, str | None]:
     """Delegate loudness measurement to canonical `pipeline.qc_core.measure_loudness`."""
     try:
         res = _qc_core.measure_loudness(video_path, standard="youtube", timeout=timeout)
     except subprocess.TimeoutExpired:
-        return None, None, f"ffmpeg loudness pass timed out after {timeout}s"
+        return None, None, None, f"ffmpeg loudness pass timed out after {timeout}s"
     except FileNotFoundError:
-        return None, None, "ffmpeg binary not found in PATH"
+        return None, None, None, "ffmpeg binary not found in PATH"
     except Exception as exc:
-        return None, None, str(exc)
+        return None, None, None, str(exc)
     lufs = res.get("integrated_lufs")
     tp = res.get("true_peak_dbtp")
+    lra = res.get("lra_lu")
     if lufs is None or tp is None or not res.get("parsed", True):
-        return None, None, "Unable to parse ffmpeg loudness output"
-    return float(lufs), float(tp), None
+        return None, None, None, "Unable to parse ffmpeg loudness output"
+    return float(lufs), float(tp), (float(lra) if lra is not None else None), None
 
 
 def verify_master_export(
@@ -1960,24 +1939,28 @@ def verify_master_export(
     loudness_info: dict[str, object] | None = None
     errors: list[str] = []
     fixes: list[str] = []
-    lufs = true_peak = None
+    lufs = true_peak = lra = None
     if audio_stream is not None:
         combined_tags: dict[str, object] = {**fmt_tags, **(audio_stream.get("tags") or {})}
         lufs = _extract_numeric_tag(combined_tags, ("integrated_lufs", "loudness_lufs", "lufs", "r128_track_gain"))
         true_peak = _extract_numeric_tag(combined_tags, ("true_peak_dbtp", "true_peak", "max_true_peak", "peak_dbfs"))
-        if measure_loudness and (lufs is None or true_peak is None):
-            m_lufs, m_tp, m_err = _measure_audio_loudness_ffmpeg(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT)
+        lra = _extract_numeric_tag(combined_tags, ("lra_lu", "loudness_range_lu", "lra", "loudness_range"))
+        if measure_loudness and (lufs is None or true_peak is None or lra is None):
+            m_lufs, m_tp, m_lra, m_err = _measure_audio_loudness_ffmpeg(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT)
             if m_err:
                 errors.append(f"Audio loudness measurement failed: {m_err}")
                 fixes.append("Run two-pass `loudnorm=I=-14:TP=-1:LRA=11` via `audio_master.py`.")
             else:
                 lufs = m_lufs if lufs is None else lufs
                 true_peak = m_tp if true_peak is None else true_peak
-        if lufs is not None or true_peak is not None:
+                lra = m_lra if lra is None else lra
+        if lufs is not None or true_peak is not None or lra is not None:
             loudness_info = {
                 "lufs": lufs if lufs is not None else TARGET_LUFS,
                 "true_peak": true_peak if true_peak is not None else MAX_TRUE_PEAK_DBTP,
             }
+            if lra is not None:
+                loudness_info["lra"] = lra
 
     try:
         mp4_info: dict[str, object] = _qc_core.inspect_mp4(path)
@@ -1986,7 +1969,7 @@ def verify_master_export(
 
     try:
         keyframe_info: dict[str, object] = _qc_core.probe_keyframes(path, timeout=timeout)
-    except (OSError, subprocess.SubprocessError, json.JSONDecodeError, ValueError):
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError, ValueError, RuntimeError):
         keyframe_info = {"total_frames": 0, "keyframe_indices": [], "max_gop_frames": 0}
 
     prof_bounds = PRE_UPLOAD_PROFILES.get(resolved_profile) or {}
@@ -2033,6 +2016,7 @@ def verify_master_export(
         "integrated_lufs": lufs, "target_lufs": prof_target_lufs,
         "loudness_tolerance_lu": prof_lufs_tol,
         "true_peak_dbtp": true_peak, "max_true_peak_dbtp": prof_max_tp,
+        "lra_lu": lra, "max_lra_lu": _qc_core.DEFAULT_MAX_SPEECH_LRA_LU,
         "ok": core_checks.get("audio_loudness", {}).get("ok", True),
     }
 
@@ -2044,6 +2028,8 @@ def verify_master_export(
             fixes.append("Mux the 48 kHz AAC-LC mastered audio track (`-ar 48000`) into the container.")
         elif v_msg.startswith(("color_bt709", "color_range")):
             fixes.append("Pass `-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv`.")
+        elif v_msg.startswith("container_colr_bt709"):
+            fixes.append("Remux or re-encode with SDR BT.709 limited-range `colr/nclx` signaling (`1/1/1`, `full_range_flag=0`).")
         elif v_msg.startswith("container_fast_start"):
             fixes.append("Remux with `-movflags +faststart+negative_cts_offsets` so the `moov` atom precedes `mdat`.")
         elif v_msg.startswith("container_no_edit_list"):
@@ -2344,8 +2330,10 @@ def build_cli() -> argparse.ArgumentParser:
     parser.add_argument("--segments", type=Path, default=None)
     parser.add_argument("--ar-srt", type=Path, default=DEFAULT_AR_SRT)
     parser.add_argument("--ar-vtt", type=Path, default=DEFAULT_AR_VTT)
+    parser.add_argument("--ar-ttml", type=Path, default=None)
     parser.add_argument("--en-srt", type=Path, default=DEFAULT_EN_SRT)
     parser.add_argument("--en-vtt", type=Path, default=DEFAULT_EN_VTT)
+    parser.add_argument("--en-ttml", type=Path, default=None)
     parser.add_argument("--manifest", type=Path, default=DEFAULT_LOCALIZATION_MANIFEST)
     parser.add_argument("--metadata-seo", type=Path, default=DEFAULT_METADATA_SEO)
     parser.add_argument("--cadence-json", type=Path, default=DEFAULT_CADENCE_JSON)
@@ -2393,6 +2381,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             segments_path=segments_arg,
             write_script=bool(args.sync_all),
             episode_slug=args.episode,
+            ar_ttml_path=args.ar_ttml,
         )
 
     if args.export_en_captions or args.sync_all:
@@ -2403,6 +2392,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             manifest_path=args.manifest,
             metadata_seo_path=args.metadata_seo,
             ar_vtt_path=args.ar_vtt,
+            ar_ttml_path=args.ar_ttml,
+            en_ttml_path=args.en_ttml,
             episode_slug=args.episode,
             segments_path=segments_arg,
         )

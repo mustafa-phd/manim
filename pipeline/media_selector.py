@@ -3146,7 +3146,203 @@ def fetch_wikimedia_candidates(
     return _run_search(f"{query} filetype:bitmap", 15, int(min_width or MIN_REMOTE_WIDTH), int(min_height or MIN_REMOTE_HEIGHT))
 
 
-def _fetch_api_json(api, allowed_domains, *, label, query, params, headers=None, timeout=8, raise_on_error=False):
+HEADER_PROBE_MAX_BYTES = 65536  # 64 KiB cap for bounded image header-bytes dimension probes
+
+_ARCHIVE_ORG_LICENSE_PATTERNS = (
+    (re.compile(r"^/publicdomain/zero/\d+(?:\.\d+)?(?:/.*)?$"), "CC0 Public Domain"),
+    (re.compile(r"^/publicdomain/mark/\d+(?:\.\d+)?(?:/.*)?$"), "Public Domain"),
+    (re.compile(r"^/licenses/by/\d+(?:\.\d+)?(?:/.*)?$"), "CC-BY"),
+    (re.compile(r"^/licenses/by-sa/\d+(?:\.\d+)?(?:/.*)?$"), "CC-BY-SA"),
+)
+
+
+def _safe_positive_int(value) -> int:
+    """Safely parse a positive integer from metadata fields, returning 0 on missing/invalid values."""
+    try:
+        parsed = int(float(str(value).strip()))
+    except (TypeError, ValueError):
+        return 0
+    return parsed if parsed > 0 else 0
+
+
+def _classify_archive_org_license(license_url) -> str | None:
+    """Strictly validate an Archive.org licenseurl against commercial-safe CC0/PDM/CC-BY/CC-BY-SA URLs.
+
+    Returns a normalized license label for whitelisted URLs, or None for missing, empty,
+    unrecognized, CC-NC, or CC-ND license URLs.
+    """
+    if isinstance(license_url, list):
+        raw = next((str(x).strip() for x in license_url if str(x or "").strip()), "")
+    else:
+        raw = str(license_url or "").strip()
+    if not raw:
+        return None
+    parsed = urlparse(raw)
+    if parsed.scheme.lower() not in ("http", "https"):
+        return None
+    host = (parsed.hostname or "").rstrip(".").lower()
+    if host not in ("creativecommons.org", "www.creativecommons.org"):
+        return None
+    path = (parsed.path or "").lower()
+    for pattern, label in _ARCHIVE_ORG_LICENSE_PATTERNS:
+        if pattern.match(path):
+            return label
+    return None
+
+
+def _parse_image_header_dimensions(payload: bytes) -> tuple[int, int]:
+    """Parse (width, height) from JPEG, PNG, WebP, or TIFF header bytes using pure stdlib."""
+    import struct
+
+    if len(payload) < 24:
+        return 0, 0
+    # PNG: signature (8) + length (4) + 'IHDR' (4) + width (4) + height (4)
+    if payload.startswith(b"\x89PNG\r\n\x1a\n") and payload[12:16] == b"IHDR":
+        w, h = struct.unpack(">II", payload[16:24])
+        return int(w), int(h)
+    # JPEG: SOI (0xFFD8) followed by marker segments until SOFn
+    if payload.startswith(b"\xff\xd8\xff"):
+        i, n = 2, len(payload)
+        sof_markers = {
+            0xC0, 0xC1, 0xC2, 0xC3,
+            0xC5, 0xC6, 0xC7,
+            0xC9, 0xCA, 0xCB,
+            0xCD, 0xCE, 0xCF,
+        }
+        while i + 4 < n:
+            if payload[i] != 0xFF:
+                break
+            while i < n and payload[i] == 0xFF:
+                i += 1
+            if i >= n:
+                break
+            marker = payload[i]
+            i += 1
+            if marker in (0xD8, 0xD9, 0x01) or 0xD0 <= marker <= 0xD7:
+                continue
+            if i + 2 > n:
+                break
+            seg_len = struct.unpack(">H", payload[i : i + 2])[0]
+            if seg_len < 2 or i + seg_len > n:
+                break
+            if marker in sof_markers and seg_len >= 7:
+                h, w = struct.unpack(">HH", payload[i + 3 : i + 7])
+                return int(w), int(h)
+            i += seg_len
+        return 0, 0
+    # WebP: RIFF....WEBP + VP8 / VP8L / VP8X chunk
+    if payload[:4] == b"RIFF" and payload[8:12] == b"WEBP" and len(payload) >= 30:
+        chunk = payload[12:16]
+        if chunk == b"VP8X":
+            w = int.from_bytes(payload[24:27], "little") + 1
+            h = int.from_bytes(payload[27:30], "little") + 1
+            return w, h
+        if chunk == b"VP8L" and payload[20] == 0x2F:
+            bits = struct.unpack("<I", payload[21:25])[0]
+            return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+        if chunk == b"VP8 " and payload[23:26] == b"\x9d\x01\x2a":
+            w, h = struct.unpack("<HH", payload[26:30])
+            return w & 0x3FFF, h & 0x3FFF
+        return 0, 0
+    # TIFF: little-endian (II*\x00) or big-endian (MM\x00*) IFD0 tags 256 (width) & 257 (height)
+    if payload[:4] in (b"II*\x00", b"MM\x00*"):
+        endian = "<" if payload[:2] == b"II" else ">"
+        ifd_off = struct.unpack(f"{endian}I", payload[4:8])[0]
+        if ifd_off + 2 <= len(payload):
+            num_entries = struct.unpack(f"{endian}H", payload[ifd_off : ifd_off + 2])[0]
+            w = h = 0
+            pos = ifd_off + 2
+            for _ in range(min(num_entries, 128)):
+                if pos + 12 > len(payload):
+                    break
+                tag, ftype, count = struct.unpack(f"{endian}HHI", payload[pos : pos + 8])
+                if count == 1 and tag in (256, 257):
+                    if ftype == 3:
+                        val = struct.unpack(f"{endian}H", payload[pos + 8 : pos + 10])[0]
+                    elif ftype == 4:
+                        val = struct.unpack(f"{endian}I", payload[pos + 8 : pos + 12])[0]
+                    else:
+                        val = 0
+                    if tag == 256:
+                        w = int(val)
+                    else:
+                        h = int(val)
+                    if w > 0 and h > 0:
+                        return w, h
+                pos += 12
+    return 0, 0
+
+
+def _probe_remote_image_dimensions(
+    url,
+    allowed_domains,
+    *,
+    timeout=8,
+    max_bytes=HEADER_PROBE_MAX_BYTES,
+) -> tuple[int, int]:
+    """Resolve real raster image dimensions via a bounded HTTP Range header probe on allowlisted domains."""
+    norm_url = str(url or "").strip()
+    if norm_url.startswith("http://"):
+        norm_url = "https://" + norm_url[len("http://"):]
+    if not norm_url or not is_url_allowed(norm_url, allowed_domains):
+        return 0, 0
+    cap = max(1024, min(int(max_bytes or HEADER_PROBE_MAX_BYTES), HEADER_PROBE_MAX_BYTES))
+    headers = {
+        "User-Agent": PIPELINE_USER_AGENT,
+        "Range": f"bytes=0-{cap - 1}",
+    }
+    try:
+        resp = _safe_http_get(
+            norm_url,
+            allowed_domains,
+            headers=headers,
+            timeout=timeout,
+            max_bytes=cap,
+            allowed_content_types=ALLOWED_IMAGE_CONTENT_TYPES,
+            max_retries=0,
+        )
+        status = getattr(resp, "status_code", 0)
+        if status not in (200, 206):
+            return 0, 0
+        if status == 206:
+            _validate_content_type(resp, ALLOWED_IMAGE_CONTENT_TYPES, norm_url)
+        payload = getattr(resp, "_bounded_content", None)
+        if payload is None:
+            payload = getattr(resp, "content", b"")
+        payload = bytes(payload or b"")
+        if len(payload) < 12 or len(payload) > cap:
+            return 0, 0
+        expected_fmt = validate_image_magic_bytes(payload)
+        w, h = _parse_image_header_dimensions(payload)
+        if (w <= 0 or h <= 0) and Image is not None:
+            with safe_open_image(
+                io.BytesIO(payload),
+                max_pixels=MAX_IMAGE_PIXELS,
+                formats=list(ALLOWED_PIL_FORMATS),
+            ) as opened:
+                if opened.format not in ALLOWED_PIL_FORMATS or opened.format != expected_fmt:
+                    return 0, 0
+                w, h = int(opened.width or 0), int(opened.height or 0)
+        if w <= 0 or h <= 0 or w * h > MAX_IMAGE_PIXELS:
+            return 0, 0
+        return w, h
+    except Exception as exc:
+        logger.debug("Header dimension probe failed for %s: %s", norm_url, exc)
+        return 0, 0
+
+
+def _fetch_api_json(
+    api,
+    allowed_domains,
+    *,
+    label,
+    query,
+    params,
+    headers=None,
+    timeout=8,
+    raise_on_error=False,
+    max_retries=2,
+):
     """Allowlist-checked JSON GET helper shared across stock/museum API fetchers."""
     require_online(f"{label} candidate search")
     if not is_url_allowed(api, allowed_domains):
@@ -3157,7 +3353,14 @@ def _fetch_api_json(api, allowed_domains, *, label, query, params, headers=None,
         return None
     req_headers = headers or {"User-Agent": PIPELINE_USER_AGENT, "Accept": "application/json"}
     try:
-        resp = _safe_http_get(api, allowed_domains, params=params, headers=req_headers, timeout=timeout)
+        resp = _safe_http_get(
+            api,
+            allowed_domains,
+            params=params,
+            headers=req_headers,
+            timeout=timeout,
+            max_retries=max_retries,
+        )
         if resp.status_code != 200:
             msg = (
                 f"{label} API rate-limited (HTTP 429) for query={query!r}"
@@ -3208,15 +3411,26 @@ def _make_candidate(
 
 
 def fetch_openverse_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
-    """Search Openverse commercial-safe API (api.openverse.org) for high-res 4K/landscape candidates."""
-    headers = {"User-Agent": PIPELINE_USER_AGENT, "Accept": "application/json"}
+    """Search Openverse commercial-safe API (api.openverse.org) when OPENVERSE_ACCESS_TOKEN is configured."""
+    require_online("Openverse candidate search")
     ov_token = os.environ.get("OPENVERSE_ACCESS_TOKEN", "").strip()
-    if ov_token:
-        headers["Authorization"] = f"Bearer {ov_token}"
+    if not ov_token:
+        return []
+    headers = {
+        "User-Agent": PIPELINE_USER_AGENT,
+        "Accept": "application/json",
+        "Authorization": f"Bearer {ov_token}",
+    }
     data = _fetch_api_json(
-        "https://api.openverse.org/v1/images/", allowed_domains, label="Openverse", query=query,
+        "https://api.openverse.org/v1/images/",
+        allowed_domains,
+        label="Openverse",
+        query=query,
         params={"q": query, "license_type": "commercial", "aspect_ratio": "wide", "size": "large", "page_size": 10},
-        headers=headers, timeout=timeout, raise_on_error=raise_on_error,
+        headers=headers,
+        timeout=timeout,
+        raise_on_error=raise_on_error,
+        max_retries=0,
     )
     if not data:
         return []
@@ -3227,9 +3441,15 @@ def fetch_openverse_candidates(query, allowed_domains, timeout=8, raise_on_error
         lic = str(item.get("license") or "CC-BY").upper()
         tags = " ".join(str(t.get("name") or "") for t in (item.get("tags") or []) if isinstance(t, dict))
         cand = _make_candidate(
-            item.get("url"), allowed_domains, w=item.get("width"), h=item.get("height"),
-            license_name=lic, attribution=f"{creator[:80]} via Openverse ({title[:80]})",
-            title=title, description=tags,
+            item.get("url"),
+            allowed_domains,
+            w=item.get("width"),
+            h=item.get("height"),
+            license_name=lic,
+            attribution=f"{creator[:80]} via Openverse ({title[:80]})",
+            title=title,
+            description=tags,
+            allow_unknown_dims=False,
         )
         if cand:
             out.append(cand)
@@ -3437,13 +3657,18 @@ def fetch_unsplash_candidates(query, allowed_domains, timeout=8, raise_on_error=
 
 
 def fetch_nasa_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
-    """Search NASA Image and Video Library Public Domain API (images-api.nasa.gov) for high-res candidates."""
+    """Search NASA Image and Video Library Public Domain API (images-api.nasa.gov) for verified-dimension candidates."""
     api = "https://images-api.nasa.gov/search"
     headers = {"User-Agent": PIPELINE_USER_AGENT, "Accept": "application/json"}
     data = _fetch_api_json(
-        api, allowed_domains, label="NASA Images", query=query,
+        api,
+        allowed_domains,
+        label="NASA Images",
+        query=query,
         params={"q": query, "media_type": "image", "page_size": 8},
-        headers=headers, timeout=timeout, raise_on_error=raise_on_error,
+        headers=headers,
+        timeout=timeout,
+        raise_on_error=raise_on_error,
     )
     items = ((data or {}).get("collection") or {}).get("items") or []
     if not items:
@@ -3460,6 +3685,7 @@ def fetch_nasa_candidates(query, allowed_domains, timeout=8, raise_on_error=Fals
         keywords = " ".join(str(k) for k in (meta.get("keywords") or []) if isinstance(k, str))
         if not is_metadata_clean(title=title, description=f"{desc} {keywords}", license_name="NASA Public Domain", url=api):
             return None
+
         asset_url = meta_url = ""
         coll_href = str(item.get("href") or "").strip()
         if coll_href.startswith("http://"):
@@ -3467,32 +3693,65 @@ def fetch_nasa_candidates(query, allowed_domains, timeout=8, raise_on_error=Fals
         if coll_href and is_url_allowed(coll_href, allowed_domains):
             try:
                 coll_resp = _safe_http_get(coll_href, allowed_domains, headers=headers, timeout=timeout)
-                if coll_resp.status_code == 200 and isinstance(coll_resp.json(), list):
+                coll_payload = coll_resp.json() if coll_resp.status_code == 200 else None
+                if isinstance(coll_payload, list):
                     norm = [
                         ("https://" + u[len("http://"):] if u.startswith("http://") else u)
-                        for u in coll_resp.json() if isinstance(u, str)
+                        for u in coll_payload
+                        if isinstance(u, str)
                     ]
-                    asset_url = next((u for u in norm if u.lower().endswith("~orig.jpg")), "") or next((u for u in norm if u.lower().endswith("~large.jpg")), "")
+                    asset_url = (
+                        next((u for u in norm if u.lower().endswith("~orig.jpg")), "")
+                        or next((u for u in norm if u.lower().endswith("~large.jpg")), "")
+                    )
                     meta_url = next((u for u in norm if u.lower().endswith("metadata.json")), "")
             except Exception as exc:
                 logger.debug("NASA collection fetch failed for %s: %s", nasa_id, exc)
         if not asset_url and nasa_id:
             asset_url = f"https://images-assets.nasa.gov/image/{nasa_id}/{nasa_id}~orig.jpg"
-        w, h = int(meta.get("width") or 0), int(meta.get("height") or 0)
-        if (w == 0 or h == 0) and meta_url and is_url_allowed(meta_url, allowed_domains):
+        if not asset_url or not is_url_allowed(asset_url, allowed_domains):
+            return None
+
+        w = _safe_positive_int(meta.get("width"))
+        h = _safe_positive_int(meta.get("height"))
+        if (w <= 0 or h <= 0) and meta_url and is_url_allowed(meta_url, allowed_domains):
             try:
                 m_resp = _safe_http_get(meta_url, allowed_domains, headers=headers, timeout=timeout)
-                if m_resp.status_code == 200 and isinstance(m_resp.json(), dict):
-                    md = m_resp.json()
-                    w = int(md.get("File:ImageWidth") or md.get("EXIF:ImageWidth") or md.get("EXIF:ExifImageWidth") or 0)
-                    h = int(md.get("File:ImageHeight") or md.get("EXIF:ImageHeight") or md.get("EXIF:ExifImageHeight") or 0)
-            except Exception:
-                pass
+                md = m_resp.json() if m_resp.status_code == 200 else None
+                if isinstance(md, dict):
+                    w = (
+                        _safe_positive_int(md.get("File:ImageWidth"))
+                        or _safe_positive_int(md.get("EXIF:ImageWidth"))
+                        or _safe_positive_int(md.get("EXIF:ExifImageWidth"))
+                    )
+                    h = (
+                        _safe_positive_int(md.get("File:ImageHeight"))
+                        or _safe_positive_int(md.get("EXIF:ImageHeight"))
+                        or _safe_positive_int(md.get("EXIF:ExifImageHeight"))
+                    )
+                    if (w <= 0 or h <= 0) and isinstance(md.get("Composite:ImageSize"), str):
+                        parts = md["Composite:ImageSize"].lower().split("x", 1)
+                        if len(parts) == 2:
+                            w = _safe_positive_int(parts[0])
+                            h = _safe_positive_int(parts[1])
+            except Exception as exc:
+                logger.debug("NASA metadata.json fetch failed for %s: %s", nasa_id, exc)
+        if w <= 0 or h <= 0:
+            w, h = _probe_remote_image_dimensions(asset_url, allowed_domains, timeout=timeout)
+        if w <= 0 or h <= 0:
+            return None
+
         return _make_candidate(
-            asset_url, allowed_domains, w=w, h=h, license_name="NASA Public Domain",
+            asset_url,
+            allowed_domains,
+            w=w,
+            h=h,
+            license_name="NASA Public Domain",
             attribution=f"NASA Image and Video Library ({nasa_id or title[:80]})",
-            title=title, description=f"{desc} {keywords}".strip(), categories=keywords,
-            allow_unknown_dims=True,
+            title=title,
+            description=f"{desc} {keywords}".strip(),
+            categories=keywords,
+            allow_unknown_dims=False,
         )
 
     target_items = list(items[:6])
@@ -3534,7 +3793,7 @@ def fetch_smithsonian_candidates(query, allowed_domains, timeout=8, raise_on_err
 
 
 def fetch_wellcome_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
-    """Search Wellcome Collection open-license catalogue API (api.wellcomecollection.org) -> full-res IIIF URLs."""
+    """Search Wellcome Collection open-license catalogue API -> IIIF info.json verified full-res URLs."""
     data = _fetch_api_json(
         "https://api.wellcomecollection.org/catalogue/v2/images",
         allowed_domains,
@@ -3566,26 +3825,55 @@ def fetch_wellcome_candidates(query, allowed_domains, timeout=8, raise_on_error=
             lic_obj = thumb["license"]
         if not raw_loc:
             continue
-        # Convert IIIF info.json URLs to full-resolution IIIF image URLs on iiif.wellcomecollection.org
+        if raw_loc.startswith("http://"):
+            raw_loc = "https://" + raw_loc[len("http://"):]
+
+        # Derive canonical IIIF info.json and full-resolution image URLs on iiif.wellcomecollection.org
         if raw_loc.endswith("/info.json"):
-            raw_url = raw_loc[: -len("/info.json")] + "/full/max/0/default.jpg"
+            iiif_base = raw_loc[:-len("/info.json")]
+            info_url = raw_loc
+            raw_url = f"{iiif_base}/full/max/0/default.jpg"
+        elif "/full/" in raw_loc:
+            iiif_base = raw_loc.split("/full/", 1)[0]
+            info_url = f"{iiif_base}/info.json"
+            raw_url = f"{iiif_base}/full/max/0/default.jpg"
         else:
+            info_url = ""
             raw_url = raw_loc
         if urlparse(raw_url).hostname != "iiif.wellcomecollection.org":
             continue
+
+        w = _safe_positive_int(item.get("width"))
+        h = _safe_positive_int(item.get("height"))
+        if (w <= 0 or h <= 0) and info_url:
+            info_data = _fetch_api_json(
+                info_url,
+                allowed_domains,
+                label="Wellcome IIIF Info",
+                query=query,
+                params={},
+                timeout=timeout,
+                raise_on_error=False,
+            )
+            if isinstance(info_data, dict):
+                w = _safe_positive_int(info_data.get("width"))
+                h = _safe_positive_int(info_data.get("height"))
+        if w <= 0 or h <= 0:
+            continue
+
         title = str(item.get("title") or source.get("title") or "").strip()
         desc = str(item.get("description") or source.get("description") or "").strip()
         lic = str(lic_obj.get("label") or lic_obj.get("id") or "CC-BY 4.0").strip()
         cand = _make_candidate(
             raw_url,
             allowed_domains,
-            w=item.get("width") or thumb.get("width"),
-            h=item.get("height") or thumb.get("height"),
+            w=w,
+            h=h,
             license_name=lic,
             attribution=f"Wellcome Collection ({title[:80]})",
             title=title,
             description=desc,
-            allow_unknown_dims=True,
+            allow_unknown_dims=False,
         )
         if cand:
             out.append(cand)
@@ -3593,7 +3881,7 @@ def fetch_wellcome_candidates(query, allowed_domains, timeout=8, raise_on_error=
 
 
 def fetch_archive_org_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
-    """Search Internet Archive images (archive.org) and resolve full-resolution originals via /metadata/{ident}."""
+    """Search Internet Archive images (archive.org) with strict commercial-safe licensing and verified dimensions."""
     data = _fetch_api_json(
         "https://archive.org/advancedsearch.php",
         allowed_domains,
@@ -3617,6 +3905,9 @@ def fetch_archive_org_candidates(query, allowed_domains, timeout=8, raise_on_err
             continue
         ident = str(doc.get("identifier") or "").strip()
         if not ident:
+            continue
+        lic = _classify_archive_org_license(doc.get("licenseurl"))
+        if not lic:
             continue
         meta = _fetch_api_json(
             f"https://archive.org/metadata/{quote(ident, safe='')}",
@@ -3653,10 +3944,7 @@ def fetch_archive_org_candidates(query, allowed_domains, timeout=8, raise_on_err
                 continue
             if str(fobj.get("source") or "").strip().lower() not in ("original", ""):
                 continue
-            try:
-                fsize = int(fobj.get("size") or 0)
-            except (TypeError, ValueError):
-                fsize = 0
+            fsize = _safe_positive_int(fobj.get("size"))
             if fsize > MAX_IMAGE_BYTES:
                 continue
             if fsize > best_size:
@@ -3668,29 +3956,30 @@ def fetch_archive_org_candidates(query, allowed_domains, timeout=8, raise_on_err
         raw_url = f"https://archive.org/download/{quote(ident, safe='')}/{quote(fname, safe='/')}"
         if "/services/img/" in raw_url.lower():
             continue
+
+        w = _safe_positive_int(best_file.get("width")) or _safe_positive_int(doc.get("width"))
+        h = _safe_positive_int(best_file.get("height")) or _safe_positive_int(doc.get("height"))
+        if w <= 0 or h <= 0:
+            w, h = _probe_remote_image_dimensions(raw_url, allowed_domains, timeout=timeout)
+        if w <= 0 or h <= 0:
+            continue
+
         title_raw = doc.get("title") or ident
         title = str(title_raw[0] if isinstance(title_raw, list) and title_raw else title_raw).strip()
         desc_raw = doc.get("description") or ""
         desc = " ".join(str(x) for x in desc_raw) if isinstance(desc_raw, list) else str(desc_raw)
         creator_raw = doc.get("creator") or "Internet Archive Contributor"
         creator = str(creator_raw[0] if isinstance(creator_raw, list) and creator_raw else creator_raw).strip()
-        lic_url = str(doc.get("licenseurl") or "").lower()
-        if "zero" in lic_url or "cc0" in lic_url:
-            lic = "CC0 Public Domain"
-        elif "publicdomain" in lic_url or "mark" in lic_url or not lic_url:
-            lic = "Public Domain"
-        else:
-            lic = "CC-BY"
         cand = _make_candidate(
             raw_url,
             allowed_domains,
-            w=best_file.get("width") or doc.get("width"),
-            h=best_file.get("height") or doc.get("height"),
+            w=w,
+            h=h,
             license_name=lic,
             attribution=f"{creator[:80]} via Internet Archive ({title[:80]})",
             title=title,
             description=desc.strip(),
-            allow_unknown_dims=True,
+            allow_unknown_dims=False,
         )
         if cand:
             out.append(cand)
@@ -3714,22 +4003,23 @@ def fetch_multidomain_4k_candidates(
     """Deterministic multi-domain 4K/8K real-photograph aggregator & semantic ranker.
 
     Queries all allowlisted API-backed open-access providers in `assets/image-source-domains.json`
-    (Wikimedia Commons, Openverse, Library of Congress, NASA Images,
-    Wellcome Collection, Internet Archive, plus env-key-configured Pixabay/Pexels/Unsplash/Smithsonian
-    and `extra_providers`), propagates `min_width`/`min_height` (e.g. 7680x4320 for 8K upgrades),
-    scores every candidate with `score_candidate_relevance()`, and deterministically sorts by
+    (Wikimedia Commons, Library of Congress, NASA Images, Wellcome Collection, Internet Archive,
+    plus env-key-configured Openverse/Pixabay/Pexels/Unsplash/Smithsonian and `extra_providers`),
+    propagates `min_width`/`min_height` (e.g. 7680x4320 for 8K upgrades), scores every candidate
+    with `score_candidate_relevance()`, and deterministically sorts by
     `(accepted, is_8k, semantic_score, is_4k, width, url)`.
     """
     require_online("multidomain 4K candidate search")
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
     providers = [
         ("wikimedia_search", "https://commons.wikimedia.org/w/api.php", fetch_wikimedia_candidates, True),
-        ("openverse_search", "https://api.openverse.org/v1/images/", fetch_openverse_candidates, False),
         ("loc_search", "https://www.loc.gov/photos/", fetch_loc_candidates, False),
         ("nasa_search", "https://images-api.nasa.gov/search", fetch_nasa_candidates, False),
         ("wellcome_search", "https://api.wellcomecollection.org/catalogue/v2/images", fetch_wellcome_candidates, False),
         ("archive_org_search", "https://archive.org/advancedsearch.php", fetch_archive_org_candidates, False),
     ]
+    if os.environ.get("OPENVERSE_ACCESS_TOKEN", "").strip():
+        providers.append(("openverse_search", "https://api.openverse.org/v1/images/", fetch_openverse_candidates, False))
     if os.environ.get("PIXABAY_API_KEY", "").strip():
         providers.append(("pixabay_search", "https://pixabay.com/api/", fetch_pixabay_candidates, False))
     if os.environ.get("PEXELS_API_KEY", "").strip():
@@ -6448,12 +6738,13 @@ def smoke_test_media_providers(query: str = "Baghdad", timeout: int = 10) -> dic
     allowed = load_allowed_domains()
     provider_specs = [
         ("wikimedia", "https://commons.wikimedia.org/w/api.php", fetch_wikimedia_candidates),
-        ("openverse", "https://api.openverse.org/v1/images/", fetch_openverse_candidates),
         ("loc", "https://www.loc.gov/photos/", fetch_loc_candidates),
         ("nasa", "https://images-api.nasa.gov/search", fetch_nasa_candidates),
         ("wellcome", "https://api.wellcomecollection.org/catalogue/v2/images", fetch_wellcome_candidates),
         ("archive_org", "https://archive.org/advancedsearch.php", fetch_archive_org_candidates),
     ]
+    if os.environ.get("OPENVERSE_ACCESS_TOKEN", "").strip():
+        provider_specs.append(("openverse", "https://api.openverse.org/v1/images/", fetch_openverse_candidates))
     results = []
     for name, api_url, fn in provider_specs:
         api_allowed = is_url_allowed(api_url, allowed)
