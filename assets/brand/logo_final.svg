@@ -44,9 +44,17 @@
     />
   </g>
 
-  <!-- 3. ICONIC 5-POINTED STAR (100% Solid Pure 2D Flat Vivid Blue, Zero Inner Jewel) -->
+  <!-- 3. ICONIC 5-POINTED STAR (100% Solid Pure 2D Flat Vivid Blue with Canonical Secondary-Color Border) -->
   <g id="emblemCore" mask="url(#orbitKnockoutMask)">
-    <polygon id="fivePointStarOuter" points="540.00,266.00 609.36,466.54 821.51,470.53 652.22,598.46 713.98,801.47 540.00,680.00 366.02,801.47 427.78,598.46 258.49,470.53 470.64,466.54" fill="#0000FF" />
+    <polygon
+      id="fivePointStarOuter"
+      points="540.00,266.00 609.36,466.54 821.51,470.53 652.22,598.46 713.98,801.47 540.00,680.00 366.02,801.47 427.78,598.46 258.49,470.53 470.64,466.54"
+      fill="#0000FF"
+      stroke="#C6B4FC"
+      stroke-width="32"
+      stroke-linejoin="round"
+      paint-order="stroke fill"
+    />
   </g>
 
   <!-- 4. CANONICAL LAVENDER-VIOLET 2D ORBIT RING: FRONT ARC (True alpha gap around companion node) -->
@@ -60,9 +68,9 @@
     />
   </g>
 
-  <!-- 5. COMPANION ORBITAL NODE (Canonical Gold Light Sphere & Warm Cream 5-Point Star Glint) -->
+  <!-- 5. COMPANION ORBITAL NODE (Canonical Gold Light Sphere & Pure Blue 5-Point Star) -->
   <g id="satelliteNode" transform="translate(870.77, 492.47)">
     <circle cx="0" cy="0" r="44" fill="#FFD166" />
-    <polygon points="0.00,-24.00 5.88,-8.09 22.83,-7.42 9.51,3.09 14.11,19.42 0.00,10.00 -14.11,19.42 -9.51,3.09 -22.83,-7.42 -5.88,-8.09" fill="#FFF7E6" />
+    <polygon id="satelliteStar" points="0.00,-24.00 5.88,-8.09 22.83,-7.42 9.51,3.09 14.11,19.42 0.00,10.00 -14.11,19.42 -9.51,3.09 -22.83,-7.42 -5.88,-8.09" fill="#0000FF" />
   </g>
 </svg>
