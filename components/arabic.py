@@ -695,7 +695,7 @@ def ar_numeric_markup(
     size=MIN_FONT_SIZE,
     color=C.TEXT,
     *,
-    enforce_min_size=False,
+    enforce_min_size=True,
     normalize_digits=True,
     **kw,
 ):
@@ -716,6 +716,43 @@ def ar_numeric_markup(
     mob._orig_height = float(mob.height)
     mob._orig_width = float(mob.width)
     return mob
+
+
+def ar_decimal_number(
+    value: float,
+    *,
+    num_decimal_places: int = 0,
+    size: int = 62,
+    color: str = C.GOLD,
+    weight=None,
+    **kw,
+):
+    """Canonical LaTeX-free DecimalNumber bound to bold Noto Kufi Arabic Text glyphs."""
+    from manim import BOLD, DecimalNumber, Text
+
+    eff_size = max(float(size), float(MIN_FONT_SIZE))
+    eff_weight = BOLD if weight is None else weight
+    if color is not None:
+        color = _NUMERIC_TITLE_ACCENT_LIFT.get(str(color).strip().upper(), color)
+
+    class _KufiDecimalText(Text):
+        def __init__(self, text, **text_kw):
+            text_kw.setdefault("font", AR_FONT)
+            text_kw.setdefault("weight", eff_weight)
+            super().__init__(text, **text_kw)
+
+    dn = DecimalNumber(
+        value,
+        num_decimal_places=num_decimal_places,
+        font_size=eff_size,
+        color=color,
+        mob_class=_KufiDecimalText,
+        **kw,
+    )
+    dn._final_value = value
+    dn._base_font_size = eff_size
+    dn._effective_font_size = eff_size
+    return dn
 
 
 def _ar_single_line(text, effective_size, color, allow_latin, keep_diacritics, kw):
@@ -1755,6 +1792,7 @@ __all__ = [
     "ar",
     "ar_bullets",
     "ar_date_range",
+    "ar_decimal_number",
     "ar_lines",
     "ar_numeric_expr",
     "ar_numeric_markup",

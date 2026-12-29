@@ -24,9 +24,9 @@ from manim import (
     Arc,
     Arrow,
     Circumscribe,
-    Cylinder,
     DashedLine,
     Dot,
+    Prism,
     Group,
     ImageMobject,
     Indicate,
@@ -1656,19 +1656,18 @@ class S16DigitalDinar(ShotScene):
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.12, aligned_edge=RIGHT)
 
         # Clean boxless 2-node Central Bank -> Ministry technical support flow
-        cbi_coin = Cylinder(radius=0.14, height=0.06, fill_color=gold_c, fill_opacity=0.92, stroke_width=0)
-        cbi_coin.set_shade_in_3d(False)
-        cbi_bar = Line(ORIGIN, LEFT * 2.20, color=gold_c, stroke_width=3.8, stroke_opacity=0.94)
-        cbi_t1 = _ch02_secondary_lbl("البنك المركزي", max_width=2.65, color=C.GOLD_LIGHT, size=27)
-        cbi_t2 = _ch02_secondary_lbl("إصدار العملة", max_width=2.65, color=C.CREAM, size=22)
-        cbi_node = VGroup(cbi_coin, cbi_bar, cbi_t1, cbi_t2).arrange(DOWN, buff=0.14)
+        cbi_bar = Prism(dimensions=[2.40, 0.055, 0.08], fill_color=gold_c, fill_opacity=0.94, stroke_width=0)
+        cbi_bar.set_shade_in_3d(False)
+        cbi_t1 = _ch02_secondary_lbl("البنك المركزي", max_width=2.75, color=C.GOLD_LIGHT, size=27)
+        cbi_t2 = _ch02_secondary_lbl("إصدار العملة", max_width=2.75, color=C.CREAM, size=22)
+        cbi_node = VGroup(cbi_bar, cbi_t1, cbi_t2).arrange(DOWN, buff=0.14)
 
         min_bar = Line(ORIGIN, LEFT * 2.60, color=teal_c, stroke_width=3.8, stroke_opacity=0.94)
         min_t1 = _ch02_secondary_lbl("وزارة الاقتصاد الرقمي", max_width=3.50, color=C.CREAM, size=24)
         min_t2 = _ch02_secondary_lbl("دعم تقني فقط", max_width=3.50, color=C.TEAL_LIGHT, size=22)
         min_node = VGroup(min_bar, min_t1, min_t2).arrange(DOWN, buff=0.14)
 
-        flow_row = rtl_row(cbi_node, min_node, buff=0.80, aligned_edge=DOWN)
+        flow_row = rtl_row(cbi_node, min_node, buff=0.80, aligned_edge=UP)
         arrow_y = float(min_node.get_center()[1])
         ledger_arrow = Arrow(
             [float(cbi_node.get_left()[0]), arrow_y, 0.0],

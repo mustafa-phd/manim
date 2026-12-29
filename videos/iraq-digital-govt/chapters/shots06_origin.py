@@ -546,10 +546,10 @@ class S40TwoStories(ShotScene):
         )
         right_half = rtl_row(darraji_p, r_note, buff=0.16)
 
-        # Central VS conflict divider (clean uncircled typography between vertical rails)
-        sep_top = _ch06_accent_rail(1.55, GOLD, width=0.035).set_fill(opacity=0.55)
-        vs_txt = bignum("VS", size=28, color=C.GOLD_LIGHT)
-        sep_bot = _ch06_accent_rail(1.55, GOLD, width=0.035).set_fill(opacity=0.55)
+        # Central Arabic conflict divider (clean uncircled typography between vertical rails)
+        sep_top = _ch06_accent_rail(1.45, GOLD, width=0.035).set_fill(opacity=0.55)
+        vs_txt = _ar_scaled("مقابل", size=22, color=C.GOLD_LIGHT, max_width=0.90, alignment="CENTER")
+        sep_bot = _ch06_accent_rail(1.45, GOLD, width=0.035).set_fill(opacity=0.55)
         sep = VGroup(sep_top, vs_txt, sep_bot).arrange(DOWN, buff=0.14)
 
         # Left half: Riyad al-Tamimi + smaller refined labels & live broadcast waveform
@@ -814,11 +814,13 @@ class S43CvMinistries(ShotScene):
 
         def _cv_station(year_txt: str, role_txt: str, accent: str) -> tuple[VGroup, Dot]:
             node_dot = Dot(radius=0.085, color=accent)
-            y_mob = bignum(year_txt, size=25, color=accent)
+            y_mob = bignum(year_txt, size=38, color=accent)
+            if float(y_mob.width) > 2.35:
+                y_mob.scale_to_fit_width(2.35)
             y_pill = RoundedRectangle(
                 corner_radius=0.07,
-                width=max(1.85, float(y_mob.width) + 0.30),
-                height=max(0.48, float(y_mob.height) + 0.18),
+                width=max(2.10, float(y_mob.width) + 0.30),
+                height=max(0.56, float(y_mob.height) + 0.18),
                 fill_color=_SURFACE_CARD,
                 fill_opacity=0.92,
                 stroke_color=accent,
@@ -826,7 +828,7 @@ class S43CvMinistries(ShotScene):
             )
             y_mob.next_to(y_pill, ORIGIN, buff=0)
             y_badge = VGroup(y_pill, y_mob)
-            r_mob = _ar_scaled(role_txt, size=24, color=CREAM, max_width=4.95, alignment="RIGHT")
+            r_mob = _ar_scaled(role_txt, size=24, color=CREAM, max_width=4.35, alignment="RIGHT")
             row = rtl_row(node_dot, y_badge, r_mob, buff=0.16)
             return row, node_dot
 

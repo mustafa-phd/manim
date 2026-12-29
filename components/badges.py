@@ -251,35 +251,82 @@ def icon_badge(
 
 _PCT_TOKEN_RE = re.compile(r"(?:[%٪]\s*[+-]?\d[\d.,]*|[+-]?\d[\d.,]*\s*[%٪]|[%٪])")
 _PURE_PCT_RE = re.compile(r"^\s*(?:[%٪]\s*[+-]?\d[\d.,]*|[+-]?\d[\d.,]*\s*[%٪]|[%٪])\s*$")
+_RANGE_NUM_RE = re.compile(r"^\s*(\d[\d.,]*)\s*([-–—])\s*(\d[\d.,]*)\s*$")
+_SIGNED_NUM_RE = re.compile(r"^\s*([+\-−])\s*(\d[\d.,]*)\s*$")
+_TRAILING_SIGN_RE = re.compile(r"^\s*(\d[\d.,]*)\s*([+\-−])\s*$")
 
 
 def _num_markup(text, size, color):
     """Render a numeric/symbol fragment via canonical components.arabic.ar_numeric_markup()."""
-    return ar_numeric_markup(text, size=size, color=color)
+    eff_size = max(float(size), float(MIN_FONT_SIZE))
+    return ar_numeric_markup(text, size=eff_size, color=color, enforce_min_size=True)
+
+
+def _lift_thousands_comma(mob, raw: str):
+    """Lift thousands-separator comma slightly toward the baseline when glyph indices match."""
+    if "," in raw and len(mob.submobjects) == len(raw):
+        mob.submobjects[raw.index(",")].shift(UP * mob.height * 0.10)
+    return mob
+
+
+def _bidi_range_group(start: str, sep: str, end: str, *, size: float, color: str) -> VGroup:
+    """BiDi-immune RTL numeric range: start on RIGHT, separator in center, end on LEFT."""
+    start_mob = _lift_thousands_comma(_num_markup(start, size=size, color=color), start)
+    sep_mob = _num_markup("–", size=size, color=color)
+    end_mob = _lift_thousands_comma(_num_markup(end, size=size, color=color), end)
+    buff = max(0.05, min(0.14, float(start_mob.height) * 0.14))
+    grp = VGroup(end_mob, sep_mob, start_mob).arrange(RIGHT, buff=buff)
+    grp.start_mob = start_mob
+    grp.sep_mob = sep_mob
+    grp.end_mob = end_mob
+    grp.source_text = f"{start}{sep}{end}"
+    return grp
+
+
+def _bidi_signed_group(sign: str, value: str, *, size: float, color: str) -> VGroup:
+    """BiDi-immune RTL signed numeral: sign strictly on RIGHT of digits, away from Arabic units on LEFT."""
+    val_mob = _lift_thousands_comma(_num_markup(value, size=size, color=color), value)
+    sign_mob = _num_markup(sign, size=size, color=color)
+    buff = max(0.04, min(0.12, float(val_mob.height) * 0.10))
+    grp = VGroup(val_mob, sign_mob).arrange(RIGHT, buff=buff)
+    grp.sign_mob = sign_mob
+    grp.value_mob = val_mob
+    grp.source_text = f"{sign}{value}"
+    return grp
 
 
 def num(text, size=44, color=C.TEXT, bg=C.BG):
-    """Latin digits/symbols in bold Noto Kufi Arabic via components.arabic; any '%' or '٪' routes through BiDi-immune pct_num()."""
+    """Latin digits/symbols in bold Noto Kufi Arabic via components.arabic with BiDi-immune %, ranges, and signs."""
     safe_color = _text_color(color, bg) if bg is not None else color
-    s = normalize_numerals(str(text))
+    eff_size = max(float(size), float(MIN_FONT_SIZE))
+    s = normalize_numerals(str(text)).strip()
     if "%" in s or "٪" in s:
         if _PURE_PCT_RE.match(s):
-            return pct_num(s, size=size, color=safe_color, bg=bg)
+            return pct_num(s, size=eff_size, color=safe_color, bg=bg)
         parts = []
         pos = 0
         for match in _PCT_TOKEN_RE.finditer(s):
             before = s[pos:match.start()].strip()
             if before:
-                parts.append(_num_markup(before, size=size, color=safe_color))
-            parts.append(pct_num(match.group(0), size=size, color=safe_color, bg=bg))
+                parts.append(_num_markup(before, size=eff_size, color=safe_color))
+            parts.append(pct_num(match.group(0), size=eff_size, color=safe_color, bg=bg))
             pos = match.end()
         tail = s[pos:].strip()
         if tail:
-            parts.append(_num_markup(tail, size=size, color=safe_color))
+            parts.append(_num_markup(tail, size=eff_size, color=safe_color))
         if len(parts) == 1:
             return parts[0]
-        return VGroup(*parts).arrange(RIGHT, buff=max(0.08, size / 700.0))
-    return _num_markup(s, size=size, color=safe_color)
+        return VGroup(*parts).arrange(RIGHT, buff=max(0.08, eff_size / 700.0))
+    m_range = _RANGE_NUM_RE.match(s)
+    if m_range:
+        return _bidi_range_group(m_range.group(1), m_range.group(2), m_range.group(3), size=eff_size, color=safe_color)
+    m_signed = _SIGNED_NUM_RE.match(s)
+    if m_signed:
+        return _bidi_signed_group(m_signed.group(1), m_signed.group(2), size=eff_size, color=safe_color)
+    m_trail = _TRAILING_SIGN_RE.match(s)
+    if m_trail:
+        return _bidi_signed_group(m_trail.group(2), m_trail.group(1), size=eff_size, color=safe_color)
+    return _num_markup(s, size=eff_size, color=safe_color)
 
 
 def big(text, size=84, color=CREAM, shadow=False, bg=None, alignment="RIGHT"):
@@ -290,14 +337,15 @@ def big(text, size=84, color=CREAM, shadow=False, bg=None, alignment="RIGHT"):
 
 
 def bignum(text, size=200, color=GOLD, shadow=False, bg=C.BG):
-    """Hero numeral with thousands-comma lifted 0.10*height toward baseline (BiDi-safe for %)."""
+    """Hero numeral with thousands-comma lift, >=38pt mobile floor, and BiDi-immune %, ranges, and signs."""
     safe_color = _text_color(color, bg) if bg is not None else color
-    s = normalize_numerals(str(text))
+    eff_size = max(float(size), float(MIN_FONT_SIZE))
+    s = normalize_numerals(str(text)).strip()
     if "%" in s or "٪" in s:
-        return num(s, size=size, color=safe_color, bg=bg)
-    mob = num(s, size=size, color=safe_color, bg=bg)
-    if "," in s and len(mob.submobjects) == len(s):
-        mob.submobjects[s.index(",")].shift(UP * mob.height * 0.10)
+        return num(s, size=eff_size, color=safe_color, bg=bg)
+    mob = num(s, size=eff_size, color=safe_color, bg=bg)
+    if not (_RANGE_NUM_RE.match(s) or _SIGNED_NUM_RE.match(s) or _TRAILING_SIGN_RE.match(s)):
+        _lift_thousands_comma(mob, s)
     return mob
 
 
