@@ -762,7 +762,7 @@ class Chapter08(ChapterDriver):
 
 
 CH09_WORD_CUES = [
-    ('s66.no_explanation', 'بلا تفسير رسمي', 0.0),
+    ('s66.no_explanation', 'وزارة للعلوم والتكنولوجيا', 0.0),
     ('s67.founded_2003', 'ألفين وتلاثة', 3.2),
     ('s68.merged_2015', 'اندمجت', 6.5),
     ('s68.higher_ed', 'التعليم العالي', 8.2),

@@ -1084,6 +1084,23 @@ def compile_ar_captions_from_script(
 
     _atomic_write_text(ar_srt_path, srt_content, encoding="utf-8")
     _atomic_write_text(ar_vtt_path, vtt_content, encoding="utf-8")
+    ar_ttml_path = ar_srt_path.with_suffix(".ttml")
+    if ar_ttml_path.is_file():
+        ar_ttml_cues = [
+            {
+                "start": _srt_ts_to_seconds(c.start_srt),
+                "end": _srt_ts_to_seconds(c.end_srt),
+                "lines": c.text.splitlines(),
+            }
+            for c in sub_cues
+        ]
+        cap_mod.write_ttml(
+            ar_ttml_cues,
+            ar_ttml_path,
+            language="ar",
+            direction="rtl",
+            apply_rtl=True,
+        )
 
     return {
         "passed": True,
@@ -1697,22 +1714,21 @@ def export_en_captions(
     resolved_ar_ttml = ar_ttml_path if ar_ttml_path is not None else ar_srt_path.with_suffix(".ttml")
     resolved_en_ttml = en_ttml_path if en_ttml_path is not None else en_srt_path.with_suffix(".ttml")
     if en_ttml_path is not None or resolved_en_ttml.is_file() or resolved_ar_ttml.is_file():
-        if en_ttml_path is not None or not resolved_en_ttml.is_file():
-            ttml_cue_dicts = [
-                {
-                    "start": _srt_ts_to_seconds(c.start_srt),
-                    "end": _srt_ts_to_seconds(c.end_srt),
-                    "lines": c.text.splitlines(),
-                }
-                for c in en_cues
-            ]
-            _canonical_captions.write_ttml(
-                ttml_cue_dicts,
-                resolved_en_ttml,
-                language="en",
-                direction="ltr",
-                apply_rtl=False,
-            )
+        ttml_cue_dicts = [
+            {
+                "start": _srt_ts_to_seconds(c.start_srt),
+                "end": _srt_ts_to_seconds(c.end_srt),
+                "lines": c.text.splitlines(),
+            }
+            for c in en_cues
+        ]
+        _canonical_captions.write_ttml(
+            ttml_cue_dicts,
+            resolved_en_ttml,
+            language="en",
+            direction="ltr",
+            apply_rtl=False,
+        )
 
     chapters = (
         parse_chapters_from_metadata_seo(
@@ -2090,7 +2106,7 @@ def validate_kit(
         errors.append(f"Missing cadence file: {cadence_path}")
     else:
         raw_cadence = cadence_path.read_text(encoding="utf-8")
-        errors.extend(_scan_forbidden_strings(raw_cadence, cadence_path.name, allow_internal_paths=True))
+        errors.extend(_scan_forbidden_strings(raw_cadence, cadence_path.name))
         if _TRACKING_PARAM_RE.search(raw_cadence):
             errors.append(f"{cadence_path.name} contains banned tracking query parameters (utm_/fbclid/gclid).")
         try:
