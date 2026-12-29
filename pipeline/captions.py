@@ -24,13 +24,24 @@ import sys
 from pathlib import Path
 from xml.sax.saxutils import escape as _xml_escape
 
-IMSC1_2_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1.2/text"
-IMSC1_1_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1.1/text"
-IMSC1_TEXT_PROFILE_URI = IMSC1_2_TEXT_PROFILE_URI
-SUPPORTED_IMSC_PROFILES: tuple[str, ...] = (
-    IMSC1_2_TEXT_PROFILE_URI,
-    IMSC1_1_TEXT_PROFILE_URI,
-)
+try:
+    from pipeline.common import (
+        TTML_1_0_NAMESPACE,
+        TTML_1_0_PARAMETER_NAMESPACE,
+        TTML_1_0_STYLING_NAMESPACE,
+        TTML_LTR_FONT_FAMILY,
+        TTML_RTL_FONT_FAMILY,
+        TTML_RTL_LANGUAGES,
+    )
+except ImportError:
+    from common import (  # type: ignore[no-redef]
+        TTML_1_0_NAMESPACE,
+        TTML_1_0_PARAMETER_NAMESPACE,
+        TTML_1_0_STYLING_NAMESPACE,
+        TTML_LTR_FONT_FAMILY,
+        TTML_RTL_FONT_FAMILY,
+        TTML_RTL_LANGUAGES,
+    )
 
 NON_SPEECH_CUES_AR: tuple[str, ...] = (
     "[موسيقى تمهيدية]",
@@ -641,20 +652,6 @@ def parse_subtitle_end_seconds(path: str | Path) -> float | None:
     return max(float(c["end"]) for c in cues)
 
 
-def parse_srt_end_seconds_with_count(path: str | Path) -> tuple[int, float]:
-    """Return ``(cue_count, last_cue_end_seconds)`` parsed from an SRT/VTT file."""
-    cues = parse_subtitles(Path(path).read_text(encoding="utf-8"))
-    if not cues:
-        return 0, 0.0
-    return len(cues), round(float(cues[-1]["end"]), 3)
-
-
-def parse_caption_cues(path: str | Path) -> list[tuple[float, float, list[str]]]:
-    """Parse ``(start_s, end_s, lines)`` tuples from an SRT or WebVTT file."""
-    cues = parse_subtitles(Path(path).read_text(encoding="utf-8"))
-    return [(float(c["start"]), float(c["end"]), list(c["lines"])) for c in cues]
-
-
 def validate_file(
     path,
     max_cpl=42,
@@ -715,33 +712,36 @@ def write_vtt(
     Path(path).write_text("\n".join(blocks), encoding="utf-8")
 
 
-def render_imsc1_xml(
+def ttml_font_family_for_language(language: str = "ar") -> str:
+    """Return language-aware TTML font family (Noto Kufi Arabic for RTL, Latin sans-serif for LTR)."""
+    lang = str(language or "ar").strip().lower()
+    return TTML_RTL_FONT_FAMILY if lang.startswith(TTML_RTL_LANGUAGES) else TTML_LTR_FONT_FAMILY
+
+
+def render_ttml_xml(
     cues,
     *,
     language: str = "ar",
     direction: str | None = None,
     apply_rtl: bool = True,
-    profile_uri: str = IMSC1_2_TEXT_PROFILE_URI,
 ) -> str:
-    """Render cues to W3C IMSC1.2 Text Profile (TTML) XML with explicit RTL BiDi isolates."""
+    """Render cues to YouTube-compatible TTML 1.0 XML with language-aware fonts and RTL BiDi isolates."""
     lang = str(language or "ar").strip()
-    is_rtl = (direction or ("rtl" if lang.lower().startswith(("ar", "he", "fa", "ur")) else "ltr")).strip().lower()
+    is_rtl = (direction or ("rtl" if lang.lower().startswith(TTML_RTL_LANGUAGES) else "ltr")).strip().lower()
     text_dir = "rtl" if is_rtl == "rtl" else "ltr"
-    resolved_profile = str(profile_uri or IMSC1_2_TEXT_PROFILE_URI).strip()
-    unicode_bidi = "isolate" if resolved_profile == IMSC1_2_TEXT_PROFILE_URI else "embed"
+    unicode_bidi = "isolate" if text_dir == "rtl" else "normal"
+    font_family = _xml_escape(ttml_font_family_for_language(lang), {'"': "&quot;"})
     lines_out = [
         '<?xml version="1.0" encoding="UTF-8"?>',
-        '<tt xmlns="http://www.w3.org/ns/ttml"',
-        '    xmlns:ttp="http://www.w3.org/ns/ttml#parameter"',
-        '    xmlns:tts="http://www.w3.org/ns/ttml#styling"',
-        '    xmlns:itts="http://www.w3.org/ns/ttml/profile/imsc1#styling"',
-        f'    ttp:profile="{_xml_escape(resolved_profile)}"',
+        f'<tt xmlns="{TTML_1_0_NAMESPACE}"',
+        f'    xmlns:ttp="{TTML_1_0_PARAMETER_NAMESPACE}"',
+        f'    xmlns:tts="{TTML_1_0_STYLING_NAMESPACE}"',
         f'    xml:lang="{_xml_escape(lang)}"',
         '    ttp:timeBase="media">',
         "  <head>",
         "    <styling>",
         '      <style xml:id="defaultStyle"',
-        '             tts:fontFamily="Noto Kufi Arabic, sans-serif"',
+        f'             tts:fontFamily="{font_family}"',
         '             tts:color="#F4F6FA"',
         '             tts:backgroundColor="rgba(10, 14, 24, 0.85)"',
         '             tts:textAlign="center"',
@@ -768,24 +768,22 @@ def render_imsc1_xml(
     return "\n".join(lines_out)
 
 
-def write_imsc1(
+def write_ttml(
     cues,
     path,
     *,
     language: str = "ar",
     direction: str | None = None,
     apply_rtl: bool = True,
-    profile_uri: str = IMSC1_2_TEXT_PROFILE_URI,
 ) -> Path:
-    """Write W3C IMSC1.2 Text Profile XML timed-text file (TTML) with RTL BiDi isolates."""
+    """Write YouTube-compatible TTML 1.0 XML timed-text file with language-aware fonts and RTL BiDi isolates."""
     out_p = Path(path)
     out_p.write_text(
-        render_imsc1_xml(
+        render_ttml_xml(
             cues,
             language=language,
             direction=direction,
             apply_rtl=apply_rtl,
-            profile_uri=profile_uri,
         ),
         encoding="utf-8",
     )
@@ -799,8 +797,8 @@ def main(argv=None):
     src.add_argument("--validate", help="Existing SRT or WebVTT file to validate for Netflix Arabic compliance")
     a.add_argument("--srt", help="Output SRT file path")
     a.add_argument("--vtt", help="Output WebVTT file path")
-    a.add_argument("--imsc1", help="Optional output W3C IMSC1 Text Profile (TTML XML) file path")
-    a.add_argument("--language", default="ar", help="WebVTT Language header (default: ar)")
+    a.add_argument("--ttml", help="Optional output YouTube-compatible TTML 1.0 XML file path")
+    a.add_argument("--language", default="ar", help="WebVTT/TTML Language header (default: ar)")
     a.add_argument("--max-cpl", type=int, default=42)
     a.add_argument("--max-cps", type=float, default=20.0)
     a.add_argument("--no-rtl-marks", action="store_true", help="Disable automatic RTL directional mark injection/checking")
@@ -832,8 +830,8 @@ def main(argv=None):
             write_srt(cues, args.srt)
         if args.vtt:
             write_vtt(cues, args.vtt, language=args.language)
-        if args.imsc1:
-            write_imsc1(cues, args.imsc1, language=args.language, apply_rtl=require_rtl)
+        if args.ttml:
+            write_ttml(cues, args.ttml, language=args.language, apply_rtl=require_rtl)
 
     print(f"{len(cues)} cues, {len(problems)} rule violations")
     for i, p in problems[:20]:
