@@ -1289,6 +1289,12 @@ def _brand_bbox_inside(
     return x0 >= sx0 - tol and y0 >= sy0 - tol and x1 <= sx1 + tol and y1 <= sy1 + tol
 
 
+def _brand_parse_svg_safe(raw: str) -> ET.Element:
+    """Sanitize SVG markup (rejecting DTD/ENTITY/XXE) before parsing with ElementTree."""
+    clean = sanitize_svg_markup(raw, reject_dtd=True)
+    return ET.fromstring(clean)
+
+
 def brand_audit_svg_hygiene(svg_path: Path) -> dict[str, Any]:
     """Validate XML, sanitization, zero unused <defs>, zero <text>/font-family, and Arabic policy."""
     violations: list[str] = []
@@ -1297,14 +1303,11 @@ def brand_audit_svg_hygiene(svg_path: Path) -> dict[str, Any]:
 
     raw = svg_path.read_text(encoding="utf-8")
     try:
-        sanitize_svg_markup(raw, reject_dtd=True)
-    except Exception as exc:
-        violations.append(f"SVG sanitization failed: {exc}")
-
-    try:
-        root = ET.fromstring(raw)
+        root = _brand_parse_svg_safe(raw)
     except ET.ParseError as exc:
         return {"ok": False, "file": svg_path.name, "violations": [f"Invalid XML: {exc}"]}
+    except Exception as exc:
+        return {"ok": False, "file": svg_path.name, "violations": [f"SVG sanitization failed: {exc}"]}
 
     # 1. Unused <defs> IDs
     defined_ids: list[str] = []
@@ -1368,7 +1371,10 @@ def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, An
     if not svg_path.is_file():
         return {"ok": False, "platform": platform, "violations": [f"Missing SVG: {svg_path}"]}
 
-    root = ET.fromstring(svg_path.read_text(encoding="utf-8"))
+    try:
+        root = _brand_parse_svg_safe(svg_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return {"ok": False, "platform": platform, "violations": [f"Unsafe or invalid SVG: {exc}"]}
     exp_w, exp_h = YT_CANVAS if platform == "youtube" else FB_CANVAS
     vb = root.attrib.get("viewBox", "")
     if vb != f"0 0 {exp_w} {exp_h}":
@@ -1472,7 +1478,11 @@ def brand_audit_avatar_geometry_and_strokes(
         if not svg_path.is_file():
             violations.append(f"Missing avatar SVG: {svg_path}")
             continue
-        root = ET.fromstring(svg_path.read_text(encoding="utf-8"))
+        try:
+            root = _brand_parse_svg_safe(svg_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            violations.append(f"{svg_path.name}: unsafe or invalid SVG ({exc})")
+            continue
         if root.attrib.get("viewBox") != "0 0 1080 1080":
             violations.append(f"{svg_path.name}: expected viewBox '0 0 1080 1080'")
         for elem in root.iter():

@@ -57,6 +57,7 @@ try:
         TTML_1_0_VERSION,
         TTML_RTL_LANGUAGES,
         _atomic_write_text,
+        parse_ast_cached as _parse_ast_cached,
         parse_frame_rate as _common_parse_frame_rate,
         read_png_dimensions,
         run_subprocess as _common_run_subprocess,
@@ -117,6 +118,7 @@ except ImportError:
         TTML_1_0_VERSION,
         TTML_RTL_LANGUAGES,
         _atomic_write_text,
+        parse_ast_cached as _parse_ast_cached,
         parse_frame_rate as _common_parse_frame_rate,
         read_png_dimensions,
         run_subprocess as _common_run_subprocess,
@@ -168,8 +170,6 @@ ROOT_TEST_SUITES = (
     "tests/test_suite_qc_perf_security.py",
 )
 
-EXTENDED_ROOT_TEST_SUITES: tuple[str, ...] = ()
-
 
 def discover_root_test_suites(repo_root=REPO_ROOT):
     """Dynamically discover all root `tests/test_*.py` suites in sorted POSIX order."""
@@ -183,8 +183,6 @@ def discover_root_test_suites(repo_root=REPO_ROOT):
         if p.is_file()
     )
 
-
-ALL_ROOT_TEST_SUITES = discover_root_test_suites(REPO_ROOT)
 
 DEFAULT_PYTEST_TIMEOUT = 600
 DEFAULT_SOURCES_TIMEOUT = 60
@@ -203,7 +201,6 @@ MIN_MANIFEST_NATIVE_HEIGHT = 2160
 STRICT_8K_NATIVE_WIDTH = 7680
 STRICT_8K_NATIVE_HEIGHT = 4320
 
-_AST_PARSE_CACHE: dict[tuple[str, int, int], ast.AST] = {}
 _ICON_STEMS_CACHE: dict[tuple[str, int], frozenset[str]] = {}
 _INVERT_MASK_LUT: tuple[int, ...] = tuple(255 if i == 0 else 0 for i in range(256))
 
@@ -226,27 +223,11 @@ def _get_available_icon_stems(icons_dir: Path) -> frozenset[str] | None:
     return stems
 
 
-def _parse_ast_cached(py_path, filename=None):
-    """Parse a Python source file into an AST, caching by (resolved_path, mtime_ns, size)."""
-    p = Path(py_path)
-    st = p.stat()
-    key = (str(p.resolve()), int(st.st_mtime_ns), int(st.st_size))
-    cached = _AST_PARSE_CACHE.get(key)
-    if cached is not None:
-        return cached
-    tree = ast.parse(p.read_text(encoding="utf-8"), filename=filename or str(p))
-    if len(_AST_PARSE_CACHE) >= 256:
-        _AST_PARSE_CACHE.clear()
-    _AST_PARSE_CACHE[key] = tree
-    return tree
 REQUIRED_THUMB_BG = "#12002B"
 DEFAULT_INDIGO_BG_RGB = (18, 0, 43)
 _ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
 _WORD_TOKEN_RE = re.compile(r"[\u0621-\u064A\u0660-\u0669A-Za-z0-9]+")
 _CHAPTER_LINE_RE = re.compile(r"^\s*-\s*`(\d{1,2}:\d{2}(?::\d{2})?)`\s+(.+)$")
-_SRT_TIME_RE = re.compile(
-    r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})"
-)
 _BIDI_CTRL_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 _URL_RE = re.compile(r"https?://[^\s\)\]>»\"'`]+")
 
@@ -274,15 +255,11 @@ SDR_VMAF_4K_MODEL = "vmaf_4k_v0.6.1.json"
 SDR_VMAF_HD_MODEL = "vmaf_v0.6.1.json"
 DEFAULT_XPSNR_MIN_DB = 40.0
 DEFAULT_SSIMULACRA2_MIN_SCORE = 80.0
-DEFAULT_PERCEPTUAL_SSIM_MIN_SCORE = 0.92
 APCA_FLUENT_BODY_MIN_LC = _TOKENS_APCA_LC_FLUENT_BODY
 APCA_BODY_MIN_LC = _TOKENS_APCA_LC_BODY
 APCA_HEADING_MIN_LC = _TOKENS_APCA_LC_BODY
 APCA_LARGE_TITLE_MIN_LC = _TOKENS_APCA_LC_LARGE
 APCA_FLUENT_BODY_TOKENS = ("TEXT", "CREAM")
-APCA_BODY_TOKENS = ("TEXT", "TEXT_MUTED", "CREAM")
-APCA_LARGE_TITLE_TOKENS = ("ACCENT", "WARN", "GOOD", "BAD", "DANGER_LIGHT")
-APCA_PRIMARY_BACKGROUNDS = ("BG", "SURFACE")
 WCAG_30_STANDARDS = {
     "spec": "W3C WCAG 3.0 Working Draft",
     "paired_baseline": "W3C WCAG 2.2 AA/AAA",
@@ -316,8 +293,6 @@ VISUAL_QC_EDGE_THRESHOLD = 25
 VISUAL_QC_MAX_SMPTE_MARGIN_RATIO = 0.0025
 VISUAL_QC_MAX_BOTTOM_CLIP_RATIO = 0.0030
 VISUAL_QC_MAX_BOTTOM_CAPTION_RATIO = 0.0050
-VISUAL_QC_MAX_EDGE_BRIGHT_RATIO = VISUAL_QC_MAX_BOTTOM_CLIP_RATIO
-VISUAL_QC_MAX_BOTTOM_CAPTION_BRIGHT_RATIO = VISUAL_QC_MAX_BOTTOM_CAPTION_RATIO
 _EASTERN_ARABIC_DIGITS_RE = re.compile(r"[\u0660-\u0669\u06F0-\u06F9]")
 _WESTERN_ASCII_DIGITS_RE = re.compile(r"[0-9]")
 _BROKEN_LEADING_PCT_RE = re.compile(r"(?<![A-Za-z0-9_])%\d+")
@@ -1943,7 +1918,6 @@ def _audit_proportional_bar_clamp_ast(tree, rel: str) -> list[str]:
     """Reject hardcoded minimum floor clamps (e.g. `max(0.08, ...)` on `fee_frac` / `ratio`)
     in deduction and proportional percentage bars so tiny percentages (0.5%-2.75%) cannot
     render as oversized contradictory bars."""
-    violations: list[str] = []
     _FRAC_VAR_TOKENS = ("frac", "pct", "percent", "ratio", "fee_frac", "rate", "share")
     _DEDUCTION_FUNC_TOKENS = ("deduction", "split_bar")
 
@@ -1959,52 +1933,73 @@ def _audit_proportional_bar_clamp_ast(tree, rel: str) -> list[str]:
                 return any(_is_direct_fraction_expr(a) for a in expr.args)
         return False
 
-    def _is_stretch_alpha_call(call_node, parent_map) -> bool:
-        cur = parent_map.get(id(call_node))
-        while cur is not None:
-            if (
-                isinstance(cur, ast.Call)
-                and isinstance(cur.func, ast.Attribute)
-                and cur.func.attr in ("stretch_to_fit_width", "stretch_to_fit_height")
-            ):
-                return True
-            cur = parent_map.get(id(cur))
-        return False
-
-    parent_map: dict[int, ast.AST] = {}
-    for parent in ast.walk(tree):
-        for child in ast.iter_child_nodes(parent):
-            parent_map[id(child)] = parent
-
+    violations: list[str] = []
     seen_lines: set[int] = set()
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        in_deduction_helper = any(tok in node.name.lower() for tok in _DEDUCTION_FUNC_TOKENS)
-        for sub in ast.walk(node):
-            if not (isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name) and sub.func.id == "max"):
-                continue
-            if len(sub.args) < 2 or sub.lineno in seen_lines or _is_stretch_alpha_call(sub, parent_map):
-                continue
-            num_floors = []
-            other_args = []
-            for arg in sub.args:
-                val = _extract_numeric_literal(arg)
-                if val is not None:
-                    num_floors.append(val)
-                else:
-                    other_args.append(arg)
-            if not num_floors or not other_args:
-                continue
-            floor_val = max(num_floors)
-            clamps_fraction = 0.04 <= floor_val <= 0.25 and any(_is_direct_fraction_expr(a) for a in other_args)
-            clamps_deduction_bar = in_deduction_helper and 0.06 <= floor_val <= 0.15
-            if clamps_fraction or clamps_deduction_bar:
-                seen_lines.add(sub.lineno)
-                violations.append(
-                    f"{rel}:{sub.lineno}: proportional bar minimum-clamp floor max({floor_val}, ...) "
-                    "forbidden on percentage/fraction deduction bars"
-                )
+
+    class _ClampVisitor(ast.NodeVisitor):
+        def __init__(self) -> None:
+            self.fn_depth = 0
+            self.deduction_depth = 0
+            self.stretch_depth = 0
+
+        def _visit_func(self, node: ast.AST) -> None:
+            is_ded = any(tok in node.name.lower() for tok in _DEDUCTION_FUNC_TOKENS)  # type: ignore[attr-defined]
+            self.fn_depth += 1
+            if is_ded:
+                self.deduction_depth += 1
+            try:
+                self.generic_visit(node)
+            finally:
+                self.fn_depth -= 1
+                if is_ded:
+                    self.deduction_depth -= 1
+
+        visit_FunctionDef = _visit_func
+        visit_AsyncFunctionDef = _visit_func
+
+        def visit_Call(self, node: ast.Call) -> None:
+            is_stretch = (
+                isinstance(node.func, ast.Attribute)
+                and node.func.attr in ("stretch_to_fit_width", "stretch_to_fit_height")
+            )
+            if (
+                self.fn_depth > 0
+                and self.stretch_depth == 0
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "max"
+                and len(node.args) >= 2
+                and node.lineno not in seen_lines
+            ):
+                num_floors = []
+                other_args = []
+                for arg in node.args:
+                    val = _extract_numeric_literal(arg)
+                    if val is not None:
+                        num_floors.append(val)
+                    else:
+                        other_args.append(arg)
+                if num_floors and other_args:
+                    floor_val = max(num_floors)
+                    clamps_fraction = 0.04 <= floor_val <= 0.25 and any(
+                        _is_direct_fraction_expr(a) for a in other_args
+                    )
+                    clamps_deduction_bar = self.deduction_depth > 0 and 0.06 <= floor_val <= 0.15
+                    if clamps_fraction or clamps_deduction_bar:
+                        seen_lines.add(node.lineno)
+                        violations.append(
+                            f"{rel}:{node.lineno}: proportional bar minimum-clamp floor max({floor_val}, ...) "
+                            "forbidden on percentage/fraction deduction bars"
+                        )
+            if is_stretch:
+                self.stretch_depth += 1
+                try:
+                    self.generic_visit(node)
+                finally:
+                    self.stretch_depth -= 1
+            else:
+                self.generic_visit(node)
+
+    _ClampVisitor().visit(tree)
     return violations
 
 
@@ -2056,9 +2051,16 @@ def _audit_smartphone_and_typography_ast(tree: ast.AST, rel: str, *, is_chapter:
                 return num_env[expr.id]
             return None
 
-        for node in ast.walk(scope_node):
-            if node is not scope_node and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        stack: list[ast.AST] = list(body)
+        while stack:
+            node = stack.pop()
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                _scan_scope(node, in_phone_helper or ("phone" in node.name.lower()))
                 continue
+            if isinstance(node, ast.ClassDef):
+                _scan_scope(node, in_phone_helper)
+                continue
+            stack.extend(ast.iter_child_nodes(node))
             if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
                 cname = _call_func_name(node.value) or ""
                 if cname == "RoundedRectangle":
@@ -2112,12 +2114,6 @@ def _audit_smartphone_and_typography_ast(tree: ast.AST, rel: str, *, is_chapter:
                             f"{rel}:{node.lineno}: secondary typography ({s_kw}={s_val:g}) must be smaller "
                             f"than primary ({p_kw}={p_val:g})"
                         )
-
-        for child in body:
-            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                _scan_scope(child, in_phone_helper or ("phone" in child.name.lower()))
-            elif isinstance(child, ast.ClassDef):
-                _scan_scope(child, in_phone_helper)
 
     _scan_scope(tree, False)
     return violations
@@ -2635,13 +2631,6 @@ def audit_rendered_pngs(png_paths, *, min_indigo_ratio=0.35):
 # ---------------------------------------------------------------------------
 # Deterministic 100/100 Architectural & Quality Score Gate
 # ---------------------------------------------------------------------------
-
-def _hex_to_rgb_tuple(hex_color):
-    cleaned = str(hex_color).strip().lstrip("#")
-    if len(cleaned) != 6:
-        raise ValueError(f"Expected 6-digit hex color, got {hex_color!r}")
-    return int(cleaned[0:2], 16), int(cleaned[2:4], 16), int(cleaned[4:6], 16)
-
 
 def apca_contrast_lc(fg_hex, bg_hex):
     """Compute WCAG 3.0 APCA-W3 (0.0.98G-4g) perceptual lightness contrast (Lc) via canonical components.tokens.
@@ -4534,6 +4523,7 @@ def audit_portraits(
                     y_b = ycbcr.getchannel("Y").tobytes()
                     cb_b = ycbcr.getchannel("Cb").tobytes()
                     cr_b = ycbcr.getchannel("Cr").tobytes()
+                    (sr0, sg0, sb0), (sr1, sg1, sb1), (sr2, sg2, sb2) = bg_samples
                     skin_rows: list[int] = []
                     x_c0, x_c1 = int(small_w * 0.32), int(small_w * 0.68)
                     for y in range(int(small_h * 0.04), int(small_h * 0.85)):
@@ -4541,15 +4531,16 @@ def audit_portraits(
                         row_off = y * small_w
                         for x in range(x_c0, x_c1):
                             idx = row_off + x
-                            rv, gv, bv = r_b[idx], g_b[idx], b_b[idx]
-                            bg_dist = min(
-                                abs(rv - sr) + abs(gv - sg) + abs(bv - sb)
-                                for sr, sg, sb in bg_samples
-                            )
-                            if bg_dist < 58.0:
+                            if not (y_b[idx] > 45 and 77 <= cb_b[idx] <= 127 and 133 <= cr_b[idx] <= 173):
                                 continue
-                            if y_b[idx] > 45 and 77 <= cb_b[idx] <= 127 and 133 <= cr_b[idx] <= 173:
-                                cnt += 1
+                            rv, gv, bv = r_b[idx], g_b[idx], b_b[idx]
+                            if (
+                                abs(rv - sr0) + abs(gv - sg0) + abs(bv - sb0) < 58.0
+                                or abs(rv - sr1) + abs(gv - sg1) + abs(bv - sb1) < 58.0
+                                or abs(rv - sr2) + abs(gv - sg2) + abs(bv - sb2) < 58.0
+                            ):
+                                continue
+                            cnt += 1
                         if cnt >= 12:
                             skin_rows.append(y)
                     best_span = 0
@@ -6911,22 +6902,18 @@ def check_episode_facts_caveats(episode_dir=None, repo_root=REPO_ROOT):
             continue
 
         imports_facts = False
+        docstring_ids: set[int] = set()
+        non_doc_str_nodes: list[ast.Constant] = []
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 if any("episode_facts" in alias.name for alias in node.names):
                     imports_facts = True
             elif isinstance(node, ast.ImportFrom):
-                if node.module and "episode_facts" in node.module:
+                if (node.module and "episode_facts" in node.module) or any(
+                    alias.name == "episode_facts" for alias in node.names
+                ):
                     imports_facts = True
-                elif any(alias.name == "episode_facts" for alias in node.names):
-                    imports_facts = True
-        if not imports_facts:
-            violations.append(f"{sf.name}: does not import episode_facts.py")
-
-        # Identify docstring nodes so docstrings are not flagged as rendered shot copy
-        docstring_ids = set()
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            elif isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
                 if (
                     node.body
                     and isinstance(node.body[0], ast.Expr)
@@ -6934,27 +6921,32 @@ def check_episode_facts_caveats(episode_dir=None, repo_root=REPO_ROOT):
                     and isinstance(node.body[0].value.value, str)
                 ):
                     docstring_ids.add(id(node.body[0].value))
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                non_doc_str_nodes.append(node)
+        if not imports_facts:
+            violations.append(f"{sf.name}: does not import episode_facts.py")
 
         # Module-level checks on non-docstring string constants
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstring_ids:
-                val = node.value
-                if val == "s52.published":
+        for node in non_doc_str_nodes:
+            if id(node) in docstring_ids:
+                continue
+            val = node.value
+            if val == "s52.published":
+                violations.append(
+                    f"{sf.name}:{getattr(node, 'lineno', 0)}: misleading 's52.published' beat tag on unpublished Decision 590"
+                )
+            for m in re.finditer(r"\b4,?000\b", val):
+                prefix = val[max(0, m.start() - 12) : m.start()]
+                if (
+                    "~" not in prefix
+                    and "حوالي" not in prefix
+                    and "نحو" not in prefix
+                    and "تقريباً" not in prefix
+                    and not re.search(r"\b(?:about|approx|est\.?|nearly)\b", prefix, re.IGNORECASE)
+                ):
                     violations.append(
-                        f"{sf.name}:{getattr(node, 'lineno', 0)}: misleading 's52.published' beat tag on unpublished Decision 590"
+                        f"{sf.name}:{getattr(node, 'lineno', 0)}: uncaveated Category B '4,000' literal {val!r}"
                     )
-                for m in re.finditer(r"\b4,?000\b", val):
-                    prefix = val[max(0, m.start() - 12) : m.start()]
-                    if (
-                        "~" not in prefix
-                        and "حوالي" not in prefix
-                        and "نحو" not in prefix
-                        and "تقريباً" not in prefix
-                        and not re.search(r"\b(?:about|approx|est\.?|nearly)\b", prefix, re.IGNORECASE)
-                    ):
-                        violations.append(
-                            f"{sf.name}:{getattr(node, 'lineno', 0)}: uncaveated Category B '4,000' literal {val!r}"
-                        )
 
         # Per-shot class AST checks for Category B caveats and non-oil revenue drift
         for cls in tree.body:

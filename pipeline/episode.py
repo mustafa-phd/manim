@@ -16,6 +16,8 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from components.tokens import _atomic_write_text
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 VIDEOS_DIR = REPO_ROOT / "videos"
 DEFAULT_EPISODE_SLUG = "iraq-digital-govt"
@@ -489,64 +491,58 @@ def load_episode_plugin(
     return plugin
 
 
-def load_episode_config(
-    slug: str = DEFAULT_EPISODE_SLUG,
+def _load_episode_python_module(
+    slug: str,
     *,
+    filename: str,
+    label: str,
+    mod_prefix: str,
+    cache: dict[tuple[str, str], ModuleType],
     repo_root: str | Path = REPO_ROOT,
     required: bool = True,
 ) -> ModuleType | None:
-    """Dynamically load ``videos/<slug>/episode_config.py`` with strict symlink and traversal protection."""
+    """Dynamically load an episode Python module strictly inside ``videos/<slug>/``."""
     cleaned = _validate_slug(slug)
     root = Path(repo_root).resolve()
     ep_dir = resolve_episode_dir(cleaned, repo_root=root)
-    cfg_path = _resolve_contained_episode_file(ep_dir, "episode_config.py", label="episode config")
+    mod_path = _resolve_contained_episode_file(ep_dir, filename, label=label)
     cache_key = (str(root), cleaned)
-    cached = _EPISODE_CONFIG_CACHE.get(cache_key)
+    cached = cache.get(cache_key)
     if cached is not None:
         return cached
-    if not cfg_path.is_file():
+    if not mod_path.is_file():
         if required:
-            raise FileNotFoundError(f"Episode config not found for slug {cleaned!r}: {cfg_path}")
+            raise FileNotFoundError(f"{label.capitalize()} not found for slug {cleaned!r}: {mod_path}")
         return None
-    mod_name = f"_episode_config_{cleaned.replace('-', '_')}"
-    spec = importlib.util.spec_from_file_location(mod_name, cfg_path)
+    mod_name = f"{mod_prefix}{cleaned.replace('-', '_')}"
+    spec = importlib.util.spec_from_file_location(mod_name, mod_path)
     if spec is None or spec.loader is None:  # pragma: no cover
-        raise ImportError(f"Unable to load episode config module from {cfg_path}")
+        raise ImportError(f"Unable to load {label} module from {mod_path}")
     mod = importlib.util.module_from_spec(spec)
     sys.modules[mod_name] = mod
     spec.loader.exec_module(mod)
-    _EPISODE_CONFIG_CACHE[cache_key] = mod
+    cache[cache_key] = mod
     return mod
+
+
+def load_episode_config(
+    slug: str = DEFAULT_EPISODE_SLUG, *, repo_root: str | Path = REPO_ROOT, required: bool = True,
+) -> ModuleType | None:
+    """Dynamically load ``videos/<slug>/episode_config.py`` with strict symlink and traversal protection."""
+    return _load_episode_python_module(
+        slug, filename="episode_config.py", label="episode config",
+        mod_prefix="_episode_config_", cache=_EPISODE_CONFIG_CACHE, repo_root=repo_root, required=required,
+    )
 
 
 def load_episode_facts(
-    slug: str = DEFAULT_EPISODE_SLUG,
-    *,
-    repo_root: str | Path = REPO_ROOT,
-    required: bool = True,
+    slug: str = DEFAULT_EPISODE_SLUG, *, repo_root: str | Path = REPO_ROOT, required: bool = True,
 ) -> ModuleType | None:
     """Dynamically load ``videos/<slug>/episode_facts.py`` with strict symlink and traversal protection."""
-    cleaned = _validate_slug(slug)
-    root = Path(repo_root).resolve()
-    ep_dir = resolve_episode_dir(cleaned, repo_root=root)
-    facts_path = _resolve_contained_episode_file(ep_dir, "episode_facts.py", label="episode facts")
-    cache_key = (str(root), cleaned)
-    cached = _EPISODE_FACTS_CACHE.get(cache_key)
-    if cached is not None:
-        return cached
-    if not facts_path.is_file():
-        if required:
-            raise FileNotFoundError(f"Episode facts not found for slug {cleaned!r}: {facts_path}")
-        return None
-    mod_name = f"_episode_facts_{cleaned.replace('-', '_')}"
-    spec = importlib.util.spec_from_file_location(mod_name, facts_path)
-    if spec is None or spec.loader is None:  # pragma: no cover
-        raise ImportError(f"Unable to load episode facts module from {facts_path}")
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[mod_name] = mod
-    spec.loader.exec_module(mod)
-    _EPISODE_FACTS_CACHE[cache_key] = mod
-    return mod
+    return _load_episode_python_module(
+        slug, filename="episode_facts.py", label="episode facts",
+        mod_prefix="_episode_facts_", cache=_EPISODE_FACTS_CACHE, repo_root=repo_root, required=required,
+    )
 
 
 def resolve_episode_script_path(
@@ -961,7 +957,7 @@ def scaffold_project(
         target.mkdir(parents=True, exist_ok=True)
         gitkeep = target / ".gitkeep"
         if not gitkeep.exists():
-            gitkeep.write_text("", encoding="utf-8")
+            _atomic_write_text(gitkeep, "", encoding="utf-8")
 
     chapters_dir = dest / "chapters"
     starter_files = {
@@ -974,7 +970,7 @@ def scaffold_project(
     }
     for path, content in starter_files.items():
         if not path.exists() or force:
-            path.write_text(content, encoding="utf-8")
+            _atomic_write_text(path, content, encoding="utf-8")
 
     return dest
 

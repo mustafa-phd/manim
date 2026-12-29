@@ -46,7 +46,14 @@ from typing import Any
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
-from pipeline.common import _atomic_copy_file, _atomic_write_text, _safe_ffmpeg_io_path, run_subprocess, safe_open_image
+from pipeline.common import (
+    _atomic_copy_file,
+    _atomic_write_text,
+    _safe_ffmpeg_io_path,
+    parse_ast_cached,
+    run_subprocess,
+    safe_open_image,
+)
 from pipeline.episode import (
     DEFAULT_EPISODE_SLUG,
     DEFAULT_FFMPEG_TIMEOUT,
@@ -178,7 +185,7 @@ def discover_episode_chapters(
         except ValueError:
             rel_path = str(drivers_path)
         try:
-            tree = ast.parse(drivers_path.read_text(encoding="utf-8"), filename=str(drivers_path))
+            tree = parse_ast_cached(drivers_path, filename=str(drivers_path))
             for node in tree.body:
                 if isinstance(node, ast.ClassDef) and node.name.startswith("Chapter") and node.name != "ChapterDriver":
                     m = re.search(r"(\d+)", node.name)
@@ -198,7 +205,7 @@ def discover_episode_chapters(
             rel_path = str(anim_path)
         cls_name = f"Chapter{idx:02d}"
         try:
-            tree = ast.parse(anim_path.read_text(encoding="utf-8"), filename=str(anim_path))
+            tree = parse_ast_cached(anim_path, filename=str(anim_path))
             for node in tree.body:
                 if isinstance(node, ast.ClassDef):
                     bases = [ast.unparse(b) for b in node.bases]
@@ -750,7 +757,7 @@ def _extract_chapter_word_cues(
     if not anim_path.is_file():
         return []
     try:
-        tree = ast.parse(anim_path.read_text(encoding="utf-8"), filename=str(anim_path))
+        tree = parse_ast_cached(anim_path, filename=str(anim_path))
     except (OSError, SyntaxError):
         return []
 
