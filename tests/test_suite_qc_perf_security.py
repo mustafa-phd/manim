@@ -2129,39 +2129,47 @@ def test_channel_branding_full_qc_gate_and_wiring():
         assert leg["editorialPillarsText"] >= 12.0
     for bname in ("banner_youtube.svg", "banner_facebook.svg"):
         b_raw = (REPO_ROOT / "assets" / "brand" / bname).read_text(encoding="utf-8")
-        assert 'id="goldBannerGlow"' in b_raw and "radialGradient" in b_raw
         assert brand_assets.BRAND_TAGLINE_AR in b_raw
         assert brand_assets.BRAND_PILLARS_LABEL_AR in b_raw
         assert brand_assets.BRAND_LEGACY_SCHEDULE_TEXT_AR not in b_raw
-        for forbidden in ("linearGradient", "fivePointStar", "metopeFrames", "heroTitleExtrusion"):
-            assert forbidden not in b_raw, f"{bname} still contains forbidden {forbidden}"
+        for forbidden in (
+            "linearGradient", "radialGradient", "ziggurat", "goldBannerGlow",
+            "fivePointStar", "metopeFrames", "heroTitleExtrusion",
+            "#4DA6FF", "#7DD3FC", "#38BDF8", "#80C7EE",
+        ):
+            assert forbidden.lower() not in b_raw.lower(), f"{bname} still contains forbidden {forbidden}"
     assert "scale(0.640625)" not in (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
 
-    # 3. Avatar circular-crop radial occupancy (<= 85%), vertical offset (<= 3%), strokes (>= 24px), true alpha masks
+    # 3. Avatar circular-crop radial occupancy (<= 85%), vertical offset (<= 3%), strokes (>= 30px), pure flat 2D
     av = report["avatar_geometry"]
     assert av["ok"] is True, av["violations"]
     assert av["radial_occupancy_pct"] <= 85.0
     assert av["vertical_offset_pct"] <= 3.0
-    assert av["min_stroke_px"] is not None and av["min_stroke_px"] >= 24.0
+    assert av["min_stroke_px"] is not None and av["min_stroke_px"] >= 30.0
     final_raw = (REPO_ROOT / "assets" / "brand" / "logo_final.svg").read_text(encoding="utf-8")
-    assert "avatarPerimeterRing" not in final_raw
-    assert "radialGradient" in final_raw and 'id="goldEmblemGlow"' in final_raw
+    for forbidden in (
+        "avatarPerimeterRing", "radialGradient", "linearGradient", "ziggurat",
+        "goldEmblemGlow", "goldGlowLayer", "#4DA6FF", "#7DD3FC", "#38BDF8", "#80C7EE",
+    ):
+        assert forbidden.lower() not in final_raw.lower(), f"logo_final.svg contains forbidden {forbidden}"
     nobg_raw = (REPO_ROOT / "assets" / "brand" / "logo_nobg.svg").read_text(encoding="utf-8")
     assert "#12002B" not in nobg_raw.upper()
-    assert "radialGradient" not in nobg_raw
-    assert "<mask" in nobg_raw and 'id="orbitBack"' in nobg_raw and 'id="satelliteNode"' in nobg_raw
+    assert "radialGradient" not in nobg_raw and "linearGradient" not in nobg_raw and "ziggurat" not in nobg_raw.lower()
+    assert "<mask" in nobg_raw and 'id="orbitBack"' in nobg_raw and 'id="emblemCore"' in nobg_raw and 'id="satelliteNode"' in nobg_raw
 
-    # 4. Honest SVG-backed WCAG 2.2 + APCA contrast (backdrop on Light #FFFFFF + all emblem fills on BG & Dark UIs)
+    # 4. Honest SVG-backed WCAG 2.2 + APCA contrast (backdrop on Light #FFFFFF + all solid canonical emblem fills on BG & Dark UIs)
     assert report["contrast"]["ok"] is True, report["contrast"]["violations"]
     pair_map = {p["pair"]: p for p in report["contrast"]["pairs"]}
     assert pair_map["avatar_backdrop_on_light_ui"]["ok"] is True
-    assert brand_assets.BRAND_COLOR_ORBIT_RING == brand_assets.BRAND_COLOR_RIM
-    for expected_fill in ("f0b429", "d09b8a", "a78bfa", "fff7e6", "7dd3fc", "4da6ff"):
+    for expected_fill in ("f0b429", "ffd166", "fff7e6", "c6b4fc"):
         assert pair_map[f"avatar_fill_{expected_fill}_on_bg"]["ok"] is True
         assert pair_map[f"avatar_fill_{expected_fill}_on_youtube_dark"]["ok"] is True
         assert pair_map[f"avatar_fill_{expected_fill}_on_facebook_dark"]["ok"] is True
 
-    # 5. All 4 sRGB ICC-profile-embedded PNG masters exist with exact dimensions
+    # 4b. Emblem color parity between logo_final.svg and both banner SVGs
+    assert report["emblem_parity"]["ok"] is True, report["emblem_parity"]["violations"]
+
+    # 5. All 4 sRGB ICC + W3C PNG Third Edition cICP masters exist with exact dimensions
     masters = report["png_masters"]
     assert masters["ok"] is True, masters["violations"]
     assert masters["files"]["logo_avatar_1080.png"]["size"] == [1080, 1080]
@@ -2171,12 +2179,15 @@ def test_channel_branding_full_qc_gate_and_wiring():
     assert masters["files"]["logo_nobg.png"]["mode"] == "RGBA"
     for fname in ("logo_avatar_1080.png", "banner_youtube.png", "banner_facebook.png", "logo_nobg.png"):
         assert masters["files"][fname]["icc_bytes"] > 0
+        assert masters["files"][fname]["cicp_srgb"] is True
 
-    # 6. CLI wiring in Makefile and pyproject.toml
+    # 6. CLI wiring in Makefile, pyproject.toml, and qc_local.py
     makefile_src = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
     assert "brand-assets:" in makefile_src and "qc-brand:" in makefile_src
+    assert "pipeline/brand_assets.py --compile-svgs --export" in makefile_src
     pyproject_src = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert 'manim-brand = "pipeline.brand_assets:main"' in pyproject_src
+    assert qc_local.check_channel_branding(repo_root=REPO_ROOT)["ok"] is True
 
 
 def test_channel_branding_negative_injections_and_headless_safety(tmp_path: Path, pil_image):
@@ -2232,29 +2243,32 @@ def test_channel_branding_negative_injections_and_headless_safety(tmp_path: Path
     assert any("stroke-width=4.0px" in v for v in av_bad["violations"])
     assert any("radial occupancy" in v for v in av_bad["violations"])
 
-    # 4. Untagged PNG (missing sRGB ICC profile) & wrong dimensions fail masters check
+    # 4. Untagged PNG (missing sRGB ICC profile & cICP chunk) & wrong dimensions fail masters check
     pil_img.new("RGB", (512, 512), (18, 0, 43)).save(tmp_path / "logo_avatar_1080.png")
     masters_bad = brand_assets.brand_audit_png_masters_and_downscale(tmp_path)
     assert masters_bad["ok"] is False
     assert any("expected 1080x1080" in v for v in masters_bad["violations"])
     assert any("missing embedded sRGB ICC profile" in v for v in masters_bad["violations"])
+    assert any("cICP" in v for v in masters_bad["violations"])
 
     # 5. CLI --qc returns non-zero on non-compliant directory
     assert brand_assets.main(["--brand-dir", str(tmp_path), "--qc", "--json"]) == 1
 
 
 def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(tmp_path: Path):
-    """Negative-injection tests for banned #avatarPerimeterRing, low-contrast emblem fills, #12002B collars, and <12px 360px text."""
+    """Negative-injection tests for banned #avatarPerimeterRing, gradients, Ziggurat/off-palette tokens, emblem drift, low-contrast fills, #12002B collars, and <12px 360px text."""
     from pipeline import brand_assets
 
-    # 1. Re-introducing #avatarPerimeterRing or omitting radialGradient fails logo_final.svg hygiene,
+    # 1. Re-introducing #avatarPerimeterRing, <radialGradient>, off-palette blue, or Ziggurat fails logo_final.svg hygiene,
     #    and low-contrast emblem fills fail real SVG-backed contrast audit on BG and Dark UIs
     bad_avatar = tmp_path / "logo_final.svg"
     bad_avatar.write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080">'
+        '<defs><radialGradient id="goldEmblemGlow"><stop offset="0%" stop-color="#FFD166"/></radialGradient></defs>'
         '<g id="flatBackdrop"><rect width="1080" height="1080" fill="#12002B" />'
-        '<circle id="avatarPerimeterRing" cx="540" cy="540" r="522" fill="none" stroke="#F0B429" stroke-width="32" /></g>'
-        '<g id="zigguratTier1"><rect x="400" y="400" width="200" height="200" fill="#2A1254" /></g>'
+        '<rect width="1080" height="1080" fill="url(#goldEmblemGlow)" />'
+        '<circle id="avatarPerimeterRing" cx="540" cy="540" r="522" fill="none" stroke="#4DA6FF" stroke-width="32" /></g>'
+        '<g id="emblemCore"><rect x="400" y="400" width="200" height="200" fill="#2A1254" /></g>'
         "</svg>",
         encoding="utf-8",
     )
@@ -2262,12 +2276,15 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
     assert av_hyg["ok"] is False
     assert any("avatarPerimeterRing" in v for v in av_hyg["violations"])
     assert any("radialGradient" in v for v in av_hyg["violations"])
+    assert any("goldEmblemGlow" in v for v in av_hyg["violations"])
+    assert any("#4DA6FF" in v for v in av_hyg["violations"])
     for bname, vb in (("banner_youtube.svg", "0 0 2560 1440"), ("banner_facebook.svg", "0 0 1640 924")):
         (tmp_path / bname).write_text(
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}">'
-            '<rect id="bannerBand" width="100" height="100" fill="#1B063B" />'
+            '<rect id="bannerBand" width="100" height="100" fill="#160836" />'
+            '<g id="bannerEmblem"><rect width="10" height="10" fill="#F0B429" /></g>'
             '<g id="heroTitleText" fill="#F5F2FF" />'
-            '<g id="taglineText" fill="#E9E2FF" />'
+            '<g id="taglineText" fill="#E6DEFF" />'
             '<g id="editorialPillarsText" fill="#FFD166" />'
             "</svg>",
             encoding="utf-8",
@@ -2275,6 +2292,11 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
     contrast_bad = brand_assets.brand_audit_contrast_pairs(tmp_path)
     assert contrast_bad["ok"] is False
     assert any("avatar_fill_2a1254_on_bg" in v for v in contrast_bad["violations"])
+
+    # 1b. Emblem color parity catches drift between logo_final.svg and banner #bannerEmblem
+    parity_bad = brand_assets.brand_audit_emblem_color_parity(tmp_path)
+    assert parity_bad["ok"] is False
+    assert any("color drift" in v for v in parity_bad["violations"])
 
     # 2. Opaque #12002B collar in logo_nobg.svg fails hygiene check
     bad_nobg = tmp_path / "logo_nobg.svg"
@@ -2289,12 +2311,13 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
     assert any("#12002B" in v for v in nobg_hyg["violations"])
     assert any("<mask>" in v for v in nobg_hyg["violations"])
 
-    # 3. Sub-12px mobile tagline/pillars text fails 360px legibility check & linearGradient/legacy schedule fail hygiene
+    # 3. Sub-12px mobile tagline/pillars text fails 360px legibility check & linearGradient/radialGradient/Ziggurat fail hygiene
     tiny_yt = tmp_path / "banner_youtube.svg"
     tiny_yt.write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2560 1440">'
         '<defs><linearGradient id="g"><stop offset="0%" stop-color="#12002B"/></linearGradient></defs>'
         '<rect width="2560" height="1440" fill="url(#g)" />'
+        '<g id="zigguratLegacy" />'
         '<g id="bannerEmblem" data-bbox="1650,560,1980,880" />'
         '<g id="heroTitleText" aria-label="الفرقدي العراقي" data-bbox="600,580,1500,700" />'
         f'<g id="taglineText" aria-label="{brand_assets.BRAND_TAGLINE_AR}" data-bbox="700,720,1400,755" />'
@@ -2304,7 +2327,9 @@ def test_channel_branding_svg_contrast_alpha_and_mobile_legibility_regressions(t
         encoding="utf-8",
     )
     yt_hyg = brand_assets.brand_audit_svg_hygiene(tiny_yt)
-    assert yt_hyg["ok"] is False and any("linearGradient" in v for v in yt_hyg["violations"])
+    assert yt_hyg["ok"] is False
+    assert any("linearGradient" in v for v in yt_hyg["violations"])
+    assert any("ziggurat" in v.lower() for v in yt_hyg["violations"])
     yt_safe = brand_assets.brand_audit_banner_safe_zones(tiny_yt, "youtube")
     assert yt_safe["ok"] is False
     assert any("360px mobile glyph height" in v for v in yt_safe["violations"])

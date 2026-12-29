@@ -9,73 +9,65 @@
   aria-labelledby="logoTitle logoDesc"
 >
   <title id="logoTitle">شعار قناة الفرقدي العراقي (خلفية شفافة)</title>
-  <desc id="logoDesc">شعار الفرقدي العراقي بخلفية شفافة: زقورة معمارية هندسية مسطحة ثنائية الأبعاد بتدرج من الذهبي الثانوي إلى النيلي يعلوها نجم الفرقد القطبي ويحيط بها مدار نيلي صاعد بلون الصف الأخير وكرة زرقاء.</desc>
+  <desc id="logoDesc">شعار الفرقدي العراقي بخلفية شفافة: إطار بوصلة هندسية مسطحة ثنائية الأبعاد باللون الذهبي السيادي يتوسطها نجم الفرقد القطبي باللون الكريمي وجوهرة ذهبية ويدور حولها مدار بنفسجي صاعد يحمل الفرقد الثاني الذهبي.</desc>
 
   <defs>
-    <!-- True SVG Alpha Knockout Masks (zero opaque collar fills/strokes) -->
+    <!-- True SVG Alpha Knockout Masks (zero opaque collar fills/strokes, zero gradients) -->
     <mask id="orbitKnockoutMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1080" height="1080">
       <rect x="0" y="0" width="1080" height="1080" fill="#FFFFFF" />
       <path
-        d="M 726.17 618.78 A 406 130 -22 0 1 313.54 756.36"
+        d="M 916.08 403.51 A 408 136 -24 0 1 178.60 721.62"
         fill="none"
         stroke="#000000"
-        stroke-width="50"
+        stroke-width="56"
         stroke-linecap="round"
       />
     </mask>
     <mask id="satelliteKnockoutMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1080" height="1080">
       <rect x="0" y="0" width="1080" height="1080" fill="#FFFFFF" />
-      <circle cx="852.33" cy="531.63" r="54" fill="#000000" />
+      <circle cx="867.77" cy="485.72" r="58" fill="#000000" />
     </mask>
   </defs>
 
-  <!-- 2. ASCENDING 2D ORBIT RING: BACK ARC (Passes behind the upper Ziggurat) -->
+  <!-- 2. PRECISION 2D ORBIT RING: BACK ARC (Passes behind the upper compass frame) -->
   <g id="orbitBack">
     <path
-      d="M 163.56 716.09 A 406 130 -22 0 1 916.44 411.91"
+      d="M 167.27 705.95 A 408 136 -24 0 1 912.73 374.05"
       fill="none"
-      stroke="#A78BFA"
-      stroke-width="28"
+      stroke="#C6B4FC"
+      stroke-width="30"
       stroke-linecap="round"
     />
   </g>
 
-  <!-- 3. PURE 2D FLAT ARCHITECTURAL MESOPOTAMIAN ZIGGURAT SILHOUETTE -->
-  <g id="zigguratTier1" mask="url(#orbitKnockoutMask)">
-    <path d="M 304.00 678.00 H 776.00 L 802.00 884.00 H 616.00 V 732.00 H 464.00 V 884.00 H 278.00 Z" fill="#F0B429" />
-    <!-- Luminous 2D Pointed Digital Obelisk Beacon inside the Grand Sanctuary Portal -->
-    <polygon points="540.00,756.00 566.00,788.00 566.00,884.00 514.00,884.00 514.00,788.00" fill="#7DD3FC" />
+  <!-- 3. PURE 2D FLAT GEOMETRIC ARCHITECTURAL COMPASS-DIAMOND FRAME (Solid Sovereign Gold) -->
+  <g id="emblemCore" mask="url(#orbitKnockoutMask)">
+    <polygon points="506.00,206.00 206.00,506.00 318.00,506.00 506.00,318.00" fill="#F0B429" />
+    <polygon points="574.00,206.00 874.00,506.00 762.00,506.00 574.00,318.00" fill="#F0B429" />
+    <polygon points="574.00,874.00 874.00,574.00 762.00,574.00 574.00,762.00" fill="#F0B429" />
+    <polygon points="506.00,874.00 206.00,574.00 318.00,574.00 506.00,762.00" fill="#F0B429" />
   </g>
 
-  <g id="zigguratTier2" mask="url(#orbitKnockoutMask)">
-    <polygon points="366.00,510.00 506.00,510.00 506.00,654.00 340.00,654.00" fill="#D09B8A" />
-    <polygon points="574.00,510.00 714.00,510.00 740.00,654.00 574.00,654.00" fill="#D09B8A" />
-  </g>
-
-  <g id="zigguratTier3">
-    <path d="M 454.00 372.00 H 626.00 L 648.00 486.00 H 566.00 V 418.00 H 514.00 V 486.00 H 432.00 Z" fill="#A78BFA" />
-  </g>
-
-  <!-- 4. CROWNING 2D POLAR BEACON STAR ("الفرقد الأكبر" — Primary Guiding Star) -->
+  <!-- 4. PRIMARY 2D POLAR BEACON STAR ("الفرقد الأكبر" — Solid Warm Cream & Sovereign Gold Jewel) -->
   <g id="polarBeaconStar">
-    <polygon points="540.00,194.00 557.00,249.00 602.00,266.00 557.00,283.00 540.00,338.00 523.00,283.00 478.00,266.00 523.00,249.00" fill="#FFF7E6" />
-    <polygon points="540.00,238.00 548.00,258.00 564.00,266.00 548.00,274.00 540.00,294.00 532.00,274.00 516.00,266.00 532.00,258.00" fill="#7DD3FC" />
+    <polygon points="540.00,292.00 596.00,484.00 758.00,540.00 596.00,596.00 540.00,788.00 484.00,596.00 322.00,540.00 484.00,484.00" fill="#FFF7E6" />
+    <polygon points="540.00,482.00 598.00,540.00 540.00,598.00 482.00,540.00" fill="#F0B429" />
   </g>
 
-  <!-- 5. ASCENDING 2D ORBIT RING: FRONT ARC (True alpha gap around satellite node) -->
+  <!-- 5. PRECISION 2D ORBIT RING: FRONT ARC (True alpha gap around companion star node) -->
   <g id="orbitFront" mask="url(#satelliteKnockoutMask)">
     <path
-      d="M 916.44 411.91 A 406 130 -22 0 1 163.56 716.09"
+      d="M 912.73 374.05 A 408 136 -24 0 1 167.27 705.95"
       fill="none"
-      stroke="#A78BFA"
+      stroke="#C6B4FC"
       stroke-width="32"
       stroke-linecap="round"
     />
   </g>
 
-  <!-- 6. COMPANION FARQAD ORBITAL NODE ("الفرقد الثاني" — Flat 2D Blue Satellite) -->
-  <g id="satelliteNode" transform="translate(852.33, 531.63)">
-    <circle cx="0" cy="0" r="42" fill="#4DA6FF" />
-    <polygon points="0.00,-24.00 7.00,-7.00 24.00,0.00 7.00,7.00 0.00,24.00 -7.00,7.00 -24.00,0.00 -7.00,-7.00" fill="#F0F9FF" />
+  <!-- 6. COMPANION FARQAD BEACON ("الفرقد الثاني" — Solid Gold Light Sphere & Cream 4-Point Glint) -->
+  <g id="satelliteNode" transform="translate(867.77, 485.72)">
+    <circle cx="0" cy="0" r="44" fill="#FFD166" />
+    <polygon points="0.00,-24.00 7.00,-7.00 24.00,0.00 7.00,7.00 0.00,24.00 -7.00,7.00 -24.00,0.00 -7.00,-7.00" fill="#FFF7E6" />
   </g>
 </svg>

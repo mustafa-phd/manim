@@ -1401,9 +1401,9 @@ def test_cine_modes_forward_word_timestamps_to_reveal_text(monkeypatch):
 
 
 @pytest.mark.requires_manim
-def test_ziggurat_logo_satellite_orbits_continuously():
-    """The emerald satellite circle in the persistent Ziggurat logo orbits smoothly and continuously
-    along the tilted elliptical ring, occluding behind the Ziggurat on the rear arc, and is never
+def test_channel_logo_satellite_orbits_continuously():
+    """The companion Farqad satellite beacon in the persistent channel logo orbits smoothly and continuously
+    along the tilted elliptical ring, occluding behind the emblem on the rear arc, and is never
     stripped by clear_fg_motion()."""
     import numpy as np
     from components.layout import ensure_logo, header
@@ -1418,23 +1418,23 @@ def test_ziggurat_logo_satellite_orbits_continuously():
     if hasattr(logo, "satellite") and hasattr(logo, "_orbit_state"):
         pos0 = logo.satellite.get_center().copy()
         assert logo._orbit_state["in_front"] is True
-        assert logo.satellite.z_index > logo.ziggurat_front.z_index
+        assert logo.satellite.z_index > logo.emblem_front.z_index
 
         # Advance a quarter orbit (~1.5s): satellite must move cleanly along the ellipse
         logo.update(1.5)
         pos1 = logo.satellite.get_center().copy()
         assert np.linalg.norm(pos1 - pos0) > 0.15
 
-        # Advance to the rear half (~3.0s total): satellite passes behind the Ziggurat
+        # Advance to the rear half (~3.0s total): satellite passes behind the emblem
         logo.update(1.5)
         assert logo._orbit_state["in_front"] is False
-        assert logo.satellite.z_index < logo.ziggurat_front.z_index
-        assert logo.submobjects == [logo.back_arc, logo.satellite, logo.ziggurat_front]
+        assert logo.satellite.z_index < logo.emblem_front.z_index
+        assert logo.submobjects == [logo.back_arc, logo.satellite, logo.emblem_front]
 
         # Advance back to front (~6.0s total full revolution): returns cleanly to start position
         logo.update(3.0)
         assert logo._orbit_state["in_front"] is True
-        assert logo.satellite.z_index > logo.ziggurat_front.z_index
+        assert logo.satellite.z_index > logo.emblem_front.z_index
         assert np.linalg.norm(logo.satellite.get_center() - pos0) < 1e-3
 
         # clear_fg_motion must never strip the persistent brand logo's orbital updater

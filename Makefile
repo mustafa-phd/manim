@@ -108,7 +108,7 @@ thumbnails:
 	$(PYTHON) pipeline/thumbnail_gen.py $(if $(EPISODE),--episode $(EPISODE),)
 
 brand-assets:
-	$(PYTHON) pipeline/brand_assets.py --export
+	$(PYTHON) pipeline/brand_assets.py --compile-svgs --export
 
 qc-brand:
 	$(PYTHON) pipeline/brand_assets.py --qc
