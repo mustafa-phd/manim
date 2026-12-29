@@ -277,6 +277,10 @@ _BROKEN_LEADING_PCT_RE = re.compile(r"(?<![A-Za-z0-9_])%\d+")
 _REVERSED_ARABIC_DATE_RE = re.compile(
     r"(?<=[\u0600-\u06FF]\s)\d{4}/\d{1,2}/\d{1,2}(?=\s[\u0600-\u06FF])"
 )
+_URL_STRIP_RE = re.compile(r"https?://\S+")
+_LATIN_QUESTION_ADJ_ARABIC_RE = re.compile(
+    r"(?:[\u0600-\u06FF]\s*\?+|\?+\s*[\u0600-\u06FF])"
+)
 _ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 CLIP_FLAT_BG_MARGIN_PX = 36
 CLIP_FLAT_BG_MIN_GRADIENT = 0.065
@@ -2024,6 +2028,10 @@ def _scan_editorial_and_bidi_text(rel_label, text, *, line_no=None):
         hits.append(f"{loc}: un-isolated reversed numeric date in Arabic text")
     if _EASTERN_ARABIC_DIGITS_RE.search(text):
         hits.append(f"{loc}: Eastern Arabic-Indic digits forbidden (use Western ASCII 0-9)")
+    if "?" in text:
+        cleaned_no_urls = _URL_STRIP_RE.sub("", text)
+        if _LATIN_QUESTION_ADJ_ARABIC_RE.search(cleaned_no_urls):
+            hits.append(f"{loc}: Latin '?' adjacent to Arabic copy forbidden (use Arabic '؟')")
     return hits
 
 

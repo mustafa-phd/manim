@@ -470,7 +470,7 @@ def _cine_show(scene, shot_id: str, plate_mob, head, steps: list, *, lock_hud: b
         lock_2d_hud(scene, plate_mob, head)
 
 
-def _cine_cued(scene, plate_mob, items: list):
+def _cine_cued(scene, plate_mob, items: list, *, motion=None, motion_cue: str | None = None):
     """Internal word-cued strategy for Chapters 5-7 (dispatched by `cine(mode="cued")`)."""
     scene.camera.background_color = C.BG
     logo = header()
@@ -541,6 +541,11 @@ def _cine_cued(scene, plate_mob, items: list):
         for mob, _kind in group:
             scene.remove(mob)
             scene.add(mob)
+    if motion is not None:
+        if motion_cue and cue_times and motion_cue in cue_times:
+            _kinetic_wait_until(scene, plate_mob, float(cue_times[motion_cue]), cue_key=motion_cue)
+        with _keep_plate_drifting(plate_mob):
+            motion(scene)
     kinetic_hold(scene, plate_mob, 0.9)
     store_shot(scene, Group(plate_mob, *mobs))
 
@@ -568,7 +573,16 @@ def _keep_plate_drifting(plate_mob, rate: float = 0.006):
         plate_mob.remove_updater(updater)
 
 
-def _cine_graph(scene, plate_mob, head, chunks: list, motion=None, cues=None, shot_prefix: str | None = None):
+def _cine_graph(
+    scene,
+    plate_mob,
+    head,
+    chunks: list,
+    motion=None,
+    cues=None,
+    shot_prefix: str | None = None,
+    pre_motion=None,
+):
     """Internal diagram/network strategy for Chapters 8-10 (dispatched by `cine(mode="graph")`)."""
     scene.camera.background_color = C.BG
     logo = header()
@@ -584,6 +598,9 @@ def _cine_graph(scene, plate_mob, head, chunks: list, motion=None, cues=None, sh
     cue_idx = 0
 
     transition_plate(scene, plate_mob, run_time=0.55)
+    if pre_motion is not None:
+        with _keep_plate_drifting(plate_mob):
+            pre_motion(scene)
     if head.width > 0.1:
         if cue_idx < len(shot_cues):
             ck, ct = shot_cues[cue_idx]
@@ -952,7 +969,7 @@ def cine(scene, plate_mob, head_or_items, chunks_or_steps=None, *, mode: str = "
         lock_hud = kw.pop("lock_hud", True)
         _cine_show(scene, shot_id, plate_mob, head_or_items, chunks_or_steps or [], lock_hud=lock_hud)
     elif resolved == "cued":
-        _cine_cued(scene, plate_mob, head_or_items)
+        _cine_cued(scene, plate_mob, head_or_items, **kw)
         lock_2d_hud(scene, plate_mob)
     elif resolved == "linear":
         _cine_linear(scene, plate_mob, head_or_items, chunks_or_steps or [], **kw)

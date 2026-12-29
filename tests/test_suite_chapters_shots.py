@@ -884,6 +884,231 @@ def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass():
     assert "buff=0.24" in s93 and "buff=0.22" in s93
 
 
+def test_wave3b1_cues_script_parity_and_retention_beats():
+    """Wave 3B-1: every RETENTION_BEATS key exists in CHxx_WORD_CUES and all phrases match script-round36.txt."""
+    import importlib
+    from components.cues import _normalize_ar_token
+
+    ep_dir = CHAPTERS_DIR.parent
+    if str(ep_dir) not in sys.path:
+        sys.path.insert(0, str(ep_dir))
+    drivers = importlib.import_module("chapters.drivers")
+
+    script_text = (ep_dir / "script-round36.txt").read_text(encoding="utf-8")
+    norm_script = " ".join(_normalize_ar_token(w) for w in script_text.split() if _normalize_ar_token(w))
+
+    # Collect all CHxx_WORD_CUES across drivers
+    ch_cue_maps: dict[int, dict[str, str]] = {}
+    for ch_idx in range(1, 15):
+        attr = f"CH{ch_idx:02d}_WORD_CUES"
+        cues = getattr(drivers, attr, None)
+        assert cues is not None, f"Missing {attr} in chapters/drivers.py"
+        cmap: dict[str, str] = {}
+        for key, phrase, _fallback in cues:
+            cmap[key] = phrase
+        ch_cue_maps[ch_idx] = cmap
+
+    # 1. s04.unit fixed from 'المحك' -> 'محور الاختبار'
+    assert ch_cue_maps[1].get("s04.unit") == "محور الاختبار"
+    assert ch_cue_maps[1].get("s04.unit") != "المحك"
+
+    # 2. ch03 & ch05 re-hook keys present
+    assert "rehook.ch03_google_reality" in ch_cue_maps[3]
+    assert "rehook.ch05_customs_reality" in ch_cue_maps[5]
+
+    # 3. Every ChapterXX.RETENTION_BEATS key exists in its chapter's CHxx_WORD_CUES
+    for ch_num in range(1, 15):
+        ch_cls = getattr(drivers, f"Chapter{ch_num:02d}")
+        for beat in getattr(ch_cls, "RETENTION_BEATS", ()):
+            cue_key = beat[0]
+            assert cue_key in ch_cue_maps[ch_num], (
+                f"Chapter{ch_num:02d}.RETENTION_BEATS key {cue_key!r} missing from CH{ch_num:02d}_WORD_CUES"
+            )
+
+    # 4. Every cue phrase matches normalized script-round36.txt (allowing Arabic clitic prefixes)
+    for ch_num, cmap in ch_cue_maps.items():
+        for key, phrase in cmap.items():
+            toks = [_normalize_ar_token(w) for w in phrase.split() if _normalize_ar_token(w)]
+            norm_phrase = " ".join(toks)
+            assert norm_phrase, f"Empty normalized phrase for ch{ch_num:02d}:{key}"
+            assert norm_phrase in norm_script, (
+                f"Cue ch{ch_num:02d}:{key} phrase {phrase!r} (normalized {norm_phrase!r}) not found in script-round36.txt"
+            )
+
+
+def test_wave3b1_opening_timing_ch10_pre_motion_and_cued_motion_helper():
+    """Wave 3B-1: S01Hook caps frame1_rt <= 0.50, S77 uses pre_motion, and _cine_cued runs motion only in animate_mode."""
+    from components import shot_helpers
+
+    # 1. S01Hook caps frame1_rt <= 0.50
+    s01_src = (CHAPTERS_DIR / "shots01_opening.py").read_text(encoding="utf-8")
+    tree01 = ast.parse(s01_src)
+    lines01 = s01_src.splitlines()
+    s01_cls = next(n for n in tree01.body if isinstance(n, ast.ClassDef) and n.name == "S01Hook")
+    s01_body = "\n".join(lines01[s01_cls.lineno - 1 : s01_cls.end_lineno])
+    assert 'cap=0.50' in s01_body and "else 0.50" in s01_body, "S01Hook must cap frame1_rt <= 0.50"
+
+    # 2. S77AppBreaksDayOne invokes play_rehook_beat via pre_motion, not inside motion=go
+    s10_src = (CHAPTERS_DIR / "shots10_obstacles.py").read_text(encoding="utf-8")
+    tree10 = ast.parse(s10_src)
+    lines10 = s10_src.splitlines()
+    s77_cls = next(n for n in tree10.body if isinstance(n, ast.ClassDef) and n.name == "S77AppBreaksDayOne")
+    s77_body = "\n".join(lines10[s77_cls.lineno - 1 : s77_cls.end_lineno])
+    assert "pre_motion=" in s77_body, "S77AppBreaksDayOne must pass pre_motion to cine()"
+    assert 'cue_key="rehook.ch10_peak_payoff"' in s77_body
+    # Verify play_rehook_beat is defined inside pre_go and NOT inside go()
+    pre_idx = s77_body.index("def pre_go")
+    go_idx = s77_body.index("def go")
+    rehook_idx = s77_body.index("play_rehook_beat")
+    assert pre_idx < rehook_idx < go_idx, "S77 play_rehook_beat must live in pre_go, before go()"
+
+    # 3. _cine_cued / cine(mode='cued') supports motion & motion_cue and skips motion in static mode
+    class _StubScene:
+        def __init__(self, animate_mode: bool):
+            self.animate_mode = animate_mode
+            self.added = []
+            self.mobjects = []
+            self.waited = []
+            self.fixed = []
+            self.camera = type("_Cam", (), {"background_color": None})()
+
+        def add(self, *mobs):
+            self.added.extend(mobs)
+
+        def add_fixed_in_frame_mobjects(self, *mobs):
+            self.fixed.extend(mobs)
+
+        def play(self, *args, **kwargs):
+            pass
+
+        def wait(self, duration=0.0):
+            self.waited.append(duration)
+
+    called_static: list[str] = []
+    called_anim: list[str] = []
+    stub_static = _StubScene(animate_mode=False)
+    stub_anim = _StubScene(animate_mode=True)
+
+    # Patch helpers inside shot_helpers so no Manim rendering is required
+    orig_store = shot_helpers.store_shot
+    orig_hdr = shot_helpers.header
+    orig_logo = shot_helpers.ensure_logo
+    orig_trans = shot_helpers.transition_plate
+    orig_xfade = shot_helpers.crossfade_plate
+    try:
+        shot_helpers.store_shot = lambda *a, **k: None
+        shot_helpers.header = lambda *a, **k: object()
+        shot_helpers.ensure_logo = lambda *a, **k: None
+        shot_helpers.transition_plate = lambda *a, **k: None
+        shot_helpers.crossfade_plate = lambda *a, **k: None
+
+        from manim import Mobject
+
+        shot_helpers.cine(
+            stub_static,
+            Mobject(),
+            [],
+            mode="cued",
+            motion=lambda sc: called_static.append("ran"),
+        )
+        shot_helpers.cine(
+            stub_anim,
+            Mobject(),
+            [],
+            mode="cued",
+            motion=lambda sc: called_anim.append("ran"),
+        )
+    finally:
+        shot_helpers.store_shot = orig_store
+        shot_helpers.header = orig_hdr
+        shot_helpers.ensure_logo = orig_logo
+        shot_helpers.transition_plate = orig_trans
+        shot_helpers.crossfade_plate = orig_xfade
+
+    assert called_static == [], "_cine_cued must skip motion callback when animate_mode=False"
+    assert called_anim == ["ran"], "_cine_cued must execute motion callback when animate_mode=True"
+
+
+def test_wave3b1_ch05_ch07_all_30_shots_have_cued_motion():
+    """Wave 3B-1: all 30 ShotScene classes across ch05, ch06, ch07 wire a motion= callback to cine()."""
+    expected_counts = {
+        "shots05_budget.py": 7,
+        "shots06_origin.py": 8,
+        "shots07_boycott.py": 15,
+    }
+    total_checked = 0
+    for fname, expected in expected_counts.items():
+        src = (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
+        tree = ast.parse(src)
+        lines = src.splitlines()
+        shot_classes = [
+            n
+            for n in tree.body
+            if isinstance(n, ast.ClassDef)
+            and any((isinstance(b, ast.Name) and b.id == "ShotScene") for b in n.bases)
+        ]
+        assert len(shot_classes) == expected, f"{fname}: expected {expected} ShotScene classes, got {len(shot_classes)}"
+        for cls in shot_classes:
+            cls_src = "\n".join(lines[cls.lineno - 1 : cls.end_lineno])
+            assert "motion=" in cls_src, f"{fname}:{cls.name} missing motion= callback in cine()"
+            assert "scene.play(" in cls_src, f"{fname}:{cls.name} motion callback must call scene.play()"
+            total_checked += 1
+    assert total_checked == 30
+
+
+def test_wave3b1_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monkeypatch):
+    """Wave 3B-1: replaced off-subject plates, Arabic '؟؟؟', S81e '2% إلى 6%', and S124EndBridge endscreen clearance."""
+    import importlib
+    import json
+
+    # 1. Replaced media_manifest plates block old off-subject Wikimedia filenames
+    manifest = json.loads((REPO_ROOT / "assets" / "media_manifest.json").read_text(encoding="utf-8"))
+    by_path = {item["path"]: item for item in manifest}
+    s93_entry = by_path["ch11_14/s93_digital_transform_hub.jpg"]
+    assert "Erbium-doped_fiber_with_green_light" not in s93_entry.get("source_url", "")
+    assert "Erbium-doped_fiber_with_green_light" not in s93_entry.get("attribution", "")
+
+    stamp_entry = by_path["ch05_07/stamp_office.jpg"]
+    assert "Litigation_and_Civil_Trial_Practice_Law_Books" not in stamp_entry.get("source_url", "")
+    assert "Litigation_and_Civil_Trial_Practice_Law_Books" not in stamp_entry.get("attribution", "")
+
+    # 2. S53PostsBeforeBudget uses Arabic '؟؟؟' and not Latin '???'
+    ch07_src = (CHAPTERS_DIR / "shots07_boycott.py").read_text(encoding="utf-8")
+    assert "؟؟؟  د.ع" in ch07_src
+    assert "???  د.ع" not in ch07_src
+
+    # 3. S81eAlternatives uses '2% إلى 6%'
+    ch10_src = (CHAPTERS_DIR / "shots10_obstacles.py").read_text(encoding="utf-8")
+    assert "ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')" in ch10_src
+
+    # 4. S124EndBridge clears all YOUTUBE_ENDSCREEN_SAFE_ZONES and preserves MIN_ACTIVE_DURATION >= 6.0
+    ep_dir = CHAPTERS_DIR.parent
+    if str(ep_dir) not in sys.path:
+        sys.path.insert(0, str(ep_dir))
+    shots14 = importlib.import_module("chapters.shots14_tests")
+    # Gitignored assets/real/ photos are not checked into CI; stub the background plate only.
+    monkeypatch.setattr(
+        shots14.CH11_PLATES,
+        "plate",
+        lambda *a, **k: shots14.Rectangle(width=14.22, height=8.0),
+    )
+    end_scene = shots14.S124EndBridge()
+    assert float(end_scene.MIN_ACTIVE_DURATION) >= 6.0
+    _plate, foreground = end_scene.build()
+    for mob in foreground:
+        x0, x1 = float(mob.get_left()[0]), float(mob.get_right()[0])
+        y0, y1 = float(mob.get_bottom()[1]), float(mob.get_top()[1])
+        for z_name, z_info in shots14.YOUTUBE_ENDSCREEN_SAFE_ZONES.items():
+            zx0, zx1, zy0, zy1 = z_info["scene"]
+            overlaps_x = x0 < zx1 and x1 > zx0
+            overlaps_y = y0 < zy1 and y1 > zy0
+            assert not (overlaps_x and overlaps_y), (
+                f"S124EndBridge foreground bbox ({x0:.2f},{x1:.2f},{y0:.2f},{y1:.2f}) "
+                f"overlaps YOUTUBE_ENDSCREEN_SAFE_ZONES[{z_name!r}]"
+            )
+
+
+
 
 
 
