@@ -15,7 +15,6 @@ from manim import (
     LEFT,
     RIGHT,
     UP,
-    Circle,
     Cylinder,
     Group,
     Indicate,
@@ -47,6 +46,7 @@ from components.layout import (
     h_divider as _h_divider,
     mark_lint_ignore as _mark_lint_ignore,
     mini_meter as _mini_meter,
+    orbital_telemetry_ring as _orbital_telemetry_ring,
     play_live_beats as _play_live_beats,
     v_divider as _v_divider,
 )
@@ -142,7 +142,7 @@ def _build_unified_ministry_hub_3d(scene) -> Group:
     _mark_lint_ignore(tower)
 
     orbit = _mark_lint_ignore(
-        Circle(radius=1.52, stroke_color=GOLD, stroke_width=2.6, stroke_opacity=0.72, fill_opacity=0.0)
+        _orbital_telemetry_ring(radius=1.52, color=GOLD, accent=TEAL)
     )
     orbit.match_x(tower).match_y(core)
 
@@ -859,7 +859,8 @@ class S109JordanOneEntity(ShotScene):
             [(right_col, "grow"), (divider, "fade"), (old_ttl, "rise"), (old_sub, "rise"), (new_ttl, "pop"), (new_sub, "rise"), (new_sub2, "rise")],
             fg_motion=[
                 ("float", hub_3d.tower, {"amp": 0.035, "freq": 1.5}),
-                ("pulse", hub_3d.orbit, {"base_opacity": 0.50, "amp": 0.30, "freq": 2.1}),
+                ("spin", hub_3d.orbit, {"rate": 0.42}),
+                ("pulse", hub_3d.orbit[0], {"base_opacity": 0.50, "amp": 0.30, "freq": 2.1}),
             ],
             **_hdr_kw(g, hdr),
         )
