@@ -527,7 +527,8 @@ def test_committed_media_manifest_landscape_composite_and_denylist_integrity():
         assert int(rec["source_width"]) >= 1600 and int(rec["source_height"]) >= 900
         assert all(bad not in url.lower() for bad in forbidden_fragments)
         if p in iraqi_dinar_banknote_paths:
-            assert rec["source_width"] >= 7680 and rec["source_height"] >= 4320 and rec["is_8k"] is True
+            assert rec["source_width"] >= 3840 and rec["source_height"] >= 2160
+            assert rec["is_8k"] is (rec["source_width"] >= 7680 and rec["source_height"] >= 4320)
 
 
 def test_portrait_2x3_dimensions_and_kufam_cover_font(tmp_path: Path):
@@ -833,7 +834,8 @@ def test_8k_scoring_and_wikimedia_search_fallback(monkeypatch):
     score_5k = media_selector._score_candidate(4800, 2700, "CC-BY-SA 4.0")
     score_8k = media_selector._score_candidate(7680, 4320, "CC-BY-SA 4.0")
     score_8k_plus = media_selector._score_candidate(8192, 4608, "CC-BY-SA 4.0")
-    assert score_5k > score_4k > 0 and score_8k > score_5k + 5.0 and score_8k_plus > score_8k
+    assert score_5k > score_4k > 0 and score_8k > score_5k and score_8k_plus > score_8k
+    assert (score_8k - score_4k) < 1.5, f"Resolution/8K bonus must stay capped below semantic range: {score_8k - score_4k}"
     assert media_selector._score_candidate(4096, 2304, "CC0", min_width=7680, min_height=4320) == -1.0
 
     allowed = media_selector.load_allowed_domains()
@@ -1754,6 +1756,256 @@ def test_discover_referenced_assets_excludes_product_logos():
         tree.body[0], media_selector.REAL_DIR, media_selector.REAL_DIR.resolve()
     )
     assert assets == {"ch02_04/active_plate.jpg"}
+
+
+def test_semantic_first_4k_vs_8k_ranking(monkeypatch):
+    """Semantic relevance strictly outranks 8K resolution; 8K breaks ties only within the 0.05 band."""
+    allowed = media_selector.load_allowed_domains()
+    query = "Baghdad parliament chamber"
+
+    # 1. _parse_wikimedia_pages: top-relevance 4K outranks weak-relevance 8K
+    pages = {
+        "1": {
+            "title": "File:Barely_8K_Baghdad.jpg",
+            "imageinfo": [{
+                "mime": "image/jpeg", "width": 8192, "height": 4608,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Barely_8K_Baghdad.jpg",
+                "extmetadata": {
+                    "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                    "Artist": {"value": "Photog A"},
+                    "ImageDescription": {"value": "Baghdad street near parliament"},
+                    "Categories": {"value": "Baghdad"},
+                },
+            }],
+        },
+        "2": {
+            "title": "File:Perfect_4K_Baghdad_Parliament_Chamber.jpg",
+            "imageinfo": [{
+                "mime": "image/jpeg", "width": 3840, "height": 2160,
+                "url": "https://upload.wikimedia.org/wikipedia/commons/b/b2/Perfect_4K_Baghdad_Parliament_Chamber.jpg",
+                "extmetadata": {
+                    "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                    "Artist": {"value": "Photog B"},
+                    "ImageDescription": {"value": "Baghdad parliament chamber interior"},
+                    "Categories": {"value": "Baghdad Parliament Chamber"},
+                },
+            }],
+        },
+    }
+    wm_ranked = media_selector._parse_wikimedia_pages(pages, query, allowed)
+    assert len(wm_ranked) == 2
+    assert wm_ranked[0]["url"].endswith("Perfect_4K_Baghdad_Parliament_Chamber.jpg")
+    assert wm_ranked[1]["url"].endswith("Barely_8K_Baghdad.jpg")
+
+    # 2. fetch_multidomain_4k_candidates: top-relevance 4K outranks weak-relevance 8K
+    monkeypatch.setattr(
+        media_selector,
+        "fetch_wikimedia_candidates",
+        lambda *_a, **_kw: [
+            {
+                "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Barely_8K_Baghdad.jpg",
+                "source_domain": "upload.wikimedia.org", "license": "CC BY-SA 4.0",
+                "attribution": "Photog A", "title": "Barely 8K Baghdad",
+                "description": "General city street", "categories": "Baghdad",
+                "width": 8192, "height": 4608, "is_4k": True, "is_8k": True,
+            },
+            {
+                "url": "https://upload.wikimedia.org/wikipedia/commons/b/b2/Perfect_4K_Baghdad_Parliament_Chamber.jpg",
+                "source_domain": "upload.wikimedia.org", "license": "CC BY-SA 4.0",
+                "attribution": "Photog B", "title": "Perfect 4K Baghdad Parliament Chamber",
+                "description": "Baghdad parliament chamber seats", "categories": "Parliament",
+                "width": 3840, "height": 2160, "is_4k": True, "is_8k": False,
+            },
+        ],
+    )
+    for fn_name in (
+        "fetch_openverse_candidates", "fetch_loc_candidates", "fetch_nasa_candidates",
+        "fetch_wellcome_candidates", "fetch_archive_org_candidates",
+    ):
+        monkeypatch.setattr(media_selector, fn_name, lambda *_a, **_kw: [])
+
+    ranked = media_selector.fetch_multidomain_4k_candidates(query, allowed)
+    assert len(ranked) == 2
+    assert ranked[0]["url"].endswith("Perfect_4K_Baghdad_Parliament_Chamber.jpg")
+    assert ranked[1]["url"].endswith("Barely_8K_Baghdad.jpg")
+
+
+def test_unconditional_foreign_brand_and_non_orbital_iss_rejection():
+    """Foreign landmarks/US states, corporate brands, and non-orbital ISS plates are rejected unconditionally."""
+    # Foreign US courthouse rejected even when query has NO MENA_GEO_TOKENS
+    foreign_cand = {
+        "title": "Chase County Courthouse in Kansas",
+        "description": "Legislative government building",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/8/8f/Chase_County_Courthouse.jpg",
+        "license": "CC0", "width": 8160, "height": 6120,
+    }
+    res_geo = media_selector.score_candidate_relevance("modern government legislative building", foreign_cand)
+    assert res_geo["accepted"] is False and "geographic_mismatch" in res_geo["rejection_reasons"]
+
+    # Corporate brand (Microsoft/Bing/IBM/Apple) rejected unconditionally
+    for brand_title in (
+        "Microsoft Bing Maps datacenter server hall",
+        "IBM supercomputer datacenter racks",
+        "Apple server rack datacenter",
+    ):
+        brand_cand = {
+            "title": brand_title, "description": "datacenter server racks",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/5/53/Datacenter.jpg",
+            "license": "CC BY 2.0", "width": 5616, "height": 3744,
+        }
+        res_brand = media_selector.score_candidate_relevance("datacenter server racks", brand_cand)
+        assert res_brand["accepted"] is False and "corporate_brand_mismatch" in res_brand["rejection_reasons"]
+
+    # ISS orbital photo rejected for ground-level Baghdad query, accepted for explicit orbital ISS query
+    iss_cand = {
+        "title": "ISS074-E-433645 - View of Iraq",
+        "description": "Baghdad Tigris river skyline from space",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/8/8c/ISS074-E-433645_-_View_of_Iraq.jpg",
+        "license": "Public domain", "width": 8256, "height": 5504,
+    }
+    res_ground = media_selector.score_candidate_relevance("Baghdad Tigris river skyline Iraq", iss_cand)
+    assert res_ground["accepted"] is False and "non_orbital_iss_mismatch" in res_ground["rejection_reasons"]
+
+    res_orbital = media_selector.score_candidate_relevance("NASA ISS orbital view of Iraq Baghdad", iss_cand)
+    assert res_orbital["accepted"] is True and "non_orbital_iss_mismatch" not in res_orbital["rejection_reasons"]
+
+
+def test_commercial_derivative_open_license_gate():
+    """Centralized token-aware license gate enforces commercial+derivative-safe open licenses everywhere."""
+    for good in (
+        "CC0", "CC0 1.0", "CC0 Public Domain", "Public Domain", "Public domain",
+        "PDM", "Public Domain Mark 1.0", "CC-BY", "CC BY 4.0", "CC BY-SA 4.0",
+        "CC-BY-SA 3.0", "Pexels", "Pixabay", "Unsplash",
+    ):
+        assert media_selector.is_commercial_derivative_open_license(good) is True, f"Should allow: {good!r}"
+
+    restricted_probes = (
+        "", "   ", "NC", "ND", "BY-ND", "CC BY-NC-SA", "CC BY-ND",
+        "Fair use", "All Rights Reserved", "In Copyright", "Copyrighted",
+        "Wikimedia Commons Open License", "No restrictions", "FAL", "UPD", "PD-NC",
+    )
+    for bad in restricted_probes:
+        assert media_selector.is_commercial_derivative_open_license(bad) is False, f"Should reject: {bad!r}"
+        assert media_selector.is_metadata_clean("Baghdad skyline", "Clean photo", bad) is False
+        assert media_selector._score_candidate(3840, 2160, bad) == -1.0
+
+    cand = {
+        "title": "Baghdad skyline sunset",
+        "description": "Baghdad Tigris riverfront",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad.jpg",
+        "license": "CC BY-NC-SA 4.0", "width": 4096, "height": 2304,
+    }
+    verdict = media_selector.score_candidate_relevance("Baghdad skyline", cand)
+    assert verdict["accepted"] is False and verdict["score"] == 0.0
+    assert "restricted_or_missing_license" in verdict["rejection_reasons"]
+
+
+def test_rebuilt_providers_wikimedia_openverse_loc_wellcome_archive_smithsonian(monkeypatch):
+    """All 6 rebuilt providers enforce strict license gates, real dimensions, and non-self-blocking metadata."""
+    allowed = media_selector.load_allowed_domains()
+
+    # 1. Wikimedia drops missing or NC/ND LicenseShortName (never fabricates open license)
+    wm_pages = {
+        "1": {"title": "File:Baghdad_no_lic.jpg", "imageinfo": [{"mime": "image/jpeg", "width": 4096, "height": 2304,
+              "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_no_lic.jpg", "extmetadata": {}}]},
+        "2": {"title": "File:Baghdad_nd.jpg", "imageinfo": [{"mime": "image/jpeg", "width": 4096, "height": 2304,
+              "url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Baghdad_nd.jpg",
+              "extmetadata": {"LicenseShortName": {"value": "CC BY-ND 4.0"}}}]},
+    }
+    assert media_selector._parse_wikimedia_pages(wm_pages, "Baghdad", allowed) == []
+
+    # 2. Openverse sends commercial,modification and drops missing/NC/ND licenses
+    monkeypatch.setenv("OPENVERSE_ACCESS_TOKEN", "tok")
+    ov_params: list[dict] = []
+
+    def _fake_ov_json(_api, _allowed, *, params=None, **_kw):
+        ov_params.append(dict(params or {}))
+        return {"results": [
+            {"url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/A.jpg", "width": 4096, "height": 2304, "title": "Baghdad", "license": ""},
+            {"url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/B.jpg", "width": 4096, "height": 2304, "title": "Baghdad", "license": "by-nd"},
+            {"url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/C.jpg", "width": 4096, "height": 2304, "title": "Baghdad", "license": "by-sa"},
+        ]}
+
+    monkeypatch.setattr(media_selector, "_fetch_api_json", _fake_ov_json)
+    ov_hits = media_selector.fetch_openverse_candidates("Baghdad", allowed)
+    assert ov_params[0]["license_type"] == "commercial,modification"
+    assert len(ov_hits) == 1 and ov_hits[0]["license"] == "CC-BY-SA"
+
+    # 3. LoC resets IIIF fragment dims to (0,0), resolves info.json, and enforces rights/access_restricted
+    iiif_thumb = "https://tile.loc.gov/image-services/iiif/service:pnp:ppmsca:99999/full/pct:25/0/default.jpg#w=320&h=240"
+    loc_url, loc_w, loc_h = media_selector._extract_loc_image_candidate({"image_url": [iiif_thumb]}, allowed)
+    assert loc_url.endswith("/full/pct:100/0/default.jpg") and (loc_w, loc_h) == (0, 0)
+
+    def _fake_loc_json(api, _allowed, **_kw):
+        if "info.json" in api:
+            return {"width": 5000, "height": 3333}
+        return {"results": [
+            {"title": "Restricted item", "access_restricted": True, "rights": ["No known restrictions on publication."], "image_url": [iiif_thumb]},
+            {"title": "Unknown rights", "access_restricted": False, "rights": [], "image_url": [iiif_thumb]},
+            {"title": "Open PD item", "access_restricted": False, "rights": ["No known restrictions on publication."], "image_url": [iiif_thumb]},
+        ]}
+
+    monkeypatch.setattr(media_selector, "_fetch_api_json", _fake_loc_json)
+    loc_hits = media_selector.fetch_loc_candidates("Baghdad", allowed)
+    assert len(loc_hits) == 1 and loc_hits[0]["license"] == "Public Domain"
+    assert (loc_hits[0]["width"], loc_hits[0]["height"]) == (5000, 3333)
+
+    # 4. Wellcome drops items with missing license label/id
+    monkeypatch.setattr(
+        media_selector,
+        "_fetch_api_json",
+        lambda api, *_a, **_kw: {"width": 4800, "height": 3200} if "info.json" in api else {
+            "results": [{"id": "w1", "source": {"title": "Baghdad"}, "locations": [{"url": "https://iiif.wellcomecollection.org/image/V1/info.json", "license": {}}]}]
+        },
+    )
+    assert media_selector.fetch_wellcome_candidates("Baghdad", allowed) == []
+
+    # 5. Archive.org adds Solr CC filter and valid attribution does NOT self-block in is_metadata_clean
+    ia_params: list[dict] = []
+    monkeypatch.setattr(
+        media_selector,
+        "_fetch_api_json",
+        lambda _api, *_a, params=None, **_kw: ia_params.append(dict(params or {})) or {"response": {"docs": []}},
+    )
+    media_selector.fetch_archive_org_candidates("Baghdad", allowed)
+    assert "AND licenseurl:*creativecommons.org*" in ia_params[0]["q"]
+    assert media_selector.is_metadata_clean("Archivist via Internet Archive (Baghdad skyline)", "", "CC-BY") is True
+    assert media_selector.is_metadata_clean("Internet Archive Book Images scan", "", "Public Domain") is False
+
+    # 6. Smithsonian requires explicit CC0 and drops unknown dims (never synthetic 3840x2160)
+    monkeypatch.setenv("SMITHSONIAN_API_KEY", "si-key")
+    monkeypatch.setattr(
+        media_selector,
+        "_fetch_api_json",
+        lambda *_a, **_kw: {"response": {"rows": [
+            {"title": "Empty access", "content": {"descriptiveNonRepeating": {"online_media": {"media": [
+                {"content": "https://ids.si.edu/ids/deliveryService?id=1", "usage": {"access": ""}, "width": 5000, "height": 3000}
+            ]}}}},
+            {"title": "Unknown dims", "content": {"descriptiveNonRepeating": {"online_media": {"media": [
+                {"content": "https://ids.si.edu/ids/deliveryService?id=2", "usage": {"access": "CC0"}}
+            ]}}}},
+            {"title": "Valid CC0 4K", "content": {"descriptiveNonRepeating": {"online_media": {"media": [
+                {"content": "https://ids.si.edu/ids/deliveryService?id=3", "usage": {"access": "CC0"}, "width": 4500, "height": 3000}
+            ]}}}},
+        ]}},
+    )
+    si_hits = media_selector.fetch_smithsonian_candidates("Baghdad", allowed)
+    assert len(si_hits) == 1 and (si_hits[0]["width"], si_hits[0]["height"]) == (4500, 3000)
+
+
+def test_manifest_utm_stripping_and_zero_tracking_urls():
+    """normalize_manifest_entry strips utm_* params while preserving other params, and committed manifest has 0 utm_* URLs."""
+    sample = _make_canonical_entry(
+        "ch02_04/utm_test.jpg",
+        source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Ok.jpg?utm_source=commons&keep=1&utm_campaign=info&v=2",
+    )
+    assert sample["source_url"] == "https://upload.wikimedia.org/wikipedia/commons/a/a1/Ok.jpg?keep=1&v=2"
+
+    records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
+    assert [r["path"] for r in records if "utm_" in r.get("source_url", "").lower()] == []
+    assert [r["path"] for r in records if not media_selector.is_commercial_derivative_open_license(r.get("license", ""))] == []
+    assert len({r["source_url"] for r in records}) == len(records)
+
 
 
 

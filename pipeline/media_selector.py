@@ -39,7 +39,7 @@ import threading
 import time
 from collections import OrderedDict
 from pathlib import Path
-from urllib.parse import quote, unquote, urljoin, urlparse
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urljoin, urlparse, urlsplit, urlunsplit
 
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
@@ -243,7 +243,7 @@ EDITORIAL_DENYLIST_SUBSTRINGS = (
     "white house photographic",
     # Film contact sheets / postage stamps / archival book scans
     "contact sheet", "nlgrf", "gerald ford library", "postage stamp",
-    "book images", "internet archive", "circa 19", "circa 18",
+    "book images", "internet archive book images", "circa 19", "circa 18",
     # Named foreign politicians / unrelated national seals / off-topic noise
     "blinken", "barrot", "rajnath", "president of ukraine",
     "foreign minister", "secretary of state", "state department",
@@ -1507,12 +1507,67 @@ def _safe_http_head(
     raise ValueError(f"Too many redirects (>{max_redirects}) checking {url}")
 
 
-def is_metadata_clean(title="", description="", license_name="", categories="", url=""):
+_RESTRICTED_LICENSE_TOKENS = frozenset({
+    "nc",
+    "nd",
+    "noncommercial",
+    "noderivs",
+    "noderivatives",
+    "copyright",
+    "copyrighted",
+    "restricted",
+    "proprietary",
+    "editorial",
+})
+
+_RESTRICTED_LICENSE_PHRASES_RE = re.compile(
+    r"\b(?:fair\s+use|all\s+rights?\s+reserved|in\s+copyright|no\s+derivatives?|"
+    r"non[\s-]+commercial|some\s+rights?\s+reserved|rights?\s+managed)\b",
+    re.IGNORECASE,
+)
+
+_ALLOWED_OPEN_LICENSE_RE = re.compile(
+    r"(?:"
+    r"\bcc[\s-]*0\b"
+    r"|\bpublic[\s-]+domain(?:\s+mark)?\b"
+    r"|\bpdm\b"
+    r"|\bpd(?:-[a-z0-9]+)*\b"
+    r"|\bcc[\s-]+by(?:[\s-]+sa)?(?:\s+\d+(?:\.\d+)?)?\b"
+    r"|\b(?:pexels|pixabay|unsplash)(?:\s+license)?\b"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def is_commercial_derivative_open_license(license_name) -> bool:
+    """Return True strictly for verified commercial-safe & derivative-safe open licenses.
+
+    Uses token-aware matching (never loose substring checks):
+    - Allows ONLY: CC0, Public Domain, PDM/PD, CC-BY, CC-BY-SA, Pexels, Pixabay, Unsplash.
+    - Rejects empty strings, NC, ND, BY-ND, CC BY-NC-SA, CC BY-ND, Fair use,
+      All Rights Reserved, In Copyright, Copyrighted, and vague/unverified labels.
+    """
+    if not isinstance(license_name, str):
+        return False
+    text = license_name.strip()
+    if not text:
+        return False
+    if _RESTRICTED_LICENSE_PHRASES_RE.search(text):
+        return False
+    tokens = set(re.findall(r"[a-z0-9]+", text.lower()))
+    if not tokens or (tokens & _RESTRICTED_LICENSE_TOKENS):
+        return False
+    return bool(_ALLOWED_OPEN_LICENSE_RE.search(text))
+
+
+def is_metadata_clean(title="", description="", license_name=None, categories="", url=""):
     """Reject candidates mentioning stock watermarks, corporate logos, propaganda,
     extremist/military/war content, film contact sheets, postage stamps, pre-1980
-    archival scans, or off-topic foreign politicians and national seals."""
+    archival scans, off-topic foreign politicians/national seals, or restricted/missing licenses."""
+    if license_name is not None and not is_commercial_derivative_open_license(license_name):
+        return False
     decoded_url = unquote(url or "")
-    raw_blob = f"{title} {description} {license_name} {categories} {decoded_url}".lower()
+    raw_blob = f"{title} {description} {license_name or ''} {categories} {decoded_url}".lower()
     # Normalize underscores/hyphens/slashes to spaces so filename tokens match cleanly
     norm_blob = re.sub(r"[_/\\|]+", " ", raw_blob)
     if any(bad in raw_blob or bad in norm_blob for bad in FORBIDDEN_KEYWORDS):
@@ -1678,7 +1733,7 @@ EQUIRECTANGULAR_PANORAMA_TOKENS = frozenset({
 })
 MAX_NON_ORBITAL_ASPECT = 1.95
 
-# Geographic anchor tokens: when a shot targets Iraq/MENA cities, reject unrelated foreign landmarks/cities
+# Geographic anchor tokens: Iraqi/MENA cities vs foreign cities/states/courthouses
 MENA_GEO_TOKENS = frozenset({
     "iraq", "iraqi", "baghdad", "tigris", "basra", "basrah", "kirkuk", "erbil",
     "mosul", "nasiriyah", "ziggurat", "amman", "jordan", "riyadh", "saudi", "mena",
@@ -1693,7 +1748,44 @@ FOREIGN_CITY_LANDMARK_TOKENS = frozenset({
     "azerbaiyan", "singapore", "singapur", "malmo", "lisbon", "lisboa", "tombo",
     "kashan", "iran", "kolkata", "nairobi", "alaska", "noisebridge", "munster",
     "quebec", "mumbai", "hilo", "wikimania",
+    # US states, foreign courthouses, and foreign locations observed in off-subject plates
+    "texas", "carolina", "illinois", "kansas", "missouri", "california", "florida",
+    "virginia", "ohio", "michigan", "georgia", "oregon", "washington", "colorado",
+    "arizona", "utah", "louisiana", "alabama", "tennessee", "kentucky", "indiana",
+    "wisconsin", "minnesota", "iowa", "nebraska", "oklahoma", "arkansas", "nevada",
+    "idaho", "montana", "wyoming", "dakota", "maryland", "delaware", "jersey",
+    "pennsylvania", "massachusetts", "connecticut", "vermont", "hampshire", "maine",
+    "hawaii", "tashkent", "uzbekistan", "hayesville", "galena", "rotterdam", "karachi",
+    "finlandia", "pattaya", "kolomenskoe", "tsarskaya", "ifremer", "satigny", "kobe",
+    "courthouse", "county", "aphis", "usda",
 })
+CORPORATE_BRAND_TOKENS = frozenset({
+    "microsoft", "bing", "ibm", "apple", "intel", "nvidia", "cisco", "huawei",
+    "oracle", "xiaomi", "redmi", "zalaba", "zeiss", "waterman", "lindbergh",
+    "dell", "lenovo", "samsung", "google", "amazon", "facebook",
+})
+
+_ORBITAL_ISS_ID_RE = re.compile(r"\biss\d{2,3}[_-]?e[_-]?\d+\b", re.IGNORECASE)
+_ORBITAL_SPACE_PHRASES_RE = re.compile(
+    r"\b(?:from\s+space|international\s+space\s+station|earth\s+observation|"
+    r"astronaut\s+photograph|orbital\s+view|pictured\s+at\s+night\s+from\s+space)\b",
+    re.IGNORECASE,
+)
+
+
+def _extract_raw_alpha_tokens(text: str) -> set[str]:
+    """Extract lowercase alphabetic tokens without plural stripping for exact geo/brand matching."""
+    norm = re.sub(r"[_/\\-]+", " ", (text or "").lower())
+    return set(re.findall(r"[a-z]{3,}", norm))
+
+
+def _is_orbital_iss_candidate(title="", description="", categories="", url="") -> bool:
+    """Return True when candidate metadata/URL identifies an ISS/orbital space photograph."""
+    raw = f"{title} {description} {categories} {unquote(url or '')}"
+    if _ORBITAL_ISS_ID_RE.search(raw) or _ORBITAL_SPACE_PHRASES_RE.search(raw):
+        return True
+    tokens = _tokenize_semantic(raw, include_arabic=False)
+    return bool(tokens & {"iss", "orbital", "astronaut", "spacecraft"})
 
 
 def _normalize_arabic(text):
@@ -1769,8 +1861,22 @@ def _semantic_relevance_score(query, title="", description="", categories=""):
         if (all_cand_tokens & WATERWAY_TOKENS) and not (all_cand_tokens & BANK_INSTITUTION_TOKENS):
             return 0.0
 
-    # Reject aerospace/rover/observatory hardware unless explicitly requesting orbital/space imagery
+    # Reject aerospace/rover/observatory hardware and ISS orbital photos unless explicitly requested
     if (all_cand_tokens & OFF_SUBJECT_AEROSPACE_TOKENS) and not (q_tokens & ORBITAL_SPACE_QUERY_TOKENS):
+        return 0.0
+    if _is_orbital_iss_candidate(title=title, description=description, categories=categories) and not (
+        q_tokens & ORBITAL_SPACE_QUERY_TOKENS
+    ):
+        return 0.0
+
+    # Reject foreign landmarks/states/courthouses and corporate brands unconditionally unless explicitly queried
+    raw_q_toks = _extract_raw_alpha_tokens(query)
+    raw_cand_toks = _extract_raw_alpha_tokens(f"{title} {description} {categories}")
+    foreign_hits = raw_cand_toks & FOREIGN_CITY_LANDMARK_TOKENS
+    if foreign_hits and not (raw_q_toks & foreign_hits):
+        return 0.0
+    brand_hits = raw_cand_toks & CORPORATE_BRAND_TOKENS
+    if brand_hits and not (raw_q_toks & brand_hits):
         return 0.0
 
     # Reject airport interiors, chemistry glassware, parking lots, and open bay water for non-matching queries
@@ -1838,11 +1944,14 @@ def score_candidate_relevance(
 
     rejection_reasons = []
 
-    # 1. Hard editorial safety gate
+    # 1. Hard license & editorial safety gates
+    license_ok = is_commercial_derivative_open_license(license_name)
+    if not license_ok:
+        rejection_reasons.append("restricted_or_missing_license")
     clean = is_metadata_clean(
         title=title,
         description=description,
-        license_name=license_name,
+        license_name=None,
         categories=categories,
         url=url,
     )
@@ -1926,10 +2035,19 @@ def score_candidate_relevance(
     ):
         semantic_mismatch = True
         rejection_reasons.append("vintage_hardware_mismatch")
-    if (q_tokens & MENA_GEO_TOKENS) and (cand_all_tokens & FOREIGN_CITY_LANDMARK_TOKENS):
-        if not (q_tokens & (cand_all_tokens & FOREIGN_CITY_LANDMARK_TOKENS)):
-            semantic_mismatch = True
-            rejection_reasons.append("geographic_mismatch")
+    if _is_orbital_iss_candidate(title=title, description=description, categories=categories, url=url) and not shot_wants_orbital:
+        semantic_mismatch = True
+        rejection_reasons.append("non_orbital_iss_mismatch")
+    raw_q_toks = _extract_raw_alpha_tokens(f"{query} {context_ar}")
+    raw_cand_toks = _extract_raw_alpha_tokens(f"{title} {description} {categories} {unquote(url)}")
+    foreign_geo_hits = raw_cand_toks & FOREIGN_CITY_LANDMARK_TOKENS
+    if foreign_geo_hits and not (raw_q_toks & foreign_geo_hits):
+        semantic_mismatch = True
+        rejection_reasons.append("geographic_mismatch")
+    corporate_brand_hits = raw_cand_toks & CORPORATE_BRAND_TOKENS
+    if corporate_brand_hits and not (raw_q_toks & corporate_brand_hits):
+        semantic_mismatch = True
+        rejection_reasons.append("corporate_brand_mismatch")
     if semantic_mismatch:
         rejection_reasons.append("semantic_domain_mismatch")
 
@@ -1967,14 +2085,12 @@ def score_candidate_relevance(
     if is_duplicate:
         rejection_reasons.append("duplicate_cross_shot_asset")
 
-    # 5. License bonus (small tie-breaker within editorial cleanliness component)
-    lic_low = license_name.lower()
-    lic_clean_score = 1.0 if clean and any(
-        k in lic_low for k in ("cc0", "public domain", "pd", "cc-by", "cc by", "pexels", "pixabay", "unsplash")
-    ) else (0.75 if clean else 0.0)
+    # 5. License bonus (all accepted candidates already verified commercial & derivative safe)
+    lic_clean_score = 1.0 if (clean and license_ok) else 0.0
 
     if (
-        not clean
+        not license_ok
+        or not clean
         or semantic_mismatch
         or abstract_mismatch
         or "below_min_resolution" in rejection_reasons
@@ -3010,8 +3126,13 @@ def audit_shot_photo_diversity(
     }
 
 
+SEMANTIC_SCORE_BAND_WIDTH = 0.05
+
+
 def _score_candidate(width, height, license_name="", *, min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT):
-    """Rank higher-resolution landscape open-license candidates, rewarding native 8K (>=7680x4320) without a 4800px cap."""
+    """Score resolution, aspect fit, and verified open license as a bounded tie-breaker below semantic relevance."""
+    if not is_commercial_derivative_open_license(license_name):
+        return -1.0
     if width < min_width or height < min_height:
         return -1.0
     if width <= height:
@@ -3019,16 +3140,18 @@ def _score_candidate(width, height, license_name="", *, min_width=MIN_REMOTE_WID
     aspect = width / max(height, 1)
     if aspect < MIN_REMOTE_ASPECT:
         return -1.0
-    aspect_penalty = abs(aspect - (16.0 / 9.0)) * 2.0
-    res_score = min(width / 1920.0, 6.0) * 3.0
-    native_8k_bonus = 4.0 if _is_native_8k(width, height) else 0.0
-    lic = (license_name or "").lower()
-    lic_bonus = 1.5 if any(k in lic for k in ("cc0", "public domain", "pd", "cc-by", "cc by")) else 0.2
-    return res_score + native_8k_bonus + lic_bonus - aspect_penalty
+    # Cap combined resolution + 8K bonus strictly below the semantic relevance range
+    # so a weak 8K candidate can never outscore a top-relevance 4K candidate.
+    aspect_penalty = min(0.30, abs(aspect - (16.0 / 9.0)) * 0.35)
+    res_score = min(width / float(NATIVE_4K_WIDTH), 2.5) * 0.35
+    native_8k_bonus = 0.25 if _is_native_8k(width, height) else 0.0
+    lic_low = (license_name or "").lower()
+    lic_bonus = 0.20 if any(k in lic_low for k in ("cc0", "public domain", "pdm")) else 0.15
+    return round(res_score + native_8k_bonus + lic_bonus - aspect_penalty, 6)
 
 
 def _parse_wikimedia_pages(pages, query, allowed_domains, *, min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT):
-    """Parse and rank Wikimedia Commons imageinfo pages against resolution and relevance gates."""
+    """Parse and rank Wikimedia Commons imageinfo pages with strict license & semantic-first ordering."""
     ranked = []
     for page in (pages or {}).values():
         title = page.get("title", "")
@@ -3058,10 +3181,12 @@ def _parse_wikimedia_pages(pages, query, allowed_domains, *, min_width=MIN_REMOT
         if not is_url_allowed(url, allowed_domains):
             continue
         meta = info.get("extmetadata", {})
-        lic = meta.get("LicenseShortName", {}).get("value", "Wikimedia Commons Open License")
-        artist = re.sub(r"<[^>]+>", "", meta.get("Artist", {}).get("value", "Wikimedia Contributor")).strip()
-        desc = re.sub(r"<[^>]+>", "", meta.get("ImageDescription", {}).get("value", "")).strip()
-        cats = re.sub(r"<[^>]+>", "", meta.get("Categories", {}).get("value", "")).strip()
+        lic = str((meta.get("LicenseShortName") or {}).get("value") or "").strip()
+        if not lic or not is_commercial_derivative_open_license(lic):
+            continue
+        artist = re.sub(r"<[^>]+>", "", (meta.get("Artist") or {}).get("value") or "Wikimedia Contributor").strip()
+        desc = re.sub(r"<[^>]+>", "", (meta.get("ImageDescription") or {}).get("value") or "").strip()
+        cats = re.sub(r"<[^>]+>", "", (meta.get("Categories") or {}).get("value") or "").strip()
         if not is_metadata_clean(title, desc, lic, categories=cats, url=url):
             continue
         rel_score = _semantic_relevance_score(query, title=title, description=desc, categories=cats)
@@ -3071,7 +3196,9 @@ def _parse_wikimedia_pages(pages, query, allowed_domains, *, min_width=MIN_REMOT
             continue
         sc = _score_candidate(w, h, lic, min_width=min_width, min_height=min_height)
         if sc > 0.0:
-            ranked.append((sc + rel_score, {
+            is_8k = _is_native_8k(w, h)
+            rel_band = int(math.floor(rel_score / 0.25))
+            ranked.append(((rel_band, 1 if is_8k else 0, rel_score + sc, w, url), {
                 "url": url,
                 "source_domain": urlparse(url).netloc,
                 "license": lic,
@@ -3082,10 +3209,10 @@ def _parse_wikimedia_pages(pages, query, allowed_domains, *, min_width=MIN_REMOT
                 "width": w,
                 "height": h,
                 "is_4k": _is_native_4k(w, h),
-                "is_8k": _is_native_8k(w, h),
+                "is_8k": is_8k,
             }))
     ranked.sort(key=lambda item: item[0], reverse=True)
-    return [cand for _sc, cand in ranked]
+    return [cand for _key, cand in ranked]
 
 
 def fetch_wikimedia_candidates(
@@ -3448,8 +3575,16 @@ def _make_candidate(
     }
 
 
+_OPENVERSE_SHORT_LICENSES = {
+    "by": "CC-BY",
+    "by-sa": "CC-BY-SA",
+    "cc0": "CC0",
+    "pdm": "PDM",
+}
+
+
 def fetch_openverse_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
-    """Search Openverse commercial-safe API (api.openverse.org) when OPENVERSE_ACCESS_TOKEN is configured."""
+    """Search Openverse commercial+modification API (api.openverse.org) when OPENVERSE_ACCESS_TOKEN is configured."""
     require_online("Openverse candidate search")
     ov_token = os.environ.get("OPENVERSE_ACCESS_TOKEN", "").strip()
     if not ov_token:
@@ -3464,7 +3599,13 @@ def fetch_openverse_candidates(query, allowed_domains, timeout=8, raise_on_error
         allowed_domains,
         label="Openverse",
         query=query,
-        params={"q": query, "license_type": "commercial", "aspect_ratio": "wide", "size": "large", "page_size": 10},
+        params={
+            "q": query,
+            "license_type": "commercial,modification",
+            "aspect_ratio": "wide",
+            "size": "large",
+            "page_size": 10,
+        },
         headers=headers,
         timeout=timeout,
         raise_on_error=raise_on_error,
@@ -3474,9 +3615,14 @@ def fetch_openverse_candidates(query, allowed_domains, timeout=8, raise_on_error
         return []
     out = []
     for item in data.get("results") or []:
+        raw_lic = str(item.get("license") or "").strip()
+        if not raw_lic:
+            continue
+        lic = _OPENVERSE_SHORT_LICENSES.get(raw_lic.lower(), raw_lic.upper())
+        if not is_commercial_derivative_open_license(lic):
+            continue
         title = str(item.get("title") or "")
         creator = str(item.get("creator") or "Openverse Contributor")
-        lic = str(item.get("license") or "CC-BY").upper()
         tags = " ".join(str(t.get("name") or "") for t in (item.get("tags") or []) if isinstance(t, dict))
         cand = _make_candidate(
             item.get("url"),
@@ -3494,14 +3640,50 @@ def fetch_openverse_candidates(query, allowed_domains, timeout=8, raise_on_error
     return out
 
 
+_LOC_OPEN_RIGHTS_RE = re.compile(
+    r"\b(?:no\s+known\s+restrictions(?:\s+on\s+publication)?|"
+    r"public\s+domain|free\s+to\s+use\s+and\s+reuse|cc[\s-]*0)\b",
+    re.IGNORECASE,
+)
+_LOC_RESTRICTED_RIGHTS_RE = re.compile(
+    r"\b(?:copyright|restricted|permission\s+required|all\s+rights\s+reserved|"
+    r"rights\s+assessment\s+is\s+your\s+responsibility)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_loc_item_public_domain(item: dict) -> bool:
+    """Return True strictly when Library of Congress item metadata confirms unrestricted public domain."""
+    if item.get("access_restricted") is True:
+        return False
+    rights_parts: list[str] = []
+    for field in ("rights", "rights_information", "rights_advisory"):
+        val = item.get(field)
+        if isinstance(val, list):
+            rights_parts.extend(str(x).strip() for x in val if str(x or "").strip())
+        elif isinstance(val, str) and val.strip():
+            rights_parts.append(val.strip())
+    rights_blob = " ".join(rights_parts).strip()
+    if not rights_blob:
+        return False
+    if _LOC_RESTRICTED_RIGHTS_RE.search(rights_blob):
+        return False
+    return bool(_LOC_OPEN_RIGHTS_RE.search(rights_blob))
+
+
 def _extract_loc_image_candidate(item, allowed_domains):
-    """Extract the highest-resolution allowlisted raster/IIIF image URL and fragment dimensions from a LoC item."""
+    """Extract the highest-resolution allowlisted raster/IIIF image URL and dimensions from a LoC item.
+
+    Resets thumbnail `#w=&h=` fragment dimensions to `(0, 0)` when rewriting IIIF URLs
+    to `/full/pct:100/0/default.jpg` so `fetch_loc_candidates()` resolves real full-size
+    dimensions from `info.json`.
+    """
     raw_urls = list(item.get("image_url") or []) + [
         res["image"] for res in (item.get("resources") or [])
         if isinstance(res, dict) and isinstance(res.get("image"), str)
     ]
     raster_exts = (".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff")
-    best_url, best_w, best_h, best_area = "", 0, 0, -1
+    best_url, best_w, best_h, best_rank = "", 0, 0, (-1, -1)
     for raw in reversed(raw_urls):
         if not isinstance(raw, str):
             continue
@@ -3524,12 +3706,14 @@ def _extract_loc_image_candidate(item, allowed_domains):
         if is_iiif and "/full/" in url:
             url = f"{url.split('/full/', 1)[0]}/full/pct:100/0/default.jpg"
             low_path = urlparse(url).path.lower()
+            fw, fh = 0, 0
         if not is_iiif and not low_path.endswith(raster_exts):
             continue
         if not is_url_allowed(url, allowed_domains):
             continue
-        if fw * fh > best_area or not best_url:
-            best_url, best_w, best_h, best_area = url, fw, fh, fw * fh
+        rank = (1 if is_iiif else 0, fw * fh)
+        if rank > best_rank or not best_url:
+            best_url, best_w, best_h, best_rank = url, fw, fh, rank
     return best_url, best_w, best_h
 
 
@@ -3543,6 +3727,8 @@ def fetch_loc_candidates(query, allowed_domains, timeout=8, raise_on_error=False
         return []
     out = []
     for item in data.get("results") or []:
+        if not isinstance(item, dict) or not _is_loc_item_public_domain(item):
+            continue
         url, fw, fh = _extract_loc_image_candidate(item, allowed_domains)
         if not url:
             continue
@@ -3817,12 +4003,12 @@ def fetch_smithsonian_candidates(query, allowed_domains, timeout=8, raise_on_err
         title = str(row.get("title") or "")
         online_media = (((row.get("content") or {}).get("descriptiveNonRepeating") or {}).get("online_media") or {}).get("media") or []
         for media in online_media:
-            if not isinstance(media, dict) or str((media.get("usage") or {}).get("access") or "").upper() not in ("", "CC0"):
+            if not isinstance(media, dict) or str((media.get("usage") or {}).get("access") or "").strip().upper() != "CC0":
                 continue
             cand = _make_candidate(
                 media.get("content"), allowed_domains, w=media.get("width"), h=media.get("height"),
                 license_name="CC0 Public Domain", attribution=f"Smithsonian Open Access ({title[:80]})",
-                title=title, description=str(media.get("caption") or title), allow_unknown_dims=True,
+                title=title, description=str(media.get("caption") or title), allow_unknown_dims=False,
             )
             if cand:
                 out.append(cand)
@@ -3901,7 +4087,9 @@ def fetch_wellcome_candidates(query, allowed_domains, timeout=8, raise_on_error=
 
         title = str(item.get("title") or source.get("title") or "").strip()
         desc = str(item.get("description") or source.get("description") or "").strip()
-        lic = str(lic_obj.get("label") or lic_obj.get("id") or "CC-BY 4.0").strip()
+        lic = str(lic_obj.get("label") or lic_obj.get("id") or "").strip()
+        if not lic or not is_commercial_derivative_open_license(lic):
+            continue
         cand = _make_candidate(
             raw_url,
             allowed_domains,
@@ -3926,7 +4114,7 @@ def fetch_archive_org_candidates(query, allowed_domains, timeout=8, raise_on_err
         label="Archive.org",
         query=query,
         params={
-            "q": f"({query}) AND mediatype:image",
+            "q": f"({query}) AND mediatype:image AND licenseurl:*creativecommons.org*",
             "fl[]": ["identifier", "title", "description", "creator", "licenseurl"],
             "rows": 8,
             "page": 1,
@@ -4179,8 +4367,9 @@ def fetch_multidomain_4k_candidates(
     scored.sort(
         key=lambda c: (
             1 if c.get("_rel_accepted") else 0,
+            int(math.floor(float(c.get("semantic_score", 0.0)) / SEMANTIC_SCORE_BAND_WIDTH)),
             1 if c.get("is_8k") else 0,
-            c.get("semantic_score", 0.0),
+            float(c.get("semantic_score", 0.0)),
             1 if c.get("is_4k") else 0,
             int(c.get("width") or 0),
             c.get("url", ""),
@@ -5098,8 +5287,25 @@ CANONICAL_MANIFEST_KEYS: tuple[str, ...] = (
 )
 
 
+def _strip_tracking_query_params(url: str) -> str:
+    """Strip utm_* tracking query parameters from a URL while preserving all non-tracking parameters."""
+    raw = str(url or "").strip()
+    if not raw or "?" not in raw:
+        return raw
+    parts = urlsplit(raw)
+    if not parts.query:
+        return raw
+    filtered = [
+        (k, v)
+        for k, v in parse_qsl(parts.query, keep_blank_values=True)
+        if not k.lower().startswith("utm_")
+    ]
+    clean_query = urlencode(filtered, doseq=True)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, clean_query, parts.fragment))
+
+
 def normalize_manifest_entry(rec: dict) -> dict:
-    """Return a single canonical 36-key manifest entry with legacy 4K fields removed and zero key drift."""
+    """Return a single canonical 36-key manifest entry with legacy 4K fields removed, clean URLs, and zero key drift."""
     src_w = int(rec.get("source_width") or rec.get("width") or 0)
     src_h = int(rec.get("source_height") or rec.get("height") or 0)
     plate_w = int(rec.get("plate_width") or DEFAULT_W)
@@ -5108,6 +5314,7 @@ def normalize_manifest_entry(rec: dict) -> dict:
     raw_vv = bool(rec.get("visual_verified", False))
     if screening_method.lower().startswith("automated_"):
         raw_vv = False
+    clean_source_url = _strip_tracking_query_params(str(rec.get("source_url") or ""))
     normalized = {
         "path": str(rec.get("path") or "").strip(),
         "query": str(rec.get("query") or ""),
@@ -5115,7 +5322,7 @@ def normalize_manifest_entry(rec: dict) -> dict:
         "source_type": str(rec.get("source_type") or ""),
         "source_category": str(rec.get("source_category") or ""),
         "source_domain": str(rec.get("source_domain") or ""),
-        "source_url": str(rec.get("source_url") or ""),
+        "source_url": clean_source_url,
         "license": str(rec.get("license") or ""),
         "attribution": str(rec.get("attribution") or ""),
         "plate_width": plate_w,
