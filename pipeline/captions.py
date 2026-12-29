@@ -20,9 +20,13 @@ import argparse
 from collections.abc import Sequence
 from dataclasses import dataclass
 import re
+import site
 import sys
 from pathlib import Path
 from xml.sax.saxutils import escape as _xml_escape
+
+if __package__ in (None, ""):
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 try:
     from pipeline.common import (

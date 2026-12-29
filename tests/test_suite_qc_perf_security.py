@@ -2616,6 +2616,32 @@ def test_channel_branding_banner_safe_zone_horizontal_inset_and_symmetry(tmp_pat
     assert any("horizontal asymmetry" in v for v in crowded_res["violations"])
 
 
+def _make_minimal_sfnt_ttf(path: Path, us_weight_class: int) -> Path:
+    """Write a minimal valid SFNT binary with an OS/2 table carrying ``usWeightClass``."""
+    import struct
+
+    os2_offset = 12 + 16
+    os2_data = struct.pack(">HHH", 4, 500, us_weight_class) + b"\x00" * 10
+    header = struct.pack(">4sHHHH", b"\x00\x01\x00\x00", 1, 16, 0, 0)
+    entry = struct.pack(">4sIII", b"OS/2", 0, os2_offset, len(os2_data))
+    path.write_bytes(header + entry + os2_data)
+    return path
+
+
+def _resolve_or_synth_kufi_font(arabic_mod, weight: str, tmp_path: Path, fallback_weight_class: int) -> tuple[Path, bool]:
+    """Portably resolve an installed Noto Kufi Arabic TTF or synthesize a minimal SFNT fallback."""
+    arabic_mod.resolve_kufi_font_path.cache_clear()
+    try:
+        resolved = Path(arabic_mod.resolve_kufi_font_path(weight))
+        w_cls, is_var = arabic_mod._inspect_sfnt_weight(resolved)
+        if resolved.is_file() and not is_var and w_cls == fallback_weight_class:
+            return resolved, True
+    except FileNotFoundError:
+        pass
+    synth = _make_minimal_sfnt_ttf(tmp_path / f"NotoKufiArabic-{weight}.ttf", fallback_weight_class)
+    return synth, False
+
+
 def test_channel_branding_hero_title_font_weight_guard(tmp_path: Path, monkeypatch):
     """Ensure Black/Bold Arabic font resolution never silently degrades to Regular and banner hero titles stay Black/Bold."""
     import re
@@ -2648,120 +2674,113 @@ def test_channel_branding_hero_title_font_weight_guard(tmp_path: Path, monkeypat
     assert thin_res["hero_title_width_height_ratio"] == 5.941
     assert any("Hero title weight regression" in v for v in thin_res["violations"])
 
-    # 3. Font resolution guards against Regular-weight degradation (requires real NotoKufiArabic Regular/Bold TTFs if installed)
-    reg_candidates = [
-        Path("/usr/share/fonts/truetype/noto/NotoKufiArabic-Regular.ttf"),
-        REPO_ROOT / "assets" / "fonts" / "NotoKufiArabic-Regular.ttf",
-    ]
-    bold_candidates = [
-        Path("/usr/share/fonts/truetype/noto/NotoKufiArabic-Bold.ttf"),
-        REPO_ROOT / "assets" / "fonts" / "NotoKufiArabic-Bold.ttf",
-    ]
-    reg_src = next((p for p in reg_candidates if p.is_file()), None)
-    bold_src = next((p for p in bold_candidates if p.is_file()), None)
+    # 3. Portable font resolution guards against Regular-weight degradation (never silently skips on non-Debian hosts)
+    reg_src, _reg_is_real = _resolve_or_synth_kufi_font(arabic_mod, "Regular", tmp_path, 400)
+    bold_src, bold_is_real = _resolve_or_synth_kufi_font(arabic_mod, "Bold", tmp_path, 700)
 
-    if reg_src is not None:
-        reg_w, reg_var = arabic_mod._inspect_sfnt_weight(reg_src)
-        assert reg_w == 400 and reg_var is False
+    reg_w, reg_var = arabic_mod._inspect_sfnt_weight(reg_src)
+    assert reg_w == 400 and reg_var is False
 
-        # 3a. NOTO_KUFI_FONT_PATH pointing to Regular must be rejected by _brand_find_kufi_font("Black")
-        arabic_mod.resolve_kufi_font_path.cache_clear()
-        monkeypatch.setenv("NOTO_KUFI_FONT_PATH", str(reg_src))
-        with pytest.raises(ValueError, match="usWeightClass=400 < 700"):
-            brand_assets._brand_find_kufi_font("Black")
-        monkeypatch.delenv("NOTO_KUFI_FONT_PATH", raising=False)
+    # 3a. NOTO_KUFI_FONT_PATH pointing to Regular must be rejected by both resolve_kufi_font_path and _brand_find_kufi_font
+    arabic_mod.resolve_kufi_font_path.cache_clear()
+    monkeypatch.setenv("NOTO_KUFI_FONT_PATH", str(reg_src))
+    with pytest.raises(ValueError, match="usWeightClass=400 < 700"):
+        arabic_mod.resolve_kufi_font_path("Bold")
+    with pytest.raises(ValueError, match="usWeightClass=400 < 700"):
+        brand_assets._brand_find_kufi_font("Black")
+    assert Path(arabic_mod.resolve_kufi_font_path("Regular")) == reg_src
+    monkeypatch.delenv("NOTO_KUFI_FONT_PATH", raising=False)
 
-        # 3b. Font dir with ONLY Regular + fc-match returning Regular for Black/ExtraBold/Bold must fail loudly
-        only_reg_dir = tmp_path / "only_reg"
-        only_reg_dir.mkdir()
-        only_reg = only_reg_dir / "NotoKufiArabic-Regular.ttf"
-        shutil.copy2(reg_src, only_reg)
-        monkeypatch.setattr(arabic_mod, "_portable_font_dirs", lambda: [only_reg_dir])
-        monkeypatch.setattr(arabic_mod.shutil, "which", lambda _cmd: "/usr/bin/fc-match")
-        monkeypatch.setattr(
-            arabic_mod.subprocess,
-            "run",
-            lambda *_a, **_kw: SimpleNamespace(stdout=f"{only_reg}\nNoto Kufi Arabic\n", returncode=0),
+    # 3b. Font dir with ONLY Regular + fc-match returning Regular for Black/ExtraBold/Bold must fail loudly
+    only_reg_dir = tmp_path / "only_reg"
+    only_reg_dir.mkdir()
+    only_reg = only_reg_dir / "NotoKufiArabic-Regular.ttf"
+    shutil.copy2(reg_src, only_reg)
+    monkeypatch.setattr(arabic_mod, "_portable_font_dirs", lambda: [only_reg_dir])
+    monkeypatch.setattr(arabic_mod.shutil, "which", lambda _cmd: "/usr/bin/fc-match")
+    monkeypatch.setattr(
+        arabic_mod.subprocess,
+        "run",
+        lambda *_a, **_kw: SimpleNamespace(stdout=f"{only_reg}\nNoto Kufi Arabic\n", returncode=0),
+    )
+    arabic_mod.resolve_kufi_font_path.cache_clear()
+    with pytest.raises(FileNotFoundError):
+        arabic_mod.resolve_kufi_font_path("Black")
+    arabic_mod.resolve_kufi_font_path.cache_clear()
+
+    # 3c. When fc-match returns Regular for Black/ExtraBold and Bold for Bold, resolve_kufi_font_path("Black")
+    #     rejects Regular and falls back cleanly to Bold (usWeightClass=700 >= 700)
+    bold_w, bold_var = arabic_mod._inspect_sfnt_weight(bold_src)
+    assert bold_w == 700 and bold_var is False
+
+    empty_dir = tmp_path / "empty_fonts"
+    empty_dir.mkdir()
+    monkeypatch.setattr(arabic_mod, "_portable_font_dirs", lambda: [empty_dir])
+
+    def _fake_fc_match(cmd, **_kw):
+        query = cmd[-1]
+        if query.endswith("style=Bold"):
+            return SimpleNamespace(stdout=f"{bold_src}\nNoto Kufi Arabic\n", returncode=0)
+        return SimpleNamespace(stdout=f"{only_reg}\nNoto Kufi Arabic\n", returncode=0)
+
+    monkeypatch.setattr(arabic_mod.subprocess, "run", _fake_fc_match)
+    arabic_mod.resolve_kufi_font_path.cache_clear()
+    resolved = Path(arabic_mod.resolve_kufi_font_path("Black"))
+    assert resolved == bold_src
+    res_w, _ = arabic_mod._inspect_sfnt_weight(resolved)
+    assert res_w is not None and res_w >= 700
+    arabic_mod.resolve_kufi_font_path.cache_clear()
+
+    # 3d. VariableFont wght instancing + HarfBuzz set_variations path (when real TTF + uharfbuzz + fontTools are installed)
+    import importlib.util
+
+    if bold_is_real and importlib.util.find_spec("uharfbuzz") and importlib.util.find_spec("fontTools"):
+        import fontTools.varLib.instancer as ft_instancer
+        import uharfbuzz as hb
+        from fontTools.ttLib import TTFont
+
+        calls: dict[str, object] = {}
+
+        class _FakeAxis:
+            axisTag = "wght"
+            minValue = 100.0
+            maxValue = 900.0
+
+        class _FakeFvar:
+            axes = [_FakeAxis()]
+
+        orig_ttfont = TTFont
+
+        def _ttfont_with_fvar(*args, **kwargs):
+            font = orig_ttfont(*args, **kwargs)
+            font["fvar"] = _FakeFvar()
+            return font
+
+        def _fake_instantiate(font, axis_limits, inplace=False):
+            calls["instancer_limits"] = dict(axis_limits)
+            del font["fvar"]
+            return font
+
+        orig_hb_font = hb.Font
+
+        class _SpyHbFont(orig_hb_font):
+            def set_variations(self, variations):
+                calls["hb_variations"] = dict(variations)
+
+        monkeypatch.setattr("fontTools.ttLib.TTFont", _ttfont_with_fvar)
+        monkeypatch.setattr(ft_instancer, "instantiateVariableFont", _fake_instantiate)
+        monkeypatch.setattr(hb, "Font", _SpyHbFont)
+        monkeypatch.setattr(brand_assets, "_brand_find_kufi_font", lambda _w: bold_src)
+
+        paths, bbox = brand_assets.brand_shape_arabic_to_svg_paths(
+            brand_assets.BRAND_CHANNEL_TITLE_AR,
+            font_weight="Black",
+            font_size=98.0,
         )
-        arabic_mod.resolve_kufi_font_path.cache_clear()
-        with pytest.raises(FileNotFoundError):
-            arabic_mod.resolve_kufi_font_path("Black")
-        arabic_mod.resolve_kufi_font_path.cache_clear()
-
-        # 3c. When fc-match returns Regular for Black/ExtraBold and Bold for Bold, resolve_kufi_font_path("Black")
-        #     rejects Regular and falls back cleanly to Bold (usWeightClass=700 >= 700)
-        if bold_src is not None:
-            bold_w, bold_var = arabic_mod._inspect_sfnt_weight(bold_src)
-            assert bold_w == 700 and bold_var is False
-
-            empty_dir = tmp_path / "empty_fonts"
-            empty_dir.mkdir()
-            monkeypatch.setattr(arabic_mod, "_portable_font_dirs", lambda: [empty_dir])
-
-            def _fake_fc_match(cmd, **_kw):
-                query = cmd[-1]
-                if query.endswith("style=Bold"):
-                    return SimpleNamespace(stdout=f"{bold_src}\nNoto Kufi Arabic\n", returncode=0)
-                return SimpleNamespace(stdout=f"{only_reg}\nNoto Kufi Arabic\n", returncode=0)
-
-            monkeypatch.setattr(arabic_mod.subprocess, "run", _fake_fc_match)
-            arabic_mod.resolve_kufi_font_path.cache_clear()
-            resolved = Path(arabic_mod.resolve_kufi_font_path("Black"))
-            assert resolved == bold_src
-            res_w, _ = arabic_mod._inspect_sfnt_weight(resolved)
-            assert res_w is not None and res_w >= 700
-            arabic_mod.resolve_kufi_font_path.cache_clear()
-
-            # 3d. VariableFont wght instancing + HarfBuzz set_variations path (when uharfbuzz + fontTools are installed)
-            import importlib.util
-
-            if importlib.util.find_spec("uharfbuzz") and importlib.util.find_spec("fontTools"):
-                import fontTools.varLib.instancer as ft_instancer
-                import uharfbuzz as hb
-                from fontTools.ttLib import TTFont
-
-                calls: dict[str, object] = {}
-
-                class _FakeAxis:
-                    axisTag = "wght"
-                    minValue = 100.0
-                    maxValue = 900.0
-
-                class _FakeFvar:
-                    axes = [_FakeAxis()]
-
-                orig_ttfont = TTFont
-
-                def _ttfont_with_fvar(*args, **kwargs):
-                    font = orig_ttfont(*args, **kwargs)
-                    font["fvar"] = _FakeFvar()
-                    return font
-
-                def _fake_instantiate(font, axis_limits, inplace=False):
-                    calls["instancer_limits"] = dict(axis_limits)
-                    del font["fvar"]
-                    return font
-
-                orig_hb_font = hb.Font
-
-                class _SpyHbFont(orig_hb_font):
-                    def set_variations(self, variations):
-                        calls["hb_variations"] = dict(variations)
-
-                monkeypatch.setattr("fontTools.ttLib.TTFont", _ttfont_with_fvar)
-                monkeypatch.setattr(ft_instancer, "instantiateVariableFont", _fake_instantiate)
-                monkeypatch.setattr(hb, "Font", _SpyHbFont)
-                monkeypatch.setattr(brand_assets, "_brand_find_kufi_font", lambda _w: bold_src)
-
-                paths, bbox = brand_assets.brand_shape_arabic_to_svg_paths(
-                    brand_assets.BRAND_CHANNEL_TITLE_AR,
-                    font_weight="Black",
-                    font_size=98.0,
-                )
-                assert len(paths) > 0 and bbox[2] > bbox[0]
-                assert calls.get("hb_variations") == {"wght": 900.0}
-                assert calls.get("instancer_limits") == {"wght": 900.0}
-        arabic_mod.resolve_kufi_font_path.cache_clear()
+        assert len(paths) > 0 and bbox[2] > bbox[0]
+        assert calls.get("hb_variations") == {"wght": 900.0}
+        assert calls.get("instancer_limits") == {"wght": 900.0}
+    arabic_mod.resolve_kufi_font_path.cache_clear()
 
 
 def test_final_sweep_smartphone_decimal_bignum_width_and_hierarchy_ast_guards(tmp_path):
@@ -4129,19 +4148,30 @@ def test_qc_bugfixes_fstring_ast_and_frame_linter(tmp_path: Path, monkeypatch: p
     payload = json.loads(score_out.read_text(encoding="utf-8"))
     assert payload["ok"] is False and set(payload["subcommands"].keys()) == {"audit_clips", "audit_deliver"}
 
-    # 4. _ast_scan_chapter_literals_and_icons inspects ast.JoinedStr f-strings
+    # 4. _UnifiedStaticAuditVisitor.visit_JoinedStr inspects ast.JoinedStr f-strings
     syn_ep = tmp_path / "videos" / "syn-fstr"
     (syn_ep / "chapters").mkdir(parents=True)
     (syn_ep / "chapters" / "shots01_fstr.py").write_text(
-        'class S01Fstr(ShotScene):\n    def construct(self):\n        x = 1\n        t = ar_title(f"نسبة الإنجاز {x} ٩٥%")\n',
+        'class S01Fstr(ShotScene):\n    def construct(self):\n        x = 1\n        t = ar_title(f"نسبة الإنجاز {x} ٩٥%")\n        p = ar_title(f"%{x}")\n',
         encoding="utf-8",
     )
     fstr_res = qc_local.audit_static_scene_and_rtl_ast(episode_dir=syn_ep, repo_root=tmp_path)
     assert fstr_res["ok"] is False
     assert any("Eastern Arabic numerals" in v for v in fstr_res["violations"])
+    assert any("broken numeric percentage unit" in v for v in fstr_res["violations"])
 
-    # 5. FrameLinter hardening: explicit lint_error on unexpected exceptions, logo_clearance_collision, bottom-10% label
-    from components.sync import FrameLinter
+    # 5. FrameLinter STRUCTURAL_VIOLATION_KINDS includes lint_error (pure-Python AST check)
+    sync_src = (REPO_ROOT / "components" / "sync.py").read_text(encoding="utf-8")
+    assert '"lint_error"' in sync_src
+
+
+@pytest.mark.requires_manim
+@pytest.mark.requires_numpy
+def test_frame_linter_structural_lint_error_and_clearance(monkeypatch: pytest.MonkeyPatch):
+    """Verify FrameLinter surfaces lint_error as structural violation, checks logo clearance, and uses bottom-10% band."""
+    from components.sync import STRUCTURAL_VIOLATION_KINDS, FrameLinter
+
+    assert "lint_error" in STRUCTURAL_VIOLATION_KINDS
 
     class _BadTextMob:
         z_index = 10
@@ -4281,6 +4311,90 @@ def test_qc_bugfixes_fstring_ast_and_frame_linter(tmp_path: Path, monkeypatch: p
         record=_record,
     )
     assert any(k == "logo_clearance_collision" for k, _d in recorded)
+
+
+def test_freshness_opt_out_palette_reuse_headless_and_emblems_digests(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Verify check_freshness=False opt-out, precomputed logo palette reuse, headless FFmpeg/PIL, and emblems/manifest digests."""
+    import hashlib
+    import json
+
+    from pipeline import build_video
+
+    # 1. check_clips_and_covers(check_freshness=False) must NOT invoke check_clip_freshness
+    ep_dir = tmp_path / "videos" / "ep"
+    (ep_dir / "clips").mkdir(parents=True)
+    monkeypatch.setattr(
+        qc_local,
+        "audit_clips_directory",
+        lambda **_kw: {"ok": True, "checked_count": 0, "non_hd_files": [], "violations": [], "visual_qc": {"ok": True, "violations": []}},
+    )
+    monkeypatch.setattr(
+        qc_local,
+        "check_clip_freshness",
+        lambda **_kw: (_ for _ in ()).throw(AssertionError("check_clip_freshness should not run when check_freshness=False")),
+    )
+    cc_res = qc_local.check_clips_and_covers(episode_dir=ep_dir, repo_root=tmp_path, check_freshness=False)
+    assert cc_res["ok"] is True and cc_res["freshness_audit"]["status"] == "SKIPPED_DISABLED"
+
+    # 2. _visual_asset_dep_files & _clip_source_digest include assets/emblems/ and assets/media_manifest.json
+    emb = tmp_path / "assets" / "emblems" / "modeg.png"
+    emb.parent.mkdir(parents=True, exist_ok=True)
+    emb.write_bytes(b"emblem-v1")
+    manifest_p = tmp_path / "assets" / "media_manifest.json"
+    manifest_p.write_text('[{"path": "ch01/a.jpg"}]', encoding="utf-8")
+    chap_p = ep_dir / "chapters" / "shots01_intro.py"
+    chap_p.parent.mkdir(parents=True, exist_ok=True)
+    chap_p.write_text("class S01(ShotScene):\n    pass\n", encoding="utf-8")
+
+    assert emb in build_video._visual_asset_dep_files(tmp_path)
+    d0 = build_video._clip_source_digest(chap_p, tmp_path)
+    emb.write_bytes(b"emblem-v2")
+    d1 = build_video._clip_source_digest(chap_p, tmp_path)
+    assert d1 != d0
+    manifest_p.write_text('[{"path": "ch01/b.jpg"}]', encoding="utf-8")
+    d2 = build_video._clip_source_digest(chap_p, tmp_path)
+    assert d2 != d1
+
+    deps = qc_local._freshness_collect_dependency_timestamps(ep_dir, tmp_path, [], lambda p: p.relative_to(tmp_path).as_posix())
+    strict_rels = {r for r, _ts, _git in deps["strict_deps_ts"]}
+    assert "assets/emblems/modeg.png" in strict_rels and "assets/media_manifest.json" in strict_rels
+
+    # 3. check_core_and_smoke respects _detect_headless_environment() when ffmpeg/ffprobe are absent
+    monkeypatch.setattr(
+        qc_local,
+        "_detect_headless_environment",
+        lambda: {"headless": True, "has_ffmpeg": False, "has_ffprobe": False, "has_display": False, "missing_binaries": ["ffmpeg", "ffprobe"]},
+    )
+    monkeypatch.setattr(
+        qc_local,
+        "check_media_mastering_readiness",
+        lambda **_kw: {"ok": False, "detail": "ffmpeg unavailable", "errors": ["ffmpeg unavailable: missing", "ffprobe unavailable: missing"]},
+    )
+    monkeypatch.setattr(build_video, "resolve_smoke_targets", lambda **_kw: [])
+    cs_res = qc_local.check_core_and_smoke(repo_root=tmp_path)
+    assert cs_res["ok"] is True and cs_res.get("environment_skipped") is True
+
+    # 4. Missing PIL during manifest disk OCR screening does not fail check_media_manifest_native_resolution
+    real_f = tmp_path / "assets" / "real" / "ch01" / "ok.jpg"
+    real_f.parent.mkdir(parents=True, exist_ok=True)
+    raw = b"\xff\xd8\xff\xe0" + b"\x00" * 64 + b"\xff\xd9"
+    real_f.write_bytes(raw)
+    mf = tmp_path / "m.json"
+    mf.write_text(json.dumps([{
+        "path": "ch01/ok.jpg", "source_type": "remote", "source_category": "real_photo",
+        "source_domain": "upload.wikimedia.org", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Clean.jpg",
+        "width": 7680, "height": 4320, "source_width": 7680, "source_height": 4320,
+        "is_4k": True, "is_8k": True, "visual_verified": True,
+        "content_sha256": hashlib.sha256(raw).hexdigest(), "subject_tag": "baghdad_architecture",
+    }]), encoding="utf-8")
+    from pipeline import media_selector
+    monkeypatch.setattr(
+        media_selector,
+        "screen_image_for_watermarks_and_logos",
+        lambda *_a, **_kw: (_ for _ in ()).throw(ModuleNotFoundError("No module named 'PIL'", name="PIL")),
+    )
+    m_res = qc_local.check_media_manifest_native_resolution(manifest_path=mf, repo_root=tmp_path, require_provenance=True)
+    assert m_res["ok"] is True and m_res["violations"] == []
 
 
 def test_sources_registry_audit_leaks_stale_notes_and_multi_url_parity(tmp_path: Path):

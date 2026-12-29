@@ -11,12 +11,16 @@ import json
 import math
 import os
 import re
+import site
 import struct
 import sys
 from collections.abc import Iterator, Mapping
 from fractions import Fraction
 from pathlib import Path
 from typing import BinaryIO
+
+if __package__ in (None, ""):
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 try:
     from pipeline.common import (

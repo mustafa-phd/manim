@@ -9,12 +9,16 @@ import argparse
 import importlib.util
 import json
 import re
+import site
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
 from typing import Any
+
+if __package__ in (None, ""):
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 from components.tokens import _atomic_write_text
 

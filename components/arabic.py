@@ -174,6 +174,16 @@ def resolve_kufi_font_path(weight: str = "Bold") -> str:
             raise FileNotFoundError(f"NOTO_KUFI_FONT_PATH points to missing font file: {override_path}")
         if "notokufiarabic" not in re.sub(r"[^a-z0-9]", "", override_path.stem.lower()):
             raise ValueError(f"NOTO_KUFI_FONT_PATH must point to {AR_FONT!r}; got {override_path.name!r}")
+        if not _is_acceptable_kufi_weight(override_path, weight):
+            us_weight, _ = _inspect_sfnt_weight(override_path)
+            detail = (
+                f"usWeightClass={us_weight} < {_KUFI_MIN_BOLD_WEIGHT_CLASS}"
+                if us_weight is not None
+                else f"non-bold filename {override_path.name!r}"
+            )
+            raise ValueError(
+                f"NOTO_KUFI_FONT_PATH ({override_path.name!r}) does not meet requested weight {weight!r} ({detail})"
+            )
         return str(override_path)
 
     fname = _KUFI_WEIGHT_FILES.get(weight, f"NotoKufiArabic-{weight}.ttf")

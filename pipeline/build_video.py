@@ -1142,9 +1142,9 @@ class ChapterHashContext:
 
 
 def _visual_asset_dep_files(root: Path) -> list[Path]:
-    """Return sorted visual asset dependency files under ``assets/brand/``, ``assets/people/``, and ``assets/icons/``."""
+    """Return sorted visual asset dependency files under ``assets/brand/``, ``assets/emblems/``, ``assets/people/``, and ``assets/icons/``."""
     deps: list[Path] = []
-    for sub in ("brand", "people", "icons"):
+    for sub in ("brand", "emblems", "people", "icons"):
         asset_dir = root / "assets" / sub
         if asset_dir.is_dir():
             for p in sorted(asset_dir.rglob("*")):
@@ -2611,7 +2611,8 @@ def _is_exact_hd_png(path: Path, expected_size: tuple[int, int] = (PREVIEW_PNG_W
 
 def _clip_source_digest(chapter_path: Path, repo_root: Path) -> str:
     """Return a deterministic SHA-256 hex digest of `chapter_path`, episode/chapter helpers,
-    shared `components/*.py`, and visual assets (`assets/brand/*`, `assets/people/*`, `assets/icons/*`)."""
+    shared `components/*.py`, visual assets (`assets/brand/*`, `assets/emblems/*`, `assets/people/*`,
+    `assets/icons/*`), and `assets/media_manifest.json`."""
     root = Path(repo_root)
     h = hashlib.sha256()
 
@@ -2644,6 +2645,7 @@ def _clip_source_digest(chapter_path: Path, repo_root: Path) -> str:
         except ValueError:
             rel_lbl = asset_file.name
         _hash_file(asset_file, rel_lbl)
+    _hash_file(root / "assets" / "media_manifest.json", "assets/media_manifest.json")
     return h.hexdigest()
 
 
