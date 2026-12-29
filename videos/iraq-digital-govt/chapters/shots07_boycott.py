@@ -12,8 +12,8 @@ multi-layered Manim animations throughout every shot.
 from __future__ import annotations
 
 import math
+from functools import partial
 
-import numpy as np
 from episode_facts import (
     CABINET_DECISION_AR,
     CITED_DECISION_AR,
@@ -30,7 +30,6 @@ from manim import (
     ORIGIN,
     RIGHT,
     UP,
-    Arc,
     Circle,
     DashedLine,
     Dot,
@@ -61,12 +60,28 @@ from chapters._helpers import (
 from components import C, ShotScene
 from components.arabic import ar_date_range
 from components.badges import bignum
-from components.layout import accent_rule, h_divider
+from components.layout import (
+    accent_rail as _ch07_accent_rail,
+    attach_float as _ch07_attach_float,
+    attach_flow_packets as _ch07_attach_flow_packets,
+    attach_pulse_glow as _ch07_attach_pulse_glow,
+    attach_scan_line as _ch07_attach_scan_line,
+    attach_spin as _ch07_attach_spin,
+    bullet_line as _ch07_bullet_line,
+    hairline as _ch07_hairline,
+    layout_portrait_shot as _ch07_layout_portrait_shot,
+    orbital_telemetry_ring as _ch07_orbital_telemetry_ring,
+    scaled_ar_label as _scaled_ar_label,
+    scaled_bullet_line as _ch07_bullet_scaled,
+    takeaway_strip as _ch07_takeaway_strip,
+)
 from components.three_d import radial_gauge_3d
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 CREAM = C.CREAM
 _SURFACE_DARK = "#170C33"
+
+_ch07_ar_scaled = partial(_scaled_ar_label, fit_via_scale=True)
 
 
 def _legacy_ch07_manifest_plates() -> tuple[str, ...]:
@@ -77,241 +92,6 @@ def _legacy_ch07_manifest_plates() -> tuple[str, ...]:
         "ch05_07/s53e_budget_2027_dates.jpg",
         "ch05_07/s53c_article19_retain80.jpg",
     )
-
-
-def _ch07_accent_rail(height: float, color: str, width: float = 0.08):
-    return accent_rule(width=width, color=color, height=height, opacity=0.95)
-
-
-def _ch07_hairline(width: float, color: str = GOLD, opacity: float = 0.45):
-    return h_divider(width=width, color=color, opacity=opacity, stroke_width=2.2)
-
-
-def _ch07_bullet_line(text: str, accent: str, max_width: float, size: int = 38) -> VGroup:
-    dot = Dot(radius=0.075, color=accent)
-    lbl = ar_title(
-        text,
-        size=size,
-        color=CREAM,
-        max_width=max_width - 0.34,
-        alignment="RIGHT",
-        max_lines=1,
-        strict_single_line=True,
-    )
-    return rtl_row(dot, lbl, buff=0.18)
-
-
-def _ch07_takeaway_strip(text: str, accent: str, width: float = 11.10) -> VGroup:
-    lbl = ar_title(
-        text,
-        size=40,
-        color=CREAM,
-        max_width=width - 0.55,
-        alignment="RIGHT",
-        max_lines=1,
-        strict_single_line=True,
-    )
-    bar = _ch07_accent_rail(max(0.66, float(lbl.height) + 0.14), accent, width=0.10)
-    row = rtl_row(bar, lbl, buff=0.24)
-    rule = _ch07_hairline(width, color=accent, opacity=0.38)
-    return VGroup(rule, row).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
-
-
-def _ch07_offset(mob, vec):
-    return mob.next_to(mob.get_center() + vec, ORIGIN, buff=0)
-
-
-def _ch07_attach_float(scene, mob, amp: float = 0.045, freq: float = 1.6, phase: float = 0.0) -> None:
-    if not getattr(scene, "animate_mode", False):
-        return
-    state = {"t": phase, "prev_dy": 0.0}
-
-    def _upd(m, dt):
-        state["t"] += dt * freq
-        dy = amp * math.sin(state["t"])
-        _ch07_offset(m, UP * (dy - state["prev_dy"]))
-        state["prev_dy"] = dy
-
-    mob.add_updater(_upd)
-
-
-def _ch07_attach_pulse_glow(scene, mob, base_op: float = 0.28, amp: float = 0.18, freq: float = 2.4, phase: float = 0.0) -> None:
-    if not getattr(scene, "animate_mode", False):
-        return
-    state = {"t": phase}
-
-    def _upd(m, dt):
-        state["t"] += dt * freq
-        op = max(0.05, min(0.95, base_op + amp * math.sin(state["t"])))
-        m.set_stroke(opacity=op)
-        if m.get_fill_opacity() > 0.01:
-            m.set_fill(opacity=op * 0.45)
-
-    mob.add_updater(_upd)
-
-
-def _ch07_attach_spin(scene, mob, rate: float = 0.38) -> None:
-    if not getattr(scene, "animate_mode", False):
-        return
-    mob.add_updater(lambda m, dt: m.rotate(rate * dt))
-
-
-def _ch07_attach_flow_packets(
-    scene,
-    line_mob: Line,
-    color: str = GOLD,
-    count: int = 3,
-    radius: float = 0.065,
-    speed: float = 0.52,
-    reverse: bool = False,
-) -> VGroup:
-    packets = VGroup()
-    for i in range(count):
-        alpha0 = (i + 0.35) / float(count)
-        pos = line_mob.point_from_proportion(1.0 - alpha0 if reverse else alpha0)
-        core = Dot(point=pos, radius=radius, color=color)
-        halo = Circle(
-            radius=radius * 2.0,
-            stroke_color=color,
-            stroke_width=1.8,
-            stroke_opacity=0.45,
-            fill_color=color,
-            fill_opacity=0.16,
-        ).next_to(pos, ORIGIN, buff=0)
-        pkt = VGroup(halo, core)
-        packets.add(pkt)
-        if getattr(scene, "animate_mode", False):
-            st = {"a": alpha0}
-
-            def _make_upd(state_dict, ln, rev):
-                def _upd(m, dt):
-                    state_dict["a"] = (state_dict["a"] + dt * speed) % 1.0
-                    p = 1.0 - state_dict["a"] if rev else state_dict["a"]
-                    m.next_to(ln.point_from_proportion(p), ORIGIN, buff=0)
-                return _upd
-
-            pkt.add_updater(_make_upd(st, line_mob, reverse))
-    return packets
-
-
-def _ch07_attach_scan_line(
-    scene,
-    beam_mob: Line,
-    axis: str = "y",
-    span: float = 1.4,
-    speed: float = 1.5,
-) -> None:
-    if not getattr(scene, "animate_mode", False):
-        return
-    state = {"t": 0.0, "prev": 0.0}
-    vec = UP if axis == "y" else RIGHT
-
-    def _upd(m, dt):
-        state["t"] += dt * speed
-        offset = (span * 0.5) * math.sin(state["t"])
-        _ch07_offset(m, vec * (offset - state["prev"]))
-        state["prev"] = offset
-
-    beam_mob.add_updater(_upd)
-
-
-def _ch07_orbital_telemetry_ring(radius: float, color: str = GOLD, accent: str = TEAL) -> VGroup:
-    outer = Circle(radius=radius, stroke_color=color, stroke_width=2.0, stroke_opacity=0.42, fill_opacity=0.0)
-    arc1 = Arc(radius=radius + 0.10, start_angle=0.25, angle=1.15, stroke_color=color, stroke_width=3.6, stroke_opacity=0.88)
-    arc2 = Arc(radius=radius + 0.10, start_angle=math.pi + 0.25, angle=1.15, stroke_color=accent, stroke_width=3.6, stroke_opacity=0.82)
-    ticks = VGroup()
-    for k in range(12):
-        ang = k * (2.0 * math.pi / 12.0)
-        p0 = np.array([(radius - 0.06) * math.cos(ang), (radius - 0.06) * math.sin(ang), 0.0])
-        p1 = np.array([(radius + 0.05) * math.cos(ang), (radius + 0.05) * math.sin(ang), 0.0])
-        ticks.add(Line(p0, p1, color=color if k % 3 == 0 else accent, stroke_width=2.4 if k % 3 == 0 else 1.4, stroke_opacity=0.72))
-    return VGroup(outer, arc1, arc2, ticks)
-
-
-def _ch07_ar_scaled(text: str, *, size: int, color: str, max_width: float, alignment: str = "RIGHT"):
-    base_pt = max(38, int(size))
-    mob = ar_title(
-        text,
-        size=base_pt,
-        color=color,
-        max_width=24.0,
-        alignment=alignment,
-        max_lines=1,
-        strict_single_line=True,
-    )
-    if float(size) < float(base_pt):
-        mob.scale(float(size) / float(base_pt))
-    if mob.width > max_width and mob.width > 0:
-        mob.scale_to_fit_width(max_width)
-    return mob
-
-
-def _ch07_bullet_scaled(text: str, accent: str, max_width: float, size: int = 24) -> VGroup:
-    dot = Dot(radius=0.052, color=accent)
-    lbl = _ch07_ar_scaled(text, size=size, color=CREAM, max_width=max_width - 0.26, alignment="RIGHT")
-    return rtl_row(dot, lbl, buff=0.14)
-
-
-def _ch07_layout_portrait_shot(
-    grid,
-    portrait,
-    title_mob,
-    secondary_block,
-    *,
-    accent: str = GOLD,
-    portrait_gap: float = 0.50,
-    title_gap: float = 0.64,
-):
-    safe_x = grid.safe_x
-    safe_top = grid.safe_y_top
-    safe_bot = grid.bottom_floor
-    y_mid = (safe_top + safe_bot) / 2.0
-
-    portrait.next_to([safe_x - portrait.width / 2.0, y_mid, 0.0], ORIGIN, buff=0)
-    if portrait.get_top()[1] > safe_top:
-        _ch07_offset(portrait, DOWN * (portrait.get_top()[1] - safe_top))
-    if portrait.get_bottom()[1] < safe_bot:
-        _ch07_offset(portrait, UP * (safe_bot - portrait.get_bottom()[1]))
-
-    col_right = float(portrait.get_left()[0]) - float(portrait_gap)
-    col_left = -safe_x
-    col_w = max(2.0, col_right - col_left)
-
-    logo_safe_title_w = max(3.5, col_right - grid.LOGO_CLEAR_LEFT_X)
-    if title_mob.width > logo_safe_title_w:
-        title_mob.scale_to_fit_width(logo_safe_title_w)
-    title_accent = Rectangle(
-        width=min(2.15, max(1.2, float(title_mob.width) * 0.42)),
-        height=0.055,
-        fill_color=accent,
-        fill_opacity=0.92,
-        stroke_width=0,
-    )
-    title_group = rtl_stack(title_mob, title_accent, buff=0.11, aligned_edge=RIGHT)
-    title_top = min(safe_top - 0.04, float(portrait.get_top()[1]) - 0.04)
-    title_group.next_to(
-        [col_right - title_group.width / 2.0, title_top - title_group.height / 2.0, 0.0],
-        ORIGIN,
-        buff=0,
-    )
-
-    sec_top_limit = float(title_group.get_bottom()[1]) - float(title_gap)
-    sec_avail_h = max(1.0, sec_top_limit - safe_bot)
-    if secondary_block.width > col_w:
-        secondary_block.scale_to_fit_width(col_w)
-    if secondary_block.height > sec_avail_h:
-        secondary_block.scale_to_fit_height(sec_avail_h)
-    secondary_block.next_to(
-        [col_right - secondary_block.width / 2.0, sec_top_limit - secondary_block.height / 2.0, 0.0],
-        ORIGIN,
-        buff=0,
-    )
-    if secondary_block.get_bottom()[1] < safe_bot:
-        _ch07_offset(secondary_block, UP * (safe_bot - secondary_block.get_bottom()[1]))
-    if secondary_block.get_left()[0] < col_left:
-        _ch07_offset(secondary_block, RIGHT * (col_left - secondary_block.get_left()[0]))
-
-    return title_group, secondary_block
 
 
 def _hemicycle_chamber(present_ratio: float = 261.0 / 329.0, radius: float = 1.68) -> VGroup:

@@ -1047,6 +1047,84 @@ def test_wave_a4b_shared_boxless_editorial_helpers_and_pruned_exports():
     assert callable(icon_text_row)
 
 
+def test_wave1b_consolidated_ch02_ch10_layout_helpers():
+    """Wave 1B: shared Ch02-Ch10 editorial, motion, scaled-label, and portrait helpers in components.layout."""
+    from types import SimpleNamespace
+    from manim import LEFT, RIGHT, UP, Circle, Line
+    from components.layout import (
+        accent_rail,
+        ar_single_label,
+        attach_float,
+        attach_flow_packets,
+        attach_pulse_glow,
+        attach_scan_line,
+        attach_spin,
+        bullet_line,
+        hairline,
+        layout_portrait_shot,
+        orbital_telemetry_ring,
+        rel_offset,
+        rtl_grid,
+        scaled_ar_label,
+        scaled_bullet_line,
+        takeaway_strip,
+        v_hairline,
+    )
+
+    assert abs(accent_rail(1.2, C.GOLD).height - 1.2) < 0.02
+    assert abs(hairline(6.0).width - 6.0) < 0.02
+    assert abs(v_hairline(2.8).height - 2.8) < 0.02
+
+    box = Rectangle(width=1.0, height=1.0)
+    rel_offset(box, UP * 0.5)
+    assert abs(box.get_center()[1] - 0.5) < 1e-4
+
+    lbl = ar_single_label("التحول الرقمي", max_width=5.0, size=38)
+    assert lbl.width <= 5.05
+    slbl = scaled_ar_label("تفاصيل ثانوية", max_width=4.0, size=24)
+    assert slbl.width <= 4.05
+    slbl_fit = scaled_ar_label("تفاصيل ثانوية طويلة جداً", max_width=2.5, size=24, fit_via_scale=True)
+    assert slbl_fit.width <= 2.55
+
+    bl = bullet_line("نقطة تحريرية واضحة", C.GOLD, max_width=6.0, use_ui_color=True)
+    assert bl.width <= 6.05
+    sbl = scaled_bullet_line("نقطة ثانوية", C.TEAL, max_width=5.0, size=24)
+    assert sbl.width <= 5.05
+    strip = takeaway_strip("الخلاصة: التنسيق قبل التوسّع", C.GOLD, width=10.8)
+    assert strip.width <= 10.85
+
+    ring = orbital_telemetry_ring(1.2)
+    assert len(ring.submobjects) == 4
+
+    static_scene = SimpleNamespace(animate_mode=False)
+    anim_scene = SimpleNamespace(animate_mode=True)
+    c1 = Circle(radius=0.5)
+    attach_float(static_scene, c1)
+    assert len(c1.updaters) == 0
+    attach_float(anim_scene, c1)
+    attach_pulse_glow(anim_scene, c1)
+    attach_spin(anim_scene, c1)
+    assert len(c1.updaters) == 3
+
+    ln = Line(LEFT * 2.0, RIGHT * 2.0)
+    pkts = attach_flow_packets(anim_scene, ln, count=3)
+    assert len(pkts) == 3
+    assert all(len(p.updaters) == 1 for p in pkts)
+    beam = Line(LEFT * 1.0, RIGHT * 1.0)
+    attach_scan_line(anim_scene, beam, axis="y", span=1.2)
+    assert len(beam.updaters) == 1
+
+    grid = rtl_grid()
+    portrait = Rectangle(width=2.6, height=3.9)
+    title_mob = ar_single_label("شخصية رئيسية", max_width=5.0, size=48)
+    sec_block = scaled_bullet_line("تصريح رسمي مختصر", C.GOLD, max_width=5.0, size=24)
+    tg, sb = layout_portrait_shot(grid, portrait, title_mob, sec_block)
+    assert portrait.get_right()[0] <= grid.safe_x + 0.05
+    assert tg.get_left()[0] >= grid.LOGO_CLEAR_LEFT_X - 0.05
+    assert sb.get_bottom()[1] >= grid.bottom_floor - 0.05
+
+
+
 
 
 

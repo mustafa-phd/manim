@@ -30,7 +30,6 @@ from manim import (
     Arrow,
     Circumscribe,
     DashedLine,
-    Dot,
     Group,
     Indicate,
     LaggedStartMap,
@@ -42,7 +41,6 @@ from manim import (
 
 from chapters._helpers import (
     CH02_PLATES,
-    ar_title,
     bar_chart_rtl,
     chapter_plate,
     framed_portrait_clean,
@@ -61,6 +59,12 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar_numeric_expr
 from components.icons import load_icon
+from components.layout import (
+    ar_single_label as _ch04_lbl,
+    bullet_line as _bullet_line,
+    scaled_ar_label as _ch04_scaled_lbl,
+    scaled_bullet_line as _scaled_bullet_line,
+)
 from components.realmedia import card as photo_card
 from components.tokens import EASE, C, text_color, ui_color
 from pipeline.common import CORAL, GOLD, SKY, TEAL
@@ -86,66 +90,15 @@ def _ch04_brand_icon(name: str, color: str, height: float = 0.40, bg: str = "#16
     )
 
 
-def _ch04_lbl(
-    text: str,
-    *,
-    max_width: float,
-    color: str = C.CREAM,
-    size: int = 38,
-    alignment: str = "RIGHT",
-):
-    """Single-line RTL Arabic label guaranteed >= 38pt."""
-    return ar_title(
-        text,
-        size=max(38, size),
-        color=text_color(color, C.BG),
-        max_width=max_width,
-        alignment=alignment,
-        max_lines=1,
-        strict_single_line=True,
-    )
-
-
-def _bullet(text: str, accent: str, max_width: float, size: int = 38) -> VGroup:
-    """Single-line RTL bullet with crisp dot marker."""
-    col = ui_color(accent, C.BG)
-    dot = Dot(radius=0.075, color=col, fill_opacity=0.95)
-    lbl = _ch04_lbl(text, max_width=max_width - 0.34, color=C.CREAM, size=size)
-    return rtl_row(dot, lbl, buff=0.18)
-
-
-def _ch04_scaled_lbl(
-    text: str,
-    *,
-    max_width: float,
-    color: str = C.CREAM,
-    size: int = 26,
-    alignment: str = "RIGHT",
-):
-    """Single-line RTL Arabic label scaled cleanly for portrait primary/secondary hierarchy."""
-    target = max(18, int(size))
-    base = max(38, target)
-    scale_ratio = target / float(base)
-    lbl = ar_title(
-        text,
-        size=base,
-        color=text_color(color, C.BG),
-        max_width=max_width / scale_ratio,
-        alignment=alignment,
-        max_lines=1,
-        strict_single_line=True,
-    )
-    if scale_ratio < 1.0:
-        lbl.scale(scale_ratio)
-    return lbl
-
-
-def _ch04_scaled_bullet(text: str, accent: str, max_width: float, size: int = 24) -> VGroup:
-    """Single-line RTL editorial bullet for portrait shots with clean dot marker."""
-    col = ui_color(accent, C.BG)
-    dot = Dot(radius=0.06, color=col, fill_opacity=0.95)
-    lbl = _ch04_scaled_lbl(text, max_width=max_width - 0.30, color=C.CREAM, size=size, alignment="RIGHT")
-    return rtl_row(dot, lbl, buff=0.16)
+_bullet = partial(_bullet_line, dot_radius=0.075, text_pad=0.34, use_ui_color=True)
+_ch04_scaled_bullet = partial(
+    _scaled_bullet_line,
+    dot_radius=0.06,
+    buff=0.16,
+    text_pad=0.30,
+    use_ui_color=True,
+    fit_via_scale=False,
+)
 
 
 def _pill_badge(

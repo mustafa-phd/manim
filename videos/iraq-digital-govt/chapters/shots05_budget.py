@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import math
 
-import numpy as np
 from episode_facts import (
     CUSTOMS_REVENUE_IQD_RANGE_AR,
     CUSTOMS_REVENUE_USD_FLOOR_BILLIONS,
@@ -53,6 +52,18 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar_numeric_expr
 from components.badges import bignum
+from components.layout import (
+    accent_rail as _accent_rail,
+    attach_float as _attach_float,
+    attach_flow_packets as _attach_flow_packets,
+    attach_pulse_glow as _attach_pulse_glow,
+    attach_spin as _attach_spin,
+    bullet_line as _bullet_line,
+    hairline as _hairline,
+    orbital_telemetry_ring as _orbital_telemetry_ring,
+    rel_offset as _offset,
+    takeaway_strip as _takeaway_strip,
+)
 from components.three_d import radial_gauge_3d
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL
@@ -60,109 +71,6 @@ from pipeline.common import CORAL, GOLD, SKY, TEAL
 CREAM = C.CREAM
 _SURFACE_DARK = "#170C33"
 _SURFACE_CARD = "#211245"
-
-
-# ------------------------------------------------------------------ Shared Editorial Primitives
-
-
-def _accent_rail(height: float, color: str, width: float = 0.08) -> Rectangle:
-    """Clean vertical editorial accent bar (no box clutter)."""
-    return Rectangle(
-        width=width,
-        height=height,
-        fill_color=color,
-        fill_opacity=0.95,
-        stroke_width=0,
-    )
-
-
-def _hairline(width: float, color: str = GOLD, opacity: float = 0.45) -> Line:
-    """Subtle horizontal editorial separator."""
-    return Line(
-        LEFT * (width / 2.0),
-        RIGHT * (width / 2.0),
-        color=color,
-        stroke_width=2.2,
-        stroke_opacity=opacity,
-    )
-
-
-def _bullet_line(text: str, accent: str, max_width: float, size: int = 38) -> VGroup:
-    """Strictly single-line RTL editorial bullet with crisp color dot (zero wrap)."""
-    dot = Dot(radius=0.075, color=accent)
-    lbl = ar_title(
-        text,
-        size=size,
-        color=CREAM,
-        max_width=max_width - 0.34,
-        alignment="RIGHT",
-        max_lines=1,
-        strict_single_line=True,
-    )
-    return rtl_row(dot, lbl, buff=0.18)
-
-
-def _takeaway_strip(text: str, accent: str, width: float = 11.10) -> VGroup:
-    """Full-width bottom editorial takeaway anchored by a crisp right accent bar."""
-    lbl = ar_title(
-        text,
-        size=40,
-        color=CREAM,
-        max_width=width - 0.55,
-        alignment="RIGHT",
-        max_lines=1,
-        strict_single_line=True,
-    )
-    bar = _accent_rail(max(0.66, float(lbl.height) + 0.14), accent, width=0.10)
-    row = rtl_row(bar, lbl, buff=0.24)
-    rule = _hairline(width, color=accent, opacity=0.38)
-    return VGroup(rule, row).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
-
-
-
-def _offset(mob, vec):
-    """Pure-relational offset via next_to(..., ORIGIN, buff=0)."""
-    return mob.next_to(mob.get_center() + vec, ORIGIN, buff=0)
-
-# ------------------------------------------------------------------ Shared Continuous Animation Updaters
-
-
-def _attach_float(scene, mob, amp: float = 0.045, freq: float = 1.6, phase: float = 0.0) -> None:
-    """Smooth continuous vertical levitation in animate_mode (zero impact on static PNG)."""
-    if not getattr(scene, "animate_mode", False):
-        return
-    state = {"t": phase, "prev_dy": 0.0}
-
-    def _upd(m, dt):
-        state["t"] += dt * freq
-        dy = amp * math.sin(state["t"])
-        _offset(m, UP * (dy - state["prev_dy"]))
-        state["prev_dy"] = dy
-
-    mob.add_updater(_upd)
-
-
-def _attach_pulse_glow(scene, mob, base_op: float = 0.28, amp: float = 0.18, freq: float = 2.4, phase: float = 0.0) -> None:
-    """Continuous breathing opacity pulse on glow rings/beacons in animate_mode."""
-    if not getattr(scene, "animate_mode", False):
-        return
-    state = {"t": phase}
-
-    def _upd(m, dt):
-        state["t"] += dt * freq
-        op = max(0.05, min(0.95, base_op + amp * math.sin(state["t"])))
-        m.set_stroke(opacity=op)
-        if m.get_fill_opacity() > 0.01:
-            m.set_fill(opacity=op * 0.45)
-
-    mob.add_updater(_upd)
-
-
-def _attach_spin(scene, mob, rate: float = 0.38) -> None:
-    """Continuous smooth orbital rotation around mob center in animate_mode."""
-    if not getattr(scene, "animate_mode", False):
-        return
-    mob.add_updater(lambda m, dt: m.rotate(rate * dt))
 
 
 def _attach_sway(scene, mob, max_angle: float = 0.045, freq: float = 1.4, phase: float = 0.0) -> None:
@@ -178,101 +86,6 @@ def _attach_sway(scene, mob, max_angle: float = 0.045, freq: float = 1.4, phase:
         state["prev_a"] = a
 
     mob.add_updater(_upd)
-
-
-def _attach_flow_packets(
-    scene,
-    line_mob: Line,
-    color: str = GOLD,
-    count: int = 3,
-    radius: float = 0.065,
-    speed: float = 0.52,
-    reverse: bool = False,
-) -> VGroup:
-    """Create glowing data/currency packets that travel continuously along `line_mob`."""
-    packets = VGroup()
-    for i in range(count):
-        alpha0 = (i + 0.35) / float(count)
-        pos = line_mob.point_from_proportion(1.0 - alpha0 if reverse else alpha0)
-        core = Dot(point=pos, radius=radius, color=color)
-        halo = Circle(
-            radius=radius * 2.0,
-            stroke_color=color,
-            stroke_width=1.8,
-            stroke_opacity=0.45,
-            fill_color=color,
-            fill_opacity=0.16,
-        ).next_to(pos, ORIGIN, buff=0)
-        pkt = VGroup(halo, core)
-        packets.add(pkt)
-        if getattr(scene, "animate_mode", False):
-            st = {"a": alpha0}
-
-            def _make_upd(state_dict, ln, rev):
-                def _upd(m, dt):
-                    state_dict["a"] = (state_dict["a"] + dt * speed) % 1.0
-                    p = 1.0 - state_dict["a"] if rev else state_dict["a"]
-                    m.next_to(ln.point_from_proportion(p), ORIGIN, buff=0)
-                return _upd
-
-            pkt.add_updater(_make_upd(st, line_mob, reverse))
-    return packets
-
-
-def _attach_scan_line(
-    scene,
-    beam_mob: Line,
-    axis: str = "y",
-    span: float = 1.4,
-    speed: float = 1.5,
-) -> None:
-    """Continuous harmonic audit/radar scanner sweep along X or Y axis."""
-    if not getattr(scene, "animate_mode", False):
-        return
-    state = {"t": 0.0, "prev": 0.0}
-    vec = UP if axis == "y" else RIGHT
-
-    def _upd(m, dt):
-        state["t"] += dt * speed
-        offset = (span * 0.5) * math.sin(state["t"])
-        _offset(m, vec * (offset - state["prev"]))
-        state["prev"] = offset
-
-    beam_mob.add_updater(_upd)
-
-
-def _orbital_telemetry_ring(radius: float, color: str = GOLD, accent: str = TEAL) -> VGroup:
-    """Crisp segmented orbital dial ring with glowing ticks for 3D gauges and emblems."""
-    outer = Circle(
-        radius=radius,
-        stroke_color=color,
-        stroke_width=2.0,
-        stroke_opacity=0.42,
-        fill_opacity=0.0,
-    )
-    arc1 = Arc(
-        radius=radius + 0.10,
-        start_angle=0.25,
-        angle=1.15,
-        stroke_color=color,
-        stroke_width=3.6,
-        stroke_opacity=0.88,
-    )
-    arc2 = Arc(
-        radius=radius + 0.10,
-        start_angle=math.pi + 0.25,
-        angle=1.15,
-        stroke_color=accent,
-        stroke_width=3.6,
-        stroke_opacity=0.82,
-    )
-    ticks = VGroup()
-    for k in range(12):
-        ang = k * (2.0 * math.pi / 12.0)
-        p0 = np.array([(radius - 0.06) * math.cos(ang), (radius - 0.06) * math.sin(ang), 0.0])
-        p1 = np.array([(radius + 0.05) * math.cos(ang), (radius + 0.05) * math.sin(ang), 0.0])
-        ticks.add(Line(p0, p1, color=color if k % 3 == 0 else accent, stroke_width=2.4 if k % 3 == 0 else 1.4, stroke_opacity=0.72))
-    return VGroup(outer, arc1, arc2, ticks)
 
 
 def container_plate(darken=0.38, tint=0.36, sat=0.58, blur=3.6):

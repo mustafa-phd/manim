@@ -59,6 +59,7 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar
 from components.badges import divider
+from components.layout import v_hairline as _ch09_hairline
 from components.realmedia import bg
 from components.shot_helpers import (
     _pulse_seq,
@@ -82,10 +83,6 @@ play_rehook_beat = partial(
     icon_name="exclamation-circle-fill",
     bottom_buff=1.55,
 )
-
-
-def _ch09_hairline(height: float = 3.2, color: str = HAIRLINE, stroke_width: float = 2.2, opacity: float = 0.60) -> Line:
-    return Line(UP * (height / 2.0), DOWN * (height / 2.0), color=color, stroke_width=stroke_width, stroke_opacity=opacity)
 
 
 def _official_seal(radius: float = 0.42, color: str = GOLD) -> VGroup:

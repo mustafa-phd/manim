@@ -74,6 +74,7 @@ from components.arabic import ar, ar_numeric_expr
 from components.badges import divider
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.icons import load_icon
+from components.layout import v_hairline as _ch10_hairline
 from components.realmedia import bg, card, enforce_uniform_portrait_dimensions
 from components.shot_helpers import (
     _pulse_seq,
@@ -129,10 +130,6 @@ play_rehook_beat = partial(
     icon_name="phone-fill",
     bottom_buff=1.55,
 )
-
-
-def _ch10_hairline(height: float = 3.2, color: str = HAIRLINE, stroke_width: float = 2.2, opacity: float = 0.60) -> Line:
-    return Line(UP * (height / 2.0), DOWN * (height / 2.0), color=color, stroke_width=stroke_width, stroke_opacity=opacity)
 
 
 def _metric_unit_line(num_text: str, unit_text: str, accent: str, *, num_size: int = 72, unit_size: int = 40) -> VGroup:

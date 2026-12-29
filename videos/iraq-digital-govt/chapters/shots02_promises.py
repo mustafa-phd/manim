@@ -9,6 +9,8 @@ animations and strict >=38pt mobile typography.
 """
 from __future__ import annotations
 
+from functools import partial
+
 from episode_facts import CASH_OUTSIDE_BANKS_PERCENT
 from manim import (
     DOWN,
@@ -52,6 +54,11 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.icons import load_icon
+from components.layout import (
+    ar_single_label as _ch02_lbl,
+    bullet_line as _bullet_line,
+    scaled_ar_label as _ch02_scaled_lbl,
+)
 from components.tokens import C, EASE, text_color, ui_color
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
@@ -64,51 +71,7 @@ def _ch02_icon(name: str, color: str, height: float = 0.44) -> VGroup:
     return load_icon(name, pack="bootstrap", color=ui_color(color, C.BG), height=height)
 
 
-def _ch02_lbl(text: str, *, max_width: float, color: str = C.CREAM, size: int = 38, alignment: str = "CENTER") -> VGroup:
-    """Strict >=38pt single-line Arabic label guaranteed to pass mobile layout-lint."""
-    return ar_title(
-        text,
-        size=max(38, int(size)),
-        color=text_color(color, C.BG),
-        max_width=max_width,
-        alignment=alignment,
-        max_lines=1,
-        strict_single_line=True,
-    )
-
-
-def _ch02_scaled_lbl(
-    text: str,
-    *,
-    max_width: float,
-    color: str = C.CREAM,
-    size: int = 26,
-    alignment: str = "RIGHT",
-) -> VGroup:
-    """Single-line RTL Arabic label scaled cleanly for portrait primary/secondary hierarchy."""
-    target = max(18, int(size))
-    base = max(38, target)
-    scale_ratio = target / float(base)
-    lbl = ar_title(
-        text,
-        size=base,
-        color=text_color(color, C.BG),
-        max_width=max_width / scale_ratio,
-        alignment=alignment,
-        max_lines=1,
-        strict_single_line=True,
-    )
-    if scale_ratio < 1.0:
-        lbl.scale(scale_ratio)
-    return lbl
-
-
-def _ch02_bullet_line(text: str, accent: str, max_width: float, size: int = 38) -> VGroup:
-    """Single-line RTL editorial bullet with crisp dot marker."""
-    col = ui_color(accent, C.BG)
-    dot = Dot(radius=0.07, color=col, fill_opacity=0.95)
-    lbl = _ch02_lbl(text, max_width=max_width - 0.32, color=C.CREAM, size=size, alignment="RIGHT")
-    return rtl_row(dot, lbl, buff=0.18)
+_ch02_bullet_line = partial(_bullet_line, dot_radius=0.07, text_pad=0.32, use_ui_color=True)
 
 
 def _editorial_context(
