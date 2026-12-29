@@ -2076,6 +2076,94 @@ def test_chapter_scoped_driver_word_cues_order_and_drift(tmp_path: Path):
     assert bad_cues["ok"] is False and ("c1" in bad_cues_str or "c2" in bad_cues_str) and "c3" in bad_cues_str
 
 
+def test_driver_word_cues_semantic_contiguity_order_and_filler_caps(tmp_path: Path):
+    """_audit_driver_word_cues enforces shot-prefix contiguity, SHOTS order parity, filler caps, and token spans."""
+    import json
+
+    cue_ep = tmp_path / "videos" / "sem_demo"
+    (cue_ep / "chapters").mkdir(parents=True)
+    words = [f"كلمة{i}" for i in range(160)]
+    text = " ".join(words)
+    (cue_ep / "script.txt").write_text(text + "\n", encoding="utf-8")
+    (cue_ep / "script_segments.json").write_text(
+        json.dumps({"segments": [{"segment_id": "seg_0001", "chapter": 1, "ar": text}]}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    # Positive: contiguous prefixes matching Chapter01.SHOTS, <= 4 consecutive fillers, bounded span
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s01.plate", "كلمة0", 0.0),\n'
+        '    ("s01.out", "كلمة10", 2.0),\n'
+        '    ("s02.plate", "كلمة20", 4.0),\n'
+        '    ("s02.out", "كلمة30", 6.0),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook, _s01.S02NoLaw)\n',
+        encoding="utf-8",
+    )
+    ok_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert ok_res["ok"] is True and not ok_res["violations"]
+
+    # Negative 1: interleaved shot key (s04.unit inside s01.*)
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s01.plate", "كلمة0", 0.0),\n'
+        '    ("s04.unit", "كلمة5", 1.0),\n'
+        '    ("s01.out", "كلمة10", 2.0),\n'
+        '    ("s04.out", "كلمة20", 4.0),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook, _s01.S04SecondAfterOil)\n',
+        encoding="utf-8",
+    )
+    inter_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert inter_res["ok"] is False and any("interleaved" in v for v in inter_res["violations"])
+
+    # Negative 2: misordered Chapter01.SHOTS vs cue prefixes
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s02.plate", "كلمة0", 0.0),\n'
+        '    ("s01.plate", "كلمة10", 2.0),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook, _s01.S02NoLaw)\n',
+        encoding="utf-8",
+    )
+    order_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert order_res["ok"] is False and any("does not match" in v for v in order_res["violations"])
+
+    # Negative 3: oversized consecutive filler lead/beat cues (> 4)
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s01.lead1", "كلمة0", 0.0),\n'
+        '    ("s01.lead2", "كلمة2", 0.5),\n'
+        '    ("s01.lead3", "كلمة4", 1.0),\n'
+        '    ("s01.lead4", "كلمة6", 1.5),\n'
+        '    ("s01.lead5", "كلمة8", 2.0),\n'
+        '    ("s01.out", "كلمة10", 2.5),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook,)\n',
+        encoding="utf-8",
+    )
+    filler_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert filler_res["ok"] is False and any("filler" in v for v in filler_res["violations"])
+
+    # Negative 4: oversized single-shot token span (> 125 tokens)
+    (cue_ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [\n'
+        '    ("s01.plate", "كلمة0", 0.0),\n'
+        '    ("s01.out", "كلمة140", 30.0),\n'
+        ']\n'
+        'class Chapter01:\n'
+        '    SHOTS = (_s01.S01Hook,)\n',
+        encoding="utf-8",
+    )
+    span_res = qc_local._audit_driver_word_cues(cue_ep, "videos/sem_demo")
+    assert span_res["ok"] is False and any("token cap" in v for v in span_res["violations"])
+
+
 def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Unified export profile registry in common.py and active SDR VMAF & XPSNR runners."""
     import json
@@ -2723,9 +2811,14 @@ def test_channel_branding_hero_title_font_weight_guard(tmp_path: Path, monkeypat
     assert any("Hero title weight regression" in v for v in thin_res["violations"])
 
     # 2b. Negative-injection test: Regular-weight #editorialPillarsText Alif path (stem/height=0.1435) fails QC
+    def _thin_alif_repl(m: re.Match[str]) -> str:
+        y0, x1, y1 = float(m.group(2)), float(m.group(3)), float(m.group(4))
+        thin_x0 = round(x1 - abs(y1 - y0) * 0.1435, 2)
+        return f"{m.group(1)}M{thin_x0:.2f} {y0:.2f}H{x1:.2f}V{y1:.2f}H{thin_x0:.2f}Z{m.group(5)}"
+
     thin_pillars_text, p_count = re.subn(
-        r'(<path\s+d=")M1079\.\d{2} 499\.54H1086\.00V531\.46H1079\.\d{2}Z(")',
-        r"\g<1>M1081.42 499.54H1086.00V531.46H1081.42Z\2",
+        r'(<path\s+d=")M1079\.\d{2} (\d+\.\d{2})H(1086\.00)V(\d+\.\d{2})H1079\.\d{2}Z(")',
+        _thin_alif_repl,
         fb_src,
         count=1,
     )
@@ -2844,6 +2937,83 @@ def test_channel_branding_hero_title_font_weight_guard(tmp_path: Path, monkeypat
         assert calls.get("hb_variations") == {"wght": 900.0}
         assert calls.get("instancer_limits") == {"wght": 900.0}
     arabic_mod.resolve_kufi_font_path.cache_clear()
+
+
+def test_channel_branding_banner_pillar_baseline_and_dot_alignment(tmp_path: Path):
+    """Verify channel-aligned banner pillars share one baseline and centered .pillarDot circles, and drift fails QC."""
+    import importlib.util
+    import re
+    from pipeline import brand_assets
+
+    # 1. Verify channel-aligned pillar labels (no legacy off-topic or forbidden non-tech terms)
+    assert len(brand_assets.BRAND_PILLARS_AR) == 3
+    for old_off_topic in ("الذكاء الاصطناعي", "البرمجة", "الأمن السيبراني"):
+        assert old_off_topic not in brand_assets.BRAND_PILLARS_AR
+    for forbidden in brand_assets.BRAND_FORBIDDEN_BANNER_TOPICS_AR:
+        assert forbidden not in brand_assets.BRAND_PILLARS_LABEL_AR
+
+    # 2. Positive checks on canonical YouTube and Facebook banner SVGs
+    for plat, fname in (("youtube", "banner_youtube.svg"), ("facebook", "banner_facebook.svg")):
+        res = brand_assets.brand_audit_banner_safe_zones(REPO_ROOT / "assets" / "brand" / fname, plat)
+        assert res["ok"] is True, (plat, res["violations"])
+        align = res["pillars_alignment"]
+        assert len(align["pillar_baselines"]) == 3
+        assert align["baseline_drift_px"] is not None
+        assert align["baseline_drift_px"] <= brand_assets.BANNER_PILLARS_MAX_BASELINE_DRIFT_PX, (plat, align)
+        assert align["max_dot_offset_px"] is not None
+        assert align["max_dot_offset_px"] <= brand_assets.BANNER_PILLARS_MAX_DOT_OFFSET_PX, (plat, align)
+
+    fb_src = (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
+
+    # 3. Negative-injection test: shift all Alif paths in the last pillar down by +3.5px -> baseline drift fails QC
+    parts = fb_src.split('class="pillarDot"')
+    assert len(parts) == 3
+
+    def _shift_alif_down(m: re.Match[str]) -> str:
+        x0, y0, x1, y1, x2 = (float(m.group(i)) for i in range(2, 7))
+        return f"{m.group(1)}M{x0:.2f} {y0 + 3.5:.2f}H{x1:.2f}V{y1 + 3.5:.2f}H{x2:.2f}Z{m.group(7)}"
+
+    alif_pat = r'(<path\s+d=")M(\d+\.\d{2}) (\d+\.\d{2})H(\d+\.\d{2})V(\d+\.\d{2})H(\d+\.\d{2})Z(")'
+    drifted_last, d_count = re.subn(alif_pat, _shift_alif_down, parts[2])
+    assert d_count >= 1
+    drifted_fb = tmp_path / "banner_facebook_drifted.svg"
+    drifted_fb.write_text('class="pillarDot"'.join([parts[0], parts[1], drifted_last]), encoding="utf-8")
+    drifted_res = brand_assets.brand_audit_banner_safe_zones(drifted_fb, "facebook")
+    assert drifted_res["ok"] is False
+    assert drifted_res["pillars_alignment"]["baseline_drift_px"] >= 3.0
+    assert any("Pillar baseline drift" in v for v in drifted_res["violations"])
+
+    # 4. Negative-injection test: shift .pillarDot circles downward by +6.5px -> dot misalignment fails QC
+    low_dot_svg, dot_count = re.subn(
+        r'(<circle\s+class="pillarDot"\s+cx="[^"]+"\s+cy=")([^"]+)(")',
+        lambda m: f"{m.group(1)}{float(m.group(2)) + 6.5:.2f}{m.group(3)}",
+        fb_src,
+    )
+    assert dot_count == 2
+    low_dot_fb = tmp_path / "banner_facebook_low_dot.svg"
+    low_dot_fb.write_text(low_dot_svg, encoding="utf-8")
+    low_dot_res = brand_assets.brand_audit_banner_safe_zones(low_dot_fb, "facebook")
+    assert low_dot_res["ok"] is False
+    assert low_dot_res["pillars_alignment"]["max_dot_offset_px"] >= 6.0
+    assert any("Pillar dot misalignment" in v for v in low_dot_res["violations"])
+
+    # 5. Negative-injection test: missing vertical Alif in a pillar group fails loudly instead of silently skipping
+    no_alif_last, rm_count = re.subn(alif_pat, "", parts[2])
+    assert rm_count >= 1
+    no_alif_fb = tmp_path / "banner_facebook_no_alif.svg"
+    no_alif_fb.write_text('class="pillarDot"'.join([parts[0], parts[1], no_alif_last]), encoding="utf-8")
+    no_alif_res = brand_assets.brand_audit_banner_safe_zones(no_alif_fb, "facebook")
+    assert no_alif_res["ok"] is False
+    assert any("Pillar baseline audit failed" in v for v in no_alif_res["violations"])
+
+    # 6. Direct baseline_y unit check on brand_shape_arabic_to_svg_paths (when shaping deps are installed)
+    if importlib.util.find_spec("uharfbuzz") and importlib.util.find_spec("fontTools"):
+        p_a, _ = brand_assets.brand_shape_arabic_to_svg_paths("الدفع الإلكتروني", font_weight="Bold", font_size=42.0, baseline_y=500.0)
+        p_b, _ = brand_assets.brand_shape_arabic_to_svg_paths("المنصات", font_weight="Bold", font_size=42.0, baseline_y=500.0)
+        y_bots_a = [r[3] for d in p_a if (r := brand_assets._brand_parse_alif_rect(d)) is not None]
+        y_bots_b = [r[3] for d in p_b if (r := brand_assets._brand_parse_alif_rect(d)) is not None]
+        assert y_bots_a and y_bots_b
+        assert abs(y_bots_a[0] - y_bots_b[0]) <= 0.05
 
 
 def test_final_sweep_smartphone_decimal_bignum_width_and_hierarchy_ast_guards(tmp_path):
@@ -4009,23 +4179,32 @@ def test_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
     live_ast = qc_local.audit_static_scene_and_rtl_ast(repo_root=REPO_ROOT)
     assert live_ast["ok"] is True and live_ast["violations"] == [], live_ast["violations"]
 
-    # 3. audit_episode_editorial_and_bidi_hygiene: rejects Arabic IraqPass (عراق باس) and Commercis (كوميرس)
-    #    across chapters, scripts, and captions
+    # 3. audit_episode_editorial_and_bidi_hygiene: rejects English IraqPass on screen/AR captions and Commercis (كوميرس),
+    #    while accepting canonical Arabic 'عراق باس'
     syn_ed = tmp_path / "videos" / "syn-brand"
     (syn_ed / "chapters").mkdir(parents=True)
     (syn_ed / "captions").mkdir(parents=True)
     (syn_ed / "chapters" / "shots01_brand.py").write_text(
-        'class S01Brand(ShotScene):\n    A = "تطبيق عراق باس وشركة كوميرس البريطانية"\n',
+        'class S01Brand(ShotScene):\n    A = "تطبيق IraqPass وشركة كوميرس البريطانية"\n',
         encoding="utf-8",
     )
-    (syn_ed / "script.txt").write_text("إطلاق تطبيق عراق باس ومذكرة كوميرسيس\n", encoding="utf-8")
-    (syn_ed / "captions" / "captions.ar.srt").write_text("1\n00:00:00,000 --> 00:00:02,000\nعراق باس مع كوميرس\n", encoding="utf-8")
+    (syn_ed / "script.txt").write_text("إطلاق تطبيق IraqPass ومذكرة كوميرسيس\n", encoding="utf-8")
+    (syn_ed / "captions" / "captions.ar.srt").write_text("1\n00:00:00,000 --> 00:00:02,000\nIraqPass مع كوميرس\n", encoding="utf-8")
     bad_brand = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ed, repo_root=tmp_path)
     assert bad_brand["ok"] is False
     jb = "\n".join(bad_brand["violations"])
-    assert "Arabic IraqPass transliteration forbidden" in jb
+    assert "English 'IraqPass' forbidden on screen" in jb
     assert "Arabic Commercis transliteration forbidden" in jb
     assert "shots01_brand.py" in jb and "script.txt" in jb and "captions.ar.srt" in jb
+
+    syn_ok = tmp_path / "videos" / "syn-brand-ok"
+    (syn_ok / "chapters").mkdir(parents=True)
+    (syn_ok / "chapters" / "shots01_ok.py").write_text(
+        'class S01Ok(ShotScene):\n    A = "تطبيق عراق باس"\n',
+        encoding="utf-8",
+    )
+    ok_brand = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ok, repo_root=tmp_path)
+    assert ok_brand["ok"] is True and ok_brand["violations"] == [], ok_brand["violations"]
 
     live_ed = qc_local.audit_episode_editorial_and_bidi_hygiene(repo_root=REPO_ROOT)
     assert live_ed["ok"] is True and live_ed["violations"] == [], live_ed["violations"]

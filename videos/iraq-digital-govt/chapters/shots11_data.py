@@ -10,7 +10,6 @@ node framework) with continuous multi-layered Manim animations (`MoveAlongPath`,
 from __future__ import annotations
 
 from functools import partial
-import math
 
 import numpy as np
 from episode_facts import (
@@ -35,7 +34,6 @@ from manim import (
     MoveAlongPath,
     Polygon,
     Prism,
-    Rotate,
     ShowPassingFlash,
     Sphere,
     VGroup,
@@ -481,7 +479,7 @@ class S90OneRoofOneApp(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("التطبيق الموحد للهوية", accent=TEAL, title_size=60)
 
-        # LEFT: Unified tall (~9:19.5) IraqPass smartphone UI mockup atop 3D pedestal plinth
+        # LEFT: Unified tall (~9:19.5) عراق باس smartphone UI mockup atop 3D pedestal plinth
         phone = _build_iraq_pass_phone(
             width=2.24,
             height=4.56,
@@ -489,10 +487,23 @@ class S90OneRoofOneApp(ShotScene):
             status_color=TEAL,
             title_text=None,
             sub_text=None,
+            emblem_text="؟",
+            show_scan_arc=False,
             show_qr=False,
             show_chip=False,
             show_bars=False,
             show_app_grid=True,
+            app_icons=(
+                ("grid-fill", C.TEAL),
+                ("passport-fill", C.SKY_LIGHT),
+                ("wallet2", C.GOLD),
+                ("heart-pulse-fill", C.CORAL),
+                ("person-vcard-fill", C.TEAL_LIGHT),
+                ("file-earmark-text-fill", C.GOLD_LIGHT),
+                ("building-fill", C.SKY_LIGHT),
+                ("qr-code-scan", C.TEAL),
+                ("gear-fill", C.CREAM),
+            ),
             show_dock=True,
             show_status_chrome=True,
         )
@@ -511,15 +522,14 @@ class S90OneRoofOneApp(ShotScene):
             pkts.add(pk)
         feed_stack = VGroup(*[VGroup(conduits[i], pkts[i]) for i in range(3)]).arrange(DOWN, buff=0.92)
 
-        # RIGHT (Primary / Beginning in RTL): English IraqPass brand lockup + 3 crisp single-line features
+        # RIGHT (Primary / Beginning in RTL): Arabic عراق باس brand lockup + 3 crisp single-line features
         ip_lbl = ar_title(
-            "IraqPass",
+            "عراق باس",
             size=SIZE.card_title,
             color=C.TEAL_LIGHT,
             max_width=4.20,
             alignment="RIGHT",
             strict_single_line=True,
-            allow_latin=True,
         )
         points = _editorial_list(
             [
@@ -541,6 +551,7 @@ class S90OneRoofOneApp(ShotScene):
             [(ip_lbl, "pop")] + [(r, "rise") for r in points.rows] + [(feed_stack, "create"), (phone_rig, "grow")],
             fg_motion=[
                 ("float", phone, {"amp": 0.03, "freq": 1.5}),
+                ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
                 ("pulse", feed_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
             ],
             **_hdr_kw(g, hdr),
@@ -552,7 +563,7 @@ class S90OneRoofOneApp(ShotScene):
             lambda: [
                 (
                     [
-                        Rotate(phone.scan_arc, angle=math.pi * 1.25),
+                        Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD),
                         LaggedStart(*[MoveAlongPath(pkts[i], conduits[i]) for i in range(3)], lag_ratio=0.18),
                     ],
                     1.20,
@@ -560,8 +571,7 @@ class S90OneRoofOneApp(ShotScene):
                 ),
                 (
                     [
-                        Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD),
-                        Rotate(phone.scan_arc, angle=math.pi * 0.75),
+                        Indicate(phone.bio_ring, scale_factor=1.10, color=TEAL),
                     ],
                     0.90,
                     EASE.standard,
@@ -588,8 +598,8 @@ class S91AppWithoutLaw(ShotScene):
 
         # RIGHT: Unified tall (~9:19.5) IraqPass smartphone mockup atop 3D pedestal plinth
         phone = _build_iraq_pass_phone(
-            width=2.04,
-            height=4.16,
+            width=1.34,
+            height=2.72,
             accent=C.TEAL_LIGHT,
             status_color=TEAL,
             title_text=None,
@@ -614,17 +624,18 @@ class S91AppWithoutLaw(ShotScene):
             show_dock=True,
             show_status_chrome=True,
         )
-        phone_plinth = plinth_3d(2.38, TEAL, height=0.14, depth=0.42, tilt_deg=(16, 0))
+        phone_plinth = plinth_3d(2.10, TEAL, height=0.14, depth=0.42, tilt_deg=(16, 0))
+        phone_unit = _centered_stack(phone, phone_plinth, buff=0.12)
         r_ttl = ar_title(
-            "IraqPass",
+            "عراق باس",
             size=SIZE.card_title,
             color=C.TEAL_LIGHT,
             max_width=3.80,
-            alignment="CENTER",
+            alignment="RIGHT",
             strict_single_line=True,
-            allow_latin=True,
         )
-        right_col = _centered_stack(phone, phone_plinth, r_ttl, buff=0.14)
+        r_sub = _editorial_line("تطبيق خدمات موحّد", TEAL, max_width=4.60, size=SIZE.body)
+        r_text = rtl_stack(r_ttl, r_sub, buff=0.20, aligned_edge=RIGHT)
 
         # LEFT: Concrete true-3D unwritten legal statute dossier + missing shield + crisp single-line facts
         statute_doc = dossier_3d(
@@ -652,14 +663,31 @@ class S91AppWithoutLaw(ShotScene):
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        l1 = _editorial_line("بلا قانون بيانات نافذ", CORAL, max_width=5.65, size=SIZE.body)
-        l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=5.65, size=SIZE.body)
-        left_col = rtl_stack(book, l_ttl, l1, l2, buff=0.20, aligned_edge=RIGHT)
+        l1 = _editorial_line("بلا قانون بيانات نافذ", CORAL, max_width=5.10, size=SIZE.body)
+        l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=5.10, size=SIZE.body)
+        l_text = rtl_stack(l_ttl, l1, l2, buff=0.18, aligned_edge=RIGHT)
 
-        # CENTER: Clean contrast divider vertically centered with both columns
-        vs_div = _v_divider(height=max(right_col.height, left_col.height), color=CORAL, opacity=0.55)
-        body = split_columns(right_col, left_col, buff=0.56, aligned_edge=ORIGIN, divider=vs_div)
-        g.place_in_body(body, header_mob=hdr, gap=0.32)
+        # CENTER: Clean contrast divider with paired icons on exact same Y and equal horizontal gap
+        icon_gap = 0.56
+        col_gap = 0.52
+        vs_div = _v_divider(height=max(phone_unit.height, book.height) + max(r_text.height, l_text.height) + 0.34, color=CORAL, opacity=0.55)
+        phone_unit.next_to(vs_div, RIGHT, buff=icon_gap)
+        book.next_to(vs_div, LEFT, buff=icon_gap)
+        book.match_y(phone_unit)
+        icon_row = Group(phone_unit, book)
+        icon_row.align_to(vs_div, UP)
+
+        y_ref_txt = Line(LEFT * 0.01, RIGHT * 0.01, stroke_opacity=0).next_to(icon_row, DOWN, buff=0.22)
+        r_text.next_to(vs_div, RIGHT, buff=col_gap).align_to(y_ref_txt, UP)
+        l_text.next_to(vs_div, LEFT, buff=col_gap).align_to(y_ref_txt, UP)
+
+        right_col = Group(phone_unit, r_text)
+        left_col = Group(book, l_text)
+        body = Group(right_col, vs_div, left_col)
+        g.place_in_body(body, header_mob=hdr, gap=0.24)
+        self.divider = vs_div
+        self.right_icon = phone_unit
+        self.left_icon = book
         cine(
             self,
             p,

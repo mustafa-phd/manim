@@ -2342,7 +2342,7 @@ class S08FourGoals(ShotScene):
         # 4 equal RTL columns (1 → 2 → 3 → 4 from RIGHT to LEFT) within 80% safe width (11.38)
         col_w = 2.54
         specs = (
-            ("1", "IraqPass", "هوية موحّدة", TEAL, C.TEAL_LIGHT, self._visual_iraq_pass_id),
+            ("1", "عراق باس", "هوية موحّدة", TEAL, C.TEAL_LIGHT, self._visual_iraq_pass_id),
             ("2", "خارج النفط", "إيرادات بديلة", CORAL, "#FFC4D2", self._visual_non_oil_chart),
             ("3", "تقليل الكاش", "دفع إلكتروني", GOLD, C.GOLD_LIGHT, self._visual_contactless_card),
             ("4", "سحابة وطنية", "توطين البيانات", SKY, "#B8E6FF", self._visual_sovereign_cloud),

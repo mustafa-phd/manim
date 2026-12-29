@@ -781,8 +781,7 @@ class S20CloudQuestion(ShotScene):
 
         x2_mob = shot_bignum("×2", size=38, color=text_color(C.GOLD_LIGHT, C.BG))
         dup_racks = VGroup(_mini_rack(CORAL), x2_mob, _mini_rack(CORAL)).arrange(LEFT, buff=0.14)
-
-        # Paired text blocks: BOLD headings (inline shield emblem on RIGHT) + 38pt NORMAL bullets
+        # Paired text blocks: BOLD headings (inline shield emblems on both sides) + 38pt NORMAL bullets
         shield_ic = load_icon("shield-lock-fill", pack="bootstrap", color=gold_c, height=0.46)
         r_ttl_txt = _ch03_primary_lbl("مركز 2023", max_width=3.70, color="#7CF5E2", size=50, alignment="RIGHT")
         r_ttl = rtl_row(shield_ic, r_ttl_txt, buff=0.16)
@@ -791,7 +790,9 @@ class S20CloudQuestion(ShotScene):
         r_b2 = _ch03_secondary_bullet("تجنب الازدواج", GOLD, 4.10, size=38, dot_radius=0.056)
         r_text = VGroup(r_ttl, r_rule, rtl_stack(r_b1, r_b2, buff=0.16, aligned_edge=RIGHT)).arrange(DOWN, buff=0.18)
 
-        l_ttl = _ch03_primary_lbl("خط موازٍ", max_width=3.90, color="#FFD6DE", size=46, alignment="CENTER")
+        dup_ic = load_icon("shield-fill-exclamation", pack="bootstrap", color=coral_c, height=0.46)
+        l_ttl_txt = _ch03_primary_lbl("خط موازٍ", max_width=3.70, color="#FFD6DE", size=46, alignment="RIGHT")
+        l_ttl = rtl_row(dup_ic, l_ttl_txt, buff=0.16)
         l_rule = Line(ORIGIN, LEFT * 3.90, color=coral_c, stroke_width=2.0, stroke_opacity=0.65)
         l_b1 = _ch03_secondary_bullet("كلفة مضاعفة", CORAL, 4.10, size=38, dot_radius=0.056)
         l_b2 = _ch03_secondary_bullet("ملكية البيانات؟", GOLD, 4.10, size=38, dot_radius=0.056)
@@ -827,6 +828,7 @@ class S20CloudQuestion(ShotScene):
         def _s20_motion(scene):
             attach_fg_float(scene, sovereign_rack, amp=0.04, freq=1.5, phase=0.0)
             attach_fg_pulse(scene, shield_ic, base_opacity=0.88, amp=0.10, freq=2.1, scale_amp=0.04)
+            attach_fg_pulse(scene, dup_ic, base_opacity=0.88, amp=0.10, freq=2.1, scale_amp=0.04)
             attach_fg_float(scene, dup_racks[0], amp=0.05, freq=1.8)
             attach_fg_float(scene, dup_racks[2], amp=0.05, freq=1.8, phase=1.2)
             scene.play(

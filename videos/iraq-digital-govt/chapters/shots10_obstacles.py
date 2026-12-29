@@ -341,12 +341,32 @@ class S78ThreeObstacles(ShotScene):
             alignment="CENTER",
             strict_single_line=True,
         )
-        col3 = Group(train_ring, train_sub).arrange(DOWN, buff=0.18)
-
         d1 = _ch10_hairline(height=3.40)
         d2 = _ch10_hairline(height=3.40)
-        row = rtl_row(col1, d1, col2, d2, col3, buff=0.34, aligned_edge=DOWN)
-        grid.place_in_body(row, header_mob=hdr, gap=0.56)
+        icon_gap = 0.40
+        # Anchor all 3 visual gauges/racks on exact same Y with exact equal horizontal gaps across d1 and d2
+        d1.next_to(sys_visual, RIGHT, buff=icon_gap)
+        net_gauge.next_to(d1, RIGHT, buff=icon_gap)
+        d2.next_to(sys_visual, LEFT, buff=icon_gap)
+        train_ring.next_to(d2, LEFT, buff=icon_gap)
+        net_gauge.match_y(sys_visual)
+        train_ring.match_y(sys_visual)
+        Group(net_gauge, sys_visual, train_ring).align_to(d1, UP)
+        d2.match_y(d1)
+
+        sys_head.next_to(sys_visual, DOWN, buff=0.22).match_x(sys_visual)
+        sub_anchor = Group(net_gauge, sys_head, train_ring)
+        net_sub.next_to(sub_anchor, DOWN, buff=0.18).match_x(net_gauge)
+        sys_sub.next_to(sub_anchor, DOWN, buff=0.18).match_x(sys_visual).match_y(net_sub)
+        train_sub.next_to(sub_anchor, DOWN, buff=0.18).match_x(train_ring).match_y(net_sub)
+
+        col1 = Group(net_gauge, net_sub)
+        col2 = Group(sys_visual, sys_head, sys_sub)
+        col3 = Group(train_ring, train_sub)
+        row = Group(col1, d1, col2, d2, col3)
+        grid.place_in_body(row, header_mob=hdr, gap=0.50)
+        self.dividers = (d1, d2)
+        self.row_icons = (net_gauge, sys_visual, train_ring)
 
         def go(scene):
             pkt = Dot(point=rack_r.get_left(), radius=0.075, color=SKY)
@@ -506,6 +526,7 @@ class S80GatewaysUnavailable(ShotScene):
 
         stripe_row = _blocked_row("Stripe", "stripe-s", "#8B86FF")
         paypal_row = _blocked_row("PayPal", "paypal", "#38B6FF")
+        global_cards = VGroup(stripe_row, paypal_row).arrange(DOWN, buff=0.20)
         r_status = ar_title(
             "غير مدعومة بالعراق",
             size=SIZE.body,
@@ -515,9 +536,6 @@ class S80GatewaysUnavailable(ShotScene):
             alignment="RIGHT",
             strict_single_line=True,
         )
-        r_inner = rtl_stack(r_title, stripe_row, paypal_row, r_status, buff=0.26, aligned_edge=RIGHT)
-        r_rail = Line(UP * (r_inner.height / 2.0), DOWN * (r_inner.height / 2.0), color=CORAL, stroke_width=5.0)
-        global_ui = rtl_row(r_rail, r_inner, buff=0.20, aligned_edge=UP)
 
         # LEFT (Secondary): Boxless Local Gateway Column with Shared ISO 7810 ID-1 3D Bank Card
         l_title = ar_title(
@@ -557,13 +575,40 @@ class S80GatewaysUnavailable(ShotScene):
             alignment="RIGHT",
             strict_single_line=True,
         )
-        l_inner = rtl_stack(l_title, pos_card, l_item1, l_item2, buff=0.24, aligned_edge=RIGHT)
-        l_rail = Line(UP * (l_inner.height / 2.0), DOWN * (l_inner.height / 2.0), color=TEAL, stroke_width=5.0)
-        local_ui = rtl_row(l_rail, l_inner, buff=0.20, aligned_edge=UP)
+        l_items = rtl_stack(l_item1, l_item2, buff=0.16, aligned_edge=RIGHT)
 
-        vdiv = _ch10_hairline(height=max(global_ui.height, local_ui.height))
-        comp = rtl_row(global_ui, vdiv, local_ui, buff=0.46, aligned_edge=ORIGIN)
-        grid.place_in_body(comp, header_mob=hdr, gap=0.52)
+        # Anchor paired visual emblems directly to center divider vdiv with exact Y & gap symmetry
+        icon_gap = 0.56
+        col_gap = 0.52
+        vdiv = _ch10_hairline(height=4.35)
+        global_cards.next_to(vdiv, RIGHT, buff=icon_gap)
+        pos_card.next_to(vdiv, LEFT, buff=icon_gap)
+        pos_card.match_y(global_cards)
+        icon_row = VGroup(global_cards, pos_card)
+        icon_row.match_y(vdiv)
+
+        y_ref_top = Line(LEFT * 0.01, RIGHT * 0.01, stroke_opacity=0).next_to(icon_row, UP, buff=0.28)
+        r_title.next_to(vdiv, RIGHT, buff=col_gap).align_to(y_ref_top, DOWN)
+        l_title.next_to(vdiv, LEFT, buff=col_gap).align_to(y_ref_top, DOWN)
+
+        y_ref_bot = Line(LEFT * 0.01, RIGHT * 0.01, stroke_opacity=0).next_to(icon_row, DOWN, buff=0.28)
+        r_status.next_to(vdiv, RIGHT, buff=col_gap).align_to(y_ref_bot, UP)
+        l_items.next_to(vdiv, LEFT, buff=col_gap).align_to(y_ref_bot, UP)
+
+        r_inner = VGroup(r_title, global_cards, r_status)
+        l_inner = VGroup(l_title, pos_card, l_items)
+        rail_h = max(float(r_inner.height), float(l_inner.height))
+        r_rail = Line(UP * (rail_h / 2.0), DOWN * (rail_h / 2.0), color=CORAL, stroke_width=5.0).next_to(r_inner, RIGHT, buff=0.22).match_y(r_inner)
+        l_rail = Line(UP * (rail_h / 2.0), DOWN * (rail_h / 2.0), color=TEAL, stroke_width=5.0).next_to(l_inner, LEFT, buff=0.22).match_y(l_inner)
+        global_ui = VGroup(r_rail, r_inner)
+        local_ui = VGroup(l_rail, l_inner)
+        vdiv.match_y(global_ui)
+
+        comp = VGroup(global_ui, vdiv, local_ui)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.40)
+        self.divider = vdiv
+        self.right_icon = global_cards
+        self.left_icon = pos_card
 
         attach_pulse_glow(self, l_rail, base_op=0.82, amp=0.16, freq=2.2)
 
@@ -847,7 +892,7 @@ class S81dLocal(ShotScene):
         )
 
         # RIGHT (Primary): Smart Card Graphic + 1,000 دينار + explicit دينار remainder + deduction bar
-        card_icon = RoundedRectangle(corner_radius=0.08, width=1.22, height=0.78, fill_color=PANEL_ALT, fill_opacity=0.96, stroke_color=TEAL, stroke_width=2.6)
+        card_icon = RoundedRectangle(corner_radius=0.08, width=1.22, height=0.84, fill_color=PANEL_ALT, fill_opacity=0.96, stroke_color=TEAL, stroke_width=2.6)
         chip = RoundedRectangle(corner_radius=0.03, width=0.28, height=0.22, fill_color=GOLD, fill_opacity=0.92, stroke_width=0).match_x(card_icon).match_y(card_icon)
         card_grp = VGroup(card_icon, chip)
         r_hero, _, _ = build_inline_metric_unit(
@@ -857,7 +902,6 @@ class S81dLocal(ShotScene):
         r_lbl = ar_title("بطاقة محلية", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
         r_rem = ar_title("يبقى 99,000 دينار", size=SIZE.body, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         r_bar = _deduction_split_bar(0.01, GOLD, width=4.80, height=0.20)
-        right_col = rtl_stack(r_top, r_lbl, r_rem, r_bar, buff=0.14, aligned_edge=RIGHT)
 
         # LEFT (Secondary): QR Matrix Graphic + Scanline + 500 دينار + explicit دينار remainder + 0.5% deduction bar
         qr_frame = RoundedRectangle(corner_radius=0.08, width=0.84, height=0.84, fill_color=PANEL_ALT, fill_opacity=0.96, stroke_color=SKY, stroke_width=2.6)
@@ -876,10 +920,28 @@ class S81dLocal(ShotScene):
         l_lbl = ar_title("بطاقة بالرمز", size=SIZE.card_title, color="#B8E6FF", max_width=4.8, alignment="RIGHT", strict_single_line=True)
         l_rem = ar_title("يبقى 99,500 دينار", size=SIZE.body, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         l_bar = _deduction_split_bar(0.005, CORAL, width=4.80, height=0.20)
-        left_col = rtl_stack(l_top, l_lbl, l_rem, l_bar, buff=0.14, aligned_edge=RIGHT)
 
+        # Anchor paired top rows directly to vdiv with exact Y and gap symmetry
+        icon_gap = 0.50
         vdiv = _ch10_hairline(height=2.65)
-        cols = split_columns(right_col, left_col, buff=0.50, aligned_edge=ORIGIN, divider=vdiv)
+        r_top.next_to(vdiv, RIGHT, buff=icon_gap)
+        l_top.next_to(vdiv, LEFT, buff=icon_gap)
+        l_top.match_y(r_top)
+        top_row = VGroup(r_top, l_top)
+        top_row.align_to(vdiv, UP)
+
+        r_sub = rtl_stack(r_lbl, r_rem, r_bar, buff=0.14, aligned_edge=RIGHT)
+        l_sub = rtl_stack(l_lbl, l_rem, l_bar, buff=0.14, aligned_edge=RIGHT)
+        y_ref_sub = Line(LEFT * 0.01, RIGHT * 0.01, stroke_opacity=0).next_to(top_row, DOWN, buff=0.16)
+        r_sub.next_to(vdiv, RIGHT, buff=icon_gap).align_to(y_ref_sub, UP)
+        l_sub.next_to(vdiv, LEFT, buff=icon_gap).align_to(y_ref_sub, UP)
+
+        right_col = VGroup(r_top, r_sub)
+        left_col = VGroup(l_top, l_sub)
+        cols = VGroup(right_col, vdiv, left_col)
+        self.divider = vdiv
+        self.right_icon = r_top
+        self.left_icon = l_top
 
         foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
         foot_l1_txt = ar_title("الدفع بواسطة كي · محفظة كي", size=SIZE.body, color=C.TEAL_LIGHT, max_width=9.6, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
@@ -1294,8 +1356,7 @@ class S83NoDisputeMechanism(ShotScene):
         r_model = VGroup(VGroup(r_term, r_screen), r_plinth).arrange(DOWN, buff=0.06)
         r_head = ar_title("التاجر", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=3.6, alignment="CENTER", strict_single_line=True)
         r_body = ar_title("بلا مسار تحكيم", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.85, alignment="CENTER", strict_single_line=True)
-        merchant = VGroup(r_model, r_head, r_body).arrange(DOWN, buff=0.20)
-        frame_3d_safe(merchant)
+        r_txt = VGroup(r_head, r_body).arrange(DOWN, buff=0.18)
 
         # CENTER: 3D Broken Escrow Bridge (two fractured 3D piers + pulsing coral '?' beacon)
         pier_r = Prism(dimensions=[1.05, 0.20, 0.26], fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
@@ -1320,12 +1381,29 @@ class S83NoDisputeMechanism(ShotScene):
         l_model = VGroup(VGroup(l_phone, l_phone_bar), l_plinth).arrange(DOWN, buff=0.06)
         l_head = ar_title("المشتري", size=SIZE.card_title, color="#B8E6FF", max_width=3.6, alignment="CENTER", strict_single_line=True)
         l_body = ar_title("استرجاع غامض", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.85, alignment="CENTER", strict_single_line=True)
-        buyer = VGroup(l_model, l_head, l_body).arrange(DOWN, buff=0.20)
+        l_txt = VGroup(l_head, l_body).arrange(DOWN, buff=0.18)
+
+        # Anchor both terminal models directly to center bridge with exact Y and equal horizontal gap
+        icon_gap = 0.28
+        r_model.next_to(bridge, RIGHT, buff=icon_gap)
+        l_model.next_to(bridge, LEFT, buff=icon_gap)
+        l_model.match_y(r_model)
+        bridge.match_y(r_model)
+        models_row = VGroup(r_model, l_model)
+
+        r_txt.next_to(models_row, DOWN, buff=0.22).match_x(r_model)
+        l_txt.next_to(models_row, DOWN, buff=0.22).match_x(l_model).align_to(r_txt, UP)
+
+        merchant = VGroup(r_model, r_txt)
+        buyer = VGroup(l_model, l_txt)
+        frame_3d_safe(merchant)
         frame_3d_safe(buyer)
 
-        comp = rtl_row(merchant, bridge, buyer, buff=0.20, aligned_edge=DOWN)
-        bridge.match_y(r_model)
+        comp = VGroup(merchant, bridge, buyer)
         grid.place_in_body(comp, header_mob=hdr, gap=0.46)
+        self.divider = bridge
+        self.right_icon = r_model
+        self.left_icon = l_model
 
         pkts_r = attach_flow_packets(self, rail_r, color=GOLD, count=2, radius=0.055, speed=0.55)
         pkts_l = attach_flow_packets(self, rail_l, color=SKY, count=2, radius=0.055, speed=0.55)
