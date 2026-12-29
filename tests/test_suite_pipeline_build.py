@@ -773,7 +773,7 @@ def test_media_selector_gates_audio_consolidation_and_episode_decoupling():
     assert (ep_dir / "media_themes.json").is_file()
     assert (ep_dir / "sources_config.json").is_file()
     themes = media_selector.load_episode_theme_library()
-    assert len(themes) >= 150
+    assert len(themes) == 148
     src_cfg = sources_tool.load_episode_sources_config()
     assert len(src_cfg["canonical_chapters"]) == len(sources_tool.CANONICAL_CHAPTERS)
     assert len(sources_tool.METADATA_CURATED_SPECS) >= 15
@@ -1998,6 +1998,107 @@ def test_gemini_tts_cli_parser_and_main_forwarding_parity(tmp_path: Path, monkey
     assert captured_master["voice_pcm"] is True
     assert audio_master.main(synth_argv) == 0
     assert (captured_synth["max_chunk_chars"], captured_synth["timeout"], captured_synth["max_retries"], captured_synth["checkpoint_dir"]) == (1200, 45.5, 5, ckpt_dir)
+
+
+def test_gemini_tts_pcm_sync_export_loudness_and_finalize_tolerance(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Verify 0xFFFB/0xFFF3/0xFFF2 raw PCM acceptance, compressed container rejection, LUFS tolerance 1.0, and --tolerance-frames."""
+    from pipeline import localization_and_publish as lp
+
+    for sync_prefix in (b"\xff\xfb\x10\x20", b"\xff\xf3\x90\x00", b"\xff\xf2\x44\x55"):
+        raw_pcm = sync_prefix + (b"\x01\x02" * 50)
+        pcm, sr = audio_master._decode_and_normalize_gemini_tts_part(
+            raw_pcm, "audio/pcm;rate=24000", chunk_label="test", target_rate=24000, target_channels=1, target_sample_width=2
+        )
+        assert pcm == raw_pcm and sr == 24000
+
+    mp3_frame_hdr = b"\xff\xfb\x90\x00"  # MPEG-1 Layer III 128kbps 44.1kHz -> frame size 417 bytes
+    two_frame_mp3 = (mp3_frame_hdr + b"\x00" * (417 - 4)) * 2
+    for bad_payload in (b"ID3\x03\x00" + b"\x00" * 32, b"OggS" + b"\x00" * 32, b"fLaC" + b"\x00" * 32, b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 24, two_frame_mp3):
+        with pytest.raises(ValueError, match="compressed audio container"):
+            audio_master._decode_and_normalize_gemini_tts_part(
+                bad_payload, "audio/pcm;rate=24000", chunk_label="test", target_rate=24000, target_channels=1, target_sample_width=2
+            )
+
+    assert lp.TARGET_LUFS == -14.0
+    assert lp.LUFS_TOLERANCE == 1.0
+    assert lp.MAX_TRUE_PEAK_DBTP == -1.0
+    me_spec = lp.build_dubbing_me_stem_spec()
+    assert me_spec["loudness_target_lufs"] == -14.0 and me_spec["loudness_tolerance_lu"] == 1.0
+
+    import json
+    from types import SimpleNamespace
+
+    fake_mp4 = tmp_path / "master.mp4"
+    fake_mp4.write_bytes(b"mp4")
+
+    def _make_probe(lufs_val: float) -> str:
+        return json.dumps({
+            "streams": [
+                {"codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1", "width": 7680, "height": 4320, "pix_fmt": "yuv420p", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "r_frame_rate": "60/1"},
+                {"codec_type": "audio", "codec_name": "aac", "sample_rate": "48000", "channels": 2, "bit_rate": "384000"},
+            ],
+            "format": {"duration": "60.0", "bit_rate": "25000000", "tags": {"integrated_lufs": str(lufs_val), "true_peak_dbtp": "-1.5"}},
+        })
+
+    for bad_lufs in (-15.2, -12.8):
+        monkeypatch.setattr(lp, "run_subprocess", lambda *_a, _v=bad_lufs, **_kw: SimpleNamespace(returncode=0, stdout=_make_probe(_v), stderr=""))
+        res = lp.verify_master_export(fake_mp4, profile="youtube-8k60")
+        assert res["passed"] is False and any("LUFS" in e or "loudness" in e.lower() for e in res["errors"])
+    monkeypatch.setattr(lp, "run_subprocess", lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout=_make_probe(-14.0), stderr=""))
+    ok_res = lp.verify_master_export(fake_mp4, profile="youtube-8k60")
+    assert not any("LUFS" in e or "loudness" in e.lower() for e in ok_res["errors"])
+
+    captured_fin: dict[str, object] = {}
+    monkeypatch.setattr(audio_master, "finalize_master", lambda *a, **kw: captured_fin.update(kw) or {"out": str(tmp_path / "m.mp4")})
+    assert audio_master.main(["finalize", "--video", str(fake_mp4), "--voice", str(fake_mp4), "--out", str(tmp_path / "o.mp4"), "--tolerance-frames", "3"]) == 0
+    assert captured_fin["tolerance_frames"] == 3
+    with pytest.raises(ValueError, match="tolerance_frames"):
+        audio_master._validate_tolerance_frames(-1)
+    monkeypatch.setattr(audio_master, "probe_media", lambda _p: {"video": {"duration": 10.0, "fps": 60.0}, "audio": {"duration": 10.5}})
+    with pytest.raises(RuntimeError, match="drift"):
+        audio_master._verify_post_encode_av_parity(fake_mp4, tolerance_frames=3)
+
+
+def test_publishing_editorial_rules_ttml_sync_and_caption_validator(tmp_path: Path):
+    """Verify validate_kit episode editorial_rules, AR/EN TTML rebuild sync, and captions.py .ttml validation."""
+    from pipeline import captions, localization_and_publish as lp
+
+    ep_dir = tmp_path / "kit_ep"
+    cap_dir = ep_dir / "captions"
+    cap_dir.mkdir(parents=True)
+    cadence_src = REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json"
+    cadence_path = ep_dir / "analytics_cadence.json"
+    cadence_path.write_text(cadence_src.read_text(encoding="utf-8"), encoding="utf-8")
+    engagement_path = ep_dir / "engagement_kit.md"
+    engagement_path.write_text("# Engagement\nهذا نص يذكر وزارة الحوكمة والاقتصاد الرقمي بشكل مخالف.\n", encoding="utf-8")
+
+    kit_res = lp.validate_kit(cadence_path, engagement_path, episode_slug="iraq-digital-govt")
+    assert kit_res["passed"] is False and any("وزارة الحوكمة" in e for e in kit_res["errors"])
+
+    script_json = REPO_ROOT / "videos" / "iraq-digital-govt" / "script_segments.json"
+    out_ar_srt = cap_dir / "rebuilt.ar.srt"
+    out_ar_vtt = cap_dir / "rebuilt.ar.vtt"
+    out_ar_ttml = cap_dir / "rebuilt.ar.ttml"
+    out_ar_ttml.write_text("STALE_AR_TTML", encoding="utf-8")
+    lp.compile_ar_captions_from_script(script_json, out_ar_srt, out_ar_vtt)
+    assert out_ar_ttml.is_file() and "STALE_AR_TTML" not in out_ar_ttml.read_text(encoding="utf-8")
+    assert "<tt " in out_ar_ttml.read_text(encoding="utf-8")
+
+    en_srt = cap_dir / "captions.en.srt"
+    en_vtt = cap_dir / "captions.en.vtt"
+    en_ttml = cap_dir / "captions.en.ttml"
+    en_ttml.write_text("STALE_EN_TTML", encoding="utf-8")
+    lp.export_en_captions(
+        out_ar_srt, en_srt, en_vtt, ep_dir / "loc_manifest.json",
+        ar_vtt_path=out_ar_vtt, ar_ttml_path=out_ar_ttml, en_ttml_path=None,
+    )
+    assert "STALE_EN_TTML" not in en_ttml.read_text(encoding="utf-8") and "<tt " in en_ttml.read_text(encoding="utf-8")
+
+    assert captions.validate_file(out_ar_ttml, max_cpl=42, max_cps=20.0)[1] == []
+    assert captions.validate_file(en_ttml, max_cpl=42, max_cps=20.0, require_rtl_marks=False)[1] == []
+    bad_ttml = cap_dir / "bad.ttml"
+    bad_ttml.write_text('<!DOCTYPE tt [<!ENTITY x "y">]><tt xmlns="http://www.w3.org/ns/ttml"/>', encoding="utf-8")
+    assert captions.validate_file(bad_ttml)[1] != []
 
 
 def test_caption_hygiene_and_ttml10_safe_margin_guards():

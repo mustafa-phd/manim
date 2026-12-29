@@ -2434,7 +2434,7 @@ def test_apca_thresholds_alignment_and_ast_typography_rules(tmp_path: Path):
         "class S01Bad(ShotScene):\n    def construct(self):\n"
         "        a = DecimalNumber(5, mob_class=Text)\n"
         "        b = ar_title('عنوان', max_width=11.2)\n"
-        "        c = bignum('10%', size=30)\n",
+        "        c = bignum('10%', size=18)\n",
         encoding="utf-8",
     )
     bad_ast = qc_local.audit_static_scene_and_rtl_ast(episode_dir=bad_ep, repo_root=tmp_path)
@@ -2442,7 +2442,7 @@ def test_apca_thresholds_alignment_and_ast_typography_rules(tmp_path: Path):
     joined_bad = "\n".join(bad_ast["violations"])
     assert "DecimalNumber(..., mob_class=Text)" in joined_bad
     assert "max_width=11.2 exceeds 10.4" in joined_bad
-    assert "bignum() size=30 < 38pt" in joined_bad
+    assert f"bignum() size=18 < {tok.MIN_FONT_SIZE}pt" in joined_bad
 
     ok_ep = tmp_path / "videos" / "ok_ep"
     (ok_ep / "chapters").mkdir(parents=True)
@@ -3030,6 +3030,214 @@ def test_episode_editorial_rules_data_driven_not_hardcoded(tmp_path):
     )
     res = qc_local._audit_metadata_seo(ep_dir, "videos/generic-episode", [])
     assert not any("non-canonical term" in v for v in res["violations"])
+
+
+@pytest.mark.requires_pil
+def test_image_bomb_ttml_encoding_font_portability_and_ast_guard(tmp_path, monkeypatch):
+    """Verify 64 MP cap, BOM-aware TTML DTD/NUL guard, portable Kufi font resolution, and raw Image.open AST guard."""
+    import struct
+    import zlib
+    from pipeline import brand_assets, media_selector
+
+    def _make_fake_png_header(w: int, h: int) -> bytes:
+        ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+        crc = zlib.crc32(b"IHDR" + ihdr) & 0xFFFFFFFF
+        return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + struct.pack(">I", crc) + b"\x00\x00\x00\x00IEND\xaeB`\x82"
+
+    for dims in ((9000, 9000), (14000, 14000)):
+        with pytest.raises(ValueError):
+            media_selector.decode_validated_image_bytes(_make_fake_png_header(*dims))
+
+    bomb_png = tmp_path / "logo_nobg.png"
+    bomb_png.write_bytes(_make_fake_png_header(9000, 9000))
+    for name in ("logo_master_4096.png", "banner_youtube_2560x1440.png", "banner_facebook_1640x924.png", "logo_avatar_1080.png"):
+        (tmp_path / name).write_bytes(_make_fake_png_header(9000, 9000))
+    with pytest.raises(ValueError):
+        brand_assets.brand_audit_png_masters_and_downscale(tmp_path)
+
+    valid_ttml = '<tt xmlns="http://www.w3.org/ns/ttml" xml:lang="en"><body><div><p begin="00:00:00.000" end="00:00:02.000">Valid cue</p></div></body></tt>'
+    assert qc_local.validate_ttml_xml(valid_ttml.encode("utf-8"))["ok"] is True
+    assert qc_local.validate_ttml_xml(valid_ttml.encode("utf-16"))["ok"] is True
+    dtd_xml = '<!DOCTYPE tt [<!ENTITY xxe "pwn">]><tt xmlns="http://www.w3.org/ns/ttml"><body><div><p>&xxe;</p></div></body></tt>'
+    for enc in ("utf-8", "utf-16", "utf-16-le", "utf-16-be", "utf-32"):
+        res = qc_local.validate_ttml_xml(dtd_xml.encode(enc))
+        assert res["ok"] is False, f"Expected DTD rejection for {enc}: {res}"
+    assert qc_local.validate_ttml_xml(b"<tt>\x00</tt>")["ok"] is False
+
+    fdir = tmp_path / "fonts"
+    fdir.mkdir()
+    bold_f = fdir / "NotoKufiArabic-Bold.ttf"
+    xbold_f = fdir / "NotoKufiArabic-ExtraBold.ttf"
+    bold_f.write_bytes(b"TTF")
+    xbold_f.write_bytes(b"TTF")
+    from components import arabic as arabic_mod
+
+    arabic_mod.resolve_kufi_font_path.cache_clear()
+    monkeypatch.setenv("NOTO_KUFI_FONT_PATH", str(bold_f))
+    assert brand_assets._brand_find_kufi_font("Bold") == bold_f
+    monkeypatch.delenv("NOTO_KUFI_FONT_PATH", raising=False)
+    monkeypatch.setenv("NOTO_KUFI_FONT_DIR", str(fdir))
+    arabic_mod.resolve_kufi_font_path.cache_clear()
+    assert brand_assets._brand_find_kufi_font("Bold") == bold_f
+    assert brand_assets._brand_find_kufi_font("ExtraBold") == xbold_f
+    arabic_mod.resolve_kufi_font_path.cache_clear()
+
+    repo_ast = qc_local.audit_static_scene_and_rtl_ast(repo_root=REPO_ROOT)
+    assert not any("raw Image.open" in v for v in repo_ast["violations"])
+    fake_repo = tmp_path / "fake_repo"
+    (fake_repo / "pipeline").mkdir(parents=True)
+    (fake_repo / "pipeline" / "bad_open.py").write_text("from PIL import Image\ndef f(p):\n    return Image.open(p)\n", encoding="utf-8")
+    bad_ast = qc_local.audit_static_scene_and_rtl_ast(repo_root=fake_repo)
+    assert bad_ast["ok"] is False and any("raw Image.open" in v for v in bad_ast["violations"])
+
+
+@pytest.mark.requires_pil
+def test_single_pass_ast_git_batch_portrait_parity_and_logo_cache(tmp_path, monkeypatch):
+    """Verify single-pass AST scan, zero per-clip git log -n 1, portrait Pillow fallback parity, and content-hashed logo cache."""
+    import ast
+    from PIL import Image
+
+    parse_calls: list[str] = []
+    orig_parse = ast.parse
+
+    def _counting_parse(src, *args, **kwargs):
+        parse_calls.append("x")
+        return orig_parse(src, *args, **kwargs)
+
+    fake_repo = tmp_path / "ast_repo"
+    ch_dir = fake_repo / "videos" / "iraq-digital-govt" / "chapters"
+    ch_dir.mkdir(parents=True)
+    (ch_dir / "shots01_demo.py").write_text("class S01(BaseShotScene):\n    x = 1\n", encoding="utf-8")
+    (fake_repo / "pipeline").mkdir()
+    (fake_repo / "pipeline" / "mod.py").write_text("def ok():\n    return 1\n", encoding="utf-8")
+    monkeypatch.setattr(ast, "parse", _counting_parse)
+    ast_res = qc_local.audit_static_scene_and_rtl_ast(repo_root=fake_repo)
+    assert len(parse_calls) == 2 and not any("bypass" in v for v in ast_res["violations"])
+    assert qc_local._audit_smartphone_and_typography_ast(orig_parse("x = 1\n"), "a.py") == []
+    monkeypatch.setattr(ast, "parse", orig_parse)
+
+    git_cmds: list[list[str]] = []
+    orig_run = qc_local._common_run_subprocess
+
+    def _spy_run(cmd, *args, **kwargs):
+        git_cmds.append(list(cmd))
+        return orig_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(qc_local, "_common_run_subprocess", _spy_run)
+    qc_local.check_clip_freshness(repo_root=REPO_ROOT)
+    assert not any(c[:4] == ["git", "log", "-n", "1"] for c in git_cmds)
+
+    img = Image.new("RGB", (120, 120), (14, 17, 23))
+    for y in range(25, 95):
+        for x in range(35, 85):
+            img.putpixel((x, y), (185, 130, 100))
+    v_default = qc_local._portrait_audit_halo_backdrop_and_framing(
+        img, "demo.jpg", max_cutout_halo_score=2.0, max_backdrop_chroma_std=18.0, min_face_height_ratio=0.18, max_face_height_ratio=0.72
+    )
+    v_pillow = qc_local._portrait_audit_halo_backdrop_and_framing(
+        img, "demo.jpg", max_cutout_halo_score=2.0, max_backdrop_chroma_std=18.0, min_face_height_ratio=0.18, max_face_height_ratio=0.72, use_numpy=False
+    )
+    assert v_default == v_pillow
+
+    layout_src = (REPO_ROOT / "components" / "layout.py").read_text(encoding="utf-8")
+    assert "_MTIME_TOLERANCE_SEC" not in layout_src
+    assert "LOGO_BACK_ARC_PNG" not in layout_src
+    assert "LOGO_EMBLEM_FRONT_PNG" not in layout_src
+    assert "hashlib.sha256" in layout_src
+
+
+@pytest.mark.requires_manim
+@pytest.mark.requires_pil
+def test_logo_layer_cache_content_hash_invalidation(tmp_path, monkeypatch):
+    """Verify _rasterize_logo_layers invalidates on 0-byte cache, render_size change, or modified SVG bytes."""
+    from PIL import Image
+    from components import layout as layout_mod
+
+    svg_a = tmp_path / "logo_a.svg"
+    svg_a.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>', encoding="utf-8")
+    cache_dir = tmp_path / "cache"
+    monkeypatch.setattr(layout_mod, "LOGO_SVG", svg_a)
+    monkeypatch.setattr(layout_mod, "LOGO_CACHE_DIR", cache_dir)
+    monkeypatch.setattr(layout_mod, "_split_logo_svg_layers", lambda s: (s, s, s))
+    render_calls = {"n": 0}
+
+    def _fake_rast(_svg_path, out_png, size=512):
+        render_calls["n"] += 1
+        img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        img.putpixel((size // 2, size // 2), (255, 255, 255, 255))
+        img.save(out_png)
+        return True
+
+    monkeypatch.setattr(layout_mod, "_rasterize_svg_to_png", _fake_rast)
+    monkeypatch.setattr(layout_mod, "_LOGO_RENDER_SIZE", 128)
+    monkeypatch.setattr(layout_mod, "_LOGO_SAT_RENDER_SIZE", 64)
+    r1 = layout_mod._rasterize_logo_layers()
+    assert r1 is not None and render_calls["n"] == 4
+    assert all(r1[k].is_file() and r1[k].stat().st_size > 0 for k in ("back_arc", "emblem_front", "satellite"))
+    assert layout_mod._rasterize_logo_layers() == r1 and render_calls["n"] == 4
+    r1["emblem_front"].write_bytes(b"")
+    layout_mod._rasterize_logo_layers()
+    assert render_calls["n"] == 8
+    monkeypatch.setattr(layout_mod, "_LOGO_RENDER_SIZE", 256)
+    r2 = layout_mod._rasterize_logo_layers()
+    assert r2 is not None and r2["emblem_front"] != r1["emblem_front"] and render_calls["n"] == 12
+    svg_a.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="80" height="80"/></svg>', encoding="utf-8")
+    r3 = layout_mod._rasterize_logo_layers()
+    assert r3 is not None and r3["emblem_front"] != r2["emblem_front"] and render_calls["n"] == 16
+
+
+def test_color_transfer_qc_and_media_hydration_domain_coverage_parity(tmp_path):
+    """Verify qc_local color_transfer projection, hydration_status/require_hydrated, domain allowlist, and themes parity."""
+    import json
+    from pipeline import common
+
+    yt_qc = common.project_export_profile(common.CANONICAL_EXPORT_PROFILES["youtube-8k60"], view="qc_local")
+    assert yt_qc["color_transfer"] == "bt709"
+    cm_ok = qc_local.inspect_color_management_readiness()
+    assert cm_ok["ok"] is True
+
+    fake_root = tmp_path / "media_repo"
+    (fake_root / "assets" / "real" / "ch01").mkdir(parents=True)
+    (fake_root / "assets" / "image-source-domains.json").write_text(
+        json.dumps({"domains": [{"host": "upload.wikimedia.org", "commercial_safe": True}]}), encoding="utf-8"
+    )
+    ep_dir = fake_root / "videos" / "iraq-digital-govt"
+    (ep_dir / "chapters").mkdir(parents=True)
+    (ep_dir / "chapters" / "shots01_demo.py").write_text('P = "ch01/plate_a.jpg"\n', encoding="utf-8")
+    (ep_dir / "media_themes.json").write_text(json.dumps({"plate_a": ["q", "ctx", "cat", [1, 2, 3], False]}), encoding="utf-8")
+    entry = {
+        "path": "ch01/plate_a.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/PlateA.jpg",
+        "source_width": 4096,
+        "source_height": 2304,
+        "native_4k_ok": True,
+        "native_8k_ok": False,
+        "screening_passed": True,
+        "query": "Baghdad skyline",
+        "attribution": "Wikimedia Commons CC BY 4.0",
+        "context_ar": "بغداد",
+    }
+    mpath = fake_root / "assets" / "media_manifest.json"
+    mpath.write_text(json.dumps([entry]), encoding="utf-8")
+
+    unhyd = qc_local.check_media_manifest_native_resolution(mpath, repo_root=fake_root, require_hydrated=False)
+    assert unhyd["ok"] is True and unhyd["hydration_status"] == "unhydrated" and unhyd["missing_local_count"] == 1
+    req_fail = qc_local.check_media_manifest_native_resolution(mpath, repo_root=fake_root, require_hydrated=True)
+    assert req_fail["ok"] is False and any("unhydrated" in v for v in req_fail["violations"])
+
+    (fake_root / "assets" / "real" / "ch01" / "plate_a.jpg").write_bytes(b"img")
+    hyd = qc_local.check_media_manifest_native_resolution(mpath, repo_root=fake_root, require_hydrated=True)
+    assert hyd["ok"] is True and hyd["hydration_status"] == "hydrated" and hyd["missing_local_count"] == 0
+
+    bad_dom = dict(entry, source_url="https://untrusted.example.com/a.jpg")
+    mpath.write_text(json.dumps([bad_dom]), encoding="utf-8")
+    dom_fail = qc_local.check_media_manifest_native_resolution(mpath, repo_root=fake_root)
+    assert dom_fail["ok"] is False and any("allowlist" in v for v in dom_fail["violations"])
+
+    mpath.write_text(json.dumps([entry]), encoding="utf-8")
+    (ep_dir / "media_themes.json").write_text(json.dumps({"orphan_key": ["q", "ctx", "cat", [1, 2, 3], False]}), encoding="utf-8")
+    theme_fail = qc_local.check_media_manifest_native_resolution(mpath, repo_root=fake_root, episode="iraq-digital-govt")
+    assert theme_fail["ok"] is False and any("orphaned" in v for v in theme_fail["violations"])
 
 
 def test_youtube_quoted_tags_and_internal_path_kit_guards(tmp_path: Path):

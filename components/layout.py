@@ -57,7 +57,6 @@ SAFE_Y_TOP = SAFE_Y
 SAFE_Y_BOTTOM = -SAFE_Y
 
 _LOGO_RENDER_SIZE = 1440
-_MTIME_TOLERANCE_SEC = 2.0
 DEFAULT_SUBPROCESS_TIMEOUT = 30
 
 # Exact orbital geometry of the companion Farqad satellite node in assets/brand/logo_nobg.svg
@@ -93,11 +92,6 @@ _LOGO_ORBIT_THETA0 = math.atan2(
     (-_DX0 * _SIN_ROT + _DY0 * _COS_ROT) / _LOGO_ORBIT_RY,
     (_DX0 * _COS_ROT + _DY0 * _SIN_ROT) / _LOGO_ORBIT_RX,
 )
-
-LOGO_BACK_ARC_PNG = LOGO_CACHE_DIR / "logo_nobg_back_arc.png"
-LOGO_EMBLEM_FRONT_PNG = LOGO_CACHE_DIR / "logo_nobg_emblem_front.png"
-LOGO_SATELLITE_PNG = LOGO_CACHE_DIR / "logo_nobg_satellite.png"
-LOGO_LAYERS_META = LOGO_CACHE_DIR / "logo_nobg_layers_meta.json"
 
 
 class LayoutOverflowError(ValueError):
@@ -336,39 +330,59 @@ def _atomic_write_png(img: Image.Image, dst: Path) -> Path:
 def _rasterize_logo_layers() -> dict | None:
     """Rasterize and cache the 3 aligned transparent PNG layers of assets/brand/logo_nobg.svg.
 
+    Deterministically keys all 3 layer PNGs and metadata JSON on SHA-256 of the source SVG bytes
+    plus render/viewBox parameters (zero ``st_mtime`` checks), validating ``st_size > 0`` and
+    exact ``render_size`` / ``sat_render_size`` metadata before returning a cache hit.
+
     Returns a dict with paths (`back_arc`, `emblem_front`, `satellite`) and exact
     crop/viewBox metadata so the companion Farqad satellite beacon aligns pixel-for-pixel with
     the orbital ring, or None if SVG layer rasterization is unavailable.
     """
     if not LOGO_SVG.exists():
         return None
-    svg_mtime = LOGO_SVG.stat().st_mtime
+    svg_bytes = LOGO_SVG.read_bytes()
+    cache_key = (
+        f"|{_LOGO_RENDER_SIZE}|{_LOGO_SAT_RENDER_SIZE}"
+        f"|{_LOGO_SVG_VIEWBOX}|{_LOGO_SAT_VIEWBOX}"
+    ).encode()
+    cache_digest = hashlib.sha256(svg_bytes + cache_key).hexdigest()[:16]
+
+    back_arc_png = LOGO_CACHE_DIR / f"logo_nobg_back_arc_{cache_digest}.png"
+    emb_front_png = LOGO_CACHE_DIR / f"logo_nobg_emblem_front_{cache_digest}.png"
+    sat_png = LOGO_CACHE_DIR / f"logo_nobg_satellite_{cache_digest}.png"
+    layers_meta = LOGO_CACHE_DIR / f"logo_nobg_layers_meta_{cache_digest}.json"
+
     if (
-        LOGO_BACK_ARC_PNG.exists()
-        and LOGO_EMBLEM_FRONT_PNG.exists()
-        and LOGO_SATELLITE_PNG.exists()
-        and LOGO_LAYERS_META.exists()
-        and min(
-            LOGO_BACK_ARC_PNG.stat().st_mtime,
-            LOGO_EMBLEM_FRONT_PNG.stat().st_mtime,
-            LOGO_SATELLITE_PNG.stat().st_mtime,
-            LOGO_LAYERS_META.stat().st_mtime,
-        )
-        >= svg_mtime
+        back_arc_png.is_file()
+        and back_arc_png.stat().st_size > 0
+        and emb_front_png.is_file()
+        and emb_front_png.stat().st_size > 0
+        and sat_png.is_file()
+        and sat_png.stat().st_size > 0
+        and layers_meta.is_file()
+        and layers_meta.stat().st_size > 0
     ):
         try:
-            meta = json.loads(LOGO_LAYERS_META.read_text(encoding="utf-8"))
-            if "crop_box" in meta and "render_size" in meta:
+            meta = json.loads(layers_meta.read_text(encoding="utf-8"))
+            crop_box = meta.get("crop_box") if isinstance(meta, dict) else None
+            if (
+                isinstance(meta, dict)
+                and isinstance(crop_box, list)
+                and len(crop_box) == 4
+                and all(isinstance(v, (int, float)) for v in crop_box)
+                and meta.get("render_size") == _LOGO_RENDER_SIZE
+                and meta.get("sat_render_size") == _LOGO_SAT_RENDER_SIZE
+            ):
                 return {
-                    "back_arc": LOGO_BACK_ARC_PNG,
-                    "emblem_front": LOGO_EMBLEM_FRONT_PNG,
-                    "satellite": LOGO_SATELLITE_PNG,
+                    "back_arc": back_arc_png,
+                    "emblem_front": emb_front_png,
+                    "satellite": sat_png,
                     **meta,
                 }
         except (OSError, ValueError):
             pass
 
-    layers_svg = _split_logo_svg_layers(LOGO_SVG.read_text(encoding="utf-8"))
+    layers_svg = _split_logo_svg_layers(svg_bytes.decode("utf-8"))
     if layers_svg is None:
         return None
     back_svg, emb_svg, sat_svg = layers_svg
@@ -418,27 +432,28 @@ def _rasterize_logo_layers() -> dict | None:
             render_w = full_rgba.width
 
         with safe_open_image(back_raw) as im_b:
-            _atomic_write_png(im_b.convert("RGBA").crop((x0, y0, x1, y1)), LOGO_BACK_ARC_PNG)
+            _atomic_write_png(im_b.convert("RGBA").crop((x0, y0, x1, y1)), back_arc_png)
         with safe_open_image(emb_raw) as im_e:
-            _atomic_write_png(im_e.convert("RGBA").crop((x0, y0, x1, y1)), LOGO_EMBLEM_FRONT_PNG)
+            _atomic_write_png(im_e.convert("RGBA").crop((x0, y0, x1, y1)), emb_front_png)
         with safe_open_image(sat_raw) as im_s:
-            _atomic_write_png(im_s.convert("RGBA"), LOGO_SATELLITE_PNG)
+            _atomic_write_png(im_s.convert("RGBA"), sat_png)
 
         meta = {
             "crop_box": [x0, y0, x1, y1],
             "render_size": render_w,
+            "sat_render_size": _LOGO_SAT_RENDER_SIZE,
             "svg_viewbox": _LOGO_SVG_VIEWBOX,
             "sat_viewbox": _LOGO_SAT_VIEWBOX,
         }
         meta_tmp = _tmp_file("._logo_meta.", ".json")
         meta_tmp.write_text(json.dumps(meta), encoding="utf-8")
-        os.replace(meta_tmp, LOGO_LAYERS_META)
+        os.replace(meta_tmp, layers_meta)
         tmp_files.remove(meta_tmp)
 
         return {
-            "back_arc": LOGO_BACK_ARC_PNG,
-            "emblem_front": LOGO_EMBLEM_FRONT_PNG,
-            "satellite": LOGO_SATELLITE_PNG,
+            "back_arc": back_arc_png,
+            "emblem_front": emb_front_png,
+            "satellite": sat_png,
             **meta,
         }
     except Exception:
@@ -1667,7 +1682,7 @@ def animate_bar_chart_growth(chart, *, run_time: float = 1.15):
     anims = []
     for row in getattr(chart, "rows", ()):
         fill = getattr(row, "fill", None)
-        if fill is None:
+        if fill is None or len(fill) == 0 or float(getattr(fill, "width", 0.0)) <= 1e-4:
             continue
         target_w = max(float(fill.width), 0.04)
         right_edge = fill.get_right().copy()
@@ -1793,10 +1808,9 @@ def smartphone_mockup(
         ui_sections.append(top_bar)
 
     ring_r = min(0.42, inner_max_w * 0.24)
-    outer_ring = Circle(radius=ring_r, color=accent, stroke_width=2.4, stroke_opacity=0.55)
     scan_arc = Arc(radius=ring_r, start_angle=0.3, angle=2.2, color=C.GOLD, stroke_width=3.8)
-    icon_mob = direct_icon(icon_name, accent, height=ring_r * 1.12, bg=C.BG_DEEP)
-    bio_ring = Group(outer_ring, scan_arc, icon_mob)
+    icon_mob = direct_icon(icon_name, accent, height=ring_r * 1.18, bg=C.BG_DEEP)
+    bio_ring = Group(scan_arc, icon_mob)
     ui_sections.append(bio_ring)
 
     badge_mob = None
@@ -1896,7 +1910,7 @@ def smartphone_mockup(
         inner_stack.scale_to_fit_height(inner_avail_h)
     inner_stack.move_to([0.0, (inner_top_y + inner_bot_y) / 2.0, 0.0])
 
-    for m in (bezel, screen, status_pill, outer_ring, scan_arc, qr_grp, home_bar):
+    for m in (bezel, screen, status_pill, scan_arc, qr_grp, home_bar):
         mark_lint_ignore(m)
     if chip_grp is not None:
         mark_lint_ignore(chip_grp)
