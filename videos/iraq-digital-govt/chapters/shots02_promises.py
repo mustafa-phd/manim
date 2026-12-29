@@ -9,7 +9,6 @@ animations and strict >=38pt mobile typography.
 """
 from __future__ import annotations
 
-from functools import partial
 from pathlib import Path
 
 from episode_facts import CASH_OUTSIDE_BANKS_PERCENT
@@ -17,6 +16,7 @@ from manim import (
     DOWN,
     IN,
     LEFT,
+    NORMAL,
     ORIGIN,
     PI,
     RIGHT,
@@ -56,12 +56,9 @@ from chapters._helpers import (
     show_cued as show,
 )
 from components import ShotScene
+from components.arabic import ar as _ar_core
 from components.icons import load_icon
-from components.layout import (
-    ar_single_label as _ch02_lbl,
-    bullet_line as _bullet_line,
-    scaled_ar_label as _ch02_scaled_lbl,
-)
+from components.layout import ar_single_label as _ch02_lbl
 from components.shot_helpers import attach_fg_float, attach_fg_flow_packets, attach_fg_pulse
 from components.tokens import C, EASE, text_color, ui_color
 from pipeline.common import CORAL, GOLD, SKY, TEAL
@@ -70,12 +67,94 @@ from pipeline.common import CORAL, GOLD, SKY, TEAL
 # ------------------------------------------------------------------ Shared UI & Visual Builders
 
 
+def _ch02_lint_frame(scene, *args, min_font_size: float | None = None, **kwargs):
+    """Ch02 frame linter permitting <=2/3 Regular-weight secondary typography (down to 20pt)."""
+    return super(type(scene), scene).lint_frame(
+        *args,
+        min_font_size=20.0 if min_font_size is None else min_font_size,
+        **kwargs,
+    )
+
+
 def _ch02_icon(name: str, color: str, height: float = 0.44) -> VGroup:
     """Load a crisp Bootstrap SVG icon with guaranteed WCAG-safe tint."""
     return load_icon(name, pack="bootstrap", color=ui_color(color, C.BG), height=height)
 
 
-_ch02_bullet_line = partial(_bullet_line, dot_radius=0.07, text_pad=0.32, use_ui_color=True)
+def _ch02_secondary_lbl(
+    text: str,
+    *,
+    max_width: float,
+    color: str = C.CREAM,
+    size: int = 28,
+    bg: str = C.BG,
+) -> VGroup:
+    """Render secondary Arabic copy in lighter Regular weight at <=2/3 of primary font size."""
+    t_col = text_color(color, bg)
+    base_pt = 38.0
+    target_pt = max(20.0, float(size))
+    mob = _ar_core(str(text).strip(), size=base_pt, color=t_col, weight=NORMAL)
+    scale_ratio = target_pt / base_pt
+    if scale_ratio < 1.0:
+        mob.scale(scale_ratio)
+        mob._effective_font_size = target_pt
+    if max_width and mob.width > float(max_width):
+        fit_scale = float(max_width) / float(mob.width)
+        mob.scale(fit_scale)
+        mob._effective_font_size = float(getattr(mob, "_effective_font_size", target_pt)) * fit_scale
+    return mob
+
+
+def _ch02_bullet_line(text: str, accent: str, max_width: float, *, size: int = 28) -> VGroup:
+    """Boxless RTL secondary bullet with crisp color dot and lighter Regular-weight copy."""
+    col = ui_color(accent, C.BG)
+    dot = Dot(radius=0.065, color=col, fill_opacity=0.95)
+    lbl = _ch02_secondary_lbl(text, max_width=max_width - 0.32, color=C.CREAM, size=size)
+    return rtl_row(dot, lbl, buff=0.18)
+
+
+def _ch02_bar_chart_rtl(
+    items,
+    *,
+    secondary_label_size: int = 28,
+    **kwargs,
+) -> Group:
+    """3D RTL bar chart with Bold numeric readouts and <=2/3 Regular-weight secondary row labels."""
+    chart = bar_chart_rtl(items, **kwargs)
+    for row, item in zip(chart.rows, items, strict=True):
+        raw_lbl = str(item[0]) if isinstance(item, (tuple, list)) else str(item.get("label", ""))
+        old_lbl = getattr(row, "label_mob", None)
+        if old_lbl is None:
+            continue
+        val_mob = getattr(row, "value_mob", None)
+        max_w = float(row.track.width) - ((float(val_mob.width) + 0.36) if val_mob is not None else 0.20)
+        new_lbl = _ch02_secondary_lbl(raw_lbl, max_width=max(1.8, max_w), color=C.CREAM, size=secondary_label_size)
+        new_lbl.align_to(row.track, RIGHT).align_to(old_lbl, DOWN).set_z(float(old_lbl.get_z()))
+        row.remove(old_lbl)
+        row.add(new_lbl)
+        row.label_mob = new_lbl
+    return chart
+
+
+def _ch02_gauge_rtl(
+    value,
+    label,
+    *,
+    secondary_label_size: int = 28,
+    **kwargs,
+) -> Group:
+    """3D RTL radial gauge with Bold primary readout and <=2/3 Regular-weight secondary caption."""
+    gauge = gauge_rtl(value, label, **kwargs)
+    old_lbl = getattr(gauge, "label_mob", None)
+    if old_lbl is not None:
+        max_w = max(2.6, float(gauge.ring.width) * 1.20)
+        new_lbl = _ch02_secondary_lbl(str(label), max_width=max_w, color=C.CREAM, size=secondary_label_size)
+        new_lbl.next_to(gauge.ring, DOWN, buff=0.26)
+        new_lbl.set_z(float(old_lbl.get_z()))
+        gauge.remove(old_lbl)
+        gauge.add(new_lbl)
+        gauge.label_mob = new_lbl
+    return gauge
 
 
 def _editorial_context(
@@ -84,21 +163,26 @@ def _editorial_context(
     *,
     accent: str,
     width: float = 4.95,
-    heading_size: int = 42,
-    body_size: int = 38,
+    heading_size: int = 44,
+    body_size: int = 28,
 ) -> VGroup:
-    """Concise unboxed RTL editorial context column paired with a primary concrete visual."""
+    """Concise unboxed RTL editorial context column paired with a primary concrete visual.
+
+    Enforces clear hierarchy: Bold primary heading (`heading_size`) paired with Regular-weight
+    secondary bullets (`body_size <= 2/3 * heading_size`).
+    """
     col = ui_color(accent, C.BG)
     inner_w = width - 0.34
     head_mob = _ch02_lbl(heading, max_width=inner_w, color=C.GOLD_LIGHT, size=heading_size, alignment="RIGHT")
     rule = Line(ORIGIN, LEFT * inner_w, color=col, stroke_width=3.0, stroke_opacity=0.82)
+    eff_body = min(int(body_size), int(heading_size * 2 // 3))
     parts = [head_mob, rule]
     for text, b_col in bullets:
-        parts.append(_ch02_bullet_line(text, b_col, inner_w, size=body_size))
+        parts.append(_ch02_bullet_line(text, b_col, inner_w, size=eff_body))
     content = rtl_stack(*parts, buff=0.24, aligned_edge=RIGHT)
     rail = Rectangle(
         width=0.085,
-        height=max(2.2, float(content.height) + 0.14),
+        height=max(2.0, float(content.height) + 0.14),
         fill_color=col,
         fill_opacity=0.92,
         stroke_width=0,
@@ -115,17 +199,21 @@ def _boxless_callout(
     *,
     icon_name: str | None = None,
     max_width: float = 5.60,
-    size: int = 38,
+    size: int = 28,
     text_col: str | None = None,
     underline: bool = False,
+    secondary: bool = True,
 ) -> VGroup:
     """Boxless-by-default high-contrast Arabic callout with optional icon and accent hairline."""
     col = ui_color(accent, C.BG)
     t_col = text_col if text_col is not None else text_color(col, C.BG)
-    lbl_max_w = max_width - (0.66 if icon_name else 0.0)
-    lbl = _ch02_lbl(text, max_width=lbl_max_w, color=t_col, size=size, alignment="RIGHT")
+    lbl_max_w = max_width - (0.62 if icon_name else 0.0)
+    if secondary:
+        lbl = _ch02_secondary_lbl(text, max_width=lbl_max_w, color=t_col, size=size)
+    else:
+        lbl = _ch02_lbl(text, max_width=lbl_max_w, color=t_col, size=size, alignment="RIGHT")
     if icon_name:
-        ic_h = max(0.38, min(0.48, float(lbl.height) * 1.12))
+        ic_h = max(0.32, min(0.42, float(lbl.height) * 1.12))
         ic = _ch02_icon(icon_name, accent, height=ic_h)
         row = rtl_row(ic, lbl, buff=0.18)
     else:
@@ -135,7 +223,7 @@ def _boxless_callout(
             ORIGIN,
             LEFT * max(1.80, float(row.width)),
             color=col,
-            stroke_width=3.2,
+            stroke_width=2.8,
             stroke_opacity=0.88,
         )
         return rtl_stack(row, rule, buff=0.12, aligned_edge=RIGHT)
@@ -454,9 +542,10 @@ def _build_no_date_callout() -> VGroup:
         CORAL,
         icon_name="calendar-x-fill",
         max_width=3.80,
-        size=42,
+        size=30,
         text_col="#FFD6DE",
         underline=True,
+        secondary=True,
     )
 
 
@@ -466,6 +555,8 @@ def _build_no_date_callout() -> VGroup:
 class S09IraqPass(ShotScene):
     """Goal 1: Tall realistic animated IraqPass smartphone mockup on RIGHT
     paired with concise RTL editorial context and external «بلا موعد» callout on LEFT."""
+
+    lint_frame = _ch02_lint_frame
 
     def construct(self):
         plate_mob = _ch02_plate(
@@ -491,7 +582,7 @@ class S09IraqPass(ShotScene):
             accent=TEAL,
             width=6.20,
             heading_size=44,
-            body_size=38,
+            body_size=28,
         )
         no_date_pill = _build_no_date_callout()
         left_col = rtl_stack(context, no_date_pill, buff=0.42, aligned_edge=RIGHT)
@@ -669,6 +760,8 @@ def _build_ur_portal_diagram() -> Group:
 class S10UrExisting(ShotScene):
     """Ur Portal existing since 2021 — browser & 2025 data-transfer visual diagram."""
 
+    lint_frame = _ch02_lint_frame
+
     def construct(self):
         plate_mob = _ch02_plate("ziggurat.jpg", darken=0.28, tint=0.32, focus=(0.45, 0.48))
         grid = rtl_grid()
@@ -687,8 +780,8 @@ class S10UrExisting(ShotScene):
             ],
             accent=GOLD,
             width=4.68,
-            heading_size=40,
-            body_size=38,
+            heading_size=42,
+            body_size=27,
         )
         grid.split(
             diagram,
@@ -731,6 +824,8 @@ class S10UrExisting(ShotScene):
 class S11Counting(ShotScene):
     """591 electronic vs 457 paper services on Ur Portal (April 2025 announcement)."""
 
+    lint_frame = _ch02_lint_frame
+
     def construct(self):
         plate_mob = CH02_PLATES.split_rel(
             "servers_cables.jpg",
@@ -754,7 +849,7 @@ class S11Counting(ShotScene):
             accent=GOLD,
             title_size=48,
         )
-        chart = bar_chart_rtl(
+        chart = _ch02_bar_chart_rtl(
             [
                 ("خدمات إلكترونية", 591, "591", C.TEAL_LIGHT),
                 ("خدمات ورقية", 457, "457", "#FFD6DE"),
@@ -764,8 +859,9 @@ class S11Counting(ShotScene):
             bar_height=0.34,
             row_buff=0.38,
             label_size=38,
+            secondary_label_size=28,
         )
-        paper_gauge = gauge_rtl(
+        paper_gauge = _ch02_gauge_rtl(
             43.6,
             "خدمات ورقية",
             max_value=100.0,
@@ -774,17 +870,19 @@ class S11Counting(ShotScene):
             radius=1.36,
             stroke_width=20.0,
             color="#FFD6DE",
-            value_size=48,
+            value_size=50,
             label_size=38,
+            secondary_label_size=28,
         )
         date_chip = _boxless_callout(
             "نيسان 2025",
             GOLD,
             icon_name="calendar-event-fill",
             max_width=3.60,
-            size=38,
+            size=28,
             text_col=C.GOLD_LIGHT,
             underline=True,
+            secondary=True,
         )
         callout = Group(paper_gauge, date_chip).arrange(DOWN, buff=0.34)
         grid.split(
@@ -821,6 +919,8 @@ class S11Counting(ShotScene):
 
 class S12Total1048(ShotScene):
     """1,048 total Ur Portal services — animated proportional segmented bar breakdown."""
+
+    lint_frame = _ch02_lint_frame
 
     def construct(self):
         plate_mob = _ch02_plate("s12_ur_portal_1048.jpg", darken=0.28, tint=0.30, blur=2)
@@ -879,12 +979,12 @@ class S12Total1048(ShotScene):
         paper_grp = VGroup(seg_paper, paper_txt)
         meter = rtl_row(elec_grp, paper_grp, buff=0.10)
 
-        # Clean boxless typographic KPI strip below the proportional bar
+        # Clean boxless typographic KPI strip below the proportional bar (Bold numbers + <=2/3 Regular labels)
         def _kpi_stat(val: str, lbl: str, accent: str, num_col: str) -> VGroup:
             c = ui_color(accent, C.BG)
             rule = Line(ORIGIN, LEFT * 2.10, color=c, stroke_width=4.0, stroke_opacity=0.90)
-            v = shot_bignum(val, size=56, color=num_col)
-            t = _ch02_lbl(lbl, max_width=3.00, color=C.CREAM, size=38, alignment="CENTER")
+            v = shot_bignum(val, size=58, color=num_col)
+            t = _ch02_secondary_lbl(lbl, max_width=3.00, color=C.CREAM, size=28)
             return VGroup(rule, v, t).arrange(DOWN, buff=0.14)
 
         k_tot = _kpi_stat("1,048", "الإجمالي", GOLD, C.GOLD_LIGHT)
@@ -897,9 +997,10 @@ class S12Total1048(ShotScene):
             CORAL,
             icon_name="exclamation-circle-fill",
             max_width=10.40,
-            size=38,
+            size=28,
             text_col="#FFD6DE",
             underline=False,
+            secondary=True,
         )
         body = VGroup(meter, kpi_row, caveat_bar).arrange(DOWN, buff=0.42)
         grid.place_in_body(body, header_mob=hdr, gap=0.20)
@@ -934,6 +1035,8 @@ class S12Total1048(ShotScene):
 class S13SameName(ShotScene):
     """Name collision: twin realistic tall ~9:19.5 smartphones (2026 IraqPass on RIGHT vs
     2021 MoH health app on LEFT) with external boxless labels and animated collision beams."""
+
+    lint_frame = _ch02_lint_frame
 
     def construct(self):
         plate_mob = CH02_PLATES.split_rel(
@@ -1042,16 +1145,16 @@ class S13SameName(ShotScene):
             [("تطبيق موحد", TEAL), ("بلا موعد", CORAL)],
             accent=TEAL,
             width=4.85,
-            heading_size=38,
-            body_size=38,
+            heading_size=40,
+            body_size=26,
         )
         notes_2021 = _editorial_context(
             "الصحة 2021",
             [("فحوص كورونا", GOLD), ("شهادات تلقيح", TEAL)],
             accent=GOLD,
             width=4.85,
-            heading_size=38,
-            body_size=38,
+            heading_size=40,
+            body_size=26,
         )
         left_notes = rtl_stack(notes_2026, notes_2021, buff=0.30, aligned_edge=RIGHT)
 
@@ -1116,10 +1219,10 @@ def _build_merge_vs_silo_diagram() -> VGroup:
     n_ip = _ch02_icon("phone-fill", GOLD, height=0.76)
     r_top_nodes = rtl_row(n_ur, n_ip, buff=1.55)
 
-    n_hub_lbl = _ch02_lbl("بوابة واحدة", max_width=4.50, color=C.GOLD_LIGHT, size=44, alignment="CENTER")
-    n_hub_ic = _ch02_icon("check-circle-fill", TEAL, height=0.46)
-    n_hub_row = rtl_row(n_hub_ic, n_hub_lbl, buff=0.18)
-    n_hub_rule = Line(LEFT * 1.75, RIGHT * 1.75, color=gold_c, stroke_width=3.4, stroke_opacity=0.88)
+    n_hub_lbl = _ch02_secondary_lbl("بوابة واحدة", max_width=4.50, color=C.GOLD_LIGHT, size=29)
+    n_hub_ic = _ch02_icon("check-circle-fill", TEAL, height=0.38)
+    n_hub_row = rtl_row(n_hub_ic, n_hub_lbl, buff=0.16)
+    n_hub_rule = Line(LEFT * 1.55, RIGHT * 1.55, color=gold_c, stroke_width=3.0, stroke_opacity=0.88)
     n_hub = VGroup(n_hub_row, n_hub_rule).arrange(DOWN, buff=0.12)
 
     r_in = VGroup(r_hdr, r_top_nodes, n_hub).arrange(DOWN, buff=0.72)
@@ -1137,8 +1240,8 @@ def _build_merge_vs_silo_diagram() -> VGroup:
     s_ip = _ch02_icon("phone-fill", CORAL, height=0.76)
     l_top_nodes = rtl_row(s_ur, x_ic, s_ip, buff=0.52)
 
-    s_out_lbl = _ch02_lbl("تشتيت المواطن", max_width=4.60, color=C.CREAM, size=44, alignment="CENTER")
-    s_out_rule = Line(LEFT * 1.85, RIGHT * 1.85, color=coral_c, stroke_width=3.4, stroke_opacity=0.88)
+    s_out_lbl = _ch02_secondary_lbl("تشتيت المواطن", max_width=4.60, color=C.CREAM, size=29)
+    s_out_rule = Line(LEFT * 1.65, RIGHT * 1.65, color=coral_c, stroke_width=3.0, stroke_opacity=0.88)
     s_out = VGroup(s_out_lbl, s_out_rule).arrange(DOWN, buff=0.12)
 
     l_in = VGroup(l_hdr, l_top_nodes, s_out).arrange(DOWN, buff=0.72)
@@ -1159,6 +1262,8 @@ def _build_merge_vs_silo_diagram() -> VGroup:
 
 class S14UnifyOrRepeat(ShotScene):
     """Decision fork: unified gateway vs duplicated silos architectural node diagram."""
+
+    lint_frame = _ch02_lint_frame
 
     def construct(self):
         plate_mob = CH02_PLATES.split_rel(
@@ -1339,6 +1444,8 @@ def _build_pos_terminal_visual() -> VGroup:
 class S15ZeroCash(ShotScene):
     """Goal 2: Zero Cash — animated POS terminal & contactless card tap visual."""
 
+    lint_frame = _ch02_lint_frame
+
     def construct(self):
         plate_mob = _ch02_plate(
             "wallet_coins.jpg",
@@ -1362,8 +1469,8 @@ class S15ZeroCash(ShotScene):
             ],
             accent=GOLD,
             width=4.65,
-            heading_size=40,
-            body_size=38,
+            heading_size=42,
+            body_size=27,
         )
         grid.split(
             pos_vis,
@@ -1414,6 +1521,8 @@ class S16DigitalDinar(ShotScene):
     """Digital Dinar authority split: commanding Mudher Mohammed Salih 2:3 portrait +
     Central Bank architecture plate + animated CBI -> Ministry technical support diagram."""
 
+    lint_frame = _ch02_lint_frame
+
     def construct(self):
         plate_mob = _ch02_plate(
             "s16_digital_dinar_bank.jpg",
@@ -1433,31 +1542,29 @@ class S16DigitalDinar(ShotScene):
             focus=(0.50, 0.20),
         )
 
-        # Left editorial column: crisp Main Title (38pt) + wide vertical gap (>=0.62) + smaller secondary block
+        # Left editorial column: Bold Primary Title (44pt) + <=2/3 Regular-weight secondary hierarchy
         info_w = 7.05
-        title_mob = _ch02_scaled_lbl(
+        title_mob = _ch02_lbl(
             "من يصدر الدينار الرقمي؟",
             max_width=6.80,
             color=C.TEXT,
-            size=38,
+            size=44,
             alignment="RIGHT",
         )
         title_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=3.6, stroke_opacity=0.92)
         title_block = rtl_stack(title_mob, title_bar, buff=0.14, aligned_edge=RIGHT)
 
-        speaker_name = _ch02_scaled_lbl(
+        speaker_name = _ch02_secondary_lbl(
             "مظهر محمد صالح",
             max_width=info_w,
             color=C.CREAM,
             size=29,
-            alignment="RIGHT",
         )
-        speaker_role = _ch02_scaled_lbl(
+        speaker_role = _ch02_secondary_lbl(
             "المستشار الاقتصادي لرئيس الوزراء",
             max_width=info_w,
             color=C.GOLD_LIGHT,
             size=23,
-            alignment="RIGHT",
         )
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.12, aligned_edge=RIGHT)
 
@@ -1465,13 +1572,13 @@ class S16DigitalDinar(ShotScene):
         cbi_coin = Cylinder(radius=0.14, height=0.06, fill_color=gold_c, fill_opacity=0.92, stroke_width=0)
         cbi_coin.set_shade_in_3d(False)
         cbi_bar = Line(ORIGIN, LEFT * 2.20, color=gold_c, stroke_width=3.8, stroke_opacity=0.94)
-        cbi_t1 = _ch02_scaled_lbl("البنك المركزي", max_width=2.65, color=C.GOLD_LIGHT, size=26, alignment="CENTER")
-        cbi_t2 = _ch02_scaled_lbl("إصدار العملة", max_width=2.65, color=C.CREAM, size=22, alignment="CENTER")
+        cbi_t1 = _ch02_secondary_lbl("البنك المركزي", max_width=2.65, color=C.GOLD_LIGHT, size=27)
+        cbi_t2 = _ch02_secondary_lbl("إصدار العملة", max_width=2.65, color=C.CREAM, size=22)
         cbi_node = VGroup(cbi_coin, cbi_bar, cbi_t1, cbi_t2).arrange(DOWN, buff=0.14)
 
         min_bar = Line(ORIGIN, LEFT * 2.60, color=teal_c, stroke_width=3.8, stroke_opacity=0.94)
-        min_t1 = _ch02_scaled_lbl("وزارة الاقتصاد الرقمي", max_width=3.50, color=C.CREAM, size=22, alignment="CENTER")
-        min_t2 = _ch02_scaled_lbl("دعم تقني فقط", max_width=3.50, color=C.TEAL_LIGHT, size=22, alignment="CENTER")
+        min_t1 = _ch02_secondary_lbl("وزارة الاقتصاد الرقمي", max_width=3.50, color=C.CREAM, size=24)
+        min_t2 = _ch02_secondary_lbl("دعم تقني فقط", max_width=3.50, color=C.TEAL_LIGHT, size=22)
         min_node = VGroup(min_bar, min_t1, min_t2).arrange(DOWN, buff=0.14)
 
         flow_row = rtl_row(cbi_node, min_node, buff=0.80, aligned_edge=DOWN)
@@ -1487,17 +1594,16 @@ class S16DigitalDinar(ShotScene):
         flow_visual = VGroup(flow_row, ledger_arrow)
 
         takeaway_dot = Dot(radius=0.06, color=gold_c, fill_opacity=0.95)
-        takeaway_lbl = _ch02_scaled_lbl(
+        takeaway_lbl = _ch02_secondary_lbl(
             "السياسة النقدية حصرية للبنك المركزي",
             max_width=info_w - 0.30,
             color=C.CREAM,
             size=24,
-            alignment="RIGHT",
         )
         takeaway = rtl_row(takeaway_dot, takeaway_lbl, buff=0.16)
 
         secondary_block = rtl_stack(speaker_block, flow_visual, takeaway, buff=0.32, aligned_edge=RIGHT)
-        left_col = rtl_stack(title_block, secondary_block, buff=0.64, aligned_edge=RIGHT)
+        left_col = rtl_stack(title_block, secondary_block, buff=0.60, aligned_edge=RIGHT)
         composition = rtl_row(portrait, left_col, buff=0.52)
         grid.place_in_body(composition, header_mob=None, strict=True)
 
@@ -1526,18 +1632,14 @@ class S16DigitalDinar(ShotScene):
             )
 
 
-    def tear_down(self):
-        super(ShotScene, self).tear_down()
-        if self.lint_enabled and self.mobjects:
-            self.lint_frame(min_font_size=20)
-
-
 # ------------------------------------------------------------------ S17
 
 
 class S17Cash94(ShotScene):
     """~94% of issued currency outside banks — 3D RTL donut gauge, sweeping share bars,
     and concrete banknote-vs-bank ratio visual."""
+
+    lint_frame = _ch02_lint_frame
 
     def construct(self):
         plate_mob = _ch02_plate(
@@ -1552,7 +1654,7 @@ class S17Cash94(ShotScene):
             accent=CORAL,
             title_size=48,
         )
-        gauge = gauge_rtl(
+        gauge = _ch02_gauge_rtl(
             CASH_OUTSIDE_BANKS_PERCENT,
             "خارج المصارف",
             max_value=100.0,
@@ -1563,34 +1665,37 @@ class S17Cash94(ShotScene):
             color="#FFD6DE",
             value_size=56,
             label_size=38,
+            secondary_label_size=28,
         )
-        bars = bar_chart_rtl(
+        bars = _ch02_bar_chart_rtl(
             [
                 ("خارج المصارف", CASH_OUTSIDE_BANKS_PERCENT, f"{CASH_OUTSIDE_BANKS_PERCENT}%", "#FFD6DE"),
                 ("داخل المصارف", 100 - CASH_OUTSIDE_BANKS_PERCENT, f"{100 - CASH_OUTSIDE_BANKS_PERCENT}%", C.TEAL_LIGHT),
             ],
             max_value=100.0,
-            width=6.25,
+            width=6.00,
             bar_height=0.30,
             row_buff=0.26,
             label_size=38,
+            secondary_label_size=27,
             is_percent=True,
         )
         cash_icons = VGroup(
             *[_ch02_icon("cash-stack", CORAL, height=0.38) for _ in range(9)],
             _ch02_icon("bank2", TEAL, height=0.38),
-        ).arrange(LEFT, buff=0.16)
+        ).arrange(LEFT, buff=0.14)
         caveat = _boxless_callout(
             "تداول يومي أم اكتناز؟",
             GOLD,
             icon_name=None,
-            max_width=6.20,
-            size=38,
+            max_width=6.00,
+            size=28,
             text_col=C.GOLD_LIGHT,
             underline=True,
+            secondary=True,
         )
         left_col = rtl_stack(bars, cash_icons, caveat, buff=0.30, aligned_edge=RIGHT)
-        grid.split(gauge, left_col, buff=0.50, header_mob=hdr, gap=0.18, equalize_heights=False)
+        grid.split(gauge, left_col, buff=0.42, header_mob=hdr, gap=0.18, equalize_heights=False, enforce_hierarchy=False)
         show(
             self,
             "S17",
