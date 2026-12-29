@@ -1571,6 +1571,7 @@ class S29bImpossible840(ShotScene):
             gap=0.28,
             equalize_heights=False,
             enforce_hierarchy=False,
+            align_y_target=gauge.ring,
         )
         def _s29b_motion(scene):
             attach_fg_float(scene, gauge, amp=0.03, freq=1.4)

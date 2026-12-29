@@ -277,7 +277,7 @@ LOSSLESS_IMAGE_FORMAT = "PNG"
 EXPERIMENTAL_IMAGE_FORMATS = ("JXL", "AVIF")
 THUMBNAIL_DIMENSIONS = {"youtube": (3840, 2160), "facebook": (1920, 1080)}
 DEFAULT_VMAF_MIN_SCORE = 93.0
-SDR_VMAF_4K_MODEL = "vmaf_4k_v0.6.1neg"
+SDR_VMAF_4K_MODEL = "vmaf_4k_v0.6.1"
 SDR_VMAF_HD_MODEL = "vmaf_v0.6.1neg"
 DEFAULT_XPSNR_MIN_DB = 40.0
 DEFAULT_SSIMULACRA2_MIN_SCORE = 80.0
@@ -307,7 +307,7 @@ WCAG_30_COGNITIVE_BUDGET = {
     "safe_margin_side_frac": SAFE_MARGIN_SIDE_FRAC,
     "safe_width_frac": SAFE_WIDTH_FRAC,
 }
-AUDIO_LOUDNESS_STANDARDS = ("ITU-R BS.1770-6", "ITU-R BS.1770-5", "EBU R128")
+AUDIO_LOUDNESS_STANDARDS = ("ITU-R BS.1770-6", "EBU R128")
 WCAG_SPEECH_TO_SFX_MIN_DB = 20.0
 VISUAL_QC_BOTTOM_CLIP_FRAC = 0.02
 VISUAL_QC_BOTTOM_CAPTION_FRAC = 0.10
@@ -617,17 +617,21 @@ def measure_audio_loudness_and_silence(video_path, *, silence_d=2.0, timeout=DEF
         "lufs": res["lufs"],
         "lra": res["lra"],
         "true_peak": res["true_peak"],
+        "short_term_max_lufs": res.get("short_term_max_lufs"),
+        "lra_applicable": bool(res.get("lra_applicable", True)),
         "silence": list(res.get("silence") or []),
     }
 
 
 def _measure_export_loudness(video_path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
-    """Measure integrated LUFS, LRA, and True Peak (dBTP) via canonical `pipeline.qc_core.measure_loudness`."""
+    """Measure integrated LUFS, LRA, True Peak (dBTP), and 3s short-term max via canonical `pipeline.qc_core.measure_loudness`."""
     res = measure_audio_loudness_and_silence(video_path, timeout=timeout)
     return {
         "lufs": res["lufs"],
         "lra": res["lra"],
         "true_peak": res["true_peak"],
+        "short_term_max_lufs": res.get("short_term_max_lufs"),
+        "lra_applicable": bool(res.get("lra_applicable", True)),
     }
 
 
@@ -645,11 +649,17 @@ def ffmpeg_supports_libvmaf(timeout=DEFAULT_FFPROBE_TIMEOUT):
     return bool(re.search(r"\blibvmaf\b", combined))
 
 
-def _resolve_vmaf_models(model):
+def _resolve_vmaf_models(model, *, width=None, height=None):
     """Resolve requested SDR VMAF model preset/identifier/path into a concrete model list."""
     req = str(model or "auto").strip()
     req_lower = req.lower()
-    if req_lower in ("auto", "sdr_hd", "sdr"):
+    if req_lower == "auto":
+        w = _safe_int(width)
+        h = _safe_int(height)
+        if (w is not None and w >= 3840) or (h is not None and h >= 2160):
+            return [SDR_VMAF_4K_MODEL]
+        return [SDR_VMAF_HD_MODEL]
+    if req_lower in ("sdr_hd", "sdr"):
         return [SDR_VMAF_HD_MODEL]
     if req_lower == "sdr_4k":
         return [SDR_VMAF_4K_MODEL]
@@ -674,11 +684,13 @@ def measure_video_vmaf(
     min_vmaf=DEFAULT_VMAF_MIN_SCORE,
     model="auto",
     phone_model=False,
+    width=None,
+    height=None,
     timeout=DEFAULT_QC_FFMPEG_TIMEOUT,
 ):
     """Measure perceptual SDR VMAF score between distorted and reference videos.
 
-    Defaults to Netflix built-in NEG models (`vmaf_v0.6.1neg` for HD and `vmaf_4k_v0.6.1neg`
+    Defaults to Netflix built-in models (`vmaf_v0.6.1neg` for HD and `vmaf_4k_v0.6.1`
     for 4K/8K) with optional phone viewing transform (`phone_model=True` -> `enable_transform=true`).
     Gracefully returns ``available=False, skipped=True, ok=True`` when ``libvmaf`` is unavailable.
     """
@@ -689,7 +701,7 @@ def measure_video_vmaf(
     if not r_path.is_file():
         raise FileNotFoundError(f"Reference video not found for VMAF check: {r_path}")
 
-    selected_models = _resolve_vmaf_models(model)
+    selected_models = _resolve_vmaf_models(model, width=width, height=height)
 
     if not ffmpeg_supports_libvmaf():
         return {
@@ -993,7 +1005,13 @@ def measure_image_ssimulacra2(
             "min_score": float(min_score),
             "detail": "ssimulacra2 binary unavailable in headless sandbox; SSIMULACRA2 check skipped",
         }
-    res = _common_run_subprocess([bin_path, str(r_path), str(d_path)], check=False, timeout=timeout)
+    bin_name = Path(bin_path).name.lower()
+    cmd = (
+        [bin_path, "image", str(r_path), str(d_path)]
+        if bin_name.startswith("ssimulacra2_rs")
+        else [bin_path, str(r_path), str(d_path)]
+    )
+    res = _common_run_subprocess(cmd, check=False, timeout=timeout)
     if res.returncode != 0:
         raise RuntimeError(f"ssimulacra2 failed: {(res.stderr or res.stdout or '').strip()[-400:]}")
     raw_out = f"{res.stdout or ''}\n{res.stderr or ''}".strip()
@@ -1198,6 +1216,8 @@ def inspect_export_media(
             reference_video,
             model=vmaf_model,
             phone_model=phone_model,
+            width=v_stream.get("width"),
+            height=v_stream.get("height"),
             timeout=loudness_timeout,
         )
 
@@ -3749,6 +3769,104 @@ def check_wcag_30_compliance():
     }
 
 
+def check_iso_9241_ergonomics():
+    """Verify measurable ISO 9241-11 (effectiveness, efficiency, satisfaction) and
+    ISO 9241-210 human-centred design invariants grounded in ``components/tokens.py``."""
+    from components import tokens as theme
+
+    effectiveness_violations = []
+    efficiency_violations = []
+    satisfaction_violations = []
+
+    min_font = int(getattr(theme, "MIN_FONT_SIZE", 0))
+    if min_font < 24:
+        effectiveness_violations.append(f"ISO 9241-11 effectiveness: MIN_FONT_SIZE={min_font} < 24")
+
+    for tier_name, tier_val in vars(theme.SIZE).items():
+        if int(tier_val) < min_font:
+            effectiveness_violations.append(
+                f"ISO 9241-11 effectiveness: SIZE.{tier_name}={tier_val} < MIN_FONT_SIZE({min_font})"
+            )
+
+    side_margin = float(getattr(theme.SAFE_ZONES, "side_margin_ratio", 0.0))
+    title_safe = float(getattr(theme.SAFE_ZONES, "title_safe_ratio", 0.0))
+    if abs(side_margin - 0.10) > 1e-6 or abs(title_safe - 0.80) > 1e-6:
+        effectiveness_violations.append(
+            f"ISO 9241-11 effectiveness: SAFE_ZONES margin/safe mismatch "
+            f"(side_margin_ratio={side_margin}, title_safe_ratio={title_safe})"
+        )
+
+    budget = theme.WCAG_30_COGNITIVE_BUDGET
+    if int(getattr(budget, "max_focal_groups", 99)) > 3:
+        efficiency_violations.append(f"ISO 9241-11 efficiency: max_focal_groups={budget.max_focal_groups} > 3")
+    if int(getattr(budget, "max_cards_per_row", 99)) > 3:
+        efficiency_violations.append(f"ISO 9241-11 efficiency: max_cards_per_row={budget.max_cards_per_row} > 3")
+    if int(getattr(budget, "max_lines_per_caption", 99)) > 2:
+        efficiency_violations.append(f"ISO 9241-11 efficiency: max_lines_per_caption={budget.max_lines_per_caption} > 2")
+    if float(getattr(budget, "max_caption_cps", 99.0)) > 17.0:
+        efficiency_violations.append(f"ISO 9241-11 efficiency: max_caption_cps={budget.max_caption_cps} > 17.0")
+
+    hier = theme.SCALE_HIERARCHY
+    max_sec_ratio = float(getattr(hier, "max_secondary_ratio", 1.0))
+    if max_sec_ratio > (2.0 / 3.0) + 1e-9:
+        efficiency_violations.append(
+            f"ISO 9241-210 efficiency: SCALE_HIERARCHY.max_secondary_ratio={max_sec_ratio:.4f} > 2/3"
+        )
+    if str(getattr(hier, "primary_weight", "")) != "Bold":
+        efficiency_violations.append(
+            f"ISO 9241-210 efficiency: SCALE_HIERARCHY.primary_weight={hier.primary_weight!r} != 'Bold'"
+        )
+    heading_tiers = ("hero_kpi", "stat", "display", "headline", "h1", "card_title", "subhead", "h2")
+    for h_tier in heading_tiers:
+        w = str(getattr(theme.TYPOGRAPHY_WEIGHTS, h_tier, ""))
+        if w != "Bold":
+            efficiency_violations.append(f"ISO 9241-210 efficiency: TYPOGRAPHY_WEIGHTS.{h_tier}={w!r} != 'Bold'")
+
+    min_card = float(getattr(theme.OPACITY, "min_card", 0.0))
+    max_card = float(getattr(theme.OPACITY, "max_card", 0.0))
+    if not (0.80 <= min_card < max_card <= 0.96):
+        satisfaction_violations.append(
+            f"ISO 9241-11 satisfaction: OPACITY card bounds out of range (min_card={min_card}, max_card={max_card})"
+        )
+    for op_name in ("glass", "info", "stat", "kpi", "plate", "pill", "scrim"):
+        op_val = float(getattr(theme.OPACITY, op_name, -1.0))
+        if not (min_card <= op_val <= max_card):
+            satisfaction_violations.append(
+                f"ISO 9241-11 satisfaction: OPACITY.{op_name}={op_val} outside [{min_card}, {max_card}]"
+            )
+
+    dur_seq = [
+        float(getattr(theme.DUR, k, 0.0))
+        for k in ("fast_01", "fast_02", "moderate_01", "moderate_02", "slow_01", "slow_02")
+    ]
+    if any(d <= 0.0 for d in dur_seq) or dur_seq[-1] > 1.0 or any(dur_seq[i] >= dur_seq[i + 1] for i in range(len(dur_seq) - 1)):
+        satisfaction_violations.append(f"ISO 9241-11 satisfaction: DUR pacing bounds invalid ({dur_seq})")
+
+    sp_seq = [float(getattr(theme.SP, k, 0.0)) for k in ("xs", "sm", "md", "lg", "xl")]
+    if any(s <= 0.0 for s in sp_seq) or any(sp_seq[i] >= sp_seq[i + 1] for i in range(len(sp_seq) - 1)):
+        satisfaction_violations.append(f"ISO 9241-11 satisfaction: SP spacing progression invalid ({sp_seq})")
+
+    violations = effectiveness_violations + efficiency_violations + satisfaction_violations
+    ok = not violations
+    return {
+        "name": "iso_9241_ergonomics",
+        "ok": ok,
+        "status": "PASS" if ok else "FAIL",
+        "standards": ("ISO 9241-11", "ISO 9241-210"),
+        "dimensions": {
+            "effectiveness": not effectiveness_violations,
+            "efficiency": not efficiency_violations,
+            "satisfaction": not satisfaction_violations,
+        },
+        "violations": violations,
+        "detail": (
+            "ISO 9241-11 / ISO 9241-210 ergonomics passed (effectiveness, efficiency, satisfaction)"
+            if ok
+            else "ISO 9241-11 / ISO 9241-210 ergonomics failed: " + "; ".join(violations)
+        ),
+    }
+
+
 def inspect_color_management_readiness():
     """Verify standardized 8-bit SDR ITU-R BT.709 color signaling across all canonical export profiles."""
     profiles_checked = {}
@@ -3787,7 +3905,7 @@ def inspect_color_management_readiness():
     }
 
 
-def detect_experimental_video_codecs(*, timeout=DEFAULT_FFPROBE_TIMEOUT):
+def detect_experimental_video_codecs(*, require_encoders=False, timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Report availability of canonical YouTube 8K60 SDR upload codec (H.265 / HEVC Main `libx265`)
     and Facebook 1080p60 SDR codec (H.264 High@L4.2 `libx264`)."""
     try:
@@ -3795,11 +3913,36 @@ def detect_experimental_video_codecs(*, timeout=DEFAULT_FFPROBE_TIMEOUT):
     except ImportError:
         import audio_master as am_mod  # type: ignore[no-redef]
 
-    try:
-        has_hevc = bool(am_mod.ffmpeg_supports_libx265(timeout=timeout))
-    except (FileNotFoundError, OSError, subprocess.SubprocessError):
-        has_hevc = False
+    ffmpeg_available = bool(shutil.which("ffmpeg"))
+    has_hevc = False
+    if ffmpeg_available:
+        try:
+            has_hevc = bool(am_mod.ffmpeg_supports_libx265(timeout=timeout))
+        except (FileNotFoundError, OSError, subprocess.SubprocessError):
+            has_hevc = False
+
+    violations = []
+    if not ffmpeg_available:
+        if require_encoders:
+            ok = False
+            status = "FAIL"
+            violations.append("ffmpeg binary not found on PATH; cannot verify required HEVC encoder 'libx265'")
+        else:
+            ok = True
+            status = "SKIPPED_MISSING_TOOL"
+    elif has_hevc:
+        ok = True
+        status = "PASS"
+    else:
+        ok = False
+        status = "FAIL"
+        violations.append("ffmpeg is installed without required HEVC encoder 'libx265'")
+
     return {
+        "ok": ok,
+        "status": status,
+        "ffmpeg_available": ffmpeg_available,
+        "violations": violations,
         "hevc_main": {
             "encoder": "libx265",
             "available": has_hevc,
@@ -3847,7 +3990,13 @@ def inspect_experimental_image_format(image_path):
     }
 
 
-def inspect_audio_codec_readiness(probe_payload=None, *, platform="youtube", timeout=DEFAULT_FFPROBE_TIMEOUT):
+def inspect_audio_codec_readiness(
+    probe_payload=None,
+    *,
+    platform="youtube",
+    require_encoders=False,
+    timeout=DEFAULT_FFPROBE_TIMEOUT,
+):
     """Verify mandatory `AAC-LC 48 kHz` for YouTube/Facebook delivery while reporting verified
     YouTube `Opus` and `Eclipsa Audio` (`AOMedia IAMF v1.0.0 / v1.1.0`) readiness."""
     try:
@@ -3856,23 +4005,50 @@ def inspect_audio_codec_readiness(probe_payload=None, *, platform="youtube", tim
         import audio_master as am_mod  # type: ignore[no-redef]
 
     eclipsa_std = am_mod.ECLIPSA_AUDIO_STANDARD
-    try:
-        yt_readiness = am_mod.detect_youtube_audio_codec_readiness(timeout=timeout)
-    except (FileNotFoundError, OSError, subprocess.SubprocessError):
-        yt_readiness = {
-            "canonical_delivery_codec": "AAC-LC 48 kHz",
-            "aac_lc_available": False,
-            "opus_available": False,
-            "eclipsa_audio_standard": eclipsa_std,
-            "eclipsa_iamf_muxer_available": False,
-            "youtube_verified_codecs": ("AAC-LC", "Opus", "Eclipsa Audio"),
-        }
+    ffmpeg_available = bool(shutil.which("ffmpeg"))
+    default_yt_readiness = {
+        "canonical_delivery_codec": "AAC-LC 48 kHz",
+        "aac_lc_available": False,
+        "opus_available": False,
+        "eclipsa_audio_standard": eclipsa_std,
+        "eclipsa_iamf_muxer_available": False,
+        "youtube_verified_codecs": ("AAC-LC", "Opus", "Eclipsa Audio"),
+    }
+    if ffmpeg_available:
+        try:
+            yt_readiness = am_mod.detect_youtube_audio_codec_readiness(timeout=timeout)
+        except (FileNotFoundError, OSError, subprocess.SubprocessError):
+            yt_readiness = default_yt_readiness
+    else:
+        yt_readiness = default_yt_readiness
+
     plat = str(platform or "youtube").strip().lower()
     if probe_payload is None:
+        has_aac = bool(yt_readiness.get("aac_lc_available"))
+        violations = []
+        if not ffmpeg_available:
+            if require_encoders:
+                ok = False
+                status = "FAIL"
+                violations.append("ffmpeg binary not found on PATH; cannot verify required AAC-LC encoder 'aac'")
+            else:
+                ok = True
+                status = "SKIPPED_MISSING_TOOL"
+        elif has_aac:
+            ok = True
+            status = "PASS"
+        else:
+            ok = False
+            status = "FAIL"
+            violations.append("ffmpeg is installed without required AAC-LC encoder 'aac'")
         return {
-            "ok": True,
+            "ok": ok,
+            "status": status,
+            "ffmpeg_available": ffmpeg_available,
+            "violations": violations,
             "platform": plat,
             "mandatory_delivery_codec": "AAC-LC 48 kHz",
+            "aac_lc_available": has_aac,
             "opus_available": bool(yt_readiness.get("opus_available")),
             "eclipsa_audio_standard": yt_readiness.get("eclipsa_audio_standard", eclipsa_std),
             "eclipsa_iamf_muxer_available": bool(yt_readiness.get("eclipsa_iamf_muxer_available")),
@@ -3898,8 +4074,11 @@ def inspect_audio_codec_readiness(probe_payload=None, *, platform="youtube", tim
             violations.append(
                 f"expected AAC-LC, Opus, or Eclipsa Audio @ 48000 Hz (got codec={codec!r}, profile={profile!r}, sr={sr!r})"
             )
+    ok = len(violations) == 0
     return {
-        "ok": len(violations) == 0,
+        "ok": ok,
+        "status": "PASS" if ok else "FAIL",
+        "ffmpeg_available": ffmpeg_available,
         "platform": plat,
         "codec": codec,
         "profile": profile,
@@ -3946,30 +4125,49 @@ def check_wcag_contrast():
         }
 
 
-def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
-    """Invoke all 5 broadcast/accessibility standards checks plus C2PA provenance readiness:
+def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT, require_runtime_encoders=False):
+    """Invoke all broadcast, accessibility, ergonomics, and provenance standards checks:
     1. ``check_wcag_30_compliance`` (WCAG 2.2 AA/AAA + WCAG 3.0 APCA + hierarchy + EBU R95)
-    2. ``inspect_color_management_readiness`` (8-bit SDR ITU-R BT.709 color pipeline)
-    3. ``detect_experimental_video_codecs`` (HEVC Main libx265 / H.264)
-    4. ``inspect_experimental_image_format`` (lossless PNG enforcement on clips/ and thumbnails/)
-    5. ``inspect_audio_codec_readiness`` (AAC-LC 48 kHz + ITU-R BS.1770-6 + verified YouTube Opus & Eclipsa Audio IAMF readiness)
-    Plus C2PA Content Credentials provenance readiness and TTML 1.0 XML validation if present.
+    2. ``check_iso_9241_ergonomics`` (ISO 9241-11 / ISO 9241-210 usability ergonomics)
+    3. ``inspect_color_management_readiness`` (8-bit SDR ITU-R BT.709 color pipeline)
+    4. ``detect_experimental_video_codecs`` (HEVC Main libx265 / H.264)
+    5. ``inspect_experimental_image_format`` (lossless PNG enforcement on clips/ and thumbnails/)
+    6. ``inspect_audio_codec_readiness`` (AAC-LC 48 kHz + ITU-R BS.1770-6 + verified YouTube Opus & Eclipsa Audio IAMF readiness)
+    Plus C2PA Content Credentials provenance readiness and TTML 1.0 XML validation.
     """
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
     violations = []
+    warnings = []
 
     wcag_res = check_wcag_30_compliance()
-    if not wcag_res.get("ok"):
-        violations.extend(wcag_res.get("violations") or [wcag_res.get("detail", "WCAG 2.2 + WCAG 3.0 failed")])
-
+    iso_res = check_iso_9241_ergonomics()
     color_mgmt = inspect_color_management_readiness()
-    if not color_mgmt.get("ok"):
-        violations.append("ITU-R BT.709 SDR color management readiness failed")
-
-    video_codecs = detect_experimental_video_codecs()
-    audio_codecs = inspect_audio_codec_readiness()
+    video_codecs = detect_experimental_video_codecs(require_encoders=require_runtime_encoders)
+    audio_codecs = inspect_audio_codec_readiness(require_encoders=require_runtime_encoders)
     c2pa = inspect_c2pa_provenance_readiness()
+
+    for label, sub in (
+        ("WCAG 2.2 + WCAG 3.0", wcag_res),
+        ("ISO 9241-11 / ISO 9241-210 ergonomics", iso_res),
+        ("ITU-R BT.709 SDR color management", color_mgmt),
+        ("video codec readiness", video_codecs),
+        ("audio codec readiness", audio_codecs),
+        ("C2PA provenance readiness", c2pa),
+    ):
+        sub_violations = list(sub.get("violations") or [])
+        if sub_violations:
+            violations.extend(sub_violations)
+        elif not sub.get("ok"):
+            violations.append(str(sub.get("detail") or f"{label} failed"))
+
+    if not require_runtime_encoders and (
+        video_codecs.get("status") == "SKIPPED_MISSING_TOOL"
+        or audio_codecs.get("status") == "SKIPPED_MISSING_TOOL"
+    ):
+        warnings.append(
+            "ffmpeg binary not found on PATH; runtime HEVC (libx265) and AAC-LC (aac) encoders unverified"
+        )
 
     image_checked = 0
     for sub in ("clips", "thumbnails"):
@@ -4023,11 +4221,40 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
         violations.append("no valid TTML 1.0 caption files checked (ttml_files_checked == 0)")
 
     ok = not violations
+    if video_codecs.get("status") == "PASS" and audio_codecs.get("status") == "PASS":
+        codec_summary = "HEVC/AAC-LC encoders verified"
+    elif (
+        video_codecs.get("status") == "SKIPPED_MISSING_TOOL"
+        or audio_codecs.get("status") == "SKIPPED_MISSING_TOOL"
+    ):
+        codec_summary = "runtime encoders unverified (ffmpeg unavailable)"
+    else:
+        codec_summary = "runtime encoder check failed"
+
+    if c2pa.get("ok"):
+        c2pa_summary = (
+            "C2PA active (JUMBF+c2patool)"
+            if c2pa.get("tool_available")
+            else "C2PA active (pure-Python JUMBF)"
+        )
+    else:
+        c2pa_summary = "C2PA failed"
+
+    detail = (
+        f"Standards readiness passed (WCAG 2.2 AA/AAA + 3.0 APCA, ISO 9241-11/210, "
+        f"ITU-R BT.709 SDR, {codec_summary}, {image_checked} canonical PNG(s), "
+        f"{ttml_checked} TTML 1.0 track(s), {c2pa_summary})"
+        if ok
+        else f"Standards readiness failed with {len(violations)} violation(s): {'; '.join(violations[:3])}"
+    )
+
     return {
         "name": "standards_readiness",
         "ok": ok,
         "status": "PASS" if ok else "FAIL",
+        "require_runtime_encoders": bool(require_runtime_encoders),
         "wcag_3_0": wcag_res,
+        "iso_9241_ergonomics": iso_res,
         "color_management": color_mgmt,
         "video_codecs": video_codecs,
         "audio_codecs": audio_codecs,
@@ -4035,13 +4262,9 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
         "lossless_images_checked": image_checked,
         "ttml_files_checked": ttml_checked,
         "loudness_standards": AUDIO_LOUDNESS_STANDARDS,
+        "warnings": warnings,
         "violations": violations,
-        "detail": (
-            f"Standards readiness passed (WCAG 2.2 AA/AAA, ITU-R BT.709 SDR, HEVC/AAC-LC, "
-            f"{image_checked} canonical PNG(s), C2PA ready)"
-            if ok
-            else f"Standards readiness failed with {len(violations)} violation(s): {'; '.join(violations[:3])}"
-        ),
+        "detail": detail,
     }
 
 

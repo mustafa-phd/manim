@@ -67,6 +67,7 @@ from components.layout import (
     attach_scan_line,
     counter_num as _counter_num,
     layout_portrait_shot,
+    split_columns,
     v_hairline as _ch09_hairline,
 )
 from components.realmedia import bg
@@ -149,7 +150,8 @@ class S66NoExplanation(ShotScene):
             strict_single_line=True,
             weight="NORMAL",
         )
-        doc_assembly = Group(Group(gazette_3d, magnifier), doc_cap).arrange(DOWN, buff=0.20)
+        doc_visual = Group(gazette_3d, magnifier)
+        doc_assembly = Group(doc_visual, doc_cap).arrange(DOWN, buff=0.20)
 
         # LEFT (Secondary): Boxless Silence Flatline Waveform + Clear Hierarchy
         l_head = ar_title(
@@ -185,7 +187,14 @@ class S66NoExplanation(ShotScene):
         left_unit = rtl_stack(l_head, l_rule, flatline, l_body, buff=0.28, aligned_edge=RIGHT)
 
         vdiv = _ch09_hairline(height=max(doc_assembly.height, left_unit.height))
-        comp = rtl_row(doc_assembly, vdiv, left_unit, buff=0.44)
+        comp = split_columns(
+            doc_assembly,
+            left_unit,
+            buff=0.44,
+            aligned_edge=ORIGIN,
+            divider=vdiv,
+            align_y_target=doc_visual,
+        )
         grid.place_in_body(comp, header_mob=hdr, gap=0.48)
 
         attach_pulse_glow(self, lens_ring, base_op=0.80, amp=0.18, freq=2.2)
@@ -498,7 +507,8 @@ class S70Law17(ShotScene):
             strict_single_line=True,
             weight="NORMAL",
         )
-        law_unit = Group(Group(statute_doc, seal), doc_cap).arrange(DOWN, buff=0.22)
+        doc_visual = Group(statute_doc, seal)
+        law_unit = Group(doc_visual, doc_cap).arrange(DOWN, buff=0.22)
 
         # LEFT (Secondary): Two Rising 3D Legislative Pillars with Generous Vertical Spacing & <= 2/3 Lighter Body
         def _pillar_item(num: str, title: str, desc: str, col: str, title_col: str) -> tuple[VGroup, Prism]:
@@ -529,7 +539,14 @@ class S70Law17(ShotScene):
         pillars_col = rtl_stack(item1, item2, buff=0.48, aligned_edge=RIGHT)
 
         vdiv = _ch09_hairline(height=max(law_unit.height, pillars_col.height))
-        comp = rtl_row(law_unit, vdiv, pillars_col, buff=0.44, aligned_edge=ORIGIN)
+        comp = split_columns(
+            law_unit,
+            pillars_col,
+            buff=0.44,
+            aligned_edge=ORIGIN,
+            divider=vdiv,
+            align_y_target=doc_visual,
+        )
         grid.place_in_body(comp, header_mob=hdr, gap=0.48)
 
         attach_pulse_glow(self, seal, base_op=0.80, amp=0.18, freq=2.0)
@@ -933,37 +950,37 @@ class S76ResearchFuture(ShotScene):
         )
 
         # RIGHT (Primary): Rising Revenue/Projects 3D Bars with trend arrow tracing cleanly ABOVE bar tops
-        r_head = ar_title("توجه الوزارة", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        r_head = ar_title("توجه الوزارة", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=5.2, alignment="RIGHT", strict_single_line=True)
         rev_bars = VGroup()
-        for h_val, col in ((0.64, TEAL), (1.02, SKY), (1.42, GOLD)):
-            b = Prism(dimensions=[0.56, h_val, 0.24], fill_color=col, fill_opacity=0.94, stroke_width=0)
+        for h_val, col in ((0.76, TEAL), (1.18, SKY), (1.64, GOLD)):
+            b = Prism(dimensions=[0.74, h_val, 0.26], fill_color=col, fill_opacity=0.94, stroke_width=0)
             b.set_shade_in_3d(False)
             _apply_level_tilt(b, 8)
             rev_bars.add(b)
-        rev_bars.arrange(LEFT, buff=0.34, aligned_edge=DOWN)
+        rev_bars.arrange(LEFT, buff=0.46, aligned_edge=DOWN)
 
         # Overhead rising trend arrow strictly ABOVE every bar top (zero bar slicing)
-        arrow_start = rev_bars[0].get_top() + UP * 0.28 + RIGHT * 0.12
-        arrow_end = rev_bars[-1].get_top() + UP * 0.34 + LEFT * 0.12
+        arrow_start = rev_bars[0].get_top() + UP * 0.28 + RIGHT * 0.14
+        arrow_end = rev_bars[-1].get_top() + UP * 0.34 + LEFT * 0.14
         rev_arrow = Arrow(arrow_start, arrow_end, color=GOLD, stroke_width=2.6, buff=0.0)
         trend_track = Line(arrow_start, arrow_end, stroke_opacity=0.0)
         rev_chart = VGroup(rev_bars, rev_arrow, trend_track)
-        r_body = ar_title("مشاريع وإيرادات", size=SIZE.body, color=CREAM, max_width=4.8, alignment="CENTER", strict_single_line=True, weight="NORMAL")
+        r_body = ar_title("مشاريع وإيرادات", size=SIZE.body, color=CREAM, max_width=5.2, alignment="CENTER", strict_single_line=True, weight="NORMAL")
 
         # LEFT (Secondary): Scientific Research Orbital Atom / Lab Network (التهميش)
-        l_head = ar_title("التهميش", size=SIZE.card_title, color="#FFD6DE", max_width=4.8, alignment="CENTER", strict_single_line=True)
-        orb1 = Ellipse(width=2.45, height=0.88, color=CORAL, stroke_width=2.8, stroke_opacity=0.78)
-        orb2 = Ellipse(width=2.45, height=0.88, color=VIOLET, stroke_width=2.8, stroke_opacity=0.78).rotate(math.pi / 3.0)
-        orb3 = Ellipse(width=2.45, height=0.88, color=SKY, stroke_width=2.8, stroke_opacity=0.78).rotate(-math.pi / 3.0)
-        nuc = Circle(radius=0.24, color=CORAL, fill_color=PANEL_BG, fill_opacity=0.96, stroke_width=3.0)
-        nuc_core = Circle(arc_center=nuc.get_center(), radius=0.11, color=CORAL, fill_color=CORAL, fill_opacity=0.95, stroke_width=0)
-        e_dot = Dot(point=orb1.point_from_proportion(0.25), radius=0.08, color=GOLD)
-        atom_grp = VGroup(orb1, orb2, orb3, nuc, nuc_core, e_dot).scale(0.84)
-        l_body = ar_title("حصة العلوم غامضة", size=SIZE.body, color=CREAM, max_width=5.2, alignment="CENTER", strict_single_line=True, weight="NORMAL")
+        l_head = ar_title("التهميش", size=SIZE.card_title, color="#FFD6DE", max_width=5.2, alignment="CENTER", strict_single_line=True)
+        orb1 = Ellipse(width=2.85, height=1.02, color=CORAL, stroke_width=2.8, stroke_opacity=0.78)
+        orb2 = Ellipse(width=2.85, height=1.02, color=VIOLET, stroke_width=2.8, stroke_opacity=0.78).rotate(math.pi / 3.0)
+        orb3 = Ellipse(width=2.85, height=1.02, color=SKY, stroke_width=2.8, stroke_opacity=0.78).rotate(-math.pi / 3.0)
+        nuc = Circle(radius=0.28, color=CORAL, fill_color=PANEL_BG, fill_opacity=0.96, stroke_width=3.0)
+        nuc_core = Circle(arc_center=nuc.get_center(), radius=0.13, color=CORAL, fill_color=CORAL, fill_opacity=0.95, stroke_width=0)
+        e_dot = Dot(point=orb1.point_from_proportion(0.25), radius=0.09, color=GOLD)
+        atom_grp = VGroup(orb1, orb2, orb3, nuc, nuc_core, e_dot).scale(0.96)
+        l_body = ar_title("حصة العلوم غامضة", size=SIZE.body, color=CREAM, max_width=5.4, alignment="CENTER", strict_single_line=True, weight="NORMAL")
 
-        vdiv = _ch09_hairline(height=3.60)
-        icon_gap = 0.72
-        col_gap = 0.52
+        vdiv = _ch09_hairline(height=4.00)
+        icon_gap = 1.10
+        col_gap = 1.10
         rev_chart.next_to(vdiv, RIGHT, buff=icon_gap)
         atom_grp.next_to(vdiv, LEFT, buff=icon_gap)
         icon_row = Group(rev_chart, atom_grp)
@@ -981,7 +998,7 @@ class S76ResearchFuture(ShotScene):
         right_unit = Group(r_head, rev_chart, r_body)
         left_unit = Group(l_head, atom_grp, l_body)
         comp = Group(right_unit, vdiv, left_unit)
-        grid.place_in_body(comp, header_mob=hdr, gap=0.46)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.38)
         self.divider = vdiv
         self.right_icon = rev_chart
         self.left_icon = atom_grp

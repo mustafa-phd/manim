@@ -332,30 +332,30 @@ class S55SevenDirectorates(ShotScene):
         orbit_ring = Arc(radius=1.84, start_angle=0.0, angle=math.pi * 1.65, color=GOLD, stroke_width=2.4, stroke_opacity=0.72)
         hub_bg = Circle(radius=0.82, color=GOLD, fill_color=PANEL_BG, fill_opacity=0.98, stroke_width=3.0)
         hub_core = Circle(arc_center=hub_bg.get_center(), radius=0.26, color=GOLD, fill_color=GOLD, fill_opacity=0.90, stroke_width=0)
-        wheel_ring = VGroup(orbit_ring, wheel_arcs, wheel_nodes, hub_bg, hub_core).scale(0.84)
-        wheel_lbl = ar_title(f"{MINISTRY_FIELDS_COUNT_AR} مجالات", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=3.6, alignment="CENTER", strict_single_line=True)
-        wheel = VGroup(wheel_ring, wheel_lbl).arrange(DOWN, buff=0.20)
+        wheel_ring = VGroup(orbit_ring, wheel_arcs, wheel_nodes, hub_bg, hub_core).scale(0.96)
+        wheel_lbl = ar_title(f"{MINISTRY_FIELDS_COUNT_AR} مجالات", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=4.0, alignment="CENTER", strict_single_line=True)
+        wheel = VGroup(wheel_ring, wheel_lbl).arrange(DOWN, buff=0.22)
 
         # LEFT: 3 Stepped 3D Architectural Pillars with crisp accented group labels & lighter secondary copy
         pillar_rows = VGroup()
         pillar_prisms = []
         _label_colors = {TEAL: C.TEAL_LIGHT, SKY: "#B8E6FF", CORAL: "#FFD6DE"}
         for name, count, col, items in sector_specs:
-            bar_w = 0.72 * count
+            bar_w = 1.02 * count
             prism = Prism(dimensions=[bar_w, 0.16, 0.14], fill_color=col, fill_opacity=0.94, stroke_width=0)
             prism.set_shade_in_3d(False)
             pillar_prisms.append(prism)
-            h_lbl = ar_title(name, size=SIZE.card_title, color=_label_colors[col], max_width=2.6, alignment="RIGHT", strict_single_line=True)
+            h_lbl = ar_title(name, size=SIZE.card_title, color=_label_colors[col], max_width=2.8, alignment="RIGHT", strict_single_line=True)
             item_str = " · ".join(items)
-            i_lbl = ar_title(item_str, size=SIZE.body, color=CREAM, max_width=5.8, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
-            top_line = rtl_row(h_lbl, prism, buff=0.28)
+            i_lbl = ar_title(item_str, size=SIZE.body, color=CREAM, max_width=6.2, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
+            top_line = rtl_row(h_lbl, prism, buff=0.34)
             block = rtl_stack(top_line, i_lbl, buff=0.18, aligned_edge=RIGHT)
             pillar_rows.add(block)
-        pillar_rows.arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
+        pillar_rows.arrange(DOWN, buff=0.38, aligned_edge=RIGHT)
 
         vdiv = _ch08_hairline(height=max(wheel.height, pillar_rows.height))
-        layout = rtl_row(wheel, vdiv, pillar_rows, buff=0.44, aligned_edge=ORIGIN)
-        grid.place_in_body(layout, header_mob=hdr, gap=0.60)
+        layout = rtl_row(wheel, vdiv, pillar_rows, buff=0.68, aligned_edge=ORIGIN)
+        grid.place_in_body(layout, header_mob=hdr, gap=0.42)
 
         def go(scene):
             scene.play(

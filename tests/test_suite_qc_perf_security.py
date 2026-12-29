@@ -1289,7 +1289,16 @@ def test_experimental_codecs_jxl_avif_audio_readiness_and_ttml10_qc(tmp_path):
 
     codec_caps = qc_local.detect_experimental_video_codecs()
     assert codec_caps["hevc_main"]["encoder"] == "libx265"
-    assert set(codec_caps.keys()) == {"hevc_main", "youtube_fallback_chain", "youtube_optional_mezzanine", "facebook_canonical_codec"}
+    assert set(codec_caps.keys()) == {
+        "ok",
+        "status",
+        "ffmpeg_available",
+        "violations",
+        "hevc_main",
+        "youtube_fallback_chain",
+        "youtube_optional_mezzanine",
+        "facebook_canonical_codec",
+    }
     assert codec_caps["youtube_fallback_chain"] == ("libx265",) and codec_caps["facebook_canonical_codec"] == "libx264"
 
     audio_st = {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "duration": "2.0"}
@@ -1385,10 +1394,12 @@ def test_security_svg_and_64mp_decompression_bomb_cap(tmp_path: Path, pil_image)
 
 def test_wired_standards_readiness_and_export_hvc1_xpsnr_c2pa():
     """Wired check_standards_readiness and evaluate_export_media hvc1/SDR/XPSNR/C2PA enforcement."""
-    assert "ITU-R BS.1770-6" in qc_local.AUDIO_LOUDNESS_STANDARDS
+    assert qc_local.AUDIO_LOUDNESS_STANDARDS == ("ITU-R BS.1770-6", "EBU R128")
+    assert "ITU-R BS.1770-5" not in qc_local.AUDIO_LOUDNESS_STANDARDS
     assert qc_local.EXPORT_QC_PROFILES["youtube-8k60"]["codec_tag_string"] == "hvc1"
     std_rep = qc_local.check_standards_readiness(repo_root=REPO_ROOT)
     assert std_rep["ok"] is True and std_rep["wcag_3_0"]["ok"] is True and std_rep["color_management"]["ok"] is True
+    assert std_rep["iso_9241_ergonomics"]["ok"] is True
     assert std_rep["video_codecs"]["hevc_main"]["encoder"] == "libx265"
     assert std_rep["video_codecs"]["hevc_main"]["profile"] == "Main" and std_rep["video_codecs"]["hevc_main"]["pix_fmt"] == "yuv420p"
     assert std_rep["audio_codecs"]["mandatory_delivery_codec"] == "AAC-LC 48 kHz"
@@ -2185,7 +2196,7 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monk
 
     assert not hasattr(qc_local, "HDR_VMAF_4K_MODEL") and not hasattr(qc_local, "HDR_VMAF_MOBILE_MODEL")
     assert qc_local.SDR_VMAF_HD_MODEL == "vmaf_v0.6.1neg"
-    assert qc_local.SDR_VMAF_4K_MODEL == "vmaf_4k_v0.6.1neg"
+    assert qc_local.SDR_VMAF_4K_MODEL == "vmaf_4k_v0.6.1"
     dist_sdr, ref_sdr = tmp_path / "dist_sdr.mp4", tmp_path / "ref_sdr.mp4"
     dist_sdr.write_bytes(b"sdr")
     ref_sdr.write_bytes(b"ref")
@@ -2206,8 +2217,8 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monk
     assert "libvmaf=model=version=vmaf_v0.6.1neg:log_fmt=json:" in captured_vmaf_cmds[0][captured_vmaf_cmds[0].index("-lavfi") + 1]
 
     sdr_4k = qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model="sdr_4k", phone_model=True)
-    assert sdr_4k["models"] == ["vmaf_4k_v0.6.1neg"] and sdr_4k["phone_model"] is True
-    assert "libvmaf=model=version=vmaf_4k_v0.6.1neg:enable_transform=true:log_fmt=json:" in captured_vmaf_cmds[1][captured_vmaf_cmds[1].index("-lavfi") + 1]
+    assert sdr_4k["models"] == ["vmaf_4k_v0.6.1"] and sdr_4k["phone_model"] is True
+    assert "libvmaf=model=version=vmaf_4k_v0.6.1:enable_transform=true:log_fmt=json:" in captured_vmaf_cmds[1][captured_vmaf_cmds[1].index("-lavfi") + 1]
 
     custom_model_path = str(tmp_path / "custom_vmaf.json")
     qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model=custom_model_path)
@@ -5019,4 +5030,114 @@ def test_qc_bidi_dynamic_percent_range_and_secondary_weight_gates(tmp_path: Path
     assert "ar_title" not in j_hits
     for tok in ("ar_paragraph(size=30)", "editorial_line", "bottom_strip", "progress_bar_rtl", "speedometer_gauge"):
         assert tok in j_hits, f"Expected weight violation for {tok!r} in:\n{j_hits}"
+
+
+def test_perceptual_vmaf_auto_4k_ssimulacra2_rs_and_loudness_propagation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Verify resolution-aware auto VMAF 4K/8K selection, ssimulacra2_rs image subcommand, and loudness short-term/LRA propagation."""
+    import types
+
+    assert qc_local._resolve_vmaf_models("auto") == ["vmaf_v0.6.1neg"]
+    assert qc_local._resolve_vmaf_models("auto", width=1920, height=1080) == ["vmaf_v0.6.1neg"]
+    assert qc_local._resolve_vmaf_models("auto", width=3840, height=2160) == ["vmaf_4k_v0.6.1"]
+    assert qc_local._resolve_vmaf_models("auto", width=7680, height=4320) == ["vmaf_4k_v0.6.1"]
+    assert qc_local._resolve_vmaf_models("sdr_hd", width=7680, height=4320) == ["vmaf_v0.6.1neg"]
+
+    dist_v, ref_v = tmp_path / "dist.mp4", tmp_path / "ref.mp4"
+    dist_v.write_bytes(b"mp4")
+    ref_v.write_bytes(b"ref")
+    captured_dims: dict[str, object] = {}
+
+    def _spy_vmaf(_d, _r, **kw):
+        captured_dims.update(kw)
+        return {"available": False, "skipped": True, "ok": True, "score": None, "models": qc_local._resolve_vmaf_models(kw.get("model"), width=kw.get("width"), height=kw.get("height"))}
+
+    monkeypatch.setattr(qc_local, "_probe_export_streams", lambda *_a, **_kw: {
+        "streams": [{"codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1", "profile": "Main", "level": 186, "width": 7680, "height": 4320, "r_frame_rate": "60/1", "field_order": "progressive", "pix_fmt": "yuv420p", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "duration": "2.0", "bit_rate": "80000000"}],
+        "format": {"duration": "2.0"},
+    })
+    monkeypatch.setattr(qc_local, "measure_video_vmaf", _spy_vmaf)
+    monkeypatch.setattr(qc_local, "measure_video_xpsnr", lambda *_a, **_kw: {"available": False, "skipped": True, "ok": True})
+    monkeypatch.setattr(qc_local, "_inspect_mp4", lambda *_a, **_kw: None)
+    rep_8k = qc_local.inspect_export_media(dist_v, profile="youtube-8k60", reference_video=ref_v, check_keyframes=False, check_loudness=False, check_flash=False, check_c2pa=False)
+    assert (captured_dims["width"], captured_dims["height"]) == (7680, 4320)
+    assert rep_8k["vmaf"]["models"] == ["vmaf_4k_v0.6.1"]
+
+    img_a, img_b = tmp_path / "ref.png", tmp_path / "dist.png"
+    img_a.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
+    img_b.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
+    s2_cmds: list[list[str]] = []
+    monkeypatch.setattr(qc_local, "_common_run_subprocess", lambda argv, **_kw: s2_cmds.append(list(argv)) or types.SimpleNamespace(returncode=0, stdout="88.5\n", stderr=""))
+    for bin_name, expect_subcmd in (("/usr/local/bin/ssimulacra2_rs", True), ("C:/tools/SSIMULACRA2_RS.EXE", True), ("/usr/bin/ssimulacra2", False)):
+        monkeypatch.setattr(qc_local, "ssimulacra2_available", lambda _b=bin_name: _b)
+        res_s2 = qc_local.measure_image_ssimulacra2(img_b, img_a)
+        assert res_s2["ok"] is True and res_s2["score"] == 88.5
+        if expect_subcmd:
+            assert s2_cmds[-1] == [bin_name, "image", str(img_a), str(img_b)]
+        else:
+            assert s2_cmds[-1] == [bin_name, str(img_a), str(img_b)]
+
+    monkeypatch.setattr(qc_local, "_core_measure_loudness", lambda *_a, **_kw: {"parsed": True, "lufs": -14.0, "lra": 14.5, "true_peak": -1.5, "short_term_max_lufs": -7.8, "lra_applicable": False, "silence": []})
+    meas_full = qc_local.measure_audio_loudness_and_silence(dist_v)
+    assert meas_full["short_term_max_lufs"] == -7.8 and meas_full["lra_applicable"] is False
+    meas_exp = qc_local._measure_export_loudness(dist_v)
+    assert meas_exp["short_term_max_lufs"] == -7.8 and meas_exp["lra_applicable"] is False
+
+
+def test_standards_readiness_gate_propagates_codec_c2pa_and_iso9241_failures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """check_standards_readiness propagates codec, C2PA, and ISO 9241 failures and distinguishes missing ffmpeg vs missing encoders."""
+    from types import SimpleNamespace
+    from pipeline import audio_master, captions
+
+    ep = tmp_path / "videos" / "std_ep"
+    (ep / "captions").mkdir(parents=True)
+    captions.write_ttml([{"start": 0.0, "end": 2.0, "lines": ["اختبار عربي 2026"]}], ep / "captions" / "captions.ar.ttml", language="ar", apply_rtl=True)
+    captions.write_ttml([{"start": 0.0, "end": 2.0, "lines": ["English test 2026"]}], ep / "captions" / "captions.en.ttml", language="en", apply_rtl=False)
+
+    iso_ok = qc_local.check_iso_9241_ergonomics()
+    assert iso_ok["ok"] is True and iso_ok["standards"] == ("ISO 9241-11", "ISO 9241-210")
+    assert iso_ok["dimensions"] == {"effectiveness": True, "efficiency": True, "satisfaction": True}
+
+    # 1. Missing ffmpeg: passes with warning when require_runtime_encoders=False, fails when True
+    monkeypatch.setattr(qc_local.shutil, "which", lambda *_a, **_kw: None)
+    v_skip = qc_local.detect_experimental_video_codecs()
+    a_skip = qc_local.inspect_audio_codec_readiness()
+    assert v_skip["ok"] is True and v_skip["status"] == "SKIPPED_MISSING_TOOL" and v_skip["ffmpeg_available"] is False
+    assert a_skip["ok"] is True and a_skip["status"] == "SKIPPED_MISSING_TOOL" and a_skip["ffmpeg_available"] is False
+    std_headless = qc_local.check_standards_readiness(episode_dir=ep, repo_root=tmp_path, require_runtime_encoders=False)
+    assert std_headless["ok"] is True and std_headless["warnings"] and "runtime encoders unverified" in std_headless["detail"]
+    std_strict = qc_local.check_standards_readiness(episode_dir=ep, repo_root=tmp_path, require_runtime_encoders=True)
+    assert std_strict["ok"] is False and any("libx265" in v for v in std_strict["violations"]) and any("aac" in v.lower() for v in std_strict["violations"])
+
+    # 2. Present ffmpeg missing libx265 or aac always fails even with require_runtime_encoders=False
+    monkeypatch.setattr(qc_local.shutil, "which", lambda name: "/usr/bin/ffmpeg" if name == "ffmpeg" else None)
+    monkeypatch.setattr(audio_master, "ffmpeg_supports_libx265", lambda **_kw: False)
+    monkeypatch.setattr(audio_master, "detect_youtube_audio_codec_readiness", lambda **_kw: {"aac_lc_available": False, "opus_available": False, "eclipsa_iamf_muxer_available": False, "eclipsa_audio_standard": audio_master.ECLIPSA_AUDIO_STANDARD})
+    std_broken_enc = qc_local.check_standards_readiness(episode_dir=ep, repo_root=tmp_path, require_runtime_encoders=False)
+    assert std_broken_enc["ok"] is False and std_broken_enc["video_codecs"]["ok"] is False and std_broken_enc["audio_codecs"]["ok"] is False
+    assert any("libx265" in v for v in std_broken_enc["violations"]) and any("aac" in v.lower() for v in std_broken_enc["violations"])
+
+    # 3. Present ffmpeg with both encoders passes with dynamic verified detail; C2PA & ISO 9241 failures propagate
+    monkeypatch.setattr(audio_master, "ffmpeg_supports_libx265", lambda **_kw: True)
+    monkeypatch.setattr(audio_master, "detect_youtube_audio_codec_readiness", lambda **_kw: {"aac_lc_available": True, "opus_available": True, "eclipsa_iamf_muxer_available": False, "eclipsa_audio_standard": audio_master.ECLIPSA_AUDIO_STANDARD})
+    std_verified = qc_local.check_standards_readiness(episode_dir=ep, repo_root=tmp_path)
+    assert std_verified["ok"] is True and not std_verified["warnings"] and "HEVC/AAC-LC encoders verified" in std_verified["detail"]
+
+    with monkeypatch.context() as mp:
+        mp.setattr(qc_local, "inspect_c2pa_provenance_readiness", lambda *_a, **_kw: {"ok": False, "tool_available": False, "detail": "C2PA failed"})
+        std_c2pa = qc_local.check_standards_readiness(episode_dir=ep, repo_root=tmp_path)
+        assert std_c2pa["ok"] is False and any("C2PA failed" in v for v in std_c2pa["violations"])
+
+    with monkeypatch.context() as mp:
+        mp.setattr(qc_local, "check_iso_9241_ergonomics", lambda: {"ok": False, "violations": ["ISO 9241-11 violation"]})
+        std_iso = qc_local.check_standards_readiness(episode_dir=ep, repo_root=tmp_path)
+        assert std_iso["ok"] is False and any("ISO 9241-11 violation" in v for v in std_iso["violations"])
+
+    # Also verify broken token fails check_iso_9241_ergonomics directly
+    from components import tokens as tok
+    with monkeypatch.context() as mp:
+        mp.setattr(tok, "MIN_FONT_SIZE", 12)
+        mp.setattr(tok, "OPACITY", SimpleNamespace(min_card=0.5, max_card=0.99, glass=0.4, info=0.9, stat=0.9, kpi=0.9, plate=0.9, pill=0.9, scrim=0.9))
+        bad_iso = qc_local.check_iso_9241_ergonomics()
+        assert bad_iso["ok"] is False and bad_iso["dimensions"]["effectiveness"] is False and bad_iso["dimensions"]["satisfaction"] is False
+
 
