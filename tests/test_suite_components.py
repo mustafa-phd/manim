@@ -1032,13 +1032,36 @@ def test_smartphone_mockup_and_panel_contracts():
 
     from components.arabic import ar_title
     from components.cards import card_row, panel
-    from components.layout import smartphone_mockup
+    from components.layout import centered_stack, rtl_grid, smartphone_mockup
 
     # 1. Default tall smartphone proportions (height / width in [1.9, 2.2]) and episode-agnostic defaults
     phone = smartphone_mockup()
     assert phone.height / phone.width >= 1.90
     assert phone.title_mob is None and phone.sub_mob is None and phone.badge_mob is None
+    assert phone.caption_mob is None
     assert phone.bezel is not None and phone.screen is not None and phone.scan_arc is not None
+
+    # Bottom-anchored navigation dock, crisp uncircled Arabic ؟ emblem, & auto-centered wide caption
+    q_phone = smartphone_mockup(
+        width=2.30, height=4.88, emblem_text="؟", show_scan_arc=False, show_qr=False,
+        show_chip=False, show_bars=False, show_app_grid=True, show_dock=True,
+        caption_text="تطبيق حكومي موعود",
+    )
+    assert q_phone.dock is not None and len(q_phone.dock) > 0
+    assert float(q_phone.dock.get_bottom()[1] - q_phone.screen.get_bottom()[1]) < 0.35
+    assert q_phone.scan_arc is not None and q_phone.icon_mob is not None
+    assert q_phone.caption_mob is not None
+    assert abs(float(q_phone.bezel.get_center()[0]) - float(q_phone.caption_mob.get_center()[0])) < 1e-4
+
+    # centered_stack strictly centers a narrow visual over a wider caption; columns() vertically centers by default
+    wide_lbl = ar_title("عنوان طويل أسفل الهاتف", size=42, max_width=5.2)
+    stacked = centered_stack(phone, wide_lbl, buff=0.22)
+    assert abs(float(stacked[0].get_center()[0]) - float(stacked[1].get_center()[0])) < 1e-4
+    g = rtl_grid()
+    c_tall = panel(ar_title("عمود طويل", size=40, max_width=3.2), width=3.8, min_height=3.2, accent=C.TEAL)
+    c_short = panel(ar_title("عمود قصير", size=40, max_width=3.2), width=3.8, min_height=1.6, accent=C.GOLD)
+    cols = g.columns(c_tall, c_short, equalize_heights=False)
+    assert abs(float(cols[0].get_center()[1]) - float(cols[1].get_center()[1])) < 1e-4
 
     # Even if squat dimensions are passed, smartphone_mockup enforces tall phone aspect ratio (>= 1.8x)
     squat = smartphone_mockup(width=3.2, height=3.8, title_text="تطبيق رسمي", badge_text="10%", show_qr=True)

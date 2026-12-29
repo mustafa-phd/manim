@@ -1165,20 +1165,22 @@ class S119RealTransaction(ShotScene):
         ur_logo_phone = load_product_logo("ur_portal.png", height=0.42)
         ur_logo_phone.lint_ignore = True
         phone = smartphone_mockup(
-            width=2.08,
-            height=4.16,
+            width=2.24,
+            height=4.56,
             accent=C.TEAL_LIGHT,
             status_color=TEAL,
-            icon_name="fingerprint",
+            icon_name="file-earmark-check-fill",
             extra_content=ur_logo_phone,
             show_qr=True,
             show_chip=True,
             show_bars=True,
+            show_scan_arc=False,
+            show_status_chrome=True,
             bar_values=((0.86, C.TEAL_LIGHT), (0.62, GOLD), (0.45, C.SKY_LIGHT)),
         )
-        phone_plinth = plinth_3d(2.02, TEAL)
+        phone_plinth = plinth_3d(2.16, TEAL)
         left_col = Group(phone, phone_plinth).arrange(DOWN, buff=0.12)
-        divider = _v_divider(height=4.0, color=TEAL, opacity=0.48)
+        divider = _v_divider(height=4.3, color=TEAL, opacity=0.48)
 
         def _step_row(num_str: str, text: str, col: str) -> Group:
             n = bignum(num_str, size=48, color=col, bg=C.BG)
@@ -1201,14 +1203,14 @@ class S119RealTransaction(ShotScene):
         steps = rtl_stack(r1, r2, r3, buff=0.50, aligned_edge=RIGHT)
 
         body = rtl_row(steps, divider, left_col, buff=0.54)
-        g.place_in_body(body, header_mob=hdr, gap=0.36)
+        g.place_in_body(body, header_mob=hdr, gap=0.30)
         cine(
             self,
             p,
             hdr,
             [(r1, "rise"), (r2, "rise"), (r3, "pop"), (divider, "fade"), (left_col, "grow")],
             fg_motion=[
-                ("orbit", phone.scan_arc, {"rate": 0.65}),
+                ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
                 ("pulse", phone_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
             ],
             **_hdr_kw(g, hdr),
@@ -1219,7 +1221,7 @@ class S119RealTransaction(ShotScene):
             lambda: [
                 (
                     [
-                        Rotate(phone.scan_arc, angle=math.pi),
+                        Indicate(phone.bio_ring, scale_factor=1.12, color=GOLD),
                         LaggedStart(
                             Indicate(r1, scale_factor=1.04, color=TEAL),
                             Indicate(r2, scale_factor=1.04, color=GOLD),

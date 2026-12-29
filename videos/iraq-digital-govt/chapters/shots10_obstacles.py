@@ -168,31 +168,32 @@ class S77AppBreaksDayOne(ShotScene):
         )
 
         # LEFT: Unified tall ~9:19.5 Smartphone Mockup with Real Upload Photo + Qualitative Interrupted Badge
-        phone_ui = smartphone_mockup(
-            width=2.12,
-            height=4.26,
-            accent=CORAL,
-            status_color=CORAL,
-            badge_text="انقطاع",
-            title_text="",
-            sub_text="",
-            icon_name="wifi-off",
-            show_qr=False,
-            show_chip=False,
-            show_bars=False,
-            badge_size=34,
-        )
         phone_photo = card(
             "ch08_10/phone_upload_crop.jpg",
-            width=1.56,
+            width=1.74,
             ratio=0.72,
             darken=0.92,
             tint=0.08,
             rim=(242, 159, 172),
         )
         phone_photo.lint_ignore = True
-        phone_photo.next_to(phone_ui.badge_mob, DOWN, buff=0.16).match_x(phone_ui.screen)
-        phone_ui.add(phone_photo)
+        phone_ui = smartphone_mockup(
+            width=2.30,
+            height=4.72,
+            accent=CORAL,
+            status_color=CORAL,
+            badge_text="انقطاع",
+            title_text="",
+            sub_text="",
+            icon_name="wifi-off",
+            extra_content=phone_photo,
+            show_qr=False,
+            show_chip=False,
+            show_bars=False,
+            show_scan_arc=False,
+            show_status_chrome=True,
+            badge_size=36,
+        )
 
         # RIGHT (Primary / Beginning in RTL): Qualitative Stalled Upload Telemetry + Narrative + Progress Bar
         stall_lbl = ar_title(
@@ -384,14 +385,16 @@ class S79ElectronicThenPaper(ShotScene):
 
         # RIGHT: Unified tall ~9:19.5 Digital Smartphone Node (إلكتروني أولاً)
         phone_node = smartphone_mockup(
-            width=1.42,
-            height=2.84,
+            width=1.78,
+            height=3.66,
             accent=TEAL,
             status_color=TEAL,
             icon_name="phone-fill",
             show_qr=False,
             show_chip=False,
             show_bars=True,
+            show_scan_arc=False,
+            show_status_chrome=True,
             bar_values=((0.82, TEAL), (0.58, SKY)),
         )
         r_head = ar_title("إلكتروني أولاً", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=3.8, alignment="CENTER", strict_single_line=True)
