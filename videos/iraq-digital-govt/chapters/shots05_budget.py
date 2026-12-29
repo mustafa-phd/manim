@@ -486,34 +486,46 @@ class S33bHalfOilDay(ShotScene):
         plate_mob = CH05_PLATES.plate2(
             "s33b_half_oil_day_export.jpg",
             focus=(0.5, 0.45),
-            darken=0.46,
-            tint=0.38,
-            sat=0.80,
+            darken=0.58,
+            tint=0.40,
+            sat=0.76,
             blur=2.8,
-            scrims=(("top", 0.88, 0.50), ("bottom", 0.90, 0.54)),
-            glow=(0.62, 0.40, (240, 180, 41), 22),
+            scrims=(("top", 0.88, 0.52), ("bottom", 0.90, 0.56), ("left", 0.92, 0.62)),
+            glow=(0.62, 0.40, (240, 180, 41), 18),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "أقل من نصف يوم نفطي واحد",
             accent=GOLD,
-            title_size=48,
+            title_size=52,
         )
 
         # Concrete Visual Object on RIGHT: 24-Hour Oil Export Clock Dial
-        dial_bg = Circle(radius=1.06, fill_color=_SURFACE_DARK, fill_opacity=0.92, stroke_color=GOLD, stroke_width=2.8)
-        half_arc = Arc(radius=0.86, start_angle=math.pi / 2.0, angle=-math.pi, stroke_color=TEAL, stroke_width=7.5, stroke_opacity=0.88)
-        tax_arc = Arc(radius=0.86, start_angle=math.pi / 2.0, angle=-math.pi * (84.0 / 114.0), stroke_color=SKY, stroke_width=7.5, stroke_opacity=0.95)
+        dial_bg = Circle(radius=1.08, fill_color=_SURFACE_DARK, fill_opacity=0.92, stroke_color=GOLD, stroke_width=2.8)
+        half_arc = Arc(radius=0.88, start_angle=math.pi / 2.0, angle=-math.pi, stroke_color=TEAL, stroke_width=7.5, stroke_opacity=0.88)
+        tax_arc = Arc(radius=0.88, start_angle=math.pi / 2.0, angle=-math.pi * (84.0 / 114.0), stroke_color=SKY, stroke_width=7.5, stroke_opacity=0.95)
         ticks = VGroup()
         for h in range(12):
             ang = math.pi / 2.0 - h * (2.0 * math.pi / 12.0)
-            r0 = 0.92 if h % 3 == 0 else 0.96
-            ticks.add(Line([r0 * math.cos(ang), r0 * math.sin(ang), 0], [1.02 * math.cos(ang), 1.02 * math.sin(ang), 0], color=GOLD if h % 3 == 0 else CREAM, stroke_width=2.2 if h % 3 == 0 else 1.2))
-        hand = Line([0, 0, 0], [0.64 * math.cos(math.pi / 2.0 - 2.3), 0.64 * math.sin(math.pi / 2.0 - 2.3), 0], color=CORAL, stroke_width=3.4)
+            r0 = 0.94 if h % 3 == 0 else 0.98
+            ticks.add(
+                Line(
+                    [r0 * math.cos(ang), r0 * math.sin(ang), 0],
+                    [1.04 * math.cos(ang), 1.04 * math.sin(ang), 0],
+                    color=GOLD if h % 3 == 0 else CREAM,
+                    stroke_width=2.2 if h % 3 == 0 else 1.2,
+                )
+            )
+        hand = Line(
+            [0, 0, 0],
+            [0.64 * math.cos(math.pi / 2.0 - 2.3), 0.64 * math.sin(math.pi / 2.0 - 2.3), 0],
+            color=CORAL,
+            stroke_width=3.4,
+        )
         pivot = Dot(radius=0.075, color=GOLD)
         clock_dial = VGroup(dial_bg, half_arc, tax_arc, ticks, hand, pivot)
 
-        # Honest-scale RTL bars on LEFT
+        # Honest-scale RTL bars on LEFT with generous vertical breathing room
         chart = bar_chart_rtl(
             [
                 ("إيراد يوم نفطي واحد", 228, "$228M", GOLD),
@@ -526,17 +538,28 @@ class S33bHalfOilDay(ShotScene):
                 ),
             ],
             max_value=228.0,
-            width=8.45,
-            bar_height=0.14,
-            row_buff=0.04,
+            width=8.25,
+            bar_height=0.20,
+            row_buff=0.26,
             label_size=38,
         )
+        for _row in chart.rows:
+            if getattr(_row, "value_mob", None) is not None:
+                _row.value_mob.set_color(CREAM)
 
-        main_row = rtl_row(clock_dial, chart, buff=0.34)
-        t_lbl = ar_title("أقل من نصف يوم نفطي بالسنة", size=38, color=CREAM, max_width=10.5, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        takeaway = rtl_row(_accent_rail(0.60, CORAL, width=0.10), t_lbl, buff=0.22)
-        body = rtl_stack(main_row, takeaway, buff=0.14, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.10)
+        main_row = rtl_row(clock_dial, chart, buff=0.48)
+        t_lbl = ar_title(
+            "أقل من نصف يوم نفطي بالسنة",
+            size=38,
+            color=C.TEXT_SOFT,
+            max_width=10.4,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+        )
+        takeaway = rtl_row(_accent_rail(0.56, CORAL, width=0.09), t_lbl, buff=0.24)
+        body = rtl_stack(main_row, takeaway, buff=0.34, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
         if getattr(self, "animate_mode", False):
             hand.add_updater(lambda m, dt: m.rotate(-0.65 * dt, about_point=pivot.get_center()))
@@ -585,51 +608,93 @@ class S34CustomsAlone(ShotScene):
         hdr = grid.header_zone(
             "الكمارك وحدها العتبة الأولى",
             accent=GOLD,
-            title_size=48,
+            title_size=52,
         )
 
         # Concrete Visual Object on RIGHT: Corrugated Shipping Container Stack + Gantry Crane
         def _ship_container(w: float, h: float, col: str) -> VGroup:
-            body = RoundedRectangle(corner_radius=0.05, width=w, height=h, fill_color=col, fill_opacity=0.88, stroke_color=CREAM, stroke_width=1.8, stroke_opacity=0.65)
-            ribs = VGroup(*[
-                Line(
-                    body.get_bottom() + RIGHT * (x * w * 0.42) + UP * 0.08,
-                    body.get_top() + RIGHT * (x * w * 0.42) + DOWN * 0.08,
-                    color=_SURFACE_DARK, stroke_width=2.2, stroke_opacity=0.45,
-                )
-                for x in (-0.8, -0.4, 0.0, 0.4, 0.8)
-            ])
+            body = RoundedRectangle(
+                corner_radius=0.05,
+                width=w,
+                height=h,
+                fill_color=col,
+                fill_opacity=0.88,
+                stroke_color=CREAM,
+                stroke_width=1.8,
+                stroke_opacity=0.65,
+            )
+            ribs = VGroup(
+                *[
+                    Line(
+                        body.get_bottom() + RIGHT * (x * w * 0.42) + UP * 0.08,
+                        body.get_top() + RIGHT * (x * w * 0.42) + DOWN * 0.08,
+                        color=_SURFACE_DARK,
+                        stroke_width=2.2,
+                        stroke_opacity=0.45,
+                    )
+                    for x in (-0.8, -0.4, 0.0, 0.4, 0.8)
+                ]
+            )
             return VGroup(body, ribs)
 
-        c_bot1 = _ship_container(2.05, 0.72, "#B8861A")
-        c_bot2 = _ship_container(2.05, 0.72, "#1A6B6A").next_to(c_bot1, LEFT, buff=0.14)
-        c_mid = _ship_container(2.05, 0.72, GOLD).next_to(c_bot1, UP, buff=0.06)
-        c_lift = _ship_container(2.05, 0.72, TEAL).next_to(c_bot2, UP, buff=0.48)
-        quay = Rectangle(width=4.65, height=0.14, fill_color=GOLD, fill_opacity=0.75, stroke_width=0)
+        c_bot1 = _ship_container(1.82, 0.68, "#B8861A")
+        c_bot2 = _ship_container(1.82, 0.68, "#1A6B6A").next_to(c_bot1, LEFT, buff=0.12)
+        c_mid = _ship_container(1.82, 0.68, GOLD).next_to(c_bot1, UP, buff=0.06)
+        c_lift = _ship_container(1.82, 0.68, TEAL).next_to(c_bot2, UP, buff=0.44)
+        quay = Rectangle(width=4.05, height=0.14, fill_color=GOLD, fill_opacity=0.75, stroke_width=0)
         quay.next_to(VGroup(c_bot1, c_bot2), DOWN, buff=0.04)
 
         # Crane boom & cables suspending c_lift
-        boom_y = c_lift.get_top()[1] + 0.52
-        boom = Line([quay.get_left()[0], boom_y, 0], [quay.get_right()[0], boom_y, 0], color=GOLD, stroke_width=5.0)
-        trolley = RoundedRectangle(corner_radius=0.04, width=0.58, height=0.16, fill_color=CREAM, fill_opacity=0.92, stroke_width=0).next_to([c_lift.get_x(), boom_y - 0.08, 0], ORIGIN, buff=0)
-        cable_l = Line(trolley.get_bottom() + LEFT * 0.16, c_lift.get_top() + LEFT * 0.65, color=CREAM, stroke_width=1.8, stroke_opacity=0.75)
-        cable_r = Line(trolley.get_bottom() + RIGHT * 0.16, c_lift.get_top() + RIGHT * 0.65, color=CREAM, stroke_width=1.8, stroke_opacity=0.75)
+        boom_y = c_lift.get_top()[1] + 0.48
+        boom = Line([quay.get_left()[0], boom_y, 0], [quay.get_right()[0], boom_y, 0], color=GOLD, stroke_width=4.8)
+        trolley = RoundedRectangle(
+            corner_radius=0.04, width=0.52, height=0.15, fill_color=CREAM, fill_opacity=0.92, stroke_width=0
+        ).next_to([c_lift.get_x(), boom_y - 0.075, 0], ORIGIN, buff=0)
+        cable_l = Line(trolley.get_bottom() + LEFT * 0.14, c_lift.get_top() + LEFT * 0.56, color=CREAM, stroke_width=1.8, stroke_opacity=0.75)
+        cable_r = Line(trolley.get_bottom() + RIGHT * 0.14, c_lift.get_top() + RIGHT * 0.56, color=CREAM, stroke_width=1.8, stroke_opacity=0.75)
         lifted_assembly = VGroup(cable_l, cable_r, c_lift)
         crane_scene = VGroup(quay, c_bot1, c_bot2, c_mid, boom, trolley, lifted_assembly)
 
-        # Primary + Secondary fiscal readouts on LEFT of crane visual
-        iqd_num = bignum(CUSTOMS_REVENUE_IQD_RANGE_AR.split()[0], size=72, color=GOLD)
-        iqd_unit = ar_title("تريليون دينار · 2025", size=38, color=CREAM, max_width=5.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        usd_num = bignum(f"+{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}", size=56, color=TEAL)
-        usd_unit = ar_title("مليار دولار", size=38, color=CREAM, max_width=3.6, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        usd_row = rtl_row(usd_num, usd_unit, buff=0.22)
-        metrics_stack = rtl_stack(iqd_num, iqd_unit, _hairline(5.4, GOLD, 0.45), usd_row, buff=0.22, aligned_edge=RIGHT)
-        metrics_col = rtl_row(_accent_rail(float(metrics_stack.height) + 0.18, GOLD, width=0.10), metrics_stack, buff=0.26)
+        # Primary + Secondary fiscal readouts on LEFT of crane visual — each metric+unit on ONE horizontal baseline
+        iqd_num = bignum(CUSTOMS_REVENUE_IQD_RANGE_AR.split()[0], size=62, color=GOLD)
+        iqd_unit = ar_title(
+            "تريليون دينار",
+            size=38,
+            color=CREAM,
+            max_width=3.6,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+        )
+        iqd_row = rtl_row(iqd_num, iqd_unit, buff=0.22)
+        iqd_unit.align_to(iqd_num, DOWN)
 
-        main_split = rtl_row(crane_scene, metrics_col, buff=0.48)
+        usd_num = bignum(f"+{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}", size=52, color=TEAL)
+        usd_unit = ar_title(
+            "مليار دولار",
+            size=38,
+            color=C.TEXT_SOFT,
+            max_width=3.4,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+        )
+        usd_row = rtl_row(usd_num, usd_unit, buff=0.22)
+        usd_unit.align_to(usd_num, DOWN)
+
+        metrics_stack = rtl_stack(
+            iqd_row,
+            _hairline(5.8, GOLD, 0.45),
+            usd_row,
+            buff=0.34,
+            aligned_edge=RIGHT,
+        )
+        metrics_col = rtl_row(_accent_rail(float(metrics_stack.height) + 0.22, GOLD, width=0.10), metrics_stack, buff=0.28)
+
+        main_split = rtl_row(crane_scene, metrics_col, buff=0.52)
         threshold_note = _takeaway_strip("العتبة الأولى التي يجب تجاوزها بعد النفط", GOLD, width=11.10)
-        body = rtl_stack(main_split, threshold_note, buff=0.34, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.18)
+        body = rtl_stack(main_split, threshold_note, buff=0.36, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
         _attach_float(self, lifted_assembly, amp=0.06, freq=1.6)
 

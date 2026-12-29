@@ -31,7 +31,7 @@
           "min_bitrate": "150M",
           "target_bitrate": "150M",
           "max_bitrate": "300M",
-          "bufsize": "300M",
+          "bufsize": "600M",
           "closed_gop": true,
           "gop_seconds": 2,
           "gop_frames": 120,
