@@ -407,9 +407,9 @@ class S18CloudPromise(ShotScene):
         server_nodes = VGroup(baghdad_node, erbil_node, basra_node)
 
         # 3 crisp incoming data-packet streams converging into Erbil, Baghdad, and Basra
-        # with unified gold arrow color and balanced visual prominence (tightly inside safe zone)
-        s_top_r = Arrow(
-            iraq.get_top() + RIGHT * 1.78 + UP * 0.16,
+        # from the left side with unified gold arrow color and balanced visual prominence
+        s_top_l = Arrow(
+            iraq.get_top() + LEFT * 1.55 + UP * 0.14,
             erbil_node.get_center(),
             color=gold_c,
             buff=0.20,
@@ -432,7 +432,7 @@ class S18CloudPromise(ShotScene):
             stroke_width=3.6,
             max_tip_length_to_length_ratio=0.20,
         )
-        streams = VGroup(s_top_r, s_mid_l, s_bot_l)
+        streams = VGroup(s_top_l, s_mid_l, s_bot_l)
 
         map_stage = VGroup(iraq_group, streams, server_nodes)
         inside = _ch03_primary_lbl("داخل العراق", max_width=5.10, color=C.GOLD_LIGHT, size=60, alignment="CENTER")
@@ -469,7 +469,7 @@ class S18CloudPromise(ShotScene):
             ],
             fg_motion=[
                 ("pulse", hub_ring, {"base_opacity": 0.45, "amp": 0.25, "freq": 2.4, "scale_amp": 0.08}),
-                ("flow", s_top_r, {"color": gold_c, "count": 2, "radius": 0.05, "speed": 0.50}),
+                ("flow", s_top_l, {"color": gold_c, "count": 2, "radius": 0.05, "speed": 0.50}),
                 ("flow", s_mid_l, {"color": gold_c, "count": 2, "radius": 0.055, "speed": 0.52}),
                 ("flow", s_bot_l, {"color": gold_c, "count": 2, "radius": 0.05, "speed": 0.48}),
             ],
