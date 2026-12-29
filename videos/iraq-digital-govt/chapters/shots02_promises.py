@@ -304,7 +304,7 @@ class S09IraqPass(ShotScene):
                 ("بلا قائمة خدمات", CORAL),
             ],
             accent=TEAL,
-            width=6.20,
+            width=5.35,
             heading_size=44,
             body_size=28,
         )
@@ -314,7 +314,7 @@ class S09IraqPass(ShotScene):
         grid.split(
             phone,
             left_col,
-            buff=1.10,
+            buff=0.52,
             header_mob=hdr,
             gap=0.18,
             equalize_heights=False,
