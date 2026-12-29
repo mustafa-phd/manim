@@ -16,6 +16,11 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+try:
+    from pipeline.common import _atomic_write_text
+except ImportError:
+    from common import _atomic_write_text  # type: ignore[no-redef]
+
 _DIACRITICS_AND_CONTROL = re.compile(
     r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]"
 )
@@ -220,7 +225,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         if k:
             r["key"] = k
     ledger = {"audio_duration": a.audio_duration, "starts": [r["start"] for r in rows], "sentences": rows}
-    Path(a.out).write_text(json.dumps(ledger, ensure_ascii=False, indent=1), encoding="utf-8")
+    _atomic_write_text(a.out, json.dumps(ledger, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":

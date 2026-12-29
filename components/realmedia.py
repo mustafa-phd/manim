@@ -25,25 +25,7 @@ try:
 except ImportError:  # pragma: no cover - optional in bare headless environments
     Image = ImageDraw = ImageEnhance = ImageFilter = ImageOps = None  # type: ignore[assignment]
 
-MAX_IMAGE_PIXELS = 64_000_000  # 64MP decompression cap (above 8K UHD 33.2MP, blocks decompression bombs)
-if Image is not None:
-    Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
-
-
-def _open_image_safe(path: Path | str, mode: str = "RGB"):
-    """Open an image with Pillow while strictly enforcing the 64MP decompression cap."""
-    if Image is None:
-        raise RuntimeError("Pillow is required to open raster images.")
-    Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
-    with Image.open(path) as img:
-        w, h = img.size
-        if int(w) * int(h) > MAX_IMAGE_PIXELS:
-            raise Image.DecompressionBombError(
-                f"Image size ({w}x{h} = {w * h:,} pixels) exceeds {MAX_IMAGE_PIXELS:,} pixel (64MP) cap."
-            )
-        return img.convert(mode)
-
-from components.icons import sanitize_svg_markup
+from components.icons import validate_and_sanitize_svg_strict
 from components.plates import (
     INDIGO_RGB as INDIGO,
     _is_valid_cached_file,
@@ -62,7 +44,30 @@ from components.plates import (
     scrim_image as _scrim,
     shadow_layer as _shadow_layer,
 )
-from components.tokens import C, _manim, hex_to_rgb
+from components.tokens import (
+    CHROMIUM_SVG_ISOLATION_ARGS,
+    MAX_IMAGE_PIXELS,
+    C,
+    _manim,
+    hex_to_rgb,
+    safe_open_image,
+)
+
+if Image is not None:
+    Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+
+
+def _open_image_safe(path: Path | str, mode: str = "RGB"):
+    """Open an image with Pillow while strictly enforcing the 64MP pre-decode cap."""
+    if Image is None:
+        raise RuntimeError("Pillow is required to open raster images.")
+    try:
+        with safe_open_image(path, max_pixels=MAX_IMAGE_PIXELS) as img:
+            return img.convert(mode)
+    except ValueError as exc:
+        if "max pixel cap" in str(exc) or "decompression bomb" in str(exc):
+            raise Image.DecompressionBombError(str(exc)) from exc
+        raise
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 REAL = _REPO_ROOT / "assets" / "real"
@@ -431,22 +436,12 @@ def _graded_path(filename):
 
 
 def _open(name):
-    if Image is not None:
-        Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
-    img = open_asset_rgb(
+    return open_asset_rgb(
         _get_real_dir(),
         "",
         name,
         allow_remote=_remote_photo_fetch_enabled(),
     )
-    if Image is not None and hasattr(img, "size"):
-        w, h = img.size
-        if int(w) * int(h) > MAX_IMAGE_PIXELS:
-            img.close()
-            raise Image.DecompressionBombError(
-                f"Image size ({w}x{h} = {w * h:,} pixels) exceeds {MAX_IMAGE_PIXELS:,} pixel (64MP) cap."
-            )
-    return img
 
 
 def _ensure_src_path(name):
@@ -475,40 +470,13 @@ def _cover(img, w, h):
 
 DEFAULT_SVG_RASTER_TIMEOUT = 60
 _DEFAULT_SVG_RASTER_SIZE = 1440
-# Security (de679a02): replaced legacy "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost"
-# with zero-bypass "--host-resolver-rules=MAP * ~NOTFOUND" + "--proxy-bypass-list=<-loopback>".
-_CHROMIUM_NETWORK_ISOLATION_ARGS = (
-    "--no-sandbox",
-    "--disable-gpu",
-    "--proxy-server=http://127.0.0.1:0",
-    "--proxy-bypass-list=<-loopback>",
-    "--host-resolver-rules=MAP * ~NOTFOUND",
-    "--disable-background-networking",
-    "--disable-default-apps",
-    "--disable-sync",
-    "--disable-extensions",
-)
-
-_SVG_FORBIDDEN_DTD_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", flags=re.IGNORECASE)
-_SVG_FORBIDDEN_SCRIPT_RE = re.compile(r"<\s*script\b", flags=re.IGNORECASE)
-_SVG_XMLNS_ATTR_RE = re.compile(
-    r"""\bxmlns(?::[A-Za-z0-9_.-]+)?\s*=\s*(?:"[^"]*"|'[^']*')""",
-    flags=re.IGNORECASE,
-)
-_SVG_EXTERNAL_REF_RE = re.compile(r"(?:https?|file)\s*://", flags=re.IGNORECASE)
+# Reuse canonical Chromium isolation flags (zero duplicate flag list)
+_CHROMIUM_NETWORK_ISOLATION_ARGS = CHROMIUM_SVG_ISOLATION_ARGS
 
 
 def _validate_and_sanitize_svg_for_raster(raw_markup: str) -> str:
     """Strictly reject DTD/ENTITY, <script>, and external http/https/file references before sanitizing SVG."""
-    text = str(raw_markup or "")
-    if _SVG_FORBIDDEN_DTD_RE.search(text):
-        raise ValueError("SVG markup rejected: <!DOCTYPE> / <!ENTITY> declarations are forbidden.")
-    if _SVG_FORBIDDEN_SCRIPT_RE.search(text):
-        raise ValueError("SVG markup rejected: <script> elements are forbidden.")
-    without_xmlns = _SVG_XMLNS_ATTR_RE.sub("", text)
-    if _SVG_EXTERNAL_REF_RE.search(without_xmlns):
-        raise ValueError("SVG markup rejected: external http://, https://, or file:// references are forbidden.")
-    return sanitize_svg_markup(text, reject_dtd=True)
+    return validate_and_sanitize_svg_strict(raw_markup)
 
 
 def _try_cli_svg_rasterizers(tmp_svg_path: Path, out_png: Path, size: int, timeout: int) -> bool:
@@ -528,7 +496,7 @@ def _try_cli_svg_rasterizers(tmp_svg_path: Path, out_png: Path, size: int, timeo
     if im_bin:
         candidates.append([
             im_bin, "-background", "none", "-density", "300",
-            str(tmp_svg_path), "-resize", f"{size}x{size}", f"PNG32:{out_png}",
+            "--", f"svg:{tmp_svg_path}", "-resize", f"{size}x{size}", f"PNG32:{out_png}",
         ])
     for cmd in candidates:
         try:
