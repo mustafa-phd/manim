@@ -1008,6 +1008,8 @@ def test_bt709_color_range_strict_tv_enforcement_in_qc_and_publish(tmp_path: Pat
             argv, 0, stdout=_valid_kf_json if any("packet=" in str(a) for a in argv) else json.dumps(probe_dict), stderr="",
         )
 
+    _ok_loud = {"integrated_lufs": -14.0, "true_peak_dbtp": -1.5, "lra_lu": 6.5, "short_term_max_lufs": -11.0, "lra_applicable": True, "parsed": True}
+    monkeypatch.setattr(loc._qc_core, "measure_loudness", lambda *_a, **_kw: dict(_ok_loud))
     for bad_cr in (None, "", "unknown", "pc"):
         monkeypatch.setattr(loc.subprocess, "run", _mock_ffprobe_for(_mk_probe(bad_cr)))
         rep = loc.verify_master_export(dummy_mp4, profile="youtube-8k60")
@@ -1268,6 +1270,8 @@ def test_verify_master_export_codecs_audio_readiness_and_ttml10(tmp_path, monkey
             "format": {"tags": {}, "duration": "60.0", "bit_rate": "80384000"},
         }
 
+    _ok_loud = {"integrated_lufs": -14.0, "true_peak_dbtp": -1.5, "lra_lu": 6.5, "short_term_max_lufs": -11.0, "lra_applicable": True, "parsed": True}
+    monkeypatch.setattr(lap._qc_core, "measure_loudness", lambda *_a, **_kw: dict(_ok_loud))
     for codec, tag, exp_pass in (("hevc", "hvc1", True), ("av1", "av01", False)):
         probe = _mk_probe(codec, tag)
         monkeypatch.setattr(
@@ -1749,7 +1753,9 @@ def test_strict_verify_master_export_atoms_gop_and_cadence_parity(tmp_path: Path
     def _patch_probe(mp_ctx, probe_dict, kf_json=ok_kf):
         mp_ctx.setattr(loc.subprocess, "run", lambda argv, **_kw: subprocess.CompletedProcess(argv, 0, stdout=kf_json if any("packet=" in str(a) for a in argv) else json.dumps(probe_dict), stderr=""))
 
+    _ok_loud = {"integrated_lufs": -14.0, "true_peak_dbtp": -1.5, "lra_lu": 6.5, "short_term_max_lufs": -11.0, "lra_applicable": True, "parsed": True}
     with monkeypatch.context() as mp:
+        mp.setattr(loc._qc_core, "measure_loudness", lambda *_a, **_kw: dict(_ok_loud))
         _patch_probe(mp, _base_sdr_probe(is_yt=True))
         assert loc.verify_master_export(faststart_mp4, profile="youtube")["passed"] is True
         assert loc.verify_master_export(no_faststart_mp4, profile="youtube-8k60")["checks"]["container_fast_start"]["ok"] is False
@@ -2168,6 +2174,7 @@ def test_gemini_tts_pcm_sync_export_loudness_and_finalize_tolerance(tmp_path: Pa
             "format": {"duration": "60.0", "bit_rate": "25000000", "tags": {"integrated_lufs": str(lufs_val), "true_peak_dbtp": "-1.5"}},
         })
 
+    monkeypatch.setattr(lp._qc_core, "measure_loudness", lambda *_a, **_kw: {"integrated_lufs": -14.0, "true_peak_dbtp": -1.5, "lra_lu": 6.5, "short_term_max_lufs": -11.0, "lra_applicable": True, "parsed": True})
     for bad_lufs in (-15.2, -12.8):
         monkeypatch.setattr(lp, "run_subprocess", lambda *_a, _v=bad_lufs, **_kw: SimpleNamespace(returncode=0, stdout=_make_probe(_v), stderr=""))
         res = lp.verify_master_export(fake_mp4, profile="youtube-8k60")
@@ -3362,6 +3369,77 @@ def test_voice_gain_staging_aac_true_peak_and_quiet_wcag_separation(tmp_path: Pa
         return val
     assert (_band(500.0) - _band(220.0)) >= 20.0
     assert qc_core.measure_loudness(fin_mp4)["within_tp"] is True
+
+
+def test_verify_master_export_default_loudness_fail_closed_and_short_term_propagation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """verify_master_export enforces default-on loudness, rejects partial/missing tags fail-closed, and propagates short_term_max_lufs/lra_applicable."""
+    from types import SimpleNamespace
+    from pipeline import localization_and_publish as lp
+
+    def _mk_box(tag: bytes, payload: bytes = b"") -> bytes:
+        return struct.pack(">I4s", 8 + len(payload), tag) + payload
+
+    colr = _mk_box(b"colr", b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))
+    moov = _mk_box(b"moov", _mk_box(b"trak", _mk_box(b"mdia", _mk_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + _mk_box(b"minf", _mk_box(b"stbl", _mk_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + _mk_box(b"avc1", b"\x00" * 78 + colr)))))))
+    mp4 = tmp_path / "fb_master.mp4"
+    mp4.write_bytes(_mk_box(b"ftyp") + moov + _mk_box(b"mdat"))
+    kf_json = json.dumps({"packets": [{"flags": "K_"}, {"flags": "__"}]})
+
+    def _probe_with_tags(tags: dict[str, str]) -> str:
+        return json.dumps({
+            "streams": [
+                {"codec_type": "video", "codec_name": "h264", "codec_tag_string": "avc1", "profile": "High", "level": 42, "field_order": "progressive", "pix_fmt": "yuv420p", "width": 1920, "height": 1080, "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "bit_rate": "10000000", "duration": "12.0"},
+                {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "duration": "12.0"},
+            ],
+            "format": {"duration": "12.0", "bit_rate": "10256000", "tags": tags},
+        })
+
+    def _set_probe(tags: dict[str, str]) -> None:
+        pj = _probe_with_tags(tags)
+        monkeypatch.setattr(lp, "run_subprocess", lambda argv, **_kw: SimpleNamespace(returncode=0, stdout=kf_json if any("packet=" in str(a) for a in argv) else pj, stderr=""))
+        monkeypatch.setattr(lp._qc_core, "probe_keyframes", lambda *_a, **_kw: {"total_frames": 120, "keyframe_indices": [0, 60], "max_gop_frames": 60})
+
+    # 1. Default measure_loudness=True rejects -39.8 LUFS stripped export
+    _set_probe({})
+    monkeypatch.setattr(lp._qc_core, "measure_loudness", lambda *_a, **_kw: {"integrated_lufs": -39.8, "true_peak_dbtp": -20.0, "lra_lu": 2.0, "short_term_max_lufs": -35.0, "lra_applicable": True, "parsed": True})
+    rep_quiet = lp.verify_master_export(mp4, profile="facebook-1080p60")
+    assert rep_quiet["passed"] is False and rep_quiet["checks"]["audio_loudness_peak"]["ok"] is False
+    assert rep_quiet["checks"]["audio_loudness_peak"]["integrated_lufs"] == -39.8
+
+    # 2. Fail-closed when measure_loudness=False and tags are absent or partial (never fabricates TARGET_LUFS / MAX_TRUE_PEAK_DBTP)
+    for partial_tags in ({}, {"integrated_lufs": "-14.0"}, {"true_peak_dbtp": "-1.5"}):
+        _set_probe(partial_tags)
+        rep_skip = lp.verify_master_export(mp4, profile="facebook-1080p60", measure_loudness=False)
+        assert rep_skip["passed"] is False and rep_skip["checks"]["audio_loudness_peak"]["ok"] is False
+        assert any("unverified" in e.lower() for e in rep_skip["errors"])
+        if "integrated_lufs" not in partial_tags:
+            assert rep_skip["checks"]["audio_loudness_peak"]["integrated_lufs"] is None
+        if "true_peak_dbtp" not in partial_tags:
+            assert rep_skip["checks"]["audio_loudness_peak"]["true_peak_dbtp"] is None
+
+    # 3. 3-second short-term burst > -8.5 LUFS fails verify_master_export and is reported in checks
+    _set_probe({})
+    monkeypatch.setattr(lp._qc_core, "measure_loudness", lambda *_a, **_kw: {"integrated_lufs": -14.0, "true_peak_dbtp": -1.5, "lra_lu": 6.0, "short_term_max_lufs": -7.4, "lra_applicable": True, "parsed": True})
+    rep_burst = lp.verify_master_export(mp4, profile="facebook-1080p60")
+    assert rep_burst["passed"] is False and rep_burst["checks"]["audio_loudness_peak"]["ok"] is False
+    assert rep_burst["checks"]["audio_loudness_peak"]["short_term_max_lufs"] == -7.4
+    assert rep_burst["checks"]["audio_loudness_peak"]["max_short_term_lufs"] == -8.5
+    assert any("short-term" in e.lower() for e in rep_burst["errors"])
+
+    # 4. Short clip preserves lra_applicable=False so high LRA does not falsely fail
+    monkeypatch.setattr(lp._qc_core, "measure_loudness", lambda *_a, **_kw: {"integrated_lufs": -14.0, "true_peak_dbtp": -1.5, "lra_lu": 18.0, "short_term_max_lufs": None, "lra_applicable": False, "parsed": True})
+    rep_short = lp.verify_master_export(mp4, profile="facebook-1080p60")
+    assert rep_short["passed"] is True and rep_short["checks"]["audio_loudness_peak"]["ok"] is True
+    assert rep_short["checks"]["audio_loudness_peak"]["lra_applicable"] is False
+
+    # 5. CLI defaults to measure_loudness=True, supports --skip-loudness opt-out and --measure-loudness no-op alias
+    seen_flags: list[bool] = []
+    monkeypatch.setattr(lp, "verify_master_export", lambda **kw: seen_flags.append(bool(kw["measure_loudness"])) or {"passed": True})
+    assert lp.main(["--verify-master", str(mp4), "--profile", "facebook-1080p60"]) == 0
+    assert lp.main(["--verify-master", str(mp4), "--profile", "facebook-1080p60", "--measure-loudness"]) == 0
+    assert lp.main(["--verify-master", str(mp4), "--profile", "facebook-1080p60", "--skip-loudness"]) == 0
+    assert seen_flags == [True, True, False]
+
 
 
 
